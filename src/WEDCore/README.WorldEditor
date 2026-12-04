@@ -13,6 +13,11 @@ menu to view it online.
 
 CHANGE HISTORY:
 
+WED 2.7.3-b2:
+  Bugfixes:
+   - Adjusted the validation warning for static aircraft objects close to a
+     ramp start
+
 WED 2.7.3-b1:
   Features:
    - Gateway validation warns about gates and tie-downs with operation type
