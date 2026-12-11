@@ -689,9 +689,9 @@ static void	DoHueristicAnalysisAndAutoUpgrade(IResolver* resolver)
 int		WED_CanExportPack(IResolver* resolver, string& ioname)
 {
 	if (gExportTarget == wet_gateway)
-		ioname = "Export to Scenery (w/Scenery Gateway heuristics)";
+		ioname = "Export to X-Plane for Global Airports Creation";
 	else
-		 ioname = string("Export to Scenery for ") + WED_GetTargetMenuName(gExportTarget - wet_xplane_900);
+		 ioname = string("Export Airport to ") + WED_GetTargetMenuName(gExportTarget - wet_xplane_900);
 	return 1;
 }
 

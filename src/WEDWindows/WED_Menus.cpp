@@ -42,7 +42,7 @@ static const GUI_MenuItem_t	kFileMenu[] = {
 {	"Change X-System Folder...",0,	0,								0,	wed_ChangeSystem	},
 {	"-",					0,  	0,								0,	0					},
 {	"&Close",				'W',	gui_ControlFlag,				0,	gui_Close			},
-{	"&Save",				'S',	gui_ControlFlag,				0,	gui_Save			},
+{	"&Save WED Project",	'S',	gui_ControlFlag,				0,	gui_Save			},
 {	"&Revert To Saved",		0,		0,								0,	gui_Revert			},
 {	"-",					0,  	0,								0,	0					},
 {	"&Validate",			'V',	gui_ControlFlag + gui_ShiftFlag,	0,	wed_Validate		},
@@ -56,7 +56,7 @@ static const GUI_MenuItem_t	kFileMenu[] = {
 #endif
 {	"Import Ortho&photo...", 0,		0,								0,	wed_ImportOrtho		},
 {	"Import Digital Elevation Raster...", 0, 0,						0,	wed_ImportDem		},
-{	"Export Scenery Pac&k",	'B',	gui_ControlFlag,				0,	wed_ExportPack		},
+{	"Export Airport to X-Plane",	'B',	gui_ControlFlag,				0,	wed_ExportPack		},
 #if HAS_GATEWAY
 {	"Submit to Airport Scenery Gateway...",0,	0,					0,	wed_ExportToGateway	},
 #endif
