@@ -133,6 +133,56 @@ class XWinGLTests : public QObject {
 
 	QTimer	mWatchdog;
 
+	static void Loop(int ms)
+	{
+		XWinQtBusy busy;
+		QEventLoop loop;
+		QTimer::singleShot(ms, &loop, [&] { loop.quit(); });
+		loop.exec();
+	}
+
+	static void Expose(XWinQtImpl * im)
+	{
+		QExposeEvent e(im->rect());
+		QCoreApplication::sendEvent(im->windowHandle(), &e);
+	}
+
+	// Runs what in GLDraw of w. The drawing must be able to go on after it.
+	static void CheckInDraw(GLWin& w, const std::function<void()>& what)
+	{
+		QVERIFY(w.Open());
+		bool done = false, same = false;
+		int before = 0, after = 0, status = 0;
+		QColor pixel;
+		w.on_draw = [&]
+		{
+			if (done || before) return;				// a frame inside this one
+			QOpenGLContext * c = QOpenGLContext::currentContext();
+			before = GetInt(GL_FRAMEBUFFER_BINDING);
+			what();
+			same = QOpenGLContext::currentContext() == c;
+			after = GetInt(GL_FRAMEBUFFER_BINDING);
+			status = GL()->glCheckFramebufferStatus(GL_FRAMEBUFFER);
+			glClearColor(1, 0, 0, 1);
+			glClear(GL_COLOR_BUFFER_BIT);
+			unsigned char p[4] = { };
+			glReadPixels(5, 5, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, p);
+			pixel = QColor(p[0], p[1], p[2]);
+			done = true;
+		};
+		w.ForceRefresh();
+		QTRY_VERIFY(done);
+		QTest::qWait(60);
+		w.on_draw = nullptr;
+		QVERIFY(same);
+		QCOMPARE(after, before);
+		QCOMPARE(status, GL_FRAMEBUFFER_COMPLETE);
+		QCOMPARE(pixel, QColor(255, 0, 0));
+		QCOMPARE(w.error, GLenum(GL_NO_ERROR));
+		XQt_MakeSharedCurrent();
+		QCOMPARE(glGetError(), GLenum(GL_NO_ERROR));
+	}
+
 private Q_SLOTS:
 
 	void initTestCase()
@@ -308,7 +358,92 @@ private Q_SLOTS:
 		QVERIFY(w.Open());
 		w.draws = 0;
 		w.UpdateNow();
-		QCOMPARE(w.draws, 1);
+		// On Wayland Qt takes a window for hidden while the compositor is slow; then the frame comes later.
+		if (w.draws == 0 && !w.mImpl->windowHandle()->isExposed())
+			QTRY_VERIFY_WITH_TIMEOUT(w.draws > 0, 15000);
+		else
+			QCOMPARE(w.draws, 1);
+	}
+
+	//-------------------------------------------------------------------------------------------------- event loops inside GLDraw
+
+	void nestedLoopInDraw_data()
+	{
+		QTest::addColumn<QString>("event");
+		for (const char * s : { "nothing", "other draws", "other is resized", "other is deleted", "same draws" })
+			QTest::newRow(s) << s;
+	}
+	void nestedLoopInDraw()
+	{
+		QFETCH(QString, event);
+		GLWin a;
+		std::unique_ptr<GLWin> b(new GLWin);
+		QVERIFY(b->Open());
+		QPointer<QObject> b_host(b->mImpl);
+		int b_draws = b->draws, a_draws = 0;
+		CheckInDraw(a, [&]
+		{
+			QTimer::singleShot(10, qApp, [&]
+			{
+				if (event == "other draws")				b->ForceRefresh();
+				else if (event == "other is resized")	b->Resize(500, 350);
+				else if (event == "other is deleted")	b.reset();
+				else if (event == "same draws")			a.ForceRefresh();
+			});
+			a_draws = a.draws;
+			Loop(200);
+			a_draws = a.draws - a_draws;
+		});
+		if (event == "other draws" || event == "other is resized")	QVERIFY(b->draws > b_draws);
+		if (event == "other is deleted")							QVERIFY(b_host.isNull());
+		if (event == "same draws")									QVERIFY(a_draws > 0);
+	}
+
+	void exposeInDraw()
+	{
+		GLWin w;
+		CheckInDraw(w, [&]
+		{
+			QTimer::singleShot(10, qApp, [&] { Expose(w.mImpl); });
+			Loop(60);
+		});
+	}
+
+	void updateNowInDraw_data()
+	{
+		QTest::addColumn<bool>("other");
+		QTest::newRow("same window") << false;
+		QTest::newRow("other window") << true;
+	}
+	void updateNowInDraw()
+	{
+		QFETCH(bool, other);
+		GLWin a, b;
+		QVERIFY(b.Open());
+		CheckInDraw(a, [&] { (other ? b : a).UpdateNow(); });
+	}
+
+	void keepInExpose()					// Qt then draws without going through the event() of the window, which has an XWinQtKeep
+	{
+		GLWin * w = new GLWin;
+		QVERIFY(w->Open());
+		QPointer<XWinQtImpl> host(w->mImpl);
+		bool drawn = false, freed = false;
+		w->on_draw = [&]
+		{
+			auto self = std::move(w->on_draw);		// outlives the window
+			w->on_draw = nullptr;
+			drawn = true;
+			QTimer::singleShot(20, qApp, [&] { delete w; });
+			Loop(60);
+			Loop(20);
+			freed = host.isNull();
+		};
+		host->content->update();
+		Expose(host);
+		QVERIFY(drawn);
+		QVERIFY(!freed);
+		QTRY_VERIFY(host.isNull());
 	}
 
 	void reshapedBeforeDrawing()			// never a frame with the panes still at their old places
