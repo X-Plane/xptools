@@ -120,6 +120,8 @@ Places the plan did not list:
 
 ## Not verified
 
+- **Fractional scales in a window.** Only the helpers were tested there, not a drawn window. The review found one-pixel
+  background lines between panes; see "Fix round 1".
 - Windows and Linux: nothing was compiled or run there. `#if LIN` code cannot be tested on a Mac.
 - Real windows at a scale other than 1, and moving one between screens. That needs Task 7.
 - The road selector, and the ATC, Pavement, Selection and 3D map filters: not in the screenshots.
@@ -133,3 +135,80 @@ Places the plan did not list:
 **Glyph advances come from the logical font size** (Task 8). Options: divide the advances of the enlarged font by the scale, or load
 them at the logical size. Choice: the logical size, because otherwise the layout depends on the screen. Cost: letter spacing is
 rounded as at scale 1. Reverse: `GUI_Fonts.cpp`, where the atlas is made.
+
+## Fix round 1
+
+The review found background lines between panes at 1.2, 1.25, 1.3, 1.5 and 1.75. `glOrtho` spanned the window size, not the
+size of the viewport, and an edge exactly on a pixel centre left a gap. The old test compared scissor boxes only with each other.
+
+**Fix.** `GUI_Ortho` replaces `glOrtho` in `GUI_Window::GLDraw`. It spans the real viewport, and at fractional scales it moves
+everything by 0.005 device pixel. `GUI_ToDevice` rounds that same moved edge.
+
+**Deviation from the proposed fix.** It moved the projection by 0.01 and left the rounding alone. That fails at 1.3 and about
+80 other percentages, as `1.3f * 5` is 6.4999998. Also, all whole scales are exempt from the shift, not only 1.
+
+**Tests.** `adjacentPanesLeaveNoGap` and `adjacentPanesLeaveNoGapAtAnyPercentage` (100 to 300 %) draw panes with OpenGL and look for
+background. On this Mac:
+
+| Projection | 1, 2 | 1.2 | 1.25 | 1.3 | 1.5, 1.75 | 100 to 300 % |
+|---|---|---|---|---|---|---|
+| as it was | pass | fail | fail | fail | fail | not run |
+| real viewport size only | pass | pass | fail | pass | fail | fail |
+| plus 0.01, rounding alone | pass | pass | pass | fail | pass | fail |
+| shift with the wrong sign | pass | pass | fail | pass | fail | fail |
+| final | pass | pass | pass | pass | pass | pass |
+
+**Native WED, old and new.** Raw frames of 39 scenes, 78 per run, with random numbers pinned in both builds: 0 differ at scale 1
+and at 2, each with and without multisampling.
+
+Then the scale was forced and the background made magenta. Largest number of magenta pixels in a frame:
+
+| Scale | Scenes, before | Splitter moved by single points, before | After, both |
+|---|---|---|---|
+| 1.2 | 36 | not run | 0 |
+| 1.25 | 0 | 1535 | 0 |
+| 1.3 | 78 | not run | 0 |
+| 1.5 | 180 | 1932 | 0 |
+| 1.75 | 0 | 2149 | 0 |
+
+At 1.25 and 1.75 only every fourth position of an edge is on a pixel centre, and no pane of the scenes was at one.
+
+**Other projections.** The 3D preview, the library preview and ObjView fill their own `GUI_Viewport`, whose edges are those of the
+scissor box, so they don't have the fault. Captures use `GUI_ToDevice` edges, like the new projection.
+
+`test_phase1.py` to `test_phase3.py`: 0 failures. Parity: 0 differences.
+
+### Task 5 and 6 tests on macOS
+
+Observed, not fixed, as the files belong to those tasks. `XWINQT_EXPECT_PLATFORM=cocoa`, `QT_SCALE_FACTOR` 1, 1.5 and 2: AppTests 17,
+KeyTests 103, MenuTests 32 and PixelScaleTests 26 all pass, none skipped.
+
+`XWinTests` doesn't get through on macOS. Each of its 92 tests was run in its own process:
+
+| | Pass | Fail or hang | Crash |
+|---|---|---|---|
+| scale 1, as committed | 80 | 11 hang | 1 |
+| scale 1, with a wake-up in the test | 91 | 0 | 1 |
+| scale 1.5, with the wake-up | 88 | 3 | 1 |
+| scale 2, with the wake-up | 90 | 1 | 1 |
+
+- **The hangs are in the test.** The mouse and key functions of QTest process events, which on macOS takes away the wake-up of
+  `QEventLoop::exit()`. In 22 of 22 runs the loop had been told to exit and still slept. Calling
+  `QCoreApplication::eventDispatcher()->interrupt()` after the callback in `Later()`, and from a timer after the release in
+  `Release()`, cures all of them.
+- **The crash is in `XWin.qt.cpp`** (`deleteThisInsideOtherCallbacks(activate, nested)`: "Pure virtual function called"). The
+  constructor shows the window, and macOS at once sends `Activate(0)` to the window that was active. If that handler runs an event
+  loop, the queued `Begin()` of the new window calls `Resized` while its constructor still runs.
+- **At 1.5 positions can be one too small**: `PixelAt` rounds down 119.99999. This fails `clickIsBalanced`, `lostGrabEndsGesture` and
+  `dragClickThreshold`.
+- **At 2 `fullscreenStyleIsMaximised` expects more than 1000 points**, more than this screen has then.
+- **`MoveTo` on a hidden window puts it 32 points too low** once it is shown. `frameGeometry()` has no title bar before that. For
+  visible windows the position equals the native one.
+- **`cleanExit` passes**, and with `XWinQtImpl::DeleteAll()` taken out three of its four cases fail. They fail because a widget was not
+  deleted, not because of the crash that the prototype had.
+- **`liveModifiersIncludeTheEvent` reads the real keyboard.** It failed while the system reported a Command key as held down, and passed
+  once that was gone.
+- **The first click in an inactive window** acts at once on Qt. Natively it only activates the window. A drag that starts with that click
+  is complete on Qt: in 9 of 9 tries with another window of the program active, and 16 of 16 with another program active.
+  The mouse events were synthetic. After them macOS still named the other program as the front one, with native windows too, so a
+  try by hand is worthwhile.
