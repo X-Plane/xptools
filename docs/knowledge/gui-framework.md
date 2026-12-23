@@ -475,6 +475,22 @@ So far only the menu bar and its shortcuts, not yet connected to `XWin` or `GUI_
 - Qt also accepts the keypad for shortcuts with digits and `/`; native Windows doesn't.
 - An action toggles its own check mark when triggered. Only the state read when the menu opens counts.
 
+### Qt dialogs (`Utils/PlatformUtils.qt.cpp`, only with `WED_TOOLKIT=qt`)
+
+- **While a native panel is open, a timer must not create an `XWinQtBusy` or call `UpdateNow`.** On the Mac, alerts and file
+  pickers run in AppKit's own loop, and timers go on in there. The end of an `XWinQtBusy` inside another one interrupts Qt's
+  loop, which becomes `[NSApp stop:]` and closes the panel as if the user had cancelled. Timers that only `Refresh()` are fine.
+  - It happens only below `XQt_Run()`, so a test without the main loop doesn't show it. `timerLeavesNativeDialogOpen` does.
+  - A timer that shows an alert is safe: `RunDialog` has an `XWinQtBusy` only for the outermost dialog. The Gateway import and
+    export dialogs do this when a download ends.
+  - `GUI_Window::Timer` calls `UpdateNow`, but only during a native Mac drag (`mInDrag`). Keep that when drags are ported.
+- Qt puts the title of a `QFileDialog` in the title of the Mac panel, which macOS shows for saving but not for opening. So the
+  prompt also becomes the panel's `message`. Qt has no function for that; `SetOpenPanelMessage` finds the panel.
+- A Mac folder panel gives Qt a path with a `/` at the end; the native code and Qt's own dialog don't. We remove it.
+- `QFileDialog` keeps its last folder in the settings of "QtProject", which **all Qt programs of the user share**. Tests that
+  open one must put them back.
+- `QDialog::reject()` doesn't end a native Mac picker by itself: AppKit's loop also has to be woken up.
+
 ### HiDPI and scaling
 
 **Panes, layout, mouse and zoomers use logical pixels; only OpenGL sees device pixels.** `GUI_PixelScale.h` converts.
