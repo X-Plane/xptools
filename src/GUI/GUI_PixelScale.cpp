@@ -32,6 +32,14 @@
 
 static float	sPixelScale = 1.0f;
 
+// OpenGL gives a pixel whose centre lies on the edge between two panes to the right or upper one. If the scissor boxes give
+// it to the other, nobody draws it. So both the drawing and the scissor boxes move a little, in device pixels, and no edge
+// lies on a centre. Small enough for scales in whole percents, and big enough for the 1/256 pixel that GPUs work with.
+static double	EdgeShift(void)
+{
+	return sPixelScale == floorf(sPixelScale) ? 0.0 : 0.005;
+}
+
 void	GUI_SetPixelScale(float s)
 {
 	sPixelScale = s;
@@ -44,7 +52,7 @@ float	GUI_GetPixelScale(void)
 
 int		GUI_ToDevice(int logical_edge)
 {
-	return lround((double) logical_edge * sPixelScale);
+	return floor((double) logical_edge * sPixelScale + EdgeShift() + 0.5);
 }
 
 void	GUI_Scissor(int l, int b, int r, int t)
@@ -59,6 +67,13 @@ void	GUI_Viewport(int l, int b, int r, int t)
 	int dl = GUI_ToDevice(l);
 	int db = GUI_ToDevice(b);
 	glViewport(dl, db, GUI_ToDevice(r) - dl, GUI_ToDevice(t) - db);
+}
+
+void	GUI_Ortho(int w, int h, double zNear, double zFar)
+{
+	const double shift = EdgeShift();
+	const double scale = sPixelScale;
+	glOrtho(-shift / scale, (GUI_ToDevice(w) - shift) / scale, -shift / scale, (GUI_ToDevice(h) - shift) / scale, zNear, zFar);
 }
 
 void	GUI_GetViewport(double outViewport[4])

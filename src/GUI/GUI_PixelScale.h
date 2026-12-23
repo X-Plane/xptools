@@ -35,6 +35,7 @@ int		GUI_ToDevice(int logical_edge);
 
 void	GUI_Scissor(int l, int b, int r, int t);		// Edges, unlike glScissor's and glViewport's width and height
 void	GUI_Viewport(int l, int b, int r, int t);
+void	GUI_Ortho(int w, int h, double zNear, double zFar);	// As glOrtho(0, w, 0, h, ...), under GUI_Viewport(0, 0, w, h)
 void	GUI_GetViewport(double outViewport[4]);			// Logical left, bottom, width, height
 void	GUI_LineWidth(float w);
 void	GUI_PointSize(float s);
