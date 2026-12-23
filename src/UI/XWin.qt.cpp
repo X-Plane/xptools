@@ -18,9 +18,6 @@
 #include <QUrl>
 #include <QWindow>
 #include <limits.h>
-#if APL
-#include <objc/runtime.h>
-#endif
 
 static set<XWinQtImpl *>	sWindows;				// those with an XWin
 static int					sBusy = 0;				// number of XWinQtBusy
@@ -114,28 +111,6 @@ protected:
 	}
 };
 
-#if APL
-// A click in an inactive window only activates it, as in native WED. Qt always wants that click, and has no setting for it any
-// more (it was WA_MacNoClickThrough). Other windows of Qt keep it: popups never are the active window for the system.
-static BOOL (*				sQtFirstMouse)(id, SEL, id) = nullptr;
-
-static BOOL	AcceptsFirstMouse(id view, SEL sel, id event)
-{
-	if (dynamic_cast<XWinQtImpl *>(QWidget::find((WId) view))) return NO;
-	return sQtFirstMouse(view, sel, event);
-}
-
-static void	ReplaceFirstMouse(void)
-{
-	static bool tried = false;
-	if (tried) return;
-	tried = true;
-	Method m = class_getInstanceMethod(objc_getClass("QNSView"), sel_registerName("acceptsFirstMouse:"));
-	if (m)	sQtFirstMouse = (BOOL (*)(id, SEL, id)) method_setImplementation(m, (IMP) AcceptsFirstMouse);
-	else	LOG_MSG("E/Qt QNSView has no acceptsFirstMouse: any more, clicks in inactive windows will not be ignored\n");
-}
-#endif
-
 XWinQtImpl::XWinQtImpl(XWin * inOwner, int default_dnd, const char * title, int attributes, int width, int height) :
 	owner(inOwner),
 	file_drops(default_dnd != 0),
@@ -145,9 +120,6 @@ XWinQtImpl::XWinQtImpl(XWin * inOwner, int default_dnd, const char * title, int 
 	static QPointer<XWinQtAppFilter> app_filter;
 	if (!app_filter) app_filter = new XWinQtAppFilter;
 	XQtKeyTracker::Get();				// must see all keys from now on
-#if APL
-	ReplaceFirstMouse();
-#endif
 	sWindows.insert(this);
 
 	connect(&timer, &QTimer::timeout, this, [this] { XWinQtKeep keep(this); if (owner) owner->Timer(); });

@@ -18,10 +18,6 @@
 #include <QToolTip>
 #include <QWindow>
 #include <stdlib.h>
-#if APL
-#include <objc/message.h>
-#include <objc/runtime.h>
-#endif
 
 static const int kStyle = xwin_style_resizable | xwin_style_visible;
 static const QPoint kSpot(100, 100);
@@ -744,21 +740,6 @@ private Q_SLOTS:
 				QCOMPARE(QPoint(x, y), QPoint(px * 100 / qRound(scale * 100), 50));
 			}
 	}
-
-#if APL
-	void macInactiveWindowIgnoresClick()	// as natively: the click only activates the window
-	{
-		TestWin w;
-		QWidget plain;
-		auto accepts = [](QWidget * widget)
-		{
-			SEL sel = sel_registerName("acceptsFirstMouse:");
-			return ((BOOL (*)(id, SEL, id)) objc_msgSend)((id) widget->winId(), sel, nil) != NO;
-		};
-		QVERIFY(!accepts(w.mImpl));
-		QVERIFY(accepts(&plain));			// popups and the like need the click
-	}
-#endif
 
 	void timerRunsDuringGesture()
 	{

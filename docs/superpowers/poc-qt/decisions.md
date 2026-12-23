@@ -152,7 +152,7 @@ One entry per open choice: question, options, choice, reason, how to reverse.
 - **One mouse gesture over all windows**, not one per window, because GUI's defer level is shared. Reverse: `Press`.
 - **Help tips stay until the mouse leaves** (coordinator). Native Windows hides them after about 5 seconds.
   Reverse: the duration given to `QToolTip`.
-- **On macOS the first click in an inactive window only activates it** (coordinator), as in native WED. Reverse: one widget attribute.
+- **On macOS the first click in an inactive window also acts, as Qt does by default** (Stefan). Native WED only activates the window.
 - **A gesture ends when its window or the application becomes inactive**, because the release may never arrive.
   Reverse: `XWinQtImpl::event` and the application state handler.
 
