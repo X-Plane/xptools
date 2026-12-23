@@ -31,6 +31,9 @@
 #include "XWin.h"
 #include "GUI_Window.h"
 #include "ObjCUtils.h"
+#if TOOLKIT_QT
+#include "XQtApp.qt.h"
+#endif
 #if IBM
 #include <commctrl.h>
 #endif
@@ -41,6 +44,84 @@
 #endif
 
 GUI_Application *	gApplication = NULL;
+
+#if TOOLKIT_QT
+
+// main has called XQt_Init before.
+GUI_Application::GUI_Application(int& argc, char* argv[]) : args(argc, argv),
+		GUI_Commander(NULL)
+{
+	DebugAssert(gApplication == NULL);
+	gApplication = this;
+	mDone = false;
+
+	XQtCallbacks cb;
+	cb.try_quit = [this] { if (CanQuit()) Quit(); };		// never while XWin::IsBusy(), XQtApp sees to that
+	cb.open_files = [this](const vector<string>& files) { OpenFiles(files); };
+	XQt_SetCallbacks(cb);
+}
+
+GUI_Application::~GUI_Application()
+{
+	XQt_Shutdown();
+	for (GUI_Menu m : mMenus)
+		delete m;
+	DebugAssert(gApplication == this);
+	gApplication = NULL;
+}
+
+void			GUI_Application::Run(void)
+{
+	XQt_Run();
+}
+
+void			GUI_Application::Quit(void)
+{
+	mDone = true;
+	XQt_Quit();
+}
+
+GUI_Menu		GUI_Application::GetMenuBar(void)
+{
+	return &mMenuBar;
+}
+
+GUI_Menu		GUI_Application::GetPopupContainer(void)
+{
+	return NULL;
+}
+
+GUI_Menu	GUI_Application::CreateMenu(const char * inTitle, const GUI_MenuItem_t items[], GUI_Menu parent, int parentItem)
+{
+	GUI_Menu new_menu = new XMenuModel;
+	new_menu->title = inTitle;
+	mMenus.insert(new_menu);
+	XMenu_SetItems(*new_menu, items);
+
+	if (parent == GetPopupContainer())
+	{
+		mPopups.insert(new_menu);
+		return new_menu;
+	}
+	if (parent == GetMenuBar())
+		mBarMenus.push_back(new_menu);
+	else
+	{
+		DebugAssert(parentItem >= 0 && parentItem < parent->items.size());
+		parent->items[parentItem].submenu = new_menu;
+	}
+	GUI_Window::UpdateMenuBars();
+	return new_menu;
+}
+
+void	GUI_Application::RebuildMenu(GUI_Menu menu, const GUI_MenuItem_t items[])
+{
+	XMenu_SetItems(*menu, items);
+	if (!mPopups.count(menu))
+		GUI_Window::UpdateMenuBars();
+}
+
+#else
 
 static bool IsDisabledString(string& ioString)
 {
@@ -641,6 +722,8 @@ void	GUI_Application::RebuildMenu(GUI_Menu new_menu, const GUI_MenuItem_t	items[
 	}
 	#endif
 }
+
+#endif
 
 int			GUI_Application::HandleCommand(int command)
 {

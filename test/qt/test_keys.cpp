@@ -447,6 +447,13 @@ private Q_SLOTS:
 	}
 
 #if LIN
+	// The tests above put their own function here. This is the real one, on a private function of Qt whose order could change.
+	void unshiftedKeyOnLinux()				// needs the US layout
+	{
+		QKeyEvent less(QEvent::KeyPress, Qt::Key_Less, SHIFT, 59, 0x3C, 1, "<");		// XKB keycode, keysym, Shift
+		QCOMPARE(gXQt_UnshiftedKey(less), int(Qt::Key_Comma));
+	}
+
 	void positionsOnLinux()					// where the layout has no ASCII, such as in Greece; XKB keycodes
 	{
 		struct StLayout {

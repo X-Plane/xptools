@@ -2,9 +2,13 @@
 
 #include "XQtApp.qt.h"
 #include <QtTest>
+#include <QMenu>
+#include <QMenuBar>
 #include "XWin.qt.h"
+#include "GUI_Application.h"
 #include "GUI_Clipboard.h"
 #include "GUI_Fonts.h"
+#include "GUI_Menus.h"
 #include "GUI_PixelScale.h"
 #include "GUI_Table.h"
 #include "GUI_TextTable.h"
@@ -80,6 +84,40 @@ public:
 		if (!QTest::qWaitFor([&] { return done; })) RequestCapture(CaptureFunc());
 		return p;
 	}
+};
+
+enum { cmd_Sub = GUI_APP_MENUS };
+
+class TestApp : public GUI_Application {
+public:
+	TestApp(int& argc, char ** argv) : GUI_Application(argc, argv) { }		// never deleted: that would end Qt
+
+	void	AboutBox(void) override						{ }
+	void	Preferences(void) override					{ log << "prefs"; }
+	bool	CanQuit(void) override						{ log << "can quit?"; return false; }
+	void	OpenFiles(const vector<string>&) override	{ }
+
+	QStringList	log;
+};
+
+class CommandWindow : public GUI_Window {
+public:
+	CommandWindow(int style = xwin_style_resizable) : GUI_Window("Commands", style | xwin_style_visible, kBounds, gApplication) { }
+
+	int		HandleCommand(int cmd) override		{ log << QString("command %1").arg(cmd); return 1; }
+	int		CanHandleCommand(int cmd, string& ioName, int& ioCheck) override
+	{
+		if (cmd == gui_Undo) ioName = "Undo it";
+		ioCheck = cmd == cmd_Sub;
+		return cmd == gui_Save || cmd == cmd_Sub;
+	}
+	void	Type(int key, Qt::KeyboardModifiers m = Qt::ControlModifier)
+	{
+		QTest::keyClick(mImpl->windowHandle(), Qt::Key(key), m);
+	}
+	QMenuBar *	Bar(void)	{ return qobject_cast<QMenuBar *>(mImpl->menuWidget()); }
+
+	QStringList	log;
 };
 
 class DropPane : public ColorPane {
@@ -293,6 +331,100 @@ private Q_SLOTS:
 		}
 	}
 
+	void menusAndCommands()
+	{
+		static const GUI_MenuItem_t edit_menu[] = {
+			{ "&Undo",	'Z',	gui_ControlFlag,	0,	gui_Undo },
+			{ "-",		0,		0,					0,	0 },
+			{ "More",	0,		0,					0,	0 },
+			{ "&Save",	'S',	gui_ControlFlag,	0,	gui_Save },
+			{ NULL,		0,		0,					0,	0 } };
+		static const GUI_MenuItem_t more_menu[] = {
+			{ "Sub",	'U',	gui_ControlFlag,	0,	cmd_Sub },
+			{ NULL,		0,		0,					0,	0 } };
+		static const GUI_MenuItem_t other_menu[] = {
+			{ "Sub",	'T',	gui_ControlFlag,	0,	cmd_Sub },
+			{ NULL,		0,		0,					0,	0 } };
+
+		// The start window exists before the menus do
+		CommandWindow w;
+		QVERIFY(QTest::qWaitForWindowActive(w.mImpl->windowHandle()));
+		QVERIFY(!w.Bar());
+		GUI_Menu edit = gApplication->CreateMenu("&Edit", edit_menu, gApplication->GetMenuBar(), 0);
+		GUI_Menu more = gApplication->CreateMenu("More", more_menu, edit, 2);
+		QVERIFY(w.Bar());
+		QTRY_COMPARE(w.mImpl->content->size(), QSize(400, 300));
+		QMenu * menu = w.Bar()->actions()[0]->menu();
+		QCOMPARE(menu->actions().size(), 4);
+		QVERIFY(menu->actions()[2]->menu());
+
+		emit menu->aboutToShow();
+		QCOMPARE(menu->actions()[0]->text(), QString("Undo it"));
+		QVERIFY(!menu->actions()[0]->isEnabled());
+		QVERIFY(menu->actions()[3]->isEnabled());
+		emit menu->actions()[2]->menu()->aboutToShow();
+		QVERIFY(menu->actions()[2]->menu()->actions()[0]->isChecked());
+		emit menu->actions()[2]->menu()->aboutToHide();
+		emit menu->aboutToHide();
+
+		w.Type('S');
+		w.Type('U');
+		w.Type('Z');
+		QCOMPARE(w.log, (QStringList{ QString("command %1").arg(gui_Save), QString("command %1").arg(cmd_Sub) }));
+
+		// GUI keeps a command until the button is up
+		w.log.clear();
+		{
+			ColorPane pane(&w, 0, 0, 400, 300, 0, 0, 0);
+			QTest::mousePress(w.mImpl->windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(100, 100));
+			w.Type('S');
+			QCOMPARE(w.log, QStringList());
+			QTest::mouseRelease(w.mImpl->windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(100, 100));
+			QCOMPARE(w.log, QStringList(QString("command %1").arg(gui_Save)));
+		}
+
+		// Popup menus don't touch the menu bar
+		QPointer<QMenuBar> bar = w.Bar();
+		for (int want : { 3, -1 })
+		{
+			QTimer t;
+			connect(&t, &QTimer::timeout, &t, [&]
+			{
+				QMenu * popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+				if (!popup) return;
+				t.stop();
+				if (want < 0)	QTest::keyClick(popup, Qt::Key_Escape);
+				else			popup->setActiveAction(popup->actions()[want]), QTest::keyClick(popup, Qt::Key_Return);
+			});
+			t.start(50);
+			QCOMPARE(w.PopupMenuDynamic(edit_menu, 100, 200, 0, 0), want);
+		}
+		QCOMPARE(w.Bar(), bar.data());
+
+		// Dialogs have no menu bar, except on the Mac, but the shortcuts work
+		{
+			CommandWindow dialog(xwin_style_modal);
+			QVERIFY(QTest::qWaitForWindowActive(dialog.mImpl->windowHandle()));
+			QCOMPARE(dialog.Bar() != nullptr, bool(APL));
+			dialog.Type('S');
+			QCOMPARE(dialog.log.size(), 1);
+		}
+		QVERIFY(QTest::qWaitForWindowActive(w.mImpl->windowHandle()));
+		QTRY_VERIFY(w.mImpl->isActiveWindow());				// or the window gets no shortcuts
+
+		gApplication->RebuildMenu(more, other_menu);
+		w.log.clear();
+		w.Type('U');
+		QCOMPARE(w.log, QStringList());
+		w.Type('T');
+		QCOMPARE(w.log.size(), 1);
+
+		QEvent quit(QEvent::Quit);
+		QCoreApplication::sendEvent(qApp, &quit);
+		QCOMPARE(static_cast<TestApp *>(gApplication)->log, QStringList("can quit?"));
+		QVERIFY(!quit.isAccepted());
+	}
+
 	void doubleClickUsesWallClock_data()
 	{
 		QTest::addColumn<double>("apart");
@@ -363,15 +495,16 @@ private Q_SLOTS:
 		QMimeData data;
 		data.setData("application/x-wed-wed_selection", "12345678");
 		QWindow * win = w.mImpl->windowHandle();
+		auto native = [&](QPoint p) { return QHighDpi::toNativeLocalPosition(w.mImpl->content->mapTo(w.mImpl, p), win); };	// below the menu bar, if any
 		auto send = [&](const QMimeData * d, QPoint p, Qt::DropActions ops)
 		{
-			return QWindowSystemInterface::handleDrag(win, d, QHighDpi::toNativeLocalPosition(p, win), ops, Qt::LeftButton, Qt::NoModifier).isAccepted();
+			return QWindowSystemInterface::handleDrag(win, d, native(p), ops, Qt::LeftButton, Qt::NoModifier).isAccepted();
 		};
 		QVERIFY(!send(&data, QPoint(100, 50), Qt::MoveAction));
 		QVERIFY(send(&data, QPoint(300, 50), Qt::MoveAction));
 		QTRY_VERIFY(right.scrolls >= 3);					// the mouse is still
 		QCOMPARE(right.scroll_at, QPoint(300, 250));
-		QVERIFY(QWindowSystemInterface::handleDrop(win, &data, QHighDpi::toNativeLocalPosition(QPoint(310, 60), win), Qt::MoveAction, Qt::NoButton,
+		QVERIFY(QWindowSystemInterface::handleDrop(win, &data, native(QPoint(310, 60)), Qt::MoveAction, Qt::NoButton,
 												   Qt::NoModifier).isAccepted());
 		QCOMPARE(left.log.join(" | "), QString("enter 100,250 selection 1 | over 100,250 selection 1 | leave"));
 		QCOMPARE(right.log.join(" | "), QString("enter 300,250 selection 1 | drop 310,240 selection 1 | leave"));
@@ -407,6 +540,7 @@ int main(int argc, char ** argv)
 	XQt_Init(argc, argv);
 	int failed;
 	{
+		new TestApp(argc, argv);
 		WEDTests tests;
 		failed = QTest::qExec(&tests, argc, argv);
 	}

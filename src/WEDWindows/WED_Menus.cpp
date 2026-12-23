@@ -24,7 +24,7 @@
 #include "WED_Menus.h"
 #include "WED_MetaDataKeys.h"
 #include "GUI_Application.h"
-#if APL
+#if APL && !TOOLKIT_QT
 #include "ObjCUtils.h"
 #endif
 
@@ -61,7 +61,7 @@ static const GUI_MenuItem_t	kFileMenu[] = {
 {	"Submit to Airport Scenery Gateway...",0,	0,					0,	wed_ExportToGateway	},
 #endif
 {	"Advanced ...",			0,		0,								0,	0					},
-#if IBM || LIN
+#if IBM || LIN || TOOLKIT_QT
 {	"-",					0,		0,								0,	0					},
 {	"&Preferences...",		0,		0,								0,	gui_Prefs			},
 {	"-",					0,		0,								0,	0					},
@@ -265,7 +265,7 @@ static const GUI_MenuItem_t kHelpMenu[] = {
 {	"&X-Plane Scenery Homepage",	0,	0,										0,	wed_HelpScenery },
 {	"&OpenStreetMap Bug Fixing",	0,	0,										0,	wed_OSMFixTheMap },
 {	"&Esri Imagery Permitted Uses",	0,	0,										0,	wed_ESRIUses },
-#if IBM || LIN
+#if IBM || LIN || TOOLKIT_QT
 {	"-",							0,		0,									0,	0				},
 {	"&About WED",					0,		0,									0,	gui_About		},
 #endif
