@@ -94,6 +94,16 @@ static int	VKForTypingKey(const QKeyEvent& e)
 		return key;
 	if (key == Qt::Key_Space)
 		return GUI_VK_SPACE;
+	switch(key) {				// these type nothing, and on the Mac Qt logs a warning if asked
+	case Qt::Key_Shift:
+	case Qt::Key_Control:
+	case Qt::Key_Alt:
+	case Qt::Key_AltGr:
+	case Qt::Key_Meta:
+	case Qt::Key_CapsLock:
+	case Qt::Key_NumLock:
+		return 0;
+	}
 #if !IBM
 	if (e.nativeScanCode() || e.nativeVirtualKey())
 	{
