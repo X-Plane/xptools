@@ -269,7 +269,7 @@ int			WED_CreateToolBase::CreationDown(const Point2& start_pt)
 {
 	if (!CanCreateNow()) return 0;
 
-	float now = GetHost()->GetTimeNow();
+	double now = GetHost()->GetTimeNow();
 	if (now-mLastTime < kDoubleClickTime &&
 		within_dist(start_pt, mLastPt, GetZoomer(), kDoubleClickDist))
 	{

@@ -345,9 +345,8 @@ See [wed-core-services.md](knowledge/wed-core-services.md).
 `cb090b625`). Affects e.g. `WED_GatewayImportDialog`, `WED_ValidateDialog`.
 See [gui-framework.md](knowledge/gui-framework.md#closing-a-window-differs-per-platform).
 
-### `GUI_Pane::GetTimeNow` uses CPU time on Mac/Windows
-`clock()` on Mac/Win vs. monotonic clock on Linux (WED-1405). Drives double-click detection;
-the last-click state is also a static shared by every text table. Use a monotonic wall clock.
+### Text tables share their double-click state
+The last click in `GUI_TextTable::CellMouseDown` is a function static shared by every text table.
 See [gui-framework.md](knowledge/gui-framework.md).
 
 ### Table cell-edit trap holds raw pointers

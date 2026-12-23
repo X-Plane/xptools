@@ -186,14 +186,13 @@ import dialog" case in the comment, and it's handled.
 - Double-click detection in `GUI_TextTable::CellMouseDown` uses **function-static** last-click
   state shared by every text table, with a 0.1 s threshold on `GetTimeNow()` (next item).
 
-### `GUI_Pane::GetTimeNow` is CPU time on Mac/Windows
+### `GUI_Pane::GetTimeNow` is a monotonic wall clock; keep it in a `double`
 
-It returns `clock()/CLOCKS_PER_SEC` except on Linux, where WED-1405 (`f824e294e`) switched to
-`CLOCK_MONOTONIC`. On macOS/POSIX, `clock()` is process CPU time, so intervals measured while
-idle come out short. It also returns a `float`, which loses precision after long uptimes. It's
-used for text-table double-click and `WED_CreateToolBase` click timing, so the double-click
-behavior differs by platform. The Mac/Win `clock()` is a bug (Ben, 2026-09-25) — should be a
-monotonic wall clock everywhere; on [the punch list](../bug-punch-list.md).
+It returns seconds from `std::chrono::steady_clock`, whose origin is arbitrary (often boot time), so
+only differences mean anything. Store it in a `double`: a `float` can't resolve 0.1 s after two
+weeks of uptime. It drives text-table double-clicks (0.1 s), `WED_CreateToolBase` double-clicks
+(0.2 s) and the 3D preview's camera motion. Until December 2026 it was `clock()` on Mac and Windows,
+which on the Mac is CPU time, so slow double-clicks counted there while WED was idle.
 
 ### Layout traps
 

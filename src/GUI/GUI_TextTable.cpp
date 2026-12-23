@@ -517,8 +517,8 @@ int			GUI_TextTable::CellMouseDown(int cell_bounds[4], int cell_x, int cell_y, i
 	static int last_cell_y = -1;
 	static int last_mouse_x = -1;
 	static int last_mouse_y = -1;
-	static float last_time_now = -1.0;
-	float time_now = mParent->GetTimeNow();
+	static double last_time_now = -1.0;
+	double time_now = mParent->GetTimeNow();
 	bool did_double = false;
 	if (mContent &&
 		last_cell_x == cell_x &&

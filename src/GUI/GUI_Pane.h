@@ -187,7 +187,7 @@ public:
 	static	void			SetModifiersOverride(bool active, GUI_KeyFlags flags = 0);
 	virtual	void			GetMouseLocNow(int * out_x, int * out_y);
 	virtual bool			IsKeyPressedNow(int virtualKey);
-			float			GetTimeNow(void);
+			double			GetTimeNow(void);				// Seconds on a monotonic wall clock; only differences mean anything.
 
 			void			TrapFocus(void);
 	

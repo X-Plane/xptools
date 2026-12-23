@@ -602,9 +602,8 @@ static void	key(WED_MCPCall& call, const Json::Value& args)
 
 	win->FocusChain(1);
 	GUI_Pane::SetModifiersOverride(true, flags);
-	// A real key press is a down event then an up event; handlers (e.g. the create tools) act on the down.
+	// Down event only: no platform sends key-ups through KeyPressed.
 	int handled = win->DispatchKeyPress(k, vk, flags | gui_DownFlag);
-	win->DispatchKeyPress(k, vk, flags | gui_UpFlag);
 	GUI_Pane::SetModifiersOverride(false);
 
 	Json::Value r = WED_MCP_DocSummary(doc, win, package);

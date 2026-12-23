@@ -143,14 +143,15 @@ compiled into every build, Release included.
   - While a synthetic gesture is under way, `GUI_Window::GetMouseLocNow` returns the synthetic position.
 - **Modifiers:** every map tool reads them through `GUI_Pane::GetModifiersNow`, which `SetModifiersOverride`
   replaces. It is global, so during a gesture it also masks the real keyboard.
-- **Key presses must carry `gui_DownFlag`.** Real keys arrive as a down event and an up event, and the create tools
-  (`WED_CreateToolBase::HandleToolKeyPress`: Return to finish, Escape, Delete) ignore anything that isn't a down.
-  The `key` tool sends both.
+- **Key presses must carry `gui_DownFlag`.** The create tools (`WED_CreateToolBase::HandleToolKeyPress`: Return to
+  finish, Escape, Delete) ignore anything that isn't a down. The `key` tool sends the down event only, like real keys:
+  no platform passes a key-up to `KeyPressed`.
 - **Create tools commit only on emit.** Points clicked with a create tool are tool state, not document state: no
   undo step appears until Return (or a double-click) emits the object. Leftover points from an earlier gesture carry
   over into the next one, so press Escape first to be safe.
-- **Double-click detection uses `GUI_Pane::GetTimeNow`**, which is `clock()` (CPU time) on Mac and Windows. Two
-  synthetic clicks close together in space can count as a double-click even seconds apart, and that emits the shape.
+- **Double-click detection uses `GUI_Pane::GetTimeNow`**, a monotonic wall clock. Two synthetic clicks within 3 pixels
+  and 0.2 s of each other count as a double-click in a create tool, and that emits the shape. Wait between clicks that
+  must not.
 - **Picking a tool:** `WED_MapPane::SetCurrentTool` calls the toolbar's `SetValue`, the same path as clicking the
   button. Tool settings are the tool's `WED_PropertyHelper` items, keyed by display name. They aren't document state,
   so changing them opens no command.

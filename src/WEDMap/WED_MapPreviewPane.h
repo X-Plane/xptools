@@ -80,7 +80,7 @@ private:
 	float mX, mY;
 
 	// When did the last drag event happen?
-	float mTimeLastDrag;
+	double mTimeLastDrag;
 
 	// Velocity with which we're dragging, in world coordinates.
 	Vector3 mDragVelocity;
@@ -89,7 +89,7 @@ private:
 	bool mMoving = false;
 
 	// When did we last move the camera?
-	float mTimeLastMove = 0.f;
+	double mTimeLastMove = 0.0;
 
 	// Camera velocity in camera space.
 	Vector3 mVelocity;

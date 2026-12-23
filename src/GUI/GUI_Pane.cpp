@@ -35,8 +35,8 @@
 	#include <GL/gl.h>
 #endif
 
-#include <time.h>
 #include <algorithm>
+#include <chrono>
 #include <typeinfo>
 using std::find;
 
@@ -101,15 +101,9 @@ void		GUI_Pane::GetMouseLocNow(int * out_x, int * out_y)
 	if (mParent) mParent->GetMouseLocNow(out_x,out_y);
 }
 
-float		GUI_Pane::GetTimeNow(void)
+double		GUI_Pane::GetTimeNow(void)
 {
-#if LIN
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return (float)(now.tv_sec) + (float)(now.tv_nsec / 1000000000.0);
-#else
-	return (float) clock() / (float) CLOCKS_PER_SEC;
-#endif
+	return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 bool		GUI_Pane::IsKeyPressedNow(int virtualKey)

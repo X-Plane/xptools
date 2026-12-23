@@ -527,7 +527,7 @@ void WED_MapPreviewPane::HandleKeyMove()
 	if (IsKeyPressedNow(GUI_VK_COMMA))
 		desiredVelocity.dy -= speed;
 
-	float mTime = GetTimeNow();
+	double mTime = GetTimeNow();
 	double elapsedTime = mTime - mTimeLastMove;
 	mTimeLastMove = mTime;
 

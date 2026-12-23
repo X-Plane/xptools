@@ -118,7 +118,7 @@ private:
 	vector<int>			mHasDirs;
 	vector<int>			mIsSplit;
 
-	float	mLastTime;
+	double	mLastTime;
 	Point2	mLastPt;
 
 	int		mCreating;
