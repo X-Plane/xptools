@@ -45,6 +45,23 @@ One entry per open choice: question, options, choice, reason, how to reverse.
 
 - **Choice:** first get local builds working on Linux, Mac and Windows; CI may stay red until Task 15.
 
+## C6. GL host: `QOpenGLWidget` (2026-12-23, Task 2, spike on Linux)
+
+- **Options:** `QOpenGLWidget`; `QOpenGLWindow` in a window container (not tried, because nothing failed).
+- **Reason:** WED ran in it on Wayland and X11 (AMD GPU) with correct drawing (about 0.01% of the pixels differ from native),
+  textures shared between windows, balanced clicks through popups and drags, clean closing under AddressSanitizer, and panning
+  medians within about 3% of native.
+- **Open:** macOS and Windows are tried next. NVIDIA on Linux and GNOME are unverified.
+- **Reverse:** replace the widget class in `XWinGL.qt.cpp`.
+
+## C7. Rules changed by the spike (2026-12-23, Task 2)
+
+- **`Resize()` reports the new size at once**, also inside a subclass constructor; otherwise nothing is reported during
+  construction. `WED_DocumentWindow` places its panes right after resizing, and with a queued size they were squeezed away.
+- **The panning limit is only "at most 20% slower than native".** Under 16 ms is impossible at 60 Hz with vsync.
+- **`TrackDragClick` returns false if no real button is down**, or clicks sent through MCP would wait forever.
+- **Reverse:** see the changed lines in the plan and spec in this commit.
+
 ## 1. Which packages does Qt's lockfile cover? (2026-12-23, Task 1)
 
 - **Options:** a lockfile for Qt builds only, or one for the native build as well.

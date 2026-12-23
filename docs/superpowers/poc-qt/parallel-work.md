@@ -7,9 +7,9 @@ task reviewed. These rules add to the plan and win where they differ.
 
 | Machine | Tasks, in this order |
 |---|---|
-| Windows | 4 (start-up, shared GL context, test target), then 5 (keyboard) |
-| Mac | 8 (high-DPI drawing), then 11 (file pickers and alerts), once Task 4's test target is there |
-| Linux | 2 (prototype), reviews, checks on Wayland and X11 |
+| Windows | 4 (start-up, shared GL context, test target), then the spike check (Task 2 Step 4), then 5 (keyboard) |
+| Mac | 8 (high-DPI drawing), then the spike check (Task 2 Step 4), then 11 (file pickers and alerts), once Task 4's test target is there |
+| Linux | 2 (prototype), 6 (XWin on Qt), reviews, checks on Wayland and X11 |
 
 ## How to do a task
 

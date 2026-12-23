@@ -126,6 +126,7 @@ Feature parity comes first; the UX revamp comes after it.
     calls `AsyncDestroy()`; that is safe because the list is a set. XGrinder and ObjView have no `GUI_Destroyable`: hide, and
     quit after the last window.
   - **No virtual callback before construction has finished.** Deliver the current size and activation afterwards.
+    Exception (from the spike): when the owner itself calls `Resize()`, `Resized` runs before it returns.
   - Pressing or releasing a modifier sends a synthetic move or drag, so tools update without mouse motion.
   - An unhandled `=` or `-` key acts as a wheel notch.
   - Tooltips follow the bounds from `InternalGetHelpTip`. `SetFilePath` drives the Mac document icon and unsaved mark.
@@ -281,7 +282,7 @@ release job is separate work. Their Qt versions are not released before WED's.
      loop on Wayland?
    - Can a document be closed by close box, shortcut and Quit without a crash?
    - Is map panning as smooth as today? Same large airport, window size and machine in both builds: the median frame time
-     stays under 16 ms, or is at most 20% slower than native **(call)**.
+     is at most 20% slower than native **(call)**.
    - On Linux, all of this on native Wayland and on X11, from one statically linked binary, on
      NVIDIA and Mesa, and on GNOME (no server-side title bars) as well as KDE.
    If GL or speed fails, try `QOpenGLWindow`. If both fail, work out why, try the most promising alternative and
