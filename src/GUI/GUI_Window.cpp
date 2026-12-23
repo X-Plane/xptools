@@ -41,7 +41,7 @@
 #include <CoreGraphics/CoreGraphics.h>
 #endif
 
-#if LIN
+#if LIN && !TOOLKIT_QT
 #include <FL/Fl.H>
 #include <FL/Fl_Tooltip.H>
 #endif
@@ -63,7 +63,15 @@ inline int OGL2Client_X(int x, HWND w) { return x; }
 inline int OGL2Client_Y(int y, HWND w) { RECT c; GetClientRect(w,&c); return c.bottom-y; }
 #endif
 
-#if LIN
+#if TOOLKIT_QT
+#define mWindow this
+inline int Client2OGL_X(int x, GUI_Window * w) { return x; }
+inline int Client2OGL_Y(int y, GUI_Window * w) { int h; w->XWinGL::GetBounds(NULL, &h); return h-y; }
+inline int OGL2Client_X(int x, GUI_Window * w) { return x; }
+inline int OGL2Client_Y(int y, GUI_Window * w) { int h; w->XWinGL::GetBounds(NULL, &h); return h-y; }
+#endif
+
+#if LIN && !TOOLKIT_QT
 #define mWindow 0
 #define DEBUG_DND 0
 
@@ -596,7 +604,7 @@ GUI_Window::GUI_Window(const char * inTitle, int inAttributes, const int inBound
 
 		SendMessage(mToolTip, TTM_ADDTOOL, 0, (LPARAM) &ti);
 	#endif
-	#if LIN
+	#if LIN && !TOOLKIT_QT
 		this->labelsize((int)GUI_GetFontSize(font_UI_Basic));
 		Fl_Tooltip::size((int)GUI_GetFontSize(font_UI_Small));
 		mTipBounds[0] = mTipBounds[1] = mTipBounds[2] = mTipBounds[3] = 0 ;
@@ -627,7 +635,7 @@ GUI_Window::GUI_Window(const char * inTitle, int inAttributes, const int inBound
 	sWindows.insert(this);
 	memset(mMouseFocusPane,0,sizeof(mMouseFocusPane));
 	mVisible = inAttributes & xwin_style_visible;
-	#if LIN
+	#if LIN && !TOOLKIT_QT
 	SetVisible(mVisible);
 	activate();
 	#endif
@@ -638,7 +646,7 @@ GUI_Window::GUI_Window(const char * inTitle, int inAttributes, const int inBound
 	mClearDepth = false;
 	mClearColor = true;
 	mDesc = inTitle;
-#if !LIN // with FLTK we have to do this after window construction (first GL_Draw call)
+#if !LIN && !TOOLKIT_QT // with FLTK we have to do this after window construction (first GL_Draw call), with Qt in every frame
 	mState.Init();
 #endif
 	// BEN SEZ: this is probably a bad idea...
@@ -749,7 +757,7 @@ void		GUI_Window::ClickMove(int inX, int inY)
 		default:					set_arrow_cursor();	break;
 		}
 	#endif
-	#if LIN
+	#if LIN && !TOOLKIT_QT
 		static int curr_cursor = gui_Cursor_None;
 
 		int cursor = this->InternalGetCursor(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow));
@@ -815,7 +823,10 @@ void			GUI_Window::GLReshaped(int inWidth, int inHeight)
 void			GUI_Window::GLDraw(void)
 {
 	SetGLContext();
-#if LIN
+#if TOOLKIT_QT
+	mState.BindTex(0, 0);		// Init changes the filter of the texture that is bound
+	mState.Init();				// Qt changes GL state between frames
+#elif LIN
 	if(!mCtxValid) mState.Init();
 #endif
 	int	w, h;
@@ -850,7 +861,9 @@ void			GUI_Window::GLDraw(void)
 		const int dw = GUI_ToDevice(w);
 		const int dh = GUI_ToDevice(h);
 		vector<unsigned char> rgba((size_t) dw * dh * 4);
-		glReadBuffer(GL_BACK);
+		GLint fbo = 0;
+		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
+		glReadBuffer(fbo ? GL_COLOR_ATTACHMENT0 : GL_BACK);
 		glPixelStorei(GL_PACK_ALIGNMENT, 1);
 		glReadPixels(0, 0, dw, dh, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
 		if (dw != w || dh != h)
@@ -1165,7 +1178,12 @@ int			GUI_Window::KeyPressed(uint32_t inKey, long inMsg, long inParam1, long inP
 		case GUI_VK_DECIMAL:	charCode = GUI_KEY_DECIMAL;	break;
 	}
 #endif
-#if LIN
+#if TOOLKIT_QT
+	charCode = inKey;
+	virtualCode = inMsg;
+	flags = inParam1;
+#endif
+#if LIN && !TOOLKIT_QT
 	charCode = inKey;
      int modstate = Fl::event_state();
 
@@ -1272,6 +1290,7 @@ void		GUI_Window::GetMouseLocNow(int * out_x, int * out_y)
 	if (out_y) *out_y = Client2OGL_Y(y, mWindow);;
 }
 
+#if !TOOLKIT_QT
 static int PlatformVkFromPortableVk(int virtualKey)
 {
 #if LIN
@@ -1313,8 +1332,13 @@ static int PlatformVkFromPortableVk(int virtualKey)
 #endif
 }
 
+#endif
+
 bool		GUI_Window::IsKeyPressedNow(int virtualKey)
 {
+#if TOOLKIT_QT
+	return XWin::IsKeyDown(virtualKey);
+#else
 	int platformVk = PlatformVkFromPortableVk(virtualKey);
 	if (platformVk == 0)
 		return false;
@@ -1324,6 +1348,7 @@ bool		GUI_Window::IsKeyPressedNow(int virtualKey)
 	return (::GetKeyState(platformVk) & ~1) != 0;
 #else
 	return Fl::get_key(platformVk) != 0;
+#endif
 #endif
 }
 
@@ -1349,7 +1374,11 @@ int		GUI_Window::PopupMenuDynamic(const GUI_MenuItem_t items[], int x, int y, in
 bool				GUI_Window::IsDragClick(int x, int y, int button)
 {
 
-	#if APL
+	#if TOOLKIT_QT
+
+		return TrackDragClick(OGL2Client_X(x, mWindow), OGL2Client_Y(y, mWindow), button);
+
+	#elif APL
 
 		return run_event_tracking_until_move_or_up(button);
 
@@ -1399,6 +1428,7 @@ bool				GUI_Window::IsDragClick(int x, int y, int button)
 	#endif
 }
 
+#if !TOOLKIT_QT		// no Qt version yet
 GUI_DragOperation	GUI_Window::DoDragAndDrop(
 							int						x,
 							int						y,
@@ -1457,8 +1487,9 @@ GUI_DragOperation	GUI_Window::DoDragAndDrop(
 		return gui_Drag_None;
 	#endif
 }
+#endif
 
-#if LIN
+#if LIN && !TOOLKIT_QT
 GUI_Window *  GUI_Window::AnyXWND(void)
 {
 	if (sWindows.empty()) return NULL;
