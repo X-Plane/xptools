@@ -10,6 +10,8 @@ never counts as Stefan's approval.
 | Fedora 45, AMD, Wayland and X11 | 8aedfd60d | 4.6 compatibility profile, Mesa 26.3.2 | pass |
 | Mac, apple-clang 21 | 8af141427 | 2.1 Metal | pass, style `macos` |
 | Windows, VS 2026 with v143 | 8af141427 | 4.6.0 NVIDIA 610.88 | pass, style `windows11` |
+| Linux, `BUILD_TYPES=Debug` (`DEV=1`, Release Qt), Wayland and X11 | 7b62aedf9 | 4.6 compatibility profile, Mesa 26.3.2 | pass |
 
-Not verified: a title bar drawn by Qt itself on Wayland (needs GNOME or weston), the VS 2022 path of `cmake.ps1`, and
-the CI workflow, which Stefan postponed. The Linux Qt was built with GCC 16; Ubuntu 22.04 has not been tried.
+CI at 7b62aedf9: native passes on all three systems. Qt passes on windows-2022 (so the VS 2022 path of `cmake.ps1` works) and
+ubuntu-22.04 (its own GCC; under weston Qt draws the title bar itself). Not verified: Qt on macos-15, for which GitHub had
+no free machine, and `QtProbe` on the Mac since 8af141427.
