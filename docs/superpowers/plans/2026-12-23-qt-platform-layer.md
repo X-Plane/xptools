@@ -107,7 +107,7 @@ The define is `TOOLKIT_QT`, always 0 or 1. The CMake option is `WED_TOOLKIT=nati
 Run: `conan graph info . -o "&:toolkit=qt" -pr:h conan/profiles/qt-macos --lockfile conan/qt.lock --format=json`
 Expected: `qt/6.12.1` has `"binary": "Download"` or `"Cache"` for macOS arm64, macOS x86_64 and Windows x64. On Linux it is `"Build"` the first time.
 
-- [ ] **Step 5: Import the plugins** in `XQtPlugins.qt.cpp`, and link their libraries and the package's `plugins/*/objects-Release` init objects in `cmake/Qt.cmake`:
+- [x] **Step 5: Import the plugins** in `XQtPlugins.qt.cpp`, and link their libraries and the package's `plugins/*/objects-Release` init objects in `cmake/Qt.cmake`:
   - Linux: `QWaylandIntegrationPlugin`, `QWaylandXdgShellIntegrationPlugin`, `QWaylandEglClientBufferPlugin`, `QWaylandBradientDecorationPlugin`, `QXcbIntegrationPlugin`, `QXcbEglIntegrationPlugin`, `QComposePlatformInputContextPlugin`. **Not** the xcb GLX integration.
   - macOS: `QCocoaIntegrationPlugin`, `QMacStylePlugin`. Windows: `QWindowsIntegrationPlugin`, `QModernWindowsStylePlugin`.
   - Take the exact class names from the package's plugin metadata if one differs.
@@ -123,6 +123,7 @@ Expected: `"platform":"wayland"` and `"platform":"xcb"`, both with `"is_gles":fa
   - macOS and Windows fail if Qt resolves to `Build`. Linux caches the built Qt package with the lockfile hash as key.
   - Linux runs under Xvfb and again under a headless Wayland compositor, checking the probe's `platform` each time.
 - [ ] **Step 9: Commit** `Add Qt 6.12 to the build as an optional toolkit`, push, and get all jobs green. This proves the static link and plugin list on Windows and macOS before anything depends on them.
+  - Status 2026-12-23: committed and pushed, and QtProbe passes locally on Linux, macOS and Windows. Green CI is postponed by Stefan, so this step stays open.
 
 ### Task 2: Spike (thrown away)
 
