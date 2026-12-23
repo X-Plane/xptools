@@ -36,7 +36,7 @@ Write `test/qt/test_<name>.cpp` with a `QObject` class, end it with `REGISTER_QT
 
 Watched with a temporary test and two `QOpenGLWidget`s, same as on Linux: after `frameSwapped` another context is current,
 and after the widgets are deleted none is, even if the shared one was current just before. `XQt_MakeSharedCurrent()`
-repairs both. Task 7 has to call it at both points.
+repairs both. Task 7 has to call it after the deletion; after a frame it is a precaution, as the prototype also worked without.
 
 ## Deviations from the plan
 

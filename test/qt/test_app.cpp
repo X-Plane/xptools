@@ -169,15 +169,18 @@ private Q_SLOTS:
 		XQtCallbacks cb;
 		cb.try_quit = [&] { ++asked; if (agree) XQt_Quit(); };
 		XQt_SetCallbacks(cb);
-		QWidget w;
+		QWidget w;							// Qt must not close it on its own
+		w.show();
 		HWND wnd = (HWND) w.winId();
 		QCOMPARE(SendMessageW(wnd, WM_QUERYENDSESSION, 0, 0), LRESULT(FALSE));
 		QCOMPARE(asked, 1);
+		QVERIFY(w.isVisible());
 		SendMessageW(wnd, WM_ENDSESSION, FALSE, 0);		// Windows tells that the logout is off
 
 		agree = true;
 		QCOMPARE(SendMessageW(wnd, WM_QUERYENDSESSION, 0, 0), LRESULT(TRUE));
 		QCOMPARE(asked, 2);
+		QVERIFY(w.isVisible());
 		QCOMPARE(XQt_Run(), 0);
 	}
 #endif

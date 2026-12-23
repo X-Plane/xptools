@@ -25,9 +25,10 @@ void	XQt_Quit(void);					// doesn't ask. Safe from a timer callback, and before 
 // Makes the offscreen context current. It is in the share group of all windows, so textures and buffers made in it can
 // be used in every window, and it exists when no window does.
 //
-// GL calls outside of drawing need this. Qt leaves another context current after it has shown a frame
-// (QOpenGLWidget::frameSwapped), and none after the last GL widget is deleted: call this at both points. Does nothing
-// if the context is current already, so call it as often as you like. Also does nothing if there is no context.
+// GL calls outside of drawing need a current context. Qt leaves none after the last GL widget is deleted: call this
+// then. After Qt has shown a frame (QOpenGLWidget::frameSwapped) another context is current; calling this there too is
+// a precaution. Does nothing if the context is current already, so call it as often as you like. Also does nothing if
+// there is no context.
 void	XQt_MakeSharedCurrent(void);
 
 // False, with a text for the user, if we didn't get the OpenGL we need: fixed-function drawing, and framebuffer
