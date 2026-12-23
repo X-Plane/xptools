@@ -481,8 +481,8 @@ So far only the menu bar and its shortcuts, not yet connected to `XWin` or `GUI_
   pickers run in AppKit's own loop, and timers go on in there. The end of an `XWinQtBusy` inside another one interrupts Qt's
   loop, which becomes `[NSApp stop:]` and closes the panel as if the user had cancelled. Timers that only `Refresh()` are fine.
   - It happens only below `XQt_Run()`, so a test without the main loop doesn't show it. `timerLeavesNativeDialogOpen` does.
-  - A timer that shows an alert is safe: `RunDialog` has an `XWinQtBusy` only for the outermost dialog. The Gateway import and
-    export dialogs do this when a download ends.
+  - A timer that shows an alert is safe: `RunDialog` has an `XWinQtBusy` only for the outermost dialog. The timers of the Gateway
+    dialogs can show alerts; no way to have another native panel open at that moment is known.
   - `GUI_Window::Timer` calls `UpdateNow`, but only during a native Mac drag (`mInDrag`). Keep that when drags are ported.
 - Qt puts the title of a `QFileDialog` in the title of the Mac panel, which macOS shows for saving but not for opening. So the
   prompt also becomes the panel's `message`. Qt has no function for that; `SetOpenPanelMessage` finds the panel.

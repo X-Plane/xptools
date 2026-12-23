@@ -190,7 +190,12 @@ private Q_SLOTS:
 		connect(&mWatchdog, &QTimer::timeout, this, [this]
 		{
 			mTimedOut = true;
-			if (QDialog * d = Dialog()) d->reject();
+			QDialog * d = Dialog();
+			if (!d) return;
+			d->reject();
+#if APL
+			if (ModalPanel()) CancelNative(d);
+#endif
 		});
 	}
 

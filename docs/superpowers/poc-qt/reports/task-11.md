@@ -17,7 +17,8 @@ Done on macOS 27.2 (Apple silicon), Qt 6.12.1, 2026-12-23. Not built or run on W
 | `openPanelShowsPrompt`, 3 of 4 rows | `Actual (message): ""`, `Expected: "Pick ü"` |
 | `nativeFolderHasNoTrailingSlash` | `.../ü/` |
 
-  The rows with a plain timer and with the mouse button held passed from the start. The test tells "closed by the timer"
+  The rows with a plain timer and with the mouse button held passed from the start. With the button held, a trace showed that
+  the gesture had already ended at the fifth timer call with the panel open. The test tells "closed by the timer"
   from "closed by the test" with a flag that it sets just before it closes the dialog itself.
 
 ## Results
@@ -31,6 +32,9 @@ Done on macOS 27.2 (Apple silicon), Qt 6.12.1, 2026-12-23. Not built or run on W
 | `compare_parity.py test/mcp/baseline/mac <new>` | 0 differences |
 | `WED` with Qt | `GUI_Application.cpp` and `WED_Application.cpp` don't compile yet (Task 9, part B); no other errors |
 
+The native build, the MCP tests and parity ran before the last merge, which changed only files of the Qt build. No code was
+broken on purpose to test the tests, beyond the failures above. On a Mac, `ctest` now opens real panels for a moment (11 rows).
+
 ## The timer rule
 
 No `XWinQtBusy` and no `UpdateNow` from a timer while a native panel is open; reasons in `gui-framework.md`. By reading:
@@ -38,17 +42,23 @@ No `XWinQtBusy` and no `UpdateNow` from a timer while a native panel is open; re
 - Only refresh or change their own window: `GUI_TextField`, `GUI_ScrollBar`, `WED_SlippyMap`, `WED_Sign_Editor`,
   `WED_AboutBox`, `WED_MetadataUpdate`. `GUI_DestroyableTask` deletes windows; Task 10 makes it wait.
 - The MCP timer opens no panel, as its hooks answer.
-- `WED_GatewayImportDialog` and `WED_GatewayExportDialog` can show an alert from their timer. That was the fault above.
+- `WED_GatewayImportDialog` and `WED_GatewayExportDialog` can show an alert from their timer. With another panel open that would
+  be the fault above, but no way to get there was found: the import dialog hides "Select with File" during a download.
+- Progress: no GUI code shows any during a long operation. `WED_StartWindow::ShowMessage` calls `UpdateNow`, not from a timer.
 - `GUI_Window::Timer` calls `UpdateNow` only in a native Mac drag. Task 10 has to keep to the rule there.
 
 ## Native and Qt panels side by side (Mac)
 
 Both versions of the functions ran in a small program that operated the open panel from a timer.
 
-- Same: button text, "New Folder" only where native has it, files or folders, multiple selection allowed, result on cancel.
-  A folder with a composed and one with a decomposed `é` came back with the same bytes for the name.
+- Same: button text, "New Folder" only where native has it, files or folders, multiple selection allowed, returned value on
+  cancel.
+- Folders with a composed and a decomposed `é`: both versions gave back the bytes of the name that was passed in as
+  `initialPath`. That isn't a folder found by browsing, which is untested. For the decomposed one native gave `/tmp/...` and
+  Qt `/private/tmp/...`, the same place; why is not known.
 - The prompt was not visible in Qt's open, multiple and folder panels (screenshots); it is now. Save shows it as the title.
-- **Different: the name field of a save panel is empty with Qt; natively it says "Untitled".** Left as it is.
+- **Different, to be decided:** the name field of a save panel is empty with Qt and the button is disabled until a name is
+  typed. Natively on the Mac it says "Untitled" and the button works at once. The Windows code gives no name either (by reading).
 - Not compared: choosing files, several files, and typed names. macOS ignored both when set from inside the process,
   natively too. See the checks by hand.
 
@@ -66,11 +76,14 @@ Both versions of the functions ran in a small program that operated the open pan
 
 ## To check by hand
 
-1. **Mac, accept:** in WED on Qt (after Task 12), import an apt.dat from a folder `é`, once with one file and once with two
-   selected. Export one as `é.dat`. The files must open, and have the same name in the log as with native WED.
+1. **Mac, accept** (after Task 12, in WED on Qt and in native WED, both with a scratch X-Plane folder). In a scratch folder run
+   `mkdir $'comp \xc3\xa9' $'deco e\xcc\x81'` and put two valid apt.dat files, `a.dat` and `b.dat`, in each.
+   - Multiple: File > Import apt.dat..., select both files in `comp é`, then the same in `deco é`. All airports must appear.
+   - Single: with a file `é.txt` of airport IDs, use "Select with File" in File > Import from Airport Scenery Gateway... The
+     airports in it must be selected. This uses the network.
+   - Save: File > Export apt.dat..., type `é.dat`. `ls | xxd` must show the same bytes for the name from both programs.
 2. **Mac, keys:** in an alert with two buttons, Return must proceed and Escape cancel.
 3. **Windows and Linux:** build, run `XWinQtTest`, then open each kind of dialog. It must stay in front of WED's window.
-4. **Gateway:** start a download in the import dialog, open its file picker, and let the download end. The picker must stay.
 
 ## For other tasks
 
