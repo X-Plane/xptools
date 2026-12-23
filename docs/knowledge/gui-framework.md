@@ -511,6 +511,8 @@ So far only the menu bar and its shortcuts, not yet connected to `XWin` or `GUI_
   cancelled. `RunDialog` only logs it, so ask before you quit.
 - **`QApplication::activeWindow()` is null just after a dialog closes.** Get a dialog's parent from `XWinQtImpl::DialogParent()`;
   on Wayland a dialog without one can vanish behind the window that it blocks.
+- On the Mac, the default button of an alert has the key Return only while the alert has the focus; before that its `keyEquivalent` is
+  empty, natively too. Qt also gives Escape to a cancel button with another title than "Cancel", which AppKit doesn't.
 - `QDialog::reject()` doesn't end a native Mac picker by itself: AppKit's loop also has to be woken up.
 
 ### HiDPI and scaling

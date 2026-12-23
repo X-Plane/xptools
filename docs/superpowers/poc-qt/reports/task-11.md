@@ -35,6 +35,11 @@ Done on macOS 27.2 (Apple silicon), Qt 6.12.1, 2026-12-23. Not built or run on W
 The native build, the MCP tests and parity ran before the last merge, which changed only files of the Qt build. No code was
 broken on purpose to test the tests, beyond the failures above. On a Mac, `ctest` now opens real panels for a moment (11 rows).
 
+**Added after the review:** `nativeAlertKeys` (4 rows) opens the real alert, reads title and key of each button, clicks the one with
+that key and checks the result. Return is on Save or the confirm button, Escape on Cancel, also when that button has another title.
+With wrong expectations, once for the keys and once for the result, it failed. A native `NSAlert` in a separate program
+gave Escape only to a button called "Cancel".
+
 ## The timer rule
 
 No `XWinQtBusy` and no `UpdateNow` from a timer while a native panel is open; reasons in `gui-framework.md`. By reading:
@@ -57,8 +62,8 @@ Both versions of the functions ran in a small program that operated the open pan
   `initialPath`. That isn't a folder found by browsing, which is untested. For the decomposed one native gave `/tmp/...` and
   Qt `/private/tmp/...`, the same place; why is not known.
 - The prompt was not visible in Qt's open, multiple and folder panels (screenshots); it is now. Save shows it as the title.
-- **Different, to be decided:** the name field of a save panel is empty with Qt and the button is disabled until a name is
-  typed. Natively on the Mac it says "Untitled" and the button works at once. The Windows code gives no name either (by reading).
+- **Different, accepted:** the name field of a save panel is empty with Qt, with no name filled in, and the button is disabled until
+  one is typed. Natively on the Mac it says "Untitled" and the button works at once. The Windows code gives no name either (by reading).
 - Not compared: choosing files, several files, and typed names. macOS ignored both when set from inside the process,
   natively too. See the checks by hand.
 
@@ -72,7 +77,7 @@ Both versions of the functions ran in a small program that operated the open pan
 - Callers put a name such as `apt.dat` in the buffer before saving, but no platform shows it. Kept.
 - Without a `QApplication`, or on another thread, an alert only goes to the log and stderr, and questions are cancelled.
 - `PlatformUtils.qt.cpp` includes `XWin.qt.h`, which says that it is private to `src/UI`.
-- The last folder is kept in Qt's settings, shared with other Qt programs of the user.
+- Accepted: Qt keeps the last folder in its own settings (`com.qtproject.plist` on the Mac), shared with the user's other Qt programs.
 
 ## To check by hand
 
@@ -82,7 +87,7 @@ Both versions of the functions ran in a small program that operated the open pan
    - Single: with a file `é.txt` of airport IDs, use "Select with File" in File > Import from Airport Scenery Gateway... The
      airports in it must be selected. This uses the network.
    - Save: File > Export apt.dat..., type `é.dat`. `ls | xxd` must show the same bytes for the name from both programs.
-2. **Mac, keys:** in an alert with two buttons, Return must proceed and Escape cancel.
+2. **Mac, keys:** covered by `nativeAlertKeys` since the review, except for real key presses.
 3. **Windows and Linux:** build, run `XWinQtTest`, then open each kind of dialog. It must stay in front of WED's window.
 
 ## For other tasks
