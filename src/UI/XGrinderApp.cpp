@@ -25,10 +25,12 @@
 #include "XWin.h"
 #include "XUtils.h"
 #include "PlatformUtils.h"
-#if APL
+#if TOOLKIT_QT
+#include "XQtApp.qt.h"
+#elif APL
 #include "ObjCUtils.h"
 #endif
-#if LIN
+#if LIN && !TOOLKIT_QT
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
 #include <FL/fl_draw.H>
@@ -41,7 +43,7 @@ static	char			gCurMessage[1024] = { 0 };
 static	string			gTitle = "XGrinder";
 static	XGrinderWin * 	gWin = NULL;
 
-#if IBM
+#if IBM && !TOOLKIT_QT
 HINSTANCE	gInstance = NULL;
 #endif
 
@@ -67,7 +69,7 @@ public:
 	virtual	int				KeyPressed(uint32_t, long, long, long) { return 1; }
 	virtual	int				HandleMenuCmd(xmenu inMenu, int inCommand) { return XGrinderMenuPick(inMenu, inCommand); };
 
-#if LIN
+#if LIN && !TOOLKIT_QT
 protected:
 	void draw();
 #endif
@@ -77,7 +79,7 @@ XGrinderWin::XGrinderWin() : XWin(1, gTitle.c_str(),
 	xwin_style_resizable  | xwin_style_centered | xwin_style_visible,
 	50, 100, 512, 100)
 {
-#if LIN
+#if LIN && !TOOLKIT_QT
 // invisible box as the free area below the menubar.
 // that's the 'resizable' to keep e.g. menubar in its size.
 Fl_Box* mbox = new Fl_Box(0,0,w(),h());
@@ -85,7 +87,7 @@ add_resizable(*mbox);
 #endif // LIN
 }
 
-#if LIN
+#if LIN && !TOOLKIT_QT
 void XGrinderWin::draw()
 {
 	int		w, h;
@@ -113,7 +115,11 @@ void XGrinderWin::draw()
 
 void XGrinderWin::Update(XWin::XContext ctx)
 {
-#if LIN
+#if TOOLKIT_QT
+	int		w, h;
+	this->GetBounds(&w, &h);
+	PaintText(ctx, w, h, gCurMessage);
+#elif LIN
 	this->redraw();
 #else
 	int		w, h;
@@ -155,7 +161,9 @@ void	XGrinder_SetWindowTitle(const char * title)
 
 void	XGrinder_Quit(void)
 {
-#if !LIN
+#if TOOLKIT_QT
+	XQt_Quit();
+#elif !LIN
 	exit(0);
 #endif
 }
@@ -175,7 +183,27 @@ xmenu	XGrinder_AddMenu(const char * title, const char ** items)
 	return theMenu;
 }
 
-#if LIN
+#if TOOLKIT_QT
+int main(int argc, char ** argv)
+{
+	XQt_Init(argc, argv);
+	XQtCallbacks callbacks;
+	callbacks.open_files = XGrindFiles;
+	XQt_SetCallbacks(callbacks);
+
+	gWin = new XGrinderWin();
+	XGrindInit(gTitle);
+	gWin->SetTitle(gTitle.c_str());
+
+	int res = XQt_Run();
+	delete gWin;
+	gWin = NULL;
+	XQt_Shutdown();
+	return res;
+}
+#endif
+
+#if LIN && !TOOLKIT_QT
 int main(int argc, char* argv[])
 {
 	gWin = new XGrinderWin();
@@ -192,7 +220,7 @@ int main(int argc, char* argv[])
 }
 #endif
 
-#if APL
+#if APL && !TOOLKIT_QT
 int		main(int argc, char ** argv)
 {
 	init_ns_stuff();
@@ -208,7 +236,7 @@ int		main(int argc, char ** argv)
 }
 #endif
 
-#if IBM
+#if IBM && !TOOLKIT_QT
 int APIENTRY WinMain(HINSTANCE hInstance,
                      HINSTANCE hPrevInstance,
                      LPSTR     lpCmdLine,

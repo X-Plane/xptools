@@ -79,6 +79,10 @@ public:
 	// From XWinGL
 	virtual	void			Timer(void);
 	virtual	bool			Closed(void) { return true; }
+#if TOOLKIT_QT
+	virtual	bool			MenuQuery(int cmd, string& ioName, int& ioCheck);
+	virtual	void			MenuPicked(int cmd);
+#endif
 
 	virtual	void			ClickDown(int inX, int inY, int inButton);
 	virtual	void			ClickUp(int inX, int inY, int inButton);
@@ -119,6 +123,12 @@ private:
 
 
 	friend class GUI_Application;
+#if TOOLKIT_QT
+		static	void	UpdateMenuBars(void);	// The menus of the application have changed
+				void	UpdateMenuBar(void);
+
+		const bool		mMenuBarVisible;		// if not, only the shortcuts work
+#endif
 #if IBM && !TOOLKIT_QT
 		static	HWND	AnyHWND(void);		// Used by app - we need to get SOME window to build the FIRST menubar.
 		static	void	EnableMenusWin(void);

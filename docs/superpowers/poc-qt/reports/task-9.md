@@ -1,7 +1,7 @@
 # Task 9: menus and the application object
 
 Part A (what does not need `XWin`), done on Windows 11 (VS 2026 with the v143 toolset, US International keyboard),
-2026-12-23. No step of the plan is complete yet, so no box is ticked.
+2026-12-23. Part B is described further down.
 
 ## What part A has
 
@@ -39,33 +39,88 @@ Broken on purpose in 30 ways, one at a time; at least one test failed for 29 of 
 case on Windows, where the key lookup already gives capitals. On the Mac and Linux `shortcutMapping` needs it.
 
 
-## Deviations from the plan
+## Deviations from the plan, part A
 
 - **`XQt_SetMenus` with an `XQtMenuHandler`** stands between `XWin` and Qt, so that menus can be built and tested without
-  `XWin`. `XWin::SetMenuBarModel` will call it.
+  `XWin`. `XWin::SetMenuBarModel` calls it.
 - **Shortcuts go by key on Windows** (above). The plan did not mention it. Without it, WED's `[`, `]` and `/` would change or stop
   working on German and similar keyboards. The menu shows the key that works, natively it shows the character.
 - **Roles are set on every platform.** Only the Mac uses them, and so the test runs everywhere.
 - **Only the first of two equal shortcuts is set** (above).
-- **A refused arrow is passed on for picks too**, because on the Mac a shortcut arrives as a pick. In an open menu the item is
-  disabled, so a real pick does not get there.
 
-## For part B
+## Part B
 
-- `XWin.h`, the popups, `GUI_Window`, `GUI_Application`, `WED_Application` and `WED_Menus.cpp` are untouched.
-  `popupReturnsIndex` is not written.
-- **No `MenuPicked` from a shortcut while a popup, `IsDragClick` or drag loop runs** (asked for after the Mac prototype). Picks and
-  shortcuts come together in `RunCommand`, which asks `query` first. If the owner refuses there, and also drops
-  `refused_arrow`, nothing gets through. It must refuse only in nested loops: during a plain mouse gesture WED holds the
-  command back until the button is up, and refusing would lose it. A popup's own pick is its return value and does not
-  come this way. For the menu bar's own menus `menuBarWithTheMouse` already checks it (Windows; Linux still to run).
-- An open menu of the bar has to count as busy. `aboutToShow` and `aboutToHide` in `FillMenu` are the place; Qt closes the
-  menu before it reports the pick. On Windows and Linux it is no nested loop in Qt, natively on Windows it is one.
-- **The three functions must check themselves that the `XWin` still exists.** `XQtMenus` only sees whether the Qt window is gone,
-  and after `~XWin` that lives on until `deleteLater` takes effect: `query` can still be called for the other items of the
-  menu, and `picked` after a `query` that closed the window.
-- **The refresh of an opening menu uses `query` too.** So the menu must count as busy only after that, or all items come up disabled.
-- Targets that compile `XWin.qt.cpp` will also need `XQtMenus.qt.cpp`.
+Done on the same machine, with Tasks 7, 10, 11 and 13 merged (4ea183623).
+
+- **`XWin`:** `SetMenuBarModel`, `TrackPopupModel`, `MenuQuery`, `MenuPicked`. `TrackPopupCommands` takes an `XMenuModel` too, so the
+  popup functions of `GUI_Window` needed no change.
+- **`XWinQtLoop`** (in `XWin.qt.h`): the guard for popups and drags. It is an `XWinQtBusy` that also refuses menu commands and refused
+  arrows. `TrackDragClick` uses it, and since the merge also `StartDrag` of Task 10. In a plain gesture commands still arrive.
+- **`GUI_Application`** has one Qt block instead of a guard round each native piece. It expects that `main` has called `XQt_Init`
+  (Task 12), and `~GUI_Application` calls `XQt_Shutdown`. `GUI_Window` updates its menu bar when the application's menus change.
+- **Quit during a logout:** `XQtApp` holds the request back while `XWin::IsBusy()`, refuses the logout and asks once later.
+- **`GUI_Window.cpp/.h`:** the native Windows and Mac blocks got `&& !TOOLKIT_QT`. Task 7 had done that for Linux only.
+- **All WED files compile with Qt on Windows except `WED_AppMain.cpp`**, which passes `lpCmdLine` to the constructor (Task 12).
+
+**Failing first:** `error C2039: 'TrackPopupModel': is not a member of 'XWin'`, the same for `SetMenuBarModel`, and `'XWinQtLoop': is not
+a class or namespace name`. The tests then found two mistakes in the new code: a hidden window kept its popup open, and the content
+got the wrong size when menus were set several times in a row.
+
+### The failure on Wayland (`menuBarWithTheMouse`)
+
+**A real defect on every platform, now fixed.** The code took every refused arrow command for the key, also a mouse pick, because "a
+disabled item can't be picked". But an item can be enabled and refused: when the menu closed before the click arrived, or when the
+command was allowed as the menu opened and not any more at the pick. `refusedPickIsNoKey` gave the same `key 30 38 12` on Windows
+before the fix. Now the shortcut's own event tells them apart. On the Mac, where the system's menu bar sends no such event, the
+code asks whether that arrow key is down.
+
+**Not settled:** why the popup is gone on Wayland. Presumably the compositor closes it, as Qt warns that it could not grab. Then the
+test may go on to fail at a later line, such as `menu->isVisible()`. The test was not changed.
+
+### Results
+
+`XWinQtTest` with Tasks 7, 10, 11 and 13 merged: `AppTests` 18 passed, `XWinTests` 102, `XWinGLTests` 56, `KeyTests` 120, `MenuTests` 36,
+`XWinMenuTests` 42, `DialogTests` 24, `ServiceTests` 24 (5 skipped, they want a real mouse button), `PixelScaleTests` 26, `ToolTests` 10.
+With `QT_SCALE_FACTOR=1.5` 0 failed, but before Tasks 10 and 13 were merged. Two tests of other tasks fail:
+
+- **`XWinGLTests::keepInExpose` crashes in Debug, every time**, and so ends the program. The mistake is in the test: `GLWin::GLDraw` runs
+  `on_draw` itself, and the captures of the lambda die with the window. With a copy, `if (auto f = on_draw) f();`, all classes pass in
+  Debug. Left to Task 7.
+- **`XWinTests::quitInsideUpdateNow(window deleted)`** takes about 250 ms instead of less than 100 when the machine is slow. In 8 full runs
+  `XWinTests` took 42 to 49 s instead of 22, and it failed in all of them; in 28 others never. The quit does arrive.
+- **The last line of the output ("... test classes, 0 failed") was sometimes missing.** No crash: the exit code was 0 and everything at
+  shutdown ran, but the C library did not write its buffer. `XWinQtTest.cpp` now calls `fflush`.
+
+- **`WEDQtTest`** links since Task 10: 14 passed, among them the new `menusAndCommands`. `dragsReachPanes` failed at first, as windows have a
+  menu bar once the menu test has run; it now maps its positions.
+  `menusAndCommands` failed once, in such a slow run, and not in 25 others; it now waits until its window is active again.
+- **Native, Release:** WED, ObjView and XGrinder build. `test_phase1.py` 15 passed, `test_phase2.py` 12 passed, 0 failures. With real
+  input, Ctrl+Z and a click on Redo in the Edit menu worked.
+- **Broken on purpose in 26 ways**, each caught by at least one test (two by a crash). Two were missed at first, and tests were added:
+  the guard for refused arrows in nested loops, and the note about the shortcut that was not cleared. Not tried: `Detach` without
+  closing the popup (`deleteXWinInPopup` covers that case, but hiding the window closes it as well), and `StartDrag` as an `XWinQtLoop`,
+  which no test covers.
+
+**Real mouse and keyboard** (`SendInput`, on a test window, once): pick by click and by press-drag-release, Escape, a click outside,
+a menu of the bar with a submenu. Each popup gave the right index or -1 and one `ClickUp`, and Ctrl+N worked right afterwards.
+Ctrl+N during a popup or an open menu did nothing, and the popup stayed open. The click outside also arrives in the window; a native
+popup menu (tried with Tk) does the same.
+
+### Deviations from the plan, part B
+
+- **The wait for `IsBusy()` is in `XQtApp`**, not in `try_quit`, so it can be tested without WED.
+- **`GUI_Application` doesn't call `XQt_Init`;** `main` does, as OpenGL must be set up before (Task 12).
+- **A popup during another popup or a drag returns -1** without opening.
+- **On the Mac only:** the popup opens with its current item at the click, and a click outside is swallowed, as natively.
+- **`TrackPopupCommands` stays**, as a wrapper, to leave `GUI_Window` alone.
+
+### To check elsewhere
+
+- **Linux:** `menuBarWithTheMouse` on Wayland; popups there at all, as Qt could not grab; `unshiftedKeyOnLinux` in `KeyTests`
+  (needs the US layout), which has never run.
+- **Mac:** nothing of part B was compiled there. `ArrowIsDown` in `XQtMenus.qt.cpp`; a refused Command+Up against a mouse pick of the
+  same item; shortcuts during a popup and a drag; roles; the menu bar while a dialog is open; the popup's position.
+- **Everywhere:** a shortcut during a drag of Task 10.
 
 ## For `decisions.md`
 
@@ -77,7 +132,7 @@ case on Windows, where the key lookup already gives capitals. On the Mac and Lin
 
 ## Not verified
 
-- **Linux and macOS:** nothing ran there. On Wayland `menuBarWithTheMouse` opens a real popup.
+- **Linux and macOS:** see part B.
 - macOS: role merging, shortcuts through the native menu bar (`[`, `]`, `/` with Shift; a refused Command+Up), and whether
   a menu opening always reports its closing.
 - Real German or French keyboards: only characters that need Shift, and dead keys, on this one. No AltGr character was tried.

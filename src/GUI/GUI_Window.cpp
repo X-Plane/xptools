@@ -616,6 +616,10 @@ void CopyMenusRecursive(HMENU src, HMENU dst)
 
 GUI_Window::GUI_Window(const char * inTitle, int inAttributes, const int inBounds[4], GUI_Commander * inCommander) : GUI_Commander(inCommander),
 	XWinGL(0, inTitle, inAttributes, inBounds[0], inBounds[1], inBounds[2]-inBounds[0], inBounds[3]-inBounds[1], sWindows.empty() ? NULL : *sWindows.begin())
+#if TOOLKIT_QT
+	// The Mac has one menu bar for all windows, and it must also work while a dialog is open.
+	, mMenuBarVisible(APL || !(inAttributes & (xwin_style_modal | xwin_style_popup)))
+#endif
 {
 	mInDrag = 0;
 #if IBM && !TOOLKIT_QT
@@ -679,6 +683,9 @@ GUI_Window::GUI_Window(const char * inTitle, int inAttributes, const int inBound
 			}
 		}
 	#endif
+	#if TOOLKIT_QT
+		UpdateMenuBar();
+	#endif
 	mBounds[0] = 0;
 	mBounds[1] = 0;
 	XWinGL::GetBounds(mBounds+2,mBounds+3);
@@ -706,6 +713,32 @@ GUI_Window::GUI_Window(const char * inTitle, int inAttributes, const int inBound
 	// BEN SEZ: this is probably a bad idea...
 	FocusChain(1);
 }
+
+#if TOOLKIT_QT
+
+void	GUI_Window::UpdateMenuBar(void)
+{
+	if (gApplication && !gApplication->GetMenus().empty())
+		SetMenuBarModel(gApplication->GetMenus(), mMenuBarVisible);
+}
+
+void	GUI_Window::UpdateMenuBars(void)
+{
+	for (GUI_Window * w : sWindows)
+		w->UpdateMenuBar();
+}
+
+bool	GUI_Window::MenuQuery(int cmd, string& ioName, int& ioCheck)
+{
+	return DispatchCanHandleCommand(cmd, ioName, ioCheck);
+}
+
+void	GUI_Window::MenuPicked(int cmd)
+{
+	DispatchHandleCommand(cmd);
+}
+
+#endif
 
 void	GUI_Window::SetClearSpecs(bool inDoClearColor, bool inDoClearDepth, float inClearColor[4])
 {

@@ -33,6 +33,9 @@
 #include "GUI_Commander.h"
 #include "GUI_Timer.h"
 #include "CmdLine.h"
+#if TOOLKIT_QT
+#include "XMenuModel.h"
+#endif
 
 class GUI_Window;
 
@@ -81,7 +84,7 @@ public:
 	virtual	int				CanHandleCommand(int command, string& ioName, int& ioCheck);
 
 
-#if APL
+#if APL && !TOOLKIT_QT
 	static void MenuUpdateCB(void * ref, int cmd, char * io_name, int * io_check, int * io_enable);
 	static void TryQuitCB(void * ref);
 #endif
@@ -94,12 +97,21 @@ public:
 	static int  event_dispatch_cb(int e, Fl_Window *w);
 #endif
 
+#if TOOLKIT_QT
+	const vector<XMenuModel *>&	GetMenus(void) const { return mBarMenus; }		// what the menu bar of a window shows
+#endif
+
     const CmdLine args;
 
 private:
 
     bool                    mDone;
     set<GUI_Menu>           mMenus;
+#if TOOLKIT_QT
+    XMenuModel				mMenuBar;		// only its address counts: the parent of the menus in the bar
+    vector<XMenuModel *>	mBarMenus;
+    set<GUI_Menu>			mPopups;		// not in the bar
+#endif
 
 #if LIN && !TOOLKIT_QT
     const Fl_Menu_Item *	mMenu;

@@ -428,7 +428,7 @@ GUI_Application(int& argc, char ** argv);	// the only constructor when TOOLKIT_Q
 
 `GUI_Menu` is an `XMenuModel *` when `TOOLKIT_QT`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```cpp
 void shortcutWorksBeforeMenuOpened();
@@ -443,14 +443,14 @@ void popupReturnsIndex();             // pick, click-away and Escape: index, -1,
 void noAutomaticMacRoles();           // macOS: "Options..." and "About Foo" stay where they are
 ```
 
-- [ ] **Step 2: Implement the menus.**
+- [x] **Step 2: Implement the menus.**
   - Actions stay **enabled while their menu is closed**; `aboutToShow` applies the real state and `aboutToHide` enables them again. A disabled `QAction` would swallow its shortcut.
   - One function handles both picks and shortcuts: `if (MenuQuery(cmd, name, check)) MenuPicked(cmd);`
   - A refused shortcut is swallowed, as on Windows. Exception: if its key is an arrow, pass it to `KeyPressed`, because the 3D preview uses Ctrl+Up and Ctrl+Down to move slowly.
   - Every action gets `NoRole`, except `gui_About`, `gui_Prefs` and `gui_Quit` on macOS.
-- [ ] **Step 3: Implement `GUI_Window`'s side.** `MenuQuery` calls `DispatchCanHandleCommand` and `MenuPicked` calls `DispatchHandleCommand`, both **on this window**. Normal windows show a bar. Modal and popup windows get `visible=false` on Windows and Linux, and a real bar on macOS.
-- [ ] **Step 4: Implement `GUI_Application`.** `Run`, `Quit` and `~GUI_Application` use Task 4's functions. `try_quit` runs `CanQuit()`, then `Quit()`, and waits while `XWin::IsBusy()`. `RebuildMenu` updates the bars of all open windows.
-- [ ] **Step 5: Run the tests** (expected: PASS). Commit `Qt backend: menus and application`.
+- [x] **Step 3: Implement `GUI_Window`'s side.** `MenuQuery` calls `DispatchCanHandleCommand` and `MenuPicked` calls `DispatchHandleCommand`, both **on this window**. Normal windows show a bar. Modal and popup windows get `visible=false` on Windows and Linux, and a real bar on macOS.
+- [x] **Step 4: Implement `GUI_Application`.** `Run`, `Quit` and `~GUI_Application` use Task 4's functions. `try_quit` runs `CanQuit()`, then `Quit()`, and waits while `XWin::IsBusy()`. `RebuildMenu` updates the bars of all open windows.
+- [x] **Step 5: Run the tests** (expected: PASS). Commit `Qt backend: menus and application`.
 
 ### Task 10: GUI_Window, timers, clipboard and drags
 
@@ -562,7 +562,7 @@ void commaDecimalLocale();                   // LC_ALL=de_DE.UTF-8: latitude 42.
 
 **Files:**
 - Modify: `src/UI/XGrinderApp.cpp`, `src/UI/XGUIApp.cpp/.h`, `src/XPTools/XGrinderShell.cpp`, `src/XPTools/ViewObj.cpp`, `cmake/XGrinder.cmake`, `cmake/ObjView.cmake`
-- Test: `test/qt/XWinQtTest.cpp`
+- Test: `test/qt/test_tools.cpp`
 
 A target that compiles `src/UI/XQtApp.qt.cpp` also needs `src/UI/XQtGlew.qt.cpp`, `src/UI/XQtKeys.qt.cpp` and, except on macOS, `GLEW::glew_s`.
 
@@ -570,16 +570,16 @@ A target that compiles `src/UI/XQtApp.qt.cpp` also needs `src/UI/XQtGlew.qt.cpp`
 - Consumes: `XWin`, `XWinGL`, `XMenuModel`, `XQt_*`.
 - Produces: the static `XWin::CreateMenu`, `AppendMenuItem`, `AppendSeparator`, `CheckMenuItem` and `EnableMenuItem` on Qt, dispatching to `HandleMenuCmd(menu, index)`. For XGrinder's text: `void XWin::PaintText(XContext ctx, int w, int h, const char * utf8)`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```cpp
 void indexMenuDispatch();          // picking item 3 of menu m -> HandleMenuCmd(m, 3), separators counted
 void closingLastWindowQuitsTool(); // Closed() true: window hidden, XQt_Run returns once no window is left
 ```
 
-- [ ] **Step 2: Implement**: one `main` per tool, text drawn with `QPainter` on a plain widget, ObjView's GLEW set-up removed (Task 4 does it), Mac bundle settings (identifier, `NSHighResolutionCapable`, minimum system version) for both.
-- [ ] **Step 3: Run the tests** (expected: PASS), then check by hand: open files by drop and by argument (including a path with spaces and `ü`), every menu, ObjView's rotate/zoom and each letter toggle once per press, one conversion in XGrinder.
-- [ ] **Step 4: Commit** `XGrinder and ObjView run on the Qt toolkit`.
+- [x] **Step 2: Implement**: one `main` per tool, text drawn with `QPainter` on a plain widget, ObjView's GLEW set-up removed (Task 4 does it), Mac bundle settings (identifier, `NSHighResolutionCapable`, minimum system version) for both.
+- [ ] **Step 3: Run the tests** (expected: PASS), then check by hand: open files by drop and by argument (including a path with spaces and `ü`), every menu, ObjView's rotate/zoom and each letter toggle once per press, one conversion in XGrinder. (Tests pass, and all of this was driven from inside the programs on the Mac; real input is still to do, see `reports/task-13.md`.)
+- [x] **Step 4: Commit** `XGrinder and ObjView run on the Qt toolkit`.
 
 ### Task 14: Linux verification
 

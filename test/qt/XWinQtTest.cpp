@@ -23,6 +23,7 @@ int main(int argc, char ** argv)
 			++failed;
 	}
 	printf("%d test classes, %d failed\n", (int) QtTests().size(), failed);
+	fflush(stdout);					// on Windows the flush at exit sometimes doesn't happen
 
 	XQt_Shutdown();
 	return failed || QtTests().empty() ? 1 : 0;

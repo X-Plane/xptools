@@ -29,7 +29,9 @@ static bool					sQuit = false;			// XQt_Quit was called; XQt_Run takes it back w
 // True if the app agreed to quit. A request that comes in while the app is still being asked is refused.
 static bool	AskToQuit(void)
 {
-	if (!sQuit && !sAsking)
+	if (!sQuit && !sAsking && XWin::IsBusy())
+		XWinQt_QuitLater();				// a logout comes past XWin's filter
+	else if (!sQuit && !sAsking)
 	{
 		struct StAsking {
 			 StAsking() { sAsking = true; }
@@ -180,6 +182,19 @@ int		XQt_Run(void)
 	}
 	sQuit = false;
 	return result;
+}
+
+void	XQt_QuitAfterLastWindow(void)
+{
+	QApplication::setQuitOnLastWindowClosed(true);		// XWinQtImpl::RequestClose looks at it
+}
+
+vector<string>	XQt_Arguments(void)
+{
+	vector<string> args;
+	for (const QString& a : QCoreApplication::arguments().mid(1))
+		args.push_back(a.toStdString());
+	return args;
 }
 
 void	XQt_Quit(void)
