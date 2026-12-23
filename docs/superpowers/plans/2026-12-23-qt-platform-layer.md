@@ -33,7 +33,7 @@
 - `renderableType = QSurfaceFormat::OpenGL` always; version 2.1 on macOS, compatibility profile elsewhere.
 - No Qt headers in `XWin.h`, `XWinGL.h` or any `GUI_*.h`. No new WED includes in `src/GUI/`.
 - Native and Qt both build from the same commit until Task 18.
-- **Never deliver** a virtual callback during construction, a key-up to `KeyPressed`, a `ClickUp` before `ClickDown`/`ClickDrag` has returned, or a command that `DispatchCanHandleCommand` refused.
+- **Never deliver** a virtual callback during construction (exception: when the owner calls `Resize()`, `Resized` runs before `Resize()` returns, also inside a subclass constructor), a key-up to `KeyPressed`, a `ClickUp` before `ClickDown`/`ClickDrag` has returned, or a command that `DispatchCanHandleCommand` refused.
 - Mac and Windows agreeing defines correct behaviour; Linux is never the reference.
 - No panel becomes a Qt widget. No GL modernisation. No unrelated bug fixes.
 - Prefs, resources, file locations and file formats do not change.
@@ -133,16 +133,16 @@ Expected: `"platform":"wayland"` and `"platform":"xcb"`, both with `"is_gles":fa
 - Consumes: `xpt_use_qt()`.
 - Produces: a written verdict on the GL host (`QOpenGLWidget` or `QOpenGLWindow`) and any rule in Tasks 4-10 that must change.
 
-- [ ] **Step 1: Hack the Linux build** so WED's start and document windows draw in the Qt host. Quality does not matter.
-- [ ] **Step 2: Answer each question on Linux** (Wayland and X11), writing down the evidence:
+- [x] **Step 1: Hack the Linux build** so WED's start and document windows draw in the Qt host. Quality does not matter.
+- [x] **Step 2: Answer each question on Linux** (Wayland and X11), writing down the evidence:
   - fixed-function GL draws correctly, and textures loaded in one window show in a second
   - `ClickDown`/`ClickUp` stay balanced through a popup, `IsDragClick`, and a drag started after `IsDragClick`
   - a document closes by close box, Ctrl+W and Quit without a crash; confirm with AddressSanitizer
   - Ctrl+Up in the 3D preview is seen by an application event filter as `ShortcutOverride`
   - GNOME shows a title bar and close box
-- [ ] **Step 3: Measure panning.** Native and spike builds, same machine, same 1400x900 window, a copy of a large airport package, 300 pans scripted through the MCP `mouse` tool. Use a scratch copy of the largest airport package in Stefan's own scenery folder (copy only, never open the original), or a Gateway airport if there is none. Measure the time between successive `GUI_Window::GLDraw` calls, with the same timing code in both builds. Pass: median frame time under 16 ms, **or** at most 20% slower than native.
+- [x] **Step 3: Measure panning.** Native and spike builds, same machine, same 1400x900 window, a copy of a large airport package, 300 pans scripted through the MCP `mouse` tool. Use a scratch copy of the largest airport package in Stefan's own scenery folder (copy only, never open the original), or a Gateway airport if there is none. Measure the time between successive `GUI_Window::GLDraw` calls, with the same timing code in both builds. Pass: at most 20% slower than native. (The original "under 16 ms" cannot be met at 60 Hz with vsync, not even with an empty document.)
 - [ ] **Step 4: Repeat Steps 2-3 on the Mac**, and Step 2 on Windows, using the agents Stefan provides. If a machine is not reachable yet, record that, continue with Linux, and do this before Tasks 15 and 16 at the latest.
-- [ ] **Step 5: Decide.** If `QOpenGLWidget` fails, repeat with `QOpenGLWindow` in a window container. If both fail, work out why and try the most promising alternative. Log it as a major decision. Update later tasks if a rule changed.
+- [x] **Step 5: Decide.** If `QOpenGLWidget` fails, repeat with `QOpenGLWindow` in a window container. If both fail, work out why and try the most promising alternative. Log it as a major decision. Update later tasks if a rule changed.
 
 ### Task 3: Baseline from the native builds
 
@@ -282,6 +282,8 @@ void trackerClearsOnDeactivate();     // ApplicationDeactivate: everything up
 
 ```cpp
 void noCallbacksDuringConstruction();     // log empty when the constructor returns; Resized and Activate arrive afterwards
+void resizeReportsAtOnce();               // Resize() called by a subclass constructor, and later: Resized logged before Resize returns
+void dragClickWithoutButton();            // TrackDragClick while no real button is down (MCP clicks) -> false at once
 void clickIsBalanced();                   // press, move, release -> "down 0", "drag 0", "up 0"
 void releaseInNestedLoopComesAfterDown(); // ClickDown runs TrackDragClick, release injected inside -> "down 0 begin","down 0 end","up 0"
 void dragClickThreshold();                // move of startDragDistance()+1 -> true, no up yet; then a real release -> one "up 0"
@@ -304,7 +306,7 @@ void filesDropped();                      // file URL drop -> ReceiveFiles with 
 ```
 
 - [ ] **Step 2: Run them.** Expected: FAIL (does not link).
-- [ ] **Step 3: Implement the window.** `XWinQtImpl` holds a `QMainWindow` subclass whose back-pointer to the `XWin` is cleared in `~XWin`, followed by `hide()` and `deleteLater()`. After every call into a virtual, re-check that back-pointer. Queue `Resized` and `Activate` until the event loop runs. Enable `WA_InputMethodEnabled`, mouse tracking and drops on the central widget.
+- [ ] **Step 3: Implement the window.** `XWinQtImpl` holds a `QMainWindow` subclass whose back-pointer to the `XWin` is cleared in `~XWin`, followed by `hide()` and `deleteLater()`. After every call into a virtual, re-check that back-pointer. Queue `Resized` and `Activate` until the event loop runs, except when the owner calls `Resize()`: then call `Resized` before returning, because `WED_DocumentWindow` places its splitters right after it. Enable `WA_InputMethodEnabled`, mouse tracking and drops on the central widget.
 - [ ] **Step 4: Implement the gesture state machine**, one per `XWin`:
 
 ```
@@ -314,6 +316,8 @@ move:     active and not inside a callback -> ClickDrag; settle()
 release:  btn matches: inside a callback -> releaseSeen = true; otherwise finish()
 settle(): if releaseSeen or fakeUp -> finish()
 finish(): state = idle; clear flags; ClickUp; if closePending -> run the close
+TrackDragClick returns false at once if no real button is down
+after QDrag::exec, do not trust QGuiApplication::mouseButtons(): Wayland still reports the button
 popup and drag-and-drop set fakeUp; TrackDragClick sets it only when it returns false
 ```
 
@@ -345,7 +349,7 @@ void forceRefreshIsAsync();   // GLDraw not called inside ForceRefresh, called o
 void stateResetEachFrame();   // culling and blending left on in frame 1 do not change the pixels of frame 2
 ```
 
-- [ ] **Step 2: Run them** (expected: FAIL) and **implement** `XWinGL.qt.cpp`. Drawing goes `paintGL` to `GLDraw`; `GLReshaped` receives logical sizes; `SwapBuffer` is empty.
+- [ ] **Step 2: Run them** (expected: FAIL) and **implement** `XWinGL.qt.cpp`. Drawing goes `paintGL` to `GLDraw`; before the window is ready, `paintGL` only clears to the background colour; call `XQt_MakeSharedCurrent()` after `frameSwapped` and after a GL widget is deleted; `GLReshaped` receives logical sizes; `SwapBuffer` is empty.
 - [ ] **Step 3: Wire WED's build to the Qt toolkit now**, and create the `WEDQtTest` target (the WED sources with its own `main`, excluded from the default build).
   - With Qt use the `.qt.cpp` files instead of `XWin*.{mac.mm,win.cpp,lin.cpp}`, `XWin32DND.cpp`, `GUI_Timer.cpp` and `GUI_Clipboard.cpp`. Leave out `src/Utils/glew.c`, so only Conan's GLEW is linked, and the xib on macOS. Keep the Windows `.rc` and Linux `objcopy` resources.
   - WED does not link until Task 12. From here on, every task ends with `cmake --build build_qt --target WED -- -k 0`: all files that task touched must **compile**.
