@@ -6,10 +6,21 @@
 #include <QMenuBar>
 #include "XWin.qt.h"
 #include "GUI_Application.h"
+#include "GUI_Clipboard.h"
 #include "GUI_Fonts.h"
 #include "GUI_Menus.h"
 #include "GUI_PixelScale.h"
+#include "GUI_Table.h"
+#include "GUI_TextTable.h"
+#include "GUI_Timer.h"
 #include "GUI_Window.h"
+#include "WED_CreateToolBase.h"
+#include "WED_Map.h"
+#include "WED_TCE.h"
+#include <QMimeData>
+#include <private/qhighdpiscaling_p.h>
+#include <qpa/qplatformdrag.h>
+#include <qpa/qwindowsysteminterface.h>
 
 FILE * gLogFile = stdout;		// for LOG_MSG
 
@@ -107,6 +118,70 @@ public:
 	QMenuBar *	Bar(void)	{ return qobject_cast<QMenuBar *>(mImpl->menuWidget()); }
 
 	QStringList	log;
+};
+
+class DropPane : public ColorPane {
+public:
+	DropPane(GUI_Pane * parent, int l, int b, int r, int t) : ColorPane(parent, l, b, r, t, 0, 0, 0) { }
+
+	QStringList			log;
+	GUI_DragOperation	answer = gui_Drag_Move;
+
+	void	Log(const char * what, int x, int y, GUI_DragData * drag, GUI_DragOperation recommended)
+	{
+		bool sel = drag->CountItems() == 1 && drag->NthItemHasClipType(0, GUI_RegisterPrivateClipType("WED_Selection"));
+		QString line = QString("%1 %2,%3 %4 %5").arg(what).arg(x).arg(y).arg(sel ? "selection" : "foreign").arg(recommended);
+		if (log.isEmpty() || log.last() != line) log << line;
+	}
+	GUI_DragOperation	DragEnter(int x, int y, GUI_DragData * d, GUI_DragOperation, GUI_DragOperation r) override { Log("enter", x, y, d, r); return answer; }
+	GUI_DragOperation	DragOver (int x, int y, GUI_DragData * d, GUI_DragOperation, GUI_DragOperation r) override { Log("over", x, y, d, r); return answer; }
+	GUI_DragOperation	Drop     (int x, int y, GUI_DragData * d, GUI_DragOperation, GUI_DragOperation r) override { Log("drop", x, y, d, r); return answer; }
+	void				DragLeave(void) override					{ log << "leave"; }
+	void				DragScroll(int x, int y) override			{ ++scrolls; scroll_at = QPoint(x, y); }
+	int					GetHelpTip(int x, int y, int b[4], string& tip) override
+	{
+		GetBounds(b);
+		tip = "a tip";
+		return 1;
+	}
+	int		scrolls = 0;
+	QPoint	scroll_at;
+};
+
+class TestTool : public WED_CreateToolBase {
+public:
+	TestTool(WED_Map * map) : WED_CreateToolBase("test", map, map, nullptr, nullptr, 1, 99, 0, 0, 0, 0) { }
+	int		paths = 0;
+	void	AcceptPath(const vector<Point2>&, const vector<Point2>&, const vector<Point2>&, const vector<int>, const vector<int>, int) override { ++paths; }
+	bool	CanCreateNow(void) override					{ return true; }
+	const char *	GetStatusText(void) override		{ return nullptr; }
+};
+
+class TestCells : public GUI_TextTableProvider {
+public:
+	int		doubles = 0;
+	int		DoubleClickCell(int, int) override			{ ++doubles; return 1; }
+
+	void	GetCellContent(int, int, GUI_CellContent& c) override	{ c.content_type = gui_Cell_None; c.can_delete = c.can_disclose = c.can_select = c.can_drag = c.can_edit = 0; c.indent_level = 0; }
+	void	GetEnumDictionary(int, int, GUI_EnumDictionary&) override { }
+	void	AcceptEdit(int, int, const GUI_CellContent&, int) override { }
+	void	ToggleDisclose(int, int) override { }
+	void	DoDeleteCell(int, int) override { }
+	void	DoDrag(GUI_Pane *, int, int, int, int[4]) override { }
+	void	SelectionStart(int) override { }
+	int		SelectGetExtent(int&, int&, int&, int&) override { return 0; }
+	int		SelectGetLimits(int&, int&, int&, int&) override { return 0; }
+	void	SelectRange(int, int, int, int, int) override { }
+	void	SelectionEnd(void) override { }
+	int		SelectDisclose(int, int) override { return 0; }
+	int		TabAdvance(int&, int&, int, GUI_CellContent&) override { return 0; }
+	void	GetLegalDropOperations(int&, int&, int&) override { }
+	GUI_DragOperation	CanDropIntoCell(int, int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation, int&, int&) override { return gui_Drag_None; }
+	GUI_DragOperation	CanDropBetweenColumns(int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation) override { return gui_Drag_None; }
+	GUI_DragOperation	CanDropBetweenRows(int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation) override { return gui_Drag_None; }
+	GUI_DragOperation	DoDropIntoCell(int, int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation) override { return gui_Drag_None; }
+	GUI_DragOperation	DoDropBetweenColumns(int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation) override { return gui_Drag_None; }
+	GUI_DragOperation	DoDropBetweenRows(int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation) override { return gui_Drag_None; }
 };
 
 class WEDTests : public QObject {
@@ -347,6 +422,114 @@ private Q_SLOTS:
 		QCoreApplication::sendEvent(qApp, &quit);
 		QCOMPARE(static_cast<TestApp *>(gApplication)->log, QStringList("can quit?"));
 		QVERIFY(!quit.isAccepted());
+	}
+
+	void doubleClickUsesWallClock_data()
+	{
+		QTest::addColumn<double>("apart");
+		QTest::addColumn<int>("doubles");
+		QTest::newRow("0.8 of the system's time") << 0.8 << 1;
+		QTest::newRow("1.5 of the system's time") << 1.5 << 0;
+	}
+	void doubleClickUsesWallClock()
+	{
+		QFETCH(double, apart);
+		QFETCH(int, doubles);
+		struct StInterval {
+			int old = QApplication::doubleClickInterval();
+			StInterval()	{ QApplication::setDoubleClickInterval(1000); }
+			~StInterval()	{ QApplication::setDoubleClickInterval(old); }
+		} interval;
+
+		TestWindow w;
+		WED_Map map(nullptr, &w);
+		map.SetBounds(0, 0, 400, 300);
+		TestTool tool(&map);
+		GUI_Table parent(0);
+		TestCells cells;
+		GUI_TextTable table(&w, 10, 0);
+		table.SetProvider(&cells);
+		table.SetParentTable(&parent);
+
+		Point2 where = map.PixelToLL(Point2(200, 150));
+		int lock;
+		for (int click = 0; click < 2; ++click)
+		{
+			if (click) QTest::qWait(apart * 1000);
+			int b[4] = { 0, 0, 100, 20 };
+			tool.CreationDown(where);
+			table.CellMouseDown(b, doubles, 1, 50, 10, 0, 0, lock);		// another cell per row: it remembers the last click
+		}
+		QCOMPARE(tool.paths, doubles);
+		QCOMPARE(cells.doubles, doubles);
+	}
+
+	void zoomPanesIgnoreHorizontalWheel()
+	{
+		TestWindow w;
+		WED_Map map(nullptr, &w);
+		WED_TCE tce(nullptr);
+		map.SetBounds(0, 0, 400, 300);
+		tce.SetBounds(0, 0, 400, 300);
+		auto test = [](GUI_Pane& pane, WED_MapZoomerNew& zoomer)
+		{
+			double before = zoomer.GetPPM();
+			pane.ScrollWheel(100, 100, 1, 1);
+			pane.ScrollWheel(100, 100, -3, 1);
+			bool same = zoomer.GetPPM() == before;
+			pane.ScrollWheel(100, 100, 1, 0);
+			return same && zoomer.GetPPM() > before;
+		};
+		QVERIFY(test(map, map));
+		QVERIFY(test(tce, tce));
+	}
+
+	void dragsReachPanes()
+	{
+		TestWindow w;
+		QVERIFY(QTest::qWaitForWindowExposed(w.mImpl->windowHandle()));
+		QVERIFY(QTest::qWaitFor([&] { return w.mImpl->ready; }));
+		DropPane left(&w, 0, 0, 200, 300), right(&w, 200, 0, 400, 300);
+		left.answer = gui_Drag_None;
+		QMimeData data;
+		data.setData("application/x-wed-wed_selection", "12345678");
+		QWindow * win = w.mImpl->windowHandle();
+		auto native = [&](QPoint p) { return QHighDpi::toNativeLocalPosition(w.mImpl->content->mapTo(w.mImpl, p), win); };	// below the menu bar, if any
+		auto send = [&](const QMimeData * d, QPoint p, Qt::DropActions ops)
+		{
+			return QWindowSystemInterface::handleDrag(win, d, native(p), ops, Qt::LeftButton, Qt::NoModifier).isAccepted();
+		};
+		QVERIFY(!send(&data, QPoint(100, 50), Qt::MoveAction));
+		QVERIFY(send(&data, QPoint(300, 50), Qt::MoveAction));
+		QTRY_VERIFY(right.scrolls >= 3);					// the mouse is still
+		QCOMPARE(right.scroll_at, QPoint(300, 250));
+		QVERIFY(QWindowSystemInterface::handleDrop(win, &data, native(QPoint(310, 60)), Qt::MoveAction, Qt::NoButton,
+												   Qt::NoModifier).isAccepted());
+		QCOMPARE(left.log.join(" | "), QString("enter 100,250 selection 1 | over 100,250 selection 1 | leave"));
+		QCOMPARE(right.log.join(" | "), QString("enter 300,250 selection 1 | drop 310,240 selection 1 | leave"));
+		int n = right.scrolls;
+		QTest::qWait(200);
+		QCOMPARE(right.scrolls, n);
+
+		right.log.clear();
+		QMimeData text;
+		text.setText("x");
+		QVERIFY(!send(&text, QPoint(300, 50), Qt::CopyAction));		// only move is on offer from the pane
+		send(nullptr, QPoint(), Qt::IgnoreAction);
+		QCOMPARE(right.log.join(" | "), QString("enter 300,250 foreign 2 | over 300,250 foreign 2 | leave"));
+	}
+
+	void helpTipBoundsAreFlipped()
+	{
+		TestWindow w;
+		DropPane pane(&w, 10, 20, 110, 60);
+		int b[4];
+		string tip;
+		XWin * x = &w;
+		QVERIFY(!x->CalcHelpTip(50, 50, b, tip));			// y down
+		QVERIFY(x->CalcHelpTip(50, 260, b, tip));
+		QCOMPARE(tip, string("a tip"));
+		QCOMPARE(vector<int>(b, b + 4), (vector<int>{ 10, 240, 110, 280 }));
 	}
 };
 

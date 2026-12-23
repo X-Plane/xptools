@@ -41,7 +41,9 @@
 #include <typeinfo>
 using std::find;
 
-#if LIN
+#if TOOLKIT_QT
+#include "XWin.h"
+#elif LIN
 #include <FL/Fl.H>
 #endif
 
@@ -60,7 +62,9 @@ GUI_KeyFlags GUI_Pane::GetModifiersNow(void)
 {
 	if (sModifiersOverride)
 		return sModifiersOverrideFlags;
-#if APL
+#if TOOLKIT_QT
+	return XWin::LiveModifiers();
+#elif APL
 
 	GUI_KeyFlags	flags = 0;
 

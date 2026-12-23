@@ -143,6 +143,14 @@ private:
 
 #endif
 
+#if TOOLKIT_QT
+	virtual int					CalcHelpTip(int x, int y, int bounds[4], string& msg);
+	virtual int					DataDragEnter(const XDragData& d, int x, int y, int allowed);
+	virtual int					DataDragOver (const XDragData& d, int x, int y, int allowed);
+	virtual void				DataDragLeave(void);
+	virtual int					DataDrop     (const XDragData& d, int x, int y, int allowed);
+#endif
+
 #if APL && !TOOLKIT_QT
 
 	// For OS SX, we get a bunch of call-backs from XWin because we can't run ObjC code directly in GUI_window.cpp.

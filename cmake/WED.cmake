@@ -596,7 +596,8 @@ elseif(LINUX)
 endif()
 
 if(WED_TOOLKIT STREQUAL "qt")
-	list(REMOVE_ITEM WED_SOURCES src/GUI/GUI_Timer.cpp src/GUI/GUI_Clipboard.cpp)		# their .qt.cpp versions are not there yet
+	list(REMOVE_ITEM WED_SOURCES src/GUI/GUI_Timer.cpp src/GUI/GUI_Clipboard.cpp)
+	list(APPEND WED_SOURCES src/GUI/GUI_Timer.qt.cpp src/GUI/GUI_Clipboard.qt.cpp)
 endif()
 
 set(WED_RESOURCE_FILES

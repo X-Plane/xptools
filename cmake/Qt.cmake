@@ -81,6 +81,13 @@ add_executable(XWinQtTest
 	test/qt/test_menus.cpp
 	test/qt/test_dialogs.cpp
 	test/qt/test_pixelscale.cpp
+	test/qt/test_services.cpp
+	src/GUI/GUI_Clipboard.qt.cpp
+	src/GUI/GUI_Clipboard.h
+	src/GUI/GUI_Destroyable.cpp
+	src/GUI/GUI_Destroyable.h
+	src/GUI/GUI_Timer.qt.cpp
+	src/GUI/GUI_Timer.h
 	src/GUI/GUI_PixelScale.cpp
 	src/GUI/GUI_PixelScale.h
 	src/UI/XMenuModel.h
@@ -105,7 +112,9 @@ else()
 endif()
 target_include_directories(XWinQtTest PRIVATE src/UI src/GUI src/Obj src/Utils)
 target_link_libraries(XWinQtTest PRIVATE Qt6::Test)
-if(NOT APPLE)
+if(APPLE)
+	target_sources(XWinQtTest PRIVATE src/Utils/PlatformUtils.mac.mm)
+else()
 	target_link_libraries(XWinQtTest PRIVATE GLEW::glew_s)
 endif()
 xpt_use_qt(XWinQtTest)

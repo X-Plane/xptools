@@ -6,6 +6,7 @@
 #include <QAbstractEventDispatcher>
 #include <QApplication>
 #include <QDir>
+#include <QDrag>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QHelpEvent>
@@ -589,7 +590,8 @@ bool	XWinQtImpl::ContentEvent(QEvent * e)
 	case QEvent::DragMove:
 	case QEvent::DragLeave:
 	case QEvent::Drop:
-		FileDrag(e);
+		if (file_drops)	FileDrag(e);
+		else			DataDrag(e);
 		return true;
 	case QEvent::ToolTip:
 		{
@@ -632,6 +634,15 @@ void	XWinQtImpl::SendKey(uint32_t ch, int vk, int flags)
 	else if (ch == '-')	owner->MouseWheel(mouse[0], mouse[1], -1, 0);
 }
 
+static vector<string>	LocalFiles(const QMimeData * data)
+{
+	vector<string> files;
+	for (const QUrl& url : data->urls())
+		if (url.isLocalFile())
+			files.push_back(QDir::toNativeSeparators(url.toLocalFile()).toStdString());
+	return files;
+}
+
 void	XWinQtImpl::FileDrag(QEvent * e)
 {
 	XWinQtKeep keep(this);
@@ -646,11 +657,8 @@ void	XWinQtImpl::FileDrag(QEvent * e)
 	}
 
 	QDropEvent * d = static_cast<QDropEvent *>(e);
-	vector<string> files;
-	for (const QUrl& url : d->mimeData()->urls())
-		if (url.isLocalFile())
-			files.push_back(QDir::toNativeSeparators(url.toLocalFile()).toStdString());
-	if (!file_drops || files.empty())
+	vector<string> files = LocalFiles(d->mimeData());
+	if (files.empty())
 	{
 		d->ignore();
 		return;
@@ -666,6 +674,91 @@ void	XWinQtImpl::FileDrag(QEvent * e)
 	case QEvent::DragEnter:	owner->DragEnter(mouse[0], mouse[1]);				break;
 	case QEvent::DragMove:	owner->DragOver(mouse[0], mouse[1]);				break;
 	default:				owner->ReceiveFiles(files, mouse[0], mouse[1]);		break;
+	}
+}
+
+class XWinQtDragData : public XDragData {
+public:
+	XWinQtDragData(const QMimeData * inData) : data(inData) { }
+	bool			Has(const string& mime) const override { return data->hasFormat(QString::fromStdString(mime)); }
+	vector<char>	Get(const string& mime) const override
+	{
+		if (!Has(mime)) return vector<char>();
+		QByteArray bytes = mime == "text/plain" ? data->text().toUtf8() : data->data(QString::fromStdString(mime));
+		return vector<char>(bytes.begin(), bytes.end());
+	}
+	vector<string>	Files() const override { return LocalFiles(data); }
+private:
+	const QMimeData *	data;
+};
+
+void	XWinQtImpl::DataDrag(QEvent * e)
+{
+	XWinQtKeep keep(this);
+	if (e->type() == QEvent::DragLeave)
+	{
+		if (drag_inside)
+		{
+			drag_inside = false;
+			owner->DataDragLeave();
+		}
+		return;
+	}
+
+	QDropEvent * d = static_cast<QDropEvent *>(e);
+	XWinQtDragData data(d->mimeData());
+	QPoint where = PixelAt(d->position());
+	int x = mouse[0] = where.x();
+	int y = mouse[1] = where.y();
+	int allowed = (d->possibleActions() & Qt::MoveAction ? gui_Drag_Move : 0) | (d->possibleActions() & Qt::CopyAction ? gui_Drag_Copy : 0);
+	int op = gui_Drag_None;
+	if (e->type() == QEvent::DragEnter || !drag_inside)
+	{
+		drag_inside = true;
+		op = owner->DataDragEnter(data, x, y, allowed);
+	}
+	if (owner && e->type() == QEvent::DragMove)
+		op = owner->DataDragOver(data, x, y, allowed);
+	if (owner && e->type() == QEvent::Drop)
+	{
+		drag_inside = false;
+		op = owner->DataDrop(data, x, y, allowed);
+	}
+
+	op &= allowed;
+	d->setDropAction(op & gui_Drag_Move ? Qt::MoveAction : op & gui_Drag_Copy ? Qt::CopyAction : Qt::IgnoreAction);
+	// If the enter is refused, Qt doesn't send the moves and the drop, but another place in the window may want them. A move
+	// follows at once, and that gives the real answer.
+	d->setAccepted(op || e->type() == QEvent::DragEnter);
+}
+
+int		XWin::StartDrag(const vector<XDragItem>& items, int allowed_ops)
+{
+	XWinQtImpl * im = mImpl;
+	XWinQtKeep keep(im);
+	// Without a button that is down, the drag would go on until the next click
+	if (!im->InCallback() || im->release_seen || im->fake_up) return gui_Drag_None;
+
+	QMimeData * data = new QMimeData;
+	for (const XDragItem& i : items)
+		data->setData(QString::fromStdString(i.mime), QByteArray(i.data.data(), i.data.size()));
+	QDrag * drag = new QDrag(im->content);		// deletes itself
+	drag->setMimeData(data);
+	Qt::DropActions ops;
+	if (allowed_ops & gui_Drag_Move) ops |= Qt::MoveAction;
+	if (allowed_ops & gui_Drag_Copy) ops |= Qt::CopyAction;
+	Qt::DropAction result;
+	{
+		XWinQtLoop running;
+		result = drag->exec(ops);
+	}
+	XQtKeyTracker::Get().Clear();				// Qt keeps the keys of the drag to itself
+	im->LoseGrab();								// and the release
+	switch(result) {
+	case Qt::MoveAction:
+	case Qt::TargetMoveAction:	return gui_Drag_Move;
+	case Qt::CopyAction:		return gui_Drag_Copy;
+	default:					return gui_Drag_None;
 	}
 }
 

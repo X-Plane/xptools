@@ -104,6 +104,7 @@ private:
 	bool			ContentEvent(QEvent * e);		// true if handled
 	void			KeyEvent(QKeyEvent * e);
 	void			FileDrag(QEvent * e);
+	void			DataDrag(QEvent * e);
 	void			HelpTip(const QPoint& where, const QPoint& global);
 };
 

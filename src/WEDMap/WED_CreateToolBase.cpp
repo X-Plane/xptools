@@ -27,13 +27,18 @@
 #include "WED_ToolUtils.h"
 #include "WED_DrawUtils.h"
 #include "GISUtils.h"
+#include "GUI_Timer.h"
 #if APL
 	#include <OpenGL/gl.h>
 #else
 	#include <GL/gl.h>
 #endif
 
+#if TOOLKIT_QT
+#define kDoubleClickTime GUI_DoubleClickTime()
+#else
 const float kDoubleClickTime = 0.2;
+#endif
 const int kDoubleClickDist = 3;
 const int kCloseLoopDist = 5;
 const int BEZ_STEPS = 50;
