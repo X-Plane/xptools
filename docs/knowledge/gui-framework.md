@@ -238,8 +238,10 @@ which on the Mac is CPU time, so slow double-clicks counted there while WED was 
 - **Don't assume that the window is framebuffer 0.** With Qt it is a framebuffer object, whose id may change. Save
   `GL_DRAW_FRAMEBUFFER_BINDING` before binding your own and go back to that; read from `GL_COLOR_ATTACHMENT0`, not
   `GL_BACK`, when it isn't 0. `WED_LibraryPreviewPane::begin3d` does this.
+  It can also be one pixel smaller than `GUI_ToDevice` says (450 at 1.13), so limit what you read.
 - The scissor box also clips what is drawn or blitted into your own framebuffer, still in the window's coordinates.
-  `begin3d` leaves it on; that works only because the preview pane is in the window's bottom left corner.
+  `begin3d` leaves it on, so a preview pane away from the window's bottom left corner loses part of its picture. The layout
+  code seems to put it in that corner. [Needs Runtime: the pane's real bounds]
 - Fixed-function, compatibility-profile GL throughout (`glBegin`, `GL_LIGHTING`, `GL_FOG`,
   `glActiveTexture` for 4 units).
 - One context per window, with resources shared:
