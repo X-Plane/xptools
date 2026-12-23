@@ -141,7 +141,7 @@ Expected: `"platform":"wayland"` and `"platform":"xcb"`, both with `"is_gles":fa
   - Ctrl+Up in the 3D preview is seen by an application event filter as `ShortcutOverride`
   - GNOME shows a title bar and close box
 - [x] **Step 3: Measure panning.** Native and spike builds, same machine, same 1400x900 window, a copy of a large airport package, 300 pans scripted through the MCP `mouse` tool. Use a scratch copy of the largest airport package in Stefan's own scenery folder (copy only, never open the original), or a Gateway airport if there is none. Measure the time between successive `GUI_Window::GLDraw` calls, with the same timing code in both builds. Pass: at most 20% slower than native. (The original "under 16 ms" cannot be met at 60 Hz with vsync, not even with an empty document.)
-- [ ] **Step 4: Repeat Steps 2-3 on the Mac**, and Step 2 on Windows, using the agents Stefan provides. If a machine is not reachable yet, record that, continue with Linux, and do this before Tasks 15 and 16 at the latest.
+- [x] **Step 4: Repeat Steps 2-3 on the Mac**, and Step 2 on Windows, using the agents Stefan provides. If a machine is not reachable yet, record that, continue with Linux, and do this before Tasks 15 and 16 at the latest.
 - [x] **Step 5: Decide.** If `QOpenGLWidget` fails, repeat with `QOpenGLWindow` in a window container. If both fail, work out why and try the most promising alternative. Log it as a major decision. Update later tasks if a rule changed.
 
 ### Task 3: Baseline from the native builds
@@ -279,7 +279,7 @@ void trackerClearsOnDeactivate();     // ApplicationDeactivate: everything up
 
 `KeyPressed(inKey, msg, p1, p2)` receives `ch`, `vk`, `flags`, `0`. The recording subclass used in the tests is `TestWin : XWin`, which logs every callback as text.
 
-- [ ] **Step 1: Write the failing tests.** Nested-loop tests inject events with `QTimer::singleShot(0, ...)`.
+- [x] **Step 1: Write the failing tests.** Nested-loop tests inject events with `QTimer::singleShot(0, ...)`.
 
 ```cpp
 void noCallbacksDuringConstruction();     // log empty when the constructor returns; Resized and Activate arrive afterwards
@@ -306,9 +306,9 @@ void updateNowPaintsNow();                // Update logged before UpdateNow retu
 void filesDropped();                      // file URL drop -> ReceiveFiles with native UTF-8 paths, including "ü 漢.obj"
 ```
 
-- [ ] **Step 2: Run them.** Expected: FAIL (does not link).
-- [ ] **Step 3: Implement the window.** `XWinQtImpl` holds a `QMainWindow` subclass whose back-pointer to the `XWin` is cleared in `~XWin`, followed by `hide()` and `deleteLater()`. After every call into a virtual, re-check that back-pointer. Queue `Resized` and `Activate` until the event loop runs, except when the owner calls `Resize()`: then call `Resized` before returning, because `WED_DocumentWindow` places its splitters right after it. Enable `WA_InputMethodEnabled`, mouse tracking and drops on the central widget.
-- [ ] **Step 4: Implement the gesture state machine**, one per `XWin`:
+- [x] **Step 2: Run them.** Expected: FAIL (does not link).
+- [x] **Step 3: Implement the window.** `XWinQtImpl` holds a `QMainWindow` subclass whose back-pointer to the `XWin` is cleared in `~XWin`, followed by `hide()` and `deleteLater()`. After every call into a virtual, re-check that back-pointer. Queue `Resized` and `Activate` until the event loop runs, except when the owner calls `Resize()`: then call `Resized` before returning, because `WED_DocumentWindow` places its splitters right after it. Enable `WA_InputMethodEnabled`, mouse tracking and drops on the central widget.
+- [x] **Step 4: Implement the gesture state machine**, one per `XWin`:
 
 ```
 state: idle | pressing(btn) | active(btn);  flags: releaseSeen, fakeUp, closePending
@@ -324,9 +324,9 @@ popup and drag-and-drop set fakeUp; TrackDragClick sets it only when it returns 
 
 Every other press, release or move is swallowed. `IsBusy()` is true while any `XWin` is not idle or a nested loop runs. If the grab is lost while active, finish with the last position.
 
-- [ ] **Step 5: Implement the rest**: cursors, tooltips (`CalcHelpTip`, shown until the mouse leaves the returned bounds), `SetFilePath` (`setWindowFilePath`, `setWindowModified`), `GetDesktop` (union of all screens), fullscreen style as maximised, and `Timer` through a `QTimer` that also fires during drags.
-- [ ] **Step 6: Run the tests** on Wayland and X11. Expected: PASS, also in an AddressSanitizer build.
-- [ ] **Step 7: Commit** `Qt backend: XWin windows and input`.
+- [x] **Step 5: Implement the rest**: cursors, tooltips (`CalcHelpTip`, shown until the mouse leaves the returned bounds), `SetFilePath` (`setWindowFilePath`, `setWindowModified`), `GetDesktop` (union of all screens), fullscreen style as maximised, and `Timer` through a `QTimer` that also fires during drags.
+- [x] **Step 6: Run the tests** on Wayland and X11. Expected: PASS, also in an AddressSanitizer build.
+- [x] **Step 7: Commit** `Qt backend: XWin windows and input`.
 
 ### Task 7: XWinGL on Qt
 

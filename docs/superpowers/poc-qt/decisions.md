@@ -51,7 +51,10 @@ One entry per open choice: question, options, choice, reason, how to reverse.
 - **Reason:** WED ran in it on Wayland and X11 (AMD GPU) with correct drawing (about 0.01% of the pixels differ from native),
   textures shared between windows, balanced clicks through popups and drags, clean closing under AddressSanitizer, and panning
   medians within about 3% of native.
-- **Open:** macOS and Windows are tried next. NVIDIA on Linux and GNOME are unverified.
+- **macOS and Windows:** the spike ran on both, with the same answers. Panning a large airport on the Mac: median 188 ms per
+  frame, native 192-194 ms. Two problems, both to be solved in Task 6: a crash at the end of a quit on macOS (windows deleted
+  after the event loop), and on Windows a lost close request (`SC_CLOSE`) during a popup or a row press.
+- **Open:** NVIDIA on Linux and GNOME are unverified.
 - **Reverse:** replace the widget class in `XWinGL.qt.cpp`.
 
 ## C7. Rules changed by the spike (2026-12-23, Task 2)
