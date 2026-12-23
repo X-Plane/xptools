@@ -30,6 +30,17 @@ One entry per open choice: question, options, choice, reason, how to reverse.
   these lines. No code changes: none of this comes from the window layer.
 - **Open:** the cause of the height difference is being looked into, for Stefan's report.
 
+## C4. Window placement may follow the platform (2026-12-23, Stefan)
+
+- **Question:** must window size, position and zoom rules stay exactly as in the native versions?
+- **Choice:** no. Minor changes are fine, especially towards what is native on each platform.
+- **Still required:** windows are always reachable on a screen, and an unknown position (Wayland) never overwrites the one
+  stored in a scenery file.
+
+## C5. Local builds come before CI (2026-12-23, Stefan)
+
+- **Choice:** first get local builds working on Linux, Mac and Windows; CI may stay red until Task 15.
+
 ## 1. Which packages does Qt's lockfile cover? (2026-12-23, Task 1)
 
 - **Options:** a lockfile for Qt builds only, or one for the native build as well.
