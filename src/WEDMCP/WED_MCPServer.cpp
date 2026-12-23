@@ -35,6 +35,7 @@
 #include "GUI_Timer.h"
 #include "AssertUtils.h"
 #include "PlatformUtils.h"
+#include "XWin.h"
 
 #include <condition_variable>
 #include <deque>
@@ -476,6 +477,10 @@ Json::Value	WED_MCPServer::CallTool(const Json::Value& params, const Json::Value
 
 bool	WED_MCPServer::IsSafePoint(void) const
 {
+#if TOOLKIT_QT
+	if (XWin::IsBusy())				// a popup, drag or alert is open, and what opened it is still on the stack
+		return false;
+#endif
 	if (gApplication->IsDeferring())
 		return false;
 	for(int n = 0; n < WED_StartWindow::CountOpenDocuments(); ++n)
