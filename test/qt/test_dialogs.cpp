@@ -3,16 +3,24 @@
 
 #include "XWinQtTest.h"
 #include "PlatformUtils.h"
+#include "XQtApp.qt.h"
 #include "XWin.qt.h"
 #include <QtTest>
 #include <QAbstractButton>
 #include <QApplication>
+#include <QDir>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPointer>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <stdlib.h>
+#if APL
+#include <QAbstractEventDispatcher>
+#include <objc/message.h>
+#endif
 
 static const char kNames[] = "\xC3\xBC \xC3\xA9 \xE6\xBC\xA2.txt";		// accents, a space, Chinese
 
@@ -31,18 +39,39 @@ static int		HookSave(const char *, const char *)								{ sHookLog << "save"; re
 
 static const PlatformModalHooks	kHooks = { HookFile, HookFiles, HookAlert, HookConfirm, HookSave };
 
+#if APL
+static id		Send(id object, const char * name)
+{
+	return ((id (*)(id, SEL)) objc_msgSend)(object, sel_registerName(name));
+}
+
+// Qt handles events once more before it opens a native panel, so a dialog can exist before this does
+static id		ModalPanel(void)
+{
+	return Send(Send((id) objc_getClass("NSApplication"), "sharedApplication"), "modalWindow");
+}
+
+static QString	ModalPanelText(const char * property)
+{
+	id text = Send(ModalPanel(), property);
+	return QString::fromUtf8((const char *) Send(text, "UTF8String"));
+}
+#endif
+
 class DialogWin : public XWin {
 public:
 	DialogWin() : XWin(0, "DialogWin", xwin_style_visible, 50, 50, 200, 150) { }
 
-	QStringList		log;
+	QStringList				log;
+	bool					alert_in_click = false;
+	std::function<void()>	on_timer;
 
-	void	Timer(void) override						{ }
+	void	Timer(void) override						{ if (on_timer) on_timer(); }
 	bool	Closed(void) override						{ log << "closed"; return false; }
 	void	Resized(int, int) override					{ }
 	void	Update(XContext) override					{ }
 	void	Activate(int) override						{ }
-	void	ClickDown(int, int, int) override			{ log << "down"; DoUserAlert("In a click"); log << "down end"; }
+	void	ClickDown(int, int, int) override			{ if (alert_in_click) { log << "down"; DoUserAlert("In a click"); log << "down end"; } }
 	void	ClickUp(int, int, int) override				{ log << "up"; }
 	void	ClickDrag(int, int, int) override			{ log << "drag"; }
 	void	ClickMove(int, int) override				{ }
@@ -93,6 +122,9 @@ class DialogTests : public QObject {
 		{
 			D * d = qobject_cast<D *>(Dialog());
 			if (!d || !XWin::IsBusy()) return;
+#if APL
+			if (d->testAttribute(Qt::WA_DontShowOnScreen) && !ModalPanel()) return;		// a native picker
+#endif
 			t->stop();
 			++mShown;
 			mSettingsChanged |= std::is_same_v<D, QFileDialog>;
@@ -120,6 +152,14 @@ class DialogTests : public QObject {
 		static_cast<QDialog *>(d)->accept();
 	}
 
+#if APL
+	static void		CancelNative(QDialog * d)
+	{
+		d->reject();
+		QAbstractEventDispatcher::instance()->interrupt();		// a real click would wake up the panel's loop
+	}
+#endif
+
 	static QString	Texts(QMessageBox * box)
 	{
 		QStringList r;
@@ -142,7 +182,6 @@ private Q_SLOTS:
 	void initTestCase()
 	{
 		mHadAttribute = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
-		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, !mNative);
 		QSettings s(QSettings::UserScope, "QtProject");
 		s.beginGroup("FileDialog");
 		for (const QString& key : s.allKeys()) mQtSettings[key] = s.value(key);
@@ -166,6 +205,7 @@ private Q_SLOTS:
 		mTimers.reset(new QObject);
 		mShown = 0;
 		mTimedOut = false;
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, !mNative);
 		mWatchdog.start();
 	}
 
@@ -309,6 +349,7 @@ private Q_SLOTS:
 	void alertInClickEndsGesture()
 	{
 		DialogWin w;
+		w.alert_in_click = true;
 		QVERIFY(QTest::qWaitForWindowExposed(w.mImpl->windowHandle()));
 		QTRY_VERIFY(w.mImpl->ready);
 		OnDialog<QMessageBox>([](QMessageBox * box) { box->buttons().first()->click(); });
@@ -468,6 +509,124 @@ private Q_SLOTS:
 			for (int n = size; n < (int) buf.size(); ++n) QCOMPARE(buf[n], '#');
 		}
 	}
+
+#if APL
+	void openPanelShowsPrompt_data()
+	{
+		QTest::addColumn<int>("type");
+		QTest::addColumn<QString>("message");
+		QTest::newRow("open")		<< int(getFile_Open)		<< "Pick \xC3\xBC";
+		QTest::newRow("multi")		<< -1						<< "Pick \xC3\xBC";
+		QTest::newRow("folder")		<< int(getFile_PickFolder)	<< "Pick \xC3\xBC";
+		QTest::newRow("save")		<< int(getFile_Save)		<< "";			// shows its title
+	}
+
+	// macOS doesn't show the title of an open panel
+	void openPanelShowsPrompt()
+	{
+		QFETCH(int, type);
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
+		QString title, message;
+		OnDialog<QFileDialog>([&](QFileDialog * d)
+		{
+			title = ModalPanelText("title");
+			message = ModalPanelText("message");
+			CancelNative(d);
+		});
+		char path[100] = "";
+		if (type < 0)	QVERIFY(!GetMultiFilePathFromUser("Pick \xC3\xBC", "Choose", 0));
+		else			QCOMPARE(GetFilePathFromUser(type, "Pick \xC3\xBC", "Choose", 0, path, sizeof(path)), 0);
+		QCOMPARE(title, "Pick \xC3\xBC");
+		QTEST(message, "message");
+	}
+
+	void nativeFolderHasNoTrailingSlash()
+	{
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
+		QTemporaryDir dir;
+		const QString folder = QFileInfo(dir.path()).canonicalFilePath() + "/\xC3\xBC";
+		QVERIFY(QDir().mkdir(folder));
+		OnDialog<QFileDialog>([](QFileDialog *)
+		{
+			id app = Send((id) objc_getClass("NSApplication"), "sharedApplication");
+			((void (*)(id, SEL, long)) objc_msgSend)(app, sel_registerName("stopModalWithCode:"), 1);		// NSModalResponseOK
+			QAbstractEventDispatcher::instance()->wakeUp();
+		});
+		char path[1024] = "";
+		QCOMPARE(GetFilePathFromUser(getFile_PickFolder, "Pick", "Choose", 0, path, sizeof(path), folder.toUtf8().constData()), 1);
+		QCOMPARE(QFileInfo(QString::fromUtf8(path)).canonicalFilePath(), folder);
+		QVERIFY2(!QString::fromUtf8(path).endsWith('/'), path);
+	}
+
+	void timerLeavesNativeDialogOpen_data()
+	{
+		QTest::addColumn<bool>("picker");
+		QTest::addColumn<bool>("alert");
+		QTest::addColumn<bool>("held");
+		QTest::newRow("alert, plain timer")				<< false << false << false;
+		QTest::newRow("picker, plain timer")			<< true  << false << false;
+		QTest::newRow("alert, timer shows an alert")	<< false << true << false;
+		QTest::newRow("picker, timer shows an alert")	<< true  << true << false;
+		QTest::newRow("alert, mouse held")				<< false << false << true;
+		QTest::newRow("picker, mouse held")				<< true  << false << true;
+	}
+
+	void timerLeavesNativeDialogOpen()
+	{
+		QFETCH(bool, picker);
+		QFETCH(bool, alert);
+		QFETCH(bool, held);
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
+		DialogWin w;
+		QTRY_VERIFY(w.mImpl->ready);
+		QPointer<QDialog> outer;
+		int ticks = 0;
+		bool by_test = false;
+		w.on_timer = [&]
+		{
+			if (!outer) outer = Dialog();
+			if (!outer || !ModalPanel()) return;
+			++ticks;
+			w.ForceRefresh();
+			if (ticks == 10 && alert)
+			{
+				QTimer::singleShot(300, mTimers.get(), [&]
+				{
+					for (QWidget * t : QApplication::topLevelWidgets())
+						if (QMessageBox * box = qobject_cast<QMessageBox *>(t))
+							if (box != outer) box->buttons().first()->click();
+				});
+				DoUserAlert("From a timer");
+			}
+			if (ticks == 30)
+			{
+				by_test = true;
+				if (picker)	CancelNative(outer);
+				else		Click(qobject_cast<QMessageBox *>(outer), "Yes");
+			}
+		};
+		w.SetTimerInterval(0.02);
+		char path[100] = "";
+		mSettingsChanged = picker;
+		int result = -1;
+		QTimer::singleShot(0, mTimers.get(), [&]		// Qt stops native loops only below the main one
+		{
+			if (held)
+			{
+				QMouseEvent press(QEvent::MouseButtonPress, QPointF(20, 20), w.mImpl->content->mapToGlobal(QPointF(20, 20)),
+									Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+				QApplication::sendEvent(w.mImpl->content, &press);
+			}
+			result = picker ? GetFilePathFromUser(getFile_Open, "Pick", "Choose", 0, path, sizeof(path)) : ConfirmMessage("m", "Yes", "No");
+			XQt_Quit();
+		});
+		XQt_Run();
+		w.SetTimerInterval(0);
+		QVERIFY2(by_test, qPrintable(QString("closed by the timer, at tick %1").arg(ticks)));
+		QCOMPARE(w.log.join(","), held ? "up" : "");
+		QCOMPARE(result, picker ? 0 : 1);
+	}
+#endif
 };
 
 REGISTER_QT_TEST(DialogTests)
