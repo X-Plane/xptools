@@ -5,6 +5,7 @@
 #include "PlatformUtils.h"
 #include "XQtApp.qt.h"
 #include "XWin.qt.h"
+#include "GUI_Defs.h"
 #include <QtTest>
 #include <QAbstractButton>
 #include <QApplication>
@@ -60,7 +61,7 @@ static QString	ModalPanelText(const char * property)
 
 class DialogWin : public XWin {
 public:
-	DialogWin() : XWin(0, "DialogWin", xwin_style_visible, 50, 50, 200, 150) { }
+	DialogWin(int style = 0) : XWin(0, "DialogWin", xwin_style_visible | style, 50, 50, 200, 150) { }
 
 	QStringList				log;
 	bool					alert_in_click = false;
@@ -380,6 +381,96 @@ private Q_SLOTS:
 		QTRY_COMPARE(w.log.join(","), "closed");
 	}
 
+	void dialogsInARowKeepParent_data()
+	{
+		QTest::addColumn<QString>("change");
+		QTest::newRow("nothing")	<< "";
+		QTest::newRow("deleted")	<< "deleted";
+		QTest::newRow("hidden")		<< "hidden";
+	}
+
+	// Just after a dialog no window is active. One without a parent can end up behind the window that it blocks.
+	void dialogsInARowKeepParent()
+	{
+		if (mNative) QSKIP("Qt can't see the parent of a native one");
+		QFETCH(QString, change);
+		DialogWin first;
+		QVERIFY(QTest::qWaitForWindowActive(first.mImpl->windowHandle()));
+		std::unique_ptr<DialogWin> last(new DialogWin);
+		QVERIFY(QTest::qWaitForWindowActive(last->mImpl->windowHandle()));
+
+		QWindow * parent = nullptr;
+		auto ask = [&]
+		{
+			OnDialog<QMessageBox>([&](QMessageBox * box)
+			{
+				parent = box->windowHandle()->transientParent();
+				Click(box, "Discard");
+			});
+			return DoSaveDiscardDialog("1", "2");
+		};
+		QCOMPARE(ask(), int(close_Discard));
+		QCOMPARE(parent, last->mImpl->windowHandle());
+
+		if (change == "deleted")	last.reset();
+		if (change == "hidden")		last->SetVisible(false);
+		QWindow * want = (change.isEmpty() ? last.get() : &first)->mImpl->windowHandle();
+		QCOMPARE(ask(), int(close_Discard));
+		QCOMPARE(parent, want);
+
+		DialogWin modal(xwin_style_modal);
+		QCOMPARE(modal.mImpl->windowHandle()->transientParent(), want);
+		modal.SetVisible(false);
+
+		last.reset();
+		first.SetVisible(false);
+		QCOMPARE(ask(), int(close_Discard));
+		QCOMPARE(parent, nullptr);
+	}
+
+	// A native panel keeps the release to itself
+	void keyIsUpAfterDialog()
+	{
+		DialogWin w;
+		QTRY_VERIFY(w.mImpl->ready);
+		auto key = [&](QEvent::Type type, bool repeat)
+		{
+			QKeyEvent e(type, Qt::Key_A, Qt::NoModifier, "a", repeat);
+			QApplication::sendEvent(w.mImpl->content, &e);
+		};
+		key(QEvent::KeyPress, false);
+		QVERIFY(XWin::IsKeyDown(GUI_VK_A));
+		OnDialog<QMessageBox>([](QMessageBox * box) { box->buttons().first()->click(); });
+		DoUserAlert("m");
+		QVERIFY(!XWin::IsKeyDown(GUI_VK_A));
+		key(QEvent::KeyPress, true);				// still held
+		QVERIFY(XWin::IsKeyDown(GUI_VK_A));
+		key(QEvent::KeyRelease, false);
+		QVERIFY(!XWin::IsKeyDown(GUI_VK_A));
+	}
+
+	void dialogWhileQuittingIsLogged()
+	{
+		FILE * old_log = gLogFile;
+		FILE * log = tmpfile();
+		QVERIFY(log);
+		int result = -1;
+		QTimer::singleShot(0, mTimers.get(), [&]
+		{
+			XQt_Quit();
+			gLogFile = log;
+			result = DoSaveDiscardDialog("Save changes...", "2");
+			gLogFile = old_log;
+		});
+		XQt_Run();
+		char text[1000] = "";
+		rewind(log);
+		fread(text, 1, sizeof(text) - 1, log);
+		fclose(log);
+		QCOMPARE(result, int(close_Cancel));
+		QVERIFY2(strstr(text, "quitting"), text);
+	}
+
 	void pickerCancelled()
 	{
 		if (mNative) QSKIP("can't close a native picker");
@@ -508,8 +599,13 @@ private Q_SLOTS:
 		{
 			vector<char> buf(len + 20, '#');
 			OnDialog<QFileDialog>([&](QFileDialog * d) { Type(d, file); });
+			QString alert;
+			mShown = 0;
+			if (size <= len) OnDialog<QMessageBox>([&](QMessageBox * box) { alert = box->text(); box->buttons().first()->click(); });
 			const int result = GetFilePathFromUser(getFile_Open, "Pick", "Choose", 0, buf.data(), size, dir.path().toUtf8().constData());
 			QCOMPARE(result, size > len ? 1 : 0);
+			QCOMPARE(mShown, size > len ? 1 : 2);
+			QCOMPARE(alert.contains(QString::fromStdString(Native(file))), size <= len);
 			QCOMPARE(string(buf.data()), size > len ? Native(file) : string());
 			for (int n = size; n < (int) buf.size(); ++n) QCOMPARE(buf[n], '#');
 		}

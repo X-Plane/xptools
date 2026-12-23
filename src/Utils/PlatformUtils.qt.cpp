@@ -2,6 +2,7 @@
 
 #include "PlatformUtils.h"
 #include "XQtApp.qt.h"
+#include "XQtKeys.qt.h"
 #include "XWin.qt.h"
 
 #include <QApplication>
@@ -26,11 +27,14 @@ static bool	CanShow(void)
 
 static int	RunDialog(QDialog& dialog)
 {
+	if (XQt_IsQuitting())
+		LOG_MSG("W/Dialog \"%s\" can't be shown while quitting, and counts as cancelled\n", qPrintable(dialog.windowTitle()));
+
 	// Not a parent: that would delete the dialog, which is on the stack
-	if (QWidget * active = QApplication::activeWindow())
+	if (QWidget * parent = XWinQtImpl::DialogParent())
 	{
 		dialog.winId();					// makes the QWindow
-		dialog.windowHandle()->setTransientParent(active->windowHandle());
+		dialog.windowHandle()->setTransientParent(parent->windowHandle());
 	}
 
 	static int sOpen = 0;
@@ -45,6 +49,7 @@ static int	RunDialog(QDialog& dialog)
 		--sOpen;
 	}
 	if (sOpen == 0) XWinQtImpl::LoseAnyGrab();		// can end in an XWinQtBusy too
+	XQtKeyTracker::Get().Clear();		// a native panel keeps the releases. Auto-repeat brings back a key that is still held.
 	XQt_MakeSharedCurrent();			// windows may have been drawn meanwhile
 	return result;
 }
@@ -114,7 +119,7 @@ int		GetFilePathFromUser(
 		return 0;
 	if (files[0].size() >= inBufSize)
 	{
-		LOG_MSG("E/File path is too long: %s\n", files[0].c_str());
+		DoUserAlert(("The path of this file or folder is too long:\n\n" + files[0]).c_str());
 		return 0;
 	}
 	strcpy(outFileName, files[0].c_str());

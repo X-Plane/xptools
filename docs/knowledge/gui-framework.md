@@ -507,6 +507,10 @@ So far only the menu bar and its shortcuts, not yet connected to `XWin` or `GUI_
 - A Mac folder panel gives Qt a path with a `/` at the end; the native code and Qt's own dialog don't. We remove it.
 - `QFileDialog` keeps its last folder in the settings of "QtProject", which **all Qt programs of the user share**. Tests that
   open one must put them back.
+- **Between `XQt_Quit()` and the end of `XQt_Run()` no dialog can be shown**: `exec()` returns at once and the question counts as
+  cancelled. `RunDialog` only logs it, so ask before you quit.
+- **`QApplication::activeWindow()` is null just after a dialog closes.** Get a dialog's parent from `XWinQtImpl::DialogParent()`;
+  on Wayland a dialog without one can vanish behind the window that it blocks.
 - `QDialog::reject()` doesn't end a native Mac picker by itself: AppKit's loop also has to be woken up.
 
 ### HiDPI and scaling

@@ -190,6 +190,11 @@ void	XQt_Quit(void)
 		QCoreApplication::exit(0);
 }
 
+bool	XQt_IsQuitting(void)
+{
+	return sQuit && sRunning;
+}
+
 void	XQt_MakeSharedCurrent(void)
 {
 	// Ask Qt each time: its widgets change the current context behind our back.
