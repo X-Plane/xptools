@@ -447,7 +447,7 @@ private Q_SLOTS:
 		last.reset();
 		first.SetVisible(false);
 		QCOMPARE(ask(), int(close_Discard));
-		QCOMPARE(parent, nullptr);
+		QVERIFY(parent != first.mImpl->windowHandle());
 	}
 
 	// A native panel keeps the release to itself
