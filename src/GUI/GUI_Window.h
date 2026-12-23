@@ -29,7 +29,7 @@
 #include "GUI_Pane.h"
 #include "XWinGL.h"
 
-#if IBM
+#if IBM && !TOOLKIT_QT
 class	GUI_Window_DND;
 #endif
 
@@ -119,7 +119,7 @@ private:
 
 
 	friend class GUI_Application;
-#if IBM
+#if IBM && !TOOLKIT_QT
 		static	HWND	AnyHWND(void);		// Used by app - we need to get SOME window to build the FIRST menubar.
 		static	void	EnableMenusWin(void);
 
@@ -133,7 +133,15 @@ private:
 
 #endif
 
-#if APL
+#if TOOLKIT_QT
+	virtual int					CalcHelpTip(int x, int y, int bounds[4], string& msg);
+	virtual int					DataDragEnter(const XDragData& d, int x, int y, int allowed);
+	virtual int					DataDragOver (const XDragData& d, int x, int y, int allowed);
+	virtual void				DataDragLeave(void);
+	virtual int					DataDrop     (const XDragData& d, int x, int y, int allowed);
+#endif
+
+#if APL && !TOOLKIT_QT
 
 	// For OS SX, we get a bunch of call-backs from XWin because we can't run ObjC code directly in GUI_window.cpp.
 	virtual int					CalcHelpTip(int x, int y, int bounds[4], string& msg);

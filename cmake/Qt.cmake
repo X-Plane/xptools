@@ -81,6 +81,13 @@ add_executable(XWinQtTest
 	test/qt/test_menus.cpp
 	test/qt/test_dialogs.cpp
 	test/qt/test_pixelscale.cpp
+	test/qt/test_services.cpp
+	src/GUI/GUI_Clipboard.qt.cpp
+	src/GUI/GUI_Clipboard.h
+	src/GUI/GUI_Destroyable.cpp
+	src/GUI/GUI_Destroyable.h
+	src/GUI/GUI_Timer.qt.cpp
+	src/GUI/GUI_Timer.h
 	src/GUI/GUI_PixelScale.cpp
 	src/GUI/GUI_PixelScale.h
 	src/UI/XMenuModel.h

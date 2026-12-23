@@ -478,7 +478,7 @@ double			GUI_DoubleClickTime(void);		// seconds, from the system setting
 
 The MIME type of a private clip type is `application/x-wed-` plus its registered name in lower case.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```cpp
 void timerDeletedInsideTimerFired();   // no crash under AddressSanitizer
@@ -494,12 +494,12 @@ void doubleClickUsesWallClock();       // clicks 0.8 x the system interval apart
 void zoomPanesIgnoreHorizontalWheel(); // axis 1 leaves the map zoom unchanged
 ```
 
-- [ ] **Step 2: Implement.**
+- [x] **Step 2: Implement.**
   - `GUI_Window` maps the new `XWin` virtuals to `InternalDragEnter`, `InternalDragOver`, `InternalDrop`, `InternalDragLeave`, `InternalGetHelpTip` and `InternalDragScroll`.
   - `GUI_DestroyableTask::TimerFired` returns without deleting while `XWin::IsBusy()`.
   - With Qt, the 0.1 s limit in `GUI_TextTable` and the limit in `WED_CreateToolBase` become `GUI_DoubleClickTime()`.
   - `GUI_Help` opens URLs with `QDesktopServices`.
-- [ ] **Step 3: Run the tests** (expected: PASS). Native WED still builds. Commit `Qt backend: timers, clipboard, drag and drop`.
+- [x] **Step 3: Run the tests** (expected: PASS). Native WED still builds. Commit `Qt backend: timers, clipboard, drag and drop`.
 
 ### Task 11: File pickers and alerts
 

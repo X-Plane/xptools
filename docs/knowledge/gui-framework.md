@@ -76,6 +76,7 @@ Each of these calls runs a **nested platform event loop** before it returns:
   - Mac: a modal `nextEventMatchingMask` loop.
   - Win: `DoDragDrop`.
   - Linux: `Fl::dnd()`.
+  - Qt: `QDrag::exec`, in `XWin::StartDrag`.
 - Mac modal windows: `runModalForWindow`, started with `dispatch_async` after the constructor
   returns.
 
@@ -184,7 +185,7 @@ import dialog" case in the comment, and it's handled.
 - Row 0 is the **bottom** row, because Y is up. Providers flip the index, e.g.
   `WED_PropertyTable::FetchNth` uses `size - row - 1`.
 - Double-click detection in `GUI_TextTable::CellMouseDown` uses **function-static** last-click
-  state shared by every text table, with a 0.1 s threshold on `GetTimeNow()` (next item).
+  state shared by every text table, with a 0.1 s threshold on `GetTimeNow()` (next item); with Qt the system's double-click time.
 
 ### `GUI_Pane::GetTimeNow` is a monotonic wall clock; keep it in a `double`
 
@@ -193,6 +194,7 @@ only differences mean anything. Store it in a `double`: a `float` can't resolve 
 weeks of uptime. It drives text-table double-clicks (0.1 s), `WED_CreateToolBase` double-clicks
 (0.2 s) and the 3D preview's camera motion. Until December 2026 it was `clock()` on Mac and Windows,
 which on the Mac is CPU time, so slow double-clicks counted there while WED was idle.
+With Qt both limits are the system's double-click time, `GUI_DoubleClickTime()`, usually 0.4 to 0.5 s.
 
 ### Layout traps
 
@@ -284,7 +286,7 @@ measurement UTF-8-aware (`UTF8_next`, `UTF8_decode` from `GUI_Unicode.h`).
   effect. Never make the drag *source* act on the result. WED's own selection drag carries a
   dummy pointer, and the drop target does the move itself (`WED_DoDragSelection` in
   `WED_ToolUtils.cpp`).
-- Linux DnD and clipboard are partial stubs. `GUI_DragData_Adapter::NthItemHasClipType`
+- Native Linux DnD and clipboard are partial stubs. `GUI_DragData_Adapter::NthItemHasClipType`
   always returns true and `GetNthItemData` returns false, so any external drag looks like a WED
   selection drag. The clipboard handles plain text only, via a `Fl::paste` +
   `Fl::wait()`-until-`FL_KEYUP` loop.
@@ -437,6 +439,22 @@ keyboard mapping.
 - Qt drops the current context at the very end of `~QWidget`, after `destroyed` was sent. So `XWinQtLast`, the first base
   class of `XWinQtImpl`, makes the shared one current again.
 - `SetPixelScaleForTest` gives the window a real framebuffer of that scale.
+
+### Qt timers, clipboard and drags (`GUI_Timer.qt.cpp`, `GUI_Clipboard.qt.cpp`, `XWin.qt.cpp`, only with `WED_TOOLKIT=qt`)
+
+- A `GUI_Timer` may be deleted inside its own `TimerFired`. `Start(0)` repeats, and the first call comes after the interval.
+- **The `GUI_Destroyable` reaper waits while `XWin::IsBusy()`**, so nothing is deleted under a gesture or a nested loop. It then
+  tries every 0.05 s.
+- Private clip types are `application/x-wed-` plus the name in lower case. The adapter has one item, as on Windows. Unlike
+  native Linux, it knows a WED selection from other drags.
+- **A refused `DragEnter` gets no moves and no drop from Qt**, and WED refuses per pane. So `DataDrag` always accepts the enter,
+  and the move that Qt sends right after it carries the real answer.
+- **`GUI_Window::Timer` scrolls during a drag, but doesn't call `UpdateNow`** as it does natively: Qt paints during drags, and see
+  the rule about native panels in `XWin.qt.h`.
+- Qt keeps the mouse and key events of our own drag to itself. After `exec`, `StartDrag` ends the gesture itself (never by
+  `mouseButtons()`, which is wrong on Wayland and Windows) and clears the key tracker.
+- On X11, Escape doesn't cancel a drag once another window has the focus. KWin gives it to a window that the drag rests on.
+- On Windows, Qt turns `\r\n` in text from other programs into `\n`.
 
 ### Qt keyboard (`XQtKeys.qt.h`, only with `WED_TOOLKIT=qt`)
 

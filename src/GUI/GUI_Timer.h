@@ -24,12 +24,18 @@
 #ifndef GUI_TIMER_H
 #define GUI_TIMER_H
 
-#if APL
+#if APL && !TOOLKIT_QT
 #include <CoreFoundation/CoreFoundation.h>
 #endif
 
 #if LIN && !TOOLKIT_QT
 #include <FL/Fl.H>
+#endif
+
+#if TOOLKIT_QT
+class QTimer;
+
+double	GUI_DoubleClickTime(void);		// seconds, from the system setting
 #endif
 
 class	GUI_Timer
@@ -46,7 +52,11 @@ class	GUI_Timer
 
 	private:
 
-	#if APL
+	#if TOOLKIT_QT
+
+		QTimer *	mTimer;
+
+	#elif APL
 
 		CFRunLoopTimerRef					mTimer;
 
@@ -56,7 +66,7 @@ class	GUI_Timer
 		static void CALLBACK	TimerCB(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime);
 		UINT_PTR	mID;
 
-	#elif LIN && !TOOLKIT_QT
+	#elif LIN
 	public:
         static void timeout_cb(void *args);
 		double mTimer;

@@ -22,25 +22,32 @@
  */
 
 #include "GUI_Help.h"
-#if IBM
+#if TOOLKIT_QT
+#include <QDesktopServices>
+#include <QUrl>
+#endif
+#if IBM && !TOOLKIT_QT
 #include "GUI_Unicode.h"
 #endif
-#if LIN
+#if LIN && !TOOLKIT_QT
 #include <FL/filename.H>
 #endif
 
 void	GUI_LaunchURL(const char * url)
 {
-	#if APL
+	#if TOOLKIT_QT
+		QDesktopServices::openUrl(QUrl(QString::fromUtf8(url)));
+	#endif
+	#if APL && !TOOLKIT_QT
 		string cmd = "open \"";
 		cmd += url;
 		cmd += "\"";
 		system(cmd.c_str());
 	#endif
-	#if IBM
+	#if IBM && !TOOLKIT_QT
 		ShellExecuteW(NULL,L"open",convert_str_to_utf16(url).c_str(),NULL,NULL,SW_SHOWNORMAL);
 	#endif
-	#if LIN
+	#if LIN && !TOOLKIT_QT
 		 fl_open_uri(url);
     #endif
 }

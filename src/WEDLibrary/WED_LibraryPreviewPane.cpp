@@ -263,6 +263,8 @@ void WED_LibraryPreviewPane::ClearResource(void)
 
 int	WED_LibraryPreviewPane::ScrollWheel(int x, int y, int dist, int axis)
 {
+	if (axis != 0) return 1;		// sideways, on a touchpad: nothing to zoom
+
 	while(dist > 0)
 	{
 		mZoom /= 1.2;
