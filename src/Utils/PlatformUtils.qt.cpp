@@ -9,6 +9,7 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QMessageBox>
+#include <QOpenGLWidget>
 #include <QPushButton>
 #include <QThread>
 #include <QWindow>
@@ -53,7 +54,9 @@ static int	RunDialog(QDialog& dialog)
 	}
 	if (sOpen == 0) XWinQtImpl::LoseAnyGrab();		// can end in an XWinQtBusy too
 	XQtKeyTracker::Get().Clear();		// a native panel keeps the releases. Auto-repeat brings back a key that is still held.
-	XQt_MakeSharedCurrent();			// windows may have been drawn meanwhile
+	// Windows may have been drawn meanwhile. If GLDraw showed the dialog, the rest of its frame needs its own context.
+	if (XWinQtBusy::drawing)	XWinQtBusy::drawing->makeCurrent();
+	else						XQt_MakeSharedCurrent();
 	return result;
 }
 

@@ -439,7 +439,8 @@ keyboard mapping.
 - Qt drops the current context at the very end of `~QWidget`, after `destroyed` was sent. So `XWinQtLast`, the first base
   class of `XWinQtImpl`, makes the shared one current again.
 - **An event loop inside `GLDraw` leaves another context current**, as other windows are drawn or deleted in it. `~XWinQtBusy`
-  goes back to the window being drawn, so every such loop needs an `XWinQtBusy`.
+  goes back to the window being drawn, so every such loop needs an `XWinQtBusy`. Don't call `XQt_MakeSharedCurrent` after it while
+  `XWinQtBusy::drawing` is set; `RunDialog` shows how.
 - `UpdateNow` draws nothing while Qt takes the window for hidden, also on Wayland while the compositor is slow. The frame
   comes later.
 - `SetPixelScaleForTest` gives the window a real framebuffer of that scale.
