@@ -39,6 +39,7 @@ def launch(wed):
     xp = os.path.join(scratch, "xp")
     os.makedirs(os.path.join(xp, "Custom Scenery"))
     os.makedirs(os.path.join(xp, "Resources", "default scenery"))
+    wed = os.path.abspath(wed)          # Windows doesn't find a relative path with forward slashes
     proc = subprocess.Popen([wed, "--mcp", "--mcp_port=%d" % port, "--prefs=" + os.path.join(scratch, "test.prefs"), "--xsystem=" + xp],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(60):

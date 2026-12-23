@@ -168,8 +168,9 @@ unreadable.
 - `PointPoolInfo_f` estimation: the local `is_overlay` has the **opposite** meaning (it is
   true for base meshes). For overlays it reads plane `[3]` of every pool used by object
   commands, and draped-object pools have only 3 planes, so that read is out of bounds. This affects DSFTool
-  `--dsf2text` on any overlay with draped objects. The garbage can then leak into the
-  auto-generated `HEIGHTS` line. [Needs Runtime] Confirm what gets printed. The
+  `--dsf2text` on any overlay with draped objects. The garbage leaks into the
+  auto-generated `HEIGHTS` line, which can then vary from run to run on the same file (seen on Windows; on
+  [the punch list](../bug-punch-list.md)). The `.dsf` that was read is not affected. The
   `test/dsftool_elevations` fixture contains only MSL objects, so it doesn't exercise this.
 - The length sanity check `(inStart - inStop) < ...` in `DSFReadMem` can never fire (it
   compares a negative ptrdiff against size_t).

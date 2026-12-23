@@ -110,6 +110,10 @@ See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#7z-compres
 ### DSFTool: `PointPoolInfo_f` reads out of bounds
 Reads `planeScales[p][3]` on 3-plane draped-object pools — hit on every `--dsf2text` of an overlay
 with draped objects. Its local `is_overlay` flag also means the opposite of its name.
+The `HEIGHTS` line it prints is therefore random. DSF -> text -> DSF of an overlay that mixes draped and MSL objects can
+get 1 m height steps, which lowers MSL objects by up to 0.96 m (seen on synthetic files only). Suggested fix: skip pools
+without a height plane in the loop at `DSFLib.cpp:702`. Then also stop ignoring that line in
+`test/mcp/compare_parity.py` (`Comparison.dsf`).
 See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md).
 
 ### DSFLib: polygon command reader tests the constant, not the flag

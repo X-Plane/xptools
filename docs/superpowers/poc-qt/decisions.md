@@ -24,11 +24,15 @@ One entry per open choice: question, options, choice, reason, how to reverse.
 ## C3. The native Windows and Mac baselines differ in three small ways (2026-12-23, coordinator)
 
 - **Question:** both are the reference, so which one counts where they disagree?
-- **Differences:** the header letter (`I` on Windows, `A` on Mac); `-0.0` for `0.0` in two DSF text lines on Mac; the lowest
-  height of the DSF point pools, -1.0 on Windows and 0.0 on Mac and Linux. Everything else is equal.
+- **Differences:** the header letter (`I` on Windows, `A` on Mac) in apt.dat and in the DSF text; `-0.0` for `0.0` in two
+  DSF text lines on Mac; the `HEIGHTS` line of the DSF text, -1.0 on Windows and 0.0 on Mac and Linux. Everything else is
+  equal.
 - **Choice:** each Qt build must match the native baseline of its own OS. Qt on Linux may differ from either one only on
   these lines. No code changes: none of this comes from the window layer.
-- **Open:** the cause of the height difference is being looked into, for Stefan's report.
+- **Cause of the `HEIGHTS` difference:** not the platform. DSFTool reads past the end of an array when it guesses these
+  values, so they are random (`docs/bug-punch-list.md`, "`PointPoolInfo_f` reads out of bounds"). The .dsf itself is not
+  affected. `compare_parity.py` ignores the values on that line, but the line must be there. The bug is not fixed on this
+  branch. Reverse: `Comparison.dsf`.
 
 ## C4. Window placement may follow the platform (2026-12-23, Stefan)
 
