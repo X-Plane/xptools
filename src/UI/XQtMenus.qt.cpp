@@ -1,4 +1,5 @@
 #include "XQtMenus.qt.h"
+#include "XWin.qt.h"
 #include "GUI_Menus.h"
 
 #include <QAction>
@@ -6,6 +7,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QPointer>
+#include <optional>
 
 // Marks what XQt_SetMenus made for a window: the menu bar, or the object that owns the shortcuts
 static const char	kOurMenus[] = "XQtMenus";
@@ -139,7 +141,10 @@ static void	FillMenu(QMenu * menu, const XMenuModel& model, const HandlerPtr& ha
 
 	// Actions are disabled only while their menu is open. A disabled one would swallow its shortcut, though the command
 	// may be allowed by then.
-	QObject::connect(menu, &QMenu::aboutToShow, menu, [menu, cmds, handler] {
+	//
+	// An open menu counts as busy, but only after the refresh. If the menu is deleted while it is open, that ends too.
+	auto busy = std::make_shared<std::optional<XWinQtBusy>>();
+	QObject::connect(menu, &QMenu::aboutToShow, menu, [menu, cmds, handler, busy] {
 		QPointer<QMenu> alive(menu);
 		for (const auto& c : cmds)
 		{
@@ -153,8 +158,12 @@ static void	FillMenu(QMenu * menu, const XMenuModel& model, const HandlerPtr& ha
 			SetCheck(c.first, check != 0);
 			c.first->setEnabled(allowed);
 		}
+#if !APL	// there the system runs the menus, and no close or quit gets lost
+		busy->emplace();
+#endif
 	});
-	QObject::connect(menu, &QMenu::aboutToHide, menu, [cmds] {
+	QObject::connect(menu, &QMenu::aboutToHide, menu, [cmds, busy] {
+		busy->reset();
 		for (const auto& c : cmds)
 			c.first->setEnabled(true);
 	});

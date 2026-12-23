@@ -1,5 +1,6 @@
 #include "XWin.qt.h"
 #include "XQtKeys.qt.h"
+#include "XQtMenus.qt.h"
 #include "GUI_Defs.h"
 
 #include <QApplication>
@@ -7,6 +8,8 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QHelpEvent>
+#include <QMenu>
+#include <QMenuBar>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
@@ -20,6 +23,7 @@
 
 static set<XWinQtImpl *>	sWindows;				// those with an XWin
 static int					sBusy = 0;				// number of XWinQtBusy
+static int					sLoops = 0;				// number of XWinQtLoop
 static XWinQtImpl *			sDragClick = nullptr;	// the window that waits in TrackDragClick
 static bool					sQuitPending = false;
 
@@ -55,6 +59,12 @@ static void	SchedulePending(void)
 
 XWinQtBusy::XWinQtBusy(void)	{ ++sBusy; }
 XWinQtBusy::~XWinQtBusy(void)	{ --sBusy; SchedulePending(); }
+
+XWinQtLoop::XWinQtLoop(void)	{ ++sLoops; }
+XWinQtLoop::~XWinQtLoop(void)	{ --sLoops; }
+bool	XWinQtLoop::IsRunning(void)	{ return sLoops; }
+
+void	XWinQt_QuitLater(void)	{ sQuitPending = true; }
 
 // The window with the current gesture, if any
 static XWinQtImpl *	GestureWindow(void)
@@ -156,6 +166,11 @@ void	XWinQtImpl::ShowWindow(void)
 
 void	XWinQtImpl::SetSize(int width, int height)
 {
+	if (QMenuBar * bar = qobject_cast<QMenuBar *>(menuWidget()))
+	{
+		bar->ensurePolished();									// else a new one doesn't know its font yet
+		height += bar->heightForWidth(width);					// 0 on the Mac
+	}
 	if (resizable)	resize(width, height);
 	else			setFixedSize(width, height);
 }
@@ -168,6 +183,7 @@ void	XWinQtImpl::Detach(void)
 	state = idle;
 	timer.stop();
 	if (drag_click) drag_click->exit(0);
+	if (popup) popup->close();
 	hide();
 	SchedulePending();
 }
@@ -240,9 +256,12 @@ bool	XWinQtImpl::event(QEvent * e)
 	case QEvent::Resize:				// the layout has resized the content by now
 		if (ready) SendSize();
 		break;
+	case QEvent::Hide:
+		if (popup) popup->close();		// Qt leaves it open
+		LoseGrab();
+		break;
 	case QEvent::WindowDeactivate:		// not in a normal drag, wherever the mouse goes: tried on Wayland and X11
 	case QEvent::WindowBlocked:			// by a modal window
-	case QEvent::Hide:
 		LoseGrab();
 		break;
 	default:
@@ -386,7 +405,7 @@ bool	XWin::TrackDragClick(int x, int y, int button)
 	sDragClick = im;
 	int result;
 	{
-		XWinQtBusy busy;
+		XWinQtLoop running;
 		result = loop.exec();
 	}
 	sDragClick = nullptr;
@@ -394,6 +413,66 @@ bool	XWin::TrackDragClick(int x, int y, int button)
 	if (result == 1) return true;
 	im->fake_up = true;
 	return false;
+}
+
+void	XWin::SetMenuBarModel(const vector<XMenuModel *>& menus, bool visible)
+{
+	XWinQtImpl * im = mImpl;
+	XWinQtKeep keep(im);
+	XQtMenuHandler handler;
+	handler.query = [im](int cmd, string& ioName, int& ioCheck)
+	{
+		XWinQtKeep keep(im);
+		return im->owner && im->ready && !XWinQtLoop::IsRunning() && im->owner->MenuQuery(cmd, ioName, ioCheck);
+	};
+	handler.picked = [im](int cmd)
+	{
+		XWinQtKeep keep(im);
+		if (im->owner) im->owner->MenuPicked(cmd);
+	};
+	handler.refused_arrow = [im](const XKey& key)
+	{
+		if (im->ready && !XWinQtLoop::IsRunning()) im->SendKey(key.ch, key.vk, key.flags);
+	};
+	XQt_SetMenus(im, menus, visible, handler);
+	if (!im->isMaximized())
+		im->SetSize(im->size[0], im->size[1]);
+}
+
+int		XWin::TrackPopupModel(const XMenuModel& model, int x, int y, int current)
+{
+	XWinQtImpl * im = mImpl;
+	XWinQtKeep keep(im);
+	if (XWinQtLoop::IsRunning()) return -1;
+	int result = -1;
+	{
+		XWinQtLoop running;
+		QMenu menu(im);
+		QList<QAction *> items;			// the index counts separators
+		for (const XMenuEntry& e : model.items)
+		{
+			QAction * a = e.separator ? menu.addSeparator() : menu.addAction(QString::fromStdString(e.label));
+			a->setCheckable(e.checked);
+			a->setChecked(e.checked);
+			a->setEnabled(!e.disabled);
+			items.append(a);
+		}
+		QAction * at = nullptr;
+#if APL									// as natively: the current item over the click, and a click outside does nothing else
+		if (!items.empty()) at = items.at(current >= 0 && current < items.size() ? current : 0);
+		menu.setAttribute(Qt::WA_NoMouseReplay);
+#endif
+		im->popup = &menu;
+		result = items.indexOf(menu.exec(im->content->mapToGlobal(QPoint(x, y)), at));
+		im->popup = nullptr;
+	}
+	im->LoseGrab();						// the popup got the release
+	return im->owner ? result : -1;
+}
+
+int		XWin::TrackPopupCommands(xmenu in_menu, int mouse_x, int mouse_y, int, int current)
+{
+	return TrackPopupModel(*static_cast<XMenuModel *>(in_menu), mouse_x, mouse_y, current);
 }
 
 bool	XWin::IsBusy(void)
@@ -583,7 +662,7 @@ void	XWinQtImpl::HelpTip(const QPoint& where, const QPoint& global)
 // XWIN
 //---------------------------------------------------------------------------------------------------------------------------------------
 //
-// The menu functions (GetMenuBar, CreateMenu, TrackPopupCommands and so on) have no Qt version yet.
+// The menu functions that go by index (GetMenuBar, CreateMenu and so on) have no Qt version yet.
 
 XWin::XWin(int default_dnd) : XWin(default_dnd, "", xwin_style_resizable | xwin_style_visible | xwin_style_fullscreen, 0, 0, 512, 384)
 {
