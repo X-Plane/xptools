@@ -434,9 +434,10 @@ void	XWin::SetMenuBarModel(const vector<XMenuModel *>& menus, bool visible)
 	{
 		if (im->ready && !XWinQtLoop::IsRunning()) im->SendKey(key.ch, key.vk, key.flags);
 	};
-	XQt_SetMenus(im, menus, visible, handler);
+	const int width = im->size[0], height = im->size[1];
+	XQt_SetMenus(im, menus, visible, handler);		// takes the room for the bar from the content
 	if (!im->isMaximized())
-		im->SetSize(im->size[0], im->size[1]);
+		im->SetSize(width, height);
 }
 
 int		XWin::TrackPopupModel(const XMenuModel& model, int x, int y, int current)

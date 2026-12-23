@@ -38,6 +38,8 @@ if(WED_TOOLKIT STREQUAL "qt")
 		src/UI/XQtGlew.qt.cpp
 		src/UI/XQtKeys.qt.cpp
 		src/UI/XQtKeys.qt.h
+		src/UI/XQtMenus.qt.cpp
+		src/UI/XQtMenus.qt.h
 		src/UI/XWin.qt.cpp
 		src/UI/XWin.qt.h
 		src/UI/XWinGL.qt.cpp

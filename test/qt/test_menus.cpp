@@ -975,7 +975,11 @@ private slots:
 		Models m;
 		MenuWin w(xwin_style_visible | (resizable ? xwin_style_resizable : 0));
 		if (after_show) QVERIFY(w.Open());
-		w.SetMenuBarModel(m.Bar(), true);
+		for (int n = 0; n < 3; ++n)							// as when WED makes its menus
+			w.SetMenuBarModel(m.Bar(), true);
+		int width = 0, height = 0;
+		w.GetBounds(&width, &height);
+		QCOMPARE(QSize(width, height), QSize(400, 300));
 		if (!after_show) QVERIFY(w.Open());
 		QTRY_COMPARE(w.Content(), QSize(400, 300));
 #if !APL

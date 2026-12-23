@@ -49,14 +49,14 @@
 
 static set<GUI_Window *>	sWindows;
 
-#if APL
+#if APL && !TOOLKIT_QT
 inline int Client2OGL_X(int x, void* w) { return x; }
 inline int Client2OGL_Y(int y, void* w) { int h = get_ns_window_height(w); return h-y; }
 inline int OGL2Client_X(int x, void* w) { return x; }
 inline int OGL2Client_Y(int y, void* w) { int h = get_ns_window_height(w); return h-y; }
 #endif
 
-#if IBM
+#if IBM && !TOOLKIT_QT
 inline int Client2OGL_X(int x, HWND w) { return x; }
 inline int Client2OGL_Y(int y, HWND w) { RECT r; GetClientRect(w,&r); return r.bottom-y; }
 inline int OGL2Client_X(int x, HWND w) { return x; }
@@ -227,7 +227,7 @@ int GUI_Window::handle(int e )
 // WINDOWS DND
 //---------------------------------------------------------------------------------------------------------------------------------------
 
-#if IBM
+#if IBM && !TOOLKIT_QT
 
 #define OleStdGetDropEffect(grfKeyState)    \
     ( (grfKeyState & MK_CONTROL) ?          \
@@ -447,7 +447,7 @@ HRESULT GUI_DropSource::GiveFeedback(DWORD dwEffect)
 // MAC DND
 //---------------------------------------------------------------------------------------------------------------------------------------
 
-#if APL
+#if APL && !TOOLKIT_QT
 
 int		GUI_Window::AdvancedDragEntered(void * ns_dragging_info)
 {
@@ -537,7 +537,7 @@ int		GUI_Window::AdvancedPerformDrop(void * ns_dragging_info)
 // COMMON CODE
 //---------------------------------------------------------------------------------------------------------------------------------------
 
-#if IBM
+#if IBM && !TOOLKIT_QT
 void CopyMenusRecursive(HMENU src, HMENU dst)
 {
 	char buf[1024];
@@ -562,9 +562,13 @@ void CopyMenusRecursive(HMENU src, HMENU dst)
 
 GUI_Window::GUI_Window(const char * inTitle, int inAttributes, const int inBounds[4], GUI_Commander * inCommander) : GUI_Commander(inCommander),
 	XWinGL(0, inTitle, inAttributes, inBounds[0], inBounds[1], inBounds[2]-inBounds[0], inBounds[3]-inBounds[1], sWindows.empty() ? NULL : *sWindows.begin())
+#if TOOLKIT_QT
+	// The Mac has one menu bar for all windows, and it must also work while a dialog is open.
+	, mMenuBarVisible(APL || !(inAttributes & (xwin_style_modal | xwin_style_popup)))
+#endif
 {
 	mInDrag = 0;
-#if IBM
+#if IBM && !TOOLKIT_QT
 		mDND = new GUI_Window_DND(this, mWindow);
 		mBaseProc = (WNDPROC) GetWindowLongPtr(mWindow,GWLP_WNDPROC);
 		SetWindowLongPtrW(mWindow,GWLP_USERDATA,(LONG_PTR)this);
@@ -625,10 +629,13 @@ GUI_Window::GUI_Window(const char * inTitle, int inAttributes, const int inBound
 			}
 		}
 	#endif
+	#if TOOLKIT_QT
+		UpdateMenuBar();
+	#endif
 	mBounds[0] = 0;
 	mBounds[1] = 0;
 	XWinGL::GetBounds(mBounds+2,mBounds+3);
-#if IBM
+#if IBM && !TOOLKIT_QT
 	if(sWindows.empty())
 		mBounds[3] -= 20;  // aproximate menu height, only for very first window - which is created before a menu is set
 #endif
@@ -653,6 +660,32 @@ GUI_Window::GUI_Window(const char * inTitle, int inAttributes, const int inBound
 	FocusChain(1);
 }
 
+#if TOOLKIT_QT
+
+void	GUI_Window::UpdateMenuBar(void)
+{
+	if (gApplication && !gApplication->GetMenus().empty())
+		SetMenuBarModel(gApplication->GetMenus(), mMenuBarVisible);
+}
+
+void	GUI_Window::UpdateMenuBars(void)
+{
+	for (GUI_Window * w : sWindows)
+		w->UpdateMenuBar();
+}
+
+bool	GUI_Window::MenuQuery(int cmd, string& ioName, int& ioCheck)
+{
+	return DispatchCanHandleCommand(cmd, ioName, ioCheck);
+}
+
+void	GUI_Window::MenuPicked(int cmd)
+{
+	DispatchHandleCommand(cmd);
+}
+
+#endif
+
 void	GUI_Window::SetClearSpecs(bool inDoClearColor, bool inDoClearDepth, float inClearColor[4])
 {
 	mClearColorRGBA[0] = inClearColor[0];
@@ -667,7 +700,7 @@ void	GUI_Window::SetClearSpecs(bool inDoClearColor, bool inDoClearDepth, float i
 
 GUI_Window::~GUI_Window()
 {
-	#if IBM
+	#if IBM && !TOOLKIT_QT
 //		SetWindowLongPtrW(mWindow,GWLP_WNDPROC,(LONG_PTR) mBaseProc);
 		mDND->Release();
 	#endif
@@ -746,7 +779,7 @@ void			GUI_Window::ClickDrag(int inX, int inY, int inButton)
 void		GUI_Window::ClickMove(int inX, int inY)
 {
 	this->InternalMouseMove(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow));
-	#if APL
+	#if APL && !TOOLKIT_QT
 		// Windows handles this separately...to avoid thrash with WM_SETCURSOR
 		int cursor = this->InternalGetCursor(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow));
 		switch(cursor) {
@@ -780,7 +813,7 @@ void			GUI_Window::MouseWheel(int inX, int inY, int inDelta, int inAxis)
 
 void			GUI_Window::GLReshaped(int inWidth, int inHeight)
 {
-#if IBM
+#if IBM && !TOOLKIT_QT
 		RECT cl;
 		TOOLINFOW ti;
 					GetClientRect(mWindow, &cl);
@@ -1013,7 +1046,7 @@ int			GUI_Window::KeyPressed(uint32_t inKey, long inMsg, long inParam1, long inP
 	uint32_t			charCode = 0;
 	uint32_t		virtualCode = 0;
 
-#if IBM
+#if IBM && !TOOLKIT_QT
 	HKL hKL;
 	unsigned int vKey, RetCode, ScanCode;
 	unsigned short Char = 0;
@@ -1023,7 +1056,7 @@ int			GUI_Window::KeyPressed(uint32_t inKey, long inMsg, long inParam1, long inP
 	int ExtendedKey;
 #endif
 
-#if APL
+#if APL && !TOOLKIT_QT
 	enum {
     NSAlphaShiftKeyMask         = 1 << 16,
     NSShiftKeyMask              = 1 << 17,
@@ -1081,7 +1114,7 @@ int			GUI_Window::KeyPressed(uint32_t inKey, long inMsg, long inParam1, long inP
 	}
 
 
-#elif IBM
+#elif IBM && !TOOLKIT_QT
 	numLockKey = 0x01450000;
 	capsLockKey =0x003a0000;
 	scrollLockKey = 0x00460000;
@@ -1149,11 +1182,11 @@ int			GUI_Window::KeyPressed(uint32_t inKey, long inMsg, long inParam1, long inP
 	UTF16_decode((const UTF16*)&inKey, charCode);
 #endif
 #endif
-#if !LIN
+#if !LIN && !TOOLKIT_QT
 	virtualCode = gui_Key_Map[virtualCode];
 #endif
 
-#if IBM || APL
+#if (IBM || APL) && !TOOLKIT_QT
 	switch (virtualCode)
 	{
 		case GUI_VK_RETURN:	charCode = GUI_KEY_RETURN;	break;
@@ -1515,7 +1548,7 @@ void  GUI_Window::SetIcon(const char* path , bool default_icon)
 }
 #endif
 
-#if IBM
+#if IBM && !TOOLKIT_QT
 HWND GUI_Window::AnyHWND(void)
 {
 	if (sWindows.empty()) return NULL;
@@ -1703,7 +1736,7 @@ void GUI_Window::EnableMenusWin(void)
 
 #endif
 
-#if APL
+#if APL && !TOOLKIT_QT
 
 void				GUI_Window::GotCommandHack(int command)
 {

@@ -38,7 +38,7 @@ class GUI_Packer;
 
 class	WED_Application : public GUI_Application {
 public:
-#if LIN
+#if LIN || TOOLKIT_QT
 	WED_Application(int & argc, char* argv[]);
 #elif APL
 	WED_Application(int argc, char const * const * argv);

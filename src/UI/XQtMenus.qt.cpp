@@ -244,4 +244,6 @@ void	XQt_SetMenus(QMainWindow * window, const vector<XMenuModel *>& menus, bool 
 			AddShortcuts(window, owner, *m, shared, taken);
 	}
 	window->setMenuBar(bar);
+	if (bar)
+		bar->show();			// else Qt shows it later, and until then the layout leaves it out
 }
