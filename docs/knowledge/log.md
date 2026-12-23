@@ -55,3 +55,4 @@
 2026-12-23 | update | gui-framework.md: logical vs device pixels, GUI_PixelScale, one font atlas per scale with advances from the logical size; wed-mcp.md: captures are averaged down to window points
 2026-12-23 | update | gui-framework.md: Qt start-up (XQtApp): current GL context after frames, quitting, shutdown order; XWinQtTest → utils-platform-and-files.md, Building.md
 2026-12-23 | update | gui-framework.md: the shared GL context has no framebuffer on Linux; XQtGlew.qt.cpp; quit requests while the app is being asked
+2026-12-23 | update | Punch list: random skid marks on runways, stray texture on untextured objects, forest previews that differ per run → wed-map-and-tce.md, bitmap-texture-and-ddstool.md

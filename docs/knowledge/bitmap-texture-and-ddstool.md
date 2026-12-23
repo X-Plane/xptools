@@ -181,8 +181,8 @@ function body is under `#if 0` in `BitmapUtils.cpp`, so turning the flag off won
    - applies magenta→alpha if asked (`tex_MagentaAlpha`),
    - unpads,
    - picks the size: NPOT when the card supports it and `tex_Always_Pad` isn't set, otherwise
-     the next power of two, padded by repeating the last row and column, or rescaled if
-     `tex_Rescale` is set,
+     the next power of two, padded by repeating the last row and column once (the rest
+     stays uninitialised, see [the punch list](../bug-punch-list.md)), or rescaled if `tex_Rescale` is set,
    - returns `s`/`t` (the used fraction of the padded texture) as `vis_x`/`vis_y` in
      `WED_TexMgr`,
    - uploads as `GL_BGR`/`GL_BGRA` (1 channel becomes `GL_ALPHA`), with
