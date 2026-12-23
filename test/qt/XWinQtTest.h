@@ -27,5 +27,6 @@ struct QtTestRegistrar { QtTestRegistrar(QtTestMaker_f f) { QtTests().push_back(
 // Opens an OpenGL window, quits, deletes the window at the given time, shuts down. Returns the exit code for the process: what
 // matters is that it gets there, and that the exit itself doesn't crash. Run as XWinQtTest --exit-test <when>
 int		XWinExitTest(const string& when);		// in test_xwin.cpp
+int		XWinGLExitTest(const string& when);		// in test_xwingl.cpp: --gl-exit-test <when>
 
 #endif

@@ -4,11 +4,16 @@
 // The Qt window behind an XWin. Private to src/UI and its tests.
 
 #include "XWin.h"
+#include "XQtApp.qt.h"
 #include <QMainWindow>
 #include <QTimer>
 
 class QEventLoop;
 class QKeyEvent;
+
+// Qt leaves no OpenGL context current when it deletes a window that used OpenGL, and it does so at the very end of ~QWidget.
+// The destructor of a base class that comes first runs after that.
+struct XWinQtLast { ~XWinQtLast(void) { XQt_MakeSharedCurrent(); } };
 
 // The XWin can be deleted inside any of its own callbacks, also by a nested event loop in there. This object then stays, without
 // an owner, until none of its functions is on the stack any more. deleteLater() alone doesn't give that: a nested loop may
@@ -26,7 +31,7 @@ class QKeyEvent;
 //
 // One button gesture at a time, over all windows. Every ClickDown is followed by exactly one ClickUp, and only after ClickDown
 // or ClickDrag has returned. A release that arrives while one of them runs is remembered and handled by Settle().
-struct XWinQtImpl : public QMainWindow {
+struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 
 					XWinQtImpl(XWin * inOwner, int default_dnd, const char * title, int attributes, int width, int height);
 
