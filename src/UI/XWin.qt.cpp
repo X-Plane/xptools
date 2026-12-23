@@ -787,7 +787,7 @@ void	XWinQtImpl::HelpTip(const QPoint& where, const QPoint& global)
 // XWIN
 //---------------------------------------------------------------------------------------------------------------------------------------
 //
-// The menu functions that go by index (GetMenuBar, CreateMenu and so on) have no Qt version yet.
+// The menu functions that go by index (GetMenuBar, CreateMenu and so on) are in XWinTools.qt.cpp.
 
 XWin::XWin(int default_dnd) : XWin(default_dnd, "", xwin_style_resizable | xwin_style_visible | xwin_style_fullscreen, 0, 0, 512, 384)
 {

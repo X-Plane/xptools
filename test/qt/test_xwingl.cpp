@@ -365,6 +365,45 @@ private Q_SLOTS:
 			QCOMPARE(w.draws, 1);
 	}
 
+	void windowIsOpaque()				// else Wayland compositors show what is behind it
+	{
+		GLWin w;
+		QVERIFY(w.Open());
+		GLboolean mask[4] = { }, scissor = false;
+		int frames = 0;
+		w.on_draw = [&]
+		{
+			if (frames++)					// what the frame before has left
+			{
+				glGetBooleanv(GL_COLOR_WRITEMASK, mask);
+				scissor = glIsEnabled(GL_SCISSOR_TEST);
+			}
+			glDisable(GL_SCISSOR_TEST);
+			glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+			glClearColor(0.2f, 0.4f, 0.6f, 0);
+			glClear(GL_COLOR_BUFFER_BIT);
+			glColorMask(GL_TRUE, GL_FALSE, GL_TRUE, GL_FALSE);
+			glEnable(GL_SCISSOR_TEST);
+			glScissor(10, 10, 20, 20);
+			glClearColor(0.5f, 0.25f, 0.75f, 0);
+		};
+		QVERIFY(w.Redraw());
+		w.SetGLContext();
+		for (QPoint p : { QPoint(5, 5), QPoint(20, 20), QPoint(300, 200) })
+		{
+			unsigned char c[4] = { };
+			glReadPixels(p.x(), p.y(), 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, c);
+			QCOMPARE(QColor(c[0], c[1], c[2], c[3]), QColor(51, 102, 153, 255));
+		}
+		QVERIFY(w.Redraw());
+		QVERIFY(mask[0] && !mask[1] && mask[2] && !mask[3]);
+		QVERIFY(scissor);
+		w.on_draw = nullptr;
+		w.SetGLContext();
+		glDisable(GL_SCISSOR_TEST);
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	}
+
 	//-------------------------------------------------------------------------------------------------- event loops inside GLDraw
 
 	void nestedLoopInDraw_data()
