@@ -141,7 +141,7 @@ Expected: `"platform":"wayland"` and `"platform":"xcb"`, both with `"is_gles":fa
   - Ctrl+Up in the 3D preview is seen by an application event filter as `ShortcutOverride`
   - GNOME shows a title bar and close box
 - [x] **Step 3: Measure panning.** Native and spike builds, same machine, same 1400x900 window, a copy of a large airport package, 300 pans scripted through the MCP `mouse` tool. Use a scratch copy of the largest airport package in Stefan's own scenery folder (copy only, never open the original), or a Gateway airport if there is none. Measure the time between successive `GUI_Window::GLDraw` calls, with the same timing code in both builds. Pass: at most 20% slower than native. (The original "under 16 ms" cannot be met at 60 Hz with vsync, not even with an empty document.)
-- [ ] **Step 4: Repeat Steps 2-3 on the Mac**, and Step 2 on Windows, using the agents Stefan provides. If a machine is not reachable yet, record that, continue with Linux, and do this before Tasks 15 and 16 at the latest.
+- [x] **Step 4: Repeat Steps 2-3 on the Mac**, and Step 2 on Windows, using the agents Stefan provides. If a machine is not reachable yet, record that, continue with Linux, and do this before Tasks 15 and 16 at the latest.
 - [x] **Step 5: Decide.** If `QOpenGLWidget` fails, repeat with `QOpenGLWindow` in a window container. If both fail, work out why and try the most promising alternative. Log it as a major decision. Update later tasks if a rule changed.
 
 ### Task 3: Baseline from the native builds
