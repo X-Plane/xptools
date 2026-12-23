@@ -1713,7 +1713,7 @@ static void ValidateAirportMetadata(WED_Airport* who, validation_error_vector& m
 			{
 				string c = country.substr(0, 3);
 				country.erase(0, 3);
-				while(country[0] == ' ') country.erase(0, 1);
+				while(!country.empty() && country[0] == ' ') country.erase(0, 1);
 
 				has_iso_code = false;
 				for(const auto& iso : iso3166_codes)
@@ -1724,18 +1724,15 @@ static void ValidateAirportMetadata(WED_Airport* who, validation_error_vector& m
 					}
 				if(!has_iso_code)
 					error_content = string("First 3 letters '") + c + "' are not a valid, upper case iso3166 country code";
-				else if (country[3] == ' ')
+				else if (country.size() >= 4 && country[3] == ' ')
 				{
-					bool multi_prefix = false;
 					string d = country.substr(0, 3);
-						for (const auto& iso : iso3166_codes)
-							if (c == iso.front())
-							{
-								multi_prefix = true;
-								break;
-							}
-					if (multi_prefix)
-						error_content = string("Country name has multiple prefixes '") + c + "' and '" + d + "'.Delete all extraneous prefixes but one.";
+					for (const auto& iso : iso3166_codes)
+						if (d == iso.front())
+						{
+							error_content = string("Country name has multiple prefixes '") + c + "' and '" + d + "'. Delete all extraneous prefixes but one.";
+							break;
+						}
 				}
 			}
 			else
