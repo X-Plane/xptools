@@ -1,0 +1,729 @@
+// Menu bars and shortcuts (src/UI/XMenuModel.h, src/UI/XQtMenus.qt.cpp)
+
+#include "XWinQtTest.h"
+#include "XQtMenus.qt.h"
+#include "GUI_Menus.h"
+#include <QtTest>
+#include <QAction>
+#include <QMainWindow>
+#include <QMenu>
+#include <QMenuBar>
+
+enum { cmd_New = GUI_APP_MENUS, cmd_Sub, cmd_Up, cmd_Down, cmd_First };
+
+// Knows the answers that WED would give and writes down what it is asked and told
+struct Owner {
+	struct Answer { bool allowed = true; string name; int check = 0; };
+	std::map<int, Answer>	answers;
+	QStringList				log;					// "pick <cmd>" and "key <ch> <vk> <flags>"
+	std::map<int, int>		asked;
+	std::function<void()>	in_query, in_picked;
+
+	XQtMenuHandler	Handler()
+	{
+		XQtMenuHandler h;
+		h.query = [this](int cmd, string& name, int& check) {
+			++asked[cmd];
+			const Answer a = answers[cmd];
+			if (!a.name.empty()) name = a.name;
+			check = a.check;
+			if (in_query) in_query();
+			return a.allowed;
+		};
+		h.picked = [this](int cmd) {
+			log << QString("pick %1").arg(cmd);
+			if (in_picked) in_picked();
+		};
+		h.refused_arrow = [this](const XKey& k) { log << QString("key %1 %2 %3").arg(k.ch).arg(k.vk).arg(k.flags); };
+		return h;
+	}
+};
+
+// As the window of an XWin: a QMainWindow with one widget that takes the keys
+struct Window {
+	struct Keys : QWidget {
+		int presses = 0;
+		bool event(QEvent * e) override
+		{
+			if (e->type() != QEvent::KeyPress)
+				return QWidget::event(e);
+			if (!XQt_MapKey(*static_cast<QKeyEvent *>(e)).empty())		// not Control and Shift themselves
+				++presses;
+			return true;
+		}
+	};
+	QPointer<QMainWindow>	win = new QMainWindow;
+	Keys *					keys = new Keys;
+
+	Window()
+	{
+		keys->setFocusPolicy(Qt::StrongFocus);
+		win->setCentralWidget(keys);
+		win->resize(400, 200);
+	}
+	~Window() { delete win; }
+	bool	Show()
+	{
+		win->show();
+		win->activateWindow();
+		keys->setFocus();
+		return QTest::qWaitForWindowActive(win);
+	}
+	void	Press(QKeySequence s)
+	{
+		QTest::keyPress(win->windowHandle(), s[0].key(), s[0].keyboardModifiers());
+		if (win)
+			QTest::keyRelease(win->windowHandle(), s[0].key(), s[0].keyboardModifiers());
+	}
+	QMenu *	Menu(int n) { return win->menuBar()->actions().at(n)->menu(); }
+};
+
+static const GUI_MenuItem_t	kFile[] = {
+{	"&New...",		'N',			gui_ControlFlag,				0,	cmd_New		},
+{	"-",			0,				0,								0,	0			},
+{	"Convert To",	0,				0,								0,	0			},
+{	"-",			0,				0,								0,	0			},
+{	"A/B && C",		0,				0,								0,	gui_Save	},
+{	"&Parent",		GUI_KEY_UP,		gui_ControlFlag,				0,	cmd_Up		},
+{	"E&xit",		0,				0,								0,	gui_Quit	},
+{	NULL,			0,				0,								0,	0			},
+};
+
+static const GUI_MenuItem_t	kConvert[] = {
+{	"&Line",		'L',			gui_ControlFlag + gui_ShiftFlag,	0,	cmd_Sub	},
+{	NULL,			0,				0,								0,	0			},
+};
+
+// The menus above, attached as WED_MakeMenus does it
+struct Models {
+	XMenuModel	file, convert;
+	Models()
+	{
+		file.title = "&File";
+		XMenu_SetItems(file, kFile);
+		XMenu_SetItems(convert, kConvert);
+		file.items[2].submenu = &convert;
+	}
+	vector<XMenuModel *>	Bar() { return { &file }; }
+};
+
+// Every shortcut in WED_Menus.cpp, in its order
+static const struct { char key; int flags; } kWEDShortcuts[] = {
+	{ 'N', 4 }, { 'O', 4 }, { 'W', 4 }, { 'S', 4 }, { 'V', 5 }, { 'B', 4 },
+	{ 'Z', 4 }, { 'Z', 5 }, { 'X', 4 }, { 'C', 4 }, { 'V', 4 }, { 'G', 4 }, { 'G', 5 }, { 'E', 4 }, { 'L', 4 }, { 'B', 5 },
+	{ 'Q', 4 }, { 'Q', 5 }, { 'M', 5 }, { 'R', 5 }, { 'R', 4 }, { '[', 5 }, { '[', 4 }, { ']', 4 }, { ']', 5 },
+	{ 'D', 5 },
+	{ '/', 5 }, { '/', 6 }, { '/', 4 }, { 'P', 4 },
+	{ 'P', 5 }, { 'U', 4 }, { 'U', 5 },
+	{ '1', 4 }, { '2', 4 }, { '3', 4 }, { '4', 4 }, { '5', 4 }, { '6', 4 },
+	{ 'A', 4 }, { 'D', 4 }, { GUI_KEY_UP, 4 }, { GUI_KEY_DOWN, 4 }, { GUI_KEY_UP, 5 }, { GUI_KEY_DOWN, 5 },
+	{ 'A', 5 }, { 'F', 4 }, { 'E', 5 },
+};
+
+// Adds an item with the next command from cmd_First on
+static void	AddShortcut(XMenuModel& m, int key, int flags)
+{
+	XMenuEntry e;
+	e.cmd = cmd_First + int(m.items.size());
+	e.label = "Item " + std::to_string(e.cmd);
+	e.key = key;
+	e.flags = flags;
+	m.items.push_back(e);
+}
+
+static XMenuModel	AllShortcuts()
+{
+	XMenuModel m;
+	m.title = "All";
+	for (const auto& s : kWEDShortcuts)
+		AddShortcut(m, s.key, s.flags);
+	return m;
+}
+
+static QKeySequence	Key(int key, int flags)
+{
+	XMenuEntry e;
+	e.key = key;
+	e.flags = flags;
+	return XQt_Shortcut(e);
+}
+
+static QString	Shortcut(int key, int flags) { return Key(key, flags).toString(QKeySequence::PortableText); }
+
+class MenuTests : public QObject {
+	Q_OBJECT
+private slots:
+
+	// The model
+
+	void submenuIndexCountsSeparators()
+	{
+		Models m;
+		QCOMPARE(m.file.items.size(), size_t(7));
+		QVERIFY(m.file.items[1].separator && m.file.items[3].separator && !m.file.items[2].separator);
+		QCOMPARE(m.file.items[4].cmd, int(gui_Save));
+
+		Owner owner;
+		Window w;
+		XQt_SetMenus(w.win, m.Bar(), true, owner.Handler());
+		const QList<QAction *> items = w.Menu(0)->actions();
+		QCOMPARE(items.size(), 7);
+		for (int n = 0; n < 7; ++n)
+		{
+			QCOMPARE(items[n]->isSeparator(), n == 1 || n == 3);
+			QCOMPARE(items[n]->menu() != nullptr, n == 2);
+		}
+		QCOMPARE(items[2]->text(), QString("Convert To"));
+		QCOMPARE(items[2]->menu()->actions().size(), 1);
+	}
+
+	void itemsFromTable()
+	{
+		static const GUI_MenuItem_t items[] = {
+			{ "One",		0,		0,					1,	0 },
+			{ ";Two",		0,		0,					0,	0 },
+			{ "-",			0,		0,					0,	0 },
+			{ "- three",	'T',	gui_OptionAltFlag,	0,	7 },
+			{ NULL,			0,		0,					0,	0 } };
+		XMenuModel sub, m;
+		m.items.resize(9);
+		m.items[0].submenu = &sub;
+		XMenu_SetItems(m, items);
+		QCOMPARE(m.items.size(), size_t(4));
+		QVERIFY(m.items[0].checked && !m.items[0].disabled && !m.items[0].submenu);
+		QCOMPARE(m.items[1].label, string("Two"));
+		QVERIFY(m.items[1].disabled && !m.items[1].checked);
+		QVERIFY(m.items[2].separator);
+		QCOMPARE(m.items[3].label, string("- three"));
+		QVERIFY(!m.items[3].separator);
+		QCOMPARE(m.items[3].key, int('T'));
+		QCOMPARE(m.items[3].flags, int(gui_OptionAltFlag));
+		QCOMPARE(m.items[3].cmd, 7);
+
+		static const GUI_MenuItem_t none[] = { { NULL, 0, 0, 0, 0 } };
+		XMenu_SetItems(m, none);
+		QVERIFY(m.items.empty());
+	}
+
+	// Shortcuts
+
+	void shortcutMapping()
+	{
+		QCOMPARE(Shortcut(0, gui_ControlFlag), QString());
+		QCOMPARE(Shortcut('N', gui_ControlFlag), QString("Ctrl+N"));
+		QCOMPARE(Shortcut('n', gui_ControlFlag), QString("Ctrl+N"));
+		QCOMPARE(Shortcut('Z', gui_ControlFlag + gui_ShiftFlag), QString("Ctrl+Shift+Z"));
+		QCOMPARE(Shortcut('K', gui_ControlFlag + gui_ShiftFlag + gui_OptionAltFlag), QString("Ctrl+Alt+Shift+K"));
+		QCOMPARE(Shortcut(GUI_KEY_UP, gui_ControlFlag), QString("Ctrl+Up"));
+		QCOMPARE(Shortcut(GUI_KEY_DOWN, gui_ControlFlag + gui_ShiftFlag), QString("Ctrl+Shift+Down"));
+		QCOMPARE(Shortcut(GUI_KEY_LEFT, 0), QString("Left"));
+		QCOMPARE(Shortcut(GUI_KEY_RIGHT, 0), QString("Right"));
+		QCOMPARE(Shortcut(GUI_KEY_BACK, 0), QString("Backspace"));
+		QCOMPARE(Shortcut(GUI_KEY_RETURN, gui_OptionAltFlag), QString("Alt+Return"));
+#if !IBM	// on Windows the keyboard layout counts, see windowsShortcutsAreTheNativeOnes
+		QCOMPARE(Shortcut('/', gui_ControlFlag + gui_ShiftFlag), QString("Ctrl+Shift+/"));
+		QCOMPARE(Shortcut('/', gui_ControlFlag + gui_OptionAltFlag), QString("Ctrl+Alt+/"));
+		QCOMPARE(Shortcut('[', gui_ControlFlag), QString("Ctrl+["));
+		QCOMPARE(Shortcut(']', gui_ControlFlag + gui_ShiftFlag), QString("Ctrl+Shift+]"));
+		QCOMPARE(Shortcut('1', gui_ControlFlag), QString("Ctrl+1"));
+#endif
+	}
+
+	// Two of the same in one window would both do nothing: Qt calls them ambiguous.
+	void everyWEDShortcutFiresItsOwnCommand_data()
+	{
+		QTest::addColumn<bool>("visible");
+		QTest::newRow("menu bar") << true;
+		QTest::newRow("no menu bar") << false;
+	}
+	void everyWEDShortcutFiresItsOwnCommand()
+	{
+		QFETCH(bool, visible);
+		XMenuModel all = AllShortcuts();
+		Owner owner;
+		Window w;
+		XQt_SetMenus(w.win, { &all }, visible, owner.Handler());
+		QVERIFY(w.Show());
+		for (const XMenuEntry& e : all.items)
+		{
+			owner.log.clear();
+			w.Press(XQt_Shortcut(e));
+			QVERIFY2(owner.log == QStringList(QString("pick %1").arg(e.cmd)),
+				qPrintable(XQt_Shortcut(e).toString() + ": " + owner.log.join(", ")));
+		}
+		QCOMPARE(w.keys->presses, 0);
+	}
+
+#if IBM
+	// Window messages for every key that types something, with every mix of modifiers, against an accelerator table made as
+	// in GUI_Application::RebuildMenu. WED uses no characters that need Shift on a US keyboard, but on others [ and / do.
+	void windowsShortcutsAreTheNativeOnes_data()
+	{
+		QTest::addColumn<bool>("shifted");
+		QTest::newRow("those of WED") << false;
+		QTest::newRow("shifted and dead keys") << true;
+	}
+	void windowsShortcutsAreTheNativeOnes()
+	{
+		QFETCH(bool, shifted);
+		XMenuModel all = shifted ? XMenuModel() : AllShortcuts();
+		if (shifted)
+		{
+			AddShortcut(all, '?', gui_ControlFlag);
+			AddShortcut(all, '!', gui_ControlFlag);
+			AddShortcut(all, '{', gui_ControlFlag + gui_ShiftFlag);
+			AddShortcut(all, '"', gui_ControlFlag);						// dead keys on US International and others
+			AddShortcut(all, '`', gui_ControlFlag);
+		}
+		std::map<std::pair<int, int>, int> native;			// VK and gui_*Flag -> command
+		for (const XMenuEntry& e : all.items)
+		{
+			int vk = e.key == GUI_KEY_UP ? VK_UP : e.key == GUI_KEY_DOWN ? VK_DOWN : VkKeyScan(e.key) & 0xFF;
+			QVERIFY(native.emplace(std::make_pair(vk, e.flags), e.cmd).second);
+		}
+		vector<int> vks = { VK_BACK, VK_RETURN, VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN, VK_HOME, VK_END, VK_DELETE, VK_OEM_102 };
+		for (int vk = '0'; vk <= '9'; ++vk)					vks.push_back(vk);
+		for (int vk = 'A'; vk <= 'Z'; ++vk)					vks.push_back(vk);
+		for (int vk = VK_OEM_1; vk <= VK_OEM_3; ++vk)		vks.push_back(vk);
+		for (int vk = VK_OEM_4; vk <= VK_OEM_8; ++vk)		vks.push_back(vk);
+
+		Owner owner;
+		Window w;
+		XQt_SetMenus(w.win, { &all }, false, owner.Handler());
+		QVERIFY(w.Show());
+		HWND wnd = (HWND) w.win->winId();
+
+		BYTE old_state[256];
+		QVERIFY(GetKeyboardState(old_state));
+		QStringList wrong;
+		int fired = 0;
+		for (int flags : { 0, 1, 4, 5, 6, 7 })				// Alt without Control is for the menu bar
+			for (int vk : vks)
+			{
+				BYTE state[256] = { 0 };
+				if (flags & gui_ShiftFlag)		state[VK_SHIFT] = state[VK_LSHIFT] = 0x80;
+				if (flags & gui_ControlFlag)	state[VK_CONTROL] = state[VK_LCONTROL] = 0x80;
+				if (flags & gui_OptionAltFlag)	state[VK_MENU] = state[VK_LMENU] = 0x80;
+				state[vk] = 0x80;
+				SetKeyboardState(state);
+				owner.log.clear();
+				LPARAM lparam = 1 | LPARAM(MapVirtualKeyW(vk, MAPVK_VK_TO_VSC)) << 16;
+				if (vk >= VK_END && vk <= VK_DELETE)
+					lparam |= 1 << 24;						// not on the keypad
+				PostMessageW(wnd, WM_KEYDOWN, vk, lparam);
+				for (int n = 0; n < 20; ++n)
+					QCoreApplication::processEvents();
+				PostMessageW(wnd, WM_KEYUP, vk, lparam | 0xC0000000);
+				for (int n = 0; n < 5; ++n)
+					QCoreApplication::processEvents();
+
+				auto want = native.find({ vk, flags });
+				QStringList want_log;
+				if (want != native.end())
+				{
+					want_log << QString("pick %1").arg(want->second);
+					++fired;
+				}
+				if (owner.log != want_log)
+					wrong << QString("VK %1 flags %2: %3, native %4").arg(vk, 0, 16).arg(flags).arg(owner.log.join(", "), want_log.join(", "));
+			}
+		SetKeyboardState(old_state);
+		QVERIFY2(wrong.empty(), qPrintable(wrong.join("\n")));
+		QCOMPARE(fired, int(native.size()));
+	}
+#endif
+
+	void shortcutWorksBeforeMenuOpened()
+	{
+		Models m;
+		Owner owner;
+		Window w;
+		XQt_SetMenus(w.win, m.Bar(), true, owner.Handler());
+		QVERIFY(w.Show());
+		QVERIFY(owner.asked.empty());
+		w.Press(Key('N', gui_ControlFlag));
+		QCOMPARE(owner.log, QStringList(QString("pick %1").arg(cmd_New)));
+		w.Press(Key('L', gui_ControlFlag + gui_ShiftFlag));			// in the submenu
+		QCOMPARE(owner.log.size(), 2);
+		QCOMPARE(owner.log[1], QString("pick %1").arg(cmd_Sub));
+		QCOMPARE(w.keys->presses, 0);
+	}
+
+	void shortcutInWindowWithoutBar()
+	{
+		Models m;
+		Owner owner;
+		Window w;
+		XQt_SetMenus(w.win, m.Bar(), false, owner.Handler());
+		QVERIFY(w.Show());
+		QVERIFY(!w.win->menuWidget());
+		w.Press(Key('N', gui_ControlFlag));
+		w.Press(Key('L', gui_ControlFlag + gui_ShiftFlag));
+		QCOMPARE(owner.log, (QStringList{ QString("pick %1").arg(cmd_New), QString("pick %1").arg(cmd_Sub) }));
+	}
+
+	void shortcutGoesToTheActiveWindowOnly()
+	{
+		Models m;
+		Owner owner1, owner2;
+		Window w1, w2;
+		XQt_SetMenus(w1.win, m.Bar(), true, owner1.Handler());
+		XQt_SetMenus(w2.win, m.Bar(), false, owner2.Handler());
+		QVERIFY(w1.Show());
+		QVERIFY(w2.Show());
+		w2.Press(Key('N', gui_ControlFlag));
+		QCOMPARE(owner1.log.size(), 0);
+		QCOMPARE(owner2.log.size(), 1);
+	}
+
+	void refusedCommandIsDropped()
+	{
+		Models m;
+		Owner owner;
+		owner.answers[cmd_New].allowed = false;
+		Window w;
+		XQt_SetMenus(w.win, m.Bar(), true, owner.Handler());
+		QVERIFY(w.Show());
+		w.Press(Key('N', gui_ControlFlag));
+		QCOMPARE(owner.asked[cmd_New], 1);
+		w.Menu(0)->actions()[0]->trigger();						// a pick
+		QCOMPARE(owner.asked[cmd_New], 2);
+		QVERIFY2(owner.log.empty(), qPrintable(owner.log.join(", ")));
+		QCOMPARE(w.keys->presses, 0);							// swallowed, as on Windows
+	}
+
+	void refusedArrowIsAKey()
+	{
+		static const GUI_MenuItem_t items[] = {
+			{ "Up",		GUI_KEY_UP,		gui_ControlFlag,					0,	cmd_Up },
+			{ "Down",	GUI_KEY_DOWN,	gui_ControlFlag + gui_ShiftFlag,	0,	cmd_Down },
+			{ NULL,		0,				0,									0,	0 } };
+		XMenuModel m;
+		XMenu_SetItems(m, items);
+		Owner owner;
+		owner.answers[cmd_Up].allowed = owner.answers[cmd_Down].allowed = false;
+		Window w;
+		XQt_SetMenus(w.win, { &m }, false, owner.Handler());
+		QVERIFY(w.Show());
+		w.Press(Key(GUI_KEY_UP, gui_ControlFlag));
+		w.Press(Key(GUI_KEY_DOWN, gui_ControlFlag + gui_ShiftFlag));
+		QCOMPARE(owner.log, (QStringList{
+			QString("key %1 %2 %3").arg(GUI_KEY_UP).arg(int(GUI_VK_UP)).arg(gui_ControlFlag | gui_DownFlag),
+			QString("key %1 %2 %3").arg(GUI_KEY_DOWN).arg(int(GUI_VK_DOWN)).arg(gui_ControlFlag | gui_ShiftFlag | gui_DownFlag) }));
+
+		// and nothing else once it is allowed
+		owner.answers[cmd_Up].allowed = true;
+		owner.log.clear();
+		w.Press(Key(GUI_KEY_UP, gui_ControlFlag));
+		QCOMPARE(owner.log, QStringList(QString("pick %1").arg(cmd_Up)));
+	}
+
+	void heldShortcutRepeats()
+	{
+		Models m;
+		Owner owner;
+		owner.answers[cmd_Up].allowed = false;
+		Window w;
+		XQt_SetMenus(w.win, m.Bar(), true, owner.Handler());
+		QVERIFY(w.Show());
+		for (int n = 0; n < 3; ++n)
+			QTest::simulateEvent(w.win->windowHandle(), true, Qt::Key_Up, Qt::ControlModifier, QString(), n > 0);
+		QTest::simulateEvent(w.win->windowHandle(), false, Qt::Key_Up, Qt::ControlModifier, QString(), false);
+		QCOMPARE(owner.log.size(), 3);
+	}
+
+	// Labels, check marks and enabled state
+
+	void openingMenuRefreshesState()
+	{
+		Models m;
+		Owner owner;
+		Window w;
+		XQt_SetMenus(w.win, m.Bar(), true, owner.Handler());
+		QMenu * menu = w.Menu(0);
+		QAction * a = menu->actions()[0];
+
+		owner.answers[cmd_New] = { true, "New &Thing", 1 };
+		emit menu->aboutToShow();
+		QCOMPARE(a->text(), QString("New &Thing"));
+		QVERIFY(a->isEnabled() && a->isCheckable() && a->isChecked());
+		QCOMPARE(a->shortcut().toString(), QString("Ctrl+N"));			// a new label keeps it
+		QVERIFY(menu->actions()[2]->isEnabled());
+		QCOMPARE(owner.asked.count(0), size_t(0));						// separators and submenus are not commands
+		QCOMPARE(owner.asked.count(cmd_Sub), size_t(0));				// not open yet
+		emit menu->aboutToHide();
+
+		owner.answers[cmd_New] = { false, "", 0 };						// no new label: keep the last one
+		emit menu->aboutToShow();
+		QCOMPARE(a->text(), QString("New &Thing"));
+		QVERIFY(!a->isEnabled() && !a->isChecked() && !a->isCheckable());
+		emit menu->aboutToHide();
+
+		owner.answers[cmd_New] = { false, "&New", 0 };					// WED does this for Undo
+		emit menu->aboutToShow();
+		QCOMPARE(a->text(), QString("&New"));
+		emit menu->aboutToHide();
+
+		QMenu * sub = menu->actions()[2]->menu();
+		owner.answers[cmd_Sub] = { false, "", 0 };
+		emit sub->aboutToShow();
+		QVERIFY(!sub->actions()[0]->isEnabled());
+		emit sub->aboutToHide();
+	}
+
+	void checkMarkComesFromTheOwner()			// not from Qt, which toggles checkable items
+	{
+		Models m;
+		Owner owner;
+		owner.answers[cmd_New] = { true, "", 1 };
+		Window w;
+		XQt_SetMenus(w.win, m.Bar(), true, owner.Handler());
+		QMenu * menu = w.Menu(0);
+		for (int n = 0; n < 2; ++n)
+		{
+			emit menu->aboutToShow();
+			QVERIFY(menu->actions()[0]->isChecked());
+			emit menu->aboutToHide();
+			menu->actions()[0]->trigger();
+		}
+		QCOMPARE(owner.log.size(), 2);
+	}
+
+	void closingMenuReenablesActions()
+	{
+		Models m;
+		Owner owner;
+		owner.answers[cmd_New].allowed = false;
+		Window w;
+		XQt_SetMenus(w.win, m.Bar(), true, owner.Handler());
+		QVERIFY(w.Show());
+		QMenu * menu = w.Menu(0);
+		emit menu->aboutToShow();
+		QVERIFY(!menu->actions()[0]->isEnabled());
+		emit menu->aboutToHide();
+		QVERIFY(menu->actions()[0]->isEnabled());
+
+		owner.answers[cmd_New].allowed = true;
+		w.Press(Key('N', gui_ControlFlag));
+		QCOMPARE(owner.log, QStringList(QString("pick %1").arg(cmd_New)));
+	}
+
+	void itemWithoutCommandKeepsItsState()
+	{
+		static const GUI_MenuItem_t items[] = {
+			{ ";Off",	0,	0,	0,	0 },
+			{ "On",		0,	0,	1,	0 },
+			{ NULL,		0,	0,	0,	0 } };
+		XMenuModel m;
+		XMenu_SetItems(m, items);
+		Owner owner;
+		Window w;
+		XQt_SetMenus(w.win, { &m }, true, owner.Handler());
+		QMenu * menu = w.Menu(0);
+		for (int n = 0; n < 2; ++n)
+		{
+			QVERIFY(!menu->actions()[0]->isEnabled());
+			QVERIFY(menu->actions()[1]->isEnabled() && menu->actions()[1]->isChecked());
+			emit menu->aboutToShow();
+			emit menu->aboutToHide();
+		}
+		menu->actions()[1]->trigger();
+		QVERIFY(owner.asked.empty() && owner.log.empty());
+	}
+
+	void ampersandAndSlashInLabels()
+	{
+		Models m;
+		Owner owner;
+		Window w;
+		XQt_SetMenus(w.win, m.Bar(), true, owner.Handler());
+		QCOMPARE(w.win->menuBar()->actions()[0]->text(), QString("&File"));
+		QAction * a = w.Menu(0)->actions()[4];
+		QCOMPARE(a->text(), QString("A/B && C"));
+		QCOMPARE(a->iconText(), QString("A/B & C"));			// what Qt shows, without the mnemonics
+		QVERIFY(!a->menu());
+
+		owner.answers[gui_Save].name = "Z\xC3\xBCrich && \xE6\xBC\xA2";
+		emit w.Menu(0)->aboutToShow();
+		QCOMPARE(a->text(), QString::fromUtf8("Z\xC3\xBCrich && \xE6\xBC\xA2"));
+		emit w.Menu(0)->aboutToHide();
+	}
+
+	void noAutomaticMacRoles()
+	{
+		static const GUI_MenuItem_t items[] = {
+			{ "Options...",		0,	0,	0,	cmd_New },
+			{ "About Foo",		0,	0,	0,	cmd_First },
+			{ "Quit it",		0,	0,	0,	cmd_Up },
+			{ "Settings",		0,	0,	0,	0 },			// gets a submenu
+			{ "Copy",			0,	0,	0,	gui_Copy },
+			{ "&Preferences...",0,	0,	0,	gui_Prefs },
+			{ "E&xit",			0,	0,	0,	gui_Quit },
+			{ "&About WED",		0,	0,	0,	gui_About },
+			{ NULL,				0,	0,	0,	0 } };
+		XMenuModel m, sub;
+		XMenu_SetItems(m, items);
+		XMenu_SetItems(sub, kConvert);
+		m.items[3].submenu = &sub;
+		Owner owner;
+		Window w;
+		XQt_SetMenus(w.win, { &m }, true, owner.Handler());
+		const QList<QAction *> a = w.Menu(0)->actions();
+		for (int n = 0; n < 5; ++n)
+			QCOMPARE(a[n]->menuRole(), QAction::NoRole);
+		QCOMPARE(a[5]->menuRole(), QAction::PreferencesRole);
+		QCOMPARE(a[6]->menuRole(), QAction::QuitRole);
+		QCOMPARE(a[7]->menuRole(), QAction::AboutRole);
+	}
+
+#if !APL	// the Mac's menu bar is not Qt's
+	void menuBarWithTheMouse()
+	{
+		Models m;
+		Owner owner;
+		owner.answers[cmd_Up].allowed = false;
+		Window w;
+		XQt_SetMenus(w.win, m.Bar(), true, owner.Handler());
+		QVERIFY(w.Show());
+		QMenuBar * bar = w.win->menuBar();
+		QMenu * menu = w.Menu(0);
+		auto open = [&] {
+			QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier, bar->actionGeometry(bar->actions()[0]).center());
+			return QTest::qWaitFor([&] { return menu->isVisible(); });
+		};
+		auto click = [&](int n) {
+			QTest::qWait(QApplication::doubleClickInterval() + 50);		// Qt takes a quick second click for the first one
+			QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, menu->actionGeometry(menu->actions()[n]).center());
+		};
+
+		QVERIFY(open());
+		QVERIFY(!menu->actions()[5]->isEnabled());
+		click(5);												// refused: neither a pick nor a key
+		QVERIFY2(owner.log.empty(), qPrintable(owner.log.join(", ")));
+
+		// While a menu is open the window's shortcuts rest, as natively
+		QTest::keyClick(menu, Qt::Key_N, Qt::ControlModifier);
+		QVERIFY2(owner.log.empty(), qPrintable(owner.log.join(", ")));
+
+		QVERIFY(menu->isVisible());
+		click(0);
+		QCOMPARE(owner.log, QStringList(QString("pick %1").arg(cmd_New)));
+		QTRY_VERIFY(!menu->isVisible());
+		QVERIFY(menu->actions()[5]->isEnabled());
+
+		QVERIFY(open());
+		QTest::keyClick(menu, Qt::Key_Escape);
+		QTRY_VERIFY(!menu->isVisible());
+		QVERIFY(menu->actions()[5]->isEnabled());
+		QCOMPARE(owner.log.size(), 1);
+	}
+#endif
+
+	// Lifetime
+
+	void modelsAreCopied()
+	{
+		Owner owner;
+		Window w;
+		{
+			Models m;
+			XQt_SetMenus(w.win, m.Bar(), true, owner.Handler());
+			m.file.items.clear();
+			m.convert.items.clear();
+		}
+		QVERIFY(w.Show());
+		w.Press(Key('L', gui_ControlFlag + gui_ShiftFlag));
+		emit w.Menu(0)->aboutToShow();
+		emit w.Menu(0)->aboutToHide();
+		QCOMPARE(owner.log, QStringList(QString("pick %1").arg(cmd_Sub)));
+	}
+
+	void newMenusReplaceTheOld_data()
+	{
+		QTest::addColumn<bool>("before");
+		QTest::addColumn<bool>("after");
+		for (int n = 0; n < 4; ++n)
+			QTest::addRow("%s to %s", n & 1 ? "bar" : "no bar", n & 2 ? "bar" : "no bar") << bool(n & 1) << bool(n & 2);
+	}
+	void newMenusReplaceTheOld()
+	{
+		QFETCH(bool, before);
+		QFETCH(bool, after);
+		static const GUI_MenuItem_t items[] = {
+			{ "Other",	'N',	gui_ControlFlag,	0,	cmd_First },
+			{ NULL,		0,		0,					0,	0 } };
+		Models m;
+		XMenuModel other;
+		XMenu_SetItems(other, items);
+		Owner owner1, owner2;
+		Window w;
+		XQt_SetMenus(w.win, m.Bar(), before, owner1.Handler());
+		QVERIFY(w.Show());
+
+		// From inside a pick, and the old ones must be out of the way at once
+		bool pressed = false;
+		owner1.in_picked = [&] {
+			XQt_SetMenus(w.win, { &other }, after, owner2.Handler());
+			w.Press(Key('N', gui_ControlFlag));
+			pressed = true;
+		};
+		w.Press(Key('N', gui_ControlFlag));
+		QVERIFY(pressed);
+		QCOMPARE(owner1.log.size(), 1);
+		QCOMPARE(owner2.log, QStringList(QString("pick %1").arg(cmd_First)));
+
+		QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		w.Press(Key('L', gui_ControlFlag + gui_ShiftFlag));		// only the old ones had it
+		w.Press(Key('N', gui_ControlFlag));
+		QCOMPARE(owner1.log.size(), 1);
+		QCOMPARE(owner2.log.size(), 2);
+		QCOMPARE(w.win->menuWidget() != nullptr, after);
+		QCOMPARE(w.win->findChildren<QMenuBar *>().size(), after ? 1 : 0);
+		QCOMPARE(w.win->actions().size(), after ? 0 : 1);
+	}
+
+	void deleteWindowInsideMenuPicked_data()
+	{
+		QTest::addColumn<bool>("visible");
+		QTest::addColumn<bool>("in_query");
+		for (int n = 0; n < 4; ++n)
+			QTest::addRow("%s, %s", n & 1 ? "bar" : "no bar", n & 2 ? "query" : "pick") << bool(n & 1) << bool(n & 2);
+	}
+	void deleteWindowInsideMenuPicked()
+	{
+		QFETCH(bool, visible);
+		QFETCH(bool, in_query);
+		Models m;
+		Owner owner;
+		Window w;
+		XQt_SetMenus(w.win, m.Bar(), visible, owner.Handler());
+		QVERIFY(w.Show());
+		// A command that shows a dialog runs an event loop, and that loop deletes what was closed in it
+		auto close = [&] {
+			QTimer::singleShot(0, w.win, [&] { w.win->hide(); w.win->deleteLater(); });
+			QEventLoop loop;
+			connect(w.win, &QObject::destroyed, &loop, &QEventLoop::quit);
+			QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+			loop.exec();
+		};
+		(in_query ? owner.in_query : owner.in_picked) = close;
+		w.Press(Key('N', gui_ControlFlag));
+		QVERIFY(!w.win);
+		QCOMPARE(owner.log.size(), in_query ? 0 : 1);			// nothing to pick from after the window is gone
+	}
+
+	void deleteWindowWhileMenuOpens()
+	{
+		Models m;
+		Owner owner;
+		Window w;
+		XQt_SetMenus(w.win, m.Bar(), true, owner.Handler());
+		owner.in_query = [&] { delete w.win; };					// not allowed in real life, but the worst case
+		emit w.Menu(0)->aboutToShow();
+		QVERIFY(!w.win);
+		QCOMPARE(owner.asked.size(), size_t(1));				// stopped at once
+	}
+};
+
+REGISTER_QT_TEST(MenuTests)
+#include "test_menus.moc"
