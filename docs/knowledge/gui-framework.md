@@ -462,7 +462,9 @@ keyboard mapping.
 
 ### Qt menus (`XMenuModel.h`, `XQtMenus.qt.h`, only with `WED_TOOLKIT=qt`)
 
-So far only the menu bar and its shortcuts, not yet connected to `XWin` or `GUI_Application`.
+`GUI_Menu` is an `XMenuModel *` here. `GUI_Application` owns the models and hands them to every window through
+`XWin::SetMenuBarModel` when they change; windows copy them. Menu commands come back as `GUI_Window::MenuQuery` and `MenuPicked`,
+on the window that has the menu. Dialogs and popup windows get only the shortcuts, except on the Mac.
 - **A closed menu has no disabled items.** Qt ignores the shortcut of a disabled action, so items take their real state when the
   menu opens and are enabled again when it closes. Every pick and shortcut asks the owner again.
 - **Two actions with one shortcut in a window block each other**; Qt only prints a warning. A Windows accelerator table
@@ -472,6 +474,17 @@ So far only the menu bar and its shortcuts, not yet connected to `XWin` or `GUI_
   "Move Up" is Ctrl+8 there. Given `Ctrl+[`, Qt would never fire it. `XQt_Shortcut` translates; the menu then shows Ctrl+8.
 - Qt also accepts the keypad for shortcuts with digits and `/`; native Windows doesn't.
 - An action toggles its own check mark when triggered. Only the state read when the menu opens counts.
+- **Qt reports a mouse pick and a shortcut in the same way.** It matters for a refused arrow command, which goes to
+  `KeyPressed` only if it was the key. `XQtAction` in `XQtMenus.qt.cpp` notes the shortcut event; the Mac's menu bar sends none, so
+  there it asks whether the arrow key is down.
+- **No commands while a popup menu or a drag runs its loop** (`XWinQtLoop`). On the Mac shortcuts still reach the menu bar
+  then. Don't test `XWin::IsBusy()` for this: it is also true in a plain mouse gesture, and commands given there must arrive, as
+  `GUI_Commander` keeps them until the button is up.
+- An open menu of the menu bar does count as busy (not on the Mac), but only after its items have been refreshed.
+- **Hiding a window leaves its popup menu open in Qt**, with the loop still running. `XWinQtImpl` closes it.
+- The content keeps its size when a menu bar appears; the window grows. Qt shows a new menu bar only later unless told to,
+  and until then the layout leaves it out, so `XQt_SetMenus` shows it at once.
+- A click outside closes a popup. On Windows and Linux it then also counts as a click, as in native Windows; not on the Mac.
 
 ### HiDPI and scaling
 

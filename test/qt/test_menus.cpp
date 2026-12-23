@@ -487,6 +487,11 @@ private slots:
 
 		w.Press(Key(GUI_KEY_UP, gui_ControlFlag));				// the shortcut still is one
 		QCOMPARE(owner.log.size(), 1);
+
+		owner.log.clear();
+		owner.in_picked = [&] { menu->actions()[5]->trigger(); };	// a pick in the event loop of a command that came from a key
+		w.Press(Key('N', gui_ControlFlag));
+		QCOMPARE(owner.log, QStringList(QString("pick %1").arg(cmd_New)));
 	}
 
 	void heldShortcutRepeats()
@@ -1259,17 +1264,22 @@ private slots:
 	void closeWaitsForPopup_data()
 	{
 		QTest::addColumn<bool>("native");
-		QTest::newRow("Qt") << false;
+		QTest::addColumn<bool>("click");		// or from a key: then only the popup itself is busy
+		for (bool click : { true, false })
+		{
+			QTest::addRow("Qt, %s", click ? "click" : "key") << false << click;
 #if IBM
-		QTest::newRow("SC_CLOSE") << true;		// Alt+F4 and the title bar. Qt alone loses it
+			QTest::addRow("SC_CLOSE, %s", click ? "click" : "key") << true << click;	// Alt+F4 and the title bar. Qt alone loses it
 #endif
+		}
 	}
 	void closeWaitsForPopup()
 	{
 		QFETCH(bool, native);
+		QFETCH(bool, click);
 		MenuWin w;
 		QVERIFY(w.Open());
-		w.on_down = [&]
+		auto popup = [&]
 		{
 			InPopup([&](QMenu * menu)
 			{
@@ -1284,10 +1294,12 @@ private slots:
 			});
 			Popup(w);
 		};
-		w.Press();
+		w.on_down = popup;
+		if (click)	w.Press();
+		else		popup();
 		QTRY_VERIFY(w.log.contains("closed"));
 		QTest::qWait(50);
-		QCOMPARE(w.log, (QStringList{ "down", "still open", "up", "closed" }));
+		QCOMPARE(w.log, click ? QStringList({ "down", "still open", "up", "closed" }) : QStringList({ "still open", "closed" }));
 	}
 
 	void quitWaitsForPopup_data()
