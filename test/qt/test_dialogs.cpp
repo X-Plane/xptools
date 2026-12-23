@@ -23,6 +23,8 @@
 #include <objc/message.h>
 #endif
 
+#undef fopen			// XDefs.h replaces it by a function that is not in this program
+
 static const char kNames[] = "\xC3\xBC \xC3\xA9 \xE6\xBC\xA2.txt";		// accents, a space, Chinese
 
 static QStringList	sHookLog;
@@ -424,6 +426,7 @@ private Q_SLOTS:
 			OnDialog<QMessageBox>([&](QMessageBox * box)
 			{
 				parent = box->windowHandle()->transientParent();
+				QTest::qWaitFor([&] { return box->isActiveWindow(); }, 1000);		// so that the window isn't any more
 				Click(box, "Discard");
 			});
 			return DoSaveDiscardDialog("1", "2");
@@ -471,14 +474,15 @@ private Q_SLOTS:
 	void dialogWhileQuittingIsLogged()
 	{
 		FILE * old_log = gLogFile;
-		FILE * log = tmpfile();
+		QTemporaryDir dir;
+		FILE * log = fopen(dir.filePath("log").toLocal8Bit().constData(), "w+");
 		QVERIFY(log);
 		int result = -1;
 		QTimer::singleShot(0, mTimers.get(), [&]
 		{
 			XQt_Quit();
 			gLogFile = log;
-			result = DoSaveDiscardDialog("Save changes...", "2");
+			result = DoSaveDiscardDialog("Save changes...", "Save package <x>?");
 			gLogFile = old_log;
 		});
 		XQt_Run();
@@ -487,7 +491,7 @@ private Q_SLOTS:
 		fread(text, 1, sizeof(text) - 1, log);
 		fclose(log);
 		QCOMPARE(result, int(close_Cancel));
-		QVERIFY2(strstr(text, "quitting"), text);
+		QVERIFY2(strstr(text, "Save package <x>?"), text);
 	}
 
 	void pickerCancelled()

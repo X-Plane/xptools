@@ -28,7 +28,10 @@ static bool	CanShow(void)
 static int	RunDialog(QDialog& dialog)
 {
 	if (XQt_IsQuitting())
-		LOG_MSG("W/Dialog \"%s\" can't be shown while quitting, and counts as cancelled\n", qPrintable(dialog.windowTitle()));
+	{
+		QMessageBox * box = qobject_cast<QMessageBox *>(&dialog);
+		LOG_MSG("W/Dialog can't be shown while quitting, and counts as cancelled: %s\n", qUtf8Printable(box ? box->text() : dialog.windowTitle()));
+	}
 
 	// Not a parent: that would delete the dialog, which is on the stack
 	if (QWidget * parent = XWinQtImpl::DialogParent())
