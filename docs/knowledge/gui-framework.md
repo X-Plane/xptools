@@ -399,7 +399,8 @@ WED's import/export dialogs are written as callbacks, not as linear "wait for an
 
 ### Qt start-up (`XQtApp.qt.h`, only with `WED_TOOLKIT=qt`)
 
-The Qt version of the platform layer is in progress; so far there are start-up, quitting and the shared GL context.
+The Qt version of the platform layer is in progress; so far there are start-up, quitting, the shared GL context and the
+keyboard mapping.
 - **Qt changes the current GL context behind your back.** After a `QOpenGLWidget` has shown a frame (`frameSwapped`),
   another context than the shared one is current, and after the last such widget is deleted, none is (seen on Linux and
   Windows). WED uses GL outside of drawing, so call `XQt_MakeSharedCurrent()` after the deletion; after a frame it is
@@ -416,6 +417,26 @@ The Qt version of the platform layer is in progress; so far there are start-up, 
   Uploading textures and buffers is fine.
 - `XQtGlew.qt.cpp` is separate because Qt's GL headers undo part of `glew.h` when both are in one file. It includes
   Conan's `<GL/glew.h>` (2.2), not the older `src/Utils/glew.h`: we link Conan's GLEW.
+
+### Qt keyboard (`XQtKeys.qt.h`, only with `WED_TOOLKIT=qt`)
+
+- **Qt's key changes with Shift, a `GUI_VK_*` must not.** Shift+`.` is `Key_Greater` on a US keyboard and `Key_Colon` on a
+  German one, but the 3D preview asks for `GUI_VK_PERIOD` with Shift as "fast". So `XQt_MapKey` goes by the Windows VK, or
+  by the place of the key on the Mac and Linux, when the event has these codes. Events made by a test have none.
+- `XQtKeyTracker` replaces `GetKeyState` and the like. It remembers physical keys (scan code), because press and release
+  of one key can have different Qt keys. It filters the whole application: one press arrives several times, a press that
+  triggers a shortcut arrives only as `ShortcutOverride`, and the release can go to another widget.
+- For a press sent with `sendEvent`, Qt adds a `ShortcutOverride` without native codes. The tracker drops it when the
+  real event comes, else that key would stay down.
+- **`XQt_LiveModifiers` already counts the modifier whose press or release is being handled**, so that tools can update right
+  then. `QGuiApplication::keyboardModifiers()` still has the old state there (seen on Windows). `queryKeyboardModifiers()` is
+  right on Windows, but on Wayland the system may tell later, so the tracker corrects it until the system reports a change,
+  for one second at most.
+- `GUI_VK_*` above 0x7F are negative, as the constants are `char`. Compare with the constants, never with the number.
+- **A text field ignores a key without a character**, even Home and End, which it recognizes by `GUI_VK_*`. So these two
+  come with 1 and 4, as on the Mac.
+- On Windows Qt reports a dead key (such as `´`) only together with the next key, and with both Shift keys held only the
+  first press and the last release.
 
 ### HiDPI and scaling
 

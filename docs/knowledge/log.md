@@ -54,3 +54,4 @@
 2026-12-23 | update | Qt as an optional toolkit: TOOLKIT_QT, WED_TOOLKIT and build_qt in utils-platform-and-files.md; FLTK is native Linux only → gui-framework.md; Building.md, CLAUDE.md
 2026-12-23 | update | gui-framework.md: Qt start-up (XQtApp): current GL context after frames, quitting, shutdown order; XWinQtTest → utils-platform-and-files.md, Building.md
 2026-12-23 | update | gui-framework.md: the shared GL context has no framebuffer on Linux; XQtGlew.qt.cpp; quit requests while the app is being asked
+2026-12-23 | update | gui-framework.md: Qt keyboard (XQtKeys): Shift and Qt keys, physical keys in the tracker, live modifiers, characters of Home and End

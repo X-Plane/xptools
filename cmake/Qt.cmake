@@ -70,9 +70,12 @@ add_executable(XWinQtTest
 	test/qt/XWinQtTest.cpp
 	test/qt/XWinQtTest.h
 	test/qt/test_app.cpp
+	test/qt/test_keys.cpp
 	src/UI/XQtApp.qt.cpp
 	src/UI/XQtApp.qt.h
 	src/UI/XQtGlew.qt.cpp
+	src/UI/XQtKeys.qt.cpp
+	src/UI/XQtKeys.qt.h
 )
 # WED=1 as in WED itself, so that LOG_MSG works
 target_compile_definitions(XWinQtTest PRIVATE ${BASIC_PLATFORM_DEFINES} WED=1)
