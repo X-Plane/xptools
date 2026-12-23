@@ -88,6 +88,7 @@ else()
 endif()
 
 if(WED_TOOLKIT STREQUAL "qt")
+	enable_testing()
 	include(cmake/Qt.cmake)
 endif()
 include(cmake/DDSTool.cmake)

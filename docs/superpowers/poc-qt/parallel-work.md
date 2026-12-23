@@ -7,9 +7,9 @@ task reviewed. These rules add to the plan and win where they differ.
 
 | Machine | Tasks, in this order |
 |---|---|
-| Windows | 4 (start-up, shared GL context, test target), then 5 (keyboard) |
-| Mac | 8 (high-DPI drawing), then 11 (file pickers and alerts), once Task 4's test target is there |
-| Linux | 2 (prototype), reviews, checks on Wayland and X11 |
+| Windows | 4 (start-up, shared GL context, test target), then the spike check (Task 2 Step 4), then 5 (keyboard) |
+| Mac | 8 (high-DPI drawing), then the spike check (Task 2 Step 4), then 11 (file pickers and alerts), once Task 4's test target is there |
+| Linux | 2 (prototype), 6 (XWin on Qt), reviews, checks on Wayland and X11 |
 
 ## How to do a task
 
@@ -35,6 +35,8 @@ task reviewed. These rules add to the plan and win where they differ.
   them all and returns non-zero if any fails. It stays one program, `XWinQtTest`. Task 4 creates this set-up.
 - Tests marked [WED] go into `WEDQtTest` later. Write them down in the report until that target exists (Task 7).
 - `#if LIN` code cannot be tested on Windows or the Mac: say so in the report, and the Linux session tests it.
+
+- Run `XWinQtTest` with `XWINQT_EXPECT_PLATFORM` set to `wayland`, `xcb`, `windows` or `cocoa`.
 
 ## Builds
 

@@ -64,3 +64,29 @@ endfunction()
 add_executable(QtProbe test/qt/QtProbe.cpp)
 target_compile_definitions(QtProbe PRIVATE ${BASIC_PLATFORM_DEFINES})
 xpt_use_qt(QtProbe)
+
+# Tests of the platform layer without WED. Every test/qt/test_*.cpp registers its own test class.
+add_executable(XWinQtTest
+	test/qt/XWinQtTest.cpp
+	test/qt/XWinQtTest.h
+	test/qt/test_app.cpp
+	src/UI/XQtApp.qt.cpp
+	src/UI/XQtApp.qt.h
+	src/UI/XQtGlew.qt.cpp
+)
+# WED=1 as in WED itself, so that LOG_MSG works
+target_compile_definitions(XWinQtTest PRIVATE ${BASIC_PLATFORM_DEFINES} WED=1)
+if(MSVC)
+	target_compile_options(XWinQtTest PRIVATE /FI ${CMAKE_SOURCE_DIR}/src/Obj/XDefs.h)
+else()
+	target_compile_options(XWinQtTest PRIVATE -include ${CMAKE_SOURCE_DIR}/src/Obj/XDefs.h)
+endif()
+target_include_directories(XWinQtTest PRIVATE src/UI src/GUI src/Obj src/Utils)
+target_link_libraries(XWinQtTest PRIVATE Qt6::Test)
+if(NOT APPLE)
+	target_link_libraries(XWinQtTest PRIVATE GLEW::glew_s)
+endif()
+xpt_use_qt(XWinQtTest)
+set_target_properties(XWinQtTest PROPERTIES AUTOMOC ON)
+add_test(NAME XWinQtTest COMMAND XWinQtTest)
+set_tests_properties(XWinQtTest PROPERTIES TIMEOUT 300)

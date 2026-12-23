@@ -1,0 +1,246 @@
+#include "XQtApp.qt.h"
+
+#include <QApplication>
+#include <QFileOpenEvent>
+#include <QOffscreenSurface>
+#include <QOpenGLContext>
+#include <QOpenGLFramebufferObject>
+#include <QOpenGLFunctions>
+#include <QSessionManager>
+#include <locale.h>
+
+#if !APL
+string	XQt_InitGlew(void);		// XQtGlew.qt.cpp
+#endif
+
+static QApplication *		sApp = nullptr;
+static QOffscreenSurface *	sSurface = nullptr;
+static QOpenGLContext *		sContext = nullptr;		// null if we couldn't get one
+static string				sGLError;				// why GL can't be used, as far as XQt_Init saw it
+
+static XQtCallbacks			sCallbacks;
+static bool					sRunning = false;		// inside XQt_Run
+static bool					sAsking = false;		// inside try_quit, which may show a "save changes?" dialog
+static bool					sQuit = false;			// XQt_Quit was called; XQt_Run takes it back when it returns
+
+// True if the app agreed to quit. A request that comes in while the app is still being asked is refused.
+static bool	AskToQuit(void)
+{
+	if (!sQuit && !sAsking)
+	{
+		struct StAsking {
+			 StAsking() { sAsking = true; }
+			~StAsking() { sAsking = false; }
+		} asking;
+		std::function<void()> try_quit = sCallbacks.try_quit;	// a copy: the callback may change the callbacks
+		if (try_quit)	try_quit();
+		else			XQt_Quit();
+	}
+	return sQuit;
+}
+
+class	XQtApplication : public QApplication {
+public:
+	XQtApplication(int& argc, char ** argv) : QApplication(argc, argv)
+	{
+#if QT_CONFIG(sessionmanager)
+		// Logout on Windows and X11. The Mac sends a Quit event instead.
+		connect(this, &QGuiApplication::commitDataRequest, this, [](QSessionManager& manager)
+		{
+			if (manager.allowsInteraction())		// if not, we may not show a "save changes?" dialog
+			{
+				if (!AskToQuit())
+					manager.cancel();
+				manager.release();
+			}
+		}, Qt::DirectConnection);
+#endif
+	}
+
+protected:
+	bool	event(QEvent * e) override
+	{
+		switch(e->type()) {
+		case QEvent::Quit:
+			// Never on to Qt, which closes one window after the other until one refuses.
+			e->setAccepted(AskToQuit());
+			return true;
+		case QEvent::FileOpen:
+			{
+				QString file = static_cast<QFileOpenEvent *>(e)->file();
+				std::function<void(const vector<string>&)> open_files = sCallbacks.open_files;
+				if (open_files && !file.isEmpty())
+					open_files(vector<string>(1, file.toStdString()));
+			}
+			return true;
+		default:
+			return QApplication::event(e);
+		}
+	}
+};
+
+static void	MakeSharedContext(void)
+{
+	sSurface = new QOffscreenSurface;
+	sSurface->setFormat(QSurfaceFormat::defaultFormat());
+	sSurface->create();
+
+	sContext = new QOpenGLContext;
+	sContext->setFormat(QSurfaceFormat::defaultFormat());
+	sContext->setShareContext(QOpenGLContext::globalShareContext());
+	if (!sContext->create() || !sContext->makeCurrent(sSurface))
+	{
+		delete sContext;
+		sContext = nullptr;
+		sGLError = "OpenGL could not be started.";
+		return;
+	}
+
+#if !APL
+	string err = XQt_InitGlew();
+	if (!err.empty())
+		sGLError = "OpenGL functions could not be loaded: " + err;
+#endif
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);		// as in the contexts of the windows
+	glPixelStorei(GL_PACK_ALIGNMENT, 1);
+}
+
+void	XQt_Init(int& argc, char ** argv)
+{
+#if LIN
+	// Conan's static fontconfig looks in the wrong folder. GL goes through EGL on X11 too, as GLEW is built for EGL.
+	if (!qEnvironmentVariableIsSet("FONTCONFIG_PATH"))			qputenv("FONTCONFIG_PATH", "/etc/fonts");
+	if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))			qputenv("QT_QPA_PLATFORM", "wayland;xcb");
+	if (!qEnvironmentVariableIsSet("QT_XCB_GL_INTEGRATION"))	qputenv("QT_XCB_GL_INTEGRATION", "xcb_egl");
+#endif
+
+	// Both must be set before the QApplication is made
+	QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
+	QSurfaceFormat format;
+	format.setRenderableType(QSurfaceFormat::OpenGL);		// else EGL may choose OpenGL ES, which has no glBegin
+#if APL
+	format.setVersion(2, 1);
+#else
+	format.setProfile(QSurfaceFormat::CompatibilityProfile);
+#endif
+	format.setDepthBufferSize(24);
+	format.setStencilBufferSize(8);
+	QSurfaceFormat::setDefaultFormat(format);
+
+	sApp = new XQtApplication(argc, argv);
+	setlocale(LC_ALL, "C");			// Qt sets the user's; we read and write numbers with C functions
+	QApplication::setQuitOnLastWindowClosed(false);
+
+	MakeSharedContext();
+
+	LOG_MSG("I/Qt %s on %s\n", qVersion(), qPrintable(QGuiApplication::platformName()));
+	if (sContext)
+	{
+		LOG_MSG("I/Qt OpenGL %s, %s, %s profile%s\n", (const char *) glGetString(GL_VERSION), (const char *) glGetString(GL_RENDERER),
+			sContext->format().profile() == QSurfaceFormat::CompatibilityProfile ? "compatibility" :
+			sContext->format().profile() == QSurfaceFormat::CoreProfile ? "core" : "no",
+			sContext->isOpenGLES() ? ", ES" : "");
+	}
+	if (!sGLError.empty())
+	{
+		LOG_MSG("E/Qt %s\n", sGLError.c_str());
+	}
+	LOG_FLUSH();
+}
+
+void	XQt_Shutdown(void)
+{
+	sCallbacks = XQtCallbacks();
+	// The context needs its surface, and both need the QApplication.
+	if (sContext && QOpenGLContext::currentContext() == sContext)
+		sContext->doneCurrent();
+	delete sContext;	sContext = nullptr;
+	delete sSurface;	sSurface = nullptr;
+	delete sApp;		sApp = nullptr;
+}
+
+void	XQt_SetCallbacks(const XQtCallbacks& cb)
+{
+	sCallbacks = cb;
+}
+
+int		XQt_Run(void)
+{
+	int result = 0;
+	if (!sQuit)
+	{
+		sRunning = true;
+		result = QApplication::exec();
+		sRunning = false;
+	}
+	sQuit = false;
+	return result;
+}
+
+void	XQt_Quit(void)
+{
+	sQuit = true;
+	// Not quit(): that sends the Quit event, which asks. And not before exec(): Qt would forget it there, but until
+	// then end every nested event loop at once.
+	if (sRunning)
+		QCoreApplication::exit(0);
+}
+
+void	XQt_MakeSharedCurrent(void)
+{
+	// Ask Qt each time: its widgets change the current context behind our back.
+	if (sContext && QOpenGLContext::currentContext() != sContext)
+		if (!sContext->makeCurrent(sSurface))
+		{
+			LOG_MSG("E/Qt can't make the shared OpenGL context current\n"); LOG_FLUSH();
+		}
+}
+
+// Tries fixed-function drawing in the current context.
+static bool	CanDraw(void)
+{
+	GLint old_fbo = 0;
+	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &old_fbo);
+	bool ok = false;
+	{
+		QOpenGLFramebufferObject fbo(16, 16);		// the offscreen surface may have nothing to draw into (EGL)
+		if (fbo.bind())
+		{
+			for (int n = 0; n < 10 && glGetError() != GL_NO_ERROR; ++n) { }		// errors from before
+			glBegin(GL_TRIANGLES);
+			glEnd();
+			ok = glGetError() == GL_NO_ERROR;
+		}
+	}
+	// Only now: Qt binds framebuffer 0 when it deletes one that was bound.
+	QOpenGLContext::currentContext()->functions()->glBindFramebuffer(GL_FRAMEBUFFER, old_fbo);
+	return ok;
+}
+
+bool	XQt_CheckGL(string& outError)
+{
+	XQt_MakeSharedCurrent();
+	if (!sGLError.empty())
+	{
+		outError = sGLError;
+		return false;
+	}
+	if (!sContext || QOpenGLContext::currentContext() != sContext)
+	{
+		outError = "OpenGL could not be started.";
+		return false;
+	}
+
+	if (sContext->isOpenGLES() ||
+		glGetString(GL_EXTENSIONS) == nullptr ||		// null in a core profile
+		!sContext->functions()->hasOpenGLFeature(QOpenGLFunctions::Framebuffers) ||
+		!CanDraw())
+	{
+		const char * version = (const char *) glGetString(GL_VERSION);
+		outError = string("The graphics driver does not offer the OpenGL functions that are needed (it has OpenGL ") +
+				   (version ? version : "?") + "). Installing the driver of the graphics card's maker may help.";
+		return false;
+	}
+	outError.clear();
+	return true;
+}

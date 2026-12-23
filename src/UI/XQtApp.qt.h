@@ -1,0 +1,42 @@
+#ifndef XQTAPP_QT_H
+#define XQTAPP_QT_H
+
+// Application start-up on Qt. No Qt headers in here, so that main() files can include it.
+// Main thread only.
+
+struct XQtCallbacks {
+	std::function<void()>						try_quit;		// Dock quit, logout, session end. Calls XQt_Quit if the app agrees.
+	std::function<void(const vector<string>&)>	open_files;		// Mac file-open events; UTF-8 paths
+};
+
+// Call once, before any XWin is made. Creates the QApplication and the shared GL context. argc and argv must live as
+// long as the app does; Qt takes its own options out of them. If GL fails this still returns: ask XQt_CheckGL.
+void	XQt_Init(int& argc, char ** argv);
+
+// Call last in main(), when all windows are gone and no more GL is used. Deletes what XQt_Init made.
+void	XQt_Shutdown(void);
+
+// Without try_quit, a quit request from the system quits. Without open_files, file-open events are ignored.
+void	XQt_SetCallbacks(const XQtCallbacks& cb);
+
+int		XQt_Run(void);					// returns after XQt_Quit
+void	XQt_Quit(void);					// doesn't ask. Safe from a timer callback, and before XQt_Run, which then returns at once.
+
+// Makes the offscreen context current. It is in the share group of all windows, so textures and buffers made in it can
+// be used in every window, and it exists when no window does.
+//
+// GL calls outside of drawing need a current context. Qt leaves none after the last GL widget is deleted: call this
+// then. After Qt has shown a frame (QOpenGLWidget::frameSwapped) another context is current; calling this there too is
+// a precaution. Does nothing if the context is current already, so call it as often as you like. Also does nothing if
+// there is no context.
+//
+// It is for making and deleting textures, buffers and the like, and for asking GL. To draw, clear or read pixels, bind a
+// framebuffer object first: on Linux this context has no framebuffer of its own, and these calls fail with
+// GL_INVALID_FRAMEBUFFER_OPERATION.
+void	XQt_MakeSharedCurrent(void);
+
+// False, with a text for the user, if we didn't get the OpenGL we need: fixed-function drawing, and framebuffer
+// objects for Qt's GL widgets. Leaves the shared context current.
+bool	XQt_CheckGL(string& outError);
+
+#endif
