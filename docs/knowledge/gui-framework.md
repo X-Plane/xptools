@@ -495,8 +495,8 @@ on the window that has the menu. Dialogs and popup windows get only the shortcut
 - Qt also accepts the keypad for shortcuts with digits and `/`; native Windows doesn't.
 - An action toggles its own check mark when triggered. Only the state read when the menu opens counts.
 - **Qt reports a mouse pick and a shortcut in the same way.** It matters for a refused arrow command, which goes to
-  `KeyPressed` only if it was the key. `XQtAction` in `XQtMenus.qt.cpp` notes the shortcut event; the Mac's menu bar sends none, so
-  there it asks whether the arrow key is down.
+  `KeyPressed` only if it was the key. `XQtAction` in `XQtMenus.qt.cpp` notes the shortcut event; the Mac's menu bar should send none, so
+  there it asks whether the arrow key is down (not yet tried on a Mac).
 - **No commands while a popup menu or a drag runs its loop** (`XWinQtLoop`). On the Mac shortcuts still reach the menu bar
   then. Don't test `XWin::IsBusy()` for this: it is also true in a plain mouse gesture, and commands given there must arrive, as
   `GUI_Commander` keeps them until the button is up.
@@ -504,7 +504,8 @@ on the window that has the menu. Dialogs and popup windows get only the shortcut
 - **Hiding a window leaves its popup menu open in Qt**, with the loop still running. `XWinQtImpl` closes it.
 - The content keeps its size when a menu bar appears; the window grows. Qt shows a new menu bar only later unless told to,
   and until then the layout leaves it out, so `XQt_SetMenus` shows it at once.
-- A click outside closes a popup. On Windows and Linux it then also counts as a click, as in native Windows; not on the Mac.
+- A click outside closes a popup. On Windows it then also counts as a click, as natively. Linux should do the same and the Mac
+  should not, but neither has been checked.
 
 ### Qt dialogs (`Utils/PlatformUtils.qt.cpp`, only with `WED_TOOLKIT=qt`)
 
