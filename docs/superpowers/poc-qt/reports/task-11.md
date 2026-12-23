@@ -57,8 +57,8 @@ Both versions of the functions ran in a small program that operated the open pan
   `initialPath`. That isn't a folder found by browsing, which is untested. For the decomposed one native gave `/tmp/...` and
   Qt `/private/tmp/...`, the same place; why is not known.
 - The prompt was not visible in Qt's open, multiple and folder panels (screenshots); it is now. Save shows it as the title.
-- **Different, to be decided:** the name field of a save panel is empty with Qt and the button is disabled until a name is
-  typed. Natively on the Mac it says "Untitled" and the button works at once. The Windows code gives no name either (by reading).
+- **Different, accepted:** the name field of a save panel is empty with Qt, with no name filled in, and the button is disabled until
+  one is typed. Natively on the Mac it says "Untitled" and the button works at once. The Windows code gives no name either (by reading).
 - Not compared: choosing files, several files, and typed names. macOS ignored both when set from inside the process,
   natively too. See the checks by hand.
 
@@ -72,7 +72,7 @@ Both versions of the functions ran in a small program that operated the open pan
 - Callers put a name such as `apt.dat` in the buffer before saving, but no platform shows it. Kept.
 - Without a `QApplication`, or on another thread, an alert only goes to the log and stderr, and questions are cancelled.
 - `PlatformUtils.qt.cpp` includes `XWin.qt.h`, which says that it is private to `src/UI`.
-- The last folder is kept in Qt's settings, shared with other Qt programs of the user.
+- Accepted: Qt keeps the last folder in its own settings (`com.qtproject.plist` on the Mac), shared with the user's other Qt programs.
 
 ## To check by hand
 
