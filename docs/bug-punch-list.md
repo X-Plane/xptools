@@ -492,6 +492,22 @@ See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#layers-caps-and-draw-order
 starts on `pack_Library`.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md).
 
+### XGrinder: long converter output overflows the message buffer
+`XGrinder_ShowMessage` (`src/UI/XGrinderApp.cpp:144`, `vsprintf` at `:149`) writes into `gCurMessage`, 1024 bytes
+(`:42`), without a limit. `spool_job` (`src/XPTools/XGrinderShell.cpp:348`) passes it all the output of a converter that
+failed, and before that the whole command line (`:325`), so a long error text or very long paths overwrite the memory behind
+it. From source, 2026-12-24; not reproduced. All platforms, native and Qt. Fix: `vsnprintf`, or a `std::string`.
+Priority not set; filed low.
+See [gui-framework.md](knowledge/gui-framework.md#xgrinder-and-objview-with-qt-xwintoolsqtcpp-only-with-wed_toolkitqt).
+
+### XGrinder: two converters with the same option names get every option twice
+`grind_file` (`src/XPTools/XGrinderShell.cpp:382-394`) collects the enabled options of all menus by token, not only those of
+the converter that runs. If two tools in `tools/` use the same tokens (observed 2026-12-23 with a second copy of DDSTool),
+their flags are joined (`:388-390`), so the command gets every option twice and the conversion fails. Fix: remember which
+tool each options menu came from (`file_cb`, `:245-250`) and use only the menus of the chosen one.
+Priority not set; filed low.
+See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md#ddstool-srcxptoolsddstoolcpp).
+
 ### Dead `AsyncDestroy()` in `WED_Document::TryClose` (cleanup)
 Followed immediately by `delete this`; the destructor cancels the async entry. Leftover from
 `e166f33d7` — drop it.
