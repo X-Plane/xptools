@@ -10,8 +10,14 @@
 class QEventLoop;
 class QKeyEvent;
 
-// The XWin can be deleted inside any of its own callbacks. This object can't: ~XWin only clears owner, hides the window and
-// calls deleteLater(). So all state lives here, and after EVERY call into owner, check that owner is still there.
+// The XWin can be deleted inside any of its own callbacks, also by a nested event loop in there. This object then stays, without
+// an owner, until none of its functions is on the stack any more. deleteLater() alone doesn't give that: a nested loop may
+// carry it out while the callback that started the loop is still running. So these rules hold here and for all code that is
+// added, such as OpenGL drawing, popup menus, drags and alerts:
+// - A function that calls owner, or runs a nested event loop for a window, starts with an XWinQtKeep.
+// - After EVERY such call or loop, check that owner is still there before using it.
+// - A nested event loop, processEvents() too, also gets an XWinQtBusy.
+// - If a nested loop may have taken the release of the mouse button, call LoseGrab() after it.
 //
 // One button gesture at a time, over all windows. Every ClickDown is followed by exactly one ClickUp, and only after ClickDown
 // or ClickDrag has returned. A release that arrives while one of them runs is remembered and handled by Settle().
@@ -41,6 +47,7 @@ struct XWinQtImpl : public QMainWindow {
 	bool			InCallback(void) const { return state == pressing || in_drag; }		// ClickDown or ClickDrag is on the stack
 
 	XWin *			owner;
+	int				kept = 0;				// number of XWinQtKeep
 	QWidget *		content = nullptr;
 	bool			ready = false;			// false until the event loop runs, as the XWin may still be under construction
 	bool			exposed = false;		// has been on the screen
@@ -59,8 +66,9 @@ struct XWinQtImpl : public QMainWindow {
 	Qt::MouseButton	qt_button = Qt::NoButton;	// the real one; not the same for a Control-click on the Mac
 	bool			in_drag = false;			// inside ClickDrag
 	bool			release_seen = false;		// the release came during a callback
-	bool			fake_up = false;			// a nested loop took the release. To be set by all popup and drag-and-drop code.
+	bool			fake_up = false;			// the release will not come, but a callback is still running
 	bool			close_pending = false;		// close as soon as nothing is busy
+	bool			in_closed = false;			// inside Closed
 	QEventLoop *	drag_click = nullptr;		// TrackDragClick waits in it
 	QPoint			drag_start;
 
@@ -79,6 +87,17 @@ private:
 	void			KeyEvent(QKeyEvent * e);
 	void			FileDrag(QEvent * e);
 	void			HelpTip(const QPoint& where, const QPoint& global);
+};
+
+// Keeps the object alive while this exists, even if its XWin is deleted.
+class XWinQtKeep {
+public:
+	explicit		 XWinQtKeep(XWinQtImpl * im) : mImpl(im) { ++mImpl->kept; }
+					~XWinQtKeep(void)	{ if (--mImpl->kept == 0 && !mImpl->owner) mImpl->deleteLater(); }
+	XWinQtKeep(const XWinQtKeep&) = delete;
+	XWinQtKeep& operator=(const XWinQtKeep&) = delete;
+private:
+	XWinQtImpl *	mImpl;
 };
 
 // Put one round every nested event loop, and round callbacks that a close or quit may not interrupt.

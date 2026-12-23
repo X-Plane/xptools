@@ -56,13 +56,29 @@ static void	SchedulePending(void)
 XWinQtBusy::XWinQtBusy(void)	{ ++sBusy; }
 XWinQtBusy::~XWinQtBusy(void)	{ --sBusy; SchedulePending(); }
 
-// Holds back the application's quit event while something is busy.
-class XWinQtQuitFilter : public QObject {
+// The window with the current gesture, if any
+static XWinQtImpl *	GestureWindow(void)
+{
+	for (XWinQtImpl * w : sWindows)
+		if (w->state != XWinQtImpl::idle) return w;
+	return nullptr;
+}
+
+// Watches the application's own events: holds back a quit while something is busy, and ends the gesture when the user is sent
+// to another program or to a lock screen, as the release may go there.
+class XWinQtAppFilter : public QObject {
 public:
-	XWinQtQuitFilter(void) : QObject(qApp) { qApp->installEventFilter(this); }
+	XWinQtAppFilter(void) : QObject(qApp) { qApp->installEventFilter(this); }
 	bool	eventFilter(QObject * object, QEvent * e) override
 	{
-		if (e->type() != QEvent::Quit || object != qApp || !XWin::IsBusy()) return false;
+		if (object != qApp) return false;
+		if (e->type() == QEvent::ApplicationStateChange)
+		{
+			XWinQtImpl * w = GestureWindow();
+			if (w && static_cast<QApplicationStateChangeEvent *>(e)->applicationState() != Qt::ApplicationActive) w->LoseGrab();
+			return false;
+		}
+		if (e->type() != QEvent::Quit || !XWin::IsBusy()) return false;
 		sQuitPending = true;
 		e->ignore();
 		return true;
@@ -80,6 +96,7 @@ protected:
 	{
 		XWinQtImpl * im = static_cast<XWinQtImpl *>(window());
 		if (!im->owner || !im->ready) return;
+		XWinQtKeep keep(im);
 		QPainter painter(this);
 		im->owner->Update(&painter);
 	}
@@ -91,12 +108,12 @@ XWinQtImpl::XWinQtImpl(XWin * inOwner, int default_dnd, const char * title, int 
 	resizable(attributes & xwin_style_resizable),
 	size { width, height }
 {
-	static QPointer<XWinQtQuitFilter> quit_filter;
-	if (!quit_filter) quit_filter = new XWinQtQuitFilter;
+	static QPointer<XWinQtAppFilter> app_filter;
+	if (!app_filter) app_filter = new XWinQtAppFilter;
 	XQtKeyTracker::Get();				// must see all keys from now on
 	sWindows.insert(this);
 
-	connect(&timer, &QTimer::timeout, this, [this] { if (owner) owner->Timer(); });
+	connect(&timer, &QTimer::timeout, this, [this] { XWinQtKeep keep(this); if (owner) owner->Timer(); });
 
 	SetContent(new XWinQtPlain);
 	SetSize(width, height);
@@ -124,6 +141,7 @@ void	XWinQtImpl::SetContent(QWidget * widget)
 
 void	XWinQtImpl::ShowWindow(void)
 {
+	XWinQtKeep keep(this);
 	// Keeps a dialog in front of the window that it blocks
 	QWidget * parent = isModal() ? QApplication::activeWindow() : nullptr;
 	if (parent && parent != this && !isVisible())
@@ -144,18 +162,19 @@ void	XWinQtImpl::SetSize(int width, int height)
 
 void	XWinQtImpl::Detach(void)
 {
+	XWinQtKeep keep(this);				// its end, or that of an earlier one, calls deleteLater()
 	owner = nullptr;
 	sWindows.erase(this);
 	state = idle;
 	timer.stop();
 	if (drag_click) drag_click->exit(0);
 	hide();
-	deleteLater();						// never delete: we may be inside one of our own events
 	SchedulePending();
 }
 
 void	XWinQtImpl::Begin(void)
 {
+	XWinQtKeep keep(this);
 	if (ready || !owner) return;
 	ready = true;
 	content->update();
@@ -165,6 +184,7 @@ void	XWinQtImpl::Begin(void)
 
 void	XWinQtImpl::SendSize(void)
 {
+	XWinQtKeep keep(this);
 	if (!owner || (size[0] == sent_size[0] && size[1] == sent_size[1])) return;
 	sent_size[0] = size[0];
 	sent_size[1] = size[1];
@@ -173,6 +193,7 @@ void	XWinQtImpl::SendSize(void)
 
 void	XWinQtImpl::SendActive(void)
 {
+	XWinQtKeep keep(this);
 	int now = isActiveWindow();
 	if (!owner || !ready || now == sent_active) return;
 	sent_active = now;
@@ -181,27 +202,30 @@ void	XWinQtImpl::SendActive(void)
 
 void	XWinQtImpl::RequestClose(void)
 {
-	if (!owner) return;
+	XWinQtKeep keep(this);
+	if (!owner || in_closed) return;	// it is asking already
 	close_pending = XWin::IsBusy();
 	if (close_pending) return;
 
 	bool hide_it;
 	{
 		XWinQtBusy busy;				// it may ask whether to save: no other close or quit inside that
+		in_closed = true;
 		hide_it = owner->Closed();
+		in_closed = false;
 	}
 	if (owner && hide_it) hide();
 }
 
 bool	XWinQtImpl::event(QEvent * e)
 {
+	if (e->type() == QEvent::DeferredDelete) return QMainWindow::event(e);		// deletes us
+	XWinQtKeep keep(this);
 	switch(e->type()) {
 	case QEvent::ActivationChange:
 		SendActive();
 		break;
-	case QEvent::WindowDeactivate:
-		if (drag_click) LoseGrab();
-		break;
+	case QEvent::WindowDeactivate:		// not in a normal drag, wherever the mouse goes: tried on Wayland and X11
 	case QEvent::WindowBlocked:			// by a modal window
 	case QEvent::Hide:
 		LoseGrab();
@@ -239,6 +263,10 @@ bool	XWinQtImpl::nativeEvent(const QByteArray& type, void * message, qintptr * r
 
 void	XWinQtImpl::Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton)
 {
+	XWinQtKeep keep(this);
+	XWinQtImpl * w = GestureWindow();
+	if (w && w->qt_button == inQtButton) w->LoseGrab();			// pressed again, so its release was lost
+	if (!owner) return;
 	mouse[0] = where.x();
 	mouse[1] = where.y();
 	if (inButton < 0 || XWin::IsBusy()) return;
@@ -246,7 +274,10 @@ void	XWinQtImpl::Press(const QPoint& where, Qt::MouseButton inQtButton, int inBu
 	state = pressing;
 	button = inButton;
 	qt_button = inQtButton;
-	owner->ClickDown(mouse[0], mouse[1], button);
+	{
+		XWinQtBusy busy;				// still counts if the window is deleted in there
+		owner->ClickDown(mouse[0], mouse[1], button);
+	}
 	if (!owner) return;
 	state = active;
 	Settle();
@@ -254,6 +285,7 @@ void	XWinQtImpl::Press(const QPoint& where, Qt::MouseButton inQtButton, int inBu
 
 void	XWinQtImpl::Move(const QPoint& where)
 {
+	XWinQtKeep keep(this);
 	mouse[0] = where.x();
 	mouse[1] = where.y();
 	if (drag_click)
@@ -263,7 +295,10 @@ void	XWinQtImpl::Move(const QPoint& where)
 	else if (state == active && !in_drag)
 	{
 		in_drag = true;
-		owner->ClickDrag(mouse[0], mouse[1], button);
+		{
+			XWinQtBusy busy;
+			owner->ClickDrag(mouse[0], mouse[1], button);
+		}
 		if (!owner) return;
 		in_drag = false;
 		Settle();
@@ -307,6 +342,7 @@ void	XWinQtImpl::Settle(void)
 // The only place that calls ClickUp
 void	XWinQtImpl::Finish(void)
 {
+	XWinQtKeep keep(this);
 	int was = button;
 	state = idle;
 	button = -1;
@@ -319,8 +355,9 @@ void	XWinQtImpl::Finish(void)
 bool	XWin::TrackDragClick(int x, int y, int button)
 {
 	XWinQtImpl * im = mImpl;
+	XWinQtKeep keep(im);
 	// Our own notes, not QGuiApplication::mouseButtons(): after a popup or drag that is wrong, on Wayland and on Windows.
-	if (!im->InCallback() || im->button != button || im->release_seen || im->fake_up) return false;
+	if (!im->InCallback() || im->button != button || im->release_seen || im->fake_up || im->drag_click) return false;
 
 	QEventLoop loop;
 	im->drag_click = &loop;
@@ -340,10 +377,7 @@ bool	XWin::TrackDragClick(int x, int y, int button)
 
 bool	XWin::IsBusy(void)
 {
-	if (sBusy) return true;
-	for (XWinQtImpl * w : sWindows)
-		if (w->state != XWinQtImpl::idle) return true;
-	return false;
+	return sBusy || GestureWindow();
 }
 
 //---------------------------------------------------------------------------------------------------------------------------------------
@@ -368,6 +402,7 @@ static QPoint	PixelAt(const QPointF& p) { return QPoint(floor(p.x()), floor(p.y(
 
 bool	XWinQtImpl::eventFilter(QObject * object, QEvent * e)
 {
+	XWinQtKeep keep(this);
 	if (object == content && ContentEvent(e)) return true;
 	return QMainWindow::eventFilter(object, e);
 }
@@ -471,6 +506,7 @@ void	XWinQtImpl::KeyEvent(QKeyEvent * e)
 
 void	XWinQtImpl::SendKey(uint32_t ch, int vk, int flags)
 {
+	XWinQtKeep keep(this);
 	if (!owner || owner->KeyPressed(ch, vk, flags, 0) || !owner) return;
 	if (ch == '=')		owner->MouseWheel(mouse[0], mouse[1], 1, 0);
 	else if (ch == '-')	owner->MouseWheel(mouse[0], mouse[1], -1, 0);
@@ -478,6 +514,7 @@ void	XWinQtImpl::SendKey(uint32_t ch, int vk, int flags)
 
 void	XWinQtImpl::FileDrag(QEvent * e)
 {
+	XWinQtKeep keep(this);
 	if (e->type() == QEvent::DragLeave)
 	{
 		if (file_drops) owner->DragLeave();
@@ -509,6 +546,7 @@ void	XWinQtImpl::FileDrag(QEvent * e)
 
 void	XWinQtImpl::HelpTip(const QPoint& where, const QPoint& global)
 {
+	XWinQtKeep keep(this);
 	if (XWin::IsBusy()) return;
 	int b[4] = { 0, 0, 0, 0 };
 	string msg;
@@ -580,16 +618,18 @@ bool	XWin::HasKnownPosition(void) const
 
 void	XWin::Resize(int inWidth, int inHeight)
 {
+	XWinQtImpl * im = mImpl;			// each step can end in a callback that deletes us
+	XWinQtKeep keep(im);
 	// On Wayland a visible window stays maximised, or goes back to its earlier size instead of ours. So hide it for a moment.
-	bool reshow = mImpl->isMaximized() && mImpl->isVisible() && !HasKnownPosition();
-	if (reshow) mImpl->hide();
-	if (mImpl->isMaximized())
-		mImpl->setWindowState(mImpl->windowState() & ~Qt::WindowMaximized);
-	mImpl->SetSize(inWidth, inHeight);
-	if (reshow) mImpl->ShowWindow();
-	mImpl->size[0] = inWidth;			// a hidden window hears it from Qt only when it is shown
-	mImpl->size[1] = inHeight;
-	mImpl->SendSize();					// callers place their panes right after this
+	bool reshow = im->isMaximized() && im->isVisible() && !HasKnownPosition();
+	if (reshow) im->hide();
+	if (im->isMaximized())
+		im->setWindowState(im->windowState() & ~Qt::WindowMaximized);
+	im->SetSize(inWidth, inHeight);
+	if (reshow && im->owner) im->ShowWindow();
+	im->size[0] = inWidth;				// a hidden window hears it from Qt only when it is shown
+	im->size[1] = inHeight;
+	im->SendSize();						// callers place their panes right after this
 }
 
 void	XWin::GetBounds(int * outX, int * outY)
@@ -627,8 +667,11 @@ void	XWin::ForceRefresh(void)
 
 void	XWin::UpdateNow(void)
 {
-	QPointer<XWinQtImpl> im(mImpl);		// the events below may delete us
+	XWinQtImpl * im = mImpl;			// the events below may delete us
+	XWinQtKeep keep(im);
 	if (!im->isVisible() || im->isMinimized()) return;
+	bool was_busy = IsBusy();
+	XWinQtBusy busy;
 
 	// A new window can't be drawn before the system has put it on the screen. Don't wait forever for that.
 	QElapsedTimer waited;
@@ -636,14 +679,14 @@ void	XWin::UpdateNow(void)
 	while (!im->exposed && waited.elapsed() < 1000)
 	{
 		QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
-		if (!im || !im->owner) return;
+		if (!im->owner) return;
 		im->exposed = im->windowHandle()->isExposed();
 		if (!im->exposed) QThread::msleep(5);
 	}
 	im->Begin();
 	if (!im->owner) return;
 	im->content->repaint();
-	if (!IsBusy())
+	if (!was_busy)
 		QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);		// sends the picture to the screen
 }
 
