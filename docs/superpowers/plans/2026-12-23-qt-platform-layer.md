@@ -562,7 +562,7 @@ void commaDecimalLocale();                   // LC_ALL=de_DE.UTF-8: latitude 42.
 
 **Files:**
 - Modify: `src/UI/XGrinderApp.cpp`, `src/UI/XGUIApp.cpp/.h`, `src/XPTools/XGrinderShell.cpp`, `src/XPTools/ViewObj.cpp`, `cmake/XGrinder.cmake`, `cmake/ObjView.cmake`
-- Test: `test/qt/XWinQtTest.cpp`
+- Test: `test/qt/test_tools.cpp`
 
 A target that compiles `src/UI/XQtApp.qt.cpp` also needs `src/UI/XQtGlew.qt.cpp`, `src/UI/XQtKeys.qt.cpp` and, except on macOS, `GLEW::glew_s`.
 
@@ -570,16 +570,16 @@ A target that compiles `src/UI/XQtApp.qt.cpp` also needs `src/UI/XQtGlew.qt.cpp`
 - Consumes: `XWin`, `XWinGL`, `XMenuModel`, `XQt_*`.
 - Produces: the static `XWin::CreateMenu`, `AppendMenuItem`, `AppendSeparator`, `CheckMenuItem` and `EnableMenuItem` on Qt, dispatching to `HandleMenuCmd(menu, index)`. For XGrinder's text: `void XWin::PaintText(XContext ctx, int w, int h, const char * utf8)`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```cpp
 void indexMenuDispatch();          // picking item 3 of menu m -> HandleMenuCmd(m, 3), separators counted
 void closingLastWindowQuitsTool(); // Closed() true: window hidden, XQt_Run returns once no window is left
 ```
 
-- [ ] **Step 2: Implement**: one `main` per tool, text drawn with `QPainter` on a plain widget, ObjView's GLEW set-up removed (Task 4 does it), Mac bundle settings (identifier, `NSHighResolutionCapable`, minimum system version) for both.
-- [ ] **Step 3: Run the tests** (expected: PASS), then check by hand: open files by drop and by argument (including a path with spaces and `ü`), every menu, ObjView's rotate/zoom and each letter toggle once per press, one conversion in XGrinder.
-- [ ] **Step 4: Commit** `XGrinder and ObjView run on the Qt toolkit`.
+- [x] **Step 2: Implement**: one `main` per tool, text drawn with `QPainter` on a plain widget, ObjView's GLEW set-up removed (Task 4 does it), Mac bundle settings (identifier, `NSHighResolutionCapable`, minimum system version) for both.
+- [ ] **Step 3: Run the tests** (expected: PASS), then check by hand: open files by drop and by argument (including a path with spaces and `ü`), every menu, ObjView's rotate/zoom and each letter toggle once per press, one conversion in XGrinder. (Tests pass, and all of this was driven from inside the programs on the Mac; real input is still to do, see `reports/task-13.md`.)
+- [x] **Step 4: Commit** `XGrinder and ObjView run on the Qt toolkit`.
 
 ### Task 14: Linux verification
 
