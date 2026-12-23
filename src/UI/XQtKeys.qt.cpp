@@ -4,6 +4,9 @@
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QPointer>
+#if !IBM
+#include <private/qkeymapper_p.h>
+#endif
 
 /***************************************************************************************************
  * GUI_VK_*
@@ -72,6 +75,15 @@ static int	CharAtPosition(const QKeyEvent& e)
 	return code >= first && code - first < sizeof(keys) - 1 ? keys[code - first] : 0;
 }
 
+static int	UnshiftedKey(const QKeyEvent& e)
+{
+	// Meant for finding shortcuts: all keys that the event can stand for, the one without Shift first. Qt has no public way.
+	QList<QKeyCombination> keys = QKeyMapper::possibleKeys(&e);
+	return keys.isEmpty() ? 0 : keys.first().key();
+}
+
+int		(* gXQt_UnshiftedKey)(const QKeyEvent& e) = UnshiftedKey;
+
 #endif
 
 // Keys that type a character. Windows' own table needs no Qt key; this is for the Mac and Linux, and for made-up events.
@@ -85,9 +97,9 @@ static int	VKForTypingKey(const QKeyEvent& e)
 #if !IBM
 	if (e.nativeScanCode() || e.nativeVirtualKey())
 	{
-		// Qt's key follows the keyboard layout, as it should, but also Shift: Shift+. is > here and : in Germany. With
-		// Shift, and for keys that type no ASCII, go by the place of the key.
-		int vk = e.modifiers() & Qt::ShiftModifier ? 0 : VKForChar(key);
+		// Qt's key follows the keyboard layout, as it should, but also Shift: Shift+. is > here and : in Germany. So
+		// ask for the key without Shift. If that types no ASCII, as in Greece, go by the place of the key.
+		int vk = VKForChar(gXQt_UnshiftedKey(e));
 		return vk ? vk : VKForChar(CharAtPosition(e));
 	}
 #endif
@@ -234,6 +246,11 @@ const quint64	kMadeUp = quint64(2) << 32;
 // The same for press and release of one key.
 static quint64	PhysicalKey(const QKeyEvent& e)
 {
+#if IBM
+	// Qt itself tells keys apart by the VK here. If two keys share one, such as the two Enter keys, only one of the
+	// releases arrives. So take them for one key, as Windows does too in GetKeyState.
+	if (e.nativeVirtualKey())	return e.nativeVirtualKey() | (quint64(1) << 32);
+#endif
 	if (e.nativeScanCode())		return e.nativeScanCode();
 	if (e.nativeVirtualKey())	return e.nativeVirtualKey() | (quint64(1) << 32);		// the Mac has no scan codes
 	return quint32(e.key()) | kMadeUp;
@@ -287,6 +304,13 @@ void	XQtKeyTracker::KeyEvent(const QKeyEvent& e)
 {
 	const quint64 key = PhysicalKey(e);
 	const int vk = MapVK(e);
+	const bool release = e.type() == QEvent::KeyRelease;
+
+	// One release arrives several times: at the window, the widget and its parents. After the first, no key that we
+	// still have is this one, so the search for a press with other codes below must not run again.
+	if (release && (e.isAutoRepeat() || key == mReleased))
+		return;
+	mReleased = release ? key : 0;
 
 	// For a key press that an input method or a test sends on, Qt makes up a ShortcutOverride without native codes. No
 	// release will ever match that one, so the real event replaces it.
@@ -297,13 +321,13 @@ void	XQtKeyTracker::KeyEvent(const QKeyEvent& e)
 	}
 	ModifierEvent(e, key);
 
-	if (e.type() != QEvent::KeyRelease)
+	if (!release)
 	{
 		// Comes several times per press. Auto-repeat counts too: it tells which key is still held after we were inactive.
 		if (vk)
 			mDown.emplace(key, vk);
 	}
-	else if (!e.isAutoRepeat() && mDown.erase(key) == 0)
+	else if (mDown.erase(key) == 0)
 	{
 		// Pressed with other codes than released: better a key too many up than one that stays down
 		std::erase_if(mDown, [vk](const auto& d) { return d.second == vk; });
@@ -330,6 +354,15 @@ void	XQtKeyTracker::ModifierEvent(const QKeyEvent& e, quint64 key)
 		if (m.second == flag)
 			down = true;
 
+#if IBM
+	// Windows knows better: it is never late with a real key, and Qt does not tell if a second Shift or Control goes down.
+	if (e.nativeVirtualKey())
+	{
+		mNewMask &= ~flag;
+		mNewFlags &= ~flag;
+		return;
+	}
+#endif
 	const int system = SystemModifiers();
 	CorrectModifiers(system);			// forgets the older changes if the system knows them by now
 	mNewMask |= flag;
@@ -350,6 +383,7 @@ bool	XQtKeyTracker::eventFilter(QObject * o, QEvent * e)
 		mDown.clear();				// the releases go elsewhere
 		mModsDown.clear();
 		mNewMask = mNewFlags = 0;
+		mReleased = 0;
 		break;
 	default:
 		break;

@@ -52,7 +52,7 @@ float	GUI_GetPixelScale(void)
 
 int		GUI_ToDevice(int logical_edge)
 {
-	return floor((double) logical_edge * sPixelScale + EdgeShift() + 0.5);
+	return (int) floor((double) logical_edge * sPixelScale + EdgeShift() + 0.5);
 }
 
 void	GUI_Scissor(int l, int b, int r, int t)

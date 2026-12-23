@@ -49,6 +49,11 @@ function(xpt_use_qt target)
 		Qt6::Core
 		opengl::opengl
 	)
+	# For private/qkeymapper_p.h. Only headers: the code is in Qt6::Gui.
+	foreach(module QtCore QtGui)
+		set(dir "${qt_PACKAGE_FOLDER_${QT_CONFIG}}/include/${module}/${Qt6_VERSION_STRING}")
+		target_include_directories(${target} SYSTEM PRIVATE "${dir}" "${dir}/${module}")
+	endforeach()
 	if(LINUX)
 		target_compile_options(${target} PRIVATE -fPIC)		# Qt's headers insist on it, -fPIE is not enough
 		# Conan's xorg package names every X11 library there is; need only those really used.
