@@ -1200,7 +1200,13 @@ private slots:
 			w.Type(shortcut);
 			w.Type(Key(GUI_KEY_UP, gui_ControlFlag));
 			for (QAction * a : actions)
-				if (!a->menu()) a->trigger();
+			{
+				if (a->menu()) continue;
+				a->trigger();
+				if (a->shortcut().isEmpty()) continue;
+				QShortcutEvent e(a->shortcut(), 0);			// Qt keeps keys from the actions here, but not on every platform
+				QApplication::sendEvent(a, &e);
+			}
 			log = w.log;
 			ran = true;
 		};
