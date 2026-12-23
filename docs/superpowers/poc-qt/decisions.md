@@ -170,4 +170,10 @@ One entry per open choice: question, options, choice, reason, how to reverse.
   WED too, as the brief doesn't limit it to Qt. Reverse: the first line of the four `ScrollWheel` functions.
 - **Line ends on Windows:** text from other programs arrives with `\n` instead of `\r\n`. Qt does this; WED's own copies keep theirs
   within one WED. Reverse: read `CF_UNICODETEXT` directly.
+- **A hierarchy drag from a second WED is refused.** Native WED takes it for a drag of its own and moves its own selected objects.
+  Copy and paste between two WEDs works as before. Reverse: `ours` in `XWinQtDragData`.
+- **A pane that calls a finished move a copy** (`GUI_Pane.h`; the hierarchy does) counts as a move for the sender if that offers no
+  copy. If the sender only offers a copy, it never hears "move". Reverse: the end of `XWinQtImpl::DataDrag`.
+- **On X11, Escape during a drag can end in a drop**, seen under KWin's Xwayland: KWin keeps the key to itself, so Qt goes on until the
+  button is released. This is not ours; nothing done about it. On Wayland Escape works.
 - **Waiting deletions** are tried every 0.05 s while a gesture or nested loop runs. Reverse: `GUI_DestroyableTask::TimerFired`.

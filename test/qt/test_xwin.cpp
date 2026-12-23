@@ -854,22 +854,24 @@ private Q_SLOTS:
 		TestWin * w = new TestWin;
 		QVERIFY(w->Open());
 		QTest::qWait(300);					// nothing must happen but what follows
-		QElapsedTimer t;
+		// If the wake-up is lost, the main loop goes to sleep once more. Not a time limit: deleting a window can take long.
+		bool quit = false, slept = false;
+		auto c = connect(QAbstractEventDispatcher::instance(), &QAbstractEventDispatcher::aboutToBlock, [&] { slept |= quit; });
 		QTimer::singleShot(0, sTimers, [&]
 		{
 			QMetaObject::invokeMethod(qApp, [&]
 			{
-				t.start();
 				if (deleted) delete w;
+				quit = true;
 				XQt_Quit();
 			}, Qt::QueuedConnection);
 			w->mImpl->exposed = false;		// so that UpdateNow checks its window after handling the events
 			w->UpdateNow();
 		});
 		XQt_Run();
-		qint64 took = t.elapsed();
+		disconnect(c);
 		if (!deleted) delete w;
-		QVERIFY2(took < 100, qPrintable(QString::number(took) + " ms"));
+		QVERIFY(!slept);
 	}
 
 	void closeDuringClosedIgnored_data()

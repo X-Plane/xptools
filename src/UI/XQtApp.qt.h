@@ -4,6 +4,8 @@
 // Application start-up on Qt. No Qt headers in here, so that main() files can include it.
 // Main thread only.
 
+class QMimeData;
+
 struct XQtCallbacks {
 	std::function<void()>						try_quit;		// Dock quit, logout, session end. Calls XQt_Quit if the app agrees.
 	std::function<void(const vector<string>&)>	open_files;		// Mac file-open events; UTF-8 paths
@@ -35,6 +37,11 @@ void	XQt_Quit(void);					// doesn't ask. Safe from a timer callback, and before 
 // framebuffer object first: on Linux this context has no framebuffer of its own, and these calls fail with
 // GL_INVALID_FRAMEBUFFER_OPERATION.
 void	XQt_MakeSharedCurrent(void);
+
+// The clipboard and drags. WED's own types all start with this; only WED knows what is in them.
+#define XQT_PRIVATE_MIME "application/x-wed-"
+bool	XQt_HasMime(const QMimeData * data, const string& mime);		// false if data is null
+string	XQt_GetMime(const QMimeData * data, const string& mime);		// "" if it isn't there. "text/plain" is UTF-8.
 
 // False, with a text for the user, if we didn't get the OpenGL we need: fixed-function drawing, and framebuffer
 // objects for Qt's GL widgets. Leaves the shared context current.

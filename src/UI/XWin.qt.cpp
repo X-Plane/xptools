@@ -603,17 +603,21 @@ void	XWinQtImpl::FileDrag(QEvent * e)
 
 class XWinQtDragData : public XDragData {
 public:
-	XWinQtDragData(const QMimeData * inData) : data(inData) { }
-	bool			Has(const string& mime) const override { return data->hasFormat(QString::fromStdString(mime)); }
+	XWinQtDragData(const QDropEvent * e) : data(e->mimeData()), ours(e->source()) { }
+	// Another WED's selection isn't ours: we would move our own objects
+	bool			Has(const string& mime) const override
+	{
+		return (ours || mime.compare(0, strlen(XQT_PRIVATE_MIME), XQT_PRIVATE_MIME) != 0) && XQt_HasMime(data, mime);
+	}
 	vector<char>	Get(const string& mime) const override
 	{
-		if (!Has(mime)) return vector<char>();
-		QByteArray bytes = mime == "text/plain" ? data->text().toUtf8() : data->data(QString::fromStdString(mime));
+		string bytes = Has(mime) ? XQt_GetMime(data, mime) : string();
 		return vector<char>(bytes.begin(), bytes.end());
 	}
 	vector<string>	Files() const override { return LocalFiles(data); }
 private:
 	const QMimeData *	data;
+	bool				ours;			// from a window of this program
 };
 
 void	XWinQtImpl::DataDrag(QEvent * e)
@@ -630,7 +634,7 @@ void	XWinQtImpl::DataDrag(QEvent * e)
 	}
 
 	QDropEvent * d = static_cast<QDropEvent *>(e);
-	XWinQtDragData data(d->mimeData());
+	XWinQtDragData data(d);
 	QPoint where = PixelAt(d->position());
 	int x = mouse[0] = where.x();
 	int y = mouse[1] = where.y();
@@ -649,11 +653,18 @@ void	XWinQtImpl::DataDrag(QEvent * e)
 		op = owner->DataDrop(data, x, y, allowed);
 	}
 
-	op &= allowed;
-	d->setDropAction(op & gui_Drag_Move ? Qt::MoveAction : op & gui_Drag_Copy ? Qt::CopyAction : Qt::IgnoreAction);
+	Qt::DropAction action = Qt::IgnoreAction;
+	if (op & allowed & gui_Drag_Move)		action = Qt::MoveAction;
+	else if (op & allowed & gui_Drag_Copy)	action = Qt::CopyAction;
+	else if (op && e->type() == QEvent::Drop)			// it is done, so it must not look like a failure
+	{
+		if (allowed & gui_Drag_Move)		action = Qt::TargetMoveAction;		// a move that needs nothing more from the sender
+		else if (allowed & gui_Drag_Copy)	action = Qt::CopyAction;
+	}
+	d->setDropAction(action);
 	// If the enter is refused, Qt doesn't send the moves and the drop, but another place in the window may want them. A move
 	// follows at once, and that gives the real answer.
-	d->setAccepted(op || e->type() == QEvent::DragEnter);
+	d->setAccepted(action != Qt::IgnoreAction || e->type() == QEvent::DragEnter);
 }
 
 int		XWin::StartDrag(const vector<XDragItem>& items, int allowed_ops)

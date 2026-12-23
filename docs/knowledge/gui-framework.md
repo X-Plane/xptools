@@ -451,13 +451,18 @@ keyboard mapping.
   tries every 0.05 s.
 - Private clip types are `application/x-wed-` plus the name in lower case. The adapter has one item, as on Windows. Unlike
   native Linux, it knows a WED selection from other drags.
+- **In a drag these types are hidden unless it began in this program** (`QDropEvent::source()`). The hierarchy moves *its own* selection
+  when it sees `WED_Selection`, so a drag from a second WED moved the wrong objects. The clipboard doesn't hide them.
+- **A drop may answer `gui_Drag_Copy` when only a move is allowed**: the hierarchy does, meaning "moved, nothing left to delete"
+  (`GUI_Pane.h`). `DataDrag` makes that `Qt::TargetMoveAction`. For enter and move only allowed answers count.
 - **A refused `DragEnter` gets no moves and no drop from Qt**, and WED refuses per pane. So `DataDrag` always accepts the enter,
   and the move that Qt sends right after it carries the real answer.
 - **`GUI_Window::Timer` scrolls during a drag, but doesn't call `UpdateNow`** as it does natively: Qt paints during drags, and see
   the rule about native panels in `XWin.qt.h`.
 - Qt keeps the mouse and key events of our own drag to itself. After `exec`, `StartDrag` ends the gesture itself (never by
   `mouseButtons()`, which is wrong on Wayland and Windows) and clears the key tracker.
-- On X11, Escape doesn't cancel a drag once another window has the focus. KWin gives it to a window that the drag rests on.
+- On X11 under KWin's Xwayland, Escape doesn't cancel a drag: KWin keeps that key (others arrive), and the release then drops.
+- QTest can start a real drag only on X11. `test/qt/drag_real_input.py` does it on Wayland, and says how to do it by hand elsewhere.
 - On Windows, Qt turns `\r\n` in text from other programs into `\n`.
 
 ### Qt keyboard (`XQtKeys.qt.h`, only with `WED_TOOLKIT=qt`)

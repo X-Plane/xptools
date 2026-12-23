@@ -66,3 +66,4 @@
 2026-12-23 | update | gui-framework.md: Qt dialogs: no XWinQtBusy or UpdateNow from a timer while a native panel is open, prompt of Mac open panels, shared Qt settings; PlatformUtils.qt.cpp → utils-platform-and-files.md, wed-mcp.md
 2026-12-23 | update | Punch list: the default name apt.dat is never shown in the save dialog
 2026-12-23 | update | gui-framework.md: keys of the buttons in Mac alerts
+2026-12-24 | update | gui-framework.md: Qt drags: private types only from our own drags, drops that call a move a copy, Escape under Xwayland (corrected), real-input test
