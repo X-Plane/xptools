@@ -1204,6 +1204,13 @@ static int ValidateOneRampPosition(WED_RampPosition* ramp, validation_error_vect
 		if(g.type == atc_ramp_gate || g.type == atc_ramp_tie_down)
 			is_ai_capable = 1;
 
+		// Export leaves None alone (wed_upgrade_ramps), so say it here: on purpose
+		// for a float plane dock, an oversight for a gate.
+		if (gExportTarget == wet_gateway && (g.type == atc_ramp_gate || g.type == atc_ramp_tie_down) &&
+			g.ramp_op_type == ramp_operation_none)
+			msgs.push_back(validation_error_t("Ramp start operation type is None, so X-Plane parks no static aircraft here. Set an operation type unless that is intended.",
+											  warn_ramp_start_op_type_none, ramp, apt));
+
 		string airlines_str = WED_RampPosition::CorrectAirlinesString(g.airlines);
 		string orig_airlines_str = ramp->GetAirlines();
 
@@ -1706,7 +1713,7 @@ static void ValidateAirportMetadata(WED_Airport* who, validation_error_vector& m
 			{
 				string c = country.substr(0, 3);
 				country.erase(0, 3);
-				while(country[0] == ' ') country.erase(0, 1);
+				while(!country.empty() && country[0] == ' ') country.erase(0, 1);
 
 				has_iso_code = false;
 				for(const auto& iso : iso3166_codes)
@@ -1717,18 +1724,15 @@ static void ValidateAirportMetadata(WED_Airport* who, validation_error_vector& m
 					}
 				if(!has_iso_code)
 					error_content = string("First 3 letters '") + c + "' are not a valid, upper case iso3166 country code";
-				else if (country[3] == ' ')
+				else if (country.size() >= 4 && country[3] == ' ')
 				{
-					bool multi_prefix = false;
 					string d = country.substr(0, 3);
-						for (const auto& iso : iso3166_codes)
-							if (c == iso.front())
-							{
-								multi_prefix = true;
-								break;
-							}
-					if (multi_prefix)
-						error_content = string("Country name has multiple prefixes '") + c + "' and '" + d + "'.Delete all extraneous prefixes but one.";
+					for (const auto& iso : iso3166_codes)
+						if (d == iso.front())
+						{
+							error_content = string("Country name has multiple prefixes '") + c + "' and '" + d + "'. Delete all extraneous prefixes but one.";
+							break;
+						}
 				}
 			}
 			else
@@ -2790,6 +2794,24 @@ static void ValidateOneAirport(WED_Airport* apt, validation_error_vector& msgs, 
 	for(auto r : ramps)
 		ai_useable_ramps += ValidateOneRampPosition(r, msgs, apt, runways);
 
+	// Gateway export silently deletes these (wed_upgrade_ramps), as a flight started on the ramp would sit inside them
+	if (gExportTarget == wet_gateway)
+	{
+		vector<pair<WED_ObjPlacement *, WED_RampPosition *> > conflicts;
+		wed_static_aircraft_near_ramps(apt, conflicts);
+		for (auto& c : conflicts)
+		{
+			if (c.first->GetHidden()) continue;
+			string obj_name, ramp_name;
+			c.first->GetName(obj_name);
+			c.second->GetName(ramp_name);
+			vector<WED_Thing *> parts = { c.first, c.second };
+			msgs.push_back(validation_error_t("Static aircraft object '" + obj_name + "' is close to ramp start '" + ramp_name +
+											  "' and may not appear in X-Plane.",
+											  warn_static_aircraft_on_ramp_start, parts, apt));
+		}
+	}
+
 	set<set<WED_FacadePlacement*> > double_door2_jws;
 	for (auto& j1 : jetways)
 	{
@@ -3009,7 +3031,7 @@ static void ValidateOneAirport(WED_Airport* apt, validation_error_vector& msgs, 
 	ValidateDSFRecursive(apt, lib_mgr, msgs, apt);
 }
 
-validation_result_t	WED_ValidateApt(WED_Document * resolver, WED_MapPane * pane, WED_Thing * wrl, bool skipErrorDialog, const char * abortMsg)
+validation_result_t	WED_ValidateApt(WED_Document * resolver, WED_MapPane * pane, WED_Thing * wrl, bool skipErrorDialog, const char * abortMsg, validation_error_vector * out_msgs)
 {
 #if DEBUG_VIS_LINES
 	//Clear the previously drawn lines before every validation
@@ -3100,7 +3122,10 @@ validation_result_t	WED_ValidateApt(WED_Document * resolver, WED_MapPane * pane,
 		if (fi)	fprintf(fi, "%s: %s %s\n", aname.c_str(), v.msg.c_str(), warn);
 //		fprintf(stdout, "%s: %s %s\n", aname.c_str(), v.msg.c_str(), warn);
 	}
-	fclose(fi);
+	if (fi) fclose(fi);
+
+	if (out_msgs)
+		*out_msgs = msgs;
 
 	if(!msgs.empty())
 	{

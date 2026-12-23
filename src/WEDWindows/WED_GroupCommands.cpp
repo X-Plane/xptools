@@ -93,20 +93,6 @@
 
 #define DEBUG_EDGE_CROSSING 0
 
-namespace std
-{
-	template <> struct less<Point2>
-	{
-		bool operator()(const Point2 & lhs, const Point2 & rhs) const
-		{
-			if (lhs.x() != rhs.x())
-				return lhs.x() < rhs.x();
-			else
-				return lhs.y() < rhs.y();
-		}
-	};
-}
-
 int		WED_CanGroup(IResolver * inResolver)
 {
 	ISelection * sel = WED_GetSelect(inResolver);
@@ -1602,8 +1588,9 @@ static bool is_chain_split(ISelection * sel, chain_split_info_t * info)
 	if(c)
 	if(c->IsClosed())
 	{
-		// If the chain is closed, it must be a WED_AirportChain, and its parent must not be a WED_GISPolygon.
-		if (!dynamic_cast<WED_AirportChain *>(c) || dynamic_cast<WED_GISPolygon *>(c->GetParent()))
+		// If the chain is closed, it must be a WED_AirportChain or WED_LinePlacement (both support
+		// un-closing themselves via SetClosed()), and its parent must not be a WED_GISPolygon.
+		if ((!dynamic_cast<WED_AirportChain *>(c) && !dynamic_cast<WED_LinePlacement *>(c)) || dynamic_cast<WED_GISPolygon *>(c->GetParent()))
 			return false;
 	}
 	else
@@ -1737,7 +1724,8 @@ static void do_chain_split(ISelection * sel, const chain_split_info_t & info)
 	else if (info.c->IsClosed())
 	{
 		WED_AirportChain * ac = dynamic_cast<WED_AirportChain *>(info.c);
-		if (!ac)
+		WED_LinePlacement * lp = dynamic_cast<WED_LinePlacement *>(info.c);
+		if (!ac && !lp)
 		{
 			op->AbortOperation();
 			return;
@@ -1745,21 +1733,22 @@ static void do_chain_split(ISelection * sel, const chain_split_info_t & info)
 
 		for (int i = 0; i < pos; ++i)
 		{
-			WED_Thing * t = ac->GetNthChild(0);
+			WED_Thing * t = info.c->GetNthChild(0);
 			t->SetParent(NULL, 0);
-			t->SetParent(ac, ac->CountChildren());
+			t->SetParent(info.c, info.c->CountChildren());
 		}
 
-		WED_Thing * clone = dynamic_cast<WED_Thing *>(ac->GetNthChild(0)->Clone());
+		WED_Thing * clone = dynamic_cast<WED_Thing *>(info.c->GetNthChild(0)->Clone());
 		if (clone)
 		{
-			clone->SetParent(ac, ac->CountChildren());
+			clone->SetParent(info.c, info.c->CountChildren());
 			sel->Insert(clone);
 		}
-		else
-			clone->Delete();
 
-		ac->SetClosed(0);
+		if (ac)
+			ac->SetClosed(0);
+		else
+			lp->SetClosed(0);
 	}
 	else
 	{
@@ -2370,7 +2359,7 @@ int		WED_CanMatchBezierHandles(IResolver * resolver)
 
 // Implementation helper for get_snapped_bezier_points().
 static void get_snapped_bezier_points_impl(WED_Thing * t, const set<WED_GISPoint_Bezier *> & ignore,
-	const set<Point2> & points, const Bbox2 & bounds, multimap<Point2, WED_GISPoint_Bezier *> & snapped)
+	const set<Point2, lesser_x_then_y> & points, const Bbox2 & bounds, multimap<Point2, WED_GISPoint_Bezier *, lesser_x_then_y> & snapped)
 {
 	IGISEntity * ent = dynamic_cast<IGISEntity *>(t);
 	if (!ent || !ent->IntersectsBox(gis_Geo, bounds))
@@ -2395,10 +2384,10 @@ static void get_snapped_bezier_points_impl(WED_Thing * t, const set<WED_GISPoint
 // points.
 static void get_snapped_bezier_points(WED_Thing * wrl,
 	const vector<WED_GISPoint_Bezier *> & points,
-	multimap<Point2, WED_GISPoint_Bezier *> & snapped)
+	multimap<Point2, WED_GISPoint_Bezier *, lesser_x_then_y> & snapped)
 {
 	set<WED_GISPoint_Bezier *> points_set;
-	set<Point2> locations;
+	set<Point2, lesser_x_then_y> locations;
 	Bbox2 bounds;
 	for (size_t i = 0; i < points.size(); ++i)
 	{
@@ -2479,6 +2468,38 @@ static bool get_matching_handle(const BezierHandle & h1, WED_GISPoint_Bezier * p
 	return false;
 }
 
+static void get_handle_location(const BezierHandle & h, Point2 & location)
+{
+	if (h.side == BezierHandle::LO)
+		h.p->GetControlHandleLo(gis_Geo, location);
+	else
+		h.p->GetControlHandleHi(gis_Geo, location);
+}
+
+// It's common for more than one Bezier point to end up snapped to the same node -
+// e.g. a pavement polygon plus one or more .lin edge effects all sharing the same
+// nodes. In that case get_matching_handle() finds a match against *each* of them, so
+// there's more than one candidate handle instead of exactly one. If all candidates
+// agree on the handle's location, there's no real ambiguity and it's safe to use any
+// of them; only bail out if they actually disagree.
+static bool get_common_handle(const vector<BezierHandle> & matches, BezierHandle & out)
+{
+	if (matches.empty())
+		return false;
+
+	Point2 first_loc;
+	get_handle_location(matches.front(), first_loc);
+	for (size_t i = 1; i < matches.size(); ++i)
+	{
+		Point2 loc;
+		get_handle_location(matches[i], loc);
+		if (loc != first_loc)
+			return false;
+	}
+	out = matches.front();
+	return true;
+}
+
 // Copies the location of one Bezier handle to another.
 static void copy_bezier_handle(const struct BezierHandle & dst, const struct BezierHandle & src)
 {
@@ -2513,7 +2534,7 @@ void	WED_DoMatchBezierHandles(IResolver * resolver)
 		get_bezier_points(t, points);
 	}
 
-	typedef multimap<Point2, WED_GISPoint_Bezier *> Snapped_t;
+	typedef multimap<Point2, WED_GISPoint_Bezier *, lesser_x_then_y> Snapped_t;
 	Snapped_t snapped;
 	get_snapped_bezier_points(wrl, points, snapped);
 
@@ -2536,21 +2557,25 @@ void	WED_DoMatchBezierHandles(IResolver * resolver)
 				hi_matches.push_back(handle);
 		}
 
-		if (lo_matches.empty() && hi_matches.empty())
+		BezierHandle lo_handle, hi_handle;
+		bool have_lo = get_common_handle(lo_matches, lo_handle);
+		bool have_hi = get_common_handle(hi_matches, hi_handle);
+
+		if (!have_lo && !have_hi)
 			continue;
 
 		// If we matched with handles of the same point on both sides, our
 		// splitness is equal to the splitness of that point. Otherwise, we're
 		// definitely split.
-		if (lo_matches.size() == 1 && hi_matches.size() == 1 && lo_matches.front().p == hi_matches.front().p)
-			points[i]->SetSplit(lo_matches.front().p->IsSplit());
+		if (have_lo && have_hi && lo_handle.p == hi_handle.p)
+			points[i]->SetSplit(lo_handle.p->IsSplit());
 		else
 			points[i]->SetSplit(true);
 
-		if (lo_matches.size() == 1)
-			copy_bezier_handle(BezierHandle(points[i], BezierHandle::LO), lo_matches.front());
-		if (hi_matches.size() == 1)
-			copy_bezier_handle(BezierHandle(points[i], BezierHandle::HI), hi_matches.front());
+		if (have_lo)
+			copy_bezier_handle(BezierHandle(points[i], BezierHandle::LO), lo_handle);
+		if (have_hi)
+			copy_bezier_handle(BezierHandle(points[i], BezierHandle::HI), hi_handle);
 	}
 
 	op->CommitOperation();
@@ -3225,7 +3250,7 @@ static bool ring_info_from_chains(const vector<ISelectable*> selected, vector<ri
 	}
 
 	// For all points in the first chain, create a map from location to index.
-	map<Point2, int> points_0;
+	map<Point2, int, lesser_x_then_y> points_0;
 	for (int i = 0; i < chains[0]->GetNumPoints(); ++i)
 	{
 		Point2 p;
@@ -3239,7 +3264,7 @@ static bool ring_info_from_chains(const vector<ISelectable*> selected, vector<ri
 	{
 		Point2 p;
 		chains[1]->GetNthPoint(i)->GetLocation(gis_Geo, p);
-		map<Point2, int>::iterator iter = points_0.find(p);
+		map<Point2, int, lesser_x_then_y>::iterator iter = points_0.find(p);
 		if (iter != points_0.end())
 		{
 			idx[0].insert(iter->second);
@@ -4606,6 +4631,35 @@ static void collect_ramps_recursive(WED_Thing * who, vector<WED_RampPosition *>&
 	}
 }
 
+// Pairs each static aircraft object with the first ramp start it overlaps
+static void find_static_aircraft_near_ramps(const vector<WED_RampPosition *>& ramps, const vector<obj_conflict_info>& objs,
+											vector<pair<WED_ObjPlacement *, WED_RampPosition *> >& out_conflicts)
+{
+	for(auto& o : objs)
+	{
+		for(auto r : ramps)
+		{
+			Point2 rp; double rs;
+			center_and_radius_for_ramp_start(r, rp, rs);
+
+			if(LonLatDistMeters(rp, o.loc_ll) < (o.approx_radius_m + rs))
+			{
+				//debug_mesh_line(rp, o.loc_ll, 1,0,0,1,0,0);
+				out_conflicts.push_back(make_pair(o.obj, r));
+				break;
+			}
+		}
+	}
+}
+
+void wed_static_aircraft_near_ramps(WED_Airport* apt, vector<pair<WED_ObjPlacement *, WED_RampPosition *> >& out_conflicts)
+{
+	vector<WED_RampPosition *> ramps;
+	vector<obj_conflict_info> objs;
+	collect_ramps_recursive(apt, ramps, objs, WED_GetResourceMgr(apt->GetArchive()->GetResolver()));
+	find_static_aircraft_near_ramps(ramps, objs, out_conflicts);
+}
+
 static const vector<Point2> canada {{-135,50}, {-123.3,48.2}, {-123.2,49}, {-94.5,49}, {-83.1,46}, {-81.8,43.6}, {-83.14,42.13}, {-82,41.7}, {-74.8,45},
 									{-72,45}, {-68,47}, {-67,45}, {-66,42}, {-40,50}, {-73,77}, {-50,84}, {-141,84}, {-141,60}, {-135,60}, {-130,56}};
 
@@ -4715,7 +4769,7 @@ static string get_xplane_codes(int width_enum, const set<int>& eq, int ops_type,
 	return out;
 }
 
-int wed_upgrade_ramps(WED_Thing* who)
+int wed_upgrade_ramps(WED_Thing* who, bool fill_op_types)
 {
 	auto rmgr = WED_GetResourceMgr(who->GetArchive()->GetResolver());
 	auto lmgr = WED_GetLibraryMgr(who->GetArchive()->GetResolver());
@@ -4739,15 +4793,17 @@ int wed_upgrade_ramps(WED_Thing* who)
 
 	for (auto r : ramps)
 	{
-		if (r->GetRampOperationType() == ramp_operation_None)
+		// Only Airport > Upgrade Ramps fills in operation types for pre-10.50
+		// ramps. Export leaves None alone, as an artist may have set it on purpose;
+		// Gateway validation warns about None gates and tie-downs instead.
+		if (fill_op_types && r->GetRampOperationType() == ramp_operation_None)
 		{
-			// fill in ops types
 			switch(r->GetType())
 			{
 				case atc_Ramp_Gate:
 					r->SetRampOperationType(ramp_operation_Airline);
 					did_work = 1;
-					break;			
+					break;
 				case atc_Ramp_TieDown:
 				{
 					set<int> eq;
@@ -4809,24 +4865,15 @@ int wed_upgrade_ramps(WED_Thing* who)
 			}
 		}
 	}
-	// nuke static aircraft objects near ramps
-	for(auto& o : objs)
+	// nuke static aircraft objects near ramps - Gateway validation warns about these
+	vector<pair<WED_ObjPlacement *, WED_RampPosition *> > conflicts;
+	find_static_aircraft_near_ramps(ramps, objs, conflicts);
+	for(auto& c : conflicts)
 	{
-		for(auto r : ramps)
-		{
-			Point2 rp; double rs;
-			center_and_radius_for_ramp_start(r, rp, rs);
-
-			if(LonLatDistMeters(rp, o.loc_ll) < (o.approx_radius_m + rs))
-			{
-				//debug_mesh_line(rp, o.loc_ll, 1,0,0,1,0,0);
-				sel->Erase(o.obj);
-				o.obj->SetParent(NULL, 0);
-				o.obj->Delete();
-				did_work = 1;
-				break;
-			}
-		}
+		sel->Erase(c.first);
+		c.first->SetParent(NULL, 0);
+		c.first->Delete();
+		did_work = 1;
 	}
 	return did_work;
 }
@@ -4836,7 +4883,7 @@ static int wed_upgrade_airports_recursive(WED_Thing * who, WED_ResourceMgr * rmg
 	int did_work = 0;
 	if(who->GetClass() == WED_Airport::sClass)
 	{
-		did_work = wed_upgrade_ramps(who);
+		did_work = wed_upgrade_ramps(who, true);
 	}
 	int nn = who->CountChildren();
 	for(int n = 0; n < nn; ++n)

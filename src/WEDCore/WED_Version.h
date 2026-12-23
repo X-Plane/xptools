@@ -37,7 +37,7 @@
 #define	WED_COPYRIGHT_STRING        "(C) Copyright 2007-2026, Laminar Research."
 
 #define	WED_VERSION_RES	            WED_VERSION_STRING
-#define	WED_VERSION_BIN	            2,7,3,0
+#define	WED_VERSION_BIN	            2,7,3,1
 
 // This numeric is used by the gateway to understand if our WED is up-to-date.
 // Format 1 digit major + 2 digit middle + 1 digit minor version + last digit

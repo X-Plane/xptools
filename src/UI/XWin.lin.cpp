@@ -202,6 +202,10 @@ int XWin::handle(int e)
 		mMouse.y = Fl::event_y();
 
 		if(mBlockEvents) return 1;
+		// Ignore buttons we don't map (e.g. X11 buttons 6/7, which a horizontal scroll
+		// sends, and whose release FLTK passes on as FL_RELEASE). Their -1 would match
+		// the idle value of mDragging and reach ClickUp as an out-of-range button index.
+		if(btn < 0) return 1;
 
 		if(mDragging == -1)
 		{
@@ -233,6 +237,10 @@ int XWin::handle(int e)
 		mMouse.y = Fl::event_y();
 
 		if(mBlockEvents) return 1;
+		// Ignore buttons we don't map (e.g. X11 buttons 6/7, which a horizontal scroll
+		// sends, and whose release FLTK passes on as FL_RELEASE). Their -1 would match
+		// the idle value of mDragging and reach ClickUp as an out-of-range button index.
+		if(btn < 0) return 1;
 
 		if(mDragging == btn)
 		{

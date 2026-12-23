@@ -195,6 +195,8 @@ enum validate_error_t
 	warn_rwy_edge_light_not_matching_center_lights,
 	warn_rwy_misaligned_with_name,
 	warn_viewpoint_mislocated,
+	warn_ramp_start_op_type_none,		// Gateway: a gate or tie-down set to None parks no static aircraft
+	warn_static_aircraft_on_ramp_start,	// Gateway: export deletes a static aircraft object overlapping a ramp start
 };
 
 // The validation error record stores a single validation problem for reporting.
@@ -236,6 +238,7 @@ enum validation_result_t {
 
 // Collection primitives - these recursively walk the composition and pull out all entities of a given type.
 validation_result_t	WED_ValidateApt(WED_Document * resolver, WED_MapPane * pane, WED_Thing * root = NULL,
-	bool skipErrorDialog = false, const char * abortMsg = "Dismiss");	// if root not null, only do this sub-tree
+	bool skipErrorDialog = false, const char * abortMsg = "Dismiss",	// if root not null, only do this sub-tree
+	validation_error_vector * out_msgs = NULL);							// if not null, gets every message (e.g. for automation)
 
 #endif
