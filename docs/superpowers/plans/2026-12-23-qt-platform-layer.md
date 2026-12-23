@@ -198,9 +198,10 @@ bool	XQt_CheckGL(string& outError);              // false if fixed-function GL i
 - [x] **Step 1: Write the failing tests** (Qt Test):
 
 ```cpp
-void sharedContextBeforeAnyWindow() {
+void sharedContextNeedsNoWindow() {
 	XQt_MakeSharedCurrent();
 	QVERIFY(glGetString(GL_EXTENSIONS) != nullptr);
+	QOpenGLFramebufferObject fbo(16, 16); QVERIFY(fbo.bind());   // on Linux the context has no framebuffer of its own
 	glBegin(GL_TRIANGLES); glEnd();
 	QCOMPARE(glGetError(), GLenum(GL_NO_ERROR));
 	string err; QVERIFY2(XQt_CheckGL(err), err.c_str());
@@ -351,7 +352,7 @@ void stateResetEachFrame();   // culling and blending left on in frame 1 do not 
 
 - [ ] **Step 2: Run them** (expected: FAIL) and **implement** `XWinGL.qt.cpp`. Drawing goes `paintGL` to `GLDraw`; before the window is ready, `paintGL` only clears to the background colour; call `XQt_MakeSharedCurrent()` after `frameSwapped` and after a GL widget is deleted; `GLReshaped` receives logical sizes; `SwapBuffer` is empty.
 - [ ] **Step 3: Wire WED's build to the Qt toolkit now**, and create the `WEDQtTest` target (the WED sources with its own `main`, excluded from the default build).
-  - With Qt use the `.qt.cpp` files instead of `XWin*.{mac.mm,win.cpp,lin.cpp}`, `XWin32DND.cpp`, `GUI_Timer.cpp` and `GUI_Clipboard.cpp`. Leave out `src/Utils/glew.c`, so only Conan's GLEW is linked, and the xib on macOS. Keep the Windows `.rc` and Linux `objcopy` resources.
+  - With Qt use the `.qt.cpp` files instead of `XWin*.{mac.mm,win.cpp,lin.cpp}`, `XWin32DND.cpp`, `GUI_Timer.cpp` and `GUI_Clipboard.cpp`. With `XQtApp.qt.cpp` also list `XQtGlew.qt.cpp`, or it does not link. Leave out `src/Utils/glew.c`, so only Conan's GLEW is linked, and the xib on macOS. Keep the Windows `.rc` and Linux `objcopy` resources.
   - WED does not link until Task 12. From here on, every task ends with `cmake --build build_qt --target WED -- -k 0`: all files that task touched must **compile**.
 - [ ] **Step 4: Remove the assumption of framebuffer 0**, for all toolkits:
   - `WED_LibraryPreviewPane::begin3d` saves `GL_DRAW_FRAMEBUFFER_BINDING` on every call. Every later bind of 0 uses the saved id.
@@ -560,6 +561,8 @@ void commaDecimalLocale();                   // LC_ALL=de_DE.UTF-8: latitude 42.
 **Files:**
 - Modify: `src/UI/XGrinderApp.cpp`, `src/UI/XGUIApp.cpp/.h`, `src/XPTools/XGrinderShell.cpp`, `src/XPTools/ViewObj.cpp`, `cmake/XGrinder.cmake`, `cmake/ObjView.cmake`
 - Test: `test/qt/XWinQtTest.cpp`
+
+A target that compiles `src/UI/XQtApp.qt.cpp` also needs `src/UI/XQtGlew.qt.cpp` and, except on macOS, `GLEW::glew_s`.
 
 **Interfaces:**
 - Consumes: `XWin`, `XWinGL`, `XMenuModel`, `XQt_*`.

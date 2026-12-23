@@ -1,15 +1,17 @@
 #include "XQtApp.qt.h"
 
-#if !APL
-	#include <GL/glew.h>		// before any other GL header; Conan's, as that is the GLEW we link
-#endif
 #include <QApplication>
 #include <QFileOpenEvent>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
+#include <QOpenGLFramebufferObject>
 #include <QOpenGLFunctions>
 #include <QSessionManager>
 #include <locale.h>
+
+#if !APL
+string	XQt_InitGlew(void);		// XQtGlew.qt.cpp
+#endif
 
 static QApplication *		sApp = nullptr;
 static QOffscreenSurface *	sSurface = nullptr;
@@ -18,13 +20,18 @@ static string				sGLError;				// why GL can't be used, as far as XQt_Init saw it
 
 static XQtCallbacks			sCallbacks;
 static bool					sRunning = false;		// inside XQt_Run
+static bool					sAsking = false;		// inside try_quit, which may show a "save changes?" dialog
 static bool					sQuit = false;			// XQt_Quit was called; XQt_Run takes it back when it returns
 
-// True if the app agreed to quit.
+// True if the app agreed to quit. A request that comes in while the app is still being asked is refused.
 static bool	AskToQuit(void)
 {
-	if (!sQuit)
+	if (!sQuit && !sAsking)
 	{
+		struct StAsking {
+			 StAsking() { sAsking = true; }
+			~StAsking() { sAsking = false; }
+		} asking;
 		std::function<void()> try_quit = sCallbacks.try_quit;	// a copy: the callback may change the callbacks
 		if (try_quit)	try_quit();
 		else			XQt_Quit();
@@ -90,9 +97,9 @@ static void	MakeSharedContext(void)
 	}
 
 #if !APL
-	GLenum err = glewInit();
-	if (err != GLEW_OK)
-		sGLError = string("OpenGL functions could not be loaded: ") + (const char *) glewGetErrorString(err);
+	string err = XQt_InitGlew();
+	if (!err.empty())
+		sGLError = "OpenGL functions could not be loaded: " + err;
 #endif
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);		// as in the contexts of the windows
 	glPixelStorei(GL_PACK_ALIGNMENT, 1);
@@ -189,6 +196,27 @@ void	XQt_MakeSharedCurrent(void)
 		}
 }
 
+// Tries fixed-function drawing in the current context.
+static bool	CanDraw(void)
+{
+	GLint old_fbo = 0;
+	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &old_fbo);
+	bool ok = false;
+	{
+		QOpenGLFramebufferObject fbo(16, 16);		// the offscreen surface may have nothing to draw into (EGL)
+		if (fbo.bind())
+		{
+			for (int n = 0; n < 10 && glGetError() != GL_NO_ERROR; ++n) { }		// errors from before
+			glBegin(GL_TRIANGLES);
+			glEnd();
+			ok = glGetError() == GL_NO_ERROR;
+		}
+	}
+	// Only now: Qt binds framebuffer 0 when it deletes one that was bound.
+	QOpenGLContext::currentContext()->functions()->glBindFramebuffer(GL_FRAMEBUFFER, old_fbo);
+	return ok;
+}
+
 bool	XQt_CheckGL(string& outError)
 {
 	XQt_MakeSharedCurrent();
@@ -203,15 +231,10 @@ bool	XQt_CheckGL(string& outError)
 		return false;
 	}
 
-	for (int n = 0; n < 10 && glGetError() != GL_NO_ERROR; ++n) { }		// errors from before
-	bool fixed_function = !sContext->isOpenGLES() && glGetString(GL_EXTENSIONS) != nullptr;		// null in a core profile
-	if (fixed_function)
-	{
-		glBegin(GL_TRIANGLES);
-		glEnd();
-		fixed_function = glGetError() == GL_NO_ERROR;
-	}
-	if (!fixed_function || !sContext->functions()->hasOpenGLFeature(QOpenGLFunctions::Framebuffers))
+	if (sContext->isOpenGLES() ||
+		glGetString(GL_EXTENSIONS) == nullptr ||		// null in a core profile
+		!sContext->functions()->hasOpenGLFeature(QOpenGLFunctions::Framebuffers) ||
+		!CanDraw())
 	{
 		const char * version = (const char *) glGetString(GL_VERSION);
 		outError = string("The graphics driver does not offer the OpenGL functions that are needed (it has OpenGL ") +

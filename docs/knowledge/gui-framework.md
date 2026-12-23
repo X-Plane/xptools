@@ -407,10 +407,15 @@ The Qt version of the platform layer is in progress; so far there are start-up, 
 - **`XQt_Quit` must not use `QCoreApplication::quit()`**: that sends `QEvent::Quit`, which is how the Dock asks the app to
   quit. Nor may it call `exit()` before the main loop runs: Qt forgets it at `exec()`, but until then ends every
   nested event loop at once.
-- The Mac asks to quit with `QEvent::Quit`, Windows and X11 logout with `commitDataRequest`. Both go to `try_quit`.
+- The Mac asks to quit with `QEvent::Quit`, Windows and X11 logout with `commitDataRequest`. Both go to `try_quit`. While
+  that runs, for example with a "save changes?" dialog open, further requests are refused and do not ask again.
 - `XQt_Shutdown` deletes the context before the `QApplication`. Windows must be gone by then, and `WED_AppMain` still
   uses GL after the main loop, so call it last.
-- `XQtApp.qt.cpp` includes Conan's `<GL/glew.h>` (2.2), not the older `src/Utils/glew.h`: it links Conan's GLEW.
+- **The shared context may have no framebuffer.** On Linux (EGL, Wayland and X11) its offscreen surface has none, so drawing,
+  clearing and reading pixels fail with GL error 1286 unless a framebuffer object is bound. Windows does not show this.
+  Uploading textures and buffers is fine.
+- `XQtGlew.qt.cpp` is separate because Qt's GL headers undo part of `glew.h` when both are in one file. It includes
+  Conan's `<GL/glew.h>` (2.2), not the older `src/Utils/glew.h`: we link Conan's GLEW.
 
 ### HiDPI and scaling
 

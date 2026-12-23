@@ -29,6 +29,10 @@ void	XQt_Quit(void);					// doesn't ask. Safe from a timer callback, and before 
 // then. After Qt has shown a frame (QOpenGLWidget::frameSwapped) another context is current; calling this there too is
 // a precaution. Does nothing if the context is current already, so call it as often as you like. Also does nothing if
 // there is no context.
+//
+// It is for making and deleting textures, buffers and the like, and for asking GL. To draw, clear or read pixels, bind a
+// framebuffer object first: on Linux this context has no framebuffer of its own, and these calls fail with
+// GL_INVALID_FRAMEBUFFER_OPERATION.
 void	XQt_MakeSharedCurrent(void);
 
 // False, with a text for the user, if we didn't get the OpenGL we need: fixed-function drawing, and framebuffer
