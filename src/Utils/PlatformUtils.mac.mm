@@ -64,6 +64,8 @@ string GetCacheFolder()
 */	
 }
 
+#if !TOOLKIT_QT
+
 int		GetFilePathFromUserInternal(
 					int					inType,
 					const char * 		inPrompt,
@@ -217,3 +219,4 @@ int DoSaveDiscardDialog(const char * inMessage1, const char * inMessage2)
 	return close_Discard;
 }
 
+#endif

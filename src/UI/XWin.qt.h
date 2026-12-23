@@ -62,6 +62,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	int				kept = 0;				// number of XWinQtKeep
 	QWidget *		content = nullptr;
 	bool			ready = false;			// false until the event loop runs, as the XWin may still be under construction
+	bool			showing = false;		// inside ShowWindow
 	bool			exposed = false;		// has been on the screen
 	const bool		file_drops;
 	const bool		resizable;
@@ -112,7 +113,8 @@ private:
 	XWinQtImpl *	mImpl;
 };
 
-// Put one round every nested event loop, and round callbacks that a close or quit may not interrupt.
+// Put one round every nested event loop, and round callbacks that a close or quit may not interrupt. Its end also wakes the loops
+// outside of it, as one of them may have been told to end in the meantime.
 class XWinQtBusy {
 public:
 					 XWinQtBusy(void);

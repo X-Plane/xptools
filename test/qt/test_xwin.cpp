@@ -6,6 +6,7 @@
 #include "XWin.qt.h"
 #include "GUI_Defs.h"
 #include <QtTest>
+#include <QAbstractEventDispatcher>
 #include <QApplication>
 #include <QDir>
 #include <QHelpEvent>
@@ -17,9 +18,17 @@
 #include <QToolTip>
 #include <QWindow>
 #include <stdlib.h>
+#if APL
+#include <objc/message.h>
+#include <objc/runtime.h>
+#endif
 
 static const int kStyle = xwin_style_resizable | xwin_style_visible;
 static const QPoint kSpot(100, 100);
+
+// The functions of QTest call processEvents(). If that happens after QEventLoop::exit(), it takes the wake-up, and the loop that
+// should end sleeps on. (On the Mac until something else calls interrupt().)
+static void	WakeLoops(void) { QAbstractEventDispatcher::instance()->interrupt(); }
 
 // Writes down every callback.
 class TestWin : public XWin {
@@ -92,14 +101,13 @@ public:
 								{ QTest::mousePress(Window(), b, m, p); }
 	void	Move(QPoint p)		{ QTest::mouseMove(Window(), p); }
 	void	Release(Qt::MouseButton b = Qt::LeftButton, QPoint p = kSpot)
-								{ QTest::mouseRelease(Window(), b, Qt::NoModifier, p); }
+								{ QTest::mouseRelease(Window(), b, Qt::NoModifier, p); WakeLoops(); }
 };
 
 static QObject *	sTimers = nullptr;		// owns the timers of the current test: they use its local variables
 
-// Runs f in the next event loop, usually the nested one that the test starts right after. Not with 0 ms: Qt then runs f
-// before it waits for events, and the processEvents() inside QTest's functions takes away the wake-up of QEventLoop::exit().
-static void	Later(std::function<void()> f, int ms = 1) { QTimer::singleShot(ms, sTimers, f); }
+// Runs f in the next event loop, usually the nested one that the test starts right after.
+static void	Later(std::function<void()> f, int ms = 1) { QTimer::singleShot(ms, sTimers, [f] { f(); WakeLoops(); }); }
 
 static QStringList	List(std::initializer_list<const char *> l)
 {
@@ -237,7 +245,7 @@ private Q_SLOTS:
 		TestWin w(kStyle | xwin_style_fullscreen);
 		QVERIFY(QTest::qWaitForWindowExposed(w.Window()));
 		int x = 0, y = 0;
-		QTRY_VERIFY((w.GetBounds(&x, &y), x > 1000));
+		QTRY_VERIFY((w.GetBounds(&x, &y), x > QGuiApplication::primaryScreen()->availableGeometry().width() * 3 / 4));
 		QVERIFY(w.mImpl->isMaximized());
 		QCOMPARE(w.sys.filter("resized").last(), QString("resized %1 %2").arg(x).arg(y));
 
@@ -279,6 +287,17 @@ private Q_SLOTS:
 		QVERIFY(desk[2] - desk[0] >= QGuiApplication::primaryScreen()->geometry().width());
 		QVERIFY(desk[3] - desk[1] >= QGuiApplication::primaryScreen()->geometry().height());
 		if (!w.HasKnownPosition()) return;
+
+		TestWin hidden(xwin_style_resizable);			// moved before the system has given it a frame
+		hidden.MoveTo(220, 520);
+		hidden.SetVisible(true);
+		QVERIFY(QTest::qWaitForWindowExposed(hidden.Window()));
+		QTest::qWait(200);
+#if APL
+		QCOMPARE(hidden.mImpl->geometry().bottomLeft() + QPoint(0, 1), QPoint(220, 520));
+#else
+		QCOMPARE(hidden.mImpl->pos(), QPoint(220, 520));
+#endif
 		int x = 0, y = 0;
 		w.MoveTo(200, 500);
 		QTest::qWait(200);
@@ -674,6 +693,72 @@ private Q_SLOTS:
 		}
 		QVERIFY(!XWin::IsBusy());
 	}
+
+	void dragClickEndsInsideUpdateNow()		// a timer that shows progress, just when the user switches to another program
+	{
+		TestWin w, other;
+		QVERIFY(other.Open());
+		QVERIFY(w.Open());
+		QTest::qWait(300);					// nothing must happen but what follows
+		int result = -1;
+		QElapsedTimer t;
+		qint64 took = -1;
+		w.on_down = [&]
+		{
+			QTimer::singleShot(0, sTimers, [&]
+			{
+				t.start();
+				w.mImpl->LoseGrab();
+				other.mImpl->exposed = false;	// so that UpdateNow handles events
+				other.UpdateNow();
+			});
+			result = w.TrackDragClick(100, 100, 0);
+			took = t.elapsed();
+		};
+		w.Press();
+		QTestPrivate::qtestMouseButtons = Qt::NoButton;
+		QCOMPARE(result, 0);
+		QVERIFY2(took < 500, qPrintable(QString::number(took) + " ms"));
+	}
+
+	// On a scaled screen the position is not a whole number, and may be a little too low where it should be one.
+	void pixelPosition_data()
+	{
+		QTest::addColumn<double>("scale");
+		for (double s : { 1.0, 1.25, 1.5, 1.75, 2.0 })
+			QTest::addRow("%g", s) << s;
+	}
+	void pixelPosition()
+	{
+		QFETCH(double, scale);
+		TestWin w;
+		QVERIFY(w.Open());
+		for (int px = 0; px < 400; ++px)			// on the screen
+			for (double error : { 0.0, 1e-5, -1e-5, -1.0 / 256 })		// Wayland counts in 1/256
+			{
+				QPointF p(px / scale + error, 50);
+				QMouseEvent e(QEvent::MouseMove, p, w.mImpl->content->mapToGlobal(p), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+				QCoreApplication::sendEvent(w.mImpl->content, &e);
+				int x = 0, y = 0;
+				w.GetMouseLoc(&x, &y);
+				QCOMPARE(QPoint(x, y), QPoint(px * 100 / qRound(scale * 100), 50));
+			}
+	}
+
+#if APL
+	void macInactiveWindowIgnoresClick()	// as natively: the click only activates the window
+	{
+		TestWin w;
+		QWidget plain;
+		auto accepts = [](QWidget * widget)
+		{
+			SEL sel = sel_registerName("acceptsFirstMouse:");
+			return ((BOOL (*)(id, SEL, id)) objc_msgSend)((id) widget->winId(), sel, nil) != NO;
+		};
+		QVERIFY(!accepts(w.mImpl));
+		QVERIFY(accepts(&plain));			// popups and the like need the click
+	}
+#endif
 
 	void timerRunsDuringGesture()
 	{
@@ -1146,6 +1231,35 @@ private Q_SLOTS:
 		w.Release();
 		w.log.removeAll("move");
 		COMPARE_LOG(w.log, { "down 0", "up 0" });
+	}
+
+	// Showing a window calls back into others at once. If one of those runs a nested loop, the new window is not complete yet.
+	void noCallbacksDuringConstructionInNestedLoop()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		int loops = 0;
+		XWinQtImpl * half_built = nullptr;
+		w.on_up = [&]
+		{
+			++loops;
+			for (QWidget * t : QApplication::topLevelWidgets())
+				if (auto im = dynamic_cast<XWinQtImpl *>(t))
+					if (im != w.mImpl) half_built = im;
+			if (half_built) Later([&] { half_built->close(); });
+			XWinQtBusy busy;
+			QEventLoop loop;
+			QTimer::singleShot(50, &loop, [&] { loop.exit(); });
+			loop.exec();
+		};
+		w.Press();
+		TestWin modal(kStyle | xwin_style_modal);		// ends the gesture of w, so on_up runs inside this constructor
+		QTestPrivate::qtestMouseButtons = Qt::NoButton;
+		QCOMPARE(loops, 1);
+		QCOMPARE(half_built, modal.mImpl);
+		QCOMPARE(modal.log + modal.sys, QStringList());
+		QTRY_VERIFY(modal.log.contains("closed"));		// later, when it is complete
+		QVERIFY(modal.sys.contains("resized 400 300"));
 	}
 
 	void updateNowPaintsNow()

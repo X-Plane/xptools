@@ -66,6 +66,8 @@ string GetTempFilesFolder()
 	return convert_utf16_to_str(wc_temp_path);
 }
 
+#if !TOOLKIT_QT
+
 int		GetFilePathFromUser(
 					int					inType,
 					const char * 		inPrompt,
@@ -295,3 +297,5 @@ int DoSaveDiscardDialog(const char * inMessage1, const char * inMessage2)
 	default:		return close_Cancel;
 	}
 }
+
+#endif

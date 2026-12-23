@@ -28,9 +28,12 @@
 #include <cstring>
 #include <string>
 #include <linux/limits.h>
+#include <unistd.h>
+#if !TOOLKIT_QT
 #include <FL/Fl.H>
 #include <FL/fl_ask.H>
 #include <FL/Fl_Native_File_Chooser.H>
+#endif
 
 string GetApplicationPath()
 {
@@ -93,6 +96,8 @@ string GetTempFilesFolder()
 
 	return string(temp_path);
 }
+
+#if !TOOLKIT_QT
 
 int		GetFilePathFromUser(
 					int					inType,
@@ -225,3 +230,4 @@ int DoSaveDiscardDialog(const char * inMessage1, const char * inMessage2)
 	return result;
 }
 
+#endif
