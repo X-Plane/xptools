@@ -444,6 +444,16 @@ keyboard mapping.
 - In WED and ObjView, don't call `glScissor`, `glViewport`, `glLineWidth`, `glPointSize` or `glLineStipple` directly: use
   `GUI_Scissor`, `GUI_Viewport` and so on. The first two take **edges** (left, bottom, right, top), not width and height,
   and round edges, so that adjacent panes meet at 1.25 or 1.5. Off-screen buffers are sized with `GUI_ToDevice` edges.
+- **A 2D projection must use `GUI_Ortho`, not `glOrtho`**, wherever `GUI_Scissor` clips what is drawn. Otherwise the
+  background shows as one-pixel lines between panes at fractional scales, for two reasons:
+  - The viewport is a whole number of device pixels, but window size times scale need not be. `glOrtho(0, w, ...)` would
+    stretch the drawing away from the scissor boxes. `GUI_Ortho` spans the size that the viewport really has.
+  - When an edge lies on a pixel centre (101 at 1.5 = 151.5), OpenGL gives that pixel to the right or upper pane. So at
+    fractional scales `GUI_Ortho` moves everything by 0.005 device pixel, and `GUI_ToDevice` rounds the moved edge. **The two
+    belong together**: with the shift in the projection alone, other scales get gaps, such as 1.3, which as a float is a
+    little less.
+  - Whole scales have no shift and the same matrix as `glOrtho`. A 3D view that fills its own `GUI_Viewport` needs none of
+    this, as viewport and scissor box have the same edges.
 - What you read back from GL is in device pixels. Use `GUI_GetViewport`, and divide a saved `GL_LINE_WIDTH` by
   `GUI_GetPixelScale()` before giving it to `GUI_LineWidth`.
 - The scale is one global. `GUI_Window::GLDraw` sets it each frame from `XWinGL::GetPixelScale()`; ObjView, which has no
