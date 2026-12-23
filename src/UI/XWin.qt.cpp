@@ -349,6 +349,12 @@ void	XWinQtImpl::LoseGrab(void)
 		Finish();
 }
 
+void	XWinQtImpl::LoseAnyGrab(void)
+{
+	XWinQtImpl * w = GestureWindow();
+	if (w) w->LoseGrab();
+}
+
 void	XWinQtImpl::Settle(void)
 {
 	if (release_seen || fake_up) Finish();

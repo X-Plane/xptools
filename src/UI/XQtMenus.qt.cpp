@@ -1,0 +1,203 @@
+#include "XQtMenus.qt.h"
+#include "GUI_Menus.h"
+
+#include <QAction>
+#include <QMainWindow>
+#include <QMenu>
+#include <QMenuBar>
+#include <QPointer>
+
+// Marks what XQt_SetMenus made for a window: the menu bar, or the object that owns the shortcuts
+static const char	kOurMenus[] = "XQtMenus";
+
+// Shared by all actions of a window, and kept by a call that is under way, as the window can go meanwhile.
+typedef std::shared_ptr<const XQtMenuHandler>	HandlerPtr;
+
+/***************************************************************************************************
+ * SHORTCUTS
+ ***************************************************************************************************/
+
+static int	KeyForChar(int c)
+{
+#if IBM
+	// A Windows accelerator is a key, not a character. On a German keyboard [ is AltGr+8, so the native Ctrl+[ is
+	// Ctrl+8 there. Qt would wait for a [ typed with Control alone, which that keyboard doesn't have. Qt knows a key
+	// by what it types without Shift.
+	const SHORT vk = VkKeyScanW(c);
+	const UINT typed = vk == -1 ? 0 : MapVirtualKeyW(LOBYTE(vk), MAPVK_VK_TO_CHAR) & 0xFFFF;		// the top bit marks a dead key
+	if (typed)
+		c = typed;
+#endif
+	return QChar::toUpper(char32_t(c));
+}
+
+QKeySequence	XQt_Shortcut(const XMenuEntry& entry)
+{
+	int key;
+	switch(entry.key) {
+	case 0:					return QKeySequence();
+	case GUI_KEY_UP:		key = Qt::Key_Up;			break;
+	case GUI_KEY_DOWN:		key = Qt::Key_Down;			break;
+	case GUI_KEY_RIGHT:		key = Qt::Key_Right;		break;
+	case GUI_KEY_LEFT:		key = Qt::Key_Left;			break;
+	case GUI_KEY_BACK:		key = Qt::Key_Backspace;	break;
+	case GUI_KEY_RETURN:	key = Qt::Key_Return;		break;
+	default:				key = KeyForChar(entry.key);
+	}
+	Qt::KeyboardModifiers mods;
+	if (entry.flags & gui_ControlFlag)		mods |= Qt::ControlModifier;		// Command on the Mac
+	if (entry.flags & gui_ShiftFlag)		mods |= Qt::ShiftModifier;
+	if (entry.flags & gui_OptionAltFlag)	mods |= Qt::AltModifier;
+	return QKeySequence(QKeyCombination(mods, Qt::Key(key)));
+}
+
+static int	ArrowVK(int key)
+{
+	switch(key) {
+	case GUI_KEY_UP:	return GUI_VK_UP;
+	case GUI_KEY_DOWN:	return GUI_VK_DOWN;
+	case GUI_KEY_RIGHT:	return GUI_VK_RIGHT;
+	case GUI_KEY_LEFT:	return GUI_VK_LEFT;
+	default:			return 0;
+	}
+}
+
+/***************************************************************************************************
+ * MENUS
+ ***************************************************************************************************/
+
+// Picks and shortcuts both come here. Everything by value: the action can be gone after each call.
+static void	RunCommand(QPointer<QAction> action, HandlerPtr handler, int cmd, int key, int flags)
+{
+	string name;
+	int check = 0;
+	const bool allowed = handler->query(cmd, name, check);
+	if (!action)
+		return;
+	if (allowed)
+		handler->picked(cmd);
+	else if (int vk = ArrowVK(key))			// must be the shortcut: in an open menu this item is disabled
+		handler->refused_arrow(XKey{ uint32_t(key), vk, flags | gui_DownFlag });
+}
+
+// Two actions with the same shortcut block each other in Qt. Natively the first one in the table wins, and there can be two:
+// on a French keyboard [ and 5 are one key.
+typedef std::set<QKeySequence>	Shortcuts;
+
+static QAction *	MakeAction(QObject * parent, const XMenuEntry& e, const HandlerPtr& handler, Shortcuts& taken)
+{
+	QAction * a = new QAction(QString::fromStdString(e.label), parent);
+	// Only the Mac uses roles. Without one Qt goes by the text, and moves things like "Options..." to the app menu.
+	a->setMenuRole(	e.cmd == gui_About ? QAction::AboutRole :
+					e.cmd == gui_Prefs ? QAction::PreferencesRole :
+					e.cmd == gui_Quit  ? QAction::QuitRole : QAction::NoRole);
+	if (e.cmd)
+	{
+		const QKeySequence s = XQt_Shortcut(e);
+		if (!s.isEmpty() && taken.insert(s).second)
+			a->setShortcut(s);
+		QObject::connect(a, &QAction::triggered, a, [a, handler, cmd = e.cmd, key = e.key, flags = e.flags] {
+			RunCommand(a, handler, cmd, key, flags);
+		});
+	}
+	return a;
+}
+
+static void	SetCheck(QAction * a, bool check)
+{
+	a->setCheckable(check);
+	a->setChecked(check);
+}
+
+static void	FillMenu(QMenu * menu, const XMenuModel& model, const HandlerPtr& handler, Shortcuts& taken)
+{
+	vector<std::pair<QAction *, int>> cmds;
+	vector<std::pair<QMenu *, const XMenuModel *>> subs;		// filled last, as WED makes submenus after their parent
+	for (const XMenuEntry& e : model.items)
+	{
+		if (e.separator)
+			menu->addSeparator();
+		else if (e.submenu)
+		{
+			QMenu * sub = menu->addMenu(QString::fromStdString(e.label));
+			sub->menuAction()->setMenuRole(QAction::NoRole);
+			subs.push_back({ sub, e.submenu });
+		}
+		else
+		{
+			QAction * a = MakeAction(menu, e, handler, taken);
+			SetCheck(a, e.checked);
+			menu->addAction(a);
+			if (e.cmd)
+				cmds.push_back({ a, e.cmd });
+			else
+				a->setEnabled(!e.disabled);
+		}
+	}
+	for (const auto& s : subs)
+		FillMenu(s.first, *s.second, handler, taken);
+
+	// Actions are disabled only while their menu is open. A disabled one would swallow its shortcut, though the command
+	// may be allowed by then.
+	QObject::connect(menu, &QMenu::aboutToShow, menu, [menu, cmds, handler] {
+		QPointer<QMenu> alive(menu);
+		for (const auto& c : cmds)
+		{
+			string name;
+			int check = 0;
+			const bool allowed = handler->query(c.second, name, check);
+			if (!alive)
+				return;
+			if (!name.empty())
+				c.first->setText(QString::fromStdString(name));
+			SetCheck(c.first, check != 0);
+			c.first->setEnabled(allowed);
+		}
+	});
+	QObject::connect(menu, &QMenu::aboutToHide, menu, [cmds] {
+		for (const auto& c : cmds)
+			c.first->setEnabled(true);
+	});
+}
+
+static void	AddShortcuts(QMainWindow * window, QObject * owner, const XMenuModel& model, const HandlerPtr& handler, Shortcuts& taken)
+{
+	for (const XMenuEntry& e : model.items)
+		if (!e.submenu && e.key && e.cmd)
+			window->addAction(MakeAction(owner, e, handler, taken));
+	for (const XMenuEntry& e : model.items)
+		if (e.submenu)
+			AddShortcuts(window, owner, *e.submenu, handler, taken);
+}
+
+void	XQt_SetMenus(QMainWindow * window, const vector<XMenuModel *>& menus, bool visible, const XQtMenuHandler& handler)
+{
+	// We may have been called by one of the old menus, so they go later. Until then they must not have shortcuts: two
+	// actions with the same one block each other.
+	for (QObject * old : window->findChildren<QObject *>(kOurMenus, Qt::FindDirectChildrenOnly))
+	{
+		for (QAction * a : old->findChildren<QAction *>())
+			a->setShortcut(QKeySequence());
+		old->setObjectName(QString());
+		old->deleteLater();
+	}
+
+	const HandlerPtr shared = std::make_shared<const XQtMenuHandler>(handler);
+	Shortcuts taken;
+	QMenuBar * bar = nullptr;
+	if (visible)
+	{
+		bar = new QMenuBar(window);
+		bar->setObjectName(kOurMenus);
+		for (const XMenuModel * m : menus)
+			FillMenu(bar->addMenu(QString::fromStdString(m->title)), *m, shared, taken);
+	}
+	else
+	{
+		QObject * owner = new QObject(window);
+		owner->setObjectName(kOurMenus);
+		for (const XMenuModel * m : menus)
+			AddShortcuts(window, owner, *m, shared, taken);
+	}
+	window->setMenuBar(bar);
+}
