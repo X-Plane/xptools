@@ -1,0 +1,10 @@
+# Matches CI and conan-center's prebuilt Qt. For an Intel build add -s:h arch=x86_64.
+[settings]
+os=Macos
+arch=armv8
+build_type=Release
+compiler=apple-clang
+compiler.version=17
+compiler.libcxx=libc++
+compiler.cppstd=20
+qt/*:build_type=Release

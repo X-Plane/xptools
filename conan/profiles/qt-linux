@@ -1,0 +1,12 @@
+# Linux has no prebuilt Qt with Wayland and EGL, so Qt is built from source with the machine's own compiler.
+# gnu20 and not 20: without the GNU extensions GCC has no 128-bit integer type, and Qt refuses to compile.
+{% set compiler, version, _ = detect_api.detect_default_compiler() %}
+[settings]
+os=Linux
+arch=x86_64
+build_type=Release
+compiler={{ compiler }}
+compiler.version={{ detect_api.default_compiler_version(compiler, version) }}
+compiler.libcxx=libstdc++11
+compiler.cppstd=gnu20
+qt/*:build_type=Release

@@ -1,0 +1,11 @@
+# Matches CI (Visual Studio 2022) and conan-center's prebuilt Qt. MSVC cannot mix debug and release
+# runtimes, so a Debug build needs a Debug Qt: add -s:h "qt/*:build_type=Debug".
+[settings]
+os=Windows
+arch=x86_64
+build_type=Release
+compiler=msvc
+compiler.version=194
+compiler.runtime=dynamic
+compiler.cppstd=20
+qt/*:build_type=Release
