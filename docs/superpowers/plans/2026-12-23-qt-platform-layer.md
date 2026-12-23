@@ -174,7 +174,7 @@ Expected: exit 0. Fix the script, not the comparison, if a step is not repeatabl
 ### Task 4: Application start-up and shared GL context
 
 **Files:**
-- Create: `src/UI/XQtApp.qt.h`, `src/UI/XQtApp.qt.cpp`, `test/qt/XWinQtTest.cpp`
+- Create: `src/UI/XQtApp.qt.h`, `src/UI/XQtApp.qt.cpp`, `test/qt/XWinQtTest.h/.cpp`, `test/qt/test_app.cpp`
 - Modify: `cmake/Qt.cmake`, `CMakeLists.txt` (`enable_testing()` and the test target)
 
 **Interfaces:**
@@ -187,6 +187,7 @@ struct XQtCallbacks {
 	std::function<void(const vector<string>&)>      open_files; // Mac file-open events
 };
 void	XQt_Init(int& argc, char ** argv);          // before any XWin; creates QApplication and the shared context
+void	XQt_Shutdown(void);                         // last in main(), when all windows are gone
 void	XQt_SetCallbacks(const XQtCallbacks& cb);
 int		XQt_Run(void);
 void	XQt_Quit(void);                             // safe from a timer callback, and before XQt_Run
@@ -194,7 +195,7 @@ void	XQt_MakeSharedCurrent(void);                // the offscreen context in the
 bool	XQt_CheckGL(string& outError);              // false if fixed-function GL is missing
 ```
 
-- [ ] **Step 1: Write the failing tests** (Qt Test):
+- [x] **Step 1: Write the failing tests** (Qt Test):
 
 ```cpp
 void sharedContextBeforeAnyWindow() {
@@ -210,10 +211,11 @@ void quitEventAsksFirst()    { /* post QEvent::Quit: try_quit called once, app s
 void lastWindowDoesNotQuit() { QVERIFY(!QApplication::quitOnLastWindowClosed()); }
 ```
 
-- [ ] **Step 2: Run** `ctest -R XWinQtTest --output-on-failure`. Expected: does not link.
-- [ ] **Step 3: Implement.** Order inside `XQt_Init`: on Linux set `FONTCONFIG_PATH=/etc/fonts`, `QT_QPA_PLATFORM=wayland;xcb` and `QT_XCB_GL_INTEGRATION=xcb_egl`, each only if unset; then `AA_ShareOpenGLContexts`; default surface format (24-bit depth, 8-bit stencil, renderable type OpenGL); `QApplication`; `setlocale(LC_ALL, "C")`; `QOffscreenSurface` and context; `glewInit()` (not on macOS). Log the platform name and GL version.
+- [x] **Step 2: Run** `ctest -R XWinQtTest --output-on-failure`. Expected: does not link.
+- [x] **Step 3: Implement.** Order inside `XQt_Init`: on Linux set `FONTCONFIG_PATH=/etc/fonts`, `QT_QPA_PLATFORM=wayland;xcb` and `QT_XCB_GL_INTEGRATION=xcb_egl`, each only if unset; then `AA_ShareOpenGLContexts`; default surface format (24-bit depth, 8-bit stencil, renderable type OpenGL); `QApplication`; `setlocale(LC_ALL, "C")`; `QOffscreenSurface` and context; `glewInit()` (not on macOS). Log the platform name and GL version.
 - [ ] **Step 4: Run the tests** on Wayland and with `QT_QPA_PLATFORM=xcb`. Expected: PASS on both.
-- [ ] **Step 5: Commit** `Qt backend: application start-up and shared GL context`.
+  - Status 2026-12-23: passes on Windows, Release and Debug. Linux (both platforms) and macOS still to be run.
+- [x] **Step 5: Commit** `Qt backend: application start-up and shared GL context`.
 
 ### Task 5: Keyboard mapping and key state
 

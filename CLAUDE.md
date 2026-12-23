@@ -74,8 +74,9 @@ Windows:        ./cmake.ps1
 - CMake 4.x breaks some third-party packages; use CMake 3.x (except with VS 2026, which needs CMake 4.2+; `cmake.ps1` handles it).
 - `Building.md` is the human-facing setup guide (toolchain versions, Linux packages).
 
-There is no unit-test target. `test/` holds fixture files (DSF, images, TIFFs) for manual
-round-trip checks.
+There is no unit-test target for WED. `test/` holds fixture files (DSF, images, TIFFs) for manual
+round-trip checks. A build with `WED_TOOLKIT=qt` has `XWinQtTest`, the tests of the Qt platform layer (`test/qt/`):
+`ctest --test-dir build_qt -C Release --output-on-failure`.
 
 **Driving WED from an agent (MCP).** WED has a built-in MCP server; the `WED` entry in `.mcp.json` points at
 `http://127.0.0.1:8087/mcp`. It can:

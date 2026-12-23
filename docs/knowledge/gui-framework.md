@@ -397,6 +397,20 @@ WED's import/export dialogs are written as callbacks, not as linear "wait for an
 - **Memory** (`GUI_MemoryHog`): a `new_handler` hook. WED's undo manager releases memory
   through it.
 
+### Qt start-up (`XQtApp.qt.h`, only with `WED_TOOLKIT=qt`)
+
+The Qt version of the platform layer is in progress; so far there are start-up, quitting and the shared GL context.
+- **Qt changes the current GL context behind your back.** After a `QOpenGLWidget` has shown a frame (`frameSwapped`),
+  its window's context is current, and after the last such widget is deleted, none is (seen on Linux and Windows). WED uses
+  GL outside of drawing, so `XQt_MakeSharedCurrent()` must follow both. Never remember what is current; ask Qt.
+- **`XQt_Quit` must not use `QCoreApplication::quit()`**: that sends `QEvent::Quit`, which is how the Dock asks the app to
+  quit. Nor may it call `exit()` before the main loop runs: Qt forgets it at `exec()`, but until then ends every
+  nested event loop at once.
+- The Mac asks to quit with `QEvent::Quit`, Windows and X11 logout with `commitDataRequest`. Both go to `try_quit`.
+- `XQt_Shutdown` deletes the context before the `QApplication`. Windows must be gone by then, and `WED_AppMain` still
+  uses GL after the main loop, so call it last.
+- `XQtApp.qt.cpp` includes Conan's `<GL/glew.h>` (2.2), not the older `src/Utils/glew.h`: it links Conan's GLEW.
+
 ### HiDPI and scaling
 
 There is no real HiDPI support:

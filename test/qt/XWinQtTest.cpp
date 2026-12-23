@@ -1,0 +1,26 @@
+// Tests of the Qt platform layer (src/UI/*.qt.*) without the rest of WED. Runs all test classes; the exit code is 0
+// only if every test passed.
+
+#include "XWinQtTest.h"
+#include "XQtApp.qt.h"
+#include <QtTest>
+
+FILE * gLogFile = stdout;		// for LOG_MSG
+
+int main(int argc, char ** argv)
+{
+	qputenv("QT_FORCE_STDERR_LOGGING", "1");	// else a Windows run without a console, as from ctest, shows no results
+	XQt_Init(argc, argv);
+
+	int failed = 0;
+	for (QtTestMaker_f make : QtTests())
+	{
+		std::unique_ptr<QObject> test(make());
+		if (QTest::qExec(test.get(), argc, argv) != 0)
+			++failed;
+	}
+	printf("%d test classes, %d failed\n", (int) QtTests().size(), failed);
+
+	XQt_Shutdown();
+	return failed || QtTests().empty() ? 1 : 0;
+}
