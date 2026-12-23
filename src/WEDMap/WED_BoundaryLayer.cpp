@@ -34,6 +34,7 @@
 #include "GUI_DrawUtils.h"
 #include "GUI_Fonts.h"
 #include "GUI_GraphState.h"
+#include "GUI_PixelScale.h"
 #include "GUI_Resources.h"
 #include "WED_GISUtils.h"
 #include "WED_DrawUtils.h"
@@ -71,7 +72,7 @@ bool	WED_BoundaryLayer::DrawEntityStructure		(bool inCurrent, IGISEntity * entit
 
 		IGISPointSequence* ps = bdy->GetOuterRing();
 		g->SetState(0, 0, 0, 1, 1, 0, 0);
-		glLineWidth(3);
+		GUI_LineWidth(3);
 
 		float color[4];
 		const float color_all[4] = { 1, 1 , 1, 1 };
@@ -145,7 +146,7 @@ bool	WED_BoundaryLayer::DrawEntityStructure		(bool inCurrent, IGISEntity * entit
 			glShapeOffset2v(GL_LINES, &*pts.begin(), pts.size(), 9);
 		}
 
-		glLineWidth(1);
+		GUI_LineWidth(1);
 	}
 
 	if (selected && entity->GetGISSubtype() == WED_TerPlacement::sClass)
@@ -168,7 +169,7 @@ bool	WED_BoundaryLayer::DrawEntityStructure		(bool inCurrent, IGISEntity * entit
 			WED_PolygonForPointSequence(ps, area, COUNTERCLOCKWISE);
 
 			g->SetState(0, 0, 0, 1, 1, 0, 0);
-			glPointSize(4);
+			GUI_PointSize(4);
 
 			float* color_in = WED_Color_RGBA(locked ? wed_StructureLocked : wed_StructureSelected);
 			float* color_out = locked ? nullptr : WED_Color_RGBA(wed_StructureLocked);

@@ -36,6 +36,7 @@
 #include "TexUtils.h"
 #include "GUI_GraphState.h"
 #include "GUI_Fonts.h"
+#include "GUI_PixelScale.h"
 #include "curl_http.h"
 
 #include "WED_FileCache.h"
@@ -233,11 +234,11 @@ void	WED_SlippyMap::DrawVisualization(bool inCurrent, GUI_GraphState * g)
 
 			GLfloat prev_line_width = 0;
 			glGetFloatv(GL_LINE_WIDTH, &prev_line_width);
-			glLineWidth(3.0f);
+			GUI_LineWidth(3.0f);
 			glBegin(GL_LINE_LOOP);
 			glVertex2p(pbounds, 4);
 			glEnd();
-			glLineWidth(prev_line_width);
+			GUI_LineWidth(prev_line_width / GUI_GetPixelScale());
 			{
 				char msg[100];
 				snprintf(msg, 100, "%d/%d/%d", z, x, y);

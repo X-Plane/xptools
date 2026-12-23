@@ -12,6 +12,7 @@
 #include "GUI_GraphState.h"
 #include "GUI_Resources.h"
 #include "GUI_Fonts.h"
+#include "GUI_PixelScale.h"
 #include <iterator>
 
 /*
@@ -621,7 +622,7 @@ void	WED_Sign_Editor::Draw(GUI_GraphState * state)
 			glVertex2i(sel_x1,y1);
 			glVertex2i(sel_x1,y2);
 			glEnd();
-			glLineWidth(1);
+			GUI_LineWidth(1);
 		}
 	}
 	else

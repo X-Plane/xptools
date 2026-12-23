@@ -26,6 +26,7 @@
 #include <proj.h>
 #include "GUI_Fonts.h"
 #include "GUI_GraphState.h"
+#include "GUI_PixelScale.h"
 #include "GUI_Prefs.h"
 #include "IGIS.h"
 #include "IDocPrefs.h"
@@ -587,7 +588,7 @@ void WED_MapPreviewPane::UpdateMapVisibleArea()
 void WED_MapPreviewPane::InitGL(int *b)
 {
 	glPushAttrib(GL_VIEWPORT_BIT);
-	glViewport(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+	GUI_Viewport(b[0], b[1], b[2], b[3]);
 
 	// Set up lighting.
 	GLfloat ambient_color[4] = { 2, 2, 2, 2 };

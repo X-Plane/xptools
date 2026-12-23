@@ -23,6 +23,7 @@
 
 #include "GUI_Pane.h"
 #include "GUI_Clipboard.h"
+#include "GUI_PixelScale.h"
 #if APL
 	#include "ObjCUtils.h"
 #elif IBM
@@ -246,7 +247,7 @@ void GUI_Pane::DrawWireFrame(int realBounds[4], bool prinf)
 			realBounds[2],
 			realBounds[3]);
 	}
-	glLineWidth(4);
+	GUI_LineWidth(4);
 	glColor3f(1,0,0);
 	glBegin(GL_LINE_LOOP);
 		glVertex2f(realBounds[0],realBounds[1]);
@@ -610,7 +611,7 @@ void		GUI_Pane::InternalDraw(GUI_GraphState * state)
 		this->GetVisibleBounds(vb);
 		if (vb[0] >= vb[2] ||
 			vb[1] >= vb[3])			return;
-		glScissor(vb[0], vb[1], vb[2]-vb[0], vb[3]-vb[1]);
+		GUI_Scissor(vb[0], vb[1], vb[2], vb[3]);
 
 		this->Draw(state);
 		for (vector<GUI_Pane *>::iterator c = mChildren.begin(); c != mChildren.end(); ++c)

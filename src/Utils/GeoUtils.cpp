@@ -22,6 +22,7 @@
  */
 #include "GeoUtils.h"
 #include "MatrixUtils.h"
+#include "GUI_PixelScale.h"
 #include <math.h>
 #if APL
 #include <OpenGL/gl.h>
@@ -162,7 +163,7 @@ bool	FindPointOnPlane(
 	GLdouble	viewport[4];
 
 	glGetDoublev(GL_MODELVIEW_MATRIX, model_view);
-	glGetDoublev(GL_VIEWPORT, viewport);
+	GUI_GetViewport(viewport);
 	invertMatrix(i_model_view, model_view);
 
 	GLdouble	origin[4] = { 0.0, 0.0, 0.0, 1.0 };
@@ -199,7 +200,7 @@ bool	FindPointOnSphere(
 	GLdouble	viewport[4];
 
 	glGetDoublev(GL_MODELVIEW_MATRIX, model_view);
-	glGetDoublev(GL_VIEWPORT, viewport);
+	GUI_GetViewport(viewport);
 	invertMatrix(i_model_view, model_view);
 
 	GLdouble	origin[4] = { 0.0, 0.0, 0.0, 1.0 };
@@ -231,7 +232,7 @@ void	ModelToScreenPt(
 
 	glGetDoublev(GL_MODELVIEW_MATRIX, model_view);
 	glGetDoublev(GL_PROJECTION_MATRIX, proj);
-	glGetDoublev(GL_VIEWPORT, viewport);
+	GUI_GetViewport(viewport);
 
 	double	pt[4] = { modelPt[0], modelPt[1], modelPt[2], 1.0 };
 	double	ept[4];

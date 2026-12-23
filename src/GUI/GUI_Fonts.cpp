@@ -23,6 +23,7 @@
 
 #include "GUI_Fonts.h"
 #include "GUI_GraphState.h"
+#include "GUI_PixelScale.h"
 #include "GUI_Resources.h"
 #include <math.h>
 #include "AssertUtils.h"
@@ -63,12 +64,12 @@ struct	OGL_char_info {
 	int		pixel_bounds[4];	// Integer pixel coords in the bitmap where we stored this guy!  Stored in absolute pixels, not ratio
 								// because we may rescale the tex on the fly.
 
-	float	dx;					// How much do we move our char position to the left and up from the base line location to draw.
+	float	dx;					// In device pixels.  How much do we move our char position to the left and up from the base line location to draw.
 	float	dy;					// (Obvious being the lower left corner of the bitmap on the baseline and left at the cursor pos.)
 								// This means that we form a rect with the lower left corner on the baseline left side and move it
 								// by dx, dy.
 
-	float	advance_x;			// How much do we move to the right after this char.  The char's width, not the same as bitmap width.
+	float	advance_x;			// In logical pixels.  How much do we move to the right after this char.  The char's width, not the same as bitmap width.
 
 	FT_Error	status;
 
@@ -82,7 +83,8 @@ class	TT_font_info {
 public:
 
 						TT_font_info();
-	void				clear(const string& inPath, float inSize);
+	void				clear(const string& inPath, float inSize, float inScale);
+	void				set_face_size(float inSize);
 	float				require_char(UTF32 inChar, float s);					// returns advance-dist
 	void				sync_tex(void);
 	float				draw_char(UTF32 inChar, float x, float y, float s);		// returns advance-dist!
@@ -106,6 +108,8 @@ public:
 
 	FT_Face				face;
 	GUI_Resource		file;
+	float				logical_size = 0.0f;
+	float				scale = 1.0f;		// device pixels per logical pixel in this atlas
 };
 
 static	FT_Library			sLibrary = NULL;
@@ -169,7 +173,13 @@ TT_font_info::TT_font_info()
 	face = NULL;
 }
 
-void TT_font_info::clear(const string& inPath, float inSize)
+void TT_font_info::set_face_size(float inSize)
+{
+	FT_Error err = FT_Set_Char_Size(face,0,inSize * 64.0f, FM_DEVICE_RES_H, FM_DEVICE_RES_V);
+	DebugAssert(err==0);
+}
+
+void TT_font_info::clear(const string& inPath, float inSize, float inScale)
 {
 	FT_Error err;
 
@@ -203,8 +213,9 @@ void TT_font_info::clear(const string& inPath, float inSize)
 	err = FT_New_Memory_Face(sLibrary, (const FT_Byte*)GUI_GetResourceBegin(file), GUI_GetResourceEnd(file)-GUI_GetResourceBegin(file), FM_DEFAULT_FACE_INDEX, &face);
 	DebugAssert(err==0);
 
-	err = FT_Set_Char_Size(face,0,inSize * 64.0f, FM_DEVICE_RES_H, FM_DEVICE_RES_V);
-	DebugAssert(err==0);
+	logical_size = inSize;
+	scale = inScale;
+	set_face_size(logical_size * scale);
 
 	FT_Matrix scaler;
 	scaler.xx = FIXED1616(X_SCALE);	scaler.xy = FIXED1616(0.0f);
@@ -226,6 +237,12 @@ float TT_font_info::require_char(UTF32 inChar, float s)
 
 	FT_Error err;
 
+	// Hinting rounds advances to whole pixels, so only the logical size gives a layout that is the same at every scale.
+	set_face_size(logical_size);
+	err = FT_Load_Char(face, inChar, FT_LOAD_TARGET_LIGHT);
+	const float advance = err ? 0.0f : (float) face->glyph->metrics.horiAdvance * X_SCALE / 64.0f;
+
+	set_face_size(logical_size * scale);
 	err = FT_Load_Char(face, inChar, FT_LOAD_RENDER|FT_LOAD_TARGET_LIGHT);
 	if (err != 0)
 	{
@@ -288,7 +305,7 @@ float TT_font_info::require_char(UTF32 inChar, float s)
 	info.pixel_bounds[3] = cur_row_y + height;
 	info.dx			= (float) glyph->metrics.horiBearingX * X_SCALE / 64.0f;
 	info.dy			= (float) (glyph->metrics.horiBearingY - glyph->metrics.height) * Y_SCALE / 64.0f;
-	info.advance_x	= (float) glyph->metrics.horiAdvance * X_SCALE / 64.0f;
+	info.advance_x	= advance;
 	info.status = 0;
 	char_map[inChar] = info;
 
@@ -339,10 +356,13 @@ float TT_font_info::draw_char(UTF32 inChar, float x, float y, float s)
 
 	// Floor?  Yeah...turns out if you draw a quad with nearest-neighbor on Radeon X1000 hw (and a bunch of others), you don't get perfect
 	// mapping if you aren't pixel-aligned.  So make sure we are!
-	float x1 = floorf(x + info->dx);
+	float x1 = floorf(x * scale + info->dx);
 	float x2 = x1 + s * (float) (info->pixel_bounds[2] - info->pixel_bounds[0]);
-	float y1 = floorf(y + info->dy);
+	float y1 = floorf(y * scale + info->dy);
 	float y2 = y1 + s * (float) (info->pixel_bounds[3] - info->pixel_bounds[1]);
+
+	x1 /= scale;	x2 /= scale;
+	y1 /= scale;	y2 /= scale;
 
 	// Splat the character down where it belongs now
 	glTexCoord2f(s1,t2);	glVertex2f(x1, y1);		// NOT AN ERROR!!!  BEN SAY: TTF renders upside down (that is, Y=0 is the top)
@@ -356,7 +376,7 @@ float TT_font_info::draw_char(UTF32 inChar, float x, float y, float s)
 #define tt_dim font_Max
 typedef int tt_t;
 
-static TT_font_info *	tt_font [tt_dim] = { nullptr };
+static map<float, TT_font_info *>	tt_font [tt_dim];		// one atlas per pixel scale
 static float				tt_sizes[tt_dim] = { 12.0, 10.0 };
 static const char *		tt_names[tt_dim] = {"sans.ttf", "sans.ttf"};
 
@@ -368,19 +388,21 @@ inline void TT_reset_font(tt_t c)
 			TT_reset_font((tt_t) i);
 		return;
 	}
-	if(tt_font[c])
+	for(auto& f : tt_font[c])
 	{
-		tt_font[c]->clear(tt_names[c],	tt_sizes[c]);
+		f.second->clear(tt_names[c],	tt_sizes[c], f.first);
 	}
 }
 
-inline void TT_establish_font(tt_t c)
+inline TT_font_info * TT_establish_font(tt_t c)
 {
-	if(	tt_font[c]==NULL)
+	TT_font_info *& f = tt_font[c][GUI_GetPixelScale()];
+	if(	f==NULL)
 	{
-		tt_font[c]=new TT_font_info();
-		TT_reset_font(c);
+		f=new TT_font_info();
+		f->clear(tt_names[c],	tt_sizes[c], GUI_GetPixelScale());
 	}
+	return f;
 }
 		
 void 	GUI_SetFontSizes(float sizePix)
@@ -398,13 +420,13 @@ float	GUI_GetFontSize(int inFontID)
 float GUI_MeasureRange(int inFontID, const char * inStart, const char * inEnd)
 {
 	if(inStart == inEnd) return 0.0f;
-	TT_establish_font(inFontID);
+	TT_font_info * f = TT_establish_font(inFontID);
 	float str_width = 0;
 	const UTF8 * p = (const UTF8 *) inStart;
 	const UTF8 * e = (const UTF8 *) inEnd;
 	while(p < e){
 		UTF32 c = UTF8_decode(p);
-		str_width += tt_font[inFontID]->require_char(c,1.0f);
+		str_width += f->require_char(c,1.0f);
 		p=UTF8_next(p, (const UTF8 *)inEnd);
 	}
 	return str_width;
@@ -413,14 +435,14 @@ float GUI_MeasureRange(int inFontID, const char * inStart, const char * inEnd)
 int GUI_FitForward(int inFontID, const char* inStart, const char* inEnd,float width)
 {
 	if(inStart == inEnd) return 0;
-	TT_establish_font(inFontID);
+	TT_font_info * f = TT_establish_font(inFontID);
 	float so_far = 0.0;
 	const UTF8 * p = (const UTF8 *) inStart;
 	const UTF8 * e = (const UTF8 *) inEnd;
 	while(p < e)
 	{
 		UTF32 c = UTF8_decode(p);
-		so_far += tt_font[inFontID]->require_char(c,1.0f);
+		so_far += f->require_char(c,1.0f);
 		if(so_far > width)
 			break;
 		p=UTF8_next(p, (const UTF8 *)inEnd);
@@ -431,7 +453,7 @@ int GUI_FitForward(int inFontID, const char* inStart, const char* inEnd,float wi
 int GUI_FitReverse(int inFontID, const char* inStart, const char* inEnd,float width)
 {
 	if(inStart == inEnd) return 0;
-	TT_establish_font(inFontID);
+	TT_font_info * f = TT_establish_font(inFontID);
 	float so_far = 0.0;
 	const UTF8 * s = (const UTF8 *) inStart;
 	const UTF8 * e = (const UTF8 *) inEnd;
@@ -442,7 +464,7 @@ int GUI_FitReverse(int inFontID, const char* inStart, const char* inEnd,float wi
 	while(e >= s)
 	{
 		UTF32 c = UTF8_decode(e);
-		so_far += tt_font[inFontID]->require_char(c,1.0f);
+		so_far += f->require_char(c,1.0f);
 		if(so_far > width)
 			break;
 		e = UTF8_prev(e);
@@ -453,20 +475,20 @@ int GUI_FitReverse(int inFontID, const char* inStart, const char* inEnd,float wi
 
 float	GUI_GetLineHeight(int inFontID)
 {
-	TT_establish_font(inFontID);
-	return tt_font[inFontID]->line_height;
+	TT_font_info * f = TT_establish_font(inFontID);
+	return f->line_height;
 }
 
 float	GUI_GetLineDescent(int inFontID)
 {
-	TT_establish_font(inFontID);
-	return tt_font[inFontID]->line_descent;
+	TT_font_info * f = TT_establish_font(inFontID);
+	return f->line_descent;
 }
 
 float	GUI_GetLineAscent(int inFontID)
 {
-	TT_establish_font(inFontID);
-	return tt_font[inFontID]->line_ascent;
+	TT_font_info * f = TT_establish_font(inFontID);
+	return f->line_ascent;
 }
 
 void	GUI_TruncateText(
@@ -499,8 +521,7 @@ void	GUI_FontDraw(
 				const char *					inString,
 				int								inAlign)
 {
-	TT_establish_font(inFontID);
-	TT_font_info * f = tt_font[inFontID];
+	TT_font_info * f = TT_establish_font(inFontID);
 	GUI_FontDrawScaled(inState,inFontID,color,
 		inX,
 		inY - f->line_descent,
@@ -525,8 +546,7 @@ void	GUI_FontDrawScaled(
 {
 	float l, b, scale;
 
-	TT_establish_font(inFontID);
-	TT_font_info * inFont = tt_font[inFontID];
+	TT_font_info * inFont = TT_establish_font(inFontID);
 	inState->SetState(0,1,0,  1, 1, 0, 0);
 	inState->BindTex(inFont->tex_ref, 0);
 

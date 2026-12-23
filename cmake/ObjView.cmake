@@ -35,6 +35,8 @@ set(obj_view_sources
     src/Utils/unzip.h
     src/Utils/zip.c
     src/Utils/zip.h
+    src/GUI/GUI_PixelScale.cpp
+    src/GUI/GUI_PixelScale.h
     src/UI/XGUIApp.cpp
     src/UI/XGUIApp.h
     src/XPTools/ViewObj.cpp

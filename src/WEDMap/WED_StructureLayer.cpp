@@ -59,6 +59,7 @@
 #include "WED_SimpleBoundaryNode.h"
 #include "WED_DrawUtils.h"
 #include "GUI_DrawUtils.h"
+#include "GUI_PixelScale.h"
 #include "WED_TaxiRoute.h"
 #include "WED_RoadEdge.h"
 #include "WED_RoadNode.h"
@@ -140,7 +141,7 @@ bool		WED_StructureLayer::DrawEntityStructure		(bool inCurrent, IGISEntity * ent
 				if (p[i].y_ < bot)  p[i].y_ = bot + 1;
 			}
 
-			glLineStipple(1, 0xF0F0);
+			GUI_LineStipple(1, 0xF0F0);
 			glEnable(GL_LINE_STIPPLE);
 			glBegin(GL_LINE_LOOP);
 				glVertex2v(p, sizeof(p)/sizeof(Point2));
@@ -168,7 +169,7 @@ bool		WED_StructureLayer::DrawEntityStructure		(bool inCurrent, IGISEntity * ent
 			int y1 = intlim((bnds.p1.y() - ter_dem->mSouth) / dem_dy,     0, ter_dem->mHeight);
 			int y2 = intlim((bnds.p2.y() - ter_dem->mSouth) / dem_dy + 1, 0, ter_dem->mHeight);
 
-			glPointSize(3.0);
+			GUI_PointSize(3.0);
 			glBegin(GL_POINTS);
 			Point2 loc;
 			int inc = ter->GetSamplingFactor();
@@ -474,7 +475,7 @@ bool		WED_StructureLayer::DrawEntityStructure		(bool inCurrent, IGISEntity * ent
 							glBegin(GL_LINE_LOOP);
 								glVertex2v(pix.data(), pix.size());
 							glEnd();
-							glLineStipple(1, 0x0f0f);
+							GUI_LineStipple(1, 0x0f0f);
 							glEnable(GL_LINE_STIPPLE);
 						}
 					}
@@ -501,9 +502,9 @@ bool		WED_StructureLayer::DrawEntityStructure		(bool inCurrent, IGISEntity * ent
 							{
 								vector<Point2>	pts;
 								SideToPoints(ps, i, z, pts);
-								glLineWidth(3);
+								GUI_LineWidth(3);
 								glShape2v(GL_LINES, &*pts.begin(), pts.size());
-								glLineWidth(1);
+								GUI_LineWidth(1);
 							}
 							glColor4fv(colorf);
 						}
@@ -512,7 +513,7 @@ bool		WED_StructureLayer::DrawEntityStructure		(bool inCurrent, IGISEntity * ent
 				set<int>		attrs;
 				vector<Point2> pts;
 				int n = ps->GetNumSides();
-				glPointSize(5);
+				GUI_PointSize(5);
 
 				for (int i = 0; i < n; ++i)
 				{
@@ -621,7 +622,7 @@ bool		WED_StructureLayer::DrawEntityStructure		(bool inCurrent, IGISEntity * ent
 						g->SetTexUnits(0);
 					}
 				}
-				glPointSize(1);
+				GUI_PointSize(1);
 				glDisable(GL_LINE_STIPPLE);
 			}
 		}

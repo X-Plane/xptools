@@ -24,6 +24,7 @@
 #include "trackball.h"
 #include "MatrixUtils.h"
 #include "GeoUtils.h"
+#include "GUI_PixelScale.h"
 #if APL
 	#include <OpenGL/glu.h>
 #else
@@ -60,12 +61,12 @@ OE_Zoomer3d::OE_Zoomer3d()
 void		OE_Zoomer3d::SetupMatrices(
 							int				inBounds[4])
 {
-	float	vp[4];
+	double	vp[4] = { 0.0 };
 
 	glPushAttrib(GL_VIEWPORT_BIT);
-	glGetFloatv(GL_VIEWPORT, vp);
+	GUI_GetViewport(vp);
 
-	glViewport(inBounds[0] + vp[0], inBounds[1] + vp[1], inBounds[2] - inBounds[0], inBounds[3] - inBounds[1]);
+	GUI_Viewport(inBounds[0] + vp[0], inBounds[1] + vp[1], inBounds[2] + vp[0], inBounds[3] + vp[1]);
 	glMatrixMode(GL_PROJECTION);
 	glPushMatrix();
 	glLoadIdentity();
@@ -294,7 +295,7 @@ void	OE_Zoomer3d::Map2dTo3d(
 	GLdouble	viewport[4];
 
 	glGetDoublev(GL_MODELVIEW_MATRIX, model_view);
-	glGetDoublev(GL_VIEWPORT, viewport);
+	GUI_GetViewport(viewport);
 	invertMatrix(i_model_view, model_view);
 
   	double	yMax = kCamDist * tan(kFOV * M_PI / 360.0);
