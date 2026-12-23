@@ -3,6 +3,8 @@ import json, os, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 
 URL = os.environ.get("WED_MCP_URL", "http://127.0.0.1:8087/mcp")
 
+alerts = []         # every dialog WED answered by itself during a call(), oldest first
+
 class ToolError(Exception):
     """A tool returned isError; args[0] is the decoded {error, message, ...} object."""
 
@@ -22,6 +24,7 @@ def call(tool, **args):
     for t in texts[1:]:
         if t.startswith("alerts: "):
             data["_alerts"] = json.loads(t[len("alerts: "):])
+            alerts.extend(data["_alerts"])
     if res.get("isError"):
         raise ToolError(data)
     return data
@@ -30,6 +33,8 @@ def launch(wed):
     """Start WED with MCP, on the port in URL, against a throwaway X-Plane folder and prefs file.
     Returns (process, scratch folder)."""
     port = urllib.parse.urlsplit(URL).port
+    if port is None:
+        sys.exit("WED_MCP_URL needs a port, e.g. http://127.0.0.1:8087/mcp; it is " + URL)
     scratch = tempfile.mkdtemp(prefix="wed_mcp_")
     xp = os.path.join(scratch, "xp")
     os.makedirs(os.path.join(xp, "Custom Scenery"))
@@ -39,7 +44,10 @@ def launch(wed):
     for _ in range(60):
         try:
             rpc("ping", timeout=2)
-            return proc, scratch
+            if os.path.realpath(call("get_state")["xsystem_folder"]) == os.path.realpath(xp):
+                return proc, scratch
+            proc.kill()
+            sys.exit("Port %d belongs to another WED, not to the one just started" % port)
         except Exception:
             if proc.poll() is not None:
                 sys.exit("WED exited during startup (port %d in use?)" % port)

@@ -9,13 +9,14 @@ exports.  Works on a copy of the package, in a throwaway X-Plane folder.  Uses a
 DSFTool is looked for next to WED (on a Mac: next to WED.app).
 
 Writes to DIR:
-  steps.json        the document after each step.  A step lists only the objects that differ from the step before.
+  steps.json        the document after each step.  A step lists only the objects that differ from the step before,
+                    and the dialogs WED raised since then ("alerts").  "problems" are what this script found wrong.
                     Objects have labels (n1, n2...) in order of appearance instead of IDs.  "mouse" in an object names
                     the coordinates whose value came from a mouse position.
   earth.wed.xml, apt.dat, dsf.txt, validation.json
   shots/*.png       to look at; never compared
 """
-import argparse, glob, json, os, re, shutil, socket, subprocess, sys, time
+import argparse, collections, glob, json, os, re, shutil, socket, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wed_mcp
 from wed_mcp import ToolError, call, launch, quit
@@ -84,16 +85,29 @@ def latlon(p):
     return {"lat": p[0], "lon": p[1]}
 
 class Recorder:
-    def __init__(self, out):
+    def __init__(self, out, scratch):
         self.out = out
+        self.scratch = scratch
         self.steps = []
         self.labels = {}            # object ID -> label
         self.state = {}             # label -> object, as of the last step
         self.from_mouse = {}        # (label, property) -> values that a mouse step gave it
         self.problems = []
         self.last_click = 0
+        self.label_count = 0
+        self.next_alert = 0         # number of the first dialog not recorded yet
+
+    def without_paths(self, text):
+        """The results get committed to a public repository, and must not depend on the scratch folder."""
+        for path, name in ((self.scratch, "<scratch>"), (os.path.expanduser("~"), "<home>")):
+            for p in (os.path.realpath(path), path):            # on a Mac the first contains the second
+                for p in (p, p.replace("\\", "/")):
+                    if p in text:
+                        text = text.replace(p, name).replace("\\", "/")
+        return text
 
     def problem(self, text):
+        text = self.without_paths(text)
         print("PROBLEM: " + text)
         self.problems.append(text)
 
@@ -109,9 +123,15 @@ class Recorder:
         d = call("dump_document", file_precision=True)
         nodes = self.walk(d["root"], [])
         if reopened:                # IDs may be new; the order isn't
+            count = lambda objects: collections.Counter((o["class"], o["props"].get("hierarchy.name")) for o in objects)
+            before, after = count(self.state.values()), count(nodes)
+            if before != after:
+                self.problem("reopening lost %s and added %s" % (list((before - after).elements()), list((after - before).elements())))
             self.labels = dict(zip((n["id"] for n in nodes), self.order))
         for n in nodes:
-            self.labels.setdefault(n["id"], "n%d" % (len(self.labels) + 1))
+            if n["id"] not in self.labels:
+                self.label_count += 1
+                self.labels[n["id"]] = "n%d" % self.label_count
         self.order = [self.labels[n["id"]] for n in nodes]
         state = {}
         for n in nodes:
@@ -121,6 +141,13 @@ class Recorder:
                 o["sources"] = [self.labels[s] for s in n["sources"]]
             state[self.labels[n["id"]]] = o
         return state, [self.labels[s] for s in d["selection"]]
+
+    def alerts(self, new):
+        """The dialogs in new that aren't recorded yet, without numbers and paths."""
+        new = [a for a in new if a["seq"] >= self.next_alert]
+        if new:
+            self.next_alert = new[-1]["seq"] + 1
+        return [{k: self.without_paths(v) if isinstance(v, str) else v for k, v in a.items() if k != "seq"} for a in new]
 
     def step(self, name, mouse=False, reopened=False):
         """Record the document as it is now.  mouse: the change since the last step came from mouse positions."""
@@ -136,6 +163,7 @@ class Recorder:
                 o["mouse"] = sorted(tags)
         s = {"name": name, "mouse": mouse, "selection": selection,
              "undo": call("get_state")["documents"][0]["undo"][:1],
+             "alerts": self.alerts(call("get_alerts", since=self.next_alert)["alerts"]),
              "removed": sorted(l for l in self.state if l not in state),
              "changed": {l: o for l, o in state.items() if o != self.state.get(l)}}
         if mouse:
@@ -274,9 +302,10 @@ def export(r, package, dsftool):
 
     p = call("export_pack")
     results["export_pack"] = r.labelled(p)
-    # Only the exported files: WED decides "written" by time, to the second, so a save just before can be listed too.
-    for k in ("written", "deleted"):
-        results["export_pack"][k] = sorted(f for f in (f.replace("\\", "/") for f in p[k]) if f.startswith("Earth nav data/"))
+    # Of the written files, only the exported ones: WED decides "written" by time, to the second, so a save just before can be listed too.
+    written, deleted = (sorted(f.replace("\\", "/") for f in p[k]) for k in ("written", "deleted"))
+    results["export_pack"]["written"] = [f for f in written if f.startswith("Earth nav data/")]
+    results["export_pack"]["deleted"] = deleted
     r.write_text("validation.json", json.dumps(results, indent=1, sort_keys=True, ensure_ascii=False) + "\n")
 
     nav = os.path.join(package, "Earth nav data")
@@ -294,11 +323,11 @@ def export(r, package, dsftool):
     r.write_text("dsf.txt", text)
 
 def check_private(r, scratch):
-    """The results get committed to a public repository."""
+    """Last check before the results get committed to a public repository."""
     for name in RESULTS:
         with open(os.path.join(r.out, name), encoding="utf-8") as f:
             text = f.read().replace("\\\\", "/").replace("\\", "/")
-        for path in (scratch, os.path.expanduser("~")):
+        for path in (scratch, os.path.realpath(scratch), os.path.expanduser("~")):
             if path.replace("\\", "/") in text:
                 r.problem("%s contains a path of this machine" % name)
 
@@ -324,9 +353,9 @@ def main():
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             wed_mcp.URL = "http://127.0.0.1:%d/mcp" % s.getsockname()[1]
-    r = Recorder(out)
     started = time.monotonic()
     proc, scratch = launch(wed)
+    r = Recorder(out, scratch)
     try:
         name = "parity_package"
         package = os.path.join(scratch, "xp", "Custom Scenery", name)
@@ -353,11 +382,17 @@ def main():
         r.step("reopen", reopened=True)
         r.shot("4 reopened")
         export(r, package, dsftool)
-        r.write_steps(header)
-        check_private(r, scratch)
+        r.step("export")
         call("close_document", if_dirty="discard")
         if not quit(proc):
             r.problem("WED did not quit")
+        # No document any more, but there may have been dialogs.
+        r.steps.append({"name": "close and quit", "mouse": False, "selection": [], "undo": [], "removed": [], "changed": {},
+                        "alerts": r.alerts(wed_mcp.alerts)})
+        header["problems"] = r.problems             # the list itself, so check_private's are in the second version
+        r.write_steps(header)
+        check_private(r, scratch)
+        r.write_steps(header)
     finally:
         if proc.poll():
             print("PROBLEM: WED died with exit code %d after step %d" % (proc.returncode, len(r.steps)))

@@ -7,12 +7,15 @@ usage: compare_parity.py REF NEW
 Everything must match exactly, except coordinates that a mouse step set: those may differ by up to 1.5 pixels, because
 the size of the map depends on the toolkit.  test_parity.py records which ones they are.  IDs are already replaced by
 labels, or are here.  The <prefs> of earth.wed.xml hold window and splitter positions: differences there are printed
-separately and don't count.
+separately and don't count, except in doc/*, which belongs to the document.  The versions of WED and DSFTool in the files
+count too.  A result in which test_parity.py found a problem never passes.
 """
 import copy, difflib, json, os, re, shutil, subprocess, sys, tempfile
 import xml.etree.ElementTree as ET
 
+RESULTS = ("steps.json", "earth.wed.xml", "apt.dat", "dsf.txt", "validation.json")
 PIXELS = 1.5
+MAX_SCALE_RATIO = 1.3       # between the degrees per pixel of both results; windows of 1903x677 and 1400x900 differ by 1.29
 APT_ROUNDING = 1.1e-8       # apt.dat has 8 decimals
 DSF_ROUNDING = 1.0e-6       # DSF coordinates are 16-bit fractions of a 1/32 degree, read back as 32-bit floats
 
@@ -26,8 +29,12 @@ def axis(key):
 class Result:
     def __init__(self, folder):
         self.folder = folder
+        missing = [n for n in RESULTS if not os.path.isfile(os.path.join(folder, n))]
+        if missing:
+            sys.exit("%s is not a complete result of test_parity.py: no %s" % (folder, ", ".join(missing)))
         d = json.loads(read(folder, "steps.json"))
         self.header = {k: v for k, v in d.items() if k != "steps"}
+        self.problems = self.header.pop("problems", [])
         self.steps = d["steps"]
         self.states = []                # label -> object, after each step
         self.pixel = {"latitude": 0, "longitude": 0}
@@ -83,14 +90,24 @@ class Comparison:
         before = {}
         for i, (a, b) in enumerate(zip(self.ref.steps, self.new.steps)):
             where = 'step %d "%s"' % (i + 1, a["name"])
-            for k in ("mouse", "selection", "undo"):
-                if a[k] != b[k]:
-                    self.report(where, k, a[k], b[k])
+            for k in ("mouse", "selection", "undo", "alerts"):
+                if a.get(k) != b.get(k):
+                    self.report(where, k, a.get(k), b.get(k))
             found = self.objects(self.ref.states[i], self.new.states[i])
             for (label, what), v in found.items():
                 if before.get((label, what)) != v:          # a difference that stays is reported once
                     self.report(where, "%s (%s)" % (label, what), *v)
             before = found
+
+    def scale(self):
+        """The tolerance is in pixels, so a new layout that shows more degrees per pixel would loosen it."""
+        print("tolerance for coordinates set by mouse: %g pixels, %s" %
+              (PIXELS, ", ".join("%.2e degrees %s" % (v, a) for a, v in self.tolerance.items())))
+        for a, b in zip(self.ref.steps, self.new.steps):
+            pa, pb = a.get("degrees_per_pixel", {}), b.get("degrees_per_pixel", {})
+            if set(pa) != set(pb) or any(max(pa[k], pb[k]) > MAX_SCALE_RATIO * min(pa[k], pb[k]) for k in pa):
+                self.report('"%s"' % a["name"], "degrees per pixel differ by more than a factor %g" % MAX_SCALE_RATIO, pa, pb)
+                break
 
     # ---- earth.wed.xml
 
@@ -106,7 +123,11 @@ class Comparison:
             if va is None or vb is None or not (by_mouse and self.close(attribute, number(va), number(vb))):
                 self.report("earth.wed.xml", " ".join(str(x) for x in k), va, vb)
         a, b = (d.prefs for d in docs)
-        prefs = ["  %s: %s -> %s" % (k, show(a.get(k)), show(b.get(k))) for k in sorted(set(a) | set(b)) if a.get(k) != b.get(k)]
+        changed = [k for k in sorted(set(a) | set(b)) if a.get(k) != b.get(k)]
+        for k in changed:
+            if k.startswith("doc/"):
+                self.report("earth.wed.xml <prefs>", k, a.get(k), b.get(k))
+        prefs = ["  %s: %s -> %s" % (k, show(a.get(k)), show(b.get(k))) for k in changed if not k.startswith("doc/")]
         if prefs:
             print("earth.wed.xml <prefs>, for information only:\n" + "\n".join(prefs))
 
@@ -144,14 +165,23 @@ class Comparison:
                     if any(p[3] for p in hits):
                         allowed[i + 2 * lon] = "longitude"
         for i, (ta, tb) in enumerate(zip(a, b)):
-            if ta == tb or (i % 2 and ta.strip() == tb.strip()):        # odd: separators; spaces depend on the number
+            if ta == tb:
                 continue
+            if i % 2:           # a separator: a coordinate that may differ can have another width, and so other spaces
+                if ta.strip() == tb.strip() and (i - 1 in allowed or i + 1 in allowed):
+                    continue
+                return False
             va, vb = number(ta), number(tb)
             if i not in allowed or vb is None or abs(va - vb) > self.tolerance[allowed[i]] + 2 * rounding:
                 return False
         return True
 
     def run(self):
+        for name, r in (("REF", self.ref), ("NEW", self.new)):
+            for p in r.problems:
+                self.count += 1
+                print("%s had a problem: %s" % (name, p))
+        self.scale()
         self.steps()
         self.xml()
         self.text("apt.dat", APT_ROUNDING)
@@ -169,7 +199,8 @@ class Comparison:
 class XmlDocument:
     """earth.wed.xml with the labels of steps.json instead of IDs: values[label, nth element, element.attribute]."""
     def __init__(self, result):
-        root = ET.fromstring(read(result.folder, "earth.wed.xml"))
+        text = read(result.folder, "earth.wed.xml")
+        root = ET.fromstring(text)
         objects = {o.get("id"): o for o in root.find("objects")}
         world = next(i for i, o in objects.items() if o.get("class") == "WED_Group" and o.get("parent_id") == "1")
         order = []
@@ -189,16 +220,23 @@ class XmlDocument:
         if len(order) != len(labels):
             sys.exit("%s: earth.wed.xml and steps.json have different objects" % result.folder)
         self.label = dict(zip(order, labels))
-        for i, o in objects.items():
-            self.label.setdefault(i, o.get("class"))        # the root, the selection and the key objects
+        others = {}
+        for i, o in objects.items():                        # the root, the selection and the key objects
+            if i not in self.label:
+                n = others[o.get("class")] = others.get(o.get("class"), 0) + 1
+                self.label[i] = o.get("class") + (" %d" % n if n > 1 else "")
         self.mouse = {l: o.get("mouse", ()) for l, o in state.items()}
-        self.values = {}
+        self.values = {("file", "", "before <objects>"): text[:text.index("<objects")]}
+        self.add("file", root, "document", ("objects", "prefs"))
         for i, o in objects.items():
             self.add(self.label[i], o, "object")
         self.prefs = {p.get("name"): p.get("value") for p in root.iter("pref")}
 
-    def add(self, label, element, path):
+    def add(self, label, element, path, attributes_only=()):
+        """attributes_only: tags of children whose own children are compared elsewhere."""
         counts = {}
+        if (element.text or "").strip():
+            self.values[label, path, element.tag] = element.text
         for k, v in element.attrib.items():
             if k in ("id", "parent_id"):
                 v = self.label.get(v, "none")
@@ -208,7 +246,7 @@ class XmlDocument:
                 self.values[label, path, "viewers"] = ", ".join(sorted(self.label.get(v.get("id"), "none") for v in e))
                 continue
             n = counts[e.tag] = counts.get(e.tag, 0) + 1
-            self.add(label, e, "%s/%s%d" % (path, e.tag, n))
+            self.add(label, ET.Element(e.tag, e.attrib) if e.tag in attributes_only else e, "%s/%s%d" % (path, e.tag, n))
 
 def positions(state):
     """All points and their bezier handles, as exports write them: those a mouse step set, and the others.
@@ -297,20 +335,119 @@ def self_test(folder):
         ("dsf.txt, mouse-set latitude, 3 pixels", change_text("dsf.txt", obj, 9, 3 * pixel), 1, "dsf.txt"),
         ("dsf.txt, mouse-set latitude, 1 pixel", change_text("dsf.txt", obj, 9, pixel), 0, ""),
     ]
+    hangar = next(o for o in r.states[-1].values() if o["class"] == "WED_FacadePlacement" and not
+                  any(r.states[-1][n].get("mouse") for ring in o["children"] for n in r.states[-1][ring]["children"]))
+    corner = r.states[-1][hangar["children"][0]]["children"][0]
+    cases.append(("dsf.txt, untouched latitude, 5e-7 degrees", change_text("dsf.txt", corner, 9, 5e-7), 1, "dsf.txt"))
+
+    def replace(name, old, new):
+        def change(d):
+            text = read(d, name)
+            assert re.search(old, text), (name, old)
+            with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                f.write(re.sub(old, new, text, count=1))
+        return change
+
+    def edit_steps(edit):
+        def change(d):
+            steps = json.loads(read(d, "steps.json"))
+            edit(steps)
+            with open(os.path.join(d, "steps.json"), "w", encoding="utf-8") as f:
+                json.dump(steps, f)
+        return change
+
+    def scale(factor):
+        def edit(d):
+            for s in d["steps"]:
+                for a in s.get("degrees_per_pixel", {}):
+                    s["degrees_per_pixel"][a] *= factor
+        return edit_steps(edit)
+
+    alert = {"kind": "alert", "text": "self-test", "answer": "ok", "preset": False}
+    lat = "%.8f" % r.states[-1][mouse_node]["props"]["point.latitude"]
+    cases += [
+        ("apt.dat, other spaces in an untouched line", replace("apt.dat", r"(?m)^100 (\S+) 2 0", "100  \\1\t2 0"), 1, "apt.dat"),
+        ("apt.dat, other spaces next to a mouse-set latitude", replace("apt.dat", " " + re.escape(lat), "   " + lat), 0, ""),
+        ("a dialog", edit_steps(lambda d: d["steps"][mouse_step]["alerts"].append(alert)), 1, where[1]),
+        ("a problem while recording", edit_steps(lambda d: d["problems"].append("self-test")), 1, "NEW had a problem"),
+        ("earth.wed.xml, text before <objects>", replace("earth.wed.xml", "written by WED", "written by"), 1, "before <objects>"),
+        ("earth.wed.xml, an attribute of <doc>", replace("earth.wed.xml", "<doc>", '<doc a="1">'), 1, "doc.a"),
+        ("earth.wed.xml, another child of <doc>", replace("earth.wed.xml", "</objects>", '</objects><other a="1"/>'), 1, "other.a"),
+        ("earth.wed.xml, a doc/ pref", replace("earth.wed.xml", '(doc/xml_compatibility" value=)"', '\\1"9'), 1, "doc/xml_compatibility"),
+        ("earth.wed.xml, a window pref", replace("earth.wed.xml", '(window/width" value=)"', '\\1"9'), 0, "window/width"),
+        ("degrees per pixel 1.25 times as large", scale(1.25), 0, ""),
+        ("degrees per pixel 1.4 times as large", scale(1.4), 1, "degrees per pixel differ"),
+        ("validation.json, a deleted file", replace("validation.json", r'"deleted": \[', '"deleted": ["a.txt" '), 1, "deleted"),
+        ("no apt.dat", lambda d: os.remove(os.path.join(d, "apt.dat")), 1, "not a complete result"),
+    ]
     failures = 0
+    for name, ok in recorder_tests():
+        failures += not ok
+        print("%s %s" % ("PASS" if ok else "FAIL", name))
     for name, change, code, expect in cases:
         with tempfile.TemporaryDirectory() as t:
             d = os.path.join(t, "new")
             shutil.copytree(folder, d, ignore=shutil.ignore_patterns("shots"))
             change(d)
-            p = subprocess.run([sys.executable, os.path.abspath(__file__), folder, d], stdout=subprocess.PIPE,
+            p = subprocess.run([sys.executable, os.path.abspath(__file__), folder, d], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                env=dict(os.environ, PYTHONIOENCODING="utf-8"))
             text = p.stdout.decode("utf-8")
         ok = p.returncode == code and expect in text
         failures += not ok
-        print("%s %s: exit %d\n    %s" % ("PASS" if ok else "FAIL", name, p.returncode, "\n    ".join(text.splitlines()[:3])))
+        print("%s %s: exit %d\n    %s" % ("PASS" if ok else "FAIL", name, p.returncode, "\n    ".join([l for l in text.splitlines() if not l.startswith("tolerance")][:3])))
     print("%d failure(s)" % failures)
     return failures
+
+def recorder_tests():
+    """Checks of test_parity.py and wed_mcp.py that need no WED.  Yields (name, passed)."""
+    import contextlib, http.server, io, threading
+    import test_parity, wed_mcp
+    home = os.path.expanduser("~")
+    node = lambda i, *children: {"id": i, "class": "WED_Group", "props": {"hierarchy.name": "g%d" % i}, "children": list(children)}
+    answers = {"get_state": {"documents": [{"undo": []}]}, "get_alerts": {"alerts": [
+        {"seq": 7, "kind": "alert", "text": "Can't write %s and %s" % (os.path.join("SCRATCH", "a", "b"), home), "answer": "ok"}]}}
+    test_parity.call = lambda tool, **args: answers[tool]
+    r = test_parity.Recorder(".", "SCRATCH")
+    with contextlib.redirect_stdout(io.StringIO()):
+        answers["dump_document"] = {"root": node(1, node(2), node(3)), "selection": []}
+        first = r.step("first")
+        second = r.step("second")
+        r.step("reopen", reopened=True)
+        good = not r.problems
+        answers["dump_document"] = {"root": node(1, node(3)), "selection": []}
+        r.step("reopen", reopened=True)
+    yield "dialogs are recorded once, without paths", second["alerts"] == [] and first["alerts"] == [
+        {"kind": "alert", "text": "Can't write <scratch>/a/b and <home>", "answer": "ok"}]
+    yield "an object lost on reopen is a problem", good and len(r.problems) == 1 and "g2" in r.problems[0]
+
+    class OtherWED(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            text = json.dumps({"xsystem_folder": os.path.abspath(os.sep)})
+            body = json.dumps({"result": {"content": [{"type": "text", "text": text}]}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        def log_message(self, *args):
+            pass
+    server = http.server.HTTPServer(("127.0.0.1", 0), OtherWED)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    for name, url, expect in (
+            ("launch() refuses the answer of another WED", "http://127.0.0.1:%d/mcp" % server.server_port, "another WED"),
+            ("launch() wants a port in WED_MCP_URL", "http://127.0.0.1/mcp", "needs a port")):
+        wed_mcp.URL = url
+        with tempfile.TemporaryDirectory() as t:
+            tempfile.tempdir, before = t, tempfile.tempdir
+            try:
+                wed_mcp.launch(sys.executable)      # not WED, but it never gets to matter
+                message = ""
+            except SystemExit as e:
+                message = str(e)
+            finally:
+                tempfile.tempdir = before
+        yield name, expect in message
+    server.shutdown()
 
 if __name__ == "__main__":
     if hasattr(sys.stdout, "reconfigure"):
