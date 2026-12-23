@@ -1,0 +1,838 @@
+// Windows, mouse gestures, keys, closing (src/UI/XWin.qt.cpp). All events go in at Qt's platform interface where that is
+// possible, so that Qt's own handling of modal windows, shortcuts and focus is part of the test.
+
+#include "XWinQtTest.h"
+#include "XQtApp.qt.h"
+#include "XWin.qt.h"
+#include "GUI_Defs.h"
+#include <QtTest>
+#include <QApplication>
+#include <QDir>
+#include <QHelpEvent>
+#include <QMimeData>
+#include <QPointer>
+#include <QScreen>
+#include <QToolTip>
+#include <QWindow>
+
+static const int kStyle = xwin_style_resizable | xwin_style_visible;
+static const QPoint kSpot(100, 100);
+
+// Writes down every callback.
+class TestWin : public XWin {
+public:
+	TestWin(int style = kStyle, int dnd = 1) : XWin(dnd, "TestWin", style, 50, 50, 400, 300) { }
+
+	QStringList				log;			// input
+	QStringList				sys;			// size, activation, drawing: the system decides when these come
+	std::function<void()>	on_down, on_drag, on_up, on_closed, on_timer;
+	bool					close_result = false;
+	int						key_result = 1;
+	int						tip_bounds[4] = { 0, 0, 0, 0 };		// if not empty, there is a tip
+
+	void	Timer(void) override					{ log << "timer"; if (on_timer) on_timer(); }
+	bool	Closed(void) override					{ log << "closed"; if (on_closed) on_closed(); return close_result; }
+	void	Resized(int w, int h) override			{ sys << QString("resized %1 %2").arg(w).arg(h); }
+	void	Update(XContext ctx) override			{ sys << (ctx ? "update" : "update without context"); }
+	void	Activate(int active) override			{ sys << QString("activate %1").arg(active); }
+	void	ClickDown(int x, int y, int b) override
+	{
+		if (!on_down) { log << QString("down %1").arg(b); return; }
+		log << QString("down %1 begin").arg(b);
+		on_down();
+		log << QString("down %1 end").arg(b);
+	}
+	void	ClickUp(int x, int y, int b) override	{ log << QString("up %1").arg(b); up_at = QPoint(x, y); if (on_up) on_up(); }
+	void	ClickDrag(int x, int y, int b) override	{ log << QString("drag %1").arg(b); if (on_drag) on_drag(); }
+	void	ClickMove(int x, int y) override		{ log << "move"; }
+	void	MouseWheel(int x, int y, int d, int a) override		{ log << QString("wheel %1 axis %2").arg(d).arg(a); }
+	void	DragEnter(int x, int y) override		{ log << "drag enter"; }
+	void	DragOver(int x, int y) override			{ log << "drag over"; }
+	void	DragLeave(void) override				{ log << "drag leave"; }
+	void	ReceiveFiles(const vector<string>& files, int x, int y) override
+	{
+		for (auto& f : files) log << QString("file %1 at %2 %3").arg(QString::fromStdString(f)).arg(x).arg(y);
+	}
+	int		KeyPressed(uint32_t ch, long msg, long flags, long p2) override
+	{
+		log << (ch > 32 ? "key " + QString::fromUcs4((const char32_t *) &ch, 1) : QString("key #%1").arg(ch));
+		last_vk = msg;
+		last_flags = flags;
+		return key_result;
+	}
+	int		HandleMenuCmd(xmenu, int) override		{ return 0; }
+	int		CalcHelpTip(int x, int y, int bounds[4], string& msg) override
+	{
+		if (tip_bounds[2] == 0) return 0;
+		for (int n = 0; n < 4; ++n) bounds[n] = tip_bounds[n];
+		msg = "a tip";
+		return 1;
+	}
+
+	QPoint	up_at;
+	long	last_vk = 0, last_flags = 0;
+
+	QWindow *	Window(void)	{ return mImpl->windowHandle(); }
+
+	// On the screen, with the start-up callbacks done and forgotten.
+	bool	Open(void)
+	{
+		if (!QTest::qWaitForWindowExposed(Window())) return false;
+		if (!QTest::qWaitFor([this] { return !sys.filter("resized").isEmpty(); })) return false;
+		QTest::mouseMove(Window(), kSpot);		// else Qt sends a move before the first press
+		QTest::qWait(50);
+		log.clear();
+		sys.clear();
+		return true;
+	}
+	void	Press(Qt::MouseButton b = Qt::LeftButton, Qt::KeyboardModifiers m = Qt::NoModifier, QPoint p = kSpot)
+								{ QTest::mousePress(Window(), b, m, p); }
+	void	Move(QPoint p)		{ QTest::mouseMove(Window(), p); }
+	void	Release(Qt::MouseButton b = Qt::LeftButton, QPoint p = kSpot)
+								{ QTest::mouseRelease(Window(), b, Qt::NoModifier, p); }
+};
+
+// Runs f in the next event loop, usually the nested one that the test starts right after. Not with 0 ms: Qt then runs f
+// before it waits for events, and the processEvents() inside QTest's functions takes away the wake-up of QEventLoop::exit().
+static void	Later(std::function<void()> f) { QTimer::singleShot(1, qApp, f); }
+
+static QStringList	List(std::initializer_list<const char *> l)
+{
+	QStringList r;
+	for (auto s : l) r << s;
+	return r;
+}
+
+#define COMPARE_LOG(LOG, ...)	QCOMPARE((LOG).join(" | "), List(__VA_ARGS__).join(" | "))		// shows both when it fails
+
+class XWinTests : public QObject {
+	Q_OBJECT
+
+	QTimer	mWatchdog;
+
+private Q_SLOTS:
+
+	void initTestCase()
+	{
+		// A nested loop that never ends would hang the whole program. A timer still runs in there.
+		connect(&mWatchdog, &QTimer::timeout, []
+		{
+			fprintf(stderr, "FAIL!  : XWinTests::%s() hangs in a nested event loop\n", QTest::currentTestFunction());
+			fflush(nullptr);
+			_Exit(1);
+		});
+	}
+	void init()		{ mWatchdog.start(20000); }
+	void cleanup()
+	{
+		mWatchdog.stop();
+		XQt_SetCallbacks(XQtCallbacks());
+		QVERIFY(!XWin::IsBusy());
+		QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		QVERIFY(QTest::qWaitFor([]
+		{
+			for (QWidget * w : QApplication::topLevelWidgets())
+				if (dynamic_cast<XWinQtImpl *>(w)) return false;
+			return true;
+		}));
+	}
+
+	//-------------------------------------------------------------------------------------------------- construction and size
+
+	void noCallbacksDuringConstruction()
+	{
+		TestWin w;
+		QCOMPARE(w.log + w.sys, QStringList());
+		int x = 0, y = 0;
+		w.GetBounds(&x, &y);
+		QCOMPARE(QPoint(x, y), QPoint(400, 300));
+		QVERIFY(w.GetVisible());
+		QTRY_VERIFY(w.sys.contains("activate 1"));
+		QVERIFY(w.sys.contains("resized 400 300"));
+		QTRY_VERIFY(w.sys.contains("update"));
+		QCOMPARE(w.sys.filter("resized").size(), 1);
+	}
+
+	void resizeReportsAtOnce()
+	{
+		struct ResizingWin : public TestWin {
+			ResizingWin() { Resize(500, 350); in_ctor = sys; }
+			QStringList in_ctor;
+		} w;
+		QCOMPARE(w.in_ctor, List({ "resized 500 350" }));
+		QVERIFY(w.Open());
+		w.Resize(450, 320);
+		COMPARE_LOG(w.sys.filter("resized"), { "resized 450 320" });
+		int x = 0, y = 0;
+		w.GetBounds(&x, &y);
+		QCOMPARE(QPoint(x, y), QPoint(450, 320));
+		QTest::qWait(100);
+		QCOMPARE(w.sys.filter("resized").size(), 1);			// the system agrees
+		QCOMPARE(w.mImpl->content->size(), QSize(450, 320));
+	}
+
+	void hiddenWindow()
+	{
+		TestWin w(xwin_style_resizable);
+		QVERIFY(!w.GetVisible());
+		QTRY_VERIFY(w.sys.contains("resized 400 300"));
+		w.Resize(300, 200);
+		w.SetVisible(true);
+		QVERIFY(w.GetVisible());
+		QVERIFY(QTest::qWaitForWindowExposed(w.Window()));
+		QCOMPARE(w.mImpl->content->size(), QSize(300, 200));
+		QCOMPARE(w.sys.filter("resized").last(), QString("resized 300 200"));
+		w.SetVisible(false);
+		QVERIFY(!w.GetVisible());
+		QVERIFY(!w.log.contains("closed"));
+	}
+
+	void fullscreenStyleIsMaximised()
+	{
+		TestWin w(kStyle | xwin_style_fullscreen);
+		QVERIFY(QTest::qWaitForWindowExposed(w.Window()));
+		int x = 0, y = 0;
+		QTRY_VERIFY((w.GetBounds(&x, &y), x > 1000));
+		QVERIFY(w.mImpl->isMaximized());
+		QCOMPARE(w.sys.filter("resized").last(), QString("resized %1 %2").arg(x).arg(y));
+
+		struct SavedSizeWin : public TestWin {			// a document with a saved window size
+			SavedSizeWin() : TestWin(kStyle | xwin_style_fullscreen) { Resize(500, 350); }
+		} saved;
+		QVERIFY(QTest::qWaitForWindowExposed(saved.Window()));
+		QTest::qWait(300);
+		saved.GetBounds(&x, &y);
+		QCOMPARE(QPoint(x, y), QPoint(500, 350));
+		QVERIFY(!saved.mImpl->isMaximized());
+
+		w.Resize(500, 350);
+		QTest::qWait(300);
+		w.GetBounds(&x, &y);
+		QCOMPARE(QPoint(x, y), QPoint(500, 350));
+		QVERIFY(!w.mImpl->isMaximized());
+		QVERIFY(w.GetVisible());
+	}
+
+	void fixedSizeWindow()
+	{
+		TestWin w(xwin_style_movable | xwin_style_visible);
+		QVERIFY(w.Open());
+		QCOMPARE(w.mImpl->minimumSize(), QSize(400, 300));
+		QCOMPARE(w.mImpl->maximumSize(), QSize(400, 300));
+		w.Resize(300, 200);
+		QTest::qWait(50);
+		QCOMPARE(w.mImpl->content->size(), QSize(300, 200));
+	}
+
+	void position()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		QCOMPARE(w.HasKnownPosition(), !QGuiApplication::platformName().startsWith("wayland"));
+		int desk[4];
+		w.GetDesktop(desk);
+		QVERIFY(desk[2] - desk[0] >= QGuiApplication::primaryScreen()->geometry().width());
+		QVERIFY(desk[3] - desk[1] >= QGuiApplication::primaryScreen()->geometry().height());
+		if (!w.HasKnownPosition()) return;
+		int x = 0, y = 0;
+		w.MoveTo(200, 500);
+		QTest::qWait(200);
+		w.GetWindowLoc(&x, &y);
+		QCOMPARE(QPoint(x, y), QPoint(200, 500));
+	}
+
+	void titleAndUnsavedMark()
+	{
+		TestWin w;
+		w.SetTitle("a [*] b");
+		QCOMPARE(w.mImpl->windowTitle(), QString("a [*][*] b[*]"));
+		w.SetFilePath("/tmp/\xC3\xBC.xml", true);
+		QVERIFY(w.mImpl->isWindowModified());
+		w.SetFilePath(NULL, false);
+		QVERIFY(!w.mImpl->isWindowModified());
+		QCOMPARE(w.mImpl->windowFilePath(), QString::fromUtf8("/tmp/\xC3\xBC.xml"));
+	}
+
+	//-------------------------------------------------------------------------------------------------- gestures
+
+	void dragClickWithoutButton()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		QVERIFY(!w.TrackDragClick(100, 100, 0));
+		int result = -1;
+		w.on_down = [&] { result = w.TrackDragClick(100, 100, 0); };
+		w.ClickDown(100, 100, 0);			// as MCP does
+		QCOMPARE(result, 0);
+		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end" });		// and no fake up: MCP sends its own
+	}
+
+	void clickIsBalanced()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		w.Press();
+		QVERIFY(XWin::IsBusy());
+		w.Move(QPoint(120, 110));
+		w.Release(Qt::LeftButton, QPoint(120, 110));
+		COMPARE_LOG(w.log, { "down 0", "drag 0", "up 0" });
+		QCOMPARE(w.up_at, QPoint(120, 110));
+		QVERIFY(!XWin::IsBusy());
+		int x = 0, y = 0;
+		w.GetMouseLoc(&x, &y);
+		QCOMPARE(QPoint(x, y), QPoint(120, 110));
+
+		w.Move(kSpot);
+		w.log.clear();
+		QTest::mouseDClick(w.Window(), Qt::LeftButton, Qt::NoModifier, kSpot, 10);
+		COMPARE_LOG(w.log, { "down 0", "up 0", "down 0", "up 0" });
+
+		w.log.clear();
+		w.Press(Qt::RightButton);
+		w.Release(Qt::RightButton);
+		w.Press(Qt::MiddleButton);
+		w.Release(Qt::MiddleButton);
+		COMPARE_LOG(w.log, { "down 1", "up 1", "down 2", "up 2" });
+	}
+
+	void releaseInNestedLoopComesAfterDown()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		int result = -1;
+		w.on_down = [&] { Later([&] { w.Release(); }); result = w.TrackDragClick(100, 100, 0); };
+		w.Press();
+		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0" });
+		QCOMPARE(result, 0);
+	}
+
+	void secondLoopAfterReleaseEndsAtOnce()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		int second = -1;
+		w.on_down = [&]
+		{
+			Later([&] { w.Release(); });
+			w.TrackDragClick(100, 100, 0);
+			second = w.TrackDragClick(100, 100, 0);
+		};
+		w.Press();
+		QCOMPARE(second, 0);
+		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0" });
+	}
+
+	void dragClickThreshold()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		int result = -1, near_ended_it = -1;
+		int far = QApplication::startDragDistance() + 1;
+		w.on_down = [&]
+		{
+			bool returned = false;
+			Later([&]
+			{
+				w.Move(kSpot + QPoint(far - 1, 0));
+				QTimer::singleShot(50, qApp, [&] { near_ended_it = returned; w.Move(kSpot + QPoint(far, 0)); });
+			});
+			result = w.TrackDragClick(100, 100, 0);
+			returned = true;
+		};
+		w.Press();
+		QCOMPARE(result, 1);
+		QCOMPARE(near_ended_it, 0);
+		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end" });
+		w.Release();
+		w.log.removeAll("drag 0");
+		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0" });
+	}
+
+	void escapeEndsDragClick()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		int result = -1;
+		w.on_down = [&] { Later([&] { QTest::keyClick(w.Window(), Qt::Key_Escape); }); result = w.TrackDragClick(100, 100, 0); };
+		w.Press();
+		QCOMPARE(result, 0);
+		w.log.removeAll("key #27");
+		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0" });
+		w.Release();
+		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0" });
+	}
+
+	void focusLossEndsDragClick()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		int result = -1;
+		w.on_down = [&]
+		{
+			Later([&] { QEvent e(QEvent::WindowDeactivate); QCoreApplication::sendEvent(w.mImpl, &e); });
+			result = w.TrackDragClick(100, 100, 0);
+		};
+		w.Press();
+		QCOMPARE(result, 0);
+		w.Release();
+		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0" });
+	}
+
+	void inputInNestedLoopIsSwallowed()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		w.on_down = [&]
+		{
+			Later([&]
+			{
+				QTest::keyClick(w.Window(), Qt::Key_A);
+				QTest::keyClick(w.Window(), Qt::Key_Shift);
+				QTest::wheelEvent(w.Window(), kSpot, QPoint(0, 120));
+				w.Move(kSpot + QPoint(1, 0));
+				w.Release();
+			});
+			w.TrackDragClick(100, 100, 0);
+		};
+		w.Press();
+		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0" });
+	}
+
+	void secondButtonIgnored()
+	{
+		TestWin w, other;
+		QVERIFY(w.Open());
+		QVERIFY(other.Open());
+		w.log.clear();
+		w.Press();
+		w.log.clear();
+		w.Press(Qt::RightButton);
+		w.Release(Qt::RightButton);
+		other.log.clear();
+		other.Press(Qt::RightButton);		// all windows share one gesture
+		other.Release(Qt::RightButton);
+		w.log.removeAll("drag 0");			// Qt may send a move before a press
+		COMPARE_LOG(w.log, {});
+		other.log.removeAll("move");
+		COMPARE_LOG(other.log, {});
+		w.Release();
+		w.log.removeAll("drag 0");
+		COMPARE_LOG(w.log, { "up 0" });
+	}
+
+	void unmappedButtonIgnored()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		w.Press(Qt::BackButton);
+		w.Release(Qt::BackButton);
+		COMPARE_LOG(w.log, {});
+	}
+
+#if APL
+	void macControlClickIsRight()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		w.Press(Qt::LeftButton, Qt::MetaModifier);
+		w.Release();						// Control was let go first
+		COMPARE_LOG(w.log, { "down 1", "up 1" });
+	}
+#endif
+
+	void lostGrabEndsGesture()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		w.Press();
+		w.Move(QPoint(130, 120));
+		{
+			TestWin modal(kStyle | xwin_style_modal);		// say, an alert from a timer: the release goes nowhere
+			QTRY_COMPARE(w.log.filter("up"), List({ "up 0" }));
+			QCOMPARE(w.up_at, QPoint(130, 120));
+		}
+		w.Release();
+		COMPARE_LOG(w.log.filter("up"), { "up 0" });
+	}
+
+	void timerRunsDuringGesture()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		w.on_timer = [&] { if (w.log.count("timer") == 3) w.Release(); };
+		w.on_down = [&] { w.TrackDragClick(100, 100, 0); };
+		w.SetTimerInterval(0.01);
+		w.Press();
+		QVERIFY(w.log.count("timer") >= 3);
+		w.SetTimerInterval(0);
+		w.log.clear();
+		QTest::qWait(60);
+		COMPARE_LOG(w.log, {});
+	}
+
+	//-------------------------------------------------------------------------------------------------- closing
+
+	void closeWaitsForGesture()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		w.on_down = [&]
+		{
+			Later([&] { w.Window()->close(); w.Release(); });
+			w.TrackDragClick(100, 100, 0);
+		};
+		w.Press();
+		QTRY_VERIFY(w.log.contains("closed"));
+		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0", "closed" });
+
+		w.log.clear();						// also in a plain drag, and for another window
+		w.on_down = nullptr;
+		TestWin other;
+		QVERIFY(other.Open());
+		w.log.clear();
+		w.Press();
+		other.Window()->close();
+		QTest::qWait(50);
+		QVERIFY(!other.log.contains("closed"));
+		w.Release();
+		QTRY_COMPARE(other.log.count("closed"), 1);
+
+#if IBM
+		w.log.clear();						// Alt+F4 and the title bar send this, and Qt has no event for it now
+		w.on_down = [&]
+		{
+			Later([&]
+			{
+				PostMessageW((HWND) w.mImpl->winId(), WM_SYSCOMMAND, SC_CLOSE, 0);
+				QTimer::singleShot(50, qApp, [&] { w.Release(); });
+			});
+			w.TrackDragClick(100, 100, 0);
+		};
+		w.Press();
+		QTRY_VERIFY(w.log.contains("closed"));
+		QTest::qWait(50);
+		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0", "closed" });
+#endif
+	}
+
+	void closeWaitsForClickUp()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		bool too_soon = false;
+		w.on_up = [&]						// a button that shows an alert when it is released
+		{
+			w.Window()->close();
+			QTest::qWait(30);
+			too_soon = w.log.contains("closed");
+		};
+		w.Press();
+		w.Release();
+		QTRY_VERIFY(w.log.contains("closed"));
+		QVERIFY(!too_soon);
+	}
+
+	void quitEventWaitsForGesture()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		XQtCallbacks cb;
+		cb.try_quit = [&] { w.log << "try_quit"; };
+		XQt_SetCallbacks(cb);
+		bool accepted = true;
+		w.on_down = [&]
+		{
+			Later([&]
+			{
+				QEvent e(QEvent::Quit);
+				QCoreApplication::sendEvent(qApp, &e);
+				accepted = e.isAccepted();
+				w.Release();
+			});
+			w.TrackDragClick(100, 100, 0);
+		};
+		w.Press();
+		QTRY_VERIFY(w.log.contains("try_quit"));
+		QTest::qWait(50);
+		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0", "try_quit" });
+		QVERIFY(!accepted);					// or the Mac would quit at once
+	}
+
+	void deleteThisInsideClosed()
+	{
+		struct Doomed : public TestWin {
+			bool Closed(void) override { delete this; return false; }
+		};
+		Doomed * w = new Doomed;
+		QVERIFY(w->Open());
+		QPointer<QObject> host(w->mImpl);
+		w->Window()->close();
+		QTRY_VERIFY(host.isNull());
+
+		w = new Doomed;						// after a wait for a gesture
+		QVERIFY(w->Open());
+		host = w->mImpl;
+		w->Press();
+		w->Window()->close();
+		w->Release();
+		QTRY_VERIFY(host.isNull());
+	}
+
+	void deleteThisInsideOtherCallbacks_data()
+	{
+		QTest::addColumn<QString>("where");
+		for (const char * s : { "down", "drag", "up", "move", "key", "key wheel", "wheel", "resized", "timer", "files" })
+			QTest::newRow(s) << s;
+	}
+	void deleteThisInsideOtherCallbacks()
+	{
+		QFETCH(QString, where);
+		struct Doomed : public TestWin {
+			QString where;
+			bool Die(const char * s)						{ if (where != s) return false; delete this; return true; }
+			void ClickDown(int, int, int) override			{ Die("down"); }
+			void ClickDrag(int, int, int) override			{ Die("drag"); }
+			void ClickUp(int, int, int) override			{ Die("up"); }
+			void ClickMove(int, int) override				{ Die("move"); }
+			int  KeyPressed(uint32_t, long, long, long) override		{ Die("key"); return 0; }
+			void MouseWheel(int, int, int, int a) override	{ if (!Die("wheel")) Die("key wheel"); }
+			void Resized(int w, int h) override				{ if (!Die("resized")) TestWin::Resized(w, h); }
+			void Timer(void) override						{ Die("timer"); }
+			void ReceiveFiles(const vector<string>&, int, int) override	{ Die("files"); }
+		};
+		Doomed * w = new Doomed;
+		QVERIFY(w->Open());
+		w->where = where;
+		QPointer<XWinQtImpl> host(w->mImpl);
+		QPointer<QWindow> win(w->Window());
+		if (where == "down" || where == "drag" || where == "up")
+		{
+			QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, kSpot);
+			if (win) QTest::mouseMove(win, kSpot + QPoint(20, 0));
+			if (win) QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, kSpot);
+			else	 QTestPrivate::qtestMouseButtons = Qt::NoButton;
+		}
+		else if (where == "move")			QTest::mouseMove(win, kSpot + QPoint(7, 7));
+		else if (where == "wheel")			QTest::wheelEvent(win, kSpot, QPoint(120, 120));
+		else if (where == "resized")		host->resize(350, 250);
+		else if (where == "timer")			w->SetTimerInterval(0.01);
+		else if (where == "files")			DropFile(w, "/tmp/x");
+		else
+			for (int n = 0; n < 2; ++n)
+			{
+				QInputMethodEvent e;
+				e.setCommitString("==");
+				if (host) QCoreApplication::sendEvent(host->content, &e);
+			}
+		bool died = QTest::qWaitFor([&] { return host.isNull(); }, 2000);
+		if (!died) delete w;
+		QVERIFY(died);
+	}
+
+	void closedFalseKeepsWindow()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		w.Window()->close();
+		QTRY_VERIFY(w.log.contains("closed"));
+		QTest::qWait(50);
+		QVERIFY(w.GetVisible());
+		QCOMPARE(w.log.count("closed"), 1);
+
+		w.close_result = true;
+		w.Window()->close();
+		QTRY_VERIFY(!w.GetVisible());
+	}
+
+	//-------------------------------------------------------------------------------------------------- wheel and keys
+
+	void wheelAccumulates()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		for (int n = 0; n < 7; ++n) QTest::wheelEvent(w.Window(), kSpot, QPoint(0, 15));
+		COMPARE_LOG(w.log, {});
+		QTest::wheelEvent(w.Window(), kSpot, QPoint(0, 15));
+		COMPARE_LOG(w.log, { "wheel 1 axis 0" });
+		QTest::wheelEvent(w.Window(), kSpot, QPoint(120, 0));
+		COMPARE_LOG(w.log, { "wheel 1 axis 0", "wheel 1 axis 1" });
+		QTest::wheelEvent(w.Window(), kSpot, QPoint(0, -240));
+		COMPARE_LOG(w.log, { "wheel 1 axis 0", "wheel 1 axis 1", "wheel -2 axis 0" });
+	}
+
+	void modifierSendsMove()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		QTest::keyPress(w.Window(), Qt::Key_Shift);
+		COMPARE_LOG(w.log, { "move" });
+		QTest::keyRelease(w.Window(), Qt::Key_Shift);
+		COMPARE_LOG(w.log, { "move", "move" });
+		w.Press();
+		w.log.clear();
+		QTest::keyPress(w.Window(), Qt::Key_Shift);
+		COMPARE_LOG(w.log, { "drag 0" });
+		QTest::keyRelease(w.Window(), Qt::Key_Shift);
+		w.Release();
+	}
+
+	void unhandledEqualsIsWheel()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		QTest::keyClick(w.Window(), '=');
+		COMPARE_LOG(w.log, { "key =" });			// handled
+		w.key_result = 0;
+		w.log.clear();
+		QTest::keyClick(w.Window(), '=');
+		QTest::keyClick(w.Window(), '-');
+		QTest::keyClick(w.Window(), 'a');
+		COMPARE_LOG(w.log, { "key =", "wheel 1 axis 0", "key -", "wheel -1 axis 0", "key a" });
+	}
+
+	void keyUpNotDelivered()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		QTest::keyPress(w.Window(), 'a');
+		QVERIFY(XWin::IsKeyDown(GUI_VK_A));
+		QTest::keyRelease(w.Window(), 'a');
+		QVERIFY(!XWin::IsKeyDown(GUI_VK_A));
+		COMPARE_LOG(w.log, { "key a" });
+		QCOMPARE(w.last_vk, long(GUI_VK_A));
+		QCOMPARE(w.last_flags, long(gui_DownFlag));
+		w.log.clear();
+		QTest::keyClick(w.Window(), Qt::Key_Tab);	// Qt would move its own focus
+		COMPARE_LOG(w.log, { "key #9" });
+	}
+
+	void inputMethodCommit()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		QVERIFY(w.mImpl->content->testAttribute(Qt::WA_InputMethodEnabled));
+		QCOMPARE(QGuiApplication::focusObject(), w.mImpl->content);		// where input methods send their text
+		QInputMethodEvent composing("e", {});
+		QCoreApplication::sendEvent(w.mImpl->content, &composing);
+		COMPARE_LOG(w.log, {});
+		QInputMethodEvent e;
+		e.setCommitString(QString::fromUtf8("\xC3\xA9\xE6\xBC\xA2"));
+		QCoreApplication::sendEvent(w.mImpl->content, &e);
+		COMPARE_LOG(w.log, { "key \xC3\xA9", "key \xE6\xBC\xA2" });
+	}
+
+	//-------------------------------------------------------------------------------------------------- the rest
+
+	void modalReturnsAtOnce()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		{
+			TestWin modal(kStyle | xwin_style_modal);
+			COMPARE_LOG(modal.log, {});
+			QVERIFY(modal.Open());
+			w.log.clear();
+			w.Press();
+			w.Release();
+			COMPARE_LOG(w.log, {});
+			modal.Press();
+			modal.Release();
+			modal.log.removeAll("move");
+			COMPARE_LOG(modal.log, { "down 0", "up 0" });
+		}
+		QTest::qWait(50);
+		w.log.clear();
+		w.Press();
+		w.Release();
+		w.log.removeAll("move");
+		COMPARE_LOG(w.log, { "down 0", "up 0" });
+	}
+
+	void updateNowPaintsNow()
+	{
+		TestWin w;
+		w.UpdateNow();						// before any event loop has run, as the start window does
+		QVERIFY(w.sys.contains("update"));
+		QTest::qWait(50);
+		w.sys.clear();
+		w.UpdateNow();
+		QVERIFY(w.sys.contains("update"));
+
+		QTest::qWait(50);
+		w.sys.clear();
+		w.ForceRefresh();
+		QCOMPARE(w.sys, QStringList());		// later
+		QTRY_COMPARE(w.sys, List({ "update" }));
+	}
+
+	void DropFile(TestWin * w, const QString& path)
+	{
+		QMimeData data;
+		data.setUrls({ QUrl::fromLocalFile(path) });
+		QPointer<QWidget> content(w->mImpl->content);
+		QDragEnterEvent enter(QPointF(kSpot), Qt::CopyAction | Qt::MoveAction, &data, Qt::LeftButton, Qt::NoModifier);
+		QCoreApplication::sendEvent(content, &enter);
+		QVERIFY(enter.isAccepted());
+		QDropEvent drop(kSpot, Qt::CopyAction | Qt::MoveAction, &data, Qt::LeftButton, Qt::NoModifier);
+		QCoreApplication::sendEvent(content, &drop);
+		QVERIFY(drop.isAccepted());
+		QCOMPARE(drop.dropAction(), Qt::CopyAction);
+	}
+
+	void filesDropped()
+	{
+		QString path = QDir::tempPath() + QString::fromUtf8("/\xC3\xBC \xE6\xBC\xA2.obj");
+		{
+			TestWin w;
+			QVERIFY(w.Open());
+			DropFile(&w, path);
+			QCOMPARE(w.log, QStringList({ "drag enter", "file " + QDir::toNativeSeparators(path) + " at 100 100" }));
+
+			QMimeData text;
+			text.setText("not a file");
+			QDragEnterEvent enter(QPointF(kSpot), Qt::CopyAction, &text, Qt::LeftButton, Qt::NoModifier);
+			QCoreApplication::sendEvent(w.mImpl->content, &enter);
+			QVERIFY(!enter.isAccepted());
+		}
+		TestWin no_files(kStyle, 0);
+		QVERIFY(no_files.Open());
+		QMimeData data;
+		data.setUrls({ QUrl::fromLocalFile(path) });
+		QDropEvent drop(kSpot, Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+		QCoreApplication::sendEvent(no_files.mImpl->content, &drop);
+		COMPARE_LOG(no_files.log, {});
+	}
+
+	void helpTip()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		QHelpEvent e(QEvent::ToolTip, kSpot, w.mImpl->mapToGlobal(kSpot));
+		QCoreApplication::sendEvent(w.mImpl->content, &e);
+		QVERIFY(!QToolTip::isVisible());
+		int b[4] = { 80, 80, 140, 120 };
+		std::copy(b, b + 4, w.tip_bounds);
+		QCoreApplication::sendEvent(w.mImpl->content, &e);
+		QVERIFY(QToolTip::isVisible());
+		QCOMPARE(QToolTip::text(), QString("a tip"));
+		w.Move(QPoint(135, 115));
+		QTest::qWait(400);
+		QVERIFY(QToolTip::isVisible());
+		w.Move(QPoint(150, 115));
+		QTRY_VERIFY(!QToolTip::isVisible());
+	}
+
+	void cursorShape()
+	{
+		TestWin w;
+		w.SetCursorShape(gui_Cursor_Resize_H);
+		QCOMPARE(w.mImpl->content->cursor().shape(), Qt::SizeHorCursor);
+		w.SetCursorShape(gui_Cursor_Resize_V);
+		QCOMPARE(w.mImpl->content->cursor().shape(), Qt::SizeVerCursor);
+		w.SetCursorShape(gui_Cursor_Arrow);
+		QCOMPARE(w.mImpl->content->cursor().shape(), Qt::ArrowCursor);
+	}
+};
+
+REGISTER_QT_TEST(XWinTests)
+#include "test_xwin.moc"
