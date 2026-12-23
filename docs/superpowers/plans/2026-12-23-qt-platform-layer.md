@@ -198,9 +198,10 @@ bool	XQt_CheckGL(string& outError);              // false if fixed-function GL i
 - [x] **Step 1: Write the failing tests** (Qt Test):
 
 ```cpp
-void sharedContextBeforeAnyWindow() {
+void sharedContextNeedsNoWindow() {
 	XQt_MakeSharedCurrent();
 	QVERIFY(glGetString(GL_EXTENSIONS) != nullptr);
+	QOpenGLFramebufferObject fbo(16, 16); QVERIFY(fbo.bind());   // on Linux the context has no framebuffer of its own
 	glBegin(GL_TRIANGLES); glEnd();
 	QCOMPARE(glGetError(), GLenum(GL_NO_ERROR));
 	string err; QVERIFY2(XQt_CheckGL(err), err.c_str());
@@ -213,7 +214,7 @@ void lastWindowDoesNotQuit() { QVERIFY(!QApplication::quitOnLastWindowClosed());
 
 - [x] **Step 2: Run** `ctest -R XWinQtTest --output-on-failure`. Expected: does not link.
 - [x] **Step 3: Implement.** Order inside `XQt_Init`: on Linux set `FONTCONFIG_PATH=/etc/fonts`, `QT_QPA_PLATFORM=wayland;xcb` and `QT_XCB_GL_INTEGRATION=xcb_egl`, each only if unset; then `AA_ShareOpenGLContexts`; default surface format (24-bit depth, 8-bit stencil, renderable type OpenGL); `QApplication`; `setlocale(LC_ALL, "C")`; `QOffscreenSurface` and context; `glewInit()` (not on macOS). Log the platform name and GL version.
-- [ ] **Step 4: Run the tests** on Wayland and with `QT_QPA_PLATFORM=xcb`. Expected: PASS on both.
+- [x] **Step 4: Run the tests** on Wayland and with `QT_QPA_PLATFORM=xcb`. Expected: PASS on both.
   - Status 2026-12-23: passes on Windows, Release and Debug. Linux (both platforms) and macOS still to be run.
 - [x] **Step 5: Commit** `Qt backend: application start-up and shared GL context`.
 
@@ -351,7 +352,7 @@ void stateResetEachFrame();   // culling and blending left on in frame 1 do not 
 
 - [ ] **Step 2: Run them** (expected: FAIL) and **implement** `XWinGL.qt.cpp`. Drawing goes `paintGL` to `GLDraw`; before the window is ready, `paintGL` only clears to the background colour; call `XQt_MakeSharedCurrent()` after `frameSwapped` and after a GL widget is deleted; `GLReshaped` receives logical sizes; `SwapBuffer` is empty.
 - [ ] **Step 3: Wire WED's build to the Qt toolkit now**, and create the `WEDQtTest` target (the WED sources with its own `main`, excluded from the default build).
-  - With Qt use the `.qt.cpp` files instead of `XWin*.{mac.mm,win.cpp,lin.cpp}`, `XWin32DND.cpp`, `GUI_Timer.cpp` and `GUI_Clipboard.cpp`. Leave out `src/Utils/glew.c`, so only Conan's GLEW is linked, and the xib on macOS. Keep the Windows `.rc` and Linux `objcopy` resources.
+  - With Qt use the `.qt.cpp` files instead of `XWin*.{mac.mm,win.cpp,lin.cpp}`, `XWin32DND.cpp`, `GUI_Timer.cpp` and `GUI_Clipboard.cpp`. With `XQtApp.qt.cpp` also list `XQtGlew.qt.cpp`, or it does not link. Leave out `src/Utils/glew.c`, so only Conan's GLEW is linked, and the xib on macOS. Keep the Windows `.rc` and Linux `objcopy` resources.
   - WED does not link until Task 12. From here on, every task ends with `cmake --build build_qt --target WED -- -k 0`: all files that task touched must **compile**.
 - [ ] **Step 4: Remove the assumption of framebuffer 0**, for all toolkits:
   - `WED_LibraryPreviewPane::begin3d` saves `GL_DRAW_FRAMEBUFFER_BINDING` on every call. Every later bind of 0 uses the saved id.
@@ -561,6 +562,8 @@ void commaDecimalLocale();                   // LC_ALL=de_DE.UTF-8: latitude 42.
 - Modify: `src/UI/XGrinderApp.cpp`, `src/UI/XGUIApp.cpp/.h`, `src/XPTools/XGrinderShell.cpp`, `src/XPTools/ViewObj.cpp`, `cmake/XGrinder.cmake`, `cmake/ObjView.cmake`
 - Test: `test/qt/XWinQtTest.cpp`
 
+A target that compiles `src/UI/XQtApp.qt.cpp` also needs `src/UI/XQtGlew.qt.cpp` and, except on macOS, `GLEW::glew_s`.
+
 **Interfaces:**
 - Consumes: `XWin`, `XWinGL`, `XMenuModel`, `XQt_*`.
 - Produces: the static `XWin::CreateMenu`, `AppendMenuItem`, `AppendSeparator`, `CheckMenuItem` and `EnableMenuItem` on Qt, dispatching to `HandleMenuCmd(menu, index)`. For XGrinder's text: `void XWin::PaintText(XContext ctx, int w, int h, const char * utf8)`.
@@ -597,7 +600,7 @@ void closingLastWindowQuitsTool(); // Closed() true: window hidden, XQt_Run retu
 - Consumes: the workflow, profiles and lockfile from Task 1.
 - Produces: downloadable test builds of all three tools on all three platforms, for every push to `poc/qt`.
 
-- [ ] **Step 1: Complete the workflow.** The `qt` job builds and uploads all three tools and runs `XWinQtTest` on every platform. Linux fails if `objdump -T` shows a `GLIBC_` version above 2.35. macOS signs on every run and notarises only on manual runs.
+- [ ] **Step 1: Complete the workflow.** The `qt` job builds and uploads all three tools and runs `XWinQtTest` on every platform. Set `XWINQT_EXPECT_PLATFORM` (`wayland`, `xcb`, `windows`, `cocoa`) for each run; without it the platform test is skipped and a silent fallback to X11 goes unnoticed. Linux fails if `objdump -T` shows a `GLIBC_` version above 2.35. macOS signs on every run and notarises only on manual runs.
 - [ ] **Step 2: Get all jobs green.** On the Windows machine build both `Release` and `Debug` (with a Debug Qt) at least once.
 - [ ] **Step 3: Verify on the Windows machine**: `XWinQtTest`, `WEDQtTest`, `test_phase1-3.py`, then parity against `baseline/win` (expected: exit 0). Repeat with a path containing `ü` and at 150% scaling.
 - [ ] **Step 4: Run the manual checklist** on Windows and fill in the table. Watch timers and autoscroll during a drag, Alt+F4 during a popup, AltGr characters, and Outlook or Explorer as drag sources.

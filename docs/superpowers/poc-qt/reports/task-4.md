@@ -74,3 +74,43 @@ repairs both. Task 7 has to call it after the deletion; after a frame it is a pr
   the events themselves.
 - `XQt_CheckGL` with Microsoft's OpenGL 1.1.
 - CI does not build `XWinQtTest` yet (Task 15).
+
+## Fix round 1
+
+Where this differs from the text above, this counts.
+
+- **`XQt_CheckGL` refused a working Linux driver** (found on Wayland and X11): the offscreen surface has no framebuffer there, so
+  drawing gives GL error 1286. The probe now binds a 16x16 framebuffer object and restores the old binding, also when it
+  fails. The probe is still an empty `glBegin`/`glEnd`, so that an odd pixel cannot stop WED from starting.
+- **`sharedContextNeedsNoWindow`** (was `sharedContextBeforeAnyWindow`) draws a triangle into a framebuffer object and reads it
+  back. It checks that the context's surface is offscreen, not that no window exists, so the order of the test classes no
+  longer matters. **`checkGLPassesAndCleansUp`** is new.
+- **`platformIsAsExpected`** compares Qt's platform with `XWINQT_EXPECT_PLATFORM`, and is skipped if that is not set.
+- **GLEW is started in its own file, `src/UI/XQtGlew.qt.cpp`**, because of GCC's warnings. Every target with `XQtApp.qt.cpp`
+  needs it (noted in Tasks 7 and 13 of the plan). Neither file includes both GLEW and Qt's GL headers any more.
+- **A quit request while the app is being asked is refused** and does not ask again; after a cancel the next one asks. This
+  includes a logout, which has no test of its own.
+- **Format of the shared context:** the test checks that it is a compatibility profile (not on macOS) and only prints depth
+  and stencil. WED does not use stencil, and draws into the widgets' framebuffers or its own, so other sizes here would do no
+  harm. Task 7 should check the depth buffer of the widget, which does matter.
+
+`ctest --test-dir <dir> -C <config> -R XWinQtTest --output-on-failure -V` on Windows:
+
+| Build | `XWINQT_EXPECT_PLATFORM` | Result |
+|---|---|---|
+| Release, Debug | not set | 17 passed, 0 failed, 1 skipped (each) |
+| Release, Debug | `windows` | 18 passed, 0 failed (each) |
+| Release | `wayland` | `platformIsAsExpected` fails, as it should: actual "windows", expected "wayland" |
+
+Broken on purpose, one at a time:
+
+| Change | Result |
+|---|---|
+| none, only printing | probe bound to its own framebuffer object, status 0x8CD5 (complete) |
+| framebuffer object without an attachment (0x8CD7) | `XQt_CheckGL` false |
+| `glBegin` with an invalid mode | `XQt_CheckGL` false |
+| old binding not restored | `checkGLPassesAndCleansUp` fails |
+| no guard against a second quit request | `quitWhileAskedDoesNotAskAgain` fails, asked twice |
+| guard never released | the same test fails, then later quit tests; the run hangs until the time limit |
+
+Not verified on Windows: that Linux now passes on Wayland and X11, and that GCC no longer warns.

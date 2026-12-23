@@ -1,8 +1,5 @@
 // Application start-up, quitting and the shared GL context (src/UI/XQtApp.qt.cpp)
 
-#if !APL
-	#include <GL/glew.h>		// before any other GL header
-#endif
 #include "XWinQtTest.h"
 #include "XQtApp.qt.h"
 #include <QtTest>
@@ -10,6 +7,8 @@
 #include <QFileOpenEvent>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
+#include <QOpenGLFramebufferObject>
+#include <QOpenGLFunctions>
 #include <QWidget>
 #include <locale.h>
 
@@ -20,14 +19,54 @@ private Q_SLOTS:
 
 	void cleanup() { XQt_SetCallbacks(XQtCallbacks()); }
 
-	void sharedContextBeforeAnyWindow()
+	// Qt silently falls back from Wayland to X11. Set the variable where the platform matters.
+	void platformIsAsExpected()
 	{
-		QVERIFY(QApplication::topLevelWidgets().isEmpty());
+		if (!qEnvironmentVariableIsSet("XWINQT_EXPECT_PLATFORM"))
+			QSKIP("XWINQT_EXPECT_PLATFORM is not set");
+		QCOMPARE(QGuiApplication::platformName(), qEnvironmentVariable("XWINQT_EXPECT_PLATFORM"));
+	}
+
+	void sharedContextNeedsNoWindow()
+	{
 		XQt_MakeSharedCurrent();
+		QVERIFY(QOpenGLContext::currentContext() != nullptr);
+		QCOMPARE(QOpenGLContext::currentContext()->surface()->surfaceClass(), QSurface::Offscreen);
 		QVERIFY(glGetString(GL_EXTENSIONS) != nullptr);
-		glBegin(GL_TRIANGLES); glEnd();
+
+		QOpenGLFramebufferObject fbo(16, 16);		// on Linux the context has no framebuffer of its own
+		QVERIFY(fbo.bind());
+		glPushAttrib(GL_VIEWPORT_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT);
+		glViewport(0, 0, 16, 16);
+		glClearColor(0, 0, 1, 1);
+		glClear(GL_COLOR_BUFFER_BIT);
+		glColor3f(1, 0, 0);
+		glBegin(GL_TRIANGLES);
+		glVertex2f(-1, -1); glVertex2f(1, -1); glVertex2f(0, 1);
+		glEnd();
+		glPopAttrib();
+		unsigned char middle[4] = { 0 }, corner[4] = { 0 };
+		glReadPixels(8, 4, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, middle);
+		glReadPixels(0, 15, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, corner);
 		QCOMPARE(glGetError(), GLenum(GL_NO_ERROR));
+		QCOMPARE(QColor(middle[0], middle[1], middle[2]), QColor(255, 0, 0));
+		QCOMPARE(QColor(corner[0], corner[1], corner[2]), QColor(0, 0, 255));
+	}
+
+	void checkGLPassesAndCleansUp()
+	{
+		XQt_MakeSharedCurrent();
+		QVERIFY(QOpenGLContext::currentContext() != nullptr);
 		string err; QVERIFY2(XQt_CheckGL(err), err.c_str());
+
+		QOpenGLFramebufferObject fbo(16, 16);
+		QVERIFY(fbo.bind());
+		QVERIFY2(XQt_CheckGL(err), err.c_str());
+		GLint bound = 0;
+		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &bound);
+		QCOMPARE(GLuint(bound), fbo.handle());
+		QCOMPARE(glGetError(), GLenum(GL_NO_ERROR));
+		fbo.bind();		// CheckGL's framebuffer made Qt forget that this one is bound; now Qt releases it
 	}
 
 	void sharedContextFormat()
@@ -37,6 +76,12 @@ private Q_SLOTS:
 		QVERIFY(ctx != nullptr);
 		QVERIFY(!ctx->isOpenGLES());
 		QVERIFY(QOpenGLContext::areSharing(ctx, QOpenGLContext::globalShareContext()));		// as all QOpenGLWidgets do
+		QSurfaceFormat got = ctx->format();
+		// Not checked: WED never draws into the offscreen surface, and widgets have a depth buffer of their own.
+		qInfo("shared context got depth %d, stencil %d", got.depthBufferSize(), got.stencilBufferSize());
+#if !APL
+		QCOMPARE(got.profile(), QSurfaceFormat::CompatibilityProfile);
+#endif
 		QSurfaceFormat want = QSurfaceFormat::defaultFormat();
 		QCOMPARE(want.renderableType(), QSurfaceFormat::OpenGL);
 		QCOMPARE(want.depthBufferSize(), 24);
@@ -136,6 +181,36 @@ private Q_SLOTS:
 		QCOMPARE(XQt_Run(), 0);
 		QVERIFY(still_running);
 		QCOMPARE(asked, 1);
+	}
+
+	void quitWhileAskedDoesNotAskAgain()	// a second Dock quit while the "save changes?" dialog is open
+	{
+		int asked = 0;
+		bool inner_accepted = true;
+		XQtCallbacks cb;
+		cb.try_quit = [&]
+		{
+			if (++asked > 1) return;
+			QEventLoop dialog;
+			QTimer::singleShot(0, &dialog, [&]
+			{
+				QEvent again(QEvent::Quit);
+				QCoreApplication::sendEvent(qApp, &again);
+				inner_accepted = again.isAccepted();
+				dialog.exit();
+			});
+			dialog.exec();						// the user cancels
+		};
+		XQt_SetCallbacks(cb);
+		QEvent first(QEvent::Quit);
+		QCoreApplication::sendEvent(qApp, &first);
+		QCOMPARE(asked, 1);
+		QVERIFY(!inner_accepted);
+		QVERIFY(!first.isAccepted());
+
+		QEvent later(QEvent::Quit);				// a cancelled quit can be asked again
+		QCoreApplication::sendEvent(qApp, &later);
+		QCOMPARE(asked, 2);
 	}
 
 	void quitEventReply()		// what the Mac's Dock gets to see

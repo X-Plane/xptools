@@ -73,6 +73,7 @@ add_executable(XWinQtTest
 	test/qt/test_xwin.cpp
 	src/UI/XQtApp.qt.cpp
 	src/UI/XQtApp.qt.h
+	src/UI/XQtGlew.qt.cpp
 	src/UI/XWin.qt.cpp
 	src/UI/XWin.qt.h
 )
