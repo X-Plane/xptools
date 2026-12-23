@@ -23,7 +23,11 @@ One entry per open choice: question, options, choice, reason, how to reverse.
   `os.version=14.4` for the whole graph no prebuilt package matches. The provider file is git-ignored and not used by
   the scripts. Whoever needs the setting can give it to this project alone, which keeps the prebuilt Qt:
   `-s:h "&:os.version=14.4"`. The prebuilt macOS Qt itself targets 14.4.
-- **Reverse:** add that line to `conan/profiles/qt-macos`.
+- **Instead**, `qt-macos` sets `MACOSX_DEPLOYMENT_TARGET=14.4` in the build environment. Without it, packages compiled
+  on the spot target the machine's own macOS (found on the Mac: 27.2) and may not run on 14.4. It leaves package ids
+  alone, so a machine that compiled them earlier must rebuild them once. `cmake.sh` gives WED the same target, and CI
+  checks every library.
+- **Reverse:** add `&:os.version=14.4` to `conan/profiles/qt-macos`, drop the `[buildenv]` section.
 
 ## 3. Linux compiler in the Qt profile (2026-12-23, Task 1)
 
@@ -32,3 +36,20 @@ One entry per open choice: question, options, choice, reason, how to reverse.
 - **Also:** `compiler.cppstd` is `gnu20` here and not the planned `20`. With `-std=c++20` GCC hides its 128-bit integer
   type and Qt stops with an error. The native build already compiles as gnu++20.
 - **Reverse:** write `compiler` and `compiler.version` into `conan/profiles/qt-linux`.
+
+## 4. Build folders of the Qt toolkit (2026-12-23, Task 1)
+
+- **Options:** reuse `build_<Type>`/`vs_build`, or separate folders.
+- **Choice:** separate. macOS and Linux: `build_qt` for Release, `build_qt_Debug` and `build_qt_RelWithDebInfo` for the
+  others. Windows: one multi-config `build_qt`.
+- **Reason:** both toolkits are compared from one commit, so both must exist side by side. The plan's commands use
+  `build_qt`. Qt builds also stay out of `CMakeUserPresets.json`, because two presets of the same name break it.
+- **Reverse:** `build_dir` in `cmake.sh`, `$BuildDir` in `cmake.ps1`.
+
+## 5. WED, ObjView and XGrinder in a Qt build folder (2026-12-23, Task 1)
+
+- **Options:** leave them out until ported, or keep the targets.
+- **Choice:** keep them. They link FLTK only if it is there, so configuring works. Until they are ported, build the
+  targets you need by name; building everything in `build_qt` fails on Linux.
+- **Reason:** the plan compiles WED's files in `build_qt` task by task, before the program links.
+- **Reverse:** put the three `include()` lines in `CMakeLists.txt` behind the toolkit option.

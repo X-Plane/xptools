@@ -8,3 +8,8 @@ compiler.version=17
 compiler.libcxx=libc++
 compiler.cppstd=20
 qt/*:build_type=Release
+
+[buildenv]
+# Packages compiled here must also run on our oldest macOS, not only on the one of this machine. Unlike os.version
+# this does not change package ids, so the prebuilt Qt (itself made for 14.4) still matches.
+MACOSX_DEPLOYMENT_TARGET=14.4
