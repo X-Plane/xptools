@@ -14,6 +14,7 @@
 #include <QScreen>
 #include <QToolTip>
 #include <QWindow>
+#include <stdlib.h>
 
 static const int kStyle = xwin_style_resizable | xwin_style_visible;
 static const QPoint kSpot(100, 100);
@@ -327,14 +328,14 @@ private Q_SLOTS:
 		TestWin w;
 		QVERIFY(w.Open());
 		int result = -1, near_ended_it = -1;
-		int far = QApplication::startDragDistance() + 1;
+		int over = QApplication::startDragDistance() + 1;
 		w.on_down = [&]
 		{
 			bool returned = false;
 			Later([&]
 			{
-				w.Move(kSpot + QPoint(far - 1, 0));
-				QTimer::singleShot(50, qApp, [&] { near_ended_it = returned; w.Move(kSpot + QPoint(far, 0)); });
+				w.Move(kSpot + QPoint(over - 1, 0));
+				QTimer::singleShot(50, qApp, [&] { near_ended_it = returned; w.Move(kSpot + QPoint(over, 0)); });
 			});
 			result = w.TrackDragClick(100, 100, 0);
 			returned = true;
