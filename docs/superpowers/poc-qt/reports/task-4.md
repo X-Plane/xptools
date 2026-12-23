@@ -51,6 +51,14 @@ repairs both. Task 7 has to call it after the deletion; after a frame it is a pr
 - **The tests are in `test_app.cpp`**, not in `XWinQtTest.cpp`, as `parallel-work.md` asks.
 - **The test target defines `WED=1`**, so that `LOG_MSG` does something and the start-up lines show in the test output.
 
+## For Task 7 and later
+
+- **Qt undoes part of GLEW.** Including `<QOpenGLContext>` or `<QOpenGLFunctions>` after `glew.h` removes GLEW's macros for the
+  functions that Qt wraps (OpenGL ES 2, such as `glBindFramebuffer`). GCC warns about it, MSVC does not. Task 4 calls only
+  OpenGL 1.1 functions, which do not need the macros. A file that needs newer functions and these Qt headers must split the two.
+- **A GLEW error now counts:** `XQt_CheckGL` fails if `glewInit` did, while the prototype only logged it. Check this on Wayland.
+- `WED=1` turns `fopen` into `x_fopen` on Windows, so a test that opens files needs `src/Utils/FileUtils.cpp` in the target.
+
 ## For `decisions.md`
 
 - **Which GLEW header?** `src/Utils/glew.h` is older than Conan's GLEW 2.2. Choice: `<GL/glew.h>` in `XQtApp.qt.cpp`, because
