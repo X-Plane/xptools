@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false     # a push must not stop a Qt build that is about to fill the cache
 
 defaults:
   run:
@@ -88,18 +88,25 @@ jobs:
               sys.exit(1)
           EOF
       - name: Install dependencies and configure
+        id: install
         run: |
           if [[ "$RUNNER_OS" == "Windows" ]]; then
             .github/scripts/logged.sh "configure" pwsh -File cmake.ps1
           else
             .github/scripts/logged.sh "configure" ./cmake.sh
           fi
-      # Saved here and not at the end of the job, so a later failure does not cost another Qt build.
-      - name: Drop build folders from the Conan cache
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: conan cache clean "*" --source --build --download --temp
+      # Saved as soon as all packages are there, also if CMake then fails: Qt takes long to compile. Both scripts end
+      # the Conan part by writing the toolchain file.
+      - name: Check that the Conan packages are complete
+        id: packages
+        if: ${{ !cancelled() && steps.install.outcome != 'skipped' && steps.cache.outputs.cache-hit != 'true' }}
+        run: |
+          if [[ -n "$(find "$BUILD_DIR" -name conan_toolchain.cmake 2>/dev/null)" ]]; then
+            conan cache clean "*" --source --build --download --temp
+            echo "complete=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Save Conan packages
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: ${{ !cancelled() && steps.packages.outputs.complete == 'true' }}
         uses: actions/cache/save@v4
         with:
           path: .conan-home/p
@@ -119,14 +126,17 @@ jobs:
           export XDG_RUNTIME_DIR="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1
           .github/scripts/logged.sh "QtProbe on X11" xvfb-run -a -s "-screen 0 1280x800x24" \
             env QT_QPA_PLATFORM=xcb "$BUILD_DIR/QtProbe" | tee results/probe-x11.txt
-          grep -q '"platform":"xcb"' results/probe-x11.txt
+          grep '"platform":"xcb"' results/probe-x11.txt | grep -q '"is_gles":false'
 
           weston --backend=headless-backend.so --socket=wl-probe --idle-time=0 > results/weston.log 2>&1 &
           for i in $(seq 50); do [[ -S "$XDG_RUNTIME_DIR/wl-probe" ]] && break; sleep 0.2; done
+          if [[ ! -S "$XDG_RUNTIME_DIR/wl-probe" ]]; then
+            .github/scripts/logged.sh "weston did not start" bash -c 'cat results/weston.log; exit 1'
+          fi
           WAYLAND_DISPLAY=wl-probe QT_QPA_PLATFORM=wayland \
             .github/scripts/logged.sh "QtProbe on Wayland" "$BUILD_DIR/QtProbe" | tee results/probe-wayland.txt
           # weston leaves the title bar to the app, so this also proves that Qt can draw one
-          grep '"platform":"wayland"' results/probe-wayland.txt | grep -q '"decorations":true'
+          grep '"platform":"wayland"' results/probe-wayland.txt | grep '"is_gles":false' | grep -q '"decorations":true'
           kill %1
       - name: Check what QtProbe needs from the system
         if: matrix.toolkit == 'qt' && runner.os == 'Linux'
@@ -140,7 +150,9 @@ jobs:
         run: |
           mkdir -p results
           .github/scripts/logged.sh "QtProbe" "$BUILD_DIR/QtProbe" | tee results/probe-macos.txt
-          grep '"platform":"cocoa"' results/probe-macos.txt | grep -q '"style":"macos"'
+          grep '"platform":"cocoa"' results/probe-macos.txt | grep '"is_gles":false' | grep -q '"style":"macos"'
+          otool -L "$BUILD_DIR/QtProbe" | tee results/otool.txt
+          if grep -E 'Qt[A-Z6]|\.conan' results/otool.txt | grep -v ':$'; then exit 1; fi
       - name: Check that nothing needs a newer macOS than 14.4
         if: matrix.toolkit == 'qt' && runner.os == 'macOS'
         run: |
@@ -163,7 +175,10 @@ jobs:
           mkdir -p mesa/run
           cp "$BUILD_DIR/Release/QtProbe.exe" mesa/x64/opengl32.dll mesa/x64/libgallium_wgl.dll mesa/run/
           GALLIUM_DRIVER=llvmpipe .github/scripts/logged.sh "QtProbe" mesa/run/QtProbe.exe | tee results/probe-windows.txt
-          grep '"platform":"windows"' results/probe-windows.txt | grep -q '"style":"windows'
+          # "windows" alone is the plain style that Qt falls back to without the style plugin
+          grep '"platform":"windows"' results/probe-windows.txt | grep '"is_gles":false' | grep -qE '"style":"windows(11|vista)"'
+          objdump -p "$BUILD_DIR/Release/QtProbe.exe" | grep 'DLL Name' | tee results/dlls.txt
+          if grep -i 'Qt6' results/dlls.txt; then exit 1; fi
 
       - name: Show the probe results
         if: always() && matrix.toolkit == 'qt'
