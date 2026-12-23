@@ -501,7 +501,7 @@ So far only the menu bar and its shortcuts, not yet connected to `XWin` or `GUI_
   - It happens only below `XQt_Run()`, so a test without the main loop doesn't show it. `timerLeavesNativeDialogOpen` does.
   - A timer that shows an alert is safe: `RunDialog` has an `XWinQtBusy` only for the outermost dialog. The timers of the Gateway
     dialogs can show alerts; no way to have another native panel open at that moment is known.
-  - `GUI_Window::Timer` calls `UpdateNow`, but only during a native Mac drag (`mInDrag`). Keep that when drags are ported.
+  - `GUI_Window::Timer` calls `UpdateNow` during a drag (`mInDrag`) only in native builds, not with Qt.
 - Qt puts the title of a `QFileDialog` in the title of the Mac panel, which macOS shows for saving but not for opening. So the
   prompt also becomes the panel's `message`. Qt has no function for that; `SetOpenPanelMessage` finds the panel.
 - A Mac folder panel gives Qt a path with a `/` at the end; the native code and Qt's own dialog don't. We remove it.
