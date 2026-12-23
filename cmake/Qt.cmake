@@ -48,6 +48,8 @@ function(xpt_use_qt target)
 	)
 	if(LINUX)
 		target_compile_options(${target} PRIVATE -fPIC)		# Qt's headers insist on it, -fPIE is not enough
+		# Conan's xorg package names every X11 library there is; need only those really used.
+		target_link_options(${target} PRIVATE -Wl,--as-needed)
 	endif()
 	set_target_properties(${target} PROPERTIES
 		XPT_USE_QT ON

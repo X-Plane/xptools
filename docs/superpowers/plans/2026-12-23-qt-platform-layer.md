@@ -90,7 +90,7 @@ The define is `TOOLKIT_QT`, always 0 or 1. The CMake option is `WED_TOOLKIT=nati
 - Produces: CMake function `xpt_use_qt(<target>)`, which links Qt, compiles `XQtPlugins.qt.cpp` into the target and defines `TOOLKIT_QT=1`. All other targets get `TOOLKIT_QT=0`. `cmake.sh` and `cmake.ps1` accept `WED_TOOLKIT` and `BUILD_TYPES` (default: all three) from the environment.
 
 - [x] **Step 1: Set up.** Check out `poc/qt` (use superpowers:using-git-worktrees if the machine's checkout is in use). It starts from `fix/wed_273_crash_fixes`, which already contains `master` and `wed_mcp`; confirm that `src/WEDMCP` exists. Create the three files in `docs/superpowers/poc-qt/`. Build native WED once, so later failures are known to be new.
-- [ ] **Step 2: Write the probe** `test/qt/QtProbe.cpp`. It shows a `QOpenGLWidget` window, draws one `glBegin(GL_TRIANGLES)` triangle, grabs the frame, prints one JSON line and exits. Exit code 0 only if `gl_error` is 0 and the centre pixel is the triangle colour.
+- [x] **Step 2: Write the probe** `test/qt/QtProbe.cpp`. It shows a `QOpenGLWidget` window, draws one `glBegin(GL_TRIANGLES)` triangle, grabs the frame, prints one JSON line and exits. Exit code 0 only if `gl_error` is 0 and the centre pixel is the triangle colour.
 
 ```json
 {"platform":"wayland","gl_version":"4.6 ...","is_gles":false,"gl_error":0,"decorations":true,"style":"..."}
@@ -111,13 +111,13 @@ Expected: `qt/6.12.1` has `"binary": "Download"` or `"Cache"` for macOS arm64, m
   - Linux: `QWaylandIntegrationPlugin`, `QWaylandXdgShellIntegrationPlugin`, `QWaylandEglClientBufferPlugin`, `QWaylandBradientDecorationPlugin`, `QXcbIntegrationPlugin`, `QXcbEglIntegrationPlugin`, `QComposePlatformInputContextPlugin`. **Not** the xcb GLX integration.
   - macOS: `QCocoaIntegrationPlugin`, `QMacStylePlugin`. Windows: `QWindowsIntegrationPlugin`, `QModernWindowsStylePlugin`.
   - Take the exact class names from the package's plugin metadata if one differs.
-- [ ] **Step 6: Run the probe on Linux**, on real Wayland and on X11:
+- [x] **Step 6: Run the probe on Linux**, on real Wayland and on X11:
 
 Run: `./QtProbe; QT_QPA_PLATFORM=xcb ./QtProbe; ldd ./QtProbe | grep -E 'Qt6|wayland-client'`
 Expected: `"platform":"wayland"` and `"platform":"xcb"`, both with `"is_gles":false,"gl_error":0`. `ldd` shows no Qt library and only the system's `libwayland-client`. `readelf -d ./QtProbe` shows no RUNPATH into the Conan cache; strip it if CMake added one, because an older copy loaded first can break the GL driver.
 
 - [x] **Step 7: Check the native build still works.** Run `./cmake.sh && cmake --build build_Release --target WED ObjView XGrinder`. Expected: success, with no Qt in the dependency graph.
-- [ ] **Step 8: Write the workflow** `build_qt.yml`, for pushes to `poc/qt` and manual runs, on `windows-2022`, `macos-15` and `ubuntu-22.04`. Install only `Release`.
+- [x] **Step 8: Write the workflow** `build_qt.yml`, for pushes to `poc/qt` and manual runs, on `windows-2022`, `macos-15` and `ubuntu-22.04`. Install only `Release`.
   - Job `native`: WED, ObjView and XGrinder with the native toolkit, because later tasks change shared code.
   - Job `qt`: `QtProbe` now, later also the three tools and `XWinQtTest`. Runs them and uploads the results.
   - macOS and Windows fail if Qt resolves to `Build`. Linux caches the built Qt package with the lockfile hash as key.

@@ -16,11 +16,13 @@ class ProbeWidget : public QOpenGLWidget {
 public:
 	int			mError = -1;
 	QString		mVersion;
+	QString		mRenderer;
 
 protected:
 	void paintGL() override
 	{
 		mVersion = (const char *) glGetString(GL_VERSION);
+		mRenderer = (const char *) glGetString(GL_RENDERER);
 		glClearColor(0, 0, 0, 1);
 		glClear(GL_COLOR_BUFFER_BIT);
 		glColor3f(1, 0, 0);
@@ -71,6 +73,7 @@ int main(int argc, char ** argv)
 		QJsonObject out {
 			{ "platform",			QGuiApplication::platformName() },
 			{ "gl_version",			w.mVersion },
+			{ "gl_renderer",		w.mRenderer },
 			{ "is_gles",			w.context()->isOpenGLES() },
 			{ "gl_error",			w.mError },
 			{ "drawn",				drawn },
