@@ -125,3 +125,39 @@ One entry per open choice: question, options, choice, reason, how to reverse.
   and it needs no knowledge of the package's folder names. The objects that do matter, the resources in
   `lib/objects-Release`, are linked by the Conan recipe.
 - **Reverse:** add the object files to `QT_PLUGIN_FILES` in `cmake/Qt.cmake`; registering a plugin twice is harmless.
+
+## 7. Application start-up (2026-12-23, Task 4)
+
+- **GLEW header:** `<GL/glew.h>` from Conan, because that library gets linked; `src/Utils/glew.h` is older. Reverse: the include.
+- **A quit request without a `try_quit` callback** quits, so that a request during start-up is not lost. Reverse: `AskToQuit`.
+- **A second quit request, or a logout, while "save changes?" is open** is refused; the open question comes first.
+  Reverse: the guard in `AskToQuit`.
+
+## 8. Keyboard (2026-12-23, Task 5)
+
+- **`GUI_VK_*` on other keyboard layouts:** the layout's key without Shift, and the place on the keyboard where that gives nothing
+  (Linux, Mac); the system's VK on Windows. This needs a private Qt header, `private/qkeymapper_p.h`, which can change in any Qt
+  version. Reverse: `VKForTypingKey` in `XQtKeys.qt.cpp`.
+- **French layout, "up" in the 3D preview:** the `:` key on Linux, the `;` key on Windows, because the systems name those keys
+  differently.
+- **Home and End** carry characters 1 and 4, because text fields ignore 0. Form windows let them through by VK, only with Qt:
+  Ctrl+A and Ctrl+D can produce the same characters. Reverse: `XQt_MapKey`, `GUI_FormWindow::HandleKeyPress`.
+
+## 9. Windows and mouse (2026-12-23, Task 6)
+
+- **Start position of windows:** the system chooses, or centred; the constructor's x and y are ignored. Reverse: `XWin::XWin`.
+- **Unsaved mark:** the title shows Qt's `*` on Windows and Linux too; natively only the Mac has a mark.
+  Reverse: `setWindowModified` only on `APL`.
+- **No minimum window size**, unlike native Mac (512x384) and Windows. Reverse: `setMinimumSize` in `XWinQtImpl`.
+- **One mouse gesture over all windows**, not one per window, because GUI's defer level is shared. Reverse: `Press`.
+- **Help tips stay until the mouse leaves** (coordinator). Native Windows hides them after about 5 seconds.
+  Reverse: the duration given to `QToolTip`.
+- **On macOS the first click in an inactive window only activates it** (coordinator), as in native WED. Reverse: one widget attribute.
+- **A gesture ends when its window or the application becomes inactive**, because the release may never arrive.
+  Reverse: `XWinQtImpl::event` and the application state handler.
+
+## 10. Glyph advances come from the logical font size (2026-12-23, Task 8)
+
+- **Options:** divide the advances of the enlarged font by the scale, or load them at the logical size.
+- **Choice:** the logical size, because otherwise the layout depends on the screen. Letter spacing is rounded as at scale 1.
+- **Reverse:** `GUI_Fonts.cpp`, where the atlas is made.
