@@ -18,9 +18,6 @@
 #include <QUrl>
 #include <QWindow>
 #include <limits.h>
-#if APL
-#include <objc/runtime.h>
-#endif
 
 static set<XWinQtImpl *>	sWindows;				// those with an XWin
 static int					sBusy = 0;				// number of XWinQtBusy
@@ -63,7 +60,8 @@ XWinQtBusy::~XWinQtBusy(void)
 	--sBusy;
 	SchedulePending();
 	// If an outer loop was told to end while an inner one was handling events, the inner one took the wake-up, and the outer
-	// one would sleep on. Seen on X11 and the Mac. Waking it for nothing does no harm.
+	// one would sleep on. Seen on X11 and the Mac. Waking a loop of Qt for nothing does no harm, but on the Mac this also ends
+	// a native panel, as if cancelled. See the rule in XWin.qt.h.
 	if (sBusy) QAbstractEventDispatcher::instance()->interrupt();
 }
 
@@ -113,25 +111,6 @@ protected:
 	}
 };
 
-#if APL
-// A click in an inactive window only activates it, as in native WED. Qt always wants that click, and has no setting for it any
-// more (it was WA_MacNoClickThrough). Other windows of Qt keep it: popups never are the active window for the system.
-static BOOL (*				sQtFirstMouse)(id, SEL, id) = nullptr;
-
-static BOOL	AcceptsFirstMouse(id view, SEL sel, id event)
-{
-	if (dynamic_cast<XWinQtImpl *>(QWidget::find((WId) view))) return NO;
-	return sQtFirstMouse(view, sel, event);
-}
-
-static void	ReplaceFirstMouse(void)
-{
-	if (sQtFirstMouse) return;
-	Method m = class_getInstanceMethod(objc_getClass("QNSView"), sel_registerName("acceptsFirstMouse:"));
-	if (m) sQtFirstMouse = (BOOL (*)(id, SEL, id)) method_setImplementation(m, (IMP) AcceptsFirstMouse);
-}
-#endif
-
 XWinQtImpl::XWinQtImpl(XWin * inOwner, int default_dnd, const char * title, int attributes, int width, int height) :
 	owner(inOwner),
 	file_drops(default_dnd != 0),
@@ -141,9 +120,6 @@ XWinQtImpl::XWinQtImpl(XWin * inOwner, int default_dnd, const char * title, int 
 	static QPointer<XWinQtAppFilter> app_filter;
 	if (!app_filter) app_filter = new XWinQtAppFilter;
 	XQtKeyTracker::Get();				// must see all keys from now on
-#if APL
-	ReplaceFirstMouse();
-#endif
 	sWindows.insert(this);
 
 	connect(&timer, &QTimer::timeout, this, [this] { XWinQtKeep keep(this); if (owner) owner->Timer(); });
@@ -581,7 +557,11 @@ void	XWinQtImpl::FileDrag(QEvent * e)
 	XWinQtKeep keep(this);
 	if (e->type() == QEvent::DragLeave)
 	{
-		if (file_drops) owner->DragLeave();
+		if (drag_inside)
+		{
+			drag_inside = false;
+			owner->DragLeave();
+		}
 		return;
 	}
 
@@ -601,6 +581,7 @@ void	XWinQtImpl::FileDrag(QEvent * e)
 	QPoint where = PixelAt(d->position());
 	mouse[0] = where.x();
 	mouse[1] = where.y();
+	drag_inside = e->type() != QEvent::Drop;
 	switch(e->type()) {
 	case QEvent::DragEnter:	owner->DragEnter(mouse[0], mouse[1]);				break;
 	case QEvent::DragMove:	owner->DragOver(mouse[0], mouse[1]);				break;
@@ -739,6 +720,11 @@ void	XWin::UpdateNow(void)
 	XWinQtKeep keep(im);
 	if (!im->isVisible() || im->isMinimized()) return;
 	bool was_busy = IsBusy();
+	// If XQt_Quit was called in here, our processEvents() took the wake-up of the main loop. (Not in a loop yet: nothing to wake.)
+	struct StWake {
+		bool on;
+		~StWake() { if (on && QThread::currentThread()->loopLevel() > 0) QAbstractEventDispatcher::instance()->interrupt(); }
+	} wake = { !was_busy };
 	XWinQtBusy busy;
 
 	// A new window can't be drawn before the system has put it on the screen. Don't wait forever for that.
