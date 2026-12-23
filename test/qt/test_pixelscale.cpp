@@ -111,7 +111,7 @@ private Q_SLOTS:
 
 		vector<unsigned char> device(4 * 3 * 2), logical;
 		for (size_t i = 0; i < device.size(); ++i)
-			device[i] = i * 10;
+			device[i] = (unsigned char) (i * 10);
 		GUI_AverageToLogical(device, 3, 2, logical);
 		QCOMPARE(logical, device);
 	}
