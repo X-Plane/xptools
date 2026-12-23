@@ -5,6 +5,7 @@
 #include "GUI_PixelScale.h"
 #include <QtTest>
 #include <QOpenGLContext>
+#include <QOpenGLFramebufferObject>
 
 static int GetInt(GLenum what)
 {
@@ -32,6 +33,67 @@ static vector<double> GetLogicalViewport(void)
 	double v[4] = { 0.0 };
 	GUI_GetViewport(v);
 	return vector<double>(v, v + 4);
+}
+
+// Draws panes that are one pixel wide, so that every edge is tried, as GUI_Window::GLDraw does, and looks for places where
+// the background shows.
+static QString FindGaps(float scale, int w, int h)
+{
+	GUI_SetPixelScale(scale);
+	const int dw = GUI_ToDevice(w);
+	const int dh = GUI_ToDevice(h);
+	QOpenGLFramebufferObject fbo(dw, dh);
+	if (!fbo.bind())
+		return "no framebuffer";
+
+	QString gaps;
+	for (bool columns : { true, false })
+	{
+		glPushAttrib(GL_ALL_ATTRIB_BITS);
+		GUI_Viewport(0, 0, w, h);
+		glMatrixMode(GL_PROJECTION);
+		glPushMatrix();
+		glLoadIdentity();
+		GUI_Ortho(w, h, -1.0, 1.0);
+		glMatrixMode(GL_MODELVIEW);
+		glPushMatrix();
+		glLoadIdentity();
+		glDisable(GL_SCISSOR_TEST);
+		glClearColor(1, 1, 1, 1);
+		glClear(GL_COLOR_BUFFER_BIT);
+		glEnable(GL_SCISSOR_TEST);
+		for (int i = 0; i < (columns ? w : h); ++i)
+		{
+			const int l = columns ? i : 0, r = columns ? i + 1 : w;
+			const int b = columns ? 0 : i, t = columns ? h : i + 1;
+			GUI_Scissor(l, b, r, t);
+			glColor3f(i % 2, 0, 0);
+			glBegin(GL_QUADS);
+			glVertex2i(l, b); glVertex2i(r, b); glVertex2i(r, t); glVertex2i(l, t);
+			glEnd();
+		}
+		glPopMatrix();
+		glMatrixMode(GL_PROJECTION);
+		glPopMatrix();
+		glMatrixMode(GL_MODELVIEW);
+		glPopAttrib();
+
+		vector<unsigned char> rgba((size_t) dw * dh * 4);
+		glReadPixels(0, 0, dw, dh, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+		int lines = 0, first = -1;
+		for (int i = 0; i < (columns ? dw : dh); ++i)
+		{
+			bool gap = false;
+			for (int j = 0; j < (columns ? dh : dw) && !gap; ++j)
+				gap = rgba[((columns ? (size_t) j * dw + i : (size_t) i * dw + j)) * 4 + 1] != 0;
+			if (gap && lines++ == 0)
+				first = i;
+		}
+		if (lines)
+			gaps += QString("%1 of %2 device %3 show the background, first %4. ").arg(lines).arg(columns ? dw : dh)
+					.arg(columns ? "columns" : "rows").arg(first);
+	}
+	return gaps;
 }
 
 class PixelScaleTests : public QObject {
@@ -80,6 +142,54 @@ private Q_SLOTS:
 			QCOMPARE(a[0] + a[2], b[0]);
 			QCOMPARE(a[1] + a[3], b[1]);
 			QVERIFY(a[2] > 0 && b[2] > 0);
+		}
+	}
+
+	void adjacentPanesLeaveNoGap_data()
+	{
+		QTest::addColumn<float>("scale");
+		QTest::addColumn<int>("w");
+		QTest::addColumn<int>("h");
+		for (float s : { 1.0f, 1.2f, 1.25f, 1.3f, 1.5f, 1.75f, 2.0f })
+			for (QSize size : { QSize(401, 299), QSize(1003, 701) })
+				QTest::addRow("%g, %dx%d", s, size.width(), size.height()) << s << size.width() << size.height();
+	}
+
+	void adjacentPanesLeaveNoGap()
+	{
+		QFETCH(float, scale);
+		QFETCH(int, w);
+		QFETCH(int, h);
+		QString gaps = FindGaps(scale, w, h);
+		QVERIFY2(gaps.isEmpty(), qPrintable(gaps));
+	}
+
+	void adjacentPanesLeaveNoGapAtAnyPercentage()
+	{
+		QStringList bad;
+		for (int percent = 100; percent <= 300; ++percent)
+			if (!FindGaps(percent / 100.0f, 401, 299).isEmpty())
+				bad += QString::number(percent);
+		QVERIFY2(bad.isEmpty(), qPrintable(bad.join(' ')));
+	}
+
+	void projectionOfWholeScalesIsExact()
+	{
+		for (float s : { 1.0f, 2.0f, 3.0f })
+		{
+			GUI_SetPixelScale(s);
+			double want[16] = { 0.0 }, got[16] = { 0.0 };
+			glMatrixMode(GL_PROJECTION);
+			glPushMatrix();
+			glLoadIdentity();
+			glOrtho(0, 1003, 0, 701, -1000.0, 0.01);
+			glGetDoublev(GL_PROJECTION_MATRIX, want);
+			glLoadIdentity();
+			GUI_Ortho(1003, 701, -1000.0, 0.01);
+			glGetDoublev(GL_PROJECTION_MATRIX, got);
+			glPopMatrix();
+			glMatrixMode(GL_MODELVIEW);
+			QCOMPARE(vector<double>(got, got + 16), vector<double>(want, want + 16));
 		}
 	}
 
