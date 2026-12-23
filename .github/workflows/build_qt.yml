@@ -203,16 +203,32 @@ jobs:
           XWINQT_EXPECT_PLATFORM: cocoa
         run: |
           mkdir -p results
+          # Temporary: which program takes the focus away from the tests?
+          (
+            last=
+            while sleep 0.3; do
+              front="$(lsappinfo info -only name,bundleid "$(lsappinfo front)" | tr '\n' ' ')"
+              [[ "$front" == "$last" ]] && continue
+              last="$front"
+              echo "$(date -u +%T) $front"
+              screencapture -x "results/front-$(date -u +%H%M%S).png" || true
+            done
+          ) > results/front.txt 2>&1 &
+          watcher=$!
+          status=0
           .github/scripts/logged.sh "XWinQtTest" ctest --test-dir "$BUILD_DIR" -C Release -R '^XWinQtTest$' \
-            --no-tests=error -V | tee results/xwinqttest-macos.txt
-      # Task 12 makes WED link. Then remove continue-on-error and the "not yet" from the name.
-      - name: Build and pack WED for macOS (not yet expected to link)
+            --no-tests=error -V | tee results/xwinqttest-macos.txt || status=$?
+          kill $watcher
+          cat results/front.txt
+          exit $status
+      # Task 12 is still working on WED. Then remove continue-on-error and "may fail" from both names.
+      - name: Build and pack WED for macOS (may fail until Task 12)
         id: mac_wed
         if: ${{ !cancelled() && steps.mac_build.outcome == 'success' }}
         continue-on-error: true
         run: |
           mkdir -p dist
-          .github/scripts/logged.sh "WED, not yet expected to link" \
+          .github/scripts/logged.sh "WED, may fail until Task 12" \
             cmake --build "$BUILD_DIR" --config Release --parallel --target WED || { rm -rf "$BUILD_DIR/WED.app"; exit 1; }
           mv "$BUILD_DIR/WED.app" dist/
           codesign --force --sign - dist/WED.app
@@ -240,6 +256,161 @@ jobs:
           grep '"platform":"windows"' results/probe-windows.txt | grep '"is_gles":false' | grep -qE '"style":"windows(11|vista)"'
           objdump -p "$BUILD_DIR/Release/QtProbe.exe" | grep 'DLL Name' | tee results/dlls.txt
           if grep -i 'Qt6' results/dlls.txt; then exit 1; fi
+
+      # From here on every step runs even if an earlier one failed, so that one broken program does not hide the others.
+      # The job still fails. macOS has its own steps above.
+      - name: Prepare the tests
+        id: prepare
+        if: matrix.toolkit == 'qt' && runner.os != 'macOS' && !cancelled() && steps.install.outcome == 'success'
+        run: |
+          mkdir -p results
+          cat > "$RUNNER_TEMP/run_test.sh" <<'EOF'
+          # Usage: run_test.sh <name> <program>. Keeps the output in results/ and shows the failed tests and the totals
+          # as an annotation, as logs cannot be read without a login.
+          set -uo pipefail
+          log="results/test-$1.txt"
+          timeout 900 "$2" 2>&1 | tee "$log"
+          status=${PIPESTATUS[0]}
+          text="$(
+            tr -d '\r' < "$log" | grep -aE -A3 '^(FAIL!|QFATAL|XPASS)' | cut -c1-300 | head -c 8000
+            echo "--- skipped and totals ---"
+            tr -d '\r' < "$log" | grep -aE '^(SKIP|Totals)|test classes,' | cut -c1-200 | tail -40
+            if [[ $status -ne 0 ]]; then echo "--- end of the output ---"; tr -d '\r' < "$log" | tail -15 | cut -c1-300; fi
+          )"
+          text="${text//'%'/%25}"
+          level=notice; [[ $status -eq 0 ]] || level=error
+          echo "::$level title=$1 (exit $status; 124 is the time limit)::${text//$'\n'/%0A}"
+          exit $status
+          EOF
+
+      - name: Build XWinQtTest
+        id: build_xwinqttest
+        if: "!cancelled() && steps.prepare.outcome == 'success'"
+        run: .github/scripts/logged.sh "build XWinQtTest" cmake --build "$BUILD_DIR" --config Release --parallel --target XWinQtTest
+      - name: Build ObjView
+        if: "!cancelled() && steps.prepare.outcome == 'success'"
+        run: .github/scripts/logged.sh "build ObjView" cmake --build "$BUILD_DIR" --config Release --parallel --target ObjView
+      - name: Build XGrinder
+        if: "!cancelled() && steps.prepare.outcome == 'success'"
+        run: .github/scripts/logged.sh "build XGrinder" cmake --build "$BUILD_DIR" --config Release --parallel --target XGrinder
+      - name: Build WED
+        if: "!cancelled() && steps.prepare.outcome == 'success'"
+        run: .github/scripts/logged.sh "build WED" cmake --build "$BUILD_DIR" --config Release --parallel --target WED
+      - name: Build WEDQtTest
+        id: build_wedqttest
+        if: "!cancelled() && steps.prepare.outcome == 'success'"
+        run: .github/scripts/logged.sh "build WEDQtTest" cmake --build "$BUILD_DIR" --config Release --parallel --target WEDQtTest
+
+      # The tests need windows that can be activated. Xvfb has no window manager of its own, and weston's headless mode
+      # has no mouse or keyboard; KWin's virtual one has both.
+      - name: Install what the tests need on Linux
+        if: runner.os == 'Linux' && !cancelled() && steps.prepare.outcome == 'success'
+        run: |
+          .github/scripts/logged.sh "apt" sudo apt-get install -y --no-install-recommends \
+            openbox x11-utils dbus kwin-wayland kwin-wayland-backend-virtual
+      - name: Start an X server with a window manager
+        id: x11
+        if: runner.os == 'Linux' && !cancelled() && steps.prepare.outcome == 'success'
+        run: |
+          Xvfb :77 -screen 0 1920x1080x24 > results/xvfb.log 2>&1 &
+          for i in $(seq 50); do [[ -S /tmp/.X11-unix/X77 ]] && break; sleep 0.2; done
+          DISPLAY=:77 openbox > results/openbox.log 2>&1 &
+          for i in $(seq 50); do
+            DISPLAY=:77 xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q 'window id' && exit 0
+            sleep 0.2
+          done
+          .github/scripts/logged.sh "Xvfb or openbox did not start" bash -c 'cat results/xvfb.log results/openbox.log; exit 1'
+      - name: Start a Wayland compositor
+        id: wayland
+        if: runner.os == 'Linux' && !cancelled() && steps.prepare.outcome == 'success'
+        env:
+          XDG_RUNTIME_DIR: ${{ runner.temp }}/wayland
+          KWIN_COMPOSE: Q      # draw without a GPU
+        run: |
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          dbus-run-session kwin_wayland --virtual --width 1920 --height 1080 --socket wl-test \
+            --no-lockscreen --no-global-shortcuts > results/kwin.log 2>&1 &
+          for i in $(seq 100); do [[ -S "$XDG_RUNTIME_DIR/wl-test" ]] && break; sleep 0.2; done
+          sleep 2      # it opens the socket before it has finished starting
+          if [[ ! -S "$XDG_RUNTIME_DIR/wl-test" ]] || ! pgrep -x kwin_wayland > /dev/null; then
+            .github/scripts/logged.sh "KWin did not start" bash -c 'cat results/kwin.log; exit 1'
+          fi
+      - name: Run XWinQtTest on X11
+        if: "!cancelled() && steps.x11.outcome == 'success' && steps.build_xwinqttest.outcome == 'success'"
+        env: { DISPLAY: ":77", QT_QPA_PLATFORM: xcb, XWINQT_EXPECT_PLATFORM: xcb, LIBGL_ALWAYS_SOFTWARE: 1 }
+        run: bash "$RUNNER_TEMP/run_test.sh" XWinQtTest-x11 "$BUILD_DIR/XWinQtTest"
+      # Without QT_QPA_PLATFORM, as for a user: the program itself has to choose Wayland
+      - name: Run XWinQtTest on Wayland
+        if: "!cancelled() && steps.wayland.outcome == 'success' && steps.build_xwinqttest.outcome == 'success'"
+        env: { XDG_RUNTIME_DIR: "${{ runner.temp }}/wayland", WAYLAND_DISPLAY: wl-test, XWINQT_EXPECT_PLATFORM: wayland, LIBGL_ALWAYS_SOFTWARE: 1 }
+        run: bash "$RUNNER_TEMP/run_test.sh" XWinQtTest-wayland "$BUILD_DIR/XWinQtTest"
+      - name: Run WEDQtTest on X11
+        if: "!cancelled() && steps.x11.outcome == 'success' && steps.build_wedqttest.outcome == 'success'"
+        env: { DISPLAY: ":77", QT_QPA_PLATFORM: xcb, LIBGL_ALWAYS_SOFTWARE: 1 }
+        run: bash "$RUNNER_TEMP/run_test.sh" WEDQtTest-x11 "$BUILD_DIR/WEDQtTest"
+      - name: Run WEDQtTest on Wayland
+        if: "!cancelled() && steps.wayland.outcome == 'success' && steps.build_wedqttest.outcome == 'success'"
+        env: { XDG_RUNTIME_DIR: "${{ runner.temp }}/wayland", WAYLAND_DISPLAY: wl-test, QT_QPA_PLATFORM: wayland, LIBGL_ALWAYS_SOFTWARE: 1 }
+        run: bash "$RUNNER_TEMP/run_test.sh" WEDQtTest-wayland "$BUILD_DIR/WEDQtTest"
+
+      - name: Put Mesa's OpenGL next to the tests on Windows
+        id: mesa
+        if: runner.os == 'Windows' && !cancelled() && steps.prepare.outcome == 'success'
+        run: cp mesa/x64/opengl32.dll mesa/x64/libgallium_wgl.dll "$BUILD_DIR/Release/"
+      - name: Run XWinQtTest on Windows
+        if: "!cancelled() && steps.mesa.outcome == 'success' && steps.build_xwinqttest.outcome == 'success'"
+        env: { XWINQT_EXPECT_PLATFORM: windows, GALLIUM_DRIVER: llvmpipe }
+        run: bash "$RUNNER_TEMP/run_test.sh" XWinQtTest-windows "$BUILD_DIR/Release/XWinQtTest.exe"
+      - name: Run WEDQtTest on Windows
+        if: "!cancelled() && steps.mesa.outcome == 'success' && steps.build_wedqttest.outcome == 'success'"
+        env: { GALLIUM_DRIVER: llvmpipe }
+        run: bash "$RUNNER_TEMP/run_test.sh" WEDQtTest-windows "$BUILD_DIR/Release/WEDQtTest.exe"
+
+      - name: Check that nothing needs a newer glibc than 2.35
+        if: runner.os == 'Linux' && !cancelled() && steps.prepare.outcome == 'success'
+        run: |
+          bad=0
+          for name in WED ObjView XGrinder QtProbe; do
+            f="$BUILD_DIR/$name"
+            if [[ ! -f "$f" ]]; then echo "::warning::$name was not built, so its glibc symbols are not checked"; continue; fi
+            symbols="$(objdump -T "$f")"
+            # The symbols that the program takes from glibc, as "<version> <name>", oldest version first
+            needs="$(awk '/\*UND\*/ && match($0, /GLIBC_[0-9][0-9.]*/) { print substr($0, RSTART + 6, RLENGTH - 6), $NF }' <<< "$symbols" | sort -Vu)"
+            if [[ -z "$needs" ]]; then echo "::error::found no glibc symbols in $name, so the check itself is broken"; bad=1; continue; fi
+            newer="$(while read -r version symbol; do
+              [[ "$(printf '%s\n' "$version" 2.35 | sort -V | tail -1)" == 2.35 ]] || echo "$symbol (GLIBC_$version)"
+            done <<< "$needs")"
+            if [[ -n "$newer" ]]; then
+              echo "::error title=$name needs a newer glibc than 2.35::${newer//$'\n'/, }"; bad=1
+            else
+              echo "$name: newest is GLIBC_$(tail -1 <<< "$needs" | cut -d' ' -f1)" | tee -a results/glibc-tools.txt
+            fi
+          done
+          exit $bad
+      - name: Check that Qt is linked statically
+        if: "!cancelled() && steps.prepare.outcome == 'success'"
+        run: |
+          bad=0
+          for name in WED ObjView XGrinder; do
+            if [[ "$RUNNER_OS" == Windows ]]; then
+              f="$BUILD_DIR/Release/$name.exe"; [[ -f "$f" ]] || continue
+              needs="$(objdump -p "$f" | grep 'DLL Name')"
+            else
+              f="$BUILD_DIR/$name"; [[ -f "$f" ]] || continue
+              needs="$(ldd "$f"; readelf -d "$f" | grep -E 'RUNPATH|RPATH' || true)"
+            fi
+            printf '%s\n%s\n' "$name:" "$needs" >> results/needs-tools.txt
+            if grep -iE 'Qt6|not found|\.conan|RUNPATH|RPATH' <<< "$needs"; then echo "::error::$name needs a library that users don't have"; bad=1; fi
+          done
+          exit $bad
+      - name: Write a note for whoever downloads the tools
+        if: "!cancelled() && steps.prepare.outcome == 'success'"
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            echo "Test builds. They need the Microsoft Visual C++ 2015-2022 Redistributable (x64). Qt is inside the programs."
+          else
+            echo "Test builds. The download loses the executable bit: run 'chmod +x WED ObjView XGrinder' first. Qt is inside the programs."
+          fi > results/README.txt
 
       - name: Show the probe results
         if: always() && matrix.toolkit == 'qt'

@@ -279,6 +279,10 @@ WED_DocumentWindow::WED_DocumentWindow(
 
 	LOG_MSG("I/Doc size from prefs xy %d %d wh %d %d\n", xy[0], xy[1], zw[0], zw[1]);
 
+#if TOOLKIT_QT
+	// The window is only maximized once the event loop runs, so zw isn't its size yet. Without a saved size, leave it that way.
+	if (inDocument->ReadIntPref("window/width",0) > 0)
+#endif
 	SetBoundsSafe(xy[0], xy[1], xy[0] + zw[0], xy[1] + zw[1]);
 
 	int main_split = inDocument->ReadIntPref("window/main_split",zw[0] / 5);
@@ -692,8 +696,13 @@ void	WED_DocumentWindow::ReceiveMessage(
 		XWin::GetBounds(zw,zw+1);
 		XWin::GetWindowLoc(xy,xy+1);
 
-		prefs->WriteIntPref("window/x_loc",xy[0]);
-		prefs->WriteIntPref("window/y_loc",xy[1]);
+#if TOOLKIT_QT
+		if (XWin::HasKnownPosition())		// else keep what is stored, for users on other systems
+#endif
+		{
+			prefs->WriteIntPref("window/x_loc",xy[0]);
+			prefs->WriteIntPref("window/y_loc",xy[1]);
+		}
 		prefs->WriteIntPref("window/width",zw[0]);
 		prefs->WriteIntPref("window/height",zw[1]);
 		XWin::SetFilePath(NULL,false);

@@ -127,31 +127,40 @@ REGISTER_LIST_ATC
 
 #include "WED_EnumSystem.h"
 
-#if IBM
+#if IBM && !TOOLKIT_QT
 HINSTANCE gInstance = NULL;
-#else
+#endif
+#if !IBM
 #include <sys/utsname.h>
 #endif
 
+#if TOOLKIT_QT
+  #include "XQtApp.qt.h"
+  #include "PlatformUtils.h"
+#endif
 #if LIN
   #include "initializer.h"
+#endif
+#if LIN && !TOOLKIT_QT
   #include <FL/Fl.H>
   #include <FL/x.H>
 #endif
 
 FILE * gLogFile;
 
-#if IBM
+#if IBM && !TOOLKIT_QT
 int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nShowCmd)
 #else
 int main(int argc, char * argv[])
 #endif
 {
-#if IBM
+#if IBM && !TOOLKIT_QT
 	gInstance = hInstance;
+#endif
+#if IBM
 	SetErrorMode(SEM_NOOPENFILEERRORBOX|SEM_FAILCRITICALERRORS);
 #endif
-#if APL
+#if APL && !TOOLKIT_QT
     InitMacAppKit();
 #endif
 	GUI_MemoryHog::InstallNewHandler();
@@ -186,7 +195,7 @@ int main(int argc, char * argv[])
 		char * now_s = ctime(&now);
 		LOG_MSG("WED started on %s\n", now_s);
 
-#if LIN
+#if LIN && !TOOLKIT_QT
 #if FL_PATCH_VERSION < 4
 		LOG_MSG("FLTK compiletime API %d\n", FL_MAJOR_VERSION*10000 + FL_MINOR_VERSION*100 + FL_PATCH_VERSION);
 #else
@@ -198,7 +207,24 @@ int main(int argc, char * argv[])
 		LOG_FLUSH();
 	}
 
-#if LIN || APL
+#if TOOLKIT_QT
+	XQt_Init(argc, argv);			// logs the versions of Qt and OpenGL
+	string gl_error;
+	if (!XQt_CheckGL(gl_error))
+	{
+		DoUserAlert(gl_error.c_str());
+		XQt_Shutdown();
+		return 1;
+	}
+
+	vector<string> args = XQt_Arguments();		// argv isn't UTF-8 on Windows
+	args.insert(args.begin(), argv[0]);
+	vector<char *> arg_ptrs;
+	for (string& a : args)
+		arg_ptrs.push_back(a.data());
+	int arg_count = arg_ptrs.size();
+	WED_Application	app(arg_count, arg_ptrs.data());		// its destructor ends Qt
+#elif LIN || APL
 	WED_Application	app(argc, argv);
 #else // Windows
 	WED_Application	app(lpCmdLine);
@@ -237,7 +263,14 @@ int main(int argc, char * argv[])
 
 	WED_StartWindow * start = new WED_StartWindow(&app);
 	WED_MakeMenus(&app);
-#if LIN
+#if LIN && TOOLKIT_QT
+	GUI_Resource icon = GUI_LoadResource("WED_icon.png");
+	if (icon)
+	{
+		XQt_SetIcon(GUI_GetResourceBegin(icon), GUI_GetResourceEnd(icon));
+		GUI_UnloadResource(icon);
+	}
+#elif LIN
 	setlocale(LC_ALL, "C");   //mroe: FLTK sets user locale upon first window creation only, does not set it not back to "C"
 	start->default_xclass("WED");
 	start->SetIcon("WED_icon.png",true);
@@ -295,6 +328,7 @@ int main(int argc, char * argv[])
 
 	LOG_MSG("----- WED has shut down -----\n");
 	if(gLogFile) fclose(gLogFile);
+	gLogFile = NULL;		// the destructors below may still log something
 	
 	return 0;
 }

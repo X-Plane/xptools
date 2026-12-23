@@ -155,5 +155,4 @@ None of the failures in the full runs is explained by these changes, but the ful
   `XWinMenuTests`, and `closingLastWindowQuitsTool` in `ToolTests`. They fail on Wayland without these changes too, and pass on X11.
 - `menuBarWithTheMouse` on Wayland was known.
 
-**Not from this task:** `XGrinder` doesn't compile here with GCC 16: `XGrinderApp.cpp:147: 'va_start' was not declared`. `WED` was not
-built.
+`WED` was not built in this round.
