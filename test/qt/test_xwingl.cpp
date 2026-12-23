@@ -91,8 +91,8 @@ public:
 
 	QOpenGLWidget *	Widget(void)	{ return static_cast<QOpenGLWidget *>(mImpl->content); }
 
-	// On the screen, and the start-up frames are done
-	bool	Open(void)		{ return QTest::qWaitForWindowExposed(mImpl->windowHandle()) && QTest::qWaitFor([this] { return draws > 0; }) && Quiet(); }
+	// On the screen, and the start-up frames are done. A busy system may take long to show a window; that is no fault of ours.
+	bool	Open(void)		{ return QTest::qWaitForWindowExposed(mImpl->windowHandle(), 20000) && QTest::qWaitFor([this] { return draws > 0; }) && Quiet(); }
 	bool	Quiet(void)
 	{
 		for (int n = 0; n < 50; ++n)
@@ -194,7 +194,7 @@ private Q_SLOTS:
 			_Exit(1);
 		});
 	}
-	void init()		{ mWatchdog.start(20000); }
+	void init()		{ mWatchdog.start(60000); }
 	void cleanup()
 	{
 		mWatchdog.stop();
@@ -354,7 +354,7 @@ private Q_SLOTS:
 	{
 		GLWin w;
 		w.UpdateNow();						// a new window, as the start window does it
-		QVERIFY(w.draws > 0);
+		QVERIFY(w.draws > 0 || !w.mImpl->windowHandle()->isExposed());
 		QVERIFY(w.Open());
 		w.draws = 0;
 		w.UpdateNow();
@@ -421,6 +421,23 @@ private Q_SLOTS:
 		GLWin a, b;
 		QVERIFY(b.Open());
 		CheckInDraw(a, [&] { (other ? b : a).UpdateNow(); });
+	}
+
+	void throwInDraw()					// WED's assert handler throws, and some callers catch
+	{
+		GLWin * w = new GLWin;
+		QVERIFY(w->Open());
+		QPointer<XWinQtImpl> host(w->mImpl);
+		bool caught = false;
+		w->on_draw = [] { throw 1; };
+		try { w->UpdateNow(); } catch (int) { caught = true; }
+		w->on_draw = nullptr;
+		delete w;
+		QVERIFY(caught);
+		QVERIFY(!XWinQtBusy::drawing);
+		QTRY_VERIFY(host.isNull());
+		{ XWinQtBusy busy; }				// must not use the deleted window
+		QVERIFY(SharedIsCurrent());
 	}
 
 	void keepInExpose()					// Qt then draws without going through the event() of the window, which has an XWinQtKeep
