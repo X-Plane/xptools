@@ -1192,6 +1192,21 @@ private slots:
 		const QKeySequence shortcut = Key('N', gui_ControlFlag);
 		const QList<QAction *> actions = visible ? w.mImpl->menuBar()->actions()[0]->menu()->actions() : w.mImpl->actions();
 
+		struct Recorder : QObject {
+			std::vector<std::pair<QObject *, std::unique_ptr<QEvent>>> events;
+			bool eventFilter(QObject * o, QEvent * e) override
+			{
+				if (e->type() == QEvent::Shortcut) events.emplace_back(o, e->clone());
+				return false;
+			}
+		} shortcuts;
+		qApp->installEventFilter(&shortcuts);
+		w.Type(shortcut);
+		w.Type(Key(GUI_KEY_UP, gui_ControlFlag));
+		qApp->removeEventFilter(&shortcuts);
+		QCOMPARE(shortcuts.events.size(), size_t(2));
+		w.log.clear();
+
 		bool ran = false;
 		QStringList log;
 		auto commands = [&]
@@ -1203,10 +1218,9 @@ private slots:
 			{
 				if (a->menu()) continue;
 				a->trigger();
-				if (a->shortcut().isEmpty()) continue;
-				QShortcutEvent e(a->shortcut(), 0);			// Qt keeps keys from the actions here, but not on every platform
-				QApplication::sendEvent(a, &e);
 			}
+			for (auto& s : shortcuts.events)				// Qt keeps keys from the actions here, but not on every platform
+				QApplication::sendEvent(s.first, s.second.get());
 			log = w.log;
 			ran = true;
 		};
