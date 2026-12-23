@@ -294,7 +294,7 @@ void		WED_TerrainLayer::DrawVisualization		(bool inCurrent, GUI_GraphState * g)
 					}
 				}
 				g->SetState(false, 0, false, false, true, false, false);
-//				glLineStipple(1, 0x0F0F);
+//				GUI_LineStipple(1, 0x0F0F);
 //				glEnable(GL_LINE_STIPPLE);
 
 #define P2PIX(v) GetZoomer()->LLToPixel((v).LonLat)

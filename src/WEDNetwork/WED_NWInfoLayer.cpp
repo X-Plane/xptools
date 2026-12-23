@@ -32,6 +32,7 @@
 #include "WED_Colors.h"
 
 #include "GUI_Fonts.h"
+#include "GUI_PixelScale.h"
 #if APL
 #include <OpenGL/gl.h>
 #else
@@ -68,7 +69,7 @@ void	WED_NWInfoLayer::DrawStructure(bool inCurrent, GUI_GraphState * g)
         float y = GetZoomer()->LatToYPixel(mNWLink->GetCamLat());
         float h = mNWLink->GetCamHdg();
 
-        glPointSize(10);
+        GUI_PointSize(10);
         glBegin(GL_POINTS);
         glVertex2f(x,y);
         glEnd();
@@ -98,7 +99,7 @@ void	WED_NWInfoLayer::DrawStructure(bool inCurrent, GUI_GraphState * g)
         glEnd();
         GUI_PlotIcon(g,"handle_rotatehead.png",hX,hY,h,1.0);
 
-        glPointSize(1);
+        GUI_PointSize(1);
     }
 }
 void	WED_NWInfoLayer::DrawVisualization(bool inCurrent, GUI_GraphState * g)

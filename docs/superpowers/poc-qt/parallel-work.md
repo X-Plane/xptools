@@ -36,6 +36,8 @@ task reviewed. These rules add to the plan and win where they differ.
 - Tests marked [WED] go into `WEDQtTest` later. Write them down in the report until that target exists (Task 7).
 - `#if LIN` code cannot be tested on Windows or the Mac: say so in the report, and the Linux session tests it.
 
+- Run `XWinQtTest` with `XWINQT_EXPECT_PLATFORM` set to `wayland`, `xcb`, `windows` or `cocoa`.
+
 ## Builds
 
 - Never change the copy of native WED that the parity baseline was made with.

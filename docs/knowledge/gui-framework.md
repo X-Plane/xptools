@@ -349,7 +349,7 @@ WED's import/export dialogs are written as callbacks, not as linear "wait for an
 
 - `GUI_Fonts`: FreeType rasterizes `sans.ttf` (a GUI resource) at 72 dpi into one growable
   1024-wide alpha atlas per font id (`font_UI_Basic`, `font_UI_Small`), with a gamma tweak
-  (`FONT_GAMMA`).
+  (`FONT_GAMMA`), and per pixel scale (see [HiDPI](#hidpi-and-scaling)).
 - `GUI_SetFontSizes` rebuilds both fonts and deletes their textures, so a GL context must be
   current. WED calls it from the FontSize pref (clamped 10–18) in `WED_Document` /
   `WED_Application`.
@@ -440,7 +440,20 @@ keyboard mapping.
 
 ### HiDPI and scaling
 
-There is no real HiDPI support:
+**Panes, layout, mouse and zoomers use logical pixels; only OpenGL sees device pixels.** `GUI_PixelScale.h` converts.
+- In WED and ObjView, don't call `glScissor`, `glViewport`, `glLineWidth`, `glPointSize` or `glLineStipple` directly: use
+  `GUI_Scissor`, `GUI_Viewport` and so on. The first two take **edges** (left, bottom, right, top), not width and height,
+  and round edges, so that adjacent panes meet at 1.25 or 1.5. Off-screen buffers are sized with `GUI_ToDevice` edges.
+- What you read back from GL is in device pixels. Use `GUI_GetViewport`, and divide a saved `GL_LINE_WIDTH` by
+  `GUI_GetPixelScale()` before giving it to `GUI_LineWidth`.
+- The scale is one global. `GUI_Window::GLDraw` sets it each frame from `XWinGL::GetPixelScale()`; ObjView, which has no
+  `GUI_Window`, sets it in `SetGLContextAndScale`. Outside a draw it is whatever the last window drawn had.
+- Fonts have one atlas per scale. Glyph bitmaps and bearings are in device pixels, but **advances come from the logical
+  size**: hinting rounds them to whole pixels, so advances measured at 2x and halved would change the layout.
+- GL limits line widths (16 on Apple's Metal-based GL), so the widest WED lines (9 and 10) come out thinner than twice as
+  wide at 2x.
+
+The native toolkits still always draw at 1x:
 - Mac: `XWinGL.mac.mm` sets `setWantsBestResolutionOpenGLSurface:NO`. Retina renders at 1×
   and the OS upscales it, so GUI units are points and GL pixels at the same time.
   `get_retina_backing()` / `XWin::GetRetinaBounds` exist only for logging and for
@@ -473,7 +486,7 @@ From `cmake/*.cmake`:
   exist. It's a stale entry.
 - **ObjView** and **XGrinder** use the `src/UI` layer directly (`XWin`, `XWinGL` for ObjView,
   `XGUIApp` / `XGrinderApp`) with its simple index-based `HandleMenuCmd` menus
-  (`menuItemPicked:` on Mac). They also compile `GUI_Unicode.cpp`.
+  (`menuItemPicked:` on Mac). They also compile `GUI_Unicode.cpp`, and ObjView compiles `GUI_PixelScale.cpp`.
 - **DSFTool** and **DDSTool** compile only `GUI_Unicode.cpp` (UTF-8/16/32 conversions).
 
 A change to `XWin` affects ObjView and XGrinder as well as WED. A change to `GUI_Unicode`

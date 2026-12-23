@@ -37,6 +37,7 @@
 #include "TexUtils.h"
 #include "GUI_GraphState.h"
 #include "GUI_DrawUtils.h"
+#include "GUI_PixelScale.h"
 #include "WED_DebugLayer.h"
 #include "WED_DrawUtils.h"
 
@@ -842,7 +843,7 @@ void draw_facade(ITexMgr * tman, WED_ResourceMgr * rman, const string& vpath, co
 				{
 		#if 1
 					glColor4f(1,0,1,1);
-					glPointSize(3);
+					GUI_PointSize(3);
 					glBegin(GL_POINTS);
 					for(int i = 0; i < s.pins.size(); i+=2)
 					{

@@ -40,6 +40,7 @@
 #include "ObjUtils.h"
 #include "XUtils.h"
 #include "GeoUtils.h"
+#include "GUI_PixelScale.h"
 #include "TexUtils.h"
 #include "MatrixUtils.h"
 #include "trackball.h"
@@ -141,6 +142,7 @@ public:
 
 private:
 
+			void			SetGLContextAndScale(void);
 			void			ScaleToObj(void);
 
 	struct ObjPlacement_t {
@@ -240,6 +242,12 @@ XObjWin::~XObjWin()
 		XGrinder_Quit();
 }
 
+void			XObjWin::SetGLContextAndScale(void)
+{
+	SetGLContext();
+	GUI_SetPixelScale(GetPixelScale());
+}
+
 void			XObjWin::GLReshaped(int inWidth, int inHeight)
 {
 	ForceRefresh();
@@ -247,13 +255,14 @@ void			XObjWin::GLReshaped(int inWidth, int inHeight)
 
 void			XObjWin::GLDraw(void)
 {
-	SetGLContext();
+	SetGLContextAndScale();
 	if (mLit)
 		glClearColor(0.0, 0.0, 0.0, 0);
 	else
 		glClearColor(0.3, 0.5, 0.6, 0);
 
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	GUI_LineWidth(1);
 
 	glEnable(GL_CULL_FACE);
 	glCullFace(GL_BACK);
@@ -324,7 +333,7 @@ void			XObjWin::GLDraw(void)
 
 void			XObjWin::ClickDown(int inX, int inY, int inButton)
 {
-	SetGLContext();
+	SetGLContextAndScale();
 	mLastX = inX;
 	mLastY = inY;
 
@@ -356,7 +365,7 @@ void			XObjWin::ClickDown(int inX, int inY, int inButton)
 
 void			XObjWin::ClickUp(int inX, int inY, int inButton)
 {
-	SetGLContext();
+	SetGLContextAndScale();
 	int	i[4] = { 0, 0, 0, 0 };
 	GetBounds(i+2,i+3);
 
@@ -378,7 +387,7 @@ void			XObjWin::ClickUp(int inX, int inY, int inButton)
 
 void			XObjWin::ClickDrag(int inX, int inY, int inButton)
 {
-	SetGLContext();
+	SetGLContextAndScale();
 	int	h;
 	GetBounds(NULL, &h);
 	inY = h - inY;
@@ -414,7 +423,7 @@ void			XObjWin::ClickDrag(int inX, int inY, int inButton)
 
 void			XObjWin::MouseWheel(int inX, int inY, int inDelta, int inAxis)
 {
-	SetGLContext();
+	SetGLContextAndScale();
 	int	i[4] = { 0, 0, 0, 0 };
 	GetBounds(i+2,i+3);
 
@@ -871,7 +880,7 @@ static void setup_baseline_ogl(int hidden_geo)
 	glEnable(GL_ALPHA_TEST);
 	glDepthMask(GL_TRUE);
 	glEnable(GL_CULL_FACE);
-	glPointSize(4);
+	GUI_PointSize(4);
 	glCullFace(hidden_geo ? GL_FRONT : GL_BACK);
 }
 
@@ -945,6 +954,6 @@ void	PlotOneObj8(const XObj8& inObj, int inShowCulled, bool inLit, bool inLighti
 	ObjDraw8(inObj, dist, &sCallbacks, &info);
 	CHECK_ERR();
 
-	glPointSize(1);
+	GUI_PointSize(1);
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 }
