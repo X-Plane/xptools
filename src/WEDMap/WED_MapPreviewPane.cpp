@@ -369,6 +369,8 @@ void WED_MapPreviewPane::MouseUp(int x, int y, int button)
 
 int WED_MapPreviewPane::ScrollWheel(int x, int y, int dist, int axis)
 {
+	if (axis != 0) return 1;		// sideways, on a touchpad: nothing to zoom
+
 	Vector3 dir = mCamera.Unproject(Point2(x, y));
 
 	Point3 intersection;

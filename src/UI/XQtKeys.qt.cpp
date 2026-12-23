@@ -371,6 +371,14 @@ void	XQtKeyTracker::ModifierEvent(const QKeyEvent& e, quint64 key)
 	mNewSince.start();
 }
 
+void	XQtKeyTracker::Clear(void)
+{
+	mDown.clear();
+	mModsDown.clear();
+	mNewMask = mNewFlags = 0;
+	mReleased = 0;
+}
+
 bool	XQtKeyTracker::eventFilter(QObject * o, QEvent * e)
 {
 	switch(e->type()) {
@@ -380,10 +388,7 @@ bool	XQtKeyTracker::eventFilter(QObject * o, QEvent * e)
 		KeyEvent(*static_cast<QKeyEvent *>(e));
 		break;
 	case QEvent::ApplicationDeactivate:
-		mDown.clear();				// the releases go elsewhere
-		mModsDown.clear();
-		mNewMask = mNewFlags = 0;
-		mReleased = 0;
+		Clear();
 		break;
 	default:
 		break;

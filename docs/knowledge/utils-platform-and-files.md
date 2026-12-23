@@ -237,6 +237,10 @@ file picker needs `InitMacAppKit()` at startup and the bundle Info.plist from
 `.lin.cpp` (FLTK). Button order and return mapping differ per OS but are normalized to the
 `close_*` enum or 1/2/0. On Linux, `DoUserAlert` passes the message to `fl_alert` as the
 **format string**, so a `%` in a message (a path, say) is interpreted as a format directive.
+With `WED_TOOLKIT=qt` the dialogs of all three come from `PlatformUtils.qt.cpp`; the rest of the OS files is still used. It
+empties `outFileName` on cancel and returns 0 for a path that doesn't fit. See
+[gui-framework.md](gui-framework.md#qt-dialogs-utilsplatformutilsqtcpp-only-with-wed_toolkitqt).
+**No platform uses `inID` or the name that callers put in `outFileName`** before a save.
 
 ### Which target actually compiles what
 
@@ -249,6 +253,7 @@ file dead?".
 | AssertUtils, EndianUtils, FileUtils, zip, unzip | ✓ | ✓ | ✓ | |
 | MemFileUtils, XChunkyFileUtils, md5 | ✓ | ✓ | – | |
 | PlatformUtils.{mac,win,lin} | ✓ | – | – | also ObjView, XGrinder |
+| PlatformUtils.qt.cpp | only with `WED_TOOLKIT=qt` | – | – | also XWinQtTest; ObjView and XGrinder don't have it yet |
 | CmdLine, CSVParser, STLUtils | ✓ | – | – | |
 | `Obj/` XObjDefs, XObjReadWrite, ObjDraw, ObjPointPool | ✓ | – | – | also ObjView |
 | ObjUtils | ✓ (compiled, **no WED callers**) | – | – | only `XPTools/ViewObj.cpp` (ObjView) calls it |

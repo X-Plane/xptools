@@ -478,7 +478,7 @@ double			GUI_DoubleClickTime(void);		// seconds, from the system setting
 
 The MIME type of a private clip type is `application/x-wed-` plus its registered name in lower case.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```cpp
 void timerDeletedInsideTimerFired();   // no crash under AddressSanitizer
@@ -494,24 +494,24 @@ void doubleClickUsesWallClock();       // clicks 0.8 x the system interval apart
 void zoomPanesIgnoreHorizontalWheel(); // axis 1 leaves the map zoom unchanged
 ```
 
-- [ ] **Step 2: Implement.**
+- [x] **Step 2: Implement.**
   - `GUI_Window` maps the new `XWin` virtuals to `InternalDragEnter`, `InternalDragOver`, `InternalDrop`, `InternalDragLeave`, `InternalGetHelpTip` and `InternalDragScroll`.
   - `GUI_DestroyableTask::TimerFired` returns without deleting while `XWin::IsBusy()`.
   - With Qt, the 0.1 s limit in `GUI_TextTable` and the limit in `WED_CreateToolBase` become `GUI_DoubleClickTime()`.
   - `GUI_Help` opens URLs with `QDesktopServices`.
-- [ ] **Step 3: Run the tests** (expected: PASS). Native WED still builds. Commit `Qt backend: timers, clipboard, drag and drop`.
+- [x] **Step 3: Run the tests** (expected: PASS). Native WED still builds. Commit `Qt backend: timers, clipboard, drag and drop`.
 
 ### Task 11: File pickers and alerts
 
 **Files:**
 - Create: `src/Utils/PlatformUtils.qt.cpp`
 - Modify: `src/Utils/PlatformUtils.lin.cpp`, `src/Utils/PlatformUtils.mac.mm`, `src/Utils/PlatformUtils.win.cpp` (put the five dialog functions inside `#if !TOOLKIT_QT`)
-- Test: `test/qt/XWinQtTest.cpp`
+- Test: `test/qt/test_dialogs.cpp`
 
 **Interfaces:**
 - Produces: `GetFilePathFromUser`, `GetMultiFilePathFromUser`, `DoUserAlert`, `ConfirmMessage` and `DoSaveDiscardDialog`, with unchanged signatures and return values.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```cpp
 void hooksAnswerFirst();        // gPlatformModalHooks set: each of the five calls its hook and opens no window
@@ -521,8 +521,8 @@ void multiFileFormat();         // {"/a b", "/ü"} -> "/a b\0/ü\0\0", released 
 void longPathDoesNotOverflow(); // path longer than inBufSize -> returns 0, buffer untouched past its end
 ```
 
-- [ ] **Step 2: Implement.** Check the hooks before anything else. Copy the file filters selected by `inID` from the Windows version. Closing a dialog by its close box means cancel.
-- [ ] **Step 3: Run the tests** (expected: PASS). Commit `Qt backend: file pickers and alerts`.
+- [x] **Step 2: Implement.** Check the hooks before anything else. No file filters: no platform uses `inID`. Closing a dialog by its close box means cancel.
+- [x] **Step 3: Run the tests** (expected: PASS). Commit `Qt backend: file pickers and alerts`.
 
 ### Task 12: WED running on Qt
 

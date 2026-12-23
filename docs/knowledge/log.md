@@ -62,3 +62,5 @@
 2026-12-23 | update | gui-framework.md: Qt OpenGL windows (XWinGL.qt.cpp), window framebuffer that isn't 0, GL state set up again in every frame, scissor box in the 3D preview; wed-ui-panes.md: context in the preview constructor; WEDQtTest → Building.md, utils-platform-and-files.md
 2026-12-23 | update | gui-framework.md: Qt keyboard: releases arrive several times, keys that share a VK on Windows, the layout's key without Shift, Home and End in form windows
 2026-12-23 | update | gui-framework.md: Qt OpenGL windows: context after an event loop inside GLDraw, UpdateNow of a hidden window
+2026-12-23 | update | gui-framework.md: Qt timers, clipboard and drags; double-click times with Qt → wed-mcp.md too
+2026-12-23 | update | gui-framework.md: Qt dialogs: no XWinQtBusy or UpdateNow from a timer while a native panel is open, prompt of Mac open panels, shared Qt settings; PlatformUtils.qt.cpp → utils-platform-and-files.md, wed-mcp.md

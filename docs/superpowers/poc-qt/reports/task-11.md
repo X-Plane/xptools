@@ -1,0 +1,92 @@
+# Task 11: file pickers and alerts
+
+Done on macOS 27.2 (Apple silicon), Qt 6.12.1, 2026-12-23. Not built or run on Windows or Linux.
+
+## What was done
+
+- **Step 1, tests.** `test/qt/test_dialogs.cpp`, class `DialogTests`: the five tests of the plan, and others for button
+  order and keys, a dialog inside a click, closing a window while a dialog is open, another thread, each kind of picker,
+  overwriting, and (Mac only) four against the real macOS panels. Failing first: undefined symbols for the five functions.
+- **Step 2, implementation.** `src/Utils/PlatformUtils.qt.cpp`. In the three OS files the dialogs are inside
+  `#if !TOOLKIT_QT`. Dialogs follow the rules at the top of `XWin.qt.h`, with `LoseAnyGrab()` from Task 7.
+- **Step 3, second round.** Three faults of the first commit (54514684d), each with a test that failed first:
+
+| Test | Failure |
+|---|---|
+| `timerLeavesNativeDialogOpen`, 2 of 6 rows | `closed by the timer, at tick 11` (alert), `at tick 10` (picker) |
+| `openPanelShowsPrompt`, 3 of 4 rows | `Actual (message): ""`, `Expected: "Pick ü"` |
+| `nativeFolderHasNoTrailingSlash` | `.../ü/` |
+
+  The rows with a plain timer and with the mouse button held passed from the start. With the button held, a trace showed that
+  the gesture had already ended at the fifth timer call with the panel open. The test tells "closed by the timer"
+  from "closed by the test" with a flag that it sets just before it closes the dialog itself.
+
+## Results
+
+| Check | Result |
+|---|---|
+| `XWinQtTest`, `XWINQT_EXPECT_PLATFORM=cocoa`, scale 1 and 2 | 7 classes, 0 failed; `DialogTests` 35, `XWinTests` 103, `XWinGLTests` 47 |
+| `ctest` | passed |
+| Native `WED`, `ObjView`, `XGrinder`, `DSFTool` | build |
+| `test_phase1.py` to `test_phase3.py`, native WED | 15, 12, 10 ok; 0 failures |
+| `compare_parity.py test/mcp/baseline/mac <new>` | 0 differences |
+| `WED` with Qt | `GUI_Application.cpp` and `WED_Application.cpp` don't compile yet (Task 9, part B); no other errors |
+
+The native build, the MCP tests and parity ran before the last merge, which changed only files of the Qt build. No code was
+broken on purpose to test the tests, beyond the failures above. On a Mac, `ctest` now opens real panels for a moment (11 rows).
+
+## The timer rule
+
+No `XWinQtBusy` and no `UpdateNow` from a timer while a native panel is open; reasons in `gui-framework.md`. By reading:
+
+- Only refresh or change their own window: `GUI_TextField`, `GUI_ScrollBar`, `WED_SlippyMap`, `WED_Sign_Editor`,
+  `WED_AboutBox`, `WED_MetadataUpdate`. `GUI_DestroyableTask` deletes windows; Task 10 makes it wait.
+- The MCP timer opens no panel, as its hooks answer.
+- `WED_GatewayImportDialog` and `WED_GatewayExportDialog` can show an alert from their timer. With another panel open that would
+  be the fault above, but no way to get there was found: the import dialog hides "Select with File" during a download.
+- Progress: no GUI code shows any during a long operation. `WED_StartWindow::ShowMessage` calls `UpdateNow`, not from a timer.
+- `GUI_Window::Timer` calls `UpdateNow` only in a native Mac drag. Task 10 has to keep to the rule there.
+
+## Native and Qt panels side by side (Mac)
+
+Both versions of the functions ran in a small program that operated the open panel from a timer.
+
+- Same: button text, "New Folder" only where native has it, files or folders, multiple selection allowed, returned value on
+  cancel.
+- Folders with a composed and a decomposed `é`: both versions gave back the bytes of the name that was passed in as
+  `initialPath`. That isn't a folder found by browsing, which is untested. For the decomposed one native gave `/tmp/...` and
+  Qt `/private/tmp/...`, the same place; why is not known.
+- The prompt was not visible in Qt's open, multiple and folder panels (screenshots); it is now. Save shows it as the title.
+- **Different, to be decided:** the name field of a save panel is empty with Qt and the button is disabled until a name is
+  typed. Natively on the Mac it says "Untitled" and the button works at once. The Windows code gives no name either (by reading).
+- Not compared: choosing files, several files, and typed names. macOS ignored both when set from inside the process,
+  natively too. See the checks by hand.
+
+## Differences from the plan and from native
+
+- No file filters: no platform uses `inID`. Plan corrected.
+- The two native versions disagree in places. Chosen: Escape and the close box always cancel; the buttons read
+  Save, Discard and Cancel; the button of a picker has the caller's text; saving over a file asks first.
+- On cancel the buffer is emptied (the Mac left it alone), as two callers use it without looking at the result.
+- A path that doesn't fit gives 0 and a log line; natively it was cut off and returned as valid.
+- Callers put a name such as `apt.dat` in the buffer before saving, but no platform shows it. Kept.
+- Without a `QApplication`, or on another thread, an alert only goes to the log and stderr, and questions are cancelled.
+- `PlatformUtils.qt.cpp` includes `XWin.qt.h`, which says that it is private to `src/UI`.
+- The last folder is kept in Qt's settings, shared with other Qt programs of the user.
+
+## To check by hand
+
+1. **Mac, accept** (after Task 12, in WED on Qt and in native WED, both with a scratch X-Plane folder). In a scratch folder run
+   `mkdir $'comp \xc3\xa9' $'deco e\xcc\x81'` and put two valid apt.dat files, `a.dat` and `b.dat`, in each.
+   - Multiple: File > Import apt.dat..., select both files in `comp é`, then the same in `deco é`. All airports must appear.
+   - Single: with a file `é.txt` of airport IDs, use "Select with File" in File > Import from Airport Scenery Gateway... The
+     airports in it must be selected. This uses the network.
+   - Save: File > Export apt.dat..., type `é.dat`. `ls | xxd` must show the same bytes for the name from both programs.
+2. **Mac, keys:** in an alert with two buttons, Return must proceed and Escape cancel.
+3. **Windows and Linux:** build, run `XWinQtTest`, then open each kind of dialog. It must stay in front of WED's window.
+
+## For other tasks
+
+- **12:** `WED_AppMain` can show an alert before `XQt_Init` or after `XQt_Shutdown`; that is then only logged.
+- **13:** ObjView and XGrinder need `PlatformUtils.qt.cpp` in their source lists.
+- **5:** the key tracker doesn't see a release that goes to a native panel. By reading only.

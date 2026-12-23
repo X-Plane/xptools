@@ -29,4 +29,7 @@ struct QtTestRegistrar { QtTestRegistrar(QtTestMaker_f f) { QtTests().push_back(
 int		XWinExitTest(const string& when);		// in test_xwin.cpp
 int		XWinGLExitTest(const string& when);		// in test_xwingl.cpp: --gl-exit-test <when>
 
+// The other program in tests with two: XWinQtTest --services-child <mode>
+int		ServicesChild(const string& mode);		// in test_services.cpp
+
 #endif

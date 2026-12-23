@@ -23,6 +23,9 @@
 
 #include "GUI_Destroyable.h"
 #include "GUI_Timer.h"
+#if TOOLKIT_QT
+#include "XWin.h"
+#endif
 
 
 class	GUI_DestroyableTask : public GUI_Timer {
@@ -62,6 +65,14 @@ GUI_DestroyableTask::~GUI_DestroyableTask()
 
 void GUI_DestroyableTask::TimerFired(void)
 {
+#if TOOLKIT_QT
+	// Nested event loops run timers too. The code that waits for such a loop may belong to an object on our list.
+	if (XWin::IsBusy())
+	{
+		Start(0.05f);		// not 0: a popup can stay open for a long time
+		return;
+	}
+#endif
 	set<GUI_Destroyable *> who;
 	mDeadList.swap(who);
 	for(set<GUI_Destroyable *>::iterator i = who.begin(); i != who.end(); ++i)

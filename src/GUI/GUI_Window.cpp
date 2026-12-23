@@ -35,7 +35,7 @@
 #endif
 #include "ObjCUtils.h"
 
-#if APL
+#if APL && !TOOLKIT_QT
 #define __DEBUGGING__
 #include <Carbon/Carbon.h>		// we use this for vkeys/low mem accessors to keyboard
 #include <CoreGraphics/CoreGraphics.h>
@@ -49,14 +49,14 @@
 
 static set<GUI_Window *>	sWindows;
 
-#if APL
+#if APL && !TOOLKIT_QT
 inline int Client2OGL_X(int x, void* w) { return x; }
 inline int Client2OGL_Y(int y, void* w) { int h = get_ns_window_height(w); return h-y; }
 inline int OGL2Client_X(int x, void* w) { return x; }
 inline int OGL2Client_Y(int y, void* w) { int h = get_ns_window_height(w); return h-y; }
 #endif
 
-#if IBM
+#if IBM && !TOOLKIT_QT
 inline int Client2OGL_X(int x, HWND w) { return x; }
 inline int Client2OGL_Y(int y, HWND w) { RECT r; GetClientRect(w,&r); return r.bottom-y; }
 inline int OGL2Client_X(int x, HWND w) { return x; }
@@ -227,7 +227,7 @@ int GUI_Window::handle(int e )
 // WINDOWS DND
 //---------------------------------------------------------------------------------------------------------------------------------------
 
-#if IBM
+#if IBM && !TOOLKIT_QT
 
 #define OleStdGetDropEffect(grfKeyState)    \
     ( (grfKeyState & MK_CONTROL) ?          \
@@ -447,7 +447,7 @@ HRESULT GUI_DropSource::GiveFeedback(DWORD dwEffect)
 // MAC DND
 //---------------------------------------------------------------------------------------------------------------------------------------
 
-#if APL
+#if APL && !TOOLKIT_QT
 
 int		GUI_Window::AdvancedDragEntered(void * ns_dragging_info)
 {
@@ -534,10 +534,62 @@ int		GUI_Window::AdvancedPerformDrop(void * ns_dragging_info)
 
 
 //---------------------------------------------------------------------------------------------------------------------------------------
+// QT DND
+//---------------------------------------------------------------------------------------------------------------------------------------
+
+#if TOOLKIT_QT
+
+// If the sender allows both, the user can ask for a copy with the key that is usual on the system.
+static GUI_DragOperation	RecommendedDragOp(int allowed)
+{
+	if (allowed == (gui_Drag_Move | gui_Drag_Copy) && (XWin::LiveModifiers() & (APL ? gui_OptionAltFlag : gui_ControlFlag)))
+		return gui_Drag_Copy;
+	return (GUI_DragOperation) allowed;
+}
+
+int		GUI_Window::DataDragEnter(const XDragData& d, int x, int y, int allowed)
+{
+	GUI_DragData_Adapter adapter(d);
+	mLastDragX = Client2OGL_X(x, mWindow);
+	mLastDragY = Client2OGL_Y(y, mWindow);
+	mInDrag = 1;
+	SetTimerInterval(0.05);			// scrolls while the mouse is still, see Timer
+	return InternalDragEnter(mLastDragX, mLastDragY, &adapter, (GUI_DragOperation) allowed, RecommendedDragOp(allowed));
+}
+
+int		GUI_Window::DataDragOver(const XDragData& d, int x, int y, int allowed)
+{
+	GUI_DragData_Adapter adapter(d);
+	mLastDragX = Client2OGL_X(x, mWindow);
+	mLastDragY = Client2OGL_Y(y, mWindow);
+	return InternalDragOver(mLastDragX, mLastDragY, &adapter, (GUI_DragOperation) allowed, RecommendedDragOp(allowed));
+}
+
+void	GUI_Window::DataDragLeave(void)
+{
+	mInDrag = 0;
+	SetTimerInterval(0.0);
+	InternalDragLeave();
+}
+
+int		GUI_Window::DataDrop(const XDragData& d, int x, int y, int allowed)
+{
+	GUI_DragData_Adapter adapter(d);
+	mInDrag = 0;					// first, as the drop may show an alert
+	SetTimerInterval(0.0);
+	GUI_DragOperation done = InternalDrop(Client2OGL_X(x, mWindow), Client2OGL_Y(y, mWindow), &adapter,
+										  (GUI_DragOperation) allowed, RecommendedDragOp(allowed));
+	InternalDragLeave();
+	return done;
+}
+
+#endif
+
+//---------------------------------------------------------------------------------------------------------------------------------------
 // COMMON CODE
 //---------------------------------------------------------------------------------------------------------------------------------------
 
-#if IBM
+#if IBM && !TOOLKIT_QT
 void CopyMenusRecursive(HMENU src, HMENU dst)
 {
 	char buf[1024];
@@ -564,7 +616,7 @@ GUI_Window::GUI_Window(const char * inTitle, int inAttributes, const int inBound
 	XWinGL(0, inTitle, inAttributes, inBounds[0], inBounds[1], inBounds[2]-inBounds[0], inBounds[3]-inBounds[1], sWindows.empty() ? NULL : *sWindows.begin())
 {
 	mInDrag = 0;
-#if IBM
+#if IBM && !TOOLKIT_QT
 		mDND = new GUI_Window_DND(this, mWindow);
 		mBaseProc = (WNDPROC) GetWindowLongPtr(mWindow,GWLP_WNDPROC);
 		SetWindowLongPtrW(mWindow,GWLP_USERDATA,(LONG_PTR)this);
@@ -628,7 +680,7 @@ GUI_Window::GUI_Window(const char * inTitle, int inAttributes, const int inBound
 	mBounds[0] = 0;
 	mBounds[1] = 0;
 	XWinGL::GetBounds(mBounds+2,mBounds+3);
-#if IBM
+#if IBM && !TOOLKIT_QT
 	if(sWindows.empty())
 		mBounds[3] -= 20;  // aproximate menu height, only for very first window - which is created before a menu is set
 #endif
@@ -667,7 +719,7 @@ void	GUI_Window::SetClearSpecs(bool inDoClearColor, bool inDoClearDepth, float i
 
 GUI_Window::~GUI_Window()
 {
-	#if IBM
+	#if IBM && !TOOLKIT_QT
 //		SetWindowLongPtrW(mWindow,GWLP_WNDPROC,(LONG_PTR) mBaseProc);
 		mDND->Release();
 	#endif
@@ -746,7 +798,10 @@ void			GUI_Window::ClickDrag(int inX, int inY, int inButton)
 void		GUI_Window::ClickMove(int inX, int inY)
 {
 	this->InternalMouseMove(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow));
-	#if APL
+	#if TOOLKIT_QT
+		SetCursorShape(this->InternalGetCursor(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow)));
+	#endif
+	#if APL && !TOOLKIT_QT
 		// Windows handles this separately...to avoid thrash with WM_SETCURSOR
 		int cursor = this->InternalGetCursor(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow));
 		switch(cursor) {
@@ -780,7 +835,7 @@ void			GUI_Window::MouseWheel(int inX, int inY, int inDelta, int inAxis)
 
 void			GUI_Window::GLReshaped(int inWidth, int inHeight)
 {
-#if IBM
+#if IBM && !TOOLKIT_QT
 		RECT cl;
 		TOOLINFOW ti;
 					GetClientRect(mWindow, &cl);
@@ -1292,7 +1347,9 @@ void		GUI_Window::Timer(void)
 	if (mInDrag)
 	{
 		InternalDragScroll(mLastDragX, mLastDragY);
+#if !TOOLKIT_QT		// where windows are redrawn during drags as always
 		UpdateNow();
+#endif
 	}
 }
 
@@ -1448,7 +1505,6 @@ bool				GUI_Window::IsDragClick(int x, int y, int button)
 	#endif
 }
 
-#if !TOOLKIT_QT		// no Qt version yet
 GUI_DragOperation	GUI_Window::DoDragAndDrop(
 							int						x,
 							int						y,
@@ -1463,7 +1519,17 @@ GUI_DragOperation	GUI_Window::DoDragAndDrop(
 							void *					ref)
 {
 	DebugAssert(fetch_func == NULL);
-	#if APL
+	#if TOOLKIT_QT
+
+		vector<XDragItem> items;
+		for (int n = 0; n < type_count; ++n)
+		{
+			const char * data = (const char *) ptrs[n];
+			items.push_back({ GUI_GetClipTypeMime(inTypes[n]), vector<char>(data, data + sizes[n]) });
+		}
+		return (GUI_DragOperation) StartDrag(items, operations);
+
+	#elif APL
 
 		vector<string> types;
 		GUI_GetMacNativeDragTypeList(types);
@@ -1507,7 +1573,6 @@ GUI_DragOperation	GUI_Window::DoDragAndDrop(
 		return gui_Drag_None;
 	#endif
 }
-#endif
 
 #if LIN && !TOOLKIT_QT
 GUI_Window *  GUI_Window::AnyXWND(void)
@@ -1535,7 +1600,7 @@ void  GUI_Window::SetIcon(const char* path , bool default_icon)
 }
 #endif
 
-#if IBM
+#if IBM && !TOOLKIT_QT
 HWND GUI_Window::AnyHWND(void)
 {
 	if (sWindows.empty()) return NULL;
@@ -1723,13 +1788,16 @@ void GUI_Window::EnableMenusWin(void)
 
 #endif
 
-#if APL
+#if APL && !TOOLKIT_QT
 
 void				GUI_Window::GotCommandHack(int command)
 {
 	this->DispatchHandleCommand(command);
 }
 
+#endif
+
+#if APL || TOOLKIT_QT
 
 int			GUI_Window::CalcHelpTip(int x, int y, int bounds[4], string& msg)
 {

@@ -26,6 +26,9 @@
 
 #include <vector>
 #include "GUI_Defs.h"
+#if TOOLKIT_QT
+#include "XWin.h"
+#endif
 using std::vector;
 
 //---------------------------------------------------------------------------------------------------------
@@ -82,10 +85,34 @@ public:
 };
 
 //---------------------------------------------------------------------------------------------------------
+// DRAG & DROP - QT
+//---------------------------------------------------------------------------------------------------------
+
+#if TOOLKIT_QT
+
+// The MIME type under which other programs see a clip type, or "" if there is no such clip type.
+string	GUI_GetClipTypeMime(GUI_ClipType ct);
+
+// Makes the drag data of an XWin look like GUI's. It is light-weight: use it on the stack.
+class	GUI_DragData_Adapter : public GUI_DragData {
+public:
+			 GUI_DragData_Adapter(const XDragData& data) : mData(data) { }
+
+	virtual	int		CountItems(void) { return 1; }		// as on Windows, one item that can have several types
+	virtual	bool	NthItemHasClipType(int n, GUI_ClipType ct);
+	virtual	int		GetNthItemSize(int n, GUI_ClipType ct);
+	virtual	bool	GetNthItemData(int n, GUI_ClipType ct, int size, void * ptr);
+private:
+	const XDragData&	mData;
+};
+
+#endif /* TOOLKIT_QT */
+
+//---------------------------------------------------------------------------------------------------------
 // DRAG & DROP - WINDOWS
 //---------------------------------------------------------------------------------------------------------
 
-#if IBM
+#if IBM && !TOOLKIT_QT
 
 // Convenience routines to convert our drop-actions to native and back.
 
@@ -187,7 +214,7 @@ private:
 // DRAG & DROP - MAC
 //---------------------------------------------------------------------------------------------------------
 
-#if APL
+#if APL && !TOOLKIT_QT
 
 // Convenience routines to convert our drop-actions to native and back. - These match NSDragging.h secretly
 
@@ -241,7 +268,7 @@ void GUI_GetMacNativeDragTypeList(vector<string>& out_types);
 // DRAG & DROP - LIN
 //---------------------------------------------------------------------------------------------------------
 
-#if LIN
+#if LIN && !TOOLKIT_QT
 
 
 

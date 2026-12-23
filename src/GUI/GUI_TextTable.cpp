@@ -520,13 +520,18 @@ int			GUI_TextTable::CellMouseDown(int cell_bounds[4], int cell_x, int cell_y, i
 	static int last_mouse_y = -1;
 	static double last_time_now = -1.0;
 	double time_now = mParent->GetTimeNow();
+#if TOOLKIT_QT
+	double double_time = GUI_DoubleClickTime();
+#else
+	double double_time = 0.1;
+#endif
 	bool did_double = false;
 	if (mContent &&
 		last_cell_x == cell_x &&
 		last_cell_y == cell_y &&
 		fabs((float)(last_mouse_x - mouse_x)) < 3.0 &&
 		fabs((float)(last_mouse_y - mouse_y)) < 3.0 &&
-		time_now - last_time_now < 0.1)
+		time_now - last_time_now < double_time)
 	{
 		did_double = mContent->DoubleClickCell(cell_x,cell_y);
 	}

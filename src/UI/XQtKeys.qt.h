@@ -38,6 +38,7 @@ public:
 	static XQtKeyTracker&	Get();					// needs the QApplication, which owns it
 
 	bool	IsDown(int vk) const;					// GUI_VK_*
+	void	Clear(void);							// the releases of the keys that are down go elsewhere
 
 protected:
 	bool	eventFilter(QObject * o, QEvent * e) override;

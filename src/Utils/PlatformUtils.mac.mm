@@ -64,7 +64,18 @@ string GetCacheFolder()
 */	
 }
 
-#if !TOOLKIT_QT
+#if TOOLKIT_QT
+
+// Qt makes the prompt the title of the panel. macOS shows that in a save panel, but not in an open panel.
+void	SetOpenPanelMessage(const char * inPrompt)
+{
+	NSString * prompt = [NSString stringWithUTF8String:inPrompt];
+	for (NSWindow * w in [NSApp windows])
+		if ([w isKindOfClass:[NSOpenPanel class]] && [w delegate] && [[w title] isEqualToString:prompt])		// Qt takes the delegate from a closed one
+			[(NSOpenPanel *) w setMessage:prompt];
+}
+
+#else
 
 int		GetFilePathFromUserInternal(
 					int					inType,

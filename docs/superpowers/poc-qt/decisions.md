@@ -161,3 +161,13 @@ One entry per open choice: question, options, choice, reason, how to reverse.
 - **Options:** divide the advances of the enlarged font by the scale, or load them at the logical size.
 - **Choice:** the logical size, because otherwise the layout depends on the screen. Letter spacing is rounded as at scale 1.
 - **Reverse:** `GUI_Fonts.cpp`, where the atlas is made.
+
+## 11. Timers, clipboard and drags (2026-12-23, Task 10)
+
+- **Copy instead of move in a drag:** if both are allowed, Option on the Mac and Control elsewhere ask for a copy; otherwise the pane
+  chooses. Native Windows passes on only what the keys say, so nothing without a key. Reverse: `RecommendedDragOp`.
+- **A sideways wheel no longer zooms** the map, the 3D preview, the texture editor and the library preview. This holds for native
+  WED too, as the brief doesn't limit it to Qt. Reverse: the first line of the four `ScrollWheel` functions.
+- **Line ends on Windows:** text from other programs arrives with `\n` instead of `\r\n`. Qt does this; WED's own copies keep theirs
+  within one WED. Reverse: read `CF_UNICODETEXT` directly.
+- **Waiting deletions** are tried every 0.05 s while a gesture or nested loop runs. Reverse: `GUI_DestroyableTask::TimerFired`.

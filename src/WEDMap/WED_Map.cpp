@@ -499,6 +499,8 @@ int			WED_Map::HandleKeyPress(uint32_t inKey, int inVK, GUI_KeyFlags inFlags)
 
 int			WED_Map::ScrollWheel(int x, int y, int dist, int axis)
 {
+	if (axis != 0) return 1;		// sideways, on a touchpad: nothing to zoom
+
 	double	zoom = 1.0;
 	while (dist > 0)
 	{
