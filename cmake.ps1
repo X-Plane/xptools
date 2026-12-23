@@ -64,6 +64,36 @@ function Test-Prerequisites {
     Write-Info "All prerequisites satisfied"
 }
 
+# Pick the Visual Studio to build with: 2022 when installed (this is what CI uses), otherwise 2026.
+function Select-VisualStudio {
+    $script:Generator = "Visual Studio 17 2022"
+    $script:ConanVSArgs = @()
+
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    if (Test-Path $vswhere) {
+        $vcTools = "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"
+        $vs2022 = & $vswhere -products * -requires $vcTools -version "[17.0,18.0)" -property installationPath
+        $vs2026 = & $vswhere -products * -requires $vcTools -version "[18.0,19.0)" -property installationPath
+
+        if (-not $vs2022 -and $vs2026) {
+            $script:Generator = "Visual Studio 18 2026"
+            # Some dependencies (e.g. proj) are built with a CMake 3.x that Conan downloads, which has no
+            # VS 2026 generator. Build dependencies with Ninja; only our own project ("&") uses VS.
+            $script:ConanVSArgs = @(
+                "-c", "tools.microsoft.msbuild:vs_version=18",
+                "-c:b", "tools.microsoft.msbuild:vs_version=18",
+                "-c", "*:tools.cmake.cmaketoolchain:generator=Ninja",
+                "-c", "&:tools.cmake.cmaketoolchain:generator=$Generator"
+            )
+            # The VS 2026 generator needs CMake 4.2+, which rejects third-party projects that declare
+            # compatibility with CMake older than 3.5.
+            $env:CMAKE_POLICY_VERSION_MINIMUM = "3.5"
+        }
+    }
+
+    Write-Info "Using generator: $Generator"
+}
+
 # Clean build directory if requested
 function Clear-BuildDirectory {
     if ($Clean -and (Test-Path $BuildDir)) {
@@ -102,6 +132,7 @@ function Install-ConanDependencies {
                 "-s", "build_type=$buildType",
                 "--output-folder=."
             )
+            $conanArgs += $ConanVSArgs
 
             if ($Verbose) {
                 $conanArgs += "-v"
@@ -141,7 +172,7 @@ function Invoke-CMakeGenerate {
         # CMake arguments for Visual Studio generator with Conan 2 toolchain
         $cmakeArgs = @(
             "..",
-            "-G", "Visual Studio 17 2022",
+            "-G", $Generator,
             "-A", "x64",
             "-DCMAKE_BUILD_TYPE=$BuildType",
             "-DCMAKE_TOOLCHAIN_FILE=build/generators/conan_toolchain.cmake"
@@ -193,6 +224,7 @@ function Main {
 
     try {
         Test-Prerequisites
+        Select-VisualStudio
         Clear-BuildDirectory
         New-BuildDirectory
         Install-ConanDependencies

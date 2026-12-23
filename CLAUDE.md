@@ -70,7 +70,7 @@ Windows:        ./cmake.ps1
 - Build dirs: `build_Debug`, `build_RelWithDebInfo`, `build_Release` (CMake presets are included via `CMakeUserPresets.json`).
 - Targets: `WED`, `DSFTool`, `DDSTool`, `ObjView`, `XGrinder`, plus OneOffs. Per-target sources and defines live in `cmake/<Target>.cmake`.
 - CI (`.github/workflows/build_wed.yml`) builds Release on windows-2022, macos-15, and ubuntu-22.04 — a change must compile on all three.
-- CMake 4.x breaks some third-party packages; use CMake 3.x.
+- CMake 4.x breaks some third-party packages; use CMake 3.x (except with VS 2026, which needs CMake 4.2+; `cmake.ps1` handles it).
 - `Building.md` is the human-facing setup guide (toolchain versions, Linux packages).
 
 There is no unit-test target. `test/` holds fixture files (DSF, images, TIFFs) for manual

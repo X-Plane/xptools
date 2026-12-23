@@ -20,7 +20,7 @@ The X-Plane scenery tools code (XPTools) can be compiled for Mac, Windows, or Li
 
 You will need a command-line version of [CMake](http://www.cmake.org/) installed. Beside downloading a binary from the cmake website, it can also be installed via [Homebrew](https://brew.sh): `$ brew install cmake` on macOS.
 
-*Note: CMake 4.0 removed backward compatibility with version older than 3.5. This causes issues with some third-party libraries we are using. Please install a CMake version prior 4.x*
+*Note: CMake 4.0 removed backward compatibility with version older than 3.5. This causes issues with some third-party libraries we are using. Please install a CMake version prior 4.x. The exception is Visual Studio 2026, which needs CMake 4.2 or newer; `cmake.ps1` works around the compatibility issue there.*
 
 ### macOS
 
@@ -73,7 +73,9 @@ macOS and Ninja on Linux; override it with `GENERATOR=Ninja ./cmake.sh` (or pass
 argument).
 
 `cmake.ps1` installs Conan dependencies for all three configurations and generates a single
-Visual Studio 2022 solution in `vs_build`. Pass `-BuildType Debug` to configure a debug build
+Visual Studio solution in `vs_build`. It uses Visual Studio 2022 when installed, otherwise 2026; when
+switching from one to the other, pass `-Clean`. With 2026, a Conan profile that says
+`compiler.version=194` also needs the "MSVC v143" build tools component. Pass `-BuildType Debug` to configure a debug build
 (the default is `Release`), `-Clean` to start over, and `-ConanProfile <name>` to use a non-default
 Conan profile.
 
