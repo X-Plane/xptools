@@ -28,7 +28,9 @@ static bool					sQuit = false;			// XQt_Quit was called; XQt_Run takes it back w
 // True if the app agreed to quit. A request that comes in while the app is still being asked is refused.
 static bool	AskToQuit(void)
 {
-	if (!sQuit && !sAsking)
+	if (!sQuit && !sAsking && XWin::IsBusy())
+		XWinQt_QuitLater();				// a logout comes past XWin's filter
+	else if (!sQuit && !sAsking)
 	{
 		struct StAsking {
 			 StAsking() { sAsking = true; }

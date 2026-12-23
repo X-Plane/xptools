@@ -5,7 +5,7 @@ static CmdLine::storage_type parse_unix_style(int argc, char const * const argv[
 static CmdLine::storage_type parse_windows_style(const char * args);
 static void test();
 
-#if LIN || APL
+#if LIN || APL || TOOLKIT_QT
 	CmdLine::CmdLine(int argc, char const * const * argv) : m_options(parse_unix_style(argc, argv))
 #else // Windows
 	CmdLine::CmdLine(const char * cmdline) : m_options(parse_windows_style(cmdline))

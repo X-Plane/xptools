@@ -1,7 +1,9 @@
-// Menu bars and shortcuts (src/UI/XMenuModel.h, src/UI/XQtMenus.qt.cpp)
+// Menu bars and shortcuts (src/UI/XMenuModel.h, src/UI/XQtMenus.qt.cpp), alone and in an XWin, and popup menus (XWin.qt.cpp)
 
 #include "XWinQtTest.h"
+#include "XQtApp.qt.h"
 #include "XQtMenus.qt.h"
+#include "XWin.qt.h"
 #include "GUI_Menus.h"
 #include <QtTest>
 #include <QAction>
@@ -153,6 +155,8 @@ static QString	Shortcut(int key, int flags) { return Key(key, flags).toString(QK
 class MenuTests : public QObject {
 	Q_OBJECT
 private slots:
+
+	void cleanup() { QVERIFY(!XWin::IsBusy()); }
 
 	// The model
 
@@ -455,6 +459,39 @@ private slots:
 		owner.log.clear();
 		w.Press(Key(GUI_KEY_UP, gui_ControlFlag));
 		QCOMPARE(owner.log, QStringList(QString("pick %1").arg(cmd_Up)));
+	}
+
+	// A refused pick is not a key. The item can be enabled: if the menu was closed behind the user's back, as Wayland does, or
+	// if the command was still allowed when the menu opened.
+	void refusedPickIsNoKey()
+	{
+		Models m;
+		Owner owner;
+		Window w;
+		XQt_SetMenus(w.win, m.Bar(), true, owner.Handler());
+		QVERIFY(w.Show());
+		QMenu * menu = w.Menu(0);
+		menu->popup(w.win->mapToGlobal(QPoint(50, 50)));
+		QTRY_VERIFY(menu->isVisible());
+		owner.answers[cmd_Up].allowed = false;
+		QVERIFY(menu->actions()[5]->isEnabled());
+		QTest::qWait(QApplication::doubleClickInterval() + 50);
+		QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, menu->actionGeometry(menu->actions()[5]).center());
+		QCOMPARE(owner.asked[cmd_Up], 2);						// when it opened, and for the pick
+		QVERIFY2(owner.log.empty(), qPrintable(owner.log.join(", ")));
+
+		menu->close();
+		menu->actions()[5]->trigger();
+		QCOMPARE(owner.asked[cmd_Up], 3);
+		QVERIFY2(owner.log.empty(), qPrintable(owner.log.join(", ")));
+
+		w.Press(Key(GUI_KEY_UP, gui_ControlFlag));				// the shortcut still is one
+		QCOMPARE(owner.log.size(), 1);
+
+		owner.log.clear();
+		owner.in_picked = [&] { menu->actions()[5]->trigger(); };	// a pick in the event loop of a command that came from a key
+		w.Press(Key('N', gui_ControlFlag));
+		QCOMPARE(owner.log, QStringList(QString("pick %1").arg(cmd_New)));
 	}
 
 	void heldShortcutRepeats()
@@ -764,5 +801,589 @@ private slots:
 	}
 };
 
+// An XWin with menus that writes down what it is told
+class MenuWin : public XWin {
+public:
+	MenuWin(int style = xwin_style_resizable | xwin_style_visible) : XWin(0, "MenuWin", style, 50, 50, 400, 300) { }
+
+	QStringList				log;
+	std::set<int>			refused;
+	std::function<void()>	on_down, on_query, on_picked;
+
+	static void	Call(std::function<void()> f)		{ if (f) f(); }		// a copy: f may delete this
+	void	Timer(void) override					{ }
+	bool	Closed(void) override					{ log << "closed"; return false; }
+	void	Resized(int w, int h) override			{ sizes << QSize(w, h); }
+	void	Update(XContext) override				{ }
+	void	Activate(int) override					{ }
+	void	ClickDown(int, int, int) override		{ log << "down"; Call(on_down); }
+	void	ClickUp(int, int, int) override			{ log << "up"; }
+	void	ClickDrag(int, int, int) override		{ }
+	void	ClickMove(int, int) override			{ }
+	void	MouseWheel(int, int, int, int) override	{ }
+	void	DragEnter(int, int) override			{ }
+	void	DragOver(int, int) override				{ }
+	void	DragLeave(void) override				{ }
+	void	ReceiveFiles(const vector<string>&, int, int) override		{ }
+	int		KeyPressed(uint32_t ch, long, long, long) override			{ log << QString("key %1").arg(ch); return 1; }
+	int		HandleMenuCmd(xmenu, int) override		{ return 0; }
+	bool	MenuQuery(int cmd, string&, int&) override
+	{
+		const bool allowed = !refused.count(cmd);
+		Call(on_query);
+		return allowed;
+	}
+	void	MenuPicked(int cmd) override			{ log << QString("pick %1").arg(cmd); Call(on_picked); }
+
+	QList<QSize>	sizes;
+
+	QString		TakeLog(void)	{ QString s = log.join(" | "); log.clear(); return s; }
+	QWindow *	Window(void)	{ return mImpl->windowHandle(); }
+	QSize		Content(void)	{ return mImpl->content->size(); }
+	QPoint		At(int x, int y)	{ return mImpl->content->mapTo(mImpl, QPoint(x, y)); }		// in the window
+
+	bool	Open(void)
+	{
+		if (!QTest::qWaitForWindowActive(Window()) || !QTest::qWaitFor([this] { return !sizes.empty(); })) return false;
+		QTest::mouseMove(Window(), At(100, 100));
+		QTest::qWait(50);
+		log.clear();
+		return true;
+	}
+	void	Press(void)			{ QTest::mousePress(Window(), Qt::LeftButton, Qt::NoModifier, At(100, 100)); }
+	void	Release(void)		{ QTest::mouseRelease(Window(), Qt::LeftButton, Qt::NoModifier, At(100, 100)); }
+	void	Type(QKeySequence s)	{ QTest::keyClick(Window(), s[0].key(), s[0].keyboardModifiers()); }
+};
+
+static QString	Pick(int cmd) { return QString("pick %1").arg(cmd); }
+
+static const GUI_MenuItem_t	kPopup[] = {
+{	"One",			0,	0,	0,	0 },
+{	"-",			0,	0,	0,	0 },
+{	"Two",			0,	0,	1,	0 },
+{	";Off",			0,	0,	0,	0 },
+{	"A/B && C",		0,	0,	0,	0 },
+{	NULL,			0,	0,	0,	0 },
+};
+
+class XWinMenuTests : public QObject {
+	Q_OBJECT
+
+	QTimer		mWatchdog;
+	QObject *	mTimers = nullptr;		// owns the timers of the current test: they use its local variables
+
+	bool		mForced = false;		// a popup was still open after its test code, say because a check failed
+
+	// Runs f as soon as a popup is open. f closes it.
+	void	InPopup(std::function<void(QMenu *)> f)
+	{
+		QTimer * t = new QTimer(mTimers);
+		connect(t, &QTimer::timeout, t, [this, t, f]
+		{
+			QMenu * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+			if (!menu || !menu->windowHandle() || !menu->windowHandle()->isExposed()) return;
+			t->stop();
+			QPointer<QMenu> still(menu);
+			f(menu);
+			if (still && still->isVisible())
+			{
+				mForced = true;
+				still->close();
+			}
+		});
+		t->start(5);
+	}
+	void	Later(std::function<void()> f, int ms = 1) { QTimer::singleShot(ms, mTimers, f); }
+
+	static int	Popup(XWin& w, int current = -1)
+	{
+		XMenuModel m;
+		XMenu_SetItems(m, kPopup);
+		return w.TrackPopupModel(m, 100, 100, current);
+	}
+	static void	ClickItem(QMenu * menu, int n)
+	{
+		QTest::qWait(QApplication::doubleClickInterval() + 50);		// Qt takes a quick second click for the first one
+		const QPoint p = menu->actionGeometry(menu->actions()[n]).center();
+		QTest::mouseMove(menu->windowHandle(), p);
+		QTest::mouseClick(menu->windowHandle(), Qt::LeftButton, Qt::NoModifier, p);
+	}
+	static void	Escape(QMenu * menu) { QTest::keyClick(menu, Qt::Key_Escape); }
+
+private slots:
+
+	void initTestCase()
+	{
+		// A popup that nobody closes would hang the whole program
+		connect(&mWatchdog, &QTimer::timeout, []
+		{
+			fprintf(stderr, "FAIL!  : XWinMenuTests::%s() hangs in a nested event loop\n", QTest::currentTestFunction());
+			fflush(nullptr);
+			_Exit(1);
+		});
+	}
+	void init()
+	{
+		mWatchdog.start(20000);
+		mTimers = new QObject;
+		mForced = false;
+	}
+	void cleanup()
+	{
+		mWatchdog.stop();
+		delete mTimers;
+		XQt_SetCallbacks(XQtCallbacks());
+		QTestPrivate::qtestMouseButtons = Qt::NoButton;
+		QVERIFY(!XWin::IsBusy());
+		QVERIFY(!XWinQtLoop::IsRunning());
+		QVERIFY(!mForced);
+		QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		QVERIFY(!QApplication::activePopupWidget());
+	}
+
+	// Menu bar
+
+	void commandsReachTheXWin_data()
+	{
+		QTest::addColumn<bool>("visible");
+		QTest::newRow("menu bar") << true;
+		QTest::newRow("no menu bar") << false;
+	}
+	void commandsReachTheXWin()
+	{
+		QFETCH(bool, visible);
+		Models m;
+		MenuWin w;
+		w.SetMenuBarModel(m.Bar(), visible);
+		QCOMPARE(w.mImpl->menuWidget() != nullptr, visible);
+		QVERIFY(w.Open());
+		w.Type(Key('N', gui_ControlFlag));
+		QCOMPARE(w.TakeLog(), Pick(cmd_New));
+		w.refused = { cmd_New, cmd_Up };
+		w.Type(Key('N', gui_ControlFlag));
+		QCOMPARE(w.TakeLog(), QString(""));
+		w.Type(Key(GUI_KEY_UP, gui_ControlFlag));			// refused, so the 3D preview gets it as a key
+		QCOMPARE(w.TakeLog(), QString("key %1").arg(GUI_KEY_UP));
+	}
+
+	void contentKeepsItsSize_data()
+	{
+		QTest::addColumn<bool>("resizable");
+		QTest::addColumn<bool>("after_show");
+		for (int n = 0; n < 4; ++n)
+			QTest::addRow("%s, %s", n & 1 ? "resizable" : "fixed", n & 2 ? "after show" : "before show") << bool(n & 1) << bool(n & 2);
+	}
+	void contentKeepsItsSize()
+	{
+		QFETCH(bool, resizable);
+		QFETCH(bool, after_show);
+		Models m;
+		MenuWin w(xwin_style_visible | (resizable ? xwin_style_resizable : 0));
+		if (after_show) QVERIFY(w.Open());
+		for (int n = 0; n < 3; ++n)							// as when WED makes its menus
+			w.SetMenuBarModel(m.Bar(), true);
+		int width = 0, height = 0;
+		w.GetBounds(&width, &height);
+		QCOMPARE(QSize(width, height), QSize(400, 300));
+		if (!after_show) QVERIFY(w.Open());
+		QTRY_COMPARE(w.Content(), QSize(400, 300));
+#if !APL
+		QVERIFY(w.mImpl->height() > 300);
+#endif
+		w.SetMenuBarModel(m.Bar(), true);					// new menus, same size
+		QTest::qWait(50);
+		QCOMPARE(w.Content(), QSize(400, 300));
+		w.Resize(500, 350);
+		QTRY_COMPARE(w.Content(), QSize(500, 350));
+		w.SetMenuBarModel(m.Bar(), false);
+		QTRY_COMPARE(w.mImpl->height(), 350);
+		QTest::qWait(50);
+		QCOMPARE(w.Content(), QSize(500, 350));
+		QCOMPARE(w.sizes.last(), QSize(500, 350));
+		if (!resizable) QCOMPARE(w.mImpl->maximumHeight(), 350);
+	}
+
+	void maximisedWindowKeepsItsSize()
+	{
+		Models m;
+		MenuWin w(xwin_style_visible | xwin_style_resizable | xwin_style_fullscreen);
+		QVERIFY(w.Open());
+		QTRY_VERIFY(w.Content().width() > 1000);
+		const QRect before = w.mImpl->geometry();
+		w.SetMenuBarModel(m.Bar(), true);
+		QTest::qWait(100);
+		QVERIFY(w.mImpl->isMaximized());
+		QCOMPARE(w.mImpl->geometry(), before);
+		QTRY_COMPARE(w.sizes.last(), w.Content());
+	}
+
+	void deleteXWinInMenus_data()
+	{
+		QTest::addColumn<bool>("visible");
+		QTest::addColumn<bool>("in_query");
+		for (int n = 0; n < 4; ++n)
+			QTest::addRow("%s, %s", n & 1 ? "bar" : "no bar", n & 2 ? "query" : "pick") << bool(n & 1) << bool(n & 2);
+	}
+	void deleteXWinInMenus()
+	{
+		QFETCH(bool, visible);
+		QFETCH(bool, in_query);
+		Models m;
+		MenuWin * w = new MenuWin;
+		w->SetMenuBarModel(m.Bar(), visible);
+		QVERIFY(w->Open());
+		QPointer<XWinQtImpl> im = w->mImpl;
+		int calls = 0;
+		(in_query ? w->on_query : w->on_picked) = [&]
+		{
+			++calls;
+			delete w;
+			QTest::qWait(20);								// a nested loop that carries out deleteLater()
+			QVERIFY(im);
+		};
+		const QKeySequence s = Key('N', gui_ControlFlag);
+		QTest::keyPress(w->Window(), s[0].key(), s[0].keyboardModifiers());
+		QCOMPARE(calls, 1);
+		QTRY_VERIFY(!im);
+	}
+
+#if !APL	// there the system runs the menus
+	void openMenuIsBusy()
+	{
+		Models m;
+		MenuWin w;
+		w.SetMenuBarModel(m.Bar(), true);
+		QVERIFY(w.Open());
+		bool busy_in_query = false;
+		w.on_query = [&] { busy_in_query |= XWin::IsBusy(); };
+		QMenuBar * bar = w.mImpl->menuBar();
+		QMenu * menu = bar->actions()[0]->menu();
+		auto open = [&]
+		{
+			QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier, bar->actionGeometry(bar->actions()[0]).center());
+			return QTest::qWaitFor([&] { return menu->isVisible(); });
+		};
+
+		QVERIFY(open());
+		QVERIFY(!busy_in_query);
+		QVERIFY(menu->actions()[0]->isEnabled());
+		QVERIFY(XWin::IsBusy());
+		w.Window()->close();
+#if IBM
+		PostMessageW((HWND) w.mImpl->winId(), WM_SYSCOMMAND, SC_CLOSE, 0);
+#endif
+		QTest::qWait(50);
+		QCOMPARE(w.log.count("closed"), 0);
+		QMenu * sub = menu->actions()[2]->menu();
+		sub->popup(menu->mapToGlobal(QPoint(50, 50)));
+		QVERIFY(sub->actions()[0]->isEnabled());			// its refresh comes while the first one is open
+		sub->close();
+		menu->close();
+		QVERIFY(!XWin::IsBusy());
+		QTRY_COMPARE(w.log.count("closed"), 1);
+
+		// Menus that are replaced or deleted while one is open
+		QVERIFY(open());
+		QPointer<QMenu> old(menu);
+		w.SetMenuBarModel(m.Bar(), true);
+		QTRY_VERIFY(!old);
+		QVERIFY(!XWin::IsBusy());
+	}
+#endif
+
+	// Popup menus
+
+	void popupReturnsIndex_data()
+	{
+		QTest::addColumn<QString>("how");
+		QTest::addColumn<int>("result");
+		QTest::newRow("pick") << "pick" << 4;
+		QTest::newRow("disabled item, then pick") << "disabled" << 2;
+		QTest::newRow("keyboard") << "keyboard" << 0;
+		QTest::newRow("click away") << "away" << -1;
+		QTest::newRow("Escape") << "escape" << -1;
+		QTest::newRow("release while it is open") << "release" << 2;
+	}
+	void popupReturnsIndex()
+	{
+		QFETCH(QString, how);
+		QFETCH(int, result);
+		MenuWin w;
+		QVERIFY(w.Open());
+		int got = -2;
+		QStringList log_in_popup;
+		w.on_down = [&]
+		{
+			w.on_down = nullptr;
+			InPopup([&](QMenu * menu)
+			{
+				QCOMPARE(menu->actions().size(), 5);
+				QVERIFY(menu->actions()[1]->isSeparator());
+				QVERIFY(menu->actions()[2]->isChecked() && !menu->actions()[0]->isCheckable());
+				QVERIFY(!menu->actions()[3]->isEnabled());
+				QVERIFY(XWin::IsBusy());
+				if (how == "release")		w.Release();
+				if (how == "disabled")		{ ClickItem(menu, 3); QVERIFY(menu->isVisible()); }
+				log_in_popup = w.log;
+				if (how == "keyboard")		{ QTest::keyClick(menu, Qt::Key_Down); QTest::keyClick(menu, Qt::Key_Return); }
+				else if (how == "escape")	Escape(menu);
+				else if (how == "away")		QTest::mousePress(w.Window(), Qt::LeftButton, Qt::NoModifier, w.At(20, 20));
+				else						ClickItem(menu, result);
+			});
+			got = Popup(w, 2);
+		};
+		w.Press();
+		QCOMPARE(got, result);
+		QCOMPARE(log_in_popup, QStringList("down"));		// no ClickUp before ClickDown has returned
+		QCOMPARE(w.log, (QStringList{ "down", "up" }));
+		w.Release();
+		QTest::qWait(50);
+		// Except on the Mac, the click that closed the popup also does what it would do without it, as natively
+		if (how == "away")	QCOMPARE(w.log.count("down"), w.log.count("up"));
+		else				QCOMPARE(w.log, (QStringList{ "down", "up" }));
+
+		// and the next click is a normal one
+		w.log.clear();
+		w.Press();
+		w.Release();
+		QCOMPARE(w.log, (QStringList{ "down", "up" }));
+	}
+
+	void popupWithoutClick()				// from a key
+	{
+		MenuWin w;
+		QVERIFY(w.Open());
+		InPopup([&](QMenu * menu) { ClickItem(menu, 2); });
+		QCOMPARE(Popup(w), 2);
+		QCOMPARE(w.TakeLog(), QString(""));
+	}
+
+	void popupInPopupIsRefused()
+	{
+		MenuWin w;
+		QVERIFY(w.Open());
+		int second = -2;
+		InPopup([&](QMenu * menu) { second = Popup(w); Escape(menu); });
+		QCOMPARE(Popup(w), -1);
+		QCOMPARE(second, -1);
+	}
+
+	// The Mac sends shortcuts to the menu bar even while a popup is open. Triggering the action is what it does then.
+	void noCommandsInNestedLoops_data()
+	{
+		QTest::addColumn<QString>("loop");
+		QTest::addColumn<QString>("end");
+		QTest::addColumn<bool>("visible");
+		for (bool visible : { true, false })
+			for (const char * loop : { "popup", "drag click" })
+				for (const char * end : { "Escape", "normal", "window hidden" })
+					QTest::addRow("%s, %s, %s", loop, end, visible ? "bar" : "no bar") << loop << end << visible;
+	}
+	void noCommandsInNestedLoops()
+	{
+		QFETCH(QString, loop);
+		QFETCH(QString, end);
+		QFETCH(bool, visible);
+		Models m;
+		MenuWin w;
+		w.SetMenuBarModel(m.Bar(), visible);
+		w.refused = { cmd_Up };
+		QVERIFY(w.Open());
+		const QKeySequence shortcut = Key('N', gui_ControlFlag);
+		const QList<QAction *> actions = visible ? w.mImpl->menuBar()->actions()[0]->menu()->actions() : w.mImpl->actions();
+
+		struct Recorder : QObject {
+			std::vector<std::pair<QObject *, std::unique_ptr<QEvent>>> events;
+			bool eventFilter(QObject * o, QEvent * e) override
+			{
+				if (e->type() == QEvent::Shortcut) events.emplace_back(o, e->clone());
+				return false;
+			}
+		} shortcuts;
+		qApp->installEventFilter(&shortcuts);
+		w.Type(shortcut);
+		w.Type(Key(GUI_KEY_UP, gui_ControlFlag));
+		qApp->removeEventFilter(&shortcuts);
+		QCOMPARE(shortcuts.events.size(), size_t(2));
+		w.log.clear();
+
+		bool ran = false;
+		QStringList log;
+		auto commands = [&]
+		{
+			QVERIFY(XWinQtLoop::IsRunning());
+			w.Type(shortcut);
+			w.Type(Key(GUI_KEY_UP, gui_ControlFlag));
+			for (QAction * a : actions)
+			{
+				if (a->menu()) continue;
+				a->trigger();
+			}
+			for (auto& s : shortcuts.events)				// Qt keeps keys from the actions here, but not on every platform
+				QApplication::sendEvent(s.first, s.second.get());
+			log = w.log;
+			ran = true;
+		};
+		int result = -2;
+		w.on_down = [&]
+		{
+			if (loop == "popup")
+			{
+				InPopup([&](QMenu * menu)
+				{
+					commands();
+					if (end == "Escape")		Escape(menu);
+					else if (end == "normal")	ClickItem(menu, 2);
+					else						w.SetVisible(false);
+				});
+				result = Popup(w);
+			}
+			else
+			{
+				Later([&]
+				{
+					commands();
+					if (end == "Escape")		QTest::keyClick(w.Window(), Qt::Key_Escape);
+					else if (end == "normal")	w.Release();
+					else						w.SetVisible(false);
+				});
+				result = w.TrackDragClick(100, 100, 0);
+			}
+			w.log << "loop ended";
+			w.on_down = nullptr;
+		};
+		w.Press();
+		QVERIFY(ran);
+		QCOMPARE(log, QStringList("down"));
+		QCOMPARE(result, loop == "drag click" ? 0 : end == "normal" ? 2 : -1);		// a pick in the popup itself does arrive
+		QCOMPARE(w.log, (QStringList{ "down", "loop ended", "up" }));
+
+		QTestPrivate::qtestMouseButtons = Qt::NoButton;
+		if (!w.GetVisible())
+		{
+			w.SetVisible(true);
+			QVERIFY(QTest::qWaitForWindowActive(w.Window()));
+		}
+		w.log.clear();
+		w.Type(shortcut);
+		QCOMPARE(w.TakeLog(), Pick(cmd_New));
+	}
+
+	void commandInPlainGestureArrives()			// GUI_Commander keeps it until the button is up
+	{
+		Models m;
+		MenuWin w;
+		w.SetMenuBarModel(m.Bar(), true);
+		QVERIFY(w.Open());
+		w.Press();
+		w.Type(Key('N', gui_ControlFlag));
+		w.Release();
+		QCOMPARE(w.log, (QStringList{ "down", Pick(cmd_New), "up" }));
+	}
+
+	void closeWaitsForPopup_data()
+	{
+		QTest::addColumn<bool>("native");
+		QTest::addColumn<bool>("click");		// or from a key: then only the popup itself is busy
+		for (bool click : { true, false })
+		{
+			QTest::addRow("Qt, %s", click ? "click" : "key") << false << click;
+#if IBM
+			QTest::addRow("SC_CLOSE, %s", click ? "click" : "key") << true << click;	// Alt+F4 and the title bar. Qt alone loses it
+#endif
+		}
+	}
+	void closeWaitsForPopup()
+	{
+		QFETCH(bool, native);
+		QFETCH(bool, click);
+		MenuWin w;
+		QVERIFY(w.Open());
+		auto popup = [&]
+		{
+			InPopup([&](QMenu * menu)
+			{
+#if IBM
+				if (native) PostMessageW((HWND) w.mImpl->winId(), WM_SYSCOMMAND, SC_CLOSE, 0);
+#endif
+				if (!native) w.Window()->close();
+				QTest::qWait(50);
+				w.log << "still open";
+				QPointer<QMenu> alive(menu);
+				if (alive) Escape(menu);
+			});
+			Popup(w);
+		};
+		w.on_down = popup;
+		if (click)	w.Press();
+		else		popup();
+		QTRY_VERIFY(w.log.contains("closed"));
+		QTest::qWait(50);
+		QCOMPARE(w.log, click ? QStringList({ "down", "still open", "up", "closed" }) : QStringList({ "still open", "closed" }));
+	}
+
+	void quitWaitsForPopup_data()
+	{
+		QTest::addColumn<bool>("logout");
+		QTest::newRow("quit") << false;
+#if IBM
+		QTest::newRow("logout") << true;
+#endif
+	}
+	void quitWaitsForPopup()
+	{
+		QFETCH(bool, logout);
+		MenuWin w;
+		QVERIFY(w.Open());
+		XQtCallbacks cb;
+		cb.try_quit = [&] { w.log << (XWin::IsBusy() ? "asked too soon" : "asked"); };
+		XQt_SetCallbacks(cb);
+		InPopup([&](QMenu * menu)
+		{
+			for (int n = 0; n < 2; ++n)
+			{
+#if IBM
+				if (logout)
+				{
+					HWND wnd = (HWND) w.mImpl->winId();
+					QCOMPARE(SendMessageW(wnd, WM_QUERYENDSESSION, 0, 0), LRESULT(FALSE));
+					SendMessageW(wnd, WM_ENDSESSION, FALSE, 0);		// Windows tells that the logout is off
+				}
+#endif
+				if (!logout) QCoreApplication::postEvent(qApp, new QEvent(QEvent::Quit));
+				QTest::qWait(20);
+			}
+			w.log << "still open";
+			Escape(menu);
+		});
+		QCOMPARE(Popup(w), -1);
+		QTRY_VERIFY(w.log.contains("asked"));
+		QTest::qWait(50);
+		QCOMPARE(w.log, (QStringList{ "still open", "asked" }));			// neither lost nor repeated
+	}
+
+	void deleteXWinInPopup()
+	{
+		MenuWin * w = new MenuWin;
+		QVERIFY(w->Open());
+		QPointer<XWinQtImpl> im = w->mImpl;
+		int result = -2;
+		bool alive = false;
+		w->on_down = [&]
+		{
+			InPopup([&](QMenu *) { delete w; });
+			result = Popup(*w);
+			QTest::qWait(20);
+			alive = im;
+		};
+		w->Press();
+		QTestPrivate::qtestMouseButtons = Qt::NoButton;
+		QCOMPARE(result, -1);
+		QVERIFY(alive);
+		QTRY_VERIFY(!im);
+	}
+};
+
 REGISTER_QT_TEST(MenuTests)
+REGISTER_QT_TEST(XWinMenuTests)
 #include "test_menus.moc"

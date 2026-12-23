@@ -10,6 +10,7 @@
 
 class QEventLoop;
 class QKeyEvent;
+class QMenu;
 class QOpenGLWidget;
 
 // Qt leaves no OpenGL context current when it deletes a window that used OpenGL, and it does so at the very end of ~QWidget.
@@ -23,7 +24,7 @@ struct XWinQtLast { ~XWinQtLast(void) { XQt_MakeSharedCurrent(); } };
 // - A function that calls owner, or runs a nested event loop for a window, starts with an XWinQtKeep.
 // - Check owner and ready before calling a callback: the XWin may be gone, or still under construction.
 // - After EVERY such call or loop, check that owner is still there before using it.
-// - A nested event loop, processEvents() too, also gets an XWinQtBusy.
+// - A nested event loop, processEvents() too, also gets an XWinQtBusy. If it is a popup or a drag, make that an XWinQtLoop.
 // - Don't show, create or resize another window from GLDraw, as Qt may make its context current. If you must, put an
 //   XWinQtBusy round it.
 // - If a nested loop may have taken the release of the mouse button, call LoseGrab() after it, or LoseAnyGrab() if the loop
@@ -90,6 +91,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	bool			drag_inside = false;		// the XWin was told that a drag has entered, and not yet that it left or dropped
 	QEventLoop *	drag_click = nullptr;		// TrackDragClick waits in it
 	QPoint			drag_start;
+	QMenu *			popup = nullptr;		// TrackPopupModel waits in it
 
 protected:
 
@@ -130,5 +132,17 @@ public:
 	XWinQtBusy(const XWinQtBusy&) = delete;
 	XWinQtBusy& operator=(const XWinQtBusy&) = delete;
 };
+
+// For the loop of a popup or a drag. While one runs there are no menu commands, also not from shortcuts: on the Mac those come
+// through. In a plain mouse gesture they do go to the XWin, as GUI_Commander keeps them until the button is up.
+class XWinQtLoop : public XWinQtBusy {
+public:
+					 XWinQtLoop(void);
+					~XWinQtLoop(void);
+	static bool		IsRunning(void);
+};
+
+// Asks the application to quit as soon as nothing is busy. Only while something is.
+void				XWinQt_QuitLater(void);
 
 #endif
