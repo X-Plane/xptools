@@ -183,7 +183,8 @@ scissor box, so they don't have the fault. Captures use `GUI_ToDevice` edges, li
 Observed, not fixed, as the files belong to those tasks. `XWINQT_EXPECT_PLATFORM=cocoa`, `QT_SCALE_FACTOR` 1, 1.5 and 2: AppTests 17,
 KeyTests 115, MenuTests 32 and PixelScaleTests 26 all pass, none skipped.
 
-`XWinTests` doesn't get through on macOS. Each of its 92 tests was run in its own process:
+`XWinTests` doesn't get through on macOS: the program ends at its first hang, so `ctest` fails there. The four classes above were run in
+a temporary build without `XWinTests`, and 92 tests of `XWinTests` each in a process of their own:
 
 | | Pass | Fail or hang | Crash |
 |---|---|---|---|
@@ -192,14 +193,15 @@ KeyTests 115, MenuTests 32 and PixelScaleTests 26 all pass, none skipped.
 | scale 1.5, with the wake-up | 88 | 3 | 1 |
 | scale 2, with the wake-up | 90 | 1 | 1 |
 
-- **The hangs are in the test.** The mouse and key functions of QTest process events, which on macOS takes away the wake-up of
+- **The hangs seem to be in the test only.** The mouse and key functions of QTest process events, which on macOS takes away the wake-up of
   `QEventLoop::exit()`. In 22 of 22 runs the loop had been told to exit and still slept. Calling
   `QCoreApplication::eventDispatcher()->interrupt()` after the callback in `Later()`, and from a timer after the release in
   `Release()`, cures all of them.
 - **The crash is in `XWin.qt.cpp`** (`deleteThisInsideOtherCallbacks(activate, nested)`: "Pure virtual function called"). The
   constructor shows the window, and macOS at once sends `Activate(0)` to the window that was active. If that handler runs an event
   loop, the queued `Begin()` of the new window calls `Resized` while its constructor still runs.
-- **At 1.5 positions can be one too small**: `PixelAt` rounds down 119.99999. This fails `clickIsBalanced`, `lostGrabEndsGesture` and
+- **At 1.5 positions can be one too small**: `PixelAt` rounds down 119.99999. Real fractional scales on
+  Windows and Linux are probably affected too. This fails `clickIsBalanced`, `lostGrabEndsGesture` and
   `dragClickThreshold`.
 - **At 2 `fullscreenStyleIsMaximised` expects more than 1000 points**, more than this screen has then.
 - **`MoveTo` on a hidden window puts it 32 points too low** once it is shown. `frameGeometry()` has no title bar before that. For
@@ -210,5 +212,6 @@ KeyTests 115, MenuTests 32 and PixelScaleTests 26 all pass, none skipped.
   once that was gone.
 - **The first click in an inactive window** acts at once on Qt. Natively it only activates the window. A drag that starts with that click
   is complete on Qt: in 9 of 9 tries with another window of the program active, and 16 of 16 with another program active.
-  The mouse events were synthetic. After them macOS still named the other program as the front one, with native windows too, so a
-  try by hand is worthwhile.
+  The mouse events were synthetic, and macOS mostly went on naming the other program as the front one afterwards. A try by hand is
+  worthwhile. That the native window only activates is inferred: none of 18 presses gave a `ClickDown`, but no press in a window that
+  was already active was tried for comparison.
