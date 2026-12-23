@@ -81,6 +81,25 @@ elseif(APPLE)
     )
 endif()
 
+if(WED_TOOLKIT STREQUAL "qt")
+    # Without glew.c: XQtGlew.qt.cpp initialises Conan's GLEW, so that has to be the only one
+    list(FILTER obj_view_sources EXCLUDE REGEX "/XWin|/ObjCUtils|/glew\\.c$")
+    list(APPEND obj_view_sources
+        src/UI/XQtApp.qt.cpp
+        src/UI/XQtApp.qt.h
+        src/UI/XQtGlew.qt.cpp
+        src/UI/XQtKeys.qt.cpp
+        src/UI/XQtKeys.qt.h
+        src/UI/XQtMenus.qt.cpp
+        src/UI/XQtMenus.qt.h
+        src/UI/XWin.qt.cpp
+        src/UI/XWin.qt.h
+        src/UI/XWinGL.qt.cpp
+        src/UI/XWinTools.qt.cpp
+        src/Utils/PlatformUtils.qt.cpp
+    )
+endif()
+
 if(MSVC)
     add_executable(ObjView WIN32 ${obj_view_sources})
 	target_compile_options(ObjView PRIVATE /FI ${CMAKE_SOURCE_DIR}/src/Obj/XDefs.h)
@@ -116,4 +135,20 @@ if (APPLE)
 	)
 elseif(LINUX)
 	target_link_libraries(ObjView PRIVATE $<TARGET_NAME_IF_EXISTS:fltk::fltk> egl::egl)
+endif()
+
+if(WED_TOOLKIT STREQUAL "qt")
+	if(APPLE)
+		set(icon ${CMAKE_SOURCE_DIR}/src/XPTools/ObjView_icons.icns)
+		target_sources(ObjView PRIVATE ${icon})
+		set_source_files_properties(${icon} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+		set_target_properties(ObjView PROPERTIES
+			MACOSX_BUNDLE ON
+			MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/src/XPTools/ObjView.plist
+			MACOSX_BUNDLE_GUI_IDENTIFIER "com.laminar_research.ObjView"
+		)
+	elseif(MSVC)
+		target_link_options(ObjView PRIVATE /ENTRY:mainCRTStartup)		# main() in a program without a console
+	endif()
+	xpt_use_qt(ObjView)
 endif()

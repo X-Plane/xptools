@@ -242,7 +242,12 @@ void	XWinQtImpl::RequestClose(void)
 		hide_it = owner->Closed();
 		in_closed = false;
 	}
-	if (owner && hide_it) hide();
+	if (!owner || !hide_it) return;
+	hide();
+	// Qt itself does this only for windows that it closes
+	if (QApplication::quitOnLastWindowClosed() &&
+		std::none_of(sWindows.begin(), sWindows.end(), [](XWinQtImpl * w) { return w->isVisible(); }))
+		XQt_Quit();
 }
 
 bool	XWinQtImpl::event(QEvent * e)

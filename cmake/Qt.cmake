@@ -82,6 +82,7 @@ add_executable(XWinQtTest
 	test/qt/test_dialogs.cpp
 	test/qt/test_pixelscale.cpp
 	test/qt/test_services.cpp
+	test/qt/test_tools.cpp
 	src/GUI/GUI_Clipboard.qt.cpp
 	src/GUI/GUI_Clipboard.h
 	src/GUI/GUI_Destroyable.cpp
@@ -101,6 +102,7 @@ add_executable(XWinQtTest
 	src/UI/XWin.qt.cpp
 	src/UI/XWin.qt.h
 	src/UI/XWinGL.qt.cpp
+	src/UI/XWinTools.qt.cpp
 	src/Utils/PlatformUtils.qt.cpp
 )
 # WED=1 as in WED itself, so that LOG_MSG works

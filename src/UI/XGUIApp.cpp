@@ -25,19 +25,51 @@
 #include "XUtils.h"
 #include "PlatformUtils.h"
 #include "ObjCUtils.h"
+#if TOOLKIT_QT
+#include "XQtApp.qt.h"
+#endif
 
 class	XGrinderWin;
 
-#if IBM
+#if IBM && !TOOLKIT_QT
 HINSTANCE	gInstance = NULL;
 #endif
 
 void	XGrinder_Quit(void)
 {
+#if TOOLKIT_QT
+	XQt_Quit();
+#else
 	exit(0);
+#endif
 }
 
-#if APL
+#if TOOLKIT_QT
+int main(int argc, char ** argv)
+{
+	XQt_Init(argc, argv);
+	string err;
+	if (!XQt_CheckGL(err))
+	{
+		DoUserAlert(err.c_str());
+		XQt_Shutdown();
+		return 1;
+	}
+	XQtCallbacks callbacks;
+	callbacks.open_files = XGrindFiles;
+	XQt_SetCallbacks(callbacks);
+	XQt_QuitAfterLastWindow();
+
+	XGrindInit();
+	XGrindFiles(XQt_Arguments());
+
+	int res = XQt_Run();
+	XQt_Shutdown();
+	return res;
+}
+#endif
+
+#if APL && !TOOLKIT_QT
 int		main(int argc, char ** argv)
 {
 	init_ns_stuff();
@@ -56,7 +88,7 @@ int		main(int argc, char ** argv)
 }
 #endif
 
-#if IBM
+#if IBM && !TOOLKIT_QT
 int APIENTRY WinMain(HINSTANCE hInstance,
                      HINSTANCE hPrevInstance,
                      LPSTR     lpCmdLine,
@@ -91,7 +123,7 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 #pragma mark -
 
 
-#if LIN
+#if LIN && !TOOLKIT_QT
 int main(int argc, char* argv[])
 {
 	XGrindInit(argc,argv);

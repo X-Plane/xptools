@@ -40,6 +40,23 @@ elseif(WIN32)
     )
 endif()
 
+if(WED_TOOLKIT STREQUAL "qt")
+    list(FILTER XGRINDER_SOURCES EXCLUDE REGEX "/XWin|/ObjCUtils")
+    list(APPEND XGRINDER_SOURCES
+        src/UI/XQtApp.qt.cpp
+        src/UI/XQtApp.qt.h
+        src/UI/XQtGlew.qt.cpp
+        src/UI/XQtKeys.qt.cpp
+        src/UI/XQtKeys.qt.h
+        src/UI/XQtMenus.qt.cpp
+        src/UI/XQtMenus.qt.h
+        src/UI/XWin.qt.cpp
+        src/UI/XWin.qt.h
+        src/UI/XWinTools.qt.cpp
+        src/Utils/PlatformUtils.qt.cpp
+    )
+endif()
+
 if (WIN32)
     add_executable(XGrinder WIN32 ${XGRINDER_SOURCES})
 else()
@@ -71,4 +88,23 @@ if (APPLE)
 	)
 elseif (LINUX)
 	target_link_libraries(XGrinder PRIVATE $<TARGET_NAME_IF_EXISTS:fltk::fltk>)
+endif()
+
+if(WED_TOOLKIT STREQUAL "qt")
+	if(APPLE)
+		set(icon ${CMAKE_SOURCE_DIR}/src/XPTools/XGrinder_icons.icns)
+		target_sources(XGrinder PRIVATE ${icon})
+		set_source_files_properties(${icon} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+		set_target_properties(XGrinder PROPERTIES
+			MACOSX_BUNDLE ON
+			MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/src/XPTools/XGrinder.plist
+			MACOSX_BUNDLE_GUI_IDENTIFIER "com.laminar_research.XGrinder"
+		)
+	elseif(MSVC)
+		target_link_options(XGrinder PRIVATE /ENTRY:mainCRTStartup)		# main() in a program without a console
+	endif()
+	if(NOT APPLE)
+		target_link_libraries(XGrinder PRIVATE GLEW::glew_s)
+	endif()
+	xpt_use_qt(XGrinder)
 endif()

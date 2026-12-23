@@ -17,10 +17,14 @@ void	XQt_Init(int& argc, char ** argv);
 // of windows whose XWin is gone. If an XWin still exists, its window is deleted too; all you can do with it then is delete it.
 void	XQt_Shutdown(void);
 
+// The arguments without the program's name and without Qt's own options, in UTF-8. On Windows those of main() aren't UTF-8.
+vector<string>	XQt_Arguments(void);
+
 // Without try_quit, a quit request from the system quits. Without open_files, file-open events are ignored.
 void	XQt_SetCallbacks(const XQtCallbacks& cb);
 
 int		XQt_Run(void);					// returns after XQt_Quit
+void	XQt_QuitAfterLastWindow(void);	// XQt_Run also returns once Closed() was true for the last visible window. Not for WED.
 void	XQt_Quit(void);					// doesn't ask. Safe from a timer callback, and before XQt_Run, which then returns at once.
 
 // Makes the offscreen context current. It is in the share group of all windows, so textures and buffers made in it can
