@@ -11,7 +11,12 @@
 #include <QPushButton>
 #include <QThread>
 #include <QWindow>
+#include <optional>
 #include <stdlib.h>
+
+#if APL
+void	SetOpenPanelMessage(const char * inPrompt);		// PlatformUtils.mac.mm
+#endif
 
 // No dialog is possible before XQt_Init, after XQt_Shutdown, or on another thread, where an assert may fail.
 static bool	CanShow(void)
@@ -28,12 +33,18 @@ static int	RunDialog(QDialog& dialog)
 		dialog.windowHandle()->setTransientParent(active->windowHandle());
 	}
 
+	static int sOpen = 0;
 	int result = 0;
 	{
-		XWinQtBusy busy;
+		// Only for the outermost: a timer can show an alert while a native dialog is open, and on the Mac the end of an
+		// XWinQtBusy inside another one closes that dialog.
+		std::optional<XWinQtBusy> busy;
+		if (sOpen == 0) busy.emplace();
+		++sOpen;
 		result = dialog.exec();
+		--sOpen;
 	}
-	XWinQtImpl::LoseAnyGrab();
+	if (sOpen == 0) XWinQtImpl::LoseAnyGrab();		// can end in an XWinQtBusy too
 	XQt_MakeSharedCurrent();			// windows may have been drawn meanwhile
 	return result;
 }
@@ -75,10 +86,15 @@ static vector<string>	PickFiles(int inType, bool inMulti, const char * inPrompt,
 	if (initialPath && QFileInfo(QString::fromUtf8(initialPath)).isDir())
 		dialog.setDirectory(QString::fromUtf8(initialPath));
 
+#if APL
+	// Runs when Qt has made the panel, just before it opens
+	QMetaObject::invokeMethod(&dialog, [inPrompt] { SetOpenPanelMessage(inPrompt); }, Qt::QueuedConnection);
+#endif
+
 	if (RunDialog(dialog) == QDialog::Accepted)
 		for (const QString& f : dialog.selectedFiles())
 			if (!f.isEmpty())
-				files.push_back(QDir::toNativeSeparators(f).toStdString());
+				files.push_back(QDir::toNativeSeparators(QDir::cleanPath(f)).toStdString());
 	return files;
 }
 

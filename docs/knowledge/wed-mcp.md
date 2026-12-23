@@ -49,7 +49,7 @@ compiled into every build, Release included.
 ### Modals are answered automatically (`WED_MCPHeadless`)
 
 - `gPlatformModalHooks` (`Utils/PlatformUtils.h`) redirects `DoUserAlert`, `ConfirmMessage`, `DoSaveDiscardDialog` and
-  both file pickers on all three platforms. Each dialog is logged and reported in the tool result as an extra
+  both file pickers on all three platforms, also with Qt. Each dialog is logged and reported in the tool result as an extra
   `alerts: [...]` text item.
 - **Defaults never destroy work:**
   - alert → OK
