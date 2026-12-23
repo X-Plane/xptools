@@ -58,3 +58,4 @@
 2026-12-23 | update | gui-framework.md: Qt keyboard (XQtKeys): Shift and Qt keys, physical keys in the tracker, live modifiers, characters of Home and End
 2026-12-23 | update | Punch list: random skid marks on runways, stray texture on untextured objects, forest previews that differ per run → wed-map-and-tce.md, bitmap-texture-and-ddstool.md
 2026-12-23 | update | gui-framework.md: Qt menus (XMenuModel, XQtMenus): items are disabled only while their menu is open, shortcuts by key on Windows, ambiguous shortcuts
+2026-12-23 | update | gui-framework.md: Qt OpenGL windows (XWinGL.qt.cpp), window framebuffer that isn't 0, GL state set up again in every frame, scissor box in the 3D preview; wed-ui-panes.md: context in the preview constructor; WEDQtTest → Building.md, utils-platform-and-files.md

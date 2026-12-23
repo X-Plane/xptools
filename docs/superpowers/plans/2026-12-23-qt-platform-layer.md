@@ -340,7 +340,7 @@ Every other press, release or move is swallowed. `IsBusy()` is true while any `X
 **Interfaces:**
 - Produces: target `WEDQtTest`, and the existing `XWinGL` interface. `SetGLContext()` makes the widget's context current, or the shared one before the widget is initialised. New: `float XWinGL::GetPixelScale(void) const`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```cpp
 void glInConstructor();       // subclass calls SetGLContext() and glGetIntegerv in its constructor -> no GL error
@@ -350,17 +350,17 @@ void forceRefreshIsAsync();   // GLDraw not called inside ForceRefresh, called o
 void stateResetEachFrame();   // culling and blending left on in frame 1 do not change the pixels of frame 2
 ```
 
-- [ ] **Step 2: Run them** (expected: FAIL) and **implement** `XWinGL.qt.cpp`. Drawing goes `paintGL` to `GLDraw`; before the window is ready, `paintGL` only clears to the background colour; call `XQt_MakeSharedCurrent()` after `frameSwapped` and after a GL widget is deleted; `GLReshaped` receives logical sizes; `SwapBuffer` is empty.
-- [ ] **Step 3: Wire WED's build to the Qt toolkit now**, and create the `WEDQtTest` target (the WED sources with its own `main`, excluded from the default build).
+- [x] **Step 2: Run them** (expected: FAIL) and **implement** `XWinGL.qt.cpp`. Drawing goes `paintGL` to `GLDraw`; before the window is ready, `paintGL` only clears to the background colour; call `XQt_MakeSharedCurrent()` after `frameSwapped` and after a GL widget is deleted; `GLReshaped` receives logical sizes; `SwapBuffer` is empty.
+- [x] **Step 3: Wire WED's build to the Qt toolkit now**, and create the `WEDQtTest` target (the WED sources with its own `main`, excluded from the default build).
   - With Qt use the `.qt.cpp` files instead of `XWin*.{mac.mm,win.cpp,lin.cpp}`, `XWin32DND.cpp`, `GUI_Timer.cpp` and `GUI_Clipboard.cpp`. With `XQtApp.qt.cpp` also list `XQtGlew.qt.cpp` and `XQtKeys.qt.cpp`, or it does not link. Leave out `src/Utils/glew.c`, so only Conan's GLEW is linked, and the xib on macOS. Keep the Windows `.rc` and Linux `objcopy` resources.
   - WED does not link until Task 12. From here on, every task ends with `cmake --build build_qt --target WED -- -k 0`: all files that task touched must **compile**.
-- [ ] **Step 4: Remove the assumption of framebuffer 0**, for all toolkits:
+- [x] **Step 4: Remove the assumption of framebuffer 0**, for all toolkits:
   - `WED_LibraryPreviewPane::begin3d` saves `GL_DRAW_FRAMEBUFFER_BINDING` on every call. Every later bind of 0 uses the saved id.
   - `glDrawBuffer(GL_BACK)` runs only when the saved id is 0.
   - The depth renderbuffer is `GL_DEPTH24_STENCIL8` when the saved id is not 0.
   - `GUI_Window::GLDraw`'s capture reads `GL_COLOR_ATTACHMENT0` when the bound framebuffer is not 0.
-- [ ] **Step 5: Move `mState.Init()`** from the `GUI_Window` constructor to the start of `GLDraw` when `TOOLKIT_QT`, every frame. In `WED_LibraryPreviewPane`'s constructor call the window's context first and handle a NULL from `glGetString`.
-- [ ] **Step 6: Run the tests** (expected: PASS). Build native WED and run `test_phase2.py` (expected: 0 failures). Commit `Qt backend: OpenGL windows`.
+- [x] **Step 5: Move `mState.Init()`** from the `GUI_Window` constructor to the start of `GLDraw` when `TOOLKIT_QT`, every frame. In `WED_LibraryPreviewPane`'s constructor call the window's context first and handle a NULL from `glGetString`.
+- [x] **Step 6: Run the tests** (expected: PASS). Build native WED and run `test_phase2.py` (expected: 0 failures). Commit `Qt backend: OpenGL windows`.
 
 ### Task 8: High-DPI drawing
 

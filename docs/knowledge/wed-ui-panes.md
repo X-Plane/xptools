@@ -291,7 +291,7 @@ when a tile is clicked in directory-grid mode. The adapter must copy it synchron
 Clicking a `.pol` preview calls `WED_ResourceMgr::SetPolUV`, which sets the sub-texture UV box the
 polygon tool will use. That is shared resource-manager state, not undoable. The preview constructor
 queries GL (`GL_SAMPLES`, FBO support, retina scale) to decide on MSAA, so a GL context must be
-current when it runs. The filter bar (`WED_LibraryFilterBar`, which lives in `WEDWindows/`) starts
+current when it runs; with Qt it makes the window's current itself. The filter bar (`WED_LibraryFilterBar`, which lives in `WEDWindows/`) starts
 at `pack_Default` while the adapter's `mCurPakVal` starts at `pack_Library`. The header comment
 says the two must be kept in sync. [Needs Runtime: whether the first list shows all libraries or
 Laminar only]

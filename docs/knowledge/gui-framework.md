@@ -233,6 +233,13 @@ which on the Mac is CPU time, so slow double-clicks counted there while WED was 
 - `GUI_GraphState::Init` enables `GL_CULL_FACE` with `glFrontFace(GL_CW)`, and `Reset()`
   doesn't touch culling. In y-up GUI coordinates, **quads must wind clockwise or they vanish**.
   Several WED preview paths wrap their drawing in `glDisable/glEnable(GL_CULL_FACE)`.
+- **With Qt, `GLDraw` calls `mState.Init()` in every frame**, as Qt changes GL state in between. It binds texture 0 first:
+  `Init` sets a texture filter, which would otherwise change whichever texture was bound last.
+- **Don't assume that the window is framebuffer 0.** With Qt it is a framebuffer object, whose id may change. Save
+  `GL_DRAW_FRAMEBUFFER_BINDING` before binding your own and go back to that; read from `GL_COLOR_ATTACHMENT0`, not
+  `GL_BACK`, when it isn't 0. `WED_LibraryPreviewPane::begin3d` does this.
+- The scissor box also clips what is drawn or blitted into your own framebuffer, still in the window's coordinates.
+  `begin3d` leaves it on; that works only because the preview pane is in the window's bottom left corner.
 - Fixed-function, compatibility-profile GL throughout (`glBegin`, `GL_LIGHTING`, `GL_FOG`,
   `glActiveTexture` for 4 units).
 - One context per window, with resources shared:
@@ -417,6 +424,17 @@ keyboard mapping.
   Uploading textures and buffers is fine.
 - `XQtGlew.qt.cpp` is separate because Qt's GL headers undo part of `glew.h` when both are in one file. It includes
   Conan's `<GL/glew.h>` (2.2), not the older `src/Utils/glew.h`: we link Conan's GLEW.
+
+### Qt OpenGL windows (`XWinGL.qt.cpp`, only with `WED_TOOLKIT=qt`)
+
+- `GLDraw` runs only from Qt's `paintGL`. `ForceRefresh` and `Update` just ask for a frame, and `SwapBuffer` does nothing.
+- **Qt also paints inside a resize**, in its layout code and before the `XWin` knows its new size. That frame is only
+  cleared, and a real one follows. The same goes for frames before the window is ready.
+- A window has no context of its own until it is shown. `SetGLContext` uses the shared one until then, so constructors can
+  load textures.
+- Qt drops the current context at the very end of `~QWidget`, after `destroyed` was sent. So `XWinQtLast`, the first base
+  class of `XWinQtImpl`, makes the shared one current again.
+- `SetPixelScaleForTest` gives the window a real framebuffer of that scale.
 
 ### Qt keyboard (`XQtKeys.qt.h`, only with `WED_TOOLKIT=qt`)
 

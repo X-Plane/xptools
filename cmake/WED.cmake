@@ -29,6 +29,21 @@ elseif(LINUX)
 	)
 endif()
 
+if(WED_TOOLKIT STREQUAL "qt")
+	# Without glew.c: XQtGlew.qt.cpp initialises Conan's GLEW, so that has to be the only one
+	list(FILTER WED_PLATFORM_SOURCES EXCLUDE REGEX "/XWin|/glew\\.c$")
+	list(APPEND WED_PLATFORM_SOURCES
+		src/UI/XQtApp.qt.cpp
+		src/UI/XQtApp.qt.h
+		src/UI/XQtGlew.qt.cpp
+		src/UI/XQtKeys.qt.cpp
+		src/UI/XQtKeys.qt.h
+		src/UI/XWin.qt.cpp
+		src/UI/XWin.qt.h
+		src/UI/XWinGL.qt.cpp
+	)
+endif()
+
 set (WED_SOURCES
 	${WED_PLATFORM_SOURCES}
 
@@ -577,6 +592,10 @@ elseif(LINUX)
 	)
 endif()
 
+if(WED_TOOLKIT STREQUAL "qt")
+	list(REMOVE_ITEM WED_SOURCES src/GUI/GUI_Timer.cpp src/GUI/GUI_Clipboard.cpp)		# their .qt.cpp versions are not there yet
+endif()
+
 set(WED_RESOURCE_FILES
 	${PLATFORM_RESOURCE_FILES}
 
@@ -720,11 +739,13 @@ if (APPLE)
 
 	add_executable(WED MACOSX_BUNDLE ${WED_SOURCES} ${APP_ICON_MACOSX})
 
-	add_custom_command(
-		TARGET WED POST_BUILD
-		COMMAND ${IBTOOL} --compile "$<TARGET_BUNDLE_DIR:WED>/Contents/Resources/WEDMainMenu.nib" "${CMAKE_SOURCE_DIR}/src/WEDResources/WEDMainMenu.xib"
-		COMMENT "Compiling WEDMainMenu.xib to nib"
-	)
+	if(WED_TOOLKIT STREQUAL "native")
+		add_custom_command(
+			TARGET WED POST_BUILD
+			COMMAND ${IBTOOL} --compile "$<TARGET_BUNDLE_DIR:WED>/Contents/Resources/WEDMainMenu.nib" "${CMAKE_SOURCE_DIR}/src/WEDResources/WEDMainMenu.xib"
+			COMMENT "Compiling WEDMainMenu.xib to nib"
+		)
+	endif()
 elseif(WIN32)
 	add_executable(WED WIN32 ${WED_SOURCES})
 else()
@@ -862,4 +883,25 @@ elseif (LINUX)
 
 	target_link_libraries(WED PRIVATE $<TARGET_NAME_IF_EXISTS:fltk::fltk> egl::egl)
 	target_link_options(WED PRIVATE -rdynamic)
+endif()
+
+if(WED_TOOLKIT STREQUAL "qt")
+	# Tests that need all of WED: the same program with another main
+	get_target_property(WED_TEST_SOURCES WED SOURCES)
+	list(REMOVE_ITEM WED_TEST_SOURCES src/WEDCore/WED_AppMain.cpp)
+	add_executable(WEDQtTest EXCLUDE_FROM_ALL test/qt/WEDQtTest.cpp ${WED_TEST_SOURCES})
+	foreach(prop COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_LIBRARIES LINK_OPTIONS)
+		get_target_property(value WED ${prop})
+		if(value)
+			set_target_properties(WEDQtTest PROPERTIES ${prop} "${value}")
+		endif()
+	endforeach()
+	target_link_libraries(WEDQtTest PRIVATE Qt6::Test)
+	set_target_properties(WEDQtTest PROPERTIES AUTOMOC ON MACOSX_BUNDLE ON)
+	if(APPLE)
+		mac_copy_bundle_files(WEDQtTest Resources "${WED_RESOURCE_FILES}")
+	endif()
+
+	xpt_use_qt(WED)
+	xpt_use_qt(WEDQtTest)
 endif()
