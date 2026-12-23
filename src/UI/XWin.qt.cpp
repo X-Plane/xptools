@@ -172,6 +172,18 @@ void	XWinQtImpl::Detach(void)
 	SchedulePending();
 }
 
+// Without an event loop nobody carries out a deleteLater(), and OpenGL widgets can't be deleted without the QApplication.
+void	XWinQtImpl::DeleteAll(void)
+{
+	while (!sWindows.empty())
+	{
+		XWinQtImpl * im = *sWindows.begin();
+		im->owner->mImpl = nullptr;		// the XWin may still be deleted later, by the C++ runtime for example
+		im->Detach();
+	}
+	QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+}
+
 void	XWinQtImpl::Begin(void)
 {
 	XWinQtKeep keep(this);
@@ -577,7 +589,7 @@ XWin::XWin(int default_dnd, const char * inTitle, int inAttributes, int, int, in
 
 XWin::~XWin()
 {
-	mImpl->Detach();
+	if (mImpl) mImpl->Detach();			// null after XQt_Shutdown
 }
 
 void	XWin::SetTitle(const char * inTitle)

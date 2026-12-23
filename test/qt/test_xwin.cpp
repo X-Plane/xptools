@@ -10,7 +10,9 @@
 #include <QDir>
 #include <QHelpEvent>
 #include <QMimeData>
+#include <QOpenGLWidget>
 #include <QPointer>
+#include <QProcess>
 #include <QScreen>
 #include <QToolTip>
 #include <QWindow>
@@ -93,9 +95,11 @@ public:
 								{ QTest::mouseRelease(Window(), b, Qt::NoModifier, p); }
 };
 
+static QObject *	sTimers = nullptr;		// owns the timers of the current test: they use its local variables
+
 // Runs f in the next event loop, usually the nested one that the test starts right after. Not with 0 ms: Qt then runs f
 // before it waits for events, and the processEvents() inside QTest's functions takes away the wake-up of QEventLoop::exit().
-static void	Later(std::function<void()> f) { QTimer::singleShot(1, qApp, f); }
+static void	Later(std::function<void()> f, int ms = 1) { QTimer::singleShot(ms, sTimers, f); }
 
 static QStringList	List(std::initializer_list<const char *> l)
 {
@@ -105,6 +109,30 @@ static QStringList	List(std::initializer_list<const char *> l)
 }
 
 #define COMPARE_LOG(LOG, ...)	QCOMPARE((LOG).join(" | "), List(__VA_ARGS__).join(" | "))		// shows both when it fails
+
+int		XWinExitTest(const string& when)
+{
+	static std::unique_ptr<TestWin> w;		// "never": deleted by the C++ runtime after main()
+	static int widgets = 0;
+	struct GL : public QOpenGLWidget {
+		 GL(void)	{ ++widgets; }
+		~GL(void)	{ --widgets; }
+		void paintGL(void) override { glClear(GL_COLOR_BUFFER_BIT); }
+	};
+	w.reset(new TestWin(xwin_style_resizable));
+	w->mImpl->SetContent(new GL);
+	w->SetVisible(true);
+	QTimer::singleShot(300, qApp, [&]
+	{
+		if (when == "before quit") w.reset();
+		XQt_Quit();
+	});
+	XQt_Run();
+	if (when == "after XQt_Run") w.reset();
+	XQt_Shutdown();
+	if (when == "after XQt_Shutdown") w.reset();
+	return widgets ? 3 : 0;
+}
 
 class XWinTests : public QObject {
 	Q_OBJECT
@@ -123,10 +151,15 @@ private Q_SLOTS:
 			_Exit(1);
 		});
 	}
-	void init()		{ mWatchdog.start(20000); }
+	void init()
+	{
+		mWatchdog.start(20000);
+		sTimers = new QObject;
+	}
 	void cleanup()
 	{
 		mWatchdog.stop();
+		delete sTimers;
 		XQt_SetCallbacks(XQtCallbacks());
 		QVERIFY(!XWin::IsBusy());
 		QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
@@ -335,7 +368,7 @@ private Q_SLOTS:
 			Later([&]
 			{
 				w.Move(kSpot + QPoint(over - 1, 0));
-				QTimer::singleShot(50, qApp, [&] { near_ended_it = returned; w.Move(kSpot + QPoint(over, 0)); });
+				Later([&] { near_ended_it = returned; w.Move(kSpot + QPoint(over, 0)); }, 50);
 			});
 			result = w.TrackDragClick(100, 100, 0);
 			returned = true;
@@ -468,6 +501,8 @@ private Q_SLOTS:
 
 		w.SetVisible(true);
 		QVERIFY(QTest::qWaitForWindowExposed(w.Window()));
+		(void) QTest::qWaitForWindowActive(w.Window());		// a late change of focus would end the next gesture
+		QTest::qWait(50);
 		w.Move(kSpot);
 		w.log.clear();
 		int result = -1;
@@ -506,7 +541,7 @@ private Q_SLOTS:
 			{
 				w.Press(Qt::RightButton);
 				w.Release(Qt::RightButton);
-				QTimer::singleShot(30, qApp, [&] { ended_it = returned; w.Release(); });
+				Later([&] { ended_it = returned; w.Release(); }, 30);
 			});
 			result = w.TrackDragClick(100, 100, 0);
 			returned = true;
@@ -647,7 +682,7 @@ private Q_SLOTS:
 			Later([&]
 			{
 				PostMessageW((HWND) w.mImpl->winId(), WM_SYSCOMMAND, SC_CLOSE, 0);
-				QTimer::singleShot(50, qApp, [&] { w.Release(); });
+				Later([&] { w.Release(); }, 50);
 			});
 			w.TrackDragClick(100, 100, 0);
 		};
@@ -898,17 +933,27 @@ private Q_SLOTS:
 		QVERIFY(!freed);
 	}
 
+	void busyUntilDeletedHandlerReturns_data()
+	{
+		QTest::addColumn<bool>("drag");
+		QTest::newRow("down") << false;
+		QTest::newRow("drag") << true;
+	}
 	void busyUntilDeletedHandlerReturns()
 	{
+		QFETCH(bool, drag);
 		TestWin other;
 		QVERIFY(other.Open());
 		bool busy = false, too_soon = false;
 		struct Bare : public TestWin {
+			bool drag;
 			std::function<void()> f;
-			void ClickDown(int, int, int) override { auto g = f; g(); }
+			void ClickDown(int, int, int) override { if (!drag) { auto g = f; g(); } }
+			void ClickDrag(int, int, int) override { auto g = f; g(); }
 		};
 		Bare * bare = new Bare;
 		QVERIFY(bare->Open());
+		bare->drag = drag;
 		bare->f = [&]
 		{
 			delete bare;
@@ -918,10 +963,28 @@ private Q_SLOTS:
 			too_soon = other.log.contains("closed");
 		};
 		QTest::mousePress(bare->Window(), Qt::LeftButton, Qt::NoModifier, kSpot);
+		if (drag) QTest::mouseMove(bare->Window(), kSpot + QPoint(20, 0));
 		QTestPrivate::qtestMouseButtons = Qt::NoButton;
 		QVERIFY(busy);
 		QVERIFY(!too_soon);
 		QTRY_COMPARE(other.log.count("closed"), 1);
+	}
+
+	void cleanExit_data()
+	{
+		QTest::addColumn<QString>("when");
+		for (const char * s : { "before quit", "after XQt_Run", "after XQt_Shutdown", "never" })
+			QTest::newRow(s) << s;
+	}
+	void cleanExit()						// needs its own process
+	{
+		QFETCH(QString, when);
+		QProcess p;
+		p.setProcessChannelMode(QProcess::ForwardedChannels);
+		p.start(QCoreApplication::applicationFilePath(), { "--exit-test", when });
+		QVERIFY(p.waitForFinished(15000));
+		QCOMPARE(p.exitStatus(), QProcess::NormalExit);
+		QCOMPARE(p.exitCode(), 0);
 	}
 
 	void closedFalseKeepsWindow()

@@ -1,5 +1,6 @@
 #include "XQtApp.qt.h"
 #include "XQtKeys.qt.h"
+#include "XWin.qt.h"
 
 #include <QApplication>
 #include <QFileOpenEvent>
@@ -153,6 +154,7 @@ void	XQt_Init(int& argc, char ** argv)
 void	XQt_Shutdown(void)
 {
 	sCallbacks = XQtCallbacks();
+	XWinQtImpl::DeleteAll();
 	// The context needs its surface, and both need the QApplication.
 	if (sContext && QOpenGLContext::currentContext() == sContext)
 		sContext->doneCurrent();

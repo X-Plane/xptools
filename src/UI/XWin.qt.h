@@ -31,6 +31,7 @@ struct XWinQtImpl : public QMainWindow {
 	void			ShowWindow(void);
 	void			SetSize(int width, int height);			// of the content
 	void			Detach(void);							// from ~XWin
+	static void		DeleteAll(void);						// from XQt_Shutdown: also those that wait for deleteLater()
 
 	void			Begin(void);							// starts the callbacks
 	void			SendSize(void);
