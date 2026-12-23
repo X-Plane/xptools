@@ -29,7 +29,7 @@ void	XGrinder_Quit(void);
 // These are routines you must provide!
 void	XGrindFiles(const vector<string>& fileList);
 
-#if LIN
+#if LIN && !TOOLKIT_QT
 void	XGrindInit(int& argc, char* argv[]);
 #else
 void	XGrindInit(void);

@@ -567,6 +567,17 @@ The native toolkits still always draw at 1x:
 | GL sharing | shared context | `wglShareLists` | same context reused |
 | Tooltips | `CalcHelpTip` from ObjC | Win32 tooltip control, `TTN_GETDISPINFOW` | `Fl_Tooltip` in `GUI_Window::handle` |
 
+### XGrinder and ObjView with Qt (`XWinTools.qt.cpp`, only with `WED_TOOLKIT=qt`)
+
+- `XWin::CreateMenu` and its family work on `QMenu` directly; an `xmenu` is the `QWidget *` of a menu or menu bar. WED's menus
+  don't use them, and WED doesn't compile this file, which also has `GetMenuBar` and `DrawMenuBar`.
+- **An empty menu bar takes up space in the window** where it isn't at the top of the screen, so ObjView doesn't make one.
+- Closing a window only hides it. `XQt_QuitAfterLastWindow()` makes the program end with the last one; WED must not call it.
+  Qt's own check never sees our windows close, so `XWinQtImpl::RequestClose` does it.
+- **Texture ids must come from `glGenTextures`.** All windows share their textures with Qt itself, whose framebuffers have ids too.
+- On the Mac both are bundles in Qt builds, and bare programs in native ones. XGrinder looks for `tools/` next to
+  `XGrinder.app`, but for a bare program next to the *folder* it is in, as `GetApplicationPath()` gives that folder.
+
 ## Who Uses What
 
 From `cmake/*.cmake`:
@@ -577,7 +588,7 @@ From `cmake/*.cmake`:
   exist. It's a stale entry.
 - **ObjView** and **XGrinder** use the `src/UI` layer directly (`XWin`, `XWinGL` for ObjView,
   `XGUIApp` / `XGrinderApp`) with its simple index-based `HandleMenuCmd` menus
-  (`menuItemPicked:` on Mac). They also compile `GUI_Unicode.cpp`, and ObjView compiles `GUI_PixelScale.cpp`.
+  (`menuItemPicked:` on Mac, `XWinTools.qt.cpp` with Qt). They also compile `GUI_Unicode.cpp`, and ObjView compiles `GUI_PixelScale.cpp`.
 - **DSFTool** and **DDSTool** compile only `GUI_Unicode.cpp` (UTF-8/16/32 conversions).
 
 A change to `XWin` affects ObjView and XGrinder as well as WED. A change to `GUI_Unicode`

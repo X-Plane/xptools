@@ -199,6 +199,7 @@ public:
 	static	int				LiveModifiers(void);			// gui_*Flag
 			bool			HasKnownPosition(void) const;	// false on Wayland: GetWindowLoc means nothing there
 			void			SetCursorShape(int cursor);		// gui_Cursor_*
+			void			PaintText(XContext ctx, int w, int h, const char * utf8);	// from Update; fills the area first
 
 	// Asked when the mouse rests. Return 1 to show msg until the mouse leaves bounds (left, top, right, bottom).
 	virtual int				CalcHelpTip(int x, int y, int bounds[4], string& msg) { return 0; }

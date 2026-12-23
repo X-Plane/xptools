@@ -579,23 +579,27 @@ void	XGrindFiles(const vector<string>& files)
 	}
 }
 
-#if LIN
+#if LIN && !TOOLKIT_QT
 void	XGrindInit(int& argc, char* argv[])
 #else
 void	XGrindInit()
 #endif //if LIN
 {
 	XObjWin * win = new XObjWin(NULL);
-#if LIN
+#if LIN && !TOOLKIT_QT
 	win->show(argc,argv);
+#endif
+#if LIN || TOOLKIT_QT
 	win->SetGLContext();
 #endif
-#if !APL
+#if !APL && !TOOLKIT_QT
 	GLenum err = glewInit();
 	if (err != GLEW_OK)
 		AssertPrintf("Can not init GLEW: '%s'\n", glewGetErrorString(err));
 #endif
+#if !TOOLKIT_QT				// an empty menu bar takes up space in Qt
 	win->GetMenuBar();
+#endif
 
 	win->ForceRefresh();
 
@@ -645,7 +649,6 @@ GLenum		FindTexture(const string& inName, bool inNight)
 
 void		AccumTexture(const string& inFileName)
 {
-	static	GLenum	gCounter = 1;
 	bool	lit = HasExtNoCase(inFileName, "LIT.bmp") || HasExtNoCase(inFileName, "LIT.png") || HasExtNoCase(inFileName, "LIT.tif") || HasExtNoCase(inFileName, "LIT.dds");
 	bool	lit_new = HasExtNoCase(inFileName, "_LIT.bmp") || HasExtNoCase(inFileName, "_LIT.png") || HasExtNoCase(inFileName, "_LIT.tif") || HasExtNoCase(inFileName, "_LIT.dds");
 	map<string, pair<string, GLenum> >&	texDB = gDayTextures;
@@ -673,7 +676,8 @@ void		AccumTexture(const string& inFileName)
 		}
 	}
 
-	GLenum	texID = gCounter++;
+	GLuint	texID = 0;
+	glGenTextures(1, &texID);
 	if (LoadTextureFromFile(inFileName.c_str(), texID, tex_Wrap + (lit ? 0 : tex_MagentaAlpha), NULL, NULL, NULL, NULL))
 	{
 		texDB.insert(map<string, pair<string, GLenum> >::value_type(

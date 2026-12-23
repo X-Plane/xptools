@@ -105,8 +105,8 @@
   trailing separator on Windows/Linux. `FILE_get_dir_name` *includes* the trailing separator.
   `FILE_delete_dir_recursive` *requires* one. `FILE_get_directory_recursive` joins with `DIR_STR`
   and expects none. `FILE_delete_file(…, true)` must not have one.
-- `GetApplicationPath()` returns the `.app` bundle path on macOS but the executable's path on
-  Windows/Linux. Callers use `FILE_get_dir_name()` of it, so `WED_Log.txt` goes next to `WED.app`
+- `GetApplicationPath()` returns the `.app` bundle path on macOS (for a program without a bundle, its folder) but the
+  executable's path on Windows/Linux. Callers use `FILE_get_dir_name()` of it, so `WED_Log.txt` goes next to `WED.app`
   or `WED.exe`. If that folder isn't writable, `gLogFile` stays NULL and all logging silently
   stops. [Needs Runtime] Check behavior under `C:\Program Files` and `/Applications`.
 - `FILE_get_file_name_wo_extensions` searches for `.` in the *whole path* and strips only the last
@@ -253,7 +253,7 @@ file dead?".
 | AssertUtils, EndianUtils, FileUtils, zip, unzip | ✓ | ✓ | ✓ | |
 | MemFileUtils, XChunkyFileUtils, md5 | ✓ | ✓ | – | |
 | PlatformUtils.{mac,win,lin} | ✓ | – | – | also ObjView, XGrinder |
-| PlatformUtils.qt.cpp | only with `WED_TOOLKIT=qt` | – | – | also XWinQtTest; ObjView and XGrinder don't have it yet |
+| PlatformUtils.qt.cpp | only with `WED_TOOLKIT=qt` | – | – | also XWinQtTest, ObjView, XGrinder |
 | CmdLine, CSVParser, STLUtils | ✓ | – | – | |
 | `Obj/` XObjDefs, XObjReadWrite, ObjDraw, ObjPointPool | ✓ | – | – | also ObjView |
 | ObjUtils | ✓ (compiled, **no WED callers**) | – | – | only `XPTools/ViewObj.cpp` (ObjView) calls it |
