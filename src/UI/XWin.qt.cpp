@@ -836,8 +836,8 @@ void	XWin::UpdateNow(void)
 	}
 	im->Begin();
 	if (!im->owner) return;
-	// Draws nothing if the window isn't on the screen at the moment; the frame then comes later. Don't wait for it: this is
-	// called from timers during drags.
+	// Draws nothing if the window isn't on the screen at the moment; the frame then comes later. Waiting for it
+	// could stop the program for up to a second in every call.
 	im->content->repaint();
 	if (!was_busy)
 		QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);		// sends the picture to the screen
