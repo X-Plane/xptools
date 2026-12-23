@@ -356,7 +356,7 @@ private Q_SLOTS:
 
 	void trackerTwoKeysWithOneCode()		// Return and Enter
 	{
-		QWidget w;
+		QWidget win, w(&win);				// each event comes twice: at the widget and at its window
 		SendNative(&w, QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, 0x1C, 0);
 		SendNative(&w, QEvent::KeyPress, Qt::Key_Enter, KEYPAD, 0x11C, 0);
 		SendNative(&w, QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier, 0x1C, 0);
@@ -364,6 +364,113 @@ private Q_SLOTS:
 		SendNative(&w, QEvent::KeyRelease, Qt::Key_Enter, KEYPAD, 0x11C, 0);
 		QVERIFY(!IsDown(GUI_VK_RETURN));
 	}
+
+	void trackerReleaseWithOtherCodes()		// again and again, also after the same key was released
+	{
+		QWidget win, w(&win);
+		for (int n = 0; n < 2; ++n)
+		{
+			SendNative(&w, QEvent::KeyPress, Qt::Key_Up, Qt::NoModifier, 0x48, 0);
+			Send(&w, QEvent::KeyRelease, Qt::Key_Up);
+			QVERIFY(!IsDown(GUI_VK_UP));
+			Send(&w, QEvent::KeyPress, Qt::Key_Up);
+			SendNative(&w, QEvent::KeyRelease, Qt::Key_Up, Qt::NoModifier, 0x48, 0);
+			QVERIFY(!IsDown(GUI_VK_UP));
+			SendNative(&w, QEvent::KeyPress, Qt::Key_Shift, SHIFT, 42, 0);
+			SendNative(&w, QEvent::KeyRelease, Qt::Key_Shift, Qt::NoModifier, 54, 0);
+			QCOMPARE(XQt_LiveModifiers() & gui_ShiftFlag, 0);
+		}
+	}
+
+	// The same key has the same GUI_VK, with and without Shift, whatever is printed on it
+	void otherLayouts_data()
+	{
+		QTest::addColumn<int>("plain");			// Qt's key without Shift, with it, and the native codes
+		QTest::addColumn<int>("shifted");
+		QTest::addColumn<int>("xkb");
+		QTest::addColumn<int>("mac");
+		QTest::addColumn<int>("windows");
+		QTest::addColumn<int>("want");
+		auto row = [](const char * name, int plain, int shifted, int xkb, int mac, int windows, int want)
+		{
+			QTest::newRow(name) << plain << shifted << xkb << mac << windows << want;
+		};
+		// Windows' own codes: VK_OEM_COMMA 0xBC, VK_OEM_PERIOD 0xBE, VK_OEM_1 0xBA
+		row("us ,",			Qt::Key_Comma,		Qt::Key_Less,		59, 43, 0xBC, GUI_VK_COMMA);
+		row("us .",			Qt::Key_Period,		Qt::Key_Greater,	60, 47, 0xBE, GUI_VK_PERIOD);
+		row("german ,",		Qt::Key_Comma,		Qt::Key_Semicolon,	59, 43, 0xBC, GUI_VK_COMMA);
+		row("german .",		Qt::Key_Period,		Qt::Key_Colon,		60, 47, 0xBE, GUI_VK_PERIOD);
+		row("french ,",		Qt::Key_Comma,		Qt::Key_Question,	58, 46, 0xBC, GUI_VK_COMMA);
+		row("french ;",		Qt::Key_Semicolon,	Qt::Key_Period,		59, 43, 0xBE, GUI_VK_SEMICOLON);
+		row("french 1",		Qt::Key_Ampersand,	Qt::Key_1,			10, 18, 0x31, GUI_VK_1);
+		row("french a",		Qt::Key_A,			Qt::Key_A,			24, 12, 0x41, GUI_VK_A);
+		row("dvorak ,",		Qt::Key_Comma,		Qt::Key_Less,		25, 13, 0xBC, GUI_VK_COMMA);
+		row("dvorak .",		Qt::Key_Period,		Qt::Key_Greater,	26, 14, 0xBE, GUI_VK_PERIOD);
+		row("russian b",	0x411,				0x411,				59, 43, 0xBC, GUI_VK_COMMA);
+	}
+
+	void otherLayouts()
+	{
+		QFETCH(int, plain);
+		QFETCH(int, shifted);
+		QFETCH(int, want);
+#if IBM
+		QFETCH(int, windows);
+		const quint32 scan = 0x33, native_vk = windows;
+		if (want == GUI_VK_SEMICOLON)
+			want = GUI_VK_PERIOD;			// Windows calls this key VK_OEM_PERIOD in France
+#else
+#if APL
+		QFETCH(int, mac);
+		const quint32 scan = 0, native_vk = mac;
+#else
+		QFETCH(int, xkb);
+		const quint32 scan = xkb, native_vk = shifted;
+#endif
+		static int sPlain;
+		sPlain = plain;
+		struct StLayout {					// the keyboard layout of the test instead of the system's
+			int	(* old)(const QKeyEvent&) = gXQt_UnshiftedKey;
+			 StLayout() { gXQt_UnshiftedKey = [](const QKeyEvent&) { return sPlain; }; }
+			~StLayout() { gXQt_UnshiftedKey = old; }
+		} layout;
+#endif
+		QWidget w;
+		SendNative(&w, QEvent::KeyPress, plain, Qt::NoModifier, scan, native_vk);
+		QVERIFY(IsDown(want));
+		SendNative(&w, QEvent::KeyRelease, shifted, SHIFT, scan, native_vk);
+		QVERIFY(!IsDown(want));
+		SendNative(&w, QEvent::KeyPress, shifted, SHIFT, scan, native_vk);
+		QVERIFY(IsDown(want));
+		SendNative(&w, QEvent::KeyRelease, plain, Qt::NoModifier, scan, native_vk);
+		QVERIFY(!IsDown(want));
+	}
+
+#if LIN
+	void positionsOnLinux()					// where the layout has no ASCII, such as in Greece; XKB keycodes
+	{
+		struct StLayout {
+			int	(* old)(const QKeyEvent&) = gXQt_UnshiftedKey;
+			 StLayout() { gXQt_UnshiftedKey = [](const QKeyEvent&) { return 0; }; }
+			~StLayout() { gXQt_UnshiftedKey = old; }
+		} layout;
+		const struct { int first; vector<int> vks; } rows[] = {
+			{ 10, { GUI_VK_1, GUI_VK_2, GUI_VK_3, GUI_VK_4, GUI_VK_5, GUI_VK_6, GUI_VK_7, GUI_VK_8, GUI_VK_9, GUI_VK_0,
+					GUI_VK_MINUS, GUI_VK_EQUAL, 0, 0 } },
+			{ 24, { GUI_VK_Q, GUI_VK_W, GUI_VK_E, GUI_VK_R, GUI_VK_T, GUI_VK_Y, GUI_VK_U, GUI_VK_I, GUI_VK_O, GUI_VK_P,
+					GUI_VK_LBRACE, GUI_VK_RBRACE, 0, 0 } },
+			{ 38, { GUI_VK_A, GUI_VK_S, GUI_VK_D, GUI_VK_F, GUI_VK_G, GUI_VK_H, GUI_VK_J, GUI_VK_K, GUI_VK_L,
+					GUI_VK_SEMICOLON, GUI_VK_QUOTE, GUI_VK_BACKQUOTE, 0, GUI_VK_BACKSLASH } },
+			{ 52, { GUI_VK_Z, GUI_VK_X, GUI_VK_C, GUI_VK_V, GUI_VK_B, GUI_VK_N, GUI_VK_M, GUI_VK_COMMA, GUI_VK_PERIOD,
+					GUI_VK_SLASH, 0 } } };
+		for (const auto& r : rows)
+			for (int n = 0; n < (int) r.vks.size(); ++n)
+			{
+				QKeyEvent e(QEvent::KeyPress, 0x3B1, Qt::NoModifier, r.first + n, 0x7E1, 0, "x");
+				QCOMPARE(Describe(XQt_MapKey(e)), One('x', r.vks[n]));
+			}
+	}
+#endif
 
 	void trackerNeverHoldsBackEvents()
 	{
@@ -396,7 +503,7 @@ private Q_SLOTS:
 
 	void liveModifiersWithBothShifts()		// Qt calls both Key_Shift
 	{
-		KeyWidget w;
+		QWidget win, w(&win);				// each event comes twice: at the widget and at its window
 #if APL
 		const quint32 left[2] = { 0, 56 }, right[2] = { 0, 60 };			// kVK_Shift, kVK_RightShift
 #else
@@ -413,7 +520,7 @@ private Q_SLOTS:
 #if APL
 	void liveModifiersWithControlAndCommand()
 	{
-		KeyWidget w;
+		QWidget win, w(&win);
 		SendNative(&w, QEvent::KeyPress, Qt::Key_Control, CTRL, 0, 55);					// Command
 		SendNative(&w, QEvent::KeyPress, Qt::Key_Meta, CTRL | Qt::MetaModifier, 0, 59);	// Control
 		SendNative(&w, QEvent::KeyRelease, Qt::Key_Control, Qt::MetaModifier, 0, 55);
@@ -458,6 +565,21 @@ private Q_SLOTS:
 		QCOMPARE(lost, 0);
 	}
 
+	void liveModifiersOneOfTwoControls()	// Qt did not tell about the press of the second one, but Windows knows it
+	{
+		QWidget w;
+		BYTE old_state[256], state[256];
+		QVERIFY(GetKeyboardState(old_state));
+		memset(state, 0, sizeof(state));
+		state[VK_CONTROL] = 0x80;
+		SetKeyboardState(state);
+		SendNative(&w, QEvent::KeyPress, Qt::Key_Control, CTRL, 0x1D, VK_CONTROL);
+		SendNative(&w, QEvent::KeyRelease, Qt::Key_Control, CTRL, 0x1D, VK_CONTROL);
+		const int one_left = XQt_LiveModifiers();
+		SetKeyboardState(old_state);
+		QCOMPARE(one_left, int(gui_ControlFlag));
+	}
+
 	void liveModifiersAreLive()				// this thread's key state, without touching the real keyboard
 	{
 		BYTE old_state[256], state[256];
@@ -476,6 +598,33 @@ private Q_SLOTS:
 		QCOMPARE(none, 0);
 		QCOMPARE(shift, int(gui_ShiftFlag));
 		QCOMPARE(all, int(gui_ShiftFlag | gui_ControlFlag | gui_OptionAltFlag));
+	}
+
+	void windowsKeysThatShareACode()		// Qt drops one of the two releases
+	{
+		KeyWidget w;
+		w.setAttribute(Qt::WA_ShowWithoutActivating);
+		w.show();
+		HWND wnd = (HWND) w.winId();
+		const LPARAM extended = 0x01000000;
+		const struct { int vk; LPARAM scan; int want; } keys[] = {
+			{ VK_RETURN, 0x1C, GUI_VK_RETURN }, { VK_UP, 0x48, GUI_VK_UP } };		// Enter, and Up without Num Lock
+		for (const auto& k : keys)
+		{
+			const LPARAM one = 1 | k.scan << 16, two = one | extended;
+			w.live.clear();
+			PostMessageW(wnd, WM_KEYDOWN, k.vk, one);
+			PostMessageW(wnd, WM_KEYDOWN, k.vk, two);
+			PostMessageW(wnd, WM_KEYUP, k.vk, one | 0xC0000000);
+			PostMessageW(wnd, WM_KEYUP, k.vk, two | 0xC0000000);
+			PostMessageW(wnd, WM_KEYDOWN, VK_F9, 1);
+			for (int n = 0; n < 100 && (w.live.empty() || w.live.back().first != Qt::Key_F9); ++n)
+				QCoreApplication::processEvents();
+			PostMessageW(wnd, WM_KEYUP, VK_F9, 0xC0000001);
+			QVERIFY(w.live.size() >= 4);
+			QVERIFY(w.tracked);
+			QVERIFY(!IsDown(k.want));
+		}
 	}
 
 	// Window messages through Qt's own keyboard code, for every key in the Windows gui_Key_Map of GUI_Window.cpp

@@ -421,11 +421,15 @@ keyboard mapping.
 ### Qt keyboard (`XQtKeys.qt.h`, only with `WED_TOOLKIT=qt`)
 
 - **Qt's key changes with Shift, a `GUI_VK_*` must not.** Shift+`.` is `Key_Greater` on a US keyboard and `Key_Colon` on a
-  German one, but the 3D preview asks for `GUI_VK_PERIOD` with Shift as "fast". So `XQt_MapKey` goes by the Windows VK, or
-  by the place of the key on the Mac and Linux, when the event has these codes. Events made by a test have none.
+  German one, but the 3D preview asks for `GUI_VK_PERIOD` with Shift as "fast". So `XQt_MapKey` goes by the Windows VK, on
+  the Mac and Linux by the layout's key without Shift (`QKeyMapper::possibleKeys`, a private Qt header), and by the place of
+  the key if that is no ASCII. Events made by a test have no native codes and go by Qt's key.
 - `XQtKeyTracker` replaces `GetKeyState` and the like. It remembers physical keys (scan code), because press and release
   of one key can have different Qt keys. It filters the whole application: one press arrives several times, a press that
-  triggers a shortcut arrives only as `ShortcutOverride`, and the release can go to another widget.
+  triggers a shortcut arrives only as `ShortcutOverride`, and the release can go to another widget. **A release also
+  arrives several times** (window, widget, parents); only the first counts. To test that, send events to a child widget.
+- On Windows the tracker goes by VK, not by scan code: Qt reports only one release if two keys share a VK (Return and
+  keypad Enter). Releasing one counts as up, as with `GetKeyState`.
 - For a press sent with `sendEvent`, Qt adds a `ShortcutOverride` without native codes. The tracker drops it when the
   real event comes, else that key would stay down.
 - **`XQt_LiveModifiers` already counts the modifier whose press or release is being handled**, so that tools can update right
@@ -434,7 +438,7 @@ keyboard mapping.
   for one second at most.
 - `GUI_VK_*` above 0x7F are negative, as the constants are `char`. Compare with the constants, never with the number.
 - **A text field ignores a key without a character**, even Home and End, which it recognizes by `GUI_VK_*`. So these two
-  come with 1 and 4, as on the Mac.
+  come with 1 and 4, as on the Mac. The fields of a `GUI_FormWindow` refuse those; on Qt the form passes the two keys by VK.
 - On Windows Qt reports a dead key (such as `´`) only together with the next key, and with both Shift keys held only the
   first press and the last release.
 

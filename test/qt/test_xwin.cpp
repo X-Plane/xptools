@@ -1213,7 +1213,7 @@ private Q_SLOTS:
 		int b[4] = { 80, 80, 140, 120 };
 		std::copy(b, b + 4, w.tip_bounds);
 		QCoreApplication::sendEvent(w.mImpl->content, &e);
-		QVERIFY(QToolTip::isVisible());
+		QTRY_VERIFY(QToolTip::isVisible());		// Windows fades it in
 		QCOMPARE(QToolTip::text(), QString("a tip"));
 		w.Move(QPoint(135, 115));
 		QTest::qWait(400);
