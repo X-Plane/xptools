@@ -865,7 +865,25 @@ void			GUI_Window::GLDraw(void)
 		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
 		glReadBuffer(fbo ? GL_COLOR_ATTACHMENT0 : GL_BACK);
 		glPixelStorei(GL_PACK_ALIGNMENT, 1);
-		glReadPixels(0, 0, dw, dh, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+		int rw = dw, rh = dh;
+		if (fbo)
+		{
+			// Qt may have rounded its size to one pixel less than GUI_ToDevice.
+			GLint tex = 0;
+			glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &tex);
+			mState.BindTex(tex, 0);
+			glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &rw);
+			glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &rh);
+			mState.BindTex(0, 0);
+			rw = max(1, min(rw, dw));
+			rh = max(1, min(rh, dh));
+		}
+		glPixelStorei(GL_PACK_ROW_LENGTH, dw);
+		glReadPixels(0, 0, rw, rh, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+		glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+		for (int y = 0; y < dh; ++y)		// what is missing gets the colour of the edge
+			for (int x = (y < rh ? rw : 0); x < dw; ++x)
+				memcpy(&rgba[((size_t) y * dw + x) * 4], &rgba[((size_t) min(y, rh - 1) * dw + min(x, rw - 1)) * 4], 4);
 		if (dw != w || dh != h)
 		{
 			vector<unsigned char> device;
@@ -1013,6 +1031,11 @@ int			GUI_Window::KeyPressed(uint32_t inKey, long inMsg, long inParam1, long inP
 	uint32_t			charCode = 0;
 	uint32_t		virtualCode = 0;
 
+#if TOOLKIT_QT
+	charCode = inKey;			// all translated already
+	virtualCode = inMsg;
+	flags = inParam1;
+#else
 #if IBM
 	HKL hKL;
 	unsigned int vKey, RetCode, ScanCode;
@@ -1178,12 +1201,7 @@ int			GUI_Window::KeyPressed(uint32_t inKey, long inMsg, long inParam1, long inP
 		case GUI_VK_DECIMAL:	charCode = GUI_KEY_DECIMAL;	break;
 	}
 #endif
-#if TOOLKIT_QT
-	charCode = inKey;
-	virtualCode = inMsg;
-	flags = inParam1;
-#endif
-#if LIN && !TOOLKIT_QT
+#if LIN
 	charCode = inKey;
      int modstate = Fl::event_state();
 
@@ -1236,6 +1254,8 @@ int			GUI_Window::KeyPressed(uint32_t inKey, long inMsg, long inParam1, long inP
 	}
 
 #endif
+
+#endif // !TOOLKIT_QT
 
 	if ((flags == 0) && (charCode == 0) && (virtualCode == 0))
 		return 1;
