@@ -500,6 +500,37 @@ private Q_SLOTS:
 		COMPARE_LOG(w.log.filter("up"), { "up 0" });
 	}
 
+	void loseAnyGrabEndsGesture()
+	{
+		TestWin w, other;
+		QVERIFY(w.Open());
+		XWinQtImpl::LoseAnyGrab();				// no gesture
+		QCOMPARE(w.log + other.log, QStringList());
+
+		w.Press();
+		XWinQtImpl::LoseAnyGrab();
+		XWinQtImpl::LoseAnyGrab();
+		w.Release();
+		COMPARE_LOG(w.log, { "down 0", "up 0" });
+
+		w.log.clear();
+		w.on_down = [&]							// shows an alert, say
+		{
+			{
+				XWinQtBusy busy;
+				QEventLoop loop;
+				Later([&] { loop.exit(); });
+				loop.exec();
+			}
+			XWinQtImpl::LoseAnyGrab();
+		};
+		w.Press();
+		w.Release();
+		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0" });
+		QVERIFY(!other.log.contains("up 0"));
+		QVERIFY(!XWin::IsBusy());
+	}
+
 	void hidingEndsGesture()
 	{
 		TestWin w;

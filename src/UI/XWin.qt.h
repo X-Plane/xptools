@@ -15,9 +15,14 @@ class QKeyEvent;
 // carry it out while the callback that started the loop is still running. So these rules hold here and for all code that is
 // added, such as OpenGL drawing, popup menus, drags and alerts:
 // - A function that calls owner, or runs a nested event loop for a window, starts with an XWinQtKeep.
+// - Check owner and ready before calling a callback: the XWin may be gone, or still under construction.
 // - After EVERY such call or loop, check that owner is still there before using it.
 // - A nested event loop, processEvents() too, also gets an XWinQtBusy.
-// - If a nested loop may have taken the release of the mouse button, call LoseGrab() after it.
+// - If a nested loop may have taken the release of the mouse button, call LoseGrab() after it, or LoseAnyGrab() if the loop
+//   doesn't belong to a window (alerts, file pickers, native dialogs).
+// - While XWin::IsBusy(), delete no XWin or pane from a timer: XWinQtKeep protects only this object, not theirs.
+// - Other top-level Qt objects, such as menus without a parent and dialogs, must be gone before XQt_Shutdown().
+// - After XQt_Shutdown() mImpl is null. Destructors of XWin's subclasses must check it before they use it.
 //
 // One button gesture at a time, over all windows. Every ClickDown is followed by exactly one ClickUp, and only after ClickDown
 // or ClickDrag has returned. A release that arrives while one of them runs is remembered and handled by Settle().
@@ -43,6 +48,7 @@ struct XWinQtImpl : public QMainWindow {
 	void			Move(const QPoint& where);
 	void			Release(const QPoint& where, Qt::MouseButton inQtButton);
 	void			LoseGrab(void);							// the release will not come any more
+	static void		LoseAnyGrab(void);						// the same for the gesture in any window, if there is one
 	void			Settle(void);
 	void			Finish(void);
 	bool			InCallback(void) const { return state == pressing || in_drag; }		// ClickDown or ClickDrag is on the stack
