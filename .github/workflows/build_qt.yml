@@ -203,16 +203,32 @@ jobs:
           XWINQT_EXPECT_PLATFORM: cocoa
         run: |
           mkdir -p results
+          # Temporary: which program takes the focus away from the tests?
+          (
+            last=
+            while sleep 0.3; do
+              front="$(lsappinfo info -only name,bundleid "$(lsappinfo front)" | tr '\n' ' ')"
+              [[ "$front" == "$last" ]] && continue
+              last="$front"
+              echo "$(date -u +%T) $front"
+              screencapture -x "results/front-$(date -u +%H%M%S).png" || true
+            done
+          ) > results/front.txt 2>&1 &
+          watcher=$!
+          status=0
           .github/scripts/logged.sh "XWinQtTest" ctest --test-dir "$BUILD_DIR" -C Release -R '^XWinQtTest$' \
-            --no-tests=error -V | tee results/xwinqttest-macos.txt
-      # Task 12 makes WED link. Then remove continue-on-error and the "not yet" from the name.
-      - name: Build and pack WED for macOS (not yet expected to link)
+            --no-tests=error -V | tee results/xwinqttest-macos.txt || status=$?
+          kill $watcher
+          cat results/front.txt
+          exit $status
+      # Task 12 is still working on WED. Then remove continue-on-error and "may fail" from both names.
+      - name: Build and pack WED for macOS (may fail until Task 12)
         id: mac_wed
         if: ${{ !cancelled() && steps.mac_build.outcome == 'success' }}
         continue-on-error: true
         run: |
           mkdir -p dist
-          .github/scripts/logged.sh "WED, not yet expected to link" \
+          .github/scripts/logged.sh "WED, may fail until Task 12" \
             cmake --build "$BUILD_DIR" --config Release --parallel --target WED || { rm -rf "$BUILD_DIR/WED.app"; exit 1; }
           mv "$BUILD_DIR/WED.app" dist/
           codesign --force --sign - dist/WED.app
