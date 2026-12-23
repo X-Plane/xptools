@@ -2,6 +2,25 @@
 
 One entry per open choice: question, options, choice, reason, how to reverse.
 
+## C1. `GATEWAY_IMPORT_MODE` is 0 on `poc/qt` (2026-12-23, coordinator; approved by Stefan)
+
+- **Question:** `poc/qt` inherited 1 from 9d8b656a2; `master` has 0. With 1, exports skip validation and a pack export
+  can change the open document. Five checks of `test_phase3.py` failed on Windows and Mac with 1, none with 0.
+- **Choice:** 0, in its own commit (5f471cf57). `wed_270_release` still has 1; that is Stefan's to decide.
+- **Reverse:** revert 5f471cf57 and record the parity baselines again.
+
+## C2. Parity test details (2026-12-23, Task 3)
+
+- **Objects are named by labels** (n1, n2...) and not with `dump_document(ids=False)`, whose references are positions and
+  shift with every insert. Reverse: `Recorder.dump`.
+- **Shapes are finished with Return**, not a double-click, so nothing depends on timing. Double-clicks are therefore not
+  covered here; the event tests and the manual checklist must cover them. Reverse: `use_tools`.
+- **`doc/*` prefs count as differences**, window and layout prefs are only printed: the first are data of the document, the
+  second depend on the toolkit. Reverse: `Comparison.xml`.
+- **Two runs fail if their map scales differ by more than a factor 1.3**, because the scale sets the tolerance for mouse
+  steps, and a layout bug must not loosen its own test. Reverse: `Comparison.scale`.
+- **Linux results are committed too** (`test/mcp/baseline/linux`), for information only.
+
 ## 1. Which packages does Qt's lockfile cover? (2026-12-23, Task 1)
 
 - **Options:** a lockfile for Qt builds only, or one for the native build as well.

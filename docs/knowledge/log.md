@@ -48,3 +48,5 @@
 2026-09-29 | update | wed-mcp.md: Phase 3 (validate, export_apt, export_pack); wed-validation.md recipe step for MCP code names; fixed WED_ValidateApt fclose(NULL) → removed from punch list
 2026-09-29 | update | wed-mcp.md: "Connecting from Claude Code" (127.0.0.1 not localhost, connect-at-startup and /mcp, output-size and timeout limits); CLAUDE.md agent launch procedure
 2026-12-23 | fix | GetTimeNow is a monotonic wall clock (double) on every platform; MCP key tool sends the down event only → gui-framework.md, wed-mcp.md; punch-list entry reduced to the shared click state
+2026-12-23 | update | wed-mcp.md: comparing two builds with test_parity.py/compare_parity.py; launch() takes the port from WED_MCP_URL
+2026-12-23 | update | wed-mcp.md: what makes compare_parity.py fail (dialogs, doc/* prefs, problems, map scale); launch() checks which WED answers

@@ -1,0 +1,247 @@
+{
+ "export_apt": {
+  "error_count": 0,
+  "export_target": "xp1212",
+  "messages": [
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_atc_freq_on_8p33khz_spacing",
+    "message": "ATC frequency 119.705 on 8.33kHz raster is used outside of Europe.",
+    "objects": [
+     "n28"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_rwy_edge_light_not_matching_center_lights",
+    "message": "MIRL will be increased to HIRL by X-Plane 12 due to centerline light presence",
+    "objects": [
+     "n107"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_rwy_edge_light_not_matching_center_lights",
+    "message": "MIRL will be increased to HIRL by X-Plane 12 due to approach light presence",
+    "objects": [
+     "n107"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_rwy_edge_light_not_matching_center_lights",
+    "message": "Rwy has Approach lights, but missing some or all REIL",
+    "objects": [
+     "n107"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_rwy_edge_light_not_matching_center_lights",
+    "message": "Edge Light intensity will be increased to HIRL by X-Plane 12 due to touchdown light presence",
+    "objects": [
+     "n3"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_rwy_edge_light_not_matching_center_lights",
+    "message": "MIRL will be increased to HIRL by X-Plane 12 due to approach light presence",
+    "objects": [
+     "n3"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_rwy_edge_light_not_matching_center_lights",
+    "message": "Rwy has Approach lights, but missing some or all REIL",
+    "objects": [
+     "n3"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_airport_metadata_invalid",
+    "message": "Metadata key 'GUI Label' does not exist, but is needed by the XP 11.35+ GUI",
+    "objects": [
+     "n2"
+    ],
+    "severity": "warning"
+   }
+  ],
+  "result": "warnings_only",
+  "warning_count": 8
+ },
+ "export_pack": {
+  "deleted": [],
+  "error_count": 0,
+  "export_target": "xp1212",
+  "messages": [
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_atc_freq_on_8p33khz_spacing",
+    "message": "ATC frequency 119.705 on 8.33kHz raster is used outside of Europe.",
+    "objects": [
+     "n28"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_rwy_edge_light_not_matching_center_lights",
+    "message": "MIRL will be increased to HIRL by X-Plane 12 due to centerline light presence",
+    "objects": [
+     "n107"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_rwy_edge_light_not_matching_center_lights",
+    "message": "MIRL will be increased to HIRL by X-Plane 12 due to approach light presence",
+    "objects": [
+     "n107"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_rwy_edge_light_not_matching_center_lights",
+    "message": "Rwy has Approach lights, but missing some or all REIL",
+    "objects": [
+     "n107"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_rwy_edge_light_not_matching_center_lights",
+    "message": "Edge Light intensity will be increased to HIRL by X-Plane 12 due to touchdown light presence",
+    "objects": [
+     "n3"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_rwy_edge_light_not_matching_center_lights",
+    "message": "MIRL will be increased to HIRL by X-Plane 12 due to approach light presence",
+    "objects": [
+     "n3"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_rwy_edge_light_not_matching_center_lights",
+    "message": "Rwy has Approach lights, but missing some or all REIL",
+    "objects": [
+     "n3"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_airport_metadata_invalid",
+    "message": "Metadata key 'GUI Label' does not exist, but is needed by the XP 11.35+ GUI",
+    "objects": [
+     "n2"
+    ],
+    "severity": "warning"
+   }
+  ],
+  "result": "warnings_only",
+  "warning_count": 8,
+  "written": [
+   "Earth nav data/+40-080/+42-072.dsf",
+   "Earth nav data/apt.dat"
+  ]
+ },
+ "validate": {
+  "error_count": 0,
+  "export_target": "xp1212",
+  "messages": [
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_atc_freq_on_8p33khz_spacing",
+    "message": "ATC frequency 119.705 on 8.33kHz raster is used outside of Europe.",
+    "objects": [
+     "n28"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_rwy_edge_light_not_matching_center_lights",
+    "message": "MIRL will be increased to HIRL by X-Plane 12 due to centerline light presence",
+    "objects": [
+     "n107"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_rwy_edge_light_not_matching_center_lights",
+    "message": "MIRL will be increased to HIRL by X-Plane 12 due to approach light presence",
+    "objects": [
+     "n107"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_rwy_edge_light_not_matching_center_lights",
+    "message": "Rwy has Approach lights, but missing some or all REIL",
+    "objects": [
+     "n107"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_rwy_edge_light_not_matching_center_lights",
+    "message": "Edge Light intensity will be increased to HIRL by X-Plane 12 due to touchdown light presence",
+    "objects": [
+     "n3"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_rwy_edge_light_not_matching_center_lights",
+    "message": "MIRL will be increased to HIRL by X-Plane 12 due to approach light presence",
+    "objects": [
+     "n3"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_rwy_edge_light_not_matching_center_lights",
+    "message": "Rwy has Approach lights, but missing some or all REIL",
+    "objects": [
+     "n3"
+    ],
+    "severity": "warning"
+   },
+   {
+    "airport_icao": "XPAR",
+    "code": "warn_airport_metadata_invalid",
+    "message": "Metadata key 'GUI Label' does not exist, but is needed by the XP 11.35+ GUI",
+    "objects": [
+     "n2"
+    ],
+    "severity": "warning"
+   }
+  ],
+  "result": "warnings_only",
+  "warning_count": 8
+ }
+}

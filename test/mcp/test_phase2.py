@@ -27,6 +27,8 @@ def main(wed):
 
     v = call("set_viewport", ids=fix["ids"])
     w, s, e, n = v["bounds"]
+    x1, y1, x2, y2 = v["map_rect"]
+    px_lon, px_lat = (e - w) / (x2 - x1), (n - s) / (y2 - y1)       # degrees per pixel: depends on the window size
     check("set_viewport fits the fixture", w < -71.01 and e > -70.99 and s < 42.0 and n > 42.002)
 
     r = rpc("tools/call", {"name": "capture_screenshot", "arguments": {"region": "map", "max_width": 400}})["result"]
@@ -42,7 +44,7 @@ def main(wed):
     r = call("mouse", action="drag", points=[{"lat": 42.002, "lon": -71.0}, {"lat": 42.003, "lon": -70.998}])
     a2 = children(name="A2")[0]["props"]
     check("vertex drag moves the node (to within a pixel)",
-          abs(a2["point.latitude"] - 42.003) < 2e-5 and abs(a2["point.longitude"] + 70.998) < 2e-5 and r["undo"][0] == "Vertex Modification")
+          abs(a2["point.latitude"] - 42.003) < px_lat and abs(a2["point.longitude"] + 70.998) < px_lon and r["undo"][0] == "Vertex Modification")
     call("execute_command", name="gui_Undo")
     check("undo of the drag restores", call("dump_document", ids=False) == base)
 
@@ -58,6 +60,7 @@ def main(wed):
     except ToolError as ex:
         check("offscreen point rejected", ex.args[0]["error"] == "offscreen")
 
+    call("set_viewport", bounds=[-71.01, 41.998, -70.99, 42.008])      # the fitted view can be too low in a wide window
     base = call("dump_document", ids=False)
     call("set_tool", name="Taxi Routes")
     for lat, lon in [(42.004, -71.006), (42.004, -71.002), (42.006, -71.002)]:

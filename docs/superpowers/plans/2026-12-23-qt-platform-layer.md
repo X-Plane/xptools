@@ -152,23 +152,23 @@ Expected: `"platform":"wayland"` and `"platform":"xcb"`, both with `"is_gles":fa
 **Interfaces:**
 - Produces: `test_parity.py <wed> --out DIR [--package DIR]` writes `steps.json` (one normalised dump per step), `earth.wed.xml`, `apt.dat`, `dsf.txt` (through DSFTool), `validation.json` and `shots/*.png`. `compare_parity.py REF NEW` exits 0 if equal and prints each difference otherwise.
 
-- [ ] **Step 1: Make the native build measurable.**
+- [x] **Step 1: Make the native build measurable.**
   - The MCP `key` tool sends the down event only: remove the `gui_UpFlag` dispatch at line 607 and correct the article, which says real keys send both.
   - `GetTimeNow` uses a monotonic clock on every toolkit and returns `double`; so do the variables that store it (`GUI_TextTable`, `WED_CreateToolBase`, `WED_MapPreviewPane`). Today Mac and Windows count CPU time, so waiting between clicks has no effect.
-- [ ] **Step 2: Create the fixture package.** Small, with a runway, taxi routes, a facade, a polygon, a line and an object. Its `<prefs>` fix `window/width` 1400, `window/height` 900 and all four splitters, so mouse steps do not depend on layout.
-- [ ] **Step 3: Write `test_parity.py`** on top of `wed_mcp.py`. Steps, each followed by `dump_document(ids=False, file_precision=True)`:
+- [x] **Step 2: Create the fixture package.** Small, with a runway, taxi routes, a facade, a polygon, a line and an object. Its `<prefs>` fix `window/width` 1400, `window/height` 900 and all four splitters, so mouse steps do not depend on layout.
+- [x] **Step 3: Write `test_parity.py`** on top of `wed_mcp.py`. Steps, each followed by `dump_document(ids=False, file_precision=True)`:
   - set the viewport, then use every tool from `list_tools` once, with points given as lat/lon
   - edit one property of each kind; undo everything, then redo everything
   - save, close, reopen and dump again; validate; export apt and pack
   - put 1 s between clicks that must not count as a double-click
-- [ ] **Step 4: Write `compare_parity.py`.** Compare everything exactly except timestamps, object IDs and coordinates **set by a mouse step**: those may differ by up to 1.5 pixels, because the map pane's size depends on the toolkit. `test_parity.py` records which steps used the mouse and the degrees per pixel from `get_viewport`. Coordinates no mouse step touched must match exactly. In exports, apply the same tolerance only to those objects. Report the `<prefs>` block of `earth.wed.xml` separately. Never compare screenshots automatically. Self-test: a copy with an untouched latitude changed by 1e-7, and one with a mouse-set latitude changed by 3 pixels, must each exit 1 and name the step.
+- [x] **Step 4: Write `compare_parity.py`.** Compare everything exactly except timestamps, object IDs and coordinates **set by a mouse step**: those may differ by up to 1.5 pixels, because the map pane's size depends on the toolkit. `test_parity.py` records which steps used the mouse and the degrees per pixel from `get_viewport`. Coordinates no mouse step touched must match exactly. In exports, apply the same tolerance only to those objects. Report the `<prefs>` block of `earth.wed.xml` separately. Never compare screenshots automatically. Self-test: a copy with an untouched latitude changed by 1e-7, and one with a mouse-set latitude changed by 3 pixels, must each exit 1 and name the step.
 - [ ] **Step 5: Run native against native** twice on each platform.
 
 Run: `python3 test/mcp/test_parity.py <WED> --out a && python3 test/mcp/test_parity.py <WED> --out b && python3 test/mcp/compare_parity.py a b`
 Expected: exit 0. Fix the script, not the comparison, if a step is not repeatable.
 
 - [ ] **Step 6: Store the Windows and Mac text results** under `test/mcp/baseline/`. If they differ from each other, log it and decide by the spec's order of priorities. Keep Linux results for information only. If a machine is not reachable yet, continue, but record both baselines before Task 14.
-- [ ] **Step 7: Run `test_phase1.py`, `test_phase2.py` and `test_phase3.py`** on the native build. Expected: 0 failures. Commit `Add a parity test for the Qt port`.
+- [x] **Step 7: Run `test_phase1.py`, `test_phase2.py` and `test_phase3.py`** on the native build. Expected: 0 failures. Commit `Add a parity test for the Qt port`.
 
 ### Task 4: Application start-up and shared GL context
 

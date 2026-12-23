@@ -218,7 +218,18 @@ lookup, e.g. `unknown_property` lists `valid` keys and `invalid_enum_value` list
   below.
   - `test/mcp/` has a Python client (`wed_mcp.py`, including `launch()` for a scratch X-Plane folder) and
     end-to-end tests: `test_phase1.py` (documents), `test_phase2.py` (map and input) and `test_phase3.py`
-    (validation and export). Each takes the path to a WED executable.
+    (validation and export). Each takes the path to a WED executable. `launch()` starts WED on the port in
+    `WED_MCP_URL` (default 8087) and refuses to go on if another WED answers there.
+- **Compare two builds:** `test/mcp/test_parity.py <WED> --out DIR` drives `test/mcp/parity_package` through every map
+  tool, property edits, undo/redo, save, reopen, validation and export, and records the document after each step.
+  `compare_parity.py REF NEW` then lists every difference.
+  - Coordinates set by a mouse step may differ by 1.5 pixels; everything else must match exactly, including dialogs
+    and the `doc/*` prefs. Window and layout prefs are only printed.
+  - It also fails if either run had a problem, or if degrees per pixel differ by more than a factor 1.3, since that
+    would loosen the tolerance. So keep the window near the fixture's 1400x900.
+  - `compare_parity.py --self-test DIR` checks the comparison itself.
+  - Text results of native builds are in `test/mcp/baseline/<platform>`; Linux is for information only.
+  - A new map tool has to be added to `TOOLS` in `test_parity.py`; it reports tools it doesn't cover.
 
 ## Connecting from Claude Code
 

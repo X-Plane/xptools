@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- written by WED 2.7.3-r1 -->
+<doc>
+  <objects>
+    <object class="WED_ATCFrequency" id="31" parent_id="5">
+      <children/>
+      <hierarchy name="Parity Tower"/>
+      <atc_frequency kind="Tower" freq="118.300"/>
+    </object>
+    <object class="WED_ObjPlacement" id="30" parent_id="5">
+      <children/>
+      <hierarchy name="Beacon tower" locked="0" hidden="0"/>
+      <point latitude="42.297200000" longitude="-71.690000000" heading="45.00"/>
+      <obj_placement custom_msl="0" msl="0.0" resource="art/parity.obj" show_level="1 Default"/>
+    </object>
+    <object class="WED_TaxiRoute" id="13" parent_id="5">
+      <sources>
+        <source id="10"/>
+        <source id="11"/>
+      </sources>
+      <children/>
+      <hierarchy name="B" locked="0" hidden="0"/>
+      <edge ctrl_latitude_lo="0.0" ctrl_longitude_lo="0.0" ctrl_latitude_hi="0.0" ctrl_longitude_hi="0.0"/>
+      <taxi_route vehicle_class="Aircraft" oneway="1" runway="None" width="E"/>
+      <departures/>
+      <arrivals/>
+      <ils_holds/>
+    </object>
+    <object class="WED_TaxiRoute" id="12" parent_id="5">
+      <sources>
+        <source id="9"/>
+        <source id="10"/>
+      </sources>
+      <children/>
+      <hierarchy name="A" locked="0" hidden="0"/>
+      <edge ctrl_latitude_lo="0.0" ctrl_longitude_lo="0.0" ctrl_latitude_hi="0.0" ctrl_longitude_hi="0.0"/>
+      <taxi_route vehicle_class="Aircraft" oneway="1" runway="None" width="E"/>
+      <departures/>
+      <arrivals/>
+      <ils_holds/>
+    </object>
+    <object class="WED_TaxiRouteNode" id="11" parent_id="5">
+      <viewers>
+        <viewer id="13"/>
+      </viewers>
+      <children/>
+      <hierarchy name="A3" locked="0" hidden="0"/>
+      <point latitude="42.297500000" longitude="-71.704000000"/>
+    </object>
+    <object class="WED_TaxiRouteNode" id="10" parent_id="5">
+      <viewers>
+        <viewer id="12"/>
+        <viewer id="13"/>
+      </viewers>
+      <children/>
+      <hierarchy name="A2" locked="0" hidden="0"/>
+      <point latitude="42.295500000" longitude="-71.704000000"/>
+    </object>
+    <object class="WED_TaxiRouteNode" id="9" parent_id="5">
+      <viewers>
+        <viewer id="12"/>
+      </viewers>
+      <children/>
+      <hierarchy name="A1" locked="0" hidden="0"/>
+      <point latitude="42.295500000" longitude="-71.710000000"/>
+    </object>
+    <object class="WED_RunwayNode" id="8" parent_id="6">
+      <children/>
+      <hierarchy name="End" locked="0" hidden="0"/>
+      <point latitude="42.294000000" longitude="-71.688000000"/>
+    </object>
+    <object class="WED_RunwayNode" id="7" parent_id="6">
+      <children/>
+      <hierarchy name="Start" locked="0" hidden="0"/>
+      <point latitude="42.294000000" longitude="-71.712000000"/>
+    </object>
+    <object class="WED_Runway" id="6" parent_id="5">
+      <children>
+        <child id="7"/>
+        <child id="8"/>
+      </children>
+      <hierarchy name="09/27" locked="0" hidden="0"/>
+      <line width="45.00"/>
+      <runway surface="Asphalt" shoulder="None" shoulder_width="0.0" roughness="0.25" center_lites="1" edge_lites="MIRL" distance_signs="1" displaced1="0.0" blastpad1="0.0" markings1="Non-Precision (US)" app_lites1="MALSF" TDZL1="1" REIL1="None" displaced2="0.0" blastpad2="0.0" markings2="Non-Precision (US)" app_lites2="MALSF" TDZL2="1" REIL2="None"/>
+    </object>
+    <object class="WED_Airport" id="5" parent_id="4">
+      <children>
+        <child id="6"/>
+        <child id="9"/>
+        <child id="10"/>
+        <child id="11"/>
+        <child id="12"/>
+        <child id="13"/>
+        <child id="14"/>
+        <child id="20"/>
+        <child id="26"/>
+        <child id="30"/>
+        <child id="31"/>
+      </children>
+      <hierarchy name="Parity Field" locked="0" hidden="0"/>
+      <airport kind="Airport" elevation="100.0" has_atc="1" icao="XPAR" always_flatten="0" drive_on_left="0" scenery_id="-1"/>
+      <meta_data/>
+    </object>
+    <object class="WED_Group" id="4" parent_id="1">
+      <children>
+        <child id="5"/>
+      </children>
+      <hierarchy name="world" locked="0" hidden="0"/>
+    </object>
+    <object class="WED_KeyObjects" id="3" parent_id="1">
+      <children/>
+      <hierarchy name="choices"/>
+      <keys>
+        <key name="airport" id="5"/>
+      </keys>
+    </object>
+    <object class="WED_Select" id="2" parent_id="1">
+      <children/>
+      <hierarchy name="selection"/>
+      <selection/>
+    </object>
+    <object class="WED_Root" id="1" parent_id="0">
+      <children>
+        <child id="2"/>
+        <child id="3"/>
+        <child id="4"/>
+      </children>
+      <hierarchy name="root"/>
+    </object>
+    <object class="WED_FacadePlacement" id="14" parent_id="5">
+      <children>
+        <child id="15"/>
+      </children>
+      <hierarchy name="Hangar" locked="0" hidden="0"/>
+      <facade_placement height="12" resource="art/parity.fac" pick_walls="0" show_level="1 Default"/>
+    </object>
+    <object class="WED_FacadeRing" id="15" parent_id="14">
+      <children>
+        <child id="16"/>
+        <child id="17"/>
+        <child id="18"/>
+        <child id="19"/>
+      </children>
+      <hierarchy name="Hangar ring" locked="0" hidden="0"/>
+    </object>
+    <object class="WED_FacadeNode" id="16" parent_id="15">
+      <children/>
+      <hierarchy name="Node 1" locked="0" hidden="0"/>
+      <point latitude="42.296000000" longitude="-71.701500000" split="0" ctrl_latitude_lo="0.0" ctrl_longitude_lo="0.0" ctrl_latitude_hi="0.0" ctrl_longitude_hi="0.0"/>
+      <facade_node wall_type="Wall 1"/>
+    </object>
+    <object class="WED_FacadeNode" id="17" parent_id="15">
+      <children/>
+      <hierarchy name="Node 2" locked="0" hidden="0"/>
+      <point latitude="42.296000000" longitude="-71.700000000" split="0" ctrl_latitude_lo="0.0" ctrl_longitude_lo="0.0" ctrl_latitude_hi="0.0" ctrl_longitude_hi="0.0"/>
+      <facade_node wall_type="Wall 1"/>
+    </object>
+    <object class="WED_FacadeNode" id="18" parent_id="15">
+      <children/>
+      <hierarchy name="Node 3" locked="0" hidden="0"/>
+      <point latitude="42.296800000" longitude="-71.700000000" split="0" ctrl_latitude_lo="0.0" ctrl_longitude_lo="0.0" ctrl_latitude_hi="0.0" ctrl_longitude_hi="0.0"/>
+      <facade_node wall_type="Wall 1"/>
+    </object>
+    <object class="WED_FacadeNode" id="19" parent_id="15">
+      <children/>
+      <hierarchy name="Node 4" locked="0" hidden="0"/>
+      <point latitude="42.296800000" longitude="-71.701500000" split="0" ctrl_latitude_lo="0.0" ctrl_longitude_lo="0.0" ctrl_latitude_hi="0.0" ctrl_longitude_hi="0.0"/>
+      <facade_node wall_type="Wall 1"/>
+    </object>
+    <object class="WED_PolygonPlacement" id="20" parent_id="5">
+      <children>
+        <child id="21"/>
+      </children>
+      <hierarchy name="Apron" locked="0" hidden="0"/>
+      <polygon_placement heading="0.0" resource="art/parity.pol"/>
+    </object>
+    <object class="WED_Ring" id="21" parent_id="20">
+      <children>
+        <child id="22"/>
+        <child id="23"/>
+        <child id="24"/>
+        <child id="25"/>
+      </children>
+      <hierarchy name="Apron ring" locked="0" hidden="0"/>
+    </object>
+    <object class="WED_SimpleBezierBoundaryNode" id="22" parent_id="21">
+      <children/>
+      <hierarchy name="Node 1" locked="0" hidden="0"/>
+      <point latitude="42.295500000" longitude="-71.698500000" split="0" ctrl_latitude_lo="0.0" ctrl_longitude_lo="0.0" ctrl_latitude_hi="0.0" ctrl_longitude_hi="0.0"/>
+    </object>
+    <object class="WED_SimpleBezierBoundaryNode" id="23" parent_id="21">
+      <children/>
+      <hierarchy name="Node 2" locked="0" hidden="0"/>
+      <point latitude="42.295500000" longitude="-71.696500000" split="0" ctrl_latitude_lo="0.0" ctrl_longitude_lo="0.0" ctrl_latitude_hi="0.0" ctrl_longitude_hi="0.0"/>
+    </object>
+    <object class="WED_SimpleBezierBoundaryNode" id="24" parent_id="21">
+      <children/>
+      <hierarchy name="Node 3" locked="0" hidden="0"/>
+      <point latitude="42.297000000" longitude="-71.696500000" split="1" ctrl_latitude_lo="-0.000300000" ctrl_longitude_lo="0.0" ctrl_latitude_hi="0.0" ctrl_longitude_hi="-0.000400000"/>
+    </object>
+    <object class="WED_SimpleBezierBoundaryNode" id="25" parent_id="21">
+      <children/>
+      <hierarchy name="Node 4" locked="0" hidden="0"/>
+      <point latitude="42.297000000" longitude="-71.698500000" split="0" ctrl_latitude_lo="0.0" ctrl_longitude_lo="0.0" ctrl_latitude_hi="0.0" ctrl_longitude_hi="0.0"/>
+    </object>
+    <object class="WED_LinePlacement" id="26" parent_id="5">
+      <children>
+        <child id="27"/>
+        <child id="28"/>
+        <child id="29"/>
+      </children>
+      <hierarchy name="Edge line" locked="0" hidden="0"/>
+      <line_placement closed="0" resource="art/parity.lin"/>
+    </object>
+    <object class="WED_SimpleBezierBoundaryNode" id="27" parent_id="26">
+      <children/>
+      <hierarchy name="Node 1" locked="0" hidden="0"/>
+      <point latitude="42.295800000" longitude="-71.694500000" split="0" ctrl_latitude_lo="0.0" ctrl_longitude_lo="0.0" ctrl_latitude_hi="0.0" ctrl_longitude_hi="0.0"/>
+    </object>
+    <object class="WED_SimpleBezierBoundaryNode" id="28" parent_id="26">
+      <children/>
+      <hierarchy name="Node 2" locked="0" hidden="0"/>
+      <point latitude="42.296200000" longitude="-71.692500000" split="0" ctrl_latitude_lo="0.0" ctrl_longitude_lo="0.0" ctrl_latitude_hi="0.0" ctrl_longitude_hi="0.0"/>
+    </object>
+    <object class="WED_SimpleBezierBoundaryNode" id="29" parent_id="26">
+      <children/>
+      <hierarchy name="Node 3" locked="0" hidden="0"/>
+      <point latitude="42.297500000" longitude="-71.692000000" split="0" ctrl_latitude_lo="0.0" ctrl_longitude_lo="0.0" ctrl_latitude_hi="0.0" ctrl_longitude_hi="0.0"/>
+    </object>
+  </objects>
+  <prefs>
+    <pref name="doc/export_target" value="7"/>
+    <pref name="doc/xml_compatibility" value="205"/>
+    <pref name="map/east" value="-71.680000"/>
+    <pref name="map/navaid_map_vis" value="0"/>
+    <pref name="map/north" value="42.316000"/>
+    <pref name="map/preview_vis" value="1"/>
+    <pref name="map/slippy_vis" value="0"/>
+    <pref name="map/south" value="42.290000"/>
+    <pref name="map/west" value="-71.720000"/>
+    <pref name="map/world_map_vis" value="0"/>
+    <pref name="map_preview_window/visible" value="0"/>
+    <pref name="window/height" value="900"/>
+    <pref name="window/main_split" value="230"/>
+    <pref name="window/main_split2" value="1050"/>
+    <pref name="window/prev_split" value="300"/>
+    <pref name="window/prop_split" value="450"/>
+    <pref name="window/width" value="1400"/>
+  </prefs>
+</doc>
