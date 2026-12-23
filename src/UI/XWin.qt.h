@@ -10,6 +10,7 @@
 
 class QEventLoop;
 class QKeyEvent;
+class QOpenGLWidget;
 
 // Qt leaves no OpenGL context current when it deletes a window that used OpenGL, and it does so at the very end of ~QWidget.
 // The destructor of a base class that comes first runs after that.
@@ -125,6 +126,7 @@ class XWinQtBusy {
 public:
 					 XWinQtBusy(void);
 					~XWinQtBusy(void);			// lets waiting close and quit requests go ahead, from the event loop
+	static QOpenGLWidget *	drawing;		// the innermost GLDraw. Its context is current again after ~XWinQtBusy.
 	XWinQtBusy(const XWinQtBusy&) = delete;
 	XWinQtBusy& operator=(const XWinQtBusy&) = delete;
 };
