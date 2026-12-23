@@ -426,7 +426,8 @@ There is no real HiDPI support:
 
 From `cmake/*.cmake`:
 - **WED** is the only target that compiles the `GUI_*` widgets, `GUI_Application`,
-  `GUI_Window`, and `OGLE`. On Linux it links `fltk::fltk` and `egl::egl`.
+  `GUI_Window`, and `OGLE`. On Linux it links `egl::egl`, and in native builds `fltk::fltk`
+  (with `WED_TOOLKIT=qt` there is no FLTK; the Qt version of this layer is in progress).
   `cmake/WED.cmake` lists `src/GUI/mmenu` as an include directory, but that directory doesn't
   exist. It's a stale entry.
 - **ObjView** and **XGrinder** use the `src/UI` layer directly (`XWin`, `XWinGL` for ObjView,

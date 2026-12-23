@@ -32,6 +32,9 @@ elseif(WIN32)
 endif()
 
 string(TOUPPER "${CMAKE_BUILD_TYPE}" QT_CONFIG)
+if(QT_PLUGIN_FILES AND NOT qt_PACKAGE_FOLDER_${QT_CONFIG})
+	message(FATAL_ERROR "No Qt package for CMAKE_BUILD_TYPE '${CMAKE_BUILD_TYPE}'. Configure with cmake.sh.")
+endif()
 list(TRANSFORM QT_PLUGIN_FILES PREPEND "${qt_PACKAGE_FOLDER_${QT_CONFIG}}/plugins/")
 
 function(xpt_use_qt target)

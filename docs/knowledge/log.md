@@ -51,3 +51,4 @@
 2026-12-23 | update | wed-mcp.md: comparing two builds with test_parity.py/compare_parity.py; launch() takes the port from WED_MCP_URL
 2026-12-23 | update | wed-mcp.md: what makes compare_parity.py fail (dialogs, doc/* prefs, problems, map scale); launch() checks which WED answers
 2026-12-23 | update | dsf-library-and-dsftool.md: the out-of-bounds read makes the dsf2text HEIGHTS line random (seen on Windows: 196x -1.0, 4x other values in 200 runs); punch-list entry extended; compare_parity.py ignores its values
+2026-12-23 | update | Qt as an optional toolkit: TOOLKIT_QT, WED_TOOLKIT and build_qt in utils-platform-and-files.md; FLTK is native Linux only → gui-framework.md; Building.md, CLAUDE.md

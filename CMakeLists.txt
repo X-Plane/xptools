@@ -1,8 +1,20 @@
 cmake_minimum_required(VERSION 3.10)
 cmake_policy(SET CMP0091 NEW) # Required by conan 2
 
+# Which UI toolkit the GUI tools are built on
+set(WED_TOOLKIT "native" CACHE STRING "UI toolkit: native (Cocoa, Win32, FLTK) or qt")
+set_property(CACHE WED_TOOLKIT PROPERTY STRINGS native qt)
+if(NOT WED_TOOLKIT MATCHES "^(native|qt)$")
+    message(FATAL_ERROR "WED_TOOLKIT must be native or qt, not '${WED_TOOLKIT}'")
+endif()
+
 if(APPLE)
-    set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING
+    if(WED_TOOLKIT STREQUAL "qt")
+        set(MIN_MACOS "14.4")       # as the prebuilt Qt; keep equal to conan/profiles/qt-macos
+    else()
+        set(MIN_MACOS "10.15")
+    endif()
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "${MIN_MACOS}" CACHE STRING
     "Minimum macOS deployment version")
 endif()
 
@@ -15,13 +27,6 @@ endif()
 # Set C++ standard
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-# Which UI toolkit the GUI tools are built on
-set(WED_TOOLKIT "native" CACHE STRING "UI toolkit: native (Cocoa, Win32, FLTK) or qt")
-set_property(CACHE WED_TOOLKIT PROPERTY STRINGS native qt)
-if(NOT WED_TOOLKIT MATCHES "^(native|qt)$")
-    message(FATAL_ERROR "WED_TOOLKIT must be native or qt, not '${WED_TOOLKIT}'")
-endif()
 
 # 1 in targets that call xpt_use_qt(), 0 in all others
 add_compile_definitions(TOOLKIT_QT=$<BOOL:$<TARGET_PROPERTY:XPT_USE_QT>>)

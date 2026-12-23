@@ -16,6 +16,10 @@ param(
 
 # Script configuration
 $Toolkit = if ($env:WED_TOOLKIT) { $env:WED_TOOLKIT } else { "native" }
+if ($Toolkit -cnotin "native", "qt") {
+    Write-Host "ERROR: WED_TOOLKIT must be native or qt, not '$Toolkit'" -ForegroundColor Red
+    exit 1
+}
 $BuildDir = if ($Toolkit -eq "qt") { "build_qt" } else { "vs_build" }
 $ConanBuildTypes = if ($env:BUILD_TYPES) { -split $env:BUILD_TYPES } else { @("Debug", "Release", "RelWithDebInfo") }
 $ProjectRoot = Get-Location
@@ -119,7 +123,7 @@ function New-BuildDirectory {
     }
 }
 
-# Install dependencies with Conan 2 for both Debug and Release
+# Install dependencies with Conan 2 for each build type
 function Install-ConanDependencies {
     Write-Info "Installing Conan 2 dependencies for $ConanBuildTypes..."
 
@@ -223,14 +227,15 @@ function Show-CompletionMessage {
     Write-Host "`nNext steps:" -ForegroundColor Cyan
     Write-Host "  1. Open the generated .sln file in Visual Studio:" -ForegroundColor White
     Write-Host "     $BuildDir\*.sln" -ForegroundColor Gray
-    Write-Host "  2. Or build Debug from command line:" -ForegroundColor White
-    Write-Host "     cmake --build $BuildDir --config Debug" -ForegroundColor Gray
-    Write-Host "  3. Or build Release from command line:" -ForegroundColor White
-    Write-Host "     cmake --build $BuildDir --config Release" -ForegroundColor Gray
-    Write-Host "  4. Or use MSBuild directly:" -ForegroundColor White
-    Write-Host "     msbuild $BuildDir\*.sln /p:Configuration=Debug" -ForegroundColor Gray
-    Write-Host "     msbuild $BuildDir\*.sln /p:Configuration=Release" -ForegroundColor Gray
-    Write-Host "`nBoth Debug and Release dependencies are now available!" -ForegroundColor Green
+    Write-Host "  2. Or build from command line:" -ForegroundColor White
+    foreach ($type in $ConanBuildTypes) {
+        Write-Host "     cmake --build $BuildDir --config $type" -ForegroundColor Gray
+    }
+    Write-Host "  3. Or use MSBuild directly:" -ForegroundColor White
+    foreach ($type in $ConanBuildTypes) {
+        Write-Host "     msbuild $BuildDir\*.sln /p:Configuration=$type" -ForegroundColor Gray
+    }
+    Write-Host "`nDependencies are now available for: $ConanBuildTypes" -ForegroundColor Green
 }
 
 # Main execution
@@ -238,7 +243,8 @@ function Main {
     Write-Info "Starting C++ project build setup..."
     Write-Info "Conan Profile: $ConanProfile"
     Write-Info "Project Root: $ProjectRoot"
-    Write-Info "Installing dependencies for both Debug and Release configurations"
+    Write-Info "Toolkit: $Toolkit"
+    Write-Info "Installing dependencies for: $ConanBuildTypes"
 
     try {
         Test-Prerequisites

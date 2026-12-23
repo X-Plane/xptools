@@ -20,11 +20,9 @@ GENERATOR="${GENERATOR:-${1:-$DEFAULT_GENERATOR}}"
 echo "Using CMake generator: $GENERATOR"
 
 CONAN_ARGS=(--build=missing)
-CMAKE_ARGS=(-DWED_TOOLKIT="$WED_TOOLKIT")
 if [[ "$WED_TOOLKIT" == "qt" ]]; then
     if [[ "$OS_NAME" == "Darwin" ]]; then
         DEFAULT_PROFILE="conan/profiles/qt-macos"
-        CMAKE_ARGS+=(-DCMAKE_OSX_DEPLOYMENT_TARGET=14.4)    # as the prebuilt Qt; keep equal to the profile's
     else
         DEFAULT_PROFILE="conan/profiles/qt-linux"
     fi
@@ -65,7 +63,7 @@ for BUILD_TYPE in $BUILD_TYPES; do
     BUILD_DIR="$(build_dir "$BUILD_TYPE")"
     cmake -S . -B "$BUILD_DIR" \
         -G "${GENERATOR}" \
-        "${CMAKE_ARGS[@]}" \
+        -DWED_TOOLKIT="$WED_TOOLKIT" \
         -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
         -DCMAKE_CONFIGURATION_TYPES="$BUILD_TYPE" \
         -DCMAKE_TOOLCHAIN_FILE="$BUILD_DIR/build/$BUILD_TYPE/generators/conan_toolchain.cmake"

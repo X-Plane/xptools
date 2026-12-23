@@ -17,4 +17,6 @@
 #elif IBM
 	Q_IMPORT_PLUGIN(QWindowsIntegrationPlugin)
 	Q_IMPORT_PLUGIN(QModernWindowsStylePlugin)
+#else
+	#error No platform define: LIN, APL or IBM must be 1
 #endif

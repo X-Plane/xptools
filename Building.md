@@ -79,6 +79,16 @@ switching from one to the other, pass `-Clean`. With 2026, a Conan profile that 
 (the default is `Release`), `-Clean` to start over, and `-ConanProfile <name>` to use a non-default
 Conan profile.
 
+Both scripts read these environment variables:
+
+* `WED_TOOLKIT`: `native` (default) or `qt`, the port to Qt that is in progress. Qt builds go to `build_qt` (on macOS and
+  Linux that is Release; the other types go to `build_qt_<Config>`), so they do not disturb the native ones. Linux compiles
+  Qt itself the first time, which takes long. For now only the target `QtProbe` is on Qt.
+* `BUILD_TYPES`: the configurations to install, for example `Release`. Default: all three.
+
+`cmake.sh` also reads `CONAN_PROFILE`, the name or path of the Conan profile to use. The defaults are `default` for native
+and the matching file in `conan/profiles` for Qt.
+
 ### Building from the command line
 
     cmake --build build_Release --config Release --target WED       # macOS / Linux

@@ -23,6 +23,10 @@
   configured with `-DCMAKE_BUILD_TYPE=Release` by default, but its closing message suggests
   `cmake --build vs_build --config Debug`. That produces an unoptimized binary with `DEV=0`: no
   `DebugAssert`, no `CHECK_GL_ERR`, no debug console.
+- **`TOOLKIT_QT` is 1 in targets that call `xpt_use_qt()` (`cmake/Qt.cmake`) and 0 in all others.** It says which UI toolkit
+  the target uses and is independent of `APL`/`IBM`/`LIN`, which keep naming the OS. Only a build configured with
+  `WED_TOOLKIT=qt` (`build_qt*`) has such targets. `build_qt_Debug` is `DEV=1` but links a Release Qt; with MSVC it needs a
+  Debug Qt.
 - **`WED=1` is defined only for the WED target** (`cmake/WED.cmake`). Shared code uses it to change
   behavior. In other tools `LOG_MSG`/`LOG_FLUSH` compile to nothing, so every `LOG_MSG("E/...")`
   error report in shared code (for example all of `XObj8Read`'s diagnostics) is silent outside WED.
