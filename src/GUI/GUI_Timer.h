@@ -24,11 +24,11 @@
 #ifndef GUI_TIMER_H
 #define GUI_TIMER_H
 
-#if APL
+#if UI_APL
 #include <CoreFoundation/CoreFoundation.h>
 #endif
 
-#if LIN
+#if UI_LIN
 #include <FL/Fl.H>
 #endif
 
@@ -46,17 +46,21 @@ class	GUI_Timer
 
 	private:
 
-	#if APL
+	#if TOOLKIT_QT
+
+		void *	mTimer;
+
+	#elif UI_APL
 
 		CFRunLoopTimerRef					mTimer;
 
 		static void				TimerCB(CFRunLoopTimerRef timer, void * data);
 
-	#elif IBM
+	#elif UI_IBM
 		static void CALLBACK	TimerCB(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime);
 		UINT_PTR	mID;
 
-	#elif LIN
+	#elif UI_LIN
 	public:
         static void timeout_cb(void *args);
 		double mTimer;

@@ -88,7 +88,7 @@ WED_DocumentWindow::WED_DocumentWindow(
 	mAutoOpen(0),
 	mDocument(inDocument)
 {
-	#if LIN
+	#if UI_LIN
 	//XWin::mMenuOffset = 20;
 	#endif
 
@@ -267,7 +267,7 @@ WED_DocumentWindow::WED_DocumentWindow(
 	XWin::GetWindowLoc(xy,xy+1);
 
 	LOG_MSG("I/Doc opening new scenery window, initial win xy %d %d wh %d %d\n", xy[0], xy[1], zw[0], zw[1]);
-#if APL
+#if UI_APL
 	int ret[4];
 	float scal = XWin::GetRetinaBounds(ret);
 	LOG_MSG("I/Doc OSX backingScaleFactor %6.3f      fbuf xy %d %d wh %d %d\n", scal, ret[0], ret[1], ret[2]-ret[0], ret[3]-ret[1]);

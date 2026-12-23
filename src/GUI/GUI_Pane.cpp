@@ -23,7 +23,8 @@
 
 #include "GUI_Pane.h"
 #include "GUI_Clipboard.h"
-#if APL
+#include "XWin.h"
+#if UI_APL
 	#include "ObjCUtils.h"
 #elif IBM
 	#include <Windows.h>
@@ -40,7 +41,7 @@
 #include <typeinfo>
 using std::find;
 
-#if LIN
+#if UI_LIN
 #include <FL/Fl.H>
 #endif
 
@@ -59,7 +60,9 @@ GUI_KeyFlags GUI_Pane::GetModifiersNow(void)
 {
 	if (sModifiersOverride)
 		return sModifiersOverrideFlags;
-#if APL
+#if TOOLKIT_QT
+	return XWin::LiveModifiers();
+#elif UI_APL
 
 	GUI_KeyFlags	flags = 0;
 
@@ -70,7 +73,7 @@ GUI_KeyFlags GUI_Pane::GetModifiersNow(void)
 	if (has_optionkey())
 		flags |= gui_OptionAltFlag;
 	return flags;
-#elif IBM
+#elif UI_IBM
 	// http://blogs.msdn.com/oldnewthing/archive/2004/11/30/272262.aspx
 	GUI_KeyFlags	flags = 0;
 
@@ -128,7 +131,7 @@ void		GUI_Pane::TrapFocus(void)
 */
 
 #if DEV
-#if LIN
+#if UI_LIN
 #include <typeinfo>
 #endif
 void GUI_Pane::PrintDebugInfo(int indentLevel)
@@ -235,7 +238,7 @@ void GUI_Pane::DrawWireFrame(int realBounds[4], bool prinf)
 {
 	if (prinf==true)
 	{
-#if LIN
+#if UI_LIN
 		printf("Name=%s left=%d bottom=%d right=%d top=%d \n",
 #else
 		printf("Name=%s left=%d bottom=%d right=%d top=%d \n",
@@ -610,7 +613,7 @@ void		GUI_Pane::InternalDraw(GUI_GraphState * state)
 		this->GetVisibleBounds(vb);
 		if (vb[0] >= vb[2] ||
 			vb[1] >= vb[3])			return;
-		glScissor(vb[0], vb[1], vb[2]-vb[0], vb[3]-vb[1]);
+		GL_SCISSOR_PX(vb[0], vb[1], vb[2]-vb[0], vb[3]-vb[1]);
 
 		this->Draw(state);
 		for (vector<GUI_Pane *>::iterator c = mChildren.begin(); c != mChildren.end(); ++c)

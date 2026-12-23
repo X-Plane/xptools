@@ -23,16 +23,22 @@
 #ifndef XWINGL_H
 #define XWINGL_H
 
-#if APL
+#if TOOLKIT_QT
+	#if APL
+		#include <OpenGL/gl.h>
+	#else
+		#include "glew.h"
+	#endif
+#elif UI_APL
 	#include <OpenGL/gl.h>
 	#if __OBJC__
 		#import <AppKit/AppKit.h>
 	#else
 		typedef void NSOpenGLView;
 	#endif
-#elif IBM
+#elif UI_IBM
 	#include "glew.h"
-#elif LIN
+#elif UI_LIN
 	#include "glew.h"
 #include <FL/Fl_Gl_Window.H>
 
@@ -68,8 +74,12 @@ public:
 			void			SetGLContext(void);
 			void			SwapBuffer(void);
 
-#if IBM
+#if UI_IBM
 			HDC				GetDC(void);
+#endif
+#if TOOLKIT_QT
+			float			GetPixelScale(void) const;
+			unsigned		DefaultFBO(void) const;
 #endif
 	virtual	void			Resized(int, int);
 
@@ -85,18 +95,18 @@ public:
 
 private:
 
-#if APL
+#if UI_APL
 		NSOpenGLView *		mContext;
 #endif
 
-#if IBM
+#if UI_IBM
 
 		HDC				mDC;
 		HGLRC			mContext;
 
 #endif
 
-#if LIN
+#if UI_LIN
 	glWidget*		mGlWidget;
 
 

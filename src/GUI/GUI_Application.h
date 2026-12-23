@@ -24,7 +24,7 @@
 #ifndef GUI_APPLICATION_H
 #define GUI_APPLICATION_H
 
-#if LIN
+#if UI_LIN
 #define POPUP_ARRAY_SIZE 80
 #include <FL/Fl_Menu.H>
 #include <FL/Fl_Menu_Bar.H>
@@ -50,9 +50,9 @@ class GUI_Window;
 
 class	GUI_Application : public GUI_Commander {
 public:
-#if LIN
+#if UI_LIN || TOOLKIT_QT
 	GUI_Application(int& argc, char* argv[]);
-#elif APL
+#elif UI_APL
 	GUI_Application(int argc, char const * const * argv, const char * menu_nib);	// A NIB with an app and Windows menu is passed in.
 #else
 	GUI_Application(const char * arg);
@@ -81,12 +81,16 @@ public:
 	virtual	int				CanHandleCommand(int command, string& ioName, int& ioCheck);
 
 
-#if APL
+#if UI_APL
 	static void MenuUpdateCB(void * ref, int cmd, char * io_name, int * io_check, int * io_enable);
 	static void TryQuitCB(void * ref);
 #endif
 
-#if LIN
+#if TOOLKIT_QT
+	static void		InstallMenus(GUI_Window * w, bool visible);
+#endif
+
+#if UI_LIN
 	const Fl_Menu_Item * GetMenu(){return mMenu;}
 
 	static void update_menus(const Fl_Menu_Item * menu);
@@ -101,7 +105,7 @@ private:
     bool                    mDone;
     set<GUI_Menu>           mMenus;
 
-#if LIN
+#if UI_LIN
     const Fl_Menu_Item *	mMenu;
     const Fl_Menu_Item *	mPopup;
 #endif

@@ -587,7 +587,7 @@ void WED_MapPreviewPane::UpdateMapVisibleArea()
 void WED_MapPreviewPane::InitGL(int *b)
 {
 	glPushAttrib(GL_VIEWPORT_BIT);
-	glViewport(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+	GL_VIEWPORT_PX(b[0], b[1], b[2] - b[0], b[3] - b[1]);
 
 	// Set up lighting.
 	GLfloat ambient_color[4] = { 2, 2, 2, 2 };

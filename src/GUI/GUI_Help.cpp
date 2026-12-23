@@ -22,25 +22,29 @@
  */
 
 #include "GUI_Help.h"
-#if IBM
+#include "XWin.h"
+#if UI_IBM
 #include "GUI_Unicode.h"
 #endif
-#if LIN
+#if UI_LIN
 #include <FL/filename.H>
 #endif
 
 void	GUI_LaunchURL(const char * url)
 {
-	#if APL
+	#if TOOLKIT_QT
+		XQt_OpenURL(url);
+	#endif
+	#if UI_APL
 		string cmd = "open \"";
 		cmd += url;
 		cmd += "\"";
 		system(cmd.c_str());
 	#endif
-	#if IBM
+	#if UI_IBM
 		ShellExecuteW(NULL,L"open",convert_str_to_utf16(url).c_str(),NULL,NULL,SW_SHOWNORMAL);
 	#endif
-	#if LIN
+	#if UI_LIN
 		 fl_open_uri(url);
     #endif
 }

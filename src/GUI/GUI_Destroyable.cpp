@@ -23,6 +23,7 @@
 
 #include "GUI_Destroyable.h"
 #include "GUI_Timer.h"
+#include "XWin.h"
 
 
 class	GUI_DestroyableTask : public GUI_Timer {
@@ -62,6 +63,9 @@ GUI_DestroyableTask::~GUI_DestroyableTask()
 
 void GUI_DestroyableTask::TimerFired(void)
 {
+#if TOOLKIT_QT
+	if (XWin::IsBusy()) return;		// a gesture or nested loop may still use them; the timer repeats
+#endif
 	set<GUI_Destroyable *> who;
 	mDeadList.swap(who);
 	for(set<GUI_Destroyable *>::iterator i = who.begin(); i != who.end(); ++i)

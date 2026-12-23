@@ -108,7 +108,7 @@ WED_LibraryPreviewPane::WED_LibraryPreviewPane(GUI_Commander * cmdr, WED_Resourc
 		}
 #if APL
 		const char * ext_str = (const char *)glGetString(GL_EXTENSIONS);
-		if(strstr(ext_str, "GL_ARB_framebuffer_object") == nullptr)
+		if(!ext_str || strstr(ext_str, "GL_ARB_framebuffer_object") == nullptr)
 		{
 			mMSAA = 0;
 			LOG_MSG("I/Lpp no FBO's - MSAA disabled\n");
@@ -466,12 +466,12 @@ void	WED_LibraryPreviewPane::begin3d(const int *b, double radius_m)
 
 		glGenRenderbuffers(1, &mColBuf);                  CHECK_GL_ERR
 		glBindRenderbuffer(GL_RENDERBUFFER, mColBuf);     CHECK_GL_ERR
-		glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGB, dx, dy); CHECK_GL_ERR
+		glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGB, GLPX(b[2]) - GLPX(b[0]), GLPX(b[3]) - GLPX(b[1])); CHECK_GL_ERR
 		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, mColBuf); CHECK_GL_ERR
 
 		glGenRenderbuffers(1, &mDepthBuf);                CHECK_GL_ERR
 		glBindRenderbuffer(GL_RENDERBUFFER, mDepthBuf);   CHECK_GL_ERR
-		glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_DEPTH_COMPONENT, dx, dy); CHECK_GL_ERR
+		glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, gGLDefaultFBO ? GL_DEPTH24_STENCIL8 : GL_DEPTH_COMPONENT, GLPX(b[2]) - GLPX(b[0]), GLPX(b[3]) - GLPX(b[1])); CHECK_GL_ERR
 		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, mDepthBuf); CHECK_GL_ERR
 
 		bool disable_MSAA = false;
@@ -479,8 +479,8 @@ void	WED_LibraryPreviewPane::begin3d(const int *b, double radius_m)
 		{
 			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, mFBO); CHECK_GL_ERR // copy the background - since we dont use any
 			                                                           // blend mode when Bliting buffer back at the end
-			glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-			glBlitFramebuffer(b[0], b[1], b[2], b[3], 0, 0, dx, dy, GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+			glBindFramebuffer(GL_READ_FRAMEBUFFER, gGLDefaultFBO);
+			glBlitFramebuffer(GLPX(b[0]), GLPX(b[1]), GLPX(b[2]), GLPX(b[3]), 0, 0, GLPX(b[2]) - GLPX(b[0]), GLPX(b[3]) - GLPX(b[1]), GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT, GL_NEAREST);
 			int glerr = glGetError();
 			if(glerr != GL_NONE)//TODO:mroe: seen GL_INVALID_OPERATION Error due format mismatch of GL_DEPTH_BUFFER_BIT size , cancel MSAA at this point for now
 			{
@@ -490,7 +490,7 @@ void	WED_LibraryPreviewPane::begin3d(const int *b, double radius_m)
 			else
 			{
 				glBindFramebuffer(GL_FRAMEBUFFER, mFBO);      CHECK_GL_ERR
-				glViewport(0, 0, dx, dy);                     CHECK_GL_ERR
+				glViewport(0, 0, GLPX(b[2]) - GLPX(b[0]), GLPX(b[3]) - GLPX(b[1]));                     CHECK_GL_ERR
 			}
 		}
 		else
@@ -501,17 +501,17 @@ void	WED_LibraryPreviewPane::begin3d(const int *b, double radius_m)
 
 		if(disable_MSAA)
 		{
-			glBindFramebuffer(GL_FRAMEBUFFER, 0);
+			glBindFramebuffer(GL_FRAMEBUFFER, gGLDefaultFBO);
 			glDeleteFramebuffers(1, &mFBO);
 			glDeleteRenderbuffers(1, &mColBuf);
 			glDeleteRenderbuffers(1, &mDepthBuf);
 			mMSAA = 0;
-			glViewport(b[0], b[1], dx, dy);
+			GL_VIEWPORT_PX(b[0], b[1], dx, dy);
 		}
     }
     else
 #endif
-        glViewport(b[0], b[1], dx, dy);
+        GL_VIEWPORT_PX(b[0], b[1], dx, dy);
 
 	glMatrixMode(GL_PROJECTION);
 	glPushMatrix();
@@ -542,13 +542,13 @@ void	WED_LibraryPreviewPane::end3d(const int *b)
 #if USE_2X2MSAA
 	if(mMSAA)
 	{
-		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);      CHECK_GL_ERR
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, gGLDefaultFBO);      CHECK_GL_ERR
 		glBindFramebuffer(GL_READ_FRAMEBUFFER, mFBO);   CHECK_GL_ERR
-		glDrawBuffer(GL_BACK);                          CHECK_GL_ERR
+		if (gGLDefaultFBO == 0) glDrawBuffer(GL_BACK);                          CHECK_GL_ERR
 		int dx = b[2] - b[0];
 		int dy = b[3] - b[1];
-		glBlitFramebuffer(0, 0, dx, dy, b[0], b[1], b[2], b[3], GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT, GL_NEAREST);  CHECK_GL_ERR
-		glBindFramebuffer(GL_FRAMEBUFFER, 0);  			CHECK_GL_ERR
+		glBlitFramebuffer(0, 0, GLPX(b[2]) - GLPX(b[0]), GLPX(b[3]) - GLPX(b[1]), GLPX(b[0]), GLPX(b[1]), GLPX(b[2]), GLPX(b[3]), GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT, GL_NEAREST);  CHECK_GL_ERR
+		glBindFramebuffer(GL_FRAMEBUFFER, gGLDefaultFBO);  			CHECK_GL_ERR
 		glDeleteFramebuffers(1, &mFBO);
 		glDeleteRenderbuffers(1, &mColBuf);
 		glDeleteRenderbuffers(1, &mDepthBuf);
@@ -614,7 +614,7 @@ void	WED_LibraryPreviewPane::DrawOneItem(int type, const string& res, int b[4], 
 					{
 						g->SetState(false,1,false,!pol->kill_alpha,!pol->kill_alpha,false,false);
 						g->BindTex(tex_id,0);
-						glScissor(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+						GL_SCISSOR_PX(b[0], b[1], b[2] - b[0], b[3] - b[1]);
 
 						float tex_aspect = (float(pol->proj_s)) / (float(pol->proj_t));
 						float Ds = tex_aspect > 1.0 ? 1.0              : tex_aspect;

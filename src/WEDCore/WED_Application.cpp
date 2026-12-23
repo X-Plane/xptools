@@ -39,7 +39,7 @@
 #include "GUI_TextField.h"
 
 #include "WED_Globals.h"
-#if LIN
+#if UI_LIN
 #include <FL/Fl_Tooltip.H>
 #endif
 
@@ -138,7 +138,7 @@ void WED_Settings::ReceiveMessage(
 			((GUI_TextField *) inParam)->GetDescriptor(new_val);
 			gFontSize = max(10,min(18,atoi(new_val.c_str())));
 			GUI_SetFontSizes(gFontSize);
-			#if LIN
+			#if UI_LIN
 			Fl_Tooltip::size((int)GUI_GetFontSize(font_UI_Small));
 			#endif
 			int field_height = gFontSize+gFontSize/2;
@@ -252,9 +252,9 @@ WED_Settings::WED_Settings(GUI_Commander * cmdr) : GUI_Window("WED Preferences",
 
  }
 
-#if LIN
+#if UI_LIN || TOOLKIT_QT
 WED_Application::WED_Application(int& argc, char* argv[]) : GUI_Application(argc, argv),
-#elif APL
+#elif UI_APL
 WED_Application::WED_Application(int argc, char const * const * argv) : GUI_Application(argc, argv, "WEDMainMenu"),
 #else // Windows
 WED_Application::WED_Application(const char * args) : GUI_Application(args),
@@ -333,7 +333,7 @@ void	WED_Application::Preferences(void)
 {
 	if(!mSettingsWin) mSettingsWin = new WED_Settings( this );
 	mSettingsWin->Show();
-#if APL
+#if UI_APL
 	mSettingsWin->Refresh();
 #endif
 }

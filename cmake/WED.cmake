@@ -29,6 +29,16 @@ elseif(LINUX)
 	)
 endif()
 
+if(WED_TOOLKIT STREQUAL "qt")
+	# SPIKE. Conan's GLEW only: src/Utils/glew.c is built for GLX.
+	list(REMOVE_ITEM WED_PLATFORM_SOURCES
+		src/UI/XWin.mac.mm src/UI/XWinGL.mac.mm
+		src/UI/XWin.win.cpp src/UI/XWinGL.win.cpp src/UI/XWin32DND.cpp
+		src/UI/XWin.lin.cpp src/UI/XWinGL.lin.cpp src/Utils/glew.c
+	)
+	list(APPEND WED_PLATFORM_SOURCES src/UI/XWin.qt.cpp src/GUI/GUI_Spike.qt.cpp)
+endif()
+
 set (WED_SOURCES
 	${WED_PLATFORM_SOURCES}
 
@@ -727,6 +737,14 @@ elseif(WIN32)
 	add_executable(WED WIN32 ${WED_SOURCES})
 else()
 	add_executable(WED ${WED_SOURCES})
+endif()
+
+if(WED_TOOLKIT STREQUAL "qt")
+	get_target_property(srcs WED SOURCES)
+	list(REMOVE_ITEM srcs src/GUI/GUI_Timer.cpp src/GUI/GUI_Clipboard.cpp src/GUI/GUI_Application.cpp)
+	set_target_properties(WED PROPERTIES SOURCES "${srcs}")
+	target_compile_definitions(WED PRIVATE QT_NO_KEYWORDS)
+	xpt_use_qt(WED)
 endif()
 
 target_compile_definitions(WED PRIVATE

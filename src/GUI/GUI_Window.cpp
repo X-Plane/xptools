@@ -28,19 +28,20 @@
 #include "GUI_Clipboard.h"
 #include "GUI_Fonts.h"
 #include "GUI_Menus.h"
+#include <chrono>
 
-#if IBM
+#if UI_IBM
 #include "GUI_Unicode.h"
 #endif
 #include "ObjCUtils.h"
 
-#if APL
+#if UI_APL
 #define __DEBUGGING__
 #include <Carbon/Carbon.h>		// we use this for vkeys/low mem accessors to keyboard
 #include <CoreGraphics/CoreGraphics.h>
 #endif
 
-#if LIN
+#if UI_LIN
 #include <FL/Fl.H>
 #include <FL/Fl_Tooltip.H>
 #endif
@@ -48,21 +49,50 @@
 
 static set<GUI_Window *>	sWindows;
 
-#if APL
+#if TOOLKIT_QT
+#define mWindow this
+inline int Client2OGL_X(int x, GUI_Window * w) { return x; }
+inline int Client2OGL_Y(int y, GUI_Window * w) { int h; w->XWin::GetBounds(NULL,&h); return h-y; }
+inline int OGL2Client_X(int x, GUI_Window * w) { return x; }
+inline int OGL2Client_Y(int y, GUI_Window * w) { int h; w->XWin::GetBounds(NULL,&h); return h-y; }
+#endif
+
+// SPIKE: frame timing, the same code in the native and the Qt build.  SPIKE_FRAMES=<file> logs, per GLDraw,
+// the window, the start time and the time spent inside, in ms.  SPIKE_FINISH=1 waits for the GPU as well.
+struct	SpikeFrameTimer {
+	static double now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+	const void * who; double t0;
+	SpikeFrameTimer(const void * w) : who(w), t0(now()) { }
+	~SpikeFrameTimer()
+	{
+		static const char * path = getenv("SPIKE_FRAMES");
+		static FILE * f = path ? fopen(path,"w") : NULL;
+		static bool finish = getenv("SPIKE_FINISH") != NULL;
+		if (!f) return;
+		if (finish) glFinish();
+		static bool first = true;
+		if (first) fprintf(f, "# %s\n", (const char *) glGetString(GL_RENDERER));
+		first = false;
+		fprintf(f, "%p %.3f %.3f\n", who, t0, now() - t0);
+		fflush(f);
+	}
+};
+
+#if UI_APL
 inline int Client2OGL_X(int x, void* w) { return x; }
 inline int Client2OGL_Y(int y, void* w) { int h = get_ns_window_height(w); return h-y; }
 inline int OGL2Client_X(int x, void* w) { return x; }
 inline int OGL2Client_Y(int y, void* w) { int h = get_ns_window_height(w); return h-y; }
 #endif
 
-#if IBM
+#if UI_IBM
 inline int Client2OGL_X(int x, HWND w) { return x; }
 inline int Client2OGL_Y(int y, HWND w) { RECT r; GetClientRect(w,&r); return r.bottom-y; }
 inline int OGL2Client_X(int x, HWND w) { return x; }
 inline int OGL2Client_Y(int y, HWND w) { RECT c; GetClientRect(w,&c); return c.bottom-y; }
 #endif
 
-#if LIN
+#if UI_LIN
 #define mWindow 0
 #define DEBUG_DND 0
 
@@ -218,7 +248,7 @@ int GUI_Window::handle(int e )
 // WINDOWS DND
 //---------------------------------------------------------------------------------------------------------------------------------------
 
-#if IBM
+#if UI_IBM
 
 #define OleStdGetDropEffect(grfKeyState)    \
     ( (grfKeyState & MK_CONTROL) ?          \
@@ -438,7 +468,7 @@ HRESULT GUI_DropSource::GiveFeedback(DWORD dwEffect)
 // MAC DND
 //---------------------------------------------------------------------------------------------------------------------------------------
 
-#if APL
+#if UI_APL
 
 int		GUI_Window::AdvancedDragEntered(void * ns_dragging_info)
 {
@@ -528,7 +558,7 @@ int		GUI_Window::AdvancedPerformDrop(void * ns_dragging_info)
 // COMMON CODE
 //---------------------------------------------------------------------------------------------------------------------------------------
 
-#if IBM
+#if UI_IBM
 void CopyMenusRecursive(HMENU src, HMENU dst)
 {
 	char buf[1024];
@@ -555,7 +585,7 @@ GUI_Window::GUI_Window(const char * inTitle, int inAttributes, const int inBound
 	XWinGL(0, inTitle, inAttributes, inBounds[0], inBounds[1], inBounds[2]-inBounds[0], inBounds[3]-inBounds[1], sWindows.empty() ? NULL : *sWindows.begin())
 {
 	mInDrag = 0;
-#if IBM
+#if UI_IBM
 		mDND = new GUI_Window_DND(this, mWindow);
 		mBaseProc = (WNDPROC) GetWindowLongPtr(mWindow,GWLP_WNDPROC);
 		SetWindowLongPtrW(mWindow,GWLP_USERDATA,(LONG_PTR)this);
@@ -595,7 +625,7 @@ GUI_Window::GUI_Window(const char * inTitle, int inAttributes, const int inBound
 
 		SendMessage(mToolTip, TTM_ADDTOOL, 0, (LPARAM) &ti);
 	#endif
-	#if LIN
+	#if UI_LIN
 		this->labelsize((int)GUI_GetFontSize(font_UI_Basic));
 		Fl_Tooltip::size((int)GUI_GetFontSize(font_UI_Small));
 		mTipBounds[0] = mTipBounds[1] = mTipBounds[2] = mTipBounds[3] = 0 ;
@@ -616,17 +646,23 @@ GUI_Window::GUI_Window(const char * inTitle, int inAttributes, const int inBound
 			}
 		}
 	#endif
+	#if TOOLKIT_QT
+		GUI_Application::InstallMenus(this, !(inAttributes & (xwin_style_modal | xwin_style_popup)));
+	#endif
 	mBounds[0] = 0;
 	mBounds[1] = 0;
 	XWinGL::GetBounds(mBounds+2,mBounds+3);
-#if IBM
+#if UI_IBM
 	if(sWindows.empty())
 		mBounds[3] -= 20;  // aproximate menu height, only for very first window - which is created before a menu is set
 #endif
 	sWindows.insert(this);
 	memset(mMouseFocusPane,0,sizeof(mMouseFocusPane));
 	mVisible = inAttributes & xwin_style_visible;
-	#if LIN
+	#if TOOLKIT_QT
+	SetVisible(mVisible);
+	#endif
+	#if UI_LIN
 	SetVisible(mVisible);
 	activate();
 	#endif
@@ -637,7 +673,7 @@ GUI_Window::GUI_Window(const char * inTitle, int inAttributes, const int inBound
 	mClearDepth = false;
 	mClearColor = true;
 	mDesc = inTitle;
-#if !LIN // with FLTK we have to do this after window construction (first GL_Draw call)
+#if !UI_LIN && !TOOLKIT_QT // with FLTK we have to do this after window construction (first GL_Draw call)
 	mState.Init();
 #endif
 	// BEN SEZ: this is probably a bad idea...
@@ -658,7 +694,7 @@ void	GUI_Window::SetClearSpecs(bool inDoClearColor, bool inDoClearDepth, float i
 
 GUI_Window::~GUI_Window()
 {
-	#if IBM
+	#if UI_IBM
 //		SetWindowLongPtrW(mWindow,GWLP_WNDPROC,(LONG_PTR) mBaseProc);
 		mDND->Release();
 	#endif
@@ -737,7 +773,7 @@ void			GUI_Window::ClickDrag(int inX, int inY, int inButton)
 void		GUI_Window::ClickMove(int inX, int inY)
 {
 	this->InternalMouseMove(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow));
-	#if APL
+	#if UI_APL
 		// Windows handles this separately...to avoid thrash with WM_SETCURSOR
 		int cursor = this->InternalGetCursor(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow));
 		switch(cursor) {
@@ -748,7 +784,10 @@ void		GUI_Window::ClickMove(int inX, int inY)
 		default:					set_arrow_cursor();	break;
 		}
 	#endif
-	#if LIN
+	#if TOOLKIT_QT
+		SetCursorShape(this->InternalGetCursor(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow)));
+	#endif
+	#if UI_LIN
 		static int curr_cursor = gui_Cursor_None;
 
 		int cursor = this->InternalGetCursor(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow));
@@ -771,7 +810,7 @@ void			GUI_Window::MouseWheel(int inX, int inY, int inDelta, int inAxis)
 
 void			GUI_Window::GLReshaped(int inWidth, int inHeight)
 {
-#if IBM
+#if UI_IBM
 		RECT cl;
 		TOOLINFOW ti;
 					GetClientRect(mWindow, &cl);
@@ -805,7 +844,7 @@ void			GUI_Window::GLReshaped(int inWidth, int inHeight)
 	{
 		for (vector<GUI_Pane *>::iterator c = mChildren.begin(); c != mChildren.end(); ++c)
 			(*c)->ParentResized(oldBounds, mBounds);
-#if 1 // !LIN
+#if 1 // !UI_LIN
 			Refresh();
 #endif
 	}
@@ -814,12 +853,20 @@ void			GUI_Window::GLReshaped(int inWidth, int inHeight)
 void			GUI_Window::GLDraw(void)
 {
 	SetGLContext();
-#if LIN
+	SpikeFrameTimer frame_timer(this);
+#if TOOLKIT_QT
+	gGLScale = GetPixelScale();
+	gGLDefaultFBO = DefaultFBO();
+	static bool init_once = getenv("SPIKE_INIT_ONCE") != NULL;
+	if (!init_once || !mSpikeInited) mState.Init();
+	mSpikeInited = true;
+#endif
+#if UI_LIN
 	if(!mCtxValid) mState.Init();
 #endif
 	int	w, h;
 	XWinGL::GetBounds(&w, &h);
-	glViewport(0, 0, w, h);
+	GL_VIEWPORT_PX(0, 0, w, h);
 
 	glMatrixMode(GL_PROJECTION);
 	glLoadIdentity();
@@ -841,10 +888,19 @@ void			GUI_Window::GLDraw(void)
 		// Read the back buffer before the platform code swaps it.
 		CaptureFunc cb;
 		cb.swap(mCapture);
-		vector<unsigned char> rgba((size_t) w * h * 4);
-		glReadBuffer(GL_BACK);
+		int pw = GLPX(w), ph = GLPX(h);
+		vector<unsigned char> rgba((size_t) pw * ph * 4);
+		glReadBuffer(gGLDefaultFBO ? GL_COLOR_ATTACHMENT0 : GL_BACK);
 		glPixelStorei(GL_PACK_ALIGNMENT, 1);
-		glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+		glReadPixels(0, 0, pw, ph, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+		if (pw != w || ph != h)
+		{
+			vector<unsigned char> small((size_t) w * h * 4);
+			for(int y = 0; y < h; ++y)
+			for(int x = 0; x < w; ++x)
+				memcpy(&small[((size_t) y * w + x) * 4], &rgba[((size_t) min(ph-1, GLPX(y)) * pw + min(pw-1, GLPX(x))) * 4], 4);
+			rgba.swap(small);
+		}
 		cb(w, h, rgba);
 	}
 }
@@ -915,7 +971,7 @@ bool		GUI_Window::IsVisibleNow(void) const
 	return XWin::GetVisible();
 }
 
-#if APL
+#if UI_APL
 
 const char	gui_Key_Map [256] = {
 /*			00					01					02					03					04					05					06					07*/
@@ -985,8 +1041,13 @@ int			GUI_Window::KeyPressed(uint32_t inKey, long inMsg, long inParam1, long inP
 	GUI_KeyFlags		flags = 0;
 	uint32_t			charCode = 0;
 	uint32_t		virtualCode = 0;
+#if TOOLKIT_QT
+	charCode = inKey;
+	virtualCode = inMsg;
+	flags = inParam1;
+#endif
 
-#if IBM
+#if UI_IBM
 	HKL hKL;
 	unsigned int vKey, RetCode, ScanCode;
 	unsigned short Char = 0;
@@ -996,7 +1057,7 @@ int			GUI_Window::KeyPressed(uint32_t inKey, long inMsg, long inParam1, long inP
 	int ExtendedKey;
 #endif
 
-#if APL
+#if UI_APL
 	enum {
     NSAlphaShiftKeyMask         = 1 << 16,
     NSShiftKeyMask              = 1 << 17,
@@ -1054,7 +1115,7 @@ int			GUI_Window::KeyPressed(uint32_t inKey, long inMsg, long inParam1, long inP
 	}
 
 
-#elif IBM
+#elif UI_IBM
 	numLockKey = 0x01450000;
 	capsLockKey =0x003a0000;
 	scrollLockKey = 0x00460000;
@@ -1122,11 +1183,11 @@ int			GUI_Window::KeyPressed(uint32_t inKey, long inMsg, long inParam1, long inP
 	UTF16_decode((const UTF16*)&inKey, charCode);
 #endif
 #endif
-#if !LIN
+#if !UI_LIN && !TOOLKIT_QT
 	virtualCode = gui_Key_Map[virtualCode];
 #endif
 
-#if IBM || APL
+#if UI_IBM || UI_APL
 	switch (virtualCode)
 	{
 		case GUI_VK_RETURN:	charCode = GUI_KEY_RETURN;	break;
@@ -1151,7 +1212,7 @@ int			GUI_Window::KeyPressed(uint32_t inKey, long inMsg, long inParam1, long inP
 		case GUI_VK_DECIMAL:	charCode = GUI_KEY_DECIMAL;	break;
 	}
 #endif
-#if LIN
+#if UI_LIN
 	charCode = inKey;
      int modstate = Fl::event_state();
 
@@ -1258,9 +1319,10 @@ void		GUI_Window::GetMouseLocNow(int * out_x, int * out_y)
 	if (out_y) *out_y = Client2OGL_Y(y, mWindow);;
 }
 
+#if !TOOLKIT_QT
 static int PlatformVkFromPortableVk(int virtualKey)
 {
-#if LIN
+#if UI_LIN
 	if (0x2F < virtualKey && virtualKey < 0x5b)
 		return virtualKey;
 	else
@@ -1299,23 +1361,33 @@ static int PlatformVkFromPortableVk(int virtualKey)
 #endif
 }
 
+#endif
+
 bool		GUI_Window::IsKeyPressedNow(int virtualKey)
 {
+#if TOOLKIT_QT
+	return XWin::IsKeyDown(virtualKey);
+#else
 	int platformVk = PlatformVkFromPortableVk(virtualKey);
 	if (platformVk == 0)
 		return false;
-#if APL
+#if UI_APL
 	return CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, platformVk);
-#elif IBM
+#elif UI_IBM
 	return (::GetKeyState(platformVk) & ~1) != 0;
 #else
 	return Fl::get_key(platformVk) != 0;
+#endif
 #endif
 }
 
 void		GUI_Window::PopupMenu(GUI_Menu menu, int x, int y, int button)
 {
+#if TOOLKIT_QT
+	TrackPopupModel(*(XMenuModel *) menu,OGL2Client_X(x, mWindow),OGL2Client_Y(y,mWindow),button, -1);
+#else
 	TrackPopupCommands((xmenu) menu,OGL2Client_X(x, mWindow),OGL2Client_Y(y,mWindow),button, -1);
+#endif
 }
 
 int		GUI_Window::PopupMenuDynamic(const GUI_MenuItem_t items[], int x, int y, int button, int current)
@@ -1327,7 +1399,11 @@ int		GUI_Window::PopupMenuDynamic(const GUI_MenuItem_t items[], int x, int y, in
 	if  (popup_temp)  gApplication->RebuildMenu(popup_temp, items);
 	else popup_temp = gApplication->CreateMenu("popup temp", items, gApplication->GetPopupContainer(),0);
 
+#if TOOLKIT_QT
+	int ret = TrackPopupModel(*(XMenuModel *) popup_temp,OGL2Client_X(x,mWindow), OGL2Client_Y(y,mWindow), button, current);
+#else
 	int ret = TrackPopupCommands((xmenu) popup_temp,OGL2Client_X(x,mWindow), OGL2Client_Y(y,mWindow), button, current);
+#endif
 	return ret;
 }
 
@@ -1335,11 +1411,15 @@ int		GUI_Window::PopupMenuDynamic(const GUI_MenuItem_t items[], int x, int y, in
 bool				GUI_Window::IsDragClick(int x, int y, int button)
 {
 
-	#if APL
+	#if TOOLKIT_QT
+
+		return TrackDragClick(button);
+
+	#elif UI_APL
 
 		return run_event_tracking_until_move_or_up(button);
 
-	#elif IBM
+	#elif UI_IBM
 		POINT p;
 		p.x = OGL2Client_X(x,mWindow);
 		p.y = OGL2Client_Y(y,mWindow);
@@ -1399,7 +1479,11 @@ GUI_DragOperation	GUI_Window::DoDragAndDrop(
 							void *					ref)
 {
 	DebugAssert(fetch_func == NULL);
-	#if APL
+	#if TOOLKIT_QT
+		string mime("application/x-wed-");
+		mime += std::to_string((int) inTypes[0]);
+		return StartDrag(mime.c_str(), ptrs[0], sizes[0], button);
+	#elif UI_APL
 
 		vector<string> types;
 		GUI_GetMacNativeDragTypeList(types);
@@ -1417,7 +1501,7 @@ GUI_DragOperation	GUI_Window::DoDragAndDrop(
 
 		return gui_Drag_None;
 
-	#elif IBM
+	#elif UI_IBM
 		GUI_DropSource	* drop_source = new GUI_DropSource;
 		GUI_SimpleDataObject * data = new GUI_SimpleDataObject(type_count, inTypes, sizes, ptrs, fetch_func, ref);
 		DWORD effect;
@@ -1434,7 +1518,7 @@ GUI_DragOperation	GUI_Window::DoDragAndDrop(
 		PostMessage(mWindow, mMouseFocusButton ? WM_RBUTTONUP : WM_LBUTTONUP, 0, MAKELONG(OGL2Client_X(x,mWindow),OGL2Client_Y(y,mWindow)));
 
 		return result;
-	#elif LIN
+	#elif UI_LIN
 
 		Fl::copy("",0,0) ; //mroe: this is probably not necessary, but nice to have for debug purpose
 
@@ -1444,7 +1528,7 @@ GUI_DragOperation	GUI_Window::DoDragAndDrop(
 	#endif
 }
 
-#if LIN
+#if UI_LIN
 GUI_Window *  GUI_Window::AnyXWND(void)
 {
 	if (sWindows.empty()) return NULL;
@@ -1470,7 +1554,7 @@ void  GUI_Window::SetIcon(const char* path , bool default_icon)
 }
 #endif
 
-#if IBM
+#if UI_IBM
 HWND GUI_Window::AnyHWND(void)
 {
 	if (sWindows.empty()) return NULL;
@@ -1658,7 +1742,7 @@ void GUI_Window::EnableMenusWin(void)
 
 #endif
 
-#if APL
+#if UI_APL
 
 void				GUI_Window::GotCommandHack(int command)
 {
@@ -1682,5 +1766,64 @@ int			GUI_Window::CalcHelpTip(int x, int y, int bounds[4], string& msg)
 	else
 		return 0;
 }
+
+#endif
+
+#if TOOLKIT_QT
+
+#include <QMimeData>
+
+int		GUI_Window::MenuQuery(int cmd, string& name, int& check)
+{
+	return this->DispatchCanHandleCommand(cmd, name, check);
+}
+
+void	GUI_Window::MenuPicked(int cmd)
+{
+	this->DispatchHandleCommand(cmd);
+}
+
+int		GUI_Window::CalcHelpTip(int x, int y, int bounds[4], string& msg)
+{
+	if (!this->InternalGetHelpTip(Client2OGL_X(x, mWindow), Client2OGL_Y(y, mWindow), bounds, msg)) return 0;
+	bounds[1] = OGL2Client_Y(bounds[1], mWindow);
+	bounds[3] = OGL2Client_Y(bounds[3], mWindow);
+	swap(bounds[1], bounds[3]);
+	return 1;
+}
+
+class	GUI_QtDrag : public GUI_DragData {
+public:
+	const QMimeData * d;
+	GUI_QtDrag(const QMimeData * i) : d(i) { }
+	QString mime(GUI_ClipType ct) { return QString("application/x-wed-%1").arg((int) ct); }
+	int		CountItems(void) override { return 1; }
+	bool	NthItemHasClipType(int n, GUI_ClipType ct) override { return d->hasFormat(mime(ct)); }
+	int		GetNthItemSize(int n, GUI_ClipType ct) override { return d->data(mime(ct)).size(); }
+	bool	GetNthItemData(int n, GUI_ClipType ct, int size, void * ptr) override
+	{
+		QByteArray b = d->data(mime(ct));
+		if (b.size() != size) return false;
+		memcpy(ptr, b.constData(), size);
+		return true;
+	}
+};
+
+int		GUI_Window::DataDrag(int phase, const QMimeData * d, int x, int y)
+{
+	GUI_QtDrag drag(d);
+	x = Client2OGL_X(x, mWindow);
+	y = Client2OGL_Y(y, mWindow);
+	int r = 0;
+	switch(phase) {
+	case 0:	r = InternalDragEnter(x, y, &drag, gui_Drag_Move, gui_Drag_Move);	InternalDragScroll(x, y);	break;
+	case 1:	r = InternalDragOver (x, y, &drag, gui_Drag_Move, gui_Drag_Move);	InternalDragScroll(x, y);	break;
+	case 2:	InternalDragLeave();	break;
+	case 3:	r = InternalDrop(x, y, &drag, gui_Drag_Move, gui_Drag_Move);	InternalDragLeave();	break;
+	}
+	return r;
+}
+
+vector<GUI_Window *>	GUI_AllWindows(void) { return vector<GUI_Window *>(sWindows.begin(), sWindows.end()); }
 
 #endif

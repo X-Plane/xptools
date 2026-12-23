@@ -311,7 +311,7 @@ bool	WED_MCPServer::Start(int port)
 		return false;
 
 	mListenThread = std::thread([this]() { mHTTP.listen_after_bind(); });
-	GUI_Timer::Start(TIMER_INTERVAL);
+	GUI_Timer::Start(getenv("SPIKE_TICK") ? atof(getenv("SPIKE_TICK")) : TIMER_INTERVAL);	// SPIKE_TICK: seconds
 	LOG_MSG("I/MCP server listening on http://127.0.0.1:%d/mcp\n", port);
 	LOG_FLUSH();
 	return true;

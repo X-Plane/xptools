@@ -29,7 +29,7 @@
 #include "GUI_Pane.h"
 #include "XWinGL.h"
 
-#if IBM
+#if UI_IBM
 class	GUI_Window_DND;
 #endif
 
@@ -110,8 +110,18 @@ public:
 	typedef std::function<void(int w, int h, const vector<unsigned char>& rgba)>	CaptureFunc;
 			void			RequestCapture(CaptureFunc cb);
 
+#if TOOLKIT_QT
+	virtual int				MenuQuery(int cmd, string& name, int& check);
+	virtual void			MenuPicked(int cmd);
+	virtual int				CalcHelpTip(int x, int y, int bounds[4], string& msg);
+	virtual int				DataDrag(int phase, const QMimeData * d, int x, int y);
+#endif
+
 private:
 
+#if TOOLKIT_QT
+	bool			mSpikeInited = false;
+#endif
 	bool			mSynthMouse = false;
 	int				mSynthMouseX = 0;
 	int				mSynthMouseY = 0;
@@ -119,7 +129,7 @@ private:
 
 
 	friend class GUI_Application;
-#if IBM
+#if UI_IBM
 		static	HWND	AnyHWND(void);		// Used by app - we need to get SOME window to build the FIRST menubar.
 		static	void	EnableMenusWin(void);
 
@@ -133,7 +143,7 @@ private:
 
 #endif
 
-#if APL
+#if UI_APL
 
 	// For OS SX, we get a bunch of call-backs from XWin because we can't run ObjC code directly in GUI_window.cpp.
 	virtual int					CalcHelpTip(int x, int y, int bounds[4], string& msg);
@@ -155,10 +165,10 @@ private:
 	int				mInDrag;
 	int				mLastDragX;
 	int				mLastDragY;
-#if IBM || LIN
+#if UI_IBM || UI_LIN
 	int				mMouseFocusButton;	// Remembered for a drag-and-drop
 #endif
-#if LIN
+#if UI_LIN
 
 	int Client2OGL_X(int x, void* w);
 	int Client2OGL_Y(int y, void* w);

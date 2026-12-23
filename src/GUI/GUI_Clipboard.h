@@ -85,7 +85,7 @@ public:
 // DRAG & DROP - WINDOWS
 //---------------------------------------------------------------------------------------------------------
 
-#if IBM
+#if UI_IBM
 
 // Convenience routines to convert our drop-actions to native and back.
 
@@ -187,7 +187,7 @@ private:
 // DRAG & DROP - MAC
 //---------------------------------------------------------------------------------------------------------
 
-#if APL
+#if UI_APL
 
 // Convenience routines to convert our drop-actions to native and back. - These match NSDragging.h secretly
 
@@ -241,7 +241,7 @@ void GUI_GetMacNativeDragTypeList(vector<string>& out_types);
 // DRAG & DROP - LIN
 //---------------------------------------------------------------------------------------------------------
 
-#if LIN
+#if UI_LIN
 
 
 

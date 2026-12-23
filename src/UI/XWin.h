@@ -24,12 +24,23 @@
 #define XWIN_H
 
 #include <stdint.h>
+#include <functional>
+#include <string>
+#include <vector>
+#include "../Obj/XToolkit.h"
 
-#if IBM
+#if TOOLKIT_QT
+typedef void * xmenu;
+struct XMenuModel;		// see the end of this file
+struct XWinQtImpl;
+class QMimeData;
+#endif
+
+#if UI_IBM
 #include "XWin32DND.h"
 #endif
 
-#if APL
+#if UI_APL
 
 // Our helper window is declared here so we don't have to cast it all the time.
 #if defined(__OBJC__)
@@ -53,11 +64,11 @@
 	typedef void * xmenu;		// Since this is in the public API, we get C++ binding errors if we redefine it by compiler type.
 #endif
 
-#if IBM
+#if UI_IBM
 #define xmenu HMENU
 #endif
 
-#if LIN
+#if UI_LIN
 #include <FL/Fl.H>
 #include <FL/Fl_Window.H>
 #include <FL/Fl_Menu_Bar.H>
@@ -94,17 +105,17 @@ enum {
 
 
 class	XWin
-#if IBM
+#if UI_IBM
 : public XWinFileReceiver
 #endif
-#if LIN
+#if UI_LIN
 : public Fl_Window
 #endif
 {
 
 public:
 
-#if IBM
+#if UI_IBM
 		typedef HDC		XContext;
 #else
         typedef void *	XContext;
@@ -173,7 +184,26 @@ public:
 	static	void			EnableMenuItem(xmenu menu, int item, bool inEnable);
 
 
-#if APL
+#if TOOLKIT_QT
+public:
+			XWinQtImpl *	mImpl;
+
+			// Blocks until the mouse moves far enough (true), or is released, Escape or loses focus (false).
+			bool			TrackDragClick(int button);
+			static bool		IsBusy(void);				// a gesture or a nested loop is under way in some window
+			static bool		IsKeyDown(int vk);
+			static int		LiveModifiers(void);		// gui_*Flag
+			void			SetCursorShape(int gui_cursor);
+			void			SetMenuBarModel(const vector<XMenuModel *>& menus, bool visible);
+			int				TrackPopupModel(const XMenuModel& menu, int x, int y, int button, int current);
+			int				StartDrag(const char * mime, const void * data, int size, int button);
+	virtual int				MenuQuery(int cmd, string& name, int& check) { return 0; }
+	virtual void			MenuPicked(int cmd) { }
+	virtual int				CalcHelpTip(int x, int y, int bounds[4], string& msg) { return 0; }
+	virtual int				DataDrag(int phase, const QMimeData * d, int x, int y) { return 0; }	// 0 enter 1 over 2 leave 3 drop
+#endif
+
+#if UI_APL
 
 protected:
 
@@ -242,7 +272,7 @@ protected:
 								  int		mac_drag_types);
 
 #endif
-#if IBM
+#if UI_IBM
 
 protected:
 
@@ -265,7 +295,7 @@ public:
 
 #endif
 
-#if LIN
+#if UI_LIN
 
 protected:
 
@@ -298,5 +328,18 @@ protected:
 #endif
 
 };
+
+#if TOOLKIT_QT
+struct XMenuEntry { string label; int cmd = 0; int key = 0; int flags = 0; bool checked = false; bool disabled = false; bool separator = false; XMenuModel * submenu = nullptr; };
+struct XMenuModel { string title; vector<XMenuEntry> items; };
+
+void	XQt_Init(int& argc, char ** argv);
+int		XQt_Run(void);
+void	XQt_Quit(void);
+void	XQt_SetTryQuit(std::function<void()> f);
+void	XQt_MakeSharedCurrent(void);
+void	XQt_OpenURL(const char * url);
+void	XQt_Log(const char * fmt, ...);				// SPIKE_LOG=1
+#endif
 
 #endif

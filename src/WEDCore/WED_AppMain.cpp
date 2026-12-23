@@ -135,6 +135,8 @@ HINSTANCE gInstance = NULL;
 
 #if LIN
   #include "initializer.h"
+#endif
+#if UI_LIN
   #include <FL/Fl.H>
   #include <FL/x.H>
 #endif
@@ -151,7 +153,7 @@ int main(int argc, char * argv[])
 	gInstance = hInstance;
 	SetErrorMode(SEM_NOOPENFILEERRORBOX|SEM_FAILCRITICALERRORS);
 #endif
-#if APL
+#if UI_APL
     InitMacAppKit();
 #endif
 	GUI_MemoryHog::InstallNewHandler();
@@ -186,7 +188,7 @@ int main(int argc, char * argv[])
 		char * now_s = ctime(&now);
 		LOG_MSG("WED started on %s\n", now_s);
 
-#if LIN
+#if UI_LIN
 #if FL_PATCH_VERSION < 4
 		LOG_MSG("FLTK compiletime API %d\n", FL_MAJOR_VERSION*10000 + FL_MINOR_VERSION*100 + FL_PATCH_VERSION);
 #else
@@ -198,7 +200,9 @@ int main(int argc, char * argv[])
 		LOG_FLUSH();
 	}
 
-#if LIN || APL
+#if TOOLKIT_QT && IBM
+	WED_Application	app(__argc, __argv);
+#elif LIN || APL
 	WED_Application	app(argc, argv);
 #else // Windows
 	WED_Application	app(lpCmdLine);
@@ -237,7 +241,7 @@ int main(int argc, char * argv[])
 
 	WED_StartWindow * start = new WED_StartWindow(&app);
 	WED_MakeMenus(&app);
-#if LIN
+#if UI_LIN
 	setlocale(LC_ALL, "C");   //mroe: FLTK sets user locale upon first window creation only, does not set it not back to "C"
 	start->default_xclass("WED");
 	start->SetIcon("WED_icon.png",true);

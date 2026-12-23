@@ -60,7 +60,7 @@ static bool ClipTo(int pane[4], int cell[4])
 	int h = clip[3] - clip[1];
 	if (w <= 0 || h <= 0) return false;
 
-	glScissor(clip[0], clip[1], w, h);
+	GL_SCISSOR_PX(clip[0], clip[1], w, h);
 	return true;
 }
 
