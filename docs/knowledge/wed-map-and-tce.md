@@ -112,6 +112,8 @@ Ctrl-click on single-point handles is ignored so that Ctrl can toggle selection 
 
 `WED_MapPreviewPane` keeps its own copy of the entity walk (`DrawVisFor` in that file), which uses `zoomer.PixelSize()` for camera-aware culling of small composites. It has no hide or lock filtering. All `GUI_Window`s share one GL context with the first window created (`GUI_Window` constructor), so `ITexMgr` texture IDs work in both windows.
 
+**Not every preview is repeatable from run to run**, which matters when comparing screenshots: skid marks on runways come from uninitialised values, objects without a texture show the last bound one, and forest trees are placed with an unseeded `rand()`. All three are on [the punch list](../bug-punch-list.md).
+
 ### Background and tile layers
 
 `WED_SlippyMap` works out the tiles in view (zoom level from ppm and latitude) and keeps **one** outstanding `WED_file_cache_request` at a time. It polls `gFileCache` from `DrawVisualization` (`finish_loading_tile`) and re-arms a 50 ms `GUI_Timer` that only calls `Refresh()`. Textures are created on the draw path, where the GL context is current. They go into `m_cache`, keyed by the cache path, and are never deleted. A tile that fails to load, or an ESRI "no data" grey image (`is_ESRI_blank`), is stored as id 0 so it is not requested again. Tile colours are darkened and desaturated on load. `WED_NavaidLayer` parses the X-Plane nav, ATC and apt data synchronously on its first draw, and again on every draw for as long as it ends up empty.

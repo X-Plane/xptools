@@ -23,6 +23,7 @@
 
 #include "GUI_Table.h"
 #include "GUI_Messages.h"
+#include "GUI_PixelScale.h"
 
 // TODO -- visibility culling?
 
@@ -60,7 +61,7 @@ static bool ClipTo(int pane[4], int cell[4])
 	int h = clip[3] - clip[1];
 	if (w <= 0 || h <= 0) return false;
 
-	glScissor(clip[0], clip[1], w, h);
+	GUI_Scissor(clip[0], clip[1], clip[2], clip[3]);
 	return true;
 }
 

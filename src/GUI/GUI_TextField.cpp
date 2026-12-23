@@ -27,6 +27,7 @@
 #include "GUI_GraphState.h"
 #include "GUI_Menus.h"
 #include "GUI_Clipboard.h"
+#include "GUI_PixelScale.h"
 #include "GUI_Unicode.h"
 #include <ctype.h>
 
@@ -134,7 +135,7 @@ void		GUI_TextField::Draw(GUI_GraphState * state)
 	glVertex2i(b[2],b[3]);
 	glVertex2i(b[2],b[1]);
 	glEnd();
-	glLineWidth(2);
+	GUI_LineWidth(2);
 	glColor4fv(mColorBox);
 	glBegin(GL_LINE_LOOP);
 	glVertex2i(b[0],b[1]);
@@ -142,7 +143,7 @@ void		GUI_TextField::Draw(GUI_GraphState * state)
 	glVertex2i(b[2],b[3]);
 	glVertex2i(b[2],b[1]);
 	glEnd();
-	glLineWidth(1);
+	GUI_LineWidth(1);
 	mState = state;
 	OGLE::Draw(mCaret && IsActiveNow() && IsFocused());
 	mState = NULL;

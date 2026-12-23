@@ -25,6 +25,7 @@
 #include "WED_MapZoomerNew.h"
 #include "GUI_GraphState.h"
 #include "GUI_Fonts.h"
+#include "GUI_PixelScale.h"
 #include "WED_Colors.h"
 #include "WED_DrawUtils.h"
 
@@ -124,7 +125,7 @@ void		WED_MapBkgnd::DrawStructure(bool inCurrent, GUI_GraphState * g)
 
 	// Gridline time...
 	glColor4fv(WED_Color_RGBA(wed_Map_Gridlines));
-	glLineWidth(1.0);
+	GUI_LineWidth(1.0);
 	g->SetState(false,false,false, false,true, false,false);
 
 	double lon_span = vr - vl;

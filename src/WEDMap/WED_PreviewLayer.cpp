@@ -37,6 +37,7 @@
 #include "GUI_Resources.h"
 #include "GUI_GraphState.h"
 #include "GUI_DrawUtils.h"
+#include "GUI_PixelScale.h"
 
 #include "WED_ResourceMgr.h"
 #include "WED_LibraryMgr.h"
@@ -769,9 +770,9 @@ struct	preview_forest : public preview_polygon {
 			{
 				vector<Point2>	pts;
 				SideToPoints(ps,i,zoomer, pts);
-				glLineWidth(5);
+				GUI_LineWidth(5);
 				glShape2v(GL_LINES/*GL_LINE_STRIP*/, &*pts.begin(), pts.size());
-				glLineWidth(1);
+				GUI_LineWidth(1);
 
 			}
 		}
@@ -1434,7 +1435,7 @@ struct	preview_autogen: public preview_polygon {
 		vector<Point2>	pts;
         if(tile_width > 0)
         {
-			glLineWidth(tile_width);
+			GUI_LineWidth(tile_width);
 			glColor4f(1, 1, 0, .3);
 			int n = ps->GetNumSides();
 			if(ags->IsAGBlock())          // cross with same orientation as first segment to indicate block alignment
@@ -1469,7 +1470,7 @@ struct	preview_autogen: public preview_polygon {
 				if(spawning)
 					glShapeOffset2v(GL_LINES, pts.data(), pts.size(), 1 + 0.5 * tile_width);
 			}
-			glLineWidth(1);
+			GUI_LineWidth(1);
 		}
 		glColor4f(1, 1, 0, .2);
 		preview_polygon::draw_it(zoomer, g, mPavementAlpha);
@@ -1884,9 +1885,9 @@ struct	preview_road : WED_PreviewItem {
 				{
 					vector<Point2>	pts;
 					SideToPoints(ps,i,zoomer, pts);
-					glLineWidth(5);
+					GUI_LineWidth(5);
 					glShape2v(GL_LINES, &*pts.begin(), pts.size());
-					glLineWidth(1);
+					GUI_LineWidth(1);
 				}
 			}
 			else

@@ -254,6 +254,7 @@ private Q_SLOTS:
 
 		agree = true;
 		QCOMPARE(SendMessageW(wnd, WM_QUERYENDSESSION, 0, 0), LRESULT(TRUE));
+		SendMessageW(wnd, WM_ENDSESSION, FALSE, 0);		// else Qt ignores all real keys and clicks from here on
 		QCOMPARE(asked, 2);
 		QVERIFY(w.isVisible());
 		QCOMPARE(XQt_Run(), 0);

@@ -418,6 +418,8 @@ set (WED_SOURCES
 	src/GUI/GUI_MemoryHog.h
 	src/GUI/GUI_Packer.cpp
 	src/GUI/GUI_Packer.h
+	src/GUI/GUI_PixelScale.cpp
+	src/GUI/GUI_PixelScale.h
 	src/GUI/GUI_PopupButton.cpp
 	src/GUI/GUI_PopupButton.h
 	src/GUI/GUI_Prefs.cpp

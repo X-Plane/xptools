@@ -22,6 +22,7 @@
 #include "GUI_DrawUtils.h"
 #include "GUI_Fonts.h"
 #include "GUI_GraphState.h"
+#include "GUI_PixelScale.h"
 #include "GUI_Resources.h"
 #include "WED_DrawUtils.h"
 #include "WED_EnumSystem.h"
@@ -125,7 +126,7 @@ static void lines_to_nearest(const vector<Segment2>& starts, const vector<Segmen
 
 		if (nearest_dist < 1.5 * edge_dist * edge_dist)
 		{
-			glLineStipple(2, 0x24FF);
+			GUI_LineStipple(2, 0x24FF);
 			glBegin(GL_LINE_STRIP);
 			glVertex2(pix.p2);
 			glVertex2(pix.p1);
@@ -139,7 +140,7 @@ static void lines_to_nearest(const vector<Segment2>& starts, const vector<Segmen
 			if (sqrt(next_dist) < sqrt(nearest_dist) + err_2nd)
 			if (Vector2(next_pix, nearest_pix).squared_length() > 0.1 * next_dist)  // dont draw second if its going to almost same location.
 			{
-				glLineStipple(2, 0x10FF);
+				GUI_LineStipple(2, 0x10FF);
 				glBegin(GL_LINES);
 				glVertex2(pix.p1);
 				glVertex2(next_pix);
@@ -159,7 +160,7 @@ void		WED_ATCLayer::DrawSelected(bool inCurrent, GUI_GraphState * g)
 
 	g->SetState(0, 0, 0, 0, 0, 0, 0);
 	glEnable(GL_LINE_STIPPLE);
-	glLineWidth(2.0);
+	GUI_LineWidth(2.0);
 
 	glColor4f(1, 1, 1, 1); // white for roads
 	lines_to_nearest(mServices, mGTEdges, bnds, GetZoomer()->GetPPM() * 6.0, g);
@@ -168,7 +169,7 @@ void		WED_ATCLayer::DrawSelected(bool inCurrent, GUI_GraphState * g)
 	lines_to_nearest(mStarts, mATCEdges, bnds, GetZoomer()->GetPPM() * 3.0, g);
 
 	glDisable(GL_LINE_STIPPLE);
-	glLineWidth(1.0);
+	GUI_LineWidth(1.0);
 }
 
 
@@ -536,7 +537,7 @@ bool	WED_ATCLayer::DrawEntityStructure		(bool inCurrent, IGISEntity * entity, GU
 
 		int num_sides = seg->GetNumSides();
 		int layers = min(max(seg->GetStartLayer(), seg->GetEndLayer()), 3);
-		glLineWidth(2);
+		GUI_LineWidth(2);
 
 		Bezier2 b;
 

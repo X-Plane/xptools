@@ -28,6 +28,7 @@
 #include "WED_DrawUtils.h"
 #include "GUI_Fonts.h"
 #include "GUI_GraphState.h"
+#include "GUI_PixelScale.h"
 
 #include "WED_Colors.h"
 #include "WED_MapZoomerNew.h"
@@ -587,8 +588,8 @@ void		WED_NavaidLayer::DrawVisualization		(bool inCurrent, GUI_GraphState * g)
 	const float vfr_blue[4]   = { 0.4, 0.4, 1.0, 0.8 };
 
 	g->SetState(false,0,false,false,true,false,false);
-	glLineWidth(1.6);
-	glLineStipple(1, 0xF0F0);
+	GUI_LineWidth(1.6);
+	GUI_LineStipple(1, 0xF0F0);
 	glDisable(GL_LINE_STIPPLE);
 	
 	if (PPM > 0.0005)          // stop displaying navaids when zoomed out - gets too crowded
@@ -698,7 +699,7 @@ void		WED_NavaidLayer::DrawVisualization		(bool inCurrent, GUI_GraphState * g)
 				}
 			}
 		}
-		glLineWidth(1.0);
+		GUI_LineWidth(1.0);
 }
 
 void		WED_NavaidLayer::GetCaps(bool& draw_ent_v, bool& draw_ent_s, bool& cares_about_sel, bool& wants_clicks)

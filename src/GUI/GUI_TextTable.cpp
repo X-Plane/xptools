@@ -29,6 +29,7 @@
 #include "WED_UIDefs.h"
 #include "PlatformUtils.h"
 #include "GUI_DrawUtils.h"
+#include "GUI_PixelScale.h"
 #include <math.h>
 #include "WED_ToolUtils.h"
 #include "GUI_Resources.h"
@@ -444,7 +445,7 @@ void		GUI_TextTable::CellDraw	 (int cell_bounds[4], int cell_x, int cell_y, GUI_
 	case gui_Insert_Bottom:
 	case gui_Insert_Top:
 		glColor4fv(mColorInsertBetween);
-		glLineWidth(4);
+		GUI_LineWidth(4);
 		glBegin(GL_LINES);
 		if ((mDragDest == gui_Insert_Left && cell_x == mDragX) || (mDragDest == gui_Insert_Right && cell_x == mDragX+1))
 		{
@@ -467,7 +468,7 @@ void		GUI_TextTable::CellDraw	 (int cell_bounds[4], int cell_x, int cell_y, GUI_
 			glVertex2i(cell_bounds[2],cell_bounds[3]);
 		}
 		glEnd();
-		glLineWidth(1);
+		GUI_LineWidth(1);
 		break;
 	}
 	glColor4fv(mColorGridlines);

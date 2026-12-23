@@ -163,7 +163,7 @@ Paths are relative to `src/`.
 - `GUI_Destroyable` double delete → [gui-framework.md](gui-framework.md#gui_destroyable-batch-hazard)
 - Table cell edit lifetime → [gui-framework.md](gui-framework.md#table-editing-lifetime-gui_table--gui_texttable)
 - OpenGL state assumptions → [gui-framework.md](gui-framework.md#opengl-state-is-barely-managed)
-- HiDPI → [gui-framework.md](gui-framework.md#hidpi-and-scaling)
+- HiDPI, logical vs device pixels, `GUI_PixelScale` → [gui-framework.md](gui-framework.md#hidpi-and-scaling)
 
 ### Images and textures
 - `ImageInfo` layout (bottom-up BGRA, padding) → [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md#imageinfo-is-bottom-up-bgra-and-every-loader-converts-to-that)

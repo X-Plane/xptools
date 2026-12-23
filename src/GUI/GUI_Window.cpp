@@ -28,6 +28,7 @@
 #include "GUI_Clipboard.h"
 #include "GUI_Fonts.h"
 #include "GUI_Menus.h"
+#include "GUI_PixelScale.h"
 
 #if IBM
 #include "GUI_Unicode.h"
@@ -819,7 +820,8 @@ void			GUI_Window::GLDraw(void)
 #endif
 	int	w, h;
 	XWinGL::GetBounds(&w, &h);
-	glViewport(0, 0, w, h);
+	GUI_SetPixelScale(GetPixelScale());
+	GUI_Viewport(0, 0, w, h);
 
 	glMatrixMode(GL_PROJECTION);
 	glLoadIdentity();
@@ -832,6 +834,10 @@ void			GUI_Window::GLDraw(void)
 		glClearColor(mClearColorRGBA[0],mClearColorRGBA[1],mClearColorRGBA[2],mClearColorRGBA[3]);
 	glClear((mClearColor ? GL_COLOR_BUFFER_BIT : 0) + (mClearDepth ? GL_DEPTH_BUFFER_BIT : 0));
 	mState.Reset();
+#if TOOLKIT_QT
+	GUI_LineWidth(1);
+	GUI_PointSize(1);
+#endif
 	glEnable(GL_SCISSOR_TEST);
 	InternalDraw(&mState);
 	glDisable(GL_SCISSOR_TEST);
@@ -841,10 +847,18 @@ void			GUI_Window::GLDraw(void)
 		// Read the back buffer before the platform code swaps it.
 		CaptureFunc cb;
 		cb.swap(mCapture);
-		vector<unsigned char> rgba((size_t) w * h * 4);
+		const int dw = GUI_ToDevice(w);
+		const int dh = GUI_ToDevice(h);
+		vector<unsigned char> rgba((size_t) dw * dh * 4);
 		glReadBuffer(GL_BACK);
 		glPixelStorei(GL_PACK_ALIGNMENT, 1);
-		glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+		glReadPixels(0, 0, dw, dh, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+		if (dw != w || dh != h)
+		{
+			vector<unsigned char> device;
+			device.swap(rgba);
+			GUI_AverageToLogical(device, w, h, rgba);
+		}
 		cb(w, h, rgba);
 	}
 }

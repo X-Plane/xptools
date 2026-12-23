@@ -27,6 +27,7 @@
 #include "GUI_DrawUtils.h"
 #include "GUI_Fonts.h"
 #include "GUI_GraphState.h"
+#include "GUI_PixelScale.h"
 #include "GUI_Resources.h"
 #include "WED_EnumSystem.h"
 #include "WED_Colors.h"
@@ -137,14 +138,14 @@ void	WED_Road_Selector::Draw(GUI_GraphState * g)
 	glVertex2i(b[2],b[1]);
 	glEnd();
 	glColor4fv(WED_Color_RGBA(wed_Table_Gridlines));
-	glLineWidth(2);
+	GUI_LineWidth(2);
 	glBegin(GL_LINE_LOOP);
 	glVertex2i(b[0],b[1]);
 	glVertex2i(b[0],b[3]);
 	glVertex2i(b[2],b[3]);
 	glVertex2i(b[2],b[1]);
 	glEnd();
-	glLineWidth(2);
+	GUI_LineWidth(2);
 
 	int tab_top  = b[3] - MARG;
 	int tab_left = b[0] + MARG;

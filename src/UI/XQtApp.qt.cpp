@@ -1,4 +1,5 @@
 #include "XQtApp.qt.h"
+#include "XQtKeys.qt.h"
 
 #include <QApplication>
 #include <QFileOpenEvent>
@@ -130,6 +131,7 @@ void	XQt_Init(int& argc, char ** argv)
 	sApp = new XQtApplication(argc, argv);
 	setlocale(LC_ALL, "C");			// Qt sets the user's; we read and write numbers with C functions
 	QApplication::setQuitOnLastWindowClosed(false);
+	XQtKeyTracker::Get();			// from now on it must see every key press
 
 	MakeSharedContext();
 

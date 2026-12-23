@@ -67,6 +67,7 @@ public:
 
 			void			SetGLContext(void);
 			void			SwapBuffer(void);
+			float			GetPixelScale(void) const { return 1.0f; }		// Device pixels per window unit
 
 #if IBM
 			HDC				GetDC(void);

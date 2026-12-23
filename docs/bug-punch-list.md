@@ -425,6 +425,38 @@ uses `tile = round(R/255 * tiles_x)` (same for G/`tiles_y`; `RUNWAY_TILE` halves
 source 2026-09-25. Priority not set; filed low.
 See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md).
 
+### Runway skid marks in the map come and go at random
+`preview_runway::draw_it` (`src/WEDMap/WED_PreviewLayer.cpp:642`, struct declared at `:568`) tests and uses
+`info.skids` and `info.skid_len`. With `ROWCODE_105` 0, `WED_Runway::Export` never sets them, and
+`AptRunway_t` has no initializers, so they hold whatever is on the stack. The user sees dark skid marks on a
+runway at some times and not at others (export target X-Plane 12.0 or newer, zoomed in).
+Observed 2026-12-23: screenshots of the same fixture differed on the runways between runs and between builds, and no
+longer did once both fields were given fixed values in both. The uninitialised read is confirmed from source.
+Priority not set; filed low.
+See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#preview-rendering).
+
+### Objects without a texture show a stray one in previews
+`draw_obj_at_xyz` (`src/WEDMap/WED_PreviewLayer.cpp:355`) turns texturing on even if the object has no
+texture, and then binds none, so the last bound texture shows on the object. `draw_obj_at_ll` (`:332`), for
+the map, has the same code. If that texture was padded to a power of two, uninitialised memory shows too:
+`LoadTextureFromImage` (`src/Utils/TexUtils.cpp:179`) gets the bigger bitmap from `CreateNewBitmap` (plain
+`malloc`, `src/Utils/BitmapUtils.cpp:333`) and fills only one extra row and column.
+Observed 2026-12-23 in the library preview of `test/mcp/parity_package/art/parity.obj`: grey bars that look
+like part of the GUI art, in some runs with coloured noise. With multisampling forced on, the picture changed
+from run to run; with the padding zeroed, 20 runs gave the same one. That still leaves the stray texture.
+Inferred from source, not seen: the same on the map. Priority not set; filed low.
+See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md#load-path-file--imageinfo--gl).
+
+### Forest previews differ from run to run (test repeatability)
+`WED_ResourceMgr::GetFor` (`src/WEDCore/WED_ResourceMgr.cpp:1457` and `:1471-1474`) picks the species, height,
+position and rotation of the preview trees with `rand()` and no seed of its own. The variation itself looks
+intended: it uses the ranges in the `.for` file, and the result is cached, so a forest keeps its look until WED
+quits. Users will hardly notice. The drawback is for screenshot comparisons: observed 2026-12-23, the library
+preview of a forest differed between two runs of the same build, and no longer did with a fixed seed. Other
+previews do seed (`srand(42)` in `WED_PreviewLayer.cpp:439`, `srand(42*42)` in `WED_FacadePreview.cpp:1050`).
+Not a drawing error; a fixed seed here would be enough. Priority not set; filed low.
+See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#preview-rendering).
+
 ### Unify all earth math on WGS84
 Three models coexist: GISUtils sphere (`EARTH_MEAN_RADIUS` in `Quad_*`, `LonLatDistMeters`,
 `MetersToLLE`), `WED_MapZoomerNew` GRS80, `CreateTranslatorForBounds` ellipsoid (~0.5% N-S

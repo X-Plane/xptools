@@ -48,6 +48,7 @@
 
 #include "WED_TCEDebugLayer.h"
 #include "GUI_GraphState.h"
+#include "GUI_PixelScale.h"
 #include "WED_Globals.h"
 #include "WED_DrawUtils.h"
 #include "WED_MapZoomerNew.h"
@@ -81,7 +82,7 @@ void	WED_TCEDebugLayer::DrawStructure			(bool inCurrent, GUI_GraphState * g)
 			glVertex2(z->LLToPixel(gMeshLines[n].first));
 		}
 		glEnd();
-		glPointSize(5);
+		GUI_PointSize(5);
 		glBegin(GL_POINTS);
 		for(int n = 0; n < gMeshPoints.size(); ++n)
 		{
@@ -90,7 +91,7 @@ void	WED_TCEDebugLayer::DrawStructure			(bool inCurrent, GUI_GraphState * g)
 		}
 		glEnd();
 		
-		glPointSize(1);
+		GUI_PointSize(1);
 
 	#endif
 }

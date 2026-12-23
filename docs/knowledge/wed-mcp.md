@@ -135,7 +135,8 @@ compiled into every build, Release included.
   - It forces a refresh and completes asynchronously on the next draw. A hidden or minimized window never draws,
     so the tool times out.
   - The capture is WED's own GL rendering: native menus, OS dialogs and tooltips aren't in it.
-  - Mac renders at 1×, so framebuffer = points.
+  - Screenshots are always in window points. Where the framebuffer has more pixels, the capture is averaged down, so
+    a one-pixel detail at 2x doesn't show.
 - **Mouse gestures go through `GUI_Window::SynthMouse`**, which calls the real `ClickDown/Drag/Up/Move` with client
   coordinates, so `BeginDefer`/`EndDefer`, mouse capture and tool dispatch behave exactly as for real events.
   - The tool sends **one event per server tick** and holds the job queue until the up.

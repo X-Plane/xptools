@@ -42,6 +42,7 @@
 #include "GUI_GraphState.h"
 #include "GUI_Fonts.h"
 #include "GUI_Messages.h"
+#include "GUI_PixelScale.h"
 #include "GUI_Resources.h"
 #include "WED_Menus.h"
 
@@ -439,8 +440,9 @@ GUI_DragOperation   WED_LibraryPreviewPane::Drop(int x, int y, GUI_DragData * dr
 
 void	WED_LibraryPreviewPane::begin3d(const int *b, double radius_m)
 {
-	int dx = b[2] - b[0];
-	int dy = b[3] - b[1];
+	const int d[4] = { GUI_ToDevice(b[0]), GUI_ToDevice(b[1]), GUI_ToDevice(b[2]), GUI_ToDevice(b[3]) };
+	int dx = d[2] - d[0];
+	int dy = d[3] - d[1];
 
 	double sx = ((dx > dy) ? ((double) dx / (double) dy) : 1.0) * 0.5;
 	double sy = ((dx > dy) ? 1.0 : ((double) dy / (double) dx)) * 0.5;
@@ -480,7 +482,7 @@ void	WED_LibraryPreviewPane::begin3d(const int *b, double radius_m)
 			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, mFBO); CHECK_GL_ERR // copy the background - since we dont use any
 			                                                           // blend mode when Bliting buffer back at the end
 			glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-			glBlitFramebuffer(b[0], b[1], b[2], b[3], 0, 0, dx, dy, GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+			glBlitFramebuffer(d[0], d[1], d[2], d[3], 0, 0, dx, dy, GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT, GL_NEAREST);
 			int glerr = glGetError();
 			if(glerr != GL_NONE)//TODO:mroe: seen GL_INVALID_OPERATION Error due format mismatch of GL_DEPTH_BUFFER_BIT size , cancel MSAA at this point for now
 			{
@@ -506,12 +508,12 @@ void	WED_LibraryPreviewPane::begin3d(const int *b, double radius_m)
 			glDeleteRenderbuffers(1, &mColBuf);
 			glDeleteRenderbuffers(1, &mDepthBuf);
 			mMSAA = 0;
-			glViewport(b[0], b[1], dx, dy);
+			GUI_Viewport(b[0], b[1], b[2], b[3]);
 		}
     }
     else
 #endif
-        glViewport(b[0], b[1], dx, dy);
+        GUI_Viewport(b[0], b[1], b[2], b[3]);
 
 	glMatrixMode(GL_PROJECTION);
 	glPushMatrix();
@@ -545,9 +547,8 @@ void	WED_LibraryPreviewPane::end3d(const int *b)
 		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);      CHECK_GL_ERR
 		glBindFramebuffer(GL_READ_FRAMEBUFFER, mFBO);   CHECK_GL_ERR
 		glDrawBuffer(GL_BACK);                          CHECK_GL_ERR
-		int dx = b[2] - b[0];
-		int dy = b[3] - b[1];
-		glBlitFramebuffer(0, 0, dx, dy, b[0], b[1], b[2], b[3], GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT, GL_NEAREST);  CHECK_GL_ERR
+		const int d[4] = { GUI_ToDevice(b[0]), GUI_ToDevice(b[1]), GUI_ToDevice(b[2]), GUI_ToDevice(b[3]) };
+		glBlitFramebuffer(0, 0, d[2] - d[0], d[3] - d[1], d[0], d[1], d[2], d[3], GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT, GL_NEAREST);  CHECK_GL_ERR
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);  			CHECK_GL_ERR
 		glDeleteFramebuffers(1, &mFBO);
 		glDeleteRenderbuffers(1, &mColBuf);
@@ -614,7 +615,7 @@ void	WED_LibraryPreviewPane::DrawOneItem(int type, const string& res, int b[4], 
 					{
 						g->SetState(false,1,false,!pol->kill_alpha,!pol->kill_alpha,false,false);
 						g->BindTex(tex_id,0);
-						glScissor(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+						GUI_Scissor(b[0], b[1], b[2], b[3]);
 
 						float tex_aspect = (float(pol->proj_s)) / (float(pol->proj_t));
 						float Ds = tex_aspect > 1.0 ? 1.0              : tex_aspect;
