@@ -456,6 +456,7 @@ private Q_SLOTS:
 			Loop(20);
 			freed = host.isNull();
 		};
+		QVERIFY(QTest::qWaitForWindowExposed(host->windowHandle(), 20000));		// or Qt draws nothing now
 		host->content->update();
 		Expose(host);
 		QVERIFY(drawn);
