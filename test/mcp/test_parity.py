@@ -386,6 +386,8 @@ def main():
         call("close_document", if_dirty="discard")
         if not quit(proc):
             r.problem("WED did not quit")
+        elif proc.returncode:
+            r.problem("WED exited with code %d" % proc.returncode)
         # No document any more, but there may have been dialogs.
         r.steps.append({"name": "close and quit", "mouse": False, "selection": [], "undo": [], "removed": [], "changed": {},
                         "alerts": r.alerts(wed_mcp.alerts)})
@@ -394,7 +396,7 @@ def main():
         check_private(r, scratch)
         r.write_steps(header)
     finally:
-        if proc.poll():
+        if proc.poll() and sys.exc_info()[0]:
             print("PROBLEM: WED died with exit code %d after step %d" % (proc.returncode, len(r.steps)))
         if proc.poll() is None:
             proc.kill()
