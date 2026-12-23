@@ -428,7 +428,7 @@ GUI_Application(int& argc, char ** argv);	// the only constructor when TOOLKIT_Q
 
 `GUI_Menu` is an `XMenuModel *` when `TOOLKIT_QT`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```cpp
 void shortcutWorksBeforeMenuOpened();
@@ -443,14 +443,14 @@ void popupReturnsIndex();             // pick, click-away and Escape: index, -1,
 void noAutomaticMacRoles();           // macOS: "Options..." and "About Foo" stay where they are
 ```
 
-- [ ] **Step 2: Implement the menus.**
+- [x] **Step 2: Implement the menus.**
   - Actions stay **enabled while their menu is closed**; `aboutToShow` applies the real state and `aboutToHide` enables them again. A disabled `QAction` would swallow its shortcut.
   - One function handles both picks and shortcuts: `if (MenuQuery(cmd, name, check)) MenuPicked(cmd);`
   - A refused shortcut is swallowed, as on Windows. Exception: if its key is an arrow, pass it to `KeyPressed`, because the 3D preview uses Ctrl+Up and Ctrl+Down to move slowly.
   - Every action gets `NoRole`, except `gui_About`, `gui_Prefs` and `gui_Quit` on macOS.
-- [ ] **Step 3: Implement `GUI_Window`'s side.** `MenuQuery` calls `DispatchCanHandleCommand` and `MenuPicked` calls `DispatchHandleCommand`, both **on this window**. Normal windows show a bar. Modal and popup windows get `visible=false` on Windows and Linux, and a real bar on macOS.
-- [ ] **Step 4: Implement `GUI_Application`.** `Run`, `Quit` and `~GUI_Application` use Task 4's functions. `try_quit` runs `CanQuit()`, then `Quit()`, and waits while `XWin::IsBusy()`. `RebuildMenu` updates the bars of all open windows.
-- [ ] **Step 5: Run the tests** (expected: PASS). Commit `Qt backend: menus and application`.
+- [x] **Step 3: Implement `GUI_Window`'s side.** `MenuQuery` calls `DispatchCanHandleCommand` and `MenuPicked` calls `DispatchHandleCommand`, both **on this window**. Normal windows show a bar. Modal and popup windows get `visible=false` on Windows and Linux, and a real bar on macOS.
+- [x] **Step 4: Implement `GUI_Application`.** `Run`, `Quit` and `~GUI_Application` use Task 4's functions. `try_quit` runs `CanQuit()`, then `Quit()`, and waits while `XWin::IsBusy()`. `RebuildMenu` updates the bars of all open windows.
+- [x] **Step 5: Run the tests** (expected: PASS). Commit `Qt backend: menus and application`.
 
 ### Task 10: GUI_Window, timers, clipboard and drags
 

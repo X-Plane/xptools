@@ -46,6 +46,10 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: true
+      # conan-center's Qt is built with the macOS 26 SDK and doesn't link with the image's default, 15.5.
+      - name: Use Xcode 26
+        if: matrix.toolkit == 'qt' && runner.os == 'macOS'
+        run: echo "DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer" >> "$GITHUB_ENV"
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -145,6 +149,12 @@ jobs:
           objdump -T "$BUILD_DIR/QtProbe" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1 | tee results/glibc.txt
           if grep -E 'libQt6|not found|\.conan' results/ldd.txt; then exit 1; fi
           if readelf -d "$BUILD_DIR/QtProbe" | grep -E 'RUNPATH|RPATH'; then exit 1; fi
+      - name: Build the tools and tests on macOS
+        id: mac_build
+        if: matrix.toolkit == 'qt' && runner.os == 'macOS'
+        run: |
+          .github/scripts/logged.sh "build" cmake --build "$BUILD_DIR" --config Release --parallel \
+            --target ObjView XGrinder DDSTool DSFTool XWinQtTest
       - name: Run QtProbe on macOS
         if: matrix.toolkit == 'qt' && runner.os == 'macOS'
         run: |
@@ -162,8 +172,59 @@ jobs:
             if [[ -n "$newest" && "$(printf '%s\n' "$newest" 14.4 | sort -V | tail -1)" != "14.4" ]]; then
               echo "::error::$f needs macOS $newest"; bad=1
             fi
-          done < <(echo "$BUILD_DIR/QtProbe"; find .conan-home/p \( -name '*.a' -o -name '*.dylib' \))
+          done < <(printf '%s\n' "$BUILD_DIR"/{QtProbe,DDSTool,DSFTool,XWinQtTest,{ObjView,XGrinder}.app/Contents/MacOS/*}; find .conan-home/p \( -name '*.a' -o -name '*.dylib' \))
           exit $bad
+      # Zipped with ditto, because upload-artifact drops symlinks and execute permissions
+      - name: Pack ObjView and XGrinder for macOS
+        id: mac_pack
+        if: ${{ !cancelled() && steps.mac_build.outcome == 'success' }}
+        run: |
+          mkdir -p dist/XGrinder/tools
+          mv "$BUILD_DIR"/{DDSTool,DSFTool} dist/XGrinder/tools/
+          mv "$BUILD_DIR/XGrinder.app" dist/XGrinder/
+          mv "$BUILD_DIR/ObjView.app" dist/
+          for f in dist/XGrinder/tools/* dist/XGrinder/XGrinder.app dist/ObjView.app; do
+            codesign --force --sign - "$f"
+            codesign --verify --strict --verbose "$f"
+          done
+          ditto -c -k --norsrc --noextattr --keepParent dist/XGrinder dist/XGrinder.zip
+          ditto -c -k --norsrc --noextattr --keepParent dist/ObjView.app dist/ObjView.zip
+      - name: Upload ObjView and XGrinder for macOS
+        if: ${{ !cancelled() && steps.mac_pack.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qt-macos-tools
+          if-no-files-found: error
+          path: dist/*.zip
+      - name: Run XWinQtTest on macOS
+        if: ${{ !cancelled() && steps.mac_build.outcome == 'success' }}
+        timeout-minutes: 10
+        env:
+          XWINQT_EXPECT_PLATFORM: cocoa
+        run: |
+          mkdir -p results
+          .github/scripts/logged.sh "XWinQtTest" ctest --test-dir "$BUILD_DIR" -C Release -R '^XWinQtTest$' \
+            --no-tests=error -V | tee results/xwinqttest-macos.txt
+      # Task 12 makes WED link. Then remove continue-on-error and the "not yet" from the name.
+      - name: Build and pack WED for macOS (not yet expected to link)
+        id: mac_wed
+        if: ${{ !cancelled() && steps.mac_build.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          mkdir -p dist
+          .github/scripts/logged.sh "WED, not yet expected to link" \
+            cmake --build "$BUILD_DIR" --config Release --parallel --target WED || { rm -rf "$BUILD_DIR/WED.app"; exit 1; }
+          mv "$BUILD_DIR/WED.app" dist/
+          codesign --force --sign - dist/WED.app
+          codesign --verify --strict --verbose dist/WED.app
+          ditto -c -k --norsrc --noextattr --keepParent dist/WED.app dist/WED.zip
+      - name: Upload WED for macOS
+        if: ${{ !cancelled() && steps.mac_wed.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qt-macos-WED
+          if-no-files-found: error
+          path: dist/WED.zip
       # The runner has no GPU driver, only Microsoft's OpenGL 1.1. Mesa's software driver goes next to the program.
       - name: Run QtProbe on Windows
         if: matrix.toolkit == 'qt' && runner.os == 'Windows'

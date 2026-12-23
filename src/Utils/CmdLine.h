@@ -13,7 +13,7 @@
  */
 class CmdLine {
 public:
-#if LIN || APL
+#if LIN || APL || TOOLKIT_QT
 	CmdLine(int argc, char const * const * argv);
 #else // Windows gets all its args as a single string
 	CmdLine(const char * arg);

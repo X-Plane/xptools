@@ -75,7 +75,7 @@ public:
 		fbo.Read();
 		glClearColor(0, 0, 1, 1);
 		glClear(GL_COLOR_BUFFER_BIT);
-		if (on_draw) on_draw();
+		if (auto f = on_draw) f();
 		if (GLenum e = glGetError()) error = e;
 	}
 	void	Timer(void) override						{ }

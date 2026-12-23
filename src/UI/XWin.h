@@ -28,6 +28,7 @@
 #if TOOLKIT_QT
 typedef void * xmenu;
 struct XWinQtImpl;			// XWin.qt.h. No Qt headers here: their macros and names must stay out of the rest of WED.
+struct XMenuModel;			// XMenuModel.h
 
 struct XDragItem { string mime; vector<char> data; };		// the same thing in another format per item
 
@@ -200,6 +201,18 @@ public:
 			bool			HasKnownPosition(void) const;	// false on Wayland: GetWindowLoc means nothing there
 			void			SetCursorShape(int cursor);		// gui_Cursor_*
 			void			PaintText(XContext ctx, int w, int h, const char * utf8);	// from Update; fills the area first
+
+			// Replaces the menus of this window. The models are copied. The content keeps its size; the window grows if needed.
+			// visible = false gives the window only the shortcuts.
+			void			SetMenuBarModel(const vector<XMenuModel *>& menus, bool visible);
+
+			// Runs a popup menu at (x, y) and returns the index of the item, or -1 if it was dismissed. current is the item to
+			// put under (x, y), on the Mac only; -1 for none. As after any callback, check that this window still exists.
+			int				TrackPopupModel(const XMenuModel& menu, int x, int y, int current);
+
+	// For the menus of SetMenuBarModel. Is this command allowed? ioName is empty; if it still is, the label doesn't change.
+	virtual bool			MenuQuery(int cmd, string& ioName, int& ioCheck) { return false; }
+	virtual void			MenuPicked(int cmd) { }			// only right after MenuQuery allowed it
 
 	// Asked when the mouse rests. Return 1 to show msg until the mouse leaves bounds (left, top, right, bottom).
 	virtual int				CalcHelpTip(int x, int y, int bounds[4], string& msg) { return 0; }
