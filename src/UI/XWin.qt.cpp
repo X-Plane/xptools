@@ -63,7 +63,8 @@ XWinQtBusy::~XWinQtBusy(void)
 	--sBusy;
 	SchedulePending();
 	// If an outer loop was told to end while an inner one was handling events, the inner one took the wake-up, and the outer
-	// one would sleep on. Seen on X11 and the Mac. Waking it for nothing does no harm.
+	// one would sleep on. Seen on X11 and the Mac. Waking a loop of Qt for nothing does no harm, but on the Mac this also ends
+	// a native panel, as if cancelled. See the rule in XWin.qt.h.
 	if (sBusy) QAbstractEventDispatcher::instance()->interrupt();
 }
 
@@ -126,9 +127,12 @@ static BOOL	AcceptsFirstMouse(id view, SEL sel, id event)
 
 static void	ReplaceFirstMouse(void)
 {
-	if (sQtFirstMouse) return;
+	static bool tried = false;
+	if (tried) return;
+	tried = true;
 	Method m = class_getInstanceMethod(objc_getClass("QNSView"), sel_registerName("acceptsFirstMouse:"));
-	if (m) sQtFirstMouse = (BOOL (*)(id, SEL, id)) method_setImplementation(m, (IMP) AcceptsFirstMouse);
+	if (m)	sQtFirstMouse = (BOOL (*)(id, SEL, id)) method_setImplementation(m, (IMP) AcceptsFirstMouse);
+	else	LOG_MSG("E/Qt QNSView has no acceptsFirstMouse: any more, clicks in inactive windows will not be ignored\n");
 }
 #endif
 
@@ -581,7 +585,11 @@ void	XWinQtImpl::FileDrag(QEvent * e)
 	XWinQtKeep keep(this);
 	if (e->type() == QEvent::DragLeave)
 	{
-		if (file_drops) owner->DragLeave();
+		if (drag_inside)
+		{
+			drag_inside = false;
+			owner->DragLeave();
+		}
 		return;
 	}
 
@@ -601,6 +609,7 @@ void	XWinQtImpl::FileDrag(QEvent * e)
 	QPoint where = PixelAt(d->position());
 	mouse[0] = where.x();
 	mouse[1] = where.y();
+	drag_inside = e->type() != QEvent::Drop;
 	switch(e->type()) {
 	case QEvent::DragEnter:	owner->DragEnter(mouse[0], mouse[1]);				break;
 	case QEvent::DragMove:	owner->DragOver(mouse[0], mouse[1]);				break;
@@ -739,6 +748,11 @@ void	XWin::UpdateNow(void)
 	XWinQtKeep keep(im);
 	if (!im->isVisible() || im->isMinimized()) return;
 	bool was_busy = IsBusy();
+	// If XQt_Quit was called in here, our processEvents() took the wake-up of the main loop. (Not in a loop yet: nothing to wake.)
+	struct StWake {
+		bool on;
+		~StWake() { if (on && QThread::currentThread()->loopLevel() > 0) QAbstractEventDispatcher::instance()->interrupt(); }
+	} wake = { !was_busy };
 	XWinQtBusy busy;
 
 	// A new window can't be drawn before the system has put it on the screen. Don't wait forever for that.

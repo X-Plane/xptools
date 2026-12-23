@@ -861,6 +861,36 @@ private Q_SLOTS:
 		}
 	}
 
+	void quitInsideUpdateNow_data()
+	{
+		QTest::addColumn<bool>("deleted");
+		QTest::newRow("window stays") << false;
+		QTest::newRow("window deleted") << true;
+	}
+	void quitInsideUpdateNow()
+	{
+		QFETCH(bool, deleted);
+		TestWin * w = new TestWin;
+		QVERIFY(w->Open());
+		QTest::qWait(300);					// nothing must happen but what follows
+		QElapsedTimer t;
+		QTimer::singleShot(0, sTimers, [&]
+		{
+			QMetaObject::invokeMethod(qApp, [&]
+			{
+				t.start();
+				if (deleted) delete w;
+				XQt_Quit();
+			}, Qt::QueuedConnection);
+			w->mImpl->exposed = false;		// so that UpdateNow checks its window after handling the events
+			w->UpdateNow();
+		});
+		XQt_Run();
+		qint64 took = t.elapsed();
+		if (!deleted) delete w;
+		QVERIFY2(took < 100, qPrintable(QString::number(took) + " ms"));
+	}
+
 	void closeDuringClosedIgnored_data()
 	{
 		QTest::addColumn<bool>("pending");
@@ -1307,6 +1337,18 @@ private Q_SLOTS:
 			QDragEnterEvent enter(QPointF(kSpot), Qt::CopyAction, &text, Qt::LeftButton, Qt::NoModifier);
 			QCoreApplication::sendEvent(w.mImpl->content, &enter);
 			QVERIFY(!enter.isAccepted());
+
+			w.log.clear();
+			QDragLeaveEvent leave;
+			QCoreApplication::sendEvent(w.mImpl->content, &leave);		// Qt sends it all the same
+			COMPARE_LOG(w.log, {});
+			QMimeData data;
+			data.setUrls({ QUrl::fromLocalFile(path) });
+			QDragEnterEvent again(QPointF(kSpot), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+			QCoreApplication::sendEvent(w.mImpl->content, &again);
+			QCoreApplication::sendEvent(w.mImpl->content, &leave);
+			QCoreApplication::sendEvent(w.mImpl->content, &leave);
+			COMPARE_LOG(w.log, { "drag enter", "drag leave" });
 		}
 		TestWin no_files(kStyle, 0);
 		QVERIFY(no_files.Open());

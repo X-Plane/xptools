@@ -26,6 +26,8 @@ struct XWinQtLast { ~XWinQtLast(void) { XQt_MakeSharedCurrent(); } };
 // - If a nested loop may have taken the release of the mouse button, call LoseGrab() after it, or LoseAnyGrab() if the loop
 //   doesn't belong to a window (alerts, file pickers, native dialogs).
 // - While XWin::IsBusy(), delete no XWin or pane from a timer: XWinQtKeep protects only this object, not theirs.
+// - No XWinQtBusy from a timer while a native panel is open, so no UpdateNow() either: its end wakes the outer loops, and on the
+//   Mac that ends the panel as if cancelled.
 // - Other top-level Qt objects, such as menus without a parent and dialogs, must be gone before XQt_Shutdown().
 // - After XQt_Shutdown() mImpl is null. Destructors of XWin's subclasses must check it before they use it.
 //
@@ -82,6 +84,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	bool			fake_up = false;			// the release will not come, but a callback is still running
 	bool			close_pending = false;		// close as soon as nothing is busy
 	bool			in_closed = false;			// inside Closed
+	bool			drag_inside = false;		// the XWin was told that a drag has entered, and not yet that it left or dropped
 	QEventLoop *	drag_click = nullptr;		// TrackDragClick waits in it
 	QPoint			drag_start;
 
