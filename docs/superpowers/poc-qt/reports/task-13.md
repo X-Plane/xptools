@@ -57,10 +57,10 @@ Noticed, the same natively, not changed: a dropped texture shows only at the nex
 
 ## To check by hand
 
-1. **Mac:** start `build_qt/ObjView.app`. Drag an `.obj` from the Finder onto the window, then one onto the Dock icon. Rotate with the
-   right button, pan with the left, zoom with wheel and trackpad. Press each of `f n l c a` twice: on, then off again. Quit with Cmd+Q.
+1. **Mac:** start `build_qt/ObjView.app`. Drag an `.obj` from the Finder onto the window. (Its plist names no document types, as
+   before, so the Dock icon probably takes none.) Rotate with the right button, pan with the left, zoom with wheel and trackpad. Press each of `f n l c a` twice: on, then off again. Quit with Cmd+Q.
 2. **Mac:** put `XGrinder.app` next to a folder `tools` with `DDSTool` in it and start it from the Terminal in a scratch folder, as it
-   writes `log.txt` there. Click through both menus; drag a PNG onto the window. Quit from the Dock.
+   writes `log.txt` there. Click through both menus; drag a PNG onto the window and onto the Dock icon. Quit from the Dock.
 3. **Windows and Linux:** build both with Qt, then the same, and `ObjView "a folder/ü.obj"`.
 
 ## For other tasks
