@@ -237,6 +237,9 @@ bool	XWinQtImpl::event(QEvent * e)
 	case QEvent::ActivationChange:
 		SendActive();
 		break;
+	case QEvent::Resize:				// the layout has resized the content by now
+		if (ready) SendSize();
+		break;
 	case QEvent::WindowDeactivate:		// not in a normal drag, wherever the mouse goes: tried on Wayland and X11
 	case QEvent::WindowBlocked:			// by a modal window
 	case QEvent::Hide:
@@ -425,7 +428,9 @@ bool	XWinQtImpl::ContentEvent(QEvent * e)
 	{
 		size[0] = content->width();
 		size[1] = content->height();
-		if (ready) SendSize();
+		// Not now: we are inside Qt's layout code, which breaks if Resized runs a nested event loop. If the window itself was
+		// resized, event() sends it in a moment. This is for the other cases, such as a menu bar that appears.
+		QMetaObject::invokeMethod(this, [this] { if (ready) SendSize(); }, Qt::QueuedConnection);
 		return false;
 	}
 

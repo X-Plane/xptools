@@ -205,6 +205,17 @@ private Q_SLOTS:
 		QCOMPARE(w.mImpl->content->size(), QSize(450, 320));
 	}
 
+	void contentResizedOnItsOwn()			// a menu bar appears, say
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		QWidget * bar = new QWidget;
+		bar->setFixedHeight(20);
+		w.mImpl->setMenuWidget(bar);
+		QTRY_VERIFY(!w.sys.filter("resized").isEmpty());
+		COMPARE_LOG(w.sys.filter("resized"), { "resized 400 280" });
+	}
+
 	void hiddenWindow()
 	{
 		TestWin w(xwin_style_resizable);

@@ -325,8 +325,8 @@ popup and drag-and-drop set fakeUp; TrackDragClick sets it only when it returns 
 Every other press, release or move is swallowed. `IsBusy()` is true while any `XWin` is not idle or a nested loop runs. If the grab is lost while active, finish with the last position.
 
 - [x] **Step 5: Implement the rest**: cursors, tooltips (`CalcHelpTip`, shown until the mouse leaves the returned bounds), `SetFilePath` (`setWindowFilePath`, `setWindowModified`), `GetDesktop` (union of all screens), fullscreen style as maximised, and `Timer` through a `QTimer` that also fires during drags.
-- [ ] **Step 6: Run the tests** on Wayland and X11. Expected: PASS, also in an AddressSanitizer build.
-- [ ] **Step 7: Commit** `Qt backend: XWin windows and input`.
+- [x] **Step 6: Run the tests** on Wayland and X11. Expected: PASS, also in an AddressSanitizer build.
+- [x] **Step 7: Commit** `Qt backend: XWin windows and input`.
 
 ### Task 7: XWinGL on Qt
 
