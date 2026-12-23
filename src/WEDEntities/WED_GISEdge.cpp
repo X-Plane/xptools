@@ -618,7 +618,7 @@ void	 WED_GISEdge::RebuildCache(int flags) const
 
 	if (flags & cache_Spatial)
 	{
-		int m = GetNumPoints();
+		int m = CountChildren();
 		for (int mm = 0; mm < m; ++mm)
 		{
 			Bbox2 temp;
