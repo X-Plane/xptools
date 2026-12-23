@@ -25,6 +25,11 @@ int				XQt_MapModifiers(Qt::KeyboardModifiers m);
 // result is already in here.
 int				XQt_LiveModifiers(void);
 
+#if !IBM
+// Qt's key for what this key types without Shift in the current keyboard layout. A test can put another layout here.
+extern int		(* gXQt_UnshiftedKey)(const QKeyEvent& e);
+#endif
+
 // Knows which keys are down. It watches the events of the whole application, because a release can go to another
 // widget than the press, and because a press that triggers a shortcut arrives only as a ShortcutOverride.
 // XQt_Init makes it, so that it sees every press. It never holds back an event.
@@ -33,20 +38,23 @@ public:
 	static XQtKeyTracker&	Get();					// needs the QApplication, which owns it
 
 	bool	IsDown(int vk) const;					// GUI_VK_*
-	int		CorrectModifiers(int system);			// for XQt_LiveModifiers
 
 protected:
 	bool	eventFilter(QObject * o, QEvent * e) override;
 
 private:
+	friend int XQt_LiveModifiers(void);
+
 	XQtKeyTracker(QObject * parent);
 	void	KeyEvent(const QKeyEvent& e);
 	void	ModifierEvent(const QKeyEvent& e, quint64 key);
+	int		CorrectModifiers(int system);
 
 	// By physical key, not by GUI_VK: Shift can change what a key means before it is released, and the two Enter
 	// keys share a GUI_VK.
 	std::map<quint64, int>	mDown;
 	std::map<quint64, int>	mModsDown;				// the same for modifiers, with their gui_*Flag
+	quint64					mReleased = 0;			// the last key that went up, until any key goes down
 
 	// Modifiers that just changed, until the system reports a change or some time has passed
 	int				mNewMask = 0, mNewFlags = 0;

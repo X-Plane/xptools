@@ -34,9 +34,10 @@ Asked for by Task 6. Seen on Windows with real key input, inside `KeyPress` and 
 - Windows would not need a correction. For Wayland, where the compositor sends the modifiers after the key, the tracker applies
   the event itself until the system reports a change, for at most one second, or until the app is deactivated. So a lost
   release leaves nothing stuck.
-- Both Shift keys: releasing one keeps Shift if the tracker saw both presses. Windows with Qt reports only the first press and the
-  last release, which also comes out right. The same for Command and Control on the Mac.
-- Left over: a Shift that was already held when the app became active, and the other Shift pressed and released. Shift can then count as
+- Both Shift keys: releasing one keeps Shift if the tracker saw both presses. This was wrong for real keys until fix round 1
+  (below): Shift then counted as up for about a second. The same for both Controls, and for Command and Control on the Mac.
+  On Windows Qt does not report the second press, so there the system's answer counts.
+- Left over on Linux and the Mac: a Shift that was already held when the app became active, and the other Shift pressed and released. Shift can then count as
   up for up to a second.
 
 ## Compared with the native code
@@ -87,8 +88,8 @@ Broken on purpose in 24 ways, one at a time; at least one test failed each time.
 ## For `decisions.md`
 
 - **What is a key's `GUI_VK_*` on other keyboard layouts?** Options: Qt's key only; place only (as the native Mac); the layout's
-  key, and the place where Shift hides it. Choice: the last for Mac and Linux, the VK on Windows. Reverse: `VKForTypingKey` in
-  `XQtKeys.qt.cpp`.
+  key, and the place where that gives nothing. Choice: the last for Mac and Linux, the VK on Windows. Reverse: `VKForTypingKey`
+  in `XQtKeys.qt.cpp`. (Fix round 1: the layout's key *without Shift*; before, Shift meant going by place.)
 - **Home and End:** characters 1 and 4, or change `GUI_TextField`? Choice: the characters, as shared code stays as it is.
   Reverse: two lines in `XQt_MapKey`.
 
@@ -99,3 +100,44 @@ Broken on purpose in 24 ways, one at a time; at least one test failed each time.
     needs a window that gets active.
   - macOS: Control and Command (`liveModifiersWithControlAndCommand` has never run), and the key-up while Command is held.
 - Dead keys of the current keyboard layout are left out of `windowsKeys`, because Qt reports them only with the next key.
+
+## Fix round 1
+
+After a review on Linux with real keys.
+
+1. **A release arrives several times**, at the window, the widget and its parents. The second arrival looked like a release with
+   other codes and cleared every key with the same `GUI_VK_*` or modifier. The tracker now remembers the last released key until
+   any key goes down. Failing first, with events that go through a parent: `trackerTwoKeysWithOneCode` and
+   `liveModifiersWithBothShifts`. A release that really has other codes still clears the key (`trackerReleaseWithOtherCodes`).
+   - **Side effect on Windows, solved:** the wrong clearing hid that Qt reports only one of two releases there when two keys share a
+     VK (Return and keypad Enter, both Ups). One would have stayed down. So on Windows the tracker goes by VK: releasing one of the
+     two counts as up, which is also what `GetKeyState` says (seen with real input). For modifiers with a native code, the system's
+     answer counts there.
+2. **Home and End in form windows** (Gateway upload). `GUI_FormWindow` hands them to the text field by VK, with a space as the
+   character, which the field replaces. Characters 1 and 4 stay refused. Only with `TOOLKIT_QT`; native code is unchanged.
+   The form file was compiled for Qt, but nobody has pressed the keys in a form yet: that is the `[WED]` test of Task 12.
+3. **Shift on other keyboard layouts.** With Shift the place of the key decided, so French Shift+`,` was M. Now Linux and the Mac ask Qt
+   for the key without Shift, and use the place only if that is no ASCII key. The tests put a layout in by hand
+   (`otherLayouts`), so they check our rule and not Qt's answer.
+   - It needs **a private Qt header**, `private/qkeymapper_p.h`, as Qt has no public way. No new library: the code is in `Qt6::Gui`.
+     `cmake/Qt.cmake` adds the include folders. They must be checked again when Qt is updated.
+4. **Small:** the whole Linux table is tested (`positionsOnLinux`), and `CorrectModifiers` is private.
+
+**Native file dialog while a key is held (for Task 11), Windows:** nothing to do. Seen with real input, with `QFileDialog` and
+`GetOpenFileName`: the app becomes inactive when the dialog opens, although it is our own process, and the tracker is cleared. The key-up goes
+to the dialog, and the key is up afterwards. macOS is still open.
+
+**Results:** Release and Debug on Windows with `XWINQT_EXPECT_PLATFORM=windows`: `KeyTests` 120 passed, all five classes without
+failures or skips. 12 deliberate breakages of the changed tracker code were each caught. The Linux and Mac branches were compiled on
+Windows by switching the `#if`s: all their layout and place rows passed, and with the old Shift rule the French `,` `;` and the Dvorak
+`,` `.` failed. The remaining failures in those builds are tests that need Windows' or the Mac's own codes. Native WED Release
+builds; it was not run.
+
+**Extras, in their own commit:** the `helpTip` test waits for the tooltip, which Windows fades in, and `GUI_ToDevice` has an explicit
+cast to `int`.
+
+**Still to check:** Linux, real keys on Wayland and X11: French and Dvorak `,` `.` `;` with and without Shift, both Shifts, Return with
+keypad Enter, and that it compiles with the private header. Mac: the same, and that a held key is up after a file panel.
+
+**For `decisions.md`:** *Home and End in form windows.* Options: allow characters 1 and 4, or pass the keys by VK. Choice: by VK, as
+Ctrl+A and Ctrl+D can produce those characters. Reverse: the `TOOLKIT_QT` block in `GUI_FormWindow::HandleKeyPress`.

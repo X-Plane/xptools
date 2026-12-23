@@ -382,5 +382,14 @@ int			GUI_FormWindow::HandleKeyPress(uint32_t inKey, int inVK, GUI_KeyFlags inFl
 		idx = idx % mFocusRing.size();
 		mFocusRing[idx]->TakeFocus();
 	}
+#if TOOLKIT_QT
+	// On Qt, Home and End have the characters 1 and 4. The fields refuse those, as Ctrl+A and Ctrl+D make them too on
+	// some platforms. So the key ends up here: give it back with a character that they take. They go by the VK.
+	if(inVK == GUI_VK_HOME || inVK == GUI_VK_END)
+	{
+		if(GUI_TextField * text = dynamic_cast<GUI_TextField *>(this->GetFocusForCommander()))
+			return text->HandleKeyPress(' ', inVK, inFlags);
+	}
+#endif
 	return 0;
 }

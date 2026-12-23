@@ -58,3 +58,4 @@
 2026-12-23 | update | gui-framework.md: Qt keyboard (XQtKeys): Shift and Qt keys, physical keys in the tracker, live modifiers, characters of Home and End
 2026-12-23 | update | Punch list: random skid marks on runways, stray texture on untextured objects, forest previews that differ per run → wed-map-and-tce.md, bitmap-texture-and-ddstool.md
 2026-12-23 | update | gui-framework.md: Qt menus (XMenuModel, XQtMenus): items are disabled only while their menu is open, shortcuts by key on Windows, ambiguous shortcuts
+2026-12-23 | update | gui-framework.md: Qt keyboard: releases arrive several times, keys that share a VK on Windows, the layout's key without Shift, Home and End in form windows
