@@ -34,8 +34,8 @@
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
 #include <FL/fl_draw.H>
-#include <stdarg.h>
 #endif
+#include <stdarg.h>
 
 class	XGrinderWin;
 
