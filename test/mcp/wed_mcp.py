@@ -1,5 +1,5 @@
 """Minimal client for WED's MCP server (see docs/knowledge/wed-mcp.md). Standard library only."""
-import json, os, subprocess, sys, tempfile, time, urllib.request
+import json, os, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 
 URL = os.environ.get("WED_MCP_URL", "http://127.0.0.1:8087/mcp")
 
@@ -27,12 +27,14 @@ def call(tool, **args):
     return data
 
 def launch(wed):
-    """Start WED with MCP against a throwaway X-Plane folder and prefs file.  Returns (process, scratch folder)."""
+    """Start WED with MCP, on the port in URL, against a throwaway X-Plane folder and prefs file.
+    Returns (process, scratch folder)."""
+    port = urllib.parse.urlsplit(URL).port
     scratch = tempfile.mkdtemp(prefix="wed_mcp_")
     xp = os.path.join(scratch, "xp")
     os.makedirs(os.path.join(xp, "Custom Scenery"))
     os.makedirs(os.path.join(xp, "Resources", "default scenery"))
-    proc = subprocess.Popen([wed, "--mcp", "--prefs=" + os.path.join(scratch, "test.prefs"), "--xsystem=" + xp],
+    proc = subprocess.Popen([wed, "--mcp", "--mcp_port=%d" % port, "--prefs=" + os.path.join(scratch, "test.prefs"), "--xsystem=" + xp],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(60):
         try:
@@ -40,7 +42,7 @@ def launch(wed):
             return proc, scratch
         except Exception:
             if proc.poll() is not None:
-                sys.exit("WED exited during startup (port 8087 in use?)")
+                sys.exit("WED exited during startup (port %d in use?)" % port)
             time.sleep(0.5)
     proc.kill()
     sys.exit("WED's MCP server never answered")
