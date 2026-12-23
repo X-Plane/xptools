@@ -181,7 +181,7 @@ scissor box, so they don't have the fault. Captures use `GUI_ToDevice` edges, li
 ### Task 5 and 6 tests on macOS
 
 Observed, not fixed, as the files belong to those tasks. `XWINQT_EXPECT_PLATFORM=cocoa`, `QT_SCALE_FACTOR` 1, 1.5 and 2: AppTests 17,
-KeyTests 103, MenuTests 32 and PixelScaleTests 26 all pass, none skipped.
+KeyTests 115, MenuTests 32 and PixelScaleTests 26 all pass, none skipped.
 
 `XWinTests` doesn't get through on macOS. Each of its 92 tests was run in its own process:
 
