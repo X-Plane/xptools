@@ -51,6 +51,7 @@
 #include "WED_Globals.h"
 #include "WED_ResourceMgr.h"
 #include "WED_PreviewLayer.h"
+#include "XWinGL.h"
 #include "WED_Messages.h"
 
 #include "XObjDefs.h"
@@ -99,8 +100,11 @@ WED_LibraryPreviewPane::WED_LibraryPreviewPane(GUI_Commander * cmdr, WED_Resourc
 		mInfoButton->AddListener(this);
 		mInfoButton->Hide();
 
+#if TOOLKIT_QT
+		if(XWinGL * win = dynamic_cast<XWinGL *>(cmdr)) win->SetGLContext();
+#endif
 		mMSAA = 1;
-		GLint tmp;
+		GLint tmp = 0;
 		glGetIntegerv(GL_SAMPLES, &tmp);
 		if(tmp > 1)
 		{
@@ -109,7 +113,7 @@ WED_LibraryPreviewPane::WED_LibraryPreviewPane(GUI_Commander * cmdr, WED_Resourc
 		}
 #if APL
 		const char * ext_str = (const char *)glGetString(GL_EXTENSIONS);
-		if(strstr(ext_str, "GL_ARB_framebuffer_object") == nullptr)
+		if(ext_str == nullptr || strstr(ext_str, "GL_ARB_framebuffer_object") == nullptr)
 		{
 			mMSAA = 0;
 			LOG_MSG("I/Lpp no FBO's - MSAA disabled\n");
@@ -463,6 +467,8 @@ void	WED_LibraryPreviewPane::begin3d(const int *b, double radius_m)
 //	if (GetModifiersNow() & gui_ShiftFlag) mMSAA = 0; else mMSAA = 1;
 	if(mMSAA)
 	{
+		mWindowFBO = 0;
+		glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &mWindowFBO);     // Qt draws the window in a FBO too, and may replace it any time
 		glGenFramebuffers(1, &mFBO);
 		glBindFramebuffer(GL_FRAMEBUFFER, mFBO);          CHECK_GL_ERR
 
@@ -473,7 +479,7 @@ void	WED_LibraryPreviewPane::begin3d(const int *b, double radius_m)
 
 		glGenRenderbuffers(1, &mDepthBuf);                CHECK_GL_ERR
 		glBindRenderbuffer(GL_RENDERBUFFER, mDepthBuf);   CHECK_GL_ERR
-		glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_DEPTH_COMPONENT, dx, dy); CHECK_GL_ERR
+		glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, mWindowFBO ? GL_DEPTH24_STENCIL8 : GL_DEPTH_COMPONENT, dx, dy); CHECK_GL_ERR
 		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, mDepthBuf); CHECK_GL_ERR
 
 		bool disable_MSAA = false;
@@ -481,7 +487,7 @@ void	WED_LibraryPreviewPane::begin3d(const int *b, double radius_m)
 		{
 			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, mFBO); CHECK_GL_ERR // copy the background - since we dont use any
 			                                                           // blend mode when Bliting buffer back at the end
-			glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+			glBindFramebuffer(GL_READ_FRAMEBUFFER, mWindowFBO);
 			glBlitFramebuffer(d[0], d[1], d[2], d[3], 0, 0, dx, dy, GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT, GL_NEAREST);
 			int glerr = glGetError();
 			if(glerr != GL_NONE)//TODO:mroe: seen GL_INVALID_OPERATION Error due format mismatch of GL_DEPTH_BUFFER_BIT size , cancel MSAA at this point for now
@@ -503,7 +509,7 @@ void	WED_LibraryPreviewPane::begin3d(const int *b, double radius_m)
 
 		if(disable_MSAA)
 		{
-			glBindFramebuffer(GL_FRAMEBUFFER, 0);
+			glBindFramebuffer(GL_FRAMEBUFFER, mWindowFBO);
 			glDeleteFramebuffers(1, &mFBO);
 			glDeleteRenderbuffers(1, &mColBuf);
 			glDeleteRenderbuffers(1, &mDepthBuf);
@@ -544,12 +550,12 @@ void	WED_LibraryPreviewPane::end3d(const int *b)
 #if USE_2X2MSAA
 	if(mMSAA)
 	{
-		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);      CHECK_GL_ERR
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, mWindowFBO); CHECK_GL_ERR
 		glBindFramebuffer(GL_READ_FRAMEBUFFER, mFBO);   CHECK_GL_ERR
-		glDrawBuffer(GL_BACK);                          CHECK_GL_ERR
+		if(mWindowFBO == 0) { glDrawBuffer(GL_BACK);    CHECK_GL_ERR }
 		const int d[4] = { GUI_ToDevice(b[0]), GUI_ToDevice(b[1]), GUI_ToDevice(b[2]), GUI_ToDevice(b[3]) };
 		glBlitFramebuffer(0, 0, d[2] - d[0], d[3] - d[1], d[0], d[1], d[2], d[3], GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT, GL_NEAREST);  CHECK_GL_ERR
-		glBindFramebuffer(GL_FRAMEBUFFER, 0);  			CHECK_GL_ERR
+		glBindFramebuffer(GL_FRAMEBUFFER, mWindowFBO);  	CHECK_GL_ERR
 		glDeleteFramebuffers(1, &mFBO);
 		glDeleteRenderbuffers(1, &mColBuf);
 		glDeleteRenderbuffers(1, &mDepthBuf);
