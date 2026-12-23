@@ -99,8 +99,13 @@ void WED_MapPreviewWindow::ToPrefs(IDocPrefs * prefs)
 	XWin::GetWindowLoc(&x_loc, &y_loc);
 	XWin::GetBounds(&width, &height);
 
-	prefs->WriteIntPref("map_preview_window/x_loc", x_loc);
-	prefs->WriteIntPref("map_preview_window/y_loc", y_loc);
+#if TOOLKIT_QT
+	if (XWin::HasKnownPosition())		// as in WED_DocumentWindow
+#endif
+	{
+		prefs->WriteIntPref("map_preview_window/x_loc", x_loc);
+		prefs->WriteIntPref("map_preview_window/y_loc", y_loc);
+	}
 	prefs->WriteIntPref("map_preview_window/width", width);
 	prefs->WriteIntPref("map_preview_window/height", height);
 	prefs->WriteIntPref("map_preview_window/visible", IsVisible() ? 1 : 0);
