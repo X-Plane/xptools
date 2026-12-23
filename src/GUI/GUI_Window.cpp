@@ -895,11 +895,11 @@ void			GUI_Window::GLDraw(void)
 		glReadPixels(0, 0, pw, ph, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
 		if (pw != w || ph != h)
 		{
-			vector<unsigned char> small((size_t) w * h * 4);
+			vector<unsigned char> scaled((size_t) w * h * 4);
 			for(int y = 0; y < h; ++y)
 			for(int x = 0; x < w; ++x)
-				memcpy(&small[((size_t) y * w + x) * 4], &rgba[((size_t) min(ph-1, GLPX(y)) * pw + min(pw-1, GLPX(x))) * 4], 4);
-			rgba.swap(small);
+				memcpy(&scaled[((size_t) y * w + x) * 4], &rgba[((size_t) min(ph-1, GLPX(y)) * pw + min(pw-1, GLPX(x))) * 4], 4);
+			rgba.swap(scaled);
 		}
 		cb(w, h, rgba);
 	}
