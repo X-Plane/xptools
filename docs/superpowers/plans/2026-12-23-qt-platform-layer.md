@@ -394,10 +394,12 @@ void fontMetricsUnchanged();// GUI_MeasureRange and line height equal at scale 1
 void scaleChangeRealigns(); // XWinGL::SetPixelScaleForTest(1 -> 2 -> 1) on an open window: same pane hit, same clipping, same capture as before
 ```
 
-- [ ] **Step 2: Implement the helpers and replace the calls.** Afterwards `grep -rnE '\bgl(Scissor|Viewport|LineWidth|PointSize|LineStipple)\s*\(' src/GUI src/WED*` may show only `GUI_PixelScale.cpp` and the off-screen framebuffer code in `WED_LibraryPreviewPane.cpp`, which sizes its buffers in device pixels.
-- [ ] **Step 3: Rasterise fonts at `size * scale`** and divide metrics by the scale. Rebuild the atlas in `GLDraw` when a window's scale differs from the atlas scale; keep one atlas per scale so two windows on different screens do not rebuild each other's.
-- [ ] **Step 4: Average the capture down** to logical size before calling the callback. Convert ObjView's `GL_VIEWPORT` readers to logical units.
-- [ ] **Step 5: Run the tests that can run** at `QT_SCALE_FACTOR` 1, 1.5 and 2 (expected: PASS). Native WED screenshots before and after must be identical pixel for pixel. Commit `Draw at device resolution on high-DPI screens`.
+  - Status 2026-12-23: the two tests without WED are in `test/qt/test_pixelscale.cpp`. The three [WED] tests wait for `WEDQtTest` and `SetPixelScaleForTest` (Task 7).
+- [x] **Step 2: Implement the helpers and replace the calls.** Afterwards `grep -rnE '\bgl(Scissor|Viewport|LineWidth|PointSize|LineStipple)\s*\(' src/GUI src/WED*` may show only `GUI_PixelScale.cpp` and the off-screen framebuffer code in `WED_LibraryPreviewPane.cpp`, which sizes its buffers in device pixels.
+- [x] **Step 3: Rasterise fonts at `size * scale`** and divide metrics by the scale. Rebuild the atlas in `GLDraw` when a window's scale differs from the atlas scale; keep one atlas per scale so two windows on different screens do not rebuild each other's.
+- [x] **Step 4: Average the capture down** to logical size before calling the callback. Convert ObjView's `GL_VIEWPORT` readers to logical units.
+- [x] **Step 5: Run the tests that can run** at `QT_SCALE_FACTOR` 1, 1.5 and 2 (expected: PASS). Native WED screenshots before and after must be identical pixel for pixel. Commit `Draw at device resolution on high-DPI screens`.
+  - Status 2026-12-23: done on the Mac. The screenshots are identical once three older sources of random pixels are pinned in both builds; see the report.
 
 ### Task 9: Menus and the application object
 

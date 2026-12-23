@@ -70,6 +70,9 @@ add_executable(XWinQtTest
 	test/qt/XWinQtTest.cpp
 	test/qt/XWinQtTest.h
 	test/qt/test_app.cpp
+	test/qt/test_pixelscale.cpp
+	src/GUI/GUI_PixelScale.cpp
+	src/GUI/GUI_PixelScale.h
 	src/UI/XQtApp.qt.cpp
 	src/UI/XQtApp.qt.h
 	src/UI/XQtGlew.qt.cpp
