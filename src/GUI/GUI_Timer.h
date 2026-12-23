@@ -28,7 +28,7 @@
 #include <CoreFoundation/CoreFoundation.h>
 #endif
 
-#if LIN
+#if LIN && !TOOLKIT_QT
 #include <FL/Fl.H>
 #endif
 
@@ -56,7 +56,7 @@ class	GUI_Timer
 		static void CALLBACK	TimerCB(HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime);
 		UINT_PTR	mID;
 
-	#elif LIN
+	#elif LIN && !TOOLKIT_QT
 	public:
         static void timeout_cb(void *args);
 		double mTimer;

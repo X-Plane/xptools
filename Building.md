@@ -83,7 +83,8 @@ Both scripts read these environment variables:
 
 * `WED_TOOLKIT`: `native` (default) or `qt`, the port to Qt that is in progress. Qt builds go to `build_qt` (on macOS and
   Linux that is Release; the other types go to `build_qt_<Config>`), so they do not disturb the native ones. Linux compiles
-  Qt itself the first time, which takes long. For now only the targets `QtProbe` and `XWinQtTest` are on Qt.
+  Qt itself the first time, which takes long. For now only the targets `QtProbe` and `XWinQtTest` are complete;
+  `WED` and its test program `WEDQtTest` (not in the default build) compile only partly and do not link yet.
 * `BUILD_TYPES`: the configurations to install, for example `Release`. Default: all three.
 
 `cmake.sh` also reads `CONAN_PROFILE`, the name or path of the Conan profile to use. The defaults are `default` for native

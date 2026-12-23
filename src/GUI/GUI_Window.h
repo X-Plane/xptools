@@ -155,10 +155,10 @@ private:
 	int				mInDrag;
 	int				mLastDragX;
 	int				mLastDragY;
-#if IBM || LIN
+#if (IBM || LIN) && !TOOLKIT_QT
 	int				mMouseFocusButton;	// Remembered for a drag-and-drop
 #endif
-#if LIN
+#if LIN && !TOOLKIT_QT
 
 	int Client2OGL_X(int x, void* w);
 	int Client2OGL_Y(int y, void* w);

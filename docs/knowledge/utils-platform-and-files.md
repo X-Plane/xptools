@@ -27,7 +27,7 @@
   the target uses and is independent of `APL`/`IBM`/`LIN`, which keep naming the OS. Only a build configured with
   `WED_TOOLKIT=qt` (`build_qt*`) has such targets. `build_qt_Debug` is `DEV=1` but links a Release Qt; with MSVC it needs a
   Debug Qt.
-- **`WED=1` is defined only for the WED target** (`cmake/WED.cmake`) and the Qt test program `XWinQtTest`. Shared code uses it to change
+- **`WED=1` is defined only for the WED target** (`cmake/WED.cmake`) and the Qt test programs `XWinQtTest` and `WEDQtTest`. Shared code uses it to change
   behavior. In other tools `LOG_MSG`/`LOG_FLUSH` compile to nothing, so every `LOG_MSG("E/...")`
   error report in shared code (for example all of `XObj8Read`'s diagnostics) is silent outside WED.
   `FILE_compress_dir` and `FILE_find_dsfs` exist only in WED. `MemFile_Open` unzips single-entry

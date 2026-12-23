@@ -233,6 +233,13 @@ which on the Mac is CPU time, so slow double-clicks counted there while WED was 
 - `GUI_GraphState::Init` enables `GL_CULL_FACE` with `glFrontFace(GL_CW)`, and `Reset()`
   doesn't touch culling. In y-up GUI coordinates, **quads must wind clockwise or they vanish**.
   Several WED preview paths wrap their drawing in `glDisable/glEnable(GL_CULL_FACE)`.
+- **With Qt, `GLDraw` calls `mState.Init()` in every frame**, as Qt changes GL state in between. It binds texture 0 first:
+  `Init` sets a texture filter, which would otherwise change whichever texture was bound last.
+- **Don't assume that the window is framebuffer 0.** With Qt it is a framebuffer object, whose id may change. Save
+  `GL_DRAW_FRAMEBUFFER_BINDING` before binding your own and go back to that; read from `GL_COLOR_ATTACHMENT0`, not
+  `GL_BACK`, when it isn't 0. `WED_LibraryPreviewPane::begin3d` does this.
+- The scissor box also clips what is drawn or blitted into your own framebuffer, still in the window's coordinates.
+  `begin3d` leaves it on; that works only because the preview pane is in the window's bottom left corner.
 - Fixed-function, compatibility-profile GL throughout (`glBegin`, `GL_LIGHTING`, `GL_FOG`,
   `glActiveTexture` for 4 units).
 - One context per window, with resources shared:
@@ -418,6 +425,17 @@ keyboard mapping.
 - `XQtGlew.qt.cpp` is separate because Qt's GL headers undo part of `glew.h` when both are in one file. It includes
   Conan's `<GL/glew.h>` (2.2), not the older `src/Utils/glew.h`: we link Conan's GLEW.
 
+### Qt OpenGL windows (`XWinGL.qt.cpp`, only with `WED_TOOLKIT=qt`)
+
+- `GLDraw` runs only from Qt's `paintGL`. `ForceRefresh` and `Update` just ask for a frame, and `SwapBuffer` does nothing.
+- **Qt also paints inside a resize**, in its layout code and before the `XWin` knows its new size. That frame is only
+  cleared, and a real one follows. The same goes for frames before the window is ready.
+- A window has no context of its own until it is shown. `SetGLContext` uses the shared one until then, so constructors can
+  load textures.
+- Qt drops the current context at the very end of `~QWidget`, after `destroyed` was sent. So `XWinQtLast`, the first base
+  class of `XWinQtImpl`, makes the shared one current again.
+- `SetPixelScaleForTest` gives the window a real framebuffer of that scale.
+
 ### Qt keyboard (`XQtKeys.qt.h`, only with `WED_TOOLKIT=qt`)
 
 - **Qt's key changes with Shift, a `GUI_VK_*` must not.** Shift+`.` is `Key_Greater` on a US keyboard and `Key_Colon` on a
@@ -461,6 +479,16 @@ So far only the menu bar and its shortcuts, not yet connected to `XWin` or `GUI_
 - In WED and ObjView, don't call `glScissor`, `glViewport`, `glLineWidth`, `glPointSize` or `glLineStipple` directly: use
   `GUI_Scissor`, `GUI_Viewport` and so on. The first two take **edges** (left, bottom, right, top), not width and height,
   and round edges, so that adjacent panes meet at 1.25 or 1.5. Off-screen buffers are sized with `GUI_ToDevice` edges.
+- **A 2D projection must use `GUI_Ortho`, not `glOrtho`**, wherever `GUI_Scissor` clips what is drawn. Otherwise the
+  background shows as one-pixel lines between panes at fractional scales, for two reasons:
+  - The viewport is a whole number of device pixels, but window size times scale need not be. `glOrtho(0, w, ...)` would
+    stretch the drawing away from the scissor boxes. `GUI_Ortho` spans the size that the viewport really has.
+  - When an edge lies on a pixel centre (101 at 1.5 = 151.5), OpenGL gives that pixel to the right or upper pane. So at
+    fractional scales `GUI_Ortho` moves everything by 0.005 device pixel, and `GUI_ToDevice` rounds the moved edge. **The two
+    belong together**: with the shift in the projection alone, other scales get gaps, such as 1.3, which as a float is a
+    little less.
+  - Whole scales have no shift and the same matrix as `glOrtho`. A 3D view that fills its own `GUI_Viewport` needs none of
+    this, as viewport and scissor box have the same edges.
 - What you read back from GL is in device pixels. Use `GUI_GetViewport`, and divide a saved `GL_LINE_WIDTH` by
   `GUI_GetPixelScale()` before giving it to `GUI_LineWidth`.
 - The scale is one global. `GUI_Window::GLDraw` sets it each frame from `XWinGL::GetPixelScale()`; ObjView, which has no

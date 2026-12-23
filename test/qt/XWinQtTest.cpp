@@ -12,6 +12,7 @@ int main(int argc, char ** argv)
 	qputenv("QT_FORCE_STDERR_LOGGING", "1");	// else a Windows run without a console, as from ctest, shows no results
 	XQt_Init(argc, argv);
 	if (argc == 3 && !strcmp(argv[1], "--exit-test")) return XWinExitTest(argv[2]);
+	if (argc == 3 && !strcmp(argv[1], "--gl-exit-test")) return XWinGLExitTest(argv[2]);
 
 	int failed = 0;
 	for (QtTestMaker_f make : QtTests())

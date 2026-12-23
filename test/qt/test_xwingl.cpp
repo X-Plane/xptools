@@ -1,0 +1,471 @@
+// OpenGL windows (src/UI/XWinGL.qt.cpp)
+
+#include "XWinQtTest.h"
+#include "XQtApp.qt.h"
+#include "XWin.qt.h"
+#include "GUI_PixelScale.h"
+#include <QtTest>
+#include <QApplication>
+#include <QOffscreenSurface>
+#include <QOpenGLContext>
+#include <QOpenGLFunctions>
+#include <QOpenGLWidget>
+#include <QPointer>
+#include <QProcess>
+#include <QWindow>
+#include <stdlib.h>
+#include "XWinGL.h"			// after Qt's OpenGL headers
+
+static const int kStyle = xwin_style_resizable | xwin_style_visible;
+
+static QOpenGLFunctions *	GL(void) { return QOpenGLContext::currentContext()->functions(); }
+
+static int	GetInt(GLenum what)
+{
+	GLint v = -1;
+	glGetIntegerv(what, &v);
+	return v;
+}
+
+static bool	SharedIsCurrent(void)
+{
+	QOpenGLContext * now = QOpenGLContext::currentContext();
+	if (!now || now->surface()->surfaceClass() != QSurface::Offscreen) return false;
+	XQt_MakeSharedCurrent();
+	return QOpenGLContext::currentContext() == now;
+}
+
+// What the framebuffer that is bound now really has
+struct Framebuffer {
+	int		id = 0, width = 0, height = 0, depth = 0, stencil = 0, samples = 0;
+	void	Read(void)
+	{
+		id = GetInt(GL_FRAMEBUFFER_BINDING);
+		samples = GetInt(GL_SAMPLES);
+		depth = GetInt(GL_DEPTH_BITS);
+		stencil = GetInt(GL_STENCIL_BITS);
+		GLint type = 0, name = 0, old = GetInt(GL_TEXTURE_BINDING_2D);
+		GL()->glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &type);
+		GL()->glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &name);
+		if (type != GL_TEXTURE) return;			// multisampled
+		glBindTexture(GL_TEXTURE_2D, name);
+		glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &width);
+		glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &height);
+		glBindTexture(GL_TEXTURE_2D, old);
+	}
+};
+
+class GLWin : public XWinGL {
+public:
+	GLWin(int style = kStyle, int w = 400, int h = 300) : XWinGL(1, "GLWin", style, 50, 50, w, h, nullptr) { }
+	GLWin(XWinGL * share) : XWinGL(1, share) { }
+
+	int						draws = 0;
+	vector<QSize>			reshaped;
+	Framebuffer				fbo;			// of the last frame
+	GLenum					error = GL_NO_ERROR;
+	std::function<void()>	on_draw;
+
+	void	GLReshaped(int w, int h) override			{ reshaped.push_back(QSize(w, h)); }
+	void	GLDraw(void) override
+	{
+		++draws;
+		fbo.Read();
+		glClearColor(0, 0, 1, 1);
+		glClear(GL_COLOR_BUFFER_BIT);
+		if (on_draw) on_draw();
+		if (GLenum e = glGetError()) error = e;
+	}
+	void	Timer(void) override						{ }
+	bool	Closed(void) override						{ return false; }
+	void	ClickDown(int, int, int) override			{ }
+	void	ClickUp(int, int, int) override				{ }
+	void	ClickDrag(int, int, int) override			{ }
+	void	ClickMove(int, int) override				{ }
+	void	MouseWheel(int, int, int, int) override		{ }
+	void	DragEnter(int, int) override				{ }
+	void	DragOver(int, int) override					{ }
+	void	DragLeave(void) override					{ }
+	void	ReceiveFiles(const vector<string>&, int, int) override		{ }
+	int		KeyPressed(uint32_t, long, long, long) override				{ return 0; }
+
+	QOpenGLWidget *	Widget(void)	{ return static_cast<QOpenGLWidget *>(mImpl->content); }
+
+	// On the screen, and the start-up frames are done
+	bool	Open(void)		{ return QTest::qWaitForWindowExposed(mImpl->windowHandle()) && QTest::qWaitFor([this] { return draws > 0; }) && Quiet(); }
+	bool	Quiet(void)
+	{
+		for (int n = 0; n < 50; ++n)
+		{
+			int before = draws;
+			QTest::qWait(60);
+			if (draws == before) return true;
+		}
+		return false;
+	}
+	bool	Redraw(void)
+	{
+		int before = draws;
+		ForceRefresh();
+		return QTest::qWaitFor([&] { return draws > before; });
+	}
+};
+
+int		XWinGLExitTest(const string& when)
+{
+	static std::unique_ptr<GLWin> w;		// "never": deleted by the C++ runtime after main()
+	w.reset(new GLWin);
+	QPointer<QWidget> widget(w->mImpl->content);
+	QTimer::singleShot(300, qApp, [&]
+	{
+		if (when == "before quit") w.reset();
+		XQt_Quit();
+	});
+	XQt_Run();
+	if (when == "after XQt_Run") w.reset();
+	XQt_Shutdown();
+	if (when == "after XQt_Shutdown") w.reset();
+	return widget ? 3 : 0;
+}
+
+class XWinGLTests : public QObject {
+	Q_OBJECT
+
+	QTimer	mWatchdog;
+
+private Q_SLOTS:
+
+	void initTestCase()
+	{
+		connect(&mWatchdog, &QTimer::timeout, []
+		{
+			fprintf(stderr, "FAIL!  : XWinGLTests::%s() hangs in a nested event loop\n", QTest::currentTestFunction());
+			fflush(nullptr);
+			_Exit(1);
+		});
+	}
+	void init()		{ mWatchdog.start(20000); }
+	void cleanup()
+	{
+		mWatchdog.stop();
+		GUI_SetPixelScale(1);
+		QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		QVERIFY(QTest::qWaitFor([]
+		{
+			for (QWidget * w : QApplication::topLevelWidgets())
+				if (dynamic_cast<XWinQtImpl *>(w)) return false;
+			return true;
+		}));
+		XQt_MakeSharedCurrent();
+		QCOMPARE(glGetError(), GLenum(GL_NO_ERROR));
+	}
+
+	//-------------------------------------------------------------------------------------------------- contexts
+
+	void glInConstructor()
+	{
+		struct Win : public GLWin {
+			Win(int style) : GLWin(style)
+			{
+				if (QOpenGLContext * c = QOpenGLContext::currentContext()) c->doneCurrent();
+				SetGLContext();
+				glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_size);
+				ctor_error = glGetError();
+			}
+			GLint	max_size = 0;
+			GLenum	ctor_error = GL_NO_ERROR;
+		};
+		for (int style : { kStyle, int(xwin_style_resizable) })		// a hidden window has no context of its own yet
+		{
+			Win w(style);
+			QVERIFY(w.max_size >= 1024);
+			QCOMPARE(w.ctor_error, GLenum(GL_NO_ERROR));
+			QCOMPARE(w.draws, 0);
+			QCOMPARE(w.reshaped.size(), size_t(0));
+		}
+	}
+
+	void defaultConstructor()
+	{
+		GLWin w(nullptr);
+		QVERIFY(w.GetVisible());
+		QVERIFY(w.Open());
+	}
+
+	void setGLContextOfOpenWindow()
+	{
+		GLWin w;
+		QVERIFY(w.Open());
+		int drawn_into = w.fbo.id;
+		QVERIFY(drawn_into != 0);
+		XQt_MakeSharedCurrent();
+		QOpenGLContext * shared = QOpenGLContext::currentContext();
+		w.SetGLContext();
+		QVERIFY(QOpenGLContext::currentContext() != shared);
+		QVERIFY(QOpenGLContext::areSharing(QOpenGLContext::currentContext(), shared));
+		QCOMPARE(GetInt(GL_FRAMEBUFFER_BINDING), drawn_into);
+		QCOMPARE(GetInt(GL_UNPACK_ALIGNMENT), 1);
+		QCOMPARE(GetInt(GL_PACK_ALIGNMENT), 1);
+	}
+
+	void sharedContextAfterFrameAndDelete()
+	{
+		std::unique_ptr<GLWin> w(new GLWin);
+		QVERIFY(w->Open());
+		QVERIFY(w->Redraw());
+		QTest::qWait(50);
+		QVERIFY(SharedIsCurrent());
+
+		w->SetGLContext();
+		w.reset();
+		QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		QVERIFY(SharedIsCurrent());
+	}
+
+	void texturesShared()
+	{
+		struct TexWin : public GLWin {
+			TexWin()
+			{
+				SetGLContext();
+				glGenTextures(1, &tex);
+				glBindTexture(GL_TEXTURE_2D, tex);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+				const unsigned char orange[4] = { 255, 128, 0, 255 };
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, orange);
+			}
+			GLuint tex = 0;
+		};
+		std::unique_ptr<TexWin> a(new TexWin);
+		GLuint tex = a->tex;
+		QVERIFY(tex != 0);
+		GLWin b;
+		unsigned char got[4] = { 0 };
+		b.on_draw = [&]
+		{
+			glEnable(GL_TEXTURE_2D);
+			glBindTexture(GL_TEXTURE_2D, tex);
+			glDisable(GL_BLEND);
+			glColor3f(1, 1, 1);
+			glBegin(GL_TRIANGLE_STRIP);
+			glTexCoord2f(0, 0); glVertex2f(-1, -1);
+			glTexCoord2f(1, 0); glVertex2f( 1, -1);
+			glTexCoord2f(0, 1); glVertex2f(-1,  1);
+			glTexCoord2f(1, 1); glVertex2f( 1,  1);
+			glEnd();
+			glDisable(GL_TEXTURE_2D);
+			glReadBuffer(GL_COLOR_ATTACHMENT0);		// as GUI_Window's screen capture
+			glReadPixels(20, 20, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, got);
+		};
+		QVERIFY(a->Open());
+		QVERIFY(b.Open());
+		QCOMPARE(QColor(got[0], got[1], got[2]), QColor(255, 128, 0));
+
+		a.reset();
+		QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		memset(got, 0, sizeof(got));
+		QVERIFY(b.Redraw());
+		QCOMPARE(QColor(got[0], got[1], got[2]), QColor(255, 128, 0));
+		QCOMPARE(b.error, GLenum(GL_NO_ERROR));
+		b.SetGLContext();
+		glDeleteTextures(1, &tex);
+	}
+
+	//-------------------------------------------------------------------------------------------------- drawing
+
+	void clearsBeforeReady()
+	{
+		GLWin w;
+		QImage image = w.Widget()->grabFramebuffer();
+		QCOMPARE(w.draws, 0);
+		QVERIFY(!image.isNull());
+		QCOMPARE(image.pixelColor(5, 5).rgb(), w.Widget()->palette().color(QPalette::Window).rgb());
+		QVERIFY(w.Open());
+	}
+
+	void forceRefreshIsAsync()
+	{
+		GLWin w;
+		QVERIFY(w.Open());
+		w.draws = 0;
+		w.ForceRefresh();
+		w.ForceRefresh();
+		w.Update(nullptr);
+		QCOMPARE(w.draws, 0);
+		QTRY_COMPARE(w.draws, 1);
+		QTest::qWait(100);
+		QCOMPARE(w.draws, 1);
+		w.SwapBuffer();
+		QCOMPARE(w.draws, 1);
+	}
+
+	void updateNowDraws()
+	{
+		GLWin w;
+		w.UpdateNow();						// a new window, as the start window does it
+		QVERIFY(w.draws > 0);
+		QVERIFY(w.Open());
+		w.draws = 0;
+		w.UpdateNow();
+		QCOMPARE(w.draws, 1);
+	}
+
+	void reshapedBeforeDrawing()			// never a frame with the panes still at their old places
+	{
+		GLWin w;
+		vector<QSize> drawn_for;
+		w.on_draw = [&]
+		{
+			int x = 0, y = 0;
+			w.GetBounds(&x, &y);
+			if (w.reshaped.empty() || w.reshaped.back() != QSize(x, y)) drawn_for.push_back(QSize(x, y));
+		};
+		QVERIFY(w.Open());
+		QCOMPARE(w.reshaped.size(), size_t(1));
+		QCOMPARE(w.reshaped[0], QSize(400, 300));		// logical, at any scale
+
+		w.draws = 0;
+		w.Resize(450, 320);
+		QCOMPARE(w.draws, 0);
+		QTRY_VERIFY(w.draws > 0);
+		QVERIFY(w.Quiet());
+		w.mImpl->resize(500, 350);						// by the user
+		QCOMPARE(w.draws > 0 && w.reshaped.back() == QSize(500, 350), true);
+		QVERIFY(w.Quiet());
+		QCOMPARE(w.reshaped.back(), QSize(500, 350));
+		QCOMPARE(w.reshaped.size(), size_t(3));
+		QCOMPARE(QSize(w.fbo.width, w.fbo.height), QSize(500, 350) * w.Widget()->devicePixelRatioF());
+		QCOMPARE(drawn_for.size(), size_t(0));
+	}
+
+	//-------------------------------------------------------------------------------------------------- framebuffer
+
+	void framebuffer_data()
+	{
+		QTest::addColumn<float>("scale");
+		QTest::addColumn<QSize>("size");
+		for (float s : { 0.0f, 1.0f, 1.25f, 1.5f, 2.0f })
+			for (QSize z : { QSize(400, 300), QSize(401, 301), QSize(402, 302), QSize(403, 303) })		// some end at half a pixel
+				QTest::addRow("%s %g, %d x %d", s ? "scale" : "real scale", s, z.width(), z.height()) << s << z;
+	}
+	void framebuffer()
+	{
+		QFETCH(float, scale);
+		QFETCH(QSize, size);
+		GLWin w(kStyle, size.width(), size.height());
+		if (scale) w.SetPixelScaleForTest(scale);
+		QVERIFY(w.Open());
+		if (scale) QCOMPARE(w.GetPixelScale(), scale);
+		else if (qEnvironmentVariableIsSet("XWINQT_EXPECT_SCALE"))
+			QTRY_COMPARE(w.GetPixelScale(), qEnvironmentVariable("XWINQT_EXPECT_SCALE").toFloat());
+		QVERIFY(w.Redraw());
+
+		int x = 0, y = 0;
+		w.GetBounds(&x, &y);
+		QCOMPARE(QSize(x, y), size);
+		GUI_SetPixelScale(w.GetPixelScale());
+		QCOMPARE(QSize(w.fbo.width, w.fbo.height), QSize(GUI_ToDevice(x), GUI_ToDevice(y)));
+		QVERIFY(w.fbo.id != 0);
+		QVERIFY2(w.fbo.depth >= 24, qPrintable(QString::number(w.fbo.depth)));
+		QCOMPARE(w.fbo.stencil, 8);
+		QVERIFY2(w.fbo.samples <= 1, qPrintable(QString::number(w.fbo.samples)));		// else pane edges mix with the background
+		QCOMPARE(w.error, GLenum(GL_NO_ERROR));
+	}
+
+	void scaleChangeRedraws()				// the window moves to another screen
+	{
+		GLWin w;
+		QVERIFY(w.Open());
+		const float real = w.GetPixelScale();
+		w.reshaped.clear();
+		for (float s : { 2.0f, 1.5f, 1.0f, 0.0f })
+		{
+			w.draws = 0;
+			w.SetPixelScaleForTest(s);
+			QTRY_VERIFY(w.draws > 0);
+			QCOMPARE(w.GetPixelScale(), s ? s : real);
+			QCOMPARE(QSize(w.fbo.width, w.fbo.height), QSize(400, 300) * w.GetPixelScale());
+		}
+		QCOMPARE(w.reshaped.size(), size_t(0));
+	}
+
+	//-------------------------------------------------------------------------------------------------- lifetime
+
+	void deleteThisInsideCallbacks_data()
+	{
+		QTest::addColumn<QString>("where");
+		QTest::addColumn<bool>("nested");
+		for (const char * s : { "draw", "update now", "reshaped", "resize call" })
+		{
+			QTest::newRow(s) << s << false;
+			QTest::addRow("%s, nested", s) << s << true;
+		}
+	}
+	void deleteThisInsideCallbacks()
+	{
+		QFETCH(QString, where);
+		QFETCH(bool, nested);
+		struct Doomed : public GLWin {
+			QString		where;
+			bool		nested = false;
+			bool *		freed = nullptr;			// the Qt window was gone while its callback was still running
+			bool *		died = nullptr;
+			void Die(void)
+			{
+				where.clear();
+				*died = true;
+				if (!nested) { delete this; return; }
+				QPointer<QObject> host(mImpl);
+				bool * result = freed;
+				XWinQtBusy busy;
+				for (int n = 0; n < 2; ++n)
+				{
+					QEventLoop loop;
+					QTimer::singleShot(30, &loop, [&] { if (n == 0) delete this; loop.exit(); });
+					loop.exec();
+				}
+				*result = host.isNull();
+			}
+			void GLDraw(void) override					{ if (where == "draw" || where == "update now") Die(); else GLWin::GLDraw(); }
+			void GLReshaped(int w, int h) override		{ if (where == "reshaped" || where == "resize call") Die(); else GLWin::GLReshaped(w, h); }
+		};
+		bool freed = false, died = false;
+		Doomed * w = new Doomed;
+		w->nested = nested;
+		w->freed = &freed;
+		w->died = &died;
+		QPointer<XWinQtImpl> host(w->mImpl);
+		QVERIFY(w->Open());
+		w->where = where;
+		if (where == "draw")				w->ForceRefresh();
+		else if (where == "update now")		w->UpdateNow();
+		else if (where == "reshaped")		host->resize(500, 350);
+		else								w->Resize(500, 350);
+		QTRY_VERIFY(died);
+		QTRY_VERIFY(host.isNull());
+		QVERIFY(!freed);
+		QTest::qWait(50);
+		QVERIFY(SharedIsCurrent());
+	}
+
+	void cleanExit_data()
+	{
+		QTest::addColumn<QString>("when");
+		for (const char * s : { "before quit", "after XQt_Run", "after XQt_Shutdown", "never" })
+			QTest::newRow(s) << s;
+	}
+	void cleanExit()						// needs its own process
+	{
+		QFETCH(QString, when);
+		QProcess p;
+		p.setProcessChannelMode(QProcess::ForwardedChannels);
+		p.start(QCoreApplication::applicationFilePath(), { "--gl-exit-test", when });
+		QVERIFY(p.waitForFinished(15000));
+		QCOMPARE(p.exitStatus(), QProcess::NormalExit);
+		QCOMPARE(p.exitCode(), 0);
+	}
+};
+
+REGISTER_QT_TEST(XWinGLTests)
+#include "test_xwingl.moc"
