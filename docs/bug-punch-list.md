@@ -407,6 +407,13 @@ See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md).
 Uses 0-based `tm_mon` as if 1-based.
 See [wed-core-services.md](knowledge/wed-core-services.md).
 
+### Default file name for "Export apt.dat" is never shown
+`WED_DoExportApt` puts `apt.dat` in the path buffer before it asks where to save
+(`src/WEDImportExport/WED_AptIE.cpp:497`, the only `getFile_Save` caller), but no version of `GetFilePathFromUser` shows it: the
+Mac one passes it on as `inDefaultFileName`, which nothing reads, and the Windows, Linux and Qt ones ignore the
+buffer. The user has to type the name.
+See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md).
+
 ### `AbortCommand` doesn't broadcast `msg_ArchiveChanged`
 Views that refresh only on that message may show stale state after an aborted command.
 See [wed-object-model.md](knowledge/wed-object-model.md).
