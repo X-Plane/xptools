@@ -333,6 +333,45 @@ private slots:
 	}
 #endif
 
+	void firstOfTwoEqualShortcutsWins_data()		// as natively; Qt would run neither
+	{
+		QTest::addColumn<bool>("visible");
+		QTest::newRow("menu bar") << true;
+		QTest::newRow("no menu bar") << false;
+	}
+	void firstOfTwoEqualShortcutsWins()
+	{
+		QFETCH(bool, visible);
+		Models m;
+		m.convert.items[0].key = 'N';				// a submenu comes after all rows of its parent
+		m.convert.items[0].flags = gui_ControlFlag;
+		m.file.items[0].key = 0;
+		m.file.items[4].key = 'N';
+		m.file.items[4].flags = gui_ControlFlag;
+		XMenuModel last;
+		AddShortcut(last, 'N', gui_ControlFlag);
+		Owner owner;
+		Window w;
+		XQt_SetMenus(w.win, { &m.file, &last }, visible, owner.Handler());
+		QVERIFY(w.Show());
+		w.Press(Key('N', gui_ControlFlag));
+		w.Press(Key('N', gui_ControlFlag));
+		QCOMPARE(owner.log, QStringList(2, QString("pick %1").arg(gui_Save)));
+	}
+
+	void keypadDigitsWorkToo()						// a difference with native Windows
+	{
+		XMenuModel m;
+		AddShortcut(m, '1', gui_ControlFlag);
+		Owner owner;
+		Window w;
+		XQt_SetMenus(w.win, { &m }, false, owner.Handler());
+		QVERIFY(w.Show());
+		const QKeyCombination k = Key('1', gui_ControlFlag)[0];
+		QTest::keyClick(w.win->windowHandle(), k.key(), k.keyboardModifiers() | Qt::KeypadModifier);
+		QCOMPARE(owner.log.size(), 1);
+	}
+
 	void shortcutWorksBeforeMenuOpened()
 	{
 		Models m;

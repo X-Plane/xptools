@@ -444,7 +444,8 @@ So far only the menu bar and its shortcuts, not yet connected to `XWin` or `GUI_
 - **A closed menu has no disabled items.** Qt ignores the shortcut of a disabled action, so items take their real state when the
   menu opens and are enabled again when it closes. Every pick and shortcut asks the owner again.
 - **Two actions with one shortcut in a window block each other**; Qt only prints a warning. A Windows accelerator table
-  runs the first one. So replaced menus lose their shortcuts at once, although they are deleted later.
+  runs the first one, and so do we: only the first gets the shortcut. It happens on French keyboards, where `[` and `5` are
+  one key. Replaced menus lose their shortcuts at once, although they are deleted later.
 - **On Windows a shortcut is a key, not a character**, as with `VkKeyScan` natively: `[` is AltGr+8 on a German keyboard, so
   "Move Up" is Ctrl+8 there. Given `Ctrl+[`, Qt would never fire it. `XQt_Shortcut` translates; the menu then shows Ctrl+8.
 - Qt also accepts the keypad for shortcuts with digits and `/`; native Windows doesn't.

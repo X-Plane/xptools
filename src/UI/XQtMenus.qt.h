@@ -10,7 +10,8 @@
 #include <QKeySequence>
 class QMainWindow;
 
-// The owner of the menus. Each of these may close the window: hide it and call deleteLater, never delete it.
+// The owner of the menus. Each of these may close the window: hide it and call deleteLater, never delete it. The Qt window
+// then lives a little longer, and so do the calls: query and the others must check themselves that their XWin still exists.
 struct XQtMenuHandler {
 	// Is this command allowed now? The label stays as it is if ioName comes back empty, but a new one counts even if
 	// the answer is no.

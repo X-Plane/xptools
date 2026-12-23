@@ -80,7 +80,11 @@ static void	RunCommand(QPointer<QAction> action, HandlerPtr handler, int cmd, in
 		handler->refused_arrow(XKey{ uint32_t(key), vk, flags | gui_DownFlag });
 }
 
-static QAction *	MakeAction(QObject * parent, const XMenuEntry& e, const HandlerPtr& handler)
+// Two actions with the same shortcut block each other in Qt. Natively the first one in the table wins, and there can be two:
+// on a French keyboard [ and 5 are one key.
+typedef std::set<QKeySequence>	Shortcuts;
+
+static QAction *	MakeAction(QObject * parent, const XMenuEntry& e, const HandlerPtr& handler, Shortcuts& taken)
 {
 	QAction * a = new QAction(QString::fromStdString(e.label), parent);
 	// Only the Mac uses roles. Without one Qt goes by the text, and moves things like "Options..." to the app menu.
@@ -89,7 +93,9 @@ static QAction *	MakeAction(QObject * parent, const XMenuEntry& e, const Handler
 					e.cmd == gui_Quit  ? QAction::QuitRole : QAction::NoRole);
 	if (e.cmd)
 	{
-		a->setShortcut(XQt_Shortcut(e));
+		const QKeySequence s = XQt_Shortcut(e);
+		if (!s.isEmpty() && taken.insert(s).second)
+			a->setShortcut(s);
 		QObject::connect(a, &QAction::triggered, a, [a, handler, cmd = e.cmd, key = e.key, flags = e.flags] {
 			RunCommand(a, handler, cmd, key, flags);
 		});
@@ -103,9 +109,10 @@ static void	SetCheck(QAction * a, bool check)
 	a->setChecked(check);
 }
 
-static void	FillMenu(QMenu * menu, const XMenuModel& model, const HandlerPtr& handler)
+static void	FillMenu(QMenu * menu, const XMenuModel& model, const HandlerPtr& handler, Shortcuts& taken)
 {
 	vector<std::pair<QAction *, int>> cmds;
+	vector<std::pair<QMenu *, const XMenuModel *>> subs;		// filled last, as WED makes submenus after their parent
 	for (const XMenuEntry& e : model.items)
 	{
 		if (e.separator)
@@ -114,11 +121,11 @@ static void	FillMenu(QMenu * menu, const XMenuModel& model, const HandlerPtr& ha
 		{
 			QMenu * sub = menu->addMenu(QString::fromStdString(e.label));
 			sub->menuAction()->setMenuRole(QAction::NoRole);
-			FillMenu(sub, *e.submenu, handler);
+			subs.push_back({ sub, e.submenu });
 		}
 		else
 		{
-			QAction * a = MakeAction(menu, e, handler);
+			QAction * a = MakeAction(menu, e, handler, taken);
 			SetCheck(a, e.checked);
 			menu->addAction(a);
 			if (e.cmd)
@@ -127,6 +134,8 @@ static void	FillMenu(QMenu * menu, const XMenuModel& model, const HandlerPtr& ha
 				a->setEnabled(!e.disabled);
 		}
 	}
+	for (const auto& s : subs)
+		FillMenu(s.first, *s.second, handler, taken);
 
 	// Actions are disabled only while their menu is open. A disabled one would swallow its shortcut, though the command
 	// may be allowed by then.
@@ -151,15 +160,14 @@ static void	FillMenu(QMenu * menu, const XMenuModel& model, const HandlerPtr& ha
 	});
 }
 
-static void	AddShortcuts(QMainWindow * window, QObject * owner, const XMenuModel& model, const HandlerPtr& handler)
+static void	AddShortcuts(QMainWindow * window, QObject * owner, const XMenuModel& model, const HandlerPtr& handler, Shortcuts& taken)
 {
 	for (const XMenuEntry& e : model.items)
-	{
+		if (!e.submenu && e.key && e.cmd)
+			window->addAction(MakeAction(owner, e, handler, taken));
+	for (const XMenuEntry& e : model.items)
 		if (e.submenu)
-			AddShortcuts(window, owner, *e.submenu, handler);
-		else if (e.key && e.cmd)
-			window->addAction(MakeAction(owner, e, handler));
-	}
+			AddShortcuts(window, owner, *e.submenu, handler, taken);
 }
 
 void	XQt_SetMenus(QMainWindow * window, const vector<XMenuModel *>& menus, bool visible, const XQtMenuHandler& handler)
@@ -175,20 +183,21 @@ void	XQt_SetMenus(QMainWindow * window, const vector<XMenuModel *>& menus, bool 
 	}
 
 	const HandlerPtr shared = std::make_shared<const XQtMenuHandler>(handler);
+	Shortcuts taken;
 	QMenuBar * bar = nullptr;
 	if (visible)
 	{
 		bar = new QMenuBar(window);
 		bar->setObjectName(kOurMenus);
 		for (const XMenuModel * m : menus)
-			FillMenu(bar->addMenu(QString::fromStdString(m->title)), *m, shared);
+			FillMenu(bar->addMenu(QString::fromStdString(m->title)), *m, shared, taken);
 	}
 	else
 	{
 		QObject * owner = new QObject(window);
 		owner->setObjectName(kOurMenus);
 		for (const XMenuModel * m : menus)
-			AddShortcuts(window, owner, *m, shared);
+			AddShortcuts(window, owner, *m, shared, taken);
 	}
 	window->setMenuBar(bar);
 }
