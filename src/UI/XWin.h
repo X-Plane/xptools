@@ -200,6 +200,7 @@ public:
 	static	int				LiveModifiers(void);			// gui_*Flag
 			bool			HasKnownPosition(void) const;	// false on Wayland: GetWindowLoc means nothing there
 			void			SetCursorShape(int cursor);		// gui_Cursor_*
+			void			PaintText(XContext ctx, int w, int h, const char * utf8);	// from Update; fills the area first
 
 			// Replaces the menus of this window. The models are copied. The content keeps its size; the window grows if needed.
 			// visible = false gives the window only the shortcuts.

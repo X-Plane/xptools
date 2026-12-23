@@ -55,16 +55,16 @@ HANDLE pipe_process;
 int spawn_process(char* cmdline)
 {
 	DWORD e = 0;
-	STARTUPINFO si = {};
+	STARTUPINFOA si = {};
 	PROCESS_INFORMATION pi = {};
 
-	si.cb = sizeof(STARTUPINFO);
+	si.cb = sizeof(STARTUPINFOA);
 	si.hStdOutput = stdout_write;		// Child writes to stdout
 	si.hStdInput = stdin_read;			// Reads from stdin
 	si.hStdError = stderr_write;		// and writes to stderr.
 	si.dwFlags = STARTF_USESTDHANDLES;
 
-	CreateProcess(0, cmdline, 0, 0, 1, DETACHED_PROCESS, 0, 0, &si, &pi);
+	CreateProcessA(0, cmdline, 0, 0, 1, DETACHED_PROCESS, 0, 0, &si, &pi);
 	pipe_process = pi.hProcess;
 
 	return e;

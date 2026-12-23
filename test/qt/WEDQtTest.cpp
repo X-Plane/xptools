@@ -69,7 +69,7 @@ static const int kBounds[4] = { 50, 50, 450, 350 };
 
 class TestWindow : public GUI_Window {
 public:
-	TestWindow() : GUI_Window("WEDQtTest", xwin_style_resizable | xwin_style_visible, kBounds, nullptr) { }
+	TestWindow(const int bounds[4] = kBounds) : GUI_Window("WEDQtTest", xwin_style_resizable | xwin_style_visible, bounds, nullptr) { }
 
 	using GUI_Window::KeyPressed;
 	int		HandleKeyPress(uint32_t ch, int vk, GUI_KeyFlags flags) override	{ keys.push_back({ (int) ch, vk, flags }); return 1; }
@@ -266,8 +266,8 @@ private Q_SLOTS:
 
 	void captureOfSmallerFramebuffer()		// Qt can round to one pixel less than GUI_ToDevice
 	{
-		TestWindow w;
-		w.Resize(450, 350);
+		const int bounds[4] = { 50, 50, 500, 400 };		// a Resize() could still be on its way when we capture
+		TestWindow w(bounds);
 		ColorPane pane(&w, 0, 0, 450, 350, 255, 0, 0);
 		w.SetPixelScaleForTest(1.13f);
 		int fb[2] = { 0, 0 };
@@ -410,6 +410,7 @@ private Q_SLOTS:
 			QCOMPARE(dialog.log.size(), 1);
 		}
 		QVERIFY(QTest::qWaitForWindowActive(w.mImpl->windowHandle()));
+		QTRY_VERIFY(w.mImpl->isActiveWindow());				// or the window gets no shortcuts
 
 		gApplication->RebuildMenu(more, other_menu);
 		w.log.clear();

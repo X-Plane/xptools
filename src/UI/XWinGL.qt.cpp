@@ -32,7 +32,10 @@ protected:
 		XWinQtKeep keep(im);
 		if (im->owner && im->ready && !in_resize)
 		{
+			QOpenGLWidget * outer = XWinQtBusy::drawing;		// if this is in a nested loop in its GLDraw
+			XWinQtBusy::drawing = this;
 			static_cast<XWinGL *>(im->owner)->GLDraw();
+			XWinQtBusy::drawing = outer;
 			return;
 		}
 		QColor c = palette().color(QPalette::Window);

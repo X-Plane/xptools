@@ -183,6 +183,19 @@ int		XQt_Run(void)
 	return result;
 }
 
+void	XQt_QuitAfterLastWindow(void)
+{
+	QApplication::setQuitOnLastWindowClosed(true);		// XWinQtImpl::RequestClose looks at it
+}
+
+vector<string>	XQt_Arguments(void)
+{
+	vector<string> args;
+	for (const QString& a : QCoreApplication::arguments().mid(1))
+		args.push_back(a.toStdString());
+	return args;
+}
+
 void	XQt_Quit(void)
 {
 	sQuit = true;

@@ -50,7 +50,7 @@ case on Windows, where the key lookup already gives capitals. On the Mac and Lin
 
 ## Part B
 
-Done on the same machine, with Tasks 7, 10 and 11 merged (ebcde5ad5).
+Done on the same machine, with Tasks 7, 10, 11 and 13 merged (4ea183623).
 
 - **`XWin`:** `SetMenuBarModel`, `TrackPopupModel`, `MenuQuery`, `MenuPicked`. `TrackPopupCommands` takes an `XMenuModel` too, so the
   popup functions of `GUI_Window` needed no change.
@@ -79,17 +79,21 @@ test may go on to fail at a later line, such as `menu->isVisible()`. The test wa
 
 ### Results
 
-`XWinQtTest`, Release and Debug the same, 0 failed: `AppTests` 18 passed, `XWinTests` 102, `XWinGLTests` 47, `KeyTests` 120, `MenuTests` 36,
-`XWinMenuTests` 42, `DialogTests` 24, `ServiceTests` 24 (5 skipped), `PixelScaleTests` 26. With `QT_SCALE_FACTOR=1.5` also 0 failed, before
-Task 10 was merged. In about 35 full runs no menu test failed with the final tests, but:
+`XWinQtTest` with Tasks 7, 10, 11 and 13 merged: `AppTests` 18 passed, `XWinTests` 102, `XWinGLTests` 56, `KeyTests` 120, `MenuTests` 36,
+`XWinMenuTests` 42, `DialogTests` 24, `ServiceTests` 24 (5 skipped, they want a real mouse button), `PixelScaleTests` 26, `ToolTests` 10.
+With `QT_SCALE_FACTOR=1.5` 0 failed, but before Tasks 10 and 13 were merged. Two tests of other tasks fail:
 
-- **`XWinTests::quitInsideUpdateNow(window deleted)` fails now and then on Windows**, 5 times in about 35 runs, in Release and Debug: about
-  250 ms instead of less than 100. The quit does arrive. Not examined, and not tried without the menus.
-- **The last line of the output ("9 test classes, 0 failed") was sometimes missing.** No crash: the exit code was 0 and everything at
+- **`XWinGLTests::keepInExpose` crashes in Debug, every time**, and so ends the program. The mistake is in the test: `GLWin::GLDraw` runs
+  `on_draw` itself, and the captures of the lambda die with the window. With a copy, `if (auto f = on_draw) f();`, all classes pass in
+  Debug. Left to Task 7.
+- **`XWinTests::quitInsideUpdateNow(window deleted)`** takes about 250 ms instead of less than 100 when the machine is slow. In 8 full runs
+  `XWinTests` took 42 to 49 s instead of 22, and it failed in all of them; in 28 others never. The quit does arrive.
+- **The last line of the output ("... test classes, 0 failed") was sometimes missing.** No crash: the exit code was 0 and everything at
   shutdown ran, but the C library did not write its buffer. `XWinQtTest.cpp` now calls `fflush`.
 
 - **`WEDQtTest`** links since Task 10: 14 passed, among them the new `menusAndCommands`. `dragsReachPanes` failed at first, as windows have a
   menu bar once the menu test has run; it now maps its positions.
+  `menusAndCommands` failed once, in such a slow run, and not in 25 others; it now waits until its window is active again.
 - **Native, Release:** WED, ObjView and XGrinder build. `test_phase1.py` 15 passed, `test_phase2.py` 12 passed, 0 failures. With real
   input, Ctrl+Z and a click on Redo in the Edit menu worked.
 - **Broken on purpose in 26 ways**, each caught by at least one test (two by a crash). Two were missed at first, and tests were added:

@@ -438,6 +438,10 @@ keyboard mapping.
   load textures.
 - Qt drops the current context at the very end of `~QWidget`, after `destroyed` was sent. So `XWinQtLast`, the first base
   class of `XWinQtImpl`, makes the shared one current again.
+- **An event loop inside `GLDraw` leaves another context current**, as other windows are drawn or deleted in it. `~XWinQtBusy`
+  goes back to the window being drawn, so every such loop needs an `XWinQtBusy`.
+- `UpdateNow` draws nothing while Qt takes the window for hidden, also on Wayland while the compositor is slow. The frame
+  comes later.
 - `SetPixelScaleForTest` gives the window a real framebuffer of that scale.
 
 ### Qt timers, clipboard and drags (`GUI_Timer.qt.cpp`, `GUI_Clipboard.qt.cpp`, `XWin.qt.cpp`, only with `WED_TOOLKIT=qt`)
@@ -521,6 +525,8 @@ on the window that has the menu. Dialogs and popup windows get only the shortcut
 - A Mac folder panel gives Qt a path with a `/` at the end; the native code and Qt's own dialog don't. We remove it.
 - `QFileDialog` keeps its last folder in the settings of "QtProject", which **all Qt programs of the user share**. Tests that
   open one must put them back.
+- On the Mac, the default button of an alert has the key Return only while the alert has the focus; before that its `keyEquivalent` is
+  empty, natively too. Qt also gives Escape to a cancel button with another title than "Cancel", which AppKit doesn't.
 - `QDialog::reject()` doesn't end a native Mac picker by itself: AppKit's loop also has to be woken up.
 
 ### HiDPI and scaling
@@ -571,6 +577,17 @@ The native toolkits still always draw at 1x:
 | GL sharing | shared context | `wglShareLists` | same context reused |
 | Tooltips | `CalcHelpTip` from ObjC | Win32 tooltip control, `TTN_GETDISPINFOW` | `Fl_Tooltip` in `GUI_Window::handle` |
 
+### XGrinder and ObjView with Qt (`XWinTools.qt.cpp`, only with `WED_TOOLKIT=qt`)
+
+- `XWin::CreateMenu` and its family work on `QMenu` directly; an `xmenu` is the `QWidget *` of a menu or menu bar. WED's menus
+  don't use them, and WED doesn't compile this file, which also has `GetMenuBar` and `DrawMenuBar`.
+- **An empty menu bar takes up space in the window** where it isn't at the top of the screen, so ObjView doesn't make one.
+- Closing a window only hides it. `XQt_QuitAfterLastWindow()` makes the program end with the last one; WED must not call it.
+  Qt's own check never sees our windows close, so `XWinQtImpl::RequestClose` does it.
+- **Texture ids must come from `glGenTextures`.** All windows share their textures with Qt itself, whose framebuffers have ids too.
+- On the Mac both are bundles in Qt builds, and bare programs in native ones. XGrinder looks for `tools/` next to
+  `XGrinder.app`, but for a bare program next to the *folder* it is in, as `GetApplicationPath()` gives that folder.
+
 ## Who Uses What
 
 From `cmake/*.cmake`:
@@ -581,7 +598,7 @@ From `cmake/*.cmake`:
   exist. It's a stale entry.
 - **ObjView** and **XGrinder** use the `src/UI` layer directly (`XWin`, `XWinGL` for ObjView,
   `XGUIApp` / `XGrinderApp`) with its simple index-based `HandleMenuCmd` menus
-  (`menuItemPicked:` on Mac). They also compile `GUI_Unicode.cpp`, and ObjView compiles `GUI_PixelScale.cpp`.
+  (`menuItemPicked:` on Mac, `XWinTools.qt.cpp` with Qt). They also compile `GUI_Unicode.cpp`, and ObjView compiles `GUI_PixelScale.cpp`.
 - **DSFTool** and **DDSTool** compile only `GUI_Unicode.cpp` (UTF-8/16/32 conversions).
 
 A change to `XWin` affects ObjView and XGrinder as well as WED. A change to `GUI_Unicode`
