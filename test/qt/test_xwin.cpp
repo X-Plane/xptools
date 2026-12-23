@@ -1207,7 +1207,7 @@ private Q_SLOTS:
 		TestWin w;
 		QVERIFY(w.Open());
 		QVERIFY(w.mImpl->content->testAttribute(Qt::WA_InputMethodEnabled));
-		QCOMPARE(QGuiApplication::focusObject(), w.mImpl->content);		// where input methods send their text
+		QTRY_COMPARE(QGuiApplication::focusObject(), w.mImpl->content);		// where input methods send their text
 		QInputMethodEvent composing("e", {});
 		QCoreApplication::sendEvent(w.mImpl->content, &composing);
 		COMPARE_LOG(w.log, {});

@@ -11,6 +11,7 @@
 #include <QHelpEvent>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QOpenGLWidget>
 #include <QPainter>
 #include <QPointer>
 #include <QScreen>
@@ -55,10 +56,13 @@ static void	SchedulePending(void)
 		QMetaObject::invokeMethod(qApp, [] { RunPending(); }, Qt::QueuedConnection);
 }
 
+QOpenGLWidget *	XWinQtBusy::drawing = nullptr;
+
 XWinQtBusy::XWinQtBusy(void)	{ ++sBusy; }
 XWinQtBusy::~XWinQtBusy(void)
 {
 	--sBusy;
+	if (drawing) drawing->makeCurrent();		// other windows were drawn, resized or deleted
 	SchedulePending();
 	// If an outer loop was told to end while an inner one was handling events, the inner one took the wake-up, and the outer
 	// one would sleep on. Seen on X11 and the Mac. Waking a loop of Qt for nothing does no harm, but on the Mac this also ends
@@ -123,7 +127,7 @@ XWinQtImpl::XWinQtImpl(XWin * inOwner, int default_dnd, const char * title, int 
 	XQtKeyTracker::Get();				// must see all keys from now on
 	sWindows.insert(this);
 
-	connect(&timer, &QTimer::timeout, this, [this] { XWinQtKeep keep(this); if (owner) owner->Timer(); });
+	connect(&timer, &QTimer::timeout, this, [this] { XWinQtKeep keep(this); if (owner && ready) owner->Timer(); });
 
 	SetContent(new XWinQtPlain);
 	SetSize(width, height);
@@ -837,6 +841,8 @@ void	XWin::UpdateNow(void)
 	}
 	im->Begin();
 	if (!im->owner) return;
+	// Draws nothing if the window isn't on the screen at the moment; the frame then comes later. Waiting for it
+	// could stop the program for up to a second in every call.
 	im->content->repaint();
 	if (!was_busy)
 		QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);		// sends the picture to the screen
