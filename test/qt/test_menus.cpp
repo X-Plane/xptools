@@ -461,6 +461,34 @@ private slots:
 		QCOMPARE(owner.log, QStringList(QString("pick %1").arg(cmd_Up)));
 	}
 
+	// A refused pick is not a key. The item can be enabled: if the menu was closed behind the user's back, as Wayland does, or
+	// if the command was still allowed when the menu opened.
+	void refusedPickIsNoKey()
+	{
+		Models m;
+		Owner owner;
+		Window w;
+		XQt_SetMenus(w.win, m.Bar(), true, owner.Handler());
+		QVERIFY(w.Show());
+		QMenu * menu = w.Menu(0);
+		menu->popup(w.win->mapToGlobal(QPoint(50, 50)));
+		QTRY_VERIFY(menu->isVisible());
+		owner.answers[cmd_Up].allowed = false;
+		QVERIFY(menu->actions()[5]->isEnabled());
+		QTest::qWait(QApplication::doubleClickInterval() + 50);
+		QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, menu->actionGeometry(menu->actions()[5]).center());
+		QCOMPARE(owner.asked[cmd_Up], 2);						// when it opened, and for the pick
+		QVERIFY2(owner.log.empty(), qPrintable(owner.log.join(", ")));
+
+		menu->close();
+		menu->actions()[5]->trigger();
+		QCOMPARE(owner.asked[cmd_Up], 3);
+		QVERIFY2(owner.log.empty(), qPrintable(owner.log.join(", ")));
+
+		w.Press(Key(GUI_KEY_UP, gui_ControlFlag));				// the shortcut still is one
+		QCOMPARE(owner.log.size(), 1);
+	}
+
 	void heldShortcutRepeats()
 	{
 		Models m;

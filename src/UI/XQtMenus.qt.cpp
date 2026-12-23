@@ -3,11 +3,15 @@
 #include "GUI_Menus.h"
 
 #include <QAction>
+#include <QEvent>
 #include <QMainWindow>
 #include <QMenu>
 #include <QMenuBar>
 #include <QPointer>
 #include <optional>
+#if APL
+#include <CoreGraphics/CoreGraphics.h>
+#endif
 
 // Marks what XQt_SetMenus made for a window: the menu bar, or the object that owns the shortcuts
 static const char	kOurMenus[] = "XQtMenus";
@@ -68,9 +72,40 @@ static int	ArrowVK(int key)
  * MENUS
  ***************************************************************************************************/
 
+// Qt reports picks and shortcuts in the same way, so take note of the event that shortcuts come with.
+static bool	sFromKey = false;
+
+class XQtAction : public QAction {
+public:
+	using QAction::QAction;
+protected:
+	bool	event(QEvent * e) override
+	{
+		if (e->type() != QEvent::Shortcut) return QAction::event(e);
+		sFromKey = true;
+		const bool handled = QAction::event(e);		// may delete us
+		sFromKey = false;
+		return handled;
+	}
+};
+
+// The Mac's menu bar finds shortcuts itself, without that event. Then an arrow command comes from the key if the key is down.
+static bool	ArrowIsDown(int vk)
+{
+#if APL
+	const CGKeyCode code = vk == GUI_VK_UP ? 0x7E : vk == GUI_VK_DOWN ? 0x7D : vk == GUI_VK_RIGHT ? 0x7C : 0x7B;
+	return CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, code);
+#else
+	return false;
+#endif
+}
+
 // Picks and shortcuts both come here. Everything by value: the action can be gone after each call.
 static void	RunCommand(QPointer<QAction> action, HandlerPtr handler, int cmd, int key, int flags)
 {
+	const int arrow = ArrowVK(key);
+	const bool arrow_key = arrow && (sFromKey || ArrowIsDown(arrow));
+	sFromKey = false;						// the calls below can run an event loop, with other commands
 	string name;
 	int check = 0;
 	const bool allowed = handler->query(cmd, name, check);
@@ -78,8 +113,8 @@ static void	RunCommand(QPointer<QAction> action, HandlerPtr handler, int cmd, in
 		return;
 	if (allowed)
 		handler->picked(cmd);
-	else if (int vk = ArrowVK(key))			// must be the shortcut: in an open menu this item is disabled
-		handler->refused_arrow(XKey{ uint32_t(key), vk, flags | gui_DownFlag });
+	else if (arrow_key)
+		handler->refused_arrow(XKey{ uint32_t(key), arrow, flags | gui_DownFlag });
 }
 
 // Two actions with the same shortcut block each other in Qt. Natively the first one in the table wins, and there can be two:
@@ -88,7 +123,7 @@ typedef std::set<QKeySequence>	Shortcuts;
 
 static QAction *	MakeAction(QObject * parent, const XMenuEntry& e, const HandlerPtr& handler, Shortcuts& taken)
 {
-	QAction * a = new QAction(QString::fromStdString(e.label), parent);
+	QAction * a = new XQtAction(QString::fromStdString(e.label), parent);
 	// Only the Mac uses roles. Without one Qt goes by the text, and moves things like "Options..." to the app menu.
 	a->setMenuRole(	e.cmd == gui_About ? QAction::AboutRole :
 					e.cmd == gui_Prefs ? QAction::PreferencesRole :
