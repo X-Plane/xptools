@@ -694,6 +694,7 @@ void			GUI_Window::SetBoundsSafe(int x1, int y1, int x2, int y2)
 
 void			GUI_Window::ClickDown(int inX, int inY, int inButton)
 {
+	DebugAssert(inButton >= 0 && inButton < BUTTON_DIM);
 	DebugAssert(mMouseFocusPane[inButton] == NULL);
 	this->GetRootForCommander()->BeginDefer();
 	mMouseFocusPane[inButton] = InternalMouseDown(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow), inButton);
@@ -708,6 +709,7 @@ void			GUI_Window::ClickDown(int inX, int inY, int inButton)
 
 void			GUI_Window::ClickUp(int inX, int inY, int inButton)
 {
+	DebugAssert(inButton >= 0 && inButton < BUTTON_DIM);
 	// Ben says: note that if we don't have a mouse focus paine we just "eat" the up-click.
 	// This deals with a Win32 design problem: Windows D&D _eats_ the up-click events.  So we
 	// post synthetic ones later.
@@ -727,6 +729,7 @@ void			GUI_Window::ClickUp(int inX, int inY, int inButton)
 
 void			GUI_Window::ClickDrag(int inX, int inY, int inButton)
 {
+	DebugAssert(inButton >= 0 && inButton < BUTTON_DIM);
 	if (mMouseFocusPane[inButton])
 		mMouseFocusPane[inButton]->MouseDrag(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow), inButton);
 }

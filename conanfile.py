@@ -5,27 +5,27 @@ class XPToolsRecipe(ConanFile):
     settings = "os", "compiler", "build_type", "arch"
     generators = "CMakeDeps"
 
-    # Use force, because for some reason override causes the include directories to not be set
-    # properly on linux only.
+    # proj needs force because libgeotiff asks for an older proj. Use force, not override:
+    # for some reason override causes the include directories to not be set properly on linux only.
     def requirements(self):
         self.requires("opengl/system")
         self.requires("glu/system")
         self.requires("bzip2/1.0.8")
-        self.requires("expat/2.7.1")
+        self.requires("expat/2.11.0")
         self.requires("libsquish/1.15")
         self.requires("libgeotiff/1.7.4")
-        self.requires("proj/9.6.0", force=True)
-        self.requires("freetype/2.13.3", force=True)
-        self.requires("libtiff/4.7.0", force=True)
-        self.requires("libjpeg/9f", force=True)
-        self.requires("zlib/1.3.1")
-        self.requires("libpng/1.6.50")
+        self.requires("proj/9.7.0", force=True)
+        self.requires("freetype/2.15.0")
+        self.requires("libtiff/4.7.2")
+        self.requires("libjpeg/9f")
+        self.requires("zlib/1.4")
+        self.requires("libpng/1.6.59")
         self.requires("shapelib/1.6.1")
-        self.requires("libcurl/8.23.0")    # 8.23 is the first to build against the macOS 27 SDK (pipe2)
+        self.requires("libcurl/8.24.0")    # 8.23 is the first to build against the macOS 27 SDK (pipe2)
         self.requires("glew/2.2.0")
-        self.requires("jsoncpp/1.9.6")
+        self.requires("jsoncpp/1.9.8")
         if self.settings.os == "Linux":
-            self.requires("fltk/1.3.9")
+            self.requires("fltk/1.4.5")
             self.requires("egl/system")
 
     def configure(self):
