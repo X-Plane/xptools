@@ -26,6 +26,8 @@
 
 void			GUI_Prefs_Read(const char * app_name);
 void			GUI_Prefs_Write(const char * app_name);
+// Use this file instead of the per-user prefs file for all reads and writes (e.g. for automated test runs). Call before GUI_Prefs_Read.
+void			GUI_Prefs_SetFileOverride(const char * path);
 
 const char *	GUI_GetPrefString(const char * section, const char * key, const char * def);
 void			GUI_SetPrefString(const char * section, const char * key, const char * value);
