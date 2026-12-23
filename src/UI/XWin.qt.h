@@ -1,0 +1,113 @@
+#ifndef XWIN_QT_H
+#define XWIN_QT_H
+
+// The Qt window behind an XWin. Private to src/UI and its tests.
+
+#include "XWin.h"
+#include <QMainWindow>
+#include <QTimer>
+
+class QEventLoop;
+class QKeyEvent;
+
+// The XWin can be deleted inside any of its own callbacks, also by a nested event loop in there. This object then stays, without
+// an owner, until none of its functions is on the stack any more. deleteLater() alone doesn't give that: a nested loop may
+// carry it out while the callback that started the loop is still running. So these rules hold here and for all code that is
+// added, such as OpenGL drawing, popup menus, drags and alerts:
+// - A function that calls owner, or runs a nested event loop for a window, starts with an XWinQtKeep.
+// - After EVERY such call or loop, check that owner is still there before using it.
+// - A nested event loop, processEvents() too, also gets an XWinQtBusy.
+// - If a nested loop may have taken the release of the mouse button, call LoseGrab() after it.
+//
+// One button gesture at a time, over all windows. Every ClickDown is followed by exactly one ClickUp, and only after ClickDown
+// or ClickDrag has returned. A release that arrives while one of them runs is remembered and handled by Settle().
+struct XWinQtImpl : public QMainWindow {
+
+					XWinQtImpl(XWin * inOwner, int default_dnd, const char * title, int attributes, int width, int height);
+
+	// Installs the widget that fills the window; this object then handles its input. Do it before the window is shown if the
+	// widget draws with OpenGL.
+	void			SetContent(QWidget * widget);
+	void			ShowWindow(void);
+	void			SetSize(int width, int height);			// of the content
+	void			Detach(void);							// from ~XWin
+	static void		DeleteAll(void);						// from XQt_Shutdown: also those that wait for deleteLater()
+
+	void			Begin(void);							// starts the callbacks
+	void			SendSize(void);
+	void			SendActive(void);
+	void			SendKey(uint32_t ch, int vk, int flags);
+	void			RequestClose(void);
+
+	void			Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton);
+	void			Move(const QPoint& where);
+	void			Release(const QPoint& where, Qt::MouseButton inQtButton);
+	void			LoseGrab(void);							// the release will not come any more
+	void			Settle(void);
+	void			Finish(void);
+	bool			InCallback(void) const { return state == pressing || in_drag; }		// ClickDown or ClickDrag is on the stack
+
+	XWin *			owner;
+	int				kept = 0;				// number of XWinQtKeep
+	QWidget *		content = nullptr;
+	bool			ready = false;			// false until the event loop runs, as the XWin may still be under construction
+	bool			exposed = false;		// has been on the screen
+	const bool		file_drops;
+	const bool		resizable;
+	int				size[2];				// of the content: as last asked for, or as reported by Qt
+	int				sent_size[2] = { -1, -1 };
+	int				sent_active = 0;
+	int				mouse[2] = { 0, 0 };	// last known position in the content, y down
+	int				wheel[2] = { 0, 0 };	// parts of a notch, per axis
+	QTimer			timer;
+
+	// The gesture
+	enum { idle, pressing, active }	state = idle;
+	int				button = -1;				// as WED knows it
+	Qt::MouseButton	qt_button = Qt::NoButton;	// the real one; not the same for a Control-click on the Mac
+	bool			in_drag = false;			// inside ClickDrag
+	bool			release_seen = false;		// the release came during a callback
+	bool			fake_up = false;			// the release will not come, but a callback is still running
+	bool			close_pending = false;		// close as soon as nothing is busy
+	bool			in_closed = false;			// inside Closed
+	QEventLoop *	drag_click = nullptr;		// TrackDragClick waits in it
+	QPoint			drag_start;
+
+protected:
+
+	bool			event(QEvent * e) override;
+	void			closeEvent(QCloseEvent * e) override;
+	bool			eventFilter(QObject * object, QEvent * e) override;
+#if IBM
+	bool			nativeEvent(const QByteArray& type, void * message, qintptr * result) override;
+#endif
+
+private:
+
+	bool			ContentEvent(QEvent * e);		// true if handled
+	void			KeyEvent(QKeyEvent * e);
+	void			FileDrag(QEvent * e);
+	void			HelpTip(const QPoint& where, const QPoint& global);
+};
+
+// Keeps the object alive while this exists, even if its XWin is deleted.
+class XWinQtKeep {
+public:
+	explicit		 XWinQtKeep(XWinQtImpl * im) : mImpl(im) { ++mImpl->kept; }
+					~XWinQtKeep(void)	{ if (--mImpl->kept == 0 && !mImpl->owner) mImpl->deleteLater(); }
+	XWinQtKeep(const XWinQtKeep&) = delete;
+	XWinQtKeep& operator=(const XWinQtKeep&) = delete;
+private:
+	XWinQtImpl *	mImpl;
+};
+
+// Put one round every nested event loop, and round callbacks that a close or quit may not interrupt.
+class XWinQtBusy {
+public:
+					 XWinQtBusy(void);
+					~XWinQtBusy(void);			// lets waiting close and quit requests go ahead, from the event loop
+	XWinQtBusy(const XWinQtBusy&) = delete;
+	XWinQtBusy& operator=(const XWinQtBusy&) = delete;
+};
+
+#endif

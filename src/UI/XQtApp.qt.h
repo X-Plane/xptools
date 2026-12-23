@@ -13,7 +13,8 @@ struct XQtCallbacks {
 // long as the app does; Qt takes its own options out of them. If GL fails this still returns: ask XQt_CheckGL.
 void	XQt_Init(int& argc, char ** argv);
 
-// Call last in main(), when all windows are gone and no more GL is used. Deletes what XQt_Init made.
+// Call last in main(), after XQt_Run has returned, when no more GL is used. Deletes what XQt_Init made, and what Qt still has
+// of windows whose XWin is gone. If an XWin still exists, its window is deleted too; all you can do with it then is delete it.
 void	XQt_Shutdown(void);
 
 // Without try_quit, a quit request from the system quits. Without open_files, file-open events are ignored.

@@ -25,11 +25,16 @@
 
 #include <stdint.h>
 
-#if IBM
+#if TOOLKIT_QT
+typedef void * xmenu;
+struct XWinQtImpl;			// XWin.qt.h. No Qt headers here: their macros and names must stay out of the rest of WED.
+#endif
+
+#if IBM && !TOOLKIT_QT
 #include "XWin32DND.h"
 #endif
 
-#if APL
+#if APL && !TOOLKIT_QT
 
 // Our helper window is declared here so we don't have to cast it all the time.
 #if defined(__OBJC__)
@@ -53,11 +58,11 @@
 	typedef void * xmenu;		// Since this is in the public API, we get C++ binding errors if we redefine it by compiler type.
 #endif
 
-#if IBM
+#if IBM && !TOOLKIT_QT
 #define xmenu HMENU
 #endif
 
-#if LIN
+#if LIN && !TOOLKIT_QT
 #include <FL/Fl.H>
 #include <FL/Fl_Window.H>
 #include <FL/Fl_Menu_Bar.H>
@@ -94,20 +99,20 @@ enum {
 
 
 class	XWin
-#if IBM
+#if IBM && !TOOLKIT_QT
 : public XWinFileReceiver
 #endif
-#if LIN
+#if LIN && !TOOLKIT_QT
 : public Fl_Window
 #endif
 {
 
 public:
 
-#if IBM
+#if IBM && !TOOLKIT_QT
 		typedef HDC		XContext;
 #else
-        typedef void *	XContext;
+        typedef void *	XContext;		// Qt: the QPainter of the window
 #endif
 	XWin(int default_dnd);
 	XWin(
@@ -172,8 +177,26 @@ public:
 	static	void			CheckMenuItem(xmenu menu, int item, bool inCheck);
 	static	void			EnableMenuItem(xmenu menu, int item, bool inEnable);
 
+#if TOOLKIT_QT
 
-#if APL
+			// Only for use inside ClickDown or ClickDrag. Waits until the mouse has moved far enough away from (x, y) to be
+			// a drag (true), or until release, Escape or loss of focus (false). False at once if there was no real click.
+			bool			TrackDragClick(int x, int y, int button);
+
+	static	bool			IsBusy(void);					// a gesture callback or nested loop is on the stack, in any window
+	static	bool			IsKeyDown(int vk);				// GUI_VK_*
+	static	int				LiveModifiers(void);			// gui_*Flag
+			bool			HasKnownPosition(void) const;	// false on Wayland: GetWindowLoc means nothing there
+			void			SetCursorShape(int cursor);		// gui_Cursor_*
+
+	// Asked when the mouse rests. Return 1 to show msg until the mouse leaves bounds (left, top, right, bottom).
+	virtual int				CalcHelpTip(int x, int y, int bounds[4], string& msg) { return 0; }
+
+			XWinQtImpl *	mImpl;
+
+#endif
+
+#if APL && !TOOLKIT_QT
 
 protected:
 
@@ -242,7 +265,7 @@ protected:
 								  int		mac_drag_types);
 
 #endif
-#if IBM
+#if IBM && !TOOLKIT_QT
 
 protected:
 
@@ -265,7 +288,7 @@ public:
 
 #endif
 
-#if LIN
+#if LIN && !TOOLKIT_QT
 
 protected:
 
