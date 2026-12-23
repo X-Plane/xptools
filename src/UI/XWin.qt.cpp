@@ -2,6 +2,7 @@
 #include "XQtKeys.qt.h"
 #include "GUI_Defs.h"
 
+#include <QAbstractEventDispatcher>
 #include <QApplication>
 #include <QDir>
 #include <QElapsedTimer>
@@ -17,6 +18,9 @@
 #include <QUrl>
 #include <QWindow>
 #include <limits.h>
+#if APL
+#include <objc/runtime.h>
+#endif
 
 static set<XWinQtImpl *>	sWindows;				// those with an XWin
 static int					sBusy = 0;				// number of XWinQtBusy
@@ -54,7 +58,14 @@ static void	SchedulePending(void)
 }
 
 XWinQtBusy::XWinQtBusy(void)	{ ++sBusy; }
-XWinQtBusy::~XWinQtBusy(void)	{ --sBusy; SchedulePending(); }
+XWinQtBusy::~XWinQtBusy(void)
+{
+	--sBusy;
+	SchedulePending();
+	// If an outer loop was told to end while an inner one was handling events, the inner one took the wake-up, and the outer
+	// one would sleep on. Seen on X11 and the Mac. Waking it for nothing does no harm.
+	if (sBusy) QAbstractEventDispatcher::instance()->interrupt();
+}
 
 // The window with the current gesture, if any
 static XWinQtImpl *	GestureWindow(void)
@@ -102,6 +113,25 @@ protected:
 	}
 };
 
+#if APL
+// A click in an inactive window only activates it, as in native WED. Qt always wants that click, and has no setting for it any
+// more (it was WA_MacNoClickThrough). Other windows of Qt keep it: popups never are the active window for the system.
+static BOOL (*				sQtFirstMouse)(id, SEL, id) = nullptr;
+
+static BOOL	AcceptsFirstMouse(id view, SEL sel, id event)
+{
+	if (dynamic_cast<XWinQtImpl *>(QWidget::find((WId) view))) return NO;
+	return sQtFirstMouse(view, sel, event);
+}
+
+static void	ReplaceFirstMouse(void)
+{
+	if (sQtFirstMouse) return;
+	Method m = class_getInstanceMethod(objc_getClass("QNSView"), sel_registerName("acceptsFirstMouse:"));
+	if (m) sQtFirstMouse = (BOOL (*)(id, SEL, id)) method_setImplementation(m, (IMP) AcceptsFirstMouse);
+}
+#endif
+
 XWinQtImpl::XWinQtImpl(XWin * inOwner, int default_dnd, const char * title, int attributes, int width, int height) :
 	owner(inOwner),
 	file_drops(default_dnd != 0),
@@ -111,6 +141,9 @@ XWinQtImpl::XWinQtImpl(XWin * inOwner, int default_dnd, const char * title, int 
 	static QPointer<XWinQtAppFilter> app_filter;
 	if (!app_filter) app_filter = new XWinQtAppFilter;
 	XQtKeyTracker::Get();				// must see all keys from now on
+#if APL
+	ReplaceFirstMouse();
+#endif
 	sWindows.insert(this);
 
 	connect(&timer, &QTimer::timeout, this, [this] { XWinQtKeep keep(this); if (owner) owner->Timer(); });
@@ -149,9 +182,14 @@ void	XWinQtImpl::ShowWindow(void)
 		winId();						// makes the QWindow
 		windowHandle()->setTransientParent(parent->windowHandle());
 	}
+	// This can call back into other windows at once. If one of those runs a nested loop, we may still be in our constructor, so
+	// nothing must be sent to our XWin in there.
+	showing = true;
 	show();
 	raise();
 	activateWindow();
+	showing = false;
+	if (!ready) QMetaObject::invokeMethod(this, [this] { Begin(); }, Qt::QueuedConnection);
 }
 
 void	XWinQtImpl::SetSize(int width, int height)
@@ -187,11 +225,12 @@ void	XWinQtImpl::DeleteAll(void)
 void	XWinQtImpl::Begin(void)
 {
 	XWinQtKeep keep(this);
-	if (ready || !owner) return;
+	if (ready || showing || !owner) return;
 	ready = true;
 	content->update();
 	SendSize();
 	SendActive();
+	SchedulePending();
 }
 
 void	XWinQtImpl::SendSize(void)
@@ -216,7 +255,7 @@ void	XWinQtImpl::RequestClose(void)
 {
 	XWinQtKeep keep(this);
 	if (!owner || in_closed) return;	// it is asking already
-	close_pending = XWin::IsBusy();
+	close_pending = XWin::IsBusy() || !ready;
 	if (close_pending) return;
 
 	bool hide_it;
@@ -419,7 +458,9 @@ static int	MapButton(const QMouseEvent * e)
 	}
 }
 
-static QPoint	PixelAt(const QPointF& p) { return QPoint(floor(p.x()), floor(p.y())); }
+// On scaled screens the position is a fraction, and can be a little below the whole number that is meant: by rounding errors, or
+// by 1/256 on Wayland. The nearest real fractions are much further away.
+static QPoint	PixelAt(const QPointF& p) { return QPoint(floor(p.x() + 0.01), floor(p.y() + 0.01)); }
 
 bool	XWinQtImpl::eventFilter(QObject * object, QEvent * e)
 {
@@ -620,17 +661,21 @@ void	XWin::SetFilePath(const char * inFilePath, bool modified)
 void	XWin::MoveTo(int inX, int inY)
 {
 #if APL
-	inY -= mImpl->frameGeometry().height();
-#endif
+	// By the content, which ends at the same edge: the height of the title bar is not known before the window is shown.
+	mImpl->setGeometry(inX, inY - mImpl->height(), mImpl->width(), mImpl->height());
+#else
 	mImpl->move(inX, inY);
+#endif
 }
 
 void	XWin::GetWindowLoc(int * outX, int * outY)
 {
+#if APL
+	if (outX) *outX = mImpl->geometry().x();
+	if (outY) *outY = mImpl->geometry().y() + mImpl->height();
+#else
 	if (outX) *outX = mImpl->x();
 	if (outY) *outY = mImpl->y();
-#if APL
-	if (outY) *outY += mImpl->frameGeometry().height();
 #endif
 }
 
