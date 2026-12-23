@@ -127,7 +127,7 @@ public:
 	virtual	void			GLReshaped(int inWidth, int inHeight);
 	virtual	void			GLDraw(void);
 
-	virtual	bool			Closed(void) { return true; }
+	virtual	bool			Closed(void) { SetTimerInterval(0); return true; }
 	virtual	void			ClickDown(int inX, int inY, int inButton);
 	virtual	void			ClickUp(int inX, int inY, int inButton);
 	virtual	void			ClickDrag(int inX, int inY, int inButton);
@@ -423,6 +423,7 @@ void			XObjWin::ClickDrag(int inX, int inY, int inButton)
 
 void			XObjWin::MouseWheel(int inX, int inY, int inDelta, int inAxis)
 {
+	if (inAxis != 0) return;		// sideways, on a touchpad: nothing to zoom
 	SetGLContextAndScale();
 	int	i[4] = { 0, 0, 0, 0 };
 	GetBounds(i+2,i+3);
@@ -579,13 +580,20 @@ void	XGrindFiles(const vector<string>& files)
 	}
 }
 
-#if LIN && !TOOLKIT_QT
+#if TOOLKIT_QT
+void	XGrindInit(const vector<string>& files)
+#elif LIN
 void	XGrindInit(int& argc, char* argv[])
 #else
 void	XGrindInit()
 #endif //if LIN
 {
+#if TOOLKIT_QT
+	XGrindFiles(files);
+	XObjWin * win = sWindows.empty() ? new XObjWin(NULL) : *sWindows.begin();
+#else
 	XObjWin * win = new XObjWin(NULL);
+#endif
 #if LIN && !TOOLKIT_QT
 	win->show(argc,argv);
 #endif
@@ -683,6 +691,8 @@ void		AccumTexture(const string& inFileName)
 		texDB.insert(map<string, pair<string, GLenum> >::value_type(
 				shortName, pair<string, GLenum>(inFileName, texID)));
 	}
+	else
+		glDeleteTextures(1, &texID);
 }
 
 void		ReloadTexture(const string& inName)
