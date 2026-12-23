@@ -56,6 +56,25 @@ static QString	ModalPanelText(const char * property)
 	id text = Send(ModalPanel(), property);
 	return QString::fromUtf8((const char *) Send(text, "UTF8String"));
 }
+
+struct PanelButton { id button = nullptr; QString title, key; };
+
+static void		FindButtons(id view, QList<PanelButton>& out)
+{
+	if (((bool (*)(id, SEL, Class)) objc_msgSend)(view, sel_registerName("isKindOfClass:"), objc_getClass("NSButton")))
+	{
+		PanelButton b;
+		b.button = view;
+		b.title = QString::fromUtf8((const char *) Send(Send(view, "title"), "UTF8String"));
+		b.key = QString::fromUtf8((const char *) Send(Send(view, "keyEquivalent"), "UTF8String"));
+		b.key.replace("\r", "Return").replace("\x1b", "Escape");
+		if (!b.title.isEmpty()) out << b;
+	}
+	id views = Send(view, "subviews");
+	const long count = ((long (*)(id, SEL)) objc_msgSend)(views, sel_registerName("count"));
+	for (long n = 0; n < count; ++n)
+		FindButtons(((id (*)(id, SEL, long)) objc_msgSend)(views, sel_registerName("objectAtIndex:"), n), out);
+}
 #endif
 
 class DialogWin : public XWin {
@@ -561,6 +580,62 @@ private Q_SLOTS:
 		QCOMPARE(GetFilePathFromUser(getFile_PickFolder, "Pick", "Choose", 0, path, sizeof(path), folder.toUtf8().constData()), 1);
 		QCOMPARE(QFileInfo(QString::fromUtf8(path)).canonicalFilePath(), folder);
 		QVERIFY2(!QString::fromUtf8(path).endsWith('/'), path);
+	}
+
+	void nativeAlertKeys_data()
+	{
+		QTest::addColumn<QStringList>("texts");			// proceed, cancel, option; none: DoSaveDiscardDialog
+		QTest::addColumn<QString>("keys");
+		QTest::addColumn<int>("on_return");
+		QTest::addColumn<int>("on_escape");
+		QTest::newRow("save")				<< QStringList()							<< "Cancel=Escape,Discard=,Save=Return"
+											<< int(close_Save) << int(close_Cancel);
+		QTest::newRow("confirm")			<< QStringList{ "Rename", "Cancel" }		<< "Cancel=Escape,Rename=Return"	<< 1 << 0;
+		QTest::newRow("confirm, no Cancel")	<< QStringList{ "Rename", "Keep old" }		<< "Keep old=Escape,Rename=Return"	<< 1 << 0;
+		QTest::newRow("confirm of 3")		<< QStringList{ "West", "Cancel", "All" }	<< "All=,Cancel=Escape,West=Return"	<< 1 << 0;
+	}
+
+	// AppKit fills in the key of the default button only while the alert has the focus
+	void nativeAlertKeys()
+	{
+		QFETCH(QStringList, texts);
+		DialogWin w;
+		QTRY_VERIFY(w.GetActive());
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
+		for (const QString key : { "Return", "Escape" })
+		{
+			QStringList found;
+			bool focus = false, clicked = false;
+			int tries = 0;
+			QTimer poll;
+			OnDialog<QMessageBox>([&](QMessageBox *) { poll.start(20); });
+			connect(&poll, &QTimer::timeout, this, [&]
+			{
+				id panel = ModalPanel();
+				focus = panel && ((bool (*)(id, SEL)) objc_msgSend)(panel, sel_registerName("isKeyWindow"));
+				if (!focus && ++tries < 100) return;
+				poll.stop();
+				QList<PanelButton> buttons;
+				if (panel) FindButtons(Send(panel, "contentView"), buttons);
+				for (const PanelButton& b : buttons)
+				{
+					found << b.title + "=" + b.key;
+					if (b.key != key || clicked) continue;
+					clicked = true;
+					((void (*)(id, SEL, id)) objc_msgSend)(b.button, sel_registerName("performClick:"), nullptr);
+				}
+				if (!clicked) CancelNative(Dialog());
+			});
+			auto text = [&](int n) { return texts.value(n).toUtf8(); };
+			const int result = texts.isEmpty() ? DoSaveDiscardDialog("Save changes?", "m") :
+				ConfirmMessage("m", text(0).constData(), text(1).constData(), texts.size() > 2 ? text(2).constData() : nullptr);
+			QVERIFY2(focus, "the alert didn't get the focus, or wasn't a native one");
+			found.sort();
+			QTEST(found.join(","), "keys");
+			QVERIFY(clicked);
+			QTEST(result, key == "Return" ? "on_return" : "on_escape");
+		}
+		QCOMPARE(mShown, 2);
 	}
 
 	void timerLeavesNativeDialogOpen_data()

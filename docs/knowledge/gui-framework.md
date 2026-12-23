@@ -507,6 +507,8 @@ So far only the menu bar and its shortcuts, not yet connected to `XWin` or `GUI_
 - A Mac folder panel gives Qt a path with a `/` at the end; the native code and Qt's own dialog don't. We remove it.
 - `QFileDialog` keeps its last folder in the settings of "QtProject", which **all Qt programs of the user share**. Tests that
   open one must put them back.
+- On the Mac, the default button of an alert has the key Return only while the alert has the focus; before that its `keyEquivalent` is
+  empty, natively too. Qt also gives Escape to a cancel button with another title than "Cancel", which AppKit doesn't.
 - `QDialog::reject()` doesn't end a native Mac picker by itself: AppKit's loop also has to be woken up.
 
 ### HiDPI and scaling
