@@ -30,6 +30,9 @@
 #include "../Obj/XToolkit.h"
 
 #if TOOLKIT_QT
+#if IBM
+#include <windows.h>		// files that include this one count on it
+#endif
 typedef void * xmenu;
 struct XMenuModel;		// see the end of this file
 struct XWinQtImpl;

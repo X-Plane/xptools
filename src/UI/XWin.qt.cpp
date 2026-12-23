@@ -2,6 +2,7 @@
 //
 // SPIKE_LOG=1       log every callback into WED ("cb name {" ... "}") and the raw Qt events behind them
 // SPIKE_SWAP=<n>    swap interval (default: Qt's, 1)
+// SPIKE_ASYNC_SIZE=1  Resize() waits for the event loop to report the size
 // SPIKE_NO_RESTORE=1  do not make the shared context current again after a frame
 
 #include "XWinGL.h"
@@ -511,6 +512,7 @@ void	XWin::Resize(int w, int h)
 	mImpl->w = w; mImpl->h = h;
 	mImpl->host->resize(w, h + mImpl->MenuHeight());
 	mImpl->w = w; mImpl->h = h;
+	if (!getenv("SPIKE_ASYNC_SIZE"))
 	mImpl->SendSize();			// at once, as the native versions do: callers place panes right after it
 }
 void	XWin::ForceRefresh(void)	{ if (mImpl->gl) mImpl->gl->update(); }
