@@ -41,6 +41,7 @@ if(WED_TOOLKIT STREQUAL "qt")
 		src/UI/XWin.qt.cpp
 		src/UI/XWin.qt.h
 		src/UI/XWinGL.qt.cpp
+		src/Utils/PlatformUtils.qt.cpp
 	)
 endif()
 
