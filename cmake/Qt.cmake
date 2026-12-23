@@ -1,0 +1,61 @@
+# Qt toolkit, linked statically. Included only with WED_TOOLKIT=qt.
+#
+# xpt_use_qt(<target>) puts a target on Qt: links it, compiles the plugin imports in and defines TOOLKIT_QT=1.
+
+find_package(Qt6 REQUIRED)
+
+# The Conan recipe declares no targets for some of the plugins that src/UI/XQtPlugins.qt.cpp imports. Link those by
+# file. The package also has a <plugin>_init object for each; it only repeats Q_IMPORT_PLUGIN, so leave it out.
+if(LINUX)
+	set(QT_PLUGIN_FILES
+		platforms/libqwayland.a
+		wayland-shell-integration/libxdg-shell.a
+		wayland-graphics-integration-client/libqt-plugin-wayland-egl.a
+		wayland-decoration-client/libbradient.a
+		xcbglintegrations/libqxcb-egl-integration.a
+		platforminputcontexts/libcomposeplatforminputcontextplugin.a
+	)
+	set(QT_PLUGIN_TARGETS
+		Qt6::QXcbIntegrationPlugin
+		Qt6::XcbQpaPrivate
+		Qt6::WaylandClient
+		wayland::wayland-cursor
+		wayland::wayland-egl
+		egl::egl
+	)
+elseif(APPLE)
+	set(QT_PLUGIN_FILES styles/libqmacstyle.a)
+	set(QT_PLUGIN_TARGETS Qt6::QCocoaIntegrationPlugin)
+elseif(WIN32)
+	set(QT_PLUGIN_FILES)
+	set(QT_PLUGIN_TARGETS Qt6::QWindowsIntegrationPlugin Qt6::QModernWindowsStylePlugin)
+endif()
+
+string(TOUPPER "${CMAKE_BUILD_TYPE}" QT_CONFIG)
+list(TRANSFORM QT_PLUGIN_FILES PREPEND "${qt_PACKAGE_FOLDER_${QT_CONFIG}}/plugins/")
+
+function(xpt_use_qt target)
+	target_sources(${target} PRIVATE ${CMAKE_SOURCE_DIR}/src/UI/XQtPlugins.qt.cpp)
+	target_link_libraries(${target} PRIVATE
+		${QT_PLUGIN_FILES}
+		${QT_PLUGIN_TARGETS}
+		Qt6::OpenGLWidgets
+		Qt6::OpenGL
+		Qt6::Widgets
+		Qt6::Gui
+		Qt6::Core
+		opengl::opengl
+	)
+	if(LINUX)
+		target_compile_options(${target} PRIVATE -fPIC)		# Qt's headers insist on it, -fPIE is not enough
+	endif()
+	set_target_properties(${target} PROPERTIES
+		XPT_USE_QT ON
+		# No path into the Conan cache: the program must load the system's libwayland-client, as the GL driver does.
+		SKIP_BUILD_RPATH ON
+	)
+endfunction()
+
+add_executable(QtProbe test/qt/QtProbe.cpp)
+target_compile_definitions(QtProbe PRIVATE ${BASIC_PLATFORM_DEFINES})
+xpt_use_qt(QtProbe)

@@ -16,6 +16,16 @@ endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Which UI toolkit the GUI tools are built on
+set(WED_TOOLKIT "native" CACHE STRING "UI toolkit: native (Cocoa, Win32, FLTK) or qt")
+set_property(CACHE WED_TOOLKIT PROPERTY STRINGS native qt)
+if(NOT WED_TOOLKIT MATCHES "^(native|qt)$")
+    message(FATAL_ERROR "WED_TOOLKIT must be native or qt, not '${WED_TOOLKIT}'")
+endif()
+
+# 1 in targets that call xpt_use_qt(), 0 in all others
+add_compile_definitions(TOOLKIT_QT=$<BOOL:$<TARGET_PROPERTY:XPT_USE_QT>>)
+
 find_package(expat REQUIRED)
 find_package(proj REQUIRED)
 find_package(freetype REQUIRED)
@@ -37,7 +47,9 @@ if (APPLE)
 	find_library(APPKIT_FRAMEWORK AppKit REQUIRED)
 elseif(LINUX)
     find_package(glu REQUIRED)
-    find_package(fltk REQUIRED)
+    if(WED_TOOLKIT STREQUAL "native")
+        find_package(fltk REQUIRED)
+    endif()
     find_package(egl REQUIRED)
 endif()
 
@@ -70,6 +82,9 @@ else()
 	set(BASIC_PLATFORM_DEFINES "${BASIC_PLATFORM_DEFINES};DEV=0;BIG=0;LIL=1")
 endif()
 
+if(WED_TOOLKIT STREQUAL "qt")
+	include(cmake/Qt.cmake)
+endif()
 include(cmake/DDSTool.cmake)
 include(cmake/DSFTool.cmake)
 include(cmake/ObjView.cmake)

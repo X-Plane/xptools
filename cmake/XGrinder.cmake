@@ -70,5 +70,5 @@ if (APPLE)
 		${APPKIT_FRAMEWORK}
 	)
 elseif (LINUX)
-	target_link_libraries(XGrinder PRIVATE fltk::fltk)
+	target_link_libraries(XGrinder PRIVATE $<TARGET_NAME_IF_EXISTS:fltk::fltk>)
 endif()

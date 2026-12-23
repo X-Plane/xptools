@@ -81,3 +81,12 @@ One entry per open choice: question, options, choice, reason, how to reverse.
   targets you need by name; building everything in `build_qt` fails on Linux.
 - **Reason:** the plan compiles WED's files in `build_qt` task by task, before the program links.
 - **Reverse:** put the three `include()` lines in `CMakeLists.txt` behind the toolkit option.
+
+## 6. The package's plugin `_init` objects are not linked (2026-12-23, Task 1)
+
+- **Question:** the plan asks for both `Q_IMPORT_PLUGIN` and the objects in the package's `plugins/*/objects-Release`.
+- **Choice:** only `Q_IMPORT_PLUGIN`, in `src/UI/XQtPlugins.qt.cpp`.
+- **Reason:** each of those objects contains nothing but the same `Q_IMPORT_PLUGIN` call. One list in one file is enough,
+  and it needs no knowledge of the package's folder names. The objects that do matter, the resources in
+  `lib/objects-Release`, are linked by the Conan recipe.
+- **Reverse:** add the object files to `QT_PLUGIN_FILES` in `cmake/Qt.cmake`; registering a plugin twice is harmless.

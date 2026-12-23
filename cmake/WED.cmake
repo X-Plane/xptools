@@ -858,6 +858,6 @@ elseif (LINUX)
 		embed_resource(WED ${res})
 	endforeach()
 
-	target_link_libraries(WED PRIVATE fltk::fltk egl::egl)
+	target_link_libraries(WED PRIVATE $<TARGET_NAME_IF_EXISTS:fltk::fltk> egl::egl)
 	target_link_options(WED PRIVATE -rdynamic)
 endif()

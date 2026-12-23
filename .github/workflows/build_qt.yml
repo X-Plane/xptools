@@ -1,0 +1,189 @@
+name: build Qt
+
+# Builds the native tools and the Qt port from the same commit while WED moves to Qt.
+
+on:
+  push:
+    branches:
+      - "poc/qt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  BUILD_TYPES: Release
+  GENERATOR: Ninja
+
+jobs:
+  build:
+    name: ${{ matrix.toolkit }} ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Same images as build_wed.yml: conan-center's Qt packages are built with their compilers.
+        os: [windows-2022, macos-15, ubuntu-22.04]
+        toolkit: [native, qt]
+        include:
+          - { os: windows-2022, profile: qt-windows }
+          - { os: macos-15,     profile: qt-macos }
+          - { os: ubuntu-22.04, profile: qt-linux }
+    runs-on: ${{ matrix.os }}
+    env:
+      WED_TOOLKIT: ${{ matrix.toolkit }}
+      BUILD_DIR: ${{ matrix.toolkit == 'qt' && 'build_qt' || matrix.os == 'windows-2022' && 'vs_build' || 'build_Release' }}
+      CONAN_HOME: ${{ github.workspace }}/.conan-home
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Install Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          .github/scripts/logged.sh "apt" sudo apt-get install -y ninja-build pkg-config m4 autoconf automake libtool \
+            libglu1-mesa-dev libgl1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri xvfb weston
+      - name: Install Conan
+        run: |
+          pip install conan
+          conan --version
+          conan profile detect --force
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            echo "tools.system.package_manager:mode=install" >> "$CONAN_HOME/global.conf"
+            echo "tools.system.package_manager:sudo=True" >> "$CONAN_HOME/global.conf"
+          fi
+
+      - name: Restore Conan packages
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .conan-home/p
+          key: conan-${{ matrix.toolkit }}-${{ matrix.os }}-${{ hashFiles('conan/qt.lock', 'conan/profiles/*', 'conanfile.py') }}
+      - name: Check that Qt is prebuilt
+        if: matrix.toolkit == 'qt' && runner.os != 'Linux'
+        run: |
+          profile=conan/profiles/${{ matrix.profile }}
+          conan graph info . -o "&:toolkit=qt" -pr:a $profile --lockfile conan/qt.lock --build=missing --format=json > graph.json
+          python - <<'EOF'
+          import json, sys
+          nodes = json.load(open("graph.json"))["graph"]["nodes"].values()
+          qt = [n for n in nodes if (n["ref"] or "").startswith("qt/")]
+          for n in qt:
+              print(n["ref"], n["package_id"], n["binary"])
+          if not qt or any(n["binary"] not in ("Download", "Cache", "Skip") for n in qt):
+              print("::error::conan-center has no Qt package for this profile and lockfile")
+              sys.exit(1)
+          EOF
+      - name: Install dependencies and configure
+        run: |
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            .github/scripts/logged.sh "configure" pwsh -File cmake.ps1
+          else
+            .github/scripts/logged.sh "configure" ./cmake.sh
+          fi
+      # Saved here and not at the end of the job, so a later failure does not cost another Qt build.
+      - name: Drop build folders from the Conan cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: conan cache clean "*" --source --build --download --temp
+      - name: Save Conan packages
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .conan-home/p
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Build the native tools
+        if: matrix.toolkit == 'native'
+        run: .github/scripts/logged.sh "build" cmake --build "$BUILD_DIR" --config Release --parallel --target WED ObjView XGrinder
+      - name: Build QtProbe
+        if: matrix.toolkit == 'qt'
+        run: .github/scripts/logged.sh "build" cmake --build "$BUILD_DIR" --config Release --parallel --target QtProbe
+
+      - name: Run QtProbe on X11 and Wayland
+        if: matrix.toolkit == 'qt' && runner.os == 'Linux'
+        run: |
+          mkdir -p results
+          export XDG_RUNTIME_DIR="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1
+          .github/scripts/logged.sh "QtProbe on X11" xvfb-run -a -s "-screen 0 1280x800x24" \
+            env QT_QPA_PLATFORM=xcb "$BUILD_DIR/QtProbe" | tee results/probe-x11.txt
+          grep -q '"platform":"xcb"' results/probe-x11.txt
+
+          weston --backend=headless-backend.so --socket=wl-probe --idle-time=0 > results/weston.log 2>&1 &
+          for i in $(seq 50); do [[ -S "$XDG_RUNTIME_DIR/wl-probe" ]] && break; sleep 0.2; done
+          WAYLAND_DISPLAY=wl-probe QT_QPA_PLATFORM=wayland \
+            .github/scripts/logged.sh "QtProbe on Wayland" "$BUILD_DIR/QtProbe" | tee results/probe-wayland.txt
+          # weston leaves the title bar to the app, so this also proves that Qt can draw one
+          grep '"platform":"wayland"' results/probe-wayland.txt | grep -q '"decorations":true'
+          kill %1
+      - name: Check what QtProbe needs from the system
+        if: matrix.toolkit == 'qt' && runner.os == 'Linux'
+        run: |
+          ldd "$BUILD_DIR/QtProbe" | tee results/ldd.txt
+          objdump -T "$BUILD_DIR/QtProbe" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1 | tee results/glibc.txt
+          if grep -E 'libQt6|not found|\.conan' results/ldd.txt; then exit 1; fi
+          if readelf -d "$BUILD_DIR/QtProbe" | grep -E 'RUNPATH|RPATH'; then exit 1; fi
+      - name: Run QtProbe on macOS
+        if: matrix.toolkit == 'qt' && runner.os == 'macOS'
+        run: |
+          mkdir -p results
+          .github/scripts/logged.sh "QtProbe" "$BUILD_DIR/QtProbe" | tee results/probe-macos.txt
+          grep '"platform":"cocoa"' results/probe-macos.txt | grep -q '"style":"macos"'
+      - name: Check that nothing needs a newer macOS than 14.4
+        if: matrix.toolkit == 'qt' && runner.os == 'macOS'
+        run: |
+          bad=0
+          while read -r f; do
+            newest=$(otool -l "$f" 2>/dev/null | awk '$1 == "minos" { print $2 }' | sort -V | tail -1)
+            if [[ -n "$newest" && "$(printf '%s\n' "$newest" 14.4 | sort -V | tail -1)" != "14.4" ]]; then
+              echo "::error::$f needs macOS $newest"; bad=1
+            fi
+          done < <(echo "$BUILD_DIR/QtProbe"; find .conan-home/p \( -name '*.a' -o -name '*.dylib' \))
+          exit $bad
+      # The runner has no GPU driver, only Microsoft's OpenGL 1.1. Mesa's software driver goes next to the program.
+      - name: Run QtProbe on Windows
+        if: matrix.toolkit == 'qt' && runner.os == 'Windows'
+        run: |
+          mkdir -p results mesa
+          curl -sSfL -o mesa/mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2/mesa3d-26.3.2-release-msvc.7z
+          echo "c84f03ab5732298821e9d72c9d459f5301a1f1a98ce9a195f0e5fabfc8056d08 *mesa/mesa.7z" | sha256sum -c
+          7z x -y -omesa mesa/mesa.7z 'x64/*' > /dev/null
+          mkdir -p mesa/run
+          cp "$BUILD_DIR/Release/QtProbe.exe" mesa/x64/opengl32.dll mesa/x64/libgallium_wgl.dll mesa/run/
+          GALLIUM_DRIVER=llvmpipe .github/scripts/logged.sh "QtProbe" mesa/run/QtProbe.exe | tee results/probe-windows.txt
+          grep '"platform":"windows"' results/probe-windows.txt | grep -q '"style":"windows'
+
+      - name: Show the probe results
+        if: always() && matrix.toolkit == 'qt'
+        run: |
+          for f in results/probe-*.txt; do
+            [[ -f "$f" ]] && echo "::notice title=$(basename "$f" .txt)::$(grep '^{' "$f" | tr -d '\r')"
+          done
+          true
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.toolkit }}-${{ matrix.os }}
+          if-no-files-found: ignore
+          path: |
+            results/
+            ${{ env.BUILD_DIR }}/QtProbe
+            ${{ env.BUILD_DIR }}/Release/QtProbe.exe
+            ${{ env.BUILD_DIR }}/WED
+            ${{ env.BUILD_DIR }}/ObjView
+            ${{ env.BUILD_DIR }}/XGrinder
+            ${{ env.BUILD_DIR }}/WED.app/
+            ${{ env.BUILD_DIR }}/Release/*.exe

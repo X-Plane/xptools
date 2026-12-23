@@ -89,20 +89,20 @@ The define is `TOOLKIT_QT`, always 0 or 1. The CMake option is `WED_TOOLKIT=nati
 **Interfaces:**
 - Produces: CMake function `xpt_use_qt(<target>)`, which links Qt, compiles `XQtPlugins.qt.cpp` into the target and defines `TOOLKIT_QT=1`. All other targets get `TOOLKIT_QT=0`. `cmake.sh` and `cmake.ps1` accept `WED_TOOLKIT` and `BUILD_TYPES` (default: all three) from the environment.
 
-- [ ] **Step 1: Set up.** Check out `poc/qt` (use superpowers:using-git-worktrees if the machine's checkout is in use). It starts from `fix/wed_273_crash_fixes`, which already contains `master` and `wed_mcp`; confirm that `src/WEDMCP` exists. Create the three files in `docs/superpowers/poc-qt/`. Build native WED once, so later failures are known to be new.
+- [x] **Step 1: Set up.** Check out `poc/qt` (use superpowers:using-git-worktrees if the machine's checkout is in use). It starts from `fix/wed_273_crash_fixes`, which already contains `master` and `wed_mcp`; confirm that `src/WEDMCP` exists. Create the three files in `docs/superpowers/poc-qt/`. Build native WED once, so later failures are known to be new.
 - [ ] **Step 2: Write the probe** `test/qt/QtProbe.cpp`. It shows a `QOpenGLWidget` window, draws one `glBegin(GL_TRIANGLES)` triangle, grabs the frame, prints one JSON line and exits. Exit code 0 only if `gl_error` is 0 and the centre pixel is the triangle colour.
 
 ```json
 {"platform":"wayland","gl_version":"4.6 ...","is_gles":false,"gl_error":0,"decorations":true,"style":"..."}
 ```
 
-- [ ] **Step 3: Add the Conan side.**
+- [x] **Step 3: Add the Conan side.**
   - Option `toolkit` in `conanfile.py`. With `qt`: require `qt/6.12.1` and drop FLTK.
   - Linux options: `qt/*:qtwayland=True`, `qt/*:with_egl=True`, `qt/*:with_x11=True`, `xkbcommon/*:with_wayland=True`, `wayland/*:shared=True`, `glew/*:with_egl=True`. macOS and Windows keep Qt's default options.
   - Every profile sets `compiler.cppstd=20` and `qt/*:build_type=Release`. The one exception is MSVC `Debug`, passed on the command line.
   - Create the lockfile so that it resolves to conan-center's published macOS and Windows packages (at the time of writing that needs `sqlite3/3.54.0`).
   - `conan_provider.cmake` passes `os.version` for the whole graph. Override it for Qt so its package id does not change.
-- [ ] **Step 4: Check package resolution** for each profile:
+- [x] **Step 4: Check package resolution** for each profile:
 
 Run: `conan graph info . -o "&:toolkit=qt" -pr:h conan/profiles/qt-macos --lockfile conan/qt.lock --format=json`
 Expected: `qt/6.12.1` has `"binary": "Download"` or `"Cache"` for macOS arm64, macOS x86_64 and Windows x64. On Linux it is `"Build"` the first time.
@@ -116,7 +116,7 @@ Expected: `qt/6.12.1` has `"binary": "Download"` or `"Cache"` for macOS arm64, m
 Run: `./QtProbe; QT_QPA_PLATFORM=xcb ./QtProbe; ldd ./QtProbe | grep -E 'Qt6|wayland-client'`
 Expected: `"platform":"wayland"` and `"platform":"xcb"`, both with `"is_gles":false,"gl_error":0`. `ldd` shows no Qt library and only the system's `libwayland-client`. `readelf -d ./QtProbe` shows no RUNPATH into the Conan cache; strip it if CMake added one, because an older copy loaded first can break the GL driver.
 
-- [ ] **Step 7: Check the native build still works.** Run `./cmake.sh && cmake --build build_Release --target WED ObjView XGrinder`. Expected: success, with no Qt in the dependency graph.
+- [x] **Step 7: Check the native build still works.** Run `./cmake.sh && cmake --build build_Release --target WED ObjView XGrinder`. Expected: success, with no Qt in the dependency graph.
 - [ ] **Step 8: Write the workflow** `build_qt.yml`, for pushes to `poc/qt` and manual runs, on `windows-2022`, `macos-15` and `ubuntu-22.04`. Install only `Release`.
   - Job `native`: WED, ObjView and XGrinder with the native toolkit, because later tasks change shared code.
   - Job `qt`: `QtProbe` now, later also the three tools and `XWinQtTest`. Runs them and uploads the results.

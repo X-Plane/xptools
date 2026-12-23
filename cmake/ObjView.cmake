@@ -113,5 +113,5 @@ if (APPLE)
 		${APPKIT_FRAMEWORK}
 	)
 elseif(LINUX)
-	target_link_libraries(ObjView PRIVATE fltk::fltk egl::egl)
+	target_link_libraries(ObjView PRIVATE $<TARGET_NAME_IF_EXISTS:fltk::fltk> egl::egl)
 endif()
