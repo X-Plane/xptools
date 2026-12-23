@@ -1,0 +1,474 @@
+// File pickers and alerts (src/Utils/PlatformUtils.qt.cpp). The tests use Qt's own dialogs, which they can operate from inside
+// the program. With XWINQT_NATIVE_DIALOGS=1 the system's dialogs are used; tests that can't operate those are skipped.
+
+#include "XWinQtTest.h"
+#include "PlatformUtils.h"
+#include "XWin.qt.h"
+#include <QtTest>
+#include <QAbstractButton>
+#include <QApplication>
+#include <QFileDialog>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <stdlib.h>
+
+static const char kNames[] = "\xC3\xBC \xC3\xA9 \xE6\xBC\xA2.txt";		// accents, a space, Chinese
+
+static QStringList	sHookLog;
+
+static int		HookFile(int type, const char *, const char *, char * out, int size, const char *)
+{
+	sHookLog << QString("file %1").arg(type);
+	snprintf(out, size, "hook");
+	return 1;
+}
+static char *	HookFiles(const char *, const char *, const char *)					{ sHookLog << "files"; return nullptr; }
+static void		HookAlert(const char *)												{ sHookLog << "alert"; }
+static int		HookConfirm(const char *, const char *, const char *, const char *)	{ sHookLog << "confirm"; return 2; }
+static int		HookSave(const char *, const char *)								{ sHookLog << "save"; return close_Discard; }
+
+static const PlatformModalHooks	kHooks = { HookFile, HookFiles, HookAlert, HookConfirm, HookSave };
+
+class DialogWin : public XWin {
+public:
+	DialogWin() : XWin(0, "DialogWin", xwin_style_visible, 50, 50, 200, 150) { }
+
+	QStringList		log;
+
+	void	Timer(void) override						{ }
+	bool	Closed(void) override						{ log << "closed"; return false; }
+	void	Resized(int, int) override					{ }
+	void	Update(XContext) override					{ }
+	void	Activate(int) override						{ }
+	void	ClickDown(int, int, int) override			{ log << "down"; DoUserAlert("In a click"); log << "down end"; }
+	void	ClickUp(int, int, int) override				{ log << "up"; }
+	void	ClickDrag(int, int, int) override			{ log << "drag"; }
+	void	ClickMove(int, int) override				{ }
+	void	MouseWheel(int, int, int, int) override		{ }
+	void	DragEnter(int, int) override				{ }
+	void	DragOver(int, int) override					{ }
+	void	DragLeave(void) override					{ }
+	void	ReceiveFiles(const vector<string>&, int, int) override	{ }
+	int		KeyPressed(uint32_t, long, long, long) override			{ return 1; }
+	int		HandleMenuCmd(xmenu, int) override						{ return 0; }
+};
+
+class DialogTests : public QObject {
+	Q_OBJECT
+
+	const bool			mNative = qEnvironmentVariableIntValue("XWINQT_NATIVE_DIALOGS") != 0;
+	bool				mHadAttribute = false;
+	QVariantMap			mQtSettings;			// QFileDialog writes to a file that all Qt programs share
+	QTimer				mWatchdog;
+	bool				mTimedOut = false;
+	std::unique_ptr<QObject>	mTimers;
+	int					mShown = 0;
+	bool				mSettingsChanged = false;
+
+	void	RestoreQtSettings(void)
+	{
+		QSettings s(QSettings::UserScope, "QtProject");
+		s.remove("FileDialog");
+		s.beginGroup("FileDialog");
+		for (auto i = mQtSettings.cbegin(); i != mQtSettings.cend(); ++i) s.setValue(i.key(), i.value());
+	}
+
+	static QDialog *	Dialog(void)
+	{
+		if (QDialog * d = qobject_cast<QDialog *>(QApplication::activeModalWidget())) return d;
+		for (QWidget * w : QApplication::topLevelWidgets())			// a native one is not visible to Qt
+			if (QDialog * d = qobject_cast<QDialog *>(w)) return d;
+		return nullptr;
+	}
+
+	// Calls f once the dialog runs. Don't use QTest's mouse and key functions in f: they can take away the wake-up that ends
+	// the dialog's event loop.
+	template <class D>
+	void	OnDialog(std::function<void(D *)> f)
+	{
+		QTimer * t = new QTimer(mTimers.get());
+		connect(t, &QTimer::timeout, this, [this, t, f]
+		{
+			D * d = qobject_cast<D *>(Dialog());
+			if (!d || !XWin::IsBusy()) return;
+			t->stop();
+			++mShown;
+			mSettingsChanged |= std::is_same_v<D, QFileDialog>;
+			f(d);
+		});
+		t->start(50);
+	}
+
+	static void		Key(QWidget * w, int key)
+	{
+		QKeyEvent e(QEvent::KeyPress, key, Qt::NoModifier);
+		QApplication::sendEvent(w, &e);
+	}
+
+	static void		Click(QMessageBox * box, const QString& text)
+	{
+		for (QAbstractButton * b : box->buttons())
+			if (b->text() == text) { b->click(); return; }
+		qWarning("no button %s", qPrintable(text));
+	}
+
+	static void		Type(QFileDialog * d, const QString& text)
+	{
+		d->findChild<QLineEdit *>("fileNameEdit")->setText(text);
+		static_cast<QDialog *>(d)->accept();
+	}
+
+	static QString	Texts(QMessageBox * box)
+	{
+		QStringList r;
+		for (QAbstractButton * b : box->buttons()) r << b->text();
+		r.sort();
+		return r.join(",");
+	}
+
+	static QString	Make(const QTemporaryDir& dir, const char * name)
+	{
+		QFile f(dir.filePath(QString::fromUtf8(name)));
+		if (!f.open(QIODevice::WriteOnly)) qFatal("can't write to the temporary folder");
+		return QFileInfo(f).absoluteFilePath();
+	}
+
+	static string	Native(const QString& path)	{ return QDir::toNativeSeparators(path).toStdString(); }
+
+private Q_SLOTS:
+
+	void initTestCase()
+	{
+		mHadAttribute = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, !mNative);
+		QSettings s(QSettings::UserScope, "QtProject");
+		s.beginGroup("FileDialog");
+		for (const QString& key : s.allKeys()) mQtSettings[key] = s.value(key);
+
+		mWatchdog.setInterval(20000);
+		connect(&mWatchdog, &QTimer::timeout, this, [this]
+		{
+			mTimedOut = true;
+			if (QDialog * d = Dialog()) d->reject();
+		});
+	}
+
+	void cleanupTestCase()
+	{
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, mHadAttribute);
+	}
+
+	void init()
+	{
+		mSettingsChanged = false;
+		mTimers.reset(new QObject);
+		mShown = 0;
+		mTimedOut = false;
+		mWatchdog.start();
+	}
+
+	void cleanup()
+	{
+		mWatchdog.stop();
+		mTimers.reset();
+		gPlatformModalHooks = nullptr;
+		if (mSettingsChanged) RestoreQtSettings();
+		QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		QVERIFY2(!mTimedOut, "a dialog had to be closed by the watchdog");
+		QVERIFY(!XWin::IsBusy());
+	}
+
+	void hooksAnswerFirst()
+	{
+		const auto before = QApplication::topLevelWidgets().size();
+		gPlatformModalHooks = &kHooks;
+		sHookLog.clear();
+		char path[100] = "";
+		QCOMPARE(GetFilePathFromUser(getFile_Save, "p", "a", 0, path, sizeof(path)), 1);
+		QCOMPARE(path, "hook");
+		QVERIFY(!GetMultiFilePathFromUser("p", "a", 0));
+		DoUserAlert("m");
+		QCOMPARE(ConfirmMessage("m", "p", "c", "o"), 2);
+		QCOMPARE(DoSaveDiscardDialog("1", "2"), int(close_Discard));
+		QCOMPARE(sHookLog.join(","), "file 1,files,alert,confirm,save");
+		QCOMPARE(QApplication::topLevelWidgets().size(), before);
+	}
+
+	void alertShowsTextAsIs()
+	{
+		const char * text = "<b>/a/100%s \xC3\xBC</b>\nline 2";
+		OnDialog<QMessageBox>([&](QMessageBox * box)
+		{
+			QCOMPARE(box->text(), QString::fromUtf8(text));
+			QCOMPARE(box->textFormat(), Qt::PlainText);
+			QCOMPARE(box->buttons().size(), 1);
+			box->buttons().first()->click();
+		});
+		DoUserAlert(text);
+		QCOMPARE(mShown, 1);
+	}
+
+	void confirmReturnValues_data()
+	{
+		QTest::addColumn<QString>("click");
+		QTest::addColumn<bool>("option");
+		QTest::addColumn<int>("result");
+		QTest::newRow("proceed of 2")	<< "West" << false << 1;
+		QTest::newRow("cancel of 2")	<< "East" << false << 0;
+		QTest::newRow("proceed of 3")	<< "West" << true  << 1;
+		QTest::newRow("option")			<< "All"  << true  << 2;
+		QTest::newRow("cancel of 3")	<< "East" << true  << 0;
+	}
+
+	void confirmReturnValues()
+	{
+		QFETCH(QString, click);
+		QFETCH(bool, option);
+		OnDialog<QMessageBox>([&](QMessageBox * box)
+		{
+			QCOMPARE(Texts(box), option ? "All,East,West" : "East,West");
+			Click(box, click);
+		});
+		QTEST(ConfirmMessage("Which?", "West", "East", option ? "All" : nullptr), "result");
+		QCOMPARE(mShown, 1);
+	}
+
+	void saveDiscardReturnValues()
+	{
+		const std::pair<const char *, int> all[] = { { "Save", close_Save }, { "Discard", close_Discard }, { "Cancel", close_Cancel } };
+		for (auto& a : all)
+		{
+			OnDialog<QMessageBox>([&](QMessageBox * box)
+			{
+				QCOMPARE(Texts(box), "Cancel,Discard,Save");
+				QVERIFY((box->text() + box->informativeText()).contains("package <x>?"));
+				Click(box, a.first);
+			});
+			QCOMPARE(DoSaveDiscardDialog("Save changes...", "Save package <x>?"), a.second);
+		}
+		QCOMPARE(mShown, 3);
+	}
+
+	void escapeMeansCancel_data()
+	{
+		QTest::addColumn<bool>("close_box");
+		QTest::newRow("Escape")		<< false;
+		QTest::newRow("close box")	<< true;
+	}
+
+	void escapeMeansCancel()
+	{
+		if (mNative) QSKIP("needs real keys");
+		QFETCH(bool, close_box);
+		auto dismiss = [&](QMessageBox * box) { if (close_box) box->close(); else Key(box, Qt::Key_Escape); };
+		OnDialog<QMessageBox>(dismiss);
+		QCOMPARE(ConfirmMessage("m", "Rename", "Keep old"), 0);
+		OnDialog<QMessageBox>(dismiss);
+		QCOMPARE(ConfirmMessage("m", "West", "East", "All"), 0);
+		OnDialog<QMessageBox>(dismiss);
+		QCOMPARE(DoSaveDiscardDialog("1", "2"), int(close_Cancel));
+		OnDialog<QMessageBox>(dismiss);
+		DoUserAlert("m");
+		QCOMPARE(mShown, 4);
+	}
+
+	void returnIsProceed()
+	{
+		if (mNative) QSKIP("needs real keys");
+		auto enter = [](QMessageBox * box) { Key(box, Qt::Key_Return); };
+		OnDialog<QMessageBox>(enter);
+		QCOMPARE(ConfirmMessage("m", "Rename", "Keep old"), 1);
+		OnDialog<QMessageBox>(enter);
+		QCOMPARE(ConfirmMessage("m", "West", "East", "All"), 1);
+		OnDialog<QMessageBox>(enter);
+		QCOMPARE(DoSaveDiscardDialog("1", "2"), int(close_Save));
+		QCOMPARE(mShown, 3);
+	}
+
+	void otherThreadGetsNoDialog()
+	{
+		int confirm = -1, save = -1, file = -1;
+		std::unique_ptr<QThread> t(QThread::create([&]
+		{
+			char path[10] = "x";
+			DoUserAlert("from another thread");
+			confirm = ConfirmMessage("m", "p", "c");
+			save = DoSaveDiscardDialog("1", "2");
+			file = GetFilePathFromUser(getFile_Open, "p", "a", 0, path, sizeof(path));
+		}));
+		t->start();
+		QVERIFY(t->wait(5000));
+		QCOMPARE(confirm, 0);
+		QCOMPARE(save, int(close_Cancel));
+		QCOMPARE(file, 0);
+	}
+
+	// The release goes to the dialog, and may never arrive
+	void alertInClickEndsGesture()
+	{
+		DialogWin w;
+		QVERIFY(QTest::qWaitForWindowExposed(w.mImpl->windowHandle()));
+		QTRY_VERIFY(w.mImpl->ready);
+		OnDialog<QMessageBox>([](QMessageBox * box) { box->buttons().first()->click(); });
+		QMouseEvent press(QEvent::MouseButtonPress, QPointF(20, 20), w.mImpl->content->mapToGlobal(QPointF(20, 20)),
+							Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+		QApplication::sendEvent(w.mImpl->content, &press);
+		QCOMPARE(w.log.join(","), "down,down end,up");
+		QCOMPARE(mShown, 1);
+	}
+
+	void closeWaitsForDialog()
+	{
+		DialogWin w;
+		QTRY_VERIFY(w.mImpl->ready);
+		OnDialog<QMessageBox>([&](QMessageBox * box)
+		{
+			w.mImpl->RequestClose();
+			QVERIFY(w.log.isEmpty());
+			box->buttons().first()->click();
+		});
+		DoUserAlert("m");
+		QVERIFY(w.log.isEmpty());
+		QTRY_COMPARE(w.log.join(","), "closed");
+	}
+
+	void pickerCancelled()
+	{
+		if (mNative) QSKIP("can't close a native picker");
+		for (int type : { getFile_Open, getFile_Save, getFile_PickFolder })
+		{
+			char path[100] = "old";
+			OnDialog<QFileDialog>([](QFileDialog * d) { d->reject(); });
+			QCOMPARE(GetFilePathFromUser(type, "Pick", "Choose", 0, path, sizeof(path)), 0);
+			QCOMPARE(path, "");
+		}
+		OnDialog<QFileDialog>([](QFileDialog * d) { d->reject(); });
+		QVERIFY(!GetMultiFilePathFromUser("Pick", "Choose", 0));
+		QCOMPARE(mShown, 4);
+	}
+
+	void pickFile()
+	{
+		if (mNative) QSKIP("can't select in a native picker");
+		QTemporaryDir dir;
+		const QString file = Make(dir, kNames);
+		char path[1024] = "";
+		OnDialog<QFileDialog>([&](QFileDialog * d)
+		{
+			QCOMPARE(d->windowTitle(), "Pick");
+			QCOMPARE(d->labelText(QFileDialog::Accept), "Choose");
+			QCOMPARE(d->fileMode(), QFileDialog::ExistingFile);
+			QCOMPARE(d->acceptMode(), QFileDialog::AcceptOpen);
+			QCOMPARE(d->directory().canonicalPath(), QDir(dir.path()).canonicalPath());
+			Type(d, file);
+		});
+		QCOMPARE(GetFilePathFromUser(getFile_Open, "Pick", "Choose", 0, path, sizeof(path), dir.path().toUtf8().constData()), 1);
+		QCOMPARE(string(path), Native(file));
+		QVERIFY(QFile::exists(QString::fromUtf8(path)));
+	}
+
+	void pickFolder()
+	{
+		if (mNative) QSKIP("can't select in a native picker");
+		QTemporaryDir dir;
+		const QString sub = dir.filePath(QString::fromUtf8("\xC3\xBC folder"));
+		QVERIFY(QDir().mkdir(sub));
+		char path[1024] = "";
+		OnDialog<QFileDialog>([&](QFileDialog * d)
+		{
+			QCOMPARE(d->fileMode(), QFileDialog::Directory);
+			Type(d, sub);
+		});
+		QCOMPARE(GetFilePathFromUser(getFile_PickFolder, "Pick", "Choose", 0, path, sizeof(path), dir.path().toUtf8().constData()), 1);
+		QCOMPARE(string(path), Native(sub));
+	}
+
+	void saveFile()
+	{
+		if (mNative) QSKIP("can't type in a native picker");
+		QTemporaryDir dir;
+		const QString file = dir.filePath("new name");
+		char path[1024] = "apt.dat";
+		OnDialog<QFileDialog>([&](QFileDialog * d)
+		{
+			QCOMPARE(d->acceptMode(), QFileDialog::AcceptSave);
+			QVERIFY(d->selectedFiles().filter("apt.dat").isEmpty());
+			Type(d, file);
+		});
+		QCOMPARE(GetFilePathFromUser(getFile_Save, "Save", "Export", 0, path, sizeof(path)), 1);
+		QCOMPARE(string(path), Native(file));			// no extension added
+		QVERIFY(!QFile::exists(file));
+	}
+
+	void saveOverExistingFileAsks()
+	{
+		if (mNative) QSKIP("can't type in a native picker");
+		QTemporaryDir dir;
+		const QString file = Make(dir, "there.dat");
+		char path[1024] = "";
+		OnDialog<QFileDialog>([&](QFileDialog * d)
+		{
+			OnDialog<QMessageBox>([](QMessageBox * box) { box->button(QMessageBox::No)->click(); });
+			Type(d, file);
+			QVERIFY(d->isVisible());
+			d->reject();
+		});
+		QCOMPARE(GetFilePathFromUser(getFile_Save, "Save", "Export", 0, path, sizeof(path)), 0);
+		QCOMPARE(mShown, 2);
+	}
+
+	void missingInitialPath()
+	{
+		if (mNative) QSKIP("can't close a native picker");
+		for (const char * initial : { "", "/no/such/folder" })
+		{
+			OnDialog<QFileDialog>([](QFileDialog * d) { QVERIFY(d->directory().exists()); d->reject(); });
+			QVERIFY(!GetMultiFilePathFromUser("Pick", "Choose", 0, initial));
+		}
+		QCOMPARE(mShown, 2);
+	}
+
+	void multiFileFormat()
+	{
+		if (mNative) QSKIP("can't select in a native picker");
+		QTemporaryDir dir;
+		const QString files[2] = { Make(dir, "a b"), Make(dir, "\xC3\xBC") };
+		OnDialog<QFileDialog>([&](QFileDialog * d)
+		{
+			QCOMPARE(d->fileMode(), QFileDialog::ExistingFiles);
+			Type(d, QString::fromUtf8("\"a b\" \"\xC3\xBC\""));
+		});
+		char * list = GetMultiFilePathFromUser("Pick", "Choose", 0, dir.path().toUtf8().constData());
+		QVERIFY(list);
+		const char * p = list;
+		for (auto& f : files)
+		{
+			QCOMPARE(string(p), Native(f));
+			p += strlen(p) + 1;
+		}
+		QCOMPARE(*p, '\0');
+		free(list);
+	}
+
+	void longPathDoesNotOverflow()
+	{
+		if (mNative) QSKIP("can't select in a native picker");
+		QTemporaryDir dir;
+		const QString file = Make(dir, kNames);
+		const int len = Native(file).size();
+		for (int size : { len + 1, len, 10 })
+		{
+			vector<char> buf(len + 20, '#');
+			OnDialog<QFileDialog>([&](QFileDialog * d) { Type(d, file); });
+			const int result = GetFilePathFromUser(getFile_Open, "Pick", "Choose", 0, buf.data(), size, dir.path().toUtf8().constData());
+			QCOMPARE(result, size > len ? 1 : 0);
+			QCOMPARE(string(buf.data()), size > len ? Native(file) : string());
+			for (int n = size; n < (int) buf.size(); ++n) QCOMPARE(buf[n], '#');
+		}
+	}
+};
+
+REGISTER_QT_TEST(DialogTests)
+#include "test_dialogs.moc"

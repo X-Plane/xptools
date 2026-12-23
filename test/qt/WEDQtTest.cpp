@@ -60,6 +60,11 @@ class TestWindow : public GUI_Window {
 public:
 	TestWindow() : GUI_Window("WEDQtTest", xwin_style_resizable | xwin_style_visible, kBounds, nullptr) { }
 
+	using GUI_Window::KeyPressed;
+	int		HandleKeyPress(uint32_t ch, int vk, GUI_KeyFlags flags) override	{ keys.push_back({ (int) ch, vk, flags }); return 1; }
+
+	vector<vector<int> >	keys;
+
 	Picture		Capture(void)			// empty if nothing was drawn
 	{
 		Picture p;
@@ -160,6 +165,14 @@ private Q_SLOTS:
 		glDeleteTextures(1, &tex);
 	}
 
+	void keysArriveOnce()
+	{
+		TestWindow w;
+		w.KeyPressed('a', GUI_VK_A, gui_DownFlag, 0);
+		w.KeyPressed('a', GUI_VK_A, gui_UpFlag, 0);			// 16 is also VK_SHIFT on Windows
+		QCOMPARE(w.keys, (vector<vector<int> >{ { 'a', GUI_VK_A, gui_DownFlag }, { 'a', GUI_VK_A, gui_UpFlag } }));
+	}
+
 	void captureIsLogicalSize()
 	{
 		TestWindow w;
@@ -174,6 +187,30 @@ private Q_SLOTS:
 			QCOMPARE(p.at(135, 0), QColor(0, 0, 255));
 			QCOMPARE(p.at(399, 299), QColor(0, 0, 255));
 		}
+	}
+
+	void captureOfSmallerFramebuffer()		// Qt can round to one pixel less than GUI_ToDevice
+	{
+		TestWindow w;
+		w.Resize(450, 350);
+		ColorPane pane(&w, 0, 0, 450, 350, 255, 0, 0);
+		w.SetPixelScaleForTest(1.13f);
+		int fb[2] = { 0, 0 };
+		pane.on_draw = [&](GUI_GraphState * g)
+		{
+			QSize z = w.mImpl->content->size() * (double) w.GetPixelScale();
+			fb[0] = z.width();
+			fb[1] = z.height();
+			g->SetState(false, 0, false, false, false, false, false);
+			glColor3ub(255, 0, 0);
+			ColorPane::Quad(-10, -10, 2000, 2000);
+		};
+		Picture p = w.Capture();
+		QCOMPARE(QSize(p.w, p.h), QSize(450, 350));
+		QCOMPARE(QSize(fb[0] + 1, fb[1] + 1), QSize(GUI_ToDevice(450), GUI_ToDevice(350)));
+		QCOMPARE(p.at(449, 100), QColor(255, 0, 0));
+		QCOMPARE(p.at(100, 349), QColor(255, 0, 0));
+		QCOMPARE(p.at(449, 349), QColor(255, 0, 0));
 	}
 
 	void fontMetricsUnchanged()

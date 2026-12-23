@@ -348,6 +348,7 @@ private Q_SLOTS:
 		for (float s : { 0.0f, 1.0f, 1.25f, 1.5f, 2.0f })
 			for (QSize z : { QSize(400, 300), QSize(401, 301), QSize(402, 302), QSize(403, 303) })		// some end at half a pixel
 				QTest::addRow("%s %g, %d x %d", s ? "scale" : "real scale", s, z.width(), z.height()) << s << z;
+		QTest::newRow("smaller than GUI_ToDevice") << 1.13f << QSize(450, 350);
 	}
 	void framebuffer()
 	{
@@ -365,7 +366,10 @@ private Q_SLOTS:
 		w.GetBounds(&x, &y);
 		QCOMPARE(QSize(x, y), size);
 		GUI_SetPixelScale(w.GetPixelScale());
-		QCOMPARE(QSize(w.fbo.width, w.fbo.height), QSize(GUI_ToDevice(x), GUI_ToDevice(y)));
+		const QSize ours(GUI_ToDevice(x), GUI_ToDevice(y)), fb(w.fbo.width, w.fbo.height);
+		QCOMPARE(fb, size * (double) w.GetPixelScale());
+		if (scale == 1.13f)	QCOMPARE(fb, ours - QSize(1, 1));		// Qt multiplies more exactly
+		else				QCOMPARE(fb, ours);
 		QVERIFY(w.fbo.id != 0);
 		QVERIFY2(w.fbo.depth >= 24, qPrintable(QString::number(w.fbo.depth)));
 		QCOMPARE(w.fbo.stencil, 8);
@@ -396,7 +400,7 @@ private Q_SLOTS:
 	{
 		QTest::addColumn<QString>("where");
 		QTest::addColumn<bool>("nested");
-		for (const char * s : { "draw", "update now", "reshaped", "resize call" })
+		for (const char * s : { "draw", "update now", "repaint", "reshaped", "resize call" })
 		{
 			QTest::newRow(s) << s << false;
 			QTest::addRow("%s, nested", s) << s << true;
@@ -427,7 +431,7 @@ private Q_SLOTS:
 				}
 				*result = host.isNull();
 			}
-			void GLDraw(void) override					{ if (where == "draw" || where == "update now") Die(); else GLWin::GLDraw(); }
+			void GLDraw(void) override					{ if (where == "draw" || where == "update now" || where == "repaint") Die(); else GLWin::GLDraw(); }
 			void GLReshaped(int w, int h) override		{ if (where == "reshaped" || where == "resize call") Die(); else GLWin::GLReshaped(w, h); }
 		};
 		bool freed = false, died = false;
@@ -440,6 +444,7 @@ private Q_SLOTS:
 		w->where = where;
 		if (where == "draw")				w->ForceRefresh();
 		else if (where == "update now")		w->UpdateNow();
+		else if (where == "repaint")		host->content->repaint();		// not through the window's event()
 		else if (where == "reshaped")		host->resize(500, 350);
 		else								w->Resize(500, 350);
 		QTRY_VERIFY(died);

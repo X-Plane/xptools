@@ -492,6 +492,7 @@ private Q_SLOTS:
 	// Made-up events do not change what the system says, just as on Wayland, where it learns of the modifier later.
 	void liveModifiersIncludeTheEvent()
 	{
+		if (QGuiApplication::queryKeyboardModifiers()) QSKIP("A modifier key is held on the real keyboard");
 		KeyWidget w;
 		Send(&w, QEvent::KeyPress, Qt::Key_Shift, SHIFT);
 		Send(&w, QEvent::KeyPress, Qt::Key_Control, SHIFT | CTRL);

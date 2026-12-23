@@ -1,0 +1,185 @@
+// File pickers and alerts on Qt. The paths of the system stay in PlatformUtils.mac.mm, .win.cpp and .lin.cpp.
+
+#include "PlatformUtils.h"
+#include "XQtApp.qt.h"
+#include "XWin.qt.h"
+
+#include <QApplication>
+#include <QDir>
+#include <QFileDialog>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QThread>
+#include <QWindow>
+#include <stdlib.h>
+
+// No dialog is possible before XQt_Init, after XQt_Shutdown, or on another thread, where an assert may fail.
+static bool	CanShow(void)
+{
+	return qApp && QThread::currentThread() == qApp->thread();
+}
+
+static int	RunDialog(QDialog& dialog)
+{
+	// Not a parent: that would delete the dialog, which is on the stack
+	if (QWidget * active = QApplication::activeWindow())
+	{
+		dialog.winId();					// makes the QWindow
+		dialog.windowHandle()->setTransientParent(active->windowHandle());
+	}
+
+	int result = 0;
+	{
+		XWinQtBusy busy;
+		result = dialog.exec();
+	}
+	XWinQtImpl::LoseAnyGrab();
+	XQt_MakeSharedCurrent();			// windows may have been drawn meanwhile
+	return result;
+}
+
+static void	SetUpBox(QMessageBox& box, QMessageBox::Icon icon, const char * title, const char * text)
+{
+	box.setIcon(icon);
+	box.setWindowTitle(QString::fromUtf8(title));
+	box.setTextFormat(Qt::PlainText);
+	box.setText(QString::fromUtf8(text));
+#if IBM
+	box.setWindowFlag(Qt::WindowStaysOnTopHint);		// as natively, or it can end up behind another WED window
+#endif
+}
+
+static vector<string>	PickFiles(int inType, bool inMulti, const char * inPrompt, const char * inAction, const char * initialPath)
+{
+	vector<string> files;
+	if (!CanShow()) return files;
+
+	QFileDialog dialog;
+	dialog.setWindowTitle(QString::fromUtf8(inPrompt));
+	switch(inType) {
+	case getFile_Open:
+		dialog.setFileMode(inMulti ? QFileDialog::ExistingFiles : QFileDialog::ExistingFile);
+		dialog.setOption(QFileDialog::ReadOnly);		// no "new folder"
+		break;
+	case getFile_Save:
+		dialog.setAcceptMode(QFileDialog::AcceptSave);
+		break;
+	case getFile_PickFolder:
+		dialog.setFileMode(QFileDialog::Directory);
+		dialog.setOption(QFileDialog::ShowDirsOnly);
+		break;
+	default:
+		return files;
+	}
+	dialog.setLabelText(QFileDialog::Accept, QString::fromUtf8(inAction));
+	if (initialPath && QFileInfo(QString::fromUtf8(initialPath)).isDir())
+		dialog.setDirectory(QString::fromUtf8(initialPath));
+
+	if (RunDialog(dialog) == QDialog::Accepted)
+		for (const QString& f : dialog.selectedFiles())
+			if (!f.isEmpty())
+				files.push_back(QDir::toNativeSeparators(f).toStdString());
+	return files;
+}
+
+int		GetFilePathFromUser(
+					int					inType,
+					const char * 		inPrompt,
+					const char *		inAction,
+					int					inID,
+					char *				outFileName,
+					int					inBufSize,
+					const char *		initialPath)
+{
+	if (gPlatformModalHooks) return gPlatformModalHooks->get_file_path(inType, inPrompt, inAction, outFileName, inBufSize, initialPath);
+	vector<string> files = PickFiles(inType, false, inPrompt, inAction, initialPath);
+	outFileName[0] = 0;					// not every caller looks at the result
+	if (files.size() != 1)
+		return 0;
+	if (files[0].size() >= inBufSize)
+	{
+		LOG_MSG("E/File path is too long: %s\n", files[0].c_str());
+		return 0;
+	}
+	strcpy(outFileName, files[0].c_str());
+	return 1;
+}
+
+char *	GetMultiFilePathFromUser(
+					const char * 		inPrompt,
+					const char *		inAction,
+					int					inID,
+					const char *		initialPath)
+{
+	if (gPlatformModalHooks) return gPlatformModalHooks->get_multi_file_path(inPrompt, inAction, initialPath);
+	string list;
+	for (const string& f : PickFiles(getFile_Open, true, inPrompt, inAction, initialPath))
+		list.append(f.c_str(), f.size() + 1);
+	if (list.empty())
+		return nullptr;
+
+	char * ret = (char *) malloc(list.size() + 1);
+	memcpy(ret, list.c_str(), list.size() + 1);
+	return ret;
+}
+
+void	DoUserAlert(const char * inMsg)
+{
+	LOG_MSG("I/Alert %s\n",inMsg);
+	if (gPlatformModalHooks) { gPlatformModalHooks->user_alert(inMsg); return; }
+	if (!CanShow())
+	{
+		fprintf(stderr, "%s\n", inMsg);
+		return;
+	}
+	QMessageBox box;
+	SetUpBox(box, QMessageBox::Warning, "Alert", inMsg);
+	box.addButton(QMessageBox::Ok);
+	RunDialog(box);
+}
+
+int		ConfirmMessage(const char * inMsg, const char * proceedBtn, const char * cancelBtn, const char * optionBtn)
+{
+	if (gPlatformModalHooks) return gPlatformModalHooks->confirm_message(inMsg, proceedBtn, cancelBtn, optionBtn);
+	if (!CanShow()) return 0;
+	QMessageBox box;
+	SetUpBox(box, QMessageBox::Question, "WED", inMsg);
+	QPushButton * proceed = box.addButton(QString::fromUtf8(proceedBtn), QMessageBox::AcceptRole);
+	QPushButton * option = optionBtn ? box.addButton(QString::fromUtf8(optionBtn), QMessageBox::ActionRole) : nullptr;
+	QPushButton * cancel = box.addButton(QString::fromUtf8(cancelBtn), QMessageBox::RejectRole);
+	box.setDefaultButton(proceed);
+	box.setEscapeButton(cancel);
+	RunDialog(box);
+
+	if (box.clickedButton() == proceed)
+		return 1;
+	if (option && box.clickedButton() == option)
+		return 2;
+	return 0;
+}
+
+int DoSaveDiscardDialog(const char * inMessage1, const char * inMessage2)
+{
+	if (gPlatformModalHooks) return gPlatformModalHooks->save_discard(inMessage1, inMessage2);
+	if (!CanShow()) return close_Cancel;
+	QMessageBox box;
+#if APL
+	SetUpBox(box, QMessageBox::Warning, "", inMessage1);
+	box.setInformativeText(QString::fromUtf8(inMessage2));
+#else
+	SetUpBox(box, QMessageBox::Warning, inMessage1, inMessage2);
+#endif
+	// Not Qt's standard buttons: on the Mac their "Discard" reads "Don't Save"
+	QPushButton * save = box.addButton("Save", QMessageBox::AcceptRole);
+	QPushButton * discard = box.addButton("Discard", QMessageBox::DestructiveRole);
+	QPushButton * cancel = box.addButton("Cancel", QMessageBox::RejectRole);
+	box.setDefaultButton(save);
+	box.setEscapeButton(cancel);
+	RunDialog(box);
+
+	if (box.clickedButton() == save)
+		return close_Save;
+	if (box.clickedButton() == discard)
+		return close_Discard;
+	return close_Cancel;
+}
