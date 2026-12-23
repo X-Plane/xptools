@@ -162,12 +162,12 @@ Expected: `"platform":"wayland"` and `"platform":"xcb"`, both with `"is_gles":fa
   - save, close, reopen and dump again; validate; export apt and pack
   - put 1 s between clicks that must not count as a double-click
 - [x] **Step 4: Write `compare_parity.py`.** Compare everything exactly except timestamps, object IDs and coordinates **set by a mouse step**: those may differ by up to 1.5 pixels, because the map pane's size depends on the toolkit. `test_parity.py` records which steps used the mouse and the degrees per pixel from `get_viewport`. Coordinates no mouse step touched must match exactly. In exports, apply the same tolerance only to those objects. Report the `<prefs>` block of `earth.wed.xml` separately. Never compare screenshots automatically. Self-test: a copy with an untouched latitude changed by 1e-7, and one with a mouse-set latitude changed by 3 pixels, must each exit 1 and name the step.
-- [ ] **Step 5: Run native against native** twice on each platform.
+- [x] **Step 5: Run native against native** twice on each platform.
 
 Run: `python3 test/mcp/test_parity.py <WED> --out a && python3 test/mcp/test_parity.py <WED> --out b && python3 test/mcp/compare_parity.py a b`
 Expected: exit 0. Fix the script, not the comparison, if a step is not repeatable.
 
-- [ ] **Step 6: Store the Windows and Mac text results** under `test/mcp/baseline/`. If they differ from each other, log it and decide by the spec's order of priorities. Keep Linux results for information only. If a machine is not reachable yet, continue, but record both baselines before Task 14.
+- [x] **Step 6: Store the Windows and Mac text results** under `test/mcp/baseline/`. If they differ from each other, log it and decide by the spec's order of priorities. Keep Linux results for information only. If a machine is not reachable yet, continue, but record both baselines before Task 14.
 - [x] **Step 7: Run `test_phase1.py`, `test_phase2.py` and `test_phase3.py`** on the native build. Expected: 0 failures. Commit `Add a parity test for the Qt port`.
 
 ### Task 4: Application start-up and shared GL context
