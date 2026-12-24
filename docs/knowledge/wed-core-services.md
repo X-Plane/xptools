@@ -188,7 +188,7 @@ the document set for this reason.
 
 ### Startup order (`WED_AppMain.cpp` `main`)
 1. Platform init, `GUI_InitClipboard`, open `WED_Log.txt` next to the executable.
-   With Qt then `XQt_Init`, which logs the versions, and `XQt_CheckGL`; without usable OpenGL WED ends with exit code 1.
+   Then `XQt_Init`, which logs the versions, and `XQt_CheckGL`; without usable OpenGL WED ends with exit code 1.
    The arguments come from `XQt_Arguments`, as `argv` isn't UTF-8 on Windows.
 2. Construct `WED_Application app`, then `WED_PackageMgr pMgr(NULL)`, which sets `gPackageMgr`.
 3. `GUI_Prefs_Read("WED")`, then `WED_Document::ReadGlobalPrefs()`.
@@ -207,9 +207,8 @@ the document set for this reason.
 10. `app.Run()`. On exit: write `packages/xsystem` and `Recent`, `WriteGlobalPrefs`,
     `GUI_Prefs_Write`.
 
-On Linux, native WED's signal handler (`src/linuxinit/initializer.cpp`) ends a crash with **exit code 0**; there only the line
-`----- WED has shut down -----` in `WED_Log.txt` proves a clean exit. With Qt it names the signal on stderr and lets it through, so the exit
-code is right. The handler doesn't flush `WED_Log.txt`; with Qt the log is line-buffered on Linux and the Mac, so its end is there anyway.
+On Linux the signal handler (`src/linuxinit/initializer.cpp`) names the signal on stderr and lets it through, so a crash has the right
+exit code. It doesn't flush `WED_Log.txt`, but the log is line-buffered on Linux and the Mac, so its end is there anyway.
 
 Asserts that fire during the package scan in step 5 use the default handler, not WED's.
 Global prefs are written **only** at a clean shutdown, so a crash loses them.

@@ -3,8 +3,8 @@
 > Source: `src/GUI/`, `src/UI/` (XWin platform layer), `src/OGLE/` (text-edit engine)
 
 WED's widget toolkit: a pane tree drawn with immediate-mode OpenGL on top of a thin
-per-platform window layer (`XWin` / `XWinGL`: Cocoa on macOS, Win32 on Windows, FLTK on
-Linux). Only WED links the `GUI_*` classes. Everything else that shows up in `cmake/*.cmake`
+window layer (`XWin` / `XWinGL`), which is Qt 6 on all three systems (files `*.qt.cpp`, `*.qt.h`). Qt headers stay out of `XWin.h`,
+`XWinGL.h` and every `GUI_*.h`. Up to December 2026 that layer was Cocoa, Win32 and FLTK. Only WED links the `GUI_*` classes. Everything else that shows up in `cmake/*.cmake`
 takes a small slice (see [Who Uses What](#who-uses-what)).
 
 ## Things That Will Bite You
@@ -20,8 +20,8 @@ takes a small slice (see [Who Uses What](#who-uses-what)).
   focus, and it is a **separate tree from the pane tree**. The predecessor doc called it
   "routing along the pane chain", which is wrong. It owns nothing. `~GUI_Commander` just
   NULLs its children's `mCmdParent`, so they become orphan roots.
-- **Window list** (`static set<GUI_Window*> sWindows` in `GUI_Window.cpp`, plus a separate
-  `HWND→XWin*` map in `XWin.win.cpp`).
+- **Window list** (`static set<GUI_Window*> sWindows` in `GUI_Window.cpp`, plus a separate `sWindows` of `XWinQtImpl` in
+  `XWin.qt.cpp`).
 
 A `GUI_Window` is the root of its pane tree. Its commander parent is normally
 `gApplication`, so the **app is the commander root for every window**. The exception is
@@ -34,13 +34,14 @@ it never reach the app.
   `mMouseFocusPane[button]`. Drag, up, and timer-driven drags then go **only to that raw
   pointer**, wherever the mouse is. If that pane is deleted mid-gesture, the next drag or up
   dereferences freed memory. Nothing clears it except `ClickUp`.
-- `ClickUp` with no focus pane silently eats the up-click. This is on purpose: Win32 DnD and
-  popup menus swallow real ups, so synthetic ones get posted later.
-- Only one button gesture at a time is enforced **below** GUI, in each `XWin` backend
-  (`mInDrag` on Mac, `mDragging` on Win/Lin). A second button pressed during a gesture is
-  dropped. GUI relies on this: `ClickDown` calls `GetRootForCommander()->BeginDefer()`, and
+- `ClickUp` with no focus pane silently eats the up-click. This is on purpose: not every `MouseDown` returns non-zero.
+- Only one button gesture at a time is enforced **below** GUI, in `XWinQtImpl`, over all windows. A second button pressed
+  during a gesture is dropped. GUI relies on this: `ClickDown` calls `GetRootForCommander()->BeginDefer()`, and
   `BeginDefer` has `DebugAssert(mDeferLevel < 1)`. The root is the app, shared by all
   windows. If you bypass the XWin rule, you trip the assert.
+- **Every `ClickDown` gets exactly one `ClickUp`**, and only after `ClickDown` or `ClickDrag` has returned, also if the
+  release never arrives (popup, drag, another program, a window that is hidden or blocked). `XWinQtImpl::Finish` is the only place
+  that calls it. The native backends each had a fragile "fake up" of their own; don't add one.
 - `ClickUp` calls `SetTimerInterval(0.0)`, which kills the window's single `XWin` timer on
   every mouse-up. Don't use `XWin::SetTimerInterval` for your own purposes in a `GUI_Window`.
   Use a `GUI_Timer`.
@@ -51,7 +52,7 @@ Between `ClickDown` and `ClickUp`, the app-root commander has `mDeferLevel > 0`:
 - `DispatchHandleCommand` queues the command and **returns 0** ("not handled"). The same goes
   for `DispatchKeyPress`, for every commander in the chain whose `ShouldDeferKeypress()` is
   true (the default). `WED_MapPreviewPane` and `WED_MapPreviewWindow` override it to false, so
-  WASD works while you mouse-look.
+  its keys (the arrows, `.` and `,`) work while you mouse-look.
 - `EndDefer` replays the queue through `DispatchHandleCommand`/`DispatchKeyPress` on the root.
   The **focus at replay time** decides the target, not the focus when the key was pressed.
   `GUI_Window::ClickUp` calls the pane's `MouseUp` **before** `EndDefer`, so a replayed command
@@ -66,65 +67,32 @@ Between `ClickDown` and `ClickUp`, the app-root commander has `mDeferLevel > 0`:
 
 ### Handlers can re-enter the event loop, and timers fire inside them
 
-Each of these calls runs a **nested platform event loop** before it returns:
-- `IsDragClick`:
-  - Mac: `run_event_tracking_until_move_or_up`.
-  - Win: `DragDetect`.
-  - Linux: a hand-rolled `Fl::wait()` loop under `mBlockEvents`.
-- `PopupMenu` / `PopupMenuDynamic` (`TrackPopupCommands`).
-- `DoDragAndDrop`:
-  - Mac: a modal `nextEventMatchingMask` loop.
-  - Win: `DoDragDrop`.
-  - Linux: `Fl::dnd()`.
-  - Qt: `QDrag::exec`, in `XWin::StartDrag`.
-- Mac modal windows: `runModalForWindow`, started with `dispatch_async` after the constructor
-  returns.
+Each of these calls runs a **nested event loop** before it returns:
+- `IsDragClick` (`XWin::TrackDragClick`).
+- `PopupMenu` / `PopupMenuDynamic` (`XWin::TrackPopupModel`).
+- `DoDragAndDrop` (`XWin::StartDrag`, `QDrag::exec`).
+- Alerts and file pickers (`RunDialog` in `PlatformUtils.qt.cpp`). On the Mac those are AppKit's own loop.
 
-Mac `GUI_Timer`s are added in `kCFRunLoopCommonModes`, Win `GUI_Timer`s are thread
-`SetTimer(NULL,…)`, and FLTK timeouts run in any `Fl::wait()`. So **timer callbacks, including
-the `GUI_Destroyable` reaper, can run inside your `MouseDown` while it waits in
-`IsDragClick`**. "Async" destruction means "later on the main thread", not "after the current
-handler returns". [Needs Runtime] to confirm the reaper actually fires inside each of these
-loops on each platform.
+`GUI_Timer`s fire in all of them, so **a timer callback can run inside your `MouseDown` while it waits in `IsDragClick`**.
+"Async" destruction means "later on the main thread", not "after the current handler returns". The `GUI_Destroyable` reaper
+does wait while `XWin::IsBusy()`; a timer of your own that deletes an `XWin` or a pane must do the same.
 
-Two more timer traps, both hit while building the MCP server ([wed-mcp.md](wed-mcp.md)):
-- **Don't delete a `GUI_Timer` inside its own `TimerFired`.** On Linux, `GUI_Timer::timeout_cb` reads `me->mTimer`
-  afterwards to re-arm, so that is a use-after-free.
-- **Quitting from a timer callback on Mac:** `[NSApp stop:]` takes effect only after the run loop processes an
-  event. `stop_app()` now posts an app-defined event so `GUI_Application::Quit` works from a timer. Win and Linux
-  check `mDone` after every message or wait anyway.
+The comment at the top of `XWin.qt.h` has the rules for code that runs such a loop (`XWinQtKeep`, `XWinQtBusy`, `XWinQtLoop`,
+`LoseGrab`). Read it before you add one.
 
-These loops eat mouse-ups, so every backend has a **fake-up protocol**:
-- `TrackPopupCommands` or the DnD code sets `mWantFakeUp`, and the XWin layer then issues
-  `ClickUp` itself.
-- On Windows, `GUI_Window::IsDragClick` and `DoDragAndDrop` `PostMessage` a synthetic
-  `WM_LBUTTONUP`/`WM_RBUTTONUP`.
-- On Linux the nested loop can deliver `FL_RELEASE` **re-entrantly** inside `ClickDown`. The
-  `FL_PUSH` handler in `XWin.lin.cpp` has to check that `mDragging` is still set before it
-  fakes an up, or `EndDefer` underflows. This was fixed twice in April 2026 (`fd30ca555`,
-  `87cd91818`). Treat that block as fragile.
-- Mac `mInDragOp` is tri-state (0/1/2). This fixed WED-566, where a mouse-down was re-dispatched
-  inside a mouse-down after a drag session ended.
+### Closing a window
 
-### Closing a window differs per platform
+`XWin::Closed()` is called when the user closes a window, and Qt's own close is always refused. If `Closed()` returns true, the
+window is **only hidden**: nothing deletes the C++ object. So a `GUI_Destroyable` window must call `AsyncDestroy()` itself, or it
+stays in memory, still listening. `GUI_FormWindow::Closed()` does that for the Gateway export and metadata dialogs.
 
-`XWin::Closed()` is called when the user clicks the close box. What "return true" does
-depends on the platform:
+The convention in WED: override `Closed()`, destroy yourself (`AsyncDestroy()`, or `Hide()` for the reusable `WED_Settings`),
+and **return false**. `WED_DocumentWindow::Closed` calls `TryClose()` and returns false. `WED_AptImportDialog::Closed` does
+`AsyncDestroy()` and returns true, which is just as good.
 
-| Platform | `Closed()` returns true → |
-|---|---|
-| Windows | `DefWindowProc` → `WM_CLOSE` → `GUI_Window::SubclassFunc` does **`delete me` synchronously** inside the message handler |
-| macOS | `-[XWinCocoa close]` is overridden, doesn't call `super`, and deletes `mOwner` *after* NULLing it (a no-op). The C++ object is **not** deleted, and the native close appears not to happen. [Needs Runtime] |
-| Linux | `window_cb` → `hide()` only |
-
-The portable convention in WED: override `Closed()`, destroy yourself (`AsyncDestroy()`, or
-`Hide()` for the reusable `WED_Settings`), and **return false**. `WED_DocumentWindow::Closed`
-calls `TryClose()` and returns false. `WED_AptImportDialog::Closed` does `AsyncDestroy()` and
-returns true. That's still safe on Windows because `~GUI_Destroyable` removes itself from the
-dead list. `WED_GatewayImportDialog` and `WED_ValidateDialog` follow the convention.
-
-With Qt, returning true only hides the window. A `GUI_Destroyable` window must call `AsyncDestroy()` itself, or it stays in
-memory, still listening. `GUI_FormWindow::Closed()` does that for the Gateway export and metadata dialogs.
+- A close that comes while `XWin::IsBusy()` (a gesture, a popup, a drag, a dialog) waits for the end of that, and so does a quit.
+  While `Closed()` runs, for example with a save question open, further requests do nothing.
+- Qt on Windows drops an `SC_CLOSE` during a gesture or popup. `XWinQtImpl::nativeEvent` catches it, so that it isn't lost.
 
 ### `GUI_Destroyable` batch hazard
 
@@ -187,18 +155,15 @@ import dialog" case in the comment, and it's handled.
 - Row 0 is the **bottom** row, because Y is up. Providers flip the index, e.g.
   `WED_PropertyTable::FetchNth` uses `size - row - 1`.
 - Double-click detection in `GUI_TextTable::CellMouseDown` uses **function-static** last-click
-  state shared by every text table, with a threshold on `GetTimeNow()` (next item). With Qt only the last cell is kept, and
-  `IsDoubleClickNow()` decides (below).
+  state shared by every text table: the last cell. `IsDoubleClickNow()` decides (next item).
 
-### `GUI_Pane::GetTimeNow` is a monotonic wall clock; keep it in a `double`
+### Double-clicks come from Qt; `GetTimeNow` is a monotonic wall clock
 
-It returns seconds from `std::chrono::steady_clock`, whose origin is arbitrary (often boot time), so
+`GUI_Pane::GetTimeNow` returns seconds from `std::chrono::steady_clock`, whose origin is arbitrary (often boot time), so
 only differences mean anything. Store it in a `double`: a `float` can't resolve 0.1 s after two
-weeks of uptime. It drives text-table double-clicks (0.1 s), `WED_CreateToolBase` double-clicks
-(0.2 s; both 0.5 s in native Mac builds) and the 3D preview's camera motion. Until December 2026 it was `clock()` on Mac and Windows,
-which on the Mac is CPU time, so slow double-clicks counted there while WED was idle.
+weeks of uptime. It drives the 3D preview's camera motion.
 
-**With Qt neither uses the clock:** Qt says which press makes a double-click, by the times of the events and the settings of the system.
+**Don't time clicks with it.** Qt says which press makes a double-click, by the times of the events and the settings of the system.
 `GUI_Pane::IsDoubleClickNow()` passes that on (`XWin::IsDoubleClick`). It is true only inside the `ClickDown` for that press, and only in
 the window that got it.
 - Text tables also want both clicks in the same cell: the distance that Qt allows can cross a border.
@@ -227,8 +192,8 @@ the window that got it.
 - `GUI_Splitter::GetSplitPoint` isn't symmetric. Horizontal returns child 0's right edge,
   vertical returns child 1's bottom (split + gap). `AlignContentsAt(split)` treats the value as
   child 0's edge. `WED_DocumentWindow` saves the vertical `prop_split`/`prev_split` with
-  `GetSplitPoint` and restores with `AlignContentsAt`, so those splitters should creep by the
-  gap width on each save/reopen. On [the punch list](../bug-punch-list.md), high priority (Ben, 2026-09-25).
+  `GetSplitPoint` and restores with `AlignContentsAt`, so those splitters creep by the
+  gap width in each session in which the window is resized. On [the punch list](../bug-punch-list.md), high priority (Ben, 2026-09-25).
 - Hit-testing is inclusive on all four edges, so abutting siblings overlap by one pixel. Mouse,
   wheel, cursor, and tooltip dispatch walk children **last-to-first**: the last child added is
   on top, matching draw order. `FindByPoint`, used for drag-enter/over/drop, walks
@@ -245,9 +210,9 @@ the window that got it.
 - `GUI_GraphState::Init` enables `GL_CULL_FACE` with `glFrontFace(GL_CW)`, and `Reset()`
   doesn't touch culling. In y-up GUI coordinates, **quads must wind clockwise or they vanish**.
   Several WED preview paths wrap their drawing in `glDisable/glEnable(GL_CULL_FACE)`.
-- **With Qt, `GLDraw` calls `mState.Init()` in every frame**, as Qt changes GL state in between. It binds texture 0 first:
+- **`GLDraw` calls `mState.Init()` in every frame**, as Qt changes GL state in between. It binds texture 0 first:
   `Init` sets a texture filter, which would otherwise change whichever texture was bound last.
-- **Don't assume that the window is framebuffer 0.** With Qt it is a framebuffer object, whose id may change. Save
+- **Don't assume that the window is framebuffer 0.** It is a framebuffer object, whose id may change. Save
   `GL_DRAW_FRAMEBUFFER_BINDING` before binding your own and go back to that; read from `GL_COLOR_ATTACHMENT0`, not
   `GL_BACK`, when it isn't 0. `WED_LibraryPreviewPane::begin3d` does this.
   It can also be one pixel smaller than `GUI_ToDevice` says (450 at 1.13), so limit what you read.
@@ -256,17 +221,9 @@ the window that got it.
   code seems to put it in that corner. [Needs Runtime: the pane's real bounds]
 - Fixed-function, compatibility-profile GL throughout (`glBegin`, `GL_LIGHTING`, `GL_FOG`,
   `glActiveTexture` for 4 units).
-- One context per window, with resources shared:
-  - Mac: `NSOpenGLContext shareContext:`.
-  - Win: `wglShareLists`.
-  - The share source is `*sWindows.begin()`, the **lowest-addressed** existing window, not the
-    oldest.
-  - On **Linux**, `glWidget::draw` reuses the first window's context object itself (not a share
-    group), and `GUI_GraphState::Init` re-runs whenever `mCtxValid` is false. This is safe in
-    practice because the first window is the `WED_StartWindow`, which is never closed (Ben,
-    2026-09-25) — don't add code that destroys it.
-  The font atlas textures and the `GUI_GetTextureResource` cache (a global name→texture map,
-  never freed) depend on this sharing.
+- One context per window. All share their textures and buffers with one context that `XQt_Init` makes and that belongs to no window
+  (`XWinGL`'s `inShare` is ignored). The font atlas textures and the `GUI_GetTextureResource` cache (a global name→texture map,
+  never freed) depend on this sharing. Framebuffer objects are not shared.
 - Font drawing (`GUI_FontDrawScaled`) calls `GUI_MeasureRange` first. That forces every glyph
   into the atlas so `sync_tex` can upload once **before** `glBegin(GL_QUADS)`. You can't upload
   a texture between `glBegin` and `glEnd`. New text-drawing code must follow the same
@@ -285,37 +242,13 @@ measurement UTF-8-aware (`UTF8_next`, `UTF8_decode` from `GUI_Unicode.h`).
 
 ### Platform input differences
 
-- Mac `GUI_Window::KeyPressed` maps **Command → `gui_ControlFlag`**.
-  `GUI_Pane::GetModifiersNow` reports Control **or** Command as `gui_ControlFlag`.
-  Control-click on Mac arrives as button 1 (right). Mac `GetModifiersNow` reads
-  `[NSEvent modifierFlags]`, which is live hardware state, not the event being handled
-  (contrary to the `GUI_Pane.h` comment).
-- Linux keyboard mapping in `KeyPressed` covers only letters, digits, arrows, and a handful of
-  navigation keys. Other virtual keys come through as 0.
-- Mac DnD `DoDragAndDrop` always returns `gui_Drag_None`, while Windows returns the real
-  effect. Never make the drag *source* act on the result. WED's own selection drag carries a
-  dummy pointer, and the drop target does the move itself (`WED_DoDragSelection` in
+- Mac: **Command is `gui_ControlFlag`**, and `GUI_Pane::GetModifiersNow` reports Control **or** Command as that. Control-click
+  arrives as button 1 (right). In Qt's terms Command is `ControlModifier` and Control is `MetaModifier`.
+- `GetModifiersNow` is the live state, not that of the event being handled (contrary to the `GUI_Pane.h` comment).
+- Keys that `XQt_MapKey` doesn't know come through with virtual key 0. Key-ups are never sent: most of WED ignores the up flag, so they would act twice.
+- On the Mac a drag that **another program** takes returns `gui_Drag_None`. Never make the drag *source* act on the result. WED's
+  own selection drag carries a dummy pointer, and the drop target does the move itself (`WED_DoDragSelection` in
   `WED_ToolUtils.cpp`).
-- Native Linux DnD and clipboard are partial stubs. `GUI_DragData_Adapter::NthItemHasClipType`
-  always returns true and `GetNthItemData` returns false, so any external drag looks like a WED
-  selection drag. The clipboard handles plain text only, via a `Fl::paste` +
-  `Fl::wait()`-until-`FL_KEYUP` loop.
-
-### Menus
-
-- Windows copies the first window's `HMENU` into each new non-modal, non-popup window when that
-  window is created. It builds the accelerator table once, in `Run()` (`BuildAccels`). The class
-  comment in `GUI_Application.h` warns that **menus must be complete before `Run()`**. Items
-  added later never reach existing windows.
-- Menu enable state and dispatch take different paths:
-  - Enable state is computed from the **app root's** focus chain: Mac `MenuUpdateCB`, Win
-    `EnableMenusWin`, Linux `update_menu_recursive`.
-  - Picks are dispatched from the **receiving window**: Mac first-responder
-    `GotCommandHack` (see the "MASSIVE HACK ALERT" in `XWin.mac.mm`; it's what makes menus
-    work inside modal loops), Win `WM_COMMAND`, Linux `menu_cb`.
-  - Because of the `FocusChain(1)` quirk above, these two paths can disagree.
-- The Windows `GUI_Window` constructor subtracts 20 px from the first window's height to
-  approximate the menu bar, which doesn't exist yet at that point.
 
 ### Layer violation
 
@@ -332,12 +265,12 @@ measurement UTF-8-aware (`UTF8_next`, `UTF8_decode` from `GUI_Unicode.h`).
 ```
 WED_* windows/panes
   GUI_Window  : XWinGL, GUI_Pane, GUI_Commander   (src/GUI)
-    XWinGL    : XWin                              (src/UI, per-platform .mm / .win.cpp / .lin.cpp)
-      XWin    : NSWindow wrapper | HWND | Fl_Window (LIN: XWin *is* an Fl_Window)
+    XWinGL    : XWin                              (src/UI, *.qt.cpp)
+      XWin    : owns an XWinQtImpl, a QMainWindow whose central widget is the content (XWinGL: a QOpenGLWidget)
 GUI_Application : GUI_Commander   — owns the run loop, menus, gApplication singleton
 ```
 
-- `XWin` turns native events into virtual callbacks: `ClickDown/Up/Drag/Move`, `MouseWheel`,
+- `XWin` turns Qt events into virtual callbacks: `ClickDown/Up/Drag/Move`, `MouseWheel`,
   `KeyPressed`, `Timer`, `Closed`, `Activate`, `Resized`. Mouse coordinates arrive
   client-relative with y down.
 - `GUI_Window` flips them to GL coordinates (`Client2OGL_Y`: origin bottom-left) and hands them
@@ -354,17 +287,13 @@ GUI_Application : GUI_Commander   — owns the run loop, menus, gApplication sin
 ### Refresh and drawing
 
 `Refresh()` walks up to the window and calls `XWin::ForceRefresh`. You can never draw
-synchronously. On Linux, `ForceRefresh` goes through a one-shot FLTK idle callback, because
-FLTK ignores `redraw()` calls made during a draw and FLTK < 1.3.6 drops timeouts added during
-`Fl::flush` (see the comment in `XWin.lin.cpp`). Mac drag autoscroll is the one place that
-draws synchronously: `GUI_Window::Timer` → `UpdateNow`, because the Mac drag manager blocks
-update events.
+synchronously, except with `UpdateNow`, which has rules of its own: see
+[Qt OpenGL windows](#qt-opengl-windows-xwinglqtcpp) and [Qt dialogs](#qt-dialogs-utilsplatformutilsqtcpp).
 
 ### Modality is "modeless code flow"
 
-The `xwin_style_modal` constructor returns immediately. Windows disables every other `HWND`,
-Linux calls `set_modal()`, and Mac `dispatch_async`s a `runModalForWindow`, which `~XWin` stops.
-Its `stopModal` ends the innermost modal loop, also if that is an alert and not the window's own.
+The `xwin_style_modal` constructor returns immediately. The window is `Qt::ApplicationModal`: Qt blocks the input of the others, but
+no loop runs, so the code after the constructor goes on at once.
 WED's import/export dialogs are written as callbacks, not as linear "wait for answer" code.
 
 ### Text
@@ -407,22 +336,12 @@ WED's import/export dialogs are written as callbacks, not as linear "wait for an
 - **Prefs** (`GUI_Prefs`): a global section→key→value map. It's read from and written to
   `<app>.prefs` in `GUI_GetPrefsDir()`. On Linux the file is `.<app>.prefs` in the home
   directory.
-- **Timers** (`GUI_Timer`): repeating timers. The implementation is a CFRunLoopTimer on Mac,
-  a thread `SetTimer` on Windows (looked up through the static `sTimerMap`), and
-  `Fl::add_timeout`/`repeat_timeout` on Linux.
-  - On Mac, `Start(s)` passes `s` as the CF *absolute* fire date, so the first fire happens
-    immediately. (On [the punch list](../bug-punch-list.md).)
-  - Also on Mac, `Start(0)` has a zero interval, which CF treats as one-shot. Windows and Linux
-    treat a zero interval as repeating as fast as possible.
-  - `GUI_DestroyableTask` works either way because it re-`Start`s on every `AsyncDestroy`.
-  - [Needs Runtime] to confirm the first-fire timing.
+- **Timers** (`GUI_Timer`): repeating timers, a `QTimer` each. See
+  [Qt timers, clipboard and drags](#qt-timers-clipboard-and-drags-gui_timerqtcpp-gui_clipboardqtcpp-xwinqtcpp).
 - **Memory** (`GUI_MemoryHog`): a `new_handler` hook. WED's undo manager releases memory
   through it.
 
-### Qt start-up (`XQtApp.qt.h`, only with `WED_TOOLKIT=qt`)
-
-The Qt version covers the whole platform layer: this section and the next five, [HiDPI](#hidpi-and-scaling), and
-[XGrinder and ObjView](#xgrinder-and-objview-with-qt-xwintoolsqtcpp-only-with-wed_toolkitqt). Native is still the default.
+### Qt start-up (`XQtApp.qt.h`)
 
 - **Qt changes the current GL context behind your back.** After a `QOpenGLWidget` has shown a frame (`frameSwapped`),
   another context than the shared one is current, and after the last such widget is deleted, none is (seen on Linux and
@@ -446,7 +365,7 @@ The Qt version covers the whole platform layer: this section and the next five, 
 - `XQtGlew.qt.cpp` is separate because Qt's GL headers undo part of `glew.h` when both are in one file. It includes
   Conan's `<GL/glew.h>` (2.2), not the older `src/Utils/glew.h`: we link Conan's GLEW.
 
-### Qt OpenGL windows (`XWinGL.qt.cpp`, only with `WED_TOOLKIT=qt`)
+### Qt OpenGL windows (`XWinGL.qt.cpp`)
 
 - `GLDraw` runs only from Qt's `paintGL`. `ForceRefresh` and `Update` just ask for a frame, and `SwapBuffer` does nothing.
 - **Qt also paints inside a resize**, in its layout code and before the `XWin` knows its new size. That frame is only
@@ -466,20 +385,19 @@ The Qt version covers the whole platform layer: this section and the next five, 
   current, and Mesa has taken the buffer by then. Where Qt draws the title bar (GNOME, weston), a new window's first frame has no room for it. So
   `XWinQtGL` draws a second one after each show; `test/qt/title_bar.py` checks it. GNOME 42 (Ubuntu 22.04) also cuts the window to
   that first frame, so a document window that opens maximised is too small there. That is not solved.
-- On the Mac an exception in `GLDraw` ends the program, as natively: it can't pass through Qt or AppKit.
+- On the Mac an exception in `GLDraw` ends the program: it can't pass through Qt or AppKit.
 - **On Wayland a held key may arrive as press and release at once** if the window accepts text input (`WA_InputMethodEnabled`, set by
   default): Plasma 6.8 then offers accents. `IsKeyPressedNow` is false right away, which broke "period" in the 3D preview. A window that uses held
   keys and has no text returns false from `XWin::HasTextInput`; it then has no input method.
-- **Two clicks that arrive at the same moment don't open a table cell**, natively neither. A test that sends them without a pause, or a
+- **Two clicks that arrive at the same moment don't open a table cell.** A test that sends them without a pause, or a
   compositor that stalls, looks like a lost double-click.
 
-### Qt timers, clipboard and drags (`GUI_Timer.qt.cpp`, `GUI_Clipboard.qt.cpp`, `XWin.qt.cpp`, only with `WED_TOOLKIT=qt`)
+### Qt timers, clipboard and drags (`GUI_Timer.qt.cpp`, `GUI_Clipboard.qt.cpp`, `XWin.qt.cpp`)
 
 - A `GUI_Timer` may be deleted inside its own `TimerFired`. `Start(0)` repeats, and the first call comes after the interval.
 - **The `GUI_Destroyable` reaper waits while `XWin::IsBusy()`**, so nothing is deleted under a gesture or a nested loop. It then
   tries every 0.05 s.
-- Private clip types are `application/x-wed-` plus the name in lower case. The adapter has one item, as on Windows. Unlike
-  native Linux, it knows a WED selection from other drags.
+- Private clip types are `application/x-wed-` plus the name in lower case. The adapter has one item.
 - **In a drag these types are hidden unless it began in this window** (`QDropEvent::source()`). The hierarchy moves *its own* selection
   when it sees `WED_Selection`, so a drag from a second WED or from another document moved the wrong objects. The clipboard doesn't
   hide them.
@@ -487,7 +405,7 @@ The Qt version covers the whole platform layer: this section and the next five, 
   (`GUI_Pane.h`). `DataDrag` makes that `Qt::TargetMoveAction`. For enter and move only allowed answers count.
 - **A refused `DragEnter` gets no moves and no drop from Qt**, and WED refuses per pane. So `DataDrag` always accepts the enter,
   and the move that Qt sends right after it carries the real answer.
-- **`GUI_Window::Timer` scrolls during a drag, but doesn't call `UpdateNow`** as it does natively: Qt paints during drags, and see
+- **`GUI_Window::Timer` scrolls during a drag, but must not call `UpdateNow`**: Qt paints during drags, and see
   the rule about native panels in `XWin.qt.h`.
 - Qt keeps the mouse and key events of our own drag to itself. After `exec`, `StartDrag` ends the gesture itself (never by
   `mouseButtons()`, which is wrong on Wayland and Windows) and clears the key tracker.
@@ -505,7 +423,7 @@ The Qt version covers the whole platform layer: this section and the next five, 
   has one only if its window opens under the pointer, which depends on the screen size. KWin 5.24 ignores the serial, but silently drops
   a copy from a program without the focus. After hiding a window, Qt says for some ms that it is still active.
 
-### Qt keyboard (`XQtKeys.qt.h`, only with `WED_TOOLKIT=qt`)
+### Qt keyboard (`XQtKeys.qt.h`)
 
 - **Qt's key changes with Shift, a `GUI_VK_*` must not.** Shift+`.` is `Key_Greater` on a US keyboard and `Key_Colon` on a
   German one, but the 3D preview asks for `GUI_VK_PERIOD` with Shift as "fast". So `XQt_MapKey` goes by the Windows VK, on
@@ -525,23 +443,23 @@ The Qt version covers the whole platform layer: this section and the next five, 
   for one second at most.
 - `GUI_VK_*` above 0x7F are negative, as the constants are `char`. Compare with the constants, never with the number.
 - **A text field ignores a key without a character**, even Home and End, which it recognizes by `GUI_VK_*`. So these two
-  come with 1 and 4, as on the Mac. The fields of a `GUI_FormWindow` refuse those; on Qt the form passes the two keys by VK.
+  come with 1 and 4, as on the Mac. The fields of a `GUI_FormWindow` refuse those, so the form passes the two keys by VK.
 - On Windows Qt reports a dead key (such as `´`) only together with the next key, and with both Shift keys held only the
   first press and the last release.
 
-### Qt menus (`XMenuModel.h`, `XQtMenus.qt.h`, only with `WED_TOOLKIT=qt`)
+### Qt menus (`XMenuModel.h`, `XQtMenus.qt.h`)
 
-`GUI_Menu` is an `XMenuModel *` here. `GUI_Application` owns the models and hands them to every window through
+`GUI_Menu` is an `XMenuModel *`. `GUI_Application` owns the models and hands them to every window through
 `XWin::SetMenuBarModel` when they change; windows copy them. Menu commands come back as `GUI_Window::MenuQuery` and `MenuPicked`,
-on the window that has the menu. Dialogs and popup windows get only the shortcuts, except on the Mac.
+on the window that has the menu, so enable state and pick go through the same commander chain. Dialogs and popup windows get only the shortcuts, except on the Mac.
 - **A closed menu has no disabled items.** Qt ignores the shortcut of a disabled action, so items take their real state when the
   menu opens and are enabled again when it closes. Every pick and shortcut asks the owner again.
 - **Two actions with one shortcut in a window block each other**; Qt only prints a warning. A Windows accelerator table
   runs the first one, and so do we: only the first gets the shortcut. It happens on French keyboards, where `[` and `5` are
   one key. Replaced menus lose their shortcuts at once, although they are deleted later.
-- **On Windows a shortcut is a key, not a character**, as with `VkKeyScan` natively: `[` is AltGr+8 on a German keyboard, so
+- **On Windows a shortcut is a key, not a character**: `[` is AltGr+8 on a German keyboard, so
   "Move Up" is Ctrl+8 there. Given `Ctrl+[`, Qt would never fire it. `XQt_Shortcut` translates; the menu then shows Ctrl+8.
-- Qt also accepts the keypad for shortcuts with digits and `/`; native Windows doesn't.
+- Qt also accepts the keypad for shortcuts with digits and `/`.
 - An action toggles its own check mark when triggered. Only the state read when the menu opens counts.
 - **A refused shortcut is dropped, also an arrow key.** As a plain Down it would select the next row of a table, and the next
   Delete would hit the wrong object. Only a window with `WantsRefusedArrows()` gets it in `KeyPressed`: the 3D preview, which
@@ -555,7 +473,7 @@ on the window that has the menu. Dialogs and popup windows get only the shortcut
 - **An action gets its role only after it is in its menu.** Qt puts an item that has a role from the start straight into the app menu,
   without noting its menu bar (`QCocoaMenu::insertNative`). While a modal window is active, Qt enables only the items of that
   window's own bar, so Quit would be disabled.
-- **Cmd+Q belongs to the app menu.** "Orthogonalize" has it too in WED's table, and natively AppKit takes it away there. Qt gives it to
+- **Cmd+Q belongs to the app menu.** "Orthogonalize" has it too in WED's table. Qt gives it to
   both, and AppKit then ran Orthogonalize, so `XQt_SetMenus` reserves it. The menu's other keys (Cmd+`,`, Cmd+H, Option+Cmd+H)
   aren't in WED's table; a test fails if one is added.
 - **Remove a window's menu bar before making the next one.** On the Mac `QMainWindow::setMenuBar` detaches the window from whatever
@@ -569,14 +487,14 @@ on the window that has the menu. Dialogs and popup windows get only the shortcut
 - **Hiding a window leaves its popup menu open in Qt**, with the loop still running. `XWinQtImpl` closes it.
 - The content keeps its size when a menu bar appears; the window grows. Qt shows a new menu bar only later unless told to,
   and until then the layout leaves it out, so `XQt_SetMenus` shows it at once.
-- A click outside closes a popup or menu. On Windows it then also counts as a click, as natively. On Linux it doesn't reach the
+- A click outside closes a popup or menu. On Windows it then also counts as a click. On Linux it doesn't reach the
   window (tried on Wayland and X11). On the Mac it shouldn't either, but that has not been checked.
 - **On Wayland Qt opens no popup or menu before the program has had real input**, and events from QTest don't count. A user can't
   notice, but a headless KWin 6 has no mouse: the tests need `test/qt/fake_pointer.c` there. KWin 5.24, as in CI, has one.
 - The menu bar is always inside the window, except on the Mac (`setNativeMenuBar`). A global menu bar on a Linux desktop
   would tell us that a menu opens but not that it closes, and `XWin` would stay busy.
 
-### Qt dialogs (`Utils/PlatformUtils.qt.cpp`, only with `WED_TOOLKIT=qt`)
+### Qt dialogs (`Utils/PlatformUtils.qt.cpp`)
 
 - **While a native panel is open, a timer must not create an `XWinQtBusy` or call `UpdateNow`.** On the Mac, alerts and file
   pickers run in AppKit's own loop, and timers go on in there. The end of an `XWinQtBusy` inside another one interrupts Qt's
@@ -584,12 +502,10 @@ on the window that has the menu. Dialogs and popup windows get only the shortcut
   - It happens only below `XQt_Run()`, so a test without the main loop doesn't show it. `timerLeavesNativeDialogOpen` does.
   - A timer that shows an alert is safe: `RunDialog` has an `XWinQtLoop` only for the outermost dialog. The timers of the Gateway
     dialogs can show alerts; no way to have another native panel open at that moment is known.
-  - `GUI_Window::Timer` calls `UpdateNow` during a drag (`mInDrag`) only in native builds, not with Qt.
-- **The Mac's menus still work while a native panel is open.** Natively nothing handles their commands then, as `menu_picked:` finds no
-  target. With Qt they would arrive, so `RunDialog` holds an `XWinQtLoop`, which refuses them.
+- **The Mac's menus still work while a native panel is open**, and their commands would arrive. So `RunDialog` holds an `XWinQtLoop`, which refuses them.
 - Qt puts the title of a `QFileDialog` in the title of the Mac panel, which macOS shows for saving but not for opening. So the
   prompt also becomes the panel's `message`. Qt has no function for that; `SetOpenPanelMessage` finds the panel.
-- A Mac folder panel gives Qt a path with a `/` at the end; the native code and Qt's own dialog don't. We remove it.
+- A Mac folder panel gives Qt a path with a `/` at the end; Qt's own dialog doesn't. We remove it.
 - `QFileDialog` keeps its last folder in the settings of "QtProject", which **all Qt programs of the user share**. Tests that
   open one must put them back.
 - **Between `XQt_Quit()` and the end of `XQt_Run()` no dialog can be shown**: `RunDialog` only logs it and the question counts as
@@ -597,7 +513,7 @@ on the window that has the menu. Dialogs and popup windows get only the shortcut
 - **`QApplication::activeWindow()` is null just after a dialog closes.** Get a dialog's parent from `XWinQtImpl::DialogParent()`;
   on Wayland a dialog without one can vanish behind the window that it blocks.
 - On the Mac, the default button of an alert has the key Return only while the alert has the focus; before that its `keyEquivalent` is
-  empty, natively too. Qt also gives Escape to a cancel button with another title than "Cancel", which AppKit doesn't.
+  empty. Qt also gives Escape to a cancel button with another title than "Cancel", which AppKit doesn't.
 - `QDialog::reject()` doesn't end a native Mac picker by itself: AppKit's loop also has to be woken up.
 
 ### HiDPI and scaling
@@ -624,31 +540,12 @@ on the window that has the menu. Dialogs and popup windows get only the shortcut
   size**: hinting rounds them to whole pixels, so advances measured at 2x and halved would change the layout.
 - GL limits line widths (16 on Apple's Metal-based GL), so the widest WED lines (9 and 10) come out thinner than twice as
   wide at 2x.
-
-The native toolkits still always draw at 1x:
-- Mac: `XWinGL.mac.mm` sets `setWantsBestResolutionOpenGLSurface:NO`. Retina renders at 1×
-  and the OS upscales it, so GUI units are points and GL pixels at the same time.
-  `get_retina_backing()` / `XWin::GetRetinaBounds` exist only for logging and for
-  `WED_LibraryPreviewPane` to decide on MSAA.
-- Windows: no DPI-awareness manifest or API call turned up in `src/UI`, `src/WEDResources`, or
-  the cmake files, so Windows bitmap-stretches WED on high-DPI monitors. Adding per-monitor DPI
-  awareness is on [the punch list](../bug-punch-list.md) (Ben, 2026-09-25).
-- Linux: no FLTK screen scaling is used.
 - The only user-facing knob is the font-size preference. Images, splitter widths, and table row
-  heights are fixed in pixels.
+  heights are fixed in logical pixels.
+- `get_retina_backing()` (`ObjCUtils.mm`) is only for `WED_LibraryPreviewPane`, which turns its MSAA off on a Retina Mac, and
+  `XWin::GetRetinaBounds` only for the log.
 
-## Platform Matrix (quick reference)
-
-| Concern | macOS (Cocoa) | Windows (Win32) | Linux (FLTK 1.3) |
-|---|---|---|---|
-| Event loop | `run_app()` (NSApp) | `GetMessage` + `TranslateAccelerator` | `Fl::wait()` until `mDone` |
-| Close box, `Closed()` = true | no delete (see above) | synchronous `delete` | `hide()` |
-| Drag detect | nested tracking loop | `DragDetect` + posted fake up | nested `Fl::wait` with `mBlockEvents` |
-| DnD result to source | always none | real effect | none; stubbed data |
-| GL sharing | shared context | `wglShareLists` | same context reused |
-| Tooltips | `CalcHelpTip` from ObjC | Win32 tooltip control, `TTN_GETDISPINFOW` | `Fl_Tooltip` in `GUI_Window::handle` |
-
-### XGrinder and ObjView with Qt (`XWinTools.qt.cpp`, only with `WED_TOOLKIT=qt`)
+### XGrinder and ObjView (`XWinTools.qt.cpp`)
 
 - `XWin::CreateMenu` and its family work on `QMenu` directly; an `xmenu` is the `QWidget *` of a menu or menu bar. WED's menus
   don't use them, and WED doesn't compile this file, which also has `GetMenuBar` and `DrawMenuBar`.
@@ -656,20 +553,38 @@ The native toolkits still always draw at 1x:
 - Closing a window only hides it. `XQt_QuitAfterLastWindow()` makes the program end with the last one; WED must not call it.
   Qt's own check never sees our windows close, so `XWinQtImpl::RequestClose` does it.
 - **Texture ids must come from `glGenTextures`.** All windows share their textures with Qt itself, whose framebuffers have ids too.
-- On the Mac both are bundles in Qt builds, and bare programs in native ones. XGrinder looks for `tools/` next to
+- On the Mac both are bundles. XGrinder looks for `tools/` next to
   `XGrinder.app`, but for a bare program next to the *folder* it is in, as `GetApplicationPath()` gives that folder.
+
+## Platform Matrix (quick reference)
+
+All three use the same code. What still differs:
+
+| Concern | macOS | Windows | Linux |
+|---|---|---|---|
+| Menu bar | one for all windows, at the top of the screen; app menu with About, Preferences, Quit | in each window | in each window, also if the desktop has a global one |
+| Shortcuts | `gui_ControlFlag` is Command | go by key, see `XQt_Shortcut` | go by character |
+| Quit request from the system | `QEvent::Quit` | `commitDataRequest` | `commitDataRequest` (X11) |
+| Alerts, file pickers | AppKit panels, in AppKit's loop | the system's | the desktop's, or Qt's own |
+| Click outside a popup | only closes it (not checked) | also counts as a click | only closes it |
+| Copy instead of move in a drag | Option | Control | Control |
+| Drag taken by another program | returns none | returns the real action | returns a plain move or copy |
+| Window position | known | known | X11: known. Wayland: unknown (`HasKnownPosition()`), the stored one is kept |
+| Clipboard | – | `\r\n` in foreign text becomes `\n` | Wayland: only with the focus |
+| OpenGL | the system's, without GLEW | GLEW | GLEW; EGL on both Wayland and X11 |
+| Exception in `GLDraw` | ends the program | passes through Qt | passes through Qt |
+| How Qt gets there | prebuilt by conan-center, needs macOS 14.4 | prebuilt for Release; Debug is compiled | compiled from source with EGL and Wayland |
 
 ## Who Uses What
 
 From `cmake/*.cmake`:
 - **WED** is the only target that compiles the `GUI_*` widgets, `GUI_Application`,
-  `GUI_Window`, and `OGLE`. On Linux it links `egl::egl`, and in native builds `fltk::fltk`
-  (with `WED_TOOLKIT=qt` there is no FLTK).
+  `GUI_Window`, and `OGLE`. On Linux it links `egl::egl`.
   `cmake/WED.cmake` lists `src/GUI/mmenu` as an include directory, but that directory doesn't
   exist. It's a stale entry.
 - **ObjView** and **XGrinder** use the `src/UI` layer directly (`XWin`, `XWinGL` for ObjView,
   `XGUIApp` / `XGrinderApp`) with its simple index-based `HandleMenuCmd` menus
-  (`menuItemPicked:` on Mac, `XWinTools.qt.cpp` with Qt). They also compile `GUI_Unicode.cpp`, and ObjView compiles `GUI_PixelScale.cpp`.
+  (`XWinTools.qt.cpp`). They also compile `GUI_Unicode.cpp`, and ObjView compiles `GUI_PixelScale.cpp`.
 - **DSFTool** and **DDSTool** compile only `GUI_Unicode.cpp` (UTF-8/16/32 conversions).
 
 A change to `XWin` affects ObjView and XGrinder as well as WED. A change to `GUI_Unicode`

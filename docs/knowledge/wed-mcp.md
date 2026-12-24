@@ -1,6 +1,6 @@
 # WED MCP Server
 
-> Source: `src/WEDMCP/` · hooks in `Utils/PlatformUtils.*`, `GUI/GUI_Prefs.cpp`, `UI/ObjCUtils.mm`, `WEDCore/WED_AppMain.cpp`
+> Source: `src/WEDMCP/` · hooks in `Utils/PlatformUtils.*`, `GUI/GUI_Prefs.cpp`, `WEDCore/WED_AppMain.cpp`
 
 An in-process [MCP](https://modelcontextprotocol.io) server so agents can drive WED for automated testing:
 run menu commands, dump the document as JSON, inject fixtures, edit properties and the selection.
@@ -16,18 +16,14 @@ compiled into every build, Release included.
   `WED_MCPJob` that the HTTP thread waits on. `WED_MCPServer` is a `GUI_Timer` (10 ms) that runs jobs on the main
   thread **one at a time**, and only at a safe point:
   - no job is in flight;
-  - we're not inside a handler, because timers fire inside nested event loops (`GUI_Timer` on Mac uses
-    `kCFRunLoopCommonModes`);
+  - we're not inside a handler, because timers fire inside nested event loops;
   - `gApplication->IsDeferring()` is false, i.e. no mouse button is down;
-  - with Qt, `XWin::IsBusy()` is false, i.e. no popup, drag or dialog runs its own event loop;
+  - `XWin::IsBusy()` is false, i.e. no popup, drag or dialog runs its own event loop;
   - no open document has `WED_UndoMgr::IsCommandOpen()`.
 - **A job that can't start within 10 s is cancelled** and the agent gets `busy`. Cancellation happens under the job
   lock, so a job never runs after the agent has been told it didn't. Once a job starts it runs to completion.
 - **Async tools** (e.g. `close_document`, which waits for `AsyncDestroy`) finish later through `WED_MCP_RunLater`.
   That runs a continuation on each server tick. The job stays "current" and holds the queue until it replies.
-- **Don't build async steps from a self-deleting `GUI_Timer`.** On Linux, `GUI_Timer::timeout_cb` reads
-  `me->mTimer` after `TimerFired()` returns, so deleting the timer inside `TimerFired` is a use-after-free. That's
-  why continuations run on the server's own timer.
 
 ### Transport and lifecycle
 
@@ -37,9 +33,6 @@ compiled into every build, Release included.
   `SO_REUSEADDR` on POSIX, `SO_EXCLUSIVEADDRUSE` on Windows.
 - **If the bind fails, WED exits with code 2**, logs to stderr, and writes no prefs. It shows no alert, because the
   hooks aren't installed yet and a modal would hang a script.
-- **`[NSApp stop:]` from a timer callback doesn't quit** until another event arrives. `stop_app()` in
-  `UI/ObjCUtils.mm` now posts an app-defined event after `stop:`. Without it, `execute_command gui_Quit` "succeeds"
-  and WED keeps running.
 - **Origin check.** Any request whose `Origin` header isn't localhost gets 403. That blocks DNS rebinding from
   browser pages. The server sends no CORS headers. X-Plane's MCP sends `*` and doesn't check Origin; don't copy that.
 - **Protocol.** Streamable HTTP with plain JSON responses: no SSE, no sessions.
@@ -50,7 +43,7 @@ compiled into every build, Release included.
 ### Modals are answered automatically (`WED_MCPHeadless`)
 
 - `gPlatformModalHooks` (`Utils/PlatformUtils.h`) redirects `DoUserAlert`, `ConfirmMessage`, `DoSaveDiscardDialog` and
-  both file pickers on all three platforms, also with Qt. Each dialog is logged and reported in the tool result as an extra
+  both file pickers. Each dialog is logged and reported in the tool result as an extra
   `alerts: [...]` text item.
 - **Defaults never destroy work:**
   - alert → OK
@@ -151,10 +144,10 @@ compiled into every build, Release included.
 - **Create tools commit only on emit.** Points clicked with a create tool are tool state, not document state: no
   undo step appears until Return (or a double-click) emits the object. Leftover points from an earlier gesture carry
   over into the next one, so press Escape first to be safe.
-- **Double-click detection uses `GUI_Pane::GetTimeNow`**, a monotonic wall clock. Two synthetic clicks within 3 pixels
-  and 0.2 s of each other (0.5 s in native Mac builds; with Qt: the system's double-click time, usually 0.4 to 0.5 s) count as a double-click in a create
-  tool, and that emits the shape. Wait between clicks that must not. With Qt, `GUI_Window::SynthMouse` decides this, as Qt doesn't
-  see these clicks, and a third quick click isn't a double-click again.
+- **`GUI_Window::SynthMouse` detects double-clicks itself**, as Qt doesn't see these clicks. Two of them within 3 pixels
+  and the system's double-click time (usually 0.4 to 0.5 s) count as a double-click in a create
+  tool, and that emits the shape. Wait between clicks that must not. A third quick click isn't a
+  double-click again.
 - **Picking a tool:** `WED_MapPane::SetCurrentTool` calls the toolbar's `SetValue`, the same path as clicking the
   button. Tool settings are the tool's `WED_PropertyHelper` items, keyed by display name. They aren't document state,
   so changing them opens no command.
@@ -231,7 +224,7 @@ lookup, e.g. `unknown_property` lists `valid` keys and `invalid_enum_value` list
   - It also fails if either run had a problem, or if degrees per pixel differ by more than a factor 1.3, since that
     would loosen the tolerance. So keep the window near the fixture's 1400x900.
   - `compare_parity.py --self-test DIR` checks the comparison itself.
-  - Text results of native builds are in `test/mcp/baseline/<platform>`; Linux is for information only.
+  - Text results of the last builds without Qt are in `test/mcp/baseline/<platform>`; Linux is for information only.
   - A new map tool has to be added to `TOOLS` in `test_parity.py`; it reports tools it doesn't cover.
 
 ## Connecting from Claude Code

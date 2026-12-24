@@ -23,10 +23,8 @@
   configured with `-DCMAKE_BUILD_TYPE=Release` by default, but its closing message suggests
   `cmake --build vs_build --config Debug`. That produces an unoptimized binary with `DEV=0`: no
   `DebugAssert`, no `CHECK_GL_ERR`, no debug console.
-- **`TOOLKIT_QT` is 1 in targets that call `xpt_use_qt()` (`cmake/Qt.cmake`) and 0 in all others.** It says which UI toolkit
-  the target uses and is independent of `APL`/`IBM`/`LIN`, which keep naming the OS. Only a build configured with
-  `WED_TOOLKIT=qt` (`build_qt*`) has such targets. `build_qt_Debug` is `DEV=1` but links a Release Qt; with MSVC it needs a
-  Debug Qt.
+- **`build_Debug` links a Release Qt** on macOS and Linux (`qt/*:build_type=Release` in `conan/profiles/`). MSVC can't mix the two, so on
+  Windows a Debug build needs a Debug Qt, which Conan compiles once.
 - **`WED=1` is defined only for the WED target** (`cmake/WED.cmake`) and the Qt test programs `XWinQtTest` and `WEDQtTest`. Shared code uses it to change
   behavior. In other tools `LOG_MSG`/`LOG_FLUSH` compile to nothing, so every `LOG_MSG("E/...")`
   error report in shared code (for example all of `XObj8Read`'s diagnostics) is silent outside WED.
@@ -193,8 +191,7 @@
   Linux `GUI_Application::event_dispatch_cb` (logs and rethrows). Elsewhere an assert means
   `std::terminate`. **Asserts are crash-with-dialog, not recoverable errors.** Don't use them to
   validate user data.
-- On the Mac no exception gets out of `GLDraw`, so an assert in there always ends WED, native or Qt. Native
-  WED doesn't even show the dialog: `runModal` returns at once in there, and the message is only in the log.
+- On the Mac no exception gets out of `GLDraw`, so an assert in there always ends WED.
 - `WED_AssertInit()` runs late in `WED_AppMain` (after prefs, start window, package manager and
   `gFileCache.init()`). An `AssertPrintf` before that point, such as `WED_FileCache::init`'s "Could
   not get OS cache folder", uses the default handler: stdout only, no dialog, then an uncaught
@@ -234,17 +231,11 @@ callers (WED*, DSF, GUI_Prefs/Resources, XObjReadWrite)
    └─ XChunkyFileUtils      ── DSF atom containers over a memory span + StAtomWriter (DSF only)
 ```
 
-`PlatformUtils` is the OS layer for non-file tasks: app/cache paths, native file pickers,
-`DoUserAlert`/`ConfirmMessage`/`DoSaveDiscardDialog`. One file per OS: `.mac.mm` (AppKit; the
-file picker needs `InitMacAppKit()` at startup and the bundle Info.plist from
-`cmake/Info.plist.in`, per commits 65dcdd4cb/578afd7db), `.win.cpp` (Win32 wide APIs), and
-`.lin.cpp` (FLTK). Button order and return mapping differ per OS but are normalized to the
-`close_*` enum or 1/2/0. On Linux, `DoUserAlert` passes the message to `fl_alert` as the
-**format string**, so a `%` in a message (a path, say) is interpreted as a format directive.
-With `WED_TOOLKIT=qt` the dialogs of all three come from `PlatformUtils.qt.cpp`; the rest of the OS files is still used. It
+`PlatformUtils` is the OS layer for non-file tasks: app/cache paths in one file per OS (`.mac.mm`, `.win.cpp`, `.lin.cpp`), and
+file pickers and `DoUserAlert`/`ConfirmMessage`/`DoSaveDiscardDialog` for all three in `PlatformUtils.qt.cpp`. A picker
 empties `outFileName` on cancel and returns 0 for a path that doesn't fit. See
-[gui-framework.md](gui-framework.md#qt-dialogs-utilsplatformutilsqtcpp-only-with-wed_toolkitqt).
-**No platform uses `inID` or the name that callers put in `outFileName`** before a save.
+[gui-framework.md](gui-framework.md#qt-dialogs-utilsplatformutilsqtcpp).
+**Nothing uses `inID` or the name that callers put in `outFileName`** before a save.
 
 ### Which target actually compiles what
 
@@ -257,7 +248,7 @@ file dead?".
 | AssertUtils, EndianUtils, FileUtils, zip, unzip | ✓ | ✓ | ✓ | |
 | MemFileUtils, XChunkyFileUtils, md5 | ✓ | ✓ | – | |
 | PlatformUtils.{mac,win,lin} | ✓ | – | – | also ObjView, XGrinder |
-| PlatformUtils.qt.cpp | only with `WED_TOOLKIT=qt` | – | – | also XWinQtTest, ObjView, XGrinder |
+| PlatformUtils.qt.cpp | ✓ | – | – | also XWinQtTest, ObjView, XGrinder |
 | CmdLine, CSVParser, STLUtils | ✓ | – | – | |
 | `Obj/` XObjDefs, XObjReadWrite, ObjDraw, ObjPointPool | ✓ | – | – | also ObjView |
 | ObjUtils | ✓ (compiled, **no WED callers**) | – | – | only `XPTools/ViewObj.cpp` (ObjView) calls it |

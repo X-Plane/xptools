@@ -41,10 +41,10 @@ Paths are relative to `src/`.
 | Directory | Files | Article |
 |---|---|---|
 | Interfaces | 13 | [wed-entities.md](wed-entities.md) (IGIS, IPropertyObject, …) · [wed-object-model.md](wed-object-model.md) (IResolver, IOperation) · [wed-core-services.md](wed-core-services.md) (ILibrarian, ITexMgr, IDocPrefs) |
-| GUI | 75 | [gui-framework.md](gui-framework.md) |
-| UI (XWin platform layer) | 16 | [gui-framework.md](gui-framework.md) |
+| GUI | 77 | [gui-framework.md](gui-framework.md) |
+| UI (XWin window layer, on Qt) | 21 | [gui-framework.md](gui-framework.md) |
 | OGLE (text-edit engine) | 2 | [gui-framework.md](gui-framework.md) |
-| Utils — geometry, GIS math, libtess2 | 67 | [utils-geometry.md](utils-geometry.md) |
+| Utils — geometry, GIS math, libtess2 | 66 | [utils-geometry.md](utils-geometry.md) |
 | Utils — platform, files, asserts, zip | | [utils-platform-and-files.md](utils-platform-and-files.md) |
 | Utils — bitmaps, textures, DDS | | [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md) |
 | Obj (OBJ8 read/write) | 9 | [utils-platform-and-files.md](utils-platform-and-files.md) |
@@ -159,21 +159,22 @@ Paths are relative to `src/`.
 - Multi-selection in the property pane → [wed-ui-panes.md](wed-ui-panes.md#property-table-model-wed_propertytable)
 - Commands deferred while the mouse is down → [gui-framework.md](gui-framework.md#commands-and-keys-are-deferred-while-any-mouse-button-is-down)
 - Re-entrant event loops, timers firing inside handlers → [gui-framework.md](gui-framework.md#handlers-can-re-enter-the-event-loop-and-timers-fire-inside-them)
-- Window close / destroy per platform → [gui-framework.md](gui-framework.md#closing-a-window-differs-per-platform)
+- Window close / destroy → [gui-framework.md](gui-framework.md#closing-a-window)
 - `GUI_Destroyable` double delete → [gui-framework.md](gui-framework.md#gui_destroyable-batch-hazard)
 - Table cell edit lifetime → [gui-framework.md](gui-framework.md#table-editing-lifetime-gui_table--gui_texttable)
 - OpenGL state assumptions → [gui-framework.md](gui-framework.md#opengl-state-is-barely-managed)
 - HiDPI, logical vs device pixels, `GUI_PixelScale` → [gui-framework.md](gui-framework.md#hidpi-and-scaling)
 
-### Qt port (`WED_TOOLKIT=qt`, `TOOLKIT_QT`, files `*.qt.cpp`)
-- Building with Qt, `TOOLKIT_QT` → [utils-platform-and-files.md](utils-platform-and-files.md#build-flags-and-the-forced-include) · `Building.md`
-- Start-up, quitting, the shared GL context → [gui-framework.md](gui-framework.md#qt-start-up-xqtappqth-only-with-wed_toolkitqt)
-- OpenGL windows, frames, event loops inside `GLDraw` → [gui-framework.md](gui-framework.md#qt-opengl-windows-xwinglqtcpp-only-with-wed_toolkitqt)
-- Timers, clipboard, drag and drop → [gui-framework.md](gui-framework.md#qt-timers-clipboard-and-drags-gui_timerqtcpp-gui_clipboardqtcpp-xwinqtcpp-only-with-wed_toolkitqt)
-- Keyboard mapping, live modifiers → [gui-framework.md](gui-framework.md#qt-keyboard-xqtkeysqth-only-with-wed_toolkitqt)
-- Menus and shortcuts, the Mac's app menu, popups → [gui-framework.md](gui-framework.md#qt-menus-xmenumodelh-xqtmenusqth-only-with-wed_toolkitqt)
-- File pickers and alerts → [gui-framework.md](gui-framework.md#qt-dialogs-utilsplatformutilsqtcpp-only-with-wed_toolkitqt)
-- XGrinder and ObjView → [gui-framework.md](gui-framework.md#xgrinder-and-objview-with-qt-xwintoolsqtcpp-only-with-wed_toolkitqt)
+### Qt window layer (files `*.qt.cpp`)
+- Which Qt a Debug build uses → [utils-platform-and-files.md](utils-platform-and-files.md#build-flags-and-the-forced-include) · `Building.md`
+- Start-up, quitting, the shared GL context → [gui-framework.md](gui-framework.md#qt-start-up-xqtappqth)
+- OpenGL windows, frames, event loops inside `GLDraw` → [gui-framework.md](gui-framework.md#qt-opengl-windows-xwinglqtcpp)
+- Timers, clipboard, drag and drop → [gui-framework.md](gui-framework.md#qt-timers-clipboard-and-drags-gui_timerqtcpp-gui_clipboardqtcpp-xwinqtcpp)
+- Keyboard mapping, live modifiers → [gui-framework.md](gui-framework.md#qt-keyboard-xqtkeysqth)
+- Menus and shortcuts, the Mac's app menu, popups → [gui-framework.md](gui-framework.md#qt-menus-xmenumodelh-xqtmenusqth)
+- File pickers and alerts → [gui-framework.md](gui-framework.md#qt-dialogs-utilsplatformutilsqtcpp)
+- XGrinder and ObjView → [gui-framework.md](gui-framework.md#xgrinder-and-objview-xwintoolsqtcpp)
+- What differs per platform → [gui-framework.md](gui-framework.md#platform-matrix-quick-reference)
 - Test programs `XWinQtTest` (platform layer) and `WEDQtTest` (WED): sources in `test/qt/`, how CI runs them in `.github/workflows/build_qt.yml`
 - Licence texts of the linked libraries: `scripts/list_linked_licenses.py`, `scripts/write_license_notices.py`, tests in `test/licenses/`
 

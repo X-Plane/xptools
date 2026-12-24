@@ -75,8 +75,8 @@ validation_clean`. The callers depend on that ordering:
 If you reorder the enum or add a fourth state, you break every caller that uses `!`.
 
 ### The results dialog does not gate anything
-`WED_ValidateDialog` is created with `new` and flagged `xwin_style_modal`. On macOS,
-`XWin.mac.mm` starts the modal loop later, from a `dispatch_async` block, so
+`WED_ValidateDialog` is created with `new` and flagged `xwin_style_modal`, but that
+only blocks the input of the other windows. The constructor returns at once, so
 `WED_ValidateApt` returns **before the user sees the list**. When there are only warnings,
 the export has already finished while the dialog is still on screen. The button labelled
 "Waive warnings & proceed" (warnings only), or the caller's `abortMsg` (errors), only closes
@@ -324,7 +324,8 @@ next validation run clears them.
   walking, and the undo operation used when selecting.
 - [wed-ui-panes.md](wed-ui-panes.md) and [gui-framework.md](gui-framework.md): how
   `WED_ValidateDialog` is built from `GUI_Window`, `GUI_TextTable`, and the borrowed
-  `WED_AptTable`. The macOS async modal loop is in `UI/XWin.mac.mm`.
+  `WED_AptTable`. What modal means here is in
+  [gui-framework.md](gui-framework.md#modality-is-modeless-code-flow).
 - [wed-map-and-tce.md](wed-map-and-tce.md): `WED_MapPane::ZoomShowSel`, and the map drawing
   of the debug overlay lines.
 - [utils-geometry.md](utils-geometry.md): the geometry behind the checks. Winding

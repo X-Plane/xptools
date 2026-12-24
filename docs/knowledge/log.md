@@ -92,3 +92,4 @@
 2026-12-24 | update | Qt on Wayland: held keys under Plasma's accent popup; two clicks at the same moment → gui-framework.md
 2026-12-24 | fix | Qt: the 3D preview has no input method, so held keys arrive under Plasma → gui-framework.md
 2026-12-24 | update | Qt says which press makes a double-click (`IsDoubleClickNow`); native keeps its clock → gui-framework.md, wed-mcp.md
+2026-12-24 | update | Cocoa, Win32 and FLTK window code removed, Qt is the only toolkit: gui-framework.md rewritten with a new platform matrix; native parts dropped from utils-platform-and-files.md, wed-ui-panes.md, wed-mcp.md, wed-core-services.md, wed-validation.md, index.md, punch list. Corrected: the 3D preview uses the arrows, `.` and `,`, not WASD

@@ -19,7 +19,7 @@ When a bug is fixed, delete its entry and update the article in the same commit.
 See [wed-object-model.md → Persistence](knowledge/wed-object-model.md#persistence-earthwedxml).
 
 ### DATA LOSS: text typed in a table cell without Enter isn't saved
-Observed 2026-12-24 on Windows, native and Qt alike (each case once per build):
+Observed 2026-12-24 on Windows (each case once per build):
 1. Select an object in the hierarchy, click its Name in the Selection tab, select all and type a new name. Don't press Enter.
 2. Press Ctrl+S. The file gets the old name, while the cell still shows the new one.
 3. Press Alt+F4. WED closes without asking, and the new name is gone.
@@ -31,41 +31,6 @@ Cause, confirmed from source: the text is only in the cell's text field until `G
 doesn't know about it. Fix: end the open edit with saving (`KillEditing(true)`) before Save, Close and Quit.
 See [gui-framework.md](knowledge/gui-framework.md#table-editing-lifetime-gui_table--gui_texttable).
 
-### DATA LOSS (Windows, native): `WM_CLOSE` closes a document without asking
-`GUI_Window::SubclassFunc` (`src/GUI/GUI_Window.cpp:1725`) answers `WM_CLOSE` with `delete me`. Only `SC_CLOSE` asks
-`Closed()` first (`src/UI/XWin.win.cpp:509`), so a `WM_CLOSE` that comes from elsewhere skips the save question. Confirmed from
-source. Observed 2026-12-24 with a posted `WM_CLOSE`:
-- Document window with unsaved changes (1 run): it closes without asking. The document stays in memory without a window,
-  and quitting WED still asks whether to save it. Whether "Save" then works wasn't tried.
-- The same during a drag in the hierarchy (1 run): WED then crashed (0xc0000005) and the change was not saved. Suspected cause:
-  the window is deleted while `DoDragAndDrop` (`GUI_Window.cpp:1609`) is still running in it.
-- Start window (2 of 2): the window goes, but WED keeps running without one, because `WED_StartWindow::Closed`
-  (`src/WEDWindows/WED_StartWindow.cpp:260`), which quits, is never called.
-
-Not with Qt, which asks, and during a drag waits for its end. Fix: let `WM_CLOSE` call `Closed()` too, and delete only if it
-returns true.
-See [gui-framework.md](knowledge/gui-framework.md#closing-a-window-differs-per-platform).
-
-### DATA LOSS (Windows, native): `SC_CLOSE` to all windows with two unsaved documents crashes WED
-Observed 2026-12-24 with an `SC_CLOSE` posted to every window of WED at the same time, with an unsaved change in both documents: 3 of 3
-runs crashed (0xc0000005, 0xc0000409, 0xc0000374), and in 2 of them one of the two changes was not saved. That the taskbar's "Close all
-windows" does the same is inferred, not tried.
-Suspected, not proven: `SC_CLOSE` calls `Closed()` at once (`src/UI/XWin.win.cpp:509`), also from the message loop of a save question
-that is already open. So one document is closed while `TryClose` (`src/WEDCore/WED_Document.cpp`) of the other is on the stack.
-Not with Qt, which asks for one document at a time; the other one stays open.
-See [gui-framework.md](knowledge/gui-framework.md#closing-a-window-differs-per-platform).
-
-### Hierarchy accepts a selection dragged from a second WED (native)
-The target then moves *its own* selection to where the mouse is released. Observed 2026-12-24 on Windows in 2 of 2 drops on the
-hierarchy; the source stays unchanged. The target gets a normal "Reorder" that can be undone, but nothing tells the user that
-the wrong objects moved.
-Cause, confirmed from source: `WED_IsDragSelection` (`src/WEDMap/WED_ToolUtils.cpp:743`) only checks the clip type, which is the
-same in every WED, and the drop (`WED_PropertyTable.cpp:823-884`) calls `WED_DoMoveSelectionTo` without looking at the
-drag data. From source, not tried: macOS has the same check, and on native Linux `NthItemHasClipType` is always true
-(`src/GUI/GUI_Clipboard.cpp:855`), so any drag would do. Not with Qt, which hides the type from other programs. Fix: refuse a
-drag that didn't start in this process.
-See [gui-framework.md](knowledge/gui-framework.md#qt-timers-clipboard-and-drags-gui_timerqtcpp-gui_clipboardqtcpp-xwinqtcpp-only-with-wed_toolkitqt).
-
 ### Cancelling "Open backup" in Revert crashes WED
 `WED_Document::Revert` (`src/WEDCore/WED_Document.cpp`) — confirmed from source, 2026-09-25.
 When the main XML fails to load and a good `.bak.xml` exists, clicking "Cancel" on the
@@ -74,29 +39,10 @@ surrounding `catch(...)` (which aborts the undo command) never runs. Fix: throw 
 exception (e.g. `WED_ThrowPrintf`) or return cleanly.
 See [wed-object-model.md](knowledge/wed-object-model.md#persistence-earthwedxml).
 
-### macOS: quitting with the Validation Result List open discards a second package without asking
-**Data loss.** Native WED on macOS only; not in WED on Qt. Confirmed by running it, 2026-12-24.
-1. Open two packages and leave an unsaved change in both.
-2. Run Validate in one of them, so that its Validation Result List opens, and leave the list open.
-3. Quit with Cmd+Q. If the first question is about the package with the list, choose Discard. (The order is that of the
-   pointers in `sDocuments`, `WED_Document.cpp:554`. If the other package comes first, cancel and try again with the list there.)
-- **Observed:** the other package closes too, unsaved, and no question for it can be seen, every time (3 of 3 runs, and 5 of 5 in
-  a build with logging). With the list on the package that is asked second, both questions appear (7 of 7).
-- **Cause, observed in that build:** deleting the first document sends `msg_DocumentDestroyed`, on which the list calls
-  `AsyncDestroy()` (`WED_ValidateList.cpp:264`). `TryCloseAll` is already in the next `TryClose` (`WED_Document.cpp:557`), so the
-  timer that deletes the list fires inside `[alert runModal]` of the second question (`PlatformUtils.mac.mm:223`). `~XWin` then
-  calls `stopModal` for the list (`XWin.mac.mm:721`), but that ends the alert. It returns -1000 (`NSModalResponseStop`), and
-  `DoSaveDiscardDialog` takes every answer except Save and Cancel for Discard (`PlatformUtils.mac.mm:230`).
-- **Inferred, not tried:** Save for the first package has the same effect on the second. So do the apt.dat and Gateway import
-  dialogs, which are modal and close with their document in the same way.
-
-See [gui-framework.md](knowledge/gui-framework.md#modality-is-modeless-code-flow).
-
 ### macOS: Shift+Cmd+Q logs out when "Make Regular Poly" is disabled
 `src/WEDWindows/WED_Menus.cpp:122` gives this command Shift+Cmd+Q, which is also the system's shortcut for "Log Out...".
-Native and with Qt.
-- **Observed**, 2026-12-24, in the system log, once in each: while a test program sent keys to WED from inside the process, WED on Qt and,
-  10 seconds later, native WED asked `loginwindow` to log out ("Received a kAELogOutEvent", with WED's process id). The logout began and stopped
+- **Observed**, 2026-12-24, in the system log, once in each of two builds: while a test program sent keys to WED from inside the process,
+  WED asked `loginwindow` to log out ("Received a kAELogOutEvent", with WED's process id). The logout began and stopped
   at a program that didn't quit. "Make Regular Poly" was disabled in both, as listed right after.
 - **Inferred:** the key was Shift+Cmd+Q. AppKit gives a key to the first enabled menu item that has it; with WED's item disabled that is the one
   in the Apple menu.
@@ -122,9 +68,9 @@ Update Metadata can't be undone. Fix: call `StateChanged()` before mutating (as
 `WED_Airport::SetNthProperty` does).
 See [wed-entities.md](knowledge/wed-entities.md#writing-value-directly-bypasses-undo).
 
-### Property edits of a draped orthophoto can't be undone (native, shared code)
+### Property edits of a draped orthophoto can't be undone
 `WED_DrapedOrthophoto::PropEditCallback` (`src/WEDEntities/WED_DrapedOrthophoto.cpp:219`) is the only override that never calls
-`StateChanged()`, so the undo system doesn't see the edit. Observed 2026-12-24 on Windows, native and Qt alike:
+`StateChanged()`, so the undo system doesn't see the edit. Observed 2026-12-24 on Windows:
 - Resource and Decal: no undo step. Ctrl+Z then undoes the step before that. Right after an import it removes the whole
   orthophoto; redo brings it back. The document does become dirty, and saving writes the new value.
 - Texture Top: Ctrl+Z restores the nodes, which `Redrape` moved, but the property keeps the new value. The two no longer match.
@@ -183,10 +129,11 @@ other `.pol` settings with the same source image leaves stale output. Fix: key r
 the crop/params too (or always rewrite).
 See [wed-import-export.md](knowledge/wed-import-export.md).
 
-### Splitter positions creep on every save / reopen
+### Splitter positions creep
 `GUI_Splitter::GetSplitPoint` is asymmetric: vertical splitters return child 1's bottom (split +
 gap) while `AlignContentsAt` expects child 0's edge. `WED_DocumentWindow` saves `prop_split` /
-`prev_split` with one and restores with the other, so they drift by the gap width each cycle.
+`prev_split` with one and restores with the other. Since only what the user moved is stored, they drift by the gap width only in a
+session in which the window was resized; see "The two horizontal splitters move up by 10" below.
 See [gui-framework.md](knowledge/gui-framework.md#layout-traps).
 
 ### Main-thread blocking waits on network
@@ -379,9 +326,9 @@ Gateway upload can be aborted as "Upload failed: Timeout". The POST/PUT construc
 `m_last_dl_amount` and `m_errcode` uninitialized. Not seen in the wild.
 See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#timeouts-60-s-to-connect-30-s-of-stall-and-no-total-limit).
 
-### Validation results dialog doesn't gate export (esp. macOS)
-`WED_ValidateDialog` is `xwin_style_modal`, but XWin modality doesn't block: on macOS the modal
-loop starts from `dispatch_async`, so `WED_ValidateApt` returns and export finishes before the
+### Validation results dialog doesn't gate export
+`WED_ValidateDialog` is `xwin_style_modal`, but XWin modality doesn't block: its constructor
+returns at once, so `WED_ValidateApt` returns and export finishes before the
 user sees the list. "Waive warnings & proceed" only closes the dialog. Decision (2026-09-25): bug —
 export should wait for the user's choice (or the button wording must change). Priority not set; filed low.
 See [wed-validation.md](knowledge/wed-validation.md#the-results-dialog-does-not-gate-anything).
@@ -436,11 +383,6 @@ See [wed-core-services.md](knowledge/wed-core-services.md#wed_texmgr-keys-on-the
 dangles earlier `fac_info_t*` (including one cached by an `.agp`). Not seen as a crash.
 See [wed-core-services.md](knowledge/wed-core-services.md).
 
-### macOS window close box doesn't close / free windows without a `Closed()` override
-`-[XWinCocoa close]` skips `super` and does `mOwner = NULL; delete mOwner;` (a no-op, since
-`cb090b625`).
-See [gui-framework.md](knowledge/gui-framework.md#closing-a-window-differs-per-platform).
-
 ### Text tables share their double-click state
 The last click in `GUI_TextTable::CellMouseDown` is a function static shared by every text table.
 See [gui-framework.md](knowledge/gui-framework.md).
@@ -449,16 +391,6 @@ See [gui-framework.md](knowledge/gui-framework.md).
 Tables in the window root's `mTrap` set are removed only by their own `TrapNotify`; deleting a
 table mid-edit leaves a dangling pointer for the next click.
 See [gui-framework.md](knowledge/gui-framework.md#table-editing-lifetime-gui_table--gui_texttable).
-
-### macOS `GUI_Timer` start semantics differ
-`Start(s)` passes `s` as CF's absolute fire date (first fire is immediate); `Start(0)` is one-shot
-on Mac but repeating on Windows/Linux.
-See [gui-framework.md](knowledge/gui-framework.md).
-
-### No Windows DPI awareness
-No manifest or API call; Windows bitmap-stretches WED on high-DPI monitors. Add per-monitor DPI
-awareness.
-See [gui-framework.md](knowledge/gui-framework.md#hidpi-and-scaling).
 
 ### File cache serves truncated downloads as valid
 `RAII_FileHandle::path()` returns `""`, so failed-write cleanup deletes nothing, and a disk-write
@@ -501,8 +433,7 @@ See [wed-core-services.md](knowledge/wed-core-services.md).
 
 ### Default file name for "Export apt.dat" is never shown
 `WED_DoExportApt` puts `apt.dat` in the path buffer before it asks where to save
-(`src/WEDImportExport/WED_AptIE.cpp:497`, the only `getFile_Save` caller), but no version of `GetFilePathFromUser` shows it: the
-Mac one passes it on as `inDefaultFileName`, which nothing reads, and the Windows, Linux and Qt ones ignore the
+(`src/WEDImportExport/WED_AptIE.cpp:497`, the only `getFile_Save` caller), but `GetFilePathFromUser` ignores the
 buffer. The user has to type the name.
 See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md).
 
@@ -511,9 +442,8 @@ Views that refresh only on that message may show stale state after an aborted co
 See [wed-object-model.md](knowledge/wed-object-model.md).
 
 ### 3D preview window isn't in the command chain
-`WED_MapPreviewWindow` has a `nullptr` commander parent. Native builds compute the menus from the app's
-chain, so while it is the key window, they show items enabled that do nothing. Not with Qt, which asks its `CanHandleCommand`. Decision (2026-09-25): route commands to
-its document window. Priority not set; filed low.
+`WED_MapPreviewWindow` has a `nullptr` commander parent, so while it is the active window nearly all menu commands are disabled.
+Decision (2026-09-25): route commands to its document window. Priority not set; filed low.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md).
 
 ### Control-texture tile index formula is wrong in WED previews
@@ -588,9 +518,9 @@ See [wed-ui-panes.md](knowledge/wed-ui-panes.md).
 `XGrinder_ShowMessage` (`src/UI/XGrinderApp.cpp:144`, `vsprintf` at `:149`) writes into `gCurMessage`, 1024 bytes
 (`:42`), without a limit. `spool_job` (`src/XPTools/XGrinderShell.cpp:348`) passes it all the output of a converter that
 failed, and before that the whole command line (`:325`), so a long error text or very long paths overwrite the memory behind
-it. From source, 2026-12-24; not reproduced. All platforms, native and Qt. Fix: `vsnprintf`, or a `std::string`.
+it. From source, 2026-12-24; not reproduced. All platforms. Fix: `vsnprintf`, or a `std::string`.
 Priority not set; filed low.
-See [gui-framework.md](knowledge/gui-framework.md#xgrinder-and-objview-with-qt-xwintoolsqtcpp-only-with-wed_toolkitqt).
+See [gui-framework.md](knowledge/gui-framework.md#xgrinder-and-objview-xwintoolsqtcpp).
 
 ### XGrinder: two converters with the same option names get every option twice
 `grind_file` (`src/XPTools/XGrinderShell.cpp:382-394`) collects the enabled options of all menus by token, not only those of
@@ -601,8 +531,8 @@ Priority not set; filed low.
 See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md#ddstool-srcxptoolsddstoolcpp).
 
 ### XGrinder on Windows can't convert files with non-ASCII paths
-A dropped `pic ü.png`, or any file in a folder `ü`, gives "Unable to open png file" (observed 2026-12-24, native and Qt). The drop
-delivers UTF-8 (`src/UI/XWin32DND.cpp:327-328`; with Qt `src/UI/XWin.qt.cpp:651`), `grind_file` puts it into the command line
+A dropped `pic ü.png`, or any file in a folder `ü`, gives "Unable to open png file" (observed 2026-12-24). The drop
+delivers UTF-8 (`LocalFiles` in `src/UI/XWin.qt.cpp`), `grind_file` puts it into the command line
 (`src/XPTools/XGrinderShell.cpp:396-401`), and `spawn_process` passes that to `CreateProcessA` (`:67`), which reads it in the
 system's code page. Fix: `CreateProcessW` with `convert_str_to_utf16`. That alone helps only for characters of the code page, as
 DDSTool and DSFTool take `argv` and call `fopen` in the code page too. `log.txt` is found relative to the current folder and
@@ -610,71 +540,24 @@ is not affected.
 Priority not set; filed low.
 See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md#paths-and-unicode-the-classic-bug-source).
 
-### Closing a window with the mouse button down opens the save question inside the drag (Windows, native)
-`SC_CLOSE` calls `Closed()` at once (`src/UI/XWin.win.cpp:509`), even while `DoDragAndDrop` or `IsDragClick`
-(`src/GUI/GUI_Window.cpp`) runs its own loop. Observed 2026-12-24 with a posted `SC_CLOSE` while the button was held on a
-hierarchy row: the question came up at once in 4 of 4 runs, and in 2 of them it didn't react to clicks on its buttons.
-Suspected, not proven: one crash (0xc0000005) fits the moment one of those two was answered with Enter. `TryClose` deletes the
-document and its window is destroyed while the drag code is still on the stack. Whether that run saved the change
-is unknown, so data loss can't be ruled out. Not with Qt, which waits for the end of the drag.
-Priority not set; filed low.
-See [gui-framework.md](knowledge/gui-framework.md#closing-a-window-differs-per-platform).
-
-### Closing a window with a property popup open crashes WED when it exits (Windows, native)
-Observed 2026-12-24 with a posted `SC_CLOSE` while the popup of a property cell was open and the document had an unsaved change: the
-question came up at once, over the popup. After Save, WED crashed at exit (0xc0000005) in 3 of 3 runs. The change was in the file each
-time, so nothing was lost. The cause is not known; probably the document window is destroyed while
-`TrackPopupMenuEx` (`src/UI/XWin.win.cpp:669`) is still running for it. Not with Qt, which waits until the popup is closed.
-Priority not set; filed low.
-See [gui-framework.md](knowledge/gui-framework.md#closing-a-window-differs-per-platform).
-
-### Shortcuts are dead after picking from a property popup, until the next click (Windows, native)
-Observed 2026-12-24: pick another surface for a runway with the mouse, then press Ctrl+Z. Nothing happens (6 of 6). After one click anywhere in the window it works again.
-Cause: `WM_LBUTTONDOWN` calls `SetCapture` (`src/UI/XWin.win.cpp:333`) after `ClickDown` returns. The popup has taken the button-up by
-then, so nothing releases the mouse, and `TranslateAccelerator` (`src/GUI/GUI_Application.cpp:418`) sends no command while it is captured.
-`GetGUIThreadInfo` showed the capture after the pick, and none after the click. Not with Qt.
-Fix: no `SetCapture` if the click is already over (`mDragging` is -1).
-Priority not set; filed low.
-
-### Copying text with non-ASCII characters adds garbage to it (Windows, native)
-`GUI_SetTextToClipboard` (`src/GUI/GUI_Clipboard.cpp:387`) takes the size of the UTF-16 text from the number of UTF-8 bytes. With "ü" or
-Greek text it reads past the end of the string and puts that on the clipboard too. Pasting in WED then shows it: observed 2026-12-24,
-2 of 2, the pasted name ended in random characters. Other programs stop at the terminating zero. Not with Qt.
-Fix: `2 * (str16.size() + 1)`.
-Priority not set; filed low.
-
-### Typing the euro sign or a dead key gives wrong characters (Windows, native)
-`ToAsciiEx` (`src/GUI/GUI_Window.cpp:1285`, also `src/UI/XWin.win.cpp:453`) returns a character of the system's code page, which is then used as
-Unicode. Correct for é and ü, but the euro sign becomes U+0080. Observed 2026-12-24 with the US International layout, 3 of 3.
-From source, not tried: letters outside Latin-1, for example Greek or Cyrillic, are wrong in the same way.
-Dead keys aren't combined either: ' and e give 'e instead of é (2 of 2). Not with Qt.
-Fix: `ToUnicodeEx`, or `WM_CHAR` for the text.
-Priority not set; filed low.
-
-### "Export apt.dat" overwrites a file without asking (Windows, native)
-The save dialog (`src/Utils/PlatformUtils.win.cpp:114`) is opened without `OFN_OVERWRITEPROMPT`. Observed 2026-12-24: the name of an existing
-file is accepted and the file replaced (1 of 1). With Qt, Windows asks first. Fix: set the flag for `getFile_Save`.
-Priority not set; filed low.
-
-### The two horizontal splitters move up by 10 with every save and reopen (native, shared code)
+### The two horizontal splitters move up by 10 when the window was resized
 `GUI_Splitter::GetSplitPoint` (`src/GUI/GUI_Splitter.cpp:277`) returns the upper edge of the bar for a vertical split, but
-`AlignContentsAt` (`:249`) takes the lower one. So `window/prop_split` and `window/prev_split` grow by the height of the bar each time.
-Observed 2026-12-24 on Windows, native: 495, 505, 515, 525 after three saves with reopening, nothing moved by hand (2 of 2 runs).
-With Qt they stay, because only what the user has changed is stored; but they still move by 10 in every session in which the
+`AlignContentsAt` (`:249`) takes the lower one. So `window/prop_split` and `window/prev_split` grow by the height of the bar when they are stored. Only what the user
+has changed is stored, but a resize counts too: observed 2026-12-24 on Windows, they moved by 10 in every session in which the
 window was resized (5 of 5). Fix: return `b1[3]`.
 Priority not set; filed low.
 
-### The visible map area and the 3D camera change a little at each open and save (native, shared code)
+### The visible map area and the 3D camera change a little at each open and save
 `WED_MapPane::ToPrefs` writes the visible bounds (`src/WEDMap/WED_MapPane.cpp:616`), and `FromPrefs` (`:545`) gives them to
-`ZoomShowArea`, which doesn't give back exactly the same area. Observed on Linux, native and Qt alike, 2026-12-24, over 4 cycles of
+`ZoomShowArea`, which doesn't give back exactly the same area. Observed on Linux, 2026-12-24, over 4 cycles of
 open, save and close with nothing touched: `map/east` went from 7.215559 to 7.215555. The place of the 3D preview's camera
 (`WED_MapPreviewPane::FromPrefs` / `ToPrefs`) was seen to change in the same way. No scenery is changed, but each save makes a
 different file, which is a nuisance in version control. The cause inside `ZoomShowArea` is not confirmed.
 Priority not set; filed low.
 
-### A property that should be hidden shows garbage in the property pane (native, shared code)
+### A property that should be hidden shows garbage in the property pane
 Import an orthophoto and type a `.pol` as its Resource: the Decal row stays, with a number and "..." in it, until the selection
-changes. Observed 2026-12-24 on Windows, native ("386 ...") and Qt ("486 ...", or blanks and "..."). The property is empty, the cell can't
+changes. Observed 2026-12-24 on Windows ("386 ...", "486 ...", or blanks and "..."). The property is empty, the cell can't
 be edited, and clicking, typing, Enter, Tab and Escape in it changed neither the document nor the undo list.
 Cause: for a hidden property, `GetNthPropertyInfo` (`WED_DrapedOrthophoto.cpp:247`) sets only the name ".", `can_edit` and `can_delete`.
 `WED_PropertyTable::GetCellContent` (`src/WEDProperties/WED_PropertyTable.cpp:190`) finds the property by its real name, doesn't look at
@@ -689,7 +572,7 @@ Fix: leave the cell empty, and skip it in `AcceptEdit`, if the name is "."; init
 Priority not set; filed low.
 
 ### Debug builds on Windows stop on `&*buf.begin()` with an empty vector
-The debug runtime reports "can't dereference value-initialized vector iterator". Observed 2026-12-24 in the Qt Debug build with
+The debug runtime reports "can't dereference value-initialized vector iterator". Observed 2026-12-24 with
 `test/mcp/test_parity.py`:
 - `WED_PropStringText::ReadFrom` (`src/WEDCore/WED_PropertyHelper.cpp:565`), on undo of an object with an empty text property:
   2 of 2 runs. "Ignore" ends WED.
@@ -697,8 +580,7 @@ The debug runtime reports "can't dereference value-initialized vector iterator".
   that got that far (without the undo steps).
 - `DSFLib.cpp:640` (`src/DSF`), in DSFTool when it reads the exported DSF: `planarData32.back().begin()` of an empty 32-bit pool.
 
-From source, not seen: `WED_PropFileText::ReadFrom` (`WED_PropertyHelper.cpp:635`) has the same code. The native Debug build of WED stops at
-the first two places as well. Release builds don't check this, and the same steps run through there.
+From source, not seen: `WED_PropFileText::ReadFrom` (`WED_PropertyHelper.cpp:635`) has the same code. Release builds don't check this, and the same steps run through there.
 Fix: `buf.data()`.
 Priority not set; filed low.
 See [wed-object-model.md](knowledge/wed-object-model.md).
