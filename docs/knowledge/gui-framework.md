@@ -507,7 +507,10 @@ on the window that has the menu. Dialogs and popup windows get only the shortcut
   "Move Up" is Ctrl+8 there. Given `Ctrl+[`, Qt would never fire it. `XQt_Shortcut` translates; the menu then shows Ctrl+8.
 - Qt also accepts the keypad for shortcuts with digits and `/`; native Windows doesn't.
 - An action toggles its own check mark when triggered. Only the state read when the menu opens counts.
-- **Qt reports a mouse pick and a shortcut in the same way.** It matters for a refused arrow command, which goes to
+- **A refused shortcut is dropped, also an arrow key.** As a plain Down it would select the next row of a table, and the next
+  Delete would hit the wrong object. Only a window with `WantsRefusedArrows()` gets it in `KeyPressed`: the 3D preview, which
+  moves slowly with Control and an arrow.
+- **Qt reports a mouse pick and a shortcut in the same way.** It matters for those refused arrows, which go to
   `KeyPressed` only if it was the key. `XQtAction` in `XQtMenus.qt.cpp` notes the shortcut event; the Mac's menu bar should send none, so
   there it asks whether the arrow key is down (not yet tried on a Mac).
 - **No commands while a popup menu or a drag runs its loop** (`XWinQtLoop`). On the Mac shortcuts still reach the menu bar
@@ -517,8 +520,12 @@ on the window that has the menu. Dialogs and popup windows get only the shortcut
 - **Hiding a window leaves its popup menu open in Qt**, with the loop still running. `XWinQtImpl` closes it.
 - The content keeps its size when a menu bar appears; the window grows. Qt shows a new menu bar only later unless told to,
   and until then the layout leaves it out, so `XQt_SetMenus` shows it at once.
-- A click outside closes a popup. On Windows it then also counts as a click, as natively. Linux should do the same and the Mac
-  should not, but neither has been checked.
+- A click outside closes a popup or menu. On Windows it then also counts as a click, as natively. On Linux it doesn't reach the
+  window (tried on Wayland and X11). On the Mac it shouldn't either, but that has not been checked.
+- **On Wayland Qt opens no popup or menu before the program has had real input**, and events from QTest don't count. A user can't
+  notice, but a headless session has no mouse: the tests need `test/qt/fake_pointer.c` there.
+- The menu bar is always inside the window, except on the Mac (`setNativeMenuBar`). A global menu bar on a Linux desktop
+  would tell us that a menu opens but not that it closes, and `XWin` would stay busy.
 
 ### Qt dialogs (`Utils/PlatformUtils.qt.cpp`, only with `WED_TOOLKIT=qt`)
 

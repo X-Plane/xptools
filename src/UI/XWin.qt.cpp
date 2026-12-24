@@ -473,7 +473,7 @@ void	XWin::SetMenuBarModel(const vector<XMenuModel *>& menus, bool visible)
 	};
 	handler.refused_arrow = [im](const XKey& key)
 	{
-		if (im->ready && !XWinQtLoop::IsRunning()) im->SendKey(key.ch, key.vk, key.flags);
+		if (im->owner && im->ready && !XWinQtLoop::IsRunning() && im->owner->WantsRefusedArrows()) im->SendKey(key.ch, key.vk, key.flags);
 	};
 	const int width = im->size[0], height = im->size[1];
 	XQt_SetMenus(im, menus, visible, handler);		// takes the room for the bar from the content

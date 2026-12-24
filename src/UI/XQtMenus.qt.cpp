@@ -232,6 +232,9 @@ void	XQt_SetMenus(QMainWindow * window, const vector<XMenuModel *>& menus, bool 
 	if (visible)
 	{
 		bar = new QMenuBar(window);
+#if !APL	// a global one, over D-Bus, tells when a menu opens but not when it closes, and we would stay busy
+		bar->setNativeMenuBar(false);
+#endif
 		bar->setObjectName(kOurMenus);
 		for (const XMenuModel * m : menus)
 			FillMenu(bar->addMenu(QString::fromStdString(m->title)), *m, shared, taken);

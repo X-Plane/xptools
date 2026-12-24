@@ -87,7 +87,7 @@ public:
 	}
 };
 
-enum { cmd_Sub = GUI_APP_MENUS };
+enum { cmd_Sub = GUI_APP_MENUS, cmd_Children };
 
 class TestApp : public GUI_Application {
 public:
@@ -186,6 +186,15 @@ public:
 	GUI_DragOperation	DoDropIntoCell(int, int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation) override { return gui_Drag_None; }
 	GUI_DragOperation	DoDropBetweenColumns(int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation) override { return gui_Drag_None; }
 	GUI_DragOperation	DoDropBetweenRows(int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation) override { return gui_Drag_None; }
+};
+
+// Ten rows, of which one is selected
+class RowCells : public TestCells {
+public:
+	int		row = 5;
+	int		SelectGetExtent(int& x1, int& y1, int& x2, int& y2) override { x1 = x2 = 0; y1 = y2 = row; return 1; }
+	int		SelectGetLimits(int& x1, int& y1, int& x2, int& y2) override { x1 = x2 = y1 = 0; y2 = 9; return 1; }
+	void	SelectRange(int, int y1, int, int, int) override { row = y1; }
 };
 
 class WEDTests : public QObject {
@@ -409,6 +418,7 @@ private Q_SLOTS:
 		{
 			CommandWindow dialog(xwin_style_modal);
 			QVERIFY(QTest::qWaitForWindowActive(dialog.mImpl->windowHandle()));
+			QTRY_COMPARE(QApplication::activeWindow(), dialog.mImpl);
 			QCOMPARE(dialog.Bar() != nullptr, bool(APL));
 			dialog.Type('S');
 			QCOMPARE(dialog.log.size(), 1);
@@ -427,6 +437,29 @@ private Q_SLOTS:
 		QCoreApplication::sendEvent(qApp, &quit);
 		QCOMPARE(static_cast<TestApp *>(gApplication)->log, QStringList("can quit?"));
 		QVERIFY(!quit.isAccepted());
+	}
+
+	// The user would go on with another object, and Delete it for example
+	void refusedArrowKeepsTheSelection()
+	{
+		static const GUI_MenuItem_t select_menu[] = {
+			{ "Children",	GUI_KEY_DOWN,	gui_ControlFlag,	0,	cmd_Children },
+			{ NULL,			0,				0,					0,	0 } };
+		gApplication->CreateMenu("Select", select_menu, gApplication->GetMenuBar(), 1);
+		CommandWindow w;
+		QTRY_COMPARE(QApplication::activeWindow(), w.mImpl);
+		RowCells cells;
+		GUI_TextTable table(&w, 10, 0);
+		table.SetProvider(&cells);
+		table.TakeFocus();
+		w.Type(Qt::Key_Down, Qt::NoModifier);
+		QCOMPARE(cells.row, 4);
+		w.Type(Qt::Key_Down);
+		QCOMPARE(cells.row, 4);
+		QVERIFY(!XWin::IsKeyDown(GUI_VK_DOWN));
+		w.Type(Qt::Key_Down, Qt::NoModifier);
+		QCOMPARE(cells.row, 3);
+		QCOMPARE(w.log, QStringList());
 	}
 
 	void doubleClickUsesWallClock_data()

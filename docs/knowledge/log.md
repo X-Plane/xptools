@@ -71,3 +71,4 @@
 2026-12-23 | update | gui-framework.md: Qt dialogs: no dialogs between XQt_Quit and the end of the loop; the parent of a dialog that follows another
 2026-12-24 | update | gui-framework.md: XGrinder and ObjView with Qt (menus by index, quitting with the last window, texture ids, bundles and tools/); GetApplicationPath without a bundle → utils-platform-and-files.md
 2026-12-24 | update | gui-framework.md: which Wayland protocol Qt uses for the clipboard
+2026-12-24 | update | gui-framework.md: Qt menus: refused arrow keys only for the 3D preview, clicks outside a popup on Linux, no popups on Wayland without real input, no global menu bar

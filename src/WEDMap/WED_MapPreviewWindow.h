@@ -45,6 +45,9 @@ public:
 	bool Closed() override;
 
 	bool ShouldDeferKeypress() override { return false; }
+#if TOOLKIT_QT
+	bool WantsRefusedArrows() override { return true; }		// Ctrl+Up and Ctrl+Down move slowly
+#endif
 
 	void FromPrefs(IDocPrefs * prefs);
 	void ToPrefs(IDocPrefs * prefs);

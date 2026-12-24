@@ -213,6 +213,8 @@ public:
 	// For the menus of SetMenuBarModel. Is this command allowed? ioName is empty; if it still is, the label doesn't change.
 	virtual bool			MenuQuery(int cmd, string& ioName, int& ioCheck) { return false; }
 	virtual void			MenuPicked(int cmd) { }			// only right after MenuQuery allowed it
+	// An arrow key that is the shortcut of a refused command: does KeyPressed get it? Any other refused shortcut is dropped.
+	virtual bool			WantsRefusedArrows(void) { return false; }
 
 	// Asked when the mouse rests. Return 1 to show msg until the mouse leaves bounds (left, top, right, bottom).
 	virtual int				CalcHelpTip(int x, int y, int bounds[4], string& msg) { return 0; }
