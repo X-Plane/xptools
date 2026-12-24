@@ -273,6 +273,8 @@ WED_DocumentWindow::WED_DocumentWindow(
 	if (inDocument->ReadIntPref("window/x_loc", INT_MIN, IDocPrefs::pref_type_doc) == INT_MIN)
 		PositionWasNotStored();
 
+	if (zw[0] <= 0 || zw[1] <= 0) XWin::GetClientSize(zw,zw+1);		// a broken file
+
 	int main_split = inDocument->ReadIntPref("window/main_split",zw[0] / 5);
 	int main_split2 = inDocument->ReadIntPref("window/main_split2",zw[0] * 2 / 3);
 	int prop_split = inDocument->ReadIntPref("window/prop_split",zw[1] / 2);
@@ -343,64 +345,62 @@ int		WED_DocumentWindow::RightWidth(void)
 	return b[2] - mMainSplitter2->GetSplitPoint();
 }
 
-// Shows the property panes with this width, which was meant for a window of window_width. They get less if the panels, the library
-// preview and they don't leave enough for the map. In a smaller window: the same part of the room there as they had of the window.
-void	WED_DocumentWindow::PlaceRight(int width, int window_width)
+// If the screen is much too small for the stored window, panes that would take much of it get the same part of the room as they had of
+// the stored window. The user can still resize the small one, so this doesn't depend on its size now, only on the panels.
+int		WED_DocumentWindow::WidthOnScreen(int wanted)
 {
-	int b[4], zw[2];
-	GUI_Pane::GetBounds(b);
-	XWin::GetClientSize(zw,zw+1);
-	const bool smaller = zw[0] < window_width;
-	const int room = max(0, b[2] - PREVIEW_WIDTH);
-	mRightScale = 1.0;
-	if (width > MIN_RIGHT_WIDTH && width + (smaller ? 300 : MIN_MAP_WIDTH) > room)
-	{
-		const double fits = smaller ? (double) room / window_width : (double) (room - MIN_MAP_WIDTH) / width;
-		mRightScale = min(1.0, max(fits, (double) MIN_RIGHT_WIDTH / width));
-	}
-	mMainSplitter2->AlignContentsAt(b[2] - (int) lround(width * mRightScale));
-	mPlacedRight = RightWidth();
+	if (mOpenedWidth >= mStoredSize[0] * 3 / 4) return wanted;
+	return max(min(wanted, mRoom * 2 / 5), (int) lround((double) wanted * mRoom / mStoredSize[0]));
 }
 
-// The window can be smaller than the one the splitters were stored for, and panels take room from the panes.
+// The width to store so that WidthOnScreen gives this one
+int		WED_DocumentWindow::WantedWidth(int on_screen)
+{
+	if (mOpenedWidth >= mStoredSize[0] * 3 / 4 || on_screen <= mRoom * 2 / 5) return on_screen;
+	return (int) lround((double) on_screen * mStoredSize[0] / mRoom);
+}
+
+// Shows the splitters where the user wants them, or as near as the window and its panels leave room for. The map goes first, down to its minimum.
 void	WED_DocumentWindow::PlaceSplitters(void)
 {
-	if (mStoredSize[0] <= 0 || mStoredSize[1] <= 0) return;		// still opening
-	PlaceRight(mStoredSize[0] - mStoredSplit[1], mStoredSize[0]);
-	int b[4];
+	int b[4], xy[2], zw[2], stored[2];
+	XWin::GetClientSize(zw,zw+1);
+	if (GetBoundsToStore(xy,stored) || mOpenedWidth == 0) mOpenedWidth = zw[0];
 	GUI_Pane::GetBounds(b);
-	mPropScale = min(1.0, (double) b[3] / mStoredSize[1]);
-	mPropSplitter->AlignContentsAt((int) lround(mStoredSplit[2] * mPropScale));
+	mRoom = max(MIN_RIGHT_WIDTH, b[2] + mOpenedWidth - zw[0] - PREVIEW_WIDTH);
+	const int most = max(MIN_RIGHT_WIDTH, b[2] - PREVIEW_WIDTH - MIN_MAP_WIDTH);
+	mMainSplitter2->AlignContentsAt(b[2] - min(WidthOnScreen(mStoredSize[0] - mStoredSplit[1]), most));
+	mPropSplitter->AlignContentsAt((int) lround((double) mStoredSplit[2] * b[3] / mStoredSize[1]));
+	mPlacedRight = RightWidth();
 	mPlacedProp = mPropSplitter->GetSplitPoint();
+	mAutoOpen = 0;
 }
 
-// Adds what the user has moved the splitters by to the stored positions
+// The user wants a splitter where he has moved it to. But if there was no room for the width he wanted and he makes the panes still
+// wider, he wants more than before: so much more in proportion.
 void	WED_DocumentWindow::KeepMovedSplitters(void)
 {
-	const int right = RightWidth() - mPlacedRight, prop = mPropSplitter->GetSplitPoint() - mPlacedProp;
-	if (abs(right) > 1)	mStoredSplit[1] -= (int) lround(right / mRightScale);		// 1: the size of the window was rounded
-	if (abs(prop) > 1)	mStoredSplit[2] += (int) lround(prop / mPropScale);
-	mPlacedRight += right;
-	mPlacedProp += prop;
+	int b[4];
+	GUI_Pane::GetBounds(b);
+	const int right = RightWidth(), prop = mPropSplitter->GetSplitPoint();
+	if (right != mPlacedRight)
+	{
+		const int before = WidthOnScreen(mStoredSize[0] - mStoredSplit[1]);
+		const bool more = !mAutoOpen && right > mPlacedRight && before > mPlacedRight && mPlacedRight > 0;
+		mStoredSplit[1] = mStoredSize[0] - WantedWidth(more ? (int) lround((double) right * before / mPlacedRight) : right);
+		mAutoOpen = 0;
+	}
+	if (prop != mPlacedProp && b[3] > 0) mStoredSplit[2] = (int) lround((double) prop * mStoredSize[1] / b[3]);
+	mPlacedRight = right;
+	mPlacedProp = prop;
 }
 
 void	WED_DocumentWindow::GLReshaped(int inWidth, int inHeight)
 {
-	// If only a panel has changed, the splitters go where they belong now, so that they also come back with it.
-	int xy[2], zw[2], stored[2];
-	XWin::GetClientSize(zw,zw+1);
-	const bool stored_size = GetBoundsToStore(xy,stored);
-	const bool panel = zw[0] == mClientSize[0] && zw[1] == mClientSize[1] && stored_size && mStoredSize[0] > 0;
-	std::copy(zw, zw + 2, mClientSize);
-	if (panel) KeepMovedSplitters();
+	const bool opened = mOpenedWidth > 0;		// else there are no splitters yet, or the constructor will place them
+	if (opened) KeepMovedSplitters();
 	GUI_Window::GLReshaped(inWidth, inHeight);
-	if (panel) PlaceSplitters();
-	if (!stored_size && mStoredSize[0] > 0)
-	{
-		// The user has made the window smaller. The property panes keep their width as long as there is a map.
-		const int right = max(MIN_RIGHT_WIDTH, inWidth - PREVIEW_WIDTH - MIN_MAP_WIDTH);
-		if (RightWidth() > right) mMainSplitter2->AlignContentsAt(inWidth - right);
-	}
+	if (opened) PlaceSplitters();
 }
 
 int	WED_DocumentWindow::HandleKeyPress(uint32_t inKey, int inVK, GUI_KeyFlags inFlags)
@@ -427,16 +427,11 @@ int	WED_DocumentWindow::HandleCommand(int command)
 	case wed_RestorePanes:
 		{
 			XWin::ShowAllPanels();
-			KeepMovedSplitters();
-			int zw[2], b[4];
+			int zw[2];
 			XWin::GetClientSize(zw,zw+1);
-			GUI_Pane::GetBounds(b);
-			const int placed = mPlacedRight;
-			const double scale = mRightScale;
-			PlaceRight(zw[0] - zw[0] * 2 / 3, zw[0]);
-			mPlacedRight = placed;
-			mRightScale = scale;
-			mPropSplitter->AlignContentsAt(b[3] / 2);
+			mStoredSplit[1] = mStoredSize[0] - WantedWidth(zw[0] - zw[0] * 2 / 3);
+			mStoredSplit[2] = mStoredSize[1] / 2;
+			PlaceSplitters();
 		}
 		return 1;
 	case wed_TogglePreviewWindow:
@@ -456,18 +451,18 @@ int	WED_DocumentWindow::HandleCommand(int command)
 		{
 			int w,h;
 			XWin::GetBounds(&w, &h);
-			mAutoOpen = mMainSplitter2->GetSplitPoint() - w;
+			KeepMovedSplitters();
+			mAutoOpen = 1;
 			int aproxTabsWidth = 100 + gFontSize * 28;
 			mMainSplitter2->AlignContentsAt(w - aproxTabsWidth);
+			mPlacedRight = RightWidth();
 		}
 		return 1;
 	case wed_autoClosePane:
-		if (mAutoOpen < 0)
+		if (mAutoOpen)
 		{
-			int w,h;
-			XWin::GetBounds(&w, &h);
-			mMainSplitter2->AlignContentsAt(w + mAutoOpen);
-			mAutoOpen = 0;
+			KeepMovedSplitters();
+			PlaceSplitters();
 		}
 		return 1;
 	case gui_Undo:	if (um->HasUndo()) { um->Undo(); return 1; }	break;
@@ -756,18 +751,14 @@ void	WED_DocumentWindow::ReceiveMessage(
 			prefs->WriteIntPref("window/x_loc",xy[0]);
 			prefs->WriteIntPref("window/y_loc",xy[1]);
 		}
-		int split[2];
-		if (stored_size)					// where the user has moved them, for the stored size
+		// Where the user wants them, not where there was room for them. In a window of another size they can be further from the
+		// edge than it is wide; opening it again limits them.
+		KeepMovedSplitters();
+		int split[2] = { max(0, mStoredSplit[1]), mStoredSplit[2] };
+		if (!stored_size)
 		{
-			KeepMovedSplitters();
-			std::copy(mStoredSplit + 1, mStoredSplit + 3, split);
-		}
-		else
-		{
-			int b[4];
-			GUI_Pane::GetBounds(b);
-			split[0] = zw[0] - RightWidth();
-			split[1] = b[3] > 0 ? (int) lround((double) mPropSplitter->GetSplitPoint() * zw[1] / b[3]) : mStoredSplit[2];
+			split[0] = max(MIN_MAP_WIDTH, zw[0] - WidthOnScreen(mStoredSize[0] - mStoredSplit[1]));
+			split[1] = (int) lround((double) mStoredSplit[2] * zw[1] / mStoredSize[1]);
 		}
 		prefs->WriteIntPref("window/main_split",OldSplit(mStoredSplit[0], mOldSplitRoom[0], split[0]));
 		prefs->WriteIntPref("window/main_split2",split[0]);

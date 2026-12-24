@@ -101,7 +101,6 @@ public:
 
 
 	virtual	void			GLReshaped(int inWidth, int inHeight);
-	virtual	void			SizePlaced(void) { }		// while opening, the window got the size of SetBoundsSafe, or what the system makes of it
 	virtual	void			GLDraw(void);
 
 	// Automation (synthetic input).  Coordinates are window GL coordinates (origin bottom left, like pane bounds).

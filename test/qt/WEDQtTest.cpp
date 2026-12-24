@@ -444,8 +444,6 @@ private Q_SLOTS:
 				SetBoundsSafe(100, y, 900, y + 500);
 			}
 			XMenuModel		menu;
-			int				placed = 0;
-			void			SizePlaced(void) override	{ ++placed; }
 			QDockWidget *	Dock(void)	{ return mImpl->findChild<QDockWidget *>("lib"); }
 			QString	Stored(void)
 			{
@@ -469,7 +467,6 @@ private Q_SLOTS:
 		}
 		QTRY_COMPARE(w.Stored(), QString("800x500 as stored"));
 		QTRY_VERIFY(w.PanesFit(true));
-		QTRY_VERIFY(w.placed > 0);
 
 		// Not a menu bar that is new: it would make the window larger, and on Wayland that can get lost when the focus changes at
 		// the same time, also without panels. See "Wayland: a new size can get lost" in docs/bug-punch-list.md.
@@ -3598,6 +3595,132 @@ private Q_SLOTS:
 		}
 		save();
 		if (!resized.isValid() && !drag) QCOMPARE(now[3], stored[3].toInt());
+	}
+
+	void splittersComeBack_data()
+	{
+		QTest::addColumn<QString>("panel");
+		QTest::addColumn<QStringList>("stored");			// width, height, and the splitters
+		QTest::addColumn<QSize>("by");						// how much smaller the window gets
+		QTest::addColumn<QString>("then");					// what happens while it is small
+		QTest::addColumn<int>("drag");						// of the splitter beside the properties, to the left
+		const QStringList usual({ "1800", "900", "300", "1200", "450", "300" }), large({ "9000", "5000", "4000", "5000", "2500", "1666" }),
+			strip({ "1800", "900", "300", "1750", "450", "300" });
+		for (const char * p : { "closed", "left", "floating" })
+		{
+			for (int w : { 1300, 1100, 850 }) QTest::addRow("%s, %d", p, w) << p << usual << QSize(1800 - w, 0) << "" << 0;
+			QTest::addRow("%s, lower", p) << p << usual << QSize(0, 400) << "" << 0;
+			QTest::addRow("%s, larger than the screen", p) << p << large << QSize(100, 100) << "" << 0;
+			QTest::addRow("%s, wider than the screen", p) << p << QStringList({ "9000", "900", "300", "600", "450", "300" }) << QSize(100, 100) << "" << 0;
+			QTest::addRow("%s, half as wide", p) << p << QStringList({ "4000", "900", "100", "150", "450", "300" }) << QSize(100, 100) << "" << 0;
+			QTest::addRow("%s, 850, dragged", p) << p << usual << QSize(950, 0) << "" << -40;
+		}
+		QTest::newRow("left, 850, dragged wider") << "left" << usual << QSize(950, 0) << "" << 20;
+		QTest::newRow("closed, 1100, dragged") << "closed" << usual << QSize(700, 0) << "" << 60;
+		QTest::newRow("larger than the screen, dragged") << "closed" << large << QSize(100, 100) << "" << 300;
+		QTest::newRow("docked and closed") << "closed" << usual << QSize(700, 0) << "dock" << 0;
+		QTest::newRow("opened by the mouse") << "closed" << strip << QSize(300, 0) << "hover" << 0;
+	}
+	void splittersComeBack()								// with the size of the window, except for one the user has dragged
+	{
+		QFETCH(QString, panel);
+		QFETCH(QStringList, stored);
+		QFETCH(QSize, by);
+		QFETCH(QString, then);
+		QFETCH(int, drag);
+		const char * keys[] = { "window/x_loc", "window/y_loc", "window/width", "window/height",
+								"window/main_split", "window/main_split2", "window/prop_split", "window/prev_split" };
+		stored = QStringList({ "40", APL ? "950" : "30" }) + stored;
+		GUI_SetPrefString("qt", "document_panels", "");
+		Doc doc = NewDoc();
+		FILL(doc);
+		QVERIFY(Library(doc).IsThere());
+		const string file = doc.File();
+		Library(doc).Place(panel);
+		doc.d->Save();
+		CloseAll();
+		map<string, string> prefs;
+		for (int n = 0; n < 8; ++n) prefs[keys[n]] = stored[n].toStdString();
+		SetPrefs(file, prefs);
+		Open(doc);
+		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+		Library lib(doc);
+		QTest::qWait(1500);									// earlier it would count as the system's doing
+		XWinQtImpl * im = ImplOf(doc.w);
+		GUI_Splitter * split = FindPane<GUI_Splitter>(doc.w);
+		auto right = [&] { return im->size[0] - split->GetSplitPoint(); };
+		auto resize = [&](QSize to)
+		{
+			im->resize(to);
+			QTRY_COMPARE(im->QWidget::size(), to);
+			QTRY_COMPARE(QSize(im->size[0], im->size[1]), im->content->size());
+			QTest::qWait(300);
+		};
+		auto saved = [&]
+		{
+			doc.d->Save();
+			QStringList now;
+			const string xml = ReadFile(file);
+			for (const char * k : keys) now << QString::fromStdString(Attribute(xml, k));
+			return now;
+		};
+		const QSize opened = im->QWidget::size();
+		const int right_before = right();
+		QCOMPARE(saved(), stored);
+
+		if (then == "hover") doc.w->DispatchHandleCommand(wed_autoOpenPropPane);
+		if (then == "hover") QVERIFY(right() > right_before + 100);
+		if (then == "hover") QCOMPARE(saved(), stored);
+		resize(opened - by);
+		const int right_small = right();
+		int b[4];
+		doc.w->GetMapPane()->GetBounds(b);
+		QVERIFY2(b[2] - b[0] >= 80, qPrintable(QString("the map is %1 wide").arg(b[2] - b[0])));
+		QVERIFY(right_small <= right_before && right_small >= min(right_before, 200));
+		if (stored[5] == "5000") QCOMPARE(right_small, right_before);
+		if (then == "dock")
+			for (int n = 0; n < 2; ++n)
+			{
+				const QStringList closed = saved();
+				doc.w->ShowAllPanels();
+				QTRY_VERIFY(right() < right_small);			// makes room for the map
+				QCOMPARE(saved(), closed);
+				lib.Place("closed");
+				QTRY_COMPARE(right(), right_small);
+			}
+		int dragged = right_before;
+		if (drag)
+		{
+			const int x = im->size[0] - right_small + 4, y = im->size[1] / 4;
+			QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At(x, y));
+			for (int d = 1; d <= 4; ++d) QTest::mouseMove(doc.Window(), doc.At(x - drag * d / 4, y));
+			QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At(x - drag, y));
+			dragged = right();
+			QVERIFY(abs(dragged - right_small - drag) <= 2);
+			if (drag > 0 && right_small < right_before)		// there was no room for the width he wanted, and he wants more
+				dragged = lround((double) dragged * right_before / right_small);
+		}
+
+		resize(opened);
+		if (then == "hover") doc.w->DispatchHandleCommand(wed_autoClosePane);
+		QCOMPARE(right(), dragged);
+		QStringList now = saved();
+		if (drag)
+		{
+			if (stored[2] == "1800") QCOMPARE(now[5].toInt(), 1800 - dragged);
+			QVERIFY(now[5].toInt() < stored[5].toInt() == (dragged > right_before));
+			now[4] = stored[4];
+			now[5] = stored[5];
+		}
+		QCOMPARE(now, stored);
+		if (drag)											// the next window shows the same
+		{
+			CloseAll();
+			Open(doc);
+			QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+			QTest::qWait(300);
+			QCOMPARE(ImplOf(doc.w)->size[0] - FindPane<GUI_Splitter>(doc.w)->GetSplitPoint(), dragged);
+		}
 	}
 
 	void offscreenPositionIsReachable()

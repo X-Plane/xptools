@@ -63,19 +63,19 @@ public:
 private:
 
 	void			PlaceSplitters(void);
-	void			PlaceRight(int width, int window_width);
-	int				RightWidth(void);
 	void			KeepMovedSplitters(void);
-	virtual	void	SizePlaced(void) { PlaceSplitters(); }
+	int				RightWidth(void);
+	int				WidthOnScreen(int wanted);
+	int				WantedWidth(int on_screen);
 
 	int							mStoredSize[2] = { 0 };	// for which the splitters were stored
-	int							mStoredSplit[4];		// library, map, properties, library preview: positions in the window with its panels
+	int							mStoredSplit[4];		// library, map, properties, library preview: positions in the window with its panels.
+														// The user wants the middle two. Only loading, moving them and Restore Panes change those.
 	int							mOldSplitRoom[2];		// between the first and the second, and above the last, when the document was opened
-	int							mClientSize[2] = { 0 };	// at the last GLReshaped
+	int							mOpenedWidth = 0;		// what the system made of the stored one
+	int							mRoom;					// for map and properties in a window of that width with the panels of now
 	int							mPlacedRight;			// width of the properties and position of the one between them, as shown,
 	int							mPlacedProp;			// until the user moves them
-	double						mRightScale;
-	double						mPropScale;
 	WED_Document *				mDocument;
 	WED_MapPane *				mMapPane;
 	WED_MapPreviewPane *		mMapPreviewPane;
@@ -86,7 +86,7 @@ private:
 	GUI_Splitter *				mMainSplitter2;
 	GUI_Splitter *				mPropSplitter;
 	WED_LibraryPanel *			mLibraryPanel;
-	int							mAutoOpen;				// minus the width of the property panes before, or 0
+	int							mAutoOpen;				// if the mouse has made the property panes wider, for now
 };
 
 #endif

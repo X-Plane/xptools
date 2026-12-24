@@ -94,21 +94,27 @@ One entry per open choice, in this form:
 
 - **Question:** the panel, the preview (200 pixels), the map and the property panes don't fit into a window of 700 pixels, which old files can have.
 - **Options:** let the map or the property panes shrink to nothing; a minimum for the area with the map; a smaller panel for small windows.
-- **Choice:** that area is at least 500 x 200 pixels. Qt then makes the panel narrower. In it, the property panes keep their stored width if the map
-  has 300 pixels left (100 if the window isn't smaller than the stored one). Else they shrink in proportion, but not below 200.
+- **Choice:** that area is at least 500 x 200 pixels. Qt then makes the panel narrower. In it, the property panes get the width the
+  user wants (see 11) as long as the map has 100 pixels. Then they shrink, but not below 200. If the screen has less than three quarters of the
+  stored window's width, wide panes (more than 2/5 of the room there) get the same part of the room as they had of the stored window,
+  or those 2/5 if that is more.
 - **Reason:** the panel and the property panes stay usable, also with a layout from a larger window. At 700 pixels the map is only a strip
   beside its tool buttons, until the user closes the panel; the preview's fixed column costs that room. Other cost: a document window can't be narrower than about 620 pixels with
   the panel docked at a side. A panel that got narrower this way is stored as narrow, so the next document has it narrow too.
-- **Reverse:** `MIN_CONTENT` in `WED_LibraryPanel.qt.cpp`, `PlaceRight` in `WED_DocumentWindow.cpp`.
+- **Reverse:** `MIN_CONTENT` in `WED_LibraryPanel.qt.cpp`, `PlaceSplitters` and `WidthOnScreen` in `WED_DocumentWindow.cpp`.
 
 ## 11. The property panes keep their width when the panel moves, closes or floats (2026-12-24, Task 5)
 
 - **Question:** which pane gets the room of a closed panel, and what is stored for the splitter?
 - **Options:** all panes in proportion; the map.
 - **Choice:** the map. `window/main_split2` stays a position in the whole window: its width without that of the property panes.
-  If the user makes the window smaller, they give way once the map with its tool buttons has only 100 pixels.
+  WED remembers the width the user wants. Only loading, dragging the splitter and Restore Panes change it. What is shown is always worked out
+  from it and the room there is, so it comes back when the window grows or the panel closes, and it is what a file gets, also when less is
+  shown. For a resized window, the file gets a splitter at least 100 pixels from the left; the next opening limits the panes again.
+  A drag while there is less room: narrower panes are wanted as narrow as they are shown then. Wider ones are wanted wider than before, in the
+  same proportion. The splitter between hierarchy and properties keeps its part of the height.
 - **Reason:** the panel is mostly closed to see more of the map, and older versions of WED show the same property panes with the stored value.
-- **Reverse:** `PlaceSplitters` and `msg_DocWillSave` in `WED_DocumentWindow.cpp`.
+- **Reverse:** `PlaceSplitters`, `KeepMovedSplitters` and `msg_DocWillSave` in `WED_DocumentWindow.cpp`.
 
 ## 12. The chosen library stays by name (2026-12-24, Task 5)
 

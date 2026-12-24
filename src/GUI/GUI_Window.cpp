@@ -244,7 +244,6 @@ void			GUI_Window::GLReshaped(int inWidth, int inHeight)
 {
 	// While a window opens, its size can still change without the user: X11 may report an older one first, and Wayland may
 	// make the window smaller, to leave room for a panel.
-	bool placed = false;
 	int client[2], content[2];		// mPlaced is with the panels
 	GetClientSize(client, client + 1);
 	XWinGL::GetBounds(content, content + 1);
@@ -257,7 +256,6 @@ void			GUI_Window::GLReshaped(int inWidth, int inHeight)
 			mPlaced[2] = client[0];
 			mPlaced[3] = client[1];
 		}
-		placed = abs(client[0] - mPlaced[2]) <= 1 && abs(client[1] - mPlaced[3]) <= 1;
 	}
 
 	int oldBounds[4] = { mBounds[0], mBounds[1], mBounds[2], mBounds[3] };
@@ -278,7 +276,6 @@ void			GUI_Window::GLReshaped(int inWidth, int inHeight)
 			Refresh();
 #endif
 	}
-	if (placed) SizePlaced();
 }
 
 void			GUI_Window::GLDraw(void)
