@@ -1615,10 +1615,12 @@ private Q_SLOTS:
 
 	void storedPlaceStays_data()
 	{
-		QTest::addColumn<QStringList>("place");			// x, y, width, height
+		QTest::addColumn<QStringList>("place");			// x, y, width, height, splitters if not the usual ones
 		QTest::newRow("on the screen") << QStringList { "200", APL ? "700" : "150", "700", "400" };
 		QTest::newRow("at 0,0") << QStringList { "0", "0", "700", "400" };
 		QTest::newRow("larger than the screen") << QStringList { "40", APL ? "700" : "30", "9000", "5000" };
+		QTest::newRow("larger, with wide panes at the sides") << QStringList { "40", APL ? "700" : "30", "9000", "5000", "4000", "5000", "2500", "1666" };
+		QTest::newRow("splitters of a wider window") << QStringList { "200", APL ? "700" : "150", "700", "400", "204", "1620", "585", "133" };
 		QTest::newRow("half off the screen") << QStringList { "-300", APL ? "700" : "150", "700", "400" };
 		QTest::newRow("off the screen") << QStringList { "99999", "99999", "700", "400" };
 	}
@@ -1629,7 +1631,8 @@ private Q_SLOTS:
 								"window/main_split", "window/main_split2", "window/prop_split", "window/prev_split" };
 		// The library 150 wide, the hierarchy and the properties 250
 		int w = place[2].toInt(), h = place[3].toInt();
-		place << "150" << QString::number(w - 250) << QString::number(h / 2) << QString::number(h / 3);
+		if (place.size() == 4)
+			place << "150" << QString::number(w - 250) << QString::number(h / 2) << QString::number(h / 3);
 		Doc doc = NewDoc();
 		FILL(doc);
 		string file = doc.File();
@@ -1646,13 +1649,26 @@ private Q_SLOTS:
 			for (const char * k : keys) now << QString::fromStdString(Attribute(xml, k));
 			return now;
 		};
+		if (place[5].toInt() > w)					// of no use, so replaced
+		{
+			place[4] = QString::number(w / 5);
+			place[5] = QString::number(w * 2 / 3);
+			place[6] = QString::number(h / 2);
+		}
 		string before;
+		int right_x = 0;							// where hierarchy and properties begin
 		for (int n = 0; n < 4; ++n)
 		{
 			Open(doc);
+			XWinQtImpl * im = ImplOf(doc.w);
+			if (n == 1)								// X11 can report an older size first
+			{
+				int now[2] = { im->size[0], im->size[1] };
+				doc.w->GLReshaped(500, 300);
+				doc.w->GLReshaped(now[0], now[1]);
+			}
 			QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 			QTest::qWait(300);						// a late answer of the system
-			XWinQtImpl * im = ImplOf(doc.w);
 			QRect inside(im->geometry());
 			QRect screen = QGuiApplication::primaryScreen()->virtualGeometry();
 			QVERIFY2(inside.width() <= screen.width() && inside.height() <= screen.height(), QTest::toString(inside));
@@ -1663,12 +1679,15 @@ private Q_SLOTS:
 			vector<GUI_Table *> tables;
 			Collect(doc.w, tables);
 			int right = 0;
+			right_x = im->size[0];
 			for (GUI_Table * t : tables)
 			{
 				int b[4];
 				t->GetBounds(b);
-				QVERIFY2(b[2] - b[0] >= 100 && b[3] - b[1] >= 15, qPrintable(QString("a table is %1x%2").arg(b[2] - b[0]).arg(b[3] - b[1])));
-				if (b[0] >= im->size[0] - 260 && b[3] - b[1] >= 50) ++right;
+				QVERIFY2(b[2] - b[0] >= 60 && b[3] - b[1] >= 15, qPrintable(QString("a table is %1x%2 at %3,%4").arg(b[2] - b[0]).arg(b[3] - b[1]).arg(b[0]).arg(b[1])));
+				if (b[0] < im->size[0] / 2 || b[3] - b[1] < 50) continue;
+				++right;
+				right_x = min(right_x, b[0]);
 			}
 			QVERIFY(right >= 2);					// hierarchy, properties and their headers
 			doc.Select("Taxi");
@@ -1692,7 +1711,7 @@ private Q_SLOTS:
 		Open(doc);
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 		QTest::qWait(1500);							// earlier it would count as the system's doing
-		int x = ImplOf(doc.w)->size[0] - 245, y = ImplOf(doc.w)->size[1] / 4;		// the splitter left of the properties
+		int x = right_x - 5, y = ImplOf(doc.w)->size[1] / 4;		// the splitter left of the properties
 		QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At(x, y));
 		for (int d = 10; d <= 60; d += 10)
 			QTest::mouseMove(doc.Window(), doc.At(x - d, y));
@@ -1701,7 +1720,8 @@ private Q_SLOTS:
 		doc.d->Save();
 		QStringList dragged = stored();
 		int moved = place[5].toInt() - dragged[5].toInt();
-		QVERIFY2(abs(moved - 60) <= 1, qPrintable(QString("moved by %1").arg(moved)));		// rounded at scale 1.5
+		double scale = place[4] == "4000" ? (double) w / ImplOf(doc.w)->size[0] : 1;
+		QVERIFY2(fabs(moved - 60 * scale) <= 1 + scale, qPrintable(QString("moved by %1").arg(moved)));		// rounded at scale 1.5
 		dragged[5] = place[5];
 		QCOMPARE(dragged, place);
 

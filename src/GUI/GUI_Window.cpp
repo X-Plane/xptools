@@ -785,6 +785,7 @@ void			GUI_Window::SetBoundsSafe(int x1, int y1, int x2, int y2)
 	std::copy(place, place + 4, mStored);
 	LimitToScreen(place[0], place[1], place[2], place[3]);
 	std::copy(place, place + 4, mPlaced);
+	std::copy(place + 2, place + 4, mLimit);
 	SetBounds(place[0], place[1], place[0] + place[2], place[1] + place[3]);
 #else
 
@@ -903,13 +904,17 @@ void			GUI_Window::MouseWheel(int inX, int inY, int inDelta, int inAxis)
 void			GUI_Window::GLReshaped(int inWidth, int inHeight)
 {
 #if TOOLKIT_QT
-	// Wayland may still make a new window smaller, to leave room for a panel. That wasn't the user.
-	const bool corrected = !HasKnownPosition() && inWidth <= mPlaced[2] && inHeight <= mPlaced[3] && (inWidth < mPlaced[2] || inHeight < mPlaced[3]) &&
-		(mDrawnAt == std::chrono::steady_clock::time_point() || std::chrono::steady_clock::now() - mDrawnAt < std::chrono::seconds(1));
-	if (corrected)
+	// While a window opens, its size can still change without the user: X11 may report an older one first, and Wayland may
+	// make the window smaller, to leave room for a panel.
+	bool placed = false;
+	if (mPlaced[2] > 0 && (mDrawnAt == std::chrono::steady_clock::time_point() || std::chrono::steady_clock::now() - mDrawnAt < std::chrono::seconds(1)))
 	{
-		mPlaced[2] = inWidth;
-		mPlaced[3] = inHeight;
+		if (!HasKnownPosition() && inWidth <= mLimit[0] && inHeight <= mLimit[1])
+		{
+			mPlaced[2] = inWidth;
+			mPlaced[3] = inHeight;
+		}
+		placed = abs(inWidth - mPlaced[2]) <= 1 && abs(inHeight - mPlaced[3]) <= 1;
 	}
 #endif
 #if IBM && !TOOLKIT_QT
@@ -951,7 +956,7 @@ void			GUI_Window::GLReshaped(int inWidth, int inHeight)
 #endif
 	}
 #if TOOLKIT_QT
-	if (corrected) SizeCorrected();
+	if (placed) SizePlaced();
 #endif
 }
 

@@ -62,9 +62,9 @@ private:
 
 #if TOOLKIT_QT
 	void			PlaceSplitters(void);
-	virtual	void	SizeCorrected(void) { PlaceSplitters(); }
+	virtual	void	SizePlaced(void) { PlaceSplitters(); }
 
-	int							mStoredSize[2];			// for which the splitters were stored
+	int							mStoredSize[2] = { 0 };	// for which the splitters were stored
 	int							mStoredSplit[4];		// library, map, properties, library preview
 	int							mPlacedSplit[4];		// as shown, until the user moves them
 	double						mSplitScale[4];

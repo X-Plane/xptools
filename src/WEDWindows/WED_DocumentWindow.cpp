@@ -300,6 +300,14 @@ WED_DocumentWindow::WED_DocumentWindow(
 
 #if TOOLKIT_QT
 	int split[4] = { main_split, main_split2, prop_split, prev_split };
+	// Splitters outside the window, for example inherited from a document with a larger one, would hide panes.
+	if (split[0] < 0 || split[0] > split[1] || split[1] > zw[0])
+	{
+		split[0] = zw[0] / 5;
+		split[1] = zw[0] * 2 / 3;
+	}
+	if (split[2] < 0 || split[2] > zw[1]) split[2] = zw[1] / 2;
+	if (split[3] < 0 || split[3] > zw[1]) split[3] = zw[1] / 3;
 	std::copy(split, split + 4, mStoredSplit);
 	std::copy(zw, zw + 2, mStoredSize);
 	PlaceSplitters();
@@ -347,6 +355,7 @@ WED_DocumentWindow::~WED_DocumentWindow()
 // leaves enough for the map.
 void	WED_DocumentWindow::PlaceSplitters(void)
 {
+	if (mStoredSize[0] <= 0 || mStoredSize[1] <= 0) return;		// still opening
 	const int min_map = 300;
 	int zw[2], split[4];
 	XWin::GetBounds(zw,zw+1);

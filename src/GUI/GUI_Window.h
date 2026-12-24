@@ -110,7 +110,7 @@ public:
 
 	virtual	void			GLReshaped(int inWidth, int inHeight);
 #if TOOLKIT_QT
-	virtual	void			SizeCorrected(void) { }		// by the system, after SetBoundsSafe
+	virtual	void			SizePlaced(void) { }		// while opening, the window got the size of SetBoundsSafe, or what the system makes of it
 #endif
 	virtual	void			GLDraw(void);
 
@@ -142,6 +142,7 @@ private:
 		const bool		mMenuBarVisible;		// if not, only the shortcuts work
 		int				mStored[4];				// x, y, width and height as SetBoundsSafe got them
 		int				mPlaced[4] = { 0 };		// and as it set them, or Wayland soon after that
+		int				mLimit[2];				// width and height as SetBoundsSafe set them
 		std::chrono::steady_clock::time_point	mDrawnAt;	// the first time
 #endif
 #if IBM && !TOOLKIT_QT

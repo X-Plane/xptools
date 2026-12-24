@@ -181,8 +181,9 @@ was saved with them.
 With Qt, `GUI_Window::SetBoundsSafe` puts a window entirely on one screen and shrinks it if necessary, unless it covers two
 (`XWin::LimitToScreen`), instead of refusing the position as native does. That must not reach the file: store
 `GUI_Window::GetBoundsToStore`, not `GetWindowLoc` and `GetBounds`. It returns what `SetBoundsSafe` was given until the user moves or
-resizes the window. On Wayland a window that gets smaller within the first second was made so by the system. The splitters
+resizes the window. On Wayland a window that is made smaller within the first second was made so by the system. The splitters
 work the same way: `WED_DocumentWindow::PlaceSplitters` fits the stored ones to a smaller window, and saving adds only what the user moved.
+Splitters outside the stored size are replaced by the default ones.
 So opening and saving alone changes none of these values. Native adds 10 pixels to `prop_split` and `prev_split` each time.
 
 `wed_autoOpenLibPane` / `wed_autoOpenPropPane` / `wed_autoClosePane` are menu-less internal
