@@ -28,7 +28,7 @@
 | ObjView, XGrinder, DDSTool, DSFTool, `XWinQtTest`: build | passes, about 1 minute |
 | Pack with an ad-hoc signature and upload as `qt-macos-tools` (23 MB): `ObjView.zip`, and `XGrinder.zip` with `tools/` next to the app | passes |
 | `XWinQtTest` with cocoa, at most 300 s | **fails**, see below |
-| WED: build, pack, upload as `qt-macos-WED` (20 MB); may fail without making the job red | passes; not started |
+| WED: build, pack, upload as `qt-macos-WED` (20 MB) | passes; CI doesn't start it |
 
 The whole job takes about 7 minutes with cached packages. The downloaded apps unpack intact: signatures valid, executable, minimum system 14.4.
 The zips are made without extended attributes, because other programs than Apple's unpack those as `._` files, which break the signature.
@@ -58,8 +58,6 @@ The same in both runs (803829f3d and 2af809451):
 
 ## Left for others
 
-- **After Task 12:** remove `continue-on-error: true`, the comment above it and both "may fail until Task 12" from the WED step. Add
-  `dist/WED.app/Contents/MacOS/*` to a check for 14.4: that check runs before WED is built.
 - **Signing, needs Stefan:** `build_wed.yml` imports a Developer ID certificate (`APPLE_DEV_CERTIFICATE`, `APPLE_DEV_CERTIFICATE_PASSWORD`),
   signs `WED.app` with `--options runtime`, and has `scripts/notarization.sh` notarise and staple it (`APPLE_NOTARY_KEY`, `_KEY_ID`,
   `_ISSUER_ID`). The Qt job would need the certificate import, that identity instead of `-` with `--options runtime --timestamp` in both pack
