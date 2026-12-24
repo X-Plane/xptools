@@ -30,7 +30,7 @@ APPLE_MAP = """\
 [  8] {root}/m4/lib/libm4.a(unused.o)
 # Sections:
 # Address	Size    	Segment	Section
-0x100008100	0x0180F7EC	__TEXT	__text
+0x100008100	0x0000041C	__TEXT	__text
 # Symbols:
 # Address	Size    	File  Name
 0x100000000	0x00000000	[  0] __mh_execute_header
@@ -285,6 +285,11 @@ class AppleTests(Case):
         self.assert_fails(APPLE_MAP[:APPLE_MAP.index("# Symbols:")], "Symbols")
         self.assert_fails(APPLE_MAP + "# Something new:\n", "Something new")
 
+    def test_map_that_was_cut_off_fails(self):
+        self.unix_packages()
+        self.assert_fails(APPLE_MAP[:APPLE_MAP.index("0x100008400")], "cut off")
+        self.assert_fails(APPLE_MAP[:-3], "cut off")
+
     def test_symbol_names_need_not_be_utf8(self):
         self.unix_packages()
         self.assertEqual(self.run_on(APPLE_MAP + "0x100008600\t0x1\t[  2] literal string: \udcff\n")[0], 0)
@@ -343,6 +348,11 @@ class GnuTests(Case):
     def test_broken_row_fails(self):
         self.unix_packages()
         self.assert_fails(GNU_MAP.replace("0x0000000000001080      0x100 {root}", "0x0000000000001080 {root}"), "line")
+
+    def test_map_that_was_cut_off_fails(self):
+        self.unix_packages()
+        self.assert_fails(GNU_MAP[:GNU_MAP.index("OUTPUT(")], "cut off")
+        self.assert_fails(GNU_MAP[:-3], "cut off")
 
     def test_lld_map_fails(self):
         self.unix_packages()

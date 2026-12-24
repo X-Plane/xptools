@@ -15,9 +15,10 @@ It reads the maps of Apple's ld, GNU ld and MSVC's link.exe.
 Exit status: 1 if something linked is only under the GPL or has an unknown licence; 2 if the map has a line that this
 script does not understand, or names a file that belongs to nothing it knows.
 
-Limits: a map does not show code that comes from headers. Header-only packages are listed if the program or a linked
-package requires them. For Qt it lists all third-party code that Qt's own bill of materials names for a linked library,
-because most of that is compiled into Qt's object files under other names; some of it may be unused or for another OS.
+Limits: a map of MSVC that was cut off between two lines of its last part is not noticed. A map does not show code that
+comes from headers. Header-only packages are listed if the program or a linked package requires them. For Qt it lists all
+third-party code that Qt's own bill of materials names for a linked library, because most of that is compiled into Qt's
+object files under other names; some of it may be unused or for another OS.
 """
 import json
 import re
@@ -89,6 +90,8 @@ def parse_map(data):
         result = parse_msvc(lines)
     else:
         raise MapError("not a link map of Apple's ld, GNU ld or MSVC's link.exe")
+    if lines[-1]:
+        raise MapError("the map is cut off in its last line")
     if not result.linked:
         raise MapError("the map lists no linked files")
     return result
@@ -105,6 +108,8 @@ def parse_apple(lines):
     sizes = defaultdict(int)
     seen = set()
     section = None
+    program_end = 0
+    symbols_end = 0
     for number, line in enumerate(lines, 1):
         if not line:
             continue
@@ -121,20 +126,25 @@ def parse_apple(lines):
                 raise broken(number, line)
             files[int(m[1])] = re.sub(r"\[\d+\](?=\([^()]*\)$)", "", m[2])
         elif section == "Sections:":
-            if not re.match(r"0x[0-9A-Fa-f]+\t0x[0-9A-Fa-f]+\t", line):
+            m = re.match(r"0x([0-9A-Fa-f]+)\t0x([0-9A-Fa-f]+)\t", line)
+            if not m:
                 raise broken(number, line)
+            program_end = max(program_end, int(m[1], 16) + int(m[2], 16))
         elif section in ("Symbols:", "Dead Stripped Symbols:"):
             m = re.match(r"(0x[0-9A-Fa-f]+|<<dead>>)\s+0x([0-9A-Fa-f]+)\t\[ *(\d+)\] ", line)
             if not m or int(m[3]) not in files:
                 raise broken(number, line)
             if m[1] != "<<dead>>":
                 live.add(int(m[3]))
+                symbols_end = max(symbols_end, int(m[1], 16) + int(m[2], 16))
                 sizes[int(m[3])] += int(m[2], 16)
         else:
             raise broken(number, line)
     for title in ("Object files:", "Sections:", "Symbols:"):
         if title not in seen:
             raise MapError(f"the map has no part '# {title}'")
+    if symbols_end < program_end:
+        raise MapError("the map is cut off: its symbols end before the program does")
     for index, name in files.items():
         if name == "linker synthesized":
             continue
@@ -182,8 +192,8 @@ def parse_gnu(lines):
             result.linked[name] += int(m["size"], 16)
         else:
             result.opened.add(name)
-    if pending:
-        raise MapError("the map ends in the middle of a section")
+    if not any(l.startswith("OUTPUT(") for l in lines[start:]):
+        raise MapError("the map is cut off: it has no OUTPUT line")
     result.opened -= set(result.linked)
     return result
 
