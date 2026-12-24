@@ -25,7 +25,6 @@
 
 #include <stdint.h>
 
-#if TOOLKIT_QT
 typedef void * xmenu;
 struct XWinQtImpl;			// XWin.qt.h. No Qt headers here: their macros and names must stay out of the rest of WED.
 struct XMenuModel;			// XMenuModel.h
@@ -40,60 +39,6 @@ public:
 	virtual vector<char>	Get(const string& mime) const = 0;
 	virtual vector<string>	Files() const = 0;
 };
-#endif
-
-#if IBM && !TOOLKIT_QT
-#include "XWin32DND.h"
-#endif
-
-#if APL && !TOOLKIT_QT
-
-// Our helper window is declared here so we don't have to cast it all the time.
-#if defined(__OBJC__)
-	#import <AppKit/AppKit.h>
-	class XWin;
-
-	@interface XWinCocoa : NSWindow <NSDraggingDestination, NSDraggingSource> {
-		XWin * mOwner;
-		NSView * mView;
-	};
-	- (void) setOwner:(XWin*)owner withView:(NSView *) view;
-	- (NSView *) view;
-	- (void) timerFired;
-	- (void) menuItemPicked:(id) sender;
-	- (void) menu_picked:(id) sender;
-	@end
-
-#else
-	#define XWinCocoa void
-#endif
-	typedef void * xmenu;		// Since this is in the public API, we get C++ binding errors if we redefine it by compiler type.
-#endif
-
-#if IBM && !TOOLKIT_QT
-#define xmenu HMENU
-#endif
-
-#if LIN && !TOOLKIT_QT
-#include <FL/Fl.H>
-#include <FL/Fl_Window.H>
-#include <FL/Fl_Menu_Bar.H>
-#include <FL/Fl_Menu_.H>
-
-#define MENU_ARRAY_SIZE 20
-#define xmenu const Fl_Menu_Item *
-
-typedef struct tagPOINT {
-  int x;
-  int y;
-} POINT, *PPOINT;
-
-typedef struct t_xmenu_cmd{
-  int cmd;
-  void * data;
-} xmenu_cmd, *x_menu_cmd;
-
-#endif
 
 #define	BUTTON_DIM 16
 
@@ -111,21 +56,11 @@ enum {
 
 
 class	XWin
-#if IBM && !TOOLKIT_QT
-: public XWinFileReceiver
-#endif
-#if LIN && !TOOLKIT_QT
-: public Fl_Window
-#endif
 {
 
 public:
 
-#if IBM && !TOOLKIT_QT
-		typedef HDC		XContext;
-#else
         typedef void *	XContext;		// Qt: the QPainter of the window
-#endif
 	XWin(int default_dnd);
 	XWin(
 		int		default_dnd,
@@ -189,8 +124,6 @@ public:
 	static	void			CheckMenuItem(xmenu menu, int item, bool inCheck);
 	static	void			EnableMenuItem(xmenu menu, int item, bool inEnable);
 
-#if TOOLKIT_QT
-
 			// Only for use inside ClickDown or ClickDrag. Waits until the mouse has moved far enough away from (x, y) to be
 			// a drag (true), or until release, Escape or loss of focus (false). False at once if there was no real click.
 			bool			TrackDragClick(int x, int y, int button);
@@ -240,132 +173,6 @@ public:
 	virtual int				DataDrop     (const XDragData& d, int x, int y, int allowed) { return 0; }
 
 			XWinQtImpl *	mImpl;
-
-#endif
-
-#if APL && !TOOLKIT_QT
-
-protected:
-
-		XWinCocoa *				mWindow;
-private:
-#if defined(__OBJC__)
-		NSTimer *				mTimer;
-#else
-		void *					mTimer;
-#endif
-
-public:
-		int						mDefaultDND;		// If true, we dispatch the simple file-based D&D.  Otherwise we use the Mac-specific
-													// advanced callbacks.
-
-		int						mInInit;			// Init protection flag to keep obj-c from calling virtual functions from ctor
-		int						mInPopup;			// This flag tells us we are in a popup menu, so we stash menu picks instead of dispatching them.
-		int						mPopupPick;			// Local storage from popup callback handler for what we picked
-
-
-		int						mInDrag;			// Button being dragged or -1 if none.  This ensures we send only one down/drag/up sequence.
-		int						mInMouseHandler;	// Detector for re-entrancy in mouse handlers
-		int						mWantFakeUp;		// True if the down or drag handler should fake an up click and end the gesture.
-		int						mIsControlClick;	// Flag if control key down on the mInDrag down click - control + button 0 = button 1
-		int						mLastX;				// Last known mouse event for when we have to fake an event.
-		int						mLastY;
-
-		void *					mToolTipMem;		// Tool tips - a retained NSString current tool tip casted to void.
-		int						mToolTipLive;		// True if the tip is up.
-		int						mToolTipBounds[4];	// If the tip is up, we kill the tip when it goes out of these bounds so we can recompute it.
-
-		int						mCurrentDragOps;	// Legal drag mask (in NS constants) for current drag op)
-		int						mInDragOp;			// Flag if we are in a drag and drop op - since the op is closed via a callback we have to keep a flag.
-													// 0 = we are NOT in the drag op.
-													// 1 = we are in the modal loop and the drag is happening
-													// 2 = we are in the modal loop but the drag is over.  This tells us that we SHOULD
-													//	   exit the loop but we haven't YET exited the loop.  See endedAtPoint in .mm
-
-		// Mac common handlers for obj-C's 5 million event messages.
-		void					EventButtonDown(int x, int y, int button, int has_control_key);
-		void					EventButtonUp  (int x, int y, int button					 );
-		void					EventButtonMove(int x, int y								 );
-		void					ManageToolTipForMouse(int x, int y);
-
-	// This is sent to the sub-class to get our help tip.  We need to do this in the Mac because the
-	// tool tip call comes from obj-C.
-	virtual int					CalcHelpTip(int x, int y, int bounds[4], string& msg) { return 0; }
-
-	// These handlers are sent to the sub-class on Mac only if we are NOT doing default DND support so
-	// that GUI_window can implement its own drag handling.   The passed in value is an NSDraggingInfo
-	// casted to a generic ptr.
-	virtual	int					AdvancedDragEntered(void * ns_dragging_info) { return 0; }
-	virtual	int					AdvancedDragUpdated(void * ns_dragging_info) { return 0; }
-	virtual	void				AdvancedDragExited (void * ns_dragging_info) {			 }
-	virtual	int					AdvancedPerformDrop(void * ns_dragging_info) { return 0; }
-
-	virtual	void				GotCommandHack(int command) { }
-
-protected:
-		void		initCommon(int dnd, const char * title, int attributes, int x, int y, int dx, int dy);
-
-		// Utility to initiate a DnD - provided down here because we need to be in ObjC with access to NS
-		// stuf to do a DnD.
-		void		DoMacDragAndDrop(int item_count,
-								  void *	items[],			// Memory for NSDragItem is released here!
-								  int		mac_drag_types);
-
-#endif
-#if IBM && !TOOLKIT_QT
-
-protected:
-
-
-		HWND			mWindow;
-		CDropTarget *	mDropTarget;
-		POINT			mMouse;
-		POINT			mSizeMin;
-		int				mDragging;
-		int				mWantFakeUp;
-		int				mIsModal;
-
-		static LRESULT CALLBACK WinEventHandler(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam);
-
-public:
-
-	static	void	RegisterClass(HINSTANCE hInstance);
-	virtual	void	ReceiveFilesFromDrag(
-						const vector<string>& inFiles);
-
-#endif
-
-#if LIN && !TOOLKIT_QT
-
-protected:
-
-	int		mDragging; // Button being dragged or -1 if none ;
-	int		mWantFakeUp;
-	int		mBlockEvents;
-    double	mTimer;
-	POINT	mMouse;
-	bool	mUpdateCallbackActive;
-	Fl_Menu_Bar * mMenuBar;
-
-public:
-
-	void ClearMenus();
-	int GetMenuBarHeight(void);
-	virtual void ReceiveFilesFromDrag(const string& inFiles);
-	bool mInited;
-
-protected:
-
-	virtual int handle(int e);
-	void resize(int x,int y,int w,int h);
-
-	static void window_cb(Fl_Widget *widget, void * data);
-	static void menu_cb(Fl_Widget *w, void * data);
-	static void menubar_cb(Fl_Widget *w, void * data);
-	static void timeout_cb(void * data);
-	static void update_cb(void * arg);
-
-#endif
 
 };
 

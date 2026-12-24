@@ -30,10 +30,6 @@
 #include "GUI_Pane.h"
 #include "XWinGL.h"
 
-#if IBM && !TOOLKIT_QT
-class	GUI_Window_DND;
-#endif
-
 class	GUI_Window : public XWinGL, public GUI_Pane, public GUI_Commander {
 public:
 
@@ -45,13 +41,11 @@ public:
 							// Sets window bounds, but only if at least a 100x100 pixel corner remains visible.
 							// With Qt: moved and limited to a screen instead, if necessary.
 			void			SetBoundsSafe(int x1, int y1, int x2, int y2);
-#if TOOLKIT_QT
 							// Position and size to store. What SetBoundsSafe was given, as long as the user hasn't changed it.
 							// Returns whether that is so for the size.
 			bool			GetBoundsToStore(int xy[2], int zw[2]);
 							// After SetBoundsSafe: the position wasn't a stored one, so store the real one.
 			void			PositionWasNotStored(void)	{ mStored[0] = mPlaced[0]; mStored[1] = mPlaced[1]; }
-#endif
 
 	// From GUI_Pane
 	virtual void			Refresh(void);
@@ -80,9 +74,7 @@ public:
 	virtual bool			IsActiveNow(void) const;
 	virtual bool			IsVisibleNow(void) const;
 	virtual	void			GetMouseLocNow(int * out_x, int * out_y);
-#if TOOLKIT_QT
 	virtual	bool			IsDoubleClickNow(void) { return XWin::IsDoubleClick(); }
-#endif
 	virtual bool			IsKeyPressedNow(int virtualKey);
 
 	// From GUI_Commander
@@ -91,10 +83,8 @@ public:
 	// From XWinGL
 	virtual	void			Timer(void);
 	virtual	bool			Closed(void) { return true; }
-#if TOOLKIT_QT
 	virtual	bool			MenuQuery(int cmd, string& ioName, int& ioCheck);
 	virtual	void			MenuPicked(int cmd);
-#endif
 
 	virtual	void			ClickDown(int inX, int inY, int inButton);
 	virtual	void			ClickUp(int inX, int inY, int inButton);
@@ -112,9 +102,7 @@ public:
 
 
 	virtual	void			GLReshaped(int inWidth, int inHeight);
-#if TOOLKIT_QT
 	virtual	void			SizePlaced(void) { }		// while opening, the window got the size of SetBoundsSafe, or what the system makes of it
-#endif
 	virtual	void			GLDraw(void);
 
 	// Automation (synthetic input).  Coordinates are window GL coordinates (origin bottom left, like pane bounds).
@@ -134,15 +122,12 @@ private:
 	bool			mSynthMouse = false;
 	int				mSynthMouseX = 0;
 	int				mSynthMouseY = 0;
-#if TOOLKIT_QT
 	int				mSynthDown[3] = { 0 };		// x, y and button of the last synthetic press
 	double			mSynthDownTime = -9.9e9;	// long ago if the next one can't make a double-click
-#endif
 	CaptureFunc		mCapture;
 
 
 	friend class GUI_Application;
-#if TOOLKIT_QT
 		static	void	UpdateMenuBars(void);	// The menus of the application have changed
 				void	UpdateMenuBar(void);
 
@@ -151,42 +136,12 @@ private:
 		int				mPlaced[4] = { 0 };		// and as it set them, or Wayland soon after that
 		int				mLimit[2];				// width and height as SetBoundsSafe set them
 		std::chrono::steady_clock::time_point	mDrawnAt;	// the first time
-#endif
-#if IBM && !TOOLKIT_QT
-		static	HWND	AnyHWND(void);		// Used by app - we need to get SOME window to build the FIRST menubar.
-		static	void	EnableMenusWin(void);
 
-		GUI_Window_DND *	mDND;
-		WNDPROC				mBaseProc;
-
-		static LRESULT CALLBACK SubclassFunc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam);
-
-		HWND				mToolTip;
-		int					mTipBounds[4];
-
-#endif
-
-#if TOOLKIT_QT
 	virtual int					CalcHelpTip(int x, int y, int bounds[4], string& msg);
 	virtual int					DataDragEnter(const XDragData& d, int x, int y, int allowed);
 	virtual int					DataDragOver (const XDragData& d, int x, int y, int allowed);
 	virtual void				DataDragLeave(void);
 	virtual int					DataDrop     (const XDragData& d, int x, int y, int allowed);
-#endif
-
-#if APL && !TOOLKIT_QT
-
-	// For OS SX, we get a bunch of call-backs from XWin because we can't run ObjC code directly in GUI_window.cpp.
-	virtual int					CalcHelpTip(int x, int y, int bounds[4], string& msg);
-	virtual	int					AdvancedDragEntered(void * ns_dragging_info);
-	virtual	int					AdvancedDragUpdated(void * ns_dragging_info);
-	virtual	void				AdvancedDragExited(void * ns_dragging_info);
-	virtual	int					AdvancedPerformDrop(void * ns_dragging_info);
-
-	virtual	void				GotCommandHack(int command);
-
-
-#endif
 
 	GUI_GraphState	mState;
 	float			mClearColorRGBA[4];
@@ -196,27 +151,6 @@ private:
 	int				mInDrag;
 	int				mLastDragX;
 	int				mLastDragY;
-#if (IBM || LIN) && !TOOLKIT_QT
-	int				mMouseFocusButton;	// Remembered for a drag-and-drop
-#endif
-#if LIN && !TOOLKIT_QT
-
-	int Client2OGL_X(int x, void* w);
-	int Client2OGL_Y(int y, void* w);
-	int OGL2Client_X(int x, void* w);
-	int OGL2Client_Y(int y, void* w);
-
-	int             mTipBounds[4];
-	bool            mTipIsActive;
-
-	int handle(int e);
-
-	static	GUI_Window *  AnyXWND(void);		// Used by app - we need to get SOME window to build the FIRST menubar.
-
-public:
-	void  SetIcon(const char* path , bool default_icon = false);
-
-#endif
 };
 
 

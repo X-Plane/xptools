@@ -580,38 +580,15 @@ void	XGrindFiles(const vector<string>& files)
 	}
 }
 
-#if TOOLKIT_QT
 void	XGrindInit(const vector<string>& files)
-#elif LIN
-void	XGrindInit(int& argc, char* argv[])
-#else
-void	XGrindInit()
-#endif //if LIN
 {
-#if TOOLKIT_QT
 	vector<string> objs, textures;
 	for (const string& f : files)
 		(HasExtNoCase(f, ".obj") ? objs : textures).push_back(f);
 	XGrindFiles(objs);
 	XObjWin * win = sWindows.empty() ? new XObjWin(NULL) : *sWindows.begin();
 	XGrindFiles(textures);			// they need the OpenGL context of a window
-#else
-	XObjWin * win = new XObjWin(NULL);
-#endif
-#if LIN && !TOOLKIT_QT
-	win->show(argc,argv);
-#endif
-#if LIN || TOOLKIT_QT
 	win->SetGLContext();
-#endif
-#if !APL && !TOOLKIT_QT
-	GLenum err = glewInit();
-	if (err != GLEW_OK)
-		AssertPrintf("Can not init GLEW: '%s'\n", glewGetErrorString(err));
-#endif
-#if !TOOLKIT_QT				// an empty menu bar takes up space in Qt
-	win->GetMenuBar();
-#endif
 
 	win->ForceRefresh();
 

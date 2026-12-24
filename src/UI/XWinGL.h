@@ -25,36 +25,8 @@
 
 #if APL
 	#include <OpenGL/gl.h>
-	#if !TOOLKIT_QT
-	#if __OBJC__
-		#import <AppKit/AppKit.h>
-	#else
-		typedef void NSOpenGLView;
-	#endif
-	#endif
 #elif !defined(QOPENGL_H)		// glew.h can't be used in a file that has Qt's OpenGL header, and this class doesn't need it
 	#include "glew.h"
-#endif
-
-#if LIN && !TOOLKIT_QT
-#include <FL/Fl_Gl_Window.H>
-
-
-class	XWinGL;
-
-class glWidget : public Fl_Gl_Window
-{
-
-public:
-	glWidget(XWinGL* xwin,int w,int h,Fl_Gl_Window* share);
-	virtual ~glWidget(void);
-	void draw();
-
-private:
-	XWinGL*   mXWinGL;
-	GLContext mSharedContext;
-};
-
 #endif
 
 #include "XWin.h"
@@ -70,16 +42,9 @@ public:
 
 			void			SetGLContext(void);
 			void			SwapBuffer(void);
-#if TOOLKIT_QT
 			float			GetPixelScale(void) const;						// Device pixels per window unit
 			void			SetPixelScaleForTest(float s);					// Draw as on a screen with this scale; 0 = the real one
-#else
-			float			GetPixelScale(void) const { return 1.0f; }
-#endif
 
-#if IBM && !TOOLKIT_QT
-			HDC				GetDC(void);
-#endif
 	virtual	void			Resized(int, int);
 
 	// New hooks for you:
@@ -93,26 +58,6 @@ public:
 	virtual void			Activate(int active) { }
 
 private:
-
-#if APL && !TOOLKIT_QT
-		NSOpenGLView *		mContext;
-#endif
-
-#if IBM && !TOOLKIT_QT
-
-		HDC				mDC;
-		HGLRC			mContext;
-
-#endif
-
-#if LIN && !TOOLKIT_QT
-	glWidget*		mGlWidget;
-
-
-public:
-	bool			mGLInited;
-	bool			mCtxValid;
-#endif
 
 };
 

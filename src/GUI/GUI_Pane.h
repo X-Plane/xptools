@@ -189,9 +189,7 @@ public:
 	virtual bool			IsKeyPressedNow(int virtualKey);
 			double			GetTimeNow(void);				// Seconds on a monotonic wall clock; only differences mean anything.
 
-#if TOOLKIT_QT
 	virtual	bool			IsDoubleClickNow(void);			// Only inside MouseDown: this press makes a double-click, says the system.
-#endif
 
 			void			TrapFocus(void);
 	

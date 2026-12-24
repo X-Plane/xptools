@@ -41,11 +41,7 @@
 #include <typeinfo>
 using std::find;
 
-#if TOOLKIT_QT
 #include "XWin.h"
-#elif LIN
-#include <FL/Fl.H>
-#endif
 
 
 
@@ -62,43 +58,7 @@ GUI_KeyFlags GUI_Pane::GetModifiersNow(void)
 {
 	if (sModifiersOverride)
 		return sModifiersOverrideFlags;
-#if TOOLKIT_QT
 	return XWin::LiveModifiers();
-#elif APL
-
-	GUI_KeyFlags	flags = 0;
-
-	if (has_shiftkey())
-		flags |= gui_ShiftFlag;
-	if (has_controlkey())
-		flags |= gui_ControlFlag;
-	if (has_optionkey())
-		flags |= gui_OptionAltFlag;
-	return flags;
-#elif IBM
-	// http://blogs.msdn.com/oldnewthing/archive/2004/11/30/272262.aspx
-	GUI_KeyFlags	flags = 0;
-
-	if (::GetKeyState(VK_SHIFT) & ~1)
-		flags |= gui_ShiftFlag;
-	if (::GetKeyState(VK_CONTROL) & ~1)
-		flags |= gui_ControlFlag;
-	if (::GetKeyState(VK_MENU) & ~1)
-		flags |= gui_OptionAltFlag;
-	return flags;
-#else
-	GUI_KeyFlags	flags = 0;
-	int modstate = Fl::event_state();
-
-	if (modstate & (FL_ALT | FL_META))
-		flags |= gui_OptionAltFlag;
-	if (modstate & FL_SHIFT)
-		flags |= gui_ShiftFlag;
-	if (modstate & FL_CTRL)
-		flags |= gui_ControlFlag;
-
-	return flags;
-#endif
 }
 
 void		GUI_Pane::GetMouseLocNow(int * out_x, int * out_y)
@@ -111,12 +71,10 @@ double		GUI_Pane::GetTimeNow(void)
 	return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-#if TOOLKIT_QT
 bool		GUI_Pane::IsDoubleClickNow(void)
 {
 	return mParent && mParent->IsDoubleClickNow();
 }
-#endif
 
 bool		GUI_Pane::IsKeyPressedNow(int virtualKey)
 {

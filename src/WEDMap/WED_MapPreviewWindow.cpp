@@ -101,10 +101,8 @@ void WED_MapPreviewWindow::FromPrefs(IDocPrefs * prefs)
 	height = prefs->ReadIntPref("map_preview_window/height", height);
 
 	SetBoundsSafe(x_loc, y_loc, x_loc + width, y_loc + height);
-#if TOOLKIT_QT
 	if (prefs->ReadIntPref("map_preview_window/x_loc", INT_MIN, IDocPrefs::pref_type_doc) == INT_MIN)
 		PositionWasNotStored();
-#endif
 
 	int visible = prefs->ReadIntPref("map_preview_window/visible", 0);
 	if (visible)
@@ -117,7 +115,6 @@ void WED_MapPreviewWindow::ToPrefs(IDocPrefs * prefs)
 	XWin::GetWindowLoc(&x_loc, &y_loc);
 	XWin::GetBounds(&width, &height);
 
-#if TOOLKIT_QT
 	int xy[2], zw[2];
 	GetBoundsToStore(xy, zw);
 	x_loc = xy[0];
@@ -125,7 +122,6 @@ void WED_MapPreviewWindow::ToPrefs(IDocPrefs * prefs)
 	width = zw[0];
 	height = zw[1];
 	if (XWin::HasKnownPosition())		// as in WED_DocumentWindow
-#endif
 	{
 		prefs->WriteIntPref("map_preview_window/x_loc", x_loc);
 		prefs->WriteIntPref("map_preview_window/y_loc", y_loc);
