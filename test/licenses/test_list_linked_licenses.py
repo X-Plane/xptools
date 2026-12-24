@@ -1,7 +1,7 @@
 """Tests for scripts/list_linked_licenses.py: python3 -m unittest discover -s test/licenses
 
-The macOS maps follow real ones from Apple's ld. MSVC_REAL is shortened from the maps of WED and XGrinder. GNU_MAP and
-MSVC_MAP were written from the linkers' documented format.
+The macOS maps follow real ones from Apple's ld. MSVC_REAL is shortened from the maps of WED and XGrinder, and
+gnu_ld_2.47.map from that of XGrinder on Linux, with the packages' folders replaced. GNU_MAP and MSVC_MAP were written from the linkers' documented format.
 """
 import contextlib
 import io
@@ -200,6 +200,15 @@ PackageComment: <text>
     License file: ../../3rdparty/freetype/LICENSE.txt
 </text>
 """
+WAYLAND_SPDX = """
+PackageName: QWaylandIntegrationPlugin
+SPDXID: SPDXRef-Wayland
+PackageLicenseConcluded: LGPL-3.0-only
+
+FileName: ./plugins/platforms/libqwayland.a
+SPDXID: SPDXRef-File-Wayland
+Relationship: SPDXRef-Wayland CONTAINS SPDXRef-File-Wayland
+"""
 QT_LICENSE = "LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
 
 
@@ -221,7 +230,7 @@ class Case(unittest.TestCase):
         self.nodes[key] = {"ref": f"{name}/1.0#abc", "name": name, "context": "host", "license": license,
                            "package_folder": str(folder), "package_type": "static-library", "dependencies": {}, **extra}
         if direct:
-            self.nodes["0"]["dependencies"][key] = {}
+            self.nodes["0"]["dependencies"][key] = {"direct": True}
         return key
 
     def unix_packages(self, zlib_license="Zlib", gui_license=QT_LICENSE):
@@ -334,12 +343,17 @@ class AppleTests(Case):
         self.package("httplib", "MIT", package_type="header-library")
         json_key = self.package("json", "MIT", direct=False, package_type="header-library")
         other_key = self.package("other", "MIT", direct=False, package_type="header-library")
-        self.nodes["1"]["dependencies"][json_key] = {}
-        self.nodes["2"]["dependencies"][other_key] = {}
+        deep_key = self.package("deep", "MIT", direct=False, package_type="header-library")
+        self.nodes["1"]["dependencies"][json_key] = {"direct": True}
+        self.nodes["2"]["dependencies"][other_key] = {"direct": True}
+        self.nodes[json_key]["dependencies"][deep_key] = {"direct": True}
+        for key in (json_key, other_key, deep_key):         # Conan also lists what is only needed indirectly
+            self.nodes["0"]["dependencies"][key] = {"direct": False}
         status, out, _ = self.run_on(APPLE_MAP)
         self.assertEqual(status, 0)
         self.assertRegex(out, r"httplib/1\.0 .*header-only")
         self.assertRegex(out, r"json/1\.0 .*header-only")
+        self.assertRegex(out, r"deep/1\.0 .*header-only")
         self.assertNotRegex(out, r"other/1\.0 .*header-only")
 
     def test_missing_sbom_fails(self):
@@ -370,6 +384,32 @@ class GnuTests(Case):
         self.assertIn("Scrt1.o", out)
         self.assertIn("libX11.so", out)
         self.assertIn("libc.so.6", out)
+
+    def real_map(self):
+        self.package("zlib", "Zlib", ["lib/libz.a"])
+        self.package("glib", "LGPL-2.1-or-later", ["lib/libglib-2.0.a"])
+        self.package("openssl", "Apache-2.0", ["lib/libcrypto.a"])
+        self.package("qt", "LGPL-3.0-only", ["lib/libQt6Gui.a", "plugins/platforms/libqwayland.a"])
+        self.sbom("libQt6Core.a", "libQt6Gui.a", QT_LICENSE)
+        with open(self.root / "qt/sbom/qtbase.spdx", "a") as f:
+            f.write(WAYLAND_SPDX)
+        return (Path(__file__).parent / "gnu_ld_2.47.map").read_text(encoding="utf-8")
+
+    def test_real_map(self):
+        status, out, err = self.run_on(self.real_map())
+        self.assertEqual((status, err), (0, ""))
+        self.assertRegex(out, r"zlib/1\.0 .*1 objects from libz\.a")
+        self.assertRegex(out, r"openssl/1\.0 .*1 objects from libcrypto\.a")
+        self.assertRegex(out, r"qt/1\.0 .*3 objects from libQt6Gui\.a, libqwayland\.a, qrc_qpdf_init\.cpp\.o")
+        self.assertRegex(out, r"(?s)In the graph, but nothing of it in the map:.*glib/1\.0")
+
+    def test_real_map_with_a_broken_line_fails(self):
+        text = self.real_map()
+        file = "{root}/zlib/lib/libz.a(adler32.c.o)"
+        row = " .text          0x0000000002494910      0x8d6 " + file
+        self.assertIn(row, text)
+        for broken in (" " * 16 + row[16:], "\t" + row, file):
+            self.assert_fails(text.replace(row, broken), "is not understood")
 
     def test_long_section_name_is_counted(self):
         parsed = lll.parse_map(GNU_MAP.replace("{root}", "/x").encode())
