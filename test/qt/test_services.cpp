@@ -162,7 +162,12 @@ int		ServicesChild(const string& mode)
 		// entering counts as one, so be under it, wherever it is. Then hide: we may not take the focus from another program, so the
 		// test gets it back that way.
 		const bool wayland = QGuiApplication::platformName().startsWith("wayland");
-		if (wayland) { w.mImpl->hide(); w.mImpl->showFullScreen(); }	// KWin looks for the window under the pointer when one is shown, not when it grows
+		if (wayland)
+		{
+			w.mImpl->hide();			// KWin looks for the window under the pointer when one is shown, not when it grows
+			(void) QTest::qWaitFor([&] { return !w.Window()->isActive() && !w.mImpl->underMouse(); }, 3000);	// Qt still has the old state
+			w.mImpl->showFullScreen();
+		}
 		(void) QTest::qWaitFor([&] { return w.Window()->isActive() && (!wayland || w.mImpl->underMouse()); }, 5000);
 		if (!SetClipboard()) result = "SetData failed";
 		if (wayland)

@@ -6,7 +6,7 @@ code. Not applied: Stefan decides.
 ```diff
 @@ ## Build
  - CI (`.github/workflows/build_wed.yml`) builds Release on windows-2022, macos-15, and ubuntu-22.04 — a change must compile on all three.
-+- `.github/workflows/build_qt.yml` builds both toolkits on the same systems and runs the Qt tests. A change to shared code must compile with both.
++- `.github/workflows/build_qt.yml` builds both toolkits on the same systems and runs the Qt tests. A change to shared code must compile with both. It runs only for pushes to `poc/qt` and by hand, and its macOS job doesn't run `WEDQtTest`.
 @@
 -There is no unit-test target. `test/` holds fixture files (DSF, images, TIFFs) for manual
 -round-trip checks.

@@ -88,3 +88,4 @@
 2026-12-24 | update | Qt topics in the index; gui-framework.md: the Qt version covers the whole platform layer, no dialog is shown while quitting, pixel alignment set in every frame; double-click limit of native Mac builds → wed-mcp.md too
 2026-12-24 | fix | `WED_DrapedOrthophoto` is the one `PropEditCallback` override without `StateChanged` → wed-entities.md
 2026-12-24 | fix | Qt: a hierarchy drag into another document of the same WED moved objects selected there → gui-framework.md
+2026-12-24 | update | KWin 5.24 silently drops a copy without the focus; Qt reports a hidden window as active for some ms → gui-framework.md
