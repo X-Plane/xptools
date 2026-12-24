@@ -4,7 +4,7 @@ WED, ObjView and XGrinder on Qt 6.12.1, on Wayland and X11. One row per check is
 in `task-14-clean-systems.md`.
 
 **Result:** the automatic tests, parity and panning pass on both. One check of the gate fails, and others are unverified, so by the
-rule in `verification.md` **the native code may not be deleted yet**:
+rule in `verification.md` the native code could not be deleted yet when this was written. It has been removed since: `decisions.md`, 23.
 
 | | Wayland | X11 |
 |---|---|---|

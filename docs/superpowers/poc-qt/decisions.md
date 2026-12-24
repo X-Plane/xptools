@@ -334,3 +334,21 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
 - **Different from other alerts:** it looks like an alert of the system, has no parent window, and WED's windows stand still until OK.
 - **Not taken:** showing the alert after the frame. A failed assert would end WED before that.
 - **Reverse:** `ShowSystemAlert` and the two `drawing` conditions in `PlatformUtils.qt.cpp`.
+
+## 23. The native code is removed although some checks are open (2026-12-24, gaps accepted by Stefan, recorded by the coordinator)
+
+- **Question:** the rule in `verification.md` wants every check of mouse, popups, drags, keyboard, close, quit and save to pass on every platform first. Some
+  need a person, another machine or a logout.
+- **Choice:** remove it, in d6d6eb5c1. The last version with both toolkits is the tag `qt-last-dual-toolkit` (37ed32074).
+- **Accepted by Stefan on 2026-12-24**, the open gaps that he was told about:
+  - logout with unsaved documents
+  - "Close all windows" on the taskbar
+  - other keyboard layouts
+  - Escape during a drag on X11
+  - the wheel on X11, a fault in Qt
+  - the feel of the trackpad
+- The coordinator judged the remaining condition of the rule met.
+- **Not covered by this acceptance:** the keys that were never sent as real input on the Mac: Shift+Cmd+Q, Shift+Cmd+/ and Ctrl+arrow. They are still
+  unverified, and their rows in `verification.md` say so.
+- **Reverse:** `git revert -m 2 d6d6eb5c1`, or start a branch at the tag. At 5be78c750 the revert conflicts only in
+  `Building.md` and `docs/knowledge/log.md` (tried without committing). Then build and test all three systems with both toolkits again.
