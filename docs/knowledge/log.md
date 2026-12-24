@@ -74,5 +74,7 @@
 2026-12-24 | fix | Qt programs on Windows lost unwritten output at exit: UIAutomationCore is delay-loaded → gui-framework.md
 2026-12-24 | fix | OBJVIEW=1 for ObjView: textures on non-ASCII paths on Windows → utils-platform-and-files.md; punch list: XGrinder and CreateProcessA
 2026-12-24 | update | gui-framework.md: which Wayland protocol Qt uses for the clipboard
+2026-12-24 | update | gui-framework.md: Qt menus: refused arrow keys only for the 3D preview, clicks outside a popup on Linux, no popups on Wayland without real input, no global menu bar
 2026-12-24 | update | WED runs with Qt: start-up, exit code of a crash on Linux → wed-core-services.md; what Closed() must do → gui-framework.md; safe point → wed-mcp.md; stored window position → wed-ui-panes.md
+2026-12-24 | update | gui-framework.md: dropped files need a sender that offers a copy; who hears TargetMoveAction
 2026-12-24 | update | gui-framework.md: Qt on the Mac: replacing a menu bar, no "Emoji & Symbols" and dictation items

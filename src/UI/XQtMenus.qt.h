@@ -18,8 +18,8 @@ struct XQtMenuHandler {
 	std::function<bool(int cmd, string& ioName, int& ioCheck)>	query;
 	// Only ever called right after query allowed it
 	std::function<void(int cmd)>								picked;
-	// The shortcut of a command that is not allowed does nothing, but arrow keys come here, as for KeyPressed: the 3D
-	// preview moves slowly with Control and an arrow. Never for a pick with the mouse.
+	// The shortcut of a command that is not allowed does nothing, but arrow keys come here, as for KeyPressed, and the owner
+	// decides: the 3D preview moves slowly with Control and an arrow. Never for a pick with the mouse.
 	std::function<void(const XKey& key)>						refused_arrow;
 };
 

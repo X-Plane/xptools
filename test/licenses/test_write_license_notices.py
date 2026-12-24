@@ -39,12 +39,29 @@ class NoticeTests(unittest.TestCase):
                 wln.read_text(path)
 
     def test_texts_of_vendored_code_start_and_end_where_they_should(self):
-        self.assertEqual(set(wln.VENDORED_TEXTS) | wln.WITHOUT_TEXT | {"GLEW (copy in this repository)"},
+        self.assertEqual(set(wln.VENDORED_TEXTS) | set(wln.WITHOUT_TEXT) | {"GLEW (copy in this repository)"},
                          set(wln.lll.VENDORED.values()))
         for title in wln.VENDORED_TEXTS:
             body = wln.vendored_entry(title).body
             self.assertRegex(body, rb"(?i)copyright|public domain", title)
             self.assertNotIn(b"#include", body, title)
+
+    def test_code_without_text_is_named(self):
+        for linker, files in (("Apple ld", {"/a/libclang_rt.osx.a"}), ("GNU ld", {"/a/crti.o", "/b/crt1.o"})):
+            e = wln.runtime_entry(linker, files)
+            for f in files:
+                self.assertIn(Path(f).name.encode(), e.body)
+            self.assertIn(b"no licence text was found", e.body)
+        e = wln.vendored_entry("b64.c")
+        self.assertIn(b"no licence text was found", e.body)
+        self.assertIn("src/Network/b64.c", e.sources)
+        self.assertIn("no terms", wln.vendored_entry("NVIDIA matrix routines").license)
+
+    def test_qt_notice_is_at_the_top(self):
+        data = wln.to_bytes({"Qt 6.12.1": entry("Qt 6.12.1", platforms=["Linux"])})
+        top = data[:data.index(wln.LINE)]
+        self.assertIn(b"Qt 6.12.1 under the LGPL version 3", top.replace(b"\n", b" "))
+        self.assertIn(b"https://download.qt.io/archive/qt/6.12/6.12.1/single/", top)
 
     def test_microsoft_libraries_are_named(self):
         body = wln.microsoft_entry({"MSVCRT", "msvcrt", "uuid"}, {"vcruntime:VCRUNTIME140.dll", "kernel32:KERNEL32.dll"}).body

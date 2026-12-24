@@ -160,9 +160,26 @@ static QKeySequence	Key(int key, int flags)
 
 static QString	Shortcut(int key, int flags) { return Key(key, flags).toString(QKeySequence::PortableText); }
 
+// On Wayland Qt opens no popup before the program has had real input, and what QTest sends doesn't count.
+static bool	CanOpenPopups(void)
+{
+#if LIN
+	const auto * wayland = qApp->nativeInterface<QNativeInterface::QWaylandApplication>();
+	if (!wayland || wayland->lastInputSeat()) return true;
+	QWidget under_the_mouse;
+	under_the_mouse.showMaximized();
+	return QTest::qWaitFor([&] { return wayland->lastInputSeat() != nullptr; });
+#else
+	return true;
+#endif
+}
+#define NEED_POPUPS() QVERIFY2(CanOpenPopups(), "no real input device in this session; popups can't open (see fake_pointer.c)")
+
 class MenuTests : public QObject {
 	Q_OBJECT
 private slots:
+
+	void initTestCase() { NEED_POPUPS(); }
 
 	void cleanup() { QVERIFY(!XWin::IsBusy()); }
 
@@ -824,6 +841,7 @@ public:
 
 	QStringList				log;
 	std::set<int>			refused;
+	bool					wants_arrows = false;
 	std::function<void()>	on_down, on_query, on_picked;
 
 	static void	Call(std::function<void()> f)		{ if (f) f(); }		// a copy: f may delete this
@@ -850,6 +868,7 @@ public:
 		return allowed;
 	}
 	void	MenuPicked(int cmd) override			{ log << QString("pick %1").arg(cmd); Call(on_picked); }
+	bool	WantsRefusedArrows(void) override		{ return wants_arrows; }
 
 	QList<QSize>	sizes;
 
@@ -858,10 +877,16 @@ public:
 	QSize		Content(void)	{ return mImpl->content->size(); }
 	QPoint		At(int x, int y)	{ return mImpl->content->mapTo(mImpl, QPoint(x, y)); }		// in the window
 
+	// Qt gives shortcuts to QApplication::activeWindow(). That follows the focus a little later, so ask for both: when a popup has
+	// closed, no window has the focus for a moment, but the old one is still the active one.
+	bool	WaitActive(void)
+	{
+		return QTest::qWaitFor([this] { return QGuiApplication::focusWindow() == Window() && QApplication::activeWindow() == mImpl; });
+	}
 	bool	Open(void)
 	{
 		Window()->raise();				// on the Mac only this activates the program
-		if (!QTest::qWaitForWindowActive(Window()) || !QTest::qWaitFor([this] { return !sizes.empty(); })) return false;
+		if (!WaitActive() || !QTest::qWaitFor([this] { return !sizes.empty(); })) return false;
 		QTest::mouseMove(Window(), At(100, 100));
 		QTest::qWait(50);
 		log.clear();
@@ -936,6 +961,7 @@ private slots:
 
 	void initTestCase()
 	{
+		NEED_POPUPS();
 		// A popup that nobody closes would hang the whole program
 		connect(&mWatchdog, &QTimer::timeout, []
 		{
@@ -984,8 +1010,41 @@ private slots:
 		w.refused = { cmd_New, cmd_Up };
 		w.Type(Key('N', gui_ControlFlag));
 		QCOMPARE(w.TakeLog(), QString(""));
-		w.Type(Key(GUI_KEY_UP, gui_ControlFlag));			// refused, so the 3D preview gets it as a key
-		QCOMPARE(w.TakeLog(), QString("key %1").arg(GUI_KEY_UP));
+		w.Type(Key(GUI_KEY_UP, gui_ControlFlag));
+		QCOMPARE(w.TakeLog(), QString(""));
+	}
+
+	void refusedArrows_data()
+	{
+		QTest::addColumn<bool>("visible");
+		QTest::addColumn<bool>("wanted");
+		for (int n = 0; n < 4; ++n)
+			QTest::addRow("%s, %s", n & 1 ? "bar" : "no bar", n & 2 ? "wanted" : "not wanted") << bool(n & 1) << bool(n & 2);
+	}
+	void refusedArrows()						// the 3D preview wants them, a table would change its selection
+	{
+		QFETCH(bool, visible);
+		QFETCH(bool, wanted);
+		const QString key = QString("key %1").arg(GUI_KEY_UP);
+		Models m;
+		MenuWin w;
+		w.SetMenuBarModel(m.Bar(), visible);
+		w.refused = { cmd_Up };
+		w.wants_arrows = wanted;
+		QVERIFY(w.Open());
+		QTest::keyPress(w.Window(), Qt::Key_Up, Qt::ControlModifier);
+		QCOMPARE(w.TakeLog(), wanted ? key : QString(""));
+		QVERIFY(XWin::IsKeyDown(GUI_VK_UP));
+		QTest::keyRelease(w.Window(), Qt::Key_Up, Qt::ControlModifier);
+		QCOMPARE(w.TakeLog(), QString(""));
+		QVERIFY(!XWin::IsKeyDown(GUI_VK_UP));
+		w.Type(Key(GUI_KEY_UP, 0));
+		QCOMPARE(w.TakeLog(), key);
+		w.Type(Key(GUI_KEY_LEFT, gui_ControlFlag));			// no shortcut
+		QCOMPARE(w.TakeLog(), QString("key %1").arg(GUI_KEY_LEFT));
+		w.refused.clear();
+		w.Type(Key(GUI_KEY_UP, gui_ControlFlag));
+		QCOMPARE(w.TakeLog(), Pick(cmd_Up));
 	}
 
 	void contentKeepsItsSize_data()
@@ -1051,7 +1110,7 @@ private slots:
 		QFETCH(bool, visible);
 		QFETCH(bool, in_query);
 		Models m;
-		MenuWin * w = new MenuWin;
+		auto w = std::make_unique<MenuWin>();
 		w->SetMenuBarModel(m.Bar(), visible);
 		QVERIFY(w->Open());
 		QPointer<XWinQtImpl> im = w->mImpl;
@@ -1059,7 +1118,7 @@ private slots:
 		(in_query ? w->on_query : w->on_picked) = [&]
 		{
 			++calls;
-			delete w;
+			w.reset();
 			QTest::qWait(20);								// a nested loop that carries out deleteLater()
 			QVERIFY(im);
 		};
@@ -1303,16 +1362,21 @@ private slots:
 			for (const char * loop : { "popup", "drag click" })
 				for (const char * end : { "Escape", "normal", "window hidden" })
 					QTest::addRow("%s, %s, %s", loop, end, visible ? "bar" : "no bar") << loop << end << visible;
+		for (const char * end : { "Escape", "normal" })
+			QTest::addRow("drag, %s", end) << "drag" << end << true;
 	}
 	void noCommandsInNestedLoops()
 	{
 		QFETCH(QString, loop);
 		QFETCH(QString, end);
 		QFETCH(bool, visible);
+		if (loop == "drag" && QGuiApplication::platformName() != "xcb")
+			QSKIP("NOT TESTED: only on X11 can a test start a drag");
 		Models m;
 		MenuWin w;
 		w.SetMenuBarModel(m.Bar(), visible);
 		w.refused = { cmd_Up };
+		w.wants_arrows = true;
 		QVERIFY(w.Open());
 		const QKeySequence shortcut = Key('N', gui_ControlFlag);
 		const QList<QAction *> actions = visible ? w.mImpl->menuBar()->actions()[0]->menu()->actions() : w.mImpl->actions();
@@ -1363,6 +1427,16 @@ private slots:
 				});
 				result = Popup(w);
 			}
+			else if (loop == "drag")
+			{
+				Later([&]
+				{
+					commands();
+					if (end == "Escape")		QTest::keyClick(w.Window(), Qt::Key_Escape);
+					else						w.Release();
+				}, 100);
+				result = w.StartDrag({ { "text/plain", { 'x' } } }, gui_Drag_Copy);
+			}
 			else
 			{
 				Later([&]
@@ -1380,15 +1454,16 @@ private slots:
 		w.Press();
 		QVERIFY(ran);
 		QCOMPARE(log, QStringList("down"));
-		QCOMPARE(result, loop == "drag click" ? 0 : end == "normal" ? 2 : -1);		// a pick in the popup itself does arrive
+		QCOMPARE(result, loop != "popup" ? 0 : end == "normal" ? 2 : -1);		// a pick in the popup itself does arrive
 		QCOMPARE(w.log, (QStringList{ "down", "loop ended", "up" }));
 
 		QTestPrivate::qtestMouseButtons = Qt::NoButton;
 		if (!w.GetVisible())
 		{
+			QTRY_VERIFY(!w.Window()->isActive());			// the system takes the focus away a little later
 			w.SetVisible(true);
-			QVERIFY(QTest::qWaitForWindowActive(w.Window()));
 		}
+		QVERIFY(w.WaitActive());
 		w.log.clear();
 		w.Type(shortcut);
 		QCOMPARE(w.TakeLog(), Pick(cmd_New));
@@ -1489,14 +1564,14 @@ private slots:
 
 	void deleteXWinInPopup()
 	{
-		MenuWin * w = new MenuWin;
+		auto w = std::make_unique<MenuWin>();
 		QVERIFY(w->Open());
 		QPointer<XWinQtImpl> im = w->mImpl;
 		int result = -2;
 		bool alive = false;
 		w->on_down = [&]
 		{
-			InPopup([&](QMenu *) { delete w; });
+			InPopup([&](QMenu *) { w.reset(); });
 			result = Popup(*w);
 			QTest::qWait(20);
 			alive = im;

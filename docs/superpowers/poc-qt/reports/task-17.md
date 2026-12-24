@@ -8,23 +8,23 @@ say otherwise; [Windows](#windows) and [Linux](#linux) have their own.
 Nothing here was decided. The facts are below each question.
 
 1. **Is linking Qt statically fine under the LGPL the way we do it?** The spec reads section 4d0 as: users can relink because WED's source and
-   lockfile are public, and says Laminar should confirm that. The About box and READMEs say, as the plan asks, that this can be done. Other ways: also offer the object files, link Qt dynamically, or buy a
+   lockfile are public, and says Laminar should confirm that. The About box, `README.md` and the notices file say, as the plan asks, that this can be done. Other ways: also offer the object files, link Qt dynamically, or buy a
    commercial licence. Nobody has yet tried to build WED with a modified Qt.
-2. **Where do we offer Qt's source, and for how long?** The About box and READMEs point to Qt's own server. The CI artifact can only be
+2. **Where do we offer Qt's source, and for how long?** The About box, `README.md` and the notices file point to Qt's own server. The CI artifact can only be
    downloaded with a GitHub login and expires after 90 days. A release might need a copy of our own. The recipe also applies one small patch (a build fix, `6.12.1-entrypoint-sync-headers.patch`),
-   which Qt's server doesn't have in that archive: the READMEs name the script that fetches both, the About box doesn't.
+   which Qt's server doesn't have in that archive: `README.md` and the notices file name the script that fetches both, the About box doesn't.
 3. **What does WED's MIT licence mean for the combined program,** which also contains Qt (LGPL) and the other licences in the list? The notices
    say only that WED's own source is under MIT/X11.
 4. **Which licence do we choose where there is a choice?** Nothing was chosen; the file has the texts as supplied.
    - FreeType, and the rasterizer from it inside Qt: FTL or GPL 2. Conan's recipe says only FTL.
-   - A recipe that lists several licences, some of them GPL, passes the script with a remark (now xz), because it isn't GPL-only. Should
-     that fail instead?
+   - A recipe that lists several licences, some of them GPL, now makes the script fail, unless the package was looked at and is
+     named in it. Only xz 5.8.5 is (question 6). Is that reading of xz right?
    - BLAKE2 in Qt: CC0 or Apache 2.0.
    - Qt: the recipe says LGPL 3; Qt's own list says commercial, LGPL 3, GPL 2 or GPL 3.
 5. **What do we do about code without a licence text?**
-   - `src/Network/b64.c`: no author and no licence. Not in the notices file.
+   - `src/Network/b64.c`: no author and no licence. The notices file says that no licence text was found.
    - `src/Utils/MatrixUtils.cpp`: "Copyright NVIDIA Corporation, 2000" and no terms. The file has only that line.
-   - `libclang_rt.osx.a`, two objects of Apple's compiler runtime: no text comes with it. Not in the file.
+   - `libclang_rt.osx.a`, two objects of Apple's compiler runtime: no text comes with it. The notices file says so.
    The first two are in native WED as well.
 6. **Which is right where recipe and text disagree?** The text was copied; the "as declared" line has the recipe's word.
    - xz: the recipe lists Unlicense, LGPL and GPL; its `COPYING` says that liblzma, the only part linked, is under 0BSD. The text of 0BSD
@@ -48,7 +48,7 @@ Nothing here was decided. The facts are below each question.
 
 11. **Linux: what do we do about the compiler's and glibc's start-up code inside the programs?** `crtbegin.o` and `crtend.o` are from GCC;
    `crt1.o`, `crti.o`, `crtn.o` and two objects of `libc_nonshared.a` are from glibc. Fedora declares both packages under long lists with GPL and LGPL,
-   some with exceptions for compiled programs; which part applies to these files was not looked up. They are not in the notices file. The
+   some with exceptions for compiled programs; which part applies to these files was not looked up. The notices file names them and says that no licence text was found. The
    script names them without checking a licence, so they don't make it fail.
 12. **Linux: are these recipes' words right?** All texts were copied.
    - fontconfig: the recipe says MIT. The text has several parts; the main one is worded like HPND, and one is in the words of MIT.
@@ -56,17 +56,22 @@ Nothing here was decided. The facts are below each question.
    - ICU: the recipe says Unicode-3.0. The text also has those of other parts, among them the GPL with an exception for `aclocal.m4`
      and `config.guess`, two files of ICU's build system.
    - GLEW: as in question 10.
+13. **Does the About box have to show more, under section 4c of the LGPL?** That section is about a program that "displays copyright notices during
+   execution": it asks for the library's copyright notice among them, and a reference to the copies of the GPL and LGPL. WED's About box shows
+   Laminar's copyright. For Qt it shows the version, "under the LGPL version 3" and where the source is, but no copyright notice of Qt and not where
+   the licence texts are (`LICENSES-ThirdParty.txt`). Other ways: add both to the box; open the file from the box or the Help menu; leave it. ObjView
+   and XGrinder were not looked at for this.
 
 ## What was done
 
 - **Step 1, done.** `scripts/list_linked_licenses.py`, tests first. The Qt targets write `<target>.map` into the build folder, with the
   linker option for each platform (`cmake/Qt.cmake`, which native builds don't read). Exit 1: something linked is only under the GPL, or
-  its licence is unknown. Exit 2: a line it doesn't understand, or a linked file that belongs to nothing it knows; it lists those.
+  its licence is unknown, or its recipe lists the GPL among others and nobody reviewed it. Exit 2: a line it doesn't understand, or a linked file that belongs to nothing it knows; it lists those.
 - **Step 2, macOS only.** `scripts/write_license_notices.py` writes `src/WEDResources/LICENSES-ThirdParty.txt`. Each platform replaces only
   its own entries, and the file says at the top which platforms it covers.
 - **Not in the plan's file list:** `write_license_notices.py`, `test/licenses/`, `.github/scripts/fetch_qt_source.sh`, `cmake/Qt.cmake` (the maps) and
   `__pycache__/` in `.gitignore`. The graph has to come from `conan install`, because `conan graph info` gives no package folders.
-- **Step 3, done.** About box and both READMEs. The FLTK line was already only in native Linux builds. A native WED has no Qt text.
+- **Step 3, done.** About box, `README.md` and the top of the notices file (the release notes `README.WorldEditor` also go into native packages, so they are as before). The FLTK line was already only in native Linux builds. A native WED has no Qt text.
 - **Step 4, done.** A job of its own, `qt-source`, runs `.github/scripts/fetch_qt_source.sh`: archive, patch and recipe
   of the revision in `conan/qt.lock`. The archive is checked against the recipe's SHA-256, the rest against the recipe's manifest. It worked
   on the Mac and in CI (run 51478806332: artifact of 444 MB, kept until 2027-03-24). The macOS artifacts now include the notices file.
@@ -136,7 +141,7 @@ Visual Studio 2026 with the 14.44 tools, Windows SDK 10.0.26100, Release, with t
 
 - **Linked on Windows but not on macOS:** GLEW 2.2.0, and in Qt the D3D12 Memory Allocator and the Wintab API. These three are new in the notices file, with their texts,
   and so is an entry without a text for Microsoft's libraries. 58 entries are shared with macOS; the texts are the same. The other three
-  (Cocoa plugin, forkfd, `QEventDispatcher` on macOS) are not listed for Windows. `b64.c` is linked and still not in the file (question 5).
+  (Cocoa plugin, forkfd, `QEventDispatcher` on macOS) are not listed for Windows. `b64.c` is linked and named without a text (question 5).
 - **Microsoft, static:** `msvcrt` (start-up code), `msvcprt`, `vcruntime`, `delayimp`, `dxguid`, `uuid`, and only in WED `volatileaccessu`.
   **Dynamic:** `msvcp140`, `msvcp140_1`, `msvcp140_2`, `vcruntime140`, `vcruntime140_1`, the Universal C Runtime and DLLs of Windows. No other DLL is needed.
 - **glib, libiconv, libgettext and shapelib (LGPL) are not linked.** They are in the graph.
@@ -151,7 +156,7 @@ Visual Studio 2026 with the 14.44 tools, Windows SDK 10.0.26100, Release, with t
      read name no other copyright holder than those in the list. 28 sources have no notice at all: besides `b64.c` they are the new Qt files and
      16 others such as `CSVParser.cpp` and `CmdLine.cpp`. Where those came from was not traced.
 - **Texts:** a script that shares no code with the generator compared 61 entries with 99 texts: all equal byte for byte except for line ends.
-- **CI:** the Windows Qt download now has the notices file, copied into `results/` in "Write a note for whoever downloads the tools". The
+- **CI:** the Windows Qt download now has the notices file, copied into `results/` (since fix round 1 in "Show the probe results", for all systems). The
   path list of "Upload the results" would have put it into the native, macOS and Linux downloads too.
 - **Unverified:** the maps are from this machine. CI links with Visual Studio 2022 and maybe another SDK, so its list of Microsoft's libraries can
   differ; CI doesn't run the scripts. Native WED was not rebuilt: nothing that it is built from changed.
@@ -226,14 +231,47 @@ Ran 43 tests   OK
 ### Unverified
 
 - The maps are from this machine. CI builds on Ubuntu 22.04 with GCC 11, where the files of GCC and glibc can differ; CI doesn't run the scripts.
-- The Linux Qt download of CI does not have the notices file: the step that copies it does so only for Windows.
 - The About box was not looked at on Wayland.
+
+## Fix round 1
+
+After a review, on Linux, for all three platforms. The numbers are those of the review's list.
+
+1. **Licence names:** only four `LicenseRef-` names are known now, those of Qt that were looked at. Any other is unknown: exit 1.
+2. **GNU maps:** a row without its file name stops the script, and so does a library member that the map says was included but that has no section.
+   If Qt is linked and no third-party parts of it were found, it stops too.
+3. **Minor ones:** compiler runtime files count only from `/lib`, `/usr/lib` or Apple's developer folders; code under `SDK/` needs an entry; a recipe's list with a
+   GPL-only licence in it is exit 1 unless the package is in `REVIEWED_LISTS`.
+4. **Qt's address** is now the one under `archive/qt`, which exists and has the file.
+5. **`README.WorldEditor`** is as before Task 17. The Qt paragraph is at the top of the notices file; `README.md` keeps its own.
+6. **Named without a text:** `b64.c`, Apple's compiler runtime, the start-up files of GCC and glibc. The entry for `MatrixUtils.cpp` says that the text has no terms.
+7. **`bundle.sh`** stops before packing if a program has Qt inside and `WED_TOOLKIT` isn't `qt`. It looks for the text `QT_QPA_PLATFORM` in the programs.
+8. **CI:** all Qt jobs put the notices file into `results/`, which "Upload the results" takes. The same step runs the script tests.
+9. **Question 13** is new.
+
+**Tests:** 9 new ones and 2 extended ones, written first: `Ran 52 tests  FAILED (failures=10, errors=1)`, now `Ran 52 tests  OK`.
+
+**Checks**
+- The three real Linux maps: exit 0, with the same packages as before. Two small maps of ld 2.38 are read as well.
+- The reviewer's changed maps and graphs again: those that this round is about now give 1 or 2. Not changed, and still 0:
+  - a quarter of the lines gone from the middle: every library member still has other rows, so the list is the same;
+  - a header-only package whose recipe doesn't say so (tried with cpp-httplib): it is missing from the list, and only shows under "In the graph, but nothing of it in the map";
+  - a shared library from a Conan package: on Linux it is only listed, as the Wayland ones are on purpose.
+- Notices: none of the 86 entries is gone, and only that of `MatrixUtils.cpp` changed. 3 are new. The 81 Linux entries with a text were compared with their sources again.
+- `bundle.sh` with a stand-in for `scp`, real native and Qt programs from Linux, also inside made-up `.app` folders: Qt without the variable gives exit 1, no
+  archive and no upload; native packages have no notices file.
+
+**Unverified**
+- The new entries for macOS and Windows (`b64.c`, Apple's runtime) come from what this report says is linked there, not from their maps. The Mac and Windows should run
+  both scripts again, with `--check` for the notices. The folders for Apple's runtime are from the usual place of Xcode, not from a real map.
+- That Mac and Windows programs contain the text `QT_QPA_PLATFORM` as it is: only tried with Linux programs.
+- The changed CI step has not run yet.
 
 ## Left out
 
-- `scripts/bundle.sh` packs the notices file only with `WED_TOOLKIT=qt` in the environment (see [Linux](#linux)). **Whoever makes the first Qt release must set it.**
-- `Building.md` doesn't explain how to build with a modified Qt, and still says that WED doesn't link with Qt.
-- The About box doesn't mention the notices file, because not every download has it yet.
+- `scripts/bundle.sh` packs the notices file only with `WED_TOOLKIT=qt` in the environment (see [Linux](#linux)). Without it, it refuses a program with Qt inside.
+- `Building.md` doesn't explain how to build with a modified Qt yet; the Windows machine tries that and writes the steps.
+- The About box doesn't mention the notices file, see question 13.
 
 ## Proposed entry for `decisions.md`
 
@@ -243,14 +281,14 @@ Ran 43 tests   OK
 - **Reverse:** `list_qt_parts` in `scripts/list_linked_licenses.py`.
 
 **Microsoft's static libraries have an entry without a licence text.**
-- **Options:** leave them out, as for macOS' `libclang_rt.osx.a`; name them without a text; copy a text of Microsoft's.
+- **Options:** leave them out; name them without a text; copy a text of Microsoft's.
 - **Reason:** the file should name what is linked, and which text applies is question 9.
 - **Reverse:** `microsoft_entry` in `scripts/write_license_notices.py`, then run it again for Windows.
 
-**The Windows download gets the notices file through `results/`.**
-- **Options:** the path list of "Upload the results", which all six jobs share; a copy into `results/` on Windows only.
-- **Reason:** the other downloads stay as they are.
-- **Reverse:** one line in "Write a note for whoever downloads the tools" in `build_qt.yml`.
+**The Qt downloads get the notices file through `results/`.**
+- **Options:** the path list of "Upload the results", which all six jobs share; a copy into `results/` in the Qt jobs.
+- **Reason:** the native downloads stay as they are.
+- **Reverse:** one line in "Show the probe results" in `build_qt.yml`.
 
 **`bundle.sh` learns from `WED_TOOLKIT` that a build uses Qt.**
 - **Options:** the variable that `cmake.sh` already uses; a new argument; looking into the program.
