@@ -130,6 +130,13 @@ int		XWinGLExitTest(const string& when)
 	return widget ? 3 : 0;
 }
 
+static QColor	PixelAt(QPoint p)
+{
+	unsigned char c[4] = { };
+	glReadPixels(p.x(), p.y(), 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, c);
+	return QColor(c[0], c[1], c[2], c[3]);
+}
+
 class XWinGLTests : public QObject {
 	Q_OBJECT
 
@@ -371,17 +378,8 @@ private Q_SLOTS:
 	{
 		GLWin w;
 		QVERIFY(w.Open());
-		GLboolean mask[4] = { }, scissor = false;
-		int frames = 0;
 		w.on_draw = [&]
 		{
-			if (frames++)					// what the frame before has left
-			{
-				glGetBooleanv(GL_COLOR_WRITEMASK, mask);
-				scissor = glIsEnabled(GL_SCISSOR_TEST);
-			}
-			glDisable(GL_SCISSOR_TEST);
-			glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 			glClearColor(0.2f, 0.4f, 0.6f, 0);
 			glClear(GL_COLOR_BUFFER_BIT);
 			glColorMask(GL_TRUE, GL_FALSE, GL_TRUE, GL_FALSE);
@@ -389,21 +387,34 @@ private Q_SLOTS:
 			glScissor(10, 10, 20, 20);
 			glClearColor(0.5f, 0.25f, 0.75f, 0);
 		};
-		QVERIFY(w.Redraw());
+		// Not a real frame: Qt doesn't promise to keep the state between frames, and on Windows it doesn't.
+		struct Access : QOpenGLWidget { static void Paint(QOpenGLWidget * w) { (w->*&Access::paintGL)(); } };
 		w.SetGLContext();
-		for (QPoint p : { QPoint(5, 5), QPoint(20, 20), QPoint(300, 200) })
-		{
-			unsigned char c[4] = { };
-			glReadPixels(p.x(), p.y(), 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, c);
-			QCOMPARE(QColor(c[0], c[1], c[2], c[3]), QColor(51, 102, 153, 255));
-		}
-		QVERIFY(w.Redraw());
-		QVERIFY(mask[0] && !mask[1] && mask[2] && !mask[3]);
-		QVERIFY(scissor);
+		Access::Paint(w.Widget());
 		w.on_draw = nullptr;
-		w.SetGLContext();
+		GLboolean mask[4] = { };
+		float color[4] = { };
+		glGetBooleanv(GL_COLOR_WRITEMASK, mask);
+		glGetFloatv(GL_COLOR_CLEAR_VALUE, color);
+		bool scissor = glIsEnabled(GL_SCISSOR_TEST);
 		glDisable(GL_SCISSOR_TEST);
 		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+
+		QVERIFY(mask[0] && !mask[1] && mask[2] && !mask[3]);
+		QVERIFY(scissor);
+		QCOMPARE(QColor::fromRgbF(color[0], color[1], color[2]), QColor::fromRgbF(0.5f, 0.25f, 0.75f));
+		for (QPoint p : { QPoint(5, 5), QPoint(20, 20), QPoint(300, 200) })
+			QCOMPARE(PixelAt(p), QColor(51, 102, 153, 255));
+
+		w.on_draw = []						// a real frame that leaves another context current
+		{
+			glClearColor(0.2f, 0.4f, 0.6f, 0);
+			glClear(GL_COLOR_BUFFER_BIT);
+			XQt_MakeSharedCurrent();
+		};
+		QVERIFY(w.Redraw());
+		w.SetGLContext();
+		QCOMPARE(PixelAt(QPoint(300, 200)), QColor(51, 102, 153, 255));
 	}
 
 	//-------------------------------------------------------------------------------------------------- event loops inside GLDraw
@@ -491,6 +502,7 @@ private Q_SLOTS:
 		QPointer<XWinQtImpl> host(w->mImpl);
 		bool caught = false;
 		w->on_draw = [] { throw 1; };
+		QVERIFY(QTest::qWaitForWindowExposed(host->windowHandle(), 20000));		// or Qt draws nothing now
 		try { w->UpdateNow(); } catch (int) { caught = true; }
 		w->on_draw = nullptr;
 		delete w;
