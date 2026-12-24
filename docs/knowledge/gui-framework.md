@@ -488,7 +488,8 @@ The Qt version covers the whole platform layer: this section and the next five, 
   `zwlr_data_control`, not `ext_data_control`, and uses it only if `QT_WAYLAND_USE_DATA_CONTROL=1`.
 - **KWin 6.8 refuses a copy whose serial is older than that of the last copy**, and tells only the program that copied (`cancelled`). Qt
   sends the serial of the last key, click or pointer enter, or 0 if there was none. A user who copies always has a new one. A test program
-  has one only if its window opens under the pointer, which depends on the screen size. KWin 5.24 ignores the serial, but wants the focus.
+  has one only if its window opens under the pointer, which depends on the screen size. KWin 5.24 ignores the serial, but silently drops
+  a copy from a program without the focus. After hiding a window, Qt says for some ms that it is still active.
 
 ### Qt keyboard (`XQtKeys.qt.h`, only with `WED_TOOLKIT=qt`)
 
