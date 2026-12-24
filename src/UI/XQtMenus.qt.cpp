@@ -232,6 +232,7 @@ void	XQt_SetMenus(QMainWindow * window, const vector<XMenuModel *>& menus, bool 
 		old->setObjectName(QString());
 		old->deleteLater();
 	}
+	window->setMenuBar(nullptr);	// before there is a new one: on the Mac Qt would detach that one from the window with it
 
 	const HandlerPtr shared = std::make_shared<const XQtMenuHandler>(handler);
 	Shortcuts taken;
