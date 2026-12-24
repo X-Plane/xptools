@@ -174,6 +174,9 @@ hierarchy-closed set, and export target round-trip through doc prefs on `msg_Doc
 `msg_DocLoaded` (`window/*`, `PropertyPane0/Closed`, `doc/export_target`). `gExportTarget` is a
 **global**, so the export target of whichever document loaded or saved last applies. The window also
 writes `doc/xml_compatibility` and warns on open when the file came from a newer WED.
+With Qt, a window whose position the system doesn't tell (Wayland, `XWin::HasKnownPosition()`) keeps the stored one when it is
+saved, and a document without a stored size opens maximized. The splitters are stored in pixels, so they only fit the size that
+was saved with them.
 
 `wed_autoOpenLibPane` / `wed_autoOpenPropPane` / `wed_autoClosePane` are menu-less internal
 commands. `WED_LibraryPane::MouseMove` and `WED_PropertyPane::MouseMove` dispatch them when a side

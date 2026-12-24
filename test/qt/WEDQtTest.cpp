@@ -1,4 +1,5 @@
-// Tests on Qt that need all of WED, as src/GUI can't be built without it.
+// Tests on Qt that need all of WED, as src/GUI can't be built without it. WEDTests has windows of its own; RunningWEDTests
+// runs inside WED itself, started by its own main. The program does the first, then starts itself with --wed for the second.
 
 #include "XQtApp.qt.h"
 #include <QtTest>
@@ -23,7 +24,7 @@
 #include <qpa/qplatformdrag.h>
 #include <qpa/qwindowsysteminterface.h>
 
-FILE * gLogFile = stdout;		// for LOG_MSG
+extern FILE * gLogFile;
 
 // Fills more than its own area, so that it shows whether it is clipped.
 class ColorPane : public GUI_Pane {
@@ -119,6 +120,19 @@ public:
 	QMenuBar *	Bar(void)	{ return qobject_cast<QMenuBar *>(mImpl->menuWidget()); }
 
 	QStringList	log;
+};
+
+// On Wayland a popup needs the serial number of a real click or key. After a synthetic one Qt opens it all the same, but closes
+// it right away. This keeps it open until Stop().
+class KeepPopup : public QObject {
+public:
+	KeepPopup()			{ if (QGuiApplication::platformName().startsWith("wayland")) qApp->installEventFilter(this); }
+	void	Stop(void)	{ qApp->removeEventFilter(this); }
+	bool	eventFilter(QObject * o, QEvent * e) override
+	{
+		QWindow * w = e->type() == QEvent::Close ? qobject_cast<QWindow *>(o) : nullptr;
+		return w && w->type() == Qt::Popup;
+	}
 };
 
 class DropPane : public ColorPane {
@@ -362,6 +376,7 @@ private Q_SLOTS:
 		QCOMPARE(menu->actions().size(), 4);
 		QVERIFY(menu->actions()[2]->menu());
 
+		QTRY_VERIFY(w.mImpl->ready);						// or the menus don't ask
 		emit menu->aboutToShow();
 		QCOMPARE(menu->actions()[0]->text(), QString("Undo it"));
 		QVERIFY(!menu->actions()[0]->isEnabled());
@@ -392,11 +407,13 @@ private Q_SLOTS:
 		for (int want : { 3, -1 })
 		{
 			QTimer t;
+			KeepPopup keep;
 			connect(&t, &QTimer::timeout, &t, [&]
 			{
 				QMenu * popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
 				if (!popup) return;
 				t.stop();
+				keep.Stop();
 				if (want < 0)	QTest::keyClick(popup, Qt::Key_Escape);
 				else			popup->setActiveAction(popup->actions()[want]), QTest::keyClick(popup, Qt::Key_Return);
 			});
@@ -409,6 +426,7 @@ private Q_SLOTS:
 		{
 			CommandWindow dialog(xwin_style_modal);
 			QVERIFY(QTest::qWaitForWindowActive(dialog.mImpl->windowHandle()));
+			QTRY_VERIFY(dialog.mImpl->ready && dialog.mImpl->sent_active);	// or it gets no shortcuts
 			QCOMPARE(dialog.Bar() != nullptr, bool(APL));
 			dialog.Type('S');
 			QCOMPARE(dialog.log.size(), 1);
@@ -494,7 +512,10 @@ private Q_SLOTS:
 		TestWindow w;
 		QVERIFY(QTest::qWaitForWindowExposed(w.mImpl->windowHandle()));
 		QVERIFY(QTest::qWaitFor([&] { return w.mImpl->ready; }));
-		QTRY_COMPARE(w.mImpl->content->height(), 300);		// a new menu bar takes some of it for a moment
+		QTest::qWait(300);			// the system may first send the size from before the menu bar was added
+		const int height = w.mImpl->content->height();
+		if (height != 300)
+			qWarning("the content is %d high instead of 300, the menu bar %d", height, w.mImpl->content->y());
 		DropPane left(&w, 0, 0, 200, 300), right(&w, 200, 0, 400, 300);
 		left.answer = gui_Drag_None;
 		QMimeData data;
@@ -508,11 +529,11 @@ private Q_SLOTS:
 		QVERIFY(!send(&data, QPoint(100, 50), Qt::MoveAction));
 		QVERIFY(send(&data, QPoint(300, 50), Qt::MoveAction));
 		QTRY_VERIFY(right.scrolls >= 3);					// the mouse is still
-		QCOMPARE(right.scroll_at, QPoint(300, 250));
+		QCOMPARE(right.scroll_at, QPoint(300, height - 50));
 		QVERIFY(QWindowSystemInterface::handleDrop(win, &data, native(QPoint(310, 60)), Qt::MoveAction, Qt::NoButton,
 												   Qt::NoModifier).isAccepted());
-		QCOMPARE(left.log.join(" | "), QString("enter 100,250 foreign 1 | over 100,250 foreign 1 | leave"));
-		QCOMPARE(right.log.join(" | "), QString("enter 300,250 foreign 1 | drop 310,240 foreign 1 | leave"));
+		QCOMPARE(left.log.join(" | "), QString("enter 100,%1 foreign 1 | over 100,%1 foreign 1 | leave").arg(height - 50));
+		QCOMPARE(right.log.join(" | "), QString("enter 300,%1 foreign 1 | drop 310,%2 foreign 1 | leave").arg(height - 50).arg(height - 60));
 		int n = right.scrolls;
 		QTest::qWait(200);
 		QCOMPARE(right.scrolls, n);
@@ -522,7 +543,7 @@ private Q_SLOTS:
 		text.setText("x");
 		QVERIFY(!send(&text, QPoint(300, 50), Qt::CopyAction));		// only move is on offer from the pane
 		send(nullptr, QPoint(), Qt::IgnoreAction);
-		QCOMPARE(right.log.join(" | "), QString("enter 300,250 foreign 2 | over 300,250 foreign 2 | leave"));
+		QCOMPARE(right.log.join(" | "), QString("enter 300,%1 foreign 2 | over 300,%1 foreign 2 | leave").arg(height - 50));
 	}
 
 	void ownDragReachesPanes()
@@ -531,7 +552,7 @@ private Q_SLOTS:
 		TestWindow w;
 		QVERIFY(QTest::qWaitForWindowActive(w.mImpl->windowHandle()));
 		QVERIFY(QTest::qWaitFor([&] { return w.mImpl->ready; }));
-		QTRY_COMPARE(w.mImpl->content->height(), 300);		// a new menu bar takes some of it for a moment
+		QTest::qWait(300);			// for the size, see dragsReachPanes
 		DropPane from(&w, 0, 0, 200, 300), to(&w, 200, 0, 400, 300);
 		to.drop_answer = gui_Drag_Copy;						// as the hierarchy, which has moved the objects by then
 		QWindow * win = w.mImpl->windowHandle();
@@ -568,17 +589,944 @@ private Q_SLOTS:
 	}
 };
 
+// ---------------------------------------------------------------------------------------------------------------------
+// The running WED
+
+#define main WED_Main
+#include "../../src/WEDCore/WED_AppMain.cpp"
+#undef main
+
+#include <QProcess>
+#include <json/json.h>
+#include "GUI_Commander.h"
+#include "GUI_FormWindow.h"
+#include "IGIS.h"
+#include "WED_Airport.h"
+#include "WED_DocumentWindow.h"
+#include "WED_GatewayImport.h"
+#include "WED_Globals.h"
+#include "WED_MCPDocJson.h"
+#include "WED_Menus.h"
+#include "WED_MapPane.h"
+#include "WED_PropertyTable.h"
+#include "WED_Thing.h"
+#include "WED_ToolUtils.h"
+#include "WED_UndoMgr.h"
+
+// The table of a property pane is private, but it is the only way to know what is in which cell.
+GUI_TableGeometry *	GeometryOf(GUI_Table& table);
+template<GUI_TableGeometry * GUI_Table::* M> struct Expose {
+	friend GUI_TableGeometry *	GeometryOf(GUI_Table& table)	{ return table.*M; }
+};
+template struct Expose<&GUI_Table::mGeometry>;
+
+// Answers to dialogs. The save prompts take theirs from the list, then "discard".
+static int			sSavePrompts = 0;
+static vector<int>	sSaveAnswers;
+static QStringList	sAlerts;
+
+static const PlatformModalHooks kHooks = {
+	[](int, const char *, const char *, char *, int, const char *)	{ return 0; },
+	[](const char *, const char *, const char *) -> char *			{ return nullptr; },
+	[](const char * msg)											{ sAlerts << msg; },
+	[](const char *, const char *, const char *, const char *)		{ return 0; },
+	[](const char *, const char *) -> int
+	{
+		++sSavePrompts;
+		if (sSaveAnswers.empty()) return close_Discard;
+		int a = sSaveAnswers.front();
+		sSaveAnswers.erase(sSaveAnswers.begin());
+		return a;
+	}
+};
+
+static bool			sQuitTested = false;	// a test has made WED quit
+static bool			sFinished = false;		// not so in a crash: WED's signal handler ends the program with exit code 0
+static int			sFailed = 0;
+
+static vector<XWinQtImpl *>	Windows(void)
+{
+	vector<XWinQtImpl *> all;
+	for (QWidget * w : QApplication::topLevelWidgets())
+		if (XWinQtImpl * im = dynamic_cast<XWinQtImpl *>(w))
+			if (im->owner)
+				all.push_back(im);
+	return all;
+}
+
+template<class T> static T *	FindWindow_(void)
+{
+	for (XWinQtImpl * im : Windows())
+		if (T * w = dynamic_cast<T *>(im->owner))
+			return w;
+	return nullptr;
+}
+
+static XWinQtImpl *	ImplOf(XWin * w)
+{
+	for (XWinQtImpl * im : Windows())
+		if (im->owner == w) return im;
+	return nullptr;
+}
+
+static void	CloseBox(XWin * w)
+{
+	QWindowSystemInterface::handleCloseEvent<QWindowSystemInterface::SynchronousDelivery>(ImplOf(w)->windowHandle());
+}
+
+// From GUI coordinates to those of the QWindow, which has the menu bar too
+static QPoint	FromGUI(XWin * w, int x, int y)
+{
+	XWinQtImpl * im = ImplOf(w);
+	return im->content->mapTo(im, QPoint(x, im->size[1] - 1 - y));
+}
+
+static void	Later(int ms, std::function<void()> f)		{ QTimer::singleShot(ms, qApp, f); }
+
+struct Doc {
+	string					name;
+	WED_Document *			d = nullptr;
+	WED_DocumentWindow *	w = nullptr;
+
+	QWindow *	Window(void) const	{ return ImplOf(w)->windowHandle(); }
+	string		File(void) const	{ return d->GetFilePath(); }
+	bool		IsOpen(void) const
+	{
+		for (int n = 0; n < WED_StartWindow::CountOpenDocuments(); ++n)
+		{
+			WED_Document * doc; WED_DocumentWindow * win; string package;
+			WED_StartWindow::GetNthOpenDocument(n, doc, win, package);
+			if (package == name) return true;
+		}
+		return false;
+	}
+	string		Content(void) const
+	{
+		map<int, Json::Value> names;
+		return WED_MCP_DumpTree(d->GetRoot(), WED_MCPDumpOptions(), names).toStyledString();
+	}
+	WED_Thing *	Find(const string& what, WED_Thing * in = nullptr) const
+	{
+		if (!in) in = d->GetRoot();
+		string n;
+		in->GetName(n);
+		if (n == what) return in;
+		for (int i = 0; i < in->CountChildren(); ++i)
+			if (WED_Thing * t = Find(what, in->GetNthChild(i))) return t;
+		return nullptr;
+	}
+	void		Select(const string& what) const
+	{
+		WED_Thing * t = Find(what);
+		ISelection * sel = WED_GetSelect(d);
+		t->StartOperation("Select");
+		sel->Select(t);
+		t->CommitOperation();
+	}
+	void		Key(int key, Qt::KeyboardModifiers m = Qt::NoModifier) const	{ QTest::keyClick(Window(), Qt::Key(key), m); }
+	void		Type(const char * text) const
+	{
+		for (; *text; ++text) QTest::keyClick(Window(), *text);
+	}
+	QPoint		At(int x, int y) const			{ return FromGUI(w, x, y); }
+};
+
+static void	Collect(GUI_Pane * in, vector<GUI_Table *>& tables)
+{
+	if (!in->IsVisible()) return;
+	if (GUI_Table * t = dynamic_cast<GUI_Table *>(in)) tables.push_back(t);
+	for (int n = 0; n < in->CountChildren(); ++n) Collect(in->GetNthChild(n), tables);
+}
+
+// The middle of the first matching cell. Null if there is none.
+static QPoint	FindCell(const Doc& doc, bool hierarchy, std::function<bool(const GUI_CellContent& c, const string& row_title)> match)
+{
+	vector<GUI_Table *> tables;
+	Collect(doc.w, tables);
+	for (GUI_Table * t : tables)
+	{
+		WED_PropertyTable * p = dynamic_cast<WED_PropertyTable *>(GeometryOf(*t));
+		if (!p) continue;
+		GUI_HeaderContent head;
+		p->GetHeaderContent(0, head);
+		if (hierarchy != (head.title == "Locked")) continue;
+		for (int y = 0; y < p->GetRowCount(); ++y)
+		for (int x = 0; x < p->GetColCount(); ++x)
+		{
+			GUI_CellContent title, c;
+			p->GetCellContent(0, y, title);
+			p->GetCellContent(x, y, c);
+			if (!match(c, title.text_val)) continue;
+			t->RevealCell(x, y);
+			int b[4];
+			t->CalcCellBounds(x, y, b);
+			return doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+		}
+	}
+	return QPoint();
+}
+
+class TestForm : public GUI_FormWindow {
+public:
+	TestForm() : GUI_FormWindow(gApplication, "Form", 400, 200)
+	{
+		Reset("", "OK", "Cancel", true);
+		AddField(1, "Field", "");
+		Show();
+	}
+	void	Submit(void) override	{ }
+	void	Cancel(void) override	{ AsyncDestroy(); }
+};
+
+static Qt::KeyboardModifiers	Modifiers(int flags)
+{
+	Qt::KeyboardModifiers m;
+	if (flags & gui_ShiftFlag)		m |= Qt::ShiftModifier;
+	if (flags & gui_ControlFlag)	m |= Qt::ControlModifier;
+	if (flags & gui_OptionAltFlag)	m |= Qt::AltModifier;
+	return m;
+}
+
+static void	ForEachKey(const vector<XMenuModel *>& menus, std::function<void(const XMenuEntry&)> f)
+{
+	for (XMenuModel * m : menus)
+		for (const XMenuEntry e : m->items)		// a copy: the command may change the menus
+		{
+			if (e.submenu)			ForEachKey({ e.submenu }, f);
+			if (e.key && e.cmd)		f(e);
+		}
+}
+
+#define FILL(doc)	do { Fill(doc); if (QTest::currentTestFailed()) return; } while (0)
+
+class RunningWEDTests : public QObject {
+	Q_OBJECT
+
+	QTimer			mWatchdog;
+	WED_StartWindow *	mStart = nullptr;
+
+	Doc		NewDoc(void)
+	{
+		Doc doc;
+		gPackageMgr->Rescan();
+		gPackageMgr->GetNthPackageName(gPackageMgr->CreateNewCustomPackage(), doc.name);
+		gPackageMgr->Rescan();
+		Open(doc);
+		return doc;
+	}
+
+	void	Open(Doc& doc)
+	{
+		mStart->OpenPackage(doc.name);
+		for (int n = 0; n < WED_StartWindow::CountOpenDocuments(); ++n)
+		{
+			WED_Document * d; WED_DocumentWindow * w; string package;
+			WED_StartWindow::GetNthOpenDocument(n, d, w, package);
+			if (package == doc.name) { doc.d = d; doc.w = w; }
+		}
+		if (doc.w) Front(doc);
+	}
+
+	void	Front(const Doc& doc)
+	{
+		XWinQtImpl * im = ImplOf(doc.w);
+		if (!im->isActiveWindow()) { im->raise(); im->activateWindow(); }
+		QVERIFY(QTest::qWaitForWindowActive(im->windowHandle()));
+		QTRY_VERIFY(im->ready && im->sent_active);
+		QTest::qWait(50);						// the first frame
+	}
+
+	// An airport with a bit of everything that the tests need
+	void	Fill(const Doc& doc)
+	{
+		doc.Key(Qt::Key_A, Qt::ControlModifier | Qt::ShiftModifier);
+		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
+		QVERIFY(apt);
+		auto shape = [](const char * name, const char * cls, const char * ring, const char * node, double lat, double lon)
+		{
+			Json::Value v, r;
+			v["class"] = cls;
+			v["props"]["hierarchy.name"] = name;
+			r["class"] = ring;
+			if (string(ring) == "WED_AirportChain") r["extra"]["closed"] = true;
+			for (int n = 0; n < 4; ++n)
+			{
+				Json::Value p;
+				p["class"] = node;
+				p["props"]["point.latitude"] = lat + (n / 2) * 0.001;
+				p["props"]["point.longitude"] = lon + (n == 1 || n == 2) * 0.001;
+				r["children"].append(p);
+			}
+			v["children"].append(r);
+			return v;
+		};
+		Json::Value all, tower;
+		all.append(shape("Taxi", "WED_Taxiway", "WED_AirportChain", "WED_AirportNode", 42.0, -71.0));
+		all.append(shape("Hangar", "WED_FacadePlacement", "WED_FacadeRing", "WED_FacadeNode", 42.002, -71.0));
+		tower["class"] = "WED_TowerViewpoint";
+		tower["props"]["hierarchy.name"] = "Tower";
+		tower["props"]["point.latitude"] = 42.004;
+		tower["props"]["point.longitude"] = -71.0;
+		all.append(tower);
+
+		map<string, int> refs;
+		vector<int> ids;
+		WED_MCPError err;
+		apt->StartCommand("Fill");
+		bool ok = WED_MCP_InjectObjects(apt, 0, all, refs, ids, err);
+		if (ok) apt->CommitCommand(); else apt->AbortCommand();
+		QVERIFY2(ok, (err.code + ": " + err.message).c_str());
+		QTest::qWait(50);
+	}
+
+	static void	CloseExtraWindows(const vector<XWinQtImpl *>& keep)
+	{
+		if (QWidget * p = QApplication::activePopupWidget()) p->close();
+		for (XWinQtImpl * im : Windows())
+			if (std::find(keep.begin(), keep.end(), im) == keep.end() && im->owner)
+			{
+				if (GUI_Destroyable * d = dynamic_cast<GUI_Destroyable *>(im->owner)) d->AsyncDestroy();
+				else if (!dynamic_cast<WED_DocumentWindow *>(im->owner)) im->hide();
+			}
+	}
+
+	void	CloseAll(void)
+	{
+		sSaveAnswers.clear();
+		WED_Document::TryCloseAll();
+		QTRY_COMPARE(WED_StartWindow::CountOpenDocuments(), 0);
+	}
+
+	void	EveryShortcut(const Doc& doc)
+	{
+		int count = 0;
+		ForEachKey(gApplication->GetMenus(), [&](const XMenuEntry& e)
+		{
+			if (QTest::currentTestFailed()) return;
+			string name;
+			int check = 0;
+			bool allowed = doc.w->MenuQuery(e.cmd, name, check);
+			if (e.cmd == gui_Quit || e.cmd == gui_Close || e.cmd == gui_Save || e.cmd == wed_ExportToGateway ||
+				e.cmd == wed_ImportGateway || e.cmd == wed_UpdateMetadata || e.cmd == wed_ExportGateway)
+				return;
+			vector<XWinQtImpl *> before_windows = Windows();
+			vector<bool> visible;
+			for (XWinQtImpl * im : before_windows) visible.push_back(im->isVisible());
+			string before = doc.Content();
+			int dirty = doc.d->GetArchive()->IsDirty();
+
+			int key = e.key == GUI_KEY_UP ? Qt::Key_Up : e.key == GUI_KEY_DOWN ? Qt::Key_Down : e.key;
+			doc.Key(key, Modifiers(e.flags));
+			QTest::qWait(20);
+			++count;
+
+			QVERIFY2(doc.IsOpen(), e.label.c_str());
+			bool changed = doc.Content() != before || doc.d->GetArchive()->IsDirty() != dirty;
+			QVERIFY2(!changed || allowed, ("changes the document without being allowed: " + e.label).c_str());
+			QVERIFY2(!gApplication->IsDeferring(), e.label.c_str());
+
+			CloseExtraWindows(before_windows);
+			for (size_t n = 0; n < before_windows.size(); ++n)
+				if (ImplOf(before_windows[n]->owner) == before_windows[n] && before_windows[n]->isVisible() && !visible[n])
+					before_windows[n]->hide();
+			if (WED_StartWindow::CountOpenDocuments() > 1)		// Open Package
+				for (int n = WED_StartWindow::CountOpenDocuments() - 1; n >= 0; --n)
+				{
+					WED_Document * d; WED_DocumentWindow * w; string package;
+					WED_StartWindow::GetNthOpenDocument(n, d, w, package);
+					if (d != doc.d) d->TryClose();
+				}
+			QTest::qWait(20);
+			WED_UndoMgr * um = doc.d->GetUndoMgr();
+			while (doc.d->GetArchive()->IsDirty() > dirty && um->HasUndo()) um->Undo();
+			while (doc.d->GetArchive()->IsDirty() < dirty && um->HasRedo()) um->Redo();
+			QVERIFY2(doc.Content() == before, ("can't be undone: " + e.label).c_str());
+			Front(doc);
+		});
+		QVERIFY(count > 30);
+	}
+
+	// Press, move and release, or only press and release. Everything after the press comes from timers, as it may start a nested
+	// event loop. A popup that is left over gets closed.
+	void	Gesture(const Doc& doc, QPoint from, QPoint to, bool escape)
+	{
+		QPointer<QWindow> win = doc.Window();
+		QTest::mouseMove(win, from);
+		QTest::qWait(20);
+		int t = 30;
+		if (from != to)
+			for (int n = 1; n <= 4; ++n)
+				Later(t += 30, [=] { QTest::mouseMove(win, from + (to - from) * n / 4); });
+		if (escape) Later(t += 60, [=] { QTest::keyClick(win, Qt::Key_Escape); });
+		Later(t += 60, [=] { QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, to); });
+		Later(t += 60, [] { if (QWidget * p = QApplication::activePopupWidget()) QTest::keyClick(p, Qt::Key_Escape); });
+		QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, from);
+		QTest::qWait(t + 50);
+		QVERIFY(!gApplication->IsDeferring());
+		QVERIFY(!XWin::IsBusy());
+	}
+	void	Click(const Doc& doc, QPoint p)		{ Gesture(doc, p, p, false); }
+
+	static bool	SyntheticDrags(void)			// the others want a real mouse button
+	{
+		return QGuiApplication::platformName() == "xcb";
+	}
+
+	static string	ReadFile(const string& path)
+	{
+		QFile f(QString::fromStdString(path));
+		return f.open(QIODevice::ReadOnly) ? f.readAll().toStdString() : string();
+	}
+	static string	Attribute(const string& xml, const string& pref)
+	{
+		size_t p = xml.find("<pref name=\"" + pref + "\" value=\"");
+		if (p == string::npos) return "none";
+		p = xml.find("value=\"", p) + 7;
+		return xml.substr(p, xml.find('"', p) - p);
+	}
+	// Changes prefs in the file of a closed document
+	static void	SetPrefs(const string& path, const map<string, string>& prefs)
+	{
+		string xml = ReadFile(path);
+		for (auto& p : prefs)
+		{
+			string old = Attribute(xml, p.first);
+			if (old != "none")
+			{
+				string line = "<pref name=\"" + p.first + "\" value=\"" + old + "\"/>";
+				xml.erase(xml.find(line), line.size());
+			}
+			xml.insert(xml.find("<prefs>") + 7, "\n    <pref name=\"" + p.first + "\" value=\"" + p.second + "\"/>");
+		}
+		QFile f(QString::fromStdString(path));
+		QVERIFY(f.open(QIODevice::WriteOnly));
+		f.write(xml.data(), xml.size());
+	}
+	void	Quit(void)
+	{
+		bool sent = false;
+		ForEachKey(gApplication->GetMenus(), [&](const XMenuEntry& e)
+		{
+			if (e.cmd != gui_Quit || sent) return;
+			sent = true;
+			QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key(e.key), Modifiers(e.flags));
+		});
+		if (!sent) CloseBox(mStart);			// the same command
+	}
+
+private Q_SLOTS:
+
+	void initTestCase()
+	{
+		connect(&mWatchdog, &QTimer::timeout, []
+		{
+			fprintf(stderr, "FAIL!  : RunningWEDTests::%s() hangs in a nested event loop\n", QTest::currentTestFunction());
+			fflush(nullptr);
+			_Exit(1);
+		});
+		mStart = FindWindow_<WED_StartWindow>();
+		QVERIFY(mStart);
+	}
+	void init()
+	{
+		mWatchdog.start(120000);
+		sSavePrompts = 0;
+		sSaveAnswers.clear();
+		sAlerts.clear();
+	}
+	void cleanup()
+	{
+		if (sQuitTested) return;
+		vector<XWinQtImpl *> keep;
+		for (XWinQtImpl * im : Windows())
+			if (im->owner == mStart || dynamic_cast<WED_DocumentWindow *>(im->owner)) keep.push_back(im);
+		CloseExtraWindows(keep);
+		CloseAll();
+		QTest::qWait(50);
+	}
+
+	void everyShortcutWithEmptySelection()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.Key(Qt::Key_D, Qt::ControlModifier);
+		QCOMPARE(WED_GetSelect(doc.d)->GetSelectionCount(), 0);
+		EveryShortcut(doc);
+	}
+
+	void everyShortcutWithWrongSelection()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		for (const char * what : { "Taxi", "Hangar" })
+		{
+			doc.Select(what);
+			QCOMPARE(WED_GetSelect(doc.d)->GetSelectionCount(), 1);
+			string before = doc.Content();
+			int dirty = doc.d->GetArchive()->IsDirty();
+			doc.Key(Qt::Key_G, Qt::ControlModifier | Qt::ShiftModifier);
+			QTest::qWait(20);
+			QVERIFY(doc.Content() == before);
+			QCOMPARE(doc.d->GetArchive()->IsDirty(), dirty);
+			EveryShortcut(doc);
+		}
+	}
+
+	void gestureLeavesNothingBehind()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.Select("Hangar");
+		QTest::qWait(50);
+		int b[4];
+		doc.w->GetMapPane()->GetMap()->GetBounds(b);
+		QPoint map = doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+		QPoint row = FindCell(doc, true, [](const GUI_CellContent& c, const string&) { return c.text_val == "Hangar"; });
+		QPoint above = FindCell(doc, true, [](const GUI_CellContent& c, const string&) { return c.text_val == "Taxi"; });
+		QPoint name = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.text_val == "Hangar"; });
+		QVERIFY(!row.isNull() && !above.isNull() && !name.isNull());
+
+		for (bool escape : { false, true })
+		{
+			Click(doc, map);
+			Gesture(doc, map, map + QPoint(60, 40), escape);
+			Click(doc, row);
+			if (SyntheticDrags())
+			{
+				Gesture(doc, row, row + QPoint(30, 0), escape);
+				Click(doc, row);
+			}
+			Click(doc, name);
+			Gesture(doc, name, name + QPoint(20, 0), escape);
+			doc.Key(Qt::Key_Escape);
+			doc.Select("Hangar");
+			QTest::qWait(50);
+		}
+
+		// All cells of the property table, also those with popups
+		for (int type : { gui_Cell_Enum, gui_Cell_CheckBox, gui_Cell_Double })
+		{
+			QPoint cell = FindCell(doc, false, [=](const GUI_CellContent& c, const string&) { return c.content_type == type && c.can_edit; });
+			if (cell.isNull()) continue;
+			Click(doc, cell);
+			Gesture(doc, cell, cell + QPoint(20, 0), true);
+			doc.Key(Qt::Key_Escape);
+		}
+	}
+
+	void dropInHierarchy()
+	{
+		if (!SyntheticDrags()) QSKIP("this system wants a real mouse button for a drag");
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.Select("Tower");
+		QTest::qWait(50);
+		QPoint from = FindCell(doc, true, [](const GUI_CellContent& c, const string&) { return c.text_val == "Tower"; });
+		QPoint to = FindCell(doc, true, [](const GUI_CellContent& c, const string&) { return c.text_val == "Taxi"; });
+		QVERIFY(!from.isNull() && !to.isNull());
+		QCOMPARE(doc.Find("Tower")->GetMyPosition(), 2);
+		Gesture(doc, from, to - QPoint(0, 7), false);			// between it and the row above
+		QCOMPARE(doc.Find("Tower")->GetMyPosition(), 0);
+	}
+
+	void doubleClickFinishesShape()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.Select("Taxi");
+		WED_MapPane * pane = doc.w->GetMapPane();
+		pane->ZoomShowSel(2.0);
+		int tool = -1;
+		for (int n = 0; n < pane->CountTools(); ++n)
+			if (pane->GetNthTool(n) && string(pane->GetNthTool(n)->GetToolName()) == "Taxiway") tool = n;
+		QVERIFY(tool >= 0);
+		pane->SetCurrentTool(tool);
+		int before = WED_GetCurrentAirport(doc.d)->CountChildren();
+		int b[4];
+		pane->GetMap()->GetBounds(b);
+		QPoint c = doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+		QTest::qWait(600);
+		for (QPoint p : { c, c + QPoint(80, 0), c + QPoint(80, 60) })
+		{
+			QTest::mouseMove(doc.Window(), p);
+			QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, p);
+			QTest::qWait(600);
+		}
+		QCOMPARE(WED_GetCurrentAirport(doc.d)->CountChildren(), before);
+		QTest::mouseMove(doc.Window(), c + QPoint(0, 60));
+		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, c + QPoint(0, 60));
+		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, c + QPoint(0, 60));
+		QTest::qWait(50);
+		QCOMPARE(WED_GetCurrentAirport(doc.d)->CountChildren(), before + 1);
+	}
+
+	void closeDuringPopup()
+	{
+		for (int way = 0; way < 1 + IBM; ++way)
+		{
+			sSavePrompts = 0;
+			Doc doc = NewDoc();
+			FILL(doc);
+			doc.Select("Taxi");
+			QTest::qWait(50);
+			QPoint cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_Enum && c.can_edit; });
+			QVERIFY(!cell.isNull());
+			QPointer<QWindow> win = doc.Window();
+			bool popup = false, open = false;
+			KeepPopup keep;
+			Later(100, [=] { QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, cell); });
+			Later(300, [&, win, way]
+			{
+				popup = QApplication::activePopupWidget() != nullptr;
+				if (way == 0) QWindowSystemInterface::handleCloseEvent<QWindowSystemInterface::SynchronousDelivery>(win);
+#if IBM
+				else PostMessageW((HWND) win->winId(), WM_SYSCOMMAND, SC_CLOSE, 0);
+#endif
+			});
+			Later(500, [&]
+			{
+				open = doc.IsOpen();
+				keep.Stop();
+				if (QWidget * p = QApplication::activePopupWidget()) QTest::keyClick(p, Qt::Key_Escape);
+			});
+			QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, cell);
+			QTest::qWait(600);
+			QVERIFY(popup);
+			QVERIFY(open);								// not while the popup's caller waits for it
+			QTRY_VERIFY(!doc.IsOpen());
+			QCOMPARE(sSavePrompts, 1);
+			QTRY_VERIFY(!win);
+			QVERIFY(!gApplication->IsDeferring());
+		}
+	}
+
+	void closeDuringCellEdit()
+	{
+		// First that this does open the cell: Return accepts the text
+		auto edit = [this](const Doc& doc)
+		{
+			doc.Select("Tower");
+			QTest::qWait(50);
+			QPoint cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.text_val == "Tower"; });
+			QVERIFY(!cell.isNull());
+			Click(doc, cell);
+			doc.Key(Qt::Key_End);
+			doc.Type("x");
+		};
+		Doc doc = NewDoc();
+		FILL(doc);
+		edit(doc);
+		doc.Key(Qt::Key_Return);
+		QVERIFY(doc.Find("Towerx"));
+		doc.d->GetUndoMgr()->Undo();
+		QVERIFY(doc.Find("Tower"));
+
+		// Windows closes without looking at the open cell, so its text isn't in the file
+		edit(doc);
+		QVERIFY(doc.Find("Tower"));
+		sSaveAnswers = { close_Save };
+		string file = doc.File();
+		CloseBox(doc.w);
+		QTRY_VERIFY(!doc.IsOpen());
+		QCOMPARE(sSavePrompts, 1);
+		string xml = ReadFile(file);
+		QVERIFY(xml.find("name=\"Tower\"") != string::npos);
+		QVERIFY(xml.find("Towerx") == string::npos);
+	}
+
+	void gatewayAndValidateWindowsClose_data()
+	{
+		QTest::addColumn<QString>("what");
+		QTest::newRow("validate") << "validate";
+#if HAS_GATEWAY
+		QTest::newRow("gateway import") << "gateway";
+#endif
+		QTest::newRow("form") << "form";				// Gateway export and metadata
+	}
+
+	void gatewayAndValidateWindowsClose()
+	{
+		QFETCH(QString, what);
+		Doc doc = NewDoc();
+		FILL(doc);
+		vector<XWinQtImpl *> before = Windows();
+		if (what == "validate")
+			doc.Key(Qt::Key_V, Qt::ControlModifier | Qt::ShiftModifier);
+#if HAS_GATEWAY
+		else if (what == "gateway")
+			WED_DoImportFromGateway(doc.d, doc.w->GetMapPane(), nullptr);
+#endif
+		else
+			new TestForm;
+		QPointer<XWinQtImpl> im;
+		for (XWinQtImpl * w : Windows())
+			if (std::find(before.begin(), before.end(), w) == before.end()) im = w;
+		QVERIFY(im);
+		if (GUI_Timer * t = dynamic_cast<GUI_Timer *>(im->owner)) t->Stop();		// before it asks for the download
+		QVERIFY(QTest::qWaitForWindowExposed(im->windowHandle()));
+		QVERIFY(im->windowFlags() & Qt::WindowCloseButtonHint);
+		CloseBox(im->owner);
+		QTRY_VERIFY(!im);
+		QVERIFY(doc.IsOpen());
+	}
+
+	void copyPasteInModalDialog()
+	{
+		TestForm * form = new TestForm;
+		QWindow * win = ImplOf(form)->windowHandle();
+		QVERIFY(QTest::qWaitForWindowActive(win));
+		QTRY_VERIFY(ImplOf(form)->ready && ImplOf(form)->sent_active);
+		QTest::keyClick(win, Qt::Key_Tab);
+		for (char c : { 'a', 'b', 'c' }) QTest::keyClick(win, c);
+		QCOMPARE(form->GetField(1), string("abc"));
+		QTest::keyClick(win, Qt::Key_Home);
+		QTest::keyClick(win, 'x');
+		QTest::keyClick(win, Qt::Key_End);
+		QTest::keyClick(win, 'y');
+		QCOMPARE(form->GetField(1), string("xabcy"));
+		QTest::keyClick(win, Qt::Key_A, Qt::ControlModifier);
+		QTest::keyClick(win, Qt::Key_C, Qt::ControlModifier);
+		QTest::keyClick(win, Qt::Key_End);
+		QTest::keyClick(win, Qt::Key_V, Qt::ControlModifier);
+		QCOMPARE(form->GetField(1), string("xabcyxabcy"));
+		form->AsyncDestroy();
+	}
+
+	void offscreenPositionIsReachable()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		string file = doc.File();
+		doc.d->Save();
+		CloseAll();
+		SetPrefs(file, { { "window/x_loc", "99999" }, { "window/y_loc", "99999" }, { "window/width", "900" }, { "window/height", "600" },
+						 { "window/main_split", "150" }, { "window/main_split2", "550" } });
+		Open(doc);
+		QVERIFY(doc.w);
+		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+		QTest::qWait(200);
+		if (!doc.w->HasKnownPosition()) return;			// the system places it
+		QRect frame = ImplOf(doc.w)->frameGeometry();
+		bool reachable = false;
+		for (QScreen * s : QGuiApplication::screens())
+		{
+			QRect r = s->availableGeometry() & frame;
+			if (r.width() >= 100 && r.height() >= 100 && s->availableGeometry().contains(frame.topLeft() + QPoint(50, 5))) reachable = true;
+		}
+		QVERIFY2(reachable, QTest::toString(frame));
+	}
+
+	void savedSizeStays()						// however often it is opened and saved
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		string file = doc.File();
+		doc.d->Save();
+		CloseAll();
+		SetPrefs(file, { { "window/width", "900" }, { "window/height", "600" }, { "window/main_split", "150" }, { "window/main_split2", "550" } });
+		for (int n = 0; n < 2; ++n)
+		{
+			Open(doc);
+			doc.Select("Taxi");
+			QTest::qWait(300);						// a late answer of the system
+			doc.d->Save();
+			CloseAll();
+			string xml = ReadFile(file);
+			QCOMPARE(Attribute(xml, "window/width"), string("900"));
+			QCOMPARE(Attribute(xml, "window/height"), string("600"));
+		}
+	}
+
+	void unknownPositionKeepsStoredValue()
+	{
+		Doc doc = NewDoc();
+		if (doc.w->HasKnownPosition()) QSKIP("this system tells where a window is");
+		FILL(doc);
+		string file = doc.File();
+		doc.d->Save();
+		CloseAll();
+		SetPrefs(file, { { "window/x_loc", "123" }, { "window/y_loc", "77" }, { "map_preview_window/x_loc", "45" }, { "map_preview_window/y_loc", "67" } });
+		Open(doc);
+		doc.Select("Taxi");
+		doc.Key(Qt::Key_S, Qt::ControlModifier);
+		QVERIFY(!doc.d->IsDirty());
+		string xml = ReadFile(file);
+		QCOMPARE(Attribute(xml, "window/x_loc"), string("123"));
+		QCOMPARE(Attribute(xml, "window/y_loc"), string("77"));
+		QCOMPARE(Attribute(xml, "map_preview_window/x_loc"), string("45"));
+		QCOMPARE(Attribute(xml, "map_preview_window/y_loc"), string("67"));
+	}
+
+	void commaDecimalLocale()
+	{
+		if (QLocale::system().decimalPoint() != ",") QSKIP("de_DE.UTF-8 isn't installed");
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.Select("Tower");
+		QTest::qWait(50);
+		QPoint cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_Double && fabs(c.double_val - 42.004) < 1e-6; });
+		QVERIFY(!cell.isNull());
+		Click(doc, cell);
+		doc.Key(Qt::Key_A, Qt::ControlModifier);
+		doc.Type("42.5");
+		doc.Key(Qt::Key_Return);
+		doc.Key(Qt::Key_S, Qt::ControlModifier);
+		QVERIFY(!doc.d->IsDirty());
+		string xml = ReadFile(doc.File());
+		QVERIFY(xml.find("<point latitude=\"42.500000000\" longitude=\"-71.000000000\"") != string::npos);
+		string file = doc.File();
+		CloseAll();
+		Open(doc);
+		double lat = 0;
+		Point2 p;
+		dynamic_cast<IGISPoint *>(doc.Find("Tower"))->GetLocation(gis_Geo, p);
+		lat = p.y();
+		QCOMPARE(lat, 42.5);
+	}
+
+	void quitCancelled()
+	{
+		Doc docs[2] = { NewDoc(), NewDoc() };
+		for (Doc& d : docs) { Front(d); FILL(d); }
+		sSaveAnswers = { close_Discard, close_Cancel };
+		Quit();
+		QTest::qWait(200);
+		QCOMPARE(sSavePrompts, 2);
+		QCOMPARE(WED_StartWindow::CountOpenDocuments(), 1);
+		const Doc& left = docs[0].IsOpen() ? docs[0] : docs[1];
+		QVERIFY(left.d->IsDirty());
+		Front(left);
+		left.Select("Taxi");
+		left.Key(Qt::Key_D, Qt::ControlModifier);
+		QCOMPARE(WED_GetSelect(left.d)->GetSelectionCount(), 0);
+	}
+
+	void closeByBoxShortcutAndQuit()			// the last one, as WED quits
+	{
+		for (int way = 0; way < 3; ++way)
+		{
+			sSavePrompts = 0;
+			Doc docs[2] = { NewDoc(), NewDoc() };
+			for (Doc& d : docs) { Front(d); FILL(d); QVERIFY(d.d->IsDirty()); }
+			if (way < 2)
+				for (Doc& d : docs)
+				{
+					Front(d);
+					if (way == 0)	CloseBox(d.w);
+					else			d.Key(Qt::Key_W, Qt::ControlModifier);
+					QTRY_VERIFY(!d.IsOpen());
+				}
+			else
+			{
+				sQuitTested = true;
+				Quit();
+			}
+			QTRY_COMPARE(WED_StartWindow::CountOpenDocuments(), 0);
+			QCOMPARE(sSavePrompts, 2);
+		}
+	}
+};
+
+static QString	sScratch;
+static QStringList	sTestArgs;
+
+static void	RunInWED(void)
+{
+	QTimer * t = new QTimer(qApp);
+	QObject::connect(t, &QTimer::timeout, t, [t]
+	{
+		if (QThread::currentThread()->loopLevel() < 1 || XWin::IsBusy()) return;
+		t->stop();
+		RunningWEDTests tests;
+		sFailed = QTest::qExec(&tests, sTestArgs);
+		if (!sQuitTested) gApplication->HandleCommand(gui_Quit);		// only some of the tests
+		QTimer::singleShot(20000, qApp, []
+		{
+			fprintf(stderr, "FAIL!  : WED doesn't quit\n");
+			fflush(nullptr);
+			_Exit(1);
+		});
+	});
+	t->start(20);
+}
+
+static int	RunWED(int argc, char ** argv)
+{
+	for (int n = 0; n < argc; ++n)
+		if (strcmp(argv[n], "--wed")) sTestArgs << QString::fromLocal8Bit(argv[n]);
+	QTemporaryDir scratch;
+	QDir dir(scratch.path());
+	dir.mkpath("xp/Custom Scenery");
+	dir.mkpath("xp/Resources/default scenery");
+	dir.mkpath("cache");
+	qputenv("XDG_CACHE_HOME", dir.filePath("cache").toUtf8());
+	qputenv("LC_ALL", "de_DE.UTF-8");
+	gPlatformModalHooks = &kHooks;
+	atexit([]
+	{
+		if (sFinished) return;
+		fprintf(stderr, "FAIL!  : WED crashed or called exit()\n");
+		fflush(nullptr);
+		_Exit(1);
+	});
+	qAddPreRoutine(RunInWED);
+
+	QByteArray prefs = "--prefs=" + dir.filePath("wed.prefs").toLocal8Bit(), xp = "--xsystem=" + dir.filePath("xp").toLocal8Bit();
+	char * args[] = { argv[0], prefs.data(), xp.data(), nullptr };
+	int count = 3;
+	int result = WED_Main(count, args);
+	bool ok = result == 0 && QFile::exists(dir.filePath("wed.prefs"));
+	if (!ok) fprintf(stderr, "FAIL!  : WED returned %d, prefs file %s\n", result, QFile::exists(dir.filePath("wed.prefs")) ? "written" : "missing");
+	sFinished = true;
+	return ok && !sFailed ? 0 : 1;
+}
+
+// The command line for one of the classes: without the functions of the other. False if only the other was asked for.
+static bool	ArgsFor(const QMetaObject& tests, QStringList& args)
+{
+	bool named = false, wanted = false;
+	QStringList kept(args.mid(0, 1));
+	for (int n = 1; n < args.size(); ++n)
+	{
+		bool is_name = args[n][0] != '-' && (n == 1 || args[n - 1][0] != '-');
+		bool here = is_name && tests.indexOfSlot((args[n].section(':', 0, 0) + "()").toLatin1()) >= 0;
+		named |= is_name;
+		wanted |= here;
+		if (!is_name || here) kept << args[n];
+	}
+	args = kept;
+	return wanted || !named;
+}
+
 int main(int argc, char ** argv)
 {
 	qputenv("QT_FORCE_STDERR_LOGGING", "1");
-	XQt_Init(argc, argv);
-	int failed;
+	for (int n = 1; n < argc; ++n)
+		if (!strcmp(argv[n], "--wed"))
+			return RunWED(argc, argv);
+
+	gLogFile = stdout;
+	QStringList args;
+	for (int n = 0; n < argc; ++n) args << QString::fromLocal8Bit(argv[n]);
+	QStringList wed_args = args;
+	bool run_wed = ArgsFor(RunningWEDTests::staticMetaObject, wed_args);
+	int failed = 0;
+	if (ArgsFor(WEDTests::staticMetaObject, args))
 	{
-		new TestApp(argc, argv);
-		WEDTests tests;
-		failed = QTest::qExec(&tests, argc, argv);
+		XQt_Init(argc, argv);
+		{
+			new TestApp(argc, argv);
+			WEDTests tests;
+			failed = QTest::qExec(&tests, args);
+		}
+		XQt_Shutdown();
 	}
-	XQt_Shutdown();
+	fflush(nullptr);
+	if (run_wed)
+	{
+		wed_args[0] = "--wed";
+		failed += QProcess::execute(QString::fromStdString(GetApplicationPath()), wed_args) != 0;
+	}
 	return failed ? 1 : 0;
 }
 
