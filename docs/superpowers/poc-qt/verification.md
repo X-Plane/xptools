@@ -1,25 +1,71 @@
 # Verification of the Qt port
 
-The checklist from the design's "Verification" section. MCP input enters above the layer being replaced, so these are
-checked by hand or with real Qt events. Fill in a cell with `pass` or `fail`, the commit and how it was checked.
-An empty cell means **not verified**.
+The checklist from the design's "Verification" section, one row per item, plus the automatic checks. MCP input enters above the
+layer being replaced, so the manual items are checked by hand, or with input that the window system delivers.
 
-| Group | Check | Windows | macOS | Linux Wayland | Linux X11 |
+A cell is **pass**, **fail** or **unverified**, followed by the commit and how it was checked. Partly checked is not a pass: write
+what is missing. Each machine edits only its own columns and merges before it pushes.
+
+The mouse, popups, drags, keyboard, windows (close boxes), quit and save groups must be verified on every platform before the native
+code is deleted.
+
+| Group | Check | Linux Wayland | Linux X11 | Windows | macOS |
 |---|---|---|---|---|---|
-| mouse | all buttons, wheel, horizontal scroll | | | | |
-| mouse | drags that leave the window; a second button during a drag | | | | |
-| popups | dismissed by click-away, Escape and pick | | | | |
-| drags | dropped, cancelled, and into another window | | | | |
-| data | hierarchy drag and drop; files dropped from the desktop | | | | |
-| data | copy and paste with other apps, and inside modal dialogs | | | | |
-| keyboard | every menu shortcut | | | | |
-| keyboard | typing in cells with non-US layouts and accents | | | | |
-| keyboard | arrows, comma and period in the 3D preview | | | | |
-| windows | tooltips, cursors, modal dialogs, close boxes | | | | |
-| quit | two unsaved documents: from the menu, the Dock and logout | | | | |
-| windows | two documents open | | | | |
-| screens | two screens with different scaling; sleep and wake | | | | |
-| save | save, close and reopen; nothing changed or lost | | | | |
-| DEV | the whole list in a DEV build without asserts | | | | |
+| mouse | all buttons | **unverified** | **unverified** | **unverified** | **unverified** |
+| mouse | wheel and horizontal scroll | **unverified** | **unverified** | **unverified** | **unverified** |
+| mouse | drags that leave the window | **unverified** | **unverified** | **unverified** | **unverified** |
+| mouse | a second button during a drag | **unverified** | **unverified** | **unverified** | **unverified** |
+| popups | dismissed by click-away | **unverified** | **unverified** | **unverified** | **unverified** |
+| popups | dismissed by Escape | **unverified** | **unverified** | **unverified** | **unverified** |
+| popups | pick an item | **unverified** | **unverified** | **unverified** | **unverified** |
+| drags | dropped | **unverified** | **unverified** | **unverified** | **unverified** |
+| drags | cancelled | **unverified** | **unverified** | **unverified** | **unverified** |
+| drags | into another window | **unverified** | **unverified** | **unverified** | **unverified** |
+| data | hierarchy drag and drop | **unverified** | **unverified** | **unverified** | **unverified** |
+| data | files dropped from the desktop | **unverified** | **unverified** | **unverified** | **unverified** |
+| data | copy and paste with other apps | **unverified** | **unverified** | **unverified** | **unverified** |
+| data | copy and paste inside modal dialogs | **unverified** | **unverified** | **unverified** | **unverified** |
+| keyboard | every menu shortcut | **unverified** | **unverified** | **unverified** | **unverified** |
+| keyboard | typing in cells: non-US layouts and accents | **unverified** | **unverified** | **unverified** | **unverified** |
+| keyboard | arrows, comma and period in the 3D preview | **unverified** | **unverified** | **unverified** | **unverified** |
+| windows | tooltips | **unverified** | **unverified** | **unverified** | **unverified** |
+| windows | cursors | **unverified** | **unverified** | **unverified** | **unverified** |
+| windows | modal dialogs | **unverified** | **unverified** | **unverified** | **unverified** |
+| windows | close boxes | **unverified** | **unverified** | **unverified** | **unverified** |
+| windows | two documents open | **unverified** | **unverified** | **unverified** | **unverified** |
+| quit | two unsaved documents, from the menu | **unverified** | **unverified** | **unverified** | **unverified** |
+| quit | two unsaved documents, from the Dock or taskbar | **unverified** | **unverified** | **unverified** | **unverified** |
+| quit | two unsaved documents, at logout | **unverified** | **unverified** | **unverified** | **unverified** |
+| screens | two screens with different scaling | **unverified** | **unverified** | **unverified** | **unverified** |
+| screens | screen sleep and wake | **unverified** | **unverified** | **unverified** | **unverified** |
+| save | save, close and reopen; nothing changed or lost | **unverified** | **unverified** | **unverified** | **unverified** |
+| DEV | the whole list in a `DEV=1` build without asserts | **unverified** | **unverified** | **unverified** | **unverified** |
+| automatic | XWinQtTest, Release, scale 1 | **unverified** | **unverified** | **unverified** | **unverified** |
+| automatic | XWinQtTest, Release, scale 1.5 | **unverified** | **unverified** | **unverified** | **unverified** |
+| automatic | WEDQtTest, Release, scale 1 | **unverified** | **unverified** | **unverified** | **unverified** |
+| automatic | WEDQtTest, Release, scale 1.5 | **unverified** | **unverified** | **unverified** | **unverified** |
+| automatic | XWinQtTest and WEDQtTest, `DEV=1`, no asserts | **unverified** | **unverified** | **unverified** | **unverified** |
+| automatic | MCP `test_phase1-3.py` | **unverified** | **unverified** | **unverified** | **unverified** |
+| parity | `test_parity.py` against the Windows and Mac baselines | **unverified** | **unverified** | **unverified** | **unverified** |
+| systems | clean systems | **unverified** | **unverified** | **unverified** | **unverified** |
+| systems | desktops: KDE | **unverified** | **unverified** | **unverified** | **unverified** |
+| systems | desktops: GNOME (Linux only) | **unverified** | **unverified** | **unverified** | **unverified** |
+| systems | graphics: Mesa (Linux only) | **unverified** | **unverified** | **unverified** | **unverified** |
+| systems | graphics: NVIDIA | **unverified** | **unverified** | **unverified** | **unverified** |
+| screenshots | start, document, library preview, 3D preview, texture editor | **unverified** | **unverified** | **unverified** | **unverified** |
+| screenshots | Gateway dialogs | **unverified** | **unverified** | **unverified** | **unverified** |
+| speed | panning a large airport, at most 20% slower than native | **unverified** | **unverified** | **unverified** | **unverified** |
 
-The mouse, keyboard, quit and save groups must be verified on every platform before the native code is deleted.
+## Drags by hand
+
+Start `XWinQtTest --services-child source` and `XWinQtTest --services-child <target>` in two terminals. Press at about 100,100 in the
+source window, drag, release. Then end the input of both (Windows: Ctrl+Z, Return; Mac and Linux: Ctrl+D). The last line of each must be:
+
+| Drag | target | source | target prints |
+|---|---|---|---|
+| drop in the source window | target | down enter over drop result 1 down end up | nothing |
+| Escape in the source window, then release | target | down enter over leave result 0 down end up | nothing |
+| drop on the other window | target | down enter over leave result 0 down end up | enter over leave |
+| drop on the other window | text-target | down enter over leave result 1 down end up | enter over drop |
+
+These lines are from Wayland; elsewhere the order of `leave` and `result` could differ. What counts is the result and exactly one `up`.

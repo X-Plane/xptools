@@ -14,6 +14,7 @@
 #include <limits.h>
 #include <dirent.h>
 #include <errno.h>
+#include <unistd.h>
 #include "initializer.h"
 
 char* _strdup(const char* o)
@@ -196,7 +197,18 @@ void Initializer::_handle_signal(int signal, siginfo_t* info, void* context)
 {
 	if (m_inhandler) return;
 	m_inhandler = 1;
+#if TOOLKIT_QT
+	// Not exit(): that would report success, and run destructors and atexit functions in the middle of a crash. Only calls that are
+	// allowed in a signal handler. Our temporary files stay until the next WED ends normally.
+	const char * name = ::sigabbrev_np(signal);
+	const char * text[] = { "WED ends with SIG", name ? name : "?", "\n" };
+	for (const char * t : text)
+		if (::write(STDERR_FILENO, t, ::strlen(t)) < 0) break;
+	::signal(signal, SIG_DFL);
+	::raise(signal);							// comes through when we return
+#else
 	::exit(0);
+#endif
 }
 
 # if 0
