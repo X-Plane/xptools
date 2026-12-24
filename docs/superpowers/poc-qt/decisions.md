@@ -383,6 +383,7 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
   them, on each change. No automatic test covers this.
 - **KDE without colours in its settings**, as when nobody ever chose a scheme: Qt has fixed light colours for that, even if the name of the scheme is dark. We take
   Fusion's instead, light or dark by the name, light without one. We recognise Qt's by their values; reading KDE's files ourselves would repeat Qt's search.
+  The test `followsTheColoursOfKDE` checks the colours at start-up only; changes while WED runs were checked by hand.
 - **No global menu bar for any of our programs.** WED had that already. XGrinder would now have lost its menu to one.
 - **Different on KDE**, besides colours:
   - Menus and dialogs use KDE's font, with the usual settings 10 points instead of 9, so they are larger.
