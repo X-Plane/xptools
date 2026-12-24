@@ -155,6 +155,8 @@ One entry per open choice: question, options, choice, reason, how to reverse.
 - **On macOS the first click in an inactive window also acts, as Qt does by default** (Stefan). Native WED only activates the window.
 - **A gesture ends when its window or the application becomes inactive**, because the release may never arrive.
   Reverse: `XWinQtImpl::event` and the application state handler.
+- **On macOS a trackpad zooms and scrolls at about half of native's speed**, on purpose: 20 pixels are one step, as for a line of a
+  mouse wheel. A person should still try it on a real trackpad. Reverse: `kPixelsPerNotch` in `XWin.qt.cpp`.
 
 ## 10. Glyph advances come from the logical font size (2026-12-23, Task 8)
 
@@ -275,3 +277,22 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
 - **`bundle.sh` learns from `WED_TOOLKIT` that a build uses Qt.** Options: the variable that `cmake.sh` already uses; a new argument;
   looking into the program. Reason: the arguments stay as they are, and native packages can't change by accident. Reverse: the `if`
   before "cd" in `scripts/bundle.sh`.
+
+## 19. On macOS a drag that another program takes returns "none" (2026-12-24, Task 16, coordinator)
+
+- **Difference:** `XWin::StartDrag` returns 0 when another program takes the drop, and Linux returns 1. The other program does get the drop.
+  Seen 3 times of 3 with `XWinQtTest --services-child source` and `text-target`. Drops within WED return the right value.
+- **Cause, by reading Qt 6.12.1:** `draggingSession:endedAtPoint:operation:` in `qnsview_dragging.mm` takes over the operation only if no drag
+  of its own is running, and `QCocoaDrag::drag` clears that only after the drag has ended. So the answer of the other program is lost.
+- **Choice:** leave it. The only caller is `WED_DoDragSelection`, and `WED_PropertyTable::DoDrag` ignores its result.
+- **Reverse:** correct the condition in Qt, or read the operation from the drag session in our own code. Needed as soon as a caller uses the result,
+  for example to delete what was moved.
+
+## 20. Popups on macOS open in Qt's way (2026-12-24, Task 16, coordinator)
+
+- **Difference:** the arrow keys start at the top of the list, native starts at the current item. Near the bottom of the screen Qt moves the whole list
+  up, so the current item is no longer under the pointer; native scrolls the list.
+- **Cause:** `XWin::TrackPopupModel` gives Qt the current item with `menu.exec(pos, at)`. That sets only the position, not the active item. That Qt then
+  fits the menu on the screen is inferred.
+- **Choice:** leave it. It is Qt's own behaviour, the item under the pointer is the one that is set, and a quick click sets nothing.
+- **Reverse:** for the arrow keys probably `menu.setActiveAction(at)`, not tried. The position needs a menu of our own, or fewer items.

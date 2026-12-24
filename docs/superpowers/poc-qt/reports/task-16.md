@@ -1,6 +1,6 @@
 # Task 16: macOS
 
-Round 1, 2026-12-24, macOS 27.2 on Apple silicon, one Retina screen. **Not finished: only the automatic checks are verified, in round 2.**
+Round 1, 2026-12-24, macOS 27.2 on Apple silicon, one Retina screen. **Not finished: the automatic checks are verified (round 2) and the first part with real input (round 3); part B is left.**
 Everything was built from 4950c4d71 (Release, Ninja, Qt from the Conan cache) and compared with a native Release build. Only the fix
 below is newer.
 
@@ -28,7 +28,7 @@ The logout came from an earlier test; see "Shift+Cmd+Q".
 - **No logout was asked for:** the system log from the start of the run has none. The same search finds the one of 00:50.
 - The preferences in the user's Library are the same as before, byte for byte.
 
-## Table
+## Table after round 2
 
 44 rows: 6 pass, 0 fail, 34 unverified, 4 not applicable.
 
@@ -102,6 +102,64 @@ Those two were read only after the last cycle. Earlier parity runs of Qt, with o
 
 From the round before (`task-9.md`): `WEDQtTest` passed at scale 1 and 2, going by the file times with the code of 4950c4d71 just before it was committed. `XWinQtTest` passed at
 scale 1 and 2, but two of its files changed afterwards (dd0c359e3). They don't count as results of this task.
+
+## Round 3, part A: real input, d73ce43ce
+
+Qt (Release, Ninja) next to native, on one Mac with a 2x screen. The native WED was built about an hour earlier, from a slightly older commit.
+Mouse and keys were real events of the window system, sent only while the program under test was in front. Trackpad events were made up: phased pixel
+events, not fingers. Results that depend on timing were repeated 3 times. The table now has 20 pass, 1 fail, 19 unverified and 4 not applicable.
+
+**Fail: the wheel and the trackpad are slower than native.** A fix is under way. The same events for both, 3 runs each:
+
+| Events | Map, Qt | Map, native | List of 400 objects, Qt | List, native |
+|---|---|---|---|---|
+| wheel, 3 x 1 line (map), 4 x 1 line (list) | 2, 2, 3 steps | 3 | 6 rows | 6 |
+| wheel, 3 or 4 x 3 lines | 3 | 9 | 6 | 18 |
+| wheel, 3 or 4 x 5 lines | 3 | 15 | 6 | 30 |
+| wheel, 4 x 10 lines | | | 6 | 61 |
+| trackpad, 10 x 10 px | 1, 2, 2 | 10 | 3, 3, 1 | 15 |
+| trackpad, 10 x 20 px | 4, 3, 3 | 20 | 4, 4, 6 | 30 |
+| trackpad, 10 x 40 px | 6, 7, 7 | 40 | 11, 11, 9 | 60 |
+| the same, then momentum 10 x 20 px | 11, 10, 10 | 44 | 14, 14, 16 | 94 |
+
+- A step on the map is x1.2.
+- **Cause, by reading:** Qt's Cocoa plugin limits a plain wheel to 120 per event ("Remove acceleration") and gives 2 units per trackpad pixel; our code
+  takes 120 per step. `pixelDelta` is set for both; for a plain wheel it is 20 per line.
+- Qt keeps the rest of a gesture for the next one, so 3 wheel clicks right after a gesture the other way gave 2 steps.
+- Below 10 px per event the made-up events carry a whole line, so native's numbers there say little and are left out.
+
+**Small differences from native, no fail:**
+
+- A drag that another program takes returns 0 (`decisions.md`, 19).
+- The first click on a window in the background already acts (`decisions.md`, 9). Seen on the map behind Preferences: native kept the selection, Qt cleared it.
+- Popups: the arrow keys start at the top of the list, native starts at the current item. In a cell near the bottom of the screen Qt moves the whole list up, so
+  the current item is not under the pointer; native scrolls the list instead (`decisions.md`, 20).
+- Resize cursors on the splitters are plain double arrows; native's have a bar in the middle.
+- Accents typed in a cell arrive; native loses them. Home and End work in a cell.
+- After a drop in the hierarchy native WED thinks that the button is still down until the next click. Qt doesn't.
+- Drawing is at the full resolution of the screen; native draws at half.
+- Preferences and About have an active yellow button. Cmd+comma opens Preferences, native has no shortcut for it.
+- While the 3D preview is in front, the menus show only the mark of "Toggle Window"; native keeps the others too.
+
+**Without a row in the table:**
+
+- **Cmd+arrow in the 3D preview**, 3 times each: the camera moves a little and stops, the selection stays. As native. Ctrl+arrow is unverified.
+- **Ad hoc signature with the hardened runtime:** WED, ObjView and XGrinder start; WED opens a package; all quit with 0. No Developer ID signature.
+- **Icons:** macOS gives the running programs the right icon, for WED the same as native. The Dock itself was not looked at.
+- **Finder drops:** ObjView passes with and without Cmd. The drags on XGrinder never arrived, but neither did the control on ObjView in the same setup, so
+  this says nothing about XGrinder. Native ObjView did not open the file in the one drag that got through. That was not repeated, so it is no result either.
+- **Not tested here:** Globe+E, Ctrl+Cmd+Space and Ctrl+arrow (system keys), orbit and zoom with the mouse in the 3D preview, a sideways wheel over a table, handles in the texture
+  editor, other font sizes, pinch.
+
+**Safety:** the system log has no logout request since the start of the round. The preferences are the same byte for byte, and the clipboard was put back.
+The input tool stopped one round, when another Finder window came forward and lay on the path of a drag; it released the button at the start point, and no
+file moved.
+
+The input tool's last changes (it clears flags that an arrow key leaves behind) have no unit test of their own; the other guard tests pass. About 20 presses of
+the Finder test landed on the safety window behind the test windows, not on anything of the user's.
+
+**Left for part B:** closing and quitting, "Save changes?", window position and size, the modal dialogs with their clipboard, file panels, two documents,
+and the keys Cmd+Q, W, N, O, B and Shift+Cmd+V.
 
 ## Plan for the full round
 

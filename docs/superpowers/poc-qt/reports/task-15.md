@@ -45,3 +45,23 @@ Whether the cause is in our code, in the tests or in this old KWin (5.24) is not
 - XGrinder on Windows and Linux is uploaded without its converters (`tools/`); on macOS they are in the zip.
 - The uploaded programs were not downloaded and started.
 - XGrinder's glibc symbols have not been checked in a run yet.
+
+## Step 4: the checklist on Windows (2026-12-24)
+
+The results are in the Windows column of `verification.md`. One of them needs an explanation.
+
+### A lost close request, accepted
+
+- **When:** 7 of 7 times, a posted `SC_CLOSE` to a document of WED on Qt did nothing during a drag in the hierarchy, while
+  another WED was stuck in its own drag. The other one was native, with its save question open inside the drag (see
+  `docs/bug-punch-list.md`). Without the stuck program, before and after, the same request always led to the question (3 of 3 each).
+- **Seen in a Debug build:** the button is still down and the window still has the mouse captured, but no drag code is on the stack.
+- **Likely cause, not proven:** Qt's drag ends at once or never starts, probably because OLE allows only one drag at a time. So
+  `IsBusy()` is false, and `XWinQtImpl::nativeEvent` (`src/UI/XWin.qt.cpp`) leaves the close to Windows, which drops it while the mouse
+  is captured. Nothing remembers it for the time after the button is up.
+- **Ruled out,** each always led to the question: an ordinary hung program behind or in front (3 runs each), a program that takes the
+  foreground (3 runs), and Escape with the button still down (4 runs). Alt+F4 from the keyboard during a running drag is something else:
+  native ignores it as well.
+- **Idea, not tried:** also remember the close when the mouse is captured or a button is down, not only when `IsBusy()` is true.
+- **Decision: no fix.** It needs a second program that is stuck in its own drag, nothing is lost, and the next Alt+F4 asks. More code in
+  `nativeEvent` would be the bigger risk.
