@@ -72,6 +72,7 @@ struct Window {
 	bool	Show()
 	{
 		win->show();
+		win->raise();					// on the Mac only this activates the program
 		win->activateWindow();
 		keys->setFocus();
 		return QTest::qWaitForWindowActive(win);
