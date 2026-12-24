@@ -134,7 +134,11 @@ not real input.
 | The same three disabled while the Validation Result List is open | Qt doesn't note the menu bar of an item that has its role from the start (`QCocoaMenu::insertNative`), and takes it for one of a blocked window | The role is set once the action is in its menu | `appMenuWorksInModalWindow`: `isEnabled` false, then passes. In WED Cmd+Q quits from there |
 | The 3D preview refused its own three commands | No `CanHandleCommand`; Qt asks first | Added, with the list of `HandleCommand`. Native asks only the application, so nothing changes there | In WED: the three items disabled and Shift+Cmd+P without effect, then enabled and it closes the preview |
 | Preferences opened over a file panel | The Mac's menus work on during a native panel | `RunDialog` holds an `XWinQtLoop`, so all commands are refused | `noCommandsWhileAlertIsOpen`: `pick 2000`, then passes. In WED Preferences opened, then not |
+| "Emoji & Symbols" and "Start Dictation" piled up in Edit | AppKit adds them again each time Qt sets the menu bar | Both turned off with `registerDefaults:`, so for this process only and not saved | `systemItemsInEditMenuDontPileUp`: 12 items instead of 9, then passes. In WED 68 items after opening two packages and switching, then always 30 |
+| A window whose menus were set again had none | `QMainWindow::setMenuBar` takes the window from the new bar when it drops the old one. WED does this only at the start, so it was never seen there | The old bar goes first | The same test: 0 items instead of 4, then passes |
 
+- **Ctrl+Cmd+Space is lost with "Emoji & Symbols".** The key belonged to that item, natively too. To check by hand, in a text field of
+  WED: the Globe key with E.
 - **Native really refuses Preferences over a file panel:** nothing in the panel takes `menu_picked:` (`targetForAction:` gives nil), and AppKit
   disables About and Settings. With Qt they look enabled there, but do nothing.
 - **Quit over a file panel is different:** natively it closes the panel, and WED goes on. With Qt it does nothing.
@@ -165,6 +169,9 @@ not real input.
 
 ## For `decisions.md`
 
+- **"Emoji & Symbols" and "Start Dictation" are missing on the Mac**, and Ctrl+Cmd+Space with them.
+- **Differences from native on the Mac that stay:** "Preferences..." instead of "Settings…"; titles on the start window and About; an active
+  minimise button on About; centred windows sit lower; no Window menu; a separator at the end of Help.
 - **Which commands does the active 3D preview take?** Its own three, and About, Preferences and Quit. The punch list has an older
   decision to route commands to the document window; all others are refused, as `HandleCommand` always did.
 

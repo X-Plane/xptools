@@ -521,6 +521,10 @@ on the window that has the menu. Dialogs and popup windows get only the shortcut
 - **Cmd+Q belongs to the app menu.** "Orthogonalize" has it too in WED's table, and natively AppKit takes it away there. Qt gives it to
   both, and AppKit then ran Orthogonalize, so `XQt_SetMenus` reserves it. The menu's other keys (Cmd+`,`, Cmd+H, Option+Cmd+H)
   aren't in WED's table; a test fails if one is added.
+- **Remove a window's menu bar before making the next one.** On the Mac `QMainWindow::setMenuBar` detaches the window from whatever
+  bar it has when it drops the old one, also from a new one that already has the window as its parent.
+- **"Emoji & Symbols" and "Start Dictation" are off on the Mac** (`NSDisabled...MenuItem`, registered in `XQt_Init` and never saved).
+  AppKit adds them to the Edit menu again each time Qt sets the menu bar. Ctrl+Cmd+Space belongs to that item, so it does nothing.
 - **No commands while a popup menu, a drag or a dialog runs its loop** (`XWinQtLoop`). On the Mac shortcuts still reach the menu bar
   then. Don't test `XWin::IsBusy()` for this: it is also true in a plain mouse gesture, and commands given there must arrive, as
   `GUI_Commander` keeps them until the button is up.
