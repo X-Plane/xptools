@@ -1820,7 +1820,7 @@ int	WriteBitmapToDDS_MT(struct ImageInfo& ioImage, int BCtype, const char * file
 	Assert(ioImage.channels == 4);    // this only accepts BGRA bitmaps
 	swap_bgra_y(ioImage);             // do this early - so we won't have to do it for all the mipmaps again
 	
-	FILE * fi = fopen(file_name,"wb");
+	FILE * fi = fopen(file_name,"ab");  // keeps an existing file intact until the new data is ready
 	if (fi == NULL) return -1;
 
 /* The very simply parallel processing of the full resolution texture scales to ~(3+1) threads, only. As the
@@ -1834,7 +1834,19 @@ int	WriteBitmapToDDS_MT(struct ImageInfo& ioImage, int BCtype, const char * file
 	int num_threads = (ioImage.height * ioImage.width >= 256 * 256) ? MAX_WORKER_THREADS : 1;
 
 	int flags = ((BCtype == 1 || BCtype == 4) ? squish::kDxt1 : (BCtype == 2 ? squish::kDxt3 : squish::kDxt5)) | squish::kColourIterativeClusterFit;
-	void* dst_mem = malloc(squish::GetStorageRequirements(ioImage.width, ioImage.height, flags) * 3 / 2);
+
+	int dst_size = squish::GetStorageRequirements(ioImage.width, ioImage.height, flags);
+	int mip_size = 0;
+	ImageInfo level(ioImage);
+	AdvanceMipmapStack(&level);
+	do
+	{
+		dst_size += squish::GetStorageRequirements(level.width, level.height, flags);
+		mip_size += level.width * level.height * level.channels;
+	}
+	while (AdvanceMipmapStack(&level));
+
+	void* dst_mem = malloc(dst_size);
 	auto dst_ptr = (unsigned char*) dst_mem;
 
 	int start_line = 0;
@@ -1858,7 +1870,7 @@ int	WriteBitmapToDDS_MT(struct ImageInfo& ioImage, int BCtype, const char * file
 	ImageInfo src(ioMips);
 	AdvanceMipmapStack(&ioMips);
 	if (mip_filter)
-		ioMips.data = (unsigned char*)malloc(ioImage.width * ioImage.height * 2);
+		ioMips.data = (unsigned char*)malloc(mip_size);
 	auto mip_mem = ioMips.data;
 	int mips = 1;
 	do
@@ -1875,16 +1887,24 @@ int	WriteBitmapToDDS_MT(struct ImageInfo& ioImage, int BCtype, const char * file
 	} 
 	while (AdvanceMipmapStack(&ioMips));
 	
-	TEX_dds_desc header(ioImage.width, ioImage.height, mips, BCtype);
-	fwrite(&header,sizeof(header), 1, fi);
-	
 	for (int i = 0; i < num_threads; i++)
 		threads[i].join();
 
-	fwrite(dst_mem, dst_ptr - (unsigned char *) dst_mem, 1, fi);
-	free(dst_mem);
 	if (mip_filter)
 		free(mip_mem);
+
+	fclose(fi);
+	fi = fopen(file_name,"wb");
+	if (fi == NULL)
+	{
+		free(dst_mem);
+		return -1;
+	}
+
+	TEX_dds_desc header(ioImage.width, ioImage.height, mips, BCtype);
+	fwrite(&header,sizeof(header), 1, fi);
+	fwrite(dst_mem, dst_ptr - (unsigned char *) dst_mem, 1, fi);
+	free(dst_mem);
 
 	fclose(fi);
 	return 0;
