@@ -204,8 +204,8 @@ Looked into later on 2026-12-24, on the same Mac.
 - **Licences:** with the maps of this build, `list_linked_licenses.py` ends with 0 for WED, ObjView and XGrinder, and `write_license_notices.py --check` too.
   `b64.c` is linked in WED only, Apple's `libclang_rt.osx.a` in all three, as the notices say. The three programs contain `QT_QPA_PLATFORM`, the native ones don't.
 - **An assert or exception in `GLDraw`**, tried in WED with a temporary change: native and Qt both end with SIGABRT, for a failed `Assert` and for
-  a `throw`, also with `DEV=1`. Before that Qt shows WED's message about the bug. Native doesn't: AppKit refuses the alert while it draws
-  (`runModal` returns -1001 after 5 ms), so the message is only in the log. `DebugAssert` does nothing with `DEV=0` and the same as `Assert` with `DEV=1`.
+  a `throw`, native also in a Release build with `DEV=1`. Before that Qt shows WED's message about the bug. Native doesn't: `runModal` returns
+  -1001 after 5 ms, probably as AppKit refuses alerts while it draws, so the message is only in the log. `DebugAssert` does nothing with `DEV=0` and the same as `Assert` with `DEV=1`.
 - **The saved size**, the same in native and Qt with no position, one that fits, and one near the bottom of the screen: opening and closing
   changes neither the file nor the dirty state nor the global prefs. In the first and the last case the window is zoomed, and a later save
   writes the zoomed size (1992 x 1258 here) to the file and to the global prefs. With a position that fits, the size stays.

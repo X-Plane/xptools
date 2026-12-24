@@ -72,7 +72,7 @@ See [wed-object-model.md](knowledge/wed-object-model.md#persistence-earthwedxml)
 3. Quit with Cmd+Q. If the first question is about the package with the list, choose Discard. (The order is that of the
    pointers in `sDocuments`, `WED_Document.cpp:554`. If the other package comes first, cancel and try again with the list there.)
 - **Observed:** the other package closes too, unsaved, and no question for it can be seen, every time (3 of 3 runs, and 5 of 5 in
-  a build with logging). With the list on the package that is asked second, both questions appear (3 of 3).
+  a build with logging). With the list on the package that is asked second, both questions appear (7 of 7).
 - **Cause, observed in that build:** deleting the first document sends `msg_DocumentDestroyed`, on which the list calls
   `AsyncDestroy()` (`WED_ValidateList.cpp:264`). `TryCloseAll` is already in the next `TryClose` (`WED_Document.cpp:557`), so the
   timer that deletes the list fires inside `[alert runModal]` of the second question (`PlatformUtils.mac.mm:223`). `~XWin` then

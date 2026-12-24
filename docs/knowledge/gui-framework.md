@@ -356,6 +356,7 @@ update events.
 
 The `xwin_style_modal` constructor returns immediately. Windows disables every other `HWND`,
 Linux calls `set_modal()`, and Mac `dispatch_async`s a `runModalForWindow`, which `~XWin` stops.
+Its `stopModal` ends the innermost modal loop, also if that is an alert and not the window's own.
 WED's import/export dialogs are written as callbacks, not as linear "wait for answer" code.
 
 ### Text
