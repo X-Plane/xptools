@@ -248,14 +248,22 @@ private slots:
 		Window w;
 		XQt_SetMenus(w.win, { &all }, visible, owner.Handler());
 		QVERIFY(w.Show());
+		QList<QKeySequence> app_menu;
+#if APL
+		app_menu = { QKeySequence::Quit, QKeySequence::Preferences, QKeySequence("Ctrl+H"), QKeySequence("Ctrl+Alt+H") };
+#endif
+		int reserved = 0;
 		for (const XMenuEntry& e : all.items)
 		{
 			owner.log.clear();
 			w.Press(XQt_Shortcut(e));
-			QVERIFY2(owner.log == QStringList(QString("pick %1").arg(e.cmd)),
+			const bool in_app_menu = app_menu.contains(XQt_Shortcut(e));
+			reserved += in_app_menu;
+			QVERIFY2(owner.log == (in_app_menu ? QStringList() : QStringList(QString("pick %1").arg(e.cmd))),
 				qPrintable(XQt_Shortcut(e).toString() + ": " + owner.log.join(", ")));
 		}
-		QCOMPARE(w.keys->presses, 0);
+		QCOMPARE(w.keys->presses, reserved);
+		QCOMPARE(reserved, APL);			// Orthogonalize
 	}
 
 #if IBM

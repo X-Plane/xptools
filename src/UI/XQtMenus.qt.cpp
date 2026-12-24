@@ -228,6 +228,9 @@ void	XQt_SetMenus(QMainWindow * window, const vector<XMenuModel *>& menus, bool 
 
 	const HandlerPtr shared = std::make_shared<const XQtMenuHandler>(handler);
 	Shortcuts taken;
+#if APL
+	taken.insert(QKeySequence(QKeySequence::Quit));		// of the app menu. Natively the system prefers that one too.
+#endif
 	QMenuBar * bar = nullptr;
 	if (visible)
 	{
