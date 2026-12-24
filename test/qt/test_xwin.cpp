@@ -877,7 +877,9 @@ private Q_SLOTS:
 		qint64 took = t.elapsed();
 		disconnect(c);
 		if (!deleted) delete w;
+#if !APL		// Cocoa also reports a wait of 1 to 3 ms for a wake-up that is on its way. After a lost one it sleeps past the limit below.
 		QVERIFY(!slept);
+#endif
 		QVERIFY2(took < 1000, qPrintable(QString("%1 ms, %2 of them in delete").arg(took).arg(deleting)));
 		if (took >= 100) qInfo("%lld ms, %lld of them in delete", took, deleting);
 	}
