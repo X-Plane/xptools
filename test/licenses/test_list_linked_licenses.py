@@ -435,7 +435,8 @@ class GnuTests(Case):
         row = " .text          0x0000000002494910      0x8d6 " + file
         self.assertIn(row, text)
         for broken in (" " * 16 + row[16:], "\t" + row, file, row.removesuffix(" " + file)):
-            self.assert_fails(text.replace(row, broken), "is not understood")
+            for folder in ("/conan", "C:\\conan"):       # not the real one, which looks different on Windows
+                self.assert_fails(text.replace(row, broken).replace("{root}", folder), "is not understood")
 
     def test_real_map_without_the_file_of_a_long_row_fails(self):
         text = self.real_map()

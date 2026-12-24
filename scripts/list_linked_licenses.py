@@ -177,7 +177,7 @@ def parse_apple(lines):
 # Lines of a GNU ld map that name no linked file. Any other line stops the script, because it could name one.
 GNU_OTHER = re.compile(
     r"|(START|END) GROUP|/DISCARD/|OUTPUT\(.*\)"
-    r"|[^\s/{]\S*(\s+0x[0-9a-f]+\s+0x[0-9a-f]+( load address 0x[0-9a-f]+)?)?"      # output section
+    r"|[^\s/(:\\]+(\s+0x[0-9a-f]+\s+0x[0-9a-f]+( load address 0x[0-9a-f]+)?)?"       # output section, not a path
     r"|\s+0x[0-9a-f]+\s+0x[0-9a-f]+( load address 0x[0-9a-f]+)?"                   # the rest of one with a long name
     r"| \*.*"                                                                     # pattern of the linker script, fill
     r"| {16}(0x[0-9a-f]+|\[!provide\]) {16,}\S.*"                                 # symbol, assignment
