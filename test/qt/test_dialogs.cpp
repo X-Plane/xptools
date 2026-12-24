@@ -494,6 +494,71 @@ private Q_SLOTS:
 		QVERIFY2(strstr(text, "Save package <x>?"), text);
 	}
 
+	// exec() shows a dialog before its loop ends at once, and a native panel has a loop of its own
+	void dialogWhileQuittingIsNotShown()
+	{
+		struct Filter : public QObject {
+			int		shown = 0;
+			bool	eventFilter(QObject * o, QEvent * e) override
+			{
+				if (e->type() == QEvent::Show && qobject_cast<QDialog *>(o)) ++shown;
+				return false;
+			}
+		} filter;
+		int save = -1, confirm = -1, picked = -1;
+		char path[100] = "old";
+		QTimer::singleShot(0, mTimers.get(), [&]
+		{
+			XQt_Quit();
+			mSettingsChanged = true;
+			save = DoSaveDiscardDialog("1", "2");
+			confirm = ConfirmMessage("Which?", "West", "East", "All");
+			picked = GetFilePathFromUser(getFile_Open, "Pick", "Choose", 0, path, sizeof(path));
+		});
+		qApp->installEventFilter(&filter);
+		XQt_Run();
+		QCOMPARE(save, int(close_Cancel));
+		QCOMPARE(confirm, 0);
+		QCOMPARE(picked, 0);
+		QCOMPARE(path, "");
+		QCOMPARE(filter.shown, 0);
+	}
+
+	// WED's assert handler throws, and some callers catch
+	void throwInDialog()
+	{
+#if !LIN
+		QSKIP("only tried on Linux");
+#endif
+		struct Filter : public QObject {
+			bool	eventFilter(QObject * o, QEvent * e) override
+			{
+				if (e->type() == QEvent::Show && qobject_cast<QDialog *>(o)) throw 1;
+				return false;
+			}
+		} filter;
+		bool caught = false;
+		qApp->installEventFilter(&filter);
+		try { DoUserAlert("m"); } catch (int) { caught = true; }
+		qApp->removeEventFilter(&filter);
+		QVERIFY(caught);
+		QVERIFY(!XWin::IsBusy());
+
+		// The next dialog must hold back close and quit again
+		bool shown = false, busy = false;
+		QTimer::singleShot(200, mTimers.get(), [&]
+		{
+			QDialog * d = Dialog();
+			if (!d) return;
+			shown = true;
+			busy = XWin::IsBusy();
+			d->reject();
+		});
+		DoUserAlert("m");
+		QVERIFY(shown);
+		QVERIFY(busy);
+	}
+
 	void pickerCancelled()
 	{
 		if (mNative) QSKIP("can't close a native picker");

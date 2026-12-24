@@ -33,6 +33,7 @@ static int	RunDialog(QDialog& dialog)
 		QMessageBox * box = qobject_cast<QMessageBox *>(&dialog);
 		QString text = box ? (box->text() + ' ' + box->informativeText()).trimmed() : dialog.windowTitle();
 		LOG_MSG("W/Dialog can't be shown while quitting, and counts as cancelled: %s\n", qUtf8Printable(text));
+		return QDialog::Rejected;
 	}
 
 	// Not a parent: that would delete the dialog, which is on the stack
@@ -49,9 +50,11 @@ static int	RunDialog(QDialog& dialog)
 		// XWinQtBusy inside another one closes that dialog.
 		std::optional<XWinQtLoop> busy;
 		if (sOpen == 0) busy.emplace();
-		++sOpen;
+		struct StOpen {						// a failed assert may throw
+			StOpen()	{ ++sOpen; }
+			~StOpen()	{ --sOpen; }
+		} open;
 		result = dialog.exec();
-		--sOpen;
 	}
 	if (sOpen == 0) XWinQtImpl::LoseAnyGrab();		// can end in an XWinQtBusy too
 	XQtKeyTracker::Get().Clear();		// a native panel keeps the releases. Auto-repeat brings back a key that is still held.
