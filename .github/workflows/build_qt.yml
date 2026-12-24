@@ -451,11 +451,10 @@ jobs:
         if: always() && matrix.toolkit == 'qt'
         run: |
           mkdir -p results && cp src/WEDResources/LICENSES-ThirdParty.txt results/     # for the upload below
-          python -m unittest discover -s test/licenses
           for f in results/probe-*.txt; do
             [[ -f "$f" ]] && echo "::notice title=$(basename "$f" .txt)::$(grep '^{' "$f" | tr -d '\r')"
           done
-          true
+          python -m unittest discover -s test/licenses
       - name: Upload the results
         if: always()
         uses: actions/upload-artifact@v4
