@@ -100,7 +100,7 @@ class TestApp : public GUI_Application {
 public:
 	TestApp(int& argc, char ** argv) : GUI_Application(argc, argv) { }		// never deleted: that would end Qt
 
-	void	AboutBox(void) override						{ }
+	void	AboutBox(void) override						{ log << "about"; }
 	void	Preferences(void) override					{ log << "prefs"; }
 	bool	CanQuit(void) override						{ log << "can quit?"; return false; }
 	void	OpenFiles(const vector<string>&) override	{ }
@@ -655,6 +655,35 @@ private Q_SLOTS:
 		QVERIFY(!dir.exists("wed.prefs"));
 	}
 
+	// On the Mac all windows share the items for these, so they can come from any of them. Like the 3D preview, this window has no
+	// way to the application, not even through its commander.
+	void appCommandsReachTheApplication_data()
+	{
+		QTest::addColumn<bool>("hidden");
+		QTest::newRow("active") << false;
+		QTest::newRow("hidden") << true;
+	}
+	void appCommandsReachTheApplication()
+	{
+		QFETCH(bool, hidden);
+		TestWindow w;
+		if (hidden)	w.SetVisible(false);
+		else		QVERIFY(QTest::qWaitForWindowActive(w.mImpl->windowHandle()));
+		QStringList& log = static_cast<TestApp *>(gApplication)->log;
+		log.clear();
+		for (int cmd : { gui_About, gui_Prefs, gui_Quit })
+		{
+			string name;
+			int check = 0;
+			QVERIFY2(w.MenuQuery(cmd, name, check), QTest::toString(cmd));
+			w.MenuPicked(cmd);
+		}
+		QCOMPARE(log, (QStringList{ "about", "prefs", "can quit?" }));
+		string name;
+		int check = 0;
+		QVERIFY(!w.MenuQuery(gui_Save, name, check));
+	}
+
 	void helpTipBoundsAreFlipped()
 	{
 		TestWindow w;
@@ -1203,6 +1232,32 @@ private Q_SLOTS:
 		const double after = height();
 		QTest::qWait(200);
 		QCOMPARE(height(), after);
+		preview->Hide();
+	}
+
+	void previewTakesItsOwnCommands()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		WED_MapPreviewWindow * preview = FindWindow_<WED_MapPreviewWindow>();
+		QVERIFY(preview);
+		string name;
+		int check = 0;
+		QVERIFY(doc.w->DispatchCanHandleCommand(gui_Save, name, check));		// refused below, though the document would take it
+		for (bool visible : { false, true })
+		{
+			if (visible) preview->Show(); else preview->Hide();
+			vector<int> taken;
+			for (int cmd = gui_About; cmd <= wed_ESRIUses; ++cmd)
+			{
+				check = 0;
+				if (preview->DispatchCanHandleCommand(cmd, name, check)) taken.push_back(cmd);
+				QCOMPARE(check, int(visible && cmd == wed_TogglePreviewWindow));		// the answer of the document's window
+			}
+			QCOMPARE(taken, (vector<int>{ wed_TogglePreviewWindow, wed_ShowMapAreaInPreviewWindow, wed_CenterMapOnPreviewCamera }));
+			for (int cmd : { gui_About, gui_Prefs, gui_Quit })
+				QVERIFY2(preview->MenuQuery(cmd, name, check), QTest::toString(cmd));
+		}
 		preview->Hide();
 	}
 
