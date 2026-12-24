@@ -198,6 +198,11 @@ Looked into later on 2026-12-24, on the same Mac.
 - **Two new tests** in `WEDQtTest.cpp`, as `XWinQtTest` has no `GUI_Window`. `appCommandsReachTheApplication` fails without 9c1a44b16
   (`MenuQuery` false for 1000, active and hidden), `previewTakesItsOwnCommands` without 3a41c3b1b (no command taken instead of three) and also
   when the preview forwards every command.
+- **`XWinQtTest`**, alone and with `ctest`, at scale 1 and 2: 10 classes, 0 failed. Native `test_phase1.py` to `test_phase3.py`: 15, 12 and 10 passed.
+- **CI:** in run 51487188441 the Mac job still ended at `throwInDraw`, before `KeyTests` and `MenuTests`. So whether `raise()` helps there is still open.
+  `nestedLoopInDraw(same draws)` failed there too (`a_draws > 0`), but not on this Mac. Not looked into.
+- **Licences:** with the maps of this build, `list_linked_licenses.py` ends with 0 for WED, ObjView and XGrinder, and `write_license_notices.py --check` too.
+  `b64.c` is linked in WED only, Apple's `libclang_rt.osx.a` in all three, as the notices say. The three programs contain `QT_QPA_PLATFORM`, the native ones don't.
 - **An assert or exception in `GLDraw`**, tried in WED with a temporary change: native and Qt both end with SIGABRT, for a failed `Assert` and for
   a `throw`, also with `DEV=1`. Before that Qt shows WED's message about the bug. Native doesn't: AppKit refuses the alert while it draws
   (`runModal` returns -1001 after 5 ms), so the message is only in the log. `DebugAssert` does nothing with `DEV=0` and the same as `Assert` with `DEV=1`.
