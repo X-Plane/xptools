@@ -236,6 +236,7 @@ void	XWinQtImpl::Begin(void)
 	XWinQtKeep keep(this);
 	if (ready || showing || !owner) return;
 	ready = true;
+	content->setAttribute(Qt::WA_InputMethodEnabled, owner->HasTextInput());		// not before: owner was under construction
 	content->update();
 	SendSize();
 	SendActive();
