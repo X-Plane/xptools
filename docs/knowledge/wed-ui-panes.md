@@ -178,6 +178,11 @@ With Qt, a window whose position the system doesn't tell (Wayland, `XWin::HasKno
 saved, and a document without a stored size opens maximized. The splitters are stored in pixels, so they only fit the size that
 was saved with them.
 
+With Qt, `GUI_Window::SetBoundsSafe` moves and shrinks a window that is off the screens or larger than its screen
+(`XWin::LimitToScreen`), instead of refusing the position as native does. That must not reach the file: store
+`GUI_Window::GetBoundsToStore`, not `GetWindowLoc` and `GetBounds`. It returns what `SetBoundsSafe` was given until the user moves or
+resizes the window. A change of size within the first second counts as the system's doing.
+
 `wed_autoOpenLibPane` / `wed_autoOpenPropPane` / `wed_autoClosePane` are menu-less internal
 commands. `WED_LibraryPane::MouseMove` and `WED_PropertyPane::MouseMove` dispatch them when a side
 pane is narrower than 100 px, so the window temporarily widens it. `wed_Map3D/ATC/Pavement/Selection`

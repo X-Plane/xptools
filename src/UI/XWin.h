@@ -199,6 +199,8 @@ public:
 	static	bool			IsKeyDown(int vk);				// GUI_VK_*
 	static	int				LiveModifiers(void);			// gui_*Flag
 			bool			HasKnownPosition(void) const;	// false on Wayland: GetWindowLoc means nothing there
+			// Changes a place for MoveTo and Resize if it is off the screens, or larger than the one it is on.
+			void			LimitToScreen(int& x, int& y, int& width, int& height) const;
 			void			SetCursorShape(int cursor);		// gui_Cursor_*
 			void			PaintText(XContext ctx, int w, int h, const char * utf8);	// from Update; fills the area first
 

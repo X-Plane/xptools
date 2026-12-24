@@ -209,7 +209,7 @@ the document set for this reason.
 
 On Linux, native WED's signal handler (`src/linuxinit/initializer.cpp`) ends a crash with **exit code 0**; there only the line
 `----- WED has shut down -----` in `WED_Log.txt` proves a clean exit. With Qt it names the signal on stderr and lets it through, so the exit
-code is right. It doesn't flush `WED_Log.txt`, so the last lines can be missing after a crash.
+code is right. The handler doesn't flush `WED_Log.txt`; with Qt the log is line-buffered on Linux and the Mac, so its end is there anyway.
 
 Asserts that fire during the package scan in step 5 use the default handler, not WED's.
 Global prefs are written **only** at a clean shutdown, so a crash loses them.

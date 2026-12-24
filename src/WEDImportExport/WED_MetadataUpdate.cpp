@@ -35,6 +35,8 @@
 #include "PlatformUtils.h"
 #include "RAII_Classes.h"
 #include "WED_FileCache.h"
+#include "WED_Document.h"
+#include "WED_Messages.h"
 #include "WED_MetaDataDefaults.h"
 #include "WED_Url.h"
 #include "curl/curl.h"
@@ -66,7 +68,7 @@ enum update_dialog_stage
 class WED_UpdateMetadataDialog : public GUI_FormWindow, public GUI_Timer
 {
 public:
-	WED_UpdateMetadataDialog(WED_Airport * apt, IResolver * resolver);
+	WED_UpdateMetadataDialog(WED_Airport * apt, WED_Document * resolver);
 
 	//When pressed, opens up the developer blog post about the Gateway 
 	//virtual void AuxiliaryAction();
@@ -79,6 +81,8 @@ public:
 
 	//Called each time WED's timer is fired, checks download progress
 	virtual	void TimerFired(void);
+
+	virtual	void ReceiveMessage(GUI_Broadcaster * inSrc, intptr_t inMsg, intptr_t inParam);
 
 	static const string& GetAirportMetadataCSVPath();
 
@@ -100,7 +104,7 @@ private:
 
 	//The phase of the state in the dialog box
 	update_dialog_stage     mPhase;
-	IResolver*              mResolver;
+	WED_Document*           mResolver;
 
 	void StartCSVDownload();
 };
@@ -123,7 +127,7 @@ int WED_CanUpdateMetadata(IResolver * resolver)
 	return 1;
 }
 
-void WED_DoUpdateMetadata(IResolver * resolver)
+void WED_DoUpdateMetadata(WED_Document * resolver)
 {
 	WED_Airport * apt = SAFE_CAST(WED_Airport,WED_HasSingleSelectionOfType(resolver, WED_Airport::sClass));
 
@@ -175,13 +179,14 @@ static string InterpretNetworkError(curl_http_get_file* curl)
 	return ss.str();
 }
 
-WED_UpdateMetadataDialog::WED_UpdateMetadataDialog(WED_Airport * apt, IResolver * resolver) : 
+WED_UpdateMetadataDialog::WED_UpdateMetadataDialog(WED_Airport * apt, WED_Document * resolver) : 
 	GUI_FormWindow(gApplication, "Update Airport Metadata", 450, 150),
 	mAirportMetadataCURLHandle(NULL),
 	mApt(apt),
 	mPhase(update_dialog_download_airport_metadata),
 	mResolver(resolver)
 {	
+	mResolver->AddListener(this);
 	this->Reset("", "", "Cancel", true);
 	
 	apt->GetICAO(mChosenICAO);
@@ -196,6 +201,19 @@ void WED_UpdateMetadataDialog::StartCSVDownload()
 	if(!cache_filled_successfully)
 		AsyncDestroy();
 	Start(0.1);
+}
+
+void WED_UpdateMetadataDialog::ReceiveMessage(GUI_Broadcaster * inSrc, intptr_t inMsg, intptr_t inParam)
+{
+	if(inSrc != mResolver)
+		GUI_FormWindow::ReceiveMessage(inSrc, inMsg, inParam);
+	else if(inMsg == msg_DocumentDestroyed)
+	{
+		Stop();
+		mApt = NULL;
+		mPhase = update_dialog_done;
+		this->AsyncDestroy();
+	}
 }
 
 void WED_UpdateMetadataDialog::Cancel()

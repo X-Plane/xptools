@@ -169,6 +169,9 @@ int main(int argc, char * argv[])
 	Initializer linit(&argc, &argv, false);
 #endif // LIN
 	gLogFile = fopen((FILE_get_dir_name(GetApplicationPath()) + "WED_Log.txt").c_str(), "w");
+#if TOOLKIT_QT && !IBM		// so that a crash doesn't lose the end. Windows has no line buffering.
+	if (gLogFile) setvbuf(gLogFile, NULL, _IOLBF, BUFSIZ);
+#endif
 	if (gLogFile)
 	{
 #if IBM

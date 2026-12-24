@@ -249,6 +249,7 @@ enum expt_dialog_stage
 class	WED_GatewayExportDialog : public GUI_FormWindow, public GUI_Timer {
 public:
 	WED_GatewayExportDialog(WED_Airport * apt, WED_Document * resolver);
+	~WED_GatewayExportDialog() { delete mCurl; }		// its thread writes to mResponse
 
 	//When pressed, opens up the developer blog post about the Gateway
 	virtual void AuxiliaryAction();
@@ -261,6 +262,8 @@ public:
 
 	//Called each time WED's timer is fired, checks download progress
 	virtual	void TimerFired(void);
+
+	virtual	void ReceiveMessage(GUI_Broadcaster * inSrc, intptr_t inMsg, intptr_t inParam);
 
 	static const string& GetAirportMetadataCSVPath();
 
@@ -418,6 +421,7 @@ WED_GatewayExportDialog::WED_GatewayExportDialog(WED_Airport * apt, WED_Document
 	mPhase(expt_dialog_download_airport_metadata),
 	mResolver(resolver)
 {
+	mResolver->AddListener(this);
 	this->Reset("Learn More", "Upload", "Cancel", false);
 
 	string icao, name;
@@ -443,6 +447,19 @@ void WED_GatewayExportDialog::StartCSVDownload()
 	mCacheRequest.in_url = WED_URL_AIRPORT_METADATA_CSV;
 
 	Start(0.1);
+}
+
+void WED_GatewayExportDialog::ReceiveMessage(GUI_Broadcaster * inSrc, intptr_t inMsg, intptr_t inParam)
+{
+	if(inSrc != mResolver)
+		GUI_FormWindow::ReceiveMessage(inSrc, inMsg, inParam);
+	else if(inMsg == msg_DocumentDestroyed)
+	{
+		Stop();
+		mApt = NULL;
+		mPhase = expt_dialog_done;
+		this->AsyncDestroy();
+	}
 }
 
 void WED_GatewayExportDialog::Cancel()

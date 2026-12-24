@@ -80,7 +80,9 @@ _unlink_stale_files(void)
 		if (unlink(e[i]->d_name)) {
 			::fprintf(::stderr, "unable to unlink '%s': %s\n", e[i]->d_name,
 				strerror(errno));
+#if !TOOLKIT_QT							// it can be another user's
 			abort();
+#endif
 		}
 	}
 }

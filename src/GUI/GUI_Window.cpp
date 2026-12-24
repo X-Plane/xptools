@@ -781,12 +781,12 @@ void			GUI_Window::SetBoundsSafe(int x1, int y1, int x2, int y2)
 	// ignore the values passed in and keep the window at its current position.
 
 #if TOOLKIT_QT
-	if (!HasKnownPosition())			// the system places the window, only the size counts
-	{
-		SetBounds(x1, y1, x2, y2);
-		return;
-	}
-#endif
+	int place[4] = { x1, y1, x2 - x1, y2 - y1 };
+	std::copy(place, place + 4, mStored);
+	LimitToScreen(place[0], place[1], place[2], place[3]);
+	std::copy(place, place + 4, mPlaced);
+	SetBounds(place[0], place[1], place[0] + place[2], place[1] + place[3]);
+#else
 
 	int safe_rect[4] = { x1, y1, x2, y2 };
 	XWin::GetDesktop(safe_rect);
@@ -803,7 +803,20 @@ void			GUI_Window::SetBoundsSafe(int x1, int y1, int x2, int y2)
 		LOG_MSG("W/Win SafeBounds triggerd, requested win pos NOT applied\n");
 		LOG_FLUSH();
 	}
+#endif
 }
+
+#if TOOLKIT_QT
+void			GUI_Window::GetBoundsToStore(int xy[2], int zw[2])
+{
+	XWin::GetWindowLoc(xy, xy + 1);
+	XWin::GetBounds(zw, zw + 1);
+	if (mPlaced[2] <= 0) return;				// never placed
+	auto same = [](const int * a, const int * b) { return abs(a[0] - b[0]) <= 1 && abs(a[1] - b[1]) <= 1; };	// 1 for rounding
+	if (same(xy, mPlaced))		std::copy(mStored, mStored + 2, xy);
+	if (same(zw, mPlaced + 2))	std::copy(mStored + 2, mStored + 4, zw);
+}
+#endif
 
 void			GUI_Window::ClickDown(int inX, int inY, int inButton)
 {
@@ -887,6 +900,14 @@ void			GUI_Window::MouseWheel(int inX, int inY, int inDelta, int inAxis)
 
 void			GUI_Window::GLReshaped(int inWidth, int inHeight)
 {
+#if TOOLKIT_QT
+	// The system may still correct a new window, for example on Wayland to leave room for a panel. That wasn't the user.
+	if (mPlaced[2] > 0 && (mDrawnAt == std::chrono::steady_clock::time_point() || std::chrono::steady_clock::now() - mDrawnAt < std::chrono::seconds(1)))
+	{
+		mPlaced[2] = inWidth;
+		mPlaced[3] = inHeight;
+	}
+#endif
 #if IBM && !TOOLKIT_QT
 		RECT cl;
 		TOOLINFOW ti;
@@ -933,6 +954,7 @@ void			GUI_Window::GLDraw(void)
 #if TOOLKIT_QT
 	mState.BindTex(0, 0);		// Init changes the filter of the texture that is bound
 	mState.Init();				// Qt changes GL state between frames
+	if (mDrawnAt == std::chrono::steady_clock::time_point()) mDrawnAt = std::chrono::steady_clock::now();
 #elif LIN
 	if(!mCtxValid) mState.Init();
 #endif

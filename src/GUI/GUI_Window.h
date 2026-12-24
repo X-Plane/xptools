@@ -24,6 +24,7 @@
 #ifndef GUI_WINDOW_H
 #define GUI_WINDOW_H
 
+#include <chrono>
 #include "GUI_Commander.h"
 #include "GUI_GraphState.h"
 #include "GUI_Pane.h"
@@ -42,7 +43,12 @@ public:
 			void			SetClearSpecs(bool inDoClearColor, bool inDoClearDepth, float inClearColor[4]);
 
 							// Sets window bounds, but only if at least a 100x100 pixel corner remains visible.
+							// With Qt: moved and limited to a screen instead, if necessary.
 			void			SetBoundsSafe(int x1, int y1, int x2, int y2);
+#if TOOLKIT_QT
+							// Position and size to store. What SetBoundsSafe was given, as long as the user hasn't changed it.
+			void			GetBoundsToStore(int xy[2], int zw[2]);
+#endif
 
 	// From GUI_Pane
 	virtual void			Refresh(void);
@@ -128,6 +134,9 @@ private:
 				void	UpdateMenuBar(void);
 
 		const bool		mMenuBarVisible;		// if not, only the shortcuts work
+		int				mStored[4];				// x, y, width and height as SetBoundsSafe got them
+		int				mPlaced[4] = { 0 };		// and as it set them, or the system soon after that
+		std::chrono::steady_clock::time_point	mDrawnAt;	// the first time
 #endif
 #if IBM && !TOOLKIT_QT
 		static	HWND	AnyHWND(void);		// Used by app - we need to get SOME window to build the FIRST menubar.
