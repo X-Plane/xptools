@@ -1,6 +1,6 @@
 # Task 11: file pickers and alerts
 
-Done on macOS 27.2 (Apple silicon), Qt 6.12.1, 2026-12-23. Not built or run on Windows or Linux.
+Done on macOS 27.2 (Apple silicon), Qt 6.12.1, 2026-12-23. Not built or run on Windows. Linux: see "Fix round 1" at the end.
 
 ## What was done
 
@@ -73,7 +73,7 @@ Both versions of the functions ran in a small program that operated the open pan
 - The two native versions disagree in places. Chosen: Escape and the close box always cancel; the buttons read
   Save, Discard and Cancel; the button of a picker has the caller's text; saving over a file asks first.
 - On cancel the buffer is emptied (the Mac left it alone), as two callers use it without looking at the result.
-- A path that doesn't fit gives 0 and a log line; natively it was cut off and returned as valid.
+- A path that doesn't fit gives 0 and an alert; natively it was cut off and returned as valid.
 - Callers put a name such as `apt.dat` in the buffer before saving, but no platform shows it. Kept.
 - Without a `QApplication`, or on another thread, an alert only goes to the log and stderr, and questions are cancelled.
 - `PlatformUtils.qt.cpp` includes `XWin.qt.h`, which says that it is private to `src/UI`.
@@ -94,4 +94,65 @@ Both versions of the functions ran in a small program that operated the open pan
 
 - **12:** `WED_AppMain` can show an alert before `XQt_Init` or after `XQt_Shutdown`; that is then only logged.
 - **13:** ObjView and XGrinder need `PlatformUtils.qt.cpp` in their source lists.
-- **5:** the key tracker doesn't see a release that goes to a native panel. By reading only.
+- **5:** the key tracker doesn't see a release that goes to a native panel. Fixed in fix round 1.
+
+## Fix round 1 (Linux)
+
+Fedora 45, Qt 6.12.1, in a headless KWin, 2026-12-24. The new tests have not run on Windows or the Mac.
+
+| Finding | Change | Test in `test_dialogs.cpp` |
+|---|---|---|
+| 1. A dialog after another could vanish behind the window | `XWinQtImpl::DialogParent()`, `XWin.qt.cpp:168`; used in `ShowWindow` (181) and `RunDialog` (`PlatformUtils.qt.cpp:38`) | `dialogsInARowKeepParent`, 3 rows |
+| 2. A path that is too long failed silently | `DoUserAlert` with the path, `PlatformUtils.qt.cpp:128`. Still returns 0 | `longPathDoesNotOverflow`, extended |
+| 3. A key stayed down after a native panel | `RunDialog` calls `XQtKeyTracker::Clear()`, `PlatformUtils.qt.cpp:56`. The function was there already, from Task 10 | `keyIsUpAfterDialog`, also with auto-repeat |
+| 4. Dialogs return at once between `XQt_Quit()` and the end of the loop | `RunDialog` logs the question that was lost, `PlatformUtils.qt.cpp:34`; new `XQt_IsQuitting()` in `XQtApp.qt.h`; `gui-framework.md` | `dialogWhileQuittingIsLogged` |
+| 5. An alert inside `GLDraw` took away the context of the window | `RunDialog` goes back to `XWinQtBusy::drawing` if it is set, `PlatformUtils.qt.cpp:58` | `alertInDraw` in `test_xwingl.cpp` |
+
+**Different from the finding:** not one remembered window in a `QPointer`, but the order in which the windows were active. When
+several unsaved documents are closed, the last active window is the one that was just deleted, and the next question would again
+have no parent. The rows "deleted" and "hidden" test that the window before it is taken.
+
+**Before**, the new tests on the old sources, the same on Wayland and X11:
+
+```
+FAIL!  : DialogTests::dialogsInARowKeepParent(nothing) Compared QObject pointers are not the same
+   Actual   (parent): <null>
+   Expected (want)  : QWidgetWindow/"QMainWindowClassWindow"
+FAIL!  : DialogTests::dialogsInARowKeepParent(deleted)	(the same)
+FAIL!  : DialogTests::dialogsInARowKeepParent(hidden)	(the same)
+FAIL!  : DialogTests::keyIsUpAfterDialog() '!XWin::IsKeyDown(GUI_VK_A)' returned FALSE. ()
+FAIL!  : DialogTests::dialogWhileQuittingIsLogged() 'strstr(text, "Save package <x>?")' returned FALSE. ()
+FAIL!  : DialogTests::longPathDoesNotOverflow() Compared values are not the same
+   Actual   (mShown)            : 1
+   Expected (size > len ? 1 : 2): 2
+FAIL!  : XWinGLTests::alertInDraw() 'same' returned FALSE. ()
+FAIL!  : XWinGLTests::alertInDraw() Compared values are not the same
+   Actual   (glGetError())       : 1280
+   Expected (GLenum(GL_NO_ERROR)): 0
+```
+
+**After**, on Wayland and X11: all `PASS`.
+
+The reviewer's program for finding 1 (two alerts in a row, then KWin activates the WED window) ran again on Wayland: the second
+alert now has a parent, and a screenshot shows it in front of the window. With the WED window minimised, an alert is still visible,
+on Wayland and X11.
+
+Full `XWinQtTest`:
+
+| Run, after the last merge | Wayland, 1 | Wayland, 1.5 | X11, 1 | X11, 1.5 |
+|---|---|---|---|---|
+| `DialogTests`, `alertInDraw` and `nestedLoopInDraw` alone | passed | passed | passed | passed |
+| All 10 classes | failures, see below | failures, see below | 0 failed | stopped after 10 minutes, see below |
+
+None of the failures in the full runs is explained by these changes, but the full runs are **not clean**:
+
+- **Windows that don't open in time.** `Open()` returns false in a random test, in all configurations but not in every run, while other
+  agents used the machine. Tests that then return early leave their window behind, and the tests after it fail too. On X11 at 1.5 that
+  used up the 10 minutes, so `DialogTests` didn't get its turn in that run. In the full run on Wayland at 1, three rows of `DialogTests`
+  failed in this way (`qWaitForWindowExposed`, `qWaitForWindowActive`). The sources without these changes fail in the same way, on
+  Wayland (2 of 3 runs side by side) and on X11 at 1.5. The cause is not known; load is a guess.
+- **Popup menus on Wayland** (Task 9): `popupReturnsIndex`, `noCommandsInNestedLoops(popup, ...)`, `openMenuIsBusy` and others in
+  `XWinMenuTests`, and `closingLastWindowQuitsTool` in `ToolTests`. They fail on Wayland without these changes too, and pass on X11.
+- `menuBarWithTheMouse` on Wayland was known.
+
+`WED` was not built in this round.

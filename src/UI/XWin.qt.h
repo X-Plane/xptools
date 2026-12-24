@@ -25,6 +25,8 @@ struct XWinQtLast { ~XWinQtLast(void) { XQt_MakeSharedCurrent(); } };
 // - Check owner and ready before calling a callback: the XWin may be gone, or still under construction.
 // - After EVERY such call or loop, check that owner is still there before using it.
 // - A nested event loop, processEvents() too, also gets an XWinQtBusy. If it is a popup or a drag, make that an XWinQtLoop.
+// - Don't show, create or resize another window from GLDraw, as Qt may make its context current. If you must, put an
+//   XWinQtBusy round it.
 // - If a nested loop may have taken the release of the mouse button, call LoseGrab() after it, or LoseAnyGrab() if the loop
 //   doesn't belong to a window (alerts, file pickers, native dialogs).
 // - While XWin::IsBusy(), delete no XWin or pane from a timer: XWinQtKeep protects only this object, not theirs.
@@ -58,6 +60,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	void			Release(const QPoint& where, Qt::MouseButton inQtButton);
 	void			LoseGrab(void);							// the release will not come any more
 	static void		LoseAnyGrab(void);						// the same for the gesture in any window, if there is one
+	static QWidget *	DialogParent(void);					// the window that a dialog has to stay in front of, or null
 	void			Settle(void);
 	void			Finish(void);
 	bool			InCallback(void) const { return state == pressing || in_drag; }		// ClickDown or ClickDrag is on the stack
@@ -73,6 +76,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	int				size[2];				// of the content: as last asked for, or as reported by Qt
 	int				sent_size[2] = { -1, -1 };
 	int				sent_active = 0;
+	int				last_active = 0;		// the highest is the window that was active last, 0 = never
 	int				mouse[2] = { 0, 0 };	// last known position in the content, y down
 	int				wheel[2] = { 0, 0 };	// parts of a notch, per axis
 	QTimer			timer;

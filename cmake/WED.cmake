@@ -829,6 +829,9 @@ if (WIN32)
 		crypt32
 		wldap32
 	    )
+	if(WED_TOOLKIT STREQUAL "qt")
+		target_link_options(WED PRIVATE /ENTRY:mainCRTStartup)		# main() in a program without a console
+	endif()
 elseif (APPLE)
 	target_link_libraries(WED PRIVATE
 		${CARBON_FRAMEWORK}

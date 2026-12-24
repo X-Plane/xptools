@@ -25,9 +25,15 @@ vector<string>	XQt_Arguments(void);
 // Without try_quit, a quit request from the system quits. Without open_files, file-open events are ignored.
 void	XQt_SetCallbacks(const XQtCallbacks& cb);
 
+#if LIN
+// The icon of all windows; a PNG file in memory. The other systems take it from the program file or the bundle.
+void	XQt_SetIcon(const char * begin, const char * end);
+#endif
+
 int		XQt_Run(void);					// returns after XQt_Quit
 void	XQt_QuitAfterLastWindow(void);	// XQt_Run also returns once Closed() was true for the last visible window. Not for WED.
 void	XQt_Quit(void);					// doesn't ask. Safe from a timer callback, and before XQt_Run, which then returns at once.
+bool	XQt_IsQuitting(void);			// XQt_Run is about to return. Until then every nested event loop ends at once, so no dialog can be shown.
 
 // Makes the offscreen context current. It is in the share group of all windows, so textures and buffers made in it can
 // be used in every window, and it exists when no window does.

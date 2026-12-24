@@ -70,7 +70,11 @@ void WED_AboutBox::Draw(GUI_GraphState * state)
 		"The World Imagery is provided by ESRI, for",
 		"more detail see 'Permitted Uses' in the Help",
 		"menu or visit http://www.esri.com",
-#if LIN
+#if TOOLKIT_QT
+		"",
+		"WED uses the Qt toolkit under the LGPL version 3,",
+		"see http://www.qt.io/licensing",
+#elif LIN
 		"",
 		"WED is based in part on the work of the FLTK",
 		"project hosted at http://www.fltk.org",

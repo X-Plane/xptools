@@ -163,11 +163,22 @@ void	XWinQtImpl::SetContent(QWidget * widget)
 	content->setFocus();
 }
 
+// Just after a dialog has closed, or while the user is in another program, no window of ours is active. A dialog without a parent
+// can then end up behind the window that it blocks.
+QWidget *	XWinQtImpl::DialogParent(void)
+{
+	if (QWidget * active = QApplication::activeWindow()) return active;
+	XWinQtImpl * best = nullptr;
+	for (XWinQtImpl * w : sWindows)
+		if (w->isVisible() && (!best || w->last_active > best->last_active)) best = w;
+	return best;
+}
+
 void	XWinQtImpl::ShowWindow(void)
 {
 	XWinQtKeep keep(this);
 	// Keeps a dialog in front of the window that it blocks
-	QWidget * parent = isModal() ? QApplication::activeWindow() : nullptr;
+	QWidget * parent = isModal() ? DialogParent() : nullptr;
 	if (parent && parent != this && !isVisible())
 	{
 		winId();						// makes the QWindow
@@ -276,6 +287,11 @@ bool	XWinQtImpl::event(QEvent * e)
 	XWinQtKeep keep(this);
 	switch(e->type()) {
 	case QEvent::ActivationChange:
+		if (isActiveWindow())
+		{
+			static int sCount = 0;
+			last_active = ++sCount;
+		}
 		SendActive();
 		break;
 	case QEvent::Resize:				// the layout has resized the content by now
