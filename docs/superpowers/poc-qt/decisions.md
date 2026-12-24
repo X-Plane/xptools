@@ -378,17 +378,20 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
   - The portal for dropped files. When a program offers it, as Dolphin does, Qt 6.12 waits 10 ms for its answer and then finds no files. Read in Qt's
     code, not tried.
   - Accessibility over AT-SPI. Qt includes it only if the machine that compiles has the headers, so builds would differ. We didn't have it before.
+    So screen readers still can't read WED's menus and dialogs on Linux: a known gap.
 - **A fault in Qt 6.12.1 is worked around:** on GNOME the answer "dark" arrives after Qt has made its colours, and Qt keeps the old ones. `XQt_Init` makes it drop
   them, on each change. No automatic test covers this.
+- **KDE without colours in its settings**, as when nobody ever chose a scheme: Qt has fixed light colours for that, even if the name of the scheme is dark. We take
+  Fusion's instead, light or dark by the name, light without one. We recognise Qt's by their values; reading KDE's files ourselves would repeat Qt's search.
 - **No global menu bar for any of our programs.** WED had that already. XGrinder would now have lost its menu to one.
 - **Different on KDE**, besides colours:
   - Menus and dialogs use KDE's font, with the usual settings 10 points instead of 9, so they are larger.
   - In questions with three buttons the first two change places: "New, Old, Cancel" for the pavement. Return still means the same button.
     Save, Discard, Cancel stays.
   - Qt also follows KDE's settings for the double-click time, drag distance, wheel lines, cursor blinking and single click in file dialogs.
-  - If KDE's settings contain no `[Colors:...]` groups, as in the defaults that Fedora ships, Qt takes its own old KDE colours: light grey-blue with dark
-    red, even if the name of the colour scheme is dark. Readable, but it was neutral grey before.
+- **Links to help pages now go through the portal**, on every desktop that has one, and Qt waits for its answer. A portal that hangs can freeze WED for a while:
+  about 25 seconds, D-Bus's usual limit (inferred, not tried).
 - **The same as before:** file dialogs are Qt's own, not the portal's. Title bars, start-up time.
 - **Not nice in the dark:** the file dialog's arrows are black on KDE, as their pictures don't change with the colours.
-- **Reverse:** remove the two options in `conanfile.py`, `dbus` and `pkgconf/2.1.0` in `conan/qt.lock`, the `colorSchemeChanged` part in `XQt_Init`, and the test
+- **Reverse:** remove the two options in `conanfile.py`, `dbus` and `pkgconf/2.1.0` in `conan/qt.lock`, the `colorSchemeChanged` part in `XQt_Init`, `ReplaceOldKDEColors`, and the test
   `followsTheColoursOfKDE`; then write the notices again. Only light: `setColorScheme(Qt::ColorScheme::Light)` at start-up instead.

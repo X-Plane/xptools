@@ -101,3 +101,4 @@
 2026-12-24 | fix | Qt on X11 with NVIDIA: black windows, because Qt gives EGL a 32-bit window id; corrected with `--wrap=eglGetProcAddress` → gui-framework.md
 2026-12-24 | update | X11: double clicks when the first mouse appears after the start → gui-framework.md
 2026-12-25 | update | Qt on Linux has D-Bus: WED follows the desktop's light, dark and colours; no global menu bar for any program → gui-framework.md
+2026-12-25 | update | Qt's colours on Linux: GNOME back to light, KDE without colours in its settings, which desktops count as GNOME → gui-framework.md

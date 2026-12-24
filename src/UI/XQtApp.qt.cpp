@@ -11,7 +11,9 @@
 #include <QOpenGLFunctions>
 #include <QPixmap>
 #include <QSessionManager>
+#include <QStyle>
 #include <QStyleHints>
+#include <QToolTip>
 #include <locale.h>
 #if APL
 #include <CoreFoundation/CoreFoundation.h>
@@ -50,6 +52,26 @@ static bool	AskToQuit(void)
 	return sQuit;
 }
 
+#if LIN
+// If KDE's settings contain no colours, as when nobody chose a scheme, Qt takes old light ones, even if the name of the scheme is dark.
+// Take those of the style then: they follow the name.
+static void	ReplaceOldKDEColors(void)
+{
+	static bool replaced = false;
+	if (replaced)	QApplication::setPalette(QPalette());		// back to Qt's choice, to see what that is now
+	const QPalette now = QApplication::palette(), old(QColor(223, 220, 217), QColor(214, 210, 208));	// as in qkdetheme.cpp
+	replaced = true;
+	for (QPalette::ColorRole role : { QPalette::Button, QPalette::Window, QPalette::Text })
+		if (now.color(role) != old.color(role)) replaced = false;
+	if (replaced)
+	{
+		const QPalette ours = QApplication::style()->standardPalette();
+		QApplication::setPalette(ours);
+		QToolTip::setPalette(ours);
+	}
+}
+#endif
+
 class	XQtApplication : public QApplication {
 public:
 	XQtApplication(int& argc, char ** argv) : QApplication(argc, argv)
@@ -84,6 +106,11 @@ protected:
 					open_files(vector<string>(1, file.toStdString()));
 			}
 			return true;
+#if LIN
+		case QEvent::ThemeChange:
+			ReplaceOldKDEColors();
+			return QApplication::event(e);
+#endif
 		default:
 			return QApplication::event(e);
 		}
@@ -156,10 +183,12 @@ void	XQt_Init(int& argc, char ** argv)
 	QApplication::setQuitOnLastWindowClosed(false);
 	XQtKeyTracker::Get();			// from now on it must see every key press
 #if LIN
-	// On GNOME the desktop says "dark" only after Qt has made its colours, and Qt 6.12 keeps those. Asking for a scheme drops them.
+	ReplaceOldKDEColors();
+	// On GNOME the desktop says "dark" only after Qt has made its colours, and Qt 6.12 keeps those. Asking for a scheme drops them,
+	// but not asking for Unknown, which is what GNOME's normal setting gives.
 	QStyleHints * hints = QGuiApplication::styleHints();
 	QObject::connect(hints, &QStyleHints::colorSchemeChanged, hints, [hints](Qt::ColorScheme scheme) {
-		hints->setColorScheme(scheme);
+		hints->setColorScheme(scheme == Qt::ColorScheme::Dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
 		hints->unsetColorScheme();
 	});
 #endif
