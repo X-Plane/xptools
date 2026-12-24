@@ -46,6 +46,15 @@ Not with Qt, which asks, and during a drag waits for its end. Fix: let `WM_CLOSE
 returns true.
 See [gui-framework.md](knowledge/gui-framework.md#closing-a-window-differs-per-platform).
 
+### DATA LOSS (Windows, native): `SC_CLOSE` to all windows with two unsaved documents crashes WED
+Observed 2026-12-24 with an `SC_CLOSE` posted to every window of WED at the same time, with an unsaved change in both documents: 3 of 3
+runs crashed (0xc0000005, 0xc0000409, 0xc0000374), and in 2 of them one of the two changes was not saved. That the taskbar's "Close all
+windows" does the same is inferred, not tried.
+Suspected, not proven: `SC_CLOSE` calls `Closed()` at once (`src/UI/XWin.win.cpp:509`), also from the message loop of a save question
+that is already open. So one document is closed while `TryClose` (`src/WEDCore/WED_Document.cpp`) of the other is on the stack.
+Not with Qt, which asks for one document at a time; the other one stays open.
+See [gui-framework.md](knowledge/gui-framework.md#closing-a-window-differs-per-platform).
+
 ### Hierarchy accepts a selection dragged from a second WED (native)
 The target then moves *its own* selection to where the mouse is released. Observed 2026-12-24 on Windows in 2 of 2 drops on the
 hierarchy; the source stays unchanged. The target gets a normal "Reorder" that can be undone, but nothing tells the user that
@@ -598,6 +607,50 @@ is unknown, so data loss can't be ruled out. Not with Qt, which waits for the en
 Priority not set; filed low.
 See [gui-framework.md](knowledge/gui-framework.md#closing-a-window-differs-per-platform).
 
+### Closing a window with a property popup open crashes WED when it exits (Windows, native)
+Observed 2026-12-24 with a posted `SC_CLOSE` while the popup of a property cell was open and the document had an unsaved change: the
+question came up at once, over the popup. After Save, WED crashed at exit (0xc0000005) in 3 of 3 runs. The change was in the file each
+time, so nothing was lost. The cause is not known; probably the document window is destroyed while
+`TrackPopupMenuEx` (`src/UI/XWin.win.cpp:669`) is still running for it. Not with Qt, which waits until the popup is closed.
+Priority not set; filed low.
+See [gui-framework.md](knowledge/gui-framework.md#closing-a-window-differs-per-platform).
+
+### Shortcuts are dead after picking from a property popup, until the next click (Windows, native)
+Observed 2026-12-24: pick another surface for a runway with the mouse, then press Ctrl+Z. Nothing happens (6 of 6). After one click anywhere in the window it works again.
+Cause: `WM_LBUTTONDOWN` calls `SetCapture` (`src/UI/XWin.win.cpp:333`) after `ClickDown` returns. The popup has taken the button-up by
+then, so nothing releases the mouse, and `TranslateAccelerator` (`src/GUI/GUI_Application.cpp:418`) sends no command while it is captured.
+`GetGUIThreadInfo` showed the capture after the pick, and none after the click. Not with Qt.
+Fix: no `SetCapture` if the click is already over (`mDragging` is -1).
+Priority not set; filed low.
+
+### Copying text with non-ASCII characters adds garbage to it (Windows, native)
+`GUI_SetTextToClipboard` (`src/GUI/GUI_Clipboard.cpp:387`) takes the size of the UTF-16 text from the number of UTF-8 bytes. With "ü" or
+Greek text it reads past the end of the string and puts that on the clipboard too. Pasting in WED then shows it: observed 2026-12-24,
+2 of 2, the pasted name ended in random characters. Other programs stop at the terminating zero. Not with Qt.
+Fix: `2 * (str16.size() + 1)`.
+Priority not set; filed low.
+
+### Typing the euro sign or a dead key gives wrong characters (Windows, native)
+`ToAsciiEx` (`src/GUI/GUI_Window.cpp:1285`, also `src/UI/XWin.win.cpp:453`) returns a character of the system's code page, which is then used as
+Unicode. Correct for é and ü, but the euro sign becomes U+0080. Observed 2026-12-24 with the US International layout, 3 of 3.
+From source, not tried: letters outside Latin-1, for example Greek or Cyrillic, are wrong in the same way.
+Dead keys aren't combined either: ' and e give 'e instead of é (2 of 2). Not with Qt.
+Fix: `ToUnicodeEx`, or `WM_CHAR` for the text.
+Priority not set; filed low.
+
+### "Export apt.dat" overwrites a file without asking (Windows, native)
+The save dialog (`src/Utils/PlatformUtils.win.cpp:114`) is opened without `OFN_OVERWRITEPROMPT`. Observed 2026-12-24: the name of an existing
+file is accepted and the file replaced (1 of 1). With Qt, Windows asks first. Fix: set the flag for `getFile_Save`.
+Priority not set; filed low.
+
+### The two horizontal splitters move up by 10 with every save and reopen (native, shared code)
+`GUI_Splitter::GetSplitPoint` (`src/GUI/GUI_Splitter.cpp:277`) returns the upper edge of the bar for a vertical split, but
+`AlignContentsAt` (`:249`) takes the lower one. So `window/prop_split` and `window/prev_split` grow by the height of the bar each time.
+Observed 2026-12-24 on Windows, native: 495, 505, 515, 525 after three saves with reopening, nothing moved by hand (2 of 2 runs).
+With Qt they stay, because only what the user has changed is stored; but they still move by 10 in every session in which the
+window was resized (5 of 5). Fix: return `b1[3]`.
+Priority not set; filed low.
+
 ### Debug builds on Windows stop on `&*buf.begin()` with an empty vector
 The debug runtime reports "can't dereference value-initialized vector iterator". Observed 2026-12-24 in the Qt Debug build with
 `test/mcp/test_parity.py`:
@@ -605,9 +658,10 @@ The debug runtime reports "can't dereference value-initialized vector iterator".
   2 of 2 runs. "Ignore" ends WED.
 - `DSF32BitPointPool::WritePoolAtoms` (`src/DSF/DSFPointPool.cpp:601`), on DSF export with an empty 32-bit pool: 1 of 1 run
   that got that far (without the undo steps).
+- `DSFLib.cpp:640` (`src/DSF`), in DSFTool when it reads the exported DSF: `planarData32.back().begin()` of an empty 32-bit pool.
 
-From source, not seen: `WED_PropFileText::ReadFrom` (`WED_PropertyHelper.cpp:635`) has the same code. The code is shared, so native
-Debug builds should stop too, but that wasn't tried. Release builds don't check this, and the same steps run through there.
+From source, not seen: `WED_PropFileText::ReadFrom` (`WED_PropertyHelper.cpp:635`) has the same code. The native Debug build of WED stops at
+the first two places as well. Release builds don't check this, and the same steps run through there.
 Fix: `buf.data()`.
 Priority not set; filed low.
 See [wed-object-model.md](knowledge/wed-object-model.md).

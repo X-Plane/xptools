@@ -178,7 +178,104 @@ One entry per open choice: question, options, choice, reason, how to reverse.
   button is released. This is not ours; nothing done about it. On Wayland Escape works.
 - **Waiting deletions** are tried every 0.05 s while a gesture or nested loop runs. Reverse: `GUI_DestroyableTask::TimerFired`.
 
-## 12. On macOS a drag that another program takes returns "none" (2026-12-24, Task 16, coordinator)
+## 12. OpenGL windows (2026-12-23, Task 7)
+
+- **Tests at another scale:** `SetPixelScaleForTest` gives the widget a real framebuffer of that scale. Reverse: `metric()` in
+  `XWinGL.qt.cpp`.
+- **`GLDraw` doesn't run inside Qt's own resize.** That frame is only cleared, and a real one follows. Reverse: `resizeEvent` in
+  `XWinGL.qt.cpp`.
+- **Before a window is ready** it shows the palette's window colour. Reverse: the end of `paintGL`.
+- **The shared context becomes current after `~QWidget`**, through `XWinQtLast`, the first base class of `XWinQtImpl`; the signal
+  `destroyed` comes too early. Reverse: remove that base class and find another moment after `~QWidget`.
+- **`WEDQtTest` compiles WED's sources a second time**, so that WED itself stays without test code. Reverse: make a library of them
+  in `cmake/WED.cmake`.
+- **A screenshot reads only what the framebuffer has** and repeats its last row and column, as Qt can round to a pixel less.
+  Reverse: the capture in `GUI_Window::GLDraw`.
+- **One constructor for `GUI_Application` with Qt**, on all platforms. Reverse: `GUI_Application.h`.
+- **Alpha is set to 1 after every frame**, or Wayland shows what is behind the window (Task 13). Reverse: the end of the drawing part
+  of `paintGL`.
+
+## 13. Menus and commands (2026-12-24, Task 9)
+
+- **"Emoji & Symbols" and "Start Dictation" are missing on the Mac**, and Ctrl+Cmd+Space with them. AppKit added copies of them to the
+  Edit menu for every window. Reverse: the two `NSDisabled...` keys in `XQtApp.qt.cpp`.
+- **Differences from native on the Mac that stay:** "Preferences..." instead of "Settings…"; titles on the start window and About; an
+  active minimise button on About; centred windows sit lower; no Window menu; a separator at the end of Help. Reverse: each by itself,
+  in `XQtMenus.qt.cpp` and the constructors of the windows.
+- **The active 3D preview takes its own three commands, and About, Preferences and Quit.** All others are refused, as
+  `HandleCommand` always did. Reverse: `WED_MapPreviewWindow::CanHandleCommand`.
+- **A refused Ctrl+arrow goes on as a key only in the 3D preview**, which moves with it. Elsewhere it would change the selection.
+  Reverse: `XWin::WantsRefusedArrows`.
+- **Ctrl+`[` on a keyboard without that key:** the key at that place on Windows, as natively; Qt's way elsewhere. Reverse: `KeyForChar`
+  in `XQtMenus.qt.cpp`.
+- **Shortcuts from the keypad** work as Qt does it. Reverse: ignore them in the action's shortcut event.
+- **Dark menus and a taller menu bar** than native are kept. Reverse: force the light colour scheme at start-up, one call.
+
+## 14. File pickers and alerts (2026-12-23, Task 11)
+
+All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
+
+- **No file filters:** no platform used `inID`.
+- **Where the native versions disagree:** Escape and the close box always cancel; the buttons read Save, Discard and Cancel; the
+  button of a picker has the caller's text; saving over a file asks first.
+- **On cancel the buffer is emptied**, as two callers use it without looking at the result. The Mac left it alone.
+- **A path that doesn't fit** gives 0 and an alert. Natively it was cut off and returned as valid.
+- **A suggested file name isn't shown**, as on every platform before. On the Mac the name field is therefore empty instead of
+  "Untitled".
+- **Without a `QApplication`, on another thread or while WED quits**, an alert only goes to the log and stderr, and questions are
+  cancelled.
+- **Qt remembers the last folder in its own settings**, shared with the user's other Qt programs.
+
+## 15. WED on Qt (2026-12-24, Task 12)
+
+- **A document without a saved size opens maximized** and stays so. Reverse: `WED_DocumentWindow`'s constructor.
+- **On Wayland the window position is neither used nor stored;** the file keeps what another system stored. Reverse:
+  `HasKnownPosition`.
+- **Closed dialogs are destroyed**, form windows only with Qt. Reverse: `GUI_FormWindow::Closed`.
+- **Closing the window drops text in an open table cell**, without counting it as a change. From reading the code native Windows does
+  the same; no baseline for it is recorded. Reverse: end the edit in `WED_DocumentWindow::Closed`.
+- **Linux takes the window icon from `WED_icon.png`**, Windows from the .rc file. Reverse: `XQt_SetIcon`.
+- **On Linux a signal ends WED with that signal**, not with exit code 0; no temp-file clean-up and no log flush then. Reverse:
+  `Initializer::_handle_signal`.
+- **Menus and dialogs look as Qt draws them.** Reverse: a style or colour scheme at start-up.
+
+## 16. XGrinder and ObjView (2026-12-24, Task 13)
+
+- **Their menus don't use `XMenuModel`**, as they have no shortcuts, command numbers or states. Reverse: `XWinTools.qt.cpp`.
+- **ObjView takes texture ids from `glGenTextures`**, natively too. Counting from 1 could hit a texture of Qt. Reverse: ObjView's
+  texture loading.
+- **Files given as arguments to ObjView open on every platform**, natively only on the Mac; no empty window next to them. XGrinder
+  ignores arguments, as before. Reverse: `main` in `ViewObj.cpp`.
+- **Closing ObjView's last window ends it** on every platform. Reverse: `XQt_QuitAfterLastWindow`.
+- **XGrinder's text has the system's colours**, so it is light on dark in dark mode. Reverse: `PaintText` in `XWinTools.qt.cpp`.
+- **ObjView ignores a sideways wheel.** Reverse: its `MouseWheel` in `ViewObj.cpp`.
+- **ObjView is built with `OBJVIEW=1` on every platform**, which gives it UTF-8 paths on Windows, natively too. Reverse:
+  `cmake/ObjView.cmake`.
+
+## 17. The Qt job for macOS uses Xcode 26.3 on `macos-15` (2026-12-24, Mac)
+
+- **Options:** Xcode 26 on `macos-15`; the `macos-26` image; building Qt from source with the 15.5 SDK.
+- **Reason:** the smallest change, the same compiler version as in the profile, and the programs still run on a system older than the
+  SDK.
+- **Side effect, not checked:** programs linked with SDK 26 get the new look of macOS 26 there, unlike the native WED from CI (SDK 15.5).
+- **Reverse:** the step "Use Xcode 26".
+
+## 18. Licence notices (2026-12-24, Task 17)
+
+- **Qt's third-party parts are listed by library, not by object file.** Options: only what the map proves; everything Qt names for a
+  linked library; everything in Qt. Reason: the map can't show code that is compiled into Qt's own objects, and an entry too many does
+  less harm than one missing. Reverse: `list_qt_parts` in `scripts/list_linked_licenses.py`.
+- **Microsoft's static libraries have an entry without a licence text.** Options: leave them out; name them without a text; copy a text
+  of Microsoft's. Reason: the file should name what is linked; which text applies is question 9 in `reports/task-17.md`. Reverse:
+  `microsoft_entry` in `scripts/write_license_notices.py`, then run it again for Windows.
+- **The Qt downloads get the notices file through `results/`.** Options: the path list of "Upload the results", which all six jobs share;
+  a copy into `results/` in the Qt jobs. Reason: the native downloads stay as they are. Reverse: one line in "Show the probe results" in
+  `build_qt.yml`.
+- **`bundle.sh` learns from `WED_TOOLKIT` that a build uses Qt.** Options: the variable that `cmake.sh` already uses; a new argument;
+  looking into the program. Reason: the arguments stay as they are, and native packages can't change by accident. Reverse: the `if`
+  before "cd" in `scripts/bundle.sh`.
+
+## 19. On macOS a drag that another program takes returns "none" (2026-12-24, Task 16, coordinator)
 
 - **Difference:** `XWin::StartDrag` returns 0 when another program takes the drop, and Linux returns 1. The other program does get the drop.
   Seen 3 times of 3 with `XWinQtTest --services-child source` and `text-target`. Drops within WED return the right value.
@@ -187,3 +284,12 @@ One entry per open choice: question, options, choice, reason, how to reverse.
 - **Choice:** leave it. The only caller is `WED_DoDragSelection`, and `WED_PropertyTable::DoDrag` ignores its result.
 - **Reverse:** correct the condition in Qt, or read the operation from the drag session in our own code. Needed as soon as a caller uses the result,
   for example to delete what was moved.
+
+## 20. Popups on macOS open in Qt's way (2026-12-24, Task 16, coordinator)
+
+- **Difference:** the arrow keys start at the top of the list, native starts at the current item. Near the bottom of the screen Qt moves the whole list
+  up, so the current item is no longer under the pointer; native scrolls the list.
+- **Cause:** `XWin::TrackPopupModel` gives Qt the current item with `menu.exec(pos, at)`. That sets only the position, not the active item. That Qt then
+  fits the menu on the screen is inferred.
+- **Choice:** leave it. It is Qt's own behaviour, the item under the pointer is the one that is set, and a quick click sets nothing.
+- **Reverse:** for the arrow keys probably `menu.setActiveAction(at)`, not tried. The position needs a menu of our own, or fewer items.

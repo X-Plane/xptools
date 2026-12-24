@@ -130,10 +130,10 @@ events, not fingers. Results that depend on timing were repeated 3 times. The ta
 
 **Small differences from native, no fail:**
 
-- A drag that another program takes returns 0 (`decisions.md`, 12).
+- A drag that another program takes returns 0 (`decisions.md`, 19).
 - The first click on a window in the background already acts (`decisions.md`, 9). Seen on the map behind Preferences: native kept the selection, Qt cleared it.
 - Popups: the arrow keys start at the top of the list, native starts at the current item. In a cell near the bottom of the screen Qt moves the whole list up, so
-  the current item is not under the pointer; native scrolls the list instead. Inferred: Qt fits the menu on the screen and isn't told the active item.
+  the current item is not under the pointer; native scrolls the list instead (`decisions.md`, 20).
 - Resize cursors on the splitters are plain double arrows; native's have a bar in the middle.
 - Accents typed in a cell arrive; native loses them. Home and End work in a cell.
 - After a drop in the hierarchy native WED thinks that the button is still down until the next click. Qt doesn't.

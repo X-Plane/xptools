@@ -193,13 +193,12 @@ differently by each caller**, so check it when you touch any of these:
 - The moderator-mode version prefetch inside `FillICAOFromJSON` sleeps 100 ms up to 30 times per airport
   on the main thread.
 
-### Gateway upload has no teardown
+### Destroying the Gateway export dialog breaks off its upload
 
-`WED_GatewayExportDialog` owns a raw `curl_http_get_file* mCurl` that writes into the member `mResponse`, and
-it has **no destructor**. That's safe today only because the upload phase calls `Reset("", "", "", false)`,
-which removes every button, and the window is modal with no close box. If you add a Cancel button during
-upload, you also have to delete `mCurl` (which blocks, see above) before the dialog is destroyed. Otherwise
-the worker writes into freed memory.
+`WED_GatewayExportDialog` owns a raw `curl_http_get_file* mCurl` that writes into the member `mResponse`. Its
+destructor deletes `mCurl`, which blocks (see above). The upload phase has no buttons, but the dialog also
+closes when its document does (`msg_DocumentDestroyed`), and with Qt it has a close box. The Gateway may have
+the scenery already then, without WED storing its new scenery ID.
 
 ## TLS / Certificates
 

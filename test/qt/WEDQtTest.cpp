@@ -2,6 +2,7 @@
 // runs inside WED itself, started by its own main. The program does the first, then starts itself with --wed for the second.
 
 #include "XQtApp.qt.h"
+#include <QRegularExpression>
 #include <QtTest>
 #include <QMenu>
 #include <QMenuBar>
@@ -1059,6 +1060,17 @@ class RunningWEDTests : public QObject {
 		QVERIFY(count > 30);
 	}
 
+	// If this starts a drag, Qt on Windows waits in GetMessage for a WM_MOUSEMOVE of this window, and until then no Qt timer runs. Where
+	// nobody moves a real mouse, as in CI, that is forever. This one has no button, so the drag ends at once.
+	static void	Move(QWindow * win, QPoint to)
+	{
+		QTest::mouseMove(win, to);
+#if IBM
+		QPoint p = QHighDpi::toNativeLocalPosition(to, win);
+		PostMessageW((HWND) win->winId(), WM_MOUSEMOVE, 0, MAKELPARAM(p.x(), p.y()));
+#endif
+	}
+
 	// Press, move and release, or only press and release. Everything after the press comes from timers, as it may start a nested
 	// event loop. A popup that is left over gets closed.
 	void	Gesture(const Doc& doc, QPoint from, QPoint to, bool escape)
@@ -1083,7 +1095,7 @@ class RunningWEDTests : public QObject {
 			Later(30, [keep] { keep->next(); });
 			if (st->n == 0 && !XWin::IsBusy()) return;
 			int n = ++st->n;
-			if (n <= moves)						QTest::mouseMove(win, from + (to - from) * n / 4);
+			if (n <= moves)						Move(win, from + (to - from) * n / 4);
 			else if (n == moves + 1 && escape)	QTest::keyClick(win, Qt::Key_Escape);
 			else if (n == last)					QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, to);
 			else if (n > last)
@@ -1603,23 +1615,31 @@ private Q_SLOTS:
 
 	void storedPlaceStays_data()
 	{
-		QTest::addColumn<QStringList>("place");			// x, y, width, height
+		QTest::addColumn<QStringList>("place");			// x, y, width, height, splitters if not the usual ones
 		QTest::newRow("on the screen") << QStringList { "200", APL ? "700" : "150", "700", "400" };
 		QTest::newRow("at 0,0") << QStringList { "0", "0", "700", "400" };
 		QTest::newRow("larger than the screen") << QStringList { "40", APL ? "700" : "30", "9000", "5000" };
+		QTest::newRow("larger, with wide panes at the sides") << QStringList { "40", APL ? "700" : "30", "9000", "5000", "4000", "5000", "2500", "1666" };
+		QTest::newRow("splitters of a wider window") << QStringList { "200", APL ? "700" : "150", "700", "400", "204", "1620", "585", "133" };
+		QTest::newRow("half off the screen") << QStringList { "-300", APL ? "700" : "150", "700", "400" };
 		QTest::newRow("off the screen") << QStringList { "99999", "99999", "700", "400" };
 	}
 	void storedPlaceStays()						// until the user moves or resizes the window
 	{
 		QFETCH(QStringList, place);
-		const char * keys[] = { "window/x_loc", "window/y_loc", "window/width", "window/height" };
+		const char * keys[] = { "window/x_loc", "window/y_loc", "window/width", "window/height",
+								"window/main_split", "window/main_split2", "window/prop_split", "window/prev_split" };
+		// The library 150 wide, the hierarchy and the properties 250
+		int w = place[2].toInt(), h = place[3].toInt();
+		if (place.size() == 4)
+			place << "150" << QString::number(w - 250) << QString::number(h / 2) << QString::number(h / 3);
 		Doc doc = NewDoc();
 		FILL(doc);
 		string file = doc.File();
 		doc.d->Save();
 		CloseAll();
-		map<string, string> prefs = { { "window/main_split", "150" }, { "window/main_split2", "450" } };
-		for (int n = 0; n < 4; ++n) prefs[keys[n]] = place[n].toStdString();
+		map<string, string> prefs;
+		for (int n = 0; n < 8; ++n) prefs[keys[n]] = place[n].toStdString();
 		SetPrefs(file, prefs);
 
 		auto stored = [&]
@@ -1629,12 +1649,26 @@ private Q_SLOTS:
 			for (const char * k : keys) now << QString::fromStdString(Attribute(xml, k));
 			return now;
 		};
+		if (place[5].toInt() > w)					// of no use, so replaced
+		{
+			place[4] = QString::number(w / 5);
+			place[5] = QString::number(w * 2 / 3);
+			place[6] = QString::number(h / 2);
+		}
+		string before;
+		int right_x = 0;							// where hierarchy and properties begin
 		for (int n = 0; n < 4; ++n)
 		{
 			Open(doc);
+			XWinQtImpl * im = ImplOf(doc.w);
+			if (n == 1)								// X11 can report an older size first
+			{
+				int now[2] = { im->size[0], im->size[1] };
+				doc.w->GLReshaped(500, 300);
+				doc.w->GLReshaped(now[0], now[1]);
+			}
 			QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 			QTest::qWait(300);						// a late answer of the system
-			XWinQtImpl * im = ImplOf(doc.w);
 			QRect inside(im->geometry());
 			QRect screen = QGuiApplication::primaryScreen()->virtualGeometry();
 			QVERIFY2(inside.width() <= screen.width() && inside.height() <= screen.height(), QTest::toString(inside));
@@ -1642,15 +1676,55 @@ private Q_SLOTS:
 				QVERIFY2(screen.contains(inside), QTest::toString(inside));
 			if (doc.w->HasKnownPosition() && !APL && place[0] == "200")
 				QCOMPARE(im->pos(), QPoint(200, 150));
+			vector<GUI_Table *> tables;
+			Collect(doc.w, tables);
+			int right = 0;
+			right_x = im->size[0];
+			for (GUI_Table * t : tables)
+			{
+				int b[4];
+				t->GetBounds(b);
+				QVERIFY2(b[2] - b[0] >= 60 && b[3] - b[1] >= 15, qPrintable(QString("a table is %1x%2 at %3,%4").arg(b[2] - b[0]).arg(b[3] - b[1]).arg(b[0]).arg(b[1])));
+				if (b[0] < im->size[0] / 2 || b[3] - b[1] < 50) continue;
+				++right;
+				right_x = min(right_x, b[0]);
+			}
+			QVERIFY(right >= 2);					// hierarchy, properties and their headers
 			doc.Select("Taxi");
 			doc.d->Save();
 			CloseAll();
 			QCOMPARE(stored(), place);
+			if (n)									// the order of the objects changes, and the visible area grows (with the 3D camera), both in native too
+			{
+				QStringList was = QString::fromStdString(before).split('\n'), is = QString::fromStdString(ReadFile(file)).split('\n');
+				for (QStringList * l : { &is, &was })
+				{
+					l->erase(std::remove_if(l->begin(), l->end(), [](const QString& x)
+						{ return x.contains(QRegularExpression("\"map/(west|south|east|north)\"|/camera_")); }), l->end());
+					l->sort();
+				}
+				QCOMPARE(is, was);
+			}
+			before = ReadFile(file);
 		}
 
 		Open(doc);
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 		QTest::qWait(1500);							// earlier it would count as the system's doing
+		int x = right_x - 5, y = ImplOf(doc.w)->size[1] / 4;		// the splitter left of the properties
+		QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At(x, y));
+		for (int d = 10; d <= 60; d += 10)
+			QTest::mouseMove(doc.Window(), doc.At(x - d, y));
+		QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At(x - 60, y));
+		doc.Select("Hangar");
+		doc.d->Save();
+		QStringList dragged = stored();
+		int moved = place[5].toInt() - dragged[5].toInt();
+		double scale = place[4] == "4000" ? (double) w / ImplOf(doc.w)->size[0] : 1;
+		QVERIFY2(fabs(moved - 60 * scale) <= 1 + scale, qPrintable(QString("moved by %1").arg(moved)));		// rounded at scale 1.5
+		dragged[5] = place[5];
+		QCOMPARE(dragged, place);
+
 		ImplOf(doc.w)->resize(ImplOf(doc.w)->geometry().size() - QSize(50, 40));
 		QTest::qWait(300);
 		doc.Select("Taxi");
@@ -1669,6 +1743,67 @@ private Q_SLOTS:
 		now = stored();
 		QCOMPARE(now[0].toInt(), xy[0]);
 		QCOMPARE(now[1].toInt(), xy[1]);
+	}
+
+	void maximizedAtOnceIsStored()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		string file = doc.File();
+		doc.d->Save();
+		CloseAll();
+		SetPrefs(file, { { "window/x_loc", "200" }, { "window/y_loc", APL ? "700" : "150" }, { "window/width", "700" }, { "window/height", "400" },
+						 { "window/main_split", "150" }, { "window/main_split2", "450" }, { "window/prop_split", "200" }, { "window/prev_split", "133" } });
+		Open(doc);
+		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+		ImplOf(doc.w)->showMaximized();
+		QTRY_VERIFY(ImplOf(doc.w)->size[0] > 700);
+		QTest::qWait(1500);
+		doc.Select("Taxi");
+		doc.d->Save();
+		string xml = ReadFile(file);
+		QCOMPARE(atoi(Attribute(xml, "window/width").c_str()), ImplOf(doc.w)->size[0]);
+		QCOMPARE(atoi(Attribute(xml, "window/height").c_str()), ImplOf(doc.w)->size[1]);
+	}
+
+	void missingPositionIsStoredAsShown()		// not as another document left it
+	{
+		Doc doc = NewDoc();
+		if (!doc.w->HasKnownPosition()) QSKIP("the system places the window");
+		FILL(doc);
+		string file = doc.File();
+		doc.d->Save();
+		CloseAll();
+		const char * keys[] = { "window/x_loc", "window/y_loc", "map_preview_window/x_loc", "map_preview_window/y_loc" };
+		map<string, string> prefs = { { "window/width", "700" }, { "window/height", "400" }, { "window/main_split", "150" },
+									  { "window/main_split2", "450" }, { "window/prop_split", "200" }, { "window/prev_split", "133" } };
+		for (const char * k : keys) prefs[k] = "99999";
+		SetPrefs(file, prefs);
+		Open(doc);
+		doc.Select("Taxi");
+		doc.d->Save();								// now these are the program's, too
+		CloseAll();
+		string xml = ReadFile(file);
+		for (const char * k : keys)
+		{
+			string line = string("<pref name=\"") + k + "\" value=\"99999\"/>";
+			QVERIFY(xml.find(line) != string::npos);
+			xml.erase(xml.find(line), line.size());
+		}
+		QFile f(QString::fromStdString(file));
+		QVERIFY(f.open(QIODevice::WriteOnly));
+		f.write(xml.data(), xml.size());
+		f.close();
+		Open(doc);
+		QTest::qWait(300);
+		doc.Select("Hangar");
+		doc.d->Save();
+		int xy[2];
+		doc.w->GetWindowLoc(xy, xy + 1);
+		xml = ReadFile(file);
+		QCOMPARE(atoi(Attribute(xml, keys[0]).c_str()), xy[0]);
+		QCOMPARE(atoi(Attribute(xml, keys[1]).c_str()), xy[1]);
+		QVERIFY(Attribute(xml, keys[2]) != "99999" && Attribute(xml, keys[3]) != "99999");
 	}
 
 	void unknownPositionKeepsStoredValue()

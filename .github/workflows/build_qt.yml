@@ -241,6 +241,16 @@ jobs:
           XWINQT_EXPECT_PLATFORM: cocoa
         run: |
           mkdir -p results
+          # The tests take about 125 s. One that blocks the main thread also stops their own watchdogs, and QTest writes no stack
+          # trace on Apple silicon. So look where a run is that takes much longer, before ctest ends it.
+          sample=results/xwinqttest-macos-sample.txt
+          (
+            sleep 200
+            pid="$(pgrep -o -x XWinQtTest)" || exit 0
+            sample "$pid" 5 -file "$sample" || sudo -n sample "$pid" 5 -file "$sample"
+          ) > results/xwinqttest-macos-sampler.txt 2>&1 &
+          sampler=$!
+          trap 'kill $sampler 2>/dev/null || true; if [[ -s "$sample" ]]; then head -n 200 "$sample"; fi' EXIT
           .github/scripts/logged.sh "XWinQtTest" ctest --test-dir "$BUILD_DIR" -C Release -R '^XWinQtTest$' \
             --no-tests=error -V | tee results/xwinqttest-macos.txt
       - name: Pack WED for macOS
