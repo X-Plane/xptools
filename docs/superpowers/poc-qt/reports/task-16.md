@@ -1,6 +1,6 @@
 # Task 16: macOS
 
-Round 1, 2026-12-24, macOS 27.2 on Apple silicon, one Retina screen. **Not finished: no row of the table is verified on macOS yet.**
+Round 1, 2026-12-24, macOS 27.2 on Apple silicon, one Retina screen. **Not finished: only the automatic checks are verified, in round 2.**
 Everything was built from 4950c4d71 (Release, Ninja, Qt from the Conan cache) and compared with a native Release build. Only the fix
 below is newer.
 
@@ -8,14 +8,34 @@ A logout was waiting on the test machine, with two dialogs open. A stray key or 
 that sends input or brings a window to the front: no test programs, no MCP tests, no parity, no real mouse or keyboard.
 The logout came from an earlier test; see "Shift+Cmd+Q".
 
+## Round 2: automatic checks, 87f7e651f
+
+2026-12-24, after the logout was cancelled. Built Release from 87f7e651f, without real input and without a probe in the process; commits that arrived later are not in it.
+
+| Check | Result |
+|---|---|
+| `XWinQtTest`, `XWINQT_EXPECT_PLATFORM=cocoa`, `QT_SCALE_FACTOR` 1, 1.5, 2 | each 484 passed, 0 failed, 10 skipped |
+| the same through `ctest`, 1 and 2 | passed |
+| `WEDQtTest`, 1, 1.5, 2 | each 36 passed, 0 failed, 7 skipped |
+| `test_phase1.py`, `2`, `3` | 15, 12, 10 passed, 0 failed |
+| `test_parity.py`, then `compare_parity.py` with `baseline/mac` | 0 problems, 0 differences; only the place of the 3D preview differs (548, 962 in the baseline, 547, 1099 now), which doesn't count |
+| the same result with `baseline/win` | 4 differences: the first letter of two files (`I`, `A`) and the sign of a zero, twice. `baseline/mac` has the same 4 |
+
+- **Scale:** the screen is Retina, so `QT_SCALE_FACTOR=1` draws at 2 device pixels per unit.
+- **Skipped:** drags that need a real mouse, checks for Linux, a throw in a draw callback. Real drags are not covered by this.
+- **Keys:** the MCP tool `key` calls `DispatchKeyPress` of WED's window directly, on Qt and native: no Qt event and no NSEvent. The scripts send only Return and M, without
+  modifiers. `XWinQtTest` clicks buttons of a real alert with `performClick:` and makes no key event for AppKit.
+- **No logout was asked for:** the system log from the start of the run has none. The same search finds the one of 00:50.
+- The preferences in the user's Library are the same as before, byte for byte.
+
 ## Table
 
-44 rows: 0 pass, 0 fail, 40 unverified, 4 not applicable.
+44 rows: 6 pass, 0 fail, 34 unverified, 4 not applicable.
 
 | Reason | Rows |
 |---|---|
-| waiting for the logout to be cancelled (typing also needs other keyboard layouts) | 35 |
-| no `DEV=1` build with Qt | 2 |
+| waiting for the full round, which needs real input (typing also needs other keyboard layouts) | 29 |
+| no `DEV=1` build with Qt: too little disk space | 2 |
 | not applicable (KDE, GNOME, Mesa, NVIDIA) | 4 |
 | a logout with unsaved documents: not tried on purpose | 1 |
 | no second screen | 1 |
@@ -85,7 +105,7 @@ scale 1 and 2, but two of its files changed afterwards (dd0c359e3). They don't c
 
 ## Plan for the full round
 
-Not started. It needs Stefan's word that real mouse and keyboard input is allowed; step 1 doesn't. Rows are named as in `verification.md`. Durations are guesses for an
+Step 1 was done at 87f7e651f; repeat it on the commit of the round. The rest is not started and needs Stefan's word that real mouse and keyboard input is allowed. Rows are named as in `verification.md`. Durations are guesses for an
 agent that drives the Mac, without repairs; about half a day in all.
 
 ### Before starting
@@ -108,7 +128,7 @@ agent that drives the Mac, without repairs; about half a day in all.
 **Evidence** for each check: commit, time, exact steps, a screenshot before and after, the document as JSON or the saved file, exit code, and the same from native. Repeat a failure once.
 A row is **pass** only if all it asks for was seen with real input; otherwise write what is missing.
 
-### 1. Automatic tests (about 30 minutes, no real input, but windows come to the front)
+### 1. Automatic tests (about 15 minutes, no real input, but windows come to the front)
 
 | Fills | Steps | Expected | Native |
 |---|---|---|---|

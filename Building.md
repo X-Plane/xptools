@@ -145,14 +145,21 @@ Run everything from the Scenery Tools root directory. The first three steps make
 
 1. Get the recipe that the lockfile names, and copy its two parts into one folder.
 
-   Windows (PowerShell):
+   This uses an empty Conan cache of its own in `../qt-recipe-cache`. Windows (PowerShell):
 
        $qt = "qt/6.12.1#8eeb055e3890de492734a993527d2248"      # from conan/qt.lock, without the % and what follows
+       $oldHome = $env:CONAN_HOME
+       $env:CONAN_HOME = "$PWD/../qt-recipe-cache"
        conan download $qt -r conancenter --only-recipe
-       Copy-Item -Recurse (conan cache path $qt) ../qt-recipe
-       Copy-Item -Recurse "$(conan cache path $qt --folder export_source)/*" ../qt-recipe
+       $recipe = conan cache path $qt
+       $patches = conan cache path $qt --folder export_source
+       $env:CONAN_HOME = $oldHome
+       if ($recipe -and $patches) {
+           Copy-Item -Recurse $recipe ../qt-recipe
+           Copy-Item -Recurse "$patches/*" ../qt-recipe
+       } else { Write-Error "The recipe is not complete, nothing was copied. Delete ../qt-recipe-cache and try again." }
 
-   macOS / Linux (tried on macOS), with an empty Conan cache in `../qt-recipe-cache`:
+   macOS / Linux (tried on macOS):
 
        qt="qt/6.12.1#8eeb055e3890de492734a993527d2248"
        (
