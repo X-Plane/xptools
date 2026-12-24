@@ -25,3 +25,13 @@ One entry per open choice, in this form:
 - **Choice:** left out, and listed in `baseline.md`.
 - **Reason:** an automatic run should not contact the public Gateway.
 - **Reverse:** take the pictures by hand from a build of the baseline commit.
+
+## 3. WED reads the names of the panels in a stored layout itself (2026-12-24, Task 2)
+
+- **Question:** how does `SetPanelLayout` see that a layout is for other panels? `QMainWindow::restoreState` takes any layout: it
+  leaves a missing panel where it is, keeps room for an unknown one, and returns true for both.
+- **Options:** read the names from Qt's data; store a list of names beside Qt's layout; restore first and undo it if it is wrong.
+- **Choice:** read the names (`LayoutFits` in `XWinPanels.qt.cpp`).
+- **Reason:** the layout stays the plain `saveState(1)` of the plan, and a wrong one never touches the window. The format is private to
+  Qt, but Qt is linked statically and has to read old layouts, and tests notice a change. The worst case is a forgotten layout.
+- **Reverse:** put the names in front of the text in `GetPanelLayout`, and compare those.

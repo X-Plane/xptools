@@ -6,6 +6,7 @@
 #include <QAbstractEventDispatcher>
 #include <QApplication>
 #include <QDir>
+#include <QDockWidget>
 #include <QDrag>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -198,11 +199,7 @@ void	XWinQtImpl::ShowWindow(void)
 
 void	XWinQtImpl::SetSize(int width, int height)
 {
-	if (QMenuBar * bar = qobject_cast<QMenuBar *>(menuWidget()))
-	{
-		bar->ensurePolished();									// else a new one doesn't know its font yet
-		height += bar->heightForWidth(width);					// 0 on the Mac
-	}
+	height += BarHeight(width);
 	if (resizable)	resize(width, height);
 	else			setFixedSize(width, height);
 }
@@ -217,6 +214,8 @@ void	XWinQtImpl::Detach(void)
 	if (drag_click) drag_click->exit(0);
 	if (popup) popup->close();
 	hide();
+	for (const Panel& p : panels)
+		if (p.dock->isFloating()) p.dock->hide();		// a window of its own
 	SchedulePending();
 }
 
@@ -483,7 +482,8 @@ void	XWin::SetMenuBarModel(const vector<XMenuModel *>& menus, bool visible)
 	{
 		if (im->owner && im->ready && !XWinQtLoop::IsRunning() && im->owner->WantsRefusedArrows()) im->SendKey(key.ch, key.vk, key.flags);
 	};
-	const int width = im->size[0], height = im->size[1];
+	int width, height;
+	GetClientSize(&width, &height);
 	XQt_SetMenus(im, menus, visible, handler);		// takes the room for the bar from the content
 	if (!im->isMaximized())
 		im->SetSize(width, height);
@@ -654,6 +654,13 @@ bool	XWinQtImpl::ContentEvent(QEvent * e)
 		e->accept();
 		return true;
 	case QEvent::DragEnter:
+		// On Wayland the user moves a panel with a drag. If the content refuses it, the main window gets it and docks the panel.
+		if (static_cast<QDropEvent *>(e)->mimeData()->hasFormat("application/x-qt-mainwindowdrag-window"))
+		{
+			e->ignore();
+			return true;
+		}
+		[[fallthrough]];
 	case QEvent::DragMove:
 	case QEvent::DragLeave:
 	case QEvent::Drop:
@@ -985,6 +992,7 @@ void	XWin::Resize(int inWidth, int inHeight)
 	if (reshow && im->owner) im->ShowWindow();
 	im->size[0] = inWidth;				// a hidden window hears it from Qt only when it is shown
 	im->size[1] = inHeight;
+	if (!im->panels.empty()) im->PanelsChanged();		// they take some of it
 	im->SendSize();						// callers place their panes right after this
 }
 

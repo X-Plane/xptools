@@ -4,6 +4,7 @@
 #include "XQtApp.qt.h"
 #include <QRegularExpression>
 #include <QtTest>
+#include <QDockWidget>
 #include <QMenu>
 #include <QMenuBar>
 #include "XWin.qt.h"
@@ -308,6 +309,53 @@ private Q_SLOTS:
 			QCOMPARE(p.at(135, 0), QColor(0, 0, 255));
 			QCOMPARE(p.at(399, 299), QColor(0, 0, 255));
 		}
+	}
+
+	void sizeToStoreWithPanel()
+	{
+		struct Win : public GUI_Window {				// like a document window with a stored size
+			Win() : GUI_Window("Panel", xwin_style_resizable | xwin_style_visible | xwin_style_fullscreen, kBounds, gApplication)
+			{
+				AddPanel("lib", "Library", xwin_panel_left, 200, new QWidget);
+				const int y = APL ? 700 : 150;		// the bottom edge on the Mac
+				SetBoundsSafe(100, y, 900, y + 500);
+			}
+			int				placed = 0;
+			void			SizePlaced(void) override	{ ++placed; }
+			QDockWidget *	Dock(void)	{ return mImpl->findChild<QDockWidget *>("lib"); }
+			QString	Stored(void)
+			{
+				int xy[2], zw[2];
+				bool same = GetBoundsToStore(xy, zw);
+				return QString("%1x%2 %3").arg(zw[0]).arg(zw[1]).arg(same ? "as stored" : "new");
+			}
+			bool	PanesFit(void)	{ int b[4]; GUI_Pane::GetBounds(b); return QSize(b[2], b[3]) == mImpl->content->size(); }
+		} w;
+		QCOMPARE(w.Stored(), QString("800x500 as stored"));
+		QVERIFY(QTest::qWaitForWindowExposed(w.mImpl->windowHandle()));
+		QTest::qWait(300);
+		QCOMPARE(w.Stored(), QString("800x500 as stored"));
+		QVERIFY(w.PanesFit() && w.mImpl->content->width() < 600);
+		QVERIFY(w.placed > 0);
+
+		XMenuModel menu;
+		menu.title = "File";
+		std::function<void()> changes[] = { [&] { w.Dock()->close(); }, [&] { w.ShowAllPanels(); }, [&] { w.Dock()->setFloating(true); },
+											[&] { w.SetMenuBarModel({ &menu }, true); }, [&] { w.Dock()->setFloating(false); } };
+		for (int round = 0; round < 2; ++round)			// while it is opening, and later
+		{
+			for (auto& change : changes)
+			{
+				change();
+				QTest::qWait(50);
+				QCOMPARE(w.Stored(), QString("800x500 as stored"));
+				QVERIFY(w.PanesFit());
+			}
+			QTest::qWait(1100);
+		}
+		w.Resize(850, 520);
+		QTest::qWait(200);
+		QCOMPARE(w.Stored(), QString("850x520 new"));
 	}
 
 	void captureOfSmallerFramebuffer()		// Qt can round to one pixel less than GUI_ToDevice

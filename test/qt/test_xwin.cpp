@@ -5,6 +5,7 @@
 #include "XQtApp.qt.h"
 #include "XWin.qt.h"
 #include "GUI_Defs.h"
+#include "XMenuModel.h"
 #include <private/qhighdpiscaling_p.h>
 #include <qpa/qplatformdrag.h>
 #include <qpa/qwindowsysteminterface.h>
@@ -12,6 +13,7 @@
 #include <QAbstractEventDispatcher>
 #include <QApplication>
 #include <QDir>
+#include <QDockWidget>
 #include <QHelpEvent>
 #include <QMimeData>
 #include <QOpenGLWidget>
@@ -32,7 +34,7 @@ static void	WakeLoops(void) { QAbstractEventDispatcher::instance()->interrupt();
 // Writes down every callback.
 class TestWin : public XWin {
 public:
-	TestWin(int style = kStyle, int dnd = 1) : XWin(dnd, "TestWin", style, 50, 50, 400, 300) { }
+	TestWin(int style = kStyle, int dnd = 1, int w = 400, int h = 300) : XWin(dnd, "TestWin", style, 50, 50, w, h) { }
 
 	QStringList				log;			// input
 	QStringList				sys;			// size, activation, drawing: the system decides when these come
@@ -116,6 +118,28 @@ static QStringList	List(std::initializer_list<const char *> l)
 }
 
 #define COMPARE_LOG(LOG, ...)	QCOMPARE((LOG).join(" | "), List(__VA_ARGS__).join(" | "))		// shows both when it fails
+
+// With the panel "lib" at the left, added like in WED while the window is under construction
+class PanelWin : public TestWin {
+public:
+	PanelWin(int style = kStyle) : TestWin(style, 1, 800, 600)
+	{
+		AddPanel("lib", "Library", xwin_panel_left, 200, widget = new QWidget);
+	}
+
+	QPointer<QWidget>	widget;
+
+	QDockWidget *	Dock(const char * id = "lib")		{ return mImpl->findChild<QDockWidget *>(id); }
+	Qt::DockWidgetArea	Side(const char * id = "lib")	{ return mImpl->dockWidgetArea(Dock(id)); }
+	QSize	Client(void)	{ int w = 0, h = 0; GetClientSize(&w, &h); return QSize(w, h); }
+	QSize	Bounds(void)	{ int w = 0, h = 0; GetBounds(&w, &h); return QSize(w, h); }
+	// What GetBounds says is true, and the XWin knows it
+	bool	Agrees(void)
+	{
+		return Bounds() == mImpl->content->size() && !sys.filter("resized").isEmpty() &&
+			   sys.filter("resized").last() == QString("resized %1 %2").arg(Bounds().width()).arg(Bounds().height());
+	}
+};
 
 int		XWinExitTest(const string& when)
 {
@@ -1558,6 +1582,325 @@ private Q_SLOTS:
 		QCOMPARE(w.mImpl->content->cursor().shape(), Qt::SizeVerCursor);
 		w.SetCursorShape(gui_Cursor_Arrow);
 		QCOMPARE(w.mImpl->content->cursor().shape(), Qt::ArrowCursor);
+	}
+
+	//-------------------------------------------------------------------------------------------------- panels
+
+	void panelTakesRoomFromContent()
+	{
+		PanelWin w;
+		QCOMPARE(w.log + w.sys, QStringList());			// still under construction
+		QCOMPARE(w.Client(), QSize(800, 600));
+		QVERIFY(w.Bounds().width() < 600 && w.Bounds().width() > 550);
+		QCOMPARE(w.Bounds().height(), 600);
+		QVERIFY(QTest::qWaitForWindowExposed(w.Window()));
+		QTRY_VERIFY(w.Agrees());
+		QTest::qWait(100);
+		QCOMPARE(w.Client(), QSize(800, 600));
+		QCOMPARE(w.mImpl->geometry().size(), QSize(800, 600));
+		QCOMPARE(w.Dock()->width(), 200);
+		QVERIFY(w.widget->isVisible());
+		QVERIFY(w.Agrees());
+
+		w.AddPanel("props", "Properties", xwin_panel_right, 150, new QWidget);
+		QVERIFY(w.Agrees());							// at once, as after Resize
+		QVERIFY(w.Bounds().width() < 450);
+		QCOMPARE(w.Dock()->width(), 200);
+		QCOMPARE(w.Dock("props")->width(), 150);
+		QCOMPARE(w.Client(), QSize(800, 600));
+	}
+
+	void windowWithoutPanels()
+	{
+		TestWin w;
+		QVERIFY(!w.SetPanelLayout(PanelWin().GetPanelLayout()));
+		w.ShowAllPanels();
+		int x = 0, y = 0;
+		w.GetClientSize(&x, &y);
+		QCOMPARE(QPoint(x, y), QPoint(400, 300));
+		w.Resize(500, 350);
+		w.GetClientSize(&x, &y);
+		QCOMPARE(QPoint(x, y), QPoint(500, 350));
+	}
+
+	void resizeWithPanel_data()
+	{
+		QTest::addColumn<int>("style");
+		QTest::newRow("visible") << kStyle;
+		QTest::newRow("hidden") << (int) xwin_style_resizable;
+		QTest::newRow("maximised") << (kStyle | xwin_style_fullscreen);
+	}
+	void resizeWithPanel()
+	{
+		QFETCH(int, style);
+		struct SavedSizeWin : public PanelWin {			// a document with a saved window size
+			SavedSizeWin(int style) : PanelWin(style)	{ Resize(900, 650); client = Client(); agrees = Agrees(); }
+			QSize	client;
+			bool	agrees;
+		} w(style);
+		QCOMPARE(w.client, QSize(900, 650));
+		QVERIFY(w.agrees);
+		if (style & xwin_style_visible) QVERIFY(QTest::qWaitForWindowExposed(w.Window()));
+		QTest::qWait(300);
+		QCOMPARE(w.Client(), QSize(900, 650));
+		QVERIFY(w.Agrees());
+
+		w.Resize(1000, 700);
+		QCOMPARE(w.Client(), QSize(1000, 700));
+		QVERIFY(w.Agrees());
+		QCOMPARE(w.Dock()->width(), 200);
+		w.SetVisible(true);
+		QVERIFY(QTest::qWaitForWindowExposed(w.Window()));
+		QTest::qWait(300);
+		QCOMPARE(w.Client(), QSize(1000, 700));
+		QCOMPARE(w.mImpl->geometry().size(), QSize(1000, 700));
+		QCOMPARE(w.Dock()->width(), 200);
+		QVERIFY(w.Agrees());
+	}
+
+	void maximisedWithPanel()
+	{
+		PanelWin w(kStyle | xwin_style_fullscreen);
+		QVERIFY(QTest::qWaitForWindowExposed(w.Window()));
+		QTRY_VERIFY(w.Client().width() > QGuiApplication::primaryScreen()->availableGeometry().width() * 3 / 4);
+		QTRY_VERIFY(w.Agrees());
+		QCOMPARE(w.Client(), w.mImpl->geometry().size());
+		QCOMPARE(w.Dock()->width(), 200);				// all the new room goes to the content
+
+		w.mImpl->addDockWidget(Qt::RightDockWidgetArea, w.Dock());
+		w.mImpl->resizeDocks({ w.Dock() }, { 300 }, Qt::Horizontal);
+		QTRY_COMPARE(w.Dock()->width(), 300);
+		struct NextWin : public PanelWin {				// the next document gets the layout before the window has its size
+			NextWin(const string& layout) : PanelWin(kStyle | xwin_style_fullscreen) { fits = SetPanelLayout(layout); }
+			bool fits;
+		} next(w.GetPanelLayout());
+		QVERIFY(next.fits);
+		QVERIFY(QTest::qWaitForWindowExposed(next.Window()));
+		QTRY_VERIFY(next.Client().width() > QGuiApplication::primaryScreen()->availableGeometry().width() * 3 / 4);
+		QTRY_VERIFY(next.Agrees());
+		QCOMPARE(next.Side(), Qt::RightDockWidgetArea);
+		QCOMPARE(next.Dock()->width(), 300);
+	}
+
+	void menuBarWithPanel_data()
+	{
+		QTest::addColumn<int>("style");
+		QTest::newRow("visible") << kStyle;
+		QTest::newRow("hidden") << (int) xwin_style_resizable;
+	}
+	void menuBarWithPanel()
+	{
+		QFETCH(int, style);
+		PanelWin w(style);
+		XMenuModel menu;
+		menu.title = "File";
+		for (int n = 0; n < 2; ++n)						// appears, and is replaced
+		{
+			w.SetMenuBarModel({ &menu }, true);
+			QTest::qWait(200);
+			QCOMPARE(w.Client(), QSize(800, 600));
+			QCOMPARE(w.Bounds().height(), 600);
+			QCOMPARE(w.Bounds(), w.mImpl->content->size());
+			QVERIFY(w.Bounds().width() < 600);
+		}
+		w.Resize(900, 650);
+		QCOMPARE(w.Client(), QSize(900, 650));
+		QVERIFY(w.Agrees());
+		QCOMPARE(w.Bounds().height(), 650);
+	}
+
+	void panelLayoutRoundTrip()
+	{
+		PanelWin w;
+		QVERIFY(w.Open());
+		w.mImpl->addDockWidget(Qt::RightDockWidgetArea, w.Dock());
+		w.mImpl->resizeDocks({ w.Dock() }, { 250 }, Qt::Horizontal);
+		QTRY_COMPARE(w.Dock()->width(), 250);
+		string right = w.GetPanelLayout();
+		w.ShowAllPanels();
+		QCOMPARE(w.Side(), Qt::LeftDockWidgetArea);
+		QVERIFY(w.SetPanelLayout(right));
+		QCOMPARE(w.Side(), Qt::RightDockWidgetArea);
+		QCOMPARE(w.GetPanelLayout(), right);
+		QVERIFY(w.Agrees());
+		QVERIFY(!w.SetPanelLayout("nonsense"));
+		QVERIFY(!w.SetPanelLayout(""));
+		QVERIFY(!w.SetPanelLayout(right.substr(0, right.size() / 2)));
+		QCOMPARE(w.GetPanelLayout(), right);
+
+		w.Dock()->close();
+		string closed = w.GetPanelLayout();
+		w.ShowAllPanels();
+		QVERIFY(w.SetPanelLayout(closed));
+		QVERIFY(!w.Dock()->isVisible());
+		QCOMPARE(w.Bounds(), QSize(800, 600));
+		QVERIFY(w.Agrees());
+
+		w.ShowAllPanels();
+		w.Dock()->setFloating(true);
+		string floating = w.GetPanelLayout();
+		w.ShowAllPanels();
+		QVERIFY(w.SetPanelLayout(floating));
+		QVERIFY(w.Dock()->isFloating() && w.Dock()->isVisible());
+
+		struct NextWin : public PanelWin {				// a new window with the stored layout
+			NextWin(const string& layout) { fits = SetPanelLayout(layout); }
+			bool fits;
+		} next(right);
+		QVERIFY(next.fits);
+		QCOMPARE(next.sys, QStringList());
+		QVERIFY(next.Open());
+		QCOMPARE(next.Side(), Qt::RightDockWidgetArea);
+		QCOMPARE(next.Dock()->width(), 250);
+		QCOMPARE(next.Client(), QSize(800, 600));
+	}
+
+	void layoutOfOtherPanelsIsRefused()					// Qt itself takes these
+	{
+		PanelWin one, two;
+		two.AddPanel("props", "Properties", xwin_panel_right, 150, new QWidget);
+		TestWin none, other;
+		other.AddPanel("other", "Other", xwin_panel_left, 200, new QWidget);
+		QVERIFY(one.Open() && two.Open());
+		one.mImpl->addDockWidget(Qt::RightDockWidgetArea, one.Dock());
+		two.Dock("props")->close();
+		QTest::qWait(50);
+
+		string empty = QMainWindow().saveState(1).toBase64().toStdString();
+		string version = one.mImpl->saveState(2).toBase64().toStdString();
+		for (PanelWin * w : { &one, &two })
+		{
+			const string before = w->GetPanelLayout();
+			const QStringList sys = w->sys;
+			QVERIFY(!w->SetPanelLayout((w == &one ? two : one).GetPanelLayout()));
+			QVERIFY(!w->SetPanelLayout(other.GetPanelLayout()));
+			QVERIFY(!w->SetPanelLayout(empty));
+			QVERIFY(!w->SetPanelLayout(version));
+			QCOMPARE(w->GetPanelLayout(), before);
+			QTest::qWait(50);
+			QCOMPARE(w->sys.filter("resized"), sys.filter("resized"));
+			QVERIFY(w->SetPanelLayout(before));
+		}
+	}
+
+	void closedPanelComesBack()
+	{
+		PanelWin w;
+		QVERIFY(w.Open());
+		w.mImpl->addDockWidget(Qt::RightDockWidgetArea, w.Dock());
+		w.mImpl->resizeDocks({ w.Dock() }, { 300 }, Qt::Horizontal);
+		w.Dock()->close();
+		QTRY_COMPARE(w.Bounds(), QSize(800, 600));		// the content gets the room
+		QTRY_VERIFY(w.Agrees());
+		QCOMPARE(w.Client(), QSize(800, 600));
+		w.ShowAllPanels();
+		QVERIFY(w.Dock()->isVisible());
+		QCOMPARE(w.Side(), Qt::LeftDockWidgetArea);
+		QCOMPARE(w.Dock()->width(), 200);
+		QVERIFY(w.Agrees());
+
+		w.Dock()->setFloating(true);
+		w.Dock()->close();
+		w.ShowAllPanels();
+		QVERIFY(w.Dock()->isVisible() && !w.Dock()->isFloating());
+		QCOMPARE(w.Side(), Qt::LeftDockWidgetArea);
+	}
+
+	void floatingPanelKeepsClientSize()
+	{
+		PanelWin w;
+		QVERIFY(w.Open());
+		w.Dock()->setFloating(true);
+		QTRY_COMPARE(w.Bounds(), QSize(800, 600));
+		QTRY_VERIFY(w.Agrees());
+		QCOMPARE(w.Client(), QSize(800, 600));
+		w.Resize(700, 500);
+		QCOMPARE(w.Client(), QSize(700, 500));
+		QCOMPARE(w.Bounds(), QSize(700, 500));
+		w.Dock()->setFloating(false);
+		QTRY_VERIFY(w.Bounds().width() < 500);
+		QCOMPARE(w.Client(), QSize(700, 500));
+	}
+
+	void panelGoesWithTheWindow_data()
+	{
+		QTest::addColumn<bool>("floating");
+		QTest::newRow("docked") << false;
+		QTest::newRow("floating") << true;
+	}
+	void panelGoesWithTheWindow()
+	{
+		QFETCH(bool, floating);
+		std::unique_ptr<PanelWin> w(new PanelWin);
+		QVERIFY(w->Open());
+		w->Dock()->setFloating(floating);
+		QPointer<QWidget> widget = w->widget;
+		{
+			XWinQtKeep keep(w->mImpl);					// as in one of its callbacks
+			w.reset();
+			QVERIFY(widget && !widget->isVisible());
+		}
+		QTRY_VERIFY(!widget);
+
+		struct Gone : public PanelWin {					// from the callback that a panel causes
+			bool on = false;
+			void Resized(int, int) override { if (on) delete this; }
+		};
+		for (int n = 0; n < 4; ++n)
+		{
+			Gone * g = new Gone;
+			QVERIFY(QTest::qWaitForWindowExposed(g->Window()));
+			QTRY_VERIFY(g->mImpl->ready);
+			string layout = g->GetPanelLayout();
+			if (n > 0) g->Dock()->close();
+			QTest::qWait(50);
+			widget = g->widget;
+			g->on = true;
+			switch(n) {
+			case 0:	g->AddPanel("props", "Properties", xwin_panel_right, 150, new QWidget);	break;
+			case 1:	g->ShowAllPanels();				break;
+			case 2:	QVERIFY(g->SetPanelLayout(layout));	break;
+			case 3:	g->Resize(500, 400);			break;
+			}
+			QTRY_VERIFY(!widget);
+		}
+	}
+
+	// On Wayland Qt moves a panel with a drag, and that is a nested event loop. No test can start one there, so this looks at
+	// what is around the events that do.
+	void panelDragCountsAsBusy()
+	{
+		PanelWin w;
+		QVERIFY(w.Open());
+		QPoint title(60, 8);
+		bool busy = false, loop = false;
+		// setFloating and dragging end in this signal, which comes inside the event of the mouse
+		QObject::connect(w.Dock(), &QDockWidget::topLevelChanged, sTimers, [&] { busy = XWin::IsBusy(); loop = XWinQtLoop::IsRunning(); });
+		if (w.HasKnownPosition())
+		{
+			QTest::mousePress(w.Dock(), Qt::LeftButton, Qt::NoModifier, title);
+			QMouseEvent move(QEvent::MouseMove, title + QPoint(80, 80), w.Dock()->mapToGlobal(title + QPoint(80, 80)),
+							 Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+			QCoreApplication::sendEvent(w.Dock(), &move);
+			QVERIFY(w.Dock()->isFloating());
+			QVERIFY(busy && loop);
+			QVERIFY(!XWin::IsBusy());
+			QTest::mouseRelease(w.Dock(), Qt::LeftButton, Qt::NoModifier, title);
+		}
+		QCOMPARE(w.Client(), QSize(800, 600));
+
+		// The content leaves such a drag to the main window, or the panel can't be docked again there
+		for (int dnd = 0; dnd < 2; ++dnd)
+		{
+			TestWin c(kStyle, dnd);
+			QVERIFY(c.Open());
+			QMimeData data;
+			data.setData("application/x-qt-mainwindowdrag-window", "x");
+			QDragEnterEvent enter(QPointF(kSpot), Qt::MoveAction, &data, Qt::LeftButton, Qt::NoModifier);
+			QCoreApplication::sendEvent(c.mImpl->content, &enter);
+			QVERIFY(!enter.isAccepted());
+			COMPARE_LOG(c.log, { });
+		}
 	}
 };
 

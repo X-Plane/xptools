@@ -8,6 +8,7 @@
 #include <QMainWindow>
 #include <QTimer>
 
+class QDockWidget;
 class QEventLoop;
 class QKeyEvent;
 class QMenu;
@@ -45,7 +46,8 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	// widget draws with OpenGL.
 	void			SetContent(QWidget * widget);
 	void			ShowWindow(void);
-	void			SetSize(int width, int height);			// of the content
+	void			SetSize(int width, int height);			// the client size, see XWin.h
+	int				BarHeight(int width) const;				// of the menu bar, if the window is this wide
 	void			Detach(void);							// from ~XWin
 	static void		DeleteAll(void);						// from XQt_Shutdown: also those that wait for deleteLater()
 
@@ -54,6 +56,12 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	void			SendActive(void);
 	void			SendKey(uint32_t ch, int vk, int flags);
 	void			RequestClose(void);
+
+	// XWinPanels.qt.cpp
+	struct Panel { QDockWidget * dock; Qt::DockWidgetArea side; int width; };		// where it was first
+	void			PlacePanel(const Panel& p);				// there again
+	void			PanelsChanged(void);					// or the window's size: gives the content its size now, and tells the XWin
+	bool			LayoutFits(const QByteArray& layout) const;
 
 	void			Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton, bool is_double, quint64 time);
 	void			Move(const QPoint& where);
@@ -74,6 +82,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	const bool		file_drops;
 	const bool		resizable;
 	int				size[2];				// of the content: as last asked for, or as reported by Qt
+	vector<Panel>	panels;
 	int				sent_size[2] = { -1, -1 };
 	int				sent_active = 0;
 	int				last_active = 0;		// the highest is the window that was active last, 0 = never

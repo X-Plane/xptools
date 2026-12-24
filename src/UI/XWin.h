@@ -28,6 +28,7 @@
 typedef void * xmenu;
 struct XWinQtImpl;			// XWin.qt.h. No Qt headers here: their macros and names must stay out of the rest of WED.
 struct XMenuModel;			// XMenuModel.h
+class QWidget;
 
 struct XDragItem { string mime; vector<char> data; };		// the same thing in another format per item
 
@@ -53,6 +54,9 @@ enum {
 	xwin_style_popup			= 64			// popup-window style, i.e. no menubar on Lin/Win
 };
 
+// The first side of a panel, see AddPanel
+enum { xwin_panel_left, xwin_panel_right };
+
 class	XWin
 {
 
@@ -75,12 +79,13 @@ public:
 			void			SetTitle(const char * inTitle);
 			void			SetFilePath(const char * inFilePath,bool modified);
 			void			MoveTo(int inX, int inY);
-			void			Resize(int inWidth, int inHeight);
+			void			Resize(int inWidth, int inHeight);			// the client size
 			void			ForceRefresh(void);
 			void			UpdateNow(void);
 			void			SetTimerInterval(double seconds);
 
-			void			GetBounds(int * outX, int * outY);			// "Matched" to Resize
+			void			GetBounds(int * outX, int * outY);			// Of the content. "Matched" to Resize if there are no panels
+			void			GetClientSize(int * w, int * h);			// Under the menu bar, with the docked panels. "Matched" to Resize
 			void			GetWindowLoc(int * outX, int * outY);		// "Matched" to MoveTo
 			void			GetMouseLoc(int * outX, int * outY);
 			void			SetVisible(bool visible);
@@ -143,6 +148,13 @@ public:
 			// Replaces the menus of this window. The models are copied. The content keeps its size; the window grows if needed.
 			// visible = false gives the window only the shortcuts.
 			void			SetMenuBarModel(const vector<XMenuModel *>& menus, bool visible);
+
+			// Panels round the content, for windows that draw with OpenGL. The user can move, float and close them.
+			// The window keeps its size and the content gets what is left, as Resized tells. id names the panel in the layout.
+			void			AddPanel(const char * id, const char * title, int side, int width, QWidget * widget);	// the window owns widget
+			void			ShowAllPanels(void);						// back to the first layout, closed panels too
+			string			GetPanelLayout(void) const;
+			bool			SetPanelLayout(const string& layout);		// false and no change if it isn't one of exactly these panels
 
 			// Runs a popup menu at (x, y) and returns the index of the item, or -1 if it was dismissed. current is the item to
 			// put under (x, y), on the Mac only; -1 for none. As after any callback, check that this window still exists.

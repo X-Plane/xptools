@@ -177,7 +177,7 @@ void			GUI_Window::SetBoundsSafe(int x1, int y1, int x2, int y2)
 bool			GUI_Window::GetBoundsToStore(int xy[2], int zw[2])
 {
 	XWin::GetWindowLoc(xy, xy + 1);
-	XWin::GetBounds(zw, zw + 1);
+	XWin::GetClientSize(zw, zw + 1);
 	if (mPlaced[2] <= 0) return false;			// never placed
 	auto same = [](const int * a, const int * b) { return abs(a[0] - b[0]) <= 1 && abs(a[1] - b[1]) <= 1; };	// 1 for rounding
 	if (same(xy, mPlaced))		std::copy(mStored, mStored + 2, xy);
@@ -245,14 +245,19 @@ void			GUI_Window::GLReshaped(int inWidth, int inHeight)
 	// While a window opens, its size can still change without the user: X11 may report an older one first, and Wayland may
 	// make the window smaller, to leave room for a panel.
 	bool placed = false;
+	int client[2], content[2];		// mPlaced is with the panels
+	GetClientSize(client, client + 1);
+	XWinGL::GetBounds(content, content + 1);
+	client[0] += inWidth - content[0];
+	client[1] += inHeight - content[1];
 	if (mPlaced[2] > 0 && (mDrawnAt == std::chrono::steady_clock::time_point() || std::chrono::steady_clock::now() - mDrawnAt < std::chrono::seconds(1)))
 	{
-		if (!HasKnownPosition() && inWidth <= mLimit[0] && inHeight <= mLimit[1])
+		if (!HasKnownPosition() && client[0] <= mLimit[0] && client[1] <= mLimit[1])
 		{
-			mPlaced[2] = inWidth;
-			mPlaced[3] = inHeight;
+			mPlaced[2] = client[0];
+			mPlaced[3] = client[1];
 		}
-		placed = abs(inWidth - mPlaced[2]) <= 1 && abs(inHeight - mPlaced[3]) <= 1;
+		placed = abs(client[0] - mPlaced[2]) <= 1 && abs(client[1] - mPlaced[3]) <= 1;
 	}
 
 	int oldBounds[4] = { mBounds[0], mBounds[1], mBounds[2], mBounds[3] };
