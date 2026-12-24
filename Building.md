@@ -135,7 +135,7 @@ With `WED_TOOLKIT=qt`, Qt is linked statically. To use your own version, add you
 Qt and put the changed recipe in `conan/qt.lock`. Our scripts need no changes.
 
 * **Windows: tried** with Qt 6.12.1, Conan 2.35.0, Visual Studio 2026 with the v143 build tools, and a new, empty Conan
-  cache. On a PC with 24 threads it took about 10 minutes, 8 of them for Qt and its 450 MB of source. It needs about 13 GB for Conan's
+  cache in a folder with a short path. On a PC with 24 threads it took about 10 minutes, 8 of them for Qt and its 450 MB of source. It needs about 13 GB for Conan's
   cache and 1 GB next to it. Most of the cache is Qt's build folder, which `conan cache clean "qt/*" --build` removes (not tried).
 * **macOS and Linux: not tried.** The steps follow from `cmake.sh`, which uses the same lockfile.
 

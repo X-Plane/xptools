@@ -276,12 +276,13 @@ to our scripts. The steps are in `Building.md`, under "Building WED with a modif
 - **Recipe:** exporting the copied recipe unchanged gives the locked revision `8eeb055e…`, so the copy is right. With the patch it is a new one.
 - **Unchanged lockfile:** no error. Conan ignores the changed recipe and downloads the normal Qt. `conan lock add` leaves the old revision in the
   file, and Conan still uses that one. `conan lock update` replaces it. The other 54 packages in the graph keep their revisions.
-- **Qt from source:** Conan's log says "Building from source" and applies the patch; 1556 build steps. The options are the same as those of the prebuilt
-  Qt, with `shared=False`. The package id differs, because the prebuilt one was made with C++17 and ours uses the profile's C++20.
+- **Qt from source:** Conan's log says "Building from source" and applies the patch; 1556 build steps. The package id, `000feb0c…`, is the one
+  that our normal build asks for first, so settings and options are the same (`shared=False`). For the normal build no such package exists, and Conan takes
+  the prebuilt one, which differs only in C++17 instead of 20.
 - **In WED:** `WED.exe` has the text once (UTF-16) and shows it in the menu bar. WED starts, makes a package and quits normally.
 - **Cross-check:** WED built with the unchanged lockfile, and again after `git checkout conan/qt.lock`, doesn't have the text. Those two use the prebuilt
   Qt; an unchanged Qt was not compiled from source here.
-- **Unverified:** macOS and Linux. The steps for them follow from `cmake.sh`. macOS normally downloads Qt, so there too it would be compiled for the first time.
+- **Unverified:** Visual Studio 2022, and Conan's cache in its usual folder (this one had a very short path). macOS and Linux. The steps for them follow from `cmake.sh`. macOS normally downloads Qt, so there too it would be compiled for the first time.
 
 ## Left out
 
