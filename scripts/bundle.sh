@@ -1,6 +1,7 @@
 #!/bin/bash
 
 # usage: ./bundle.sh [--codesign <signature>] ac3d|meshtool|tools|wed win|mac|lin version
+# WED_TOOLKIT=qt in the environment, as for cmake.sh: the programs were built with Qt, so add the third-party licences
 
 want_sign=0
 
@@ -87,6 +88,10 @@ tools)
 	doc_files="src/XPTools/README_FIRST src/XPTools/README.DDSTool src/XPTools/README.ObjView src/XPTools/README.XGrinder"
 	;;
 esac
+
+if [ "$WED_TOOLKIT" == "qt" ] && [ "$1" == "wed" -o "$1" == "tools" ]; then
+	doc_files="$doc_files src/WEDResources/LICENSES-ThirdParty.txt"
+fi
 
 cd "$home_dir/scripts"
 rm $out_file

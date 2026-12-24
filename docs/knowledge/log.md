@@ -70,7 +70,9 @@
 2026-12-24 | update | gui-framework.md: Qt drags: private types only from our own drags, drops that call a move a copy, Escape under Xwayland (corrected), real-input test
 2026-12-23 | update | gui-framework.md: Qt dialogs: no dialogs between XQt_Quit and the end of the loop; the parent of a dialog that follows another
 2026-12-24 | update | gui-framework.md: XGrinder and ObjView with Qt (menus by index, quitting with the last window, texture ids, bundles and tools/); GetApplicationPath without a bundle → utils-platform-and-files.md
+2026-12-24 | update | gui-framework.md: Qt menus on the Mac: shared app menu items go to gApplication, roles after adding, Cmd+Q reserved, no commands while a dialog is open; wed-ui-panes.md: CanHandleCommand of the 3D preview (punch-list entry is native only now)
 2026-12-24 | fix | Qt programs on Windows lost unwritten output at exit: UIAutomationCore is delay-loaded → gui-framework.md
 2026-12-24 | fix | OBJVIEW=1 for ObjView: textures on non-ASCII paths on Windows → utils-platform-and-files.md; punch list: XGrinder and CreateProcessA
 2026-12-24 | update | gui-framework.md: which Wayland protocol Qt uses for the clipboard
 2026-12-24 | update | WED runs with Qt: start-up, exit code of a crash on Linux → wed-core-services.md; what Closed() must do → gui-framework.md; safe point → wed-mcp.md; stored window position → wed-ui-panes.md
+2026-12-24 | update | gui-framework.md: Qt on the Mac: replacing a menu bar, no "Emoji & Symbols" and dictation items

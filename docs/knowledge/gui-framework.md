@@ -517,7 +517,20 @@ on the window that has the menu. Dialogs and popup windows get only the shortcut
 - **Qt reports a mouse pick and a shortcut in the same way.** It matters for a refused arrow command, which goes to
   `KeyPressed` only if it was the key. `XQtAction` in `XQtMenus.qt.cpp` notes the shortcut event; the Mac's menu bar should send none, so
   there it asks whether the arrow key is down (not yet tried on a Mac).
-- **No commands while a popup menu or a drag runs its loop** (`XWinQtLoop`). On the Mac shortcuts still reach the menu bar
+- **All windows share the items of the Mac's app menu**, About, Preferences and Quit. Qt gives them to the menu bar it set up last, also
+  that of a hidden window such as the 3D preview. So `GUI_Window` sends these three commands to `gApplication`, whatever window they
+  come from. It refuses Quit while `XWin::IsBusy()`.
+- **An action gets its role only after it is in its menu.** Qt puts an item that has a role from the start straight into the app menu,
+  without noting its menu bar (`QCocoaMenu::insertNative`). While a modal window is active, Qt enables only the items of that
+  window's own bar, so Quit would be disabled.
+- **Cmd+Q belongs to the app menu.** "Orthogonalize" has it too in WED's table, and natively AppKit takes it away there. Qt gives it to
+  both, and AppKit then ran Orthogonalize, so `XQt_SetMenus` reserves it. The menu's other keys (Cmd+`,`, Cmd+H, Option+Cmd+H)
+  aren't in WED's table; a test fails if one is added.
+- **Remove a window's menu bar before making the next one.** On the Mac `QMainWindow::setMenuBar` detaches the window from whatever
+  bar it has when it drops the old one, also from a new one that already has the window as its parent.
+- **"Emoji & Symbols" and "Start Dictation" are off on the Mac** (`NSDisabled...MenuItem`, registered in `XQt_Init` and never saved).
+  AppKit adds them to the Edit menu again each time Qt sets the menu bar. Ctrl+Cmd+Space belongs to that item, so it does nothing.
+- **No commands while a popup menu, a drag or a dialog runs its loop** (`XWinQtLoop`). On the Mac shortcuts still reach the menu bar
   then. Don't test `XWin::IsBusy()` for this: it is also true in a plain mouse gesture, and commands given there must arrive, as
   `GUI_Commander` keeps them until the button is up.
 - An open menu of the menu bar does count as busy (not on the Mac), but only after its items have been refreshed.
@@ -533,9 +546,11 @@ on the window that has the menu. Dialogs and popup windows get only the shortcut
   pickers run in AppKit's own loop, and timers go on in there. The end of an `XWinQtBusy` inside another one interrupts Qt's
   loop, which becomes `[NSApp stop:]` and closes the panel as if the user had cancelled. Timers that only `Refresh()` are fine.
   - It happens only below `XQt_Run()`, so a test without the main loop doesn't show it. `timerLeavesNativeDialogOpen` does.
-  - A timer that shows an alert is safe: `RunDialog` has an `XWinQtBusy` only for the outermost dialog. The timers of the Gateway
+  - A timer that shows an alert is safe: `RunDialog` has an `XWinQtLoop` only for the outermost dialog. The timers of the Gateway
     dialogs can show alerts; no way to have another native panel open at that moment is known.
   - `GUI_Window::Timer` calls `UpdateNow` during a drag (`mInDrag`) only in native builds, not with Qt.
+- **The Mac's menus still work while a native panel is open.** Natively nothing handles their commands then, as `menu_picked:` finds no
+  target. With Qt they would arrive, so `RunDialog` holds an `XWinQtLoop`, which refuses them.
 - Qt puts the title of a `QFileDialog` in the title of the Mac panel, which macOS shows for saving but not for opening. So the
   prompt also becomes the panel's `message`. Qt has no function for that; `SetOpenPanelMessage` finds the panel.
 - A Mac folder panel gives Qt a path with a `/` at the end; the native code and Qt's own dialog don't. We remove it.

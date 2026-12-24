@@ -5,11 +5,18 @@
 #include "XQtMenus.qt.h"
 #include "XWin.qt.h"
 #include "GUI_Menus.h"
+#include "PlatformUtils.h"
 #include <QtTest>
+#include <QAbstractEventDispatcher>
 #include <QAction>
 #include <QMainWindow>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMessageBox>
+#include <QScreen>
+#if APL
+#include <objc/message.h>
+#endif
 
 enum { cmd_New = GUI_APP_MENUS, cmd_Sub, cmd_Up, cmd_Down, cmd_First };
 
@@ -67,6 +74,7 @@ struct Window {
 	bool	Show()
 	{
 		win->show();
+		win->raise();					// on the Mac only this activates the program
 		win->activateWindow();
 		keys->setFocus();
 		return QTest::qWaitForWindowActive(win);
@@ -248,14 +256,22 @@ private slots:
 		Window w;
 		XQt_SetMenus(w.win, { &all }, visible, owner.Handler());
 		QVERIFY(w.Show());
+		QList<QKeySequence> app_menu;
+#if APL
+		app_menu = { QKeySequence::Quit, QKeySequence::Preferences, QKeySequence("Ctrl+H"), QKeySequence("Ctrl+Alt+H") };
+#endif
+		int reserved = 0;
 		for (const XMenuEntry& e : all.items)
 		{
 			owner.log.clear();
 			w.Press(XQt_Shortcut(e));
-			QVERIFY2(owner.log == QStringList(QString("pick %1").arg(e.cmd)),
+			const bool in_app_menu = app_menu.contains(XQt_Shortcut(e));
+			reserved += in_app_menu;
+			QVERIFY2(owner.log == (in_app_menu ? QStringList() : QStringList(QString("pick %1").arg(e.cmd))),
 				qPrintable(XQt_Shortcut(e).toString() + ": " + owner.log.join(", ")));
 		}
-		QCOMPARE(w.keys->presses, 0);
+		QCOMPARE(w.keys->presses, reserved);
+		QCOMPARE(reserved, APL);			// Orthogonalize
 	}
 
 #if IBM
@@ -844,6 +860,7 @@ public:
 
 	bool	Open(void)
 	{
+		Window()->raise();				// on the Mac only this activates the program
 		if (!QTest::qWaitForWindowActive(Window()) || !QTest::qWaitFor([this] { return !sizes.empty(); })) return false;
 		QTest::mouseMove(Window(), At(100, 100));
 		QTest::qWait(50);
@@ -865,6 +882,10 @@ static const GUI_MenuItem_t	kPopup[] = {
 {	"A/B && C",		0,	0,	0,	0 },
 {	NULL,			0,	0,	0,	0 },
 };
+
+// The functions of QTest call processEvents() without an XWinQtBusy, which all of our own nested loops have. If that happens after
+// a loop was told to end, it takes the wake-up, and the loop sleeps on.
+static void	WakeLoops(void) { QAbstractEventDispatcher::instance()->interrupt(); }
 
 class XWinMenuTests : public QObject {
 	Q_OBJECT
@@ -890,10 +911,11 @@ class XWinMenuTests : public QObject {
 				mForced = true;
 				still->close();
 			}
+			WakeLoops();
 		});
 		t->start(5);
 	}
-	void	Later(std::function<void()> f, int ms = 1) { QTimer::singleShot(ms, mTimers, f); }
+	void	Later(std::function<void()> f, int ms = 1) { QTimer::singleShot(ms, mTimers, [f] { f(); WakeLoops(); }); }
 
 	static int	Popup(XWin& w, int current = -1)
 	{
@@ -1008,7 +1030,7 @@ private slots:
 		Models m;
 		MenuWin w(xwin_style_visible | xwin_style_resizable | xwin_style_fullscreen);
 		QVERIFY(w.Open());
-		QTRY_VERIFY(w.Content().width() > 1000);
+		QTRY_VERIFY(w.Content().width() > w.mImpl->screen()->availableGeometry().width() * 0.9);
 		const QRect before = w.mImpl->geometry();
 		w.SetMenuBarModel(m.Bar(), true);
 		QTest::qWait(100);
@@ -1090,6 +1112,109 @@ private slots:
 		QVERIFY(!XWin::IsBusy());
 	}
 #endif
+
+#if APL
+	void appMenuWorksInModalWindow()
+	{
+		Models m;
+		MenuWin below;
+		below.SetMenuBarModel(m.Bar(), true);
+		QVERIFY(below.Open());
+		MenuWin modal(xwin_style_visible | xwin_style_modal);
+		modal.SetMenuBarModel(m.Bar(), true);
+		QVERIFY(modal.Open());
+		QVERIFY(QGuiApplication::modalWindow() == modal.Window());
+
+		auto send = [](id object, const char * name) { return ((id (*)(id, SEL)) objc_msgSend)(object, sel_registerName(name)); };
+		auto item = [](id menu, long n) { return ((id (*)(id, SEL, long)) objc_msgSend)(menu, sel_registerName("itemAtIndex:"), n); };
+		id bar = send(send((id) objc_getClass("NSApplication"), "sharedApplication"), "mainMenu");
+		id menu = send(item(bar, 0), "submenu");
+		send(menu, "update");
+		id quit = item(menu, long(send(menu, "numberOfItems")) - 1);
+		QCOMPARE(QString((const char *) send(send(quit, "keyEquivalent"), "UTF8String")), QString("q"));
+		QVERIFY(((bool (*)(id, SEL)) objc_msgSend)(quit, sel_registerName("isEnabled")));
+	}
+
+	void systemItemsInEditMenuDontPileUp()		// AppKit adds some for typing special characters and dictation
+	{
+		static const GUI_MenuItem_t edit_items[] = { { "&Undo", 'Z', gui_ControlFlag, 0, gui_Undo }, { "&Redo", 0, 0, 0, gui_Redo }, {} };
+		XMenuModel edit, view;
+		edit.title = "&Edit";
+		XMenu_SetItems(edit, edit_items);
+		view.title = "&View";
+		XMenu_SetItems(view, kConvert);
+		Models m;
+		const vector<XMenuModel *> bar = { &m.file, &edit, &view };
+
+		auto send = [](id object, const char * name) { return ((id (*)(id, SEL)) objc_msgSend)(object, sel_registerName(name)); };
+		auto item = [](id menu, long n) { return ((id (*)(id, SEL, long)) objc_msgSend)(menu, sel_registerName("itemAtIndex:"), n); };
+		auto titles = [&]
+		{
+			QTest::qWait(50);
+			id menus = send(send((id) objc_getClass("NSApplication"), "sharedApplication"), "mainMenu");
+			id menu = nil;
+			for (long n = 0; n < long(send(menus, "numberOfItems")); ++n)
+				if (QString((const char *) send(send(send(item(menus, n), "submenu"), "title"), "UTF8String")) == "Edit")
+					menu = send(item(menus, n), "submenu");
+			QStringList l;
+			for (long n = 0; n < long(send(menu, "numberOfItems")); ++n)
+				l << QString((const char *) send(send(item(menu, n), "title"), "UTF8String"));
+			return l;
+		};
+
+		MenuWin w1;
+		w1.SetMenuBarModel(bar, true);
+		QVERIFY(w1.Open());
+		const QStringList first = titles();
+		QCOMPARE(first.value(0), QString("Undo"));
+		MenuWin w2;
+		w2.SetMenuBarModel(bar, true);
+		QVERIFY(w2.Open());
+		QCOMPARE(titles(), first);
+		for (int n = 0; n < 3; ++n)
+		{
+			MenuWin w3;
+			w3.SetMenuBarModel(bar, true);
+			QVERIFY(w3.Open());
+			QCOMPARE(titles(), first);
+			for (MenuWin * w : { &w1, &w2 })
+			{
+				w->Window()->requestActivate();
+				QVERIFY(QTest::qWaitForWindowActive(w->Window()));
+				QCOMPARE(titles(), first);
+				w->SetMenuBarModel(bar, true);
+				QCOMPARE(titles(), first);
+			}
+		}
+	}
+#endif
+
+	void noCommandsWhileAlertIsOpen()		// on the Mac the menus still work then
+	{
+		Models m;
+		MenuWin w;
+		w.SetMenuBarModel(m.Bar(), true);
+		QVERIFY(w.Open());
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+		bool ran = false;
+		QTimer * t = new QTimer(mTimers);
+		connect(t, &QTimer::timeout, t, [&]
+		{
+			QMessageBox * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if (!box) return;
+			t->stop();
+			w.mImpl->menuBar()->actions()[0]->menu()->actions()[0]->trigger();
+			ran = true;
+			box->accept();
+		});
+		t->start(5);
+		DoUserAlert("alert");
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
+		QVERIFY(ran);
+		QCOMPARE(w.TakeLog(), QString(""));
+		w.mImpl->menuBar()->actions()[0]->menu()->actions()[0]->trigger();
+		QCOMPARE(w.TakeLog(), Pick(cmd_New));
+	}
 
 	// Popup menus
 
