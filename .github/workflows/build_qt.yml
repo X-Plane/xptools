@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - "poc/qt"
+      - "feat/qt_widgets"
   workflow_dispatch:
 
 permissions:
