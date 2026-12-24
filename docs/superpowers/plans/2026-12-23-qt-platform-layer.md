@@ -630,10 +630,10 @@ void closingLastWindowQuitsTool(); // Closed() true: window hidden, XQt_Run retu
 - Create: `src/WEDResources/LICENSES-ThirdParty.txt`, `scripts/list_linked_licenses.py`
 - Modify: `src/WEDWindows/WED_AboutBox.cpp`, `src/WEDCore/README.WorldEditor`, `README.md`, `.github/workflows/build_qt.yml`
 
-- [ ] **Step 1: Write `list_linked_licenses.py <link-map> <conan-graph.json>`.** It prints each Conan package with code in the binary, with its licence, and exits 1 if one is GPL-only or unknown.
+- [x] **Step 1: Write `list_linked_licenses.py <link-map> <conan-graph.json>`.** It prints each Conan package with code in the binary, with its licence, and exits 1 if one is GPL-only or unknown.
 - [ ] **Step 2: Run it on all three platforms** and generate the third-party file from the result, including the LGPL-3.0 and GPL-3.0 texts.
-- [ ] **Step 3: Add the notice** to the About box and README: Qt 6.12.1 is used under the LGPL version 3, where its source can be obtained, and that WED can be rebuilt against a modified Qt with the public source and lockfile. Remove the FLTK line from Qt builds.
-- [ ] **Step 4: Upload the exact Qt source archive**, plus any recipe patches, as a CI artifact next to the builds. Commit `Add Qt licence notices`.
+- [x] **Step 3: Add the notice** to the About box and README: Qt 6.12.1 is used under the LGPL version 3, where its source can be obtained, and that WED can be rebuilt against a modified Qt with the public source and lockfile. Remove the FLTK line from Qt builds.
+- [x] **Step 4: Upload the exact Qt source archive**, plus any recipe patches, as a CI artifact next to the builds. Commit `Add Qt licence notices`.
 
 ### Task 18: Cleanup
 

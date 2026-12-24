@@ -90,6 +90,7 @@ With `QT_SCALE_FACTOR=1.5` 0 failed, but before Tasks 10 and 13 were merged. Two
   `XWinTests` took 42 to 49 s instead of 22, and it failed in all of them; in 28 others never. The quit does arrive.
 - **The last line of the output ("... test classes, 0 failed") was sometimes missing.** No crash: the exit code was 0 and everything at
   shutdown ran, but the C library did not write its buffer. `XWinQtTest.cpp` now calls `fflush`.
+  *Later (2026-12-24):* the cause is found and fixed for all Qt programs, and the `fflush` is gone. See task-13.md, "On Windows".
 
 - **`WEDQtTest`** links since Task 10: 14 passed, among them the new `menusAndCommands`. `dragsReachPanes` failed at first, as windows have a
   menu bar once the menu test has run; it now maps its positions.
