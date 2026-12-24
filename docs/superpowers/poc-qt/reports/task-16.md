@@ -219,15 +219,16 @@ which changed the double-click and the alerts after it. Table now: 31 pass, 0 fa
 | Panning a large airport over MCP, 5 rounds taking turns, 359a31e9a | median 181.7 ms per frame (179.8 to 182.7) | 192.6 ms (192.3 to 194.1) |
 | `XWinQtTest` at 1, 1.5 and 2, `WEDQtTest` at 1 and 2, 359a31e9a | 493 passed, 12 skipped; 50 passed, 7 skipped; 0 failed | has none |
 
-- **A selected cell:** any click on it opens the editor, so the rename there is not a double-click. An earlier round saw it 1 time in 3 with another cell clicked first; that did not come back in 10
-  tries, and the cell was probably still selected from the try before. That native ignores the quick click is a small difference; nothing changes until something is typed.
+- **A selected cell:** any click on it opens the editor, so the double-clicks on a cell only show that both presses arrived, and the popup check there can't tell whether they counted as a
+  double-click. Only the checks on the map show that. The click that closed the popup was on the cell itself. An earlier round saw it 1 time in 3 with another cell clicked first; that did not come back in 10
+  tries, and the cell was probably still selected from the try before. That native ignores the quick click is a small difference, cause not determined; nothing changes until something is typed.
 - **After the release in the preview**, with Shift held, Qt's camera still moved 2 to 4.5 m when the position was read at once, and then stood; native 0 to 0.3 m. The code slows the camera
   down gradually on both, and the whole distance is the same. Cause not proven. "Up" was measured only by its part along the ground.
 - **Closing a shape in native** had failed 0 of 6 before. That was the test: its clicks were beside native's narrower map pane.
 - **Not tried:** clicks on WED's windows while the system's alert is open. The alert belongs to another process, and the input tool sends nothing unless WED is in front.
 - **Not tried:** Ctrl+arrow in the preview, as it is a system key.
 
-No logout request since the start, no crash report, no key left held.
+No logout request since the start, no crash report from WED, no key left held.
 
 ## Plan for the full round
 
