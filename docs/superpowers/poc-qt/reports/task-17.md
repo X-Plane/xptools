@@ -38,8 +38,8 @@ Nothing here was decided. The facts are below each question.
 
 9. **Windows: what do we do about Microsoft's code inside the programs?**
    - Small parts of seven libraries of the compiler and the SDK are linked statically (list under [Windows](#windows)). The notices file names
-     them without a text, because none was found next to the libraries. The SDK has `sdk_license.rtf` and `sdk_third_party_notices.rtf`; neither
-     was read or copied.
+     them without a text. The folders of the compiler's tools and of the SDK's libraries have no licence file. The SDK has `sdk_license.rtf` and
+     `sdk_third_party_notices.rtf`, and Visual Studio a `Licenses` folder with a `ThirdPartyNotices.txt`; none of them was read or copied.
    - Three object files of Qt (`qwindowsintegration`, `qwindowsscreen`, `qwindowstheme`) and `qlocale_win` contain code from the C++/WinRT headers of
      the SDK. Qt's SPDX file has no licence entry for them. The SDK here has a `LICENSE.txt` with the MIT licence next to those headers. Not in the
      notices file: Qt was compiled elsewhere, with an SDK we don't know.
@@ -123,7 +123,7 @@ Visual Studio 2026 with the 14.44 tools, Windows SDK 10.0.26100, Release, with t
 | from the compiler and the SDK | 80 | 71 | 71 |
 | unknown | 0 | 0 | 0 |
 
-- **Only Windows links** GLEW 2.2.0, and in Qt the D3D12 Memory Allocator and the Wintab API. These three are new in the notices file, with their texts,
+- **Linked on Windows but not on macOS:** GLEW 2.2.0, and in Qt the D3D12 Memory Allocator and the Wintab API. These three are new in the notices file, with their texts,
   and so is an entry without a text for Microsoft's libraries. 58 entries are shared with macOS; the texts are the same. The other three
   (Cocoa plugin, forkfd, `QEventDispatcher` on macOS) are not listed for Windows. `b64.c` is linked and still not in the file (question 5).
 - **Microsoft, static:** `msvcrt` (start-up code), `msvcprt`, `vcruntime`, `delayimp`, `dxguid`, `uuid`, and only in WED `volatileaccessu`.
@@ -137,7 +137,8 @@ Visual Studio 2026 with the 14.44 tools, Windows SDK 10.0.26100, Release, with t
   2. The three programs linked again with `/VERBOSE`: every library from which it loaded something is in the map, except `oldnames` (only other
      names for C functions). Nothing of the LGPL packages above was loaded. That second link of WED stopped at the resources, after loading.
   3. The compiler's log: each vendored source in the list was compiled into that program. The sources and headers of this repository that were
-     read name no other copyright holder than those in the list; the sources without any notice are ours by their names, except `b64.c`.
+     read name no other copyright holder than those in the list. 28 sources have no notice at all: besides `b64.c` they are the new Qt files and
+     16 others such as `CSVParser.cpp` and `CmdLine.cpp`. Where those came from was not traced.
 - **Texts:** a script that shares no code with the generator compared 61 entries with 99 texts: all equal byte for byte except for line ends.
 - **CI:** the Windows Qt download now has the notices file, copied into `results/` in "Write a note for whoever downloads the tools". The
   path list of "Upload the results" would have put it into the native, macOS and Linux downloads too.
@@ -172,3 +173,13 @@ Visual Studio 2026 with the 14.44 tools, Windows SDK 10.0.26100, Release, with t
 - **Options:** only what the map proves; everything Qt names for a linked library; everything in Qt.
 - **Reason:** the map can't show code that is compiled into Qt's own objects, and an entry too many does less harm than one missing.
 - **Reverse:** `list_qt_parts` in `scripts/list_linked_licenses.py`.
+
+**Microsoft's static libraries have an entry without a licence text.**
+- **Options:** leave them out, as for macOS' `libclang_rt.osx.a`; name them without a text; copy a text of Microsoft's.
+- **Reason:** the file should name what is linked, and which text applies is question 9.
+- **Reverse:** `microsoft_entry` in `scripts/write_license_notices.py`, then run it again for Windows.
+
+**The Windows download gets the notices file through `results/`.**
+- **Options:** the path list of "Upload the results", which all six jobs share; a copy into `results/` on Windows only.
+- **Reason:** the other downloads stay as they are.
+- **Reverse:** one line in "Write a note for whoever downloads the tools" in `build_qt.yml`.
