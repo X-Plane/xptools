@@ -530,7 +530,7 @@ on the window that has the menu. Dialogs and popup windows get only the shortcut
 - A click outside closes a popup or menu. On Windows it then also counts as a click, as natively. On Linux it doesn't reach the
   window (tried on Wayland and X11). On the Mac it shouldn't either, but that has not been checked.
 - **On Wayland Qt opens no popup or menu before the program has had real input**, and events from QTest don't count. A user can't
-  notice, but a headless session has no mouse: the tests need `test/qt/fake_pointer.c` there.
+  notice, but a headless KWin 6 has no mouse: the tests need `test/qt/fake_pointer.c` there. KWin 5.24, as in CI, has one.
 - The menu bar is always inside the window, except on the Mac (`setNativeMenuBar`). A global menu bar on a Linux desktop
   would tell us that a menu opens but not that it closes, and `XWin` would stay busy.
 
