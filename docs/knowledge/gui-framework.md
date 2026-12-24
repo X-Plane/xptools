@@ -467,8 +467,9 @@ The Qt version covers the whole platform layer: this section and the next five, 
   tries every 0.05 s.
 - Private clip types are `application/x-wed-` plus the name in lower case. The adapter has one item, as on Windows. Unlike
   native Linux, it knows a WED selection from other drags.
-- **In a drag these types are hidden unless it began in this program** (`QDropEvent::source()`). The hierarchy moves *its own* selection
-  when it sees `WED_Selection`, so a drag from a second WED moved the wrong objects. The clipboard doesn't hide them.
+- **In a drag these types are hidden unless it began in this window** (`QDropEvent::source()`). The hierarchy moves *its own* selection
+  when it sees `WED_Selection`, so a drag from a second WED or from another document moved the wrong objects. The clipboard doesn't
+  hide them.
 - **A drop may answer `gui_Drag_Copy` when only a move is allowed**: the hierarchy does, meaning "moved, nothing left to delete"
   (`GUI_Pane.h`). `DataDrag` makes that `Qt::TargetMoveAction`. For enter and move only allowed answers count.
 - **A refused `DragEnter` gets no moves and no drop from Qt**, and WED refuses per pane. So `DataDrag` always accepts the enter,
