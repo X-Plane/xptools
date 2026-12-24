@@ -1306,14 +1306,18 @@ private Q_SLOTS:
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 		QTest::qWait(200);
 		if (!doc.w->HasKnownPosition()) return;			// the system places it
-		QRect frame = ImplOf(doc.w)->frameGeometry();
+		XWinQtImpl * im = ImplOf(doc.w);		// maximized, as the stored position is refused
+		QRect frame = im->frameGeometry();
+		// The middle of the title bar: on Windows the edge of a maximized window is outside the screen
+		QPoint title(frame.left() + 50, (frame.top() + im->geometry().top()) / 2);
 		bool reachable = false;
 		for (QScreen * s : QGuiApplication::screens())
 		{
 			QRect r = s->availableGeometry() & frame;
-			if (r.width() >= 100 && r.height() >= 100 && s->availableGeometry().contains(frame.topLeft() + QPoint(50, 5))) reachable = true;
+			if (r.width() >= 100 && r.height() >= 100 && s->availableGeometry().contains(title)) reachable = true;
 		}
-		QVERIFY2(reachable, QTest::toString(frame));
+		QVERIFY2(reachable, qPrintable(QString("frame %1,%2 %3x%4, inside from y %5, maximized %6").arg(frame.x()).arg(frame.y())
+									   .arg(frame.width()).arg(frame.height()).arg(im->geometry().top()).arg(im->isMaximized())));
 	}
 
 	void savedSizeStays()						// however often it is opened and saved
