@@ -59,6 +59,15 @@ function(xpt_use_qt target)
 		# Conan's xorg package names every X11 library there is; need only those really used.
 		target_link_options(${target} PRIVATE -Wl,--as-needed)
 	endif()
+	# For scripts/list_linked_licenses.py
+	set(link_map "${CMAKE_BINARY_DIR}/${target}.map")
+	if(MSVC)
+		target_link_options(${target} PRIVATE "/MAP:${link_map}")
+	elseif(APPLE)
+		target_link_options(${target} PRIVATE "-Wl,-map,${link_map}")
+	else()
+		target_link_options(${target} PRIVATE "-Wl,-Map,${link_map}")
+	endif()
 	set_target_properties(${target} PROPERTIES
 		XPT_USE_QT ON
 		# No path into the Conan cache: the program must load the system's libwayland-client, as the GL driver does.
