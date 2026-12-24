@@ -4,8 +4,10 @@
 #include "XQtApp.qt.h"
 #include "XWin.qt.h"
 #include "GUI_PixelScale.h"
+#include "PlatformUtils.h"
 #include <QtTest>
 #include <QApplication>
+#include <QDialog>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
@@ -460,6 +462,26 @@ private Q_SLOTS:
 		GLWin a, b;
 		QVERIFY(b.Open());
 		CheckInDraw(a, [&] { (other ? b : a).UpdateNow(); });
+	}
+
+	void alertInDraw()
+	{
+		const bool had = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+		GLWin w;
+		int shown = 0;
+		CheckInDraw(w, [&]
+		{
+			QTimer t;
+			connect(&t, &QTimer::timeout, [&]
+			{
+				if (QDialog * d = qobject_cast<QDialog *>(QApplication::activeModalWidget())) { ++shown; t.stop(); d->accept(); }
+			});
+			t.start(50);
+			DoUserAlert("In GLDraw");
+		});
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, had);
+		QCOMPARE(shown, 1);
 	}
 
 	void throwInDraw()					// WED's assert handler throws, and some callers catch

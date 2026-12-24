@@ -439,7 +439,8 @@ keyboard mapping.
 - Qt drops the current context at the very end of `~QWidget`, after `destroyed` was sent. So `XWinQtLast`, the first base
   class of `XWinQtImpl`, makes the shared one current again.
 - **An event loop inside `GLDraw` leaves another context current**, as other windows are drawn or deleted in it. `~XWinQtBusy`
-  goes back to the window being drawn, so every such loop needs an `XWinQtBusy`.
+  goes back to the window being drawn, so every such loop needs an `XWinQtBusy`. Don't call `XQt_MakeSharedCurrent` after it while
+  `XWinQtBusy::drawing` is set; `RunDialog` shows how.
 - `UpdateNow` draws nothing while Qt takes the window for hidden, also on Wayland while the compositor is slow. The frame
   comes later.
 - `SetPixelScaleForTest` gives the window a real framebuffer of that scale.
@@ -525,6 +526,10 @@ on the window that has the menu. Dialogs and popup windows get only the shortcut
 - A Mac folder panel gives Qt a path with a `/` at the end; the native code and Qt's own dialog don't. We remove it.
 - `QFileDialog` keeps its last folder in the settings of "QtProject", which **all Qt programs of the user share**. Tests that
   open one must put them back.
+- **Between `XQt_Quit()` and the end of `XQt_Run()` no dialog can be shown**: `exec()` returns at once and the question counts as
+  cancelled. `RunDialog` only logs it, so ask before you quit.
+- **`QApplication::activeWindow()` is null just after a dialog closes.** Get a dialog's parent from `XWinQtImpl::DialogParent()`;
+  on Wayland a dialog without one can vanish behind the window that it blocks.
 - On the Mac, the default button of an alert has the key Return only while the alert has the focus; before that its `keyEquivalent` is
   empty, natively too. Qt also gives Escape to a cancel button with another title than "Cancel", which AppKit doesn't.
 - `QDialog::reject()` doesn't end a native Mac picker by itself: AppKit's loop also has to be woken up.
