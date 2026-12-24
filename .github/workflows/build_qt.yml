@@ -370,9 +370,16 @@ jobs:
           for i in $(seq 50); do [[ -S "$XDG_RUNTIME_DIR/wl-title" ]] && break; sleep 0.2; done
           bad=0
           for name in ObjView XGrinder; do
-            python3 test/qt/title_bar.py "$BUILD_DIR/$name" | tee -a results/title-bar.txt || { echo "::error::$name has no room for its title bar on Wayland"; bad=1; }
+            if [[ ! -f "$BUILD_DIR/$name" ]]; then echo "::warning::$name was not built, so its title bar is not checked"; continue; fi
+            status=0
+            python3 test/qt/title_bar.py "$BUILD_DIR/$name" | tee -a results/title-bar.txt || status=$?
+            case $status in
+              0) ;;
+              77) echo "::error::the title bar of $name was not tested on Wayland: it showed no window or no picture"; bad=1 ;;
+              *) echo "::error::$name has no room for its title bar on Wayland"; bad=1 ;;
+            esac
           done
-          kill %1
+          kill %1 || true
           exit $bad
       # Without QT_QPA_PLATFORM, as for a user: the program itself has to choose Wayland
       - name: Run XWinQtTest on Wayland
