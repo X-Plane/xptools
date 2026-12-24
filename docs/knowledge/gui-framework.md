@@ -191,11 +191,8 @@ the window that got it.
   `splitter_v.png` for horizontal, divided by 2). `GUI_Splitter::MouseDown` returns 1 for
   **any** click that reaches it. A child that declines a click (returns 0) starts a splitter
   drag.
-- `GUI_Splitter::GetSplitPoint` isn't symmetric. Horizontal returns child 0's right edge,
-  vertical returns child 1's bottom (split + gap). `AlignContentsAt(split)` treats the value as
-  child 0's edge. `WED_DocumentWindow` saves the vertical `prop_split`/`prev_split` with
-  `GetSplitPoint` and restores with `AlignContentsAt`, so those splitters creep by the
-  gap width in each session in which the window is resized. On [the punch list](../bug-punch-list.md), high priority (Ben, 2026-09-25).
+- `GUI_Splitter::GetSplitPoint` returns the inner edge of child 0, which is what `AlignContentsAt(split)` takes. The gap comes
+  after it.
 - Hit-testing is inclusive on all four edges, so abutting siblings overlap by one pixel. Mouse,
   wheel, cursor, and tooltip dispatch walk children **last-to-first**: the last child added is
   on top, matching draw order. `FindByPoint`, used for drag-enter/over/drop, walks

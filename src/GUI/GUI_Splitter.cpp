@@ -274,7 +274,7 @@ int		GUI_Splitter::GetSplitPoint(void)
 		{
 			return b1[2];
 		} else {
-			return b2[1];
+			return b1[3];
 		}
 	}
 	return 0;

@@ -3750,6 +3750,62 @@ private Q_SLOTS:
 		}
 	}
 
+	void hierarchySplitterStays()							// where the user has dragged it to
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		const string file = doc.File();
+		doc.d->Save();
+		CloseAll();
+		SetPrefs(file, { { "window/x_loc", "40" }, { "window/y_loc", APL ? "950" : "30" }, { "window/width", "1300" }, { "window/height", "900" },
+						 { "window/main_split", "260" }, { "window/main_split2", "867" }, { "window/prop_split", "450" }, { "window/prev_split", "300" } });
+		Open(doc);
+		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+		QTest::qWait(1500);									// earlier it would count as the system's doing
+		XWinQtImpl * im = ImplOf(doc.w);
+		auto top = [&]										// of the hierarchy, the lower pane
+		{
+			int b[4];
+			FindPane<GUI_Splitter>(FindPane<GUI_Splitter>(doc.w)->GetNthChild(1))->GetNthChild(0)->GetBounds(b);
+			return b[3];
+		};
+		auto stored = [&] { doc.d->Save(); return atoi(Attribute(ReadFile(file), "window/prop_split").c_str()); };
+		const int before = top();
+		QCOMPARE(stored(), 450);
+		const int x = im->size[0] - 100;
+		QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At(x, before + 4));
+		for (int d = 20; d <= 80; d += 20) QTest::mouseMove(doc.Window(), doc.At(x, before + 4 - d));
+		QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At(x, before - 76));
+		const int dragged = top();
+		QVERIFY(abs(before - 80 - dragged) <= 2);
+
+		im->resize(im->width() - 100, im->height());
+		QTRY_COMPARE(im->size[0], im->content->width());
+		QTest::qWait(300);
+		QCOMPARE(top(), dragged);
+		Library(doc).Place("closed");
+		QTest::qWait(100);
+		QCOMPARE(top(), dragged);
+		const int height = im->size[1];
+		im->resize(im->width(), im->height() - 200);
+		QTRY_COMPARE(im->content->height(), height - 200);
+		QTest::qWait(300);
+		im->resize(im->width(), im->height() + 200);
+		QTRY_COMPARE(im->content->height(), height);
+		QTest::qWait(300);
+		QCOMPARE(top(), dragged);
+		for (int n = 0; n < 2; ++n)
+		{
+			QVERIFY(abs(stored() - dragged) <= 1);
+			CloseAll();
+			Open(doc);
+			im = ImplOf(doc.w);
+			QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+			QTest::qWait(300);
+			QVERIFY(abs(top() - dragged) <= 1);
+		}
+	}
+
 	void offscreenPositionIsReachable()
 	{
 		Doc doc = NewDoc();

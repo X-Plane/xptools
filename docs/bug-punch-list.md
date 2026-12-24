@@ -133,14 +133,6 @@ other `.pol` settings with the same source image leaves stale output. Fix: key r
 the crop/params too (or always rewrite).
 See [wed-import-export.md](knowledge/wed-import-export.md).
 
-### Splitter positions creep
-`GUI_Splitter::GetSplitPoint` is asymmetric: vertical splitters return child 1's bottom (split +
-gap) while `AlignContentsAt` expects child 0's edge. `WED_DocumentWindow` saves `prop_split` /
-`prev_split` with one and restores with the other. Only what the user has changed is stored, but a resize counts too: observed
-2026-12-24 on Windows, they moved up by 10, the height of the bar, in every session in which the window was resized (5 of 5).
-Fix: let `GetSplitPoint` (`src/GUI/GUI_Splitter.cpp:277`) return `b1[3]` for a vertical split.
-See [gui-framework.md](knowledge/gui-framework.md#layout-traps).
-
 ### Main-thread blocking waits on network
 `WED_DoInvisibleUpdateMetadata` busy-spins on `gFileCache.request_file`; `ReadCIFP` (validation) and
 the moderator prefetch in `FillICAOFromJSON` `sleep_for` in loops on the main thread. UI freezes.
