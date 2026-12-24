@@ -1,0 +1,122 @@
+Archive member included to satisfy reference by file (symbol)
+
+{root}/qt/plugins/platforms/libqwayland.a(main.cpp.o)
+                              CMakeFiles/XGrinder.dir/src/UI/XQtPlugins.qt.cpp.o (qt_static_plugin_QWaylandIntegrationPlugin())
+{root}/zlib/lib/libz.a(adler32.c.o)
+                              {root}/zlib/lib/libz.a(deflate.c.o) (adler32)
+
+As-needed library included to satisfy reference by file (symbol)
+
+libOpenGL.so.0                CMakeFiles/XGrinder.dir/src/UI/XQtApp.qt.cpp.o (glGetError)
+libwayland-cursor.so.0        {root}/qt/lib/libQt6WaylandClient.a(qwaylandinputdevice.cpp.o) (wl_cursor_frame_and_duration)
+
+Discarded input sections
+
+ .note.gnu.property
+                0x0000000000000000       0x50 /usr/lib/gcc/x86_64-redhat-linux/16/../../../../lib64/crti.o
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+*default*        0x0000000000000000 0xffffffffffffffff
+
+Linker script and memory map
+
+LOAD /usr/lib/gcc/x86_64-redhat-linux/16/../../../../lib64/crt1.o
+LOAD /usr/lib/gcc/x86_64-redhat-linux/16/../../../../lib64/crti.o
+LOAD /usr/lib/gcc/x86_64-redhat-linux/16/crtbegin.o
+LOAD {root}/qt/lib/objects-Release/Gui_resources_1/.qt/rcc/qrc_qpdf_init.cpp.o
+LOAD CMakeFiles/XGrinder.dir/src/UI/XQtPlugins.qt.cpp.o
+LOAD CMakeFiles/XGrinder.dir/src/UI/XGrinderApp.cpp.o
+LOAD CMakeFiles/XGrinder.dir/src/Utils/XUtils.cpp.o
+LOAD {root}/qt/plugins/platforms/libqwayland.a
+LOAD {root}/qt/lib/libQt6Gui.a
+LOAD {root}/zlib/lib/libz.a
+LOAD {root}/glib/lib/libglib-2.0.a
+LOAD /usr/lib/gcc/x86_64-redhat-linux/16/../../../../lib64/libX11.so
+LOAD /usr/lib/gcc/x86_64-redhat-linux/16/../../../../lib64/libc.so
+START GROUP
+LOAD /lib64/libc.so.6
+LOAD /usr/lib64/libc_nonshared.a
+LOAD /lib64/ld-linux-x86-64.so.2
+END GROUP
+LOAD /usr/lib/gcc/x86_64-redhat-linux/16/libgcc_s.so
+START GROUP
+LOAD /lib64/libgcc_s.so.1
+LOAD /usr/lib/gcc/x86_64-redhat-linux/16/libgcc.a
+END GROUP
+LOAD /usr/lib/gcc/x86_64-redhat-linux/16/libgcc.a
+LOAD /usr/lib/gcc/x86_64-redhat-linux/16/crtend.o
+LOAD /usr/lib/gcc/x86_64-redhat-linux/16/../../../../lib64/crtn.o
+                [!provide]                        PROVIDE (__executable_start = SEGMENT_START ("text-segment", 0x400000))
+                0x0000000000400350                . = (SEGMENT_START ("text-segment", 0x400000) + SIZEOF_HEADERS)
+
+.note.gnu.build-id
+                0x0000000000400350       0x24
+ *(.note.gnu.build-id)
+ .note.gnu.build-id
+                0x0000000000400350       0x24 /usr/lib/gcc/x86_64-redhat-linux/16/../../../../lib64/crt1.o
+
+.interp         0x0000000000400374       0x1c
+ *(.interp)
+ .interp        0x0000000000400374       0x1c /usr/lib/gcc/x86_64-redhat-linux/16/../../../../lib64/crt1.o
+
+.hash
+ *(.hash)
+
+.rodata         0x000000000041e000   0x3c9ff4
+ *(.rodata .rodata.* .gnu.linkonce.r.*)
+ .rodata._ZN9QtPrivate27QDebugStreamOperatorForTypeIN5QIcon4ModeELb1EE11debugStreamEPKNS_18QMetaTypeInterfaceER6QDebugPKv.str1.1
+                0x000000000054d366        0x0 {root}/qt/lib/libQt6Gui.a(mocs_compilation.cpp.o)
+                                          0x5 (size before relaxing)
+
+.init           0x0000000000b4e000       0x20
+ *(SORT_NONE(.init))
+ .init          0x0000000000b4e000       0x16 /usr/lib/gcc/x86_64-redhat-linux/16/../../../../lib64/crti.o
+                0x0000000000b4e000                _init
+ .init          0x0000000000b4e01b        0x5 /usr/lib/gcc/x86_64-redhat-linux/16/../../../../lib64/crtn.o
+
+.text           0x0000000000b512c0  0x1943f42
+ *(.text.unlikely .text.*_unlikely .text.unlikely.*)
+ .text.unlikely
+                0x0000000000b512c0       0x4f CMakeFiles/XGrinder.dir/src/UI/XGrinderApp.cpp.o
+ *fill*         0x0000000000b5130f        0x1 
+ .text.unlikely
+                0x0000000000b51310      0x1bd CMakeFiles/XGrinder.dir/src/Utils/XUtils.cpp.o
+ .text.unlikely._ZNK6QImage6metricEN12QPaintDevice17PaintDeviceMetricE
+                0x0000000000b60746       0x35 {root}/qt/lib/libQt6Gui.a(qimage.cpp.o)
+ .text._ZZN9QtPrivate16QMetaTypeForTypeIN15QtWaylandClient25QWaylandIntegrationPluginEE7getDtorEvENUlPKNS_18QMetaTypeInterfaceEPvE_4_FUNES6_S7_
+                0x0000000000be9720       0x10 {root}/qt/plugins/platforms/libqwayland.a(main.cpp.o)
+                0x0000000000be9720                QtPrivate::QMetaTypeForType<QtWaylandClient::QWaylandIntegrationPlugin>::getDtor()::{lambda(QtPrivate::QMetaTypeInterface const*, void*)#1}::_FUN(QtPrivate::QMetaTypeInterface const*, void*)
+ .text          0x0000000002494910      0x8d6 {root}/zlib/lib/libz.a(adler32.c.o)
+                0x0000000002494910                adler32_z
+ .text.startup._GLOBAL__sub_I_qrc_qpdf_init.cpp
+                0x0000000000bb9570       0x16 {root}/qt/lib/objects-Release/Gui_resources_1/.qt/rcc/qrc_qpdf_init.cpp.o
+ *fill*         0x0000000000bb9586        0xa 
+ .text.startup  0x0000000000bb98f0      0x15a CMakeFiles/XGrinder.dir/src/UI/XQtPlugins.qt.cpp.o
+ *fill*         0x0000000000bb9a4a        0x6 
+
+.data           0x0000000002591940    0x20888
+ *(.data .data.* .gnu.linkonce.d.*)
+ .data          0x0000000002591940        0x4 /usr/lib/gcc/x86_64-redhat-linux/16/../../../../lib64/crt1.o
+                0x0000000002591940                data_start
+                0x0000000002591940                __data_start
+ .data          0x0000000002591944        0x0 /usr/lib/gcc/x86_64-redhat-linux/16/../../../../lib64/crti.o
+
+ *(COMMON)
+ COMMON         0x00000000025d7aa0       0x28 {root}/openssl/lib/libcrypto.a(libcrypto-lib-x86_64cpuid.o)
+                0x00000000025d7ac8                . = ALIGN ((. != 0x0)?0x8:0x1)
+
+.comment        0x0000000000000000       0x2e
+ *(.comment)
+ .comment       0x0000000000000000       0x2e /usr/lib/gcc/x86_64-redhat-linux/16/../../../../lib64/crt1.o
+                                         0x8d (size before relaxing)
+ .comment       0x000000000000002e        0x0 /usr/lib/gcc/x86_64-redhat-linux/16/crtbegin.o
+                                         0x2f (size before relaxing)
+
+/DISCARD/
+ *(.note.GNU-stack)
+ *(.gnu_debuglink)
+ *(.gnu.lto_*)
+ *(.gnu_object_only)
+OUTPUT(XGrinder elf64-x86-64)
