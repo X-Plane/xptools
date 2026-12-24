@@ -339,9 +339,12 @@ bool	XWinQtImpl::nativeEvent(const QByteArray& type, void * message, qintptr * r
 // MOUSE GESTURES
 //---------------------------------------------------------------------------------------------------------------------------------------
 
-void	XWinQtImpl::Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton, bool is_double)
+void	XWinQtImpl::Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton, bool is_double, quint64 time)
 {
 	XWinQtKeep keep(this);
+	// Qt also counts a first press that WED never got: one that was refused below, or that only closed a popup
+	is_double = is_double && inQtButton == first_button && time - first_time < quint64(QApplication::doubleClickInterval());
+	first_button = Qt::NoButton;
 	XWinQtImpl * w = GestureWindow();
 	if (w && w->qt_button == inQtButton) w->LoseGrab();			// pressed again, so its release was lost
 	if (!owner) return;
@@ -349,6 +352,8 @@ void	XWinQtImpl::Press(const QPoint& where, Qt::MouseButton inQtButton, int inBu
 	mouse[1] = where.y();
 	if (inButton < 0 || XWin::IsBusy()) return;
 
+	if (!is_double) first_button = inQtButton;
+	first_time = time;
 	state = pressing;
 	button = inButton;
 	qt_button = inQtButton;
@@ -589,7 +594,7 @@ bool	XWinQtImpl::ContentEvent(QEvent * e)
 	case QEvent::MouseButtonDblClick:
 		{
 			QMouseEvent * m = static_cast<QMouseEvent *>(e);
-			Press(PixelAt(m->position()), m->button(), MapButton(m), e->type() == QEvent::MouseButtonDblClick);
+			Press(PixelAt(m->position()), m->button(), MapButton(m), e->type() == QEvent::MouseButtonDblClick, m->timestamp());
 		}
 		return true;
 	case QEvent::MouseButtonRelease:

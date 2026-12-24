@@ -305,6 +305,8 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
 - **Before:** tables and create tools compared the time at which WED handled two clicks with the system's double-click time, and allowed 3 pixels.
 - **Choice:** take Qt's answer, `XWin::IsDoubleClick()`. It goes by the times of the events and the system's settings. It holds only inside the
   `ClickDown` for that press, so `ClickDown` needs no new parameter. Tables still want both clicks in the same cell.
+- **Except when WED didn't get the first press:** Qt also counts one that only closed a popup, or that `XWinQtImpl::Press` refused. So `Press`
+  remembers the button and event time of the last press it accepted, and the double-click counts only if that one was recent enough.
 - **Different now:** the third of three quick clicks is an ordinary click. The distance is Qt's, usually 5 pixels, so a first point dragged less than
   that still counts as clicked.
 - **Not taken:** a parameter for `ClickDown` and `MouseDown`: it would change every pane, native too.

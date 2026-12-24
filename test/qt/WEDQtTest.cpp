@@ -1390,11 +1390,41 @@ private Q_SLOTS:
 		QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, d + QPoint(20, 0), 10);
 		QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, d);			// quick, but not a double-click
 		QCOMPARE(points(), 0);
+
+		// A press that only closes a popup counts for Qt, but the tool didn't get it
+		QPoint q = c + QPoint(0, 90);
+		{
+			KeepPopup keep;
+			bool pressed = false;
+			QTimer t;
+			connect(&t, &QTimer::timeout, [&]
+			{
+				if (!QApplication::activePopupWidget()) return;
+				if (pressed) { QTest::keyClick(QApplication::activePopupWidget(), Qt::Key_Escape); return; }
+				pressed = true;
+				keep.Stop();
+				QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, q, 10);
+			});
+			connect(&t, &QTimer::timeout, WakeLoops);
+			t.start(50);
+			GUI_MenuItem_t items[] = { { "One", 0, 0, 0, 0 }, { NULL, 0, 0, 0, 0 } };
+			doc.w->PopupMenuDynamic(items, 100, 100, 0, 0);
+			QVERIFY(pressed);
+		}
+		struct Doubles : QObject {
+			int	n = 0;
+			bool eventFilter(QObject * o, QEvent * e) override	{ n += o->isWindowType() && e->type() == QEvent::MouseButtonDblClick; return false; }
+		} doubles;
+		qApp->installEventFilter(&doubles);
+		QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, q, 10);
+		QCOMPARE(doubles.n, 1);									// for Qt it was one
+		QCOMPARE(points(), 0);
 		QTest::mouseDClick(win, Qt::LeftButton, Qt::NoModifier, c + QPoint(0, 60), 10);
-		QCOMPARE(points(), 7);
+		QCOMPARE(points(), 8);
 	}
 
-	void doubleClickOpensCell()
+	// Not a test of double-click detection, which cells don't use: the second of any two clicks opens them.
+	void twoQuickClicksOpenCell()
 	{
 		Doc doc = NewDoc();
 		FILL(doc);

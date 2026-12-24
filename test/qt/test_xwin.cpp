@@ -374,6 +374,23 @@ private Q_SLOTS:
 		click(other);											// quick, but the first one here
 		QCOMPARE(seen, QStringList("00"));
 
+		// The first press was refused
+		struct Doubles : QObject {
+			int	n = 0;
+			bool eventFilter(QObject * o, QEvent * e) override	{ n += o->isWindowType() && e->type() == QEvent::MouseButtonDblClick; return false; }
+		} doubles;
+		QTest::mouseClick(other.Window(), Qt::LeftButton, Qt::NoModifier, kSpot);		// moves the clock on, so what follows is a first press
+		seen.clear();
+		{
+			XWinQtBusy busy;
+			click(other);
+		}
+		QCOMPARE(seen, QStringList());
+		qApp->installEventFilter(&doubles);
+		click(other);
+		QCOMPARE(seen, QStringList("00"));
+		QCOMPARE(doubles.n, 1);									// for Qt it was one
+
 		// It ends with its own ClickDown, and a press inside it has its own
 		seen.clear();
 		bool inner = false;

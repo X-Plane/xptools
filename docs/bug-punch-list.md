@@ -14,6 +14,10 @@ When a bug is fixed, delete its entry and update the article in the same commit.
   refresh, and the recovery rename can't restore the original) and it isn't UTF-8 wrapped like
   `fopen` is in `Obj/XDefs.h`, so non-ASCII paths may fail.
 - The older `.bak.bak` scheme using `FILE_rename_file` (`MoveFileW` on Windows) is `#if 0`'d out.
+- **DATA LOSS when closing.** Observed on macOS at 6e5ba0ca5, with the package folder and `earth.wed.xml` read-only: close with Cmd+W
+  and choose Save (1 of 1), or quit with Cmd+Q and choose Save (1 of 1). WED says "Can not open '...' for writing.", and after OK the
+  document closes anyway. The change is gone, the old file is untouched. Cause, by reading: `WED_Document::TryClose` calls `Save()` and
+  doesn't look at whether it worked. The document should stay open, and a quit should stop.
 - Likely fix direction: write to a temp file, then atomically swap (`FILE_rename_file` / `MoveFileExW(MOVEFILE_REPLACE_EXISTING)`).
 
 See [wed-object-model.md → Persistence](knowledge/wed-object-model.md#persistence-earthwedxml).
@@ -540,10 +544,20 @@ is not affected.
 Priority not set; filed low.
 See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md#paths-and-unicode-the-classic-bug-source).
 
+### macOS: Cmd+A, C, V, X and Z do nothing in the name field of a save panel
+Observed 2026-12-24 at 6e5ba0ca5 in the panel of "Export apt.dat": 3 tries each. Typing works. Edit > Paste is greyed out there. A name can't be pasted, then. In the text fields of WED's own dialogs these keys work. Cause not looked for.
+Priority: low.
+
+### "Export apt.dat" without an airport writes no file, and removes an existing one
+Observed 2026-12-24 on macOS: a package with one object and no airport passes validation, the save panel asks for a name, and then no
+file is there and nothing says so (6 times). **By reading, not tried:** `WriteAptFile` (`src/XESCore/AptIO.cpp:1280`) calls `remove` on the
+name if there are no airports, so "Replace" deletes the chosen file. WED_AptIE should say that there is nothing to export instead.
+Priority: low.
+
 ### The two horizontal splitters move up by 10 when the window was resized
 `GUI_Splitter::GetSplitPoint` (`src/GUI/GUI_Splitter.cpp:277`) returns the upper edge of the bar for a vertical split, but
-`AlignContentsAt` (`:249`) takes the lower one. So `window/prop_split` and `window/prev_split` grow by the height of the bar when they are stored. Only what the user
-has changed is stored, but a resize counts too: observed 2026-12-24 on Windows, they moved by 10 in every session in which the
+`AlignContentsAt` (`:249`) takes the lower one. So `window/prop_split` and `window/prev_split` grow by the height of the bar when they are
+stored. Only what the user has changed is stored, but a resize counts too: observed 2026-12-24 on Windows, they moved by 10 in every session in which the
 window was resized (5 of 5). Fix: return `b1[3]`.
 Priority not set; filed low.
 
