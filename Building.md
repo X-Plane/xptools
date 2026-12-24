@@ -35,7 +35,9 @@ You also need Conan 2: `brew install conan`. It needs no profile of its own, `cm
 
 Building on Windows requires [Visual Studio](https://visualstudio.microsoft.com/vs/features/cplusplus/) 2022 or 2026 (the free Community edition is fine).
 
-In addition to the standard installation of Microsoft Visual Studio Community, you’ll also need some kind of Git client; [Git GUI](http://msysgit.github.io/) is a simple choice, and the command-line syntax listed here will work in the “GIT Bash” shell that comes with it.
+In addition to the standard installation of Microsoft Visual Studio Community, you’ll also need some kind of Git client; [Git GUI](http://msysgit.github.io/) is a simple choice, and the `git` commands listed here will work in the “GIT Bash” shell that comes with it. Run `cmake.ps1` in PowerShell.
+
+You also need Python with Conan 2: `pip install conan`. It needs no profile of its own, `cmake.ps1` uses ours.
 
 ### Linux
 
@@ -99,7 +101,7 @@ macOS and Ninja on Linux; override it with `GENERATOR=Ninja ./cmake.sh` (or pass
 argument).
 
 `cmake.ps1` installs Conan dependencies for all three configurations and generates a single
-Visual Studio solution in `vs_build`. It uses Visual Studio 2022 when installed, otherwise 2026; when
+Visual Studio solution in `vs_build`: `xptools.sln`, or `xptools.slnx` with Visual Studio 2026. It uses Visual Studio 2022 when installed, otherwise 2026; when
 switching from one to the other, pass `-Clean`. With 2026 you also need
 the "MSVC v143" build tools component, as our Conan profile says `compiler.version=194`. Pass `-BuildType Debug` to configure a debug build
 (the default is `Release`), `-Clean` to start over, and `-ConanProfile <name>` to use a non-default
@@ -115,7 +117,8 @@ Both scripts read this environment variable:
 
 * `BUILD_TYPES`: the configurations to install, for example `Release`. Default: all three. On Windows use `Release` unless you need
   a debug build, as otherwise Conan also compiles a Debug Qt. On macOS Conan never compiles Qt, but `Debug` and `RelWithDebInfo` each
-  make it compile about 30 other libraries; `Release` only a few.
+  make it compile about 30 other libraries; `Release` only a few. In PowerShell: `$env:BUILD_TYPES = "Release"` before `./cmake.ps1`.
+  With `./cmake.ps1 -BuildType Debug`, `Debug` is enough.
 
 `cmake.sh` also reads `CONAN_PROFILE`, the name or path of the Conan profile to use. The default is the matching
 file in `conan/profiles`.

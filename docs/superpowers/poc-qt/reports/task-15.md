@@ -65,3 +65,25 @@ The results are in the Windows column of `verification.md`. One of them needs an
 - **Idea, not tried:** also remember the close when the mouse is captured or a button is down, not only when `IsBusy()` is true.
 - **Decision: no fix.** It needs a second program that is stuck in its own drag, nothing is lost, and the next Alt+F4 asks. More code in
   `nativeEvent` would be the bigger risk.
+
+## After the native code was removed: Windows at d6d6eb5c1 (2026-12-24)
+
+Compared with the last builds before the removal. The automatic tests are in `verification.md`: the same counts and the same skipped
+tests as at 37ed32074.
+
+- **Build:** a new clone, `cmake.ps1` with `BUILD_TYPES=Release`, then all default targets and `WEDQtTest`, Visual Studio 2026. No errors, no
+  new warnings in WED, ObjView, XGrinder, the command-line tools and `XWinQtTest`; the OneOffs had no earlier build to compare with. Conan's
+  packages, Qt included, came from an existing cache, so downloading them was not tested.
+- **Programs:** icon resources, version info, manifest, subsystem and imported DLLs are the same as in the last Qt build. `comctl32.dll`, which
+  native WED imported, is gone. The manifest only has the execution level, in native too: no DPI awareness, common controls or UTF-8 code
+  page. Qt sets the DPI awareness itself. ObjView and XGrinder have no icon and no version info, in native neither: `ObjView.rc` and
+  `XGrinder.rc` are not in the build.
+- **DSFTool and DDSTool:** two DSF files to text, the texts back to DSF, two PNG files to DDS, compressed and not: byte for byte the same as
+  with the native build's tools. The exception is the `HEIGHTS` line of one DSF, which changes from run to run in the native tools too
+  (3 of 100 runs new, 3 and 1 of 100 native; uninitialised read in `DSFLib.cpp`).
+- **By hand, real input:** WED starts, opens a package, a name is edited and saved; leaving through the File menu with an unsaved document, with Save, Don't Save
+  and Cancel: right files, exit code 0. ObjView opens an OBJ and turns it. XGrinder converts a PNG dropped from Explorer. Title bars are dark
+  when Windows uses dark mode.
+- **Debug:** WED compiles with `DEV=1`, starts and quits. The self-test in `CmdLine.cpp` passes; with one wrong expectation put in, it fails
+  as it should.
+- **Open:** the closing message of `cmake.ps1` names `*.sln`, but Visual Studio 2026 gets `xptools.slnx`.
