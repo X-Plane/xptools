@@ -212,6 +212,7 @@ private:
 
 	//For checking on the curl_http download and displaying a progress bar
 	virtual	void TimerFired(void);
+	virtual	bool Closed(void);
 	virtual void ReceiveMessage(
 							GUI_Broadcaster *		inSrc,
 							intptr_t    			inMsg,
@@ -433,6 +434,12 @@ WED_GatewayImportDialog::WED_GatewayImportDialog(WED_Document * resolver, WED_Ma
 WED_GatewayImportDialog::~WED_GatewayImportDialog()
 {
 
+}
+
+bool WED_GatewayImportDialog::Closed(void)
+{
+	AsyncDestroy();
+	return false;
 }
 
 void WED_GatewayImportDialog::Next()

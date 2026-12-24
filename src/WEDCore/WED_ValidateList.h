@@ -46,6 +46,7 @@ public:
 	WED_ValidateDialog(WED_Document * resolver, WED_MapPane * pane, const validation_error_vector& msg, const char * abortText);
 	~WED_ValidateDialog();
 
+	virtual bool Closed(void);
 	virtual void ReceiveMessage(
 					GUI_Broadcaster *		inSrc,
 					intptr_t    			inMsg,

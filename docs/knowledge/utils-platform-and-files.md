@@ -32,9 +32,9 @@
   error report in shared code (for example all of `XObj8Read`'s diagnostics) is silent outside WED.
   `FILE_compress_dir` and `FILE_find_dsfs` exist only in WED. `MemFile_Open` unzips single-entry
   zips only in *non*-WED tools (see below).
-- **`OBJVIEW` is never defined** (`cmake/ObjView.cmake` doesn't set it), even though XDefs tests
-  `#if (WED || OBJVIEW)` to turn on `SUPPORT_UNICODE`. On Windows, only WED gets the UTF-8
-  `fopen` wrapper.
+- **`OBJVIEW=1` is defined only for ObjView** (`cmake/ObjView.cmake`) and does one thing: with `WED`, it turns on
+  `SUPPORT_UNICODE` in XDefs, on Windows only. So WED and ObjView have the UTF-8 `fopen`, `ofstream` and `TIFFOpenW`;
+  the other tools don't.
 - `BIG`/`LIL` are set twice: by CMake (`BIG=0;LIL=1`) and again by XDefs from the platform (a
   leftover from PowerPC). The values match. XDefs is what actually decides.
 - XDefs has compile-time feature switches (`ROAD_EDITING`, `GATEWAY_IMPORT_FEATURES`,
@@ -51,10 +51,10 @@
 
 - **The internal convention is UTF-8 `char*` paths everywhere.** Nothing enforces it. On Windows
   it holds only where a call goes through one of these:
-  1. The **`fopen` macro**. With `IBM && SUPPORT_UNICODE` (WED only), XDefs `#define`s `fopen` to
+  1. The **`fopen` macro**. With `IBM && SUPPORT_UNICODE` (WED and ObjView), XDefs `#define`s `fopen` to
      `x_fopen`, and `FileUtils.cpp` implements that as `_wfopen(convert_str_to_utf16(...))`.
      The macro also covers C files like `zip.c`/`unzip.c`, so `zipOpen`/`unzOpen` are UTF-8-safe
-     in WED.
+     in those two.
   2. **`ofstream`**, which XDefs `#define`s to `x_ofstream` (UTF-8 → wide open). It has no
      filename constructor: `ofstream f(path)` won't compile on Windows WED. Use `.open()`.
   3. The explicit wide-char code in `FileUtils.cpp`, `MemFileUtils.cpp` and
@@ -79,6 +79,8 @@
   UTF-8 (both tools link `GUI_Unicode.cpp` for this). `MemFile_Open` survives because a failed
   `CreateFileW` falls back to plain `fopen`. `FILE_exists`/`FILE_make_dir`/`FILE_rename_file` on
   non-ASCII input will misbehave. [Needs Runtime]
+- **XGrinder on Windows gives converters the UTF-8 command line through `CreateProcessA`**, so every path with a non-ASCII
+  character fails (punch list). It has no `SUPPORT_UNICODE` either.
 - **Windows `mkdtemp` shim** (`FileUtils.cpp`) runs `_wmktemp` on a *temporary* UTF-16 copy. The
   caller's buffer is never changed, so `WED_GatewayExport` always uses a literal `tempXXXXXX`
   folder. If one is left over, the shim calls `FILE_delete_file(dir, is_dir=false)`, which can't

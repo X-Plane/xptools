@@ -19,6 +19,7 @@ compiled into every build, Release included.
   - we're not inside a handler, because timers fire inside nested event loops (`GUI_Timer` on Mac uses
     `kCFRunLoopCommonModes`);
   - `gApplication->IsDeferring()` is false, i.e. no mouse button is down;
+  - with Qt, `XWin::IsBusy()` is false, i.e. no popup, drag or dialog runs its own event loop;
   - no open document has `WED_UndoMgr::IsCommandOpen()`.
 - **A job that can't start within 10 s is cancelled** and the agent gets `busy`. Cancellation happens under the job
   lock, so a job never runs after the agent has been told it didn't. Once a job starts it runs to completion.
