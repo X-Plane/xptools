@@ -289,7 +289,7 @@ It also reads the X-Plane version from the start of `<xsystem>/Log.txt`
 | `msg_SystemFolderChanged` / `msg_SystemFolderUpdated` | `WED_PackageMgr` | every `WED_LibraryMgr` (full `Rescan`), `WED_StartWindow`, `WED_PackageListAdapter`. **Not** the ResourceMgr, TexMgr or map layers |
 | `msg_LibraryChanged` | `WED_LibraryMgr::Rescan` (end) | only `WED_LibraryListAdapter` |
 | `msg_DocLoaded`, `msg_DocWillSave` | `WED_Document` | `WED_DocumentWindow` (pane prefs, export target) |
-| `msg_DocumentDestroyed` | `~WED_Document` | `WED_DocumentWindow` (deletes itself), `WED_StartWindow` |
+| `msg_DocumentDestroyed` | `~WED_Document` | `WED_DocumentWindow` (deletes itself), `WED_StartWindow`, and every dialog that keeps the document or its objects: imports, validation, Gateway export, metadata update |
 
 `msg_PackageDestroyed` is declared but never sent. Private message IDs start at
 `WED_PRIVATE_MSG_BASE`. Messages are delivered synchronously (see [gui-framework.md](gui-framework.md)).
