@@ -73,7 +73,7 @@ public:
 	virtual bool			IsActiveNow(void) const;
 	virtual bool			IsVisibleNow(void) const;
 	virtual	void			GetMouseLocNow(int * out_x, int * out_y);
-	virtual	bool			IsDoubleClickNow(void) { return XWin::IsDoubleClick(); }
+	virtual	bool			IsDoubleClickNow(int& io_press);
 	virtual bool			IsKeyPressedNow(int virtualKey);
 
 	// From GUI_Commander

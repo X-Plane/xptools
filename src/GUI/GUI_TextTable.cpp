@@ -516,11 +516,13 @@ int			GUI_TextTable::CellMouseDown(int cell_bounds[4], int cell_x, int cell_y, i
 
 	static int last_cell_x = -1;
 	static int last_cell_y = -1;
+	static int last_press = 0;
+	bool is_double = mParent->IsDoubleClickNow(last_press);
 	bool did_double = false;
 	if (mContent &&
 		last_cell_x == cell_x &&
 		last_cell_y == cell_y &&
-		mParent->IsDoubleClickNow())
+		is_double)
 	{
 		did_double = mContent->DoubleClickCell(cell_x,cell_y);
 	}

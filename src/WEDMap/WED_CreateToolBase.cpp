@@ -56,6 +56,7 @@ WED_CreateToolBase::WED_CreateToolBase(
 									int					must_close) :
 	WED_HandleToolBase(tool_name, host,zoomer,resolver),
 	mArchive(archive),
+	mLastPress(0),
 	mCreating(0),
 	mMinPts(min_num_pts),
 	mMaxPts(max_num_pts),
@@ -267,7 +268,7 @@ int			WED_CreateToolBase::CreationDown(const Point2& start_pt)
 {
 	if (!CanCreateNow()) return 0;
 
-	if (GetHost()->IsDoubleClickNow())
+	if (GetHost()->IsDoubleClickNow(mLastPress))
 	{
 		if (mPts.size() >= mMinPts)
 			DoEmit(0);

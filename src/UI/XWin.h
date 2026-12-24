@@ -129,6 +129,8 @@ public:
 			bool			IsDoubleClick(void) const;		// only inside ClickDown: this press makes a double-click
 			void			SendClickDown(int x, int y, int button, bool is_double);	// calls ClickDown
 
+	static	int				CountPresses(void);				// ClickDowns so far, in all windows and with the present one
+
 	static	bool			IsBusy(void);					// a gesture callback or nested loop is on the stack, in any window
 	static	bool			IsKeyDown(int vk);				// GUI_VK_*
 	static	int				LiveModifiers(void);			// gui_*Flag

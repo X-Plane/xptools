@@ -69,9 +69,9 @@ double		GUI_Pane::GetTimeNow(void)
 	return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-bool		GUI_Pane::IsDoubleClickNow(void)
+bool		GUI_Pane::IsDoubleClickNow(int& io_press)
 {
-	return mParent && mParent->IsDoubleClickNow();
+	return mParent && mParent->IsDoubleClickNow(io_press);
 }
 
 bool		GUI_Pane::IsKeyPressedNow(int virtualKey)

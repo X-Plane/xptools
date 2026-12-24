@@ -307,10 +307,17 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
 - **Before:** tables and create tools compared the time at which WED handled two clicks with the system's double-click time, and allowed 3 pixels.
 - **Choice:** take Qt's answer, `XWin::IsDoubleClick()`. It goes by the times of the events and the system's settings. It holds only inside the
   `ClickDown` for that press, so `ClickDown` needs no new parameter. Tables still want both clicks in the same cell.
-- **Except when WED didn't get the first press:** Qt also counts one that only closed a popup, or that `XWinQtImpl::Press` refused. So `Press`
-  remembers the button and event time of the last press it accepted, and the double-click counts only if that one was recent enough.
+- **Except when the table or tool didn't get the first press.** That needs two rules:
+  - Popups that WED draws itself (lines, lights, signs, roads) close on a press that `ClickDown` does get. So presses are numbered, and
+    `GUI_Pane::IsDoubleClickNow(io_press)` wants the caller to have got the one before.
+  - Presses that never reach `ClickDown` have no number: one that closed a menu or was blocked by a dialog. So `XWinQtImpl::Press` remembers
+    the button and event time of the last press it accepted, and the double-click counts only if that one was recent enough.
+- **Not taken:** comparing the place with the last point of the tool. A double-click on the first point closes the shape with its first press,
+  so the place must outlive the shape, and then an old place could swallow a click.
+- **Stays as it is:** where Qt passes on the press that closed a system popup (Windows), that press adds a point. A quick second click adds
+  another one at the same spot and the shape stays open, if Qt calls it an ordinary press. Native does the same for slower clicks.
 - **Different now:** the third of three quick clicks is an ordinary click. The distance is Qt's, usually 5 pixels, so a first point dragged less than
   that still counts as clicked.
 - **Not taken:** a parameter for `ClickDown` and `MouseDown`: it would change every pane, native too.
 - `GUI_DoubleClickTime()` stays only for the MCP server, whose clicks don't pass through Qt.
-- **Reverse:** remove `IsDoubleClickNow` and take the clock again in `GUI_TextTable::CellMouseDown` and `WED_CreateToolBase::CreationDown`.
+- **Reverse:** remove `IsDoubleClickNow` and `CountPresses`, and take the clock again in `GUI_TextTable::CellMouseDown` and `WED_CreateToolBase::CreationDown`.

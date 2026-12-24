@@ -17,8 +17,10 @@
 #include "GUI_Timer.h"
 #include "GUI_Window.h"
 #include "PlatformUtils.h"
+#include "WED_Line_Selector.h"
 #include "WED_MapToolNew.h"
 #include "WED_PackageListAdapter.h"
+#include "WED_ToolInfoAdapter.h"
 #include "WED_Map.h"
 #include "WED_MapPreviewPane.h"
 #include "WED_MapPreviewWindow.h"
@@ -1377,6 +1379,7 @@ private Q_SLOTS:
 				if (!old.count(apt->GetNthChild(n))) return apt->GetNthChild(n)->GetNthChild(0)->CountChildren();
 			return 0;
 		};
+		auto undo = [&] { doc.w->HandleCommand(gui_Undo); };
 		int b[4];
 		pane->GetMap()->GetBounds(b);
 		QWindow * win = doc.Window();
@@ -1391,7 +1394,54 @@ private Q_SLOTS:
 		QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, d);			// quick, but not a double-click
 		QCOMPARE(points(), 0);
 
-		// A press that only closes a popup counts for Qt, but the tool didn't get it
+		struct Presses : QObject {
+			int			doubles = 0, replayed = 0;
+			QWidget *	content = nullptr;
+			bool eventFilter(QObject * o, QEvent * e) override
+			{
+				doubles += o->isWindowType() && e->type() == QEvent::MouseButtonDblClick;
+				replayed += o == content && e->type() == QEvent::MouseButtonPress;
+				return false;
+			}
+		} presses;
+		presses.content = ImplOf(doc.w)->content;
+
+		// A press that only closes a popup counts for Qt, but the tool didn't get it. This popup is drawn by WED.
+		qApp->installEventFilter(&presses);
+		QPoint cell;
+		vector<GUI_Table *> tables;
+		Collect(doc.w, tables);
+		for (GUI_Table * t : tables)
+			if (WED_ToolInfoAdapter * p = dynamic_cast<WED_ToolInfoAdapter *>(GeometryOf(*t)))
+				for (int x = 1; x < p->GetColCount(); x += 2)		// the others are titles
+				{
+					GUI_CellContent content;
+					p->GetCellContent(x, 0, content);
+					if (content.content_type != gui_Cell_LineEnumSet || p->GetCellWidth(x) < 20) continue;		// some are hidden
+					int r[4];
+					t->CalcCellBounds(x, 0, r);
+					cell = doc.At((r[0] + r[2]) / 2, (r[1] + r[3]) / 2);
+					break;
+				}
+		QVERIFY(!cell.isNull());
+		auto popup = [&]
+		{
+			for (int n = 0; n < doc.w->CountChildren(); ++n)		// the pane behind it, over the whole window
+				for (int m = 0; m < doc.w->GetNthChild(n)->CountChildren(); ++m)
+					if (dynamic_cast<WED_Line_Selector *>(doc.w->GetNthChild(n)->GetNthChild(m))) return true;
+			return false;
+		};
+		QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, cell);
+		QVERIFY(popup());
+		presses.doubles = 0;
+		QPoint s = c + QPoint(-40, 90);
+		QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, s, 10);
+		QVERIFY(!popup());
+		QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, s, 10);
+		QCOMPARE(presses.doubles, 1);
+		QCOMPARE(points(), 0);
+
+		// The same with a popup of the system
 		QPoint q = c + QPoint(0, 90);
 		{
 			KeepPopup keep;
@@ -1408,19 +1458,35 @@ private Q_SLOTS:
 			connect(&t, &QTimer::timeout, WakeLoops);
 			t.start(50);
 			GUI_MenuItem_t items[] = { { "One", 0, 0, 0, 0 }, { NULL, 0, 0, 0, 0 } };
+			presses.doubles = presses.replayed = 0;
 			doc.w->PopupMenuDynamic(items, 100, 100, 0, 0);
 			QVERIFY(pressed);
+			QCoreApplication::processEvents();
 		}
-		struct Doubles : QObject {
-			int	n = 0;
-			bool eventFilter(QObject * o, QEvent * e) override	{ n += o->isWindowType() && e->type() == QEvent::MouseButtonDblClick; return false; }
-		} doubles;
-		qApp->installEventFilter(&doubles);
 		QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, q, 10);
-		QCOMPARE(doubles.n, 1);									// for Qt it was one
+		QCOMPARE(presses.doubles, 1);							// for Qt it was one
+		if (presses.replayed) QCOMPARE(points(), 8);			// the tool got the first one after all, as Qt does on Windows
+		else
+		{
+			QCOMPARE(points(), 0);
+			QTest::mouseDClick(win, Qt::LeftButton, Qt::NoModifier, c + QPoint(0, 60), 10);
+			QCOMPARE(points(), 9);
+		}
+
+		// A double-click on the first point closes the shape, and its second press doesn't begin a new one
+		undo();
 		QCOMPARE(points(), 0);
-		QTest::mouseDClick(win, Qt::LeftButton, Qt::NoModifier, c + QPoint(0, 60), 10);
-		QCOMPARE(points(), 8);
+		for (QPoint p : { c, c + QPoint(80, 0), c + QPoint(80, 60) })
+			QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, p);
+		QTest::mouseDClick(win, Qt::LeftButton, Qt::NoModifier, c, 10);
+		QCOMPARE(points(), 3);
+		undo();
+		QCOMPARE(points(), 0);
+		doc.Key(Qt::Key_Return);
+		for (QPoint p : { c, c + QPoint(80, 0) })
+			QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, p);
+		QTest::mouseDClick(win, Qt::LeftButton, Qt::NoModifier, c + QPoint(80, 60), 10);
+		QCOMPARE(points(), 3);									// none left over from before
 	}
 
 	// Not a test of double-click detection, which cells don't use: the second of any two clicks opens them.
