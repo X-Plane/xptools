@@ -163,8 +163,9 @@ not real input.
 - **`quitInsideUpdateNow`:** `!slept` is false. "window stays" fails every time, "window deleted" in some runs. Left to Task 6.
 - **`dialogWhileQuittingIsLogged`:** on the Mac the question is the `informativeText` of the box, and `RunDialog` logs only `text`. So the log
   doesn't tell which package it was about. Left to Task 11.
-- **`WEDQtTest`:** `WEDTests` 14 passed, 1 skipped. `RunningWEDTests` hangs in `gestureLeavesNothingBehind`, and before the last merge also in
-  `closeDuringPopup`. Probably the same cause as in the popup tests above (not checked). Left to Task 12.
+- **`WEDQtTest`:** `WEDTests` 14 passed, 1 skipped. `RunningWEDTests` stops at `gestureLeavesNothingBehind`, which hangs. One by one,
+  `commaDecimalLocale` hangs too, and so did `closeDuringPopup` before the last merges. Probably the same cause as in the popup tests above (not
+  checked). `savedSizeStays` finds a width of 1992, the whole screen, instead of 900. Left to Task 12.
 
 **Native**, Release for macOS 12.0: `test_phase1.py` 15 passed, `test_phase2.py` 12, `test_phase3.py` 10, 0 failed; parity with the Mac baseline
 0 differences. With Qt, ObjView and XGrinder quit with Cmd+Q, exit code 0.
