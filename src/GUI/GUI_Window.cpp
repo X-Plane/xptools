@@ -954,7 +954,6 @@ void			GUI_Window::GLDraw(void)
 #if TOOLKIT_QT
 	mState.BindTex(0, 0);		// Init changes the filter of the texture that is bound
 	mState.Init();				// Qt changes GL state between frames
-	if (mDrawnAt == std::chrono::steady_clock::time_point()) mDrawnAt = std::chrono::steady_clock::now();
 #elif LIN
 	if(!mCtxValid) mState.Init();
 #endif
@@ -981,6 +980,9 @@ void			GUI_Window::GLDraw(void)
 	glEnable(GL_SCISSOR_TEST);
 	InternalDraw(&mState);
 	glDisable(GL_SCISSOR_TEST);
+#if TOOLKIT_QT
+	if (mDrawnAt == std::chrono::steady_clock::time_point()) mDrawnAt = std::chrono::steady_clock::now();
+#endif
 
 	if (mCapture)
 	{
