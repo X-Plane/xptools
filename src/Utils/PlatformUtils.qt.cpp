@@ -31,7 +31,8 @@ static int	RunDialog(QDialog& dialog)
 	if (XQt_IsQuitting())
 	{
 		QMessageBox * box = qobject_cast<QMessageBox *>(&dialog);
-		LOG_MSG("W/Dialog can't be shown while quitting, and counts as cancelled: %s\n", qUtf8Printable(box ? box->text() : dialog.windowTitle()));
+		QString text = box ? (box->text() + ' ' + box->informativeText()).trimmed() : dialog.windowTitle();
+		LOG_MSG("W/Dialog can't be shown while quitting, and counts as cancelled: %s\n", qUtf8Printable(text));
 	}
 
 	// Not a parent: that would delete the dialog, which is on the stack
