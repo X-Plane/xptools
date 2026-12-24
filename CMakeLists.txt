@@ -21,6 +21,9 @@ endif()
 project(xptools)
 
 if (APPLE)
+	if("${CMAKE_OSX_DEPLOYMENT_TARGET}" STREQUAL "")
+		message(FATAL_ERROR "CMAKE_OSX_DEPLOYMENT_TARGET is empty. The apps state it as the oldest macOS they run on; set it, e.g. -DCMAKE_OSX_DEPLOYMENT_TARGET=${MIN_MACOS}")
+	endif()
 	include(cmake/mac.cmake)
 endif()
 

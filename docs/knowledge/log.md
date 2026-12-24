@@ -81,3 +81,4 @@
 2026-12-24 | update | Asserts and exceptions in GLDraw on the Mac → utils-platform-and-files.md, gui-framework.md
 2026-12-24 | update | Qt on Linux: a crash ends WED with its signal, native still with exit code 0 → wed-core-services.md
 2026-12-24 | update | Qt: stored window place survives a smaller screen → wed-ui-panes.md; WED_Log.txt is line-buffered → wed-core-services.md
+2026-12-24 | fix | Qt on Wayland: the first frame has the old size, so ObjView had no title bar under GNOME and weston → gui-framework.md

@@ -3,6 +3,7 @@
 
 #include <QCoreApplication>
 #include <QEvent>
+#include <QGuiApplication>
 #include <QOpenGLWidget>
 #include "XWinGL.h"			// after Qt's OpenGL header
 
@@ -13,7 +14,11 @@ public:
 	XWinQtGL(void)
 	{
 		// Qt has another context current now
-		connect(this, &QOpenGLWidget::frameSwapped, this, [] { XQt_MakeSharedCurrent(); });
+		connect(this, &QOpenGLWidget::frameSwapped, this, [this]
+		{
+			if (redraw) { redraw = false; update(); }
+			XQt_MakeSharedCurrent();
+		});
 	}
 
 	float	test_scale = 0;				// 0: the real one
@@ -67,6 +72,11 @@ protected:
 	{
 		bool result = QOpenGLWidget::event(e);
 		if (e->type() == QEvent::DevicePixelRatioChange) update();		// the framebuffer is a new, empty one
+#if LIN
+		// On Wayland, Qt changes the size of the EGL surface only after Mesa has taken the buffer for the frame. So where Qt draws the
+		// title bar, the first frame has no room for it, and a window that never draws again would stay like that.
+		if (e->type() == QEvent::Show) redraw = QGuiApplication::platformName().startsWith("wayland");
+#endif
 		return result;
 	}
 
@@ -86,6 +96,7 @@ protected:
 private:
 
 	bool	in_resize = false;
+	bool	redraw = false;				// draw once more after the next frame
 };
 
 static XWinQtGL *	Content(XWinQtImpl * im) { return static_cast<XWinQtGL *>(im->content); }

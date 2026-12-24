@@ -452,6 +452,10 @@ keyboard mapping.
 - `UpdateNow` draws nothing while Qt takes the window for hidden, also on Wayland while the compositor is slow. The frame
   comes later.
 - `SetPixelScaleForTest` gives the window a real framebuffer of that scale.
+- **On Wayland the first frame after a change of size still has the old size.** Qt resizes the EGL surface only after making it
+  current, and Mesa has taken the buffer by then. Where Qt draws the title bar (GNOME, weston), a new window's first frame has no room for it. So
+  `XWinQtGL` draws a second one after each show; `test/qt/title_bar.py` checks it. GNOME 42 (Ubuntu 22.04) also cuts the window to
+  that first frame, so a document window that opens maximised is too small there. That is not solved.
 - On the Mac an exception in `GLDraw` ends the program, as natively: it can't pass through Qt or AppKit.
 
 ### Qt timers, clipboard and drags (`GUI_Timer.qt.cpp`, `GUI_Clipboard.qt.cpp`, `XWin.qt.cpp`, only with `WED_TOOLKIT=qt`)
