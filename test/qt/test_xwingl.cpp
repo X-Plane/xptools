@@ -495,6 +495,26 @@ private Q_SLOTS:
 		QCOMPARE(shown, 1);
 	}
 
+	void pixelStoreInEveryFrame()		// Qt changes it between frames, and WED uploads tightly packed RGB images
+	{
+		GLWin w;
+		QVERIFY(w.Open());
+		int pack = 0, unpack = 0;
+		w.on_draw = [&]
+		{
+			unpack = GetInt(GL_UNPACK_ALIGNMENT);
+			pack = GetInt(GL_PACK_ALIGNMENT);
+			glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+			glPixelStorei(GL_PACK_ALIGNMENT, 4);
+		};
+		for (int n = 0; n < 2; ++n)
+		{
+			QVERIFY(w.Redraw());
+			QCOMPARE(unpack, 1);
+			QCOMPARE(pack, 1);
+		}
+	}
+
 	void throwInDraw()					// WED's assert handler throws, and some callers catch
 	{
 		if (APL) QSKIP("macOS lets no exception out of a draw callback: a throw or a failed assert in GLDraw ends native WED too");
