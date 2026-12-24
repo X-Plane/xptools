@@ -1,6 +1,6 @@
 # Task 16: macOS
 
-Round 1, 2026-12-24, macOS 27.2 on Apple silicon, one Retina screen. **The automatic checks are verified (round 2), and real input in two parts (round 3). Waiting for the final commit: both test programs and the double-click.**
+Round 1, 2026-12-24, macOS 27.2 on Apple silicon, one Retina screen. **The automatic checks are verified (round 2), and real input in three parts (round 3).**
 Everything was built from 4950c4d71 (Release, Ninja, Qt from the Conan cache) and compared with a native Release build. Only the fix
 below is newer.
 
@@ -166,7 +166,7 @@ the Finder test landed on the safety window behind the test windows, not on anyt
 ## Round 3, part B: closing, dialogs, files and windows, 6e5ba0ca5
 
 2026-12-24, Release, Qt next to native, both built from 6e5ba0ca5; the last four lines of the first table from d4fc4c3f5 (only Qt was rebuilt, the changes are in Qt code). Real mouse and keys, WED
-without MCP. After every save or discard the file on disk was compared, not only the window. Table now: 28 pass, 0 fail, 12 unverified, 4 not applicable.
+without MCP. After every save or discard the file on disk was compared, not only the window. The table then had 28 pass, 0 fail, 12 unverified, 4 not applicable; now see part C.
 
 | Check | Result on Qt | Runs | Native |
 |---|---|---|---|
@@ -197,10 +197,37 @@ The control for the drag into another document: 6e5ba0ca5, without the fix, reor
 
 **Double-click on a package in native WED:** it opened with 100 ms between the clicks (3 of 3), not with 300 ms or more; cause not determined.
 
-**Not checked:** the Gateway import dialog, input behind an open file panel, held keys with Shift (the input tool refuses modifiers with a held key), Cyrillic, input
-methods, shortcuts on other layouts apart from those above, screen sleep, speed. Waiting for the final commit: `XWinQtTest`, `WEDQtTest`, double-clicks in Qt.
+**Not checked:** the Gateway import dialog, input behind an open file panel, Cyrillic, input methods, shortcuts on other layouts apart from those above, screen sleep.
 
 **Safety:** no logout request in the system log since the start of the round. Nothing was uploaded and no credentials were typed.
+
+## Round 3, part C: double-clicks, wheel, preview with Shift, speed, 0aa1e3516
+
+2026-12-24. Qt at 0aa1e3516, Release, real mouse and keys, next to the native build of 6e5ba0ca5. The test programs and the speed are from 359a31e9a and were not repeated at 0aa1e3516,
+which changed the double-click and the alerts after it. Table now: 31 pass, 0 fail, 9 unverified, 4 not applicable.
+
+| Check | Qt | Native |
+|---|---|---|
+| Double-click on a package, on a cell, and to close a shape; 113 to 418 ms between the presses | 10 of 10 each | package and cell 6 of 6 (before), shape 6 of 6 at 114 to 117 ms |
+| The same, second press 2 points away | 3 of 3 each | shape 3 of 3 |
+| Two slow clicks, about 715 ms, on a package and on the map | no double-click, 3 of 3 each | map: the same |
+| Quick click on the map after one that closed a popup: the library filter (a system menu), and "Markings" (drawn by WED) | shape stays open, 3 of 3 each; without the popup it closes, 3 of 3 | the same |
+| The same on a cell, another cell selected before | no editor, 5 of 5 at 150 ms and at 700 ms | the same |
+| The same on a cell that is selected already | editor opens, 5 of 5 at 150 ms and at 700 ms | 0 of 5 at 150 ms, 5 of 5 at 700 ms |
+| Wheel sideways over the hierarchy, 3 steps there and back | 80 pixels, 3 of 3; the vertical wheel at the same point scrolls | the same, 80 pixels |
+| Preview, comma, period and Left held 3 s with Shift, and Up | 1507 to 1544 m, about 50 m/s without Shift; stops, whichever key goes up first; 2 rounds, Up 1 | 1502 to 1538 m, once per key |
+| Panning a large airport over MCP, 5 rounds taking turns, 359a31e9a | median 181.7 ms per frame (179.8 to 182.7) | 192.6 ms (192.3 to 194.1) |
+| `XWinQtTest` at 1, 1.5 and 2, `WEDQtTest` at 1 and 2, 359a31e9a | 493 passed, 12 skipped; 50 passed, 7 skipped; 0 failed | has none |
+
+- **A selected cell:** any click on it opens the editor, so the rename there is not a double-click. An earlier round saw it 1 time in 3 with another cell clicked first; that did not come back in 10
+  tries, and the cell was probably still selected from the try before. That native ignores the quick click is a small difference; nothing changes until something is typed.
+- **After the release in the preview**, with Shift held, Qt's camera still moved 2 to 4.5 m when the position was read at once, and then stood; native 0 to 0.3 m. The code slows the camera
+  down gradually on both, and the whole distance is the same. Cause not proven. "Up" was measured only by its part along the ground.
+- **Closing a shape in native** had failed 0 of 6 before. That was the test: its clicks were beside native's narrower map pane.
+- **Not tried:** clicks on WED's windows while the system's alert is open. The alert belongs to another process, and the input tool sends nothing unless WED is in front.
+- **Not tried:** Ctrl+arrow in the preview, as it is a system key.
+
+No logout request since the start, no crash report, no key left held.
 
 ## Plan for the full round
 
