@@ -1462,23 +1462,14 @@ private Q_SLOTS:
 			QVERIFY(pressed);
 			QCoreApplication::processEvents();
 		}
-		// On Windows Qt passes on the press that closed the popup. By hand WED takes it. Here it comes during the popup's loop and is
-		// refused, so the branch for a press that was taken hasn't run yet.
-		bool got_first = XWin::CountPresses() > before;
+		// On Windows Qt passes on the press that closed the popup. Here it always comes while the popup's loop still runs, so WED must
+		// refuse it. By hand it can come after the loop and is then taken, see decisions.md, 21. This test doesn't cover that.
+		QVERIFY(XWin::CountPresses() == before);
 		QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, q, 10);
 		QCOMPARE(presses.doubles, 1);							// for Qt it was one
-		if (got_first)
-		{
-			QCOMPARE(points(), 0);								// accepted, see decisions.md, 21
-			doc.Key(Qt::Key_Return);
-			QCOMPARE(points(), 9);
-		}
-		else
-		{
-			QCOMPARE(points(), 0);
-			QTest::mouseDClick(win, Qt::LeftButton, Qt::NoModifier, c + QPoint(0, 60), 10);
-			QCOMPARE(points(), 9);
-		}
+		QCOMPARE(points(), 0);
+		QTest::mouseDClick(win, Qt::LeftButton, Qt::NoModifier, c + QPoint(0, 60), 10);
+		QCOMPARE(points(), 9);
 
 		// A double-click on the first point closes the shape, and its second press doesn't begin a new one
 		undo();
