@@ -592,14 +592,18 @@ bool	XWinQtImpl::ContentEvent(QEvent * e)
 			QWheelEvent * w = static_cast<QWheelEvent *>(e);
 			if (XWin::IsBusy() && (state != active || in_drag)) return true;
 			QPoint where = PixelAt(w->position());
-			QPoint angle = w->angleDelta();
-#if APL									// there angleDelta is at most one notch per event, and small for a trackpad
-			if (!w->pixelDelta().isNull())
-				angle = w->pixelDelta() * (QWheelEvent::DefaultDeltasPerStep / kPixelsPerNotch);
+			int delta[2] = { w->angleDelta().y(), w->angleDelta().x() };
+#if APL
+			int pixels[2] = { w->pixelDelta().y(), w->pixelDelta().x() };
 #endif
-			int delta[2] = { angle.y(), angle.x() };
 			for (int axis = 0; axis < 2 && owner; ++axis)
 			{
+#if APL
+				// angleDelta is at most one notch per event, and small for a trackpad. But a wheel that is turned slowly gives a full
+				// notch there, and only a pixel or two in pixelDelta.
+				int by_pixels = pixels[axis] * QWheelEvent::DefaultDeltasPerStep / kPixelsPerNotch;
+				if (abs(by_pixels) > abs(delta[axis])) delta[axis] = by_pixels;
+#endif
 				if (w->phase() == Qt::ScrollBegin || wheel[axis] * delta[axis] < 0) wheel[axis] = 0;
 				wheel[axis] += delta[axis];
 				int notches = wheel[axis] / QWheelEvent::DefaultDeltasPerStep;

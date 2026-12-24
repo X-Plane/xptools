@@ -1171,7 +1171,7 @@ private Q_SLOTS:
 		COMPARE_LOG(w.log, { "wheel 1 axis 0", "wheel 1 axis 1", "wheel -2 axis 0" });
 	}
 
-	// The deltas of these two are those that Qt makes on the Mac.
+	// The deltas of these three are those that Qt makes on the Mac.
 	void wheelTurnedFast()
 	{
 		TestWin w;
@@ -1185,6 +1185,14 @@ private Q_SLOTS:
 #else
 		COMPARE_LOG(w.log, { "wheel 1 axis 0" });
 #endif
+	}
+
+	void wheelTurnedSlowly()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		QTest::wheelEvent(w.Window(), kSpot, QPoint(0, 120), QPoint(0, 1));
+		COMPARE_LOG(w.log, { "wheel 1 axis 0" });
 	}
 
 	void trackpadGesture()
