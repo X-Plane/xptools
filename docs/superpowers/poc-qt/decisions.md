@@ -170,7 +170,8 @@ One entry per open choice: question, options, choice, reason, how to reverse.
   WED too, as the brief doesn't limit it to Qt. Reverse: the first line of the four `ScrollWheel` functions.
 - **Line ends on Windows:** text from other programs arrives with `\n` instead of `\r\n`. Qt does this; WED's own copies keep theirs
   within one WED. Reverse: read `CF_UNICODETEXT` directly.
-- **A hierarchy drag from a second WED is refused.** Native WED takes it for a drag of its own and moves its own selected objects.
+- **A hierarchy drag from a second WED, or from another document, is refused.** Otherwise WED takes it for a drag of its own and moves
+  the objects that are selected in the document under the mouse (Task 14 for documents; native Linux WED does nothing there).
   Copy and paste between two WEDs works as before. Reverse: `ours` in `XWinQtDragData`.
 - **A pane that calls a finished move a copy** (`GUI_Pane.h`; the hierarchy does) counts as a move for the sender if that offers no
   copy. If the sender only offers a copy, it never hears "move". Reverse: the end of `XWinQtImpl::DataDrag`.

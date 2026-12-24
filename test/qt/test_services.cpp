@@ -756,6 +756,29 @@ private Q_SLOTS:
 		QCOMPARE(w.log.join(" "), QString("down enter over drop result down end up"));
 	}
 
+	void dragToOtherWindowOfOurs()				// another document: it would move its own selected objects
+	{
+		if (const char * why = NoTestDrags()) QSKIP(why);
+		ServiceWin w;
+		QVERIFY(w.Open());
+		w.MoveTo(100, 100);
+		ServiceWin other;
+		QVERIFY(other.Open());
+		other.MoveTo(700, 100);
+		QTest::qWait(300);
+		bool seen = false;
+		other.answer = [&](const XDragData& d, int) { seen |= d.Has(kSelectionMime); return 0; };
+		int result = -1;
+		TRY_DRAG(Drag(w, [&] {
+			for (int x = 150; x <= 750; x += 50) { w.Move(QPoint(x, 120)); QTest::qWait(20); }
+			w.Release(QPoint(750, 120));
+		}, result));
+		QTest::qWait(100);
+		QVERIFY(other.log.contains("enter"));
+		QVERIFY(!seen);
+		QCOMPARE(result, (int) gui_Drag_None);
+	}
+
 	void keysReleasedDuringDrag()				// Qt keeps them to itself
 	{
 		if (const char * why = NoTestDrags()) QSKIP(why);
