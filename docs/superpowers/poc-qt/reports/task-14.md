@@ -3,35 +3,41 @@
 WED, ObjView and XGrinder on Qt 6.12.1, on Wayland and X11. One row per check is in `verification.md`. The clean systems and GNOME are
 in `task-14-clean-systems.md`.
 
-**Result:** the automatic tests, parity and panning pass on both. Two checks of the gate fail, and two are unverified, so by the
+**Result:** the automatic tests, parity and panning pass on both. Two checks of the gate fail, and others are unverified, so by the
 rule in `verification.md` **the native code may not be deleted yet**:
 
 | | Wayland | X11 |
 |---|---|---|
 | fail | keyboard: period in the 3D preview | mouse: wheel |
-| unverified | quit: logout | quit: logout; drags: a real Escape |
+| unverified | quit: logout, a real taskbar | quit: logout, a real taskbar; drags: a real Escape |
 
 ## Failures and differences, most important first
 
 1. **Wayland: period does nothing in the 3D preview under Plasma 6.8.** Open a package, Shift+Ctrl+P, click in the preview, hold
    period: the camera should go forward and stays. 15 of 15 tries, Release and `DEV=1`. Plasma's on-screen keyboard, which KWin starts without
    any setting, wants to offer accents and takes the held key; WED gets press and release in the same moment (seen in the Wayland
-   log). It does this to every window that accepts text input, also a plain Qt one. With the feature off, period works. Not
+   log). It does this to every window that accepts text input, also in a plain Qt program; without text input that program gets the key as usual. With the feature off, period works. Not
    fixed: the Qt layer doesn't know which windows have text. Proposal: no input method for the 3D preview (punch list).
 2. **X11: wheel notches get lost under Xwayland.** Often the first one after the pointer has moved. A plain PySide6 window loses 10
    of 24 too, on Wayland none, so this is Qt's. Native lost none, but was only tried once. Not tried on a real X server.
 3. **GNOME 42 (Ubuntu 22.04): document windows open too small.** From the other report; open.
 4. **Fixed: a hierarchy drag from one document into another reordered the objects selected in the second.** Native Linux
-   does nothing. Fixed in 85447fbf8 with a test that failed first (`dragToOtherWindowOfOurs`).
+   does nothing. Fixed in 85447fbf8 with a test that failed first (`dragToOtherWindowOfOurs`). **This changes code that Windows and the Mac use too, and was only built and tested on Linux.** Their results for a drag between documents are older. To do there: run
+   `XWinQtTest` and try that drag once.
 5. **Fixed: `resizeReportsAtOnce` failed now and then on Wayland** (5 of 60). The test was wrong: the compositor's first size could cross
    the test's own. 100 of 100 since 0afbc98c5.
-6. **Ctrl+W didn't close the document once** in 19 tries (Wayland, `DEV=1`, while another test ran). Not repeated, cause unknown.
+6. **Ctrl+W didn't close the document once** in 19 tries (Wayland, `DEV=1`, while another test ran). It could not be repeated. WED asked no save question; the cause is unknown.
 7. **X11 under KWin: Escape during a drag ends in a drop.** KWin keeps the key. Native does the same.
-8. **A double-click now and then doesn't open a cell.** Both clicks then arrive at the same moment, because KWin stalled. With
-   such clicks none of the three builds opens the cell (0 of 6 each), native included.
-9. Ctrl+arrows move the 3D camera in Qt, but not in native on X11. A sideways wheel leaves the map alone, native zooms.
+8. **A double-click now and then doesn't open a cell.**
+   - X11: Qt 9 of 50 and 3 of 27 missed, native 5 of 50 and 1 of 27. **Cause not established**, and Qt may be a little worse.
+   - Wayland: 0 of 50 and 0 of 27, but in some sessions the first ones failed. KWin had stalled there and sent both clicks at the same
+     moment. With such clicks none of the builds opens the cell (0 of 6 each, native included).
+9. **X11: a dialog of WED's own, such as the Gateway export, has no parent window** as far as KWin sees; native's has, and Qt's on Wayland too, although
+   `XWinQtImpl::ShowWindow` sets one. Under KWin it still stays on top, also after going to another program and back. Other window managers were not tried.
+10. Ctrl+arrows move the 3D camera in Qt, but not in native on X11. A sideways wheel leaves the map alone, native zooms.
 
-In shared code, native too, on the punch list: the visible map area drifts a little at each open and save.
+In shared code, native too, on the punch list: the visible map area drifts a little at each open and save, and without a network both the Gateway
+export and the metadata update can crash WED (SIGSEGV, seen in Qt on both and in the native build, which ends with 0 then).
 
 ## Automatic tests
 
@@ -67,10 +73,13 @@ An earlier round was thrown away: the map was wider in Qt because of a bug that 
 
 Mouse, keys and wheel came through KWin's libei, so they took the way of real input, in a headless KWin 6.8.4 on an AMD GPU (Mesa
 26.3.2). Dialogs were tested without `--mcp`, which would answer them. WED had only scratch folders and no network.
-Most was done on b324e5cc1, and the list was done again in `DEV=1`: no asserts. Older results are marked with their commit in the table.
+Most was done on b324e5cc1, and most of the list again in `DEV=1`: no asserts. Older results are marked with their commit in the table.
 
 - **Quitting with an open dialog** (this code changed last): a file dialog or the save question open, then all windows closed from
   outside, with and without the dialog itself. Nothing is written or lost, and File > Exit then asks for both documents.
+- **Size, position and splitters** (airport with 61457 objects, saved at 2560 wide, 4 cycles of open, save and reopen): all panes visible, the stored size stays
+  until the user resizes, then the new size is stored and comes back. The splitters don't creep, native's do. On Wayland positions aren't stored.
+  40 of 40 documents opened at the right size on Wayland.
 - **Ctrl+Shift+B** needed two polygons with a common edge; it equals the menu command.
 - **Scripts that expected too much:** some checks print FAIL for correct behaviour, such as the 58 objects that WED tidies when it first loads the
   large airport (native: the same file, byte for byte), or an export that stops at a validation error.
@@ -85,14 +94,14 @@ Same content everywhere. The differences:
 | Menu bar a little less high, other font | Qt's own menu bar and the system font |
 | `*` in the title of a changed document | decision 9 |
 | Start window in the middle, native in the corner; dialogs a little higher | KWin places the windows |
-| X11: the document isn't dimmed behind a dialog | Not looked into; probably KWin does it only if it knows the parent window |
+| X11: the document isn't dimmed behind a dialog | KWin doesn't know the parent window, see 9 above |
 
 The Gateway's import shows "could not connect" and the metadata dialog "Downloading", in both. Their content after a download is
 unverified, as is anything about uploading.
 
 ## Unverified
 
-- NVIDIA; a real high-resolution screen; two screens; a touchpad; a real X server; logout; suspend; a full Plasma session.
+- The Qt workflow on GitHub for the last push. NVIDIA; a real high-resolution screen; two screens; a touchpad; a real X server; logout; suspend; a full Plasma session.
 - An input method for Chinese or Japanese. Files from a real file manager.
 - The programs that CI builds, on any clean system.
 

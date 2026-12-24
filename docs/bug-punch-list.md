@@ -669,7 +669,7 @@ Plasma's on-screen keyboard (`plasma-keyboard` 6.8.4, started by KWin without an
 keyboard is held. For that it takes the key from every window that accepts text input, and the window gets press and release at
 once. `XWinQtImpl::SetContent` (`src/UI/XWin.qt.cpp:161`) sets `WA_InputMethodEnabled` for all windows, also for the 3D preview, which
 has no text. so period (forward) does nothing there: 15 of 15 tries, 2026-12-24. Comma and the arrows work, as they
-have no accents. Native WED, and Qt on X11, are not affected. A plain Qt window shows the same, and with `diacriticsPopupEnabled=false` in
+have no accents. Native WED, and Qt on X11, are not affected. A plain Qt program that accepts text input shows the same, and with `diacriticsPopupEnabled=false` in
 `plasmakeyboardrc` period works. Likely fix: no input method for windows without text fields, so the preview at least.
 See [gui-framework.md](knowledge/gui-framework.md).
 
