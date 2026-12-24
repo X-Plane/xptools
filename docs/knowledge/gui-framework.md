@@ -512,6 +512,22 @@ on the window that has the menu, so enable state and pick go through the same co
   open one must put them back.
 - **Between `XQt_Quit()` and the end of `XQt_Run()` no dialog can be shown**: `RunDialog` only logs it and the question counts as
   cancelled, so ask before you quit.
+- **On the Mac no dialog of ours can be shown in a frame that AppKit asks for** (`displayLayer:`, inside a transaction commit). AppKit
+  returns `NSModalResponseAbort` at once and logs, under `com.apple.AppKit`, `General`: "Suppressing invocation of -[NSAlert runModal].
+  -[NSAlert runModal] cannot run inside a transaction begin/commit pair, or inside a transaction commit. Consider switching to an
+  asynchronous equivalent." Frames that Qt starts itself don't have this problem, so it only happens now and then. Seen on macOS 27.2:
+
+  | Dialog in such a frame | Without special care |
+  |---|---|
+  | Native alert or question | never shown, counts as cancelled |
+  | Native file panel | the same, after half a second |
+  | Qt's own dialog | never shown, and WED hangs: Qt begins a new modal session each time |
+  | Native alert whose text has something like `<b>` | hangs too: Qt takes it for rich text and shows its own dialog |
+
+  - So while `XWinQtBusy::drawing` is set, `DoUserAlert` uses `CFUserNotificationDisplayAlert`, whose window belongs to another process.
+    The main thread waits in it: no timers and no drawing until the user answers.
+  - Questions and file pickers count as cancelled then, with a line in the log. So never ask anything from `GLDraw`.
+  - `XWinQtTest --gl-test dialogInSystemFrame:alert` makes AppKit ask for the frame.
 - **`QApplication::activeWindow()` is null just after a dialog closes.** Get a dialog's parent from `XWinQtImpl::DialogParent()`;
   on Wayland a dialog without one can vanish behind the window that it blocks.
 - On the Mac, the default button of an alert has the key Return only while the alert has the focus; before that its `keyEquivalent` is

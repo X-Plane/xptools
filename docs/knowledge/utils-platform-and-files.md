@@ -182,7 +182,8 @@
   (`catch(exception&)` → alert) and `WED_Document`'s load (aborts the undo command and rethrows). Elsewhere an assert means
   `std::terminate`. **Asserts are crash-with-dialog, not recoverable errors.** Don't use them to
   validate user data.
-- On the Mac no exception gets out of `GLDraw`, so an assert in there always ends WED.
+- On the Mac no exception gets out of `GLDraw`, so an assert in there always ends WED. The system shows the alert
+  (`ShowSystemAlert` in `PlatformUtils.qt.cpp`), and WED ends after OK. Why: [gui-framework.md](gui-framework.md#qt-dialogs-utilsplatformutilsqtcpp).
 - `WED_AssertInit()` runs late in `WED_AppMain` (after prefs, start window, package manager and
   `gFileCache.init()`). An `AssertPrintf` before that point, such as `WED_FileCache::init`'s "Could
   not get OS cache folder", uses the default handler: stdout only, no dialog, then an uncaught
