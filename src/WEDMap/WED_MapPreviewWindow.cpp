@@ -28,6 +28,7 @@
 #include "WED_MapPreviewPane.h"
 #include "WED_Menus.h"
 #include "WED_Messages.h"
+#include <limits.h>
 
 static int bounds_default[4] = { 0, 0, 1024, 768 };
 
@@ -100,6 +101,10 @@ void WED_MapPreviewWindow::FromPrefs(IDocPrefs * prefs)
 	height = prefs->ReadIntPref("map_preview_window/height", height);
 
 	SetBoundsSafe(x_loc, y_loc, x_loc + width, y_loc + height);
+#if TOOLKIT_QT
+	if (prefs->ReadIntPref("map_preview_window/x_loc", INT_MIN, IDocPrefs::pref_type_doc) == INT_MIN)
+		PositionWasNotStored();
+#endif
 
 	int visible = prefs->ReadIntPref("map_preview_window/visible", 0);
 	if (visible)

@@ -934,7 +934,7 @@ void	XWin::LimitToScreen(int& x, int& y, int& width, int& height) const
 	screen += QMargins(frame.left(), frame.bottom(), frame.right(), frame.bottom());
 #endif
 	QSize fits = want.size().boundedTo(screen.size());
-	if (on > 1 || (on == 1 && fits == want.size())) return;
+	if (on > 1 || screen.contains(want)) return;
 	x = max(screen.left(), min(want.left(), screen.left() + screen.width() - fits.width()));
 	y = max(screen.top(), min(want.top(), screen.top() + screen.height() - fits.height()));
 	width = fits.width() - around.width();

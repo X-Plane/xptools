@@ -60,6 +60,15 @@ public:
 
 private:
 
+#if TOOLKIT_QT
+	void			PlaceSplitters(void);
+	virtual	void	SizePlaced(void) { PlaceSplitters(); }
+
+	int							mStoredSize[2] = { 0 };	// for which the splitters were stored
+	int							mStoredSplit[4];		// library, map, properties, library preview
+	int							mPlacedSplit[4];		// as shown, until the user moves them
+	double						mSplitScale[4];
+#endif
 	WED_Document *				mDocument;
 	WED_MapPane *				mMapPane;
 	WED_MapPreviewPane *		mMapPreviewPane;
