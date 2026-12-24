@@ -203,24 +203,8 @@ jobs:
           XWINQT_EXPECT_PLATFORM: cocoa
         run: |
           mkdir -p results
-          # Temporary: which program takes the focus away from the tests?
-          (
-            last=
-            while sleep 0.3; do
-              front="$(lsappinfo info -only name,bundleid "$(lsappinfo front)" | tr '\n' ' ')"
-              [[ "$front" == "$last" ]] && continue
-              last="$front"
-              echo "$(date -u +%T) $front"
-              screencapture -x "results/front-$(date -u +%H%M%S).png" || true
-            done
-          ) > results/front.txt 2>&1 &
-          watcher=$!
-          status=0
           .github/scripts/logged.sh "XWinQtTest" ctest --test-dir "$BUILD_DIR" -C Release -R '^XWinQtTest$' \
-            --no-tests=error -V | tee results/xwinqttest-macos.txt || status=$?
-          kill $watcher
-          cat results/front.txt
-          exit $status
+            --no-tests=error -V | tee results/xwinqttest-macos.txt
       # Task 12 is still working on WED. Then remove continue-on-error and "may fail" from both names.
       - name: Build and pack WED for macOS (may fail until Task 12)
         id: mac_wed
