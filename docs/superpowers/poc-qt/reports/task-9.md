@@ -156,17 +156,29 @@ not real input.
   through it. An assert that fails inside `GLDraw` would end WED in the same way (inferred). Left to Task 7. The results below are
   from a build in which that test is skipped.
 
-**Results**, merged with 03851ae6f, `XWINQT_EXPECT_PLATFORM=cocoa`, the same at scale 1 and 2, alone and with `ctest`: `AppTests` 17 passed,
-`XWinTests` 102 (1 failed), `XWinGLTests` 58 (1 skipped, see above), `KeyTests` 115, `MenuTests` 33, `XWinMenuTests` 40, `DialogTests` 43
+**Results**, merged with b20d2dfbc, `XWINQT_EXPECT_PLATFORM=cocoa`, the same at scale 1 and 2, alone and with `ctest`: `AppTests` 17 passed,
+`XWinTests` 101 (2 failed), `XWinGLTests` 58 (1 skipped, see above), `KeyTests` 115, `MenuTests` 33, `XWinMenuTests` 41, `DialogTests` 43
 (1 failed), `PixelScaleTests` 26, `ServiceTests` 30 (7 skipped), `ToolTests` 10. The failures are the same without these changes:
 
 - **`quitInsideUpdateNow`:** `!slept` is false. "window stays" fails every time, "window deleted" in some runs. Left to Task 6.
 - **`dialogWhileQuittingIsLogged`:** on the Mac the question is the `informativeText` of the box, and `RunDialog` logs only `text`. So the log
   doesn't tell which package it was about. Left to Task 11.
-- **`WEDQtTest`:** 13 passed, 1 skipped, `menusAndCommands` fails, as it doesn't wait until its window is `ready`.
+- **`WEDQtTest`:** `WEDTests` 14 passed, 1 skipped. `RunningWEDTests` hangs in `gestureLeavesNothingBehind`, and before the last merge also in
+  `closeDuringPopup`. Probably the same cause as in the popup tests above (not checked). Left to Task 12.
 
 **Native**, Release for macOS 12.0: `test_phase1.py` 15 passed, `test_phase2.py` 12, `test_phase3.py` 10, 0 failed; parity with the Mac baseline
 0 differences. With Qt, ObjView and XGrinder quit with Cmd+Q, exit code 0.
+
+**Quit with two unsaved documents**, in WED with the real alerts, with Cmd+Q and with the menu item; right after opening the packages, with
+the 3D preview active, with a polygon selected and with the Validation Result List open:
+
+- **Cancel at the first question:** both stay open, unchanged and unsaved.
+- **Discard or Save, then Cancel:** WED goes on, but the first document is closed, with Save after it was saved. The second is unchanged
+  and unsaved. Native does the same: `WED_Document::TryCloseAll` closes each document as soon as it has its answer.
+- **Save or Discard for both:** the files are right, exit code 0.
+- **Native loses changes here, Qt doesn't.** With the Validation Result List open, "Discard" for its package also closed the other one,
+  without a visible question and without saving (3 of 3 runs). Probably `~XWin` in `XWin.mac.mm`: its `stopModal` for the list ends the next
+  alert, and `DoSaveDiscardDialog` takes any unknown answer for Discard. Not fixed.
 
 ## For `decisions.md`
 
