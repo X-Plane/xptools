@@ -569,7 +569,6 @@ All three use the same code. What still differs:
 | Alerts, file pickers | AppKit panels, in AppKit's loop | the system's | the desktop's, or Qt's own |
 | Click outside a popup | only closes it (not checked) | also counts as a click | only closes it |
 | Copy instead of move in a drag | Option | Control | Control |
-| Drag taken by another program | returns none | returns the real action | returns a plain move or copy |
 | Window position | known | known | X11: known. Wayland: unknown (`HasKnownPosition()`), the stored one is kept |
 | Clipboard | – | `\r\n` in foreign text becomes `\n` | Wayland: only with the focus |
 | OpenGL | the system's, without GLEW | GLEW | GLEW; EGL on both Wayland and X11 |

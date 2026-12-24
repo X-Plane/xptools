@@ -118,6 +118,8 @@ private:
 	vector<int>			mHasDirs;
 	vector<int>			mIsSplit;
 
+	Point2	mLastPt;
+
 	int		mCreating;
 protected:
 	int		mMinPts;

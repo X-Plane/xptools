@@ -71,7 +71,6 @@ Windows:        ./cmake.ps1
 - The GUI tools use Qt 6, linked statically. `BUILD_TYPES=Release` in the environment of either script installs only that type; on Windows, Debug makes Conan compile a Debug Qt. Details: `Building.md`.
 - Targets: `WED`, `DSFTool`, `DDSTool`, `ObjView`, `XGrinder`, plus OneOffs. Per-target sources and defines live in `cmake/<Target>.cmake`.
 - CI (`.github/workflows/build_wed.yml`) builds Release on windows-2022, macos-15, and ubuntu-22.04 — a change must compile on all three.
-- `.github/workflows/build_qt.yml` builds the same and runs the Qt tests. It runs only for pushes to `poc/qt` and by hand, and its macOS job doesn't run `WEDQtTest`.
 - CMake 4.x breaks some third-party packages; use CMake 3.x (except with VS 2026, which needs CMake 4.2+; `cmake.ps1` handles it).
 - `Building.md` is the human-facing setup guide (toolchain versions, Linux packages).
 
