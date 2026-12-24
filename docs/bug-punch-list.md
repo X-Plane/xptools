@@ -508,6 +508,16 @@ tool each options menu came from (`file_cb`, `:245-250`) and use only the menus 
 Priority not set; filed low.
 See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md#ddstool-srcxptoolsddstoolcpp).
 
+### XGrinder on Windows can't convert files with non-ASCII paths
+A dropped `pic ü.png`, or any file in a folder `ü`, gives "Unable to open png file" (observed 2026-12-24, native and Qt). The drop
+delivers UTF-8 (`src/UI/XWin32DND.cpp:327-328`; with Qt `src/UI/XWin.qt.cpp:651`), `grind_file` puts it into the command line
+(`src/XPTools/XGrinderShell.cpp:396-401`), and `spawn_process` passes that to `CreateProcessA` (`:67`), which reads it in the
+system's code page. Fix: `CreateProcessW` with `convert_str_to_utf16`. That alone helps only for characters of the code page, as
+DDSTool and DSFTool take `argv` and call `fopen` in the code page too. `log.txt` is found relative to the current folder and
+is not affected.
+Priority not set; filed low.
+See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md#paths-and-unicode-the-classic-bug-source).
+
 ### Dead `AsyncDestroy()` in `WED_Document::TryClose` (cleanup)
 Followed immediately by `delete this`; the destructor cancels the async entry. Leftover from
 `e166f33d7` — drop it.

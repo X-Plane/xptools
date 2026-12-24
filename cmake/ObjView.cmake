@@ -108,7 +108,7 @@ else()
 	target_compile_options(ObjView PRIVATE -include ${CMAKE_SOURCE_DIR}/src/Obj/XDefs.h)
 endif()
 
-target_compile_definitions(ObjView PRIVATE ${BASIC_PLATFORM_DEFINES} -DUSE_JPEG=1 -DUSE_TIF=1)
+target_compile_definitions(ObjView PRIVATE ${BASIC_PLATFORM_DEFINES} -DUSE_JPEG=1 -DUSE_TIF=1 -DOBJVIEW=1)
 target_link_libraries(ObjView PRIVATE
     ZLIB::ZLIB
 	PNG::PNG
