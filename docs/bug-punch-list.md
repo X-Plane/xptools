@@ -419,8 +419,8 @@ Views that refresh only on that message may show stale state after an aborted co
 See [wed-object-model.md](knowledge/wed-object-model.md).
 
 ### 3D preview window isn't in the command chain
-`WED_MapPreviewWindow` has a `nullptr` commander parent and no `CanHandleCommand`; while it is the
-key window, menus show items enabled that do nothing. Decision (2026-09-25): route commands to
+`WED_MapPreviewWindow` has a `nullptr` commander parent. Native builds compute the menus from the app's
+chain, so while it is the key window, they show items enabled that do nothing. Not with Qt, which asks its `CanHandleCommand`. Decision (2026-09-25): route commands to
 its document window. Priority not set; filed low.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md).
 
