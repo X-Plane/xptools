@@ -79,3 +79,4 @@
 2026-12-24 | update | gui-framework.md: dropped files need a sender that offers a copy; who hears TargetMoveAction
 2026-12-24 | update | gui-framework.md: Qt on the Mac: replacing a menu bar, no "Emoji & Symbols" and dictation items
 2026-12-24 | update | Asserts and exceptions in GLDraw on the Mac → utils-platform-and-files.md, gui-framework.md
+2026-12-24 | update | Qt on Linux: a crash ends WED with its signal, native still with exit code 0 → wed-core-services.md
