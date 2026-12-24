@@ -21,7 +21,6 @@
  *
  */
 #include <Windows.h>
-#include <Commdlg.h>
 #include "GUI_Unicode.h"
 #include "PlatformUtils.h"
 #include <shlobj.h>

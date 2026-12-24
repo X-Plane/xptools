@@ -30,7 +30,6 @@
 #include "GUI_Menus.h"
 #include "GUI_PixelScale.h"
 
-
 static set<GUI_Window *>	sWindows;
 
 #define mWindow this
@@ -40,16 +39,7 @@ inline int OGL2Client_X(int x, GUI_Window * w) { return x; }
 inline int OGL2Client_Y(int y, GUI_Window * w) { int h; w->XWinGL::GetBounds(NULL, &h); return h-y; }
 
 //---------------------------------------------------------------------------------------------------------------------------------------
-// WINDOWS DND
-//---------------------------------------------------------------------------------------------------------------------------------------
-
-//---------------------------------------------------------------------------------------------------------------------------------------
-// MAC DND
-//---------------------------------------------------------------------------------------------------------------------------------------
-
-
-//---------------------------------------------------------------------------------------------------------------------------------------
-// QT DND
+// DRAG AND DROP
 //---------------------------------------------------------------------------------------------------------------------------------------
 
 // If the sender allows both, the user can ask for a copy with the key that is usual on the system.
@@ -101,12 +91,12 @@ int		GUI_Window::DataDrop(const XDragData& d, int x, int y, int allowed)
 //---------------------------------------------------------------------------------------------------------------------------------------
 
 GUI_Window::GUI_Window(const char * inTitle, int inAttributes, const int inBounds[4], GUI_Commander * inCommander) : GUI_Commander(inCommander),
-	XWinGL(0, inTitle, inAttributes, inBounds[0], inBounds[1], inBounds[2]-inBounds[0], inBounds[3]-inBounds[1], sWindows.empty() ? NULL : *sWindows.begin())
+	XWinGL(0, inTitle, inAttributes, inBounds[0], inBounds[1], inBounds[2]-inBounds[0], inBounds[3]-inBounds[1], sWindows.empty() ? NULL : *sWindows.begin()),
 	// The Mac has one menu bar for all windows, and it must also work while a dialog is open.
-	, mMenuBarVisible(APL || !(inAttributes & (xwin_style_modal | xwin_style_popup)))
+	mMenuBarVisible(APL || !(inAttributes & (xwin_style_modal | xwin_style_popup)))
 {
 	mInDrag = 0;
-		UpdateMenuBar();
+	UpdateMenuBar();
 	mBounds[0] = 0;
 	mBounds[1] = 0;
 	XWinGL::GetBounds(mBounds+2,mBounds+3);
@@ -165,8 +155,6 @@ void	GUI_Window::SetClearSpecs(bool inDoClearColor, bool inDoClearDepth, float i
 	mClearColor = inDoClearColor;
 }
 
-
-
 GUI_Window::~GUI_Window()
 {
 	sWindows.erase(this);
@@ -176,11 +164,7 @@ void			GUI_Window::SetBoundsSafe(int x1, int y1, int x2, int y2)
 {
 	// This is a safety-hack.  The user's prefs may specify the window at a location that
 	// is off screen, either because the prefs are borked or because the doc came from
-	// a machine with a much larger desktop. So...
-	//
-	// If our current location does not allow for at least one 100x100 pixel corner to be
-	// inside the current Desktop (which is the bounding box around ALL monitors) - then
-	// ignore the values passed in and keep the window at its current position.
+	// a machine with a much larger desktop. So move and limit it to a screen.
 
 	int place[4] = { x1, y1, x2 - x1, y2 - y1 };
 	std::copy(place, place + 4, mStored);
@@ -221,12 +205,6 @@ void			GUI_Window::ClickUp(int inX, int inY, int inButton)
 {
 	DebugAssert(inButton >= 0 && inButton < BUTTON_DIM);
 	// Ben says: note that if we don't have a mouse focus paine we just "eat" the up-click.
-	// This deals with a Win32 design problem: Windows D&D _eats_ the up-click events.  So we
-	// post synthetic ones later.
-	// But this is NOT 100% correct - on windows we can quit a D&D event with the escape key - in
-	// this case the mouse up hasn't happened, so it isn't eaten.  When we hit escape we post a
-	// synthetic mouse up (which is probably good) and then the real one later hits.  But it no-ops
-	// because there is no focus pain.
 	if (mMouseFocusPane[inButton])
 	{
 		mMouseFocusPane[inButton]->MouseUp(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow), inButton);
@@ -247,7 +225,7 @@ void			GUI_Window::ClickDrag(int inX, int inY, int inButton)
 void		GUI_Window::ClickMove(int inX, int inY)
 {
 	this->InternalMouseMove(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow));
-		SetCursorShape(this->InternalGetCursor(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow)));
+	SetCursorShape(this->InternalGetCursor(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow)));
 }
 
 void			GUI_Window::MouseWheel(int inX, int inY, int inDelta, int inAxis)
@@ -441,13 +419,11 @@ bool		GUI_Window::IsVisibleNow(void) const
 	return XWin::GetVisible();
 }
 
-
-
 int			GUI_Window::KeyPressed(uint32_t inKey, long inMsg, long inParam1, long inParam2)
 {
 	GUI_KeyFlags		flags = 0;
 	uint32_t			charCode = 0;
-	uint32_t		virtualCode = 0;
+	uint32_t			virtualCode = 0;
 
 	charCode = inKey;			// all translated already
 	virtualCode = inMsg;
@@ -472,7 +448,7 @@ void		GUI_Window::Activate(int active)
 
 void		GUI_Window::Timer(void)
 {
-		int	x, y;
+	int	x, y;
 
 	for(int btn=0;btn<BUTTON_DIM;++btn)
 	if (mMouseFocusPane[btn])
@@ -481,10 +457,7 @@ void		GUI_Window::Timer(void)
 		mMouseFocusPane[btn]->MouseDrag(Client2OGL_X(x, mWindow), Client2OGL_Y(y, mWindow), btn);
 	}
 
-	// BEN SAYS: Mac D&D mgr does not call us back during drag if the mouse is still.  So use a timer to tell us
-	// that time has passed.  Why here?  Well, we need to force a redraw since update events are blocked.
-	// So do this down in the window where we can know these things.  Prevent knowledge of blocked window redraws
-	// from getting out into the rest of GUI or worse the whole app.
+	// During a drag nothing may call us back while the mouse is still.  So use a timer to tell us that time has passed.
 	if (mInDrag)
 	{
 		InternalDragScroll(mLastDragX, mLastDragY);
@@ -531,9 +504,7 @@ int		GUI_Window::PopupMenuDynamic(const GUI_MenuItem_t items[], int x, int y, in
 
 bool				GUI_Window::IsDragClick(int x, int y, int button)
 {
-
-		return TrackDragClick(OGL2Client_X(x, mWindow), OGL2Client_Y(y, mWindow), button);
-
+	return TrackDragClick(OGL2Client_X(x, mWindow), OGL2Client_Y(y, mWindow), button);
 }
 
 GUI_DragOperation	GUI_Window::DoDragAndDrop(
@@ -551,14 +522,13 @@ GUI_DragOperation	GUI_Window::DoDragAndDrop(
 {
 	DebugAssert(fetch_func == NULL);
 
-		vector<XDragItem> items;
-		for (int n = 0; n < type_count; ++n)
-		{
-			const char * data = (const char *) ptrs[n];
-			items.push_back({ GUI_GetClipTypeMime(inTypes[n]), vector<char>(data, data + sizes[n]) });
-		}
-		return (GUI_DragOperation) StartDrag(items, operations);
-
+	vector<XDragItem> items;
+	for (int n = 0; n < type_count; ++n)
+	{
+		const char * data = (const char *) ptrs[n];
+		items.push_back({ GUI_GetClipTypeMime(inTypes[n]), vector<char>(data, data + sizes[n]) });
+	}
+	return (GUI_DragOperation) StartDrag(items, operations);
 }
 
 int			GUI_Window::CalcHelpTip(int x, int y, int bounds[4], string& msg)

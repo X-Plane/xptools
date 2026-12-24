@@ -29,7 +29,7 @@
 #include "GUI_Resources.h"
 #include "WED_Version.h"
 
-	#include <QtCore/qtcoreversion.h>
+#include <QtCore/qtcoreversion.h>
 
 static int aboutbox_bounds[4] = { 0, 0, 600, 420};
 

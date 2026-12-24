@@ -284,7 +284,7 @@ WED_DocumentWindow::WED_DocumentWindow(
 
 	// The window is only maximized once the event loop runs, so zw isn't its size yet. Without a saved size, leave it that way.
 	if (inDocument->ReadIntPref("window/width",0) > 0)
-	SetBoundsSafe(xy[0], xy[1], xy[0] + zw[0], xy[1] + zw[1]);
+		SetBoundsSafe(xy[0], xy[1], xy[0] + zw[0], xy[1] + zw[1]);
 	if (inDocument->ReadIntPref("window/x_loc", INT_MIN, IDocPrefs::pref_type_doc) == INT_MIN)
 		PositionWasNotStored();
 

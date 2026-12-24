@@ -24,7 +24,6 @@
 #include "XWin.h"
 #include "XUtils.h"
 #include "PlatformUtils.h"
-#include "ObjCUtils.h"
 #include "XQtApp.qt.h"
 
 class	XGrinderWin;

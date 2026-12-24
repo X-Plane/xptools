@@ -22,24 +22,11 @@
  */
 
 #include "GUI_Application.h"
-#if IBM
-#include "GUI_Unicode.h"
-#endif
-
 #include "AssertUtils.h"
 #include "GUI_Menus.h"
 #include "XWin.h"
 #include "GUI_Window.h"
-#include "ObjCUtils.h"
 #include "XQtApp.qt.h"
-#if IBM
-#include <commctrl.h>
-#endif
-
-#if LIN
-#define DEBUG_MENU 0
-#define DEBUG_CLEAR_MENU 0
-#endif
 
 GUI_Application *	gApplication = NULL;
 
@@ -49,7 +36,6 @@ GUI_Application::GUI_Application(int& argc, char* argv[]) : args(argc, argv),
 {
 	DebugAssert(gApplication == NULL);
 	gApplication = this;
-	mDone = false;
 
 	XQtCallbacks cb;
 	cb.try_quit = [this] { if (CanQuit()) Quit(); };		// never while XWin::IsBusy(), XQtApp sees to that
@@ -73,7 +59,6 @@ void			GUI_Application::Run(void)
 
 void			GUI_Application::Quit(void)
 {
-	mDone = true;
 	XQt_Quit();
 }
 

@@ -57,8 +57,6 @@ public:
 	virtual	int				HandleMenuCmd(xmenu inMenu, int inCommand) { return 0; }
 	virtual void			Activate(int active) { }
 
-private:
-
 };
 
 #endif

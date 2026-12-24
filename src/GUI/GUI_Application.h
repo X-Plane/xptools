@@ -31,18 +31,6 @@
 
 class GUI_Window;
 
-/*
-	WINDOWS WARNING: MENUS
-
-	Windows has the following limitations on the menu system:
-
-	1. App menus cannot be created dynamically on the fly because:
-
-	- They are replicated as each window is made, but existing windows will not receive the new additions.
-	- Accelerators are only set up at startup (so all menus must be set up before app-run.
-
-*/
-
 class	GUI_Application : public GUI_Commander {
 public:
 	GUI_Application(int& argc, char* argv[]);
@@ -76,7 +64,6 @@ public:
 
 private:
 
-    bool                    mDone;
     set<GUI_Menu>           mMenus;
     XMenuModel				mMenuBar;		// only its address counts: the parent of the menus in the bar
     vector<XMenuModel *>	mBarMenus;

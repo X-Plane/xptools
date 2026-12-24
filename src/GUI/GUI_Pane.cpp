@@ -24,9 +24,7 @@
 #include "GUI_Pane.h"
 #include "GUI_Clipboard.h"
 #include "GUI_PixelScale.h"
-#if APL
-	#include "ObjCUtils.h"
-#elif IBM
+#if IBM
 	#include <Windows.h>
 #endif
 

@@ -126,6 +126,3 @@ int main(int argc, char ** argv)
 	XQt_Shutdown();
 	return res;
 }
-
-
-

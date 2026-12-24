@@ -56,7 +56,6 @@ WED_CreateToolBase::WED_CreateToolBase(
 									int					must_close) :
 	WED_HandleToolBase(tool_name, host,zoomer,resolver),
 	mArchive(archive),
-	mLastTime(-9.9e9),
 	mCreating(0),
 	mMinPts(min_num_pts),
 	mMaxPts(max_num_pts),

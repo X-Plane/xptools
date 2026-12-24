@@ -118,9 +118,6 @@ private:
 	vector<int>			mHasDirs;
 	vector<int>			mIsSplit;
 
-	double	mLastTime;
-	Point2	mLastPt;
-
 	int		mCreating;
 protected:
 	int		mMinPts;

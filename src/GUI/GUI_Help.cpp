@@ -27,5 +27,5 @@
 
 void	GUI_LaunchURL(const char * url)
 {
-		QDesktopServices::openUrl(QUrl(QString::fromUtf8(url)));
+	QDesktopServices::openUrl(QUrl(QString::fromUtf8(url)));
 }

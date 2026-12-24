@@ -2,7 +2,7 @@
 #define XMENUMODEL_H
 
 // A menu as plain data, without a toolkit. The Qt backend builds its menus from this (XQtMenus.qt.h); GUI_Menu points to
-// one when TOOLKIT_QT.
+// one.
 
 #include "GUI_Defs.h"
 

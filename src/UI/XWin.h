@@ -53,14 +53,12 @@ enum {
 	xwin_style_popup			= 64			// popup-window style, i.e. no menubar on Lin/Win
 };
 
-
-
 class	XWin
 {
 
 public:
 
-        typedef void *	XContext;		// Qt: the QPainter of the window
+	typedef void *	XContext;		// the QPainter of the window
 	XWin(int default_dnd);
 	XWin(
 		int		default_dnd,

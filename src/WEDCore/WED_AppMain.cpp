@@ -131,10 +131,10 @@ REGISTER_LIST_ATC
 #include <sys/utsname.h>
 #endif
 
-  #include "XQtApp.qt.h"
-  #include "PlatformUtils.h"
+#include "XQtApp.qt.h"
+#include "PlatformUtils.h"
 #if LIN
-  #include "initializer.h"
+#include "initializer.h"
 #endif
 
 FILE * gLogFile;
@@ -241,11 +241,6 @@ int main(int argc, char * argv[])
 		XQt_SetIcon(GUI_GetResourceBegin(icon), GUI_GetResourceEnd(icon));
 		GUI_UnloadResource(icon);
 	}
-#elif LIN
-	setlocale(LC_ALL, "C");   //mroe: FLTK sets user locale upon first window creation only, does not set it not back to "C"
-	start->default_xclass("WED");
-	start->SetIcon("WED_icon.png",true);
-	start->show(1, argv);     //mroe: WED has own cmd line arguments, this prevents FLTK from parsing them
 #endif
 	start->Show();
 

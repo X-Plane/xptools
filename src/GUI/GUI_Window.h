@@ -38,8 +38,7 @@ public:
 
 			void			SetClearSpecs(bool inDoClearColor, bool inDoClearDepth, float inClearColor[4]);
 
-							// Sets window bounds, but only if at least a 100x100 pixel corner remains visible.
-							// With Qt: moved and limited to a screen instead, if necessary.
+							// Sets window bounds, moved and limited to a screen if necessary.
 			void			SetBoundsSafe(int x1, int y1, int x2, int y2);
 							// Position and size to store. What SetBoundsSafe was given, as long as the user hasn't changed it.
 							// Returns whether that is so for the size.
@@ -126,16 +125,15 @@ private:
 	double			mSynthDownTime = -9.9e9;	// long ago if the next one can't make a double-click
 	CaptureFunc		mCapture;
 
-
 	friend class GUI_Application;
-		static	void	UpdateMenuBars(void);	// The menus of the application have changed
-				void	UpdateMenuBar(void);
+	static	void	UpdateMenuBars(void);	// The menus of the application have changed
+			void	UpdateMenuBar(void);
 
-		const bool		mMenuBarVisible;		// if not, only the shortcuts work
-		int				mStored[4];				// x, y, width and height as SetBoundsSafe got them
-		int				mPlaced[4] = { 0 };		// and as it set them, or Wayland soon after that
-		int				mLimit[2];				// width and height as SetBoundsSafe set them
-		std::chrono::steady_clock::time_point	mDrawnAt;	// the first time
+	const bool		mMenuBarVisible;		// if not, only the shortcuts work
+	int				mStored[4];				// x, y, width and height as SetBoundsSafe got them
+	int				mPlaced[4] = { 0 };		// and as it set them, or Wayland soon after that
+	int				mLimit[2];				// width and height as SetBoundsSafe set them
+	std::chrono::steady_clock::time_point	mDrawnAt;	// the first time
 
 	virtual int					CalcHelpTip(int x, int y, int bounds[4], string& msg);
 	virtual int					DataDragEnter(const XDragData& d, int x, int y, int allowed);
@@ -152,8 +150,6 @@ private:
 	int				mLastDragX;
 	int				mLastDragY;
 };
-
-
 
 #endif
 
