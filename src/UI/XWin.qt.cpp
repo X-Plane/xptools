@@ -671,8 +671,13 @@ static vector<string>	LocalFiles(const QMimeData * data)
 void	XWinQtImpl::FileDrag(QEvent * e)
 {
 	XWinQtKeep keep(this);
-	if (e->type() == QEvent::DragLeave)
+	QDropEvent * d = e->type() == QEvent::DragLeave ? nullptr : static_cast<QDropEvent *>(e);
+	vector<string> files;
+	// We only open the files. If the sender offers no copy, Qt would tell it that we moved them, and it may delete them.
+	if (d && (d->possibleActions() & Qt::CopyAction)) files = LocalFiles(d->mimeData());
+	if (files.empty())
 	{
+		if (d) d->ignore();
 		if (drag_inside)
 		{
 			drag_inside = false;
@@ -681,15 +686,7 @@ void	XWinQtImpl::FileDrag(QEvent * e)
 		return;
 	}
 
-	QDropEvent * d = static_cast<QDropEvent *>(e);
-	vector<string> files = LocalFiles(d->mimeData());
-	if (files.empty())
-	{
-		d->ignore();
-		return;
-	}
-
-	d->setDropAction(Qt::CopyAction);			// not a move, or the sender may delete the files
+	d->setDropAction(Qt::CopyAction);
 	d->accept();
 	QPoint where = PixelAt(d->position());
 	mouse[0] = where.x();
@@ -759,7 +756,9 @@ void	XWinQtImpl::DataDrag(QEvent * e)
 	else if (op & allowed & gui_Drag_Copy)	action = Qt::CopyAction;
 	else if (op && e->type() == QEvent::Drop)			// it is done, so it must not look like a failure
 	{
-		if (allowed & gui_Drag_Move)		action = Qt::TargetMoveAction;		// a move that needs nothing more from the sender
+		// A move that needs nothing more from the sender. Only a sender in this program or on Windows hears that: on X11 and
+		// Wayland another program hears a plain move, and may delete its data. No pane takes drags from other programs today.
+		if (allowed & gui_Drag_Move)		action = Qt::TargetMoveAction;
 		else if (allowed & gui_Drag_Copy)	action = Qt::CopyAction;
 	}
 	d->setDropAction(action);
