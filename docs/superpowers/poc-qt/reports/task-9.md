@@ -179,11 +179,14 @@ the 3D preview active, with a polygon selected and with the Validation Result Li
 - **Save or Discard for both:** the files are right, exit code 0.
 - **Native loses changes here, Qt doesn't.** With the Validation Result List open, "Discard" for its package also closed the other one,
   without a visible question and without saving (3 of 3 runs). Probably `~XWin` in `XWin.mac.mm`: its `stopModal` for the list ends the next
-  alert, and `DoSaveDiscardDialog` takes any unknown answer for Discard. Not fixed.
+  alert, and `DoSaveDiscardDialog` takes any unknown answer for Discard. Not fixed. (Later confirmed; see the punch list.)
 
 ## For `decisions.md`
 
-- **"Emoji & Symbols" and "Start Dictation" are missing on the Mac**, and Ctrl+Cmd+Space with them.
+- **Quit with two unsaved packages, Save or Discard for the first and Cancel for the second:** the first stays closed, as in native WED.
+  It stays that way.
+- **"Emoji & Symbols" and "Start Dictation" are missing on the Mac**, and with them Ctrl+Cmd+Space no longer opens the emoji panel in WED on
+  Qt. Globe+E is still to be checked by hand, as it needs a real key.
 - **Differences from native on the Mac that stay:** "Preferences..." instead of "Settings…"; titles on the start window and About; an active
   minimise button on About; centred windows sit lower; no Window menu; a separator at the end of Help.
 - **Which commands does the active 3D preview take?** Its own three, and About, Preferences and Quit. The punch list has an older
