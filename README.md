@@ -23,6 +23,11 @@ The code original to Laminar Research lives in the sub-directory "src" and is li
 under the MIT/X11 license.  If you find a source file with no copyright, or double/conflicting
 copyright, please report this (see contact info below)—this is probably a clerical error.
 
+Builds of WED, ObjView and XGrinder with `WED_TOOLKIT=qt` use Qt 6.12.1 under the LGPL version 3. Its source is at
+[download.qt.io](https://download.qt.io/official_releases/qt/6.12/6.12.1/single/). With this repository and its lockfile,
+[conan/qt.lock](conan/qt.lock), they can be built with a modified Qt. The licenses of Qt and of the other third-party
+software in these builds are in [LICENSES-ThirdParty.txt](src/WEDResources/LICENSES-ThirdParty.txt).
+
 [Building the Applications](Building.md)
 -------------------------------------------------------------------------------
 

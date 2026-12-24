@@ -29,6 +29,10 @@
 #include "GUI_Resources.h"
 #include "WED_Version.h"
 
+#if TOOLKIT_QT
+	#include <QtCore/qtcoreversion.h>
+#endif
+
 static int aboutbox_bounds[4] = { 0, 0, 600, 420};
 
 WED_AboutBox::WED_AboutBox(GUI_Commander * cmdr) : GUI_Window("About WED", xwin_style_movable | xwin_style_centered | xwin_style_popup , aboutbox_bounds, cmdr)
@@ -72,8 +76,10 @@ void WED_AboutBox::Draw(GUI_GraphState * state)
 		"menu or visit http://www.esri.com",
 #if TOOLKIT_QT
 		"",
-		"WED uses the Qt toolkit under the LGPL version 3,",
-		"see http://www.qt.io/licensing",
+		"WED uses Qt " QTCORE_VERSION_STR " under the LGPL version 3.",
+		"Qt's source is at http://download.qt.io",
+		"WED's source, to build it with a modified Qt,",
+		"is at http://github.com/X-Plane/xptools",
 #elif LIN
 		"",
 		"WED is based in part on the work of the FLTK",
