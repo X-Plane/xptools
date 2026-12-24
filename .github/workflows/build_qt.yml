@@ -415,7 +415,6 @@ jobs:
         run: |
           if [[ "$RUNNER_OS" == Windows ]]; then
             echo "Test builds. They need the Microsoft Visual C++ 2015-2022 Redistributable (x64). Qt is inside the programs."
-            cp src/WEDResources/LICENSES-ThirdParty.txt results/
           else
             echo "Test builds. The download loses the executable bit: run 'chmod +x WED ObjView XGrinder' first. Qt is inside the programs."
           fi > results/README.txt
@@ -423,6 +422,8 @@ jobs:
       - name: Show the probe results
         if: always() && matrix.toolkit == 'qt'
         run: |
+          mkdir -p results && cp src/WEDResources/LICENSES-ThirdParty.txt results/     # for the upload below
+          python -m unittest discover -s test/licenses
           for f in results/probe-*.txt; do
             [[ -f "$f" ]] && echo "::notice title=$(basename "$f" .txt)::$(grep '^{' "$f" | tr -d '\r')"
           done

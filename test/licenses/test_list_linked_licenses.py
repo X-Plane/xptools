@@ -6,9 +6,11 @@ gnu_ld_2.47.map from that of XGrinder on Linux, with the packages' folders repla
 import contextlib
 import io
 import json
+import re
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -26,7 +28,7 @@ APPLE_MAP = """\
 [  4] {root}/zlib/lib/libz.a(adler32.o)
 [  5] {root}/qt/lib/libQt6Gui.a[12](qimage.cpp.o)
 [  6] /Xcode.app/SDKs/MacOSX.sdk/usr/lib/libSystem.tbd
-[  7] /Xcode.app/usr/lib/clang/21/lib/darwin/libclang_rt.osx.a(divdc3.c.o)
+[  7] /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/lib/darwin/libclang_rt.osx.a(divdc3.c.o)
 [  8] {root}/m4/lib/libm4.a(unused.o)
 # Sections:
 # Address	Size    	Segment	Section
@@ -291,7 +293,7 @@ class AppleTests(Case):
         self.assertIn("zlib/1.0: only under the GPL", err)
 
     def test_unknown_license_fails(self):
-        for license in (None, "", [], "Zlibb", "Zlib OR"):
+        for license in (None, "", [], "Zlibb", "Zlib OR", "LicenseRef-Proprietary", "MIT OR LicenseRef-Proprietary"):
             self.nodes = {"0": self.nodes["0"]}
             self.nodes["0"]["dependencies"] = {}
             if (self.root / "qt/sbom").exists():
@@ -303,10 +305,34 @@ class AppleTests(Case):
             self.assertIn("zlib/1.0: unknown licence", err)
 
     def test_mixed_list_is_reported_for_a_person(self):
-        self.unix_packages(zlib_license=["Unlicense", "GPL-2.0-or-later"])
+        self.unix_packages(zlib_license=["Unlicense", "LGPL-2.1-or-later"])
         status, out, _ = self.run_on(APPLE_MAP)
         self.assertEqual(status, 0)
         self.assertRegex(out, r"(?s)Needs a person to look at:.*zlib/1\.0")
+
+    def test_mixed_list_with_gpl_fails_unless_reviewed(self):
+        self.unix_packages(zlib_license=["Unlicense", "GPL-2.0-or-later"])
+        status, _, err = self.run_on(APPLE_MAP)
+        self.assertEqual(status, 1)
+        self.assertIn("zlib/1.0: GPL-2.0-or-later is in the recipe's list", err)
+        with unittest.mock.patch.dict(lll.REVIEWED_LISTS, {"zlib/1.0": "looked at"}):
+            status, out, _ = self.run_on(APPLE_MAP)
+        self.assertEqual(status, 0)
+        self.assertRegex(out, r"(?s)Needs a person to look at:.*zlib/1\.0.*looked at")
+
+    def test_qt_without_parts_fails(self):
+        self.unix_packages()
+        self.nodes["3"].update(name="qtbase", ref="qtbase/6.12.1")
+        self.assert_fails(APPLE_MAP, "no third-party parts of Qt")
+
+    def test_runtime_from_another_folder_fails(self):
+        self.unix_packages()
+        for folder in ("/opt/lib", "/Applications/Other.app/lib"):
+            self.assert_fails(re.sub(r"/Applications/\S*/darwin", folder, APPLE_MAP), "libclang_rt.osx.a")
+
+    def test_code_under_sdk_needs_an_entry(self):
+        self.unix_packages()
+        self.assert_fails(APPLE_MAP.replace("src/lzma19/C/LzmaDec.c.o", "SDK/nedmalloc/nedmalloc.c.o"), "SDK/nedmalloc/nedmalloc.c")
 
     def test_gpl_only_qt_module_fails(self):
         self.unix_packages(gui_license="LicenseRef-Qt-Commercial OR GPL-3.0-only")
@@ -408,8 +434,26 @@ class GnuTests(Case):
         file = "{root}/zlib/lib/libz.a(adler32.c.o)"
         row = " .text          0x0000000002494910      0x8d6 " + file
         self.assertIn(row, text)
-        for broken in (" " * 16 + row[16:], "\t" + row, file):
+        for broken in (" " * 16 + row[16:], "\t" + row, file, row.removesuffix(" " + file)):
             self.assert_fails(text.replace(row, broken), "is not understood")
+
+    def test_real_map_without_the_file_of_a_long_row_fails(self):
+        text = self.real_map()
+        self.assert_fails(text.replace("0x4f CMakeFiles/XGrinder.dir/src/UI/XGrinderApp.cpp.o", "0x4f"), "is not understood")
+
+    def test_real_map_with_a_lost_row_fails(self):
+        text = self.real_map()
+        lines = text.splitlines(keepends=True)
+        kept = [l for l in lines if not l.startswith(" .text          0x0000000002494910")]
+        self.assertEqual(len(kept), len(lines) - 1)
+        self.assert_fails("".join(kept), "libz.a(adler32.c.o)")
+
+    def test_runtime_from_another_folder_fails(self):
+        text = self.real_map()
+        folder = "/usr/lib/gcc/x86_64-redhat-linux/16/../../../../lib64/"
+        self.assertIn(folder + "crti.o", text)
+        for other in ("/opt/gpl/lib64/", "/usr/lib/gcc/x86_64-redhat-linux/16/../../../../../opt/"):
+            self.assert_fails(text.replace(folder + "crti.o", other + "crti.o"), other + "crti.o")
 
     def test_long_section_name_is_counted(self):
         parsed = lll.parse_map(GNU_MAP.replace("{root}", "/x").encode())

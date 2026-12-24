@@ -12,8 +12,9 @@ program, because the packages are recognised by their folders (on Windows with c
 
 It reads the maps of Apple's ld, GNU ld and MSVC's link.exe.
 
-Exit status: 1 if something linked is only under the GPL or has an unknown licence; 2 if the map has a line that this
-script does not understand, or names a file that belongs to nothing it knows.
+Exit status: 1 if something linked is only under the GPL, has an unknown licence, or has the GPL in a list of licences
+that nobody has reviewed; 2 if the map has a line that this script does not understand, or names a file that belongs to
+nothing it knows.
 
 Limits: a map of MSVC that was cut off between two lines of its last part is not noticed. A map does not show code that
 comes from headers. Header-only packages are listed if the program or a linked package requires them. For Qt it lists all
@@ -21,6 +22,7 @@ third-party code that Qt's own bill of materials names for a linked library, bec
 object files under other names; some of it may be unused or for another OS.
 """
 import json
+import posixpath
 import re
 import sys
 from collections import defaultdict
@@ -46,11 +48,13 @@ VENDORED = {
 SOURCE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".m", ".mm"}
 LIBRARY_SUFFIXES = {".a", ".lib"}
 OBJECT_SUFFIXES = {".o", ".obj"}
+QT_LIBRARY = re.compile(r"(^|/)(lib)?Qt\d+[A-Z]\w*(\.a$|:)")
 SHARED_LIBRARY = re.compile(r"\.(tbd|dylib|dll|drv|so(\.[0-9.]+)?)$", re.IGNORECASE)
 
-# Compiler and C runtime pieces that every program gets
+# Compiler and C runtime pieces that every program gets, in the folders of the system or of Xcode
 TOOLCHAIN_FILES = re.compile(
-    r"/(libclang_rt\.\w+\.a|[SgrM]?crt[1in]\.o|crt(begin|end)[ST]?\.o|libgcc(_eh)?\.a|libc_nonshared\.a)$")
+    r"/(usr/)?lib(32|64)?/(.+/)?([SgrM]?crt[1in]\.o|crt(begin|end)[ST]?\.o|libgcc(_eh)?\.a|libc_nonshared\.a)"
+    r"|/(Applications/[^/]+\.app|Library/Developer)/(.+/)?usr/lib/clang/[^/]+/lib/darwin/libclang_rt\.\w+\.a")
 TOOLCHAIN_MSVC = {"msvcrt", "msvcprt", "vcruntime", "ucrt", "libcmt", "libcpmt", "libvcruntime", "libucrt",
                   "oldnames", "uuid", "dxguid", "delayimp", "volatileaccessu"}
 # Import libraries of the Windows SDK. A map of MSVC has no paths; that these are the SDK's was checked in the linker's
@@ -67,10 +71,15 @@ KNOWN_LICENSES = {
     "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "BSD-4-Clause", "BSL-1.0", "CC0-1.0", "FTL", "HPND",
     "HPND-sell-variant", "IJG", "Imlib2", "MIT", "MPL-2.0", "PostgreSQL", "SGI-B-2.0", "Unicode-3.0", "Unlicense",
     "X11", "Zlib", "blessing", "bzip2-1.0.6", "curl", "libpng-2.0", "libtiff",
+    # Names that only Qt uses. Read the text before adding one
+    "LicenseRef-ICC-License", "LicenseRef-Lcs-Telegraphics", "LicenseRef-Qt-Commercial", "LicenseRef-SHA1-Public-Domain",
+}
+# Packages whose recipe lists the GPL among several licences, and what a look at their texts showed
+REVIEWED_LISTS = {
+    "xz_utils/5.8.5": "only liblzma is linked, and COPYING says that it is under 0BSD",
 }
 GPL = re.compile(r"GPL-\d")
 LGPL = re.compile(r"LGPL-\d")
-LICENSE_REF = re.compile(r"LicenseRef-[\w.-]+")
 COMMERCIAL_QT = "LicenseRef-Qt-Commercial"
 
 
@@ -178,7 +187,7 @@ GNU_OTHER = re.compile(
 def parse_gnu(lines):
     result = LinkMap("GNU ld")
     start = lines.index("Linker script and memory map")
-    row = re.compile(r"(?P<address>0x[0-9a-f]+)\s+(?P<size>0x[0-9a-f]+)(?: (?P<file>.+))?")
+    row = re.compile(r"(?P<address>0x[0-9a-f]+)\s+(?P<size>0x[0-9a-f]+) (?P<file>\S.*)")
     pending = False
     for number, line in enumerate(lines[start + 1:], start + 2):
         if pending:
@@ -205,7 +214,7 @@ def parse_gnu(lines):
         else:
             raise broken(number, line)
         name = m["file"]
-        if name is None or name == "linker stubs" or SHARED_LIBRARY.search(name):
+        if name == "linker stubs" or SHARED_LIBRARY.search(name):
             continue
         # Sections at address 0, such as .comment and debug information, are not loaded
         if int(m["address"], 16) and int(m["size"], 16):
@@ -215,7 +224,28 @@ def parse_gnu(lines):
     if not any(l.startswith("OUTPUT(") for l in lines[start:]):
         raise MapError("the map is cut off: it has no OUTPUT line")
     result.opened -= set(result.linked)
+    members = archive_members(lines[:start])
+    if not members and any(split_member(name)[1] for name in result.linked):
+        raise MapError("the map has no list of the archive members that were included")
+    lost = members - set(result.linked)
+    if lost:
+        raise MapError("the map says that these were included, but has no section of them:\n  " + "\n  ".join(sorted(lost)))
     return result
+
+
+def archive_members(lines):
+    """The list at the start of a GNU map: each member, and on the same or the next line the file that needed it."""
+    title = "Archive member included to satisfy reference by file (symbol)"
+    if title not in lines:
+        return set()
+    members = set()
+    for line in lines[lines.index(title) + 2:]:
+        if not line:
+            break
+        m = re.match(r"(\S.*?\([^()]*\))(\s|$)", line)
+        if m:
+            members.add(m[1])
+    return members
 
 
 def parse_msvc(lines):
@@ -291,7 +321,7 @@ def known(text):
         ids = set().union(*parse_expression(text))
     except ValueError:
         return False
-    return all(i in KNOWN_LICENSES or GPL.match(i) or LGPL.match(i) or LICENSE_REF.fullmatch(i) for i in ids)
+    return all(i in KNOWN_LICENSES or GPL.match(i) or LGPL.match(i) for i in ids)
 
 
 def gpl_only(text):
@@ -306,12 +336,15 @@ def as_list(license):
     return [license] if isinstance(license, str) else list(license)
 
 
-def license_problem(license):
+def license_problem(license, ref=None):
     entries = as_list(license)
     if not entries or not all(known(e) for e in entries):
         return f"unknown licence {license!r}"
     if all(gpl_only(e) for e in entries):
         return f"only under the GPL: {', '.join(entries)}"
+    gpl = [e for e in entries if gpl_only(e)]
+    if gpl and ref not in REVIEWED_LISTS:
+        return f"{', '.join(gpl)} is in the recipe's list. Read the texts, then add the package to REVIEWED_LISTS"
     return None
 
 
@@ -400,6 +433,12 @@ def project_source(name, sources):
     return set(sources.get(path.stem.lower(), ())) if len(path.parts) == 1 else set()
 
 
+def is_runtime(name, linker):
+    if linker.startswith("MSVC"):
+        return name.partition(":")[0].lower() in TOOLCHAIN_MSVC
+    return bool(TOOLCHAIN_FILES.fullmatch(posixpath.normpath(split_member(name)[0])))
+
+
 def analyse(link_map, packages, root):
     report = Report(linker=link_map.linker, shared=link_map.shared, opened=link_map.opened)
     by_name = defaultdict(set)
@@ -434,16 +473,18 @@ def analyse(link_map, packages, root):
         if found:
             packages[found[0]].files.add(found[1])
             packages[found[0]].objects += 1
-        elif TOOLCHAIN_FILES.search(split_member(name)[0]) or name.partition(":")[0].lower() in TOOLCHAIN_MSVC:
+        elif is_runtime(name, link_map.linker):
             report.toolchain.add(split_member(name)[0] if "/" in name else name.partition(":")[0])
         else:
             origin = project_source(name, sources)
             if not origin:
                 unmatched.append(name)
             for path in origin:
-                for prefix, title in VENDORED.items():
-                    if path.startswith(prefix):
-                        report.vendored.setdefault(title, set()).add(path)
+                titles = [title for prefix, title in VENDORED.items() if path.startswith(prefix)]
+                for title in titles:
+                    report.vendored.setdefault(title, set()).add(path)
+                if path.startswith("SDK/") and not titles:
+                    unmatched.append(f"{name}: {path} has no entry in VENDORED")
     if link_map.linker.startswith("MSVC"):
         for name in link_map.shared:
             library = name.partition(":")[0].lower()
@@ -465,16 +506,19 @@ def analyse(link_map, packages, root):
     for key, p in packages.items():
         if key in linked | header_only:
             report.packages.append(p)
-            problem = license_problem(p.license)
+            problem = license_problem(p.license, p.ref)
             if problem:
                 report.problems.append(f"{p.ref}: {problem}")
             elif len(as_list(p.license)) > 1:
                 report.to_check.append(f"{p.ref}: the recipe lists several licences without saying how they combine: "
-                                       + ", ".join(p.license))
+                                       + ", ".join(p.license)
+                                       + (f" ({REVIEWED_LISTS[p.ref]})" if p.ref in REVIEWED_LISTS else ""))
         else:
             report.unused.append(p)
         if key in linked and p.name == "qt":
             list_qt_parts(p, report)
+    if not report.qt_parts and any(QT_LIBRARY.search(split_member(name)[0]) for name in link_map.linked):
+        raise MapError("Qt is linked, but no third-party parts of Qt were found: is its package still called qt?")
     return report
 
 
