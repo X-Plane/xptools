@@ -29,7 +29,7 @@
 #include "GUI_Resources.h"
 #include "GUI_Packer.h"
 #include "GUI_Button.h"
-#include "WED_LibraryFilterBar.h"
+#include "GUI_FilterBar.h"
 #include "GUI_Messages.h"
 #include "STLUtils.h"
 #include "WED_Messages.h"

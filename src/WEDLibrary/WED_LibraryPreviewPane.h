@@ -45,7 +45,6 @@ public:
 
 	int					MouseDown(int x, int y, int button) override;
 	void				MouseDrag(int x, int y, int button) override;
-	int					MouseMove(int x, int y) override;
 	void				MouseUp(int x, int y, int button) override;
 	int					ScrollWheel(int x, int y, int dist, int axis) override;
 

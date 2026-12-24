@@ -35,7 +35,7 @@
 #include "WED_Document.h"
 #include "WED_PackageMgr.h"
 #include "WED_MapPane.h"
-#include "WED_LibraryFilterBar.h"
+#include "GUI_FilterBar.h"
 #include "GUI_Resources.h"
 #include "GUI_Button.h"
 #include "WED_Airport.h"

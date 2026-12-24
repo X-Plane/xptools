@@ -63,3 +63,66 @@ One entry per open choice, in this form:
 - **Reason:** native look, and it follows light and dark mode. A row without a triangle keeps no room for one, as before: a table can't
   know if any other row has one. So the text of a file starts below the text of its folder.
 - **Reverse:** `IndentStep` and the `PE_IndicatorBranch` part of `CellDelegate::paint` in `GUI_TableView.qt.cpp`.
+
+## 7. Scrolling in a table is what the style does (2026-12-24, Task 4)
+
+- **Question:** does `GUI_TableView` scroll by rows or by pixels?
+- **Options:** pixels everywhere, as the old lists; the default of the style.
+- **Choice:** the default: rows on Linux and Windows, pixels on the Mac.
+- **Reason:** native behaviour.
+- **Reverse:** `setVerticalScrollMode(ScrollPerPixel)` in the constructor of `GUI_TableView`.
+
+## 8. What the mouse and the keys do in a table (2026-12-24, Task 4)
+
+- **Question:** which buttons select, where do arrow keys end, and how often does a click tell the provider about a range?
+- **Options:** as the old table: any button selects, a key that the list can't use goes on to the map, `SelectRange` comes with every move of the
+  mouse; or as Qt's tables.
+- **Choice:** only the left button selects. Arrow and paging keys end in the table, also at its first or last row. `SelectRange` is sent once per
+  click.
+- **Reason:** as in other programs. An arrow key at the end of the list must not move objects on the map.
+- **Reverse:** `Press` and `keyPressEvent` in `GUI_TableView.qt.cpp`.
+
+## 9. A click on the box with the libraries doesn't give it the focus (2026-12-24, Task 5)
+
+- **Question:** where do the keys go after the user has chosen a library with the mouse?
+- **Options:** Qt's default: the box keeps the focus, and a letter chooses the next library that starts with it; the box takes the focus only with Tab.
+- **Choice:** only with Tab. After a click on it, the panel's list or search field keeps the focus, or the map gets the keys.
+- **Reason:** the single letters choose map tools. "v" after "All Libraries" should be the Vertex tool, as before, and not another library.
+- **Reverse:** `setFocusPolicy` in `WED_LibraryPanel.qt.cpp`.
+
+## 10. What gives way in a small window (2026-12-24, Task 5)
+
+- **Question:** the panel, the preview (200 pixels), the map and the property panes don't fit into a window of 700 pixels, which old files can have.
+- **Options:** let the map or the property panes shrink to nothing; a minimum for the area with the map; a smaller panel for small windows.
+- **Choice:** that area is at least 500 x 200 pixels. Qt then makes the panel narrower. In it, the property panes keep their stored width if the map
+  has 300 pixels left (100 if the window isn't smaller than the stored one). Else they shrink in proportion, but not below 200.
+- **Reason:** the panel and the property panes stay usable, also with a layout from a larger window. At 700 pixels the map is only a strip
+  beside its tool buttons, until the user closes the panel; the preview's fixed column costs that room. Other cost: a document window can't be narrower than about 620 pixels with
+  the panel docked at a side. A panel that got narrower this way is stored as narrow, so the next document has it narrow too.
+- **Reverse:** `MIN_CONTENT` in `WED_LibraryPanel.qt.cpp`, `PlaceRight` in `WED_DocumentWindow.cpp`.
+
+## 11. The property panes keep their width when the panel moves, closes or floats (2026-12-24, Task 5)
+
+- **Question:** which pane gets the room of a closed panel, and what is stored for the splitter?
+- **Options:** all panes in proportion; the map.
+- **Choice:** the map. `window/main_split2` stays a position in the whole window: its width without that of the property panes.
+- **Reason:** the panel is mostly closed to see more of the map, and older versions of WED show the same property panes with the stored value.
+- **Reverse:** `PlaceSplitters` and `msg_DocWillSave` in `WED_DocumentWindow.cpp`.
+
+## 12. The chosen library stays by name (2026-12-24, Task 5)
+
+- **Question:** the filter knows a package by its number, which changes when packages come or go. What happens to the choice then?
+- **Options:** keep the number, as before, which can silently become another package; keep the name.
+- **Choice:** the name. If it is gone, "Laminar Library".
+- **Reason:** the box shows what the list has.
+- **Reverse:** `ListPacks` in `WED_LibraryPanel.qt.cpp`.
+
+## 13. The column with the icons is as wide as its icons need (2026-12-24, Task 5)
+
+- **Question:** the library list has icons for few of its rows. How wide is their column?
+- **Options:** fixed, for three icons, which cut off most names in deep folders; as wide as the visible rows need, which changes while scrolling;
+  as wide as the widest of all rows.
+- **Choice:** the last one, with Qt's `ResizeToContents`. `GUI_TableView`'s delegate has a `sizeHint` for it.
+- **Reason:** names get all the room if there are no icons. The view then asks for this column of every row when the list changes. With
+  the real library a key in the search field costs about 30 ms of CPU time in all.
+- **Reverse:** `setSectionResizeMode(1, ...)` in `WED_LibraryPanel.qt.cpp`.

@@ -410,16 +410,6 @@ void	WED_LibraryPreviewPane::MouseDrag(int x, int y, int button)
 	Refresh();
 }
 
-int		WED_LibraryPreviewPane::MouseMove(int x, int y)
-{
-	int b[4]; GetBounds(b);
-	if(b[2] - b[0] > 0 && b[2] - b[0] < 100)
-	{
-		DispatchHandleCommand(wed_autoOpenLibPane);
-	}
-	return 1;
-}
-
 GUI_DragOperation   WED_LibraryPreviewPane::DragEnter(int x, int y, GUI_DragData * drag, GUI_DragOperation allowed, GUI_DragOperation recommended)
 {
 	return allowed;

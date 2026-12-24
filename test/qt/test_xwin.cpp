@@ -1756,6 +1756,46 @@ private Q_SLOTS:
 		QCOMPARE(next.Client(), QSize(800, 600));
 	}
 
+	void layoutReturnsInNewWindow_data()
+	{
+		QTest::addColumn<bool>("floating");
+		QTest::newRow("closed") << false;
+		QTest::newRow("floating") << true;
+	}
+	void layoutReturnsInNewWindow()
+	{
+		QFETCH(bool, floating);
+		string layout;
+		{
+			PanelWin w;
+			QVERIFY(w.Open());
+			if (floating)	w.Dock()->setFloating(true);
+			else			w.Dock()->close();
+			QTRY_COMPARE(w.Bounds(), QSize(800, 600));
+			layout = w.GetPanelLayout();
+		}
+		struct NextWin : public PanelWin {
+			NextWin(const string& layout) { fits = SetPanelLayout(layout); }
+			bool fits;
+		} next(layout);
+		QVERIFY(next.fits);
+		QVERIFY(next.Open());
+		QCOMPARE(next.Dock()->isVisible(), floating);
+		QCOMPARE(next.Dock()->isFloating(), floating);
+		QTRY_COMPARE(next.mImpl->content->size(), QSize(800, 600));
+		QCOMPARE(next.Bounds(), QSize(800, 600));
+		QCOMPARE(next.Client(), QSize(800, 600));
+		QCOMPARE(next.GetPanelLayout(), layout);
+
+		next.ShowAllPanels();
+		QVERIFY(next.Dock()->isVisible() && !next.Dock()->isFloating());
+		QCOMPARE(next.Side(), Qt::LeftDockWidgetArea);
+		QCOMPARE(next.Dock()->width(), 200);
+		QTRY_VERIFY(next.Agrees());
+		QVERIFY(next.Bounds().width() < 600);
+		QCOMPARE(next.Client(), QSize(800, 600));
+	}
+
 	void layoutOfOtherPanelsIsRefused()					// Qt itself takes these
 	{
 		PanelWin one, two;

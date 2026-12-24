@@ -2,8 +2,10 @@
 // runs inside WED itself, started by its own main. The program does the first, then starts itself with --wed for the second.
 
 #include "XQtApp.qt.h"
+#include <QHeaderView>
 #include <QRegularExpression>
 #include <QtTest>
+#include <QComboBox>
 #include <QDialog>
 #include <QDockWidget>
 #include <QLineEdit>
@@ -11,6 +13,7 @@
 #include <QMenuBar>
 #include <QScrollBar>
 #include <QStyleFactory>
+#include <QToolTip>
 #include <QVBoxLayout>
 #include "XWin.qt.h"
 #include "GUI_Application.h"
@@ -1090,6 +1093,83 @@ private Q_SLOTS:
 		}
 	}
 
+	void viewFitsColumnToIcons()
+	{
+		const char * icons = "";
+		ListCells cells(100, 2);
+		cells.on_content = [&](int x, int y, GUI_CellContent& c)
+		{
+			if (x == 1)
+			{
+				c.text_val = y ? "" : icons;
+				c.string_is_resource = 1;
+			}
+		};
+		ListView view(&cells);
+		view.horizontalHeader()->setMinimumSectionSize(1);
+		view.horizontalHeader()->setResizeContentsPrecision(-1);
+		view.horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+		int width[3], n = 0;
+		for (const char * i : { "", "seasons.png", "seasons.png,variants.png,regions.png" })
+		{
+			icons = i;
+			cells.BroadcastMessage(GUI_TABLE_CONTENT_RESIZED, 0);
+			width[n++] = view.columnWidth(1);
+		}
+		QVERIFY(width[0] < 15);
+		QVERIFY(width[1] >= 25 && width[1] < 35);			// the picture is 22 wide
+		QCOMPARE(width[2] - width[1], 40);
+
+		// Also if the first rows of a long list have none
+		cells.on_content = [&](int x, int y, GUI_CellContent& c)
+		{
+			if (x == 1)
+			{
+				c.text_val = y ? "" : icons;				// the last row of the list
+				c.string_is_resource = 1;
+			}
+		};
+		cells.Resize(5000);
+		QCOMPARE(view.columnWidth(1), width[2]);
+	}
+
+	void viewClosesItsWindow()					// which deletes the view, once nothing of it runs any more
+	{
+		for (const char * call : { "DoubleClickCell", "SelectionStart", "SelectRange", "SelectionEnd", "ToggleDisclose", "SelectDisclose" })
+		{
+			TestWindow * w = new TestWindow;
+			std::unique_ptr<ListCells> cells(new ListCells);
+			cells->on_content = [](int, int, GUI_CellContent& c) { c.can_disclose = 1; };
+			QPointer<ListView> view(new ListView(cells.get()));
+			QWidget * box = new QWidget;
+			(new QVBoxLayout(box))->addWidget(view);
+			w->AddPanel("list", "List", xwin_panel_left, 250, box);
+			std::unique_ptr<GUI_QtFocus> focus(new GUI_QtFocus(w, box));
+			QPointer<XWinQtImpl> im(w->mImpl);
+			QTRY_VERIFY(im->ready);
+			cells->on_call = [&](const QString& what)
+			{
+				if (!what.startsWith(call)) return;
+				view->cells->Detach();
+				focus.reset();
+				cells.reset();
+				delete w;
+				w = nullptr;
+				QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);		// as a nested loop would
+				QVERIFY(view);
+			};
+			// The triangle first, as a click on the text can already be the end
+			const QPoint text = view->Cell(90).center(), triangle = view->Triangle(90, 0);
+			if (!strcmp(call, "ToggleDisclose"))		view->Click(triangle);
+			else if (!strcmp(call, "SelectDisclose"))	QTest::keyClick(view, Qt::Key_Right);
+			else if (!strcmp(call, "DoubleClickCell"))	view->DoubleClick(text, text);
+			else										view->Click(text);
+			QVERIFY2(!w && !cells, call);
+			QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+			QVERIFY2(!view && !im, call);
+		}
+	}
+
 	void viewKeepsScroll_data()					// the style decides which
 	{
 		QTest::addColumn<int>("mode");
@@ -1420,10 +1500,13 @@ private Q_SLOTS:
 #include <json/json.h>
 #include "GUI_Commander.h"
 #include "GUI_FormWindow.h"
+#include "GUI_Prefs.h"
+#include "GUI_Splitter.h"
 #include "IGIS.h"
 #include "WED_Airport.h"
 #include "WED_DocumentWindow.h"
 #include "WED_GatewayExport.h"
+#include "WED_LibraryPreviewPane.h"
 #include "WED_GatewayImport.h"
 #include "WED_MetadataUpdate.h"
 #include "WED_Globals.h"
@@ -1463,6 +1546,7 @@ static const PlatformModalHooks kHooks = {
 };
 
 static bool			sQuitTested = false;	// a test has made WED quit
+static string		sPrefsFile;
 static bool			sFinished = false;		// not so if something calls exit()
 static int			sFailed = 0;
 
@@ -1657,6 +1741,64 @@ struct TestPanel {
 	}
 };
 
+template<class T> static T *	FindPane(GUI_Pane * in)
+{
+	if (T * p = dynamic_cast<T *>(in)) return p;
+	for (int n = 0; n < in->CountChildren(); ++n)
+		if (T * p = FindPane<T>(in->GetNthChild(n))) return p;
+	return nullptr;
+}
+
+// The library panel of a document
+struct Library {
+	QDockWidget *	dock;
+	QLineEdit *		field = nullptr;
+	QComboBox *		packs = nullptr;
+	QTableView *	list = nullptr;
+
+	explicit Library(const Doc& doc) : dock(ImplOf(doc.w)->findChild<QDockWidget *>("library"))
+	{
+		if (!dock) return;
+		field = dock->findChild<QLineEdit *>();
+		packs = dock->findChild<QComboBox *>();
+		list = dock->findChild<QTableView *>();
+	}
+	bool		IsThere(void) const		{ return field && packs && list; }
+	QStringList	Rows(void) const
+	{
+		QStringList rows;
+		for (int n = 0; n < list->model()->rowCount(); ++n) rows << list->model()->index(n, 0).data().toString();
+		return rows;
+	}
+	bool		IsSelected(const char * name) const	{ return Index(name).data(GUI_TableModel::SelectedRole).toBool(); }
+	QModelIndex	Index(const char * name) const		{ return list->model()->index(Rows().indexOf(name), 0); }
+	QRect		Cell(const char * name) const
+	{
+		list->scrollTo(Index(name));
+		return list->visualRect(Index(name));
+	}
+	// Through the window, as a real one: Qt moves its focus before it sends the press
+	static void	Click(QWidget * widget, const QPoint& p, Qt::KeyboardModifiers m = Qt::NoModifier)
+	{
+		QTest::mouseClick(widget->window()->windowHandle(), Qt::LeftButton, m, widget->mapTo(widget->window(), p));
+	}
+	void		Pick(const char * name, Qt::KeyboardModifiers m = Qt::NoModifier) const	{ Click(list->viewport(), Cell(name).center(), m); }
+	void		Toggle(const char * name) const		// its triangle
+	{
+		const QRect r = Cell(name);
+		const int step = list->style()->pixelMetric(QStyle::PM_TreeViewIndentation, nullptr, list);
+		Click(list->viewport(), QPoint(r.left() + Index(name).data(GUI_TableModel::IndentRole).toInt() * step + step / 2, r.center().y()));
+	}
+	Qt::DockWidgetArea	Side(void) const	{ return static_cast<QMainWindow *>(dock->parentWidget())->dockWidgetArea(dock); }
+	void		Place(const QString& where) const
+	{
+		if (where == "right")		static_cast<QMainWindow *>(dock->parentWidget())->addDockWidget(Qt::RightDockWidgetArea, dock);
+		if (where == "bottom")		static_cast<QMainWindow *>(dock->parentWidget())->addDockWidget(Qt::BottomDockWidgetArea, dock);
+		if (where == "closed")		dock->close();
+		if (where == "floating")	dock->setFloating(true);
+	}
+};
+
 template<class T> static T *	FindEditor(const Doc& doc)		// an open one, in the pane that covers the whole window
 {
 	for (int n = 0; n < doc.w->CountChildren(); ++n)
@@ -1698,7 +1840,7 @@ class RunningWEDTests : public QObject {
 		XWinQtImpl * im = ImplOf(doc.w);
 		if (!im->isActiveWindow()) { im->raise(); im->activateWindow(); }
 		QVERIFY(QTest::qWaitForWindowActive(im->windowHandle()));
-		QTRY_VERIFY(im->ready && im->sent_active);
+		QTRY_VERIFY(im->ready && (im->sent_active || (im->activateWindow(), false)));		// a floating panel can become active after it
 		QTest::qWait(50);						// the first frame
 	}
 
@@ -1948,6 +2090,7 @@ private Q_SLOTS:
 			if (im->owner == mStart || dynamic_cast<WED_DocumentWindow *>(im->owner)) keep.push_back(im);
 		CloseExtraWindows(keep);
 		CloseAll();
+		GUI_SetPrefString("qt", "document_panels", "");
 		QTest::qWait(50);
 	}
 
@@ -2888,6 +3031,507 @@ private Q_SLOTS:
 		form->AsyncDestroy();
 	}
 
+	void libraryPicksTool()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Library lib(doc);
+		QVERIFY(lib.IsThere());
+		QCOMPARE(lib.packs->currentText(), QString("Laminar Library"));
+		QCOMPARE(lib.Rows(), QStringList({ "Local", "Library" }));
+		lib.Toggle("Library");
+		QCOMPARE(lib.Rows(), QStringList({ "Local", "Library" }));		// TestLib isn't Laminar's
+		lib.packs->setCurrentText("All Libraries");
+		lib.Toggle("Library");
+		lib.Toggle("test");
+		lib.Toggle("a");
+		QCOMPARE(lib.Rows(), QStringList({ "Local", "Library", "test", "a", "one.obj", "two.obj", "b" }));
+
+		WED_MapPane * pane = doc.w->GetMapPane();
+		const string before = doc.Content();
+		const int dirty = doc.d->GetArchive()->IsDirty();
+		QVERIFY(string(pane->GetNthTool(pane->GetCurrentTool())->GetToolName()) != "Objects");
+		lib.Pick("one.obj");
+		QVERIFY(lib.IsSelected("one.obj") && !lib.IsSelected("a"));
+		WED_MapToolNew * tool = pane->GetNthTool(pane->GetCurrentTool());
+		QCOMPARE(string(tool->GetToolName()), string("Objects"));
+		PropertyVal_t v;
+		tool->GetNthProperty(tool->FindProperty("Object"), v);
+		QCOMPARE(v.string_val, string("test/a/one.obj"));
+		QVERIFY(doc.Content() == before);
+		QCOMPARE(doc.d->GetArchive()->IsDirty(), dirty);
+
+		// The next letter is for the map
+		doc.Type("v");
+		QCOMPARE(string(pane->GetNthTool(pane->GetCurrentTool())->GetToolName()), string("Vertex"));
+	}
+
+	void libraryFilter()
+	{
+		Doc doc = NewDoc();
+		Library lib(doc);
+		QVERIFY(lib.IsThere());
+		lib.packs->setCurrentText("All Libraries");
+		Library::Click(lib.field, lib.field->rect().center());
+		QTRY_VERIFY(lib.field->hasFocus());
+		doc.Type("three");
+		QCOMPARE(lib.field->text(), QString("three"));
+		QCOMPARE(lib.Rows(), QStringList({ "Library", "test", "b", "three.fac" }));		// as in the old list
+		lib.packs->setCurrentText("Laminar Library");
+		QCOMPARE(lib.Rows(), QStringList());
+		lib.packs->setCurrentText("TestLib");
+		QCOMPARE(lib.Rows().size(), 4);
+		for (int n = 0; n < 5; ++n) doc.Key(Qt::Key_Backspace);
+		QCOMPARE(lib.Rows(), QStringList({ "Local", "Library" }));
+	}
+
+	void libraryShowsTips()
+	{
+		Doc doc = NewDoc();
+		Library lib(doc);
+		QVERIFY(lib.IsThere());
+		lib.packs->setCurrentText("All Libraries");
+		lib.field->setText("one");
+		auto tip = [&](const char * name)
+		{
+			const QPoint p = lib.Cell(name).center();
+			QHelpEvent e(QEvent::ToolTip, p, lib.list->viewport()->mapToGlobal(p));
+			QCoreApplication::sendEvent(lib.list->viewport(), &e);
+		};
+		tip("one.obj");
+		QTRY_VERIFY(QToolTip::isVisible());
+		QCOMPARE(QToolTip::text().replace('\\', '/'), QString("TestLib/one.obj"));
+		tip("a");
+		QTRY_VERIFY(!QToolTip::isVisible());
+	}
+
+	void previewClickMarksRow()
+	{
+		Doc doc = NewDoc();
+		Library lib(doc);
+		QVERIFY(lib.IsThere());
+		lib.packs->setCurrentText("All Libraries");
+		lib.Toggle("Library");
+		lib.Toggle("test");
+		lib.Toggle("a");
+		lib.Pick("a");
+		WED_LibraryPreviewPane * preview = FindPane<WED_LibraryPreviewPane>(doc.w);
+		QVERIFY(preview);
+		int b[4];
+		preview->GetBounds(b);
+		QCOMPARE(b[2] - b[0], 200);
+		bool told = false;
+		auto listening = connect(lib.list->model(), &QAbstractItemModel::dataChanged, [&] { told |= lib.IsSelected("one.obj"); });
+		auto picture = [&](const char * name) { return lib.list->viewport()->grab(lib.Cell(name)).toImage(); };
+		const QImage one = picture("one.obj"), two = picture("two.obj");
+		QTest::qWait(50);
+		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At((b[0] + b[2]) / 2, b[1] + (b[3] - b[1]) * 3 / 4));		// the upper one
+		QVERIFY(told);
+		QVERIFY(lib.IsSelected("one.obj"));
+		QVERIFY(picture("one.obj") != one);
+		QVERIFY(picture("two.obj") == two);
+		disconnect(listening);
+	}
+
+	// Wherever in the panel: a name is saved in one step, a line choice is cancelled
+	void clickInLibraryEndsEdit_data()
+	{
+		QTest::addColumn<QString>("where");
+		for (const char * w : { "row", "below the rows", "scroll bar", "search", "libraries", "margin", "title" })
+			QTest::newRow(w) << w;
+	}
+	void clickInLibraryEndsEdit()
+	{
+		QFETCH(QString, where);
+		Doc doc = NewDoc();
+		FILL(doc);
+		Library lib(doc);
+		QVERIFY(lib.IsThere());
+		if (where == "scroll bar")
+		{
+			lib.packs->setCurrentText("All Libraries");
+			lib.dock->setFixedHeight(180);					// so that it needs one
+			lib.field->setText(".");
+			lib.field->window()->repaint();
+			QTRY_VERIFY(lib.list->verticalScrollBar()->isVisible());
+		}
+		auto click = [&]
+		{
+			QWidget * box = lib.dock->widget();
+			if (where == "row")						lib.Pick("Library");
+			else if (where == "below the rows")		Library::Click(lib.list->viewport(), lib.list->viewport()->rect().center());
+			else if (where == "scroll bar")			Library::Click(lib.list->verticalScrollBar(), lib.list->verticalScrollBar()->rect().center());
+			else if (where == "search")				Library::Click(lib.field, lib.field->rect().center());
+			else if (where == "libraries")
+			{
+				KeepPopup keep;
+				Library::Click(lib.packs, lib.packs->rect().center());
+				keep.Stop();
+				lib.packs->hidePopup();
+			}
+			else if (where == "margin")				Library::Click(box, QPoint(1, 1));
+			else									Library::Click(lib.dock, QPoint(lib.dock->width() / 3, box->y() / 2));
+		};
+		if (where == "margin") QVERIFY(!lib.dock->widget()->childAt(1, 1));
+
+		doc.Select("Taxi");
+		QTest::qWait(50);
+		string before = doc.Content();
+		EditName(doc, "Taxi");
+		doc.Type("X");
+		QVERIFY(doc.Content() == before);
+		click();
+		QVERIFY(doc.Find("X") && !doc.Find("Taxi"));
+		doc.d->GetUndoMgr()->Undo();
+		QVERIFY(doc.Content() == before);
+
+		WED_Thing * node = doc.Find("Taxi")->GetNthChild(0)->GetNthChild(0);
+		node->StartOperation("Select");
+		WED_GetSelect(doc.d)->Clear();
+		WED_GetSelect(doc.d)->Select(node);
+		node->CommitOperation();
+		QTest::qWait(50);
+		before = doc.Content();
+		QPoint cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_LineEnumSet; });
+		QVERIFY(!cell.isNull());
+		Click(doc, cell);
+		QVERIFY(FindEditor<WED_Line_Selector>(doc));
+		doc.Key(Qt::Key_Down);
+		click();
+		QVERIFY(!FindEditor<WED_Line_Selector>(doc));
+		QVERIFY(doc.Content() == before);
+	}
+
+	void libraryKeepsKeysFromScenery()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Library lib(doc);
+		QVERIFY(lib.IsThere());
+		doc.Select("Hangar");
+		doc.w->MenuPicked(gui_Clear);						// so that an undo would show
+		doc.Select("Taxi");
+		WED_MapPane * pane = doc.w->GetMapPane();
+		doc.Type("m");
+		const int tool = pane->GetCurrentTool();
+		QCOMPARE(string(pane->GetNthTool(tool)->GetToolName()), string("Marquee"));
+		const string before = doc.Content();
+		Library::Click(lib.field, lib.field->rect().center());
+		doc.Type("ov");
+		doc.Key(Qt::Key_Delete);
+		doc.Key(Qt::Key_Z, Qt::ControlModifier);
+		doc.Key(Qt::Key_Z, Qt::ControlModifier);
+		QVERIFY(doc.Content() == before);
+		QCOMPARE(pane->GetCurrentTool(), tool);
+
+		// While the list of libraries is open, nothing gets to the document
+		KeepPopup keep;
+		Library::Click(lib.packs, lib.packs->rect().center());
+		QTRY_VERIFY(QApplication::activePopupWidget());
+		QWidget * popup = QApplication::activePopupWidget();
+		QTest::keyClick(popup->windowHandle(), Qt::Key_Z, Qt::ControlModifier);
+		QTest::keyClick(popup->windowHandle(), Qt::Key_V);
+		QTest::keyClick(popup->windowHandle(), Qt::Key_Delete);
+		QVERIFY(doc.Content() == before);
+		QCOMPARE(pane->GetCurrentTool(), tool);
+		keep.Stop();
+		QTest::keyClick(popup->windowHandle(), Qt::Key_Home);
+		QTest::keyClick(popup->windowHandle(), Qt::Key_Down);
+		QTest::keyClick(popup->windowHandle(), Qt::Key_Down);
+		QTest::keyClick(popup->windowHandle(), Qt::Key_Return);
+		QTRY_VERIFY(!QApplication::activePopupWidget());
+		QCOMPARE(lib.packs->currentText(), QString("All Libraries"));
+
+		// After it, they do: the box doesn't keep the focus, or a letter would choose another library
+		QTest::qWait(QApplication::keyboardInputInterval() + 100);			// else Qt adds the letter to those typed in the popup
+		doc.Type("t");
+		QCOMPARE(lib.packs->currentText(), QString("All Libraries"));
+		doc.Type("v");
+		QCOMPARE(string(pane->GetNthTool(pane->GetCurrentTool())->GetToolName()), string("Vertex"));
+		doc.Key(Qt::Key_Delete);
+		QVERIFY(!doc.Find("Taxi"));
+	}
+
+	void floatingLibraryPassesKeys()				// it can become active just after a document has opened
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Library(doc).Place("floating");
+		CloseAll();
+		doc = NewDoc();
+		FILL(doc);
+		doc.Select("Taxi");
+		Library lib(doc);
+		QVERIFY(lib.dock->isFloating());
+		lib.dock->activateWindow();
+		QVERIFY(QTest::qWaitForWindowActive(lib.dock));
+		WED_MapPane * pane = doc.w->GetMapPane();
+		QTest::keyClick(lib.dock->windowHandle(), Qt::Key_M);
+		QCOMPARE(string(pane->GetNthTool(pane->GetCurrentTool())->GetToolName()), string("Marquee"));
+		QTest::keyClick(lib.dock->windowHandle(), Qt::Key_Delete);
+		QVERIFY(!doc.Find("Taxi"));
+		QTest::keyClick(lib.dock->windowHandle(), Qt::Key_Z, Qt::ControlModifier);
+		QVERIFY(doc.Find("Taxi"));
+	}
+
+	void closeWithPanelFocused_data()
+	{
+		QTest::addColumn<QString>("focus");
+		QTest::addColumn<QString>("place");
+		QTest::addColumn<QString>("how");
+		QTest::newRow("search, close box") << "search" << "left" << "box";
+		QTest::newRow("search, shortcut") << "search" << "left" << "shortcut";
+		QTest::newRow("list, shortcut") << "list" << "left" << "shortcut";
+		QTest::newRow("libraries, shortcut") << "libraries" << "left" << "shortcut";
+		QTest::newRow("list, mouse button down") << "list" << "left" << "pressed";
+		QTest::newRow("floating, search") << "search" << "floating" << "document";
+		QTest::newRow("floating, list, mouse button down") << "list" << "floating" << "pressed";
+		QTest::newRow("closed") << "none" << "closed" << "box";
+	}
+	void closeWithPanelFocused()
+	{
+		QFETCH(QString, focus);
+		QFETCH(QString, place);
+		QFETCH(QString, how);
+		Doc other = NewDoc(), doc = NewDoc();
+		Library lib(doc);
+		QVERIFY(lib.IsThere());
+		lib.packs->setCurrentText("All Libraries");
+		lib.Toggle("Library");
+		lib.Place(place);
+		if (place == "floating")
+		{
+			QVERIFY(QTest::qWaitForWindowExposed(lib.dock->windowHandle()));
+			lib.dock->activateWindow();
+			QVERIFY(QTest::qWaitForWindowActive(lib.dock));
+		}
+		QWidget * w = focus == "search" ? (QWidget *) lib.field : focus == "list" ? (QWidget *) lib.list : focus == "libraries" ? lib.packs : nullptr;
+		if (w)
+		{
+			w->setFocus(Qt::TabFocusReason);
+			QTRY_VERIFY(w->hasFocus());
+		}
+		if (how == "pressed") QTest::mousePress(lib.list->viewport(), Qt::LeftButton, Qt::NoModifier, lib.Cell("Library").center());
+		QPointer<QWidget> dock(lib.dock);
+		if (how == "box")				CloseBox(doc.w);
+		else if (how == "shortcut")		doc.Key(Qt::Key_W, Qt::ControlModifier);
+		else							doc.d->TryClose();
+		QTRY_VERIFY(!doc.IsOpen());
+		QTRY_VERIFY(!dock);
+		gPackageMgr->Rescan(true);							// msg_LibraryChanged
+		QTest::qWait(50);
+
+		// The other document has its own list
+		QVERIFY(other.IsOpen());
+		Front(other);
+		Library left(other);
+		left.packs->setCurrentText("All Libraries");
+		left.Toggle("Library");
+		QCOMPARE(left.Rows(), QStringList({ "Local", "Library", "test" }));
+	}
+
+	void libraryFollowsPackages_data()
+	{
+		QTest::addColumn<QString>("place");
+		QTest::newRow("shown") << "left";
+		QTest::newRow("closed") << "closed";
+	}
+	void libraryFollowsPackages()							// their numbers change with every new one
+	{
+		QFETCH(QString, place);
+		Doc doc = NewDoc();
+		Library lib(doc);
+		QVERIFY(lib.IsThere());
+		lib.Place(place);
+		lib.packs->setCurrentText("TestLib");
+		lib.field->setText("obj");
+		const QStringList rows({ "Library", "test", "a", "one.obj", "two.obj" });
+		QCOMPARE(lib.Rows(), rows);
+		QDir dir(QString::fromStdString(gPackageMgr->ComputePath("TestLib", "")));
+		QVERIFY(dir.cdUp());
+		QVERIFY(dir.mkpath("AAA") && QFile::copy(dir.filePath("TestLib/library.txt"), dir.filePath("AAA/library.txt")));
+		gPackageMgr->Rescan(true);
+		QVERIFY(lib.packs->findText("AAA") >= 0);
+		QCOMPARE(lib.packs->currentText(), QString("TestLib"));
+		QCOMPARE(lib.Rows(), rows);
+		lib.packs->setCurrentText("AAA");
+		QVERIFY(QDir(dir.filePath("AAA")).removeRecursively());
+		gPackageMgr->Rescan(true);
+		QCOMPARE(lib.packs->findText("AAA"), -1);
+		QCOMPARE(lib.packs->currentText(), QString("Laminar Library"));
+		QCOMPARE(lib.Rows(), QStringList());
+		QCOMPARE(lib.field->text(), QString("obj"));
+	}
+
+	void libraryLayoutIsPerUser()
+	{
+		Doc doc = NewDoc();
+		Library first(doc);
+		QVERIFY(first.IsThere());
+		QCOMPARE(first.Side(), Qt::LeftDockWidgetArea);
+		first.Place("right");
+		CloseAll();
+		const string layout = GUI_GetPrefString("qt", "document_panels", "");
+		QVERIFY(!layout.empty());
+
+		// The file of the prefs. The end of a layout can have any of these.
+		QTemporaryDir scratch;
+		const string file = scratch.filePath("test.prefs").toStdString();
+		GUI_SetPrefString("qt", "test", "a+b/c==");
+		GUI_Prefs_SetFileOverride(file.c_str());
+		GUI_Prefs_Write("WED");
+		GUI_SetPrefString("qt", "document_panels", "");
+		GUI_SetPrefString("qt", "test", "");
+		GUI_Prefs_Read("WED");
+		QCOMPARE(string(GUI_GetPrefString("qt", "document_panels", "")), layout);
+		QCOMPARE(string(GUI_GetPrefString("qt", "test", "")), string("a+b/c=="));
+		GUI_Prefs_SetFileOverride(sPrefsFile.c_str());
+
+		doc = NewDoc();
+		Library second(doc);
+		QCOMPARE(second.Side(), Qt::RightDockWidgetArea);
+		QVERIFY(second.dock->isVisible());
+		doc.w->DispatchHandleCommand(wed_RestorePanes);
+		QCOMPARE(second.Side(), Qt::LeftDockWidgetArea);
+
+		// The position of the property panes stays with the panel closed or floating, and restoring brings everything back
+		GUI_Splitter * split = FindPane<GUI_Splitter>(doc.w);
+		auto right_side = [&] { return ImplOf(doc.w)->size[0] - split->GetSplitPoint(); };
+		const int restored = right_side(), left = second.dock->width();
+		int client[2];
+		doc.w->GetClientSize(client, client + 1);
+		QVERIFY(abs(restored - client[0] / 3) <= 1);
+		for (const char * where : { "closed", "floating", "right" })
+		{
+			second.Place(where);
+			QTRY_VERIFY(abs(right_side() - restored) <= 1);
+			doc.w->DispatchHandleCommand(wed_RestorePanes);
+			QVERIFY(second.dock->isVisible() && !second.dock->isFloating());
+			QCOMPARE(second.Side(), Qt::LeftDockWidgetArea);
+			QCOMPARE(second.dock->width(), left);
+			QCOMPARE(right_side(), restored);
+		}
+
+		// One that can't be read
+		CloseAll();
+		GUI_SetPrefString("qt", "document_panels", "no layout");
+		doc = NewDoc();
+		Library third(doc);
+		QCOMPARE(third.Side(), Qt::LeftDockWidgetArea);
+		QVERIFY(third.dock->isVisible());
+	}
+
+	void libraryLayoutOfLargerWindow()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		const string file = doc.File();
+		doc.d->Save();
+		CloseAll();
+		SetPrefs(file, { { "window/width", "1500" }, { "window/height", "800" }, { "window/main_split", "300" }, { "window/main_split2", "1000" } });
+		Open(doc);
+		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+		Library wide(doc);
+		QVERIFY(wide.IsThere());
+		ImplOf(doc.w)->resizeDocks({ wide.dock }, { 900 }, Qt::Horizontal);
+		QTRY_COMPARE(wide.dock->width(), 900);
+		CloseAll();
+		Open(doc);
+		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+		QTRY_COMPARE(Library(doc).dock->width(), 900);		// though a window starts smaller
+		CloseAll();
+		SetPrefs(file, { { "window/width", "700" }, { "window/height", "400" }, { "window/main_split", "150" }, { "window/main_split2", "450" },
+						 { "window/x_loc", "100" }, { "window/y_loc", APL ? "600" : "100" } });
+		Open(doc);
+		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+		QTest::qWait(300);
+		int client[2], b[4];
+		doc.w->GetClientSize(client, client + 1);
+		QCOMPARE(client[0], 700);
+		doc.w->GetMapPane()->GetBounds(b);
+		QVERIFY2(b[2] - b[0] >= 100, qPrintable(QString("the map is %1 wide").arg(b[2] - b[0])));
+	}
+
+	void oldWindowPrefsStay_data()
+	{
+		QTest::addColumn<QString>("panel");
+		QTest::addColumn<QStringList>("stored");			// x, y, width, height, and the splitters
+		const QStringList usual({ "200", APL ? "700" : "150", "700", "400", "150", "450", "200", "133" }),
+			large({ "40", APL ? "700" : "30", "9000", "5000", "4000", "5000", "2500", "1666" }), wide({ "40", APL ? "900" : "30", "1300", "800", "260", "867", "400", "266" });
+		for (const char * p : { "left", "right", "bottom", "closed", "floating" })
+		{
+			QTest::addRow("%s", p) << p << usual;
+			QTest::addRow("%s, wide", p) << p << wide;
+			QTest::addRow("%s, larger than the screen", p) << p << large;
+		}
+	}
+	void oldWindowPrefsStay()
+	{
+		QFETCH(QString, panel);
+		QFETCH(QStringList, stored);
+		const char * keys[] = { "window/x_loc", "window/y_loc", "window/width", "window/height",
+								"window/main_split", "window/main_split2", "window/prop_split", "window/prev_split" };
+		Doc doc = NewDoc();
+		FILL(doc);
+		QVERIFY(Library(doc).IsThere());
+		const string file = doc.File();
+		Library(doc).Place(panel);
+		doc.d->Save();
+		CloseAll();
+		map<string, string> prefs;
+		for (int n = 0; n < 8; ++n) prefs[keys[n]] = stored[n].toStdString();
+		SetPrefs(file, prefs);
+		auto saved = [&]
+		{
+			doc.d->Save();
+			QStringList now;
+			string xml = ReadFile(file);
+			for (const char * k : keys) now << QString::fromStdString(Attribute(xml, k));
+			return now;
+		};
+		Open(doc);
+		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+		Library lib(doc);
+		QCOMPARE(lib.dock->isVisible(), panel != "closed");
+		QCOMPARE(lib.dock->isFloating(), panel == "floating");
+		QCOMPARE(saved(), stored);							// at once
+		QTest::qWait(300);									// a late answer of the system
+		QCOMPARE(saved(), stored);
+
+		// The panel moves the splitters, but not for the file
+		QTest::qWait(1200);									// earlier the window still opens
+		GUI_Splitter * split = FindPane<GUI_Splitter>(doc.w);
+		doc.w->ShowAllPanels();
+		const int before = split->GetSplitPoint();
+		for (const char * where : { "closed", "back", "floating", "back", "right", "bottom", "back" })
+		{
+			if (!strcmp(where, "back"))	doc.w->ShowAllPanels();
+			else						lib.Place(where);
+			QTest::qWait(30);
+			QCOMPARE(saved(), stored);
+		}
+		QCOMPARE(split->GetSplitPoint(), before);
+		if (stored[2] != "1300") return;
+
+		// The same once the user has resized the window: the property panes keep their width
+		ImplOf(doc.w)->resize(1200, ImplOf(doc.w)->height() - 40);
+		QTRY_COMPARE(ImplOf(doc.w)->width(), 1200);
+		QTest::qWait(300);
+		const int right = ImplOf(doc.w)->size[0] - split->GetSplitPoint();
+		for (int n = 0; n < 2; ++n)
+			for (const char * where : { "closed", "back", "floating", "back", "right", "back" })
+			{
+				if (!strcmp(where, "back"))	doc.w->ShowAllPanels();
+				else						lib.Place(where);
+				QTRY_COMPARE(ImplOf(doc.w)->size[0] - split->GetSplitPoint(), right);
+				QStringList now = saved();
+				QCOMPARE(now[2], QString("1200"));
+				QCOMPARE(now[5].toInt(), 1200 - right);
+				QCOMPARE(now[4], stored[4]);
+				QCOMPARE(now[7], stored[7]);
+			}
+	}
+
 	void offscreenPositionIsReachable()
 	{
 		Doc doc = NewDoc();
@@ -2961,7 +3605,7 @@ private Q_SLOTS:
 		QFETCH(QStringList, place);
 		const char * keys[] = { "window/x_loc", "window/y_loc", "window/width", "window/height",
 								"window/main_split", "window/main_split2", "window/prop_split", "window/prev_split" };
-		// The library 150 wide, the hierarchy and the properties 250
+		// The hierarchy and the properties 250 wide. The first and the last splitter are those of older versions.
 		int w = place[2].toInt(), h = place[3].toInt();
 		if (place.size() == 4)
 			place << "150" << QString::number(w - 250) << QString::number(h / 2) << QString::number(h / 3);
@@ -2970,6 +3614,7 @@ private Q_SLOTS:
 		string file = doc.File();
 		doc.d->Save();
 		CloseAll();
+		GUI_SetPrefString("qt", "document_panels", "");		// this window can have the size of the last test, with a narrower panel
 		map<string, string> prefs;
 		for (int n = 0; n < 8; ++n) prefs[keys[n]] = place[n].toStdString();
 		SetPrefs(file, prefs);
@@ -3052,7 +3697,9 @@ private Q_SLOTS:
 		doc.d->Save();
 		QStringList dragged = stored();
 		int moved = place[5].toInt() - dragged[5].toInt();
-		double scale = place[4] == "4000" ? (double) w / ImplOf(doc.w)->size[0] : 1;
+		double scale = 1;							// if there isn't enough room beside the library, all is shown smaller
+		if (place[4] == "4000")	scale = (double) w / (ImplOf(doc.w)->size[0] - 200);
+		else if (w == 700)		scale = (w - place[5].toInt()) / 200.0;
 		QVERIFY2(fabs(moved - 60 * scale) <= 1 + scale, qPrintable(QString("moved by %1").arg(moved)));		// rounded at scale 1.5
 		dragged[5] = place[5];
 		QCOMPARE(dragged, place);
@@ -3062,8 +3709,10 @@ private Q_SLOTS:
 		doc.Select("Taxi");
 		doc.d->Save();
 		QStringList now = stored();
-		QCOMPARE(now[2].toInt(), ImplOf(doc.w)->size[0]);
-		QCOMPARE(now[3].toInt(), ImplOf(doc.w)->size[1]);
+		int client[2];
+		doc.w->GetClientSize(client, client + 1);
+		QCOMPARE(now[2].toInt(), client[0]);
+		QCOMPARE(now[3].toInt(), client[1]);
 		QVERIFY(now[2] != place[2] && now[3] != place[3]);
 		if (!doc.w->HasKnownPosition()) return;
 		ImplOf(doc.w)->move(130, 120);
@@ -3094,8 +3743,10 @@ private Q_SLOTS:
 		doc.Select("Taxi");
 		doc.d->Save();
 		string xml = ReadFile(file);
-		QCOMPARE(atoi(Attribute(xml, "window/width").c_str()), ImplOf(doc.w)->size[0]);
-		QCOMPARE(atoi(Attribute(xml, "window/height").c_str()), ImplOf(doc.w)->size[1]);
+		int client[2];
+		doc.w->GetClientSize(client, client + 1);
+		QCOMPARE(atoi(Attribute(xml, "window/width").c_str()), client[0]);
+		QCOMPARE(atoi(Attribute(xml, "window/height").c_str()), client[1]);
 	}
 
 	void missingPositionIsStoredAsShown()		// not as another document left it
@@ -3251,6 +3902,21 @@ static void	RunInWED(void)
 	t->start(20);
 }
 
+static void	WriteTestLibrary(const QDir& dir)
+{
+	const pair<const char *, const char *> files[] = {
+		{ "library.txt",	"A\n800\nLIBRARY\n\nEXPORT test/a/one.obj one.obj\nEXPORT test/a/two.obj two.obj\nEXPORT test/b/three.fac three.fac\n" },
+		{ "one.obj",		"A\n800\nOBJ\n\nPOINT_COUNTS 3 0 0 3\nVT 0 0 0 0 0 1 0 0\nVT 9 0 0 0 0 1 1 0\nVT 0 9 0 0 0 1 0 1\nIDX 0\nIDX 1\nIDX 2\nTRIS 0 3\n" },
+		{ "two.obj",		"A\n800\nOBJ\n\nPOINT_COUNTS 3 0 0 3\nVT 0 0 0 0 0 1 0 0\nVT 5 0 0 0 0 1 1 0\nVT 0 9 0 0 0 1 0 1\nIDX 0\nIDX 1\nIDX 2\nTRIS 0 3\n" },
+		{ "three.fac",		"A\n800\nFACADE\n\nWALL 0 10000\nSCALE 10 10\nBOTTOM 0 0.5\nTOP 0.5 1\nLEFT 0 0.5\nRIGHT 0.5 1\n" } };
+	dir.mkpath("xp/Custom Scenery/TestLib");
+	for (auto& f : files)
+	{
+		QFile file(dir.filePath(QString("xp/Custom Scenery/TestLib/") + f.first));
+		if (file.open(QIODevice::WriteOnly)) file.write(f.second);
+	}
+}
+
 static int	RunWED(int argc, char ** argv)
 {
 	for (int n = 0; n < argc; ++n)
@@ -3259,6 +3925,7 @@ static int	RunWED(int argc, char ** argv)
 	QDir dir(scratch.path());
 	dir.mkpath("xp/Custom Scenery");
 	dir.mkpath("xp/Resources/default scenery");
+	WriteTestLibrary(dir);
 	dir.mkpath("cache");
 	qputenv("XDG_CACHE_HOME", dir.filePath("cache").toUtf8());
 	qputenv("LC_ALL", "de_DE.UTF-8");
@@ -3275,6 +3942,7 @@ static int	RunWED(int argc, char ** argv)
 	QByteArray prefs = "--prefs=" + dir.filePath("wed.prefs").toLocal8Bit(), xp = "--xsystem=" + dir.filePath("xp").toLocal8Bit();
 	char * args[] = { argv[0], prefs.data(), xp.data(), nullptr };
 	int count = 3;
+	sPrefsFile = dir.filePath("wed.prefs").toStdString();
 	int result = WED_Main(count, args);
 	bool ok = result == 0 && QFile::exists(dir.filePath("wed.prefs"));
 	if (!ok) fprintf(stderr, "FAIL!  : WED returned %d, prefs file %s\n", result, QFile::exists(dir.filePath("wed.prefs")) ? "written" : "missing");

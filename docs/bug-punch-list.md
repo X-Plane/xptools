@@ -538,13 +538,13 @@ later starts with an empty cache folder were fine. **Likely cause:** `WED_FileCa
 Likely fix direction: don't count "exists already" as an error.
 See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#two-weds-that-make-the-cache-folder-at-the-same-time).
 
-### Library filter bar and list start on different packs
-`WED_LibraryFilterBar` starts on `pack_Default` ("Laminar Library"); `WED_LibraryListAdapter`
-starts on `pack_Library`.
+### Library list: a tip says "seaonally"
+`WED_LibraryListAdapter::GetTip` (`src/WEDLibrary/WED_LibraryListAdapter.cpp`): "Varies seaonally" for "seasonally", in the tip of the
+icons in the second column. All platforms. Only the text is wrong.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md).
 
 ### Library list: the Left key opens a closed folder
-`WED_LibraryListAdapter::SelectDisclose` (`src/WEDLibrary/WED_LibraryListAdapter.cpp:248`) ignores `open_it` and always sets `isOpen = 1`.
+`WED_LibraryListAdapter::SelectDisclose` (`src/WEDLibrary/WED_LibraryListAdapter.cpp:293`) ignores `open_it` and always sets `isOpen = 1`.
 The Left key calls it with 0 (`GUI_TextTable::HandleKeyPress`, and `GUI_TableView::Arrow` in the Qt table), so with a folder selected it opens
 the folder, or leaves it open, and never closes it. A click on the triangle does close it (`ToggleDisclose`), but not with Alt or Ctrl in
 `GUI_TextTable`, which also goes through `SelectDisclose`. From source, 2026-12-24; not reproduced. All platforms.
@@ -639,6 +639,8 @@ The debug runtime reports "can't dereference value-initialized vector iterator".
 - `DSFLib.cpp:640` (`src/DSF`), in DSFTool when it reads the exported DSF: `planarData32.back().begin()` of an empty 32-bit pool.
 
 From source, not seen: `WED_PropFileText::ReadFrom` (`WED_PropertyHelper.cpp:635`) has the same code. Release builds don't check this, and the same steps run through there.
+But clang concludes from this code that the vector isn't empty: optimised (clang 23, Linux, AddressSanitizer, 2026-12-24), undo of an object with
+an empty text property writes one byte into a block of size 0.
 Fix: `buf.data()`.
 Priority not set; filed low.
 See [wed-object-model.md](knowledge/wed-object-model.md).

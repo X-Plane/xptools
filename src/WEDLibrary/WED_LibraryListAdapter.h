@@ -37,14 +37,13 @@ class	WED_LibraryPreviewPane;
 
 class WED_LibraryListAdapter : public GUI_TextTableProvider, public GUI_SimpleTableGeometry, public GUI_TextTableHeaderProvider, public GUI_Broadcaster, public GUI_Listener {
 
-friend class WED_LibraryTextTable;
-
 public:
 					 WED_LibraryListAdapter(WED_LibraryMgr * who);
 	virtual			~WED_LibraryListAdapter();
 
 			void	SetMap(WED_MapPane * amap, WED_LibraryPreviewPane * apreview);
 			void	SetFilter(const string& filter, int int_val);
+			bool	GetTip(int cell_x, int cell_y, string& tip);		// false if there is none
 
 	// GUI_TextTableProvider
 	virtual void	GetCellContent(

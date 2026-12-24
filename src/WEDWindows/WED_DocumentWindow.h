@@ -34,6 +34,7 @@ class	WED_TCEPane;
 class	WED_Document;
 class	WED_PropertyPane;
 class	WED_PropertyTable;
+class	WED_LibraryPanel;
 class	GUI_Splitter;
 
 class	WED_DocumentWindow : public GUI_Window, public GUI_Listener {
@@ -55,18 +56,25 @@ public:
 							intptr_t				inParam);
 
 	virtual	bool	Closed(void);
+	virtual	void	GLReshaped(int inWidth, int inHeight);
 
 	WED_MapPane *	GetMapPane(void) { return mMapPane; }
 
 private:
 
 	void			PlaceSplitters(void);
+	void			PlaceRight(int width, int window_width);
+	int				RightWidth(void);
+	void			KeepMovedSplitters(void);
 	virtual	void	SizePlaced(void) { PlaceSplitters(); }
 
 	int							mStoredSize[2] = { 0 };	// for which the splitters were stored
-	int							mStoredSplit[4];		// library, map, properties, library preview
-	int							mPlacedSplit[4];		// as shown, until the user moves them
-	double						mSplitScale[4];
+	int							mStoredSplit[4];		// library, map, properties, library preview: positions in the window with its panels
+	int							mClientSize[2] = { 0 };	// at the last GLReshaped
+	int							mPlacedRight;			// width of the properties and position of the one between them, as shown,
+	int							mPlacedProp;			// until the user moves them
+	double						mRightScale;
+	double						mPropScale;
 	WED_Document *				mDocument;
 	WED_MapPane *				mMapPane;
 	WED_MapPreviewPane *		mMapPreviewPane;
@@ -74,11 +82,10 @@ private:
 	WED_PropertyPane *			mPropPane;
 	WED_TCEPane *				mTCEPane;
 
-	GUI_Splitter *				mMainSplitter;
 	GUI_Splitter *				mMainSplitter2;
 	GUI_Splitter *				mPropSplitter;
-	GUI_Splitter *				mLibSplitter;
-	int							mAutoOpen;
+	WED_LibraryPanel *			mLibraryPanel;
+	int							mAutoOpen;				// minus the width of the property panes before, or 0
 };
 
 #endif

@@ -76,6 +76,51 @@ void	WED_LibraryListAdapter::SetFilter(const string& f, int int_val)
 	BroadcastMessage(GUI_TABLE_CONTENT_RESIZED,0);
 }
 
+bool	WED_LibraryListAdapter::GetTip(int cell_x, int cell_y, string& tip)
+{
+	RebuildCache();
+	if (cell_y >= mCache.size()) return false;
+
+	if (cell_x == 0)
+	{
+		auto path = GetNthCacheIndex(cell_y, true);
+		if (mLibrary->GetResourceType(path) >= res_Object)
+		{
+			if (mLibrary->IsResourceLocal(path))
+				tip = path;
+			else
+			{
+				tip = mLibrary->GetResourcePath(path);
+				int i = tip.rfind("default scenery");
+				if (i > 0)
+					i += sizeof("default scenery");
+				else
+					i = tip.rfind("Custom Scenery") + sizeof("Custom Scenery");
+				tip.erase(0, i);
+			}
+			return true;
+		}
+	}
+	else
+	{
+		tip.clear();
+		if (mCache[cell_y].hasSeasons) tip = ",seaonally";
+		if (mCache[cell_y].hasRegions) tip += ",regionally";
+		if (mCache[cell_y].variants)   tip += ",randomly";
+		if (tip.length() > 0)
+		{
+			tip = string("Varies ") + tip.substr(1);
+		}
+		if (mCache[cell_y].customized)
+		{
+			if(!tip.empty()) tip += " + ";
+			tip += "Modified by custom library";
+		}
+		if (!tip.empty()) return true;
+	}
+	return false;
+}
+
 /********************************************************************************************************************************************
  * TABLE CALLBACKS
  ********************************************************************************************************************************************/
@@ -333,6 +378,7 @@ void	WED_LibraryListAdapter::ReceiveMessage(
 
 		SelectDisclose(1, 0);
 		SetSel(mLibraryStr+tmp, tmp);
+		BroadcastMessage(GUI_TABLE_CONTENT_CHANGED,0);
 		// figure out how to scroll the selected cell into the middle of the scrolled pane
 	}
 }

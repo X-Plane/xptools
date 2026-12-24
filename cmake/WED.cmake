@@ -268,8 +268,8 @@ set (WED_SOURCES
 	src/WEDLibrary/WED_LibraryListAdapter.h
 	src/WEDLibrary/WED_LibraryPreviewPane.cpp
 	src/WEDLibrary/WED_LibraryPreviewPane.h
-	src/WEDLibrary/WED_LibraryPane.cpp
-	src/WEDLibrary/WED_LibraryPane.h
+	src/WEDLibrary/WED_LibraryPanel.qt.cpp
+	src/WEDLibrary/WED_LibraryPanel.h
 	src/WEDMap/WED_Colors.cpp
 	src/WEDMap/WED_Colors.h
 	src/WEDMap/WED_CreateEdgeTool.cpp
@@ -375,8 +375,6 @@ set (WED_SOURCES
 	src/WEDWindows/WED_AboutBox.h
 	src/WEDWindows/WED_DocumentWindow.cpp
 	src/WEDWindows/WED_DocumentWindow.h
-	src/WEDWindows/WED_LibraryFilterBar.cpp
-	src/WEDWindows/WED_LibraryFilterBar.h
 	src/WEDWindows/WED_ConvertCommands.cpp
 	src/WEDWindows/WED_ConvertCommands.h
 	src/WEDWindows/WED_GroupCommands.cpp

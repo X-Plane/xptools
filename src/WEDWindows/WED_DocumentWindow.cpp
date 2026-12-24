@@ -30,7 +30,7 @@
 #include "WED_AptIE.h"
 #include "WED_MapPane.h"
 #include "WED_TCEPane.h"
-#include "WED_LibraryPane.h"
+#include "WED_LibraryPanel.h"
 #include "WED_LibraryPreviewPane.h"
 #include "WED_MapPreviewPane.h"
 #include "WED_MapPreviewWindow.h"
@@ -42,6 +42,7 @@
 #include "WED_ToolUtils.h"
 #include "GUI_Splitter.h"
 #include "GUI_Menus.h"
+#include "GUI_Prefs.h"
 #include "GUI_TabPane.h"
 
 #include "WED_ConvertCommands.h"
@@ -69,6 +70,9 @@
 #if WITHNWLINK
 #include "WED_Server.h"
 #endif
+
+#define PREVIEW_WIDTH 200
+#define MIN_RIGHT_WIDTH 200		// for the property panes: with less, the hierarchy shows no names
 
 #define ONE_BIG_GRADIENT 0   // define his if wanting a single gradient for map + both sidepanes
 
@@ -119,57 +123,34 @@ WED_DocumentWindow::WED_DocumentWindow(
 
 //	int		splitter_b[4];
 	//BEWARE! HORIZONTAL IS VERTICAL AND VERTICAL IS HORIZONTAL!
-	mMainSplitter  = new GUI_Splitter(gui_Split_Horizontal);
 	mMainSplitter2 = new GUI_Splitter(gui_Split_Horizontal);
-#if ONE_BIG_GRADIENT
-	mMainSplitter->SetImage ("gradient.png");
-#else
-	mMainSplitter->SetImage1("gradient.png");
-#endif
-	mMainSplitter->SetParent(packer);
-	mMainSplitter->Show();
-//	GUI_Pane::GetBounds(splitter_b);
-//	mMainSplitter->SetBounds(splitter_b);
-	mMainSplitter->SetSticky(1,1,1,1);
+	packer->SetBkgkndImage("gradient.png");
 
 	/****************************************************************************************************************************************************************
 	 * LIBRARY-SIDE
 	****************************************************************************************************************************************************************/
 
-	mLibSplitter = new GUI_Splitter(gui_Split_Vertical);
-#if ONE_BIG_GRADIENT == 0
-		mLibSplitter->SetImage1("gradient.png");
-		mLibSplitter->SetImage2("gradient.png");
-#endif
-	mLibSplitter->SetParent(mMainSplitter);
-	mLibSplitter->Show();
-	GUI_Pane::GetBounds(splitter_b);
-	mLibSplitter->SetBounds(splitter_b);
-	mLibSplitter->SetSticky(1,1,0,1);
-
 	WED_LibraryPreviewPane * libprev = new WED_LibraryPreviewPane(this, mDocument->GetResourceMgr(), WED_GetTexMgr(mDocument));
-	libprev->SetParent(mLibSplitter);
+	libprev->SetBounds(0, 0, PREVIEW_WIDTH, splitter_b[3]);
+	libprev->SetParent(packer);
 	libprev->Show();
-	libprev->SetSticky(1,1,1,0);
+	libprev->SetSticky(1,1,0,1);
 
-	WED_LibraryPane * lib = new WED_LibraryPane(this, inDocument->GetLibrary());
-	lib->SetParent(mLibSplitter);
-	lib->Show();
-	lib->SetSticky(1,1,1,1);
+	mLibraryPanel = new WED_LibraryPanel(this, this, inDocument->GetLibrary());
 
 	/****************************************************************************************************************************************************************
 	 * DA MAP
 	****************************************************************************************************************************************************************/
 
-	mMainSplitter2->SetParent(mMainSplitter);
+	mMainSplitter2->SetParent(packer);
 	mMainSplitter2->Show();
 	mMainSplitter2->SetSticky(1,1,1,1);
 
 
 	double	lb[4];
 	mDocument->GetBounds(lb);
-	mMapPane = new WED_MapPane(this, lb, inDocument,inDocument->GetArchive(),lib->GetAdapter());
-	lib->GetAdapter()->SetMap(mMapPane, libprev);
+	mMapPane = new WED_MapPane(this, lb, inDocument,inDocument->GetArchive(),mLibraryPanel->GetAdapter());
+	mLibraryPanel->GetAdapter()->SetMap(mMapPane, libprev);
 	mMapPane->SetParent(mMainSplitter2);
 	mMapPane->Show();
 	mMapPane->SetSticky(1,1,1,1);
@@ -179,7 +160,8 @@ WED_DocumentWindow::WED_DocumentWindow(
 	top_bar->Show();
 	packer->PackPane(top_bar, gui_Pack_Top);
 	top_bar->SetSticky(1,0,1,1);
-	packer->PackPane(mMainSplitter, gui_Pack_Center);
+	packer->PackPane(libprev, gui_Pack_Left);
+	packer->PackPane(mMainSplitter2, gui_Pack_Center);
 
 
 	/****************************************************************************************************************************************************************
@@ -266,7 +248,7 @@ WED_DocumentWindow::WED_DocumentWindow(
 
 	int xy[2];
 	int zw[2];
-	XWin::GetBounds(zw,zw+1);
+	XWin::GetClientSize(zw,zw+1);
 	XWin::GetWindowLoc(xy,xy+1);
 
 	LOG_MSG("I/Doc opening new scenery window, initial win xy %d %d wh %d %d\n", xy[0], xy[1], zw[0], zw[1]);
@@ -285,6 +267,8 @@ WED_DocumentWindow::WED_DocumentWindow(
 	// The window is only maximized once the event loop runs, so zw isn't its size yet. Without a saved size, leave it that way.
 	if (inDocument->ReadIntPref("window/width",0) > 0)
 		SetBoundsSafe(xy[0], xy[1], xy[0] + zw[0], xy[1] + zw[1]);
+	// Not earlier: Qt makes a panel narrower with the window, and it would be stored so. If the layout can't be read, the panel stays as it is.
+	XWin::SetPanelLayout(GUI_GetPrefString("qt","document_panels",""));
 	if (inDocument->ReadIntPref("window/x_loc", INT_MIN, IDocPrefs::pref_type_doc) == INT_MIN)
 		PositionWasNotStored();
 
@@ -336,34 +320,66 @@ WED_DocumentWindow::WED_DocumentWindow(
 
 WED_DocumentWindow::~WED_DocumentWindow()
 {
+	if (mImpl) GUI_SetPrefString("qt","document_panels",GetPanelLayout().c_str());		// null after XQt_Shutdown
+	delete mLibraryPanel;
 	delete mMapPreviewWindow;
 }
 
-// The window can be smaller than the one the splitters were stored for. The panes at the sides then keep their width, if that
-// leaves enough for the map.
+int		WED_DocumentWindow::RightWidth(void)
+{
+	int b[4];
+	GUI_Pane::GetBounds(b);
+	return b[2] - mMainSplitter2->GetSplitPoint();
+}
+
+// Shows the property panes with this width, which was meant for a window of window_width. They get less if the panels, the library
+// preview and they don't leave enough for the map: the same part of the room there as they had of the window.
+void	WED_DocumentWindow::PlaceRight(int width, int window_width)
+{
+	int b[4], zw[2];
+	GUI_Pane::GetBounds(b);
+	XWin::GetClientSize(zw,zw+1);
+	const int min_map = zw[0] < window_width ? 300 : 100;
+	const int room = max(0, b[2] - PREVIEW_WIDTH);
+	mRightScale = 1.0;
+	if (width > MIN_RIGHT_WIDTH && width + min_map > room)
+		mRightScale = min(1.0, max((double) room / window_width, (double) MIN_RIGHT_WIDTH / width));
+	mMainSplitter2->AlignContentsAt(b[2] - (int) lround(width * mRightScale));
+	mPlacedRight = RightWidth();
+}
+
+// The window can be smaller than the one the splitters were stored for, and panels take room from the panes.
 void	WED_DocumentWindow::PlaceSplitters(void)
 {
 	if (mStoredSize[0] <= 0 || mStoredSize[1] <= 0) return;		// still opening
-	const int min_map = 300;
-	int zw[2], split[4];
-	XWin::GetBounds(zw,zw+1);
-	const double scale_x = min(1.0, (double) zw[0] / mStoredSize[0]);
-	const double scale_y = min(1.0, (double) zw[1] / mStoredSize[1]);
-	const int sides = mStoredSplit[0] + mStoredSize[0] - mStoredSplit[1];
-	const bool keep_sides = sides + min_map <= zw[0];
+	PlaceRight(mStoredSize[0] - mStoredSplit[1], mStoredSize[0]);
+	int b[4];
+	GUI_Pane::GetBounds(b);
+	mPropScale = min(1.0, (double) b[3] / mStoredSize[1]);
+	mPropSplitter->AlignContentsAt((int) lround(mStoredSplit[2] * mPropScale));
+	mPlacedProp = mPropSplitter->GetSplitPoint();
+}
 
-	mSplitScale[0] = mSplitScale[1] = keep_sides ? 1.0 : scale_x;
-	mSplitScale[2] = mSplitScale[3] = scale_y;
-	for (int n = 0; n < 4; ++n)
-		split[n] = (int) lround(mStoredSplit[n] * mSplitScale[n]);
-	if (keep_sides && scale_x < 1.0)
-		split[1] -= mStoredSize[0] - zw[0];
+// Adds what the user has moved the splitters by to the stored positions
+void	WED_DocumentWindow::KeepMovedSplitters(void)
+{
+	const int right = RightWidth() - mPlacedRight, prop = mPropSplitter->GetSplitPoint() - mPlacedProp;
+	if (abs(right) > 1)	mStoredSplit[1] -= (int) lround(right / mRightScale);		// 1: the size of the window was rounded
+	if (abs(prop) > 1)	mStoredSplit[2] += (int) lround(prop / mPropScale);
+	mPlacedRight += right;
+	mPlacedProp += prop;
+}
 
-	GUI_Splitter * splitters[4] = { mMainSplitter, mMainSplitter2, mPropSplitter, mLibSplitter };
-	for (int n = 0; n < 4; ++n)
-		splitters[n]->AlignContentsAt(split[n]);
-	for (int n = 0; n < 4; ++n)
-		mPlacedSplit[n] = splitters[n]->GetSplitPoint();
+void	WED_DocumentWindow::GLReshaped(int inWidth, int inHeight)
+{
+	// If only a panel has changed, the splitters go where they belong now, so that they also come back with it.
+	int xy[2], zw[2], stored[2];
+	XWin::GetClientSize(zw,zw+1);
+	const bool panel = zw[0] == mClientSize[0] && zw[1] == mClientSize[1] && GetBoundsToStore(xy,stored) && mStoredSize[0] > 0;
+	std::copy(zw, zw + 2, mClientSize);
+	if (panel) KeepMovedSplitters();
+	GUI_Window::GLReshaped(inWidth, inHeight);
+	if (panel) PlaceSplitters();
 }
 
 int	WED_DocumentWindow::HandleKeyPress(uint32_t inKey, int inVK, GUI_KeyFlags inFlags)
@@ -389,17 +405,17 @@ int	WED_DocumentWindow::HandleCommand(int command)
 	switch(command) {
 	case wed_RestorePanes:
 		{
-			int zw[2];
-			XWin::GetBounds(zw,zw+1);
-			int main_split = zw[0] / 5;
-			int main_split2 = zw[0] * 2 / 3;
-			int prop_split = zw[1] / 2;
-			int prev_split = zw[1] / 3;
-
-			mMainSplitter->AlignContentsAt(main_split);
-			mMainSplitter2->AlignContentsAt(main_split2);
-			mPropSplitter->AlignContentsAt(prop_split);
-			mLibSplitter->AlignContentsAt(prev_split);
+			XWin::ShowAllPanels();
+			KeepMovedSplitters();
+			int zw[2], b[4];
+			XWin::GetClientSize(zw,zw+1);
+			GUI_Pane::GetBounds(b);
+			const int placed = mPlacedRight;
+			const double scale = mRightScale;
+			PlaceRight(zw[0] - zw[0] * 2 / 3, zw[0]);
+			mPlacedRight = placed;
+			mRightScale = scale;
+			mPropSplitter->AlignContentsAt(b[3] / 2);
 		}
 		return 1;
 	case wed_TogglePreviewWindow:
@@ -414,14 +430,6 @@ int	WED_DocumentWindow::HandleCommand(int command)
 	case wed_CenterMapOnPreviewCamera:
 		mMapPane->CenterOnPoint(mMapPreviewPane->CameraPositionLL());
 		return 1;
-	case wed_autoOpenLibPane:
-		if (mAutoOpen == 0)
-		{
-			mAutoOpen = mMainSplitter->GetSplitPoint();
-			int aproxTabsWidth = 100 + gFontSize * 15;
-			mMainSplitter->AlignContentsAt(aproxTabsWidth);
-		}
-		return 1;
 	case wed_autoOpenPropPane:
 		if (mAutoOpen == 0)
 		{
@@ -433,12 +441,7 @@ int	WED_DocumentWindow::HandleCommand(int command)
 		}
 		return 1;
 	case wed_autoClosePane:
-		if (mAutoOpen > 0)
-		{
-			mMainSplitter->AlignContentsAt(mAutoOpen);
-			mAutoOpen = 0;
-		}
-		else if (mAutoOpen < 0)
+		if (mAutoOpen < 0)
 		{
 			int w,h;
 			XWin::GetBounds(&w, &h);
@@ -580,7 +583,6 @@ int	WED_DocumentWindow::CanHandleCommand(int command, string& ioName, int& ioChe
 	//------------------------------------------//
 
 	switch(command) {
-	case wed_autoOpenLibPane:
 	case wed_autoOpenPropPane:
 	case wed_autoClosePane:
 	case wed_RestorePanes:	return 1;
@@ -724,15 +726,8 @@ void	WED_DocumentWindow::ReceiveMessage(
 			prefs->WriteIntPref("doc/xml_compatibility",205);
 //		else
 //			prefs->WriteIntPref("doc/xml_compatibility",107);
-		prefs->WriteIntPref("window/main_split",mMainSplitter->GetSplitPoint());
-		prefs->WriteIntPref("window/main_split2",mMainSplitter2->GetSplitPoint());
-		prefs->WriteIntPref("window/prop_split",mPropSplitter->GetSplitPoint());
-		prefs->WriteIntPref("window/prev_split",mLibSplitter->GetSplitPoint());
-
 		int xy[2];
 		int zw[2];
-		XWin::GetBounds(zw,zw+1);
-		XWin::GetWindowLoc(xy,xy+1);
 
 		const bool stored_size = GetBoundsToStore(xy,zw);
 		if (XWin::HasKnownPosition())		// else keep what is stored, for users on other systems
@@ -740,17 +735,23 @@ void	WED_DocumentWindow::ReceiveMessage(
 			prefs->WriteIntPref("window/x_loc",xy[0]);
 			prefs->WriteIntPref("window/y_loc",xy[1]);
 		}
-		if (stored_size)					// what the user has moved the splitters by, for the stored size
+		int split[2];
+		if (stored_size)					// where the user has moved them, for the stored size
 		{
-			const char * keys[4] = { "window/main_split", "window/main_split2", "window/prop_split", "window/prev_split" };
-			GUI_Splitter * splitters[4] = { mMainSplitter, mMainSplitter2, mPropSplitter, mLibSplitter };
-			for (int n = 0; n < 4; ++n)
-			{
-				int moved = splitters[n]->GetSplitPoint() - mPlacedSplit[n];
-				if (abs(moved) <= 1) moved = 0;			// the size of the window was rounded
-				prefs->WriteIntPref(keys[n], mStoredSplit[n] + (int) lround(moved / mSplitScale[n]));
-			}
+			KeepMovedSplitters();
+			std::copy(mStoredSplit + 1, mStoredSplit + 3, split);
 		}
+		else
+		{
+			int b[4];
+			GUI_Pane::GetBounds(b);
+			split[0] = zw[0] - RightWidth();
+			split[1] = b[3] > 0 ? (int) lround((double) mPropSplitter->GetSplitPoint() * zw[1] / b[3]) : mStoredSplit[2];
+		}
+		prefs->WriteIntPref("window/main_split",mStoredSplit[0]);		// these two aren't there any more: for older versions
+		prefs->WriteIntPref("window/main_split2",split[0]);
+		prefs->WriteIntPref("window/prop_split",split[1]);
+		prefs->WriteIntPref("window/prev_split",mStoredSplit[3]);
 		prefs->WriteIntPref("window/width",zw[0]);
 		prefs->WriteIntPref("window/height",zw[1]);
 		XWin::SetFilePath(NULL,false);
