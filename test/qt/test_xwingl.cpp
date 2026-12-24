@@ -2,7 +2,9 @@
 
 #include "XWinQtTest.h"
 #include "XQtApp.qt.h"
+#include "XQtKeys.qt.h"
 #include "XWin.qt.h"
+#include "GUI_Defs.h"
 #include "GUI_PixelScale.h"
 #include "PlatformUtils.h"
 #include <QtTest>
@@ -16,6 +18,12 @@
 #include <QProcess>
 #include <QWindow>
 #include <stdlib.h>
+#if APL
+#include <CoreFoundation/CoreFoundation.h>
+#include <execinfo.h>
+#include <objc/message.h>
+#include <unistd.h>
+#endif
 #include "XWinGL.h"			// after Qt's OpenGL headers
 
 static const int kStyle = xwin_style_resizable | xwin_style_visible;
@@ -63,6 +71,7 @@ public:
 	GLWin(XWinGL * share) : XWinGL(1, share) { }
 
 	int						draws = 0;
+	int						ups = 0;
 	vector<QSize>			reshaped;
 	Framebuffer				fbo;			// of the last frame
 	GLenum					error = GL_NO_ERROR;
@@ -81,7 +90,7 @@ public:
 	void	Timer(void) override						{ }
 	bool	Closed(void) override						{ return false; }
 	void	ClickDown(int, int, int) override			{ }
-	void	ClickUp(int, int, int) override				{ }
+	void	ClickUp(int, int, int) override				{ ++ups; }
 	void	ClickDrag(int, int, int) override			{ }
 	void	ClickMove(int, int) override				{ }
 	void	MouseWheel(int, int, int, int) override		{ }
@@ -130,6 +139,57 @@ int		XWinGLExitTest(const string& when)
 	return widget ? 3 : 0;
 }
 
+static bool	sOwnProcess = false;		// started with --gl-test
+
+#if APL
+extern decltype(&CFUserNotificationDisplayAlert)	gDisplayAlert;		// PlatformUtils.qt.cpp
+
+static int		sAlerts = 0;
+static SInt32	sAlertError = 0;
+
+// The real one, but it goes away by itself. The system also gets the time limit, so that holds even if this process ends first.
+static SInt32	DisplayAlertFor1s(CFTimeInterval timeout, CFOptionFlags flags, CFURLRef icon, CFURLRef sound, CFURLRef localization,
+					CFStringRef header, CFStringRef message, CFStringRef button, CFStringRef button2, CFStringRef button3, CFOptionFlags * response)
+{
+	++sAlerts;
+	return sAlertError = CFUserNotificationDisplayAlert(1, flags, icon, sound, localization, header, message, button, button2, button3, response);
+}
+
+// Did AppKit ask for this frame, and not Qt?
+static bool	InDisplayPass(void)
+{
+	void * frames[200] = { };
+	const int count = backtrace(frames, 200);
+	char ** names = backtrace_symbols(frames, count);
+	bool found = false;
+	for (int n = 0; n < count; ++n) found |= strstr(names[n], "[QNSView(Drawing) displayLayer:]") != nullptr;
+	if (found) for (int n = 0; n < count; ++n) printf("%s\n", names[n]);
+	free(names);
+	return found;
+}
+
+// Has AppKit draw w in its next display pass. Only then is there something to draw, so that Qt doesn't do it first.
+class SystemFrame : public QObject {
+public:
+	SystemFrame(GLWin& w) : mWin(w) { w.mImpl->windowHandle()->installEventFilter(this); }
+
+	void	Ask(void)
+	{
+		((void (*)(id, SEL, BOOL)) objc_msgSend)((id) mWin.mImpl->windowHandle()->winId(), sel_registerName("setNeedsDisplay:"), YES);
+	}
+
+protected:
+	bool	eventFilter(QObject *, QEvent * e) override
+	{
+		if (e->type() == QEvent::Expose) mWin.Widget()->update();
+		return false;
+	}
+
+private:
+	GLWin&	mWin;
+};
+#endif
+
 static QColor	PixelAt(QPoint p)
 {
 	unsigned char c[4] = { };
@@ -156,8 +216,8 @@ class XWinGLTests : public QObject {
 		QCoreApplication::sendEvent(im->windowHandle(), &e);
 	}
 
-	// Runs what in GLDraw of w. The drawing must be able to go on after it.
-	static void CheckInDraw(GLWin& w, const std::function<void()>& what)
+	// Runs what in GLDraw of w, on the Mac also in a frame that AppKit asks for. The drawing must be able to go on after it.
+	static void CheckInDraw(GLWin& w, const std::function<void()>& what, bool by_system = false)
 	{
 		QVERIFY(w.Open());
 		bool done = false, same = false;
@@ -166,6 +226,9 @@ class XWinGLTests : public QObject {
 		w.on_draw = [&]
 		{
 			if (done || before) return;				// a frame inside this one
+#if APL
+			if (by_system && !InDisplayPass()) return;
+#endif
 			QOpenGLContext * c = QOpenGLContext::currentContext();
 			before = GetInt(GL_FRAMEBUFFER_BINDING);
 			what();
@@ -179,7 +242,14 @@ class XWinGLTests : public QObject {
 			pixel = QColor(p[0], p[1], p[2]);
 			done = true;
 		};
-		w.ForceRefresh();
+#if APL
+		if (by_system)
+		{
+			SystemFrame frame(w);
+			QVERIFY2(QTest::qWaitFor([&] { if (!done) frame.Ask(); return done; }, 10000), "AppKit asked for no frame");
+		}
+#endif
+		if (!by_system) w.ForceRefresh();
 		QTRY_VERIFY(done);
 		QTest::qWait(60);
 		w.on_draw = nullptr;
@@ -196,6 +266,9 @@ private Q_SLOTS:
 
 	void initTestCase()
 	{
+#if APL
+		gDisplayAlert = DisplayAlertFor1s;
+#endif
 		connect(&mWatchdog, &QTimer::timeout, []
 		{
 			fprintf(stderr, "FAIL!  : XWinGLTests::%s() hangs in a nested event loop\n", QTest::currentTestFunction());
@@ -481,6 +554,9 @@ private Q_SLOTS:
 		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
 		GLWin w;
 		int shown = 0;
+#if APL
+		sAlerts = 0;
+#endif
 		CheckInDraw(w, [&]
 		{
 			QTimer t;
@@ -492,7 +568,87 @@ private Q_SLOTS:
 			DoUserAlert("In GLDraw");
 		});
 		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, had);
+#if APL
+		QCOMPARE(shown, 0);					// the system shows it
+		QCOMPARE(sAlerts, 1);
+		QCOMPARE(sAlertError, 0);
+#else
 		QCOMPARE(shown, 1);
+#endif
+	}
+
+	void dialogInSystemFrame_data()
+	{
+		QTest::addColumn<QString>("what");
+		for (const char * s : { "alert", "alert like rich text", "question", "save or discard", "file", "files" })
+			QTest::newRow(s) << s;
+	}
+	void dialogInSystemFrame()				// needs its own process: a dialog of Qt's own never ends in there
+	{
+#if APL
+		QFETCH(QString, what);
+		const bool is_alert = what.startsWith("alert");
+		if (!sOwnProcess)
+		{
+			QProcess p;
+			p.setProcessChannelMode(QProcess::ForwardedErrorChannel);
+			p.start(QCoreApplication::applicationFilePath(), { "--gl-test", "dialogInSystemFrame:" + what });
+			const bool ended = p.waitForFinished(25000);
+			const QByteArray out = p.readAllStandardOutput();
+			const bool logged = is_alert ? out.contains("I/Alert In a system frame")
+												: out.contains("W/Dialog can't be shown while drawing, and counts as cancelled: ");
+			if (!ended || p.exitStatus() != QProcess::NormalExit || p.exitCode() || !logged) fprintf(stderr, "%s\n", out.constData());
+			QVERIFY(ended);
+			QVERIFY2(p.exitStatus() == QProcess::NormalExit, "hangs or crashes");
+			QCOMPARE(p.exitCode(), 0);
+			QVERIFY(logged);
+			return;
+		}
+		GLWin w;
+		qint64 ms = 0;
+		bool cancelled = false, key_was_down = false, key_down = false;
+		int ups = 0;
+		sAlerts = 0;
+		CheckInDraw(w, [&]
+		{
+			QTest::mousePress(w.Widget(), Qt::LeftButton);
+			QTest::keyPress(w.Widget(), Qt::Key_A);
+			key_was_down = XQtKeyTracker::Get().IsDown(GUI_VK_A);
+			char path[100] = "x";
+			QElapsedTimer t;
+			t.start();
+			if (what == "alert")				DoUserAlert("In a system frame \xC3\xBC");
+			else if (is_alert)					DoUserAlert("In a system frame: vector<b> is empty");		// Qt would not use the native alert
+			else if (what == "question")		cancelled = ConfirmMessage("In a system frame", "Yes", "No") == 0;
+			else if (what == "save or discard")	cancelled = DoSaveDiscardDialog("In a system frame", "Save?") == close_Cancel;
+			else if (what == "file")			cancelled = !GetFilePathFromUser(getFile_Open, "In a system frame", "Open", 0, path, sizeof(path)) && !path[0];
+			else								cancelled = !GetMultiFilePathFromUser("In a system frame", "Open", 0);
+			ms = t.elapsed();
+			ups = w.ups;
+			key_down = XQtKeyTracker::Get().IsDown(GUI_VK_A);
+			QTest::keyRelease(w.Widget(), Qt::Key_A);
+			QTest::mouseRelease(w.Widget(), Qt::LeftButton);
+		}, true);
+		if (QTest::currentTestFailed()) return;
+		QVERIFY(key_was_down);
+		if (is_alert)
+		{
+			QCOMPARE(sAlerts, 1);
+			QCOMPARE(sAlertError, 0);
+			QVERIFY2(ms >= 900, qPrintable(QString::number(ms)));		// it was open, and we waited
+			QCOMPARE(ups, 1);
+			QVERIFY(!key_down);
+		}
+		else
+		{
+			QCOMPARE(sAlerts, 0);
+			QVERIFY(cancelled);
+		}
+		QCOMPARE(w.ups, 1);
+		QVERIFY(w.Redraw());
+#else
+		QSKIP("only the Mac draws in here");
+#endif
 	}
 
 	void pixelStoreInEveryFrame()		// Qt changes it between frames, and WED uploads tightly packed RGB images
@@ -718,6 +874,16 @@ private Q_SLOTS:
 		QCOMPARE(p.exitCode(), 0);
 	}
 };
+
+int		XWinGLTest(const string& what)
+{
+#if APL
+	alarm(20);			// ends the process even if the main thread is stuck
+#endif
+	sOwnProcess = true;
+	XWinGLTests test;
+	return QTest::qExec(&test, { QCoreApplication::applicationFilePath(), QString::fromStdString(what) });
+}
 
 REGISTER_QT_TEST(XWinGLTests)
 #include "test_xwingl.moc"

@@ -229,7 +229,7 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
 - **A suggested file name isn't shown**, as on every platform before. On the Mac the name field is therefore empty instead of
   "Untitled".
 - **Without a `QApplication`, on another thread or while WED quits**, an alert only goes to the log and stderr, and questions are
-  cancelled.
+  cancelled. Inside `GLDraw` on the Mac: see 22.
 - **Qt remembers the last folder in its own settings**, shared with the user's other Qt programs.
 
 ## 15. WED on Qt (2026-12-24, Task 12)
@@ -312,3 +312,16 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
 - **Not taken:** a parameter for `ClickDown` and `MouseDown`: it would change every pane, native too.
 - `GUI_DoubleClickTime()` stays only for the MCP server, whose clicks don't pass through Qt.
 - **Reverse:** remove `IsDoubleClickNow` and take the clock again in `GUI_TextTable::CellMouseDown` and `WED_CreateToolBase::CreationDown`.
+
+## 22. Alerts inside `GLDraw` on macOS are shown by the system (2026-12-24, coordinator)
+
+- **Before:** AppKit suppresses modal dialogs in a frame that it asked for itself. A native alert, which WED uses, was lost: only the log
+  had it. Qt's own dialog made the program spin forever (`alertInDraw` in CI). So did a native alert whose text looks like rich text, as Qt
+  then shows its own. All seen on macOS 27.2; AppKit's message is in `docs/knowledge/gui-framework.md`.
+- **Possible, not seen:** the alert of a failed assert contains the C++ condition, and one with `<` and a later `>` may look like rich text.
+- **Choice:** while `GLDraw` runs, `DoUserAlert` uses `CFUserNotificationDisplayAlert`. It blocks, which a failed assert needs: its handler
+  throws after the alert, and on the Mac that ends WED. Questions and file pickers in there count as cancelled, as while quitting.
+- **In every frame**, not only in those that AppKit asks for: `GLDraw` can't tell them apart.
+- **Different from other alerts:** it looks like an alert of the system, has no parent window, and WED's windows stand still until OK.
+- **Not taken:** showing the alert after the frame. A failed assert would end WED before that.
+- **Reverse:** `ShowSystemAlert` and the two `drawing` conditions in `PlatformUtils.qt.cpp`.

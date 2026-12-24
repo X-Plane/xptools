@@ -29,6 +29,9 @@ struct QtTestRegistrar { QtTestRegistrar(QtTestMaker_f f) { QtTests().push_back(
 int		XWinExitTest(const string& when);		// in test_xwin.cpp
 int		XWinGLExitTest(const string& when);		// in test_xwingl.cpp: --gl-exit-test <when>
 
+// One test of test_xwingl.cpp, in a process that ends after 20 seconds even if it hangs: --gl-test <function>[:<row>]
+int		XWinGLTest(const string& what);
+
 // The other program in tests with two: XWinQtTest --services-child <mode>
 int		ServicesChild(const string& mode);		// in test_services.cpp
 

@@ -14,6 +14,7 @@ int main(int argc, char ** argv)
 	XQt_Init(argc, argv);
 	if (argc == 3 && !strcmp(argv[1], "--exit-test")) return XWinExitTest(argv[2]);
 	if (argc == 3 && !strcmp(argv[1], "--gl-exit-test")) return XWinGLExitTest(argv[2]);
+	if (argc == 3 && !strcmp(argv[1], "--gl-test")) return XWinGLTest(argv[2]);
 	if (argc == 3 && !strcmp(argv[1], "--services-child")) return ServicesChild(argv[2]);
 
 	int failed = 0;
