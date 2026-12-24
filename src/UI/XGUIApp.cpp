@@ -60,8 +60,7 @@ int main(int argc, char ** argv)
 	XQt_SetCallbacks(callbacks);
 	XQt_QuitAfterLastWindow();
 
-	XGrindInit();
-	XGrindFiles(XQt_Arguments());
+	XGrindInit(XQt_Arguments());
 
 	int res = XQt_Run();
 	XQt_Shutdown();

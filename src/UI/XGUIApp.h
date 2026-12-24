@@ -29,7 +29,9 @@ void	XGrinder_Quit(void);
 // These are routines you must provide!
 void	XGrindFiles(const vector<string>& fileList);
 
-#if LIN && !TOOLKIT_QT
+#if TOOLKIT_QT
+void	XGrindInit(const vector<string>& files);		// a window for each file, or an empty one
+#elif LIN
 void	XGrindInit(int& argc, char* argv[]);
 #else
 void	XGrindInit(void);
