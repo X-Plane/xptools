@@ -447,6 +447,10 @@ set (WED_SOURCES
 	src/GUI/GUI_TabControl.h
 	src/GUI/GUI_Table.cpp
 	src/GUI/GUI_Table.h
+	src/GUI/GUI_TableModel.qt.cpp
+	src/GUI/GUI_TableModel.qt.h
+	src/GUI/GUI_TableView.qt.cpp
+	src/GUI/GUI_TableView.qt.h
 	src/GUI/GUI_TabPane.cpp
 	src/GUI/GUI_TabPane.h
 	src/GUI/GUI_TextField.cpp

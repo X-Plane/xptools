@@ -9,15 +9,20 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
+#include <QScrollBar>
+#include <QStyleFactory>
 #include <QVBoxLayout>
 #include "XWin.qt.h"
 #include "GUI_Application.h"
 #include "GUI_Clipboard.h"
 #include "GUI_Fonts.h"
 #include "GUI_Menus.h"
+#include "GUI_Messages.h"
 #include "GUI_PixelScale.h"
 #include "GUI_QtFocus.qt.h"
 #include "GUI_Table.h"
+#include "GUI_TableModel.qt.h"
+#include "GUI_TableView.qt.h"
 #include "GUI_TextTable.h"
 #include "GUI_Timer.h"
 #include "GUI_Window.h"
@@ -234,6 +239,114 @@ public:
 	int		SelectGetExtent(int& x1, int& y1, int& x2, int& y2) override { x1 = x2 = 0; y1 = y2 = row; return 1; }
 	int		SelectGetLimits(int& x1, int& y1, int& x2, int& y2) override { x1 = x2 = y1 = 0; y2 = 9; return 1; }
 	void	SelectRange(int, int y1, int, int, int) override { row = y1; }
+};
+
+// A list with one or two columns that notes the calls that change something. The selection works as in WED_PropertyTable.
+class ListCells : public TestCells, public SquareCells, public GUI_Broadcaster {
+public:
+	explicit ListCells(int rows = 100, int cols = 1) : rows(rows), cols(cols) { }
+
+	int						rows, cols;
+	QStringList				log;
+	std::set<int>			selected, before;
+	std::set<int>			asked;				// rows
+	int						contents = 0;
+	int						bad = 0;			// calls for a cell that isn't there
+	int						double_result = 0;
+	int						disclose_result = 0;
+	std::function<void(int x, int y, GUI_CellContent& c)>	on_content;
+	std::function<void(const QString&)>						on_call;
+
+	QStringList	Log(void)		{ QStringList l; l.swap(log); return l; }
+	void		Resize(int n)	{ rows = n; BroadcastMessage(GUI_TABLE_CONTENT_RESIZED, 0); }
+
+	int		GetColCount(void) override			{ return cols; }
+	int		GetRowCount(void) override			{ return rows; }
+	void	GetCellContent(int x, int y, GUI_CellContent& c) override
+	{
+		Check(x, y);
+		asked.insert(y);
+		++contents;
+		TestCells::GetCellContent(x, y, c);
+		c.content_type = gui_Cell_EditText;
+		c.text_val = "row " + std::to_string(y);
+		c.can_select = x == 0;
+		c.is_selected = selected.count(y);
+		c.is_disclosed = c.string_is_resource = 0;
+		if (on_content) on_content(x, y, c);
+	}
+	int		DoubleClickCell(int x, int y) override		{ Check(x, y); int r = double_result; Call(QString("DoubleClickCell(%1,%2)").arg(x).arg(y)); return r; }
+	void	ToggleDisclose(int x, int y) override		{ Check(x, y); Call(QString("ToggleDisclose(%1,%2)").arg(x).arg(y)); }
+	int		SelectDisclose(int open, int all) override	{ int r = disclose_result; Call(QString("SelectDisclose(%1,%2)").arg(open).arg(all != 0)); return r; }
+	void	SelectionStart(int clear) override
+	{
+		if (clear) selected.clear();
+		before = selected;
+		Call(QString("SelectionStart(%1)").arg(clear));
+	}
+	void	SelectRange(int x1, int y1, int x2, int y2, int toggle) override
+	{
+		Check(x1, y1);
+		Check(x2, y2);
+		selected = before;
+		for (int y = y1; y <= y2; ++y)
+			if (!toggle || !selected.erase(y)) selected.insert(y);
+		Call(QString("SelectRange(%1,%2,%3,%4,%5)").arg(x1).arg(y1).arg(x2).arg(y2).arg(toggle));
+	}
+	void	SelectionEnd(void) override					{ Call("SelectionEnd"); }
+	int		SelectGetExtent(int& x1, int& y1, int& x2, int& y2) override
+	{
+		if (selected.empty()) return 0;
+		x1 = x2 = 0;
+		y1 = *selected.begin();
+		y2 = *selected.rbegin();
+		return 1;
+	}
+	int		SelectGetLimits(int& x1, int& y1, int& x2, int& y2) override
+	{
+		x1 = y1 = 0;
+		x2 = cols - 1;
+		y2 = rows - 1;
+		return rows > 0;
+	}
+
+private:
+	void	Check(int x, int y)			{ if (x < 0 || x >= cols || y < 0 || y >= rows) ++bad; }
+	void	Call(const QString& what)	{ log << what; if (auto f = on_call) f(what); }		// last: it can delete us
+};
+
+struct ListView : public GUI_TableView {
+	GUI_TableModel *	cells;
+
+	explicit ListView(ListCells * c) : GUI_TableView(nullptr), cells(new GUI_TableModel(c, c, c, this))
+	{
+		setModel(cells);
+		setColumnWidth(0, 250);
+		resize(400, 300);
+		show();
+	}
+	QRect	Cell(int y, int x = 0)
+	{
+		const QModelIndex i = cells->index(cells->Flip(y), x);
+		scrollTo(i);
+		return visualRect(i);
+	}
+	QPoint	Triangle(int y, int indent)
+	{
+		const int step = style()->pixelMetric(QStyle::PM_TreeViewIndentation, nullptr, this);
+		const QRect r = Cell(y);
+		return QPoint(r.left() + indent * step + step / 2, r.center().y());
+	}
+	void	Click(const QPoint& p, Qt::KeyboardModifiers m = Qt::NoModifier, Qt::MouseButton b = Qt::LeftButton)
+	{
+		QTest::mouseClick(viewport(), b, m, p);
+	}
+	void	DoubleClick(const QPoint& first, const QPoint& second)		// as Qt sends it
+	{
+		Click(first);
+		QTest::mouseDClick(viewport(), Qt::LeftButton, Qt::NoModifier, second);		// instead of the second press
+		QTest::mouseRelease(viewport(), Qt::LeftButton, Qt::NoModifier, second);
+	}
 };
 
 class WEDTests : public QObject {
@@ -693,6 +806,449 @@ private Q_SLOTS:
 		};
 		QVERIFY(test(map, map));
 		QVERIFY(test(tce, tce));
+	}
+
+	void modelFlipsRows()
+	{
+		ListCells cells;
+		GUI_TableModel model(&cells, &cells, &cells, nullptr);
+		QCOMPARE(model.index(0, 0).data().toString(), QString("row 99"));
+		QCOMPARE(model.index(99, 0).data().toString(), QString("row 0"));
+		QCOMPARE(model.Flip(0), 99);
+		QVERIFY(!model.index(100, 0).isValid());
+		QCOMPARE(cells.bad, 0);
+	}
+
+	void modelFollowsProvider()
+	{
+		ListCells cells;
+		GUI_TableModel model(&cells, &cells, &cells, nullptr);
+		int resets = 0, changes = 0;
+		connect(&model, &QAbstractItemModel::modelReset, &model, [&] { ++resets; });
+		connect(&model, &QAbstractItemModel::dataChanged, &model, [&](const QModelIndex& from, const QModelIndex& to)
+		{
+			QCOMPARE(from, model.index(0, 0));
+			QCOMPARE(to, model.index(model.rowCount() - 1, 0));
+			++changes;
+		});
+		cells.Resize(50);
+		QCOMPARE(model.rowCount(), 50);
+		QCOMPARE(resets, 1);
+		cells.BroadcastMessage(GUI_TABLE_CONTENT_CHANGED, 0);
+		QCOMPARE(changes, 1);
+		const QModelIndex old = model.index(49, 0);
+		cells.Resize(0);
+		cells.BroadcastMessage(GUI_TABLE_CONTENT_CHANGED, 0);
+		QCOMPARE(changes, 1);
+		QVERIFY(!model.data(old).isValid());
+		cells.Resize(50);
+
+		model.Detach();
+		QCOMPARE(model.rowCount(), 0);
+		QCOMPARE(model.columnCount(), 0);
+		QVERIFY(!model.Provider());
+		resets = cells.contents = 0;
+		cells.BroadcastMessage(GUI_TABLE_CONTENT_CHANGED, 0);
+		cells.BroadcastMessage(GUI_TABLE_CONTENT_RESIZED, 0);
+		QCOMPARE(resets + changes, 1);
+		QVERIFY(!model.data(old).isValid());
+		QCOMPARE(cells.contents, 0);
+		QCOMPARE(cells.bad, 0);
+	}
+
+	void modelOutlivesProvider()			// and the other way round
+	{
+		std::unique_ptr<ListCells> cells(new ListCells);
+		std::unique_ptr<GUI_TableModel> model(new GUI_TableModel(cells.get(), cells.get(), cells.get(), nullptr));
+		model->Detach();
+		cells.reset();
+		QCOMPARE(model->rowCount(), 0);
+		model->Detach();
+		model.reset();
+
+		cells.reset(new ListCells);
+		model.reset(new GUI_TableModel(cells.get(), cells.get(), cells.get(), nullptr));
+		model.reset();
+		cells->BroadcastMessage(GUI_TABLE_CONTENT_RESIZED, 0);
+	}
+
+	void viewSelects()
+	{
+		ListCells cells;
+		ListView view(&cells);
+		view.Click(view.Cell(40).center());
+		QCOMPARE(cells.Log(), QStringList({ "SelectionStart(1)", "SelectRange(0,40,0,40,0)", "SelectionEnd" }));
+		view.Click(view.Cell(42).center(), Qt::ControlModifier);
+		QCOMPARE(cells.Log(), QStringList({ "SelectionStart(0)", "SelectRange(0,42,0,42,1)", "SelectionEnd" }));
+		QCOMPARE(cells.selected, (std::set<int>{ 40, 42 }));
+		QTest::keyClick(&view, Qt::Key_Down);
+		QCOMPARE(cells.Log(), QStringList({ "SelectionStart(1)", "SelectRange(0,39,0,39,0)", "SelectionEnd" }));
+		QTest::keyClick(&view, Qt::Key_Up, Qt::ShiftModifier);
+		QCOMPARE(cells.Log(), QStringList({ "SelectionStart(1)", "SelectRange(0,39,0,40,0)", "SelectionEnd" }));
+		view.Click(view.Cell(45).center(), Qt::ShiftModifier);
+		QCOMPARE(cells.Log(), QStringList({ "SelectionStart(1)", "SelectRange(0,39,0,45,0)", "SelectionEnd" }));
+		view.Click(view.Cell(30).center(), Qt::ShiftModifier);			// from the far end
+		QCOMPARE(cells.Log(), QStringList({ "SelectionStart(1)", "SelectRange(0,30,0,45,0)", "SelectionEnd" }));
+
+		// The ends of the list
+		cells.selected = { 0 };
+		QTest::keyClick(&view, Qt::Key_Down);
+		QCOMPARE(cells.Log()[1], QString("SelectRange(0,0,0,0,0)"));
+		QVERIFY(view.viewport()->rect().contains(view.visualRect(view.cells->index(99, 0))));
+		cells.selected.clear();
+		QTest::keyClick(&view, Qt::Key_Up);
+		QCOMPARE(cells.Log(), QStringList({ "SelectionStart(0)", "SelectRange(0,99,0,99,0)", "SelectionEnd" }));
+		QVERIFY(view.viewport()->rect().contains(view.visualRect(view.cells->index(0, 0))));
+		cells.selected.clear();
+		QTest::keyClick(&view, Qt::Key_Down);
+		QCOMPARE(cells.Log(), QStringList({ "SelectionStart(0)", "SelectRange(0,0,0,0,0)", "SelectionEnd" }));
+
+		// These scroll only
+		QScrollBar * bar = view.verticalScrollBar();
+		QTest::keyClick(&view, Qt::Key_Home);
+		QCOMPARE(bar->value(), 0);
+		QTest::keyClick(&view, Qt::Key_PageDown);
+		QCOMPARE(bar->value(), bar->pageStep());
+		QTest::keyClick(&view, Qt::Key_PageUp);
+		QCOMPARE(bar->value(), 0);
+		QTest::keyClick(&view, Qt::Key_End);
+		QCOMPARE(bar->value(), bar->maximum());
+
+		QTest::keyClick(&view, Qt::Key_Home);
+		cells.selected = { 0 };
+		cells.Resize(200);								// Qt does its layout later
+		QTest::keyClick(&view, Qt::Key_Down);
+		QVERIFY(view.viewport()->rect().contains(view.visualRect(view.cells->index(199, 0))));
+		cells.Log();
+
+		cells.Resize(0);
+		QTest::keyClick(&view, Qt::Key_Down);
+		view.Click(QPoint(20, 20));
+		QCOMPARE(cells.Log(), QStringList());
+		QCOMPARE(cells.bad, 0);
+	}
+
+	void viewIgnoresOtherClicks()
+	{
+		ListCells cells(5, 2);				// the second column can't be selected
+		ListView view(&cells);
+		view.Click(view.Cell(2).center(), Qt::NoModifier, Qt::RightButton);
+		view.Click(view.Cell(2, 1).center());
+		view.Click(QPoint(view.Cell(0).center().x(), view.Cell(0).bottom() + 20));
+		view.Click(QPoint(view.Cell(2, 1).right() + 10, view.Cell(2).center().y()));
+		QCOMPARE(cells.Log(), QStringList());
+		cells.selected = { 1, 2, 3 };
+		view.Click(view.Cell(2).center());
+		QCOMPARE(cells.Log(), QStringList());
+		view.Click(view.Cell(2).center(), Qt::ControlModifier);
+		QCOMPARE(cells.Log(), QStringList({ "SelectionStart(0)", "SelectRange(0,2,0,2,1)", "SelectionEnd" }));
+		QCOMPARE(cells.selected, (std::set<int>{ 1, 3 }));
+		QCOMPARE(cells.bad, 0);
+	}
+
+	void viewSelectsWhileDragging()
+	{
+		ListCells cells;
+		ListView view(&cells);
+		QWidget * vp = view.viewport();
+		const QPoint at = view.Cell(40).center();
+		const int height = view.rowHeight(0);
+		auto move = [&](const QPoint& p)
+		{
+			QMouseEvent e(QEvent::MouseMove, p, vp->mapToGlobal(p), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+			QCoreApplication::sendEvent(vp, &e);
+		};
+		QTest::mousePress(vp, Qt::LeftButton, Qt::NoModifier, at);
+		cells.Log();
+		move(at + QPoint(5, 0));
+		QCOMPARE(cells.Log(), QStringList());
+		move(at - QPoint(0, 2 * height));
+		QCOMPARE(cells.Log(), QStringList("SelectRange(0,40,0,42,0)"));
+		QTest::keyClick(&view, Qt::Key_Down);				// not in the middle of a selection
+		QCOMPARE(cells.Log(), QStringList());
+		cells.BroadcastMessage(GUI_TABLE_CONTENT_RESIZED, 0);		// WED sends it for every change of the selection
+		move(QPoint(at.x(), -50 * height));					// above the list
+		QCOMPARE(cells.Log(), QStringList("SelectRange(0,40,0,99,0)"));
+		QCOMPARE(view.verticalScrollBar()->value(), 0);
+		QTest::mouseRelease(vp, Qt::LeftButton, Qt::NoModifier, QPoint(at.x(), 500 * height));		// below it
+		QCOMPARE(cells.Log(), QStringList({ "SelectRange(0,0,0,40,0)", "SelectionEnd" }));
+
+		// The release went elsewhere
+		cells.selected.clear();
+		QTest::mousePress(vp, Qt::LeftButton, Qt::NoModifier, view.Cell(40).center());
+		cells.Log();
+		QTest::mousePress(vp, Qt::LeftButton, Qt::NoModifier, view.Cell(41).center());
+		QCOMPARE(cells.Log(), QStringList({ "SelectionEnd", "SelectionStart(1)", "SelectRange(0,41,0,41,0)" }));
+		QTest::mouseRelease(vp, Qt::LeftButton, Qt::NoModifier, view.Cell(41).center());
+		cells.selected.clear();
+		QTest::mousePress(vp, Qt::LeftButton, Qt::NoModifier, view.Cell(40).center());
+		cells.Log();
+		view.hide();
+		QCOMPARE(cells.Log(), QStringList("SelectionEnd"));
+		QCOMPARE(cells.bad, 0);
+	}
+
+	void viewDiscloses()
+	{
+		ListCells cells;
+		cells.on_content = [](int, int y, GUI_CellContent& c) { c.indent_level = 2; c.can_disclose = y % 2 == 0; c.is_disclosed = y == 42; };
+		ListView view(&cells);
+		view.Click(view.Triangle(40, 2));
+		QCOMPARE(cells.Log(), QStringList("ToggleDisclose(0,40)"));
+		QTest::mousePress(view.viewport(), Qt::LeftButton, Qt::NoModifier, view.Triangle(40, 2));
+		QCOMPARE(cells.Log(), QStringList());					// on release
+		QTest::mouseRelease(view.viewport(), Qt::LeftButton, Qt::NoModifier, view.Cell(40).center());
+		QTest::mousePress(view.viewport(), Qt::LeftButton, Qt::NoModifier, view.Triangle(40, 2));
+		QTest::mouseRelease(view.viewport(), Qt::LeftButton, Qt::NoModifier, view.Triangle(42, 2));
+		QCOMPARE(cells.Log(), QStringList());
+		view.Click(view.Triangle(40, 2), Qt::ControlModifier);
+		view.Click(view.Triangle(42, 2), Qt::AltModifier);
+		QCOMPARE(cells.Log(), QStringList({ "SelectDisclose(1,0)", "SelectDisclose(0,0)" }));
+		view.Click(view.Triangle(41, 2));						// has none
+		view.Click(view.Triangle(40, 1));						// left of it
+		QCOMPARE(cells.Log().filter("SelectRange"), QStringList({ "SelectRange(0,41,0,41,0)", "SelectRange(0,40,0,40,0)" }));
+
+		QTest::mousePress(view.viewport(), Qt::LeftButton, Qt::NoModifier, view.Triangle(98, 2));
+		cells.Resize(50);										// that row is gone
+		QTest::mouseRelease(view.viewport(), Qt::LeftButton, Qt::NoModifier, view.Triangle(48, 2));
+		QCOMPARE(cells.Log(), QStringList());
+
+		cells.disclose_result = 1;
+		QTest::keyClick(&view, Qt::Key_Right);
+		QTest::keyClick(&view, Qt::Key_Left, Qt::AltModifier);
+		QCOMPARE(cells.Log(), QStringList({ "SelectDisclose(1,0)", "SelectDisclose(0,1)" }));
+		cells.disclose_result = 0;
+		cells.selected = { 40 };
+		QTest::keyClick(&view, Qt::Key_Right);
+		QCOMPARE(cells.Log(), QStringList({ "SelectDisclose(1,0)", "SelectionStart(1)", "SelectRange(0,40,0,40,0)", "SelectionEnd" }));
+		QCOMPARE(cells.bad, 0);
+	}
+
+	void viewTakesDoubleClicks()
+	{
+		ListCells cells;
+		cells.on_content = [](int, int, GUI_CellContent& c) { c.can_disclose = 1; };
+		ListView view(&cells);
+		// The provider doesn't want it: a click like any other
+		view.DoubleClick(view.Triangle(40, 0), view.Triangle(40, 0));
+		QCOMPARE(cells.Log(), QStringList({ "ToggleDisclose(0,40)", "DoubleClickCell(0,40)", "ToggleDisclose(0,40)" }));
+		cells.double_result = 1;
+		view.DoubleClick(view.Cell(40).center(), view.Cell(40).center());
+		QCOMPARE(cells.Log(), QStringList({ "SelectionStart(1)", "SelectRange(0,40,0,40,0)", "SelectionEnd", "DoubleClickCell(0,40)" }));
+		view.DoubleClick(view.Cell(41).center(), view.Cell(42).center());		// for Qt they can be near enough
+		QCOMPARE(cells.Log().filter("SelectRange"), QStringList({ "SelectRange(0,41,0,41,0)", "SelectRange(0,42,0,42,0)" }));
+		QCOMPARE(cells.bad, 0);
+	}
+
+	void viewSurvivesItsProvider_data()
+	{
+		QTest::addColumn<QString>("call");
+		for (const char * c : { "DoubleClickCell", "SelectionStart", "SelectRange", "SelectionEnd", "ToggleDisclose", "SelectDisclose" })
+			QTest::newRow(c) << c;
+	}
+	void viewSurvivesItsProvider()				// which can change, or go, in every call
+	{
+		QFETCH(QString, call);
+		enum { shrink, empty, detach, detach_and_delete, delete_model, how_many };
+		for (int how = 0; how < how_many; ++how)
+		{
+			std::unique_ptr<ListCells> cells(new ListCells);
+			cells->on_content = [](int, int, GUI_CellContent& c) { c.can_disclose = 1; };
+			ListView view(cells.get());
+			const QPoint text = view.Cell(90).center(), triangle = view.Triangle(90, 0);
+			int bad = 0;
+			bool gone = false;
+			cells->on_call = [&](const QString& what)
+			{
+				if (!what.startsWith(call) || gone) return;
+				gone = true;
+				switch(how) {
+				case shrink:			cells->Resize(5);	break;
+				case empty:				cells->Resize(0);	break;
+				case detach:			view.cells->Detach();	break;
+				case detach_and_delete:	view.cells->Detach();	bad = cells->bad;	cells.reset();	break;
+				case delete_model:		delete view.cells;	break;
+				}
+			};
+			view.DoubleClick(text, text);
+			view.Click(triangle);
+			QTest::keyClick(&view, Qt::Key_Right);
+			QTest::keyClick(&view, Qt::Key_Down);
+			view.grab();
+			QCoreApplication::processEvents();
+			QVERIFY(gone);
+			if (cells) bad = cells->bad;
+			QCOMPARE(bad, 0);
+			if (how == detach || how == delete_model) QVERIFY(cells->log.last().startsWith(call));		// and none after it
+		}
+	}
+
+	void viewKeepsScroll_data()					// the style decides which
+	{
+		QTest::addColumn<int>("mode");
+		QTest::newRow("by row") << int(QAbstractItemView::ScrollPerItem);
+		QTest::newRow("by pixel") << int(QAbstractItemView::ScrollPerPixel);
+	}
+	void viewKeepsScroll()
+	{
+		QFETCH(int, mode);
+		ListCells cells;
+		ListView view(&cells);
+		view.setVerticalScrollMode(QAbstractItemView::ScrollMode(mode));
+		QVERIFY(QTest::qWaitForWindowExposed(&view));
+		QScrollBar * bar = view.verticalScrollBar();
+		const int middle = bar->maximum() / 2, unit = mode == QAbstractItemView::ScrollPerPixel ? view.rowHeight(0) : 1;
+		QVERIFY(middle > 10);
+		bar->setValue(middle);
+		for (int rows : { 100, 150, 90 })
+		{
+			cells.Resize(rows);
+			QCOMPARE(bar->value(), middle);
+			QTRY_VERIFY(bar->maximum() == rows * unit - bar->pageStep());		// the layout is done later
+			QCOMPARE(bar->value(), middle);
+		}
+		cells.Resize(10);
+		cells.Resize(100);							// before Qt looks again
+		QCoreApplication::processEvents();
+		QCOMPARE(bar->value(), middle);
+	}
+
+	void viewAsksOnlyWhatItShows()
+	{
+		ListCells cells(100000);
+		ListView view(&cells);
+		QVERIFY(QTest::qWaitForWindowExposed(&view));
+		for (bool reset : { false, true })
+		{
+			cells.asked.clear();
+			cells.contents = 0;
+			if (reset) cells.Resize(100000);
+			view.viewport()->repaint();
+			QVERIFY(!cells.asked.empty());
+			QVERIFY2(cells.asked.size() < 200, qPrintable(QString::number(cells.asked.size())));
+			QVERIFY2(cells.contents <= 2 * cells.asked.size(), qPrintable(QString::number(cells.contents)));		// not once for each role
+		}
+		QCOMPARE(cells.bad, 0);
+	}
+
+	void viewPassesKeys()
+	{
+		TestWindow w;
+		ListCells cells;
+		QWidget * box = new QWidget;
+		QVBoxLayout * column = new QVBoxLayout(box);
+		ListView * view = new ListView(&cells);
+		QLineEdit * field = new QLineEdit;
+		column->addWidget(view);
+		column->addWidget(field);
+		w.AddPanel("list", "List", xwin_panel_left, 200, box);
+		GUI_QtFocus focus(&w, box);
+		QTRY_VERIFY(w.mImpl->ready && w.mImpl->isActiveWindow());
+		view->setFocus();
+		QTRY_VERIFY(view->hasFocus());
+		cells.Log();
+		auto key = [&](Qt::Key k) { w.keys.clear(); QTest::keyClick(w.mImpl->windowHandle(), k); return w.keys; };
+		QCOMPARE(key(Qt::Key_R), (vector<vector<int> >{ { 'r', GUI_VK_R, gui_DownFlag } }));		// the rows begin with it
+		QCOMPARE(key(Qt::Key_Escape).size(), size_t(1));
+		QCOMPARE(key(Qt::Key_Delete).size(), size_t(1));
+		QCOMPARE(key(Qt::Key_Space).size(), size_t(1));
+		QCOMPARE(cells.Log(), QStringList());
+		QCOMPARE(key(Qt::Key_Down).size(), size_t(0));
+		QCOMPARE(cells.Log().size(), 3);
+		QCOMPARE(key(Qt::Key_Tab).size(), size_t(0));
+		QVERIFY(field->hasFocus());
+		QCOMPARE(cells.Log(), QStringList());
+		view->setFocus();
+		view->cells->Detach();
+		QCOMPARE(key(Qt::Key_Down).size(), size_t(1));
+	}
+
+	void viewShowsTips()
+	{
+		ListCells cells;
+		ListView view(&cells);
+		vector<pair<int, int> > asked;
+		view.on_tip = [&](int x, int y, string& tip) { asked.push_back({ x, y }); tip = "a tip"; return false; };
+		auto help = [&](const QPoint& p)
+		{
+			QHelpEvent e(QEvent::ToolTip, p, view.viewport()->mapToGlobal(p));
+			QCoreApplication::sendEvent(view.viewport(), &e);
+		};
+		help(view.Cell(40).center());
+		QCOMPARE(asked, (vector<pair<int, int> >{ { 0, 40 } }));
+		help(QPoint(390, 20));					// right of the cells
+		cells.Resize(1);
+		help(QPoint(20, 200));					// below them
+		QCOMPARE(asked.size(), size_t(1));
+	}
+
+	void viewPaints_data()
+	{
+		QTest::addColumn<bool>("dark");
+		QTest::addColumn<double>("scale");
+		QTest::newRow("light") << false << 1.0;
+		QTest::newRow("dark") << true << 1.0;
+		QTest::newRow("light 1.5") << false << 1.5;
+		QTest::newRow("dark 2") << true << 2.0;
+	}
+	void viewPaints()
+	{
+		QFETCH(bool, dark);
+		QFETCH(double, scale);
+		std::unique_ptr<QStyle> fusion(QStyleFactory::create("Fusion"));
+		QVERIFY(fusion != nullptr);
+		QPalette colors(dark ? QColor(40, 40, 40) : QColor(240, 240, 240));
+		colors.setColor(QPalette::Base, dark ? QColor(20, 20, 20) : QColor(255, 255, 255));
+		colors.setColor(QPalette::Highlight, QColor(0, 0, 200));
+
+		ListCells cells(5, 2);
+		cells.on_content = [](int x, int y, GUI_CellContent& c)
+		{
+			if (x == 0)		{ c.can_disclose = y == 3; c.indent_level = 2; return; }
+			c.string_is_resource = y != 0;
+			c.text_val = y == 0 ? "" : y == 1 ? "no such.png" : "seasons.png,customized.png";
+		};
+		cells.selected = { 2 };
+		ListView view(&cells);
+		view.setStyle(fusion.get());
+		view.setPalette(colors);
+		view.setShowGrid(false);
+		QImage image(view.viewport()->size() * scale, QImage::Format_RGB32);
+		image.setDevicePixelRatio(scale);
+		image.fill(Qt::magenta);
+		view.viewport()->render(&image);
+
+		auto at = [&](const QPoint& p) { return image.pixelColor(int((p.x() + 0.5) * scale), int((p.y() + 0.5) * scale)); };
+		const QColor base = colors.color(QPalette::Base), marked = colors.color(QPalette::Highlight);
+		auto drawn = [&](const QRect& r, const QColor& background)		// the part that has something else, from its left top
+		{
+			QRect all;
+			for (int y = r.top(); y <= r.bottom(); ++y)
+			for (int x = r.left(); x <= r.right(); ++x)
+				if (at(QPoint(x, y)) != background) all |= QRect(x - r.left(), y - r.top(), 1, 1);
+			return all;
+		};
+		const int step = view.style()->pixelMetric(QStyle::PM_TreeViewIndentation, nullptr, &view);
+		QRect cell = view.Cell(2);
+		QCOMPARE(at(cell.topLeft() + QPoint(2, 2)), marked);				// also left of the indent
+		QCOMPARE(at(cell.bottomRight() - QPoint(2, 2)), marked);
+		QCOMPARE(at(view.Cell(2, 1).bottomRight() - QPoint(2, 2)), marked);
+		const QRect text = drawn(cell, marked);
+		QVERIFY(text.left() >= 2 * step && text.left() < 2 * step + 12);
+		QVERIFY(drawn(view.Cell(4), base).left() >= 2 * step);
+
+		cell = view.Cell(3);
+		const QRect triangle(cell.left() + 2 * step, cell.top(), step, cell.height());
+		QVERIFY(!drawn(triangle, base).isEmpty());
+		QVERIFY(drawn(cell, base).left() >= 2 * step);
+		QVERIFY(drawn(cell.adjusted(3 * step, 0, 0, 0), base).width() > 10);
+
+		QCOMPARE(drawn(view.Cell(0, 1), base), QRect());
+		QCOMPARE(drawn(view.Cell(1, 1), base), QRect());
+		const QRect icons = drawn(view.Cell(4, 1), base);
+		QVERIFY2(icons.width() > 22 && icons.width() <= 34 && icons.height() <= 16,			// 22 x 15 and, 20 to the right, 10 x 15
+			qPrintable(QString("%1 x %2").arg(icons.width()).arg(icons.height())));
+		view.setStyle(nullptr);
 	}
 
 	void dragsReachPanes()

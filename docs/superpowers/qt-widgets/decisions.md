@@ -54,3 +54,12 @@ One entry per open choice, in this form:
 - **Reason:** standard widgets such as combo boxes need no subclass. The panel itself should be a plain container: if it takes the
   focus, it has to pass its keys itself.
 - **Reverse:** remove the `KeyPress` part of `GUI_QtFocus::eventFilter`.
+
+## 6. The triangle and the indent of a table come from the Qt style (2026-12-24, Task 4)
+
+- **Question:** how does `GUI_TableView` draw the triangle that opens a row, and how wide is one step of the indent?
+- **Options:** `disclose.png`, 15 pixels wide, with 12 pixels per step, as in the old lists; the triangle and the step of the style's tree views.
+- **Choice:** the style's. The triangle and one step have the same width, 20 pixels in most styles.
+- **Reason:** native look, and it follows light and dark mode. A row without a triangle keeps no room for one, as before: a table can't
+  know if any other row has one. So the text of a file starts below the text of its folder.
+- **Reverse:** `IndentStep` and the `PE_IndicatorBranch` part of `CellDelegate::paint` in `GUI_TableView.qt.cpp`.
