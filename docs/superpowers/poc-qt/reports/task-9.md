@@ -179,11 +179,43 @@ the 3D preview active, with a polygon selected and with the Validation Result Li
 - **Save or Discard for both:** the files are right, exit code 0.
 - **Native loses changes here, Qt doesn't.** With the Validation Result List open, "Discard" for its package also closed the other one,
   without a visible question and without saving (3 of 3 runs). Probably `~XWin` in `XWin.mac.mm`: its `stopModal` for the list ends the next
-  alert, and `DoSaveDiscardDialog` takes any unknown answer for Discard. Not fixed.
+  alert, and `DoSaveDiscardDialog` takes any unknown answer for Discard. Not fixed. (Later confirmed; see the punch list.)
+
+### The failures that were left
+
+Looked into later on 2026-12-24, on the same Mac.
+
+| Test | Cause | What was done |
+|---|---|---|
+| `quitInsideUpdateNow` | The test. Cocoa reports `aboutToBlock` for every wait of its run loop, also one that ends after 1 to 3 ms because the wake-up is already on its way. The whole quit took 1 to 15 ms, most of it deleting the window. With the wake-up taken out of `UpdateNow`, "window stays" hung until the watchdog came (4 of 4) | On the Mac only the limit of 1 s counts. WED on Qt ends 44 to 139 ms after Quit, native 18 to 78 ms |
+| `dialogWhileQuittingIsLogged` | The program: `RunDialog` logged only `text`, and on the Mac the question is the `informativeText` | Both are logged |
+| `throwInDraw` | macOS: no exception gets out of a draw callback, see below | Skipped on the Mac |
+| `gestureLeavesNothingBehind`, `commaDecimalLocale`, later also `refusedArrowsInWED` and `closeDuringPopup` | The test: a click on a table cell waits in `XWin::TrackDragClick` (`XWin.qt.cpp:450`). The release comes through `QTest::mouseRelease`, whose `processEvents()` takes the wake-up of that loop, as in the popup tests | The timers of the tests wake the loops |
+| `savedSizeStays` | The test: it stores no position. The default one of a zoomed window has its bottom edge at the screen bottom, which `SetBoundsSafe` rejects, so the window stays zoomed. Native does the same | A position that fits, and a size that fits at scale 2. The test now also checks that opening and closing changes nothing in the file |
+| `refusedArrowKeepsTheSelection` (new) | Probably the test: it doesn't wait until the window is `ready`. Failed in all 5 full runs without the wait, never alone, and in none of 9 full runs with it | It waits |
+
+- **All of `WEDQtTest` passes on the Mac**, at scale 1 and 2: `WEDTests` 17 passed, 5 skipped, `RunningWEDTests` 19 passed, 2 skipped.
+- **Two new tests** in `WEDQtTest.cpp`, as `XWinQtTest` has no `GUI_Window`. `appCommandsReachTheApplication` fails without 9c1a44b16
+  (`MenuQuery` false for 1000, active and hidden), `previewTakesItsOwnCommands` without 3a41c3b1b (no command taken instead of three) and also
+  when the preview forwards every command.
+- **`XWinQtTest`**, alone and with `ctest`, at scale 1 and 2: 10 classes, 0 failed. Native `test_phase1.py` to `test_phase3.py`: 15, 12 and 10 passed.
+- **CI:** in run 51487188441 the Mac job still ended at `throwInDraw`, before `KeyTests` and `MenuTests`. So whether `raise()` helps there is still open.
+  `nestedLoopInDraw(same draws)` failed there too (`a_draws > 0`), but not on this Mac. Not looked into.
+- **Licences:** with the maps of this build, `list_linked_licenses.py` ends with 0 for WED, ObjView and XGrinder, and `write_license_notices.py --check` too.
+  `b64.c` is linked in WED only, Apple's `libclang_rt.osx.a` in all three, as the notices say. The three programs contain `QT_QPA_PLATFORM`, the native ones don't.
+- **An assert or exception in `GLDraw`**, tried in WED with a temporary change: native and Qt both end with SIGABRT, for a failed `Assert` and for
+  a `throw`, native also in a Release build with `DEV=1`. Before that Qt shows WED's message about the bug. Native doesn't: `runModal` returns
+  -1001 after 5 ms, probably as AppKit refuses alerts while it draws, so the message is only in the log. `DebugAssert` does nothing with `DEV=0` and the same as `Assert` with `DEV=1`.
+- **The saved size**, the same in native and Qt with no position, one that fits, and one near the bottom of the screen: opening and closing
+  changes neither the file nor the dirty state nor the global prefs. In the first and the last case the window is zoomed, and a later save
+  writes the zoomed size (1992 x 1258 here) to the file and to the global prefs. With a position that fits, the size stays.
 
 ## For `decisions.md`
 
-- **"Emoji & Symbols" and "Start Dictation" are missing on the Mac**, and Ctrl+Cmd+Space with them.
+- **Quit with two unsaved packages, Save or Discard for the first and Cancel for the second:** the first stays closed, as in native WED.
+  It stays that way.
+- **"Emoji & Symbols" and "Start Dictation" are missing on the Mac**, and with them Ctrl+Cmd+Space no longer opens the emoji panel in WED on
+  Qt. Globe+E is still to be checked by hand, as it needs a real key.
 - **Differences from native on the Mac that stay:** "Preferences..." instead of "Settings…"; titles on the start window and About; an active
   minimise button on About; centred windows sit lower; no Window menu; a separator at the end of Help.
 - **Which commands does the active 3D preview take?** Its own three, and About, Preferences and Quit. The punch list has an older

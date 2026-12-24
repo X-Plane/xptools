@@ -356,6 +356,7 @@ update events.
 
 The `xwin_style_modal` constructor returns immediately. Windows disables every other `HWND`,
 Linux calls `set_modal()`, and Mac `dispatch_async`s a `runModalForWindow`, which `~XWin` stops.
+Its `stopModal` ends the innermost modal loop, also if that is an alert and not the window's own.
 WED's import/export dialogs are written as callbacks, not as linear "wait for answer" code.
 
 ### Text
@@ -455,6 +456,7 @@ keyboard mapping.
   current, and Mesa has taken the buffer by then. Where Qt draws the title bar (GNOME, weston), a new window's first frame has no room for it. So
   `XWinQtGL` draws a second one after each show; `test/qt/title_bar.py` checks it. GNOME 42 (Ubuntu 22.04) also cuts the window to
   that first frame, so a document window that opens maximised is too small there. That is not solved.
+- On the Mac an exception in `GLDraw` ends the program, as natively: it can't pass through Qt or AppKit.
 
 ### Qt timers, clipboard and drags (`GUI_Timer.qt.cpp`, `GUI_Clipboard.qt.cpp`, `XWin.qt.cpp`, only with `WED_TOOLKIT=qt`)
 

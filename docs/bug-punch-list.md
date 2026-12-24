@@ -65,6 +65,24 @@ surrounding `catch(...)` (which aborts the undo command) never runs. Fix: throw 
 exception (e.g. `WED_ThrowPrintf`) or return cleanly.
 See [wed-object-model.md](knowledge/wed-object-model.md#persistence-earthwedxml).
 
+### macOS: quitting with the Validation Result List open discards a second package without asking
+**Data loss.** Native WED on macOS only; not in WED on Qt. Confirmed by running it, 2026-12-24.
+1. Open two packages and leave an unsaved change in both.
+2. Run Validate in one of them, so that its Validation Result List opens, and leave the list open.
+3. Quit with Cmd+Q. If the first question is about the package with the list, choose Discard. (The order is that of the
+   pointers in `sDocuments`, `WED_Document.cpp:554`. If the other package comes first, cancel and try again with the list there.)
+- **Observed:** the other package closes too, unsaved, and no question for it can be seen, every time (3 of 3 runs, and 5 of 5 in
+  a build with logging). With the list on the package that is asked second, both questions appear (7 of 7).
+- **Cause, observed in that build:** deleting the first document sends `msg_DocumentDestroyed`, on which the list calls
+  `AsyncDestroy()` (`WED_ValidateList.cpp:264`). `TryCloseAll` is already in the next `TryClose` (`WED_Document.cpp:557`), so the
+  timer that deletes the list fires inside `[alert runModal]` of the second question (`PlatformUtils.mac.mm:223`). `~XWin` then
+  calls `stopModal` for the list (`XWin.mac.mm:721`), but that ends the alert. It returns -1000 (`NSModalResponseStop`), and
+  `DoSaveDiscardDialog` takes every answer except Save and Cancel for Discard (`PlatformUtils.mac.mm:230`).
+- **Inferred, not tried:** Save for the first package has the same effect on the second. So do the apt.dat and Gateway import
+  dialogs, which are modal and close with their document in the same way.
+
+See [gui-framework.md](knowledge/gui-framework.md#modality-is-modeless-code-flow).
+
 ### Failed airport-metadata CSV download crashes Gateway export / Update Metadata
 `WED_GatewayExportDialog` (`WED_GatewayExport.cpp`) and `WED_UpdateMetadataDialog`
 (`WED_MetadataUpdate.cpp`) — confirmed from source, 2026-09-25. `mAirportMetadataCURLHandle`
