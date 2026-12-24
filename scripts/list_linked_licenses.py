@@ -275,7 +275,7 @@ def known(text):
 
 
 def gpl_only(text):
-    """True if every way needs the GPL. We have no commercial Qt licence, so that way does not count."""
+    """True if every way needs the GPL. The one with a commercial Qt licence does not count: we use Qt under the LGPL."""
     ways = [w for w in parse_expression(text) if COMMERCIAL_QT not in w]
     return all(any(GPL.match(i) for i in w) for w in ways)
 

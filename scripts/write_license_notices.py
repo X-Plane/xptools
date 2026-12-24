@@ -190,8 +190,8 @@ Third-party software in the builds of WorldEditor, ObjView and XGrinder that use
 Made by scripts/write_license_notices.py from the linkers' map files. Do not edit.
 Platforms it covers: {status}
 
-"Linked on" says for which platforms the entry was found in at least one of the three programs. Entries "in Qt" are all
-those that Qt lists for the parts of it that are linked; not all of that code is used on every platform.
+"Linked on" says for which platforms at least one of the three programs contains or requires the entry. Entries "in Qt"
+are all those that Qt lists for the parts of it that are linked; not all of that code is used on every platform.
 """
     # Qt first, because its licences are the ones the About box refers to
     ordered = sorted(entries.values(), key=lambda e: (not re.fullmatch(r"Qt [\d.]+", e.title), e.title.lower()))

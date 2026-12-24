@@ -19,10 +19,12 @@ https://github.com/X-Plane/xptools
 Builds of WorldEditor that say so in their About box use Qt 6.12.1 under the
 LGPL version 3.  Qt's source is at
 https://download.qt.io/official_releases/qt/6.12/6.12.1/single/
-With WorldEditor's source and the lockfile conan/qt.lock in it, WorldEditor can
-be built with a modified Qt; see Building.md there.  The licenses of Qt and of
-the other third-party software in these builds are in LICENSES-ThirdParty.txt,
-in the folder src/WEDResources of the source.
+The script .github/scripts/fetch_qt_source.sh in WorldEditor's source fetches it
+together with the patch and recipe that this Qt is built with.  With
+WorldEditor's source and the lockfile conan/qt.lock in it, WorldEditor can be
+built with a modified Qt.  The licenses of Qt and of the other third-party
+software in these builds are in LICENSES-ThirdParty.txt, in the folder
+src/WEDResources of the source.
 
 CHANGE HISTORY:
 
