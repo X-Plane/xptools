@@ -60,6 +60,9 @@ WED_CreateToolBase::WED_CreateToolBase(
 	WED_HandleToolBase(tool_name, host,zoomer,resolver),
 	mArchive(archive),
 	mLastTime(-9.9e9),
+#if TOOLKIT_QT
+	mLastPress(0),
+#endif
 	mCreating(0),
 	mMinPts(min_num_pts),
 	mMaxPts(max_num_pts),
@@ -272,7 +275,7 @@ int			WED_CreateToolBase::CreationDown(const Point2& start_pt)
 	if (!CanCreateNow()) return 0;
 
 #if TOOLKIT_QT
-	if (GetHost()->IsDoubleClickNow())
+	if (GetHost()->IsDoubleClickNow(mLastPress))
 #else
 	double now = GetHost()->GetTimeNow();
 	if (now-mLastTime < kDoubleClickTime &&

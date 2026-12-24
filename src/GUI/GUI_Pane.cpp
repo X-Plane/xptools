@@ -112,9 +112,9 @@ double		GUI_Pane::GetTimeNow(void)
 }
 
 #if TOOLKIT_QT
-bool		GUI_Pane::IsDoubleClickNow(void)
+bool		GUI_Pane::IsDoubleClickNow(int& io_press)
 {
-	return mParent && mParent->IsDoubleClickNow();
+	return mParent && mParent->IsDoubleClickNow(io_press);
 }
 #endif
 

@@ -93,4 +93,5 @@
 2026-12-24 | fix | Qt: the 3D preview has no input method, so held keys arrive under Plasma → gui-framework.md
 2026-12-24 | update | Qt says which press makes a double-click (`IsDoubleClickNow`); native keeps its clock → gui-framework.md, wed-mcp.md
 2026-12-24 | fix | Qt: a press that only closed a popup no longer begins a double-click → gui-framework.md
+2026-12-24 | fix | Qt: a double-click counts only if the same table or tool got both presses → gui-framework.md
 2026-12-24 | fix | Qt on the Mac: alerts in a frame that AppKit asks for got lost, and hung WED if Qt showed its own dialog; the system shows them now, questions in GLDraw count as cancelled → gui-framework.md, utils-platform-and-files.md
