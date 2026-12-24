@@ -54,7 +54,7 @@ One entry per open choice: question, options, choice, reason, how to reverse.
 - **macOS and Windows:** the spike ran on both, with the same answers. Panning a large airport on the Mac: median 188 ms per
   frame, native 192-194 ms. Two problems, both to be solved in Task 6: a crash at the end of a quit on macOS (windows deleted
   after the event loop), and on Windows a lost close request (`SC_CLOSE`) during a popup or a row press.
-- **Open:** NVIDIA on Linux and GNOME are unverified.
+- **Open:** NVIDIA on Linux is unverified. GNOME: see `reports/task-14-clean-systems.md`.
 - **Reverse:** replace the widget class in `XWinGL.qt.cpp`.
 
 ## C7. Rules changed by the spike (2026-12-23, Task 2)
