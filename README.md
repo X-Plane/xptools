@@ -27,7 +27,8 @@ copyright, please report this (see contact info below)—this is probably a cler
 Builds of WED, ObjView and XGrinder with `WED_TOOLKIT=qt` use Qt 6.12.1 under the LGPL version 3. Its source is at
 [download.qt.io](https://download.qt.io/archive/qt/6.12/6.12.1/single/); `.github/scripts/fetch_qt_source.sh`
 fetches it together with the patch and recipe that our Qt is built with. With this repository and its lockfile,
-[conan/qt.lock](conan/qt.lock), the programs can be built with a modified Qt. The licenses of Qt and of the other
+[conan/qt.lock](conan/qt.lock), the programs can be built with a modified Qt: see
+[Building WED with a modified Qt](Building.md#building-wed-with-a-modified-qt). The licenses of Qt and of the other
 third-party software in these builds are in [LICENSES-ThirdParty.txt](src/WEDResources/LICENSES-ThirdParty.txt), which
 says at the top which platforms it covers.
 

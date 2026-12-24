@@ -195,6 +195,20 @@ jobs:
             fi
           done < <(printf '%s\n' "$BUILD_DIR"/{QtProbe,DDSTool,DSFTool,XWinQtTest,{ObjView,XGrinder,WED}.app/Contents/MacOS/*}; find .conan-home/p \( -name '*.a' -o -name '*.dylib' \))
           exit $bad
+      - name: Check the oldest macOS that the apps state
+        if: matrix.toolkit == 'qt' && runner.os == 'macOS'
+        run: |
+          bad=0
+          for app in WED ObjView XGrinder; do
+            contents="$BUILD_DIR/$app.app/Contents"
+            states=$(plutil -extract LSMinimumSystemVersion raw "$contents/Info.plist" 2>/dev/null) || states=missing
+            needs=$(otool -l "$contents/MacOS/$app" | awk '$1 == "minos" { print $2 }')
+            echo "$app.app: LSMinimumSystemVersion $states, minos $needs"
+            if [[ -z "$needs" || "$states" != "$needs" ]]; then
+              echo "::error::$app.app: LSMinimumSystemVersion is $states, but the program needs $needs"; bad=1
+            fi
+          done
+          exit $bad
       # Zipped with ditto, because upload-artifact drops symlinks and execute permissions
       - name: Pack ObjView and XGrinder for macOS
         id: mac_pack
@@ -346,6 +360,27 @@ jobs:
         if: "!cancelled() && steps.x11.outcome == 'success' && steps.build_xwinqttest.outcome == 'success'"
         env: { DISPLAY: ":77", QT_QPA_PLATFORM: xcb, XWINQT_EXPECT_PLATFORM: xcb, LIBGL_ALWAYS_SOFTWARE: 1 }
         run: bash "$RUNNER_TEMP/run_test.sh" XWinQtTest-x11 "$BUILD_DIR/XWinQtTest"
+      # weston leaves the title bar to the program and has no mouse or keyboard here, so nothing makes a window draw twice
+      - name: Check on Wayland that the title bars fit
+        if: runner.os == 'Linux' && !cancelled() && steps.prepare.outcome == 'success'
+        env: { LIBGL_ALWAYS_SOFTWARE: 1, WAYLAND_DISPLAY: wl-title }
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          weston --backend=headless-backend.so --socket=wl-title --idle-time=0 > results/weston-title.log 2>&1 &
+          for i in $(seq 50); do [[ -S "$XDG_RUNTIME_DIR/wl-title" ]] && break; sleep 0.2; done
+          bad=0
+          for name in ObjView XGrinder; do
+            if [[ ! -f "$BUILD_DIR/$name" ]]; then echo "::warning::$name was not built, so its title bar is not checked"; continue; fi
+            status=0
+            python3 test/qt/title_bar.py "$BUILD_DIR/$name" | tee -a results/title-bar.txt || status=$?
+            case $status in
+              0) ;;
+              77) echo "::error::the title bar of $name was not tested on Wayland: it showed no window or no picture"; bad=1 ;;
+              *) echo "::error::$name has no room for its title bar on Wayland"; bad=1 ;;
+            esac
+          done
+          kill %1 || true
+          exit $bad
       # Without QT_QPA_PLATFORM, as for a user: the program itself has to choose Wayland
       - name: Run XWinQtTest on Wayland
         if: "!cancelled() && steps.wayland.outcome == 'success' && steps.build_xwinqttest.outcome == 'success'"
@@ -423,11 +458,10 @@ jobs:
         if: always() && matrix.toolkit == 'qt'
         run: |
           mkdir -p results && cp src/WEDResources/LICENSES-ThirdParty.txt results/     # for the upload below
-          python -m unittest discover -s test/licenses
           for f in results/probe-*.txt; do
             [[ -f "$f" ]] && echo "::notice title=$(basename "$f" .txt)::$(grep '^{' "$f" | tr -d '\r')"
           done
-          true
+          python -m unittest discover -s test/licenses
       - name: Upload the results
         if: always()
         uses: actions/upload-artifact@v4

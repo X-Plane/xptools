@@ -1,0 +1,192 @@
+# Task 16: macOS
+
+Round 1, 2026-12-24, macOS 27.2 on Apple silicon, one Retina screen. **Not finished: no row of the table is verified on macOS yet.**
+Everything was built from 4950c4d71 (Release, Ninja, Qt from the Conan cache) and compared with a native Release build. Only the fix
+below is newer.
+
+A logout was waiting on the test machine, with two dialogs open. A stray key or click could have logged the user out, so nothing was allowed
+that sends input or brings a window to the front: no test programs, no MCP tests, no parity, no real mouse or keyboard.
+The logout came from an earlier test; see "Shift+Cmd+Q".
+
+## Table
+
+44 rows: 0 pass, 0 fail, 40 unverified, 4 not applicable.
+
+| Reason | Rows |
+|---|---|
+| waiting for the logout to be cancelled (typing also needs other keyboard layouts) | 35 |
+| no `DEV=1` build with Qt | 2 |
+| not applicable (KDE, GNOME, Mesa, NVIDIA) | 4 |
+| a logout with unsaved documents: not tried on purpose | 1 |
+| no second screen | 1 |
+| no clean Mac | 1 |
+
+No result rests on events inside the process: none were sent.
+
+## Found
+
+**1. `WED.app` on Qt stated the wrong minimum system: fail at 4950c4d71, pass at 34c8bb6ad, checked on the file only.** The table has no row for it.
+`LSMinimumSystemVersion` was 10.13, while the program needs 14.4 (`minos`). Inferred: on an older macOS the user would have got a loader error instead
+of the system's message.
+
+- **Cause:** 10.13 was written out in `cmake/Info.plist.in`. Xcode replaced it, Ninja didn't.
+- **Fix:** the value is the deployment target, as in ObjView and XGrinder. `CMakeLists.txt` sets a default, but `-DCMAKE_OSX_DEPLOYMENT_TARGET=` on the command
+  line leaves it empty (tried), so that now stops configuring with a message. The commit message says that this is the only way; that is wrong. A build
+  folder from before aa712fcf5 (January 2026) has an empty value in its cache too, and stops at its next configure. Give it a value once, or remake it.
+
+| Finished `Info.plist` of WED | Before | After | Rest of the file |
+|---|---|---|---|
+| Qt, Ninja, 14.4 | 10.13 | 14.4 | the same |
+| native, Xcode, 12.0 | 12.0 | 12.0 | the same |
+| native, Ninja, 12.0 | 10.13 | 12.0 | the same |
+
+- ObjView and XGrinder on Qt say 14.4, before and after. All three equal their `minos`.
+- **CI:** a new step of the macOS job compares the two. Run by hand it passes on the new apps, and ends with 1 on a WED with the old file
+  (`LSMinimumSystemVersion is 10.13, but the program needs 14.4`) and on an XGrinder without the key (`is missing`).
+
+**2. Shift+Cmd+Q** (`src/WEDWindows/WED_Menus.cpp:122`, "Make Regular Poly") is also the system's "Log Out...". Native and Qt.
+
+- Observed in the system log: WED on Qt at 00:50:42 and native WED at 00:50:52 each asked for a logout, while an earlier test sent keys to them from inside
+  the process. "Make Regular Poly" was disabled in both, as listed right after.
+- Inferred: the key was Shift+Cmd+Q, and it went on to the Apple menu because WED's item was disabled. Not tried again. See the punch list.
+- `XWinQtTest` and `WEDQtTest` don't do this, although their table has the key. By reading Qt 6.12.1, QTest makes no AppKit event. In the log, none
+  of 905 processes of the two programs asked for a logout.
+
+**3. The window position doesn't drift**, unlike on X11. Create Airport, save and close over MCP, 4 cycles, fresh preferences for each
+series; x, y, width, height in `earth.wed.xml`:
+
+| Start | Qt and native, in one session and with a restart each time |
+|---|---|
+| 200 1000 1200 700 | the same after every save |
+| nothing saved, so zoomed | 64 1329 1992 1258 after every save |
+
+After the 4 cycles no object was missing, and the files of Qt and native differ only in `map_preview_window/x_loc` and `y_loc` (547, 1099 against 548, 962).
+Those two were read only after the last cycle. Earlier parity runs of Qt, with one save, have the same 547 and 1099, so they don't seem to drift either.
+
+## Step 4: signing, on files only, 4950c4d71
+
+| Check | WED | ObjView | XGrinder |
+|---|---|---|---|
+| straight from the build, `codesign --verify --deep --strict` | fails: only signed by the linker, resources not sealed | the same | the same |
+| signed ad hoc with `--deep --options runtime`, then the same check | valid | valid | valid |
+| entitlements | none | none | none |
+| libraries outside the system | none | none | none |
+| `minos` | 14.4 | 14.4 | 14.4 |
+| architecture | arm64 | arm64 | arm64 |
+| icon that the system gives for the bundle | right, the same as native | right | right |
+
+- The first row is no fault: CI signs the bundles after the build.
+- **Not checked:** whether they start with the hardened runtime, a Developer ID signature, notarising, x86_64, the icon in the Dock.
+
+## Earlier results on the Mac, not repeated
+
+From the round before (`task-9.md`): `WEDQtTest` passed at scale 1 and 2, going by the file times with the code of 4950c4d71 just before it was committed. `XWinQtTest` passed at
+scale 1 and 2, but two of its files changed afterwards (dd0c359e3). They don't count as results of this task.
+
+## Plan for the full round
+
+Not started. It needs Stefan's word that real mouse and keyboard input is allowed; step 1 doesn't. Rows are named as in `verification.md`. Durations are guesses for an
+agent that drives the Mac, without repairs; about half a day in all.
+
+### Before starting
+
+1. Stefan has said that real input is allowed. Without that, only step 1.
+2. Nobody uses the Mac: no input for 2 minutes (`HIDIdleTime` in `ioreg -c IOHIDSystem`). Look again before each program. If the time drops without your
+   doing, stop everything that opens windows and wait. Save other programs' work first.
+3. Save the preferences `com.qtproject.plist` and `org.LaminarResearch.WED.plist`; put them back at the end. Start WED only with `--prefs` and `--xsystem` in a scratch folder.
+4. Merge `origin/poc/qt`, build Release with `WED_TOOLKIT=qt`, note the commit and stay on it. Make a native Release build of the same commit. Work with copies of the apps.
+5. Every key goes through one function that refuses system keys. Such a tool exists on the test machine, outside the repository. If it is gone, make it again, with these rules:
+   - it knows a key by its key code and the set of modifiers, left or right, in any order, also those held from an earlier step; a label doesn't count;
+   - it has a list of what is allowed, not of what is forbidden: plain typing, Shift, Option with a letter, and WED's own shortcuts. So Shift+Cmd+Q, Option+Shift+Cmd+Q, Ctrl+Cmd+Q,
+     Option+Cmd+Escape, Cmd+Tab, Cmd+Space, Cmd+H, Option+Cmd+H, Shift+Cmd+3 to 5, everything with Ctrl or Globe, and all that is not listed are refused;
+   - before every key, and so before Cmd+Q, Cmd+W, Return and Escape, it checks that the front program is the WED that was started for the test, by process id;
+   - the same function guards keys that a probe makes inside the process;
+   - it stops on input that it didn't send, on a locked screen and on another window under the pointer, and then releases everything it holds.
+   Test the refusing with a stand-in for the sending part before the first real key.
+6. Note the time. At the end search the system log from then on for logout requests (`loginwindow`, `kAELogOutEvent`). There must be none.
+
+**Evidence** for each check: commit, time, exact steps, a screenshot before and after, the document as JSON or the saved file, exit code, and the same from native. Repeat a failure once.
+A row is **pass** only if all it asks for was seen with real input; otherwise write what is missing.
+
+### 1. Automatic tests (about 30 minutes, no real input, but windows come to the front)
+
+| Fills | Steps | Expected | Native |
+|---|---|---|---|
+| automatic: XWinQtTest | `XWINQT_EXPECT_PLATFORM=cocoa`, `QT_SCALE_FACTOR` 1, 1.5 and 2; also once through `ctest` | 0 failed | has none |
+| automatic: WEDQtTest | the same scales | 0 failed | has none |
+| automatic: MCP | `test_phase1.py` to `test_phase3.py` with the WED binary | 15, 12 and 10 passed, 0 failed | the same numbers |
+| parity | `test_parity.py --out`, then `compare_parity.py test/mcp/baseline/mac <out>` | 0 differences | the baseline is native |
+
+The MCP tool `key` calls WED's own key handling directly, so AppKit gets no event. The scripts send only Return and M, without modifiers.
+
+### 2. Save, close and quit (about 60 minutes, real input)
+
+Fills: save; windows: close boxes, two documents open; quit: from the menu, from the Dock; part of windows: modal dialogs.
+
+Set-up for each: a scratch X-Plane folder with packages A and B, both opened, one airport added to each, not saved. Nothing selected, as Cmd+Q is also the shortcut of Orthogonalize.
+Use WED without MCP: MCP answers the dialogs itself. Compare the saved `earth.wed.xml` with a copy from before.
+
+| Check | Steps | Expected, and compare with native |
+|---|---|---|
+| Quit, one unsaved | open only A; by Cmd+Q, by WED > Quit, by the Dock icon's menu, by the red close box, by Cmd+W; each with Save, Discard and Cancel | Save: the airport is in the file. Discard: the file is unchanged. Cancel: WED runs, document open, still unsaved, Undo still there. After Save or Discard a quit ends with exit code 0; closing only closes the document |
+| Quit, two unsaved | the same routes for quitting; answers Save+Save, Discard+Discard, Save+Discard, Cancel at the first, and Save or Discard at the first then Cancel at the second | one question per document that names it; Cancel at any point keeps WED running and loses nothing; the order as native |
+| Real Return and Escape | each question once answered with Return, once with Escape | Return saves, Escape cancels, once each; no second dialog, no key reaches the map |
+| Close box, two documents | close A with its box, then B | only that document goes, no crash; the start window as native |
+| Quit in a gesture or popup | hold the left button on the map, then Cmd+Q; open a popup, then Cmd+Q | as native; nothing lost |
+| Save, close, reopen | edit with real clicks and typing, Cmd+S, Cmd+W, open again; then save without a change | the document as JSON is equal before and after; the second save changes nothing except window positions |
+
+Row "at logout": not in this round, see below.
+
+### 3. Keyboard (about 60 minutes, real input)
+
+| Fills | Steps | Expected, and compare with native |
+|---|---|---|
+| keyboard: every menu shortcut | go through the tables in `WED_Menus.cpp` with a document where each command is enabled, then with it disabled; watch the undo name or the menu's effect | each command runs once; disabled ones do nothing. At most "**pass**, except Shift+Cmd+Q (not sent)" |
+| keyboard: typing in cells | names in the hierarchy and property cells: Shift, digits, comma, period, Backspace, arrows, Tab, Return, Escape; Option+E then E, Option+U then U; paste `é` | the text arrives once per character; Escape drops the edit, Return keeps it, as one undo step |
+| keyboard: 3D preview | hold each arrow, comma and period, alone and with Shift; Cmd+Up and Cmd+Down on the preview and on the map | the camera moves while held and stops at release; no key stays down after switching windows |
+| data: copy and paste | cell to a text editor and back, with accents; the same in a cell of a modal dialog | the same text, no format |
+| popups: Escape | open each kind of popup, Escape | closes, nothing chosen |
+
+Shift+Cmd+Q is never sent, because it is also the system's "Log Out..." and goes there when "Make Regular Poly" is disabled. The Qt tests send it only inside Qt.
+Shift+Cmd+/ can open the system's Help menu; compare with native. Globe+E and Ctrl+Cmd+Space are for a person: the tool refuses them.
+
+### 4. Mouse, popups and drags (about 75 minutes, real input)
+
+| Fills | Steps | Expected, and compare with native |
+|---|---|---|
+| mouse: all buttons | left, right, middle and Ctrl+click on the map, the hierarchy and the library; double-click a name | select, context menu or pan as native |
+| mouse: wheel and horizontal scroll | wheel over the map, hierarchy and property table, sideways over a wide table | zoom at the pointer or scroll, same direction and distance |
+| mouse: drags that leave the window | drag a marquee, a node and the map out of the window, release outside; Escape during one | follows outside, ends at the release, one undo step; no button stays down |
+| mouse: a second button | left drag, press and release right, release left; the other way round | the first gesture ends once, the second one starts nothing |
+| popups: click-away, pick | open toolbar and cell popups, click elsewhere; pick the first and last item, also by press-drag-release | closes, and the click does nothing more than natively; the right value, one undo step |
+| drags: dropped, cancelled, into another window | the table "Drags by hand" in `verification.md`, with `XWinQtTest --services-child` | the lines given there |
+| data: hierarchy drag and drop | drag one and three objects into another group, before and after an object; Escape in one | the new order as native, one undo step; Escape changes nothing |
+| windows: cursors, tooltips | rest on each toolbar button and handle; move out and in again | text and place as native, goes away on moving; the cursor changes back |
+| windows: modal dialogs | Preferences, About, an alert, a Gateway dialog; click and type into the window behind | the window behind gets nothing; the dialog stays in front |
+
+### 5. The rest (about 75 minutes)
+
+| Fills | Steps | Expected, and compare with native | Real input |
+|---|---|---|---|
+| file panels (no row; task 11) | steps 1 in "To check by hand" of `task-11.md`, with accented names in both forms | all airports appear; same bytes in the name | yes |
+| data: files dropped from the desktop | from the Finder: OBJ and PNG on ObjView, PNG on XGrinder's window and Dock icon, a picture on WED | opens or converts as native, also with accents and spaces | yes |
+| 3D preview | orbit, pan and zoom with all buttons and the wheel; texture editor: move a handle | as native | yes |
+| trackpad (no row) | slow and fast two-finger scrolling, pinch, momentum | zoom in whole steps, stops when the fingers do. Made-up events are only part of it: a person should try it | yes |
+| screenshots, both rows | start, document, library preview, 3D preview, texture editor, Gateway dialogs with nothing uploaded; font sizes 12, 14, 18 | nothing cut off, overlapping or blurred | clicks only |
+| speed | pan a large airport along the same path at the same size, three times each | at most 20% slower than native | yes |
+| screens: sleep and wake | display sleep with a document and the preview open, wake after a minute; first agree with Stefan, as the lock screen may need a password | drawing goes on, nothing changed | yes |
+| hardened runtime (no row) | start the copies signed with it | start, open a package, quit with 0 | no |
+
+At the end: preferences back, system log searched, only programs that this round started are stopped, table and this report filled in.
+
+### What stays unverified on this Mac
+
+| Row or part | Why |
+|---|---|
+| Shift+Cmd+Q as a shortcut | never sent, see step 3 |
+| quit: at logout | would end all other programs. Only Stefan can do it, or it takes a second account or Mac |
+| two screens with different scaling | one screen. A window at `QT_SCALE_FACTOR` 1.5 is not the same |
+| `DEV=1` rows | no such build with Qt: too little disk space for the packages that it compiles |
+| clean systems, Intel Macs, macOS 14.4 | none here |
+| non-US layouts | only US International is set up. Another layout can be added if Stefan agrees; accents work without it |
+| Developer ID signature, notarising | not part of this work |

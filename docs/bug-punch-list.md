@@ -83,6 +83,19 @@ See [wed-object-model.md](knowledge/wed-object-model.md#persistence-earthwedxml)
 
 See [gui-framework.md](knowledge/gui-framework.md#modality-is-modeless-code-flow).
 
+### macOS: Shift+Cmd+Q logs out when "Make Regular Poly" is disabled
+`src/WEDWindows/WED_Menus.cpp:122` gives this command Shift+Cmd+Q, which is also the system's shortcut for "Log Out...".
+Native and with Qt.
+- **Observed**, 2026-12-24, in the system log, once in each: while a test program sent keys to WED from inside the process, WED on Qt and,
+  10 seconds later, native WED asked `loginwindow` to log out ("Received a kAELogOutEvent", with WED's process id). The logout began and stopped
+  at a program that didn't quit. "Make Regular Poly" was disabled in both, as listed right after.
+- **Inferred:** the key was Shift+Cmd+Q. AppKit gives a key to the first enabled menu item that has it; with WED's item disabled that is the one
+  in the Apple menu.
+- **Not known:** which of the two wins when "Make Regular Poly" is enabled, and what a real keyboard does. Don't try it in a session that matters:
+  a logout quits every program.
+
+The shortcut hasn't been changed; that needs a decision. Orthogonalize (Cmd+Q, line 121) clashes with Quit in the same way.
+
 ### Failed airport-metadata CSV download crashes Gateway export / Update Metadata
 `WED_GatewayExportDialog` (`WED_GatewayExport.cpp`) and `WED_UpdateMetadataDialog`
 (`WED_MetadataUpdate.cpp`) — confirmed from source, 2026-09-25. `mAirportMetadataCURLHandle`

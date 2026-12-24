@@ -137,7 +137,9 @@ Qt and put the changed recipe in `conan/qt.lock`. Our scripts need no changes.
 * **Windows: tried** with Qt 6.12.1, Conan 2.35.0, Visual Studio 2026 with the v143 build tools, and a new, empty Conan
   cache in a folder with a short path. On a PC with 24 threads it took about 10 minutes, 8 of them for Qt and its 450 MB of source. It needs about 13 GB for Conan's
   cache and 1 GB next to it. Most of the cache is Qt's build folder, which `conan cache clean "qt/*" --build` removes (not tried).
-* **macOS and Linux: not tried.** The steps follow from `cmake.sh`, which uses the same lockfile.
+* **macOS: only steps 1 and 3 to 5 tried,** with a small test patch and a Conan cache of its own. Conan then plans to compile the changed Qt, but
+  that and step 6 were not tried. Qt 6.12.1 asks for Xcode 16 and the macOS 15 SDK, or newer.
+* **Linux: not tried.** The steps follow from `cmake.sh`, which uses the same lockfile.
 
 Run everything from the Scenery Tools root directory. The first three steps make files next to it, not in it.
 
@@ -150,13 +152,19 @@ Run everything from the Scenery Tools root directory. The first three steps make
        Copy-Item -Recurse (conan cache path $qt) ../qt-recipe
        Copy-Item -Recurse "$(conan cache path $qt --folder export_source)/*" ../qt-recipe
 
-   macOS / Linux (not tried):
+   macOS / Linux (tried on macOS), with an empty Conan cache in `../qt-recipe-cache`:
 
        qt="qt/6.12.1#8eeb055e3890de492734a993527d2248"
-       conan download "$qt" -r conancenter --only-recipe
-       cp -R "$(conan cache path "$qt")" ../qt-recipe
-       cp -R "$(conan cache path "$qt" --folder export_source)/." ../qt-recipe
+       (
+         export CONAN_HOME="$PWD/../qt-recipe-cache"
+         conan download "$qt" -r conancenter --only-recipe &&
+         recipe="$(conan cache path "$qt")" &&
+         patches="$(conan cache path "$qt" --folder export_source)" &&
+         cp -R "$recipe" ../qt-recipe &&
+         cp -R "$patches/." ../qt-recipe
+       )
 
+   The cache has to be empty: if it has the recipe from an earlier build with Qt, `conan download` skips it, and the second part is missing.
    `conancenter` is the name Conan gives to its default server; `conan remote list` shows yours.
 
 2. Get Qt's source, change it, and save the change as a patch. WED uses only the `qtbase` part of Qt.
