@@ -1,6 +1,7 @@
 # Task 13: XGrinder and ObjView
 
-Done on macOS 27.2 (Apple silicon), Qt 6.12.1, 2026-12-24. Windows: see "On Windows" at the end. **Not run with Qt on Linux.**
+Done on macOS 27.2 (Apple silicon), Qt 6.12.1, 2026-12-24. Windows: see "On Windows" at the end. Linux: see "Fix round 1 (Linux)";
+ObjView ran with Qt on Wayland only, XGrinder was only built.
 
 ## What was done
 
@@ -51,7 +52,7 @@ with the same option names give every option twice; that is old code in `XGrinde
 - The Mac app menu is Qt's, with "About" and "Settings" disabled. A start without a file has the title "Drag Obj Here", which the native
   Mac window leaves empty.
 
-Noticed, the same natively, not changed: a dropped texture shows only at the next redraw; a sideways wheel zooms in ObjView;
+Noticed, the same natively, not changed: a dropped texture shows only at the next redraw;
 `XGrinder_ShowMessage` writes into 1024 bytes without a limit, so long output of a converter can overflow it; on Windows
 `OBJVIEW` is never defined, so ObjView may fail on paths with `ü` (by reading; it did, and is fixed, see below).
 
@@ -73,9 +74,10 @@ Noticed, the same natively, not changed: a dropped texture shows only at the nex
 
 1. **XGrinder compiles with Qt on Linux.** `<stdarg.h>` is now included on every platform.
 2. **Windows are always opaque.** After `GLDraw`, `XWinGL.qt.cpp` sets alpha to 1 for the whole window and restores the colour mask, clear colour and
-   scissor test. Test `windowIsOpaque`, failing first (alpha 0) on Wayland and X11. ObjView with an alert on Wayland, by screenshot: black before, only
+   scissor test. Between frames Qt may change such state, and on Windows it does; WED and ObjView don't need it, as they set theirs in every frame. Test `windowIsOpaque`, failing first (alpha 0) on Wayland and X11. ObjView with an alert on Wayland, by screenshot: black before, only
    dimmed now. `GUI_Window`'s capture reads inside `GLDraw`, so before this, and is unchanged.
-3. **ObjView ignores the sideways wheel**, in native builds too. On Wayland: same pixels after three sideways notches, zoomed after three vertical ones.
+3. **ObjView ignores the sideways wheel**, with Qt and in native Windows and Mac builds (those by reading). Native Linux still zooms, as `XWin.lin.cpp` reports every
+   wheel event as a vertical one. With Qt on Wayland: same pixels after three sideways notches, zoomed after three vertical ones.
 4. **No empty window next to a file argument** (Qt). An object gives one window; no arguments, or only textures, give the empty one. An object that can't be
    read still gives one window with its path as title. Objects open first and textures after them, as textures need a window's OpenGL context;
    texture first and object first give the same picture.
@@ -95,11 +97,11 @@ Not run: Qt XGrinder on Linux, ObjView on X11, the whole XWinQtTest, ASan with t
 
 Windows 11, one screen at 100%, 2026-12-24. Both tools, Qt against native, with real mouse and keyboard and real drags from
 Explorer: start, arguments, drops, menus, ObjView's mouse and keys, conversions, exit. They work alike except
-for the list below. This was before fix round 1, which removed the empty window and the sideways zoom.
+for the list below. This was before fix round 1, which removed two more differences: an empty window next to a file argument, and zooming on
+the sideways wheel. No later run on Windows is recorded for these two.
 
-- ObjView opens files given as arguments (natively ignored there) and then also shows an empty "Drag Obj Here" window at the same
-  place. A missing `.obj` gives an empty window with the path as title.
-- A sideways wheel zooms in ObjView with Qt, natively it does nothing. Two half notches of a wheel add up, natively they are lost.
+- ObjView opens files given as arguments (natively ignored there). A missing `.obj` gives an empty window with the path as title.
+- Two half notches of a wheel add up, natively they are lost.
 - XGrinder's text area is about 67 pixels high instead of 99, as the menu bar takes its place from the 100 of the window.
 - F10 doesn't open the menu bar in Qt; Alt does.
 - Dark window and menus in dark mode; new windows are centred, natively they cascade.
@@ -144,5 +146,5 @@ No automated test: `XWinQtTest` compiles none of this code, and has `WED=1`.
 
 **Results**, merged with fix round 1: WED, ObjView, XGrinder and `WEDQtTest` build with Qt, and natively WED, ObjView and XGrinder. `XWinQtTest`
 in Release and Debug: 472 passed, 7 skipped, 1 failed. The failure, `XWinGLTests::windowIsOpaque` (fix round 1, item 2: the colour mask isn't the one
-the frame before left), is the same without the changes here, every time. Before the merge: 459 passed, 5 skipped, 0 failed. `WEDQtTest`: 14 passed,
+the frame before left), is the same without the changes here, every time. The test was wrong and has been changed since; not yet run on Windows. Before the merge: 459 passed, 5 skipped, 0 failed. `WEDQtTest`: 14 passed,
 1 skipped. WED with Qt: `test_phase1.py` 15 and `test_phase2.py` 12 passed.
