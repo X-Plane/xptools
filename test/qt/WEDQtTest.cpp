@@ -1395,16 +1395,13 @@ private Q_SLOTS:
 		QCOMPARE(points(), 0);
 
 		struct Presses : QObject {
-			int			doubles = 0, replayed = 0;
-			QWidget *	content = nullptr;
+			int	doubles = 0;
 			bool eventFilter(QObject * o, QEvent * e) override
 			{
 				doubles += o->isWindowType() && e->type() == QEvent::MouseButtonDblClick;
-				replayed += o == content && e->type() == QEvent::MouseButtonPress;
 				return false;
 			}
 		} presses;
-		presses.content = ImplOf(doc.w)->content;
 
 		// A press that only closes a popup counts for Qt, but the tool didn't get it. This popup is drawn by WED.
 		qApp->installEventFilter(&presses);
@@ -1443,6 +1440,7 @@ private Q_SLOTS:
 
 		// The same with a popup of the system
 		QPoint q = c + QPoint(0, 90);
+		int before = 0;
 		{
 			KeepPopup keep;
 			bool pressed = false;
@@ -1458,14 +1456,23 @@ private Q_SLOTS:
 			connect(&t, &QTimer::timeout, WakeLoops);
 			t.start(50);
 			GUI_MenuItem_t items[] = { { "One", 0, 0, 0, 0 }, { NULL, 0, 0, 0, 0 } };
-			presses.doubles = presses.replayed = 0;
+			presses.doubles = 0;
+			before = XWin::CountPresses();
 			doc.w->PopupMenuDynamic(items, 100, 100, 0, 0);
 			QVERIFY(pressed);
 			QCoreApplication::processEvents();
 		}
+		// On Windows Qt passes on the press that closed the popup. By hand WED takes it. Here it comes during the popup's loop and is
+		// refused, so the branch for a press that was taken hasn't run yet.
+		bool got_first = XWin::CountPresses() > before;
 		QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, q, 10);
 		QCOMPARE(presses.doubles, 1);							// for Qt it was one
-		if (presses.replayed) QCOMPARE(points(), 8);			// the tool got the first one after all, as Qt does on Windows
+		if (got_first)
+		{
+			QCOMPARE(points(), 0);								// accepted, see decisions.md, 21
+			doc.Key(Qt::Key_Return);
+			QCOMPARE(points(), 9);
+		}
 		else
 		{
 			QCOMPARE(points(), 0);
