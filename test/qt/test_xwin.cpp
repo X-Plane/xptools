@@ -854,14 +854,19 @@ private Q_SLOTS:
 		TestWin * w = new TestWin;
 		QVERIFY(w->Open());
 		QTest::qWait(300);					// nothing must happen but what follows
-		// If the wake-up is lost, the main loop goes to sleep once more. Not a time limit: deleting a window can take long.
+		// If the wake-up is lost, the main loop goes to sleep once more. The time limit is only what a user would notice: with the
+		// window deleted, Windows often takes 250 ms.
 		bool quit = false, slept = false;
+		QElapsedTimer t;
+		qint64 deleting = 0;
 		auto c = connect(QAbstractEventDispatcher::instance(), &QAbstractEventDispatcher::aboutToBlock, [&] { slept |= quit; });
 		QTimer::singleShot(0, sTimers, [&]
 		{
 			QMetaObject::invokeMethod(qApp, [&]
 			{
+				t.start();
 				if (deleted) delete w;
+				deleting = t.elapsed();
 				quit = true;
 				XQt_Quit();
 			}, Qt::QueuedConnection);
@@ -869,9 +874,12 @@ private Q_SLOTS:
 			w->UpdateNow();
 		});
 		XQt_Run();
+		qint64 took = t.elapsed();
 		disconnect(c);
 		if (!deleted) delete w;
 		QVERIFY(!slept);
+		QVERIFY2(took < 1000, qPrintable(QString("%1 ms, %2 of them in delete").arg(took).arg(deleting)));
+		if (took >= 100) qInfo("%lld ms, %lld of them in delete", took, deleting);
 	}
 
 	void closeDuringClosedIgnored_data()
