@@ -107,25 +107,30 @@ scale 1 and 2, but two of its files changed afterwards (dd0c359e3). They don't c
 
 Qt (Release, Ninja) next to native, on one Mac with a 2x screen. The native WED was built about an hour earlier, from a slightly older commit.
 Mouse and keys were real events of the window system, sent only while the program under test was in front. Trackpad events were made up: phased pixel
-events, not fingers. Results that depend on timing were repeated 3 times. The table now has 20 pass, 1 fail, 19 unverified and 4 not applicable.
+events, not fingers. Results that depend on timing were repeated 3 times. The table then had 20 pass, 1 fail, 19 unverified and 4 not applicable;
+with the wheel fixed it has 20, 0, 20 and 4.
 
-**Fail: the wheel and the trackpad are slower than native.** A fix is under way. The same events for both, 3 runs each:
+**The wheel and the trackpad were slower than native: fixed, a5cf564ad.** The same events for all, 3 runs each, "before" at d73ce43ce. One number means
+that all 3 runs gave it.
 
-| Events | Map, Qt | Map, native | List of 400 objects, Qt | List, native |
-|---|---|---|---|---|
-| wheel, 3 x 1 line (map), 4 x 1 line (list) | 2, 2, 3 steps | 3 | 6 rows | 6 |
-| wheel, 3 or 4 x 3 lines | 3 | 9 | 6 | 18 |
-| wheel, 3 or 4 x 5 lines | 3 | 15 | 6 | 30 |
-| wheel, 4 x 10 lines | | | 6 | 61 |
-| trackpad, 10 x 10 px | 1, 2, 2 | 10 | 3, 3, 1 | 15 |
-| trackpad, 10 x 20 px | 4, 3, 3 | 20 | 4, 4, 6 | 30 |
-| trackpad, 10 x 40 px | 6, 7, 7 | 40 | 11, 11, 9 | 60 |
-| the same, then momentum 10 x 20 px | 11, 10, 10 | 44 | 14, 14, 16 | 94 |
+| Events | Map, before | Map, now | Map, native | List of 400 objects, before | List, now | List, native |
+|---|---|---|---|---|---|---|
+| wheel, 3 x 1 line (map), 4 x 1 line (list) | 2, 2, 3 steps | 3 | 3 | 6 rows | 6 | 6 |
+| wheel, 3 or 4 x 3 lines | 3 | 9 | 9 | 6 | 18 | 18 |
+| wheel, 3 or 4 x 5 lines | 3 | 15 | 15 | 6 | 30 | 30 or 31 |
+| wheel, 4 x 10 lines | | | | 6 | 61 | 60 or 61 |
+| trackpad, 10 x 10 px | 1, 2, 2 | 5 | 10 | 3, 3, 1 | 7 | 15 |
+| trackpad, 10 x 20 px | 4, 3, 3 | 10 | 20 | 4, 4, 6 | 15 | 30 |
+| trackpad, 10 x 40 px | 6, 7, 7 | 20 | 40 | 11, 11, 9 | 30 | 60 |
+| the same, then momentum 10 x 20 px | 11, 10, 10 | 31 | 44 | 14, 14, 16 | 46 | 94 |
 
+- **The trackpad goes about half as far as native, on purpose** (`decisions.md`, 9). A person should still try it: these events are made up.
+- **Momentum counts like the rest of the gesture**, in native too. By reading, native's 44 steps on the map end at its zoom limit of about 1 mm per pixel.
 - A step on the map is x1.2.
 - **Cause, by reading:** Qt's Cocoa plugin limits a plain wheel to 120 per event ("Remove acceleration") and gives 2 units per trackpad pixel; our code
-  takes 120 per step. `pixelDelta` is set for both; for a plain wheel it is 20 per line.
-- Qt keeps the rest of a gesture for the next one, so 3 wheel clicks right after a gesture the other way gave 2 steps.
+  took 120 per step. `pixelDelta` is set for both; for a plain wheel it is 20 per line.
+- The rest of a gesture was kept for the next one, so 3 wheel clicks right after a gesture the other way gave 2 steps. A new gesture or direction now drops it.
+- **Not checked with a real mouse:** a wheel turned slowly. By reading, macOS reports a tenth of a line for it, and it counts as one step, as natively.
 - Below 10 px per event the made-up events carry a whole line, so native's numbers there say little and are left out.
 
 **Small differences from native, no fail:**
@@ -249,7 +254,7 @@ Shift+Cmd+/ can open the system's Help menu; compare with native. Globe+E and Ct
 | file panels (no row; task 11) | steps 1 in "To check by hand" of `task-11.md`, with accented names in both forms | all airports appear; same bytes in the name | yes |
 | data: files dropped from the desktop | from the Finder: OBJ and PNG on ObjView, PNG on XGrinder's window and Dock icon, a picture on WED | opens or converts as native, also with accents and spaces | yes |
 | 3D preview | orbit, pan and zoom with all buttons and the wheel; texture editor: move a handle | as native | yes |
-| trackpad (no row) | slow and fast two-finger scrolling, pinch, momentum | zoom in whole steps, stops when the fingers do. Made-up events are only part of it: a person should try it | yes |
+| trackpad (no row) | slow and fast two-finger scrolling, pinch, momentum | zoom in whole steps, about half as far as native, runs on with the momentum as native does. Made-up events are only part of it: a person should try it | yes |
 | screenshots, both rows | start, document, library preview, 3D preview, texture editor, Gateway dialogs with nothing uploaded; font sizes 12, 14, 18 | nothing cut off, overlapping or blurred | clicks only |
 | speed | pan a large airport along the same path at the same size, three times each | at most 20% slower than native | yes |
 | screens: sleep and wake | display sleep with a document and the preview open, wake after a minute; first agree with Stefan, as the lock screen may need a password | drawing goes on, nothing changed | yes |
