@@ -121,8 +121,10 @@ The portable convention in WED: override `Closed()`, destroy yourself (`AsyncDes
 `Hide()` for the reusable `WED_Settings`), and **return false**. `WED_DocumentWindow::Closed`
 calls `TryClose()` and returns false. `WED_AptImportDialog::Closed` does `AsyncDestroy()` and
 returns true. That's still safe on Windows because `~GUI_Destroyable` removes itself from the
-dead list. [Needs Runtime]: `WED_GatewayImport` and `WED_ValidateList` don't override
-`Closed()`. Check what their close box does on Mac.
+dead list. `WED_GatewayImportDialog` and `WED_ValidateDialog` follow the convention.
+
+With Qt, returning true only hides the window. A `GUI_Destroyable` window must call `AsyncDestroy()` itself, or it stays in
+memory, still listening. `GUI_FormWindow::Closed()` does that for the Gateway export and metadata dialogs.
 
 ### `GUI_Destroyable` batch hazard
 

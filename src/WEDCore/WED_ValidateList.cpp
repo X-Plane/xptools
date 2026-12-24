@@ -222,6 +222,12 @@ WED_ValidateDialog::~WED_ValidateDialog()
 {
 }
 
+bool WED_ValidateDialog::Closed(void)
+{
+	AsyncDestroy();
+	return false;
+}
+
 void WED_ValidateDialog::ReceiveMessage(
 						GUI_Broadcaster *		inSrc,
 						intptr_t    			inMsg,
