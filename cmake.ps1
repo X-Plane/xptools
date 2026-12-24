@@ -4,26 +4,20 @@
 # This script sets up a Visual Studio build environment for a C++ project
 #
 # From the environment:
-#   WED_TOOLKIT   native (default) or qt
 #   BUILD_TYPES   Conan build types to install (default "Debug Release RelWithDebInfo")
 
 param(
     [string]$BuildType = "Release",
-    [string]$ConanProfile = "",     # default: conan/profiles/qt-windows for qt, else "default"
+    [string]$ConanProfile = "",     # default: conan/profiles/qt-windows
     [switch]$Clean = $false,
     [switch]$Verbose = $false
 )
 
 # Script configuration
-$Toolkit = if ($env:WED_TOOLKIT) { $env:WED_TOOLKIT } else { "native" }
-if ($Toolkit -cnotin "native", "qt") {
-    Write-Host "ERROR: WED_TOOLKIT must be native or qt, not '$Toolkit'" -ForegroundColor Red
-    exit 1
-}
-$BuildDir = if ($Toolkit -eq "qt") { "build_qt" } else { "vs_build" }
+$BuildDir = "vs_build"
 $ConanBuildTypes = if ($env:BUILD_TYPES) { -split $env:BUILD_TYPES } else { @("Debug", "Release", "RelWithDebInfo") }
 $ProjectRoot = Get-Location
-if (-not $ConanProfile) { $ConanProfile = if ($Toolkit -eq "qt") { "$ProjectRoot\conan\profiles\qt-windows" } else { "default" } }
+if (-not $ConanProfile) { $ConanProfile = "$ProjectRoot\conan\profiles\qt-windows" }
 $ConanFile = "conanfile.py"
 $CMakeLists = "CMakeLists.txt"
 
@@ -137,22 +131,15 @@ function Install-ConanDependencies {
                 "--build=missing",
                 "--profile:build=$ConanProfile",
                 "--profile:host=$ConanProfile",
+                "--lockfile=../conan/qt.lock",
                 "-s", "build_type=$buildType",
                 "--output-folder=."
             )
             $conanArgs += $ConanVSArgs
 
-            if ($Toolkit -eq "qt") {
-                # No CMakeUserPresets.json entry: its preset names would clash with those of the native build
-                $conanArgs += @(
-                    "-o", "&:toolkit=qt",
-                    "--lockfile=../conan/qt.lock",
-                    "-c", "&:tools.cmake.cmaketoolchain:user_presets="
-                )
-                if ($buildType -eq "Debug") {
-                    # MSVC cannot mix debug and release runtimes. There is no prebuilt Debug Qt: this compiles it once.
-                    $conanArgs += @("-s:h", "qt/*:build_type=Debug")
-                }
+            if ($buildType -eq "Debug") {
+                # MSVC cannot mix debug and release runtimes. There is no prebuilt Debug Qt: this compiles it once.
+                $conanArgs += @("-s:h", "qt/*:build_type=Debug")
             }
 
             if ($Verbose) {
@@ -196,7 +183,6 @@ function Invoke-CMakeGenerate {
             "-G", $Generator,
             "-A", "x64",
             "-DCMAKE_BUILD_TYPE=$BuildType",
-            "-DWED_TOOLKIT=$Toolkit",
             "-DCMAKE_TOOLCHAIN_FILE=build/generators/conan_toolchain.cmake"
         )
 
@@ -243,7 +229,6 @@ function Main {
     Write-Info "Starting C++ project build setup..."
     Write-Info "Conan Profile: $ConanProfile"
     Write-Info "Project Root: $ProjectRoot"
-    Write-Info "Toolkit: $Toolkit"
     Write-Info "Installing dependencies for: $ConanBuildTypes"
 
     try {

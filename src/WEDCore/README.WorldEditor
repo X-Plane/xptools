@@ -11,6 +11,20 @@ http://developer.x-plane.com/tools/worldeditor/
 WorldEditor's user's manual is online; pick "WED User's Guide" from the help
 menu to view it online.
 
+LICENSES:
+
+WorldEditor's own source is under the MIT/X11 license:
+https://github.com/X-Plane/xptools
+
+WorldEditor uses Qt 6.12.1 under the LGPL version 3.  Qt's source is at
+https://download.qt.io/archive/qt/6.12/6.12.1/single/
+The script .github/scripts/fetch_qt_source.sh in WorldEditor's source fetches it
+together with the patch and recipe that this Qt is built with.  With
+WorldEditor's source and the lockfile conan/qt.lock in it, WorldEditor can be
+built with a modified Qt.  The licenses of Qt and of the other third-party
+software in WorldEditor are in LICENSES-ThirdParty.txt, in the folder
+src/WEDResources of the source.
+
 CHANGE HISTORY:
 
 WED 2.7.3-r1:

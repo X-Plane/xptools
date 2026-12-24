@@ -4,8 +4,6 @@ from conan.tools.cmake import CMakeDeps, CMakeToolchain, cmake_layout
 class XPToolsRecipe(ConanFile):
     settings = "os", "compiler", "build_type", "arch"
     generators = "CMakeDeps"
-    options = {"toolkit": ["native", "qt"]}
-    default_options = {"toolkit": "native"}
 
     # proj needs force because libgeotiff asks for an older proj. Use force, not override:
     # for some reason override causes the include directories to not be set properly on linux only.
@@ -27,11 +25,8 @@ class XPToolsRecipe(ConanFile):
         self.requires("glew/2.2.0")
         self.requires("jsoncpp/1.9.8")
         self.requires("cpp-httplib/0.56.0")
-        if self.options.toolkit == "qt":
-            self.requires("qt/6.12.1")
+        self.requires("qt/6.12.1")
         if self.settings.os == "Linux":
-            if self.options.toolkit == "native":
-                self.requires("fltk/1.4.5")
             self.requires("egl/system")
 
     def configure(self):
@@ -51,7 +46,7 @@ class XPToolsRecipe(ConanFile):
         # Only Linux changes Qt's options: macOS and Windows use conan-center's prebuilt packages, which
         # have the default ones. The GL driver loads the system's libwayland-client, so WED must use the
         # same one: link it shared, and never ship a copy.
-        if self.options.toolkit == "qt" and self.settings.os == "Linux":
+        if self.settings.os == "Linux":
             self.options["qt"].qtwayland = True
             self.options["qt"].with_egl = True
             self.options["qt"].with_x11 = True

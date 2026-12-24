@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  BUILD_TYPES: Release      # for cmake.sh and cmake.ps1. On Windows a Debug build would also compile a Debug Qt
+
 jobs:
   build-windows:
     # windows-2025 dropped the VS 2022 toolset and ships only VS 2026 (toolset
@@ -75,6 +78,9 @@ jobs:
           p12-file-base64: ${{ secrets.APPLE_DEV_CERTIFICATE }}
           p12-password: ${{ secrets.APPLE_DEV_CERTIFICATE_PASSWORD }}
       - name: Build WorldEditor
+        env:
+          # conan-center's Qt is built with the macOS 26 SDK and doesn't link with the image's default, 15.5
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
         run: |
           GENERATOR=Ninja ./cmake.sh
           cmake --build build_Release --config Release
@@ -120,9 +126,10 @@ jobs:
         run: |
           conan profile detect --force
           conan remove --confirm "*"
-      - name: Install Conan dependencies
+      - name: Let Conan install system packages
         run: |
-          conan install . --build=missing -c tools.system.package_manager:mode=install -c tools.system.package_manager:sudo=True
+          echo "tools.system.package_manager:mode=install" >> "$(conan config home)/global.conf"
+          echo "tools.system.package_manager:sudo=True" >> "$(conan config home)/global.conf"
       - name: Build WorldEditor
         run: |
           ./cmake.sh

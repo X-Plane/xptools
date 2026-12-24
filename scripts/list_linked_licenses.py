@@ -3,10 +3,10 @@
 
 Usage: list_linked_licenses.py <link-map> <conan-graph.json>
 
-A Qt build writes <target>.map into its build folder (cmake/Qt.cmake). Make the graph on the machine that linked the
+The build writes <target>.map into its build folder (cmake/Qt.cmake). Make the graph on the machine that linked the
 program, because the packages are recognised by their folders (on Windows with conan/profiles/qt-windows, and so on):
 
-  conan install . -o "&:toolkit=qt" -pr:a conan/profiles/qt-macos --lockfile conan/qt.lock --build=never \\
+  conan install . -pr:a conan/profiles/qt-macos --lockfile conan/qt.lock --build=never \\
       --output-folder=<an empty folder> -c "&:tools.cmake.cmaketoolchain:user_presets=" \\
       -c tools.graph:skip_binaries=False --format=json > graph.json
 
@@ -38,7 +38,6 @@ VENDORED = {
     "src/lzma19/": "LZMA SDK",
     "src/Network/b64.c": "b64.c",
     "src/Utils/MatrixUtils.cpp": "NVIDIA matrix routines",
-    "src/Utils/glew.c": "GLEW (copy in this repository)",
     "src/Utils/md5.c": "RSA MD5",
     "src/Utils/trackball.c": "SGI trackball",
     "src/Utils/unzip.c": "minizip",

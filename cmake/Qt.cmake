@@ -1,6 +1,6 @@
-# Qt toolkit, linked statically. Included only with WED_TOOLKIT=qt.
+# Qt toolkit, linked statically.
 #
-# xpt_use_qt(<target>) puts a target on Qt: links it, compiles the plugin imports in and defines TOOLKIT_QT=1.
+# xpt_use_qt(<target>) puts a target on Qt: links it and compiles the plugin imports in.
 
 find_package(Qt6 REQUIRED)
 
@@ -75,7 +75,6 @@ function(xpt_use_qt target)
 		target_link_options(${target} PRIVATE "-Wl,-Map,${link_map}")
 	endif()
 	set_target_properties(${target} PROPERTIES
-		XPT_USE_QT ON
 		# No path into the Conan cache: the program must load the system's libwayland-client, as the GL driver does.
 		SKIP_BUILD_RPATH ON
 	)
