@@ -27,6 +27,22 @@ private Q_SLOTS:
 		QCOMPARE(QGuiApplication::platformName(), qEnvironmentVariable("XWINQT_EXPECT_PLATFORM"));
 	}
 
+#if IBM
+	// Loaded with the program, it goes after OLEAUT32 and ends the process before the C library has written its files.
+	// See xpt_use_qt in cmake/Qt.cmake.
+	void uiAutomationIsLoadedLate()
+	{
+		const char * base = (const char *) GetModuleHandle(NULL);
+		const IMAGE_NT_HEADERS * nt = (const IMAGE_NT_HEADERS *) (base + ((const IMAGE_DOS_HEADER *) base)->e_lfanew);
+		const IMAGE_DATA_DIRECTORY& imports = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+		QStringList dlls;
+		for (const IMAGE_IMPORT_DESCRIPTOR * d = (const IMAGE_IMPORT_DESCRIPTOR *) (base + imports.VirtualAddress); d->Name; ++d)
+			dlls << QString(base + d->Name).toLower();
+		QVERIFY(dlls.contains("oleaut32.dll"));
+		QVERIFY(!dlls.contains("uiautomationcore.dll"));
+	}
+#endif
+
 	void sharedContextNeedsNoWindow()
 	{
 		XQt_MakeSharedCurrent();

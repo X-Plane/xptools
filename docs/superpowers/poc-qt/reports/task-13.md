@@ -1,6 +1,6 @@
 # Task 13: XGrinder and ObjView
 
-Done on macOS 27.2 (Apple silicon), Qt 6.12.1, 2026-12-24. **Not built or run with Qt on Windows or Linux.**
+Done on macOS 27.2 (Apple silicon), Qt 6.12.1, 2026-12-24. Windows: see "On Windows" at the end. **Not run with Qt on Linux.**
 
 ## What was done
 
@@ -38,7 +38,7 @@ with the same option names give every option twice; that is old code in `XGrinde
 - The menus don't use `XMenuModel`: there are no shortcuts, command numbers or states to ask for.
 - ObjView takes texture ids from `glGenTextures`, **in native builds too**. It counted from 1, which with Qt can be a texture of Qt.
 - `XQtMenus.qt.cpp` is in both source lists although nothing in them uses it yet: `XWin.qt.cpp` may need it after Task 9.
-- Windows: a program without a console needs `/ENTRY:mainCRTStartup` for `main`. Untested.
+- Windows: a program without a console needs `/ENTRY:mainCRTStartup` for `main`. Works.
 
 ## Differences from native
 
@@ -68,3 +68,34 @@ Noticed, the same natively, not changed: a dropped texture shows only at the nex
 - **9:** small edits in shared files: `XWinQtImpl::RequestClose` in `XWin.qt.cpp`, `PaintText` in `XWin.h`, two functions in `XQtApp.qt.*`.
   `XWinTools.qt.cpp` defines `XWin::GetMenuBar` and `DrawMenuBar`. Don't define them again in `XWin.qt.cpp`.
 - **15:** on the Mac the files to upload are `ObjView.app` and `XGrinder.app`; the zip needs `tools/` next to them.
+
+## On Windows
+
+Windows 11, one screen at 100%, 2026-12-24. Both tools, Qt against native, with real mouse and keyboard and real drags from
+Explorer: start, arguments, drops, menus, ObjView's mouse and keys, conversions, exit. They work alike except for:
+
+- ObjView opens files given as arguments (natively ignored there) and then also shows an empty "Drag Obj Here" window at the same
+  place. A missing `.obj` gives an empty window with the path as title.
+- A sideways wheel zooms in ObjView with Qt, natively it does nothing. Two half notches of a wheel add up, natively they are lost.
+- XGrinder's text area is about 67 pixels high instead of 99, as the menu bar takes its place from the 100 of the window.
+- F10 doesn't open the menu bar in Qt; Alt does.
+- Dark window and menus in dark mode; new windows are centred, natively they cascade.
+
+### Output lost at exit
+
+`printf` output of ObjView was missing from a redirected file, with exit code 0, and so was the last line of `XWinQtTest` (task 9).
+
+**Cause:** the C library is a DLL and writes what is left in open files only when Windows shuts the DLLs down, in reverse load
+order. A static Qt makes the program import `UIAutomationCore.dll`, which loads before `OLEAUT32.dll` (it names that one only as
+delay-loaded). At exit OLEAUT32 goes first, then UIAutomationCore's destructors call `SafeArrayDestroy` in it, which enters
+a deleted lock. Windows ends the process at that point (`NtTerminateProcess` from `RtlEnterCriticalSection`), before the C library's turn. A small debugger
+showed the same stack in ObjView and in `XWinQtTest`. Native programs don't use UIAutomationCore. It needs a program that has used
+UI Automation on the window: a drag from Explorer over it is enough, every time.
+
+**What was skipped:** only the shutdown of the DLLs loaded earlier. `main`, `XQt_Shutdown`, static destructors and `atexit` functions
+had all run. Files that were closed were complete, and WED closes its log and preferences itself.
+
+**Fix:** `/DELAYLOAD:UIAutomationCore.dll` in `xpt_use_qt`, so for every program with Qt. It then loads last and goes first.
+ObjView after a drag: 0 bytes before, all of them after. `XWinQtTest` without its `fflush`: the last line was missing in 3 of 4 runs before,
+in 0 of 4 after. `AppTests::uiAutomationIsLoadedLate` failed first. It checks the program's import table; no test makes the loss
+itself happen, as that takes a drag from Explorer. The `fflush` is gone.

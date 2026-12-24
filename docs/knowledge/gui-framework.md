@@ -423,6 +423,11 @@ keyboard mapping.
   that runs, for example with a "save changes?" dialog open, further requests are refused and do not ask again.
 - `XQt_Shutdown` deletes the context before the `QApplication`. Windows must be gone by then, and `WED_AppMain` still
   uses GL after the main loop, so call it last.
+- **On Windows `UIAutomationCore.dll` must be delay-loaded** (`xpt_use_qt` in `cmake/Qt.cmake`). DLLs shut down in reverse load
+  order. Imported by the static Qt it loads before OLEAUT32, and at exit it still frees an array there, with a lock that is
+  already deleted. Windows then ends the process at once, still with the right exit code, and the C library, which is a
+  DLL too, never writes what is left in `stdout` and other open files. Our own destructors have run by then. It happens
+  only after a program such as Explorer has used UI Automation on a window, for example in a drag.
 - **The shared context may have no framebuffer.** On Linux (EGL, Wayland and X11) its offscreen surface has none, so drawing,
   clearing and reading pixels fail with GL error 1286 unless a framebuffer object is bound. Windows does not show this.
   Uploading textures and buffers is fine.
