@@ -46,7 +46,7 @@ static int	RunDialog(QDialog& dialog)
 	{
 		// Only for the outermost: a timer can show an alert while a native dialog is open, and on the Mac the end of an
 		// XWinQtBusy inside another one closes that dialog.
-		std::optional<XWinQtBusy> busy;
+		std::optional<XWinQtLoop> busy;
 		if (sOpen == 0) busy.emplace();
 		++sOpen;
 		result = dialog.exec();

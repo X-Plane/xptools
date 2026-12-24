@@ -67,6 +67,19 @@ int	WED_MapPreviewWindow::HandleCommand(int command)
 	}
 }
 
+int	WED_MapPreviewWindow::CanHandleCommand(int command, string& ioName, int& ioCheck)
+{
+	switch (command)
+	{
+	case wed_TogglePreviewWindow:
+	case wed_ShowMapAreaInPreviewWindow:
+	case wed_CenterMapOnPreviewCamera:
+		return mDocumentWindowCmdr->DispatchCanHandleCommand(command, ioName, ioCheck);
+	default:
+		return 0;
+	}
+}
+
 bool WED_MapPreviewWindow::Closed()
 {
 	// Instead of actually closing, we just hide the window.

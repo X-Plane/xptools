@@ -251,6 +251,7 @@ private Q_SLOTS:
 		connect(&action, &QAction::triggered, [&] { ++fired; down_when_fired = IsDown(GUI_VK_UP); });
 		win.addAction(&action);
 		win.show();
+		win.raise();						// on the Mac only this activates the program
 		win.activateWindow();
 		QVERIFY(QTest::qWaitForWindowActive(&win));
 		w->setFocus();

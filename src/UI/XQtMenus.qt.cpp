@@ -124,10 +124,7 @@ typedef std::set<QKeySequence>	Shortcuts;
 static QAction *	MakeAction(QObject * parent, const XMenuEntry& e, const HandlerPtr& handler, Shortcuts& taken)
 {
 	QAction * a = new XQtAction(QString::fromStdString(e.label), parent);
-	// Only the Mac uses roles. Without one Qt goes by the text, and moves things like "Options..." to the app menu.
-	a->setMenuRole(	e.cmd == gui_About ? QAction::AboutRole :
-					e.cmd == gui_Prefs ? QAction::PreferencesRole :
-					e.cmd == gui_Quit  ? QAction::QuitRole : QAction::NoRole);
+	a->setMenuRole(QAction::NoRole);			// else Qt goes by the text, and moves things like "Options..." to the app menu
 	if (e.cmd)
 	{
 		const QKeySequence s = XQt_Shortcut(e);
@@ -138,6 +135,15 @@ static QAction *	MakeAction(QObject * parent, const XMenuEntry& e, const Handler
 		});
 	}
 	return a;
+}
+
+// Only the Mac uses roles. Call this when the action is in its menu: an item that Qt puts straight into the app menu never learns
+// which window it belongs to, and then it's disabled while a modal window is active.
+static void	SetRole(QAction * a, int cmd)
+{
+	if (cmd == gui_About)	a->setMenuRole(QAction::AboutRole);
+	if (cmd == gui_Prefs)	a->setMenuRole(QAction::PreferencesRole);
+	if (cmd == gui_Quit)	a->setMenuRole(QAction::QuitRole);
 }
 
 static void	SetCheck(QAction * a, bool check)
@@ -165,6 +171,7 @@ static void	FillMenu(QMenu * menu, const XMenuModel& model, const HandlerPtr& ha
 			QAction * a = MakeAction(menu, e, handler, taken);
 			SetCheck(a, e.checked);
 			menu->addAction(a);
+			SetRole(a, e.cmd);
 			if (e.cmd)
 				cmds.push_back({ a, e.cmd });
 			else
@@ -225,9 +232,13 @@ void	XQt_SetMenus(QMainWindow * window, const vector<XMenuModel *>& menus, bool 
 		old->setObjectName(QString());
 		old->deleteLater();
 	}
+	window->setMenuBar(nullptr);	// before there is a new one: on the Mac Qt would detach that one from the window with it
 
 	const HandlerPtr shared = std::make_shared<const XQtMenuHandler>(handler);
 	Shortcuts taken;
+#if APL
+	taken.insert(QKeySequence(QKeySequence::Quit));		// of the app menu. Natively the system prefers that one too.
+#endif
 	QMenuBar * bar = nullptr;
 	if (visible)
 	{
