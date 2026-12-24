@@ -13,6 +13,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QScreen>
 #if APL
 #include <objc/message.h>
 #endif
@@ -1028,7 +1029,7 @@ private slots:
 		Models m;
 		MenuWin w(xwin_style_visible | xwin_style_resizable | xwin_style_fullscreen);
 		QVERIFY(w.Open());
-		QTRY_VERIFY(w.Content().width() > 1000);
+		QTRY_VERIFY(w.Content().width() > w.mImpl->screen()->availableGeometry().width() * 0.9);
 		const QRect before = w.mImpl->geometry();
 		w.SetMenuBarModel(m.Bar(), true);
 		QTest::qWait(100);
