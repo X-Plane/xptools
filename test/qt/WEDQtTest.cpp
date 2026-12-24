@@ -1740,11 +1740,11 @@ struct Library {
 		QTest::mouseClick(widget->window()->windowHandle(), Qt::LeftButton, m, widget->mapTo(widget->window(), p));
 	}
 	void		Pick(const char * name, Qt::KeyboardModifiers m = Qt::NoModifier) const	{ Click(list->viewport(), Cell(name).center(), m); }
-	void		Toggle(const char * name) const		// its triangle
+	void		Toggle(const char * name, Qt::KeyboardModifiers m = Qt::NoModifier) const		// its triangle
 	{
 		const QRect r = Cell(name);
 		const int step = list->style()->pixelMetric(QStyle::PM_TreeViewIndentation, nullptr, list);
-		Click(list->viewport(), QPoint(r.left() + Index(name).data(GUI_TableModel::IndentRole).toInt() * step + step / 2, r.center().y()));
+		Click(list->viewport(), QPoint(r.left() + Index(name).data(GUI_TableModel::IndentRole).toInt() * step + step / 2, r.center().y()), m);
 	}
 	Qt::DockWidgetArea	Side(void) const	{ return static_cast<QMainWindow *>(dock->parentWidget())->dockWidgetArea(dock); }
 	void		Place(const QString& where) const
@@ -3012,6 +3012,42 @@ private Q_SLOTS:
 		// The next letter is for the map
 		doc.Type("v");
 		QCOMPARE(string(pane->GetNthTool(pane->GetCurrentTool())->GetToolName()), string("Vertex"));
+	}
+
+	void libraryOpensAndClosesFolders()
+	{
+		Doc doc = NewDoc();
+		Library lib(doc);
+		QVERIFY(lib.IsThere());
+		lib.packs->setCurrentText("All Libraries");
+		lib.Toggle("Library");
+		lib.Toggle("test");
+		const QStringList closed({ "Local", "Library", "test", "a", "b" }), open({ "Local", "Library", "test", "a", "one.obj", "two.obj", "b" });
+		QCOMPARE(lib.Rows(), closed);
+		lib.Pick("a");
+		for (Qt::KeyboardModifiers m : { Qt::NoModifier, Qt::AltModifier })
+		{
+			QTest::keyClick(lib.list, Qt::Key_Left, m);				// closed already
+			QCOMPARE(lib.Rows(), closed);
+			for (int n = 0; n < 2; ++n)
+			{
+				QTest::keyClick(lib.list, Qt::Key_Right, m);
+				QCOMPARE(lib.Rows(), open);
+			}
+			QTest::keyClick(lib.list, Qt::Key_Left, m);
+			QCOMPARE(lib.Rows(), closed);
+			QVERIFY(lib.IsSelected("a"));
+		}
+		lib.Toggle("a", Qt::AltModifier);
+		QCOMPARE(lib.Rows(), open);
+		lib.Toggle("a", Qt::AltModifier);
+		QCOMPARE(lib.Rows(), closed);
+
+		lib.Toggle("a");
+		lib.Pick("one.obj");
+		QTest::keyClick(lib.list, Qt::Key_Left);
+		QCOMPARE(lib.Rows(), open);
+		QVERIFY(lib.IsSelected("one.obj"));
 	}
 
 	void libraryFilter()

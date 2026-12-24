@@ -307,7 +307,7 @@ int		WED_LibraryListAdapter::SelectDisclose(
 		{
 			if (c.isDir)
 			{
-				c.isOpen = 1;
+				c.isOpen = open_it != 0;
 				mCacheValid = false;
 				BroadcastMessage(GUI_TABLE_CONTENT_RESIZED, 0);
 				return 1;

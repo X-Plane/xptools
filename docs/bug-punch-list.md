@@ -543,14 +543,6 @@ See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#two-we
 icons in the second column. All platforms. Only the text is wrong.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md).
 
-### Library list: the Left key opens a closed folder
-`WED_LibraryListAdapter::SelectDisclose` (`src/WEDLibrary/WED_LibraryListAdapter.cpp:293`) ignores `open_it` and always sets `isOpen = 1`.
-The Left key calls it with 0 (`GUI_TextTable::HandleKeyPress`, and `GUI_TableView::Arrow` in the Qt table), so with a folder selected it opens
-the folder, or leaves it open, and never closes it. A click on the triangle does close it (`ToggleDisclose`), but not with Alt or Ctrl in
-`GUI_TextTable`, which also goes through `SelectDisclose`. From source, 2026-12-24; not reproduced. All platforms.
-Fix: `c.isOpen = open_it`. Priority not set; filed low.
-See [wed-ui-panes.md](knowledge/wed-ui-panes.md).
-
 ### XGrinder: long converter output overflows the message buffer
 `XGrinder_ShowMessage` (`src/UI/XGrinderApp.cpp:144`, `vsprintf` at `:149`) writes into `gCurMessage`, 1024 bytes
 (`:42`), without a limit. `spool_job` (`src/XPTools/XGrinderShell.cpp:348`) passes it all the output of a converter that
