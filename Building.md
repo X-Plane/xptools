@@ -19,13 +19,17 @@ The X-Plane Scenery Tools are available as source code, as well as binaries. Thi
 
 The X-Plane scenery tools code (XPTools) can be compiled for Mac, Windows, or Linux. Before you can work on the tools, you may need to get/update your development environment.
 
-You will need a command-line version of [CMake](http://www.cmake.org/) installed. Beside downloading a binary from the cmake website, it can also be installed via [Homebrew](https://brew.sh): `$ brew install cmake` on macOS.
+You will need a command-line version of [CMake](http://www.cmake.org/) installed. On macOS, download it from the CMake website: [Homebrew](https://brew.sh)'s `cmake` is 4.x, see the note below.
 
 *Note: CMake 4.0 removed backward compatibility with version older than 3.5. This causes issues with some third-party libraries we are using. Please install a CMake version prior 4.x. The exception is Visual Studio 2026, which needs CMake 4.2 or newer; `cmake.ps1` works around the compatibility issue there.*
 
 ### macOS
 
 To build on macOS, you’ll need Xcode ([free in the Mac App Store](https://apps.apple.com/us/app/xcode/id497799835?mt=12)) with a compiler for C++20. You need the macOS 26 SDK or newer, because the Qt that Conan downloads is built with that; with an older one, linking stops with `_NSAccessibilityLanguageAttribute` undefined. CI uses Xcode 26.3 on macOS 15. The programs run on macOS 14.4 or later.
+
+You also need Conan 2: `brew install conan`. It needs no profile of its own, `cmake.sh` uses ours. For `GENERATOR=Ninja`, also
+`brew install ninja`. The CMake app from the website has its command-line version inside:
+`export PATH=/Applications/CMake.app/Contents/bin:$PATH`.
 
 ### Windows
 
@@ -110,7 +114,8 @@ as the oldest macOS that the programs run on.
 Both scripts read this environment variable:
 
 * `BUILD_TYPES`: the configurations to install, for example `Release`. Default: all three. On Windows use `Release` unless you need
-  a debug build, as otherwise Conan also compiles a Debug Qt.
+  a debug build, as otherwise Conan also compiles a Debug Qt. On macOS Conan never compiles Qt, but `Debug` and `RelWithDebInfo` each
+  make it compile about 30 other libraries; `Release` only a few.
 
 `cmake.sh` also reads `CONAN_PROFILE`, the name or path of the Conan profile to use. The default is the matching
 file in `conan/profiles`.
