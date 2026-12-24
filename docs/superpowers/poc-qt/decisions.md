@@ -177,3 +177,13 @@ One entry per open choice: question, options, choice, reason, how to reverse.
 - **On X11, Escape during a drag can end in a drop**, seen under KWin's Xwayland: KWin keeps the key to itself, so Qt goes on until the
   button is released. This is not ours; nothing done about it. On Wayland Escape works.
 - **Waiting deletions** are tried every 0.05 s while a gesture or nested loop runs. Reverse: `GUI_DestroyableTask::TimerFired`.
+
+## 12. On macOS a drag that another program takes returns "none" (2026-12-24, Task 16, coordinator)
+
+- **Difference:** `XWin::StartDrag` returns 0 when another program takes the drop, and Linux returns 1. The other program does get the drop.
+  Seen 3 times of 3 with `XWinQtTest --services-child source` and `text-target`. Drops within WED return the right value.
+- **Cause, by reading Qt 6.12.1:** `draggingSession:endedAtPoint:operation:` in `qnsview_dragging.mm` takes over the operation only if no drag
+  of its own is running, and `QCocoaDrag::drag` clears that only after the drag has ended. So the answer of the other program is lost.
+- **Choice:** leave it. The only caller is `WED_DoDragSelection`, and `WED_PropertyTable::DoDrag` ignores its result.
+- **Reverse:** correct the condition in Qt, or read the operation from the drag session in our own code. Needed as soon as a caller uses the result,
+  for example to delete what was moved.
