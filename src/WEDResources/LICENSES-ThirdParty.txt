@@ -1,5 +1,11 @@
 Third-party software in the builds of WorldEditor, ObjView and XGrinder that use the Qt toolkit.
 
+These builds use Qt 6.12.1 under the LGPL version 3. Qt's source is at
+https://download.qt.io/archive/qt/6.12/6.12.1/single/
+The script .github/scripts/fetch_qt_source.sh in WorldEditor's source, https://github.com/X-Plane/xptools, fetches it together
+with the patch and recipe that this Qt is built with. With WorldEditor's source and the lockfile conan/qt.lock in it, the
+programs can be built with a modified Qt. The licences of Qt and of the other third-party software are below.
+
 Made by scripts/write_license_notices.py from the linkers' map files. Do not edit.
 Platforms it covers: macOS: yes, Windows: yes, Linux: yes
 
@@ -1528,6 +1534,24 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ====================================================================================================
+Apple compiler runtime
+Linked on: macOS
+Licence, as declared there: none was found
+Copied from: nothing; the names are from the link maps
+----------------------------------------------------------------------------------------------------
+These are linked into the programs, but no licence text was found:
+  libclang_rt.osx.a
+
+====================================================================================================
+b64.c
+Linked on: macOS, Windows, Linux
+Licence, as declared there: none was found
+Copied from: nothing; the file is src/Network/b64.c in this repository
+----------------------------------------------------------------------------------------------------
+These are linked into the programs, but no licence text was found:
+  src/Network/b64.c
+
+====================================================================================================
 BLAKE2 (reference implementation), in Qt 6.12.1 (blake2)
 Linked on: macOS, Windows, Linux
 Licence, as declared there: CC0-1.0 OR Apache-2.0
@@ -2975,6 +2999,20 @@ proprietary programs.  If your program is a subroutine library, you may
 consider it more useful to permit linking proprietary applications with the
 library.  If this is what you want to do, use the GNU Library General
 Public License instead of this License.
+
+====================================================================================================
+GCC and glibc start-up files
+Linked on: Linux
+Licence, as declared there: none was found
+Copied from: nothing; the names are from the link maps
+----------------------------------------------------------------------------------------------------
+These are linked into the programs, but no licence text was found:
+  crt1.o
+  crtbegin.o
+  crtend.o
+  crti.o
+  crtn.o
+  libc_nonshared.a
 
 ====================================================================================================
 glew 2.2.0
@@ -5326,7 +5364,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 ====================================================================================================
 NVIDIA matrix routines
 Linked on: macOS, Windows, Linux
-Licence, as declared there: see the text
+Licence, as declared there: none; the text has no terms
 Copied from: this repository, src/Utils/MatrixUtils.cpp lines 29-29
 ----------------------------------------------------------------------------------------------------
 /* Copyright NVIDIA Corporation, 2000. */

@@ -93,6 +93,15 @@ if [ "$WED_TOOLKIT" == "qt" ] && [ "$1" == "wed" -o "$1" == "tools" ]; then
 	doc_files="$doc_files src/WEDResources/LICENSES-ThirdParty.txt"
 fi
 
+# Any program with Qt inside has the name of this variable in it. -r because Mac apps are folders
+for f in $src_files
+do
+	if [ "$WED_TOOLKIT" != "qt" ] && grep -rqa QT_QPA_PLATFORM "$build_dir/$f"; then
+		echo "$f contains Qt, but WED_TOOLKIT is not qt, so the licences would be missing. Nothing was packed or uploaded."
+		exit 1
+	fi
+done
+
 cd "$home_dir/scripts"
 rm $out_file
 cd ../$build_dir

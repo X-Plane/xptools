@@ -5,6 +5,9 @@
 #include "XQtApp.qt.h"
 #include "XWin.qt.h"
 #include "GUI_Defs.h"
+#include <private/qhighdpiscaling_p.h>
+#include <qpa/qplatformdrag.h>
+#include <qpa/qwindowsysteminterface.h>
 #include <QtTest>
 #include <QAbstractEventDispatcher>
 #include <QApplication>
@@ -1348,6 +1351,45 @@ private Q_SLOTS:
 		QDropEvent drop(kSpot, Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
 		QCoreApplication::sendEvent(no_files.mImpl->content, &drop);
 		COMPARE_LOG(no_files.log, {});
+	}
+
+	void fileDropActions_data()
+	{
+		const Qt::DropActions move = Qt::MoveAction, copy = Qt::CopyAction;
+		QTest::addColumn<Qt::DropActions>("allowed");
+		QTest::addColumn<bool>("taken");
+		QTest::newRow("move only") << move << false;			// the sender would delete a file that we only open
+		QTest::newRow("copy only") << copy << true;
+		QTest::newRow("both") << (move | copy) << true;
+	}
+	void fileDropActions()						// what the sender hears
+	{
+		QFETCH(Qt::DropActions, allowed);
+		QFETCH(bool, taken);
+		const Qt::DropAction told = taken ? Qt::CopyAction : Qt::IgnoreAction;
+		TestWin w;
+		QVERIFY(w.Open());
+		QMimeData data;
+		data.setUrls({ QUrl::fromLocalFile(QDir::tempPath() + "/a.obj") });
+		QWindow * win = w.Window();
+		QPointF at = QHighDpi::toNativeLocalPosition(QPointF(kSpot), win);
+		for (int i = 0; i < 2; ++i)				// enter, move
+		{
+			QPlatformDragQtResponse r = QWindowSystemInterface::handleDrag(win, &data, at.toPoint(), allowed, Qt::LeftButton, Qt::NoModifier);
+			QCOMPARE(r.isAccepted(), taken);
+			QCOMPARE(r.acceptedAction(), told);
+		}
+		QPlatformDropQtResponse r = QWindowSystemInterface::handleDrop(win, &data, at.toPoint(), allowed, Qt::NoButton, Qt::NoModifier);
+		QCOMPARE(r.isAccepted(), taken);
+		QCOMPARE(r.acceptedAction(), told);
+		QCOMPARE(w.log.filter("file ").size(), taken ? 1 : 0);
+
+		w.log.clear();							// the keys can change what is on offer during a drag
+		QWindowSystemInterface::handleDrag(win, &data, at.toPoint(), Qt::CopyAction, Qt::LeftButton, Qt::NoModifier);
+		QVERIFY(!QWindowSystemInterface::handleDrop(win, &data, at.toPoint(), Qt::MoveAction, Qt::NoButton, Qt::NoModifier).isAccepted());
+		QCOMPARE(w.log.first(), QString("drag enter"));
+		QCOMPARE(w.log.last(), QString("drag leave"));
+		QVERIFY(w.log.filter("file ").isEmpty());
 	}
 
 	void helpTip()
