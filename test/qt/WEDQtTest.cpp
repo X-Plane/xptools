@@ -590,6 +590,11 @@ private Q_SLOTS:
 	void crashIsReported()						// WED's own signal handler used to end it with exit code 0
 	{
 		if (!LIN) QSKIP("only Linux has the signal handler");
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+		QSKIP("AddressSanitizer has its own signal handler");
+#endif
+#endif
 		QFETCH(QString, how);
 		QFETCH(int, signal);
 		QTemporaryDir scratch;
@@ -1206,9 +1211,14 @@ private Q_SLOTS:
 		}
 		QCOMPARE(WED_GetCurrentAirport(doc.d)->CountChildren(), before);
 		QTest::mouseMove(doc.Window(), c + QPoint(0, 60));
+		QElapsedTimer time;
+		time.start();
 		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, c + QPoint(0, 60));
 		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, c + QPoint(0, 60));
+		qint64 took = time.elapsed();
 		QTest::qWait(50);
+		if (took >= GUI_DoubleClickTime() * 1000 && WED_GetCurrentAirport(doc.d)->CountChildren() == before)
+			QSKIP(qPrintable(QString("the machine is too slow: %1 ms for the two clicks").arg(took)));
 		QCOMPARE(WED_GetCurrentAirport(doc.d)->CountChildren(), before + 1);
 	}
 
