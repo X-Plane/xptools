@@ -165,6 +165,18 @@ Paths are relative to `src/`.
 - OpenGL state assumptions → [gui-framework.md](gui-framework.md#opengl-state-is-barely-managed)
 - HiDPI, logical vs device pixels, `GUI_PixelScale` → [gui-framework.md](gui-framework.md#hidpi-and-scaling)
 
+### Qt port (`WED_TOOLKIT=qt`, `TOOLKIT_QT`, files `*.qt.cpp`)
+- Building with Qt, `TOOLKIT_QT` → [utils-platform-and-files.md](utils-platform-and-files.md#build-flags-and-the-forced-include) · `Building.md`
+- Start-up, quitting, the shared GL context → [gui-framework.md](gui-framework.md#qt-start-up-xqtappqth-only-with-wed_toolkitqt)
+- OpenGL windows, frames, event loops inside `GLDraw` → [gui-framework.md](gui-framework.md#qt-opengl-windows-xwinglqtcpp-only-with-wed_toolkitqt)
+- Timers, clipboard, drag and drop → [gui-framework.md](gui-framework.md#qt-timers-clipboard-and-drags-gui_timerqtcpp-gui_clipboardqtcpp-xwinqtcpp-only-with-wed_toolkitqt)
+- Keyboard mapping, live modifiers → [gui-framework.md](gui-framework.md#qt-keyboard-xqtkeysqth-only-with-wed_toolkitqt)
+- Menus and shortcuts, the Mac's app menu, popups → [gui-framework.md](gui-framework.md#qt-menus-xmenumodelh-xqtmenusqth-only-with-wed_toolkitqt)
+- File pickers and alerts → [gui-framework.md](gui-framework.md#qt-dialogs-utilsplatformutilsqtcpp-only-with-wed_toolkitqt)
+- XGrinder and ObjView → [gui-framework.md](gui-framework.md#xgrinder-and-objview-with-qt-xwintoolsqtcpp-only-with-wed_toolkitqt)
+- Test programs `XWinQtTest` (platform layer) and `WEDQtTest` (WED): sources in `test/qt/`, how CI runs them in `.github/workflows/build_qt.yml`
+- Licence texts of the linked libraries: `scripts/list_linked_licenses.py`, `scripts/write_license_notices.py`, tests in `test/licenses/`
+
 ### Images and textures
 - `ImageInfo` layout (bottom-up BGRA, padding) → [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md#imageinfo-is-bottom-up-bgra-and-every-loader-converts-to-that)
 - Image buffer ownership → [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md#ownership-mallocfree-shallow-copies-and-functions-that-swap-out-data)

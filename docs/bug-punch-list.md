@@ -425,7 +425,7 @@ See [wed-core-services.md](knowledge/wed-core-services.md).
 
 ### macOS window close box doesn't close / free windows without a `Closed()` override
 `-[XWinCocoa close]` skips `super` and does `mOwner = NULL; delete mOwner;` (a no-op, since
-`cb090b625`). Affects e.g. `WED_GatewayImportDialog`, `WED_ValidateDialog`.
+`cb090b625`).
 See [gui-framework.md](knowledge/gui-framework.md#closing-a-window-differs-per-platform).
 
 ### Text tables share their double-click state

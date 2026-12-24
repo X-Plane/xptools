@@ -187,14 +187,14 @@ import dialog" case in the comment, and it's handled.
 - Row 0 is the **bottom** row, because Y is up. Providers flip the index, e.g.
   `WED_PropertyTable::FetchNth` uses `size - row - 1`.
 - Double-click detection in `GUI_TextTable::CellMouseDown` uses **function-static** last-click
-  state shared by every text table, with a 0.1 s threshold on `GetTimeNow()` (next item); with Qt the system's double-click time.
+  state shared by every text table, with a threshold on `GetTimeNow()` (next item).
 
 ### `GUI_Pane::GetTimeNow` is a monotonic wall clock; keep it in a `double`
 
 It returns seconds from `std::chrono::steady_clock`, whose origin is arbitrary (often boot time), so
 only differences mean anything. Store it in a `double`: a `float` can't resolve 0.1 s after two
 weeks of uptime. It drives text-table double-clicks (0.1 s), `WED_CreateToolBase` double-clicks
-(0.2 s) and the 3D preview's camera motion. Until December 2026 it was `clock()` on Mac and Windows,
+(0.2 s; both 0.5 s in native Mac builds) and the 3D preview's camera motion. Until December 2026 it was `clock()` on Mac and Windows,
 which on the Mac is CPU time, so slow double-clicks counted there while WED was idle.
 With Qt both limits are the system's double-click time, `GUI_DoubleClickTime()`, usually 0.4 to 0.5 s.
 
@@ -413,8 +413,9 @@ WED's import/export dialogs are written as callbacks, not as linear "wait for an
 
 ### Qt start-up (`XQtApp.qt.h`, only with `WED_TOOLKIT=qt`)
 
-The Qt version of the platform layer is in progress; so far there are start-up, quitting, the shared GL context and the
-keyboard mapping.
+The Qt version covers the whole platform layer: this section and the next five, [HiDPI](#hidpi-and-scaling), and
+[XGrinder and ObjView](#xgrinder-and-objview-with-qt-xwintoolsqtcpp-only-with-wed_toolkitqt). Native is still the default.
+
 - **Qt changes the current GL context behind your back.** After a `QOpenGLWidget` has shown a frame (`frameSwapped`),
   another context than the shared one is current, and after the last such widget is deleted, none is (seen on Linux and
   Windows). WED uses GL outside of drawing, so call `XQt_MakeSharedCurrent()` after the deletion; after a frame it is
@@ -451,6 +452,7 @@ keyboard mapping.
   `XWinQtBusy::drawing` is set; `RunDialog` shows how.
 - `UpdateNow` draws nothing while Qt takes the window for hidden, also on Wayland while the compositor is slow. The frame
   comes later.
+- Qt may change the `glPixelStorei` alignment between frames, so `paintGL` sets both back to 1 before each `GLDraw`.
 - `SetPixelScaleForTest` gives the window a real framebuffer of that scale.
 - **On Wayland the first frame after a change of size still has the old size.** Qt resizes the EGL surface only after making it
   current, and Mesa has taken the buffer by then. Where Qt draws the title bar (GNOME, weston), a new window's first frame has no room for it. So
@@ -575,8 +577,8 @@ on the window that has the menu. Dialogs and popup windows get only the shortcut
 - A Mac folder panel gives Qt a path with a `/` at the end; the native code and Qt's own dialog don't. We remove it.
 - `QFileDialog` keeps its last folder in the settings of "QtProject", which **all Qt programs of the user share**. Tests that
   open one must put them back.
-- **Between `XQt_Quit()` and the end of `XQt_Run()` no dialog can be shown**: `exec()` returns at once and the question counts as
-  cancelled. `RunDialog` only logs it, so ask before you quit.
+- **Between `XQt_Quit()` and the end of `XQt_Run()` no dialog can be shown**: `RunDialog` only logs it and the question counts as
+  cancelled, so ask before you quit.
 - **`QApplication::activeWindow()` is null just after a dialog closes.** Get a dialog's parent from `XWinQtImpl::DialogParent()`;
   on Wayland a dialog without one can vanish behind the window that it blocks.
 - On the Mac, the default button of an alert has the key Return only while the alert has the focus; before that its `keyEquivalent` is
@@ -647,7 +649,7 @@ The native toolkits still always draw at 1x:
 From `cmake/*.cmake`:
 - **WED** is the only target that compiles the `GUI_*` widgets, `GUI_Application`,
   `GUI_Window`, and `OGLE`. On Linux it links `egl::egl`, and in native builds `fltk::fltk`
-  (with `WED_TOOLKIT=qt` there is no FLTK; the Qt version of this layer is in progress).
+  (with `WED_TOOLKIT=qt` there is no FLTK).
   `cmake/WED.cmake` lists `src/GUI/mmenu` as an include directory, but that directory doesn't
   exist. It's a stale entry.
 - **ObjView** and **XGrinder** use the `src/UI` layer directly (`XWin`, `XWinGL` for ObjView,
