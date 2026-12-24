@@ -124,7 +124,8 @@ that all 3 runs gave it.
 | trackpad, 10 x 40 px | 6, 7, 7 | 20 | 40 | 11, 11, 9 | 30 | 60 |
 | the same, then momentum 10 x 20 px | 11, 10, 10 | 31 | 44 | 14, 14, 16 | 46 | 94 |
 
-- **The trackpad goes about half as far as native, on purpose** (`decisions.md`, 9). A person should still try it: these events are made up.
+- **The trackpad goes about half as far as native, on purpose** (`decisions.md`, 9). These events are made up; a person has since tried the
+  speed on a real trackpad and prefers Qt.
 - **Momentum counts like the rest of the gesture**, in native too. By reading, native's 44 steps on the map end at its zoom limit of about 1 mm per pixel.
 - A step on the map is x1.2.
 - **Cause, by reading:** Qt's Cocoa plugin limits a plain wheel to 120 per event ("Remove acceleration") and gives 2 units per trackpad pixel; our code
@@ -337,7 +338,7 @@ Shift+Cmd+/ can open the system's Help menu; compare with native. Globe+E and Ct
 | file panels (no row; task 11) | steps 1 in "To check by hand" of `task-11.md`, with accented names in both forms | all airports appear; same bytes in the name | yes |
 | data: files dropped from the desktop | from the Finder: OBJ and PNG on ObjView, PNG on XGrinder's window and Dock icon, a picture on WED | opens or converts as native, also with accents and spaces | yes |
 | 3D preview | orbit, pan and zoom with all buttons and the wheel; texture editor: move a handle | as native | yes |
-| trackpad (no row) | slow and fast two-finger scrolling, pinch, momentum | zoom in whole steps, about half as far as native, runs on with the momentum as native does. Made-up events are only part of it: a person should try it | yes |
+| trackpad (no row) | slow and fast two-finger scrolling, pinch, momentum | zoom in whole steps, about half as far as native, runs on with the momentum as native does. The feel of the speed was tried by a person on 2026-12-24, who prefers Qt; pinch and momentum were not reported on | yes |
 | screenshots, both rows | start, document, library preview, 3D preview, texture editor, Gateway dialogs with nothing uploaded; font sizes 12, 14, 18 | nothing cut off, overlapping or blurred | clicks only |
 | speed | pan a large airport along the same path at the same size, three times each | at most 20% slower than native | yes |
 | screens: sleep and wake | display sleep with a document and the preview open, wake after a minute; first agree with Stefan, as the lock screen may need a password | drawing goes on, nothing changed | yes |

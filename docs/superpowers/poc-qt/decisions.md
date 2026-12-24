@@ -158,7 +158,8 @@ Entries 1, 4, 5 and 18 describe the time with both toolkits, up to the tag `qt-l
 - **A gesture ends when its window or the application becomes inactive**, because the release may never arrive.
   Reverse: `XWinQtImpl::event` and the application state handler.
 - **On macOS a trackpad zooms and scrolls at about half of native's speed**, on purpose: 20 pixels are one step, as for a line of a
-  mouse wheel. A person should still try it on a real trackpad. Reverse: `kPixelsPerNotch` in `XWin.qt.cpp`.
+  mouse wheel. **It stays that way** (Stefan, 2026-12-24): on a real trackpad, next to native, Qt feels more natural. That covers only the feel of
+  the speed, by comparison, not a slowly turned mouse wheel. Reverse: `kPixelsPerNotch` in `XWin.qt.cpp`.
 
 ## 10. Glyph advances come from the logical font size (2026-12-23, Task 8)
 
