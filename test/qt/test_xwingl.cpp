@@ -870,6 +870,7 @@ private Q_SLOTS:
 		p.setProcessChannelMode(QProcess::ForwardedChannels);
 		p.start(QCoreApplication::applicationFilePath(), { "--gl-exit-test", when });
 		QVERIFY(p.waitForFinished(15000));
+		QTest::qWait(200);			// it took the activation from us on the Mac, and the next test must not get those events
 		QCOMPARE(p.exitStatus(), QProcess::NormalExit);
 		QCOMPARE(p.exitCode(), 0);
 	}
