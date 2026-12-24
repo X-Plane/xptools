@@ -207,8 +207,9 @@ the document set for this reason.
 10. `app.Run()`. On exit: write `packages/xsystem` and `Recent`, `WriteGlobalPrefs`,
     `GUI_Prefs_Write`.
 
-On Linux, WED's signal handler (`src/linuxinit/initializer.cpp`) ends a crash with **exit code 0**. The line
-`----- WED has shut down -----` in `WED_Log.txt` is what proves a clean exit.
+On Linux, native WED's signal handler (`src/linuxinit/initializer.cpp`) ends a crash with **exit code 0**; there only the line
+`----- WED has shut down -----` in `WED_Log.txt` proves a clean exit. With Qt it names the signal on stderr and lets it through, so the exit
+code is right. It doesn't flush `WED_Log.txt`, so the last lines can be missing after a crash.
 
 Asserts that fire during the package scan in step 5 use the default handler, not WED's.
 Global prefs are written **only** at a clean shutdown, so a crash loses them.
