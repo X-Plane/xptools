@@ -79,3 +79,4 @@
 2026-12-24 | update | gui-framework.md: dropped files need a sender that offers a copy; who hears TargetMoveAction
 2026-12-24 | update | gui-framework.md: Qt on the Mac: replacing a menu bar, no "Emoji & Symbols" and dictation items
 2026-12-24 | update | Qt on Linux: a crash ends WED with its signal, native still with exit code 0 → wed-core-services.md
+2026-12-24 | fix | Qt on Wayland: the first frame has the old size, so ObjView had no title bar under GNOME and weston → gui-framework.md

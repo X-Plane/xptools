@@ -63,12 +63,9 @@ These messages go to the terminal. Someone who starts the program from a file ma
 - **D-Bus and the desktop portal are not used.** The programs contain no D-Bus code and no portal plugin, so file dialogs are always
   Qt's own. Without a portal, WED's folder dialog opened on Fedora and Ubuntu 22.04 (X11).
 
-## Findings (nothing changed in the code)
+## Findings
 
-1. **ObjView has no title bar on Wayland under Weston**, so it can't be moved or closed with the mouse. The window is 600x600, with a white
-   edge of 3 pixels at the left and bottom: the picture is moved by the size of the frame, but the window did not grow by it, so the title
-   bar and right edge are cut off. WED and XGrinder are fine. ObjView is the only one without a menu bar; whether that is
-   the cause is not known. GNOME also leaves the title bar to the program, so it may look the same there: check it. KWin draws its own.
+1. **ObjView had no title bar on Wayland under Weston.** Fixed, see "GNOME" below. The tables above are from before the fix.
 2. **WED ends with 0 after a crash.** `Initializer::_handle_signal` in `src/linuxinit/initializer.cpp` calls `exit(0)` for SIGSEGV and SIGABRT, and
    prints nothing. This is from 2010, so native WED has it too. Smallest fix: restore the default handler and `raise(signal)`
    for those two.
@@ -90,9 +87,47 @@ These messages go to the terminal. Someone who starts the program from a file ma
 - In clean containers of Ubuntu 22.04 and Fedora 45 with these tools, a compiler, CMake and Python (on Fedora also `perl`), Conan stopped at the first missing package and named it
   (`check`, the default), and installed them all with `mode=install`. It was stopped before it compiled anything, so **a full build on a clean system is unverified** for both.
 
+## GNOME (follow-up)
+
+GNOME Shell ran headless in containers: Wayland, software rendering, no Xwayland, mouse events sent through the shell itself. WED, ObjView and XGrinder were the
+local build with the fix below; on Ubuntu again with Fedora's glibc and libstdc++. Scales 1, 1.5 and 2.
+
+| | GNOME 42 (Ubuntu 22.04) | 46 (24.04) | 50 (26.04) | 51 (Fedora 45) |
+|---|---|---|---|---|
+| Title bar with its buttons | yes | yes | yes | yes |
+| Move, resize, maximise button and back, close | pass | pass | pass | pass |
+| Double-click on the title bar | does nothing | does nothing | does nothing | does nothing |
+| WED's menus and folder dialog | pass | pass | pass | pass |
+| Size of a WED document window that opens maximised | **1024x768 instead of the full screen** | full | full | full |
+| Clicks in the document window (border between two tool buttons, also after maximising and back) | exact | exact | exact | exact |
+
+"Exact": the border was at the same place in every state, within one pixel.
+
+**Why ObjView's title bar was missing.** It isn't ObjView's fault. Qt makes the EGL surface current and only then gives it its new size. Mesa has
+taken the buffer for the frame by then, so the first frame after a change of size still has the old one. For a new window that is the
+size without the title bar. The next frame is right, but ObjView draws only one if nothing activates its window. WED draws several,
+and XGrinder uses no OpenGL.
+
+**Fix:** a GL window on Wayland draws a second frame after it is shown (`src/UI/XWinGL.qt.cpp`). `test/qt/title_bar.py` reads the sizes
+from libwayland's log: ObjView failed before the fix (picture 600x600, window 606x633) and passes now. CI runs it under Weston.
+
+**It isn't only software rendering.** On an AMD GPU with Mesa under KWin, the first frame of WED's document window was late in the same way. KWin draws the title
+bars itself, so the missing title bar was not seen on a GPU.
+
+**Open: GNOME 42.** It cuts a window to the size of its first picture, and then asks the program for that size. The log shows it: GNOME asks for
+1600x968, Qt's first picture is 1024x768, GNOME asks for 1024x768. So WED's document windows count as maximised but
+are small, and ObjView's and WED's start window lose the height of the title bar. A second frame can't repair that. Pressing the maximise button twice does. A real fix
+is in Qt: set the size before the surface is made current. But Qt does it in this order on purpose, for NVIDIA's driver. GNOME 46 and later are fine.
+
+**Another decoration?** None in the package: it has only `bradient`. Qt 6.12.1 also has `adwaita`, which looks like GNOME's own title bars and
+which Qt prefers on GNOME. It needs QtSvg and D-Bus, and both are switched off in our package. It was not tried. Bradient has no code for the double-click.
+
+**Ubuntu 22.04 build:** not done. conan-center has two Linux packages of this Qt, both without Wayland and EGL, and the local one needs a newer glibc.
+So it would mean compiling Qt.
+
 ## Unverified
 
 - Starting the programs from CI, and that they link exactly the same libraries as the local build. To do: log in with `gh`, run
   `gh run download 51476376658 -n qt-ubuntu-22.04`, then `ldd` and a start in `ubuntu:22.04` with the packages above.
-- Real desktops, GNOME, real GPUs and NVIDIA's driver. The lists use Mesa.
-- File dialogs on Wayland.
+- Real desktop sessions, GNOME on a real GPU, and NVIDIA's driver. The lists use Mesa.
+- File dialogs on Wayland, apart from WED's folder dialog.
