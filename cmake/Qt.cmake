@@ -58,6 +58,21 @@ function(xpt_use_qt target)
 		target_compile_options(${target} PRIVATE -fPIC)		# Qt's headers insist on it, -fPIE is not enough
 		# Conan's xorg package names every X11 library there is; need only those really used.
 		target_link_options(${target} PRIVATE -Wl,--as-needed)
+	elseif(MSVC)
+		# Windows shuts DLLs down in reverse load order. Imported by a static Qt, UIAutomationCore loads before OLEAUT32 and
+		# then still uses it when it is gone. That ends the process at once, before the C library writes what stdout and
+		# other open files still hold. Loaded on first use, UIAutomationCore goes first.
+		target_link_options(${target} PRIVATE /DELAYLOAD:UIAutomationCore.dll)
+		target_link_libraries(${target} PRIVATE delayimp)
+	endif()
+	# For scripts/list_linked_licenses.py
+	set(link_map "${CMAKE_BINARY_DIR}/${target}.map")
+	if(MSVC)
+		target_link_options(${target} PRIVATE "/MAP:${link_map}")
+	elseif(APPLE)
+		target_link_options(${target} PRIVATE "-Wl,-map,${link_map}")
+	else()
+		target_link_options(${target} PRIVATE "-Wl,-Map,${link_map}")
 	endif()
 	set_target_properties(${target} PROPERTIES
 		XPT_USE_QT ON

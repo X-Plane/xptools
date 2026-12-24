@@ -1,6 +1,7 @@
 # Task 13: XGrinder and ObjView
 
-Done on macOS 27.2 (Apple silicon), Qt 6.12.1, 2026-12-24. **Not built or run with Qt on Windows or Linux.**
+Done on macOS 27.2 (Apple silicon), Qt 6.12.1, 2026-12-24. Windows: see "On Windows" at the end. Linux: see "Fix round 1 (Linux)";
+ObjView ran with Qt on Wayland only, XGrinder was only built.
 
 ## What was done
 
@@ -38,7 +39,7 @@ with the same option names give every option twice; that is old code in `XGrinde
 - The menus don't use `XMenuModel`: there are no shortcuts, command numbers or states to ask for.
 - ObjView takes texture ids from `glGenTextures`, **in native builds too**. It counted from 1, which with Qt can be a texture of Qt.
 - `XQtMenus.qt.cpp` is in both source lists although nothing in them uses it yet: `XWin.qt.cpp` may need it after Task 9.
-- Windows: a program without a console needs `/ENTRY:mainCRTStartup` for `main`. Untested.
+- Windows: a program without a console needs `/ENTRY:mainCRTStartup` for `main`. Works.
 
 ## Differences from native
 
@@ -51,9 +52,9 @@ with the same option names give every option twice; that is old code in `XGrinde
 - The Mac app menu is Qt's, with "About" and "Settings" disabled. A start without a file has the title "Drag Obj Here", which the native
   Mac window leaves empty.
 
-Noticed, the same natively, not changed: a dropped texture shows only at the next redraw; a sideways wheel zooms in ObjView;
+Noticed, the same natively, not changed: a dropped texture shows only at the next redraw;
 `XGrinder_ShowMessage` writes into 1024 bytes without a limit, so long output of a converter can overflow it; on Windows
-`OBJVIEW` is never defined, so ObjView may fail on paths with `ü` (by reading).
+`OBJVIEW` is never defined, so ObjView may fail on paths with `ü` (by reading; it did, and is fixed, see below).
 
 ## To check by hand
 
@@ -73,9 +74,10 @@ Noticed, the same natively, not changed: a dropped texture shows only at the nex
 
 1. **XGrinder compiles with Qt on Linux.** `<stdarg.h>` is now included on every platform.
 2. **Windows are always opaque.** After `GLDraw`, `XWinGL.qt.cpp` sets alpha to 1 for the whole window and restores the colour mask, clear colour and
-   scissor test. Test `windowIsOpaque`, failing first (alpha 0) on Wayland and X11. ObjView with an alert on Wayland, by screenshot: black before, only
+   scissor test. Between frames Qt may change such state, and on Windows it does; WED and ObjView don't need it, as they set theirs in every frame. Test `windowIsOpaque`, failing first (alpha 0) on Wayland and X11. ObjView with an alert on Wayland, by screenshot: black before, only
    dimmed now. `GUI_Window`'s capture reads inside `GLDraw`, so before this, and is unchanged.
-3. **ObjView ignores the sideways wheel**, in native builds too. On Wayland: same pixels after three sideways notches, zoomed after three vertical ones.
+3. **ObjView ignores the sideways wheel**, with Qt and in native Windows and Mac builds (those by reading). Native Linux still zooms, as `XWin.lin.cpp` reports every
+   wheel event as a vertical one. With Qt on Wayland: same pixels after three sideways notches, zoomed after three vertical ones.
 4. **No empty window next to a file argument** (Qt). An object gives one window; no arguments, or only textures, give the empty one. An object that can't be
    read still gives one window with its path as title. Objects open first and textures after them, as textures need a window's OpenGL context;
    texture first and object first give the same picture.
@@ -90,3 +92,59 @@ Noticed, the same natively, not changed: a dropped texture shows only at the nex
 | XWinGLTests, X11 | one `Open()` failure in the first run (load 13), then 59/59 twice |
 
 Not run: Qt XGrinder on Linux, ObjView on X11, the whole XWinQtTest, ASan with the alpha change.
+
+## On Windows
+
+Windows 11, one screen at 100%, 2026-12-24. Both tools, Qt against native, with real mouse and keyboard and real drags from
+Explorer: start, arguments, drops, menus, ObjView's mouse and keys, conversions, exit. They work alike except
+for the list below. This was before fix round 1, which removed two more differences: an empty window next to a file argument, and zooming on
+the sideways wheel. No later run on Windows is recorded for these two.
+
+- ObjView opens files given as arguments (natively ignored there). A missing `.obj` gives an empty window with the path as title.
+- Two half notches of a wheel add up, natively they are lost.
+- XGrinder's text area is about 67 pixels high instead of 99, as the menu bar takes its place from the 100 of the window.
+- F10 doesn't open the menu bar in Qt; Alt does.
+- Dark window and menus in dark mode; new windows are centred, natively they cascade.
+
+### Output lost at exit
+
+`printf` output of ObjView was missing from a redirected file, with exit code 0, and so was the last line of `XWinQtTest` (task 9).
+
+**Cause:** the C library is a DLL and writes what is left in open files only when Windows shuts the DLLs down, in reverse load
+order. A static Qt makes the program import `UIAutomationCore.dll`, which loads before `OLEAUT32.dll` (it names that one only as
+delay-loaded). At exit OLEAUT32 goes first, then UIAutomationCore's destructors call `SafeArrayDestroy` in it, which enters
+a deleted lock. Windows ends the process at that point (`NtTerminateProcess` from `RtlEnterCriticalSection`), before the C library's turn. A small debugger
+showed the same stack in ObjView and in `XWinQtTest`. Native programs don't use UIAutomationCore. It needs a program that has used
+UI Automation on the window: a drag from Explorer over it is enough, every time.
+
+**What was skipped:** only the shutdown of the DLLs loaded earlier. `main`, `XQt_Shutdown`, static destructors and `atexit` functions
+had all run. Files that were closed were complete, and WED closes its log and preferences itself.
+
+**Fix:** `/DELAYLOAD:UIAutomationCore.dll` in `xpt_use_qt`, so for every program with Qt. It then loads last and goes first.
+ObjView after a drag: 0 bytes before, all of them after. `XWinQtTest` without its `fflush`: the last line was missing in 3 of 4 runs before,
+in 0 of 4 after. `AppTests::uiAutomationIsLoadedLate` failed first. It checks the program's import table; no test makes the loss
+itself happen, as that takes a drag from Explorer. The `fflush` is gone.
+
+### Textures on paths with `ü`
+
+`OBJVIEW=1` is now defined for ObjView, native too. It is used in one place, `XDefs.h`, on Windows only: it turns on
+`SUPPORT_UNICODE`, as in WED. That switches `fopen` and `ofstream` to UTF-8 names, and `TIFFOpen` to `TIFFOpenW` in `BitmapUtils.cpp`
+(ObjView uses no `ofstream`, and doesn't compile the other users, `GISUtils.cpp` and `WED_OrthoExport.cpp`). All paths in ObjView are UTF-8 already.
+
+An object and its texture as PNG, BMP, TIFF and DDS, by argument with Qt and by a drag from Explorer natively:
+
+| Folder | Before, Qt and native | After, Qt and native |
+|---|---|---|
+| ASCII; with a space | texture shown | texture shown |
+| `ü`; space and `ü`; `漢字 ж` | object without texture | texture shown |
+
+No automated test: `XWinQtTest` compiles none of this code, and has `WED=1`.
+
+**Not fixed:** XGrinder can't convert files on such paths (punch list).
+
+**To check elsewhere:** that everything still builds; both changes only have an effect on Windows.
+
+**Results**, merged with fix round 1: WED, ObjView, XGrinder and `WEDQtTest` build with Qt, and natively WED, ObjView and XGrinder. `XWinQtTest`
+in Release and Debug: 472 passed, 7 skipped, 1 failed. The failure, `XWinGLTests::windowIsOpaque` (fix round 1, item 2: the colour mask isn't the one
+the frame before left), is the same without the changes here, every time. The test was wrong and has been changed since; not yet run on Windows. Before the merge: 459 passed, 5 skipped, 0 failed. `WEDQtTest`: 14 passed,
+1 skipped. WED with Qt: `test_phase1.py` 15 and `test_phase2.py` 12 passed.
