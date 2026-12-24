@@ -321,10 +321,13 @@ private Q_SLOTS:
 		struct Win : public GUI_Window {				// like a document window with a stored size
 			Win() : GUI_Window("Panel", xwin_style_resizable | xwin_style_visible | xwin_style_fullscreen, kBounds, gApplication)
 			{
+				menu.title = "File";
+				SetMenuBarModel({ &menu }, true);	// GUI_Window does it itself once the application has menus
 				AddPanel("lib", "Library", xwin_panel_left, 200, new QWidget);
 				const int y = APL ? 700 : 150;		// the bottom edge on the Mac
 				SetBoundsSafe(100, y, 900, y + 500);
 			}
+			XMenuModel		menu;
 			int				placed = 0;
 			void			SizePlaced(void) override	{ ++placed; }
 			QDockWidget *	Dock(void)	{ return mImpl->findChild<QDockWidget *>("lib"); }
@@ -334,33 +337,43 @@ private Q_SLOTS:
 				bool same = GetBoundsToStore(xy, zw);
 				return QString("%1x%2 %3").arg(zw[0]).arg(zw[1]).arg(same ? "as stored" : "new");
 			}
-			bool	PanesFit(void)	{ int b[4]; GUI_Pane::GetBounds(b); return QSize(b[2], b[3]) == mImpl->content->size(); }
+			bool	PanesFit(bool docked)
+			{
+				int b[4];
+				GUI_Pane::GetBounds(b);
+				return QSize(b[2], b[3]) == mImpl->content->size() && b[3] == 500 && (docked ? b[2] < 600 : b[2] == 800);
+			}
 		} w;
 		QCOMPARE(w.Stored(), QString("800x500 as stored"));
-		QVERIFY(QTest::qWaitForWindowExposed(w.mImpl->windowHandle()));
-		QTest::qWait(300);
-		QCOMPARE(w.Stored(), QString("800x500 as stored"));
-		QVERIFY(w.PanesFit() && w.mImpl->content->width() < 600);
-		QVERIFY(w.placed > 0);
+		QVERIFY(QTest::qWaitForWindowExposed(w.mImpl->windowHandle(), 20000));
+		{
+			// On X11 the window can still become maximised for a moment. That is over once the system has shown a later window.
+			TestWindow later;
+			QVERIFY(QTest::qWaitForWindowExposed(later.mImpl->windowHandle(), 20000));
+		}
+		QTRY_COMPARE(w.Stored(), QString("800x500 as stored"));
+		QTRY_VERIFY(w.PanesFit(true));
+		QTRY_VERIFY(w.placed > 0);
 
-		XMenuModel menu;
-		menu.title = "File";
-		std::function<void()> changes[] = { [&] { w.Dock()->close(); }, [&] { w.ShowAllPanels(); }, [&] { w.Dock()->setFloating(true); },
-											[&] { w.SetMenuBarModel({ &menu }, true); }, [&] { w.Dock()->setFloating(false); } };
+		// Not a menu bar that is new: it would make the window larger, and on Wayland that can get lost when the focus changes at
+		// the same time, also without panels. See "Wayland: a new size can get lost" in docs/bug-punch-list.md.
+		struct { std::function<void()> change; bool docked; } steps[] = {
+			{ [&] { w.Dock()->close(); }, false }, { [&] { w.ShowAllPanels(); }, true }, { [&] { w.Dock()->setFloating(true); }, false },
+			{ [&] { w.SetMenuBarModel({ &w.menu }, true); }, false }, { [&] { w.Dock()->setFloating(false); }, true } };
 		for (int round = 0; round < 2; ++round)			// while it is opening, and later
 		{
-			for (auto& change : changes)
+			for (auto& step : steps)
 			{
-				change();
+				step.change();
 				QTest::qWait(50);
+				QCOMPARE(w.Stored(), QString("800x500 as stored"));		// at any time
+				QTRY_VERIFY(w.PanesFit(step.docked));					// the panes hear it later
 				QCOMPARE(w.Stored(), QString("800x500 as stored"));
-				QVERIFY(w.PanesFit());
 			}
 			QTest::qWait(1100);
 		}
-		w.Resize(850, 520);
-		QTest::qWait(200);
-		QCOMPARE(w.Stored(), QString("850x520 new"));
+		// As if the user did it. Again if it got lost: the focus may just be coming back from the panel, see above.
+		QTRY_VERIFY((w.Resize(850, 520), QTest::qWait(200), w.Stored() == "850x520 new"));
 	}
 
 	void captureOfSmallerFramebuffer()		// Qt can round to one pixel less than GUI_ToDevice

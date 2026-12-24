@@ -603,6 +603,17 @@ overflow `fmt[16]` (`:211`).
 Fix: leave the cell empty, and skip it in `AcceptEdit`, if the name is "."; initialise `PropertyInfo_t`.
 Priority not set; filed low.
 
+### Wayland: a new size can get lost when the focus changes at the same time
+Observed 2026-12-24 with KWin 6.8.4 and Qt 6.12.1, at d50f2ebde and later. When a window gains or loses the focus, the compositor
+sends it a message with its present size. If the program changes the size after that is sent but before Qt reads it, Qt takes the
+older size from the message, and the window stays at it. `XWin::Resize`, the growth of a window that gets its first menu bar
+(`XWin::SetMenuBarModel`), and a plain `QWidget::resize` are all hit; X11 isn't.
+- To reproduce: open window A, then B, don't handle events for 300 ms, resize A, handle events. A goes back to its old size every time.
+- By reading, WED does this to a visible window in one place only: `File > Revert` with the 3D preview open. The preview goes to its stored
+  size (`WED_MapPreviewWindow::FromPrefs`) just after the question has closed. If that gets lost, the next save stores the size it has.
+  Not seen in WED itself. A document window sets its size while it opens, when it is hidden for a moment and gets a new surface.
+- Fix direction: in `src/UI`, set the size again if a resize event brings the old one right after `Resize`.
+
 ### Debug builds on Windows stop on `&*buf.begin()` with an empty vector
 The debug runtime reports "can't dereference value-initialized vector iterator". Observed 2026-12-24 with
 `test/mcp/test_parity.py`:
