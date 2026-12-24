@@ -1,4 +1,4 @@
-Third-party software in the builds of WorldEditor, ObjView and XGrinder that use the Qt toolkit.
+Third-party software in WorldEditor, ObjView and XGrinder.
 
 These builds use Qt 6.12.1 under the LGPL version 3. Qt's source is at
 https://download.qt.io/archive/qt/6.12/6.12.1/single/

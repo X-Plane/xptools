@@ -2,6 +2,8 @@
 
 One entry per open choice: question, options, choice, reason, how to reverse.
 
+Entries 1, 4, 5 and 18 describe the time with both toolkits, up to the tag `qt-last-dual-toolkit`.
+
 ## C1. `GATEWAY_IMPORT_MODE` is 0 on `poc/qt` (2026-12-23, coordinator; approved by Stefan)
 
 - **Question:** `poc/qt` inherited 1 from 9d8b656a2; `master` has 0. With 1, exports skip validation and a pack export

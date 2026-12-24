@@ -22,8 +22,7 @@ The script .github/scripts/fetch_qt_source.sh in WorldEditor's source fetches it
 together with the patch and recipe that this Qt is built with.  With
 WorldEditor's source and the lockfile conan/qt.lock in it, WorldEditor can be
 built with a modified Qt.  The licenses of Qt and of the other third-party
-software in WorldEditor are in LICENSES-ThirdParty.txt, in the folder
-src/WEDResources of the source.
+software in WorldEditor are in LICENSES-ThirdParty.txt, next to this file.
 
 CHANGE HISTORY:
 

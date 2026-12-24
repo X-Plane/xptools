@@ -36,16 +36,15 @@ the chain returned 1. `WED_Application::CanHandleCommand` depends on this. It ca
 "&Undo"/"&Redo", and returns 0.
 
 ### Menu labels set through `ioName` are sticky on every platform
-Mac passes the item's current title in as `ioName`. The Windows path (`EnableMenusWin`) and the
-Linux path (`update_menu_recursive`) only rewrite the label when `ioName` comes back non-empty.
+`FillMenu` in `XQtMenus.qt.cpp` passes in an empty `ioName` and only changes the label when it comes back non-empty.
 If your `CanHandleCommand` customizes a label, it has to set one on **every** return path. For
 example, `WED_CanSetCurrentAirport` returns 0 without touching the name when the selection is not
 exactly one airport. By code reading, the item then keeps its last "Edit Airport X" label rather
 than going back to "No Airport Selected".
 
 ### `CanHandleCommand` runs for every item, every time a menu opens
-On Windows, `WM_INITMENU` → `GUI_Window::EnableMenusWin` evaluates **every** command in the menu bar.
-On Mac, the `NSMenu` delegate asks per item. `CanX` functions have to be cheap and null-safe. Past
+`FillMenu` in `XQtMenus.qt.cpp` asks for **every** item of a menu when that menu opens (`aboutToShow`), and again for a
+command that is about to run. `CanX` functions have to be cheap and null-safe. Past
 bugs: `b01a002b5` (the menu got very slow on large files because a `Can` function recursed the
 whole world; it was changed to look only at the selection) and `7ffe6656a` (clicking the menu bar
 crashed on a new empty document because `WED_CanCopyToAirport` had no null check on the current

@@ -136,8 +136,9 @@ See [wed-import-export.md](knowledge/wed-import-export.md).
 ### Splitter positions creep
 `GUI_Splitter::GetSplitPoint` is asymmetric: vertical splitters return child 1's bottom (split +
 gap) while `AlignContentsAt` expects child 0's edge. `WED_DocumentWindow` saves `prop_split` /
-`prev_split` with one and restores with the other. Since only what the user moved is stored, they drift by the gap width only in a
-session in which the window was resized; see "The two horizontal splitters move up by 10" below.
+`prev_split` with one and restores with the other. Only what the user has changed is stored, but a resize counts too: observed
+2026-12-24 on Windows, they moved up by 10, the height of the bar, in every session in which the window was resized (5 of 5).
+Fix: let `GetSplitPoint` (`src/GUI/GUI_Splitter.cpp:277`) return `b1[3]` for a vertical split.
 See [gui-framework.md](knowledge/gui-framework.md#layout-traps).
 
 ### Main-thread blocking waits on network
@@ -553,13 +554,6 @@ Observed 2026-12-24 on macOS: a package with one object and no airport passes va
 file is there and nothing says so (6 times). **By reading, not tried:** `WriteAptFile` (`src/XESCore/AptIO.cpp:1280`) calls `remove` on the
 name if there are no airports, so "Replace" deletes the chosen file. WED_AptIE should say that there is nothing to export instead.
 Priority: low.
-
-### The two horizontal splitters move up by 10 when the window was resized
-`GUI_Splitter::GetSplitPoint` (`src/GUI/GUI_Splitter.cpp:277`) returns the upper edge of the bar for a vertical split, but
-`AlignContentsAt` (`:249`) takes the lower one. So `window/prop_split` and `window/prev_split` grow by the height of the bar when they are
-stored. Only what the user has changed is stored, but a resize counts too: observed 2026-12-24 on Windows, they moved by 10 in every session in which the
-window was resized (5 of 5). Fix: return `b1[3]`.
-Priority not set; filed low.
 
 ### The visible map area and the 3D camera change a little at each open and save
 `WED_MapPane::ToPrefs` writes the visible bounds (`src/WEDMap/WED_MapPane.cpp:616`), and `FromPrefs` (`:545`) gives them to

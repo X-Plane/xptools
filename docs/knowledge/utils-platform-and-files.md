@@ -69,9 +69,6 @@
     returns `dsf_ErrCouldNotOpenFile` without trying the plain `fopen` fallback. So DSF import
     from a non-ASCII path on Windows plausibly fails. [Needs Runtime] See
     [dsf-library-and-dsftool.md](dsf-library-and-dsftool.md).
-  - `WinMain`'s `lpCmdLine` is ANSI. `CmdLine` passes it through untouched, so `--package=<non-ASCII>`
-    won't match.
-  - `ConfirmMessage` on Windows sets button labels with `SetDlgItemTextA`.
 - **DSFTool/DDSTool on Windows mix the two encodings.** They don't get `SUPPORT_UNICODE`, so
   `fopen` is plain ANSI and `argv` is ANSI. But `FileUtils`/`MemFileUtils` still treat paths as
   UTF-8 (both tools link `GUI_Unicode.cpp` for this). `MemFile_Open` survives because a failed
@@ -83,11 +80,6 @@
   caller's buffer is never changed, so `WED_GatewayExport` always uses a literal `tempXXXXXX`
   folder. If one is left over, the shim calls `FILE_delete_file(dir, is_dir=false)`, which can't
   remove a directory, so stale content can survive into the next export.
-- `PlatformUtils.win.cpp` `GetFilePathFromUser`/`GetMultiFilePathFromUser` set
-  `ofn.lpstrTitle = convert_str_to_utf16(inPrompt).c_str()`. That is a pointer into a temporary
-  that dies at the end of the statement (use-after-free, which can garble the dialog title). The
-  functions also cap paths at `MAX_PATH`, and the `strncpy` into `outFileName` doesn't guarantee a
-  terminating NUL.
 
 ### Separators and path shape
 
@@ -187,8 +179,7 @@
   WED installs `WED_AssertHandler_f` in `WED_AssertInit()`. It shows a `DoUserAlert` telling the
   user to report the bug and attach `WED_Log.txt`, then throws `wed_assert_fail_exception`.
   Almost nothing catches these. The catch sites are `WED_StartWindow` document open
-  (`catch(exception&)` → alert), `WED_Document`'s load (aborts the undo command and rethrows), and
-  Linux `GUI_Application::event_dispatch_cb` (logs and rethrows). Elsewhere an assert means
+  (`catch(exception&)` → alert) and `WED_Document`'s load (aborts the undo command and rethrows). Elsewhere an assert means
   `std::terminate`. **Asserts are crash-with-dialog, not recoverable errors.** Don't use them to
   validate user data.
 - On the Mac no exception gets out of `GLDraw`, so an assert in there always ends WED.

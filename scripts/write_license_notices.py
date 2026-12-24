@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes src/WEDResources/LICENSES-ThirdParty.txt: the licence texts of what is linked into the Qt builds.
+"""Writes src/WEDResources/LICENSES-ThirdParty.txt: the licence texts of what is linked into the programs.
 
 Usage: write_license_notices.py [--check] <macOS|Windows|Linux> <conan-graph.json> <qt-source> <link-map>...
 
@@ -236,7 +236,7 @@ def to_bytes(entries):
     qt = [e.title.split()[1] for e in entries.values() if re.fullmatch(r"Qt [\d.]+", e.title)]
     qt_notice = "\n".join(QT_NOTICE.format(v, v.rsplit(".", 1)[0]) for v in qt)
     text = f"""\
-Third-party software in the builds of WorldEditor, ObjView and XGrinder that use the Qt toolkit.
+Third-party software in WorldEditor, ObjView and XGrinder.
 
 {qt_notice}
 Made by scripts/write_license_notices.py from the linkers' map files. Do not edit.

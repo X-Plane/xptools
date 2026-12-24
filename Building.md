@@ -29,7 +29,7 @@ To build on macOS, you’ll need Xcode ([free in the Mac App Store](https://apps
 
 ### Windows
 
-Building on Windows requires [Visual Studio](https://visualstudio.microsoft.com/vs/features/cplusplus/) 2017 or later (the free Community edition is fine).
+Building on Windows requires [Visual Studio](https://visualstudio.microsoft.com/vs/features/cplusplus/) 2022 or 2026 (the free Community edition is fine).
 
 In addition to the standard installation of Microsoft Visual Studio Community, you’ll also need some kind of Git client; [Git GUI](http://msysgit.github.io/) is a simple choice, and the command-line syntax listed here will work in the “GIT Bash” shell that comes with it.
 

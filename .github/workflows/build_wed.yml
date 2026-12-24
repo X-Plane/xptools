@@ -103,7 +103,6 @@ jobs:
 
   build-linux:
     runs-on: ubuntu-22.04
-    # we need fltk-dev and python 2.7
     #container:
     #  image: ghcr.io/x-plane/xptools_builder:latest
     steps:
@@ -155,21 +154,21 @@ jobs:
         run: |
           version=$(grep 'WED_VERSION_FILENAME' src/WEDCore/WED_Version.h | awk -F'"' '{print $2}')
           echo "Version found: '$version'"
-          cp src/WEDCore/README.WorldEditor .
+          cp src/WEDCore/README.WorldEditor src/WEDResources/LICENSES-ThirdParty.txt .
 
           # Windows
-          zip -r wed_win_$version.zip README.WorldEditor WED.exe
+          zip -r wed_win_$version.zip README.WorldEditor LICENSES-ThirdParty.txt WED.exe
 
           # Linux
           chmod a+x WED
-          zip -r wed_lin_$version.zip README.WorldEditor WED
+          zip -r wed_lin_$version.zip README.WorldEditor LICENSES-ThirdParty.txt WED
 
           # MacOS
           unzip artifact-mac.zip
           chmod -R a+x build_Release/WED.app/Contents/MacOS/
-          cp README.WorldEditor build_Release/
+          cp README.WorldEditor LICENSES-ThirdParty.txt build_Release/
           cd build_Release
-          zip -r ../wed_mac_$version.zip README.WorldEditor WED.app
+          zip -r ../wed_mac_$version.zip README.WorldEditor LICENSES-ThirdParty.txt WED.app
           cd ..
 
       #    - name: copy to server           # run this conditional on being a "Release" or a special trigger
