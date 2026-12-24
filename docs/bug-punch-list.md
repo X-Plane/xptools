@@ -14,6 +14,10 @@ When a bug is fixed, delete its entry and update the article in the same commit.
   refresh, and the recovery rename can't restore the original) and it isn't UTF-8 wrapped like
   `fopen` is in `Obj/XDefs.h`, so non-ASCII paths may fail.
 - The older `.bak.bak` scheme using `FILE_rename_file` (`MoveFileW` on Windows) is `#if 0`'d out.
+- **DATA LOSS when closing, native and Qt alike.** Observed on macOS at 6e5ba0ca5, with the package folder and `earth.wed.xml` read-only: close with Cmd+W
+  and choose Save (1 of 1 in each), or quit with Cmd+Q and choose Save (native 2 of 2, Qt 1 of 1). WED says "Can not open '...' for writing.", and after OK the
+  document closes anyway. The change is gone, the old file is untouched. Cause, by reading: `WED_Document::TryClose` calls `Save()` and
+  doesn't look at whether it worked. The document should stay open, and a quit should stop.
 - Likely fix direction: write to a temp file, then atomically swap (`FILE_rename_file` / `MoveFileExW(MOVEFILE_REPLACE_EXISTING)`).
 
 See [wed-object-model.md → Persistence](knowledge/wed-object-model.md#persistence-earthwedxml).
@@ -74,7 +78,7 @@ surrounding `catch(...)` (which aborts the undo command) never runs. Fix: throw 
 exception (e.g. `WED_ThrowPrintf`) or return cleanly.
 See [wed-object-model.md](knowledge/wed-object-model.md#persistence-earthwedxml).
 
-### macOS: quitting with the Validation Result List open discards a second package without asking
+### macOS: quitting with a dialog open (Validation Result List, Gateway export, Update Metadata) discards a second package without asking
 **Data loss.** Native WED on macOS only; not in WED on Qt. Confirmed by running it, 2026-12-24.
 1. Open two packages and leave an unsaved change in both.
 2. Run Validate in one of them, so that its Validation Result List opens, and leave the list open.
@@ -87,10 +91,24 @@ See [wed-object-model.md](knowledge/wed-object-model.md#persistence-earthwedxml)
   timer that deletes the list fires inside `[alert runModal]` of the second question (`PlatformUtils.mac.mm:223`). `~XWin` then
   calls `stopModal` for the list (`XWin.mac.mm:721`), but that ends the alert. It returns -1000 (`NSModalResponseStop`), and
   `DoSaveDiscardDialog` takes every answer except Save and Cancel for Discard (`PlatformUtils.mac.mm:230`).
+- **The same with the Gateway export and Update Metadata dialogs** of the package that is asked first, at 6e5ba0ca5: 1 of 1 and 2 of 2; the list again 1 of 1.
+- **With Qt**, at 6e5ba0ca5, the second question appeared every time, with each of the three dialogs.
 - **Inferred, not tried:** Save for the first package has the same effect on the second. So do the apt.dat and Gateway import
   dialogs, which are modal and close with their document in the same way.
 
 See [gui-framework.md](knowledge/gui-framework.md#modality-is-modeless-code-flow).
+
+### macOS: after a cancelled quit, the package that stays open can't be saved with Cmd+S or the menu
+**Risk of losing work.** Native WED on macOS only; not in WED on Qt. Found by running it, 2026-12-24.
+1. Open two packages and leave an unsaved change in both.
+2. Quit, answer the first question with Save or Discard and the second one with Cancel.
+- **Observed:** if the package that stays open is the one whose window was in front, nearly all commands are disabled: Undo, Save, Close, Validate. Cmd+S and
+  Cmd+W do nothing, and nothing says so. Clicks in the window don't help. Every time under that condition (11 of 11 runs at 6e5ba0ca5 and 4 of 4 at
+  d18079ad4, so it isn't new). If the other package stays, all is well. Which one is asked first varies from start to start.
+- **Way out:** quit again and choose Save: that writes the file (7 of 7). Also worked, once each: the window's close button and Save; minimising the window
+  and bringing it back; clicking a package in the start window and going back. After the last two all commands work again.
+- **With Qt:** 3 of 3 runs under the same condition keep all commands, and Cmd+S writes the file.
+- The cause wasn't looked for.
 
 ### macOS: Shift+Cmd+Q logs out when "Make Regular Poly" is disabled
 `src/WEDWindows/WED_Menus.cpp:122` gives this command Shift+Cmd+Q, which is also the system's shortcut for "Log Out...".
@@ -651,6 +669,22 @@ Dead keys aren't combined either: ' and e give 'e instead of é (2 of 2). Not wi
 Fix: `ToUnicodeEx`, or `WM_CHAR` for the text.
 Priority not set; filed low.
 
+### macOS: Cmd+A, C, V, X and Z do nothing in the name field of a save panel (native and Qt)
+Observed 2026-12-24 at 6e5ba0ca5 in the panel of "Export apt.dat": 3 tries each, one run per program. Typing works. Edit > Paste is greyed out there
+in both. A name can't be pasted, then. In the text fields of WED's own dialogs these keys work. Cause not looked for.
+Priority: low.
+
+### "Export apt.dat" without an airport writes no file, and removes an existing one (native and Qt)
+Observed 2026-12-24 on macOS, native and Qt: a package with one object and no airport passes validation, the save panel asks for a name, and then no
+file is there and nothing says so (native twice, Qt 6 times). **By reading, not tried:** `WriteAptFile` (`src/XESCore/AptIO.cpp:1280`) calls `remove` on the
+name if there are no airports, so "Replace" deletes the chosen file. WED_AptIE should say that there is nothing to export instead.
+Priority: low.
+
+### macOS: keys go to the document behind an alert or a question (native)
+Observed 2026-12-24 at 6e5ba0ca5, one run each. With an alert open, and with "Save changes?" open, Shift+Cmd+A added an airport to the document
+behind, and Cmd+S saved it. The menu items stay enabled. With Qt the document didn't change.
+Priority: low.
+
 ### "Export apt.dat" overwrites a file without asking (Windows, native)
 The save dialog (`src/Utils/PlatformUtils.win.cpp:114`) is opened without `OFN_OVERWRITEPROMPT`. Observed 2026-12-24: the name of an existing
 file is accepted and the file replaced (1 of 1). With Qt, Windows asks first. Fix: set the flag for `getFile_Save`.
@@ -662,6 +696,8 @@ Priority not set; filed low.
 Observed 2026-12-24 on Windows, native: 495, 505, 515, 525 after three saves with reopening, nothing moved by hand (2 of 2 runs).
 With Qt they stay, because only what the user has changed is stored; but they still move by 10 in every session in which the
 window was resized (5 of 5). Fix: return `b1[3]`.
+The same on macOS, native, 7 cycles in a row. Native there also opens a stored window that doesn't fit over the edge or wider than the screen, and stores
+the changed place and size at the next save, without the user having moved it; Qt keeps the stored values.
 Priority not set; filed low.
 
 ### The visible map area and the 3D camera change a little at each open and save (native, shared code)
