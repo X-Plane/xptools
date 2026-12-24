@@ -2037,6 +2037,45 @@ private Q_SLOTS:
 		QVERIFY(docs[1].Content() == before);
 	}
 
+	// A floating panel gets active itself, and its document's window does not
+	void floatingPanelEndsEditOfItsDocument()
+	{
+		Doc docs[2] = { NewDoc(), NewDoc() };
+		for (Doc& d : docs) { Front(d); FILL(d); }
+		TestPanel p(docs[0]);
+		ImplOf(docs[0].w)->findChild<QDockWidget *>("test")->setFloating(true);
+		QWidget * panel = p.box->window();
+		QVERIFY(QTest::qWaitForWindowExposed(panel->windowHandle()));
+		for (Doc& d : docs)
+		{
+			Front(d);
+			d.Select("Taxi");
+			QTest::qWait(50);
+			EditName(d, "Taxi");
+			d.Type("X");
+			QVERIFY(d.Find("Taxi"));
+		}
+		panel->activateWindow();							// a real click does it
+		QVERIFY(QTest::qWaitForWindowActive(panel));
+		p.Click(p.plain);
+		QTRY_VERIFY(p.focus->IsFocused());
+		QVERIFY(docs[0].Find("X") && !docs[0].Find("Taxi"));
+
+		// The other edit stays open, as with a click in the first document's window, and goes on when the user comes back
+		QVERIFY(docs[1].Find("Taxi"));
+		Front(docs[1]);
+		docs[1].Type("Y");
+		docs[1].Key(Qt::Key_Return);
+		QVERIFY(docs[1].Find("XY"));
+
+		// The table of the first document still works
+		Front(docs[0]);
+		QPoint name = FindCell(docs[0], true, [](const GUI_CellContent& c, const string&) { return c.text_val == "Hangar"; });
+		QVERIFY(!name.isNull());
+		Click(docs[0], name);
+		QVERIFY(WED_GetSelect(docs[0].d)->IsSelected(docs[0].Find("Hangar")));
+	}
+
 	void closeFromPanel()
 	{
 		Doc doc = NewDoc();

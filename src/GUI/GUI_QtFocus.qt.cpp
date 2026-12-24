@@ -31,6 +31,9 @@ void	GUI_QtFocus::FocusMoved(QWidget * now)
 
 	mFocus = now;
 	QPointer<QObject> alive(this);
+	// A floating panel becomes active itself, not our window, so the application's focus can still be in another window.
+	// That one keeps its own focus for when it is active again.
+	if (GetCmdParent()) GetCmdParent()->FocusChain(1);
 	GUI_TextTable::EndOpenEdits();			// first, as it does nothing once the editor has lost the focus. It can show an alert.
 	if (alive) TakeFocus();
 }

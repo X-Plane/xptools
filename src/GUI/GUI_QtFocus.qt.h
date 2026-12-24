@@ -10,6 +10,7 @@
 #include <QWidget>
 
 // One per panel. The focused commander while Qt's focus is on `panel` or a child of it.
+// - `parent` is the window that the panel belongs to.
 // - Delete it before `parent`. The panel may go earlier or later.
 // - Keys that a child doesn't use go to the window. If the panel itself takes the focus, it must pass them with XQt_PassKeyToWindow.
 class GUI_QtFocus : public QObject, public GUI_Commander {
