@@ -61,8 +61,7 @@ WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_Li
 	list->setShowGrid(false);
 	list->horizontalHeader()->setMinimumSectionSize(1);
 	list->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-	list->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);		// most lists have no icons, or one per row
-	list->horizontalHeader()->setResizeContentsPrecision(-1);		// all rows, not only the first 1000
+	list->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
 	list->on_tip = [this](int x, int y, string& tip) { return mAdapter.GetTip(x, y, tip); };
 
 	QVBoxLayout * column = new QVBoxLayout(box);
@@ -82,6 +81,9 @@ WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_Li
 		w->setFocusProxy(list);
 	}
 
+	// Most lists have no icons, or one per row, and the names need the room. Not ResizeToContents: that asks for every row at each click.
+	QObject::connect(mWidgets->model.data(), &QAbstractItemModel::modelReset, mWidgets->focus.get(), [this, list]
+		{ list->horizontalHeader()->resizeSection(1, GUI_TableView::IconsWidth(mAdapter.GetMaxIcons())); });
 	ListPacks();
 	Filter();
 	QObject::connect(mWidgets->search, &QLineEdit::textChanged, mWidgets->focus.get(), [this] { Filter(); });

@@ -44,6 +44,7 @@ public:
 			void	SetMap(WED_MapPane * amap, WED_LibraryPreviewPane * apreview);
 			void	SetFilter(const string& filter, int int_val);
 			bool	GetTip(int cell_x, int cell_y, string& tip);		// false if there is none
+			int		GetMaxIcons(void);									// of any row, in the second column
 
 	// GUI_TextTableProvider
 	virtual void	GetCellContent(
@@ -223,6 +224,7 @@ private:
 		};
 		vector<cache_t>		mCache, newCache;
 
+		int						mMaxIcons;
 		bool					mCacheValid;
 		
 		int						mCurPakVal;

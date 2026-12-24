@@ -106,6 +106,7 @@ One entry per open choice, in this form:
 - **Question:** which pane gets the room of a closed panel, and what is stored for the splitter?
 - **Options:** all panes in proportion; the map.
 - **Choice:** the map. `window/main_split2` stays a position in the whole window: its width without that of the property panes.
+  If the user makes the window smaller, they give way once the map with its tool buttons has only 100 pixels.
 - **Reason:** the panel is mostly closed to see more of the map, and older versions of WED show the same property panes with the stored value.
 - **Reverse:** `PlaceSplitters` and `msg_DocWillSave` in `WED_DocumentWindow.cpp`.
 
@@ -122,7 +123,17 @@ One entry per open choice, in this form:
 - **Question:** the library list has icons for few of its rows. How wide is their column?
 - **Options:** fixed, for three icons, which cut off most names in deep folders; as wide as the visible rows need, which changes while scrolling;
   as wide as the widest of all rows.
-- **Choice:** the last one, with Qt's `ResizeToContents`. `GUI_TableView`'s delegate has a `sizeHint` for it.
-- **Reason:** names get all the room if there are no icons. The view then asks for this column of every row when the list changes. With
-  the real library a key in the search field costs about 30 ms of CPU time in all.
-- **Reverse:** `setSectionResizeMode(1, ...)` in `WED_LibraryPanel.qt.cpp`.
+- **Choice:** the last one. The adapter counts the icons when it builds its list, and the panel sets the width after each reset of the model.
+- **Reason:** names get all the room if there are no icons. Qt's `ResizeToContents` would ask for every row at each click and each new size of
+  the panel: about 20 ms with 30,000 rows.
+- **Reverse:** the `modelReset` connection in `WED_LibraryPanel.qt.cpp`.
+
+## 14. What a file keeps for the two splitters that are gone (2026-12-24, Task 5)
+
+- **Question:** older versions still read `window/main_split` and `window/prev_split`. What if they no longer fit the values beside them?
+- **Options:** always write them back; limit them only if they don't fit; compute new ones.
+- **Choice:** limit them. `main_split` leaves 100 pixels before `main_split2`, `prev_split` 100 below the height, or what the file had if that was
+  less. So a file that nobody changed keeps its values. If they contradicted each other already (no room at all), they are limited too.
+  WED itself no longer looks at them when it places its panes.
+- **Reason:** an older version would open such a file with a map or a list of no size.
+- **Reverse:** `OldSplit` in `WED_DocumentWindow.cpp`.

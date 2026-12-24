@@ -73,6 +73,7 @@
 
 #define PREVIEW_WIDTH 200
 #define MIN_RIGHT_WIDTH 200		// for the property panes: with less, the hierarchy shows no names
+#define MIN_MAP_WIDTH 100		// with the tool buttons
 
 #define ONE_BIG_GRADIENT 0   // define his if wanting a single gradient for map + both sidepanes
 
@@ -280,15 +281,18 @@ WED_DocumentWindow::WED_DocumentWindow(
 
 	int split[4] = { main_split, main_split2, prop_split, prev_split };
 	// Splitters outside the window, for example inherited from a document with a larger one, would hide panes.
-	if (split[0] < 0 || split[0] > split[1] || split[1] > zw[0])
+	if (split[1] < 0 || split[1] > zw[0])
 	{
 		split[0] = zw[0] / 5;
 		split[1] = zw[0] * 2 / 3;
 	}
+	if (split[0] < 0 || split[0] > zw[0]) split[0] = zw[0] / 5;		// no matter if it is beyond split[1], see OldSplit
 	if (split[2] < 0 || split[2] > zw[1]) split[2] = zw[1] / 2;
 	if (split[3] < 0 || split[3] > zw[1]) split[3] = zw[1] / 3;
 	std::copy(split, split + 4, mStoredSplit);
 	std::copy(zw, zw + 2, mStoredSize);
+	mOldSplitRoom[0] = split[1] - split[0];
+	mOldSplitRoom[1] = zw[1] - split[3];
 	PlaceSplitters();
 	mMapPane->ZoomShowAll();
 
@@ -325,6 +329,13 @@ WED_DocumentWindow::~WED_DocumentWindow()
 	delete mMapPreviewWindow;
 }
 
+// What to store for a splitter that only older versions have. They would show a pane of no size if it were beyond `end`: the next
+// splitter, or the height of the window. So it leaves 100 pixels, or what was there when the document was opened, if that was less.
+static int	OldSplit(int stored, int room, int end)
+{
+	return max(0, min(stored, end - (room > 0 ? min(room, 100) : 100)));
+}
+
 int		WED_DocumentWindow::RightWidth(void)
 {
 	int b[4];
@@ -333,17 +344,20 @@ int		WED_DocumentWindow::RightWidth(void)
 }
 
 // Shows the property panes with this width, which was meant for a window of window_width. They get less if the panels, the library
-// preview and they don't leave enough for the map: the same part of the room there as they had of the window.
+// preview and they don't leave enough for the map. In a smaller window: the same part of the room there as they had of the window.
 void	WED_DocumentWindow::PlaceRight(int width, int window_width)
 {
 	int b[4], zw[2];
 	GUI_Pane::GetBounds(b);
 	XWin::GetClientSize(zw,zw+1);
-	const int min_map = zw[0] < window_width ? 300 : 100;
+	const bool smaller = zw[0] < window_width;
 	const int room = max(0, b[2] - PREVIEW_WIDTH);
 	mRightScale = 1.0;
-	if (width > MIN_RIGHT_WIDTH && width + min_map > room)
-		mRightScale = min(1.0, max((double) room / window_width, (double) MIN_RIGHT_WIDTH / width));
+	if (width > MIN_RIGHT_WIDTH && width + (smaller ? 300 : MIN_MAP_WIDTH) > room)
+	{
+		const double fits = smaller ? (double) room / window_width : (double) (room - MIN_MAP_WIDTH) / width;
+		mRightScale = min(1.0, max(fits, (double) MIN_RIGHT_WIDTH / width));
+	}
 	mMainSplitter2->AlignContentsAt(b[2] - (int) lround(width * mRightScale));
 	mPlacedRight = RightWidth();
 }
@@ -375,11 +389,18 @@ void	WED_DocumentWindow::GLReshaped(int inWidth, int inHeight)
 	// If only a panel has changed, the splitters go where they belong now, so that they also come back with it.
 	int xy[2], zw[2], stored[2];
 	XWin::GetClientSize(zw,zw+1);
-	const bool panel = zw[0] == mClientSize[0] && zw[1] == mClientSize[1] && GetBoundsToStore(xy,stored) && mStoredSize[0] > 0;
+	const bool stored_size = GetBoundsToStore(xy,stored);
+	const bool panel = zw[0] == mClientSize[0] && zw[1] == mClientSize[1] && stored_size && mStoredSize[0] > 0;
 	std::copy(zw, zw + 2, mClientSize);
 	if (panel) KeepMovedSplitters();
 	GUI_Window::GLReshaped(inWidth, inHeight);
 	if (panel) PlaceSplitters();
+	if (!stored_size && mStoredSize[0] > 0)
+	{
+		// The user has made the window smaller. The property panes keep their width as long as there is a map.
+		const int right = max(MIN_RIGHT_WIDTH, inWidth - PREVIEW_WIDTH - MIN_MAP_WIDTH);
+		if (RightWidth() > right) mMainSplitter2->AlignContentsAt(inWidth - right);
+	}
 }
 
 int	WED_DocumentWindow::HandleKeyPress(uint32_t inKey, int inVK, GUI_KeyFlags inFlags)
@@ -748,10 +769,10 @@ void	WED_DocumentWindow::ReceiveMessage(
 			split[0] = zw[0] - RightWidth();
 			split[1] = b[3] > 0 ? (int) lround((double) mPropSplitter->GetSplitPoint() * zw[1] / b[3]) : mStoredSplit[2];
 		}
-		prefs->WriteIntPref("window/main_split",mStoredSplit[0]);		// these two aren't there any more: for older versions
+		prefs->WriteIntPref("window/main_split",OldSplit(mStoredSplit[0], mOldSplitRoom[0], split[0]));
 		prefs->WriteIntPref("window/main_split2",split[0]);
 		prefs->WriteIntPref("window/prop_split",split[1]);
-		prefs->WriteIntPref("window/prev_split",mStoredSplit[3]);
+		prefs->WriteIntPref("window/prev_split",OldSplit(mStoredSplit[3], mOldSplitRoom[1], zw[1]));
 		prefs->WriteIntPref("window/width",zw[0]);
 		prefs->WriteIntPref("window/height",zw[1]);
 		XWin::SetFilePath(NULL,false);

@@ -70,6 +70,7 @@ private:
 
 	int							mStoredSize[2] = { 0 };	// for which the splitters were stored
 	int							mStoredSplit[4];		// library, map, properties, library preview: positions in the window with its panels
+	int							mOldSplitRoom[2];		// between the first and the second, and above the last, when the document was opened
 	int							mClientSize[2] = { 0 };	// at the last GLReshaped
 	int							mPlacedRight;			// width of the properties and position of the one between them, as shown,
 	int							mPlacedProp;			// until the user moves them

@@ -94,21 +94,6 @@ public:
 		painter->restore();
 	}
 
-	// For QHeaderView::ResizeToContents
-	QSize	sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override
-	{
-		QModelRoleData d[] = { QModelRoleData(Qt::DisplayRole), QModelRoleData(Qt::DecorationRole), QModelRoleData(GUI_TableModel::IndentRole),
-			QModelRoleData(GUI_TableModel::CanDiscloseRole), QModelRoleData(GUI_TableModel::IsOpenRole) };
-		index.multiData(d);
-		const int shift = (d[2].data().toInt() + (d[3].data().toBool() || d[4].data().toBool())) * IndentStep(option.widget);
-		const int icons = int(d[1].data().toString().split(',', Qt::SkipEmptyParts).size());
-		QStyleOptionViewItem opt(option);
-		opt.text = d[0].data().toString();
-		opt.features.setFlag(QStyleOptionViewItem::HasDisplay, !opt.text.isEmpty());
-		const QSize text = option.widget->style()->sizeFromContents(QStyle::CT_ItemViewItem, &opt, QSize(), option.widget);
-		return QSize(shift + max(text.width(), icons ? icons * ICON_STEP + 2 * ICON_MARGIN : 0), text.height());
-	}
-
 private:
 
 	const QPixmap&	Icon(const QString& name) const			// empty if there is none
@@ -145,6 +130,11 @@ GUI_TableView::GUI_TableView(QWidget * parent) : QTableView(parent)
 	verticalHeader()->hide();
 	verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
 	SetRowHeight();
+}
+
+int		GUI_TableView::IconsWidth(int count)
+{
+	return count ? count * ICON_STEP + 2 * ICON_MARGIN : 0;
 }
 
 GUI_TableModel *	GUI_TableView::Model(void) const

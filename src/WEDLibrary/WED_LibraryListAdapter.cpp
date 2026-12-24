@@ -440,7 +440,16 @@ void	WED_LibraryListAdapter::RebuildCache()
 
 	swap(newCache, mCache);
 	FilterCache();
+	mMaxIcons = 0;
+	for (auto& c : mCache)
+		mMaxIcons = max(mMaxIcons, (c.hasSeasons != 0) + (c.variants != 0) + (c.hasRegions != 0) + (c.customized != 0));
 	mCacheValid = true;
+}
+
+int		WED_LibraryListAdapter::GetMaxIcons(void)
+{
+	RebuildCache();
+	return mMaxIcons;
 }
 
 void	WED_LibraryListAdapter::RebuildCacheRecursive(const string& vpath, int packType, const string& prefix)

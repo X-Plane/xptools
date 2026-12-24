@@ -1093,46 +1093,6 @@ private Q_SLOTS:
 		}
 	}
 
-	void viewFitsColumnToIcons()
-	{
-		const char * icons = "";
-		ListCells cells(100, 2);
-		cells.on_content = [&](int x, int y, GUI_CellContent& c)
-		{
-			if (x == 1)
-			{
-				c.text_val = y ? "" : icons;
-				c.string_is_resource = 1;
-			}
-		};
-		ListView view(&cells);
-		view.horizontalHeader()->setMinimumSectionSize(1);
-		view.horizontalHeader()->setResizeContentsPrecision(-1);
-		view.horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-		int width[3], n = 0;
-		for (const char * i : { "", "seasons.png", "seasons.png,variants.png,regions.png" })
-		{
-			icons = i;
-			cells.BroadcastMessage(GUI_TABLE_CONTENT_RESIZED, 0);
-			width[n++] = view.columnWidth(1);
-		}
-		QVERIFY(width[0] < 15);
-		QVERIFY(width[1] >= 25 && width[1] < 35);			// the picture is 22 wide
-		QCOMPARE(width[2] - width[1], 40);
-
-		// Also if the first rows of a long list have none
-		cells.on_content = [&](int x, int y, GUI_CellContent& c)
-		{
-			if (x == 1)
-			{
-				c.text_val = y ? "" : icons;				// the last row of the list
-				c.string_is_resource = 1;
-			}
-		};
-		cells.Resize(5000);
-		QCOMPARE(view.columnWidth(1), width[2]);
-	}
-
 	void viewClosesItsWindow()					// which deletes the view, once nothing of it runs any more
 	{
 		for (const char * call : { "DoubleClickCell", "SelectionStart", "SelectRange", "SelectionEnd", "ToggleDisclose", "SelectDisclose" })
@@ -3105,6 +3065,29 @@ private Q_SLOTS:
 		QTRY_VERIFY(!QToolTip::isVisible());
 	}
 
+	void libraryFitsColumnToIcons()
+	{
+		Doc doc = NewDoc();
+		Library lib(doc);
+		QVERIFY(lib.IsThere());
+		lib.packs->setCurrentText("All Libraries");
+		lib.field->setText("one");
+		QVERIFY(lib.list->columnWidth(1) <= 1);
+		lib.field->setText("three");
+		QVERIFY(lib.list->model()->index(lib.Rows().indexOf("three.fac"), 1).data(Qt::DecorationRole).toString() == "variants.png");
+		const int width = lib.list->columnWidth(1);
+		QVERIFY(width >= 13 && width < 30);						// the picture is 10 wide
+		lib.Pick("three.fac");
+		QCOMPARE(lib.list->columnWidth(1), width);
+		lib.field->clear();
+		QVERIFY(lib.list->columnWidth(1) <= 1);
+		lib.Toggle("Library");
+		lib.Toggle("test");
+		QVERIFY(lib.list->columnWidth(1) <= 1);
+		lib.Toggle("b");
+		QCOMPARE(lib.list->columnWidth(1), width);
+	}
+
 	void previewClickMarksRow()
 	{
 		Doc doc = NewDoc();
@@ -3313,9 +3296,15 @@ private Q_SLOTS:
 		}
 		if (how == "pressed") QTest::mousePress(lib.list->viewport(), Qt::LeftButton, Qt::NoModifier, lib.Cell("Library").center());
 		QPointer<QWidget> dock(lib.dock);
+		QPointer<GUI_TableModel> model(dynamic_cast<GUI_TableModel *>(lib.list->model()));
+		QVERIFY(model && model->Provider());
 		if (how == "box")				CloseBox(doc.w);
 		else if (how == "shortcut")		doc.Key(Qt::Key_W, Qt::ControlModifier);
-		else							doc.d->TryClose();
+		else
+		{
+			doc.d->TryClose();
+			QVERIFY(!model || !model->Provider());				// the widgets are still there, the list's data isn't
+		}
 		QTRY_VERIFY(!doc.IsOpen());
 		QTRY_VERIFY(!dock);
 		gPackageMgr->Rescan(true);							// msg_LibraryChanged
@@ -3463,6 +3452,7 @@ private Q_SLOTS:
 			QTest::addRow("%s", p) << p << usual;
 			QTest::addRow("%s, wide", p) << p << wide;
 			QTest::addRow("%s, larger than the screen", p) << p << large;
+			QTest::addRow("%s, hardly any map and list", p) << p << QStringList({ "40", APL ? "900" : "30", "1310", "800", "860", "867", "400", "795" });
 		}
 	}
 	void oldWindowPrefsStay()
@@ -3530,6 +3520,84 @@ private Q_SLOTS:
 				QCOMPARE(now[4], stored[4]);
 				QCOMPARE(now[7], stored[7]);
 			}
+	}
+
+	void splittersFitAfterResize_data()
+	{
+		QTest::addColumn<QStringList>("stored");			// width, height, and the splitters
+		QTest::addColumn<QSize>("resized");					// invalid: stays
+		QTest::addColumn<int>("drag");						// of the splitter beside the properties, to the left
+		QTest::addColumn<QStringList>("expected");			// the splitters of older versions. Empty: as stored
+		QTest::newRow("narrower") << QStringList({ "1800", "900", "600", "1200", "450", "300" }) << QSize(1000, 900) << 0 << QStringList();
+		QTest::newRow("much smaller") << QStringList({ "1800", "900", "800", "1400", "450", "700" }) << QSize(900, 500) << 0 << QStringList();
+		QTest::newRow("lower") << QStringList({ "1300", "900", "260", "867", "450", "850" }) << QSize(1300, 500) << 0 << QStringList({ "260", "-50" });			// from the top
+		QTest::newRow("still fits") << QStringList({ "1800", "900", "300", "1200", "450", "300" }) << QSize(1500, 800) << 0 << QStringList({ "300", "300" });
+		QTest::newRow("dragged") << QStringList({ "1800", "900", "900", "1200", "450", "300" }) << QSize() << 400 << QStringList();
+		QTest::newRow("contradictory") << QStringList({ "1000", "900", "600", "550", "450", "300" }) << QSize() << 0 << QStringList({ "450", "300" });
+	}
+	void splittersFitAfterResize()
+	{
+		QFETCH(QStringList, stored);
+		QFETCH(QSize, resized);
+		QFETCH(int, drag);
+		QFETCH(QStringList, expected);
+		const char * keys[] = { "window/width", "window/height", "window/main_split", "window/main_split2", "window/prop_split", "window/prev_split" };
+		Doc doc = NewDoc();
+		FILL(doc);
+		const string file = doc.File();
+		doc.d->Save();
+		CloseAll();
+		GUI_SetPrefString("qt", "document_panels", "");
+		map<string, string> prefs = { { "window/x_loc", "40" }, { "window/y_loc", APL ? "950" : "30" } };
+		for (int n = 0; n < 6; ++n) prefs[keys[n]] = stored[n].toStdString();
+		SetPrefs(file, prefs);
+		Open(doc);
+		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+		QTest::qWait(1500);									// earlier it would count as the system's doing
+		auto right = [&] { return ImplOf(doc.w)->size[0] - FindPane<GUI_Splitter>(doc.w)->GetSplitPoint(); };
+		if (resized.isValid())
+		{
+			ImplOf(doc.w)->resize(resized);
+			QTRY_COMPARE(ImplOf(doc.w)->width(), resized.width());
+			QTest::qWait(300);
+		}
+		if (drag)
+		{
+			const int x = ImplOf(doc.w)->size[0] - right() + 4, y = ImplOf(doc.w)->size[1] / 4;
+			QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At(x, y));
+			for (int d = 20; d <= drag; d += 20) QTest::mouseMove(doc.Window(), doc.At(x - d, y));
+			QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At(x - drag, y));
+		}
+		const int shown = right();
+		int b[4];
+		doc.w->GetMapPane()->GetBounds(b);
+		QVERIFY2(b[2] - b[0] >= 80, qPrintable(QString("the map is %1 wide").arg(b[2] - b[0])));
+		int now[6];
+		auto save = [&]
+		{
+			doc.d->Save();
+			const string xml = ReadFile(file);
+			for (int n = 0; n < 6; ++n) now[n] = atoi(Attribute(xml, keys[n]).c_str());
+		};
+		for (int n = 0; n < 2; ++n)
+		{
+			save();
+			QVERIFY(now[2] >= 0 && now[3] - now[2] >= 100 && now[3] < now[0]);
+			QVERIFY(now[5] >= 0 && now[5] < now[1]);
+			if (!expected.isEmpty())
+			{
+				QCOMPARE(now[2], expected[0].toInt());
+				const int prev = expected[1].toInt();
+				QCOMPARE(now[5], prev < 0 ? now[1] + prev : prev);		// the menu bar takes part of the height
+			}
+			CloseAll();
+			Open(doc);
+			QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+			QTest::qWait(300);
+			QVERIFY2(abs(right() - shown) <= 1, qPrintable(QString("%1 instead of %2").arg(right()).arg(shown)));
+		}
+		save();
+		if (!resized.isValid() && !drag) QCOMPARE(now[3], stored[3].toInt());
 	}
 
 	void offscreenPositionIsReachable()
@@ -3905,9 +3973,10 @@ static void	RunInWED(void)
 static void	WriteTestLibrary(const QDir& dir)
 {
 	const pair<const char *, const char *> files[] = {
-		{ "library.txt",	"A\n800\nLIBRARY\n\nEXPORT test/a/one.obj one.obj\nEXPORT test/a/two.obj two.obj\nEXPORT test/b/three.fac three.fac\n" },
+		{ "library.txt",	"A\n800\nLIBRARY\n\nEXPORT test/a/one.obj one.obj\nEXPORT test/a/two.obj two.obj\nEXPORT test/b/three.fac three.fac\nEXPORT test/b/three.fac four.fac\n" },		// so with the icon for variants
 		{ "one.obj",		"A\n800\nOBJ\n\nPOINT_COUNTS 3 0 0 3\nVT 0 0 0 0 0 1 0 0\nVT 9 0 0 0 0 1 1 0\nVT 0 9 0 0 0 1 0 1\nIDX 0\nIDX 1\nIDX 2\nTRIS 0 3\n" },
 		{ "two.obj",		"A\n800\nOBJ\n\nPOINT_COUNTS 3 0 0 3\nVT 0 0 0 0 0 1 0 0\nVT 5 0 0 0 0 1 1 0\nVT 0 9 0 0 0 1 0 1\nIDX 0\nIDX 1\nIDX 2\nTRIS 0 3\n" },
+		{ "four.fac",		"A\n800\nFACADE\n\nWALL 0 10000\nSCALE 20 10\nBOTTOM 0 0.5\nTOP 0.5 1\nLEFT 0 0.5\nRIGHT 0.5 1\n" },
 		{ "three.fac",		"A\n800\nFACADE\n\nWALL 0 10000\nSCALE 10 10\nBOTTOM 0 0.5\nTOP 0.5 1\nLEFT 0 0.5\nRIGHT 0.5 1\n" } };
 	dir.mkpath("xp/Custom Scenery/TestLib");
 	for (auto& f : files)

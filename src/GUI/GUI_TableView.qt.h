@@ -18,6 +18,8 @@ public:
 
 	std::function<bool(int x, int provider_y, string& tip)> on_tip;		// if not set, the tip is the text of the cell
 
+	static int	IconsWidth(int count);								// what a column needs for them
+
 protected:
 
 	bool	event(QEvent * e) override;

@@ -9,7 +9,10 @@ class	WED_LibraryMgr;
 class	XWin;
 
 // The list of the library with its filter, in a panel "library" of a document's window. A Qt widget, but no Qt in this header.
-// - Delete it before `window` and `parent`. The library manager may be gone by then.
+// - Delete it before `window` and `parent`.
+// - ~WED_Document deletes the library manager first. Then its msg_DocumentDestroyed deletes the window, and that deletes us. In between,
+//   the adapter has a dangling pointer to the manager. That is safe only because no event loop runs there, so nobody asks the adapter,
+//   and because our destructor doesn't either.
 // - The widget belongs to the window and can stay longer.
 class WED_LibraryPanel : public GUI_Listener {
 public:
