@@ -15,6 +15,7 @@
 #include "GUI_TextTable.h"
 #include "GUI_Timer.h"
 #include "GUI_Window.h"
+#include "PlatformUtils.h"
 #include "WED_CreateToolBase.h"
 #include "WED_Map.h"
 #include "WED_MapPreviewPane.h"
@@ -22,6 +23,8 @@
 #include "WED_TCE.h"
 #include "WED_ToolUtils.h"
 #include <QMimeData>
+#include <QProcess>
+#include <csignal>
 #include <private/qhighdpiscaling_p.h>
 #include <qpa/qplatformdrag.h>
 #include <qpa/qwindowsysteminterface.h>
@@ -609,6 +612,42 @@ private Q_SLOTS:
 		QVERIFY2(to.log.contains("drop 300,250 selection 1"), qPrintable(to.log.join(" | ")));
 	}
 
+	void crashIsReported_data()
+	{
+		QTest::addColumn<QString>("how");
+		QTest::addColumn<int>("signal");
+		QTest::newRow("segfault") << "segfault" << SIGSEGV;
+		QTest::newRow("abort") << "abort" << SIGABRT;
+		QTest::newRow("terminated") << "terminate" << SIGTERM;
+		QTest::newRow("no display") << "no display" << SIGABRT;
+	}
+	void crashIsReported()						// WED's own signal handler used to end it with exit code 0
+	{
+		if (!LIN) QSKIP("only Linux has the signal handler");
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+		QSKIP("AddressSanitizer has its own signal handler");
+#endif
+#endif
+		QFETCH(QString, how);
+		QFETCH(int, signal);
+		QTemporaryDir scratch;
+		QDir dir(scratch.path());
+		QVERIFY(dir.mkpath("xp/Custom Scenery") && dir.mkpath("xp/Resources/default scenery") && dir.mkpath("cache"));
+		QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+		env.insert("XDG_CACHE_HOME", dir.filePath("cache"));
+		if (how == "no display") { env.remove("DISPLAY"); env.remove("WAYLAND_DISPLAY"); }
+		QProcess wed;
+		wed.setProcessEnvironment(env);
+		wed.start(QString::fromStdString(GetApplicationPath()), { "--crash", how, "--prefs=" + dir.filePath("wed.prefs"), "--xsystem=" + dir.filePath("xp") });
+		QVERIFY2(wed.waitForFinished(30000), "WED hangs");
+		QByteArray said = wed.readAllStandardError();
+		QVERIFY2(wed.exitStatus() == QProcess::CrashExit, qPrintable(QString("exit code %1").arg(wed.exitCode())));
+		QCOMPARE(wed.exitCode(), signal);			// how Qt reports it
+		QVERIFY2(said.contains(QByteArray("WED ends with SIG") + (signal == SIGSEGV ? "SEGV" : signal == SIGABRT ? "ABRT" : "TERM")), said);
+		QVERIFY(!dir.exists("wed.prefs"));
+	}
+
 	void helpTipBoundsAreFlipped()
 	{
 		TestWindow w;
@@ -630,7 +669,6 @@ private Q_SLOTS:
 #include "../../src/WEDCore/WED_AppMain.cpp"
 #undef main
 
-#include <QProcess>
 #include <json/json.h>
 #include "GUI_Commander.h"
 #include "GUI_FormWindow.h"
@@ -675,7 +713,7 @@ static const PlatformModalHooks kHooks = {
 };
 
 static bool			sQuitTested = false;	// a test has made WED quit
-static bool			sFinished = false;		// not so in a crash: WED's signal handler ends the program with exit code 0
+static bool			sFinished = false;		// not so if something calls exit()
 static int			sFailed = 0;
 
 static vector<XWinQtImpl *>	Windows(void)
@@ -987,15 +1025,34 @@ class RunningWEDTests : public QObject {
 		QPointer<QWindow> win = doc.Window();
 		QTest::mouseMove(win, from);
 		QTest::qWait(20);
-		int t = 30;
-		if (from != to)
-			for (int n = 1; n <= 4; ++n)
-				Later(t += 30, [=] { QTest::mouseMove(win, from + (to - from) * n / 4); });
-		if (escape) Later(t += 60, [=] { QTest::keyClick(win, Qt::Key_Escape); });
-		Later(t += 60, [=] { QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, to); });
-		Later(t += 60, [] { if (QWidget * p = QApplication::activePopupWidget()) QTest::keyClick(p, Qt::Key_Escape); });
+		// One step every 30 ms, once the press has arrived. Each plans the next one first, as it may start a nested loop itself.
+		struct Steps {
+			std::function<void()>	next;
+			int						n = 0;
+			bool					over = false;
+			std::weak_ptr<Steps>	self;
+		};
+		auto steps = std::make_shared<Steps>();
+		steps->self = steps;
+		const int moves = from != to ? 4 : 0, last = moves + 2;
+		steps->next = [=, st = steps.get()]
+		{
+			std::shared_ptr<Steps> keep = st->self.lock();
+			if (!keep || st->over || !win) return;
+			Later(30, [keep] { keep->next(); });
+			if (st->n == 0 && !XWin::IsBusy()) return;
+			int n = ++st->n;
+			if (n <= moves)						QTest::mouseMove(win, from + (to - from) * n / 4);
+			else if (n == moves + 1 && escape)	QTest::keyClick(win, Qt::Key_Escape);
+			else if (n == last)					QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, to);
+			else if (n > last)
+				if (QWidget * p = QApplication::activePopupWidget()) QTest::keyClick(p, Qt::Key_Escape);
+		};
+		steps->next();
 		QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, from);
-		QTest::qWait(t + 50);
+		bool done = QTest::qWaitFor([=] { return steps->n > last + 2; });
+		steps->over = true;
+		QVERIFY(done);
 		QVERIFY(!gApplication->IsDeferring());
 		QVERIFY(!XWin::IsBusy());
 	}
@@ -1221,9 +1278,14 @@ private Q_SLOTS:
 		}
 		QCOMPARE(WED_GetCurrentAirport(doc.d)->CountChildren(), before);
 		QTest::mouseMove(doc.Window(), c + QPoint(0, 60));
+		QElapsedTimer time;
+		time.start();
 		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, c + QPoint(0, 60));
 		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, c + QPoint(0, 60));
+		qint64 took = time.elapsed();
 		QTest::qWait(50);
+		if (took >= GUI_DoubleClickTime() * 1000 && WED_GetCurrentAirport(doc.d)->CountChildren() == before)
+			QSKIP(qPrintable(QString("the machine is too slow: %1 ms for the two clicks").arg(took)));
 		QCOMPARE(WED_GetCurrentAirport(doc.d)->CountChildren(), before + 1);
 	}
 
@@ -1241,23 +1303,32 @@ private Q_SLOTS:
 			QPointer<QWindow> win = doc.Window();
 			bool popup = false, open = false;
 			KeepPopup keep;
-			Later(100, [=] { QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, cell); });
-			Later(300, [&, win, way]
+			QTimer steps;								// counts only while the popup is open, however late that is
+			int step = 0;
+			connect(&steps, &QTimer::timeout, [&, win, way]
 			{
-				popup = QApplication::activePopupWidget() != nullptr;
-				if (way == 0) QWindowSystemInterface::handleCloseEvent<QWindowSystemInterface::SynchronousDelivery>(win);
+				QWidget * p = QApplication::activePopupWidget();
+				if (!p && step == 0 && win) QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, cell);		// this opens it
+				if (!p) return;
+				++step;
+				if (step == 4)
+				{
+					popup = true;
+					if (way == 0) QWindowSystemInterface::handleCloseEvent<QWindowSystemInterface::SynchronousDelivery>(win);
 #if IBM
-				else PostMessageW((HWND) win->winId(), WM_SYSCOMMAND, SC_CLOSE, 0);
+					else PostMessageW((HWND) win->winId(), WM_SYSCOMMAND, SC_CLOSE, 0);
 #endif
+				}
+				if (step == 8)
+				{
+					open = doc.IsOpen();
+					keep.Stop();
+				}
+				if (step >= 8) QTest::keyClick(p, Qt::Key_Escape);
 			});
-			Later(500, [&]
-			{
-				open = doc.IsOpen();
-				keep.Stop();
-				if (QWidget * p = QApplication::activePopupWidget()) QTest::keyClick(p, Qt::Key_Escape);
-			});
+			steps.start(50);
 			QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, cell);
-			QTest::qWait(600);
+			QTRY_VERIFY(step >= 8);
 			QVERIFY(popup);
 			QVERIFY(open);								// not while the popup's caller waits for it
 			QTRY_VERIFY(!doc.IsOpen());
@@ -1373,14 +1444,18 @@ private Q_SLOTS:
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 		QTest::qWait(200);
 		if (!doc.w->HasKnownPosition()) return;			// the system places it
-		QRect frame = ImplOf(doc.w)->frameGeometry();
+		XWinQtImpl * im = ImplOf(doc.w);		// maximized, as the stored position is refused
+		QRect frame = im->frameGeometry();
+		// The middle of the title bar: on Windows the edge of a maximized window is outside the screen
+		QPoint title(frame.left() + 50, (frame.top() + im->geometry().top()) / 2);
 		bool reachable = false;
 		for (QScreen * s : QGuiApplication::screens())
 		{
 			QRect r = s->availableGeometry() & frame;
-			if (r.width() >= 100 && r.height() >= 100 && s->availableGeometry().contains(frame.topLeft() + QPoint(50, 5))) reachable = true;
+			if (r.width() >= 100 && r.height() >= 100 && s->availableGeometry().contains(title)) reachable = true;
 		}
-		QVERIFY2(reachable, QTest::toString(frame));
+		QVERIFY2(reachable, qPrintable(QString("frame %1,%2 %3x%4, inside from y %5, maximized %6").arg(frame.x()).arg(frame.y())
+									   .arg(frame.width()).arg(frame.height()).arg(im->geometry().top()).arg(im->isMaximized())));
 	}
 
 	void savedSizeStays()						// however often it is opened and saved
@@ -1532,7 +1607,7 @@ static int	RunWED(int argc, char ** argv)
 	atexit([]
 	{
 		if (sFinished) return;
-		fprintf(stderr, "FAIL!  : WED crashed or called exit()\n");
+		fprintf(stderr, "FAIL!  : WED called exit()\n");
 		fflush(nullptr);
 		_Exit(1);
 	});
@@ -1546,6 +1621,27 @@ static int	RunWED(int argc, char ** argv)
 	if (!ok) fprintf(stderr, "FAIL!  : WED returned %d, prefs file %s\n", result, QFile::exists(dir.filePath("wed.prefs")) ? "written" : "missing");
 	sFinished = true;
 	return ok && !sFailed ? 0 : 1;
+}
+
+// For crashIsReported: WED --crash <how> ..., which crashes while it runs
+static int	CrashWED(int argc, char ** argv)
+{
+	static string how;
+	how = argv[2];
+	qAddPreRoutine([]
+	{
+		QTimer * t = new QTimer(qApp);
+		QObject::connect(t, &QTimer::timeout, t, []
+		{
+			if (QThread::currentThread()->loopLevel() < 1) return;
+			if (how == "segfault")	*(volatile int *) nullptr = 0;
+			if (how == "abort")		abort();
+			raise(SIGTERM);
+		});
+		t->start(300);
+	});
+	argv[2] = argv[0];
+	return WED_Main(argc - 2, argv + 2);
 }
 
 // The command line for one of the classes: without the functions of the other. False if only the other was asked for.
@@ -1571,6 +1667,8 @@ int main(int argc, char ** argv)
 	for (int n = 1; n < argc; ++n)
 		if (!strcmp(argv[n], "--wed"))
 			return RunWED(argc, argv);
+	if (argc > 2 && !strcmp(argv[1], "--crash"))
+		return CrashWED(argc, argv);
 
 	gLogFile = stdout;
 	QStringList args;
