@@ -7,6 +7,7 @@
 #include "GUI_Menus.h"
 #include "PlatformUtils.h"
 #include <QtTest>
+#include <QAbstractEventDispatcher>
 #include <QAction>
 #include <QMainWindow>
 #include <QMenu>
@@ -880,6 +881,10 @@ static const GUI_MenuItem_t	kPopup[] = {
 {	NULL,			0,	0,	0,	0 },
 };
 
+// The functions of QTest call processEvents() without an XWinQtBusy, which all of our own nested loops have. If that happens after
+// a loop was told to end, it takes the wake-up, and the loop sleeps on.
+static void	WakeLoops(void) { QAbstractEventDispatcher::instance()->interrupt(); }
+
 class XWinMenuTests : public QObject {
 	Q_OBJECT
 
@@ -904,10 +909,11 @@ class XWinMenuTests : public QObject {
 				mForced = true;
 				still->close();
 			}
+			WakeLoops();
 		});
 		t->start(5);
 	}
-	void	Later(std::function<void()> f, int ms = 1) { QTimer::singleShot(ms, mTimers, f); }
+	void	Later(std::function<void()> f, int ms = 1) { QTimer::singleShot(ms, mTimers, [f] { f(); WakeLoops(); }); }
 
 	static int	Popup(XWin& w, int current = -1)
 	{
