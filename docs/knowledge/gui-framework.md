@@ -199,9 +199,10 @@ weeks of uptime. It drives text-table double-clicks (0.1 s), `WED_CreateToolBase
 which on the Mac is CPU time, so slow double-clicks counted there while WED was idle.
 
 **With Qt neither uses the clock:** Qt says which press makes a double-click, by the times of the events and the settings of the system.
-`GUI_Pane::IsDoubleClickNow()` passes that on (`XWin::IsDoubleClick`). It is true only inside the `ClickDown` for that press, and only in
+`GUI_Pane::IsDoubleClickNow(io_press)` passes that on (`XWin::IsDoubleClick`). It is true only inside the `ClickDown` for that press, and only in
 the window that got it.
-- Qt also counts a first press that WED never got, such as one that only closed a popup. `XWinQtImpl::Press` sorts those out.
+- Qt also counts a first press that the caller never got, such as one that only closed a popup. `io_press` is the number of the last press
+  that the caller got, so **call it at every press, before other conditions**. `XWinQtImpl::Press` sorts out those that no pane got.
 - Text tables also want both clicks in the same cell: the distance that Qt allows can cross a border.
 - Of three quick clicks only the second is a double-click. A press that moved further than Qt's distance can't begin one.
 - The clicks of the MCP server don't pass through Qt, so `GUI_Window::SynthMouse` has a rule of its own, with `GUI_DoubleClickTime()`.

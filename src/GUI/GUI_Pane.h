@@ -190,7 +190,9 @@ public:
 			double			GetTimeNow(void);				// Seconds on a monotonic wall clock; only differences mean anything.
 
 #if TOOLKIT_QT
-	virtual	bool			IsDoubleClickNow(void);			// Only inside MouseDown: this press makes a double-click, says the system.
+	// Only inside MouseDown, and at every press that the caller gets: does this one make a double-click, for the system, and did the
+	// caller get the first one too?  Not if that closed a popup, say.  Keep io_press for the next call; begin with 0.
+	virtual	bool			IsDoubleClickNow(int& io_press);
 #endif
 
 			void			TrapFocus(void);

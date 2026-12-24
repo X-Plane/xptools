@@ -836,6 +836,15 @@ void			GUI_Window::ClickDown(int inX, int inY, int inButton)
 //		SetTimerInterval(0.1);
 }
 
+#if TOOLKIT_QT
+bool			GUI_Window::IsDoubleClickNow(int& io_press)
+{
+	int last = io_press;
+	io_press = CountPresses();
+	return IsDoubleClick() && last == io_press - 1;
+}
+#endif
+
 void			GUI_Window::ClickUp(int inX, int inY, int inButton)
 {
 	DebugAssert(inButton >= 0 && inButton < BUTTON_DIM);

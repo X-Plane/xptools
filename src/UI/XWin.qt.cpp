@@ -530,8 +530,16 @@ bool	XWin::IsDoubleClick(void) const
 	return mImpl->double_click;
 }
 
+static int	sPresses = 0;
+
+int		XWin::CountPresses(void)
+{
+	return sPresses;
+}
+
 void	XWin::SendClickDown(int x, int y, int button, bool is_double)
 {
+	++sPresses;
 	XWinQtKeep keep(mImpl);				// this may be deleted in there
 	QScopedValueRollback<bool> now(mImpl->double_click, is_double);
 	ClickDown(x, y, button);

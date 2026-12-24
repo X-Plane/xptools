@@ -81,7 +81,7 @@ public:
 	virtual bool			IsVisibleNow(void) const;
 	virtual	void			GetMouseLocNow(int * out_x, int * out_y);
 #if TOOLKIT_QT
-	virtual	bool			IsDoubleClickNow(void) { return XWin::IsDoubleClick(); }
+	virtual	bool			IsDoubleClickNow(int& io_press);
 #endif
 	virtual bool			IsKeyPressedNow(int virtualKey);
 

@@ -120,6 +120,9 @@ private:
 
 	double	mLastTime;
 	Point2	mLastPt;
+#if TOOLKIT_QT
+	int		mLastPress;
+#endif
 
 	int		mCreating;
 protected:
