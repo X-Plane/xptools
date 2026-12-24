@@ -12,6 +12,10 @@
 #include <QPixmap>
 #include <QSessionManager>
 #include <locale.h>
+#if APL
+#include <CoreFoundation/CoreFoundation.h>
+#include <objc/message.h>
+#endif
 
 #if !APL
 string	XQt_InitGlew(void);		// XQtGlew.qt.cpp
@@ -118,6 +122,16 @@ void	XQt_Init(int& argc, char ** argv)
 	if (!qEnvironmentVariableIsSet("FONTCONFIG_PATH"))			qputenv("FONTCONFIG_PATH", "/etc/fonts");
 	if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))			qputenv("QT_QPA_PLATFORM", "wayland;xcb");
 	if (!qEnvironmentVariableIsSet("QT_XCB_GL_INTEGRATION"))	qputenv("QT_XCB_GL_INTEGRATION", "xcb_egl");
+#endif
+
+#if APL
+	// AppKit adds these items to the Edit menu again each time Qt sets the menu bar. Registered defaults aren't saved.
+	const void * keys[] = { CFSTR("NSDisabledCharacterPaletteMenuItem"), CFSTR("NSDisabledDictationMenuItem") };
+	const void * values[] = { kCFBooleanTrue, kCFBooleanTrue };
+	CFDictionaryRef dict = CFDictionaryCreate(nullptr, keys, values, 2, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+	id defaults = ((id (*)(id, SEL)) objc_msgSend)((id) objc_getClass("NSUserDefaults"), sel_registerName("standardUserDefaults"));
+	((void (*)(id, SEL, CFDictionaryRef)) objc_msgSend)(defaults, sel_registerName("registerDefaults:"), dict);
+	CFRelease(dict);
 #endif
 
 	// Both must be set before the QApplication is made

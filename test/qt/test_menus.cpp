@@ -860,6 +860,7 @@ public:
 
 	bool	Open(void)
 	{
+		Window()->raise();				// on the Mac only this activates the program
 		if (!QTest::qWaitForWindowActive(Window()) || !QTest::qWaitFor([this] { return !sizes.empty(); })) return false;
 		QTest::mouseMove(Window(), At(100, 100));
 		QTest::qWait(50);
@@ -1132,6 +1133,59 @@ private slots:
 		id quit = item(menu, long(send(menu, "numberOfItems")) - 1);
 		QCOMPARE(QString((const char *) send(send(quit, "keyEquivalent"), "UTF8String")), QString("q"));
 		QVERIFY(((bool (*)(id, SEL)) objc_msgSend)(quit, sel_registerName("isEnabled")));
+	}
+
+	void systemItemsInEditMenuDontPileUp()		// AppKit adds some for typing special characters and dictation
+	{
+		static const GUI_MenuItem_t edit_items[] = { { "&Undo", 'Z', gui_ControlFlag, 0, gui_Undo }, { "&Redo", 0, 0, 0, gui_Redo }, {} };
+		XMenuModel edit, view;
+		edit.title = "&Edit";
+		XMenu_SetItems(edit, edit_items);
+		view.title = "&View";
+		XMenu_SetItems(view, kConvert);
+		Models m;
+		const vector<XMenuModel *> bar = { &m.file, &edit, &view };
+
+		auto send = [](id object, const char * name) { return ((id (*)(id, SEL)) objc_msgSend)(object, sel_registerName(name)); };
+		auto item = [](id menu, long n) { return ((id (*)(id, SEL, long)) objc_msgSend)(menu, sel_registerName("itemAtIndex:"), n); };
+		auto titles = [&]
+		{
+			QTest::qWait(50);
+			id menus = send(send((id) objc_getClass("NSApplication"), "sharedApplication"), "mainMenu");
+			id menu = nil;
+			for (long n = 0; n < long(send(menus, "numberOfItems")); ++n)
+				if (QString((const char *) send(send(send(item(menus, n), "submenu"), "title"), "UTF8String")) == "Edit")
+					menu = send(item(menus, n), "submenu");
+			QStringList l;
+			for (long n = 0; n < long(send(menu, "numberOfItems")); ++n)
+				l << QString((const char *) send(send(item(menu, n), "title"), "UTF8String"));
+			return l;
+		};
+
+		MenuWin w1;
+		w1.SetMenuBarModel(bar, true);
+		QVERIFY(w1.Open());
+		const QStringList first = titles();
+		QCOMPARE(first.value(0), QString("Undo"));
+		MenuWin w2;
+		w2.SetMenuBarModel(bar, true);
+		QVERIFY(w2.Open());
+		QCOMPARE(titles(), first);
+		for (int n = 0; n < 3; ++n)
+		{
+			MenuWin w3;
+			w3.SetMenuBarModel(bar, true);
+			QVERIFY(w3.Open());
+			QCOMPARE(titles(), first);
+			for (MenuWin * w : { &w1, &w2 })
+			{
+				w->Window()->requestActivate();
+				QVERIFY(QTest::qWaitForWindowActive(w->Window()));
+				QCOMPARE(titles(), first);
+				w->SetMenuBarModel(bar, true);
+				QCOMPARE(titles(), first);
+			}
+		}
 	}
 #endif
 
