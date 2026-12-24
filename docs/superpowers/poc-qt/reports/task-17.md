@@ -11,7 +11,7 @@ Nothing here was decided. The facts are below each question.
    lockfile are public, and says Laminar should confirm that. The About box and READMEs say, as the plan asks, that this can be done. Other ways: also offer the object files, link Qt dynamically, or buy a
    commercial licence. Nobody has yet tried to build WED with a modified Qt.
 2. **Where do we offer Qt's source, and for how long?** The About box and READMEs point to Qt's own server. The CI artifact can only be
-   downloaded with a GitHub login and expires (90 days unless the repository says otherwise). A release might need a copy of our own. The recipe also applies one small patch (a build fix, `6.12.1-entrypoint-sync-headers.patch`),
+   downloaded with a GitHub login and expires after 90 days. A release might need a copy of our own. The recipe also applies one small patch (a build fix, `6.12.1-entrypoint-sync-headers.patch`),
    which Qt's server doesn't have in that archive: the READMEs name the script that fetches both, the About box doesn't.
 3. **What does WED's MIT licence mean for the combined program,** which also contains Qt (LGPL) and the other licences in the list? The notices
    say only that WED's own source is under MIT/X11.
@@ -45,9 +45,9 @@ Nothing here was decided. The facts are below each question.
 - **Not in the plan's file list:** `write_license_notices.py`, `test/licenses/`, `.github/scripts/fetch_qt_source.sh`, `cmake/Qt.cmake` (the maps) and
   `__pycache__/` in `.gitignore`. The graph has to come from `conan install`, because `conan graph info` gives no package folders.
 - **Step 3, done.** About box and both READMEs. The FLTK line was already only in native Linux builds. A native WED has no Qt text.
-- **Step 4, prepared, not yet run in CI.** A job of its own, `qt-source`, runs `.github/scripts/fetch_qt_source.sh`: archive, patch and recipe
+- **Step 4, done.** A job of its own, `qt-source`, runs `.github/scripts/fetch_qt_source.sh`: archive, patch and recipe
   of the revision in `conan/qt.lock`. The archive is checked against the recipe's SHA-256, the rest against the recipe's manifest. It worked
-  on the Mac. The macOS artifacts now include the notices file.
+  on the Mac and in CI (run 51478806332: artifact of 444 MB, kept until 2027-03-24). The macOS artifacts now include the notices file.
 
 ## What is linked on macOS
 
