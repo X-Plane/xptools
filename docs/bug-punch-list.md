@@ -18,6 +18,45 @@ When a bug is fixed, delete its entry and update the article in the same commit.
 
 See [wed-object-model.md → Persistence](knowledge/wed-object-model.md#persistence-earthwedxml).
 
+### DATA LOSS: text typed in a table cell without Enter isn't saved
+Observed 2026-12-24 on Windows, native and Qt alike (each case once per build):
+1. Select an object in the hierarchy, click its Name in the Selection tab, select all and type a new name. Don't press Enter.
+2. Press Ctrl+S. The file gets the old name, while the cell still shows the new one.
+3. Press Alt+F4. WED closes without asking, and the new name is gone.
+
+Closing with Alt+F4 or File > Exit instead of step 2 does ask, but "Save" writes the old name too.
+Cause, confirmed from source: the text is only in the cell's text field until `GUI_TextTable::TerminateEdit`
+(`src/GUI/GUI_TextTable.cpp:1273`) hands it to the document. Neither `case gui_Save`
+(`src/WEDWindows/WED_DocumentWindow.cpp:456`) nor `WED_DocumentWindow::Closed` (`:732`) ends the edit first, and `IsDirty`
+doesn't know about it. Fix: end the open edit with saving (`KillEditing(true)`) before Save, Close and Quit.
+See [gui-framework.md](knowledge/gui-framework.md#table-editing-lifetime-gui_table--gui_texttable).
+
+### DATA LOSS (Windows, native): `WM_CLOSE` closes a document without asking
+`GUI_Window::SubclassFunc` (`src/GUI/GUI_Window.cpp:1725`) answers `WM_CLOSE` with `delete me`. Only `SC_CLOSE` asks
+`Closed()` first (`src/UI/XWin.win.cpp:509`), so a `WM_CLOSE` that comes from elsewhere skips the save question. Confirmed from
+source. Observed 2026-12-24 with a posted `WM_CLOSE`:
+- Document window with unsaved changes (1 run): it closes without asking. The document stays in memory without a window,
+  and quitting WED still asks whether to save it. Whether "Save" then works wasn't tried.
+- The same during a drag in the hierarchy (1 run): WED then crashed (0xc0000005) and the change was not saved. Suspected cause:
+  the window is deleted while `DoDragAndDrop` (`GUI_Window.cpp:1609`) is still running in it.
+- Start window (2 of 2): the window goes, but WED keeps running without one, because `WED_StartWindow::Closed`
+  (`src/WEDWindows/WED_StartWindow.cpp:260`), which quits, is never called.
+
+Not with Qt, which asks, and during a drag waits for its end. Fix: let `WM_CLOSE` call `Closed()` too, and delete only if it
+returns true.
+See [gui-framework.md](knowledge/gui-framework.md#closing-a-window-differs-per-platform).
+
+### Hierarchy accepts a selection dragged from a second WED (native)
+The target then moves *its own* selection to where the mouse is released. Observed 2026-12-24 on Windows in 2 of 2 drops on the
+hierarchy; the source stays unchanged. The target gets a normal "Reorder" that can be undone, but nothing tells the user that
+the wrong objects moved.
+Cause, confirmed from source: `WED_IsDragSelection` (`src/WEDMap/WED_ToolUtils.cpp:743`) only checks the clip type, which is the
+same in every WED, and the drop (`WED_PropertyTable.cpp:823-884`) calls `WED_DoMoveSelectionTo` without looking at the
+drag data. From source, not tried: macOS has the same check, and on native Linux `NthItemHasClipType` is always true
+(`src/GUI/GUI_Clipboard.cpp:855`), so any drag would do. Not with Qt, which hides the type from other programs. Fix: refuse a
+drag that didn't start in this process.
+See [gui-framework.md](knowledge/gui-framework.md#qt-timers-clipboard-and-drags-gui_timerqtcpp-gui_clipboardqtcpp-xwinqtcpp-only-with-wed_toolkitqt).
+
 ### Cancelling "Open backup" in Revert crashes WED
 `WED_Document::Revert` (`src/WEDCore/WED_Document.cpp`) — confirmed from source, 2026-09-25.
 When the main XML fails to load and a good `.bak.xml` exists, clicking "Cancel" on the
@@ -517,6 +556,30 @@ DDSTool and DSFTool take `argv` and call `fopen` in the code page too. `log.txt`
 is not affected.
 Priority not set; filed low.
 See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md#paths-and-unicode-the-classic-bug-source).
+
+### Closing a window with the mouse button down opens the save question inside the drag (Windows, native)
+`SC_CLOSE` calls `Closed()` at once (`src/UI/XWin.win.cpp:509`), even while `DoDragAndDrop` or `IsDragClick`
+(`src/GUI/GUI_Window.cpp`) runs its own loop. Observed 2026-12-24 with a posted `SC_CLOSE` while the button was held on a
+hierarchy row: the question came up at once in 4 of 4 runs, and in 2 of them it didn't react to clicks on its buttons.
+Suspected, not proven: one crash (0xc0000005) fits the moment one of those two was answered with Enter. `TryClose` deletes the
+document and its window is destroyed while the drag code is still on the stack. Whether that run saved the change
+is unknown, so data loss can't be ruled out. Not with Qt, which waits for the end of the drag.
+Priority not set; filed low.
+See [gui-framework.md](knowledge/gui-framework.md#closing-a-window-differs-per-platform).
+
+### Debug builds on Windows stop on `&*buf.begin()` with an empty vector
+The debug runtime reports "can't dereference value-initialized vector iterator". Observed 2026-12-24 in the Qt Debug build with
+`test/mcp/test_parity.py`:
+- `WED_PropStringText::ReadFrom` (`src/WEDCore/WED_PropertyHelper.cpp:565`), on undo of an object with an empty text property:
+  2 of 2 runs. "Ignore" ends WED.
+- `DSF32BitPointPool::WritePoolAtoms` (`src/DSF/DSFPointPool.cpp:601`), on DSF export with an empty 32-bit pool: 1 of 1 run
+  that got that far (without the undo steps).
+
+From source, not seen: `WED_PropFileText::ReadFrom` (`WED_PropertyHelper.cpp:635`) has the same code. The code is shared, so native
+Debug builds should stop too, but that wasn't tried. Release builds don't check this, and the same steps run through there.
+Fix: `buf.data()`.
+Priority not set; filed low.
+See [wed-object-model.md](knowledge/wed-object-model.md).
 
 ### Dead `AsyncDestroy()` in `WED_Document::TryClose` (cleanup)
 Followed immediately by `delete this`; the destructor cancels the async entry. Leftover from
