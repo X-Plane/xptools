@@ -57,8 +57,8 @@ SYSTEM REQUIREMENTS AND INSTALLATION
 
 ObjView should run on any Mac OS X or Windows machine capable of running 
 X-Plane.  If you cannot run X-Plane you may not be able to run ObjView.
-Good OpenGL drivers (for OpenGL 1.2 or newer) are required.  For OS X 10.3 or
-newer is recommended; for Windows, XP is recommended.
+Good OpenGL drivers (for OpenGL 1.2 or newer) are required, and macOS 14.4 or
+newer, Windows 10 or 11, or Linux with glibc 2.35 or newer.
 
 Simply decompress the .zip or .sit file; ObjView is totally stand-alone.
 

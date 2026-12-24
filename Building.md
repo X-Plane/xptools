@@ -25,29 +25,17 @@ You will need a command-line version of [CMake](http://www.cmake.org/) installed
 
 ### macOS
 
-To build on macOS, you’ll need Xcode ([free in the Mac App Store](https://apps.apple.com/us/app/xcode/id497799835?mt=12)) with a compiler for C++20. CI builds the native tools with Xcode 16.4 on macOS 15; what older versions still work has not been tried.
-
-For the Qt port (`WED_TOOLKIT=qt`, see [Generating projects](#generating-projects)) you need the macOS 26 SDK or newer; CI uses Xcode 26.3. The Qt that Conan downloads is built with that SDK. With an older one, linking stops with `_NSAccessibilityLanguageAttribute` undefined. The programs run on macOS 14.4 or later.
+To build on macOS, you’ll need Xcode ([free in the Mac App Store](https://apps.apple.com/us/app/xcode/id497799835?mt=12)) with a compiler for C++20. You need the macOS 26 SDK or newer, because the Qt that Conan downloads is built with that; with an older one, linking stops with `_NSAccessibilityLanguageAttribute` undefined. CI uses Xcode 26.3 on macOS 15. The programs run on macOS 14.4 or later.
 
 ### Windows
 
-Building on Windows requires [Visual Studio](https://visualstudio.microsoft.com/vs/features/cplusplus/) 2017 or later (the free Community edition is fine).
+Building on Windows requires [Visual Studio](https://visualstudio.microsoft.com/vs/features/cplusplus/) 2022 or 2026 (the free Community edition is fine).
 
 In addition to the standard installation of Microsoft Visual Studio Community, you’ll also need some kind of Git client; [Git GUI](http://msysgit.github.io/) is a simple choice, and the command-line syntax listed here will work in the “GIT Bash” shell that comes with it.
 
 ### Linux
 
-You will need the gcc compiler, version 5.4 or newer, which should be installed by default on pretty much any system. In addition you will need developer files for a few libraries installed:
-
-* libc and make tools, package gcc-?-dev (the ? denotes the gcc version you want to use)
-
-* X11 and openGL. When the binary AMD or Nvida video drivers are installed - these all come with a full set of developer bindings. When using MESA drivers, package libglu-mesa and its dependencies will provide all these.
-
-* FTTK toolkit version 1.3, package libfltk1.3-dev
-* cURL, package libcurl4-openssl-dev
-
-For the Qt port (`WED_TOOLKIT=qt`, see [Generating projects](#generating-projects)) you need a C++ compiler, CMake, Python with
-Conan 2, and:
+You need a compiler for C++20 (CI uses GCC 11), CMake, Python with Conan 2, and:
 
 * Ubuntu 22.04: `sudo apt install ninja-build pkg-config m4 autoconf automake libtool`, which is what CI adds to GitHub's image
 * Fedora: the same tools (`pkgconf-pkg-config` instead of `pkg-config`); not tried on a clean system
@@ -58,7 +46,7 @@ add these lines to `~/.conan2/global.conf`:
     tools.system.package_manager:mode=install
     tools.system.package_manager:sudo=True
 
-#### Running the Qt programs
+#### Running the programs
 
 Qt is inside the programs; the other libraries come from the system. Most desktops have nearly all of them:
 
@@ -108,21 +96,24 @@ argument).
 
 `cmake.ps1` installs Conan dependencies for all three configurations and generates a single
 Visual Studio solution in `vs_build`. It uses Visual Studio 2022 when installed, otherwise 2026; when
-switching from one to the other, pass `-Clean`. With 2026, a Conan profile that says
-`compiler.version=194` also needs the "MSVC v143" build tools component. Pass `-BuildType Debug` to configure a debug build
+switching from one to the other, pass `-Clean`. With 2026 you also need
+the "MSVC v143" build tools component, as our Conan profile says `compiler.version=194`. Pass `-BuildType Debug` to configure a debug build
 (the default is `Release`), `-Clean` to start over, and `-ConanProfile <name>` to use a non-default
 Conan profile.
 
-Both scripts read these environment variables:
+The programs use Qt, which is linked statically. On macOS and Windows Conan downloads it ready-made. Linux compiles it the first time,
+which takes long, and so does Windows for Debug. `WEDQtTest`, WED's own tests, is not in the default build.
 
-* `WED_TOOLKIT`: `native` (default) or `qt`, the port to Qt that is in progress. Qt builds go to `build_qt` (on macOS and
-  Linux that is Release; the other types go to `build_qt_<Config>`), so they do not disturb the native ones. Linux compiles
-  Qt itself the first time, which takes long; Windows does so only for Debug. `WEDQtTest`, WED's own tests, is not in the default build.
-* `BUILD_TYPES`: the configurations to install, for example `Release`. Default: all three. On Windows use `Release` for Qt unless you need
+**If you have build folders from before WED used Qt, delete them first** (on Windows, pass `-Clean`): they remember old settings, such
+as the oldest macOS that the programs run on.
+
+Both scripts read this environment variable:
+
+* `BUILD_TYPES`: the configurations to install, for example `Release`. Default: all three. On Windows use `Release` unless you need
   a debug build, as otherwise Conan also compiles a Debug Qt.
 
-`cmake.sh` also reads `CONAN_PROFILE`, the name or path of the Conan profile to use. The defaults are `default` for native
-and the matching file in `conan/profiles` for Qt.
+`cmake.sh` also reads `CONAN_PROFILE`, the name or path of the Conan profile to use. The default is the matching
+file in `conan/profiles`.
 
 ### Building from the command line
 
@@ -134,7 +125,7 @@ Omit `--target` to build every tool. On macOS you can instead open the generated
 
 ### Building WED with a modified Qt
 
-With `WED_TOOLKIT=qt`, Qt is linked statically. To use your own version, add your change as a patch to Conan's recipe for
+Qt is linked statically. To use your own version, add your change as a patch to Conan's recipe for
 Qt and put the changed recipe in `conan/qt.lock`. Our scripts need no changes.
 
 * **Windows: tried** with Qt 6.12.1, Conan 2.35.0, Visual Studio 2026 with the v143 build tools, and a new, empty Conan
@@ -212,14 +203,14 @@ Run everything from the Scenery Tools root directory. The first three steps make
 
    Windows (PowerShell):
 
-       $env:WED_TOOLKIT = "qt"; $env:BUILD_TYPES = "Release"
+       $env:BUILD_TYPES = "Release"
        ./cmake.ps1
-       cmake --build build_qt --config Release --target WED
+       cmake --build vs_build --config Release --target WED
 
    macOS / Linux (not tried):
 
-       WED_TOOLKIT=qt BUILD_TYPES=Release ./cmake.sh
-       cmake --build build_qt --config Release --target WED
+       BUILD_TYPES=Release ./cmake.sh
+       cmake --build build_Release --config Release --target WED
 
    The output of the first command must have a line with `qt/6.12.1#<new revision>` that ends in `Build`.
 

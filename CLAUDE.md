@@ -68,14 +68,17 @@ Windows:        ./cmake.ps1
 ```
 
 - Build dirs: `build_Debug`, `build_RelWithDebInfo`, `build_Release` (CMake presets are included via `CMakeUserPresets.json`).
-- `WED_TOOLKIT=qt` in the environment of either script configures the Qt port (in progress) in `build_qt`; `BUILD_TYPES=Release` installs only that type. Details: `Building.md`.
+- The GUI tools use Qt 6, linked statically. `BUILD_TYPES=Release` in the environment of either script installs only that type; on Windows, Debug makes Conan compile a Debug Qt. Details: `Building.md`.
 - Targets: `WED`, `DSFTool`, `DDSTool`, `ObjView`, `XGrinder`, plus OneOffs. Per-target sources and defines live in `cmake/<Target>.cmake`.
 - CI (`.github/workflows/build_wed.yml`) builds Release on windows-2022, macos-15, and ubuntu-22.04 — a change must compile on all three.
 - CMake 4.x breaks some third-party packages; use CMake 3.x (except with VS 2026, which needs CMake 4.2+; `cmake.ps1` handles it).
 - `Building.md` is the human-facing setup guide (toolchain versions, Linux packages).
 
-There is no unit-test target. `test/` holds fixture files (DSF, images, TIFFs) for manual
+There are two test programs, sources in `test/qt/`; `test/` also holds fixture files (DSF, images, TIFFs) for manual
 round-trip checks.
+- `XWinQtTest`: the window layer. `WEDQtTest`: WED itself, not in the default build, so name it as `--target`.
+- Both open windows, move the mouse pointer and overwrite the clipboard. On Linux run them on a display of their own, never in the
+  user's session; `build_qt.yml` shows how, with Xvfb and openbox or a virtual KWin.
 
 **Driving WED from an agent (MCP).** WED has a built-in MCP server; the `WED` entry in `.mcp.json` points at
 `http://127.0.0.1:8087/mcp`. It can:
@@ -120,7 +123,7 @@ Details and gotchas: `docs/knowledge/wed-mcp.md`. `test/mcp/test_phase*.py` are 
 - `USE_JPEG`, `USE_TIF` — image format support; enabled for WED, DDSTool, ObjView
 - `WED=1` — set only on the WED target; shared code in `Utils/`, `DSF/`, etc. uses it to branch between WED and the other tools
 - `src/Obj/XDefs.h` is force-included into every WED translation unit (`-include` / `/FI` in `cmake/WED.cmake`)
-- Platform-specific files use `.mac.mm` / `.win.cpp` / `.lin.cpp` suffixes; code inside `#if APL` / `IBM` / `LIN` is live
+- Platform-specific files use `.mac.mm` / `.win.cpp` / `.lin.cpp` suffixes, and `.qt.cpp` / `.qt.h` for Qt on all three; code inside `#if APL` / `IBM` / `LIN` is live
 
 ## Naming History
 

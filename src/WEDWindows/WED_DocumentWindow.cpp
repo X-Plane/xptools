@@ -282,15 +282,11 @@ WED_DocumentWindow::WED_DocumentWindow(
 
 	LOG_MSG("I/Doc size from prefs xy %d %d wh %d %d\n", xy[0], xy[1], zw[0], zw[1]);
 
-#if TOOLKIT_QT
 	// The window is only maximized once the event loop runs, so zw isn't its size yet. Without a saved size, leave it that way.
 	if (inDocument->ReadIntPref("window/width",0) > 0)
-#endif
-	SetBoundsSafe(xy[0], xy[1], xy[0] + zw[0], xy[1] + zw[1]);
-#if TOOLKIT_QT
+		SetBoundsSafe(xy[0], xy[1], xy[0] + zw[0], xy[1] + zw[1]);
 	if (inDocument->ReadIntPref("window/x_loc", INT_MIN, IDocPrefs::pref_type_doc) == INT_MIN)
 		PositionWasNotStored();
-#endif
 
 	int main_split = inDocument->ReadIntPref("window/main_split",zw[0] / 5);
 	int main_split2 = inDocument->ReadIntPref("window/main_split2",zw[0] * 2 / 3);
@@ -298,7 +294,6 @@ WED_DocumentWindow::WED_DocumentWindow(
 	int prev_split = inDocument->ReadIntPref("window/prev_split",zw[1] / 3);
 
 
-#if TOOLKIT_QT
 	int split[4] = { main_split, main_split2, prop_split, prev_split };
 	// Splitters outside the window, for example inherited from a document with a larger one, would hide panes.
 	if (split[0] < 0 || split[0] > split[1] || split[1] > zw[0])
@@ -311,12 +306,6 @@ WED_DocumentWindow::WED_DocumentWindow(
 	std::copy(split, split + 4, mStoredSplit);
 	std::copy(zw, zw + 2, mStoredSize);
 	PlaceSplitters();
-#else
-	mMainSplitter->AlignContentsAt(main_split);
-	mMainSplitter2->AlignContentsAt(main_split2);
-	mPropSplitter->AlignContentsAt(prop_split);
-	mLibSplitter->AlignContentsAt(prev_split);
-#endif
 	mMapPane->ZoomShowAll();
 
 
@@ -350,7 +339,6 @@ WED_DocumentWindow::~WED_DocumentWindow()
 	delete mMapPreviewWindow;
 }
 
-#if TOOLKIT_QT
 // The window can be smaller than the one the splitters were stored for. The panes at the sides then keep their width, if that
 // leaves enough for the map.
 void	WED_DocumentWindow::PlaceSplitters(void)
@@ -377,7 +365,6 @@ void	WED_DocumentWindow::PlaceSplitters(void)
 	for (int n = 0; n < 4; ++n)
 		mPlacedSplit[n] = splitters[n]->GetSplitPoint();
 }
-#endif
 
 int	WED_DocumentWindow::HandleKeyPress(uint32_t inKey, int inVK, GUI_KeyFlags inFlags)
 {
@@ -747,15 +734,12 @@ void	WED_DocumentWindow::ReceiveMessage(
 		XWin::GetBounds(zw,zw+1);
 		XWin::GetWindowLoc(xy,xy+1);
 
-#if TOOLKIT_QT
 		const bool stored_size = GetBoundsToStore(xy,zw);
 		if (XWin::HasKnownPosition())		// else keep what is stored, for users on other systems
-#endif
 		{
 			prefs->WriteIntPref("window/x_loc",xy[0]);
 			prefs->WriteIntPref("window/y_loc",xy[1]);
 		}
-#if TOOLKIT_QT
 		if (stored_size)					// what the user has moved the splitters by, for the stored size
 		{
 			const char * keys[4] = { "window/main_split", "window/main_split2", "window/prop_split", "window/prev_split" };
@@ -767,7 +751,6 @@ void	WED_DocumentWindow::ReceiveMessage(
 				prefs->WriteIntPref(keys[n], mStoredSplit[n] + (int) lround(moved / mSplitScale[n]));
 			}
 		}
-#endif
 		prefs->WriteIntPref("window/width",zw[0]);
 		prefs->WriteIntPref("window/height",zw[1]);
 		XWin::SetFilePath(NULL,false);

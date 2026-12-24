@@ -100,9 +100,7 @@ WED_LibraryPreviewPane::WED_LibraryPreviewPane(GUI_Commander * cmdr, WED_Resourc
 		mInfoButton->AddListener(this);
 		mInfoButton->Hide();
 
-#if TOOLKIT_QT
 		if(XWinGL * win = dynamic_cast<XWinGL *>(cmdr)) win->SetGLContext();
-#endif
 		mMSAA = 1;
 		GLint tmp = 0;
 		glGetIntegerv(GL_SAMPLES, &tmp);

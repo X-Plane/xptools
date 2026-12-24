@@ -24,42 +24,16 @@
 #ifndef GUI_APPLICATION_H
 #define GUI_APPLICATION_H
 
-#if LIN && !TOOLKIT_QT
-#define POPUP_ARRAY_SIZE 80
-#include <FL/Fl_Menu.H>
-#include <FL/Fl_Menu_Bar.H>
-#endif
-
 #include "GUI_Commander.h"
 #include "GUI_Timer.h"
 #include "CmdLine.h"
-#if TOOLKIT_QT
 #include "XMenuModel.h"
-#endif
 
 class GUI_Window;
 
-/*
-	WINDOWS WARNING: MENUS
-
-	Windows has the following limitations on the menu system:
-
-	1. App menus cannot be created dynamically on the fly because:
-
-	- They are replicated as each window is made, but existing windows will not receive the new additions.
-	- Accelerators are only set up at startup (so all menus must be set up before app-run.
-
-*/
-
 class	GUI_Application : public GUI_Commander {
 public:
-#if LIN || TOOLKIT_QT
 	GUI_Application(int& argc, char* argv[]);
-#elif APL
-	GUI_Application(int argc, char const * const * argv, const char * menu_nib);	// A NIB with an app and Windows menu is passed in.
-#else
-	GUI_Application(const char * arg);
-#endif
 	virtual			~GUI_Application();
 
 	// APPLICATION API
@@ -84,39 +58,17 @@ public:
 	virtual	int				CanHandleCommand(int command, string& ioName, int& ioCheck);
 
 
-#if APL && !TOOLKIT_QT
-	static void MenuUpdateCB(void * ref, int cmd, char * io_name, int * io_check, int * io_enable);
-	static void TryQuitCB(void * ref);
-#endif
-
-#if LIN && !TOOLKIT_QT
-	const Fl_Menu_Item * GetMenu(){return mMenu;}
-
-	static void update_menus(const Fl_Menu_Item * menu);
-	static void update_menus_cb(Fl_Widget* w,void * data);
-	static int  event_dispatch_cb(int e, Fl_Window *w);
-#endif
-
-#if TOOLKIT_QT
 	const vector<XMenuModel *>&	GetMenus(void) const { return mBarMenus; }		// what the menu bar of a window shows
-#endif
 
     const CmdLine args;
 
 private:
 
-    bool                    mDone;
     set<GUI_Menu>           mMenus;
-#if TOOLKIT_QT
     XMenuModel				mMenuBar;		// only its address counts: the parent of the menus in the bar
     vector<XMenuModel *>	mBarMenus;
     set<GUI_Menu>			mPopups;		// not in the bar
-#endif
 
-#if LIN && !TOOLKIT_QT
-    const Fl_Menu_Item *	mMenu;
-    const Fl_Menu_Item *	mPopup;
-#endif
 };
 
 extern	GUI_Application *	gApplication;

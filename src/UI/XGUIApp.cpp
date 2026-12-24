@@ -24,27 +24,15 @@
 #include "XWin.h"
 #include "XUtils.h"
 #include "PlatformUtils.h"
-#include "ObjCUtils.h"
-#if TOOLKIT_QT
 #include "XQtApp.qt.h"
-#endif
 
 class	XGrinderWin;
 
-#if IBM && !TOOLKIT_QT
-HINSTANCE	gInstance = NULL;
-#endif
-
 void	XGrinder_Quit(void)
 {
-#if TOOLKIT_QT
 	XQt_Quit();
-#else
-	exit(0);
-#endif
 }
 
-#if TOOLKIT_QT
 int main(int argc, char ** argv)
 {
 	XQt_Init(argc, argv);
@@ -66,68 +54,8 @@ int main(int argc, char ** argv)
 	XQt_Shutdown();
 	return res;
 }
-#endif
-
-#if APL && !TOOLKIT_QT
-int		main(int argc, char ** argv)
-{
-	init_ns_stuff();
-
-	XGrindInit();
-
-	vector<string> files;
-
-	for(int n = 1; n < argc; ++n)
-		files.push_back(argv[n]);
-	if(!files.empty())
-		XGrindFiles(files);
-
-	run_app();
-	return 0;
-}
-#endif
-
-#if IBM && !TOOLKIT_QT
-int APIENTRY WinMain(HINSTANCE hInstance,
-                     HINSTANCE hPrevInstance,
-                     LPSTR     lpCmdLine,
-                     int       nCmdShow)
-{
-	gInstance = hInstance;
-
-	MSG msg;
-//	HACCEL hAccelTable;
-
-	XWin::RegisterClass(hInstance);
-	if(OleInitialize(NULL) != S_OK)
-		return FALSE;
-
-	XGrindInit();
-
-	while (GetMessage(&msg, NULL, 0, 0))
-	{
-//		if (!TranslateAccelerator(msg.hwnd, hAccelTable, &msg))
-//		{
-			TranslateMessage(&msg);
-			DispatchMessage(&msg);
-//		}
-	}
-
-	OleUninitialize();
-	return msg.wParam;
-}
-#endif
 
 
 #pragma mark -
 
-
-#if LIN && !TOOLKIT_QT
-int main(int argc, char* argv[])
-{
-	XGrindInit(argc,argv);
-	setlocale(LC_ALL,"C");
-	return Fl::run();
-}
-#endif
 

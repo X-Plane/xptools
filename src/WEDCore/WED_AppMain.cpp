@@ -127,41 +127,22 @@ REGISTER_LIST_ATC
 
 #include "WED_EnumSystem.h"
 
-#if IBM && !TOOLKIT_QT
-HINSTANCE gInstance = NULL;
-#endif
 #if !IBM
 #include <sys/utsname.h>
 #endif
 
-#if TOOLKIT_QT
-  #include "XQtApp.qt.h"
-  #include "PlatformUtils.h"
-#endif
+#include "XQtApp.qt.h"
+#include "PlatformUtils.h"
 #if LIN
-  #include "initializer.h"
-#endif
-#if LIN && !TOOLKIT_QT
-  #include <FL/Fl.H>
-  #include <FL/x.H>
+#include "initializer.h"
 #endif
 
 FILE * gLogFile;
 
-#if IBM && !TOOLKIT_QT
-int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nShowCmd)
-#else
 int main(int argc, char * argv[])
-#endif
 {
-#if IBM && !TOOLKIT_QT
-	gInstance = hInstance;
-#endif
 #if IBM
 	SetErrorMode(SEM_NOOPENFILEERRORBOX|SEM_FAILCRITICALERRORS);
-#endif
-#if APL && !TOOLKIT_QT
-    InitMacAppKit();
 #endif
 	GUI_MemoryHog::InstallNewHandler();
 	GUI_InitClipboard();
@@ -169,7 +150,7 @@ int main(int argc, char * argv[])
 	Initializer linit(&argc, &argv, false);
 #endif // LIN
 	gLogFile = fopen((FILE_get_dir_name(GetApplicationPath()) + "WED_Log.txt").c_str(), "w");
-#if TOOLKIT_QT && !IBM		// so that a crash doesn't lose the end. Windows has no line buffering.
+#if !IBM		// so that a crash doesn't lose the end. Windows has no line buffering.
 	if (gLogFile) setvbuf(gLogFile, NULL, _IOLBF, BUFSIZ);
 #endif
 	if (gLogFile)
@@ -198,19 +179,11 @@ int main(int argc, char * argv[])
 		char * now_s = ctime(&now);
 		LOG_MSG("WED started on %s\n", now_s);
 
-#if LIN && !TOOLKIT_QT
-#if FL_PATCH_VERSION < 4
-		LOG_MSG("FLTK compiletime API %d\n", FL_MAJOR_VERSION*10000 + FL_MINOR_VERSION*100 + FL_PATCH_VERSION);
-#else
-		LOG_MSG("FLTK runtime API %d compiletime API %d\n", Fl::api_version(), FL_API_VERSION);
-#endif
-#endif
 //		LOG_MSG("I/MAIN locale %s\n", loc_str);                          // datalog the locale trials atthe very beginning
 		LOG_MSG("I/MAIN locale now %s %.2lf LC_CTYPE = '%s' LC_ALL='%s'\n", "Čü", 10003.14, setlocale(LC_CTYPE,NULL), setlocale(LC_ALL,NULL));
 		LOG_FLUSH();
 	}
 
-#if TOOLKIT_QT
 	XQt_Init(argc, argv);			// logs the versions of Qt and OpenGL
 	string gl_error;
 	if (!XQt_CheckGL(gl_error))
@@ -227,11 +200,6 @@ int main(int argc, char * argv[])
 		arg_ptrs.push_back(a.data());
 	int arg_count = arg_ptrs.size();
 	WED_Application	app(arg_count, arg_ptrs.data());		// its destructor ends Qt
-#elif LIN || APL
-	WED_Application	app(argc, argv);
-#else // Windows
-	WED_Application	app(lpCmdLine);
-#endif
 	WED_PackageMgr	pMgr(NULL);
 
 	#if IBM && DEV
@@ -266,18 +234,13 @@ int main(int argc, char * argv[])
 
 	WED_StartWindow * start = new WED_StartWindow(&app);
 	WED_MakeMenus(&app);
-#if LIN && TOOLKIT_QT
+#if LIN
 	GUI_Resource icon = GUI_LoadResource("WED_icon.png");
 	if (icon)
 	{
 		XQt_SetIcon(GUI_GetResourceBegin(icon), GUI_GetResourceEnd(icon));
 		GUI_UnloadResource(icon);
 	}
-#elif LIN
-	setlocale(LC_ALL, "C");   //mroe: FLTK sets user locale upon first window creation only, does not set it not back to "C"
-	start->default_xclass("WED");
-	start->SetIcon("WED_icon.png",true);
-	start->show(1, argv);     //mroe: WED has own cmd line arguments, this prevents FLTK from parsing them
 #endif
 	start->Show();
 

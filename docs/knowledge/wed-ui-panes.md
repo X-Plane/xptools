@@ -2,7 +2,7 @@
 
 > Source: `src/WEDWindows/`, `src/WEDProperties/`, `src/WEDLibrary/` (plus the glue in
 > `WEDCore/WED_Application.cpp`, `WEDCore/WED_AppMain.cpp`, and the menu plumbing in
-> `GUI/GUI_Application.cpp`, `GUI/GUI_Window.cpp`, `GUI/GUI_Commander.cpp`, `UI/ObjCUtils.mm`)
+> `GUI/GUI_Application.cpp`, `GUI/GUI_Window.cpp`, `GUI/GUI_Commander.cpp`, `UI/XQtMenus.qt.cpp`)
 
 ## Things That Will Bite You
 
@@ -13,9 +13,8 @@ separators**. Insert, remove, or `#if` out a row above an anchor and the submenu
 item. It has broken in practice: `ff5636e5e` ("fix menus entries out of sync") and `cd4f16b18`
 ("fix duplicate menu entry", the Advanced index going from 13 to 14). Two anchors are computed from
 feature flags. File→Advanced is `14 + 2*HAS_GATEWAY + ROAD_EDITING`, and the View→3D Preview anchor
-switches on `WITHNWLINK`. These formulas assume the flags are exactly 0 or 1. Linux FLTK does not
-store separators as items, so `GUI_Application::CreateMenu` subtracts them. You still count them.
-The FLTK path also `DebugAssert`s that a submenu's anchor row has `cmd == 0`.
+switches on `WITHNWLINK`. These formulas assume the flags are exactly 0 or 1. `GUI_Application::CreateMenu` asserts
+that the index exists, but not that it is the right row.
 
 ### Several enum ranges in `WED_Menus.h` are order-coupled to other files
 - `wed_Export900 … wed_Export1212` must stay parallel to `WED_Export_Target` (`WEDCore/WED_Globals.h`).
@@ -37,16 +36,15 @@ the chain returned 1. `WED_Application::CanHandleCommand` depends on this. It ca
 "&Undo"/"&Redo", and returns 0.
 
 ### Menu labels set through `ioName` are sticky on every platform
-Mac passes the item's current title in as `ioName`. The Windows path (`EnableMenusWin`) and the
-Linux path (`update_menu_recursive`) only rewrite the label when `ioName` comes back non-empty.
+`FillMenu` in `XQtMenus.qt.cpp` passes in an empty `ioName` and only changes the label when it comes back non-empty.
 If your `CanHandleCommand` customizes a label, it has to set one on **every** return path. For
 example, `WED_CanSetCurrentAirport` returns 0 without touching the name when the selection is not
 exactly one airport. By code reading, the item then keeps its last "Edit Airport X" label rather
 than going back to "No Airport Selected".
 
 ### `CanHandleCommand` runs for every item, every time a menu opens
-On Windows, `WM_INITMENU` → `GUI_Window::EnableMenusWin` evaluates **every** command in the menu bar.
-On Mac, the `NSMenu` delegate asks per item. `CanX` functions have to be cheap and null-safe. Past
+`FillMenu` in `XQtMenus.qt.cpp` asks for **every** item of a menu when that menu opens (`aboutToShow`), and again for a
+command that is about to run. `CanX` functions have to be cheap and null-safe. Past
 bugs: `b01a002b5` (the menu got very slow on large files because a `Can` function recursed the
 whole world; it was changed to look only at the selection) and `7ffe6656a` (clicking the menu bar
 crashed on a new empty document because `WED_CanCopyToAirport` had no null check on the current
@@ -133,20 +131,18 @@ member after `TryClose()`. `WED_DocumentWindow::Closed()` returns `false` becaus
 happens through the document.
 
 ### The start window must exist before the menus and must never be deleted
-`WED_AppMain` creates `WED_StartWindow` first and then calls `WED_MakeMenus`. On Windows,
-`GUI_Application::GetMenuBar` needs an existing HWND. Every later non-modal, non-popup
-`GUI_Window` **copies** the first window's menu bar: `CopyMenusRecursive` on Windows,
-`mMenuBar->copy(...)` on Linux. The comment in `WED_AppMain` explains that the first window holds
-the shared GL context that keeps textures alive. `WED_StartWindow::Closed()` therefore dispatches
+`WED_AppMain` creates `WED_StartWindow` first and then calls `WED_MakeMenus`. The comment there explains that the first window
+holds the shared GL context that keeps textures alive; since the move to Qt a context of its own does that
+([gui-framework.md](gui-framework.md#qt-start-up-xqtappqth)). But without a start window the user can't open a package, and nothing would
+quit WED. `WED_StartWindow::Closed()` therefore dispatches
 `gui_Quit` instead of closing. `delete start` happens only after `app.Run()` returns.
 
 ### The 3D preview window is its own commander root
 `WED_MapPreviewWindow` is created with a `nullptr` commander parent, so it is not in the app's
 focus chain. Its `HandleCommand` forwards only the three preview commands to the document window.
 Everything else returns 0 on purpose, so that editing never happens from a window where the user
-can't see the result. Its `CanHandleCommand` has the same list; keep the two alike. Only Qt asks it. Natively the menu
-**enable** state is computed through the app's chain (Mac `MenuUpdateCB`, Windows `EnableMenusWin`), so while the preview window is
-key, items show as enabled and then do nothing (seen on the Mac).
+can't see the result. Its `CanHandleCommand` has the same list; keep the two alike. So while the preview window is
+active, all other items are disabled.
 
 ### Don't edit `WED_GroupCommands.cpp.better`
 It is a stale copy (last touched in `c89843f9d`). No build file references it. All command
@@ -174,17 +170,17 @@ hierarchy-closed set, and export target round-trip through doc prefs on `msg_Doc
 `msg_DocLoaded` (`window/*`, `PropertyPane0/Closed`, `doc/export_target`). `gExportTarget` is a
 **global**, so the export target of whichever document loaded or saved last applies. The window also
 writes `doc/xml_compatibility` and warns on open when the file came from a newer WED.
-With Qt, a window whose position the system doesn't tell (Wayland, `XWin::HasKnownPosition()`) keeps the stored one when it is
+A window whose position the system doesn't tell (Wayland, `XWin::HasKnownPosition()`) keeps the stored one when it is
 saved, and a document without a stored size opens maximized. The splitters are stored in pixels, so they only fit the size that
 was saved with them.
 
-With Qt, `GUI_Window::SetBoundsSafe` puts a window entirely on one screen and shrinks it if necessary, unless it covers two
-(`XWin::LimitToScreen`), instead of refusing the position as native does. That must not reach the file: store
+`GUI_Window::SetBoundsSafe` puts a window entirely on one screen and shrinks it if necessary, unless it covers two
+(`XWin::LimitToScreen`). That must not reach the file: store
 `GUI_Window::GetBoundsToStore`, not `GetWindowLoc` and `GetBounds`. It returns what `SetBoundsSafe` was given until the user moves or
 resizes the window. On Wayland a window that is made smaller within the first second was made so by the system. The splitters
 work the same way: `WED_DocumentWindow::PlaceSplitters` fits the stored ones to a smaller window, and saving adds only what the user moved.
 Splitters outside the stored size are replaced by the default ones.
-So opening and saving alone changes none of these values. Native adds 10 pixels to `prop_split` and `prev_split` each time.
+So opening and saving alone changes none of these values.
 
 `wed_autoOpenLibPane` / `wed_autoOpenPropPane` / `wed_autoClosePane` are menu-less internal
 commands. `WED_LibraryPane::MouseMove` and `WED_PropertyPane::MouseMove` dispatch them when a side
@@ -196,11 +192,9 @@ with `wed_ZoomSelection`.
 Command ids are the `GUI_MenuItem_t::cmd` values. `gui_*` ids (`GUI/GUI_Menus.h`) start at 1000,
 and `wed_*` ids start at `GUI_APP_MENUS` (2000).
 
-| Platform | Item picked | Enable/check/label update |
-|---|---|---|
-| Mac | `menu_picked:` on the key window's `XWin` → `GUI_Window::GotCommandHack` → `DispatchHandleCommand` | `NSMenu` delegate `menu:updateItem:` → `GUI_Application::MenuUpdateCB` → **app**`->DispatchCanHandleCommand`; strips `&` |
-| Windows | `WM_COMMAND` (menu or accelerator) → that window's `DispatchHandleCommand` | `WM_INITMENU` → `EnableMenusWin`: evaluates all ids once via the first window's root (the app) and applies the result to **every** window's copy of the bar |
-| Linux (FLTK) | `menu_cb` → the bar's parent `GUI_Window::DispatchHandleCommand`; windows without a bar use `GUI_Window::handle(FL_SHORTCUT)` → `update_menus` → `test_shortcut` | `update_menus_cb` when the bar is clicked |
+On all platforms a pick or shortcut arrives as `GUI_Window::MenuPicked` and goes to that window's `DispatchHandleCommand`. Enable state, check
+mark and label come from `GUI_Window::MenuQuery` on the same window, when a menu opens and again before a command runs. About, Preferences
+and Quit go to the app instead. See [gui-framework.md](gui-framework.md#qt-menus-xmenumodelh-xqtmenusqth).
 
 Dispatch starts at the focused leaf of that window's commander chain and walks up: text field →
 `WED_PropertyTable` → `WED_PropertyPane` → (tab pane owner →) `WED_DocumentWindow` → `WED_Application`
@@ -217,22 +211,13 @@ the app, not an ancestor. So by code reading, New/Open/Change X-System are disab
 document window has focus: nothing in the document chain returns 1 for them. [Needs Runtime]
 
 ### Per-platform menu differences
-- **App menu.** On Mac, About/Prefs come from the `WEDMainMenu` nib (tags 1000/1001 = `gui_About`/`gui_Prefs`),
-  and Quit goes through `applicationShouldTerminate` → `TryQuitCB` → `CanQuit` →
-  `WED_Document::TryCloseAll`. `kAppMenu[]` in `WED_Menus.cpp` is unused. On Windows/Linux,
-  `#if IBM || LIN` rows add Preferences/Exit to the end of File and About to the end of Help. They
-  are placed after all submenu anchors, so indices stay the same across platforms.
-- **Top-level placement.** Mac inserts each top-level menu before the nib's last menu, except the one titled "Help".
-- **Shortcuts.** `gui_ControlFlag` maps to Cmd on Mac and Ctrl elsewhere. Windows builds one global
-  accelerator table in `GUI_Application::Run` from rows registered by `RebuildMenu`, so shortcuts
-  added after startup never take effect. It uses `VkKeyScan`, which depends on the keyboard layout.
-  Linux maps to FLTK shortcut codes.
-- **Label syntax.** `&` marks a mnemonic (stripped on Mac). A leading `;` means disabled
-  (`IsDisabledString`). Linux works around FLTK treating `/` as a submenu separator.
-- **Per-window bars.** Windows and Linux give every window its own menu-bar copy (see the `Ben says`
-  comment in `WED_Menus.cpp`; it mentions Qt, but the Linux port is now FLTK). Modal and popup
-  windows get no bar. WED never rebuilds menus after `WED_MakeMenus`. Dynamic text is done only
-  through `ioName`.
+- **App menu.** On Mac, Qt moves About, Preferences and Quit to the app menu. `kAppMenu[]` in `WED_Menus.cpp` is unused. The rows for
+  them at the end of File and Help are placed after all submenu anchors, so indices stay the same across platforms.
+- **Shortcuts.** `gui_ControlFlag` maps to Cmd on Mac and Ctrl elsewhere. On Windows they go by key and so depend on the keyboard layout.
+- **Label syntax.** `&` marks a mnemonic. A leading `;` means disabled (`IsDisabledString`).
+- **Per-window bars.** Windows and Linux show the bar in every window. Modal and popup windows show none, but their shortcuts work.
+  The `Ben says` comment in `WED_Menus.cpp` is about an earlier Qt version. WED never rebuilds menus after `WED_MakeMenus`. Dynamic text
+  is done only through `ioName`.
 
 ### Selection → panes
 Selection is the persistent `WED_Select`. Its mutators call `StateChanged(wed_Change_Selection)`.
@@ -302,7 +287,7 @@ when a tile is clicked in directory-grid mode. The adapter must copy it synchron
 Clicking a `.pol` preview calls `WED_ResourceMgr::SetPolUV`, which sets the sub-texture UV box the
 polygon tool will use. That is shared resource-manager state, not undoable. The preview constructor
 queries GL (`GL_SAMPLES`, FBO support, retina scale) to decide on MSAA, so a GL context must be
-current when it runs; with Qt it makes the window's current itself. The filter bar (`WED_LibraryFilterBar`, which lives in `WEDWindows/`) starts
+current when it runs; it makes the window's current itself. The filter bar (`WED_LibraryFilterBar`, which lives in `WEDWindows/`) starts
 at `pack_Default` while the adapter's `mCurPakVal` starts at `pack_Library`. The header comment
 says the two must be kept in sync. [Needs Runtime: whether the first list shows all libraries or
 Laminar only]
@@ -340,8 +325,7 @@ target). This recipe has not been build-tested.
    `#if` guards. DEV builds assert at startup if the table has a gap. See [wed-mcp.md](wed-mcp.md).
 8. **New files.** List them explicitly in `cmake/WED.cmake`. Historic commits also touch the Xcode,
    MSVC, and Code::Blocks project files.
-9. **Test.** Test on each OS if you can. The shortcut paths (Windows accelerators, Mac key
-   equivalents, FLTK shortcuts) and label refresh differ. [Needs Runtime]
+9. **Test.** Test on each OS if you can. Shortcuts depend on the system and the keyboard layout.
 
 ## Connections to Other Systems
 

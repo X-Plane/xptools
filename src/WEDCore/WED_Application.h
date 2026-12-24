@@ -38,13 +38,7 @@ class GUI_Packer;
 
 class	WED_Application : public GUI_Application {
 public:
-#if LIN || TOOLKIT_QT
 	WED_Application(int & argc, char* argv[]);
-#elif APL
-	WED_Application(int argc, char const * const * argv);
-#else // Windows groups all of its cmdline args into a single string
-	WED_Application(const char * arg);
-#endif
 	virtual			~WED_Application();
 
 	virtual	void	OpenFiles(const vector<string>& inFiles);

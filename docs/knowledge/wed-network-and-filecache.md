@@ -197,7 +197,7 @@ differently by each caller**, so check it when you touch any of these:
 
 `WED_GatewayExportDialog` owns a raw `curl_http_get_file* mCurl` that writes into the member `mResponse`. Its
 destructor deletes `mCurl`, which blocks (see above). The upload phase has no buttons, but the dialog also
-closes when its document does (`msg_DocumentDestroyed`), and with Qt it has a close box. The Gateway may have
+closes when its document does (`msg_DocumentDestroyed`), and it has a close box. The Gateway may have
 the scenery already then, without WED storing its new scenery ID.
 
 ## TLS / Certificates

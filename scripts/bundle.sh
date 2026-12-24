@@ -1,7 +1,6 @@
 #!/bin/bash
 
 # usage: ./bundle.sh [--codesign <signature>] ac3d|meshtool|tools|wed win|mac|lin version
-# WED_TOOLKIT=qt in the environment, as for cmake.sh: the programs were built with Qt, so add the third-party licences
 
 want_sign=0
 
@@ -77,7 +76,7 @@ meshtool)
 wed)
 	out_file="wed_"$2"_"$3".zip"
 	src_files="WED$asuffix"
-	doc_files="src/WEDCore/README.WorldEditor"
+	doc_files="src/WEDCore/README.WorldEditor src/WEDResources/LICENSES-ThirdParty.txt"
 	;;
 tools)
 	echo $build_dir/tools
@@ -85,22 +84,9 @@ tools)
 	mv $build_dir/DDSTool$tsuffix $build_dir/DSFTool$tsuffix $build_dir/tools
 	out_file="xptools_"$2"_"$3".zip"
 	src_files="tools/DDSTool$tsuffix tools/DSFTool$tsuffix ObjView$asuffix XGrinder$asuffix"
-	doc_files="src/XPTools/README_FIRST src/XPTools/README.DDSTool src/XPTools/README.ObjView src/XPTools/README.XGrinder"
+	doc_files="src/XPTools/README_FIRST src/XPTools/README.DDSTool src/XPTools/README.ObjView src/XPTools/README.XGrinder src/WEDResources/LICENSES-ThirdParty.txt"
 	;;
 esac
-
-if [ "$WED_TOOLKIT" == "qt" ] && [ "$1" == "wed" -o "$1" == "tools" ]; then
-	doc_files="$doc_files src/WEDResources/LICENSES-ThirdParty.txt"
-fi
-
-# Any program with Qt inside has the name of this variable in it. -r because Mac apps are folders
-for f in $src_files
-do
-	if [ "$WED_TOOLKIT" != "qt" ] && grep -rqa QT_QPA_PLATFORM "$build_dir/$f"; then
-		echo "$f contains Qt, but WED_TOOLKIT is not qt, so the licences would be missing. Nothing was packed or uploaded."
-		exit 1
-	fi
-done
 
 cd "$home_dir/scripts"
 rm $out_file

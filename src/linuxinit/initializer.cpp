@@ -80,9 +80,6 @@ _unlink_stale_files(void)
 		if (unlink(e[i]->d_name)) {
 			::fprintf(::stderr, "unable to unlink '%s': %s\n", e[i]->d_name,
 				strerror(errno));
-#if !TOOLKIT_QT							// it can be another user's
-			abort();
-#endif
 		}
 	}
 }
@@ -199,7 +196,6 @@ void Initializer::_handle_signal(int signal, siginfo_t* info, void* context)
 {
 	if (m_inhandler) return;
 	m_inhandler = 1;
-#if TOOLKIT_QT
 	// Not exit(): that would report success, and run destructors and atexit functions in the middle of a crash. Only calls that are
 	// allowed in a signal handler. Our temporary files stay until the next WED ends normally.
 	const char * name = ::sigabbrev_np(signal);
@@ -208,9 +204,6 @@ void Initializer::_handle_signal(int signal, siginfo_t* info, void* context)
 		if (::write(STDERR_FILENO, t, ::strlen(t)) < 0) break;
 	::signal(signal, SIG_DFL);
 	::raise(signal);							// comes through when we return
-#else
-	::exit(0);
-#endif
 }
 
 # if 0

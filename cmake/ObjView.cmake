@@ -40,6 +40,18 @@ set(obj_view_sources
     src/UI/XGUIApp.cpp
     src/UI/XGUIApp.h
     src/XPTools/ViewObj.cpp
+    src/UI/XQtApp.qt.cpp
+    src/UI/XQtApp.qt.h
+    src/UI/XQtGlew.qt.cpp
+    src/UI/XQtKeys.qt.cpp
+    src/UI/XQtKeys.qt.h
+    src/UI/XQtMenus.qt.cpp
+    src/UI/XQtMenus.qt.h
+    src/UI/XWin.qt.cpp
+    src/UI/XWin.qt.h
+    src/UI/XWinGL.qt.cpp
+    src/UI/XWinTools.qt.cpp
+    src/Utils/PlatformUtils.qt.cpp
 
     SDK/libtess2/Source/tess.c
     SDK/libtess2/Source/tess.h
@@ -60,43 +72,15 @@ set(obj_view_sources
 if (WIN32)
     set(obj_view_sources ${obj_view_sources}
         src/Utils/PlatformUtils.win.cpp
-        src/UI/XWin.win.cpp
-        src/UI/XWin32DND.cpp
-        src/UI/XWinGL.win.cpp
         src/GUI/GUI_Unicode.cpp
     )
 elseif(LINUX)
     set(obj_view_sources ${obj_view_sources}
         src/Utils/PlatformUtils.lin.cpp
-        src/UI/XWin.lin.cpp
-        src/UI/XWinGL.lin.cpp
-        src/Utils/glew.c
     )
 elseif(APPLE)
     set(obj_view_sources ${obj_view_sources}
         src/Utils/PlatformUtils.mac.mm
-        src/UI/XWin.mac.mm
-        src/UI/XWinGL.mac.mm
-        src/UI/ObjCUtils.mm
-    )
-endif()
-
-if(WED_TOOLKIT STREQUAL "qt")
-    # Without glew.c: XQtGlew.qt.cpp initialises Conan's GLEW, so that has to be the only one
-    list(FILTER obj_view_sources EXCLUDE REGEX "/XWin|/ObjCUtils|/glew\\.c$")
-    list(APPEND obj_view_sources
-        src/UI/XQtApp.qt.cpp
-        src/UI/XQtApp.qt.h
-        src/UI/XQtGlew.qt.cpp
-        src/UI/XQtKeys.qt.cpp
-        src/UI/XQtKeys.qt.h
-        src/UI/XQtMenus.qt.cpp
-        src/UI/XQtMenus.qt.h
-        src/UI/XWin.qt.cpp
-        src/UI/XWin.qt.h
-        src/UI/XWinGL.qt.cpp
-        src/UI/XWinTools.qt.cpp
-        src/Utils/PlatformUtils.qt.cpp
     )
 endif()
 
@@ -134,21 +118,19 @@ if (APPLE)
 		${APPKIT_FRAMEWORK}
 	)
 elseif(LINUX)
-	target_link_libraries(ObjView PRIVATE $<TARGET_NAME_IF_EXISTS:fltk::fltk> egl::egl)
+	target_link_libraries(ObjView PRIVATE egl::egl)
 endif()
 
-if(WED_TOOLKIT STREQUAL "qt")
-	if(APPLE)
-		set(icon ${CMAKE_SOURCE_DIR}/src/XPTools/ObjView_icons.icns)
-		target_sources(ObjView PRIVATE ${icon})
-		set_source_files_properties(${icon} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
-		set_target_properties(ObjView PROPERTIES
-			MACOSX_BUNDLE ON
-			MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/src/XPTools/ObjView.plist
-			MACOSX_BUNDLE_GUI_IDENTIFIER "com.laminar_research.ObjView"
-		)
-	elseif(MSVC)
-		target_link_options(ObjView PRIVATE /ENTRY:mainCRTStartup)		# main() in a program without a console
-	endif()
-	xpt_use_qt(ObjView)
+if(APPLE)
+	set(icon ${CMAKE_SOURCE_DIR}/src/XPTools/ObjView_icons.icns)
+	target_sources(ObjView PRIVATE ${icon})
+	set_source_files_properties(${icon} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+	set_target_properties(ObjView PROPERTIES
+		MACOSX_BUNDLE ON
+		MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/src/XPTools/ObjView.plist
+		MACOSX_BUNDLE_GUI_IDENTIFIER "com.laminar_research.ObjView"
+	)
+elseif(MSVC)
+	target_link_options(ObjView PRIVATE /ENTRY:mainCRTStartup)		# main() in a program without a console
 endif()
+xpt_use_qt(ObjView)

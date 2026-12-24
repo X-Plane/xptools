@@ -1,6 +1,6 @@
 name: build Qt
 
-# Builds the native tools and the Qt port from the same commit while WED moves to Qt.
+# Builds the tools for all three systems and runs the Qt tests.
 
 on:
   push:
@@ -42,21 +42,19 @@ jobs:
           path: qt-source/
 
   build:
-    name: ${{ matrix.toolkit }} ${{ matrix.os }}
+    name: qt ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         # Same images as build_wed.yml: conan-center's Qt packages are built with their compilers.
         os: [windows-2022, macos-15, ubuntu-22.04]
-        toolkit: [native, qt]
         include:
           - { os: windows-2022, profile: qt-windows }
           - { os: macos-15,     profile: qt-macos }
           - { os: ubuntu-22.04, profile: qt-linux }
     runs-on: ${{ matrix.os }}
     env:
-      WED_TOOLKIT: ${{ matrix.toolkit }}
-      BUILD_DIR: ${{ matrix.toolkit == 'qt' && 'build_qt' || matrix.os == 'windows-2022' && 'vs_build' || 'build_Release' }}
+      BUILD_DIR: ${{ matrix.os == 'windows-2022' && 'vs_build' || 'build_Release' }}
       CONAN_HOME: ${{ github.workspace }}/.conan-home
     steps:
       - name: Checkout repo
@@ -65,7 +63,7 @@ jobs:
           submodules: true
       # conan-center's Qt is built with the macOS 26 SDK and doesn't link with the image's default, 15.5.
       - name: Use Xcode 26
-        if: matrix.toolkit == 'qt' && runner.os == 'macOS'
+        if: runner.os == 'macOS'
         run: echo "DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer" >> "$GITHUB_ENV"
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -93,12 +91,12 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .conan-home/p
-          key: conan-${{ matrix.toolkit }}-${{ matrix.os }}-${{ hashFiles('conan/qt.lock', 'conan/profiles/*', 'conanfile.py') }}
+          key: conan-qt-${{ matrix.os }}-${{ hashFiles('conan/qt.lock', 'conan/profiles/*', 'conanfile.py') }}
       - name: Check that Qt is prebuilt
-        if: matrix.toolkit == 'qt' && runner.os != 'Linux'
+        if: runner.os != 'Linux'
         run: |
           profile=conan/profiles/${{ matrix.profile }}
-          conan graph info . -o "&:toolkit=qt" -pr:a $profile --lockfile conan/qt.lock --build=missing --format=json > graph.json
+          conan graph info . -pr:a $profile --lockfile conan/qt.lock --build=missing --format=json > graph.json
           python - <<'EOF'
           import json, sys
           nodes = json.load(open("graph.json"))["graph"]["nodes"].values()
@@ -134,15 +132,11 @@ jobs:
           path: .conan-home/p
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-      - name: Build the native tools
-        if: matrix.toolkit == 'native'
-        run: .github/scripts/logged.sh "build" cmake --build "$BUILD_DIR" --config Release --parallel --target WED ObjView XGrinder
       - name: Build QtProbe
-        if: matrix.toolkit == 'qt'
         run: .github/scripts/logged.sh "build" cmake --build "$BUILD_DIR" --config Release --parallel --target QtProbe
 
       - name: Run QtProbe on X11 and Wayland
-        if: matrix.toolkit == 'qt' && runner.os == 'Linux'
+        if: runner.os == 'Linux'
         run: |
           mkdir -p results
           export XDG_RUNTIME_DIR="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1
@@ -161,7 +155,7 @@ jobs:
           grep '"platform":"wayland"' results/probe-wayland.txt | grep '"is_gles":false' | grep -q '"decorations":true'
           kill %1
       - name: Check what QtProbe needs from the system
-        if: matrix.toolkit == 'qt' && runner.os == 'Linux'
+        if: runner.os == 'Linux'
         run: |
           ldd "$BUILD_DIR/QtProbe" | tee results/ldd.txt
           objdump -T "$BUILD_DIR/QtProbe" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1 | tee results/glibc.txt
@@ -169,12 +163,12 @@ jobs:
           if readelf -d "$BUILD_DIR/QtProbe" | grep -E 'RUNPATH|RPATH'; then exit 1; fi
       - name: Build the tools and tests on macOS
         id: mac_build
-        if: matrix.toolkit == 'qt' && runner.os == 'macOS'
+        if: runner.os == 'macOS'
         run: |
           .github/scripts/logged.sh "build" cmake --build "$BUILD_DIR" --config Release --parallel \
             --target ObjView XGrinder DDSTool DSFTool XWinQtTest
       - name: Run QtProbe on macOS
-        if: matrix.toolkit == 'qt' && runner.os == 'macOS'
+        if: runner.os == 'macOS'
         run: |
           mkdir -p results
           .github/scripts/logged.sh "QtProbe" "$BUILD_DIR/QtProbe" | tee results/probe-macos.txt
@@ -186,7 +180,7 @@ jobs:
         if: ${{ !cancelled() && steps.mac_build.outcome == 'success' }}
         run: .github/scripts/logged.sh "build" cmake --build "$BUILD_DIR" --config Release --parallel --target WED
       - name: Check that nothing needs a newer macOS than 14.4
-        if: matrix.toolkit == 'qt' && runner.os == 'macOS'
+        if: runner.os == 'macOS'
         run: |
           bad=0
           while read -r f; do
@@ -197,7 +191,7 @@ jobs:
           done < <(printf '%s\n' "$BUILD_DIR"/{QtProbe,DDSTool,DSFTool,XWinQtTest,{ObjView,XGrinder,WED}.app/Contents/MacOS/*}; find .conan-home/p \( -name '*.a' -o -name '*.dylib' \))
           exit $bad
       - name: Check the oldest macOS that the apps state
-        if: matrix.toolkit == 'qt' && runner.os == 'macOS'
+        if: runner.os == 'macOS'
         run: |
           bad=0
           for app in WED ObjView XGrinder; do
@@ -275,7 +269,7 @@ jobs:
             dist/LICENSES-ThirdParty.txt
       # The runner has no GPU driver, only Microsoft's OpenGL 1.1. Mesa's software driver goes next to the program.
       - name: Run QtProbe on Windows
-        if: matrix.toolkit == 'qt' && runner.os == 'Windows'
+        if: runner.os == 'Windows'
         run: |
           mkdir -p results mesa
           curl -sSfL -o mesa/mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2/mesa3d-26.3.2-release-msvc.7z
@@ -293,7 +287,7 @@ jobs:
       # The job still fails. macOS has its own steps above.
       - name: Prepare the tests
         id: prepare
-        if: matrix.toolkit == 'qt' && runner.os != 'macOS' && !cancelled() && steps.install.outcome == 'success'
+        if: runner.os != 'macOS' && !cancelled() && steps.install.outcome == 'success'
         run: |
           mkdir -p results
           cat > "$RUNNER_TEMP/run_test.sh" <<'EOF'
@@ -466,7 +460,7 @@ jobs:
           fi > results/README.txt
 
       - name: Show the probe results
-        if: always() && matrix.toolkit == 'qt'
+        if: always()
         run: |
           mkdir -p results && cp src/WEDResources/LICENSES-ThirdParty.txt results/     # for the upload below
           for f in results/probe-*.txt; do
@@ -477,7 +471,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.toolkit }}-${{ matrix.os }}
+          name: qt-${{ matrix.os }}
           if-no-files-found: ignore
           path: |
             results/

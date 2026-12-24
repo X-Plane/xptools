@@ -13,11 +13,7 @@
  */
 class CmdLine {
 public:
-#if LIN || APL || TOOLKIT_QT
 	CmdLine(int argc, char const * const * argv);
-#else // Windows gets all its args as a single string
-	CmdLine(const char * arg);
-#endif
 
 	// If your option is just a flag, get_value() will return an empty string; instead, check has_option()
 	bool	has_option(const string & option) const;

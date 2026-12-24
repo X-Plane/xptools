@@ -29,9 +29,7 @@
 #include "GUI_Resources.h"
 #include "WED_Version.h"
 
-#if TOOLKIT_QT
-	#include <QtCore/qtcoreversion.h>
-#endif
+#include <QtCore/qtcoreversion.h>
 
 static int aboutbox_bounds[4] = { 0, 0, 600, 420};
 
@@ -74,16 +72,10 @@ void WED_AboutBox::Draw(GUI_GraphState * state)
 		"The World Imagery is provided by ESRI, for",
 		"more detail see 'Permitted Uses' in the Help",
 		"menu or visit http://www.esri.com",
-#if TOOLKIT_QT
 		"",
 		"WED uses Qt " QTCORE_VERSION_STR " under the LGPL version 3.",
 		"Source: http://download.qt.io. To build WED with a",
 		"modified Qt, see http://github.com/X-Plane/xptools",
-#elif LIN
-		"",
-		"WED is based in part on the work of the FLTK",
-		"project hosted at http://www.fltk.org",
-#endif
 		0 };
 
 	int n = 0;

@@ -39,7 +39,7 @@ class NoticeTests(unittest.TestCase):
                 wln.read_text(path)
 
     def test_texts_of_vendored_code_start_and_end_where_they_should(self):
-        self.assertEqual(set(wln.VENDORED_TEXTS) | set(wln.WITHOUT_TEXT) | {"GLEW (copy in this repository)"},
+        self.assertEqual(set(wln.VENDORED_TEXTS) | set(wln.WITHOUT_TEXT),
                          set(wln.lll.VENDORED.values()))
         for title in wln.VENDORED_TEXTS:
             body = wln.vendored_entry(title).body

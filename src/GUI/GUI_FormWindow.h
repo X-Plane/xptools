@@ -81,11 +81,7 @@ public:
 	//The action preformed when the cancle button is pressed
 	virtual	void		Cancel()=0;
 
-#if TOOLKIT_QT
 	virtual	bool		Closed(void) { AsyncDestroy(); return true; }	// on Qt, true alone only hides the window
-#else
-	virtual	bool		Closed(void) { return true; }
-#endif
 	virtual	void		ReceiveMessage(
 							GUI_Broadcaster *		inSrc,
 							intptr_t    			inMsg,

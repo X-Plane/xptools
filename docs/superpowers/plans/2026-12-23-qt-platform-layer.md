@@ -648,12 +648,12 @@ void closingLastWindowQuitsTool(); // Closed() true: window hidden, XQt_Run retu
 - Modify: every file with a `TOOLKIT_QT` branch, `src/UI/ObjCUtils.*`, `conanfile.py`, `CMakeLists.txt`, `cmake/*.cmake`, `cmake.sh`, `cmake.ps1`, `.github/workflows/build_wed.yml`, `Building.md`, `CLAUDE.md`, `WED_Architecture.md`, `docs/knowledge/*.md`, `docs/bug-punch-list.md`
 
 - [ ] **Step 1: Merge `origin/master` into `poc/qt`**, re-run all automated tests, then tag the commit `qt-last-dual-toolkit` and push the tag.
-- [ ] **Step 2: Delete the native code** and resolve every `#if TOOLKIT_QT` to its Qt side. Remove `WED_TOOLKIT`, the Conan option and FLTK. Keep `EGL` and all `APL`/`IBM`/`LIN` code that is not about the toolkit.
+- [x] **Step 2: Delete the native code** and resolve every `#if TOOLKIT_QT` to its Qt side. Remove `WED_TOOLKIT`, the Conan option and FLTK. Keep `EGL` and all `APL`/`IBM`/`LIN` code that is not about the toolkit.
 
 Run: `grep -rnE 'TOOLKIT_QT|\bFl_|\bFl::|fltk|HWND|NSWindow|NSOpenGL' src cmake CMakeLists.txt conanfile.py`
 Expected: no toolkit code. List any remaining hit with its reason in the commit message.
 
-- [ ] **Step 3: Update the documents.** Rewrite `gui-framework.md` for Qt, including its platform matrix. Correct its claim that the 3D preview uses WASD. Remove punch-list entries this work fixed (Windows DPI, Mac timer start, Mac close box, `GetTimeNow`).
+- [x] **Step 3: Update the documents.** Rewrite `gui-framework.md` for Qt, including its platform matrix. Correct its claim that the 3D preview uses WASD. Remove punch-list entries this work fixed (Windows DPI, Mac timer start, Mac close box, `GetTimeNow`).
 - [ ] **Step 4: Run everything again on all three platforms**: both test programs, `test_phase1-3.py` and parity. Expected: the same results as before the cleanup. Commit `Remove the Cocoa, Win32 and FLTK window code`.
 
 ### Task 19: Final review and report

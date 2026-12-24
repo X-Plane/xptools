@@ -81,7 +81,7 @@ private:
 	int					mMSAA;
 	unsigned int		mFBO;			// for MSAA in preview window
 	unsigned int		mColBuf, mDepthBuf;
-	int					mWindowFBO;		// what the window is drawn in; 0 with the native toolkits
+	int					mWindowFBO;		// what the window is drawn in
 
 	bool				mLightBackground;
 	vector<pair<string, int> > mRess;

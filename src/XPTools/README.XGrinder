@@ -34,9 +34,9 @@ SYSTEM REQUIREMENTS AND INSTALLATION
 
 XGrinder will run on any system that can run X-Plane; minimum operating systems
 are:
- - OS X 10.12 Catalina, x86_64 or M1 architectures
+ - macOS 14.4, x86_64 or M1 architectures
  - Windows 10 or 11
- - Linux with glibc-2.28 (Ubuntu 18.04 or most othher 2018+ released distros)
+ - Linux with glibc-2.35 (Ubuntu 22.04 or most other 2022+ released distros)
  
 IMPORTANT: X-Grinder needs to sit in a directory alomng with a subdirectory 'tools'
 with all the command-line tools that it will provide access to!  If you unzip the 

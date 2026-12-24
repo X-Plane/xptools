@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  BUILD_TYPES: Release      # for cmake.sh and cmake.ps1. On Windows a Debug build would also compile a Debug Qt
+
 jobs:
   build-windows:
     # windows-2025 dropped the VS 2022 toolset and ships only VS 2026 (toolset
@@ -75,6 +78,9 @@ jobs:
           p12-file-base64: ${{ secrets.APPLE_DEV_CERTIFICATE }}
           p12-password: ${{ secrets.APPLE_DEV_CERTIFICATE_PASSWORD }}
       - name: Build WorldEditor
+        env:
+          # conan-center's Qt is built with the macOS 26 SDK and doesn't link with the image's default, 15.5
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
         run: |
           GENERATOR=Ninja ./cmake.sh
           cmake --build build_Release --config Release
@@ -97,7 +103,6 @@ jobs:
 
   build-linux:
     runs-on: ubuntu-22.04
-    # we need fltk-dev and python 2.7
     #container:
     #  image: ghcr.io/x-plane/xptools_builder:latest
     steps:
@@ -120,9 +125,10 @@ jobs:
         run: |
           conan profile detect --force
           conan remove --confirm "*"
-      - name: Install Conan dependencies
+      - name: Let Conan install system packages
         run: |
-          conan install . --build=missing -c tools.system.package_manager:mode=install -c tools.system.package_manager:sudo=True
+          echo "tools.system.package_manager:mode=install" >> "$(conan config home)/global.conf"
+          echo "tools.system.package_manager:sudo=True" >> "$(conan config home)/global.conf"
       - name: Build WorldEditor
         run: |
           ./cmake.sh
@@ -148,21 +154,21 @@ jobs:
         run: |
           version=$(grep 'WED_VERSION_FILENAME' src/WEDCore/WED_Version.h | awk -F'"' '{print $2}')
           echo "Version found: '$version'"
-          cp src/WEDCore/README.WorldEditor .
+          cp src/WEDCore/README.WorldEditor src/WEDResources/LICENSES-ThirdParty.txt .
 
           # Windows
-          zip -r wed_win_$version.zip README.WorldEditor WED.exe
+          zip -r wed_win_$version.zip README.WorldEditor LICENSES-ThirdParty.txt WED.exe
 
           # Linux
           chmod a+x WED
-          zip -r wed_lin_$version.zip README.WorldEditor WED
+          zip -r wed_lin_$version.zip README.WorldEditor LICENSES-ThirdParty.txt WED
 
           # MacOS
           unzip artifact-mac.zip
           chmod -R a+x build_Release/WED.app/Contents/MacOS/
-          cp README.WorldEditor build_Release/
+          cp README.WorldEditor LICENSES-ThirdParty.txt build_Release/
           cd build_Release
-          zip -r ../wed_mac_$version.zip README.WorldEditor WED.app
+          zip -r ../wed_mac_$version.zip README.WorldEditor LICENSES-ThirdParty.txt WED.app
           cd ..
 
       #    - name: copy to server           # run this conditional on being a "Release" or a special trigger

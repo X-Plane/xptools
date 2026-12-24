@@ -195,12 +195,8 @@ enum {
 /***************************************************************************
  * MENU DEFINES
  ***************************************************************************/
-#if TOOLKIT_QT
 struct XMenuModel;					// XMenuModel.h
 typedef XMenuModel *	GUI_Menu;
-#else
-typedef void *	GUI_Menu;
-#endif
 
 struct	GUI_MenuItem_t {
 	const char *	name;			// Item Name
