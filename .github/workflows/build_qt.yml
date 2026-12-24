@@ -163,6 +163,10 @@ jobs:
           grep '"platform":"cocoa"' results/probe-macos.txt | grep '"is_gles":false' | grep -q '"style":"macos"'
           otool -L "$BUILD_DIR/QtProbe" | tee results/otool.txt
           if grep -E 'Qt[A-Z6]|\.conan' results/otool.txt | grep -v ':$'; then exit 1; fi
+      - name: Build WED on macOS
+        id: mac_wed
+        if: ${{ !cancelled() && steps.mac_build.outcome == 'success' }}
+        run: .github/scripts/logged.sh "build" cmake --build "$BUILD_DIR" --config Release --parallel --target WED
       - name: Check that nothing needs a newer macOS than 14.4
         if: matrix.toolkit == 'qt' && runner.os == 'macOS'
         run: |
@@ -172,7 +176,7 @@ jobs:
             if [[ -n "$newest" && "$(printf '%s\n' "$newest" 14.4 | sort -V | tail -1)" != "14.4" ]]; then
               echo "::error::$f needs macOS $newest"; bad=1
             fi
-          done < <(printf '%s\n' "$BUILD_DIR"/{QtProbe,DDSTool,DSFTool,XWinQtTest,{ObjView,XGrinder}.app/Contents/MacOS/*}; find .conan-home/p \( -name '*.a' -o -name '*.dylib' \))
+          done < <(printf '%s\n' "$BUILD_DIR"/{QtProbe,DDSTool,DSFTool,XWinQtTest,{ObjView,XGrinder,WED}.app/Contents/MacOS/*}; find .conan-home/p \( -name '*.a' -o -name '*.dylib' \))
           exit $bad
       # Zipped with ditto, because upload-artifact drops symlinks and execute permissions
       - name: Pack ObjView and XGrinder for macOS
@@ -203,39 +207,19 @@ jobs:
           XWINQT_EXPECT_PLATFORM: cocoa
         run: |
           mkdir -p results
-          # Temporary: which program takes the focus away from the tests?
-          (
-            last=
-            while sleep 0.3; do
-              front="$(lsappinfo info -only name,bundleid "$(lsappinfo front)" | tr '\n' ' ')"
-              [[ "$front" == "$last" ]] && continue
-              last="$front"
-              echo "$(date -u +%T) $front"
-              screencapture -x "results/front-$(date -u +%H%M%S).png" || true
-            done
-          ) > results/front.txt 2>&1 &
-          watcher=$!
-          status=0
           .github/scripts/logged.sh "XWinQtTest" ctest --test-dir "$BUILD_DIR" -C Release -R '^XWinQtTest$' \
-            --no-tests=error -V | tee results/xwinqttest-macos.txt || status=$?
-          kill $watcher
-          cat results/front.txt
-          exit $status
-      # Task 12 is still working on WED. Then remove continue-on-error and "may fail" from both names.
-      - name: Build and pack WED for macOS (may fail until Task 12)
-        id: mac_wed
-        if: ${{ !cancelled() && steps.mac_build.outcome == 'success' }}
-        continue-on-error: true
+            --no-tests=error -V | tee results/xwinqttest-macos.txt
+      - name: Pack WED for macOS
+        id: mac_pack_wed
+        if: ${{ !cancelled() && steps.mac_wed.outcome == 'success' }}
         run: |
           mkdir -p dist
-          .github/scripts/logged.sh "WED, may fail until Task 12" \
-            cmake --build "$BUILD_DIR" --config Release --parallel --target WED || { rm -rf "$BUILD_DIR/WED.app"; exit 1; }
           mv "$BUILD_DIR/WED.app" dist/
           codesign --force --sign - dist/WED.app
           codesign --verify --strict --verbose dist/WED.app
           ditto -c -k --norsrc --noextattr --keepParent dist/WED.app dist/WED.zip
       - name: Upload WED for macOS
-        if: ${{ !cancelled() && steps.mac_wed.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.mac_pack_wed.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: qt-macos-WED
