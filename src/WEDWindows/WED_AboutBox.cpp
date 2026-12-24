@@ -77,9 +77,8 @@ void WED_AboutBox::Draw(GUI_GraphState * state)
 #if TOOLKIT_QT
 		"",
 		"WED uses Qt " QTCORE_VERSION_STR " under the LGPL version 3.",
-		"Qt's source is at http://download.qt.io",
-		"WED's source, to build it with a modified Qt,",
-		"is at http://github.com/X-Plane/xptools",
+		"Source: http://download.qt.io. To build WED with a",
+		"modified Qt, see http://github.com/X-Plane/xptools",
 #elif LIN
 		"",
 		"WED is based in part on the work of the FLTK",
