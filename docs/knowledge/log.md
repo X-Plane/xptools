@@ -69,3 +69,4 @@
 2026-12-23 | update | gui-framework.md: keys of the buttons in Mac alerts
 2026-12-24 | update | gui-framework.md: XGrinder and ObjView with Qt (menus by index, quitting with the last window, texture ids, bundles and tools/); GetApplicationPath without a bundle → utils-platform-and-files.md
 2026-12-24 | fix | Qt programs on Windows lost unwritten output at exit: UIAutomationCore is delay-loaded → gui-framework.md
+2026-12-24 | fix | OBJVIEW=1 for ObjView: textures on non-ASCII paths on Windows → utils-platform-and-files.md; punch list: XGrinder and CreateProcessA

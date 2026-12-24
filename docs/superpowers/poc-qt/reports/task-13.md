@@ -53,7 +53,7 @@ with the same option names give every option twice; that is old code in `XGrinde
 
 Noticed, the same natively, not changed: a dropped texture shows only at the next redraw; a sideways wheel zooms in ObjView;
 `XGrinder_ShowMessage` writes into 1024 bytes without a limit, so long output of a converter can overflow it; on Windows
-`OBJVIEW` is never defined, so ObjView may fail on paths with `ü` (by reading).
+`OBJVIEW` is never defined, so ObjView may fail on paths with `ü` (by reading; it did, and is fixed, see below).
 
 ## To check by hand
 
@@ -99,3 +99,23 @@ had all run. Files that were closed were complete, and WED closes its log and pr
 ObjView after a drag: 0 bytes before, all of them after. `XWinQtTest` without its `fflush`: the last line was missing in 3 of 4 runs before,
 in 0 of 4 after. `AppTests::uiAutomationIsLoadedLate` failed first. It checks the program's import table; no test makes the loss
 itself happen, as that takes a drag from Explorer. The `fflush` is gone.
+
+### Textures on paths with `ü`
+
+`OBJVIEW=1` is now defined for ObjView, native too. It is used in one place, `XDefs.h`, on Windows only: it turns on
+`SUPPORT_UNICODE`, as in WED. That switches `fopen` and `ofstream` to UTF-8 names, and `TIFFOpen` to `TIFFOpenW` in `BitmapUtils.cpp`
+(ObjView uses no `ofstream`, and doesn't compile the other users, `GISUtils.cpp` and `WED_OrthoExport.cpp`). All paths in ObjView are UTF-8 already.
+
+An object and its texture as PNG, BMP, TIFF and DDS, by argument with Qt and by a drag from Explorer natively:
+
+| Folder | Before, Qt and native | After, Qt and native |
+|---|---|---|
+| ASCII; with a space | texture shown | texture shown |
+| `ü`; space and `ü`; `漢字 ж` | object without texture | texture shown |
+
+No automated test: `XWinQtTest` compiles none of this code, and has `WED=1`.
+
+**Not fixed:** XGrinder can't convert files on such paths (punch list).
+
+**To check elsewhere:** that everything still builds; both changes are inside Windows-only code. WED with Qt on Windows, once it runs: it
+gets the first fix from `xpt_use_qt` too.
