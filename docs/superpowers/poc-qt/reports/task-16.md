@@ -1,6 +1,6 @@
 # Task 16: macOS
 
-Round 1, 2026-12-24, macOS 27.2 on Apple silicon, one Retina screen. **Not finished: the automatic checks are verified (round 2) and the first part with real input (round 3); part B is left.**
+Round 1, 2026-12-24, macOS 27.2 on Apple silicon, one Retina screen. **The automatic checks are verified (round 2), and real input in two parts (round 3). Waiting for the final commit: both test programs and the double-click.**
 Everything was built from 4950c4d71 (Release, Ninja, Qt from the Conan cache) and compared with a native Release build. Only the fix
 below is newer.
 
@@ -163,8 +163,44 @@ file moved.
 The input tool's last changes (it clears flags that an arrow key leaves behind) have no unit test of their own; the other guard tests pass. About 20 presses of
 the Finder test landed on the safety window behind the test windows, not on anything of the user's.
 
-**Left for part B:** closing and quitting, "Save changes?", window position and size, the modal dialogs with their clipboard, file panels, two documents,
-and the keys Cmd+Q, W, N, O, B and Shift+Cmd+V.
+## Round 3, part B: closing, dialogs, files and windows, 6e5ba0ca5
+
+2026-12-24, Release, Qt next to native, both built from 6e5ba0ca5; the last four lines of the first table from d4fc4c3f5 (only Qt was rebuilt, the changes are in Qt code). Real mouse and keys, WED
+without MCP. After every save or discard the file on disk was compared, not only the window. Table now: 28 pass, 0 fail, 12 unverified, 4 not applicable.
+
+| Check | Result on Qt | Runs | Native |
+|---|---|---|---|
+| "Save changes?", one document: Cmd+W, close box, File > Close, Cmd+Q, menu, Dock; Save, Discard, Cancel, Return, Escape | right file, exit code 0; Return is the marked button, Save | 30 of 30 | the same, 30 of 30 |
+| Quit, two unsaved documents, all routes | right files, exit code 0 | 16 of 16 | files right; see fault 2 |
+| Quit with the Validation list open, on the document asked first, then Discard | the second document is asked for | 3 of 3 | the second is lost without a visible question |
+| Cmd+Q and Cancel with Gateway export or Metadata open; both discarded; closing the document behind | nothing lost, dialog gone with its document, else still usable; edit, undo, quit work; closing is refused while the dialog is open | 30 of 30 | the second is lost: 1 of 1 and 2 of 2 |
+| Save panel: plain, space, accents, Japanese and Greek; overwrite question; Cancel, Escape | right names, Escape keeps the file, Replace replaces it | once | the same |
+| Open panel and apt.dat import: accents in both Unicode forms, Japanese | 3 airports imported, one undo step each | once | the same |
+| Cmd+N, Cmd+O, Cmd+B | package made, opened; apt.dat and DSF written | once; Cmd+B 3 times | the same, the same bytes |
+| Window: moved, resized, splitter, over an edge, zoomed, 7 cycles; stored values that don't fit, 7 kinds | stays; opens fully on screen; the file changes only when the user moves or resizes | once | changes the file, opens over the edge |
+| Hierarchy drag within a document, and into another | reordered, undone; the other document unchanged | 3 of 3 | the same, 3 of 3 |
+| Accents in a cell | stored right | 3 of 3 | not repeated |
+| Keys held for 3 s in the 3D preview; the document brought to the front with Up held | moves all the time, stands still after release | 3 of 3 | stands still after release; its pictures don't change while the key is held |
+| German and French layout, cell and dialog | stored right; Cmd+S works, and Cmd+Z on French | once | not tried |
+
+The control for the drag into another document: 6e5ba0ca5, without the fix, reordered the other one.
+
+**Faults, all in the punch list. None is on Qt only.**
+
+1. **Data loss, native and Qt:** if saving fails while closing (read-only folder and file), WED reports it and closes the document anyway.
+2. **Native only:** after a cancelled quit the document that stays open can have dead commands, Save included. Not new.
+3. **Data loss, native only:** the lost second document in the table above.
+4. **Native and Qt:** the usual shortcuts do nothing in the name field of a save panel. The names above were set through the accessibility interface, not typed,
+   except a plain one.
+5. **Native and Qt:** "Export apt.dat" from a package without an airport writes nothing and says nothing.
+6. **Native only:** keys reach the document behind an alert or question.
+
+**Double-click on a package in native WED:** it opened with 100 ms between the clicks (3 of 3), not with 300 ms or more; cause not determined.
+
+**Not checked:** the Gateway import dialog, input behind an open file panel, held keys with Shift (the input tool refuses modifiers with a held key), Cyrillic, input
+methods, shortcuts on other layouts apart from those above, screen sleep, speed. Waiting for the final commit: `XWinQtTest`, `WEDQtTest`, double-clicks in Qt.
+
+**Safety:** no logout request in the system log since the start of the round. Nothing was uploaded and no credentials were typed.
 
 ## Plan for the full round
 
@@ -271,5 +307,5 @@ At the end: preferences back, system log searched, only programs that this round
 | two screens with different scaling | one screen. A window at `QT_SCALE_FACTOR` 1.5 is not the same |
 | `DEV=1` rows | no such build with Qt: too little disk space for the packages that it compiles |
 | clean systems, Intel Macs, macOS 14.4 | none here |
-| non-US layouts | only US International is set up. Another layout can be added if Stefan agrees; accents work without it |
+| Cyrillic, input methods | not tried yet; German and French work |
 | Developer ID signature, notarising | not part of this work |
