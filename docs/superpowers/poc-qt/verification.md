@@ -9,6 +9,16 @@ what is missing. Each machine edits only its own columns and merges before it pu
 The mouse, popups, drags, keyboard, windows (close boxes), quit and save groups must be verified on every platform before the native
 code is deleted.
 
+**System keys on a Mac:** never send them to a program under test, and not from inside its process either. AppKit looks for a key in the whole
+menu bar, and the Apple menu is part of that. If the program's own item is disabled, the system's item takes the key. On 2026-12-24 a test asked for
+a logout in this way, probably with Shift+Cmd+Q, which is also WED's "Make Regular Poly".
+
+- Not to be sent: Shift+Cmd+Q, Option+Shift+Cmd+Q, Ctrl+Cmd+Q, Option+Cmd+Escape, Cmd+Tab, Cmd+Space, Cmd+H, Option+Cmd+H, Shift+Cmd+3 to 5.
+  Compare any other key with the Apple menu and the system's shortcuts first.
+- Cmd+Q only to a program that was started for the test, and only while it is in front.
+- `XWinQtTest` and `WEDQtTest` may send Shift+Cmd+Q: QTest gives keys to Qt's own event handling and makes no AppKit event (Qt 6.12.1, by reading
+  `qtestkeyboard.h` and `qt_handleKeyEvent` in `qwindowsysteminterface.cpp`).
+
 | Group | Check | Linux Wayland | Linux X11 | Windows | macOS |
 |---|---|---|---|---|---|
 | mouse | all buttons | **unverified** | **unverified** | **unverified** | **unverified** |
