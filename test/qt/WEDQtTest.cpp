@@ -636,13 +636,18 @@ private Q_SLOTS:
 		QVERIFY(dir.mkpath("xp/Custom Scenery") && dir.mkpath("xp/Resources/default scenery") && dir.mkpath("cache"));
 		QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
 		env.insert("XDG_CACHE_HOME", dir.filePath("cache"));
-		if (how == "no display") { env.remove("DISPLAY"); env.remove("WAYLAND_DISPLAY"); }
+		if (how == "no display")				// not just unset: Wayland then tries wayland-0
+		{
+			env.insert("DISPLAY", ":no-such-display");
+			env.insert("WAYLAND_DISPLAY", "no-such-display");
+			env.insert("QT_QPA_PLATFORM", QGuiApplication::platformName());
+		}
 		QProcess wed;
 		wed.setProcessEnvironment(env);
 		wed.start(QString::fromStdString(GetApplicationPath()), { "--crash", how, "--prefs=" + dir.filePath("wed.prefs"), "--xsystem=" + dir.filePath("xp") });
 		QVERIFY2(wed.waitForFinished(30000), "WED hangs");
 		QByteArray said = wed.readAllStandardError();
-		QVERIFY2(wed.exitStatus() == QProcess::CrashExit, qPrintable(QString("exit code %1").arg(wed.exitCode())));
+		QVERIFY2(wed.exitStatus() == QProcess::CrashExit, qPrintable(QString("exit code %1, %2").arg(wed.exitCode()).arg(QString::fromLocal8Bit(said.right(200)))));
 		QCOMPARE(wed.exitCode(), signal);			// how Qt reports it
 		QVERIFY2(said.contains(QByteArray("WED ends with SIG") + (signal == SIGSEGV ? "SEGV" : signal == SIGABRT ? "ABRT" : "TERM")), said);
 		QVERIFY(!dir.exists("wed.prefs"));
@@ -1636,7 +1641,9 @@ static int	CrashWED(int argc, char ** argv)
 			if (QThread::currentThread()->loopLevel() < 1) return;
 			if (how == "segfault")	*(volatile int *) nullptr = 0;
 			if (how == "abort")		abort();
-			raise(SIGTERM);
+			if (how == "terminate")	raise(SIGTERM);
+			fprintf(stderr, "WED found a display\n");
+			_Exit(3);
 		});
 		t->start(300);
 	});
