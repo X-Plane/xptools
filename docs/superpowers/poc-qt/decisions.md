@@ -353,3 +353,14 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
   unverified, and their rows in `verification.md` say so.
 - **Reverse:** `git revert -m 2 d6d6eb5c1`, or start a branch at the tag. At 5be78c750 the revert conflicts only in
   `Building.md` and `docs/knowledge/log.md` (tried without committing). Then build and test all three systems with both toolkits again.
+
+## 24. We correct Qt's window id for EGL on X11 (2026-12-24, Task 18)
+
+- **Before:** on X11 with NVIDIA's driver all OpenGL windows were black. `QXcbEglWindow::create()` in Qt 6.12.1 gives
+  `eglCreatePlatformWindowSurfaceEXT` a pointer to its 32-bit window id, but `EGL_EXT_platform_x11` wants one to a `Window`, which has 64 bits.
+  NVIDIA reads the next field too and answers `EGL_BAD_NATIVE_WINDOW`; Qt doesn't check. Native drew normally there, through GLX.
+- **Choice:** the linker sends calls of `eglGetProcAddress` to us (`--wrap` in `cmake/Qt.cmake`). On X11 `XQtPlugins.qt.cpp` then hands out a
+  function that passes a 64-bit id. Qt itself stays unpatched. Mesa takes this path too.
+- **Not taken:** GLX. Our GLEW is built for EGL (`glewInit` returns 1 with GLX), and it would change Mesa as well.
+- **Not covered by a test:** ours read WED's own picture. One that reads the window from the X server (`XGetImage`) on NVIDIA would notice.
+- **Reverse:** remove the `--wrap` line and the last `#if LIN` block with its includes. Do that once Qt fixes it; look at each Qt update.

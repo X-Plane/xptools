@@ -98,3 +98,4 @@
 2026-12-24 | update | Cocoa, Win32 and FLTK window code removed, Qt is the only toolkit: gui-framework.md rewritten with a new platform matrix; native parts dropped from utils-platform-and-files.md, wed-ui-panes.md, wed-mcp.md, wed-core-services.md, wed-validation.md, index.md, punch list. Corrected: the 3D preview uses the arrows, `.` and `,`, not WASD
 2026-12-24 | update | WriteBitmapToDDS_MT overflows its buffer for images with a side of 8 pixels or less → bitmap-texture-and-ddstool.md, punch list
 2026-12-24 | update | GNOME 51 with NVIDIA: black windows on X11, activation of older windows → gui-framework.md; cache folder race at start-up → wed-network-and-filecache.md, punch list
+2026-12-24 | fix | Qt on X11 with NVIDIA: black windows, because Qt gives EGL a 32-bit window id; corrected with `--wrap=eglGetProcAddress` → gui-framework.md
