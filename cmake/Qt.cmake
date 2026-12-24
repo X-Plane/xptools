@@ -58,6 +58,8 @@ function(xpt_use_qt target)
 		target_compile_options(${target} PRIVATE -fPIC)		# Qt's headers insist on it, -fPIE is not enough
 		# Conan's xorg package names every X11 library there is; need only those really used.
 		target_link_options(${target} PRIVATE -Wl,--as-needed)
+		# So that src/UI/XQtPlugins.qt.cpp can correct a mistake of Qt on X11
+		target_link_options(${target} PRIVATE -Wl,--wrap=eglGetProcAddress)
 	elseif(MSVC)
 		# Windows shuts DLLs down in reverse load order. Imported by a static Qt, UIAutomationCore loads before OLEAUT32 and
 		# then still uses it when it is gone. That ends the process at once, before the C library writes what stdout and

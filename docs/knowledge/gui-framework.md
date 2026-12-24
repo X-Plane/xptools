@@ -387,8 +387,10 @@ WED's import/export dialogs are written as callbacks, not as linear "wait for an
   current, and Mesa has taken the buffer by then. Where Qt draws the title bar (GNOME, weston), a new window's first frame has no room for it. So
   `XWinQtGL` draws a second one after each show; `test/qt/title_bar.py` checks it. GNOME 42 (Ubuntu 22.04) also cuts the window to
   that first frame, so a document window that opens maximised is too small there. That is not solved.
-- **On X11 with NVIDIA's driver the windows are black** (driver 620.73.04, Xwayland), although WED's own picture is right. Not solved, cause
-  unknown: `docs/superpowers/poc-qt/reports/task-18-gnome-nvidia.md`. The tests don't notice, as they read WED's picture and not the screen.
+- **Qt gives EGL a wrong window id on X11, and we correct it.** Qt 6.12.1 passes a pointer to its 32-bit id where `EGL_EXT_platform_x11` wants a
+  64-bit `Window`. Mesa ignores the upper half; NVIDIA's driver refuses the window, Qt doesn't check, and all windows are black. So
+  `cmake/Qt.cmake` wraps `eglGetProcAddress` (`--wrap`), and `XQtPlugins.qt.cpp` hands out a corrected `eglCreatePlatformWindowSurfaceEXT`. It
+  can go once Qt fixes it. The tests don't notice black windows, as they read WED's picture and not the screen.
 - **GNOME refuses to bring an older window to the front** without a fresh click (Wayland). New windows do get the keyboard.
 - On the Mac an exception in `GLDraw` ends the program: it can't pass through Qt or AppKit.
 - **On Wayland a held key may arrive as press and release at once** if the window accepts text input (`WA_InputMethodEnabled`, set by

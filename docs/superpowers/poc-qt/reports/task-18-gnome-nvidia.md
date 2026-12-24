@@ -1,6 +1,7 @@
 # Task 18: a real GNOME desktop with NVIDIA (2026-12-24)
 
-At 2acc3a9c3, Release, built on the machine itself. No code was changed.
+At 2acc3a9c3, Release, built on the machine itself. No code was changed for this round. Point 1 was fixed afterwards, see
+"The fix for black windows" at the end.
 
 | | |
 |---|---|
@@ -11,13 +12,12 @@ At 2acc3a9c3, Release, built on the machine itself. No code was changed.
 
 ## For whoever fixes things
 
-1. **On X11 with NVIDIA, WED and ObjView show only black.** Start window and documents, menu bar included, in every start that was looked at (10 of WED, 1 of ObjView). WED
+1. **Fixed since: on X11 with NVIDIA, WED and ObjView showed only black.** Start window and documents, menu bar included, in every start that was looked at (10 of WED, 1 of ObjView). WED
    itself draws the right picture (`capture_screenshot`), and system popups are visible. So `XWinQtTest` and `WEDQtTest` pass and don't notice.
    - XGrinder, which has no OpenGL, is fine. WED with Mesa's software driver over EGL is fine.
    - Small programs without Qt, one with GLX and one with EGL, show their picture on NVIDIA. So it takes Qt, EGL, NVIDIA and X11 together.
    - `QT_XCB_GL_INTEGRATION=xcb_glx`, `QT_WIDGETS_RHI=0` and `__GL_SYNC_TO_VBLANK=0` didn't help. Qt's log says that `xcb_egl` is used.
-   - Cause unknown. Not tried: a real X server, another driver. All pictures were taken after the screen had been off once (see below), so
-     it isn't known whether it was black before that.
+   - Cause: a mistake in Qt, see the end. Not tried: a real X server, another driver.
    - On Wayland, which Qt chooses by itself here, everything is drawn.
 2. **The close box does nothing visible while a popup or menu is open** (Wayland, 3 of 3 each). The popup stays open. After Escape, WED asks whether to
    save. Clicks on the title bar, the map or GNOME's top bar close the popup. Nothing is lost.
@@ -81,3 +81,22 @@ keyboard, but refuses this without a fresh click. No place was found where WED n
 - Of the 22, 21 fail every time (3 runs). `clipboardBetweenPrograms(copy here, paste there)` failed in 1 of 3.
 - `lostReleaseEndsGesture(window deactivated)` is one of the 21. Its cause wasn't looked at.
 - Phases 1 and 3 aborted in their first run on Wayland (point 4 above) and passed after that.
+
+## The fix for black windows
+
+**Cause:** Qt 6.12.1 gives EGL a pointer to a 32-bit window id where a 64-bit one belongs. NVIDIA's driver answers `EGL_BAD_NATIVE_WINDOW`, and Qt
+doesn't check. In a bare `QOpenGLWidget`, clearing only the upper half gives a picture (4 of 4; without it black, 3 of 3). The native WED at
+`qt-last-dual-toolkit` drew normally there, so this was a regression of the port. The fix is entry 24 in `decisions.md`.
+
+Results at 23aa302cd plus the fix, passed/failed/skipped:
+
+| | Ubuntu, NVIDIA, X11 (Xwayland) | Ubuntu, NVIDIA, Wayland | Fedora 45, KWin without a screen, X11 (Xwayland) | the same, Wayland |
+|---|---|---|---|---|
+| `XWinQtTest` | 489/0/7 | 457/22/17, the same failures as without the fix | 490/0/6 | 480/0/16 |
+| `WEDQtTest` | 56/0/1 | 51/2/4, the same failures as without the fix | 56/0/1 | 53/0/4 |
+| `test_phase1-3.py` | 15, 12 and 10 passed | no result with the fix | 15, 12 and 10 passed | not run |
+
+- **Pictures looked at, all drawn:** on NVIDIA with X11 WED's start window and ObjView; with Mesa's software driver the start window, X11 and
+  Wayland; on Fedora (Radeon, Mesa 26.3.2) the start window and a document, read from the X server.
+- **Not looked at:** a document window on NVIDIA with X11, menus and popups there, `test_parity.py` with the fix.
+- **Unverified:** a real X server, other NVIDIA drivers, Ubuntu 22.04.
