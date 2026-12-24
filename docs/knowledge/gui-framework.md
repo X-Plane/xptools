@@ -391,6 +391,8 @@ WED's import/export dialogs are written as callbacks, not as linear "wait for an
   64-bit `Window`. Mesa ignores the upper half; NVIDIA's driver refuses the window, Qt doesn't check, and all windows are black. So
   `cmake/Qt.cmake` wraps `eglGetProcAddress` (`--wrap`), and `XQtPlugins.qt.cpp` hands out a corrected `eglCreatePlatformWindowSurfaceEXT`. It
   can go once Qt fixes it. The tests don't notice black windows, as they read WED's picture and not the screen.
+- **On X11 every click arrives twice if no mouse was connected when WED started** (Qt 6.12.1, Xwayland). Not solved: point 6 in
+  `docs/superpowers/poc-qt/reports/task-18-gnome-nvidia.md`.
 - **GNOME refuses to bring an older window to the front** without a fresh click (Wayland). New windows do get the keyboard.
 - On the Mac an exception in `GLDraw` ends the program: it can't pass through Qt or AppKit.
 - **On Wayland a held key may arrive as press and release at once** if the window accepts text input (`WA_InputMethodEnabled`, set by

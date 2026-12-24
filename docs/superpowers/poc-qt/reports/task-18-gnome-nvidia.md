@@ -25,6 +25,12 @@ At 2acc3a9c3, Release, built on the machine itself. No code was changed for this
    pixels: the popup closes and nothing changes; 11, 14 and 20: picked, 3 of 3 each. Not compared with X11, KDE or native.
 4. **Several WEDs started at the same moment can abort**, old shared code: see `docs/bug-punch-list.md`.
 5. **Title bar and menus are light in dark mode**, and a double-click on the title bar does nothing. Both come from Qt's own title bar and from Qt without D-Bus.
+6. **On X11, every click counts twice if no mouse was connected when WED started** (eb6cee37d, Xwayland). A menu opens and closes again at once, so WED
+   seems to ignore clicks. Seen in 2 of 2 starts with Qt's log on: two presses with the same time for each click. Start WED again and it's gone.
+   - Qt logs the new mouse as "unregistered device". Likely cause: Qt never registers it, so it takes the events of the mouse and those of X11's
+     "Virtual core pointer" for two clicks. Not proven.
+   - Not affected: a mouse that was there at the start, also after unplugging it and plugging it in again; Wayland; the native WED (1 try each).
+   - Not tried: a second mouse next to a first one, a real X server.
 
 ## Popups and menus (Wayland, real clicks)
 
@@ -98,5 +104,9 @@ Results at 23aa302cd plus the fix, passed/failed/skipped:
 
 - **Pictures looked at, all drawn:** on NVIDIA with X11 WED's start window and ObjView; with Mesa's software driver the start window, X11 and
   Wayland; on Fedora (Radeon, Mesa 26.3.2) the start window and a document, read from the X server.
-- **Not looked at:** a document window on NVIDIA with X11, menus and popups there, `test_parity.py` with the fix.
+- **Last check at eb6cee37d, NVIDIA with X11, pictures of the real screen, all drawn:** a document with an airport; the same window made smaller with
+  the mouse, and maximised and back by double-clicks on its title bar; two documents side by side; the 3D preview; the File menu and the library
+  filter popup; the Preferences window and the question whether to save; ObjView with an object; the start window after closing all documents; a
+  document opened again. `XWinQtTest`: 490/0/6. The seventh skip above was only `XWINQT_EXPECT_PLATFORM`, which wasn't set.
+- **Not run with the fix:** `test_parity.py` on NVIDIA.
 - **Unverified:** a real X server, other NVIDIA drivers, Ubuntu 22.04.

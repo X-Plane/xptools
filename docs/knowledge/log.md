@@ -99,3 +99,4 @@
 2026-12-24 | update | WriteBitmapToDDS_MT overflows its buffer for images with a side of 8 pixels or less → bitmap-texture-and-ddstool.md, punch list
 2026-12-24 | update | GNOME 51 with NVIDIA: black windows on X11, activation of older windows → gui-framework.md; cache folder race at start-up → wed-network-and-filecache.md, punch list
 2026-12-24 | fix | Qt on X11 with NVIDIA: black windows, because Qt gives EGL a 32-bit window id; corrected with `--wrap=eglGetProcAddress` → gui-framework.md
+2026-12-24 | update | X11: double clicks when the first mouse appears after the start → gui-framework.md
