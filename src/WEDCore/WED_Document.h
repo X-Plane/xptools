@@ -116,7 +116,7 @@ public:
 	bool				TryClose(void);
 
 	//Saves the file, returns true if successful, false if not.
-	void				Save(void);
+	bool				Save(void);
 	void				Revert(void);
 	bool				IsDirty(void);
 	void				SetDirty();

@@ -197,12 +197,13 @@ WED_NWLinkAdapter *	WED_Document::GetNWLink(void)
 
 #include <chrono>
 
-void	WED_Document::Save(void)
+bool	WED_Document::Save(void)
 {
 	BroadcastMessage(msg_DocWillSave, reinterpret_cast<uintptr_t>(static_cast<IDocPrefs *>(this)));
 
 	enum {none,nobackup,both};
 	int stage = none;
+	bool has_backup = false;
 
 	//Create the strings path.
 	//earth.wed.xml,
@@ -259,7 +260,7 @@ void	WED_Document::Save(void)
 		break;
 	}
 #else
-	rename(xml.c_str(), bakXML.c_str());
+	has_backup = rename(xml.c_str(), bakXML.c_str()) == 0;
 #endif
 	auto t1 = std::chrono::high_resolution_clock::now();
 	chrono::duration<double> elapsed = t1 - t0;
@@ -273,18 +274,17 @@ void	WED_Document::Save(void)
 
 	if(xml_file == NULL)
 	{
+		if(has_backup)
+			rename(bakXML.c_str(), xml.c_str());
+		SetDirty();
 		string msg = "Can not open '" + xml + "' for writing.";
 		DoUserAlert(msg.c_str());
-		return;
+		return false;
 	}
+
+	WriteXML(xml_file);
 
 	int ferrorErr = ferror(xml_file);
-		//If everything else has worked
-	if(ferrorErr == 0)
-	{
-		WriteXML(xml_file);
-	}
-
 	int fcloseErr = fclose(xml_file);
 
 	t1 = std::chrono::high_resolution_clock::now();
@@ -321,8 +321,10 @@ void	WED_Document::Save(void)
 				break;
 		}
 #else
-		rename(bakXML.c_str(), xml.c_str());
+		if(has_backup)
+			rename(bakXML.c_str(), xml.c_str());
 #endif
+		SetDirty();
 		msg += "'.";
 		DoUserAlert(msg.c_str());
 	}
@@ -343,6 +345,8 @@ void	WED_Document::Save(void)
 	t1 = std::chrono::high_resolution_clock::now();
 	elapsed = t1 - t0;
 	LOG_MSG("delete aft save %.3lf s\n", elapsed.count());
+
+	return ferrorErr == 0 && fcloseErr == 0;
 }
 
 void	WED_Document::Revert(void)
@@ -472,7 +476,7 @@ bool	WED_Document::TryClose(void)
 		string msg = string("Save changes to scenery package ") + mPackage + string(" before closing?");
 
 		switch(DoSaveDiscardDialog("Save changes before closing...",msg.c_str())) {
-		case close_Save:	Save();	break;
+		case close_Save:	if (!Save()) return false;	break;
 		case close_Discard:			break;
 		case close_Cancel:	return false;
 		}
