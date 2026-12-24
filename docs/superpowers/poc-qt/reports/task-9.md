@@ -190,15 +190,14 @@ Looked into later on 2026-12-24, on the same Mac.
 | `quitInsideUpdateNow` | The test. Cocoa reports `aboutToBlock` for every wait of its run loop, also one that ends after 1 to 3 ms because the wake-up is already on its way. The whole quit took 1 to 15 ms, most of it deleting the window. With the wake-up taken out of `UpdateNow`, "window stays" hung until the watchdog came (4 of 4) | On the Mac only the limit of 1 s counts. WED on Qt ends 44 to 139 ms after Quit, native 18 to 78 ms |
 | `dialogWhileQuittingIsLogged` | The program: `RunDialog` logged only `text`, and on the Mac the question is the `informativeText` | Both are logged |
 | `throwInDraw` | macOS: no exception gets out of a draw callback, see below | Skipped on the Mac |
-| `gestureLeavesNothingBehind`, `commaDecimalLocale` | The test: a click on a table cell waits in `XWin::TrackDragClick` (`XWin.qt.cpp:450`). The release comes through `QTest::mouseRelease`, whose `processEvents()` takes the wake-up of that loop, as in the popup tests | In the patch: `Later` wakes the loops |
-| `savedSizeStays` | The test: it stores no position. The default one of a zoomed window has its bottom edge at the screen bottom, which `SetBoundsSafe` rejects, so the window stays zoomed. Native does the same | In the patch: a position that fits, and a size that fits at scale 2 |
-| `refusedArrowKeepsTheSelection` (new) | Probably the test: it doesn't wait until the window is `ready`. Failed in 2 of 2 full runs, never alone, and in none of 4 full runs with the wait | In the patch |
+| `gestureLeavesNothingBehind`, `commaDecimalLocale`, later also `refusedArrowsInWED` and `closeDuringPopup` | The test: a click on a table cell waits in `XWin::TrackDragClick` (`XWin.qt.cpp:450`). The release comes through `QTest::mouseRelease`, whose `processEvents()` takes the wake-up of that loop, as in the popup tests | The timers of the tests wake the loops |
+| `savedSizeStays` | The test: it stores no position. The default one of a zoomed window has its bottom edge at the screen bottom, which `SetBoundsSafe` rejects, so the window stays zoomed. Native does the same | A position that fits, and a size that fits at scale 2. The test now also checks that opening and closing changes nothing in the file |
+| `refusedArrowKeepsTheSelection` (new) | Probably the test: it doesn't wait until the window is `ready`. Failed in all 5 full runs without the wait, never alone, and in none of 9 full runs with it | It waits |
 
-- **`wedqttest-mac.patch`**, next to this report, is for `test/qt/WEDQtTest.cpp`, which was not changed here. Apply it with `git apply`. With it
-  the whole of `WEDQtTest` passes on the Mac at scale 1 and 2: `WEDTests` 17 passed, 1 skipped, `RunningWEDTests` 19 passed, 2 skipped.
-- **It also has two new tests**, which can't be in `test_menus.cpp`, as `XWinQtTest` has no `GUI_Window`. `appCommandsReachTheApplication` fails
-  without 9c1a44b16 (`MenuQuery` false for 1000, active and hidden), `previewTakesItsOwnCommands` without 3a41c3b1b (no command taken instead of
-  three) and also when the preview forwards every command.
+- **All of `WEDQtTest` passes on the Mac**, at scale 1 and 2: `WEDTests` 17 passed, 5 skipped, `RunningWEDTests` 19 passed, 2 skipped.
+- **Two new tests** in `WEDQtTest.cpp`, as `XWinQtTest` has no `GUI_Window`. `appCommandsReachTheApplication` fails without 9c1a44b16
+  (`MenuQuery` false for 1000, active and hidden), `previewTakesItsOwnCommands` without 3a41c3b1b (no command taken instead of three) and also
+  when the preview forwards every command.
 - **An assert or exception in `GLDraw`**, tried in WED with a temporary change: native and Qt both end with SIGABRT, for a failed `Assert` and for
   a `throw`, also with `DEV=1`. Before that Qt shows WED's message about the bug. Native doesn't: AppKit refuses the alert while it draws
   (`runModal` returns -1001 after 5 ms), so the message is only in the log. `DebugAssert` does nothing with `DEV=0` and the same as `Assert` with `DEV=1`.
