@@ -726,14 +726,23 @@ void	GUI_Window::UpdateMenuBars(void)
 		w->UpdateMenuBar();
 }
 
+// On the Mac all windows share the items for these, so they can come from a window that is hidden or that isn't active.
+static bool	IsAppCommand(int cmd)
+{
+	return cmd == gui_About || cmd == gui_Prefs || cmd == gui_Quit;
+}
+
 bool	GUI_Window::MenuQuery(int cmd, string& ioName, int& ioCheck)
 {
+	if (cmd == gui_Quit && XWin::IsBusy()) return false;		// what is on the stack may need the documents
+	if (IsAppCommand(cmd)) return gApplication->DispatchCanHandleCommand(cmd, ioName, ioCheck);
 	return DispatchCanHandleCommand(cmd, ioName, ioCheck);
 }
 
 void	GUI_Window::MenuPicked(int cmd)
 {
-	DispatchHandleCommand(cmd);
+	if (IsAppCommand(cmd))	gApplication->DispatchHandleCommand(cmd);
+	else					DispatchHandleCommand(cmd);
 }
 
 #endif
