@@ -485,8 +485,15 @@ private Q_SLOTS:
 			}
 			QTest::qWait(1100);
 		}
-		// As if the user did it. Again if it got lost: the focus may just be coming back from the panel, see above.
-		QTRY_VERIFY((w.Resize(850, 520), QTest::qWait(200), w.Stored() == "850x520 new"));
+		// As if the user did it. Once more only for that known bug: on Wayland, the new size was there and the old one came back.
+		for (int tries = 0; tries < 5; ++tries)
+		{
+			w.Resize(850, 520);
+			QCOMPARE(w.Stored(), QString("850x520 new"));
+			QTest::qWait(200);
+			if (w.HasKnownPosition() || w.Stored() != "800x500 as stored") break;
+		}
+		QCOMPARE(w.Stored(), QString("850x520 new"));
 	}
 
 	void captureOfSmallerFramebuffer()		// Qt can round to one pixel less than GUI_ToDevice

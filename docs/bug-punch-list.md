@@ -543,6 +543,14 @@ See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#two-we
 starts on `pack_Library`.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md).
 
+### Library list: the Left key opens a closed folder
+`WED_LibraryListAdapter::SelectDisclose` (`src/WEDLibrary/WED_LibraryListAdapter.cpp:248`) ignores `open_it` and always sets `isOpen = 1`.
+The Left key calls it with 0 (`GUI_TextTable::HandleKeyPress`, and `GUI_TableView::Arrow` in the Qt table), so with a folder selected it opens
+the folder, or leaves it open, and never closes it. A click on the triangle does close it (`ToggleDisclose`), but not with Alt or Ctrl in
+`GUI_TextTable`, which also goes through `SelectDisclose`. From source, 2026-12-24; not reproduced. All platforms.
+Fix: `c.isOpen = open_it`. Priority not set; filed low.
+See [wed-ui-panes.md](knowledge/wed-ui-panes.md).
+
 ### XGrinder: long converter output overflows the message buffer
 `XGrinder_ShowMessage` (`src/UI/XGrinderApp.cpp:144`, `vsprintf` at `:149`) writes into `gCurMessage`, 1024 bytes
 (`:42`), without a limit. `spool_job` (`src/XPTools/XGrinderShell.cpp:348`) passes it all the output of a converter that
@@ -609,10 +617,17 @@ sends it a message with its present size. If the program changes the size after 
 older size from the message, and the window stays at it. `XWin::Resize`, the growth of a window that gets its first menu bar
 (`XWin::SetMenuBarModel`), and a plain `QWidget::resize` are all hit; X11 isn't.
 - To reproduce: open window A, then B, don't handle events for 300 ms, resize A, handle events. A goes back to its old size every time.
-- By reading, WED does this to a visible window in one place only: `File > Revert` with the 3D preview open. The preview goes to its stored
-  size (`WED_MapPreviewWindow::FromPrefs`) just after the question has closed. If that gets lost, the next save stores the size it has.
-  Not seen in WED itself. A document window sets its size while it opens, when it is hidden for a moment and gets a new surface.
-- Fix direction: in `src/UI`, set the size again if a resize event brings the old one right after `Resize`.
+- Where it could happen in WED, from source, not seen there:
+  - `File > Revert To Saved` with the 3D preview open. `WED_MapPreviewWindow::FromPrefs` gives the visible preview its stored size, and if
+    the preview was open when the document was saved, calls `Show()` right after, which asks for the focus. If the size gets lost, the next
+    save stores the wrong one. Whether the timing can be right for that isn't known: `Resize` and then `Show()` on a window without the
+    focus kept the new size 10 of 10 times on an idle machine.
+  - Docking a floating panel in a window that is too narrow for it (no window of WED has panels yet). `QLayout::activate` raises the minimum
+    size of the window, and `QWidget::setMinimumSize` then makes it larger, about when the focus comes back from the panel.
+  - Not a document window with a stored size: it gets that while it opens, when it is hidden for a moment and gets a new surface.
+- Fix direction: in `src/UI`, for every size that the program sets, so also for the menu bar and the growth by Qt's layout, not only in
+  `Resize`. Set it again, once, if the size from just before comes back right after. Not if the compositor means it: a window that became
+  maximised, full screen or tiled must keep the size it was given. Qt's window states don't tell about tiled.
 
 ### Debug builds on Windows stop on `&*buf.begin()` with an empty vector
 The debug runtime reports "can't dereference value-initialized vector iterator". Observed 2026-12-24 with
