@@ -15,10 +15,15 @@
 #include <QWindow>
 #include <optional>
 #include <stdlib.h>
-
 #if APL
+#include <CoreFoundation/CoreFoundation.h>
+
 void	SetOpenPanelMessage(const char * inPrompt);		// PlatformUtils.mac.mm
+
+decltype(&CFUserNotificationDisplayAlert)	gDisplayAlert = CFUserNotificationDisplayAlert;		// tests replace it
 #endif
+
+static int	sOpen = 0;				// number of dialogs
 
 // No dialog is possible before XQt_Init, after XQt_Shutdown, or on another thread, where an assert may fail.
 static bool	CanShow(void)
@@ -26,13 +31,27 @@ static bool	CanShow(void)
 	return qApp && QThread::currentThread() == qApp->thread();
 }
 
+static void	AfterDialog(void)
+{
+	if (sOpen == 0) XWinQtImpl::LoseAnyGrab();		// can end in an XWinQtBusy too
+	XQtKeyTracker::Get().Clear();		// a native panel keeps the releases. Auto-repeat brings back a key that is still held.
+	// Windows may have been drawn meanwhile. If GLDraw showed the dialog, the rest of its frame needs its own context.
+	if (XWinQtBusy::drawing)	XWinQtBusy::drawing->makeCurrent();
+	else						XQt_MakeSharedCurrent();
+}
+
 static int	RunDialog(QDialog& dialog)
 {
-	if (XQt_IsQuitting())
+	const char * no_dialog = XQt_IsQuitting() ? "quitting" : nullptr;
+#if APL
+	// If AppKit asked for the frame, its modal loops return at once. A native dialog is then lost, and Qt's own never ends.
+	if (!no_dialog && XWinQtBusy::drawing) no_dialog = "drawing";
+#endif
+	if (no_dialog)
 	{
 		QMessageBox * box = qobject_cast<QMessageBox *>(&dialog);
 		QString text = box ? (box->text() + ' ' + box->informativeText()).trimmed() : dialog.windowTitle();
-		LOG_MSG("W/Dialog can't be shown while quitting, and counts as cancelled: %s\n", qUtf8Printable(text));
+		LOG_MSG("W/Dialog can't be shown while %s, and counts as cancelled: %s\n", no_dialog, qUtf8Printable(text));
 		return QDialog::Rejected;
 	}
 
@@ -43,7 +62,6 @@ static int	RunDialog(QDialog& dialog)
 		dialog.windowHandle()->setTransientParent(parent->windowHandle());
 	}
 
-	static int sOpen = 0;
 	int result = 0;
 	{
 		// Only for the outermost: a timer can show an alert while a native dialog is open, and on the Mac the end of an
@@ -56,13 +74,24 @@ static int	RunDialog(QDialog& dialog)
 		} open;
 		result = dialog.exec();
 	}
-	if (sOpen == 0) XWinQtImpl::LoseAnyGrab();		// can end in an XWinQtBusy too
-	XQtKeyTracker::Get().Clear();		// a native panel keeps the releases. Auto-repeat brings back a key that is still held.
-	// Windows may have been drawn meanwhile. If GLDraw showed the dialog, the rest of its frame needs its own context.
-	if (XWinQtBusy::drawing)	XWinQtBusy::drawing->makeCurrent();
-	else						XQt_MakeSharedCurrent();
+	AfterDialog();
 	return result;
 }
+
+#if APL
+// For GLDraw, where RunDialog can show nothing. The window belongs to another process, so this needs no event loop of ours. It must
+// block, as a failed assert ends WED after its alert.
+static void	ShowSystemAlert(const char * inMsg)
+{
+	CFStringRef text = QString::fromUtf8(inMsg).toCFString();
+	CFOptionFlags response = 0;
+	SInt32 error = gDisplayAlert(0, kCFUserNotificationCautionAlertLevel, nullptr, nullptr, nullptr, CFSTR("Alert"), text, CFSTR("OK"),
+		nullptr, nullptr, &response);
+	CFRelease(text);
+	if (error) LOG_MSG("W/The alert can't be shown: error %d\n", (int) error);
+	AfterDialog();
+}
+#endif
 
 static void	SetUpBox(QMessageBox& box, QMessageBox::Icon icon, const char * title, const char * text)
 {
@@ -163,6 +192,13 @@ void	DoUserAlert(const char * inMsg)
 		fprintf(stderr, "%s\n", inMsg);
 		return;
 	}
+#if APL
+	if (XWinQtBusy::drawing && !XQt_IsQuitting())
+	{
+		ShowSystemAlert(inMsg);
+		return;
+	}
+#endif
 	QMessageBox box;
 	SetUpBox(box, QMessageBox::Warning, "Alert", inMsg);
 	box.addButton(QMessageBox::Ok);
