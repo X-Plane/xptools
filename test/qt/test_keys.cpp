@@ -5,6 +5,8 @@
 #include "GUI_Defs.h"
 #include <QtTest>
 #include <QAction>
+#include <QApplication>
+#include <QDebug>
 #include <QKeyEvent>
 #include <QMainWindow>
 #include <QMenu>
@@ -257,7 +259,16 @@ private Q_SLOTS:
 		w->setFocus();
 
 		QTest::keyPress(win.windowHandle(), Qt::Key_Up, CTRL);
-		QCOMPARE(fired, 1);
+		if (fired != 1)
+		{
+			QString state;
+			QDebug(&state) << "fired" << fired << "window" << &win << "active window" << QApplication::activeWindow()
+				<< "focus window" << QGuiApplication::focusWindow() << "focus widget" << QApplication::focusWidget()
+				<< "application state" << QGuiApplication::applicationState() << "action enabled" << action.isEnabled()
+				<< "modal" << QApplication::activeModalWidget() << "popup" << QApplication::activePopupWidget()
+				<< "keys" << Describe(w->keys);
+			QFAIL(qPrintable(state));
+		}
 		QVERIFY(down_when_fired);			// WED_MapPreviewPane::HandleCommand asks right then
 		QVERIFY2(w->keys.empty(), qPrintable(Describe(w->keys)));	// no KeyPress for Up, only for Control
 		QVERIFY(IsDown(GUI_VK_UP));
