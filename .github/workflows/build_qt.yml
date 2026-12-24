@@ -195,6 +195,20 @@ jobs:
             fi
           done < <(printf '%s\n' "$BUILD_DIR"/{QtProbe,DDSTool,DSFTool,XWinQtTest,{ObjView,XGrinder,WED}.app/Contents/MacOS/*}; find .conan-home/p \( -name '*.a' -o -name '*.dylib' \))
           exit $bad
+      - name: Check the oldest macOS that the apps state
+        if: matrix.toolkit == 'qt' && runner.os == 'macOS'
+        run: |
+          bad=0
+          for app in WED ObjView XGrinder; do
+            contents="$BUILD_DIR/$app.app/Contents"
+            states=$(plutil -extract LSMinimumSystemVersion raw "$contents/Info.plist" 2>/dev/null) || states=missing
+            needs=$(otool -l "$contents/MacOS/$app" | awk '$1 == "minos" { print $2 }')
+            echo "$app.app: LSMinimumSystemVersion $states, minos $needs"
+            if [[ -z "$needs" || "$states" != "$needs" ]]; then
+              echo "::error::$app.app: LSMinimumSystemVersion is $states, but the program needs $needs"; bad=1
+            fi
+          done
+          exit $bad
       # Zipped with ditto, because upload-artifact drops symlinks and execute permissions
       - name: Pack ObjView and XGrinder for macOS
         id: mac_pack
