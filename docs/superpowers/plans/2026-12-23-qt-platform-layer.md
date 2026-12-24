@@ -590,6 +590,7 @@ void closingLastWindowQuitsTool(); // Closed() true: window hidden, XQt_Run retu
 - [ ] **Step 2: Work through the spec's manual checklist** on Wayland and X11, in a `DEV=1` build with no asserts. Read `QGuiApplication::platformName()` from the log each time.
 - [ ] **Step 3: Test the environments you can reach**: GNOME and KDE, NVIDIA and Mesa, scale 1 and 1.5. Mark the others unverified.
 - [ ] **Step 4: Check a clean system.** Start the CI build in fresh Ubuntu 22.04 and Fedora containers. Write down every system package it needs, add the list to `Building.md` and the README, and confirm a missing one gives a readable error.
+  - Status 2026-12-24: done with a local build; **the CI build itself has not been started yet**. See `reports/task-14-clean-systems.md`.
 - [ ] **Step 5: Compare screenshots** of the start window, document window, library preview, 3D preview, texture editor and Gateway dialogs with the native build. Explain every visible difference.
 - [ ] **Step 6: Repeat the panning measurement** from Task 2. Same limit. Fix failures, each with a test first. Commit.
 

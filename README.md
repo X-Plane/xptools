@@ -11,6 +11,7 @@ Contents
 
 - [Licensing and Copyright](#licensing-and-copyright)
 - [Building the Applications](#building-the-applications)
+- [Running on Linux](#running-on-linux)
 - [Contributing Using Git & GitHub](#contributing-using-git--github)
 - [Top Level File Structure](#top-level-file-structure)
 - [Documentation](#documentation)
@@ -38,6 +39,16 @@ See [Building.md](Building.md) for setup, build instructions, and dev environmen
 We do our best to keep `master` building all projects and in general be release-ready,
 but to get a stable release, use a tag associated with some kind of beta or release milestone.
 
+
+Running on Linux
+-------------------------------------------------------------------------------
+
+The Qt versions of WED, ObjView and XGrinder run on Wayland and X11, and need a few system libraries. Ubuntu's desktop lacks some:
+
+- Ubuntu 22.04: `sudo apt install libxcb-cursor0`
+- Ubuntu 26.04: `sudo apt install libglu1-mesa libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-xkb1`
+
+Kubuntu and Fedora 45 have them all. See [Building.md](Building.md#running-the-qt-programs) for systems without a desktop.
 
 Contributing Using Git & GitHub
 -------------------------------------------------------------------------------
