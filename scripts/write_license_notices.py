@@ -33,7 +33,8 @@ VENDORED_TEXTS = {
     "SGI trackball": [("src/Utils/trackball.c", 1, 36)],
     "minizip": [("src/Utils/zip.h", 1, 37), ("src/Utils/unzip.h", 1, 35)],
 }
-WITHOUT_TEXT = {"b64.c"}
+WITHOUT_TEXT = {"b64.c": "src/Network/b64.c"}
+WITHOUT_TERMS = {"NVIDIA matrix routines"}
 
 # Licences of things in a package that are only used to build it
 NOT_LINKED = {"openssl": "external/"}
@@ -128,10 +129,23 @@ def qt_entries(package, parts, source):
                     body=join([copyright.encode()] + [read_text(source / p) for p in paths]))
 
 
+def entry_without_text(title, files, sources):
+    body = "These are linked into the programs, but no licence text was found:\n" + "".join(f"  {f}\n" for f in files)
+    return Entry(title=title, license="none was found", sources=sources, body=body.encode())
+
+
+def runtime_entry(linker, files):
+    title = "Apple compiler runtime" if linker == "Apple ld" else "GCC and glibc start-up files"
+    return entry_without_text(title, sorted({Path(f).name for f in files}), "nothing; the names are from the link maps")
+
+
 def vendored_entry(title):
+    if title in WITHOUT_TEXT:
+        return entry_without_text(title, [WITHOUT_TEXT[title]], f"nothing; the file is {WITHOUT_TEXT[title]} in this repository")
     texts = VENDORED_TEXTS[title]
     names = [f + (f" lines {a}-{b}" if a else "") for f, a, b in texts]
-    return Entry(title=title, license="see the text", sources="this repository, " + ", ".join(names),
+    license = "none; the text has no terms" if title in WITHOUT_TERMS else "see the text"
+    return Entry(title=title, license=license, sources="this repository, " + ", ".join(names),
                  body=join(read_text(REPO / f, a, b) for f, a, b in texts))
 
 
@@ -155,8 +169,7 @@ Windows, when they run. They do not contain them:
 
 def collect(graph, source, maps):
     entries = {}
-    missing = set()
-    static, shared = set(), set()
+    runtime, static, shared = set(), set(), set()
     for link_map in maps:
         report = lll.analyse(lll.parse_map(Path(link_map).read_bytes()), *lll.read_graph(graph))
         if report.problems:
@@ -165,9 +178,7 @@ def collect(graph, source, maps):
         for p in report.packages:
             new += qt_entries(p, report.qt_parts, source) if p.name == "qt" else [package_entry(p)]
         for title in report.vendored:
-            if title in WITHOUT_TEXT:
-                missing.add(title)
-            elif title in VENDORED_TEXTS:
+            if title in WITHOUT_TEXT or title in VENDORED_TEXTS:
                 new.append(vendored_entry(title))
             else:
                 raise NoticeError(f"no licence text is known for {title}")
@@ -175,12 +186,15 @@ def collect(graph, source, maps):
             static |= report.toolchain
             shared |= report.shared
         else:
-            missing |= {Path(name).name for name in report.toolchain}
+            runtime |= report.toolchain
         entries |= {e.title: e for e in new}
     if static:
         entry = microsoft_entry(static, shared)
         entries[entry.title] = entry
-    return entries, missing
+    if runtime:
+        entry = runtime_entry(report.linker, runtime)
+        entries[entry.title] = entry
+    return entries
 
 
 def read_notices(data):
@@ -207,12 +221,24 @@ def merge(old, new, platform):
     return merged
 
 
+QT_NOTICE = """\
+These builds use Qt {0} under the LGPL version 3. Qt's source is at
+https://download.qt.io/archive/qt/{1}/{0}/single/
+The script .github/scripts/fetch_qt_source.sh in WorldEditor's source, https://github.com/X-Plane/xptools, fetches it together
+with the patch and recipe that this Qt is built with. With WorldEditor's source and the lockfile conan/qt.lock in it, the
+programs can be built with a modified Qt. The licences of Qt and of the other third-party software are below.
+"""
+
+
 def to_bytes(entries):
     done = set().union(*(e.platforms for e in entries.values()))
     status = ", ".join(f"{p}: {'yes' if p in done else 'NOT YET'}" for p in PLATFORMS)
+    qt = [e.title.split()[1] for e in entries.values() if re.fullmatch(r"Qt [\d.]+", e.title)]
+    qt_notice = "\n".join(QT_NOTICE.format(v, v.rsplit(".", 1)[0]) for v in qt)
     text = f"""\
 Third-party software in the builds of WorldEditor, ObjView and XGrinder that use the Qt toolkit.
 
+{qt_notice}
 Made by scripts/write_license_notices.py from the linkers' map files. Do not edit.
 Platforms it covers: {status}
 
@@ -232,14 +258,12 @@ def main(args):
         return 2
     platform, graph, source, *maps = args
     try:
-        new, missing = collect(graph, Path(source).resolve(), maps)
+        new = collect(graph, Path(source).resolve(), maps)
         old_data = NOTICES.read_bytes() if NOTICES.is_file() else b""
         data = to_bytes(merge(read_notices(old_data), new, platform))
     except (NoticeError, lll.MapError) as e:
         print(e, file=sys.stderr)
         return 2
-    for name in sorted(missing):
-        print(f"linked, but there is no licence text for it: {name}", file=sys.stderr)
     if check:
         if data != old_data.replace(b"\r\n", b"\n"):
             print(f"{NOTICES.name} is not up to date for {platform}", file=sys.stderr)

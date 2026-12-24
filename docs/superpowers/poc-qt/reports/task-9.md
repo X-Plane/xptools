@@ -204,3 +204,74 @@ the 3D preview active, with a polygon selected and with the Validation Result Li
 - macOS: a refused Command+Up with a real key, and any real mouse or keyboard input.
 - Real German or French keyboards: only characters that need Shift, and dead keys, on this one. No AltGr character was tried.
 - AddressSanitizer: not run.
+
+## Fix round 1 (Linux)
+
+Fedora, KWin 6.8, everything in a headless session, 2026-12-24.
+
+### 1. A refused Ctrl+arrow changed the selection
+
+`XWin::WantsRefusedArrows()`, false by default, decides whether a refused arrow goes to `KeyPressed`. Only `WED_MapPreviewWindow`
+returns true. `XQtMenus.qt.cpp` still reports every refused arrow, and `XWin` drops it. The fault was real. With a `GUI_TextTable`,
+and then in WED itself with "Hangar" selected in the hierarchy (that test was written later, and run without the check):
+
+```
+FAIL!  : WEDTests::refusedArrowKeepsTheSelection()      Actual (cells.row): 3   Expected: 4
+FAIL!  : RunningWEDTests::refusedArrowsInWED()          'GetSelectionCount() == 1 && IsSelected(Find("Hangar"))' returned FALSE
+FAIL!  : XWinMenuTests::refusedArrows(bar, not wanted)  Actual (w.TakeLog()): "key 30"   Expected: ""
+```
+
+If nobody gets the key, `refusedArrowsInWED` fails at `height() > before`: the camera of the real preview no longer rises. All pass
+now. `refusedArrows` also checks that the key arrives once if wanted, that it counts as down while held and as up afterwards, and that
+a plain arrow and Ctrl+Left, which is no shortcut, still arrive.
+
+### 2. The menu tests on Wayland
+
+- **a.** `headless.sh` (not in the repository) starts `fake_pointer`, whose source is `test/qt/fake_pointer.c`. `POINTER=0` turns it off.
+- **b.** Both menu classes check in `initTestCase` for real input, with a maximised window. With `POINTER=0`, once per class:
+  `'CanOpenPopups()' returned FALSE. (no real input device in this session; popups can't open (see fake_pointer.c))`.
+- **c.** Before, without the mouse: `deleteXWinInPopup() '!im' returned FALSE`, then `ToolTests::closingLastWindowQuitsTool() '!late' returned
+  FALSE`. The tests now hold their window in a `unique_ptr`. In the same session without a mouse `ToolTests` then passes.
+- **d.** When a popup has closed, KWin gives no window the focus for a moment, while `QApplication::activeWindow()` is still the old one.
+  Waiting for `activeWindow()` alone still failed in 3 of 25 runs with `key 0`. `MenuWin::WaitActive` asks for `focusWindow()` too: no
+  failure in 30 runs.
+
+**CI needs no change, as far as can be seen:** in run 51476376658 all menu tests passed on Wayland. KWin 5.24 there seems to have a mouse of
+its own. The new check has not run there yet. If it fails: install `libwayland-dev`, start KWin with
+`KWIN_WAYLAND_NO_PERMISSION_CHECKS=1`, compile `fake_pointer.c`, start it in the background with `WAYLAND_DISPLAY=wl-test`, wait for "ready".
+
+### 3. No commands during `StartDrag`
+
+Two new rows in `noCommandsInNestedLoops`: `drag, Escape` and `drag, normal`. Both also check that the shortcut works afterwards. With an
+`XWinQtBusy` instead of the `XWinQtLoop`: `'XWinQtLoop::IsRunning()' returned FALSE`, twice. X11 only; elsewhere a test can't start a drag.
+
+### 4 and 5. Clicks outside a popup, and the menu bar
+
+- `gui-framework.md` is corrected. The basis is the reviewer's run with real pointer events on Wayland and X11.
+- `setNativeMenuBar(false)` outside the Mac. **No failing test:** the bar was not a global one in the reviewer's session either, although a
+  registrar ran there. So this is a precaution.
+
+### Results
+
+Menu classes and `ToolTests` (passed, failed, skipped), with the Mac's fixes to the menus merged:
+
+| | `MenuTests` | `XWinMenuTests` | `ToolTests` |
+|---|---|---|---|
+| Wayland, scale 1 and 1.5 | 34, 0, 0 | 44, 0, 2 | 10, 0, 0 |
+| X11, scale 1 and 1.5 | 34, 0, 0 | 46, 0, 0 | 10, 0, 0 |
+
+The two skipped are the drags. `WEDQtTest` with 0 failed in all four. The whole `XWinQtTest` was run before that merge; other classes failed in places,
+none because of this round:
+
+- **`XWinTests::position` fails on X11** in most runs (height 472 instead of 520), with the code from before this round as well.
+- **`w.Open()`, `closeWaitsForGesture`, `resizeReportsAtOnce` and `clipboardBetweenPrograms` fail now and then on Wayland**, with and without the fake
+  mouse. In six runs of `XWinTests` each, 7 failures without it and 1 with it, on a busy machine.
+- **X11 at 1.5:** in two of five runs of the whole program, windows stopped being activated and everything after that failed, once with the
+  old `headless.sh`. Presumably KWin's Xwayland; not looked into.
+
+### Not verified
+
+- Windows and the Mac: nothing of this round was compiled there.
+- Native WED was not built. Its changed files give the same preprocessed text as before (`WED_MapPreviewWindow.cpp`, which includes both
+  headers), as all changes are inside `#if TOOLKIT_QT` or in `*.qt.*` files.
+- A real keyboard: the arrows were sent with QTest.

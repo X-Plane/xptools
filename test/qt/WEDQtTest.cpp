@@ -17,6 +17,8 @@
 #include "GUI_Window.h"
 #include "WED_CreateToolBase.h"
 #include "WED_Map.h"
+#include "WED_MapPreviewPane.h"
+#include "WED_MapPreviewWindow.h"
 #include "WED_TCE.h"
 #include "WED_ToolUtils.h"
 #include <QMimeData>
@@ -88,7 +90,7 @@ public:
 	}
 };
 
-enum { cmd_Sub = GUI_APP_MENUS };
+enum { cmd_Sub = GUI_APP_MENUS, cmd_Children };
 
 class TestApp : public GUI_Application {
 public:
@@ -200,6 +202,15 @@ public:
 	GUI_DragOperation	DoDropIntoCell(int, int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation) override { return gui_Drag_None; }
 	GUI_DragOperation	DoDropBetweenColumns(int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation) override { return gui_Drag_None; }
 	GUI_DragOperation	DoDropBetweenRows(int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation) override { return gui_Drag_None; }
+};
+
+// Ten rows, of which one is selected
+class RowCells : public TestCells {
+public:
+	int		row = 5;
+	int		SelectGetExtent(int& x1, int& y1, int& x2, int& y2) override { x1 = x2 = 0; y1 = y2 = row; return 1; }
+	int		SelectGetLimits(int& x1, int& y1, int& x2, int& y2) override { x1 = x2 = y1 = 0; y2 = 9; return 1; }
+	void	SelectRange(int, int y1, int, int, int) override { row = y1; }
 };
 
 class WEDTests : public QObject {
@@ -445,6 +456,29 @@ private Q_SLOTS:
 		QCoreApplication::sendEvent(qApp, &quit);
 		QCOMPARE(static_cast<TestApp *>(gApplication)->log, QStringList("can quit?"));
 		QVERIFY(!quit.isAccepted());
+	}
+
+	// The user would go on with another object, and Delete it for example
+	void refusedArrowKeepsTheSelection()
+	{
+		static const GUI_MenuItem_t select_menu[] = {
+			{ "Children",	GUI_KEY_DOWN,	gui_ControlFlag,	0,	cmd_Children },
+			{ NULL,			0,				0,					0,	0 } };
+		gApplication->CreateMenu("Select", select_menu, gApplication->GetMenuBar(), 1);
+		CommandWindow w;
+		QTRY_COMPARE(QApplication::activeWindow(), w.mImpl);
+		RowCells cells;
+		GUI_TextTable table(&w, 10, 0);
+		table.SetProvider(&cells);
+		table.TakeFocus();
+		w.Type(Qt::Key_Down, Qt::NoModifier);
+		QCOMPARE(cells.row, 4);
+		w.Type(Qt::Key_Down);
+		QCOMPARE(cells.row, 4);
+		QVERIFY(!XWin::IsKeyDown(GUI_VK_DOWN));
+		w.Type(Qt::Key_Down, Qt::NoModifier);
+		QCOMPARE(cells.row, 3);
+		QCOMPARE(w.log, QStringList());
 	}
 
 	void doubleClickUsesWallClock_data()
@@ -1070,6 +1104,39 @@ private Q_SLOTS:
 			QCOMPARE(doc.d->GetArchive()->IsDirty(), dirty);
 			EveryShortcut(doc);
 		}
+	}
+
+	// Ctrl+Down is Select Children: dropped in the document's window if refused, but the preview moves with it
+	void refusedArrowsInWED()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Click(doc, FindCell(doc, true, [](const GUI_CellContent& c, const string&) { return c.text_val == "Hangar"; }));
+		ISelection * sel = WED_GetSelect(doc.d);
+		QVERIFY(sel->GetSelectionCount() == 1 && sel->IsSelected(doc.Find("Hangar")));
+		doc.Key(Qt::Key_Down, Qt::ControlModifier);
+		QVERIFY(sel->GetSelectionCount() == 1 && sel->IsSelected(doc.Find("Hangar")));
+		doc.Key(Qt::Key_Down);
+		QVERIFY(!sel->IsSelected(doc.Find("Hangar")));
+
+		doc.w->DispatchHandleCommand(wed_TogglePreviewWindow);
+		WED_MapPreviewWindow * preview = FindWindow_<WED_MapPreviewWindow>();
+		QVERIFY(preview);
+		QTRY_COMPARE(QApplication::activeWindow(), ImplOf(preview));
+		auto height = [&]
+		{
+			preview->MapPreviewPane()->ToPrefs(doc.d);
+			return doc.d->ReadDoublePref("map_preview_window/camera_agl", 0, IDocPrefs::pref_type_doc);
+		};
+		const double before = height();
+		QTest::keyPress(ImplOf(preview)->windowHandle(), Qt::Key_Up, Qt::ControlModifier);
+		QTRY_VERIFY(height() > before);
+		QTest::keyRelease(ImplOf(preview)->windowHandle(), Qt::Key_Up, Qt::ControlModifier);
+		QTest::qWait(1000);									// it slows down first
+		const double after = height();
+		QTest::qWait(200);
+		QCOMPARE(height(), after);
+		preview->Hide();
 	}
 
 	void gestureLeavesNothingBehind()
