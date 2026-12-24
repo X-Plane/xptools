@@ -155,6 +155,8 @@ One entry per open choice: question, options, choice, reason, how to reverse.
 - **On macOS the first click in an inactive window also acts, as Qt does by default** (Stefan). Native WED only activates the window.
 - **A gesture ends when its window or the application becomes inactive**, because the release may never arrive.
   Reverse: `XWinQtImpl::event` and the application state handler.
+- **On macOS a trackpad zooms and scrolls at about half of native's speed**, on purpose: 20 pixels are one step, as for a line of a
+  mouse wheel. A person should still try it on a real trackpad. Reverse: `kPixelsPerNotch` in `XWin.qt.cpp`.
 
 ## 10. Glyph advances come from the logical font size (2026-12-23, Task 8)
 

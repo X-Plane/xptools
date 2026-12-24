@@ -545,6 +545,10 @@ static int	MapButton(const QMouseEvent * e)
 // by 1/256 on Wayland. The nearest real fractions are much further away.
 static QPoint	PixelAt(const QPointF& p) { return QPoint(floor(p.x() + 0.01), floor(p.y() + 0.01)); }
 
+#if APL
+static const int	kPixelsPerNotch = 20;		// Qt's Cocoa plugin counts a line of a mouse wheel as 20 pixels
+#endif
+
 bool	XWinQtImpl::eventFilter(QObject * object, QEvent * e)
 {
 	XWinQtKeep keep(this);
@@ -588,9 +592,15 @@ bool	XWinQtImpl::ContentEvent(QEvent * e)
 			QWheelEvent * w = static_cast<QWheelEvent *>(e);
 			if (XWin::IsBusy() && (state != active || in_drag)) return true;
 			QPoint where = PixelAt(w->position());
-			int delta[2] = { w->angleDelta().y(), w->angleDelta().x() };
+			QPoint angle = w->angleDelta();
+#if APL									// there angleDelta is at most one notch per event, and small for a trackpad
+			if (!w->pixelDelta().isNull())
+				angle = w->pixelDelta() * (QWheelEvent::DefaultDeltasPerStep / kPixelsPerNotch);
+#endif
+			int delta[2] = { angle.y(), angle.x() };
 			for (int axis = 0; axis < 2 && owner; ++axis)
 			{
+				if (w->phase() == Qt::ScrollBegin || wheel[axis] * delta[axis] < 0) wheel[axis] = 0;
 				wheel[axis] += delta[axis];
 				int notches = wheel[axis] / QWheelEvent::DefaultDeltasPerStep;
 				wheel[axis] -= notches * QWheelEvent::DefaultDeltasPerStep;
