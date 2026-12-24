@@ -24,6 +24,23 @@ env:
   GENERATOR: Ninja
 
 jobs:
+  # The exact source of the Qt that the programs contain, for whoever gets the builds from here
+  qt-source:
+    name: Qt source
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+      - name: Fetch the source archive and patches
+        run: .github/scripts/logged.sh "Qt source" .github/scripts/fetch_qt_source.sh qt-source
+      - name: Upload the source
+        uses: actions/upload-artifact@v4
+        with:
+          name: qt-source
+          if-no-files-found: error
+          compression-level: 0
+          path: qt-source/
+
   build:
     name: ${{ matrix.toolkit }} ${{ matrix.os }}
     strategy:
@@ -193,13 +210,16 @@ jobs:
           done
           ditto -c -k --norsrc --noextattr --keepParent dist/XGrinder dist/XGrinder.zip
           ditto -c -k --norsrc --noextattr --keepParent dist/ObjView.app dist/ObjView.zip
+          cp src/WEDResources/LICENSES-ThirdParty.txt dist/
       - name: Upload ObjView and XGrinder for macOS
         if: ${{ !cancelled() && steps.mac_pack.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: qt-macos-tools
           if-no-files-found: error
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/LICENSES-ThirdParty.txt
       - name: Run XWinQtTest on macOS
         if: ${{ !cancelled() && steps.mac_build.outcome == 'success' }}
         timeout-minutes: 10
@@ -218,13 +238,16 @@ jobs:
           codesign --force --sign - dist/WED.app
           codesign --verify --strict --verbose dist/WED.app
           ditto -c -k --norsrc --noextattr --keepParent dist/WED.app dist/WED.zip
+          cp src/WEDResources/LICENSES-ThirdParty.txt dist/
       - name: Upload WED for macOS
         if: ${{ !cancelled() && steps.mac_pack_wed.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: qt-macos-WED
           if-no-files-found: error
-          path: dist/WED.zip
+          path: |
+            dist/WED.zip
+            dist/LICENSES-ThirdParty.txt
       # The runner has no GPU driver, only Microsoft's OpenGL 1.1. Mesa's software driver goes next to the program.
       - name: Run QtProbe on Windows
         if: matrix.toolkit == 'qt' && runner.os == 'Windows'
@@ -392,6 +415,7 @@ jobs:
         run: |
           if [[ "$RUNNER_OS" == Windows ]]; then
             echo "Test builds. They need the Microsoft Visual C++ 2015-2022 Redistributable (x64). Qt is inside the programs."
+            cp src/WEDResources/LICENSES-ThirdParty.txt results/
           else
             echo "Test builds. The download loses the executable bit: run 'chmod +x WED ObjView XGrinder' first. Qt is inside the programs."
           fi > results/README.txt
