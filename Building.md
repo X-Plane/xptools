@@ -43,6 +43,37 @@ You will need the gcc compiler, version 5.4 or newer, which should be installed 
 * FTTK toolkit version 1.3, package libfltk1.3-dev
 * cURL, package libcurl4-openssl-dev
 
+For the Qt port (`WED_TOOLKIT=qt`, see [Generating projects](#generating-projects)) you need a C++ compiler, CMake, Python with
+Conan 2, and:
+
+* Ubuntu 22.04: `sudo apt install ninja-build pkg-config m4 autoconf automake libtool`, which is what CI adds to GitHub's image
+* Fedora: the same tools (`pkgconf-pkg-config` instead of `pkg-config`); not tried on a clean system
+
+Conan checks for the development files of X11, OpenGL and EGL, and stops at the first missing package. To let it install them,
+add these lines to `~/.conan2/global.conf`:
+
+    tools.system.package_manager:mode=install
+    tools.system.package_manager:sudo=True
+
+#### Running the Qt programs
+
+Qt is inside the programs; the other libraries come from the system. Most desktops have nearly all of them:
+
+* Ubuntu 22.04: `sudo apt install libxcb-cursor0`
+* Ubuntu 26.04: `sudo apt install libglu1-mesa libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-xkb1`
+* Kubuntu, and Fedora 45 with GNOME or KDE: nothing to install
+
+On a system without a desktop:
+
+* Ubuntu: `sudo apt install libglu1-mesa libegl1 libgl1-mesa-dri libsm6 libwayland-cursor0 libwayland-egl1 libxcb-cursor0
+  libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xkb1 fontconfig-config fonts-dejavu-core xkb-data`
+* Fedora: `sudo dnf install mesa-libGLU libglvnd-egl libSM libwayland-cursor libwayland-egl xcb-util-cursor xcb-util-keysyms
+  xcb-util-wm fontconfig dejavu-sans-fonts xkeyboard-config`
+
+All are needed on both Wayland and X11. If a library is missing, the program names it in the terminal and stops; started from a
+file manager it shows nothing. `ldd WED | grep "not found"` lists all that are missing. A program built on one system doesn't
+start on one with an older glibc.
+
 ## Getting the Source Code
 
 The source code now lives on [GitHub](https://github.com/X-Plane/xptools)! You can browse the code online, download it, or clone it using all of the standard GitHub techniques. Clone the complete repo like this:

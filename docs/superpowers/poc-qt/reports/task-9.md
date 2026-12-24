@@ -26,8 +26,8 @@ passed 15 times in a row. Native WED Release builds; no file that it compiles wa
   shortcut occurs twice.
 - **Windows:** window messages for 58 keys with 6 combinations of modifiers give the same command as an accelerator table
   made as in `GUI_Application::RebuildMenu`.
-- **Mac, by reading:** the same modifiers, Command for `gui_ControlFlag`. Command+Q is both Quit and Orthogonalize natively and
-  stays so: Qt gives Command+Q to its own Quit item, in the first menu.
+- **Mac, by reading:** the same modifiers, Command for `gui_ControlFlag`. What stood here about Command+Q was wrong, see "Part B on the
+  Mac".
 - **Labels:** a new one counts also when the command is refused, an empty one changes nothing, as on both.
 - **Different:** Ctrl with a digit or `/` on the keypad also works in Qt, not natively on Windows. "Duplicate" keeps its
   `&` from the table; natively Windows takes the title of the submenu.
@@ -123,7 +123,71 @@ popup menu (tried with Tk) does the same.
   same item; shortcuts during a popup and a drag; roles; the menu bar while a dialog is open; the popup's position.
 - **Everywhere:** a shortcut during a drag of Task 10.
 
+## Part B on the Mac
+
+2026-12-24, macOS 27.2 on Apple silicon, Retina screen of 2056x1329 units. Keys and clicks were events given to the program itself,
+not real input.
+
+| Fault | Cause | Fix | Before, after |
+|---|---|---|---|
+| Cmd+Q orthogonalized | Qt gives the key to its Quit item and to ours, and AppKit took ours. Natively AppKit removes it from Orthogonalize | `XQt_SetMenus` reserves it. Cmd+`,`, Cmd+H and Option+Cmd+H are not among WED's 48 shortcuts | `everyWEDShortcutFiresItsOwnCommand`: `Ctrl+Q: pick 2020`, then passes |
+| About, Preferences and Quit did nothing after a package was opened, or in the 3D preview | All windows share these items. They belonged to the preview, whose commands don't reach the application | `GUI_Window` sends the three to `gApplication`. Quit is refused while `XWin::IsBusy()` | In WED: no window opened, then both do. Quit asks about the unsaved document, and is refused with the mouse button down |
+| The same three disabled while the Validation Result List is open | Qt doesn't note the menu bar of an item that has its role from the start (`QCocoaMenu::insertNative`), and takes it for one of a blocked window | The role is set once the action is in its menu | `appMenuWorksInModalWindow`: `isEnabled` false, then passes. In WED Cmd+Q quits from there |
+| The 3D preview refused its own three commands | No `CanHandleCommand`; Qt asks first | Added, with the list of `HandleCommand`. Native asks only the application, so nothing changes there | In WED: the three items disabled and Shift+Cmd+P without effect, then enabled and it closes the preview |
+| Preferences opened over a file panel | The Mac's menus work on during a native panel | `RunDialog` holds an `XWinQtLoop`, so all commands are refused | `noCommandsWhileAlertIsOpen`: `pick 2000`, then passes. In WED Preferences opened, then not |
+| "Emoji & Symbols" and "Start Dictation" piled up in Edit | AppKit adds them again each time Qt sets the menu bar | Both turned off with `registerDefaults:`, so for this process only and not saved | `systemItemsInEditMenuDontPileUp`: 12 items instead of 9, then passes. In WED 68 items after opening two packages and switching, then always 30 |
+| A window whose menus were set again had none | `QMainWindow::setMenuBar` takes the window from the new bar when it drops the old one. WED does this only at the start, so it was never seen there | The old bar goes first | The same test: 0 items instead of 4, then passes |
+
+- **Ctrl+Cmd+Space is lost with "Emoji & Symbols".** The key belonged to that item, natively too. To check by hand, in a text field of
+  WED: the Globe key with E.
+- **Native really refuses Preferences over a file panel:** nothing in the panel takes `menu_picked:` (`targetForAction:` gives nil), and AppKit
+  disables About and Settings. With Qt they look enabled there, but do nothing.
+- **Quit over a file panel is different:** natively it closes the panel, and WED goes on. With Qt it does nothing.
+- **The popup tests hung because of the tests.** QTest calls `processEvents()` after each event without an `XWinQtBusy`, which takes the wake-up of
+  the loop that should end. Every nested loop in the program has one: `XWin.qt.cpp` (`TrackDragClick`, `TrackPopupModel`, `StartDrag`,
+  `UpdateNow`) and `RunDialog`. `InPopup` and `Later` now wake the loops, which also cured `noCommandsInNestedLoops`.
+- **`maximisedWindowKeepsItsSize` at scale 2:** the screen has 1028 units, 996 of them next to the Dock, and the test wanted more than 1000. It
+  now goes by the size of the screen.
+- **Tests that don't get the focus after `cleanExit`:** `raise()` calls `[NSApp activateIgnoringOtherApps:YES]`, `activateWindow()` only
+  `makeKeyWindow` (`qcocoawindow.mm` of 6.12.1). With another program brought to the front when `cleanExit` ended,
+  `trackerSeesRealShortcut` and 16 of the `MenuTests` failed; with `raise()` none did. The result in CI is still open.
+- **`XWinGLTests::throwInDraw` ends the program on this Mac, every time**, also without these changes: `terminating due to uncaught exception
+  of type int`. Qt's Widgets code has no unwind information there (encoding 0 in the program's unwind table), so no exception gets
+  through it. An assert that fails inside `GLDraw` would end WED in the same way (inferred). Left to Task 7. The results below are
+  from a build in which that test is skipped.
+
+**Results**, merged with b20d2dfbc, `XWINQT_EXPECT_PLATFORM=cocoa`, the same at scale 1 and 2, alone and with `ctest`: `AppTests` 17 passed,
+`XWinTests` 101 (2 failed), `XWinGLTests` 58 (1 skipped, see above), `KeyTests` 115, `MenuTests` 33, `XWinMenuTests` 41, `DialogTests` 43
+(1 failed), `PixelScaleTests` 26, `ServiceTests` 30 (7 skipped), `ToolTests` 10. The failures are the same without these changes:
+
+- **`quitInsideUpdateNow`:** `!slept` is false. "window stays" fails every time, "window deleted" in some runs. Left to Task 6.
+- **`dialogWhileQuittingIsLogged`:** on the Mac the question is the `informativeText` of the box, and `RunDialog` logs only `text`. So the log
+  doesn't tell which package it was about. Left to Task 11.
+- **`WEDQtTest`:** `WEDTests` 14 passed, 1 skipped. `RunningWEDTests` stops at `gestureLeavesNothingBehind`, which hangs. One by one,
+  `commaDecimalLocale` hangs too, and so did `closeDuringPopup` before the last merges. Probably the same cause as in the popup tests above (not
+  checked). `savedSizeStays` finds a width of 1992, the whole screen, instead of 900. Left to Task 12.
+
+**Native**, Release for macOS 12.0: `test_phase1.py` 15 passed, `test_phase2.py` 12, `test_phase3.py` 10, 0 failed; parity with the Mac baseline
+0 differences. With Qt, ObjView and XGrinder quit with Cmd+Q, exit code 0.
+
+**Quit with two unsaved documents**, in WED with the real alerts, with Cmd+Q and with the menu item; right after opening the packages, with
+the 3D preview active, with a polygon selected and with the Validation Result List open:
+
+- **Cancel at the first question:** both stay open, unchanged and unsaved.
+- **Discard or Save, then Cancel:** WED goes on, but the first document is closed, with Save after it was saved. The second is unchanged
+  and unsaved. Native does the same: `WED_Document::TryCloseAll` closes each document as soon as it has its answer.
+- **Save or Discard for both:** the files are right, exit code 0.
+- **Native loses changes here, Qt doesn't.** With the Validation Result List open, "Discard" for its package also closed the other one,
+  without a visible question and without saving (3 of 3 runs). Probably `~XWin` in `XWin.mac.mm`: its `stopModal` for the list ends the next
+  alert, and `DoSaveDiscardDialog` takes any unknown answer for Discard. Not fixed.
+
 ## For `decisions.md`
+
+- **"Emoji & Symbols" and "Start Dictation" are missing on the Mac**, and Ctrl+Cmd+Space with them.
+- **Differences from native on the Mac that stay:** "Preferences..." instead of "Settings…"; titles on the start window and About; an active
+  minimise button on About; centred windows sit lower; no Window menu; a separator at the end of Help.
+- **Which commands does the active 3D preview take?** Its own three, and About, Preferences and Quit. The punch list has an older
+  decision to route commands to the document window; all others are refused, as `HandleCommand` always did.
 
 - **What is Ctrl+`[` on a keyboard without that key?** Options: Qt's character; the key, as native Windows. Choice: the key on
   Windows, Qt's way elsewhere. Reverse: `KeyForChar` in `XQtMenus.qt.cpp`.
@@ -133,9 +197,8 @@ popup menu (tried with Tk) does the same.
 
 ## Not verified
 
-- **Linux and macOS:** see part B.
-- macOS: role merging, shortcuts through the native menu bar (`[`, `]`, `/` with Shift; a refused Command+Up), and whether
-  a menu opening always reports its closing.
+- **Linux:** see part B.
+- macOS: a refused Command+Up with a real key, and any real mouse or keyboard input.
 - Real German or French keyboards: only characters that need Shift, and dead keys, on this one. No AltGr character was tried.
 - AddressSanitizer: not run.
 
@@ -187,14 +250,14 @@ Two new rows in `noCommandsInNestedLoops`: `drag, Escape` and `drag, normal`. Bo
 
 ### Results
 
-Menu classes and `ToolTests` (passed, failed, skipped), with the state of Task 12 merged. PLACEHOLDER
+Menu classes and `ToolTests` (passed, failed, skipped), with the Mac's fixes to the menus merged:
 
 | | `MenuTests` | `XWinMenuTests` | `ToolTests` |
 |---|---|---|---|
-| Wayland, scale 1 and 1.5 | 34, 0, 0 | 43, 0, 2 | 10, 0, 0 |
-| X11, scale 1 and 1.5 | 34, 0, 0 | 45, 0, 0 | 10, 0, 0 |
+| Wayland, scale 1 and 1.5 | 34, 0, 0 | 44, 0, 2 | 10, 0, 0 |
+| X11, scale 1 and 1.5 | 34, 0, 0 | 46, 0, 0 | 10, 0, 0 |
 
-The two skipped are the drags. `WEDQtTest` with 0 failed in all four. The whole `XWinQtTest` was run there too; other classes failed in places,
+The two skipped are the drags. `WEDQtTest` with 0 failed in all four. The whole `XWinQtTest` was run before that merge; other classes failed in places,
 none because of this round:
 
 - **`XWinTests::position` fails on X11** in most runs (height 472 instead of 520), with the code from before this round as well.

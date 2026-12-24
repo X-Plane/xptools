@@ -144,9 +144,9 @@ the shared GL context that keeps textures alive. `WED_StartWindow::Closed()` the
 `WED_MapPreviewWindow` is created with a `nullptr` commander parent, so it is not in the app's
 focus chain. Its `HandleCommand` forwards only the three preview commands to the document window.
 Everything else returns 0 on purpose, so that editing never happens from a window where the user
-can't see the result. Menu **enable** state, however, is computed through the app's chain (Mac
-`MenuUpdateCB`, Windows `EnableMenusWin`). While the preview window is key, items may show as
-enabled and then do nothing. [Needs Runtime]
+can't see the result. Its `CanHandleCommand` has the same list; keep the two alike. Only Qt asks it. Natively the menu
+**enable** state is computed through the app's chain (Mac `MenuUpdateCB`, Windows `EnableMenusWin`), so while the preview window is
+key, items show as enabled and then do nothing (seen on the Mac).
 
 ### Don't edit `WED_GroupCommands.cpp.better`
 It is a stale copy (last touched in `c89843f9d`). No build file references it. All command
