@@ -533,8 +533,8 @@ void longPathDoesNotOverflow(); // path longer than inBufSize -> returns 0, buff
 - Consumes: everything above.
 - Produces: `WED` linked with `WED_TOOLKIT=qt`, and all of `WEDQtTest` passing.
 
-- [ ] **Step 1: Set the rules for the shortcut tests.** `gPlatformModalHooks` answers every dialog (alert: OK, file picker: cancel, save prompt: discard). Skip `gui_Quit`, `gui_Close`, `gui_Save` and the Gateway commands in the `everyShortcut` loops. Quit and Close have their own tests below; Save is covered by saving to the scratch package; for Gateway commands check only that the shortcut reaches `MenuQuery`. Never contact the network.
-- [ ] **Step 2: Write the failing tests** in `WEDQtTest.cpp`. They use a scratch X-Plane folder and scratch prefs, and send real Qt events:
+- [x] **Step 1: Set the rules for the shortcut tests.** `gPlatformModalHooks` answers every dialog (alert: OK, file picker: cancel, save prompt: discard). Skip `gui_Quit`, `gui_Close`, `gui_Save` and the Gateway commands in the `everyShortcut` loops. Quit and Close have their own tests below; Save is covered by saving to the scratch package; for Gateway commands check only that the shortcut reaches `MenuQuery`. Never contact the network.
+- [x] **Step 2: Write the failing tests** in `WEDQtTest.cpp`. They use a scratch X-Plane folder and scratch prefs, and send real Qt events:
 
 ```cpp
 void everyShortcutWithEmptySelection();      // for each menu item with a key: no crash; document unchanged unless its CanHandle allowed it
@@ -551,12 +551,12 @@ void unknownPositionKeepsStoredValue();      // HasKnownPosition() false: x_loc 
 void commaDecimalLocale();                   // LC_ALL=de_DE.UTF-8: latitude 42.5 saves as 42.5
 ```
 
-- [ ] **Step 3: Port start-up.** One `main` for all platforms when `TOOLKIT_QT`: `XQt_Init`, `XQt_CheckGL` (alert and exit code 1 if it fails), then the existing order. The start window still comes first and is never destroyed. Replace the FLTK version log line with the Qt version, platform name and GL string. Keep the Linux signal handler.
-- [ ] **Step 4: Fix window lifetime.** `Closed()` returning true queues destruction through `AsyncDestroy` for `GUI_Destroyable` windows, and hides any other. Give `WED_GatewayImportDialog` and `WED_ValidateDialog` an explicit `Closed()` that calls `AsyncDestroy()` and returns false. Modal windows get a close box on macOS.
-- [ ] **Step 5: Run all of `WEDQtTest`**, including the **[WED]** tests from Tasks 7, 8 and 10, on Wayland and X11 and at
+- [x] **Step 3: Port start-up.** One `main` for all platforms when `TOOLKIT_QT`: `XQt_Init`, `XQt_CheckGL` (alert and exit code 1 if it fails), then the existing order. The start window still comes first and is never destroyed. Replace the FLTK version log line with the Qt version, platform name and GL string. Keep the Linux signal handler.
+- [x] **Step 4: Fix window lifetime.** `Closed()` returning true queues destruction through `AsyncDestroy` for `GUI_Destroyable` windows, and hides any other. Give `WED_GatewayImportDialog` and `WED_ValidateDialog` an explicit `Closed()` that calls `AsyncDestroy()` and returns false. Modal windows get a close box on macOS.
+- [x] **Step 5: Run all of `WEDQtTest`**, including the **[WED]** tests from Tasks 7, 8 and 10, on Wayland and X11 and at
   `QT_SCALE_FACTOR` 1, 1.5 and 2. Expected: PASS, also under AddressSanitizer and with `DEV=1`.
-- [ ] **Step 6: Run the MCP tests** on the Qt build: `test_phase1.py`, `test_phase2.py`, `test_phase3.py`. Expected: 0 failures.
-- [ ] **Step 7: Commit** `WED runs on the Qt toolkit`.
+- [x] **Step 6: Run the MCP tests** on the Qt build: `test_phase1.py`, `test_phase2.py`, `test_phase3.py`. Expected: 0 failures.
+- [x] **Step 7: Commit** `WED runs on the Qt toolkit`.
 
 ### Task 13: XGrinder and ObjView
 
