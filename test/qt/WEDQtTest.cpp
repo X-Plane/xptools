@@ -15,11 +15,14 @@
 #include "GUI_TextTable.h"
 #include "GUI_Timer.h"
 #include "GUI_Window.h"
+#include "PlatformUtils.h"
 #include "WED_CreateToolBase.h"
 #include "WED_Map.h"
 #include "WED_TCE.h"
 #include "WED_ToolUtils.h"
 #include <QMimeData>
+#include <QProcess>
+#include <csignal>
 #include <private/qhighdpiscaling_p.h>
 #include <qpa/qplatformdrag.h>
 #include <qpa/qwindowsysteminterface.h>
@@ -575,6 +578,37 @@ private Q_SLOTS:
 		QVERIFY2(to.log.contains("drop 300,250 selection 1"), qPrintable(to.log.join(" | ")));
 	}
 
+	void crashIsReported_data()
+	{
+		QTest::addColumn<QString>("how");
+		QTest::addColumn<int>("signal");
+		QTest::newRow("segfault") << "segfault" << SIGSEGV;
+		QTest::newRow("abort") << "abort" << SIGABRT;
+		QTest::newRow("terminated") << "terminate" << SIGTERM;
+		QTest::newRow("no display") << "no display" << SIGABRT;
+	}
+	void crashIsReported()						// WED's own signal handler used to end it with exit code 0
+	{
+		if (!LIN) QSKIP("only Linux has the signal handler");
+		QFETCH(QString, how);
+		QFETCH(int, signal);
+		QTemporaryDir scratch;
+		QDir dir(scratch.path());
+		QVERIFY(dir.mkpath("xp/Custom Scenery") && dir.mkpath("xp/Resources/default scenery") && dir.mkpath("cache"));
+		QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+		env.insert("XDG_CACHE_HOME", dir.filePath("cache"));
+		if (how == "no display") { env.remove("DISPLAY"); env.remove("WAYLAND_DISPLAY"); }
+		QProcess wed;
+		wed.setProcessEnvironment(env);
+		wed.start(QString::fromStdString(GetApplicationPath()), { "--crash", how, "--prefs=" + dir.filePath("wed.prefs"), "--xsystem=" + dir.filePath("xp") });
+		QVERIFY2(wed.waitForFinished(30000), "WED hangs");
+		QByteArray said = wed.readAllStandardError();
+		QVERIFY2(wed.exitStatus() == QProcess::CrashExit, qPrintable(QString("exit code %1").arg(wed.exitCode())));
+		QCOMPARE(wed.exitCode(), signal);			// how Qt reports it
+		QVERIFY2(said.contains(QByteArray("WED ends with SIG") + (signal == SIGSEGV ? "SEGV" : signal == SIGABRT ? "ABRT" : "TERM")), said);
+		QVERIFY(!dir.exists("wed.prefs"));
+	}
+
 	void helpTipBoundsAreFlipped()
 	{
 		TestWindow w;
@@ -596,7 +630,6 @@ private Q_SLOTS:
 #include "../../src/WEDCore/WED_AppMain.cpp"
 #undef main
 
-#include <QProcess>
 #include <json/json.h>
 #include "GUI_Commander.h"
 #include "GUI_FormWindow.h"
@@ -641,7 +674,7 @@ static const PlatformModalHooks kHooks = {
 };
 
 static bool			sQuitTested = false;	// a test has made WED quit
-static bool			sFinished = false;		// not so in a crash: WED's signal handler ends the program with exit code 0
+static bool			sFinished = false;		// not so if something calls exit()
 static int			sFailed = 0;
 
 static vector<XWinQtImpl *>	Windows(void)
@@ -1497,7 +1530,7 @@ static int	RunWED(int argc, char ** argv)
 	atexit([]
 	{
 		if (sFinished) return;
-		fprintf(stderr, "FAIL!  : WED crashed or called exit()\n");
+		fprintf(stderr, "FAIL!  : WED called exit()\n");
 		fflush(nullptr);
 		_Exit(1);
 	});
@@ -1511,6 +1544,27 @@ static int	RunWED(int argc, char ** argv)
 	if (!ok) fprintf(stderr, "FAIL!  : WED returned %d, prefs file %s\n", result, QFile::exists(dir.filePath("wed.prefs")) ? "written" : "missing");
 	sFinished = true;
 	return ok && !sFailed ? 0 : 1;
+}
+
+// For crashIsReported: WED --crash <how> ..., which crashes while it runs
+static int	CrashWED(int argc, char ** argv)
+{
+	static string how;
+	how = argv[2];
+	qAddPreRoutine([]
+	{
+		QTimer * t = new QTimer(qApp);
+		QObject::connect(t, &QTimer::timeout, t, []
+		{
+			if (QThread::currentThread()->loopLevel() < 1) return;
+			if (how == "segfault")	*(volatile int *) nullptr = 0;
+			if (how == "abort")		abort();
+			raise(SIGTERM);
+		});
+		t->start(300);
+	});
+	argv[2] = argv[0];
+	return WED_Main(argc - 2, argv + 2);
 }
 
 // The command line for one of the classes: without the functions of the other. False if only the other was asked for.
@@ -1536,6 +1590,8 @@ int main(int argc, char ** argv)
 	for (int n = 1; n < argc; ++n)
 		if (!strcmp(argv[n], "--wed"))
 			return RunWED(argc, argv);
+	if (argc > 2 && !strcmp(argv[1], "--crash"))
+		return CrashWED(argc, argv);
 
 	gLogFile = stdout;
 	QStringList args;
