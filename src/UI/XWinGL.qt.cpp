@@ -40,6 +40,7 @@ protected:
 			static_cast<XWinGL *>(im->owner)->GLDraw();
 
 			// Clearing and blending can lower alpha, and Wayland compositors may then show what is behind the window.
+			makeCurrent();							// GLDraw may have left another context or framebuffer
 			glPushAttrib(GL_COLOR_BUFFER_BIT | GL_SCISSOR_BIT);
 			glDisable(GL_SCISSOR_TEST);
 			glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
