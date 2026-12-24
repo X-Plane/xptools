@@ -1,7 +1,7 @@
 # Task 17: licences and notices
 
-Done on macOS 27.2 (Apple silicon), Qt 6.12.1, 2026-12-24. **The Windows and Linux entries are missing**, and the scripts have not been
-tried on a real map of MSVC or GNU ld.
+Done on macOS 27.2 (Apple silicon), Windows 11 and Fedora 45, Qt 6.12.1, 2026-12-24. The sections up to "Tests" are about macOS unless they
+say otherwise; [Windows](#windows) and [Linux](#linux) have their own.
 
 ## Questions for Stefan or a lawyer
 
@@ -33,7 +33,29 @@ Nothing here was decided. The facts are below each question.
    - libgeotiff: the recipe lists MIT and BSD; its `LICENSE` says that BSD covers only CMake files.
 7. **Do the pictures and the font need an entry?** They are not in a link map. `sans.ttf` is DejaVu Sans, with the Bitstream and Arev notices
    inside the font file.
+   On Windows the pictures, `sans.ttf` and `COPYING` are resources inside `WED.exe`, and the map shows them as `WED.res`.
 8. **Should native WED get such a file too?** It contains OpenSSL, curl, libtiff and so on, and has never come with their notices. Not changed.
+
+9. **Windows: what do we do about Microsoft's code inside the programs?**
+   - Small parts of seven libraries of the compiler and the SDK are linked statically (list under [Windows](#windows)). The notices file names
+     them without a text. The folders of the compiler's tools and of the SDK's libraries have no licence file. The SDK has `sdk_license.rtf` and
+     `sdk_third_party_notices.rtf`, and Visual Studio a `Licenses` folder with a `ThirdPartyNotices.txt`; none of them was read or copied.
+   - Three object files of Qt (`qwindowsintegration`, `qwindowsscreen`, `qwindowstheme`) and `qlocale_win` contain code from the C++/WinRT headers of
+     the SDK. Qt's SPDX file has no licence entry for them. The SDK here has a `LICENSE.txt` with the MIT licence next to those headers. Not in the
+     notices file: Qt was compiled elsewhere, with an SDK we don't know.
+10. **Windows: is "MIT" right for GLEW?** The recipe says MIT. The text in the package has three parts: one with three conditions for redistribution
+   (like BSD-3-Clause), and two in the words of MIT (Mesa, Khronos). All three were copied.
+
+11. **Linux: what do we do about the compiler's and glibc's start-up code inside the programs?** `crtbegin.o` and `crtend.o` are from GCC;
+   `crt1.o`, `crti.o`, `crtn.o` and two objects of `libc_nonshared.a` are from glibc. Fedora declares both packages under long lists with GPL and LGPL,
+   some with exceptions for compiled programs; which part applies to these files was not looked up. They are not in the notices file. The
+   script names them without checking a licence, so they don't make it fail.
+12. **Linux: are these recipes' words right?** All texts were copied.
+   - fontconfig: the recipe says MIT. The text has several parts; the main one is worded like HPND, and one is in the words of MIT.
+   - xkbcommon: the recipe says MIT. The text calls its parts "derivative of the MIT/X11 license"; some have an extra clause about names.
+   - ICU: the recipe says Unicode-3.0. The text also has those of other parts, among them the GPL with an exception for `aclocal.m4`
+     and `config.guess`, two files of ICU's build system.
+   - GLEW: as in question 10.
 
 ## What was done
 
@@ -85,7 +107,7 @@ file names for the linked libraries. It includes parts for other systems (the D3
 ## Tests
 
 `python3 -m unittest discover -s test/licenses`: 36 passed. The 30 for the list were written first and failed first; the 6 for the notices were written
-after the code. The GNU ld and MSVC maps in them are small ones written from the documented formats. lld and mold are not used by the project, so a map
+after the code. The GNU ld map and the first MSVC one in them are small ones written from the documented formats. lld and mold are not used by the project, so a map
 from them is refused. The real macOS map was also tried cut in half and with an unknown library in it: both are refused with exit 2. A map of
 MSVC that is cut off between two lines of its last part is not noticed.
 
@@ -100,23 +122,116 @@ Ran 36 tests   OK
 the "compiled on" line at 14. At 14 the old line with `developer.x-plane.com/code` touches the right edge; not changed. Native WED still builds,
 and its binary has no "WED uses Qt".
 
-## For Windows and Linux
+## Windows
 
-1. Build `WED`, `ObjView` and `XGrinder` with Qt. The maps are in `build_qt`.
-2. Make the graph with the command at the top of `list_linked_licenses.py`, with your own profile.
-3. Run `list_linked_licenses.py` on each map. If it stops at a line of a real map, fix the parser and add that line to the tests; don't skip
-   the line. New compiler runtime files go into `TOOLCHAIN_FILES` or `TOOLCHAIN_MSVC`. Add to `KNOWN_LICENSES` only
-   spellings that a recipe or Qt's SPDX file really uses.
-4. Unpack `qtbase` from the source archive (artifact `qt-source`, or `fetch_qt_source.sh`) and run
-   `write_license_notices.py <Windows|Linux> graph.json qt-everywhere-src-6.12.1 build_qt/WED.map build_qt/ObjView.map build_qt/XGrinder.map`.
-   Commit the notices file. A text that differs from another platform's stops it.
-5. Linux: Qt is compiled there, so check that its package has `sbom/*.spdx`. Without it the script stops.
-6. Windows, in `build_qt.yml`: add `src/WEDResources/LICENSES-ThirdParty.txt` to the `path` list of "Upload the results". I left that step alone.
+Visual Studio 2026 with the 14.44 tools, Windows SDK 10.0.26100, Release, with the packages of `conan/qt.lock`. `/MAP` was already in `cmake/Qt.cmake`.
+
+| | WED | ObjView | XGrinder |
+|---|---|---|---|
+| Linked files in the map | 2515 | 1864 | 1680 |
+| from Conan packages | 2155 | 1761 | 1591 |
+| from this repository | 280 | 32 | 18 |
+| from the compiler and the SDK | 80 | 71 | 71 |
+| unknown | 0 | 0 | 0 |
+
+- **Linked on Windows but not on macOS:** GLEW 2.2.0, and in Qt the D3D12 Memory Allocator and the Wintab API. These three are new in the notices file, with their texts,
+  and so is an entry without a text for Microsoft's libraries. 58 entries are shared with macOS; the texts are the same. The other three
+  (Cocoa plugin, forkfd, `QEventDispatcher` on macOS) are not listed for Windows. `b64.c` is linked and still not in the file (question 5).
+- **Microsoft, static:** `msvcrt` (start-up code), `msvcprt`, `vcruntime`, `delayimp`, `dxguid`, `uuid`, and only in WED `volatileaccessu`.
+  **Dynamic:** `msvcp140`, `msvcp140_1`, `msvcp140_2`, `vcruntime140`, `vcruntime140_1`, the Universal C Runtime and DLLs of Windows. No other DLL is needed.
+- **glib, libiconv, libgettext and shapelib (LGPL) are not linked.** They are in the graph.
+- **Fixes in the script.** Real maps have the compiled resources (`WED.res`), a manifest that the linker makes, and two SDK libraries it didn't know.
+  It also accepted every DLL without looking; now a DLL must be on a list of Windows' own, so one from a package stops it. The tests use lines of
+  the real maps. Failing first: 3 of the 4 new tests; the fourth, for unknown resources, passed before only because all resources were refused.
+- **Three checks that don't use the script's rules.** A map gives only the name of a library, not its path.
+  1. The linker's log of files it read: every library name in the maps is the one file of that name in the Conan package or in Microsoft's folders.
+  2. The three programs linked again with `/VERBOSE`: every library from which it loaded something is in the map, except `oldnames` (only other
+     names for C functions). Nothing of the LGPL packages above was loaded. That second link of WED stopped at the resources, after loading.
+  3. The compiler's log: each vendored source in the list was compiled into that program. The sources and headers of this repository that were
+     read name no other copyright holder than those in the list. 28 sources have no notice at all: besides `b64.c` they are the new Qt files and
+     16 others such as `CSVParser.cpp` and `CmdLine.cpp`. Where those came from was not traced.
+- **Texts:** a script that shares no code with the generator compared 61 entries with 99 texts: all equal byte for byte except for line ends.
+- **CI:** the Windows Qt download now has the notices file, copied into `results/` in "Write a note for whoever downloads the tools". The
+  path list of "Upload the results" would have put it into the native, macOS and Linux downloads too.
+- **Unverified:** the maps are from this machine. CI links with Visual Studio 2022 and maybe another SDK, so its list of Microsoft's libraries can
+  differ; CI doesn't run the scripts. Native WED was not rebuilt: nothing that it is built from changed.
+- **To repeat it:** unpack Qt's source with long paths allowed, or some files are missing and the script stops at the first one it needs.
+
+`python -m unittest discover -s test/licenses`: 41 passed. The fifth new test, for the entry about Microsoft's libraries, was written with its code.
+
+## Linux
+
+Fedora 45, GCC 16.2, GNU ld 2.47, Release, with the packages of `conan/qt.lock`. Qt was compiled on this machine; its package has
+`sbom/qtbase-6.12.1.spdx` and `sbom/qtwayland-6.12.1.spdx`.
+
+| | WED | ObjView | XGrinder |
+|---|---|---|---|
+| Linked files in the map | 3081 | 2229 | 2071 |
+| from Conan packages | 2664 | 2185 | 2046 |
+| from this repository | 410 | 38 | 19 |
+| from GCC and glibc | 7 | 6 | 6 |
+| unknown | 0 | 0 | 0 |
+
+The script ends with 0 for all three.
+
+| | |
+|---|---|
+| All three | brotli, bzip2, double-conversion, expat, fontconfig, freetype, glew, harfbuzz, icu, libpng, md4c, openssl, pcre2, qt, xkbcommon, zlib, and the header-only cpp-httplib |
+| WED and ObjView | also libjpeg, libsquish, libtiff, xz_utils |
+| Only WED | also jsoncpp, libcurl, libgeotiff, proj, sqlite3 and the header-only nlohmann_json |
+| Qt | Core, Gui, Widgets, OpenGL, OpenGLWidgets, WaylandClient, XcbQpa, the Wayland and XCB plugins |
+
+- **Linked on Linux but not on macOS:** fontconfig, ICU, xkbcommon and GLEW (Windows has GLEW too), 17 Wayland protocols and XCB-XInput in Qt. expat is
+  in all three programs, because fontconfig needs it. **Not on Linux:** the Cocoa plugin and `QEventDispatcher` on macOS.
+- **Nothing of these is linked,** though they are in the graph: glib, libiconv, libmount, libselinux, elfutils, odbc, shapelib, libtool (LGPL or GPL),
+  and libffi, libxml2, zstd, lz4, libpq.
+- **Not inside the programs:** libstdc++, libgcc_s, glibc, OpenGL, X11 and Wayland libraries. The script lists every shared library the linker read, also
+  those it then left out, and does not check them as it does on Windows.
+- **The notices file** has 81 entries for Linux, 21 of them new. The 65 older entries are unchanged except for "Linked on".
+
+### Fixes in the script
+
+The real maps were read correctly from the start. Two faults showed up when looking closer:
+
+1. **A line of a GNU map that it didn't know was skipped,** and the file in it with it. Now it stops, as this report already said it did. With one line of
+   the real map damaged, zlib moved to "nothing of it in the map" and the script ended with 0.
+2. **Header-only packages were listed for every program.** Conan's graph also names what is only needed indirectly, so ObjView and
+   XGrinder got nlohmann_json. The notices file is the same either way.
+
+```
+FAIL: test_header_only_packages_are_listed            (nlohmann_json's case, on an extended old test)
+FAIL: test_real_map_with_a_broken_line_fails          AssertionError: 0 != 2
+Ran 43 tests   FAILED (failures=2)
+Ran 43 tests   OK
+```
+
+`test/licenses/gnu_ld_2.47.map` is the map of XGrinder, shortened from 36 MB to 6 KB, with the packages' folders replaced.
+
+### Checks
+
+- **Nothing dropped:** the first part of a GNU map lists each object taken from a library. A separate script compared that list with what the parser
+  counts as linked: 2660, 2180 and 2041 objects, none missing. Every line of the three maps has a known form.
+- **ld 2.38,** the version of Ubuntu 22.04: three small programs linked in a container, one of them fully static, are read as well.
+- **Refused with exit 2:** the map of XGrinder cut in half, cut at a line end after three quarters, and with zlib's folder changed.
+- **Texts:** a script that shares no code with the generator compared the 81 entries for Linux with their 88 files: equal byte for byte except for
+  line ends. It also compared the 65 older entries with the file before.
+- **About box, Qt:** looked at on X11 in a headless compositor at font sizes 12, 14 and 18. Nothing overlaps and the new lines fit. At 14 the old line with
+  `developer.x-plane.com/code` touches the right edge, as on the Mac.
+- **About box, native:** built from this branch and looked at in the same way at size 12: it has the FLTK lines and nothing about Qt. The source for it is the same
+  as on `master`.
+- **`bundle.sh`:** with `WED_TOOLKIT=qt` in the environment it adds the notices file for `wed` and `tools`. Run on scratch folders with a stand-in for `scp`:
+  without the variable, or with `native`, the archives have the same files as before; with `qt`, one more. It was not run on a real release, and still expects
+  the old build folders.
+
+### Unverified
+
+- The maps are from this machine. CI builds on Ubuntu 22.04 with GCC 11, where the files of GCC and glibc can differ; CI doesn't run the scripts.
+- The Linux Qt download of CI does not have the notices file: the step that copies it does so only for Windows.
+- The About box was not looked at on Wayland.
 
 ## Left out
 
-- `scripts/bundle.sh` packs releases and doesn't include the notices file. It isn't in the plan's list and still expects old build
-  folders, so I didn't touch it. **Whoever makes the first Qt release must add the file.**
+- `scripts/bundle.sh` packs the notices file only with `WED_TOOLKIT=qt` in the environment (see [Linux](#linux)). **Whoever makes the first Qt release must set it.**
 - `Building.md` doesn't explain how to build with a modified Qt, and still says that WED doesn't link with Qt.
 - The About box doesn't mention the notices file, because not every download has it yet.
 
@@ -126,3 +241,18 @@ and its binary has no "WED uses Qt".
 - **Options:** only what the map proves; everything Qt names for a linked library; everything in Qt.
 - **Reason:** the map can't show code that is compiled into Qt's own objects, and an entry too many does less harm than one missing.
 - **Reverse:** `list_qt_parts` in `scripts/list_linked_licenses.py`.
+
+**Microsoft's static libraries have an entry without a licence text.**
+- **Options:** leave them out, as for macOS' `libclang_rt.osx.a`; name them without a text; copy a text of Microsoft's.
+- **Reason:** the file should name what is linked, and which text applies is question 9.
+- **Reverse:** `microsoft_entry` in `scripts/write_license_notices.py`, then run it again for Windows.
+
+**The Windows download gets the notices file through `results/`.**
+- **Options:** the path list of "Upload the results", which all six jobs share; a copy into `results/` on Windows only.
+- **Reason:** the other downloads stay as they are.
+- **Reverse:** one line in "Write a note for whoever downloads the tools" in `build_qt.yml`.
+
+**`bundle.sh` learns from `WED_TOOLKIT` that a build uses Qt.**
+- **Options:** the variable that `cmake.sh` already uses; a new argument; looking into the program.
+- **Reason:** the arguments stay as they are, and native packages can't change by accident.
+- **Reverse:** the `if` before "cd" in `scripts/bundle.sh`.

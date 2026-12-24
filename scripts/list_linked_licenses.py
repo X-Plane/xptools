@@ -52,7 +52,15 @@ SHARED_LIBRARY = re.compile(r"\.(tbd|dylib|dll|drv|so(\.[0-9.]+)?)$", re.IGNOREC
 TOOLCHAIN_FILES = re.compile(
     r"/(libclang_rt\.\w+\.a|[SgrM]?crt[1in]\.o|crt(begin|end)[ST]?\.o|libgcc(_eh)?\.a|libc_nonshared\.a)$")
 TOOLCHAIN_MSVC = {"msvcrt", "msvcprt", "vcruntime", "ucrt", "libcmt", "libcpmt", "libvcruntime", "libucrt",
-                  "oldnames", "uuid", "dxguid"}
+                  "oldnames", "uuid", "dxguid", "delayimp", "volatileaccessu"}
+# Import libraries of the Windows SDK. A map of MSVC has no paths; that these are the SDK's was checked in the linker's
+# log of the files it read. Check a new one the same way.
+WINDOWS_IMPORTS = {
+    "advapi32", "authz", "bcrypt", "comdlg32", "crypt32", "d3d11", "d3d12", "d3d9", "dwmapi", "dwrite", "dxgi", "gdi32",
+    "glu32", "icuuc", "imm32", "iphlpapi", "kernel32", "mscms", "netapi32", "ntdll", "ole32", "oleaut32", "opengl32",
+    "rpcrt4", "runtimeobject", "secur32", "setupapi", "shcore", "shell32", "shlwapi", "synchronization",
+    "uiautomationcore", "user32", "userenv", "usp10", "uxtheme", "version", "winmm", "ws2_32", "wtsapi32",
+}
 
 # Not a judgement, only names that are spelled correctly. Everything of the GPL family is recognised by its prefix.
 KNOWN_LICENSES = {
@@ -82,6 +90,8 @@ class LinkMap:
 
 def parse_map(data):
     lines = data.decode("utf-8", "surrogateescape").replace("\r\n", "\n").split("\n")
+    if lines[-1]:
+        raise MapError("the map is cut off in its last line")
     if lines[0].startswith("# Path: "):
         result = parse_apple(lines)
     elif any(l == "Linker script and memory map" for l in lines):
@@ -90,8 +100,6 @@ def parse_map(data):
         result = parse_msvc(lines)
     else:
         raise MapError("not a link map of Apple's ld, GNU ld or MSVC's link.exe")
-    if lines[-1]:
-        raise MapError("the map is cut off in its last line")
     if not result.linked:
         raise MapError("the map lists no linked files")
     return result
@@ -157,6 +165,16 @@ def parse_apple(lines):
     return result
 
 
+# Lines of a GNU ld map that name no linked file. Any other line stops the script, because it could name one.
+GNU_OTHER = re.compile(
+    r"|(START|END) GROUP|/DISCARD/|OUTPUT\(.*\)"
+    r"|[^\s/{]\S*(\s+0x[0-9a-f]+\s+0x[0-9a-f]+( load address 0x[0-9a-f]+)?)?"      # output section
+    r"|\s+0x[0-9a-f]+\s+0x[0-9a-f]+( load address 0x[0-9a-f]+)?"                   # the rest of one with a long name
+    r"| \*.*"                                                                     # pattern of the linker script, fill
+    r"| {16}(0x[0-9a-f]+|\[!provide\]) {16,}\S.*"                                 # symbol, assignment
+    r"|\s+0x[0-9a-f]+ \(size before relaxing\)")
+
+
 def parse_gnu(lines):
     result = LinkMap("GNU ld")
     start = lines.index("Linker script and memory map")
@@ -182,8 +200,10 @@ def parse_gnu(lines):
             m = re.fullmatch(r" \S+\s+" + row.pattern, line)
             if not m:
                 raise broken(number, line)
-        else:
+        elif GNU_OTHER.fullmatch(line):
             continue
+        else:
+            raise broken(number, line)
         name = m["file"]
         if name is None or name == "linker stubs" or SHARED_LIBRARY.search(name):
             continue
@@ -212,7 +232,7 @@ def parse_msvc(lines):
         if not m:
             raise broken(number, line)
         name = m[1].rstrip()
-        if name.startswith("<"):
+        if name.startswith("<") or name == "* linker generated manifest res *":
             continue
         if SHARED_LIBRARY.search(name):
             result.shared.add(name)
@@ -323,6 +343,10 @@ class Report:
     to_check: list = field(default_factory=list)
 
 
+def direct_requires(node):
+    return tuple(key for key, d in (node.get("dependencies") or {}).items() if d["direct"])
+
+
 def read_graph(path):
     nodes = json.loads(Path(path).read_text(encoding="utf-8"))["graph"]["nodes"]
     packages = {}
@@ -333,10 +357,10 @@ def read_graph(path):
         packages[key] = Package(ref=n["ref"].split("#")[0], name=n["name"], license=n.get("license"),
                                 folder=Path(folder).resolve() if folder else None,
                                 header_only=n.get("package_type") == "header-library",
-                                requires=tuple(n.get("dependencies") or {}))
+                                requires=direct_requires(n))
     if not any(p.folder for p in packages.values()):
         raise MapError("the graph has no package folders: make it with 'conan install', not 'conan graph info'")
-    root = tuple(nodes.get("0", {}).get("dependencies") or {})
+    root = direct_requires(nodes.get("0", {}))
     return packages, root
 
 
@@ -353,6 +377,8 @@ def source_files():
                 path = f.relative_to(REPO).as_posix()
                 names[f.name.lower()].add(path)
                 names[f.stem.lower()].add(path)
+            elif f.suffix == ".rc":
+                names[f.stem.lower() + ".res"].add(f.relative_to(REPO).as_posix())
     return names
 
 
@@ -364,6 +390,8 @@ def project_source(name, sources):
         return {f.relative_to(REPO).as_posix() for f in (REPO / "src/WEDResources").rglob(wanted)}
     if path.name.startswith("mocs_compilation"):
         return {path.name}
+    if path.suffix == ".res":
+        return set(sources.get(path.name.lower(), ()))
     if path.suffix not in OBJECT_SUFFIXES:
         return set()
     m = re.search(r"(?:^|/)CMakeFiles/[^/]+\.dir/(.+)\.(?:o|obj)$", path.as_posix())
@@ -416,13 +444,24 @@ def analyse(link_map, packages, root):
                 for prefix, title in VENDORED.items():
                     if path.startswith(prefix):
                         report.vendored.setdefault(title, set()).add(path)
+    if link_map.linker.startswith("MSVC"):
+        for name in link_map.shared:
+            library = name.partition(":")[0].lower()
+            if library + ":" in by_name or library not in TOOLCHAIN_MSVC | WINDOWS_IMPORTS:
+                unmatched.append(name)
     if unmatched:
         raise MapError("these linked files belong to no package, to no source file of this repository and not to the "
-                       "compiler:\n  " + "\n  ".join(sorted(unmatched)))
+                       "compiler or system (a DLL of a package is not expected either):\n  "
+                       + "\n  ".join(sorted(unmatched)))
 
     linked = {key for key, p in packages.items() if p.objects}
-    required = set(root).union(*(packages[key].requires for key in linked))
-    header_only = {key for key in required if key in packages and packages[key].header_only}
+    header_only = set()
+    waiting = list(root) + [r for key in linked for r in packages[key].requires]
+    while waiting:
+        key = waiting.pop()
+        if key in packages and packages[key].header_only and key not in header_only:
+            header_only.add(key)
+            waiting += packages[key].requires
     for key, p in packages.items():
         if key in linked | header_only:
             report.packages.append(p)

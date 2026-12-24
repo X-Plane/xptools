@@ -1,7 +1,7 @@
 """Tests for scripts/list_linked_licenses.py: python3 -m unittest discover -s test/licenses
 
-The macOS maps follow real ones from Apple's ld. The GNU ld and MSVC ones were written from the linkers' documented
-format: no real map from those was available.
+The macOS maps follow real ones from Apple's ld. MSVC_REAL is shortened from the maps of WED and XGrinder, and
+gnu_ld_2.47.map from that of XGrinder on Linux, with the packages' folders replaced. GNU_MAP and MSVC_MAP were written from the linkers' documented format.
 """
 import contextlib
 import io
@@ -130,6 +130,41 @@ MSVC_MAP = """\
  0001:00000600       LzmaDec_DecodeReal         0000000140001600 f   LzmaDec.obj
 """
 
+# Real lines: the resources and the manifest row are from different programs
+MSVC_REAL = r"""
+ WED
+
+ Preferred load address is 0000000140000000
+
+ Start         Length     Name                   Class
+ 0001:0011b310 014b6ab0H .text$mn                CODE
+ 0002:00000000 00002638H .idata$5                DATA
+
+  Address         Publics by Value              Rva+Base               Lib:Object
+
+ 0000:00000000       __AbsoluteZero             0000000000000000     <absolute>
+ 0001:0011e130       ?_Xlength@?$vector@PEADV?$allocator@PEAD@std@@@std@@CAXXZ 000000014011f130 f i WED_AppMain.obj
+ 0001:013e9880       RoGetActivationFactory     00000001413ea880 f   runtimeobject:api-ms-win-core-winrt-l1-1-0.dll
+ 0001:013e9880       WINRT_IMPL_RoGetActivationFactory 00000001413ea880 f   runtimeobject:api-ms-win-core-winrt-l1-1-0.dll
+ 0001:015c9f60       adler32                    00000001415caf60 f   zlib:adler32.c.obj
+ 0001:015ccd98       mainCRTStartup             00000001415cdd98 f   MSVCRT:exe_main.obj
+ 0001:015d1320       __std_exception_copy       00000001415d2320 f   vcruntime:VCRUNTIME140.dll
+ 0001:015d1a98       __delayLoadHelper2         00000001415d2a98 f   delayimp:delayhlp.obj
+ 0001:015d1e10       RtlCopyVolatileMemory      00000001415d2e10 f   volatileaccessu:volatileaccess.obj
+ 0002:00000178       \177ADVAPI32_NULL_THUNK_DATA 0000000141614178     advapi32:ADVAPI32.dll
+ 0002:00000848       __imp_GetProcAddress       0000000141614848     kernel32:KERNEL32.dll
+ 0002:00002668       __guard_memcpy_fptr        0000000141616668     vcruntime:softmemtag.obj
+ 0002:0107cec0       IID_IUnknown               0000000142690ec0     uuid:unknwn_i.obj
+
+ entry point at        0001:015ccd98
+
+ Static symbols
+
+ 0001:003e53d0       LzmaDec_AllocateProbs      00000001403e63d0 f   LzmaDec.obj
+ 0006:00000060       $R000000                   0000000141834060     * linker generated manifest res *
+ 0007:00002ca0       $R000000                   0000000142b0eca0     WED.res
+"""
+
 SPDX = """\
 SPDXVersion: SPDX-2.3
 DocumentName: qtbase-6.12.1
@@ -165,6 +200,15 @@ PackageComment: <text>
     License file: ../../3rdparty/freetype/LICENSE.txt
 </text>
 """
+WAYLAND_SPDX = """
+PackageName: QWaylandIntegrationPlugin
+SPDXID: SPDXRef-Wayland
+PackageLicenseConcluded: LGPL-3.0-only
+
+FileName: ./plugins/platforms/libqwayland.a
+SPDXID: SPDXRef-File-Wayland
+Relationship: SPDXRef-Wayland CONTAINS SPDXRef-File-Wayland
+"""
 QT_LICENSE = "LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
 
 
@@ -186,7 +230,7 @@ class Case(unittest.TestCase):
         self.nodes[key] = {"ref": f"{name}/1.0#abc", "name": name, "context": "host", "license": license,
                            "package_folder": str(folder), "package_type": "static-library", "dependencies": {}, **extra}
         if direct:
-            self.nodes["0"]["dependencies"][key] = {}
+            self.nodes["0"]["dependencies"][key] = {"direct": True}
         return key
 
     def unix_packages(self, zlib_license="Zlib", gui_license=QT_LICENSE):
@@ -299,12 +343,17 @@ class AppleTests(Case):
         self.package("httplib", "MIT", package_type="header-library")
         json_key = self.package("json", "MIT", direct=False, package_type="header-library")
         other_key = self.package("other", "MIT", direct=False, package_type="header-library")
-        self.nodes["1"]["dependencies"][json_key] = {}
-        self.nodes["2"]["dependencies"][other_key] = {}
+        deep_key = self.package("deep", "MIT", direct=False, package_type="header-library")
+        self.nodes["1"]["dependencies"][json_key] = {"direct": True}
+        self.nodes["2"]["dependencies"][other_key] = {"direct": True}
+        self.nodes[json_key]["dependencies"][deep_key] = {"direct": True}
+        for key in (json_key, other_key, deep_key):         # Conan also lists what is only needed indirectly
+            self.nodes["0"]["dependencies"][key] = {"direct": False}
         status, out, _ = self.run_on(APPLE_MAP)
         self.assertEqual(status, 0)
         self.assertRegex(out, r"httplib/1\.0 .*header-only")
         self.assertRegex(out, r"json/1\.0 .*header-only")
+        self.assertRegex(out, r"deep/1\.0 .*header-only")
         self.assertNotRegex(out, r"other/1\.0 .*header-only")
 
     def test_missing_sbom_fails(self):
@@ -335,6 +384,32 @@ class GnuTests(Case):
         self.assertIn("Scrt1.o", out)
         self.assertIn("libX11.so", out)
         self.assertIn("libc.so.6", out)
+
+    def real_map(self):
+        self.package("zlib", "Zlib", ["lib/libz.a"])
+        self.package("glib", "LGPL-2.1-or-later", ["lib/libglib-2.0.a"])
+        self.package("openssl", "Apache-2.0", ["lib/libcrypto.a"])
+        self.package("qt", "LGPL-3.0-only", ["lib/libQt6Gui.a", "plugins/platforms/libqwayland.a"])
+        self.sbom("libQt6Core.a", "libQt6Gui.a", QT_LICENSE)
+        with open(self.root / "qt/sbom/qtbase.spdx", "a") as f:
+            f.write(WAYLAND_SPDX)
+        return (Path(__file__).parent / "gnu_ld_2.47.map").read_text(encoding="utf-8")
+
+    def test_real_map(self):
+        status, out, err = self.run_on(self.real_map())
+        self.assertEqual((status, err), (0, ""))
+        self.assertRegex(out, r"zlib/1\.0 .*1 objects from libz\.a")
+        self.assertRegex(out, r"openssl/1\.0 .*1 objects from libcrypto\.a")
+        self.assertRegex(out, r"qt/1\.0 .*3 objects from libQt6Gui\.a, libqwayland\.a, qrc_qpdf_init\.cpp\.o")
+        self.assertRegex(out, r"(?s)In the graph, but nothing of it in the map:.*glib/1\.0")
+
+    def test_real_map_with_a_broken_line_fails(self):
+        text = self.real_map()
+        file = "{root}/zlib/lib/libz.a(adler32.c.o)"
+        row = " .text          0x0000000002494910      0x8d6 " + file
+        self.assertIn(row, text)
+        for broken in (" " * 16 + row[16:], "\t" + row, file):
+            self.assert_fails(text.replace(row, broken), "is not understood")
 
     def test_long_section_name_is_counted(self):
         parsed = lll.parse_map(GNU_MAP.replace("{root}", "/x").encode())
@@ -395,6 +470,30 @@ class MsvcTests(Case):
     def test_static_symbols_section_is_required(self):
         self.windows_packages()
         self.assert_fails(MSVC_MAP[:MSVC_MAP.index(" Static symbols")], "Static symbols")
+
+    def test_lines_of_real_maps(self):
+        self.package("zlib", "Zlib", ["lib/zlib.lib"])
+        status, out, err = self.run_on(MSVC_REAL)
+        self.assertEqual((status, err), (0, ""))
+        self.assertRegex(out, r"zlib/1\.0 +Zlib")
+        self.assertIn("src/lzma19/C/LzmaDec.c", out)
+        self.assertRegex(out, r"(?s)Compiler runtime, linked in:.*MSVCRT.*delayimp.*uuid.*vcruntime.*volatile")
+        self.assertIn("runtimeobject:api-ms-win-core-winrt-l1-1-0.dll", out)
+
+    def test_unknown_resources_fail(self):
+        self.package("zlib", "Zlib", ["lib/zlib.lib"])
+        self.assert_fails(MSVC_REAL.replace("WED.res", "nosuchfile.res"), "nosuchfile.res")
+        self.assert_fails(MSVC_REAL.replace("manifest res *", "something else *"), "something else")
+
+    def test_foreign_dll_fails(self):
+        self.package("zlib", "Zlib", ["lib/zlib.lib"])
+        self.assert_fails(MSVC_REAL.replace("kernel32:KERNEL32.dll", "foreign:foreign.dll"), "foreign:foreign.dll")
+
+    def test_dll_of_a_package_fails(self):
+        self.package("zlib", "Zlib", ["lib/zlib.lib"])
+        self.package("version", "MIT", ["lib/version.lib"])
+        self.assert_fails(MSVC_REAL.replace("kernel32:KERNEL32.dll", "zlib:zlib1.dll"), "zlib:zlib1.dll")
+        self.assert_fails(MSVC_REAL.replace("kernel32:KERNEL32.dll", "version:version.dll"), "version:version.dll")
 
 
 class OtherTests(Case):

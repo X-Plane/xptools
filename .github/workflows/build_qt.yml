@@ -415,6 +415,7 @@ jobs:
         run: |
           if [[ "$RUNNER_OS" == Windows ]]; then
             echo "Test builds. They need the Microsoft Visual C++ 2015-2022 Redistributable (x64). Qt is inside the programs."
+            cp src/WEDResources/LICENSES-ThirdParty.txt results/
           else
             echo "Test builds. The download loses the executable bit: run 'chmod +x WED ObjView XGrinder' first. Qt is inside the programs."
           fi > results/README.txt

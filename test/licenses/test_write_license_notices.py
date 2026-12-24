@@ -46,6 +46,13 @@ class NoticeTests(unittest.TestCase):
             self.assertRegex(body, rb"(?i)copyright|public domain", title)
             self.assertNotIn(b"#include", body, title)
 
+    def test_microsoft_libraries_are_named(self):
+        body = wln.microsoft_entry({"MSVCRT", "msvcrt", "uuid"}, {"vcruntime:VCRUNTIME140.dll", "kernel32:KERNEL32.dll"}).body
+        static, dynamic = body.split(b"Dynamically linked")
+        self.assertIn(b"\n  msvcrt, uuid\n", static)
+        self.assertIn(b"\n  vcruntime140.dll\n", dynamic)
+        self.assertNotIn(b"kernel32", body)
+
     def test_committed_file_is_well_formed(self):
         data = wln.NOTICES.read_bytes().replace(b"\r\n", b"\n")
         self.assertEqual(wln.to_bytes(wln.read_notices(data)), data)
