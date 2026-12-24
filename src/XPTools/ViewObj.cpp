@@ -589,8 +589,12 @@ void	XGrindInit()
 #endif //if LIN
 {
 #if TOOLKIT_QT
-	XGrindFiles(files);
+	vector<string> objs, textures;
+	for (const string& f : files)
+		(HasExtNoCase(f, ".obj") ? objs : textures).push_back(f);
+	XGrindFiles(objs);
 	XObjWin * win = sWindows.empty() ? new XObjWin(NULL) : *sWindows.begin();
+	XGrindFiles(textures);			// they need the OpenGL context of a window
 #else
 	XObjWin * win = new XObjWin(NULL);
 #endif
