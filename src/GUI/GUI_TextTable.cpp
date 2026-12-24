@@ -523,7 +523,7 @@ int			GUI_TextTable::CellMouseDown(int cell_bounds[4], int cell_x, int cell_y, i
 #if TOOLKIT_QT
 	double double_time = GUI_DoubleClickTime();
 #else
-	double double_time = 0.1;
+	double double_time = APL ? 0.5 : 0.1;
 #endif
 	bool did_double = false;
 	if (mContent &&

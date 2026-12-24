@@ -25,7 +25,9 @@ You will need a command-line version of [CMake](http://www.cmake.org/) installed
 
 ### macOS
 
-To build on macOS, you’ll need at least macOS 10.11 (El Capitan) and Xcode 8.3 or higher ([free in the Mac App Store](https://apps.apple.com/us/app/xcode/id497799835?mt=12)).
+To build on macOS, you’ll need Xcode ([free in the Mac App Store](https://apps.apple.com/us/app/xcode/id497799835?mt=12)) with a compiler for C++20. CI builds the native tools with Xcode 16.4 on macOS 15; what older versions still work has not been tried.
+
+For the Qt port (`WED_TOOLKIT=qt`, see [Generating projects](#generating-projects)) you need the macOS 26 SDK or newer; CI uses Xcode 26.3. The Qt that Conan downloads is built with that SDK. With an older one, linking stops with `_NSAccessibilityLanguageAttribute` undefined. The programs run on macOS 14.4 or later.
 
 ### Windows
 
@@ -115,8 +117,9 @@ Both scripts read these environment variables:
 
 * `WED_TOOLKIT`: `native` (default) or `qt`, the port to Qt that is in progress. Qt builds go to `build_qt` (on macOS and
   Linux that is Release; the other types go to `build_qt_<Config>`), so they do not disturb the native ones. Linux compiles
-  Qt itself the first time, which takes long. `WEDQtTest`, WED's own tests, is not in the default build.
-* `BUILD_TYPES`: the configurations to install, for example `Release`. Default: all three.
+  Qt itself the first time, which takes long; Windows does so only for Debug. `WEDQtTest`, WED's own tests, is not in the default build.
+* `BUILD_TYPES`: the configurations to install, for example `Release`. Default: all three. On Windows use `Release` for Qt unless you need
+  a debug build, as otherwise Conan also compiles a Debug Qt.
 
 `cmake.sh` also reads `CONAN_PROFILE`, the name or path of the Conan profile to use. The defaults are `default` for native
 and the matching file in `conan/profiles` for Qt.
@@ -138,7 +141,8 @@ Qt and put the changed recipe in `conan/qt.lock`. Our scripts need no changes.
   cache in a folder with a short path. On a PC with 24 threads it took about 10 minutes, 8 of them for Qt and its 450 MB of source. It needs about 13 GB for Conan's
   cache and 1 GB next to it. Most of the cache is Qt's build folder, which `conan cache clean "qt/*" --build` removes (not tried).
 * **macOS: only steps 1 and 3 to 5 tried,** with a small test patch and a Conan cache of its own. Conan then plans to compile the changed Qt, but
-  that and step 6 were not tried. Qt 6.12.1 asks for Xcode 16 and the macOS 15 SDK, or newer.
+  that and step 6 were not tried. To compile, Qt 6.12.1 asks for Xcode 16 and the macOS 15 SDK, or newer. That is less than its ready-made
+  package needs, see [macOS](#macos).
 * **Linux: not tried.** The steps follow from `cmake.sh`, which uses the same lockfile.
 
 Run everything from the Scenery Tools root directory. The first three steps make files next to it, not in it.

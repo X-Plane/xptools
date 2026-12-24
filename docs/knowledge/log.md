@@ -85,4 +85,5 @@
 2026-12-24 | fix | Qt on Wayland uses `wl_data_device`, not `ext_data_control` (earlier entry was wrong); KWin refuses a copy without fresh input → gui-framework.md
 2026-12-24 | fix | Gateway export and metadata update close with their document → wed-network-and-filecache.md, wed-core-services.md
 2026-12-24 | fix | Qt: splitters of a window larger than the screen; places are stored only when the user changed them → wed-ui-panes.md
+2026-12-24 | update | Qt topics in the index; gui-framework.md: the Qt version covers the whole platform layer, no dialog is shown while quitting, pixel alignment set in every frame; double-click limit of native Mac builds → wed-mcp.md too
 2026-12-24 | fix | `WED_DrapedOrthophoto` is the one `PropEditCallback` override without `StateChanged` → wed-entities.md

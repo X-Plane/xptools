@@ -42,6 +42,8 @@ protected:
 				StDrawing(QOpenGLWidget * w)	{ XWinQtBusy::drawing = w; }
 				~StDrawing()					{ XWinQtBusy::drawing = outer; }
 			} drawing(this);
+			glPixelStorei(GL_UNPACK_ALIGNMENT, 1);	// Qt may change these between frames
+			glPixelStorei(GL_PACK_ALIGNMENT, 1);
 			static_cast<XWinGL *>(im->owner)->GLDraw();
 
 			// Clearing and blending can lower alpha, and Wayland compositors may then show what is behind the window.

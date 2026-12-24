@@ -37,7 +37,7 @@
 #if TOOLKIT_QT
 #define kDoubleClickTime GUI_DoubleClickTime()
 #else
-const float kDoubleClickTime = 0.2;
+const float kDoubleClickTime = APL ? 0.5 : 0.2;
 #endif
 const int kDoubleClickDist = 3;
 const int kCloseLoopDist = 5;
