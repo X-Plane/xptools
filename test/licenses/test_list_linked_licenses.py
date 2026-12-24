@@ -382,6 +382,26 @@ class AppleTests(Case):
         self.assertRegex(out, r"deep/1\.0 .*header-only")
         self.assertNotRegex(out, r"other/1\.0 .*header-only")
 
+    def test_direct_package_of_unknown_type_fails(self):
+        self.unix_packages()
+        key = self.package("httplib", "MIT", ["include/httplib.h"], package_type="unknown")
+        for change in ({}, {"package_type": None}, None):
+            with self.subTest(change=change):
+                if change is None:
+                    del self.nodes[key]["package_type"]
+                else:
+                    self.nodes[key].update(change)
+                self.assert_fails(APPLE_MAP, "httplib/1.0")
+
+    def test_unknown_type_is_fine_if_linked_or_not_ours(self):
+        self.unix_packages()
+        self.nodes["1"]["package_type"] = "unknown"
+        self.package("indirect", "MIT", direct=False, package_type="unknown")
+        self.package("shapelib", "MIT", ["lib/libshp.a"])
+        status, out, err = self.run_on(APPLE_MAP)
+        self.assertEqual(status, 0, err)
+        self.assertRegex(out, r"zlib/1\.0 .*libz\.a")
+
     def test_missing_sbom_fails(self):
         self.unix_packages()
         (self.root / "qt/sbom/qtbase.spdx").unlink()

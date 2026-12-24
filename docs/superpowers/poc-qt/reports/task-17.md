@@ -255,7 +255,8 @@ After a review, on Linux, for all three platforms. The numbers are those of the 
 - The three real Linux maps: exit 0, with the same packages as before. Two small maps of ld 2.38 are read as well.
 - The reviewer's changed maps and graphs again: those that this round is about now give 1 or 2. Not changed, and still 0:
   - a quarter of the lines gone from the middle: every library member still has other rows, so the list is the same;
-  - a header-only package whose recipe doesn't say so (tried with cpp-httplib): it is missing from the list, and only shows under "In the graph, but nothing of it in the map";
+  - a header-only package whose recipe doesn't say so (tried with cpp-httplib): it is missing from the list, and only shows under "In the graph, but nothing of it in the map".
+    Since then changed for the packages that we require ourselves: exit 2. One that only a linked package requires is still missed;
   - a shared library from a Conan package: on Linux it is only listed, as the Wayland ones are on purpose.
 - Notices: none of the 86 entries is gone, and only that of `MatrixUtils.cpp` changed. 3 are new. The 81 Linux entries with a text were compared with their sources again.
 - `bundle.sh` with a stand-in for `scp`, real native and Qt programs from Linux, also inside made-up `.app` folders: Qt without the variable gives exit 1, no

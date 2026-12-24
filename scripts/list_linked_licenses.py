@@ -14,7 +14,7 @@ It reads the maps of Apple's ld, GNU ld and MSVC's link.exe.
 
 Exit status: 1 if something linked is only under the GPL, has an unknown licence, or has the GPL in a list of licences
 that nobody has reviewed; 2 if the map has a line that this script does not understand, or names a file that belongs to
-nothing it knows.
+nothing it knows, or if a package that we require has nothing in the map and a recipe that doesn't say what type it is.
 
 Limits: a map of MSVC that was cut off between two lines of its last part is not noticed. A map does not show code that
 comes from headers. Header-only packages are listed if the program or a linked package requires them. For Qt it lists all
@@ -356,7 +356,7 @@ class Package:
     name: str = ""
     license: object = None
     folder: Path = None
-    header_only: bool = False
+    type: str = "unknown"
     requires: tuple = ()
     files: set = field(default_factory=set)         # linked libraries and objects, relative to the folder
     objects: int = 0
@@ -389,7 +389,7 @@ def read_graph(path):
         folder = n.get("package_folder")
         packages[key] = Package(ref=n["ref"].split("#")[0], name=n["name"], license=n.get("license"),
                                 folder=Path(folder).resolve() if folder else None,
-                                header_only=n.get("package_type") == "header-library",
+                                type=n.get("package_type") or "unknown",
                                 requires=direct_requires(n))
     if not any(p.folder for p in packages.values()):
         raise MapError("the graph has no package folders: make it with 'conan install', not 'conan graph info'")
@@ -496,11 +496,15 @@ def analyse(link_map, packages, root):
                        + "\n  ".join(sorted(unmatched)))
 
     linked = {key for key, p in packages.items() if p.objects}
+    untyped = sorted(p.ref for key, p in packages.items() if key in root and key not in linked and p.type == "unknown")
+    if untyped:
+        raise MapError("nothing of these packages is in the map, and their recipes don't say what type they are. Find out whether "
+                       "they are header-only, because then their licence counts:\n  " + "\n  ".join(untyped))
     header_only = set()
     waiting = list(root) + [r for key in linked for r in packages[key].requires]
     while waiting:
         key = waiting.pop()
-        if key in packages and packages[key].header_only and key not in header_only:
+        if key in packages and packages[key].type == "header-library" and key not in header_only:
             header_only.add(key)
             waiting += packages[key].requires
     for key, p in packages.items():
