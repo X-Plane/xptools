@@ -43,14 +43,18 @@ The same in both runs (803829f3d and 2af809451):
 | `KeyTests` | 114 | 1: `trackerSeesRealShortcut` |
 | `MenuTests` | 11 | 22: each waits in vain for its window to become active |
 | `XWinMenuTests` | 15 | hangs in the row after `popupReturnsIndex(keyboard)`, which is "click away"; the watchdog ends the program |
-| the classes after it | not run | |
+| `PixelScaleTests`, `ServiceTests`, `DialogTests`, `ToolTests` | not run | |
 
-- **Focus, 23 failures.** `XWinGLTests::cleanExit` starts the program again as a child. When that ends, macOS on the runner makes
-  `loginwindow` the front program instead of the tests (seen with `lsappinfo`), and it stays so until `XWinMenuTests`. `activateWindow()`
-  can't change this: in Qt it only makes the window the key window of its program. There is a display session, OpenGL (software) and focus as such.
-- **The popup, 1 hang.** The program was active again by then, so focus doesn't explain it. Cause unknown.
-- **Proposal:** on the Mac, let the test program activate itself (`[NSApp activateIgnoringOtherApps:YES]`) after each child process, or
-  at the start of each class. Not tried. The popup test needs someone who can run it on a Mac. No test was skipped or changed.
+- **Focus, 22 failures in `MenuTests`.** `XWinGLTests::cleanExit` starts the program again as a child. When that ends, macOS on the runner
+  makes `loginwindow` the front program instead of the tests (seen with `lsappinfo`). It stays so until `XWinMenuTests` opens the first
+  `XWin`. That one calls `raise()`, with which Qt activates the whole program (`QCocoaWindow::raise`). The plain `QMainWindow`s of
+  `test_menus.cpp` and `test_keys.cpp` call only `activateWindow()`, which doesn't. So there is a display session, OpenGL (software) and focus.
+- **`trackerSeesRealShortcut`:** its window did count as active, but the shortcut didn't fire. That focus was lost just then is inferred
+  from the time: `loginwindow` came to the front in the same second.
+- **The popup, 1 hang.** The program was in front again by then, so focus doesn't explain it. Cause unknown, also whether it happens on
+  other Macs.
+- **Proposal, not tried:** `raise()` before `activateWindow()` in `Window::Show` (`test_menus.cpp`) and in `trackerSeesRealShortcut`
+  (`test_keys.cpp`). The popup test needs someone who can run it on a Mac. No test was skipped or changed.
 
 ## Left for others
 
@@ -60,7 +64,7 @@ The same in both runs (803829f3d and 2af809451):
   signs `WED.app` with `--options runtime`, and has `scripts/notarization.sh` notarise and staple it (`APPLE_NOTARY_KEY`, `_KEY_ID`,
   `_ISSUER_ID`). The Qt job would need the certificate import, that identity instead of `-` with `--options runtime --timestamp` in both pack
   steps, and, on manual runs only, notarisation before zipping. `DDSTool` and `DSFTool` must be signed too, and can't be stapled.
-  Until then a downloaded app is blocked by Gatekeeper and has to be allowed by hand.
+  Until then Gatekeeper will probably block an app downloaded with a browser until the user allows it (not tried).
 
 ## Proposed entry for `decisions.md`
 
