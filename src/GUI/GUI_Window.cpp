@@ -29,6 +29,7 @@
 #include "GUI_Fonts.h"
 #include "GUI_Menus.h"
 #include "GUI_PixelScale.h"
+#include "GUI_TextTable.h"
 
 static set<GUI_Window *>	sWindows;
 
@@ -143,6 +144,11 @@ void	GUI_Window::MenuPicked(int cmd)
 {
 	if (IsAppCommand(cmd))	gApplication->DispatchHandleCommand(cmd);
 	else					DispatchHandleCommand(cmd);
+}
+
+void	GUI_Window::PanelButton(void)
+{
+	GUI_TextTable::EndOpenEdits();
 }
 
 void	GUI_Window::SetClearSpecs(bool inDoClearColor, bool inDoClearDepth, float inClearColor[4])

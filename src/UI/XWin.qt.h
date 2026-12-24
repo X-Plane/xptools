@@ -13,6 +13,8 @@ class QEventLoop;
 class QKeyEvent;
 class QMenu;
 class QOpenGLWidget;
+class QToolBar;
+class QToolButton;
 
 // Qt leaves no OpenGL context current when it deletes a window that used OpenGL, and it does so at the very end of ~QWidget.
 // The destructor of a base class that comes first runs after that.
@@ -58,10 +60,22 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	void			RequestClose(void);
 
 	// XWinPanels.qt.cpp
-	struct Panel { QDockWidget * dock; Qt::DockWidgetArea side; int width; };		// where it was first
+	struct Panel {
+		QDockWidget *		dock;
+		Qt::DockWidgetArea	side;			// where it was first
+		int					width;
+		bool				right;			// the strip that has its button: that of the side where it was docked last
+		QToolButton *		button = nullptr;
+		QAction *			on_strip = nullptr;
+	};
 	void			PlacePanel(const Panel& p);				// there again
 	void			PanelsChanged(void);					// or the window's size: gives the content its size now, and tells the XWin
 	bool			LayoutFits(const QByteArray& layout) const;
+
+	// XWinPanelStrip.qt.cpp
+	void			AddPanelButton(Panel& p);
+	void			UpdateStrips(bool floating_too);		// makes the buttons fit the panels. The side of a floating one can be left alone.
+	void			TogglePanel(QDockWidget * dock);
 
 	void			Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton, bool is_double, quint64 time);
 	void			Move(const QPoint& where);
@@ -83,6 +97,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	const bool		resizable;
 	int				size[2];				// of the content: as last asked for, or as reported by Qt
 	vector<Panel>	panels;
+	QToolBar *		strips[2] = { nullptr, nullptr };		// left and right, if there are panels
 	int				sent_size[2] = { -1, -1 };
 	int				sent_active = 0;
 	int				last_active = 0;		// the highest is the window that was active last, 0 = never

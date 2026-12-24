@@ -595,6 +595,10 @@ overflow `fmt[16]` (`:211`).
 Fix: leave the cell empty, and skip it in `AcceptEdit`, if the name is "."; initialise `PropertyInfo_t`.
 Priority not set; filed low.
 
+### Wayland: the test forceRefreshIsAsync sometimes sees two draws instead of one
+`test/qt/test_xwingl.cpp`, observed on Linux, headless KWin, 2026-12-25: 1 of 80 runs at 4cad6a925, 1 of 25 with the panel strip. The window
+has no panels. Cause unknown; perhaps the system asks for a draw of the new window after the test has set its count to 0.
+
 ### Wayland: a new size can get lost when the focus changes at the same time
 Observed 2026-12-24 with KWin 6.8.4 and Qt 6.12.1, at d50f2ebde and later. When a window gains or loses the focus, the compositor
 sends it a message with its present size. If the program changes the size after that is sent but before Qt reads it, Qt takes the

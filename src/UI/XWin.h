@@ -149,7 +149,8 @@ public:
 			// visible = false gives the window only the shortcuts.
 			void			SetMenuBarModel(const vector<XMenuModel *>& menus, bool visible);
 
-			// Panels round the content, for windows that draw with OpenGL. The user can move, float and close them.
+			// Panels round the content, for windows that draw with OpenGL. The user can move, float and close them, and show and hide
+			// them with buttons at the left and right edge of the window.
 			// The window keeps its size and the content gets what is left, as Resized tells. id names the panel in the layout.
 			void			AddPanel(const char * id, const char * title, int side, int width, QWidget * widget);	// the window owns widget
 			void			ShowAllPanels(void);						// back to the first layout, closed panels too
@@ -163,6 +164,8 @@ public:
 	// For the menus of SetMenuBarModel. Is this command allowed? ioName is empty; if it still is, the label doesn't change.
 	virtual bool			MenuQuery(int cmd, string& ioName, int& ioCheck) { return false; }
 	virtual void			MenuPicked(int cmd) { }			// only right after MenuQuery allowed it
+	// The user has clicked the button of a panel, which now appears or goes. It takes no focus, so end an open edit here.
+	virtual void			PanelButton(void) { }
 	// An arrow key that is the shortcut of a refused command: does KeyPressed get it? Any other refused shortcut is dropped.
 	virtual bool			WantsRefusedArrows(void) { return false; }
 	// False if keys only move things here. Input methods then leave them alone; Plasma's takes a held key to offer accents.

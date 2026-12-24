@@ -28,6 +28,7 @@ set(XGRINDER_SOURCES
     src/UI/XQtMenus.qt.h
     src/UI/XWin.qt.cpp
     src/UI/XWin.qt.h
+    src/UI/XWinPanelStrip.qt.cpp
     src/UI/XWinPanels.qt.cpp
     src/UI/XWinTools.qt.cpp
     src/Utils/PlatformUtils.qt.cpp

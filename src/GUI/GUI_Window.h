@@ -84,6 +84,7 @@ public:
 	virtual	bool			Closed(void) { return true; }
 	virtual	bool			MenuQuery(int cmd, string& ioName, int& ioCheck);
 	virtual	void			MenuPicked(int cmd);
+	virtual	void			PanelButton(void);
 
 	virtual	void			ClickDown(int inX, int inY, int inButton);
 	virtual	void			ClickUp(int inX, int inY, int inButton);

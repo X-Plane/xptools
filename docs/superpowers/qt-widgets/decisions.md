@@ -99,8 +99,8 @@ One entry per open choice, in this form:
   stored window's width, wide panes (more than 2/5 of the room there) get the same part of the room as they had of the stored window,
   or those 2/5 if that is more.
 - **Reason:** the panel and the property panes stay usable, also with a layout from a larger window. At 700 pixels the map is only a strip
-  beside its tool buttons, until the user closes the panel; the preview's fixed column costs that room. Other cost: a document window can't be narrower than about 620 pixels with
-  the panel docked at a side. A panel that got narrower this way is stored as narrow, so the next document has it narrow too.
+  beside its tool buttons, until the user closes the panel; the preview's fixed column costs that room. Other cost: a document window can't be narrower than about 650 pixels with
+  the panel docked at a side and its strip (see 15). A panel that got narrower this way is stored as narrow, so the next document has it narrow too.
 - **Reverse:** `MIN_CONTENT` in `WED_LibraryPanel.qt.cpp`, `PlaceSplitters` and `WidthOnScreen` in `WED_DocumentWindow.cpp`.
 
 ## 11. The property panes keep their width when the panel moves, closes or floats (2026-12-24, Task 5)
@@ -143,3 +143,46 @@ One entry per open choice, in this form:
   WED itself no longer looks at them when it places its panes.
 - **Reason:** an older version would open such a file with a map or a list of no size.
 - **Reverse:** `OldSplit` in `WED_DocumentWindow.cpp`.
+
+## 15. The strip that shows and hides panels consists of Qt toolbars (2026-12-25, Task 5b)
+
+- **Question:** what are the strips at the left and right edge made of?
+- **Options:** a tab bar with vertical tabs, which always has exactly one tab in front, while any number of panels can be open; an own widget
+  in the margins of the window, which Qt also takes from the menu bar; two fixed toolbars with turned buttons.
+- **Choice:** the toolbars. Only the text and frame of a button are turned, the style draws them.
+- **Reason:** Qt puts toolbars outside the panels, from the menu bar to the bottom. They are part of `saveState`, but older layouts
+  without them are still valid, and WED sets up the strips again after each layout. The strip takes 32 pixels of the map's width on Linux.
+- **Reverse:** `XWinPanelStrip.qt.cpp`.
+
+## 16. A panel at the top or bottom keeps its button at the side (2026-12-25, Task 5b)
+
+- **Question:** the user can also dock a panel above or below the map. Where is its button then?
+- **Options:** a third strip at the bottom; allow only the sides; the side where the panel was docked last.
+- **Choice:** the last one, as for closed and floating panels.
+- **Reason:** no more room lost, and no place is taken away from the user.
+- **Reverse:** `UpdateStrips` in `XWinPanelStrip.qt.cpp`, or `setAllowedAreas` in `XWin::AddPanel`.
+
+## 17. A floating panel gives the focus back when the strip shows it (2026-12-25, Task 5b)
+
+- **Question:** the system gives the focus to a window that appears, so also to a floating panel. Does it keep it?
+- **Options:** yes, as the system does it; the document's window takes it back.
+- **Choice:** takes it back, but only the first time within half a second after the click.
+- **Reason:** a click on the strip leaves the keys in the map, also for docked panels. KWin on Wayland gives the focus some time after
+  the panel was shown, and Qt's `WA_ShowWithoutActivating` made no difference there.
+- **Reverse:** the end of `TogglePanel` in `XWinPanelStrip.qt.cpp`.
+
+## 18. A right-click on the strip does nothing (2026-12-25, Task 5b)
+
+- **Question:** Qt shows a menu with all panels for a right-click on a toolbar. Also on the strip?
+- **Options:** yes, without the strips themselves; no menu.
+- **Choice:** no menu. The title of a panel and the menu bar still have it, without the strips.
+- **Reason:** the menu offers the same as the buttons, but would not end an open edit in WED's own panes first.
+- **Reverse:** `setContextMenuPolicy` in `XWinQtImpl::AddPanelButton`.
+
+## 19. A click on the strip is ignored while WED is busy (2026-12-25, Task 5b)
+
+- **Question:** what does the strip do during a mouse drag in the map, or while a dialog of WED waits for an answer?
+- **Options:** act at once; act later; ignore the click.
+- **Choice:** ignore it. The button keeps showing what the panel does.
+- **Reason:** a panel that changes the size of the panes in the middle of their own work is a risk, and a late reaction would surprise.
+- **Reverse:** the first check in `TogglePanel` in `XWinPanelStrip.qt.cpp`.

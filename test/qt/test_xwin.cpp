@@ -16,11 +16,14 @@
 #include <QDir>
 #include <QDockWidget>
 #include <QHelpEvent>
+#include <QMenu>
 #include <QMimeData>
 #include <QOpenGLWidget>
 #include <QPointer>
 #include <QProcess>
 #include <QScreen>
+#include <QToolBar>
+#include <QToolButton>
 #include <QToolTip>
 #include <QWindow>
 #include <stdlib.h>
@@ -134,6 +137,39 @@ public:
 	Qt::DockWidgetArea	Side(const char * id = "lib")	{ return mImpl->dockWidgetArea(Dock(id)); }
 	QSize	Client(void)	{ int w = 0, h = 0; GetClientSize(&w, &h); return QSize(w, h); }
 	QSize	Bounds(void)	{ int w = 0, h = 0; GetBounds(&w, &h); return QSize(w, h); }
+	// Of the content when no panel is docked
+	QSize	Rest(void)
+	{
+		QSize rest = Client();
+		for (QToolBar * strip : mImpl->findChildren<QToolBar *>())
+			if (!strip->isHidden()) rest.rwidth() -= strip->width();
+		return rest;
+	}
+	// In the strip at the edge of the window
+	QToolButton *	Button(const char * id = "lib")
+	{
+		for (QToolBar * strip : mImpl->findChildren<QToolBar *>())
+			for (QToolButton * b : strip->findChildren<QToolButton *>())
+				if (b->text() == Dock(id)->windowTitle() && b->isVisible()) return b;
+		return nullptr;
+	}
+	Qt::ToolBarArea	Strip(const char * id = "lib")
+	{
+		QToolButton * b = Button(id);
+		return b ? mImpl->toolBarArea(static_cast<QToolBar *>(b->parentWidget())) : Qt::NoToolBarArea;
+	}
+	void	ClickButton(const char * id = "lib", Qt::MouseButton with = Qt::LeftButton)
+	{
+		QTest::mouseClick(Window(), with, Qt::NoModifier, Button(id)->mapTo(mImpl, Button(id)->rect().center()));
+	}
+	// The button shows what the panel does, and nothing else has changed
+	bool	Fits(bool shown, Qt::ToolBarArea side, const char * id = "lib")
+	{
+		QToolButton * b = Button(id);
+		return b && Strip(id) == side && b->isChecked() == shown && Dock(id)->isVisible() == shown &&
+			   b->toolTip() == (shown ? "Hide " : "Show ") + Dock(id)->windowTitle() && Client() == QSize(800, 600) &&
+			   Bounds() == mImpl->content->size() && Bounds() == QSize(mImpl->sent_size[0], mImpl->sent_size[1]);
+	}
 	// What GetBounds says is true, and the XWin knows it
 	bool	Agrees(void)
 	{
@@ -1734,7 +1770,7 @@ private Q_SLOTS:
 		w.ShowAllPanels();
 		QVERIFY(w.SetPanelLayout(closed));
 		QVERIFY(!w.Dock()->isVisible());
-		QCOMPARE(w.Bounds(), QSize(800, 600));
+		QCOMPARE(w.Bounds(), w.Rest());
 		QVERIFY(w.Agrees());
 
 		w.ShowAllPanels();
@@ -1771,7 +1807,7 @@ private Q_SLOTS:
 			QVERIFY(w.Open());
 			if (floating)	w.Dock()->setFloating(true);
 			else			w.Dock()->close();
-			QTRY_COMPARE(w.Bounds(), QSize(800, 600));
+			QTRY_COMPARE(w.Bounds(), w.Rest());
 			layout = w.GetPanelLayout();
 		}
 		struct NextWin : public PanelWin {
@@ -1782,8 +1818,8 @@ private Q_SLOTS:
 		QVERIFY(next.Open());
 		QCOMPARE(next.Dock()->isVisible(), floating);
 		QCOMPARE(next.Dock()->isFloating(), floating);
-		QTRY_COMPARE(next.mImpl->content->size(), QSize(800, 600));
-		QCOMPARE(next.Bounds(), QSize(800, 600));
+		QTRY_COMPARE(next.mImpl->content->size(), next.Rest());
+		QCOMPARE(next.Bounds(), next.Rest());
 		QCOMPARE(next.Client(), QSize(800, 600));
 		QCOMPARE(next.GetPanelLayout(), layout);
 
@@ -1831,7 +1867,7 @@ private Q_SLOTS:
 		w.mImpl->addDockWidget(Qt::RightDockWidgetArea, w.Dock());
 		w.mImpl->resizeDocks({ w.Dock() }, { 300 }, Qt::Horizontal);
 		w.Dock()->close();
-		QTRY_COMPARE(w.Bounds(), QSize(800, 600));		// the content gets the room
+		QTRY_COMPARE(w.Bounds(), w.Rest());		// the content gets the room
 		QTRY_VERIFY(w.Agrees());
 		QCOMPARE(w.Client(), QSize(800, 600));
 		w.ShowAllPanels();
@@ -1852,15 +1888,251 @@ private Q_SLOTS:
 		PanelWin w;
 		QVERIFY(w.Open());
 		w.Dock()->setFloating(true);
-		QTRY_COMPARE(w.Bounds(), QSize(800, 600));
+		QTRY_COMPARE(w.Bounds(), w.Rest());
 		QTRY_VERIFY(w.Agrees());
 		QCOMPARE(w.Client(), QSize(800, 600));
 		w.Resize(700, 500);
 		QCOMPARE(w.Client(), QSize(700, 500));
-		QCOMPARE(w.Bounds(), QSize(700, 500));
+		QCOMPARE(w.Bounds(), w.Rest());
 		w.Dock()->setFloating(false);
 		QTRY_VERIFY(w.Bounds().width() < 500);
 		QCOMPARE(w.Client(), QSize(700, 500));
+	}
+
+	void stripHidesAndShowsPanel_data()
+	{
+		QTest::addColumn<bool>("right");
+		QTest::newRow("left") << false;
+		QTest::newRow("right") << true;
+	}
+	void stripHidesAndShowsPanel()
+	{
+		QFETCH(bool, right);
+		const Qt::ToolBarArea strip = right ? Qt::RightToolBarArea : Qt::LeftToolBarArea;
+		PanelWin w;
+		QVERIFY(w.Open());
+		QVERIFY(w.Button());
+		if (right) w.mImpl->addDockWidget(Qt::RightDockWidgetArea, w.Dock());
+		w.mImpl->resizeDocks({ w.Dock() }, { 270 }, Qt::Horizontal);
+		QTRY_COMPARE(w.Dock()->width(), 270);
+		QTRY_VERIFY(w.Fits(true, strip));
+
+		// From the menu bar to the bottom, at the edge
+		QToolButton * button = w.Button();
+		const QRect at = button->parentWidget()->geometry();
+		QCOMPARE(at.height(), 600);
+		QVERIFY(at.width() > 10 && at.width() < 40);
+		QCOMPARE(right ? at.right() : at.left(), right ? 799 : 0);
+		QVERIFY(button->height() > button->width());
+
+		w.mImpl->content->setFocus();
+		for (int n = 0; n < 2; ++n)
+		{
+			w.sys.clear();
+			w.ClickButton();
+			QVERIFY(w.Fits(false, strip));							// at once
+			QCOMPARE(w.Bounds(), w.Rest());
+			w.sys.clear();
+			w.ClickButton();
+			QVERIFY(w.Fits(true, strip));
+			QCOMPARE(w.Side(), right ? Qt::RightDockWidgetArea : Qt::LeftDockWidgetArea);
+			QCOMPARE(w.Dock()->width(), 270);
+			QCOMPARE(w.mImpl->focusWidget(), w.mImpl->content);		// also if the system has not activated the window yet
+			QTRY_VERIFY(w.mImpl->content->hasFocus());
+		}
+	}
+
+	void stripKeepsPanelFloating()
+	{
+		PanelWin w;
+		QVERIFY(w.Open());
+		QVERIFY(w.Button());
+		w.Dock()->setFloating(true);
+		w.Dock()->resize(320, 240);
+		QTRY_VERIFY(w.Fits(true, Qt::LeftToolBarArea));
+		w.mImpl->activateWindow();
+		QVERIFY(QTest::qWaitForWindowActive(w.Window()));
+		w.ClickButton();
+		QTRY_VERIFY(w.Fits(false, Qt::LeftToolBarArea));
+		w.ClickButton();
+		QTRY_VERIFY(w.Fits(true, Qt::LeftToolBarArea));
+		QVERIFY(w.Dock()->isFloating());
+		QVERIFY(QTest::qWaitForWindowExposed(w.Dock()->windowHandle()));
+		QTest::qWait(300);
+		QVERIFY(w.mImpl->isActiveWindow());							// the keys still go to the content
+		QTRY_COMPARE(w.Dock()->size(), QSize(320, 240));
+		QCOMPARE(w.Bounds(), w.Rest());
+	}
+
+	void stripFollowsPanel()
+	{
+		PanelWin w;
+		QVERIFY(w.Open());
+		QVERIFY(w.Fits(true, Qt::LeftToolBarArea));
+		w.mImpl->addDockWidget(Qt::RightDockWidgetArea, w.Dock());	// as a drag does
+		QTRY_VERIFY(w.Fits(true, Qt::RightToolBarArea));
+		w.Dock()->close();
+		QTRY_VERIFY(w.Fits(false, Qt::RightToolBarArea));
+		w.ClickButton();
+		w.Dock()->setFloating(true);
+		QTRY_VERIFY(w.Fits(true, Qt::RightToolBarArea));
+		w.mImpl->addDockWidget(Qt::LeftDockWidgetArea, w.Dock());	// as while it is dragged over that side
+		QTest::qWait(100);
+		QVERIFY(w.Fits(true, Qt::RightToolBarArea));
+		w.mImpl->addDockWidget(Qt::BottomDockWidgetArea, w.Dock());	// has no strip
+		w.Dock()->setFloating(false);
+		QTRY_VERIFY(w.Fits(true, Qt::RightToolBarArea));
+		w.ShowAllPanels();
+		QVERIFY(w.Fits(true, Qt::LeftToolBarArea));
+
+		// The panel's own close button, and the menu of Qt
+		QAbstractButton * close = w.Dock()->findChild<QAbstractButton *>("qt_dockwidget_closebutton");
+		QVERIFY(close);
+		QTest::mouseClick(close, Qt::LeftButton);
+		QTRY_VERIFY(w.Fits(false, Qt::LeftToolBarArea));
+		w.Dock()->toggleViewAction()->trigger();
+		QTRY_VERIFY(w.Fits(true, Qt::LeftToolBarArea));
+		w.ClickButton();
+		w.ShowAllPanels();
+		QVERIFY(w.Fits(true, Qt::LeftToolBarArea));
+	}
+
+	void stripWithTwoPanels()
+	{
+		PanelWin w;
+		w.AddPanel("props", "Properties", xwin_panel_right, 150, new QWidget);
+		QVERIFY(w.Open());
+		QVERIFY(w.Button());
+		QCOMPARE(w.Strip(), Qt::LeftToolBarArea);
+		QCOMPARE(w.Strip("props"), Qt::RightToolBarArea);
+		w.mImpl->addDockWidget(Qt::RightDockWidgetArea, w.Dock());
+		QTRY_COMPARE(w.Strip(), Qt::RightToolBarArea);
+		QVERIFY(w.Button()->y() < w.Button("props")->y());			// always in the same order
+		w.widget->setFocusPolicy(Qt::StrongFocus);
+		w.Dock("props")->widget()->setFocusPolicy(Qt::StrongFocus);
+		w.widget->setFocus();
+		w.ClickButton("props");
+		QVERIFY(!w.Dock("props")->isVisible() && w.Dock()->isVisible());
+		QCOMPARE(w.mImpl->focusWidget(), w.widget.data());
+		w.ClickButton("props");
+		w.ClickButton();
+		QVERIFY(w.Dock("props")->isVisible() && !w.Dock()->isVisible());
+		QCOMPARE(w.mImpl->focusWidget(), w.mImpl->content);
+
+		// Behind another tab it can't be seen
+		w.ClickButton();
+		w.mImpl->tabifyDockWidget(w.Dock(), w.Dock("props"));
+		w.Dock("props")->raise();
+		QTRY_VERIFY(w.Button("props")->isChecked() && !w.Button()->isChecked());
+		w.ClickButton();
+		QTRY_VERIFY(!w.Button("props")->isChecked() && w.Button()->isChecked());
+		QVERIFY(!w.Dock()->isHidden() && !w.Dock("props")->isHidden());
+	}
+
+	void stripWithStoredLayout_data()
+	{
+		QTest::addColumn<bool>("old");
+		QTest::addColumn<QString>("place");
+		for (bool old : { false, true })							// written before there was a strip
+			for (const char * place : { "docked", "closed", "floating", "closed floating" })
+				QTest::addRow("%s, %s", old ? "old" : "new", place) << old << place;
+	}
+	void stripWithStoredLayout()
+	{
+		QFETCH(bool, old);
+		QFETCH(QString, place);
+		const bool closed = place.startsWith("closed"), floating = place.endsWith("floating");
+		QTest::failOnWarning(QRegularExpression("saveState|restoreState"));
+		string layout;
+		{
+			PanelWin w;
+			QMainWindow plain;
+			plain.resize(800, 600);
+			plain.setCentralWidget(new QWidget);
+			QDockWidget * dock = new QDockWidget;
+			dock->setObjectName("lib");
+			dock->setWidget(new QWidget);
+			plain.addDockWidget(Qt::LeftDockWidgetArea, dock);
+			plain.show();
+			QVERIFY(w.Open() && QTest::qWaitForWindowExposed(&plain));
+			QMainWindow * from = old ? &plain : w.mImpl;
+			if (!old) dock = w.Dock();
+			from->addDockWidget(Qt::RightDockWidgetArea, dock);
+			from->resizeDocks({ dock }, { 270 }, Qt::Horizontal);
+			QTRY_COMPARE(dock->width(), 270);
+			QTest::qWait(50);
+			if (floating) dock->setFloating(true);
+			if (closed) dock->close();
+			QTest::qWait(50);
+			layout = from->saveState(1).toBase64().toStdString();
+		}
+		struct NextWin : public PanelWin {
+			NextWin(const string& layout) { fits = SetPanelLayout(layout); }
+			bool fits;
+		} next(layout);
+		QVERIFY(next.fits);
+		QVERIFY(QTest::qWaitForWindowExposed(next.Window()));
+		QTRY_VERIFY(next.Fits(!closed, Qt::RightToolBarArea));
+		if (closed) next.ClickButton();
+		QTRY_VERIFY(next.Fits(true, Qt::RightToolBarArea));
+		QCOMPARE(next.Dock()->isFloating(), floating);
+		if (!floating) QCOMPARE(next.Dock()->width(), 270);
+	}
+
+	void stripCantBeHidden()
+	{
+		TestWin none;
+		QVERIFY(none.mImpl->findChildren<QToolBar *>().isEmpty());
+		PanelWin w;
+		QVERIFY(w.Open());
+		QVERIFY(w.Button());
+		std::unique_ptr<QMenu> menu(w.mImpl->createPopupMenu());
+		QStringList items;
+		for (QAction * a : menu->actions())
+			if (a->isVisible() && !a->isSeparator()) items << a->text();
+		QCOMPARE(items, QStringList("Library"));
+
+		QToolBar * strip = static_cast<QToolBar *>(w.Button()->parentWidget());
+		QVERIFY(!strip->isMovable() && !strip->isFloatable());
+		w.ClickButton("lib", Qt::RightButton);
+		for (QWidget * on : { (QWidget *) w.Button(), (QWidget *) strip })
+		{
+			const QPoint p = on == strip ? QPoint(5, 590) : on->rect().center();
+			QContextMenuEvent e(QContextMenuEvent::Mouse, p, on->mapToGlobal(p));
+			QCoreApplication::sendEvent(on, &e);
+			QVERIFY(!QApplication::activePopupWidget());
+		}
+		QVERIFY(w.Fits(true, Qt::LeftToolBarArea));
+	}
+
+	void stripWaitsForOthers()
+	{
+		PanelWin w;
+		QVERIFY(w.Open());
+		QVERIFY(w.Button());
+		{
+			XWinQtLoop popup;
+			w.ClickButton();
+			QVERIFY(w.Dock()->isVisible());
+		}
+		QVERIFY(w.Fits(true, Qt::LeftToolBarArea));
+
+		struct Gone : public PanelWin {								// as when an alert in there closes the document
+			bool	in_button;
+			Gone(bool b) : in_button(b) { }
+			void	PanelButton(void)			{ if (in_button) delete this; }
+			void	Resized(int x, int y) override	{ if (!in_button && Dock()->isHidden()) delete this; }
+		};
+		for (bool in_button : { true, false })
+		{
+			Gone * g = new Gone(in_button);
+			QVERIFY(QTest::qWaitForWindowExposed(g->Window()));
+			QTRY_VERIFY(g->mImpl->ready);
+			QPointer<QWidget> widget = g->widget;
+			QVERIFY(g->Button());
+			g->ClickButton();
+			QTRY_VERIFY(!widget);
+		}
 	}
 
 	void panelGoesWithTheWindow_data()

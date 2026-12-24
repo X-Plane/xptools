@@ -13,6 +13,8 @@
 #include <QMenuBar>
 #include <QScrollBar>
 #include <QStyleFactory>
+#include <QToolBar>
+#include <QToolButton>
 #include <QToolTip>
 #include <QVBoxLayout>
 #include "XWin.qt.h"
@@ -455,7 +457,11 @@ private Q_SLOTS:
 			{
 				int b[4];
 				GUI_Pane::GetBounds(b);
-				return QSize(b[2], b[3]) == mImpl->content->size() && b[3] == 500 && (docked ? b[2] < 600 : b[2] == 800);
+				int strips = 0;
+				for (QToolBar * strip : mImpl->findChildren<QToolBar *>())
+					if (!strip->isHidden()) strips += strip->width();
+				return QSize(b[2], b[3]) == mImpl->content->size() && b[3] == 500 && strips > 0 &&
+					   (docked ? b[2] < 600 : b[2] == 800 - strips);
 			}
 		} w;
 		QCOMPARE(w.Stored(), QString("800x500 as stored"));
@@ -1745,6 +1751,17 @@ struct Library {
 		const QRect r = Cell(name);
 		const int step = list->style()->pixelMetric(QStyle::PM_TreeViewIndentation, nullptr, list);
 		Click(list->viewport(), QPoint(r.left() + Index(name).data(GUI_TableModel::IndentRole).toInt() * step + step / 2, r.center().y()), m);
+	}
+	bool		ClickStrip(void) const				// the button at the edge of the window
+	{
+		for (QToolBar * strip : dock->parentWidget()->findChildren<QToolBar *>())
+			for (QToolButton * b : strip->findChildren<QToolButton *>())
+				if (b->text() == "Library")
+				{
+					Click(b, b->rect().center());
+					return true;
+				}
+		return false;
 	}
 	Qt::DockWidgetArea	Side(void) const	{ return static_cast<QMainWindow *>(dock->parentWidget())->dockWidgetArea(dock); }
 	void		Place(const QString& where) const
@@ -3144,7 +3161,7 @@ private Q_SLOTS:
 	void clickInLibraryEndsEdit_data()
 	{
 		QTest::addColumn<QString>("where");
-		for (const char * w : { "row", "below the rows", "scroll bar", "search", "libraries", "margin", "title" })
+		for (const char * w : { "row", "below the rows", "scroll bar", "search", "libraries", "margin", "title", "strip", "strip, floating" })
 			QTest::newRow(w) << w;
 	}
 	void clickInLibraryEndsEdit()
@@ -3177,9 +3194,21 @@ private Q_SLOTS:
 				lib.packs->hidePopup();
 			}
 			else if (where == "margin")				Library::Click(box, QPoint(1, 1));
+			else if (where.startsWith("strip"))
+			{
+				const bool shown = lib.dock->isVisible();
+				QVERIFY(lib.ClickStrip());
+				QCOMPARE(lib.dock->isVisible(), !shown);
+			}
 			else									Library::Click(lib.dock, QPoint(lib.dock->width() / 3, box->y() / 2));
 		};
 		if (where == "margin") QVERIFY(!lib.dock->widget()->childAt(1, 1));
+		if (where == "strip, floating")							// no pane gets another size
+		{
+			lib.Place("floating");
+			QTest::qWait(300);
+			Front(doc);
+		}
 
 		doc.Select("Taxi");
 		QTest::qWait(50);
@@ -3207,6 +3236,54 @@ private Q_SLOTS:
 		click();
 		QVERIFY(!FindEditor<WED_Line_Selector>(doc));
 		QVERIFY(doc.Content() == before);
+	}
+
+	void stripLeavesKeysToMap_data()
+	{
+		QTest::addColumn<QString>("place");
+		QTest::addColumn<QString>("focus");
+		for (const char * place : { "left", "right", "floating" })
+			for (const char * focus : { "map", "list", "search" })
+				QTest::addRow("%s, %s", place, focus) << place << focus;
+	}
+	void stripLeavesKeysToMap()
+	{
+		QFETCH(QString, place);
+		QFETCH(QString, focus);
+		Doc doc = NewDoc();
+		FILL(doc);
+		Library lib(doc);
+		QVERIFY(lib.IsThere());
+		lib.Place(place);
+		QTest::qWait(100);
+		if (focus != "map")
+		{
+			if (place == "floating")
+			{
+				QVERIFY(QTest::qWaitForWindowExposed(lib.dock->windowHandle()));
+				lib.dock->activateWindow();
+				QVERIFY(QTest::qWaitForWindowActive(lib.dock));
+			}
+			QWidget * w = focus == "list" ? (QWidget *) lib.list : lib.field;
+			w->setFocus();
+			QTRY_VERIFY(w->hasFocus());
+			QVERIFY(!doc.w->IsFocused());
+		}
+		if (place == "floating") Front(doc);						// as a real click does
+		auto tool = [&] { WED_MapPane * m = doc.w->GetMapPane(); return string(m->GetNthTool(m->GetCurrentTool())->GetToolName()); };
+		for (bool shown : { false, true, false })
+		{
+			QVERIFY(lib.ClickStrip());
+			QCOMPARE(lib.dock->isVisible(), shown);
+			QTest::qWait(300);										// a floating one gets the focus when it appears, and gives it back
+			QTRY_VERIFY(ImplOf(doc.w)->content->hasFocus());
+			QVERIFY(doc.w->IsFocused());
+			doc.Type("v");
+			QCOMPARE(tool(), string("Vertex"));
+			doc.Type("m");
+			QCOMPARE(tool(), string("Marquee"));
+		}
+		QCOMPARE(lib.field->text(), QString());
 	}
 
 	void libraryKeepsKeysFromScenery()
