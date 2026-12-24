@@ -953,17 +953,34 @@ class RunningWEDTests : public QObject {
 		QPointer<QWindow> win = doc.Window();
 		QTest::mouseMove(win, from);
 		QTest::qWait(20);
-		int t = 30;
-		if (from != to)
-			for (int n = 1; n <= 4; ++n)
-				Later(t += 30, [=] { QTest::mouseMove(win, from + (to - from) * n / 4); });
-		if (escape) Later(t += 60, [=] { QTest::keyClick(win, Qt::Key_Escape); });
-		Later(t += 60, [=] { QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, to); });
-		QTimer closer;									// repeats, as a slow machine may open the popup late
-		connect(&closer, &QTimer::timeout, [] { if (QWidget * p = QApplication::activePopupWidget()) QTest::keyClick(p, Qt::Key_Escape); });
-		Later(t += 60, [&closer] { closer.start(50); });
+		// One step every 30 ms, once the press has arrived. Each plans the next one first, as it may start a nested loop itself.
+		struct Steps {
+			std::function<void()>	next;
+			int						n = 0;
+			bool					over = false;
+			std::weak_ptr<Steps>	self;
+		};
+		auto steps = std::make_shared<Steps>();
+		steps->self = steps;
+		const int moves = from != to ? 4 : 0, last = moves + 2;
+		steps->next = [=, st = steps.get()]
+		{
+			std::shared_ptr<Steps> keep = st->self.lock();
+			if (!keep || st->over || !win) return;
+			Later(30, [keep] { keep->next(); });
+			if (st->n == 0 && !XWin::IsBusy()) return;
+			int n = ++st->n;
+			if (n <= moves)						QTest::mouseMove(win, from + (to - from) * n / 4);
+			else if (n == moves + 1 && escape)	QTest::keyClick(win, Qt::Key_Escape);
+			else if (n == last)					QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, to);
+			else if (n > last)
+				if (QWidget * p = QApplication::activePopupWidget()) QTest::keyClick(p, Qt::Key_Escape);
+		};
+		steps->next();
 		QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, from);
-		QTest::qWait(t + 50);
+		bool done = QTest::qWaitFor([=] { return steps->n > last + 2; });
+		steps->over = true;
+		QVERIFY(done);
 		QVERIFY(!gApplication->IsDeferring());
 		QVERIFY(!XWin::IsBusy());
 	}
