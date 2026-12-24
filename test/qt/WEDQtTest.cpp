@@ -1059,6 +1059,17 @@ class RunningWEDTests : public QObject {
 		QVERIFY(count > 30);
 	}
 
+	// If this starts a drag, Qt on Windows waits in GetMessage for a WM_MOUSEMOVE of this window, and until then no Qt timer runs. Where
+	// nobody moves a real mouse, as in CI, that is forever. This one has no button, so the drag ends at once.
+	static void	Move(QWindow * win, QPoint to)
+	{
+		QTest::mouseMove(win, to);
+#if IBM
+		QPoint p = QHighDpi::toNativeLocalPosition(to, win);
+		PostMessageW((HWND) win->winId(), WM_MOUSEMOVE, 0, MAKELPARAM(p.x(), p.y()));
+#endif
+	}
+
 	// Press, move and release, or only press and release. Everything after the press comes from timers, as it may start a nested
 	// event loop. A popup that is left over gets closed.
 	void	Gesture(const Doc& doc, QPoint from, QPoint to, bool escape)
@@ -1083,7 +1094,7 @@ class RunningWEDTests : public QObject {
 			Later(30, [keep] { keep->next(); });
 			if (st->n == 0 && !XWin::IsBusy()) return;
 			int n = ++st->n;
-			if (n <= moves)						QTest::mouseMove(win, from + (to - from) * n / 4);
+			if (n <= moves)						Move(win, from + (to - from) * n / 4);
 			else if (n == moves + 1 && escape)	QTest::keyClick(win, Qt::Key_Escape);
 			else if (n == last)					QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, to);
 			else if (n > last)
