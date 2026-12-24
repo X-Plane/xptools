@@ -41,6 +41,7 @@ public:
 
 	int	HandleKeyPress(uint32_t inKey, int inVK, GUI_KeyFlags inFlags) override;
 	int	HandleCommand(int command) override;
+	int	CanHandleCommand(int command, string& ioName, int& ioCheck) override;
 
 	bool Closed() override;
 
