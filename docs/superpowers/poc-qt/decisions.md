@@ -259,3 +259,18 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
   SDK.
 - **Side effect, not checked:** programs linked with SDK 26 get the new look of macOS 26 there, unlike the native WED from CI (SDK 15.5).
 - **Reverse:** the step "Use Xcode 26".
+
+## 18. Licence notices (2026-12-24, Task 17)
+
+- **Qt's third-party parts are listed by library, not by object file.** Options: only what the map proves; everything Qt names for a
+  linked library; everything in Qt. Reason: the map can't show code that is compiled into Qt's own objects, and an entry too many does
+  less harm than one missing. Reverse: `list_qt_parts` in `scripts/list_linked_licenses.py`.
+- **Microsoft's static libraries have an entry without a licence text.** Options: leave them out; name them without a text; copy a text
+  of Microsoft's. Reason: the file should name what is linked; which text applies is question 9 in `reports/task-17.md`. Reverse:
+  `microsoft_entry` in `scripts/write_license_notices.py`, then run it again for Windows.
+- **The Qt downloads get the notices file through `results/`.** Options: the path list of "Upload the results", which all six jobs share;
+  a copy into `results/` in the Qt jobs. Reason: the native downloads stay as they are. Reverse: one line in "Show the probe results" in
+  `build_qt.yml`.
+- **`bundle.sh` learns from `WED_TOOLKIT` that a build uses Qt.** Options: the variable that `cmake.sh` already uses; a new argument;
+  looking into the program. Reason: the arguments stay as they are, and native packages can't change by accident. Reverse: the `if`
+  before "cd" in `scripts/bundle.sh`.

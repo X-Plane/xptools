@@ -6,8 +6,8 @@ layer being replaced, so the manual items are checked by hand, or with input tha
 A cell is **pass**, **fail** or **unverified**, followed by the commit and how it was checked, or **not applicable**. Partly checked is not a pass: write
 what is missing. Each machine edits only its own columns and merges before it pushes.
 
-The mouse, popups, drags, keyboard, windows (close boxes), quit and save groups must be verified on every platform before the native
-code is deleted.
+The native code may not be deleted while anything in the spec's mouse-gesture, keyboard and shortcut, close and quit, or save groups is
+unverified on any platform. In this table that is at least mouse, popups, drags, keyboard, close boxes, quit and save.
 
 **System keys on a Mac:** never send them to a program under test, and not from inside its process either. AppKit looks for a key in the whole
 menu bar, and the Apple menu is part of that. If the program's own item is disabled, the system's item takes the key. On 2026-12-24 a test asked for
