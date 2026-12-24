@@ -67,5 +67,8 @@
 2026-12-23 | update | gui-framework.md: Qt dialogs: no XWinQtBusy or UpdateNow from a timer while a native panel is open, prompt of Mac open panels, shared Qt settings; PlatformUtils.qt.cpp → utils-platform-and-files.md, wed-mcp.md
 2026-12-23 | update | Punch list: the default name apt.dat is never shown in the save dialog
 2026-12-23 | update | gui-framework.md: keys of the buttons in Mac alerts
+2026-12-24 | update | gui-framework.md: Qt drags: private types only from our own drags, drops that call a move a copy, Escape under Xwayland (corrected), real-input test
+2026-12-23 | update | gui-framework.md: Qt dialogs: no dialogs between XQt_Quit and the end of the loop; the parent of a dialog that follows another
 2026-12-24 | update | gui-framework.md: XGrinder and ObjView with Qt (menus by index, quitting with the last window, texture ids, bundles and tools/); GetApplicationPath without a bundle → utils-platform-and-files.md
+2026-12-24 | update | gui-framework.md: which Wayland protocol Qt uses for the clipboard
 2026-12-24 | update | WED runs with Qt: start-up, exit code of a crash on Linux → wed-core-services.md; what Closed() must do → gui-framework.md; safe point → wed-mcp.md; stored window position → wed-ui-panes.md

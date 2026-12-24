@@ -18,6 +18,7 @@
 #include "WED_CreateToolBase.h"
 #include "WED_Map.h"
 #include "WED_TCE.h"
+#include "WED_ToolUtils.h"
 #include <QMimeData>
 #include <private/qhighdpiscaling_p.h>
 #include <qpa/qplatformdrag.h>
@@ -139,7 +140,10 @@ public:
 	DropPane(GUI_Pane * parent, int l, int b, int r, int t) : ColorPane(parent, l, b, r, t, 0, 0, 0) { }
 
 	QStringList			log;
-	GUI_DragOperation	answer = gui_Drag_Move;
+	GUI_DragOperation	answer = gui_Drag_Move, drop_answer = gui_Drag_Move;
+	std::function<void()>	on_down;
+
+	int		MouseDown(int x, int y, int button) override	{ if (on_down) on_down(); return 1; }
 
 	void	Log(const char * what, int x, int y, GUI_DragData * drag, GUI_DragOperation recommended)
 	{
@@ -149,7 +153,7 @@ public:
 	}
 	GUI_DragOperation	DragEnter(int x, int y, GUI_DragData * d, GUI_DragOperation, GUI_DragOperation r) override { Log("enter", x, y, d, r); return answer; }
 	GUI_DragOperation	DragOver (int x, int y, GUI_DragData * d, GUI_DragOperation, GUI_DragOperation r) override { Log("over", x, y, d, r); return answer; }
-	GUI_DragOperation	Drop     (int x, int y, GUI_DragData * d, GUI_DragOperation, GUI_DragOperation r) override { Log("drop", x, y, d, r); return answer; }
+	GUI_DragOperation	Drop     (int x, int y, GUI_DragData * d, GUI_DragOperation, GUI_DragOperation r) override { Log("drop", x, y, d, r); return drop_answer; }
 	void				DragLeave(void) override					{ log << "leave"; }
 	void				DragScroll(int x, int y) override			{ ++scrolls; scroll_at = QPoint(x, y); }
 	int					GetHelpTip(int x, int y, int b[4], string& tip) override
@@ -528,8 +532,8 @@ private Q_SLOTS:
 		QCOMPARE(right.scroll_at, QPoint(300, height - 50));
 		QVERIFY(QWindowSystemInterface::handleDrop(win, &data, native(QPoint(310, 60)), Qt::MoveAction, Qt::NoButton,
 												   Qt::NoModifier).isAccepted());
-		QCOMPARE(left.log.join(" | "), QString("enter 100,%1 selection 1 | over 100,%1 selection 1 | leave").arg(height - 50));
-		QCOMPARE(right.log.join(" | "), QString("enter 300,%1 selection 1 | drop 310,%2 selection 1 | leave").arg(height - 50).arg(height - 60));
+		QCOMPARE(left.log.join(" | "), QString("enter 100,%1 foreign 1 | over 100,%1 foreign 1 | leave").arg(height - 50));
+		QCOMPARE(right.log.join(" | "), QString("enter 300,%1 foreign 1 | drop 310,%2 foreign 1 | leave").arg(height - 50).arg(height - 60));
 		int n = right.scrolls;
 		QTest::qWait(200);
 		QCOMPARE(right.scrolls, n);
@@ -540,6 +544,35 @@ private Q_SLOTS:
 		QVERIFY(!send(&text, QPoint(300, 50), Qt::CopyAction));		// only move is on offer from the pane
 		send(nullptr, QPoint(), Qt::IgnoreAction);
 		QCOMPARE(right.log.join(" | "), QString("enter 300,%1 foreign 2 | over 300,%1 foreign 2 | leave").arg(height - 50));
+	}
+
+	void ownDragReachesPanes()
+	{
+		if (QGuiApplication::platformName() != "xcb") QSKIP("NOT TESTED: needs a real mouse here, see drag_real_input.py");
+		TestWindow w;
+		QVERIFY(QTest::qWaitForWindowActive(w.mImpl->windowHandle()));
+		QVERIFY(QTest::qWaitFor([&] { return w.mImpl->ready; }));
+		QTest::qWait(300);			// for the size, see dragsReachPanes
+		DropPane from(&w, 0, 0, 200, 300), to(&w, 200, 0, 400, 300);
+		to.drop_answer = gui_Drag_Copy;						// as the hierarchy, which has moved the objects by then
+		QWindow * win = w.mImpl->windowHandle();
+		auto at = [&](int x, int y) { return w.mImpl->content->mapTo(w.mImpl, QPoint(x, y)); };		// below the menu bar, if any
+		int result = -1;
+		from.on_down = [&]
+		{
+			QTimer::singleShot(100, [&]
+			{
+				QTest::mouseMove(win, at(250, 50));
+				QTest::mouseMove(win, at(300, 50));
+				QTest::qWait(50);
+				QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, at(300, 50));
+			});
+			int where[4] = { 0, 0, 10, 10 };
+			result = WED_DoDragSelection(&from, 100, 250, 0, where);
+		};
+		QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, at(100, 50));
+		QCOMPARE(result, (int) gui_Drag_Move);
+		QVERIFY2(to.log.contains("drop 300,250 selection 1"), qPrintable(to.log.join(" | ")));
 	}
 
 	void helpTipBoundsAreFlipped()
@@ -1448,17 +1481,21 @@ static int	RunWED(int argc, char ** argv)
 	return ok && !sFailed ? 0 : 1;
 }
 
-// Test functions named on the command line are of one class or the other
-static bool	Wanted(const QMetaObject& tests, int argc, char ** argv)
+// The command line for one of the classes: without the functions of the other. False if only the other was asked for.
+static bool	ArgsFor(const QMetaObject& tests, QStringList& args)
 {
-	bool named = false;
-	for (int n = 1; n < argc; ++n)
-		if (argv[n][0] != '-' && argv[n - 1][0] != '-')
-		{
-			named = true;
-			if (tests.indexOfSlot(QByteArray(argv[n]).split(':')[0] + "()") >= 0) return true;
-		}
-	return !named;
+	bool named = false, wanted = false;
+	QStringList kept(args.mid(0, 1));
+	for (int n = 1; n < args.size(); ++n)
+	{
+		bool is_name = args[n][0] != '-' && (n == 1 || args[n - 1][0] != '-');
+		bool here = is_name && tests.indexOfSlot((args[n].section(':', 0, 0) + "()").toLatin1()) >= 0;
+		named |= is_name;
+		wanted |= here;
+		if (!is_name || here) kept << args[n];
+	}
+	args = kept;
+	return wanted || !named;
 }
 
 int main(int argc, char ** argv)
@@ -1470,22 +1507,26 @@ int main(int argc, char ** argv)
 
 	gLogFile = stdout;
 	QStringList args;
-	for (int n = 1; n < argc; ++n) args << QString::fromLocal8Bit(argv[n]);
+	for (int n = 0; n < argc; ++n) args << QString::fromLocal8Bit(argv[n]);
+	QStringList wed_args = args;
+	bool run_wed = ArgsFor(RunningWEDTests::staticMetaObject, wed_args);
 	int failed = 0;
-	bool run_wed = Wanted(RunningWEDTests::staticMetaObject, argc, argv);
-	if (Wanted(WEDTests::staticMetaObject, argc, argv))
+	if (ArgsFor(WEDTests::staticMetaObject, args))
 	{
 		XQt_Init(argc, argv);
 		{
 			new TestApp(argc, argv);
 			WEDTests tests;
-			failed = QTest::qExec(&tests, argc, argv);
+			failed = QTest::qExec(&tests, args);
 		}
 		XQt_Shutdown();
 	}
 	fflush(nullptr);
 	if (run_wed)
-		failed += QProcess::execute(QString::fromStdString(GetApplicationPath()), QStringList("--wed") + args) != 0;
+	{
+		wed_args[0] = "--wed";
+		failed += QProcess::execute(QString::fromStdString(GetApplicationPath()), wed_args) != 0;
+	}
 	return failed ? 1 : 0;
 }
 

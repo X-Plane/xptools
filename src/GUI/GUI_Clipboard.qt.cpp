@@ -1,4 +1,5 @@
 #include "GUI_Clipboard.h"
+#include "XQtApp.qt.h"
 
 #include <QClipboard>
 #include <QGuiApplication>
@@ -23,7 +24,7 @@ void	GUI_InitClipboard(void)
 
 GUI_ClipType	GUI_RegisterPrivateClipType(const char * clip_type)
 {
-	string mime = "application/x-wed-" + QString::fromUtf8(clip_type).toLower().toStdString();
+	string mime = XQT_PRIVATE_MIME + QString::fromUtf8(clip_type).toLower().toStdString();
 	vector<string>& all = Mimes();
 	GUI_ClipType ct = find(all.begin(), all.end(), mime) - all.begin();
 	if (ct == all.size()) all.push_back(mime);
@@ -44,23 +45,11 @@ string	GUI_GetClipTypeMime(GUI_ClipType ct)
 // CLIPBOARD
 //---------------------------------------------------------------------------------------------------------
 
-// Not hasText(): that is also true for files and links.
-static bool	Has(const QMimeData * d, GUI_ClipType ct)
-{
-	string mime = GUI_GetClipTypeMime(ct);
-	return d && !mime.empty() && d->hasFormat(QString::fromStdString(mime));
-}
-
-static QByteArray	Get(const QMimeData * d, GUI_ClipType ct)
-{
-	if (!Has(d, ct)) return QByteArray();
-	if (ct == GUI_GetTextClipType()) return d->text().toUtf8();		// whatever encoding the other program uses
-	return d->data(QString::fromStdString(GUI_GetClipTypeMime(ct)));
-}
+static const QMimeData *	Clipboard(void)	{ return QGuiApplication::clipboard()->mimeData(); }
 
 bool	GUI_Clipboard_HasClipType(GUI_ClipType inType)
 {
-	return Has(QGuiApplication::clipboard()->mimeData(), inType);
+	return XQt_HasMime(Clipboard(), GUI_GetClipTypeMime(inType));
 }
 
 void	GUI_Clipboard_GetTypes(vector<GUI_ClipType>& outTypes)
@@ -72,16 +61,16 @@ void	GUI_Clipboard_GetTypes(vector<GUI_ClipType>& outTypes)
 
 int		GUI_Clipboard_GetSize(GUI_ClipType inType)
 {
-	return Get(QGuiApplication::clipboard()->mimeData(), inType).size();
+	return XQt_GetMime(Clipboard(), GUI_GetClipTypeMime(inType)).size();
 }
 
 bool	GUI_Clipboard_GetData(GUI_ClipType inType, int size, void * ptr)
 {
-	const QMimeData * d = QGuiApplication::clipboard()->mimeData();
-	if (!Has(d, inType)) return false;
-	QByteArray data = Get(d, inType);
+	string mime = GUI_GetClipTypeMime(inType);
+	if (!XQt_HasMime(Clipboard(), mime)) return false;
+	string data = XQt_GetMime(Clipboard(), mime);
 	if (data.size() != size) return false;
-	memcpy(ptr, data.constData(), size);
+	memcpy(ptr, data.data(), size);
 	return true;
 }
 
@@ -100,9 +89,9 @@ bool	GUI_Clipboard_SetData(int type_count, GUI_ClipType inTypes[], int sizes[], 
 
 bool	GUI_GetTextFromClipboard(string& outText)
 {
-	QByteArray text = Get(QGuiApplication::clipboard()->mimeData(), GUI_GetTextClipType());
-	if (text.isEmpty()) return false;
-	outText.assign(text.constData(), text.size());
+	string text = XQt_GetMime(Clipboard(), kTextMime);
+	if (text.empty()) return false;
+	outText = text;
 	return true;
 }
 

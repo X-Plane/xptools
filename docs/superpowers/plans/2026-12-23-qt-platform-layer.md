@@ -603,6 +603,7 @@ void closingLastWindowQuitsTool(); // Closed() true: window hidden, XQt_Run retu
 - Produces: downloadable test builds of all three tools on all three platforms, for every push to `poc/qt`.
 
 - [ ] **Step 1: Complete the workflow.** The `qt` job builds and uploads all three tools and runs `XWinQtTest` on every platform. Set `XWINQT_EXPECT_PLATFORM` (`wayland`, `xcb`, `windows`, `cocoa`) for each run; without it the platform test is skipped and a silent fallback to X11 goes unnoticed. Linux fails if `objdump -T` shows a `GLIBC_` version above 2.35. macOS signs on every run and notarises only on manual runs.
+  - Status 2026-12-24: done, except notarising. See `reports/task-15.md` and `reports/ci-macos.md`.
 - [ ] **Step 2: Get all jobs green.** On the Windows machine build both `Release` and `Debug` (with a Debug Qt) at least once.
 - [ ] **Step 3: Verify on the Windows machine**: `XWinQtTest`, `WEDQtTest`, `test_phase1-3.py`, then parity against `baseline/win` (expected: exit 0). Repeat with a path containing `ü` and at 150% scaling.
 - [ ] **Step 4: Run the manual checklist** on Windows and fill in the table. Watch timers and autoscroll during a drag, Alt+F4 during a popup, AltGr characters, and Outlook or Explorer as drag sources.

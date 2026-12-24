@@ -68,3 +68,25 @@ Noticed, the same natively, not changed: a dropped texture shows only at the nex
 - **9:** small edits in shared files: `XWinQtImpl::RequestClose` in `XWin.qt.cpp`, `PaintText` in `XWin.h`, two functions in `XQtApp.qt.*`.
   `XWinTools.qt.cpp` defines `XWin::GetMenuBar` and `DrawMenuBar`. Don't define them again in `XWin.qt.cpp`.
 - **15:** on the Mac the files to upload are `ObjView.app` and `XGrinder.app`; the zip needs `tools/` next to them.
+
+## Fix round 1 (Linux)
+
+1. **XGrinder compiles with Qt on Linux.** `<stdarg.h>` is now included on every platform.
+2. **Windows are always opaque.** After `GLDraw`, `XWinGL.qt.cpp` sets alpha to 1 for the whole window and restores the colour mask, clear colour and
+   scissor test. Test `windowIsOpaque`, failing first (alpha 0) on Wayland and X11. ObjView with an alert on Wayland, by screenshot: black before, only
+   dimmed now. `GUI_Window`'s capture reads inside `GLDraw`, so before this, and is unchanged.
+3. **ObjView ignores the sideways wheel**, in native builds too. On Wayland: same pixels after three sideways notches, zoomed after three vertical ones.
+4. **No empty window next to a file argument** (Qt). An object gives one window; no arguments, or only textures, give the empty one. An object that can't be
+   read still gives one window with its path as title. Objects open first and textures after them, as textures need a window's OpenGL context;
+   texture first and object first give the same picture.
+5. The texture id is freed if loading fails, the animation timer stops in `Closed()`, and the comment in `XWin.qt.cpp` points to `XWinTools.qt.cpp`. By reading only.
+
+| Check on Linux | Result |
+|---|---|
+| Qt: WED, ObjView, XGrinder | build |
+| Native: WED, ObjView, XGrinder | build; not run |
+| ToolTests, Wayland and X11 | 10/10 on both |
+| XWinGLTests, Wayland | 59/59 |
+| XWinGLTests, X11 | one `Open()` failure in the first run (load 13), then 59/59 twice |
+
+Not run: Qt XGrinder on Linux, ObjView on X11, the whole XWinQtTest, ASan with the alpha change.

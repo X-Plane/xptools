@@ -223,7 +223,8 @@ public:
 			int				StartDrag(const vector<XDragItem>& items, int allowed_ops);
 
 	// Drags over a window with default_dnd = 0, also those from other programs. Return the one operation that a drop at (x, y) would
-	// carry out or, for DataDrop, that it did. Always enter first, and then either leave or drop, not both.
+	// carry out or, for DataDrop, that it did. A drop that has done a whole move itself may call it gui_Drag_Copy, as in GUI_Pane.h.
+	// Always enter first, and then either leave or drop, not both. Another WED's private types are not in the data.
 	virtual int				DataDragEnter(const XDragData& d, int x, int y, int allowed) { return 0; }
 	virtual int				DataDragOver (const XDragData& d, int x, int y, int allowed) { return 0; }
 	virtual void			DataDragLeave(void) { }
