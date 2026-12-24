@@ -31,7 +31,8 @@ of the system's message.
 
 - **Cause:** 10.13 was written out in `cmake/Info.plist.in`. Xcode replaced it, Ninja didn't.
 - **Fix:** the value is the deployment target, as in ObjView and XGrinder. `CMakeLists.txt` sets a default, but `-DCMAKE_OSX_DEPLOYMENT_TARGET=` on the command
-  line leaves it empty (tried), so that now stops configuring with a message.
+  line leaves it empty (tried), so that now stops configuring with a message. The commit message says that this is the only way; that is wrong. A build
+  folder from before aa712fcf5 (January 2026) has an empty value in its cache too, and stops at its next configure. Give it a value once, or remake it.
 
 | Finished `Info.plist` of WED | Before | After | Rest of the file |
 |---|---|---|---|
@@ -60,6 +61,7 @@ series; x, y, width, height in `earth.wed.xml`:
 | nothing saved, so zoomed | 64 1329 1992 1258 after every save |
 
 After the 4 cycles no object was missing, and the files of Qt and native differ only in `map_preview_window/x_loc` and `y_loc` (547, 1099 against 548, 962).
+Those two were read only after the last cycle. Earlier parity runs of Qt, with one save, have the same 547 and 1099, so they don't seem to drift either.
 
 ## Step 4: signing, on files only, 4950c4d71
 
@@ -78,7 +80,7 @@ After the 4 cycles no object was missing, and the files of Qt and native differ 
 
 ## Earlier results on the Mac, not repeated
 
-From the round before (`task-9.md`): `WEDQtTest` passed at scale 1 and 2 with the code of 4950c4d71 before it was committed. `XWinQtTest` passed at
+From the round before (`task-9.md`): `WEDQtTest` passed at scale 1 and 2, going by the file times with the code of 4950c4d71 just before it was committed. `XWinQtTest` passed at
 scale 1 and 2, but two of its files changed afterwards (dd0c359e3). They don't count as results of this task.
 
 ## Still to do, once input is allowed
