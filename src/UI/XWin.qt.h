@@ -55,7 +55,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	void			SendKey(uint32_t ch, int vk, int flags);
 	void			RequestClose(void);
 
-	void			Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton);
+	void			Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton, bool is_double);
 	void			Move(const QPoint& where);
 	void			Release(const QPoint& where, Qt::MouseButton inQtButton);
 	void			LoseGrab(void);							// the release will not come any more
@@ -85,6 +85,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	enum { idle, pressing, active }	state = idle;
 	int				button = -1;				// as WED knows it
 	Qt::MouseButton	qt_button = Qt::NoButton;	// the real one; not the same for a Control-click on the Mac
+	bool			double_click = false;		// inside ClickDown for the second press of a double-click
 	bool			in_drag = false;			// inside ClickDrag
 	bool			release_seen = false;		// the release came during a callback
 	bool			fake_up = false;			// the release will not come, but a callback is still running

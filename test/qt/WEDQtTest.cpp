@@ -17,7 +17,8 @@
 #include "GUI_Timer.h"
 #include "GUI_Window.h"
 #include "PlatformUtils.h"
-#include "WED_CreateToolBase.h"
+#include "WED_MapToolNew.h"
+#include "WED_PackageListAdapter.h"
 #include "WED_Map.h"
 #include "WED_MapPreviewPane.h"
 #include "WED_MapPreviewWindow.h"
@@ -173,15 +174,6 @@ public:
 	QPoint	scroll_at;
 };
 
-class TestTool : public WED_CreateToolBase {
-public:
-	TestTool(WED_Map * map) : WED_CreateToolBase("test", map, map, nullptr, nullptr, 1, 99, 0, 0, 0, 0) { }
-	int		paths = 0;
-	void	AcceptPath(const vector<Point2>&, const vector<Point2>&, const vector<Point2>&, const vector<int>, const vector<int>, int) override { ++paths; }
-	bool	CanCreateNow(void) override					{ return true; }
-	const char *	GetStatusText(void) override		{ return nullptr; }
-};
-
 class TestCells : public GUI_TextTableProvider {
 public:
 	int		doubles = 0;
@@ -207,6 +199,24 @@ public:
 	GUI_DragOperation	DoDropIntoCell(int, int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation) override { return gui_Drag_None; }
 	GUI_DragOperation	DoDropBetweenColumns(int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation) override { return gui_Drag_None; }
 	GUI_DragOperation	DoDropBetweenRows(int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation) override { return gui_Drag_None; }
+};
+
+class SquareCells : public GUI_TableGeometry {
+public:
+	int		GetColCount(void) override			{ return 4; }
+	int		GetRowCount(void) override			{ return 3; }
+	int		GetCellLeft(int n) override			{ return n * 100; }
+	int		GetCellRight(int n) override		{ return n * 100 + 100; }
+	int		GetCellWidth(int) override			{ return 100; }
+	int		GetCellBottom(int n) override		{ return n * 100; }
+	int		GetCellTop(int n) override			{ return n * 100 + 100; }
+	int		GetCellHeight(int) override			{ return 100; }
+	int		ColForX(int x) override				{ return x / 100; }
+	int		RowForY(int y) override				{ return y / 100; }
+	bool	CanSetCellWidth(void) const override	{ return false; }
+	bool	CanSetCellHeight(void) const override	{ return false; }
+	void	SetCellWidth(int, int) override		{ }
+	void	SetCellHeight(int, int) override	{ }
 };
 
 // Ten rows, of which one is selected
@@ -487,44 +497,58 @@ private Q_SLOTS:
 		QCOMPARE(w.log, QStringList());
 	}
 
-	void doubleClickUsesWallClock_data()
+	// Qt decides, by the times of the events and the settings of the system. Tables also want both clicks in the same cell.
+	void doubleClickInTable()
 	{
-		QTest::addColumn<double>("apart");
-		QTest::addColumn<int>("doubles");
-		QTest::newRow("0.8 of the system's time") << 0.8 << 1;
-		QTest::newRow("1.5 of the system's time") << 1.5 << 0;
-	}
-	void doubleClickUsesWallClock()
-	{
-		QFETCH(double, apart);
-		QFETCH(int, doubles);
-		struct StInterval {
-			int old = QApplication::doubleClickInterval();
-			StInterval()	{ QApplication::setDoubleClickInterval(1000); }
-			~StInterval()	{ QApplication::setDoubleClickInterval(old); }
-		} interval;
-
 		TestWindow w;
-		WED_Map map(nullptr, &w);
-		map.SetBounds(0, 0, 400, 300);
-		TestTool tool(&map);
-		GUI_Table parent(0);
+		QVERIFY(QTest::qWaitForWindowExposed(w.mImpl->windowHandle()));
+		QTRY_VERIFY(w.mImpl->ready);
+		SquareCells geometry;
 		TestCells cells;
-		GUI_TextTable table(&w, 10, 0);
-		table.SetProvider(&cells);
-		table.SetParentTable(&parent);
+		GUI_TextTable text(&w, 10, 0);
+		text.SetProvider(&cells);
+		struct Table : GUI_Table {								// its pictures can't be loaded here
+			Table() : GUI_Table(0) { }
+			void Draw(GUI_GraphState *) override { }
+		} table;
+		table.SetGeometry(&geometry);
+		table.SetContent(&text);
+		text.SetParentTable(&table);
+		table.SetParent(&w);
+		table.SetBounds(0, 0, 400, 300);
+		table.Show();
 
-		Point2 where = map.PixelToLL(Point2(200, 150));
-		int lock;
-		for (int click = 0; click < 2; ++click)
-		{
-			if (click) QTest::qWait(apart * 1000);
-			int b[4] = { 0, 0, 100, 20 };
-			tool.CreationDown(where);
-			table.CellMouseDown(b, doubles, 1, 50, 10, 0, 0, lock);		// another cell per row: it remembers the last click
-		}
-		QCOMPARE(tool.paths, doubles);
-		QCOMPARE(cells.doubles, doubles);
+		QWindow * win = w.mImpl->windowHandle();
+		auto click = [&](QPoint p, int delay) { QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, p, delay); };
+		auto doubles = [&] { int n = cells.doubles; cells.doubles = 0; return n; };
+		const QPoint in(150, 150), slow_in(250, 150);			// the middle of a cell of 100 x 100
+
+		click(in, 10); click(in, 10);
+		QCOMPARE(doubles(), 1);
+		click(slow_in, -1); click(slow_in, -1);					// quick here, but not by the times of the events
+		QCOMPARE(doubles(), 0);
+		click(in, 10); click(in, 10); click(in, 10);			// press, double, press
+		QCOMPARE(doubles(), 1);
+		click(slow_in, -1);
+		const QPoint left(198, 150), right(201, 150);			// two cells, for Qt a double-click
+		click(left, 10); click(right, 10);
+		QCOMPARE(doubles(), 0);
+		click(slow_in, -1);
+		QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, in, 10);		// a drag that comes back
+		QTest::mouseMove(win, in + QPoint(30, 0));
+		QTest::mouseMove(win, in);
+		QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, in, 10);
+		click(in, 10);
+		QCOMPARE(doubles(), 0);
+
+		// The clicks of the MCP server don't pass through Qt
+		auto synth = [&](int x, int y) { w.SynthMouse(GUI_Window::synth_down, x, y, 0); w.SynthMouse(GUI_Window::synth_up, x, y, 0); };
+		synth(150, 150); synth(151, 151);
+		QCOMPARE(doubles(), 1);
+		synth(250, 150); QTest::qWait(QApplication::doubleClickInterval() + 50); synth(250, 150);
+		QCOMPARE(doubles(), 0);
+		synth(150, 150); synth(150, 160);
+		QCOMPARE(doubles(), 0);
 	}
 
 	void zoomPanesIgnoreHorizontalWheel()
@@ -1073,7 +1097,7 @@ class RunningWEDTests : public QObject {
 
 	// Press, move and release, or only press and release. Everything after the press comes from timers, as it may start a nested
 	// event loop. A popup that is left over gets closed.
-	void	Gesture(const Doc& doc, QPoint from, QPoint to, bool escape)
+	void	Gesture(const Doc& doc, QPoint from, QPoint to, bool escape, int delay = -1)		// delay: for Qt's clock, as in QTest
 	{
 		QPointer<QWindow> win = doc.Window();
 		QTest::mouseMove(win, from);
@@ -1097,19 +1121,19 @@ class RunningWEDTests : public QObject {
 			int n = ++st->n;
 			if (n <= moves)						Move(win, from + (to - from) * n / 4);
 			else if (n == moves + 1 && escape)	QTest::keyClick(win, Qt::Key_Escape);
-			else if (n == last)					QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, to);
+			else if (n == last)					QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, to, delay);
 			else if (n > last)
 				if (QWidget * p = QApplication::activePopupWidget()) QTest::keyClick(p, Qt::Key_Escape);
 		};
 		steps->next();
-		QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, from);
+		QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, from, delay);
 		bool done = QTest::qWaitFor([=] { return steps->n > last + 2; });
 		steps->over = true;
 		QVERIFY(done);
 		QVERIFY(!gApplication->IsDeferring());
 		QVERIFY(!XWin::IsBusy());
 	}
-	void	Click(const Doc& doc, QPoint p)		{ Gesture(doc, p, p, false); }
+	void	Click(const Doc& doc, QPoint p, int delay = -1)		{ Gesture(doc, p, p, false, delay); }
 
 	static bool	SyntheticDrags(void)			// the others want a real mouse button
 	{
@@ -1344,28 +1368,78 @@ private Q_SLOTS:
 			if (pane->GetNthTool(n) && string(pane->GetNthTool(n)->GetToolName()) == "Taxiway") tool = n;
 		QVERIFY(tool >= 0);
 		pane->SetCurrentTool(tool);
-		int before = WED_GetCurrentAirport(doc.d)->CountChildren();
+		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
+		set<WED_Thing *> old;
+		for (int n = 0; n < apt->CountChildren(); ++n) old.insert(apt->GetNthChild(n));
+		auto points = [&]										// of the new shape, 0 if there is none
+		{
+			for (int n = 0; n < apt->CountChildren(); ++n)
+				if (!old.count(apt->GetNthChild(n))) return apt->GetNthChild(n)->GetNthChild(0)->CountChildren();
+			return 0;
+		};
 		int b[4];
 		pane->GetMap()->GetBounds(b);
+		QWindow * win = doc.Window();
 		QPoint c = doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
-		QTest::qWait(600);
-		for (QPoint p : { c, c + QPoint(80, 0), c + QPoint(80, 60) })
-		{
-			QTest::mouseMove(doc.Window(), p);
-			QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, p);
-			QTest::qWait(600);
-		}
-		QCOMPARE(WED_GetCurrentAirport(doc.d)->CountChildren(), before);
-		QTest::mouseMove(doc.Window(), c + QPoint(0, 60));
-		QElapsedTimer time;
-		time.start();
-		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, c + QPoint(0, 60));
-		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, c + QPoint(0, 60));
-		qint64 took = time.elapsed();
+		for (QPoint p : { c, c + QPoint(80, 0), c + QPoint(80, 60), c + QPoint(80, 60) })		// twice there, but too slowly
+			QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, p);
+		QCOMPARE(points(), 0);
+		QPoint d = c + QPoint(40, 90);
+		QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, d, 10);		// a drag makes a curve
+		QTest::mouseMove(win, d + QPoint(20, 0));
+		QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, d + QPoint(20, 0), 10);
+		QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, d);			// quick, but not a double-click
+		QCOMPARE(points(), 0);
+		QTest::mouseDClick(win, Qt::LeftButton, Qt::NoModifier, c + QPoint(0, 60), 10);
+		QCOMPARE(points(), 7);
+	}
+
+	void doubleClickOpensCell()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QPoint name = FindCell(doc, true, [](const GUI_CellContent& c, const string&) { return c.text_val == "Hangar"; });
+		QVERIFY(!name.isNull());
+		Click(doc, name, 10);
+		Click(doc, name, 10);
+		doc.Key(Qt::Key_A, Qt::ControlModifier);
+		doc.Type("Shed");
+		doc.Key(Qt::Key_Return);
+		QVERIFY(doc.Find("Shed"));
+	}
+
+	void doubleClickOpensPackage()
+	{
+		Doc doc = NewDoc();
+		const string name = doc.name;
+		sSaveAnswers = { close_Save };
+		doc.w->HandleCommand(gui_Close);
+		QTRY_VERIFY(!doc.IsOpen());
+		QVERIFY(ImplOf(mStart)->isVisible());
+		vector<GUI_Table *> tables;
+		Collect(mStart, tables);
+		QPoint cell;
+		for (GUI_Table * t : tables)
+			if (WED_PackageListAdapter * p = dynamic_cast<WED_PackageListAdapter *>(GeometryOf(*t)))
+				for (int y = 0; y < p->GetRowCount(); ++y)
+				for (int x = 0; x < p->GetColCount(); ++x)
+				{
+					GUI_CellContent c;
+					p->GetCellContent(x, y, c);
+					if (c.text_val != name) continue;
+					t->RevealCell(x, y);
+					int b[4];
+					t->CalcCellBounds(1, y, b);					// its kind: a second click on the name starts to edit it
+					cell = FromGUI(mStart, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+				}
+		QVERIFY(!cell.isNull());
+		QWindow * win = ImplOf(mStart)->windowHandle();
+		QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, cell);
+		QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, cell);
 		QTest::qWait(50);
-		if (took >= GUI_DoubleClickTime() * 1000 && WED_GetCurrentAirport(doc.d)->CountChildren() == before)
-			QSKIP(qPrintable(QString("the machine is too slow: %1 ms for the two clicks").arg(took)));
-		QCOMPARE(WED_GetCurrentAirport(doc.d)->CountChildren(), before + 1);
+		QVERIFY(!doc.IsOpen());
+		QTest::mouseDClick(win, Qt::LeftButton, Qt::NoModifier, cell, 10);
+		QTRY_VERIFY(doc.IsOpen());
 	}
 
 	void closeDuringPopup()

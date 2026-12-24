@@ -29,9 +29,14 @@ rule in `verification.md` **the native code may not be deleted yet**:
 6. **Ctrl+W didn't close the document once** in 19 tries (Wayland, `DEV=1`, while another test ran). It could not be repeated. WED asked no save question; the cause is unknown.
 7. **X11 under KWin: Escape during a drag ends in a drop.** KWin keeps the key. Native does the same.
 8. **A double-click now and then doesn't open a cell.**
-   - X11: Qt 9 of 50 and 3 of 27 missed, native 5 of 50 and 1 of 27. **Cause not established**, and Qt may be a little worse.
+   - X11: Qt 9 of 50 and 3 of 27 missed, native 5 of 50 and 1 of 27. Cause found later, see below.
    - Wayland: 0 of 50 and 0 of 27, but in some sessions the first ones failed. KWin had stalled there and sent both clicks at the same
      moment. With such clicks none of the builds opens the cell (0 of 6 each, native included).
+   - **Cause in Qt, open:** a table waits in `XWin::TrackDragClick` to see whether a click becomes a drag. If the release and the second press
+     arrive together there, `XWinQtImpl::Press` drops that press, because the first gesture is still running. Opening a cell doesn't use
+     double-click detection, so Qt's own (decision 21) doesn't change this. Logged misses: this, or input that came half a second late.
+   - Again on 2026-12-24, 81 each: X11 6 missed before decision 21 and 1 after, Wayland 2 and 0. Nothing in the change explains the difference.
+   - Possible fix: keep a press that comes while `TrackDragClick` is ending, and deliver it when the first gesture has finished.
 9. **X11: a dialog of WED's own, such as the Gateway export, has no parent window** as far as KWin sees; native's has, and Qt's on Wayland too, although
    `XWinQtImpl::ShowWindow` sets one. Under KWin it still stays on top, also after going to another program and back. Other window managers were not tried.
 10. Ctrl+arrows move the 3D camera in Qt, but not in native on X11. A sideways wheel leaves the map alone, native zooms.
