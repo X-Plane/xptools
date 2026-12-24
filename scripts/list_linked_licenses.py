@@ -52,7 +52,15 @@ SHARED_LIBRARY = re.compile(r"\.(tbd|dylib|dll|drv|so(\.[0-9.]+)?)$", re.IGNOREC
 TOOLCHAIN_FILES = re.compile(
     r"/(libclang_rt\.\w+\.a|[SgrM]?crt[1in]\.o|crt(begin|end)[ST]?\.o|libgcc(_eh)?\.a|libc_nonshared\.a)$")
 TOOLCHAIN_MSVC = {"msvcrt", "msvcprt", "vcruntime", "ucrt", "libcmt", "libcpmt", "libvcruntime", "libucrt",
-                  "oldnames", "uuid", "dxguid"}
+                  "oldnames", "uuid", "dxguid", "delayimp", "volatileaccessu"}
+# Import libraries of the Windows SDK. A map of MSVC has no paths; that these are the SDK's was checked in the linker's
+# log of the files it read. Check a new one the same way.
+WINDOWS_IMPORTS = {
+    "advapi32", "authz", "bcrypt", "comdlg32", "crypt32", "d3d11", "d3d12", "d3d9", "dwmapi", "dwrite", "dxgi", "gdi32",
+    "glu32", "icuuc", "imm32", "iphlpapi", "kernel32", "mscms", "netapi32", "ntdll", "ole32", "oleaut32", "opengl32",
+    "rpcrt4", "runtimeobject", "secur32", "setupapi", "shcore", "shell32", "shlwapi", "synchronization",
+    "uiautomationcore", "user32", "userenv", "usp10", "uxtheme", "version", "winmm", "ws2_32", "wtsapi32",
+}
 
 # Not a judgement, only names that are spelled correctly. Everything of the GPL family is recognised by its prefix.
 KNOWN_LICENSES = {
@@ -212,7 +220,7 @@ def parse_msvc(lines):
         if not m:
             raise broken(number, line)
         name = m[1].rstrip()
-        if name.startswith("<"):
+        if name.startswith("<") or name == "* linker generated manifest res *":
             continue
         if SHARED_LIBRARY.search(name):
             result.shared.add(name)
@@ -353,6 +361,8 @@ def source_files():
                 path = f.relative_to(REPO).as_posix()
                 names[f.name.lower()].add(path)
                 names[f.stem.lower()].add(path)
+            elif f.suffix == ".rc":
+                names[f.stem.lower() + ".res"].add(f.relative_to(REPO).as_posix())
     return names
 
 
@@ -364,6 +374,8 @@ def project_source(name, sources):
         return {f.relative_to(REPO).as_posix() for f in (REPO / "src/WEDResources").rglob(wanted)}
     if path.name.startswith("mocs_compilation"):
         return {path.name}
+    if path.suffix == ".res":
+        return set(sources.get(path.name.lower(), ()))
     if path.suffix not in OBJECT_SUFFIXES:
         return set()
     m = re.search(r"(?:^|/)CMakeFiles/[^/]+\.dir/(.+)\.(?:o|obj)$", path.as_posix())
@@ -416,9 +428,15 @@ def analyse(link_map, packages, root):
                 for prefix, title in VENDORED.items():
                     if path.startswith(prefix):
                         report.vendored.setdefault(title, set()).add(path)
+    if link_map.linker.startswith("MSVC"):
+        for name in link_map.shared:
+            library = name.partition(":")[0].lower()
+            if library + ":" in by_name or library not in TOOLCHAIN_MSVC | WINDOWS_IMPORTS:
+                unmatched.append(name)
     if unmatched:
         raise MapError("these linked files belong to no package, to no source file of this repository and not to the "
-                       "compiler:\n  " + "\n  ".join(sorted(unmatched)))
+                       "compiler or system (a DLL of a package is not expected either):\n  "
+                       + "\n  ".join(sorted(unmatched)))
 
     linked = {key for key, p in packages.items() if p.objects}
     required = set(root).union(*(packages[key].requires for key in linked))

@@ -1,14 +1,14 @@
 Third-party software in the builds of WorldEditor, ObjView and XGrinder that use the Qt toolkit.
 
 Made by scripts/write_license_notices.py from the linkers' map files. Do not edit.
-Platforms it covers: macOS: yes, Windows: NOT YET, Linux: NOT YET
+Platforms it covers: macOS: yes, Windows: yes, Linux: NOT YET
 
 "Linked on" says for which platforms at least one of the three programs contains or requires the entry. Entries "in Qt"
 are all those that Qt lists for the parts of it that are linked; not all of that code is used on every platform.
 
 ====================================================================================================
 Qt 6.12.1
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: LGPL-3.0-only
 Copied from: qt-everywhere-src-6.12.1, the copyright in Qt's SPDX file, qtbase/LICENSES/LGPL-3.0-only.txt, qtbase/LICENSES/GPL-3.0-only.txt
 ----------------------------------------------------------------------------------------------------
@@ -858,7 +858,7 @@ Public License instead of this License.  But first, please read
 
 ====================================================================================================
 Adobe Glyph List For New Fonts, in Qt 6.12.1 (aglfn)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: BSD-3-Clause
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/gui/text/qt_attribution.json (copyright), qtbase/src/gui/text/LICENSE.AGLFN.txt
 ----------------------------------------------------------------------------------------------------
@@ -893,7 +893,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ====================================================================================================
 Anti-aliasing rasterizer from FreeType 2, in Qt 6.12.1 (grayraster)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: FTL OR GPL-2.0-only
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/gui/painting/qt_attribution.json (copyright), qtbase/src/3rdparty/freetype/LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -1459,7 +1459,7 @@ Public License instead of this License.
 
 ====================================================================================================
 Apache Tika MimeType Definitions, in Qt 6.12.1 (tika-mimetypes)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: Apache-2.0
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/corelib/mimetypes/3rdparty/qt_attribution.json (copyright), qtbase/LICENSES/Apache-2.0.txt
 ----------------------------------------------------------------------------------------------------
@@ -1529,7 +1529,7 @@ limitations under the License.
 
 ====================================================================================================
 BLAKE2 (reference implementation), in Qt 6.12.1 (blake2)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: CC0-1.0 OR Apache-2.0
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/3rdparty/blake2/qt_attribution.json (copyright), qtbase/src/3rdparty/blake2/COPYING
 ----------------------------------------------------------------------------------------------------
@@ -1857,7 +1857,7 @@ For more information, please see
 
 ====================================================================================================
 brotli 1.2.1
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: MIT
 Copied from: Conan package brotli/1.2.1, licenses/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -1883,7 +1883,7 @@ THE SOFTWARE.
 
 ====================================================================================================
 bzip2 1.0.8
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: bzip2-1.0.6
 Copied from: Conan package bzip2/1.0.8, licenses/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -1970,7 +1970,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ====================================================================================================
 cpp-httplib 0.56.0
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: MIT
 Copied from: Conan package cpp-httplib/0.56.0, licenses/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -1998,8 +1998,36 @@ SOFTWARE.
 
 
 ====================================================================================================
+D3D12 Memory Allocator, in Qt 6.12.1 (d3d12memoryallocator)
+Linked on: Windows
+Licence, as declared there: MIT
+Copied from: qt-everywhere-src-6.12.1, qtbase/src/3rdparty/D3D12MemoryAllocator/qt_attribution.json (copyright), qtbase/src/3rdparty/D3D12MemoryAllocator/LICENSE.txt
+----------------------------------------------------------------------------------------------------
+Copyright (c) 2019-2026 Advanced Micro Devices, Inc. All rights reserved.
+
+Copyright (c) 2019-2026 Advanced Micro Devices, Inc. All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+====================================================================================================
 double-conversion 3.4.0
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: BSD-3-Clause
 Copied from: Conan package double-conversion/3.4.0, licenses/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -2032,7 +2060,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ====================================================================================================
 Easing Equations by Robert Penner, in Qt 6.12.1 (easing)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: BSD-3-Clause
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/3rdparty/easing/qt_attribution.json (copyright), qtbase/src/3rdparty/easing/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -2066,7 +2094,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ====================================================================================================
 Emoji Segmenter, in Qt 6.12.1 (emoji-segmenter)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: Apache-2.0
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/3rdparty/emoji-segmenter/qt_attribution.json (copyright), qtbase/LICENSES/Apache-2.0.txt
 ----------------------------------------------------------------------------------------------------
@@ -2136,7 +2164,7 @@ limitations under the License.
 
 ====================================================================================================
 expat 2.11.0
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: MIT
 Copied from: Conan package expat/2.11.0, licenses/COPYING
 ----------------------------------------------------------------------------------------------------
@@ -2164,7 +2192,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ====================================================================================================
 extra-cmake-modules, in Qt 6.12.1 (extra-cmake-modules)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: BSD-3-Clause
 Copied from: qt-everywhere-src-6.12.1, qtbase/cmake/3rdparty/extra-cmake-modules/qt_attribution.json (copyright), qtbase/cmake/3rdparty/extra-cmake-modules/COPYING-CMAKE-SCRIPTS
 ----------------------------------------------------------------------------------------------------
@@ -2225,7 +2253,7 @@ THE SOFTWARE.
 
 ====================================================================================================
 freetype 2.15.0
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: FTL
 Copied from: Conan package freetype/2.15.0, licenses/FTL.TXT, licenses/GPLv2.TXT
 ----------------------------------------------------------------------------------------------------
@@ -2742,8 +2770,88 @@ library.  If this is what you want to do, use the GNU Library General
 Public License instead of this License.
 
 ====================================================================================================
+glew 2.2.0
+Linked on: Windows
+Licence, as declared there: MIT
+Copied from: Conan package glew/2.2.0, licenses/LICENSE.txt
+----------------------------------------------------------------------------------------------------
+The OpenGL Extension Wrangler Library
+Copyright (C) 2002-2007, Milan Ikits <milan ikits[]ieee org>
+Copyright (C) 2002-2007, Marcelo E. Magallon <mmagallo[]debian org>
+Copyright (C) 2002, Lev Povalahev
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without 
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, 
+  this list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice, 
+  this list of conditions and the following disclaimer in the documentation 
+  and/or other materials provided with the distribution.
+* The name of the author may be used to endorse or promote products 
+  derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" 
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE 
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE 
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR 
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF 
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.
+
+
+Mesa 3-D graphics library
+Version:  7.0
+
+Copyright (C) 1999-2007  Brian Paul   All Rights Reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included
+in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+BRIAN PAUL BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN
+AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+Copyright (c) 2007 The Khronos Group Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and/or associated documentation files (the
+"Materials"), to deal in the Materials without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Materials, and to
+permit persons to whom the Materials are furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be included
+in all copies or substantial portions of the Materials.
+
+THE MATERIALS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS.
+
+====================================================================================================
 harfbuzz 15.2.0
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: MIT
 Copied from: Conan package harfbuzz/15.2.0, licenses/COPYING
 ----------------------------------------------------------------------------------------------------
@@ -2792,7 +2900,7 @@ PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 
 ====================================================================================================
 jsoncpp 1.9.8
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: MIT
 Copied from: Conan package jsoncpp/1.9.8, licenses/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -2854,7 +2962,7 @@ license you like.
 
 ====================================================================================================
 KWin, in Qt 6.12.1 (kwin)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: BSD-3-Clause
 Copied from: qt-everywhere-src-6.12.1, qtbase/cmake/3rdparty/kwin/qt_attribution.json (copyright), qtbase/cmake/3rdparty/kwin/COPYING-CMAKE-SCRIPTS
 ----------------------------------------------------------------------------------------------------
@@ -2887,7 +2995,7 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ====================================================================================================
 libcurl 8.24.0
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: curl
 Copied from: Conan package libcurl/8.24.0, licenses/COPYING
 ----------------------------------------------------------------------------------------------------
@@ -2916,7 +3024,7 @@ in this Software without prior written authorization of the copyright holder.
 
 ====================================================================================================
 libgeotiff 1.7.4
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: MIT, BSD-3-Clause
 Copied from: Conan package libgeotiff/1.7.4, licenses/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -3004,7 +3112,7 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ====================================================================================================
 libjpeg 9f
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: IJG
 Copied from: Conan package libjpeg/9f, licenses/README
 ----------------------------------------------------------------------------------------------------
@@ -3385,7 +3493,7 @@ Please send bug reports, offers of help, etc. to jpeg-info@ijg.org.
 
 ====================================================================================================
 libpng 1.6.59
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: libpng-2.0
 Copied from: Conan package libpng/1.6.59, licenses/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -3526,7 +3634,7 @@ be appreciated.
 
 ====================================================================================================
 libsquish 1.15
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: MIT
 Copied from: Conan package libsquish/1.15, licenses/LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -3553,7 +3661,7 @@ Copied from: Conan package libsquish/1.15, licenses/LICENSE.txt
 
 ====================================================================================================
 libtess2
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: see the text
 Copied from: this repository, SDK/libtess2/LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -3585,7 +3693,7 @@ Copied from: this repository, SDK/libtess2/LICENSE.txt
 
 ====================================================================================================
 libtiff 4.7.2
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: libtiff
 Copied from: Conan package libtiff/4.7.2, licenses/LICENSE.md
 ----------------------------------------------------------------------------------------------------
@@ -3641,7 +3749,7 @@ WARRANTIES OF MERCHANTIBILITY AND FITNESS FOR A PARTICULAR PURPOSE.
 
 ====================================================================================================
 LZMA SDK
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: see the text
 Copied from: this repository, src/lzma19/DOC/lzma-sdk.txt lines 27-41
 ----------------------------------------------------------------------------------------------------
@@ -3662,7 +3770,7 @@ LZMA SDK code is compatible with open source licenses, for example, you can
 include it to GNU GPL or GNU LGPL code.
 ====================================================================================================
 MD4, in Qt 6.12.1 (md4)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: CC0-1.0
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/3rdparty/md4/qt_attribution.json (copyright), qtbase/LICENSES/CC0-1.0.txt
 ----------------------------------------------------------------------------------------------------
@@ -3792,7 +3900,7 @@ express Statement of Purpose.
 
 ====================================================================================================
 md4c 0.5.3
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: MIT
 Copied from: Conan package md4c/0.5.3, licenses/LICENSE.md
 ----------------------------------------------------------------------------------------------------
@@ -3821,7 +3929,7 @@ IN THE SOFTWARE.
 
 ====================================================================================================
 MD5, in Qt 6.12.1 (md5)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: CC0-1.0
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/3rdparty/md5/qt_attribution.json (copyright), qtbase/LICENSES/CC0-1.0.txt
 ----------------------------------------------------------------------------------------------------
@@ -3950,8 +4058,21 @@ express Statement of Purpose.
     this CC0 or use of the Work.
 
 ====================================================================================================
+Microsoft Visual C++ runtime and Windows SDK libraries
+Linked on: Windows
+Licence, as declared there: none is declared in the link map; no text was copied
+Copied from: nothing; the names are from the link maps
+----------------------------------------------------------------------------------------------------
+Statically linked: small parts of these libraries of the Visual C++ compiler and the Windows SDK are inside the programs:
+  delayimp, dxguid, msvcprt, msvcrt, uuid, vcruntime, volatileaccessu
+
+Dynamically linked: the programs load these Visual C++ runtime DLLs, and the Universal C Runtime and other DLLs of
+Windows, when they run. They do not contain them:
+  msvcp140.dll, msvcp140_1.dll, msvcp140_2.dll, vcruntime140.dll, vcruntime140_1.dll
+
+====================================================================================================
 minizip
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: see the text
 Copied from: this repository, src/Utils/zip.h lines 1-37, src/Utils/unzip.h lines 1-35
 ----------------------------------------------------------------------------------------------------
@@ -4030,7 +4151,7 @@ Copied from: this repository, src/Utils/zip.h lines 1-37, src/Utils/unzip.h line
 */
 ====================================================================================================
 Mipmap generator for D3D12, in Qt 6.12.1 (rhi-miniengine-d3d12-mipmap)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: MIT
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/gui/rhi/qt_attribution.json (copyright), qtbase/src/gui/rhi/LICENSE.MiniEngine.txt
 ----------------------------------------------------------------------------------------------------
@@ -4061,7 +4182,7 @@ SOFTWARE.
 
 ====================================================================================================
 nlohmann_json 3.11.3
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: MIT
 Copied from: Conan package nlohmann_json/3.11.3, licenses/LICENSE.MIT, licenses/LICENSES/Apache-2.0.txt, licenses/LICENSES/BSD-3-Clause.txt, licenses/LICENSES/GPL-3.0-only.txt, licenses/LICENSES/MIT.txt
 ----------------------------------------------------------------------------------------------------
@@ -4422,14 +4543,14 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ====================================================================================================
 NVIDIA matrix routines
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: see the text
 Copied from: this repository, src/Utils/MatrixUtils.cpp lines 29-29
 ----------------------------------------------------------------------------------------------------
 /* Copyright NVIDIA Corporation, 2000. */
 ====================================================================================================
 OpenGL ES 2 Headers, in Qt 6.12.1 (opengl-es2-headers)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: MIT
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/gui/opengl/qt_attribution.json (copyright), qtbase/src/gui/opengl/LICENSE.KHRONOS.txt
 ----------------------------------------------------------------------------------------------------
@@ -4458,7 +4579,7 @@ MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS.
 
 ====================================================================================================
 OpenGL Headers, in Qt 6.12.1 (opengl-headers)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: MIT
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/gui/opengl/qt_attribution.json (copyright), qtbase/src/gui/opengl/LICENSE.KHRONOS.txt
 ----------------------------------------------------------------------------------------------------
@@ -4487,7 +4608,7 @@ MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS.
 
 ====================================================================================================
 openssl 3.6.5
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: Apache-2.0
 Copied from: Conan package openssl/3.6.5, licenses/LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -4671,7 +4792,7 @@ Copied from: Conan package openssl/3.6.5, licenses/LICENSE.txt
 
 ====================================================================================================
 pcre2 10.42
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: BSD-3-Clause
 Copied from: Conan package pcre2/10.42, licenses/LICENCE
 ----------------------------------------------------------------------------------------------------
@@ -4772,7 +4893,7 @@ End
 
 ====================================================================================================
 proj 9.7.0
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: MIT
 Copied from: Conan package proj/9.7.0, licenses/COPYING
 ----------------------------------------------------------------------------------------------------
@@ -4851,7 +4972,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ====================================================================================================
 RSA MD5
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: see the text
 Copied from: this repository, src/Utils/md5.c lines 10-32
 ----------------------------------------------------------------------------------------------------
@@ -4880,7 +5001,7 @@ Copied from: this repository, src/Utils/md5.c lines 10-32
  */
 ====================================================================================================
 Secure Hash Algorithm SHA-1, in Qt 6.12.1 (sha1)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: LicenseRef-SHA1-Public-Domain
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/3rdparty/sha1/qt_attribution.json (copyright), qtbase/LICENSES/LicenseRef-SHA1-Public-Domain.txt
 ----------------------------------------------------------------------------------------------------
@@ -4893,7 +5014,7 @@ Web: http://www.dominik-reichl.de/
 
 ====================================================================================================
 Secure Hash Algorithm SHA-3 - brg_endian, in Qt 6.12.1 (sha3_endian)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: BSD-2-Clause
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/3rdparty/sha3/qt_attribution.json (copyright), qtbase/src/3rdparty/sha3/BRG_ENDIAN_LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -4916,7 +5037,7 @@ and fitness for purpose.
 
 ====================================================================================================
 Secure Hash Algorithm SHA-3 - Keccak, in Qt 6.12.1 (sha3_keccak)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: CC0-1.0
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/3rdparty/sha3/qt_attribution.json (copyright), qtbase/src/3rdparty/sha3/CC0_LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -5026,7 +5147,7 @@ d. Affirmer understands and acknowledges that Creative Commons is not a party to
 
 ====================================================================================================
 Secure Hash Algorithms SHA-384 and SHA-512, in Qt 6.12.1 (rfc6234)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: BSD-3-Clause
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/3rdparty/rfc6234/qt_attribution.json (copyright), qtbase/src/3rdparty/rfc6234/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -5069,7 +5190,7 @@ EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ====================================================================================================
 SGI trackball
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: see the text
 Copied from: this repository, src/Utils/trackball.c lines 1-36
 ----------------------------------------------------------------------------------------------------
@@ -5111,7 +5232,7 @@ Copied from: this repository, src/Utils/trackball.c lines 1-36
  */
 ====================================================================================================
 SipHash Algorithm, in Qt 6.12.1 (siphash)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: CC0-1.0
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/3rdparty/siphash/qt_attribution.json (copyright), qtbase/LICENSES/CC0-1.0.txt
 ----------------------------------------------------------------------------------------------------
@@ -5243,7 +5364,7 @@ express Statement of Purpose.
 
 ====================================================================================================
 Smooth Scaling Algorithm, in Qt 6.12.1 (smooth-scaling-algorithm)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: BSD-2-Clause AND Imlib2
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/gui/painting/qt_attribution.json (copyright), qtbase/src/gui/painting/LICENSE.QIMAGETRANSFORM.txt
 ----------------------------------------------------------------------------------------------------
@@ -5314,7 +5435,7 @@ DEALINGS IN THE SOFTWARE.
 
 ====================================================================================================
 sqlite3 3.54.0
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: Unlicense
 Copied from: Conan package sqlite3/3.54.0, licenses/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -5330,7 +5451,7 @@ Copied from: Conan package sqlite3/3.54.0, licenses/LICENSE
 
 ====================================================================================================
 sRGB color profile icc file, in Qt 6.12.1 (icc-srgb-color-profile)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: LicenseRef-ICC-License
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/3rdparty/icc/qt_attribution.json (copyright), qtbase/src/3rdparty/icc/LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -5349,7 +5470,7 @@ shall not be misrepresented as the original profile.
 
 ====================================================================================================
 TinyCBOR, in Qt 6.12.1 (tinycbor)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: MIT
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/3rdparty/tinycbor/qt_attribution.json (copyright), qtbase/src/3rdparty/tinycbor/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -5379,7 +5500,7 @@ SOFTWARE.
 
 ====================================================================================================
 tl::expected, in Qt 6.12.1 (tlexpected)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: CC0-1.0
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/corelib/global/qt_attribution.json (copyright), qtbase/LICENSES/CC0-1.0.txt
 ----------------------------------------------------------------------------------------------------
@@ -5509,7 +5630,7 @@ express Statement of Purpose.
 
 ====================================================================================================
 Tri Stripper
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: see the text
 Copied from: this repository, src/DSF/tri_stripper_101/tri_stripper.h lines 1-51
 ----------------------------------------------------------------------------------------------------
@@ -5566,7 +5687,7 @@ Copied from: this repository, src/DSF/tri_stripper_101/tri_stripper.h lines 1-51
 //////////////////////////////////////////////////////////////////////
 ====================================================================================================
 Unicode Character Database (UCD), in Qt 6.12.1 (unicode-character-database)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: Unicode-3.0
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/corelib/text/qt_attribution.json (copyright), qtbase/LICENSES/Unicode-3.0.txt
 ----------------------------------------------------------------------------------------------------
@@ -5614,7 +5735,7 @@ authorization of the copyright holder.
 
 ====================================================================================================
 Unicode Common Locale Data Repository (CLDR), in Qt 6.12.1 (unicode-cldr)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: Unicode-3.0
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/corelib/text/qt_attribution.json (copyright), qtbase/LICENSES/Unicode-3.0.txt
 ----------------------------------------------------------------------------------------------------
@@ -5662,7 +5783,7 @@ authorization of the copyright holder.
 
 ====================================================================================================
 Vulkan Memory Allocator, in Qt 6.12.1 (vulkanmemoryallocator)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: MIT
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/3rdparty/VulkanMemoryAllocator/qt_attribution.json (copyright), qtbase/src/3rdparty/VulkanMemoryAllocator/LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -5690,7 +5811,7 @@ THE SOFTWARE.
 
 ====================================================================================================
 WebGradients, in Qt 6.12.1 (webgradients)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: MIT
 Copied from: qt-everywhere-src-6.12.1, qtbase/util/gradientgen/qt_attribution.json (copyright), qtbase/util/gradientgen/LICENSE.WEBGRADIENTS.txt
 ----------------------------------------------------------------------------------------------------
@@ -5719,8 +5840,19 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ====================================================================================================
+Wintab API, in Qt 6.12.1 (wintab)
+Linked on: Windows
+Licence, as declared there: LicenseRef-Lcs-Telegraphics
+Copied from: qt-everywhere-src-6.12.1, qtbase/src/3rdparty/wintab/qt_attribution.json (copyright), qtbase/LICENSES/LicenseRef-Lcs-Telegraphics.txt
+----------------------------------------------------------------------------------------------------
+Copyright 1991-1998 by LCS/Telegraphics.
+
+The text and information contained in this file may be freely used,
+copied, or distributed without compensation or licensing restrictions.
+
+====================================================================================================
 X Server helper, in Qt 6.12.1 (xserverhelper)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: X11 AND HPND
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/gui/painting/qt_attribution.json (copyright), qtbase/src/gui/painting/LICENSE.XCONSORTIUM.txt
 ----------------------------------------------------------------------------------------------------
@@ -5773,7 +5905,7 @@ SOFTWARE.
 
 ====================================================================================================
 XSVG, in Qt 6.12.1 (xsvg)
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: HPND-sell-variant
 Copied from: qt-everywhere-src-6.12.1, qtbase/src/gui/util/qt_attribution.json (copyright), qtbase/src/gui/util/LICENSE.XSVG.txt
 ----------------------------------------------------------------------------------------------------
@@ -5804,7 +5936,7 @@ PERFORMANCE OF THIS SOFTWARE.
 
 ====================================================================================================
 xz_utils 5.8.5
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: Unlicense, LGPL-2.1-or-later, GPL-2.0-or-later, GPL-3.0-or-later
 Copied from: Conan package xz_utils/5.8.5, licenses/COPYING
 ----------------------------------------------------------------------------------------------------
@@ -5881,7 +6013,7 @@ XZ Utils Licensing
 
 ====================================================================================================
 zlib 1.4
-Linked on: macOS
+Linked on: macOS, Windows
 Licence, as declared there: Zlib
 Copied from: Conan package zlib/1.4, licenses/LICENSE
 ----------------------------------------------------------------------------------------------------

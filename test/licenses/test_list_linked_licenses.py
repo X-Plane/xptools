@@ -1,7 +1,7 @@
 """Tests for scripts/list_linked_licenses.py: python3 -m unittest discover -s test/licenses
 
-The macOS maps follow real ones from Apple's ld. The GNU ld and MSVC ones were written from the linkers' documented
-format: no real map from those was available.
+The macOS maps follow real ones from Apple's ld. MSVC_REAL is shortened from the maps of WED and XGrinder. GNU_MAP and
+MSVC_MAP were written from the linkers' documented format.
 """
 import contextlib
 import io
@@ -128,6 +128,41 @@ MSVC_MAP = """\
  Static symbols
 
  0001:00000600       LzmaDec_DecodeReal         0000000140001600 f   LzmaDec.obj
+"""
+
+# Real lines: the resources and the manifest row are from different programs
+MSVC_REAL = r"""
+ WED
+
+ Preferred load address is 0000000140000000
+
+ Start         Length     Name                   Class
+ 0001:0011b310 014b6ab0H .text$mn                CODE
+ 0002:00000000 00002638H .idata$5                DATA
+
+  Address         Publics by Value              Rva+Base               Lib:Object
+
+ 0000:00000000       __AbsoluteZero             0000000000000000     <absolute>
+ 0001:0011e130       ?_Xlength@?$vector@PEADV?$allocator@PEAD@std@@@std@@CAXXZ 000000014011f130 f i WED_AppMain.obj
+ 0001:013e9880       RoGetActivationFactory     00000001413ea880 f   runtimeobject:api-ms-win-core-winrt-l1-1-0.dll
+ 0001:013e9880       WINRT_IMPL_RoGetActivationFactory 00000001413ea880 f   runtimeobject:api-ms-win-core-winrt-l1-1-0.dll
+ 0001:015c9f60       adler32                    00000001415caf60 f   zlib:adler32.c.obj
+ 0001:015ccd98       mainCRTStartup             00000001415cdd98 f   MSVCRT:exe_main.obj
+ 0001:015d1320       __std_exception_copy       00000001415d2320 f   vcruntime:VCRUNTIME140.dll
+ 0001:015d1a98       __delayLoadHelper2         00000001415d2a98 f   delayimp:delayhlp.obj
+ 0001:015d1e10       RtlCopyVolatileMemory      00000001415d2e10 f   volatileaccessu:volatileaccess.obj
+ 0002:00000178       \177ADVAPI32_NULL_THUNK_DATA 0000000141614178     advapi32:ADVAPI32.dll
+ 0002:00000848       __imp_GetProcAddress       0000000141614848     kernel32:KERNEL32.dll
+ 0002:00002668       __guard_memcpy_fptr        0000000141616668     vcruntime:softmemtag.obj
+ 0002:0107cec0       IID_IUnknown               0000000142690ec0     uuid:unknwn_i.obj
+
+ entry point at        0001:015ccd98
+
+ Static symbols
+
+ 0001:003e53d0       LzmaDec_AllocateProbs      00000001403e63d0 f   LzmaDec.obj
+ 0006:00000060       $R000000                   0000000141834060     * linker generated manifest res *
+ 0007:00002ca0       $R000000                   0000000142b0eca0     WED.res
 """
 
 SPDX = """\
@@ -395,6 +430,30 @@ class MsvcTests(Case):
     def test_static_symbols_section_is_required(self):
         self.windows_packages()
         self.assert_fails(MSVC_MAP[:MSVC_MAP.index(" Static symbols")], "Static symbols")
+
+    def test_lines_of_real_maps(self):
+        self.package("zlib", "Zlib", ["lib/zlib.lib"])
+        status, out, err = self.run_on(MSVC_REAL)
+        self.assertEqual((status, err), (0, ""))
+        self.assertRegex(out, r"zlib/1\.0 +Zlib")
+        self.assertIn("src/lzma19/C/LzmaDec.c", out)
+        self.assertRegex(out, r"(?s)Compiler runtime, linked in:.*MSVCRT.*delayimp.*uuid.*vcruntime.*volatile")
+        self.assertIn("runtimeobject:api-ms-win-core-winrt-l1-1-0.dll", out)
+
+    def test_unknown_resources_fail(self):
+        self.package("zlib", "Zlib", ["lib/zlib.lib"])
+        self.assert_fails(MSVC_REAL.replace("WED.res", "nosuchfile.res"), "nosuchfile.res")
+        self.assert_fails(MSVC_REAL.replace("manifest res *", "something else *"), "something else")
+
+    def test_foreign_dll_fails(self):
+        self.package("zlib", "Zlib", ["lib/zlib.lib"])
+        self.assert_fails(MSVC_REAL.replace("kernel32:KERNEL32.dll", "foreign:foreign.dll"), "foreign:foreign.dll")
+
+    def test_dll_of_a_package_fails(self):
+        self.package("zlib", "Zlib", ["lib/zlib.lib"])
+        self.package("version", "MIT", ["lib/version.lib"])
+        self.assert_fails(MSVC_REAL.replace("kernel32:KERNEL32.dll", "zlib:zlib1.dll"), "zlib:zlib1.dll")
+        self.assert_fails(MSVC_REAL.replace("kernel32:KERNEL32.dll", "version:version.dll"), "version:version.dll")
 
 
 class OtherTests(Case):

@@ -135,9 +135,28 @@ def vendored_entry(title):
                  body=join(read_text(REPO / f, a, b) for f, a, b in texts))
 
 
+def microsoft_entry(static, shared):
+    """Names what a map of MSVC shows of Microsoft's libraries. <shared> has "library:DLL"."""
+    static = sorted({name.lower() for name in static})
+    runtime = sorted({dll.lower() for library, _, dll in (name.partition(":") for name in shared)
+                      if library.lower() in ("msvcprt", "vcruntime")})
+    body = f"""\
+Statically linked: small parts of these libraries of the Visual C++ compiler and the Windows SDK are inside the programs:
+  {", ".join(static)}
+
+Dynamically linked: the programs load these Visual C++ runtime DLLs, and the Universal C Runtime and other DLLs of
+Windows, when they run. They do not contain them:
+  {", ".join(runtime)}
+"""
+    return Entry(title="Microsoft Visual C++ runtime and Windows SDK libraries",
+                 license="none is declared in the link map; no text was copied",
+                 sources="nothing; the names are from the link maps", body=body.encode())
+
+
 def collect(graph, source, maps):
     entries = {}
     missing = set()
+    static, shared = set(), set()
     for link_map in maps:
         report = lll.analyse(lll.parse_map(Path(link_map).read_bytes()), *lll.read_graph(graph))
         if report.problems:
@@ -152,8 +171,15 @@ def collect(graph, source, maps):
                 new.append(vendored_entry(title))
             else:
                 raise NoticeError(f"no licence text is known for {title}")
-        missing |= {Path(name).name for name in report.toolchain}
+        if report.linker.startswith("MSVC"):
+            static |= report.toolchain
+            shared |= report.shared
+        else:
+            missing |= {Path(name).name for name in report.toolchain}
         entries |= {e.title: e for e in new}
+    if static:
+        entry = microsoft_entry(static, shared)
+        entries[entry.title] = entry
     return entries, missing
 
 

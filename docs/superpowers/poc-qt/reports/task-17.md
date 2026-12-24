@@ -1,7 +1,7 @@
 # Task 17: licences and notices
 
-Done on macOS 27.2 (Apple silicon), Qt 6.12.1, 2026-12-24. **The Windows and Linux entries are missing**, and the scripts have not been
-tried on a real map of MSVC or GNU ld.
+Done on macOS 27.2 (Apple silicon) and Windows 11, Qt 6.12.1, 2026-12-24. **The Linux entries are missing**, and the scripts have not
+been tried on a real map of GNU ld. The sections up to "Tests" are about macOS unless they say otherwise; [Windows](#windows) has its own.
 
 ## Questions for Stefan or a lawyer
 
@@ -33,7 +33,18 @@ Nothing here was decided. The facts are below each question.
    - libgeotiff: the recipe lists MIT and BSD; its `LICENSE` says that BSD covers only CMake files.
 7. **Do the pictures and the font need an entry?** They are not in a link map. `sans.ttf` is DejaVu Sans, with the Bitstream and Arev notices
    inside the font file.
+   On Windows the pictures, `sans.ttf` and `COPYING` are resources inside `WED.exe`, and the map shows them as `WED.res`.
 8. **Should native WED get such a file too?** It contains OpenSSL, curl, libtiff and so on, and has never come with their notices. Not changed.
+
+9. **Windows: what do we do about Microsoft's code inside the programs?**
+   - Small parts of seven libraries of the compiler and the SDK are linked statically (list under [Windows](#windows)). The notices file names
+     them without a text, because none was found next to the libraries. The SDK has `sdk_license.rtf` and `sdk_third_party_notices.rtf`; neither
+     was read or copied.
+   - Three object files of Qt (`qwindowsintegration`, `qwindowsscreen`, `qwindowstheme`) and `qlocale_win` contain code from the C++/WinRT headers of
+     the SDK. Qt's SPDX file has no licence entry for them. The SDK here has a `LICENSE.txt` with the MIT licence next to those headers. Not in the
+     notices file: Qt was compiled elsewhere, with an SDK we don't know.
+10. **Windows: is "MIT" right for GLEW?** The recipe says MIT. The text in the package has three parts: one with three conditions for redistribution
+   (like BSD-3-Clause), and two in the words of MIT (Mesa, Khronos). All three were copied.
 
 ## What was done
 
@@ -85,7 +96,7 @@ file names for the linked libraries. It includes parts for other systems (the D3
 ## Tests
 
 `python3 -m unittest discover -s test/licenses`: 36 passed. The 30 for the list were written first and failed first; the 6 for the notices were written
-after the code. The GNU ld and MSVC maps in them are small ones written from the documented formats. lld and mold are not used by the project, so a map
+after the code. The GNU ld map and the first MSVC one in them are small ones written from the documented formats. lld and mold are not used by the project, so a map
 from them is refused. The real macOS map was also tried cut in half and with an unknown library in it: both are refused with exit 2. A map of
 MSVC that is cut off between two lines of its last part is not noticed.
 
@@ -100,7 +111,43 @@ Ran 36 tests   OK
 the "compiled on" line at 14. At 14 the old line with `developer.x-plane.com/code` touches the right edge; not changed. Native WED still builds,
 and its binary has no "WED uses Qt".
 
-## For Windows and Linux
+## Windows
+
+Visual Studio 2026 with the 14.44 tools, Windows SDK 10.0.26100, Release, with the packages of `conan/qt.lock`. `/MAP` was already in `cmake/Qt.cmake`.
+
+| | WED | ObjView | XGrinder |
+|---|---|---|---|
+| Linked files in the map | 2515 | 1864 | 1680 |
+| from Conan packages | 2155 | 1761 | 1591 |
+| from this repository | 280 | 32 | 18 |
+| from the compiler and the SDK | 80 | 71 | 71 |
+| unknown | 0 | 0 | 0 |
+
+- **Only Windows links** GLEW 2.2.0, and in Qt the D3D12 Memory Allocator and the Wintab API. These three are new in the notices file, with their texts,
+  and so is an entry without a text for Microsoft's libraries. 58 entries are shared with macOS; the texts are the same. The other three
+  (Cocoa plugin, forkfd, `QEventDispatcher` on macOS) are not listed for Windows. `b64.c` is linked and still not in the file (question 5).
+- **Microsoft, static:** `msvcrt` (start-up code), `msvcprt`, `vcruntime`, `delayimp`, `dxguid`, `uuid`, and only in WED `volatileaccessu`.
+  **Dynamic:** `msvcp140`, `msvcp140_1`, `msvcp140_2`, `vcruntime140`, `vcruntime140_1`, the Universal C Runtime and DLLs of Windows. No other DLL is needed.
+- **glib, libiconv, libgettext and shapelib (LGPL) are not linked.** They are in the graph.
+- **Fixes in the script.** Real maps have the compiled resources (`WED.res`), a manifest that the linker makes, and two SDK libraries it didn't know.
+  It also accepted every DLL without looking; now a DLL must be on a list of Windows' own, so one from a package stops it. The tests use lines of
+  the real maps. Failing first: 3 of the 4 new tests; the fourth, for unknown resources, passed before only because all resources were refused.
+- **Three checks that don't use the script's rules.** A map gives only the name of a library, not its path.
+  1. The linker's log of files it read: every library name in the maps is the one file of that name in the Conan package or in Microsoft's folders.
+  2. The three programs linked again with `/VERBOSE`: every library from which it loaded something is in the map, except `oldnames` (only other
+     names for C functions). Nothing of the LGPL packages above was loaded. That second link of WED stopped at the resources, after loading.
+  3. The compiler's log: each vendored source in the list was compiled into that program. The sources and headers of this repository that were
+     read name no other copyright holder than those in the list; the sources without any notice are ours by their names, except `b64.c`.
+- **Texts:** a script that shares no code with the generator compared 61 entries with 99 texts: all equal byte for byte except for line ends.
+- **CI:** the Windows Qt download now has the notices file, copied into `results/` in "Write a note for whoever downloads the tools". The
+  path list of "Upload the results" would have put it into the native, macOS and Linux downloads too.
+- **Unverified:** the maps are from this machine. CI links with Visual Studio 2022 and maybe another SDK, so its list of Microsoft's libraries can
+  differ; CI doesn't run the scripts. Native WED was not rebuilt: nothing that it is built from changed.
+- **To repeat it:** unpack Qt's source with long paths allowed, or some files are missing and the script stops at the first one it needs.
+
+`python -m unittest discover -s test/licenses`: 41 passed. The fifth new test, for the entry about Microsoft's libraries, was written with its code.
+
+## For Linux
 
 1. Build `WED`, `ObjView` and `XGrinder` with Qt. The maps are in `build_qt`.
 2. Make the graph with the command at the top of `list_linked_licenses.py`, with your own profile.
@@ -111,7 +158,6 @@ and its binary has no "WED uses Qt".
    `write_license_notices.py <Windows|Linux> graph.json qt-everywhere-src-6.12.1 build_qt/WED.map build_qt/ObjView.map build_qt/XGrinder.map`.
    Commit the notices file. A text that differs from another platform's stops it.
 5. Linux: Qt is compiled there, so check that its package has `sbom/*.spdx`. Without it the script stops.
-6. Windows, in `build_qt.yml`: add `src/WEDResources/LICENSES-ThirdParty.txt` to the `path` list of "Upload the results". I left that step alone.
 
 ## Left out
 
