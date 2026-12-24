@@ -465,6 +465,9 @@ keyboard mapping.
 - On X11 under KWin's Xwayland, Escape doesn't cancel a drag: KWin keeps that key (others arrive), and the release then drops.
 - QTest can start a real drag only on X11. `test/qt/drag_real_input.py` does it on Wayland, and says how to do it by hand elsewhere.
 - On Windows, Qt turns `\r\n` in text from other programs into `\n`.
+- On Wayland, Qt uses `ext_data_control` for the clipboard if the compositor has it (KWin 6.8 does), and that works without the focus.
+  Otherwise it uses `wl_data_device`, where only the focused program sees the clipboard. To test that path on a new KWin, set
+  `QT_WAYLAND_DISABLED_INTERFACES=ext_data_control_manager_v1`.
 
 ### Qt keyboard (`XQtKeys.qt.h`, only with `WED_TOOLKIT=qt`)
 

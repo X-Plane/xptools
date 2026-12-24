@@ -158,6 +158,7 @@ int		ServicesChild(const string& mode)
 	string result = "ready";
 	if (mode == "set")
 	{
+		(void) QTest::qWaitForWindowActive(w.Window(), 3000);	// some Wayland compositors take the clipboard only from the active program
 		if (!SetClipboard()) result = "SetData failed";
 	}
 	else if (mode == "get")
@@ -488,10 +489,12 @@ private Q_SLOTS:
 			QGuiApplication::clipboard()->clear();
 			Child child("set");
 			QCOMPARE(child.Line(), QString("ready"));
-			w.mImpl->activateWindow();
+			w.mImpl->activateWindow();					// without the focus Wayland may not show us the clipboard
+			(void) QTest::qWaitForWindowActive(w.Window(), 3000);
 			string result;
 			(void) QTest::qWaitFor([&] { return (result = ReadClipboard()).empty(); }, 5000);
-			QCOMPARE(result, string());
+			QVERIFY2(result.empty(), qPrintable(QString("%1; we are %2; formats: %3").arg(QString::fromStdString(result),
+				w.Window()->isActive() ? "active" : "not active", QGuiApplication::clipboard()->mimeData()->formats().join(" "))));
 		}
 	}
 
