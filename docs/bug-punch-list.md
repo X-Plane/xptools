@@ -530,6 +530,14 @@ name `unpaved_runways` onto the unpaved taxiway range instead of `group_UnpavedR
 Also used by validation (`WED_ValidateATCRunwayChecks.cpp`).
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#layers-caps-and-draw-order).
 
+### Several WEDs started at once can abort
+Two of three WEDs that were started together aborted (signal 6, Linux, 2acc3a9c3, 2026-12-24), on the first start for this user. Seen once: 18
+later starts with an empty cache folder were fine. **Likely cause:** `WED_FileCache::init` makes the folder `wed_file_cache` with `FILE_make_dir_exist`
+(`src/Utils/FileUtils.cpp`), which looks whether the folder exists and then makes it. If another WED makes it in between, `mkdir` fails with
+`EEXIST`, and `init` asserts. Making `mkdir` fail like that with `strace` gives the same abort. By reading, all platforms.
+Likely fix direction: don't count "exists already" as an error.
+See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#two-weds-that-make-the-cache-folder-at-the-same-time).
+
 ### Library filter bar and list start on different packs
 `WED_LibraryFilterBar` starts on `pack_Default` ("Laminar Library"); `WED_LibraryListAdapter`
 starts on `pack_Library`.

@@ -93,6 +93,12 @@ and sits there. It isn't written to disk until someone requests that URL again. 
 - `file_in_cache()` isn't a passive query. It calls `request_file` and **starts a download** on a miss.
 - All `gFileCache` calls must happen on the main thread. `CACHE_file_cache` is an unlocked vector.
 
+### Two WEDs that make the cache folder at the same time
+
+`WED_FileCache::init` asserts if `FILE_make_dir_exist` returns an error, and that function returns `EEXIST` when another program makes the folder
+between its check and its `mkdir`. The assert ends WED at start-up. Only possible while the folder doesn't exist yet
+([punch list](../bug-punch-list.md)).
+
 ### Only HTTP 200 counts as success
 
 `thread_proc` treats any response code other than 200 as `done_error` and puts the HTTP code in

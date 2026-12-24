@@ -110,6 +110,10 @@ Conan profile.
 The programs use Qt, which is linked statically. On macOS and Windows Conan downloads it ready-made. Linux compiles it the first time,
 which takes long, and so does Windows for Debug. `WEDQtTest`, WED's own tests, is not in the default build.
 
+On a Linux PC with 24 threads (Ubuntu 26.10, GCC 15.3, CMake 4.3.4) and an empty Conan cache, `BUILD_TYPES=Release ./cmake.sh` took 17 minutes, 5 of
+them for Qt, and building all tools just over 1 minute. Conan builds the many small libraries one after the other, mostly on one core. Its
+cache was 27 GB afterwards. `m4`, `autoconf`, `automake` and `libtool` were not installed there, and not needed.
+
 **If you have build folders from before WED used Qt, delete them first** (on Windows, pass `-Clean`): they remember old settings, such
 as the oldest macOS that the programs run on.
 

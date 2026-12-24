@@ -387,6 +387,9 @@ WED's import/export dialogs are written as callbacks, not as linear "wait for an
   current, and Mesa has taken the buffer by then. Where Qt draws the title bar (GNOME, weston), a new window's first frame has no room for it. So
   `XWinQtGL` draws a second one after each show; `test/qt/title_bar.py` checks it. GNOME 42 (Ubuntu 22.04) also cuts the window to
   that first frame, so a document window that opens maximised is too small there. That is not solved.
+- **On X11 with NVIDIA's driver the windows are black** (driver 620.73.04, Xwayland), although WED's own picture is right. Not solved, cause
+  unknown: `docs/superpowers/poc-qt/reports/task-18-gnome-nvidia.md`. The tests don't notice, as they read WED's picture and not the screen.
+- **GNOME refuses to bring an older window to the front** without a fresh click (Wayland). New windows do get the keyboard.
 - On the Mac an exception in `GLDraw` ends the program: it can't pass through Qt or AppKit.
 - **On Wayland a held key may arrive as press and release at once** if the window accepts text input (`WA_InputMethodEnabled`, set by
   default): Plasma 6.8 then offers accents. `IsKeyPressedNow` is false right away, which broke "period" in the 3D preview. A window that uses held
