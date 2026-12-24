@@ -459,6 +459,10 @@ See [wed-core-services.md](knowledge/wed-core-services.md).
 `cb090b625`).
 See [gui-framework.md](knowledge/gui-framework.md#closing-a-window-differs-per-platform).
 
+### Start window: a double-click can open the wrong package
+With the name cell of one package open for renaming, a double-click on another package opens the first one. Native and Qt
+alike on Windows, 3 of 3 each (2026-12-24). The cause wasn't looked into.
+
 ### Text tables share their double-click state
 The last click in `GUI_TextTable::CellMouseDown` is a function static shared by every text table.
 See [gui-framework.md](knowledge/gui-framework.md).
