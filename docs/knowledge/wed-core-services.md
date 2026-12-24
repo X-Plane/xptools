@@ -188,6 +188,8 @@ the document set for this reason.
 
 ### Startup order (`WED_AppMain.cpp` `main`)
 1. Platform init, `GUI_InitClipboard`, open `WED_Log.txt` next to the executable.
+   With Qt then `XQt_Init`, which logs the versions, and `XQt_CheckGL`; without usable OpenGL WED ends with exit code 1.
+   The arguments come from `XQt_Arguments`, as `argv` isn't UTF-8 on Windows.
 2. Construct `WED_Application app`, then `WED_PackageMgr pMgr(NULL)`, which sets `gPackageMgr`.
 3. `GUI_Prefs_Read("WED")`, then `WED_Document::ReadGlobalPrefs()`.
 4. Create `WED_StartWindow` and the menus. The start window is the first GL window. "Ben says":
@@ -204,6 +206,9 @@ the document set for this reason.
    after enum init and class registration: it can open a document.
 10. `app.Run()`. On exit: write `packages/xsystem` and `Recent`, `WriteGlobalPrefs`,
     `GUI_Prefs_Write`.
+
+On Linux, WED's signal handler (`src/linuxinit/initializer.cpp`) ends a crash with **exit code 0**. The line
+`----- WED has shut down -----` in `WED_Log.txt` is what proves a clean exit.
 
 Asserts that fire during the package scan in step 5 use the default handler, not WED's.
 Global prefs are written **only** at a clean shutdown, so a crash loses them.
