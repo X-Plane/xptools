@@ -47,7 +47,10 @@ public:
 			void			SetBoundsSafe(int x1, int y1, int x2, int y2);
 #if TOOLKIT_QT
 							// Position and size to store. What SetBoundsSafe was given, as long as the user hasn't changed it.
-			void			GetBoundsToStore(int xy[2], int zw[2]);
+							// Returns whether that is so for the size.
+			bool			GetBoundsToStore(int xy[2], int zw[2]);
+							// After SetBoundsSafe: the position wasn't a stored one, so store the real one.
+			void			PositionWasNotStored(void)	{ mStored[0] = mPlaced[0]; mStored[1] = mPlaced[1]; }
 #endif
 
 	// From GUI_Pane
@@ -106,6 +109,9 @@ public:
 
 
 	virtual	void			GLReshaped(int inWidth, int inHeight);
+#if TOOLKIT_QT
+	virtual	void			SizeCorrected(void) { }		// by the system, after SetBoundsSafe
+#endif
 	virtual	void			GLDraw(void);
 
 	// Automation (synthetic input).  Coordinates are window GL coordinates (origin bottom left, like pane bounds).
@@ -135,7 +141,7 @@ private:
 
 		const bool		mMenuBarVisible;		// if not, only the shortcuts work
 		int				mStored[4];				// x, y, width and height as SetBoundsSafe got them
-		int				mPlaced[4] = { 0 };		// and as it set them, or the system soon after that
+		int				mPlaced[4] = { 0 };		// and as it set them, or Wayland soon after that
 		std::chrono::steady_clock::time_point	mDrawnAt;	// the first time
 #endif
 #if IBM && !TOOLKIT_QT

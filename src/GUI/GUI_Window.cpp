@@ -807,14 +807,16 @@ void			GUI_Window::SetBoundsSafe(int x1, int y1, int x2, int y2)
 }
 
 #if TOOLKIT_QT
-void			GUI_Window::GetBoundsToStore(int xy[2], int zw[2])
+bool			GUI_Window::GetBoundsToStore(int xy[2], int zw[2])
 {
 	XWin::GetWindowLoc(xy, xy + 1);
 	XWin::GetBounds(zw, zw + 1);
-	if (mPlaced[2] <= 0) return;				// never placed
+	if (mPlaced[2] <= 0) return false;			// never placed
 	auto same = [](const int * a, const int * b) { return abs(a[0] - b[0]) <= 1 && abs(a[1] - b[1]) <= 1; };	// 1 for rounding
 	if (same(xy, mPlaced))		std::copy(mStored, mStored + 2, xy);
-	if (same(zw, mPlaced + 2))	std::copy(mStored + 2, mStored + 4, zw);
+	if (!same(zw, mPlaced + 2)) return false;
+	std::copy(mStored + 2, mStored + 4, zw);
+	return true;
 }
 #endif
 
@@ -901,8 +903,10 @@ void			GUI_Window::MouseWheel(int inX, int inY, int inDelta, int inAxis)
 void			GUI_Window::GLReshaped(int inWidth, int inHeight)
 {
 #if TOOLKIT_QT
-	// The system may still correct a new window, for example on Wayland to leave room for a panel. That wasn't the user.
-	if (mPlaced[2] > 0 && (mDrawnAt == std::chrono::steady_clock::time_point() || std::chrono::steady_clock::now() - mDrawnAt < std::chrono::seconds(1)))
+	// Wayland may still make a new window smaller, to leave room for a panel. That wasn't the user.
+	const bool corrected = !HasKnownPosition() && inWidth <= mPlaced[2] && inHeight <= mPlaced[3] && (inWidth < mPlaced[2] || inHeight < mPlaced[3]) &&
+		(mDrawnAt == std::chrono::steady_clock::time_point() || std::chrono::steady_clock::now() - mDrawnAt < std::chrono::seconds(1));
+	if (corrected)
 	{
 		mPlaced[2] = inWidth;
 		mPlaced[3] = inHeight;
@@ -946,6 +950,9 @@ void			GUI_Window::GLReshaped(int inWidth, int inHeight)
 			Refresh();
 #endif
 	}
+#if TOOLKIT_QT
+	if (corrected) SizeCorrected();
+#endif
 }
 
 void			GUI_Window::GLDraw(void)
