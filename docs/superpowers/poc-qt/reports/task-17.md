@@ -255,7 +255,8 @@ After a review, on Linux, for all three platforms. The numbers are those of the 
 - The three real Linux maps: exit 0, with the same packages as before. Two small maps of ld 2.38 are read as well.
 - The reviewer's changed maps and graphs again: those that this round is about now give 1 or 2. Not changed, and still 0:
   - a quarter of the lines gone from the middle: every library member still has other rows, so the list is the same;
-  - a header-only package whose recipe doesn't say so (tried with cpp-httplib): it is missing from the list, and only shows under "In the graph, but nothing of it in the map";
+  - a header-only package whose recipe doesn't say so (tried with cpp-httplib): it is missing from the list, and only shows under "In the graph, but nothing of it in the map".
+    Since then changed for the packages that we require ourselves: exit 2. One that only a linked package requires is still missed;
   - a shared library from a Conan package: on Linux it is only listed, as the Wayland ones are on purpose.
 - Notices: none of the 86 entries is gone, and only that of `MatrixUtils.cpp` changed. 3 are new. The 81 Linux entries with a text were compared with their sources again.
 - `bundle.sh` with a stand-in for `scp`, real native and Qt programs from Linux, also inside made-up `.app` folders: Qt without the variable gives exit 1, no
@@ -283,6 +284,10 @@ to our scripts. The steps are in `Building.md`, under "Building WED with a modif
 - **Cross-check:** WED built with the unchanged lockfile, and again after `git checkout conan/qt.lock`, doesn't have the text. Those two use the prebuilt
   Qt; an unchanged Qt was not compiled from source here.
 - **Unverified:** Visual Studio 2022, and Conan's cache in its usual folder (this one had a very short path). macOS and Linux. The steps for them follow from `cmake.sh`. macOS normally downloads Qt, so there too it would be compiled for the first time.
+- **macOS, later:** steps 1 and 3 to 5 work, with a small test patch and a Conan cache of its own; `conan graph info` then says `Build` for Qt. The old
+  step 1 was wrong for a cache that already has the recipe: Conan skips the download and has no folder with the patches, and the `cp` would then have copied
+  from `/`. The Windows commands have the same first fault. **Only a real build can show:** whether Qt compiles with the Mac's Xcode and SDK, for macOS 14.4 as the
+  profile asks; whether the Xcode generator, the default of `cmake.sh`, links WED with it; whether the change shows in WED; time and disk space.
 
 ## Left out
 

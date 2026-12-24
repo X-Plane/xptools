@@ -3,7 +3,7 @@
 The checklist from the design's "Verification" section, one row per item, plus the automatic checks. MCP input enters above the
 layer being replaced, so the manual items are checked by hand, or with input that the window system delivers.
 
-A cell is **pass**, **fail** or **unverified**, followed by the commit and how it was checked. Partly checked is not a pass: write
+A cell is **pass**, **fail** or **unverified**, followed by the commit and how it was checked, or **not applicable**. Partly checked is not a pass: write
 what is missing. Each machine edits only its own columns and merges before it pushes.
 
 The mouse, popups, drags, keyboard, windows (close boxes), quit and save groups must be verified on every platform before the native
@@ -58,10 +58,10 @@ a logout in this way, probably with Shift+Cmd+Q, which is also WED's "Make Regul
 | automatic | MCP `test_phase1-3.py` | **unverified** | **unverified** | **unverified** | **unverified**, 4950c4d71: waiting: logout dialog open on the test machine |
 | parity | `test_parity.py` against the Windows and Mac baselines | **unverified** | **unverified** | **unverified** | **unverified**, 4950c4d71: waiting: logout dialog open on the test machine |
 | systems | clean systems | **unverified** | **unverified** | **unverified** | **unverified**: no clean Mac |
-| systems | desktops: KDE | **unverified** | **unverified** | **unverified** | **unverified**: not a check for macOS |
-| systems | desktops: GNOME (Linux only) | **unverified** | **unverified** | **unverified** | **unverified**: not a check for macOS |
-| systems | graphics: Mesa (Linux only) | **unverified** | **unverified** | **unverified** | **unverified**: not a check for macOS |
-| systems | graphics: NVIDIA | **unverified** | **unverified** | **unverified** | **unverified**: not a check for macOS |
+| systems | desktops: KDE | **unverified** | **unverified** | **unverified** | **not applicable** |
+| systems | desktops: GNOME (Linux only) | **unverified** | **unverified** | **unverified** | **not applicable** |
+| systems | graphics: Mesa (Linux only) | **unverified** | **unverified** | **unverified** | **not applicable** |
+| systems | graphics: NVIDIA | **unverified** | **unverified** | **unverified** | **not applicable** |
 | screenshots | start, document, library preview, 3D preview, texture editor | **unverified** | **unverified** | **unverified** | **unverified**, 4950c4d71: waiting: logout dialog open on the test machine |
 | screenshots | Gateway dialogs | **unverified** | **unverified** | **unverified** | **unverified**, 4950c4d71: waiting: logout dialog open on the test machine |
 | speed | panning a large airport, at most 20% slower than native | **unverified** | **unverified** | **unverified** | **unverified**, 4950c4d71: waiting: logout dialog open on the test machine |
