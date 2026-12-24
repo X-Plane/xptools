@@ -284,6 +284,10 @@ to our scripts. The steps are in `Building.md`, under "Building WED with a modif
 - **Cross-check:** WED built with the unchanged lockfile, and again after `git checkout conan/qt.lock`, doesn't have the text. Those two use the prebuilt
   Qt; an unchanged Qt was not compiled from source here.
 - **Unverified:** Visual Studio 2022, and Conan's cache in its usual folder (this one had a very short path). macOS and Linux. The steps for them follow from `cmake.sh`. macOS normally downloads Qt, so there too it would be compiled for the first time.
+- **macOS, later:** steps 1 and 3 to 5 work, with a small test patch and a Conan cache of its own; `conan graph info` then says `Build` for Qt. The old
+  step 1 was wrong for a cache that already has the recipe: Conan skips the download and has no folder with the patches, and the `cp` would then have copied
+  from `/`. The Windows commands have the same first fault. **Only a real build can show:** whether Qt compiles with the Mac's Xcode and SDK, for macOS 14.4 as the
+  profile asks; whether the Xcode generator, the default of `cmake.sh`, links WED with it; whether the change shows in WED; time and disk space.
 
 ## Left out
 
