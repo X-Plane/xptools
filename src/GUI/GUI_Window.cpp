@@ -30,10 +30,12 @@
 #include "GUI_Menus.h"
 #include "GUI_PixelScale.h"
 
+#if !TOOLKIT_QT
 #if IBM
 #include "GUI_Unicode.h"
 #endif
 #include "ObjCUtils.h"
+#endif
 
 #if APL && !TOOLKIT_QT
 #define __DEBUGGING__
@@ -1065,6 +1067,7 @@ bool		GUI_Window::IsVisibleNow(void) const
 	return XWin::GetVisible();
 }
 
+#if !TOOLKIT_QT
 #if APL
 
 const char	gui_Key_Map [256] = {
@@ -1127,6 +1130,7 @@ const char	gui_Key_Map [256] = {
 };
 
 #endif
+#endif // !TOOLKIT_QT
 
 
 

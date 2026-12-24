@@ -139,7 +139,17 @@ static string	ReadClipboard(void)		// "" if it is what SetClipboard wrote
 	return "";
 }
 
-// The other program in the tests with two. Ends when its input is closed.
+static vector<XDragItem>	DragItems(void)	{ return { { kSelectionMime, Bytes("12345678") }, { "text/plain", Bytes("text") } }; }
+
+// As the hierarchy does: it only takes WED's selection, offers to move it, and calls the move a copy once it has done it itself.
+static int	TakeSelection(const XDragData& d, bool dropped)
+{
+	GUI_DragData_Adapter drag(d);
+	if (!drag.NthItemHasClipType(0, GUI_RegisterPrivateClipType("WED_Selection"))) return gui_Drag_None;
+	return dropped ? gui_Drag_Copy : gui_Drag_Move;
+}
+
+// The other program in the tests with two, also used by drag_real_input.py. Ends when its input is closed.
 int		ServicesChild(const string& mode)
 {
 	ServiceWin w;
@@ -148,6 +158,7 @@ int		ServicesChild(const string& mode)
 	string result = "ready";
 	if (mode == "set")
 	{
+		(void) QTest::qWaitForWindowActive(w.Window(), 3000);	// some Wayland compositors take the clipboard only from the active program
 		if (!SetClipboard()) result = "SetData failed";
 	}
 	else if (mode == "get")
@@ -155,22 +166,23 @@ int		ServicesChild(const string& mode)
 		(void) QTest::qWaitFor([&] { return (result = ReadClipboard()).empty(); }, 3000);
 		result = result.empty() ? "same" : result;
 	}
-	else if (mode == "target")
+	else if (mode == "target" || mode == "text-target")
 	{
 		if (w.HasKnownPosition()) w.MoveTo(700, 100);
 		QTest::qWait(300);
-		w.answer = [&](const XDragData& d, int)
-		{
-			GUI_DragData_Adapter drag(d);
-			return drag.NthItemHasClipType(0, GUI_RegisterPrivateClipType("WED_Selection")) ? gui_Drag_Move : gui_Drag_None;
-		};
+		w.answer = [&](const XDragData& d, int) { return TakeSelection(d, w.log.last() == "drop"); };
+		if (mode == "text-target")
+			w.answer = [](const XDragData& d, int) { return d.Get("text/plain") == Bytes("text") ? gui_Drag_Move : gui_Drag_None; };
 	}
 	else if (mode == "source")
+	{
+		w.answer = [&](const XDragData& d, int) { return TakeSelection(d, w.log.last() == "drop"); };
 		w.on_down = [&]
 		{
 			if (w.TrackDragClick(100, 100, 0))
-				w.log << QString("result %1").arg(w.StartDrag({ { kSelectionMime, Bytes("12345678") } }, gui_Drag_Move));
+				w.log << QString("result %1").arg(w.StartDrag(DragItems(), gui_Drag_Move));
 		};
+	}
 	printf("> %s\n", result.c_str());
 	fflush(stdout);
 	if (mode == "get")
@@ -179,6 +191,17 @@ int		ServicesChild(const string& mode)
 		return 0;
 	}
 
+	QTimer watch;								// tells drag_real_input.py how far the drag is
+	QString told;
+	QObject::connect(&watch, &QTimer::timeout, [&]
+	{
+		QString now = w.log.join(" ");
+		if (now == told) return;
+		told = now;
+		printf("log %s\n", now.toUtf8().constData());
+		fflush(stdout);
+	});
+	watch.start(10);
 	std::thread([] { while (getchar() != EOF) ; QMetaObject::invokeMethod(qApp, [] { XQt_Quit(); }, Qt::QueuedConnection); }).detach();
 	XQt_Run();
 	printf("> %s\n", w.log.join(" ").toUtf8().constData());
@@ -210,6 +233,13 @@ struct Child : public QProcess {
 	}
 };
 
+// On the Mac Qt needs a real mouse event to start a drag from. Without one it gives up at once.
+#if APL
+#define TRY_DRAG(x) if (!(x)) QSKIP("NOT TESTED: test input can't start a drag on the Mac. Do it by hand, see drag_real_input.py")
+#else
+#define TRY_DRAG(x) QVERIFY(x)
+#endif
+
 class ServiceTests : public QObject {
 	Q_OBJECT
 
@@ -220,7 +250,17 @@ class ServiceTests : public QObject {
 	{
 		return QWindowSystemInterface::handleDrag(w.Window(), data, QHighDpi::toNativeLocalPosition(p, w.Window()), ops, Qt::LeftButton, Qt::NoModifier);
 	}
-	static bool	RealDragsOnly(void)	{ return QGuiApplication::platformName() != "xcb"; }
+	// Why a test can't make a drag here, or null
+	static const char *	NoTestDrags(void)
+	{
+#if IBM
+		// QWindowsDrag::drag waits in GetMessage for a WM_MOUSEMOVE, and until then no Qt timer runs: not even mWatchdog
+		return "NOT TESTED: Qt starts a drag on Windows only after a real mouse move. Do it by hand, see drag_real_input.py";
+#else
+		return QGuiApplication::platformName().startsWith("wayland") ?
+			"NOT TESTED here: Wayland starts a drag only for a real mouse button. Run drag_real_input.py" : nullptr;
+#endif
+	}
 
 private Q_SLOTS:
 
@@ -449,10 +489,12 @@ private Q_SLOTS:
 			QGuiApplication::clipboard()->clear();
 			Child child("set");
 			QCOMPARE(child.Line(), QString("ready"));
-			w.mImpl->activateWindow();
+			w.mImpl->activateWindow();					// without the focus Wayland may not show us the clipboard
+			(void) QTest::qWaitForWindowActive(w.Window(), 3000);
 			string result;
 			(void) QTest::qWaitFor([&] { return (result = ReadClipboard()).empty(); }, 5000);
-			QCOMPARE(result, string());
+			QVERIFY2(result.empty(), qPrintable(QString("%1; we are %2; formats: %3").arg(QString::fromStdString(result),
+				w.Window()->isActive() ? "active" : "not active", QGuiApplication::clipboard()->mimeData()->formats().join(" "))));
 		}
 	}
 
@@ -486,25 +528,64 @@ private Q_SLOTS:
 		SendDrag(w, nullptr, QPoint());
 		QCOMPARE(w.log.join(" "), QString("enter over leave"));
 
-		QMimeData ours;
-		ours.setData(kSelectionMime, "12345678");
-		QVERIFY(SendDrag(w, &ours, kSpot).isAccepted());
-		QVERIFY(is_selection);
-		QVERIFY(!is_text);
-		QCOMPARE(text, string("failed"));
-		SendDrag(w, nullptr, QPoint());
-
-		w.answer = [&](const XDragData& d, int)
-		{
-			GUI_DragData_Adapter drag(d);
-			char buf[8];
-			is_selection = drag.NthItemHasClipType(1, selection) || drag.NthItemHasClipType(0, gui_ClipType_Invalid) ||
-				drag.NthItemHasClipType(0, 1000) || drag.GetNthItemData(0, selection, 7, buf) || !drag.GetNthItemData(0, selection, 8, buf);
-			return 0;
-		};
-		SendDrag(w, &ours, kSpot);
+		QMimeData second;					// from another WED: its selection is not ours
+		second.setData(kSelectionMime, "12345678");
+		second.setText("x");
+		is_selection = true;
+		QVERIFY(!SendDrag(w, &second, kSpot).isAccepted());
 		QVERIFY(!is_selection);
+		QVERIFY(is_text);
 		SendDrag(w, nullptr, QPoint());
+	}
+
+	void dragDataAdapter()
+	{
+		struct Fake : XDragData {
+			bool			Has(const string& mime) const override		{ return mime == kSelectionMime; }
+			vector<char>	Get(const string&) const override			{ return Bytes("12345678"); }
+			vector<string>	Files() const override						{ return {}; }
+		} fake;
+		GUI_DragData_Adapter drag(fake);
+		GUI_ClipType selection = GUI_RegisterPrivateClipType("WED_Selection");
+		char buf[8];
+		QVERIFY(drag.NthItemHasClipType(0, selection));
+		QCOMPARE(drag.GetNthItemSize(0, selection), 8);
+		QVERIFY(drag.GetNthItemData(0, selection, 8, buf));
+		QVERIFY(!memcmp(buf, "12345678", 8));
+		QVERIFY(!drag.GetNthItemData(0, selection, 7, buf));
+		QVERIFY(!drag.NthItemHasClipType(1, selection));
+		QVERIFY(!drag.NthItemHasClipType(0, GUI_GetTextClipType()));
+		QVERIFY(!drag.NthItemHasClipType(0, gui_ClipType_Invalid));
+		QVERIFY(!drag.NthItemHasClipType(0, 1000));
+	}
+
+	void dropActions_data()
+	{
+		const Qt::DropActions move = Qt::MoveAction, copy = Qt::CopyAction;
+		QTest::addColumn<Qt::DropActions>("allowed");
+		QTest::addColumn<int>("answer");
+		QTest::addColumn<Qt::DropAction>("result");
+		QTest::newRow("move, done by the receiver") << move << (int) gui_Drag_Copy << Qt::TargetMoveAction;		// GUI_Pane.h, drop result
+		QTest::newRow("move, the sender deletes") << move << (int) gui_Drag_Move << Qt::MoveAction;
+		QTest::newRow("both, copied") << (move | copy) << (int) gui_Drag_Copy << Qt::CopyAction;
+		QTest::newRow("sender only copies") << copy << (int) gui_Drag_Move << Qt::CopyAction;
+		QTest::newRow("refused") << move << (int) gui_Drag_None << Qt::IgnoreAction;
+	}
+	void dropActions()
+	{
+		QFETCH(Qt::DropActions, allowed);
+		QFETCH(int, answer);
+		QFETCH(Qt::DropAction, result);
+		ServiceWin w;
+		QVERIFY(w.Open());
+		w.answer = [&](const XDragData&, int) { return answer; };
+		QMimeData data;
+		data.setText("x");
+		SendDrag(w, &data, kSpot, allowed);
+		QPlatformDropQtResponse d = QWindowSystemInterface::handleDrop(w.Window(), &data, QHighDpi::toNativeLocalPosition(kSpot, w.Window()), allowed,
+																	   Qt::NoButton, Qt::NoModifier);
+		QCOMPARE(d.isAccepted(), answer != gui_Drag_None);
+		QCOMPARE(d.acceptedAction(), result);
 	}
 
 	void refusedPlaceDoesNotEndTheDrag()		// in over a toolbar, say, and then to the hierarchy
@@ -615,7 +696,7 @@ private Q_SLOTS:
 			{
 				if (!w.log.contains("result")) { ran = true; inside(); }
 			});
-			result = w.StartDrag({ { kSelectionMime, Bytes("12345678") } }, gui_Drag_Move);
+			result = w.StartDrag(DragItems(), gui_Drag_Move);
 			w.log << "result";
 		};
 		w.Press();
@@ -624,11 +705,11 @@ private Q_SLOTS:
 
 	void dragCancelledByEscape()
 	{
-		if (RealDragsOnly()) QSKIP("this system wants a real mouse button for a drag");
+		if (const char * why = NoTestDrags()) QSKIP(why);
 		ServiceWin w;
 		QVERIFY(w.Open());
 		int result = -1;
-		QVERIFY(Drag(w, [&] { w.Move(QPoint(150, 100)); QTest::keyClick(w.Window(), Qt::Key_Escape); }, result));
+		TRY_DRAG(Drag(w, [&] { w.Move(QPoint(150, 100)); QTest::keyClick(w.Window(), Qt::Key_Escape); }, result));
 		QCOMPARE(result, (int) gui_Drag_None);
 		w.Release();							// the real one, much later
 		QTest::qWait(100);
@@ -639,14 +720,25 @@ private Q_SLOTS:
 		QVERIFY(!XWin::IsBusy());
 	}
 
+	void dragDroppedInSameWindow_data()
+	{
+		QTest::addColumn<int>("answer");
+		QTest::newRow("receiver did the whole move") << (int) gui_Drag_Copy;		// the hierarchy
+		QTest::newRow("sender deletes") << (int) gui_Drag_Move;
+	}
 	void dragDroppedInSameWindow()
 	{
-		if (RealDragsOnly()) QSKIP("this system wants a real mouse button for a drag");
+		QFETCH(int, answer);
+		if (const char * why = NoTestDrags()) QSKIP(why);
 		ServiceWin w;
 		QVERIFY(w.Open());
-		w.answer = [](const XDragData& d, int) { return d.Get(kSelectionMime) == Bytes("12345678") ? gui_Drag_Move : gui_Drag_None; };
+		w.answer = [&](const XDragData& d, int)
+		{
+			if (d.Get(kSelectionMime) != Bytes("12345678")) return 0;
+			return w.log.last() == "drop" ? answer : (int) gui_Drag_Move;
+		};
 		int result = -1;
-		QVERIFY(Drag(w, [&] { w.Move(QPoint(150, 100)); w.Move(QPoint(200, 150)); QTest::qWait(50); w.Release(QPoint(200, 150)); }, result));
+		TRY_DRAG(Drag(w, [&] { w.Move(QPoint(150, 100)); w.Move(QPoint(200, 150)); QTest::qWait(50); w.Release(QPoint(200, 150)); }, result));
 		QCOMPARE(result, (int) gui_Drag_Move);
 		QTest::qWait(100);
 		QCOMPARE(w.log.join(" "), QString("down enter over drop result down end up"));
@@ -654,55 +746,68 @@ private Q_SLOTS:
 
 	void keysReleasedDuringDrag()				// Qt keeps them to itself
 	{
-		if (RealDragsOnly()) QSKIP("this system wants a real mouse button for a drag");
+		if (const char * why = NoTestDrags()) QSKIP(why);
 		ServiceWin w;
 		QVERIFY(w.Open());
 		QTest::keyPress(w.Window(), Qt::Key_Left);
 		QVERIFY(XWin::IsKeyDown(GUI_VK_LEFT));
 		int result = -1;
-		QVERIFY(Drag(w, [&] { QTest::keyRelease(w.Window(), Qt::Key_Left); QTest::keyClick(w.Window(), Qt::Key_Escape); }, result));
+		TRY_DRAG(Drag(w, [&] { QTest::keyRelease(w.Window(), Qt::Key_Left); QTest::keyClick(w.Window(), Qt::Key_Escape); }, result));
 		QVERIFY(!XWin::IsKeyDown(GUI_VK_LEFT));
 		w.Release();
 	}
 
 	void deletedDuringOwnDrag()
 	{
-		if (RealDragsOnly()) QSKIP("this system wants a real mouse button for a drag");
+		if (const char * why = NoTestDrags()) QSKIP(why);
 		ServiceWin * w = new ServiceWin;
 		QVERIFY(w->Open());
 		int result = -1;
-		bool ran = false;
+		bool ran = false, finished = false;
 		w->on_down = [&]
 		{
 			ServiceWin other;
-			Later(100, [&] { ran = true; delete w; w = nullptr; QTest::keyClick(other.Window(), Qt::Key_Escape); });
+			Later(100, [&] { if (finished) return; ran = true; delete w; w = nullptr; QTest::keyClick(other.Window(), Qt::Key_Escape); });
 			result = w->StartDrag({ { kSelectionMime, Bytes("1") } }, gui_Drag_Move);
+			finished = true;
 		};
 		QWindow * win = w->Window();
 		QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, kSpot);
-		QVERIFY(ran);
+		if (!ran) delete w;
+		TRY_DRAG(ran);
 		QVERIFY(!w);
 		QCOMPARE(result, (int) gui_Drag_None);
 	}
 
+	void dragToOtherProgram_data()
+	{
+		QTest::addColumn<QString>("target");
+		QTest::addColumn<QString>("log");
+		QTest::addColumn<int>("expected");
+		QTest::newRow("the selection isn't there for another WED") << "target" << "enter over leave" << (int) gui_Drag_None;
+		QTest::newRow("text is") << "text-target" << "enter over drop" << (int) gui_Drag_Move;
+	}
 	void dragToOtherProgram()
 	{
-		if (RealDragsOnly()) QSKIP("this system wants a real mouse button for a drag");
-		Child child("target");
+		QFETCH(QString, target);
+		QFETCH(QString, log);
+		QFETCH(int, expected);
+		if (const char * why = NoTestDrags()) QSKIP(why);
+		Child child(qPrintable(target));
 		QCOMPARE(child.Line(), QString("ready"));
 		ServiceWin w;
 		QVERIFY(w.Open());
 		w.MoveTo(100, 100);
 		QTest::qWait(300);
 		int result = -1;
-		QVERIFY(Drag(w, [&] {
+		TRY_DRAG(Drag(w, [&] {
 			for (int x = 150; x <= 750; x += 50) { w.Move(QPoint(x, 120)); QTest::qWait(20); }
 			QTest::qWait(200);						// for the answer of the other program
 			w.Release(QPoint(750, 120));
 		}, result));
 		QTest::qWait(200);
-		QCOMPARE(child.End(), QString("enter over drop"));
-		QCOMPARE(result, (int) gui_Drag_Move);
+		QCOMPARE(child.End(), log);
+		QCOMPARE(result, expected);
 		QCOMPARE(w.log.count("up"), 1);
 	}
 };

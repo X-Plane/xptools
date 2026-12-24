@@ -38,6 +38,14 @@ protected:
 				~StDrawing()					{ XWinQtBusy::drawing = outer; }
 			} drawing(this);
 			static_cast<XWinGL *>(im->owner)->GLDraw();
+
+			// Clearing and blending can lower alpha, and Wayland compositors may then show what is behind the window.
+			glPushAttrib(GL_COLOR_BUFFER_BIT | GL_SCISSOR_BIT);
+			glDisable(GL_SCISSOR_TEST);
+			glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+			glClearColor(0, 0, 0, 1);
+			glClear(GL_COLOR_BUFFER_BIT);
+			glPopAttrib();
 			return;
 		}
 		QColor c = palette().color(QPalette::Window);

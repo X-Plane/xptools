@@ -4,6 +4,7 @@
 
 #include <QApplication>
 #include <QFileOpenEvent>
+#include <QMimeData>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
@@ -277,4 +278,17 @@ bool	XQt_CheckGL(string& outError)
 	}
 	outError.clear();
 	return true;
+}
+
+// Not hasText(): that is also true for files and links.
+bool	XQt_HasMime(const QMimeData * data, const string& mime)
+{
+	return data && !mime.empty() && data->hasFormat(QString::fromStdString(mime));
+}
+
+string	XQt_GetMime(const QMimeData * data, const string& mime)
+{
+	if (!XQt_HasMime(data, mime)) return string();
+	if (mime == "text/plain") return data->text().toStdString();		// whatever encoding the other program uses
+	return data->data(QString::fromStdString(mime)).toStdString();
 }
