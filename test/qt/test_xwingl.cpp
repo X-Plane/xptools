@@ -497,6 +497,7 @@ private Q_SLOTS:
 
 	void throwInDraw()					// WED's assert handler throws, and some callers catch
 	{
+		if (APL) QSKIP("macOS lets no exception out of a draw callback: a throw or a failed assert in GLDraw ends native WED too");
 		GLWin * w = new GLWin;
 		QVERIFY(w->Open());
 		QPointer<XWinQtImpl> host(w->mImpl);
