@@ -5,11 +5,13 @@
 #include "XQtMenus.qt.h"
 #include "XWin.qt.h"
 #include "GUI_Menus.h"
+#include "PlatformUtils.h"
 #include <QtTest>
 #include <QAction>
 #include <QMainWindow>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMessageBox>
 #if APL
 #include <objc/message.h>
 #endif
@@ -1124,6 +1126,33 @@ private slots:
 		QVERIFY(((bool (*)(id, SEL)) objc_msgSend)(quit, sel_registerName("isEnabled")));
 	}
 #endif
+
+	void noCommandsWhileAlertIsOpen()		// on the Mac the menus still work then
+	{
+		Models m;
+		MenuWin w;
+		w.SetMenuBarModel(m.Bar(), true);
+		QVERIFY(w.Open());
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+		bool ran = false;
+		QTimer * t = new QTimer(mTimers);
+		connect(t, &QTimer::timeout, t, [&]
+		{
+			QMessageBox * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if (!box) return;
+			t->stop();
+			w.mImpl->menuBar()->actions()[0]->menu()->actions()[0]->trigger();
+			ran = true;
+			box->accept();
+		});
+		t->start(5);
+		DoUserAlert("alert");
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
+		QVERIFY(ran);
+		QCOMPARE(w.TakeLog(), QString(""));
+		w.mImpl->menuBar()->actions()[0]->menu()->actions()[0]->trigger();
+		QCOMPARE(w.TakeLog(), Pick(cmd_New));
+	}
 
 	// Popup menus
 
