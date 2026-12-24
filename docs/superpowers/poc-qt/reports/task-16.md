@@ -131,7 +131,10 @@ events, not fingers. Results that depend on timing were repeated 3 times. The ta
 **Small differences from native, no fail:**
 
 - A drag that another program takes returns 0 (`decisions.md`, 12).
-- The first click on a window in the background already acts (`decisions.md`, 9). Seen on the map behind Preferences.
+- The first click on a window in the background already acts (`decisions.md`, 9). Seen on the map behind Preferences: native kept the selection, Qt cleared it.
+- Popups: the arrow keys start at the top of the list, native starts at the current item. In a cell near the bottom of the screen Qt moves the whole list up, so
+  the current item is not under the pointer; native scrolls the list instead. Inferred: Qt fits the menu on the screen and isn't told the active item.
+- Resize cursors on the splitters are plain double arrows; native's have a bar in the middle.
 - Accents typed in a cell arrive; native loses them. Home and End work in a cell.
 - After a drop in the hierarchy native WED thinks that the button is still down until the next click. Qt doesn't.
 - Drawing is at the full resolution of the screen; native draws at half.
@@ -144,13 +147,16 @@ events, not fingers. Results that depend on timing were repeated 3 times. The ta
 - **Ad hoc signature with the hardened runtime:** WED, ObjView and XGrinder start; WED opens a package; all quit with 0. No Developer ID signature.
 - **Icons:** macOS gives the running programs the right icon, for WED the same as native. The Dock itself was not looked at.
 - **Finder drops:** ObjView passes with and without Cmd. The drags on XGrinder never arrived, but neither did the control on ObjView in the same setup, so
-  this says nothing about XGrinder. The same for native.
-- **Not tested here:** Globe+E, Ctrl+Cmd+Space and Ctrl+arrow (system keys), orbit and zoom with the mouse in the 3D preview, handles in the texture
+  this says nothing about XGrinder. Native ObjView did not open the file in the one drag that got through. That was not repeated, so it is no result either.
+- **Not tested here:** Globe+E, Ctrl+Cmd+Space and Ctrl+arrow (system keys), orbit and zoom with the mouse in the 3D preview, a sideways wheel over a table, handles in the texture
   editor, other font sizes, pinch.
 
 **Safety:** the system log has no logout request since the start of the round. The preferences are the same byte for byte, and the clipboard was put back.
 The input tool stopped one round, when another Finder window came forward and lay on the path of a drag; it released the button at the start point, and no
 file moved.
+
+The input tool's last changes (it clears flags that an arrow key leaves behind) have no unit test of their own; the other guard tests pass. About 20 presses of
+the Finder test landed on the safety window behind the test windows, not on anything of the user's.
 
 **Left for part B:** closing and quitting, "Save changes?", window position and size, the modal dialogs with their clipboard, file panels, two documents,
 and the keys Cmd+Q, W, N, O, B and Shift+Cmd+V.
