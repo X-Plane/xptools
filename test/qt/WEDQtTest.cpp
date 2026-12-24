@@ -959,7 +959,9 @@ class RunningWEDTests : public QObject {
 				Later(t += 30, [=] { QTest::mouseMove(win, from + (to - from) * n / 4); });
 		if (escape) Later(t += 60, [=] { QTest::keyClick(win, Qt::Key_Escape); });
 		Later(t += 60, [=] { QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, to); });
-		Later(t += 60, [] { if (QWidget * p = QApplication::activePopupWidget()) QTest::keyClick(p, Qt::Key_Escape); });
+		QTimer closer;									// repeats, as a slow machine may open the popup late
+		connect(&closer, &QTimer::timeout, [] { if (QWidget * p = QApplication::activePopupWidget()) QTest::keyClick(p, Qt::Key_Escape); });
+		Later(t += 60, [&closer] { closer.start(50); });
 		QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, from);
 		QTest::qWait(t + 50);
 		QVERIFY(!gApplication->IsDeferring());
@@ -1174,23 +1176,32 @@ private Q_SLOTS:
 			QPointer<QWindow> win = doc.Window();
 			bool popup = false, open = false;
 			KeepPopup keep;
-			Later(100, [=] { QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, cell); });
-			Later(300, [&, win, way]
+			QTimer steps;								// counts only while the popup is open, however late that is
+			int step = 0;
+			connect(&steps, &QTimer::timeout, [&, win, way]
 			{
-				popup = QApplication::activePopupWidget() != nullptr;
-				if (way == 0) QWindowSystemInterface::handleCloseEvent<QWindowSystemInterface::SynchronousDelivery>(win);
+				QWidget * p = QApplication::activePopupWidget();
+				if (!p && step == 0 && win) QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, cell);		// this opens it
+				if (!p) return;
+				++step;
+				if (step == 4)
+				{
+					popup = true;
+					if (way == 0) QWindowSystemInterface::handleCloseEvent<QWindowSystemInterface::SynchronousDelivery>(win);
 #if IBM
-				else PostMessageW((HWND) win->winId(), WM_SYSCOMMAND, SC_CLOSE, 0);
+					else PostMessageW((HWND) win->winId(), WM_SYSCOMMAND, SC_CLOSE, 0);
 #endif
+				}
+				if (step == 8)
+				{
+					open = doc.IsOpen();
+					keep.Stop();
+				}
+				if (step >= 8) QTest::keyClick(p, Qt::Key_Escape);
 			});
-			Later(500, [&]
-			{
-				open = doc.IsOpen();
-				keep.Stop();
-				if (QWidget * p = QApplication::activePopupWidget()) QTest::keyClick(p, Qt::Key_Escape);
-			});
+			steps.start(50);
 			QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, cell);
-			QTest::qWait(600);
+			QTRY_VERIFY(step >= 8);
 			QVERIFY(popup);
 			QVERIFY(open);								// not while the popup's caller waits for it
 			QTRY_VERIFY(!doc.IsOpen());
