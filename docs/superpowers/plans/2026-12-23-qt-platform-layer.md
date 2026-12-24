@@ -586,13 +586,16 @@ void closingLastWindowQuitsTool(); // Closed() true: window hidden, XQt_Run retu
 **Files:**
 - Create: `docs/superpowers/poc-qt/verification.md`: one table row per checklist item, with columns for Linux Wayland, Linux X11, Windows and macOS. Each cell is pass, fail or **unverified**, with evidence.
 
-- [ ] **Step 1: Compare with the reference.** Run `test_parity.py` on the Qt build, then `compare_parity.py` against `baseline/win` and `baseline/mac`. Expected: exit 0, or only differences that also exist between those two.
+- [x] **Step 1: Compare with the reference.** Run `test_parity.py` on the Qt build, then `compare_parity.py` against `baseline/win` and `baseline/mac`. Expected: exit 0, or only differences that also exist between those two.
 - [ ] **Step 2: Work through the spec's manual checklist** on Wayland and X11, in a `DEV=1` build with no asserts. Read `QGuiApplication::platformName()` from the log each time.
-- [ ] **Step 3: Test the environments you can reach**: GNOME and KDE, NVIDIA and Mesa, scale 1 and 1.5. Mark the others unverified.
+  - Status 2026-12-24: done but for logout, two screens and a real Escape during a drag on X11. No asserts.
+- [x] **Step 3: Test the environments you can reach**: GNOME and KDE, NVIDIA and Mesa, scale 1 and 1.5. Mark the others unverified.
 - [ ] **Step 4: Check a clean system.** Start the CI build in fresh Ubuntu 22.04 and Fedora containers. Write down every system package it needs, add the list to `Building.md` and the README, and confirm a missing one gives a readable error.
   - Status 2026-12-24: done with a local build; **the CI build itself has not been started yet**. See `reports/task-14-clean-systems.md`.
 - [ ] **Step 5: Compare screenshots** of the start window, document window, library preview, 3D preview, texture editor and Gateway dialogs with the native build. Explain every visible difference.
+  - Status 2026-12-24: done, except what the Gateway dialogs show after a download (no network).
 - [ ] **Step 6: Repeat the panning measurement** from Task 2. Same limit. Fix failures, each with a test first. Commit.
+  - Status 2026-12-24: panning done, at most 2% slower. Failures found were fixed with a test first, except lost wheel notches under Xwayland, which are Qt's. See `reports/task-14.md`.
 
 ### Task 15: Windows
 

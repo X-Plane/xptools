@@ -217,6 +217,8 @@ public:
 	virtual void			MenuPicked(int cmd) { }			// only right after MenuQuery allowed it
 	// An arrow key that is the shortcut of a refused command: does KeyPressed get it? Any other refused shortcut is dropped.
 	virtual bool			WantsRefusedArrows(void) { return false; }
+	// False if keys only move things here. Input methods then leave them alone; Plasma's takes a held key to offer accents.
+	virtual bool			HasTextInput(void) { return true; }
 
 	// Asked when the mouse rests. Return 1 to show msg until the mouse leaves bounds (left, top, right, bottom).
 	virtual int				CalcHelpTip(int x, int y, int bounds[4], string& msg) { return 0; }

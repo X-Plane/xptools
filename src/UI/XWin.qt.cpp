@@ -236,6 +236,7 @@ void	XWinQtImpl::Begin(void)
 	XWinQtKeep keep(this);
 	if (ready || showing || !owner) return;
 	ready = true;
+	content->setAttribute(Qt::WA_InputMethodEnabled, owner->HasTextInput());		// not before: owner was under construction
 	content->update();
 	SendSize();
 	SendActive();
@@ -716,8 +717,8 @@ void	XWinQtImpl::FileDrag(QEvent * e)
 
 class XWinQtDragData : public XDragData {
 public:
-	XWinQtDragData(const QDropEvent * e) : data(e->mimeData()), ours(e->source()) { }
-	// Another WED's selection isn't ours: we would move our own objects
+	XWinQtDragData(const QDropEvent * e, QWidget * content) : data(e->mimeData()), ours(e->source() == content) { }
+	// The selection of another document or another WED isn't ours: we would move our own objects
 	bool			Has(const string& mime) const override
 	{
 		return (ours || mime.compare(0, strlen(XQT_PRIVATE_MIME), XQT_PRIVATE_MIME) != 0) && XQt_HasMime(data, mime);
@@ -730,7 +731,7 @@ public:
 	vector<string>	Files() const override { return LocalFiles(data); }
 private:
 	const QMimeData *	data;
-	bool				ours;			// from a window of this program
+	bool				ours;			// from this window
 };
 
 void	XWinQtImpl::DataDrag(QEvent * e)
@@ -747,7 +748,7 @@ void	XWinQtImpl::DataDrag(QEvent * e)
 	}
 
 	QDropEvent * d = static_cast<QDropEvent *>(e);
-	XWinQtDragData data(d);
+	XWinQtDragData data(d, content);
 	QPoint where = PixelAt(d->position());
 	int x = mouse[0] = where.x();
 	int y = mouse[1] = where.y();

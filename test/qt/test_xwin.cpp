@@ -202,6 +202,7 @@ private Q_SLOTS:
 		} w;
 		QCOMPARE(w.in_ctor, List({ "resized 500 350" }));
 		QVERIFY(w.Open());
+		QTest::qWait(300);						// on Wayland, the message that we are active now also sets the size of before
 		w.Resize(450, 320);
 		COMPARE_LOG(w.sys.filter("resized"), { "resized 450 320" });
 		int x = 0, y = 0;
@@ -1295,6 +1296,23 @@ private Q_SLOTS:
 		COMPARE_LOG(w.log, { "key \xC3\xA9", "key \xE6\xBC\xA2" });
 	}
 
+	// Plasma's input method takes a held key from windows that have one
+	void noInputMethodWithoutText()
+	{
+		class KeysWin : public TestWin {
+			bool	HasTextInput(void) override		{ return false; }
+		} w;
+		QVERIFY(w.Open());
+		QTRY_COMPARE(QGuiApplication::focusObject(), w.mImpl->content);
+		QInputMethodQueryEvent query(Qt::ImEnabled);
+		QCoreApplication::sendEvent(w.mImpl->content, &query);
+		QVERIFY(!query.value(Qt::ImEnabled).toBool());
+		QTest::keyPress(w.Window(), '.');
+		QVERIFY(XWin::IsKeyDown(GUI_VK_PERIOD));
+		QTest::keyRelease(w.Window(), '.');
+		COMPARE_LOG(w.log, { "key ." });
+	}
+
 	//-------------------------------------------------------------------------------------------------- the rest
 
 	void modalReturnsAtOnce()
@@ -1461,6 +1479,7 @@ private Q_SLOTS:
 	{
 		TestWin w;
 		QVERIFY(w.Open());
+		(void) QTest::qWaitForWindowActive(w.Window());		// can come late on Wayland, and Qt hides a tip then
 		QHelpEvent e(QEvent::ToolTip, kSpot, w.mImpl->mapToGlobal(kSpot));
 		QCoreApplication::sendEvent(w.mImpl->content, &e);
 		QVERIFY(!QToolTip::isVisible());

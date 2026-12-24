@@ -162,7 +162,12 @@ int		ServicesChild(const string& mode)
 		// entering counts as one, so be under it, wherever it is. Then hide: we may not take the focus from another program, so the
 		// test gets it back that way.
 		const bool wayland = QGuiApplication::platformName().startsWith("wayland");
-		if (wayland) { w.mImpl->hide(); w.mImpl->showFullScreen(); }	// KWin looks for the window under the pointer when one is shown, not when it grows
+		if (wayland)
+		{
+			w.mImpl->hide();			// KWin looks for the window under the pointer when one is shown, not when it grows
+			(void) QTest::qWaitFor([&] { return !w.Window()->isActive() && !w.mImpl->underMouse(); }, 3000);	// Qt still has the old state
+			w.mImpl->showFullScreen();
+		}
 		(void) QTest::qWaitFor([&] { return w.Window()->isActive() && (!wayland || w.mImpl->underMouse()); }, 5000);
 		if (!SetClipboard()) result = "SetData failed";
 		if (wayland)
@@ -754,6 +759,29 @@ private Q_SLOTS:
 		QCOMPARE(result, (int) gui_Drag_Move);
 		QTest::qWait(100);
 		QCOMPARE(w.log.join(" "), QString("down enter over drop result down end up"));
+	}
+
+	void dragToOtherWindowOfOurs()				// another document: it would move its own selected objects
+	{
+		if (const char * why = NoTestDrags()) QSKIP(why);
+		ServiceWin w;
+		QVERIFY(w.Open());
+		w.MoveTo(100, 100);
+		ServiceWin other;
+		QVERIFY(other.Open());
+		other.MoveTo(700, 100);
+		QTest::qWait(300);
+		bool seen = false;
+		other.answer = [&](const XDragData& d, int) { seen |= d.Has(kSelectionMime); return 0; };
+		int result = -1;
+		TRY_DRAG(Drag(w, [&] {
+			for (int x = 150; x <= 750; x += 50) { w.Move(QPoint(x, 120)); QTest::qWait(20); }
+			w.Release(QPoint(750, 120));
+		}, result));
+		QTest::qWait(100);
+		QVERIFY(other.log.contains("enter"));
+		QVERIFY(!seen);
+		QCOMPARE(result, (int) gui_Drag_None);
 	}
 
 	void keysReleasedDuringDrag()				// Qt keeps them to itself

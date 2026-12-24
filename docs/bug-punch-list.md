@@ -676,6 +676,14 @@ With Qt they stay, because only what the user has changed is stored; but they st
 window was resized (5 of 5). Fix: return `b1[3]`.
 Priority not set; filed low.
 
+### The visible map area and the 3D camera change a little at each open and save (native, shared code)
+`WED_MapPane::ToPrefs` writes the visible bounds (`src/WEDMap/WED_MapPane.cpp:616`), and `FromPrefs` (`:545`) gives them to
+`ZoomShowArea`, which doesn't give back exactly the same area. Observed on Linux, native and Qt alike, 2026-12-24, over 4 cycles of
+open, save and close with nothing touched: `map/east` went from 7.215559 to 7.215555. The place of the 3D preview's camera
+(`WED_MapPreviewPane::FromPrefs` / `ToPrefs`) was seen to change in the same way. No scenery is changed, but each save makes a
+different file, which is a nuisance in version control. The cause inside `ZoomShowArea` is not confirmed.
+Priority not set; filed low.
+
 ### A property that should be hidden shows garbage in the property pane (native, shared code)
 Import an orthophoto and type a `.pol` as its Resource: the Decal row stays, with a number and "..." in it, until the selection
 changes. Observed 2026-12-24 on Windows, native ("386 ...") and Qt ("486 ...", or blanks and "..."). The property is empty, the cell can't

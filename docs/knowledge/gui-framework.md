@@ -459,6 +459,11 @@ The Qt version covers the whole platform layer: this section and the next five, 
   `XWinQtGL` draws a second one after each show; `test/qt/title_bar.py` checks it. GNOME 42 (Ubuntu 22.04) also cuts the window to
   that first frame, so a document window that opens maximised is too small there. That is not solved.
 - On the Mac an exception in `GLDraw` ends the program, as natively: it can't pass through Qt or AppKit.
+- **On Wayland a held key may arrive as press and release at once** if the window accepts text input (`WA_InputMethodEnabled`, set by
+  default): Plasma 6.8 then offers accents. `IsKeyPressedNow` is false right away, which broke "period" in the 3D preview. A window that uses held
+  keys and has no text returns false from `XWin::HasTextInput`; it then has no input method.
+- **Two clicks that arrive at the same moment don't open a table cell**, natively neither. A test that sends them without a pause, or a
+  compositor that stalls, looks like a lost double-click.
 
 ### Qt timers, clipboard and drags (`GUI_Timer.qt.cpp`, `GUI_Clipboard.qt.cpp`, `XWin.qt.cpp`, only with `WED_TOOLKIT=qt`)
 
@@ -467,8 +472,9 @@ The Qt version covers the whole platform layer: this section and the next five, 
   tries every 0.05 s.
 - Private clip types are `application/x-wed-` plus the name in lower case. The adapter has one item, as on Windows. Unlike
   native Linux, it knows a WED selection from other drags.
-- **In a drag these types are hidden unless it began in this program** (`QDropEvent::source()`). The hierarchy moves *its own* selection
-  when it sees `WED_Selection`, so a drag from a second WED moved the wrong objects. The clipboard doesn't hide them.
+- **In a drag these types are hidden unless it began in this window** (`QDropEvent::source()`). The hierarchy moves *its own* selection
+  when it sees `WED_Selection`, so a drag from a second WED or from another document moved the wrong objects. The clipboard doesn't
+  hide them.
 - **A drop may answer `gui_Drag_Copy` when only a move is allowed**: the hierarchy does, meaning "moved, nothing left to delete"
   (`GUI_Pane.h`). `DataDrag` makes that `Qt::TargetMoveAction`. For enter and move only allowed answers count.
 - **A refused `DragEnter` gets no moves and no drop from Qt**, and WED refuses per pane. So `DataDrag` always accepts the enter,
@@ -488,7 +494,8 @@ The Qt version covers the whole platform layer: this section and the next five, 
   `zwlr_data_control`, not `ext_data_control`, and uses it only if `QT_WAYLAND_USE_DATA_CONTROL=1`.
 - **KWin 6.8 refuses a copy whose serial is older than that of the last copy**, and tells only the program that copied (`cancelled`). Qt
   sends the serial of the last key, click or pointer enter, or 0 if there was none. A user who copies always has a new one. A test program
-  has one only if its window opens under the pointer, which depends on the screen size. KWin 5.24 ignores the serial, but wants the focus.
+  has one only if its window opens under the pointer, which depends on the screen size. KWin 5.24 ignores the serial, but silently drops
+  a copy from a program without the focus. After hiding a window, Qt says for some ms that it is still active.
 
 ### Qt keyboard (`XQtKeys.qt.h`, only with `WED_TOOLKIT=qt`)
 
