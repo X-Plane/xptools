@@ -202,6 +202,7 @@ private Q_SLOTS:
 		} w;
 		QCOMPARE(w.in_ctor, List({ "resized 500 350" }));
 		QVERIFY(w.Open());
+		QTest::qWait(300);						// on Wayland, the message that we are active now also sets the size of before
 		w.Resize(450, 320);
 		COMPARE_LOG(w.sys.filter("resized"), { "resized 450 320" });
 		int x = 0, y = 0;
