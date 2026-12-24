@@ -230,6 +230,25 @@ which changed the double-click and the alerts after it. Table now: 31 pass, 0 fa
 
 No logout request since the start, no crash report from WED, no key left held.
 
+## Round 4: the build without the native code, d6d6eb5c1
+
+2026-12-24, Release, built from fresh checkouts with Xcode and with Ninja. Each check once, on the Xcode build unless noted.
+
+| Check | Result |
+|---|---|
+| `XWinQtTest` at 1, 1.5 and 2 | 499 passed, 0 failed, 12 skipped, each |
+| `WEDQtTest` at 1 and 2 | 50 passed, 0 failed, 7 skipped, each |
+| `test_phase1.py` to `test_phase3.py` | 15, 12 and 10 passed, 0 failed |
+| `test_parity.py` against `baseline/mac` | 0 differences |
+| Cmd+S; another edit; Cmd+Q with Cancel, then with Save (real keys) | the file has the edits, Cancel keeps document and undo, exit code 0; opens again |
+| WED menu: About, Preferences, Quit | open the same boxes as at 0aa1e3516; exit code 0 |
+| ObjView: an OBJ opened through the system (`open -a`), Quit from its menu | drawn, exit code 0 |
+| XGrinder: a PNG opened the same way, Quit from its menu | runs DDSTool from `tools/`, which crashed on this 8x8 image, see below; exit code 0 |
+| Ninja build: WED, ObjView and XGrinder started once, Quit from the menu | exit code 0 each |
+
+**Found:** DDSTool overflows a buffer if a side of the image is 8 pixels or less, and an existing .dds is lost. Not from the port: a native build does the same. In the punch list.
+XGrinder converting a larger image was not tried; DDSTool alone converts 16x16 to 256x256.
+
 ## Plan for the full round
 
 Step 1 was done at 87f7e651f; repeat it on the commit of the round. The rest is not started and needs Stefan's word that real mouse and keyboard input is allowed. Rows are named as in `verification.md`. Durations are guesses for an

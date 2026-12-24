@@ -523,6 +523,18 @@ See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#layers-caps-and-draw-order
 starts on `pack_Library`.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md).
 
+### Writing a compressed DDS overflows its buffer if a side is 8 pixels or less
+`WriteBitmapToDDS_MT` (`src/Utils/BitmapUtils.cpp:1837`) allocates 1.5 times the size of the top level, but every smaller
+mip level needs at least one whole 4x4 block. 8x8 as DXT1 needs 56 bytes and gets 48. The mip loop (`:1869`) writes past the
+end. DDSTool then crashes always or sometimes (signal 11, in XGrinder "error code 11"), for example with 4x4, 8x8, 16x8,
+4x1024 and 1024x4, with DXT1, 3 and 5; from 16 pixels per side it is fine. The output file is emptied first (`:1823`), so an existing
+.dds is lost; the source image isn't touched. Reproduced on macOS 2026-12-24, also with builds from before the Qt port; since
+aad8d7aa4 (2022). WED's orthophoto export calls the same function with sides from 4 to 2048 (`WED_OrthoExport.cpp:373`), so
+a very small or narrow orthophoto tile could end WED (from source, not tried). Fix: add up
+`squish::GetStorageRequirements` over all levels, and write to a temporary file.
+Priority not set; filed low.
+See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md#dds-writing-writebitmaptodds_mt).
+
 ### XGrinder: long converter output overflows the message buffer
 `XGrinder_ShowMessage` (`src/UI/XGrinderApp.cpp:144`, `vsprintf` at `:149`) writes into `gCurMessage`, 1024 bytes
 (`:42`), without a limit. `spool_job` (`src/XPTools/XGrinderShell.cpp:348`) passes it all the output of a converter that
