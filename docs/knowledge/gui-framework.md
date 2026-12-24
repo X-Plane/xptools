@@ -451,6 +451,7 @@ keyboard mapping.
 - `UpdateNow` draws nothing while Qt takes the window for hidden, also on Wayland while the compositor is slow. The frame
   comes later.
 - `SetPixelScaleForTest` gives the window a real framebuffer of that scale.
+- On the Mac an exception in `GLDraw` ends the program, as natively: it can't pass through Qt or AppKit.
 
 ### Qt timers, clipboard and drags (`GUI_Timer.qt.cpp`, `GUI_Clipboard.qt.cpp`, `XWin.qt.cpp`, only with `WED_TOOLKIT=qt`)
 

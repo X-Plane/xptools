@@ -193,6 +193,8 @@
   Linux `GUI_Application::event_dispatch_cb` (logs and rethrows). Elsewhere an assert means
   `std::terminate`. **Asserts are crash-with-dialog, not recoverable errors.** Don't use them to
   validate user data.
+- On the Mac no exception gets out of `GLDraw`, so an assert in there always ends WED, native or Qt. Native
+  WED can't even show the dialog, as AppKit refuses alerts while it draws: the message is only in the log.
 - `WED_AssertInit()` runs late in `WED_AppMain` (after prefs, start window, package manager and
   `gFileCache.init()`). An `AssertPrintf` before that point, such as `WED_FileCache::init`'s "Could
   not get OS cache folder", uses the default handler: stdout only, no dialog, then an uncaught

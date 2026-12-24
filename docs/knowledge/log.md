@@ -78,3 +78,4 @@
 2026-12-24 | update | WED runs with Qt: start-up, exit code of a crash on Linux → wed-core-services.md; what Closed() must do → gui-framework.md; safe point → wed-mcp.md; stored window position → wed-ui-panes.md
 2026-12-24 | update | gui-framework.md: dropped files need a sender that offers a copy; who hears TargetMoveAction
 2026-12-24 | update | gui-framework.md: Qt on the Mac: replacing a menu bar, no "Emoji & Symbols" and dictation items
+2026-12-24 | update | Asserts and exceptions in GLDraw on the Mac → utils-platform-and-files.md, gui-framework.md
