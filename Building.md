@@ -10,6 +10,7 @@ The X-Plane Scenery Tools are available as source code, as well as binaries. Thi
 - [Compiling the Program](#compiling-the-program)
     - [Generating projects](#generating-projects)
     - [Building from the command line](#building-from-the-command-line)
+    - [Building WED with a modified Qt](#building-wed-with-a-modified-qt)
     - [Build configurations and DEV](#build-configurations-and-dev)
     - [Available tools](#available-tools)
 
@@ -127,6 +128,84 @@ and the matching file in `conan/profiles` for Qt.
 
 Omit `--target` to build every tool. On macOS you can instead open the generated Xcode project in
 `build_<Config>`; on Windows, open the solution in `vs_build`.
+
+### Building WED with a modified Qt
+
+With `WED_TOOLKIT=qt`, Qt is linked statically. To use your own version, add your change as a patch to Conan's recipe for
+Qt and put the changed recipe in `conan/qt.lock`. Our scripts need no changes.
+
+* **Windows: tried** with Qt 6.12.1, Conan 2.35.0, Visual Studio 2026 with the v143 build tools, and a new, empty Conan
+  cache in a folder with a short path. On a PC with 24 threads it took about 10 minutes, 8 of them for Qt and its 450 MB of source. It needs about 13 GB for Conan's
+  cache and 1 GB next to it. Most of the cache is Qt's build folder, which `conan cache clean "qt/*" --build` removes (not tried).
+* **macOS and Linux: not tried.** The steps follow from `cmake.sh`, which uses the same lockfile.
+
+Run everything from the Scenery Tools root directory. The first three steps make files next to it, not in it.
+
+1. Get the recipe that the lockfile names, and copy its two parts into one folder.
+
+   Windows (PowerShell):
+
+       $qt = "qt/6.12.1#8eeb055e3890de492734a993527d2248"      # from conan/qt.lock, without the % and what follows
+       conan download $qt -r conancenter --only-recipe
+       Copy-Item -Recurse (conan cache path $qt) ../qt-recipe
+       Copy-Item -Recurse "$(conan cache path $qt --folder export_source)/*" ../qt-recipe
+
+   macOS / Linux (not tried):
+
+       qt="qt/6.12.1#8eeb055e3890de492734a993527d2248"
+       conan download "$qt" -r conancenter --only-recipe
+       cp -R "$(conan cache path "$qt")" ../qt-recipe
+       cp -R "$(conan cache path "$qt" --folder export_source)/." ../qt-recipe
+
+   `conancenter` is the name Conan gives to its default server; `conan remote list` shows yours.
+
+2. Get Qt's source, change it, and save the change as a patch. WED uses only the `qtbase` part of Qt.
+
+       git clone --depth 1 --branch v6.12.1 https://github.com/qt/qtbase.git ../qtbase
+
+   Edit the files in `../qtbase`, then:
+
+       git -C ../qtbase diff --output=../qt-recipe/patches/my-change.patch
+
+   Don't use `>` for this in Windows PowerShell: it changes the encoding of the file.
+
+3. Name the patch in `../qt-recipe/conandata.yml`, below the one that is already there:
+
+       patches:
+         6.12.1:
+         - base_path: qtbase
+           patch_file: patches/6.12.1-entrypoint-sync-headers.patch
+         - base_path: qtbase
+           patch_file: patches/my-change.patch
+
+4. Give the changed recipe to Conan. The last line it prints has the new revision, the part after `#`.
+
+       conan export ../qt-recipe --version 6.12.1
+
+5. Put that revision in the lockfile. The other libraries stay at their locked versions.
+
+       conan lock update --requires="qt/6.12.1#<new revision>" --build-requires="qt/6.12.1#<new revision>" --lockfile=conan/qt.lock --lockfile-out=conan/qt.lock
+
+   **Without this step you get the normal Qt, and no error or warning.** `conan lock add` is not enough: the old revision
+   stays in the file and is still the one used.
+
+6. Build as usual. Conan now compiles Qt.
+
+   Windows (PowerShell):
+
+       $env:WED_TOOLKIT = "qt"; $env:BUILD_TYPES = "Release"
+       ./cmake.ps1
+       cmake --build build_qt --config Release --target WED
+
+   macOS / Linux (not tried):
+
+       WED_TOOLKIT=qt BUILD_TYPES=Release ./cmake.sh
+       cmake --build build_qt --config Release --target WED
+
+   The output of the first command must have a line with `qt/6.12.1#<new revision>` that ends in `Build`.
+
+After another change to the patch, repeat steps 4 to 6: the revision is new each time, and Qt is compiled again from the start.
+To go back to the normal Qt, run `git checkout conan/qt.lock` and step 6.
 
 ### Build configurations and DEV
 

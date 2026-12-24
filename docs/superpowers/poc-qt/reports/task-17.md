@@ -9,7 +9,7 @@ Nothing here was decided. The facts are below each question.
 
 1. **Is linking Qt statically fine under the LGPL the way we do it?** The spec reads section 4d0 as: users can relink because WED's source and
    lockfile are public, and says Laminar should confirm that. The About box, `README.md` and the notices file say, as the plan asks, that this can be done. Other ways: also offer the object files, link Qt dynamically, or buy a
-   commercial licence. Nobody has yet tried to build WED with a modified Qt.
+   commercial licence. Building WED with a modified Qt was tried on Windows and works, see [below](#building-wed-with-a-modified-qt); macOS and Linux were not tried.
 2. **Where do we offer Qt's source, and for how long?** The About box, `README.md` and the notices file point to Qt's own server. The CI artifact can only be
    downloaded with a GitHub login and expires after 90 days. A release might need a copy of our own. The recipe also applies one small patch (a build fix, `6.12.1-entrypoint-sync-headers.patch`),
    which Qt's server doesn't have in that archive: `README.md` and the notices file name the script that fetches both, the About box doesn't.
@@ -267,10 +267,26 @@ After a review, on Linux, for all three platforms. The numbers are those of the 
 - That Mac and Windows programs contain the text `QT_QPA_PLATFORM` as it is: only tried with Linux programs.
 - The changed CI step has not run yet.
 
+## Building WED with a modified Qt
+
+Tried on Windows 11 with Visual Studio 2026 (v143 tools), Conan 2.35.0 and a new, empty Conan cache with only conan-center. It works without changes
+to our scripts. The steps are in `Building.md`, under "Building WED with a modified Qt". The clone was an existing one with a new `build_qt`.
+
+- **The change:** a patch to `QMenuBar::paintEvent` that draws "This Qt was modified" in red at the right end of the menu bar.
+- **Recipe:** exporting the copied recipe unchanged gives the locked revision `8eeb055e…`, so the copy is right. With the patch it is a new one.
+- **Unchanged lockfile:** no error. Conan ignores the changed recipe and downloads the normal Qt. `conan lock add` leaves the old revision in the
+  file, and Conan still uses that one. `conan lock update` replaces it. The other 54 packages in the graph keep their revisions.
+- **Qt from source:** Conan's log says "Building from source" and applies the patch; 1556 build steps. The package id, `000feb0c…`, is the one
+  that our normal build asks for first, so settings and options are the same (`shared=False`). For the normal build no such package exists, and Conan takes
+  the prebuilt one, which differs only in C++17 instead of 20.
+- **In WED:** `WED.exe` has the text once (UTF-16) and shows it in the menu bar. WED starts, makes a package and quits normally.
+- **Cross-check:** WED built with the unchanged lockfile, and again after `git checkout conan/qt.lock`, doesn't have the text. Those two use the prebuilt
+  Qt; an unchanged Qt was not compiled from source here.
+- **Unverified:** Visual Studio 2022, and Conan's cache in its usual folder (this one had a very short path). macOS and Linux. The steps for them follow from `cmake.sh`. macOS normally downloads Qt, so there too it would be compiled for the first time.
+
 ## Left out
 
 - `scripts/bundle.sh` packs the notices file only with `WED_TOOLKIT=qt` in the environment (see [Linux](#linux)). Without it, it refuses a program with Qt inside.
-- `Building.md` doesn't explain how to build with a modified Qt yet; the Windows machine tries that and writes the steps.
 - The About box doesn't mention the notices file, see question 13.
 
 ## Proposed entry for `decisions.md`
