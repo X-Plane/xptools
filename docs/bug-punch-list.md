@@ -122,6 +122,19 @@ Update Metadata can't be undone. Fix: call `StateChanged()` before mutating (as
 `WED_Airport::SetNthProperty` does).
 See [wed-entities.md](knowledge/wed-entities.md#writing-value-directly-bypasses-undo).
 
+### Property edits of a draped orthophoto can't be undone (native, shared code)
+`WED_DrapedOrthophoto::PropEditCallback` (`src/WEDEntities/WED_DrapedOrthophoto.cpp:219`) is the only override that never calls
+`StateChanged()`, so the undo system doesn't see the edit. Observed 2026-12-24 on Windows, native and Qt alike:
+- Resource and Decal: no undo step. Ctrl+Z then undoes the step before that. Right after an import it removes the whole
+  orthophoto; redo brings it back. The document does become dirty, and saving writes the new value.
+- Texture Top: Ctrl+Z restores the nodes, which `Redrape` moved, but the property keeps the new value. The two no longer match.
+- The property pane isn't told either. After changing Resource from an image to a `.pol` it keeps the old rows until the selection
+  changes, see "A property that should be hidden shows garbage".
+
+From source, not tried: the other properties of the class (Name, Locked, Texture Heading, ...) go the same way.
+Fix: `if (before) StateChanged(wed_Change_Properties);` first in the callback.
+See [wed-entities.md](knowledge/wed-entities.md#propeditcallback-overrides).
+
 ### Audit `doc/xml_compatibility` — may be stale since 2.5
 `WED_DocumentWindow` `msg_DocWillSave` handler writes a hard-coded `205`. Policy (2026-09-25): bump
 on every format change. Check what 2.6 / 2.7 added since the 2.5 tag — new `DEFINE_PERSISTENT`
@@ -649,6 +662,22 @@ Priority not set; filed low.
 Observed 2026-12-24 on Windows, native: 495, 505, 515, 525 after three saves with reopening, nothing moved by hand (2 of 2 runs).
 With Qt they stay, because only what the user has changed is stored; but they still move by 10 in every session in which the
 window was resized (5 of 5). Fix: return `b1[3]`.
+Priority not set; filed low.
+
+### A property that should be hidden shows garbage in the property pane (native, shared code)
+Import an orthophoto and type a `.pol` as its Resource: the Decal row stays, with a number and "..." in it, until the selection
+changes. Observed 2026-12-24 on Windows, native ("386 ...") and Qt ("486 ...", or blanks and "..."). The property is empty, the cell can't
+be edited, and clicking, typing, Enter, Tab and Escape in it changed neither the document nor the undo list.
+Cause: for a hidden property, `GetNthPropertyInfo` (`WED_DrapedOrthophoto.cpp:247`) sets only the name ".", `can_edit` and `can_delete`.
+`WED_PropertyTable::GetCellContent` (`src/WEDProperties/WED_PropertyTable.cpp:190`) finds the property by its real name, doesn't look at
+the ".", and uses the uninitialised `prop_kind`, `digits` and `int_val`. The row is still there because the pane isn't told about the change
+(see "Property edits of a draped orthophoto can't be undone"). An image and a `.pol` orthophoto selected together also have the row; there the
+cell was blank, but Ctrl+Enter in the other column writes the decal to the hidden one too.
+
+From source, not tried: `WED_ObjPlacement`, `WED_AutogenPlacement`, `WED_AutogenNode` and `WED_TruckParkingLocation` don't set `can_edit` either, so
+their hidden cells could be editable when several objects are selected. As `prop_Double`, garbage `digits` and `decimals` could
+overflow `fmt[16]` (`:211`).
+Fix: leave the cell empty, and skip it in `AcceptEdit`, if the name is "."; initialise `PropertyInfo_t`.
 Priority not set; filed low.
 
 ### Debug builds on Windows stop on `&*buf.begin()` with an empty vector

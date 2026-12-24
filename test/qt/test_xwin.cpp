@@ -1171,6 +1171,69 @@ private Q_SLOTS:
 		COMPARE_LOG(w.log, { "wheel 1 axis 0", "wheel 1 axis 1", "wheel -2 axis 0" });
 	}
 
+	// The deltas of these three are those that Qt makes on the Mac.
+	void wheelTurnedFast()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		QTest::wheelEvent(w.Window(), kSpot, QPoint(0, 120), QPoint(0, 20));
+		COMPARE_LOG(w.log, { "wheel 1 axis 0" });
+		w.log.clear();
+		QTest::wheelEvent(w.Window(), kSpot, QPoint(0, 120), QPoint(0, 100));
+#if APL
+		COMPARE_LOG(w.log, { "wheel 5 axis 0" });
+#else
+		COMPARE_LOG(w.log, { "wheel 1 axis 0" });
+#endif
+	}
+
+	void wheelTurnedSlowly()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		QTest::wheelEvent(w.Window(), kSpot, QPoint(0, 120), QPoint(0, 1));
+		COMPARE_LOG(w.log, { "wheel 1 axis 0" });
+	}
+
+	void trackpadGesture()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		for (int n = 0; n < 10; ++n)
+			QTest::wheelEvent(w.Window(), kSpot, QPoint(0, 20), QPoint(0, 10), Qt::NoModifier, n ? Qt::ScrollUpdate : Qt::ScrollBegin);
+		QTest::wheelEvent(w.Window(), kSpot, QPoint(), QPoint(), Qt::NoModifier, Qt::ScrollEnd);
+#if APL
+		COMPARE_LOG(w.log, { "wheel 1 axis 0", "wheel 1 axis 0", "wheel 1 axis 0", "wheel 1 axis 0", "wheel 1 axis 0" });
+#else
+		COMPARE_LOG(w.log, { "wheel 1 axis 0" });
+#endif
+	}
+
+	void wheelTurnsAround()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		QTest::wheelEvent(w.Window(), kSpot, QPoint(90, 0));
+		QTest::wheelEvent(w.Window(), kSpot, QPoint(0, 90));
+		COMPARE_LOG(w.log, {});
+		QTest::wheelEvent(w.Window(), kSpot, QPoint(0, -120));
+		COMPARE_LOG(w.log, { "wheel -1 axis 0" });
+		QTest::wheelEvent(w.Window(), kSpot, QPoint(30, 0));		// sideways did not turn
+		COMPARE_LOG(w.log, { "wheel -1 axis 0", "wheel 1 axis 1" });
+	}
+
+	void newGestureStartsAtZero()
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		QTest::wheelEvent(w.Window(), kSpot, QPoint(0, 90));
+		QTest::wheelEvent(w.Window(), kSpot, QPoint(0, 90), QPoint(), Qt::NoModifier, Qt::ScrollBegin);
+		QTest::wheelEvent(w.Window(), kSpot, QPoint(), QPoint(), Qt::NoModifier, Qt::ScrollEnd);
+		COMPARE_LOG(w.log, {});
+		QTest::wheelEvent(w.Window(), kSpot, QPoint(0, 30));
+		COMPARE_LOG(w.log, { "wheel 1 axis 0" });
+	}
+
 	void modifierSendsMove()
 	{
 		TestWin w;
