@@ -444,7 +444,8 @@ keyboard mapping.
 - Qt drops the current context at the very end of `~QWidget`, after `destroyed` was sent. So `XWinQtLast`, the first base
   class of `XWinQtImpl`, makes the shared one current again.
 - **An event loop inside `GLDraw` leaves another context current**, as other windows are drawn or deleted in it. `~XWinQtBusy`
-  goes back to the window being drawn, so every such loop needs an `XWinQtBusy`.
+  goes back to the window being drawn, so every such loop needs an `XWinQtBusy`. Don't call `XQt_MakeSharedCurrent` after it while
+  `XWinQtBusy::drawing` is set; `RunDialog` shows how.
 - `UpdateNow` draws nothing while Qt takes the window for hidden, also on Wayland while the compositor is slow. The frame
   comes later.
 - `SetPixelScaleForTest` gives the window a real framebuffer of that scale.
@@ -456,14 +457,22 @@ keyboard mapping.
   tries every 0.05 s.
 - Private clip types are `application/x-wed-` plus the name in lower case. The adapter has one item, as on Windows. Unlike
   native Linux, it knows a WED selection from other drags.
+- **In a drag these types are hidden unless it began in this program** (`QDropEvent::source()`). The hierarchy moves *its own* selection
+  when it sees `WED_Selection`, so a drag from a second WED moved the wrong objects. The clipboard doesn't hide them.
+- **A drop may answer `gui_Drag_Copy` when only a move is allowed**: the hierarchy does, meaning "moved, nothing left to delete"
+  (`GUI_Pane.h`). `DataDrag` makes that `Qt::TargetMoveAction`. For enter and move only allowed answers count.
 - **A refused `DragEnter` gets no moves and no drop from Qt**, and WED refuses per pane. So `DataDrag` always accepts the enter,
   and the move that Qt sends right after it carries the real answer.
 - **`GUI_Window::Timer` scrolls during a drag, but doesn't call `UpdateNow`** as it does natively: Qt paints during drags, and see
   the rule about native panels in `XWin.qt.h`.
 - Qt keeps the mouse and key events of our own drag to itself. After `exec`, `StartDrag` ends the gesture itself (never by
   `mouseButtons()`, which is wrong on Wayland and Windows) and clears the key tracker.
-- On X11, Escape doesn't cancel a drag once another window has the focus. KWin gives it to a window that the drag rests on.
+- On X11 under KWin's Xwayland, Escape doesn't cancel a drag: KWin keeps that key (others arrive), and the release then drops.
+- QTest can start a real drag only on X11. `test/qt/drag_real_input.py` does it on Wayland, and says how to do it by hand elsewhere.
 - On Windows, Qt turns `\r\n` in text from other programs into `\n`.
+- On Wayland, Qt uses `ext_data_control` for the clipboard if the compositor has it (KWin 6.8 does), and that works without the focus.
+  Otherwise it uses `wl_data_device`, where only the focused program sees the clipboard. To test that path on a new KWin, set
+  `QT_WAYLAND_DISABLED_INTERFACES=ext_data_control_manager_v1`.
 
 ### Qt keyboard (`XQtKeys.qt.h`, only with `WED_TOOLKIT=qt`)
 
@@ -530,6 +539,10 @@ on the window that has the menu. Dialogs and popup windows get only the shortcut
 - A Mac folder panel gives Qt a path with a `/` at the end; the native code and Qt's own dialog don't. We remove it.
 - `QFileDialog` keeps its last folder in the settings of "QtProject", which **all Qt programs of the user share**. Tests that
   open one must put them back.
+- **Between `XQt_Quit()` and the end of `XQt_Run()` no dialog can be shown**: `exec()` returns at once and the question counts as
+  cancelled. `RunDialog` only logs it, so ask before you quit.
+- **`QApplication::activeWindow()` is null just after a dialog closes.** Get a dialog's parent from `XWinQtImpl::DialogParent()`;
+  on Wayland a dialog without one can vanish behind the window that it blocks.
 - On the Mac, the default button of an alert has the key Return only while the alert has the focus; before that its `keyEquivalent` is
   empty, natively too. Qt also gives Escape to a cancel button with another title than "Cancel", which AppKit doesn't.
 - `QDialog::reject()` doesn't end a native Mac picker by itself: AppKit's loop also has to be woken up.

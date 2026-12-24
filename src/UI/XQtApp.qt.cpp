@@ -4,10 +4,12 @@
 
 #include <QApplication>
 #include <QFileOpenEvent>
+#include <QMimeData>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
 #include <QOpenGLFunctions>
+#include <QPixmap>
 #include <QSessionManager>
 #include <locale.h>
 
@@ -170,6 +172,15 @@ void	XQt_SetCallbacks(const XQtCallbacks& cb)
 	sCallbacks = cb;
 }
 
+#if LIN
+void	XQt_SetIcon(const char * begin, const char * end)
+{
+	QPixmap icon;
+	if (icon.loadFromData((const uchar *) begin, end - begin))
+		QApplication::setWindowIcon(icon);
+}
+#endif
+
 int		XQt_Run(void)
 {
 	int result = 0;
@@ -203,6 +214,11 @@ void	XQt_Quit(void)
 	// then end every nested event loop at once.
 	if (sRunning)
 		QCoreApplication::exit(0);
+}
+
+bool	XQt_IsQuitting(void)
+{
+	return sQuit && sRunning;
 }
 
 void	XQt_MakeSharedCurrent(void)
@@ -262,4 +278,17 @@ bool	XQt_CheckGL(string& outError)
 	}
 	outError.clear();
 	return true;
+}
+
+// Not hasText(): that is also true for files and links.
+bool	XQt_HasMime(const QMimeData * data, const string& mime)
+{
+	return data && !mime.empty() && data->hasFormat(QString::fromStdString(mime));
+}
+
+string	XQt_GetMime(const QMimeData * data, const string& mime)
+{
+	if (!XQt_HasMime(data, mime)) return string();
+	if (mime == "text/plain") return data->text().toStdString();		// whatever encoding the other program uses
+	return data->data(QString::fromStdString(mime)).toStdString();
 }

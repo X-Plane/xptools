@@ -69,10 +69,33 @@ Noticed, the same natively, not changed: a dropped texture shows only at the nex
   `XWinTools.qt.cpp` defines `XWin::GetMenuBar` and `DrawMenuBar`. Don't define them again in `XWin.qt.cpp`.
 - **15:** on the Mac the files to upload are `ObjView.app` and `XGrinder.app`; the zip needs `tools/` next to them.
 
+## Fix round 1 (Linux)
+
+1. **XGrinder compiles with Qt on Linux.** `<stdarg.h>` is now included on every platform.
+2. **Windows are always opaque.** After `GLDraw`, `XWinGL.qt.cpp` sets alpha to 1 for the whole window and restores the colour mask, clear colour and
+   scissor test. Test `windowIsOpaque`, failing first (alpha 0) on Wayland and X11. ObjView with an alert on Wayland, by screenshot: black before, only
+   dimmed now. `GUI_Window`'s capture reads inside `GLDraw`, so before this, and is unchanged.
+3. **ObjView ignores the sideways wheel**, in native builds too. On Wayland: same pixels after three sideways notches, zoomed after three vertical ones.
+4. **No empty window next to a file argument** (Qt). An object gives one window; no arguments, or only textures, give the empty one. An object that can't be
+   read still gives one window with its path as title. Objects open first and textures after them, as textures need a window's OpenGL context;
+   texture first and object first give the same picture.
+5. The texture id is freed if loading fails, the animation timer stops in `Closed()`, and the comment in `XWin.qt.cpp` points to `XWinTools.qt.cpp`. By reading only.
+
+| Check on Linux | Result |
+|---|---|
+| Qt: WED, ObjView, XGrinder | build |
+| Native: WED, ObjView, XGrinder | build; not run |
+| ToolTests, Wayland and X11 | 10/10 on both |
+| XWinGLTests, Wayland | 59/59 |
+| XWinGLTests, X11 | one `Open()` failure in the first run (load 13), then 59/59 twice |
+
+Not run: Qt XGrinder on Linux, ObjView on X11, the whole XWinQtTest, ASan with the alpha change.
+
 ## On Windows
 
 Windows 11, one screen at 100%, 2026-12-24. Both tools, Qt against native, with real mouse and keyboard and real drags from
-Explorer: start, arguments, drops, menus, ObjView's mouse and keys, conversions, exit. They work alike except for:
+Explorer: start, arguments, drops, menus, ObjView's mouse and keys, conversions, exit. They work alike except
+for the list below. This was before fix round 1, which removed the empty window and the sideways zoom.
 
 - ObjView opens files given as arguments (natively ignored there) and then also shows an empty "Drag Obj Here" window at the same
   place. A missing `.obj` gives an empty window with the path as title.
@@ -117,5 +140,9 @@ No automated test: `XWinQtTest` compiles none of this code, and has `WED=1`.
 
 **Not fixed:** XGrinder can't convert files on such paths (punch list).
 
-**To check elsewhere:** that everything still builds; both changes are inside Windows-only code. WED with Qt on Windows, once it runs: it
-gets the first fix from `xpt_use_qt` too.
+**To check elsewhere:** that everything still builds; both changes only have an effect on Windows.
+
+**Results**, merged with fix round 1: WED, ObjView, XGrinder and `WEDQtTest` build with Qt, and natively WED, ObjView and XGrinder. `XWinQtTest`
+in Release and Debug: 472 passed, 7 skipped, 1 failed. The failure, `XWinGLTests::windowIsOpaque` (fix round 1, item 2: the colour mask isn't the one
+the frame before left), is the same without the changes here, every time. Before the merge: 459 passed, 5 skipped, 0 failed. `WEDQtTest`: 14 passed,
+1 skipped. WED with Qt: `test_phase1.py` 15 and `test_phase2.py` 12 passed.

@@ -4,8 +4,10 @@
 #include "XQtApp.qt.h"
 #include "XWin.qt.h"
 #include "GUI_PixelScale.h"
+#include "PlatformUtils.h"
 #include <QtTest>
 #include <QApplication>
+#include <QDialog>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
@@ -91,8 +93,8 @@ public:
 
 	QOpenGLWidget *	Widget(void)	{ return static_cast<QOpenGLWidget *>(mImpl->content); }
 
-	// On the screen, and the start-up frames are done
-	bool	Open(void)		{ return QTest::qWaitForWindowExposed(mImpl->windowHandle()) && QTest::qWaitFor([this] { return draws > 0; }) && Quiet(); }
+	// On the screen, and the start-up frames are done. A busy system may take long to show a window; that is no fault of ours.
+	bool	Open(void)		{ return QTest::qWaitForWindowExposed(mImpl->windowHandle(), 20000) && QTest::qWaitFor([this] { return draws > 0; }) && Quiet(); }
 	bool	Quiet(void)
 	{
 		for (int n = 0; n < 50; ++n)
@@ -194,7 +196,7 @@ private Q_SLOTS:
 			_Exit(1);
 		});
 	}
-	void init()		{ mWatchdog.start(20000); }
+	void init()		{ mWatchdog.start(60000); }
 	void cleanup()
 	{
 		mWatchdog.stop();
@@ -354,7 +356,7 @@ private Q_SLOTS:
 	{
 		GLWin w;
 		w.UpdateNow();						// a new window, as the start window does it
-		QVERIFY(w.draws > 0);
+		QVERIFY(w.draws > 0 || !w.mImpl->windowHandle()->isExposed());
 		QVERIFY(w.Open());
 		w.draws = 0;
 		w.UpdateNow();
@@ -363,6 +365,45 @@ private Q_SLOTS:
 			QTRY_VERIFY_WITH_TIMEOUT(w.draws > 0, 15000);
 		else
 			QCOMPARE(w.draws, 1);
+	}
+
+	void windowIsOpaque()				// else Wayland compositors show what is behind it
+	{
+		GLWin w;
+		QVERIFY(w.Open());
+		GLboolean mask[4] = { }, scissor = false;
+		int frames = 0;
+		w.on_draw = [&]
+		{
+			if (frames++)					// what the frame before has left
+			{
+				glGetBooleanv(GL_COLOR_WRITEMASK, mask);
+				scissor = glIsEnabled(GL_SCISSOR_TEST);
+			}
+			glDisable(GL_SCISSOR_TEST);
+			glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+			glClearColor(0.2f, 0.4f, 0.6f, 0);
+			glClear(GL_COLOR_BUFFER_BIT);
+			glColorMask(GL_TRUE, GL_FALSE, GL_TRUE, GL_FALSE);
+			glEnable(GL_SCISSOR_TEST);
+			glScissor(10, 10, 20, 20);
+			glClearColor(0.5f, 0.25f, 0.75f, 0);
+		};
+		QVERIFY(w.Redraw());
+		w.SetGLContext();
+		for (QPoint p : { QPoint(5, 5), QPoint(20, 20), QPoint(300, 200) })
+		{
+			unsigned char c[4] = { };
+			glReadPixels(p.x(), p.y(), 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, c);
+			QCOMPARE(QColor(c[0], c[1], c[2], c[3]), QColor(51, 102, 153, 255));
+		}
+		QVERIFY(w.Redraw());
+		QVERIFY(mask[0] && !mask[1] && mask[2] && !mask[3]);
+		QVERIFY(scissor);
+		w.on_draw = nullptr;
+		w.SetGLContext();
+		glDisable(GL_SCISSOR_TEST);
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 	}
 
 	//-------------------------------------------------------------------------------------------------- event loops inside GLDraw
@@ -423,6 +464,43 @@ private Q_SLOTS:
 		CheckInDraw(a, [&] { (other ? b : a).UpdateNow(); });
 	}
 
+	void alertInDraw()
+	{
+		const bool had = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+		GLWin w;
+		int shown = 0;
+		CheckInDraw(w, [&]
+		{
+			QTimer t;
+			connect(&t, &QTimer::timeout, [&]
+			{
+				if (QDialog * d = qobject_cast<QDialog *>(QApplication::activeModalWidget())) { ++shown; t.stop(); d->accept(); }
+			});
+			t.start(50);
+			DoUserAlert("In GLDraw");
+		});
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, had);
+		QCOMPARE(shown, 1);
+	}
+
+	void throwInDraw()					// WED's assert handler throws, and some callers catch
+	{
+		GLWin * w = new GLWin;
+		QVERIFY(w->Open());
+		QPointer<XWinQtImpl> host(w->mImpl);
+		bool caught = false;
+		w->on_draw = [] { throw 1; };
+		try { w->UpdateNow(); } catch (int) { caught = true; }
+		w->on_draw = nullptr;
+		delete w;
+		QVERIFY(caught);
+		QVERIFY(!XWinQtBusy::drawing);
+		QTRY_VERIFY(host.isNull());
+		{ XWinQtBusy busy; }				// must not use the deleted window
+		QVERIFY(SharedIsCurrent());
+	}
+
 	void keepInExpose()					// Qt then draws without going through the event() of the window, which has an XWinQtKeep
 	{
 		GLWin * w = new GLWin;
@@ -439,6 +517,7 @@ private Q_SLOTS:
 			Loop(20);
 			freed = host.isNull();
 		};
+		QVERIFY(QTest::qWaitForWindowExposed(host->windowHandle(), 20000));		// or Qt draws nothing now
 		host->content->update();
 		Expose(host);
 		QVERIFY(drawn);

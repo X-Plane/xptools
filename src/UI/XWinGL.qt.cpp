@@ -32,10 +32,20 @@ protected:
 		XWinQtKeep keep(im);
 		if (im->owner && im->ready && !in_resize)
 		{
-			QOpenGLWidget * outer = XWinQtBusy::drawing;		// if this is in a nested loop in its GLDraw
-			XWinQtBusy::drawing = this;
+			struct StDrawing {						// GLDraw may throw
+				QOpenGLWidget *	outer = XWinQtBusy::drawing;		// if this is in a nested loop in its GLDraw
+				StDrawing(QOpenGLWidget * w)	{ XWinQtBusy::drawing = w; }
+				~StDrawing()					{ XWinQtBusy::drawing = outer; }
+			} drawing(this);
 			static_cast<XWinGL *>(im->owner)->GLDraw();
-			XWinQtBusy::drawing = outer;
+
+			// Clearing and blending can lower alpha, and Wayland compositors may then show what is behind the window.
+			glPushAttrib(GL_COLOR_BUFFER_BIT | GL_SCISSOR_BIT);
+			glDisable(GL_SCISSOR_TEST);
+			glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+			glClearColor(0, 0, 0, 1);
+			glClear(GL_COLOR_BUFFER_BIT);
+			glPopAttrib();
 			return;
 		}
 		QColor c = palette().color(QPalette::Window);
