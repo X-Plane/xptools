@@ -90,3 +90,4 @@
 2026-12-24 | fix | Qt: a hierarchy drag into another document of the same WED moved objects selected there → gui-framework.md
 2026-12-24 | update | KWin 5.24 silently drops a copy without the focus; Qt reports a hidden window as active for some ms → gui-framework.md
 2026-12-24 | update | Qt on Wayland: held keys under Plasma's accent popup; two clicks at the same moment → gui-framework.md
+2026-12-24 | fix | Qt: the 3D preview has no input method, so held keys arrive under Plasma → gui-framework.md

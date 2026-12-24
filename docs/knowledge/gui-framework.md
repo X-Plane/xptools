@@ -459,8 +459,9 @@ The Qt version covers the whole platform layer: this section and the next five, 
   `XWinQtGL` draws a second one after each show; `test/qt/title_bar.py` checks it. GNOME 42 (Ubuntu 22.04) also cuts the window to
   that first frame, so a document window that opens maximised is too small there. That is not solved.
 - On the Mac an exception in `GLDraw` ends the program, as natively: it can't pass through Qt or AppKit.
-- **On Wayland a held key may arrive as press and release at once** if the window accepts text input (`WA_InputMethodEnabled`, set for
-  all our windows): Plasma 6.8 then offers accents. `IsKeyPressedNow` is false right away. Breaks "period" in the 3D preview (punch list).
+- **On Wayland a held key may arrive as press and release at once** if the window accepts text input (`WA_InputMethodEnabled`, set by
+  default): Plasma 6.8 then offers accents. `IsKeyPressedNow` is false right away, which broke "period" in the 3D preview. A window that uses held
+  keys and has no text returns false from `XWin::HasTextInput`; it then has no input method.
 - **Two clicks that arrive at the same moment don't open a table cell**, natively neither. A test that sends them without a pause, or a
   compositor that stalls, looks like a lost double-click.
 

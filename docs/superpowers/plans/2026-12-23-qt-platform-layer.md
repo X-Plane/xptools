@@ -595,7 +595,7 @@ void closingLastWindowQuitsTool(); // Closed() true: window hidden, XQt_Run retu
 - [ ] **Step 5: Compare screenshots** of the start window, document window, library preview, 3D preview, texture editor and Gateway dialogs with the native build. Explain every visible difference.
   - Status 2026-12-24: done, except what the Gateway dialogs show after a download (no network).
 - [ ] **Step 6: Repeat the panning measurement** from Task 2. Same limit. Fix failures, each with a test first. Commit.
-  - Status 2026-12-24: panning done, at most 2% slower. Open failure: period in the 3D preview under Plasma on Wayland (punch list). See `reports/task-14.md`.
+  - Status 2026-12-24: panning done, at most 2% slower. Failures found were fixed with a test first, except lost wheel notches under Xwayland, which are Qt's. See `reports/task-14.md`.
 
 ### Task 15: Windows
 

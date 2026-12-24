@@ -664,15 +664,6 @@ With Qt they stay, because only what the user has changed is stored; but they st
 window was resized (5 of 5). Fix: return `b1[3]`.
 Priority not set; filed low.
 
-### Qt on Wayland: a held "period" doesn't move the 3D preview under Plasma 6.8
-Plasma's on-screen keyboard (`plasma-keyboard` 6.8.4, started by KWin without any setting) offers accents when a key on the real
-keyboard is held. For that it takes the key from every window that accepts text input, and the window gets press and release at
-once. `XWinQtImpl::SetContent` (`src/UI/XWin.qt.cpp:161`) sets `WA_InputMethodEnabled` for all windows, also for the 3D preview, which
-has no text. so period (forward) does nothing there: 15 of 15 tries, 2026-12-24. Comma and the arrows work, as they
-have no accents. Native WED, and Qt on X11, are not affected. A plain Qt program that accepts text input shows the same, and with `diacriticsPopupEnabled=false` in
-`plasmakeyboardrc` period works. Likely fix: no input method for windows without text fields, so the preview at least.
-See [gui-framework.md](knowledge/gui-framework.md).
-
 ### The visible map area and the 3D camera change a little at each open and save (native, shared code)
 `WED_MapPane::ToPrefs` writes the visible bounds (`src/WEDMap/WED_MapPane.cpp:616`), and `FromPrefs` (`:545`) gives them to
 `ZoomShowArea`, which doesn't give back exactly the same area. Observed on Linux, native and Qt alike, 2026-12-24, over 4 cycles of

@@ -3,21 +3,21 @@
 WED, ObjView and XGrinder on Qt 6.12.1, on Wayland and X11. One row per check is in `verification.md`. The clean systems and GNOME are
 in `task-14-clean-systems.md`.
 
-**Result:** the automatic tests, parity and panning pass on both. Two checks of the gate fail, and others are unverified, so by the
+**Result:** the automatic tests, parity and panning pass on both. One check of the gate fails, and others are unverified, so by the
 rule in `verification.md` **the native code may not be deleted yet**:
 
 | | Wayland | X11 |
 |---|---|---|
-| fail | keyboard: period in the 3D preview | mouse: wheel |
+| fail | none | mouse: wheel |
 | unverified | quit: logout, a real taskbar | quit: logout, a real taskbar; drags: a real Escape |
 
 ## Failures and differences, most important first
 
-1. **Wayland: period does nothing in the 3D preview under Plasma 6.8.** Open a package, Shift+Ctrl+P, click in the preview, hold
-   period: the camera should go forward and stays. 15 of 15 tries, Release and `DEV=1`. Plasma's on-screen keyboard, which KWin starts without
-   any setting, wants to offer accents and takes the held key; WED gets press and release in the same moment (seen in the Wayland
-   log). It does this to every window that accepts text input, also in a plain Qt program; without text input that program gets the key as usual. With the feature off, period works. Not
-   fixed: the Qt layer doesn't know which windows have text. Proposal: no input method for the 3D preview (punch list).
+1. **Fixed: on Wayland, period did nothing in the 3D preview under Plasma 6.8.** Held keys, 15 of 15 tries, Release and `DEV=1`. Plasma's
+   on-screen keyboard, which KWin starts without any setting, wants to offer accents and takes the held key; WED got press and
+   release in the same moment. It does this to every window that accepts text input, also in a plain Qt program. The preview now has
+   no input method (7746dfb57, `XWin::HasTextInput`), with a test that failed first. By hand on Wayland and X11: period, comma, left
+   and up move the camera, and then dead keys and AltGr in a cell of the document still give `éàü€`.
 2. **X11: wheel notches get lost under Xwayland.** Often the first one after the pointer has moved. A plain PySide6 window loses 10
    of 24 too, on Wayland none, so this is Qt's. Native lost none, but was only tried once. Not tried on a real X server.
 3. **GNOME 42 (Ubuntu 22.04): document windows open too small.** From the other report; open.
@@ -41,8 +41,9 @@ export and the metadata update can crash WED (SIGSEGV, seen in Qt on both and in
 
 ## Automatic tests
 
-At b324e5cc1, one at a time, load 0.7 to 1.7. 0 failures in all twelve runs. The later commits change only documents and one
-test; XWinQtTest passed again on them at scale 1, on both.
+At b324e5cc1, one at a time, load 0.7 to 1.7. 0 failures in all twelve runs. Again at 7746dfb57, Release, scale 1: XWinQtTest 479
+passed on Wayland and 489 on X11, WEDQtTest 52 and 55, 0 failed. In a run just before, `helpTip` failed once on Wayland. That was the test: the
+window became active late, and Qt hides a tooltip then. It also failed before the change to the preview. Since it waits for the activation: 700 of 700.
 
 | | XWinQtTest passed / skipped | WEDQtTest passed / skipped |
 |---|---|---|
@@ -105,4 +106,4 @@ unverified, as is anything about uploading.
 - An input method for Chinese or Japanese. Files from a real file manager.
 - The programs that CI builds, on any clean system.
 
-`XWinQtTest -help` was once started outside the headless compositor. It printed its usage and ended.
+`XWinQtTest` was twice started outside the headless compositor, with `-help` and `--version`. It printed its usage and ended.

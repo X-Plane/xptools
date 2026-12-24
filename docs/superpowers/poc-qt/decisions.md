@@ -210,6 +210,8 @@ One entry per open choice: question, options, choice, reason, how to reverse.
   `HandleCommand` always did. Reverse: `WED_MapPreviewWindow::CanHandleCommand`.
 - **A refused Ctrl+arrow goes on as a key only in the 3D preview**, which moves with it. Elsewhere it would change the selection.
   Reverse: `XWin::WantsRefusedArrows`.
+- **The 3D preview has no input method**, because Plasma's takes held keys such as period to offer accents. All other windows keep theirs.
+  Reverse: `XWin::HasTextInput`.
 - **Ctrl+`[` on a keyboard without that key:** the key at that place on Windows, as natively; Qt's way elsewhere. Reverse: `KeyForChar`
   in `XQtMenus.qt.cpp`.
 - **Shortcuts from the keypad** work as Qt does it. Reverse: ignore them in the action's shortcut event.
