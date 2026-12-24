@@ -22,6 +22,7 @@
 #include "WED_MapPreviewWindow.h"
 #include "WED_TCE.h"
 #include "WED_ToolUtils.h"
+#include <QAbstractEventDispatcher>
 #include <QMimeData>
 #include <QProcess>
 #include <csignal>
@@ -470,6 +471,7 @@ private Q_SLOTS:
 		gApplication->CreateMenu("Select", select_menu, gApplication->GetMenuBar(), 1);
 		CommandWindow w;
 		QTRY_COMPARE(QApplication::activeWindow(), w.mImpl);
+		QTRY_VERIFY(w.mImpl->ready && w.mImpl->sent_active);		// or it gets no keys
 		RowCells cells;
 		GUI_TextTable table(&w, 10, 0);
 		table.SetProvider(&cells);
@@ -758,7 +760,10 @@ static QPoint	FromGUI(XWin * w, int x, int y)
 	return im->content->mapTo(im, QPoint(x, im->size[1] - 1 - y));
 }
 
-static void	Later(int ms, std::function<void()> f)		{ QTimer::singleShot(ms, qApp, f); }
+// The functions of QTest call processEvents() without an XWinQtBusy. If a loop was told to end just before, that takes its wake-up.
+static void	WakeLoops(void) { QAbstractEventDispatcher::instance()->interrupt(); }
+
+static void	Later(int ms, std::function<void()> f)		{ QTimer::singleShot(ms, qApp, [f] { f(); WakeLoops(); }); }
 
 struct Doc {
 	string					name;
@@ -1331,6 +1336,7 @@ private Q_SLOTS:
 				}
 				if (step >= 8) QTest::keyClick(p, Qt::Key_Escape);
 			});
+			connect(&steps, &QTimer::timeout, WakeLoops);
 			steps.start(50);
 			QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, cell);
 			QTRY_VERIFY(step >= 8);
@@ -1470,7 +1476,15 @@ private Q_SLOTS:
 		string file = doc.File();
 		doc.d->Save();
 		CloseAll();
-		SetPrefs(file, { { "window/width", "900" }, { "window/height", "600" }, { "window/main_split", "150" }, { "window/main_split2", "550" } });
+		SetPrefs(file, { { "window/width", "700" }, { "window/height", "400" }, { "window/main_split", "150" }, { "window/main_split2", "450" } });
+		string before = ReadFile(file);
+		Open(doc);									// on the Mac zoomed, as natively: the default position isn't accepted
+		QTest::qWait(300);
+		QVERIFY(!doc.d->IsDirty());
+		CloseAll();
+		QVERIFY(ReadFile(file) == before);
+
+		if (APL) SetPrefs(file, { { "window/x_loc", "100" }, { "window/y_loc", "500" } });		// y is that of the bottom edge
 		for (int n = 0; n < 2; ++n)
 		{
 			Open(doc);
@@ -1479,8 +1493,8 @@ private Q_SLOTS:
 			doc.d->Save();
 			CloseAll();
 			string xml = ReadFile(file);
-			QCOMPARE(Attribute(xml, "window/width"), string("900"));
-			QCOMPARE(Attribute(xml, "window/height"), string("600"));
+			QCOMPARE(Attribute(xml, "window/width"), string("700"));
+			QCOMPARE(Attribute(xml, "window/height"), string("400"));
 		}
 	}
 
