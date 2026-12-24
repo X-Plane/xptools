@@ -359,6 +359,43 @@ private Q_SLOTS:
 		COMPARE_LOG(w.log, { "down 1", "up 1", "down 2", "up 2" });
 	}
 
+	void doubleClickIsKnownInClickDown()
+	{
+		TestWin other, w;
+		QVERIFY(other.Open());
+		QVERIFY(w.Open());
+		QStringList seen;
+		auto note = [&] { seen << QString("%1%2").arg(w.IsDoubleClick()).arg(other.IsDoubleClick()); };
+		auto click = [&](TestWin& at) { QTest::mouseClick(at.Window(), Qt::LeftButton, Qt::NoModifier, kSpot, 10); };
+		w.on_down = other.on_down = w.on_up = note;
+		click(w); click(w); click(w);							// press, double, press
+		QCOMPARE(seen, (QStringList{ "00", "00", "10", "00", "00", "00" }));
+		seen.clear();
+		click(other);											// quick, but the first one here
+		QCOMPARE(seen, QStringList("00"));
+
+		// It ends with its own ClickDown, and a press inside it has its own
+		seen.clear();
+		bool inner = false;
+		w.on_down = [&]
+		{
+			note();
+			if (inner) return;
+			inner = true;
+			w.SendClickDown(0, 0, 0, false);
+			note();
+		};
+		w.SendClickDown(0, 0, 0, true);
+		note();
+		QCOMPARE(seen, (QStringList{ "10", "00", "10", "00" }));
+		w.on_down = [] { throw 1; };
+		bool caught = false;
+		try { w.SendClickDown(0, 0, 0, true); } catch (int) { caught = true; }
+		QVERIFY(caught && !w.IsDoubleClick());
+		struct Gone : TestWin { void ClickDown(int, int, int) override { delete this; } };
+		(new Gone)->SendClickDown(0, 0, 0, true);
+	}
+
 	void releaseInNestedLoopComesAfterDown()
 	{
 		TestWin w;

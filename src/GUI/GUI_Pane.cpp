@@ -111,6 +111,13 @@ double		GUI_Pane::GetTimeNow(void)
 	return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
+#if TOOLKIT_QT
+bool		GUI_Pane::IsDoubleClickNow(void)
+{
+	return mParent && mParent->IsDoubleClickNow();
+}
+#endif
+
 bool		GUI_Pane::IsKeyPressedNow(int virtualKey)
 {
 	if (mParent)

@@ -153,7 +153,8 @@ compiled into every build, Release included.
   over into the next one, so press Escape first to be safe.
 - **Double-click detection uses `GUI_Pane::GetTimeNow`**, a monotonic wall clock. Two synthetic clicks within 3 pixels
   and 0.2 s of each other (0.5 s in native Mac builds; with Qt: the system's double-click time, usually 0.4 to 0.5 s) count as a double-click in a create
-  tool, and that emits the shape. Wait between clicks that must not.
+  tool, and that emits the shape. Wait between clicks that must not. With Qt, `GUI_Window::SynthMouse` decides this, as Qt doesn't
+  see these clicks, and a third quick click isn't a double-click again.
 - **Picking a tool:** `WED_MapPane::SetCurrentTool` calls the toolbar's `SetValue`, the same path as clicking the
   button. Tool settings are the tool's `WED_PropertyHelper` items, keyed by display name. They aren't document state,
   so changing them opens no command.

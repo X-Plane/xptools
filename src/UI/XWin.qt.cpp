@@ -17,6 +17,7 @@
 #include <QOpenGLWidget>
 #include <QPainter>
 #include <QPointer>
+#include <QScopedValueRollback>
 #include <QScreen>
 #include <QStyle>
 #include <QThread>
@@ -338,7 +339,7 @@ bool	XWinQtImpl::nativeEvent(const QByteArray& type, void * message, qintptr * r
 // MOUSE GESTURES
 //---------------------------------------------------------------------------------------------------------------------------------------
 
-void	XWinQtImpl::Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton)
+void	XWinQtImpl::Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton, bool is_double)
 {
 	XWinQtKeep keep(this);
 	XWinQtImpl * w = GestureWindow();
@@ -353,7 +354,7 @@ void	XWinQtImpl::Press(const QPoint& where, Qt::MouseButton inQtButton, int inBu
 	qt_button = inQtButton;
 	{
 		XWinQtBusy busy;				// still counts if the window is deleted in there
-		owner->ClickDown(mouse[0], mouse[1], button);
+		owner->SendClickDown(mouse[0], mouse[1], button, is_double);
 	}
 	if (!owner) return;
 	state = active;
@@ -519,6 +520,18 @@ int		XWin::TrackPopupCommands(xmenu in_menu, int mouse_x, int mouse_y, int, int 
 	return TrackPopupModel(*static_cast<XMenuModel *>(in_menu), mouse_x, mouse_y, current);
 }
 
+bool	XWin::IsDoubleClick(void) const
+{
+	return mImpl->double_click;
+}
+
+void	XWin::SendClickDown(int x, int y, int button, bool is_double)
+{
+	XWinQtKeep keep(mImpl);				// this may be deleted in there
+	QScopedValueRollback<bool> now(mImpl->double_click, is_double);
+	ClickDown(x, y, button);
+}
+
 bool	XWin::IsBusy(void)
 {
 	return sBusy || GestureWindow();
@@ -576,7 +589,7 @@ bool	XWinQtImpl::ContentEvent(QEvent * e)
 	case QEvent::MouseButtonDblClick:
 		{
 			QMouseEvent * m = static_cast<QMouseEvent *>(e);
-			Press(PixelAt(m->position()), m->button(), MapButton(m));
+			Press(PixelAt(m->position()), m->button(), MapButton(m), e->type() == QEvent::MouseButtonDblClick);
 		}
 		return true;
 	case QEvent::MouseButtonRelease:

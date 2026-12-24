@@ -27,16 +27,13 @@
 #include "WED_ToolUtils.h"
 #include "WED_DrawUtils.h"
 #include "GISUtils.h"
-#include "GUI_Timer.h"
 #if APL
 	#include <OpenGL/gl.h>
 #else
 	#include <GL/gl.h>
 #endif
 
-#if TOOLKIT_QT
-#define kDoubleClickTime GUI_DoubleClickTime()
-#else
+#if !TOOLKIT_QT
 const float kDoubleClickTime = APL ? 0.5 : 0.2;
 #endif
 const int kDoubleClickDist = 3;
@@ -274,9 +271,13 @@ int			WED_CreateToolBase::CreationDown(const Point2& start_pt)
 {
 	if (!CanCreateNow()) return 0;
 
+#if TOOLKIT_QT
+	if (GetHost()->IsDoubleClickNow())
+#else
 	double now = GetHost()->GetTimeNow();
 	if (now-mLastTime < kDoubleClickTime &&
 		within_dist(start_pt, mLastPt, GetZoomer(), kDoubleClickDist))
+#endif
 	{
 		if (mPts.size() >= mMinPts)
 			DoEmit(0);
@@ -294,8 +295,10 @@ int			WED_CreateToolBase::CreationDown(const Point2& start_pt)
 
 	RecalcHeadings();
 
+#if !TOOLKIT_QT
 	mLastTime = now;
 	mLastPt = start_pt;
+#endif
 	return 1;
 }
 

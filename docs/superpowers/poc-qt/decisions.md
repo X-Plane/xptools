@@ -299,3 +299,14 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
   fits the menu on the screen is inferred.
 - **Choice:** leave it. It is Qt's own behaviour, the item under the pointer is the one that is set, and a quick click sets nothing.
 - **Reverse:** for the arrow keys probably `menu.setActiveAction(at)`, not tried. The position needs a menu of our own, or fewer items.
+
+## 21. Qt says what a double-click is (2026-12-24, asked for by Stefan)
+
+- **Before:** tables and create tools compared the time at which WED handled two clicks with the system's double-click time, and allowed 3 pixels.
+- **Choice:** take Qt's answer, `XWin::IsDoubleClick()`. It goes by the times of the events and the system's settings. It holds only inside the
+  `ClickDown` for that press, so `ClickDown` needs no new parameter. Tables still want both clicks in the same cell.
+- **Different now:** the third of three quick clicks is an ordinary click. The distance is Qt's, usually 5 pixels, so a first point dragged less than
+  that still counts as clicked.
+- **Not taken:** a parameter for `ClickDown` and `MouseDown`: it would change every pane, native too.
+- `GUI_DoubleClickTime()` stays only for the MCP server, whose clicks don't pass through Qt.
+- **Reverse:** remove `IsDoubleClickNow` and take the clock again in `GUI_TextTable::CellMouseDown` and `WED_CreateToolBase::CreationDown`.

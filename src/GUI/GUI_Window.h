@@ -80,6 +80,9 @@ public:
 	virtual bool			IsActiveNow(void) const;
 	virtual bool			IsVisibleNow(void) const;
 	virtual	void			GetMouseLocNow(int * out_x, int * out_y);
+#if TOOLKIT_QT
+	virtual	bool			IsDoubleClickNow(void) { return XWin::IsDoubleClick(); }
+#endif
 	virtual bool			IsKeyPressedNow(int virtualKey);
 
 	// From GUI_Commander
@@ -131,6 +134,10 @@ private:
 	bool			mSynthMouse = false;
 	int				mSynthMouseX = 0;
 	int				mSynthMouseY = 0;
+#if TOOLKIT_QT
+	int				mSynthDown[3] = { 0 };		// x, y and button of the last synthetic press
+	double			mSynthDownTime = -9.9e9;	// long ago if the next one can't make a double-click
+#endif
 	CaptureFunc		mCapture;
 
 

@@ -1051,8 +1051,29 @@ void		GUI_Window::SynthMouse(int kind, int x, int y, int button)
 	int cx = OGL2Client_X(x, mWindow);
 	int cy = OGL2Client_Y(y, mWindow);
 	switch(kind) {
+#if TOOLKIT_QT
+	case synth_down:
+		{
+			// Qt doesn't see these, so its rule for double-clicks is done here
+			double now = GetTimeNow();
+			bool is_double = button == mSynthDown[2] && abs(x - mSynthDown[0]) < 3 && abs(y - mSynthDown[1]) < 3 &&
+							now - mSynthDownTime < GUI_DoubleClickTime();
+			mSynthDown[0] = x;
+			mSynthDown[1] = y;
+			mSynthDown[2] = button;
+			mSynthDownTime = is_double ? -9.9e9 : now;
+			SendClickDown(cx, cy, button, is_double);
+		}
+		break;
+#else
 	case synth_down:	ClickDown(cx, cy, button);	break;
-	case synth_drag:	ClickDrag(cx, cy, button);	break;
+#endif
+	case synth_drag:
+#if TOOLKIT_QT
+		if (abs(x - mSynthDown[0]) >= 3 || abs(y - mSynthDown[1]) >= 3) mSynthDownTime = -9.9e9;
+#endif
+		ClickDrag(cx, cy, button);
+		break;
 	case synth_up:		ClickUp(cx, cy, button);	break;
 	case synth_move:	ClickMove(cx, cy);			break;
 	}
