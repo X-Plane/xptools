@@ -92,6 +92,18 @@ See [wed-object-model.md](knowledge/wed-object-model.md#persistence-earthwedxml)
 
 See [gui-framework.md](knowledge/gui-framework.md#modality-is-modeless-code-flow).
 
+### macOS: after a cancelled quit, the package that stays open can't be saved with Cmd+S or the menu
+**Risk of losing work.** Native WED on macOS only; not in WED on Qt. Found by running it, 2026-12-24.
+1. Open two packages and leave an unsaved change in both.
+2. Quit, answer the first question with Save or Discard and the second one with Cancel.
+- **Observed:** if the package that stays open is the one whose window was in front, nearly all commands are disabled: Undo, Save, Close, Validate. Cmd+S and
+  Cmd+W do nothing, and nothing says so. Clicks in the window don't help. Every time under that condition (11 of 11 runs at 6e5ba0ca5 and 4 of 4 at
+  d18079ad4, so it isn't new). If the other package stays, all is well. Which one is asked first varies from start to start.
+- **Way out:** quit again and choose Save: that writes the file (7 of 7). Also worked, once each: the window's close button and Save; minimising the window
+  and bringing it back; clicking a package in the start window and going back. After the last two all commands work again.
+- **With Qt:** 3 of 3 runs under the same condition keep all commands, and Cmd+S writes the file.
+- The cause wasn't looked for.
+
 ### macOS: Shift+Cmd+Q logs out when "Make Regular Poly" is disabled
 `src/WEDWindows/WED_Menus.cpp:122` gives this command Shift+Cmd+Q, which is also the system's shortcut for "Log Out...".
 Native and with Qt.
