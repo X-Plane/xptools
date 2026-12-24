@@ -3,6 +3,7 @@
 
 #include "XWinQtTest.h"
 #include "XQtApp.qt.h"
+#include "XQtPanelKeys.qt.h"
 #include "XWin.qt.h"
 #include "GUI_Defs.h"
 #include "XMenuModel.h"
@@ -1868,6 +1869,53 @@ private Q_SLOTS:
 
 	// On Wayland Qt moves a panel with a drag, and that is a nested event loop. No test can start one there, so this looks at
 	// what is around the events that do.
+	void panelMoveKeepsHeldKeys()			// without a drag
+	{
+		PanelWin w;
+		QVERIFY(w.Open());
+		QTest::keyPress(w.Window(), 'a');
+		QVERIFY(XWin::IsKeyDown(GUI_VK_A));
+		QMouseEvent move(QEvent::MouseMove, QPointF(60, 50), w.Dock()->mapToGlobal(QPointF(60, 50)), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+		QCoreApplication::sendEvent(w.Dock(), &move);
+		QVERIFY(XWin::IsKeyDown(GUI_VK_A));
+		QTest::keyRelease(w.Window(), 'a');
+	}
+
+	void panelKeysReachWindow()
+	{
+		PanelWin w;
+		QVERIFY(w.Open());
+		QKeyEvent two(QEvent::KeyPress, 0, Qt::NoModifier, "ab");
+		w.log.clear();
+		XQt_PassKeyToWindow(w.widget, &two);
+		QVERIFY(two.isAccepted());
+		COMPARE_LOG(w.log, { "key a", "key b" });
+		w.log.clear();
+		{
+			XWinQtLoop popup;
+			XQt_PassKeyToWindow(w.widget, &two);
+		}
+		COMPARE_LOG(w.log, { });
+
+		// Nothing before the window is ready, and nothing after it is gone
+		PanelWin early;
+		XQt_PassKeyToWindow(early.widget, &two);
+		COMPARE_LOG(early.log, { });
+		struct Closing : public PanelWin {
+			QStringList& keys;
+			Closing(QStringList& k) : keys(k) { }
+			int		KeyPressed(uint32_t c, long, long, long) override { keys << QString(QChar(c)); delete this; return 0; }
+		};
+		QStringList keys;
+		Closing * c = new Closing(keys);
+		QVERIFY(c->Open());
+		QPointer<QWidget> widget = c->widget;
+		XQt_PassKeyToWindow(widget, &two);
+		QCOMPARE(keys, QStringList("a"));
+		QVERIFY(widget);						// until the event loop runs
+		QTRY_VERIFY(!widget);
+	}
+
 	void panelDragCountsAsBusy()
 	{
 		PanelWin w;

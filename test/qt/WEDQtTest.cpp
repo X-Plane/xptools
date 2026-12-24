@@ -4,15 +4,19 @@
 #include "XQtApp.qt.h"
 #include <QRegularExpression>
 #include <QtTest>
+#include <QDialog>
 #include <QDockWidget>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
+#include <QVBoxLayout>
 #include "XWin.qt.h"
 #include "GUI_Application.h"
 #include "GUI_Clipboard.h"
 #include "GUI_Fonts.h"
 #include "GUI_Menus.h"
 #include "GUI_PixelScale.h"
+#include "GUI_QtFocus.qt.h"
 #include "GUI_Table.h"
 #include "GUI_TextTable.h"
 #include "GUI_Timer.h"
@@ -21,6 +25,7 @@
 #include "WED_Line_Selector.h"
 #include "WED_MapToolNew.h"
 #include "WED_PackageListAdapter.h"
+#include "WED_Sign_Editor.h"
 #include "WED_ToolInfoAdapter.h"
 #include "WED_Map.h"
 #include "WED_MapPreviewPane.h"
@@ -380,6 +385,62 @@ private Q_SLOTS:
 		QCOMPARE(p.at(449, 100), QColor(255, 0, 0));
 		QCOMPARE(p.at(100, 349), QColor(255, 0, 0));
 		QCOMPARE(p.at(449, 349), QColor(255, 0, 0));
+	}
+
+	void endOpenEditsWhileTablesGo()
+	{
+		struct Cells : public TestCells {
+			void	GetCellContent(int x, int y, GUI_CellContent& c) override
+			{
+				TestCells::GetCellContent(x, y, c);
+				c.content_type = gui_Cell_EditText;
+				c.is_selected = c.is_disclosed = c.string_is_resource = 0;
+				c.can_edit = 1;
+				c.text_val = "old";
+			}
+			void	AcceptEdit(int, int, const GUI_CellContent& c, int) override
+			{
+				log << QString::fromStdString(c.text_val);
+				if (on_edit) on_edit();
+			}
+			QStringList				log;
+			std::function<void()>	on_edit;
+		} cells;
+		TestWindow w;
+		SquareCells squares;
+		// The table with the edit has the lowest address, so it comes first and the others are gone by their turn
+		vector<std::unique_ptr<GUI_TextTable> > others;
+		for (int n = 0; n < 20; ++n) others.emplace_back(new GUI_TextTable(&w, 0, 0));
+		std::sort(others.begin(), others.end(), [](auto& a, auto& b) { return std::less<GUI_TextTable *>()(b.get(), a.get()); });
+		std::unique_ptr<GUI_TextTable> first = std::move(others.back());
+		others.pop_back();
+		GUI_TextTable& text = *first;
+		GUI_Table * table = new GUI_Table(0);				// the window deletes it
+		table->SetGeometry(&squares);
+		table->SetContent(&text);
+		text.SetProvider(&cells);
+		text.SetGeometry(&squares);
+		text.SetParentTable(table);
+		table->SetBounds(0, 0, 400, 300);
+		table->SetParent(&w);
+		table->Show();
+		QVERIFY(QTest::qWaitForWindowExposed(w.mImpl->windowHandle()));
+		QTRY_VERIFY(w.mImpl->ready);
+		QTest::mouseClick(w.mImpl->windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+		w.KeyPressed('n', GUI_VK_N, gui_DownFlag, 0);
+		QCOMPARE(cells.log, QStringList());
+		vector<vector<char> > junk;
+		cells.on_edit = [&]
+		{
+			others.clear();
+			for (int n = 0; n < 100; ++n) junk.emplace_back(sizeof(GUI_TextTable), 1);		// where they were, so that using one crashes
+			GUI_TextTable::EndOpenEdits();					// as when an alert in here moves the focus
+			for (int n = 0; n < 5; ++n) others.emplace_back(new GUI_TextTable(&w, 0, 0));
+		};
+		GUI_TextTable::EndOpenEdits();
+		QCOMPARE(cells.log, QStringList("n"));
+		GUI_TextTable::EndOpenEdits();
+		QCOMPARE(cells.log, QStringList("n"));
 	}
 
 	void fontMetricsUnchanged()
@@ -987,6 +1048,47 @@ static void	ForEachKey(const vector<XMenuModel *>& menus, std::function<void(con
 
 #define FILL(doc)	do { Fill(doc); if (QTest::currentTestFailed()) return; } while (0)
 
+// A Qt panel in a document's window, with a text field and a widget that uses no keys
+struct TestPanel {
+	WED_DocumentWindow *			w;
+	QPointer<QWidget>				box;
+	QLineEdit *						field;
+	QWidget *						plain;
+	std::unique_ptr<GUI_QtFocus>	focus;
+
+	TestPanel(const Doc& doc, const char * id = "test") : w(doc.w), box(new QWidget), field(new QLineEdit), plain(new QWidget)
+	{
+		plain->setFocusPolicy(Qt::StrongFocus);
+		plain->setMinimumSize(100, 100);
+		QVBoxLayout * column = new QVBoxLayout(box);
+		column->addWidget(field);
+		column->addWidget(plain);
+		w->AddPanel(id, "Test", xwin_panel_left, 200, box);
+		focus.reset(new GUI_QtFocus(w, box));
+		QTest::qWait(100);
+	}
+	// Through the window, as a real one: Qt moves its focus before it sends the press
+	void	Click(QWidget * widget) const
+	{
+		QWidget * window = widget->window();
+		QTest::mouseClick(window->windowHandle(), Qt::LeftButton, Qt::NoModifier, widget->mapTo(window, widget->rect().center()));
+	}
+	void	ClickMap(void) const
+	{
+		int b[4];
+		w->GetMapPane()->GetMap()->GetBounds(b);
+		QTest::mouseClick(ImplOf(w)->windowHandle(), Qt::LeftButton, Qt::NoModifier, FromGUI(w, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2));
+	}
+};
+
+template<class T> static T *	FindEditor(const Doc& doc)		// an open one, in the pane that covers the whole window
+{
+	for (int n = 0; n < doc.w->CountChildren(); ++n)
+		for (int m = 0; m < doc.w->GetNthChild(n)->CountChildren(); ++m)
+			if (T * e = dynamic_cast<T *>(doc.w->GetNthChild(n)->GetNthChild(m))) return e;
+	return nullptr;
+}
+
 class RunningWEDTests : public QObject {
 	Q_OBJECT
 
@@ -1184,6 +1286,16 @@ class RunningWEDTests : public QObject {
 		QVERIFY(!XWin::IsBusy());
 	}
 	void	Click(const Doc& doc, QPoint p, int delay = -1)		{ Gesture(doc, p, p, false, delay); }
+
+	// Opens the name in the hierarchy, with all of the text selected
+	void	EditName(const Doc& doc, const char * what)
+	{
+		QPoint name = FindCell(doc, true, [=](const GUI_CellContent& c, const string&) { return c.text_val == what; });
+		QVERIFY(!name.isNull());
+		Click(doc, name);
+		Click(doc, name);
+		doc.Key(Qt::Key_A, Qt::ControlModifier);
+	}
 
 	static bool	SyntheticDrags(void)			// the others want a real mouse button
 	{
@@ -1557,6 +1669,386 @@ private Q_SLOTS:
 		doc.Type("Shed");
 		doc.Key(Qt::Key_Return);
 		QVERIFY(doc.Find("Shed"));
+	}
+
+	void panelFocusEndsOldEdit()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		TestPanel p(doc);
+
+		doc.Select("Taxi");
+		QTest::qWait(50);
+		string before = doc.Content();
+		EditName(doc, "Taxi");
+		doc.Type("X");
+		QVERIFY(doc.Content() == before);
+		p.Click(p.plain);
+		QVERIFY(p.focus->IsFocused());
+		QVERIFY(doc.Find("X") && !doc.Find("Taxi"));
+		doc.d->GetUndoMgr()->Undo();
+		QVERIFY(doc.Content() == before);
+
+		// A line: what the arrow keys marked is not taken
+		doc.Select("Taxi");
+		WED_Thing * node = doc.Find("Taxi")->GetNthChild(0)->GetNthChild(0);
+		node->StartOperation("Select");
+		WED_GetSelect(doc.d)->Clear();
+		WED_GetSelect(doc.d)->Select(node);
+		node->CommitOperation();
+		QTest::qWait(50);
+		before = doc.Content();
+		QPoint cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_LineEnumSet; });
+		QVERIFY(!cell.isNull());
+		Click(doc, cell);
+		QVERIFY(FindEditor<WED_Line_Selector>(doc));
+		doc.Key(Qt::Key_Down);
+		p.Click(p.field);
+		QVERIFY(!FindEditor<WED_Line_Selector>(doc));
+		QVERIFY(p.focus->IsFocused());
+		QVERIFY(doc.Content() == before);
+
+		// A sign is saved
+		Json::Value sign, all;
+		sign["class"] = "WED_AirportSign";
+		sign["props"]["hierarchy.name"] = "{@L}A";
+		sign["props"]["point.latitude"] = 42.001;
+		sign["props"]["point.longitude"] = -71.001;
+		all.append(sign);
+		map<string, int> refs;
+		vector<int> ids;
+		WED_MCPError err;
+		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
+		apt->StartCommand("Sign");
+		QVERIFY(WED_MCP_InjectObjects(apt, 0, all, refs, ids, err));
+		apt->CommitCommand();
+		doc.Select("{@L}A");
+		QTest::qWait(50);
+		before = doc.Content();
+		cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_TaxiText; });
+		QVERIFY(!cell.isNull());
+		Click(doc, cell);
+		QVERIFY(FindEditor<WED_Sign_Editor>(doc));
+		doc.Type("B");
+		p.Click(p.plain);
+		QVERIFY(!FindEditor<WED_Sign_Editor>(doc));
+		QVERIFY(doc.Content() != before && !doc.Find("{@L}A"));
+		doc.d->GetUndoMgr()->Undo();
+		QVERIFY(doc.Content() == before);
+	}
+
+	void textFieldKeepsItsKeys()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		TestPanel p(doc);
+		doc.Select("Hangar");
+		doc.w->MenuPicked(gui_Clear);					// so that an undo in the document would show
+		QVERIFY(!doc.Find("Hangar"));
+		WED_MapPane * pane = doc.w->GetMapPane();
+		const int tool = pane->GetCurrentTool();
+		const string before = doc.Content();
+		const int dirty = doc.d->GetArchive()->IsDirty();
+		p.Click(p.field);
+		QVERIFY(p.field->hasFocus());
+		// Also with nothing to undo
+		for (Qt::KeyboardModifiers m : { Qt::KeyboardModifiers(Qt::ControlModifier), Qt::ControlModifier | Qt::ShiftModifier })
+		{
+			doc.Key(Qt::Key_Z, m);
+			QVERIFY(doc.Content() == before);
+		}
+		doc.Type("ab");
+		QCOMPARE(p.field->text(), QString("ab"));
+		doc.Key(Qt::Key_Backspace);
+		QCOMPARE(p.field->text(), QString("a"));
+		doc.Key(Qt::Key_Delete);
+		doc.Key(Qt::Key_Z, Qt::ControlModifier);
+		QCOMPARE(p.field->text(), QString("ab"));
+		doc.Key(Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+		QCOMPARE(p.field->text(), QString("a"));
+		doc.Type("v");
+		QCOMPARE(p.field->text(), QString("av"));
+		QVERIFY(doc.Content() == before);
+		QCOMPARE(doc.d->GetArchive()->IsDirty(), dirty);
+		QCOMPARE(pane->GetCurrentTool(), tool);
+
+		// Return, which the field has no use for: Qt offers it to the widgets around it, and in the map it finishes a shape
+		for (int n = 0; n < pane->CountTools(); ++n)
+			if (pane->GetNthTool(n) && string(pane->GetNthTool(n)->GetToolName()) == "Taxiway") pane->SetCurrentTool(n);
+		int b[4];
+		pane->GetMap()->GetBounds(b);
+		const QPoint c = doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+		for (QPoint at : { c, c + QPoint(80, 0), c + QPoint(80, 60) })
+			QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+		p.Click(p.field);
+		doc.Key(Qt::Key_Return);
+		QVERIFY(doc.Content() == before);
+		p.Click(p.plain);
+		doc.Key(Qt::Key_Return);
+		QVERIFY(doc.Content() != before);
+	}
+
+	void textFieldGetsEditCommands()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		TestPanel p(doc);
+		doc.Select("Taxi");
+		const string before = doc.Content();
+		string name;
+		int check = 0;
+		p.Click(p.field);
+		doc.Type("ab");
+		p.field->selectAll();
+		GUI_SetTextToClipboard("old");
+		QVERIFY(doc.w->MenuQuery(gui_Copy, name, check));
+		doc.w->MenuPicked(gui_Copy);
+		string text;
+		QVERIFY(GUI_GetTextFromClipboard(text));
+		QCOMPARE(text, string("ab"));
+		doc.w->MenuPicked(gui_Clear);
+		QCOMPARE(p.field->text(), QString());
+		QVERIFY(doc.Find("Taxi"));
+
+		// Also when there is nothing to do for the field
+		QVERIFY(doc.w->MenuQuery(gui_Clear, name, check));
+		doc.w->MenuPicked(gui_Clear);
+		doc.Type("cd");
+		doc.Key(Qt::Key_Home);
+		doc.w->MenuPicked(gui_Clear);
+		QCOMPARE(p.field->text(), QString("cd"));
+		doc.w->MenuPicked(gui_SelectAll);
+		QCOMPARE(p.field->selectedText(), QString("cd"));
+		doc.w->MenuPicked(gui_Cut);
+		doc.w->MenuPicked(gui_Paste);
+		doc.w->MenuPicked(gui_Paste);
+		QCOMPARE(p.field->text(), QString("cdcd"));
+		QVERIFY(doc.Content() == before);
+
+		// The menu bar takes Qt's focus when it is used with the keyboard
+		QMenuBar * bar = qobject_cast<QMenuBar *>(ImplOf(doc.w)->menuWidget());
+		if (bar && !APL)
+		{
+			bar->setFocus(Qt::MenuBarFocusReason);
+			doc.w->MenuPicked(gui_SelectAll);
+			QCOMPARE(p.field->selectedText(), QString("cdcd"));
+			p.field->setFocus(Qt::MenuBarFocusReason);
+		}
+		// Other commands are for the document
+		QVERIFY(doc.w->MenuQuery(gui_SelectNone, name, check));
+		doc.w->MenuPicked(gui_SelectNone);
+		QCOMPARE(WED_GetSelect(doc.d)->GetSelectionCount(), 0);
+	}
+
+	void undoFromMenuGoesToFieldFirst()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		TestPanel p(doc);
+		doc.Select("Hangar");
+		doc.w->MenuPicked(gui_Clear);
+		QVERIFY(!doc.Find("Hangar"));
+		p.Click(p.field);
+		doc.Type("a");
+		string name;
+		int check = 0;
+		QVERIFY(doc.w->MenuQuery(gui_Undo, name, check));
+		QCOMPARE(name, string("&Undo"));				// not that of the document
+		doc.w->MenuPicked(gui_Undo);
+		QCOMPARE(p.field->text(), QString());
+		QVERIFY(!doc.Find("Hangar"));
+		doc.w->MenuPicked(gui_Redo);
+		QCOMPARE(p.field->text(), QString("a"));
+		doc.w->MenuPicked(gui_Undo);
+		doc.w->MenuPicked(gui_Undo);
+		QVERIFY(doc.Find("Hangar"));
+		p.field->setText("");							// forgets its undo and redo
+		doc.w->MenuPicked(gui_Redo);
+		QVERIFY(!doc.Find("Hangar"));
+	}
+
+	void plainPanelPassesKeys()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		TestPanel p(doc);
+		WED_MapPane * pane = doc.w->GetMapPane();
+		doc.Type("v");
+		const int vertex = pane->GetCurrentTool();
+		doc.Type("t");
+		const int other = pane->GetCurrentTool();
+		QVERIFY(vertex != other);
+		for (bool floating : { false, true })
+		{
+			if (floating)
+			{
+				ImplOf(doc.w)->findChild<QDockWidget *>("test")->setFloating(true);
+				QVERIFY(QTest::qWaitForWindowExposed(p.box->window()->windowHandle()));
+				p.box->window()->activateWindow();			// a real click does it
+				QVERIFY(QTest::qWaitForWindowActive(p.box->window()));
+			}
+			doc.Select("Taxi");
+			const string before = doc.Content();
+			p.Click(p.plain);
+			QTRY_VERIFY(p.plain->hasFocus());
+			QVERIFY(p.focus->IsFocused());
+			auto key = [&](int k) { QTest::keyClick(p.plain->window()->windowHandle(), Qt::Key(k)); };
+			key(Qt::Key_V);
+			QCOMPARE(pane->GetCurrentTool(), vertex);
+			key(Qt::Key_T);
+			QCOMPARE(pane->GetCurrentTool(), other);
+			QVERIFY(doc.Content() == before);
+			key(Qt::Key_Delete);
+			QVERIFY(!doc.Find("Taxi"));
+			QVERIFY(doc.Find("Hangar"));
+			doc.d->GetUndoMgr()->Undo();					// one step
+			QVERIFY(doc.Content() == before);
+		}
+	}
+
+	void focusReturnsToMap()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.Key(Qt::Key_A, Qt::ControlModifier);
+		const int count = WED_GetSelect(doc.d)->GetSelectionCount();
+		QVERIFY(count > 0);
+		TestPanel p(doc);
+		p.Click(p.field);
+		doc.Type("ab");
+		QVERIFY(p.focus->IsFocused());
+		p.ClickMap();
+		QVERIFY(!p.focus->IsFocused());
+		QVERIFY(doc.w->IsFocused());
+		doc.Key(Qt::Key_D, Qt::ControlModifier);
+		QCOMPARE(WED_GetSelect(doc.d)->GetSelectionCount(), 0);
+		doc.Key(Qt::Key_A, Qt::ControlModifier);
+		QCOMPARE(WED_GetSelect(doc.d)->GetSelectionCount(), count);
+
+		// Closing the panel
+		p.Click(p.field);
+		QVERIFY(p.focus->IsFocused());
+		ImplOf(doc.w)->findChild<QDockWidget *>("test")->close();
+		QVERIFY(!p.focus->IsFocused());
+		QVERIFY(ImplOf(doc.w)->content->hasFocus());
+	}
+
+	void clickInOldAreaKeepsItsEdit()			// one click moves Qt's focus there and opens the cell
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		TestPanel p(doc);
+		doc.Select("Tower");
+		QTest::qWait(50);
+		QPoint cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.text_val == "Tower"; });
+		QVERIFY(!cell.isNull());
+		p.Click(p.field);
+		QVERIFY(p.focus->IsFocused());
+		Click(doc, cell);
+		QVERIFY(ImplOf(doc.w)->content->hasFocus());
+		doc.Type("X");
+		doc.Key(Qt::Key_Return);
+		QVERIFY(doc.Find("X"));
+		QCOMPARE(p.field->text(), QString());
+
+		// The press can also come before Qt moves its focus
+		p.Click(p.plain);
+		cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.text_val == "X"; });
+		QWidget * content = ImplOf(doc.w)->content;
+		const QPointF at = content->mapFrom(ImplOf(doc.w), cell);
+		auto send = [=](QEvent::Type type, Qt::MouseButtons buttons)
+		{
+			QMouseEvent e(type, at, content->mapToGlobal(at), Qt::LeftButton, buttons, Qt::NoModifier);
+			QCoreApplication::sendEvent(content, &e);
+		};
+		Later(50, [=] { send(QEvent::MouseButtonRelease, Qt::NoButton); });		// the press can wait for it
+		send(QEvent::MouseButtonPress, Qt::LeftButton);
+		QTRY_VERIFY(!XWin::IsBusy());
+		QVERIFY(p.plain->hasFocus());
+		QVERIFY(!p.focus->IsFocused());
+		content->setFocus();
+		doc.Type("Y");
+		doc.Key(Qt::Key_Return);
+		QVERIFY(doc.Find("Y"));
+	}
+
+	void otherFocusChangesLeaveEditOpen()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		TestPanel p(doc);
+		string before = doc.Content();
+		EditName(doc, "Taxi");
+		doc.Type("X");
+		{												// a dialog, and with it the program's focus going to nothing
+			QDialog dialog;
+			QLineEdit field(&dialog);
+			dialog.show();
+			QVERIFY(QTest::qWaitForWindowActive(&dialog));
+			field.setFocus();
+			QTRY_VERIFY(field.hasFocus());
+		}
+		Front(doc);
+		QTRY_VERIFY(ImplOf(doc.w)->content->hasFocus());
+		QVERIFY(!doc.Find("X"));
+		doc.Type("Y");
+		doc.Key(Qt::Key_Return);
+		QVERIFY(doc.Find("XY"));
+
+		// The same for a panel: it still has WED's focus after the dialog
+		p.Click(p.field);
+		{
+			QDialog dialog;
+			dialog.show();
+			QVERIFY(QTest::qWaitForWindowActive(&dialog));
+			QTRY_VERIFY(!p.field->hasFocus());
+			QVERIFY(p.focus->IsFocused());
+		}
+		Front(doc);
+		QTRY_VERIFY(p.field->hasFocus());
+		QVERIFY(p.focus->IsFocused());
+	}
+
+	void panelsOfTwoDocuments()
+	{
+		Doc docs[2] = { NewDoc(), NewDoc() };
+		for (Doc& d : docs) { Front(d); FILL(d); }
+		TestPanel a(docs[0]), b(docs[1]);
+		Front(docs[0]);
+		a.Click(a.field);
+		QVERIFY(a.focus->IsFocused());
+		Front(docs[1]);
+		b.Click(b.field);
+		QVERIFY(b.focus->IsFocused() && !a.focus->IsFocused());
+		b.ClickMap();
+		QVERIFY(docs[1].w->IsFocused());
+		Front(docs[0]);
+		QTRY_VERIFY(a.field->hasFocus());
+		QVERIFY(a.focus->IsFocused());
+
+		// The keys of a panel that lost its document go nowhere
+		b.focus.reset();
+		Front(docs[1]);
+		docs[1].Select("Taxi");
+		string before = docs[1].Content();
+		b.Click(b.plain);
+		QTRY_VERIFY(b.plain->hasFocus());
+		QTest::keyClick(b.plain->window()->windowHandle(), Qt::Key_Delete);
+		QVERIFY(docs[1].Content() == before);
+	}
+
+	void closeFromPanel()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		TestPanel p(doc);
+		p.Click(p.plain);
+		QVERIFY(p.focus->IsFocused());
+		QPointer<QWidget> box = p.box;
+		doc.Key(Qt::Key_W, Qt::ControlModifier);
+		QTRY_VERIFY(!doc.IsOpen());
+		QTRY_VERIFY(!box);
+		QVERIFY(!p.focus->GetCmdParent());
 	}
 
 	void doubleClickOpensPackage()

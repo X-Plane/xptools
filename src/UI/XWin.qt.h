@@ -1,7 +1,7 @@
 #ifndef XWIN_QT_H
 #define XWIN_QT_H
 
-// The Qt window behind an XWin. Private to src/UI and its tests.
+// The Qt window behind an XWin. Private to src/UI, the *.qt.cpp files that use it, and the tests.
 
 #include "XWin.h"
 #include "XQtApp.qt.h"

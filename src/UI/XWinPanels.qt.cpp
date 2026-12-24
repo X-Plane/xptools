@@ -3,9 +3,9 @@
 #include "XWin.qt.h"
 #include "XQtKeys.qt.h"
 
+#include <QAbstractEventDispatcher>
 #include <QDataStream>
 #include <QDockWidget>
-#include <QGuiApplication>
 #include <QLayout>
 #include <QMenuBar>
 #include <QMouseEvent>
@@ -23,8 +23,11 @@ protected:
 			return QDockWidget::event(e);
 		XWinQtKeep keep(mImpl);			// also keeps us, a child
 		XWinQtLoop running;
+		bool looped = false;
+		auto wakes = QObject::connect(QAbstractEventDispatcher::instance(), &QAbstractEventDispatcher::awake, [&looped] { looped = true; });
 		bool result = QDockWidget::event(e);
-		if (QGuiApplication::platformName().startsWith("wayland")) XQtKeyTracker::Get().Clear();	// Qt keeps the keys of a drag to itself
+		QObject::disconnect(wakes);
+		if (looped) XQtKeyTracker::Get().Clear();		// a drag. Qt keeps its keys to itself.
 		return result;
 	}
 private:

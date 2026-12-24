@@ -35,3 +35,22 @@ One entry per open choice, in this form:
 - **Reason:** the layout stays the plain `saveState(1)` of the plan, and a wrong one never touches the window. The format is private to
   Qt, but Qt is linked statically and has to read old layouts, and tests notice a change. The worst case is a forgotten layout.
 - **Reverse:** put the names in front of the text in `GetPanelLayout`, and compare those.
+
+## 4. Ctrl+Z in a text field never reaches the document, but Undo from the menu can (2026-12-24, Task 3)
+
+- **Question:** what do Undo and Redo do when the focused text field has nothing to undo or redo? The plan's rule passes the commands
+  on to the document. It also says that Ctrl+Z while the user types in the search field never changes the scenery.
+- **Options:** key and menu both go to the document; both do nothing; the key stays in the field and the menu command goes on.
+- **Choice:** the last one. `QLineEdit` keeps these keys by itself; `GUI_QtFocus` passes on the command.
+- **Reason:** holding Ctrl+Z in the search field can't undo work in the scenery, and it is Qt's default. Picking Undo in the menu is
+  deliberate, and the item then shows the name of the document's change. On the Mac the menu bar might take the key first; not tried yet.
+- **Reverse:** to keep the menu command in the field too, return 1 for `gui_Undo` and `gui_Redo` in `GUI_QtFocus::CanHandleCommand`.
+
+## 5. `GUI_QtFocus` passes the unused keys of all widgets in a panel (2026-12-24, Task 3)
+
+- **Question:** who calls `XQt_PassKeyToWindow`?
+- **Options:** each widget, in its `keyPressEvent`; a filter on the panel, where Qt brings every key that a child ignored.
+- **Choice:** the filter. A widget can still call the function itself for a key that it would otherwise use, such as a letter in a list.
+- **Reason:** standard widgets such as combo boxes need no subclass. The panel itself should be a plain container: if it takes the
+  focus, it has to pass its keys itself.
+- **Reverse:** remove the `KeyPress` part of `GUI_QtFocus::eventFilter`.

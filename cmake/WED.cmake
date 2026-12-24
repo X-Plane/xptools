@@ -29,6 +29,8 @@ set (WED_SOURCES
 	src/UI/XQtKeys.qt.h
 	src/UI/XQtMenus.qt.cpp
 	src/UI/XQtMenus.qt.h
+	src/UI/XQtPanelKeys.qt.cpp
+	src/UI/XQtPanelKeys.qt.h
 	src/UI/XWin.qt.cpp
 	src/UI/XWin.qt.h
 	src/UI/XWinGL.qt.cpp
@@ -437,6 +439,8 @@ set (WED_SOURCES
 	src/GUI/GUI_SimpleScroller.h
 	src/GUI/GUI_SimpleTableGeometry.cpp
 	src/GUI/GUI_SimpleTableGeometry.h
+	src/GUI/GUI_QtFocus.qt.cpp
+	src/GUI/GUI_QtFocus.qt.h
 	src/GUI/GUI_Splitter.cpp
 	src/GUI/GUI_Splitter.h
 	src/GUI/GUI_TabControl.cpp

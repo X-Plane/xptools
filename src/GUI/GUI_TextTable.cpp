@@ -81,6 +81,8 @@ static float cell2line(int cell_h, int font)
 //--------------------------------------------------------------------------------------------------------------------------------------------
 
 
+static set<GUI_TextTable *>	sTables;
+
 GUI_TextTable::GUI_TextTable(GUI_Commander * parent, int indent, int live_edit) : GUI_Commander(parent),
 	mContent(NULL),
 	mClickCellX(-1),
@@ -137,10 +139,12 @@ GUI_TextTable::GUI_TextTable(GUI_Commander * parent, int indent, int live_edit) 
 	mTFColorBox[0] = 0.3;		mTFColorBox[1] = 0.5;		mTFColorBox[2] = 1.0;		mTFColorBox[3] = 1.0;
 
 	mDiscloseIndent = GUI_GetImageResourceWidth("disclose.png") / 2;
+	sTables.insert(this);
 }
 
 GUI_TextTable::~GUI_TextTable()
 {
+	sTables.erase(this);
 }
 
 void		GUI_TextTable::SetImage(const char * image, int alternations)
@@ -191,6 +195,17 @@ void		GUI_TextTable::SetTextFieldColors(
 void	GUI_TextTable::KillEditing(bool save_it)
 {
 	TerminateEdit(save_it, false, true);
+}
+
+void	GUI_TextTable::EndOpenEdits(void)
+{
+	const set<GUI_TextTable *> tables(sTables);		// saving can delete tables and make new ones
+	for (GUI_TextTable * t : tables)
+	{
+		if (!sTables.count(t)) continue;
+		if (t->mEditor)			t->ReceiveMessage(t->mCatcher, GUI_MOUSE_OUTSIDE_BOUNDS, 0);
+		else if (t->mTextField)	t->KillEditing(true);
+	}
 }
 
 
