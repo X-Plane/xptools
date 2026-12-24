@@ -158,8 +158,20 @@ int		ServicesChild(const string& mode)
 	string result = "ready";
 	if (mode == "set")
 	{
-		(void) QTest::qWaitForWindowActive(w.Window(), 3000);	// some Wayland compositors take the clipboard only from the active program
+		// Wayland takes the clipboard only from a program that has the focus and an input event newer than the last copy. The pointer
+		// entering counts as one, so be under it, wherever it is. Then hide: we may not take the focus from another program, so the
+		// test gets it back that way.
+		const bool wayland = QGuiApplication::platformName().startsWith("wayland");
+		if (wayland) { w.mImpl->hide(); w.mImpl->showFullScreen(); }	// KWin looks for the window under the pointer when one is shown, not when it grows
+		(void) QTest::qWaitFor([&] { return w.Window()->isActive() && (!wayland || w.mImpl->underMouse()); }, 5000);
 		if (!SetClipboard()) result = "SetData failed";
+		if (wayland)
+		{
+			QTest::qWait(200);
+			if (!QGuiApplication::clipboard()->ownsClipboard())
+				result = QString("clipboard refused; active %1, pointer inside %2").arg(w.Window()->isActive()).arg(w.mImpl->underMouse()).toStdString();
+			w.mImpl->hide();
+		}
 	}
 	else if (mode == "get")
 	{
@@ -493,8 +505,8 @@ private Q_SLOTS:
 			(void) QTest::qWaitForWindowActive(w.Window(), 3000);
 			string result;
 			(void) QTest::qWaitFor([&] { return (result = ReadClipboard()).empty(); }, 5000);
-			QVERIFY2(result.empty(), qPrintable(QString("%1; we are %2; formats: %3").arg(QString::fromStdString(result),
-				w.Window()->isActive() ? "active" : "not active", QGuiApplication::clipboard()->mimeData()->formats().join(" "))));
+			QVERIFY2(result.empty(), qPrintable(QString("%1%2; formats: %3").arg(w.Window()->isActive() ? "" : "no focus, so no clipboard on Wayland: ",
+				QString::fromStdString(result), QGuiApplication::clipboard()->mimeData()->formats().join(" "))));
 		}
 	}
 
