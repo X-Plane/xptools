@@ -10,6 +10,9 @@
 #include <QMainWindow>
 #include <QMenu>
 #include <QMenuBar>
+#if APL
+#include <objc/message.h>
+#endif
 
 enum { cmd_New = GUI_APP_MENUS, cmd_Sub, cmd_Up, cmd_Down, cmd_First };
 
@@ -1096,6 +1099,29 @@ private slots:
 		w.SetMenuBarModel(m.Bar(), true);
 		QTRY_VERIFY(!old);
 		QVERIFY(!XWin::IsBusy());
+	}
+#endif
+
+#if APL
+	void appMenuWorksInModalWindow()
+	{
+		Models m;
+		MenuWin below;
+		below.SetMenuBarModel(m.Bar(), true);
+		QVERIFY(below.Open());
+		MenuWin modal(xwin_style_visible | xwin_style_modal);
+		modal.SetMenuBarModel(m.Bar(), true);
+		QVERIFY(modal.Open());
+		QVERIFY(QGuiApplication::modalWindow() == modal.Window());
+
+		auto send = [](id object, const char * name) { return ((id (*)(id, SEL)) objc_msgSend)(object, sel_registerName(name)); };
+		auto item = [](id menu, long n) { return ((id (*)(id, SEL, long)) objc_msgSend)(menu, sel_registerName("itemAtIndex:"), n); };
+		id bar = send(send((id) objc_getClass("NSApplication"), "sharedApplication"), "mainMenu");
+		id menu = send(item(bar, 0), "submenu");
+		send(menu, "update");
+		id quit = item(menu, long(send(menu, "numberOfItems")) - 1);
+		QCOMPARE(QString((const char *) send(send(quit, "keyEquivalent"), "UTF8String")), QString("q"));
+		QVERIFY(((bool (*)(id, SEL)) objc_msgSend)(quit, sel_registerName("isEnabled")));
 	}
 #endif
 
