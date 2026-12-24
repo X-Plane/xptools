@@ -201,6 +201,7 @@ which on the Mac is CPU time, so slow double-clicks counted there while WED was 
 **With Qt neither uses the clock:** Qt says which press makes a double-click, by the times of the events and the settings of the system.
 `GUI_Pane::IsDoubleClickNow()` passes that on (`XWin::IsDoubleClick`). It is true only inside the `ClickDown` for that press, and only in
 the window that got it.
+- Qt also counts a first press that WED never got, such as one that only closed a popup. `XWinQtImpl::Press` sorts those out.
 - Text tables also want both clicks in the same cell: the distance that Qt allows can cross a border.
 - Of three quick clicks only the second is a double-click. A press that moved further than Qt's distance can't begin one.
 - The clicks of the MCP server don't pass through Qt, so `GUI_Window::SynthMouse` has a rule of its own, with `GUI_DoubleClickTime()`.

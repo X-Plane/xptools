@@ -92,3 +92,4 @@
 2026-12-24 | update | Qt on Wayland: held keys under Plasma's accent popup; two clicks at the same moment → gui-framework.md
 2026-12-24 | fix | Qt: the 3D preview has no input method, so held keys arrive under Plasma → gui-framework.md
 2026-12-24 | update | Qt says which press makes a double-click (`IsDoubleClickNow`); native keeps its clock → gui-framework.md, wed-mcp.md
+2026-12-24 | fix | Qt: a press that only closed a popup no longer begins a double-click → gui-framework.md
