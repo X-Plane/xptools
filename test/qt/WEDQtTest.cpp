@@ -494,6 +494,7 @@ private Q_SLOTS:
 		TestWindow w;
 		QVERIFY(QTest::qWaitForWindowExposed(w.mImpl->windowHandle()));
 		QVERIFY(QTest::qWaitFor([&] { return w.mImpl->ready; }));
+		QTRY_COMPARE(w.mImpl->content->height(), 300);		// a new menu bar takes some of it for a moment
 		DropPane left(&w, 0, 0, 200, 300), right(&w, 200, 0, 400, 300);
 		left.answer = gui_Drag_None;
 		QMimeData data;
@@ -530,23 +531,25 @@ private Q_SLOTS:
 		TestWindow w;
 		QVERIFY(QTest::qWaitForWindowActive(w.mImpl->windowHandle()));
 		QVERIFY(QTest::qWaitFor([&] { return w.mImpl->ready; }));
+		QTRY_COMPARE(w.mImpl->content->height(), 300);		// a new menu bar takes some of it for a moment
 		DropPane from(&w, 0, 0, 200, 300), to(&w, 200, 0, 400, 300);
 		to.drop_answer = gui_Drag_Copy;						// as the hierarchy, which has moved the objects by then
 		QWindow * win = w.mImpl->windowHandle();
+		auto at = [&](int x, int y) { return w.mImpl->content->mapTo(w.mImpl, QPoint(x, y)); };		// below the menu bar, if any
 		int result = -1;
 		from.on_down = [&]
 		{
 			QTimer::singleShot(100, [&]
 			{
-				QTest::mouseMove(win, QPoint(250, 50));
-				QTest::mouseMove(win, QPoint(300, 50));
+				QTest::mouseMove(win, at(250, 50));
+				QTest::mouseMove(win, at(300, 50));
 				QTest::qWait(50);
-				QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, QPoint(300, 50));
+				QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, at(300, 50));
 			});
 			int where[4] = { 0, 0, 10, 10 };
 			result = WED_DoDragSelection(&from, 100, 250, 0, where);
 		};
-		QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, QPoint(100, 50));
+		QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, at(100, 50));
 		QCOMPARE(result, (int) gui_Drag_Move);
 		QVERIFY2(to.log.contains("drop 300,250 selection 1"), qPrintable(to.log.join(" | ")));
 	}
