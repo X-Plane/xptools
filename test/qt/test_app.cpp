@@ -9,8 +9,21 @@
 #include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
 #include <QOpenGLFunctions>
+#include <QPalette>
+#include <QProcess>
+#include <QStyle>
+#include <QStyleHints>
+#include <QTemporaryDir>
 #include <QWidget>
 #include <locale.h>
+
+int	PrintLook(void)
+{
+	printf("look: %s, window %s, style %s\n", QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark ? "dark" : "light",
+		qPrintable(QApplication::palette().color(QPalette::Window).name()), qPrintable(QApplication::style()->name()));
+	XQt_Shutdown();
+	return 0;
+}
 
 class AppTests : public QObject {
 	Q_OBJECT
@@ -40,6 +53,33 @@ private Q_SLOTS:
 			dlls << QString(base + d->Name).toLower();
 		QVERIFY(dlls.contains("oleaut32.dll"));
 		QVERIFY(!dlls.contains("uiautomationcore.dll"));
+	}
+#endif
+
+#if LIN
+	// Qt can do this only if it was built with D-Bus (conanfile.py). Its KDE theme reads this file, also without a session bus.
+	void followsTheColoursOfKDE()
+	{
+		QTemporaryDir dir;
+		QFile file(dir.filePath("kdeglobals"));
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write("[General]\nColorScheme=BreezeDark\n[KDE]\nwidgetStyle=Breeze\n[Colors:Button]\nBackgroundNormal=49,54,59\n"
+				   "[Colors:Window]\nBackgroundNormal=1,2,3\n");
+		file.close();
+
+		QProcess p;
+		QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+		env.insert("XDG_CONFIG_HOME", dir.path());
+		env.insert("XDG_CURRENT_DESKTOP", "KDE");
+		env.insert("KDE_SESSION_VERSION", "6");
+		env.remove("QT_QPA_PLATFORMTHEME");
+		env.remove("QT_STYLE_OVERRIDE");
+		p.setProcessEnvironment(env);
+		p.setProcessChannelMode(QProcess::ForwardedErrorChannel);
+		p.start(QCoreApplication::applicationFilePath(), { "--print-look" });
+		QVERIFY(p.waitForFinished());
+		const QByteArray out = p.readAllStandardOutput();
+		QVERIFY2(out.contains("look: dark, window #010203, style fusion"), out.constData());
 	}
 #endif
 

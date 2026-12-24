@@ -32,6 +32,9 @@ int		XWinGLExitTest(const string& when);		// in test_xwingl.cpp: --gl-exit-test 
 // One test of test_xwingl.cpp, in a process that ends after 20 seconds even if it hangs: --gl-test <function>[:<row>]
 int		XWinGLTest(const string& what);
 
+// Prints the colours and the style that Qt took from the desktop: --print-look
+int		PrintLook(void);						// in test_app.cpp
+
 // The other program in tests with two: XWinQtTest --services-child <mode>
 int		ServicesChild(const string& mode);		// in test_services.cpp
 

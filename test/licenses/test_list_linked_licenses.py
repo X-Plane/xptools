@@ -320,6 +320,13 @@ class AppleTests(Case):
         self.assertEqual(status, 0)
         self.assertRegex(out, r"(?s)Needs a person to look at:.*zlib/1\.0.*looked at")
 
+    def test_corrected_license_replaces_that_of_the_recipe(self):
+        self.unix_packages(zlib_license="Zlib AND DocumentRef-COPYING")
+        with unittest.mock.patch.dict(lll.CORRECTED_LICENSES, {"zlib/1.0": "(AFL-2.1 OR GPL-2.0-or-later) AND TCL"}):
+            status, out, err = self.run_on(APPLE_MAP)
+        self.assertEqual((status, err), (0, ""))
+        self.assertRegex(out, r"zlib/1\.0 +\(AFL-2\.1 OR GPL-2\.0-or-later\) AND TCL")
+
     def test_qt_without_parts_fails(self):
         self.unix_packages()
         self.nodes["3"].update(name="qtbase", ref="qtbase/6.12.1")

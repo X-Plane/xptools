@@ -364,3 +364,31 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
 - **Not taken:** GLX. Our GLEW is built for EGL (`glewInit` returns 1 with GLX), and it would change Mesa as well.
 - **Not covered by a test:** ours read WED's own picture. One that reads the window from the X server (`XGetImage`) on NVIDIA would notice.
 - **Reverse:** remove the `--wrap` line and the last `#if LIN` block with its includes. Do that once Qt fixes it; look at each Qt update.
+
+## 25. Qt on Linux is built with D-Bus (2026-12-25, asked for by Stefan)
+
+- **Before:** WED's menus and dialogs were always light on Linux. Qt's KDE theme, and what asks the desktop portal, only exist with D-Bus, which
+  conan-center's recipe leaves out.
+- **Choice:** `with_dbus` in `conanfile.py`, Linux only. Now Qt's part follows the desktop's colours, also when they change while WED runs. WED's own panes keep
+  theirs. The style stays Fusion.
+- **libdbus is linked statically**, as the recipe has it, so the programs need nothing new from the system. They start without a session bus: with the
+  same colours on KDE, but a warning on stderr, and changes are not followed. GNOME's theme also warns if there
+  is a bus but no portal. We use libdbus under the AFL-2.1.
+- **Two things that would come along are off** (`disabled_features`):
+  - The portal for dropped files. When a program offers it, as Dolphin does, Qt 6.12 waits 10 ms for its answer and then finds no files. Read in Qt's
+    code, not tried.
+  - Accessibility over AT-SPI. Qt includes it only if the machine that compiles has the headers, so builds would differ. We didn't have it before.
+- **A fault in Qt 6.12.1 is worked around:** on GNOME the answer "dark" arrives after Qt has made its colours, and Qt keeps the old ones. `XQt_Init` makes it drop
+  them, on each change. No automatic test covers this.
+- **No global menu bar for any of our programs.** WED had that already. XGrinder would now have lost its menu to one.
+- **Different on KDE**, besides colours:
+  - Menus and dialogs use KDE's font, with the usual settings 10 points instead of 9, so they are larger.
+  - In questions with three buttons the first two change places: "New, Old, Cancel" for the pavement. Return still means the same button.
+    Save, Discard, Cancel stays.
+  - Qt also follows KDE's settings for the double-click time, drag distance, wheel lines, cursor blinking and single click in file dialogs.
+  - If KDE's settings contain no `[Colors:...]` groups, as in the defaults that Fedora ships, Qt takes its own old KDE colours: light grey-blue with dark
+    red, even if the name of the colour scheme is dark. Readable, but it was neutral grey before.
+- **The same as before:** file dialogs are Qt's own, not the portal's. Title bars, start-up time.
+- **Not nice in the dark:** the file dialog's arrows are black on KDE, as their pictures don't change with the colours.
+- **Reverse:** remove the two options in `conanfile.py`, `dbus` and `pkgconf/2.1.0` in `conan/qt.lock`, the `colorSchemeChanged` part in `XQt_Init`, and the test
+  `followsTheColoursOfKDE`; then write the notices again. Only light: `setColorScheme(Qt::ColorScheme::Light)` at start-up instead.

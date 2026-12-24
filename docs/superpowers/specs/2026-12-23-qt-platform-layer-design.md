@@ -60,8 +60,9 @@ Feature parity comes first; the UX revamp comes after it.
   Windows 10 1809, and glibc 2.35 on Linux: Ubuntu 22.04, the current build image, as today. macOS builds need Xcode 16.
   Qt 6.12 is the last version to support Windows 10.
 - **Qt from Conan, linked statically (call).** Each tool stays one file, as today, and Mac signing does
-  not change. Use only LGPL modules: Core, Gui, Widgets, OpenGL, OpenGLWidgets, and the Wayland *client* plugin. Never link
-  the Wayland *Compositor* module, which is GPL.
+  not change. Use only LGPL modules: Core, Gui, Widgets, OpenGL, OpenGLWidgets, the Wayland *client* plugin, and on Linux
+  DBus. Never link the Wayland *Compositor* module, which is GPL.
+- On Linux, libdbus is linked too. It offers the AFL-2.1 or the GPL, and we use it under the AFL-2.1. The notices say so and quote it.
 - LGPLv3 allows static linking if users can relink the program with a modified Qt (section 4d0). WED's MIT source and public
   build make that possible. Each release must therefore:
   - come from a public tag that builds, with the Conan lockfile and options used
@@ -239,7 +240,8 @@ release job is separate work. Their Qt versions are not released before WED's.
 **Native Wayland is required, with X11 as a fallback** (Stefan). One binary does both.
 
 - Qt picks the platform plugin at run time: prefer `wayland`, then `xcb`. `QT_QPA_PLATFORM` still overrides it.
-- At build time the Conan package needs `qtwayland=True`, `with_egl=True`, `with_x11=True`, and `xkbcommon` with Wayland.
+- At build time the Conan package needs `qtwayland=True`, `with_egl=True`, `with_x11=True`, `with_dbus=True` (added later, for the
+  desktop's colours), and `xkbcommon` with Wayland.
   No published binary has these, so Linux builds Qt from source.
 - **Static builds must link and import every run-time plugin**, on all platforms. The recipe does not wire them up, and does not
   declare most of these:

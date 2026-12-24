@@ -361,6 +361,13 @@ WED's import/export dialogs are written as callbacks, not as linear "wait for an
   already deleted. Windows then ends the process at once, still with the right exit code, and the C library, which is a
   DLL too, never writes what is left in `stdout` and other open files. Our own destructors have run by then. It happens
   only after a program such as Explorer has used UI Automation on a window, for example in a drag.
+- **On Linux the colours come over D-Bus**: from KDE's `kdeglobals` or, on other desktops, from the portal, also while WED runs. This concerns only what Qt
+  draws, so menus and dialogs. The style stays Fusion, as no other one is linked.
+  - Qt chooses KDE's theme only with `XDG_CURRENT_DESKTOP=KDE` and `KDE_SESSION_VERSION`. Without a session bus WED starts with the same colours,
+    prints a warning and doesn't follow changes.
+  - The portal answers after Qt 6.12 has made its palette, and `QGnomeTheme` never makes a new one. `XQt_Init` forces it, with
+    `setColorScheme` and `unsetColorScheme`.
+  - D-Bus is a static library, so the programs need no more from the system. Two Qt features are switched off in `conanfile.py`; it says why.
 - **The shared context may have no framebuffer.** On Linux (EGL, Wayland and X11) its offscreen surface has none, so drawing,
   clearing and reading pixels fail with GL error 1286 unless a framebuffer object is bound. Windows does not show this.
   Uploading textures and buffers is fine.
@@ -500,8 +507,8 @@ on the window that has the menu, so enable state and pick go through the same co
   window (tried on Wayland and X11). On the Mac it shouldn't either, but that has not been checked.
 - **On Wayland Qt opens no popup or menu before the program has had real input**, and events from QTest don't count. A user can't
   notice, but a headless KWin 6 has no mouse: the tests need `test/qt/fake_pointer.c` there. KWin 5.24, as in CI, has one.
-- The menu bar is always inside the window, except on the Mac (`setNativeMenuBar`). A global menu bar on a Linux desktop
-  would tell us that a menu opens but not that it closes, and `XWin` would stay busy.
+- The menu bar is always inside the window, except on the Mac (`AA_DontUseNativeMenuBar`, for all our programs). A global menu bar on a
+  Linux desktop would tell us that a menu opens but not that it closes, and `XWin` would stay busy.
 
 ### Qt dialogs (`Utils/PlatformUtils.qt.cpp`)
 
@@ -590,14 +597,14 @@ All three use the same code. What still differs:
 | Menu bar | one for all windows, at the top of the screen; app menu with About, Preferences, Quit | in each window | in each window, also if the desktop has a global one |
 | Shortcuts | `gui_ControlFlag` is Command | go by key, see `XQt_Shortcut` | go by character |
 | Quit request from the system | `QEvent::Quit` | `commitDataRequest` | `commitDataRequest` (X11) |
-| Alerts, file pickers | AppKit panels, in AppKit's loop | the system's | the desktop's, or Qt's own |
+| Alerts, file pickers | AppKit panels, in AppKit's loop | the system's | Qt's own; order of the buttons as on the desktop |
 | Click outside a popup | only closes it (not checked) | also counts as a click | only closes it |
 | Copy instead of move in a drag | Option | Control | Control |
 | Window position | known | known | X11: known. Wayland: unknown (`HasKnownPosition()`), the stored one is kept |
 | Clipboard | – | `\r\n` in foreign text becomes `\n` | Wayland: only with the focus |
 | OpenGL | the system's, without GLEW | GLEW | GLEW; EGL on both Wayland and X11 |
 | Exception in `GLDraw` | ends the program | passes through Qt | passes through Qt |
-| How Qt gets there | prebuilt by conan-center, needs macOS 14.4 | prebuilt for Release; Debug is compiled | compiled from source with EGL and Wayland |
+| How Qt gets there | prebuilt by conan-center, needs macOS 14.4 | prebuilt for Release; Debug is compiled | compiled from source with EGL, Wayland and D-Bus |
 
 ## Who Uses What
 

@@ -38,6 +38,10 @@ WITHOUT_TERMS = {"NVIDIA matrix routines"}
 
 # Licences of things in a package that are only used to build it
 NOT_LINKED = {"openssl": "external/"}
+# The licence texts of a package that apply to what is linked, if it has others too
+ONLY_TEXTS = {"dbus": ["COPYING", "AFL-2.1.txt", "TCL.txt", "LicenseRef-pycrypto-orig.txt"]}
+# Where a licence offers a choice, and we have to say which one we take
+CHOICES = {"AFL-2.1 OR GPL-2.0-or-later": "AFL-2.1, not the GPL"}
 
 
 class NoticeError(Exception):
@@ -76,6 +80,11 @@ def join(texts):
     return b"\n\n".join(texts)
 
 
+def license_line(license):
+    text = ", ".join(lll.as_list(license))
+    return text + "".join(f". We use it under {ours}" for offer, ours in CHOICES.items() if offer in text)
+
+
 def package_entry(package):
     if not package.folder:
         raise NoticeError(f"{package.ref} has no folder in the graph: see list_linked_licenses.py for the command")
@@ -83,9 +92,13 @@ def package_entry(package):
     skip = NOT_LINKED.get(package.name)
     files = sorted(f.relative_to(folder).as_posix() for f in folder.rglob("*") if f.is_file())
     files = [f for f in files if not (skip and f.startswith(skip))]
+    only = ONLY_TEXTS.get(package.name)
+    if only and not set(only) <= set(files):
+        raise NoticeError(f"{package.ref} lacks one of these texts: {', '.join(only)}")
+    files = only or files
     if not files:
         raise NoticeError(f"{package.ref} has no licence text")
-    return Entry(title=package.ref.replace("/", " "), license=", ".join(lll.as_list(package.license)),
+    return Entry(title=package.ref.replace("/", " "), license=license_line(package.license),
                  sources=f"Conan package {package.ref}, " + ", ".join("licenses/" + f for f in files),
                  body=join(read_text(folder / f) for f in files))
 
@@ -124,7 +137,7 @@ def qt_entries(package, parts, source):
                  for p in paths]
         copyright = e.get("Copyright", "")
         copyright = "\n".join(copyright) if isinstance(copyright, list) else copyright
-        yield Entry(title=f"{e['Name']}, in Qt {version} ({e['Id']})", license=e["LicenseId"],
+        yield Entry(title=f"{e['Name']}, in Qt {version} ({e['Id']})", license=license_line(e["LicenseId"]),
                     sources=f"{source.name}, " + ", ".join([f"{m[1]} (copyright)"] + [p.as_posix() for p in paths]),
                     body=join([copyright.encode()] + [read_text(source / p) for p in paths]))
 

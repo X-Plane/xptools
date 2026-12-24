@@ -46,10 +46,15 @@ class XPToolsRecipe(ConanFile):
         # Only Linux changes Qt's options: macOS and Windows use conan-center's prebuilt packages, which
         # have the default ones. The GL driver loads the system's libwayland-client, so WED must use the
         # same one: link it shared, and never ship a copy.
+        # Only with D-Bus does Qt follow the colours of KDE and GNOME. Two things that would come with it are off: the
+        # portal for dropped files, because Qt 6.12 loses them if it doesn't answer within 10 ms, and accessibility over
+        # AT-SPI, because Qt has that only if the machine that compiles it happens to have the headers.
         if self.settings.os == "Linux":
             self.options["qt"].qtwayland = True
             self.options["qt"].with_egl = True
             self.options["qt"].with_x11 = True
+            self.options["qt"].with_dbus = True
+            self.options["qt"].disabled_features = "xdg_desktop_portal_file_transfer accessibility_atspi_bridge"
             self.options["xkbcommon"].with_wayland = True
             self.options["wayland"].shared = True
             self.options["glew"].with_egl = True

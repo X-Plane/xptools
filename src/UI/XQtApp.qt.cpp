@@ -11,6 +11,7 @@
 #include <QOpenGLFunctions>
 #include <QPixmap>
 #include <QSessionManager>
+#include <QStyleHints>
 #include <locale.h>
 #if APL
 #include <CoreFoundation/CoreFoundation.h>
@@ -134,8 +135,11 @@ void	XQt_Init(int& argc, char ** argv)
 	CFRelease(dict);
 #endif
 
-	// Both must be set before the QApplication is made
+	// These must be set before the QApplication is made
 	QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
+#if !APL	// Menus stay in the window. A global menu bar, over D-Bus, tells when a menu opens but not when it closes, and we would stay busy
+	QCoreApplication::setAttribute(Qt::AA_DontUseNativeMenuBar);
+#endif
 	QSurfaceFormat format;
 	format.setRenderableType(QSurfaceFormat::OpenGL);		// else EGL may choose OpenGL ES, which has no glBegin
 #if APL
@@ -151,6 +155,14 @@ void	XQt_Init(int& argc, char ** argv)
 	setlocale(LC_ALL, "C");			// Qt sets the user's; we read and write numbers with C functions
 	QApplication::setQuitOnLastWindowClosed(false);
 	XQtKeyTracker::Get();			// from now on it must see every key press
+#if LIN
+	// On GNOME the desktop says "dark" only after Qt has made its colours, and Qt 6.12 keeps those. Asking for a scheme drops them.
+	QStyleHints * hints = QGuiApplication::styleHints();
+	QObject::connect(hints, &QStyleHints::colorSchemeChanged, hints, [hints](Qt::ColorScheme scheme) {
+		hints->setColorScheme(scheme);
+		hints->unsetColorScheme();
+	});
+#endif
 
 	MakeSharedContext();
 
