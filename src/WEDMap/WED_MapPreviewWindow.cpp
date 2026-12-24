@@ -113,6 +113,12 @@ void WED_MapPreviewWindow::ToPrefs(IDocPrefs * prefs)
 	XWin::GetBounds(&width, &height);
 
 #if TOOLKIT_QT
+	int xy[2], zw[2];
+	GetBoundsToStore(xy, zw);
+	x_loc = xy[0];
+	y_loc = xy[1];
+	width = zw[0];
+	height = zw[1];
 	if (XWin::HasKnownPosition())		// as in WED_DocumentWindow
 #endif
 	{

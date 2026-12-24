@@ -284,6 +284,9 @@ WED_DocumentWindow::WED_DocumentWindow(
 	if (inDocument->ReadIntPref("window/width",0) > 0)
 #endif
 	SetBoundsSafe(xy[0], xy[1], xy[0] + zw[0], xy[1] + zw[1]);
+#if TOOLKIT_QT
+	XWin::GetBounds(zw,zw+1);		// may be less than stored
+#endif
 
 	int main_split = inDocument->ReadIntPref("window/main_split",zw[0] / 5);
 	int main_split2 = inDocument->ReadIntPref("window/main_split2",zw[0] * 2 / 3);
@@ -697,6 +700,7 @@ void	WED_DocumentWindow::ReceiveMessage(
 		XWin::GetWindowLoc(xy,xy+1);
 
 #if TOOLKIT_QT
+		GetBoundsToStore(xy,zw);
 		if (XWin::HasKnownPosition())		// else keep what is stored, for users on other systems
 #endif
 		{

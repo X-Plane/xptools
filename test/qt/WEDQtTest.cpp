@@ -711,7 +711,9 @@ private Q_SLOTS:
 #include "IGIS.h"
 #include "WED_Airport.h"
 #include "WED_DocumentWindow.h"
+#include "WED_GatewayExport.h"
 #include "WED_GatewayImport.h"
+#include "WED_MetadataUpdate.h"
 #include "WED_Globals.h"
 #include "WED_MCPDocJson.h"
 #include "WED_Menus.h"
@@ -1444,6 +1446,8 @@ private Q_SLOTS:
 		QTest::newRow("validate") << "validate";
 #if HAS_GATEWAY
 		QTest::newRow("gateway import") << "gateway";
+		QTest::newRow("gateway export") << "export";
+		QTest::newRow("metadata") << "metadata";
 #endif
 		QTest::newRow("form") << "form";				// Gateway export and metadata
 	}
@@ -1459,6 +1463,15 @@ private Q_SLOTS:
 #if HAS_GATEWAY
 		else if (what == "gateway")
 			WED_DoImportFromGateway(doc.d, doc.w->GetMapPane(), nullptr);
+		else if (what == "export" || what == "metadata")
+		{
+			WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+			apt->StartOperation("Select");
+			WED_GetSelect(doc.d)->Select(apt);
+			apt->CommitOperation();
+			if (what == "export")	WED_DoExportToGateway(doc.d);
+			else					WED_DoUpdateMetadata(doc.d);
+		}
 #endif
 		else
 			new TestForm;
@@ -1472,6 +1485,41 @@ private Q_SLOTS:
 		CloseBox(im->owner);
 		QTRY_VERIFY(!im);
 		QVERIFY(doc.IsOpen());
+	}
+
+	void dialogEndsWithItsDocument_data()
+	{
+		QTest::addColumn<QString>("what");
+#if HAS_GATEWAY
+		QTest::newRow("gateway export") << "export";
+		QTest::newRow("metadata") << "metadata";
+#endif
+	}
+	void dialogEndsWithItsDocument()				// they keep a pointer to the airport
+	{
+		QFETCH(QString, what);
+		Doc doc = NewDoc();
+		FILL(doc);
+#if HAS_GATEWAY
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		apt->StartOperation("Select");
+		WED_GetSelect(doc.d)->Select(apt);
+		apt->CommitOperation();
+		vector<XWinQtImpl *> before = Windows();
+		if (what == "export")	WED_DoExportToGateway(doc.d);
+		else					WED_DoUpdateMetadata(doc.d);
+		QPointer<XWinQtImpl> im;
+		for (XWinQtImpl * w : Windows())
+			if (std::find(before.begin(), before.end(), w) == before.end()) im = w;
+		QVERIFY(im);
+		dynamic_cast<GUI_Timer *>(im->owner)->Stop();		// before it asks for the download
+		QVERIFY(QTest::qWaitForWindowExposed(im->windowHandle()));
+		doc.d->Save();										// its messages leave the dialog alone
+		QTest::qWait(100);
+		QVERIFY(im);
+		QVERIFY(doc.d->TryClose());
+		QTRY_VERIFY(!im);
+#endif
 	}
 
 	void copyPasteInModalDialog()
@@ -1509,8 +1557,8 @@ private Q_SLOTS:
 		QVERIFY(doc.w);
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 		QTest::qWait(200);
-		if (!doc.w->HasKnownPosition()) return;			// the system places it
-		XWinQtImpl * im = ImplOf(doc.w);		// maximized, as the stored position is refused
+		if (!doc.w->HasKnownPosition()) QSKIP("the system places the window");
+		XWinQtImpl * im = ImplOf(doc.w);
 		QRect frame = im->frameGeometry();
 		// The middle of the title bar: on Windows the edge of a maximized window is outside the screen
 		QPoint title(frame.left() + 50, (frame.top() + im->geometry().top()) / 2);
@@ -1533,7 +1581,7 @@ private Q_SLOTS:
 		CloseAll();
 		SetPrefs(file, { { "window/width", "700" }, { "window/height", "400" }, { "window/main_split", "150" }, { "window/main_split2", "450" } });
 		string before = ReadFile(file);
-		Open(doc);									// on the Mac zoomed, as natively: the default position isn't accepted
+		Open(doc);
 		QTest::qWait(300);
 		QVERIFY(!doc.d->IsDirty());
 		CloseAll();
@@ -1551,6 +1599,76 @@ private Q_SLOTS:
 			QCOMPARE(Attribute(xml, "window/width"), string("700"));
 			QCOMPARE(Attribute(xml, "window/height"), string("400"));
 		}
+	}
+
+	void storedPlaceStays_data()
+	{
+		QTest::addColumn<QStringList>("place");			// x, y, width, height
+		QTest::newRow("on the screen") << QStringList { "200", APL ? "700" : "150", "700", "400" };
+		QTest::newRow("at 0,0") << QStringList { "0", "0", "700", "400" };
+		QTest::newRow("larger than the screen") << QStringList { "40", APL ? "700" : "30", "9000", "5000" };
+		QTest::newRow("off the screen") << QStringList { "99999", "99999", "700", "400" };
+	}
+	void storedPlaceStays()						// until the user moves or resizes the window
+	{
+		QFETCH(QStringList, place);
+		const char * keys[] = { "window/x_loc", "window/y_loc", "window/width", "window/height" };
+		Doc doc = NewDoc();
+		FILL(doc);
+		string file = doc.File();
+		doc.d->Save();
+		CloseAll();
+		map<string, string> prefs = { { "window/main_split", "150" }, { "window/main_split2", "450" } };
+		for (int n = 0; n < 4; ++n) prefs[keys[n]] = place[n].toStdString();
+		SetPrefs(file, prefs);
+
+		auto stored = [&]
+		{
+			QStringList now;
+			string xml = ReadFile(file);
+			for (const char * k : keys) now << QString::fromStdString(Attribute(xml, k));
+			return now;
+		};
+		for (int n = 0; n < 4; ++n)
+		{
+			Open(doc);
+			QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+			QTest::qWait(300);						// a late answer of the system
+			XWinQtImpl * im = ImplOf(doc.w);
+			QRect inside(im->geometry());
+			QRect screen = QGuiApplication::primaryScreen()->virtualGeometry();
+			QVERIFY2(inside.width() <= screen.width() && inside.height() <= screen.height(), QTest::toString(inside));
+			if (doc.w->HasKnownPosition())
+				QVERIFY2(screen.contains(inside), QTest::toString(inside));
+			if (doc.w->HasKnownPosition() && !APL && place[0] == "200")
+				QCOMPARE(im->pos(), QPoint(200, 150));
+			doc.Select("Taxi");
+			doc.d->Save();
+			CloseAll();
+			QCOMPARE(stored(), place);
+		}
+
+		Open(doc);
+		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+		QTest::qWait(1500);							// earlier it would count as the system's doing
+		ImplOf(doc.w)->resize(ImplOf(doc.w)->geometry().size() - QSize(50, 40));
+		QTest::qWait(300);
+		doc.Select("Taxi");
+		doc.d->Save();
+		QStringList now = stored();
+		QCOMPARE(now[2].toInt(), ImplOf(doc.w)->size[0]);
+		QCOMPARE(now[3].toInt(), ImplOf(doc.w)->size[1]);
+		QVERIFY(now[2] != place[2] && now[3] != place[3]);
+		if (!doc.w->HasKnownPosition()) return;
+		ImplOf(doc.w)->move(130, 120);
+		QTest::qWait(300);
+		doc.Select("Taxi");
+		doc.d->Save();
+		int xy[2];
+		doc.w->GetWindowLoc(xy, xy + 1);
+		now = stored();
+		QCOMPARE(now[0].toInt(), xy[0]);
+		QCOMPARE(now[1].toInt(), xy[1]);
 	}
 
 	void unknownPositionKeepsStoredValue()

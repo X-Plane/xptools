@@ -18,6 +18,7 @@
 #include <QPainter>
 #include <QPointer>
 #include <QScreen>
+#include <QStyle>
 #include <QThread>
 #include <QToolTip>
 #include <QUrl>
@@ -854,6 +855,11 @@ void	XWin::MoveTo(int inX, int inY)
 	mImpl->setGeometry(inX, inY - mImpl->height(), mImpl->width(), mImpl->height());
 #else
 	mImpl->move(inX, inY);
+#if LIN
+	// On X11 a window that was just shown has no frame yet. move() then places the content there, one title bar too high.
+	if (mImpl->isVisible() && HasKnownPosition())
+		mImpl->windowHandle()->setFramePosition(QPoint(inX, inY));
+#endif
 #endif
 }
 
@@ -871,6 +877,58 @@ void	XWin::GetWindowLoc(int * outX, int * outY)
 bool	XWin::HasKnownPosition(void) const
 {
 	return !QGuiApplication::platformName().startsWith("wayland");
+}
+
+void	XWin::LimitToScreen(int& x, int& y, int& width, int& height) const
+{
+	// A window learns its frame only once it is on the screen, so take that of the others.
+	QMargins frame;
+	for (XWinQtImpl * w : sWindows)
+	{
+		QRect in = w->geometry(), out = w->frameGeometry();
+		frame = frame | QMargins(in.left() - out.left(), in.top() - out.top(), out.right() - in.right(), out.bottom() - in.bottom());
+	}
+	if (frame.isNull()) frame.setTop(mImpl->style()->pixelMetric(QStyle::PM_TitleBarHeight));
+	QMenuBar * bar = qobject_cast<QMenuBar *>(mImpl->menuWidget());
+	if (bar) frame.setTop(frame.top() + bar->heightForWidth(width));
+
+	QRect all;
+	for (QScreen * s : QGuiApplication::screens())
+		all |= s->availableGeometry();
+	const QSize around(frame.left() + frame.right(), frame.top() + frame.bottom());
+	if (!HasKnownPosition())
+	{
+		width = min(width, all.width() - around.width());
+		height = min(height, all.height() - around.height());
+		return;
+	}
+#if APL
+	QRect want(QPoint(x, y - height) - QPoint(frame.left(), frame.top()), QSize(width, height) + around);		// see MoveTo
+#else
+	QRect want(QPoint(x, y), QSize(width, height) + around);
+#endif
+	int on = 0;
+	QRect screen = QGuiApplication::primaryScreen()->availableGeometry();
+	for (QScreen * s : QGuiApplication::screens())
+	{
+		QRect part = s->availableGeometry() & want;
+		if (part.width() < 100 || part.height() < 100) continue;
+		++on;
+		screen = s->availableGeometry();
+	}
+#if IBM		// The borders are invisible. A maximized window has them outside the screen.
+	screen += QMargins(frame.left(), frame.bottom(), frame.right(), frame.bottom());
+#endif
+	QSize fits = want.size().boundedTo(screen.size());
+	if (on > 1 || (on == 1 && fits == want.size())) return;
+	x = max(screen.left(), min(want.left(), screen.left() + screen.width() - fits.width()));
+	y = max(screen.top(), min(want.top(), screen.top() + screen.height() - fits.height()));
+	width = fits.width() - around.width();
+	height = fits.height() - around.height();
+#if APL
+	x += frame.left();
+	y += frame.top() + height;
+#endif
 }
 
 void	XWin::Resize(int inWidth, int inHeight)
