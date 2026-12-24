@@ -17,6 +17,8 @@
 #include "GUI_Window.h"
 #include "WED_CreateToolBase.h"
 #include "WED_Map.h"
+#include "WED_MapPreviewPane.h"
+#include "WED_MapPreviewWindow.h"
 #include "WED_TCE.h"
 #include "WED_ToolUtils.h"
 #include <QMimeData>
@@ -1102,6 +1104,39 @@ private Q_SLOTS:
 			QCOMPARE(doc.d->GetArchive()->IsDirty(), dirty);
 			EveryShortcut(doc);
 		}
+	}
+
+	// Ctrl+Down is Select Children: dropped in the document's window if refused, but the preview moves with it
+	void refusedArrowsInWED()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Click(doc, FindCell(doc, true, [](const GUI_CellContent& c, const string&) { return c.text_val == "Hangar"; }));
+		ISelection * sel = WED_GetSelect(doc.d);
+		QVERIFY(sel->GetSelectionCount() == 1 && sel->IsSelected(doc.Find("Hangar")));
+		doc.Key(Qt::Key_Down, Qt::ControlModifier);
+		QVERIFY(sel->GetSelectionCount() == 1 && sel->IsSelected(doc.Find("Hangar")));
+		doc.Key(Qt::Key_Down);
+		QVERIFY(!sel->IsSelected(doc.Find("Hangar")));
+
+		doc.w->DispatchHandleCommand(wed_TogglePreviewWindow);
+		WED_MapPreviewWindow * preview = FindWindow_<WED_MapPreviewWindow>();
+		QVERIFY(preview);
+		QTRY_COMPARE(QApplication::activeWindow(), ImplOf(preview));
+		auto height = [&]
+		{
+			preview->MapPreviewPane()->ToPrefs(doc.d);
+			return doc.d->ReadDoublePref("map_preview_window/camera_agl", 0, IDocPrefs::pref_type_doc);
+		};
+		const double before = height();
+		QTest::keyPress(ImplOf(preview)->windowHandle(), Qt::Key_Up, Qt::ControlModifier);
+		QTRY_VERIFY(height() > before);
+		QTest::keyRelease(ImplOf(preview)->windowHandle(), Qt::Key_Up, Qt::ControlModifier);
+		QTest::qWait(1000);									// it slows down first
+		const double after = height();
+		QTest::qWait(200);
+		QCOMPARE(height(), after);
+		preview->Hide();
 	}
 
 	void gestureLeavesNothingBehind()
