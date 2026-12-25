@@ -67,11 +67,16 @@ WINDOWS_IMPORTS = {
 
 # Not a judgement, only names that are spelled correctly. Everything of the GPL family is recognised by its prefix.
 KNOWN_LICENSES = {
-    "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "BSD-4-Clause", "BSL-1.0", "CC0-1.0", "FTL", "HPND",
-    "HPND-sell-variant", "IJG", "Imlib2", "MIT", "MPL-2.0", "PostgreSQL", "SGI-B-2.0", "Unicode-3.0", "Unlicense",
+    "AFL-2.1", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "BSD-4-Clause", "BSL-1.0", "CC0-1.0", "FTL", "HPND",
+    "HPND-sell-variant", "IJG", "Imlib2", "MIT", "MPL-2.0", "PostgreSQL", "SGI-B-2.0", "TCL", "Unicode-3.0", "Unlicense",
     "X11", "Zlib", "blessing", "bzip2-1.0.6", "curl", "libpng-2.0", "libtiff",
     # Names that only Qt uses. Read the text before adding one
     "LicenseRef-ICC-License", "LicenseRef-Lcs-Telegraphics", "LicenseRef-Qt-Commercial", "LicenseRef-SHA1-Public-Domain",
+    "LicenseRef-pycrypto-orig",     # only in libdbus
+}
+# What the sources of a linked library say, where the recipe has something else that is no SPDX expression
+CORRECTED_LICENSES = {
+    "dbus/1.15.8": "(AFL-2.1 OR GPL-2.0-or-later) AND TCL AND LicenseRef-pycrypto-orig",
 }
 # Packages whose recipe lists the GPL among several licences, and what a look at their texts showed
 REVIEWED_LISTS = {
@@ -386,7 +391,8 @@ def read_graph(path):
         if n.get("context") != "host" or not n.get("name"):
             continue
         folder = n.get("package_folder")
-        packages[key] = Package(ref=n["ref"].split("#")[0], name=n["name"], license=n.get("license"),
+        ref = n["ref"].split("#")[0]
+        packages[key] = Package(ref=ref, name=n["name"], license=CORRECTED_LICENSES.get(ref, n.get("license")),
                                 folder=Path(folder).resolve() if folder else None,
                                 type=n.get("package_type") or "unknown",
                                 requires=direct_requires(n))

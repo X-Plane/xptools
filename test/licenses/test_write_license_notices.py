@@ -57,6 +57,20 @@ class NoticeTests(unittest.TestCase):
         self.assertIn("src/Network/b64.c", e.sources)
         self.assertIn("no terms", wln.vendored_entry("NVIDIA matrix routines").license)
 
+    def test_only_the_chosen_license_is_quoted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            package = wln.lll.Package(ref="dbus/1.15.8", name="dbus", license=wln.lll.CORRECTED_LICENSES["dbus/1.15.8"], folder=Path(tmp))
+            Path(tmp, "licenses").mkdir()
+            for name in wln.ONLY_TEXTS["dbus"] + ["GPL-2.0-or-later.txt"]:
+                Path(tmp, "licenses", name).write_text(f"text of {name}")
+            e = wln.package_entry(package)
+            self.assertIn("We use it under AFL-2.1, not the GPL", e.license)
+            self.assertIn(b"text of AFL-2.1.txt", e.body)
+            self.assertNotIn(b"text of GPL", e.body)
+            Path(tmp, "licenses/AFL-2.1.txt").unlink()
+            with self.assertRaises(wln.NoticeError):
+                wln.package_entry(package)
+
     def test_qt_notice_is_at_the_top(self):
         data = wln.to_bytes({"Qt 6.12.1": entry("Qt 6.12.1", platforms=["Linux"])})
         top = data[:data.index(wln.LINE)]
