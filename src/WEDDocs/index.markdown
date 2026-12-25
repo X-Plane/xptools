@@ -70,7 +70,7 @@ To use WorldEditor, do the following:
 
 ![WED first start](images/New_20/Uninitialized.png)
 
-<p class="cap"><strong>Figure 1</strong>: A first launch of WorldEditor, with all options disabled except for "Choose X-Plane Folder"</p>
+<p class="cap"><strong>Figure 1</strong>: A first launch of WorldEditor. The picture is from an older version; now there is only the button "Choose X-Plane Folder..." until a folder is chosen.</p>
 
 WED will verify the selected folder as a valid X‑Plane installation by testing for the presence of the "Resources/default scenery/" and "Custom Scenery/" folders inside that location. After that the list of your scenery packages appears, and WED is ready to be used.
 For users with multiple X-Plane installations, WED can be switched to work with any of those: close all scenery packages first, then click **Choose X-Plane Folder...** at the top right of the package list. The button is disabled as long as a package is open.
@@ -418,7 +418,7 @@ Signs in the hierarchy are shown as a rendered preview of what the sign will loo
 
 <p class="cap"><strong>Figure 7</strong>: The options in the preferences window</p>
 
-WED has globalized preference settings that will apply to every scenery pack. This menu is found under File > Preferences (or WED > Preferences on Mac OS). Here you can change between meters and feet, or how the coordinates are displayed in the map (although you can only enter coordinates as decimals still). All changes show at once, and there is no need to confirm them. The font size counts for the map and the tables, but not for menus, dialogs, the package list and the library, which use the text size of your system. Some parts of a window, such as the tabs, only adjust to a new font size when the scenery package is opened again. See the section "[Using Orthophotos for Scenery and Guides][]" for information on how to use the Tile Server Custom URL field.
+WED has globalized preference settings that will apply to every scenery pack. This menu is found under File > Preferences (or WED > Preferences on Mac OS). Here you can change between meters and feet, or how the coordinates are displayed in the map (although you can only enter coordinates as decimals still). There is no need to confirm changes. They show at once, except for the Tile Server Custom URL: choose View > Slippy Map > Custom again after changing it. The font size counts for the map, the tables and some dialogs, such as the results of a validation and the import from the Gateway, but not for menus, the package list, the library, the Preferences and the About window, which use the text size of your system. Some parts of a window, such as the tabs, only adjust to a new font size when the scenery package is opened again. See the section "[Using Orthophotos for Scenery and Guides][]" for information on how to use the Tile Server Custom URL field.
 
 ## Creating Airports and Overlay Scenery ##
 

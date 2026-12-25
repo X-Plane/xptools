@@ -123,8 +123,8 @@ hide and lock filters.
 `AsyncDestroy()` and then immediately `delete this`. `~GUI_Destroyable` removes the object from the
 dead list, so the async path is effectively cancelled. `~WED_Document` deletes
 `mTexMgr`, `mResourceMgr`, `mLibraryMgr`, **then** broadcasts `msg_DocumentDestroyed`. On that
-message `WED_DocumentWindow::ReceiveMessage` does `delete this`, and `WED_StartWindow` unlocks the
-package. So every pane is destroyed after the texture, resource, and library managers are gone,
+message `WED_DocumentWindow::ReceiveMessage` does `delete this`, and `WED_StartWindow` takes it out
+of `sDocs`, so `IsOpen` is false and the package can be renamed again. So every pane is destroyed after the texture, resource, and library managers are gone,
 but while `mArchive` is still alive (it is a member and is destroyed after the dtor body). Pane
 destructors must not touch those managers. `~WED_PropertyPane` and `~WED_PropertyTable` are empty, and `~WED_LibraryPanel` only
 touches its widgets. `GUI_Broadcaster`'s dtor detaches its listeners, so the panel's listener registration on the dead

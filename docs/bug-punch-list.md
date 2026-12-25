@@ -47,6 +47,16 @@ See [gui-framework.md](knowledge/gui-framework.md#table-editing-lifetime-gui_tab
 
 The shortcut hasn't been changed; that needs a decision. Orthogonalize (Cmd+Q, line 121) clashes with Quit in the same way.
 
+### A view of the whole world doubles its width with each save and open
+Save a package while the map shows about the whole world, as it does for a new, empty one, and open it again: the view is twice as wide, and so on.
+Measured with MCP on Linux, 2026-12-25, in windows of 1800x700 and 900x1000, from 180 degrees to each side: 360, 718, 1435, 2867.
+New packages take the last saved view, so it also grows from one to the next: the map is then a dot in the middle, and points 60 pixels apart are the same place for the shape tools, until the user zooms in.
+No scenery is harmed, but every user can get it by saving a package before zooming in.
+Cause: when the map shows more than half of the world (`mMapSize` above `THR_WAGNER`), `WED_MapZoomerNew::PixelToLL` divides the longitude by `wagner_proj_mult`, which is 0.5 at the poles.
+`GetMapVisibleBounds` takes the widest of the corners and the middles of the sides, so it reports twice the real width. `WED_MapPane::ToPrefs` saves that, and `FromPrefs` shows it with `ZoomShowArea`.
+Fix: store what `ZoomShowArea` needs to show the same view again (the middles of the left and right side), or limit it to the world's bounds. Files that have such a view already need the limit when they are read.
+Priority: not data loss, but fix it with the map's frame in part 10 of the Qt port at the latest.
+
 ### Failed airport-metadata CSV download crashes Gateway export / Update Metadata
 `WED_GatewayExportDialog` (`WED_GatewayExport.cpp`) and `WED_UpdateMetadataDialog`
 (`WED_MetadataUpdate.cpp`) — confirmed from source, 2026-09-25. `mAirportMetadataCURLHandle`
@@ -367,6 +377,11 @@ document: it stays in `WED_Document`'s own list, so it is asked about at quit, a
 Found by reading, 2026-12-25; no case where the window throws is known. Fix: delete the document in that case.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md#window-assembly-wed_documentwindow-constructor).
 
+### A package that fails to open leaks its library, texture and resource managers
+The constructor of `WED_Document` makes `mTexMgr`, `mLibraryMgr` and `mResourceMgr` (`src/WEDCore/WED_Document.cpp:87`) and then calls `Revert`. If that throws, for a damaged file or after Cancel at
+"Open backup", there is no destructor call, so the three stay. The library manager also stays a listener of `gPackageMgr` and reads all libraries again at each change, for each failed opening once more.
+Harmless but for memory and time. Found by reading, 2026-12-25. Fix: `std::unique_ptr` members; keep the order in which the destructor deletes them now.
+
 ### MCP `new_package` doesn't refuse the names that the start window refuses
 `new_package` in `src/WEDMCP/WED_MCPToolsApp.cpp` calls `WED_PackageMgr::RenameCustomPackage` directly. It checks for separators and for names in the list, but not for a
 dot in front, a space or dot at the end, files that aren't in the list, or a package that is still open. An agent can so make a package that WED doesn't list. If the
@@ -620,8 +635,7 @@ Priority: low.
 open, save and close with nothing touched: `map/east` went from 7.215559 to 7.215555. The place of the 3D preview's camera
 (`WED_MapPreviewPane::FromPrefs` / `ToPrefs`) was seen to change in the same way. No scenery is changed, but each save makes a
 different file, which is a nuisance in version control. The cause inside `ZoomShowArea` is not confirmed.
-In a new, empty document it isn't little: the view is as high as the world, and in a narrow window each save and new document doubled its width (1435, 2867, 5727 degrees to each side,
-2026-12-25). New documents take the last saved view. Points 60 pixels apart then count as the same place for the shape tools.
+A view of about the whole world changes a lot, for another reason: see "A view of the whole world doubles its width".
 Priority not set; filed low.
 
 ### A property that should be hidden shows garbage in the property pane

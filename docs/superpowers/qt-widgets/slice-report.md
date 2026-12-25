@@ -249,7 +249,7 @@ The start window is an `XWin` with Qt widgets in it, the two others are modeless
 - Without an X-Plane folder there is one button, "Choose X-Plane Folder...".
 - More names are refused, each with a message: with `/` or `\`, a dot in front, a dot or space at the end, and names that a package, an open document or anything else in Custom Scenery has.
 - A name that was typed but not confirmed is applied before a command, before WED ends, and by a double-click on another package, which then opens.
-- **Preferences:** units, coordinates and font size show at once in all windows. The font size counts for map and tables only. Tabs take it in a new window, and the text below the library
+- **Preferences:** units, coordinates and font size show at once in all windows. The font size counts for map and tables, and until part 6 for the dialogs that WED draws itself. Tabs take it in a new window, and the text below the library
   preview keeps its unit until another item is selected, for some files until WED is started again. The box for moderator mode shows whether it is on. A new tile URL is used after View > Slippy Map > Custom is chosen again.
 - **About:** links can be clicked and text copied. A click no longer closes it; Esc and Close do.
 - Both dialogs belong to the window from which they were opened, and close with it. WED's shortcuts don't work while one is active.
@@ -258,6 +258,7 @@ The start window is an `XWin` with Qt widgets in it, the two others are modeless
 - A change between feet and meters while a length was being typed silently changed that length. The edit now ends first, with the old unit.
 - The X-Plane folder could be changed with packages open. They went on saving to the old one, but used the library of the new one. Now all packages must be closed first (55).
 - WED crashed at the end if a damaged package had failed to open before.
+- Cancel at "Open backup" ended WED, and the unsaved work of all open packages was lost. Revert on a damaged or missing file ended it too, also without Cancel. Now the document stays as it was, and closing asks (58).
 - On Linux and the Mac, a package renamed to the name of an empty folder replaced it.
 
 **By hand,** with real mouse and key events of the compositor: Wayland at 100 % dark and light, 150 % light and 200 % dark, X11 at 100 % dark. Pictures were looked at. Tried: the first start with a wrong and a right folder; keys,
@@ -285,8 +286,12 @@ between light and dark (57), and a name could end with a dot or space (56, known
 8. Windows: a double-click always opens the package under the mouse. The old window was reported to open another one now and then; that was never seen here.
 9. Light and dark, also with the change while WED runs; 150 % and 200 %; moving the start window to a screen with another scale. The logo may be softer above 100 %, as its picture is only 206 pixels high.
 10. The start-up messages appear, and the window doesn't jump.
-11. Rename a package that Explorer or X-Plane has open on Windows: one alert, the old name stays.
+11. Windows: a rename that fails. Open a command prompt and `cd` into the package's folder, then rename the package in WED: one alert, the old name stays. (With Explorer or X-Plane it depends on what they have open.)
 12. A dialog stays in front of its window, and WED comes back to a window of its own after it closes.
+13. Windows: rename "Foo" to "Foo " (with a space) and to "Foo.": one alert each, the old name stays.
+14. Mac: pick a command from the menu bar while a name is being edited, for example New Scenery Package: the name is applied first. The menu bar may take the focus from the editor in its own way there.
+15. New Scenery Package with the mouse, then F2 (Mac: Return), without a click in the list: the name can be typed. On a Mac buttons take no focus, so it was never wrong there.
+16. Damage the `earth.wed.xml` of an open, changed package (delete the second half in a text editor) with a good `earth.wed.bak.xml` beside it. File > Revert, then Cancel: the document is as before.
 
 ### The other parts
 

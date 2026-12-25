@@ -113,8 +113,8 @@ compiled into every build, Release included.
 - **Documents die asynchronously.** `TryClose` → `AsyncDestroy`, and the document leaves the
   `WED_StartWindow::sDocs` list only on `msg_DocumentDestroyed`, a later loop pass. `close_document` replies only
   once the document is gone.
-- **Opening a package goes through `WED_StartWindow::OpenPackage`**, which reuses the start window's `sDocs` / lock
-  bookkeeping. Don't construct `WED_Document` / `WED_DocumentWindow` directly.
+- **Opening a package goes through `WED_StartWindow::OpenPackage`**, which keeps the list of open documents
+  (`sDocs`, `IsOpen`). Don't construct `WED_Document` / `WED_DocumentWindow` directly.
   It first ends an open rename, and fails if that name is refused.
 
 ### Screenshots and synthetic input (`WED_MCPToolsMap`)

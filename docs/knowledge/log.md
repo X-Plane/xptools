@@ -135,3 +135,5 @@
 2026-12-25 | update | The picture of the start window, `open_package` during a rename → wed-mcp.md; start-up order → utils-platform-and-files.md; new places → index.md
 2026-12-25 | update | From source: a document without a window after a failed opening, `new_package` renames with fewer checks → punch list
 2026-12-25 | fix | A damaged file: Cancel at "Open backup" no longer ends WED, and a failed Revert leaves the document as it was → wed-object-model.md, wed-core-services.md, punch list
+2026-12-25 | update | No package lock any more, the start window has two pages → wed-mcp.md, wed-ui-panes.md
+2026-12-25 | update | A view of the whole world doubles its width: measured, with its cause; leak after a failed opening → punch list
