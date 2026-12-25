@@ -152,6 +152,7 @@ void WED_LibraryPreviewPane::SetResource(const string& r, int res_type, int vari
 	mType = res_type;
 	mVariant = 0;
 	mNumVariants = variants;
+	Refresh();
 	//	mHgt = 0.0;
 
 	if(res_type == res_Object || res_type == res_Facade)
@@ -259,6 +260,7 @@ void WED_LibraryPreviewPane::ClearResource(void)
 	mRes.clear();
 	mType = res_None;
 	mInfoButton->Hide();
+	Refresh();
 }
 
 int	WED_LibraryPreviewPane::ScrollWheel(int x, int y, int dist, int axis)

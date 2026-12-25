@@ -2482,6 +2482,34 @@ private Q_SLOTS:
 		QCOMPARE(lib.list->selectionModel()->hasSelection(), !deselect);		// no picture of a folder is left to click
 	}
 
+	void previewIsDrawnForEachSelection()
+	{
+		Doc doc = NewDoc();
+		Library lib(doc);
+		QVERIFY(lib.IsThere());
+		lib.packs->setCurrentText("All Libraries");
+		lib.list->expandAll();
+		WED_LibraryPreviewPane * preview = FindPane<WED_LibraryPreviewPane>(doc.w);
+		int draws = 0;
+		string shown;
+		ColorPane count(doc.w, 0, 0, 1, 1, 0, 0, 0);
+		count.on_draw = [&](GUI_GraphState *) { ++draws; shown = ShownBy(*preview); };
+		auto pick = [&](const char * name, Qt::KeyboardModifiers m, const char * shows)
+		{
+			QTest::qWait(300);								// what was still to be drawn
+			draws = 0;
+			lib.Pick(name, m);
+			QTRY_VERIFY2(draws > 0, name);
+			QCOMPARE(shown, string(shows));
+		};
+		pick("one.obj", Qt::NoModifier, "test/a/one.obj");
+		pick("a", Qt::NoModifier, "test/a");
+		pick("b", Qt::NoModifier, "test/b");
+		pick("b", Qt::ControlModifier, "");
+		pick("three.fac", Qt::NoModifier, "test/b/three.fac");
+		pick("three.fac", Qt::ControlModifier, "");
+	}
+
 	void libraryTakesArrows()
 	{
 		Doc doc = NewDoc();
