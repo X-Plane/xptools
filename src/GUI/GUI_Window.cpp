@@ -377,6 +377,7 @@ void		GUI_Window::SynthMouse(int kind, int x, int y, int button)
 			mSynthDown[1] = y;
 			mSynthDown[2] = button;
 			mSynthDownTime = is_double ? -9.9e9 : now;
+			FocusContent();
 			SendClickDown(cx, cy, button, is_double);
 		}
 		break;

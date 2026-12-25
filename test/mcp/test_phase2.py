@@ -96,6 +96,16 @@ def test_library_panel(scratch):
                         return True
     check("clicks open a folder of the library and choose an item", tool() != "Facades" and find_facade())
 
+    # A name in the hierarchy, by its distance from the right edge of the canvas: WED draws that part itself
+    name = lambda: [c["props"]["hierarchy.name"] for c in children(cls="WED_FacadePlacement")][0]
+    for new, space, dx, dy in ("q", "full", left, top), ("z", "full", left, top), ("x", "canvas", 0, 0), ("w", "canvas", 0, 0):
+        for _ in range(2):
+            call("mouse", space=space, points=[{"x": dx + in_window["width"] - 231, "y": dy + 205}])
+        call("key", key=new)
+        typing = new not in name()
+        click(left // 2, refused[-1] + 40)
+        check("a click in a panel saves the name that was typed (%s, %s)" % (space, new), typing and new in name())
+
     before = width()
     y = next((y for y in range(top + 5, top + 100, 8) if click(9, y) or width() != before), top)
     check("a click on the strip hides the panel", width() > before + 100)

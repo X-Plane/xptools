@@ -2731,6 +2731,36 @@ private Q_SLOTS:
 		QVERIFY(lib.dock->isVisible());
 	}
 
+	// As the MCP server does it: these clicks on the OpenGL area don't come through Qt
+	void clickPanelEndsEachEdit()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Library lib(doc);
+		QVERIFY(lib.IsThere());
+		XWinQtImpl * im = ImplOf(doc.w);
+		doc.Select("Taxi");
+		QTest::qWait(50);
+		string name = "Taxi";
+		for (const char * next : { "Q", "Z", "Y" })
+		{
+			const QPoint cell = FindCell(doc, true, [&](const GUI_CellContent& c, const string&) { return c.text_val == name; });
+			QVERIFY(!cell.isNull());
+			const QPoint at = im->content->mapFrom(im, cell);
+			for (int n = 0; n < 2; ++n)
+				for (int kind : { GUI_Window::synth_down, GUI_Window::synth_up })
+					doc.w->SynthMouse(kind, at.x(), im->content->height() - at.y(), 0);
+			QVERIFY(im->content->hasFocus());
+			doc.w->DispatchKeyPress(next[0], next[0], gui_DownFlag);
+			name += next;
+			QVERIFY(!doc.Find(name));								// still being typed
+			const QPoint row = lib.list->viewport()->mapTo(im, lib.Cell("Library").center());
+			QVERIFY(doc.w->ClickPanel(row.x(), row.y(), 0));
+			QVERIFY2(doc.Find(name), name.c_str());
+			QVERIFY(lib.list->hasFocus());
+		}
+	}
+
 	void stripLeavesKeysToMap_data()
 	{
 		QTest::addColumn<QString>("place");

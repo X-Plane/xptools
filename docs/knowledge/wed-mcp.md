@@ -145,6 +145,8 @@ compiled into every build, Release included.
 - **Clicks with `space: "full"`** inside `canvas_rect` are the same as with window pixels, for all actions. Outside of it, a click goes through
   `XWin::ClickPanel`, which sends a press and a release to the window's `QWindow`. Qt then finds the widget, moves the focus and so ends an open edit
   in WED's panes, as for a real click.
+  - This needs the window to be active (`active` in `get_state`), as Qt only moves the focus then. In a window behind another one the click
+    arrives, but an open edit stays open.
   - The reply comes one server tick later, as Qt lays out the window from the event loop.
   - Works for: rows and triangles of the library, the search field, the strip's buttons, a panel's own buttons.
   - `not_possible`, and nothing is clicked: a right click, a drag or a move with a point outside the canvas; the menu bar; the box with the libraries;
@@ -155,6 +157,8 @@ compiled into every build, Release included.
   - **`key` doesn't type into a panel.** It goes to WED's own panes, also after a click on the search field, so "m" there still picks the Marquee tool.
 - **Mouse gestures go through `GUI_Window::SynthMouse`**, which calls the real `ClickDown/Drag/Up/Move` with client
   coordinates, so `BeginDefer`/`EndDefer`, mouse capture and tool dispatch behave exactly as for real events.
+  - Qt doesn't see these clicks, so a synthetic press first gives the canvas Qt's focus (`XWin::FocusContent`). Without that, the focus stays in a
+    panel that was clicked before, the next click there moves nothing, and an edit in WED's panes stays open.
   - The tool sends **one event per server tick** and holds the job queue until the up.
   - A drag is interpolated (`steps`), because tools react to motion.
   - While a synthetic gesture is under way, `GUI_Window::GetMouseLocNow` returns the synthetic position.

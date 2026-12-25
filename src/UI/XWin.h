@@ -167,6 +167,7 @@ public:
 			void			GrabWindow(int& w, int& h, vector<unsigned char>& rgba);	// draws it now. Rows from the bottom up.
 			// A left click outside of the content, with gui_*Flag. False if it isn't possible: a popup or dialog is open, or it would open one.
 			bool			ClickPanel(int x, int y, int flags);
+			void			FocusContent(void);				// as a click on it does. Before a ClickDown that doesn't come from Qt.
 
 	// For the menus of SetMenuBarModel. Is this command allowed? ioName is empty; if it still is, the label doesn't change.
 	virtual bool			MenuQuery(int cmd, string& ioName, int& ioCheck) { return false; }

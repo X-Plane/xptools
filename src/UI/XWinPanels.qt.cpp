@@ -172,3 +172,9 @@ bool	XWin::ClickPanel(int x, int y, int flags)
 	}
 	return true;
 }
+
+void	XWin::FocusContent(void)
+{
+	XWinQtKeep keep(mImpl);				// GUI_QtFocus hears it
+	mImpl->content->setFocus(Qt::MouseFocusReason);
+}
