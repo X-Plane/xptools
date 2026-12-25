@@ -139,9 +139,10 @@ void	XWin::GetContentRect(int bounds[4], int& w, int& h)
 
 void	XWin::GrabWindow(int& w, int& h, vector<unsigned char>& rgba)
 {
-	XWinQtKeep keep(mImpl);				// this calls GLDraw
-	const QImage image = mImpl->grab().toImage()
-		.scaled(mImpl->width(), mImpl->height(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+	XWinQtImpl * im = mImpl;
+	XWinQtKeep keep(im);				// this calls GLDraw
+	const QImage image = im->grab().toImage()
+		.scaled(im->width(), im->height(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
 		.convertToFormat(QImage::Format_RGBA8888).flipped(Qt::Vertical);
 	XQt_MakeSharedCurrent();			// frameSwapped doesn't come here
 	w = image.width();
