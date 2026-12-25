@@ -2448,6 +2448,10 @@ private Q_SLOTS:
 		QCOMPARE(s.Names().size(), before.size() + 1);
 		const string name = s.Selected();
 		QVERIFY(name.find("Untitled ") == 0 && !before.contains(QString::fromStdString(name)) && s.open_package->isEnabled());
+		QTest::keyClick(s.im->windowHandle(), APL ? Qt::Key_Return : Qt::Key_F2);		// the first step of the manual's tutorial
+		QVERIFY(s.Editor());
+		QTest::keyClick(s.im->windowHandle(), Qt::Key_Escape);
+		QTRY_VERIFY(!s.Editor());
 		QTest::mouseClick(s.open_package, Qt::LeftButton);
 		QCOMPARE(WED_StartWindow::CountOpenDocuments(), 1);
 		QCOMPARE(s.State(name), QString("Open"));

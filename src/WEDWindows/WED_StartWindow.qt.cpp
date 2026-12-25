@@ -519,6 +519,7 @@ int			WED_StartWindow::HandleCommand(int command)
 			string name;
 			gPackageMgr->GetNthPackageName(n, name);
 			Select(name);
+			mList->setFocus();						// the click was on a button, and the next thing is to type a name
 		}
 		return 1;
 	case wed_OpenPackage:
