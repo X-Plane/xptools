@@ -2473,6 +2473,8 @@ private Q_SLOTS:
 		QTest::newRow("deselected polygon") << "good.pol" << true;
 		QTest::newRow("bad polygon") << "bad.pol" << false;
 		QTest::newRow("bad forest") << "bad.for" << false;
+		QTest::newRow("agp without tiles") << "empty.agp" << false;
+		QTest::newRow("network without roads") << "empty.net" << false;
 		QTest::newRow("deselected facade") << "three.fac" << true;
 		QTest::newRow("deselected folder") << "a" << true;
 	}
@@ -2482,10 +2484,13 @@ private Q_SLOTS:
 		QFETCH(bool, deselect);
 		const QByteArray name = item.toUtf8();
 		ExtraLibrary extra({
-			{ "library.txt",	"A\n800\nLIBRARY\n\nEXPORT test/c/good.pol good.pol\nEXPORT test/c/bad.pol bad.pol\nEXPORT test/c/bad.for bad.for\n" },
+			{ "library.txt",	"A\n800\nLIBRARY\n\nEXPORT test/c/good.pol good.pol\nEXPORT test/c/bad.pol bad.pol\nEXPORT test/c/bad.for bad.for\n"
+								"EXPORT test/c/empty.agp empty.agp\nEXPORT test/c/empty.net empty.net\n" },
 			{ "good.pol",		"A\n850\nDRAPED_POLYGON\n\nTEXTURE_NOWRAP none.png\nSCALE 10 10\n" },
 			{ "bad.pol",		"nothing\n" },
-			{ "bad.for",		"nothing\n" } });
+			{ "bad.for",		"nothing\n" },
+			{ "empty.agp",		"A\n1000\nAG_POINT\n" },
+			{ "empty.net",		"A\n800\nROADS\n" } });
 		Doc doc = NewDoc();
 		Library lib(doc);
 		QVERIFY(lib.IsThere());

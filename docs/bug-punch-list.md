@@ -536,6 +536,12 @@ damaged, `QMainWindow::restoreState` counts up to it, which can take very long, 
 Way out: delete the line with `document_panels` in the prefs file. Not solved in WED, as it would have to read Qt's private format.
 See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 
+### An `.agp` without tiles can crash WED when it is placed or validated
+From source, 2026-12-25, not tried: `WED_ResourceMgr::GetAGP` returns true for a file with only a valid header, and then `tiles` is empty.
+`src/WEDEntities/WED_ObjPlacement.cpp` (viewpoint height, visible distance) and `src/WEDCore/WED_Validate.cpp` (the `set_AGL` check for
+the Gateway) use `tiles.front()` without a check. The library preview does check.
+See [wed-ui-panes.md](knowledge/wed-ui-panes.md).
+
 ### Accessibility tools: pressing a strip button leaves an open edit open
 From source, 2026-12-25, not tried: a screen reader that presses the button of a panel triggers its action without `nextCheckState`
 (`src/UI/XWinPanelStrip.qt.cpp`), so `XWin::PanelButton` isn't called, and an open cell edit in WED's own panes stays open. The panel does

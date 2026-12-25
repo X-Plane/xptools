@@ -842,7 +842,9 @@ void	WED_LibraryPreviewPane::DrawOneItem(int type, const string& res, int b[4], 
 				draw_obj_at_xyz(mTexMgr, o, xyz_off[0], xyz_off[1], xyz_off[2],	0, g);
 				end3d(b);
 			}
-			else if (mResMgr->GetAGP(res,agp))
+			else if (mResMgr->GetAGP(res,agp) && agp->tiles.empty())
+				agp = nullptr;                         // only a valid header: nothing to draw, and no text below
+			else if (agp)
 			{
 				double real_radius=pythag(                 // not ideal - only scaling from first tile, Tiles down the row might be much larger
 									agp->tiles[0].xyz_max[0] - agp->tiles[0].xyz_min[0],
@@ -889,7 +891,9 @@ void	WED_LibraryPreviewPane::DrawOneItem(int type, const string& res, int b[4], 
 			break;
 
 		case res_Road:
-			if(mResMgr->GetRoad(res,rd))
+			if(mResMgr->GetRoad(res,rd) && rd->vroad_types.empty())
+				rd = nullptr;                          // same as for an .agp without tiles
+			else if(rd)
 			{
 				int i = intlim(mWid/2,0,rd->vroad_types.size()-1);
 				//i=0;
