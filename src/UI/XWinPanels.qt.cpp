@@ -70,28 +70,19 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 	dock->setObjectName(QString::fromUtf8(id));		// the layout knows it by this
 	dock->setWindowTitle(QString::fromUtf8(title));
 	dock->setWidget(widget);
-	im->panels.push_back({ dock, side == xwin_panel_left ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea, width });
-	im->AddPanelButton(im->panels.back());
-	im->PlacePanel(im->panels.back());
+	im->addDockWidget(side == xwin_panel_left ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea, dock);
+	dock->show();						// now, as a hidden one gets no room
+	im->resizeDocks({ dock }, { width }, Qt::Horizontal);
+	im->AddPanelButton(dock);
 	im->PanelsChanged();
-}
-
-void	XWinQtImpl::PlacePanel(const Panel& p)
-{
-	p.dock->setFloating(false);
-	addDockWidget(p.side, p.dock);		// takes it out of its present place first
-	p.dock->show();						// now, as a hidden one gets no room
-	resizeDocks({ p.dock }, { p.width }, Qt::Horizontal);
+	im->first_layout = im->saveState(kLayoutVersion);
 }
 
 void	XWin::ShowAllPanels(void)
 {
 	XWinQtImpl * im = mImpl;
 	XWinQtKeep keep(im);
-	if (im->panels.empty()) return;
-	for (const XWinQtImpl::Panel& p : im->panels)
-		im->PlacePanel(p);
-	im->PanelsChanged();
+	if (im->restoreState(im->first_layout, kLayoutVersion)) im->PanelsChanged();
 }
 
 string	XWin::GetPanelLayout(void) const

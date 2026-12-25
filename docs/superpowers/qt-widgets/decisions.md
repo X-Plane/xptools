@@ -259,6 +259,15 @@ One entry per open choice, in this form:
 - **Shortcuts** of the menus still work, also in a floating panel: Qt finds them by window, and the Mac's menu bar by itself. So Ctrl+Z in the list still
   undoes in the scenery. No menu item has a shortcut without Ctrl or Alt ("Clear" has none at all), and `EveryShortcut` in
   `WEDQtTest.cpp` fails if one gets it, as it would work from a panel too.
-- **What users notice:** with the focus in the library, Delete and Backspace no longer delete scenery, Esc and Return no longer end a shape, and = and - no longer
-  zoom. After a click on the map they do. Shift, Ctrl and Alt still count for the mouse over the map: tools ask for them, wherever the focus is.
+- **What users notice:** with the focus in the library, Delete and Backspace no longer delete scenery or the last point of an unfinished shape, and
+  Esc and Return no longer cancel or finish one. After a click on the map they do. Shift, Ctrl and Alt still count for the mouse over the map: tools ask for them, wherever the focus is.
+- **Reverse:** the commit.
+
+## 25. "Restore Panes" restores Qt's first `saveState()` (2026-12-25, Task 5d)
+
+- **Question:** how do the panels get back to where they were first?
+- **Options:** place each one by hand, with its side and width; keep the first `saveState()` of the window and restore that.
+- **Choice:** the second one, taken again after each `AddPanel`.
+- **Reason:** less code, and it goes the same way as a stored layout. Qt keeps the width of a panel in pixels and gives the rest to the content, so it
+  is the same in a window that has another size by then.
 - **Reverse:** the commit.

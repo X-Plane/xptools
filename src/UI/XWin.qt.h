@@ -61,16 +61,13 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	// XWinPanels.qt.cpp
 	struct Panel {
 		QDockWidget *		dock;
-		Qt::DockWidgetArea	side;			// where it was first
-		int					width;
-		QAction *			button = nullptr;		// in the strip of the side where it was docked last
+		QAction *			button;			// in the strip of the side where it was docked last
 	};
-	void			PlacePanel(const Panel& p);				// there again
 	void			PanelsChanged(void);					// or the window's size: gives the content its size now, and tells the XWin
 	bool			LayoutFits(const QByteArray& layout) const;
 
 	// XWinPanelStrip.qt.cpp
-	void			AddPanelButton(Panel& p);
+	void			AddPanelButton(QDockWidget * dock);			// for a new one
 	void			PlaceButton(const Panel& p);				// in the strip at the side of the panel
 
 	void			Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton, bool is_double, quint64 time);
@@ -93,6 +90,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	const bool		resizable;
 	int				size[2];				// of the content: as last asked for, or as reported by Qt
 	vector<Panel>	panels;
+	QByteArray		first_layout;			// saveState() with all panels where they were added
 	QToolBar *		strips[2] = { nullptr, nullptr };		// left and right, if there are panels
 	int				sent_size[2] = { -1, -1 };
 	int				sent_active = 0;

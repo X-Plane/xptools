@@ -46,7 +46,7 @@ private:
 	QDockWidget *	mDock;
 };
 
-void	XWinQtImpl::AddPanelButton(Panel& p)
+void	XWinQtImpl::AddPanelButton(QDockWidget * dock)
 {
 	if (!strips[0])
 		for (int right = 0; right < 2; ++right)
@@ -59,13 +59,13 @@ void	XWinQtImpl::AddPanelButton(Panel& p)
 			strip->setContextMenuPolicy(Qt::PreventContextMenu);			// a panel hidden with that menu would not end an edit
 			addToolBar(right ? Qt::RightToolBarArea : Qt::LeftToolBarArea, strip);
 		}
-	QDockWidget * dock = p.dock;
 	QAction * action = dock->toggleViewAction();
 	auto tip = [dock, action](bool shown) { action->setToolTip((shown ? "Hide " : "Show ") + dock->windowTitle()); };
 	tip(action->isChecked());
 	connect(action, &QAction::toggled, dock, tip);
 
-	p.button = strips[p.side == Qt::RightDockWidgetArea]->addWidget(new XWinQtStripButton(this, dock));
+	const Panel p{ dock, strips[0]->addWidget(new XWinQtStripButton(this, dock)) };		// PanelsChanged moves it
+	panels.push_back(p);
 	// Queued, as it comes from the middle of Qt's layout code. In a drag the panel floats, and Qt already counts it to where it could go.
 	connect(dock, &QDockWidget::dockLocationChanged, this, [this, p] { if (!p.dock->isFloating()) PlaceButton(p); }, Qt::QueuedConnection);
 }

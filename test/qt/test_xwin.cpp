@@ -1880,6 +1880,17 @@ private Q_SLOTS:
 		w.ShowAllPanels();
 		QVERIFY(w.Dock()->isVisible() && !w.Dock()->isFloating());
 		QCOMPARE(w.Side(), Qt::LeftDockWidgetArea);
+
+		for (int width : { 1100, 500 })			// it keeps its width in a window of another size
+		{
+			w.mImpl->resizeDocks({ w.Dock() }, { 300 }, Qt::Horizontal);
+			w.Resize(width, 500);
+			QTRY_COMPARE(w.mImpl->width(), width);
+			w.ShowAllPanels();
+			QCOMPARE(w.Dock()->width(), 200);
+			QCOMPARE(w.Client(), QSize(width, 500));
+			QTRY_VERIFY(w.Agrees());
+		}
 	}
 
 	void floatingPanelKeepsClientSize()
