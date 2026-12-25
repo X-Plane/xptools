@@ -13,6 +13,7 @@
 #include <QOpenGLWidget>
 #include <QRadioButton>
 #include <QSpinBox>
+#include <QVBoxLayout>
 
 // Each setting applies at once. WED_Document::WriteGlobalPrefs stores them when WED ends.
 
@@ -76,16 +77,19 @@ static QDialog *	MakeSettings(QWidget * parent)
 	QLineEdit * tile_url = new QLineEdit(QString::fromStdString(gCustomSlippyMap));
 	tile_url->setObjectName("tile_url");
 	tile_url->setMinimumWidth(50 * tile_url->fontMetrics().averageCharWidth());
+	tile_url->setToolTip("A new address is used once you choose View > Slippy Map > Custom again.");
 	QObject::connect(tile_url, &QLineEdit::textChanged, tile_url, [](const QString& text) { gCustomSlippyMap = text.toStdString(); });
 
-	QFormLayout * form = new QFormLayout(dialog);
+	QFormLayout * form = new QFormLayout;
 	form->addRow("Length units:", MakeChoice(gIsFeet, "meters", "Meters", "feet", "Feet"));
 	form->addRow("Info bar coordinates:", MakeChoice(gInfoDMS, "degrees", "DD.DDDDD", "dms", "DD MM SS"));
 	form->addRow("Font size of map and tables:", font_size);
 	form->addRow("Tile server custom URL:", tile_url);
 	form->addRow("", MakeCheck(gOrthoExport, "ortho_dds", "Export orthophotos as .dds"));
 	form->addRow("", MakeCheck(gModeratorMode, "moderator", "Moderator mode, until WED quits"));
-	form->addRow(WED_CloseButton(dialog));
+	QVBoxLayout * layout = new QVBoxLayout(dialog);
+	layout->addLayout(form);
+	layout->addWidget(WED_CloseButton(dialog));
 	return dialog;
 }
 

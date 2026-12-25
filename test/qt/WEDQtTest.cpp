@@ -8,6 +8,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QDockWidget>
 #include <QLabel>
 #include <QLineEdit>
@@ -2507,7 +2508,7 @@ private Q_SLOTS:
 	{
 		KeepSettings keep;
 		gIsFeet = gInfoDMS = gModeratorMode = 0; gOrthoExport = 1; gFontSize = 12; gCustomSlippyMap = "";
-		Doc doc = NewDoc();
+		Doc other = NewDoc(), doc = NewDoc();
 		Front(doc);
 		gApplication->HandleCommand(gui_Prefs);
 		QPointer<QDialog> d = ShownDialog();
@@ -2516,9 +2517,21 @@ private Q_SLOTS:
 		QVERIFY(d->findChild<QRadioButton *>("meters")->isChecked() && d->findChild<QRadioButton *>("degrees")->isChecked());
 		QVERIFY(d->findChild<QCheckBox *>("ortho_dds")->isChecked() && !d->findChild<QCheckBox *>("moderator")->isChecked());
 
-		Paints draws;											// see previewIsDrawnForEachSelection
+		QDialogButtonBox * buttons = d->findChild<QDialogButtonBox *>();
+		const int below = d->height() - buttons->geometry().bottom();
+		d->resize(d->width(), d->height() + 150);
+		QTRY_COMPARE(d->height() - buttons->geometry().bottom(), below);
+
+		Paints draws, other_draws;								// see previewIsDrawnForEachSelection
 		ImplOf(doc.w)->content->installEventFilter(&draws);
-		auto drawn = [&](std::function<void()> change) { QTest::qWait(300); draws.count = 0; change(); return QTest::qWaitFor([&] { return draws.count > 0; }); };
+		ImplOf(other.w)->content->installEventFilter(&other_draws);
+		auto drawn = [&](std::function<void()> change)
+		{
+			QTest::qWait(300);
+			draws.count = other_draws.count = 0;
+			change();
+			return QTest::qWaitFor([&] { return draws.count > 0 && other_draws.count > 0; });
+		};
 		QVERIFY(drawn([&] { d->findChild<QRadioButton *>("feet")->click(); }));
 		QVERIFY(drawn([&] { d->findChild<QRadioButton *>("dms")->click(); }));
 		QVERIFY(drawn([&] { d->findChild<QSpinBox *>("font_size")->setValue(16); }));
@@ -2526,6 +2539,7 @@ private Q_SLOTS:
 		d->findChild<QCheckBox *>("ortho_dds")->click();
 		d->findChild<QCheckBox *>("moderator")->click();
 		QLineEdit * url = d->findChild<QLineEdit *>("tile_url");
+		QVERIFY(url->toolTip().contains("Custom"));
 		url->setFocus();
 		QTest::keyClicks(url, "http://a.b/${z} \\=");
 		QTest::keyClick(d, Qt::Key_Escape);						// straight after typing
