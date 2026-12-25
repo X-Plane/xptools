@@ -228,9 +228,11 @@ One entry per open choice, in this form:
   with the real library, main thread, medians, old list -> tree: open a document 139 -> 134 ms, open a folder 3 to 6 -> 2 to 4 ms, type the letters
   of "hangar" 17 to 21 -> 16 to 21 ms. Slower are a search that finds everything ("."), 20 -> 26 ms, and deleting it, 1.6 -> 6 ms.
 - **What users notice:** letters search the list instead of choosing a map tool while the list has the focus. A double click opens a folder.
-  Left goes to the parent, Right to the first child. Alt and the arrow keys no longer open or close everything below; `*` opens it. An item that is
+  Left goes to the parent, Right to the first child. Each press of `*` opens one more level below
+  the selected folder, as Qt doesn't list folders for it. Alt with an arrow does what the arrow does, as before. An item that is
   selected in the preview is shown: its folders open. After a search the selected item stays in view. A search or another library that hides
   the selected item leaves the map and the preview as they are, and it is marked again when it is back.
+- **Triangles:** a folder that hasn't been opened yet has one even if it is empty, such as "Local", until it is opened once.
 - **Delete and Backspace** still go from the list to the scenery, as before, as a tree doesn't use them.
 - **"Local":** the plan says that it is missing for "Newly Released Items". It never was: it is only missing if a search finds nothing in it.
 - **Reverse:** the commit.

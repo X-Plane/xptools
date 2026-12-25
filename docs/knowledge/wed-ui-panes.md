@@ -280,7 +280,8 @@ editor use `PopupMenuDynamic`.
 - Each item has its path with the root in front, "Local/..." or "Library/...". The search looks at that whole path, so "lib" finds everything
   below "Library".
 - Without a search, a folder is only listed when it is opened, also by `Find`: `WED_LibraryMgr::GetResourceChildren` walks everything below its folder
-  at each call. With a search, everything that matches is listed at once.
+  at each call. With a search, everything that matches is listed at once. So an empty folder has a triangle until it is opened once, and `*` opens
+  only one more level per press: `QTreeView::expandRecursively` never calls `fetchMore`.
 - `data()` asks the library for tips and icons. So nothing may paint the tree once the library manager is gone: `~WED_LibraryPanel` empties the
   model, and no event loop runs between the two.
 - The model is filled again for each search, library and `msg_LibraryChanged`. `Rebuild` keeps folders, selection and scroll position, and

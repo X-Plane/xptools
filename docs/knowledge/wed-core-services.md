@@ -75,8 +75,8 @@ Each list is sorted by `SortPackageList`: packages with an airport (earth.wed.xm
 first, pure libraries last, then case-insensitive name order. That is **not**
 `scenery_packs.ini` order. Any rescan that changes the list shifts the indices.
 `WED_LibraryMgr::res_info_t::packages` rebuilds its data on rescan, but UI state that stores an
-index (the `WED_LibraryFilterBar` enum value is a package index) can end up pointing at a
-different package.
+index can end up pointing at a different package. The box with the libraries in `WED_LibraryPanel` has such indices, so it is
+filled again on `msg_LibraryChanged` and keeps the choice by name.
 
 ### `WED_StartWindow::Activate` calls `gPackageMgr->Rescan()` every time it gets focus
 If the Custom Scenery listing changed on disk (names, disabled flags), this broadcasts
