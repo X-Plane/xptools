@@ -201,10 +201,10 @@ static void	capture_screenshot(WED_MCPCall& call, const Json::Value& args)
 	Json::Value info;
 	if (region == "full")
 	{
-		target->GrabWindow(st->w, st->h, st->rgba);
-		st->done = true;
 		int canvas[4], w, h;
 		target->GetContentRect(canvas, w, h);
+		target->GrabWindow(st->w, st->h, st->rgba);
+		st->done = true;
 		for(int n = 0; n < 4; ++n)
 			info["canvas_rect"].append(canvas[n]);
 		info["note"] = "full pixel = image pixel * scale (top-left origin); pass full pixels to mouse with space 'full'. "
