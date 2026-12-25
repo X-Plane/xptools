@@ -371,6 +371,11 @@ bool	WED_StartWindow::RenamePackage(const string& from, const string& to)
 		DoUserAlert("The name of a package can't begin with a dot.");
 		return false;
 	}
+	if (to.back() == ' ' || to.back() == '.')		// Windows drops both, so the folder would have another name than we think
+	{
+		DoUserAlert("The name of a package can't end with a space or a dot.");
+		return false;
+	}
 	for (int other = 0; other < count; ++other)
 	{
 		gPackageMgr->GetNthPackageName(other, name);

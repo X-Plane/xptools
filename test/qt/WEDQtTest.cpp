@@ -6,6 +6,7 @@
 #include <QtTest>
 #include <QAbstractItemModelTester>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -2664,9 +2665,15 @@ private Q_SLOTS:
 		s.Rename(a, ".hidden");									// would be gone from the list
 		QTRY_COMPARE(sAlerts.size(), 3);
 		QVERIFY(s.IsFolder(a) && !s.IsFolder(".hidden"));
+		s.Rename(a, a + " ");									// Windows drops both from the name of the folder
+		QTRY_COMPARE(sAlerts.size(), 4);
+		QVERIFY(s.IsFolder(a) && !s.IsFolder(a + " "));
+		s.Rename(a, "Dot at the end.");
+		QTRY_COMPARE(sAlerts.size(), 5);
+		QVERIFY(s.IsFolder(a) && !s.IsFolder("Dot at the end."));
 		s.Rename(a, "");
 		QTest::qWait(50);
-		QCOMPARE(sAlerts.size(), 3);
+		QCOMPARE(sAlerts.size(), 5);
 		QVERIFY(s.IsFolder(a));
 		QVERIFY(mStart->OpenPackage(a));
 		s.Front();
@@ -3053,6 +3060,40 @@ private Q_SLOTS:
 		QVERIFY(ShownDialog() && ShownDialog() != about.data());
 		QTRY_VERIFY(!about);
 		QVERIFY(ShownDialog());
+	}
+
+	void aboutText()
+	{
+		gApplication->HandleCommand(gui_About);
+		QVERIFY(ShownDialog());
+		QLabel * text = ShownDialog()->findChild<QLabel *>("text");
+		QVERIFY(text);
+		auto shows = [&](const QColor& color)
+		{
+			const QImage image = text->grab().toImage();
+			for (int y = 0; y < image.height(); ++y)
+				for (int x = 0; x < image.width(); ++x)
+					if (image.pixelColor(x, y) == color) return true;
+			return false;
+		};
+		const QColor before = text->palette().color(QPalette::Link), changed(255, 0, 255);
+		QVERIFY(shows(before) && !shows(changed));				// the lines below the links are drawn without smooth edges
+		QPalette colors = QApplication::palette();
+		colors.setColor(QPalette::Link, changed);
+		QApplication::setPalette(colors);						// as when the desktop changes from light to dark
+		QCoreApplication::processEvents();
+		const bool all = shows(changed) && !shows(before);
+		QApplication::setPalette(QPalette());
+		QVERIFY(all);
+
+		text->setFocus();
+		QKeyEvent copy(QEvent::ShortcutOverride, Qt::Key_C, Qt::ControlModifier);		// the Mac asks before its menu bar takes the key
+		copy.ignore();
+		QCoreApplication::sendEvent(text, &copy);
+		QVERIFY(copy.isAccepted());
+		text->setSelection(0, 11);
+		QTest::keyClick(text, Qt::Key_C, Qt::ControlModifier);
+		QCOMPARE(QGuiApplication::clipboard()->text(), QString("WorldEditor"));
 	}
 
 	void dialogGoesWithItsWindow()
