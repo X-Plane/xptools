@@ -5,6 +5,7 @@
 
 #include <QAbstractEventDispatcher>
 #include <QApplication>
+#include <QDialog>
 #include <QDir>
 #include <QDockWidget>
 #include <QDrag>
@@ -554,6 +555,11 @@ void	XWin::SendClickDown(int x, int y, int button, bool is_double)
 bool	XWin::IsBusy(void)
 {
 	return sBusy || GestureWindow();
+}
+
+bool	XWin::IsDialogActive(void)
+{
+	return qobject_cast<QDialog *>(QApplication::activeWindow());
 }
 
 //---------------------------------------------------------------------------------------------------------------------------------------

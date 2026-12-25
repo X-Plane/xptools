@@ -893,6 +893,7 @@ private Q_SLOTS:
 #include "WED_Thing.h"
 #include "WED_ToolUtils.h"
 #include "WED_UndoMgr.h"
+#include "WED_Version.h"
 
 // The table of a property pane is private, but it is the only way to know what is in which cell.
 GUI_TableGeometry *	GeometryOf(GUI_Table& table);
@@ -949,6 +950,18 @@ static XWinQtImpl *	ImplOf(XWin * w)
 	for (XWinQtImpl * im : Windows())
 		if (im->owner == w) return im;
 	return nullptr;
+}
+
+static QDialog *	ShownDialog(void)			// null if there is none, or more than one
+{
+	QDialog * found = nullptr;
+	for (QWidget * w : QApplication::topLevelWidgets())
+		if (QDialog * d = qobject_cast<QDialog *>(w); d && d->isVisible())
+		{
+			if (found) return nullptr;
+			found = d;
+		}
+	return found;
 }
 
 static void	CloseBox(XWin * w)
@@ -1547,6 +1560,11 @@ private Q_SLOTS:
 		for (XWinQtImpl * im : Windows())
 			if (im->owner == mStart || dynamic_cast<WED_DocumentWindow *>(im->owner)) keep.push_back(im);
 		CloseExtraWindows(keep);
+		vector<QPointer<QDialog> > dialogs;				// one may be the parent of another
+		for (QWidget * w : QApplication::topLevelWidgets())
+			if (QDialog * d = qobject_cast<QDialog *>(w); d && d->isVisible()) dialogs.push_back(d);
+		for (auto& d : dialogs)
+			delete d;
 		CloseAll();
 		GUI_SetPrefString("qt", "document_panels", "");
 		QTest::qWait(50);
@@ -2410,6 +2428,59 @@ private Q_SLOTS:
 		QVERIFY(doc.d->TryClose());
 		QTRY_VERIFY(!im);
 #endif
+	}
+
+	void aboutDialog()
+	{
+		Doc doc = NewDoc();
+		Front(doc);
+		gApplication->HandleCommand(gui_About);
+		QPointer<QDialog> about = ShownDialog();
+		QVERIFY(about && about->parentWidget() == ImplOf(doc.w));
+		QTRY_COMPARE(QApplication::activeWindow(), about.data());
+		gApplication->HandleCommand(gui_About);
+		QCOMPARE(ShownDialog(), about.data());
+		QLabel * text = about->findChild<QLabel *>("text");
+		QVERIFY(text);
+		for (const char * part : { WED_VERSION_STRING, WED_COPYRIGHT_STRING, QTCORE_VERSION_STR, "LGPL version 3", "openstreetmap.org/copyright", "esri.com" })
+			QVERIFY2(text->text().contains(part), part);
+		QTest::keyClick(about, Qt::Key_Escape);
+		gApplication->HandleCommand(gui_About);				// before the event loop deletes the closed one
+		QVERIFY(ShownDialog() && ShownDialog() != about.data());
+		QTRY_VERIFY(!about);
+		QVERIFY(ShownDialog());
+	}
+
+	void dialogGoesWithItsWindow()
+	{
+		Doc doc = NewDoc();
+		Front(doc);
+		gApplication->HandleCommand(gui_About);
+		QPointer<QDialog> about = ShownDialog();
+		QVERIFY(about);
+		doc.d->TryClose();
+		QTRY_VERIFY(!doc.IsOpen() && !about);
+		ImplOf(mStart)->activateWindow();
+		QTRY_COMPARE(QApplication::activeWindow(), ImplOf(mStart));
+		gApplication->HandleCommand(gui_About);
+		QVERIFY(ShownDialog() && ShownDialog()->parentWidget() == ImplOf(mStart));
+	}
+
+	void noCommandsUnderDialog()				// on the Mac the menu bar works all the same
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.Select("Taxi");
+		string name;
+		int check = 0;
+		QVERIFY(doc.w->MenuQuery(gui_Clear, name, check));
+		gApplication->HandleCommand(gui_About);
+		QTRY_VERIFY(XWin::IsDialogActive());
+		QVERIFY(!doc.w->MenuQuery(gui_Clear, name, check));
+		QVERIFY(doc.w->MenuQuery(gui_Quit, name, check));
+		ShownDialog()->close();
+		QTRY_VERIFY(!XWin::IsDialogActive());
+		QVERIFY(doc.w->MenuQuery(gui_Clear, name, check));
 	}
 
 	void copyPasteInModalDialog()

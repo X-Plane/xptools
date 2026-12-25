@@ -137,6 +137,7 @@ public:
 	static	int				CountPresses(void);				// ClickDowns so far, in all windows and with the present one
 
 	static	bool			IsBusy(void);					// a gesture callback or nested loop is on the stack, in any window
+	static	bool			IsDialogActive(void);			// a QDialog is the active window. Its texts, not the document, are what the user edits.
 	static	bool			IsKeyDown(int vk);				// GUI_VK_*
 	static	int				LiveModifiers(void);			// gui_*Flag
 			bool			HasKnownPosition(void) const;	// false on Wayland: GetWindowLoc means nothing there

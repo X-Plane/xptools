@@ -27,7 +27,6 @@
 #include <stdio.h>
 #endif
 
-#include "WED_AboutBox.h"
 #include "WED_Assert.h"
 #include "WED_Application.h"
 #include "WED_Document.h"

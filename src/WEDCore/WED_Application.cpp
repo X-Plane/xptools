@@ -27,7 +27,7 @@
 #include "WED_Url.h"
 #include "WED_Messages.h"
 
-#include "WED_AboutBox.h"
+#include "WED_AboutDialog.h"
 #include "WED_Colors.h"
 
 #include "GUI_Resources.h"
@@ -247,14 +247,12 @@ WED_Settings::WED_Settings(GUI_Commander * cmdr) : GUI_Window("WED Preferences",
  }
 
 WED_Application::WED_Application(int& argc, char* argv[]) : GUI_Application(argc, argv),
-		mAboutBox(NULL),
 		mSettingsWin(NULL)
 {
 }
 
 WED_Application::~WED_Application()
 {
-	if (mAboutBox)    delete mAboutBox;
 	if (mSettingsWin) delete mSettingsWin;
 }
 
@@ -313,8 +311,7 @@ int		WED_Application::CanHandleCommand(int command, string& ioName, int& ioCheck
 
 void	WED_Application::AboutBox(void)
 {
-	if(!mAboutBox) mAboutBox = new WED_AboutBox( this );
-	mAboutBox->Show();
+	WED_ShowAbout();
 }
 
 void	WED_Application::Preferences(void)

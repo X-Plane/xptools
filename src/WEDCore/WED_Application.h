@@ -51,7 +51,6 @@ public:
 
 private:
 
-	GUI_Window   * mAboutBox;
 	WED_Settings * mSettingsWin;
 };
 

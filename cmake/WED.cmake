@@ -370,8 +370,10 @@ set (WED_SOURCES
 	src/WEDProperties/WED_PropertyPane.h
 	src/WEDProperties/WED_PropertyTable.cpp
 	src/WEDProperties/WED_PropertyTable.h
-	src/WEDWindows/WED_AboutBox.cpp
-	src/WEDWindows/WED_AboutBox.h
+	src/WEDWindows/WED_AboutDialog.h
+	src/WEDWindows/WED_AboutDialog.qt.cpp
+	src/WEDWindows/WED_DialogUtils.qt.cpp
+	src/WEDWindows/WED_DialogUtils.qt.h
 	src/WEDWindows/WED_DocumentWindow.cpp
 	src/WEDWindows/WED_DocumentWindow.h
 	src/WEDWindows/WED_ConvertCommands.cpp

@@ -423,3 +423,11 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Reason:** real text needs more of the narrow panel in every row, and wouldn't help the mark for regions. In a selected row Qt tints the picture a little, and it reads well on
   Linux in light and dark. `HighlightedText` would match the names there, but by Qt's source not in the style of Windows 11, which writes them in `Text`.
 - **Reverse:** `LibraryModel::data` in `WED_LibraryPanel.qt.cpp`.
+
+## 41. About and Preferences don't open without a window to belong to (2026-12-25, part 5, Task 1)
+
+- **Question:** what if no window of WED is visible? The dialog would have no parent, and nothing would delete it before `XQt_Shutdown()`.
+- **Options:** open it without a parent and delete it at the end; don't open it.
+- **Choice:** don't open it.
+- **Reason:** no way to get there is known, as the start window or a document is always visible. One line keeps the rule that all dialogs go with their window.
+- **Reverse:** `if (!parent) return;` in `WED_ShowDialog`.
