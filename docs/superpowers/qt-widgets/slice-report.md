@@ -196,6 +196,8 @@ window of 700 x 400; minimising. Four faults were found and fixed:
 - Wayland: the first click on the strip after a drag of a panel did nothing. No test can start such a drag, so only the check by hand covers this.
 - The top rows "Library" and "Local" showed an empty picture without a word.
 
+`test/qt/title_bar.py` was not run after the last change to `XWinQtCanvas`, as it needs weston; CI has it.
+
 **Only different, or as before:**
 - In a folder with many pictures they are tiny, and their names are cut at both sides, as before.
 - Docked at the right side, Qt makes the preview narrow (about 130 pixels).

@@ -634,6 +634,11 @@ overflow `fmt[16]` (`:211`).
 Fix: leave the cell empty, and skip it in `AcceptEdit`, if the name is "."; initialise `PropertyInfo_t`.
 Priority not set; filed low.
 
+### Wayland: Restore Frames right after a resize can leave the preview a little too high or low
+Seen in a random test with two panels, Linux, headless KWin, 2026-12-25: 1 of 70 restores in each of two runs, 5 and 18 pixels off, each about 0.1 s after the
+window got a new size. Not on X11 (70 restores). Restore Frames once more gives the right height. Likely cause: the compositor's answer to the new size comes after the restore, and Qt then
+shares out the height anew. See decision 38 in `docs/superpowers/qt-widgets/decisions.md`.
+
 ### Wayland: the test forceRefreshIsAsync sometimes sees two draws instead of one
 `test/qt/test_xwingl.cpp`, observed on Linux, headless KWin, 2026-12-25: 1 of 80 runs at 4cad6a925, 1 of 25 with the panel strip. The window
 has no panels. Cause unknown; perhaps the system asks for a draw of the new window after the test has set its count to 0.
