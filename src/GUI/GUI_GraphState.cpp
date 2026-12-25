@@ -24,6 +24,7 @@
 #include "GUI_GraphState.h"
 
 #include "AssertUtils.h"
+#include "GUI_PixelScale.h"
 #include "XWinGL.h"
 
 void		GUI_GraphState::Init(void)
@@ -48,6 +49,24 @@ void		GUI_GraphState::Init(void)
 void		GUI_GraphState::Reset(void)
 {
 	SetState(false,0,false,   false,false,   false,false);
+}
+
+void		GUI_GraphState::BeginFrame(int w, int h, float scale)
+{
+	BindTex(0, 0);				// Init changes the filter of the texture that is bound
+	Init();						// Qt changes GL state between frames
+	GUI_SetPixelScale(scale);
+	GUI_Viewport(0, 0, w, h);
+
+	glMatrixMode(GL_PROJECTION);
+	glLoadIdentity();
+	GUI_Ortho(w, h, -1000.0, 0.01); // cut off things below ground level
+
+	glMatrixMode(GL_MODELVIEW);
+	glLoadIdentity();
+
+	GUI_LineWidth(1);
+	GUI_PointSize(1);
 }
 
 void		GUI_GraphState::EnableLighting(bool lighting)

@@ -52,6 +52,7 @@ set(obj_view_sources
     src/UI/XWinGL.qt.cpp
     src/UI/XWinPanelStrip.qt.cpp
     src/UI/XWinPanels.qt.cpp
+    src/UI/XWinQtCanvas.qt.h
     src/UI/XWinTools.qt.cpp
     src/Utils/PlatformUtils.qt.cpp
 

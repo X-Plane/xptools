@@ -1838,12 +1838,12 @@ private Q_SLOTS:
 		w.mImpl->addDockWidget(Qt::RightDockWidgetArea, w.Dock());
 		QTRY_VERIFY(w.Fits(true, Qt::RightToolBarArea));
 		const string before = w.GetPanelLayout();
-		QVERIFY(!w.SetPanelLayout(w.mImpl->saveState(2).toBase64().toStdString()));
+		QVERIFY(!w.SetPanelLayout(w.mImpl->saveState(XWinQtImpl::layout_version + 1).toBase64().toStdString()));
 		QCOMPARE(w.GetPanelLayout(), before);
 
 		TestWin other;
 		other.AddPanel("other", "Other", xwin_panel_left, 200, new QWidget);
-		for (const string& layout : { other.GetPanelLayout(), QMainWindow().saveState(1).toBase64().toStdString() })
+		for (const string& layout : { other.GetPanelLayout(), QMainWindow().saveState(XWinQtImpl::layout_version).toBase64().toStdString() })
 		{
 			w.SetPanelLayout(layout);
 			QTRY_VERIFY(w.Fits(true, Qt::RightToolBarArea));
@@ -1862,7 +1862,7 @@ private Q_SLOTS:
 		QVERIFY(w.Open());
 		w.mImpl->addDockWidget(Qt::RightDockWidgetArea, w.Dock());
 		w.Dock()->close();
-		const QByteArray layout = w.mImpl->saveState(1);
+		const QByteArray layout = w.mImpl->saveState(XWinQtImpl::layout_version);
 		w.ShowAllPanels();
 		for (int size = 0; size < layout.size(); ++size)
 		{
@@ -1872,6 +1872,28 @@ private Q_SLOTS:
 		}
 		QVERIFY(w.SetPanelLayout(layout.toBase64().toStdString()));
 		QVERIFY(w.Fits(false, Qt::RightToolBarArea));
+	}
+
+	void damagedLayoutInNewWindow()
+	{
+		QByteArray layout;
+		{
+			PanelWin w;
+			QVERIFY(w.Open());
+			w.mImpl->addDockWidget(Qt::RightDockWidgetArea, w.Dock());
+			w.Dock()->close();
+			layout = w.mImpl->saveState(XWinQtImpl::layout_version);
+		}
+		for (int size = 0; size < layout.size(); size += 10)	// a window for each: restoring twice without the event loop gives wrong widths
+		{
+			PanelWin w(xwin_style_resizable);
+			QVERIFY2(!w.SetPanelLayout(layout.first(size).toBase64().toStdString()), qPrintable(QString::number(size)));
+			w.SetVisible(true);
+			QVERIFY(w.Open());
+			QTRY_VERIFY2(w.Fits(true, Qt::LeftToolBarArea), qPrintable(QString::number(size)));
+			QCOMPARE(w.Side(), Qt::LeftDockWidgetArea);
+			QCOMPARE(w.Dock()->width(), 200);
+		}
 	}
 
 	void closedPanelComesBack()
@@ -2039,6 +2061,39 @@ private Q_SLOTS:
 		QCOMPARE(w.mImpl->focusWidget(), w.mImpl->content);
 	}
 
+	void stripWithTabs()								// the button of the tab behind brings it to the front, only then it hides it
+	{
+		PanelWin w;
+		w.AddPanel("second", "Second", xwin_panel_left, 200, new QWidget);
+		QVERIFY(w.Open());
+		QDockWidget * second = w.Dock("second");
+		auto front = [&] { return second->isVisible() && !second->visibleRegion().isEmpty(); };
+		w.mImpl->tabifyDockWidget(w.Dock(), second);
+		w.Dock()->raise();
+		QTRY_VERIFY(second->visibleRegion().isEmpty());
+		w.ClickButton("second");
+		QTRY_VERIFY(front());
+		w.ClickButton("second");
+		QVERIFY(!second->isVisible() && w.Dock()->isVisible());
+		w.ClickButton("second");
+		QTRY_VERIFY(front());
+	}
+
+	void panelHeight()									// of a widget that asks for none
+	{
+		PanelWin w;
+		w.AddPanel("props", "Properties", xwin_panel_right, 150, new QWidget);		// at the other side, so it doesn't count
+		w.AddPanel("second", "Second", xwin_panel_left, 200, new QWidget, 120);
+		QVERIFY(w.Open());
+		for (int n = 0; n < 2; ++n)
+		{
+			QTRY_VERIFY(abs(w.Dock("second")->height() - 120) <= 4);		// Qt shares out the line between the two
+			QVERIFY(w.Dock("second")->y() > w.Dock()->y());
+			w.mImpl->resizeDocks({ w.Dock("second") }, { 200 }, Qt::Vertical);
+			w.ShowAllPanels();
+		}
+	}
+
 	void stripWithStoredLayout_data()
 	{
 		QTest::addColumn<bool>("old");
@@ -2076,7 +2131,7 @@ private Q_SLOTS:
 				QVERIFY(QTest::qWaitForWindowExposed(dock->windowHandle()));
 			}
 			if (closed) dock->close();
-			layout = from->saveState(1).toBase64().toStdString();
+			layout = from->saveState(XWinQtImpl::layout_version).toBase64().toStdString();
 		}
 		struct NextWin : public PanelWin {
 			NextWin(const string& layout) { fits = SetPanelLayout(layout); }

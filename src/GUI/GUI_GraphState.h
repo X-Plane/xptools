@@ -29,6 +29,8 @@ public:
 
 	void		Init(void);
 	void		Reset(void);
+	// State, pixel scale, viewport and 2D projection for a frame of w x h logical pixels. Clears nothing.
+	void		BeginFrame(int w, int h, float scale);
 
 	void		EnableLighting(bool lighting);
 	void		SetTexUnits(int count);

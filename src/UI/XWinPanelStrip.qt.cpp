@@ -27,7 +27,10 @@ protected:
 		if (!mImpl->owner) return;
 		// Qt would give the focus of a hidden panel to the next widget, which can be in another panel
 		if (mDock->isAncestorOf(mImpl->focusWidget())) mImpl->content->setFocus();
-		QToolButton::nextCheckState();
+		// Behind another tab Qt calls a panel visible too, but nothing of it is. The same can be true of a floating one that is in
+		// plain sight, if its content is opaque and its title belongs to the system (Windows, Mac), so that one always goes.
+		if (!isChecked() || mDock->isFloating() || !mDock->visibleRegion().isEmpty()) QToolButton::nextCheckState();
+		if (isChecked()) mDock->raise();			// Qt shows it behind the other tab again
 	}
 	void	paintEvent(QPaintEvent *) override
 	{

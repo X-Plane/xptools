@@ -287,26 +287,14 @@ void			GUI_Window::GLReshaped(int inWidth, int inHeight)
 void			GUI_Window::GLDraw(void)
 {
 	SetGLContext();
-	mState.BindTex(0, 0);		// Init changes the filter of the texture that is bound
-	mState.Init();				// Qt changes GL state between frames
 	int	w, h;
 	XWinGL::GetBounds(&w, &h);
-	GUI_SetPixelScale(GetPixelScale());
-	GUI_Viewport(0, 0, w, h);
-
-	glMatrixMode(GL_PROJECTION);
-	glLoadIdentity();
-	GUI_Ortho(w, h, -1000.0, 0.01); // cut off things below ground level
-
-	glMatrixMode(GL_MODELVIEW);
-	glLoadIdentity();
+	mState.BeginFrame(w, h, GetPixelScale());
 
 	if (mClearColor)
 		glClearColor(mClearColorRGBA[0],mClearColorRGBA[1],mClearColorRGBA[2],mClearColorRGBA[3]);
 	glClear((mClearColor ? GL_COLOR_BUFFER_BIT : 0) + (mClearDepth ? GL_DEPTH_BUFFER_BIT : 0));
 	mState.Reset();
-	GUI_LineWidth(1);
-	GUI_PointSize(1);
 	glEnable(GL_SCISSOR_TEST);
 	InternalDraw(&mState);
 	glDisable(GL_SCISSOR_TEST);

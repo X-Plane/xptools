@@ -16,9 +16,6 @@
 #include <QToolBar>
 #include <QWindow>
 
-// Raise it when WED gets another panel: stored layouts are then forgotten. In one that doesn't name the panel, Qt gives it any width it likes.
-static const int	kLayoutVersion = 1;
-
 // On Wayland, Qt moves a panel with a drag, so a nested event loop runs inside one of these events. Elsewhere this does no harm.
 class XWinQtDock : public QDockWidget {
 public:
@@ -69,10 +66,15 @@ void	XWinQtImpl::PanelsChanged(void)
 	if (ready) SendSize();
 }
 
-void	XWin::AddPanel(const char * id, const char * title, int side, int width, QWidget * widget)
+void	XWin::AddPanel(const char * id, const char * title, int side, int width, QWidget * widget, int height)
 {
 	XWinQtImpl * im = mImpl;
 	XWinQtKeep keep(im);				// the windows become active and inactive in here, and the XWin hears that
+	const Qt::DockWidgetArea area = side == xwin_panel_left ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea;
+	QDockWidget * above = nullptr;		// the last one at this side
+	for (const XWinQtImpl::Panel& p : im->panels)
+		if (im->dockWidgetArea(p.dock) == area) above = p.dock;
+	const int room = above ? above->height() : 0;
 	QDockWidget * dock = new XWinQtDock(im);
 	dock->setObjectName(QString::fromUtf8(id));		// the layout knows it by this
 	dock->setWindowTitle(QString::fromUtf8(title));
@@ -80,12 +82,13 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 	// A click on what takes no focus itself, the title too, gives it to the panel. So it also ends an edit in WED's own panes.
 	dock->setFocusPolicy(Qt::ClickFocus);
 	dock->setFocusProxy(widget);
-	im->addDockWidget(side == xwin_panel_left ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea, dock);
+	im->addDockWidget(area, dock);
 	dock->show();						// now, as a hidden one gets no room
 	im->resizeDocks({ dock }, { width }, Qt::Horizontal);
+	if (above && height) im->resizeDocks({ above, dock }, { room - height, height }, Qt::Vertical);		// for dock alone it gets less
 	im->panels.push_back({ dock, im->AddPanelButton(dock) });
 	im->PanelsChanged();
-	im->first_layout = im->saveState(kLayoutVersion);
+	im->first_layout = im->saveState(XWinQtImpl::layout_version);
 }
 
 void	XWin::SetMinContentSize(int width, int height)
@@ -97,24 +100,24 @@ void	XWin::ShowAllPanels(void)
 {
 	XWinQtImpl * im = mImpl;
 	XWinQtKeep keep(im);
-	if (im->restoreState(im->first_layout, kLayoutVersion)) im->PanelsChanged();
+	if (im->restoreState(im->first_layout, XWinQtImpl::layout_version)) im->PanelsChanged();
 }
 
 string	XWin::GetPanelLayout(void) const
 {
-	return mImpl->saveState(kLayoutVersion).toBase64().toStdString();
+	return mImpl->saveState(XWinQtImpl::layout_version).toBase64().toStdString();
 }
 
 bool	XWin::SetPanelLayout(const string& layout)
 {
 	XWinQtImpl * im = mImpl;
 	XWinQtKeep keep(im);
-	if (!im->restoreState(QByteArray::fromBase64(QByteArray::fromStdString(layout), QByteArray::AbortOnBase64DecodingErrors), kLayoutVersion)) return false;
+	if (!im->restoreState(QByteArray::fromBase64(QByteArray::fromStdString(layout), QByteArray::AbortOnBase64DecodingErrors), XWinQtImpl::layout_version)) return false;
 	// Qt also takes data that ends too early, if that is between two of its parts. It then forgets the panels or strips.
 	bool complete = true;
 	for (const XWinQtImpl::Panel& p : im->panels)	complete &= im->dockWidgetArea(p.dock) != Qt::NoDockWidgetArea;
 	for (QToolBar * strip : im->strips)				complete &= !strip || im->toolBarArea(strip) != Qt::NoToolBarArea;
-	if (!complete) im->restoreState(im->first_layout, kLayoutVersion);
+	if (!complete) im->restoreState(im->first_layout, XWinQtImpl::layout_version);
 	im->PanelsChanged();
 	return complete;
 }

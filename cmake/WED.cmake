@@ -34,6 +34,7 @@ set (WED_SOURCES
 	src/UI/XWinGL.qt.cpp
 	src/UI/XWinPanelStrip.qt.cpp
 	src/UI/XWinPanels.qt.cpp
+	src/UI/XWinQtCanvas.qt.h
 	src/Utils/PlatformUtils.qt.cpp
 
 	src/WEDCore/WED_AppMain.cpp
