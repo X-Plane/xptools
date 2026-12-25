@@ -96,7 +96,7 @@ WED's own database has the advantage of letting WED save scenery information tha
 
 2.  Exporting scenery does a "compile" of your scenery pack with WED's latest work---this can overwrite and destroy existing scenery if you already have a package in your Custom Scenery folder with the same name (e.g., if you have previously exported this scenery package).
 
-3.  Because WED _only_ opens earth.wed.xml files, if you have created scenery packs in other programs like Overlay Editor, or if you want to open scenery packs for which you don't have the earth.wed.xml file, that scenery must be "Imported" first before you can see or edit them in WED. See the section [Synchronizing with Other Editors][17] for details on how to do this.
+3.  Because WED _only_ opens earth.wed.xml files, if you have created scenery packs in other programs like Overlay Editor, or if you want to open scenery packs for which you don't have the earth.wed.xml file, that scenery must be "Imported" first before you can see or edit them in WED. If only the backup "earth.wed.bak.xml" is there, WED offers to open that (see [Recovering from a Crash][91]). See the section [Synchronizing with Other Editors][17] for details on how to do this.
 
 4.  WED can create sceneries for many different X-Plane versions, as well as for upload to the Airport Scenery gateway. All of these purposes impose different requirements on scenery. WED has to be specifically told for which target the scenery is intended for, which is done by setting the "Export target" in the "File" menu accordingly. When the export target is set to older X-Plane versions, any features in the scenery only understood by newer X-Plane versions are _not_ exported, to keep the resulting scenery compatible with those X-Plane versions. Additional rules apply to sceneries intended for uploads to the Airport Scenery Gateway.  
 
@@ -127,7 +127,7 @@ A package that is open in WED can not be renamed. Close it first.
 
 The second column, **Contents**, shows some information about the contents of each scenery:
 
--   “WED Airport” indicates a earth.wed.xml file is included in the pack and the scenery is ready for immediate editing in WED.
+-   “WED Airport” indicates a earth.wed.xml file (or its backup) is included in the pack and the scenery is ready for immediate editing in WED.
 -   “Airport” indicates there are one or more X‑Plane airport definitions included in the pack. But the contents of the scenery pack will need to be “imported” into WED before the contents are visible or editable in WED.
 -   If this column is empty, the pack may contain base mesh scenery, not editable by WED, or may be an empty pack / folder created by the “New” button.
 -   A “Library” usually only contains art asset definitions intended for use by other scenery packs. These packs are usually not editable in WED.
@@ -1119,7 +1119,11 @@ Initial scenery load time is also increased notably by the navaid or terrain lay
 
 ### Recovering from a Crash ###
 
-In the event that WED crashes, users can easily recover their work from a back up file that is automatically generated after every save. First, in the Custom Scenery folder, naviagate to the folder for the scenery that caused the crash. Inside the folder will be two .xml files: "earth.wed.bak.xml" and "earth.wed.xml." Delete the file "earth.wed.xml," then rename the other file to "earth.wed.xml." Upon restart, the scenery file will be restored to the last saved version from before the crash.
+In the event that WED crashes, users can easily recover their work from a back up file that is automatically generated after every save. If the file "earth.wed.xml" is damaged or missing, WED says so when you open the scenery package. Click "Open backup" to go on from the last saved version before the crash. When you save, WED keeps the damaged file as "earth.wed.damaged.xml." You can delete it once you are sure that nothing in it is missing from your scenery.
+
+If WED opens the package without a question but you want to go back to the version before the last save, do it by hand. Close the package in WED. In the Custom Scenery folder, navigate to the folder for the scenery. Inside the folder will be two .xml files: "earth.wed.bak.xml" and "earth.wed.xml." Move the file "earth.wed.xml" to another place, then rename the other file to "earth.wed.xml."
+
+If "earth.wed.xml" is missing and you don't want the backup, click "Start empty." The package then opens as a new one, and if it contains exported scenery, WED offers to import that. The backup is replaced the second time you save.
 
 ### Troubleshooting and How to File a Bug Report ###
 
@@ -1721,3 +1725,4 @@ X-Plane uses exactly one road definition (a `.net` file) for all roads in a give
 [88]:	http://developer.x-plane.com/?article=advanced-airport-creation
 [89]:	http://ww1.jeppesen.com/documents/aviation/business/ifr-paper-services/airport-signs.pdf
 [90]:	#directionalpointtools
+[91]:	#recoveringfromacrash
