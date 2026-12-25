@@ -31,7 +31,7 @@ class LibraryModel : public QStandardItemModel {
 public:
 	enum { PathRole = Qt::UserRole, UnlistedRole };		// path: as WED_LibraryPanel::mSelected
 
-	LibraryModel(WED_LibraryMgr * library, QObject * parent) : QStandardItemModel(0, 2, parent), mLibrary(library) { }
+	LibraryModel(WED_LibraryMgr * library, QTreeView * view) : QStandardItemModel(0, 2, view), mLibrary(library), mView(view) { }
 
 	void		Fill(const string& search, int pack);
 	bool		IsSearching(void) const								{ return !mWords.empty(); }
@@ -54,9 +54,10 @@ private:
 	void			List(QStandardItem * folder, const string& path);
 
 	WED_LibraryMgr *				mLibrary;
+	QTreeView *						mView;			// for the color of its text
 	int								mPack = pack_Default;
 	vector<string>					mWords;
-	mutable QMap<QString, QPixmap>	mPictures;		// by their tip
+	mutable QMap<QString, QPixmap>	mPictures;		// by their tip and color
 };
 
 void	LibraryModel::Fill(const string& search, int pack)
@@ -129,17 +130,27 @@ QVariant	LibraryModel::data(const QModelIndex& at, int role) const
 	if (role == Qt::ToolTipRole) return tip.join(" + ");
 
 	// Qt has room for one picture in a cell. Not as a QIcon: that would shrink to the view's size for icons.
-	QPixmap& picture = mPictures[tip.join(" + ")];
+	// The two that are only grey get the color of the text. Of the unselected text, which reads well in a selected row too: Qt tints it a
+	// little there, and the style of Windows 11 uses it for the names in both.
+	const QColor color = mView->palette().color(QPalette::Text);
+	QPixmap& picture = mPictures[tip.join(" + ") + color.name()];
 	if (picture.isNull())
 	{
 		QList<QImage> icons;
 		int width = 0, height = 0;
-		const std::pair<bool, const char *> marks[] = { { seasons, "seasons.png" }, { variants, "variants.png" }, { regions, "regions.png" }, { customized, "customized.png" } };
-		for (auto& [has, name] : marks)
+		const std::tuple<bool, const char *, bool> marks[] = {
+			{ seasons, "seasons.png", false }, { variants, "variants.png", true }, { regions, "regions.png", true }, { customized, "customized.png", false } };
+		for (auto& [has, name, is_grey] : marks)
 			if (GUI_Resource res = has ? GUI_LoadResource(name) : nullptr)
 			{
 				icons << QImage::fromData(QByteArrayView(GUI_GetResourceBegin(res), GUI_GetResourceEnd(res)));
 				GUI_UnloadResource(res);
+				if (is_grey)
+				{
+					QPainter painter(&icons.last());
+					painter.setCompositionMode(QPainter::CompositionMode_SourceIn);		// keeps the shape
+					painter.fillRect(icons.last().rect(), color);
+				}
 				width += icons.last().width();
 				height = max(height, icons.last().height());
 			}

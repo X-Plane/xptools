@@ -414,3 +414,12 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Choice:** everywhere, after each show. Wayland already had one more frame for another reason.
 - **Reason:** what loses the picture is Qt's own code for all systems, and nobody has tried Windows or a Mac yet. Two frames cost nothing that can be seen.
 - **Reverse:** the last lines of `XWinQtCanvas::event`.
+
+## 40. "VAR" and the mark for regions have the color of the text (2026-12-25, part 7, final review)
+
+- **Question:** these two pictures are light grey and could hardly be seen in light mode. What color do they get, also in a selected row?
+- **Options:** "VAR" as real text; the pictures in the color of the text, with a second one for selected rows or without.
+- **Choice:** the color of the unselected text (`QPalette::Text`), without a second picture.
+- **Reason:** real text needs more of the narrow panel in every row, and wouldn't help the mark for regions. In a selected row Qt tints the picture a little, and it reads well on
+  Linux in light and dark. `HighlightedText` would match the names there, but by Qt's source not in the style of Windows 11, which writes them in `Text`.
+- **Reverse:** `LibraryModel::data` in `WED_LibraryPanel.qt.cpp`.

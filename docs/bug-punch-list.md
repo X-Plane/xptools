@@ -565,8 +565,12 @@ Likely fix direction: refuse or complete such files where they are loaded (`WED_
 `WED_LibraryPreview::SetResource` sets the height to 0 for an `.agp`. A facade of the new kind keeps the last height, so it
 is drawn without storeys and its text says "h=0m" until the user drags with the right button. Old behaviour, not from the Qt port.
 
-### Library list: "VAR" is hardly readable in light mode
-The mark of items with variants is a light grey picture, made for a dark list (`WED_LibraryPanel.qt.cpp`, `DecorationRole`).
+### Two screens of different scale: old text fields can measure for the wrong one
+From source, 2026-12-25, not tried: the pixel scale (`GUI_SetPixelScale`, `src/GUI/GUI_PixelScale.cpp`) is one global number, which each OpenGL widget sets when it draws. Between frames it is
+that of the widget drawn last, for example the library preview on another screen than the document. `GUI_TextField::MeasureString`
+(`src/GUI/GUI_TextField.cpp:433`) also measures outside of a frame, for a click or a key, and the fonts are per scale. So the cursor could
+be placed a little off. Goes away with the old text fields.
+See [gui-framework.md](knowledge/gui-framework.md#hidpi-and-scaling).
 
 ### Accessibility tools: pressing a strip button leaves an open edit open
 From source, 2026-12-25, not tried: a screen reader that presses the button of a panel triggers its action without `nextCheckState`

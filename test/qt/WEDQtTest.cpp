@@ -3023,7 +3023,19 @@ private Q_SLOTS:
 		QVERIFY2(lib.list->columnWidth(1) < 10, qPrintable(QString::number(lib.list->columnWidth(1))));					// the names need the room
 		lib.field->setText("three");
 		const QModelIndex icons = lib.Index("three.fac").siblingAtColumn(1);
-		QCOMPARE(icons.data(Qt::DecorationRole).value<QPixmap>().size(), QSize(20, 15));
+		QPalette colors = lib.list->palette();
+		for (QColor text : { colors.color(QPalette::Text), QColor(Qt::red) })		// it can change while WED runs
+		{
+			colors.setColor(QPalette::Text, text);
+			lib.list->setPalette(colors);
+			const QImage var = icons.data(Qt::DecorationRole).value<QPixmap>().toImage();
+			QCOMPARE(var.size(), QSize(20, 15));
+			int solid = 0;
+			for (int y = 0; y < var.height(); ++y)
+				for (int x = 0; x < var.width(); ++x)
+					if (var.pixelColor(x, y).alpha() == 255 && ++solid) QCOMPARE(var.pixelColor(x, y), text);
+			QVERIFY(solid > 5);
+		}
 		QCOMPARE(icons.data(Qt::ToolTipRole).toString(), QString("Varies randomly"));
 		QVERIFY(lib.list->columnWidth(1) >= 20 && lib.list->columnWidth(1) < 40);
 
