@@ -431,3 +431,13 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Choice:** don't open it.
 - **Reason:** no way to get there is known, as the start window or a document is always visible. One line keeps the rule that all dialogs go with their window.
 - **Reverse:** `if (!parent) return;` in `WED_ShowDialog`.
+
+## 42. Menu commands are refused under a dialog on the Mac only (2026-12-25, part 5, Task 1)
+
+- **Question:** the plan refuses them on all systems while a `QDialog` is active, as a click on a menu bar would activate its window first. On Wayland it doesn't: the menu asks for its
+  items before that, so with About open the first menu was all grey. What now?
+- **Options:** refuse only on the Mac; activate the window before the menu opens; allow commands while a menu is open.
+- **Choice:** only on the Mac.
+- **Reason:** elsewhere the menu bar is in the document's window, so a click there means the document. And Qt gives a shortcut only to the active window, so none gets through from the dialog
+  (`noCommandsUnderDialog`).
+- **Reverse:** `#if APL` in `GUI_Window::MenuQuery`.

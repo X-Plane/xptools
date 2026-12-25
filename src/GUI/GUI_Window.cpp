@@ -137,7 +137,9 @@ bool	GUI_Window::MenuQuery(int cmd, string& ioName, int& ioCheck)
 {
 	if (cmd == gui_Quit && XWin::IsBusy()) return false;		// what is on the stack may need the documents
 	if (IsAppCommand(cmd)) return gApplication->DispatchCanHandleCommand(cmd, ioName, ioCheck);
-	if (XWin::IsDialogActive()) return false;				// the Mac's menu bar still works then. Cut would hit the document, not the text.
+#if APL
+	if (XWin::IsDialogActive()) return false;				// the menu bar still works then. Cut would hit the document, not the text.
+#endif
 	return DispatchCanHandleCommand(cmd, ioName, ioCheck);
 }
 

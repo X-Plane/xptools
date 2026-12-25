@@ -2466,7 +2466,8 @@ private Q_SLOTS:
 		QVERIFY(ShownDialog() && ShownDialog()->parentWidget() == ImplOf(mStart));
 	}
 
-	void noCommandsUnderDialog()				// on the Mac the menu bar works all the same
+	// On the Mac the menu bar works all the same. Elsewhere a click on it means the document, and on Wayland its window becomes active only later.
+	void noCommandsUnderDialog()
 	{
 		Doc doc = NewDoc();
 		FILL(doc);
@@ -2476,8 +2477,12 @@ private Q_SLOTS:
 		QVERIFY(doc.w->MenuQuery(gui_Clear, name, check));
 		gApplication->HandleCommand(gui_About);
 		QTRY_VERIFY(XWin::IsDialogActive());
-		QVERIFY(!doc.w->MenuQuery(gui_Clear, name, check));
+		QCOMPARE(doc.w->MenuQuery(gui_Clear, name, check), !APL);
 		QVERIFY(doc.w->MenuQuery(gui_Quit, name, check));
+		string before = doc.Content();
+		QTest::keyClick(ShownDialog(), Qt::Key_A, Qt::ControlModifier | Qt::ShiftModifier);		// Create Airport
+		QTest::qWait(50);
+		QVERIFY(doc.Content() == before);
 		ShownDialog()->close();
 		QTRY_VERIFY(!XWin::IsDialogActive());
 		QVERIFY(doc.w->MenuQuery(gui_Clear, name, check));
