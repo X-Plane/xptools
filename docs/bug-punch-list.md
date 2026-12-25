@@ -271,9 +271,13 @@ See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#tls--c
 
 ### Saving isn't atomic, and has no backup in a read-only folder
 `WED_Document::Save` puts the files back after a failure since 2026-12-25. What is left:
-- It writes `earth.wed.xml` itself. If WED or the computer dies meanwhile, the file is cut off, and the last good state is only in the backup.
+- It writes `earth.wed.xml` itself. If WED or the computer dies meanwhile, the file is cut off or missing. The next opening offers the backup.
 - If the folder is read-only and `earth.wed.xml` isn't, WED writes over it without a backup. A disk that is full then costs the file on the disk, though not the open document.
 - Not tried on Windows: the renames there now go through `FILE_rename_file` onto free names.
+- Windows, by reading: if `earth.wed.xml` has the read-only attribute, it keeps it as `.bak` and `.bak.bak`, and `DeleteFileW` refuses that one. As the name stays taken, later saves write over the main file without
+  a backup, and nobody is told.
+- Linux, by reading: a file `Earth.wed.xml` is found by `fopen` and `FILE_exists`, but not by the renames. So it's written over without a backup.
+- `WED_Document::Panic` doesn't notice write errors, so `earth.wed.crash.xml` can be cut off without a word.
 
 Direction: write to a temp file, then swap (`MoveFileExW(MOVEFILE_REPLACE_EXISTING)`). That needs a way for the read-only folder.
 

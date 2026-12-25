@@ -147,3 +147,4 @@
 2026-12-25 | fix | Group is enabled for an airport selected together with its own parts → wed-ui-panes.md
 2026-12-25 | triage | Two export faults: Gateway target marks the document changed, a runway in no airport crashes → punch list
 2026-12-25 | update | `XQtStyle`: check boxes and radio buttons can be seen in dark mode on Linux → gui-framework.md
+2026-12-25 | fix | The backup stays the last good file while saving (`mKeepBackup`), and is offered if earth.wed.xml is missing or can't be read → wed-object-model.md, wed-core-services.md, punch list

@@ -80,6 +80,7 @@ WED_Document::WED_Document(
 #endif
 	mOnDisk(false),
 	mPrefsChanged(false),
+	mKeepBackup(false),
 	mUndo(&mArchive, this),
 	mArchive(this)
 {
@@ -207,7 +208,8 @@ bool	WED_Document::Save(void)
 
 	//earth.wed.xml,
 	//earth.wed.bak.xml,
-	//earth.wed.bak.bak.xml, the backup of before, only there while we save. A save that fails puts it back.
+	//earth.wed.bak.bak.xml, only there while we save. A save that fails puts it back.
+	//The backup has the last good state at any time. So what goes to .bak.bak is the backup of before, or with mKeepBackup the bad main file.
 
 	const string xml(mFilePath + ".xml"), bakXML(mFilePath + ".bak.xml"), tempBakBak(mFilePath + ".bak.bak.xml");
 
@@ -216,9 +218,10 @@ bool	WED_Document::Save(void)
 	// On Windows FILE_rename_file fails if the new name is taken, so nothing here relies on replacing a file.
 	const bool had_file = FILE_exists(xml.c_str());
 	FILE_delete_file(tempBakBak.c_str(), false);				// from a WED that ended while saving
-	bool has_old_backup = FILE_rename_file(bakXML.c_str(), tempBakBak.c_str()) == 0;
-	const bool has_backup = FILE_rename_file(xml.c_str(), bakXML.c_str()) == 0;
-	if (!has_backup && has_old_backup)							// then the old backup stays the backup
+	const string& moved_to = mKeepBackup ? tempBakBak : bakXML;
+	bool has_old_backup = !mKeepBackup && FILE_rename_file(bakXML.c_str(), tempBakBak.c_str()) == 0;
+	const bool has_moved = FILE_rename_file(xml.c_str(), moved_to.c_str()) == 0;
+	if (!has_moved && has_old_backup)							// then the old backup stays the backup
 	{
 		FILE_rename_file(tempBakBak.c_str(), bakXML.c_str());
 		has_old_backup = false;
@@ -254,19 +257,26 @@ bool	WED_Document::Save(void)
 	{
 		// Put back the files that we have moved, and only those: an older backup must not become the main file.
 		bool file_is_back = true;
-		if (has_backup)
+		if (has_moved)
 		{
-			FILE_delete_file(xml.c_str(), false);
-			file_is_back = FILE_rename_file(bakXML.c_str(), xml.c_str()) == 0;
+			file_is_back = FILE_rename_file(moved_to.c_str(), xml.c_str()) == 0;
+			if (!file_is_back)									// on Windows the new file is in the way
+			{
+				FILE_delete_file(xml.c_str(), false);
+				file_is_back = FILE_rename_file(moved_to.c_str(), xml.c_str()) == 0;
+			}
 			if (file_is_back && has_old_backup)
 				FILE_rename_file(tempBakBak.c_str(), bakXML.c_str());
 		}
-		else if (!had_file)
-			FILE_delete_file(xml.c_str(), false);
-		else
-			file_is_back = xml_file == NULL;					// else we have written over it
+		else if (xml_file)										// there was none, or we have written over it
+			file_is_back = !had_file && FILE_delete_file(xml.c_str(), false) == 0;
 		if (!file_is_back)
+		{
 			SetDirty();											// no undo leads back to what is in the file now
+			mKeepBackup = true;
+			if (FILE_exists(bakXML.c_str()))
+				msg += "\nThe last good state is in '" + bakXML + "'.";
+		}
 	}
 	else
 	{
@@ -274,8 +284,9 @@ bool	WED_Document::Save(void)
 		mArchive.SetSaved();
 		mOnDisk=true;
 		mPrefsChanged=false;
-		if (has_old_backup)
+		if (has_old_backup || mKeepBackup)
 			FILE_delete_file(tempBakBak.c_str(), false);
+		mKeepBackup=false;
 	}
 	t1 = std::chrono::high_resolution_clock::now();
 	elapsed = t1 - t0;
@@ -287,7 +298,7 @@ bool	WED_Document::Save(void)
 	return msg.empty();
 }
 
-string	WED_Document::ReadXML(const string& fname, bool keep, bool& exists)
+string	WED_Document::ReadXML(const string& fname, bool keep)
 {
 	const map<string,string> old_prefs(mDocPrefs);
 	const map<string,set<int> > old_items(mDocPrefsItems);
@@ -301,7 +312,6 @@ string	WED_Document::ReadXML(const string& fname, bool keep, bool& exists)
 		mArchive.BroadcastMessage(msg_ArchiveChanged, wed_Change_Any);		// the objects have moved in memory
 	};
 
-	exists = true;
 	string result;
 	mUndo.__StartCommand("Revert from Saved.", __FILE__, __LINE__);
 	try {
@@ -310,7 +320,7 @@ string	WED_Document::ReadXML(const string& fname, bool keep, bool& exists)
 		mDocPrefs.clear();
 		mArchive.ClearAll();
 		LOG_MSG("I/Doc reading XML from %s\n", fname.c_str());
-		result = reader.ReadFile(fname.c_str(), &exists);
+		result = reader.ReadFile(fname.c_str(), NULL);
 	} catch(...) {
 		// don't bail out of the load loop without aborting the command - otherwise undo mgr goes ape.
 		put_back();
@@ -336,13 +346,15 @@ void	WED_Document::Revert(void)
 	auto t0 = std::chrono::high_resolution_clock::now();
 
 	const string fname(mFilePath + ".xml"), bak(mFilePath + ".bak.xml");
-	bool xml_exists, bak_exists, from_backup = false;
-	string result = ReadXML(fname, true, xml_exists);
+	bool from_backup = false;
+	string result = ReadXML(fname, true);
+	const bool no_files = !result.empty() && !FILE_exists(fname.c_str()) && !FILE_exists(bak.c_str());
 
-	if(!xml_exists && GetRoot())			// not while opening: someone has moved the file away
+	if(no_files && GetRoot())				// not while opening: someone has moved the files away
 		WED_ThrowMessage(result.c_str());
 
-	if(!xml_exists)
+	mKeepBackup = false;
+	if(no_files)
 	{
 		// We have a brand new blank doc.
 
@@ -378,12 +390,13 @@ void	WED_Document::Revert(void)
 			const string msg = "An error '" + result + "' occurred while opening the XML file.\n";
 
 			// The question comes with no command open and the old content in place, as its event loop draws our window
-			result = ReadXML(bak, false, bak_exists);
+			result = ReadXML(bak, false);
 			if (result.empty())
 			{
+				mKeepBackup = true;			// also after Cancel in an open document
 				if (ConfirmMessage((msg + "But a good backup file exists.\n").c_str(), "Open backup", "Cancel") == 0)
 					throw wed_cancelled_exception();
-				result = ReadXML(bak, true, bak_exists);
+				result = ReadXML(bak, true);
 				from_backup = true;
 			}
 			if (!result.empty())
@@ -393,7 +406,7 @@ void	WED_Document::Revert(void)
 			LOG_MSG("I/Doc prefs %s = %s\n", sp.first.c_str(), sp.second.c_str());
 		mOnDisk=true;
 	}
-	mPrefsChanged = from_backup;			// then earth.wed.xml is still damaged
+	mPrefsChanged = from_backup;			// then earth.wed.xml is still damaged or gone
 
 	auto t1 = std::chrono::high_resolution_clock::now();
 	chrono::duration<double> elapsed = t1 - t0;

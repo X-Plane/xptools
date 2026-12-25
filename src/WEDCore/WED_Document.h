@@ -116,7 +116,7 @@ public:
 	bool				TryClose(void);
 
 	//Saves the file, returns true if successful, false if not.
-	//If not, the user has been told, and the files are those of before.
+	//If not, the user has been told, and the files are those of before. Unless they couldn't be moved: then earth.wed.xml can be cut off.
 	bool				Save(void);
 	void				Revert(void);						// Throws if the file can't be read (wed_cancelled_exception: it was the user who
 															// didn't want the backup). The document then stays as it was.
@@ -130,7 +130,7 @@ private:
 	bool				ReadPrefInternal(const char * in_key, unsigned type, string &out_value) const;
 
 	void				WriteXML(FILE * fi);
-	string				ReadXML(const string& fname, bool keep, bool& exists);		// Replaces the content, as one command. Returns the error,
+	string				ReadXML(const string& fname, bool keep);		// Replaces the content, as one command. Returns the error,
 															// "" if none. After an error, and if !keep, all is as before.
 
 	//Member Variables
@@ -141,6 +141,7 @@ private:
 	string				mPackage;
 	bool				mOnDisk;
 	bool				mPrefsChanged;
+	bool				mKeepBackup;			// earth.wed.xml is damaged or gone, and the backup may be the only good file
 
 	WED_Archive			mArchive;
 	WED_UndoMgr			mUndo;

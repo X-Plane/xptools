@@ -600,8 +600,16 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Choice:** the second. The older backup is `earth.wed.bak.bak.xml` meanwhile, as in the code that was switched off here.
 - **Reason:** after "Open backup" the older backup is the only good file, and the first option destroys it. A temp file would be better if the computer dies, but saving into a read-only folder with a writable `earth.wed.xml`, which works today, would end.
 - **Cost:** while saving there are three files, so a nearly full disk refuses a save that worked before. Nothing is lost then.
+- **After "Open backup"** the backup stays in its place, and the damaged file is the one that goes to `.bak.bak` and is deleted. So `earth.wed.bak.xml` is the last good file at any time.
 - **Closing:** "Save" that fails leaves the document open and stops a quit. "Discard" is the way out.
 - **Reverse:** `WED_Document::Save` and `TryClose`.
+
+## 61. A missing earth.wed.xml with a backup beside it isn't a new package (2026-12-25, part 6, Task 0a)
+
+- **Question:** such a package opened empty, and the second save of that lost the backup. It is also what remains if WED dies between two renames.
+- **Choice:** "Open backup" is asked, while opening and in Revert, as for a damaged file. If the backup is damaged too, the package doesn't open. The same if `earth.wed.xml` is there but can't be read.
+- **Cost:** who removes `earth.wed.xml` to start again, or to import the exported files, has to remove the backup too. Cancel doesn't open the package.
+- **Reverse:** `no_files` in `WED_Document::Revert`.
 
 ## 61. A style of our own round Fusion, for check boxes in dark mode (2026-12-25, part 6, Task 0b)
 

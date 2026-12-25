@@ -168,9 +168,8 @@ forms get persisted) are in [wed-entities.md](wed-entities.md#enum-system-invari
   value returns the old entry instead of asserting.
 - Binary undo (`ReadFrom`/`WriteTo`) stores the raw int.
 
-### Save/backup uses plain `rename()`
-`Save` backs up with plain `rename()`, which misbehaves on Windows, and one failure path leaves
-no `earth.wed.xml` at all. Details are under "Save" in
+### The order of renames in `Save` matters
+`earth.wed.bak.xml` must hold the last good file at any time. Details are under "Save" in
 [wed-object-model.md](wed-object-model.md#persistence-earthwedxml). `Panic()` (the undo system
 blew up) writes `earth.wed.crash.xml`.
 
