@@ -602,3 +602,14 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Cost:** while saving there are three files, so a nearly full disk refuses a save that worked before. Nothing is lost then.
 - **Closing:** "Save" that fails leaves the document open and stops a quit. "Discard" is the way out.
 - **Reverse:** `WED_Document::Save` and `TryClose`.
+
+## 61. A style of our own round Fusion, for check boxes in dark mode (2026-12-25, part 6, Task 0b)
+
+- **Question:** in dark mode nobody saw the frame of check boxes and radio buttons that are off. How to repair it, and where?
+- **Options:** leave Qt's drawing; lighter colours for the windows; a style sheet; a `QProxyStyle` for the whole application on Linux.
+- **Choice:** the last one. It lets Fusion draw a frame as if it had the focus, in a grey instead of the highlight colour. The contrast to the base was 1.1 to 2.1 and is 3.3 to 5.2, measured in pictures of Preferences with the dark colours of KDE and GNOME.
+- **Reason:** only the colour of the window decides the frame, and a style sheet would take over the whole box.
+- **Menus** get the visible frame too, as they draw their check marks in the same way.
+- **High contrast** on GNOME keeps Fusion's frame in the colour of the text. The plan didn't have this case; the grey would have been worse.
+- **Disabled** ones stay pale, as their text is.
+- **Reverse:** `XQtStyle` in `XQtApp.qt.cpp` and the line with `setStyle` in `XQt_Init`.

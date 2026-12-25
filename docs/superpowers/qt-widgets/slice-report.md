@@ -268,7 +268,6 @@ between light and dark (57), and a name could end with a dot or space (56, known
 
 **Only different, or as before:**
 - After a rename the package keeps its place in the list until the next scan of the folder sorts it.
-- In dark mode, boxes and round buttons that are off are hard to see. That is the Fusion style's drawing; part 9 looks at it.
 - At a font size of 18 the tabs of the properties overlap until the package is opened again.
 - A package that gets its `earth.wed.xml` only now asks to be saved, also without a change.
 

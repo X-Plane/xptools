@@ -4,6 +4,7 @@
 #include "XQtApp.qt.h"
 #include <QtTest>
 #include <QApplication>
+#include <QCheckBox>
 #include <QFileOpenEvent>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
@@ -11,19 +12,40 @@
 #include <QOpenGLFunctions>
 #include <QPalette>
 #include <QProcess>
+#include <QProxyStyle>
+#include <QRadioButton>
 #include <QStyle>
+#include <QStyleFactory>
 #include <QStyleHints>
 #include <QTemporaryDir>
+#include <QTreeWidget>
 #include <QWidget>
 #include <locale.h>
+#include <math.h>
 
 int	PrintLook(void)
 {
+	const QStyle * style = QApplication::style();
+	if (const QProxyStyle * proxy = qobject_cast<const QProxyStyle *>(style))	style = proxy->baseStyle();		// ours has no name
 	printf("look: %s, window %s, style %s\n", QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark ? "dark" : "light",
-		qPrintable(QApplication::palette().color(QPalette::Window).name()), qPrintable(QApplication::style()->name()));
+		qPrintable(QApplication::palette().color(QPalette::Window).name()), qPrintable(style->name()));
 	XQt_Shutdown();
 	return 0;
 }
+
+#if LIN
+// WCAG's contrast between two colours, 1 to 21
+static double	Contrast(const QColor& a, const QColor& b)
+{
+	auto luminance = [](const QColor& c)
+	{
+		auto linear = [](double v) { return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); };
+		return 0.2126 * linear(c.redF()) + 0.7152 * linear(c.greenF()) + 0.0722 * linear(c.blueF());
+	};
+	const double la = luminance(a), lb = luminance(b);
+	return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+}
+#endif
 
 class AppTests : public QObject {
 	Q_OBJECT
@@ -93,6 +115,66 @@ private Q_SLOTS:
 		QVERIFY(p.waitForFinished());
 		const QByteArray out = p.readAllStandardOutput();
 		QVERIFY2(out.contains(look), out.constData());
+	}
+
+	void checksCanBeSeen_data()
+	{
+		QTest::addColumn<QString>("kind");
+		QTest::addColumn<QString>("look");
+		for (const char * kind : { "check box", "radio button", "check box in a list" })
+			for (const char * look : { "dark", "light", "dark with focus" })
+				if (strcmp(kind, "check box in a list") || strcmp(look, "dark with focus"))		// Qt shows no focus there
+					QTest::addRow("%s, %s", kind, look) << QString(kind) << QString(look);
+	}
+
+	void checksCanBeSeen()
+	{
+		QFETCH(QString, kind);
+		QFETCH(QString, look);
+		std::unique_ptr<QStyle> fusion(QStyleFactory::create("Fusion"));		// before the widget, which must go first
+		// No texts and no frame, so that there is nothing to see but the box
+		std::unique_ptr<QWidget> w;
+		if (kind == "check box")			w.reset(new QCheckBox);
+		else if (kind == "radio button")	w.reset(new QRadioButton);
+		else
+		{
+			QTreeWidget * tree = new QTreeWidget;
+			w.reset(tree);
+			tree->setFrameShape(QFrame::NoFrame);
+			tree->setHeaderHidden(true);
+			(new QTreeWidgetItem(tree))->setCheckState(0, Qt::Unchecked);
+		}
+		QPalette pal(QColor(239, 239, 239));
+		if (look != "light")
+		{
+			pal = QPalette(QColor(32, 35, 38));
+			pal.setColor(QPalette::Base, QColor(20, 22, 24));
+			pal.setColor(QPalette::Text, QColor(252, 252, 252));
+		}
+		w->setPalette(pal);
+		if (look == "dark with focus")
+		{
+			w->show();
+			QVERIFY(QTest::qWaitForWindowActive(w.get()));
+			w->setFocus();
+			w->setAttribute(Qt::WA_KeyboardFocusChange);		// as after the Tab key
+			QVERIFY(w->hasFocus());
+		}
+
+		const QImage ours = w->grab().toImage();
+		if (look == "dark")
+		{
+			double best = 1;
+			for (int y = 0; y < ours.height(); ++y)
+				for (int x = 0; x < ours.width(); ++x)
+					best = qMax(best, Contrast(ours.pixelColor(x, y), pal.color(QPalette::Base)));
+			QVERIFY2(best >= 3, qPrintable(QString("contrast %1").arg(best)));
+		}
+		else
+		{
+			w->setStyle(fusion.get());
+			QCOMPARE(ours, w->grab().toImage());
+		}
 	}
 #endif
 

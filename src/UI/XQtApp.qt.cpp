@@ -2,6 +2,7 @@
 #include "XQtKeys.qt.h"
 #include "XWin.qt.h"
 
+#include <QAccessibilityHints>
 #include <QApplication>
 #include <QFileOpenEvent>
 #include <QMimeData>
@@ -10,9 +11,10 @@
 #include <QOpenGLFramebufferObject>
 #include <QOpenGLFunctions>
 #include <QPixmap>
+#include <QProxyStyle>
 #include <QSessionManager>
-#include <QStyle>
 #include <QStyleHints>
+#include <QStyleOptionButton>
 #include <QToolTip>
 #include <locale.h>
 #if APL
@@ -53,6 +55,38 @@ static bool	AskToQuit(void)
 }
 
 #if LIN
+// Fusion draws the frame of check boxes and radio buttons in a shade of the window's colour, hard to see in dark mode, and no palette role
+// changes only that. A frame with the focus gets the highlight colour, so ask for that one, in a grey.
+class	XQtStyle : public QProxyStyle {
+public:
+	using QProxyStyle::QProxyStyle;
+
+	void	drawPrimitive(PrimitiveElement element, const QStyleOption * option, QPainter * painter, const QWidget * widget) const override
+	{
+		if (element == PE_IndicatorCheckBox || element == PE_IndicatorRadioButton)		// lists and menus draw theirs with these too
+		{
+			const QStyleOptionButton * button = qstyleoption_cast<const QStyleOptionButton *>(option);
+			const State focus = State_HasFocus | State_KeyboardFocusChange;
+			// With high contrast Fusion takes the colour of the text, which is better still
+			if (button && (button->state & focus) != focus &&
+				QGuiApplication::styleHints()->accessibility()->contrastPreference() != Qt::ContrastPreference::HighContrast)
+			{
+				const QColor base = button->palette.color(QPalette::Base), text = button->palette.color(QPalette::Text);
+				if (base.lightness() < text.lightness())
+				{
+					QStyleOptionButton grey(*button);
+					grey.state |= focus;
+					const QColor middle((base.red() + text.red()) / 2, (base.green() + text.green()) / 2, (base.blue() + text.blue()) / 2);
+					grey.palette.setColor(QPalette::Highlight, middle.lighter(125));		// Fusion makes it darker by as much
+					QProxyStyle::drawPrimitive(element, &grey, painter, widget);
+					return;
+				}
+			}
+		}
+		QProxyStyle::drawPrimitive(element, option, painter, widget);
+	}
+};
+
 // If KDE's settings contain no colours, as when nobody chose a scheme, Qt takes old light ones, even if the name of the scheme is dark.
 // Take those of the style then: they follow the name.
 static void	ReplaceOldKDEColors(void)
@@ -183,6 +217,7 @@ void	XQt_Init(int& argc, char ** argv)
 	QApplication::setQuitOnLastWindowClosed(false);
 	XQtKeyTracker::Get();			// from now on it must see every key press
 #if LIN
+	QApplication::setStyle(new XQtStyle("Fusion"));
 	ReplaceOldKDEColors();
 	// On GNOME the desktop says "dark" only after Qt has made its colours, and Qt 6.12 keeps those. Asking for a scheme drops them,
 	// but not asking for Unknown, which is what GNOME's normal setting gives.

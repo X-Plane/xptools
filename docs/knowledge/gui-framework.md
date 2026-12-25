@@ -371,6 +371,9 @@ WED's import/export dialogs are written as callbacks, not as linear "wait for an
     `setColorScheme` and `unsetColorScheme`. GNOME's normal setting arrives as `Unknown`, and asking for that does nothing, so ask for `Light`.
   - KDE's settings contain no colours if nobody ever chose a scheme. Qt then has fixed light ones, even if the name of the scheme is dark.
     `ReplaceOldKDEColors` recognises them and takes Fusion's.
+  - The style is `XQtStyle`, a `QProxyStyle` round Fusion, set for the whole application in `XQt_Init`. On a dark base it draws the frame of check boxes and
+    radio buttons in a grey between base and text, also in lists, tables and menus. Fusion's own is a shade of the window's colour, which nobody sees there,
+    and no palette role changes only that. In light mode, with the focus and with high contrast all is Fusion's. The proxy has no `name()`; its `baseStyle()` has.
   - D-Bus is a static library, so the programs need no more from the system. Two Qt features are switched off in `conanfile.py`; it says why.
 - **The shared context may have no framebuffer.** On Linux (EGL, Wayland and X11) its offscreen surface has none, so drawing,
   clearing and reading pixels fail with GL error 1286 unless a framebuffer object is bound. Windows does not show this.
