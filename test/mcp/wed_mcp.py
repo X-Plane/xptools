@@ -50,7 +50,9 @@ def launch(wed, *options, scratch=None):
     with open(runways + ".cache_object_info", "w") as f:
         json.dump({"domain": 1, "last_time_modified": int(time.time())}, f)
     # Whatever else WED wants to read from elsewhere fails
-    env = dict(os.environ, http_proxy="http://127.0.0.1:1", https_proxy="http://127.0.0.1:1", all_proxy="http://127.0.0.1:1", no_proxy="127.0.0.1")
+    proxies = {"http_proxy": "http://127.0.0.1:1", "https_proxy": "http://127.0.0.1:1", "all_proxy": "http://127.0.0.1:1", "no_proxy": "127.0.0.1"}
+    env = {name: value for name, value in os.environ.items() if name.lower() not in proxies}     # HTTP_PROXY too: on Windows it is the same one
+    env.update(proxies)
     wed = os.path.abspath(wed)          # Windows doesn't find a relative path with forward slashes
     proc = subprocess.Popen([wed, "--mcp", "--mcp_port=%d" % port, "--prefs=" + os.path.join(scratch, "test.prefs"), "--xsystem=" + xp, *options,
                              "--cache=" + cache, "--gateway_api_url=http://127.0.0.1:1/"],     # last: WED takes the first, so options can replace them
