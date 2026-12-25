@@ -3588,7 +3588,7 @@ private Q_SLOTS:
 		else if (backup.isEmpty())	QVERIFY(QFile::remove(name));
 		else						QVERIFY(QFile::rename(name, Backup(file)));
 		if (cut) CutFile(Backup(file).toStdString());
-		gPackageMgr->Rescan();
+		gPackageMgr->Rescan(true);								// else it doesn't notice, see the punch list
 		for (int n = gPackageMgr->CountCustomPackages() - 1; n >= 0; --n)
 		{
 			string package;
