@@ -72,10 +72,13 @@ Reason: the only other old pane that is left after parts 8-10 is the "Texture" t
 
 ### What was tried (Linux, prototype)
 
-- The whole prototype: `WEDQtTest` and `XWinQtTest` on Wayland and X11, MCP phase 2 on Wayland, parity against the old program with the panels open and closed: 0 differences, although the map is 200 wider. So the parity window can stay as it is.
+- All of `WEDQtTest`: Wayland 185 passed, 0 failed, 4 skipped; X11 188, 0, 1. `XWinQtTest` on both: only `panelHeight` failed, by one pixel; with the tolerance below it passed. The second row of `previewPanel` was added later and passed on both.
+- MCP phase 2 with the changes of Task 4 on Wayland and X11, phases 1 and 3 on Wayland: 0 failures.
+- Parity on Wayland against the old program, with the panels open and closed: 0 differences, although the map is 200 wider. So the parity window can stay as it is.
 - Real library, light and dark, scale 1 and 1.5, with real mouse events: objects, facades, lines, roads, forests, `.agp`, polygons; turning, sizes, variants, tiles and a click on one.
 - Floating on Wayland, closing the document with it floating, and opening it again: the picture is there at once, without any mouse move.
-- An `.agp` without tiles does crash WED today. The road file reads past the end of an empty map; that didn't crash in the one run without the fix.
+- The prototype without the checks of Task 1: an `.agp` without tiles crashed it. The road file reads past the end of an empty map; that didn't crash in the one run. The old pane has the same code there, but wasn't run with these files.
+- Not tried: tabs with a real mouse (only in tests), scale 2, a second screen, the preview by hand on X11, AddressSanitizer, Windows, Mac. The prototype still lists `ObjCUtils.mm`.
 - `resizeDocks` for the new panel alone gives it 212 to 222 of the wanted 300 pixels. With both docks of the side and the height from before, it gives 298.
 
 ### What goes
@@ -125,7 +128,7 @@ and to `previewWithoutResource_data`
 
 **Files:**
 - Create: `src/UI/XWinQtCanvas.qt.h` (the code goes into `src/UI/XWinGL.qt.cpp`)
-- Modify: `src/UI/XWin.h`, `src/UI/XWin.qt.h`, `src/UI/XWinGL.qt.cpp`, `src/UI/XWinPanels.qt.cpp`, `src/UI/XWinPanelStrip.qt.cpp`, `src/GUI/GUI_GraphState.{h,cpp}`, `src/GUI/GUI_Window.cpp`, and the header next to `XWin.qt.h` in the source lists `cmake/WED.cmake`, `ObjView.cmake`, `XGrinder.cmake`, `Qt.cmake`
+- Modify: `src/UI/XWin.h`, `src/UI/XWin.qt.h`, `src/UI/XWinGL.qt.cpp`, `src/UI/XWinPanels.qt.cpp`, `src/UI/XWinPanelStrip.qt.cpp`, `src/GUI/GUI_GraphState.{h,cpp}`, `src/GUI/GUI_Window.cpp`, and the header next to `XWinGL.qt.cpp` in the source lists of `cmake/WED.cmake`, `ObjView.cmake` and `Qt.cmake` (XGrinder has no OpenGL)
 - Test: `test/qt/test_xwin.cpp`
 
 **Interfaces (produced):**
@@ -201,7 +204,7 @@ void	BeginFrame(int w, int h, float scale);
 **Files:**
 - Create: `src/WEDLibrary/WED_LibraryPreview.{h,cpp}`, `src/WEDLibrary/WED_LibraryPreviewWidget.qt.{h,cpp}`
 - Delete: `src/WEDLibrary/WED_LibraryPreviewPane.{h,cpp}` (start `WED_LibraryPreview.cpp` with `git mv`), `src/UI/ObjCUtils.{h,mm}`
-- Modify: `cmake/WED.cmake`, `src/UI/XWin.qt.h` (`layout_version = 2`), `src/WEDLibrary/WED_LibraryPanel.h`, `src/WEDLibrary/WED_LibraryPanel.qt.cpp`, `src/WEDWindows/WED_DocumentWindow.cpp`
+- Modify: `cmake/WED.cmake` (the library files, and **`src/UI/ObjCUtils.mm` in the `APPLE` list at the top: Linux doesn't notice if it stays**), `src/UI/XWin.qt.h` (`layout_version = 2`), `src/WEDLibrary/WED_LibraryPanel.h`, `src/WEDLibrary/WED_LibraryPanel.qt.cpp`, `src/WEDWindows/WED_DocumentWindow.cpp`
 - Test: `test/qt/WEDQtTest.cpp`
 
 **Interfaces:**
@@ -249,14 +252,22 @@ void	SetMap(WED_MapPane * map);
 - [ ] **Step 3: Write the new tests.** In `clickInLibraryEndsEdit` two rows, `"preview"` (a click in the middle of `view`) and `"preview's title"` (`QPoint(dock->width() / 3, view->y() / 2)` in `dock`). And:
 
 ```cpp
+	void previewPanel_data()
+	{
+		QTest::addColumn<QString>("stored");
+		QTest::newRow("new") << "";
+		QTest::newRow("layout from before the preview had a panel") << "AAAA/wAAAAH9AAAAAQAAAAAAAAEsAAADhPwCAAAAAfsAAAAOAGwAaQBiAHIAYQByAHkIAAAAFwAAA4QAAACeAP///wAABrYAAAOEAAAABAAAAAQAAAAIAAAACPwAAAACAAAAAAAAAAEAAAAUAHMAdAByAGkAcABfAGwAZQBmAHQDAAAAAP////8AAAAAAAAAAAAAAAEAAAABAAAAFgBzAHQAcgBpAHAAXwByAGkAZwBoAHQCAAAAAP////8AAAAAAAAAAA==";
+	}
 	void previewPanel()										// under the library, and the map has all of the rest
 	{
-		GUI_SetPrefString("qt", "document_panels", "");
+		QFETCH(QString, stored);
+		GUI_SetPrefString("qt", "document_panels", stored.toUtf8());
 		Doc doc = NewDoc();
 		Library lib(doc);
 		Preview preview(doc);
 		QVERIFY(preview.view);
 		XWinQtImpl * im = ImplOf(doc.w);
+		QVERIFY(lib.dock->isVisible() && preview.dock->isVisible());
 		for (QSize size : { QSize(1400, 900), QSize(700, 400), QSize(1400, 900) })
 		{
 			doc.w->Resize(size.width(), size.height());
@@ -315,6 +326,7 @@ void	SetMap(WED_MapPane * map);
 - [ ] **Step 4: Build `WEDQtTest`.** Expected: it doesn't compile, as `WED_LibraryPreviewWidget` is missing.
 - [ ] **Step 5: The drawing class.** From the old pane; the code that draws objects, facades, polygons, lines, roads and so on stays as it is.
   - `Draw`: `BeginFrame`, then the background `gradient.png` over everything (the packer drew it before), then each item with `GUI_Scissor` set to its own tile. One place sets the scissor box; the `res_Polygon` case set it and left it, which would clip the tiles after it.
+  - The includes of `glu.h` and `ObjCUtils.h` go with the code that used them. On the Mac nothing else brings `glu.h` in, so check that no `glu...` call is left.
   - `begin3d` keeps `GUI_Viewport` and the matrices, without framebuffers. The aspect ratio comes from logical sizes.
   - Tiles: one private function gives the box of tile `n` (columns and rows from `best_num_cols` and `best_num_rows`, edges as `w * x / num_x`). `Draw` and `GetItemAt` both use it.
   - `GetInfo` is the text part of `DrawOneItem`, for `mRes` only, without the font calls. New texts: `No preview for this object available` (`.agp` without tiles), `No preview for this road network available`, `No previews for this folder available` (a folder without pictures).
@@ -359,11 +371,32 @@ bool	MousePanel(const vector<pair<int, int> >& points, int button, int flags);
     check("a right click in the preview works", click(left // 2, y, button=1) != "not_possible")
 ```
 
-  The existing checks stay: a right click on the library's list, and a drag from the canvas into a panel, are refused.
+  In `find_facade`, `x` starts at 40 instead of 20: at 20 it now hits the strip's second button and closes the preview.
+
+  Replace the two checks of the strip at the end, from `before = width()`. With two panels at the left, the canvas gets wider only when both are hidden, and the old search passes only if it happens to click each button an odd number of times:
+
+```python
+    # The strip has a button for the library and one for the preview. The canvas gets the room when both panels are hidden.
+    panels = lambda: [r[40 * 3:(left - 10) * 3] for r in pixels(scratch, "full")[0]]
+    buttons, before, shown = [], width(), panels()
+    for y in range(top + 5, top + 250, 24):
+        click(9, y)
+        if panels() != shown:
+            buttons.append(y)
+            click(9, y)
+            shown = panels()                                            # the selection can look different without the focus
+    both = lambda: buttons and [click(9, y) for y in (buttons[0], buttons[-1])]
+    both()
+    check("clicks on the strip hide both panels", width() > before + 100)
+    both()
+    check("and show them again", width() == before)
+```
+
+  The other checks stay: a right click on the library's list, and a drag from the canvas into a panel, are refused.
 - [ ] **Step 2: Run it:** `test/qt/headless.sh wayland python3 test/mcp/test_phase2.py build_Release/WED`. Expected: a `ToolError` with `not_possible` at the drag.
 - [ ] **Step 3: `MousePanel`.** As `ClickPanel`, with events for press, each further point and release, all to the window's `QWindow`. With more than one point or the right button, the widget at the first point must be a `QOpenGLWidget` other than the content, else return false before anything is sent. Check `windowHandle()` before each event.
 - [ ] **Step 4: `mouse`.** If any point is outside `canvas_rect`, all points stay in window pixels and go to one `MousePanel` call. A drag that starts on the canvas and ends in a panel is still refused, also `move` and points with `lat`/`lon` in such a call. Answer as today, one server tick later; `events` is the number of points + 1. Change the tool's description and the error text: drags and the right button work in the library preview.
-- [ ] **Step 5: Run** phase 2 on both modes, then `test_phase1.py` and `test_phase3.py`. Expected: `0 failure(s)`. If the strip's button isn't found, look at the script's search range (`x` 9, 8 pixels steps): there are two buttons now.
+- [ ] **Step 5: Run** phase 2 on both modes, then `test_phase1.py` and `test_phase3.py`. Expected: `0 failure(s)`. Phase 2 takes about 70 seconds, as the script reads many pictures.
 - [ ] **Step 6: Parity:** `test_parity.py build_Release/WED --out <dir> --dsftool build_Release/DSFTool` in `headless.sh`, then `test/mcp/compare_parity.py W/ref2 <dir>`. Then the same with both panels closed. `W/run-plan7/wed-closed.sh` starts a WED like that; make a copy that starts `build_Release/WED`. Its layout is in `closed.prefs` there. Expected: `0 difference(s)` in both. `map_rect` and `window_size` are listed for information only.
 - [ ] **Step 7: Commit** `MCP: drags and right clicks in the library preview`. In `wed-mcp.md` replace the lines on `ClickPanel` and on what is refused.
 
