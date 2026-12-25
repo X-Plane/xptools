@@ -46,6 +46,7 @@ string	WED_GatewayUrlFor(const CmdLine& args);		// without --gateway_api_url the
 string	WED_UploadRefusal(const CmdLine& args);		// why this WED may not upload; empty if it may
 // The only place that sends. Null and a text if WED_UploadRefusal says no.
 curl_http_get_file *	WED_SendToGateway(const string& request, vector<char> * answer, string& error);
+curl_http_get_file *	WED_SendToGateway(const CmdLine& args, const string& request, vector<char> * answer, string& error);
 
 #endif
 

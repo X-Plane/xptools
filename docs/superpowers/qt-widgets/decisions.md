@@ -632,4 +632,8 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Tests that need the Gateway** have `#if HAS_GATEWAY` inside, not round them: moc doesn't read `XDefs.h`, so it left such tests out without a word.
 - **`launch()` of the MCP scripts** puts its `--cache` and `--gateway_api_url` last. WED takes the first of two, so a script can give its own.
 - **`--cache` uses `wed_file_cache` in the folder,** not the folder itself as planned: the cache deletes all files that it doesn't know. `--cache` without a folder is refused, as it would be the user's cache.
+- **An upload to this computer takes no proxy.** curl uses `http_proxy` for 127.0.0.1 and localhost too, and the upload has the password in it. All other requests keep the user's proxy.
+- **It follows no redirect either.** With more than 1 MB curl asks first, and a redirect in the answer takes the whole upload elsewhere; tried between two fakes. The user sees "The server returned error 307".
+  With less, curl has sent the text already and can't send it again, so it gives up (error 65).
+- **An upload to the real Gateway still follows redirects.** Whether it ever answers one with a redirect can't be known without an upload. The comment in `curl_http.cpp` says that the server uses them when addresses change.
 - **Reverse:** `WED_UploadRefusal`, `WED_GatewayUrlFor` and `WED_FileCache::init`.

@@ -223,7 +223,7 @@ entirely from how Conan builds libcurl (`conanfile.py`, `libcurl/8.15.0`):
   build moved to system curl.
 
 Other fixed request settings: `FOLLOWLOCATION` (the source comment says it's there because URLs are served through redirects, so
-server moves don't break old builds),
+server moves don't break old builds; off, and without a proxy, for an upload to this computer: `inDirect`),
 `ACCEPT_ENCODING ""` (gzip, so `get_progress()` returns **negative kB** when the total size is unknown; the
 import UI prints that as "kB received"), a `Referer` of the WED tools page, a `User-Agent` of
 `WorldEditor/<ver>` (the OSM tile server requires both), and `VERBOSE` always on (`#if 1 // DEV`), so every

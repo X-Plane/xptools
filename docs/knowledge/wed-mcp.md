@@ -222,7 +222,7 @@ compiled into every build, Release included.
 - `--cache=<folder>` → downloads are kept in `<folder>/wed_file_cache`, not in the user's cache. Without a folder WED says so and ends, with exit code 2 under
   `--mcp`.
 - **With `--mcp`, `--mcp_port`, `--prefs` or `--xsystem` WED uploads only to this computer** (`WED_UploadRefusal` in `WED_GatewayExport`), so to a
-  Gateway of your own with `--gateway_api_url=http://127.0.0.1:<port>/`. It still reads from the real one if that option is missing.
+  Gateway of your own with `--gateway_api_url=http://127.0.0.1:<port>/`. Such an upload takes no proxy and follows no redirect. It still reads from the real one if that option is missing.
 
 ## Architecture
 

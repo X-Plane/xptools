@@ -52,7 +52,8 @@ public:
 							const string&			inURL,
 							const string *			inPostInfo,
 							const string *			inPutInfo,
-							vector<char>*			outBuffer);
+							vector<char>*			outBuffer,
+							bool					inDirect = false);	// only to this address: through no proxy, and no redirect is followed
 				
 				~curl_http_get_file();
 	
@@ -98,6 +99,7 @@ private:
 		string					m_url;
 		string					m_post;
 		string					m_put;
+		bool					m_direct = false;
 		
 		double					m_last_dl_amount;
 		time_t					m_last_data_time;

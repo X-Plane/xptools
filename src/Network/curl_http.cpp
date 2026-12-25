@@ -91,13 +91,15 @@ curl_http_get_file::curl_http_get_file(
 							const string&			inURL,
 							const string *			post_data,
 							const string *			put_data,
-							vector<char>*			outBuffer) :
+							vector<char>*			outBuffer,
+							bool					inDirect) :
 	m_progress(-1),
 	m_status(in_progress),
 	m_halt(0),
 	m_url(inURL),
 	m_post(post_data ? *post_data : string()),
 	m_put(put_data ? *put_data : string()),
+	m_direct(inDirect),
 	m_dest_buffer(outBuffer)
 {
 	UTL_http_encode_url(m_url);
@@ -249,6 +251,11 @@ curl_http_get_file::thread_proc(void * param)
 
 	curl_easy_setopt(curl, CURLOPT_URL, me->m_url.c_str());
 	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, true);	// Required because we do a redirect to protect against URL/Server changes breaking URLs
+	if(me->m_direct)
+	{
+		curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
+		curl_easy_setopt(curl, CURLOPT_PROXY, "");			// not null: that is a proxy from the environment, also for this computer
+	}
 	curl_easy_setopt(curl, CURLOPT_REFERER, "https://developer.x-plane.com/tools/worldeditor/");
 
 	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_cb);

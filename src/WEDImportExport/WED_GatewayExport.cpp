@@ -916,9 +916,15 @@ string WED_UploadRefusal(const CmdLine& args)
 
 curl_http_get_file * WED_SendToGateway(const string& request, vector<char> * answer, string& error)
 {
-	error = WED_UploadRefusal(gApplication->args);
+	return WED_SendToGateway(gApplication->args, request, answer, error);
+}
+
+curl_http_get_file * WED_SendToGateway(const CmdLine& args, const string& request, vector<char> * answer, string& error)
+{
+	error = WED_UploadRefusal(args);
 	if(!error.empty())
 		return nullptr;
-	return new curl_http_get_file(WED_get_GW_api_url() + "scenery", nullptr, &request, answer);
+	const string url = WED_GatewayUrlFor(args);
+	return new curl_http_get_file(url + "scenery", nullptr, &request, answer, is_this_computer(url));		// then it stays here
 }
 #endif /* HAS_GATEWAY */

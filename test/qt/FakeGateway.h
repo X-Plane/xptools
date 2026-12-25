@@ -15,15 +15,23 @@
 struct FakeGateway {
 	std::atomic<bool>	hold = false;					// answers wait while this is true; they stop waiting when the server ends
 	std::atomic<int>	upload_status = 200;			// of the next uploads
-	string				upload_answer = "{\"sceneryId\": 4711}";	// set it only while nothing is sent
 
 	FakeGateway(void)
 	{
+		SetUploadAnswer();
 		mServer.set_pre_routing_handler([this](const httplib::Request& req, httplib::Response&)
 		{
 			std::lock_guard<std::mutex> lock(mMutex);
 			mRequests.push_back(req.method + " " + req.path);
 			return httplib::Server::HandlerResponse::Unhandled;
+		});
+		// curl asks before it sends more than 1 MB. A redirect that comes then is the only one after which it can send the body elsewhere.
+		mServer.set_expect_100_continue_handler([this](const httplib::Request&, httplib::Response& res) -> int
+		{
+			std::lock_guard<std::mutex> lock(mMutex);
+			if (mUploadLocation.empty()) return httplib::StatusCode::Continue_100;
+			res.set_header("Location", mUploadLocation);
+			return res.status = upload_status;
 		});
 		auto handler = [this](const httplib::Request& req, httplib::Response& res) { Answer(req, res); };
 		mServer.Get(".*", handler);
@@ -41,6 +49,14 @@ struct FakeGateway {
 		mThread.join();
 	}
 
+	// To the next uploads. The location is for a status that redirects.
+	void			SetUploadAnswer(const string& answer = "{\"sceneryId\": 4711}", const string& location = string())
+	{
+		std::lock_guard<std::mutex> lock(mMutex);
+		mUploadAnswer = answer;
+		mUploadLocation = location;
+	}
+
 	string			Url(void) const			{ return "http://127.0.0.1:" + to_string(mPort) + "/"; }
 	vector<string>	Requests(void)			{ std::lock_guard<std::mutex> lock(mMutex); return mRequests; }		// "GET /airports" and so on
 	vector<string>	Uploads(void)			{ std::lock_guard<std::mutex> lock(mMutex); return mUploads; }		// their bodies
@@ -48,6 +64,7 @@ struct FakeGateway {
 	// The two files whose addresses don't follow --gateway_api_url. For the folder that --cache names, before WED starts.
 	void	SeedCache(const QDir& folder)
 	{
+		const QDir cache(folder.filePath("wed_file_cache"));
 		cache.mkpath("scenery_packs");
 		const std::pair<const char *, const char *> files[] = {
 			{ "airport_metadata.csv",	"airport_id,city,country,faa_code,iata_code,icao_code,state,region_code,datum_lat,datum_lon,transition_alt,transition_level\n"
@@ -64,7 +81,6 @@ struct FakeGateway {
 	}
 
 private:
-		const QDir cache(folder.filePath("wed_file_cache"));
 
 	static void	Write(const QString& path, const QByteArray& text)
 	{
@@ -102,7 +118,9 @@ private:
 		if (upload)
 		{
 			res.status = upload_status;
-			res.set_content(upload_answer, "application/json");
+			std::lock_guard<std::mutex> lock(mMutex);
+			res.set_content(mUploadAnswer, "application/json");
+			if (!mUploadLocation.empty()) res.set_header("Location", mUploadLocation);
 		}
 		else if (get && req.path == "/airports")
 			res.set_content(Airports(), "application/json");
@@ -124,8 +142,9 @@ private:
 	int					mPort = 0;
 	std::thread			mThread;
 	std::atomic<bool>	mEnding = false;
-	std::mutex			mMutex;				// for the next two
+	std::mutex			mMutex;				// for the next ones
 	vector<string>		mRequests, mUploads;
+	string				mUploadAnswer, mUploadLocation;
 };
 
 #endif

@@ -907,6 +907,22 @@ private Q_SLOTS:
 #endif
 	}
 
+	// The address is refused, and is still this computer, in case the guard is broken
+	void sendingAsksTheGuard()
+	{
+#if HAS_GATEWAY
+		const char * refused[] = { "WED", "--prefs=p", "--gateway_api_url=http://127.0.0.2:1/" };
+		const char * allowed[] = { "WED", "--prefs=p", "--gateway_api_url=http://127.0.0.1:1/" };
+		vector<char> answer;
+		string error;
+		std::unique_ptr<curl_http_get_file> put(WED_SendToGateway(CmdLine(3, refused), "x", &answer, error));
+		QVERIFY(!put);
+		QVERIFY2(error.find("http://127.0.0.2:1/") != string::npos, error.c_str());
+		put.reset(WED_SendToGateway(CmdLine(3, allowed), "x", &answer, error));
+		QVERIFY(put && error.empty());
+#endif
+	}
+
 	void emptyCacheOptionIsRefused_data()
 	{
 		QTest::addColumn<QStringList>("options");
@@ -1905,6 +1921,7 @@ private Q_SLOTS:
 #if HAS_GATEWAY
 		sGateway->hold = false;					// a test that failed may have left them
 		sGateway->upload_status = 200;
+		sGateway->SetUploadAnswer();
 #endif
 	}
 	void cleanup()
@@ -1929,10 +1946,13 @@ private Q_SLOTS:
 #if HAS_GATEWAY
 		QCOMPARE(WED_get_GW_api_url(), sGateway->Url());
 		vector<char> answer;
-		curl_http_get_file get("https://gateway.invalid/none", &answer);		// never a real name: the guard may be broken
-		QTRY_VERIFY(get.is_done());
-		QVERIFY(!get.is_ok());
-		QCOMPARE(get.get_error(), int(CURLE_COULDNT_CONNECT));				// to the proxy. Without it: COULDNT_RESOLVE_HOST
+		for (const char * url : { "https://gateway.invalid/none", "http://gateway.invalid/" })		// never a real name: the guard may be broken
+		{
+			curl_http_get_file get(url, &answer);
+			QTRY_VERIFY(get.is_done());
+			QVERIFY(!get.is_ok());
+			QCOMPARE(get.get_error(), int(CURLE_COULDNT_CONNECT));			// to the proxy. Without it: COULDNT_RESOLVE_HOST
+		}
 #endif
 	}
 
@@ -1947,6 +1967,52 @@ private Q_SLOTS:
 			QVERIFY(QString::fromStdString(res.out_path).startsWith(sScratch));
 		}
 		QVERIFY(QFile::exists(sScratch + "/downloads/mine.txt"));		// the cache deletes what it doesn't know, but not there
+#endif
+	}
+
+	// Such as http_proxy, which curl uses for this computer too: the password would go there
+	void uploadToThisComputerTakesNoProxy()
+	{
+#if HAS_GATEWAY
+		const string url = "--gateway_api_url=" + QString::fromStdString(sGateway->Url()).replace("127.0.0.1", "localhost").toStdString();	// not in no_proxy
+		const char * args[] = { "WED", "--prefs=p", url.c_str() };
+		const size_t before = sGateway->Uploads().size();
+		vector<char> answer;
+		string error;
+		std::unique_ptr<curl_http_get_file> put(WED_SendToGateway(CmdLine(3, args), "through no proxy", &answer, error));
+		QVERIFY(put);
+		QTRY_VERIFY(put->is_done());
+		QVERIFY2(put->is_ok(), QTest::toString(put->get_error()));
+		QCOMPARE(sGateway->Uploads().size(), before + 1);
+		QCOMPARE(sGateway->Uploads().back(), string("through no proxy"));
+#endif
+	}
+
+	void uploadIsNotRedirected_data()
+	{
+		QTest::addColumn<int>("status");
+		QTest::addColumn<int>("size");
+		for (int status : { 301, 302, 303, 307, 308 })
+			for (int size : { 1000, 2000000 }) QTest::addRow("%d, %d bytes", status, size) << status << size;
+	}
+	void uploadIsNotRedirected()
+	{
+#if HAS_GATEWAY
+		QFETCH(int, status);
+		QFETCH(int, size);
+		QCOMPARE(WED_get_GW_api_url(), sGateway->Url());
+		FakeGateway other;
+		sGateway->upload_status = status;
+		sGateway->SetUploadAnswer("moved", other.Url() + "scenery");
+		vector<char> answer;
+		string error;
+		std::unique_ptr<curl_http_get_file> put(WED_SendToGateway(string(size, 'x'), &answer, error));
+		QVERIFY(put);
+		QTRY_VERIFY(put->is_done());
+		QCOMPARE(other.Uploads().size(), size_t(0));
+		QCOMPARE(other.Requests().size(), size_t(0));
+		QVERIFY(!put->is_ok());
+		QCOMPARE(put->get_error(), status);
 #endif
 	}
 
@@ -1991,7 +2057,7 @@ private Q_SLOTS:
 		sGateway->hold = false;
 		QTRY_VERIFY(put->is_done());
 		QVERIFY(put->is_ok());
-		QCOMPARE(string(data.begin(), data.end()), sGateway->upload_answer);
+		QCOMPARE(string(data.begin(), data.end()), string("{\"sceneryId\": 4711}"));
 		QVERIFY(sGateway->Uploads().back() == request);
 		QCOMPARE(sGateway->Requests().back(), string("PUT /scenery"));
 		sGateway->upload_status = 500;
@@ -6544,8 +6610,6 @@ static int	RunWED(int argc, char ** argv)
 	sScratch = dir.path();
 	dir.mkpath("cache");
 	qputenv("XDG_CACHE_HOME", dir.filePath("cache").toUtf8());
-	for (const char * proxy : { "http_proxy", "https_proxy", "all_proxy" }) qputenv(proxy, "http://127.0.0.1:1");	// so what wants to leave this computer fails
-	qputenv("no_proxy", "127.0.0.1");
 	dir.mkpath("downloads");
 	QFile mine(dir.filePath("downloads/mine.txt"));
 	if (mine.open(QIODevice::WriteOnly)) mine.write("mine");
@@ -6637,6 +6701,8 @@ static bool	ArgsFor(const QMetaObject& tests, QStringList& args)
 int main(int argc, char ** argv)
 {
 	qputenv("QT_FORCE_STDERR_LOGGING", "1");
+	for (const char * proxy : { "http_proxy", "https_proxy", "all_proxy" }) qputenv(proxy, "http://127.0.0.1:1");	// so what wants to leave this computer fails
+	qputenv("no_proxy", "127.0.0.1");
 	for (int n = 1; n < argc; ++n)
 		if (!strcmp(argv[n], "--wed"))
 			return RunWED(argc, argv);

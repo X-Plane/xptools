@@ -49,10 +49,12 @@ def launch(wed, *options, scratch=None):
         f.write("2610 - effective 2026 October 01 - Runway Pavement End Coordinates\n")
     with open(runways + ".cache_object_info", "w") as f:
         json.dump({"domain": 1, "last_time_modified": int(time.time())}, f)
+    # Whatever else WED wants to read from elsewhere fails
+    env = dict(os.environ, http_proxy="http://127.0.0.1:1", https_proxy="http://127.0.0.1:1", all_proxy="http://127.0.0.1:1", no_proxy="127.0.0.1")
     wed = os.path.abspath(wed)          # Windows doesn't find a relative path with forward slashes
     proc = subprocess.Popen([wed, "--mcp", "--mcp_port=%d" % port, "--prefs=" + os.path.join(scratch, "test.prefs"), "--xsystem=" + xp, *options,
                              "--cache=" + cache, "--gateway_api_url=http://127.0.0.1:1/"],     # last: WED takes the first, so options can replace them
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
     for _ in range(60):
         try:
             rpc("ping", timeout=2)
