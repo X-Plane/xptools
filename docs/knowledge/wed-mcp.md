@@ -142,16 +142,20 @@ compiled into every build, Release included.
     and a scale of 2. Pass `max_width: 0` to click what you see.
   - A full pixel is a window point on every screen. With a display scale of 2 the picture has the same size as with 1 and is averaged down, so
     clicks need no other numbers.
-- **Clicks with `space: "full"`** inside `canvas_rect` are the same as with window pixels, for all actions. Outside of it, a click goes through
-  `XWin::ClickPanel`, which sends a press and a release to the window's `QWindow`. Qt then finds the widget, moves the focus and so ends an open edit
-  in WED's panes, as for a real click.
+- **The mouse with `space: "full"`** inside `canvas_rect` is the same as with window pixels, for all actions. If any point is outside
+  of it, the whole gesture goes through `XWin::MousePanel`, which sends the press, a move to each further point and the release to the window's
+  `QWindow`. Qt then finds the widget, moves the focus and so ends an open edit in WED's panes, as for a real click.
   - This needs the window to be active (`active` in `get_state`), as Qt only moves the focus then. In a window behind another one the click
     arrives, but an open edit stays open.
   - The reply comes one server tick later, as Qt lays out the window from the event loop.
   - Works for: rows and triangles of the library, the search field, the strip's buttons, a panel's own buttons.
-  - `not_possible`, and nothing is clicked: a right click, a drag or a move with a point outside the canvas; the menu bar; the box with the libraries;
+  - **In the picture of the library preview, drags and the right button work too:** left turns the object, right changes its size. The rule is
+    the widget at the first point: a `QOpenGLWidget` other than the canvas, as no menu and no drag and drop can start there. All events are
+    sent at once, one move per point: `steps` has no effect, and `events` in the reply is the number of points + 1.
+  - `not_possible`, and nothing is clicked: a right click or a drag that starts anywhere else in a panel; a drag from the canvas into a panel;
+    a move, or a point with `lat`/`lon`, together with a point outside the canvas; the menu bar; the box with the libraries;
     any click outside the canvas while a popup or a dialog that blocks the window is open. A popup or a drag runs its own event loop on some
-    systems, and the call would hang in it, or run WED's code inside. **A new widget in a panel that opens a popup must be refused in `ClickPanel` too.**
+    systems, and the call would hang in it, or run WED's code inside. **A new widget in a panel that opens a popup must be refused in `MousePanel` too.**
   - A floating panel can't be clicked. `wed_RestorePanes` docks it again.
   - Two clicks never make a double-click there: Qt decides that before the point where these events start.
   - **`key` doesn't type into a panel.** It goes to WED's own panes, also after a click on the search field, so "m" there still picks the Marquee tool.

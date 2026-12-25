@@ -12,6 +12,7 @@
 #include <QLayout>
 #include <QMenuBar>
 #include <QMouseEvent>
+#include <QOpenGLWidget>
 #include <QPixmap>
 #include <QToolBar>
 #include <QWindow>
@@ -163,25 +164,35 @@ void	XWin::GrabWindow(int& w, int& h, vector<unsigned char>& rgba)
 }
 
 // Qt's window gets the events, as from the system. So Qt finds the widget, moves the focus and keeps track of the button by itself.
-bool	XWin::ClickPanel(int x, int y, int flags)
+bool	XWin::MousePanel(const vector<pair<int, int> >& points, int button, int flags)
 {
 	XWinQtImpl * im = mImpl;
 	XWinQtKeep keep(im);
-	if (QApplication::activePopupWidget() || QApplication::activeModalWidget()) return false;
-	const QPoint where(x, y);
+	if (points.empty() || !im->windowHandle() || QApplication::activePopupWidget() || QApplication::activeModalWidget()) return false;
+	QWidget * first = im->childAt(points[0].first, points[0].second);
+	// Elsewhere a drag can start a drag and drop, and the right button opens a menu. Both can run an event loop in here.
+	if ((points.size() > 1 || button) && (first == im->content || !qobject_cast<QOpenGLWidget *>(first))) return false;
 	// The popup of a box runs an event loop inside the click on the Mac. A new kind of widget that opens a popup or drags has to be added here.
-	for (QWidget * w = im->childAt(where); w; w = w->parentWidget())
+	for (QWidget * w = first; w; w = w->parentWidget())
 		if (qobject_cast<QComboBox *>(w) || qobject_cast<QMenuBar *>(w)) return false;
 
 	Qt::KeyboardModifiers modifiers;
 	modifiers.setFlag(Qt::ShiftModifier,	flags & gui_ShiftFlag);
 	modifiers.setFlag(Qt::ControlModifier,	flags & gui_ControlFlag);
 	modifiers.setFlag(Qt::AltModifier,		flags & gui_OptionAltFlag);
-	for (QEvent::Type type : { QEvent::MouseButtonPress, QEvent::MouseButtonRelease })
+	const Qt::MouseButton pressed = button ? Qt::RightButton : Qt::LeftButton;
+	auto send = [&](QEvent::Type type, const pair<int, int>& p)
 	{
-		QMouseEvent e(type, where, im->mapToGlobal(where), Qt::LeftButton, type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, modifiers);
+		if (!im->windowHandle()) return;			// an event before this one can have closed the window
+		const QPoint where(p.first, p.second);
+		QMouseEvent e(type, where, im->mapToGlobal(where), type == QEvent::MouseMove ? Qt::NoButton : pressed,
+			type == QEvent::MouseButtonRelease ? Qt::NoButton : pressed, modifiers);
 		QCoreApplication::sendEvent(im->windowHandle(), &e);
-	}
+	};
+	send(QEvent::MouseButtonPress, points.front());
+	for (size_t n = 1; n < points.size(); ++n)
+		send(QEvent::MouseMove, points[n]);
+	send(QEvent::MouseButtonRelease, points.back());
 	return true;
 }
 

@@ -168,8 +168,9 @@ public:
 			// top left corner, in window points on every screen.
 			void			GetContentRect(int bounds[4], int& w, int& h);			// left, top, right, bottom; and the size of the window
 			void			GrabWindow(int& w, int& h, vector<unsigned char>& rgba);	// draws it now. Rows from the bottom up.
-			// A left click outside of the content, with gui_*Flag. False if it isn't possible: a popup or dialog is open, or it would open one.
-			bool			ClickPanel(int x, int y, int flags);
+			// A click (1 point) or drag outside of the content, with gui_*Flag. button: 0 left, 1 right. Only an OpenGL widget in a panel takes
+			// drags and the right button. False if it isn't possible: a popup or dialog is open, or it could open one or start a drag and drop.
+			bool			MousePanel(const vector<pair<int, int> >& points, int button, int flags);
 			void			FocusContent(void);				// as a click on it does. Before a ClickDown that doesn't come from Qt.
 
 	// For the menus of SetMenuBarModel. Is this command allowed? ioName is empty; if it still is, the label doesn't change.

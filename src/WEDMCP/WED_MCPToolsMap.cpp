@@ -514,37 +514,47 @@ static void	mouse(WED_MCPCall& call, const Json::Value& args)
 	}
 
 	Json::Value pts = args["points"];
+	if (pts.empty() || (action == "click" && pts.size() != 1) || (action == "drag" && pts.size() < 2))
+	{
+		call.Error("invalid_argument", "click takes 1 point, drag 2 or more (start, ..., end), move 1 or more");
+		return;
+	}
 	if (args.get("space", "canvas").asString() == "full")
 	{
 		int canvas[4], w, h;
 		win->GetContentRect(canvas, w, h);
+		vector<pair<int,int> > full;
+		bool in_panel = false;
 		for(Json::ArrayIndex i = 0; i < pts.size(); ++i)
 		{
 			Json::Value& p = pts[i];
 			if (!p.isMember("x") || !p.isMember("y")) continue;		// lat/lon, or an error below
 			int x = p["x"].asInt(), y = p["y"].asInt();
-			if (x >= canvas[0] && x < canvas[2] && y >= canvas[1] && y < canvas[3])
-			{
-				p["x"] = x - canvas[0];
-				p["y"] = y - canvas[1];
-				continue;
-			}
 			if (x < 0 || x >= w || y < 0 || y >= h)
 			{
 				call.Error("offscreen", "Point " + p.toStyledString() + " is outside the window.");
 				return;
 			}
-			if (action != "click" || pts.size() != 1 || button != 0 || !win->ClickPanel(x, y, flags))
+			full.push_back(make_pair(x, y));
+			if (x < canvas[0] || x >= canvas[2] || y < canvas[1] || y >= canvas[3]) in_panel = true;
+			p["x"] = x - canvas[0];
+			p["y"] = y - canvas[1];
+		}
+		if (in_panel)
+		{
+			if (action == "move" || full.size() != pts.size() || !win->MousePanel(full, button, flags))
 			{
-				call.Error("not_possible", "Outside canvas_rect only single left clicks work, not on what opens a popup (menu bar, boxes with a "
-					"list), and not while a popup or dialog is open. Nothing was clicked. For menus use execute_command.");
+				call.Error("not_possible", "Outside canvas_rect only single left clicks work, and in the picture of the library preview also drags "
+					"and the right button. Not on what opens a popup (menu bar, boxes with a list), and not while a popup or dialog is open. "
+					"Nothing was clicked. For menus use execute_command.");
 				return;
 			}
 			// Qt lays the window out and tells WED its new size only when it is back in the event loop
 			WED_MCPCall c(call);
-			WED_MCP_RunLater([c, win, doc, package]() mutable {
+			const int events = (int) full.size() + 1;
+			WED_MCP_RunLater([c, win, doc, package, events]() mutable {
 				Json::Value r = WED_MCP_DocSummary(doc, win, package);
-				r["events"] = 2;
+				r["events"] = events;
 				c.Reply(r);
 				return true;
 			});
@@ -557,11 +567,6 @@ static void	mouse(WED_MCPCall& call, const Json::Value& args)
 		int x, y;
 		if (!resolve_point(call, win, pts[i], x, y)) return;
 		gl.push_back(make_pair(x, y));
-	}
-	if (gl.empty() || (action == "click" && gl.size() != 1) || (action == "drag" && gl.size() < 2))
-	{
-		call.Error("invalid_argument", "click takes 1 point, drag 2 or more (start, ..., end), move 1 or more");
-		return;
 	}
 
 	vector<synth_step> script;
@@ -707,13 +712,14 @@ void	WED_MCP_RegisterMapTools(vector<WED_MCPTool>& tools)
 		"(start, ..., end) or move (hover). Points are {lat, lon} on the map (must be visible - see set_viewport) or {x, y} in "
 		"window pixels, top-left origin, as in capture_screenshot. The current map tool handles map clicks and owns any undo "
 		"step. Modifiers: shift, ctrl (= cmd on Mac), alt. With space 'full', {x, y} are pixels of region 'full', and single left "
-		"clicks also work on the panels around the canvas, such as the library.",
+		"clicks also work on the panels around the canvas, such as the library. In the picture of the library preview, drags and the "
+		"right button work too: left turns the object, right changes its size.",
 		R"({"type":"object","properties":{"doc":{"type":"string","description":"Package name; default: the active or only document."},)"
 		R"("action":{"type":"string","enum":["click","drag","move"]},"points":{"type":"array","items":{"type":"object"}},)"
 		R"("button":{"type":"integer","description":"0 left (default), 1 right."},)"
 		R"("modifiers":{"type":"array","items":{"type":"string","enum":["shift","ctrl","cmd","alt","option"]}},)"
 		R"("space":{"type":"string","enum":["canvas","full"],"description":"What {x, y} count in: region 'window' (default) or 'full' of capture_screenshot."},)"
-		R"("steps":{"type":"integer","description":"Drag events per segment (default 4)."}},"required":["points"],"additionalProperties":false})",
+		R"("steps":{"type":"integer","description":"Drag events per segment (default 4). Not in panels: one per point there."}},"required":["points"],"additionalProperties":false})",
 		false, false, mouse });
 
 	tools.push_back({ "key",

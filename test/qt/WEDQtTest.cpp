@@ -3047,7 +3047,7 @@ private Q_SLOTS:
 		auto click = [&](QWidget * widget, const QPoint& p, int flags = 0)
 		{
 			const QPoint at = widget->mapTo(im, p);
-			return doc.w->ClickPanel(at.x(), at.y(), flags);
+			return doc.w->MousePanel({ { at.x(), at.y() } }, 0, flags);
 		};
 		lib.packs->setCurrentText("All Libraries");
 
@@ -3087,6 +3087,41 @@ private Q_SLOTS:
 		QVERIFY(lib.dock->isVisible());
 	}
 
+	void mousePanelDrags()
+	{
+		Doc doc = NewDoc();
+		Library lib(doc);
+		lib.packs->setCurrentText("All Libraries");
+		lib.list->expandAll();
+		lib.Pick("three.fac");
+		Preview preview(doc);
+		QTest::qWait(100);										// the text below takes its room
+		XWinQtImpl * im = ImplOf(doc.w);
+		auto at = [&](QWidget * widget, int dx = 0, int dy = 0)
+		{
+			const QPoint p = widget->mapTo(im, widget->rect().center()) + QPoint(dx, dy);
+			return make_pair(p.x(), p.y());
+		};
+		const QString text = preview.info->text();
+		const QImage picture = preview.view->grabFramebuffer();
+		QVERIFY(doc.w->MousePanel({ at(preview.view), at(preview.view, 20, 0), at(preview.view, 40, -10) }, 0, 0));		// turns it
+		QCOMPARE(preview.info->text(), text);
+		QVERIFY(preview.view->grabFramebuffer() != picture);
+		QVERIFY(doc.w->MousePanel({ at(preview.view) }, 1, 0));
+		QCOMPARE(preview.info->text(), text);
+		QVERIFY(doc.w->MousePanel({ at(preview.view), at(preview.view, 40, -40) }, 1, 0));								// its size
+		QVERIFY(preview.info->text() != text);
+		QVERIFY(!QApplication::activePopupWidget());
+
+		QWidget * list = lib.list->viewport();
+		QVERIFY(!doc.w->MousePanel({ at(list) }, 1, 0));
+		QVERIFY(!doc.w->MousePanel({ at(list), at(list, 0, 10) }, 0, 0));
+		QVERIFY(!doc.w->MousePanel({ at(list), at(preview.view) }, 0, 0));
+		QVERIFY(!doc.w->MousePanel({ at(im->content), at(preview.view) }, 0, 0));
+		QVERIFY(!doc.w->MousePanel({ }, 0, 0));
+		QVERIFY(lib.IsSelected("three.fac"));
+	}
+
 	// As the MCP server does it: these clicks on the OpenGL area don't come through Qt
 	void clickPanelEndsEachEdit()
 	{
@@ -3111,7 +3146,7 @@ private Q_SLOTS:
 			name += next;
 			QVERIFY(!doc.Find(name));								// still being typed
 			const QPoint row = lib.list->viewport()->mapTo(im, lib.Cell("Library").center());
-			QVERIFY(doc.w->ClickPanel(row.x(), row.y(), 0));
+			QVERIFY(doc.w->MousePanel({ { row.x(), row.y() } }, 0, 0));
 			QVERIFY2(doc.Find(name), name.c_str());
 			QVERIFY(lib.list->hasFocus());
 		}

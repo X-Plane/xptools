@@ -118,3 +118,4 @@
 2026-12-25 | update | Library preview redraws itself after each selection → wed-ui-panes.md; damaged panel layout, accessibility press on a strip button → punch list
 2026-12-25 | fix | Library preview: a click on an empty tile or the border of a folder's preview picks nothing, it crashed or picked another tile → punch list
 2026-12-25 | fix | Library preview: no crash on an .agp without tiles or a road file without roads; the same .agp may still crash elsewhere → wed-ui-panes.md, punch list
+2026-12-25 | update | MCP: drags and the right button in the library preview, `XWin::MousePanel` → wed-mcp.md

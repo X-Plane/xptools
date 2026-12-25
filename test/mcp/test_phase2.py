@@ -97,6 +97,18 @@ def test_library_panel(scratch):
                         return True
     check("clicks open a folder of the library and choose an item", tool() != "Facades" and find_facade())
 
+    def drag(y):
+        points = [{"x": left // 2, "y": y}, {"x": left // 2 + 60, "y": y - 10}]
+        try:
+            call("mouse", space="full", action="drag", points=points)
+            return True
+        except ToolError:
+            return False
+    before = panels()
+    y = next((y for y in range(bottom - 10, top, -20) if drag(y)), None)        # only the picture of the preview takes a drag
+    check("a drag in the preview turns the object", y and panels() != before)
+    check("a right click in the preview works", y and click(left // 2, y, button=1) != "not_possible")
+
     # A name in the hierarchy, by its distance from the right edge of the canvas: WED draws that part itself
     name = lambda: [c["props"]["hierarchy.name"] for c in children(cls="WED_FacadePlacement")][0]
     for new, space, dx, dy in ("q", "full", left, top), ("z", "full", left, top), ("x", "canvas", 0, 0), ("w", "canvas", 0, 0):
