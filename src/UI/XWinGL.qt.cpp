@@ -3,7 +3,6 @@
 
 #include <QCoreApplication>
 #include <QEvent>
-#include <QGuiApplication>
 #include "XWinQtCanvas.qt.h"
 #include "XWinGL.h"			// after Qt's OpenGL header
 
@@ -14,7 +13,7 @@ XWinQtCanvas::XWinQtCanvas(void)
 	// Qt has another context current now
 	connect(this, &QOpenGLWidget::frameSwapped, this, [this]
 	{
-		if (mRedraw) { mRedraw = false; update(); }
+		if (mRedraw) { --mRedraw; update(); }
 		XQt_MakeSharedCurrent();
 	});
 }
@@ -44,11 +43,12 @@ bool	XWinQtCanvas::event(QEvent * e)
 {
 	bool result = QOpenGLWidget::event(e);
 	if (e->type() == QEvent::DevicePixelRatioChange) update();		// the framebuffer is a new, empty one
-#if LIN
-	// On Wayland, Qt changes the size of the EGL surface only after Mesa has taken the buffer for the frame. So where Qt draws the
-	// title bar, the first frame has no room for it, and a window that never draws again would stay like that.
-	if (e->type() == QEvent::Show) mRedraw = QGuiApplication::platformName().startsWith("wayland");
-#endif
+	// Two frames more after the first one, or a window that never draws again would stay wrong:
+	// - A panel that is dragged gets another system window. Qt drops our texture then, makes it again only in the next paint event, and
+	//   shows it only in the frame after that. On X11 the panel stayed black.
+	// - On Wayland, Qt changes the size of the EGL surface only after Mesa has taken the buffer for the frame. So where Qt draws the
+	//   title bar, the first frame has no room for it.
+	if (e->type() == QEvent::Show) mRedraw = 2;
 	return result;
 }
 

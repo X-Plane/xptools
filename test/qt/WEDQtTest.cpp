@@ -1229,6 +1229,15 @@ struct Preview {
 	}
 };
 
+struct Paints : public QObject {					// Qt sends them to an OpenGL widget only if its own picture is out of date
+	int		count = 0;
+	bool	eventFilter(QObject *, QEvent * e) override
+	{
+		if (e->type() == QEvent::Paint) ++count;
+		return false;
+	}
+};
+
 // Another scenery pack with a library, as long as this exists
 struct ExtraLibrary {
 	QDir			dir;
@@ -2509,6 +2518,7 @@ private Q_SLOTS:
 		QTest::newRow("deselected facade") << "three.fac" << true;
 		QTest::newRow("deselected folder") << "a" << true;
 		QTest::newRow("folder without pictures") << "test" << false;
+		QTest::newRow("top folder") << "Library" << false;		// the library manager doesn't know this one
 	}
 	void previewWithoutResource()							// drawing it and using the mouse in it used to crash
 	{
@@ -2547,7 +2557,7 @@ private Q_SLOTS:
 		QVERIFY(!preview.variant->isVisible());
 		QCOMPARE(lib.list->selectionModel()->hasSelection(), !deselect);		// no picture of a folder is left to click
 		if (item.startsWith("empty")) QVERIFY(preview.info->text().startsWith("No preview for this"));
-		if (item == "test") QCOMPARE(preview.info->text(), QString("No previews for this folder available"));
+		if (item == "test" || item == "Library") QCOMPARE(preview.info->text(), QString("No previews for this folder available"));
 	}
 
 	void previewLongTextIsCut()								// WED puts it together in buffers of 120 bytes
@@ -2647,14 +2657,7 @@ private Q_SLOTS:
 		lib.packs->setCurrentText("All Libraries");
 		lib.list->expandAll();
 		Preview preview(doc);
-		struct Paints : public QObject {					// Qt sends them to an OpenGL widget only if its own picture is out of date
-			int		count = 0;
-			bool	eventFilter(QObject *, QEvent * e) override
-			{
-				if (e->type() == QEvent::Paint) ++count;
-				return false;
-			}
-		} draws;
+		Paints draws;
 		preview.view->installEventFilter(&draws);
 		auto pick = [&](const char * name, Qt::KeyboardModifiers m, const char * shows)
 		{
@@ -2671,6 +2674,30 @@ private Q_SLOTS:
 		pick("b", Qt::ControlModifier, "");
 		pick("three.fac", Qt::NoModifier, "test/b/three.fac");
 		pick("three.fac", Qt::ControlModifier, "");
+	}
+
+	void previewIsDrawnInNewWindow()						// on X11 it was black after a drag out of the window, and after one back into it
+	{
+		Doc doc = NewDoc();
+		Library lib(doc);
+		lib.packs->setCurrentText("All Libraries");
+		lib.list->expandAll();
+		lib.Pick("one.obj");
+		Preview preview(doc);
+		preview.dock->setFloating(true);
+		const Qt::WindowFlags flags = preview.dock->windowFlags();
+		Paints draws;
+		preview.view->installEventFilter(&draws);
+		auto drawn = [&](std::function<void()> change)
+		{
+			QTest::qWait(300);								// what was still to be drawn
+			draws.count = 0;
+			change();
+			QTRY_VERIFY(draws.count >= 2);					// the first one makes the texture, which Qt shows only in the frame after that
+		};
+		for (Qt::WindowFlags f : { flags | Qt::X11BypassWindowManagerHint, flags })		// as Qt does it at the start and end of a drag
+			drawn([&] { preview.dock->setWindowFlags(f); preview.dock->show(); });
+		drawn([&] { preview.dock->setFloating(false); });
 	}
 
 	void previewBackgroundKeepsColor()						// also after the coloured box round a part of a texture

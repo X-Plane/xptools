@@ -16,7 +16,7 @@ protected:
 	void			paintGL(void) final;
 	bool			event(QEvent * e) override;
 private:
-	bool			mRedraw = false;			// once more after the next frame
+	int				mRedraw = 0;				// frames to draw after the next one
 };
 
 #endif

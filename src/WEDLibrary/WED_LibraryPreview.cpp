@@ -777,7 +777,8 @@ string	WED_LibraryPreview::GetInfo(void) const
 		break;
 	}
 	if (agp && agp->tiles.empty()) return "No preview for this object available";
-	if (mType == res_Directory && mRess.empty()) return "No previews for this folder available";
+	if (mType == res_None ? !mRes.empty() : mType == res_Directory && mRess.empty())		// None: "Library" and "Local" at the top
+		return "No previews for this folder available";
 
 	char buf1[120] = "", buf2[120] = "";
 	switch(mType)
