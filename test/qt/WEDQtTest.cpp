@@ -3079,6 +3079,39 @@ private Q_SLOTS:
 		QVERIFY(doc.Content() == after);
 	}
 
+	void groupAirportWithItsParts()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		WED_Thing * apt = doc.Find("Taxi")->GetParent();
+		string label, name;
+		int check = 0;
+		apt->GetName(name);
+		SelectAll(doc, "Taxi");
+		QVERIFY(doc.w->MenuQuery(wed_Group, label, check));		// stays in the airport
+
+		apt->StartCommand("Select");
+		WED_GetSelect(doc.d)->Insert(apt);
+		apt->CommitCommand();
+		const int parts = apt->CountChildren();
+		QVERIFY(doc.w->MenuQuery(wed_Group, label, check));
+		doc.w->MenuPicked(wed_Group);
+		QCOMPARE(Selected(doc), string("new"));
+		QCOMPARE(apt->GetParent()->GetParent(), WED_GetWorld(doc.d));
+		QCOMPARE(apt->CountChildren(), parts);
+		QCOMPARE(doc.Find("Taxi")->GetParent(), apt);
+
+		// Without its airport it can't go into a group of the world
+		WED_Thing * world = WED_GetWorld(doc.d);
+		world->StartCommand("Make");
+		WED_ObjPlacement * beside = WED_ObjPlacement::CreateTyped(world->GetArchive());
+		beside->SetName("Beside");
+		beside->SetParent(world, 0);
+		world->CommitCommand();
+		SelectAll(doc, "Taxi Beside");
+		QVERIFY(!doc.w->MenuQuery(wed_Group, label, check));
+	}
+
 	void changedState_data()
 	{
 		QTest::addColumn<QString>("steps");

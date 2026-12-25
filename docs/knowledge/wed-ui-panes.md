@@ -167,7 +167,7 @@ active, all other items are disabled.
 
 ### A selection can have an object and one inside it
 In `WED_GroupCommands.cpp` each command has to deal with that. Moving both makes a loop of parents, and WED hangs.
-- Skip what has a selected ancestor (`Iterate_HasSelectedParent`), as Group and Duplicate do, or refuse (`WED_IsSelectionNested`), as dragging does.
+- Skip what has a selected ancestor (`Iterate_HasSelectedParent`), as Group (also when it is enabled) and Duplicate do, or refuse (`WED_IsSelectionNested`), as dragging does.
 - `WED_FindParent` can then return one of the selected objects itself, depending on their IDs. Group corrects that in `parent_for_group`.
 - `GetMyPosition()` of a selected object is an index in its own parent. In another one it can be past the end, which `AddChild` only checks in DEV builds.
 - Take what is deleted out of the selection, also if the same command has just put it there (Ungroup).

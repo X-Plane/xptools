@@ -101,6 +101,12 @@ static WED_Thing *	parent_for_group(ISelection * sel)
 	return parent;
 }
 
+// What is in another selected object goes along with that one, which has been asked about everything in it.
+static int	needs_airport_outside(ISelectable * what, void * sel)
+{
+	return !Iterate_HasSelectedParent(what, sel) && Iterate_ChildRequiresClass(what, (void *) WED_Airport::sClass);
+}
+
 int		WED_CanGroup(IResolver * inResolver)
 {
 	ISelection * sel = WED_GetSelect(inResolver);
@@ -126,7 +132,7 @@ int		WED_CanGroup(IResolver * inResolver)
 	else
 	{
 		// Not going into an airport.  If we need to, well, we can't do this.
-		if (sel->IterateSelectionOr(	Iterate_ChildRequiresClass, (void *) WED_Airport::sClass)) return 0;
+		if (sel->IterateSelectionOr(needs_airport_outside, sel)) return 0;
 
 	}
 	return 1;

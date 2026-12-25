@@ -590,6 +590,7 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Choice:** the second.
 - **Reason:** dragging refuses because it would take the selection apart. That doesn't happen here: the new group gets the selected group with everything in it.
 - **Also:** if the first selected object is further down than the new group, the new one takes the place of the branch that has it. It used that object's position in its own group before, which could be past the end.
+- **An airport with its own runway** can be grouped too, as only the airport moves.
 - **Reverse:** `WED_DoGroup` in `WED_GroupCommands.cpp`; to refuse, `WED_IsSelectionNested` in `WED_CanGroup`.
 
 ## 60. A save that fails puts the files back, with the older backup too (2026-12-25, part 6, Task 0a)
