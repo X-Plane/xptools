@@ -5,6 +5,7 @@
 #include <QRegularExpression>
 #include <QtTest>
 #include <QAbstractItemModelTester>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDockWidget>
@@ -14,7 +15,9 @@
 #include <QMenuBar>
 #include <QOpenGLWidget>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QScrollBar>
+#include <QSpinBox>
 #include <QToolBar>
 #include <QToolButton>
 #include <QToolTip>
@@ -2488,6 +2491,59 @@ private Q_SLOTS:
 		QVERIFY(doc.w->MenuQuery(gui_Clear, name, check));
 	}
 
+	void settingsApplyAtOnce()
+	{
+		struct Restore {
+			int feet = gIsFeet, dms = gInfoDMS, size = gFontSize, ortho = gOrthoExport, moderator = gModeratorMode;
+			string url = gCustomSlippyMap;
+			~Restore() { gIsFeet = feet; gInfoDMS = dms; gFontSize = size; gOrthoExport = ortho; gModeratorMode = moderator; gCustomSlippyMap = url;
+						 XQt_MakeSharedCurrent(); GUI_SetFontSizes(size); WED_Document::WriteGlobalPrefs(); }
+		} restore;
+		gIsFeet = gInfoDMS = gModeratorMode = 0; gOrthoExport = 1; gFontSize = 12; gCustomSlippyMap = "";
+		Doc doc = NewDoc();
+		Front(doc);
+		gApplication->HandleCommand(gui_Prefs);
+		QPointer<QDialog> d = ShownDialog();
+		QVERIFY(d);
+		QTRY_COMPARE(QApplication::activeWindow(), d.data());
+		QVERIFY(d->findChild<QRadioButton *>("meters")->isChecked() && d->findChild<QRadioButton *>("degrees")->isChecked());
+		QVERIFY(d->findChild<QCheckBox *>("ortho_dds")->isChecked() && !d->findChild<QCheckBox *>("moderator")->isChecked());
+
+		Paints draws;											// see previewIsDrawnForEachSelection
+		ImplOf(doc.w)->content->installEventFilter(&draws);
+		auto drawn = [&](std::function<void()> change) { QTest::qWait(300); draws.count = 0; change(); return QTest::qWaitFor([&] { return draws.count > 0; }); };
+		QVERIFY(drawn([&] { d->findChild<QRadioButton *>("feet")->click(); }));
+		QVERIFY(drawn([&] { d->findChild<QRadioButton *>("dms")->click(); }));
+		QVERIFY(drawn([&] { d->findChild<QSpinBox *>("font_size")->setValue(16); }));
+		QCOMPARE(GUI_GetFontSize(font_UI_Basic), 16.0f);
+		d->findChild<QCheckBox *>("ortho_dds")->click();
+		d->findChild<QCheckBox *>("moderator")->click();
+		QLineEdit * url = d->findChild<QLineEdit *>("tile_url");
+		url->setFocus();
+		QTest::keyClicks(url, "http://a.b/${z} \\=");
+		QTest::keyClick(d, Qt::Key_Escape);						// straight after typing
+		QTRY_VERIFY(!d);
+
+		WED_Document::WriteGlobalPrefs();
+		auto stored = [](const char * key) { return string(GUI_GetPrefString("preferences", key, "?")); };
+		QCOMPARE(stored("use_feet"), string("1"));
+		QCOMPARE(stored("InfoDMS"), string("1"));
+		QCOMPARE(stored("FontSize"), string("16"));
+		QCOMPARE(stored("OrthoExport"), string("0"));
+		QCOMPARE(stored("CustomSlippyMap"), string("http://a.b/${z} \\="));
+		QCOMPARE(gModeratorMode, 1);
+
+		gApplication->HandleCommand(gui_Prefs);
+		d = ShownDialog();
+		QVERIFY(d && d->findChild<QCheckBox *>("moderator")->isChecked() && d->findChild<QRadioButton *>("feet")->isChecked());
+		url = d->findChild<QLineEdit *>("tile_url");
+		url->setFocus();
+		QTest::keyClicks(url, "x");
+		doc.d->TryClose();										// the dialog goes with its document
+		QTRY_VERIFY(!d);
+		QCOMPARE(gCustomSlippyMap, string("http://a.b/${z} \\=x"));
+	}
+
 	void copyPasteInModalDialog()
 	{
 		TestForm * form = new TestForm;
@@ -4491,6 +4547,11 @@ private Q_SLOTS:
 				}
 			else
 			{
+				ImplOf(mStart)->activateWindow();				// its dialogs live until XQt_Shutdown, those of the documents don't
+				QTRY_COMPARE(QApplication::activeWindow(), ImplOf(mStart));
+				for (int cmd : { gui_About, gui_Prefs }) gApplication->HandleCommand(cmd);
+				const QList<QDialog *> dialogs = ImplOf(mStart)->findChildren<QDialog *>(Qt::FindDirectChildrenOnly);
+				QVERIFY(dialogs.size() == 2 && dialogs[0]->isVisible() && dialogs[1]->isVisible());
 				sQuitTested = true;
 				Quit();
 			}
@@ -4568,6 +4629,14 @@ static int	RunWED(int argc, char ** argv)
 	int result = WED_Main(count, args);
 	bool ok = result == 0 && QFile::exists(dir.filePath("wed.prefs"));
 	if (!ok) fprintf(stderr, "FAIL!  : WED returned %d, prefs file %s\n", result, QFile::exists(dir.filePath("wed.prefs")) ? "written" : "missing");
+	QFile file(dir.filePath("wed.prefs"));
+	const QByteArray written = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+	for (const char * key : { "use_feet=", "InfoDMS=", "FontSize=", "OrthoExport=", "CustomSlippyMap=" })
+		if (!written.contains(key))
+		{
+			fprintf(stderr, "FAIL!  : no %s in the prefs file\n", key);
+			ok = false;
+		}
 	sFinished = true;
 	return ok && !sFailed ? 0 : 1;
 }

@@ -441,3 +441,12 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Reason:** elsewhere the menu bar is in the document's window, so a click there means the document. And Qt gives a shortcut only to the active window, so none gets through from the dialog
   (`noCommandsUnderDialog`).
 - **Reverse:** `#if APL` in `GUI_Window::MenuQuery`.
+
+## 43. Closing Preferences doesn't draw the maps anew (2026-12-25, part 5, Task 2)
+
+- **Question:** the plan draws all maps again when the dialog closes, so that they use the new address of the custom tiles. But a map copies the address only when
+  "Custom" is chosen in the menu, or when its document is opened (`WED_SlippyMap::SetMode`). Drawing it again changes nothing. What now?
+- **Options:** draw it all the same; give open maps the new address when the dialog closes; nothing.
+- **Choice:** nothing, so a map takes the new address when "Custom" is chosen again, as before.
+- **Reason:** each setting should take effect as it did, and the first option has no effect.
+- **Reverse:** in `WED_SettingsDialog.qt.cpp`, connect `QDialog::finished` to something that calls `SetMode` for the maps in custom mode.

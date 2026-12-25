@@ -384,6 +384,8 @@ set (WED_SOURCES
 	src/WEDWindows/WED_Menus.h
 	src/WEDWindows/WED_PackageListAdapter.cpp
 	src/WEDWindows/WED_PackageListAdapter.h
+	src/WEDWindows/WED_SettingsDialog.h
+	src/WEDWindows/WED_SettingsDialog.qt.cpp
 	src/WEDWindows/WED_StartWindow.cpp
 	src/WEDWindows/WED_StartWindow.h
 	src/WEDWindows/WED_Sign_Editor.cpp
@@ -590,7 +592,6 @@ set(WED_RESOURCE_FILES
 	# ${CMAKE_SOURCE_DIR}/src/WEDResources/pushbutton.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/push_buttons.png
 	# ${CMAKE_SOURCE_DIR}/src/WEDResources/checkbutton.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/check_buttons.png
 	# ${CMAKE_SOURCE_DIR}/src/WEDResources/radiobutton.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tabs.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/splitter_h.png
@@ -600,7 +601,6 @@ set(WED_RESOURCE_FILES
 	${CMAKE_SOURCE_DIR}/src/WEDResources/scroll_btn_h.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/scroll_btn_v.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/scrollbar_corner.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/about.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/COPYING
 	${CMAKE_SOURCE_DIR}/src/WEDResources/colors.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/taxi_sign.png

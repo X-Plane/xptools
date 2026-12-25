@@ -30,9 +30,7 @@ enum GUI_ButtonType {
 
 	btn_Web,		// Hilites when mouse-over...you need to dehilite when in the parent window -- radio-friends dehilite each other.  On click, resets val to 0
 	btn_Push,		// Push: hilites while mouse down and in, resets val to 0 on a click.
-	btn_Check,		// Toggles itself on a click between 0 and 1.
-	btn_Radio,		// Sets itself to 1, sets radio friends to 0.
-	btn_RadioChk	// Like radio, but clicking a highlighted button resets it- allowing to have none of all the radio-friends activated
+	btn_RadioChk	// Sets itself to 1 and its radio friends to 0, or back to 0 if it was 1: so none of them may be on.
 };
 
 class	GUI_Button : public GUI_Control {

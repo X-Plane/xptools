@@ -25,21 +25,10 @@
 #define WED_APPLICATION_H
 
 #include "GUI_Application.h"
-#include "GUI_Window.h"
-#include "GUI_Listener.h"
-#include "GUI_Broadcaster.h"
-#include "GUI_TextField.h"
-//#include "GUI_Destroyable.h"
-
-class WED_Settings;
-class GUI_Button;
-class GUI_Packer;
-
 
 class	WED_Application : public GUI_Application {
 public:
 	WED_Application(int & argc, char* argv[]);
-	virtual			~WED_Application();
 
 	virtual	void	OpenFiles(const vector<string>& inFiles);
 	virtual	void	AboutBox(void);
@@ -48,28 +37,6 @@ public:
 
 	virtual	int		HandleCommand(int command);
 	virtual	int		CanHandleCommand(int command, string& ioName, int& ioCheck);
-
-private:
-
-	WED_Settings * mSettingsWin;
-};
-
-class WED_Settings : public GUI_Window , public GUI_Listener, public GUI_Broadcaster {
-public:
-						 WED_Settings(GUI_Commander * cmdr);
-	virtual				~WED_Settings() {};
-	
-	virtual bool Closed(void);
-
-	virtual	void ReceiveMessage(
-					GUI_Broadcaster *	inSrc,
-					intptr_t    		inMsg,
-					intptr_t			inParam);
-
-private:
-
-	GUI_TextField * mCustom_box;
-	GUI_TextField * mFont_box;
 };
 
 #endif
