@@ -193,7 +193,7 @@ strip, Restore Frames; opening and closing the document with the preview floatin
 window of 700 x 400; minimising. Four faults were found and fixed:
 - **X11: the picture was black after a drag** out of the window or into tabs, until something drew again (39). The tests can only count the frames, as they read the widget and not the screen.
 - Restore Frames gave the preview a wrong height if it had been closed and the window had another size since (38).
-- Wayland: the first click on the strip after a drag of a panel did nothing. No test can start such a drag, so only the check by hand covers this.
+- Wayland: the first click on the strip after a drag of a panel did nothing. The test for it is `dragLeavesMouseFree`.
 - The top rows "Library" and "Local" showed an empty picture without a word.
 
 `test/qt/title_bar.py` was not run after the last change to `XWinQtCanvas`, as it needs weston; CI has it.

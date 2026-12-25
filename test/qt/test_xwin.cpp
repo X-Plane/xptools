@@ -6,14 +6,17 @@
 #include "XWin.qt.h"
 #include "GUI_Defs.h"
 #include "XMenuModel.h"
+#include <private/qguiapplication_p.h>
 #include <private/qhighdpiscaling_p.h>
 #include <qpa/qplatformdrag.h>
+#include <qpa/qplatformintegration.h>
 #include <qpa/qwindowsysteminterface.h>
 #include <QtTest>
 #include <QAbstractEventDispatcher>
 #include <QApplication>
 #include <QDir>
 #include <QDockWidget>
+#include <QDrag>
 #include <QHelpEvent>
 #include <QLineEdit>
 #include <QMenu>
@@ -2077,6 +2080,28 @@ private Q_SLOTS:
 		QVERIFY(!second->isVisible() && w.Dock()->isVisible());
 		w.ClickButton("second");
 		QTRY_VERIFY(front());
+	}
+
+	// Qt moves a panel with a drag there, which ends by itself, as the compositor knows of no pressed button
+	void dragLeavesMouseFree()
+	{
+		if (!QGuiApplication::platformName().startsWith("wayland")) QSKIP("Qt drags panels only on Wayland");
+		PanelWin w;
+		QVERIFY(w.Open());
+		QTest::qWait(300);
+		const QPoint title = w.Dock()->mapTo(w.mImpl, QPoint(30, 8));
+		bool dragged = false;
+		QTimer watch;
+		connect(&watch, &QTimer::timeout, [&] { dragged |= !!QGuiApplicationPrivate::platformIntegration()->drag()->currentDrag(); });
+		watch.start(0);
+		QTimer::singleShot(5000, &watch, [] { QDrag::cancel(); });
+		QTest::mousePress(w.Window(), Qt::LeftButton, Qt::NoModifier, title);
+		QTest::mouseMove(w.Window(), title + QPoint(60, 60));
+		QWidget * grabber = QWidget::mouseGrabber();			// now, as a release would end the grab and hide it
+		if (grabber) grabber->releaseMouse();
+		QTest::mouseRelease(w.Window(), Qt::LeftButton, Qt::NoModifier, title + QPoint(60, 60));
+		QVERIFY(dragged);
+		QVERIFY(!grabber);
 	}
 
 	void panelHeight_data()
