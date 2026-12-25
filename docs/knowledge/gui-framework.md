@@ -89,8 +89,8 @@ The comment at the top of `XWin.qt.h` has the rules for code that runs such a lo
 window is **only hidden**: nothing deletes the C++ object. So a `GUI_Destroyable` window must call `AsyncDestroy()` itself, or it
 stays in memory, still listening. `GUI_FormWindow::Closed()` does that for the Gateway export and metadata dialogs.
 
-The convention in WED: override `Closed()`, destroy yourself (`AsyncDestroy()`, or `Hide()` for the reusable `WED_Settings`),
-and **return false**. `WED_DocumentWindow::Closed` calls `TryClose()` and returns false. `WED_AptImportDialog::Closed` does
+The convention in WED: override `Closed()`, destroy yourself (`AsyncDestroy()`), and **return false**.
+`WED_DocumentWindow::Closed` calls `TryClose()` and returns false. `WED_AptImportDialog::Closed` does
 `AsyncDestroy()` and returns true, which is just as good.
 
 - A close that comes while `XWin::IsBusy()` (a gesture, a popup, a drag, a dialog) waits for the end of that, and so does a quit.
@@ -115,8 +115,7 @@ import dialog" case in the comment, and it's handled.
 - Listener order is `set<GUI_Listener*>` order, which is heap-address order. It's effectively
   random. Never rely on one listener being notified before another.
 - Message IDs are bare `intptr_t`. GUI's own messages are in `GUI_Messages.h`, and apps start at
-  `GUI_APP_MESSAGES` (2000). WED also uses addresses as IDs, e.g. `(intptr_t)&gFontSize` in
-  `WED_Application.cpp`.
+  `GUI_APP_MESSAGES` (2000).
 
 ### Focus side effects
 
@@ -130,8 +129,7 @@ import dialog" case in the comment, and it's handled.
   stays with the last active window.
 - `FocusChain` moves focus **without** calling `AcceptLoseFocus` on the old holder.
   `GUI_TextField` starts its caret-blink timer in `AcceptTakeFocus` and stops it in
-  `AcceptLoseFocus`, so it can keep blinking after focus has left. That's why
-  `WED_Settings::Closed` calls `TakeFocus()` first. `AcceptTakeFocus` is also a *query* that
+  `AcceptLoseFocus`, so it can keep blinking after focus has left. `AcceptTakeFocus` is also a *query* that
   `LoseFocus` calls on each parent in turn. Side effects in it run more often than you'd think.
 
 ### Table editing lifetime (`GUI_Table` / `GUI_TextTable`)
@@ -142,6 +140,8 @@ import dialog" case in the comment, and it's handled.
   `TrapNotify` on trapped panes, **before** normal dispatch. `GUI_Table::TrapNotify` commits the
   edit (`KillEditing(true)` → `AcceptEdit` → an undoable model change) if the click is outside
   the table. So clicking elsewhere commits the edit before the clicked widget sees the click.
+  Something that changes how the text in an open edit is read, as the length unit does, must call `GUI_TextTable::EndAllEdits` **before** the change, or
+  "45" typed as meters is saved as 45 feet. It does this for all windows; the last one with an edit then has the application's focus until another becomes active.
   A click in a Qt panel doesn't come through here; there `GUI_TextTable::EndOpenEdits` does it, see [Qt panels](#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
   Nothing removes a pane from `mTrap` except its own `TrapNotify` returning 0. Deleting a table
   while it is trapped leaves a dangling pointer for the next click. (On [the punch list](../bug-punch-list.md).)
@@ -270,6 +270,7 @@ WED_* windows/panes
   GUI_Window  : XWinGL, GUI_Pane, GUI_Commander   (src/GUI)
     XWinGL    : XWin                              (src/UI, *.qt.cpp)
       XWin    : owns an XWinQtImpl, a QMainWindow whose central widget is the content (XWinGL: a QOpenGLWidget)
+  WED_StartWindow : XWin, GUI_Commander         (its content is a tree of Qt widgets, see SetWidget)
 GUI_Application : GUI_Commander   — owns the run loop, menus, gApplication singleton
 ```
 
@@ -493,6 +494,34 @@ the panel can't dock again. After it Qt 6.12.1 grabs the mouse once more, and th
   window for good, so `XWinQtImpl::ShowWindow` hides it and shows it again after the window.
 - Qt headers only in `*.qt.h` and `*.qt.cpp`. WED has no AUTOMOC, so no `Q_OBJECT`: connect to lambdas, with a context object that goes with WED's side.
 
+### Windows made of Qt widgets (`XWin::SetWidget`)
+
+An `XWin` whose content is a tree of Qt widgets, without panes and OpenGL. `WED_StartWindow` is the only one. Closing, quitting, activation, timers and
+menus work as in any `XWin`; the callbacks for mouse, keys, drags and drawing are never called. What `GUI_Window` does for its windows is missing, so the class has to do it:
+- **Call `SetWidget` in the constructor.** Qt gives the focus to the first field when the window becomes active, and to nobody if it already is.
+- **Be a `GUI_Commander` and call `FocusChain(1)`** in the constructor and in `Activate(1)`. Without it commands go to the window that was active before.
+- Take the menu bar with `SetMenuBarModel(gApplication->GetMenus(), true)`. `UpdateMenuBars` reaches only `GUI_Window`s.
+- Pass `MenuQuery` and `MenuPicked` on to those of `GUI_Application`, which know the commands of the app.
+- Make a `GUI_QtFocus` for the widget, so that the Edit menu works in its text fields. Delete it in the destructor and use it as the context of all connections: Qt deletes the
+  widgets a little later than the window's object, and an open editor still commits then.
+- **Write `override` at each callback.** `XWin` has empty versions of nearly all of them, so a wrong signature compiles and is never called.
+
+`UpdateNow` brings all layouts of such a window up to date first, so a text that was just set is drawn whole. `Resize` to less than the widgets need gives them what they need,
+and `GetClientSize` and `Resized` tell that size.
+
+### Modeless Qt dialogs (`WED_ShowDialog` in `WED_DialogUtils.qt.h`)
+
+About and Preferences: a `QDialog` with `show()`, never `exec()`, so no event loop runs and the MCP server doesn't hang in `gui_Prefs`.
+- **The parent is the window in which the user is**, and never null: a dialog must be gone before `XQt_Shutdown`, and only its parent sees to that. It closes with that window. The 3D
+  preview window is only hidden when it is closed, so a dialog opened from there stays.
+- It is deleted when it closes, so hold it in a `QPointer`, and take the settings from the globals each time it is made.
+- **Don't wait for `editingFinished` to take a value:** Qt doesn't send it when Esc closes the dialog. Take each `textChanged`.
+- A `QLabel` with links doesn't follow a change between light and dark, as Qt puts the color into the text when it reads it. Set the text again on `PaletteChange`. A `QLabel` whose text
+  can be selected also doesn't claim Copy, so on the Mac the menu bar would take Cmd+C (by Qt's source). `AboutText` has both.
+- `XWin::IsDialogActive()` tells that such a dialog is active. **On the Mac only,** `GUI_Application::MenuQuery` then refuses all but About, Preferences and Quit, as `Edit > Cut` in the menu bar
+  would cut the document's objects. Elsewhere the menu bar is in the document's window, and a click there means the document; on Wayland the dialog is still the active window at
+  that moment, so the guard would grey the whole menu.
+
 ### Qt timers, clipboard and drags (`GUI_Timer.qt.cpp`, `GUI_Clipboard.qt.cpp`, `XWin.qt.cpp`)
 
 - A `GUI_Timer` may be deleted inside its own `TimerFired`. `Start(0)` repeats, and the first call comes after the interval.
@@ -551,8 +580,8 @@ the panel can't dock again. After it Qt 6.12.1 grabs the mouse once more, and th
 ### Qt menus (`XMenuModel.h`, `XQtMenus.qt.h`)
 
 `GUI_Menu` is an `XMenuModel *`. `GUI_Application` owns the models and hands them to every window through
-`XWin::SetMenuBarModel` when they change; windows copy them. Menu commands come back as `GUI_Window::MenuQuery` and `MenuPicked`,
-on the window that has the menu, so enable state and pick go through the same commander chain. Dialogs and popup windows get only the shortcuts, except on the Mac.
+`XWin::SetMenuBarModel` when they change; windows copy them. Menu commands come back as `XWin::MenuQuery` and `MenuPicked`,
+on the window that has the menu (both kinds of window pass them to `GUI_Application`), so enable state and pick go through the same commander chain. Dialogs and popup windows get only the shortcuts, except on the Mac.
 - **A closed menu has no disabled items.** Qt ignores the shortcut of a disabled action, so items take their real state when the
   menu opens and are enabled again when it closes. Every pick and shortcut asks the owner again.
 - **Two actions with one shortcut in a window block each other**; Qt only prints a warning. A Windows accelerator table
@@ -569,7 +598,7 @@ on the window that has the menu, so enable state and pick go through the same co
   `KeyPressed` only if it was the key. `XQtAction` in `XQtMenus.qt.cpp` notes the shortcut event; the Mac's menu bar should send none, so
   there it asks whether the arrow key is down (not yet tried on a Mac).
 - **All windows share the items of the Mac's app menu**, About, Preferences and Quit. Qt gives them to the menu bar it set up last, also
-  that of a hidden window such as the 3D preview. So `GUI_Window` sends these three commands to `gApplication`, whatever window they
+  that of a hidden window such as the 3D preview. So `GUI_Application::MenuPicked` handles these three commands itself, whatever window they
   come from. It refuses Quit while `XWin::IsBusy()`.
 - **An action gets its role only after it is in its menu.** Qt puts an item that has a role from the start straight into the app menu,
   without noting its menu bar (`QCocoaMenu::insertNative`). While a modal window is active, Qt enables only the items of that

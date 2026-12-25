@@ -25,7 +25,7 @@ Paths are relative to `src/`.
 | WEDEntities | 134 | [wed-entities.md](wed-entities.md) · base classes `WED_Thing`/`WED_Entity` in [wed-object-model.md](wed-object-model.md) |
 | WEDMap | 67 | [wed-map-and-tce.md](wed-map-and-tce.md) |
 | WEDTCE | 14 | [wed-map-and-tce.md](wed-map-and-tce.md) |
-| WEDWindows | 22 | [wed-ui-panes.md](wed-ui-panes.md) |
+| WEDWindows — document window, start window, About, Preferences | 24 | [wed-ui-panes.md](wed-ui-panes.md) · the Qt dialogs in [gui-framework.md](gui-framework.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth) |
 | WEDProperties | 4 | [wed-ui-panes.md](wed-ui-panes.md) |
 | WEDLibrary | 6 | [wed-ui-panes.md](wed-ui-panes.md) |
 | WEDImportExport | 30 | [wed-import-export.md](wed-import-export.md) |
@@ -158,6 +158,7 @@ Paths are relative to `src/`.
 - Per-platform menus → [wed-ui-panes.md](wed-ui-panes.md#per-platform-menu-differences)
 - Multi-selection in the property pane → [wed-ui-panes.md](wed-ui-panes.md#property-table-model-wed_propertytable)
 - Library panel (`QTreeView`, its model, search) and its preview → [wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)
+- Start window: list of packages, renaming, commands → [wed-ui-panes.md](wed-ui-panes.md#start-window-the-list-has-no-memory-of-its-own)
 - Stored window size, splitters and panel layout → [wed-ui-panes.md](wed-ui-panes.md#window-assembly-wed_documentwindow-constructor)
 - Commands deferred while the mouse is down → [gui-framework.md](gui-framework.md#commands-and-keys-are-deferred-while-any-mouse-button-is-down)
 - Re-entrant event loops, timers firing inside handlers → [gui-framework.md](gui-framework.md#handlers-can-re-enter-the-event-loop-and-timers-fire-inside-them)
@@ -172,6 +173,8 @@ Paths are relative to `src/`.
 - Start-up, quitting, the shared GL context → [gui-framework.md](gui-framework.md#qt-start-up-xqtappqth)
 - Dock panels, the strip, their layout and `XWinQtImpl::layout_version`, `XWinQtCanvas`, client size against canvas size, `GUI_QtFocus`, keys in panels → [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth)
 - OpenGL windows, frames, event loops inside `GLDraw` → [gui-framework.md](gui-framework.md#qt-opengl-windows-xwinglqtcpp)
+- Windows made of Qt widgets (`XWin::SetWidget`) → [gui-framework.md](gui-framework.md#windows-made-of-qt-widgets-xwinsetwidget)
+- About, Preferences and other modeless `QDialog`s, commands under them → [gui-framework.md](gui-framework.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth)
 - Timers, clipboard, drag and drop → [gui-framework.md](gui-framework.md#qt-timers-clipboard-and-drags-gui_timerqtcpp-gui_clipboardqtcpp-xwinqtcpp)
 - Keyboard mapping, live modifiers → [gui-framework.md](gui-framework.md#qt-keyboard-xqtkeysqth)
 - Menus and shortcuts, the Mac's app menu, popups → [gui-framework.md](gui-framework.md#qt-menus-xmenumodelh-xqtmenusqth)

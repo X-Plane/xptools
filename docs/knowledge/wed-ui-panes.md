@@ -138,6 +138,19 @@ happens through the document.
 quit WED. `WED_StartWindow::Closed()` therefore dispatches
 `gui_Quit` instead of closing. `delete start` happens only after `app.Run()` returns.
 
+### Start window: the list has no memory of its own
+`Fill` makes the list anew from the package manager and `sDocs` after each message, so state kept in the model is lost.
+- **A package is its name, as bytes** (`role_Package`), never its row or the text on the screen: rows move with each scan, and on Linux a folder name needn't be UTF-8.
+- **A rename doesn't happen in Qt's commit.** `PackageModel::setData` only notes the name; `ApplyRename` runs from the event loop, as `RenameCustomPackage` can show an alert and
+  fills the list. The model shows the new name only when the folder has it.
+- When exactly one row differs and it isn't the selected one, `Fill` keeps the rows instead of clearing the model. Otherwise a double-click that ends a rename would lose its second click.
+  `RenameCustomPackage` keeps the package in its place too; only the next scan that finds a change sorts the list.
+- `RenamePackage` refuses names that would go wrong without a word: with `/` or `\`, a dot in front (hidden from the list), a space or dot at the end (Windows drops them),
+  and names that exist in the list, on the disk or as an open document. MCP's `new_package` has only some of these checks ([punch list](../bug-punch-list.md)).
+
+It has three pages: messages while WED starts, "choose your X-Plane folder", and the packages. `ShowPage` chooses, and does nothing until `ShowMessage("")`: activation and the
+package manager's messages arrive in the middle of the start.
+
 ### Start window: each command first ends an open edit of a name
 A typed name is applied from the event loop, after the editor has closed. Opening a package can run an event loop itself (the question
 about an import), so `EndEdit` applies the name before any command, and the command isn't done if the name is refused. A new way into the
@@ -211,7 +224,7 @@ Command ids are the `GUI_MenuItem_t::cmd` values. `gui_*` ids (`GUI/GUI_Menus.h`
 and `wed_*` ids start at `GUI_APP_MENUS` (2000).
 
 On all platforms a pick or shortcut arrives as `GUI_Window::MenuPicked` and goes to that window's `DispatchHandleCommand`. Enable state, check
-mark and label come from `GUI_Window::MenuQuery` on the same window, when a menu opens and again before a command runs. About, Preferences
+mark and label come from `GUI_Window::MenuQuery` on the same window (the start window has its own, and both ask `GUI_Application::MenuQuery`), when a menu opens and again before a command runs. About, Preferences
 and Quit go to the app instead. See [gui-framework.md](gui-framework.md#qt-menus-xmenumodelh-xqtmenusqth).
 
 Dispatch starts at the focused leaf of that window's commander chain and walks up: text field →
@@ -225,8 +238,8 @@ exporters). Those functions take `IResolver*` and do their own `StartCommand`/`C
 `StartOperation`/`CommitOperation`. Commands that need no document (Help URLs, About, Prefs, Quit)
 live in `WED_Application` / `GUI_Application`. Start-window commands (New/Open Package, Change
 X-System) live in `WED_StartWindow`. That window is a **sibling** of each document window under
-the app, not an ancestor. So by code reading, New/Open/Change X-System are disabled whenever a
-document window has focus: nothing in the document chain returns 1 for them. [Needs Runtime]
+the app, not an ancestor. So New/Open/Change X-System are grey whenever a
+document window has focus: nothing in the document chain returns 1 for them.
 
 ### Per-platform menu differences
 - **App menu.** On Mac, Qt moves About, Preferences and Quit to the app menu. `kAppMenu[]` in `WED_Menus.cpp` is unused. The rows for

@@ -18,7 +18,7 @@ Dark: ![dark](slice-dark.png)
 The pictures are from the first slice. They show the preview in an empty column of 200 pixels between the library and the map tools. Since part 7 it is
 under the library, in a panel of its own.
 
-**Part 7 is done too;** its results are [below](#part-7-the-library-preview-done). What is before that section describes the first slice, except where it names part 7.
+**Parts 7 and 5 are done too;** their results are below: [part 7](#part-7-the-library-preview-done), [part 5](#part-5-start-window-about-and-preferences-done). What is before these sections describes the first slice, except where it names part 7.
 
 ## Results
 
@@ -110,7 +110,7 @@ Most important first. Each has its way back in `decisions.md`.
 - Letters search the list. A double click opens a folder. Left goes to the parent, Right to the first child.
 - The search field has a clear button and Qt's own undo. The chosen library is kept by name (12).
 - Scrolling goes by rows on Linux and Windows, by pixels on the Mac (Qt's default).
-- The user manual (`src/WEDDocs/index.markdown`) still describes the old library pane. That is part 11.
+- The user manual (`src/WEDDocs/index.markdown`) still describes the old library pane. That is part 11. The start window and Preferences are up to date, but not their pictures.
 
 ## Not checked
 
@@ -222,10 +222,75 @@ mark for regions in the list have the color of the text, so they can be read in 
 10. On a Mac, zoom with the trackpad, in the map and in the preview. Both use `XQt_WheelDelta`, so the preview should be as fast as the map. A wheel that is turned slowly must zoom one step per notch.
 11. "VAR" in the library list, light and dark, in a selected row and in others. The styles of Windows and the Mac color a selected row in their own way.
 
+### Part 5: start window, About and Preferences (done)
+
+| Light | Dark |
+|---|---|
+| ![start window, light](start-light.png) | ![start window, dark](start-dark.png) |
+
+The start window is an `XWin` with Qt widgets in it, the two others are modeless `QDialog`s (42 to 57). How it works is in
+[wed-ui-panes.md](../../knowledge/wed-ui-panes.md#start-window-the-list-has-no-memory-of-its-own) and
+[gui-framework.md](../../knowledge/gui-framework.md#windows-made-of-qt-widgets-xwinsetwidget).
+
+**Results,** on the same virtual displays, on the final code. Passed / failed / skipped:
+
+| Check | wl | x11 |
+|---|---|---|
+| `XWinQtTest` | 532 / 0 / 16 | 541 / 0 / 7 |
+| `WEDQtTest` | 226 / 0 / 4 | 229 / 0 / 1 |
+| MCP phases 1, 2, 3, checks | 18, 30, 10 / 0 failed | the same |
+| Parity with the old program | 0 differences | not run |
+| The tests of this part in `WEDQtTest` with AddressSanitizer | 34 / 0 / 0, no report | the same |
+| The tests of widget windows in `XWinQtTest` with AddressSanitizer | 6 / 0 / 0, no report | the same |
+
+**What users notice:**
+- **The start window** looks like the system's programs, light or dark, and is sharp on scaled screens. The name is the first column, and a new column says which packages are open or disabled.
+- Arrow keys and typed letters move in the list. Double-click or Return opens (Mac: Cmd+O). F2 or a second, slow click renames (Mac: also Return).
+- Without an X-Plane folder there is one button, "Choose X-Plane Folder...".
+- More names are refused, each with a message: with `/` or `\`, a dot in front, a dot or space at the end, and names that a package, an open document or anything else in Custom Scenery has.
+- A name that was typed but not confirmed is applied before a command, before WED ends, and by a double-click on another package, which then opens.
+- **Preferences:** units, coordinates and font size show at once in all windows. The font size counts for map and tables only. Tabs take it in a new window, and the text below the library
+  preview keeps its unit until another item is selected, for some files until WED is started again. The box for moderator mode shows whether it is on. A new tile URL is used after View > Slippy Map > Custom is chosen again.
+- **About:** links can be clicked and text copied. A click no longer closes it; Esc and Close do.
+- Both dialogs belong to the window from which they were opened, and close with it. WED's shortcuts don't work while one is active.
+
+**Old faults that are gone:**
+- A change between feet and meters while a length was being typed silently changed that length. The edit now ends first, with the old unit.
+- The X-Plane folder could be changed with packages open. They went on saving to the old one, but used the library of the new one. Now all packages must be closed first (55).
+- WED crashed at the end if a damaged package had failed to open before.
+- On Linux and the Mac, a package renamed to the name of an empty folder replaced it.
+
+**By hand,** with real mouse and key events of the compositor: Wayland at 100 % dark and light, 150 % light and 200 % dark, X11 at 100 % dark. Pictures were looked at. Tried: the first start with a wrong and a right folder; keys,
+renaming and opening in the list; two documents; all settings with a runway selected; a custom tile URL with a local server; links and copying in About; a change between light and dark with the windows open; the smallest and the
+largest size; the X-Plane folder removed while WED runs; closing the start window with a changed document. Two faults were found and fixed: links in About kept their color after a change
+between light and dark (57), and a name could end with a dot or space (56, known before).
+
+**Only different, or as before:**
+- After a rename the package keeps its place in the list until the next scan of the folder sorts it.
+- In dark mode, boxes and round buttons that are off are hard to see. That is the Fusion style's drawing; part 9 looks at it.
+- At a font size of 18 the tabs of the properties overlap until the package is opened again.
+- A package that gets its `earth.wed.xml` only now asks to be saved, also without a change.
+
+**The pictures in the user manual** show the old windows: figure 1 (`New_20/Uninitialized.png`), 2 (`New_20/LibraryChooser.png`), 7 (`New_20/PreferencesWindow.jpg`) and 8 (`intro/new-package.jpg`).
+
+**To check on Windows and on a Mac:**
+
+1. All test programs and MCP scripts. `WED.rc` has lost some lines: WED must link on Windows, and the logo must appear in the start window and in About.
+2. Mac: Return on a package renames, Cmd+O opens, also with the start window as the only one. A rename that only changes upper and lower case works, on Windows too.
+3. Mac: About and Preferences in the app menu, from the start window, from a document and with the other dialog open. Quit from the app menu and from the Dock with a dialog active.
+4. Mac: with the cursor in the tile URL, Cmd+X, C, V, A and Z change the text. `Edit > Cut` from the menu with the mouse is grey and leaves the document alone.
+5. Mac: select text in About and press Cmd+C. By Qt's source this needs the special label (57).
+6. Mac: the menu bar with the start window active has all menus.
+7. Windows: Alt and arrow keys in the start window's menu; Alt+F4 in both dialogs closes only the dialog.
+8. Windows: a double-click always opens the package under the mouse. The old window was reported to open another one now and then; that was never seen here.
+9. Light and dark, also with the change while WED runs; 150 % and 200 %; moving the start window to a screen with another scale. The logo may be softer above 100 %, as its picture is only 206 pixels high.
+10. The start-up messages appear, and the window doesn't jump.
+11. Rename a package that Explorer or X-Plane has open on Windows: one alert, the old name stays.
+12. A dialog stays in front of its window, and WED comes back to a window of its own after it closes.
+
 ### The other parts
 
-- **5, simple dialogs:** nothing from the slice is in the way. Use `QDialog` and layouts. A modal Qt dialog runs an event loop: see `XWinQtLoop`, and the MCP server's `gPlatformModalHooks`.
-- **6, table dialogs:** `QTreeView` or `QTableView` with a `QStandardItemModel`. Header clicks and multi-selection are Qt's.
+- **6, table dialogs:** `WED_ShowDialog` and the rules for modeless dialogs are there from part 5. A modal one runs an event loop: see `XWinQtLoop`, and the MCP server's `gPlatformModalHooks`. `QTreeView` or `QTableView` with a `QStandardItemModel`. Header clicks and multi-selection are Qt's.
 - **8, hierarchy:** the first tree whose selection has undo. `mMarking` and `MarkSelected` in the library show how the selection goes both ways without a loop. A rename must be one undo step;
   a delegate commits when its editor loses the focus. Drags come from Qt then, so `MousePanel` must refuse or support them. `key` of the MCP server must learn to type into Qt widgets.
 - **9, properties:** as 8. Decide first if the "Texture" tab gets a host for old OpenGL panes or is rewritten (31): it has tools, keys and an undo operation that stays open during a drag. With both, the two `GUI_Splitter`s and all the width rules in `WED_DocumentWindow` can go.

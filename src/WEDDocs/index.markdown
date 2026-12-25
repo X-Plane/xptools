@@ -66,14 +66,14 @@ To use WorldEditor, do the following:
 
 3.  Launch WED by double-clicking on it.
 
-4. If this is your first first time launching WorldEditor, you must point the application to your X-Plane installation. To do this, click the **Choose X-Plane Folder** button in the bottom right of the window as seen in [Figure 1][14]. In the new window that opens, navigate to your X-Plane folder, and click **Select** or **OK**.
+4. If this is your first first time launching WorldEditor, you must point the application to your X-Plane installation. To do this, click the **Choose X-Plane Folder...** button in the middle of the window. It is the only button there until a folder is chosen. In the new window that opens, navigate to your X-Plane folder, and click **Select** or **OK**.
 
 ![WED first start](images/New_20/Uninitialized.png)
 
 <p class="cap"><strong>Figure 1</strong>: A first launch of WorldEditor, with all options disabled except for "Choose X-Plane Folder"</p>
 
-WED will verify the selected folder as a valid X‑Plane installation by testing for the presence of the "Resources/default scenery/" and "Custom Scenery/" folders inside that location. After that the remaining “New” and “Open” buttons will be enabled, and WED is ready to be used.
-For users with multiple X-Plane installations, WED can be switched to work with any of those by executing this procedure again.
+WED will verify the selected folder as a valid X‑Plane installation by testing for the presence of the "Resources/default scenery/" and "Custom Scenery/" folders inside that location. After that the list of your scenery packages appears, and WED is ready to be used.
+For users with multiple X-Plane installations, WED can be switched to work with any of those: close all scenery packages first, then click **Choose X-Plane Folder...** at the top right of the package list. The button is disabled as long as a package is open.
 
 ### X-Plane Scenery Concepts ###
 
@@ -112,22 +112,31 @@ WED's own database has the advantage of letting WED save scenery information tha
 
 <p class="cap"><strong>Figure 2</strong>: The scenery package list, visible when launching WED</p>
 
-By clicking any row from the table visible in [Figure 2](#thescenerypackagelist), then clicking the **Open Scenery Package** button, you can open an existing scenery package. Alternatively, you can use the **New Scenery Package** button to create a new, empty custom scenery pack.
+To open an existing scenery package, double-click it, or select it and click the **Open Scenery Package** button. The Return key opens the selected package too; on a Mac, use Command+O. Alternatively, you can use the **New Scenery Package** button to create a new, empty custom scenery pack.
 
-The first column of the table can indicate a library or scenery that is disabled in the `scenery_packs.ini` configuration file. X-Plane will not display such sceneries, but WED will still allow these to be edited. Disabled libraries will not be used by neither X-Plane nor WED.
+You can move through the list with the arrow keys, or type the first letters of a name to jump to it.
 
-The second column shows some information about the contents of each scenery:
+The first column, **Name**, is the name of the folder that holds the scenery pack or library. The name has no relevance to X-Plane or WED and can be changed any time without affecting the scenery packs functionality.
+
+To rename a package, select it and press F2 (Return on a Mac), or click the selected package a second time. Type the new name and press Return, or press Esc to keep the old one. These names are not possible:
+
+-   A name that another package, file or folder in "Custom Scenery" already has. Upper and lower case count as the same.
+-   A name that contains `/` or `\`, that begins with a dot, or that ends with a dot or a space.
+
+A package that is open in WED can not be renamed. Close it first.
+
+The second column, **Contents**, shows some information about the contents of each scenery:
 
 -   “WED Airport” indicates a earth.wed.xml file is included in the pack and the scenery is ready for immediate editing in WED.
 -   “Airport” indicates there are one or more X‑Plane airport definitions included in the pack. But the contents of the scenery pack will need to be “imported” into WED before the contents are visible or editable in WED.
--   If the middle column is empty, the pack may contain base mesh scenery, not editable by WED, or may be an empty pack / folder created by the “New” button.
+-   If this column is empty, the pack may contain base mesh scenery, not editable by WED, or may be an empty pack / folder created by the “New” button.
 -   A “Library” usually only contains art asset definitions intended for use by other scenery packs. These packs are usually not editable in WED.
 
-The third column is the name of the folder that holds the scenery pack or library. The name has no relevance to X-Plane or WED and can be changed any time without affecting the scenery packs functionality.
+The third column, **State**, shows “Open” for packages that are open in WED. “Disabled” indicates a library or scenery that is disabled in the `scenery_packs.ini` configuration file. X-Plane will not display such sceneries, but WED will still allow these to be edited. Disabled libraries will not be used by neither X-Plane nor WED.
 
 Note that WED does *not* support windows shortcuts. Scenery packs not actually present in the 'Custom Scenery' folder must be referred to by [symbolic links](https://en.wikipedia.org/wiki/Symbolic_link) instead to be visible and useable in WED. See also the [Windows blog](https://blogs.windows.com/windowsdeveloper/2016/12/02/symlinks-windows-10/) or [Howto Geek](https://www.howtogeek.com/howto/16226/complete-guide-to-symbolic-links-symlinks-on-windows-or-linux/) how to create symbolic links in windows.
 
-The line at the very top of [Figure 2](#thescenerypackagelist) shows the X-Plane folder last selected by the **Choose X-Plane Folder** button as well as the version information from the last time X-Plane was run in that folder.
+The line above the list shows the version information from the last time X-Plane was run in the selected folder, and the X-Plane folder last selected by the **Choose X-Plane Folder...** button. To choose another folder, close all scenery packages first.
 
 ### The WED Scenery Editing Window ###
 
@@ -409,7 +418,7 @@ Signs in the hierarchy are shown as a rendered preview of what the sign will loo
 
 <p class="cap"><strong>Figure 7</strong>: The options in the preferences window</p>
 
-WED has globalized preference settings that will apply to every scenery pack. This menu is found under File > Preferences (or WED > Preferences on Mac OS). Here you can change between meters and feet, or how the coordinates are displayed in the map (although you can only enter coordinates as decimals still). The size of all text in WED can be specified as well. Most tables and menus will adjust to this size instantly, but some may require a restart of WED for best appearance. See the section "[Using Orthophotos for Scenery and Guides][]" for information on how to use the Tile Server Custom URL field.
+WED has globalized preference settings that will apply to every scenery pack. This menu is found under File > Preferences (or WED > Preferences on Mac OS). Here you can change between meters and feet, or how the coordinates are displayed in the map (although you can only enter coordinates as decimals still). All changes show at once, and there is no need to confirm them. The font size counts for the map and the tables, but not for menus, dialogs, the package list and the library, which use the text size of your system. Some parts of a window, such as the tabs, only adjust to a new font size when the scenery package is opened again. See the section "[Using Orthophotos for Scenery and Guides][]" for information on how to use the Tile Server Custom URL field.
 
 ## Creating Airports and Overlay Scenery ##
 
@@ -429,7 +438,7 @@ To begin, we will create a new scenery package in WorldEditor. Launch WED and cl
 
 <p class="cap"><strong>Figure 8</strong>: Clicking the New Scenery Package button from the WorldEditor launch window</p>
 
-Click on the new airport in the list and type a name for it (this name is unimportant except as an identifier for your own use). With the name entered, click the **Open Scenery Package** button. After a moment, the WED drafting window will appear, showing a new, empty scenery package.
+The new package is selected in the list. Press F2 (Return on a Mac), or click it once more, and type a name for it (this name is unimportant except as an identifier for your own use). With the name entered, click the **Open Scenery Package** button. After a moment, the WED drafting window will appear, showing a new, empty scenery package.
 
 Now is a good time to save your work, and to get into the habit of saving often!
 
@@ -501,7 +510,7 @@ When drawing runways, adding lighting, and so on (all discussed in the rest of t
 
 Another very popular option is to trace features from satellite imagery. This is supported by choosing View menu > Slippy Maps > **ESRI Imagery**. This imagery is also data is cached on disk and available for offline use the same way as the OpenStreetMap data. 
 
-If you would prefer to use slippy maps of your own choosing, enter the tile URL (using [syntax as shown in this article](https://wiki.openstreetmap.org/wiki/Tile_servers)) in the "Tile Server Custom URL" field in the Preferences window. Please note that using this feature will **legally prevent sharing the scenery you create, under any circumstances**. Use this feature at your own risk as many services (Google Maps for example) strictly prohibit using their data unless it is **purchased** from them.
+If you would prefer to use slippy maps of your own choosing, enter the tile URL (using [syntax as shown in this article](https://wiki.openstreetmap.org/wiki/Tile_servers)) in the "Tile server custom URL" field in the Preferences window, then choose View > Slippy Map > Custom. After a change of the URL, choose Custom again. Please note that using this feature will **legally prevent sharing the scenery you create, under any circumstances**. Use this feature at your own risk as many services (Google Maps for example) strictly prohibit using their data unless it is **purchased** from them.
 
 A third option is to download or create with any suitable 3rd party application georeferenced images in the GeoTiff format. For these use View menu > Pick Overlay Image... to import. These images will be placed into the correct position automatically, but if for some reason the georeferencing data can not be read, the image is placed in order to completely and exactly fill the current map window in either width or height, preserving the image's aspect ration. If this happens, the image corner coordinates can still be entered manually by selecting the reference image's corner and entering the Longitude/Latitude properties for each.
 
@@ -1142,7 +1151,7 @@ To file a bug report, please visit the [Airport Scenery Gateway][75] and create 
 | ------------------------- | ------------------------------------------------------|
 | New Package               | Creates a new package in the package list             |
 | Open Package              | Opens the selected package for editing                |
-| Change X-System Folder    | Changes which X-System folder WED is editing          |
+| Change X-System Folder    | Changes which X-System folder WED is editing. Close all packages first. |
 | Close                     | Closes the current scenery pack                       |
 | Save                      | Saves the current sessions                            |
 | Revert to Saved           | Reloads the package from disk, going back to the last saved version. Note that you can undo a revert-to-saved by using the "undo" function under the Edit menu. 

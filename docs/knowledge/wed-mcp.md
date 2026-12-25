@@ -115,6 +115,7 @@ compiled into every build, Release included.
   once the document is gone.
 - **Opening a package goes through `WED_StartWindow::OpenPackage`**, which reuses the start window's `sDocs` / lock
   bookkeeping. Don't construct `WED_Document` / `WED_DocumentWindow` directly.
+  It first ends an open rename, and fails if that name is refused.
 
 ### Screenshots and synthetic input (`WED_MCPToolsMap`)
 
@@ -126,6 +127,8 @@ compiled into every build, Release included.
   - `GUI_Window` inherits `GetBounds` from both `XWin` and `GUI_Pane`, so cast to `GUI_Pane*`.
 - **Capture reads the back buffer at the end of `GUI_Window::GLDraw`, before the platform swap**
   (`GUI_Window::RequestCapture`).
+  - Not for the start window, which has no OpenGL: `window: "start"` is always the whole window from `GrabWindow` (see `full`), and `region` other than `map` changes nothing.
+    `mouse` and `key` can't reach it; use `open_package`, `new_package` and `execute_command`.
   - It forces a refresh and completes asynchronously on the next draw. A hidden or minimized window never draws,
     so the tool times out.
   - The capture is WED's own GL rendering: menus, Qt panels, OS dialogs and tooltips aren't in it.

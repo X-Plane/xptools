@@ -502,3 +502,72 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Choice:** the last one, for all commands of the window and for Quit. If the name is refused, an alert says why and the command isn't done.
 - **Reason:** no typed name is lost without a word, and the command works on what the user sees.
 - **Reverse:** `WED_StartWindow::EndEdit`.
+
+## 50. The start window stays an `XWin` (2026-12-25, part 5)
+
+- **Question:** the start window gets only Qt widgets. What kind of window is it?
+- **Options:** a `QMainWindow` of its own; an `XWin` whose content is a widget (`XWin::SetWidget`).
+- **Choice:** the second one.
+- **Reason:** closing, quitting while something is busy, activation, the parent of a dialog and the menu bar work already. The MCP server and the tests keep their calls.
+- **Reverse:** `WED_StartWindow` and `XWin::SetWidget`.
+
+## 51. About and Preferences don't block WED, and belong to a window (2026-12-25, part 5)
+
+- **Question:** modal or not, and who owns them?
+- **Options:** `exec()`; `show()` without a parent; `show()` with the window in front as the parent.
+- **Choice:** the last one. Opened from another window, the dialog is made anew there.
+- **Reason:** no event loop inside a command, the map stays usable, and the dialog is gone before Qt ends. Nothing is lost, as all settings apply at once.
+- **Consequence:** the dialog closes with the window from which it was opened.
+- **Reverse:** `WED_ShowDialog` in `WED_DialogUtils.qt.cpp`.
+
+## 52. A setting draws all of WED's own areas again (2026-12-25, part 5)
+
+- **Question:** units, coordinates and font size showed in the map and tables only with the next move of the mouse. And when does the tile URL count?
+- **Options:** as before; draw again after each change. Take the URL with each letter, or when the field is left.
+- **Choice:** draw every OpenGL widget again. The URL is taken with each letter, as before; see 43 for when a map uses it.
+- **Reason:** it costs one frame. Qt doesn't report a field that is left with Esc, so the last letters would be lost.
+- **Not included:** the text below the library preview, which is set for each selection, and sizes that a window takes from the font when it is made.
+- **Reverse:** `RedrawAll` in `WED_SettingsDialog.qt.cpp`.
+
+## 53. The font size is called "Font size of map and tables" (2026-12-25, part 5)
+
+- **Question:** Qt's widgets take the text size of the system. What does WED's own setting mean now?
+- **Options:** use it for the widgets too; leave it to WED's own drawing and say so.
+- **Choice:** the second one.
+- **Reason:** the system's size is what users set for all programs. The setting covers less with each part.
+- **Reverse:** the label in `WED_SettingsDialog.qt.cpp`; `QApplication::setFont` for the other way.
+
+## 54. The list of packages behaves as Qt's lists do (2026-12-25, part 5)
+
+- **Question:** how does one open and rename a package, what is the order, and which names are possible?
+- **Options:** the old rules (a second click edits the name, own keys); Qt's.
+- **Choice:** Qt's. `activated` opens: double-click or Return, one click where the desktop is set to that, Cmd+O on a Mac. F2 or a slow second click renames, on a Mac also Return.
+  The order stays that of the package manager, and headers don't sort. An open package can't be renamed. Refused with an alert: `/`, `\`, and names that exist, without regard to case; more
+  in 47, 49 and 56.
+- **Reason:** Linux and the Mac replace an empty folder without a word when another one is renamed to it.
+- **Reverse:** `setEditTriggers`, `PackageModel` and `RenamePackage` in `WED_StartWindow.qt.cpp`.
+
+## 55. The X-Plane folder can only change when all packages are closed (2026-12-25, part 5; decided by the maintainer)
+
+- **Question:** open documents went on saving to the old X-Plane, while library, textures and export used the new one.
+- **Options:** close the documents first; make them follow; refuse.
+- **Choice:** refuse. The menu item and the buttons are grey, and a tip or the text above the button says why.
+- **Reason:** no mixed state, and little code.
+- **Reverse:** `CanHandleCommand`, `HandleCommand` and `ShowPage` in `WED_StartWindow.qt.cpp`.
+
+## 56. A package can't get a name that ends with a space or a dot (2026-12-25, part 5, Task 5)
+
+- **Question:** Windows drops both from the name of a folder. "Foo" renamed to "Foo " seemed to work there, and Open looked in a folder that doesn't exist.
+- **Options:** cut them off; refuse them on Windows; refuse them everywhere.
+- **Choice:** refuse them everywhere, with an alert.
+- **Reason:** packages are shared between systems, and a zip with such a folder can't be unpacked properly on Windows. Packages that already have such a name still open.
+- **Reverse:** the check in `WED_StartWindow::RenamePackage`.
+
+## 57. The text of About is a small class of its own (2026-12-25, part 5, Task 5)
+
+- **Question:** after a change between light and dark, the links in About kept the color of before. And by Qt's source Cmd+C does nothing there on a Mac, as a `QLabel` doesn't tell the menu bar that
+  it can copy.
+- **Options:** leave both; a `QTextBrowser`; a `QLabel` that sets its text again and accepts the key.
+- **Choice:** the last one.
+- **Reason:** a `QTextBrowser` has a frame, scroll bars and no size that fits its text, and it keeps the color of links as well.
+- **Reverse:** `AboutText` in `WED_AboutDialog.qt.cpp`.

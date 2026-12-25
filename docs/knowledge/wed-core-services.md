@@ -215,9 +215,9 @@ Asserts that fire during the package scan in step 5 use the default handler, not
 Global prefs are written **only** at a clean shutdown, so a crash loses them.
 
 ### App vs. document lifecycle
-`WED_Application` is thin. `OpenFiles` is empty. It handles the help/URL commands, About,
-Preferences (`WED_Settings` window, which writes straight into the `g*` globals), and `CanQuit →
-WED_Document::TryCloseAll`. Documents are opened by `WED_StartWindow::HandleCommand
+`WED_Application` is thin. `OpenFiles` is empty. It handles the help/URL commands, About
+(`WED_ShowAbout`), Preferences (`WED_ShowSettings`), and `CanQuit`: first `WED_StartWindow::CanQuit`, which ends an open rename, then
+`WED_Document::TryCloseAll`. Documents are opened by `WED_StartWindow::HandleCommand
 (wed_OpenPackage)`, which runs `new WED_Document(name, bounds)` and then `new
 WED_DocumentWindow`. A doc that's already open just gets its window shown. The constructor does
 this, in order:
@@ -251,6 +251,10 @@ the custom list. Confirmed bug (Ben, 2026-09-25) — on [the punch list](../bug-
   `gCustomSlippyMap` and `gOrthoExport` live in the `[preferences]` section. They are *defined*
   in `WED_Document.cpp` but declared in `WED_Globals.h`. `gModeratorMode` is **not persisted**
   and resets every launch.
+- **Preferences writes straight into these globals, at each change,** and there is no OK. They reach the file only when WED ends. After a change of units, coordinates or font size
+  `RedrawAll` in `WED_SettingsDialog.qt.cpp` draws every OpenGL widget again. Not included: sizes that a window took from the font when it was made (tabs), and the text below the
+  library preview. A new tile URL counts for a map only when Custom is chosen again, as `WED_SlippyMap::SetMode` copies it.
+- `gIsFeet` also decides how typed lengths are read, so all open edits end before it changes (`GUI_TextTable::EndAllEdits`).
 - `gExportTarget` (defined in `WED_Globals.cpp`) is **one process-wide value**, but it is stored
   per document as the int pref `doc/export_target`, loaded by `WED_DocumentWindow` and written in
   that doc's `msg_DocWillSave`. With two docs open, whichever loaded last sets it, and saving

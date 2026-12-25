@@ -129,3 +129,8 @@
 2026-12-25 | update | Qt panels: `RestoreFirstLayout`, `DrawNothing`, `XQt_WheelDelta`; the lost click after a drag has a test → gui-framework.md
 2026-12-25 | update | Start window made of Qt widgets, menus before it; the X-Plane folder can't be changed with documents open → wed-core-services.md, wed-ui-panes.md, index.md, punch list
 2026-12-25 | update | Start window: commands first end the edit of a name, `sOpening` → wed-ui-panes.md, punch list
+2026-12-25 | update | Windows made of Qt widgets, modeless Qt dialogs, `EndAllEdits`; the old Preferences window is gone → gui-framework.md
+2026-12-25 | update | Start window: list, renaming, refused names → wed-ui-panes.md
+2026-12-25 | update | Preferences apply at once, who is drawn again, what `CanQuit` does first → wed-core-services.md
+2026-12-25 | update | The picture of the start window, `open_package` during a rename → wed-mcp.md; start-up order → utils-platform-and-files.md; new places → index.md
+2026-12-25 | update | From source: a document without a window after a failed opening, `new_package` renames with fewer checks → punch list

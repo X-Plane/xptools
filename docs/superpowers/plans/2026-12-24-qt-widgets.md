@@ -277,7 +277,7 @@ Existing calls must give the same results as before.
 
 ## Parts 5-11: scope and acceptance (detailed plan after the review)
 
-- **5. Simple dialogs.** About, Settings, start window. *Accept:* the same prefs values are written, and packages open, are created and change folder as before.
+- **5. Simple dialogs (done).** About, Settings, start window. Detailed plan: [2026-12-25-qt-part5-dialogs.md](2026-12-25-qt-part5-dialogs.md). *Accept:* the same prefs values are written, and packages open, are created and change folder as before.
 - **6. Table dialogs.** Validation, `apt.dat` import, Gateway import and export, metadata update. Adds multi-selection and header clicks to the view. *Accept:* the same selection and zoom from a validation row, the same imported document, and no upload in tests.
 - **7. The library preview (done).** It has a panel of its own under the library: a drawing class without a window system, and a small Qt widget round it (`XWinQtCanvas` is the base for OpenGL widgets). There is no host for old OpenGL panes. *Accept:* the library preview works in its own panel, and textures are shared.
 - **8. Hierarchy.** Adds checkboxes, name edits, and drag and drop between rows to the model and view. It starts as a flat table with indents. *Accept:* each drag and edit gives the same document and one undo step, and `PropertyPane0/Closed` keeps its meaning. Measure speed with a real large airport.
