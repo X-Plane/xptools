@@ -42,8 +42,9 @@ def launch(wed, *options, scratch=None):
     os.makedirs(os.path.join(xp, "Resources", "default scenery"), exist_ok=True)
     # The runway file for validating for the Gateway has a fixed address, so WED must find it in its cache. See FakeGateway.h.
     cache = os.path.join(scratch, "cache")
-    os.makedirs(os.path.join(cache, "scenery_packs"), exist_ok=True)
-    runways = os.path.join(cache, "scenery_packs", "runway_coordinates.txt")
+    packs = os.path.join(cache, "wed_file_cache", "scenery_packs")
+    os.makedirs(packs, exist_ok=True)
+    runways = os.path.join(packs, "runway_coordinates.txt")
     with open(runways, "w") as f:
         f.write("2610 - effective 2026 October 01 - Runway Pavement End Coordinates\n")
     with open(runways + ".cache_object_info", "w") as f:

@@ -86,10 +86,8 @@ void WED_FileCache::init(const string& folder)
 	StElapsedTime	etime("Cache init time");
 #endif
 	//Get the cache folder path
-	CACHE_folder = folder;
-	if(CACHE_folder.empty())
 	{
-		CACHE_folder = GetCacheFolder();
+		CACHE_folder = folder.empty() ? GetCacheFolder() : folder;
 		if(CACHE_folder.empty())
 			AssertPrintf("Could not get OS cache folder");
 

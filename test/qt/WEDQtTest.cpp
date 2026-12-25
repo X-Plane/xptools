@@ -906,6 +906,34 @@ private Q_SLOTS:
 		}
 #endif
 	}
+
+	void emptyCacheOptionIsRefused_data()
+	{
+		QTest::addColumn<QStringList>("options");
+		QTest::addColumn<int>("exit_code");
+		QTest::newRow("no value") << QStringList { "--cache" } << 1;
+		QTest::newRow("empty") << QStringList { "--cache=" } << 1;
+		QTest::newRow("empty, mcp") << QStringList { "--cache=", "--mcp", "--mcp_port=18087" } << 2;		// no alert: nobody would answer it
+	}
+	void emptyCacheOptionIsRefused()			// it would be the user's own cache
+	{
+		QFETCH(QStringList, options);
+		QFETCH(int, exit_code);
+		QTemporaryDir scratch;
+		QDir dir(scratch.path());
+		QVERIFY(dir.mkpath("xp/Custom Scenery") && dir.mkpath("xp/Resources/default scenery") && dir.mkpath("cache"));
+		QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+		env.insert("XDG_CACHE_HOME", dir.filePath("cache"));
+		QProcess wed;
+		wed.setProcessEnvironment(env);
+		wed.start(QString::fromStdString(GetApplicationPath()), QStringList { "--crash", "not", "--prefs=" + dir.filePath("wed.prefs"),
+			"--xsystem=" + dir.filePath("xp"), "--gateway_api_url=http://127.0.0.1:1/" } + options);
+		QVERIFY2(wed.waitForFinished(30000), "WED hangs");
+		const QByteArray said = wed.readAllStandardError();
+		QCOMPARE(wed.exitCode(), exit_code);
+		QVERIFY2(said.contains("--cache=<folder>"), said);
+		QVERIFY(!dir.exists("wed.prefs") && !dir.exists("cache/wed_file_cache"));
+	}
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1918,6 +1946,7 @@ private Q_SLOTS:
 			QCOMPARE(int(res.out_status), int(cache_status_available));
 			QVERIFY(QString::fromStdString(res.out_path).startsWith(sScratch));
 		}
+		QVERIFY(QFile::exists(sScratch + "/downloads/mine.txt"));		// the cache deletes what it doesn't know, but not there
 #endif
 	}
 
@@ -6518,6 +6547,9 @@ static int	RunWED(int argc, char ** argv)
 	for (const char * proxy : { "http_proxy", "https_proxy", "all_proxy" }) qputenv(proxy, "http://127.0.0.1:1");	// so what wants to leave this computer fails
 	qputenv("no_proxy", "127.0.0.1");
 	dir.mkpath("downloads");
+	QFile mine(dir.filePath("downloads/mine.txt"));
+	if (mine.open(QIODevice::WriteOnly)) mine.write("mine");
+	mine.close();
 	qputenv("LC_ALL", "de_DE.UTF-8");
 	gPlatformModalHooks = &kHooks;
 	atexit([]
@@ -6559,7 +6591,7 @@ static int	RunWED(int argc, char ** argv)
 	return ok && !sFailed ? 0 : 1;
 }
 
-// For crashIsReported: WED --crash <how> ..., which crashes while it runs
+// For crashIsReported and emptyCacheOptionIsRefused: WED --crash <how> ..., which crashes while it runs, or ends with 3
 static int	CrashWED(int argc, char ** argv)
 {
 	static string how;
@@ -6579,7 +6611,10 @@ static int	CrashWED(int argc, char ** argv)
 		t->start(300);
 	});
 	argv[2] = argv[0];
-	return WED_Main(argc - 2, argv + 2);
+	gPlatformModalHooks = &kHooks;
+	const int result = WED_Main(argc - 2, argv + 2);
+	for (const QString& alert : sAlerts) fprintf(stderr, "alert: %s\n", qPrintable(alert));
+	return result;
 }
 
 // The command line for one of the classes: without the functions of the other. False if only the other was asked for.

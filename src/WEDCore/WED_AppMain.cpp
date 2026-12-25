@@ -217,11 +217,23 @@ int main(int argc, char * argv[])
 	// For automated runs: keep the user's prefs and X-Plane folder out of it.
 	//   --prefs=<file>    read and write this prefs file instead of the user's
 	//   --xsystem=<path>  use this X-Plane folder for this run only - it's never saved
-	//   --cache=<folder>  keep downloads here instead of in the user's cache. Everything else in this folder is deleted!
+	//   --cache=<folder>  keep downloads in here (in wed_file_cache) instead of in the user's cache
 	//   --mcp, --mcp_port=<n>   start the MCP server (see WED_MCPServer.h)
 	// With any of them but --cache WED uploads only to this computer (WED_UploadRefusal).
 	string prefs_override = app.args.get_value("--prefs");
 	string xsys_override = app.args.get_value("--xsystem");
+	const bool mcp = app.args.has_option("--mcp") || app.args.has_option("--mcp_port");
+	if (app.args.has_option("--cache") && app.args.get_value("--cache").empty())		// it would be the user's
+	{
+		const char * msg = "The option --cache needs a folder: --cache=<folder>";
+		if (!mcp)
+		{
+			DoUserAlert(msg);
+			return 1;
+		}
+		fprintf(stderr, "%s\n", msg);		// nobody would answer an alert
+		return 2;
+	}
 	if (!prefs_override.empty())
 		GUI_Prefs_SetFileOverride(prefs_override.c_str());
 
@@ -259,7 +271,7 @@ int main(int argc, char * argv[])
 	#undef _R
 
 	// Before ShowMessage(""), which may auto-open --package: under MCP that must already be headless.
-	if (app.args.has_option("--mcp") || app.args.has_option("--mcp_port"))
+	if (mcp)
 	{
 		int port = WED_MCP_DEFAULT_PORT;
 		if (app.args.has_option("--mcp_port"))

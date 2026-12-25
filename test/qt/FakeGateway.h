@@ -45,8 +45,8 @@ struct FakeGateway {
 	vector<string>	Requests(void)			{ std::lock_guard<std::mutex> lock(mMutex); return mRequests; }		// "GET /airports" and so on
 	vector<string>	Uploads(void)			{ std::lock_guard<std::mutex> lock(mMutex); return mUploads; }		// their bodies
 
-	// The two files whose addresses don't follow --gateway_api_url. For the folder of --cache, before WED starts.
-	void	SeedCache(const QDir& cache)
+	// The two files whose addresses don't follow --gateway_api_url. For the folder that --cache names, before WED starts.
+	void	SeedCache(const QDir& folder)
 	{
 		cache.mkpath("scenery_packs");
 		const std::pair<const char *, const char *> files[] = {
@@ -64,6 +64,7 @@ struct FakeGateway {
 	}
 
 private:
+		const QDir cache(folder.filePath("wed_file_cache"));
 
 	static void	Write(const QString& path, const QByteArray& text)
 	{

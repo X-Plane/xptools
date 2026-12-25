@@ -219,8 +219,8 @@ compiled into every build, Release included.
 - A scratch X-Plane folder only needs `Custom Scenery/` and `Resources/default scenery/`. With no packages at all,
   the document constructor's "importable apt.dat?" scan used to index past the package list. That off-by-one in
   `WED_Document::WED_Document` is now fixed.
-- `--cache=<folder>` → downloads are kept in this folder itself, not in the user's cache. **WED deletes every file in it that isn't from
-  its cache**, so give it one of its own.
+- `--cache=<folder>` → downloads are kept in `<folder>/wed_file_cache`, not in the user's cache. Without a folder WED says so and ends, with exit code 2 under
+  `--mcp`.
 - **With `--mcp`, `--mcp_port`, `--prefs` or `--xsystem` WED uploads only to this computer** (`WED_UploadRefusal` in `WED_GatewayExport`), so to a
   Gateway of your own with `--gateway_api_url=http://127.0.0.1:<port>/`. It still reads from the real one if that option is missing.
 
