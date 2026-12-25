@@ -167,6 +167,14 @@ void	XWinQtImpl::SetContent(QWidget * widget)
 	content->setFocus();
 }
 
+void	XWinQtImpl::SetWidget(QWidget * widget)
+{
+	has_widget = true;
+	content = widget;
+	content->installEventFilter(this);	// for its size
+	setCentralWidget(content);			// deletes the previous one
+}
+
 // Just after a dialog has closed, or while the user is in another program, no window of ours is active. A dialog without a parent
 // can then end up behind the window that it blocks.
 QWidget *	XWinQtImpl::DialogParent(void)
@@ -243,7 +251,7 @@ void	XWinQtImpl::Begin(void)
 	XWinQtKeep keep(this);
 	if (ready || showing || !owner) return;
 	ready = true;
-	content->setAttribute(Qt::WA_InputMethodEnabled, owner->HasTextInput());		// not before: owner was under construction
+	if (!has_widget) content->setAttribute(Qt::WA_InputMethodEnabled, owner->HasTextInput());		// not before: owner was under construction
 	content->update();
 	SendSize();
 	SendActive();
@@ -601,22 +609,25 @@ QPoint	XQt_WheelDelta(const QWheelEvent * e)
 bool	XWinQtImpl::eventFilter(QObject * object, QEvent * e)
 {
 	XWinQtKeep keep(this);
-	if (object == content && ContentEvent(e)) return true;
+	if (object == content)
+	{
+		if (e->type() == QEvent::Resize) ContentResized();
+		else if (!has_widget && ContentEvent(e)) return true;
+	}
 	return QMainWindow::eventFilter(object, e);
+}
+
+void	XWinQtImpl::ContentResized(void)
+{
+	size[0] = content->width();
+	size[1] = content->height();
+	// Not now: we are inside Qt's layout code, which breaks if Resized runs a nested event loop. If the window itself was
+	// resized, event() sends it in a moment. This is for the other cases, such as a menu bar that appears.
+	QMetaObject::invokeMethod(this, [this] { if (ready) SendSize(); }, Qt::QueuedConnection);
 }
 
 bool	XWinQtImpl::ContentEvent(QEvent * e)
 {
-	if (e->type() == QEvent::Resize)
-	{
-		size[0] = content->width();
-		size[1] = content->height();
-		// Not now: we are inside Qt's layout code, which breaks if Resized runs a nested event loop. If the window itself was
-		// resized, event() sends it in a moment. This is for the other cases, such as a menu bar that appears.
-		QMetaObject::invokeMethod(this, [this] { if (ready) SendSize(); }, Qt::QueuedConnection);
-		return false;
-	}
-
 	if (!owner || !ready) return false;
 
 	switch(e->type()) {
@@ -1005,7 +1016,7 @@ void	XWin::Resize(int inWidth, int inHeight)
 	if (reshow && im->owner) im->ShowWindow();
 	im->size[0] = inWidth;				// a hidden window hears it from Qt only when it is shown
 	im->size[1] = inHeight;
-	if (!im->panels.empty()) im->PanelsChanged();		// they take some of it
+	if (!im->panels.empty() || im->has_widget) im->PanelsChanged();		// they take some of it, and a widget may need more
 	im->SendSize();						// callers place their panes right after this
 }
 
@@ -1067,6 +1078,9 @@ void	XWin::UpdateNow(void)
 	}
 	im->Begin();
 	if (!im->owner) return;
+	if (im->has_widget)
+		QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);		// places a text that was just set
+	if (!im->owner) return;
 	// Draws nothing if the window isn't on the screen at the moment; the frame then comes later. Waiting for it
 	// could stop the program for up to a second in every call.
 	im->content->repaint();
@@ -1097,6 +1111,8 @@ bool	XWin::GetActive(void) const		{ return mImpl->isActiveWindow(); }
 
 bool	XWin::IsKeyDown(int vk)			{ return XQtKeyTracker::Get().IsDown(vk); }
 int		XWin::LiveModifiers(void)		{ return XQt_LiveModifiers(); }
+
+void	XWin::SetWidget(QWidget * widget)	{ mImpl->SetWidget(widget); }
 
 void	XWin::SetCursorShape(int cursor)
 {

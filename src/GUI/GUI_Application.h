@@ -47,6 +47,10 @@ public:
 	GUI_Menu		CreateMenu(const char * inTitle, const GUI_MenuItem_t	items[], GUI_Menu parent, int parent_item);
 	void			RebuildMenu(GUI_Menu menu, const GUI_MenuItem_t	items[]);
 
+	// For the MenuQuery and MenuPicked of a window
+	bool			MenuQuery(GUI_Commander * window, int cmd, string& ioName, int& ioCheck);
+	void			MenuPicked(GUI_Commander * window, int cmd);
+
 	virtual	void	AboutBox(void)=0;
 	virtual	void	Preferences(void)=0;
 	virtual	bool	CanQuit(void)=0;

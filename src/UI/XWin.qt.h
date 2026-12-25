@@ -47,6 +47,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	// Installs the widget that fills the window; this object then handles its input. Do it before the window is shown if the
 	// widget draws with OpenGL.
 	void			SetContent(QWidget * widget);
+	void			SetWidget(QWidget * widget);			// the same for one that handles its input itself, see XWin.h
 	void			ShowWindow(void);
 	void			SetSize(int width, int height);			// the client size, see XWin.h
 	int				BarHeight(int width) const;				// of the menu bar, if the window is this wide
@@ -85,6 +86,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	XWin *			owner;
 	int				kept = 0;				// number of XWinQtKeep
 	QWidget *		content = nullptr;
+	bool			has_widget = false;		// content is from SetWidget
 	bool			ready = false;			// false until the event loop runs, as the XWin may still be under construction
 	bool			showing = false;		// inside ShowWindow
 	bool			exposed = false;		// has been on the screen
@@ -129,7 +131,8 @@ protected:
 
 private:
 
-	bool			ContentEvent(QEvent * e);		// true if handled
+	void			ContentResized(void);
+	bool			ContentEvent(QEvent * e);		// input. True if handled
 	void			KeyEvent(QKeyEvent * e);
 	void			FileDrag(QEvent * e);
 	void			DataDrag(QEvent * e);

@@ -54,8 +54,6 @@ public:
 	// Handled for you
 
 	virtual	void			Update(XContext ctx);
-	virtual	int				HandleMenuCmd(xmenu inMenu, int inCommand) { return 0; }
-	virtual void			Activate(int active) { }
 
 };
 

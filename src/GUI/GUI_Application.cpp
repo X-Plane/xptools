@@ -102,6 +102,28 @@ void	GUI_Application::RebuildMenu(GUI_Menu menu, const GUI_MenuItem_t items[])
 		GUI_Window::UpdateMenuBars();
 }
 
+// On the Mac all windows share the items for these, so they can come from a window that is hidden or that isn't active.
+static bool	IsAppCommand(int cmd)
+{
+	return cmd == gui_About || cmd == gui_Prefs || cmd == gui_Quit;
+}
+
+bool	GUI_Application::MenuQuery(GUI_Commander * window, int cmd, string& ioName, int& ioCheck)
+{
+	if (cmd == gui_Quit && XWin::IsBusy()) return false;		// what is on the stack may need the documents
+	if (IsAppCommand(cmd)) return DispatchCanHandleCommand(cmd, ioName, ioCheck);
+#if APL
+	if (XWin::IsDialogActive()) return false;				// the menu bar still works then. Cut would hit the document, not the text.
+#endif
+	return window->DispatchCanHandleCommand(cmd, ioName, ioCheck);
+}
+
+void	GUI_Application::MenuPicked(GUI_Commander * window, int cmd)
+{
+	if (IsAppCommand(cmd))	DispatchHandleCommand(cmd);
+	else					window->DispatchHandleCommand(cmd);
+}
+
 int			GUI_Application::HandleCommand(int command)
 {
 	switch(command) {

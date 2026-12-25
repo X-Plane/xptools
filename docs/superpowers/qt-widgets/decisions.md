@@ -440,7 +440,7 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Choice:** only on the Mac.
 - **Reason:** elsewhere the menu bar is in the document's window, so a click there means the document. And Qt gives a shortcut only to the active window, so none gets through from the dialog
   (`noCommandsUnderDialog`).
-- **Reverse:** `#if APL` in `GUI_Window::MenuQuery`.
+- **Reverse:** `#if APL` in `GUI_Application::MenuQuery`.
 
 ## 43. Closing Preferences doesn't draw the maps anew (2026-12-25, part 5, Task 2)
 
@@ -458,3 +458,21 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Choice:** Qt's default.
 - **Reason:** the field for the tile URL grows with it, so a long address can be read.
 - **Reverse:** `setSizeConstraint(QLayout::SetFixedSize)` on the layout in `WED_SettingsDialog.qt.cpp`, as in About.
+
+## 45. `UpdateNow` lets Qt do all layouts that are due (2026-12-25, part 5, Task 3)
+
+- **Question:** in a window made of Qt widgets (`XWin::SetWidget`), a text that was just set must be drawn whole by `UpdateNow`. The plan calls `activate()` on the layout of the widget for
+  that. But if the label is further down, on a page of a `QStackedWidget` say, only the innermost layout knows that it is out of date, and the outer one does nothing: the text was cut
+  off (116 of 251 pixels).
+- **Options:** go through all layouts in the window; deliver Qt's own `LayoutRequest` events, which are waiting then.
+- **Choice:** the second one.
+- **Reason:** one line, and Qt keeps the order from the inside to the outside.
+- **Reverse:** the line with `LayoutRequest` in `XWin::UpdateNow`.
+
+## 46. `Resize` of such a window reports what the widget really got (2026-12-25, part 5, Task 3)
+
+- **Question:** Qt widgets have a smallest size. After `Resize` to less than that, `GetClientSize` and `Resized` told the size that was asked for, and Qt never corrected it. What should they say?
+- **Options:** leave it; the real size, as with panels.
+- **Choice:** the real size. The other windows stay as they are.
+- **Reason:** the size may be stored.
+- **Reverse:** `has_widget` in `XWin::Resize`.

@@ -99,23 +99,23 @@ public:
 			int				TrackPopupCommands(xmenu in_menu, int mouse_x, int mouse_y, int button, int current);
 
 	// Callbacks
-	virtual	void			Timer(void)=0;
+	virtual	void			Timer(void) { }
 	virtual	bool			Closed(void)=0;		// return false to stop
-	virtual	void			Resized(int inWidth, int inHeight)=0;
+	virtual	void			Resized(int inWidth, int inHeight) { }
 
-	virtual	void			Update(XContext ctx)=0;
-	virtual	void			Activate(int inActive)=0;
-	virtual	void			ClickDown(int inX, int inY, int inButton)=0;
-	virtual	void			ClickUp(int inX, int inY, int inButton)=0;
-	virtual	void			ClickDrag(int inX, int inY, int inButton)=0;	// 0 = left
-	virtual	void			ClickMove(int inX, int inY)=0;	// 0 = left
-	virtual	void			MouseWheel(int inX, int inY, int inDelta, int inAxis)=0;	// 0 = up-down
-	virtual	void			DragEnter(int inX, int inY)=0;
-	virtual	void			DragOver(int inX, int inY)=0;
-	virtual	void			DragLeave(void)=0;
-	virtual	void			ReceiveFiles(const vector<string>& inFiles, int inX, int inY)=0;
-	virtual	int				KeyPressed(uint32_t inKey, long msg, long p1, long p2)=0;
-	virtual	int				HandleMenuCmd(xmenu inMenu, int inCommand)=0;
+	virtual	void			Update(XContext ctx) { }
+	virtual	void			Activate(int inActive) { }
+	virtual	void			ClickDown(int inX, int inY, int inButton) { }
+	virtual	void			ClickUp(int inX, int inY, int inButton) { }
+	virtual	void			ClickDrag(int inX, int inY, int inButton) { }	// 0 = left
+	virtual	void			ClickMove(int inX, int inY) { }	// 0 = left
+	virtual	void			MouseWheel(int inX, int inY, int inDelta, int inAxis) { }	// 0 = up-down
+	virtual	void			DragEnter(int inX, int inY) { }
+	virtual	void			DragOver(int inX, int inY) { }
+	virtual	void			DragLeave(void) { }
+	virtual	void			ReceiveFiles(const vector<string>& inFiles, int inX, int inY) { }
+	virtual	int				KeyPressed(uint32_t inKey, long msg, long p1, long p2) { return 0; }
+	virtual	int				HandleMenuCmd(xmenu inMenu, int inCommand) { return 0; }
 
 			xmenu			GetMenuBar(void);
 			void			DrawMenuBar(void);
@@ -144,6 +144,10 @@ public:
 			// Changes a place for MoveTo and Resize so that the window is entirely on one screen, unless it covers more than one.
 			void			LimitToScreen(int& x, int& y, int& width, int& height) const;
 			void			SetCursorShape(int cursor);		// gui_Cursor_*
+			// For windows made of Qt widgets: replaces the content by widget, which gets all input itself, so none of the callbacks for mouse,
+			// keys, drags and drawing are called. Resized, Activate, Closed, Timer and the menus are as ever. The window owns widget.
+			// Only for the constructor: Qt gives the focus to the first field when the window becomes active, not when it already is.
+			void			SetWidget(QWidget * widget);
 			void			PaintText(XContext ctx, int w, int h, const char * utf8);	// from Update; fills the area first
 
 			// Replaces the menus of this window. The models are copied. The content keeps its size; the window grows if needed.

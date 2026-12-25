@@ -19,15 +19,19 @@
 #include <QDrag>
 #include <QHelpEvent>
 #include <QLineEdit>
+#include <QLabel>
 #include <QMenu>
 #include <QMimeData>
 #include <QOpenGLWidget>
 #include <QPointer>
 #include <QProcess>
+#include <QPushButton>
 #include <QScreen>
+#include <QStackedWidget>
 #include <QToolBar>
 #include <QToolButton>
 #include <QToolTip>
+#include <QVBoxLayout>
 #include <QWindow>
 #include <stdlib.h>
 
@@ -181,6 +185,52 @@ public:
 	}
 };
 
+// Made of Qt widgets. It overrides only what such a window needs, and two callbacks that must not come.
+class WidgetWin : public XWin {
+public:
+	WidgetWin(int style = kStyle, QSize min = QSize(0, 0)) : XWin(1, "WidgetWin", style, 50, 50, 400, 300)
+	{
+		widget = new QWidget;
+		widget->setMinimumSize(min);
+		QVBoxLayout * layout = new QVBoxLayout(widget);
+		layout->addWidget(field = new QLineEdit);
+		layout->addWidget(button = new QPushButton("Push"));
+		QObject::connect(button, &QPushButton::clicked, button, [this] { ++clicks; });
+		QStackedWidget * pages = new QStackedWidget;		// the label is two layouts down
+		layout->addWidget(pages);
+		QWidget * page = new QWidget;
+		pages->addWidget(page);
+		QHBoxLayout * row = new QHBoxLayout(page);
+		row->addWidget(label = new QLabel("a"));
+		row->addStretch();
+		SetWidget(widget);
+	}
+
+	QStringList				log;
+	bool					close_result = false;
+	int						clicks = 0;
+	QPointer<QWidget>		widget;
+	QLineEdit *				field;
+	QPushButton *			button;
+	QLabel *				label;
+
+	bool	Closed(void) override					{ log << "closed"; return close_result; }
+	void	Resized(int w, int h) override			{ log << QString("resized %1 %2").arg(w).arg(h); }
+	void	Activate(int active) override			{ log << QString("activate %1").arg(active); }
+	void	ClickDown(int, int, int) override		{ log << "down"; }
+	int		KeyPressed(uint32_t, long, long, long) override		{ log << "key"; return 1; }
+
+	QWindow *	Window(void)	{ return mImpl->windowHandle(); }
+	void	CloseBox(void)		{ QWindowSystemInterface::handleCloseEvent<QWindowSystemInterface::SynchronousDelivery>(Window()); }
+	QSize	Client(void)		{ int w = 0, h = 0; GetClientSize(&w, &h); return QSize(w, h); }
+	// What GetClientSize says is true, and the last that Resized told
+	bool	Agrees(void)
+	{
+		return Client() == widget->size() && !log.filter("resized").isEmpty() &&
+			   log.filter("resized").last() == QString("resized %1 %2").arg(Client().width()).arg(Client().height());
+	}
+};
+
 int		XWinExitTest(const string& when)
 {
 	static std::unique_ptr<TestWin> w;		// "never": deleted by the C++ runtime after main()
@@ -275,6 +325,92 @@ private Q_SLOTS:
 		QTest::qWait(100);
 		QCOMPARE(w.sys.filter("resized").size(), 1);			// the system agrees
 		QCOMPARE(w.mImpl->content->size(), QSize(450, 320));
+	}
+
+	void widgetWindow_data()
+	{
+		QTest::addColumn<bool>("later");
+		QTest::newRow("visible at once") << false;
+		QTest::newRow("shown later") << true;
+	}
+	void widgetWindow()
+	{
+		QFETCH(bool, later);
+		WidgetWin w(later ? xwin_style_resizable | xwin_style_centered : kStyle);
+		QCOMPARE(w.log, QStringList());
+		QCOMPARE(w.Client(), QSize(400, 300));
+		XMenuModel menu;
+		menu.title = "File";
+		if (later)
+		{
+			w.SetMenuBarModel({ &menu }, true);
+			w.SetVisible(true);
+		}
+		QVERIFY(QTest::qWaitForWindowActive(w.Window()));
+		QTRY_VERIFY(w.log.contains("activate 1"));
+		QVERIFY(w.log.contains("resized 400 300"));
+		QCOMPARE(w.log.filter("resized").size(), 1);
+		QVERIFY(w.Agrees());
+
+		// Qt gives the focus to the first field, and input goes only to the widgets
+		QTRY_VERIFY(w.field->hasFocus());
+		QTest::keyClicks(QApplication::focusWidget(), "ab=");
+		QCOMPARE(w.field->text(), QString("ab="));
+		QTest::mouseClick(w.Window(), Qt::LeftButton, Qt::NoModifier, w.button->mapTo(w.mImpl, w.button->rect().center()));
+		QCOMPARE(w.clicks, 1);
+		QTest::mouseClick(w.Window(), Qt::LeftButton, Qt::NoModifier, w.widget->mapTo(w.mImpl, QPoint(2, 2)));		// beside them
+		QTest::keyClick(w.Window(), Qt::Key_F5);
+		QVERIFY(!w.log.contains("key") && !w.log.contains("down"));
+
+		QTest::qWait(300);						// see resizeReportsAtOnce
+		w.Resize(500, 400);
+		QCOMPARE(w.log.last(), QString("resized 500 400"));
+		QTRY_COMPARE(w.widget->size(), QSize(500, 400));
+		QTest::qWait(100);
+		QVERIFY(w.Agrees());
+
+		w.CloseBox();
+		QCOMPARE(w.log.filter("closed").size(), 1);
+		QVERIFY(w.GetVisible());
+		w.close_result = true;
+		w.CloseBox();
+		QCOMPARE(w.log.filter("closed").size(), 2);
+		QVERIFY(!w.GetVisible());
+	}
+
+	void widgetWindowUpdateNow()				// draws a text that was just set, whole and in its place
+	{
+		WidgetWin w;
+		struct Painted : public QObject {
+			int count = 0, width = 0;
+			bool eventFilter(QObject * o, QEvent * e) override
+			{
+				if (e->type() == QEvent::Paint) { ++count; width = static_cast<QWidget *>(o)->width(); }
+				return false;
+			}
+		} painted;
+		w.label->installEventFilter(&painted);
+		for (const char * text : { "Loading the library", "Loading the library, and this takes longer" })		// the first before any event loop
+		{
+			painted.count = 0;
+			w.label->setText(text);
+			XWinQtBusy busy;					// else UpdateNow itself handles events after drawing
+			w.UpdateNow();
+			QVERIFY(painted.count > 0);
+			QVERIFY2(painted.width >= w.label->sizeHint().width(), qPrintable(QString("%1 of %2").arg(painted.width).arg(w.label->sizeHint().width())));
+		}
+	}
+
+	void widgetWindowMinimum()					// the widget needs more than the XWin asks for
+	{
+		WidgetWin w(kStyle, QSize(450, 350));
+		QVERIFY(QTest::qWaitForWindowExposed(w.Window()));
+		QTRY_VERIFY(w.Agrees());
+		QCOMPARE(w.Client(), QSize(450, 350));
+		QTest::qWait(300);
+		w.Resize(300, 200);
+		QTest::qWait(100);
+		QVERIFY2(w.Agrees(), qPrintable(w.log.join(" | ")));
 	}
 
 	void contentResizedOnItsOwn()			// a menu bar appears, say
