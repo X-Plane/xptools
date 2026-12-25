@@ -85,7 +85,7 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 	im->addDockWidget(area, dock);
 	dock->show();						// now, as a hidden one gets no room
 	im->resizeDocks({ dock }, { width }, Qt::Horizontal);
-	if (above && height) im->resizeDocks({ above, dock }, { room - height, height }, Qt::Vertical);		// for dock alone it gets less
+	if (above && height) im->resizeDocks({ above, dock }, { max(1, room - height), height }, Qt::Vertical);		// for dock alone it gets less
 	im->panels.push_back({ dock, im->AddPanelButton(dock) });
 	im->PanelsChanged();
 	im->first_layout = im->saveState(XWinQtImpl::layout_version);

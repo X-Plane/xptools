@@ -6,6 +6,8 @@
 #include <QOpenGLWidget>
 
 // Draw may call WED. If that can delete the window, the rules above XWinQtImpl hold: put an XWinQtKeep round it.
+// Qt also calls it inside resizeEvent, in the middle of its layout code, so it must not start an event loop or change the layout,
+// for example by setting the text of a label.
 class XWinQtCanvas : public QOpenGLWidget {
 public:
 					XWinQtCanvas(void);
