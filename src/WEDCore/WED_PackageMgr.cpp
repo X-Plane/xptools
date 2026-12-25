@@ -97,7 +97,7 @@ static void analyze_package(const string& abspath, WED_PackageInfo& pkginfo)
 	
 	if(FILE_exists((fp + DIR_STR "library.txt").c_str()))
 		pkginfo.hasAnyItems = true;
-	if(FILE_exists((fp + DIR_STR "earth.wed.xml").c_str()))
+	if(FILE_exists((fp + DIR_STR "earth.wed.xml").c_str()) || FILE_exists((fp + DIR_STR "earth.wed.bak.xml").c_str()))
 		pkginfo.hasXML = true;
 	if(FILE_exists((fp + DIR_STR "Earth nav data" + DIR_STR + "apt.dat").c_str()))
 		pkginfo.hasAPT = true;

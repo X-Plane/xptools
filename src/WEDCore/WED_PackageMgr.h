@@ -54,7 +54,7 @@ public:
 	bool		HasPublicItems(int n) const;          // library has at least one public item declared in it
 	
 	// functions only effective on custom packages
-	bool		HasXML(int n) const;                  // includes earth.wed.xml
+	bool		HasXML(int n) const;                  // includes earth.wed.xml, or only its backup
 	bool		HasAPT(int n) const;                  // includes apt.dat
 	bool		IsDisabled(int n) const;              // marked as disabled in the scenerypacks.ini
 	bool		HasLibrary(int n) const;          	  // includes library.txt

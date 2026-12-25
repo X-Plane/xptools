@@ -455,7 +455,7 @@ void	WED_MCP_RegisterAppTools(vector<WED_MCPTool>& tools)
 		true, false, get_state });
 
 	tools.push_back({ "list_packages",
-		"List the scenery packages in the X-Plane folder's Custom Scenery, with whether each has an earth.wed.xml or apt.dat and is open.",
+		"List the scenery packages in the X-Plane folder's Custom Scenery, with whether each has an earth.wed.xml (or its backup) or apt.dat and is open.",
 		R"({"type":"object","properties":{"filter":{"type":"string","description":"Case-insensitive substring of the package name."}},"additionalProperties":false})",
 		true, false, list_packages });
 
