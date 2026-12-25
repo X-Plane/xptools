@@ -377,8 +377,9 @@ See [wed-ui-panes.md](knowledge/wed-ui-panes.md#window-assembly-wed_documentwind
 
 ### MCP `new_package` doesn't refuse the names that the start window refuses
 `new_package` in `src/WEDMCP/WED_MCPToolsApp.cpp` calls `WED_PackageMgr::RenameCustomPackage` directly. It checks for separators and for names in the list, but not for a
-dot in front, a space or dot at the end, files that aren't in the list, or a package that is still open. An agent can so make a package that WED doesn't list. Found by reading, 2026-12-25.
-Fix: share the checks of `WED_StartWindow::RenamePackage`.
+dot in front, a space or dot at the end, files that aren't in the list, or a package that is still open. An agent can so make a package that WED doesn't list. If the
+rename fails, that is ignored, and the package opens under its first name. Found by reading, 2026-12-25.
+Fix: share the checks of `WED_StartWindow::RenamePackage`, and report a failure.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md#start-window-the-list-has-no-memory-of-its-own).
 
 ### `WED_PackageMgr::Rescan` change detection compares a field with itself

@@ -544,7 +544,7 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Choice:** Qt's. `activated` opens: double-click or Return, one click where the desktop is set to that, Cmd+O on a Mac. F2 or a slow second click renames, on a Mac also Return.
   The order stays that of the package manager, and headers don't sort. An open package can't be renamed. Refused with an alert: `/`, `\`, and names that exist, without regard to case; more
   in 47, 49 and 56.
-- **Reason:** Linux and the Mac replace an empty folder without a word when another one is renamed to it.
+- **Reason:** the maintainer wants Qt's defaults instead of own rules. Names are refused because Linux and the Mac replace an empty folder without a word when another one is renamed to it.
 - **Reverse:** `setEditTriggers`, `PackageModel` and `RenamePackage` in `WED_StartWindow.qt.cpp`.
 
 ## 55. The X-Plane folder can only change when all packages are closed (2026-12-25, part 5; decided by the maintainer)
@@ -569,5 +569,5 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
   it can copy.
 - **Options:** leave both; a `QTextBrowser`; a `QLabel` that sets its text again and accepts the key.
 - **Choice:** the last one.
-- **Reason:** a `QTextBrowser` has a frame, scroll bars and no size that fits its text, and it keeps the color of links as well.
+- **Reason:** a `QTextBrowser` has a frame, scroll bars and no size that fits its text.
 - **Reverse:** `AboutText` in `WED_AboutDialog.qt.cpp`.

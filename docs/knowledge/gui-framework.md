@@ -599,7 +599,7 @@ on the window that has the menu (both kinds of window pass them to `GUI_Applicat
   there it asks whether the arrow key is down (not yet tried on a Mac).
 - **All windows share the items of the Mac's app menu**, About, Preferences and Quit. Qt gives them to the menu bar it set up last, also
   that of a hidden window such as the 3D preview. So `GUI_Application::MenuPicked` handles these three commands itself, whatever window they
-  come from. It refuses Quit while `XWin::IsBusy()`.
+  come from, and its `MenuQuery` refuses Quit while `XWin::IsBusy()`.
 - **An action gets its role only after it is in its menu.** Qt puts an item that has a role from the start straight into the app menu,
   without noting its menu bar (`QCocoaMenu::insertNative`). While a modal window is active, Qt enables only the items of that
   window's own bar, so Quit would be disabled.
