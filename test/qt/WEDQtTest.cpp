@@ -1421,6 +1421,26 @@ struct OtherFolder {
 	}
 };
 
+// A window with a text field, alone or in another widget
+struct FieldWindow : public XWin, public GUI_Commander {
+	QLineEdit *		field = new QLineEdit("text");
+	GUI_QtFocus *	focus;
+
+	explicit FieldWindow(bool alone) : XWin(0, "Field", xwin_style_visible | xwin_style_resizable, 50, 50, 400, 300), GUI_Commander(gApplication)
+	{
+		QWidget * all = field;
+		if (!alone) (new QVBoxLayout(all = new QWidget))->addWidget(field);
+		SetWidget(all);
+		focus = new GUI_QtFocus(this, all);
+		FocusChain(1);
+	}
+	~FieldWindow()						{ delete focus; }
+	bool	Closed(void) override		{ return false; }
+	void	Activate(int active) override	{ if (active) FocusChain(1); }
+	int		AcceptTakeFocus(void) override	{ return 1; }
+	XWinQtImpl *	Impl(void) const	{ return mImpl; }
+};
+
 class RunningWEDTests : public QObject {
 	Q_OBJECT
 
@@ -2878,6 +2898,27 @@ private Q_SLOTS:
 		QTest::keyClick(s.Editor(), Qt::Key_Escape);
 		QTRY_VERIFY(!s.Editor() && !can(gui_Paste));
 		QVERIFY(s.IsFolder(a));
+	}
+
+	void editMenuInWidgetWindow_data()
+	{
+		QTest::addColumn<bool>("alone");
+		QTest::newRow("in a widget") << false;
+		QTest::newRow("alone") << true;
+	}
+	void editMenuInWidgetWindow()								// also if the widget of the window takes the focus itself
+	{
+		QFETCH(bool, alone);
+		FieldWindow w(alone);
+		QVERIFY(QTest::qWaitForWindowActive(w.Impl()->windowHandle()));
+		w.field->setFocus();
+		QTRY_VERIFY(w.field->hasFocus());
+		w.field->deselect();
+		string name;
+		int check = 0;
+		QTRY_VERIFY(gApplication->DispatchCanHandleCommand(gui_SelectAll, name, check));
+		gApplication->DispatchHandleCommand(gui_SelectAll);
+		QCOMPARE(w.field->selectedText(), QString("text"));
 	}
 
 	void changeFolder()

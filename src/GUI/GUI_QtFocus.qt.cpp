@@ -18,7 +18,7 @@ void	GUI_QtFocus::FocusMoved(QWidget * now)
 	XWinQtImpl * im = now ? XQt_WindowAround(mPanel) : nullptr;
 	if (!im) return;
 	XWinQtKeep keep(im);
-	if (now == im->content)
+	if (now == im->content && now != mPanel)		// in a window of Qt widgets, mPanel can be all of it
 	{
 		// Only our own focus: the click that brought Qt's focus there may already have opened a text field
 		if (IsFocused()) LoseFocus(1);
