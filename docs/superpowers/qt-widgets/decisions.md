@@ -611,5 +611,5 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Reason:** only the colour of the window decides the frame, and a style sheet would take over the whole box.
 - **Menus** get the visible frame too, as they draw their check marks in the same way.
 - **High contrast** on GNOME keeps Fusion's frame in the colour of the text. The plan didn't have this case; the grey would have been worse.
-- **Disabled** ones stay pale, as their text is.
+- **Disabled** ones get the colour of their text, which is pale already: 1.8 to 3.3, where Fusion has 1.2 to 1.8. The same grey as for the others would have been paler than Fusion's.
 - **Reverse:** `XQtStyle` in `XQtApp.qt.cpp` and the line with `setStyle` in `XQt_Init`.

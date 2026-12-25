@@ -122,7 +122,7 @@ private Q_SLOTS:
 		QTest::addColumn<QString>("kind");
 		QTest::addColumn<QString>("look");
 		for (const char * kind : { "check box", "radio button", "check box in a list" })
-			for (const char * look : { "dark", "light", "dark with focus" })
+			for (const char * look : { "dark", "dark, disabled", "light", "dark with focus" })
 				if (strcmp(kind, "check box in a list") || strcmp(look, "dark with focus"))		// Qt shows no focus there
 					QTest::addRow("%s, %s", kind, look) << QString(kind) << QString(look);
 	}
@@ -150,8 +150,10 @@ private Q_SLOTS:
 			pal = QPalette(QColor(32, 35, 38));
 			pal.setColor(QPalette::Base, QColor(20, 22, 24));
 			pal.setColor(QPalette::Text, QColor(252, 252, 252));
+			pal.setColor(QPalette::Disabled, QPalette::Text, QColor(110, 113, 116));		// 3.6 to the base
 		}
 		w->setPalette(pal);
+		w->setEnabled(look != "dark, disabled");
 		if (look == "dark with focus")
 		{
 			w->show();
@@ -162,7 +164,7 @@ private Q_SLOTS:
 		}
 
 		const QImage ours = w->grab().toImage();
-		if (look == "dark")
+		if (look == "dark" || look == "dark, disabled")
 		{
 			double best = 1;
 			for (int y = 0; y < ours.height(); ++y)

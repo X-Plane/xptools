@@ -76,8 +76,10 @@ public:
 				{
 					QStyleOptionButton grey(*button);
 					grey.state |= focus;
-					const QColor middle((base.red() + text.red()) / 2, (base.green() + text.green()) / 2, (base.blue() + text.blue()) / 2);
-					grey.palette.setColor(QPalette::Highlight, middle.lighter(125));		// Fusion makes it darker by as much
+					QColor frame = text;		// if it is disabled: that text is pale already
+					if (button->state & State_Enabled)
+						frame.setRgb((base.red() + text.red()) / 2, (base.green() + text.green()) / 2, (base.blue() + text.blue()) / 2);
+					grey.palette.setColor(QPalette::Highlight, frame.lighter(125));		// Fusion makes it darker by as much
 					QProxyStyle::drawPrimitive(element, &grey, painter, widget);
 					return;
 				}
