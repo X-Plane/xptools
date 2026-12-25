@@ -468,6 +468,18 @@ See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md).
 Views that refresh only on that message may show stale state after an aborted command.
 See [wed-object-model.md](knowledge/wed-object-model.md).
 
+### A pack export for the Gateway target marks the document as changed
+Observed 2026-12-25 over MCP: save a package with only an empty group in it, target "Airport Scenery Gateway", export the pack. Nothing changes, but the document
+counts as changed. Cause: the empty command "Gateway upgrade heuristics" in `WED_SceneryPackExport.cpp`, and an empty command counts as a change.
+Don't fix it by ignoring empty commands: metadata edits in there bypass undo (see above), and show only this way. Those come first.
+See [wed-object-model.md](knowledge/wed-object-model.md#dirtiness).
+
+### Exporting a runway that is in no airport crashes
+Observed 2026-12-25 on Linux (1 of 1): inject `test/mcp/fixture_runway_taxiroute.json` into a new package over MCP and export the pack. WED dies with signal 11
+in `AptExportRecursive` (`WED_AptIE.cpp`), which takes `apts.back()` of an empty list. An old WED does too. The same goes by reading for the other airport
+objects there. No way to get such a document in the user interface is known.
+See [wed-import-export.md](knowledge/wed-import-export.md).
+
 ### 3D preview window isn't in the command chain
 `WED_MapPreviewWindow` has a `nullptr` commander parent, so while it is the active window nearly all menu commands are disabled.
 Decision (2026-09-25): route commands to its document window. Priority not set; filed low.
