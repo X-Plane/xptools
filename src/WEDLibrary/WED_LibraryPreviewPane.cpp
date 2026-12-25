@@ -297,6 +297,10 @@ void	WED_LibraryPreviewPane::MouseUp(int x, int y, int button)
 
 		int pos_x = (x - b[0]) / float (w) * num_x;
 		int pos_y = (y - b[1]) / float (h) * num_y;
+		int n = pos_x + num_x * (num_y - pos_y - 1);
+
+		// The right and top border belong to the pane, but to no tile. And the last row can have empty places.
+		if (pos_x < 0 || pos_x >= num_x || pos_y < 0 || pos_y >= num_y || n >= mRess.size()) return;
 
 //		for(auto& mr : mRess)
 //			LOG_MSG("%s, %d\n", mr.first.c_str(), mr.second);
@@ -304,7 +308,7 @@ void	WED_LibraryPreviewPane::MouseUp(int x, int y, int button)
 //		LOG_FLUSH();
 
 		//SetResource(mRess[pos_x + num_x * (num_y - pos_y - 1)].first, mRess[pos_x + num_x * (num_y - pos_y - 1)].second);
-		BroadcastMessage(WED_PRIVATE_MSG_BASE, (intptr_t) mRess[pos_x + num_x * (num_y - pos_y - 1)].first.c_str());
+		BroadcastMessage(WED_PRIVATE_MSG_BASE, (intptr_t) mRess[n].first.c_str());
 		Refresh();
 	}
 }

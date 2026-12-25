@@ -31,6 +31,7 @@ Linux, KWin 6.8.4, Qt 6.12.1, Release, all on virtual displays. "wl" is Wayland,
 | Both programs with AddressSanitizer | 519 / 0 / 16 and 163 / 0 / 8, no report | not run |
 
 The two test programs were run again in both modes after the fixes of the final review, the MCP phases and parity with the panel open only on Wayland. The rest is from before them.
+After the last fix, for clicks on empty tiles in the preview, only the library and preview tests ran again: 44 passed in both modes. Its test has 8 rows that the table doesn't count.
 
 The skipped tests need a real mouse or a system that lets programs place windows; four more are tests of the crash report, which don't work with AddressSanitizer.
 For AddressSanitizer two known lines had to be changed in a copy: `RTLD_DEEPBIND`, and `&*buf.begin()` with an empty vector (punch list).
@@ -284,6 +285,6 @@ Left open after the final review, by the part that takes them:
 - **With the first such button:** `ClickPanel` should refuse a `QToolButton` with a menu.
 - **When the branch is merged:** remove `feat/qt_widgets` from `.github/workflows/build_qt.yml`.
 
-In the [punch list](../../bug-punch-list.md): **a click on an empty tile in the preview of a folder crashes** (older than the slice, found after the review; part 7 or before); Qt loops
+In the [punch list](../../bug-punch-list.md): Qt loops
 very long on a damaged toolbar count in the stored layout; an accessibility press on a strip button ends no edit; `forceRefreshIsAsync` fails now and
 then; Wayland can bring back an older window size.

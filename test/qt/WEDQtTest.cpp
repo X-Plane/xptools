@@ -2517,6 +2517,51 @@ private Q_SLOTS:
 		QCOMPARE(lib.list->selectionModel()->hasSelection(), !deselect);		// no picture of a folder is left to click
 	}
 
+	void previewClickOnTile_data()							// two columns of nine rows, and the last place is empty
+	{
+		QTest::addColumn<double>("x");						// 0 to 1, from the left and the bottom
+		QTest::addColumn<double>("y");
+		QTest::addColumn<QString>("picks");
+		QTest::newRow("empty tile") << 0.9 << 0.01 << "";
+		QTest::newRow("empty tile, right border") << 1.0 << 0.01 << "";
+		QTest::newRow("right border") << 1.0 << 0.5 << "";
+		QTest::newRow("top border") << 0.1 << 1.0 << "";
+		QTest::newRow("top right corner") << 1.0 << 1.0 << "";
+		QTest::newRow("first") << 0.1 << 0.99 << "a.obj";
+		QTest::newRow("last column") << 0.9 << 0.99 << "b.obj";
+		QTest::newRow("last") << 0.1 << 0.0 << "q.obj";
+	}
+	void previewClickOnTile()
+	{
+		QFETCH(double, x);
+		QFETCH(double, y);
+		QFETCH(QString, picks);
+		string library = "A\n800\nLIBRARY\n\n";
+		for (char c = 'a'; c <= 'q'; ++c) library += string("EXPORT test/c/") + c + ".obj " + c + ".obj\n";
+		ExtraLibrary extra({ { "library.txt", library.c_str() } });
+		Doc doc = NewDoc();
+		Library lib(doc);
+		QVERIFY(lib.IsThere());
+		lib.packs->setCurrentText("All Libraries");
+		lib.list->expandAll();
+		lib.Pick("c");
+		WED_LibraryPreviewPane * preview = FindPane<WED_LibraryPreviewPane>(doc.w);
+		int b[4];
+		preview->GetBounds(b);
+		const int width = b[2] - b[0], height = b[3] - b[1];
+		QVERIFY2(height > 3 * width && height < 7 * width, "the tiles are not in two columns");
+		const int at_x = b[0] + lround(x * width), at_y = b[1] + lround(y * height);
+		if (x < 1 && y < 1)
+			QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At(at_x, at_y));
+		else												// the borders count as inside, but another pane or the window's edge can be there
+		{
+			preview->MouseDown(at_x, at_y, 0);
+			preview->MouseUp(at_x, at_y, 0);
+		}
+		QVERIFY(lib.IsSelected(picks.isEmpty() ? "c" : qPrintable(picks)));
+		QCOMPARE(ShownBy(*preview), picks.isEmpty() ? string("test/c") : "test/c/" + picks.toStdString());
+	}
+
 	void previewIsDrawnForEachSelection()
 	{
 		Doc doc = NewDoc();
