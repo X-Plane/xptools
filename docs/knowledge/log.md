@@ -150,3 +150,4 @@
 2026-12-25 | fix | The backup stays the last good file while saving (`mKeepBackup`), and is offered if earth.wed.xml is missing or can't be read → wed-object-model.md, wed-core-services.md, punch list
 2026-12-25 | update | A WED started for a test uploads only to this computer; `--cache` → wed-mcp.md, wed-network-and-filecache.md, wed-import-export.md
 2026-12-25 | fix | `XQt_Init` sets Fusion, whatever `-style` says; the static Qt has the Windows style too → gui-framework.md
+2026-12-25 | fix | A main file that WED can't read is kept as earth.wed.damaged.xml; `mMainFile` instead of `mKeepBackup`; "Start empty" if earth.wed.xml is missing → wed-object-model.md, wed-mcp.md, punch list

@@ -600,16 +600,18 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Choice:** the second. The older backup is `earth.wed.bak.bak.xml` meanwhile, as in the code that was switched off here.
 - **Reason:** after "Open backup" the older backup is the only good file, and the first option destroys it. A temp file would be better if the computer dies, but saving into a read-only folder with a writable `earth.wed.xml`, which works today, would end.
 - **Cost:** while saving there are three files, so a nearly full disk refuses a save that worked before. Nothing is lost then.
-- **After "Open backup"** the backup stays in its place, and the damaged file is the one that goes to `.bak.bak` and is deleted. So `earth.wed.bak.xml` is the last good file at any time.
+- **After "Open backup"** the backup stays in its place, so `earth.wed.bak.xml` is the last good file at any time. The file that WED couldn't read is kept as `earth.wed.damaged.xml`, or `.damaged2` and so on, and WED never deletes it: it can be the newest work, saved by a newer WED or without permission to read. If it can't be moved, nothing is saved. Only a file that a failed save of WED has cut off is deleted.
+- **A file repaired by hand** while WED is open is seen by its size and time, and becomes the backup as usual.
 - **Closing:** "Save" that fails leaves the document open and stops a quit. "Discard" is the way out.
 - **Reverse:** `WED_Document::Save` and `TryClose`.
 
 ## 61. A missing earth.wed.xml with a backup beside it isn't a new package (2026-12-25, part 6, Task 0a)
 
 - **Question:** such a package opened empty, and the second save of that lost the backup. It is also what remains if WED dies between two renames.
-- **Choice:** "Open backup" is asked, while opening and in Revert, as for a damaged file. If the backup is damaged too, the package doesn't open. The same if `earth.wed.xml` is there but can't be read.
-- **Cost:** who removes `earth.wed.xml` to start again, or to import the exported files, has to remove the backup too. Cancel doesn't open the package.
-- **Reverse:** `no_files` in `WED_Document::Revert`.
+- **Choice:** while opening WED asks "Open backup", "Start empty" or "Cancel". If the backup is damaged too, "Start empty" or "Cancel". In Revert "Start empty" makes no sense, so there it's "Open backup" or "Cancel", and an alert with a damaged backup.
+- **Start empty** is the way of a new package: exported files are offered for import after it. The first save leaves the backup, the later ones replace it, and the question says so.
+- **If `earth.wed.xml` is there but can't be read,** the backup is offered; without a good one the package doesn't open.
+- **Reverse:** `WED_Document::Revert`.
 
 ## 62. A style of our own round Fusion, for check boxes in dark mode (2026-12-25, part 6, Task 0b)
 

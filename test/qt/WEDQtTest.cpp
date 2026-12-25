@@ -955,6 +955,7 @@ static vector<int>	sAnswers;				// to them, then sConfirmAnswer
 static int			sConfirmAnswer = 0;		// "no"
 static QStringList&	sConfirms = sQuestions;
 static vector<bool>	sConfirmInCommand;		// for each of them: whether a document had a command open
+static QString		sOption;				// the third button of the last one
 static std::function<void()>	sWhileAsked;	// called for each of them
 static int			sFolderAsked = 0;			// file pickers
 static string		sFolderAnswer;				// "" = cancelled
@@ -984,9 +985,10 @@ static const PlatformModalHooks kHooks = {
 	},
 	[](const char *, const char *, const char *) -> char *			{ return nullptr; },
 	[](const char * msg)											{ sAlerts << msg; },
-	[](const char * msg, const char *, const char *, const char *) -> int
+	[](const char * msg, const char *, const char *, const char * option) -> int
 	{
 		sQuestions << msg;
+		sOption = option;
 		sConfirmInCommand.push_back(IsCommandOpen());
 		if (sWhileAsked) sWhileAsked();
 		if (sAnswers.empty()) return sConfirmAnswer;
@@ -1868,6 +1870,7 @@ private Q_SLOTS:
 		sAnswers.clear();
 		sConfirmAnswer = 0;
 		sConfirmInCommand.clear();
+		sOption.clear();
 		sWhileAsked = nullptr;
 		sFolderAsked = 0;
 		sFolderAnswer.clear();
@@ -3411,7 +3414,8 @@ private Q_SLOTS:
 		QCOMPARE(sAlerts.size(), 1);
 		QVERIFY(!docs[0].d->IsDirty() && !ImplOf(docs[0].w)->isWindowModified());
 		const auto now = Files(folders[0]);
-		QCOMPARE(int(now.size()), disk == "nothing" ? 1 : 2);
+		QCOMPARE(int(now.size()), disk == "nothing" ? 1 : disk == "damaged file and backup" ? 3 : 2);
+		if (disk == "damaged file and backup") QVERIFY(now.at("earth.wed.damaged.xml") == files[0].at("earth.wed.xml"));
 		if (disk == "damaged file and backup")	QVERIFY(now.at("earth.wed.bak.xml") == files[0].at("earth.wed.bak.xml"));
 		else if (disk != "nothing")				QVERIFY(now.at("earth.wed.bak.xml") == files[0].at("earth.wed.xml"));
 		sSavePrompts = 0;
@@ -3429,7 +3433,7 @@ private Q_SLOTS:
 	void backupStaysGood_data()
 	{
 		QTest::addColumn<QString>("disk");
-		for (const char * disk : { "good file", "opened the backup", "reverted to the backup", "reverted, but not to the backup", "file missing" })
+		for (const char * disk : { "good file", "opened the backup", "reverted to the backup", "reverted, but not to the backup", "file missing", "repaired by hand" })
 			QTest::newRow(disk) << disk;
 	}
 	void backupStaysGood()										// at any moment of a save, whatever has failed before, the backup is the last good file
@@ -3438,7 +3442,7 @@ private Q_SLOTS:
 		QSKIP("needs limits of a process");
 #else
 		QFETCH(QString, disk);
-		const bool good_file = disk == "good file";
+		const bool repaired = disk == "repaired by hand", good_file = disk == "good file" || repaired, missing = disk == "file missing";
 		Doc doc = NewDoc();
 		FILL(doc);
 		doc.d->Save();
@@ -3446,11 +3450,12 @@ private Q_SLOTS:
 		const string first = doc.Content();
 		doc.Select("Tower");
 		doc.d->Save();
-		const string second = doc.Content(), file = doc.File();
+		string second = doc.Content();
+		const string file = doc.File();
 		const QString main = "earth.wed.xml", bak = "earth.wed.bak.xml", folder = QFileInfo(QString::fromStdString(file)).path();
-		if (disk == "file missing")	QVERIFY(QFile::remove(QString::fromStdString(file)));
-		else if (!good_file)		CutFile(file);
-		if (disk == "opened the backup" || disk == "file missing")
+		if (missing)						QVERIFY(QFile::remove(QString::fromStdString(file)));
+		else if (disk != "good file")		CutFile(file);
+		if (disk == "opened the backup" || missing || repaired)
 		{
 			CloseAll();
 			doc.d = nullptr;
@@ -3458,6 +3463,12 @@ private Q_SLOTS:
 			sAnswers = { 1 };
 			Open(doc);
 			QCOMPARE(sQuestions.size(), 1);
+			QCOMPARE(sQuestions[0].contains("earth.wed.damaged.xml"), !missing);
+			if (repaired)										// as in the manual, but with WED still open
+			{
+				QVERIFY(QFile::remove(QString::fromStdString(file)) && QFile::rename(Backup(file), QString::fromStdString(file)));
+				second = first;
+			}
 		}
 		else if (!good_file)
 		{
@@ -3471,7 +3482,11 @@ private Q_SLOTS:
 		doc.Select("Taxi");
 		const string content = doc.Content();
 		const auto before = Files(folder);
-		const QByteArray last_good = before.at(good_file ? main : bak);
+		const QByteArray last_good = before.at(good_file ? main : bak), bad = good_file || missing ? QByteArray() : before.at(main);
+		auto bad_is_kept = [&](const map<QString, QByteArray>& files)
+		{
+			return bad.isEmpty() ? !files.count("earth.wed.damaged.xml") : files.count("earth.wed.damaged.xml") && files.at("earth.wed.damaged.xml") == bad;
+		};
 
 		map<QString, QByteArray> during;
 		{
@@ -3479,7 +3494,7 @@ private Q_SLOTS:
 			sWhileSaving = [&] { during = Files(folder); };
 			QVERIFY(!doc.d->Save());
 		}
-		QVERIFY(during.count(main) && during.count(bak) && during.at(bak) == last_good);
+		QVERIFY(during.count(main) && during.count(bak) && during.at(bak) == last_good && bad_is_kept(during));
 		QVERIFY(Files(folder) == before);
 		QCOMPARE(sAlerts.size(), 1);
 		QVERIFY(!sAlerts[0].contains(bak));
@@ -3499,7 +3514,10 @@ private Q_SLOTS:
 			QCOMPARE(sQuestions.size(), 1);
 			QVERIFY(dead.d && dead.Content() == (good_file ? second : first));
 			QVERIFY(dead.d->Save());
-			QVERIFY(ReadAll(path) != during.at(main) && ReadAll(Backup(path).toStdString()) == last_good);
+			const auto now = Files(QFileInfo(QString::fromStdString(path)).path());
+			QVERIFY(now.at(main) != during.at(main) && now.at(bak) == last_good);
+			if (!bad.isEmpty()) QVERIFY(bad_is_kept(now));
+			QVERIFY(now.at(bad.isEmpty() ? "earth.wed.damaged.xml" : "earth.wed.damaged2.xml") == during.at(main));		// from the last WED, so this one can't know what it is
 		}
 
 		{
@@ -3509,8 +3527,9 @@ private Q_SLOTS:
 			if (QFileInfo(folder).isWritable()) QSKIP("This user can write to read-only folders");
 		}
 		QCOMPARE(sAlerts.size(), 2);
-		QVERIFY(sAlerts[1].contains(bak));
-		QVERIFY(Files(folder).at(bak) == last_good);
+		QVERIFY(missing || sAlerts[1].contains(good_file ? bak : "earth.wed.damaged.xml"));		// where the file of before is now
+		if (good_file) QVERIFY(sAlerts[1].contains("good"));
+		QVERIFY(Files(folder).at(bak) == last_good && bad_is_kept(Files(folder)));
 		QVERIFY(doc.d->IsDirty() && doc.Content() == content);
 
 		during.clear();
@@ -3524,12 +3543,12 @@ private Q_SLOTS:
 
 		QVERIFY(doc.d->Save());
 		const auto now = Files(folder);
-		QCOMPARE(int(now.size()), 2);
-		QVERIFY(now.at(bak) == last_good && !doc.d->IsDirty());
+		QCOMPARE(int(now.size()), bad.isEmpty() ? 2 : 3);
+		QVERIFY(now.at(bak) == last_good && bad_is_kept(now) && !doc.d->IsDirty());
 		const QByteArray saved = now.at(main);
 		doc.Select("Hangar");
 		QVERIFY(doc.d->Save());									// from here on it goes as usual
-		QVERIFY(int(Files(folder).size()) == 2 && Files(folder).at(bak) == saved);
+		QVERIFY(Files(folder).size() == now.size() && Files(folder).at(bak) == saved && bad_is_kept(Files(folder)));
 #endif
 	}
 
@@ -3537,14 +3556,17 @@ private Q_SLOTS:
 	{
 		QTest::addColumn<QString>("backup");
 		QTest::addColumn<bool>("revert");						// or open the package
-		QTest::addColumn<int>("answer");						// to "Open backup"
+		QTest::addColumn<int>("answer");						// 1: "Open backup", 2: "Start empty"
 		QTest::newRow("Open, Cancel") << "good" << false << 0;
 		QTest::newRow("Open, Open backup") << "good" << false << 1;
-		QTest::newRow("Open, damaged backup") << "cut" << false << 0;
+		QTest::newRow("Open, Start empty") << "good" << false << 2;
+		QTest::newRow("Open, damaged backup, Cancel") << "cut" << false << 0;
+		QTest::newRow("Open, damaged backup, Start empty") << "cut" << false << 2;
 		QTest::newRow("Open, no backup") << "" << false << 0;
 		QTest::newRow("Open, file can't be read") << "unreadable" << false << 0;
 		QTest::newRow("Revert, Cancel") << "good" << true << 0;
 		QTest::newRow("Revert, Open backup") << "good" << true << 1;
+		QTest::newRow("Revert, damaged backup") << "cut" << true << 0;
 	}
 	void missingFile()											// only without a backup it's a new package
 	{
@@ -3557,7 +3579,7 @@ private Q_SLOTS:
 		doc.d->Revert();										// the file has fewer decimals
 		const string content = doc.Content(), file = doc.File();
 		const QString name = QString::fromStdString(file);
-		const bool good = backup == "good", unreadable = backup == "unreadable";
+		const bool good = backup == "good", cut = backup == "cut", unreadable = backup == "unreadable";
 		if (unreadable)
 		{
 			QVERIFY(QFile::setPermissions(name, QFile::WriteOwner));
@@ -3565,8 +3587,15 @@ private Q_SLOTS:
 		}
 		else if (backup.isEmpty())	QVERIFY(QFile::remove(name));
 		else						QVERIFY(QFile::rename(name, Backup(file)));
-		if (backup == "cut") CutFile(Backup(file).toStdString());
-		const QByteArray kept = good ? ReadAll(Backup(file).toStdString()) : QByteArray();
+		if (cut) CutFile(Backup(file).toStdString());
+		gPackageMgr->Rescan();
+		for (int n = gPackageMgr->CountCustomPackages() - 1; n >= 0; --n)
+		{
+			string package;
+			gPackageMgr->GetNthPackageName(n, package);
+			if (package == doc.name) QCOMPARE(gPackageMgr->HasXML(n), !backup.isEmpty());
+		}
+		const QByteArray kept = good || cut ? ReadAll(Backup(file).toStdString()) : QByteArray();
 		if (revert)
 		{
 			doc.Select("Hangar");
@@ -3574,7 +3603,8 @@ private Q_SLOTS:
 			const string before = doc.Content();
 			sAnswers = { 1, answer };
 			doc.w->MenuPicked(gui_Revert);
-			QCOMPARE(sQuestions.size(), 2);
+			QCOMPARE(sQuestions.size(), 1 + good);
+			QCOMPARE(sOption, QString());						// it's no way out of a document with content
 			QVERIFY(doc.Content() == (answer ? content : before) && doc.d->IsDirty());
 		}
 		else
@@ -3582,21 +3612,125 @@ private Q_SLOTS:
 			CloseAll();
 			doc.d = nullptr;
 			doc.w = nullptr;
-			sAnswers = { answer };
+			sAnswers = { cut && answer ? 1 : answer };			// there it's the first button
 			Open(doc);
-			QCOMPARE(sQuestions.size(), int(good));
-			QCOMPARE(doc.d != nullptr, answer || backup.isEmpty());
-			if (answer) QVERIFY(doc.Content() == content && doc.d->IsDirty() && doc.d->IsOnDisk());
-			if (backup.isEmpty()) QVERIFY(!doc.Find("Tower") && !doc.d->IsDirty() && !doc.d->IsOnDisk());
+			QCOMPARE(sQuestions.size(), int(good || cut));
+			if (good || cut) QVERIFY(sQuestions[0].contains("earth.wed.xml is missing"));
+			QCOMPARE(sOption, QString(good ? "Start empty" : ""));
+			const bool empty = answer == 2 || backup.isEmpty();
+			QCOMPARE(doc.d != nullptr, answer || empty);
+			if (answer == 1) QVERIFY(doc.Content() == content && doc.d->IsDirty() && doc.d->IsOnDisk());
+			if (empty) QVERIFY(!doc.Find("Tower") && !doc.d->IsDirty() && !doc.d->IsOnDisk());
 		}
-		QCOMPARE(sAlerts.size(), int(backup == "cut" || unreadable));
+		QCOMPARE(sAlerts.size(), int((cut && revert) || unreadable));
 		if (unreadable) QVERIFY(QFile::setPermissions(name, QFile::ReadOwner | QFile::WriteOwner));
-		if (!good) return;
+		if (kept.isEmpty()) return;
 		QCOMPARE(QFile::exists(name), false);
 		QVERIFY(ReadAll(Backup(file).toStdString()) == kept);
 		if (!doc.d) return;
 		QVERIFY(doc.d->Save());
 		QVERIFY(ReadAll(Backup(file).toStdString()) == kept);
+		if (answer != 2) return;
+		FILL(doc);
+		QVERIFY(doc.d->Save());									// the backup is replaced now
+		QVERIFY(ReadAll(Backup(file).toStdString()) != kept);
+		doc.d->Revert();
+		QVERIFY(doc.Find("Tower") && doc.Find("Hangar") && !doc.d->IsDirty());
+	}
+
+	void startEmptyAndImport()									// the backup doesn't get in the way of exported files
+	{
+		Doc doc;
+		doc.name = NewPackage();
+		const QString folder = QString::fromStdString(gPackageMgr->ComputePath(doc.name, ""));
+		QVERIFY(QDir().mkpath(folder + "/Earth nav data"));
+		QFile f(folder + "/Earth nav data/apt.dat"), b(folder + "/earth.wed.bak.xml");
+		QVERIFY(f.open(QIODevice::WriteOnly) && b.open(QIODevice::WriteOnly));
+		f.write("I\n1200 Generated by a test\n\n1 10 0 0 XTST Test\n"
+				"100 30.00 1 0 0.25 0 0 0 09 42.0 -71.0 0 0 1 0 0 0 27 42.0 -70.98 0 0 1 0 0 0\n99\n");
+		b.write("<doc");
+		f.close();
+		b.close();
+		gPackageMgr->Rescan();
+		sAnswers = { 1, 1 };									// "Start empty", "Yes"
+		Open(doc);
+		QCOMPARE(sQuestions.size(), 2);
+		QVERIFY(doc.d && doc.Find("Test") && doc.d->IsDirty());
+	}
+
+	void unreadFileIsKept_data()
+	{
+		QTest::addColumn<QString>("file");
+		QTest::addColumn<bool>("backup");
+		for (const char * file : { "newer WED", "no permission", "cut" })
+			for (bool backup : { true, false })
+				QTest::addRow("%s%s", file, backup ? "" : ", no backup") << file << backup;
+	}
+	void unreadFileIsKept()										// it can be the newest work. Whatever is saved after it, it stays on the disk.
+	{
+		QFETCH(QString, file);
+		QFETCH(bool, backup);
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		doc.d->Revert();
+		const QString name = QString::fromStdString(doc.File()), folder = QFileInfo(name).path();
+		if (backup) QVERIFY(QFile::copy(name, Backup(doc.File())));
+		doc.Select("Hangar");
+		doc.w->MenuPicked(gui_Clear);
+		for (int round = 0; round < 2; ++round)					// the second time there is an older one already
+		{
+			QByteArray newest = ReadAll(doc.File());
+			if (file == "newer WED")	newest.replace("class=\"WED_TowerViewpoint\"", "class=\"WED_FromTheFuture\"").append(QByteArray(round, '\n'));
+			if (file == "cut")			newest.truncate(newest.size() / 2 + round);
+			QFile f(name);
+			QVERIFY(f.open(QIODevice::WriteOnly) && f.write(newest) == newest.size());
+			f.close();
+			if (file == "no permission")
+			{
+				QVERIFY(f.setPermissions(QFile::WriteOwner));
+				if (f.open(QIODevice::ReadOnly)) QSKIP("This user can read every file");
+			}
+			sAnswers = { 1, 0 };								// Revert, and no backup: the document stays as it is
+			doc.w->MenuPicked(gui_Revert);
+			QVERIFY(doc.d->IsDirty());
+			for (int n = 0; n < 3; ++n)
+			{
+				doc.Select(n % 2 ? "Tower" : "Taxi");
+				QVERIFY(doc.d->Save());
+				const QString kept = folder + (round ? "/earth.wed.damaged2.xml" : "/earth.wed.damaged.xml");
+				QVERIFY(QFile::exists(kept));
+				if (file == "no permission") QVERIFY(QFile::setPermissions(kept, QFile::ReadOwner | QFile::WriteOwner));
+				QVERIFY(ReadAll(kept.toStdString()) == newest);
+			}
+			doc.d->SetDirty();
+		}
+		QVERIFY(QFile::exists(folder + "/earth.wed.damaged.xml"));
+	}
+
+	void unreadFileInReadOnlyFolder()							// it can't be moved, and must not be written over
+	{
+#if !IBM
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		doc.Select("Hangar");
+		doc.w->MenuPicked(gui_Clear);
+		CutFile(doc.File());
+		const QString folder = QFileInfo(QString::fromStdString(doc.File())).path();
+		const auto before = Files(folder);
+		sAnswers = { 1 };
+		doc.w->MenuPicked(gui_Revert);
+		sAlerts.clear();
+		{
+			FailingDisk failing("read-only folder", { folder });
+			if (failing.root) QSKIP("This user can write to read-only folders");
+			QVERIFY(!doc.d->Save());
+		}
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY(Files(folder) == before && doc.d->IsDirty());
+		QVERIFY(doc.d->Save());
+#endif
 	}
 
 	void failedSaveWithoutBackup()								// the folder is read-only, so WED writes over the file

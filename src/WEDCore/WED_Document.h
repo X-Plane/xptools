@@ -129,6 +129,12 @@ public:
 private:
 	bool				ReadPrefInternal(const char * in_key, unsigned type, string &out_value) const;
 
+	enum main_file_t {								// what is in earth.wed.xml, or was if there is none
+		main_good,
+		main_unreadable,							// can be the newest work, so it's never deleted
+		main_cut									// a save has failed and left this
+	};
+	void				SetMainFile(main_file_t what);
 	void				WriteXML(FILE * fi);
 	string				ReadXML(const string& fname, bool keep);		// Replaces the content, as one command. Returns the error,
 															// "" if none. After an error, and if !keep, all is as before.
@@ -141,7 +147,9 @@ private:
 	string				mPackage;
 	bool				mOnDisk;
 	bool				mPrefsChanged;
-	bool				mKeepBackup;			// earth.wed.xml is damaged or gone, and the backup may be the only good file
+	main_file_t			mMainFile;
+	long long			mMainFileSize;			// Size (-1 if unknown) and time of the file that mMainFile is about, unless main_good. If it has
+	time_t				mMainFileTime;			// others now, the user has repaired it.
 
 	WED_Archive			mArchive;
 	WED_UndoMgr			mUndo;

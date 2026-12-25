@@ -248,14 +248,18 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
 - **Only XML.** SQLite persistence was removed entirely (the `wed_nuke_sqlite` merge). The
   only leftovers are the stale "via sqlite" line in the `WED_Persistent.h` comment and a
   `struct sqlite3;` forward declaration in `WED_EnumSystem.h`.
-- **Save.** `WED_Document::Save` moves `earth.wed.bak.xml` to `earth.wed.bak.bak.xml` and `earth.wed.xml` to
-  `earth.wed.bak.xml`, writes the new file and then deletes the `.bak.bak`. It returns false if that failed.
-  - **The backup is the last good file at any time**, as WED never offers `.bak.bak`, and the next save deletes it. So with
-    `mKeepBackup` the backup stays where it is, and the bad main file goes to `.bak.bak`. `Revert` sets it when the main file is
-    damaged or gone and the backup is good, `Save` when it leaves a bad main file itself. A save that works clears it.
+- **Save.** `WED_Document::Save` moves the old files aside, writes `earth.wed.xml`, and returns false if that failed. What goes where
+  depends on `mMainFile`, on what is in `earth.wed.xml` now:
+  - `main_good`: the backup goes to `earth.wed.bak.bak.xml`, the file to `earth.wed.bak.xml`. The `.bak.bak` is deleted after success.
+  - `main_unreadable` (set by `Revert`): it can be the newest work, from a newer WED or without permission to read. So it goes to
+    `earth.wed.damaged.xml`, or `.damaged2` and so on if that is taken, and WED never deletes it. The backup stays. If the file can't
+    be moved, nothing is saved.
+  - `main_cut` (a save has failed and couldn't put things right): deleted. The backup stays.
+  - **So the backup is the last good file at any time.** WED never offers `.bak.bak`, and the next save deletes it.
+  - If size or time of the file have changed since `mMainFile` was set, the user has repaired it, and it's `main_good`.
   - After a failure (can't open, write error at any point) it puts back the files that it has moved, so the folder is as before. The
     document stays changed, and `TryClose` returns false, so closing and quitting stop. If the main file can't be put back, the
-    alert says that the last good state is in the backup.
+    alert says where it is.
   - `ferror` is read after `WriteXML`: `fclose` alone only tells about the last piece.
   - `FILE_rename_file` fails on Windows if the new name is taken, unlike on POSIX. So `Save` frees each name first. [Needs Runtime] on Windows.
   - If `earth.wed.xml` can't be moved (a read-only folder with a writable file in it), WED writes over it, without a backup. If that
@@ -291,8 +295,11 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
   The question must come with no command open and the old content in place, as its event loop draws the document's window.
   `Revert` throws if there is nothing to show: `wed_cancelled_exception` after Cancel, for which callers show no alert, else an error
   with the text for one. The constructor lets both through; `WED_StartWindow` and `WED_DocumentWindow` catch them.
-  Revert with both files gone is such an error too. Only while opening do two missing files mean a new, empty document (and only then
-  the import of exported scenery is offered). A main file that exists and can't be opened is an error, not a new document.
+  **If `earth.wed.xml` is missing** and there is a backup, opening also offers "Start empty", which goes on like a new package, with the
+  offer to import. With a damaged backup that is the only choice besides Cancel. In an open document there is no "Start empty".
+  With both files gone, opening makes a new, empty document, and Revert throws. A main file that exists and can't be opened is an
+  error, not a new document.
+  The root of a new document gets ID 1 explicitly, as reading the backup before has used up some IDs.
   After load, `WED_Repair` deletes non-viable objects in a "Repair" command and purges undo.
 
 ### Format compatibility rules (non-obvious)

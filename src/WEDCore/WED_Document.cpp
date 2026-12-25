@@ -80,7 +80,9 @@ WED_Document::WED_Document(
 #endif
 	mOnDisk(false),
 	mPrefsChanged(false),
-	mKeepBackup(false),
+	mMainFile(main_good),
+	mMainFileSize(-1),
+	mMainFileTime(0),
 	mUndo(&mArchive, this),
 	mArchive(this)
 {
@@ -202,29 +204,60 @@ WED_NWLinkAdapter *	WED_Document::GetNWLink(void)
 
 #include <chrono>
 
+// Where a main file goes that WED can't read. Never over another one: any of them can be the newest work.
+static string	free_damaged_path(const string& file_path)
+{
+	string path = file_path + ".damaged.xml";
+	for (int n = 2; FILE_exists(path.c_str()); ++n)
+		path = file_path + ".damaged" + to_string(n) + ".xml";
+	return path;
+}
+
+void	WED_Document::SetMainFile(main_file_t what)
+{
+	struct stat s;
+	const bool known = FILE_get_file_meta_data(mFilePath + ".xml", s) == 0;
+	mMainFile = what;
+	mMainFileSize = known ? s.st_size : -1;
+	mMainFileTime = known ? s.st_mtime : 0;
+}
+
 bool	WED_Document::Save(void)
 {
 	BroadcastMessage(msg_DocWillSave, reinterpret_cast<uintptr_t>(static_cast<IDocPrefs *>(this)));
 
 	//earth.wed.xml,
-	//earth.wed.bak.xml,
-	//earth.wed.bak.bak.xml, only there while we save. A save that fails puts it back.
-	//The backup has the last good state at any time. So what goes to .bak.bak is the backup of before, or with mKeepBackup the bad main file.
+	//earth.wed.bak.xml, the last good state at any time
+	//earth.wed.bak.bak.xml, the backup of before, only there while we save
+	//earth.wed.damaged.xml, a main file that we couldn't read. It stays.
+	//A save that fails puts back what it has moved.
 
 	const string xml(mFilePath + ".xml"), bakXML(mFilePath + ".bak.xml"), tempBakBak(mFilePath + ".bak.bak.xml");
 
 	auto t0 = std::chrono::high_resolution_clock::now();
 
+	struct stat now;
+	if (mMainFile != main_good && FILE_get_file_meta_data(xml, now) == 0 &&
+		(now.st_size != mMainFileSize || now.st_mtime != mMainFileTime))
+		mMainFile = main_good;									// the user has put another one there
+
 	// On Windows FILE_rename_file fails if the new name is taken, so nothing here relies on replacing a file.
-	const bool had_file = FILE_exists(xml.c_str());
 	FILE_delete_file(tempBakBak.c_str(), false);				// from a WED that ended while saving
-	const string& moved_to = mKeepBackup ? tempBakBak : bakXML;
-	bool has_old_backup = !mKeepBackup && FILE_rename_file(bakXML.c_str(), tempBakBak.c_str()) == 0;
-	const bool has_moved = FILE_rename_file(xml.c_str(), moved_to.c_str()) == 0;
-	if (!has_moved && has_old_backup)							// then the old backup stays the backup
+	if (mMainFile == main_cut)
+		FILE_delete_file(xml.c_str(), false);
+	const bool had_file = FILE_exists(xml.c_str());
+	const string moved_to = mMainFile == main_unreadable ? free_damaged_path(mFilePath) : bakXML;
+	bool has_moved = false, has_old_backup = false;
+	if (had_file && mMainFile != main_cut)
 	{
-		FILE_rename_file(tempBakBak.c_str(), bakXML.c_str());
-		has_old_backup = false;
+		if (mMainFile == main_good)
+			has_old_backup = FILE_rename_file(bakXML.c_str(), tempBakBak.c_str()) == 0;
+		has_moved = FILE_rename_file(xml.c_str(), moved_to.c_str()) == 0;
+		if (!has_moved && has_old_backup)						// then the old backup stays the backup
+		{
+			FILE_rename_file(tempBakBak.c_str(), bakXML.c_str());
+			has_old_backup = false;
+		}
 	}
 
 	auto t1 = std::chrono::high_resolution_clock::now();
@@ -236,9 +269,12 @@ bool	WED_Document::Save(void)
 	//open a file for writing creating/nukeing if neccessary
 
 	string msg;
-	FILE * xml_file = fopen(xml.c_str(),"w");
+	const bool in_the_way = had_file && mMainFile == main_unreadable && !has_moved;
+	FILE * xml_file = in_the_way ? NULL : fopen(xml.c_str(),"w");
 
-	if(xml_file == NULL)
+	if(in_the_way)
+		msg = "Nothing was saved. WED can't read '" + xml + "', and can't move it out of the way either.";
+	else if(xml_file == NULL)
 		msg = "Can not open '" + xml + "' for writing.";
 	else
 	{
@@ -273,9 +309,9 @@ bool	WED_Document::Save(void)
 		if (!file_is_back)
 		{
 			SetDirty();											// no undo leads back to what is in the file now
-			mKeepBackup = true;
-			if (FILE_exists(bakXML.c_str()))
-				msg += "\nThe last good state is in '" + bakXML + "'.";
+			if (has_moved)
+				msg += (mMainFile == main_good ? "\nThe last good state is in '" : "\nThe damaged file of before is now '") + moved_to + "'.";
+			SetMainFile(main_cut);
 		}
 	}
 	else
@@ -284,9 +320,9 @@ bool	WED_Document::Save(void)
 		mArchive.SetSaved();
 		mOnDisk=true;
 		mPrefsChanged=false;
-		if (has_old_backup || mKeepBackup)
+		mMainFile=main_good;
+		if (has_old_backup)
 			FILE_delete_file(tempBakBak.c_str(), false);
-		mKeepBackup=false;
 	}
 	t1 = std::chrono::high_resolution_clock::now();
 	elapsed = t1 - t0;
@@ -346,15 +382,65 @@ void	WED_Document::Revert(void)
 	auto t0 = std::chrono::high_resolution_clock::now();
 
 	const string fname(mFilePath + ".xml"), bak(mFilePath + ".bak.xml");
-	bool from_backup = false;
-	string result = ReadXML(fname, true);
-	const bool no_files = !result.empty() && !FILE_exists(fname.c_str()) && !FILE_exists(bak.c_str());
+	const bool opening = GetRoot() == NULL;
+	bool from_backup = false, start_empty = false;
+	const string result = ReadXML(fname, true);
+	mMainFile = main_good;
 
-	if(no_files && GetRoot())				// not while opening: someone has moved the files away
-		WED_ThrowMessage(result.c_str());
+	if(!result.empty())
+	{
+		const bool missing = !FILE_exists(fname.c_str());		// not so if it's there and we may not read it
+		if(!missing)
+			SetMainFile(main_unreadable);
 
-	mKeepBackup = false;
-	if(no_files)
+		if(missing && !FILE_exists(bak.c_str()))
+		{
+			if(!opening)										// someone has moved the files away
+				WED_ThrowMessage(result.c_str());
+			start_empty = true;
+		}
+		else
+		{
+			string msg = missing ? "earth.wed.xml is missing" : "An error '" + result + "' occurred while opening the XML file.\n";
+			const char * empty_btn = missing && opening ? "Start empty" : NULL;
+			const char * empty_msg = "\nIf you start empty, the backup is replaced by later saves.";
+
+			// The questions come with no command open and the old content in place, as their event loop draws our window
+			const string bak_result = ReadXML(bak, false);
+			if(bak_result.empty())
+			{
+				if(missing)
+					msg += ", but there is a good backup.";
+				else
+					msg += "But a good backup file exists.\nWhen you save, the damaged file is kept as " +
+							FILE_get_file_name(free_damaged_path(mFilePath)) + ".";
+				if(empty_btn)
+					msg += empty_msg;
+				const int answer = ConfirmMessage(msg.c_str(), "Open backup", "Cancel", empty_btn);
+				if(answer == 0)
+					throw wed_cancelled_exception();
+				start_empty = answer == 2;
+				from_backup = !start_empty;
+				if(from_backup)
+				{
+					const string error = ReadXML(bak, true);
+					if(!error.empty())
+						WED_ThrowPrintf("%s\nAnd the backup XML resulted in error: %s", msg.c_str(), error.c_str());
+				}
+			}
+			else if(empty_btn)
+			{
+				msg += ", and the backup is damaged: " + bak_result + empty_msg;
+				if(ConfirmMessage(msg.c_str(), empty_btn, "Cancel") == 0)
+					throw wed_cancelled_exception();
+				start_empty = true;
+			}
+			else
+				WED_ThrowPrintf("%s\nAnd the backup XML resulted in error: %s", msg.c_str(), bak_result.c_str());
+		}
+	}
+
+	if(start_empty)
 	{
 		// We have a brand new blank doc.
 
@@ -369,7 +455,8 @@ void	WED_Document::Revert(void)
 		mDocPrefs.clear();
 		mUndo.__StartCommand("Revert from Saved.", __FILE__, __LINE__);
 		mArchive.ClearAll();
-		WED_Root * root = WED_Root::CreateTyped(&mArchive);				// Root object anchors all WED things and supports named searches.
+		// Root object anchors all WED things and supports named searches. With its number, as reading the backup has used up some.
+		WED_Root * root = static_cast<WED_Root *>(WED_Persistent::CreateByClass(WED_Root::sClass, &mArchive, 1));
 		WED_Select * sel = WED_Select::CreateTyped(&mArchive);			// Sel and key-choice objs are known by name in the root!
 		WED_KeyObjects * key = WED_KeyObjects::CreateTyped(&mArchive);
 		WED_Group * wrl = WED_Group::CreateTyped(&mArchive);			// The world is a group of name "world" inside the root.
@@ -385,23 +472,6 @@ void	WED_Document::Revert(void)
 	}
 	else
 	{
-		if(!result.empty())
-		{
-			const string msg = "An error '" + result + "' occurred while opening the XML file.\n";
-
-			// The question comes with no command open and the old content in place, as its event loop draws our window
-			result = ReadXML(bak, false);
-			if (result.empty())
-			{
-				mKeepBackup = true;			// also after Cancel in an open document
-				if (ConfirmMessage((msg + "But a good backup file exists.\n").c_str(), "Open backup", "Cancel") == 0)
-					throw wed_cancelled_exception();
-				result = ReadXML(bak, true);
-				from_backup = true;
-			}
-			if (!result.empty())
-				WED_ThrowPrintf("%s\nAnd the backup XML resulted in error: %s", msg.c_str(), result.c_str());
-		}
 		for (auto sp : mDocPrefs)
 			LOG_MSG("I/Doc prefs %s = %s\n", sp.first.c_str(), sp.second.c_str());
 		mOnDisk=true;
