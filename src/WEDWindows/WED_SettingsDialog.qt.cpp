@@ -2,6 +2,7 @@
 #include "WED_DialogUtils.qt.h"
 #include "WED_Globals.h"
 #include "GUI_Fonts.h"
+#include "GUI_TextTable.h"
 #include "XQtApp.qt.h"
 
 #include <QApplication>
@@ -29,7 +30,12 @@ static QWidget *	MakeChoice(int& setting, const char * name0, const char * text0
 	button0->setObjectName(name0);
 	button1->setObjectName(name1);
 	(setting ? button1 : button0)->setChecked(true);
-	QObject::connect(button1, &QRadioButton::toggled, button1, [&setting](bool on) { setting = on; RedrawAll(); });
+	QObject::connect(button1, &QRadioButton::toggled, button1, [&setting](bool on)
+	{
+		if (&setting == &gIsFeet) GUI_TextTable::EndAllEdits();		// first, as the text in there is in the old unit
+		setting = on;
+		RedrawAll();
+	});
 
 	QHBoxLayout * layout = new QHBoxLayout(row);
 	layout->setContentsMargins(0, 0, 0, 0);

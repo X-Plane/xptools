@@ -208,6 +208,19 @@ void	GUI_TextTable::EndOpenEdits(void)
 	}
 }
 
+void	GUI_TextTable::EndAllEdits(void)
+{
+	const set<GUI_TextTable *> tables(sTables);
+	for (GUI_TextTable * t : tables)
+	{
+		if (!sTables.count(t) || !t->HasEdit()) continue;
+		GUI_Commander * editor = t->mTextField;
+		if (t->mEditor) editor = t->mEditor;
+		editor->FocusChain(1);
+		EndOpenEdits();
+	}
+}
+
 
 void		GUI_TextTable::SetParentTable(GUI_Table * parent)
 {

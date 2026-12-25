@@ -1245,6 +1245,18 @@ struct Preview {
 	}
 };
 
+struct KeepSettings {								// puts the preferences back at its end
+	int		feet = gIsFeet, dms = gInfoDMS, size = gFontSize, ortho = gOrthoExport, moderator = gModeratorMode;
+	string	url = gCustomSlippyMap;
+	~KeepSettings()
+	{
+		gIsFeet = feet; gInfoDMS = dms; gFontSize = size; gOrthoExport = ortho; gModeratorMode = moderator; gCustomSlippyMap = url;
+		XQt_MakeSharedCurrent();
+		GUI_SetFontSizes(size);
+		WED_Document::WriteGlobalPrefs();
+	}
+};
+
 struct Paints : public QObject {					// Qt sends them to an OpenGL widget only if its own picture is out of date
 	int		count = 0;
 	bool	eventFilter(QObject *, QEvent * e) override
@@ -2493,12 +2505,7 @@ private Q_SLOTS:
 
 	void settingsApplyAtOnce()
 	{
-		struct Restore {
-			int feet = gIsFeet, dms = gInfoDMS, size = gFontSize, ortho = gOrthoExport, moderator = gModeratorMode;
-			string url = gCustomSlippyMap;
-			~Restore() { gIsFeet = feet; gInfoDMS = dms; gFontSize = size; gOrthoExport = ortho; gModeratorMode = moderator; gCustomSlippyMap = url;
-						 XQt_MakeSharedCurrent(); GUI_SetFontSizes(size); WED_Document::WriteGlobalPrefs(); }
-		} restore;
+		KeepSettings keep;
 		gIsFeet = gInfoDMS = gModeratorMode = 0; gOrthoExport = 1; gFontSize = 12; gCustomSlippyMap = "";
 		Doc doc = NewDoc();
 		Front(doc);
@@ -2542,6 +2549,72 @@ private Q_SLOTS:
 		doc.d->TryClose();										// the dialog goes with its document
 		QTRY_VERIFY(!d);
 		QCOMPARE(gCustomSlippyMap, string("http://a.b/${z} \\=x"));
+	}
+
+	void unitChangeEndsOpenEdits_data()
+	{
+		QTest::addColumn<QString>("title");
+		QTest::addColumn<bool>("to_feet");
+		for (const char * title : { "Width", "Length" })
+		{
+			QTest::addRow("%s, to feet", title) << title << true;
+			QTest::addRow("%s, to meters", title) << title << false;
+		}
+	}
+	void unitChangeEndsOpenEdits()							// their text is meant in the old unit
+	{
+		QFETCH(QString, title);
+		QFETCH(bool, to_feet);
+		KeepSettings keep;
+		gIsFeet = !to_feet;
+		Doc docs[3] = { NewDoc(), NewDoc(), NewDoc() };		// typed; nothing typed; nothing typed, and in front
+		auto length = [&](const Doc& d)						// in meters
+		{
+			PropertyVal_t v;
+			WED_Thing * t = d.Find("09/27");
+			t->GetNthProperty(t->FindProperty(title.toLatin1()), v);
+			return v.double_val * (gIsFeet ? 0.3048 : 1.0);
+		};
+		double want[3];
+		for (int n = 0; n < 3; ++n)
+		{
+			Front(docs[n]);
+			FILL(docs[n]);
+			Json::Value rwy, end, all;
+			rwy["class"] = "WED_Runway";
+			rwy["props"]["hierarchy.name"] = "09/27";
+			rwy["props"]["line.width"] = 45.0;
+			end["class"] = "WED_RunwayNode";
+			end["props"]["point.latitude"] = 42.0;
+			for (double lon : { -71.01, -70.99 }) { end["props"]["point.longitude"] = lon; rwy["children"].append(end); }
+			all.append(rwy);
+			map<string, int> refs;
+			vector<int> ids;
+			WED_MCPError err;
+			WED_Thing * apt = WED_GetCurrentAirport(docs[n].d);
+			apt->StartCommand("Runway");
+			QVERIFY(WED_MCP_InjectObjects(apt, 0, all, refs, ids, err));
+			apt->CommitCommand();
+			docs[n].Select("09/27");
+			QTest::qWait(50);
+			want[n] = length(docs[n]);
+			QPoint cell = FindCell(docs[n], false, [&](const GUI_CellContent& c, const string&)
+				{ return c.content_type == gui_Cell_Double && fabs(c.double_val * (gIsFeet ? 0.3048 : 1.0) - want[n]) < 0.01; });
+			QVERIFY(!cell.isNull());
+			Click(docs[n], cell);
+			if (n == 0) { docs[n].Type("30"); want[n] = to_feet ? 30 : 30 * 0.3048; }
+		}
+		gApplication->HandleCommand(gui_Prefs);
+		QVERIFY(ShownDialog());
+		ShownDialog()->findChild<QRadioButton *>(to_feet ? "feet" : "meters")->click();
+		QCOMPARE(gIsFeet, int(to_feet));
+		ShownDialog()->close();
+		for (int n = 2; n >= 0; --n)
+		{
+			Front(docs[n]);
+			docs[n].Key(Qt::Key_Return);
+			QVERIFY2(fabs(length(docs[n]) - want[n]) < 0.06, qPrintable(QString("document %1: %2 m, not %3").arg(n).arg(length(docs[n])).arg(want[n])));
+		}
 	}
 
 	void copyPasteInModalDialog()
