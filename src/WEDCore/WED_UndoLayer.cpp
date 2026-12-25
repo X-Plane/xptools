@@ -157,7 +157,15 @@ void	WED_UndoLayer::Execute(void)
 			Assert(obj != NULL);
 			DebugAssert(i->second.buffer != NULL);
 			i->second.buffer->ResetRead();
-			obj->StateChanged();
+			if (strcmp(obj->GetClass(), i->second.the_class) != 0)
+			{
+				// Destroyed, and then Revert has read an object of another class with this ID. It can't take the data.
+				obj->Delete();
+				obj = WED_Persistent::CreateByClass(i->second.the_class, mArchive, i->first);
+				DebugAssert(obj != NULL);
+			}
+			else
+				obj->StateChanged();
 			if(obj->ReadFrom(i->second.buffer))
 				needs_post_call.push_back(obj);
 			i->second.buffer->ReadInt(d);
