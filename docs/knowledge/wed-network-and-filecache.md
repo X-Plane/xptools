@@ -181,8 +181,11 @@ Only `available`, `downloading` and `error` are handled consistently. **`cache_s
 differently by each caller**, so check it when you touch any of these:
 - `WED_GatewayImportDialog::TimerFired` polls the *single* `mCacheRequest` on every tick at 0.1 s.
   Cooling ≠ downloading, so it `Stop()`s and does `mPhase++` without showing the cooling message.
-- `WED_GatewayExportDialog` and `WED_UpdateMetadataDialog` stop the timer on cooling and hang in the
-  download phase. On **error** they call `InterpretNetworkError(&mAirportMetadataCURLHandle->get_curl_handle())`,
+- **`WED_Download` handles all of them; use it for new dialogs.** It shows the reason and the countdown, and goes on asking, so the
+  cache starts the next try. It takes "available" with an error text as a failure and doesn't ask again. After `error` *or* a first
+  answer of `cooling`, from an earlier failure, it calls `failed`. See [gui-framework.md](gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download).
+- `WED_GatewayExportDialog` stops the timer on cooling and hangs in the
+  download phase. On **error** it calls `InterpretNetworkError(&mAirportMetadataCURLHandle->get_curl_handle())`,
   but `mAirportMetadataCURLHandle` is only ever set to `NULL`. **That's a null dereference whenever the metadata
   CSV download fails.** Use `res.out_error_human` instead. (Confirmed 2026-09-25; on [the punch list](../bug-punch-list.md).)
 - `WED_SlippyMap` keeps one request in flight at a time (`m_cache_request`). On error it records

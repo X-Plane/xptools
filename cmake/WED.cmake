@@ -243,6 +243,8 @@ set (WED_SOURCES
 	src/WEDImportExport/WED_DSFExport.h
 	src/WEDImportExport/WED_DSFImport.cpp
 	src/WEDImportExport/WED_DSFImport.h
+	src/WEDImportExport/WED_Download.qt.cpp
+	src/WEDImportExport/WED_Download.qt.h
 	src/WEDImportExport/WED_GatewayExport.cpp
 	src/WEDImportExport/WED_GatewayExport.h
 	src/WEDImportExport/WED_GatewayImport.cpp
@@ -253,6 +255,8 @@ set (WED_SOURCES
 	src/WEDImportExport/WED_MetaDataDefaults.h
 	src/WEDImportExport/WED_MetaDataKeys.cpp
 	src/WEDImportExport/WED_MetaDataKeys.h
+	src/WEDImportExport/WED_MetadataDialog.h
+	src/WEDImportExport/WED_MetadataDialog.qt.cpp
 	src/WEDImportExport/WED_MetadataUpdate.cpp
 	src/WEDImportExport/WED_MetadataUpdate.h
 	src/WEDImportExport/WED_OrthoExport.cpp

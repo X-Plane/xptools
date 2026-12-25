@@ -23,6 +23,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QOpenGLWidget>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScrollBar>
@@ -971,8 +972,10 @@ private Q_SLOTS:
 #include "WED_LibraryPreviewWidget.qt.h"
 #include "WED_GatewayImport.h"
 #include "WED_MetadataUpdate.h"
+#include "WED_Download.qt.h"
 #include "WED_Globals.h"
 #include "WED_Group.h"
+#include "WED_GroupCommands.h"
 #include "WED_MCPDocJson.h"
 #include "WED_Menus.h"
 #include "WED_MapPane.h"
@@ -1091,9 +1094,35 @@ static QDialog *	ShownDialog(void)			// null if there is none, or more than one
 	return found;
 }
 
-static void	CloseBox(XWin * w)
+// What a command has opened: a window that wasn't there before, or a dialog. Null if nothing.
+static QWidget *	NewWindow(const vector<XWinQtImpl *>& before)
 {
-	QWindowSystemInterface::handleCloseEvent<QWindowSystemInterface::SynchronousDelivery>(ImplOf(w)->windowHandle());
+	for (XWinQtImpl * im : Windows())
+		if (std::find(before.begin(), before.end(), im) == before.end()) return im;
+	return ShownDialog();
+}
+
+static void	CloseBox(QWidget * window)
+{
+	QWindowSystemInterface::handleCloseEvent<QWindowSystemInterface::SynchronousDelivery>(window->windowHandle());
+}
+static void	CloseBox(XWin * w)		{ CloseBox(ImplOf(w)); }
+
+static void	StopTimer(QWidget * window)
+{
+	XWinQtImpl * im = dynamic_cast<XWinQtImpl *>(window);
+	if (GUI_Timer * t = im ? dynamic_cast<GUI_Timer *>(im->owner) : nullptr) t->Stop();
+}
+
+#if HAS_GATEWAY
+static WED_file_cache_request	TestRequest(const string& path)
+{
+	return WED_file_cache_request(cache_domain_airports_json, "test", sGateway->Url() + path);
+}
+#endif
+static WED_file_cache_response	Loading(float progress)
+{
+	return WED_file_cache_response(progress, "", cache_error_type_none, "", cache_status_downloading);
 }
 
 // From GUI coordinates to those of the QWindow, which has the menu bar too
@@ -1691,6 +1720,19 @@ class RunningWEDTests : public QObject {
 		QTest::qWait(50);
 	}
 
+	// Gives the airport this ID and no codes of its own, and selects it
+	void	SelectAirport(const Doc& doc, const string& id)
+	{
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		QVERIFY(apt);
+		for (int key : { wed_AddMetaDataICAO, wed_AddMetaDataFAA, wed_AddMetaDataLocal }) QVERIFY(!apt->ContainsMetaDataKey(key));
+		apt->StartOperation("Select");
+		apt->SetICAO(id);
+		WED_GetSelect(doc.d)->Select(apt);
+		apt->CommitOperation();
+	}
+#define SELECT_AIRPORT(doc, id)	do { SelectAirport(doc, id); if (QTest::currentTestFailed()) return; } while (0)
+
 	static void	CloseExtraWindows(const vector<XWinQtImpl *>& keep)
 	{
 		if (QWidget * p = QApplication::activePopupWidget()) p->close();
@@ -1923,6 +1965,7 @@ private Q_SLOTS:
 		sGateway->upload_status = 200;
 		sGateway->SetUploadAnswer();
 #endif
+		WED_Download::sAsk = nullptr;
 	}
 	void cleanup()
 	{
@@ -4290,6 +4333,254 @@ private Q_SLOTS:
 		QVERIFY(xml.find("Towerx") == string::npos);
 	}
 
+	void downloadStates()
+	{
+#if HAS_GATEWAY
+		WED_Download box;
+		box.show();
+		QLabel * text = box.findChild<QLabel *>("text");
+		QProgressBar * bar = box.findChild<QProgressBar *>("bar");
+		QVERIFY(text && bar);
+		int done = 0, failed = 0;
+		box.failed = [&] { ++failed; };
+		auto start = [&](const string& path) { box.Start(TestRequest(path), "test", [&](const string&) { ++done; }); };
+		start("file");										// through the real cache and server
+		QCOMPARE(done, 0);									// not from inside Start
+		QTRY_COMPARE(done, 1);
+		start("status/500");
+		QTRY_COMPARE(failed, 1);
+		QTRY_VERIFY(text->text().contains("500") && text->text().contains("wait"));		// the reason stays, with the countdown
+
+		vector<WED_file_cache_response> script;				// the cache's answers, the last one again and again
+		size_t asked = 0;
+		WED_Download::sAsk = [&](const WED_file_cache_request&) { return script[std::min(asked++, script.size() - 1)]; };
+		auto play = [&](vector<WED_file_cache_response> s) { script = s; asked = 0; done = failed = 0; start("x"); };
+		const WED_file_cache_response loading = Loading(40), ok(-1, "", cache_error_type_none, "/x", cache_status_available),
+			error(0, "broken", cache_error_type_server_side, "", cache_status_error), cooling(-1, "please wait: 5", cache_error_type_none, "", cache_status_cooling),
+			unsaved(100, "could not be saved", cache_error_type_disk_write, "/x", cache_status_available);
+		play({ loading, error, cooling, cooling, loading, ok });			// the next try by itself
+		QTRY_COMPARE(done, 1);
+		QCOMPARE(failed, 1);
+		play({ unsaved });									// "available", but there is no whole file
+		QTRY_COMPARE(failed, 1);
+		QTest::qWait(300);
+		QVERIFY(done == 0 && asked == 1);					// this one doesn't try again
+		QVERIFY(text->text().contains("could not be saved"));
+
+		play({ loading });
+		QTRY_VERIFY(asked);
+		QVERIFY(bar->isVisible() && bar->maximum() == 100 && bar->value() == 40);
+		play({ Loading(-1234) });							// the size isn't known
+		QTRY_VERIFY(asked);
+		QVERIFY(bar->isVisible() && bar->maximum() == 0 && text->text().contains("1234 kB"));
+		box.ShowText("<b>that's all</b>");
+		const size_t before = asked;
+		QTest::qWait(300);
+		QCOMPARE(asked, before);
+		QVERIFY(!bar->isVisible() && text->text() == "<b>that's all</b>" && text->textFormat() == Qt::PlainText);
+
+		play({ loading });
+		QTest::qWait(150);
+		box.hide();
+		script = { ok };
+		QTest::qWait(300);
+		QCOMPARE(done, 0);
+#endif
+	}
+
+	// They may do what they like with the widget, and what was started before must be forgotten then
+	void downloadCallbacks()
+	{
+#if HAS_GATEWAY
+		const WED_file_cache_response ok(-1, "", cache_error_type_none, "/x", cache_status_available),
+			error(0, "broken", cache_error_type_server_side, "", cache_status_error);
+		QStringList log;
+		string asked;
+		bool fails = false;
+		WED_Download::sAsk = [&](const WED_file_cache_request& r) { asked = r.in_url; return fails ? error : ok; };
+		auto note = [&](const char * what) { return [&log, what](const string&) { log << what; }; };
+		QPointer<WED_Download> box = new WED_Download;
+		box->show();
+
+		box->Start(TestRequest("one"), "one", [&](const string&) { log << "one"; box->Start(TestRequest("two"), "two", note("two")); });
+		QTRY_COMPARE(log, (QStringList { "one", "two" }));
+		QCOMPARE(asked, sGateway->Url() + "two");
+
+		log.clear();
+		box->Start(TestRequest("old"), "old", note("old"));		// a second one before the first question
+		box->Start(TestRequest("new"), "new", note("new"));
+		QTest::qWait(300);
+		QCOMPARE(log, QStringList("new"));
+
+		log.clear();
+		asked.clear();
+		box->Start(TestRequest("one"), "one", note("one"));
+		box->Stop();
+		QTest::qWait(300);
+		QVERIFY(log.isEmpty() && asked.empty());
+
+		fails = true;
+		box->failed = [&] { log << "failed"; fails = false; box->Start(TestRequest("next"), "next", note("next")); };
+		box->Start(TestRequest("one"), "one", note("one"));
+		QTRY_COMPARE(log, (QStringList { "failed", "next" }));
+
+		log.clear();
+		fails = true;
+		box->failed = [&, why = QString("deleted")] { delete box; log << why; };		// why is gone if the function went with the widget
+		box->Start(TestRequest("one"), "one", note("one"));
+		QTRY_COMPARE(log, QStringList("deleted"));
+		QVERIFY(!box);
+
+		log.clear();
+		fails = false;
+		box = new WED_Download;
+		box->show();
+		box->Start(TestRequest("one"), "one", [&, why = QString("deleted")](const string&) { delete box; log << why; });
+		QTRY_COMPARE(log, QStringList("deleted"));
+		QTest::qWait(300);
+		QVERIFY(!box && log.size() == 1);
+#endif
+	}
+
+	void updateMetadata()
+	{
+#if HAS_GATEWAY
+		Doc doc = NewDoc();
+		FILL(doc);
+		SELECT_AIRPORT(doc, "XTST");
+		auto apt = [&] { return WED_GetCurrentAirport(doc.d); };	// not kept across the undo
+		const int undos = CountUndos(doc);
+		WED_DoUpdateMetadata(doc.d);
+		QPointer<QDialog> dialog = ShownDialog();
+		QVERIFY(dialog && dialog->isModal());
+		QTRY_VERIFY(dialog->findChild<QLabel *>("text")->text().contains("updated"));
+		QCOMPARE(apt()->GetMetaDataValue(wed_AddMetaDataCity), string("Testville"));
+		QCOMPARE(CountUndos(doc), undos + 1);
+		QTest::keyClick(dialog, Qt::Key_Escape);
+		QTRY_VERIFY(!dialog);
+		doc.d->GetUndoMgr()->Undo();
+		QVERIFY(!apt()->ContainsMetaDataKey(wed_AddMetaDataCity));
+		QVERIFY(!apt()->ContainsMetaDataKey(wed_AddMetaDataLGuiLabel));
+
+		SELECT_AIRPORT(doc, "XNONE");						// not in the CSV
+		const int before = CountUndos(doc), dirty = doc.d->GetArchive()->IsDirty();
+		WED_DoUpdateMetadata(doc.d);
+		dialog = ShownDialog();
+		QVERIFY(dialog);
+		QTRY_COMPARE(dialog->findChild<QLabel *>("text")->text(), QString("There is no metadata for XNONE. Check the Airport ID."));
+		QCOMPARE(CountUndos(doc), before);
+		QCOMPARE(doc.d->GetArchive()->IsDirty(), dirty);
+		QVERIFY(!apt()->ContainsMetaDataKey(wed_AddMetaDataLGuiLabel));
+		QTest::keyClick(dialog, Qt::Key_Return);			// the one button
+		QTRY_VERIFY(!dialog);
+		QVERIFY(sAlerts.isEmpty());
+#endif
+	}
+
+	void updateMetadataFails_data()
+	{
+		QTest::addColumn<QString>("what");
+		QTest::addColumn<QString>("says");
+		QTest::newRow("no network") << "network" << "broken";
+		QTest::newRow("long answer") << "long" << "Error Code 500: xxx";
+		QTest::newRow("not a CSV") << "html" << "can't be read";
+		QTest::newRow("not a CSV, one line each") << "html lines" << "can't be read";
+		QTest::newRow("no Airport ID") << "no ID" << "no metadata for this airport.";
+		QTest::newRow("empty") << "empty" << "can't be read";
+		QTest::newRow("no file") << "none" << "can't be read";
+		QTest::newRow("airport deleted") << "deleted" << "The airport is gone.";
+	}
+	void updateMetadataFails()										// the document stays as it is
+	{
+#if HAS_GATEWAY
+		QFETCH(QString, what);
+		QFETCH(QString, says);
+		Doc doc = NewDoc();
+		FILL(doc);
+		SELECT_AIRPORT(doc, what == "no ID" ? "" : "XTST");
+		QTemporaryDir dir;
+		const string path = dir.filePath("answer.csv").toStdString();
+		QFile file(QString::fromStdString(path));
+		if (what != "none")
+		{
+			QVERIFY(file.open(QIODevice::WriteOnly));
+			if (what == "html") file.write("<html>\r\n<body>Log in to this network</body>\r\n</html>\r\n");
+			if (what == "html lines") file.write("<html>\n<body>XTST</body>\n</html>\n");
+			if (what == "deleted" || what == "no ID") file.write("airport_id,city\nXTST,Testville\n");
+			file.close();
+		}
+		bool wait = true;
+		WED_Download::sAsk = [&](const WED_file_cache_request&)
+		{
+			if (wait) return Loading(10);
+			if (what == "long") return WED_file_cache_response(0, "Error Code 500: " + string(5000, 'x'), cache_error_type_server_side, "", cache_status_error);
+			if (what == "network") return WED_file_cache_response(0, "broken", cache_error_type_client_side, "", cache_status_error);
+			return WED_file_cache_response(-1, "", cache_error_type_none, path, cache_status_available);
+		};
+		WED_DoUpdateMetadata(doc.d);
+		QPointer<QDialog> dialog = ShownDialog();
+		QVERIFY(dialog);
+		if (what == "deleted")
+		{
+			WED_DoClear(doc.d);
+			QVERIFY(!doc.Find("Tower"));
+		}
+		const string before = doc.Content();
+		const int undos = CountUndos(doc), dirty = doc.d->GetArchive()->IsDirty();
+		wait = false;
+		QTRY_VERIFY2(dialog->findChild<QLabel *>("text")->text().contains(says), qPrintable(dialog->findChild<QLabel *>("text")->text()));
+		QVERIFY(doc.Content() == before && CountUndos(doc) == undos && doc.d->GetArchive()->IsDirty() == dirty);
+		QTest::qWait(300);											// on Wayland the system can still take a new size back
+		QLabel * text = dialog->findChild<QLabel *>("text");
+		QCOMPARE(dialog->findChild<QPushButton *>()->text(), QString("Close"));
+		QVERIFY(text->height() >= text->heightForWidth(text->width()));		// nothing is cut
+		QVERIFY(text->width() >= text->minimumSizeHint().width());			// not the longest word either
+		QTest::keyClick(dialog, Qt::Key_Escape);
+		QTRY_VERIFY(!dialog);
+		QVERIFY(sAlerts.isEmpty());
+#endif
+	}
+
+	void updateMetadataKeepsTypedText()								// the new rows of the table would throw it away
+	{
+#if HAS_GATEWAY
+		Doc doc = NewDoc();
+		FILL(doc);
+		SELECT_AIRPORT(doc, "XTST");
+		string name;
+		WED_GetCurrentAirport(doc.d)->GetName(name);
+		EditName(doc, name.c_str());
+		if (QTest::currentTestFailed()) return;
+		doc.Type("Typed");
+		gApplication->MenuPicked(doc.w, wed_UpdateMetadata);
+		QPointer<QDialog> dialog = ShownDialog();
+		QVERIFY(dialog);
+		QTRY_VERIFY(dialog->findChild<QLabel *>("text")->text().contains("updated"));
+		WED_GetCurrentAirport(doc.d)->GetName(name);
+		QCOMPARE(name, string("Typed"));
+#endif
+	}
+
+	void updateMetadataOfAnotherAirport()							// only MCP can do this while the dialog is open
+	{
+#if HAS_GATEWAY
+		Doc docs[2] = { NewDoc(), NewDoc() };
+		for (Doc& d : docs) { Front(d); FILL(d); }
+		SELECT_AIRPORT(docs[0], "XTST");
+		SELECT_AIRPORT(docs[1], "XGWA");
+		WED_Download::sAsk = [](const WED_file_cache_request&) { return Loading(10); };
+		WED_DoUpdateMetadata(docs[0].d);
+		QPointer<QDialog> first = ShownDialog();
+		QVERIFY(first);
+		WED_Download::sAsk = nullptr;
+		WED_DoUpdateMetadata(docs[1].d);
+		QVERIFY(!first && ShownDialog());
+		QTRY_VERIFY(ShownDialog()->findChild<QLabel *>("text")->text().contains("XGWA was updated"));
+		QCOMPARE(WED_GetCurrentAirport(docs[1].d)->GetMetaDataValue(wed_AddMetaDataCity), string("Alphaville"));
+		QVERIFY(!WED_GetCurrentAirport(docs[0].d)->ContainsMetaDataKey(wed_AddMetaDataCity));
+#endif
+	}
+
 	void gatewayAndValidateWindowsClose_data()
 	{
 		QTest::addColumn<QString>("what");
@@ -4299,7 +4590,7 @@ private Q_SLOTS:
 		QTest::newRow("gateway export") << "export";
 		QTest::newRow("metadata") << "metadata";
 #endif
-		QTest::newRow("form") << "form";				// Gateway export and metadata
+		QTest::newRow("form") << "form";				// Gateway export
 	}
 
 	void gatewayAndValidateWindowsClose()
@@ -4315,25 +4606,20 @@ private Q_SLOTS:
 			WED_DoImportFromGateway(doc.d, doc.w->GetMapPane(), nullptr);
 		else if (what == "export" || what == "metadata")
 		{
-			WED_Airport * apt = WED_GetCurrentAirport(doc.d);
-			apt->StartOperation("Select");
-			WED_GetSelect(doc.d)->Select(apt);
-			apt->CommitOperation();
+			SELECT_AIRPORT(doc, "XTST");
 			if (what == "export")	WED_DoExportToGateway(doc.d);
 			else					WED_DoUpdateMetadata(doc.d);
 		}
 #endif
 		else
 			new TestForm;
-		QPointer<XWinQtImpl> im;
-		for (XWinQtImpl * w : Windows())
-			if (std::find(before.begin(), before.end(), w) == before.end()) im = w;
-		QVERIFY(im);
-		if (GUI_Timer * t = dynamic_cast<GUI_Timer *>(im->owner)) t->Stop();		// before it asks for the download
-		QVERIFY(QTest::qWaitForWindowExposed(im->windowHandle()));
-		QVERIFY(im->windowFlags() & Qt::WindowCloseButtonHint);
-		CloseBox(im->owner);
-		QTRY_VERIFY(!im);
+		QPointer<QWidget> window = NewWindow(before);
+		QVERIFY(window);
+		StopTimer(window);									// before it asks for the download
+		QVERIFY(QTest::qWaitForWindowExposed(window->windowHandle()));
+		QVERIFY(window->windowFlags() & Qt::WindowCloseButtonHint);
+		CloseBox(window);
+		QTRY_VERIFY(!window);
 		QVERIFY(doc.IsOpen());
 	}
 
@@ -4343,32 +4629,40 @@ private Q_SLOTS:
 #if HAS_GATEWAY
 		QTest::newRow("gateway export") << "export";
 		QTest::newRow("metadata") << "metadata";
+		QTest::newRow("metadata, at once") << "metadata at once";
 #endif
 	}
-	void dialogEndsWithItsDocument()				// they keep a pointer to the airport
+	void dialogEndsWithItsDocument()				// also in the middle of a download, and nothing is asked for after it
 	{
 		QFETCH(QString, what);
 		Doc doc = NewDoc();
 		FILL(doc);
 #if HAS_GATEWAY
-		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
-		apt->StartOperation("Select");
-		WED_GetSelect(doc.d)->Select(apt);
-		apt->CommitOperation();
+		SELECT_AIRPORT(doc, "XTST");
+		int asked = 0;
+		WED_Download::sAsk = [&](const WED_file_cache_request&) { ++asked; return Loading(10); };
 		vector<XWinQtImpl *> before = Windows();
 		if (what == "export")	WED_DoExportToGateway(doc.d);
 		else					WED_DoUpdateMetadata(doc.d);
-		QPointer<XWinQtImpl> im;
-		for (XWinQtImpl * w : Windows())
-			if (std::find(before.begin(), before.end(), w) == before.end()) im = w;
-		QVERIFY(im);
-		dynamic_cast<GUI_Timer *>(im->owner)->Stop();		// before it asks for the download
-		QVERIFY(QTest::qWaitForWindowExposed(im->windowHandle()));
-		doc.d->Save();										// its messages leave the dialog alone
-		QTest::qWait(100);
-		QVERIFY(im);
+		QPointer<QWidget> window = NewWindow(before);
+		QVERIFY(window);
+		StopTimer(window);									// before it asks for the download
+		const bool at_once = what == "metadata at once";
+		if (!at_once)
+		{
+			QVERIFY(QTest::qWaitForWindowExposed(window->windowHandle()));
+			doc.d->Save();									// its messages leave the dialog alone
+			QTest::qWait(300);
+			QVERIFY(window && (asked > 1 || what == "export"));
+		}
+		const int before_closing = asked;
 		QVERIFY(doc.d->TryClose());
-		QTRY_VERIFY(!im);
+		QTRY_VERIFY(!window && !doc.IsOpen());
+		QTest::qWait(300);
+		QCOMPARE(asked, before_closing);
+		QVERIFY(!at_once || !asked);
+		QVERIFY(!QApplication::activeModalWidget());		// else no window takes the mouse any more
+		Start start(mStart);
 #endif
 	}
 

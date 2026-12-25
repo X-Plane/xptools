@@ -26,8 +26,11 @@
 
 #if HAS_GATEWAY
 class	IResolver;
+class	WED_Airport;
 class	WED_Document;
+struct	WED_file_cache_request;
 
+WED_file_cache_request	WED_MetadataCSVRequest(void);	// for the list of all airports' metadata
 int		WED_CanUpdateMetadata(IResolver * resolver);
 void	WED_DoUpdateMetadata(WED_Document * resolver);  // performs a metadata update on the single selected airport (if applicable)
 void	WED_DoInvisibleUpdateMetadata(WED_Airport * airport); // performs a metadata update on the airport, with no input from the user, and no option to undo

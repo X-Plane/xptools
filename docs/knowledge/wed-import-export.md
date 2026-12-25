@@ -187,14 +187,14 @@ Lat/lon is `% 012.8lf`. In `GATEWAY_IMPORT_MODE` builds only, it is `%.7lf` (`LL
   but `local_code` is set. It returns false *before* `Enforce_MetaDataGuiLabel`, so such airports
   never get `gui_label` enforced on that path. Its CSV lookup order is `icao_code` meta, then
   `faa_code`, then the airport ID. It only fills keys that are missing or empty, never overwrites.
+  It also returns true if only `gui_label` changed; `in_table` tells whether the CSV has the airport.
 - **Upload mutates the document before validation.** `Submit()` commits an "Update metadata"
   operation (CSV defaults and `gui_label`) *before* `WED_ValidateApt`, and the operation stays
   committed if validation fails.
 - **Null-deref traps** (both confirmed 2026-09-25, on [the punch list](../bug-punch-list.md)):
   - `WED_GatewayImportDialog::ImportSpecificVersion` calls `g->CountChildren()` even when no
     airport was read (`g == NULL`). This regressed in 6b835b390; 584407802 had fixed it earlier.
-  - The `mAirportMetadataCURLHandle` members of both `WED_GatewayExportDialog` and
-    `WED_UpdateMetadataDialog` are never assigned, yet are dereferenced on
+  - The `mAirportMetadataCURLHandle` member of `WED_GatewayExportDialog` is never assigned, yet is dereferenced on
     `cache_status_error`, so a failed CSV download crashes (fix and the other status-handling
     gaps: [wed-network-and-filecache.md](wed-network-and-filecache.md#what-consumers-do-with-each-status)).
 - `WED_DoInvisibleUpdateMetadata` **busy-waits** on `gFileCache.request_file` on the main thread
@@ -329,7 +329,7 @@ WED instances can export in parallel.
   makes gateway export always use a literal `tempXXXXXX` folder, `FILE_compress_dir`,
   `FileSet_Open` for gateway zips, `XObj8Write` for terrain OBJs, and `FILE_find_dsfs`.
 - [gui-framework.md](gui-framework.md) — the import/export dialogs are modal `GUI_Window`s
-  (apt.dat and Gateway import) or `GUI_FormWindow`s (Gateway upload, metadata update). They are
+  (apt.dat and Gateway import) or a `GUI_FormWindow` (Gateway upload); the metadata update is a Qt dialog. They are
   written as callbacks because the modal constructor returns immediately, the network ones poll
   from a `GUI_Timer`, and they close with `AsyncDestroy()`. Read its `Closed()` and
   `GUI_Destroyable` notes before changing how a dialog tears down.

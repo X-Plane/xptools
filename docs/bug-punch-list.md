@@ -41,10 +41,9 @@ Cause: when the map shows more than half of the world (`mMapSize` above `THR_WAG
 Fix: store what `ZoomShowArea` needs to show the same view again (the middles of the left and right side), or limit it to the world's bounds. Files that have such a view already need the limit when they are read.
 Priority: not data loss, but fix it with the map's frame in part 10 of the Qt port at the latest.
 
-### Failed airport-metadata CSV download crashes Gateway export / Update Metadata
-`WED_GatewayExportDialog` (`WED_GatewayExport.cpp`) and `WED_UpdateMetadataDialog`
-(`WED_MetadataUpdate.cpp`) — confirmed from source, 2026-09-25. `mAirportMetadataCURLHandle`
-is initialized to `NULL` and never assigned, but on `cache_status_error` both call
+### Failed airport-metadata CSV download crashes Gateway export
+`WED_GatewayExportDialog` (`WED_GatewayExport.cpp`) — confirmed from source, 2026-09-25. `mAirportMetadataCURLHandle`
+is initialized to `NULL` and never assigned, but on `cache_status_error` it calls
 `InterpretNetworkError(&mAirportMetadataCURLHandle->get_curl_handle())`. Any network failure
 fetching the CSV → null dereference. Fix: take the error from the `WED_file_cache_response`.
 See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md).
@@ -52,9 +51,9 @@ See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md).
 ### Airport metadata edits bypass undo
 `WED_Airport::AddMetaDataKey` / `EditMetaDataKey` (`src/WEDEntities/WED_Airport.cpp`) —
 confirmed 2026-09-25. They mutate `meta_data_vec_map` without calling `StateChanged()` first,
-so edits made inside commands (Gateway-target pack export heuristics such as country codes;
-Update Metadata) aren't captured: `UndoToMark` after Gateway export can't revert them and
-Update Metadata can't be undone. Fix: call `StateChanged()` before mutating (as
+so edits made inside commands (Gateway-target pack export heuristics such as country codes)
+aren't captured: `UndoToMark` after Gateway export can't revert them. Update Metadata calls
+`StateChanged()` itself and can be undone. Fix: call `StateChanged()` before mutating (as
 `WED_Airport::SetNthProperty` does).
 See [wed-entities.md](knowledge/wed-entities.md#writing-value-directly-bypasses-undo).
 
@@ -434,8 +433,8 @@ On error `WED_SlippyMap` records the miss under `res.out_path` = `""`, so it ret
 through its 60 s cool-down while every other tile waits.
 See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md).
 
-### Gateway export / metadata update hang on `cache_status_cooling`
-Both dialogs stop their timer on cooling and never advance (import advances silently instead).
+### Gateway export hangs on `cache_status_cooling`
+The dialog stops its timer on cooling and never advances (import advances silently instead).
 See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#what-consumers-do-with-each-status).
 
 ### Ortho import "Kpix" sizing uses the clamped texture size
@@ -692,6 +691,8 @@ older size from the message, and the window stays at it. `XWin::Resize`, the gro
     focus kept the new size 10 of 10 times on an idle machine.
   - Docking the floating library panel in a document window that is too narrow for it. `QLayout::activate` raises the minimum
     size of the window, and `QWidget::setMinimumSize` then makes it larger, about when the focus comes back from the panel.
+  - A dialog whose layout has a fixed size and that needs more room right after it was shown: its last line stayed cut. Seen in the
+    metadata update on 2026-12-26, every time in some states. It has room for the longest text from the start now, so its size never changes.
   - Not a document window with a stored size: it gets that while it opens, when it is hidden for a moment and gets a new surface.
 - Fix direction: in `src/UI`, for every size that the program sets, so also for the menu bar and the growth by Qt's layout, not only in
   `Resize`. Set it again, once, if the size from just before comes back right after. Not if the compositor means it: a window that became

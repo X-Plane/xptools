@@ -637,3 +637,17 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
   With less, curl has sent the text already and can't send it again, so it gives up (error 65).
 - **An upload to the real Gateway still follows redirects.** Whether it ever answers one with a redirect can't be known without an upload. The comment in `curl_http.cpp` says that the server uses them when addresses change.
 - **Reverse:** `WED_UploadRefusal`, `WED_GatewayUrlFor` and `WED_FileCache::init`.
+
+## 64. The download widget and the metadata update, where the plan left something open (2026-12-26, part 6, Task 2)
+
+- **`WED_MetadataCSVRequest` is in `WED_MetadataUpdate.h`,** not in `WED_Download.qt.h` as planned: `WED_DoInvisibleUpdateMetadata` needs it too, in a file without Qt.
+- **`failed` also comes when the first answer is a countdown** from an earlier failure, for example of the dialog that was open before. Without it a Back button would stay away for up to a minute.
+- **The button says "Close" from the first failure on,** also while the next try is counted down.
+- **An answer that isn't the list,** such as the login page of a hotel's network, gets its own text. "Check the Airport ID" would be wrong. The cache keeps such a file for a day.
+- **Texts of the cache:** "The last try failed. Please wait 57 s for the next one." instead of "Cache cooling after failed network attempt, please wait: 57 seconds...", which users hardly saw until now.
+- **A server's text is cut after 200 characters,** and long words may break anywhere after 40. Some send a whole page.
+- **The dialog has a fixed size with room for five lines.** So it doesn't jump, and on Wayland no line is lost (see the punch list). Cost: it looks a bit empty with one line.
+- **Text that is being typed in a table is saved first.** The new rows threw it away, and an Airport ID that was just typed is the one the user means.
+- **The command for another airport while the dialog is open** replaces it. Only the MCP server can do that.
+- **A second update of the same airport** says "updated" again and is another undo step, as before, though nothing changes.
+- **Reverse:** `WED_Download.qt.cpp` and `WED_MetadataDialog.qt.cpp`; the cache's texts are in `WED_FileCache.cpp`.

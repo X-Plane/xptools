@@ -30,12 +30,12 @@ class WED_Airport;
 
 //Fill in an airport's meta data's missing or blank entries with defaults
 //from the LR official meta data source
-//Returns true if the fill was a success, false if not
-bool fill_in_airport_metadata_defaults(WED_Airport & airport, const string& file_path);
+//Returns true if the fill was a success, false if not. It is also one if only the 2D/3D label has changed; in_table says whether the CSV has the airport.
+bool fill_in_airport_metadata_defaults(WED_Airport & airport, const string& file_path, bool * in_table = nullptr);
 
 // If you're trying to fill the metadata for a bajillion airports at a time,
 // you may want to read the CSV yourself, once, and never again have to hit the disk.
-bool fill_in_airport_metadata_defaults(WED_Airport & airport, const CSVParser::CSVTable &table);
+bool fill_in_airport_metadata_defaults(WED_Airport & airport, const CSVParser::CSVTable &table, bool * in_table = nullptr);
 
 // prefixed any existing country meta data with a iso 3166 country code
 // tries to dereive the name from the country code meta data by matching against a list of partical strings,

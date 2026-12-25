@@ -14,8 +14,9 @@
 	#endif
 #endif
 
-bool	fill_in_airport_metadata_defaults(WED_Airport & airport, const string& file_path)
+bool	fill_in_airport_metadata_defaults(WED_Airport & airport, const string& file_path, bool * in_table)
 {
+	if (in_table) *in_table = false;
 #if DEV && FROM_DISK
 	std::ifstream t(CSV_ON_DISK);
 #else
@@ -37,11 +38,12 @@ bool	fill_in_airport_metadata_defaults(WED_Airport & airport, const string& file
         LOG_MSG("E/MDDef while parsing %s !\n", file_path.c_str());  //  DoUserAlert() might be over the top
 
 	t.close();
-	return fill_in_airport_metadata_defaults(airport, table);
+	return fill_in_airport_metadata_defaults(airport, table, in_table);
 }
 
-bool fill_in_airport_metadata_defaults(WED_Airport & airport, const CSVParser::CSVTable &table)
+bool fill_in_airport_metadata_defaults(WED_Airport & airport, const CSVParser::CSVTable &table, bool * in_table)
 {
+	if (in_table) *in_table = false;
 	CSVParser::CSVTable::CSVRow default_values;
 
 	//Find the airport in the table match
@@ -68,6 +70,7 @@ bool fill_in_airport_metadata_defaults(WED_Airport & airport, const CSVParser::C
 	}
 
 	bool found_data = i < table.GetRows().size();
+	if (in_table) *in_table = found_data;
 
 	if(found_data)
 	{

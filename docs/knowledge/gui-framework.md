@@ -87,7 +87,7 @@ The comment at the top of `XWin.qt.h` has the rules for code that runs such a lo
 
 `XWin::Closed()` is called when the user closes a window, and Qt's own close is always refused. If `Closed()` returns true, the
 window is **only hidden**: nothing deletes the C++ object. So a `GUI_Destroyable` window must call `AsyncDestroy()` itself, or it
-stays in memory, still listening. `GUI_FormWindow::Closed()` does that for the Gateway export and metadata dialogs.
+stays in memory, still listening. `GUI_FormWindow::Closed()` does that for the Gateway export dialog.
 
 The convention in WED: override `Closed()`, destroy yourself (`AsyncDestroy()`), and **return false**.
 `WED_DocumentWindow::Closed` calls `TryClose()` and returns false. `WED_AptImportDialog::Closed` does
@@ -525,6 +525,19 @@ About and Preferences: a `QDialog` with `show()`, never `exec()`, so no event lo
 - `XWin::IsDialogActive()` tells that such a dialog is active. **On the Mac only,** `GUI_Application::MenuQuery` then refuses all but About, Preferences and Quit, as `Edit > Cut` in the menu bar
   would cut the document's objects. Elsewhere the menu bar is in the document's window, and a click there means the document; on Wayland the dialog is still the active window at
   that moment, so the guard would grey the whole menu.
+
+### Dialogs about one document (`WED_DocDialog`, `WED_Download`)
+
+The first is the metadata update, `WED_MetadataDialog.qt.cpp`.
+- **`WED_DocDialog` deletes itself at once when its document closes,** in `ReceiveMessage`. With `deleteLater` it would stay on the screen for a moment and its timers would
+  go on. It is safe because a document can't close while an alert or question is open, so no function of the dialog is on the stack then.
+- **Application-modal and shown with `show()`** (`setModal(true)`; window-modal would be a sheet on the Mac). The MCP server can still change the document or run another
+  command: keep object IDs and `Fetch` them again, and expect that the object is gone.
+- **End open edits before it opens** (`GUI_TextTable::EndOpenEdits`) if it changes the document: new rows in the property table throw away what is typed there.
+- **`WED_Download`** shows and gets one file from the cache. It has one `QTimer` as a member, so nothing calls back once the widget is gone. It stops when it is hidden, but
+  not when the user minimizes the window. Its callbacks may delete it: call them last.
+- **Give it room from the start,** at least five lines and a fixed width: on Wayland a dialog that grows just after it was shown can stay at the old size, and the text is cut.
+- `WED_Download::sAsk` gives tests the cache's answers.
 
 ### Qt timers, clipboard and drags (`GUI_Timer.qt.cpp`, `GUI_Clipboard.qt.cpp`, `XWin.qt.cpp`)
 

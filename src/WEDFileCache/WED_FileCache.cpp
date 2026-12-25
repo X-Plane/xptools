@@ -245,7 +245,7 @@ static void interpret_error(curl_http_get_file& mCurl, string& out_error_human, 
 				
 		if(bad_net)
 		{
-			ss << "(Please check your internet connectivity.)";
+			ss << " (Please check your internet connectivity.)";
 			out_error_type = cache_error_type_client_side;
 		}
 		else
@@ -435,7 +435,7 @@ WED_file_cache_response WED_FileCache::request_file(const WED_file_cache_request
 				{
 					FILE_delete_file(f.path().c_str(), false);
 					FILE_delete_file(cache_object_info.path().c_str(), false);
-					res.out_error_human = res.out_path + " could not be saved, check if the folder or file is in use or if you have sufficient privaleges";
+					res.out_error_human = res.out_path + " could not be saved, check if the folder or file is in use or if you have sufficient privileges";
 					printf("%s",res.out_error_human.c_str());
 					co.set_last_error_type(cache_error_type_disk_write);
 				}
@@ -478,7 +478,7 @@ WED_file_cache_response WED_FileCache::request_file(const WED_file_cache_request
 		int seconds_left = co.cool_down_seconds_left(pol);
 		if(seconds_left > 0)
 		{
-			return WED_file_cache_response(-1, "Cache cooling after failed network attempt, please wait: " + to_string(seconds_left) + " seconds...", cache_error_type_none, "", cache_status_cooling);
+			return WED_file_cache_response(-1, "The last try failed. Please wait " + to_string(seconds_left) + " s for the next one.", cache_error_type_none, "", cache_status_cooling);
 		}
 		else if(FILE_exists((*itr)->get_disk_location().c_str()) == true) //Check if file was deleted between requests
 		{

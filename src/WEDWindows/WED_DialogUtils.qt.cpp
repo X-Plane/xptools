@@ -1,5 +1,7 @@
 #include "WED_DialogUtils.qt.h"
 #include "GUI_Resources.h"
+#include "WED_Document.h"
+#include "WED_Messages.h"
 #include "XWin.qt.h"
 
 #include <QDialogButtonBox>
@@ -21,6 +23,18 @@ void	WED_ShowDialog(QPointer<QDialog>& open, const std::function<QDialog *(QWidg
 	open->show();
 	open->raise();
 	open->activateWindow();
+}
+
+WED_DocDialog::WED_DocDialog(QWidget * parent, WED_Document * doc) : QDialog(parent), mDoc(doc)
+{
+	mDoc->AddListener(this);
+}
+
+void	WED_DocDialog::ReceiveMessage(GUI_Broadcaster *, intptr_t inMsg, intptr_t)
+{
+	// None of our functions is on the stack: a document can't close while an alert or a question is open. Not deleteLater: until then
+	// the dialog would stay on the screen, and its timers would go on.
+	if (inMsg == msg_DocumentDestroyed) delete this;
 }
 
 QWidget *	WED_CloseButton(QDialog * dialog)
