@@ -2741,12 +2741,13 @@ private Q_SLOTS:
 		Preview preview(doc);
 		QWidget * all = preview.dock->widget();
 		preview.dock->setFloating(true);
-		for (QSize size : { QSize(100, 100), QSize(140, 100), QSize(200, 100), QSize(100, 200) })
+		for (QSize size : { all->minimumSize(), QSize(140, 100), QSize(200, 100), QSize(100, 110), QSize(100, 200) })
 		{
 			preview.dock->resize(size + preview.dock->size() - all->size());
 			QTest::qWait(300);
 			QCOMPARE(all->size(), size);
-			QVERIFY2(preview.view->height() >= 60, qPrintable(QString::number(preview.view->height())));
+			QVERIFY2(preview.view->height() >= 50, qPrintable(QString::number(preview.view->height())));
+			QVERIFY2(preview.info->y() >= preview.view->geometry().bottom() + 1, qPrintable(QString("%1 %2").arg(preview.info->y()).arg(preview.view->geometry().bottom())));
 			QVERIFY(preview.info->isVisible() && preview.info->height() >= preview.info->fontMetrics().height());
 		}
 	}

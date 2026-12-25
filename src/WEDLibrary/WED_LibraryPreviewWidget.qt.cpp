@@ -75,7 +75,7 @@ private:
 WED_LibraryPreviewWidget::WED_LibraryPreviewWidget(WED_ResourceMgr * res_mgr, ITexMgr * tex_mgr) :
 	mPreview(new WED_LibraryPreview(res_mgr, tex_mgr)), mCanvas(new Canvas(this)), mVariant(new QPushButton), mHint(new QLabel), mInfo(new QLabel)
 {
-	mCanvas->setMinimumHeight(60);					// in a small panel the text is cut off instead
+	mCanvas->setMinimumHeight(50);					// more than half of the least height below, and the text can lie on it
 	mVariant->setToolTip("Show the next variant");
 	mHint->setObjectName("hint");
 	mHint->setText("Select an item in the library");
