@@ -2878,6 +2878,11 @@ private Q_SLOTS:
 		QFile folder(s.Path(""));
 		const QFile::Permissions before = folder.permissions();
 		QVERIFY(folder.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+		if (QFileInfo(folder).isWritable())
+		{
+			folder.setPermissions(before);
+			QSKIP("This user can write to read-only folders");		// root, for example in a container
+		}
 		QTest::mouseClick(s.new_package, Qt::LeftButton);
 		const int after_new = sAlerts.size();
 		s.Rename(a, "Not possible");
@@ -3277,23 +3282,19 @@ private Q_SLOTS:
 		QVERIFY(ShownDialog());
 		QLabel * text = ShownDialog()->findChild<QLabel *>("text");
 		QVERIFY(text);
-		auto shows = [&](const QColor& color)
-		{
-			const QImage image = text->grab().toImage();
-			for (int y = 0; y < image.height(); ++y)
-				for (int x = 0; x < image.width(); ++x)
-					if (image.pixelColor(x, y) == color) return true;
-			return false;
-		};
-		const QColor before = text->palette().color(QPalette::Link), changed(255, 0, 255);
-		QVERIFY(shows(before) && !shows(changed));				// the lines below the links are drawn without smooth edges
+		const QImage before = text->grab().toImage();
 		QPalette colors = QApplication::palette();
-		colors.setColor(QPalette::Link, changed);
+		colors.setColor(QPalette::Link, QColor(255, 0, 255));
 		QApplication::setPalette(colors);						// as when the desktop changes from light to dark
 		QCoreApplication::processEvents();
-		const bool all = shows(changed) && !shows(before);
+		const QImage after = text->grab().toImage();
+		delete ShownDialog();
+		gApplication->HandleCommand(gui_About);					// a new one has the right colors anyway
+		text = ShownDialog() ? ShownDialog()->findChild<QLabel *>("text") : nullptr;
+		const QImage expected = text ? text->grab().toImage() : QImage();
 		QApplication::setPalette(QPalette());
-		QVERIFY(all);
+		QVERIFY(text);
+		QVERIFY(after != before && after == expected);
 
 		text->setFocus();
 		QKeyEvent copy(QEvent::ShortcutOverride, Qt::Key_C, Qt::ControlModifier);		// the Mac asks before its menu bar takes the key
