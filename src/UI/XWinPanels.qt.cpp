@@ -45,7 +45,8 @@ int		XWinQtImpl::BarHeight(int width) const
 void	XWinQtImpl::PanelsChanged(void)
 {
 	XWinQtKeep keep(this);
-	UpdateStrips(true);
+	for (const Panel& p : panels)
+		PlaceButton(p);
 	// Else Qt does it later, and for a hidden window only when it is shown
 	layout()->invalidate();
 	layout()->activate();
@@ -62,8 +63,7 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 	dock->setObjectName(QString::fromUtf8(id));		// the layout knows it by this
 	dock->setWindowTitle(QString::fromUtf8(title));
 	dock->setWidget(widget);
-	const bool right = side == xwin_panel_right;
-	im->panels.push_back({ dock, right ? Qt::RightDockWidgetArea : Qt::LeftDockWidgetArea, width, right });
+	im->panels.push_back({ dock, side == xwin_panel_left ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea, width });
 	im->AddPanelButton(im->panels.back());
 	im->PlacePanel(im->panels.back());
 	im->PanelsChanged();

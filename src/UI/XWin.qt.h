@@ -14,7 +14,6 @@ class QKeyEvent;
 class QMenu;
 class QOpenGLWidget;
 class QToolBar;
-class QToolButton;
 
 // Qt leaves no OpenGL context current when it deletes a window that used OpenGL, and it does so at the very end of ~QWidget.
 // The destructor of a base class that comes first runs after that.
@@ -64,9 +63,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 		QDockWidget *		dock;
 		Qt::DockWidgetArea	side;			// where it was first
 		int					width;
-		bool				right;			// the strip that has its button: that of the side where it was docked last
-		QToolButton *		button = nullptr;
-		QAction *			on_strip = nullptr;
+		QAction *			button = nullptr;		// in the strip of the side where it was docked last
 	};
 	void			PlacePanel(const Panel& p);				// there again
 	void			PanelsChanged(void);					// or the window's size: gives the content its size now, and tells the XWin
@@ -74,8 +71,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 
 	// XWinPanelStrip.qt.cpp
 	void			AddPanelButton(Panel& p);
-	void			UpdateStrips(bool floating_too);		// makes the buttons fit the panels. The side of a floating one can be left alone.
-	void			TogglePanel(QDockWidget * dock);
+	void			PlaceButton(const Panel& p);				// in the strip at the side of the panel
 
 	void			Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton, bool is_double, quint64 time);
 	void			Move(const QPoint& where);

@@ -160,16 +160,16 @@ One entry per open choice, in this form:
 - **Options:** a third strip at the bottom; allow only the sides; the side where the panel was docked last.
 - **Choice:** the last one, as for closed and floating panels.
 - **Reason:** no more room lost, and no place is taken away from the user.
-- **Reverse:** `UpdateStrips` in `XWinPanelStrip.qt.cpp`, or `setAllowedAreas` in `XWin::AddPanel`.
+- **Reverse:** `PlaceButton` in `XWinPanelStrip.qt.cpp`, or `setAllowedAreas` in `XWin::AddPanel`.
 
-## 17. A floating panel gives the focus back when the strip shows it (2026-12-25, Task 5b)
+## 17. A floating panel may keep the focus when the strip shows it (2026-12-25, Task 5b)
 
 - **Question:** the system gives the focus to a window that appears, so also to a floating panel. Does it keep it?
 - **Options:** yes, as the system does it; the document's window takes it back.
-- **Choice:** takes it back, but only the first time within half a second after the click.
-- **Reason:** a click on the strip leaves the keys in the map, also for docked panels. KWin on Wayland gives the focus some time after
-  the panel was shown, and Qt's `WA_ShowWithoutActivating` made no difference there.
-- **Reverse:** the end of `TogglePanel` in `XWinPanelStrip.qt.cpp`.
+- **Choice:** as the system does it (ruling of the maintainer, 2026-12-25; first it was taken back, within half a second after the click).
+- **Reason:** the UI layers should be plain Qt, without own logic for windows and focus. The keys then go to the panel until the user clicks
+  in the map. For a docked panel a click on the strip leaves them in the map. Qt's `WA_ShowWithoutActivating` made no difference with KWin.
+- **Reverse:** `nextCheckState` in `XWinPanelStrip.qt.cpp`.
 
 ## 18. A right-click on the strip does nothing (2026-12-25, Task 5b)
 
@@ -185,4 +185,12 @@ One entry per open choice, in this form:
 - **Options:** act at once; act later; ignore the click.
 - **Choice:** ignore it. The button keeps showing what the panel does.
 - **Reason:** a panel that changes the size of the panes in the middle of their own work is a risk, and a late reaction would surprise.
-- **Reverse:** the first check in `TogglePanel` in `XWinPanelStrip.qt.cpp`.
+- **Reverse:** the first check in `nextCheckState` in `XWinPanelStrip.qt.cpp`.
+
+## 20. The button of a panel behind another tab is checked (2026-12-25, Task 5b)
+
+- **Question:** two panels can share a place, as tabs. What does the button of the one behind show and do?
+- **Options:** unchecked, and a click brings it to the front; checked, and a click closes it.
+- **Choice:** checked, as Qt's own action for a panel (`QDockWidget::toggleViewAction`) does it.
+- **Reason:** plain Qt, no own state. It doesn't matter while a window has only one panel.
+- **Reverse:** `nextCheckState` in `XWinPanelStrip.qt.cpp`.

@@ -3206,7 +3206,7 @@ private Q_SLOTS:
 		if (where == "strip, floating")							// no pane gets another size
 		{
 			lib.Place("floating");
-			QTest::qWait(300);
+			QVERIFY(QTest::qWaitForWindowExposed(lib.dock->windowHandle()));
 			Front(doc);
 		}
 
@@ -3255,12 +3255,11 @@ private Q_SLOTS:
 		Library lib(doc);
 		QVERIFY(lib.IsThere());
 		lib.Place(place);
-		QTest::qWait(100);
+		if (place == "floating") QVERIFY(QTest::qWaitForWindowExposed(lib.dock->windowHandle()));
 		if (focus != "map")
 		{
 			if (place == "floating")
 			{
-				QVERIFY(QTest::qWaitForWindowExposed(lib.dock->windowHandle()));
 				lib.dock->activateWindow();
 				QVERIFY(QTest::qWaitForWindowActive(lib.dock));
 			}
@@ -3269,13 +3268,17 @@ private Q_SLOTS:
 			QTRY_VERIFY(w->hasFocus());
 			QVERIFY(!doc.w->IsFocused());
 		}
-		if (place == "floating") Front(doc);						// as a real click does
 		auto tool = [&] { WED_MapPane * m = doc.w->GetMapPane(); return string(m->GetNthTool(m->GetCurrentTool())->GetToolName()); };
 		for (bool shown : { false, true, false })
 		{
+			if (place == "floating") Front(doc);					// as a real click does
 			QVERIFY(lib.ClickStrip());
 			QCOMPARE(lib.dock->isVisible(), shown);
-			QTest::qWait(300);										// a floating one gets the focus when it appears, and gives it back
+			if (place == "floating" && shown)						// the system decides who has the focus now
+			{
+				QVERIFY(QTest::qWaitForWindowExposed(lib.dock->windowHandle()));
+				continue;
+			}
 			QTRY_VERIFY(ImplOf(doc.w)->content->hasFocus());
 			QVERIFY(doc.w->IsFocused());
 			doc.Type("v");
