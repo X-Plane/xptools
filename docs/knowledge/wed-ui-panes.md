@@ -148,7 +148,7 @@ quit WED. `WED_StartWindow::Closed()` therefore dispatches
 - `RenamePackage` refuses names that would go wrong without a word: with `/` or `\`, a dot in front (hidden from the list), a space or dot at the end (Windows drops them),
   and names that exist in the list, on the disk or as an open document. MCP's `new_package` has only some of these checks ([punch list](../bug-punch-list.md)).
 
-It has three pages: messages while WED starts, "choose your X-Plane folder", and the packages. `ShowPage` chooses, and does nothing until `ShowMessage("")`: activation and the
+It has two pages: one for the messages while WED starts and then "choose your X-Plane folder", and the packages. `ShowPage` chooses, and does nothing until `ShowMessage("")`: activation and the
 package manager's messages arrive in the middle of the start.
 
 ### Start window: each command first ends an open edit of a name

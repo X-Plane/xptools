@@ -1326,7 +1326,7 @@ struct Start {
 	QPushButton *		new_package = Find<QPushButton>("new_package");
 	QPushButton *		open_package = Find<QPushButton>("open_package");
 	QLabel *			folder = Find<QLabel>("folder");
-	QLabel *			why = Find<QLabel>("why");
+	QLabel *			text = Find<QLabel>("text");
 	QTreeView *			list = Find<QTreeView>("packages");
 
 	explicit Start(XWin * w) : im(ImplOf(w))
@@ -2991,7 +2991,7 @@ private Q_SLOTS:
 			if (!away.gone) QSKIP("The system doesn't let the folder be moved");		// Windows
 			mStart->Activate(1);
 			QVERIFY(s.choose_first->isVisible() && s.choose_first->isEnabled() && !s.list->isVisible());
-			QVERIFY(s.why->text().startsWith("To begin"));
+			QVERIFY(s.text->text().startsWith("To begin"));
 			QVERIFY(!can(wed_NewPackage) && !can(wed_OpenPackage) && can(wed_ChangeSystem));
 		}
 		mStart->Activate(1);
@@ -3004,7 +3004,7 @@ private Q_SLOTS:
 			Away away;
 			mStart->Activate(1);
 			QVERIFY(s.choose_first->isVisible() && !s.choose_first->isEnabled() && !can(wed_ChangeSystem));
-			QVERIFY(s.why->text().contains("Close all scenery packages"));
+			QVERIFY(s.text->text().contains("Close all scenery packages"));
 		}
 		mStart->Activate(1);
 		QVERIFY(s.list->isVisible());

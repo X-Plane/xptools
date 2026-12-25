@@ -119,8 +119,8 @@ static QLabel *	LogoLabel(int height, qreal pixel_scale)
 	return label;
 }
 
-// Logo, name and version, with the widgets centered below them. All such pages have this in the same place.
-static QWidget *	WelcomePage(const char * name, qreal pixel_scale, QLabel * text, QPushButton * button)
+// Logo, name and version, with the widgets centered below them
+static QWidget *	WelcomePage(qreal pixel_scale, QLabel * text, QPushButton * button)
 {
 	QVBoxLayout * words = new QVBoxLayout;
 	words->addStretch();
@@ -139,16 +139,13 @@ static QWidget *	WelcomePage(const char * name, qreal pixel_scale, QLabel * text
 	text->setWordWrap(true);
 
 	QWidget * page = new QWidget;
-	page->setObjectName(name);
 	QVBoxLayout * all = new QVBoxLayout(page);
 	all->addStretch(2);
 	all->addLayout(head);
 	all->addSpacing(24);
 	all->addWidget(text);
-	QWidget * below = button ? button : new QWidget;		// the same room without a button
-	if (!button) below->setFixedHeight(QPushButton("X").sizeHint().height());
 	all->addSpacing(8);
-	all->addWidget(below, 0, Qt::AlignHCenter);
+	all->addWidget(button, 0, Qt::AlignHCenter);
 	all->addStretch(3);
 	return page;
 }
@@ -159,10 +156,12 @@ WED_StartWindow::WED_StartWindow(GUI_Commander * cmder) :
 	const qreal scale = mImpl->devicePixelRatioF();
 	mPages = new QStackedWidget;
 
-	mPages->addWidget(WelcomePage("starting", scale, mStatus = new QLabel, nullptr));
-
 	mChooseFirst = new QPushButton("Choose X-Plane Folder...");
-	mPages->addWidget(mNoFolderPage = WelcomePage("no_folder", scale, mWhy = new QLabel, mChooseFirst));
+	QSizePolicy keeps_room = mChooseFirst->sizePolicy();
+	keeps_room.setRetainSizeWhenHidden(true);			// so nothing moves when it appears after the messages
+	mChooseFirst->setSizePolicy(keeps_room);
+	mChooseFirst->hide();
+	mPages->addWidget(mWelcomePage = WelcomePage(scale, mText = new QLabel, mChooseFirst));
 
 	mPackagePage = new QWidget;
 	QVBoxLayout * title = new QVBoxLayout;
@@ -196,9 +195,7 @@ WED_StartWindow::WED_StartWindow(GUI_Commander * cmder) :
 	all->addLayout(bottom);
 	mPages->addWidget(mPackagePage);
 
-	mPackagePage->setObjectName("package_page");		// the tests go by these names
-	mStatus->setObjectName("status");
-	mWhy->setObjectName("why");
+	mText->setObjectName("text");						// the tests go by these names
 	mChooseFirst->setObjectName("choose_first");
 	mFolder->setObjectName("folder");
 	mChoose->setObjectName("choose_folder");
@@ -247,7 +244,7 @@ void	WED_StartWindow::ShowMessage(const string& msg)
 	mStarting = !msg.empty();
 	if (mStarting)
 	{
-		mStatus->setText(QString::fromStdString(msg));
+		mText->setText(QString::fromStdString(msg));
 		UpdateNow();
 		return;
 	}
@@ -339,12 +336,13 @@ void	WED_StartWindow::ShowPage(void)
 	mChoose->setEnabled(can_change);
 	mChoose->setToolTip(can_change ? "" : "Close all scenery packages to choose another folder.");
 	mChooseFirst->setEnabled(can_change);
-	mWhy->setText(can_change ? "To begin, choose the folder of your X-Plane installation." :
-							   "The X-Plane folder can't be found. Close all scenery packages to choose another one.");
+	mText->setText(can_change ? "To begin, choose the folder of your X-Plane installation." :
+								"The X-Plane folder can't be found. Close all scenery packages to choose another one.");
 	mOpen->setEnabled(!Selected().empty());
 
-	QWidget * page = has_folder ? mPackagePage : mNoFolderPage;
-	if (page == mPages->currentWidget()) return;
+	QWidget * page = has_folder ? mPackagePage : mWelcomePage;
+	if (page == mPages->currentWidget() && !mChooseFirst->isHidden()) return;
+	mChooseFirst->show();								// hidden only during the messages
 	mPages->setCurrentWidget(page);
 	if (has_folder)	mList->setFocus();
 	else			mChooseFirst->setFocus();

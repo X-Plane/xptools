@@ -37,7 +37,7 @@ class	QTreeView;
 class	WED_Document;
 class	WED_DocumentWindow;
 
-// A window of Qt widgets with three pages: the messages while WED starts, "choose your X-Plane folder", and the scenery packages.
+// A window of Qt widgets with two pages: the messages while WED starts and then "choose your X-Plane folder", or the scenery packages.
 class WED_StartWindow : public XWin, public GUI_Commander, public GUI_Listener  {
 public:
 
@@ -87,9 +87,8 @@ private:
 
 	// Qt's window owns the widgets
 	QStackedWidget *		mPages;
-	QLabel *				mStatus;
-	QWidget *				mNoFolderPage;
-	QLabel *				mWhy;
+	QWidget *				mWelcomePage;
+	QLabel *				mText;
 	QPushButton *			mChooseFirst;
 	QWidget *				mPackagePage;
 	QLabel *				mFolder;
