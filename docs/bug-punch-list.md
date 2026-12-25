@@ -535,13 +535,6 @@ See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#two-we
 icons in the second column. All platforms. Only the text is wrong.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md).
 
-### Library preview: a click crashes after a polygon was deselected
-By reading, 2026-12-25, not tried: Ctrl+click on the selected `.pol` in the library calls `WED_LibraryPreviewPane::ClearResource`, which empties `mRes`
-but leaves `mType`. A click in the preview then calls `GetPol("")`, which gives a null pointer, and `MouseDown` uses it
-(`src/WEDLibrary/WED_LibraryPreviewPane.cpp`). All platforms, also before the library was a Qt tree.
-Likely fix direction: look at what `GetPol` returns, or reset `mType` too.
-See [wed-ui-panes.md](knowledge/wed-ui-panes.md#library-browser-wedlibrary).
-
 ### XGrinder: long converter output overflows the message buffer
 `XGrinder_ShowMessage` (`src/UI/XGrinderApp.cpp:144`, `vsprintf` at `:149`) writes into `gCurMessage`, 1024 bytes
 (`:42`), without a limit. `spool_job` (`src/XPTools/XGrinderShell.cpp:348`) passes it all the output of a converter that

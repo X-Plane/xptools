@@ -84,7 +84,7 @@ static int best_num_cols(int items, int w_pixels, int h_pixels)
 
 
 WED_LibraryPreviewPane::WED_LibraryPreviewPane(GUI_Commander * cmdr, WED_ResourceMgr * res_mgr, ITexMgr * tex_mgr) : GUI_Commander(cmdr), mResMgr(res_mgr), mTexMgr(tex_mgr),mZoom(1.0),
-                               mPsi(10),mThe(10), mHgt(10), mWid(20), mWalls(4)
+                               mPsi(10),mThe(10), mHgt(10), mWid(20), mWalls(4), mType(res_None)
 {
 		int k_reg[4] = { 0, 0, 1, 3 };
 		int k_hil[4] = { 0, 1, 1, 3 };
@@ -257,6 +257,8 @@ void WED_LibraryPreviewPane::SetResource(const string& r, int res_type, int vari
 void WED_LibraryPreviewPane::ClearResource(void)
 {
 	mRes.clear();
+	mType = res_None;
+	mInfoButton->Hide();
 }
 
 int	WED_LibraryPreviewPane::ScrollWheel(int x, int y, int dist, int axis)
@@ -317,7 +319,7 @@ int	WED_LibraryPreviewPane::MouseDown(int x, int y, int button)
     if (mType == res_Polygon)
     {
 		const pol_info_t * pol;
-		mResMgr->GetPol(mRes,pol);
+		if (!mResMgr->GetPol(mRes,pol)) return 1;
 
 		if (pol->mSubBoxes.size())
 		{
@@ -1049,6 +1051,7 @@ void	WED_LibraryPreviewPane::DrawOneItem(int type, const string& res, int b[4], 
 					snprintf(buf1, sizeof(buf1), "%s", str->description.c_str());
 				break;
 			case res_Forest:
+				if (fst)
 				{
 					snprintf(buf1, sizeof(buf1), "%s", fst->description.c_str());
 				}

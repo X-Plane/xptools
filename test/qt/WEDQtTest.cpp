@@ -1194,6 +1194,24 @@ struct Library {
 	}
 };
 
+// Another scenery pack with a library, as long as this exists
+struct ExtraLibrary {
+	QDir			dir;
+
+	ExtraLibrary(std::initializer_list<pair<const char *, const char *> > files) :
+		dir(QString::fromStdString(gPackageMgr->ComputePath("TestLib", "")) + "/../ExtraLib")
+	{
+		dir.mkpath(".");
+		for (auto& f : files)
+		{
+			QFile file(dir.filePath(f.first));
+			if (file.open(QIODevice::WriteOnly)) file.write(f.second);
+		}
+		gPackageMgr->Rescan(true);
+	}
+	~ExtraLibrary()		{ dir.removeRecursively(); gPackageMgr->Rescan(true); }
+};
+
 template<class T> static T *	FindEditor(const Doc& doc)		// an open one, in the pane that covers the whole window
 {
 	for (int n = 0; n < doc.w->CountChildren(); ++n)
@@ -2411,6 +2429,57 @@ private Q_SLOTS:
 		QVERIFY(!lib.IsSelected("three.fac"));
 		QCOMPARE(ShownBy(*preview), string());
 		QCOMPARE(string(pane->GetNthTool(pane->GetCurrentTool())->GetToolName()), string("Facades"));
+	}
+
+	void previewWithoutResource_data()
+	{
+		QTest::addColumn<QString>("item");
+		QTest::addColumn<bool>("deselect");
+		QTest::newRow("deselected polygon") << "good.pol" << true;
+		QTest::newRow("bad polygon") << "bad.pol" << false;
+		QTest::newRow("bad forest") << "bad.for" << false;
+		QTest::newRow("deselected facade") << "three.fac" << true;
+		QTest::newRow("deselected folder") << "a" << true;
+	}
+	void previewWithoutResource()							// drawing it and using the mouse in it used to crash
+	{
+		QFETCH(QString, item);
+		QFETCH(bool, deselect);
+		const QByteArray name = item.toUtf8();
+		ExtraLibrary extra({
+			{ "library.txt",	"A\n800\nLIBRARY\n\nEXPORT test/c/good.pol good.pol\nEXPORT test/c/bad.pol bad.pol\nEXPORT test/c/bad.for bad.for\n" },
+			{ "good.pol",		"A\n850\nDRAPED_POLYGON\n\nTEXTURE_NOWRAP none.png\nSCALE 10 10\n" },
+			{ "bad.pol",		"nothing\n" },
+			{ "bad.for",		"nothing\n" } });
+		Doc doc = NewDoc();
+		Library lib(doc);
+		QVERIFY(lib.IsThere());
+		lib.packs->setCurrentText("All Libraries");
+		lib.list->expandAll();
+		WED_LibraryPreviewPane * preview = FindPane<WED_LibraryPreviewPane>(doc.w);
+		lib.Pick(name);
+		QVERIFY(lib.IsSelected(name));
+		QTest::qWait(100);
+		if (deselect)
+		{
+			lib.Pick(name, Qt::ControlModifier);
+			QVERIFY(!lib.IsSelected(name));
+			QTest::qWait(100);
+		}
+		int b[4];
+		preview->GetBounds(b);
+		const QPoint at = doc.At((b[0] + b[2]) / 2, b[1] + (b[3] - b[1]) * 3 / 4);
+		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+		for (Qt::MouseButton button : { Qt::LeftButton, Qt::RightButton })
+		{
+			QTest::mousePress(doc.Window(), button, Qt::NoModifier, at);
+			QTest::mouseMove(doc.Window(), at + QPoint(20, 20));
+			QTest::mouseRelease(doc.Window(), button, Qt::NoModifier, at + QPoint(20, 20));
+		}
+		preview->ScrollWheel((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 1, 0);
+		QTest::qWait(100);
+		QVERIFY(!FindPane<GUI_Button>(preview)->IsVisible());
+		QCOMPARE(lib.list->selectionModel()->hasSelection(), !deselect);		// no picture of a folder is left to click
 	}
 
 	void libraryTakesArrows()

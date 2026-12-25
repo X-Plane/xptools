@@ -113,3 +113,4 @@
 2026-12-25 | update | Qt panels: client size and canvas size, layout, strips, focus and commands, lifetime, event loops → gui-framework.md
 2026-12-25 | update | Window assembly with the library panel, splitter positions, text fields, `*` in the library tree → wed-ui-panes.md
 2026-12-25 | fix | Wayland: a floating panel of a stored layout is shown after its window, else it stays behind it → gui-framework.md
+2026-12-25 | fix | Library preview: no crash without a loaded polygon or forest; ClearResource resets the type → wed-ui-panes.md, punch list

@@ -309,6 +309,8 @@ Library selection is **not** document state and is **not** undoable.
 `WED_MapPane::SetResource`, which arms the matching create tool **and switches the map toolbar to it**.
 The preview pane broadcasts `WED_PRIVATE_MSG_BASE` with a `const char*` into its own `mRess` vector
 when a tile is clicked in directory-grid mode. The panel must copy it before it does anything else, and it does.
+`mRes` can be empty or name a file that can't be loaded, so look at what the `Get...` functions of `WED_ResourceMgr` return. `ClearResource`
+resets `mType` too: a type without a resource crashed the mouse functions.
 Clicking a `.pol` preview calls `WED_ResourceMgr::SetPolUV`, which sets the sub-texture UV box the
 polygon tool will use. That is shared resource-manager state, not undoable. The preview constructor
 queries GL (`GL_SAMPLES`, FBO support, retina scale) to decide on MSAA, so a GL context must be
