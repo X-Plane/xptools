@@ -63,6 +63,12 @@ private:
 
 };
 
+// The user has cancelled what was going on, so there is nothing to tell them
+class wed_cancelled_exception : public std::exception {
+public:
+	const char * what() const noexcept override { return "Cancelled."; }
+};
+
 const char *	WED_StringForOSError(int code);
 void			WED_ReportExceptionUI(const std::exception& what, const char * inFmt, ...);
 

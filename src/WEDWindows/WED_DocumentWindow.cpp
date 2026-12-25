@@ -23,6 +23,7 @@
 
 #include "WED_DocumentWindow.h"
 #include "WED_Document.h"
+#include "WED_Errors.h"
 
 #include "AptIO.h"
 #include "WED_Messages.h"
@@ -511,7 +512,14 @@ int	WED_DocumentWindow::HandleCommand(int command)
 	case gui_Close:		mDocument->TryClose();	return 1;
 	case gui_Save:		mDocument->Save(); return 1;
 
-	case gui_Revert:	mDocument->Revert();	return 1;
+	case gui_Revert:
+		try {
+			mDocument->Revert();
+		} catch(wed_cancelled_exception&) {
+		} catch(exception& e) {
+			DoUserAlert((string(e.what()) + "\n\nThe document stays as it was.").c_str());
+		}
+		return 1;
 
 	case gui_SelectAll:		WED_DoSelectAll(mDocument);		return 1;
 	case gui_SelectNone:	WED_DoSelectNone(mDocument);		return 1;

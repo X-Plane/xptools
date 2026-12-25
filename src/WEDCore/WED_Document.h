@@ -117,7 +117,8 @@ public:
 
 	//Saves the file, returns true if successful, false if not.
 	void				Save(void);
-	void				Revert(void);
+	void				Revert(void);						// Throws if the file can't be read (wed_cancelled_exception: it was the user who
+															// didn't want the backup). The document then stays as it was.
 	bool				IsDirty(void);
 	void				SetDirty();
 	bool				IsOnDisk(void);
@@ -128,6 +129,8 @@ private:
 	bool				ReadPrefInternal(const char * in_key, unsigned type, string &out_value) const;
 
 	void				WriteXML(FILE * fi);
+	string				ReadXML(const string& fname, bool keep, bool& exists);		// Replaces the content, as one command. Returns the error,
+															// "" if none. After an error, and if !keep, all is as before.
 
 	//Member Variables
 

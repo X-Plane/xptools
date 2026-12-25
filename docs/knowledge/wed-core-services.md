@@ -168,11 +168,6 @@ forms get persisted) are in [wed-entities.md](wed-entities.md#enum-system-invari
   value returns the old entry instead of asserting.
 - Binary undo (`ReadFrom`/`WriteTo`) stores the raw int.
 
-### `WED_Document::Revert` cancel path calls `throw;` with no active exception
-Cancelling "Open backup" after a failed XML parse runs a bare `throw;`, which is
-`std::terminate`. Details are under "Load failure" in
-[wed-object-model.md](wed-object-model.md#persistence-earthwedxml).
-
 ### Save/backup uses plain `rename()`
 `Save` backs up with plain `rename()`, which misbehaves on Windows, and one failure path leaves
 no `earth.wed.xml` at all. Details are under "Save" in

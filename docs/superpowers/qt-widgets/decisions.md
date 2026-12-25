@@ -571,3 +571,13 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Choice:** the last one.
 - **Reason:** a `QTextBrowser` has a frame, scroll bars and no size that fits its text.
 - **Reverse:** `AboutText` in `WED_AboutDialog.qt.cpp`.
+
+## 58. Cancel at "Open backup": no alert, and the document stays as it was (2026-12-25, part 5, fixes)
+
+- **Question:** Cancel ended WED, with the unsaved work of all documents. What should it do, while opening and in Revert?
+- **Options:** an alert as for other errors, or none; in Revert keep the old content, or leave an empty document.
+- **Choice:** no alert, as the user has just answered a question about it. Revert keeps the content, the undo steps and the settings, and the document counts as changed, so closing asks.
+  When the file can't be read at all, an alert says why, and that the document stays as it was. The same when the file is gone, which crashed WED too.
+- **Reason:** what is in memory may be the only good copy.
+- **Cost:** the backup is read twice, once to see if it is good and once after the question.
+- **Reverse:** `WED_Document::ReadXML` and `wed_cancelled_exception`.

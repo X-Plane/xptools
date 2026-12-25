@@ -911,6 +911,9 @@ template struct Expose<&GUI_Table::mGeometry>;
 static int			sSavePrompts = 0;
 static vector<int>	sSaveAnswers;
 static QStringList	sAlerts;
+static QStringList	sQuestions;				// each with two buttons
+static vector<int>	sAnswers;				// to them, then "no"
+static std::function<void()>	sWhileAsked;	// called for each of them
 static int			sFolderAsked = 0;			// file pickers
 static string		sFolderAnswer;				// "" = cancelled
 
@@ -924,7 +927,13 @@ static const PlatformModalHooks kHooks = {
 	},
 	[](const char *, const char *, const char *) -> char *			{ return nullptr; },
 	[](const char * msg)											{ sAlerts << msg; },
-	[](const char *, const char *, const char *, const char *)		{ return 0; },
+	[](const char * msg, const char *, const char *, const char *) -> int
+	{
+		sQuestions << msg;
+		if (sWhileAsked) sWhileAsked();
+		if (sAnswers.empty()) return 0;
+		return std::exchange(sAnswers, vector<int>(sAnswers.begin() + 1, sAnswers.end())).front();
+	},
 	[](const char *, const char *) -> int
 	{
 		++sSavePrompts;
@@ -1503,6 +1512,24 @@ class RunningWEDTests : public QObject {
 			}
 	}
 
+	static QString	Backup(string file)			{ return QString::fromStdString(file.insert(file.size() - 4, ".bak")); }
+	static QByteArray	ReadAll(const string& path)
+	{
+		QFile f(QString::fromStdString(path));
+		return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+	}
+	static void	CutFile(const string& path)		// in the middle, as after a full disk
+	{
+		QFile f(QString::fromStdString(path));
+		QVERIFY(f.size() > 100 && f.resize(f.size() / 2));
+	}
+	static int	CountUndos(const Doc& doc)
+	{
+		vector<string> names;
+		doc.d->GetUndoMgr()->GetUndoNames(names);
+		return names.size();
+	}
+
 	void	CloseAll(void)
 	{
 		sSaveAnswers.clear();
@@ -1687,6 +1714,9 @@ private Q_SLOTS:
 		sSavePrompts = 0;
 		sSaveAnswers.clear();
 		sAlerts.clear();
+		sQuestions.clear();
+		sAnswers.clear();
+		sWhileAsked = nullptr;
 		sFolderAsked = 0;
 		sFolderAnswer.clear();
 	}
@@ -2605,22 +2635,154 @@ private Q_SLOTS:
 		QCOMPARE(sAlerts.size(), 5);
 	}
 
+	void failedOpening_data()
+	{
+		QTest::addColumn<bool>("backup");
+		QTest::addColumn<int>("answer");						// to "Open backup"
+		QTest::newRow("no backup") << false << 0;
+		QTest::newRow("backup, Cancel") << true << 0;
+		QTest::newRow("backup, Open") << true << 1;
+	}
 	void failedOpening()										// the package can be renamed and opened again after it
 	{
+		QFETCH(bool, backup);
+		QFETCH(int, answer);
 		Start s(mStart);
-		const string a = NewPackage();
-		QFile xml(s.Path(a) + "/earth.wed.xml");
-		QVERIFY(xml.open(QIODevice::WriteOnly));
-		xml.write("no xml");
-		xml.close();
-		QVERIFY(!mStart->OpenPackage(a));
-		QCOMPARE(sAlerts.size(), 1);
+		Doc bad = NewDoc();
+		FILL(bad);
+		bad.d->Save();
+		bad.d->Revert();										// the file has fewer decimals
+		const string content = bad.Content(), file = bad.File(), a = bad.name;
+		CloseAll();
+		if (backup) QVERIFY(QFile::copy(QString::fromStdString(file), Backup(file)));
+		CutFile(file);
+		const QByteArray cut = ReadAll(file);
+
+		Doc other = NewDoc();									// with unsaved work
+		FILL(other);
+		const string work = other.Content();
+		s.Front();
+		sAnswers = { answer };
+		QCOMPARE(mStart->OpenPackage(a), answer == 1);
+		QCOMPARE(sQuestions.size(), backup ? 1 : 0);
+		QCOMPARE(sAlerts.size(), backup ? 0 : 1);				// none after Cancel: the user knows
+		QVERIFY(other.IsOpen() && other.d->IsDirty() && other.Content() == work);
+		QVERIFY(ReadAll(file) == cut);
+		if (answer)
+		{
+			Open(bad);
+			QVERIFY(bad.d && bad.Content() == content);
+			return;
+		}
+		QCOMPARE(WED_StartWindow::CountOpenDocuments(), 1);
 		QCOMPARE(s.State(a), QString());
 		QVERIFY(gApplication->CanQuit());
-		QVERIFY(xml.remove());
-		s.Rename(a, "Repaired");
-		QTRY_VERIFY(s.IsFolder("Repaired"));
-		QVERIFY(mStart->OpenPackage("Repaired"));
+		QVERIFY(QFile::remove(QString::fromStdString(file)));
+		s.Front();
+		const string to = string("Repaired ") + QTest::currentDataTag();
+		s.Rename(a, to);
+		QTRY_VERIFY(s.IsFolder(to));
+		QVERIFY(mStart->OpenPackage(to));
+	}
+
+	void revertDamagedFile_data()
+	{
+		QTest::addColumn<QString>("backup");
+		QTest::addColumn<int>("answer");						// to "Open backup"
+		QTest::addColumn<bool>("changed");						// there is unsaved work
+		QTest::newRow("Cancel") << "own" << 0 << true;
+		QTest::newRow("Cancel, nothing changed") << "own" << 0 << false;
+		QTest::newRow("Open backup") << "own" << 1 << true;
+		QTest::newRow("backup of another package, Cancel") << "other" << 0 << true;		// other objects with the same numbers
+		QTest::newRow("backup of another package, Open") << "other" << 1 << true;
+		QTest::newRow("no backup") << "" << 0 << true;
+		QTest::newRow("no file") << "gone" << 0 << true;
+	}
+	void revertDamagedFile()									// the document stays as it was, unless the user takes the backup
+	{
+		QFETCH(QString, backup);
+		QFETCH(int, answer);
+		QFETCH(bool, changed);
+		Doc other = NewDoc();
+		other.Key(Qt::Key_A, Qt::ControlModifier | Qt::ShiftModifier);		// one airport more, so all after it have other numbers
+		FILL(other);
+		other.Select("Hangar");
+		other.w->MenuPicked(gui_Clear);
+		other.d->Save();
+		other.d->Revert();										// the file has fewer decimals
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		doc.d->Revert();
+		const string saved = doc.Content(), file = doc.File();
+		const bool gone = backup == "gone", has_backup = !gone && !backup.isEmpty();
+		if (has_backup) QVERIFY(QFile::copy(QString::fromStdString(backup == "own" ? file : other.File()), Backup(file)));
+		if (gone)	QVERIFY(QFile::remove(QString::fromStdString(file)));
+		else		CutFile(file);
+		const QByteArray cut = ReadAll(file);
+		if (changed)
+		{
+			doc.Select("Hangar");
+			doc.w->MenuPicked(gui_Clear);
+			doc.d->WriteStringPref("test/key", "unsaved", IDocPrefs::pref_type_doc);
+			doc.d->WriteIntSetPref("test/set", { 3, 5 });
+		}
+		else QVERIFY(!doc.d->IsDirty());
+		const string before = doc.Content();
+		const int undos = CountUndos(doc);
+		auto in_hierarchy = [&](const char * what)
+		{
+			return !FindCell(doc, true, [&](const GUI_CellContent& c, const string&) { return c.text_val == what; }).isNull();
+		};
+		QVERIFY(in_hierarchy("Tower"));
+
+		bool intact = true;										// while a question is shown
+		sWhileAsked = [&]
+		{
+			doc.w->UpdateNow();									// the event loop of a real one draws the window
+			intact = intact && in_hierarchy("Tower") && doc.Content() == before;
+		};
+		if (changed) sAnswers = { 1 };							// "Are you sure ..."
+		sAnswers.push_back(answer);
+		doc.w->MenuPicked(gui_Revert);
+		sWhileAsked = nullptr;
+		QCOMPARE(sQuestions.size(), int(changed) + has_backup);
+		QCOMPARE(sAlerts.size(), has_backup ? 0 : 1);
+		QVERIFY(intact);
+		QVERIFY(ReadAll(file) == cut);
+		doc.w->UpdateNow();
+		if (answer)
+		{
+			QVERIFY(doc.Content() == (backup == "own" ? saved : other.Content()));
+			QVERIFY(in_hierarchy("Hangar") == (backup == "own"));
+			doc.Key(Qt::Key_Z, Qt::ControlModifier);
+			QVERIFY(doc.Content() == before);
+			return;
+		}
+		QVERIFY(doc.Content() == before);
+		QVERIFY(in_hierarchy("Tower") && in_hierarchy("Hangar") == !changed);
+		QCOMPARE(CountUndos(doc), undos);
+		QVERIFY(doc.d->IsDirty());								// what is on the disk is damaged, so closing has to ask in any case
+		if (changed)
+		{
+			set<int> numbers;
+			doc.d->ReadIntSetPref("test/set", numbers);
+			QVERIFY(numbers == set<int>({ 3, 5 }));
+			QCOMPARE(doc.d->ReadStringPref("test/key", "", IDocPrefs::pref_type_doc), string("unsaved"));
+			doc.Key(Qt::Key_Z, Qt::ControlModifier);			// its undo steps still work
+			QVERIFY(in_hierarchy("Hangar"));
+			doc.Key(Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+			QVERIFY(doc.Content() == before);
+		}
+
+		sSaveAnswers = { close_Save };
+		doc.d->TryClose();
+		QCOMPARE(sSavePrompts, 1);
+		QTRY_VERIFY(!doc.IsOpen());
+		Doc again;
+		again.name = doc.name;
+		Open(again);
+		QVERIFY(again.d && again.Content() == before);
 	}
 
 	void renameToTakenFolder()

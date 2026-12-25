@@ -346,6 +346,44 @@ void	WED_Document::Save(void)
 	LOG_MSG("delete aft save %.3lf s\n", elapsed.count());
 }
 
+string	WED_Document::ReadXML(const string& fname, bool keep, bool& exists)
+{
+	const map<string,string> old_prefs(mDocPrefs);
+	const map<string,set<int> > old_items(mDocPrefsItems);
+
+	auto put_back = [&]
+	{
+		mUndo.AbortCommand();
+		mDocPrefs = old_prefs;
+		mDocPrefsItems = old_items;
+		SetDirty();						// reading has reset the archive's count of changes. And the file isn't what we have.
+		mArchive.BroadcastMessage(msg_ArchiveChanged, wed_Change_Any);		// the objects have moved in memory
+	};
+
+	exists = true;
+	string result;
+	mUndo.__StartCommand("Revert from Saved.", __FILE__, __LINE__);
+	try {
+		WED_XMLReader	reader;
+		reader.PushHandler(this);
+		mDocPrefs.clear();
+		mArchive.ClearAll();
+		LOG_MSG("I/Doc reading XML from %s\n", fname.c_str());
+		result = reader.ReadFile(fname.c_str(), &exists);
+	} catch(...) {
+		// don't bail out of the load loop without aborting the command - otherwise undo mgr goes ape.
+		put_back();
+		throw;
+	}
+	if (!result.empty())
+		LOG_MSG("E/Doc Error reading XML %s\n", result.c_str());
+	if (keep && result.empty())
+		mUndo.CommitCommand();
+	else
+		put_back();
+	return result;
+}
+
 void	WED_Document::Revert(void)
 {
 	if(this->IsDirty())
@@ -354,87 +392,66 @@ void	WED_Document::Revert(void)
 		if(!ConfirmMessage(msg.c_str(), "Revert", "Cancel"))
 			return;
 	}
-	mDocPrefs.clear();
 	auto t0 = std::chrono::high_resolution_clock::now();
 
-	try {
+	const string fname(mFilePath + ".xml"), bak(mFilePath + ".bak.xml");
+	bool xml_exists, bak_exists;
+	string result = ReadXML(fname, true, xml_exists);
+
+	if(!xml_exists && GetRoot())			// not while opening: someone has moved the file away
+		WED_ThrowMessage(result.c_str());
+
+	if(!xml_exists)
+	{
+		// We have a brand new blank doc.
+
+		// BASIC DOCUMENT STRUCTURE:
+		// The first object ever made gets ID 1 and is the "root" - the one known object.  The WED doc goes
+		// to "object 1" to get started.
+		// THEN the root contains three well-known objects by name - so their order isn't super-important as
+		// children or in the archive.  The "World" is the outer most spatial group, the "selection" is our one
+		// and only selection object, and "choices" is our key-value dictionary for various random crap we'll
+		// need.  (Currently only current airprt is set in the key-value lookup.)
+
+		mDocPrefs.clear();
 		mUndo.__StartCommand("Revert from Saved.", __FILE__, __LINE__);
-		bool xml_exists;
-
-		WED_XMLReader	reader;
-		reader.PushHandler(this);
-		string fname(mFilePath + ".xml");
 		mArchive.ClearAll();
-
-		LOG_MSG("I/Doc reading XML from %s\n", fname.c_str());
-		string result = reader.ReadFile(fname.c_str(), &xml_exists);
-
-		if(xml_exists && !result.empty())
+		WED_Root * root = WED_Root::CreateTyped(&mArchive);				// Root object anchors all WED things and supports named searches.
+		WED_Select * sel = WED_Select::CreateTyped(&mArchive);			// Sel and key-choice objs are known by name in the root!
+		WED_KeyObjects * key = WED_KeyObjects::CreateTyped(&mArchive);
+		WED_Group * wrl = WED_Group::CreateTyped(&mArchive);			// The world is a group of name "world" inside the root.
+		sel->SetParent(root,0);
+		key->SetParent(root,1);
+		wrl->SetParent(root,2);
+		root->SetName("root");
+		sel->SetName("selection");
+		key->SetName("choices");
+		wrl->SetName("world");
+		mUndo.CommitCommand();
+		LOG_MSG("I/Doc brand new empty doc\n");
+	}
+	else
+	{
+		if(!result.empty())
 		{
-			LOG_MSG("E/Doc Error reading XML %s",result.c_str());
-			string msg("An error '");
-			msg += result + "'ocurred while opening the XML file.\n";
+			const string msg = "An error '" + result + "' occurred while opening the XML file.\n";
 
-			WED_XMLReader	reader_bak;
-			reader_bak.PushHandler(this);
-			mArchive.ClearAll();
-			fname = mFilePath + ".bak.xml";
-
-			LOG_MSG("I/Doc reading backup XML from %s\n", fname.c_str());
-			result = reader_bak.ReadFile(fname.c_str(), &xml_exists);
-
+			// The question comes with no command open and the old content in place, as its event loop draws our window
+			result = ReadXML(bak, false, bak_exists);
 			if (result.empty())
 			{
-				msg += "But a good backup file exists.\n";
-				if (ConfirmMessage(msg.c_str(), "Open backup", "Cancel") == 0)
-					throw;
+				if (ConfirmMessage((msg + "But a good backup file exists.\n").c_str(), "Open backup", "Cancel") == 0)
+					throw wed_cancelled_exception();
+				result = ReadXML(bak, true, bak_exists);
 			}
-			else
-			{
-				LOG_MSG("E/Doc Error reading backup XML %s", result.c_str());
+			if (!result.empty())
 				WED_ThrowPrintf("%s\nAnd the backup XML resulted in error: %s", msg.c_str(), result.c_str());
-			}
 		}
-
 		for (auto sp : mDocPrefs)
 			LOG_MSG("I/Doc prefs %s = %s\n", sp.first.c_str(), sp.second.c_str());
-
-		if(xml_exists)
-		{
-			mOnDisk=true;
-			mPrefsChanged = false;
-		}
-		else
-		{
-				// We have a brand new blank doc.
-
-				// BASIC DOCUMENT STRUCTURE:
-				// The first object ever made gets ID 1 and is the "root" - the one known object.  The WED doc goes
-				// to "object 1" to get started.
-				// THEN the root contains three well-known objects by name - so their order isn't super-important as
-				// children or in the archive.  The "World" is the outer most spatial group, the "selection" is our one
-				// and only selection object, and "choices" is our key-value dictionary for various random crap we'll
-				// need.  (Currently only current airprt is set in the key-value lookup.)
-
-				WED_Root * root = WED_Root::CreateTyped(&mArchive);				// Root object anchors all WED things and supports named searches.
-				WED_Select * sel = WED_Select::CreateTyped(&mArchive);			// Sel and key-choice objs are known by name in the root!
-				WED_KeyObjects * key = WED_KeyObjects::CreateTyped(&mArchive);
-				WED_Group * wrl = WED_Group::CreateTyped(&mArchive);			// The world is a group of name "world" inside the root.
-				sel->SetParent(root,0);
-				key->SetParent(root,1);
-				wrl->SetParent(root,2);
-				root->SetName("root");
-				sel->SetName("selection");
-				key->SetName("choices");
-				wrl->SetName("world");
-				LOG_MSG("I/Doc brand new empty doc\n");
-		}
-		mUndo.CommitCommand();
-	} catch(...) {
-		// don't bail out of the load loop without aborting the command - otherwise undo mgr goes ape.
-		mUndo.AbortCommand();
-		throw;
+		mOnDisk=true;
 	}
+	mPrefsChanged = false;
 
 	auto t1 = std::chrono::high_resolution_clock::now();
 	chrono::duration<double> elapsed = t1 - t0;

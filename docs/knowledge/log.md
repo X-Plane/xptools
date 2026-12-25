@@ -134,3 +134,4 @@
 2026-12-25 | update | Preferences apply at once, who is drawn again, what `CanQuit` does first → wed-core-services.md
 2026-12-25 | update | The picture of the start window, `open_package` during a rename → wed-mcp.md; start-up order → utils-platform-and-files.md; new places → index.md
 2026-12-25 | update | From source: a document without a window after a failed opening, `new_package` renames with fewer checks → punch list
+2026-12-25 | fix | A damaged file: Cancel at "Open backup" no longer ends WED, and a failed Revert leaves the document as it was → wed-object-model.md, wed-core-services.md, punch list

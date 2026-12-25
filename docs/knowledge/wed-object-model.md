@@ -45,7 +45,7 @@
   before Abort/Commit. The mechanism (confirmed by Ben, 2026-09-25): the modal loop dispatches
   events — timers, redraws — into code that assumes no command is open.
 - Every early `return` inside a command must Abort or Commit first. The only
-  `try/catch` that protects a command is in `WED_Document::Revert`.
+  `try/catch` that protects a command is in `WED_Document::ReadXML`, for `Revert`.
 - `StartCommand(x)` and `StartOperation(x)` are **macros** (in `WED_Persistent.h` and
   `IOperation.h`) that add `__FILE__/__LINE__` and call `__StartCommand`/`__StartOperation`.
   Do not declare any other function with those names. The file/line pair is what the
@@ -53,7 +53,9 @@
 
 ### Raw pointers do not survive undo, redo or revert
 - `WED_UndoLayer::Execute` restores objects in three ways:
-  - **changed** objects: `ReadFrom` into the *same* C++ object, so their address stays the same;
+  - **changed** objects: `ReadFrom` into the *same* C++ object, so their address stays the same.
+    The exception is an ID that now belongs to another class, after a Revert to a file from an earlier session
+    or another package (IDs are only unique within a session). That object is deleted and made anew;
   - **created** objects: `Delete()`;
   - **destroyed** objects: `WED_Persistent::CreateByClass(class, archive, same_id)`, which
     builds a **new C++ object at a new address** with the old ID.
@@ -232,8 +234,8 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
   `mUndo.__StartCommand`/`CommitCommand` **directly on the undo manager**, which bypasses
   `WED_Archive::CommitCommand` (no `mOpCount` bump, no DEV `Validate`). The constructor then
   purges undo. A menu Revert does not, so "Revert from Saved." stays on the undo stack.
-  **Revert being undoable is intended (Ben, 2026-09-25)** — don't add an undo purge. Whether
-  undoing it works cleanly is still untested. [Needs Runtime]
+  **Revert being undoable is intended (Ben, 2026-09-25)** — don't add an undo purge. `revertDamagedFile` in
+  `WEDQtTest` undoes one. If `WED_Repair` had to delete something, the undo steps are gone all the same.
 
 ## Persistence: earth.wed.xml
 
@@ -265,12 +267,19 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
   the property items through `WantsAttribute`/`WantsElement`. Extra non-property data goes out
   through `AddExtraXML` and comes back through an overridden `StartElement`
   (pattern: `WED_KeyObjects`).
-- **Load failure.** If the main file fails to parse, the archive is cleared and
-  `earth.wed.bak.xml` is tried. If the user then **cancels** "Open backup", the code runs a
-  bare `throw;` inside the `try` block. No exception is being handled there, so by the
-  language rules that is `std::terminate`, and the surrounding `catch(...)` that aborts the
-  undo command never runs. Confirmed bug (2026-09-25) — on [the punch list](../bug-punch-list.md);
-  the intent was presumably a thrown "user cancelled" exception.
+- **Load failure.** `WED_Document::ReadXML` reads a file into the live archive, inside a command. If that fails it puts everything
+  back, so `Revert` never leaves half a file in the document. Undo alone isn't enough for that:
+  - the doc prefs aren't in the archive, so they are kept and put back;
+  - reading zeroes `mOpCount`, so the document is marked dirty. That also holds if nothing was changed: the disk no longer has what
+    is in memory, so closing must ask;
+  - `AbortCommand` tells nobody, but all objects are new ones, so it sends `msg_ArchiveChanged` itself. Without it
+    `WED_PropertyTable` draws deleted objects.
+
+  If the main file can't be parsed, `earth.wed.bak.xml` is read as a trial and undone, then "Open backup" is asked, then it is read again.
+  The question must come with no command open and the old content in place, as its event loop draws the document's window.
+  `Revert` throws if there is nothing to show: `wed_cancelled_exception` after Cancel, for which callers show no alert, else an error
+  with the text for one. The constructor lets both through; `WED_StartWindow` and `WED_DocumentWindow` catch them.
+  Revert with the file gone is such an error too. Only while opening does a missing file mean a new, empty document.
   After load, `WED_Repair` deletes non-viable objects in a "Repair" command and purges undo.
 
 ### Format compatibility rules (non-obvious)

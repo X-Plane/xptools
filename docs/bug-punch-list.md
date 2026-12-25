@@ -35,14 +35,6 @@ Cause, confirmed from source: the text is only in the cell's text field until `G
 doesn't know about it. Fix: end the open edit with saving (`KillEditing(true)`) before Save, Close and Quit.
 See [gui-framework.md](knowledge/gui-framework.md#table-editing-lifetime-gui_table--gui_texttable).
 
-### Cancelling "Open backup" in Revert crashes WED
-`WED_Document::Revert` (`src/WEDCore/WED_Document.cpp`) — confirmed from source, 2026-09-25.
-When the main XML fails to load and a good `.bak.xml` exists, clicking "Cancel" on the
-"Open backup" prompt runs a bare `throw;` with no active exception → `std::terminate`. The
-surrounding `catch(...)` (which aborts the undo command) never runs. Fix: throw a real
-exception (e.g. `WED_ThrowPrintf`) or return cleanly.
-See [wed-object-model.md](knowledge/wed-object-model.md#persistence-earthwedxml).
-
 ### macOS: Shift+Cmd+Q logs out when "Make Regular Poly" is disabled
 `src/WEDWindows/WED_Menus.cpp:122` gives this command Shift+Cmd+Q, which is also the system's shortcut for "Log Out...".
 - **Observed**, 2026-12-24, in the system log, once in each of two builds: while a test program sent keys to WED from inside the process,

@@ -25,6 +25,7 @@
 #include "WED_DialogUtils.qt.h"
 #include "WED_Document.h"
 #include "WED_DocumentWindow.h"
+#include "WED_Errors.h"
 #include "WED_Menus.h"
 #include "WED_Messages.h"
 #include "WED_PackageMgr.h"
@@ -545,6 +546,8 @@ int			WED_StartWindow::HandleCommand(int command)
 					sOpening.clear();
 					gPackageMgr->SetRecentName(name);
 					nd.d->AddListener(this);
+				} catch(wed_cancelled_exception&) {
+					sOpening.clear();
 				} catch(exception& e) {
 					sOpening.clear();
 					DoUserAlert(e.what());				
