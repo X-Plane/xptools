@@ -118,6 +118,7 @@ One entry per open choice, in this form:
   beside its tool buttons, until the user closes the panel; the preview's fixed column costs that room. Other cost: a document window can't be narrower than about 650 pixels with
   the panel docked at a side and its strip (see 15). A panel that got narrower this way is stored as narrow, so the next document has it narrow too.
 - **Reverse:** `MIN_CONTENT`, `PlaceSplitters` and `WidthOnScreen` in `WED_DocumentWindow.cpp`.
+- **Changed by 35:** the preview's column is gone, and the minimum is 300 x 200.
 
 ## 11. The property panes keep their width when the panel moves, closes or floats (2026-12-24, Task 5)
 
@@ -213,6 +214,7 @@ One entry per open choice, in this form:
 - **Choice:** checked, as Qt's own action for a panel (`QDockWidget::toggleViewAction`) does it.
 - **Reason:** plain Qt, no own state. It doesn't matter while a window has only one panel.
 - **Reverse:** `nextCheckState` in `XWinPanelStrip.qt.cpp`.
+- **Changed by 36:** the button is still checked, but a click brings the panel to the front first.
 
 ## 21. A document's window appears only once it has its size (2026-12-25, Task 5c)
 
@@ -278,6 +280,7 @@ One entry per open choice, in this form:
 - **Reason:** less code, and it goes the same way as a stored layout. Qt keeps the width of a panel in pixels and gives the rest to the content, so it
   is the same in a window that has another size by then.
 - **Reverse:** the commit.
+- **Changed by 38:** it is restored twice, and the command is called "Restore Frames".
 
 ## 26. Qt decides if a stored layout is valid (2026-12-25, Task 5d)
 
@@ -290,6 +293,7 @@ One entry per open choice, in this form:
 - **Consequence:** a layout of other panels with the same version is no longer refused. No released or older build can have stored one.
 - **Not solved, as before:** a damaged number of toolbars makes Qt count for a long time.
 - **Reverse:** the commit.
+- **Changed by 35:** the version is 2 since the preview is a panel, and its name is `XWinQtImpl::layout_version`.
 
 ## 27. The MCP server's picture of the whole window is `QWidget::grab()` (2026-12-25, Task 6)
 
@@ -310,6 +314,7 @@ One entry per open choice, in this form:
   inside the press on the Mac. In each of these an event loop would run inside the server's call.
 - **Consequence:** splitters, scroll bars and floating panels can't be dragged, and `key` still goes to WED's own panes only.
 - **Reverse:** `ClickPanel` in `XWinPanels.qt.cpp`, and the part for `space` in `mouse` in `WED_MCPToolsMap.cpp`.
+- **Changed by 37:** in the picture of the library preview drags and right clicks work too, and `ClickPanel` is `XWin::MousePanel`.
 
 ## 29. The window of the parity test is 1750 wide for everybody (2026-12-25, Task 6)
 
@@ -327,3 +332,85 @@ One entry per open choice, in this form:
 - **Choice:** without a selection, `previewIsDrawnForEachSelection` checks that the label is visible and as large as the picture.
 - **Reason:** that is what the user sees. The next selection hides the label, and the picture is drawn anew then.
 - **Reverse:** the last lines of `pick` in the test.
+
+The plan of part 7 wanted its decisions from number 30 on. That number was taken by then, so they begin here.
+
+## 31. No host for old panes (2026-12-25, part 7)
+
+- **Question:** the preview was a `GUI_Pane`, which only lives in a `GUI_Window`. How does it get into a panel?
+- **Options:** a widget that does for one root pane what `GUI_Window` does (frames, bounds, mouse, modifiers, tips, no commands during a drag); a drawing class without a window
+  system, and a small Qt widget round it.
+- **Choice:** the second one: `WED_LibraryPreview` and `WED_LibraryPreviewWidget`. The code that draws stays as it was.
+- **Reason:** after parts 8 to 10 the only old pane that is left is the "Texture" tab (`src/WEDTCE`). It has tools, keys and an undo operation that is open during a drag, and
+  the preview has none of these. If that tab needs a host, part 9 should design it for that.
+- **Reverse:** the commits of part 7.
+
+## 32. Commands may run during a drag in the preview (2026-12-25, part 7)
+
+- **Question:** the OpenGL area holds menu commands back while a mouse button is down. Does the preview?
+- **Options:** the same there (`BeginDefer`, `XWin::IsBusy`); let them run.
+- **Choice:** let them run.
+- **Reason:** between press and release the preview keeps only angles and sizes: no undo operation, and no pointers into the document. Even a command that closes the document is safe
+  (`previewCloseInDrag`).
+- **Reverse:** the mouse functions of `Canvas` in `WED_LibraryPreviewWidget.qt.cpp`.
+
+## 33. Smooth edges come from Qt (2026-12-25, part 7)
+
+- **Question:** the preview had a multisampled framebuffer of its own. Keep it?
+- **Options:** keep it; `QSurfaceFormat::setSamples(4)` for its widget.
+- **Choice:** the second one.
+- **Reason:** much less code, and no mistake with the scissor box or the id of the window's framebuffer. The exception for Retina screens goes too, so edges are smooth there now;
+  whether that is fast enough on an old Mac is not checked. A system that can't do it gets a plain picture, by Qt's source.
+- **Reverse:** the constructor of `Canvas` in `WED_LibraryPreviewWidget.qt.cpp` to switch it off.
+
+## 34. The text and the button of the preview are Qt's, the picture stays dark (2026-12-25, part 7)
+
+- **Question:** WED drew the information and the button for the variant into the picture. And now?
+- **Options:** labels on top of the picture; a label below it. A picture in the colours of the system, or dark.
+- **Choice:** a `QLabel` below the picture that wraps, a `QPushButton` at the picture's top right, and a second label over the picture while nothing is selected. The picture keeps its dark
+  background.
+- **Reason:** this way all of a small picture can be seen, and each part of a `.pol` can be clicked. White lines and light objects need the dark background, like the map.
+- **Reverse:** the constructor of `WED_LibraryPreviewWidget`.
+
+## 35. `AddPanel` takes a height, and stored layouts start new once (2026-12-25, part 7)
+
+- **Question:** a panel below another one got 20 pixels, as an OpenGL widget has no size hint. What gives it its height, and what about stored layouts, which don't know it?
+- **Options:** a size hint; a height for `AddPanel`. Repair old layouts; raise the version.
+- **Choice:** a height, 300 for the preview, and version 2. The content's minimum goes down to 300 x 200, as the column of 200 is gone.
+- **Reason:** with a size hint Qt gave only 220 of the 300. The height counts for the size that the window has then, and Qt shares it out in proportion later. Repairing would need Qt's
+  private format (see 26).
+- **Consequence:** every user's panel layout is forgotten once.
+- **Reverse:** `PREVIEW_HEIGHT` in `WED_LibraryPanel.qt.cpp`, `layout_version` in `XWin.qt.h`.
+
+## 36. The button of a panel behind another tab brings it to the front (2026-12-25, part 7)
+
+- **Question:** with a second panel, tabs are possible. A click on the button of the hidden one closed it, so nothing seemed to happen (20).
+- **Options:** leave it; bring the panel to the front, and hide it with the next click.
+- **Choice:** the second one, for docked panels.
+- **Reason:** that is what the user wants to see. A floating panel always goes: whether it can be seen isn't known on Windows and the Mac.
+- **Reverse:** the line with `visibleRegion` in `XWinPanelStrip.qt.cpp`.
+
+## 37. The MCP server can drag and right-click in the preview (2026-12-25, part 7)
+
+- **Question:** outside the OpenGL area only left clicks were allowed (28), and the preview is used by dragging. What is safe?
+- **Options:** nothing more; drags everywhere; both only in an OpenGL widget of a panel.
+- **Choice:** the last one.
+- **Reason:** no drag and drop and no menu, so no event loop, can start there.
+- **Reverse:** the conditions in `XWin::MousePanel`.
+
+## 38. "Restore Frames" restores Qt's layout twice (2026-12-25, part 7, Task 5)
+
+- **Question:** the preview got a wrong height (420 instead of 290 pixels) if it had been closed and the window had another size since. Why, and what helps?
+- **Options:** set the height by hand afterwards; show all panels before restoring; restore twice.
+- **Choice:** restore twice. Qt gives a closed panel its place anew in the first pass, and in the second one none is closed any more.
+- **Reason:** one line, and no knowledge of sizes. An older note says that this can leave wrong widths. So it was tried with random changes to two panels before each restore, 70 per run: in two runs on
+  Wayland and one on X11 all widths were right, and one height in each run on Wayland was wrong, just after a resize. With a single restore 9 of 70 were wrong.
+- **Reverse:** `XWin::ShowAllPanels`.
+
+## 39. Each OpenGL widget draws two more frames after it is shown, on all systems (2026-12-25, part 7, Task 5)
+
+- **Question:** on X11 the preview was black after a drag out of the window or into tabs, until something drew again.
+- **Options:** two frames only on X11, or only after Qt's internal event for a new window; the same everywhere.
+- **Choice:** everywhere, after each show. Wayland already had one more frame for another reason.
+- **Reason:** what loses the picture is Qt's own code for all systems, and nobody has tried Windows or a Mac yet. Two frames cost nothing that can be seen.
+- **Reverse:** the last lines of `XWinQtCanvas::event`.

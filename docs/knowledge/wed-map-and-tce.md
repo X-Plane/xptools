@@ -108,7 +108,7 @@ Ctrl-click on single-point handles is ignored so that Ctrl can toggle selection 
 
 ### Preview rendering
 
-`WED_PreviewLayer` turns entities into `WED_PreviewItem`s, each with a layer number taken from the `group_*` enum in `WED_PreviewLayer.h`. That enum mirrors X-Plane's layer groups with gaps left for ±offsets. `layer_group_for_string` maps `.pol`/`.lin` `LAYER_GROUP` names onto it. The same function and enum are used by validation (`WED_ValidateATCRunwayChecks.cpp`), and `draw_obj_at_xyz`/`draw_agp_at_xyz` are reused by `WED_LibraryPreviewPane` and `WED_FacadePreview`. Changes here affect more than the map. (`kGroupNames` maps "unpaved_runways" onto the unpaved taxiway range — a bug (Ben, 2026-09-25), on [the punch list](../bug-punch-list.md).)
+`WED_PreviewLayer` turns entities into `WED_PreviewItem`s, each with a layer number taken from the `group_*` enum in `WED_PreviewLayer.h`. That enum mirrors X-Plane's layer groups with gaps left for ±offsets. `layer_group_for_string` maps `.pol`/`.lin` `LAYER_GROUP` names onto it. The same function and enum are used by validation (`WED_ValidateATCRunwayChecks.cpp`), and `draw_obj_at_xyz`/`draw_agp_at_xyz` are reused by `WED_LibraryPreview` and `WED_FacadePreview`. Changes here affect more than the map. (`kGroupNames` maps "unpaved_runways" onto the unpaved taxiway range — a bug (Ben, 2026-09-25), on [the punch list](../bug-punch-list.md).)
 
 `WED_MapPreviewPane` keeps its own copy of the entity walk (`DrawVisFor` in that file), which uses `zoomer.PixelSize()` for camera-aware culling of small composites. It has no hide or lock filtering. All `GUI_Window`s share one GL context with the first window created (`GUI_Window` constructor), so `ITexMgr` texture IDs work in both windows.
 

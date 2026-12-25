@@ -16,7 +16,7 @@ converts to this layout. The PNG and JPEG loaders flip rows and swap R/B, and th
 reorders libtiff's packed `uint32`s by `#if BIG/LIL`. BMP and uncompressed DDS are stored this
 way already. The writers convert back. `WriteBitmapToPNG` flips rows, and both DDS writers go to
 RGBA with the top row first (see `swap_bgra_y`). Code that reads pixels directly
-(`WED_ResourceMgr`'s control texture, `WED_LibraryPreviewPane`'s line luminance,
+(`WED_ResourceMgr`'s control texture, `WED_LibraryPreview`'s line luminance,
 `WED_SlippyMap`'s tint) has to assume BGR with row 0 at the bottom. A comment in
 `LoadTextureFromImage` calls choosing BGR "the real architectural misfortune". Don't try to
 change it.
@@ -327,7 +327,7 @@ next power of two **up** (so 1000 becomes 512).
   `WED_WorldMapLayer` and `WED_TCE` are the main `LookupTexture` callers. `WED_SlippyMap` decodes
   cached tiles with PNG (gamma 0), falling back to JPEG, and tints them in place (it assumes
   `pad == 0`).
-- [wed-ui-panes.md](wed-ui-panes.md): `WED_LibraryPreviewPane` loads textures and computes line
+- [wed-ui-panes.md](wed-ui-panes.md): `WED_LibraryPreview` loads textures and computes line
   luminance from raw `ImageInfo` bytes.
 - [gui-framework.md](gui-framework.md): `GUI_GetImageResource` decodes embedded UI PNGs and JPEGs
   from memory (`CreateBitmapFromPNGData` with `leaveIndexed = 1`).

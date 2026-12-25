@@ -27,7 +27,7 @@ Paths are relative to `src/`.
 | WEDTCE | 14 | [wed-map-and-tce.md](wed-map-and-tce.md) |
 | WEDWindows | 22 | [wed-ui-panes.md](wed-ui-panes.md) |
 | WEDProperties | 4 | [wed-ui-panes.md](wed-ui-panes.md) |
-| WEDLibrary | 4 | [wed-ui-panes.md](wed-ui-panes.md) |
+| WEDLibrary | 6 | [wed-ui-panes.md](wed-ui-panes.md) |
 | WEDImportExport | 30 | [wed-import-export.md](wed-import-export.md) |
 | WEDFileCache | 6 | [wed-network-and-filecache.md](wed-network-and-filecache.md) |
 | WEDNetwork (mostly compiled out) | 11 | [wed-network-and-filecache.md](wed-network-and-filecache.md) |
@@ -42,7 +42,7 @@ Paths are relative to `src/`.
 |---|---|---|
 | Interfaces | 13 | [wed-entities.md](wed-entities.md) (IGIS, IPropertyObject, …) · [wed-object-model.md](wed-object-model.md) (IResolver, IOperation) · [wed-core-services.md](wed-core-services.md) (ILibrarian, ITexMgr, IDocPrefs) |
 | GUI | 79 | [gui-framework.md](gui-framework.md) |
-| UI (XWin window layer, on Qt) | 23 | [gui-framework.md](gui-framework.md) |
+| UI (XWin window layer, on Qt) | 22 | [gui-framework.md](gui-framework.md) |
 | OGLE (text-edit engine) | 2 | [gui-framework.md](gui-framework.md) |
 | Utils — geometry, GIS math, libtess2 | 66 | [utils-geometry.md](utils-geometry.md) |
 | Utils — platform, files, asserts, zip | | [utils-platform-and-files.md](utils-platform-and-files.md) |
@@ -157,7 +157,7 @@ Paths are relative to `src/`.
 - Hard-coded submenu indices → [wed-ui-panes.md](wed-ui-panes.md#submenus-are-attached-by-hard-coded-item-index)
 - Per-platform menus → [wed-ui-panes.md](wed-ui-panes.md#per-platform-menu-differences)
 - Multi-selection in the property pane → [wed-ui-panes.md](wed-ui-panes.md#property-table-model-wed_propertytable)
-- Library panel (`QTreeView`, its model, search) → [wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)
+- Library panel (`QTreeView`, its model, search) and its preview → [wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)
 - Stored window size, splitters and panel layout → [wed-ui-panes.md](wed-ui-panes.md#window-assembly-wed_documentwindow-constructor)
 - Commands deferred while the mouse is down → [gui-framework.md](gui-framework.md#commands-and-keys-are-deferred-while-any-mouse-button-is-down)
 - Re-entrant event loops, timers firing inside handlers → [gui-framework.md](gui-framework.md#handlers-can-re-enter-the-event-loop-and-timers-fire-inside-them)
@@ -170,7 +170,7 @@ Paths are relative to `src/`.
 ### Qt window layer (files `*.qt.cpp`)
 - Which Qt a Debug build uses → [utils-platform-and-files.md](utils-platform-and-files.md#build-flags-and-the-forced-include) · `Building.md`
 - Start-up, quitting, the shared GL context → [gui-framework.md](gui-framework.md#qt-start-up-xqtappqth)
-- Dock panels, the strip, their layout and `kLayoutVersion`, client size against canvas size, `GUI_QtFocus`, keys in panels → [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth)
+- Dock panels, the strip, their layout and `XWinQtImpl::layout_version`, `XWinQtCanvas`, client size against canvas size, `GUI_QtFocus`, keys in panels → [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth)
 - OpenGL windows, frames, event loops inside `GLDraw` → [gui-framework.md](gui-framework.md#qt-opengl-windows-xwinglqtcpp)
 - Timers, clipboard, drag and drop → [gui-framework.md](gui-framework.md#qt-timers-clipboard-and-drags-gui_timerqtcpp-gui_clipboardqtcpp-xwinqtcpp)
 - Keyboard mapping, live modifiers → [gui-framework.md](gui-framework.md#qt-keyboard-xqtkeysqth)

@@ -536,11 +536,30 @@ damaged, `QMainWindow::restoreState` counts up to it, which can take very long, 
 Way out: delete the line with `document_panels` in the prefs file. Not solved in WED, as it would have to read Qt's private format.
 See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 
-### An `.agp` without tiles can crash WED when it is placed or validated
+### An `.agp` without tiles can crash WED when it is placed, drawn or validated
 From source, 2026-12-25, not tried: `WED_ResourceMgr::GetAGP` returns true for a file with only a valid header, and then `tiles` is empty.
-`src/WEDEntities/WED_ObjPlacement.cpp` (viewpoint height, visible distance) and `src/WEDCore/WED_Validate.cpp` (the `set_AGL` check for
-the Gateway) use `tiles.front()` without a check. The library preview does check.
+These use `tiles.front()` without a check:
+- `src/WEDEntities/WED_ObjPlacement.cpp:122` (viewpoint height) and `:171` (visible distance). The map calls the second one for each object
+  (`Cull` -> `GetVisibleDeg`), so opening a document with such an `.agp` is enough;
+- `src/WEDMap/WED_PreviewLayer.cpp:426` (drawing in the map);
+- `src/WEDCore/WED_Validate.cpp:653` (the `set_AGL` check for the Gateway);
+- `src/WEDWindows/WED_GroupCommands.cpp:4352` (break apart), and `:4262`, also reached from the upgrade of jetways at `:5272`.
+
+`GetAGP` itself reads damaged files without a check too: `END_CUTS` in a tile without `CUT_H` or `CUT_V` (`front()` of an empty vector), and
+`ANCHOR_PT`, `CROP_POLY` or an `OBJ_` line before the first tile (null `ti`). The library preview does check for tiles.
+Likely fix direction: let `GetAGP` fail for such files, so that no caller needs a check.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md).
+
+### Damaged facades and objects can crash the previews
+From source, 2026-12-25, not tried. The files load without a complaint, and drawing them in the map or in the library preview, or describing
+them there, reads from an empty vector:
+- a facade of the new kind (type 2) with a `WALL` without a `SPELLING`: `UTL_pick_spelling` (`src/WEDEntities/WED_FacadePreview.cpp:75`,
+  called at `:1060`);
+- one with a floor without `ROOF_HEIGHT`, while another floor has one: `bestFloor->roofs` at `:1312` (preview only) and `:1347`;
+- a facade of the old kind whose first wall has no `BOTTOM`, `MIDDLE` or `TOP`: `t_floors.back()` at `:683`, in the text of the preview;
+- an object with `ANIM_rotate_begin` or `ANIM_trans_begin` and no keys: `keyframes.front()` at `src/Obj/ObjDraw.cpp:399` and `:409`.
+
+Likely fix direction: refuse or complete such files where they are loaded (`WED_ResourceMgr::GetFac`, `src/Obj/XObjReadWrite.cpp`).
 
 ### Library preview: a facade is flat after an `.agp` was selected
 `WED_LibraryPreview::SetResource` sets the height to 0 for an `.agp`. A facade of the new kind keeps the last height, so it

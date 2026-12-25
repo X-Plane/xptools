@@ -44,7 +44,7 @@ the pointers valid. Callers (map layers, `agp_t::obj_t::obj`, `agp_t::fac_t::fac
 - **Facade variants live in a `vector<fac_info_t>`.** `GetFac(vpath, info, variant)` calls
   `push_back` to load a missing variant, and a reallocation invalidates every `fac_info_t*`
   handed out earlier for that vpath, including the one an `.agp` cached in `fac_t::fac`.
-  `WED_LibraryPreviewPane` requests variants greater than 0. Not seen as a crash, but the
+  `WED_LibraryPreview` requests variants greater than 0. Not seen as a crash, but the
   invalidation is real C++ semantics — on [the punch list](../bug-punch-list.md), low priority (Ben, 2026-09-25).
 - Calling `Purge()` would leave all of the above dangling. That is one reason not to wire up the
   message handler naively.
@@ -334,7 +334,7 @@ It also reads the X-Plane version from the start of `<xsystem>/Log.txt`
   consumers of `WED_ResourceMgr` and `ITexMgr`, and they hold raw cache pointers across frames.
 - [wed-ui-panes.md](wed-ui-panes.md): `WED_StartWindow` (opens docs, changes the X-Plane folder,
   rescans on activate), `WED_DocumentWindow` (pref round-trip, export-target menu),
-  `WED_LibraryPanel` / `WED_LibraryPreviewPane`.
+  `WED_LibraryPanel` / `WED_LibraryPreview`.
 - [wed-entities.md](wed-entities.md): entities query the ResourceMgr (`GetFac`, `GetObj`) for
   sizes and walls. Line and surface enums come from the library scan.
 - [wed-validation.md](wed-validation.md): relies on `IsResourceDeprecatedOrPrivate`, `IsResourceDefault`,

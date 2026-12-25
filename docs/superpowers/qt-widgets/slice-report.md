@@ -15,8 +15,10 @@ OpenGL area in the middle, with WED's old panes. It works on Linux, on Wayland a
 
 Dark: ![dark](slice-dark.png)
 
-The pictures also show the largest flaw: the preview is stuck in an empty column of 200 pixels between the library and the map tools. It was below the library
-before. Part 7 fixes that and is next.
+The pictures are from the first slice. They show the preview in an empty column of 200 pixels between the library and the map tools. Since part 7 it is
+under the library, in a panel of its own.
+
+**Part 7 is done too;** its results are [below](#part-7-the-library-preview-done). What is before that section describes the first slice, except where it names part 7.
 
 ## Results
 
@@ -84,20 +86,20 @@ finds everything is slower, 20 -> 26 ms, and deleting it 1.6 -> 6 ms (22).
 Most important first. Each has its way back in `decisions.md`.
 
 1. **Panels keep their keys (24).** With the focus in the library, Delete, Backspace, Esc, Return and tool letters do nothing in the scenery. Click the map first.
-2. **The preview has a fixed column beside the map for now (10).** Part 7 moves it. The splitter between library and preview is gone.
+2. **The preview is a panel under the library (31, 34, 35),** with its text below the picture. Stored panel layouts were forgotten once for it.
 3. **The library is a plain `QTreeView` (22), without own keys or mouse.** `*` opens one level per press. An unopened folder has a triangle even if it is empty.
 4. **The panel's layout is global, not per document (26, `qt/document_panels` in the prefs).** The last closed window wins. A damaged layout gives the first one.
-5. **The map gets or gives the room when the panel closes, moves or floats (11),** not all panes in proportion. The content has a minimum of 500 x 200 (10), so a
-   document window with a docked panel can't be narrower than about 650.
-6. **The strip:** no menu on it (18), ignored while WED is busy (19), at a side also for a panel at the top or bottom (16). **A panel behind another tab counts as
-   shown, so a click hides it instead of raising it (20).** Decide that again with the second panel.
+5. **The map gets or gives the room when the panel closes, moves or floats (11),** not all panes in proportion. The content has a minimum of 300 x 200 (35), so a
+   document window with a docked panel can't be narrower than about 450.
+6. **The strip:** no menu on it (18), ignored while WED is busy (19), at a side also for a panel at the top or bottom (16). A click on the button of a panel
+   behind another tab brings it to the front, and the next one hides it (36).
 7. **A floating panel may get the focus when it appears (17),** as the system wants.
 8. **Files still have `window/main_split` and `window/prev_split` for older versions (14).** Costs code in `OldSplit`.
 9. **A document window appears only when it has its size (21).** Needed for a correct size on X11.
 10. **Ctrl+U and Ctrl+E in a text field on Linux belong to the text,** Qt's default, also in later text fields. For WED's commands click on the map first.
 11. **Undo from the menu can change the scenery while the cursor is in the search field (4):** if the field has nothing to undo, the command goes to the
     document, and the menu item names the change. The key Ctrl+Z never does that.
-12. Test tools: the MCP server only left-clicks in Qt panels (28); the parity window is 1750 wide (29).
+12. Test tools: the MCP server only left-clicks in Qt panels (28), except in the picture of the preview (37); the parity window is 1750 wide (29).
 
 ## What users notice
 
@@ -144,7 +146,7 @@ phase 2 on offsets of the Linux style. Then, with a scratch prefs file and X-Pla
 | Task 4: `GUI_TableModel` and `GUI_TableView`, one flat table for all parts | Deleted. The library has a `QTreeView` on a `QStandardItemModel`, in `WED_LibraryPanel.qt.cpp`. Parts 6, 8 and 9 make their own, without a common base |
 | `XQtPanelKeys`, unused keys go to the map | Deleted (24) |
 | `WED_LibraryListAdapter`, `WED_LibraryPane`, `WED_LibraryFilterBar` stay as data source | Deleted |
-| `SynthWidgetMouse` | `XWin::ClickPanel`, and `XWin::FocusContent` before a click in the canvas |
+| `SynthWidgetMouse` | `XWin::MousePanel`, and `XWin::FocusContent` before a click in the canvas |
 | Part 8 "starts as a flat table with indents" | Start from a `QTreeView`. Its selection is the document's, with undo |
 | Part 10 "a menu lists the panels" | The strip already does. Proposal: no menu |
 | Light and dark follow the system, but not how | On Linux Qt needs D-Bus for that, so it is built with it now (`with_dbus` in `conanfile.py`) |
@@ -162,59 +164,64 @@ Limits: undo and document data, file formats and prefs, commands and map tools k
 
 ## What changes for parts 7 to 11
 
-### Part 7: the preview in a dock of its own under the library
+### Part 7: the library preview (done)
 
-**What is there.** `WED_LibraryPreviewPane` is a `GUI_Pane` and `GUI_Commander`. `WED_DocumentWindow`'s constructor makes it and packs it at the left of the OpenGL area, `PREVIEW_WIDTH`
-wide. `WED_LibraryPanel::SetMap` connects both ways: a selection calls `SetResource` or `ClearResource`; a click on a picture of a folder broadcasts
-`WED_PRIVATE_MSG_BASE` with the path. The pane draws objects, facades, polygons and others itself. A left drag turns the object, a right drag changes the size of a facade, the shown road of a road network, and the height and shown tiles of an autogen or `.agp`, the wheel
-zooms, a click in a `.pol` picks a part of the texture (`SetPolUV`), and it has a `GUI_Button` as a child.
+The preview is a dock panel of its own under the library. There is no host for old panes: `WED_LibraryPreview` only draws, and `WED_LibraryPreviewWidget` is a small Qt widget with the picture, a
+button and two labels (31 to 37). The strip, tabs, floating, closing and Restore Frames work for it as for the library. How it works is in
+[wed-ui-panes.md](../../knowledge/wed-ui-panes.md#library-browser-wedlibrary) and [gui-framework.md](../../knowledge/gui-framework.md#qt-opengl-windows-xwinglqtcpp).
 
-**What a second OpenGL area needs.** An `XWin` has exactly one: `XWinQtGL` draws `window()`'s `GLDraw`, and `XWinQtImpl::ContentEvent` sends mouse and keys to `owner`. A pane gets all from its
-parents, and the last one is always a `GUI_Window`. So the host must be a root pane that does, for one widget, what `GUI_Window` does:
-- `GLDraw`: `GUI_GraphState` init and reset, pixel scale of its own screen (a floating panel can be on another one), viewport, projection, clear, scissor on;
-- `Refresh` to `update()`, `ParentResized` to the children when the size changes, `IsVisibleNow`, `IsActiveNow`;
-- mouse down, drag, up, move and wheel in GUI coordinates (y from the bottom), `GetMouseLocNow`, `IsDragClick`, `IsKeyPressedNow`, help tips;
-- **no commands during a drag:** `GUI_Window::ClickDown` calls `BeginDefer()` of the root commander before `MouseDown`, and `ClickUp` calls `EndDefer()` after `MouseUp`, in this order.
-  In between `GUI_Commander` keeps commands and keys, and runs them at the end. Without it Ctrl+Z or Delete runs in the middle of a drag, in part 10 even inside an open
-  undo operation, and the preview is used almost only by dragging;
-- no MCP jobs, close or quit during a drag: `XWinQtImpl::Press` and `Release` make `XWin::IsBusy()` true in between. It does not hold back menu commands.
-  (`sDragClick` in `ContentEvent` swallows shortcuts only while `IsDragClick` waits);
-- a parent `GUI_Commander`. Today that is the document window. With a `GUI_QtFocus` round the host, commands still get there; the pane itself handles no keys;
-- the alpha fix, `in_resize` and `redraw` rules of `XWinQtGL`, `XWinQtBusy::drawing`, and `XWinQtKeep` round all that calls WED.
+**Results,** on the same virtual displays as above, after the last change to the code. Passed / failed / skipped:
 
-Sharing that code with `XWinQtGL` and `GUI_Window` is better than a copy. Part 10 may need the same host for the map.
+| Check | wl | x11 |
+|---|---|---|
+| `XWinQtTest` | 527 / 0 / 16 | 537 / 0 / 6 |
+| `WEDQtTest` | 197 / 0 / 4 | 200 / 0 / 1 |
+| MCP phases 1, 2, 3, checks | 15, 30, 10 / 0 failed | the same |
+| Parity with the old program, panels open and closed | 0 differences in both | 0 differences in both |
+| 38 tests of panels, library and preview in `WEDQtTest` with AddressSanitizer | 72 / 0 / 0, no report | 72 / 0 / 0, no report |
 
-**OpenGL.** All contexts share textures and buffers (`AA_ShareOpenGLContexts`). Framebuffer objects are never shared, but the pane makes and deletes its own in each frame and asks
-for the one that is bound, so that works. Its constructor wants a current context and casts its commander to `XWinGL` for it. That cast must still work, or be replaced.
-`begin3d`/`end3d` copy with `glBlitFramebuffer`, which the scissor test cuts, and so far the pane was always in the bottom left corner. In a widget of its own it is again.
+**What users notice:**
+- The preview is under the library and has a title, a button at the window's edge, and can float. The map is 200 pixels wider.
+- The panel layout is forgotten once.
+- Information is below the picture and wraps, instead of over it. The variant button is at the top right.
+- The wheel zooms smoothly with a touchpad. A click with a tiny move still picks a tile.
+- After a change between feet and metres, the text changes with the next selection or drag.
 
-**The dock.** Tried with a temporary test, `AddPanel` with an empty `QOpenGLWidget` at the left, while the library was there. No `GUI_Pane` has drawn in a second widget yet.
-- It lands below the library, and the strip gets a second button below the first. Floating and docking again kept a valid context.
-- **It got 20 of 900 pixels of height.** `AddPanel` has only a width, and such a widget has no size hint. `resizeDocks(..., Qt::Vertical)` works. **It must happen before `first_layout`
-  is stored, or Restore Frames gives 20 pixels again.** So `AddPanel` needs a height, or the widget a `sizeHint`.
-- A stored layout without the new panel is accepted, and the preview again had 20 pixels. **Raise `kLayoutVersion`.** All users' stored layouts then start new.
-- In a window 500 high they had 384 and 110. As tabs, the strip button of the hidden tab closes it (20).
+**By hand,** with real mouse and key events of the compositor: Wayland at 100 % dark, 150 % light and 200 % dark, X11 at 100 % dark. Pictures were looked at. Tried: object, facade, forest, line,
+polygon with parts, road network, `.agp`, a folder with 62 pictures and one without; turning, sizes, zoom, variants; dragging the panel out, to the right side and into tabs, both buttons of the
+strip, Restore Frames; opening and closing the document with the preview floating and hidden; saving a name edit with a click on the text or the picture; the tool letters; the smallest preview; a
+window of 700 x 400; minimising. Four faults were found and fixed:
+- **X11: the picture was black after a drag** out of the window or into tabs, until something drew again (39). The tests can only count the frames, as they read the widget and not the screen.
+- Restore Frames gave the preview a wrong height if it had been closed and the window had another size since (38).
+- Wayland: the first click on the strip after a drag of a panel did nothing. No test can start such a drag, so only the check by hand covers this.
+- The top rows "Library" and "Local" showed an empty picture without a word.
 
-**What depends on the column.** Remove `PREVIEW_WIDTH` and its terms in `PlaceSplitters` and `KeepMovedSplitters`; `MIN_CONTENT` (500 x 200) can shrink by 200. Tests with pixels:
-the splitter tests in `WEDQtTest.cpp` (`oldWindowPrefsStay`, `splittersComeBack`, `splittersFitAfterResize`), `previewClickMarksRow` (200 wide), and offsets in `test_phase2.py`. The map
-becomes 200 wider, which can change the zoom in parity: its 1750 were chosen for today's widths.
+**Only different, or as before:**
+- In a folder with many pictures they are tiny, and their names are cut at both sides, as before.
+- Docked at the right side, Qt makes the preview narrow (about 130 pixels).
+- On Wayland a floating panel that is shown again appears in the middle of the screen, as programs can't place windows there.
+- A new document has 340 of 923 pixels for the preview, after Restore Frames about 290.
 
-**To decide in the plan:** whether a click in the preview takes the focus. If it does, tool letters stop until the map is clicked (24). If not, it must still end an open edit
-(`GUI_TextTable::EndOpenEdits`). Whether the preview follows the library when that floats or closes. What an empty preview shows.
+**To check on Windows and on a Mac:**
 
-**MCP server.** `capture_screenshot` with `full` should show it while it is docked (`QWidget::grab` draws OpenGL widgets; a floating panel is another window). `mouse` knows only the one canvas, and outside it a drag is refused with `not_possible`. As the
-preview is used by dragging, tests need more. `previewClickMarksRow` and two other tests in `WEDQtTest.cpp` find the pane with `FindPane` under the
-document window and look at it or click it in the canvas; they stop working when it moves.
-
-**Accept:** the preview works docked, floating, on a screen with another scale, and after closing and showing; the library follows a click in it; no column is left.
+1. All test programs and MCP scripts, as in the list for the first slice. Heights of titles and strips differ, so `previewPanel` and `test_library_panel` may need other tolerances.
+2. The preview shows a picture, and its edges are smooth. On a Retina Mac this is new: the old code switched smoothing off there.
+3. Move the floating preview to a screen with another scale. The picture must stay sharp and fill the panel; the map must not change.
+4. Float, dock, hide and show it with an object in it: never black or empty.
+5. Right drag on a facade with a mouse, and on a Mac with a two-finger press and with Ctrl and a drag.
+6. The variant button and the text in light and dark, also with the change while WED runs.
+7. On a Mac: while a name is being edited, click the variant button. Buttons take no focus there, so the edit may stay open; the name must not be lost.
+8. Windows with an old graphics driver, or a virtual machine: a picture without smooth edges is fine, none is not.
+9. Float the preview with nothing selected. Its strip button must hide it, and show it again. By Qt's source this would fail without the exception for floating panels, and Linux can't show it.
+10. On a Mac, zoom with the trackpad. `angleDelta` is small there; the map uses `pixelDelta` for that reason (`XWin.qt.cpp`). If the preview zooms too slowly, do the same.
 
 ### The other parts
 
 - **5, simple dialogs:** nothing from the slice is in the way. Use `QDialog` and layouts. A modal Qt dialog runs an event loop: see `XWinQtLoop`, and the MCP server's `gPlatformModalHooks`.
 - **6, table dialogs:** `QTreeView` or `QTableView` with a `QStandardItemModel`. Header clicks and multi-selection are Qt's.
 - **8, hierarchy:** the first tree whose selection has undo. `mMarking` and `MarkSelected` in the library show how the selection goes both ways without a loop. A rename must be one undo step;
-  a delegate commits when its editor loses the focus. Drags come from Qt then, so `ClickPanel` must refuse or support them. `key` of the MCP server must learn to type into Qt widgets.
-- **9, properties:** as 8. With both, the two `GUI_Splitter`s and all the width rules in `WED_DocumentWindow` can go.
+  a delegate commits when its editor loses the focus. Drags come from Qt then, so `MousePanel` must refuse or support them. `key` of the MCP server must learn to type into Qt widgets.
+- **9, properties:** as 8. Decide first if the "Texture" tab gets a host for old OpenGL panes or is rewritten (31): it has tools, keys and an undo operation that stays open during a drag. With both, the two `GUI_Splitter`s and all the width rules in `WED_DocumentWindow` can go.
 - **10, map frame:** tools as `QAction`s could give the letters back in every panel, except where one types.
 - **11, cleanup:** also the user manual, and a split of `gui-framework.md`, which has more than 700 lines.
 
@@ -232,7 +239,8 @@ and the action behind a button; reading and checking the stored layout; Restore 
 | `PanelsChanged`, `BarHeight`, `GetClientSize`, `XQt_WindowAround` | the old panes need the size at once, files need the old numbers | with 10 |
 | the check for a layout that is cut off in `SetPanelLayout` | Qt accepts it and forgets panels | if Qt fixes it |
 | `XWinQtImpl::ShowWindow` shows floating panels after the window | Qt shows them too early for Wayland | if Qt fixes it |
-| `XWinQtDock::event` | on Wayland a drag runs an event loop inside, and WED allows no commands there | if WED no longer needs that rule |
+| `XWinQtDock::event` | on Wayland a drag runs an event loop inside, and WED allows no commands there. It also lets go of the mouse, which Qt grabs again after the drag | the first if WED no longer needs that rule, the second if Qt fixes it |
+| `XWinQtCanvas`: two more frames after each show; `ShowAllPanels` restores twice | a panel that changed its window was black on X11; a closed one got a wrong height | if Qt fixes it |
 | `XWinQtStripButton` | Qt has no turned text on a button. It also ends an edit and moves the focus | the ending with 8 and 9 |
 | the two `GUI_Splitter`s, `PlaceSplitters`, `KeepMovedSplitters`, `WidthOnScreen` | hierarchy and properties are old panes | with 8 and 9 |
 | `OldSplit` | older versions read those two prefs | when the maintainer decides so |
@@ -245,8 +253,9 @@ and the action behind a button; reading and checking the stored layout; Restore 
 
 | Piece | Rules and traps |
 |---|---|
-| `XWin::AddPanel(id, title, side, width, widget)` | Order: `AddPanel` for all, the window's size, `SetPanelLayout`, show it. Never the layout before the size. `id` is stored: never change it. Raise `kLayoutVersion` with each new panel. No height, only left or right. The window owns the widget. Before it, give the content a minimum size (`SetMinContentSize`, as the document window does) |
-| Strip | Comes with `AddPanel`. Order is that of the calls. See 20 for tabs |
+| `XWin::AddPanel(id, title, side, width, widget, height)` | Order: `AddPanel` for all, the window's size, `SetPanelLayout`, show it. Never the layout before the size. `id` is stored: never change it. Raise `XWinQtImpl::layout_version` with each new panel. The height is for a panel below another one. Only left or right. The window owns the widget. Before it, give the content a minimum size (`SetMinContentSize`, as the document window does) |
+| Strip | Comes with `AddPanel`. Order is that of the calls. See 36 for tabs |
+| `XWinQtCanvas` | Base of each new OpenGL widget, with `GUI_GraphState::BeginFrame` first in its `Draw`. The rules are in gui-framework.md |
 | `GUI_QtFocus` | One per panel, parent is the document window, delete it before that. Connect signals with it as context, so they end with WED's side. Only `QLineEdit` gets text commands; extend it for other editors |
 | Click that takes no focus | It ends no edit. `AddPanel` sends a click on the title to the panel's widget; give that a focus proxy if it is a container, as the library does |
 | Shortcuts | Qt panels don't hold back menu shortcuts while a mouse button is down, and `XWin::IsBusy()` is false there. Keep no undo operation open between press and release. A menu item with a plain letter would act from panels: `EveryShortcut` fails then |
@@ -254,7 +263,7 @@ and the action behind a button; reading and checking the stored layout; Restore 
 | Calls into WED from a signal | They can close the window. Hold an `XWinQtKeep(XQt_WindowAround(widget))`, and touch nothing of WED afterwards without a check |
 | No `Q_OBJECT` | WED has no AUTOMOC. Lambdas only. Qt headers only in `*.qt.h` and `*.qt.cpp` |
 | Tests | `TestPanel`, `Library` and `Doc` in `WEDQtTest.cpp`, `PanelWin` in `test_xwin.cpp`. Run them only through `test/qt/headless.sh`, one at a time |
-| MCP `full` | Region and space for the whole window. `ClickPanel` refuses `QComboBox` and the menu bar by type: add each new widget that opens a popup or drags. `key` can't type in Qt panels |
+| MCP `full` | Region and space for the whole window. `MousePanel` refuses `QComboBox` and the menu bar by type: add each new widget that opens a popup or drags. Drags and the right button work only in an OpenGL widget. `key` can't type in Qt panels |
 
 **Where things are:** `src/UI/XWinPanels.qt.cpp` (panels, layout, sizes, MCP helpers), `src/UI/XWinPanelStrip.qt.cpp`, `src/UI/XWinGL.qt.cpp` (the OpenGL widget),
 `src/UI/XWin.qt.cpp` (`ShowWindow`, `ContentEvent`), `src/GUI/GUI_QtFocus.qt.*`, `src/GUI/GUI_Window.cpp` (root of the old panes), `src/WEDLibrary/WED_LibraryPanel.*`,
@@ -263,7 +272,7 @@ and the action behind a button; reading and checking the stored layout; Restore 
 **To check a part:** `cmake --build build_Release --config Release`, and once more with `--target WEDQtTest`, which is not in the default build. Then
 `test/qt/headless.sh <wayland|x11> <program> [test]` with both test programs, `python3 test/mcp/test_phase1.py <WED>` to `3` the same way, and `test_parity.py` with `compare_parity.py`
 against a run of the old program, with the panel open and closed. A new panel also needs a look by hand at another scale, light and dark, docked, floating,
-**and after closing and opening the document**: the fault above was in no test.
+**after closing and opening the document, and after a drag of the panel on X11**: the faults above were in no test.
 
 ## Known problems
 
@@ -272,17 +281,14 @@ For the maintainer to decide:
 
 Left open after the final review, by the part that takes them:
 
-- **Part 7:**
-  - test: closing the window from inside a selection. `Select` checks for it now, but what calls `Select` doesn't;
-  - `damagedLayout` doesn't look at a hidden window (width 200); `test_library_panel` in phase 2 has pixel offsets of one style;
-  - a panel behind another tab counts as shown (20).
-- **Part 8:** `TakeFocus` in `GUI_QtFocus.qt.cpp` doesn't look at Qt's focus again if an alert came up while it ended the edit. Test: panel click, drag in the canvas, panel click.
+- **Part 7:** all done: closing inside a selection (`closeInSelection`), a damaged layout with a hidden window (`damagedLayoutInNewWindow`), tabs (36). Only the offsets in the next point are left.
+- **Part 8:** `test_library_panel` in phase 2 still has offsets that fit one style: `x` 9 and 40 for the strip and the panel, and 231 and 205 for a name in the hierarchy. `TakeFocus` in `GUI_QtFocus.qt.cpp` doesn't look at Qt's focus again if an alert came up while it ended the edit. Test: panel click, drag in the canvas, panel click.
 - **Part 9:**
   - users can notice: a window opened below 3/4 of its stored width keeps small panes when it grows, and on a small screen the saved widths depend on whether the
     panel is shown (`WidthOnScreen` and `WantedWidth` in `WED_DocumentWindow.cpp`); the width of the properties snaps back;
   - `hierarchySplitterStays` has six fixed waits; the name `mMainSplitter2`, as there is no first one any more.
 - **Part 10:** a panel docked at the bottom doesn't keep its side across sessions.
-- **With the first such button:** `ClickPanel` should refuse a `QToolButton` with a menu.
+- **With the first such button:** `MousePanel` should refuse a `QToolButton` with a menu.
 - **When the branch is merged:** remove `feat/qt_widgets` from `.github/workflows/build_qt.yml`.
 
 In the [punch list](../../bug-punch-list.md): Qt loops

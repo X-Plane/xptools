@@ -156,14 +156,13 @@ implementations live in `WED_GroupCommands.cpp`.
 One window per open package. `WED_StartWindow::HandleCommand(wed_OpenPackage)` constructs a
 `WED_Document` and a `WED_DocumentWindow`, with the **app** as commander parent (`GetCmdParent()`
 of the start window, not the start window itself). The pair is tracked in the static `sDocs` so a
-second open just `Show()`s the existing window. The library (`WED_LibraryPanel`) is a Qt dock panel. All else is in the window's one
-OpenGL area: a `GUI_Packer` with the map's top bar, the preview, and two nested `GUI_Splitter`s. In the code, `gui_Split_Horizontal` means a
+second open just `Show()`s the existing window. The library and its preview (`WED_LibraryPanel`) are two Qt dock panels, one below the other. All else is in the
+OpenGL area in the middle: a `GUI_Packer` with the map's top bar, and two nested `GUI_Splitter`s. In the code, `gui_Split_Horizontal` means a
 left/right split ("BEWARE! HORIZONTAL IS VERTICAL"). From left to right:
-- `WED_LibraryPreviewPane`, a column of fixed width (`PREVIEW_WIDTH`), also when it is empty. No splitter.
 - `WED_MapPane`
 - property side: a `GUI_TabPane` (6 × `WED_PropertyPane(propPane_Selection)` plus `WED_TCEPane` as the "Texture" tab) over the hierarchy `WED_PropertyPane(propPane_Hierarchy)`.
 
-Cross-wiring happens in the constructor and depends on order. `mLibraryPanel->SetMap(mMapPane, libprev)` tells the library who gets the selected item, once
+Cross-wiring happens in the constructor and depends on order. `mLibraryPanel->SetMap(mMapPane)` tells the library which map gets the selected item, once
 both exist. `prop_tabs->AddListener(mMapPane)`
 connects tab changes to the map filter. Each property pane registers its `WED_PropertyTable` as a
 listener on the archive. Splitter positions, window rect, map state, preview-window state,
@@ -178,7 +177,7 @@ wide panel narrower for good. KWin on X11 maximizes a window that fills the whol
 was saved with them.
 
 The layout of the dock panels is per user, not per document: Qt's `saveState()` in the global pref `qt/document_panels`, read by the constructor and
-written by the destructor, so the document that closes last decides. Raise `kLayoutVersion` in `XWinPanels.qt.cpp` when WED gets other panels; stored layouts are then forgotten. View > Restore
+written by the destructor, so the document that closes last decides. Raise `XWinQtImpl::layout_version` in `XWin.qt.h` when WED gets other panels; stored layouts are then forgotten. View > Restore
 Frames (`wed_RestorePanes`) restores the state from when the panels were added.
 
 `GUI_Window::SetBoundsSafe` puts a window entirely on one screen and shrinks it if necessary, unless it covers two
@@ -191,7 +190,7 @@ canvas. So `main_split2` really says how wide the property panes are, with the g
 - The window keeps what the user *wants*. Only loading, a drag (`KeepMovedSplitters`) and Restore Frames change that. What is shown is worked out from it at
   each change of size (`PlaceSplitters`), so the panes come back when the window grows or a panel closes. Never read the shown position back for the file.
 - With too little room the map gives way first, down to `MIN_MAP_WIDTH`, then the property panes, down to `MIN_RIGHT_WIDTH`. `MIN_CONTENT`
-  keeps room for them and the preview column, so change it with `PREVIEW_WIDTH`.
+  (300 x 200, the least size of the content beside the panels) is the sum of both widths, so change it with them.
 - `main_split` and `prev_split` place nothing any more. They are still written for older versions of WED, limited so that those show no pane of
   no size (`OldSplit`).
 - Splitters outside the stored size are replaced by the default ones. Opening and saving alone changes none of these values.
@@ -305,17 +304,22 @@ editor use `PopupMenuDynamic`.
 - `QAbstractItemModelTester` can't watch a model that lists more while it is looked at: open all folders before you attach it.
 
 Library selection is **not** document state and is **not** undoable.
-`Select` pushes the resource to `WED_LibraryPreviewPane::SetResource` and to
+`Select` pushes the resource to `WED_LibraryPreviewWidget::SetResource` and to
 `WED_MapPane::SetResource`, which arms the matching create tool **and switches the map toolbar to it**.
-The preview pane broadcasts `WED_PRIVATE_MSG_BASE` with a `const char*` into its own `mRess` vector
-when a tile is clicked in directory-grid mode. The panel must copy it before it does anything else, and it does.
-`mRes` can be empty or name a file that can't be loaded, so look at what the `Get...` functions of `WED_ResourceMgr` return.
-`GetAGP` and `GetRoad` also return true for a file with only a valid header, so check `tiles` and `vroad_types` for being empty. `ClearResource`
-resets `mType` too: a type without a resource crashed the mouse functions. Both ask for a redraw, as for a folder or no item the map changes nothing.
-Clicking a `.pol` preview calls `WED_ResourceMgr::SetPolUV`, which sets the sub-texture UV box the
-polygon tool will use. That is shared resource-manager state, not undoable. The preview constructor
-queries GL (`GL_SAMPLES`, FBO support, retina scale) to decide on MSAA, so a GL context must be
-current when it runs; it makes the window's current itself.
+**The preview has two classes.** `WED_LibraryPreview` draws and keeps angles, sizes and zoom. It knows no Qt and no window, and owns nothing in OpenGL.
+`WED_LibraryPreviewWidget` is the panel: the picture (an `XWinQtCanvas`), the variant button on it, the text below it, and "Select an item in the library" over it while nothing is selected.
+- **Who deletes what:** the window owns the widget and deletes it with its panels, which can be after the document's managers are gone. `~WED_LibraryPanel` calls `Detach`, which deletes the
+  `WED_LibraryPreview` (it holds the resource and texture managers) and drops `on_pick`. After that the widget draws only a background. A click or a new
+  selection can close the document, so each handler looks at `mPreview` again.
+- The picture is never hidden, only covered by a label: Qt can make a floating panel's window anew when its first OpenGL widget appears.
+- A drag changes nothing in the document. So commands may run in the middle of one, and `XWin::IsBusy()` is false.
+- `GetItemAt` gives the picture of a folder that was clicked, on release, if the mouse moved less than Qt's distance for a drag. `on_pick` then marks its row.
+- Least sizes: 50 for the picture's height, 100 x 100 for the panel. 50 is at most half of 100, or the text can lie on the picture.
+- `mRes` can be empty or name a file that can't be loaded, so look at what the `Get...` functions of `WED_ResourceMgr` return. `GetAGP` and `GetRoad` also return true for a
+  file with only a valid header, so check `tiles` and `vroad_types` for being empty. The top rows "Library" and "Local" have the type `res_None` but a name; they say that there is no preview, as
+  a folder without pictures does.
+- The text is put together when the item or the view changes, so a switch between feet and metres shows only after the next selection or drag.
+- Clicking a `.pol` calls `WED_ResourceMgr::SetPolUV`, which sets the sub-texture UV box the polygon tool will use. That is shared resource-manager state, not undoable.
 
 `WED_Colors` (the `wed_Table_*`, `wed_TextField_*`, `wed_Tabs_Text` tokens the panes use) is in
 `WEDMap/`, not here.
@@ -359,7 +363,7 @@ target). This recipe has not been build-tested.
 - [wed-core-services.md](wed-core-services.md): `WED_Document` lifetime (`TryClose`, prefs messages), `msg_*` ids, `WED_PackageMgr`, `WED_LibraryMgr`, `WED_ResourceMgr`.
 - [wed-object-model.md](wed-object-model.md): `WED_UndoMgr` and command nesting, `WED_Select` as persistent state, change-mask bits.
 - [wed-entities.md](wed-entities.md): `IPropertyObject` / `PropertyInfo_t`, `WED_PropertyHelper` (including the `SetUnion` aggregates), and the entity property names the panes bind to (`Locked`/`Hidden`/`Name`, `.`-prefixed hidden props, airport metadata).
-- [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md): `WED_LibraryPreviewPane` decodes `.lin` base textures with `LoadBitmapFromAnyFile` and reads the raw `ImageInfo` bytes for line luminance, so it must assume BGR(A) with row 0 at the bottom. Its `.pol`/`.lin` previews go through `WED_TexMgr::LookupTexture`.
+- [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md): `WED_LibraryPreview` decodes `.lin` base textures with `LoadBitmapFromAnyFile` and reads the raw `ImageInfo` bytes for line luminance, so it must assume BGR(A) with row 0 at the bottom. Its `.pol`/`.lin` previews go through `WED_TexMgr::LookupTexture`.
 - [wed-map-and-tce.md](wed-map-and-tce.md): `WED_MapPane` (tab filter modes, `Map_*` commands, create tools armed from the library pane), `WED_TCEPane`, `WED_HandleToolBase::PreCommandNotification`, `WED_Colors`.
 - [wed-import-export.md](wed-import-export.md): the File-menu import and export commands, `WED_MetaDataKeys` ordering, `gExportTarget`.
 - [wed-validation.md](wed-validation.md): `wed_Validate` → `WED_ValidateApt`.

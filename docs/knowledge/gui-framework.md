@@ -217,11 +217,11 @@ the window that got it.
   `Init` sets a texture filter, which would otherwise change whichever texture was bound last.
 - **Don't assume that the window is framebuffer 0.** It is a framebuffer object, whose id may change. Save
   `GL_DRAW_FRAMEBUFFER_BINDING` before binding your own and go back to that; read from `GL_COLOR_ATTACHMENT0`, not
-  `GL_BACK`, when it isn't 0. `WED_LibraryPreviewPane::begin3d` does this.
+  `GL_BACK`, when it isn't 0.
   It can also be one pixel smaller than `GUI_ToDevice` says (450 at 1.13), so limit what you read.
 - The scissor box also clips what is drawn or blitted into your own framebuffer, still in the window's coordinates.
-  `begin3d` leaves it on, so a preview pane away from the window's bottom left corner loses part of its picture. The layout
-  code seems to put it in that corner. [Needs Runtime: the pane's real bounds]
+- **For smooth edges give the widget samples, not a framebuffer of your own:** `setSamples` in the `QSurfaceFormat` of that `QOpenGLWidget`, before it
+  is shown. Qt then draws into a multisampled framebuffer and copies it. A system that can't gets a plain one, by Qt's source. The library preview has 4.
 - Fixed-function, compatibility-profile GL throughout (`glBegin`, `GL_LIGHTING`, `GL_FOG`,
   `glActiveTexture` for 4 units).
 - One context per window. All share their textures and buffers with one context that `XQt_Init` makes and that belongs to no window
@@ -391,11 +391,24 @@ WED's import/export dialogs are written as callbacks, not as linear "wait for an
   `XWinQtBusy::drawing` is set; `RunDialog` shows how.
 - `UpdateNow` draws nothing while Qt takes the window for hidden, also on Wayland while the compositor is slow. The frame
   comes later.
-- Qt may change the `glPixelStorei` alignment between frames, so `paintGL` sets both back to 1 before each `GLDraw`.
+- **Derive each new OpenGL widget from `XWinQtCanvas`** (`XWinQtCanvas.qt.h`) and write its `Draw`; `XWinGL`'s content and the library preview do. It has what each such
+  widget needs beside our other windows:
+  - it tells `XWinQtBusy` which widget is drawing. An alert can come up in there, for a missing texture, and its loop leaves another context current;
+  - it sets alpha to 1 after `Draw`, or a Wayland compositor shows what is behind the window;
+  - after each frame it makes the shared context current;
+  - it draws again after a change of scale, and twice after each show (see below).
+
+  Start the frame with `GUI_GraphState::BeginFrame(w, h, scale)`, as nothing of the last one can be relied on. `Draw` also runs inside `resizeEvent`, in Qt's layout
+  code, so start no event loop in it and change no layout, not even the text of a label.
+- **A dragged panel gets another system window, and its OpenGL widget was black after that (X11).** With shared contexts Qt drops the widget's texture
+  (`WindowAboutToChangeInternal`), but asks for no new frame. It makes the texture in the next paint event, and as it collects the textures of a frame before it sends those events, it shows
+  it only in the frame after that. So `XWinQtCanvas::event` asks for two more frames after each show. Tests can only count them (`previewIsDrawnInNewWindow`):
+  `grabFramebuffer` was right all the time, and `QScreen::grabWindow` gives a black picture on Xwayland.
+- Qt may change the `glPixelStorei` alignment between frames, so `paintGL` sets both back to 1 before each `Draw`.
 - `SetPixelScaleForTest` gives the window a real framebuffer of that scale.
 - **On Wayland the first frame after a change of size still has the old size.** Qt resizes the EGL surface only after making it
   current, and Mesa has taken the buffer by then. Where Qt draws the title bar (GNOME, weston), a new window's first frame has no room for it. So
-  `XWinQtGL` draws a second one after each show; `test/qt/title_bar.py` checks it. GNOME 42 (Ubuntu 22.04) also cuts the window to
+  `XWinQtCanvas` draws again after each show; `test/qt/title_bar.py` checks it. GNOME 42 (Ubuntu 22.04) also cuts the window to
   that first frame, so a document window that opens maximised is too small there. That is not solved.
 - **Qt gives EGL a wrong window id on X11, and we correct it.** Qt 6.12.1 passes a pointer to its 32-bit id where `EGL_EXT_platform_x11` wants a
   64-bit `Window`. Mesa ignores the upper half; NVIDIA's driver refuses the window, Qt doesn't check, and all windows are black. So
@@ -413,8 +426,8 @@ WED's import/export dialogs are written as callbacks, not as linear "wait for an
 
 ### Qt panels (`XWinPanels.qt.cpp`, `XWinPanelStrip.qt.cpp`, `GUI_QtFocus.qt.h`)
 
-A window that draws with OpenGL can have `QDockWidget`s round its content (`XWin::AddPanel`). Today only document windows have one, the
-library ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)).
+A window that draws with OpenGL can have `QDockWidget`s round its content (`XWin::AddPanel`). Today only document windows have some: the
+library and its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)).
 
 **Two sizes.** Without panels they are the same, so a mistake shows only in windows that have some.
 
@@ -428,18 +441,24 @@ library ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)).
 - Qt makes panels narrower in a small window, and doesn't widen them again. So give the window its size first, then the layout. The content needs
   a minimum size (`XWin::SetMinContentSize`), or a wide panel leaves nothing of it.
 
-**Layout.** `GetPanelLayout` is Qt's `saveState` with `kLayoutVersion`, which also has the strips. The `id` of a panel is its name in there.
-- **Raise `kLayoutVersion` when WED gets another panel**, or an old layout is taken and the new panel gets the width that Qt likes.
+**Layout.** `GetPanelLayout` is Qt's `saveState` with `XWinQtImpl::layout_version`, which also has the strips. The `id` of a panel is its name in there.
+- **Raise `layout_version` (`XWin.qt.h`) when WED gets another panel**, or an old layout is taken and the new panel gets the width that Qt likes.
 - Qt takes data that is cut off between two of its parts and then forgets panels; `SetPanelLayout` notices and restores the first layout.
-- `ShowAllPanels` restores the state from after the last `AddPanel`. Restoring twice without the event loop in between leaves wrong widths.
-- `AddPanel` sets a width and no height. A second panel at the same side goes below the first, and a widget without a size hint, such as a
-  `QOpenGLWidget`, gets only the least height. Restore Frames then goes back to that too, so set the height before the first layout is kept.
+- `ShowAllPanels` restores the state from after the last `AddPanel`, **twice**. A panel that was closed gets a wrong height the first time if the window has changed its size since.
+  Call it from the event loop, as a command does: straight after `SetPanelLayout` with odd data, Qt can skip a move and leave a wrong width.
+- `AddPanel` takes a height for a panel that goes below another at the same side. Without one a widget with no size hint, such as a `QOpenGLWidget`, gets only its
+  least height, and Restore Frames goes back to that too. The height counts for the size that the window has at the call; later Qt shares out the height in
+  proportion, so the panel gets more in a large window.
+- A panel's least size comes from its widget. If the widget has a layout with a wrapping label, the least height changes with the text, and Qt moves the panels. The preview
+  therefore has `SetNoConstraint` and a fixed least size.
 
 **The strips** at the left and right edge are two `QToolBar`s with a turned button per panel, whose action is Qt's own `toggleViewAction`.
 - A click ends an open edit first (`XWin::PanelButton`) and is ignored while `XWin::IsBusy()`. Qt's menu of panels, on a right click on
   a panel's title or the menu bar, uses the same action without either.
 - The button takes no focus. If the focus is in the panel that goes, the content gets it; Qt would choose any other widget.
-- A panel behind another tab counts as shown, so a click on its button closes it.
+- **Behind another tab** a panel counts as shown for Qt, and its button is pressed. A click brings it to the front, and only the next one hides it. `visibleRegion()` tells
+  whether anything of it can be seen. That is asked for docked panels only: for a floating one it can be empty while the panel is in plain sight, if the content is opaque
+  and the title belongs to the system (Windows, Mac; from Qt's source).
 
 **Focus and commands: one `GUI_QtFocus` per panel.** It is the focused `GUI_Commander` while Qt's focus is in the panel, so menu commands go
 from there to the document window.
@@ -460,7 +479,8 @@ from there to the document window.
 cut it off from WED's objects in that object's destructor, not in `deleteLater()`. After `XQt_Shutdown` the widgets are gone; hold them in a `QPointer`.
 
 **Event loops.** On Wayland Qt moves a panel with a drag, so a loop runs inside the mouse event (`XWinQtDock::event`); the content must refuse that drag, or
-the panel can't dock again. Elsewhere it is no loop, and commands work during the move. A box in a panel needs an `XWinQtLoop` round
+the panel can't dock again. After it Qt 6.12.1 grabs the mouse once more, and the next click would do no more than end that, so `event` lets it go; no
+test can start such a drag. Elsewhere it is no loop, and commands work during the move. A box in a panel needs an `XWinQtLoop` round
 `showPopup`, as on the Mac that returns only when the popup closes.
 
 - Use `XQt_WindowAround(widget)`, not `widget->window()`: that is the dock widget if the panel floats.
@@ -636,8 +656,7 @@ on the window that has the menu, so enable state and pick go through the same co
   wide at 2x.
 - The only user-facing knob is the font-size preference. Images, splitter widths, and table row
   heights are fixed in logical pixels.
-- `get_retina_backing()` (`ObjCUtils.mm`) is only for `WED_LibraryPreviewPane`, which turns its MSAA off on a Retina Mac, and
-  `XWin::GetRetinaBounds` only for the log.
+- `XWin::GetRetinaBounds` is only for the log.
 
 ### XGrinder and ObjView (`XWinTools.qt.cpp`)
 
@@ -704,7 +723,7 @@ affects every tool.
   `GUI_Timer` polls drive them all; the upload dialog relies on `GUI_FormWindow::Reset` removing its buttons.
 - [wed-validation.md](wed-validation.md): `WED_ValidateDialog` (`GUI_Window` + `GUI_TextTable`) is
   modal but returns at once, so export proceeds before the user has seen the list.
-- [utils-platform-and-files.md](utils-platform-and-files.md): `PlatformUtils`, `ObjCUtils`,
+- [utils-platform-and-files.md](utils-platform-and-files.md): `PlatformUtils`
   and the forced-include `XDefs.h` platform macros (`APL`/`IBM`/`LIN`).
 - [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md): `BitmapUtils`/`TexUtils`,
   which `GUI_Resources` and `GUI_Fonts` use for PNG decoding and texture upload.

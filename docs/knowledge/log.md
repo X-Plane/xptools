@@ -120,3 +120,8 @@
 2026-12-25 | fix | Library preview: no crash on an .agp without tiles or a road file without roads; the same .agp may still crash elsewhere → wed-ui-panes.md, punch list
 2026-12-25 | update | MCP: drags and the right button in the library preview, `XWin::MousePanel` → wed-mcp.md
 2026-12-25 | fix | MCP: a right click in the preview no longer opens the menu of the widget that was clicked before; right drags on Windows → wed-mcp.md
+2026-12-25 | update | `XWinQtCanvas` for OpenGL widgets, smooth edges with `setSamples`, `AddPanel` with a height, strip with tabs, `layout_version` → gui-framework.md
+2026-12-25 | fix | Panels: black on X11 after a drag, a wrong height after Restore Frames, a lost click after a drag on Wayland → gui-framework.md
+2026-12-25 | update | Library preview: a panel of its own with two classes, no column in the window, `MIN_CONTENT` 300 x 200; the top rows of the library have a text → wed-ui-panes.md
+2026-12-25 | update | `WED_LibraryPreviewPane` is `WED_LibraryPreview` now → wed-core-services.md, bitmap-texture-and-ddstool.md, wed-map-and-tce.md, index.md
+2026-12-25 | update | From source: more places that crash on an `.agp` without tiles, damaged facades and objects → punch list
