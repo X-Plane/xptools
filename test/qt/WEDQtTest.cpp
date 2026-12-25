@@ -2673,6 +2673,10 @@ private Q_SLOTS:
 		QCOMPARE(icons.data(Qt::DecorationRole).value<QPixmap>().size(), QSize(20, 15));
 		QCOMPARE(icons.data(Qt::ToolTipRole).toString(), QString("Varies randomly"));
 		QVERIFY(lib.list->columnWidth(1) >= 20 && lib.list->columnWidth(1) < 40);
+
+		ExtraLibrary extra({ { "library.txt", "A\n800\nLIBRARY\n\nEXPORT_SEASON sum test/c/four.obj four.obj\n" } });
+		lib.field->setText("four");
+		QCOMPARE(lib.Index("four.obj").siblingAtColumn(1).data(Qt::ToolTipRole).toString(), QString("Varies seasonally"));
 	}
 
 	void previewClickMarksRow()

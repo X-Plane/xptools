@@ -119,7 +119,7 @@ QVariant	LibraryModel::data(const QModelIndex& at, int role) const
 	const bool seasons = mLibrary->IsSeasonal(vpath), regions = mLibrary->IsRegional(vpath), customized = mLibrary->IsCustomized(vpath);
 	const bool variants = mLibrary->GetNumVariants(vpath) > 1;		// for now WED is reading all regions, regardless. So you get fake variants ...
 	QStringList varies;
-	if (seasons)	varies << "seaonally";
+	if (seasons)	varies << "seasonally";
 	if (regions)	varies << "regionally";
 	if (variants)	varies << "randomly";
 	QStringList tip;
@@ -134,7 +134,8 @@ QVariant	LibraryModel::data(const QModelIndex& at, int role) const
 	{
 		QList<QImage> icons;
 		int width = 0, height = 0;
-		for (auto& [has, name] : { std::pair(seasons, "seasons.png"), { variants, "variants.png" }, { regions, "regions.png" }, { customized, "customized.png" } })
+		const std::pair<bool, const char *> marks[] = { { seasons, "seasons.png" }, { variants, "variants.png" }, { regions, "regions.png" }, { customized, "customized.png" } };
+		for (auto& [has, name] : marks)
 			if (GUI_Resource res = has ? GUI_LoadResource(name) : nullptr)
 			{
 				icons << QImage::fromData(QByteArrayView(GUI_GetResourceBegin(res), GUI_GetResourceEnd(res)));

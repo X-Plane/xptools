@@ -530,11 +530,6 @@ later starts with an empty cache folder were fine. **Likely cause:** `WED_FileCa
 Likely fix direction: don't count "exists already" as an error.
 See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#two-weds-that-make-the-cache-folder-at-the-same-time).
 
-### Library list: a tip says "seaonally"
-`LibraryModel::data` (`src/WEDLibrary/WED_LibraryPanel.qt.cpp`): "Varies seaonally" for "seasonally", in the tip of the
-icons in the second column. All platforms. Only the text is wrong.
-See [wed-ui-panes.md](knowledge/wed-ui-panes.md).
-
 ### XGrinder: long converter output overflows the message buffer
 `XGrinder_ShowMessage` (`src/UI/XGrinderApp.cpp:144`, `vsprintf` at `:149`) writes into `gCurMessage`, 1024 bytes
 (`:42`), without a limit. `spool_job` (`src/XPTools/XGrinderShell.cpp:348`) passes it all the output of a converter that
