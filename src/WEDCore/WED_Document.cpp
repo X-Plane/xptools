@@ -114,13 +114,13 @@ WED_Document::WED_Document(
 		}
 		if (this_pkg >= 0 && gPackageMgr->HasAPT(this_pkg))
 		{
-			if (ConfirmMessage("This scenery package does not include the WED design files.\n"
-				               "But it does include already exported X-Plane scenery.\n"
+			if (ConfirmMessage((string(FILE_exists((mFilePath + ".bak.xml").c_str()) ? "" : "This scenery package does not include the WED design files.\n") +
+				               "This package includes already exported X-Plane scenery.\n"
 				               "WED can import these, but some loss of functionality or features may inccurr.\n"
 							   "For best results, always start editing with the original WED design files\n"
 							   "\n"
 							   "YES - try recovering scenery\n"
-							   "NO  - start with new, empty scenery\n", "Yes", "No") == 1)
+							   "NO  - start with new, empty scenery\n").c_str(), "Yes", "No") == 1)
 			{
 			string scn_path = gPackageMgr->ComputePath(package, "Earth nav data");
 
@@ -239,7 +239,11 @@ bool	WED_Document::Save(void)
 	struct stat now;
 	if (mMainFile != main_good && FILE_get_file_meta_data(xml, now) == 0 &&
 		(now.st_size != mMainFileSize || now.st_mtime != mMainFileTime))
-		mMainFile = main_good;									// the user has put another one there
+	{
+		// The user has put another one there. Or it's our cut file after all, if the disk went away before we knew its size and time.
+		// So with a backup beside it that one stays, and the file is kept as well.
+		mMainFile = mMainFile == main_cut && FILE_exists(bakXML.c_str()) ? main_unreadable : main_good;
+	}
 
 	// On Windows FILE_rename_file fails if the new name is taken, so nothing here relies on replacing a file.
 	FILE_delete_file(tempBakBak.c_str(), false);				// from a WED that ended while saving
@@ -273,7 +277,8 @@ bool	WED_Document::Save(void)
 	FILE * xml_file = in_the_way ? NULL : fopen(xml.c_str(),"w");
 
 	if(in_the_way)
-		msg = "Nothing was saved. WED can't read '" + xml + "', and can't move it out of the way either.";
+		msg = "Nothing was saved, but your work is still open in WED.\nWED can't read '" + xml + "' and can't move it. Close other programs that use it, "
+				"check that the folder isn't read-only, or move the file away yourself. Then save again.";
 	else if(xml_file == NULL)
 		msg = "Can not open '" + xml + "' for writing.";
 	else

@@ -257,6 +257,8 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
   - `main_cut` (a save has failed and couldn't put things right): deleted. The backup stays.
   - **So the backup is the last good file at any time.** WED never offers `.bak.bak`, and the next save deletes it.
   - If size or time of the file have changed since `mMainFile` was set, the user has repaired it, and it's `main_good`.
+    That also goes for an unread file that another program has changed. **Not for `main_cut` with a backup beside it:** if the disk went
+    away while saving, `Save` couldn't learn size and time, and it can be the cut file. It becomes `main_unreadable`, so both stay.
   - After a failure (can't open, write error at any point) it puts back the files that it has moved, so the folder is as before. The
     document stays changed, and `TryClose` returns false, so closing and quitting stop. If the main file can't be put back, the
     alert says where it is.

@@ -152,3 +152,4 @@
 2026-12-25 | fix | `XQt_Init` sets Fusion, whatever `-style` says; the static Qt has the Windows style too → gui-framework.md
 2026-12-25 | fix | A main file that WED can't read is kept as earth.wed.damaged.xml; `mMainFile` instead of `mKeepBackup`; "Start empty" if earth.wed.xml is missing → wed-object-model.md, wed-mcp.md, punch list
 2026-12-25 | fix | Uploads to this computer take no proxy and follow no redirect; `--cache` has a folder of its own in the one named → wed-mcp.md, wed-network-and-filecache.md
+2026-12-26 | fix | A cut file of unknown size, left when the disk goes away while saving, doesn't replace the backup → wed-object-model.md

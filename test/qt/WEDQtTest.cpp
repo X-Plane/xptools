@@ -3647,6 +3647,52 @@ private Q_SLOTS:
 #endif
 	}
 
+	void diskGoesAwayWhileSaving()								// so WED doesn't learn size and time of the file that it leaves cut off
+	{
+#if IBM
+		QSKIP("needs limits of a process");
+#else
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		doc.Select("Tower");
+		doc.d->Save();
+		const QString main = "earth.wed.xml", bak = "earth.wed.bak.xml", folder = QFileInfo(QString::fromStdString(doc.File())).path();
+		const QByteArray last_good = Files(folder).at(main);
+		doc.Select("Taxi");
+		for (int n = 0; n < 3; ++n)
+		{
+			{
+				FailingDisk failing("full in the middle", { folder });
+				sWhileSaving = [&] { failing.Protect(folder, QFile::Permissions()); };
+				QVERIFY(!doc.d->Save());
+				if (QFileInfo(QString::fromStdString(doc.File())).exists()) QSKIP("This user can look into every folder");
+			}
+			QVERIFY(Files(folder).at(main) != last_good && Files(folder).at(bak) == last_good);
+		}
+		QVERIFY(doc.d->Save());
+		QVERIFY(Files(folder).at(bak) == last_good);
+
+		// The same once more, and then the user puts the backup in its place, with WED still open
+		doc.Select("Hangar");
+		const QByteArray saved = Files(folder).at(main);
+		{
+			FailingDisk failing("full in the middle", { folder });
+			sWhileSaving = [&] { failing.Protect(folder, QFile::Permissions()); };
+			QVERIFY(!doc.d->Save());
+		}
+		QVERIFY(QFile::remove(folder + "/" + main) && QFile::rename(folder + "/" + bak, folder + "/" + main));
+		map<QString, QByteArray> during;
+		{
+			FailingDisk failing("full in the middle", { folder });
+			sWhileSaving = [&] { during = Files(folder); };
+			QVERIFY(!doc.d->Save());
+		}
+		QVERIFY(during.count(bak) && during.at(bak) == saved);
+		QVERIFY(Files(folder).at(main) == saved && doc.d->Save());
+#endif
+	}
+
 	void missingFile_data()
 	{
 		QTest::addColumn<QString>("backup");
@@ -3750,6 +3796,7 @@ private Q_SLOTS:
 		sAnswers = { 1, 1 };									// "Start empty", "Yes"
 		Open(doc);
 		QCOMPARE(sQuestions.size(), 2);
+		QVERIFY(!sQuestions[1].contains("does not include the WED design files"));
 		QVERIFY(doc.d && doc.Find("Test") && doc.d->IsDirty());
 	}
 
@@ -3823,6 +3870,7 @@ private Q_SLOTS:
 			QVERIFY(!doc.d->Save());
 		}
 		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY(sAlerts[0].contains("your work is still open"));
 		QVERIFY(Files(folder) == before && doc.d->IsDirty());
 		QVERIFY(doc.d->Save());
 #endif
