@@ -237,10 +237,10 @@ The start window is an `XWin` with Qt widgets in it, the two others are modeless
 | Check | wl | x11 |
 |---|---|---|
 | `XWinQtTest` | 532 / 0 / 16 | 541 / 0 / 7 |
-| `WEDQtTest` | 226 / 0 / 4 | 229 / 0 / 1 |
-| MCP phases 1, 2, 3, checks | 18, 30, 10 / 0 failed | the same |
+| `WEDQtTest` | 237 / 0 / 4 | 240 / 0 / 1 |
+| MCP phases 1, 2, 3, checks | 20, 30, 10 / 0 failed | the same |
 | Parity with the old program | 0 differences | not run |
-| The tests of this part in `WEDQtTest` with AddressSanitizer | 34 / 0 / 0, no report | the same |
+| The tests of this part in `WEDQtTest` with AddressSanitizer | 47 / 0 / 0, no report | the same |
 | The tests of widget windows in `XWinQtTest` with AddressSanitizer | 6 / 0 / 0, no report | the same |
 
 **What users notice:**
