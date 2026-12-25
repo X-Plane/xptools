@@ -77,6 +77,7 @@ public:
 
 	void			ClearAll(void);
 	void			SaveToXML(WED_XMLElement * parent);
+	void			SetSaved(void);	// what we have now is what is on disk
 #if WITHNWLINK
 	void			SetNWLinkAdapter(WED_NWLinkAdapter * inAdapter);
 #endif
@@ -88,6 +89,7 @@ public:
 
 	int				NewID(void);
 	int				IsDirty(void);	// returns operation count since save, 0 if we're saved, or positive if new changes, or negative if saved changes were undone.
+									// Never 0 again until the next save if no undo or redo leads back to what was saved.
 
 	long long		CacheKey(void);
 
@@ -127,6 +129,7 @@ private:
 
 	int				mID;
 	int				mOpCount;
+	bool			mSavedGone;
 
 	long long		mCacheKey;
 

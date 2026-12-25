@@ -36,7 +36,7 @@ WED_Archive::WED_Archive(IResolver * r) : mResolver(r), mDying(false), mUndo(NUL
  #if WITHNWLINK
  mNWAdapter(NULL),
  #endif
- mID(1), mOpCount(0), mCacheKey(0)
+ mID(1), mOpCount(0), mSavedGone(false), mCacheKey(0)
 {
 
 }
@@ -130,8 +130,15 @@ void			WED_Archive::SaveToXML(WED_XMLElement * parent)
 			obj->flush();
 		}
 
-	mOpCount = 0;
+	SetSaved();
 }
+
+void			WED_Archive::SetSaved(void)
+{
+	mOpCount = 0;
+	mSavedGone = false;
+}
+
 #if WITHNWLINK
 void			WED_Archive::SetNWLinkAdapter(WED_NWLinkAdapter * inAdapter)
 {
@@ -152,6 +159,7 @@ void			WED_Archive::__StartCommand(const string& inName, const char * file, int 
 void			WED_Archive::CommitCommand(void)
 {
 	DebugAssert(mUndoMgr != NULL);
+	if (mOpCount < 0) mSavedGone = true;		// what was saved has been undone, and goes away with the redo steps
 	// Inc this first, so that anyone listening (via the undo mgr) sees we are dirty!
 	++mOpCount;
 	mUndoMgr->CommitCommand();
@@ -182,7 +190,7 @@ long long WED_Archive::CacheKey(void)
 
 int		WED_Archive::IsDirty(void)
 {
-	return mOpCount;
+	return mOpCount != 0 ? mOpCount : mSavedGone;
 }
 
 void	WED_Archive::Validate(void)
@@ -243,6 +251,6 @@ void		WED_Archive::EndElement(void)
 
 void		WED_Archive::PopHandler(void)
 {
-	mOpCount = 0;
+	SetSaved();
 	++mCacheKey;
 }

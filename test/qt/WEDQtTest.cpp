@@ -2918,6 +2918,81 @@ private Q_SLOTS:
 		QVERIFY(doc.Content() == after);
 	}
 
+	void changedState_data()
+	{
+		QTest::addColumn<QString>("steps");
+		QTest::addColumn<QString>("changed");					// after each step
+		// e: edit, n: a command that does nothing, a: aborted command, u: undo, r: redo, s: save, R: Revert
+		// m: edits that are taken back with UndoToMark, as the Gateway export does, p: no redo steps any more, E: more edits than undo steps, U: undo all
+		auto row = [](const char * steps, const char * changed) { QTest::newRow(steps) << steps << changed; };
+		row("s e u r u",		"0 1 0 1 0");
+		row("s e s u r",		"0 1 0 1 0");					// back to what was saved
+		row("s e s u e",		"0 1 0 1 1");					// what was saved is gone for good
+		row("s e s u e u r u",	"0 1 0 1 1 1 1 1");
+		row("s e s u e s u r",	"0 1 0 1 1 0 1 0");
+		row("s e e s u u e e",	"0 1 1 0 1 1 1 1");
+		row("s e s u p e",		"0 1 0 1 1 1");
+		row("s e R u e",		"0 1 0 1 1");
+		row("s e R u r",		"0 1 0 1 0");
+		row("s e e R u u e e e","0 1 1 0 1 1 1 1 1");
+		row("s a",				"0 0");
+		row("s e s u a r",		"0 1 0 1 1 0");
+		row("s e s u n",		"0 1 0 1 1");
+		row("s e s n u",		"0 1 0 1 1");
+		row("s n s",			"0 1 0");						// not all edits are known to undo, so an empty command counts as one
+		row("s m",				"0 0");
+		row("s e s u m e",		"0 1 0 1 1 1");
+		row("s E U",			"0 1 1");
+	}
+	void changedState()											// if this is wrong, WED closes without asking and the work is gone
+	{
+		QFETCH(QString, steps);
+		QFETCH(QString, changed);
+		Doc doc = NewDoc();
+		WED_Archive * arch = doc.d->GetArchive();
+		WED_UndoMgr * um = doc.d->GetUndoMgr();
+		int count = 0;
+		arch->StartCommand("Make");
+		WED_Thing * t = WED_Group::CreateTyped(arch);
+		t->SetParent(WED_GetWorld(doc.d), 0);
+		const int id = t->GetID();
+		arch->CommitCommand();
+		auto rename = [&] { static_cast<WED_Group *>(arch->Fetch(id))->SetName("Name " + to_string(++count)); };
+		auto edit = [&] { arch->StartCommand("Edit"); rename(); arch->CommitCommand(); };
+		const QStringList want = changed.split(' ');
+		int n = 0;
+		string kept;											// what was last saved or loaded
+		for (const QString& step : steps.split(' '))
+		{
+			switch (step[0].toLatin1()) {
+			case 'e':	edit();	break;
+			case 'E':	for (int i = 0; i < 110; ++i) edit();	break;
+			case 'n':	arch->StartCommand("Nothing"); arch->CommitCommand();	break;
+			case 'a':	arch->StartCommand("Aborted"); rename(); arch->AbortCommand();	break;
+			case 'u':	um->Undo();	break;
+			case 'U':	while (um->HasUndo()) um->Undo();	break;
+			case 'r':	um->Redo();	break;
+			case 'p':	um->PurgeRedo();	break;
+			case 'm':	um->MarkUndo(); edit(); edit(); QVERIFY(!um->UndoToMark());	break;
+			case 's':	doc.d->Save(); break;
+			case 'R':	sAnswers = { 1 }; doc.d->Revert();	break;
+			}
+			if (step == "s" || step == "R") kept = doc.Content();
+			const QByteArray where = "after step " + QByteArray::number(n + 1) + ", " + step.toLatin1();
+			QVERIFY2(doc.d->IsDirty() == (want[n] == "1"), where);
+			QVERIFY2(doc.d->IsDirty() || doc.Content() == kept, where);
+			++n;
+		}
+		QCOMPARE(n, want.size());
+		QVERIFY(sAlerts.isEmpty());
+
+		string label;
+		int check = 0;
+		QCOMPARE(doc.w->MenuQuery(gui_Save, label, check), want.last() == "1");
+		doc.d->TryClose();
+		QCOMPARE(sSavePrompts, int(want.last() == "1"));
+	}
+
 	void renameToTakenFolder()
 	{
 		Start s(mStart);

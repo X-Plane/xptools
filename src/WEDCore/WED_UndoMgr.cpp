@@ -98,6 +98,8 @@ void	WED_UndoMgr::CommitCommand(void)
 	mArchive->SetUndo(NULL);
 	if (mCommand->Empty())
 	{
+		// Counted as a change, as some edits bypass us, but there is no step for it. So the count can't lead back to 0 any more.
+		mArchive->mSavedGone = true;
 		delete mCommand;
 		mCommand = NULL;
 		return;

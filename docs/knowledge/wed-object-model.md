@@ -224,9 +224,15 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
 ### Dirtiness
 - Document dirtiness is `WED_Archive::mOpCount != 0 || WED_Document::mPrefsChanged`.
   `mOpCount` is zeroed by `SaveToXML` and at the end of XML load (`WED_Archive::PopHandler`).
-  Undo decrements it and can make it negative. `WED_Archive::CommitCommand` increments it
-  even for an **empty** command, so a no-op command marks the doc dirty but sends no message.
-  **Selection is persistent and undoable**: selection changes go through commands
+  Undo decrements it and can make it negative; at 0 the document is again what was saved.
+- That only holds while undo or redo can lead back to what was saved. When it can't, `mSavedGone` keeps the document dirty until the
+  next save or load. It is set by
+  - a commit while the count is negative: what was saved goes away with the redo steps. Without this, Save, Undo and an edit gave 0,
+    so closing didn't ask and the edit was lost;
+  - an **empty** command. It is counted, but there is no step for it and no message. Don't make it clean: some edits bypass undo
+    (see the punch list) and are only noticed this way.
+- `WED_Archive::IsDirty` returns the count, or 1 if only `mSavedGone` is set.
+- **Selection is persistent and undoable**: selection changes go through commands
   ("Change Selection") and dirty the document.
 - The per-object `mDirty`/`GetDirty`/`SetDirty` is a leftover from the SQLite era. It is
   round-tripped through undo buffers but nothing reads it.
