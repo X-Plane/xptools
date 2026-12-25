@@ -1,5 +1,6 @@
 #include "WED_LibraryPreviewWidget.qt.h"
 #include "WED_LibraryPreview.h"
+#include "XWin.qt.h"
 #include "XWinQtCanvas.qt.h"
 
 #include <QApplication>
@@ -24,14 +25,8 @@ protected:
 
 	void	Draw(void) override
 	{
-		if (mPanel->mPreview)
-		{
-			mPanel->mPreview->Draw(width(), height(), devicePixelRatioF());
-			return;
-		}
-		const QColor c = palette().color(QPalette::Window);
-		glClearColor(c.redF(), c.greenF(), c.blueF(), 1);
-		glClear(GL_COLOR_BUFFER_BIT);
+		if (mPanel->mPreview)	mPanel->mPreview->Draw(width(), height(), devicePixelRatioF());
+		else					DrawNothing();
 	}
 
 	void	mousePressEvent(QMouseEvent * e) override
@@ -62,7 +57,7 @@ protected:
 	void	wheelEvent(QWheelEvent * e) override
 	{
 		if (!mPanel->mPreview) return;
-		mPanel->mPreview->Zoom(e->angleDelta().y() / (double) QWheelEvent::DefaultDeltasPerStep);
+		mPanel->mPreview->Zoom(XQt_WheelDelta(e).y() / (double) QWheelEvent::DefaultDeltasPerStep);
 		update();
 	}
 

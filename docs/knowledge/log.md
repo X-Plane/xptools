@@ -125,3 +125,5 @@
 2026-12-25 | update | Library preview: a panel of its own with two classes, no column in the window, `MIN_CONTENT` 300 x 200; the top rows of the library have a text → wed-ui-panes.md
 2026-12-25 | update | `WED_LibraryPreviewPane` is `WED_LibraryPreview` now → wed-core-services.md, bitmap-texture-and-ddstool.md, wed-map-and-tce.md, index.md
 2026-12-25 | update | From source: more places that crash on an `.agp` without tiles, damaged facades and objects → punch list
+2026-12-25 | fix | Library preview follows a change of the library; "VAR" and the regions mark in the color of the text → wed-ui-panes.md, punch list
+2026-12-25 | update | Qt panels: `RestoreFirstLayout`, `DrawNothing`, `XQt_WheelDelta`; the lost click after a drag has a test → gui-framework.md

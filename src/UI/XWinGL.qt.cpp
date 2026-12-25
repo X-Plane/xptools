@@ -39,13 +39,20 @@ void	XWinQtCanvas::paintGL(void)
 	glPopAttrib();
 }
 
+void	XWinQtCanvas::DrawNothing(void)
+{
+	const QColor c = palette().color(QPalette::Window);
+	glClearColor(c.redF(), c.greenF(), c.blueF(), 1);
+	glClear(GL_COLOR_BUFFER_BIT);
+}
+
 bool	XWinQtCanvas::event(QEvent * e)
 {
 	bool result = QOpenGLWidget::event(e);
 	if (e->type() == QEvent::DevicePixelRatioChange) update();		// the framebuffer is a new, empty one
 	// Two frames more after the first one, or a window that never draws again would stay wrong:
-	// - A panel that is dragged gets another system window. Qt drops our texture then, makes it again only in the next paint event, and
-	//   shows it only in the frame after that. On X11 the panel stayed black.
+	// - A panel that is dragged gets another system window, and Qt drops our texture. On X11 the panel stayed black. One frame more isn't
+	//   enough: the first frame in the new window needn't paint this widget, the second makes the texture, and the third shows it.
 	// - On Wayland, Qt changes the size of the EGL surface only after Mesa has taken the buffer for the frame. So where Qt draws the
 	//   title bar, the first frame has no room for it.
 	if (e->type() == QEvent::Show) mRedraw = 2;
@@ -69,9 +76,7 @@ protected:
 			static_cast<XWinGL *>(im->owner)->GLDraw();
 			return;
 		}
-		QColor c = palette().color(QPalette::Window);
-		glClearColor(c.redF(), c.greenF(), c.blueF(), 1);
-		glClear(GL_COLOR_BUFFER_BIT);
+		DrawNothing();
 	}
 
 	// Qt draws at once in here, inside its layout code and before the XWin knows its new size. Wait for the next real frame.

@@ -102,13 +102,17 @@ void	XWin::SetMinContentSize(int width, int height)
 	mImpl->content->setMinimumSize(width, height);
 }
 
+static void	RestoreFirstLayout(XWinQtImpl * im)
+{
+	// Qt gives a panel that was closed another size if the window has another one by now. The second time none is closed any more.
+	for (int n = 0; n < 2; ++n) im->restoreState(im->first_layout, XWinQtImpl::layout_version);
+}
+
 void	XWin::ShowAllPanels(void)
 {
-	XWinQtImpl * im = mImpl;
-	XWinQtKeep keep(im);
-	// Qt gives a panel that was closed another size if the window has another one by now. The second time none is closed any more.
-	im->restoreState(im->first_layout, XWinQtImpl::layout_version);
-	if (im->restoreState(im->first_layout, XWinQtImpl::layout_version)) im->PanelsChanged();
+	XWinQtKeep keep(mImpl);
+	RestoreFirstLayout(mImpl);
+	mImpl->PanelsChanged();
 }
 
 string	XWin::GetPanelLayout(void) const
@@ -125,7 +129,7 @@ bool	XWin::SetPanelLayout(const string& layout)
 	bool complete = true;
 	for (const XWinQtImpl::Panel& p : im->panels)	complete &= im->dockWidgetArea(p.dock) != Qt::NoDockWidgetArea;
 	for (QToolBar * strip : im->strips)				complete &= !strip || im->toolBarArea(strip) != Qt::NoToolBarArea;
-	if (!complete) im->restoreState(im->first_layout, XWinQtImpl::layout_version);
+	if (!complete) RestoreFirstLayout(im);
 	im->PanelsChanged();
 	return complete;
 }

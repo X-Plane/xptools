@@ -396,7 +396,8 @@ WED's import/export dialogs are written as callbacks, not as linear "wait for an
   - it tells `XWinQtBusy` which widget is drawing. An alert can come up in there, for a missing texture, and its loop leaves another context current;
   - it sets alpha to 1 after `Draw`, or a Wayland compositor shows what is behind the window;
   - after each frame it makes the shared context current;
-  - it draws again after a change of scale, and twice after each show (see below).
+  - it draws again after a change of scale, and twice after each show (see below);
+  - `DrawNothing` fills it with the background of a window, for a `Draw` without anything to show.
 
   Start the frame with `GUI_GraphState::BeginFrame(w, h, scale)`, as nothing of the last one can be relied on. `Draw` also runs inside `resizeEvent`, in Qt's layout
   code, so start no event loop in it and change no layout, not even the text of a label.
@@ -406,6 +407,7 @@ WED's import/export dialogs are written as callbacks, not as linear "wait for an
   `grabFramebuffer` was right all the time, and `QScreen::grabWindow` gives a black picture on Xwayland.
 - Qt may change the `glPixelStorei` alignment between frames, so `paintGL` sets both back to 1 before each `Draw`.
 - `SetPixelScaleForTest` gives the window a real framebuffer of that scale.
+- For the wheel use `XQt_WheelDelta` (`XWin.qt.h`), not `angleDelta`: on the Mac a trackpad says more in `pixelDelta`. The map and the preview do.
 - **On Wayland the first frame after a change of size still has the old size.** Qt resizes the EGL surface only after making it
   current, and Mesa has taken the buffer by then. Where Qt draws the title bar (GNOME, weston), a new window's first frame has no room for it. So
   `XWinQtCanvas` draws again after each show; `test/qt/title_bar.py` checks it. GNOME 42 (Ubuntu 22.04) also cuts the window to
@@ -444,8 +446,9 @@ library and its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedli
 **Layout.** `GetPanelLayout` is Qt's `saveState` with `XWinQtImpl::layout_version`, which also has the strips. The `id` of a panel is its name in there.
 - **Raise `layout_version` (`XWin.qt.h`) when WED gets another panel**, or an old layout is taken and the new panel gets the width that Qt likes.
 - Qt takes data that is cut off between two of its parts and then forgets panels; `SetPanelLayout` notices and restores the first layout.
-- `ShowAllPanels` restores the state from after the last `AddPanel`, **twice**. A panel that was closed gets a wrong height the first time if the window has changed its size since.
-  Call it from the event loop, as a command does: straight after `SetPanelLayout` with odd data, Qt can skip a move and leave a wrong width.
+- That one and `ShowAllPanels` use `RestoreFirstLayout`: the state from after the last `AddPanel`, **twice**. A panel that was closed gets a wrong height the first time if the window has changed
+  its size since. `ShowAllPanels` straight after `SetPanelLayout` with damaged data, without the event loop in between, once left a width wrong in a test. 3000 damaged layouts
+  later didn't show it again. A command comes from the event loop anyway.
 - `AddPanel` takes a height for a panel that goes below another at the same side. Without one a widget with no size hint, such as a `QOpenGLWidget`, gets only its
   least height, and Restore Frames goes back to that too. The height counts for the size that the window has at the call; later Qt shares out the height in
   proportion, so the panel gets more in a large window.

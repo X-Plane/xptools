@@ -1887,7 +1887,7 @@ private Q_SLOTS:
 			w.Dock()->close();
 			layout = w.mImpl->saveState(XWinQtImpl::layout_version);
 		}
-		for (int size = 0; size < layout.size(); size += 10)	// a window for each: restoring twice without the event loop gives wrong widths
+		for (int size = 0; size < layout.size(); size += 10)	// a window for each, as a document gets its layout
 		{
 			PanelWin w(xwin_style_resizable);
 			QVERIFY2(!w.SetPanelLayout(layout.first(size).toBase64().toStdString()), qPrintable(QString::number(size)));

@@ -405,7 +405,7 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Choice:** restore twice. Qt gives a closed panel its place anew in the first pass, and in the second one none is closed any more.
 - **Reason:** one line, and no knowledge of sizes. An older note says that this can leave wrong widths. So it was tried with random changes to two panels before each restore, 70 per run: in two runs on
   Wayland and one on X11 all widths were right, and one height in each run on Wayland was wrong, just after a resize. With a single restore 9 of 70 were wrong.
-- **Reverse:** `XWin::ShowAllPanels`.
+- **Reverse:** `RestoreFirstLayout` in `XWinPanels.qt.cpp`. Since the final review a damaged layout uses it too. 3000 damaged ones per system gave no wrong size, with one restore or two.
 
 ## 39. Each OpenGL widget draws two more frames after it is shown, on all systems (2026-12-25, part 7, Task 5)
 

@@ -14,6 +14,7 @@ class QKeyEvent;
 class QMenu;
 class QOpenGLWidget;
 class QToolBar;
+class QWheelEvent;
 
 // Qt leaves no OpenGL context current when it deletes a window that used OpenGL, and it does so at the very end of ~QWidget.
 // The destructor of a base class that comes first runs after that.
@@ -138,6 +139,9 @@ private:
 // The window of an XWin that a widget is in, also if the widget's panel floats. Null if there is none.
 XWinQtImpl *	XQt_WindowAround(QWidget * widget);
 
+// How far a wheel or a trackpad went. A notch is QWheelEvent::DefaultDeltasPerStep.
+QPoint			XQt_WheelDelta(const QWheelEvent * e);
+
 // Keeps the object alive while this exists, even if its XWin is deleted.
 class XWinQtKeep {
 public:
@@ -155,7 +159,7 @@ class XWinQtBusy {
 public:
 					 XWinQtBusy(void);
 					~XWinQtBusy(void);			// lets waiting close and quit requests go ahead, from the event loop
-	static QOpenGLWidget *	drawing;		// the innermost GLDraw. Its context is current again after ~XWinQtBusy.
+	static QOpenGLWidget *	drawing;		// the widget whose XWinQtCanvas::Draw runs, the innermost. Its context is current again after ~XWinQtBusy.
 	XWinQtBusy(const XWinQtBusy&) = delete;
 	XWinQtBusy& operator=(const XWinQtBusy&) = delete;
 };

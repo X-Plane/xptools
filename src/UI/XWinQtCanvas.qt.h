@@ -13,6 +13,7 @@ public:
 					XWinQtCanvas(void);
 protected:
 	virtual void	Draw(void) = 0;				// its context and framebuffer are current
+	void			DrawNothing(void);			// for Draw: only the background of a window
 	void			paintGL(void) final;
 	bool			event(QEvent * e) override;
 private:

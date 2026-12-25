@@ -3142,7 +3142,7 @@ private Q_SLOTS:
 	}
 
 	// The clicks of the MCP server
-	void clickPanel()
+	void mousePanel()
 	{
 		Doc doc = NewDoc();
 		Library lib(doc);
@@ -3230,7 +3230,7 @@ private Q_SLOTS:
 	}
 
 	// As the MCP server does it: these clicks on the OpenGL area don't come through Qt
-	void clickPanelEndsEachEdit()
+	void mousePanelEndsEachEdit()
 	{
 		Doc doc = NewDoc();
 		FILL(doc);

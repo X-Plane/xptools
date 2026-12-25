@@ -242,7 +242,7 @@ and the action behind a button; reading and checking the stored layout; Restore 
 | the check for a layout that is cut off in `SetPanelLayout` | Qt accepts it and forgets panels | if Qt fixes it |
 | `XWinQtImpl::ShowWindow` shows floating panels after the window | Qt shows them too early for Wayland | if Qt fixes it |
 | `XWinQtDock::event` | on Wayland a drag runs an event loop inside, and WED allows no commands there. It also lets go of the mouse, which Qt grabs again after the drag | the first if WED no longer needs that rule, the second if Qt fixes it |
-| `XWinQtCanvas`: two more frames after each show; `ShowAllPanels` restores twice | a panel that changed its window was black on X11; a closed one got a wrong height | if Qt fixes it |
+| `XWinQtCanvas`: two more frames after each show; `RestoreFirstLayout` restores twice | a panel that changed its window was black on X11; a closed one got a wrong height | if Qt fixes it |
 | `XWinQtStripButton` | Qt has no turned text on a button. It also ends an edit and moves the focus | the ending with 8 and 9 |
 | the two `GUI_Splitter`s, `PlaceSplitters`, `KeepMovedSplitters`, `WidthOnScreen` | hierarchy and properties are old panes | with 8 and 9 |
 | `OldSplit` | older versions read those two prefs | when the maintainer decides so |
@@ -257,7 +257,7 @@ and the action behind a button; reading and checking the stored layout; Restore 
 |---|---|
 | `XWin::AddPanel(id, title, side, width, widget, height)` | Order: `AddPanel` for all, the window's size, `SetPanelLayout`, show it. Never the layout before the size. `id` is stored: never change it. Raise `XWinQtImpl::layout_version` with each new panel. The height is for a panel below another one. Only left or right. The window owns the widget. Before it, give the content a minimum size (`SetMinContentSize`, as the document window does) |
 | Strip | Comes with `AddPanel`. Order is that of the calls. See 36 for tabs |
-| `XWinQtCanvas` | Base of each new OpenGL widget, with `GUI_GraphState::BeginFrame` first in its `Draw`. The rules are in gui-framework.md |
+| `XWinQtCanvas` | Base of each new OpenGL widget, with `GUI_GraphState::BeginFrame` first in its `Draw`. `XQt_WheelDelta` for its wheel. The rules are in gui-framework.md |
 | `GUI_QtFocus` | One per panel, parent is the document window, delete it before that. Connect signals with it as context, so they end with WED's side. Only `QLineEdit` gets text commands; extend it for other editors |
 | Click that takes no focus | It ends no edit. `AddPanel` sends a click on the title to the panel's widget; give that a focus proxy if it is a container, as the library does |
 | Shortcuts | Qt panels don't hold back menu shortcuts while a mouse button is down, and `XWin::IsBusy()` is false there. Keep no undo operation open between press and release. A menu item with a plain letter would act from panels: `EveryShortcut` fails then |
