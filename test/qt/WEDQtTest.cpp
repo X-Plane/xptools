@@ -2445,6 +2445,24 @@ private Q_SLOTS:
 		QCOMPARE(sAlerts.size(), 0);
 	}
 
+	void doubleClickEndsRename()								// the list gets the new name between the two clicks
+	{
+		Start s(mStart);
+		const string a = NewPackage(), b = NewPackage();
+		s.StartEdit(a);
+		QVERIFY(s.Editor());
+		s.Editor()->setText("Renamed by a double-click");
+		const QPoint at = s.At(b);
+		QTest::mousePress(s.list->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+		QTRY_VERIFY(s.IsFolder("Renamed by a double-click"));
+		QTest::mouseRelease(s.list->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+		QCOMPARE(s.Selected(), b);
+		QTest::mouseDClick(s.list->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+		QTRY_COMPARE(WED_StartWindow::CountOpenDocuments(), 1);
+		QCOMPARE(s.State(b), QString("Open"));
+		QVERIFY(!s.Editor() && !s.IsFolder(a) && s.Row(a) == -1);
+	}
+
 	void renameRefused()
 	{
 		Start s(mStart);
@@ -2456,9 +2474,12 @@ private Q_SLOTS:
 		s.Rename(a, b + "/x");									// would move it into the other one
 		QTRY_COMPARE(sAlerts.size(), 2);
 		QVERIFY(s.IsFolder(a) && !s.IsFolder(b + "/x"));
+		s.Rename(a, ".hidden");									// would be gone from the list
+		QTRY_COMPARE(sAlerts.size(), 3);
+		QVERIFY(s.IsFolder(a) && !s.IsFolder(".hidden"));
 		s.Rename(a, "");
 		QTest::qWait(50);
-		QCOMPARE(sAlerts.size(), 2);
+		QCOMPARE(sAlerts.size(), 3);
 		QVERIFY(s.IsFolder(a));
 		QVERIFY(mStart->OpenPackage(a));
 		s.Front();

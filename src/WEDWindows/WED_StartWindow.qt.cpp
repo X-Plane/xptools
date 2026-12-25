@@ -276,9 +276,22 @@ void	WED_StartWindow::Fill(void)
 	const string selected = Selected();
 	const int scrolled = mList->verticalScrollBar()->value();
 
-	mModel->clear();				// closes an open editor without a rename. Removing the rows would first commit what was typed.
+	// A double-click on another package can end a rename, and this comes between its two clicks. Qt only takes the second one as
+	// a double-click if the row is still the same one.
+	const int count = gPackageMgr->CountCustomPackages();
+	int renamed = -1, differ = 0;
+	for (int n = 0; n < count && count == mModel->rowCount(); ++n)
+	{
+		string name;
+		gPackageMgr->GetNthPackageName(n, name);
+		if (mModel->index(n, col_Name).data(role_Package).toByteArray().toStdString() == name) continue;
+		renamed = n;
+		++differ;
+	}
+	if (differ != 1 || renamed == mList->currentIndex().row())
+		mModel->clear();			// closes an open editor without a rename. Removing the rows would first commit what was typed.
 	mModel->setHorizontalHeaderLabels({ "Name", "Contents", "State" });
-	for (int n = 0; n < gPackageMgr->CountCustomPackages(); ++n)
+	for (int n = 0; n < count; ++n)
 	{
 		string name;
 		gPackageMgr->GetNthPackageName(n, name);
@@ -288,7 +301,7 @@ void	WED_StartWindow::Fill(void)
 		QList<QStandardItem *> row = { new QStandardItem(QString::fromStdString(name)), new QStandardItem(contents), new QStandardItem(state) };
 		row[col_Name]->setData(QByteArray::fromStdString(name), role_Package);
 		row[col_Name]->setEditable(!open);
-		mModel->appendRow(row);
+		for (int col = 0; col < row.size(); ++col) mModel->setItem(n, col, row[col]);
 	}
 	QHeaderView * header = mList->header();
 	header->setStretchLastSection(false);

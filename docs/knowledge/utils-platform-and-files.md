@@ -281,8 +281,8 @@ target, and the change applies to all of them.
   gets none of this. See [wed-core-services.md](wed-core-services.md).
 - **GPU buffers:** with `XOBJ8_USE_VBO`, `ObjDraw` creates `geo_VBO`/`idx_VBO` on first draw by
   `const_cast`ing the `const XObj8`. They're shared across windows only because all WED GL
-  contexts share one group (the start window is kept alive for this; see the "Ben says" comment
-  in `WED_AppMain.cpp`). **Nothing ever calls `glDeleteBuffers`.** `WED_ResourceMgr::Purge`
+  contexts share one group (the context that `XQt_Init` makes and keeps, see
+  [gui-framework.md](gui-framework.md#qt-start-up-xqtappqth)). **Nothing ever calls `glDeleteBuffers`.** `WED_ResourceMgr::Purge`
   deletes `XObj8`s and leaks their VBOs. Copying an `XObj8` after it has been drawn copies the
   handles (shallow). See [wed-map-and-tce.md](wed-map-and-tce.md) for the drawing side.
 - **Writer:** `XObj8Write` ("hasn't been updated since XP 10.00", per the header) has one WED
