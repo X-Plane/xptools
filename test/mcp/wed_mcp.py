@@ -29,18 +29,18 @@ def call(tool, **args):
         raise ToolError(data)
     return data
 
-def launch(wed):
-    """Start WED with MCP, on the port in URL, against a throwaway X-Plane folder and prefs file.
+def launch(wed, *options, scratch=None):
+    """Start WED with MCP, on the port in URL, against a throwaway X-Plane folder and prefs file, or those of an earlier run.
     Returns (process, scratch folder)."""
     port = urllib.parse.urlsplit(URL).port
     if port is None:
         sys.exit("WED_MCP_URL needs a port, e.g. http://127.0.0.1:8087/mcp; it is " + URL)
-    scratch = tempfile.mkdtemp(prefix="wed_mcp_")
+    scratch = scratch or tempfile.mkdtemp(prefix="wed_mcp_")
     xp = os.path.join(scratch, "xp")
-    os.makedirs(os.path.join(xp, "Custom Scenery"))
-    os.makedirs(os.path.join(xp, "Resources", "default scenery"))
+    os.makedirs(os.path.join(xp, "Custom Scenery"), exist_ok=True)
+    os.makedirs(os.path.join(xp, "Resources", "default scenery"), exist_ok=True)
     wed = os.path.abspath(wed)          # Windows doesn't find a relative path with forward slashes
-    proc = subprocess.Popen([wed, "--mcp", "--mcp_port=%d" % port, "--prefs=" + os.path.join(scratch, "test.prefs"), "--xsystem=" + xp],
+    proc = subprocess.Popen([wed, "--mcp", "--mcp_port=%d" % port, "--prefs=" + os.path.join(scratch, "test.prefs"), "--xsystem=" + xp, *options],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(60):
         try:

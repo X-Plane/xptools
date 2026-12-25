@@ -90,6 +90,10 @@ def main(wed):
 
     check("WED exits on gui_Quit", quit(proc))
     check("test prefs were written (not the user's)", os.path.exists(os.path.join(scratch, "test.prefs")))
+
+    proc, _ = launch(wed, "--package=MCP E2E", scratch=scratch)
+    check("--package opens the package", [d["package"] for d in call("get_state")["documents"]] == ["MCP E2E"])
+    check("WED exits again", quit(proc))
     print("%d failure(s); scratch folder %s" % (failures, scratch))
     sys.exit(1 if failures else 0)
 
