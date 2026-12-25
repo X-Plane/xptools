@@ -174,6 +174,10 @@ the window has its size and panel layout. Don't show it earlier: on X11 a slow w
 wide panel narrower for good. KWin on X11 maximizes a window that fills the whole screen when it appears; the stored size stays as it is. The splitters are stored in pixels, so they only fit the size that
 was saved with them.
 
+The layout of the dock panels is per user, not per document: Qt's `saveState()` in the global pref `qt/document_panels`, read by the constructor and
+written by the destructor. Raise `kLayoutVersion` in `XWinPanels.qt.cpp` when WED gets other panels; stored layouts are then forgotten. "Restore
+Panes" restores the state from when the panels were added.
+
 `GUI_Window::SetBoundsSafe` puts a window entirely on one screen and shrinks it if necessary, unless it covers two
 (`XWin::LimitToScreen`). That must not reach the file: store
 `GUI_Window::GetBoundsToStore`, not `GetWindowLoc` and `GetBounds`. It returns what `SetBoundsSafe` was given until the user moves or

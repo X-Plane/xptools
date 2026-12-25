@@ -155,7 +155,7 @@ public:
 			void			AddPanel(const char * id, const char * title, int side, int width, QWidget * widget);	// the window owns widget
 			void			ShowAllPanels(void);						// back to the first layout, closed panels too
 			string			GetPanelLayout(void) const;
-			bool			SetPanelLayout(const string& layout);		// false and no change if it isn't one of exactly these panels
+			bool			SetPanelLayout(const string& layout);		// false if it can't be read. The panels are all there then.
 
 			// Runs a popup menu at (x, y) and returns the index of the item, or -1 if it was dismissed. current is the item to
 			// put under (x, y), on the Mac only; -1 for none. As after any callback, check that this window still exists.

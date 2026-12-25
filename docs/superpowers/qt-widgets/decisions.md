@@ -28,6 +28,8 @@ One entry per open choice, in this form:
 
 ## 3. WED reads the names of the panels in a stored layout itself (2026-12-24, Task 2)
 
+**Replaced (2026-12-25, Task 5d).** Qt's version number does it. See 26.
+
 - **Question:** how does `SetPanelLayout` see that a layout is for other panels? `QMainWindow::restoreState` takes any layout: it
   leaves a missing panel where it is, keeps room for an unknown one, and returns true for both.
 - **Options:** read the names from Qt's data; store a list of names beside Qt's layout; restore first and undo it if it is wrong.
@@ -270,4 +272,16 @@ One entry per open choice, in this form:
 - **Choice:** the second one, taken again after each `AddPanel`.
 - **Reason:** less code, and it goes the same way as a stored layout. Qt keeps the width of a panel in pixels and gives the rest to the content, so it
   is the same in a window that has another size by then.
+- **Reverse:** the commit.
+
+## 26. Qt decides if a stored layout is valid (2026-12-25, Task 5d)
+
+- **Question:** `LayoutFits` read Qt's private format for the names of the panels (3). What is left of it?
+- **Options:** keep it; leave everything to `restoreState`; leave it to Qt and check afterwards that each panel and strip has a place.
+- **Choice:** the last one. `kLayoutVersion` stays 1, so stored layouts stay valid. Raise it when WED gets other panels.
+- **Reason:** Qt compares the version, and reads all data once for a test before it changes anything. A panel that isn't in the layout stays where it is, and
+  an unknown name takes no room. Only one thing is missing: data that is cut off exactly between two of Qt's parts is valid for Qt, and then the panels or the
+  strips have no place at all. In that case WED restores the first layout (25). `LayoutFits` missed that for the strips.
+- **Consequence:** a layout of other panels with the same version is no longer refused. No released or older build can have stored one.
+- **Not solved, as before:** a damaged number of toolbars makes Qt count for a long time.
 - **Reverse:** the commit.

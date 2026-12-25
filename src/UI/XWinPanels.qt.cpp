@@ -4,13 +4,13 @@
 #include "XQtKeys.qt.h"
 
 #include <QAbstractEventDispatcher>
-#include <QDataStream>
 #include <QDockWidget>
 #include <QLayout>
 #include <QMenuBar>
 #include <QMouseEvent>
+#include <QToolBar>
 
-static const int	kLayoutVersion = 1;
+static const int	kLayoutVersion = 1;			// raise it when WED gets other panels, and stored layouts are forgotten
 
 // On Wayland, Qt moves a panel with a drag, so a nested event loop runs inside one of these events. Elsewhere this does no harm.
 class XWinQtDock : public QDockWidget {
@@ -90,66 +90,18 @@ string	XWin::GetPanelLayout(void) const
 	return mImpl->saveState(kLayoutVersion).toBase64().toStdString();
 }
 
-// Adds the names of the panels in one group of a layout, as QDockAreaLayoutInfo::saveState() writes it. False if it is something else.
-static bool	ReadNames(QDataStream& s, QStringList& names)
-{
-	enum { tabs = 0xFA, panel = 0xFB, group = 0xFC };
-	quint8 kind, orientation, flags;
-	qint32 count = 0, skip;
-	s >> kind;
-	if (kind == tabs)		s >> skip;				// the one in front
-	else if (kind != group)	return false;
-	s >> orientation >> count;
-	for (int n = 0; n < count; ++n)
-	{
-		kind = 0;
-		s >> kind;
-		if (kind == panel)
-		{
-			QString name;
-			s >> name >> flags;
-			names << name;
-		}
-		else if (kind != group) return false;		// also at the end of the data
-		s >> skip >> skip >> skip >> skip;			// place and size
-		if (kind == group && !ReadNames(s, names)) return false;
-	}
-	return s.status() == QDataStream::Ok;
-}
-
-// Is this a layout of exactly these panels? QMainWindow::restoreState() doesn't tell: it takes any. It leaves a panel that is missing
-// in the layout more or less where it is, and keeps room in mind for those that it doesn't know. No other function of Qt gives
-// the names, so read them from the data. A change of Qt's format would show in the tests; WED then only forgets the layout.
-bool	XWinQtImpl::LayoutFits(const QByteArray& layout) const
-{
-	QDataStream s(layout);
-	s.setVersion(QDataStream::Qt_5_0);				// as QMainWindow does
-	qint32 marker, version = 0, sides = 0, side;
-	quint8 part = 0;
-	QSize size;
-	QStringList names, ours;
-	s >> marker >> version >> part >> sides;
-	if (version != kLayoutVersion || part != 0xFD) return false;
-	for (int n = 0; n < sides; ++n)
-	{
-		s >> side >> size;
-		if (!ReadNames(s, names)) return false;
-	}
-	for (const Panel& p : panels)
-		ours << p.dock->objectName();
-	names.sort();
-	ours.sort();
-	return names == ours;
-}
-
 bool	XWin::SetPanelLayout(const string& layout)
 {
 	XWinQtImpl * im = mImpl;
 	XWinQtKeep keep(im);
-	auto bytes = QByteArray::fromBase64Encoding(QByteArray::fromStdString(layout), QByteArray::AbortOnBase64DecodingErrors);
-	if (!bytes || !im->LayoutFits(*bytes) || !im->restoreState(*bytes, kLayoutVersion)) return false;
+	if (!im->restoreState(QByteArray::fromBase64(QByteArray::fromStdString(layout), QByteArray::AbortOnBase64DecodingErrors), kLayoutVersion)) return false;
+	// Qt also takes data that ends too early, if that is between two of its parts. It then forgets the panels or strips.
+	bool complete = true;
+	for (const XWinQtImpl::Panel& p : im->panels)	complete &= im->dockWidgetArea(p.dock) != Qt::NoDockWidgetArea;
+	for (QToolBar * strip : im->strips)				complete &= !strip || im->toolBarArea(strip) != Qt::NoToolBarArea;
+	if (!complete) im->restoreState(im->first_layout, kLayoutVersion);
 	im->PanelsChanged();
-	return true;
+	return complete;
 }
 
 void	XWin::GetClientSize(int * w, int * h)

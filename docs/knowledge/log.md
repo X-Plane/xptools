@@ -106,3 +106,4 @@
 2026-12-25 | fix | A document's window is shown only once it has its size, so a wide panel stays wide with a slow X11 window manager → wed-ui-panes.md
 2026-12-25 | update | The library is a QTreeView; its adapter, GUI_TableModel and GUI_TableView are gone. → wed-ui-panes.md, wed-core-services.md, punch list
 2026-12-25 | update | Keys that a Qt panel doesn't use no longer go to the map → wed-ui-panes.md
+2026-12-25 | update | Where the layout of the dock panels is stored, and its version → wed-ui-panes.md

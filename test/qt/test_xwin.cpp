@@ -1649,7 +1649,6 @@ private Q_SLOTS:
 	void windowWithoutPanels()
 	{
 		TestWin w;
-		QVERIFY(!w.SetPanelLayout(PanelWin().GetPanelLayout()));
 		w.ShowAllPanels();
 		int x = 0, y = 0;
 		w.GetClientSize(&x, &y);
@@ -1831,32 +1830,47 @@ private Q_SLOTS:
 		QCOMPARE(next.Client(), QSize(800, 600));
 	}
 
-	void layoutOfOtherPanelsIsRefused()					// Qt itself takes these
+	void layoutOfOtherPanels()							// can't take a panel from the user
 	{
-		PanelWin one, two;
-		two.AddPanel("props", "Properties", xwin_panel_right, 150, new QWidget);
-		TestWin none, other;
-		other.AddPanel("other", "Other", xwin_panel_left, 200, new QWidget);
-		QVERIFY(one.Open() && two.Open());
-		one.mImpl->addDockWidget(Qt::RightDockWidgetArea, one.Dock());
-		two.Dock("props")->close();
-		QTest::qWait(50);
+		PanelWin w;
+		QVERIFY(w.Open());
+		w.mImpl->addDockWidget(Qt::RightDockWidgetArea, w.Dock());
+		QTRY_VERIFY(w.Fits(true, Qt::RightToolBarArea));
+		const string before = w.GetPanelLayout();
+		QVERIFY(!w.SetPanelLayout(w.mImpl->saveState(2).toBase64().toStdString()));
+		QCOMPARE(w.GetPanelLayout(), before);
 
-		string empty = QMainWindow().saveState(1).toBase64().toStdString();
-		string version = one.mImpl->saveState(2).toBase64().toStdString();
-		for (PanelWin * w : { &one, &two })
+		TestWin other;
+		other.AddPanel("other", "Other", xwin_panel_left, 200, new QWidget);
+		for (const string& layout : { other.GetPanelLayout(), QMainWindow().saveState(1).toBase64().toStdString() })
 		{
-			const string before = w->GetPanelLayout();
-			const QStringList sys = w->sys;
-			QVERIFY(!w->SetPanelLayout((w == &one ? two : one).GetPanelLayout()));
-			QVERIFY(!w->SetPanelLayout(other.GetPanelLayout()));
-			QVERIFY(!w->SetPanelLayout(empty));
-			QVERIFY(!w->SetPanelLayout(version));
-			QCOMPARE(w->GetPanelLayout(), before);
-			QTest::qWait(50);
-			QCOMPARE(w->sys.filter("resized"), sys.filter("resized"));
-			QVERIFY(w->SetPanelLayout(before));
+			w.SetPanelLayout(layout);
+			QTRY_VERIFY(w.Fits(true, Qt::RightToolBarArea));
+			QCOMPARE(w.Side(), Qt::RightDockWidgetArea);
+			QVERIFY(w.Dock()->width() > 50 && w.Bounds().width() > 400);
 		}
+		w.AddPanel("props", "Properties", xwin_panel_right, 150, new QWidget);		// not in the layout
+		w.SetPanelLayout(before);
+		QVERIFY(w.Dock("props")->isVisible());
+		QTRY_VERIFY(w.Fits(true, Qt::RightToolBarArea, "props"));
+	}
+
+	void damagedLayout()								// cut off anywhere
+	{
+		PanelWin w;
+		QVERIFY(w.Open());
+		w.mImpl->addDockWidget(Qt::RightDockWidgetArea, w.Dock());
+		w.Dock()->close();
+		const QByteArray layout = w.mImpl->saveState(1);
+		w.ShowAllPanels();
+		for (int size = 0; size < layout.size(); ++size)
+		{
+			QVERIFY2(!w.SetPanelLayout(layout.first(size).toBase64().toStdString()), qPrintable(QString::number(size)));
+			QVERIFY2(w.Fits(true, Qt::LeftToolBarArea), qPrintable(QString::number(size)));
+			QCOMPARE(w.Side(), Qt::LeftDockWidgetArea);
+		}
+		QVERIFY(w.SetPanelLayout(layout.toBase64().toStdString()));
+		QVERIFY(w.Fits(false, Qt::RightToolBarArea));
 	}
 
 	void closedPanelComesBack()

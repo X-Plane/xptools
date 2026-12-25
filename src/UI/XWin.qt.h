@@ -64,7 +64,6 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 		QAction *			button;			// in the strip of the side where it was docked last
 	};
 	void			PanelsChanged(void);					// or the window's size: gives the content its size now, and tells the XWin
-	bool			LayoutFits(const QByteArray& layout) const;
 
 	// XWinPanelStrip.qt.cpp
 	void			AddPanelButton(QDockWidget * dock);			// for a new one
