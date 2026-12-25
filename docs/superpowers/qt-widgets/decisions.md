@@ -611,7 +611,7 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Cost:** who removes `earth.wed.xml` to start again, or to import the exported files, has to remove the backup too. Cancel doesn't open the package.
 - **Reverse:** `no_files` in `WED_Document::Revert`.
 
-## 61. A style of our own round Fusion, for check boxes in dark mode (2026-12-25, part 6, Task 0b)
+## 62. A style of our own round Fusion, for check boxes in dark mode (2026-12-25, part 6, Task 0b)
 
 - **Question:** in dark mode nobody saw the frame of check boxes and radio buttons that are off. How to repair it, and where?
 - **Options:** leave Qt's drawing; lighter colours for the windows; a style sheet; a `QProxyStyle` for the whole application on Linux.
@@ -620,4 +620,5 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Menus** get the visible frame too, as they draw their check marks in the same way.
 - **High contrast** on GNOME keeps Fusion's frame in the colour of the text. The plan didn't have this case; the grey would have been worse.
 - **Disabled** ones get the colour of their text, which is pale already: 1.8 to 3.3, where Fusion has 1.2 to 1.8. The same grey as for the others would have been paler than Fusion's.
+- **`-style` and `QT_STYLE_OVERRIDE`** have no effect on Linux any more, as WED sets its style after Qt has read them.
 - **Reverse:** `XQtStyle` in `XQtApp.qt.cpp` and the line with `setStyle` in `XQt_Init`.

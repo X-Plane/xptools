@@ -150,7 +150,8 @@ private Q_SLOTS:
 			pal = QPalette(QColor(32, 35, 38));
 			pal.setColor(QPalette::Base, QColor(20, 22, 24));
 			pal.setColor(QPalette::Text, QColor(252, 252, 252));
-			pal.setColor(QPalette::Disabled, QPalette::Text, QColor(110, 113, 116));		// 3.6 to the base
+			// 3.6 to the base. KDE's own is paler, and so is the frame there: "disabled" only checks that it has the colour of the text, not a grey.
+			pal.setColor(QPalette::Disabled, QPalette::Text, QColor(110, 113, 116));
 		}
 		w->setPalette(pal);
 		w->setEnabled(look != "dark, disabled");
@@ -166,11 +167,18 @@ private Q_SLOTS:
 		const QImage ours = w->grab().toImage();
 		if (look == "dark" || look == "dark, disabled")
 		{
-			double best = 1;
+			auto seen = [&](const QPoint& p) { return Contrast(ours.pixelColor(p), pal.color(QPalette::Base)) >= 3; };
+			QRect box;
 			for (int y = 0; y < ours.height(); ++y)
 				for (int x = 0; x < ours.width(); ++x)
-					best = qMax(best, Contrast(ours.pixelColor(x, y), pal.color(QPalette::Base)));
-			QVERIFY2(best >= 3, qPrintable(QString("contrast %1").arg(best)));
+					if (seen(QPoint(x, y))) box |= QRect(x, y, 1, 1);
+			QVERIFY2(box.width() > 8 && box.height() > 8, qPrintable(QString("%1 x %2").arg(box.width()).arg(box.height())));
+			for (const QPoint& step : { QPoint(-1, 0), QPoint(1, 0), QPoint(0, -1), QPoint(0, 1) })		// from the middle to each side
+			{
+				QPoint p = box.center() + step;
+				while (box.contains(p) && !seen(p)) p += step;
+				QVERIFY2(box.contains(p), qPrintable(QString("no frame at %1, %2").arg(step.x()).arg(step.y())));
+			}
 		}
 		else
 		{

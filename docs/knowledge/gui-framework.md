@@ -364,7 +364,8 @@ WED's import/export dialogs are written as callbacks, not as linear "wait for an
   DLL too, never writes what is left in `stdout` and other open files. Our own destructors have run by then. It happens
   only after a program such as Explorer has used UI Automation on a window, for example in a drag.
 - **On Linux the colours come over D-Bus**: KDE's from `kdeglobals`, GNOME's light or dark from the portal, also while WED runs. Cinnamon, Pantheon,
-  Unity, MATE, XFCE and LXDE count as GNOME; elsewhere, such as on Sway, all stays light. This concerns only what Qt draws, so menus and dialogs. The style stays Fusion, as no other one is linked.
+  Unity, MATE, XFCE and LXDE count as GNOME; elsewhere, such as on Sway, all stays light. This concerns only what Qt draws, so menus and dialogs. The style stays Fusion: `XQt_Init` sets it, whatever
+  `-style` or `QT_STYLE_OVERRIDE` say. The static Qt also has the plain Windows style.
   - Qt chooses KDE's theme only with `XDG_CURRENT_DESKTOP=KDE` and `KDE_SESSION_VERSION`. Without a session bus WED starts with the same colours,
     prints a warning and doesn't follow changes.
   - The portal answers after Qt 6.12 has made its palette, and `QGnomeTheme` never makes a new one. `XQt_Init` forces it, with
