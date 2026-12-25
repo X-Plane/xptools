@@ -123,7 +123,10 @@ WED_Document::WED_Document(
 
 			mUndo.__StartCommand("Revert from Saved.", __FILE__, __LINE__);
 			if (WED_SceneryImport(scn_path, WED_GetWorld(this), true))
+			{
 				mUndo.CommitCommand();
+				SetDirty();							// nothing of this is in a file of ours yet
+			}
             else
 				mUndo.AbortCommand();
 			}

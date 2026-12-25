@@ -239,7 +239,7 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
 - `WED_Document::Revert` and the scenery-import path in its constructor call
   `mUndo.__StartCommand`/`CommitCommand` **directly on the undo manager**, which bypasses
   `WED_Archive::CommitCommand` (no `mOpCount` bump, no DEV `Validate`). The constructor then
-  purges undo. A menu Revert does not, so "Revert from Saved." stays on the undo stack.
+  marks the document as changed, as an import isn't in any file of ours, and purges undo. A menu Revert does not, so "Revert from Saved." stays on the undo stack.
   **Revert being undoable is intended (Ben, 2026-09-25)** — don't add an undo purge. `revertDamagedFile` in
   `WEDQtTest` undoes one. If `WED_Repair` had to delete something, the undo steps are gone all the same.
 

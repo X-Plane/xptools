@@ -107,7 +107,7 @@ WED_DocumentWindow::WED_DocumentWindow(
 	#endif
 
 	GUI_Window::SetDescriptor(mDocument->GetFilePath());
-	XWin::SetFilePath(mDocument->GetFilePath().c_str(),false);
+	XWin::SetFilePath(mDocument->GetFilePath().c_str(),mDocument->IsDirty());
 	mDocument->AddListener(this);
 	mDocument->GetArchive()->AddListener(this);
 
