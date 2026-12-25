@@ -198,9 +198,25 @@ static void	capture_screenshot(WED_MCPCall& call, const Json::Value& args)
 		vector<unsigned char> rgba;
 	};
 	std::shared_ptr<capture_state> st = std::make_shared<capture_state>();
-	target->RequestCapture([st](int w, int h, const vector<unsigned char>& rgba) {
-		st->w = w; st->h = h; st->rgba = rgba; st->done = true;
-	});
+	Json::Value info;
+	if (region == "full")
+	{
+		target->GrabWindow(st->w, st->h, st->rgba);
+		st->done = true;
+		int canvas[4], w, h;
+		target->GetContentRect(canvas, w, h);
+		for(int n = 0; n < 4; ++n)
+			info["canvas_rect"].append(canvas[n]);
+		info["note"] = "full pixel = image pixel * scale (top-left origin); pass full pixels to mouse with space 'full'. "
+					   "canvas_rect is the part that region 'window' shows";
+	}
+	else
+	{
+		target->RequestCapture([st](int w, int h, const vector<unsigned char>& rgba) {
+			st->w = w; st->h = h; st->rgba = rgba; st->done = true;
+		});
+		info["note"] = "window pixel = origin_in_window + image pixel * scale (top-left origin); pass window pixels to mouse";
+	}
 
 	// The capture happens inside the window's next draw; wait for it without blocking the main thread.
 	double deadline = now_seconds() + CAPTURE_TIMEOUT;
@@ -209,7 +225,7 @@ static void	capture_screenshot(WED_MCPCall& call, const Json::Value& args)
 	if (crop)
 		crop->GetBounds(crop_rect);
 	bool has_crop = crop != nullptr;
-	WED_MCP_RunLater([c, st, deadline, max_width, path, has_crop, crop_rect, target]() mutable {
+	WED_MCP_RunLater([c, st, deadline, max_width, path, has_crop, crop_rect, target, info]() mutable {
 		if (!st->done)
 		{
 			if (now_seconds() < deadline) return false;
@@ -236,13 +252,11 @@ static void	capture_screenshot(WED_MCPCall& call, const Json::Value& args)
 			return true;
 		}
 
-		Json::Value info;
 		info["width"] = ow;
 		info["height"] = oh;
 		info["scale"] = factor;
 		info["origin_in_window"].append(x1); info["origin_in_window"].append(y1);
 		info["window_size"].append(st->w); info["window_size"].append(st->h);
-		info["note"] = "window pixel = origin_in_window + image pixel * scale (top-left origin); pass window pixels to mouse";
 
 		if (!path.empty())
 		{
@@ -499,7 +513,44 @@ static void	mouse(WED_MCPCall& call, const Json::Value& args)
 		return;
 	}
 
-	const Json::Value& pts = args["points"];
+	Json::Value pts = args["points"];
+	if (args.get("space", "canvas").asString() == "full")
+	{
+		int canvas[4], w, h;
+		win->GetContentRect(canvas, w, h);
+		for(Json::ArrayIndex i = 0; i < pts.size(); ++i)
+		{
+			Json::Value& p = pts[i];
+			if (!p.isMember("x") || !p.isMember("y")) continue;		// lat/lon, or an error below
+			int x = p["x"].asInt(), y = p["y"].asInt();
+			if (x >= canvas[0] && x < canvas[2] && y >= canvas[1] && y < canvas[3])
+			{
+				p["x"] = x - canvas[0];
+				p["y"] = y - canvas[1];
+				continue;
+			}
+			if (x < 0 || x >= w || y < 0 || y >= h)
+			{
+				call.Error("offscreen", "Point " + p.toStyledString() + " is outside the window.");
+				return;
+			}
+			if (action != "click" || pts.size() != 1 || button != 0 || !win->ClickPanel(x, y, flags))
+			{
+				call.Error("not_possible", "Outside canvas_rect only single left clicks work, not on what opens a popup (menu bar, boxes with a "
+					"list), and not while a popup or dialog is open. Nothing was clicked. For menus use execute_command.");
+				return;
+			}
+			// Qt lays the window out and tells WED its new size only when it is back in the event loop
+			WED_MCPCall c(call);
+			WED_MCP_RunLater([c, win, doc, package]() mutable {
+				Json::Value r = WED_MCP_DocSummary(doc, win, package);
+				r["events"] = 2;
+				c.Reply(r);
+				return true;
+			});
+			return;
+		}
+	}
 	vector<pair<int,int> > gl;
 	for(Json::ArrayIndex i = 0; i < pts.size(); ++i)
 	{
@@ -617,10 +668,11 @@ void	WED_MCP_RegisterMapTools(vector<WED_MCPTool>& tools)
 {
 	tools.push_back({ "capture_screenshot",
 		"PNG of a document window (default) or the start window, as rendered by WED itself - works whether or not WED is "
-		"frontmost, but not while minimized. region 'map' crops to the map. Downscaled to max_width (default 1280); the "
-		"result says how image pixels map back to window pixels for the mouse tool. Native menus and OS dialogs are not included.",
+		"frontmost, but not while minimized. region 'map' crops to the map, 'full' adds the menu bar and the docked panels around "
+		"WED's own drawing. Downscaled to max_width (default 1280); the "
+		"result says how image pixels map back to window pixels for the mouse tool. Open menus, OS dialogs and floating panels are not included.",
 		R"({"type":"object","properties":{"doc":{"type":"string","description":"Package name; default: the active or only document."},)"
-		R"("window":{"type":"string","enum":["document","start"]},"region":{"type":"string","enum":["window","map"]},)"
+		R"("window":{"type":"string","enum":["document","start"]},"region":{"type":"string","enum":["window","map","full"]},)"
 		R"("max_width":{"type":"integer","description":"Downscale (by whole factors) until at most this wide; 0 = full size."},)"
 		R"("path":{"type":"string","description":"Write the PNG here instead of returning it."}},"additionalProperties":false})",
 		true, false, capture_screenshot });
@@ -654,11 +706,13 @@ void	WED_MCP_RegisterMapTools(vector<WED_MCPTool>& tools)
 		"Synthetic mouse gesture in a document window, through the same code path as real events: click (1 point), drag "
 		"(start, ..., end) or move (hover). Points are {lat, lon} on the map (must be visible - see set_viewport) or {x, y} in "
 		"window pixels, top-left origin, as in capture_screenshot. The current map tool handles map clicks and owns any undo "
-		"step. Modifiers: shift, ctrl (= cmd on Mac), alt.",
+		"step. Modifiers: shift, ctrl (= cmd on Mac), alt. With space 'full', {x, y} are pixels of region 'full', and single left "
+		"clicks also work on the panels around the canvas, such as the library.",
 		R"({"type":"object","properties":{"doc":{"type":"string","description":"Package name; default: the active or only document."},)"
 		R"("action":{"type":"string","enum":["click","drag","move"]},"points":{"type":"array","items":{"type":"object"}},)"
 		R"("button":{"type":"integer","description":"0 left (default), 1 right."},)"
 		R"("modifiers":{"type":"array","items":{"type":"string","enum":["shift","ctrl","cmd","alt","option"]}},)"
+		R"("space":{"type":"string","enum":["canvas","full"],"description":"What {x, y} count in: region 'window' (default) or 'full' of capture_screenshot."},)"
 		R"("steps":{"type":"integer","description":"Drag events per segment (default 4)."}},"required":["points"],"additionalProperties":false})",
 		false, false, mouse });
 

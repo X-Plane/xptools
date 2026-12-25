@@ -285,3 +285,23 @@ One entry per open choice, in this form:
 - **Consequence:** a layout of other panels with the same version is no longer refused. No released or older build can have stored one.
 - **Not solved, as before:** a damaged number of toolbars makes Qt count for a long time.
 - **Reverse:** the commit.
+
+## 27. The MCP server's picture of the whole window is `QWidget::grab()` (2026-12-25, Task 6)
+
+- **Question:** how does the OpenGL area get into the picture?
+- **Options:** `grab()` of the main window; the panels from Qt and the OpenGL area from WED's own capture, put together by us; a picture of the screen.
+- **Choice:** `grab()`, scaled to window points.
+- **Reason:** Qt draws the OpenGL area anew for it, through the same `GLDraw`. On X11 and Wayland that part is the same as WED's own capture, pixel for pixel (`test_phase2.py`
+  compares them); on scaled screens only the rounding differs. A picture of the screen isn't possible on Wayland.
+- **Reverse:** `XWin::GrabWindow` in `XWinPanels.qt.cpp`.
+
+## 28. Outside the OpenGL area the MCP server can only left-click (2026-12-25, Task 6)
+
+- **Question:** the plan has `SynthWidgetMouse` with press, drag, release and move, sent to `childAt()`. What of that do the panels get?
+- **Options:** all of it; only whole clicks. Send them to the widget; to the window's `QWindow`.
+- **Choice:** whole clicks, to the `QWindow`: `XWin::ClickPanel`. A click that would open a popup is refused before it is sent.
+- **Reason:** Qt gives the focus only for events that it gets this way, and then does the rest itself: `childAt()`, the button that is down, enter and leave.
+  A drag can start a drag and drop (a panel's title on Wayland, selected text in the search field), a right click opens a menu, and the box opens its list
+  inside the press on the Mac. In each of these an event loop would run inside the server's call.
+- **Consequence:** splitters, scroll bars and floating panels can't be dragged, and `key` still goes to WED's own panes only.
+- **Reverse:** `ClickPanel` in `XWinPanels.qt.cpp`, and the part for `space` in `mouse` in `WED_MCPToolsMap.cpp`.

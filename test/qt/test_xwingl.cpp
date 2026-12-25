@@ -10,6 +10,7 @@
 #include <QtTest>
 #include <QApplication>
 #include <QDialog>
+#include <QLabel>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
@@ -498,6 +499,47 @@ private Q_SLOTS:
 		for (const char * s : { "nothing", "other draws", "other is resized", "other is deleted", "same draws" })
 			QTest::newRow(s) << s;
 	}
+	// The picture that the MCP server takes: rows from the bottom up, in window points on every screen
+	void grabWithPanel()
+	{
+		GLWin w;
+		w.on_draw = []
+		{
+			glEnable(GL_SCISSOR_TEST);
+			glScissor(0, 0, 10000, 20);						// a green edge at the bottom
+			glClearColor(0, 1, 0, 1);
+			glClear(GL_COLOR_BUFFER_BIT);
+			glDisable(GL_SCISSOR_TEST);
+		};
+		QLabel * red = new QLabel;
+		red->setStyleSheet("background: #ff0000");
+		w.AddPanel("red", "Red", xwin_panel_left, 100, red);
+		QVERIFY(w.Open());
+
+		int width, height, at[4];
+		vector<unsigned char> rgba;
+		w.GrabWindow(width, height, rgba);
+		QVERIFY(SharedIsCurrent());
+		QCOMPARE(w.error, GLenum(GL_NO_ERROR));
+		QCOMPARE(QSize(width, height), w.mImpl->QWidget::size());
+		QCOMPARE(rgba.size(), size_t(width * height * 4));
+		int window[2];
+		w.GetContentRect(at, window[0], window[1]);
+		QCOMPARE(window[0], width);
+		QCOMPARE(window[1], height);
+		QCOMPARE(QRect(QPoint(at[0], at[1]), QPoint(at[2] - 1, at[3] - 1)), w.mImpl->content->geometry());
+		QVERIFY(at[0] > 100);
+		auto colour = [&](int x, int y)
+		{
+			const unsigned char * p = &rgba[((height - 1 - y) * width + x) * 4];
+			return QColor(p[0], p[1], p[2]).name();
+		};
+		QCOMPARE(colour(at[0] + 2, at[1] + 2), QString("#0000ff"));
+		QCOMPARE(colour(at[2] - 3, at[3] - 3), QString("#00ff00"));
+		const QPoint in_red = red->mapTo(w.mImpl, red->rect().center());
+		QCOMPARE(colour(in_red.x(), in_red.y()), QString("#ff0000"));
+	}
+
 	void nestedLoopInDraw()
 	{
 		QFETCH(QString, event);

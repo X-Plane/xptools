@@ -1171,16 +1171,18 @@ struct Library {
 		const QRect r = Cell(name);
 		Click(list->viewport(), QPoint(r.left() - list->indentation() / 2, r.center().y()));
 	}
-	bool		ClickStrip(void) const				// the button at the edge of the window
+	QToolButton *	StripButton(void) const			// at the edge of the window
 	{
 		for (QToolBar * strip : dock->parentWidget()->findChildren<QToolBar *>())
 			for (QToolButton * b : strip->findChildren<QToolButton *>())
-				if (b->text() == "Library")
-				{
-					Click(b, b->rect().center());
-					return true;
-				}
-		return false;
+				if (b->text() == "Library") return b;
+		return nullptr;
+	}
+	bool		ClickStrip(void) const
+	{
+		QToolButton * b = StripButton();
+		if (b) Click(b, b->rect().center());
+		return b;
 	}
 	Qt::DockWidgetArea	Side(void) const	{ return static_cast<QMainWindow *>(dock->parentWidget())->dockWidgetArea(dock); }
 	void		Place(const QString& where) const
@@ -2677,6 +2679,56 @@ private Q_SLOTS:
 		click();
 		QVERIFY(!FindEditor<WED_Line_Selector>(doc));
 		QVERIFY(doc.Content() == before);
+	}
+
+	// The clicks of the MCP server
+	void clickPanel()
+	{
+		Doc doc = NewDoc();
+		Library lib(doc);
+		QVERIFY(lib.IsThere());
+		XWinQtImpl * im = ImplOf(doc.w);
+		auto click = [&](QWidget * widget, const QPoint& p, int flags = 0)
+		{
+			const QPoint at = widget->mapTo(im, p);
+			return doc.w->ClickPanel(at.x(), at.y(), flags);
+		};
+		lib.packs->setCurrentText("All Libraries");
+
+		QRect r = lib.Cell("Library");
+		QVERIFY(click(lib.list->viewport(), QPoint(r.left() - lib.list->indentation() / 2, r.center().y())));
+		QCOMPARE(lib.Rows(), QStringList({ "Local", "Library", "test" }));
+		QVERIFY(click(lib.list->viewport(), lib.Cell("Library").center()));
+		QVERIFY(lib.IsSelected("Library"));
+		QVERIFY(lib.list->hasFocus());
+		QVERIFY(click(lib.list->viewport(), lib.Cell("Library").center(), gui_ControlFlag));		// takes it out of the selection
+		QVERIFY(!lib.IsSelected("Library"));
+		QVERIFY(click(lib.field, lib.field->rect().center()));
+		QVERIFY(lib.field->hasFocus());
+
+		QVERIFY(!click(lib.packs, lib.packs->rect().center()));				// these would open a popup
+		if (QWidget * bar = im->menuWidget(); bar && bar->height()) QVERIFY(!click(bar, QPoint(10, bar->height() / 2)));
+		QVERIFY(!QApplication::activePopupWidget());
+		QMenu popup;
+		popup.addAction("x");
+		popup.popup(QPoint(0, 0));
+		QVERIFY(!click(lib.list->viewport(), lib.Cell("Library").center()));
+		QVERIFY(popup.isVisible());
+		popup.close();
+		QDialog dialog;
+		dialog.setModal(true);
+		dialog.show();
+		QVERIFY(!click(lib.list->viewport(), lib.Cell("Library").center()));
+		dialog.close();
+		QVERIFY(!lib.IsSelected("Library"));
+
+		QAbstractButton * close = lib.dock->findChild<QAbstractButton *>("qt_dockwidget_closebutton");
+		QVERIFY(close);
+		QVERIFY(click(close, close->rect().center()));
+		QVERIFY(!lib.dock->isVisible());
+		QVERIFY(lib.StripButton());
+		QVERIFY(click(lib.StripButton(), lib.StripButton()->rect().center()));
+		QVERIFY(lib.dock->isVisible());
 	}
 
 	void stripLeavesKeysToMap_data()

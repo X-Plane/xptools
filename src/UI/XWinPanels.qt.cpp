@@ -2,13 +2,19 @@
 
 #include "XWin.qt.h"
 #include "XQtKeys.qt.h"
+#include "GUI_Defs.h"
 
 #include <QAbstractEventDispatcher>
+#include <QApplication>
+#include <QComboBox>
 #include <QDockWidget>
+#include <QImage>
 #include <QLayout>
 #include <QMenuBar>
 #include <QMouseEvent>
+#include <QPixmap>
 #include <QToolBar>
+#include <QWindow>
 
 static const int	kLayoutVersion = 1;			// raise it when WED gets other panels, and stored layouts are forgotten
 
@@ -114,4 +120,54 @@ void	XWin::GetClientSize(int * w, int * h)
 	}
 	if (w) *w = width;
 	if (h) *h = height;
+}
+
+//---------------------------------------------------------------------------------------------------------------------------------------
+// AUTOMATION
+//---------------------------------------------------------------------------------------------------------------------------------------
+
+void	XWin::GetContentRect(int bounds[4], int& w, int& h)
+{
+	const QRect r = mImpl->content->geometry();
+	bounds[0] = r.x();
+	bounds[1] = r.y();
+	bounds[2] = r.x() + r.width();
+	bounds[3] = r.y() + r.height();
+	w = mImpl->width();
+	h = mImpl->height();
+}
+
+void	XWin::GrabWindow(int& w, int& h, vector<unsigned char>& rgba)
+{
+	XWinQtKeep keep(mImpl);				// this calls GLDraw
+	const QImage image = mImpl->grab().toImage()
+		.scaled(mImpl->width(), mImpl->height(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+		.convertToFormat(QImage::Format_RGBA8888).flipped(Qt::Vertical);
+	XQt_MakeSharedCurrent();			// frameSwapped doesn't come here
+	w = image.width();
+	h = image.height();
+	rgba.assign(image.constBits(), image.constBits() + image.sizeInBytes());
+}
+
+// Qt's window gets the events, as from the system. So Qt finds the widget, moves the focus and keeps track of the button by itself.
+bool	XWin::ClickPanel(int x, int y, int flags)
+{
+	XWinQtImpl * im = mImpl;
+	XWinQtKeep keep(im);
+	if (QApplication::activePopupWidget() || QApplication::activeModalWidget()) return false;
+	const QPoint where(x, y);
+	// The popup of a box runs an event loop inside the click on the Mac. A new kind of widget that opens a popup or drags has to be added here.
+	for (QWidget * w = im->childAt(where); w; w = w->parentWidget())
+		if (qobject_cast<QComboBox *>(w) || qobject_cast<QMenuBar *>(w)) return false;
+
+	Qt::KeyboardModifiers modifiers;
+	modifiers.setFlag(Qt::ShiftModifier,	flags & gui_ShiftFlag);
+	modifiers.setFlag(Qt::ControlModifier,	flags & gui_ControlFlag);
+	modifiers.setFlag(Qt::AltModifier,		flags & gui_OptionAltFlag);
+	for (QEvent::Type type : { QEvent::MouseButtonPress, QEvent::MouseButtonRelease })
+	{
+		QMouseEvent e(type, where, im->mapToGlobal(where), Qt::LeftButton, type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, modifiers);
+		QCoreApplication::sendEvent(im->windowHandle(), &e);
+	}
+	return true;
 }

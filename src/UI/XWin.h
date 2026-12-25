@@ -161,6 +161,13 @@ public:
 			// put under (x, y), on the Mac only; -1 for none. As after any callback, check that this window still exists.
 			int				TrackPopupModel(const XMenuModel& menu, int x, int y, int current);
 
+			// For automation. Points and pictures are of the whole window here, with its menu bar and docked panels: y down from its
+			// top left corner, in window points on every screen.
+			void			GetContentRect(int bounds[4], int& w, int& h);			// left, top, right, bottom; and the size of the window
+			void			GrabWindow(int& w, int& h, vector<unsigned char>& rgba);	// draws it now. Rows from the bottom up.
+			// A left click outside of the content, with gui_*Flag. False if it isn't possible: a popup or dialog is open, or it would open one.
+			bool			ClickPanel(int x, int y, int flags);
+
 	// For the menus of SetMenuBarModel. Is this command allowed? ioName is empty; if it still is, the label doesn't change.
 	virtual bool			MenuQuery(int cmd, string& ioName, int& ioCheck) { return false; }
 	virtual void			MenuPicked(int cmd) { }			// only right after MenuQuery allowed it

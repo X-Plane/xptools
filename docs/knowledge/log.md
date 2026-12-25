@@ -107,3 +107,4 @@
 2026-12-25 | update | The library is a QTreeView; its adapter, GUI_TableModel and GUI_TableView are gone. → wed-ui-panes.md, wed-core-services.md, punch list
 2026-12-25 | update | Keys that a Qt panel doesn't use no longer go to the map → wed-ui-panes.md
 2026-12-25 | update | Where the layout of the dock panels is stored, and its version → wed-ui-panes.md
+2026-12-25 | update | MCP: screenshots of the whole window and clicks on Qt panels (`full`), what they can't do, what a pixel is → wed-mcp.md

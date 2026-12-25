@@ -3,7 +3,7 @@
 
 usage: test_phase2.py <path to the WED executable>
 """
-import base64, json, os, sys
+import base64, json, os, shutil, struct, sys, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wed_mcp import call, rpc, launch, quit, ToolError
 
@@ -18,6 +18,90 @@ def children(cls=None, name=None):
     d = call("dump_document")
     return [c for c in d["root"]["children"][0]["children"]
             if (cls is None or c["class"] == cls) and (name is None or c["props"].get("hierarchy.name") == name)]
+
+def pixels(scratch, region):
+    """A screenshot as rows of RGB bytes, and what the tool says about it."""
+    p = call("capture_screenshot", region=region, max_width=0, path=os.path.join(scratch, region + ".png"))
+    data, at, idat = open(p["path"], "rb").read(), 8, b""
+    while at < len(data):
+        size, kind = struct.unpack(">I4s", data[at:at + 8])
+        if kind == b"IDAT":
+            idat += data[at + 8:at + 8 + size]
+        at += size + 12
+    raw, line, rows = zlib.decompress(idat), p["width"] * 3, []
+    before = bytes(line)
+    for y in range(p["height"]):
+        kind, row = raw[y * (line + 1)], bytearray(raw[y * (line + 1) + 1:(y + 1) * (line + 1)])
+        for i in range(line if kind else 0):                            # PNG's filters
+            a, b, c = row[i - 3] if i >= 3 else 0, before[i], before[i - 3] if i >= 3 else 0
+            near = min((abs(b - c), 0, a), (abs(a - c), 1, b), (abs(a + b - 2 * c), 2, c))[2]
+            row[i] = row[i] + (0, a, b, (a + b) // 2, near)[kind] & 255
+        rows.append(bytes(row))
+        before = row
+    return rows, p
+
+def click(x, y, **more):
+    """In the full image. Returns the error, or None."""
+    try:
+        call("mouse", space="full", points=[{"x": x, "y": y}], **more)
+    except ToolError as ex:
+        return ex.args[0]["error"]
+
+def test_library_panel(scratch):
+    """Finds things by what a click there does, as places and sizes differ per system."""
+    package = os.path.join(scratch, "xp", "Custom Scenery", "Panel")
+    shutil.copytree(os.path.join(HERE, "parity_package"), package)
+    shutil.copy(os.path.join(package, "art", "parity.fac"), package)    # directly in the library's folder "Local"
+    call("open_package", name="Panel")
+    runway = children(cls="WED_Runway")[0]
+    call("set_viewport", ids=[runway["id"]])
+    tool = lambda: [t["name"] for t in call("list_tools")["tools"] if t["current"]][0]
+    width = lambda: call("get_viewport")["window_size"][0]
+
+    window, in_window = pixels(scratch, "window")
+    full, f = pixels(scratch, "full")
+    left, top, right, bottom = f["canvas_rect"]
+    check("the full image has a panel beside the window image", left > 100 and f["width"] > in_window["width"] == right - left)
+    canvas = [r[left * 3:right * 3] for r in full[top:bottom]]
+    off = sum(abs(a - b) for r1, r2 in zip(canvas, window) for a, b in zip(r1, r2)) / len(canvas) / len(canvas[0])
+    print("mean difference between the two images of the canvas: %.3f of 255" % off)      # other rounding on scaled screens
+    check("the canvas is in its place in the full image, and not black", off < 1 and len(set(canvas)) > 10)
+
+    # Down the middle of the panel: the menu bar (none on the Mac), title, search field, the box with the libraries, "Local"
+    refused = [y for y in range(top + 140) if y % 3 == 0 and click(left // 2, y) == "not_possible"]
+    check("what opens a popup is refused", refused and refused[-1] > top + 20)
+    check("a right click on a panel is refused", click(left // 2, refused[-1] + 40, button=1) == "not_possible")
+    check("a point outside is refused", click(f["width"], 5) == "offscreen")
+    try:
+        call("mouse", space="full", action="drag", points=[{"x": left + 200, "y": top + 200}, {"x": left // 2, "y": top + 200}])
+        check("a drag into a panel is refused", False)
+    except ToolError as ex:
+        check("a drag into a panel is refused", ex.args[0]["error"] == "not_possible")
+
+    v = call("get_viewport")
+    (w, s, e, n), (x1, y1, x2, y2) = v["bounds"], v["map_rect"]
+    ends = [c["props"] for c in runway["children"]]
+    lat, lon = (sum(p["point." + a] for p in ends) / 2 for a in ("latitude", "longitude"))
+    call("set_tool", name="Vertex")
+    click(left + x1 + round((lon - w) / (e - w) * (x2 - x1)), top + y1 + round((n - lat) / (n - s) * (y2 - y1)))
+    check("a click on the canvas goes to the map", call("dump_document", max_depth=0)["selection"] == [runway["id"]])
+
+    def find_facade():
+        for y in range(refused[-1] + 9, refused[-1] + 45, 6):
+            for x in range(20, 80, 4):
+                click(x, y)                                             # opens "Local" if this is its triangle
+                for row in range(y + 9, y + 36, 9):
+                    click(left // 2, row)
+                    if tool() == "Facades":
+                        return True
+    check("clicks open a folder of the library and choose an item", tool() != "Facades" and find_facade())
+
+    before = width()
+    y = next((y for y in range(top + 5, top + 100, 8) if click(9, y) or width() != before), top)
+    check("a click on the strip hides the panel", width() > before + 100)
+    click(9, y)
+    check("and shows it again", width() == before)
+    call("close_document", if_dirty="discard")
 
 def main(wed):
     proc, scratch = launch(wed)
@@ -75,6 +159,7 @@ def main(wed):
     check("tool shortcut key switches tools", [t["name"] for t in call("list_tools")["tools"] if t["current"]] == ["Marquee"])
 
     call("close_document", if_dirty="discard")
+    test_library_panel(scratch)
     check("WED exits on gui_Quit", quit(proc))
     print("%d failure(s); scratch folder %s" % (failures, scratch))
     sys.exit(1 if failures else 0)

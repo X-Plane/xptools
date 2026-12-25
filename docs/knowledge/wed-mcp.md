@@ -128,9 +128,31 @@ compiled into every build, Release included.
   (`GUI_Window::RequestCapture`).
   - It forces a refresh and completes asynchronously on the next draw. A hidden or minimized window never draws,
     so the tool times out.
-  - The capture is WED's own GL rendering: native menus, OS dialogs and tooltips aren't in it.
+  - The capture is WED's own GL rendering: menus, Qt panels, OS dialogs and tooltips aren't in it.
   - Screenshots are always in window points. Where the framebuffer has more pixels, the capture is averaged down, so
     a one-pixel detail at 2x doesn't show.
+- **`region: "full"` is the whole window**, with its menu bar, the strips and the docked panels: `XWin::GrabWindow`, which is
+  Qt's `QWidget::grab()`.
+  - For the OpenGL area, `grab()` calls `paintGL` and so `GLDraw` at once, inside the job, and copies its framebuffer. There is no waiting
+    for a frame. Afterwards the shared context has to be made current again, as `frameSwapped` doesn't come.
+  - Not in the picture: floating panels (windows of their own), open menus and popups, tooltips, title bars, and dialogs.
+- **Three spaces:** *image* pixels, *window* pixels (the OpenGL area, "canvas") and *full* pixels. `canvas_rect` in the result is the place of the
+  canvas in full pixels.
+  - full pixel = image pixel × `scale` of the result. `scale` comes from `max_width` only: a window of 1400 at the default 1280 gives an image of 700
+    and a scale of 2. Pass `max_width: 0` to click what you see.
+  - A full pixel is a window point on every screen. With a display scale of 2 the picture has the same size as with 1 and is averaged down, so
+    clicks need no other numbers.
+- **Clicks with `space: "full"`** inside `canvas_rect` are the same as with window pixels, for all actions. Outside of it, a click goes through
+  `XWin::ClickPanel`, which sends a press and a release to the window's `QWindow`. Qt then finds the widget, moves the focus and so ends an open edit
+  in WED's panes, as for a real click.
+  - The reply comes one server tick later, as Qt lays out the window from the event loop.
+  - Works for: rows and triangles of the library, the search field, the strip's buttons, a panel's own buttons.
+  - `not_possible`, and nothing is clicked: a right click, a drag or a move with a point outside the canvas; the menu bar; the box with the libraries;
+    any click outside the canvas while a popup or a dialog that blocks the window is open. A popup or a drag runs its own event loop on some
+    systems, and the call would hang in it, or run WED's code inside. **A new widget in a panel that opens a popup must be refused in `ClickPanel` too.**
+  - A floating panel can't be clicked. `wed_RestorePanes` docks it again.
+  - Two clicks never make a double-click there: Qt decides that before the point where these events start.
+  - **`key` doesn't type into a panel.** It goes to WED's own panes, also after a click on the search field, so "m" there still picks the Marquee tool.
 - **Mouse gestures go through `GUI_Window::SynthMouse`**, which calls the real `ClickDown/Drag/Up/Move` with client
   coordinates, so `BeginDefer`/`EndDefer`, mouse capture and tool dispatch behave exactly as for real events.
   - The tool sends **one event per server tick** and holds the job queue until the up.
