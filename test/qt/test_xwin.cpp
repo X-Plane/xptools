@@ -2090,6 +2090,32 @@ private Q_SLOTS:
 		if (!floating) QCOMPARE(next.Dock()->width(), 270);
 	}
 
+	// On Wayland a panel that appears earlier than its window doesn't belong to it, and is behind it
+	void floatingPanelAppearsAfterItsWindow()
+	{
+		struct Log : public QObject {
+			QWidget *		window;
+			QList<bool>		shown;				// for each time the panel appeared, whether the window was there
+			bool	eventFilter(QObject *, QEvent * e) override	{ if (e->type() == QEvent::Show) shown << window->isVisible(); return false; }
+		} log;
+		string layout;
+		{
+			PanelWin w;
+			QVERIFY(w.Open());
+			w.Dock()->setFloating(true);
+			layout = w.GetPanelLayout();
+		}
+		PanelWin w(kStyle & ~xwin_style_visible);
+		log.window = w.mImpl;
+		QVERIFY(w.SetPanelLayout(layout));
+		w.Dock()->installEventFilter(&log);
+		w.SetVisible(true);
+		QVERIFY(QTest::qWaitForWindowExposed(w.Dock()->windowHandle()));
+		QVERIFY(w.Dock()->isFloating());
+		QCOMPARE(log.shown, QList<bool>({ true }));
+		QTRY_VERIFY(w.Fits(true, Qt::LeftToolBarArea));
+	}
+
 	void stripCantBeHidden()
 	{
 		TestWin none;

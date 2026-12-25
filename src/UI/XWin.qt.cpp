@@ -190,7 +190,12 @@ void	XWinQtImpl::ShowWindow(void)
 	// This can call back into other windows at once. If one of those runs a nested loop, we may still be in our constructor, so
 	// nothing must be sent to our XWin in there.
 	showing = true;
+	// Qt shows a floating panel of a stored layout at once. On Wayland it then doesn't belong to us, and stays behind us.
+	QList<QDockWidget *> floating;
+	for (const Panel& p : panels)
+		if (!isVisible() && p.dock->isFloating() && p.dock->isVisible()) { p.dock->hide(); floating << p.dock; }
 	show();
+	for (QDockWidget * dock : floating) dock->show();
 	raise();
 	activateWindow();
 	showing = false;
