@@ -104,3 +104,4 @@
 2026-12-25 | update | Qt on Linux has D-Bus: WED follows the desktop's light, dark and colours; no global menu bar for any program → gui-framework.md
 2026-12-25 | update | Qt's colours on Linux: GNOME back to light, KDE without colours in its settings, which desktops count as GNOME → gui-framework.md
 2026-12-25 | fix | A document's window is shown only once it has its size, so a wide panel stays wide with a slow X11 window manager → wed-ui-panes.md
+2026-12-25 | update | The library is a QTreeView; its adapter, GUI_TableModel and GUI_TableView are gone. → wed-ui-panes.md, wed-core-services.md, punch list

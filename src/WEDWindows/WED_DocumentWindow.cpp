@@ -156,8 +156,8 @@ WED_DocumentWindow::WED_DocumentWindow(
 
 	double	lb[4];
 	mDocument->GetBounds(lb);
-	mMapPane = new WED_MapPane(this, lb, inDocument,inDocument->GetArchive(),mLibraryPanel->GetAdapter());
-	mLibraryPanel->GetAdapter()->SetMap(mMapPane, libprev);
+	mMapPane = new WED_MapPane(this, lb, inDocument,inDocument->GetArchive());
+	mLibraryPanel->SetMap(mMapPane, libprev);
 	mMapPane->SetParent(mMainSplitter2);
 	mMapPane->Show();
 	mMapPane->SetSticky(1,1,1,1);

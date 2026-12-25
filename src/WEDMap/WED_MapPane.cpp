@@ -55,7 +55,6 @@
 #include "GUI_Resources.h"
 #include "WED_ToolInfoAdapter.h"
 #include "WED_GroupCommands.h"
-#include "WED_LibraryListAdapter.h"
 #include "WED_LibraryMgr.h"
 #include "IDocPrefs.h"
 #include "WED_Orthophoto.h"
@@ -147,7 +146,7 @@ static void GetExtentSel(Bbox2& box, IResolver * resolver)
 }
 
 
-WED_MapPane::WED_MapPane(GUI_Commander * cmdr, double map_bounds[4], IResolver * resolver, WED_Archive * archive, WED_LibraryListAdapter * library)
+WED_MapPane::WED_MapPane(GUI_Commander * cmdr, double map_bounds[4], IResolver * resolver, WED_Archive * archive)
 	: GUI_Commander(cmdr), mResolver(resolver)
 {
 	this->SetBkgkndImage("gradient.png");

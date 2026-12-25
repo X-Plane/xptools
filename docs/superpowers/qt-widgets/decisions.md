@@ -57,6 +57,8 @@ One entry per open choice, in this form:
 
 ## 6. The triangle and the indent of a table come from the Qt style (2026-12-24, Task 4)
 
+**Replaced (2026-12-25, Task 5c).** The tree is a `QTreeView`, which draws its own triangles. See 22.
+
 - **Question:** how does `GUI_TableView` draw the triangle that opens a row, and how wide is one step of the indent?
 - **Options:** `disclose.png`, 15 pixels wide, with 12 pixels per step, as in the old lists; the triangle and the step of the style's tree views.
 - **Choice:** the style's. The triangle and one step have the same width, 20 pixels in most styles.
@@ -66,6 +68,8 @@ One entry per open choice, in this form:
 
 ## 7. Scrolling in a table is what the style does (2026-12-24, Task 4)
 
+**Replaced (2026-12-25, Task 5c).** See 22. The behaviour is the same: what the style does.
+
 - **Question:** does `GUI_TableView` scroll by rows or by pixels?
 - **Options:** pixels everywhere, as the old lists; the default of the style.
 - **Choice:** the default: rows on Linux and Windows, pixels on the Mac.
@@ -73,6 +77,8 @@ One entry per open choice, in this form:
 - **Reverse:** `setVerticalScrollMode(ScrollPerPixel)` in the constructor of `GUI_TableView`.
 
 ## 8. What the mouse and the keys do in a table (2026-12-24, Task 4)
+
+**Replaced (2026-12-25, Task 5c).** The tree does what Qt does. See 22. An arrow key at its end goes to the window, but no map tool uses arrows, so nothing moves.
 
 - **Question:** which buttons select, where do arrow keys end, and how often does a click tell the provider about a range?
 - **Options:** as the old table: any button selects, a key that the list can't use goes on to the map, `SelectRange` comes with every move of the
@@ -83,6 +89,8 @@ One entry per open choice, in this form:
 - **Reverse:** `Press` and `keyPressEvent` in `GUI_TableView.qt.cpp`.
 
 ## 9. A click on the box with the libraries doesn't give it the focus (2026-12-24, Task 5)
+
+**Replaced (2026-12-25, Task 5c).** The box has Qt's default. See 23.
 
 - **Question:** where do the keys go after the user has chosen a library with the mouse?
 - **Options:** Qt's default: the box keeps the focus, and a letter chooses the next library that starts with it; the box takes the focus only with Tab.
@@ -125,6 +133,8 @@ One entry per open choice, in this form:
 - **Reverse:** `ListPacks` in `WED_LibraryPanel.qt.cpp`.
 
 ## 13. The column with the icons is as wide as its icons need (2026-12-24, Task 5)
+
+**Replaced (2026-12-25, Task 5c).** Qt sizes the column (`ResizeToContents`). It asks for at most 1000 rows. See 22.
 
 - **Question:** the library list has icons for few of its rows. How wide is their column?
 - **Options:** fixed, for three icons, which cut off most names in deep folders; as wide as the visible rows need, which changes while scrolling;
@@ -206,3 +216,32 @@ One entry per open choice, in this form:
 - **Consequence:** KWin on X11 maximizes a window that fills the whole screen when it appears. A file from a larger screen opens like that now. Its stored
   size stays.
 - **Reverse:** `Show()` and `HasStoredSize` in the constructor of `WED_DocumentWindow`.
+
+## 22. The library is a `QTreeView` on a `QStandardItemModel` (2026-12-25, Task 5c)
+
+- **Question:** which model and which filter does the tree get, and what is left of the list's own rules for mouse and keys?
+- **Options:** all items in a `QStandardItemModel` with a recursive `QSortFilterProxyModel` for the search; an own `QAbstractItemModel`; a
+  `QStandardItemModel` that is filled again for each search, and lists a folder when it is opened.
+- **Choice:** the last one. Mouse, keys, triangles, indents, tips and scrolling are Qt's, without a delegate or an own key handler.
+- **Reason:** least code. The item classes know parents and children, and the library manager already gives a folder's content. All items for the
+  proxy (9072 in the Laminar library) would cost about as much as the search "." below each time a document opens. Measured
+  with the real library, main thread, medians, old list -> tree: open a document 139 -> 134 ms, open a folder 3 to 6 -> 2 to 4 ms, type the letters
+  of "hangar" 17 to 21 -> 16 to 21 ms. Slower are a search that finds everything ("."), 20 -> 26 ms, and deleting it, 1.6 -> 6 ms.
+- **What users notice:** letters search the list instead of choosing a map tool while the list has the focus. A double click opens a folder.
+  Left goes to the parent, Right to the first child. Alt and the arrow keys no longer open or close everything below; `*` opens it. An item that is
+  selected in the preview is shown: its folders open. After a search the selected item stays in view. A search or another library that hides
+  the selected item leaves the map and the preview as they are, and it is marked again when it is back.
+- **Delete and Backspace** still go from the list to the scenery, as before, as a tree doesn't use them.
+- **"Local":** the plan says that it is missing for "Newly Released Items". It never was: it is only missing if a search finds nothing in it.
+- **Reverse:** the commit.
+
+## 23. Focus and size of the library panel are Qt's defaults (2026-12-25, Task 5c)
+
+- **Question:** what is left of the panel's own rules, such as no focus for the box with the libraries (9) and a fixed width when it moves?
+- **Options:** keep them; Qt's defaults.
+- **Choice:** the defaults. The box keeps the focus after a click on it, so a letter then chooses another library. `PanelBox`, which gave the
+  width after a move to another side, is gone.
+- **Reason:** the letters no longer go to the map from the list either. Still own: a click on the title or the margin gives the focus to the
+  list, as it has to end an open edit in WED's own panes; and `PackBox::showPopup`, as a popup runs an event loop inside this call on the Mac, in
+  which no command may run.
+- **Reverse:** `setFocusPolicy` and a `sizeHint` in `WED_LibraryPanel.qt.cpp`.

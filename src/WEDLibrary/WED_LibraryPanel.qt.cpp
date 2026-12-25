@@ -1,25 +1,183 @@
 #include "WED_LibraryPanel.h"
 #include "WED_LibraryMgr.h"
+#include "WED_LibraryPreviewPane.h"
+#include "WED_MapPane.h"
 #include "WED_Messages.h"
 #include "WED_PackageMgr.h"
 #include "GUI_QtFocus.qt.h"
-#include "GUI_TableModel.qt.h"
-#include "GUI_TableView.qt.h"
+#include "GUI_Resources.h"
+#include "STLUtils.h"
 #include "XQtPanelKeys.qt.h"
 #include "XWin.qt.h"
 
 #include <QComboBox>
 #include <QHeaderView>
 #include <QLineEdit>
+#include <QPainter>
+#include <QScopedValueRollback>
+#include <QStandardItemModel>
+#include <QTreeView>
 #include <QVBoxLayout>
 
 #define PANEL_WIDTH	300
 #define MIN_CONTENT	500, 200		// the preview, the map's tools, and the property panes
 
-class PanelBox : public QWidget {
+/************************************************************************************************************
+ * MODEL
+ ************************************************************************************************************/
+
+// Without a search a folder asks the library for its children only when the view wants them, as most stay closed. With one, everything is
+// listed at once, but only what matches and the folders above it.
+class LibraryModel : public QStandardItemModel {
 public:
-	QSize	sizeHint() const override	{ return QSize(PANEL_WIDTH, 500); }		// Qt takes it when the panel moves to another side
+	enum { PathRole = Qt::UserRole, UnlistedRole };		// path: as WED_LibraryPanel::mSelected
+
+	LibraryModel(WED_LibraryMgr * library, QObject * parent) : QStandardItemModel(0, 2, parent), mLibrary(library) { }
+
+	void		Fill(const string& search, int pack);
+	bool		IsSearching(void) const								{ return !mWords.empty(); }
+	QModelIndex	Find(const QString& path);							// invalid if it isn't there
+
+	QVariant	data(const QModelIndex& at, int role) const override;
+	bool		hasChildren(const QModelIndex& parent) const override	{ return canFetchMore(parent) || QStandardItemModel::hasChildren(parent); }
+	bool		canFetchMore(const QModelIndex& parent) const override	{ return parent.data(UnlistedRole).toBool(); }
+	void		fetchMore(const QModelIndex& parent) override
+	{
+		if (!canFetchMore(parent)) return;
+		setData(parent, false, UnlistedRole);
+		List(itemFromIndex(parent), parent.data(PathRole).toString().toStdString());
+	}
+
+private:
+
+	bool			Matches(const string& path) const			{ return mWords.empty() || filter_match(path, mWords.begin(), mWords.end()); }
+	QStandardItem *	NewFolder(const char * name, const string& path);		// null if there is nothing to show
+	void			List(QStandardItem * folder, const string& path);
+
+	WED_LibraryMgr *				mLibrary;
+	int								mPack = pack_Default;
+	vector<string>					mWords;
+	mutable QMap<QString, QPixmap>	mPictures;		// by their tip
 };
+
+void	LibraryModel::Fill(const string& search, int pack)
+{
+	mPack = pack;
+	mWords.clear();
+	tokenize_string_func(search.begin(), search.end(), back_inserter(mWords), ::isspace);
+	removeRows(0, rowCount());
+	for (const char * name : { "Local", "Library" })
+		if (QStandardItem * folder = NewFolder(name, string(name) + "/")) appendRow(folder);
+}
+
+QStandardItem *	LibraryModel::NewFolder(const char * name, const string& path)
+{
+	QStandardItem * folder = new QStandardItem(name);
+	folder->setData(QString::fromStdString(path), PathRole);
+	folder->setData(!IsSearching(), UnlistedRole);
+	if (IsSearching()) List(folder, path);
+	if (!IsSearching() || folder->hasChildren() || Matches(path)) return folder;
+	delete folder;
+	return nullptr;
+}
+
+void	LibraryModel::List(QStandardItem * folder, const string& path)
+{
+	const size_t top = path.find('/') + 1;
+	folder->setColumnCount(2);
+	vector<string> children;
+	mLibrary->GetResourceChildren(path.substr(top), path.compare(0, top, "Local/") ? mPack : pack_Local, children);
+	for (const string& vpath : children)
+	{
+		const string child = path.substr(0, top) + vpath;
+		const char * name = vpath.c_str() + vpath.rfind('/') + 1;
+		if (mLibrary->GetResourceType(vpath) == res_Directory)
+		{
+			if (QStandardItem * item = NewFolder(name, child)) folder->appendRow(item);
+			continue;
+		}
+		if (!Matches(child)) continue;
+		QStandardItem * item = new QStandardItem(name);
+		item->setData(QString::fromStdString(child), PathRole);
+		folder->appendRow(item);
+	}
+}
+
+// The tips and icons only for what the view shows, as asking the library for all of them would make the search slow
+QVariant	LibraryModel::data(const QModelIndex& at, int role) const
+{
+	if (role != Qt::ToolTipRole && (role != Qt::DecorationRole || at.column() == 0)) return QStandardItemModel::data(at, role);
+	const string path = at.siblingAtColumn(0).data(PathRole).toString().toStdString(), vpath = path.substr(path.find('/') + 1);
+	if (mLibrary->GetResourceType(vpath) < res_Object) return QVariant();			// a folder
+	if (at.column() == 0)
+	{
+		if (mLibrary->IsResourceLocal(vpath)) return QString::fromStdString(vpath);
+		string file = mLibrary->GetResourcePath(vpath);
+		for (const string in : { "default scenery", "Custom Scenery" })
+			if (file.rfind(in) != string::npos) file.erase(0, file.rfind(in) + in.size() + 1);
+		return QString::fromStdString(file);
+	}
+	const bool seasons = mLibrary->IsSeasonal(vpath), regions = mLibrary->IsRegional(vpath), customized = mLibrary->IsCustomized(vpath);
+	const bool variants = mLibrary->GetNumVariants(vpath) > 1;		// for now WED is reading all regions, regardless. So you get fake variants ...
+	QStringList varies;
+	if (seasons)	varies << "seaonally";
+	if (regions)	varies << "regionally";
+	if (variants)	varies << "randomly";
+	QStringList tip;
+	if (!varies.isEmpty())	tip << "Varies " + varies.join(',');
+	if (customized)			tip << "Modified by custom library";
+	if (tip.isEmpty()) return QVariant();
+	if (role == Qt::ToolTipRole) return tip.join(" + ");
+
+	// Qt has room for one picture in a cell. Not as a QIcon: that would shrink to the view's size for icons.
+	QPixmap& picture = mPictures[tip.join(" + ")];
+	if (picture.isNull())
+	{
+		QList<QImage> icons;
+		int width = 0, height = 0;
+		for (auto& [has, name] : { std::pair(seasons, "seasons.png"), { variants, "variants.png" }, { regions, "regions.png" }, { customized, "customized.png" } })
+			if (GUI_Resource res = has ? GUI_LoadResource(name) : nullptr)
+			{
+				icons << QImage::fromData(QByteArrayView(GUI_GetResourceBegin(res), GUI_GetResourceEnd(res)));
+				GUI_UnloadResource(res);
+				width += icons.last().width();
+				height = max(height, icons.last().height());
+			}
+		picture = QPixmap(width, height);
+		picture.fill(Qt::transparent);
+		QPainter painter(&picture);
+		int x = 0;
+		for (const QImage& icon : icons)
+		{
+			painter.drawImage(x, 0, icon);
+			x += icon.width();
+		}
+	}
+	return picture;
+}
+
+QModelIndex	LibraryModel::Find(const QString& path)
+{
+	QModelIndex at;
+	for (;;)
+	{
+		if (canFetchMore(at)) fetchMore(at);
+		QModelIndex next;
+		for (int row = 0; row < rowCount(at) && !next.isValid(); ++row)
+		{
+			const QModelIndex child = index(row, 0, at);
+			const QString p = child.data(PathRole).toString();
+			if (p == path) return child;
+			if (path.startsWith(p.endsWith('/') ? p : p + '/', Qt::CaseInsensitive)) next = child;		// the library doesn't care about case either
+		}
+		if (!next.isValid()) return next;
+		at = next;
+	}
+}
+
+/************************************************************************************************************
+ * PANEL
+ ************************************************************************************************************/
 
 class PackBox : public QComboBox {
 public:
@@ -35,16 +193,17 @@ public:
 
 struct WED_LibraryPanel::Widgets {
 	QPointer<QWidget>				box;		// all are gone after XQt_Shutdown
-	QPointer<GUI_TableModel>		model;
 	QLineEdit *						search;
 	QComboBox *						packs;
+	QTreeView *						list;
+	LibraryModel *					model;
 	std::unique_ptr<GUI_QtFocus>	focus;		// goes with us, and with it the connections
 };
 
 WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_LibraryMgr * mgr) :
-	mAdapter(mgr), mWidgets(new Widgets), mPack(pack_Default)
+	mLibrary(mgr), mMap(nullptr), mPreview(nullptr), mWidgets(new Widgets), mMarking(false)
 {
-	QWidget * box = mWidgets->box = new PanelBox;
+	QWidget * box = mWidgets->box = new QWidget;
 	mWidgets->search = new QLineEdit;
 	mWidgets->search->setPlaceholderText("Search");
 	mWidgets->search->setClearButtonEnabled(true);
@@ -52,17 +211,18 @@ WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_Li
 	mWidgets->packs->setToolTip("Filter Libraries");
 	mWidgets->packs->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);		// else a long name makes the panel wider
 	mWidgets->packs->setMinimumContentsLength(8);
-	// Not by a click: with the focus, the next letter would choose another library instead of a map tool.
-	mWidgets->packs->setFocusPolicy(Qt::TabFocus);
 
-	GUI_TableView * list = new GUI_TableView(nullptr);
-	mWidgets->model = new GUI_TableModel(&mAdapter, &mAdapter, &mAdapter, list);
+	QTreeView * list = mWidgets->list = new QTreeView;
+	mWidgets->model = new LibraryModel(mgr, list);
 	list->setModel(mWidgets->model);
-	list->setShowGrid(false);
-	list->horizontalHeader()->setMinimumSectionSize(1);
-	list->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-	list->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
-	list->on_tip = [this](int x, int y, string& tip) { return mAdapter.GetTip(x, y, tip); };
+	mWidgets->model->setHorizontalHeaderLabels({ "", "" });		// else the hidden header needs room for "2" above the icons
+	list->setHeaderHidden(true);
+	list->setUniformRowHeights(true);
+	list->setEditTriggers(QAbstractItemView::NoEditTriggers);
+	list->header()->setMinimumSectionSize(1);
+	list->header()->setStretchLastSection(false);
+	list->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+	list->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
 
 	QVBoxLayout * column = new QVBoxLayout(box);
 	column->setContentsMargins(4, 4, 4, 4);
@@ -75,19 +235,17 @@ WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_Li
 	window->AddPanel("library", "Library", xwin_panel_left, PANEL_WIDTH, box);
 	mWidgets->focus.reset(new GUI_QtFocus(parent, box));
 	// A click on what takes no focus itself, the title too, gives it to the list. So it also ends an edit in WED's own panes.
-	for (QWidget * w : { box, box->parentWidget() })
-	{
-		w->setFocusPolicy(Qt::ClickFocus);
-		w->setFocusProxy(list);
-	}
+	box->parentWidget()->setFocusPolicy(Qt::ClickFocus);
+	box->parentWidget()->setFocusProxy(list);
 
-	// Most lists have no icons, or one per row, and the names need the room. Not ResizeToContents: that asks for every row at each click.
-	QObject::connect(mWidgets->model.data(), &QAbstractItemModel::modelReset, mWidgets->focus.get(), [this, list]
-		{ list->horizontalHeader()->resizeSection(1, GUI_TableView::IconsWidth(mAdapter.GetMaxIcons())); });
 	ListPacks();
-	Filter();
-	QObject::connect(mWidgets->search, &QLineEdit::textChanged, mWidgets->focus.get(), [this] { Filter(); });
-	QObject::connect(mWidgets->packs, &QComboBox::currentIndexChanged, mWidgets->focus.get(), [this] { Filter(); });
+	Rebuild(true);
+	QObject::connect(mWidgets->search, &QLineEdit::textChanged, mWidgets->focus.get(), [this] { Rebuild(true); });
+	QObject::connect(mWidgets->packs, &QComboBox::currentIndexChanged, mWidgets->focus.get(), [this] { Rebuild(false); });
+	QObject::connect(list->selectionModel(), &QItemSelectionModel::selectionChanged, mWidgets->focus.get(), [this]
+	{
+		if (!mMarking) Select(mWidgets->list->selectionModel()->selectedRows().value(0).data(LibraryModel::PathRole).toString().toStdString());
+	});
 	mgr->AddListener(this);
 }
 
@@ -95,15 +253,71 @@ WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_Li
 WED_LibraryPanel::~WED_LibraryPanel()
 {
 	mWidgets->focus.reset();
-	if (mWidgets->model) mWidgets->model->Detach();
-	if (mWidgets->box) mWidgets->box->deleteLater();
+	if (mWidgets->box)
+	{
+		mWidgets->model->clear();			// no folder is left that could ask the library
+		mWidgets->box->deleteLater();
+	}
 	delete mWidgets;
 }
 
-void	WED_LibraryPanel::Filter(void)
+void	WED_LibraryPanel::SetMap(WED_MapPane * map, WED_LibraryPreviewPane * preview)
 {
-	mPack = mWidgets->packs->currentData().toInt();
-	mAdapter.SetFilter(mWidgets->search->text().toStdString(), mPack);
+	mMap = map;
+	mPreview = preview;
+	preview->AddListener(this);
+}
+
+void	WED_LibraryPanel::Rebuild(bool new_search)
+{
+	QTreeView * list = mWidgets->list;
+	LibraryModel * model = mWidgets->model;
+	const bool searching = model->IsSearching();
+	QStringList kept;				// folders that the user has opened, or closed in the results of a search: those start open
+	std::function<void(const QModelIndex&)> keep = [&](const QModelIndex& folder)
+	{
+		for (int row = 0; row < model->rowCount(folder); ++row)
+		{
+			const QModelIndex child = model->index(row, 0, folder);
+			if (model->hasChildren(child) && list->isExpanded(child) != searching) kept << child.data(LibraryModel::PathRole).toString();
+			keep(child);
+		}
+	};
+	if (!new_search) keep(QModelIndex());
+	const QString first = list->indexAt(QPoint(0, 0)).data(LibraryModel::PathRole).toString();
+	{
+		QScopedValueRollback marking(mMarking, true);
+		model->Fill(mWidgets->search->text().toStdString(), mWidgets->packs->currentData().toInt());
+	}
+	if (model->IsSearching()) list->expandAll();
+	for (const QString& path : kept) list->setExpanded(model->Find(path), !searching);
+	MarkSelected();
+	if (new_search)	list->scrollTo(list->currentIndex());		// opens its folders
+	else			list->scrollTo(model->Find(first), QAbstractItemView::PositionAtTop);
+}
+
+void	WED_LibraryPanel::MarkSelected(void)
+{
+	QScopedValueRollback marking(mMarking, true);
+	mWidgets->list->setAutoScroll(false);						// else it opens the folders of the item
+	mWidgets->list->setCurrentIndex(mWidgets->model->Find(QString::fromStdString(mSelected)));
+	mWidgets->list->setAutoScroll(true);
+}
+
+void	WED_LibraryPanel::Select(const string& path)
+{
+	if (path == mSelected) return;
+	mSelected = path;
+	XWinQtKeep keep(XQt_WindowAround(mWidgets->box));
+	if (path.empty())
+	{
+		mPreview->ClearResource();
+		return;
+	}
+	const size_t top = path.find('/');
+	const string vpath = top + 1 < path.size() ? path.substr(top + 1) : path.substr(0, top);
+	mPreview->SetResource(vpath, mLibrary->GetResourceType(vpath), mLibrary->GetNumVariants(vpath));
+	mMap->SetResource(vpath, mLibrary->GetResourceType(vpath));
 }
 
 // The number of a package changes when others come and go, so the choice stays by name.
@@ -111,23 +325,20 @@ void	WED_LibraryPanel::ListPacks(void)
 {
 	QComboBox * packs = mWidgets->packs;
 	const QString chosen = packs->currentText();
-	{
-		QSignalBlocker quiet(packs);
-		packs->clear();
-		packs->addItem("Newly Released Items", pack_New);
-		packs->addItem("Laminar Library", pack_Default);
-		packs->addItem("All Libraries", pack_Library);
-		for (int n = 0; n < gPackageMgr->CountPackages(); ++n)
-			if (gPackageMgr->HasPublicItems(n))
-			{
-				string name;
-				gPackageMgr->GetNthPackageName(n, name);
-				packs->addItem(QString::fromStdString(name), n);
-			}
-		const int found = packs->findText(chosen);
-		packs->setCurrentIndex(found >= 0 ? found : packs->findData(pack_Default));
-	}
-	if (packs->currentData().toInt() != mPack) Filter();
+	QSignalBlocker quiet(packs);
+	packs->clear();
+	packs->addItem("Newly Released Items", pack_New);
+	packs->addItem("Laminar Library", pack_Default);
+	packs->addItem("All Libraries", pack_Library);
+	for (int n = 0; n < gPackageMgr->CountPackages(); ++n)
+		if (gPackageMgr->HasPublicItems(n))
+		{
+			string name;
+			gPackageMgr->GetNthPackageName(n, name);
+			packs->addItem(QString::fromStdString(name), n);
+		}
+	const int found = packs->findText(chosen);
+	packs->setCurrentIndex(found >= 0 ? found : packs->findData(pack_Default));
 }
 
 void	WED_LibraryPanel::ReceiveMessage(
@@ -135,5 +346,19 @@ void	WED_LibraryPanel::ReceiveMessage(
 							intptr_t    			inMsg,
 							intptr_t				inParam)
 {
-	if (inMsg == msg_LibraryChanged && mWidgets->box) ListPacks();
+	if (!mWidgets->box) return;
+	if (inMsg == msg_LibraryChanged)
+	{
+		ListPacks();
+		Rebuild(false);
+	}
+	else if (inSrc == mPreview && inMsg == WED_PRIVATE_MSG_BASE)		// a picture in the preview of a folder was clicked
+	{
+		const string vpath((const char *) inParam);
+		string path = mSelected.substr(0, mSelected.find('/') + 1) + vpath;
+		if (!mWidgets->model->Find(QString::fromStdString(path)).isValid()) path = "Library/" + vpath;		// can be from there too
+		Select(path);
+		MarkSelected();
+		mWidgets->list->scrollTo(mWidgets->list->currentIndex());
+	}
 }

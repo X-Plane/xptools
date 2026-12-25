@@ -286,7 +286,7 @@ It also reads the X-Plane version from the start of `<xsystem>/Log.txt`
 | Message | Sent by | Received by |
 |---|---|---|
 | `msg_SystemFolderChanged` / `msg_SystemFolderUpdated` | `WED_PackageMgr` | every `WED_LibraryMgr` (full `Rescan`), `WED_StartWindow`, `WED_PackageListAdapter`. **Not** the ResourceMgr, TexMgr or map layers |
-| `msg_LibraryChanged` | `WED_LibraryMgr::Rescan` (end) | only `WED_LibraryListAdapter` |
+| `msg_LibraryChanged` | `WED_LibraryMgr::Rescan` (end) | only `WED_LibraryPanel` |
 | `msg_DocLoaded`, `msg_DocWillSave` | `WED_Document` | `WED_DocumentWindow` (pane prefs, export target) |
 | `msg_DocumentDestroyed` | `~WED_Document` | `WED_DocumentWindow` (deletes itself), `WED_StartWindow`, and every dialog that keeps the document or its objects: imports, validation, Gateway export, metadata update |
 
@@ -334,7 +334,7 @@ It also reads the X-Plane version from the start of `<xsystem>/Log.txt`
   consumers of `WED_ResourceMgr` and `ITexMgr`, and they hold raw cache pointers across frames.
 - [wed-ui-panes.md](wed-ui-panes.md): `WED_StartWindow` (opens docs, changes the X-Plane folder,
   rescans on activate), `WED_DocumentWindow` (pref round-trip, export-target menu),
-  `WED_LibraryListAdapter` / `WED_LibraryFilterBar` / `WED_LibraryPreviewPane`.
+  `WED_LibraryPanel` / `WED_LibraryPreviewPane`.
 - [wed-entities.md](wed-entities.md): entities query the ResourceMgr (`GetFac`, `GetObj`) for
   sizes and walls. Line and surface enums come from the library scan.
 - [wed-validation.md](wed-validation.md): relies on `IsResourceDeprecatedOrPrivate`, `IsResourceDefault`,

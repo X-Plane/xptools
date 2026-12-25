@@ -123,10 +123,9 @@ dead list, so the async path is effectively cancelled. `~WED_Document` deletes
 message `WED_DocumentWindow::ReceiveMessage` does `delete this`, and `WED_StartWindow` unlocks the
 package. So every pane is destroyed after the texture, resource, and library managers are gone,
 but while `mArchive` is still alive (it is a member and is destroyed after the dtor body). Pane
-destructors must not touch those managers. Today they are all empty: `WED_LibraryPane`,
-`WED_LibraryListAdapter`, `WED_PropertyPane`, `WED_PropertyTable`. `GUI_Broadcaster`'s dtor
-detaches its listeners, so the adapter's listener registration on the dead `WED_LibraryMgr` is
-safe. Also, the window is gone by the time `HandleCommand(gui_Close)` returns 1. Never touch a
+destructors must not touch those managers. `~WED_PropertyPane` and `~WED_PropertyTable` are empty, and `~WED_LibraryPanel` only
+touches its widgets. `GUI_Broadcaster`'s dtor detaches its listeners, so the panel's listener registration on the dead
+`WED_LibraryMgr` is safe. Also, the window is gone by the time `HandleCommand(gui_Close)` returns 1. Never touch a
 member after `TryClose()`. `WED_DocumentWindow::Closed()` returns `false` because the close
 happens through the document.
 
@@ -157,13 +156,12 @@ of the start window, not the start window itself). The pair is tracked in the st
 second open just `Show()`s the existing window. Layout is a `GUI_Packer` holding the map's top bar
 and three nested `GUI_Splitter`s. In the code, `gui_Split_Horizontal` means a left/right split
 ("BEWARE! HORIZONTAL IS VERTICAL"). The splitters hold:
-- library side: `WED_LibraryPreviewPane` over `WED_LibraryPane`
+- left: `WED_LibraryPreviewPane`. The library itself (`WED_LibraryPanel`) is a dock panel round all this.
 - centre: `WED_MapPane`
 - property side: a `GUI_TabPane` (6 × `WED_PropertyPane(propPane_Selection)` plus `WED_TCEPane` as the "Texture" tab) over the hierarchy `WED_PropertyPane(propPane_Hierarchy)`.
 
-Cross-wiring happens in the constructor and depends on order. The library pane is built before
-the map because `WED_MapPane` takes `lib->GetAdapter()`. After that,
-`lib->GetAdapter()->SetMap(mMapPane, libprev)` closes the loop. `prop_tabs->AddListener(mMapPane)`
+Cross-wiring happens in the constructor and depends on order. `mLibraryPanel->SetMap(mMapPane, libprev)` tells the library who gets the selected item, once
+both exist. `prop_tabs->AddListener(mMapPane)`
 connects tab changes to the map filter. Each property pane registers its `WED_PropertyTable` as a
 listener on the archive. Splitter positions, window rect, map state, preview-window state,
 hierarchy-closed set, and export target round-trip through doc prefs on `msg_DocWillSave` /
@@ -184,9 +182,8 @@ work the same way: `WED_DocumentWindow::PlaceSplitters` fits the stored ones to 
 Splitters outside the stored size are replaced by the default ones.
 So opening and saving alone changes none of these values.
 
-`wed_autoOpenLibPane` / `wed_autoOpenPropPane` / `wed_autoClosePane` are menu-less internal
-commands. `WED_LibraryPane::MouseMove` and `WED_PropertyPane::MouseMove` dispatch them when a side
-pane is narrower than 100 px, so the window temporarily widens it. `wed_Map3D/ATC/Pavement/Selection`
+`wed_autoOpenPropPane` / `wed_autoClosePane` are menu-less internal
+commands. `WED_PropertyPane::MouseMove` dispatches them when its side is narrower than 100 px, so the window temporarily widens it. `wed_Map3D/ATC/Pavement/Selection`
 are also menu-less. In moderator mode, `WED_PropertyTable::SelectionEnd` dispatches them together
 with `wed_ZoomSelection`.
 
@@ -278,21 +275,27 @@ text. Results come back through `GetData` → `AcceptEdit`. Enum and enum-set ce
 editor use `PopupMenuDynamic`.
 
 ### Library browser (`WEDLibrary/`)
-`WED_LibraryListAdapter` is a `GUI_TextTableProvider` over `WED_LibraryMgr` virtual paths. It
-builds a flat cache with synthetic `Local/` and `Library/` roots and reverses it for bottom-up rows.
-The long comment block in the header documents the prefix convention: always go through
-`GetNthCacheIndex(i, noPrefix)`. Library selection is **not** document state and is **not** undoable.
-`SetSel` pushes the resource to `WED_LibraryPreviewPane::SetResource` and to
+`WED_LibraryPanel` is a `QTreeView` with a search field and a box with the libraries, in a dock panel. Its model (`LibraryModel` in
+`WED_LibraryPanel.qt.cpp`) is a `QStandardItemModel` over `WED_LibraryMgr` virtual paths:
+- Each item has its path with the root in front, "Local/..." or "Library/...". The search looks at that whole path, so "lib" finds everything
+  below "Library".
+- Without a search, a folder is only listed when it is opened, also by `Find`: `WED_LibraryMgr::GetResourceChildren` walks everything below its folder
+  at each call. With a search, everything that matches is listed at once.
+- `data()` asks the library for tips and icons. So nothing may paint the tree once the library manager is gone: `~WED_LibraryPanel` empties the
+  model, and no event loop runs between the two.
+- The model is filled again for each search, library and `msg_LibraryChanged`. `Rebuild` keeps folders, selection and scroll position, and
+  `mMarking` keeps the map and the preview out of it. `mSelected` stays when a search hides the item, so it is marked again later.
+- `QAbstractItemModelTester` can't watch a model that lists more while it is looked at: open all folders before you attach it.
+
+Library selection is **not** document state and is **not** undoable.
+`Select` pushes the resource to `WED_LibraryPreviewPane::SetResource` and to
 `WED_MapPane::SetResource`, which arms the matching create tool **and switches the map toolbar to it**.
 The preview pane broadcasts `WED_PRIVATE_MSG_BASE` with a `const char*` into its own `mRess` vector
-when a tile is clicked in directory-grid mode. The adapter must copy it synchronously, and it does.
+when a tile is clicked in directory-grid mode. The panel must copy it before it does anything else, and it does.
 Clicking a `.pol` preview calls `WED_ResourceMgr::SetPolUV`, which sets the sub-texture UV box the
 polygon tool will use. That is shared resource-manager state, not undoable. The preview constructor
 queries GL (`GL_SAMPLES`, FBO support, retina scale) to decide on MSAA, so a GL context must be
-current when it runs; it makes the window's current itself. The filter bar (`WED_LibraryFilterBar`, which lives in `WEDWindows/`) starts
-at `pack_Default` while the adapter's `mCurPakVal` starts at `pack_Library`. The header comment
-says the two must be kept in sync. [Needs Runtime: whether the first list shows all libraries or
-Laminar only]
+current when it runs; it makes the window's current itself.
 
 `WED_Colors` (the `wed_Table_*`, `wed_TextField_*`, `wed_Tabs_Text` tokens the panes use) is in
 `WEDMap/`, not here.
@@ -349,4 +352,4 @@ target). This recipe has not been build-tested.
   its document window; on [the punch list](../bug-punch-list.md).
 - ~~`wed_UpgradeArt` / `wed_EdgePavement`~~ — answered 2026-09-25: both are **planned features**, not
   dead code. Leave the menu items in place.
-- ~~`pack_Default` / `pack_Library` mismatch~~ — answered 2026-09-25: a bug; on [the punch list](../bug-punch-list.md).
+- ~~`pack_Default` / `pack_Library` mismatch~~ — answered 2026-09-25: a bug, since fixed: both come from the box in the panel.

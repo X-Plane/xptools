@@ -265,8 +265,6 @@ set (WED_SOURCES
 	src/WEDImportExport/WED_SceneryPackExport.h
 	src/WEDImportExport/WED_VerTable.cpp
 	src/WEDImportExport/WED_VerTable.h
-	src/WEDLibrary/WED_LibraryListAdapter.cpp
-	src/WEDLibrary/WED_LibraryListAdapter.h
 	src/WEDLibrary/WED_LibraryPreviewPane.cpp
 	src/WEDLibrary/WED_LibraryPreviewPane.h
 	src/WEDLibrary/WED_LibraryPanel.qt.cpp
@@ -446,10 +444,6 @@ set (WED_SOURCES
 	src/GUI/GUI_TabControl.h
 	src/GUI/GUI_Table.cpp
 	src/GUI/GUI_Table.h
-	src/GUI/GUI_TableModel.qt.cpp
-	src/GUI/GUI_TableModel.qt.h
-	src/GUI/GUI_TableView.qt.cpp
-	src/GUI/GUI_TableView.qt.h
 	src/GUI/GUI_TabPane.cpp
 	src/GUI/GUI_TabPane.h
 	src/GUI/GUI_TextField.cpp

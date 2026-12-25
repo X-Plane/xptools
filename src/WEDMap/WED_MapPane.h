@@ -55,7 +55,6 @@ class	WED_CreateEdgeTool;
 class	IResolver;
 class	IDocPrefs;
 class	WED_Archive;
-class	WED_LibraryListAdapter;
 class	WED_SlippyMap;
 #if WITHNWLINK
 class	WED_NWInfoLayer;
@@ -72,7 +71,7 @@ class	WED_NWInfoLayer;
 class	WED_MapPane : public GUI_Packer, public GUI_Listener, public GUI_Commander {
 public:
 
-						 WED_MapPane(GUI_Commander * cmdr, double log_bounds[4], IResolver * resolver, WED_Archive * archive, WED_LibraryListAdapter * library);
+						 WED_MapPane(GUI_Commander * cmdr, double log_bounds[4], IResolver * resolver, WED_Archive * archive);
 	virtual				~WED_MapPane();
 
 			void		ZoomShowAll(void);
