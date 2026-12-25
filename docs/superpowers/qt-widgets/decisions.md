@@ -20,6 +20,8 @@ One entry per open choice, in this form:
 
 ## 2. No reference pictures of the dialogs that use the network (2026-12-24, Task 1)
 
+**Replaced (2026-12-24, Task 2).** The maintainer allowed the network, so the pictures were taken, without an upload or import. See `baseline.md`.
+
 - **Question:** how are the Gateway import, Gateway export and metadata update dialogs recorded?
 - **Options:** open them against the real servers; leave them out.
 - **Choice:** left out, and listed in `baseline.md`.

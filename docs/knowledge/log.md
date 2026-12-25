@@ -110,3 +110,6 @@
 2026-12-25 | update | MCP: screenshots of the whole window and clicks on Qt panels (`full`), what they can't do, what a pixel is → wed-mcp.md
 2026-12-25 | update | test_parity.py uses a window 1750 wide, so that the library panel doesn't change the zoom → wed-mcp.md
 2026-12-25 | fix | MCP: a click on the canvas takes Qt's focus back from a panel, so the next panel click ends an open edit; only in an active window → wed-mcp.md
+2026-12-25 | update | Qt panels: client size and canvas size, layout, strips, focus and commands, lifetime, event loops → gui-framework.md
+2026-12-25 | update | Window assembly with the library panel, splitter positions, text fields, `*` in the library tree → wed-ui-panes.md
+2026-12-25 | fix | Wayland: a floating panel of a stored layout is shown after its window, else it stays behind it → gui-framework.md

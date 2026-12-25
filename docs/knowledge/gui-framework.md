@@ -62,6 +62,9 @@ Between `ClickDown` and `ClickUp`, the app-root commander has `mDeferLevel > 0`:
   (`RegisterNotifiable`) is only a backstop: `DispatchHandleCommand` checks the defer level
   *before* calling the notifiables, so `WED_HandleToolBase::PreCommandNotification` sees only
   commands that bypass the defer. See [wed-map-and-tce.md](wed-map-and-tce.md).
+- **All this counts only for clicks in the OpenGL area.** A press in a Qt panel never becomes a `ClickDown`, so nothing defers there, and
+  `XWin::IsBusy()` is false too: a menu shortcut or an MCP job can run between press and release. So a panel must not keep an operation open while a
+  button is down, as `WED_PropertyTable` does between `SelectionStart` and `SelectionEnd`.
 - A key handled by a non-deferring commander that nobody consumes is still queued at the end
   of `DispatchKeyPress`. Non-deferring handlers can therefore see the same key twice.
 
@@ -139,6 +142,7 @@ import dialog" case in the comment, and it's handled.
   `TrapNotify` on trapped panes, **before** normal dispatch. `GUI_Table::TrapNotify` commits the
   edit (`KillEditing(true)` → `AcceptEdit` → an undoable model change) if the click is outside
   the table. So clicking elsewhere commits the edit before the clicked widget sees the click.
+  A click in a Qt panel doesn't come through here; there `GUI_TextTable::EndOpenEdits` does it, see [Qt panels](#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
   Nothing removes a pane from `mTrap` except its own `TrapNotify` returning 0. Deleting a table
   while it is trapped leaves a dangling pointer for the next click. (On [the punch list](../bug-punch-list.md).)
 - `GUI_TABLE_CONTENT_RESIZED` / `GUI_TABLE_SHAPE_RESIZED` received by `GUI_Table` call
@@ -407,6 +411,64 @@ WED's import/export dialogs are written as callbacks, not as linear "wait for an
 - **Two clicks that arrive at the same moment don't open a table cell.** A test that sends them without a pause, or a
   compositor that stalls, looks like a lost double-click.
 
+### Qt panels (`XWinPanels.qt.cpp`, `XWinPanelStrip.qt.cpp`, `GUI_QtFocus.qt.h`)
+
+A window that draws with OpenGL can have `QDockWidget`s round its content (`XWin::AddPanel`). Today only document windows have one, the
+library ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)).
+
+**Two sizes.** Without panels they are the same, so a mistake shows only in windows that have some.
+
+| | What it is | Who gives it |
+|---|---|---|
+| Client size | all below the menu bar, with docked panels and strips. Doesn't change when a panel is docked, closed or floated | `XWin::GetClientSize`, `Resize`, `SetBoundsSafe`, `GetBoundsToStore`, `window/width` and `window/height` in the file |
+| Content or canvas | the OpenGL area, what is left. All panes, mouse coordinates and the MCP server's `canvas` are in it | `XWin::GetBounds`, `Resized`, `GLReshaped`, the bounds of the window as a `GUI_Pane` |
+
+- After `Resize` and `AddPanel` the content has its new size at once (`PanelsChanged` makes Qt lay out now). When the user or the strip changes a
+  panel, `Resized` comes later, from the event loop.
+- Qt makes panels narrower in a small window, and doesn't widen them again. So give the window its size first, then the layout. The content needs
+  a minimum size, or a wide panel leaves nothing of it (`WED_LibraryPanel` sets that).
+
+**Layout.** `GetPanelLayout` is Qt's `saveState` with `kLayoutVersion`, which also has the strips. The `id` of a panel is its name in there.
+- **Raise `kLayoutVersion` when WED gets another panel**, or an old layout is taken and the new panel gets whatever width Qt chooses.
+- Qt takes data that is cut off between two of its parts and then forgets panels; `SetPanelLayout` notices and restores the first layout.
+- `ShowAllPanels` restores the state from after the last `AddPanel`. Restoring twice without the event loop in between leaves wrong widths.
+- `AddPanel` sets a width and no height. A second panel at the same side goes below the first, and a widget without a size hint, such as a
+  `QOpenGLWidget`, gets only the least height. Restore Frames then goes back to that too, so set the height before the first layout is kept.
+
+**The strips** at the left and right edge are two `QToolBar`s with a turned button per panel, whose action is Qt's own `toggleViewAction`.
+- A click ends an open edit first (`XWin::PanelButton`) and is ignored while `XWin::IsBusy()`. Qt's menu of panels, on a right click on
+  a panel's title or the menu bar, uses the same action without either.
+- The button takes no focus. If the focus is in the panel that goes, the content gets it; Qt would choose any other widget.
+- A panel behind another tab counts as shown, so a click on its button closes it.
+
+**Focus and commands: one `GUI_QtFocus` per panel.** It is the focused `GUI_Commander` while Qt's focus is in the panel, so menu commands go
+from there to the document window.
+- When the focus comes in, it ends an open cell edit first (`GUI_TextTable::EndOpenEdits`: a text is saved, a popup editor cancelled) and then takes the
+  chain's focus. The order matters: an edit that isn't in the application's focus chain can't end. For a floating panel it first puts its own document in that chain.
+- **A click that moves no Qt focus ends no edit.** Bare containers and a panel's title take none by themselves. A scroll bar gives it to its list, as Qt
+  looks up through the parents for a widget that takes it. So `WED_LibraryPanel` gives its dock widget `Qt::ClickFocus`, with the list as focus proxy.
+- Cut, Copy, Paste, Clear and Select All go to a focused `QLineEdit`, always. Undo and Redo from the menu go to it as long as it has something to
+  undo, then to the document. The key Ctrl+Z never gets that far, as `QLineEdit` keeps it (on the Mac not tried). Other text widgets need an extension here.
+  On Linux `QLineEdit` also keeps Ctrl+U (deletes the text) and Ctrl+E (end of the line), which are menu shortcuts of WED.
+- **A key that no widget in the panel uses is dropped.** It doesn't reach `GUI_Window::KeyPressed`, so no map tool gets it. Menu shortcuts do work in a
+  panel, floating too. So a menu item with a plain key would act from a list or button there; `EveryShortcut` in `test/qt/WEDQtTest.cpp` fails if one is added.
+- Delete it before its parent commander. While that lives on, `~GUI_Commander` takes the focus from whoever has it.
+- Don't move Qt's focus into a panel from a handler of a table or text field: that would delete the field that is running.
+
+**Lifetime.** The window owns the widget, and it can live longer than the object that made it. Qt still sends events then, so
+cut it off from WED's objects in that object's destructor, not in `deleteLater()`. After `XQt_Shutdown` the widgets are gone; hold them in a `QPointer`.
+
+**Event loops.** On Wayland Qt moves a panel with a drag, so a loop runs inside the mouse event (`XWinQtDock::event`); the content must refuse that drag, or
+the panel can't dock again. Elsewhere it is no loop, and commands work during the move. A box in a panel needs an `XWinQtLoop` round
+`showPopup`, as on the Mac that returns only when the popup closes.
+
+- Use `XQt_WindowAround(widget)`, not `widget->window()`: that is the dock widget if the panel floats.
+- A floating panel is a window of its own and gets active instead of the document's. On X11 it stays on the screen when its window is only
+  hidden; `~XWin` hides it.
+- `restoreState` shows a floating panel at once, also if the window is still hidden. On Wayland the panel then has no parent and stays behind the
+  window for good, so `XWinQtImpl::ShowWindow` hides it and shows it again after the window.
+- Qt headers only in `*.qt.h` and `*.qt.cpp`. WED has no AUTOMOC, so no `Q_OBJECT`: connect to lambdas, with a context object that goes with WED's side.
+
 ### Qt timers, clipboard and drags (`GUI_Timer.qt.cpp`, `GUI_Clipboard.qt.cpp`, `XWin.qt.cpp`)
 
 - A `GUI_Timer` may be deleted inside its own `TimerFired`. `Start(0)` repeats, and the first call comes after the interval.
@@ -626,7 +688,7 @@ affects every tool.
 
 - **Design rules** ([wed-design-principles.md](wed-design-principles.md)): the stated rules for new code and reviews that this subsystem's conventions should follow — command ownership, pointer vs ID, class vs interface casts, error handling, layering, per-doc prefs, platform reference.
 - [wed-ui-panes.md](wed-ui-panes.md): WED windows, the document-window layout
-  (splitters/packer/stickies), property and hierarchy tables (`WED_PropertyTable` as the
+  (dock panel, splitters/packer/stickies), the library panel, property and hierarchy tables (`WED_PropertyTable` as the
   `GUI_TextTableProvider`).
 - [wed-map-and-tce.md](wed-map-and-tce.md): map panes. Mouse capture, command deferral, and
   `PreCommandNotification` matter most for `WED_HandleToolBase` drags.

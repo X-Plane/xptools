@@ -617,7 +617,7 @@ older size from the message, and the window stays at it. `XWin::Resize`, the gro
     the preview was open when the document was saved, calls `Show()` right after, which asks for the focus. If the size gets lost, the next
     save stores the wrong one. Whether the timing can be right for that isn't known: `Resize` and then `Show()` on a window without the
     focus kept the new size 10 of 10 times on an idle machine.
-  - Docking a floating panel in a window that is too narrow for it (no window of WED has panels yet). `QLayout::activate` raises the minimum
+  - Docking the floating library panel in a document window that is too narrow for it. `QLayout::activate` raises the minimum
     size of the window, and `QWidget::setMinimumSize` then makes it larger, about when the focus comes back from the panel.
   - Not a document window with a stored size: it gets that while it opens, when it is hidden for a moment and gets a new surface.
 - Fix direction: in `src/UI`, for every size that the program sets, so also for the menu bar and the growth by Qt's layout, not only in

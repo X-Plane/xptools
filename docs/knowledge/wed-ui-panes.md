@@ -65,13 +65,15 @@ of `WED_DocumentWindow`'s switch. That is why View-menu commands work while the 
 has focus. The TCE pane's equivalents are never forwarded, so they are dead code (see
 [wed-map-and-tce.md](wed-map-and-tce.md#wedtce-where-it-really-differs-from-wedmap)).
 
-### Text fields take Cut/Copy/Paste/Clear/Select All, but not Undo
+### WED's own text fields take Cut/Copy/Paste/Clear/Select All, but not Undo
 When a `GUI_TextField` has focus (for example, editing a property cell), it handles
 `gui_Cut/Copy/Paste/Clear/SelectAll` itself. `gui_Undo` falls through to the document window, so
 Cmd/Ctrl-Z during a cell edit undoes the last **document** command. The Edit menu's "Clear" item
 deliberately has no Delete-key shortcut (see the comment in `kEditMenu`). Delete/Backspace is
 caught in `WED_DocumentWindow::HandleKeyPress` instead, after `Map_KeyPress` gets first try, and
-re-dispatched as `gui_Clear` so that `PreCommandNotification` hooks still run.
+re-dispatched as `gui_Clear` so that `PreCommandNotification` hooks still run. That is only for keys that WED's OpenGL area gets: with
+the focus in a Qt panel, Delete stays there. A `QLineEdit` in a panel does take Undo and Redo while it has something to undo; see
+[gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 
 ### A command that fires mid-drag would nest undo commands
 `WED_UndoMgr::StartCommand` asserts (and can "panic"-abort) when a command starts while another
@@ -81,7 +83,8 @@ is open. The UI prevents this in two ways. `GUI_Window::ClickDown` calls `BeginD
 `PreCommandNotification` commits any in-flight drag or selection operation before a command
 runs. The notifiables are called only for commands that are not deferred, so the second mechanism
 is a backstop for paths that skip the first (a different commander root, a programmatic dispatch
-with no button down). If you add a UI path that calls `StartOperation`, keep both in mind.
+with no button down). If you add a UI path that calls `StartOperation`, keep both in mind. Neither covers a mouse button held in a
+Qt panel: nothing defers commands there.
 
 ### Property edits are wrapped in undo explicitly, not "automatically"
 `WED_PropertyTable::AcceptEdit` calls `StartCommand("Change <prop_name>")` on the **first object it
@@ -153,11 +156,11 @@ implementations live in `WED_GroupCommands.cpp`.
 One window per open package. `WED_StartWindow::HandleCommand(wed_OpenPackage)` constructs a
 `WED_Document` and a `WED_DocumentWindow`, with the **app** as commander parent (`GetCmdParent()`
 of the start window, not the start window itself). The pair is tracked in the static `sDocs` so a
-second open just `Show()`s the existing window. Layout is a `GUI_Packer` holding the map's top bar
-and three nested `GUI_Splitter`s. In the code, `gui_Split_Horizontal` means a left/right split
-("BEWARE! HORIZONTAL IS VERTICAL"). The splitters hold:
-- left: `WED_LibraryPreviewPane`. The library itself (`WED_LibraryPanel`) is a dock panel round all this.
-- centre: `WED_MapPane`
+second open just `Show()`s the existing window. The library (`WED_LibraryPanel`) is a Qt dock panel. All else is in the window's one
+OpenGL area: a `GUI_Packer` with the map's top bar, the preview, and two nested `GUI_Splitter`s. In the code, `gui_Split_Horizontal` means a
+left/right split ("BEWARE! HORIZONTAL IS VERTICAL"). From left to right:
+- `WED_LibraryPreviewPane`, a column of fixed width (`PREVIEW_WIDTH`), also when it is empty. No splitter.
+- `WED_MapPane`
 - property side: a `GUI_TabPane` (6 × `WED_PropertyPane(propPane_Selection)` plus `WED_TCEPane` as the "Texture" tab) over the hierarchy `WED_PropertyPane(propPane_Hierarchy)`.
 
 Cross-wiring happens in the constructor and depends on order. `mLibraryPanel->SetMap(mMapPane, libprev)` tells the library who gets the selected item, once
@@ -175,20 +178,27 @@ wide panel narrower for good. KWin on X11 maximizes a window that fills the whol
 was saved with them.
 
 The layout of the dock panels is per user, not per document: Qt's `saveState()` in the global pref `qt/document_panels`, read by the constructor and
-written by the destructor. Raise `kLayoutVersion` in `XWinPanels.qt.cpp` when WED gets other panels; stored layouts are then forgotten. "Restore
-Panes" restores the state from when the panels were added.
+written by the destructor, so the document that closes last decides. Raise `kLayoutVersion` in `XWinPanels.qt.cpp` when WED gets other panels; stored layouts are then forgotten. View > Restore
+Frames (`wed_RestorePanes`) restores the state from when the panels were added.
 
 `GUI_Window::SetBoundsSafe` puts a window entirely on one screen and shrinks it if necessary, unless it covers two
 (`XWin::LimitToScreen`). That must not reach the file: store
 `GUI_Window::GetBoundsToStore`, not `GetWindowLoc` and `GetBounds`. It returns what `SetBoundsSafe` was given until the user moves or
-resizes the window. On Wayland a window that is made smaller within the first second was made so by the system. The splitters
-work the same way: `WED_DocumentWindow::PlaceSplitters` fits the stored ones to a smaller window, and saving adds only what the user moved.
-Splitters outside the stored size are replaced by the default ones.
-So opening and saving alone changes none of these values.
+resizes the window. On Wayland a window that is made smaller within the first second was made so by the system.
+
+**Splitters** (`mStoredSplit` in `WED_DocumentWindow`) are positions in the whole client area, with the panels, while the panes live in the smaller
+canvas. So `main_split2` really says how wide the property panes are, with the gap before them: client width minus its value.
+- The window keeps what the user *wants*. Only loading, a drag (`KeepMovedSplitters`) and Restore Frames change that. What is shown is worked out from it at
+  each change of size (`PlaceSplitters`), so the panes come back when the window grows or a panel closes. Never read the shown position back for the file.
+- With too little room the map gives way first, down to `MIN_MAP_WIDTH`, then the property panes, down to `MIN_RIGHT_WIDTH`. `MIN_CONTENT` in
+  `WED_LibraryPanel.qt.cpp` keeps room for them and the preview column, so change it with `PREVIEW_WIDTH`.
+- `main_split` and `prev_split` place nothing any more. They are still written for older versions of WED, limited so that those show no pane of
+  no size (`OldSplit`).
+- Splitters outside the stored size are replaced by the default ones. Opening and saving alone changes none of these values.
 
 `wed_autoOpenPropPane` / `wed_autoClosePane` are menu-less internal
 commands. `WED_PropertyPane::MouseMove` dispatches them when its side is narrower than 100 px, so the window temporarily widens it. `wed_Map3D/ATC/Pavement/Selection`
-are also menu-less. In moderator mode, `WED_PropertyTable::SelectionEnd` dispatches them together
+are also menu-less. The library panel has nothing like it. In moderator mode, `WED_PropertyTable::SelectionEnd` dispatches them together
 with `wed_ZoomSelection`.
 
 ### Command travel: OS menu → handler
@@ -284,8 +294,8 @@ editor use `PopupMenuDynamic`.
 - Each item has its path with the root in front, "Local/..." or "Library/...". The search looks at that whole path, so "lib" finds everything
   below "Library".
 - Without a search, a folder is only listed when it is opened, also by `Find`: `WED_LibraryMgr::GetResourceChildren` walks everything below its folder
-  at each call. With a search, everything that matches is listed at once. So an empty folder has a triangle until it is opened once, and `*` opens
-  only one more level per press: `QTreeView::expandRecursively` never calls `fetchMore`.
+  at each call. With a search, everything that matches is listed at once. So a folder that wasn't listed since the model was last filled has a
+  triangle even if it is empty, and `*` opens only one more level of such folders per press: `QTreeView::expandRecursively` never calls `fetchMore`.
 - `data()` asks the library for tips and icons. So nothing may paint the tree once the library manager is gone: `~WED_LibraryPanel` empties the
   model, and no event loop runs between the two.
 - The model is filled again for each search, library and `msg_LibraryChanged`. `Rebuild` keeps folders, selection and scroll position, and
@@ -342,7 +352,7 @@ target). This recipe has not been build-tested.
 ## Connections to Other Systems
 
 - [wed-mcp.md](wed-mcp.md): the MCP server runs menu commands by name through the same focus chain (`FocusChain(1)` on the document window, then `gApplication->DispatchHandleCommand`).
-- [gui-framework.md](gui-framework.md): `GUI_Commander` (focus chain, defer), `GUI_Application`/`GUI_Window` menu plumbing, `GUI_TextTable`, `GUI_Broadcaster` lifetime semantics.
+- [gui-framework.md](gui-framework.md): dock panels, strip and `GUI_QtFocus`, `GUI_Commander` (focus chain, defer), `GUI_Application`/`GUI_Window` menu plumbing, `GUI_TextTable`, `GUI_Broadcaster` lifetime semantics.
 - [wed-core-services.md](wed-core-services.md): `WED_Document` lifetime (`TryClose`, prefs messages), `msg_*` ids, `WED_PackageMgr`, `WED_LibraryMgr`, `WED_ResourceMgr`.
 - [wed-object-model.md](wed-object-model.md): `WED_UndoMgr` and command nesting, `WED_Select` as persistent state, change-mask bits.
 - [wed-entities.md](wed-entities.md): `IPropertyObject` / `PropertyInfo_t`, `WED_PropertyHelper` (including the `SetUnion` aggregates), and the entity property names the panes bind to (`Locked`/`Hidden`/`Name`, `.`-prefixed hidden props, airport metadata).

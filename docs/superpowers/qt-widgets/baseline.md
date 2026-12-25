@@ -2,7 +2,7 @@
 
 What the tests gave before any widget was replaced. A failure that is not listed here is new.
 
-- **Code:** commit 23aa302cd (`poc/qt`), Release build, recorded on 2026-12-24.
+- **Code:** commit 23aa302cd (`poc/qt`), Release build with Qt 6.12.1, recorded on 2026-12-24.
 - **Linux:** below. KWin 6.8.4, Xwayland 24.1.15, Mesa 26.3.2 on an AMD GPU, screen of 1920x1200 at scale 1.
 - **Windows and macOS: open.** Nothing was run there for this baseline.
 
@@ -38,14 +38,15 @@ results in the same mode.
 | `test_phase2.py` | 12 checks passed, 0 failed |
 | `test_phase3.py` | 10 checks passed, 0 failed |
 
-The first parity result is the reference for later tasks. It is kept outside the repository, with the `WED` program of this baseline.
+The first parity result was the reference at first. Since Task 6 the parity window is 1750 wide instead of 1400 (decision 29), and the reference is a new
+run of the same baseline program with that window: 50 steps, 0 problems. It is kept outside the repository, with the `WED` program of this
+baseline. The phase tests have more checks now than in this table, as tasks added some.
 
 ## Pictures
 
-Also kept outside the repository, taken on Wayland: start window, About, document window, Preferences, 3D preview window, apt.dat
-import, validation results.
+Also kept outside the repository, taken on Wayland, some with the library of a real X-Plane: start window, About, document window, the library
+with open folders, a filter, its popup and previews, Preferences, 3D preview window, apt.dat import, validation results, metadata update, Gateway
+export and import up to the list of packs, an alert, the save question, a file picker, a menu.
 
-Not taken:
-
-- Gateway import, Gateway export and metadata update: they use the network.
-- Alerts, questions, save or discard, and file pickers: the MCP server answers them, so they never open.
+Not taken: an upload and its result, the import of a pack, a question with yes and no. The MCP server answers alerts, questions and file pickers, so
+those pictures come from WED without it.
