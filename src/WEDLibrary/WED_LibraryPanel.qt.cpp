@@ -7,7 +7,6 @@
 #include "GUI_QtFocus.qt.h"
 #include "GUI_Resources.h"
 #include "STLUtils.h"
-#include "XQtPanelKeys.qt.h"
 #include "XWin.qt.h"
 
 #include <QComboBox>

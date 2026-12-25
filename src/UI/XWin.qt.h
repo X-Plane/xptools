@@ -136,6 +136,9 @@ private:
 	void			HelpTip(const QPoint& where, const QPoint& global);
 };
 
+// The window of an XWin that a widget is in, also if the widget's panel floats. Null if there is none.
+XWinQtImpl *	XQt_WindowAround(QWidget * widget);
+
 // Keeps the object alive while this exists, even if its XWin is deleted.
 class XWinQtKeep {
 public:

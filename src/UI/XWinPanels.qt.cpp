@@ -34,6 +34,13 @@ private:
 	XWinQtImpl *	mImpl;
 };
 
+XWinQtImpl *	XQt_WindowAround(QWidget * widget)
+{
+	for (; widget; widget = widget->parentWidget())
+		if (XWinQtImpl * im = dynamic_cast<XWinQtImpl *>(widget)) return im;
+	return nullptr;
+}
+
 int		XWinQtImpl::BarHeight(int width) const
 {
 	QMenuBar * bar = qobject_cast<QMenuBar *>(menuWidget());

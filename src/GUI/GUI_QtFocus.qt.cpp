@@ -1,16 +1,13 @@
 #include "GUI_QtFocus.qt.h"
 #include "GUI_Menus.h"
 #include "GUI_TextTable.h"
-#include "XQtPanelKeys.qt.h"
 #include "XWin.qt.h"
 
 #include <QApplication>
-#include <QKeyEvent>
 #include <QLineEdit>
 
 GUI_QtFocus::GUI_QtFocus(GUI_Commander * parent, QWidget * panel) : GUI_Commander(parent), mPanel(panel)
 {
-	panel->installEventFilter(this);
 	connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget * now) { FocusMoved(now); });
 }
 
@@ -36,16 +33,6 @@ void	GUI_QtFocus::FocusMoved(QWidget * now)
 	if (GetCmdParent()) GetCmdParent()->FocusChain(1);
 	GUI_TextTable::EndOpenEdits();			// first, as it does nothing once the editor has lost the focus. It can show an alert.
 	if (alive) TakeFocus();
-}
-
-bool	GUI_QtFocus::eventFilter(QObject * object, QEvent * e)
-{
-	if (e->type() == QEvent::KeyPress && object == mPanel && !mPanel->hasFocus())
-	{
-		XQt_PassKeyToWindow(mPanel, static_cast<QKeyEvent *>(e));			// Qt offers a key to the parents of a widget that ignores it
-		return true;														// we may be gone
-	}
-	return false;
 }
 
 int		GUI_QtFocus::CanHandleCommand(int command, string& ioName, int& ioCheck)

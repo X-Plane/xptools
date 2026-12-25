@@ -1304,6 +1304,7 @@ class RunningWEDTests : public QObject {
 		ForEachKey(gApplication->GetMenus(), [&](const XMenuEntry& e)
 		{
 			if (QTest::currentTestFailed()) return;
+			QVERIFY2(e.flags & (gui_ControlFlag | gui_OptionAltFlag), ("a plain key would also do this from a panel: " + e.label).c_str());
 			string name;
 			int check = 0;
 			bool allowed = doc.w->MenuQuery(e.cmd, name, check);
@@ -1883,10 +1884,13 @@ private Q_SLOTS:
 		const QPoint c = doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
 		for (QPoint at : { c, c + QPoint(80, 0), c + QPoint(80, 60) })
 			QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
-		p.Click(p.field);
-		doc.Key(Qt::Key_Return);
-		QVERIFY(doc.Content() == before);
-		p.Click(p.plain);
+		for (QWidget * w : { (QWidget *) p.field, p.plain })
+		{
+			p.Click(w);
+			doc.Key(Qt::Key_Return);
+			QVERIFY(doc.Content() == before);
+		}
+		ImplOf(doc.w)->content->setFocus();
 		doc.Key(Qt::Key_Return);
 		QVERIFY(doc.Content() != before);
 	}
@@ -1968,45 +1972,6 @@ private Q_SLOTS:
 		p.field->setText("");							// forgets its undo and redo
 		doc.w->MenuPicked(gui_Redo);
 		QVERIFY(!doc.Find("Hangar"));
-	}
-
-	void plainPanelPassesKeys()
-	{
-		Doc doc = NewDoc();
-		FILL(doc);
-		TestPanel p(doc);
-		WED_MapPane * pane = doc.w->GetMapPane();
-		doc.Type("v");
-		const int vertex = pane->GetCurrentTool();
-		doc.Type("t");
-		const int other = pane->GetCurrentTool();
-		QVERIFY(vertex != other);
-		for (bool floating : { false, true })
-		{
-			if (floating)
-			{
-				ImplOf(doc.w)->findChild<QDockWidget *>("test")->setFloating(true);
-				QVERIFY(QTest::qWaitForWindowExposed(p.box->window()->windowHandle()));
-				p.box->window()->activateWindow();			// a real click does it
-				QVERIFY(QTest::qWaitForWindowActive(p.box->window()));
-			}
-			doc.Select("Taxi");
-			const string before = doc.Content();
-			p.Click(p.plain);
-			QTRY_VERIFY(p.plain->hasFocus());
-			QVERIFY(p.focus->IsFocused());
-			auto key = [&](int k) { QTest::keyClick(p.plain->window()->windowHandle(), Qt::Key(k)); };
-			key(Qt::Key_V);
-			QCOMPARE(pane->GetCurrentTool(), vertex);
-			key(Qt::Key_T);
-			QCOMPARE(pane->GetCurrentTool(), other);
-			QVERIFY(doc.Content() == before);
-			key(Qt::Key_Delete);
-			QVERIFY(!doc.Find("Taxi"));
-			QVERIFY(doc.Find("Hangar"));
-			doc.d->GetUndoMgr()->Undo();					// one step
-			QVERIFY(doc.Content() == before);
-		}
 	}
 
 	void focusReturnsToMap()
@@ -2128,16 +2093,6 @@ private Q_SLOTS:
 		Front(docs[0]);
 		QTRY_VERIFY(a.field->hasFocus());
 		QVERIFY(a.focus->IsFocused());
-
-		// The keys of a panel that lost its document go nowhere
-		b.focus.reset();
-		Front(docs[1]);
-		docs[1].Select("Taxi");
-		string before = docs[1].Content();
-		b.Click(b.plain);
-		QTRY_VERIFY(b.plain->hasFocus());
-		QTest::keyClick(b.plain->window()->windowHandle(), Qt::Key_Delete);
-		QVERIFY(docs[1].Content() == before);
 	}
 
 	// A floating panel gets active itself, and its document's window does not
@@ -2815,36 +2770,95 @@ private Q_SLOTS:
 		QTRY_VERIFY(!QApplication::activePopupWidget());
 		QCOMPARE(lib.packs->currentText(), QString("All Libraries"));
 
-		// The list and the box search with letters, and what they don't use goes to the document
+		// The list and the box search with letters
 		lib.Pick("Library");
 		QTRY_VERIFY(lib.list->hasFocus());
 		doc.Type("lv");
 		QVERIFY(lib.IsSelected("Local"));
 		QCOMPARE(pane->GetCurrentTool(), tool);
-		doc.Key(Qt::Key_Delete);
-		QVERIFY(!doc.Find("Taxi"));
 	}
 
-	void floatingLibraryPassesKeys()				// it can become active just after a document has opened
+	void libraryKeepsUnusedKeys_data()
 	{
+		QTest::addColumn<QString>("place");
+		QTest::newRow("docked") << "left";
+		QTest::newRow("floating") << "floating";
+	}
+	void libraryKeepsUnusedKeys()					// only shortcuts of the menus go to the document
+	{
+		QFETCH(QString, place);
 		Doc doc = NewDoc();
 		FILL(doc);
-		Library(doc).Place("floating");
-		CloseAll();
-		doc = NewDoc();
-		FILL(doc);
-		doc.Select("Taxi");
 		Library lib(doc);
-		QVERIFY(lib.dock->isFloating());
-		lib.dock->activateWindow();
-		QVERIFY(QTest::qWaitForWindowActive(lib.dock));
-		QTRY_VERIFY(QApplication::activeWindow() == lib.dock);		// for Qt it is active earlier, with its window
-		lib.list->setFocus();								// Qt gives it to the search field
-		QTRY_VERIFY(lib.list->hasFocus());
-		QTest::keyClick(lib.dock->windowHandle(), Qt::Key_Delete);
+		QVERIFY(lib.IsThere());
+		doc.Select("Hangar");
+		doc.w->MenuPicked(gui_Clear);
+		doc.Select("Taxi");
+		WED_MapPane * pane = doc.w->GetMapPane();
+		doc.Type("m");
+		lib.Place(place);
+		QWindow * window = lib.list->window()->windowHandle();
+		auto try_keys = [&]
+		{
+			if (place == "floating")
+			{
+				lib.dock->activateWindow();
+				QVERIFY(QTest::qWaitForWindowActive(lib.dock));
+				QTRY_VERIFY(QApplication::activeWindow() == lib.dock);		// for Qt it is active earlier, with its window
+			}
+			lib.list->setFocus();
+			QTRY_VERIFY(lib.list->hasFocus());
+			const string before = doc.Content();
+			const int tool = pane->GetCurrentTool();
+			for (Qt::Key k : { Qt::Key_Delete, Qt::Key_Backspace, Qt::Key_Escape, Qt::Key_Return, Qt::Key_V })
+			{
+				QTest::keyClick(window, k);
+				QVERIFY2(doc.Content() == before, qPrintable(QKeySequence(k).toString()));
+				QCOMPARE(pane->GetCurrentTool(), tool);
+			}
+		};
+		try_keys();
+		if (QTest::currentTestFailed()) return;
+		QTest::keyPress(window, Qt::Key_Shift);				// for a tool, with the mouse over the map
+		QVERIFY(XWin::LiveModifiers() & gui_ShiftFlag);
+		QTest::keyRelease(window, Qt::Key_Shift);
+		for (int n = 0; n < 2; ++n) QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);		// the selection, and Clear
+		QVERIFY(doc.Find("Hangar"));
+
+		// With a shape that isn't finished
+		int taxiway = 0, b[4];
+		while (!pane->GetNthTool(taxiway) || string(pane->GetNthTool(taxiway)->GetToolName()) != "Taxiway") ++taxiway;
+		pane->SetCurrentTool(taxiway);
+		pane->GetMap()->GetBounds(b);
+		const QPoint c = doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+		const vector<QPoint> shape({ c, c + QPoint(80, 0), c + QPoint(80, 60) });
+		auto click = [&](const vector<QPoint>& points)
+		{
+			if (place == "floating") Front(doc);
+			for (QPoint p : points) QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, p);
+			QVERIFY(ImplOf(doc.w)->content->hasFocus());
+		};
+		const string before = doc.Content();
+		click(shape);
+		try_keys();
+		if (QTest::currentTestFailed()) return;
+
+		// After a click on the map they work there
+		click({ c + QPoint(0, 60) });
+		doc.Key(Qt::Key_Backspace);
+		doc.Key(Qt::Key_Return);
+		QVERIFY(doc.Content() != before);
+		doc.Key(Qt::Key_Z, Qt::ControlModifier);
+		QVERIFY(doc.Content() == before);
+		click(shape);
+		doc.Key(Qt::Key_Escape);
+		doc.Key(Qt::Key_Return);
+		QVERIFY(doc.Content() == before);
+		doc.Type("v");
+		QCOMPARE(string(pane->GetNthTool(pane->GetCurrentTool())->GetToolName()), string("Vertex"));
+		doc.Select("Taxi");
+		doc.Key(Qt::Key_Delete);
 		QVERIFY(!doc.Find("Taxi"));
-		QTest::keyClick(lib.dock->windowHandle(), Qt::Key_Z, Qt::ControlModifier);
-		QVERIFY(doc.Find("Taxi"));
 	}
 
 	void closeWithPanelFocused_data()

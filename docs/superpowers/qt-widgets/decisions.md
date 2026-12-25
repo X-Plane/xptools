@@ -48,6 +48,8 @@ One entry per open choice, in this form:
 
 ## 5. `GUI_QtFocus` passes the unused keys of all widgets in a panel (2026-12-24, Task 3)
 
+**Replaced (2026-12-25, Task 5d).** Panels keep their keys. See 24.
+
 - **Question:** who calls `XQt_PassKeyToWindow`?
 - **Options:** each widget, in its `keyPressEvent`; a filter on the panel, where Qt brings every key that a child ignored.
 - **Choice:** the filter. A widget can still call the function itself for a key that it would otherwise use, such as a letter in a list.
@@ -78,7 +80,7 @@ One entry per open choice, in this form:
 
 ## 8. What the mouse and the keys do in a table (2026-12-24, Task 4)
 
-**Replaced (2026-12-25, Task 5c).** The tree does what Qt does. See 22. An arrow key at its end goes to the window, but no map tool uses arrows, so nothing moves.
+**Replaced (2026-12-25, Task 5c).** The tree does what Qt does. See 22.
 
 - **Question:** which buttons select, where do arrow keys end, and how often does a click tell the provider about a range?
 - **Options:** as the old table: any button selects, a key that the list can't use goes on to the map, `SelectRange` comes with every move of the
@@ -233,7 +235,7 @@ One entry per open choice, in this form:
   selected in the preview is shown: its folders open. After a search the selected item stays in view. A search or another library that hides
   the selected item leaves the map and the preview as they are, and it is marked again when it is back.
 - **Triangles:** a folder that hasn't been opened yet has one even if it is empty, such as "Local", until it is opened once.
-- **Delete and Backspace** still go from the list to the scenery, as before, as a tree doesn't use them.
+- **Delete and Backspace** went from the list to the scenery at first. Since Task 5d they do nothing there. See 24.
 - **"Local":** the plan says that it is missing for "Newly Released Items". It never was: it is only missing if a search finds nothing in it.
 - **Reverse:** the commit.
 
@@ -247,3 +249,16 @@ One entry per open choice, in this form:
   list, as it has to end an open edit in WED's own panes; and `PackBox::showPopup`, as a popup runs an event loop inside this call on the Mac, in
   which no command may run.
 - **Reverse:** `setFocusPolicy` and a `sizeHint` in `WED_LibraryPanel.qt.cpp`.
+
+## 24. Panels keep their keys (2026-12-25, Task 5d)
+
+- **Question:** what happens to a key that no widget in a panel uses?
+- **Options:** it goes to the OpenGL area, as before (5); nothing, as in any Qt program.
+- **Choice:** nothing. `XQt_PassKeyToWindow` and the event filter of `GUI_QtFocus` are gone.
+- **Reason:** letters search the library, so Backspace or Delete there is meant for the search, and it deleted the selected scenery. And it is less code.
+- **Shortcuts** of the menus still work, also in a floating panel: Qt finds them by window, and the Mac's menu bar by itself. So Ctrl+Z in the list still
+  undoes in the scenery. No menu item has a shortcut without Ctrl or Alt ("Clear" has none at all), and `EveryShortcut` in
+  `WEDQtTest.cpp` fails if one gets it, as it would work from a panel too.
+- **What users notice:** with the focus in the library, Delete and Backspace no longer delete scenery, Esc and Return no longer end a shape, and = and - no longer
+  zoom. After a click on the map they do. Shift, Ctrl and Alt still count for the mouse over the map: tools ask for them, wherever the focus is.
+- **Reverse:** the commit.

@@ -12,7 +12,7 @@
 // One per panel. The focused commander while Qt's focus is on `panel` or a child of it.
 // - `parent` is the window that the panel belongs to.
 // - Delete it before `parent`. The panel may go earlier or later.
-// - Keys that a child doesn't use go to the window. If the panel itself takes the focus, it must pass them with XQt_PassKeyToWindow.
+// - Only commands go on to the window. A key that no widget of the panel uses is dropped.
 class GUI_QtFocus : public QObject, public GUI_Commander {
 public:
 			GUI_QtFocus(GUI_Commander * parent, QWidget * panel);
@@ -20,10 +20,6 @@ public:
 	int		HandleCommand(int command) override;
 	int		CanHandleCommand(int command, string& ioName, int& ioCheck) override;
 	int		AcceptTakeFocus(void) override { return 1; }		// the default refuses
-
-protected:
-
-	bool	eventFilter(QObject * object, QEvent * e) override;
 
 private:
 
