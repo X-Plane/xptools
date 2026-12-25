@@ -122,11 +122,6 @@ const string&	WED_LibraryPreviewWidget::GetResource(void) const
 	return mPreview ? mPreview->GetResource() : none;
 }
 
-void	WED_LibraryPreviewWidget::Redraw(void)
-{
-	mCanvas->update();
-}
-
 void	WED_LibraryPreviewWidget::Detach(void)
 {
 	mPreview.reset();

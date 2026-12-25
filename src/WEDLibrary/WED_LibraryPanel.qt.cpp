@@ -213,8 +213,8 @@ struct WED_LibraryPanel::Widgets {
 	std::unique_ptr<GUI_QtFocus>	preview_focus;
 };
 
-WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_LibraryMgr * mgr, WED_ResourceMgr * res_mgr, ITexMgr * tex_mgr) :
-	mLibrary(mgr), mMap(nullptr), mWidgets(new Widgets), mMarking(false)
+WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_LibraryMgr * mgr, WED_ResourceMgr * res_mgr, ITexMgr * tex_mgr, WED_MapPane * map) :
+	mLibrary(mgr), mMap(map), mWidgets(new Widgets), mMarking(false)
 {
 	QWidget * box = mWidgets->box = new QWidget;
 	mWidgets->search = new QLineEdit;
@@ -264,23 +264,14 @@ WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_Li
 	mgr->AddListener(this);
 }
 
-// The window hides before Qt deletes the widgets, and they still get events then. So cut them off from WED here.
+// The window deletes the widgets, but hides first, and they still get events then. So cut them off from WED here.
 WED_LibraryPanel::~WED_LibraryPanel()
 {
 	mWidgets->focus.reset();
 	mWidgets->preview_focus.reset();
 	if (mWidgets->preview) mWidgets->preview->Detach();
-	if (mWidgets->box)
-	{
-		mWidgets->model->clear();			// no folder is left that could ask the library
-		mWidgets->box->deleteLater();
-	}
+	if (mWidgets->box) mWidgets->model->clear();		// no folder is left that could ask the library
 	delete mWidgets;
-}
-
-void	WED_LibraryPanel::SetMap(WED_MapPane * map)
-{
-	mMap = map;
 }
 
 void	WED_LibraryPanel::Rebuild(bool new_search)
@@ -325,16 +316,17 @@ void	WED_LibraryPanel::Select(const string& path)
 	mSelected = path;
 	XWinQtImpl * im = XQt_WindowAround(mWidgets->box);
 	XWinQtKeep keep(im);
-	if (path.empty())
-	{
-		mWidgets->preview->SetResource("", res_None, 1);
-		return;
-	}
-	const size_t top = path.find('/');
-	const string vpath = top + 1 < path.size() ? path.substr(top + 1) : path.substr(0, top);
-	mWidgets->preview->SetResource(vpath, mLibrary->GetResourceType(vpath), mLibrary->GetNumVariants(vpath));
+	const string vpath = ShowSelected();
 	if (!im->owner) return;				// and we are gone too
-	mMap->SetResource(vpath, mLibrary->GetResourceType(vpath));
+	if (!vpath.empty()) mMap->SetResource(vpath, mLibrary->GetResourceType(vpath));
+}
+
+string	WED_LibraryPanel::ShowSelected(void)
+{
+	const size_t top = mSelected.find('/');
+	const string vpath = top + 1 < mSelected.size() ? mSelected.substr(top + 1) : mSelected.substr(0, top);
+	mWidgets->preview->SetResource(vpath, mLibrary->GetResourceType(vpath), mLibrary->GetNumVariants(vpath));
+	return vpath;
 }
 
 // The number of a package changes when others come and go, so the choice stays by name.
@@ -366,9 +358,10 @@ void	WED_LibraryPanel::ReceiveMessage(
 	if (!mWidgets->box) return;
 	if (inMsg == msg_LibraryChanged)
 	{
+		XWinQtKeep keep(XQt_WindowAround(mWidgets->box));
 		ListPacks();
 		Rebuild(false);
-		mWidgets->preview->Redraw();
+		ShowSelected();					// last, as we can be gone after it
 	}
 }
 

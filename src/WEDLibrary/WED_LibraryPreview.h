@@ -34,7 +34,8 @@ class WED_LibraryPreview {
 public:
 					WED_LibraryPreview(WED_ResourceMgr * res_mgr, ITexMgr * tex_mgr);
 
-	void			SetResource(const string& path, int res_type, int variants);	// "", res_None: nothing
+	// "", res_None: nothing. For the same path again, when the library has changed, it keeps the variant and the sizes.
+	void			SetResource(const string& path, int res_type, int variants);
 	const string&	GetResource(void) const			{ return mRes; }
 	string			GetVariant(void) const;				// "1/2", or "2D" and "3D" for a forest; empty if there is only one
 	void			NextVariant(void);

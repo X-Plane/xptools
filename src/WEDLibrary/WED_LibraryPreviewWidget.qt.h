@@ -17,8 +17,7 @@ public:
 					~WED_LibraryPreviewWidget() override;
 
 	void			SetResource(const string& path, int res_type, int variants);	// as in WED_LibraryPreview
-	const string&	GetResource(void) const;
-	void			Redraw(void);						// the library has changed
+	const string&	GetResource(void) const;			// for the tests
 	void			Detach(void);						// from WED. The window deletes the widget, which can be later.
 
 	std::function<void(const string&)>	on_pick;		// a picture of a folder was clicked

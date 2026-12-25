@@ -70,6 +70,17 @@ static int best_num_cols(int items, int w_pixels, int h_pixels)
 }
 
 
+// The width chooses which part of these is shown, and they need to have one.
+static int	agp_tile(const agp_t& agp, float width, int n = 0)			// n: the one after it, and so on
+{
+	return intlim(n + width * 0.2, 0, agp.tiles.size() - 1);
+}
+
+static const road_info_t::vroad_t&	shown_road(const road_info_t& roads, float width)
+{
+	return next(roads.vroad_types.begin(), intlim(width/2, 0, roads.vroad_types.size() - 1))->second;
+}
+
 WED_LibraryPreview::WED_LibraryPreview(WED_ResourceMgr * res_mgr, ITexMgr * tex_mgr) : mResMgr(res_mgr), mTexMgr(tex_mgr), mType(res_None)
 {
 }
@@ -87,9 +98,10 @@ string	WED_LibraryPreview::GetVariant(void) const
 
 void WED_LibraryPreview::SetResource(const string& r, int res_type, int variants)
 {
+	const bool again = r == mRes && res_type == mType;
 	mRes = r;
 	mType = res_type;
-	mVariant = 0;
+	if (!again) mVariant = 0;
 	mNumVariants = variants;
 	//	mHgt = 0.0;
 
@@ -110,7 +122,7 @@ void WED_LibraryPreview::SetResource(const string& r, int res_type, int variants
 		else
 		{
 			const agp_t * agp;
-			if (mResMgr->GetAGP(mRes, agp))
+			if (!again && mResMgr->GetAGP(mRes, agp))
 				mHgt = 0.0;
 		}
 	}
@@ -119,7 +131,7 @@ void WED_LibraryPreview::SetResource(const string& r, int res_type, int variants
 		const for_info_t* fst;
 		if (mResMgr->GetFor(mRes, fst) && fst->has_3D)
 		{
-			mVariant = 1;
+			if (!again) mVariant = 1;
 			mNumVariants = 2;
 		}
 		else
@@ -136,9 +148,10 @@ void WED_LibraryPreview::SetResource(const string& r, int res_type, int variants
 			mRess.clear();
 			mResMgr->GetAllInDir(mRes, mRess);
 		}
-		else if(res_type == res_Autogen)
+		else if(res_type == res_Autogen && !again)
 			mWid = 0.0;
 	}
+	if (mVariant >= mNumVariants) mVariant = 0;
 
 	if (res_type == res_Line)
 	{
@@ -382,7 +395,6 @@ void	WED_LibraryPreview::DrawOneItem(int type, const string& res, int b[4], GUI_
 	const for_info_t * fst = nullptr;
 	const str_info_t * str = nullptr;
 	const road_info_t * rd = nullptr;
-	map<int,road_info_t::vroad_t>::const_iterator vr_it;
 
 	if(!res.empty())
 	{	switch(type) {
@@ -633,7 +645,7 @@ void	WED_LibraryPreview::DrawOneItem(int type, const string& res, int b[4], GUI_
 				double row_offs = 0.0;
 				for(int i = 0; i < n_tiles; i++)
 				{
-					int tile_idx = intlim(i + mWid * 0.2, 0, agp->tiles.size() - 1);
+					int tile_idx = agp_tile(*agp, mWid, i);
 					auto ti = agp->tiles[tile_idx];
 					xyz_off[0] = -(ti.xyz_max[0] + ti.xyz_min[0]) * 0.5;
 //					xyz_off[1] = -(ti.xyz_max[1] + ti.xyz_min[1]) * 0.5; // align them vertically all the same
@@ -666,11 +678,7 @@ void	WED_LibraryPreview::DrawOneItem(int type, const string& res, int b[4], GUI_
 		case res_Road:
 			if(mResMgr->GetRoad(res,rd) && !rd->vroad_types.empty())
 			{
-				int i = intlim(mWid/2,0,rd->vroad_types.size()-1);
-				//i=0;
-				vr_it = rd->vroad_types.begin();
-				for(int j = 0; j < i; j++) vr_it++;
-				int rd_idx = vr_it->second.rd_type;
+				int rd_idx = shown_road(*rd, mWid).rd_type;
 
 				if(!rd->road_types.count(rd_idx)) break;
 				auto& t = rd->road_types.at(rd_idx);
@@ -758,7 +766,7 @@ string	WED_LibraryPreview::GetInfo(void) const
 	const for_info_t * fst = nullptr;
 	const str_info_t * str = nullptr;
 	const road_info_t * rd = nullptr;
-	map<int,road_info_t::vroad_t>::const_iterator vr_it;
+	const road_info_t::vroad_t * vroad = nullptr;
 
 	switch(mType) {
 	case res_Polygon:	mResMgr->GetPol(mRes, pol);				break;
@@ -772,12 +780,14 @@ string	WED_LibraryPreview::GetInfo(void) const
 		if (mResMgr->GetRoad(mRes, rd))
 		{
 			if (rd->vroad_types.empty()) return "No preview for this road network available";
-			vr_it = next(rd->vroad_types.begin(), intlim(mWid/2,0,rd->vroad_types.size()-1));
+			vroad = &shown_road(*rd, mWid);
 		}
 		break;
 	}
 	if (agp && agp->tiles.empty()) return "No preview for this object available";
-	if (mType == res_None ? !mRes.empty() : mType == res_Directory && mRess.empty())		// None: "Library" and "Local" at the top
+	const bool top = mRes == "Library" || mRes == "Local";			// folders that the library manager doesn't know
+	if (mType == res_None && !mRes.empty() && !top) return "This item is no longer in the library";
+	if (mType == res_None ? top : mType == res_Directory && mRess.empty())
 		return "No previews for this folder available";
 
 	char buf1[120] = "", buf2[120] = "";
@@ -826,7 +836,7 @@ string	WED_LibraryPreview::GetInfo(void) const
 		else if(agp)
 		{
 			int n = 0;
-			int tile_idx = intlim(mWid * 0.2, 0, agp->tiles.size()-1);
+			int tile_idx = agp_tile(*agp, mWid);
 			if(agp->tiles.size() > 1)
 			{
 				if (agp->tiles[0].cut_h.empty())
@@ -873,11 +883,11 @@ string	WED_LibraryPreview::GetInfo(void) const
 	case res_Road:
 		if(rd)
 		{
-			int n = snprintf(buf1, sizeof(buf1), "Road #%d \'%s\'", vr_it->second.rd_type, vr_it->second.description.c_str());
+			int n = snprintf(buf1, sizeof(buf1), "Road #%d \'%s\'", vroad->rd_type, vroad->description.c_str());
 			n = min(n, (int) sizeof(buf1) - 1);			// it is the length without the limit
-			if(rd->road_types.count(vr_it->second.rd_type))
+			if(rd->road_types.count(vroad->rd_type))
 			{
-				auto& r = rd->road_types.at(vr_it->second.rd_type);
+				auto& r = rd->road_types.at(vroad->rd_type);
 				if(r.wires.size())
 					snprintf(buf1+n, sizeof(buf1)-n, " h=%.0f%s", length_with_units(r.wires.front().end_height)); // assuming first wire is near top
 				else

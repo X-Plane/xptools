@@ -18,10 +18,8 @@ class	XWin;
 // - The widgets belong to the window and can stay longer.
 class WED_LibraryPanel : public GUI_Listener {
 public:
-								 WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_LibraryMgr * mgr, WED_ResourceMgr * res_mgr, ITexMgr * tex_mgr);
+								 WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_LibraryMgr * mgr, WED_ResourceMgr * res_mgr, ITexMgr * tex_mgr, WED_MapPane * map);
 	virtual						~WED_LibraryPanel();
-
-			void	SetMap(WED_MapPane * map);		// it gets what the user selects
 
 	virtual	void	ReceiveMessage(
 							GUI_Broadcaster *		inSrc,
@@ -34,12 +32,13 @@ private:
 
 	void			ListPacks(void);
 	void			Rebuild(bool new_search);		// tells neither the map nor the preview
+	string			ShowSelected(void);				// in the preview. Returns its virtual path. The window can be gone after it, and we too.
 	void			Select(const string& path);		// tells them, but leaves the tree alone. The window can be gone after it, and we too.
 	void			Picked(const string& vpath);	// in the preview of a folder
 	void			MarkSelected(void);				// the other way round
 
 	WED_LibraryMgr *			mLibrary;
-	WED_MapPane *				mMap;
+	WED_MapPane *				mMap;				// it gets what the user selects
 	Widgets *					mWidgets;
 	string						mSelected;			// "Library/" or "Local/", and the virtual path. Stays if the tree doesn't have it for a while.
 	bool						mMarking;

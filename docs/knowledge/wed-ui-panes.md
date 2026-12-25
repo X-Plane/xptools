@@ -162,8 +162,8 @@ left/right split ("BEWARE! HORIZONTAL IS VERTICAL"). From left to right:
 - `WED_MapPane`
 - property side: a `GUI_TabPane` (6 × `WED_PropertyPane(propPane_Selection)` plus `WED_TCEPane` as the "Texture" tab) over the hierarchy `WED_PropertyPane(propPane_Hierarchy)`.
 
-Cross-wiring happens in the constructor and depends on order. `mLibraryPanel->SetMap(mMapPane)` tells the library which map gets the selected item, once
-both exist. `prop_tabs->AddListener(mMapPane)`
+Cross-wiring happens in the constructor and depends on order. The map is made before the library panel, which
+gets it in its constructor and gives it the selected item. `prop_tabs->AddListener(mMapPane)`
 connects tab changes to the map filter. Each property pane registers its `WED_PropertyTable` as a
 listener on the archive. Splitter positions, window rect, map state, preview-window state,
 hierarchy-closed set, and export target round-trip through doc prefs on `msg_DocWillSave` /
@@ -312,7 +312,7 @@ Library selection is **not** document state and is **not** undoable.
 `WED_MapPane::SetResource`, which arms the matching create tool **and switches the map toolbar to it**.
 **The preview has two classes.** `WED_LibraryPreview` draws and keeps angles, sizes and zoom. It knows no Qt and no window, and owns nothing in OpenGL.
 `WED_LibraryPreviewWidget` is the panel: the picture (an `XWinQtCanvas`), the variant button on it, the text below it, and "Select an item in the library" over it while nothing is selected.
-- **Who deletes what:** the window owns the widget and deletes it with its panels, which can be after the document's managers are gone. `~WED_LibraryPanel` calls `Detach`, which deletes the
+- **Who deletes what:** the window owns both widgets, the library's and this one, and deletes them with its panels, which can be after the document's managers are gone. `~WED_LibraryPanel` calls `Detach`, which deletes the
   `WED_LibraryPreview` (it holds the resource and texture managers) and drops `on_pick`. After that the widget draws only a background. A click or a new
   selection can close the document, so each handler looks at `mPreview` again.
 - The picture is never hidden, only covered by a label: Qt can make a floating panel's window anew when its first OpenGL widget appears.
@@ -321,7 +321,7 @@ Library selection is **not** document state and is **not** undoable.
 - Least sizes: 50 for the picture's height, 100 x 100 for the panel. 50 is at most half of 100, or the text can lie on the picture.
 - `mRes` can be empty or name a file that can't be loaded, so look at what the `Get...` functions of `WED_ResourceMgr` return. `GetAGP` and `GetRoad` also return true for a
   file with only a valid header, so check `tiles` and `vroad_types` for being empty. The top rows "Library" and "Local" have the type `res_None` but a name; they say that there is no preview, as
-  a folder without pictures does.
+  a folder without pictures does. Any other name with `res_None` is an item that a change of the library took away, and the text says so.
 - The text is put together when the item or the view changes, so a switch between feet and metres shows only after the next selection or drag.
 - Clicking a `.pol` calls `WED_ResourceMgr::SetPolUV`, which sets the sub-texture UV box the polygon tool will use. That is shared resource-manager state, not undoable.
 

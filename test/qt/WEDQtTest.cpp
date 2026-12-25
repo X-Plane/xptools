@@ -2616,6 +2616,72 @@ private Q_SLOTS:
 		QCOMPARE(size("h"), h + 2);
 	}
 
+	void previewZoomsAsMap()								// see wheelTurnedFast in test_xwin.cpp
+	{
+		Doc doc = NewDoc();
+		Library lib(doc);
+		lib.packs->setCurrentText("All Libraries");
+		lib.list->expandAll();
+		lib.Pick("three.fac");
+		Preview preview(doc);
+		QTest::qWait(100);
+		auto zoomed = [&](int angle, int pixels)			// from the smallest picture
+		{
+			for (auto [a, p] : { pair(-120 * 30, 0), pair(angle, pixels) })
+				QTest::wheelEvent(preview.view->window()->windowHandle(), preview.view->mapTo(preview.view->window(), preview.view->rect().center()), QPoint(0, a), QPoint(0, p));
+			return preview.view->grabFramebuffer();
+		};
+		const QImage one = zoomed(120, 0), five = zoomed(120 * 5, 0);
+		QVERIFY(one != five);
+		QVERIFY(zoomed(120, 1) == one);
+#if APL
+		QVERIFY(zoomed(120, 100) == five);
+#else
+		QVERIFY(zoomed(120, 100) == one);
+#endif
+	}
+
+	void previewFollowsLibrary()							// while its item stays selected
+	{
+		ExtraLibrary extra({ { "library.txt", "A\n800\nLIBRARY\n\nEXPORT test/c/a.obj a.obj\nEXPORT test/c/f.fac f.fac\nEXPORT test/c/f.fac g.fac\n" } });
+		auto change = [&](const char * exports)
+		{
+			QFile file(extra.dir.filePath("library.txt"));
+			QVERIFY(file.open(QIODevice::WriteOnly) && file.write(QByteArray("A\n800\nLIBRARY\n\n") + exports) > 0);
+			file.close();
+			gPackageMgr->Rescan(true);
+		};
+		Doc doc = NewDoc();
+		Library lib(doc);
+		lib.packs->setCurrentText("All Libraries");
+		lib.list->expandAll();
+		Preview preview(doc);
+		WED_MapPane * pane = doc.w->GetMapPane();
+		lib.Pick("f.fac");
+		Library::Click(preview.variant, preview.variant->rect().center());
+		QCOMPARE(preview.variant->text(), QString("2/2"));
+		const int marquee = pane->CountTools() - 1;
+		pane->SetCurrentTool(marquee);
+		change("EXPORT test/c/f.fac f.fac\nEXPORT test/c/f.fac g.fac\nEXPORT test/c/f.fac h.fac\n");
+		QCOMPARE(preview.variant->text(), QString("2/3"));
+		Library::Click(preview.variant, preview.variant->rect().center());
+		QCOMPARE(preview.variant->text(), QString("3/3"));
+		change("EXPORT test/c/f.fac f.fac\nEXPORT test/c/f.fac g.fac\n");
+		QCOMPARE(preview.variant->text(), QString("1/2"));
+		change("EXPORT test/c/a.obj a.obj\n");
+		QVERIFY(!preview.variant->isVisible());
+		QCOMPARE(preview.info->text(), QString("This item is no longer in the library"));
+		QCOMPARE(preview.Shows(), string("test/c/f.fac"));
+		change("EXPORT test/c/a.obj a.obj\nEXPORT test/c/f.fac f.fac\nEXPORT test/c/f.fac g.fac\n");
+		QCOMPARE(preview.variant->text(), QString("1/2"));
+		QCOMPARE(pane->GetCurrentTool(), marquee);			// the map hears nothing of it
+
+		lib.Pick("c");
+		change("EXPORT test/c/b.obj b.obj\n");
+		Library::Click(preview.view, preview.view->rect().center());
+		QCOMPARE(preview.Shows(), string("test/c/b.obj"));
+	}
+
 	void previewClickOnTile_data()							// five columns of four rows, and the last three places are empty
 	{
 		QTest::addColumn<double>("x");						// 0 to 1, from the left and the bottom
@@ -2931,7 +2997,7 @@ private Q_SLOTS:
 		QTest::addColumn<QString>("why");
 		for (const char * w : { "scan", "other library" }) QTest::newRow(w) << w;
 	}
-	void libraryKeepsItsStateOverRebuild()				// and tells neither the map nor the preview
+	void libraryKeepsItsStateOverRebuild()				// and the map and the preview keep theirs
 	{
 		QFETCH(QString, why);
 		Doc doc = NewDoc();

@@ -136,8 +136,12 @@ WED_DocumentWindow::WED_DocumentWindow(
 	 * LIBRARY-SIDE
 	****************************************************************************************************************************************************************/
 
+	double	lb[4];
+	mDocument->GetBounds(lb);
+	mMapPane = new WED_MapPane(this, lb, inDocument,inDocument->GetArchive());
+
 	XWin::SetMinContentSize(MIN_CONTENT);
-	mLibraryPanel = new WED_LibraryPanel(this, this, inDocument->GetLibrary(), mDocument->GetResourceMgr(), WED_GetTexMgr(mDocument));
+	mLibraryPanel = new WED_LibraryPanel(this, this, inDocument->GetLibrary(), mDocument->GetResourceMgr(), WED_GetTexMgr(mDocument), mMapPane);
 
 	/****************************************************************************************************************************************************************
 	 * DA MAP
@@ -147,11 +151,6 @@ WED_DocumentWindow::WED_DocumentWindow(
 	mMainSplitter2->Show();
 	mMainSplitter2->SetSticky(1,1,1,1);
 
-
-	double	lb[4];
-	mDocument->GetBounds(lb);
-	mMapPane = new WED_MapPane(this, lb, inDocument,inDocument->GetArchive());
-	mLibraryPanel->SetMap(mMapPane);
 	mMapPane->SetParent(mMainSplitter2);
 	mMapPane->Show();
 	mMapPane->SetSticky(1,1,1,1);
