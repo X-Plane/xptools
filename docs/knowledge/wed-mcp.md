@@ -244,9 +244,11 @@ lookup, e.g. `unknown_property` lists `valid` keys and `invalid_enum_value` list
   - Coordinates set by a mouse step may differ by 1.5 pixels; everything else must match exactly, including dialogs
     and the `doc/*` prefs. Window and layout prefs are only printed.
   - It also fails if either run had a problem, or if degrees per pixel differ by more than a factor 1.3, since that
-    would loosen the tolerance. So keep the window near the fixture's 1400x900.
+    would loosen the tolerance. So keep the window near the fixture's 1750x900. At that width the height limits the zoom, with the
+    library panel open or closed. On a screen with less than about 1560 points in width, close the panel first.
   - `compare_parity.py --self-test DIR` checks the comparison itself.
   - Text results of the last builds without Qt are in `test/mcp/baseline/<platform>`; Linux is for information only.
+    They were recorded with a window 1400 wide. They still fit: the map then shows 1.05 times as many degrees per pixel.
   - A new map tool has to be added to `TOOLS` in `test_parity.py`; it reports tools it doesn't cover.
 
 ## Connecting from Claude Code

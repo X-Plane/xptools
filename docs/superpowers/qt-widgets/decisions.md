@@ -305,3 +305,11 @@ One entry per open choice, in this form:
   inside the press on the Mac. In each of these an event loop would run inside the server's call.
 - **Consequence:** splitters, scroll bars and floating panels can't be dragged, and `key` still goes to WED's own panes only.
 - **Reverse:** `ClickPanel` in `XWinPanels.qt.cpp`, and the part for `space` in `mouse` in `WED_MCPToolsMap.cpp`.
+
+## 29. The window of the parity test is 1750 wide for everybody (2026-12-25, Task 6)
+
+- **Question:** with the library panel open, the map of the 1400 wide window is so narrow that the zoom differs too much from builds without it. How does the test get a wider one?
+- **Options:** an option of `test_parity.py`, with the old size as default; the stored size in `test/mcp/parity_package`.
+- **Choice:** the stored size, and with it `main_split2`, so that the property panes stay 350 wide.
+- **Reason:** the committed baselines stay usable: a new run has 0 differences to those of Linux and Windows, with the panel open and closed. To the Mac's it has the 4 that the Linux baseline has too.
+- **Reverse:** `window/width` and `window/main_split2` in `parity_package/earth.wed.xml`.

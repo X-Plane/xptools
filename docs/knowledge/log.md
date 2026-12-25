@@ -108,3 +108,4 @@
 2026-12-25 | update | Keys that a Qt panel doesn't use no longer go to the map → wed-ui-panes.md
 2026-12-25 | update | Where the layout of the dock panels is stored, and its version → wed-ui-panes.md
 2026-12-25 | update | MCP: screenshots of the whole window and clicks on Qt panels (`full`), what they can't do, what a pixel is → wed-mcp.md
+2026-12-25 | update | test_parity.py uses a window 1750 wide, so that the library panel doesn't change the zoom → wed-mcp.md

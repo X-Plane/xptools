@@ -242,9 +242,9 @@
     <pref name="map_preview_window/visible" value="0"/>
     <pref name="window/height" value="900"/>
     <pref name="window/main_split" value="230"/>
-    <pref name="window/main_split2" value="1050"/>
+    <pref name="window/main_split2" value="1400"/>
     <pref name="window/prev_split" value="300"/>
     <pref name="window/prop_split" value="450"/>
-    <pref name="window/width" value="1400"/>
+    <pref name="window/width" value="1750"/>
   </prefs>
 </doc>

@@ -383,7 +383,8 @@ def self_test(folder):
         ("dsf.txt, other DIVISIONS", replace("dsf.txt", "DIVISIONS 32", "DIVISIONS 16"), 1, "DIVISIONS 16"),
     ]
     alert = {"kind": "alert", "text": "self-test", "answer": "ok", "preset": False}
-    lat = "%.8f" % r.states[-1][mouse_node]["props"]["point.latitude"]
+    lat = r.states[-1][mouse_node]["props"]["point.latitude"]
+    lat = next(t for t in re.findall(r"\d+\.\d+", read(folder, "apt.dat")) if abs(float(t) - lat) < 1e-6)     # may be rounded the other way
     cases += [
         ("apt.dat, other spaces in an untouched line", replace("apt.dat", r"(?m)^100 (\S+) 2 0", "100  \\1\t2 0"), 1, "apt.dat"),
         ("apt.dat, other spaces next to a mouse-set latitude", replace("apt.dat", " " + re.escape(lat), "   " + lat), 0, ""),
