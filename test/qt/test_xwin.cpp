@@ -203,6 +203,9 @@ public:
 		QHBoxLayout * row = new QHBoxLayout(page);
 		row->addWidget(label = new QLabel("a"));
 		row->addStretch();
+		QWidget * box = new QWidget;						// and one of these is another layout down, in a box as wide as its text
+		row->addWidget(box);
+		(new QHBoxLayout(box))->addWidget(deep_label = new QLabel("a"));
 		SetWidget(widget);
 	}
 
@@ -213,6 +216,7 @@ public:
 	QLineEdit *				field;
 	QPushButton *			button;
 	QLabel *				label;
+	QLabel *				deep_label;
 
 	bool	Closed(void) override					{ log << "closed"; return close_result; }
 	void	Resized(int w, int h) override			{ log << QString("resized %1 %2").arg(w).arg(h); }
@@ -388,16 +392,17 @@ private Q_SLOTS:
 				if (e->type() == QEvent::Paint) { ++count; width = static_cast<QWidget *>(o)->width(); }
 				return false;
 			}
-		} painted;
-		w.label->installEventFilter(&painted);
-		for (const char * text : { "Loading the library", "Loading the library, and this takes longer" })		// the first before any event loop
+		};
+		for (QLabel * label : { w.label, w.deep_label })
+		for (const char * text : { "Loading", "Loading the library" })		// the first of all before any event loop
 		{
-			painted.count = 0;
-			w.label->setText(text);
+			Painted painted;
+			label->installEventFilter(&painted);
+			label->setText(text);
 			XWinQtBusy busy;					// else UpdateNow itself handles events after drawing
 			w.UpdateNow();
 			QVERIFY(painted.count > 0);
-			QVERIFY2(painted.width >= w.label->sizeHint().width(), qPrintable(QString("%1 of %2").arg(painted.width).arg(w.label->sizeHint().width())));
+			QVERIFY2(painted.width >= label->sizeHint().width(), qPrintable(QString("%1 of %2").arg(painted.width).arg(label->sizeHint().width())));
 		}
 	}
 

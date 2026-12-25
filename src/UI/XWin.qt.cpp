@@ -12,6 +12,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QHelpEvent>
+#include <QLayout>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMimeData>
@@ -1078,8 +1079,15 @@ void	XWin::UpdateNow(void)
 	}
 	im->Begin();
 	if (!im->owner) return;
-	if (im->has_widget)
-		QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);		// places a text that was just set
+	// Places a text that was just set. Each layout asks the one around it for more room only when it is done itself, so go on until none is
+	// out of date. Limited, as a widget could ask for another size each time.
+	bool more = im->has_widget;
+	for (int pass = 0; more && pass < 20; ++pass)
+	{
+		more = false;
+		for (QLayout * layout : im->content->findChildren<QLayout *>())
+			more |= layout->activate();
+	}
 	if (!im->owner) return;
 	// Draws nothing if the window isn't on the screen at the moment; the frame then comes later. Waiting for it
 	// could stop the program for up to a second in every call.

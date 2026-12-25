@@ -2589,7 +2589,7 @@ private Q_SLOTS:
 			t->GetNthProperty(t->FindProperty(title.toLatin1()), v);
 			return v.double_val * (gIsFeet ? 0.3048 : 1.0);
 		};
-		double want[3];
+		double want[3], before = 0;
 		for (int n = 0; n < 3; ++n)
 		{
 			Front(docs[n]);
@@ -2616,7 +2616,7 @@ private Q_SLOTS:
 				{ return c.content_type == gui_Cell_Double && fabs(c.double_val * (gIsFeet ? 0.3048 : 1.0) - want[n]) < 0.01; });
 			QVERIFY(!cell.isNull());
 			Click(docs[n], cell);
-			if (n == 0) { docs[n].Type("30"); want[n] = to_feet ? 30 : 30 * 0.3048; }
+			if (n == 0) { docs[n].Type("30"); before = want[n]; want[n] = to_feet ? 30 : 30 * 0.3048; }
 		}
 		gApplication->HandleCommand(gui_Prefs);
 		QVERIFY(ShownDialog());
@@ -2629,6 +2629,10 @@ private Q_SLOTS:
 			docs[n].Key(Qt::Key_Return);
 			QVERIFY2(fabs(length(docs[n]) - want[n]) < 0.06, qPrintable(QString("document %1: %2 m, not %3").arg(n).arg(length(docs[n])).arg(want[n])));
 		}
+		docs[0].Key(Qt::Key_Z, Qt::ControlModifier);		// one step, and only in this document
+		want[0] = before;
+		for (int n = 0; n < 3; ++n)
+			QVERIFY2(fabs(length(docs[n]) - want[n]) < 0.06, qPrintable(QString("document %1 after undo: %2 m, not %3").arg(n).arg(length(docs[n])).arg(want[n])));
 	}
 
 	void copyPasteInModalDialog()

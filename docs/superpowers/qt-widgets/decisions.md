@@ -459,15 +459,16 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Reason:** the field for the tile URL grows with it, so a long address can be read.
 - **Reverse:** `setSizeConstraint(QLayout::SetFixedSize)` on the layout in `WED_SettingsDialog.qt.cpp`, as in About.
 
-## 45. `UpdateNow` lets Qt do all layouts that are due (2026-12-25, part 5, Task 3)
+## 45. `UpdateNow` brings all layouts of its window up to date (2026-12-25, part 5, Task 3; corrected in Task 4)
 
-- **Question:** in a window made of Qt widgets (`XWin::SetWidget`), a text that was just set must be drawn whole by `UpdateNow`. The plan calls `activate()` on the layout of the widget for
+- **Question:** in a window made of Qt widgets (`XWin::SetWidget`), a text that was just set must be drawn whole by `UpdateNow`. The plan calls `activate()` once on the layout of the widget for
   that. But if the label is further down, on a page of a `QStackedWidget` say, only the innermost layout knows that it is out of date, and the outer one does nothing: the text was cut
   off (116 of 251 pixels).
-- **Options:** go through all layouts in the window; deliver Qt's own `LayoutRequest` events, which are waiting then.
-- **Choice:** the second one.
-- **Reason:** one line, and Qt keeps the order from the inside to the outside.
-- **Reverse:** the line with `LayoutRequest` in `XWin::UpdateNow`.
+- **Options:** deliver Qt's own `LayoutRequest` events, once or several times; call `activate()` for all layouts in the window until none has anything to do.
+- **Choice:** the second one. Task 3 delivered the events once, for the reason that Qt keeps the order from the inside to the outside. It does, but a layout tells the one around it only when
+  it is done itself, and that new event waits for the next call. A label in a box in the middle of a page was still cut off (8 of 50 pixels).
+- **Reason:** `activate()` tells whether there was something to do, so it's known when all is done. And the events were those of all windows.
+- **Reverse:** the loop with `activate` in `XWin::UpdateNow`.
 
 ## 46. `Resize` of such a window reports what the widget really got (2026-12-25, part 5, Task 3)
 
