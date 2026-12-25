@@ -841,7 +841,7 @@ string	WED_LibraryPreview::GetInfo(void) const
 			else
 				snprintf(buf1, sizeof(buf1), "%s", agp->description.c_str());
 
-			n += sprintf(buf2 + n, "max h=%.1f%s", length_with_units(agp->tiles[tile_idx].xyz_max[1]));
+			n += snprintf(buf2 + n, sizeof(buf2) - n, "max h=%.1f%s", length_with_units(agp->tiles[tile_idx].xyz_max[1]));
 			if(agp->has_scp)
 			{
 				double min_scp(999), max_scp(0), step_scp(0);
@@ -854,9 +854,10 @@ string	WED_LibraryPreview::GetInfo(void) const
 								if(a.scp_max > max_scp) max_scp = a.scp_max;
 								step_scp = a.scp_step;        // only meaningfull if either only one scraper or all have same step size
 							}
-				n += sprintf(buf2 + n, ", set_AGL %.1f - %.1f%s", min_scp / (gIsFeet ? 0.3048 : 1.0), length_with_units(max_scp));
-				n += sprintf(buf2 + n, " in %d x %.1f%s steps", step_scp > 0.1 ? intround((max_scp - min_scp)/step_scp) : 0, length_with_units(step_scp));
-				n += sprintf(buf2 + n, " @ %.1f%s", length_with_units(mHgt));
+				n = min(n, (int) sizeof(buf2) - 1);
+				snprintf(buf2 + n, sizeof(buf2) - n, ", set_AGL %.1f - %.1f%s in %d x %.1f%s steps @ %.1f%s",
+					min_scp / (gIsFeet ? 0.3048 : 1.0), length_with_units(max_scp),
+					step_scp > 0.1 ? intround((max_scp - min_scp)/step_scp) : 0, length_with_units(step_scp), length_with_units(mHgt));
 			}
 		}
 		else if (str)

@@ -75,6 +75,7 @@ private:
 WED_LibraryPreviewWidget::WED_LibraryPreviewWidget(WED_ResourceMgr * res_mgr, ITexMgr * tex_mgr) :
 	mPreview(new WED_LibraryPreview(res_mgr, tex_mgr)), mCanvas(new Canvas(this)), mVariant(new QPushButton), mHint(new QLabel), mInfo(new QLabel)
 {
+	mCanvas->setMinimumHeight(60);					// in a small panel the text is cut off instead
 	mVariant->setToolTip("Show the next variant");
 	mHint->setObjectName("hint");
 	mHint->setText("Select an item in the library");
@@ -90,6 +91,7 @@ WED_LibraryPreviewWidget::WED_LibraryPreviewWidget(WED_ResourceMgr * res_mgr, IT
 	mInfo->setObjectName("info");
 	mInfo->setTextFormat(Qt::PlainText);			// descriptions come from files
 	mInfo->setWordWrap(true);
+	mInfo->setAlignment(Qt::AlignLeft | Qt::AlignTop);		// if it is cut off, then at the end
 	mInfo->setMargin(4);
 	QVBoxLayout * column = new QVBoxLayout(this);
 	column->setContentsMargins(0, 0, 0, 0);

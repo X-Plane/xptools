@@ -2550,6 +2550,62 @@ private Q_SLOTS:
 		if (item == "test") QCOMPARE(preview.info->text(), QString("No previews for this folder available"));
 	}
 
+	void previewLongTextIsCut()								// WED puts it together in buffers of 120 bytes
+	{
+		// So long that a write after the end of it is outside of the stack and crashes. A shorter one only damages other variables.
+		const QByteArray road = QByteArray("A\n800\nROADS\n\nROAD_TYPE 7 10 20 0 1 1 1\n#VROAD ") + QByteArray(1000000, 'x') + "\nROAD_DRAPED 0 1 0 0\nROAD_DRAPE_CHOICE 0 7\n";
+		const QByteArray big(38, '9');
+		const QByteArray agp = "A\n1000\nAG_POINT\n\nTEXTURE_SCALE 10 10\nTEXTURE_WIDTH 10\nOBJECT one.obj\nTILE 0 0 10 10\nOBJ_SCRAPER 5 5 0 0 1 " + big + " " + big + "\n";
+		ExtraLibrary extra({
+			{ "library.txt",	"A\n800\nLIBRARY\n\nEXPORT test/c/long.net long.net\nEXPORT test/c/long.agp long.agp\n" },
+			{ "one.obj",		"A\n800\nOBJ\n\nPOINT_COUNTS 3 0 0 3\nVT 0 0 0 0 0 1 0 0\nVT 9 0 0 0 0 1 1 0\nVT 0 9 0 0 0 1 0 1\nIDX 0\nIDX 1\nIDX 2\nTRIS 0 3\n" },
+			{ "long.net",		road.constData() },
+			{ "long.agp",		agp.constData() } });
+		Doc doc = NewDoc();
+		Library lib(doc);
+		lib.packs->setCurrentText("All Libraries");
+		lib.list->expandAll();
+		Preview preview(doc);
+		lib.Pick("long.net");
+		QCOMPARE(preview.info->text(), "Road #7 '" + QString(110, 'x') + "\nTotal 1 vroad, 1 road types");
+		lib.Pick("long.agp");
+		QVERIFY2(preview.info->text().startsWith("max h=9") && preview.info->text().contains(", set_AGL 1"), qPrintable(preview.info->text()));
+		QCOMPARE(preview.info->text().size(), 119);
+	}
+
+	void previewDrag()										// left turns the object, right changes its size: up is higher, right is wider
+	{
+		Doc doc = NewDoc();
+		Library lib(doc);
+		lib.packs->setCurrentText("All Libraries");
+		lib.list->expandAll();
+		lib.Pick("three.fac");
+		Preview preview(doc);
+		QTest::qWait(100);
+		auto size = [&](const char * what)
+		{
+			const QRegularExpressionMatch m = QRegularExpression(QString("@ %1=(\\d+)").arg(what)).match(preview.info->text());
+			return m.hasMatch() ? m.captured(1).toInt() : -1;
+		};
+		const int w = size("w"), h = size("h");
+		QVERIFY2(w > 10 && h > 5, qPrintable(preview.info->text()));
+		const QPoint at = preview.view->rect().center();
+		const QImage before = preview.view->grabFramebuffer();
+		preview.Drag(Qt::LeftButton, at, at + QPoint(40, -40));
+		QCOMPARE(size("w"), w);
+		QCOMPARE(size("h"), h);
+		QVERIFY(preview.view->grabFramebuffer() != before);
+		preview.Drag(Qt::RightButton, at, at + QPoint(0, -40));
+		QCOMPARE(size("w"), w);
+		QCOMPARE(size("h"), h + 4);
+		preview.Drag(Qt::RightButton, at, at + QPoint(40, 0));
+		QCOMPARE(size("w"), w + 8);
+		QCOMPARE(size("h"), h + 4);
+		preview.Drag(Qt::RightButton, at, at + QPoint(-20, 20));
+		QCOMPARE(size("w"), w + 4);
+		QCOMPARE(size("h"), h + 2);
+	}
+
 	void previewClickOnTile_data()							// five columns of four rows, and the last three places are empty
 	{
 		QTest::addColumn<double>("x");						// 0 to 1, from the left and the bottom
@@ -2673,6 +2729,26 @@ private Q_SLOTS:
 			QVERIFY(b[2] >= 80);
 		}
 		QVERIFY(abs(preview.dock->height() - 300) <= 10);
+	}
+
+	void previewSmallPanel()								// the text leaves room for the picture
+	{
+		Doc doc = NewDoc();
+		Library lib(doc);
+		lib.packs->setCurrentText("All Libraries");
+		lib.list->expandAll();
+		lib.Pick("three.fac");
+		Preview preview(doc);
+		QWidget * all = preview.dock->widget();
+		preview.dock->setFloating(true);
+		for (QSize size : { QSize(100, 100), QSize(140, 100), QSize(200, 100), QSize(100, 200) })
+		{
+			preview.dock->resize(size + preview.dock->size() - all->size());
+			QTest::qWait(300);
+			QCOMPARE(all->size(), size);
+			QVERIFY2(preview.view->height() >= 60, qPrintable(QString::number(preview.view->height())));
+			QVERIFY(preview.info->isVisible() && preview.info->height() >= preview.info->fontMetrics().height());
+		}
 	}
 
 	void previewTextIsBelowPicture()
