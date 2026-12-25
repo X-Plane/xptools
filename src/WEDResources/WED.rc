@@ -26,8 +26,6 @@ exclaim.png			GUI_RES		exclaim.png
 tilt_tool.png			GUI_RES		tilt_tool.png
 
 /* Start window */
-startup_bar.png			GUI_RES		startup_bar.png
-startup_btns.png		GUI_RES		startup_btns.png
 startup_bkgnd.png		GUI_RES		startup_bkgnd.png
 
 /* control handle artwork */

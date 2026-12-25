@@ -28,7 +28,6 @@
 
 enum GUI_ButtonType {
 
-	btn_Web,		// Hilites when mouse-over...you need to dehilite when in the parent window -- radio-friends dehilite each other.  On click, resets val to 0
 	btn_Push,		// Push: hilites while mouse down and in, resets val to 0 on a click.
 	btn_RadioChk	// Sets itself to 1 and its radio friends to 0, or back to 0 if it was 1: so none of them may be on.
 };
@@ -45,15 +44,7 @@ public:
 								int					on_hilite[4]);
 	virtual				~GUI_Button();
 
-			void		SetTiles(											// You can change the tiles on the fly, effectively changing the look or behavior
-								int					off_regular[4],			// of the button.
-								int					off_hilite[4],
-								int					on_regular[4],
-								int					on_hilite[4]);
-
-			void		AddRadioFriend(GUI_Button * who);					// Each button knows its peers in the radio-button or web-button group.
-
-			void		SetHilite(int hilite);								// Manually set hilite state - needed for parent to turn off web-button hilite
+			void		AddRadioFriend(GUI_Button * who);					// Each button knows its peers in the radio-button group.
 
 	virtual	void		SetValue(float inValue);
 

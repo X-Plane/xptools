@@ -607,8 +607,6 @@ set(WED_RESOURCE_FILES
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tilt_tool.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tce_tools.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/exclaim.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/startup_bar.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/startup_btns.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/startup_bkgnd.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/handles/handle_vertexsharp.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/handles/handle_cross.png

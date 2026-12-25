@@ -58,21 +58,6 @@ GUI_Button::~GUI_Button()
 {
 }
 
-void	GUI_Button::SetTiles(
-		int					off_regular[4],
-		int					off_hilite[4],
-		int					on_regular[4],
-		int					on_hilite[4])
-{
-	for (int n = 0; n < 4; ++n)
-	{
-		mCellOffReg[n] = off_regular[n];
-		mCellOffHilite[n] = off_hilite[n];
-		mCellOnReg[n] = on_regular[n];
-		mCellOnHilite[n] = on_hilite[n];
-	}
-}
-
 void		GUI_Button::AddRadioFriend(GUI_Button * who)
 {
 	mRadios.push_back(who);
@@ -86,13 +71,6 @@ void		GUI_Button::SetValue(float inValue)
 
 int		GUI_Button::MouseMove(int x, int y)
 {
-	if (mBehavior == btn_Web)
-	{
-		mHilite = 1;
-		for(int n = 0; n <mRadios.size(); ++n)
-			mRadios[n]->SetHilite(0);
-		Refresh();
-	}
 	return 1;
 }
 
@@ -124,7 +102,6 @@ void		GUI_Button::MouseUp  (int x, int y, int button)
 	{
 		switch(mBehavior) {
 		case btn_Push:
-		case btn_Web:
 			SetValue(0.0);
 			break;
 		case btn_RadioChk:
@@ -153,7 +130,6 @@ void		GUI_Button::Draw(GUI_GraphState * state)
 					(mHilite ? mCellOffHilite : mCellOffReg );
 	switch(mBehavior) {
 	case btn_Push:
-	case btn_Web:
 		{
 			GUI_DrawHorizontalStretch(state,mResource.c_str(),bounds,tile_p);
 
@@ -177,14 +153,5 @@ void		GUI_Button::Draw(GUI_GraphState * state)
 				GUI_FontDraw(state, font_UI_Basic, c, bounds[0] + w + 3 , bounds[1] + h, desc.c_str());
 		}
 		break;
-	}
-}
-
-void		GUI_Button::SetHilite(int hilite)
-{
-	if (mHilite != hilite)
-	{
-		mHilite = hilite;
-		Refresh();
 	}
 }
