@@ -450,3 +450,11 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Choice:** nothing, so a map takes the new address when "Custom" is chosen again, as before.
 - **Reason:** each setting should take effect as it did, and the first option has no effect.
 - **Reverse:** in `WED_SettingsDialog.qt.cpp`, connect `QDialog::finished` to something that calls `SetMode` for the maps in custom mode.
+
+## 44. Preferences can be made larger (2026-12-25, part 5, Task 2)
+
+- **Question:** About has a fixed size. Preferences too, as the old window had?
+- **Options:** fixed; Qt's default, which can be resized.
+- **Choice:** Qt's default.
+- **Reason:** the field for the tile URL grows with it, so a long address can be read.
+- **Reverse:** `setSizeConstraint(QLayout::SetFixedSize)` on the layout in `WED_SettingsDialog.qt.cpp`, as in About.
