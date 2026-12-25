@@ -477,6 +477,13 @@ void WED_GatewayExportDialog::Submit()
 {
 	if(mPhase == expt_dialog_upload_to_gateway)
 	{
+		string refusal = WED_UploadRefusal(gApplication->args);
+		if(!refusal.empty())
+		{
+			DoUserAlert(refusal.c_str());
+			return;
+		}
+
 		DebugAssert(mApt);
 		WED_Airport * apt = mApt;
 		mApt->StartOperation("Update metadata");
@@ -699,7 +706,14 @@ void WED_GatewayExportDialog::Submit()
 			return;
 		#endif
 
-		mCurl = new curl_http_get_file(WED_get_GW_api_url() + "scenery", nullptr, &reqstr, &mResponse);
+		string error;
+		mCurl = WED_SendToGateway(reqstr, &mResponse, error);
+		if(!mCurl)
+		{
+			gExportTarget = old_target;
+			DoUserAlert(error.c_str());
+			return;
+		}
 		this->Reset("", "", "", false);
 		this->AddLabel("Uploading airport to Gateway.");
 		this->AddLabel("This could take up to one minute.");
@@ -863,9 +877,48 @@ bool EnforceRecursive_MetaDataGuiLabel(WED_Thing * thing)
 
 const string WED_get_GW_api_url()
 {
-	string url(gApplication->args.get_value("--gateway_api_url"));
+	return WED_GatewayUrlFor(gApplication->args);
+}
+
+string WED_GatewayUrlFor(const CmdLine& args)
+{
+	if(!args.has_option("--gateway_api_url"))
+		return WED_URL_GATEWAY "apiv1/";
+	string url = args.get_value("--gateway_api_url");
 	if(url.empty())
-		url = WED_URL_GATEWAY "apiv1/";
+		return "http://127.0.0.1:1/";		// such as from an unset variable: nobody listens there
+	if(url.back() != '/')
+		url += '/';							// else "scenery" would become a part of the host's name
 	return url;
+}
+
+static bool is_this_computer(const string& url)
+{
+	for(const char * start : { "http://127.0.0.1", "https://127.0.0.1", "http://localhost", "https://localhost" })
+		if(url.compare(0, strlen(start), start) == 0)
+		{
+			size_t p = strlen(start);
+			if(p < url.size() && url[p] == ':')
+				p = url.find_first_not_of("0123456789", p + 1);
+			return p >= url.size() || url[p] == '/';
+		}
+	return false;
+}
+
+string WED_UploadRefusal(const CmdLine& args)
+{
+	const string url = WED_GatewayUrlFor(args);
+	for(const char * option : { "--mcp", "--mcp_port", "--prefs", "--xsystem" })
+		if(args.has_option(option) && !is_this_computer(url))
+			return "This WED was started for a test (--mcp, --prefs or --xsystem). It uploads only to this computer, not to " + url + ".";
+	return string();
+}
+
+curl_http_get_file * WED_SendToGateway(const string& request, vector<char> * answer, string& error)
+{
+	error = WED_UploadRefusal(gApplication->args);
+	if(!error.empty())
+		return nullptr;
+	return new curl_http_get_file(WED_get_GW_api_url() + "scenery", nullptr, &request, answer);
 }
 #endif /* HAS_GATEWAY */

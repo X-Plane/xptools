@@ -217,7 +217,9 @@ int main(int argc, char * argv[])
 	// For automated runs: keep the user's prefs and X-Plane folder out of it.
 	//   --prefs=<file>    read and write this prefs file instead of the user's
 	//   --xsystem=<path>  use this X-Plane folder for this run only - it's never saved
+	//   --cache=<folder>  keep downloads here instead of in the user's cache. Everything else in this folder is deleted!
 	//   --mcp, --mcp_port=<n>   start the MCP server (see WED_MCPServer.h)
+	// With any of them but --cache WED uploads only to this computer (WED_UploadRefusal).
 	string prefs_override = app.args.get_value("--prefs");
 	string xsys_override = app.args.get_value("--xsystem");
 	if (!prefs_override.empty())
@@ -244,7 +246,7 @@ int main(int argc, char * argv[])
 	pMgr.SetRecentName(GUI_GetPrefString("packages","Recent",""));
 
 	start->ShowMessage("Initializing WED File Cache");
-	gFileCache.init();
+	gFileCache.init(app.args.get_value("--cache"));
 
 	start->ShowMessage("Loading ENUM system...");
 	WED_AssertInit();

@@ -80,12 +80,14 @@ bool WED_file_cache_response::operator!=(const WED_file_cache_response& rhs) con
 }
 //---------------------------------------------------------------------------//
 
-void WED_FileCache::init(void)
+void WED_FileCache::init(const string& folder)
 {
 #if DEV
 	StElapsedTime	etime("Cache init time");
 #endif
 	//Get the cache folder path
+	CACHE_folder = folder;
+	if(CACHE_folder.empty())
 	{
 		CACHE_folder = GetCacheFolder();
 		if(CACHE_folder.empty())

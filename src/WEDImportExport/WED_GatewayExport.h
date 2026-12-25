@@ -29,6 +29,8 @@ class	IResolver;
 class	WED_Document;
 class WED_Thing;
 class WED_Airport;
+class CmdLine;
+class curl_http_get_file;
 
 int		WED_CanExportToGateway(IResolver * resolver);
 void	WED_DoExportToGateway(WED_Document * resolver);
@@ -38,6 +40,12 @@ bool Enforce_MetaDataGuiLabel(WED_Airport * apt);
 bool EnforceRecursive_MetaDataGuiLabel(WED_Thing * thing);
 
 const string WED_get_GW_api_url();
+string	WED_GatewayUrlFor(const CmdLine& args);		// without --gateway_api_url the real one; with an empty one "http://127.0.0.1:1/", never the real one
+
+// A WED that was started for a test (--mcp, --mcp_port, --prefs or --xsystem) may upload only to this computer.
+string	WED_UploadRefusal(const CmdLine& args);		// why this WED may not upload; empty if it may
+// The only place that sends. Null and a text if WED_UploadRefusal says no.
+curl_http_get_file *	WED_SendToGateway(const string& request, vector<char> * answer, string& error);
 
 #endif
 

@@ -242,7 +242,7 @@ body, which verbose mode doesn't log. `UTL_http_encode_url` encodes only spaces.
   its timestamp is 0).
 - **Gateway URLs:** `WED_get_GW_api_url()` (in `WED_GatewayExport.cpp`) defaults to
   `https://gateway.x-plane.com/apiv1/`. The `--gateway_api_url` command-line argument overrides it for
-  testing against a staging server. The CSV and CIFP URLs are fixed macros in `WEDCore/WED_Url.h`.
+  testing against a staging server; if it is empty, the address is one where nobody listens. The CSV and CIFP URLs are fixed macros in `WEDCore/WED_Url.h`.
 - **Gateway import payload:** the scenery JSON has a base64 `masterZipBlob`, decoded with `decode()` from
   `src/Network/b64.c`. That file is C, called through `extern "C"` declared inline in `WED_GatewayImport.cpp`.
   The whole downloaded scenery file is read into a string on the main thread.

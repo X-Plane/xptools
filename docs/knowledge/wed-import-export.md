@@ -285,8 +285,9 @@ same file also holds `WED_ExportTerrObj` (terrain OBJ from DEM) and `DSF_export_
    resource), and zip it inside the master zip.
 6. Base64 the master zip into `masterZipBlob`.
 7. PUT `{scenery:{…}}` to `<api>/scenery` (`curl_http_get_file` with the body as its
-   put argument, not through `gFileCache`). The API URL can be overridden with
-   `--gateway_api_url`.
+   put argument, not through `gFileCache`), only ever through `WED_SendToGateway`. The API URL can be overridden with
+   `--gateway_api_url`. A WED that was started for a test sends only to this computer
+   ([wed-mcp.md](wed-mcp.md#isolation-flags-wed_appmaincpp)).
 8. On success, store the returned `sceneryId`.
 
 Other JSON fields: `additionalMetadata`, `aptName`, `artistComments`, `clientVersion`

@@ -30,7 +30,8 @@ def call(tool, **args):
     return data
 
 def launch(wed, *options, scratch=None):
-    """Start WED with MCP, on the port in URL, against a throwaway X-Plane folder and prefs file, or those of an earlier run.
+    """Start WED with MCP, on the port in URL, against a throwaway X-Plane folder, prefs file and cache, or those of an earlier run.
+    Nothing can be uploaded from it, and it finds the runway file without the network.
     Returns (process, scratch folder)."""
     port = urllib.parse.urlsplit(URL).port
     if port is None:
@@ -39,8 +40,17 @@ def launch(wed, *options, scratch=None):
     xp = os.path.join(scratch, "xp")
     os.makedirs(os.path.join(xp, "Custom Scenery"), exist_ok=True)
     os.makedirs(os.path.join(xp, "Resources", "default scenery"), exist_ok=True)
+    # The runway file for validating for the Gateway has a fixed address, so WED must find it in its cache. See FakeGateway.h.
+    cache = os.path.join(scratch, "cache")
+    os.makedirs(os.path.join(cache, "scenery_packs"), exist_ok=True)
+    runways = os.path.join(cache, "scenery_packs", "runway_coordinates.txt")
+    with open(runways, "w") as f:
+        f.write("2610 - effective 2026 October 01 - Runway Pavement End Coordinates\n")
+    with open(runways + ".cache_object_info", "w") as f:
+        json.dump({"domain": 1, "last_time_modified": int(time.time())}, f)
     wed = os.path.abspath(wed)          # Windows doesn't find a relative path with forward slashes
-    proc = subprocess.Popen([wed, "--mcp", "--mcp_port=%d" % port, "--prefs=" + os.path.join(scratch, "test.prefs"), "--xsystem=" + xp, *options],
+    proc = subprocess.Popen([wed, "--mcp", "--mcp_port=%d" % port, "--prefs=" + os.path.join(scratch, "test.prefs"), "--xsystem=" + xp, *options,
+                             "--cache=" + cache, "--gateway_api_url=http://127.0.0.1:1/"],     # last: WED takes the first, so options can replace them
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(60):
         try:

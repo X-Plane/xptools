@@ -1,6 +1,12 @@
 // Tests on Qt that need all of WED, as src/GUI can't be built without it. WEDTests has windows of its own; RunningWEDTests
 // runs inside WED itself, started by its own main. The program does the first, then starts itself with --wed for the second.
 
+// HAS_GATEWAY comes from XDefs.h, which moc doesn't read: with #if round a whole test, moc leaves it out and it never runs. Put it inside.
+#if HAS_GATEWAY
+#include "FakeGateway.h"
+#include <curl/curl.h>
+#include "curl_http.h"
+#endif
 #include "XQtApp.qt.h"
 #include <QRegularExpression>
 #include <QtTest>
@@ -45,6 +51,7 @@
 #include "GUI_Window.h"
 #include "PlatformUtils.h"
 #include "WED_Line_Selector.h"
+#include "WED_GatewayExport.h"
 #include "WED_MapToolNew.h"
 #include "WED_Sign_Editor.h"
 #include "WED_ToolInfoAdapter.h"
@@ -53,6 +60,7 @@
 #include "WED_MapPreviewWindow.h"
 #include "WED_TCE.h"
 #include "WED_ToolUtils.h"
+#include "WED_Url.h"
 #include <QAbstractEventDispatcher>
 #include <QMimeData>
 #include <QProcess>
@@ -824,7 +832,8 @@ private Q_SLOTS:
 		}
 		QProcess wed;
 		wed.setProcessEnvironment(env);
-		wed.start(QString::fromStdString(GetApplicationPath()), { "--crash", how, "--prefs=" + dir.filePath("wed.prefs"), "--xsystem=" + dir.filePath("xp") });
+		wed.start(QString::fromStdString(GetApplicationPath()), { "--crash", how, "--prefs=" + dir.filePath("wed.prefs"), "--xsystem=" + dir.filePath("xp"),
+			"--cache=" + dir.filePath("cache"), "--gateway_api_url=http://127.0.0.1:1/" });
 		QVERIFY2(wed.waitForFinished(30000), "WED hangs");
 		QByteArray said = wed.readAllStandardError();
 		QVERIFY2(wed.exitStatus() == QProcess::CrashExit, qPrintable(QString("exit code %1, %2").arg(wed.exitCode()).arg(QString::fromLocal8Bit(said.right(200)))));
@@ -874,6 +883,29 @@ private Q_SLOTS:
 		QCOMPARE(tip, string("a tip"));
 		QCOMPARE(vector<int>(b, b + 4), (vector<int>{ 10, 240, 110, 280 }));
 	}
+
+	void uploadOnlyToThisComputerInTests()
+	{
+#if HAS_GATEWAY
+		auto args = [](std::vector<const char *> a) { a.insert(a.begin(), "WED"); return CmdLine(int(a.size()), a.data()); };
+		const string real = WED_URL_GATEWAY "apiv1/";
+		QCOMPARE(WED_GatewayUrlFor(args({})), real);
+		for (const char * empty : { "--gateway_api_url", "--gateway_api_url=" })
+			QCOMPARE(WED_GatewayUrlFor(args({ empty })), string("http://127.0.0.1:1/"));
+		QCOMPARE(WED_GatewayUrlFor(args({ "--gateway_api_url=http://localhost" })), string("http://localhost/"));	// not http://localhostscenery
+		QVERIFY(WED_UploadRefusal(args({})).empty());					// a user's WED
+		QVERIFY(WED_UploadRefusal(args({ "--package=x" })).empty());
+		for (const char * test : { "--mcp", "--mcp_port=8088", "--prefs=p", "--xsystem=x" })
+		{
+			QVERIFY(WED_UploadRefusal(args({ test })).find(real) != string::npos);
+			for (const char * here : { "http://127.0.0.1:8000/", "http://localhost/", "https://127.0.0.1/apiv1/", "http://127.0.0.1:80", "" })
+				QVERIFY2(WED_UploadRefusal(args({ test, (string("--gateway_api_url=") + here).c_str() })).empty(), here);
+			for (const char * away : { "http://127.0.0.1.example.com/", "http://127.0.0.1@example.com/", "http://127.0.0.1:80@example.com/",
+					"http://localhost.example.com/", "http://example.com/127.0.0.1/", "ftp://127.0.0.1/", "http://127.0.0.1?@example.com/" })
+				QVERIFY2(!WED_UploadRefusal(args({ test, (string("--gateway_api_url=") + away).c_str() })).empty(), away);
+		}
+#endif
+	}
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -919,10 +951,28 @@ static int			sSavePrompts = 0;
 static vector<int>	sSaveAnswers;
 static QStringList	sAlerts;
 static QStringList	sQuestions;				// each with two buttons
-static vector<int>	sAnswers;				// to them, then "no"
+static vector<int>	sAnswers;				// to them, then sConfirmAnswer
+static int			sConfirmAnswer = 0;		// "no"
+static QStringList&	sConfirms = sQuestions;
+static vector<bool>	sConfirmInCommand;		// for each of them: whether a document had a command open
 static std::function<void()>	sWhileAsked;	// called for each of them
 static int			sFolderAsked = 0;			// file pickers
 static string		sFolderAnswer;				// "" = cancelled
+
+#if HAS_GATEWAY
+static FakeGateway *	sGateway = nullptr;		// null in tests without a running WED
+#endif
+
+static bool	IsCommandOpen(void)				// in any document
+{
+	for (int n = 0; n < WED_StartWindow::CountOpenDocuments(); ++n)
+	{
+		WED_Document * d; WED_DocumentWindow * w; string package;
+		WED_StartWindow::GetNthOpenDocument(n, d, w, package);
+		if (d->GetUndoMgr()->IsCommandOpen()) return true;
+	}
+	return false;
+}
 
 static const PlatformModalHooks kHooks = {
 	[](int, const char *, const char *, char * path, int size, const char *)
@@ -937,8 +987,9 @@ static const PlatformModalHooks kHooks = {
 	[](const char * msg, const char *, const char *, const char *) -> int
 	{
 		sQuestions << msg;
+		sConfirmInCommand.push_back(IsCommandOpen());
 		if (sWhileAsked) sWhileAsked();
-		if (sAnswers.empty()) return 0;
+		if (sAnswers.empty()) return sConfirmAnswer;
 		return std::exchange(sAnswers, vector<int>(sAnswers.begin() + 1, sAnswers.end())).front();
 	},
 	[](const char *, const char *) -> int
@@ -953,6 +1004,7 @@ static const PlatformModalHooks kHooks = {
 
 static bool			sQuitTested = false;	// a test has made WED quit
 static string		sPrefsFile;
+static QString		sScratch;
 static bool			sFinished = false;		// not so if something calls exit()
 static int			sFailed = 0;
 
@@ -1814,6 +1866,8 @@ private Q_SLOTS:
 		sAlerts.clear();
 		sQuestions.clear();
 		sAnswers.clear();
+		sConfirmAnswer = 0;
+		sConfirmInCommand.clear();
 		sWhileAsked = nullptr;
 		sFolderAsked = 0;
 		sFolderAnswer.clear();
@@ -1833,6 +1887,83 @@ private Q_SLOTS:
 		CloseAll();
 		GUI_SetPrefString("qt", "document_panels", "");
 		QTest::qWait(50);
+	}
+
+	void nothingLeavesThisComputer()
+	{
+#if HAS_GATEWAY
+		QCOMPARE(WED_get_GW_api_url(), sGateway->Url());
+		vector<char> answer;
+		curl_http_get_file get("https://gateway.invalid/none", &answer);		// never a real name: the guard may be broken
+		QTRY_VERIFY(get.is_done());
+		QVERIFY(!get.is_ok());
+		QCOMPARE(get.get_error(), int(CURLE_COULDNT_CONNECT));				// to the proxy. Without it: COULDNT_RESOLVE_HOST
+#endif
+	}
+
+	// These two have fixed addresses, so WED must find them in the cache
+	void metadataComesFromTheCache()
+	{
+#if HAS_GATEWAY
+		for (const char * url : { WED_URL_AIRPORT_METADATA_CSV, WED_URL_CIFP_RUNWAYS })
+		{
+			WED_file_cache_response res = gFileCache.request_file(WED_file_cache_request(cache_domain_metadata_csv, "scenery_packs", url));
+			QCOMPARE(int(res.out_status), int(cache_status_available));
+			QVERIFY(QString::fromStdString(res.out_path).startsWith(sScratch));
+		}
+#endif
+	}
+
+	void fakeGateway()
+	{
+#if HAS_GATEWAY
+		auto get = [](const char * path, string& answer) -> int			// 0 or an error
+		{
+			vector<char> data;
+			curl_http_get_file get(sGateway->Url() + path, &data);
+			if (!QTest::qWaitFor([&] { return get.is_done(); }, 20000)) return -1;
+			const int error = get.is_ok() ? 0 : get.get_error();
+			if (error) get.get_error_data(data);
+			answer.assign(data.begin(), data.end());
+			return error;
+		};
+		string answer;
+		QCOMPARE(get("file", answer), 0);
+		QCOMPARE(answer.size(), size_t(1000));
+		QCOMPARE(get("status/503", answer), 503);
+		QCOMPARE(answer, string("test"));
+		QCOMPARE(get("airport/NONE", answer), 404);
+		QCOMPARE(answer, string("No scenery found"));
+		QCOMPARE(get("airports", answer), 0);
+		Json::Value root;
+		QVERIFY(Json::Reader().parse(answer, root));
+		QCOMPARE(root["airports"].size(), Json::ArrayIndex(41000));
+		QCOMPARE(root["airports"][7]["AirportCode"].asString(), string("X00007"));
+		QCOMPARE(sGateway->Requests().back(), string("GET /airports"));
+
+		QCOMPARE(WED_get_GW_api_url(), sGateway->Url());
+		const string request(300000, 'u');								// large enough for more than one piece
+		vector<char> data;
+		string error;
+		sGateway->hold = true;
+		std::unique_ptr<curl_http_get_file> put(WED_SendToGateway(request, &data, error));
+		QVERIFY(put && error.empty());
+		QTRY_COMPARE(sGateway->Uploads().size(), size_t(1));
+		QTest::qWait(100);
+		QVERIFY(!put->is_done());
+		sGateway->hold = false;
+		QTRY_VERIFY(put->is_done());
+		QVERIFY(put->is_ok());
+		QCOMPARE(string(data.begin(), data.end()), sGateway->upload_answer);
+		QVERIFY(sGateway->Uploads().back() == request);
+		QCOMPARE(sGateway->Requests().back(), string("PUT /scenery"));
+		sGateway->upload_status = 500;
+		put.reset(WED_SendToGateway(request, &data, error));
+		QTRY_VERIFY(put->is_done());
+		sGateway->upload_status = 200;
+		QVERIFY(!put->is_ok());
+		QCOMPARE(put->get_error(), 500);
+#endif
 	}
 
 	void everyShortcutWithEmptySelection()
@@ -6196,7 +6327,6 @@ private Q_SLOTS:
 	}
 };
 
-static QString	sScratch;
 static QStringList	sTestArgs;
 
 static void	RunInWED(void)
@@ -6244,8 +6374,12 @@ static int	RunWED(int argc, char ** argv)
 	dir.mkpath("xp/Custom Scenery");
 	dir.mkpath("xp/Resources/default scenery");
 	WriteTestLibrary(dir);
+	sScratch = dir.path();
 	dir.mkpath("cache");
 	qputenv("XDG_CACHE_HOME", dir.filePath("cache").toUtf8());
+	for (const char * proxy : { "http_proxy", "https_proxy", "all_proxy" }) qputenv(proxy, "http://127.0.0.1:1");	// so what wants to leave this computer fails
+	qputenv("no_proxy", "127.0.0.1");
+	dir.mkpath("downloads");
 	qputenv("LC_ALL", "de_DE.UTF-8");
 	gPlatformModalHooks = &kHooks;
 	atexit([]
@@ -6257,11 +6391,22 @@ static int	RunWED(int argc, char ** argv)
 	});
 	qAddPreRoutine(RunInWED);
 
-	QByteArray prefs = "--prefs=" + dir.filePath("wed.prefs").toLocal8Bit(), xp = "--xsystem=" + dir.filePath("xp").toLocal8Bit();
-	char * args[] = { argv[0], prefs.data(), xp.data(), nullptr };
-	int count = 3;
+	vector<QByteArray> options { argv[0], "--prefs=" + dir.filePath("wed.prefs").toLocal8Bit(), "--xsystem=" + dir.filePath("xp").toLocal8Bit(),
+		"--cache=" + dir.filePath("downloads").toLocal8Bit() };
+#if HAS_GATEWAY
+	std::unique_ptr<FakeGateway> gateway(sGateway = new FakeGateway);
+	gateway->SeedCache(dir.filePath("downloads"));
+	options.push_back("--gateway_api_url=" + QByteArray::fromStdString(gateway->Url()));
+#endif
+	vector<char *> args;
+	for (QByteArray& o : options) args.push_back(o.data());
+	args.push_back(nullptr);
 	sPrefsFile = dir.filePath("wed.prefs").toStdString();
-	int result = WED_Main(count, args);
+	int result = WED_Main(options.size(), args.data());
+#if HAS_GATEWAY
+	sGateway = nullptr;
+	gateway.reset();
+#endif
 	bool ok = result == 0 && QFile::exists(dir.filePath("wed.prefs"));
 	if (!ok) fprintf(stderr, "FAIL!  : WED returned %d, prefs file %s\n", result, QFile::exists(dir.filePath("wed.prefs")) ? "written" : "missing");
 	QFile file(dir.filePath("wed.prefs"));

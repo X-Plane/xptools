@@ -90,7 +90,7 @@ class WED_FileCache
 	public:
 							WED_FileCache(void) {};
 							~WED_FileCache(void); // WED_file_cache_shutdown()
-		void				init(void);           // WED_file_cache_init()
+		void				init(const string& folder = string());	// empty: the user's own. Deletes every file in it that isn't from the cache.
 
 		WED_file_cache_response	request_file(const WED_file_cache_request& req);
 		string			file_in_cache(const WED_file_cache_request& req);

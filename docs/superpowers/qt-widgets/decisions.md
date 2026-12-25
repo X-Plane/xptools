@@ -622,3 +622,12 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Disabled** ones get the colour of their text, which is pale already: 1.8 to 3.3, where Fusion has 1.2 to 1.8. The same grey as for the others would have been paler than Fusion's.
 - **`-style` and `QT_STYLE_OVERRIDE`** have no effect on Linux any more, as WED sets its style after Qt has read them.
 - **Reverse:** `XQtStyle` in `XQtApp.qt.cpp` and the line with `setStyle` in `XQt_Init`.
+
+## 63. The guard against uploads from tests, where the plan left something open (2026-12-25, part 6, Task 1)
+
+- **An address without a slash at its end** gets one. `http://localhost` would pass the check and then become `http://localhostscenery`, another computer.
+- **`sConfirms`** in the tests is another name for `sQuestions`, which came after the plan was written. `sAnswers` go first, then `sConfirmAnswer`.
+- **Tests that need the Gateway** have `#if HAS_GATEWAY` inside, not round them: moc doesn't read `XDefs.h`, so it left such tests out without a word.
+- **`launch()` of the MCP scripts** puts its `--cache` and `--gateway_api_url` last. WED takes the first of two, so a script can give its own.
+- **`--cache` uses the folder itself,** as planned, and WED clears it of all files that it doesn't know. Whoever names a folder with files of his own loses them. The comment in `WED_AppMain.cpp` says so. The other way is a folder of its own inside of it, as for the user's cache.
+- **Reverse:** `WED_UploadRefusal`, `WED_GatewayUrlFor` and `WED_FileCache::init`.
