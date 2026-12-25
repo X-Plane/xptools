@@ -542,6 +542,13 @@ From source, 2026-12-25, not tried: `WED_ResourceMgr::GetAGP` returns true for a
 the Gateway) use `tiles.front()` without a check. The library preview does check.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md).
 
+### Library preview: a facade is flat after an `.agp` was selected
+`WED_LibraryPreview::SetResource` sets the height to 0 for an `.agp`. A facade of the new kind keeps the last height, so it
+is drawn without storeys and its text says "h=0m" until the user drags with the right button. Old behaviour, not from the Qt port.
+
+### Library list: "VAR" is hardly readable in light mode
+The mark of items with variants is a light grey picture, made for a dark list (`WED_LibraryPanel.qt.cpp`, `DecorationRole`).
+
 ### Accessibility tools: pressing a strip button leaves an open edit open
 From source, 2026-12-25, not tried: a screen reader that presses the button of a panel triggers its action without `nextCheckState`
 (`src/UI/XWinPanelStrip.qt.cpp`), so `XWin::PanelButton` isn't called, and an open cell edit in WED's own panes stays open. The panel does
