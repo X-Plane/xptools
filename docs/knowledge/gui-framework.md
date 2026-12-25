@@ -425,8 +425,8 @@ library ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)).
 
 - After `Resize` and `AddPanel` the content has its new size at once (`PanelsChanged` makes Qt lay out now). When the user or the strip changes a
   panel, `Resized` comes later, from the event loop.
-- Qt makes panels narrower in a small window, and doesn't widen them again. So give the window its size first, then the layout. `AddPanel` gives
-  the content a minimum size, or a wide panel would leave nothing of it.
+- Qt makes panels narrower in a small window, and doesn't widen them again. So give the window its size first, then the layout. The content needs
+  a minimum size (`XWin::SetMinContentSize`), or a wide panel leaves nothing of it.
 
 **Layout.** `GetPanelLayout` is Qt's `saveState` with `kLayoutVersion`, which also has the strips. The `id` of a panel is its name in there.
 - **Raise `kLayoutVersion` when WED gets another panel**, or an old layout is taken and the new panel gets the width that Qt likes.

@@ -2143,16 +2143,18 @@ private Q_SLOTS:
 		QTRY_VERIFY(!dock);
 	}
 
-	void eachPanelGetsRoomAndFocus()
+	void widePanelLeavesContentAndTakesFocus()
 	{
 		PanelWin w;
 		QLineEdit * field = new QLineEdit;
+		w.SetMinContentSize(300, 200);
 		w.AddPanel("props", "Properties", xwin_panel_right, 1000, field);
-		QVERIFY(w.Open());
-		QVERIFY(w.Bounds().width() >= 500 && w.Bounds().height() >= 200);		// a wide panel leaves some content
+		QVERIFY(QTest::qWaitForWindowActive(w.Window()));
+		QTRY_VERIFY(w.mImpl->ready);
+		QCOMPARE(w.Bounds().width(), 300);										// a wide panel leaves some content
 		w.mImpl->content->setFocus();
 		QTest::mouseClick(w.Window(), Qt::LeftButton, Qt::NoModifier, w.Dock("props")->mapTo(w.mImpl, QPoint(40, 8)));
-		QVERIFY(field->hasFocus());												// a click on the title
+		QTRY_VERIFY(field->hasFocus());											// a click on the title
 	}
 
 	void stripCantBeHidden()

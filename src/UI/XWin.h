@@ -154,6 +154,7 @@ public:
 			// The window keeps its size and the content gets what is left, as Resized tells. id names the panel in the layout.
 			// If the panel gets the focus as a whole, it goes to the focus proxy of widget.
 			void			AddPanel(const char * id, const char * title, int side, int width, QWidget * widget);	// the window owns widget
+			void			SetMinContentSize(int width, int height);	// else a wide panel, or the layout of a larger window, may leave nothing of it
 			void			ShowAllPanels(void);						// back to the first layout, closed panels too
 			string			GetPanelLayout(void) const;
 			bool			SetPanelLayout(const string& layout);		// false if it can't be read. The panels are all there then.

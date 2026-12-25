@@ -74,6 +74,7 @@
 #define PREVIEW_WIDTH 200
 #define MIN_RIGHT_WIDTH 200		// for the property panes: with less, the hierarchy shows no names
 #define MIN_MAP_WIDTH 100		// with the tool buttons
+#define MIN_CONTENT 500, 200		// all of these, beside the panels
 
 #define ONE_BIG_GRADIENT 0   // define his if wanting a single gradient for map + both sidepanes
 
@@ -143,6 +144,7 @@ WED_DocumentWindow::WED_DocumentWindow(
 	libprev->Show();
 	libprev->SetSticky(1,1,0,1);
 
+	XWin::SetMinContentSize(MIN_CONTENT);
 	mLibraryPanel = new WED_LibraryPanel(this, this, inDocument->GetLibrary());
 
 	/****************************************************************************************************************************************************************
