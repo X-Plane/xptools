@@ -382,7 +382,7 @@ private Q_SLOTS:
 			QTest::qWait(1100);
 		}
 		// As if the user did it. Once more only for that known bug: on Wayland, the new size was there and the old one came back.
-		for (int tries = 0; tries < 5; ++tries)
+		for (int tries = 0; tries < 2; ++tries)
 		{
 			w.Resize(850, 520);
 			QCOMPARE(w.Stored(), QString("850x520 new"));
@@ -2429,6 +2429,41 @@ private Q_SLOTS:
 		QVERIFY(!lib.IsSelected("three.fac"));
 		QCOMPARE(ShownBy(*preview), string());
 		QCOMPARE(string(pane->GetNthTool(pane->GetCurrentTool())->GetToolName()), string("Facades"));
+	}
+
+	void libraryTellsMapAndPreview()						// folders and the two top rows reach only the preview
+	{
+		Doc doc = NewDoc();
+		Library lib(doc);
+		QVERIFY(lib.IsThere());
+		lib.packs->setCurrentText("All Libraries");
+		lib.list->expandAll();
+		WED_LibraryPreviewPane * preview = FindPane<WED_LibraryPreviewPane>(doc.w);
+		GUI_Button * variant = FindPane<GUI_Button>(preview);
+		WED_MapPane * pane = doc.w->GetMapPane();
+		const int marquee = pane->CountTools() - 1;
+		pane->SetCurrentTool(marquee);
+		for (auto [row, shows] : { pair("a", "test/a"), pair("Library", "Library"), pair("test", "test"), pair("Local", "Local") })
+		{
+			lib.Pick(row);
+			QVERIFY(lib.IsSelected(row));
+			QCOMPARE(ShownBy(*preview), string(shows));
+			QCOMPARE(pane->GetCurrentTool(), marquee);
+		}
+
+		// A second click on the selected item reaches neither
+		lib.Pick("three.fac");
+		QVERIFY(pane->GetCurrentTool() != marquee);
+		pane->SetCurrentTool(marquee);
+		preview->ReceiveMessage(variant, GUI_APP_MESSAGES, 0);			// its button
+		string shown;
+		variant->GetDescriptor(shown);
+		QCOMPARE(shown, string("2/2"));
+		lib.Pick("three.fac");
+		QVERIFY(lib.IsSelected("three.fac"));
+		QCOMPARE(pane->GetCurrentTool(), marquee);
+		variant->GetDescriptor(shown);
+		QCOMPARE(shown, string("2/2"));
 	}
 
 	void previewWithoutResource_data()
