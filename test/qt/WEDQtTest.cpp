@@ -891,9 +891,11 @@ private Q_SLOTS:
 #include "WED_GatewayImport.h"
 #include "WED_MetadataUpdate.h"
 #include "WED_Globals.h"
+#include "WED_Group.h"
 #include "WED_MCPDocJson.h"
 #include "WED_Menus.h"
 #include "WED_MapPane.h"
+#include "WED_ObjPlacement.h"
 #include "WED_PropertyTable.h"
 #include "WED_Thing.h"
 #include "WED_ToolUtils.h"
@@ -2809,6 +2811,111 @@ private Q_SLOTS:
 		again.name = doc.name;
 		Open(again);
 		QVERIFY(again.d && again.Content() == before);
+	}
+
+	// "G(A M(B))" is a group with an object and another group in it. New groups get their name from a counter, so it's left out.
+	static string	Tree(WED_Thing * t)
+	{
+		string s, n;
+		for (int i = 0; i < t->CountChildren(); ++i)
+		{
+			WED_Thing * c = t->GetNthChild(i);
+			c->GetName(n);
+			if (n.compare(0, 6, "Group ") == 0) n = "new";
+			s += (i ? " " : "") + n;
+			if (c->CountChildren()) s += "(" + Tree(c) + ")";
+		}
+		return s;
+	}
+	static string	Selected(const Doc& doc)
+	{
+		vector<ISelectable *> sel;
+		WED_GetSelect(doc.d)->GetSelectionVector(sel);
+		set<string> names;
+		for (ISelectable * i : sel)
+		{
+			WED_Thing * t = dynamic_cast<WED_Thing *>(i);
+			string n = "nothing";
+			if (t) t->GetName(n);
+			names.insert(n.compare(0, 6, "Group ") == 0 ? "new" : n);
+		}
+		string s;
+		for (const string& n : names) s += (s.empty() ? "" : " ") + n;
+		return s;
+	}
+	static void	SelectAll(const Doc& doc, const string& names)
+	{
+		ISelection * sel = WED_GetSelect(doc.d);
+		doc.d->GetArchive()->StartCommand("Select");
+		sel->Clear();
+		for (const QString& n : QString::fromStdString(names).split(' ')) sel->Insert(doc.Find(n.toStdString()));
+		doc.d->GetArchive()->CommitCommand();
+	}
+
+	void groupNestedSelection_data()
+	{
+		QTest::addColumn<QString>("select");
+		QTest::addColumn<bool>("group");						// or ungroup
+		QTest::addColumn<QString>("tree");
+		QTest::addColumn<QString>("selected");
+		QTest::addColumn<bool>("inner_first");					// the inner objects have the smaller numbers
+		auto row = [](const char * name, const char * select, bool group, const char * tree, const char * selected = "new")
+		{
+			for (bool inner_first : { false, true })
+				QTest::addRow("%s, %s numbers inside", name, inner_first ? "small" : "large") << select << group << tree << selected << inner_first;
+		};
+		row("group with its object",	"G A",		true, "new(G(A M(B))) K(1 2 3 4 5) C");
+		row("group with one deeper",	"G B",		true, "new(G(A M(B))) K(1 2 3 4 5) C");
+		row("all three levels",			"G M B",	true, "new(G(A M(B))) K(1 2 3 4 5) C");
+		row("and one beside it",		"G A C",	true, "new(G(A M(B)) C) K(1 2 3 4 5)");
+		row("in another group",			"M B",		true, "G(A new(M(B))) K(1 2 3 4 5) C");
+		row("from two groups",			"M B 2",	true, "new(M(B) 2) G(A) K(1 3 4 5) C");
+		row("from the end of a group",	"5 C",		true, "G(A M(B)) new(5 C) K(1 2 3 4)");
+		row("nothing nested",			"A M",		true, "G(new(A M(B))) K(1 2 3 4 5) C");
+		row("ungroup both",				"G M",		false, "A B K(1 2 3 4 5) C", "A B");
+		row("ungroup one",				"G",		false, "A M(B) K(1 2 3 4 5) C", "A M");
+	}
+	void groupNestedSelection()									// what is in a selected group stays there
+	{
+		QFETCH(QString, select);
+		QFETCH(bool, group);
+		QFETCH(QString, tree);
+		QFETCH(QString, selected);
+		QFETCH(bool, inner_first);
+		Doc doc = NewDoc();
+		WED_Thing * world = WED_GetWorld(doc.d);
+		map<string, WED_Thing *> t;
+		vector<string> names = { "G", "M", "K", "A", "B", "C", "1", "2", "3", "4", "5" };
+		if (inner_first) std::reverse(names.begin(), names.end());
+		world->StartCommand("Make");
+		for (const string& n : names)
+		{
+			if (n == "G" || n == "M" || n == "K")	t[n] = WED_Group::CreateTyped(world->GetArchive());
+			else									t[n] = WED_ObjPlacement::CreateTyped(world->GetArchive());
+			t[n]->SetName(n);
+		}
+		auto put = [&](const char * what, WED_Thing * in) { t[what]->SetParent(in, in->CountChildren()); };
+		put("G", world); put("K", world); put("C", world);
+		put("A", t["G"]); put("M", t["G"]); put("B", t["M"]);
+		for (const char * n : { "1", "2", "3", "4", "5" }) put(n, t["K"]);
+		world->CommitCommand();
+		QCOMPARE(Tree(world), string("G(A M(B)) K(1 2 3 4 5) C"));
+		SelectAll(doc, select.toStdString());
+		const string before = doc.Content();
+
+		string label;
+		int check = 0;
+		const int cmd = group ? wed_Group : wed_Ungroup;
+		QVERIFY(doc.w->MenuQuery(cmd, label, check));
+		doc.w->MenuPicked(cmd);
+		QCOMPARE(Tree(world), tree.toStdString());
+		QCOMPARE(Selected(doc), selected.toStdString());
+		const string after = doc.Content();
+		doc.w->UpdateNow();
+		doc.d->GetUndoMgr()->Undo();
+		QVERIFY(doc.Content() == before);
+		doc.d->GetUndoMgr()->Redo();
+		QVERIFY(doc.Content() == after);
 	}
 
 	void renameToTakenFolder()

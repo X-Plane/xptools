@@ -137,3 +137,4 @@
 2026-12-25 | fix | A damaged file: Cancel at "Open backup" no longer ends WED, and a failed Revert leaves the document as it was → wed-object-model.md, wed-core-services.md, punch list
 2026-12-25 | update | No package lock any more, the start window has two pages → wed-mcp.md, wed-ui-panes.md
 2026-12-25 | update | A view of the whole world doubles its width: measured, with its cause; leak after a failed opening → punch list
+2026-12-25 | fix | Group and Ungroup with an object and one inside it selected; a group for objects from several groups → wed-ui-panes.md, punch list

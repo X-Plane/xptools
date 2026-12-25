@@ -93,6 +93,14 @@
 
 #define DEBUG_EDGE_CROSSING 0
 
+// Where a group for the selection goes. If a selected object is inside another selected one, WED_FindParent can return that one itself.
+static WED_Thing *	parent_for_group(ISelection * sel)
+{
+	WED_Thing * parent = WED_FindParent(sel, NULL, NULL);
+	if (parent && sel->IsSelected(parent)) parent = parent->GetParent();
+	return parent;
+}
+
 int		WED_CanGroup(IResolver * inResolver)
 {
 	ISelection * sel = WED_GetSelect(inResolver);
@@ -107,7 +115,7 @@ int		WED_CanGroup(IResolver * inResolver)
 
 	int has_airport = sel->IterateSelectionOr(Iterate_IsClass, (void*) WED_Airport::sClass);
 
-	WED_Thing * global_parent = WED_FindParent(sel, NULL, NULL);
+	WED_Thing * global_parent = parent_for_group(sel);
 	if (global_parent == NULL) return 0;
 
 	if (Iterate_IsOrParentClass(global_parent, (void*) WED_Airport::sClass))
@@ -148,20 +156,25 @@ void	WED_DoGroup(IResolver * inResolver)
 	static int grp_count = 0;
 	char buf[100];
 
-	WED_Thing *	parent = WED_FindParent(sel, NULL, NULL);
+	WED_Thing *	parent = parent_for_group(sel);
 
 	parent->StartCommand("Group");
 
-	vector<WED_Thing *> items;
-	WED_GetSelectionInOrder(inResolver, items);
+	// What is inside another selected object goes along with that one
+	vector<WED_Thing *> selected, items;
+	WED_GetSelectionInOrder(inResolver, selected);
+	for (vector<WED_Thing *>::iterator i = selected.begin(); i != selected.end(); ++i)
+		if (!Iterate_HasSelectedParent(*i, sel)) items.push_back(*i);
 
 	WED_Group * group = WED_Group::CreateTyped(parent->GetArchive());
 	++grp_count;
 	sprintf(buf,"Group %d", grp_count);
 	group->SetName(buf);
 
-	DebugAssert(items.front()->GetParent() == parent);
-	group->SetParent(parent,items.front()->GetMyPosition());
+	// The first item can be further down, then its own position says nothing about our parent
+	WED_Thing * first = items.front();
+	while (first->GetParent() != parent) first = first->GetParent();
+	group->SetParent(parent,first->GetMyPosition());
 
 	for (vector<WED_Thing *>::iterator i = items.begin(); i != items.end(); ++i)
 	{
@@ -198,6 +211,7 @@ void	WED_DoUngroup(IResolver * inResolver)
 		}
 
 		dead_group->SetParent(NULL, 0);
+		sel->Erase(dead_group);				// there if it was in another one that we have ungrouped
 		dead_group->Delete();
 	}
 

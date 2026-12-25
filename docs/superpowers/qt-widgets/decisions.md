@@ -581,3 +581,12 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Reason:** what is in memory may be the only good copy.
 - **Cost:** the backup is read twice, once to see if it is good and once after the question.
 - **Reverse:** `WED_Document::ReadXML` and `wed_cancelled_exception`.
+
+## 59. Group takes a selected object along with its selected group (2026-12-25, part 6, Task 0a)
+
+- **Question:** Edit > Group with a group and an object in it both selected hung WED or took the object out of its group, depending on which of the two was made first. What should it do?
+- **Options:** switch the command off for such a selection, as dragging in the hierarchy does; move only the objects that aren't in another selected one, as Duplicate does.
+- **Choice:** the second.
+- **Reason:** dragging refuses because it would take the selection apart. That doesn't happen here: the new group gets the selected group with everything in it.
+- **Also:** if the first selected object is further down than the new group, the new one takes the place of the branch that has it. It used that object's position in its own group before, which could be past the end.
+- **Reverse:** `WED_DoGroup` in `WED_GroupCommands.cpp`; to refuse, `WED_IsSelectionNested` in `WED_CanGroup`.

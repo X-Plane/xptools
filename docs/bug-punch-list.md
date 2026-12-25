@@ -728,6 +728,11 @@ See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#wedtce-where-it-really-dif
 include `WED_Colors.h`. Move the WED-specific editors/theming to the WED side (principle 8).
 See [wed-design-principles.md](knowledge/wed-design-principles.md#8-wed-is-strictly-layered-on-top-of-gui).
 
+### Reverse and Rotate work twice if a polygon and its ring are both selected
+`IterateDoReverse` and `IterateDoRotate` (`src/WEDWindows/WED_GroupCommands.cpp`) run for each selected object, and a polygon passes them on to its rings. So Reverse then does nothing, and Rotate goes two steps.
+Nothing is lost, and it can be undone. Found by reading, 2026-12-25. Fix: skip objects with a selected ancestor (`Iterate_HasSelectedParent`).
+See [wed-ui-panes.md](knowledge/wed-ui-panes.md#a-selection-can-have-an-object-and-one-inside-it).
+
 ### Casts to intermediate `WED_GIS*` classes
 Principle 3 forbids casting to concrete intermediate GIS implementations. Existing casts are
 concentrated in `WED_GroupCommands.cpp` and `WED_ConvertCommands.cpp` (plus single instances in

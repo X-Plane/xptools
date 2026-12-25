@@ -165,6 +165,13 @@ Everything else returns 0 on purpose, so that editing never happens from a windo
 can't see the result. Its `CanHandleCommand` has the same list; keep the two alike. So while the preview window is
 active, all other items are disabled.
 
+### A selection can have an object and one inside it
+In `WED_GroupCommands.cpp` each command has to deal with that. Moving both makes a loop of parents, and WED hangs.
+- Skip what has a selected ancestor (`Iterate_HasSelectedParent`), as Group and Duplicate do, or refuse (`WED_IsSelectionNested`), as dragging does.
+- `WED_FindParent` can then return one of the selected objects itself, depending on their IDs. Group corrects that in `parent_for_group`.
+- `GetMyPosition()` of a selected object is an index in its own parent. In another one it can be past the end, which `AddChild` only checks in DEV builds.
+- Take what is deleted out of the selection, also if the same command has just put it there (Ungroup).
+
 ### Don't edit `WED_GroupCommands.cpp.better`
 It is a stale copy (last touched in `c89843f9d`). No build file references it. All command
 implementations live in `WED_GroupCommands.cpp`.
