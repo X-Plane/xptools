@@ -369,6 +369,18 @@ See [wed-core-services.md](knowledge/wed-core-services.md#librarytxt-parsing-thi
 `WED_PackageMgr::CreateNewCustomPackage` looks at its list and the disk, not at the open documents. If the folder of the open "Untitled 1" was
 renamed in a file manager, a new package gets that name, and the open document saves into it. Found by reading, 2026-12-25.
 
+### A document stays open without a window if its window can't be made
+`WED_StartWindow::HandleCommand` (`wed_OpenPackage`) makes the `WED_Document` first and then the `WED_DocumentWindow`. If the constructor of the window throws, nothing deletes the
+document: it stays in `WED_Document`'s own list, so it is asked about at quit, and as the start window doesn't know it, the same package can be opened a second time.
+Found by reading, 2026-12-25; no case where the window throws is known. Fix: delete the document in that case.
+See [wed-ui-panes.md](knowledge/wed-ui-panes.md#window-assembly-wed_documentwindow-constructor).
+
+### MCP `new_package` doesn't refuse the names that the start window refuses
+`new_package` in `src/WEDMCP/WED_MCPToolsApp.cpp` calls `WED_PackageMgr::RenameCustomPackage` directly. It checks for separators and for names in the list, but not for a
+dot in front, a space or dot at the end, files that aren't in the list, or a package that is still open. An agent can so make a package that WED doesn't list. Found by reading, 2026-12-25.
+Fix: share the checks of `WED_StartWindow::RenamePackage`.
+See [wed-ui-panes.md](knowledge/wed-ui-panes.md#start-window-the-list-has-no-memory-of-its-own).
+
 ### `WED_PackageMgr::Rescan` change detection compares a field with itself
 `if(o->hasAnyItems != o->hasAnyItems)` — a pack gaining/losing `library.txt` isn't a change. `hasXML` and `hasAPT` aren't
 compared at all, so "Contents" in the start window can stay empty for a new package after its first save, if the order of the list stays the same.
@@ -615,6 +627,8 @@ Priority: low.
 open, save and close with nothing touched: `map/east` went from 7.215559 to 7.215555. The place of the 3D preview's camera
 (`WED_MapPreviewPane::FromPrefs` / `ToPrefs`) was seen to change in the same way. No scenery is changed, but each save makes a
 different file, which is a nuisance in version control. The cause inside `ZoomShowArea` is not confirmed.
+In a new, empty document it isn't little: the view is as high as the world, and in a narrow window each save and new document doubled its width (1435, 2867, 5727 degrees to each side,
+2026-12-25). New documents take the last saved view. Points 60 pixels apart then count as the same place for the shape tools.
 Priority not set; filed low.
 
 ### A property that should be hidden shows garbage in the property pane

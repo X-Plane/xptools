@@ -4339,6 +4339,7 @@ private Q_SLOTS:
 		int taxiway = 0, b[4];
 		while (!pane->GetNthTool(taxiway) || string(pane->GetNthTool(taxiway)->GetToolName()) != "Taxiway") ++taxiway;
 		pane->SetCurrentTool(taxiway);
+		pane->GetMap()->ZoomShowArea(-10, -10, 10, 10);		// a new document takes the last saved view, which can be so wide that the points are one
 		pane->GetMap()->GetBounds(b);
 		const QPoint c = doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
 		const vector<QPoint> shape({ c, c + QPoint(80, 0), c + QPoint(80, 60) });
