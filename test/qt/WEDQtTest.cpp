@@ -1871,6 +1871,10 @@ private Q_SLOTS:
 		sWhileAsked = nullptr;
 		sFolderAsked = 0;
 		sFolderAnswer.clear();
+#if HAS_GATEWAY
+		sGateway->hold = false;					// a test that failed may have left them
+		sGateway->upload_status = 200;
+#endif
 	}
 	void cleanup()
 	{
@@ -1945,10 +1949,11 @@ private Q_SLOTS:
 		const string request(300000, 'u');								// large enough for more than one piece
 		vector<char> data;
 		string error;
+		const size_t before = sGateway->Uploads().size();
 		sGateway->hold = true;
 		std::unique_ptr<curl_http_get_file> put(WED_SendToGateway(request, &data, error));
 		QVERIFY(put && error.empty());
-		QTRY_COMPARE(sGateway->Uploads().size(), size_t(1));
+		QTRY_COMPARE(sGateway->Uploads().size(), before + 1);
 		QTest::qWait(100);
 		QVERIFY(!put->is_done());
 		sGateway->hold = false;
@@ -1960,7 +1965,6 @@ private Q_SLOTS:
 		sGateway->upload_status = 500;
 		put.reset(WED_SendToGateway(request, &data, error));
 		QTRY_VERIFY(put->is_done());
-		sGateway->upload_status = 200;
 		QVERIFY(!put->is_ok());
 		QCOMPARE(put->get_error(), 500);
 #endif
