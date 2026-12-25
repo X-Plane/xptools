@@ -26,6 +26,11 @@
 #include <QToolTip>
 #include <QTreeView>
 #include <QVBoxLayout>
+#if !IBM
+#include <signal.h>
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
 #include "XWin.qt.h"
 #include "GUI_Application.h"
 #include "GUI_Clipboard.h"
@@ -1443,6 +1448,65 @@ struct FieldWindow : public XWin, public GUI_Commander {
 	XWinQtImpl *	Impl(void) const	{ return mImpl; }
 };
 
+#if !IBM
+static int			sDiskFull = 0;				// how often a write has failed, only for "full for a moment"
+
+// Saving fails while this exists. Only call WED meanwhile, no event loop: the limits are for the whole program.
+struct FailingDisk {
+	bool			root = false;				// this user can write everywhere
+	rlimit			size, open;
+	FILE *			log = gLogFile;
+	std::map<QString, QFile::Permissions>	before;
+
+	FailingDisk(const QString& how, const QStringList& folders)
+	{
+		getrlimit(RLIMIT_FSIZE, &size);
+		getrlimit(RLIMIT_NOFILE, &open);
+		gLogFile = nullptr;						// the limit is for this file too
+		sDiskFull = 0;
+		rlimit less = size;
+		less.rlim_cur = how == "full" ? 0 : 2000;
+		if (how == "full for a moment")		signal(SIGXFSZ, [](int)
+											{
+												++sDiskFull;
+												rlimit l;
+												getrlimit(RLIMIT_FSIZE, &l);
+												l.rlim_cur = l.rlim_max;
+												setrlimit(RLIMIT_FSIZE, &l);
+											});
+		else								signal(SIGXFSZ, SIG_IGN);
+		if (how.startsWith("full"))			setrlimit(RLIMIT_FSIZE, &less);
+		if (how == "can't open")
+		{
+			less = open;
+			less.rlim_cur = dup(0);				// the next free number
+			::close(less.rlim_cur);
+			setrlimit(RLIMIT_NOFILE, &less);
+		}
+		if (how.contains("read-only"))
+			for (const QString& folder : folders)
+			{
+				if (how == "read-only") for (const QFileInfo& f : QDir(folder).entryInfoList(QDir::Files)) Protect(f.filePath(), QFile::ReadOwner);
+				Protect(folder, QFile::ReadOwner | QFile::ExeOwner);
+				root = root || QFileInfo(folder).isWritable();
+			}
+	}
+	void	Protect(const QString& path, QFile::Permissions p)
+	{
+		before[path] = QFile::permissions(path);
+		QFile::setPermissions(path, p);
+	}
+	~FailingDisk()
+	{
+		setrlimit(RLIMIT_FSIZE, &size);
+		setrlimit(RLIMIT_NOFILE, &open);
+		signal(SIGXFSZ, SIG_DFL);
+		gLogFile = log;
+		for (auto& b : before) QFile::setPermissions(b.first, b.second);		// the folder comes first
+	}
+};
+#endif
+
 class RunningWEDTests : public QObject {
 	Q_OBJECT
 
@@ -1546,6 +1610,12 @@ class RunningWEDTests : public QObject {
 	{
 		QFile f(QString::fromStdString(path));
 		QVERIFY(f.size() > 100 && f.resize(f.size() / 2));
+	}
+	static map<QString, QByteArray>	Files(const QString& folder)
+	{
+		map<QString, QByteArray> all;
+		for (const QString& f : QDir(folder).entryList(QDir::Files | QDir::Hidden)) all[f] = ReadAll((folder + "/" + f).toStdString());
+		return all;
 	}
 	static int	CountUndos(const Doc& doc)
 	{
@@ -3084,23 +3154,133 @@ private Q_SLOTS:
 		QCOMPARE(sSavePrompts, int(want.last() == "1"));
 	}
 
-	void failedSaveIsStillChanged()
+	void failedSave_data()
 	{
-		if (!LIN) QSKIP("needs /dev/full");
-		Doc doc = NewDoc();
-		FILL(doc);
-		const QString file = QString::fromStdString(doc.File());
-		QVERIFY(QDir().mkdir(Backup(doc.File())));				// so that Save can't move the link away
-		QVERIFY(QFile::link("/dev/full", file));
-		doc.d->Save();
+		QTest::addColumn<QString>("fault");
+		QTest::addColumn<QString>("way");						// to save
+		QTest::addColumn<QString>("disk");						// what is on it before
+		auto row = [](const char * fault, const char * way, const char * disk)
+		{
+			QTest::addRow("%s, %s, %s", fault, way, disk) << fault << way << disk;
+		};
+		for (const char * fault : { "full", "full in the middle", "full for a moment", "can't open", "read-only" })
+		{
+			for (const char * way : { "Save", "Close", "Quit" }) row(fault, way, "file and backup");
+			for (const char * disk : { "file", "nothing", "damaged file and backup" }) row(fault, "Save", disk);
+		}
+	}
+	void failedSave()											// the files are those of before, and the document stays open and changed
+	{
+#if IBM
+		QSKIP("needs limits of a process");
+#else
+		QFETCH(QString, fault);
+		QFETCH(QString, way);
+		QFETCH(QString, disk);
+		Doc docs[2] = { NewDoc(), NewDoc() };
+		for (Doc& doc : docs)
+		{
+			Front(doc);
+			FILL(doc);
+			if (disk == "nothing") continue;
+			doc.d->Save();
+			doc.d->Revert();									// the file has fewer decimals
+			if (disk == "file") continue;
+			doc.Select("Tower");
+			doc.d->Save();
+			if (disk == "file and backup") continue;
+			doc.Select("Hangar");
+			CutFile(doc.File());
+			sAnswers = { 1, 1 };
+			doc.w->MenuPicked(gui_Revert);						// "Open backup"
+			QCOMPARE(sQuestions.size(), 2);
+			sQuestions.clear();
+		}
+		vector<string> content;
+		vector<map<QString, QByteArray> > files;
+		QStringList folders;
+		for (Doc& doc : docs)
+		{
+			if (disk != "nothing") doc.Select("Taxi");
+			QVERIFY(doc.d->IsDirty() && ImplOf(doc.w)->isWindowModified());
+			content.push_back(doc.Content());
+			folders << QFileInfo(QString::fromStdString(doc.File())).path();
+			files.push_back(Files(folders.back()));
+			QCOMPARE(int(files.back().size()), disk == "nothing" ? 0 : disk == "file" ? 1 : 2);
+		}
+		QVERIFY(sAlerts.isEmpty());
+
+		bool closed = false;
+		{
+			FailingDisk failing(fault, folders);
+			if (failing.root) QSKIP("This user can write to read-only folders");
+			sSaveAnswers = { close_Save, close_Save };
+			if (way == "Save")			docs[0].w->MenuPicked(gui_Save);
+			else if (way == "Close")	closed = docs[0].d->TryClose();
+			else						closed = gApplication->CanQuit();
+		}
+		QTest::qWait(50);
+		QVERIFY(!closed && docs[0].IsOpen() && docs[1].IsOpen());
 		QCOMPARE(sAlerts.size(), 1);
-		QVERIFY(doc.d->IsDirty());
-		QVERIFY(QFile::remove(file));
-		doc.d->Save();
+		QCOMPARE(sSavePrompts, int(way != "Save"));
+		if (fault == "full for a moment") QCOMPARE(sDiskFull, 1);
+		for (int n = 0; n < 2; ++n)
+		{
+			QCOMPARE(Files(folders[n]).size(), files[n].size());
+			QVERIFY(Files(folders[n]) == files[n]);
+			QVERIFY(docs[n].Content() == content[n]);
+			QVERIFY(docs[n].d->IsDirty());
+			QVERIFY(ImplOf(docs[n].w)->isWindowModified());
+		}
+
+		docs[0].w->MenuPicked(gui_Save);						// there is room again
 		QCOMPARE(sAlerts.size(), 1);
-		QVERIFY(!doc.d->IsDirty());
+		QVERIFY(!docs[0].d->IsDirty() && !ImplOf(docs[0].w)->isWindowModified());
+		const auto now = Files(folders[0]);
+		QCOMPARE(int(now.size()), disk == "nothing" ? 1 : 2);
+		if (disk != "nothing") QVERIFY(now.at("earth.wed.bak.xml") == files[0].at("earth.wed.xml"));
+		sSavePrompts = 0;
+		QVERIFY(docs[0].d->TryClose());
+		QTRY_VERIFY(!docs[0].IsOpen());
+		QCOMPARE(sSavePrompts, 0);
+		Doc again;
+		again.name = docs[0].name;
+		Open(again);
+		QVERIFY(again.d && again.Find("Tower"));
+		if (disk != "nothing") QVERIFY(again.Content() == content[0]);
+#endif
 	}
 
+	void failedSaveWithoutBackup()								// the folder is read-only, so WED writes over the file
+	{
+#if IBM
+		QSKIP("needs limits of a process");
+#else
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		doc.Select("Tower");
+		const QString folder = QFileInfo(QString::fromStdString(doc.File())).path();
+		{
+			FailingDisk failing("read-only folder", { folder });
+			if (failing.root) QSKIP("This user can write to read-only folders");
+			QVERIFY(doc.d->Save());								// has always worked
+		}
+		doc.Select("Taxi");
+		const string content = doc.Content();
+		{
+			FailingDisk failing("full, read-only folder", { folder });
+			sSaveAnswers = { close_Save };
+			QVERIFY(!doc.d->TryClose());
+		}
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY(doc.Content() == content && doc.d->IsDirty() && ImplOf(doc.w)->isWindowModified());
+		doc.w->MenuPicked(gui_Undo);							// to what was in the file. That is cut off now.
+		QVERIFY(doc.d->IsDirty() && ImplOf(doc.w)->isWindowModified());
+		QVERIFY(doc.d->Save());
+		QVERIFY(!doc.d->IsDirty() && !ImplOf(doc.w)->isWindowModified());
+#endif
+	}
 	void importAtOpeningIsChanged()								// from a package that has only exported files
 	{
 		Doc doc;

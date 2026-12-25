@@ -116,7 +116,8 @@ public:
 	bool				TryClose(void);
 
 	//Saves the file, returns true if successful, false if not.
-	void				Save(void);
+	//If not, the user has been told, and the files are those of before.
+	bool				Save(void);
 	void				Revert(void);						// Throws if the file can't be read (wed_cancelled_exception: it was the user who
 															// didn't want the backup). The document then stays as it was.
 	bool				IsDirty(void);

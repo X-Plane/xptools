@@ -248,17 +248,17 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
 - **Only XML.** SQLite persistence was removed entirely (the `wed_nuke_sqlite` merge). The
   only leftovers are the stale "via sqlite" line in the `WED_Persistent.h` comment and a
   `struct sqlite3;` forward declaration in `WED_EnumSystem.h`.
-- **Save.** (Confirmed buggy by Ben, 2026-09-25 — on [the punch list](../bug-punch-list.md).) `WED_Document::Save` renames `earth.wed.xml` → `earth.wed.bak.xml` with plain C
-  `rename()`, writes the new file, and renames the backup back if `ferror`/`fclose` report an
-  error. Traps:
-  - If `fopen` of the new file fails, `Save` alerts and returns **without** renaming the
-    backup back. On POSIX the document then exists only as `earth.wed.bak.xml`.
-  - `Obj/XDefs.h` wraps `fopen` for Windows UTF-8 but not `rename`, so non-ASCII paths may
-    fail there. The MSVC CRT `rename` also fails when the destination exists, so on Windows
-    the `.bak` may never refresh after the first save and the recovery rename can't restore
-    the original. [Needs Runtime] on Windows.
-  - The multi-stage `.bak.bak` scheme (which used `FILE_rename_file`, i.e. `MoveFileW` on
-    Windows) is `#if 0`'d out.
+- **Save.** `WED_Document::Save` moves `earth.wed.bak.xml` to `earth.wed.bak.bak.xml` and `earth.wed.xml` to
+  `earth.wed.bak.xml`, writes the new file and then deletes the `.bak.bak`. It returns false if that failed.
+  - After a failure (can't open, write error at any point) it puts back the files that it has moved, so the folder is as before, with
+    the older backup too. That one can be the only good copy, after "Open backup". The document stays changed, and `TryClose` returns
+    false, so closing and quitting stop.
+  - `ferror` is read after `WriteXML`: `fclose` alone only tells about the last piece.
+  - `FILE_rename_file` fails on Windows if the new name is taken, unlike on POSIX. So `Save` frees each name first. [Needs Runtime] on Windows.
+  - If `earth.wed.xml` can't be moved (a read-only folder with a writable file in it), WED writes over it, without a backup. If that
+    fails, the file is cut off, and `SetDirty` keeps the document changed whatever is undone.
+  - If WED or the computer dies while saving, a partial `earth.wed.xml` stays, with the last good one as the backup.
+  - At the end comes `msg_DocSaveDone`, also after a failure. The window's title is set from `IsDirty` then.
 
   `WriteXML` writes
   `<doc><objects>…</objects><prefs>…</prefs></doc>`. `WED_Archive::SaveToXML` calls

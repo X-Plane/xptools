@@ -591,3 +591,13 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Reason:** dragging refuses because it would take the selection apart. That doesn't happen here: the new group gets the selected group with everything in it.
 - **Also:** if the first selected object is further down than the new group, the new one takes the place of the branch that has it. It used that object's position in its own group before, which could be past the end.
 - **Reverse:** `WED_DoGroup` in `WED_GroupCommands.cpp`; to refuse, `WED_IsSelectionNested` in `WED_CanGroup`.
+
+## 60. A save that fails puts the files back, with the older backup too (2026-12-25, part 6, Task 0a)
+
+- **Question:** after a failed save, which files should be on the disk?
+- **Options:** move only the new backup back to `earth.wed.xml`; also keep the older backup until the save has worked; write to a temp file and swap.
+- **Choice:** the second. The older backup is `earth.wed.bak.bak.xml` meanwhile, as in the code that was switched off here.
+- **Reason:** after "Open backup" the older backup is the only good file, and the first option destroys it. A temp file would be better if the computer dies, but saving into a read-only folder with a writable `earth.wed.xml`, which works today, would end.
+- **Cost:** while saving there are three files, so a nearly full disk refuses a save that worked before. Nothing is lost then.
+- **Closing:** "Save" that fails leaves the document open and stops a quit. "Discard" is the way out.
+- **Reverse:** `WED_Document::Save` and `TryClose`.

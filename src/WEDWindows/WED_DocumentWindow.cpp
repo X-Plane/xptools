@@ -773,7 +773,6 @@ void	WED_DocumentWindow::ReceiveMessage(
 		prefs->WriteIntPref("window/prev_split",OldSplit(mStoredSplit[3], mOldSplitRoom[1], zw[1]));
 		prefs->WriteIntPref("window/width",zw[0]);
 		prefs->WriteIntPref("window/height",zw[1]);
-		XWin::SetFilePath(NULL,false);
 	}
 	else if(inMsg == msg_DocLoaded)
 	{
@@ -793,7 +792,7 @@ void	WED_DocumentWindow::ReceiveMessage(
 	#endif
 		XWin::SetFilePath(NULL,mDocument->IsDirty());
 	}
-	else if(inMsg == msg_ArchiveChanged)
+	else if(inMsg == msg_ArchiveChanged || inMsg == msg_DocSaveDone)
 		XWin::SetFilePath(NULL,mDocument->IsDirty());
 }
 

@@ -41,6 +41,7 @@ enum {
 	msg_ArchiveChangedEphemerally,
 
 	msg_DocWillSave,
+	msg_DocSaveDone,						// Also after a save that has failed
 	msg_DocLoaded,
 
 	msg_SystemFolderChanged,

@@ -6,24 +6,6 @@ When a bug is fixed, delete its entry and update the article in the same commit.
 
 ## High priority
 
-### Save / backup logic can lose or strand the document
-`WED_Document::Save` (`src/WEDCore/WED_Document.cpp`) — confirmed real, 2026-09-25.
-- If `fopen` of the new `earth.wed.xml` fails, `Save` returns without renaming
-  `earth.wed.bak.xml` back — the document is left existing only as the backup.
-- Uses CRT `rename()`: on Windows it fails when the destination exists (so the `.bak` may never
-  refresh, and the recovery rename can't restore the original) and it isn't UTF-8 wrapped like
-  `fopen` is in `Obj/XDefs.h`, so non-ASCII paths may fail.
-- The older `.bak.bak` scheme using `FILE_rename_file` (`MoveFileW` on Windows) is `#if 0`'d out.
-- **DATA LOSS when closing.** Observed on macOS at 6e5ba0ca5, with the package folder and `earth.wed.xml` read-only: close with Cmd+W
-  and choose Save (1 of 1), or quit with Cmd+Q and choose Save (1 of 1). WED says "Can not open '...' for writing.", and after OK the
-  document closes anyway. The change is gone, the old file is untouched. Cause, by reading: `WED_Document::TryClose` calls `Save()` and
-  doesn't look at whether it worked. The document should stay open, and a quit should stop.
-- After a save that failed, the window's title says that nothing is changed until the next edit, as `msg_DocWillSave` has cleared the mark. The document knows better,
-  and Save stays enabled. Found by reading, 2026-12-25.
-- Likely fix direction: write to a temp file, then atomically swap (`FILE_rename_file` / `MoveFileExW(MOVEFILE_REPLACE_EXISTING)`).
-
-See [wed-object-model.md → Persistence](knowledge/wed-object-model.md#persistence-earthwedxml).
-
 ### DATA LOSS: text typed in a table cell without Enter isn't saved
 Observed 2026-12-24 on Windows (each case once per build):
 1. Select an object in the hierarchy, click its Name in the Selection tab, select all and type a new name. Don't press Enter.
@@ -286,6 +268,16 @@ Linux distro and a clean macOS install.
 See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#tls--certificates).
 
 ## Low priority
+
+### Saving isn't atomic, and has no backup in a read-only folder
+`WED_Document::Save` puts the files back after a failure since 2026-12-25. What is left:
+- It writes `earth.wed.xml` itself. If WED or the computer dies meanwhile, the file is cut off, and the last good state is only in the backup.
+- If the folder is read-only and `earth.wed.xml` isn't, WED writes over it without a backup. A disk that is full then costs the file on the disk, though not the open document.
+- Not tried on Windows: the renames there now go through `FILE_rename_file` onto free names.
+
+Direction: write to a temp file, then swap (`MoveFileExW(MOVEFILE_REPLACE_EXISTING)`). That needs a way for the read-only folder.
+
+See [wed-object-model.md → Persistence](knowledge/wed-object-model.md#persistence-earthwedxml).
 
 ### Gateway import crashes when the downloaded apt.dat has no airport
 `WED_GatewayImportDialog::ImportSpecificVersion` (`WED_GatewayImport.cpp`) — confirmed from

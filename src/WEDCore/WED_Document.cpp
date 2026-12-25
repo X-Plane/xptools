@@ -201,70 +201,29 @@ WED_NWLinkAdapter *	WED_Document::GetNWLink(void)
 
 #include <chrono>
 
-void	WED_Document::Save(void)
+bool	WED_Document::Save(void)
 {
 	BroadcastMessage(msg_DocWillSave, reinterpret_cast<uintptr_t>(static_cast<IDocPrefs *>(this)));
 
-	enum {none,nobackup,both};
-	int stage = none;
-
-	//Create the strings path.
 	//earth.wed.xml,
 	//earth.wed.bak.xml,
-	//earth.wed.bak.bak.xml, deleted before the user sees it.
+	//earth.wed.bak.bak.xml, the backup of before, only there while we save. A save that fails puts it back.
 
-	//All or some of these are used through out
-
-	string xml = mFilePath;
-	xml += ".xml";
-
-	string bakXML = xml;
-	bakXML = bakXML.insert((bakXML.length()-4),".bak");
-
-	string tempBakBak = bakXML;
-	tempBakBak = tempBakBak.insert((bakXML.length()-4),".bak");
+	const string xml(mFilePath + ".xml"), bakXML(mFilePath + ".bak.xml"), tempBakBak(mFilePath + ".bak.bak.xml");
 
 	auto t0 = std::chrono::high_resolution_clock::now();
 
-#if 0
-	bool earth_wed_xml = FILE_exists(xml.c_str());
-	bool earth_wed_bak_xml = FILE_exists(bakXML.c_str());
+	// On Windows FILE_rename_file fails if the new name is taken, so nothing here relies on replacing a file.
+	const bool had_file = FILE_exists(xml.c_str());
+	FILE_delete_file(tempBakBak.c_str(), false);				// from a WED that ended while saving
+	bool has_old_backup = FILE_rename_file(bakXML.c_str(), tempBakBak.c_str()) == 0;
+	const bool has_backup = FILE_rename_file(xml.c_str(), bakXML.c_str()) == 0;
+	if (!has_backup && has_old_backup)							// then the old backup stays the backup
+	{
+		FILE_rename_file(tempBakBak.c_str(), bakXML.c_str());
+		has_old_backup = false;
+	}
 
-	//If there is no earth.wed.xml file for any reason
-	if(earth_wed_xml == false)
-	{
-		stage = none;
-	}
-	//If there is no back up and there is an earth.wed.xml
-	else if(earth_wed_xml == true && earth_wed_bak_xml == false)
-	{
-		stage = nobackup;
-	}
-	//If there is a back up and an earth.wed.xml
-	else if(earth_wed_xml == true && earth_wed_bak_xml == true)
-	{
-		stage = both;
-	}
-	//This is the renaming switch
-	switch(stage)
-	{
-	case none:
-		break;
-	case nobackup:
-		//Rename the current earth.wed.xml to earth.wed.bak.xml
-		FILE_rename_file(xml.c_str(),bakXML.c_str());
-		break;
-	case both:
-		//next rename the current earth.wed.bak.xml to earth.wed.bak.bak.xml
-		FILE_rename_file(bakXML.c_str(),tempBakBak.c_str());
-
-		//Rename the current earth.wed.xml to earth.wed.bak.xml
-		FILE_rename_file(xml.c_str(),bakXML.c_str());
-		break;
-	}
-#else
-	rename(xml.c_str(), bakXML.c_str());
-#endif
 	auto t1 = std::chrono::high_resolution_clock::now();
 	chrono::duration<double> elapsed = t1 - t0;
 	LOG_MSG("\nrename b4 save %.3lf s\n", elapsed.count());
@@ -273,62 +232,41 @@ void	WED_Document::Save(void)
 	//Create an xml file by opening the file located on the hard drive (windows)
 	//open a file for writing creating/nukeing if neccessary
 
+	string msg;
 	FILE * xml_file = fopen(xml.c_str(),"w");
 
 	if(xml_file == NULL)
-	{
-		string msg = "Can not open '" + xml + "' for writing.";
-		DoUserAlert(msg.c_str());
-		return;
-	}
-
-	int ferrorErr = ferror(xml_file);
-		//If everything else has worked
-	if(ferrorErr == 0)
+		msg = "Can not open '" + xml + "' for writing.";
+	else
 	{
 		WriteXML(xml_file);
+		const bool write_failed = ferror(xml_file) != 0;		// fclose only tells about the last piece
+		if (fclose(xml_file) != 0 || write_failed)
+			msg = "Error while writing '" + xml + "'.";
 	}
-
-	int fcloseErr = fclose(xml_file);
 
 	t1 = std::chrono::high_resolution_clock::now();
 	elapsed = t1 - t0;
 	LOG_MSG("xml write %.3lf s\n", elapsed.count());
 	t0 = t1;
 
-	if(ferrorErr != 0 || fcloseErr != 0)
+	if(!msg.empty())
 	{
-		string msg =  "Error while writing '" + xml + "'";
-#if 0
-		switch(stage)
+		// Put back the files that we have moved, and only those: an older backup must not become the main file.
+		bool file_is_back = true;
+		if (has_backup)
 		{
-			case none:
-				FILE_delete_file(xml.c_str(), false);
-				break;
-			case nobackup:
-				//Delete's the bad save
-				FILE_delete_file(xml.c_str(), false);
-				//un-renames the old one
-				FILE_rename_file(bakXML.c_str(),xml.c_str());
-				msg += " or creating backup '" + bakXML;
-				break;
-			case both:
-				//delete incomplete file
-				FILE_delete_file(xml.c_str(), false);
-
-				//un-rename earth.wed.bak.xml to earth.wed.xml
-				FILE_rename_file(bakXML.c_str(), xml.c_str());
-
-				//un-rename earth.wed.bak.bak.xml to earth.wed.bak.xml
+			FILE_delete_file(xml.c_str(), false);
+			file_is_back = FILE_rename_file(bakXML.c_str(), xml.c_str()) == 0;
+			if (file_is_back && has_old_backup)
 				FILE_rename_file(tempBakBak.c_str(), bakXML.c_str());
-				msg += " or renaming backups to '" + bakXML + "' or '" + tempBakBak;
-				break;
 		}
-#else
-		rename(bakXML.c_str(), xml.c_str());
-#endif
-		msg += "'.";
-		DoUserAlert(msg.c_str());
+		else if (!had_file)
+			FILE_delete_file(xml.c_str(), false);
+		else
+			file_is_back = xml_file == NULL;					// else we have written over it
+		if (!file_is_back)
+			SetDirty();											// no undo leads back to what is in the file now
 	}
 	else
 	{
@@ -336,18 +274,17 @@ void	WED_Document::Save(void)
 		mArchive.SetSaved();
 		mOnDisk=true;
 		mPrefsChanged=false;
+		if (has_old_backup)
+			FILE_delete_file(tempBakBak.c_str(), false);
 	}
-#if 0
-	//if the second backup still exists after the error handling
-	if(FILE_exists(tempBakBak.c_str()) == true)
-	{
-		//Delete it
-		FILE_delete_file(tempBakBak.c_str(), false);
-	}
-#endif
 	t1 = std::chrono::high_resolution_clock::now();
 	elapsed = t1 - t0;
 	LOG_MSG("delete aft save %.3lf s\n", elapsed.count());
+
+	BroadcastMessage(msg_DocSaveDone, 0);
+	if (!msg.empty())
+		DoUserAlert(msg.c_str());
+	return msg.empty();
 }
 
 string	WED_Document::ReadXML(const string& fname, bool keep, bool& exists)
@@ -495,7 +432,7 @@ bool	WED_Document::TryClose(void)
 		string msg = string("Save changes to scenery package ") + mPackage + string(" before closing?");
 
 		switch(DoSaveDiscardDialog("Save changes before closing...",msg.c_str())) {
-		case close_Save:	Save();	break;
+		case close_Save:	if (!Save()) return false;	break;
 		case close_Discard:			break;
 		case close_Cancel:	return false;
 		}

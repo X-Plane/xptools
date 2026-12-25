@@ -143,3 +143,4 @@
 2026-12-25 | fix | An import while opening a package counts as a change → wed-object-model.md
 2026-12-25 | fix | A file with the same object ID twice is refused as damaged, so the backup is offered → wed-object-model.md
 2026-12-25 | fix | After "Open backup" the document is dirty; undo of a Revert and the settings → wed-object-model.md, punch list
+2026-12-25 | fix | A failed save puts the files back, keeps the document open and changed, and sees write errors in the middle → wed-object-model.md, wed-core-services.md, utils-platform-and-files.md, punch list

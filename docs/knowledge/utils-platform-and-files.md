@@ -62,9 +62,6 @@
   - `std::ifstream` is *not* wrapped. `WED_MetaDataDefaults.cpp` and `WED_MetadataUpdate.cpp`
     open the cached metadata CSV (under `%APPDATA%`) with it. They also check `t.bad()`, which a
     failed open doesn't set, so the failure is silent.
-  - Plain `rename()` in `WED_Document::Save`, which makes the `.bak` of `earth.wed.xml` (and
-    also fails on Windows when the target exists). See "Save" in
-    [wed-object-model.md](wed-object-model.md#persistence-earthwedxml).
   - `DSFLib.cpp`'s 7z path calls lzma's `InFile_Open` → `CreateFileA`. If that fails, the code
     returns `dsf_ErrCouldNotOpenFile` without trying the plain `fopen` fallback. So DSF import
     from a non-ASCII path on Windows plausibly fails. [Needs Runtime] See
