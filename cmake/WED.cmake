@@ -1,6 +1,5 @@
 if (APPLE)
 	set(WED_PLATFORM_SOURCES
-		src/UI/ObjCUtils.mm
 		src/Utils/PlatformUtils.mac.mm
 		src/Network/PCSBSocket.lin.cpp
 		src/Network/PCSBSocketUDP.lin.cpp
@@ -264,8 +263,10 @@ set (WED_SOURCES
 	src/WEDImportExport/WED_SceneryPackExport.h
 	src/WEDImportExport/WED_VerTable.cpp
 	src/WEDImportExport/WED_VerTable.h
-	src/WEDLibrary/WED_LibraryPreviewPane.cpp
-	src/WEDLibrary/WED_LibraryPreviewPane.h
+	src/WEDLibrary/WED_LibraryPreview.cpp
+	src/WEDLibrary/WED_LibraryPreview.h
+	src/WEDLibrary/WED_LibraryPreviewWidget.qt.cpp
+	src/WEDLibrary/WED_LibraryPreviewWidget.qt.h
 	src/WEDLibrary/WED_LibraryPanel.qt.cpp
 	src/WEDLibrary/WED_LibraryPanel.h
 	src/WEDMap/WED_Colors.cpp

@@ -318,3 +318,12 @@ One entry per open choice, in this form:
 - **Choice:** the stored size, and with it `main_split2`, so that the property panes stay 350 wide.
 - **Reason:** the committed baselines stay usable: a new run has 0 differences to those of Linux and Windows, with the panel open and closed. To the Mac's it has the 4 that the Linux baseline has too.
 - **Reverse:** `window/width` and `window/main_split2` in `parity_package/earth.wed.xml`.
+
+## 30. The text over an empty preview hides the picture from Qt too (2026-12-25, part 7, Task 3)
+
+- **Question:** the plan counts the preview's paint events for each selection, also when nothing is selected any more. Then none comes, as the label
+  "Select an item in the library" covers the whole picture, and Qt doesn't paint what an opaque widget covers. What should the test look at?
+- **Options:** a label that isn't opaque, so that the picture is drawn under it; the label itself.
+- **Choice:** without a selection, `previewIsDrawnForEachSelection` checks that the label is visible and as large as the picture.
+- **Reason:** that is what the user sees. The next selection hides the label, and the picture is drawn anew then.
+- **Reverse:** the last lines of `pick` in the test.

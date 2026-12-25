@@ -1,6 +1,6 @@
 #include "WED_LibraryPanel.h"
 #include "WED_LibraryMgr.h"
-#include "WED_LibraryPreviewPane.h"
+#include "WED_LibraryPreviewWidget.qt.h"
 #include "WED_MapPane.h"
 #include "WED_Messages.h"
 #include "WED_PackageMgr.h"
@@ -18,7 +18,8 @@
 #include <QTreeView>
 #include <QVBoxLayout>
 
-#define PANEL_WIDTH	300
+#define PANEL_WIDTH		300
+#define PREVIEW_HEIGHT	300
 
 /************************************************************************************************************
  * MODEL
@@ -197,10 +198,12 @@ struct WED_LibraryPanel::Widgets {
 	QTreeView *						list;
 	LibraryModel *					model;
 	std::unique_ptr<GUI_QtFocus>	focus;		// goes with us, and with it the connections
+	QPointer<WED_LibraryPreviewWidget>	preview;
+	std::unique_ptr<GUI_QtFocus>	preview_focus;
 };
 
-WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_LibraryMgr * mgr) :
-	mLibrary(mgr), mMap(nullptr), mPreview(nullptr), mWidgets(new Widgets), mMarking(false)
+WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_LibraryMgr * mgr, WED_ResourceMgr * res_mgr, ITexMgr * tex_mgr) :
+	mLibrary(mgr), mMap(nullptr), mWidgets(new Widgets), mMarking(false)
 {
 	QWidget * box = mWidgets->box = new QWidget;
 	mWidgets->search = new QLineEdit;
@@ -234,6 +237,11 @@ WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_Li
 	window->AddPanel("library", "Library", xwin_panel_left, PANEL_WIDTH, box);
 	mWidgets->focus.reset(new GUI_QtFocus(parent, box));
 
+	WED_LibraryPreviewWidget * preview = mWidgets->preview = new WED_LibraryPreviewWidget(res_mgr, tex_mgr);
+	preview->on_pick = [this](const string& vpath) { Picked(vpath); };
+	window->AddPanel("library_preview", "Library Preview", xwin_panel_left, PANEL_WIDTH, preview, PREVIEW_HEIGHT);
+	mWidgets->preview_focus.reset(new GUI_QtFocus(parent, preview));
+
 	ListPacks();
 	Rebuild(true);
 	QObject::connect(mWidgets->search, &QLineEdit::textChanged, mWidgets->focus.get(), [this] { Rebuild(true); });
@@ -249,6 +257,8 @@ WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_Li
 WED_LibraryPanel::~WED_LibraryPanel()
 {
 	mWidgets->focus.reset();
+	mWidgets->preview_focus.reset();
+	if (mWidgets->preview) mWidgets->preview->Detach();
 	if (mWidgets->box)
 	{
 		mWidgets->model->clear();			// no folder is left that could ask the library
@@ -257,11 +267,9 @@ WED_LibraryPanel::~WED_LibraryPanel()
 	delete mWidgets;
 }
 
-void	WED_LibraryPanel::SetMap(WED_MapPane * map, WED_LibraryPreviewPane * preview)
+void	WED_LibraryPanel::SetMap(WED_MapPane * map)
 {
 	mMap = map;
-	mPreview = preview;
-	preview->AddListener(this);
 }
 
 void	WED_LibraryPanel::Rebuild(bool new_search)
@@ -308,12 +316,12 @@ void	WED_LibraryPanel::Select(const string& path)
 	XWinQtKeep keep(im);
 	if (path.empty())
 	{
-		mPreview->ClearResource();
+		mWidgets->preview->SetResource("", res_None, 1);
 		return;
 	}
 	const size_t top = path.find('/');
 	const string vpath = top + 1 < path.size() ? path.substr(top + 1) : path.substr(0, top);
-	mPreview->SetResource(vpath, mLibrary->GetResourceType(vpath), mLibrary->GetNumVariants(vpath));
+	mWidgets->preview->SetResource(vpath, mLibrary->GetResourceType(vpath), mLibrary->GetNumVariants(vpath));
 	if (!im->owner) return;				// and we are gone too
 	mMap->SetResource(vpath, mLibrary->GetResourceType(vpath));
 }
@@ -349,14 +357,18 @@ void	WED_LibraryPanel::ReceiveMessage(
 	{
 		ListPacks();
 		Rebuild(false);
+		mWidgets->preview->Redraw();
 	}
-	else if (inSrc == mPreview && inMsg == WED_PRIVATE_MSG_BASE)		// a picture in the preview of a folder was clicked
-	{
-		const string vpath((const char *) inParam);
-		string path = mSelected.substr(0, mSelected.find('/') + 1) + vpath;
-		if (!mWidgets->model->Find(QString::fromStdString(path)).isValid()) path = "Library/" + vpath;		// can be from there too
-		Select(path);
-		MarkSelected();
-		mWidgets->list->scrollTo(mWidgets->list->currentIndex());
-	}
+}
+
+void	WED_LibraryPanel::Picked(const string& vpath)
+{
+	XWinQtImpl * im = XQt_WindowAround(mWidgets->box);
+	XWinQtKeep keep(im);
+	string path = mSelected.substr(0, mSelected.find('/') + 1) + vpath;
+	if (!mWidgets->model->Find(QString::fromStdString(path)).isValid()) path = "Library/" + vpath;		// can be from there too
+	Select(path);
+	if (!im->owner) return;				// and we are gone too
+	MarkSelected();
+	mWidgets->list->scrollTo(mWidgets->list->currentIndex());
 }

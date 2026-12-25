@@ -64,7 +64,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 		QAction *			button;			// in the strip of the side where it was docked last
 	};
 	// Raise it when WED gets another panel: stored layouts are then forgotten. In one that doesn't name the panel, Qt gives it any width it likes.
-	enum { layout_version = 1 };
+	enum { layout_version = 2 };
 	void			PanelsChanged(void);					// or the window's size: gives the content its size now, and tells the XWin
 
 	// XWinPanelStrip.qt.cpp

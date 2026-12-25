@@ -57,6 +57,7 @@ def test_library_panel(scratch):
     call("set_viewport", ids=[runway["id"]])
     tool = lambda: [t["name"] for t in call("list_tools")["tools"] if t["current"]][0]
     width = lambda: call("get_viewport")["window_size"][0]
+    panels = lambda: [r[40 * 3:(left - 10) * 3] for r in pixels(scratch, "full")[0]]      # without the strip
 
     window, in_window = pixels(scratch, "window")
     full, f = pixels(scratch, "full")
@@ -88,7 +89,7 @@ def test_library_panel(scratch):
 
     def find_facade():
         for y in range(refused[-1] + 9, refused[-1] + 45, 6):
-            for x in range(20, 80, 4):
+            for x in range(40, 80, 4):
                 click(x, y)                                             # opens "Local" if this is its triangle
                 for row in range(y + 9, y + 36, 9):
                     click(left // 2, row)
@@ -106,11 +107,19 @@ def test_library_panel(scratch):
         click(left // 2, refused[-1] + 40)
         check("a click in a panel saves the name that was typed (%s, %s)" % (space, new), typing and new in name())
 
-    before = width()
-    y = next((y for y in range(top + 5, top + 100, 8) if click(9, y) or width() != before), top)
-    check("a click on the strip hides the panel", width() > before + 100)
-    click(9, y)
-    check("and shows it again", width() == before)
+    # The strip has a button for the library and one for the preview
+    buttons, before, shown = [], width(), panels()
+    for y in range(top + 5, top + 250, 24):
+        click(9, y)
+        if panels() != shown:
+            buttons.append(y)
+            click(9, y)
+            shown = panels()                                            # the selection can look different without the focus
+    both = lambda: buttons and [click(9, y) for y in (buttons[0], buttons[-1])]
+    both()
+    check("clicks on the strip hide both panels", width() > before + 100)
+    both()
+    check("and show them again", width() == before)
     call("close_document", if_dirty="discard")
 
 def main(wed):

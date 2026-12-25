@@ -31,7 +31,6 @@
 #include "WED_MapPane.h"
 #include "WED_TCEPane.h"
 #include "WED_LibraryPanel.h"
-#include "WED_LibraryPreviewPane.h"
 #include "WED_MapPreviewPane.h"
 #include "WED_MapPreviewWindow.h"
 #include "WED_PropertyHelper.h"
@@ -71,10 +70,9 @@
 #include "WED_Server.h"
 #endif
 
-#define PREVIEW_WIDTH 200
 #define MIN_RIGHT_WIDTH 200		// for the property panes: with less, the hierarchy shows no names
 #define MIN_MAP_WIDTH 100		// with the tool buttons
-#define MIN_CONTENT 500, 200		// all of these, beside the panels
+#define MIN_CONTENT 300, 200		// both of these, beside the panels
 
 #define ONE_BIG_GRADIENT 0   // define his if wanting a single gradient for map + both sidepanes
 
@@ -138,14 +136,8 @@ WED_DocumentWindow::WED_DocumentWindow(
 	 * LIBRARY-SIDE
 	****************************************************************************************************************************************************************/
 
-	WED_LibraryPreviewPane * libprev = new WED_LibraryPreviewPane(this, mDocument->GetResourceMgr(), WED_GetTexMgr(mDocument));
-	libprev->SetBounds(0, 0, PREVIEW_WIDTH, splitter_b[3]);
-	libprev->SetParent(packer);
-	libprev->Show();
-	libprev->SetSticky(1,1,0,1);
-
 	XWin::SetMinContentSize(MIN_CONTENT);
-	mLibraryPanel = new WED_LibraryPanel(this, this, inDocument->GetLibrary());
+	mLibraryPanel = new WED_LibraryPanel(this, this, inDocument->GetLibrary(), mDocument->GetResourceMgr(), WED_GetTexMgr(mDocument));
 
 	/****************************************************************************************************************************************************************
 	 * DA MAP
@@ -159,7 +151,7 @@ WED_DocumentWindow::WED_DocumentWindow(
 	double	lb[4];
 	mDocument->GetBounds(lb);
 	mMapPane = new WED_MapPane(this, lb, inDocument,inDocument->GetArchive());
-	mLibraryPanel->SetMap(mMapPane, libprev);
+	mLibraryPanel->SetMap(mMapPane);
 	mMapPane->SetParent(mMainSplitter2);
 	mMapPane->Show();
 	mMapPane->SetSticky(1,1,1,1);
@@ -169,7 +161,6 @@ WED_DocumentWindow::WED_DocumentWindow(
 	top_bar->Show();
 	packer->PackPane(top_bar, gui_Pack_Top);
 	top_bar->SetSticky(1,0,1,1);
-	packer->PackPane(libprev, gui_Pack_Left);
 	packer->PackPane(mMainSplitter2, gui_Pack_Center);
 
 
@@ -376,8 +367,8 @@ void	WED_DocumentWindow::PlaceSplitters(void)
 	XWin::GetClientSize(zw,zw+1);
 	if (GetBoundsToStore(xy,stored) || mOpenedWidth == 0) mOpenedWidth = zw[0];
 	GUI_Pane::GetBounds(b);
-	mRoom = max(MIN_RIGHT_WIDTH, b[2] + mOpenedWidth - zw[0] - PREVIEW_WIDTH);
-	const int most = max(MIN_RIGHT_WIDTH, b[2] - PREVIEW_WIDTH - MIN_MAP_WIDTH);
+	mRoom = max(MIN_RIGHT_WIDTH, b[2] + mOpenedWidth - zw[0]);
+	const int most = max(MIN_RIGHT_WIDTH, b[2] - MIN_MAP_WIDTH);
 	mMainSplitter2->AlignContentsAt(b[2] - min(WidthOnScreen(mStoredSize[0] - mStoredSplit[1]), most));
 	mPropSplitter->AlignContentsAt((int) lround((double) mStoredSplit[2] * b[3] / mStoredSize[1]));
 	mPlacedRight = RightWidth();

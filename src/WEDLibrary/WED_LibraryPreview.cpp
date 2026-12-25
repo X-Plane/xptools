@@ -21,15 +21,12 @@
  *
  */
 
-#include "WED_LibraryPreviewPane.h"
+#include "WED_LibraryPreview.h"
 
 #if APL
 	#include <OpenGL/gl.h>
-	#include <OpenGL/glu.h>
-	#include "ObjCUtils.h"
 #else
 	#include "glew.h"
-	#include <GL/glu.h>
 #endif
 
 #include "ITexMgr.h"
@@ -38,31 +35,21 @@
 #include "BitmapUtils.h"
 
 #include "GUI_DrawUtils.h"
-#include "GUI_Broadcaster.h"
 #include "GUI_GraphState.h"
 #include "GUI_Fonts.h"
-#include "GUI_Messages.h"
 #include "GUI_PixelScale.h"
-#include "GUI_Resources.h"
-#include "WED_Menus.h"
 
 #include "WED_Colors.h"
 #include "WED_LibraryMgr.h"
 #include "WED_Globals.h"
 #include "WED_ResourceMgr.h"
 #include "WED_PreviewLayer.h"
-#include "XWinGL.h"
-#include "WED_Messages.h"
 
 #include "XObjDefs.h"
 #include "ObjDraw.h"
 #include "XESConstants.h"
 
 #define length_with_units(x) (x)*(gIsFeet ? MTR_TO_FT : 1), gIsFeet ? "ft" : "m"
-
-enum {
-	next_variant = GUI_APP_MESSAGES
-};
 
 static int best_num_rows(int items, int num_cols)
 {
@@ -83,89 +70,31 @@ static int best_num_cols(int items, int w_pixels, int h_pixels)
 }
 
 
-WED_LibraryPreviewPane::WED_LibraryPreviewPane(GUI_Commander * cmdr, WED_ResourceMgr * res_mgr, ITexMgr * tex_mgr) : GUI_Commander(cmdr), mResMgr(res_mgr), mTexMgr(tex_mgr),mZoom(1.0),
-                               mPsi(10),mThe(10), mHgt(10), mWid(20), mWalls(4), mType(res_None)
+WED_LibraryPreview::WED_LibraryPreview(WED_ResourceMgr * res_mgr, ITexMgr * tex_mgr) : mResMgr(res_mgr), mTexMgr(tex_mgr), mType(res_None)
 {
-		int k_reg[4] = { 0, 0, 1, 3 };
-		int k_hil[4] = { 0, 1, 1, 3 };
-
-//		int b[4]; GetBounds(b);  // No good, bounds not established at this point
-
-		mInfoButton = new GUI_Button("push_buttons.png",btn_Push,k_reg, k_hil,k_reg,k_hil);
-		mInfoButton->SetBounds(5,45,55,45+GUI_GetImageResourceHeight("push_buttons.png") / 3);
-//		mInfoButton->SetBounds(b[2]-55,b[3]-5-GUI_GetImageResourceHeight("push_buttons.png") / 3,b[2]-5,b[4]-5);
-		mInfoButton->SetSticky(1,1,0,0); // follow left bottom corner
-		mInfoButton->SetParent(this);
-		mInfoButton->SetMsg(next_variant,0);
-		mInfoButton->AddListener(this);
-		mInfoButton->Hide();
-
-		if(XWinGL * win = dynamic_cast<XWinGL *>(cmdr)) win->SetGLContext();
-		mMSAA = 1;
-		GLint tmp = 0;
-		glGetIntegerv(GL_SAMPLES, &tmp);
-		if(tmp > 1)
-		{
-			mMSAA = 0;
-			LOG_MSG("I/Lpp MSAA externally overridden already\n");
-		}
-#if APL
-		const char * ext_str = (const char *)glGetString(GL_EXTENSIONS);
-		if(ext_str == nullptr || strstr(ext_str, "GL_ARB_framebuffer_object") == nullptr)
-		{
-			mMSAA = 0;
-			LOG_MSG("I/Lpp no FBO's - MSAA disabled\n");
-		}
-
-		float f = get_retina_backing();
-		if (f != 1.0f)
-		{
-			mMSAA = 0;
-			LOG_MSG("I/Lpp backingScaleFactor %.3f - MSAA disabled\n", f);
-		}
-#endif
-		mLightBackground = false;
-		LOG_FLUSH();
 }
 
-void		WED_LibraryPreviewPane::ReceiveMessage(GUI_Broadcaster * inSrc, intptr_t inMsg, intptr_t inParam)
+void	WED_LibraryPreview::NextVariant(void)
 {
-	if(inMsg == next_variant)
-	{
-		if (mVariant < mNumVariants-1)
-			mVariant++;
-		else
-			mVariant = 0;
-
-		char s[16];
-		if(mType == res_Forest)
-			sprintf(s, "%dD", mVariant + 2);
-		else
-			sprintf(s,"%d/%d",mVariant + 1, mNumVariants);
-		mInfoButton->SetDescriptor(s);
-	}
+	mVariant = (mVariant + 1) % mNumVariants;
 }
 
-void WED_LibraryPreviewPane::SetResource(const string& r, int res_type, int variants)
+string	WED_LibraryPreview::GetVariant(void) const
+{
+	if (mNumVariants < 2) return string();
+	return mType == res_Forest ? to_string(mVariant + 2) + "D" : to_string(mVariant + 1) + "/" + to_string(mNumVariants);
+}
+
+void WED_LibraryPreview::SetResource(const string& r, int res_type, int variants)
 {
 	mRes = r;
 	mType = res_type;
 	mVariant = 0;
 	mNumVariants = variants;
-	Refresh();
 	//	mHgt = 0.0;
 
 	if(res_type == res_Object || res_type == res_Facade)
 	{
-		if(mNumVariants > 1)
-		{
-			char s[16]; sprintf(s,"%d/%d",mVariant+1,mNumVariants);
-			mInfoButton->SetDescriptor(s);
-			mInfoButton->Show();
-		}
-		else
-			mInfoButton->Hide();
-
 		if(res_type == res_Facade)
 		{
 			const fac_info_t * fac;
@@ -190,21 +119,17 @@ void WED_LibraryPreviewPane::SetResource(const string& r, int res_type, int vari
 		const for_info_t* fst;
 		if (mResMgr->GetFor(mRes, fst) && fst->has_3D)
 		{
-			mInfoButton->SetDescriptor("3D");
 			mVariant = 1;
 			mNumVariants = 2;
-			mInfoButton->Show();
 		}
 		else
 		{
 			mNumVariants = 1;
-			mInfoButton->Hide();
 		}
 	}
 	else
 	{
 		mNumVariants = 1;     // we haven't yet implemented variant display for anything else
-		mInfoButton->Hide();
 		if(res_type == res_Directory)
 		{
 			mWalls = 1;
@@ -255,92 +180,56 @@ void WED_LibraryPreviewPane::SetResource(const string& r, int res_type, int vari
 	}
 }
 
-void WED_LibraryPreviewPane::ClearResource(void)
+void	WED_LibraryPreview::Zoom(double notches)
 {
-	mRes.clear();
-	mType = res_None;
-	mInfoButton->Hide();
-	Refresh();
+	mZoom = fltlim(mZoom * pow(1.2, -notches), 0.1, 3.0);
 }
 
-int	WED_LibraryPreviewPane::ScrollWheel(int x, int y, int dist, int axis)
+void	WED_LibraryPreview::GetTile(int n, int w, int h, int b[4]) const
 {
-	if (axis != 0) return 1;		// sideways, on a touchpad: nothing to zoom
-
-	while(dist > 0)
-	{
-		mZoom /= 1.2;
-		--dist;
-	}
-	while(dist < 0)
-	{
-		mZoom *= 1.2;
-		++dist;
-	}
-	mZoom=fltlim(mZoom,0.1,3.0);
-	Refresh();
-	return 1;
+	const int num_x = best_num_cols(mRess.size(), w, h);
+	const int num_y = best_num_rows(mRess.size(), num_x);
+	const int x = n % num_x, y = num_y - 1 - n / num_x;
+	b[0] = w * x / num_x;
+	b[1] = h * y / num_y;
+	b[2] = w * (x + 1) / num_x;
+	b[3] = h * (y + 1) / num_y;
 }
 
-void	WED_LibraryPreviewPane::MouseUp(int x, int y, int button)
+string	WED_LibraryPreview::GetItemAt(int x, int y, int w, int h) const
 {
-
-	if(mX == x && mY == y && mType == res_Directory && mRess.size() && button == 0)
-	{
-		int b[4]; GetBounds(b);
-
-		int w = b[2] - b[0];
-		int h = b[3] - b[1];
-
-		int num_x = best_num_cols(mRess.size(), w, h);
-		int num_y = best_num_rows(mRess.size(), num_x);
-
-		int pos_x = (x - b[0]) / float (w) * num_x;
-		int pos_y = (y - b[1]) / float (h) * num_y;
-		int n = pos_x + num_x * (num_y - pos_y - 1);
-
-		// The right and top border belong to the pane, but to no tile. And the last row can have empty places.
-		if (pos_x < 0 || pos_x >= num_x || pos_y < 0 || pos_y >= num_y || n >= mRess.size()) return;
-
-//		for(auto& mr : mRess)
-//			LOG_MSG("%s, %d\n", mr.first.c_str(), mr.second);
-//		LOG_MSG("pos_x=%d pos_y=%d %d\n", pos_x, pos_y, pos_x + num_x * (num_y - pos_y - 1));
-//		LOG_FLUSH();
-
-		//SetResource(mRess[pos_x + num_x * (num_y - pos_y - 1)].first, mRess[pos_x + num_x * (num_y - pos_y - 1)].second);
-		BroadcastMessage(WED_PRIVATE_MSG_BASE, (intptr_t) mRess[n].first.c_str());
-		Refresh();
-	}
+	if (mType == res_Directory)
+		for (int n = 0; n < mRess.size(); ++n)
+		{
+			int b[4];
+			GetTile(n, w, h, b);
+			if (x >= b[0] && x < b[2] && y >= b[1] && y < b[3]) return mRess[n].first;
+		}
+	return string();
 }
 
-int	WED_LibraryPreviewPane::MouseDown(int x, int y, int button)
+void	WED_LibraryPreview::Press(int x, int y, int w, int h)
 {
-	mX = x;
-	mY = y;
 	mPsiOrig=mPsi;
 	mTheOrig=mThe;
 	mHgtOrig=mHgt;
 	mWidOrig=mWid;
 
-    if (mType == res_Polygon)
-    {
+	if (mType == res_Polygon)
+	{
 		const pol_info_t * pol;
-		if (!mResMgr->GetPol(mRes,pol)) return 1;
+		if (!mResMgr->GetPol(mRes,pol)) return;
 
 		if (pol->mSubBoxes.size())
 		{
-			int b[4]; GetBounds(b);
-			float prev_space = min(b[2]-b[0],b[3]-b[1]);
+			float prev_space = min(w, h);
 
-			TexRef	tref = mTexMgr->LookupTexture(pol->base_tex.c_str(),true, pol->wrap ? (tex_Compress_Ok|tex_Wrap) : tex_Compress_Ok);
-//			int tex_x, tex_y;
-//			mTexMgr->GetTexInfo(tref, &tex_x, &tex_y, NULL, NULL, NULL, NULL);
 			float tex_aspect = float(pol->proj_s) / float(pol->proj_t);
 			float ds = prev_space / mZoom * (tex_aspect > 1.0 ? 1.0 : tex_aspect);
 			float dt = prev_space / mZoom * (tex_aspect > 1.0 ? 1.0/tex_aspect : 1.0);
 
-			float x1 = 0.5 *(b[2] + b[0] - ds);         // texture left bottom corner
-			float y1 = 0.5* (b[3] + b[1] - dt);
+			float x1 = 0.5 * (w - ds);         // texture left bottom corner
+			float y1 = 0.5 * (h - dt);
 
 			Point2 st = Point2((x-x1)/ds, (y-y1)/dt);   // texture coodinates where we clicked at
 
@@ -378,17 +267,12 @@ int	WED_LibraryPreviewPane::MouseDown(int x, int y, int button)
 		}
 		else
 			mResMgr->SetPolUV(mRes,Bbox2());                 // there are no subboxes defined at all
-
-		Refresh();
 	}
-	return 1;
 }
 
-void	WED_LibraryPreviewPane::MouseDrag(int x, int y, int button)
+void	WED_LibraryPreview::Drag(int dx, int dy, bool sizes)
 {
-	float dx = x - mX;
-	float dy = y - mY;
-	if((mType == res_Facade || mType == res_Object || mType == res_Road || mType == res_Autogen) && button == 1)
+	if((mType == res_Facade || mType == res_Object || mType == res_Road || mType == res_Autogen) && sizes)
 	{
 		mHgt = mHgtOrig + (fabs(dy) < 100.0 ? dy * 0.1 : sign(dy)*(fabs(dy)-80) * 0.5);
 		mHgt = intlim(mHgt,0,250);
@@ -415,39 +299,15 @@ void	WED_LibraryPreviewPane::MouseDrag(int x, int y, int button)
 		else
 			mPsi = fltwrap(mPsi,-180,180);
 	}
-	Refresh();
 }
-
-GUI_DragOperation   WED_LibraryPreviewPane::DragEnter(int x, int y, GUI_DragData * drag, GUI_DragOperation allowed, GUI_DragOperation recommended)
-{
-	return allowed;
-}
-
-GUI_DragOperation   WED_LibraryPreviewPane::DragOver(int x, int y, GUI_DragData * drag, GUI_DragOperation allowed, GUI_DragOperation recommended)
-{
-	return allowed;
-}
-
-GUI_DragOperation   WED_LibraryPreviewPane::Drop(int x, int y, GUI_DragData * drag, GUI_DragOperation allowed, GUI_DragOperation recommended)
-{
-	#if DEV
-	printf(" WED_LibraryPreviewPane::Drop drag:%p allowed:%d recommend:%d\n",drag,allowed,recommended);
-	#endif
-	return gui_Drag_None;
-}
-
 
 #define VIEW_DISTANCE 2.5   // set to 0 for isometric, non-perspective view used before WED 2.1
-#define USE_2X2MSAA 1
 
-void	WED_LibraryPreviewPane::begin3d(const int *b, double radius_m)
+void	WED_LibraryPreview::begin3d(const int *b, double radius_m)
 {
-	const int d[4] = { GUI_ToDevice(b[0]), GUI_ToDevice(b[1]), GUI_ToDevice(b[2]), GUI_ToDevice(b[3]) };
-	int dx = d[2] - d[0];
-	int dy = d[3] - d[1];
-
-	double sx = ((dx > dy) ? ((double) dx / (double) dy) : 1.0) * 0.5;
-	double sy = ((dx > dy) ? 1.0 : ((double) dy / (double) dx)) * 0.5;
+	const double dx = b[2] - b[0], dy = b[3] - b[1];
+	const double sx = (dx > dy ? dx / dy : 1.0) * 0.5;
+	const double sy = (dx > dy ? 1.0 : dy / dx) * 0.5;
 
 	double act_radius = radius_m * mZoom;
 
@@ -461,63 +321,7 @@ void	WED_LibraryPreviewPane::begin3d(const int *b, double radius_m)
 	glLightModelfv(GL_LIGHT_MODEL_AMBIENT, ambient_color);
 	glLightModeli(GL_LIGHT_MODEL_LOCAL_VIEWER, false);
 	glEnable(GL_LIGHTING);
-#if USE_2X2MSAA
-//	if (GetModifiersNow() & gui_ShiftFlag) mMSAA = 0; else mMSAA = 1;
-	if(mMSAA)
-	{
-		mWindowFBO = 0;
-		glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &mWindowFBO);     // Qt draws the window in a FBO too, and may replace it any time
-		glGenFramebuffers(1, &mFBO);
-		glBindFramebuffer(GL_FRAMEBUFFER, mFBO);          CHECK_GL_ERR
-
-		glGenRenderbuffers(1, &mColBuf);                  CHECK_GL_ERR
-		glBindRenderbuffer(GL_RENDERBUFFER, mColBuf);     CHECK_GL_ERR
-		glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGB, dx, dy); CHECK_GL_ERR
-		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, mColBuf); CHECK_GL_ERR
-
-		glGenRenderbuffers(1, &mDepthBuf);                CHECK_GL_ERR
-		glBindRenderbuffer(GL_RENDERBUFFER, mDepthBuf);   CHECK_GL_ERR
-		glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, mWindowFBO ? GL_DEPTH24_STENCIL8 : GL_DEPTH_COMPONENT, dx, dy); CHECK_GL_ERR
-		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, mDepthBuf); CHECK_GL_ERR
-
-		bool disable_MSAA = false;
-		if(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE)
-		{
-			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, mFBO); CHECK_GL_ERR // copy the background - since we dont use any
-			                                                           // blend mode when Bliting buffer back at the end
-			glBindFramebuffer(GL_READ_FRAMEBUFFER, mWindowFBO);
-			glBlitFramebuffer(d[0], d[1], d[2], d[3], 0, 0, dx, dy, GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT, GL_NEAREST);
-			int glerr = glGetError();
-			if(glerr != GL_NONE)//TODO:mroe: seen GL_INVALID_OPERATION Error due format mismatch of GL_DEPTH_BUFFER_BIT size , cancel MSAA at this point for now
-			{
-				LOG_MSG("E/Lpp BlitFramebuffer failed %d %d %s\n", mColBuf, mDepthBuf, gluErrorString(glerr));
-				disable_MSAA = true;
-			}
-			else
-			{
-				glBindFramebuffer(GL_FRAMEBUFFER, mFBO);      CHECK_GL_ERR
-				glViewport(0, 0, dx, dy);                     CHECK_GL_ERR
-			}
-		}
-		else
-		{
-			LOG_MSG("E/Lpp FBO incomplete %d %d %s %s\n", mColBuf, mDepthBuf, gluErrorString(glGetError()), gluErrorString(glGetError()));
-			disable_MSAA = true;
-		}
-
-		if(disable_MSAA)
-		{
-			glBindFramebuffer(GL_FRAMEBUFFER, mWindowFBO);
-			glDeleteFramebuffers(1, &mFBO);
-			glDeleteRenderbuffers(1, &mColBuf);
-			glDeleteRenderbuffers(1, &mDepthBuf);
-			mMSAA = 0;
-			GUI_Viewport(b[0], b[1], b[2], b[3]);
-		}
-    }
-    else
-#endif
-        GUI_Viewport(b[0], b[1], b[2], b[3]);
+	GUI_Viewport(b[0], b[1], b[2], b[3]);
 
 	glMatrixMode(GL_PROJECTION);
 	glPushMatrix();
@@ -538,65 +342,37 @@ void	WED_LibraryPreviewPane::begin3d(const int *b, double radius_m)
 	glRotatef(mPsi,0,1,0);
 }
 
-void	WED_LibraryPreviewPane::end3d(const int *b)
+void	WED_LibraryPreview::end3d(void)
 {
 	glPopMatrix();
 	glMatrixMode(GL_PROJECTION);
 	glPopMatrix();
 
 	glPopAttrib();
-#if USE_2X2MSAA
-	if(mMSAA)
-	{
-		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, mWindowFBO); CHECK_GL_ERR
-		glBindFramebuffer(GL_READ_FRAMEBUFFER, mFBO);   CHECK_GL_ERR
-		if(mWindowFBO == 0) { glDrawBuffer(GL_BACK);    CHECK_GL_ERR }
-		const int d[4] = { GUI_ToDevice(b[0]), GUI_ToDevice(b[1]), GUI_ToDevice(b[2]), GUI_ToDevice(b[3]) };
-		glBlitFramebuffer(0, 0, d[2] - d[0], d[3] - d[1], d[0], d[1], d[2], d[3], GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT, GL_NEAREST);  CHECK_GL_ERR
-		glBindFramebuffer(GL_FRAMEBUFFER, mWindowFBO);  	CHECK_GL_ERR
-		glDeleteFramebuffers(1, &mFBO);
-		glDeleteRenderbuffers(1, &mColBuf);
-		glDeleteRenderbuffers(1, &mDepthBuf);
-	}
-#endif
 	glDisable(GL_LIGHTING);
 }
 
-void	WED_LibraryPreviewPane::Draw(GUI_GraphState * g)
+void	WED_LibraryPreview::Draw(int w, int h, float scale)
 {
-		int b[4]; GetBounds(b);
-		if(mType == res_Directory && mRess.size())
-		{
-			int w = b[2] - b[0];
-			int h = b[3] - b[1];
+	GUI_GraphState g;
+	g.BeginFrame(w, h, scale);
+	int b[4] = { 0, 0, w, h }, kTileAll[4] = { 0, 0, 1, 1 };
+	glColor4f(1, 1, 1, 1);				// the last frame can have left the colour of a line
+	GUI_DrawStretched(&g, "gradient.png", b, kTileAll);
 
-			int num_x = best_num_cols(mRess.size(), w, h);
-			int num_y = best_num_rows(mRess.size(), num_x);
-
-			int x = 0;
-			int y = num_y - 1;
-			for(auto& r : mRess)
-			{
-				int bb[4];
-				bb[0] = b[0] + w / num_x * x;
-				bb[2] = b[0] + w / num_x * (x+1);
-				bb[1] = b[1] + h / num_y * y;
-				bb[3] = b[1] + h / num_y * (y+1);
-
-				DrawOneItem(r.second, r.first, bb, g, r.first.c_str()+r.first.find_last_of('/') + 1);
-				x++;
-				if(x >= num_x)
-				{
-					x = 0;
-					y--;
-				}
-			}
-		}
-		else
-			DrawOneItem(mType, mRes, b, g);
+	glEnable(GL_SCISSOR_TEST);			// also for the clearing of the depth
+	const bool tiles = mType == res_Directory;
+	for (int n = 0; n < (tiles ? mRess.size() : 1); ++n)
+	{
+		if (tiles) GetTile(n, w, h, b);
+		GUI_Scissor(b[0], b[1], b[2], b[3]);
+		if (tiles)	DrawOneItem(mRess[n].second, mRess[n].first, b, &g, mRess[n].first.c_str() + mRess[n].first.find_last_of('/') + 1);
+		else		DrawOneItem(mType, mRes, b, &g);
+	}
+	glDisable(GL_SCISSOR_TEST);
 }
 
-void	WED_LibraryPreviewPane::DrawOneItem(int type, const string& res, int b[4], GUI_GraphState * g, const char * label)
+void	WED_LibraryPreview::DrawOneItem(int type, const string& res, int b[4], GUI_GraphState * g, const char * label)
 {
 	const XObj8 * o = nullptr;
 	const agp_t * agp = nullptr;
@@ -619,7 +395,6 @@ void	WED_LibraryPreviewPane::DrawOneItem(int type, const string& res, int b[4], 
 					{
 						g->SetState(false,1,false,!pol->kill_alpha,!pol->kill_alpha,false,false);
 						g->BindTex(tex_id,0);
-						GUI_Scissor(b[0], b[1], b[2], b[3]);
 
 						float tex_aspect = (float(pol->proj_s)) / (float(pol->proj_t));
 						float Ds = tex_aspect > 1.0 ? 1.0              : tex_aspect;
@@ -803,7 +578,7 @@ void	WED_LibraryPreviewPane::DrawOneItem(int type, const string& res, int b[4], 
 				glEnd();
 				glColor4f(1,1,1,1);
 
-				end3d(b);
+				end3d();
 			}
 			break;
 		case res_Forest:
@@ -840,11 +615,9 @@ void	WED_LibraryPreviewPane::DrawOneItem(int type, const string& res, int b[4], 
 
 				begin3d(b, real_radius);
 				draw_obj_at_xyz(mTexMgr, o, xyz_off[0], xyz_off[1], xyz_off[2],	0, g);
-				end3d(b);
+				end3d();
 			}
-			else if (mResMgr->GetAGP(res,agp) && agp->tiles.empty())
-				agp = nullptr;                         // only a valid header: nothing to draw, and no text below
-			else if (agp)
+			else if (mResMgr->GetAGP(res,agp) && !agp->tiles.empty())
 			{
 				double real_radius=pythag(                 // not ideal - only scaling from first tile, Tiles down the row might be much larger
 									agp->tiles[0].xyz_max[0] - agp->tiles[0].xyz_min[0],
@@ -886,14 +659,12 @@ void	WED_LibraryPreviewPane::DrawOneItem(int type, const string& res, int b[4], 
 					glEnd();
 					glColor4f(1, 1, 1, 1);
 				}
-				end3d(b);
+				end3d();
 			}
 			break;
 
 		case res_Road:
-			if(mResMgr->GetRoad(res,rd) && rd->vroad_types.empty())
-				rd = nullptr;                          // same as for an .agp without tiles
-			else if(rd)
+			if(mResMgr->GetRoad(res,rd) && !rd->vroad_types.empty())
 			{
 				int i = intlim(mWid/2,0,rd->vroad_types.size()-1);
 				//i=0;
@@ -967,126 +738,160 @@ void	WED_LibraryPreviewPane::DrawOneItem(int type, const string& res, int b[4], 
 						}
 					}
 				}
-				end3d(b);
+				end3d();
 			}
 			break;
 		}
 
 		if (label)
 			GUI_FontDraw(g, font_UI_Small, WED_Color_RGBA(wed_pure_white), (b[2]+b[0])/2,b[1]+5, label, align_Center);
-		else
-		{
-			// plot some additional information about the previewed object
-			char buf1[120] = "", buf2[120] = "";
-			switch(type)
-			{
-			case res_Facade:
-				if(fac && fac->wallName.size())
-				{
-					int n_wall = fac->wallName.size();
-					int raw_side = intround(mPsi/90) % mWalls;
-					int front_side = raw_side;
-					if(front_side < 0 || front_side >= n_wall) front_side = 0;
+	}
+}
 
-					snprintf(buf1, sizeof(buf1), "Wall \'%s\' intended for %s @ w=%.1lf%s", fac->wallName[front_side].c_str(), fac->wallUse[front_side].c_str(),
-						length_with_units(mWid));
-					snprintf(buf2, sizeof(buf2), "Type %d, %d wall%s for %s @ h=%dm", fac->is_new ? 2 : 1, n_wall, n_wall > 1 ? "s" : "", fac->h_range.c_str(), mHgt);
+string	WED_LibraryPreview::GetInfo(void) const
+{
+	const XObj8 * o = nullptr;
+	const agp_t * agp = nullptr;
+	const pol_info_t * pol = nullptr;
+	const lin_info_t * lin = nullptr;
+	const fac_info_t * fac = nullptr;
+	const for_info_t * fst = nullptr;
+	const str_info_t * str = nullptr;
+	const road_info_t * rd = nullptr;
+	map<int,road_info_t::vroad_t>::const_iterator vr_it;
+
+	switch(mType) {
+	case res_Polygon:	mResMgr->GetPol(mRes, pol);				break;
+	case res_Line:		mResMgr->GetLin(mRes, lin);				break;
+	case res_Facade:	mResMgr->GetFac(mRes, fac, mVariant);	break;
+	case res_Forest:	mResMgr->GetFor(mRes, fst);				break;
+	case res_String:	if (mResMgr->GetStr(mRes, str) && str->objs.size()) mResMgr->GetObjRelative(str->objs.front(), mRes, o);	break;
+	case res_Autogen:
+	case res_Object:	if (!mResMgr->GetObj(mRes, o, mVariant)) mResMgr->GetAGP(mRes, agp);	break;
+	case res_Road:
+		if (mResMgr->GetRoad(mRes, rd))
+		{
+			if (rd->vroad_types.empty()) return "No preview for this road network available";
+			vr_it = next(rd->vroad_types.begin(), intlim(mWid/2,0,rd->vroad_types.size()-1));
+		}
+		break;
+	}
+	if (agp && agp->tiles.empty()) return "No preview for this object available";
+	if (mType == res_Directory && mRess.empty()) return "No previews for this folder available";
+
+	char buf1[120] = "", buf2[120] = "";
+	switch(mType)
+	{
+	case res_Facade:
+		if(fac && fac->wallName.size())
+		{
+			int n_wall = fac->wallName.size();
+			int raw_side = intround(mPsi/90) % mWalls;
+			int front_side = raw_side;
+			if(front_side < 0 || front_side >= n_wall) front_side = 0;
+
+			snprintf(buf1, sizeof(buf1), "Wall \'%s\' intended for %s @ w=%.1lf%s", fac->wallName[front_side].c_str(), fac->wallUse[front_side].c_str(),
+				length_with_units(mWid));
+			snprintf(buf2, sizeof(buf2), "Type %d, %d wall%s for %s @ h=%dm", fac->is_new ? 2 : 1, n_wall, n_wall > 1 ? "s" : "", fac->h_range.c_str(), mHgt);
+		}
+		else
+			sprintf(buf2, "No preview for this facade available");
+		break;
+	case res_Polygon:
+		if(pol)
+			snprintf(buf1, sizeof(buf1), "%s %s", pol->description.c_str(), pol->decal.empty() ? "" : "(decal not shown)");
+		if (pol && pol->mSubBoxes.size())
+			sprintf(buf2, "Select desired part of texture by clicking on it");
+		break;
+	case res_Line:
+		if(lin)
+			snprintf(buf1, sizeof(buf1), "%s %s", lin->description.c_str(), lin->hasDecal ? "(decal not shown)" : "");
+		if (lin && lin->s1.size())
+			if(lin->eff_width < 1.5)
+				snprintf(buf2, sizeof(buf2), "w~%.0f%s",lin->eff_width * (gIsFeet ? 100.0/2.54 : 100.0), gIsFeet ? "in" : "cm" );
+			else
+				snprintf(buf2, sizeof(buf2), "w~%.1f%s", lin->eff_width / (gIsFeet ? 0.3048 : 1.0), gIsFeet ? "ft" : "m");
+		break;
+	case res_Autogen:
+	case res_Object:
+	case res_String:
+		if (o)
+		{
+			snprintf(buf1, sizeof(buf1), "%s", o->description.c_str());
+			int n = sprintf(buf2, "max h=%.1f%s", length_with_units(o->xyz_max[1]));
+			if (o->xyz_min[1] < -0.07)
+				n += sprintf(buf2 + n, ", below ground to %.1f%s", length_with_units(o->xyz_min[1]));
+		}
+		else if(agp)
+		{
+			int n = 0;
+			int tile_idx = intlim(mWid * 0.2, 0, agp->tiles.size()-1);
+			if(agp->tiles.size() > 1)
+			{
+				if (agp->tiles[0].cut_h.empty())
+				{
+					if (agp->tiles[tile_idx].id >= 0)
+						n = sprintf(buf1, "TILE_ID \'%d\' ", agp->tiles[tile_idx].id);
+					sprintf(buf1 + n, "%sshowing tiles #%d+ @ h=%dm", agp->tiles[tile_idx].has_scp ? "has scrapers, " : "", tile_idx, mHgt);
 				}
 				else
-					sprintf(buf2, "No preview for this facade available");
-				break;
-			case res_Polygon:
-				if(pol)
-					snprintf(buf1, sizeof(buf1), "%s %s", pol->description.c_str(), pol->decal.empty() ? "" : "(decal not shown)");
-				if (pol && pol->mSubBoxes.size())
-					sprintf(buf2, "Select desired part of texture by clicking on it");
-				break;
-			case res_Line:
-				if(lin)
-					snprintf(buf1, sizeof(buf1), "%s %s", lin->description.c_str(), lin->hasDecal ? "(decal not shown)" : "");
-				if (lin && lin->s1.size())
-					if(lin->eff_width < 1.5)
-						snprintf(buf2, sizeof(buf2), "w~%.0f%s",lin->eff_width * (gIsFeet ? 100.0/2.54 : 100.0), gIsFeet ? "in" : "cm" );
-					else
-						snprintf(buf2, sizeof(buf2), "w~%.1f%s", lin->eff_width / (gIsFeet ? 0.3048 : 1.0), gIsFeet ? "ft" : "m");
-				break;
-			case res_Autogen:
-			case res_Object:
-			case res_String:
-				if (o)
-				{
-					snprintf(buf1, sizeof(buf1), "%s", o->description.c_str());
-					int n = sprintf(buf2, "max h=%.1f%s", length_with_units(o->xyz_max[1]));
-					if (o->xyz_min[1] < -0.07)
-						n += sprintf(buf2 + n, ", below ground to %.1f%s", length_with_units(o->xyz_min[1]));
-				}
-				else if(agp)
-				{
-					int n = 0;
-					int tile_idx = intlim(mWid * 0.2, 0, agp->tiles.size()-1);
-					if(agp->tiles.size() > 1)
-					{
-						if (agp->tiles[0].cut_h.empty())
-						{
-							if (agp->tiles[tile_idx].id >= 0)
-								n = sprintf(buf1, "TILE_ID \'%d\' ", agp->tiles[tile_idx].id);
-							sprintf(buf1 + n, "%sshowing tiles #%d+ @ h=%dm", agp->tiles[tile_idx].has_scp ? "has scrapers, " : "", tile_idx, mHgt);
-						}
-						else
-							sprintf(buf1 + n, "%sshowing tile #%d @ h=%dm", agp->tiles[tile_idx].has_scp ? "has scrapers, " : "", tile_idx, mHgt);
-						n = sprintf(buf2, "%d different tiles, ", (int) agp->tiles.size());
-					}
-					else
-						snprintf(buf1, sizeof(buf1), "%s", agp->description.c_str());
-
-					n += sprintf(buf2 + n, "max h=%.1f%s", length_with_units(agp->tiles[tile_idx].xyz_max[1]));
-					if(agp->has_scp)
-					{
-						double min_scp(999), max_scp(0), step_scp(0);
-						for (const auto& t : agp->tiles)
-							if(t.has_scp)
-								for (const auto& a : t.objs)
-									if(a.scp_step > 0.0)
-									{
-										if(a.scp_min < min_scp) min_scp = a.scp_min;
-										if(a.scp_max > max_scp) max_scp = a.scp_max;
-										step_scp = a.scp_step;        // only meaningfull if either only one scraper or all have same step size
-									}
-						n += sprintf(buf2 + n, ", set_AGL %.1f - %.1f%s", min_scp / (gIsFeet ? 0.3048 : 1.0), length_with_units(max_scp));
-						n += sprintf(buf2 + n, " in %d x %.1f%s steps", step_scp > 0.1 ? intround((max_scp - min_scp)/step_scp) : 0, length_with_units(step_scp));
-						n += sprintf(buf2 + n, " @ %.1f%s", length_with_units(mHgt));
-					}
-				}
-				else if (str)
-					snprintf(buf1, sizeof(buf1), "%s", str->description.c_str());
-				break;
-			case res_Forest:
-				if (fst)
-				{
-					snprintf(buf1, sizeof(buf1), "%s", fst->description.c_str());
-				}
-				break;
-			case res_Road:
-				if(rd)
-				{
-					int n = snprintf(buf1, sizeof(buf1), "Road #%d \'%s\'", vr_it->second.rd_type, vr_it->second.description.c_str());
-					if(rd->road_types.count(vr_it->second.rd_type))
-					{
-						auto& r = rd->road_types.at(vr_it->second.rd_type);
-						if(r.wires.size())
-							snprintf(buf1+n, sizeof(buf1)-n, " h=%.0f%s", length_with_units(r.wires.front().end_height)); // assuming first wire is near top
-						else
-							snprintf(buf1+n, sizeof(buf1)-n, " w=%.0f%s", length_with_units(r.width));
-					}
-					snprintf(buf2, sizeof(buf2), "Total %d vroad, %d road types", (int) rd->vroad_types.size(), (int) rd->road_types.size());
-				}
-				break;
+					sprintf(buf1 + n, "%sshowing tile #%d @ h=%dm", agp->tiles[tile_idx].has_scp ? "has scrapers, " : "", tile_idx, mHgt);
+				n = sprintf(buf2, "%d different tiles, ", (int) agp->tiles.size());
 			}
+			else
+				snprintf(buf1, sizeof(buf1), "%s", agp->description.c_str());
 
-			if (buf1[0])
-				GUI_FontDraw(g, font_UI_Basic, WED_Color_RGBA(wed_pure_white), b[0]+5,b[1]+20, buf1);
-			if (buf2[0])
-				GUI_FontDraw(g, font_UI_Basic, WED_Color_RGBA(wed_pure_white), b[0]+5,b[1]+5, buf2);
+			n += sprintf(buf2 + n, "max h=%.1f%s", length_with_units(agp->tiles[tile_idx].xyz_max[1]));
+			if(agp->has_scp)
+			{
+				double min_scp(999), max_scp(0), step_scp(0);
+				for (const auto& t : agp->tiles)
+					if(t.has_scp)
+						for (const auto& a : t.objs)
+							if(a.scp_step > 0.0)
+							{
+								if(a.scp_min < min_scp) min_scp = a.scp_min;
+								if(a.scp_max > max_scp) max_scp = a.scp_max;
+								step_scp = a.scp_step;        // only meaningfull if either only one scraper or all have same step size
+							}
+				n += sprintf(buf2 + n, ", set_AGL %.1f - %.1f%s", min_scp / (gIsFeet ? 0.3048 : 1.0), length_with_units(max_scp));
+				n += sprintf(buf2 + n, " in %d x %.1f%s steps", step_scp > 0.1 ? intround((max_scp - min_scp)/step_scp) : 0, length_with_units(step_scp));
+				n += sprintf(buf2 + n, " @ %.1f%s", length_with_units(mHgt));
+			}
 		}
+		else if (str)
+			snprintf(buf1, sizeof(buf1), "%s", str->description.c_str());
+		break;
+	case res_Forest:
+		if (fst)
+		{
+			snprintf(buf1, sizeof(buf1), "%s", fst->description.c_str());
+		}
+		break;
+	case res_Road:
+		if(rd)
+		{
+			int n = snprintf(buf1, sizeof(buf1), "Road #%d \'%s\'", vr_it->second.rd_type, vr_it->second.description.c_str());
+			n = min(n, (int) sizeof(buf1) - 1);			// it is the length without the limit
+			if(rd->road_types.count(vr_it->second.rd_type))
+			{
+				auto& r = rd->road_types.at(vr_it->second.rd_type);
+				if(r.wires.size())
+					snprintf(buf1+n, sizeof(buf1)-n, " h=%.0f%s", length_with_units(r.wires.front().end_height)); // assuming first wire is near top
+				else
+					snprintf(buf1+n, sizeof(buf1)-n, " w=%.0f%s", length_with_units(r.width));
+			}
+			snprintf(buf2, sizeof(buf2), "Total %d vroad, %d road types", (int) rd->vroad_types.size(), (int) rd->road_types.size());
+		}
+		break;
 	}
+
+	string info;
+	for (const string line : { buf1, buf2 })
+	{
+		const size_t from = line.find_first_not_of(' ');			// many files have no description
+		if (from == string::npos) continue;
+		info += (info.empty() ? "" : "\n") + line.substr(from, line.find_last_not_of(' ') + 1 - from);
+	}
+	return info;
 }

@@ -8,9 +8,12 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDockWidget>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
+#include <QOpenGLWidget>
+#include <QPushButton>
 #include <QScrollBar>
 #include <QToolBar>
 #include <QToolButton>
@@ -879,7 +882,7 @@ private Q_SLOTS:
 #include "WED_Airport.h"
 #include "WED_DocumentWindow.h"
 #include "WED_GatewayExport.h"
-#include "WED_LibraryPreviewPane.h"
+#include "WED_LibraryPreviewWidget.qt.h"
 #include "WED_GatewayImport.h"
 #include "WED_MetadataUpdate.h"
 #include "WED_Globals.h"
@@ -897,11 +900,6 @@ template<GUI_TableGeometry * GUI_Table::* M> struct Expose {
 	friend GUI_TableGeometry *	GeometryOf(GUI_Table& table)	{ return table.*M; }
 };
 template struct Expose<&GUI_Table::mGeometry>;
-string&					ShownBy(WED_LibraryPreviewPane& preview);
-template<string WED_LibraryPreviewPane::* M> struct ExposeShown {
-	friend string&			ShownBy(WED_LibraryPreviewPane& preview)	{ return preview.*M; }
-};
-template struct ExposeShown<&WED_LibraryPreviewPane::mRes>;
 
 // Answers to dialogs. The save prompts take theirs from the list, then "discard".
 static int			sSavePrompts = 0;
@@ -1185,12 +1183,49 @@ struct Library {
 		return b;
 	}
 	Qt::DockWidgetArea	Side(void) const	{ return static_cast<QMainWindow *>(dock->parentWidget())->dockWidgetArea(dock); }
+	// With the preview, which else still takes the room. If the library floats, the preview is closed: of two floating windows the wrong one can be active.
 	void		Place(const QString& where) const
 	{
-		if (where == "right")		static_cast<QMainWindow *>(dock->parentWidget())->addDockWidget(Qt::RightDockWidgetArea, dock);
-		if (where == "bottom")		static_cast<QMainWindow *>(dock->parentWidget())->addDockWidget(Qt::BottomDockWidgetArea, dock);
-		if (where == "closed")		dock->close();
-		if (where == "floating")	dock->setFloating(true);
+		QMainWindow * w = static_cast<QMainWindow *>(dock->parentWidget());
+		QDockWidget * preview = w->findChild<QDockWidget *>("library_preview");
+		if (where == "floating")
+		{
+			preview->close();
+			dock->setFloating(true);
+			return;
+		}
+		for (QDockWidget * d : { dock, preview })
+		{
+			if (where == "right")	w->addDockWidget(Qt::RightDockWidgetArea, d);
+			if (where == "bottom")	w->addDockWidget(Qt::BottomDockWidgetArea, d);
+			if (where == "closed")	d->close();
+		}
+	}
+};
+
+// The library's preview, a panel of its own
+struct Preview {
+	QDockWidget *		dock;
+	QOpenGLWidget *		view = nullptr;
+	QPushButton *		variant = nullptr;
+	QLabel *			info = nullptr;
+	QLabel *			hint = nullptr;
+
+	explicit Preview(const Doc& doc) : dock(ImplOf(doc.w)->findChild<QDockWidget *>("library_preview"))
+	{
+		if (!dock) return;
+		view = dock->widget()->findChild<QOpenGLWidget *>();
+		variant = dock->widget()->findChild<QPushButton *>();
+		info = dock->widget()->findChild<QLabel *>("info");
+		hint = dock->widget()->findChild<QLabel *>("hint");
+	}
+	string	Shows(void) const	{ return static_cast<WED_LibraryPreviewWidget *>(dock->widget())->GetResource(); }
+	void	Drag(Qt::MouseButton button, const QPoint& from, const QPoint& to) const
+	{
+		QWidget * window = view->window();
+		QTest::mousePress(window->windowHandle(), button, Qt::NoModifier, view->mapTo(window, from));
+		QTest::mouseMove(window->windowHandle(), view->mapTo(window, to));
+		QTest::mouseRelease(window->windowHandle(), button, Qt::NoModifier, view->mapTo(window, to));
 	}
 };
 
@@ -2421,13 +2456,13 @@ private Q_SLOTS:
 		QCOMPARE(doc.d->GetArchive()->IsDirty(), dirty);
 
 		// Without a selection the preview is empty, and the map keeps what it has
-		WED_LibraryPreviewPane * preview = FindPane<WED_LibraryPreviewPane>(doc.w);
+		Preview preview(doc);
 		lib.Toggle("b");
 		lib.Pick("three.fac");
-		QCOMPARE(ShownBy(*preview), string("test/b/three.fac"));
+		QCOMPARE(preview.Shows(), string("test/b/three.fac"));
 		lib.Pick("three.fac", Qt::ControlModifier);
 		QVERIFY(!lib.IsSelected("three.fac"));
-		QCOMPARE(ShownBy(*preview), string());
+		QCOMPARE(preview.Shows(), string());
 		QCOMPARE(string(pane->GetNthTool(pane->GetCurrentTool())->GetToolName()), string("Facades"));
 	}
 
@@ -2438,8 +2473,7 @@ private Q_SLOTS:
 		QVERIFY(lib.IsThere());
 		lib.packs->setCurrentText("All Libraries");
 		lib.list->expandAll();
-		WED_LibraryPreviewPane * preview = FindPane<WED_LibraryPreviewPane>(doc.w);
-		GUI_Button * variant = FindPane<GUI_Button>(preview);
+		Preview preview(doc);
 		WED_MapPane * pane = doc.w->GetMapPane();
 		const int marquee = pane->CountTools() - 1;
 		pane->SetCurrentTool(marquee);
@@ -2447,7 +2481,7 @@ private Q_SLOTS:
 		{
 			lib.Pick(row);
 			QVERIFY(lib.IsSelected(row));
-			QCOMPARE(ShownBy(*preview), string(shows));
+			QCOMPARE(preview.Shows(), string(shows));
 			QCOMPARE(pane->GetCurrentTool(), marquee);
 		}
 
@@ -2455,15 +2489,12 @@ private Q_SLOTS:
 		lib.Pick("three.fac");
 		QVERIFY(pane->GetCurrentTool() != marquee);
 		pane->SetCurrentTool(marquee);
-		preview->ReceiveMessage(variant, GUI_APP_MESSAGES, 0);			// its button
-		string shown;
-		variant->GetDescriptor(shown);
-		QCOMPARE(shown, string("2/2"));
+		Library::Click(preview.variant, preview.variant->rect().center());
+		QCOMPARE(preview.variant->text(), QString("2/2"));
 		lib.Pick("three.fac");
 		QVERIFY(lib.IsSelected("three.fac"));
 		QCOMPARE(pane->GetCurrentTool(), marquee);
-		variant->GetDescriptor(shown);
-		QCOMPARE(shown, string("2/2"));
+		QCOMPARE(preview.variant->text(), QString("2/2"));
 	}
 
 	void previewWithoutResource_data()
@@ -2477,6 +2508,7 @@ private Q_SLOTS:
 		QTest::newRow("network without roads") << "empty.net" << false;
 		QTest::newRow("deselected facade") << "three.fac" << true;
 		QTest::newRow("deselected folder") << "a" << true;
+		QTest::newRow("folder without pictures") << "test" << false;
 	}
 	void previewWithoutResource()							// drawing it and using the mouse in it used to crash
 	{
@@ -2496,7 +2528,7 @@ private Q_SLOTS:
 		QVERIFY(lib.IsThere());
 		lib.packs->setCurrentText("All Libraries");
 		lib.list->expandAll();
-		WED_LibraryPreviewPane * preview = FindPane<WED_LibraryPreviewPane>(doc.w);
+		Preview preview(doc);
 		lib.Pick(name);
 		QVERIFY(lib.IsSelected(name));
 		QTest::qWait(100);
@@ -2506,35 +2538,27 @@ private Q_SLOTS:
 			QVERIFY(!lib.IsSelected(name));
 			QTest::qWait(100);
 		}
-		int b[4];
-		preview->GetBounds(b);
-		const QPoint at = doc.At((b[0] + b[2]) / 2, b[1] + (b[3] - b[1]) * 3 / 4);
-		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
-		for (Qt::MouseButton button : { Qt::LeftButton, Qt::RightButton })
-		{
-			QTest::mousePress(doc.Window(), button, Qt::NoModifier, at);
-			QTest::mouseMove(doc.Window(), at + QPoint(20, 20));
-			QTest::mouseRelease(doc.Window(), button, Qt::NoModifier, at + QPoint(20, 20));
-		}
-		preview->ScrollWheel((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 1, 0);
+		const QPoint at = preview.view->rect().center();
+		Library::Click(preview.view, at);
+		for (Qt::MouseButton button : { Qt::LeftButton, Qt::RightButton }) preview.Drag(button, at, at + QPoint(20, 20));
+		QWheelEvent wheel(at, preview.view->mapToGlobal(at), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+		QCoreApplication::sendEvent(preview.view, &wheel);
 		QTest::qWait(100);
-		QVERIFY(!FindPane<GUI_Button>(preview)->IsVisible());
+		QVERIFY(!preview.variant->isVisible());
 		QCOMPARE(lib.list->selectionModel()->hasSelection(), !deselect);		// no picture of a folder is left to click
+		if (item.startsWith("empty")) QVERIFY(preview.info->text().startsWith("No preview for this"));
+		if (item == "test") QCOMPARE(preview.info->text(), QString("No previews for this folder available"));
 	}
 
-	void previewClickOnTile_data()							// two columns of nine rows, and the last place is empty
+	void previewClickOnTile_data()							// five columns of four rows, and the last three places are empty
 	{
 		QTest::addColumn<double>("x");						// 0 to 1, from the left and the bottom
 		QTest::addColumn<double>("y");
 		QTest::addColumn<QString>("picks");
-		QTest::newRow("empty tile") << 0.9 << 0.01 << "";
-		QTest::newRow("empty tile, right border") << 1.0 << 0.01 << "";
-		QTest::newRow("right border") << 1.0 << 0.5 << "";
-		QTest::newRow("top border") << 0.1 << 1.0 << "";
-		QTest::newRow("top right corner") << 1.0 << 1.0 << "";
-		QTest::newRow("first") << 0.1 << 0.99 << "a.obj";
-		QTest::newRow("last column") << 0.9 << 0.99 << "b.obj";
-		QTest::newRow("last") << 0.1 << 0.0 << "q.obj";
+		QTest::newRow("empty tile") << 0.9 << 0.1 << "";
+		QTest::newRow("first") << 0.0 << 1.0 << "a.obj";
+		QTest::newRow("last column") << 1.0 << 1.0 << "e.obj";
+		QTest::newRow("last") << 0.3 << 0.0 << "q.obj";
 	}
 	void previewClickOnTile()
 	{
@@ -2550,21 +2574,13 @@ private Q_SLOTS:
 		lib.packs->setCurrentText("All Libraries");
 		lib.list->expandAll();
 		lib.Pick("c");
-		WED_LibraryPreviewPane * preview = FindPane<WED_LibraryPreviewPane>(doc.w);
-		int b[4];
-		preview->GetBounds(b);
-		const int width = b[2] - b[0], height = b[3] - b[1];
-		QVERIFY2(height > 3 * width && height < 7 * width, "the tiles are not in two columns");
-		const int at_x = b[0] + lround(x * width), at_y = b[1] + lround(y * height);
-		if (x < 1 && y < 1)
-			QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At(at_x, at_y));
-		else												// the borders count as inside, but another pane or the window's edge can be there
-		{
-			preview->MouseDown(at_x, at_y, 0);
-			preview->MouseUp(at_x, at_y, 0);
-		}
+		Preview preview(doc);
+		const int width = 300, height = 220;
+		preview.view->setFixedSize(width, height);
+		QTRY_COMPARE(preview.view->size(), QSize(width, height));
+		Library::Click(preview.view, QPoint(min<int>(lround(x * width), width - 1), min<int>(lround((1 - y) * height), height - 1)));
 		QVERIFY(lib.IsSelected(picks.isEmpty() ? "c" : qPrintable(picks)));
-		QCOMPARE(ShownBy(*preview), picks.isEmpty() ? string("test/c") : "test/c/" + picks.toStdString());
+		QCOMPARE(preview.Shows(), picks.isEmpty() ? string("test/c") : "test/c/" + picks.toStdString());
 	}
 
 	void previewIsDrawnForEachSelection()
@@ -2574,18 +2590,24 @@ private Q_SLOTS:
 		QVERIFY(lib.IsThere());
 		lib.packs->setCurrentText("All Libraries");
 		lib.list->expandAll();
-		WED_LibraryPreviewPane * preview = FindPane<WED_LibraryPreviewPane>(doc.w);
-		int draws = 0;
-		string shown;
-		ColorPane count(doc.w, 0, 0, 1, 1, 0, 0, 0);
-		count.on_draw = [&](GUI_GraphState *) { ++draws; shown = ShownBy(*preview); };
+		Preview preview(doc);
+		struct Paints : public QObject {					// Qt sends them to an OpenGL widget only if its own picture is out of date
+			int		count = 0;
+			bool	eventFilter(QObject *, QEvent * e) override
+			{
+				if (e->type() == QEvent::Paint) ++count;
+				return false;
+			}
+		} draws;
+		preview.view->installEventFilter(&draws);
 		auto pick = [&](const char * name, Qt::KeyboardModifiers m, const char * shows)
 		{
 			QTest::qWait(300);								// what was still to be drawn
-			draws = 0;
+			draws.count = 0;
 			lib.Pick(name, m);
-			QTRY_VERIFY2(draws > 0, name);
-			QCOMPARE(shown, string(shows));
+			QCOMPARE(preview.Shows(), string(shows));
+			if (*shows)	QTRY_VERIFY2(draws.count > 0, name);
+			else		QVERIFY(preview.hint->isVisible() && preview.hint->size() == preview.view->size());	// Qt doesn't paint what it covers
 		};
 		pick("one.obj", Qt::NoModifier, "test/a/one.obj");
 		pick("a", Qt::NoModifier, "test/a");
@@ -2593,6 +2615,156 @@ private Q_SLOTS:
 		pick("b", Qt::ControlModifier, "");
 		pick("three.fac", Qt::NoModifier, "test/b/three.fac");
 		pick("three.fac", Qt::ControlModifier, "");
+	}
+
+	void previewBackgroundKeepsColor()						// also after the coloured box round a part of a texture
+	{
+		ExtraLibrary extra({
+			{ "library.txt",	"A\n800\nLIBRARY\n\nEXPORT test/c/parts.pol parts.pol\n" },
+			{ "parts.pol",		"A\n850\nDRAPED_POLYGON\n\nTEXTURE_NOWRAP parts.png\nSCALE 10 10\n#subtex 0.25 0.25 0.75 0.75\n" } });
+		QImage image(64, 64, QImage::Format_RGB32);
+		image.fill(Qt::blue);
+		QVERIFY(image.save(extra.dir.filePath("parts.png")));
+		Doc doc = NewDoc();
+		Library lib(doc);
+		lib.packs->setCurrentText("All Libraries");
+		lib.list->expandAll();
+		Preview preview(doc);
+		lib.Pick("parts.pol");
+		const QImage before = preview.view->grabFramebuffer();
+		QVERIFY(before.pixelColor(before.rect().center()) == QColor(Qt::blue) && before.pixelColor(3, 3) != QColor(Qt::blue));
+		Library::Click(preview.view, preview.view->rect().center());
+		QVERIFY(preview.view->grabFramebuffer() != before);			// the box is there
+		QCOMPARE(preview.view->grabFramebuffer().pixelColor(3, 3), before.pixelColor(3, 3));
+	}
+
+	void previewPanel_data()
+	{
+		QTest::addColumn<QString>("stored");
+		QTest::newRow("new") << "";
+		QTest::newRow("layout from before the preview had a panel") << "AAAA/wAAAAH9AAAAAQAAAAAAAAEsAAADhPwCAAAAAfsAAAAOAGwAaQBiAHIAYQByAHkBAAAAFwAAA4QAAACeAP///wAABCYAAAOEAAAABAAAAAQAAAAIAAAACPwAAAACAAAAAAAAAAEAAAAUAHMAdAByAGkAcABfAGwAZQBmAHQDAAAAAP////8AAAAAAAAAAAAAAAEAAAABAAAAFgBzAHQAcgBpAHAAXwByAGkAZwBoAHQCAAAAAP////8AAAAAAAAAAA==";
+	}
+	void previewPanel()										// under the library, and the map has all of the rest
+	{
+		QFETCH(QString, stored);
+		GUI_SetPrefString("qt", "document_panels", stored.toUtf8());
+		Doc doc = NewDoc();
+		Library lib(doc);
+		Preview preview(doc);
+		QVERIFY(preview.view);
+		XWinQtImpl * im = ImplOf(doc.w);
+		QTest::qWait(300);
+		QVERIFY(lib.dock->isVisible() && preview.dock->isVisible());		// before Restore Frames: what the user sees first
+		QVERIFY(preview.dock->y() > lib.dock->geometry().bottom());
+		QCOMPARE(preview.dock->width(), lib.dock->width());
+		QVERIFY2(preview.dock->height() >= 250, qPrintable(QString::number(preview.dock->height())));
+		for (QSize size : { QSize(1400, 900), QSize(700, 400), QSize(1400, 900) })
+		{
+			doc.w->Resize(size.width(), size.height());
+			doc.w->ShowAllPanels();
+			QTest::qWait(300);
+			QCOMPARE(im->dockWidgetArea(preview.dock), Qt::LeftDockWidgetArea);
+			QVERIFY(preview.dock->y() > lib.dock->geometry().bottom());
+			QCOMPARE(preview.dock->width(), lib.dock->width());
+			QVERIFY(preview.view->width() >= 100 && preview.view->height() >= 100 && lib.list->height() >= 40);
+			int b[4];
+			doc.w->GetMapPane()->GetBounds(b);
+			QCOMPARE(b[0], 0);
+			QVERIFY(b[2] >= 80);
+		}
+		QVERIFY(abs(preview.dock->height() - 300) <= 10);
+	}
+
+	void previewTextIsBelowPicture()
+	{
+		Doc doc = NewDoc();
+		Library lib(doc);
+		lib.packs->setCurrentText("All Libraries");
+		lib.list->expandAll();
+		Preview preview(doc);
+		QWidget * all = preview.dock->widget();
+		QVERIFY(preview.hint->isVisible() && !preview.info->isVisible());
+		QTRY_COMPARE(preview.view->height(), all->height());
+		lib.Pick("one.obj");
+		QVERIFY(!preview.hint->isVisible() && preview.info->isVisible());
+		QTRY_VERIFY(preview.view->mapTo(all, QPoint(0, preview.view->height())).y() <= preview.info->mapTo(all, QPoint()).y());
+		QVERIFY(all->rect().contains(preview.info->geometry()));
+		lib.Pick("one.obj", Qt::ControlModifier);
+		QVERIFY(preview.hint->isVisible() && !preview.info->isVisible());
+		QTRY_COMPARE(preview.view->height(), all->height());
+	}
+
+	void closeInSelection_data()
+	{
+		QTest::addColumn<bool>("tile");
+		QTest::newRow("in the list") << false;
+		QTest::newRow("with a click on a picture of a folder") << true;
+	}
+	void closeInSelection()									// the window closes while the preview gets the new item
+	{
+		QFETCH(bool, tile);
+		struct OnShow : public QObject {
+			std::function<void(void)>	call;
+			bool	eventFilter(QObject *, QEvent * e) override
+			{
+				if (e->type() == QEvent::Show && call) std::exchange(call, nullptr)();
+				return false;
+			}
+		} closer;
+		Doc doc = NewDoc();
+		Library lib(doc);
+		lib.packs->setCurrentText("All Libraries");
+		lib.list->expandAll();
+		Preview preview(doc);
+		if (tile) lib.Pick("a");
+		QTest::qWait(300);
+		QVERIFY(!preview.info->isVisible());				// it appears with the item, and that closes the window
+		closer.call = [&] { doc.w->DispatchHandleCommand(gui_Close); };
+		preview.info->installEventFilter(&closer);
+		QPointer<QWidget> view(preview.view);
+		if (tile)	Library::Click(preview.view, QPoint(2, 2));
+		else												// no release: the window is gone by then
+			QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, lib.list->viewport()->mapTo(ImplOf(doc.w), lib.Cell("one.obj").center()));
+		QVERIFY(!closer.call);
+		QVERIFY(!doc.IsOpen());
+		QTRY_VERIFY(!view);
+	}
+
+	void previewCloseInDrag_data()
+	{
+		QTest::addColumn<bool>("floating");
+		QTest::newRow("docked") << false;
+		QTest::newRow("floating") << true;
+	}
+	void previewCloseInDrag()								// commands work while its button is down, as it changes no document
+	{
+		QFETCH(bool, floating);
+		Doc doc = NewDoc();
+		FILL(doc);
+		Library lib(doc);
+		lib.packs->setCurrentText("All Libraries");
+		lib.list->expandAll();
+		lib.Pick("three.fac");
+		Preview preview(doc);
+		preview.dock->setFloating(floating);
+		QVERIFY(QTest::qWaitForWindowExposed(preview.view->window()->windowHandle()));
+		QWindow * w = preview.view->window()->windowHandle();
+		const QPoint at = preview.view->mapTo(preview.view->window(), preview.view->rect().center());
+		QTest::mousePress(w, Qt::LeftButton, Qt::NoModifier, at);
+		QTest::mouseMove(w, at + QPoint(20, 5));
+		const string before = doc.Content();
+		doc.w->DispatchHandleCommand(gui_Undo);
+		QVERIFY(doc.Content() != before);
+		QPointer<QWidget> view(preview.view);
+		doc.w->DispatchHandleCommand(gui_Close);
+		QVERIFY(!doc.IsOpen());
+		if (view)											// the events that the system still sends
+		{
+			const QPoint c = view->rect().center();
+			QMouseEvent move(QEvent::MouseMove, c, view->mapToGlobal(c), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+			QCoreApplication::sendEvent(view, &move);
+		}
+		QTRY_VERIFY(!view);
 	}
 
 	void libraryTakesArrows()
@@ -2664,16 +2836,10 @@ private Q_SLOTS:
 		lib.packs->setCurrentText("All Libraries");
 		for (const char * folder : { "Library", "test", "b" }) lib.Toggle(folder);
 		lib.Pick("three.fac");
-		GUI_Button * variant = FindPane<GUI_Button>(FindPane<WED_LibraryPreviewPane>(doc.w));
-		QVERIFY(variant);
-		string shown;
-		variant->GetDescriptor(shown);
-		QCOMPARE(shown, string("1/2"));
-		int b[4];
-		variant->GetBounds(b);
-		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2));
-		variant->GetDescriptor(shown);
-		QCOMPARE(shown, string("2/2"));
+		Preview preview(doc);
+		QCOMPARE(preview.variant->text(), QString("1/2"));
+		Library::Click(preview.variant, preview.variant->rect().center());
+		QCOMPARE(preview.variant->text(), QString("2/2"));
 		WED_MapPane * pane = doc.w->GetMapPane();
 		const int marquee = pane->CountTools() - 1;
 		pane->SetCurrentTool(marquee);
@@ -2692,8 +2858,7 @@ private Q_SLOTS:
 		QCOMPARE(lib.list->verticalScrollBar()->value(), scrolled);
 		QVERIFY(lib.IsSelected("three.fac"));
 		QCOMPARE(pane->GetCurrentTool(), marquee);
-		variant->GetDescriptor(shown);
-		QCOMPARE(shown, string("2/2"));
+		QCOMPARE(preview.variant->text(), QString("2/2"));
 
 		// A library without it: nothing is marked, and it is there again afterwards
 		lib.packs->setCurrentText("Laminar Library");
@@ -2702,8 +2867,7 @@ private Q_SLOTS:
 		lib.field->setText("three");
 		QVERIFY(lib.IsSelected("three.fac"));
 		QCOMPARE(pane->GetCurrentTool(), marquee);
-		variant->GetDescriptor(shown);
-		QCOMPARE(shown, string("2/2"));
+		QCOMPARE(preview.variant->text(), QString("2/2"));
 	}
 
 	void librarySearchLeavesSelectedItemInView()
@@ -2774,14 +2938,10 @@ private Q_SLOTS:
 		lib.Toggle("test");
 		lib.Toggle("a");
 		lib.Pick("a");
-		WED_LibraryPreviewPane * preview = FindPane<WED_LibraryPreviewPane>(doc.w);
-		QVERIFY(preview);
-		int b[4];
-		preview->GetBounds(b);
-		QCOMPARE(b[2] - b[0], 200);
+		Preview preview(doc);
 		QTest::qWait(50);
 		lib.Toggle("Library");								// it opens again
-		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At((b[0] + b[2]) / 2, b[1] + (b[3] - b[1]) * 3 / 4));		// the upper one
+		Library::Click(preview.view, QPoint(preview.view->width() / 4, preview.view->height() / 4));		// the first one
 		QVERIFY(lib.IsSelected("one.obj"));
 		QVERIFY(lib.list->viewport()->rect().contains(lib.list->visualRect(lib.Index("one.obj"))));
 	}
@@ -2790,7 +2950,7 @@ private Q_SLOTS:
 	void clickInLibraryEndsEdit_data()
 	{
 		QTest::addColumn<QString>("where");
-		for (const char * w : { "row", "below the rows", "scroll bar", "search", "libraries", "margin", "title", "strip", "strip, floating" })
+		for (const char * w : { "row", "below the rows", "scroll bar", "search", "libraries", "margin", "title", "strip", "strip, floating", "preview", "preview's title" })
 			QTest::newRow(w) << w;
 	}
 	void clickInLibraryEndsEdit()
@@ -2828,6 +2988,16 @@ private Q_SLOTS:
 				const bool shown = lib.dock->isVisible();
 				QVERIFY(lib.ClickStrip());
 				QCOMPARE(lib.dock->isVisible(), !shown);
+			}
+			else if (where == "preview")
+			{
+				Preview preview(doc);
+				Library::Click(preview.view, preview.view->rect().center());
+			}
+			else if (where == "preview's title")
+			{
+				QDockWidget * dock = Preview(doc).dock;
+				Library::Click(dock, QPoint(dock->width() / 3, dock->widget()->y() / 2));
 			}
 			else									Library::Click(lib.dock, QPoint(lib.dock->width() / 3, box->y() / 2));
 		};
@@ -3522,7 +3692,7 @@ private Q_SLOTS:
 		QTest::newRow("left, 850, dragged wider") << "left" << usual << QSize(950, 0) << "" << 20;
 		QTest::newRow("closed, 1100, dragged") << "closed" << usual << QSize(700, 0) << "" << 60;
 		QTest::newRow("larger than the screen, dragged") << "closed" << large << QSize(100, 100) << "" << 300;
-		QTest::newRow("docked and closed") << "closed" << usual << QSize(700, 0) << "dock" << 0;
+		QTest::newRow("docked and closed") << "closed" << usual << QSize(900, 0) << "dock" << 0;
 		QTest::newRow("opened by the mouse") << "closed" << strip << QSize(300, 0) << "hover" << 0;
 	}
 	void splittersComeBack()								// with the size of the window, except for one the user has dragged
@@ -3813,7 +3983,7 @@ private Q_SLOTS:
 				int b[4];
 				t->GetBounds(b);
 				QVERIFY2(b[2] - b[0] >= 60 && b[3] - b[1] >= 15, qPrintable(QString("a table is %1x%2 at %3,%4").arg(b[2] - b[0]).arg(b[3] - b[1]).arg(b[0]).arg(b[1])));
-				if (b[0] < im->size[0] / 2 || b[3] - b[1] < 50) continue;
+				if (b[3] - b[1] < 50) continue;
 				++right;
 				right_x = min(right_x, b[0]);
 			}
@@ -3849,8 +4019,7 @@ private Q_SLOTS:
 		QStringList dragged = stored();
 		int moved = place[5].toInt() - dragged[5].toInt();
 		double scale = 1;							// if there isn't enough room beside the library, all is shown smaller
-		if (place[4] == "4000")	scale = (double) w / (ImplOf(doc.w)->size[0] - 200);
-		else if (w == 700)		scale = (w - place[5].toInt()) / 200.0;
+		if (place[4] == "4000")	scale = (double) w / ImplOf(doc.w)->size[0];
 		QVERIFY2(fabs(moved - 60 * scale) <= 1 + scale, qPrintable(QString("moved by %1").arg(moved)));		// rounded at scale 1.5
 		dragged[5] = place[5];
 		QCOMPARE(dragged, place);
