@@ -5,7 +5,7 @@
 # usage: headless.sh <wayland|x11> <program> [args]
 #
 # From the environment:
-#   TIMEOUT=600   time limit in seconds; the exit code is then 124
+#   TIMEOUT=600   time limit in seconds; the exit code is then 124. A program that doesn't end by itself then is killed 5 seconds later.
 #   SCALE=1.5     display scale: the real one on Wayland, Qt's own (QT_SCALE_FACTOR) on X11
 #   POINTER=0     no fake mouse on Wayland; Qt then opens no popups (see fake_pointer.c)
 #
@@ -21,8 +21,10 @@ scale=${SCALE:-1}
 # Forget the user's own session before anything starts
 unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET XAUTHORITY SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS QT_QPA_PLATFORM
 
-d=$(mktemp -d /tmp/headless.XXXXXX) || exit 125			# short, as the path of a socket has a limit
+d= session=
 trap 'rm -rf "$d"' EXIT
+trap '[[ ${session:-$!} ]] || exit 125; kill ${session:-$!} 2>/dev/null' HUP INT TERM		# $!: just before session is set
+d=$(mktemp -d /tmp/headless.XXXXXX) || exit 125			# short, as the path of a socket has a limit
 mkdir -m 700 "$d/run" "$d/config"
 touch "$d/out"
 
@@ -76,10 +78,13 @@ XDG_RUNTIME_DIR=$d/run XDG_CONFIG_HOME=$d/config KWIN_WAYLAND_NO_PERMISSION_CHEC
 	timeout -k 10 "${TIMEOUT:-600}" dbus-run-session --config-file="$d/dbus.conf" -- \
 	"${kwin[@]}" --exit-with-session "$d/session.sh" > "$d/kwin" 2>&1 &
 session=$!
-trap 'kill $session' INT TERM
 tail -n +1 -f --pid=$session "$d/out" &
 wait $session; status=$?
 wait
+
+# timeout doesn't wait for a program that ignores its signal. All are in its process group: a few seconds to end, then they must.
+for i in {1..50}; do kill -0 -- -$session 2>/dev/null || break; sleep .1; done
+kill -KILL -- -$session 2>/dev/null
 
 if [[ -s $d/status ]]; then exit "$(cat "$d/status")"; fi
 if [[ $status -eq 124 || $status -eq 137 ]]; then echo "headless.sh: stopped after ${TIMEOUT:-600} seconds" >&2; exit 124; fi
