@@ -1119,7 +1119,7 @@ Initial scenery load time is also increased notably by the navaid or terrain lay
 
 ### Recovering from a Crash ###
 
-In the event that WED crashes, users can easily recover their work from a back up file that is automatically generated after every save. If the file "earth.wed.xml" is damaged or missing, WED says so when you open the scenery package. Click "Open backup" to go on from the last saved version before the crash. When you save, WED keeps the damaged file as "earth.wed.damaged.xml." You can delete it once you are sure that nothing in it is missing from your scenery.
+In the event that WED crashes, users can easily recover their work from a back up file that is automatically generated after every save. If the file "earth.wed.xml" is damaged or missing, WED says so when you open the scenery package. Click "Open backup" to go on from the last saved version before the crash. When you save, WED keeps the damaged file as "earth.wed.damaged.xml," or "earth.wed.damaged2.xml" and so on if there is one already. You can delete it once you are sure that nothing in it is missing from your scenery.
 
 If WED opens the package without a question but you want to go back to the version before the last save, do it by hand. Close the package in WED. In the Custom Scenery folder, navigate to the folder for the scenery. Inside the folder will be two .xml files: "earth.wed.bak.xml" and "earth.wed.xml." Move the file "earth.wed.xml" to another place, then rename the other file to "earth.wed.xml."
 
