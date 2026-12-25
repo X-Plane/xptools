@@ -40,12 +40,15 @@ def pixels(scratch, region):
         before = row
     return rows, p
 
-def click(x, y, **more):
-    """In the full image. Returns the error, or None."""
+def refusal(action, *points, **more):
+    """Of the mouse in the full image. Returns the error, or None."""
     try:
-        call("mouse", space="full", points=[{"x": x, "y": y}], **more)
+        call("mouse", space="full", action=action, points=list(points), **more)
     except ToolError as ex:
         return ex.args[0]["error"]
+
+def click(x, y, **more):
+    return refusal("click", {"x": x, "y": y}, **more)
 
 def test_library_panel(scratch):
     """Finds things by what a click there does, as places and sizes differ per system."""
@@ -73,11 +76,9 @@ def test_library_panel(scratch):
     check("what opens a popup is refused", refused and refused[-1] > top + 20)
     check("a right click on a panel is refused", click(left // 2, refused[-1] + 40, button=1) == "not_possible")
     check("a point outside is refused", click(f["width"], 5) == "offscreen")
-    try:
-        call("mouse", space="full", action="drag", points=[{"x": left + 200, "y": top + 200}, {"x": left // 2, "y": top + 200}])
-        check("a drag into a panel is refused", False)
-    except ToolError as ex:
-        check("a drag into a panel is refused", ex.args[0]["error"] == "not_possible")
+    check("a drag into a panel is refused", refusal("drag", {"x": left + 200, "y": top + 200}, {"x": left // 2, "y": top + 200}) == "not_possible")
+    check("a move with a point in a panel is refused", refusal("move", {"x": left // 2, "y": top + 200}) == "not_possible")
+    check("a map point together with one in a panel is refused", refusal("drag", {"lat": 0, "lon": 0}, {"x": left // 2, "y": top + 200}) == "not_possible")
 
     v = call("get_viewport")
     (w, s, e, n), (x1, y1, x2, y2) = v["bounds"], v["map_rect"]
@@ -97,16 +98,10 @@ def test_library_panel(scratch):
                         return True
     check("clicks open a folder of the library and choose an item", tool() != "Facades" and find_facade())
 
-    def drag(y):
-        points = [{"x": left // 2, "y": y}, {"x": left // 2 + 60, "y": y - 10}]
-        try:
-            call("mouse", space="full", action="drag", points=points)
-            return True
-        except ToolError:
-            return False
-    before = panels()
+    drag = lambda y: not refusal("drag", {"x": left // 2, "y": y}, {"x": left // 2 + 60, "y": y - 10})
     y = next((y for y in range(bottom - 10, top, -20) if drag(y)), None)        # only the picture of the preview takes a drag
-    check("a drag in the preview turns the object", y and panels() != before)
+    before = panels()                                                   # it has the focus now, which changes the look of the list
+    check("a drag in the preview turns the object", y and drag(y) and panels() != before)
     check("a right click in the preview works", y and click(left // 2, y, button=1) != "not_possible")
 
     # A name in the hierarchy, by its distance from the right edge of the canvas: WED draws that part itself

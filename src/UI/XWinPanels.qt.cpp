@@ -181,18 +181,19 @@ bool	XWin::MousePanel(const vector<pair<int, int> >& points, int button, int fla
 	modifiers.setFlag(Qt::ControlModifier,	flags & gui_ControlFlag);
 	modifiers.setFlag(Qt::AltModifier,		flags & gui_OptionAltFlag);
 	const Qt::MouseButton pressed = button ? Qt::RightButton : Qt::LeftButton;
-	auto send = [&](QEvent::Type type, const pair<int, int>& p)
+	auto send = [&](QEvent::Type type, const pair<int, int>& p, Qt::MouseButtons down)
 	{
 		if (!im->windowHandle()) return;			// an event before this one can have closed the window
 		const QPoint where(p.first, p.second);
-		QMouseEvent e(type, where, im->mapToGlobal(where), type == QEvent::MouseMove ? Qt::NoButton : pressed,
-			type == QEvent::MouseButtonRelease ? Qt::NoButton : pressed, modifiers);
+		QMouseEvent e(type, where, im->mapToGlobal(where), type == QEvent::MouseMove ? Qt::NoButton : pressed, down, modifiers);
 		QCoreApplication::sendEvent(im->windowHandle(), &e);
 	};
-	send(QEvent::MouseButtonPress, points.front());
+	// A real mouse gets there first. Without that, Qt sends the menu event of a right press to the widget where the last click was.
+	send(QEvent::MouseMove, points.front(), Qt::NoButton);
+	send(QEvent::MouseButtonPress, points.front(), pressed);
 	for (size_t n = 1; n < points.size(); ++n)
-		send(QEvent::MouseMove, points[n]);
-	send(QEvent::MouseButtonRelease, points.back());
+		send(QEvent::MouseMove, points[n], pressed);
+	send(QEvent::MouseButtonRelease, points.back(), Qt::NoButton);
 	return true;
 }
 

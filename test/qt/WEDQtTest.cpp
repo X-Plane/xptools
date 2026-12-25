@@ -2731,7 +2731,7 @@ private Q_SLOTS:
 		QVERIFY(abs(preview.dock->height() - 300) <= 10);
 	}
 
-	void previewSmallPanel()								// the text leaves room for the picture
+	void previewSmallPanel()								// the text leaves room for the picture, and lies below it
 	{
 		Doc doc = NewDoc();
 		Library lib(doc);
@@ -3189,6 +3189,9 @@ private Q_SLOTS:
 		QVERIFY(doc.w->MousePanel({ at(preview.view), at(preview.view, 40, -40) }, 1, 0));								// its size
 		QVERIFY(preview.info->text() != text);
 		QVERIFY(!QApplication::activePopupWidget());
+		QVERIFY(doc.w->MousePanel({ at(lib.field) }, 0, 0));
+		QVERIFY(doc.w->MousePanel({ at(preview.view) }, 1, 0));
+		QVERIFY(!QApplication::activePopupWidget());			// Qt gives the menu event to the widget that had the mouse before
 
 		QWidget * list = lib.list->viewport();
 		QVERIFY(!doc.w->MousePanel({ at(list) }, 1, 0));
