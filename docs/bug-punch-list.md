@@ -384,6 +384,11 @@ The constructor of `WED_Document` makes `mTexMgr`, `mLibraryMgr` and `mResourceM
 "Open backup", there is no destructor call, so the three stay. The library manager also stays a listener of `gPackageMgr` and reads all libraries again at each change, for each failed opening once more.
 Harmless but for memory and time. Found by reading, 2026-12-25. Fix: `std::unique_ptr` members; keep the order in which the destructor deletes them now.
 
+### Undo of a Revert doesn't bring back the document's settings
+`WED_Document::ReadXML` (`src/WEDCore/WED_Document.cpp`) replaces the objects inside a command, but also `mDocPrefs` and `mDocPrefsItems`, which aren't in the archive. Undo after Revert so restores the objects,
+while the settings (export target, layout of the window, ...) stay those of the file. Found by reading, 2026-12-25.
+See [wed-object-model.md](knowledge/wed-object-model.md#persistence-earthwedxml).
+
 ### MCP `new_package` doesn't refuse the names that the start window refuses
 `new_package` in `src/WEDMCP/WED_MCPToolsApp.cpp` calls `WED_PackageMgr::RenameCustomPackage` directly. It checks for separators and for names in the list, but not for a
 dot in front, a space or dot at the end, files that aren't in the list, or a package that is still open. An agent can so make a package that WED doesn't list. If the

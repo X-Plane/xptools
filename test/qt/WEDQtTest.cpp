@@ -2663,6 +2663,27 @@ private Q_SLOTS:
 		QCOMPARE(sAlerts.size(), 5);
 	}
 
+	// After "Open backup" the file is still damaged, so the document isn't saved yet
+	void	SavedAsBackupOnly(const Doc& doc)
+	{
+		string label;
+		int check = 0;
+		QVERIFY(doc.d->IsDirty() && ImplOf(doc.w)->isWindowModified());
+		QVERIFY(doc.w->MenuQuery(gui_Save, label, check));
+		const string content = doc.Content();
+		const int asked = sQuestions.size();
+		sSavePrompts = 0;
+		sSaveAnswers = { close_Save };
+		doc.d->TryClose();
+		QCOMPARE(sSavePrompts, 1);
+		QTRY_VERIFY(!doc.IsOpen());
+		Doc again;
+		again.name = doc.name;
+		Open(again);											// asks nothing now
+		QCOMPARE(sQuestions.size(), asked);
+		QVERIFY(again.d && again.Content() == content && !again.d->IsDirty());
+	}
+
 	void failedOpening_data()
 	{
 		QTest::addColumn<bool>("backup");
@@ -2700,6 +2721,7 @@ private Q_SLOTS:
 		{
 			Open(bad);
 			QVERIFY(bad.d && bad.Content() == content);
+			SavedAsBackupOnly(bad);
 			return;
 		}
 		QCOMPARE(WED_StartWindow::CountOpenDocuments(), 1);
@@ -2785,6 +2807,8 @@ private Q_SLOTS:
 			QVERIFY(in_hierarchy("Hangar") == (backup == "own"));
 			doc.Key(Qt::Key_Z, Qt::ControlModifier);
 			QVERIFY(doc.Content() == before);
+			doc.Key(Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+			SavedAsBackupOnly(doc);
 			return;
 		}
 		QVERIFY(doc.Content() == before);

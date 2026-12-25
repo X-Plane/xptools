@@ -284,6 +284,7 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
     `WED_PropertyTable` draws deleted objects.
 
   If the main file can't be parsed, `earth.wed.bak.xml` is read as a trial and undone, then "Open backup" is asked, then it is read again.
+  After that the document is marked dirty, as `earth.wed.xml` is still damaged; else Save is disabled, and each opening asks again.
   The question must come with no command open and the old content in place, as its event loop draws the document's window.
   `Revert` throws if there is nothing to show: `wed_cancelled_exception` after Cancel, for which callers show no alert, else an error
   with the text for one. The constructor lets both through; `WED_StartWindow` and `WED_DocumentWindow` catch them.

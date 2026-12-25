@@ -399,7 +399,7 @@ void	WED_Document::Revert(void)
 	auto t0 = std::chrono::high_resolution_clock::now();
 
 	const string fname(mFilePath + ".xml"), bak(mFilePath + ".bak.xml");
-	bool xml_exists, bak_exists;
+	bool xml_exists, bak_exists, from_backup = false;
 	string result = ReadXML(fname, true, xml_exists);
 
 	if(!xml_exists && GetRoot())			// not while opening: someone has moved the file away
@@ -447,6 +447,7 @@ void	WED_Document::Revert(void)
 				if (ConfirmMessage((msg + "But a good backup file exists.\n").c_str(), "Open backup", "Cancel") == 0)
 					throw wed_cancelled_exception();
 				result = ReadXML(bak, true, bak_exists);
+				from_backup = true;
 			}
 			if (!result.empty())
 				WED_ThrowPrintf("%s\nAnd the backup XML resulted in error: %s", msg.c_str(), result.c_str());
@@ -455,7 +456,7 @@ void	WED_Document::Revert(void)
 			LOG_MSG("I/Doc prefs %s = %s\n", sp.first.c_str(), sp.second.c_str());
 		mOnDisk=true;
 	}
-	mPrefsChanged = false;
+	mPrefsChanged = from_backup;			// then earth.wed.xml is still damaged
 
 	auto t1 = std::chrono::high_resolution_clock::now();
 	chrono::duration<double> elapsed = t1 - t0;

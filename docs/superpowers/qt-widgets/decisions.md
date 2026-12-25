@@ -579,6 +579,7 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Choice:** no alert, as the user has just answered a question about it. Revert keeps the content, the undo steps and the settings, and the document counts as changed, so closing asks.
   When the file can't be read at all, an alert says why, and that the document stays as it was. The same when the file is gone, which crashed WED too.
 - **Reason:** what is in memory may be the only good copy.
+- **"Open backup":** the document then counts as changed too, while opening and in Revert, as the damaged file is still on the disk. So Save is enabled and closing asks (part 6, Task 0a; it counted as saved before).
 - **Cost:** the backup is read twice, once to see if it is good and once after the question.
 - **Reverse:** `WED_Document::ReadXML` and `wed_cancelled_exception`.
 
