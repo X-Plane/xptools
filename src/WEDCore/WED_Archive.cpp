@@ -233,6 +233,13 @@ void		WED_Archive::StartElement(
 		return;
 	}
 
+	// The undo system asserts on this, which would draw the window with half a document. Before reading, ClearAll has set all to NULL.
+	if(Fetch(atoi(id_str)) != NULL)
+	{
+		reader->FailWithError(string("Two objects have the same ID ") + id_str + ".");
+		return;
+	}
+
 	WED_Persistent * new_obj = WED_Persistent::CreateByClass(class_name, this, atoi(id_str));
 	if(new_obj==NULL)
 	{

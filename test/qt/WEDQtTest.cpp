@@ -2813,6 +2813,73 @@ private Q_SLOTS:
 		QVERIFY(again.d && again.Content() == before);
 	}
 
+	void repeatedNumber_data()
+	{
+		QTest::addColumn<bool>("revert");						// or open the package
+		QTest::addColumn<bool>("backup");
+		QTest::addColumn<QByteArray>("other_class");			// of the second object with the number
+		QTest::newRow("Open") << false << false << QByteArray();
+		QTest::newRow("Open, backup") << false << true << QByteArray();
+		QTest::newRow("Open, other class") << false << false << QByteArray("WED_Group");
+		QTest::newRow("Revert") << true << false << QByteArray();
+		QTest::newRow("Revert, backup") << true << true << QByteArray();
+		QTest::newRow("Revert, other class") << true << true << QByteArray("WED_Group");
+	}
+	void repeatedNumber()										// a file with two objects of the same number is damaged
+	{
+		QFETCH(bool, revert);
+		QFETCH(bool, backup);
+		QFETCH(QByteArray, other_class);
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		doc.d->Revert();										// the file has fewer decimals
+		const string saved = doc.Content(), file = doc.File();
+		if (backup) QVERIFY(QFile::copy(QString::fromStdString(file), Backup(file)));
+		QByteArray xml = ReadAll(file);
+		const int from = xml.indexOf("<object class=\"WED_TowerViewpoint\""), to = xml.indexOf("</object>", from) + 9;
+		QVERIFY(from > 0 && to > from);
+		QByteArray twice = xml.mid(from, to - from);
+		if (!other_class.isEmpty()) twice.replace("WED_TowerViewpoint", other_class);
+		xml.insert(xml.indexOf("</objects>"), twice);
+		QFile f(QString::fromStdString(file));
+		QVERIFY(f.open(QIODevice::WriteOnly) && f.write(xml) == xml.size());
+		f.close();
+
+		if (revert)
+		{
+			doc.Select("Hangar");
+			doc.w->MenuPicked(gui_Clear);
+			const string before = doc.Content();
+			sWhileAsked = [&] { doc.w->UpdateNow(); };
+			sAnswers = { 1, 0 };								// Revert, and no backup
+			doc.w->MenuPicked(gui_Revert);
+			sWhileAsked = nullptr;
+			QCOMPARE(sQuestions.size(), 1 + backup);
+			QVERIFY(doc.Content() == before && doc.d->IsDirty());
+			if (backup)
+			{
+				sAnswers = { 1, 1 };
+				doc.w->MenuPicked(gui_Revert);
+				QVERIFY(doc.Content() == saved);
+			}
+		}
+		else
+		{
+			CloseAll();
+			sAnswers = { 1 };
+			Doc again;
+			again.name = doc.name;
+			Open(again);
+			QCOMPARE(sQuestions.size(), int(backup));
+			QCOMPARE(again.d != nullptr, backup);
+			if (backup) QVERIFY(again.Content() == saved);
+		}
+		QCOMPARE(sAlerts.size(), int(!backup));
+		if (!backup) QVERIFY2(sAlerts[0].contains("same ID"), qPrintable(sAlerts[0]));
+		QVERIFY(ReadAll(file) == xml);
+	}
+
 	// "G(A M(B))" is a group with an object and another group in it. New groups get their name from a counter, so it's left out.
 	static string	Tree(WED_Thing * t)
 	{

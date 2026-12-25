@@ -141,3 +141,4 @@
 2026-12-25 | fix | Dirtiness: an edit after Save and Undo, or an empty command, no longer makes the document count as saved → wed-object-model.md
 2026-12-25 | fix | A save that fails while writing leaves the document dirty; `SaveToXML` no longer touches the count → wed-object-model.md, wed-mcp.md, punch list
 2026-12-25 | fix | An import while opening a package counts as a change → wed-object-model.md
+2026-12-25 | fix | A file with the same object ID twice is refused as damaged, so the backup is offered → wed-object-model.md
