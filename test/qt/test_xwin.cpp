@@ -354,7 +354,7 @@ private Q_SLOTS:
 
 		// Qt gives the focus to the first field, and input goes only to the widgets
 		QTRY_VERIFY(w.field->hasFocus());
-		QTest::keyClicks(QApplication::focusWidget(), "ab=");
+		for (char c : { 'a', 'b', '=' }) QTest::keyClick(w.Window(), c);
 		QCOMPARE(w.field->text(), QString("ab="));
 		QTest::mouseClick(w.Window(), Qt::LeftButton, Qt::NoModifier, w.button->mapTo(w.mImpl, w.button->rect().center()));
 		QCOMPARE(w.clicks, 1);
