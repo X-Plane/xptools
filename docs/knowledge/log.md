@@ -127,3 +127,4 @@
 2026-12-25 | update | From source: more places that crash on an `.agp` without tiles, damaged facades and objects → punch list
 2026-12-25 | fix | Library preview follows a change of the library; "VAR" and the regions mark in the color of the text → wed-ui-panes.md, punch list
 2026-12-25 | update | Qt panels: `RestoreFirstLayout`, `DrawNothing`, `XQt_WheelDelta`; the lost click after a drag has a test → gui-framework.md
+2026-12-25 | update | Start window made of Qt widgets, menus before it; the X-Plane folder can't be changed with documents open → wed-core-services.md, wed-ui-panes.md, index.md, punch list

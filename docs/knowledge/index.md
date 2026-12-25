@@ -107,7 +107,7 @@ Paths are relative to `src/`.
 ### Startup, documents, managers
 - Startup / initialization order → [wed-core-services.md](wed-core-services.md#startup-order-wed_appmaincpp-main)
 - Doc vs global prefs, `IDocPrefs` → [wed-core-services.md](wed-core-services.md#preferences-idocprefs-implemented-by-wed_document)
-- Changing the X-Plane folder with documents open → [wed-core-services.md](wed-core-services.md#changing-the-x-plane-folder-with-documents-open-leaves-mixed-state)
+- The X-Plane folder can't be changed with documents open → [wed-core-services.md](wed-core-services.md#the-x-plane-folder-cant-be-changed-with-documents-open)
 - `library.txt` parsing, vpath status → [wed-core-services.md](wed-core-services.md#librarytxt-parsing-things-youd-expect-to-work-differently)
 - Resource cache invalidation / purge → [wed-core-services.md](wed-core-services.md#wed_resourcemgr-never-gets-its-invalidation-messages)
 - Library-change messages → [wed-core-services.md](wed-core-services.md#messages-wed_messagesh-and-who-listens)

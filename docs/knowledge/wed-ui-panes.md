@@ -132,10 +132,9 @@ touches its widgets. `GUI_Broadcaster`'s dtor detaches its listeners, so the pan
 member after `TryClose()`. `WED_DocumentWindow::Closed()` returns `false` because the close
 happens through the document.
 
-### The start window must exist before the menus and must never be deleted
-`WED_AppMain` creates `WED_StartWindow` first and then calls `WED_MakeMenus`. The comment there explains that the first window
-holds the shared GL context that keeps textures alive; since the move to Qt a context of its own does that
-([gui-framework.md](gui-framework.md#qt-start-up-xqtappqth)). But without a start window the user can't open a package, and nothing would
+### The menus must exist before the start window, and it must never be deleted
+`WED_AppMain` calls `WED_MakeMenus` and then creates `WED_StartWindow`, which takes the menu bar once, in its constructor. It is no
+`GUI_Window`, so `UpdateMenuBars` doesn't reach it. Without a start window the user can't open a package, and nothing would
 quit WED. `WED_StartWindow::Closed()` therefore dispatches
 `gui_Quit` instead of closing. `delete start` happens only after `app.Run()` returns.
 

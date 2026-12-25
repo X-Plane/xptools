@@ -382,11 +382,9 @@ set (WED_SOURCES
 	src/WEDWindows/WED_GroupCommands.h
 	src/WEDWindows/WED_Menus.cpp
 	src/WEDWindows/WED_Menus.h
-	src/WEDWindows/WED_PackageListAdapter.cpp
-	src/WEDWindows/WED_PackageListAdapter.h
 	src/WEDWindows/WED_SettingsDialog.h
 	src/WEDWindows/WED_SettingsDialog.qt.cpp
-	src/WEDWindows/WED_StartWindow.cpp
+	src/WEDWindows/WED_StartWindow.qt.cpp
 	src/WEDWindows/WED_StartWindow.h
 	src/WEDWindows/WED_Sign_Editor.cpp
 	src/WEDWindows/WED_Sign_Editor.h

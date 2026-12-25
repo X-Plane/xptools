@@ -87,19 +87,22 @@ that doesn't change the package list is **not** picked up. Only `Rescan(true)` (
 change-detection loop in `Rescan`: `if(o->hasAnyItems != o->hasAnyItems)` compares an entry
 with itself, so a package that gains or loses `library.txt` doesn't count as a change. On [the punch list](../bug-punch-list.md).
 
-### Changing the X-Plane folder with documents open leaves mixed state
+### The X-Plane folder can't be changed with documents open
+`wed_ChangeSystem` is refused while a document is open. The check is in `WED_StartWindow`, which knows the open documents (`sDocs`):
+`CanHandleCommand`, which greys the menu item, `ShowPage`, which greys the buttons and says why, and once more at the start of `HandleCommand`, as
+buttons don't ask `CanHandleCommand`. It is not in `WED_PackageMgr::SetXPlaneFolder`, so code that calls that directly has to check by itself.
+
 `SetXPlaneFolder` requires `Custom Scenery/` and `Resources/default scenery/` (`Global Scenery`
-is optional). It then calls `Rescan(true)`, which always broadcasts. Afterwards:
-- `WED_Document::mFilePath` was computed once in the constructor, so **Save still writes to the
+is optional). It then calls `Rescan(true)`, which always broadcasts. With a document open:
+- `WED_Document::mFilePath` was computed once in the constructor, so **Save would still write to the
   old install**.
 - `ILibrarian::LookupPath`/`ReducePath`, `WED_LibraryMgr::CreateLocalResourcePath`, TexMgr
-  relative loads, and scenery export **resolve against the new install**.
-- Each LibraryMgr rescans the new install, including a local package of the same name that may
-  not exist there. The ResourceMgr and TexMgr caches keep the old install's assets (see above).
+  relative loads, and scenery export would **resolve against the new install**.
+- Each LibraryMgr would rescan the new install, including a local package of the same name that may
+  not exist there. The ResourceMgr and TexMgr caches would keep the old install's assets (see above).
 
-`wed_ChangeSystem` is handled only by `WED_StartWindow`, so it is reachable only when that window
-is in the command chain. **Unsupported (Ben, 2026-09-25):** changing the folder with documents
-open should be blocked — on [the punch list](../bug-punch-list.md).
+`Rescan` sends its message before it reads the version from `Log.txt`, so a listener still gets the old `GetXPversion()`. And it sends
+nothing if the folder is gone: ask `HasSystemFolder()`. The start window does both after a change, and each time it becomes active.
 
 ### `library.txt` parsing: things you'd expect to work differently
 All in `WED_LibraryMgr::Rescan`:
@@ -192,16 +195,14 @@ the document set for this reason.
    The arguments come from `XQt_Arguments`, as `argv` isn't UTF-8 on Windows.
 2. Construct `WED_Application app`, then `WED_PackageMgr pMgr(NULL)`, which sets `gPackageMgr`.
 3. `GUI_Prefs_Read("WED")`, then `WED_Document::ReadGlobalPrefs()`.
-4. Create `WED_StartWindow` and the menus. The start window is the first GL window. "Ben says":
-   WED can't survive its textures being purged, so one window must always exist to keep the
-   shared GL context alive. (The comment names the about box, but "mroe" updated it: it is the
-   StartWindow now.)
+4. `WED_MakeMenus`, then create `WED_StartWindow`, which takes the menu bar in its constructor. It is a window of Qt widgets without OpenGL;
+   the shared context of `XQt_Init` keeps the textures. Until step 9 it shows only the messages.
 5. `pMgr.SetXPlaneFolder(pref "packages/xsystem")`, `SetRecentName`.
 6. `gFileCache.init()` (see [wed-network-and-filecache.md](wed-network-and-filecache.md)).
 7. `WED_AssertInit()` (installs the handler that turns `Assert`/`DebugAssert` into an alert plus a
    `wed_assert_fail_exception`), then `ENUM_Init()`.
 8. `*_Register()` for every persistent class (`REGISTER_LIST` / `REGISTER_LIST_ATC`).
-9. `start->ShowMessage(string())`. An empty caption enables the buttons **and** handles
+9. `start->ShowMessage(string())`. An empty message shows the packages, or the page to choose the X-Plane folder, **and** handles
    `--package <name>` autostart by dispatching `wed_OpenPackage`. That is why this call comes
    after enum init and class registration: it can open a document.
 10. `app.Run()`. On exit: write `packages/xsystem` and `Recent`, `WriteGlobalPrefs`,
@@ -285,7 +286,7 @@ It also reads the X-Plane version from the start of `<xsystem>/Log.txt`
 
 | Message | Sent by | Received by |
 |---|---|---|
-| `msg_SystemFolderChanged` / `msg_SystemFolderUpdated` | `WED_PackageMgr` | every `WED_LibraryMgr` (full `Rescan`), `WED_StartWindow`, `WED_PackageListAdapter`. **Not** the ResourceMgr, TexMgr or map layers |
+| `msg_SystemFolderChanged` / `msg_SystemFolderUpdated` | `WED_PackageMgr` | every `WED_LibraryMgr` (full `Rescan`), `WED_StartWindow` (fills its list). **Not** the ResourceMgr, TexMgr or map layers |
 | `msg_LibraryChanged` | `WED_LibraryMgr::Rescan` (end) | only `WED_LibraryPanel` |
 | `msg_DocLoaded`, `msg_DocWillSave` | `WED_Document` | `WED_DocumentWindow` (pane prefs, export target) |
 | `msg_DocumentDestroyed` | `~WED_Document` | `WED_DocumentWindow` (deletes itself), `WED_StartWindow`, and every dialog that keeps the document or its objects: imports, validation, Gateway export, metadata update |

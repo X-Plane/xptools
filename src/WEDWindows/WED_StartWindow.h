@@ -24,24 +24,27 @@
 #ifndef WED_StartWindow_H
 #define WED_StartWindow_H
 
-#include "GUI_Window.h"
+#include "XWin.h"
+#include "GUI_Commander.h"
 #include "GUI_Listener.h"
 
-class	GUI_Button;
-class	GUI_ScrollerPane;
-class	GUI_TextTable;
-class	GUI_Table;
-class	WED_PackageListAdapter;
+class	GUI_QtFocus;
+class	QLabel;
+class	QPushButton;
+class	QStackedWidget;
+class	QStandardItemModel;
+class	QTreeView;
 class	WED_Document;
 class	WED_DocumentWindow;
 
-class WED_StartWindow : public GUI_Window, public GUI_Listener  {
+// A window of Qt widgets with three pages: the messages while WED starts, "choose your X-Plane folder", and the scenery packages.
+class WED_StartWindow : public XWin, public GUI_Commander, public GUI_Listener  {
 public:
 
 					 WED_StartWindow(GUI_Commander * cmder);
 	virtual			~WED_StartWindow();
 
-			void	ShowMessage(const string& msg);
+			void	ShowMessage(const string& msg);			// "" when WED has started
 
 			// Programmatic equivalent of picking a package in the list and clicking Open.
 			// Returns false if there is no such package or it failed to open (the error was already shown to the user).
@@ -51,36 +54,46 @@ public:
 	static	int		CountOpenDocuments(void);
 	static	void	GetNthOpenDocument(int n, WED_Document *& out_doc, WED_DocumentWindow *& out_window, string& out_package);
 
-	virtual	bool	Closed(void);
+	bool			Closed(void) override;
+	void			Activate(int inActive) override;
+	bool			MenuQuery(int cmd, string& ioName, int& ioCheck) override;
+	void			MenuPicked(int cmd) override;
 
-	virtual	int		MouseMove(int x, int y			  );
-	virtual	void	Draw(GUI_GraphState * state);
-	virtual	void	ReceiveMessage(
+	void			ReceiveMessage(
 							GUI_Broadcaster *		inSrc,
 							intptr_t				inMsg,
-							intptr_t				inParam);
+							intptr_t				inParam) override;
 
-	virtual	int				HandleKeyPress(uint32_t inKey, int inVK, GUI_KeyFlags inFlags)	 	;
-	virtual	int				HandleCommand(int command) 									;
-	virtual	int				CanHandleCommand(int command, string& ioName, int& ioCheck) ;
-
-	virtual void			Activate(int inActive);
+	int				HandleCommand(int command) override;
+	int				CanHandleCommand(int command, string& ioName, int& ioCheck) override;
+	int				AcceptTakeFocus(void) override { return 1; }		// as GUI_Window: the active window never refuses
 
 private:
 
-			void			RecomputeButtonEnables();
+			string	Selected(void) const;						// name of the package, "" if there is none
+			bool	Select(const string& name);					// and scrolls to it. False if there is no such package.
+			void	Fill(void);									// the list, from the package manager and sDocs. Keeps the selection.
+			void	ShowPage(void);								// packages, or choose a folder; with folder, version and buttons. Not while a message is shown.
+			void	RenamePackage(const string& from, const string& to);
+			void	Do(int command);							// from a signal of a widget
 
-	string				mCaption;
+	bool					mStarting;							// a message is shown
 
-	GUI_Button *		mNew;
-	GUI_Button *		mOpen;
-	GUI_Button *		mChange;
-	GUI_ScrollerPane *	mScroller;
+	// Qt's window owns the widgets
+	QStackedWidget *		mPages;
+	QLabel *				mStatus;
+	QWidget *				mNoFolderPage;
+	QLabel *				mWhy;
+	QPushButton *			mChooseFirst;
+	QWidget *				mPackagePage;
+	QLabel *				mFolder;
+	QPushButton *			mChoose;
+	QTreeView *				mList;
+	QStandardItemModel *	mModel;
+	QPushButton *			mNew;
+	QPushButton *			mOpen;
 
-	GUI_Table *			mTable;
-	GUI_TextTable *					mTextTable;
-
-	WED_PackageListAdapter *		mPackageList;
+	GUI_QtFocus *			mFocus;								// also the context of all connections, so they end with us. The widgets live a little longer.
 };
 
 #endif /* WED_StartWindow_H */

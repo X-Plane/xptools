@@ -312,12 +312,6 @@ be DNK), `LK` → `"SWI "` (LK is Czechia); the fallback reads `apt.GetName()` i
 airport ID; with no match it still adds an empty `country` key and returns true.
 See [wed-import-export.md](knowledge/wed-import-export.md).
 
-### Block changing the X-Plane folder while documents are open
-`wed_ChangeSystem` (handled in `WED_StartWindow`). Each open document keeps its file path on the
-old install while library, texture and export paths move to the new one. Decision (2026-09-25):
-unsupported — block it (or require closing documents first). Priority not set; filed low.
-See [wed-core-services.md](knowledge/wed-core-services.md#changing-the-x-plane-folder-with-documents-open-leaves-mixed-state).
-
 ### DSF polygon pools: switch first-fit to best-fit
 DSFLib assigns each polygon to the first existing pool whose bounds contain it, so a small polygon
 exported after a big one inherits coarse quantization (~1.7 m in a 1° pool). Decision
@@ -372,7 +366,8 @@ See [wed-core-services.md](knowledge/wed-core-services.md#wed_resourcemgr-never-
 See [wed-core-services.md](knowledge/wed-core-services.md#librarytxt-parsing-things-youd-expect-to-work-differently).
 
 ### `WED_PackageMgr::Rescan` change detection compares a field with itself
-`if(o->hasAnyItems != o->hasAnyItems)` — a pack gaining/losing `library.txt` isn't a change.
+`if(o->hasAnyItems != o->hasAnyItems)` — a pack gaining/losing `library.txt` isn't a change. `hasXML` and `hasAPT` aren't
+compared at all, so "Contents" in the start window can stay empty for a new package after its first save, if the order of the list stays the same.
 See [wed-core-services.md](knowledge/wed-core-services.md).
 
 ### `GetDem` caches failures; other loaders never cache misses
@@ -391,10 +386,6 @@ See [wed-core-services.md](knowledge/wed-core-services.md#wed_texmgr-keys-on-the
 `WED_ResourceMgr::GetFac` `push_back`s new variants into a `vector<fac_info_t>`; reallocation
 dangles earlier `fac_info_t*` (including one cached by an `.agp`). Not seen as a crash.
 See [wed-core-services.md](knowledge/wed-core-services.md).
-
-### Start window: a double-click can open the wrong package
-With the name cell of one package open for renaming, a double-click on another package opens the first one. Observed
-on Windows, 3 of 3 (2026-12-24). The cause wasn't looked into.
 
 ### Text tables share their double-click state
 The last click in `GUI_TextTable::CellMouseDown` is a function static shared by every text table.

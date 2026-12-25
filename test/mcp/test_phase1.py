@@ -20,7 +20,20 @@ def check(label, ok):
 def main(wed):
     proc, scratch = launch(wed)
 
+    path = os.path.join(scratch, "start.png")
+    call("capture_screenshot", window="start", max_width=0, path=path)
+    header = open(path, "rb").read(24)
+    check("picture of the start window", header[:8] == b"\x89PNG\r\n\x1a\n" and int.from_bytes(header[16:20], "big") >= 700)
+    try:
+        call("capture_screenshot", window="start", region="map", path=path); check("the start window has no map", False)
+    except ToolError as e:
+        check("the start window has no map", e.args[0]["error"] == "invalid_argument")
+
     call("new_package", name="MCP E2E")
+    try:
+        call("execute_command", name="wed_ChangeSystem"); check("no change of the X-Plane folder with a document open", False)
+    except ToolError as e:
+        check("no change of the X-Plane folder with a document open", e.args[0]["error"] == "disabled")
     r = call("execute_command", name="wed_CreateApt")
     check("create airport is one undo step", r["documents"][0]["undo"] == ["Create Airport"])
     r = call("inject_fixture", **json.load(open(os.path.join(HERE, "fixture_runway_taxiroute.json"))))

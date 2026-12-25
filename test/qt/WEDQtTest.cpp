@@ -39,7 +39,6 @@
 #include "PlatformUtils.h"
 #include "WED_Line_Selector.h"
 #include "WED_MapToolNew.h"
-#include "WED_PackageListAdapter.h"
 #include "WED_Sign_Editor.h"
 #include "WED_ToolInfoAdapter.h"
 #include "WED_Map.h"
@@ -910,9 +909,17 @@ template struct Expose<&GUI_Table::mGeometry>;
 static int			sSavePrompts = 0;
 static vector<int>	sSaveAnswers;
 static QStringList	sAlerts;
+static int			sFolderAsked = 0;			// file pickers
+static string		sFolderAnswer;				// "" = cancelled
 
 static const PlatformModalHooks kHooks = {
-	[](int, const char *, const char *, char *, int, const char *)	{ return 0; },
+	[](int, const char *, const char *, char * path, int size, const char *)
+	{
+		++sFolderAsked;
+		if (sFolderAnswer.empty()) return 0;
+		snprintf(path, size, "%s", sFolderAnswer.c_str());
+		return 1;
+	},
 	[](const char *, const char *, const char *) -> char *			{ return nullptr; },
 	[](const char * msg)											{ sAlerts << msg; },
 	[](const char *, const char *, const char *, const char *)		{ return 0; },
@@ -1293,6 +1300,112 @@ template<class T> static T *	FindEditor(const Doc& doc)		// an open one, in the 
 	return nullptr;
 }
 
+static string	NewPackage(void)
+{
+	string name;
+	gPackageMgr->GetNthPackageName(gPackageMgr->CreateNewCustomPackage(), name);
+	return name;
+}
+
+// The start window
+struct Start {
+	XWinQtImpl *		im;
+	QPushButton *		choose_first = Find<QPushButton>("choose_first");
+	QPushButton *		choose_folder = Find<QPushButton>("choose_folder");
+	QPushButton *		new_package = Find<QPushButton>("new_package");
+	QPushButton *		open_package = Find<QPushButton>("open_package");
+	QLabel *			folder = Find<QLabel>("folder");
+	QLabel *			why = Find<QLabel>("why");
+	QTreeView *			list = Find<QTreeView>("packages");
+
+	explicit Start(XWin * w) : im(ImplOf(w))
+	{
+		list->setStyleSheet("activate-on-singleclick: 0");		// whatever the desktop is set to
+		Front();
+	}
+	template<class T> T *	Find(const char * name) const
+	{
+		T * found = im->findChild<T *>(name);
+		if (!found) qFatal("the start window has no %s", name);
+		return found;
+	}
+	void		Front(void) const
+	{
+		im->raise();
+		im->activateWindow();
+		QVERIFY(QTest::qWaitForWindowActive(im->windowHandle()));
+		QTRY_VERIFY(im->sent_active);
+	}
+	int			Row(const string& name) const
+	{
+		for (int row = 0; row < list->model()->rowCount(); ++row)
+			if (list->model()->index(row, 0).data().toString().toStdString() == name) return row;
+		return -1;
+	}
+	QStringList	Names(void) const
+	{
+		QStringList names;
+		for (int row = 0; row < list->model()->rowCount(); ++row) names << list->model()->index(row, 0).data().toString();
+		return names;
+	}
+	QString		State(const string& name) const		{ return list->model()->index(Row(name), 2).data().toString(); }
+	string		Selected(void) const
+	{
+		const QModelIndexList rows = list->selectionModel()->selectedRows();
+		return rows.isEmpty() ? string() : rows[0].data().toString().toStdString();
+	}
+	QString		Path(const string& name) const		{ return QString::fromStdString(gPackageMgr->ComputePath(name, "")); }
+	bool		IsFolder(const string& name) const	{ return QFileInfo(Path(name)).isDir(); }
+	QPoint		At(const string& name, int column = 0) const
+	{
+		const QModelIndex at = list->model()->index(Row(name), column);
+		list->scrollTo(at);
+		return list->visualRect(at).center();
+	}
+	void		Pick(const string& name) const		{ QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, At(name)); }
+	void		DoubleClick(const string& name) const	// the event loop runs between the clicks, as with a real mouse
+	{
+		const QPoint at = At(name);
+		QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+		QTest::qWait(30);
+		QTest::mouseDClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+	}
+	void		StartEdit(const string& name) const		// a click on the selected row would hold F2 back
+	{
+		if (Selected() != name) Pick(name);
+		QTest::keyClick(list, APL ? Qt::Key_Return : Qt::Key_F2);
+	}
+	QLineEdit *	Editor(void) const					{ return list->viewport()->findChild<QLineEdit *>(); }
+	void		Rename(const string& name, const string& to) const
+	{
+		StartEdit(name);
+		QVERIFY(Editor());
+		Editor()->setText(QString::fromStdString(to));
+		QTest::keyClick(Editor(), Qt::Key_Return);
+	}
+};
+
+// Another X-Plane folder. The one from before comes back at its end.
+struct OtherFolder {
+	QTemporaryDir	dir;
+	string			home;
+
+	OtherFolder()
+	{
+		gPackageMgr->GetXPlaneFolder(home);
+		const QDir root(dir.path());
+		root.mkpath("Custom Scenery/Other one");
+		root.mkpath("Resources/default scenery");
+		QFile log(root.filePath("Log.txt"));
+		if (log.open(QIODevice::WriteOnly)) log.write("X-Plane 12.3.4 (build 1)\n");
+	}
+	~OtherFolder()
+	{
+		WED_Document::TryCloseAll();
+		gPackageMgr->SetXPlaneFolder(home);
+	}
+};
+
 class RunningWEDTests : public QObject {
 	Q_OBJECT
 
@@ -1303,7 +1416,7 @@ class RunningWEDTests : public QObject {
 	{
 		Doc doc;
 		gPackageMgr->Rescan();
-		gPackageMgr->GetNthPackageName(gPackageMgr->CreateNewCustomPackage(), doc.name);
+		doc.name = NewPackage();
 		gPackageMgr->Rescan();
 		Open(doc);
 		return doc;
@@ -1568,6 +1681,8 @@ private Q_SLOTS:
 		sSavePrompts = 0;
 		sSaveAnswers.clear();
 		sAlerts.clear();
+		sFolderAsked = 0;
+		sFolderAnswer.clear();
 	}
 	void cleanup()
 	{
@@ -2249,35 +2364,300 @@ private Q_SLOTS:
 	void doubleClickOpensPackage()
 	{
 		Doc doc = NewDoc();
-		const string name = doc.name;
 		sSaveAnswers = { close_Save };
 		doc.w->HandleCommand(gui_Close);
 		QTRY_VERIFY(!doc.IsOpen());
-		QVERIFY(ImplOf(mStart)->isVisible());
-		vector<GUI_Table *> tables;
-		Collect(mStart, tables);
-		QPoint cell;
-		for (GUI_Table * t : tables)
-			if (WED_PackageListAdapter * p = dynamic_cast<WED_PackageListAdapter *>(GeometryOf(*t)))
-				for (int y = 0; y < p->GetRowCount(); ++y)
-				for (int x = 0; x < p->GetColCount(); ++x)
-				{
-					GUI_CellContent c;
-					p->GetCellContent(x, y, c);
-					if (c.text_val != name) continue;
-					t->RevealCell(x, y);
-					int b[4];
-					t->CalcCellBounds(1, y, b);					// its kind: a second click on the name starts to edit it
-					cell = FromGUI(mStart, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
-				}
-		QVERIFY(!cell.isNull());
-		QWindow * win = ImplOf(mStart)->windowHandle();
-		QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, cell);
-		QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, cell);
+		Start s(mStart);
+		const QPoint cell = s.At(doc.name, 1);					// Contents
+		QTest::mouseClick(s.list->viewport(), Qt::LeftButton, Qt::NoModifier, cell);
+		QTest::mouseClick(s.list->viewport(), Qt::LeftButton, Qt::NoModifier, cell);
 		QTest::qWait(50);
-		QVERIFY(!doc.IsOpen());
-		QTest::mouseDClick(win, Qt::LeftButton, Qt::NoModifier, cell, 10);
+		QVERIFY(!doc.IsOpen());									// two clicks are no double-click
+		QTest::mouseDClick(s.list->viewport(), Qt::LeftButton, Qt::NoModifier, cell);
 		QTRY_VERIFY(doc.IsOpen());
+		CloseAll();
+#if !APL														// Return renames there
+		s.Front();
+		QCOMPARE(s.Selected(), doc.name);
+		QTest::keyClick(s.list, Qt::Key_Return);
+		QTRY_VERIFY(doc.IsOpen());
+#endif
+	}
+
+	void newAndOpenButtons()
+	{
+		Start s(mStart);
+		const QStringList before = s.Names();
+		QTest::mouseClick(s.new_package, Qt::LeftButton);
+		QCOMPARE(s.Names().size(), before.size() + 1);
+		const string name = s.Selected();
+		QVERIFY(name.find("Untitled ") == 0 && !before.contains(QString::fromStdString(name)) && s.open_package->isEnabled());
+		QTest::mouseClick(s.open_package, Qt::LeftButton);
+		QCOMPARE(WED_StartWindow::CountOpenDocuments(), 1);
+		QCOMPARE(s.State(name), QString("Open"));
+		s.Front();
+		QTest::mouseClick(s.open_package, Qt::LeftButton);		// open already: its window comes to the front
+		QCOMPARE(WED_StartWindow::CountOpenDocuments(), 1);
+		CloseAll();
+		QTRY_COMPARE(s.State(name), QString());
+	}
+
+	void renamePackage()
+	{
+		Start s(mStart);
+		const string a = NewPackage(), b = NewPackage();		// CreateNewCustomPackage and its name
+		s.Rename(a, "Renamed one");
+		QTRY_VERIFY(s.IsFolder("Renamed one") && !s.IsFolder(a));
+		QCOMPARE(s.Selected(), string("Renamed one"));
+
+		s.StartEdit("Renamed one");								// not changed
+		s.DoubleClick(b);
+		QTRY_COMPARE(WED_StartWindow::CountOpenDocuments(), 1);
+		QCOMPARE(s.State(b), QString("Open"));
+		QVERIFY(s.IsFolder("Renamed one") && s.IsFolder(b));
+		CloseAll();
+		s.Front();
+
+		s.StartEdit("Renamed one");								// changed, and ended by a click on b
+		s.Editor()->setText("Renamed two");
+		s.Pick(b);
+		QTRY_VERIFY(s.IsFolder("Renamed two"));
+		QTest::qWait(50);
+		QCOMPARE(s.Selected(), b);
+		QTest::mouseClick(s.open_package, Qt::LeftButton);
+		QCOMPARE(s.State(b), QString("Open"));
+		QCOMPARE(s.State("Renamed two"), QString());
+		CloseAll();
+		s.Front();
+		s.Rename("Renamed two", "RENAMED one");
+		QTRY_VERIFY(s.Names().contains("RENAMED one"));
+		s.Rename("RENAMED one", "Renamed one");					// only upper and lower case: that isn't another package's name
+		QTRY_VERIFY(s.Names().contains("Renamed one"));
+
+		s.StartEdit("Renamed one");
+		s.Editor()->setText("Half");
+		QVERIFY(QDir().mkdir(s.Path("AAA")));
+		gPackageMgr->Rescan();
+		QTest::qWait(50);
+		QVERIFY(!s.Editor() && s.Names().contains("AAA"));
+		QVERIFY(s.IsFolder("Renamed one") && s.IsFolder("AAA") && !s.IsFolder("Half"));
+		QCOMPARE(s.Selected(), string("Renamed one"));
+		QCOMPARE(sAlerts.size(), 0);
+	}
+
+	void renameRefused()
+	{
+		Start s(mStart);
+		const string a = NewPackage(), b = NewPackage();
+		s.Rename(a, b);											// empty: Linux and the Mac would replace it
+		QTRY_COMPARE(sAlerts.size(), 1);
+		QVERIFY(s.IsFolder(a) && s.IsFolder(b));
+		QCOMPARE(s.Selected(), a);
+		s.Rename(a, b + "/x");									// would move it into the other one
+		QTRY_COMPARE(sAlerts.size(), 2);
+		QVERIFY(s.IsFolder(a) && !s.IsFolder(b + "/x"));
+		s.Rename(a, "");
+		QTest::qWait(50);
+		QCOMPARE(sAlerts.size(), 2);
+		QVERIFY(s.IsFolder(a));
+		QVERIFY(mStart->OpenPackage(a));
+		s.Front();
+		s.StartEdit(a);
+		QVERIFY(!s.Editor());
+	}
+
+	void readOnlySceneryFolder()
+	{
+#if !IBM														// a folder isn't read-only there
+		Start s(mStart);
+		const string a = NewPackage();
+		s.Pick(a);
+		QFile folder(s.Path(""));
+		const QFile::Permissions before = folder.permissions();
+		QVERIFY(folder.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+		QTest::mouseClick(s.new_package, Qt::LeftButton);
+		const int after_new = sAlerts.size();
+		s.Rename(a, "Not possible");
+		QTest::qWait(200);
+		QVERIFY(folder.setPermissions(before));					// before any check can end the test
+		QCOMPARE(after_new, 1);
+		QCOMPARE(sAlerts.size(), 2);
+		QVERIFY(s.IsFolder(a) && s.Names().contains(QString::fromStdString(a)) && !s.Names().contains("Not possible"));
+		QCOMPARE(s.Selected(), a);
+#endif
+	}
+
+	void editMenuInRename()										// GUI_QtFocus gives the Edit menu to the editor
+	{
+		Start s(mStart);
+		const string a = NewPackage();
+		auto can = [](int cmd) { string name; int check = 0; return gApplication->DispatchCanHandleCommand(cmd, name, check) != 0; };
+		s.StartEdit(a);
+		QVERIFY(s.Editor());
+		QVERIFY(can(gui_SelectAll) && can(gui_Paste));
+		s.Editor()->deselect();
+		gApplication->DispatchHandleCommand(gui_SelectAll);
+		QCOMPARE(s.Editor()->selectedText().toStdString(), a);
+		QTest::keyClick(s.Editor(), Qt::Key_Escape);
+		QTRY_VERIFY(!s.Editor() && !can(gui_Paste));
+		QVERIFY(s.IsFolder(a));
+	}
+
+	void changeFolder()
+	{
+		OtherFolder other;
+		Start s(mStart);
+		sFolderAnswer = other.dir.path().toStdString();
+		QTest::mouseClick(s.choose_folder, Qt::LeftButton);
+		QCOMPARE(sFolderAsked, 1);
+		QCOMPARE(s.Names(), QStringList{ "Other one" });
+		QVERIFY(s.folder->text().contains(other.dir.path()) && s.folder->toolTip().contains(other.dir.path()));
+		QVERIFY(s.folder->text().contains("12.3.4"));			// at once: the package manager reads it after its message
+		sFolderAnswer += "/Resources";							// not an X-Plane folder
+		QTest::mouseClick(s.choose_folder, Qt::LeftButton);
+		QCOMPARE(sAlerts.size(), 1);
+		QCOMPARE(s.Names(), QStringList{ "Other one" });
+		QVERIFY(s.folder->text().contains("12.3.4"));
+	}
+
+	void folderBlockedByDocuments()
+	{
+		OtherFolder other;
+		Start s(mStart);
+		QVERIFY(s.choose_folder->isEnabled() && s.choose_folder->toolTip().isEmpty());
+		Doc docs[2] = { NewDoc(), NewDoc() };
+		const QStringList names = s.Names();
+		sFolderAnswer = other.dir.path().toStdString();
+		auto blocked = [&]
+		{
+			string name, root;
+			int check = 0;
+			const bool off = !mStart->CanHandleCommand(wed_ChangeSystem, name, check) && !s.choose_folder->isEnabled() && !s.choose_folder->toolTip().isEmpty();
+			mStart->HandleCommand(wed_ChangeSystem);			// what a button sends
+			gPackageMgr->GetXPlaneFolder(root);
+			return off && sFolderAsked == 0 && root == other.home && s.Names() == names;
+		};
+		QVERIFY(blocked());
+		docs[0].d->TryClose();
+		QTRY_VERIFY(!docs[0].IsOpen());
+		QVERIFY(blocked());
+		docs[1].d->TryClose();
+		QTRY_VERIFY(!docs[1].IsOpen());
+		QVERIFY(s.choose_folder->isEnabled() && s.choose_folder->toolTip().isEmpty());		// at once
+		s.Front();												// buttons send their command to the active window
+		QTest::mouseClick(s.choose_folder, Qt::LeftButton);
+		QCOMPARE(sFolderAsked, 1);
+		QCOMPARE(s.Names(), QStringList{ "Other one" });
+	}
+
+	void startWithoutFolder()									// the folder goes away while WED runs, for example with its disk
+	{
+		struct Away {											// moves it, and back at the end of each part
+			string	home, away;
+			bool	gone;
+			Away()	{ gPackageMgr->GetXPlaneFolder(home); away = home + " away"; gone = QDir().rename(QString::fromStdString(home), QString::fromStdString(away)); }
+			~Away()	{ if (gone) QDir().rename(QString::fromStdString(away), QString::fromStdString(home)); }
+		};
+		Start s(mStart);
+		const string a = NewPackage();
+		s.Pick(a);
+		gPackageMgr->Rescan();
+		const QStringList names = s.Names();
+		auto can = [&](int cmd) { string name; int check = 0; return mStart->CanHandleCommand(cmd, name, check) != 0; };
+		{
+			Away away;
+			if (!away.gone) QSKIP("The system doesn't let the folder be moved");		// Windows
+			mStart->Activate(1);
+			QVERIFY(s.choose_first->isVisible() && s.choose_first->isEnabled() && !s.list->isVisible());
+			QVERIFY(s.why->text().startsWith("To begin"));
+			QVERIFY(!can(wed_NewPackage) && !can(wed_OpenPackage) && can(wed_ChangeSystem));
+		}
+		mStart->Activate(1);
+		QVERIFY(s.list->isVisible() && !s.choose_first->isVisible());
+		QCOMPARE(s.Names(), names);
+		QCOMPARE(s.Selected(), a);
+
+		Doc doc = NewDoc();
+		{
+			Away away;
+			mStart->Activate(1);
+			QVERIFY(s.choose_first->isVisible() && !s.choose_first->isEnabled() && !can(wed_ChangeSystem));
+			QVERIFY(s.why->text().contains("Close all scenery packages"));
+		}
+		mStart->Activate(1);
+		QVERIFY(s.list->isVisible());
+	}
+
+	void oddNames()
+	{
+		Start s(mStart);
+		const string a = NewPackage();
+		s.Rename(a, ".hidden");									// it would be gone from the list
+		QTRY_COMPARE(sAlerts.size(), 1);
+		QVERIFY(s.IsFolder(a) && !s.IsFolder(".hidden"));
+		const string umlaut = "K\xC3\xB6ln \xE6\x9D\xB1\xE4\xBA\xAC";
+		s.Rename(a, umlaut);
+		QTRY_VERIFY(s.IsFolder(umlaut));
+		QCOMPARE(s.Selected(), umlaut);
+#if LIN															// from a zip of an old Windows, say: not UTF-8
+		const string old = "K\xF6ln";
+		string path = gPackageMgr->ComputePath(old, "");
+		QCOMPARE(mkdir(path.c_str(), 0755), 0);
+		gPackageMgr->Rescan();
+		QVERIFY(mStart->OpenPackage(old));
+		s.Front();
+		QTest::mouseClick(s.open_package, Qt::LeftButton);
+		QCOMPARE(WED_StartWindow::CountOpenDocuments(), 1);		// still the same one
+		CloseAll();
+		s.Front();
+		QTest::keyClick(s.list, Qt::Key_F2);
+		QVERIFY(s.Editor());
+		s.Editor()->setText("Bonn");
+		QTest::keyClick(s.Editor(), Qt::Key_Return);
+		QTRY_VERIFY(s.IsFolder("Bonn"));
+		QVERIFY(access(path.c_str(), F_OK) != 0);
+#endif
+	}
+
+	void keysInPackageList()
+	{
+		Start s(mStart);
+		const string a = NewPackage();
+		s.list->setCurrentIndex(s.list->model()->index(s.Row(a), 1));		// as after a click on Contents
+		s.StartEdit(a);
+		QVERIFY(s.Editor());
+		QCOMPARE(s.Editor()->text().toStdString(), a);
+		QTest::keyClick(s.Editor(), Qt::Key_Escape);
+		QTRY_VERIFY(!s.Editor());
+#if !APL														// Return renames there
+		s.list->clearSelection();								// Qt also gives the list a current row when it gets the focus, without selecting it
+		QVERIFY(!s.open_package->isEnabled());
+		QTest::keyClick(s.list, Qt::Key_Return);
+		QTRY_COMPARE(WED_StartWindow::CountOpenDocuments(), 1);
+		QCOMPARE(s.State(a), QString("Open"));
+#endif
+	}
+
+	void listStaysWhereItIs()									// it is filled again when a document opens or closes
+	{
+		Start s(mStart);
+		vector<string> names;
+		for (int n = 0; n < 40; ++n) names.push_back(NewPackage());
+		gPackageMgr->Rescan();									// sorts them
+		s.Pick(names[2]);
+		QTest::keyClick(s.list, Qt::Key_End);
+		QTest::keyClick(s.list, Qt::Key_Home);
+		QTest::keyClick(s.list, Qt::Key_Down);					// arrow keys select
+		QCOMPARE(s.Selected(), s.Names()[1].toStdString());
+		s.list->verticalScrollBar()->setValue(10);
+		const int before = s.list->verticalScrollBar()->value();
+		QVERIFY(before > 0);
+		QVERIFY(QDir().mkdir(s.Path("ZZZ")));
+		gPackageMgr->Rescan();
+		QCOMPARE(s.list->verticalScrollBar()->value(), before);
+		QCOMPARE(s.Selected(), s.Names()[1].toStdString());
+		for (const string& name : names) QVERIFY(QDir().rmdir(s.Path(name)));
+		gPackageMgr->Rescan();
 	}
 
 	void closeDuringPopup()

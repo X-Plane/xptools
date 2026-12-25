@@ -212,12 +212,7 @@ int main(int argc, char * argv[])
 		}
 	#endif
 
-	// Ben says: the about box is actually integral to WED's operation.  WED uses a series of shared OGL contexts to hold
-	// our textures, and WED cannot handle the textures being thrown away and needing a reload.  So logically we must have
-	// at least one shared context so that the textures are not purged.
-	// This means one window must always be in existence.  That window is the about box...which stays hidden but allocated to
-	// sustain OpenGL.
-	// mroe: this first window is the StartWindow now
+	// No window is needed to keep the textures: XQt_Init makes a shared OpenGL context that stays.
 
 	// For automated runs: keep the user's prefs and X-Plane folder out of it.
 	//   --prefs=<file>    read and write this prefs file instead of the user's
@@ -231,8 +226,8 @@ int main(int argc, char * argv[])
 	GUI_Prefs_Read("WED");
 	WED_Document::ReadGlobalPrefs();
 
-	WED_StartWindow * start = new WED_StartWindow(&app);
 	WED_MakeMenus(&app);
+	WED_StartWindow * start = new WED_StartWindow(&app);
 #if LIN
 	GUI_Resource icon = GUI_LoadResource("WED_icon.png");
 	if (icon)
@@ -241,7 +236,7 @@ int main(int argc, char * argv[])
 		GUI_UnloadResource(icon);
 	}
 #endif
-	start->Show();
+	start->SetVisible(true);
 
 	start->ShowMessage("Scanning X-System Folder...");
 	string xsys_pref = GUI_GetPrefString("packages","xsystem","");

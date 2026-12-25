@@ -477,3 +477,20 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Choice:** the real size. The other windows stay as they are.
 - **Reason:** the size may be stored.
 - **Reverse:** `has_widget` in `XWin::Resize`.
+
+## 47. A package can't get a name that begins with a dot (2026-12-25, part 5, Task 4)
+
+- **Question:** the plan refuses `/`, `\` and names that exist. `.old` is possible, but WED skips such folders, so the package would be gone from the list right after the rename.
+- **Options:** allow it; refuse it with an alert.
+- **Choice:** refuse it.
+- **Reason:** nothing is lost on the disk, but the user would think so, and couldn't rename it back in WED.
+- **Reverse:** the check in `WED_StartWindow::RenamePackage`.
+
+## 48. The list of packages keeps the names as bytes, too (2026-12-25, part 5, Task 4)
+
+- **Question:** on Linux the name of a folder needn't be UTF-8, for example from an old zip with umlauts. Qt's text of it is then another name. Opening that would have made an empty
+  document for a folder that doesn't exist. What does the list use?
+- **Options:** the text; the place in the package manager's list; the bytes, beside the text.
+- **Choice:** the bytes, in a role of their own.
+- **Reason:** such packages open as before, and can be renamed to a proper name. The place in the list changes with each scan.
+- **Reverse:** `role_Package` in `WED_StartWindow.qt.cpp`.

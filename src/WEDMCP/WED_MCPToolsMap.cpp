@@ -169,15 +169,14 @@ static void	capture_screenshot(WED_MCPCall& call, const Json::Value& args)
 	if (!WED_MCP_GetInt(call, args, "max_width", max_width, false)) return;
 	if (!WED_MCP_GetString(call, args, "path", path, false)) return;
 
-	GUI_Window * target = nullptr;
+	GUI_Window * target = nullptr;				// null for the start window, which has no canvas
+	XWin * grab = WED_MCP_GetStartWindow();
 	GUI_Pane * crop = nullptr;
-	if (window == "start")
-		target = WED_MCP_GetStartWindow();
-	else
+	if (window != "start")
 	{
 		WED_Document * doc; WED_DocumentWindow * win; string package;
 		if (!WED_MCP_FindDocument(call, args, doc, win, package)) return;
-		target = win;
+		grab = target = win;
 		if (region == "map")
 			crop = win->GetMapPane()->GetMap();
 	}
@@ -186,7 +185,7 @@ static void	capture_screenshot(WED_MCPCall& call, const Json::Value& args)
 		call.Error("invalid_argument", "region 'map' needs a document window");
 		return;
 	}
-	if (!target->IsVisibleNow())
+	if (!grab->GetVisible())
 	{
 		call.Error("window_hidden", "That window is not visible, so it will not draw.");
 		return;
@@ -199,7 +198,12 @@ static void	capture_screenshot(WED_MCPCall& call, const Json::Value& args)
 	};
 	std::shared_ptr<capture_state> st = std::make_shared<capture_state>();
 	Json::Value info;
-	if (region == "full")
+	if (!target)
+	{
+		grab->GrabWindow(st->w, st->h, st->rgba);
+		st->done = true;
+	}
+	else if (region == "full")
 	{
 		int canvas[4], w, h;
 		target->GetContentRect(canvas, w, h);
@@ -674,7 +678,7 @@ void	WED_MCP_RegisterMapTools(vector<WED_MCPTool>& tools)
 	tools.push_back({ "capture_screenshot",
 		"PNG of a document window (default) or the start window, as rendered by WED itself - works whether or not WED is "
 		"frontmost, but not while minimized. region 'map' crops to the map, 'full' adds the menu bar and the docked panels around "
-		"WED's own drawing. Downscaled to max_width (default 1280); the "
+		"WED's own drawing. The start window is always shown whole, and takes no mouse. Downscaled to max_width (default 1280); the "
 		"result says how image pixels map back to window pixels for the mouse tool. Open menus, OS dialogs and floating panels are not included.",
 		R"({"type":"object","properties":{"doc":{"type":"string","description":"Package name; default: the active or only document."},)"
 		R"("window":{"type":"string","enum":["document","start"]},"region":{"type":"string","enum":["window","map","full"]},)"
