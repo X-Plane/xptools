@@ -194,3 +194,15 @@ One entry per open choice, in this form:
 - **Choice:** checked, as Qt's own action for a panel (`QDockWidget::toggleViewAction`) does it.
 - **Reason:** plain Qt, no own state. It doesn't matter while a window has only one panel.
 - **Reverse:** `nextCheckState` in `XWinPanelStrip.qt.cpp`.
+
+## 21. A document's window appears only once it has its size (2026-12-25, Task 5c)
+
+- **Question:** the window was shown first, maximized, and then got the size and the panels of its file. On X11 a slow window manager answered with
+  its older size of 1024 in between, and Qt made a panel of 900 pixels 486 wide, for good. How does the panel keep its width?
+- **Options:** restore the layout again after each new size; let Qt do it, which it only does for a maximized window; show the window last.
+- **Choice:** show it last, and maximized only without a stored size.
+- **Reason:** there is nothing in between any more. The window also no longer appears with another size first, and on Wayland it no longer hides again.
+  Tested with a window manager that only works in short slices: the fault came in 4 of 18 runs before and in none of 28 after.
+- **Consequence:** KWin on X11 maximizes a window that fills the whole screen when it appears. A file from a larger screen opens like that now. Its stored
+  size stays.
+- **Reverse:** `Show()` and `HasStoredSize` in the constructor of `WED_DocumentWindow`.

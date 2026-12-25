@@ -3514,6 +3514,36 @@ private Q_SLOTS:
 		QVERIFY(third.dock->isVisible());
 	}
 
+	// Else a slow window manager still gives it other sizes after that, and a wide panel ends up narrow
+	void documentAppearsAtItsSize()
+	{
+		Doc doc = NewDoc();
+		const string file = doc.File();
+		doc.d->Save();
+		CloseAll();
+		SetPrefs(file, { { "window/width", "1500" }, { "window/height", "800" }, { "window/main_split", "300" }, { "window/main_split2", "1000" } });
+		struct Shows : QObject {
+			QStringList	log;
+			bool	eventFilter(QObject * o, QEvent * e) override
+			{
+				XWinQtImpl * im = e->type() == QEvent::Show ? dynamic_cast<XWinQtImpl *>(o) : nullptr;
+				if (im) log << QString("%1%2").arg(im->width()).arg(im->isMaximized() ? ", maximized" : "");
+				return false;
+			}
+		} shows;
+		qApp->installEventFilter(&shows);
+		Open(doc);
+		QCOMPARE(shows.log, QStringList("1500"));
+		const int width = doc.d->ReadIntPref("window/width", 0, IDocPrefs::pref_type_global);
+		doc.d->WriteIntPref("window/width", 0, IDocPrefs::pref_type_global);		// as in a new WED
+		shows.log.clear();
+		Doc fresh = NewDoc();
+		fresh.d->WriteIntPref("window/width", width, IDocPrefs::pref_type_global);
+		QCOMPARE(shows.log.size(), 1);
+		QVERIFY(shows.log[0].endsWith("maximized"));
+		QTRY_VERIFY(ImplOf(fresh.w)->isMaximized() && ImplOf(fresh.w)->width() >= ImplOf(fresh.w)->screen()->availableGeometry().width() - 2);
+	}
+
 	void libraryLayoutOfLargerWindow()
 	{
 		Doc doc = NewDoc();
@@ -4058,6 +4088,11 @@ private Q_SLOTS:
 		dragged[5] = place[5];
 		QCOMPARE(dragged, place);
 
+		if (ImplOf(doc.w)->isMaximized())			// KWin does that on X11 to a window that fills the screen when it appears
+		{
+			ImplOf(doc.w)->showNormal();
+			QTest::qWait(300);
+		}
 		ImplOf(doc.w)->resize(ImplOf(doc.w)->geometry().size() - QSize(50, 40));
 		QTest::qWait(300);
 		doc.Select("Taxi");

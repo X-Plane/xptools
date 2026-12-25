@@ -88,11 +88,17 @@ namespace
 
 int kDefaultDocSize[4] = { 0, 0, 1024, 768 };
 
+static bool	HasStoredSize(WED_Document * doc)
+{
+	return doc->ReadIntPref("window/width",0) > 0;
+}
+
 WED_DocumentWindow::WED_DocumentWindow(
 	 		const char * 	inTitle,
 	 		GUI_Commander * inCommander,
 	 		WED_Document *	inDocument) :
-	GUI_Window(inTitle, xwin_style_resizable|xwin_style_visible|xwin_style_fullscreen, kDefaultDocSize, inCommander),
+	// Shown only once it has its place and size: a slow window manager would still send others, and they squeeze the panels
+	GUI_Window(inTitle, xwin_style_resizable | (HasStoredSize(inDocument) ? 0 : xwin_style_fullscreen), kDefaultDocSize, inCommander),
 	mAutoOpen(0),
 	mDocument(inDocument)
 {
@@ -266,7 +272,7 @@ WED_DocumentWindow::WED_DocumentWindow(
 	LOG_MSG("I/Doc size from prefs xy %d %d wh %d %d\n", xy[0], xy[1], zw[0], zw[1]);
 
 	// The window is only maximized once the event loop runs, so zw isn't its size yet. Without a saved size, leave it that way.
-	if (inDocument->ReadIntPref("window/width",0) > 0)
+	if (HasStoredSize(inDocument))
 		SetBoundsSafe(xy[0], xy[1], xy[0] + zw[0], xy[1] + zw[1]);
 	// Not earlier: Qt makes a panel narrower with the window, and it would be stored so. If the layout can't be read, the panel stays as it is.
 	XWin::SetPanelLayout(GUI_GetPrefString("qt","document_panels",""));
@@ -297,6 +303,7 @@ WED_DocumentWindow::WED_DocumentWindow(
 	mOldSplitRoom[1] = zw[1] - split[3];
 	PlaceSplitters();
 	mMapPane->ZoomShowAll();
+	Show();
 
 
 	mMapPane->FromPrefs(inDocument);
