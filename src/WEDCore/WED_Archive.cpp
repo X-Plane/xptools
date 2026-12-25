@@ -129,8 +129,6 @@ void			WED_Archive::SaveToXML(WED_XMLElement * parent)
 			ob.second->ToXML(obj);
 			obj->flush();
 		}
-
-	SetSaved();
 }
 
 void			WED_Archive::SetSaved(void)

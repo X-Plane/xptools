@@ -18,6 +18,8 @@ When a bug is fixed, delete its entry and update the article in the same commit.
   and choose Save (1 of 1), or quit with Cmd+Q and choose Save (1 of 1). WED says "Can not open '...' for writing.", and after OK the
   document closes anyway. The change is gone, the old file is untouched. Cause, by reading: `WED_Document::TryClose` calls `Save()` and
   doesn't look at whether it worked. The document should stay open, and a quit should stop.
+- After a save that failed, the window's title says that nothing is changed until the next edit, as `msg_DocWillSave` has cleared the mark. The document knows better,
+  and Save stays enabled. Found by reading, 2026-12-25.
 - Likely fix direction: write to a temp file, then atomically swap (`FILE_rename_file` / `MoveFileExW(MOVEFILE_REPLACE_EXISTING)`).
 
 See [wed-object-model.md → Persistence](knowledge/wed-object-model.md#persistence-earthwedxml).

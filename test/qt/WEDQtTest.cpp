@@ -2993,6 +2993,23 @@ private Q_SLOTS:
 		QCOMPARE(sSavePrompts, int(want.last() == "1"));
 	}
 
+	void failedSaveIsStillChanged()
+	{
+		if (!LIN) QSKIP("needs /dev/full");
+		Doc doc = NewDoc();
+		FILL(doc);
+		const QString file = QString::fromStdString(doc.File());
+		QVERIFY(QDir().mkdir(Backup(doc.File())));				// so that Save can't move the link away
+		QVERIFY(QFile::link("/dev/full", file));
+		doc.d->Save();
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY(doc.d->IsDirty());
+		QVERIFY(QFile::remove(file));
+		doc.d->Save();
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY(!doc.d->IsDirty());
+	}
+
 	void renameToTakenFolder()
 	{
 		Start s(mStart);

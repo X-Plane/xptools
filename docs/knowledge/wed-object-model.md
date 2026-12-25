@@ -223,7 +223,7 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
 
 ### Dirtiness
 - Document dirtiness is `WED_Archive::mOpCount != 0 || WED_Document::mPrefsChanged`.
-  `mOpCount` is zeroed by `SaveToXML` and at the end of XML load (`WED_Archive::PopHandler`).
+  `mOpCount` is zeroed when a save has worked (`WED_Archive::SetSaved`) and at the end of XML load (`WED_Archive::PopHandler`).
   Undo decrements it and can make it negative; at 0 the document is again what was saved.
 - That only holds while undo or redo can lead back to what was saved. When it can't, `mSavedGone` keeps the document dirty until the
   next save or load. It is set by
@@ -343,7 +343,7 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
   command ("Select Invalid").
 - [wed-mcp.md](wed-mcp.md): the MCP server opens one command per mutating tool, only at a "safe point" (no command
   open, mouse up), and checks afterwards that none was left open; its JSON dump reads property items directly
-  (persisted XML names) and must not use `SaveToXML`, which clears dirtiness.
+  (persisted XML names).
 - [gui-framework.md](gui-framework.md): `GUI_Broadcaster`/`GUI_Listener` (synchronous
   delivery over a copy of the listener set), `GUI_MemoryHog`.
 - [utils-platform-and-files.md](utils-platform-and-files.md): which file calls are UTF-8-safe

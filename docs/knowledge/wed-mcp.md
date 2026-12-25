@@ -96,7 +96,6 @@ compiled into every build, Release included.
   item's persisted `decimals`, to compare across a save.
 - **`ids:false`** replaces IDs with `ref`s (`o1`, `o2`, ... in preorder), so two dumps of the same tree compare equal
   and the dump can be fed back to `inject_fixture`. Sources that point outside the dumped subtree stay numeric IDs.
-- **Never dump through `WED_Archive::SaveToXML`.** It resets the dirty count.
 
 ### Commands and documents
 

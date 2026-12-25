@@ -330,6 +330,7 @@ void	WED_Document::Save(void)
 	else
 	{
 		// This is the save-was-okay case.
+		mArchive.SetSaved();
 		mOnDisk=true;
 		mPrefsChanged=false;
 	}

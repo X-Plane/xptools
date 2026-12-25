@@ -139,3 +139,4 @@
 2026-12-25 | update | A view of the whole world doubles its width: measured, with its cause; leak after a failed opening → punch list
 2026-12-25 | fix | Group and Ungroup with an object and one inside it selected; a group for objects from several groups → wed-ui-panes.md, punch list
 2026-12-25 | fix | Dirtiness: an edit after Save and Undo, or an empty command, no longer makes the document count as saved → wed-object-model.md
+2026-12-25 | fix | A save that fails while writing leaves the document dirty; `SaveToXML` no longer touches the count → wed-object-model.md, wed-mcp.md, punch list
