@@ -87,7 +87,6 @@ WED_Document::WED_Document(
 	mTexMgr = new WED_TexMgr(package);
 	mLibraryMgr = new WED_LibraryMgr(package);
 	mResourceMgr = new WED_ResourceMgr(mLibraryMgr);
-	sDocuments.insert(this);
 	mArchive.SetUndoManager(&mUndo);
 
 	string buf;
@@ -133,6 +132,8 @@ WED_Document::WED_Document(
 
 	mUndo.PurgeUndo();
 	mUndo.PurgeRedo();
+
+	sDocuments.insert(this);			// not before: if this throws there is no destructor that takes it out again
 
 #if WITHNWLINK
 	if(sDocuments.size()==1)// only first document
