@@ -2,6 +2,9 @@
 #include "GUI_Resources.h"
 #include "XWin.qt.h"
 
+#include <QDialogButtonBox>
+#include <QPushButton>
+
 void	WED_ShowDialog(QPointer<QDialog>& open, const std::function<QDialog *(QWidget * parent)>& make)
 {
 	QWidget * parent = XWinQtImpl::DialogParent();
@@ -18,6 +21,14 @@ void	WED_ShowDialog(QPointer<QDialog>& open, const std::function<QDialog *(QWidg
 	open->show();
 	open->raise();
 	open->activateWindow();
+}
+
+QWidget *	WED_CloseButton(QDialog * dialog)
+{
+	QDialogButtonBox * buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+	buttons->button(QDialogButtonBox::Close)->setIcon(QIcon());			// Qt's own is black, also on a dark button
+	QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+	return buttons;
 }
 
 QPixmap	WED_Logo(int height, qreal pixel_scale)

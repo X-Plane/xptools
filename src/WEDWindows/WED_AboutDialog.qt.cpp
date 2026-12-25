@@ -2,7 +2,6 @@
 #include "WED_DialogUtils.qt.h"
 #include "WED_Version.h"
 
-#include <QDialogButtonBox>
 #include <QLabel>
 #include <QVBoxLayout>
 #include <QtCore/qtcoreversion.h>
@@ -15,8 +14,8 @@ static const char * kText =
 	" - GATEWAY IMPORT MODE enabled"
 #endif
 	"</p>"
-	"<p>This software is available under an open license, for more info see "
-	"<a href=\"http://developer.x-plane.com/code\">developer.x-plane.com/code</a>.</p>"
+	"<p>This software is <a href=\"http://developer.x-plane.com/code\">available under an open license</a>, for more info see<br>"
+	"developer.x-plane.com/code</p>"			// on a line of its own, or it breaks at the hyphen
 	"<p>OSM data available under CC-BY-SA 2.0 license from the OpenStreetMap foundation, "
 	"<a href=\"http://www.openstreetmap.org/copyright\">www.openstreetmap.org/copyright</a>.</p>"
 	"<p>The World Imagery is provided by ESRI, for more detail see 'Permitted Uses' in the Help menu or visit "
@@ -48,15 +47,12 @@ static QDialog *	MakeAbout(QWidget * parent)
 	text->setTextInteractionFlags(Qt::TextBrowserInteraction);
 	text->setOpenExternalLinks(true);
 
-	QDialogButtonBox * buttons = new QDialogButtonBox(QDialogButtonBox::Close);
-	QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
-
 	QHBoxLayout * top = new QHBoxLayout;
 	top->addWidget(logo, 0, Qt::AlignTop);
 	top->addWidget(text);
 	QVBoxLayout * all = new QVBoxLayout(dialog);
 	all->addLayout(top);
-	all->addWidget(buttons);
+	all->addWidget(WED_CloseButton(dialog));
 	all->setSizeConstraint(QLayout::SetFixedSize);
 	return dialog;
 }
