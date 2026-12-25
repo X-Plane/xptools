@@ -494,3 +494,11 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Choice:** the bytes, in a role of their own.
 - **Reason:** such packages open as before, and can be renamed to a proper name. The place in the list changes with each scan.
 - **Reverse:** `role_Package` in `WED_StartWindow.qt.cpp`.
+
+## 49. A command of the start window first applies the name that is being typed (2026-12-25, part 5, Task 4)
+
+- **Question:** Ctrl+O while a name is typed renamed the folder in the middle of opening it, and the document couldn't be saved. What comes first?
+- **Options:** drop the typed name; open first and refuse the name; apply the name, then do the command.
+- **Choice:** the last one, for all commands of the window and for Quit. If the name is refused, an alert says why and the command isn't done.
+- **Reason:** no typed name is lost without a word, and the command works on what the user sees.
+- **Reverse:** `WED_StartWindow::EndEdit`.

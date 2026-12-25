@@ -54,6 +54,9 @@ public:
 	static	int		CountOpenDocuments(void);
 	static	void	GetNthOpenDocument(int n, WED_Document *& out_doc, WED_DocumentWindow *& out_window, string& out_package);
 
+	// Before WED quits: ends an open edit of a name. False if WED can't quit now, as the name is refused or a package is just being opened.
+	static	bool	CanQuit(void);
+
 	bool			Closed(void) override;
 	void			Activate(int inActive) override;
 	bool			MenuQuery(int cmd, string& ioName, int& ioCheck) override;
@@ -74,10 +77,13 @@ private:
 			bool	Select(const string& name);					// and scrolls to it. False if there is no such package.
 			void	Fill(void);									// the list, from the package manager and sDocs. Keeps the selection.
 			void	ShowPage(void);								// packages, or choose a folder; with folder, version and buttons. Not while a message is shown.
-			void	RenamePackage(const string& from, const string& to);
+			bool	RenamePackage(const string& from, const string& to);		// false after an alert that tells why not
+			bool	ApplyRename(void);							// what was typed last, if it isn't done yet
+			bool	EndEdit(void);								// first in each command. False: don't do it.
 			void	Do(int command);							// from a signal of a widget
 
 	bool					mStarting;							// a message is shown
+	string					mRenameFrom, mRenameTo;				// typed, but not done yet. Both "" if there is none.
 
 	// Qt's window owns the widgets
 	QStackedWidget *		mPages;

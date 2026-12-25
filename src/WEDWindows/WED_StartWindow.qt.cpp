@@ -35,8 +35,11 @@
 #include "PlatformUtils.h"
 #include "XWin.qt.h"
 
+#include <filesystem>
+
 #include <QHeaderView>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollBar>
@@ -52,10 +55,12 @@ struct open_doc_t {
 };
 
 static vector<open_doc_t>	sDocs;
+static string				sOpening;		// the package that is just being opened, which can show dialogs. Not in sDocs yet.
+static WED_StartWindow *	sStart = nullptr;
 
 static bool	IsOpen(const string& name)
 {
-	return std::any_of(sDocs.begin(), sDocs.end(), [&](const open_doc_t& doc) { return doc.n == name; });
+	return (!name.empty() && name == sOpening) || std::any_of(sDocs.begin(), sDocs.end(), [&](const open_doc_t& doc) { return doc.n == name; });
 }
 
 enum { col_Name, col_Contents, col_State };
@@ -214,20 +219,25 @@ WED_StartWindow::WED_StartWindow(GUI_Commander * cmder) :
 		Do(wed_OpenPackage);
 	});
 	QObject::connect(mList->selectionModel(), &QItemSelectionModel::selectionChanged, mFocus, [this] { ShowPage(); });
-	// From the event loop, when the editor has closed: this can show an alert, and it fills the list again. The editor also commits
-	// when the window goes, after our destructor.
+	// From the event loop, when the editor has closed: this can show an alert, and it fills the list again. A command that comes
+	// before that does it first. The editor also commits when the window goes, after our destructor.
 	model->rename = [this, focus = QPointer<QObject>(mFocus)](const string& from, const string& to)
 	{
-		if (focus) QMetaObject::invokeMethod(focus, [this, from, to] { RenamePackage(from, to); }, Qt::QueuedConnection);
+		if (!focus) return;
+		mRenameFrom = from;
+		mRenameTo = to;
+		QMetaObject::invokeMethod(focus, [this] { ApplyRename(); }, Qt::QueuedConnection);
 	};
 
 	Fill();
 	gPackageMgr->AddListener(this);
 	FocusChain(1);
+	sStart = this;
 }
 
 WED_StartWindow::~WED_StartWindow()
 {
+	sStart = nullptr;
 	delete mFocus;
 }
 
@@ -324,7 +334,7 @@ void	WED_StartWindow::ShowPage(void)
 	mFolder->setText(QString::fromStdString(folder));
 	mFolder->setToolTip(QString::fromStdString(folder));
 
-	const bool can_change = sDocs.empty();
+	const bool can_change = sDocs.empty() && sOpening.empty();
 	mChoose->setEnabled(can_change);
 	mChoose->setToolTip(can_change ? "" : "Close all scenery packages to choose another folder.");
 	mChooseFirst->setEnabled(can_change);
@@ -339,7 +349,7 @@ void	WED_StartWindow::ShowPage(void)
 	else			mChooseFirst->setFocus();
 }
 
-void	WED_StartWindow::RenamePackage(const string& from, const string& to)
+bool	WED_StartWindow::RenamePackage(const string& from, const string& to)
 {
 	const int count = gPackageMgr->CountCustomPackages();
 	int n = 0;
@@ -349,29 +359,73 @@ void	WED_StartWindow::RenamePackage(const string& from, const string& to)
 		gPackageMgr->GetNthPackageName(n, name);
 		if (name == from) break;
 	}
-	if (n == count || IsOpen(from)) return;
+	if (n == count || IsOpen(from)) return true;
 
 	if (to.find_first_of("/\\") != string::npos)
 	{
 		DoUserAlert("The name of a package can't contain / or \\.");
-		return;
+		return false;
 	}
 	if (to[0] == '.')				// WED and X-Plane would not show it any more
 	{
 		DoUserAlert("The name of a package can't begin with a dot.");
-		return;
+		return false;
 	}
 	for (int other = 0; other < count; ++other)
 	{
 		gPackageMgr->GetNthPackageName(other, name);
 		if (other == n || strcasecmp(name.c_str(), to.c_str()) != 0) continue;
 		DoUserAlert("There is already a package with this name.");		// Linux and the Mac would replace it if it's empty
-		return;
+		return false;
+	}
+	for (const open_doc_t& doc : sDocs)			// its folder may be gone, but it will be saved there
+	{
+		if (strcasecmp(doc.n.c_str(), to.c_str()) != 0) continue;
+		DoUserAlert("A package with this name is still open.");
+		return false;
+	}
+	// The disk knows better which names are the same, and what isn't in our list. If it's our own folder, only upper and lower case change.
+	auto path = [](const string& name)
+	{
+		const string utf8 = gPackageMgr->ComputePath("", name);
+		return std::filesystem::path(reinterpret_cast<const char8_t *>(utf8.c_str()));
+	};
+	std::error_code err;
+	if (std::filesystem::exists(std::filesystem::symlink_status(path(to), err)) && !std::filesystem::equivalent(path(from), path(to), err))
+	{
+		DoUserAlert("There is already a file or folder with this name in Custom Scenery.");
+		return false;
 	}
 
 	const bool was = Selected() == from;		// not so if a click on another package has ended the edit. That one stays selected.
-	gPackageMgr->RenameCustomPackage(n, to);	// can show an alert. The list may have changed after that, so n is of no use.
+	const bool done = gPackageMgr->RenameCustomPackage(n, to);	// can show an alert. The list may have changed after that, so n is of no use.
 	if (was && !Select(from)) Select(to);
+	return done;
+}
+
+bool	WED_StartWindow::ApplyRename(void)
+{
+	if (mRenameFrom.empty()) return true;
+	XWinQtKeep keep(mImpl);
+	return RenamePackage(std::exchange(mRenameFrom, string()), std::exchange(mRenameTo, string()));
+}
+
+bool	WED_StartWindow::EndEdit(void)
+{
+	if (!sOpening.empty()) return false;
+	for (QLineEdit * editor : mList->viewport()->findChildren<QLineEdit *>())
+	{
+		if (editor->isHidden()) continue;		// closed already, and deleted later
+		// As the delegate does it for Return. Taking the focus away isn't enough, as our window needn't be the active one.
+		emit mList->itemDelegate()->commitData(editor);
+		emit mList->itemDelegate()->closeEditor(editor);
+	}
+	return ApplyRename();
+}
+
+bool	WED_StartWindow::CanQuit(void)
+{
+	return !sStart || sStart->EndEdit();
 }
 
 void	WED_StartWindow::Do(int command)
@@ -401,6 +455,9 @@ bool	WED_StartWindow::MenuQuery(int cmd, string& ioName, int& ioCheck)
 
 void	WED_StartWindow::MenuPicked(int cmd)
 {
+	string name;
+	int check = 0;
+	if (!mFocus->CanHandleCommand(cmd, name, check) && !EndEdit()) return;		// Copy and the like are for the text
 	gApplication->MenuPicked(this, cmd);
 }
 
@@ -426,6 +483,13 @@ void	WED_StartWindow::ReceiveMessage(
 int			WED_StartWindow::HandleCommand(int command)
 {
 	char buf[1024];
+
+	switch(command) {
+	case wed_ChangeSystem:
+	case wed_NewPackage:
+	case wed_OpenPackage:
+		if (!EndEdit()) return 1;
+	}
 
 	switch(command) {
 	case wed_ChangeSystem:
@@ -465,6 +529,7 @@ int			WED_StartWindow::HandleCommand(int command)
 				return 1;
 			}
 
+				sOpening = name;
 				try {
 					open_doc_t nd;
 					double b[4] = { -180, -90, 180, 90 };
@@ -472,15 +537,18 @@ int			WED_StartWindow::HandleCommand(int command)
 					nd.d = new WED_Document(name.c_str(), b);
 					nd.w = new WED_DocumentWindow(name.c_str(), this->GetCmdParent(), nd.d);
 					sDocs.push_back(nd);
+					sOpening.clear();
 					gPackageMgr->SetRecentName(name);
 					nd.d->AddListener(this);
-					Fill();
-					ShowPage();
 				} catch(exception& e) {
+					sOpening.clear();
 					DoUserAlert(e.what());				
 				} catch (...) {
+					sOpening.clear();
 					DoUserAlert("An unknown error occurred.");
 				}
+				Fill();
+				ShowPage();
 		}
 		return 1;
 	default:
@@ -491,7 +559,7 @@ int			WED_StartWindow::HandleCommand(int command)
 
 bool		WED_StartWindow::OpenPackage(const string& name)
 {
-	if (!Select(name))
+	if (!EndEdit() || !Select(name))
 		return false;
 	HandleCommand(wed_OpenPackage);
 	return IsOpen(name);
@@ -511,6 +579,7 @@ void	WED_StartWindow::GetNthOpenDocument(int n, WED_Document *& out_doc, WED_Doc
 
 int			WED_StartWindow::CanHandleCommand(int command, string& ioName, int& ioCheck)
 {
+	if (!sOpening.empty()) return 0;
 	switch(command) {
 	case wed_NewPackage:	return gPackageMgr->HasSystemFolder();
 	case wed_ChangeSystem:	return sDocs.empty();

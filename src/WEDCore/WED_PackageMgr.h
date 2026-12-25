@@ -59,7 +59,7 @@ public:
 	bool		IsDisabled(int n) const;              // marked as disabled in the scenerypacks.ini
 	bool		HasLibrary(int n) const;          	  // includes library.txt
 	void		AddPublicItems(int n);
-	void		RenameCustomPackage(int n, const string& new_name);
+	bool		RenameCustomPackage(int n, const string& new_name);
 	int			CreateNewCustomPackage(void);
 	
 	void		Rescan(bool alwaysBroadcast = false);

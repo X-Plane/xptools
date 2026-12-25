@@ -14,6 +14,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QOpenGLWidget>
 #include <QPushButton>
 #include <QRadioButton>
@@ -1375,7 +1376,11 @@ struct Start {
 		if (Selected() != name) Pick(name);
 		QTest::keyClick(list, APL ? Qt::Key_Return : Qt::Key_F2);
 	}
-	QLineEdit *	Editor(void) const					{ return list->viewport()->findChild<QLineEdit *>(); }
+	QLineEdit *	Editor(void) const					// a closed one is hidden, and deleted later
+	{
+		for (QLineEdit * e : list->viewport()->findChildren<QLineEdit *>()) if (!e->isHidden()) return e;
+		return nullptr;
+	}
 	void		Rename(const string& name, const string& to) const
 	{
 		StartEdit(name);
@@ -2461,6 +2466,188 @@ private Q_SLOTS:
 		QTRY_COMPARE(WED_StartWindow::CountOpenDocuments(), 1);
 		QCOMPARE(s.State(b), QString("Open"));
 		QVERIFY(!s.Editor() && !s.IsFolder(a) && s.Row(a) == -1);
+	}
+
+	void openEndsRename_data()
+	{
+		QTest::addColumn<bool>("import");
+		QTest::addColumn<bool>("commands");						// while the question is shown
+		QTest::newRow("empty") << false << false;
+		QTest::newRow("import") << true << false;
+		QTest::newRow("commands") << false << true;
+	}
+
+	void openEndsRename()									// Ctrl+O while a name is typed. The question takes the focus, and its event loop runs.
+	{
+		QFETCH(bool, import);
+		QFETCH(bool, commands);
+		Start s(mStart);
+		const string a = NewPackage(), to = string("Opened with ") + QTest::currentDataTag();
+		QVERIFY(QDir().mkpath(s.Path(a) + "/Earth nav data"));
+		QFile apt(s.Path(a) + "/Earth nav data/apt.dat");
+		QVERIFY(apt.open(QIODevice::WriteOnly));
+		apt.write("I\n1100 Version\n\n1 10 0 0 XTST Test\n14 42.0 -71.0 10 0 Tower\n99\n");
+		apt.close();
+		gPackageMgr->Rescan(true);
+
+		bool asked = false, renamed = false, edit = true, quit = false;
+		int packages = 0;
+		QStringList more;									// other questions and alerts
+		QTimer watch;
+		connect(&watch, &QTimer::timeout, [&]
+		{
+			QMessageBox * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if (!box) return;
+			if (asked)
+			{
+				if (box->isVisible()) more << box->text();
+				box->close();
+				return;
+			}
+			asked = true;
+			watch.stop();									// the loops in here would bring us back
+			QTest::qWait(300);
+			renamed = s.IsFolder(to) && !s.IsFolder(a);
+			edit = s.Editor() != nullptr;
+			if (commands)
+			{
+				const int before = gPackageMgr->CountCustomPackages();
+				s.list->model()->setData(s.list->model()->index(max(s.Row(to), 0), 0), "In between");
+				mStart->HandleCommand(wed_NewPackage);
+				mStart->HandleCommand(wed_OpenPackage);
+				QTest::qWait(100);
+				packages = gPackageMgr->CountCustomPackages() - before;
+				quit = gApplication->CanQuit();
+			}
+			watch.start();
+			box->buttons().at(box->buttons().indexOf(import ? box->defaultButton() : box->escapeButton()))->click();
+		});
+		watch.start(50);
+		s.StartEdit(a);
+		QVERIFY(s.Editor());
+		s.Editor()->setText(QString::fromStdString(to));
+		gPlatformModalHooks = nullptr;						// they answer without an event loop
+		QTest::keyClick(s.Editor(), Qt::Key_O, Qt::ControlModifier);
+		gPlatformModalHooks = &kHooks;
+		QCOMPARE(more, QStringList());
+		QVERIFY(asked && renamed && !edit);
+		QVERIFY(packages == 0 && !quit);
+		QCOMPARE(WED_StartWindow::CountOpenDocuments(), 1);
+		QVERIFY(!s.IsFolder("In between"));
+		WED_Document * d; WED_DocumentWindow * w; string name;
+		WED_StartWindow::GetNthOpenDocument(0, d, w, name);
+		QCOMPARE(name, to);
+		QCOMPARE(WED_GetWorld(d)->CountChildren(), import ? 1 : 0);
+		d->Save();
+		QCOMPARE(sAlerts.size(), 0);
+		QVERIFY(QFile::exists(s.Path(to) + "/earth.wed.xml"));
+	}
+
+	void commandsEndRename()
+	{
+		Start s(mStart);
+		const string a = NewPackage(), b = NewPackage();
+		auto type = [&](const string& name, const string& to)
+		{
+			s.Front();
+			s.StartEdit(name);
+			QVERIFY(s.Editor());
+			s.Editor()->setText(QString::fromStdString(to));
+		};
+		const int count = gPackageMgr->CountCustomPackages();
+		string label;
+		int check = 0;
+
+		type(a, b);												// refused: nothing else happens
+		mStart->MenuPicked(wed_OpenPackage);
+		QCOMPARE(sAlerts.size(), 1);
+		QCOMPARE(WED_StartWindow::CountOpenDocuments(), 0);
+		type(a, b);
+		mStart->MenuPicked(wed_NewPackage);
+		QCOMPARE(sAlerts.size(), 2);
+		QCOMPARE(gPackageMgr->CountCustomPackages(), count);
+		type(a, b);
+		mStart->MenuPicked(wed_ChangeSystem);
+		QCOMPARE(sAlerts.size(), 3);
+		QCOMPARE(sFolderAsked, 0);
+		type(a, b);
+		mStart->MenuPicked(gui_About);
+		QCOMPARE(sAlerts.size(), 4);
+		QVERIFY(!ShownDialog());
+		type(a, b);
+		QVERIFY(!gApplication->CanQuit());
+		QCOMPARE(sAlerts.size(), 5);
+		QVERIFY(s.IsFolder(a) && s.IsFolder(b) && !s.Editor());
+
+		type(a, "Typed 1");										// applied, before the command
+		mStart->MenuPicked(wed_NewPackage);
+		QVERIFY(s.IsFolder("Typed 1"));
+		QCOMPARE(s.Selected(), a);								// the new one, as that name was free again
+		QCOMPARE(gPackageMgr->CountCustomPackages(), count + 1);
+		type("Typed 1", "Typed 2");
+		mStart->MenuPicked(wed_ChangeSystem);
+		QVERIFY(s.IsFolder("Typed 2"));
+		QCOMPARE(sFolderAsked, 1);
+		type("Typed 2", "Typed 3");
+		mStart->MenuPicked(gui_About);
+		QVERIFY(s.IsFolder("Typed 3") && ShownDialog());
+		delete ShownDialog();
+		type("Typed 3", "Typed 4");
+		QVERIFY(gApplication->CanQuit());
+		QVERIFY(s.IsFolder("Typed 4"));
+		type("Typed 4", "Typed 5");
+		QVERIFY(mStart->MenuQuery(gui_SelectAll, label, check));
+		mStart->MenuPicked(gui_SelectAll);						// this one is for the text
+		QVERIFY(s.Editor() && s.Editor()->selectedText() == "Typed 5");
+		QTest::mouseClick(s.open_package, Qt::LeftButton);
+		QCOMPARE(s.State("Typed 5"), QString("Open"));
+		QCOMPARE(sAlerts.size(), 5);
+	}
+
+	void failedOpening()										// the package can be renamed and opened again after it
+	{
+		Start s(mStart);
+		const string a = NewPackage();
+		QFile xml(s.Path(a) + "/earth.wed.xml");
+		QVERIFY(xml.open(QIODevice::WriteOnly));
+		xml.write("no xml");
+		xml.close();
+		QVERIFY(!mStart->OpenPackage(a));
+		QCOMPARE(sAlerts.size(), 1);
+		QCOMPARE(s.State(a), QString());
+		QVERIFY(gApplication->CanQuit());
+		QVERIFY(xml.remove());
+		s.Rename(a, "Repaired");
+		QTRY_VERIFY(s.IsFolder("Repaired"));
+		QVERIFY(mStart->OpenPackage("Repaired"));
+	}
+
+	void renameToTakenFolder()
+	{
+		Start s(mStart);
+		const string a = NewPackage(), b = NewPackage();
+		QVERIFY(mStart->OpenPackage(a));
+		QVERIFY(QDir().rename(s.Path(a), s.Path("Moved away")));
+		gPackageMgr->Rescan();
+		QCOMPARE(s.Row(a), -1);
+		s.Front();
+		s.Rename(b, a);											// the open document would save into it
+		QTRY_COMPARE(sAlerts.size(), 1);
+		QVERIFY(s.IsFolder(b) && !s.IsFolder(a));
+		QVERIFY(QDir().rename(s.Path("Moved away"), s.Path(a)));
+		CloseAll();
+		s.Front();
+
+		QVERIFY(QDir().mkdir(s.Path("Not in the list yet")));
+		s.Rename(b, "Not in the list yet");
+		QTRY_COMPARE(sAlerts.size(), 2);
+		QVERIFY(s.IsFolder(b) && s.IsFolder("Not in the list yet"));
+
+		s.Rename(b, "\xC3\x89t\xC3\xA9");						// the case of the own name, not only ASCII
+		QTRY_VERIFY(s.IsFolder("\xC3\x89t\xC3\xA9"));
+		s.Rename("\xC3\x89t\xC3\xA9", "\xC3\xA9t\xC3\xA9");
+		QTRY_VERIFY(s.Names().contains(QString::fromUtf8("\xC3\xA9t\xC3\xA9")));
+		QCOMPARE(sAlerts.size(), 2);
 	}
 
 	void renameRefused()

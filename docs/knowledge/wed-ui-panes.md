@@ -138,6 +138,13 @@ happens through the document.
 quit WED. `WED_StartWindow::Closed()` therefore dispatches
 `gui_Quit` instead of closing. `delete start` happens only after `app.Run()` returns.
 
+### Start window: each command first ends an open edit of a name
+A typed name is applied from the event loop, after the editor has closed. Opening a package can run an event loop itself (the question
+about an import), so `EndEdit` applies the name before any command, and the command isn't done if the name is refused. A new way into the
+window has to call it too: `HandleCommand`, `MenuPicked` and `CanQuit` (from `WED_Application::CanQuit`) do. Until the new document is in
+`sDocs`, `sOpening` has its name; meanwhile nothing can be opened, renamed or quit. A test needs a real dialog for this: the modal hooks
+answer without an event loop.
+
 ### The 3D preview window is its own commander root
 `WED_MapPreviewWindow` is created with a `nullptr` commander parent, so it is not in the app's
 focus chain. Its `HandleCommand` forwards only the three preview commands to the document window.

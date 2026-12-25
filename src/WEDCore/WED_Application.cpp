@@ -24,6 +24,7 @@
 #include "WED_Application.h"
 #include "WED_Document.h"
 #include "WED_Menus.h"
+#include "WED_StartWindow.h"
 #include "WED_Url.h"
 
 #include "WED_AboutDialog.h"
@@ -101,6 +102,6 @@ void	WED_Application::Preferences(void)
 bool	WED_Application::CanQuit(void)
 {
 //	if (ConfirmMessage("Are you sure you want to quit WED", "Quit", "Cancel"))	return true;	return false;
-	return WED_Document::TryCloseAll();
+	return WED_StartWindow::CanQuit() && WED_Document::TryCloseAll();
 }
 

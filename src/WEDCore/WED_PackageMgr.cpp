@@ -239,7 +239,7 @@ void		WED_PackageMgr::AddPublicItems(int n)
 	default_packages[n].hasPublicItems = true;
 }
 
-void		WED_PackageMgr::RenameCustomPackage(int n, const string& new_name)
+bool		WED_PackageMgr::RenameCustomPackage(int n, const string& new_name)
 {
 	string oldn = system_path + DIR_STR CUSTOM_PACKAGE_PATH DIR_STR + custom_packages[n].name;
 	string newn = system_path + DIR_STR CUSTOM_PACKAGE_PATH DIR_STR + new_name;
@@ -252,6 +252,7 @@ void		WED_PackageMgr::RenameCustomPackage(int n, const string& new_name)
 		custom_packages[n].name = new_name;
 
 	BroadcastMessage(msg_SystemFolderUpdated,0);
+	return res == 0;
 }
 
 int WED_PackageMgr::CreateNewCustomPackage(void)

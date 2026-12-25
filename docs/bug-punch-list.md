@@ -365,6 +365,10 @@ See [wed-core-services.md](knowledge/wed-core-services.md#wed_resourcemgr-never-
 (added with WED-726), dropping every later line of that file. Should skip only that line.
 See [wed-core-services.md](knowledge/wed-core-services.md#librarytxt-parsing-things-youd-expect-to-work-differently).
 
+### New Scenery Package can take the name of an open document
+`WED_PackageMgr::CreateNewCustomPackage` looks at its list and the disk, not at the open documents. If the folder of the open "Untitled 1" was
+renamed in a file manager, a new package gets that name, and the open document saves into it. Found by reading, 2026-12-25.
+
 ### `WED_PackageMgr::Rescan` change detection compares a field with itself
 `if(o->hasAnyItems != o->hasAnyItems)` — a pack gaining/losing `library.txt` isn't a change. `hasXML` and `hasAPT` aren't
 compared at all, so "Contents" in the start window can stay empty for a new package after its first save, if the order of the list stays the same.
