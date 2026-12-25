@@ -174,11 +174,11 @@ button and two labels (31 to 37). The strip, tabs, floating, closing and Restore
 
 | Check | wl | x11 |
 |---|---|---|
-| `XWinQtTest` | 527 / 0 / 16 | 537 / 0 / 6 |
-| `WEDQtTest` | 197 / 0 / 4 | 200 / 0 / 1 |
+| `XWinQtTest` | 528 / 0 / 16 | 537 / 0 / 7 |
+| `WEDQtTest` | 199 / 0 / 4 | 202 / 0 / 1 |
 | MCP phases 1, 2, 3, checks | 15, 30, 10 / 0 failed | the same |
-| Parity with the old program, panels open and closed | 0 differences in both | 0 differences in both |
-| 38 tests of panels, library and preview in `WEDQtTest` with AddressSanitizer | 72 / 0 / 0, no report | 72 / 0 / 0, no report |
+| Parity with the old program, panels open and closed | 0 differences in both | 0 differences in both, but run before the fixes after the final review |
+| 40 tests of panels, library and preview in `WEDQtTest` with AddressSanitizer | 74 / 0 / 0, no report | 74 / 0 / 0, no report |
 
 **What users notice:**
 - The preview is under the library and has a title, a button at the window's edge, and can float. The map is 200 pixels wider.
