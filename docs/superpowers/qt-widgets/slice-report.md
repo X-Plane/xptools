@@ -203,6 +203,10 @@ window of 700 x 400; minimising. Four faults were found and fixed:
 - Docked at the right side, Qt makes the preview narrow (about 130 pixels).
 - On Wayland a floating panel that is shown again appears in the middle of the screen, as programs can't place windows there.
 - A new document has 340 of 923 pixels for the preview, after Restore Frames about 290.
+- The keyboard focus can stay in a panel behind another tab, as the strip's button only raises a panel. That is Qt's default, and the same with a click on Qt's own tabs.
+
+**After the final review:** the preview follows a change of the library while its item stays selected (more or fewer variants, new pictures in a folder, an item that is gone), and "VAR" and the
+mark for regions in the list have the color of the text, so they can be read in light mode too.
 
 **To check on Windows and on a Mac:**
 
@@ -215,7 +219,8 @@ window of 700 x 400; minimising. Four faults were found and fixed:
 7. On a Mac: while a name is being edited, click the variant button. Buttons take no focus there, so the edit may stay open; the name must not be lost.
 8. Windows with an old graphics driver, or a virtual machine: a picture without smooth edges is fine, none is not.
 9. Float the preview with nothing selected. Its strip button must hide it, and show it again. By Qt's source this would fail without the exception for floating panels, and Linux can't show it.
-10. On a Mac, zoom with the trackpad. `angleDelta` is small there; the map uses `pixelDelta` for that reason (`XWin.qt.cpp`). If the preview zooms too slowly, do the same.
+10. On a Mac, zoom with the trackpad, in the map and in the preview. Both use `XQt_WheelDelta`, so the preview should be as fast as the map. A wheel that is turned slowly must zoom one step per notch.
+11. "VAR" in the library list, light and dark, in a selected row and in others. The styles of Windows and the Mac color a selected row in their own way.
 
 ### The other parts
 
@@ -224,8 +229,13 @@ window of 700 x 400; minimising. Four faults were found and fixed:
 - **8, hierarchy:** the first tree whose selection has undo. `mMarking` and `MarkSelected` in the library show how the selection goes both ways without a loop. A rename must be one undo step;
   a delegate commits when its editor loses the focus. Drags come from Qt then, so `MousePanel` must refuse or support them. `key` of the MCP server must learn to type into Qt widgets.
 - **9, properties:** as 8. Decide first if the "Texture" tab gets a host for old OpenGL panes or is rewritten (31): it has tools, keys and an undo operation that stays open during a drag. With both, the two `GUI_Splitter`s and all the width rules in `WED_DocumentWindow` can go.
-- **10, map frame:** tools as `QAction`s could give the letters back in every panel, except where one types.
+- **10, map frame:** tools as `QAction`s could give the letters back in every panel, except where one types. The guard against drawing inside Qt's layout code (`resizeEvent`) is only in `XWinQtGL`: if
+  the map gets an `XWinQtCanvas` of its own, it needs it too. With more than two panels on one side, `AddPanel` shares out the height only between the new one and the last one.
 - **11, cleanup:** also the user manual, and a split of `gui-framework.md`, which has more than 700 lines.
+
+Tasks of their own, outside the parts:
+- **The pictures of a folder in the preview,** after part 10: the grid, the test which one was clicked, and the names that are cut could all be a `QListView` in icon mode, with thumbnails.
+- **`GetAGP` on damaged files** can crash WED when a document is opened. It is in the [punch list](../../bug-punch-list.md).
 
 ## What Qt replaced, and what is still custom
 
