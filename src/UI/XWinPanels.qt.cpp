@@ -16,7 +16,9 @@
 #include <QToolBar>
 #include <QWindow>
 
-static const int	kLayoutVersion = 1;			// raise it when WED gets other panels, and stored layouts are forgotten
+// Raise it when WED gets another panel: stored layouts are then forgotten. In one that doesn't name the panel, Qt gives it any width it likes.
+static const int	kLayoutVersion = 1;
+static const QSize	kMinContent(500, 200);		// for a document window: the preview, the map's tools, and the property panes
 
 // On Wayland, Qt moves a panel with a drag, so a nested event loop runs inside one of these events. Elsewhere this does no harm.
 class XWinQtDock : public QDockWidget {
@@ -76,10 +78,14 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 	dock->setObjectName(QString::fromUtf8(id));		// the layout knows it by this
 	dock->setWindowTitle(QString::fromUtf8(title));
 	dock->setWidget(widget);
+	// A click on what takes no focus itself, the title too, gives it to the panel. So it also ends an edit in WED's own panes.
+	dock->setFocusPolicy(Qt::ClickFocus);
+	dock->setFocusProxy(widget);
+	im->content->setMinimumSize(kMinContent);		// a wide panel, or the layout of a larger window, would leave nothing of it
 	im->addDockWidget(side == xwin_panel_left ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea, dock);
 	dock->show();						// now, as a hidden one gets no room
 	im->resizeDocks({ dock }, { width }, Qt::Horizontal);
-	im->AddPanelButton(dock);
+	im->panels.push_back({ dock, im->AddPanelButton(dock) });
 	im->PanelsChanged();
 	im->first_layout = im->saveState(kLayoutVersion);
 }

@@ -46,7 +46,7 @@ private:
 	QDockWidget *	mDock;
 };
 
-void	XWinQtImpl::AddPanelButton(QDockWidget * dock)
+QAction *	XWinQtImpl::AddPanelButton(QDockWidget * dock)
 {
 	if (!strips[0])
 		for (int right = 0; right < 2; ++right)
@@ -65,9 +65,9 @@ void	XWinQtImpl::AddPanelButton(QDockWidget * dock)
 	connect(action, &QAction::toggled, dock, tip);
 
 	const Panel p{ dock, strips[0]->addWidget(new XWinQtStripButton(this, dock)) };		// PanelsChanged moves it
-	panels.push_back(p);
 	// Queued, as it comes from the middle of Qt's layout code. In a drag the panel floats, and Qt already counts it to where it could go.
 	connect(dock, &QDockWidget::dockLocationChanged, this, [this, p] { if (!p.dock->isFloating()) PlaceButton(p); }, Qt::QueuedConnection);
+	return p.button;
 }
 
 void	XWinQtImpl::PlaceButton(const Panel& p)

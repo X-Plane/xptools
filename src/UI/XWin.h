@@ -152,6 +152,7 @@ public:
 			// Panels round the content, for windows that draw with OpenGL. The user can move, float and close them, and show and hide
 			// them with buttons at the left and right edge of the window.
 			// The window keeps its size and the content gets what is left, as Resized tells. id names the panel in the layout.
+			// If the panel gets the focus as a whole, it goes to the focus proxy of widget.
 			void			AddPanel(const char * id, const char * title, int side, int width, QWidget * widget);	// the window owns widget
 			void			ShowAllPanels(void);						// back to the first layout, closed panels too
 			string			GetPanelLayout(void) const;

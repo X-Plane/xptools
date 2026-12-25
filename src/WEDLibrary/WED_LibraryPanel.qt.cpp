@@ -19,7 +19,6 @@
 #include <QVBoxLayout>
 
 #define PANEL_WIDTH	300
-#define MIN_CONTENT	500, 200		// the preview, the map's tools, and the property panes
 
 /************************************************************************************************************
  * MODEL
@@ -231,12 +230,9 @@ WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_Li
 	column->addWidget(mWidgets->packs);
 	column->addWidget(list);
 
-	window->mImpl->content->setMinimumSize(MIN_CONTENT);		// a wide panel, or the layout of a larger window, would leave no map
+	box->setFocusProxy(list);
 	window->AddPanel("library", "Library", xwin_panel_left, PANEL_WIDTH, box);
 	mWidgets->focus.reset(new GUI_QtFocus(parent, box));
-	// A click on what takes no focus itself, the title too, gives it to the list. So it also ends an edit in WED's own panes.
-	box->parentWidget()->setFocusPolicy(Qt::ClickFocus);
-	box->parentWidget()->setFocusProxy(list);
 
 	ListPacks();
 	Rebuild(true);
@@ -308,7 +304,8 @@ void	WED_LibraryPanel::Select(const string& path)
 {
 	if (path == mSelected) return;
 	mSelected = path;
-	XWinQtKeep keep(XQt_WindowAround(mWidgets->box));
+	XWinQtImpl * im = XQt_WindowAround(mWidgets->box);
+	XWinQtKeep keep(im);
 	if (path.empty())
 	{
 		mPreview->ClearResource();
@@ -317,6 +314,7 @@ void	WED_LibraryPanel::Select(const string& path)
 	const size_t top = path.find('/');
 	const string vpath = top + 1 < path.size() ? path.substr(top + 1) : path.substr(0, top);
 	mPreview->SetResource(vpath, mLibrary->GetResourceType(vpath), mLibrary->GetNumVariants(vpath));
+	if (!im->owner) return;				// and we are gone too
 	mMap->SetResource(vpath, mLibrary->GetResourceType(vpath));
 }
 

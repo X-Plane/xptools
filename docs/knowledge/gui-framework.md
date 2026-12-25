@@ -425,11 +425,11 @@ library ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)).
 
 - After `Resize` and `AddPanel` the content has its new size at once (`PanelsChanged` makes Qt lay out now). When the user or the strip changes a
   panel, `Resized` comes later, from the event loop.
-- Qt makes panels narrower in a small window, and doesn't widen them again. So give the window its size first, then the layout. The content needs
-  a minimum size, or a wide panel leaves nothing of it (`WED_LibraryPanel` sets that).
+- Qt makes panels narrower in a small window, and doesn't widen them again. So give the window its size first, then the layout. `AddPanel` gives
+  the content a minimum size, or a wide panel would leave nothing of it.
 
 **Layout.** `GetPanelLayout` is Qt's `saveState` with `kLayoutVersion`, which also has the strips. The `id` of a panel is its name in there.
-- **Raise `kLayoutVersion` when WED gets another panel**, or an old layout is taken and the new panel gets whatever width Qt chooses.
+- **Raise `kLayoutVersion` when WED gets another panel**, or an old layout is taken and the new panel gets the width that Qt likes.
 - Qt takes data that is cut off between two of its parts and then forgets panels; `SetPanelLayout` notices and restores the first layout.
 - `ShowAllPanels` restores the state from after the last `AddPanel`. Restoring twice without the event loop in between leaves wrong widths.
 - `AddPanel` sets a width and no height. A second panel at the same side goes below the first, and a widget without a size hint, such as a
@@ -446,9 +446,10 @@ from there to the document window.
 - When the focus comes in, it ends an open cell edit first (`GUI_TextTable::EndOpenEdits`: a text is saved, a popup editor cancelled) and then takes the
   chain's focus. The order matters: an edit that isn't in the application's focus chain can't end. For a floating panel it first puts its own document in that chain.
 - **A click that moves no Qt focus ends no edit.** Bare containers and a panel's title take none by themselves. A scroll bar gives it to its list, as Qt
-  looks up through the parents for a widget that takes it. So `WED_LibraryPanel` gives its dock widget `Qt::ClickFocus`, with the list as focus proxy.
+  looks up through the parents for a widget that takes it. So `AddPanel` gives the dock widget `Qt::ClickFocus`, with the panel's widget as focus proxy. If
+  that is only a container, give it a focus proxy too, as `WED_LibraryPanel` does with its list.
 - Cut, Copy, Paste, Clear and Select All go to a focused `QLineEdit`, always. Undo and Redo from the menu go to it as long as it has something to
-  undo, then to the document. The key Ctrl+Z never gets that far, as `QLineEdit` keeps it (on the Mac not tried). Other text widgets need an extension here.
+  undo, then to the document. The key Ctrl+Z never gets that far, as `QLineEdit` keeps it (by Qt's source also on the Mac, not tried). Other text widgets need an extension here.
   On Linux `QLineEdit` also keeps Ctrl+U (deletes the text) and Ctrl+E (end of the line), which are menu shortcuts of WED.
 - **A key that no widget in the panel uses is dropped.** It doesn't reach `GUI_Window::KeyPressed`, so no map tool gets it. Menu shortcuts do work in a
   panel, floating too. So a menu item with a plain key would act from a list or button there; `EveryShortcut` in `test/qt/WEDQtTest.cpp` fails if one is added.

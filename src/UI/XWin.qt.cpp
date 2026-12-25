@@ -195,7 +195,8 @@ void	XWinQtImpl::ShowWindow(void)
 	for (const Panel& p : panels)
 		if (!isVisible() && p.dock->isFloating() && p.dock->isVisible()) { p.dock->hide(); floating << p.dock; }
 	show();
-	for (QDockWidget * dock : floating) dock->show();
+	if (owner)						// else they are gone with it
+		for (QDockWidget * dock : floating) dock->show();
 	raise();
 	activateWindow();
 	showing = false;
@@ -942,8 +943,7 @@ void	XWin::LimitToScreen(int& x, int& y, int& width, int& height) const
 		frame = frame | QMargins(in.left() - out.left(), in.top() - out.top(), out.right() - in.right(), out.bottom() - in.bottom());
 	}
 	if (frame.isNull()) frame.setTop(mImpl->style()->pixelMetric(QStyle::PM_TitleBarHeight));
-	QMenuBar * bar = qobject_cast<QMenuBar *>(mImpl->menuWidget());
-	if (bar) frame.setTop(frame.top() + bar->heightForWidth(width));
+	frame.setTop(frame.top() + mImpl->BarHeight(width));
 
 	QRect all;
 	for (QScreen * s : QGuiApplication::screens())

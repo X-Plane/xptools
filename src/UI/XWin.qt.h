@@ -66,7 +66,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	void			PanelsChanged(void);					// or the window's size: gives the content its size now, and tells the XWin
 
 	// XWinPanelStrip.qt.cpp
-	void			AddPanelButton(QDockWidget * dock);			// for a new one
+	QAction *		AddPanelButton(QDockWidget * dock);			// for a new one
 	void			PlaceButton(const Panel& p);				// in the strip at the side of the panel
 
 	void			Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton, bool is_double, quint64 time);

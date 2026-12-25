@@ -491,14 +491,6 @@ private Q_SLOTS:
 		QCOMPARE(PixelAt(QPoint(300, 200)), QColor(51, 102, 153, 255));
 	}
 
-	//-------------------------------------------------------------------------------------------------- event loops inside GLDraw
-
-	void nestedLoopInDraw_data()
-	{
-		QTest::addColumn<QString>("event");
-		for (const char * s : { "nothing", "other draws", "other is resized", "other is deleted", "same draws" })
-			QTest::newRow(s) << s;
-	}
 	// The picture that the MCP server takes: rows from the bottom up, in window points on every screen
 	void grabWithPanel()
 	{
@@ -540,6 +532,14 @@ private Q_SLOTS:
 		QCOMPARE(colour(in_red.x(), in_red.y()), QString("#ff0000"));
 	}
 
+	//-------------------------------------------------------------------------------------------------- event loops inside GLDraw
+
+	void nestedLoopInDraw_data()
+	{
+		QTest::addColumn<QString>("event");
+		for (const char * s : { "nothing", "other draws", "other is resized", "other is deleted", "same draws" })
+			QTest::newRow(s) << s;
+	}
 	void nestedLoopInDraw()
 	{
 		QFETCH(QString, event);

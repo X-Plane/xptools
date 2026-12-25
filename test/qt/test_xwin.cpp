@@ -15,6 +15,7 @@
 #include <QDir>
 #include <QDockWidget>
 #include <QHelpEvent>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMimeData>
 #include <QOpenGLWidget>
@@ -2116,6 +2117,44 @@ private Q_SLOTS:
 		QTRY_VERIFY(w.Fits(true, Qt::LeftToolBarArea));
 	}
 
+	void floatingPanelStaysHiddenIfItsWindowGoes()		// while that appears
+	{
+		struct Gone : public QObject {
+			XWin *	window;
+			bool	eventFilter(QObject *, QEvent * e) override
+			{
+				if (e->type() == QEvent::Show) { delete window; window = nullptr; }
+				return false;
+			}
+		} gone;
+		PanelWin * w = new PanelWin;
+		QVERIFY(w->Open());
+		w->Dock()->setFloating(true);
+		w->SetVisible(false);
+		QPointer<QDockWidget> dock = w->Dock();
+		QVERIFY(dock->isVisible());
+		gone.window = w;
+		QList<bool> shown;
+		QObject::connect(dock, &QDockWidget::visibilityChanged, dock, [&](bool on) { shown << on; });
+		w->mImpl->installEventFilter(&gone);
+		w->SetVisible(true);
+		QVERIFY(!gone.window);
+		QVERIFY(!shown.contains(true));
+		QTRY_VERIFY(!dock);
+	}
+
+	void eachPanelGetsRoomAndFocus()
+	{
+		PanelWin w;
+		QLineEdit * field = new QLineEdit;
+		w.AddPanel("props", "Properties", xwin_panel_right, 1000, field);
+		QVERIFY(w.Open());
+		QVERIFY(w.Bounds().width() >= 500 && w.Bounds().height() >= 200);		// a wide panel leaves some content
+		w.mImpl->content->setFocus();
+		QTest::mouseClick(w.Window(), Qt::LeftButton, Qt::NoModifier, w.Dock("props")->mapTo(w.mImpl, QPoint(40, 8)));
+		QVERIFY(field->hasFocus());												// a click on the title
+	}
+
 	void stripCantBeHidden()
 	{
 		TestWin none;
@@ -2216,8 +2255,6 @@ private Q_SLOTS:
 		}
 	}
 
-	// On Wayland Qt moves a panel with a drag, and that is a nested event loop. No test can start one there, so this looks at
-	// what is around the events that do.
 	void panelMoveKeepsHeldKeys()			// without a drag
 	{
 		PanelWin w;
@@ -2230,6 +2267,8 @@ private Q_SLOTS:
 		QTest::keyRelease(w.Window(), 'a');
 	}
 
+	// On Wayland Qt moves a panel with a drag, and that is a nested event loop. No test can start one there, so this looks at
+	// what is around the events that do.
 	void panelDragCountsAsBusy()
 	{
 		PanelWin w;
