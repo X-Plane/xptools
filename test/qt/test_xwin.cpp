@@ -2079,17 +2079,33 @@ private Q_SLOTS:
 		QTRY_VERIFY(front());
 	}
 
+	void panelHeight_data()
+	{
+		QTest::addColumn<bool>("floating");					// before Restore Frames
+		QTest::addColumn<bool>("closed");
+		QTest::newRow("resized") << false << false;
+		QTest::newRow("closed") << false << true;
+		QTest::newRow("floating") << true << false;
+		QTest::newRow("closed floating") << true << true;
+	}
 	void panelHeight()									// of a widget that asks for none
 	{
+		QFETCH(bool, floating);
+		QFETCH(bool, closed);
 		PanelWin w;
 		w.AddPanel("props", "Properties", xwin_panel_right, 150, new QWidget);		// at the other side, so it doesn't count
 		w.AddPanel("second", "Second", xwin_panel_left, 200, new QWidget, 120);
 		QVERIFY(w.Open());
+		w.Resize(900, 950);			// not the size of the first layout
+		w.ShowAllPanels();
 		for (int n = 0; n < 2; ++n)
 		{
 			QTRY_VERIFY(abs(w.Dock("second")->height() - 120) <= 4);		// Qt shares out the line between the two
 			QVERIFY(w.Dock("second")->y() > w.Dock()->y());
 			w.mImpl->resizeDocks({ w.Dock("second") }, { 200 }, Qt::Vertical);
+			if (floating) w.Dock("second")->setFloating(true);
+			if (closed) w.Dock("second")->close();
+			QTest::qWait(100);
 			w.ShowAllPanels();
 		}
 	}

@@ -32,7 +32,12 @@ protected:
 		auto wakes = QObject::connect(QAbstractEventDispatcher::instance(), &QAbstractEventDispatcher::awake, [&looped] { looped = true; });
 		bool result = QDockWidget::event(e);
 		QObject::disconnect(wakes);
-		if (looped) XQtKeyTracker::Get().Clear();		// a drag. Qt keeps its keys to itself.
+		if (looped)											// a drag
+		{
+			XQtKeyTracker::Get().Clear();					// Qt keeps its keys to itself
+			// Qt then grabs the mouse as if the drag only began, and the next click, wherever it is, would do no more than end that
+			if (QGuiApplication::platformName().startsWith("wayland")) releaseMouse();
+		}
 		return result;
 	}
 private:
@@ -101,6 +106,8 @@ void	XWin::ShowAllPanels(void)
 {
 	XWinQtImpl * im = mImpl;
 	XWinQtKeep keep(im);
+	// Qt gives a panel that was closed another size if the window has another one by now. The second time none is closed any more.
+	im->restoreState(im->first_layout, XWinQtImpl::layout_version);
 	if (im->restoreState(im->first_layout, XWinQtImpl::layout_version)) im->PanelsChanged();
 }
 
