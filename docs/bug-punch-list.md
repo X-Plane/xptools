@@ -530,6 +530,25 @@ later starts with an empty cache folder were fine. **Likely cause:** `WED_FileCa
 Likely fix direction: don't count "exists already" as an error.
 See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#two-weds-that-make-the-cache-folder-at-the-same-time).
 
+### Library preview: a click on an empty tile crashes
+Observed 2026-12-25 on Linux, 1 of 1: a folder with 17 objects, whose preview has 9 rows of two tiles, and a click on the last place, which is
+empty: SIGSEGV. `WED_LibraryPreviewPane::MouseUp` (`src/WEDLibrary/WED_LibraryPreviewPane.cpp`) works out the number of the tile and
+takes it from `mRess` without looking whether there are that many. The code is older than the Qt tree. All platforms, from source.
+Fix: no message if the number isn't below `mRess.size()`.
+See [wed-ui-panes.md](knowledge/wed-ui-panes.md#library-browser-wedlibrary).
+
+### A damaged panel layout in the prefs can hang WED for a long time
+From Qt's source, 2026-12-25: if the number of toolbars in `qt/document_panels` (the global prefs, Qt's `saveState()` in Base64) is
+damaged, `QMainWindow::restoreState` counts up to it, which can take very long, when a document is opened. All platforms.
+Way out: delete the line with `document_panels` in the prefs file. Not solved in WED, as it would have to read Qt's private format.
+See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
+
+### Accessibility tools: pressing a strip button leaves an open edit open
+From source, 2026-12-25, not tried: a screen reader that presses the button of a panel triggers its action without `nextCheckState`
+(`src/UI/XWinPanelStrip.qt.cpp`), so `XWin::PanelButton` isn't called, and an open cell edit in WED's own panes stays open. The panel does
+show or hide. It also works while WED is busy. Goes away when hierarchy and properties are Qt widgets.
+See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
+
 ### XGrinder: long converter output overflows the message buffer
 `XGrinder_ShowMessage` (`src/UI/XGrinderApp.cpp:144`, `vsprintf` at `:149`) writes into `gCurMessage`, 1024 bytes
 (`:42`), without a limit. `spool_job` (`src/XPTools/XGrinderShell.cpp:348`) passes it all the output of a converter that

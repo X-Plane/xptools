@@ -47,7 +47,9 @@ One entry per open choice, in this form:
 - **Options:** key and menu both go to the document; both do nothing; the key stays in the field and the menu command goes on.
 - **Choice:** the last one. `QLineEdit` keeps these keys by itself; `GUI_QtFocus` passes on the command.
 - **Reason:** holding Ctrl+Z in the search field can't undo work in the scenery, and it is Qt's default. Picking Undo in the menu is
-  deliberate, and the item then shows the name of the document's change. On the Mac the menu bar might take the key first; not tried yet.
+  deliberate, and the item then shows the name of the document's change. On the Mac the menu bar sees the key first, but Qt's source
+  (`menuHasKeyEquivalent` in `qcocoansmenu.mm`) then asks the focused widget, and `QLineEdit` takes Undo even with nothing to undo. So it should be the same there;
+  not tried yet.
 - **Reverse:** to keep the menu command in the field too, return 1 for `gui_Undo` and `gui_Redo` in `GUI_QtFocus::CanHandleCommand`.
 
 ## 5. `GUI_QtFocus` passes the unused keys of all widgets in a panel (2026-12-24, Task 3)
@@ -115,7 +117,7 @@ One entry per open choice, in this form:
 - **Reason:** the panel and the property panes stay usable, also with a layout from a larger window. At 700 pixels the map is only a strip
   beside its tool buttons, until the user closes the panel; the preview's fixed column costs that room. Other cost: a document window can't be narrower than about 650 pixels with
   the panel docked at a side and its strip (see 15). A panel that got narrower this way is stored as narrow, so the next document has it narrow too.
-- **Reverse:** `MIN_CONTENT` in `WED_LibraryPanel.qt.cpp`, `PlaceSplitters` and `WidthOnScreen` in `WED_DocumentWindow.cpp`.
+- **Reverse:** `MIN_CONTENT`, `PlaceSplitters` and `WidthOnScreen` in `WED_DocumentWindow.cpp`.
 
 ## 11. The property panes keep their width when the panel moves, closes or floats (2026-12-24, Task 5)
 
@@ -192,7 +194,8 @@ One entry per open choice, in this form:
 - **Question:** Qt shows a menu with all panels for a right-click on a toolbar. Also on the strip?
 - **Options:** yes, without the strips themselves; no menu.
 - **Choice:** no menu. The title of a panel and the menu bar still have it, without the strips.
-- **Reason:** the menu offers the same as the buttons, but would not end an open edit in WED's own panes first.
+- **Reason:** the menu offers the same as the buttons, but would not end an open edit in WED's own panes first. The menu on the menu bar has
+  that gap too: it doesn't call `PanelButton`.
 - **Reverse:** `setContextMenuPolicy` in `XWinQtImpl::AddPanelButton`.
 
 ## 19. A click on the strip is ignored while WED is busy (2026-12-25, Task 5b)
@@ -281,8 +284,8 @@ One entry per open choice, in this form:
 - **Question:** `LayoutFits` read Qt's private format for the names of the panels (3). What is left of it?
 - **Options:** keep it; leave everything to `restoreState`; leave it to Qt and check afterwards that each panel and strip has a place.
 - **Choice:** the last one. `kLayoutVersion` stays 1, so stored layouts stay valid. Raise it when WED gets other panels.
-- **Reason:** Qt compares the version, and reads all data once for a test before it changes anything. A panel that isn't in the layout stays where it is, and
-  an unknown name takes no room. Only one thing is missing: data that is cut off exactly between two of Qt's parts is valid for Qt, and then the panels or the
+- **Reason:** Qt compares the version, and reads all data once for a test before it changes anything. A panel that isn't in the layout stays where it is, but
+  gets the width that Qt likes, so raise the version whenever a panel is added. An unknown name takes no room. Only one thing is missing: data that is cut off exactly between two of Qt's parts is valid for Qt, and then the panels or the
   strips have no place at all. In that case WED restores the first layout (25). `LayoutFits` missed that for the strips.
 - **Consequence:** a layout of other panels with the same version is no longer refused. No released or older build can have stored one.
 - **Not solved, as before:** a damaged number of toolbars makes Qt count for a long time.

@@ -190,8 +190,8 @@ resizes the window. On Wayland a window that is made smaller within the first se
 canvas. So `main_split2` really says how wide the property panes are, with the gap before them: client width minus its value.
 - The window keeps what the user *wants*. Only loading, a drag (`KeepMovedSplitters`) and Restore Frames change that. What is shown is worked out from it at
   each change of size (`PlaceSplitters`), so the panes come back when the window grows or a panel closes. Never read the shown position back for the file.
-- With too little room the map gives way first, down to `MIN_MAP_WIDTH`, then the property panes, down to `MIN_RIGHT_WIDTH`. `MIN_CONTENT` in
-  `WED_LibraryPanel.qt.cpp` keeps room for them and the preview column, so change it with `PREVIEW_WIDTH`.
+- With too little room the map gives way first, down to `MIN_MAP_WIDTH`, then the property panes, down to `MIN_RIGHT_WIDTH`. `MIN_CONTENT`
+  keeps room for them and the preview column, so change it with `PREVIEW_WIDTH`.
 - `main_split` and `prev_split` place nothing any more. They are still written for older versions of WED, limited so that those show no pane of
   no size (`OldSplit`).
 - Splitters outside the stored size are replaced by the default ones. Opening and saving alone changes none of these values.
@@ -310,7 +310,7 @@ Library selection is **not** document state and is **not** undoable.
 The preview pane broadcasts `WED_PRIVATE_MSG_BASE` with a `const char*` into its own `mRess` vector
 when a tile is clicked in directory-grid mode. The panel must copy it before it does anything else, and it does.
 `mRes` can be empty or name a file that can't be loaded, so look at what the `Get...` functions of `WED_ResourceMgr` return. `ClearResource`
-resets `mType` too: a type without a resource crashed the mouse functions.
+resets `mType` too: a type without a resource crashed the mouse functions. Both ask for a redraw, as for a folder or no item the map changes nothing.
 Clicking a `.pol` preview calls `WED_ResourceMgr::SetPolUV`, which sets the sub-texture UV box the
 polygon tool will use. That is shared resource-manager state, not undoable. The preview constructor
 queries GL (`GL_SAMPLES`, FBO support, retina scale) to decide on MSAA, so a GL context must be
