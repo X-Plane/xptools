@@ -25,12 +25,14 @@
 #define WED_METADATAUPDATE_H
 
 #if HAS_GATEWAY
+#include "CSVParser.h"
 class	IResolver;
 class	WED_Airport;
 class	WED_Document;
 struct	WED_file_cache_request;
 
 WED_file_cache_request	WED_MetadataCSVRequest(void);	// for the list of all airports' metadata
+bool	WED_ReadMetadataCSV(const string& path, CSVParser::CSVTable& out);		// false if that file isn't the list. Then it is deleted, so that the cache gets a new one.
 int		WED_CanUpdateMetadata(IResolver * resolver);
 void	WED_DoUpdateMetadata(WED_Document * resolver);  // performs a metadata update on the single selected airport (if applicable)
 void	WED_DoInvisibleUpdateMetadata(WED_Airport * airport); // performs a metadata update on the airport, with no input from the user, and no option to undo

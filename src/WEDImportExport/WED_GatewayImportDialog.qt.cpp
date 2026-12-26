@@ -13,6 +13,7 @@
 #include "WED_SearchTable.qt.h"
 
 #include <QDialogButtonBox>
+#include <QLabel>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QTreeView>
@@ -29,6 +30,7 @@ public:
 private:
 	struct Wanted { string icao; int scenery_id; };
 
+	void	GetAirports(void);
 	void	ReadAirports(const string& path);
 	void	GetAccepted(size_t n);								// for moderators: the n-th of mWaiting, then the others
 	void	ShowAirports(void);
@@ -43,6 +45,8 @@ private:
 	void	Get(CACHE_domain domain, const string& icao, const string& address, const QString& what, std::function<void(const string& path)> done);
 	void	Later(const QString& text, std::function<void(void)> work);
 	void	Fail(const string& text);
+	void	Offer(const QString& text, std::function<void(void)> work);		// on the download page, with the button that is "Next" on the others
+	void	AddNote(const QString& text);
 	void	ShowPage(QWidget * page);
 	void	UpdateNext(void);
 
@@ -53,18 +57,22 @@ private:
 	WED_Download *			mDownload;
 	WED_SearchTable *		mAirports;							// its rows are mApts
 	WED_SearchTable *		mVersions;							// its rows are mVers
+	QLabel *				mNote;								// what is missing, for as long as the dialog is open
 	QPushButton *			mCancel;
 	QPushButton *			mBack;
 	QPushButton *			mWithFile;
 	QPushButton *			mNext;
 	QWidget *				mBackTo = nullptr;					// the page
+	std::function<void(void)>	mOffer;
 
+	CSVParser::CSVTable		mMetadata { { }, { } };				// no rows if there is none
 	vector<GatewayAirport>	mApts;
 	vector<int>				mWaiting;							// rows of mApts, see GetAccepted
 	string					mIcao;								// whose versions these are:
 	vector<GatewayVersion>	mVers;
 	vector<Wanted>			mWanted;
 	vector<GatewayPack>		mPacks;								// those of mWanted that have arrived
+	vector<string>			mPackFiles;							// theirs in the cache
 };
 
 static QString	Str(const string& s)			{ return QString::fromStdString(s); }
@@ -72,7 +80,8 @@ static QString	Str(const string& s)			{ return QString::fromStdString(s); }
 WED_GatewayImportDialog::WED_GatewayImportDialog(QWidget * parent, WED_Document * doc, WED_MapPane * map, WED_PropertyPane * props) :
 	WED_DocDialog(parent, doc), mMap(map), mProps(props), mPages(new QStackedWidget), mDownload(new WED_Download),
 	mAirports(new WED_SearchTable({ "Airport ID", "Airport Name", "ICAO/FAA/Local", gModeratorMode ? "Date Accepted" : "Locked until", gModeratorMode ? "User Name" : "by Artist" }, 3)),
-	mVersions(new WED_SearchTable({ "Scenery ID", "Parent ID", "User Name", "Status", "Date Uploaded", "Artist Comments", "Moderator Comments" }, 7))
+	mVersions(new WED_SearchTable({ "Scenery ID", "Parent ID", "User Name", "Status", "Date Uploaded", "Artist Comments", "Moderator Comments" }, 7)),
+	mNote(new QLabel)
 {
 	setModal(true);
 	mPages->setObjectName("pages");
@@ -90,8 +99,20 @@ WED_GatewayImportDialog::WED_GatewayImportDialog(QWidget * parent, WED_Document 
 	mBack = buttons->addButton("Back", QDialogButtonBox::ActionRole);
 	mNext = buttons->addButton("Next", QDialogButtonBox::AcceptRole);
 
+	// The buttons never move: they are only disabled, and this one has room for each of its texts. Else a second click at the same place would press another one.
+	for (const char * text : { "Import", "Import Recommended", "Import Accepted", "Try Again", "Skip", "Next" })
+	{
+		mNext->setText(text);
+		mNext->setMinimumWidth(max(mNext->minimumWidth(), mNext->sizeHint().width()));
+	}
+	mNote->setObjectName("note");
+	mNote->setTextFormat(Qt::PlainText);
+	mNote->setWordWrap(true);
+	mNote->hide();
+
 	QVBoxLayout * all = new QVBoxLayout(this);
 	all->addWidget(mPages);
+	all->addWidget(mNote);
 	all->addWidget(buttons);
 	mNext->setDefault(true);									// only now, as it looks for its dialog
 	resize(120 * fontMetrics().averageCharWidth(), 35 * fontMetrics().lineSpacing());
@@ -104,13 +125,20 @@ WED_GatewayImportDialog::WED_GatewayImportDialog(QWidget * parent, WED_Document 
 	QObject::connect(mWithFile, &QPushButton::clicked, this, [this] { SelectWithFile(); });
 
 	ShowPage(mDownload);
-	// The import needs the metadata, and would wait for it with WED frozen
-	mDownload->Start(WED_MetadataCSVRequest(), "airport metadata", [this](const string&)
+	mDownload->Start(WED_MetadataCSVRequest(), "airport metadata", [this](const string& path)
 	{
-		Get(cache_domain_airports_json, "", "airports", "the list of airports", [this](const string& path)
-		{
-			Later("Reading the list of airports...", [this, path] { ReadAirports(path); });
-		});
+		if (!WED_ReadMetadataCSV(path, mMetadata))
+			AddNote("The downloaded list of metadata can't be read, so airports come in without it. Use \"Update Metadata\" later, or open this window again.");
+		GetAirports();
+	});
+}
+
+void	WED_GatewayImportDialog::GetAirports(void)
+{
+	ShowPage(mDownload);
+	Get(cache_domain_airports_json, "", "airports", "the list of airports", [this](const string& path)
+	{
+		Later("Reading the list of airports...", [this, path] { ReadAirports(path); });
 	});
 }
 
@@ -128,10 +156,21 @@ template<class T> static bool	ReadAnswer(bool (* read)(const string& json, T& ou
 void	WED_GatewayImportDialog::ReadAirports(const string& path)
 {
 	string error;
-	if (!ReadAnswer(WED_ReadGatewayAirports, path, mApts, error)) { Fail(error); return; }
+	if (!ReadAnswer(WED_ReadGatewayAirports, path, mApts, error))
+	{
+		Fail(error);
+		Offer("Try Again", [this] { GetAirports(); });
+		mNext->setFocus();
+		return;
+	}
 	if (gModeratorMode)
 		for (size_t n = 0; n < mApts.size(); ++n)
-			if (mApts[n].has_accepted) mWaiting.push_back(n);
+			if (mApts[n].has_accepted)
+			{
+				mWaiting.push_back(n);
+				mApts[n].date = "Unknown";
+			}
+	if (!mWaiting.empty()) Offer("Skip", [this] { ShowAirports(); });
 	GetAccepted(0);
 }
 
@@ -139,12 +178,10 @@ void	WED_GatewayImportDialog::GetAccepted(size_t n)
 {
 	if (n == mWaiting.size())
 	{
-		mDownload->failed = nullptr;
 		ShowAirports();
 		return;
 	}
 	const string icao = mApts[mWaiting[n]].icao;
-	mApts[mWaiting[n]].date = "Unknown";
 	mDownload->failed = [this, n] { GetAccepted(n + 1); };		// doesn't wait for another try
 	Get(cache_domain_airport_versions_json, icao, "airport/" + icao, QString("the accepted versions, %1 of %2").arg(n + 1).arg(mWaiting.size()), [this, n](const string& path)
 	{
@@ -166,6 +203,12 @@ void	WED_GatewayImportDialog::GetAccepted(size_t n)
 
 void	WED_GatewayImportDialog::ShowAirports(void)
 {
+	mDownload->failed = nullptr;
+	int missing = 0;
+	for (int n : mWaiting) missing += mApts[n].scenery_id == 0;
+	if (missing)
+		AddNote(missing == 1 ? QString("The accepted version of 1 airport isn't known, so it can't be imported together with others.") :
+			QString("The accepted versions of %1 airports aren't known, so these can't be imported together with others.").arg(missing));
 	vector<QVariantList> rows;
 	for (const GatewayAirport& apt : mApts) rows.push_back({ Str(apt.icao), Str(apt.name), Str(apt.codes), Str(apt.date), Str(apt.artist) });
 	mAirports->SetRows(rows);
@@ -183,23 +226,37 @@ void	WED_GatewayImportDialog::SelectWithFile(void)
 		return;
 	}
 
+	auto upper = [](string s) { for (char& c : s) c = toupper((unsigned char) c); return s; };
 	set<string> ids;											// one in each line, and what comes after it doesn't matter
 	stringstream lines(text);
 	while (getline(lines, line))
 	{
+		line = upper(line);
 		const size_t begin = line.find_first_not_of(' ');
-		if (begin != string::npos) ids.insert(line.substr(begin, line.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", begin) - begin));
+		if (begin != string::npos) ids.insert(line.substr(begin, line.find_first_not_of("-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", begin) - begin));
 	}
 	ids.erase("");
 	vector<int> rows;
 	for (size_t n = 0; n < mApts.size(); ++n)
-		if (ids.count(mApts[n].icao)) rows.push_back(n);
+		if (ids.count(upper(mApts[n].icao))) rows.push_back(n);
+	if (rows.empty())
+	{
+		DoUserAlert(("None of the airports on the Gateway has an ID that is in " + string(path) + ". It needs one ID in each line.").c_str());
+		return;
+	}
 	mAirports->Select(rows);
 	mAirports->List()->setFocus();								// Return would ask for a file again
 }
 
 void	WED_GatewayImportDialog::Next(void)
 {
+	if (mPages->currentWidget() == mDownload)
+	{
+		const std::function<void(void)> work = mOffer;		// a copy, as it can go with this
+		work();
+		return;
+	}
+
 	vector<Wanted> wanted;
 	if (mPages->currentWidget() == mVersions)
 	{
@@ -253,6 +310,7 @@ void	WED_GatewayImportDialog::GetPacks(const vector<Wanted>& wanted)
 {
 	mWanted = wanted;
 	mPacks.clear();
+	mPackFiles.clear();
 	ShowPage(mDownload);
 	GetPack();
 }
@@ -271,13 +329,14 @@ void	WED_GatewayImportDialog::GetPack(void)
 		GatewayPack pack;
 		string error;
 		if (!ReadAnswer(WED_ReadGatewayPack, path, pack, error)) { Fail(error); return; }
-		if (pack.icao != next.icao || pack.scenery_id != next.scenery_id)
+		if (pack.scenery_id != next.scenery_id)				// its ID can be another one, from before the airport got a new one
 		{
 			FILE_delete_file(path.c_str(), false);
 			Fail("The Gateway sent another pack than that of " + next.icao + ".");
 			return;
 		}
 		mPacks.push_back(std::move(pack));
+		mPackFiles.push_back(path);
 		GetPack();
 	});
 }
@@ -292,8 +351,14 @@ void	WED_GatewayImportDialog::Import(void)
 			break;
 		}
 	string error;
-	if (WED_ImportGatewayPacks(mDoc, mMap, mProps, mPacks, drop, error))	accept();
-	else																	Fail(error);
+	int bad_pack = -1;
+	if (WED_ImportGatewayPacks(mDoc, mMap, mProps, mPacks, drop, mMetadata, error, &bad_pack))
+	{
+		accept();
+		return;
+	}
+	if (bad_pack >= 0) FILE_delete_file(mPackFiles[bad_pack].c_str(), false);		// see ReadAnswer
+	Fail(error);
 }
 
 // The addresses and folders are part of the cache's names for its files
@@ -306,16 +371,30 @@ void	WED_GatewayImportDialog::Get(CACHE_domain domain, const string& icao, const
 void	WED_GatewayImportDialog::Later(const QString& text, std::function<void(void)> work)
 {
 	mDownload->ShowText(text);
+	mBack->setEnabled(false);
+	mNext->setEnabled(false);
 	mDownload->setFocus();
-	mBack->hide();
 	QTimer::singleShot(50, this, [this, work] { if (isVisible()) work(); });
 }
 
 void	WED_GatewayImportDialog::Fail(const string& text)
 {
 	mDownload->ShowText(Str(text));
-	mBack->setVisible(mBackTo);
+	mBack->setEnabled(mBackTo);
 	(mBackTo ? mBack : mCancel)->setFocus();
+}
+
+void	WED_GatewayImportDialog::Offer(const QString& text, std::function<void(void)> work)
+{
+	mOffer = work;
+	mNext->setText(text);
+	mNext->setEnabled(true);
+}
+
+void	WED_GatewayImportDialog::AddNote(const QString& text)
+{
+	mNote->setText(mNote->text().isEmpty() ? text : mNote->text() + "\n" + text);
+	mNote->show();
 }
 
 void	WED_GatewayImportDialog::ShowPage(QWidget * page)
@@ -324,18 +403,22 @@ void	WED_GatewayImportDialog::ShowPage(QWidget * page)
 	mBackTo = page == mVersions ? mAirports : page == mDownload && from != mDownload ? from : nullptr;
 	mPages->setCurrentWidget(page);
 	setWindowTitle(page == mVersions ? "Import from Gateway: " + Str(mIcao) : QString("Import from Gateway"));
-	mBack->setVisible(mBackTo);
-	mWithFile->setVisible(page == mAirports);
-	mNext->setVisible(page != mDownload);
+	mBack->setEnabled(mBackTo);
+	mWithFile->setEnabled(page == mAirports);
 	UpdateNext();
 
-	// Last, as Qt has moved the focus on from a button that was hidden, for example to Cancel. While something is loading no button has it, else one
+	// Last, as Qt has moved the focus on from a button that was disabled, for example to Cancel. While something is loading no button has it, else one
 	// Return too many would press that.
 	(page == mVersions ? mVersions->List() : page)->setFocus();
 }
 
 void	WED_GatewayImportDialog::UpdateNext(void)
 {
+	if (mPages->currentWidget() == mDownload)					// see Offer; the text stays
+	{
+		mNext->setEnabled(false);
+		return;
+	}
 	const bool versions = mPages->currentWidget() == mVersions;
 	const size_t count = (versions ? mVersions : mAirports)->Selected().size();
 	mNext->setText(versions ? "Import" : count < 2 ? "Next" : gModeratorMode ? "Import Accepted" : "Import Recommended");

@@ -1,7 +1,6 @@
 #include "WED_MetadataDialog.h"
 #include "WED_DialogUtils.qt.h"
 #include "WED_Download.qt.h"
-#include "FileUtils.h"
 #include "WED_Airport.h"
 #include "WED_Document.h"
 #include "WED_MetaDataDefaults.h"
@@ -53,14 +52,8 @@ QString	WED_MetadataDialog::Update(const string& path)
 	WED_Airport * apt = dynamic_cast<WED_Airport *>(mDoc->GetArchive()->Fetch(mAirport));
 	if (!apt) return "The airport is gone.";
 
-	string text;
-	FILE_read_file_to_string(path, text);
-	const CSVParser::CSVTable table = CSVParser(',', text).ParseCSV();
-	if (table.GetHeader().empty() || table.GetHeader()[0] != "airport_id")		// for example the login page of a network
-	{
-		LOG_MSG("E/MDU %s isn't a list of metadata\n", path.c_str());
-		return "The downloaded list of metadata can't be read. WED gets a new one after a day.";
-	}
+	CSVParser::CSVTable table({ }, { });
+	if (!WED_ReadMetadataCSV(path, table)) return "The downloaded list of metadata can't be read. WED gets a new one at the next try.";
 
 	string id;
 	apt->GetICAO(id);

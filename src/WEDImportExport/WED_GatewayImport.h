@@ -26,6 +26,8 @@
 
 #if HAS_GATEWAY
 
+#include "CSVParser.h"
+
 class	IResolver;
 class   WED_Document;
 class   WED_MapPane;
@@ -48,8 +50,10 @@ struct GatewayPack { string icao; int scenery_id; vector<char> zip; };
 bool	WED_ReadGatewayAirports(const string& json, vector<GatewayAirport>& out, string& error);
 bool	WED_ReadGatewayVersions(const string& json, vector<GatewayVersion>& out, string& error);		// without those that were never accepted
 bool	WED_ReadGatewayPack(const string& json, GatewayPack& out, string& error);
+// One command, or nothing changed, neither in the document nor in the package. props can be null. The metadata is that of WED_ReadMetadataCSV; without rows
+// the airports come in without it. bad_pack: which one is to blame for the failure, unchanged if none is.
 bool	WED_ImportGatewayPacks(WED_Document * doc, WED_MapPane * map, WED_PropertyPane * props, const vector<GatewayPack>& packs,
-				bool drop_xp11_zones, string& error);		// one command, or nothing changed. props can be null.
+				bool drop_xp11_zones, const CSVParser::CSVTable& metadata, string& error, int * bad_pack = nullptr);
 
 int		WED_CanImportFromGateway(IResolver * resolver);
 void	WED_DoImportFromGateway(WED_Document * resolver, WED_MapPane * pane, WED_PropertyPane * prop_pane);		// shows the dialog

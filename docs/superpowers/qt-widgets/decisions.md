@@ -643,7 +643,7 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **`WED_MetadataCSVRequest` is in `WED_MetadataUpdate.h`,** not in `WED_Download.qt.h` as planned: `WED_DoInvisibleUpdateMetadata` needs it too, in a file without Qt.
 - **`failed` also comes when the first answer is a countdown** from an earlier failure, for example of the dialog that was open before. Without it a Back button would stay away for up to a minute.
 - **The button says "Close" from the first failure on,** also while the next try is counted down.
-- **An answer that isn't the list,** such as the login page of a hotel's network, gets its own text. "Check the Airport ID" would be wrong. The cache keeps such a file for a day.
+- **An answer that isn't the list,** such as the login page of a hotel's network, gets its own text. "Check the Airport ID" would be wrong. The file is deleted, so the next try gets a new one (changed 2026-12-26; the cache kept it for a day).
 - **Texts of the cache:** "The last try failed. Please wait 57 s for the next one." instead of "Cache cooling after failed network attempt, please wait: 57 seconds...", which users hardly saw until now.
 - **A server's text is cut after 200 characters,** and long words may break anywhere after 40. Some send a whole page.
 - **The dialog has a fixed size with room for five lines.** So it doesn't jump, and on Wayland no line is lost (see the punch list), except with a long answer in very wide letters. Cost: it looks a bit empty with one line.
@@ -718,20 +718,27 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 ## 69. The Gateway import, where the plan left something open (2026-12-26, part 6, Task 6)
 
 - **A double-click goes on, `activated` doesn't,** as in decision 66.
-- **"Back" is there whenever the airports were read,** also while something is on its way, and not only after a failure. The old window had it during the download of the versions too, and a slow
+- **"Back" works whenever the airports were read,** also while something is on its way, and not only after a failure. The old window had it during the download of the versions too, and a slow
   answer would otherwise leave only Cancel, which ends the whole dialog. It leads to the page where the user chose: from the packs of chosen versions to the versions.
 - **Return never presses Cancel or Back by accident.** While something is loading no button has the focus. After a failure that isn't tried again Back has it, or Cancel if there is nothing to go
   back to. After "Select with File..." the list has it.
-- **Reading the list and importing start 50 ms after their text was set.** Tried: on Wayland `repaint()` doesn't bring the text to the screen. Back isn't there in that time.
-- **A damaged answer is deleted from the cache,** so another try loads it again. Before, a damaged pack stayed there for four weeks.
-- **A pack with another ID or number than asked for is refused,** and loaded again at the next try.
+- **Reading the list and importing start 50 ms after their text was set.** Tried: on Wayland `repaint()` doesn't bring the text to the screen. Back is disabled in that time.
+- **A damaged answer is deleted from the cache,** so another try loads it again; also a pack whose zip is bad, and the list of metadata. Before, a damaged pack stayed there for four weeks.
+- **A pack with another number than asked for is refused,** and loaded again at the next try. One with the right number and another airport ID is imported (the coordinator's decision): airports get new IDs, and older packs may have the old
+  one. The airport then has the ID of its pack.
+- **All four buttons are always there, and keep their places;** those that make no sense are disabled. When buttons came and went, a second click on "Next" pressed Cancel with the layouts of the Mac and GNOME, and a second one on "Back"
+  opened the file picker. Cost: "Select with File..." is there in grey on pages where it does nothing.
+- **Moderators can press "Skip"** while the accepted versions are loaded, rather than a limit per airport: 184 airports with 3 seconds each are still nine minutes.
+- **What is missing is said in a line above the buttons,** the metadata and the accepted versions, and not in an alert: it matters until the import, and the user can go on.
+- **"Try Again"** after a damaged list of airports, where there is nothing to go back to.
+- **A user's own `<ID>.dat` or `<ID>.txt` in the package** is kept as `.old` if an import replaces it. It was lost. WED takes it for the user's if there is no `<ID>.zip`. After a failure the package is as before.
 - **More than 300 airports:** the first 300 of the Gateway's list are imported, and an alert says so before anything is loaded. As before, only that it named 500.
 - **Airports without scenery, among others that have some, are left out without a word,** as before.
 - **Versions with the state "Accepted" but without any date are listed.** They were hidden. Moderators need them, and the old search for them found them.
-- **"Select with File..." says if the file can't be read.** It did nothing. An ID in the file isn't cut after ten characters any more. The search is cleared first; before, only found airports could be selected.
+- **"Select with File..." says if the file can't be read.** It did nothing. It also says so if no airport has an ID from the file, and then keeps the selection. Upper and lower case don't matter. An ID in the file isn't cut after ten characters any more. The search is cleared first; before, only found airports could be selected.
 - **The title names the airport** on the page with its versions.
-- **Without the list of metadata the import doesn't start,** as before. But now WED goes on trying.
-- **Reverse:** `ShowPage`, `Fail`, `Later` and `ReadAnswer` in `WED_GatewayImportDialog.qt.cpp`; the last condition in `WED_ReadGatewayVersions`.
+- **Without the list of metadata the import doesn't start,** as before. But now WED goes on trying. If something else came in its place, the airports come in without it.
+- **Reverse:** `ShowPage`, `Fail`, `Offer`, `Later` and `ReadAnswer` in `WED_GatewayImportDialog.qt.cpp`; the last condition in `WED_ReadGatewayVersions`; `PackFiles` in `WED_GatewayImport.cpp`.
 
 ## 70. Two old bugs in the upload to the Gateway (2026-12-26, part 6, Task 7)
 

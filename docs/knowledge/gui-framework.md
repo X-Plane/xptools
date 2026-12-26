@@ -538,6 +538,8 @@ The metadata update, `WED_MetadataDialog.qt.cpp`, the apt.dat import, `WED_AptIm
 - **Call `setDefault` on a button only when it is in the dialog's layout.** Before that it finds no dialog, and Qt makes another button the default one when it shows the dialog.
 - **Check where the focus is when a page changes or a button is hidden or disabled.** Qt moves it on to the next widget, possibly to Cancel, and Return presses that. Set it yourself, last. A page
   without anything to press can take it too; `setFocus` doesn't ask for the focus policy.
+- **Don't hide or resize buttons of a dialog while the user works in it,** disable them. `QDialogButtonBox` moves the others together, and the second click of a double-click presses what is there then. Which one that is depends
+  on the desktop: test with a style that forces `SH_DialogButtonLayout`.
 - **Before slow work, set the text and go on from a `QTimer::singleShot`.** On Wayland `repaint()` alone doesn't reach the screen.
 - **`WED_Download`** shows and gets one file from the cache. It has one `QTimer` as a member, so nothing calls back once the widget is gone. It stops when it is hidden, but
   not when the user minimizes the window. Its callbacks may delete it: call them last.

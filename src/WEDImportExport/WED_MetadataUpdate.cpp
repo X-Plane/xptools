@@ -26,6 +26,7 @@
 
 #include <fstream>
 
+#include "FileUtils.h"
 #include "GUI_TextTable.h"
 #include "WED_FileCache.h"
 #include "WED_Document.h"
@@ -38,6 +39,17 @@
 WED_file_cache_request WED_MetadataCSVRequest(void)
 {
 	return WED_file_cache_request(cache_domain_metadata_csv, "scenery_packs", WED_URL_AIRPORT_METADATA_CSV);
+}
+
+bool WED_ReadMetadataCSV(const string& path, CSVParser::CSVTable& out)
+{
+	string text;
+	FILE_read_file_to_string(path, text);
+	out = CSVParser(',', text).ParseCSV();
+	if (!out.GetHeader().empty() && out.GetHeader()[0] == "airport_id") return true;
+	LOG_MSG("E/MDU %s isn't a list of metadata\n", path.c_str());			// for example the login page of a network
+	FILE_delete_file(path.c_str(), false);
+	return false;
 }
 
 int WED_CanUpdateMetadata(IResolver * resolver)

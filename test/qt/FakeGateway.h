@@ -174,7 +174,8 @@ private:
 		mAnswers["/scenery/95101"] = pack(95101, "XGWC", 43);
 		airport("XGWF", 95300, Version(95301, 95300, "2022-03-03T03:03:03.000Z", nullptr, nullptr, "Accepted") + ", " + approved(95300), "", "\"AcceptedSceneryCount\": 2");		// accepted, nobody knows when
 		airport("XGWG", 95350, "", "", "\"AcceptedSceneryCount\": 2");			// a version waits, but there is no list of them
-		airport("XGWM", 95750, approved(95750), pack(95750, "XGWA", 46));	// the pack of another one
+		airport("XGWM", 95750, approved(95750), pack(95750, "XGWA", 46));	// a pack from when it had another ID
+		airport("XGWL", 95770, approved(95770), pack(95771, "XGWL", 47));	// another pack than the one asked for
 		airport("XGWN", 0, "", "");
 		airport("XGWD", 95200, approved(95200), "", "\"Deprecated\": 1, \"ExcludeSubmissions\": 1");
 		airport("XGWE", 95500, approved(95500), "");
