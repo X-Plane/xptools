@@ -113,7 +113,7 @@ misclassified, which is harmless today.
   `CURLOPT_CONNECTTIMEOUT`, 60 s, is never reached. `CURLOPT_TIMEOUT` is commented out, so there is no overall limit.
 - Once the whole body of a PUT is handed to curl, the limit is 180 s: the server may work on it for a while without
   sending anything. The rest can still be in buffers then. (Until 2026-12-26 only received bytes counted, so
-  every upload ended after 30 s, perhaps after it had arrived.)
+  an upload that took longer than 30 s was cut off, perhaps after it had arrived.)
 - An abort by callback (either limit *or* user halt) is rewritten to `CURLE_OPERATION_TIMEDOUT`, which `UTL_http_is_error_bad_net`
   classifies as a client-side network failure ("check your internet connectivity"). After an upload that doesn't mean
   that nothing arrived.
