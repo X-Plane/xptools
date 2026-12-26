@@ -767,7 +767,9 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 ## 72. Tests clean up after themselves (2026-12-26, part 6, Task 6c)
 
 - **`WEDQtTest` deletes everything from Custom Scenery that wasn't there at the start, after each test.** If something can't be deleted, as can happen on Windows while a program still reads it, that is a
-  warning and not a failed test: the next test works all the same.
+  warning and not a failed test: the next test works all the same. Only `packagesAreGoneAfterTheTest` fails then, as that is what it tests.
+- **One scan after the cleanup, and only if it deleted something.** The two scans in `NewDoc` stay: they take about 1 ms each now, and the first one finds what a test has put there by itself.
+- **The brief said that each run leaves its scratch folder.** `WEDQtTest` deletes it when it ends by itself; those in `/tmp` were from runs that were stopped or crashed, and from older builds.
 - **`headless.sh` deletes the temporary files of the program it ran,** also of one that was killed. Without `headless.sh` the scratch folders of `test/mcp` stay, as someone may still use the WED that `launch()` started.
 - **`KEEP=1` keeps both,** with the packages of failed tests apart.
 - **The wait until a window counts as opened** reads the time of its first frame, which is private in `GUI_Window`, instead of waiting a fixed 1.5 s.
