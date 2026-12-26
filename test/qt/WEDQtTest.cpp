@@ -7817,6 +7817,46 @@ private Q_SLOTS:
 	static QString	Summary(QDialog * dialog)		{ return dialog->findChild<QLabel *>("summary")->text(); }
 	static void	ClickProblem(QDialog * dialog, const QString& text, Qt::KeyboardModifiers m = Qt::NoModifier)	{ ClickRow(dialog, text, m, 2); }
 
+	static QStringList	TabOrder(QDialog * dialog)				// of the buttons in the last row
+	{
+		QStringList out;
+		for (QWidget * w = dialog->nextInFocusChain(); w != dialog; w = w->nextInFocusChain())
+			if (QPushButton * b = qobject_cast<QPushButton *>(w); b && qobject_cast<QDialogButtonBox *>(b->parentWidget())) out << b->text();
+		return out;
+	}
+	void tabComesToCancelLast()
+	{
+		QTemporaryDir dir;
+		sFilesAnswer << AptFile(dir);
+		Doc doc = NewDoc();
+		FILL(doc);
+		QPointer<QDialog> dialog = ImportApt(doc);
+		QVERIFY(dialog);
+		QCOMPARE(TabOrder(dialog), QStringList({ "Import", "Cancel" }));
+		delete dialog;
+		dialog = ShowProblems(doc);
+		QVERIFY(dialog);
+		QCOMPARE(TabOrder(dialog), QStringList({ "Zoom to Issue", "Zoom Out", "Close" }));
+		delete dialog;
+	}
+	void tabComesToCancelLastGateway()
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		QPointer<QDialog> dialog = ExportToGateway(doc);
+		QVERIFY(dialog);
+		QCOMPARE(TabOrder(dialog), QStringList({ "Learn More", "Back", "Upload", "Cancel" }));
+		delete dialog;
+		dialog = ImportFromGateway(doc);
+		QVERIFY(dialog);
+		QCOMPARE(TabOrder(dialog), QStringList({ "Select with File...", "Back", "Next", "Cancel" }));
+		delete dialog;
+#endif
+	}
+
 	void validateRowSelectsAndZooms()
 	{
 		Doc doc = NewDoc();

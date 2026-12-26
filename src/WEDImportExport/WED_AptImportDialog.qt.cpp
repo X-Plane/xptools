@@ -34,9 +34,9 @@ WED_AptImportDialog::WED_AptImportDialog(QWidget * parent, WED_Document * doc, W
 	setWindowTitle("Import apt.dat");
 	setModal(true);
 
-	QDialogButtonBox * buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
-	buttons->button(QDialogButtonBox::Cancel)->setIcon(QIcon());		// see WED_CloseButton
+	QDialogButtonBox * buttons = new QDialogButtonBox;									// Tab goes through the buttons in the order in which they are added
 	QPushButton * import = buttons->addButton("Import", QDialogButtonBox::AcceptRole);
+	buttons->addButton(QDialogButtonBox::Cancel)->setIcon(QIcon());		// see WED_CloseButton
 
 	QVBoxLayout * all = new QVBoxLayout(this);
 	all->addWidget(mTable);

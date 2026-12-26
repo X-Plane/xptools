@@ -92,12 +92,12 @@ WED_GatewayImportDialog::WED_GatewayImportDialog(QWidget * parent, WED_Document 
 	mAirports->List()->sortByColumn(gModeratorMode ? 3 : 1, Qt::AscendingOrder);
 	mVersions->List()->sortByColumn(0, Qt::DescendingOrder);
 
-	QDialogButtonBox * buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
-	mCancel = buttons->button(QDialogButtonBox::Cancel);
-	mCancel->setIcon(QIcon());									// see WED_CloseButton
+	QDialogButtonBox * buttons = new QDialogButtonBox;									// Tab goes through the buttons in the order in which they are added
 	mWithFile = buttons->addButton("Select with File...", QDialogButtonBox::ActionRole);
 	mBack = buttons->addButton("Back", QDialogButtonBox::ActionRole);
 	mNext = buttons->addButton("Next", QDialogButtonBox::AcceptRole);
+	mCancel = buttons->addButton(QDialogButtonBox::Cancel);
+	mCancel->setIcon(QIcon());									// see WED_CloseButton
 
 	// The buttons never move: they are only disabled, and this one has room for each of its texts. Else a second click at the same place would press another one.
 	for (const char * text : { "Import", "Import Recommended", "Import Accepted", "Try Again", "Skip", "Next" })

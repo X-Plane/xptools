@@ -53,8 +53,7 @@ WED_ValidateDialog::WED_ValidateDialog(QWidget * parent, WED_Document * doc, WED
 	mSummary->setObjectName("summary");
 	mTable->List()->sortByColumn(-1, Qt::AscendingOrder);
 
-	QDialogButtonBox * buttons = new QDialogButtonBox(QDialogButtonBox::Close);
-	buttons->button(QDialogButtonBox::Close)->setIcon(QIcon());		// see WED_CloseButton
+	QDialogButtonBox * buttons = new QDialogButtonBox;									// Tab goes through the buttons in the order in which they are added
 	QVBoxLayout * all = new QVBoxLayout(this);
 	all->addWidget(mSummary);
 	all->addWidget(mTable);
@@ -71,6 +70,7 @@ WED_ValidateDialog::WED_ValidateDialog(QWidget * parent, WED_Document * doc, WED
 		QObject::connect(mZooms[1], &QPushButton::clicked, this, [this] { ZoomTo(mZoom * 1.4); });
 		mTable->chosen = [this] { ZoomTo(1.05); };
 	}
+	buttons->addButton(QDialogButtonBox::Close)->setIcon(QIcon());		// see WED_CloseButton
 	mTable->changed = [this](bool)							// after a search too: else Delete could hit objects of a row that is hidden now
 	{
 		mZoom = 1.05;
