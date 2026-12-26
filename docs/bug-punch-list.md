@@ -288,6 +288,11 @@ Fix direction: return whether there were problems, and let the callers tell it a
   during a Revert, just after WED has found the damaged file. Both found by a search over the real code.
 - If `stat` or `FILE_exists` alone fails on a file that is there, and the rename right after it works, `Save` can still take the backup for missing after a failed save, or replace an older `earth.wed.damaged.xml`.
   Only a network drive that stutters could do that. Same search.
+- By reading: if the folder can be seen but its files can't (no permission for the folder, lapsed access to a network drive), the package opens as new and empty (`WED_Document::Revert`).
+  If access comes back and there is no backup, the second save deletes the original. "Else the disk is away, and that is an error" in the article doesn't cover this.
+- By reading: if another program damages `earth.wed.xml` while WED counts it as good, Save makes the damaged file the backup. If WED then dies while writing, the last good file is only in
+  `earth.wed.bak.bak.xml`, which WED never offers.
+- Linux, by reading: with the file `Earth.wed.xml`, each save after a failed one is refused until the file is moved away, as the alert says. If `earth.wed.xml` is a symlink to nothing, WED can't save to it.
 - `WED_Document::Panic` doesn't notice write errors, so `earth.wed.crash.xml` can be cut off without a word.
 
 Direction: write to a temp file, then swap (`MoveFileExW(MOVEFILE_REPLACE_EXISTING)`). That needs a way for the read-only folder.
