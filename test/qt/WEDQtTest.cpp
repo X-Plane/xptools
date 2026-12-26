@@ -8172,7 +8172,7 @@ private Q_SLOTS:
 		dialog->showMinimized();
 		QTRY_VERIFY(!dialog->windowHandle()->isExposed());		// on Wayland Qt never says that a window is minimized
 		Front(doc);
-		QVERIFY(!dialog->windowHandle()->isExposed());
+		QTRY_VERIFY(!dialog->windowHandle()->isExposed());		// on Wayland a frame that was still under way makes it exposed again for a moment
 		QVERIFY(ShowProblems(doc) == dialog);					// waits until it has the focus
 		QVERIFY(!dialog->isMinimized());
 		QTRY_VERIFY(dialog->windowHandle()->isExposed());
