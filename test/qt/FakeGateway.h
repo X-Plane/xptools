@@ -1,13 +1,15 @@
 #ifndef FakeGateway_H
 #define FakeGateway_H
 
-// A Gateway for the tests, on a free port of 127.0.0.1. It makes up its answers and knows only the addresses in Answer().
+// A Gateway for the tests, on a free port of 127.0.0.1. It makes up its answers and knows only the addresses in Answer() and MakeSpecials().
 // Include it before Qt and OpenGL, as httplib.h wants to come before windows.h.
 
 #include <httplib.h>
 
 #include <QDir>
 #include <QFile>
+#include <QTemporaryDir>
+#include "FileUtils.h"
 #include <atomic>
 #include <mutex>
 #include <thread>
@@ -18,6 +20,7 @@ struct FakeGateway {
 
 	FakeGateway(void)
 	{
+		MakeSpecials();
 		SetUploadAnswer();
 		mServer.set_pre_routing_handler([this](const httplib::Request& req, httplib::Response&)
 		{
@@ -61,6 +64,35 @@ struct FakeGateway {
 	vector<string>	Requests(void)			{ std::lock_guard<std::mutex> lock(mMutex); return mRequests; }		// "GET /airports" and so on
 	vector<string>	Uploads(void)			{ std::lock_guard<std::mutex> lock(mMutex); return mUploads; }		// their bodies
 
+	// What the real one answers for a scenery ID
+	static string	Pack(int id, const string& icao, const QByteArray& zip)
+	{
+		return "{\"scenery\": {\"sceneryId\": " + to_string(id) + ", \"parentId\": null, \"icao\": \"" + icao + "\", \"masterZipBlob\": \"" + zip.toBase64().toStdString() + "\"}}";
+	}
+	static QByteArray	Zip(const map<string, string>& files, const string& prefix = string())		// the prefix goes before each name in the zip
+	{
+		QTemporaryDir dir;
+		const QDir in(dir.filePath("in"));
+		in.mkpath(".");
+		for (auto& f : files) Write(in.filePath(QString::fromStdString(f.first)), QByteArray::fromStdString(f.second));
+		const QString zip = dir.filePath("pack.zip");
+		if (FILE_compress_dir(QDir::toNativeSeparators(in.path() + "/").toStdString(), QDir::toNativeSeparators(zip).toStdString(), prefix) != 0) qFatal("can't make a zip");
+		QFile file(zip);
+		if (!file.open(QIODevice::ReadOnly)) qFatal("no zip");
+		return file.readAll();
+	}
+	static map<string, string>	PackFiles(const string& icao, int lat, bool flatten = false)		// a runway, an object and an exclusion zone round it
+	{
+		const string at = to_string(lat);
+		return {
+			{ icao + ".dat", "I\n1100 Version\n\n1 100 0 0 " + icao + " Field of " + icao + "\n" + (flatten ? "1302 flatten 1\n" : "") +
+				"100 45.00 1 0 0.25 0 2 0 09 " + at + ".00000000 -071.00000000 0 0 1 0 0 0 27 " + at + ".00000000 -070.98000000 0 0 1 0 0 0\n\n99\n" },
+			{ icao + ".txt", "PROPERTY sim/west -180\nPROPERTY sim/east 180\nPROPERTY sim/north 90\nPROPERTY sim/south -90\nPROPERTY sim/planet earth\nPROPERTY sim/overlay 1\n"
+				"PROPERTY sim/exclude_obj -71.000000/" + at + ".001000/-70.990000/" + at + ".003000\n"
+				"OBJECT_DEF test/a/one.obj\nOBJECT 0 -70.995000000 " + at + ".002000000 90.000000\n" },
+			{ icao + "_Scenery_Pack.zip", "not looked at" } };
+	}
+
 	// The two files whose addresses don't follow --gateway_api_url. For the folder that --cache names, before WED starts.
 	void	SeedCache(const QDir& folder)
 	{
@@ -88,10 +120,59 @@ private:
 		if (!file.open(QIODevice::WriteOnly) || file.write(text) != text.size()) qFatal("can't write %s", qPrintable(path));
 	}
 
-	static string	Airports(void)
+	static string	Quoted(const char * text)		{ return text ? "\"" + string(text) + "\"" : "null"; }
+
+	static string	Version(int id, int parent, const char * uploaded, const char * accepted, const char * approved, const char * status, const char * artist = nullptr, const char * moderator = nullptr)
+	{
+		return "{\"sceneryId\": " + to_string(id) + ", \"parentId\": " + (parent ? to_string(parent) : "null") + ", \"userId\": 1, \"userName\": \"Tester " + to_string(id % 10) +
+			"\", \"dateUploaded\": " + Quoted(uploaded) + ", \"dateAccepted\": " + Quoted(accepted) + ", \"dateApproved\": " + Quoted(approved) + ", \"dateDeclined\": null, \"type\": \"3\", "
+			"\"features\": null, \"artistComments\": " + Quoted(artist) + ", \"moderatorComments\": " + Quoted(moderator) + ", \"Status\": " + Quoted(status) + "}";
+	}
+
+	// Airports that differ from all the others. Those with "hold" in the tests need one of their own for each test, as WED's cache has them afterwards.
+	void	MakeSpecials(void)
+	{
+		auto airport = [this](const string& id, int recommended, const string& versions, const string& pack, const string& more = string())
+		{
+			// JsonCpp takes the last one if a member comes twice, so "more" can replace those before it
+			mSpecialAirports += ", {\"AirportCode\": \"" + id + "\", \"AirportName\": \"Field of " + id + "\", \"Deprecated\": null, \"AcceptedSceneryCount\": 1, \"ApprovedSceneryCount\": 1, "
+				"\"ExcludeSubmissions\": 0, \"RecommendedSceneryId\": " + (recommended ? to_string(recommended) : "null") + ", \"checkedOutBy\": null, \"checkOutEndDate\": null, "
+				"\"metadata\": null" + (more.empty() ? "" : ", " + more) + "}";
+			++mSpecialCount;
+			if (!versions.empty())
+				mAnswers["/airport/" + id] = "{\"airport\": {\"icao\": \"" + id + "\", \"recommendedSceneryId\": " + to_string(recommended) + ", \"scenery\": [" + versions + "]}}";
+			if (!pack.empty()) mAnswers["/scenery/" + to_string(recommended)] = pack;
+		};
+		auto approved = [](int id) { return Version(id, 0, "2020-01-02T03:04:05.000Z", "2020-01-03T03:04:05.000Z", "2020-01-04T03:04:05.000Z", "Approved"); };
+		auto like_a = [&](int id)			// declined after it was accepted, never accepted, recommended
+		{
+			return Version(id - 1, 0, "2019-05-06T07:08:09.000Z", "2019-05-07T07:08:09.000Z", nullptr, "Declined", nullptr, "Runway is missing") + ", " +
+				Version(id - 2, 0, "2019-04-06T07:08:09.000Z", nullptr, nullptr, "Uploaded") + ", " +
+				Version(id, id - 1, "2021-11-25T05:19:49.000Z", "2021-11-26T00:37:47.000Z", "2021-11-27T00:00:00.000Z", "Approved", "First line\\nsecond <b>line</b>");
+		};
+		auto pack = [](int id, const string& icao, int lat, bool flatten = false) { return Pack(id, icao, Zip(PackFiles(icao, lat, flatten))); };
+
+		airport("XGWA", 95001, like_a(95001), pack(95001, "XGWA", 41), "\"checkedOutBy\": \"Tester 7\", \"checkOutEndDate\": \"2030-01-01T00:00:00.000Z\", "
+			"\"metadata\": {\"city\": \"Alphaville\", \"icao_code\": \"XGWA\", \"faa_code\": \"GWA\", \"local_code\": \"XGWA\"}");
+		airport("XGWB", 88001, approved(88001), pack(88001, "XGWB", 42, true));
+		airport("XGWC", 95100, Version(95101, 95100, "2022-02-02T02:02:02.000Z", "2022-02-03T02:02:02.000Z", nullptr, "Accepted") + ", " + approved(95100), pack(95100, "XGWC", 43),
+			"\"AcceptedSceneryCount\": 2");
+		mAnswers["/scenery/95101"] = pack(95101, "XGWC", 43);
+		airport("XGWN", 0, "", "");
+		airport("XGWD", 95200, approved(95200), "", "\"Deprecated\": 1, \"ExcludeSubmissions\": 1");
+		airport("XGWE", 95500, approved(95500), "");
+		mBroken = "/scenery/95500";
+		airport("XGWZ", 95600, approved(95600), Pack(95600, "XGWZ", Zip({ { "XGWZ.dat", "I\n1100 Version\n\n99\n" } })));
+		airport("XGWK", 95650, approved(95650), Pack(95650, "XGWK", Zip({ { "XGWK.dat", "Dear reader,\nthis is no apt.dat.\n" } })));
+		airport("XGWJ", 95700, approved(95700), "<html>Sorry</html>");
+		airport("XGWH", 95800, like_a(95800), pack(95800, "XGWH", 44));
+		airport("XGWI", 95900, like_a(95900), pack(95900, "XGWI", 45));
+	}
+
+	string	Airports(void) const
 	{
 		const int count = 41000;			// about as many as the real one has
-		string all = "{\"total\": " + to_string(count) + ", \"airports\": [";
+		string all = "{\"total\": " + to_string(count + mSpecialCount) + ", \"airports\": [";
 		for (int n = 0; n < count; ++n)
 		{
 			char one[600];
@@ -102,7 +183,7 @@ private:
 				n ? ", " : "", n, n, n % 120 - 60, n % 360 - 180, 100000 + n);
 			all += one;
 		}
-		return all + "]}";
+		return all + mSpecialAirports + "]}";
 	}
 
 	void	Answer(const httplib::Request& req, httplib::Response& res)
@@ -131,6 +212,13 @@ private:
 			res.status = atoi(req.path.c_str() + 8);
 			res.set_content("test", "text/plain");
 		}
+		else if (get && req.path == mBroken)
+		{
+			res.status = 500;
+			res.set_content("Internal error", "text/plain");
+		}
+		else if (auto found = mAnswers.find(req.path); get && found != mAnswers.end())
+			res.set_content(found->second, "application/json");
 		else								// as the real one
 		{
 			res.status = 404;
@@ -138,6 +226,9 @@ private:
 		}
 	}
 
+	map<string, string>	mAnswers;			// these four don't change once the server runs
+	string				mSpecialAirports, mBroken;
+	int					mSpecialCount = 0;
 	httplib::Server		mServer;
 	int					mPort = 0;
 	std::thread			mThread;

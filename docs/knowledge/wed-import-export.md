@@ -306,6 +306,16 @@ reads those positions. All selected versions import inside one "Import Scenery P
 the airport*. Then iso3166 country, invisible metadata update, the optional pre-94010 exclusion
 and flatten purge, and `gExportTarget = wet_gateway`.
 
+The same without a window, for the dialog that replaces it: `WED_ReadGatewayAirports`, `WED_ReadGatewayVersions`, `WED_ReadGatewayPack` and `WED_ImportGatewayPacks`
+(`WED_GatewayImport.h`). They return false with a text for the user.
+- **What the server sends is data from outside.** A member of the wrong type ends the reading, where JsonCpp throws. Names in a zip, and the airport's ID, with `/`, `\`, `:` or
+  control characters are refused before a file of the zip is written, as they become names of files in the package.
+- **Only `<ID>.zip`, `<ID>.dat` and `<ID>.txt` are written into the package,** so a pack can't replace `earth.wed.xml` or `library.txt`. The dialog has to check that the pack is for the
+  airport it asked for: an ID `library` would still do it.
+- It reads the zip with minizip and not `FileSet_Open`: that also takes tarballs, returns null for a file it can't unpack, ignores checksums, and asks for as much memory as the zip says.
+- The files stay in the package (`GATEWAY_IMPORT_FEATURES`), so a pack without an `<ID>.dat` must be an error: else the one of an earlier import comes in.
+- The caller has to save text that is typed in a table first (`GUI_TextTable::EndOpenEdits`), as the import changes the selection.
+
 `WED_DoImportExtracts` (GATEWAY_IMPORT_FEATURES) is LR's bulk loader for Global Airports. It
 buckets airports into latitude groups because a flat list of about 40,000 airports made per-tile
 culling dominate export time (a 5× speed-up, per the comment). It is split by hemisphere so two

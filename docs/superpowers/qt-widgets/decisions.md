@@ -686,3 +686,17 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
   and then reverts, so the list doesn't look for it.
 - **A new validation puts the list in the middle again,** at its first size, also if the user had moved it. The place isn't stored, as for all these dialogs.
 - **Reverse:** `WED_ValidateList.qt.cpp`.
+
+## 68. Importing from the Gateway without a window, and two older points (2026-12-26, part 6, Task 5)
+
+- **Only the pack's `<ID>.dat` and `<ID>.txt` are unpacked.** The old window wrote every file of the zip into the package except `<ID>_Scenery_Pack.zip`, so one named `earth.wed.xml`
+  would have replaced the user's work. WED never used the others, and the real packs I looked at have none. A name that could lead out of the folder ends the import, as planned.
+- **More is an error than before:** a wrong checksum, a file that says it unpacks to more than 200 MB, a pack without a `.dat` (WED would have taken the one that was left there by an earlier
+  import), and a `.txt` that can't be read (the airport came in without its objects, and nobody was told).
+- **The codes of an airport** leave one out only if it's the same as another. The old list also left out a local code that is a part of another, such as "ABC" with "KABC".
+- **Empty instead of "N/A"** for a missing name or comment, as empty cells sort last.
+- **For moderators an airport with a version to approve has no scenery ID** until the dialog has looked for it, so it can't import the wrong one.
+- **Lists with a search:** only a double-click with the left button and no key held goes on. With Ctrl it selects, and it imported the airport that wasn't clicked.
+- **A renamed or new package stays at its place in the start window** until something in the folder changes. The proposal was to sort at the rename. But a double-click on another package can end
+  a rename, and the rows would then move between its two clicks. Cost: such a package can stand out of order until the next start or change.
+- **Reverse:** `UnpackPack`, `MAX_UNPACKED` and `AddCode` in `WED_GatewayImport.cpp`; `chosen` in `WED_SearchTable.qt.cpp`; the comparison in `WED_PackageMgr::Rescan`.

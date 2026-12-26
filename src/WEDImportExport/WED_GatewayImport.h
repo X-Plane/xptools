@@ -35,6 +35,26 @@ class   WED_Document;
 class   WED_MapPane;
 class	WED_PropertyPane;
 
+struct GatewayAirport {
+	string	icao, name, codes;			// codes: ICAO, FAA and local, without repeats
+	string	date, artist;				// locked until and by whom; for moderators: accepted when and from whom, filled in by the dialog
+	int		scenery_id;					// what to import if several airports are chosen, 0 = none. For moderators that is the accepted one, filled in by the dialog.
+	bool	has_accepted;				// a version waits for approval
+};
+struct GatewayVersion {
+	int		scenery_id, parent_id;		// 0 = no parent
+	string	user, status, uploaded, artist_comments, moderator_comments;		// uploaded: "2021-11-25 05:19"
+	string	accepted;					// the date, empty if it never was
+};
+struct GatewayPack { string icao; int scenery_id; vector<char> zip; };
+
+// These read what the Gateway sends, and import it, without a window. They return false with a text for the user, also if an answer isn't what it should be.
+bool	WED_ReadGatewayAirports(const string& json, vector<GatewayAirport>& out, string& error);
+bool	WED_ReadGatewayVersions(const string& json, vector<GatewayVersion>& out, string& error);		// without those that were never accepted
+bool	WED_ReadGatewayPack(const string& json, GatewayPack& out, string& error);
+bool	WED_ImportGatewayPacks(WED_Document * doc, WED_MapPane * map, WED_PropertyPane * props, const vector<GatewayPack>& packs,
+				bool drop_xp11_zones, string& error);		// one command, or nothing changed. props can be null.
+
 int		WED_CanImportFromGateway(IResolver * resolver);
 void	WED_DoImportFromGateway(WED_Document * resolver, WED_MapPane * pane, WED_PropertyPane * prop_pane);
 #endif /* HAS_GATEWAY */

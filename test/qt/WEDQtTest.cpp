@@ -1118,6 +1118,7 @@ private Q_SLOTS:
 #include "IGIS.h"
 #include "WED_Airport.h"
 #include "WED_DocumentWindow.h"
+#include "WED_ExclusionZone.h"
 #include "WED_GatewayExport.h"
 #include "WED_LibraryPreviewWidget.qt.h"
 #include "WED_GatewayImport.h"
@@ -1130,6 +1131,7 @@ private Q_SLOTS:
 #include "WED_Menus.h"
 #include "WED_MapPane.h"
 #include "WED_ObjPlacement.h"
+#include "WED_PropertyPane.h"
 #include "WED_PropertyTable.h"
 #include "WED_Thing.h"
 #include "WED_ToolUtils.h"
@@ -2242,7 +2244,7 @@ private Q_SLOTS:
 		QCOMPARE(get("airports", answer), 0);
 		Json::Value root;
 		QVERIFY(Json::Reader().parse(answer, root));
-		QCOMPARE(root["airports"].size(), Json::ArrayIndex(41000));
+		QCOMPARE(root["airports"].size(), Json::ArrayIndex(41011));
 		QCOMPARE(root["airports"][7]["AirportCode"].asString(), string("X00007"));
 		QCOMPARE(sGateway->Requests().back(), string("GET /airports"));
 
@@ -5053,6 +5055,264 @@ private Q_SLOTS:
 		QTest::mouseClick(Button(dialog, "Import"), Qt::LeftButton);
 		QTRY_VERIFY(!dialog);
 		QVERIFY(doc.Find("Typed") && !doc.Find("Tower"));
+	}
+
+	void gatewayAnswers()
+	{
+#if HAS_GATEWAY
+		auto get = [](const string& path, string& answer)
+		{
+			vector<char> data;
+			curl_http_get_file get(sGateway->Url() + path, &data);
+			QTRY_VERIFY_WITH_TIMEOUT(get.is_done(), 20000);
+			answer.assign(data.begin(), data.end());
+		};
+		string answer, error;
+		vector<GatewayAirport> airports;
+		get("airports", answer);
+		QVERIFY2(WED_ReadGatewayAirports(answer, airports, error), error.c_str());
+		QCOMPARE(airports.size(), size_t(41011));
+		auto airport = [&](const char * id)
+		{
+			for (const GatewayAirport& a : airports) if (a.icao == id) return a;
+			return GatewayAirport();
+		};
+		QCOMPARE(airports[7].icao, string("X00007"));
+		QCOMPARE(airports[7].name, string("Test Field 7"));
+		QCOMPARE(airports[7].scenery_id, 100007);
+		QVERIFY(airports[7].codes.empty() && airports[7].date.empty() && airports[7].artist.empty() && !airports[7].has_accepted);
+		QCOMPARE(airport("XGWA").codes, string("XGWA,GWA"));
+		QCOMPARE(airport("XGWA").date, string("2030-01-01"));
+		QCOMPARE(airport("XGWA").artist, string("Tester 7"));
+		QCOMPARE(airport("XGWN").icao, string("XGWN"));
+		QCOMPARE(airport("XGWN").scenery_id, 0);				// null
+		QCOMPARE(airport("XGWD").icao, string("XGWD"));
+		QCOMPARE(airport("XGWD").scenery_id, 0);				// deprecated
+		QCOMPARE(airport("XGWD").date, string("Indefinitely"));
+		QCOMPARE(airport("XGWC").scenery_id, 95100);
+		QVERIFY(airport("XGWC").has_accepted && !airport("XGWB").has_accepted);
+		{
+			gModeratorMode = 1;
+			auto back = qScopeGuard([] { gModeratorMode = 0; });
+			QVERIFY(WED_ReadGatewayAirports(answer, airports, error));
+		}
+		QVERIFY(airport("XGWA").date.empty() && airport("XGWA").artist.empty());
+		QCOMPARE(airport("XGWD").scenery_id, 95200);
+		QCOMPARE(airport("XGWC").scenery_id, 0);				// the dialog looks for the accepted one
+
+		vector<GatewayVersion> versions;
+		get("airport/XGWA", answer);
+		QVERIFY2(WED_ReadGatewayVersions(answer, versions, error), error.c_str());
+		QCOMPARE(versions.size(), size_t(2));					// 94999 was only uploaded
+		QCOMPARE(versions[0].scenery_id, 95000);
+		QCOMPARE(versions[0].parent_id, 0);
+		QCOMPARE(versions[0].status, string("Declined"));
+		QCOMPARE(versions[0].accepted, string("2019-05-07"));
+		QVERIFY(versions[0].artist_comments.empty() && versions[0].moderator_comments == "Runway is missing");
+		QCOMPARE(versions[1].scenery_id, 95001);
+		QCOMPARE(versions[1].parent_id, 95000);
+		QCOMPARE(versions[1].user, string("Tester 1"));
+		QCOMPARE(versions[1].status, string("Recommended"));
+		QCOMPARE(versions[1].uploaded, string("2021-11-25 05:19"));
+		QCOMPARE(versions[1].artist_comments, string("First line\nsecond <b>line</b>"));
+
+		GatewayPack pack;
+		get("scenery/95001", answer);
+		QVERIFY2(WED_ReadGatewayPack(answer, pack, error), error.c_str());
+		QCOMPARE(pack.icao, string("XGWA"));
+		QCOMPARE(pack.scenery_id, 95001);
+		QCOMPARE(string(pack.zip.data(), 2), string("PK"));
+		QVERIFY(QByteArray(pack.zip.data(), pack.zip.size()).toBase64().toStdString() == answer.substr(answer.find("UEsD"), answer.rfind("\"}}") - answer.find("UEsD")));
+
+		QVERIFY(WED_ReadGatewayVersions("{\"airport\": {\"scenery\": [{\"sceneryId\": 5, \"dateAccepted\": \"soon\", \"dateUploaded\": \"2021\"}]}}", versions, error));	// short dates
+		QCOMPARE(versions[0].uploaded, string("2021"));
+		QVERIFY(WED_ReadGatewayAirports("{\"airports\": []}", airports, error) && airports.empty());
+		QVERIFY(WED_ReadGatewayVersions("{\"airport\": {\"scenery\": []}}", versions, error) && versions.empty());
+
+		const string deep(100000, '[');
+		QStringList bad { "", " ", "[]", "{}", "null", "5", "\"text\"", "No scenery found", "<html>", QString::fromStdString(deep), QString::fromStdString(answer.substr(0, 200)) };
+		const QStringList airports_bad { "{\"airports\": null}", "{\"airports\": {}}", "{\"airports\": [5]}", "{\"airports\": [null]}", "{\"airports\": [[]]}",
+			"{\"airports\": [{\"AcceptedSceneryCount\": \"many\"}]}", "{\"airports\": [{\"AirportCode\": {}}]}", "{\"airports\": [{\"RecommendedSceneryId\": []}]}",
+			"{\"airports\": [{\"RecommendedSceneryId\": 1e30}]}", "{\"airports\": [{\"metadata\": 5}]}", "{\"airports\": [{\"metadata\": {\"icao_code\": []}}]}" };
+		const QStringList versions_bad { "{\"airport\": null}", "{\"airport\": []}", "{\"airport\": {}}", "{\"airport\": {\"scenery\": null}}", "{\"airport\": {\"scenery\": 5}}",
+			"{\"airport\": {\"scenery\": [5]}}", "{\"airport\": {\"scenery\": [{\"sceneryId\": \"x\", \"dateAccepted\": \"2020\"}]}}",
+			"{\"airport\": {\"scenery\": [{\"dateAccepted\": {}}]}}" };
+		const QStringList pack_bad { "{\"scenery\": null}", "{\"scenery\": []}", "{\"scenery\": {}}", "{\"scenery\": {\"sceneryId\": 5, \"icao\": \"X\"}}",
+			"{\"scenery\": {\"sceneryId\": 5, \"icao\": \"X\", \"masterZipBlob\": null}}", "{\"scenery\": {\"sceneryId\": 5, \"icao\": \"X\", \"masterZipBlob\": \"\"}}",
+			"{\"scenery\": {\"sceneryId\": 5, \"icao\": \"X\", \"masterZipBlob\": \"...\"}}", "{\"scenery\": {\"sceneryId\": 5, \"icao\": \"X\", \"masterZipBlob\": []}}",
+			"{\"scenery\": {\"sceneryId\": {}, \"icao\": \"X\", \"masterZipBlob\": \"UEsD\"}}", "{\"scenery\": {\"sceneryId\": null, \"icao\": \"X\", \"masterZipBlob\": \"UEsD\"}}",
+			"{\"scenery\": {\"sceneryId\": 5, \"icao\": [], \"masterZipBlob\": \"UEsD\"}}" };
+		auto refused = [&](const QStringList& texts, std::function<bool(const string&)> read)
+		{
+			for (const QString& text : texts)
+			{
+				error.clear();
+				QVERIFY2(!read(text.toStdString()) && !error.empty(), qPrintable(text.left(100)));
+			}
+		};
+		refused(bad + airports_bad, [&](const string& text) { return WED_ReadGatewayAirports(text, airports, error); });
+		refused(bad + versions_bad, [&](const string& text) { return WED_ReadGatewayVersions(text, versions, error); });
+		refused(bad + pack_bad,		[&](const string& text) { return WED_ReadGatewayPack(text, pack, error); });
+#endif
+	}
+
+#if HAS_GATEWAY
+	static GatewayPack	MakePack(const string& icao, int id, const QByteArray& zip)
+	{
+		return { icao, id, vector<char>(zip.begin(), zip.end()) };
+	}
+	static bool	ImportPacks(const Doc& doc, const vector<GatewayPack>& packs, bool drop, string& error)
+	{
+		return WED_ImportGatewayPacks(doc.d, doc.w->GetMapPane(), nullptr, packs, drop, error);
+	}
+	template<class T> static T *	FindKind(WED_Thing * in)			// the first one
+	{
+		if (T * t = dynamic_cast<T *>(in)) return t;
+		for (int n = 0; n < in->CountChildren(); ++n)
+			if (T * t = FindKind<T>(in->GetNthChild(n))) return t;
+		return nullptr;
+	}
+#endif
+
+	void gatewayPackImport_data()
+	{
+		QTest::addColumn<bool>("drop");
+		QTest::newRow("without the zones of X-Plane 11") << true;
+		QTest::newRow("with them") << false;
+	}
+	void gatewayPackImport()
+	{
+#if HAS_GATEWAY
+		QFETCH(bool, drop);
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		gExportTarget = wet_xplane_1200;
+		Doc doc = NewDoc();
+		const string before = doc.Content();
+		const vector<GatewayPack> packs { MakePack("XGWA", 95001, FakeGateway::Zip(FakeGateway::PackFiles("XGWA", 41))), MakePack("XGWB", 88001, FakeGateway::Zip(FakeGateway::PackFiles("XGWB", 42, true))) };
+		string error;
+		QVERIFY2(ImportPacks(doc, packs, drop, error), error.c_str());
+		QCOMPARE(Airports(doc), QStringList({ "XGWA", "XGWB" }));
+		QCOMPARE(Airports(doc, true), QStringList("XGWB"));
+		vector<WED_Airport *> apts;
+		for (int n = 0; n < 2; ++n) apts.push_back(dynamic_cast<WED_Airport *>(WED_GetWorld(doc.d)->GetNthChild(n)));
+		QCOMPARE(WED_GetCurrentAirport(doc.d), apts[1]);
+		QCOMPARE(apts[0]->GetSceneryID(), 95001);
+		QCOMPARE(apts[1]->GetSceneryID(), 88001);
+		QVERIFY(FindKind<WED_ObjPlacement>(apts[0]) && FindKind<WED_ObjPlacement>(apts[1]));
+		QCOMPARE(apts[0]->GetMetaDataValue(wed_AddMetaDataCity), string("Alphaville"));
+		QVERIFY(FindKind<WED_ExclusionZone>(apts[0]));
+		QCOMPARE(FindKind<WED_ExclusionZone>(apts[1]) == nullptr, drop);
+		AptInfo_t info;
+		apts[1]->Export(info);
+		QCOMPARE(std::count(info.meta_data.begin(), info.meta_data.end(), make_pair(string("flatten"), string("1"))), drop ? 0 : 1);
+		QCOMPARE(int(gExportTarget), int(wet_gateway));
+		QVERIFY(sAlerts.isEmpty() && sQuestions.isEmpty());
+		QCOMPARE(CountUndos(doc), 1);
+		doc.d->GetUndoMgr()->Undo();
+		QVERIFY(doc.Content() == before);
+
+		// Two versions of one airport, with the pane of properties
+		std::function<WED_PropertyPane *(GUI_Pane *)> find = [&](GUI_Pane * in) -> WED_PropertyPane *
+		{
+			if (auto p = dynamic_cast<WED_PropertyPane *>(in)) return p;
+			for (int n = 0; n < in->CountChildren(); ++n) if (auto p = find(in->GetNthChild(n))) return p;
+			return nullptr;
+		};
+		WED_PropertyPane * props = find(doc.w);
+		QVERIFY(props);
+		QVERIFY(WED_ImportGatewayPacks(doc.d, doc.w->GetMapPane(), props, { packs[0], MakePack("XGWA", 95000, FakeGateway::Zip(FakeGateway::PackFiles("XGWA", 43))) }, drop, error));
+		QCOMPARE(Airports(doc), QStringList({ "XGWA", "XGWA" }));
+#endif
+	}
+
+	void gatewayPackImportFails_data()
+	{
+		QTest::addColumn<int>("none");
+		for (const char * how : { "no airport", "no apt.dat", "no zip", "gzip", "empty zip", "../evil.txt", "a/b.txt", "a\\b.txt", "C:evil.txt", "../X", "no ID", "line break in the ID", "long name", "no .dat",
+				"damaged", "cut off", "too large", "bad DSF" }) QTest::newRow(how);
+	}
+	void gatewayPackImportFails()
+	{
+#if HAS_GATEWAY
+		const string how = QTest::currentDataTag();
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		gExportTarget = wet_xplane_1200;
+		Doc doc = NewDoc();
+		const GatewayPack good = MakePack("XGWA", 95001, FakeGateway::Zip(FakeGateway::PackFiles("XGWA", 41)));
+		string error, icao = "XGWA", expect = "damaged";
+		map<string, string> files = FakeGateway::PackFiles(icao, 42);
+		QFile old(QString::fromStdString(gPackageMgr->ComputePath(doc.name, "XGWA.dat")));		// from an import of before
+		QVERIFY(old.open(QIODevice::WriteOnly) && old.write(files["XGWA.dat"].c_str()) > 0);
+		old.close();
+		QByteArray zip = FakeGateway::Zip(files);
+		const qsizetype listed = zip.indexOf("PK\x01\x02");			// of the first file, in the list at the end
+		QVERIFY(listed > 0);
+		if (how == "no airport" || how == "no apt.dat")
+		{
+			icao = how == "no airport" ? "XGWZ" : "XGWK";
+			zip = FakeGateway::Zip({ { icao + ".dat", how == "no airport" ? "I\n1100 Version\n\n99\n" : "Dear reader,\nthis is no apt.dat.\n" } });
+			expect = "no airport";
+		}
+		if (how == "no zip")		zip = "This is no zip.";
+		if (how == "gzip")			zip = QByteArray::fromHex("1f8b0800000000000003");
+		if (how == "empty zip")		zip = QByteArray("PK\x05\x06") + QByteArray(18, 0);
+		if (how == "../evil.txt" || how == "a/b.txt" || how == "a\\b.txt" || how == "C:evil.txt")		// with a good file before and after it
+		{
+			zip = FakeGateway::Zip({ { "XGWA.dat", files["XGWA.dat"] }, { "XGWA.txt", files["XGWA.txt"] }, { string(how.size(), 'z'), "evil" } });
+			zip.replace(QByteArray(how.size(), 'z'), QByteArray::fromStdString(how));
+			expect = "bad name";
+			QVERIFY(zip.contains(QByteArray::fromStdString(how)));
+		}
+		if (how == "long name")				zip = FakeGateway::Zip({ { "XGWA.dat", files["XGWA.dat"] } }, string(300, 'x')), expect = "bad name";
+		if (how == "../X")					icao = "../X", expect = "bad name";
+		if (how == "no ID")					icao = "", expect = "bad name";
+		if (how == "line break in the ID")	icao = "XG\nWA", expect = "bad name";
+		if (how == "no .dat")				zip = FakeGateway::Zip({ { "XGWA.txt", files["XGWA.txt"] } }), expect = "no airport";		// not the one that is there from before
+		if (how == "damaged")				zip[zip.indexOf("XGWA.dat") + 40] = ~zip[zip.indexOf("XGWA.dat") + 40];
+		if (how == "cut off")				zip.truncate(listed);
+		if (how == "too large")				for (qsizetype at = listed; at > 0; at = zip.indexOf("PK\x01\x02", at + 1)) zip.replace(at + 24, 4, QByteArray::fromHex("ffffff7f")), expect = "too large";
+		if (how == "bad DSF")				zip = FakeGateway::Zip({ { "XGWA.dat", files["XGWA.dat"] }, { "XGWA.txt", "PROPERTY sim/west 500\nPROPERTY sim/overlay 1\n" } });
+
+		const string before = doc.Content();
+		const QDir package(QString::fromStdString(gPackageMgr->ComputePath(doc.name, "")));
+		auto outside = [&] { return QDir(package.filePath("..")).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot); };
+		const QStringList there = outside(), own = package.entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+		error.clear();
+		QVERIFY(!ImportPacks(doc, { good, MakePack(icao, 95600, zip) }, true, error));
+		QVERIFY2(error.find(expect) != string::npos, error.c_str());
+		QVERIFY(doc.Content() == before && !doc.d->IsDirty());
+		QCOMPARE(CountUndos(doc), 0);
+		QVERIFY(!IsCommandOpen());
+		QCOMPARE(int(gExportTarget), int(wet_xplane_1200));
+		QCOMPARE(outside(), there);
+		const QStringList now = package.entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+		QVERIFY(old.open(QIODevice::ReadOnly));
+		if (expect == "bad name" || expect == "too large" || expect == "no airport")		// nothing of the second pack
+			QCOMPARE(old.readAll().toStdString(), FakeGateway::PackFiles("XGWA", 41)["XGWA.dat"]);
+		old.close();
+		for (const QString& name : now) QVERIFY2(own.contains(name) || QStringList({ "XGWA.zip", "XGWA.txt", "XGWZ.zip", "XGWZ.dat", "XGWK.zip", "XGWK.dat" }).contains(name), qPrintable(name));
+		QCOMPARE(sAlerts.size(), how == "no apt.dat" ? 1 : 0);			// from WED_ImportOneAptFile
+		QVERIFY(ImportPacks(doc, { good }, false, error));
+#endif
+	}
+
+	void gatewayPackLeavesOtherFiles()									// a pack can have files with the names of the user's
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		Doc doc = NewDoc();
+		const QString mine = QString::fromStdString(gPackageMgr->ComputePath(doc.name, "library.txt"));
+		QFile file(mine);
+		QVERIFY(file.open(QIODevice::WriteOnly) && file.write("mine") == 4);
+		file.close();
+		map<string, string> files = FakeGateway::PackFiles("XGWA", 41);
+		files["library.txt"] = files["earth.wed.xml"] = "theirs";
+		string error;
+		QVERIFY2(ImportPacks(doc, { MakePack("XGWA", 95001, FakeGateway::Zip(files)) }, false, error), error.c_str());
+		QVERIFY(file.open(QIODevice::ReadOnly));
+		QCOMPARE(file.readAll(), QByteArray("mine"));
+		QVERIFY(!QFile::exists(QString::fromStdString(doc.File())));
+#endif
 	}
 
 	// Of a document that Fill has filled. Shows them and waits until the list is the active window.
