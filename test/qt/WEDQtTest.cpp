@@ -3753,7 +3753,7 @@ private Q_SLOTS:
 		row(true, "other full save");
 		row(true, "revert save");
 	}
-	void failuresInARow()										// and the last good file is still there. These are from a search, see the article on the object model
+	void failuresInARow()										// and the last good file is still there. The rows are what a search over the real Save and Revert found
 	{
 #if IBM
 		QSKIP("needs limits of a process");
