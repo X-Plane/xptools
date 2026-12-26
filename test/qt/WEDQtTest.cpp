@@ -6124,7 +6124,12 @@ private Q_SLOTS:
 	{
 #if !LIN
 		QSKIP("Needs a limit for the memory");
-#else
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+		QSKIP("AddressSanitizer ends the program when there is no memory");
+#endif
+#endif
+#if LIN
 		QTemporaryDir dir;
 		const string path = dir.filePath("large.tif").toStdString();
 		const quint32 size = 20000;												// 1.6 GB as numbers. All rows are the same 40 KB
