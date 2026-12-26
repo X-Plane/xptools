@@ -235,8 +235,8 @@ set (WED_SOURCES
 	src/WEDFileCache/WED_FileCache.h
 	src/WEDImportExport/WED_AptIE.cpp
 	src/WEDImportExport/WED_AptIE.h
-	src/WEDImportExport/WED_AptImportDialog.cpp
 	src/WEDImportExport/WED_AptImportDialog.h
+	src/WEDImportExport/WED_AptImportDialog.qt.cpp
 	src/WEDImportExport/WED_AptTable.cpp
 	src/WEDImportExport/WED_AptTable.h
 	src/WEDImportExport/WED_DSFExport.cpp
@@ -386,6 +386,8 @@ set (WED_SOURCES
 	src/WEDWindows/WED_GroupCommands.h
 	src/WEDWindows/WED_Menus.cpp
 	src/WEDWindows/WED_Menus.h
+	src/WEDWindows/WED_SearchTable.qt.cpp
+	src/WEDWindows/WED_SearchTable.qt.h
 	src/WEDWindows/WED_SettingsDialog.h
 	src/WEDWindows/WED_SettingsDialog.qt.cpp
 	src/WEDWindows/WED_StartWindow.qt.cpp

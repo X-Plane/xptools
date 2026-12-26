@@ -24,55 +24,13 @@
 #ifndef WED_AptImportDialog_H
 #define WED_AptImportDialog_H
 
-#include "WED_Document.h"
+#include "AptDefs.h"
+
 class	WED_Archive;
-class	GUI_FilterBar;
+class	WED_Document;
 class	WED_MapPane;
 
-#include "GUI_Window.h"
-#include "GUI_Listener.h"
-#include "GUI_Destroyable.h"
-
-#include "WED_AptTable.h"
-
-class GUI_Broadcaster;
-
-class WED_AptImportDialog : public GUI_Window, public GUI_Listener, public GUI_Destroyable {
-		
-public:
-
-						 WED_AptImportDialog(GUI_Commander * cmdr, AptVector& apts, const string& path, WED_Document * resolver, WED_Archive * archive, WED_MapPane * pane);
-	virtual				~WED_AptImportDialog();
-	
-	virtual	bool		Closed(void);
-
-			void		DoIt(void);
-
-	virtual	void		ReceiveMessage(
-							GUI_Broadcaster *		inSrc,
-							intptr_t    			inMsg,
-							intptr_t				inParam);
-
-private:
-
-	WED_MapPane *			mMapPane;
-
-	GUI_FilterBar *			mFilter;
-
-	GUI_ScrollerPane *		mScroller;
-	GUI_Table *				mTable;
-	GUI_Header *			mHeader;
-
-	GUI_TextTable			mTextTable;
-	GUI_TextTableHeader		mTextTableHeader;
-
-	AptVector				mApts;
-	
-	WED_AptTable			mAptTable;
-
-	WED_Document *			mResolver;
-	WED_Archive *			mArchive;
-	string					mPath;
-};
+// Lets the user choose which of these airports to import. It takes them out of apts, as there can be tens of thousands.
+void	WED_ShowAptImport(WED_Document * doc, WED_Archive * archive, WED_MapPane * map, const string& path, AptVector& apts);
 
 #endif

@@ -329,7 +329,8 @@ WED instances can export in parallel.
   makes gateway export always use a literal `tempXXXXXX` folder, `FILE_compress_dir`,
   `FileSet_Open` for gateway zips, `XObj8Write` for terrain OBJs, and `FILE_find_dsfs`.
 - [gui-framework.md](gui-framework.md) — the import/export dialogs are modal `GUI_Window`s
-  (apt.dat and Gateway import) or a `GUI_FormWindow` (Gateway upload); the metadata update is a Qt dialog. They are
+  (Gateway import) or a `GUI_FormWindow` (Gateway upload); the apt.dat import and the metadata update are
+  [Qt dialogs](gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download). The old ones are
   written as callbacks because the modal constructor returns immediately, the network ones poll
   from a `GUI_Timer`, and they close with `AsyncDestroy()`. Read its `Closed()` and
   `GUI_Destroyable` notes before changing how a dialog tears down.

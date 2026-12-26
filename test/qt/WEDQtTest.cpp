@@ -17,6 +17,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDockWidget>
+#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -51,6 +52,7 @@
 #include "GUI_Timer.h"
 #include "GUI_Window.h"
 #include "PlatformUtils.h"
+#include "WED_AptIE.h"
 #include "WED_Line_Selector.h"
 #include "WED_GatewayExport.h"
 #include "WED_MapToolNew.h"
@@ -59,6 +61,7 @@
 #include "WED_Map.h"
 #include "WED_MapPreviewPane.h"
 #include "WED_MapPreviewWindow.h"
+#include "WED_SearchTable.qt.h"
 #include "WED_TCE.h"
 #include "WED_ToolUtils.h"
 #include "WED_Url.h"
@@ -265,6 +268,26 @@ public:
 	int		SelectGetLimits(int& x1, int& y1, int& x2, int& y2) override { x1 = x2 = y1 = 0; y2 = 9; return 1; }
 	void	SelectRange(int, int y1, int, int, int) override { row = y1; }
 };
+
+// In a dialog with a WED_SearchTable
+static void	Search(QWidget * dialog, const QString& text)		{ dialog->findChild<QLineEdit *>("search")->setText(text); }
+
+static QModelIndex	Row(QWidget * dialog, const QString& text)	// the index in the view whose column 0 is this text
+{
+	const QAbstractItemModel * rows = dialog->findChild<QTreeView *>("list")->model();
+	for (int row = 0; row < rows->rowCount(); ++row)
+		if (rows->index(row, 0).data().toString() == text) return rows->index(row, 0);
+	return QModelIndex();
+}
+
+static void	ClickRow(QWidget * dialog, const QString& text, Qt::KeyboardModifiers m = Qt::NoModifier)
+{
+	QTreeView * list = dialog->findChild<QTreeView *>("list");
+	const QModelIndex at = Row(dialog, text);
+	QVERIFY2(at.isValid(), qPrintable(text));
+	list->scrollTo(at);
+	QTest::mouseClick(list->viewport(), Qt::LeftButton, m, list->visualRect(at).center());
+}
 
 class WEDTests : public QObject {
 	Q_OBJECT
@@ -885,6 +908,89 @@ private Q_SLOTS:
 		QCOMPARE(vector<int>(b, b + 4), (vector<int>{ 10, 240, 110, 280 }));
 	}
 
+	void searchTable()
+	{
+		WED_SearchTable table({ "ID", "Name", "Size" }, 2);
+		vector<QVariantList> rows = { { "B", "beta one", 10 }, { "a", "alpha", 9 }, { "", "gamma", 100 }, { "D", "Beta two", 2 } };
+		table.SetRows(rows);
+		table.show();
+		int by_user = 0, by_search = 0;
+		table.changed = [&](bool s) { ++(s ? by_search : by_user); };
+		auto shown = [&] { QStringList l; auto * m = table.List()->model(); for (int r = 0; r < m->rowCount(); ++r) l << m->index(r, 1).data().toString(); return l; };
+		table.List()->sortByColumn(0, Qt::AscendingOrder);
+		QCOMPARE(shown(), QStringList({ "alpha", "beta one", "Beta two", "gamma" }));		// empty last
+		table.List()->sortByColumn(0, Qt::DescendingOrder);
+		QCOMPARE(shown(), QStringList({ "Beta two", "beta one", "alpha", "gamma" }));
+		table.List()->sortByColumn(2, Qt::AscendingOrder);
+		QCOMPARE(shown(), QStringList({ "Beta two", "alpha", "beta one", "gamma" }));		// 2, 9, 10, 100
+		table.Select({ 0, 1 });
+		QCOMPARE(table.Selected(), vector<int>({ 0, 1 }));
+		QVERIFY(by_user > 0 && by_search == 0);
+		by_user = 0;
+		QLineEdit * search = table.findChild<QLineEdit *>("search");
+		search->setText("BETA gamma");						// any word
+		QCOMPARE(shown().size(), 3);
+		QCOMPARE(table.Selected(), vector<int>({ 0 }));
+		QVERIFY(by_user == 0 && by_search > 0);
+		search->setText("100");								// not a searchable column
+		QCOMPARE(shown().size(), 0);
+		table.Select({ 3 });
+		QVERIFY(search->text().isEmpty());
+		QVERIFY(table.findChild<QLabel *>("count")->text().contains("1 of 4"));
+
+		table.Select({ 3, 2 });								// the first and the last one on the screen
+		QCOMPARE(table.Selected(), vector<int>({ 2, 3 }));
+		QCOMPARE(table.List()->selectionModel()->selectedRows(1).size(), 2);
+		QVERIFY(table.List()->selectionModel()->isRowSelected(0) && table.List()->selectionModel()->isRowSelected(3));
+		ClickRow(&table, "D");
+		QCOMPARE(table.Selected(), vector<int>({ 3 }));
+
+		// New rows. The order stays as the user has chosen it, the search and the selection don't.
+		search->setText("beta");
+		by_user = by_search = 0;
+		table.SetRows({ { "1", QString::fromUtf8("\xC3\x98rland"), 88034 }, { "2", " two\n  <b>lines</b> ", 5 }, { "3", QVariant(), QVariant() } });
+		QVERIFY(search->text().isEmpty() && table.Selected().empty());
+		QVERIFY(by_user == 1 && by_search == 0);			// a button has to know
+		QCOMPARE(table.findChild<QLabel *>("count")->text(), QString("0 of 3 selected"));
+		QCOMPARE(shown(), QStringList({ "two <b>lines</b>", QString::fromUtf8("\xC3\x98rland"), "" }));
+		QCOMPARE(table.List()->header()->sortIndicatorSection(), 2);
+		QCOMPARE(table.List()->model()->index(1, 2).data().toString(), QString("88034"));		// an ID, so no "88,034"
+		QCOMPARE(table.List()->model()->index(0, 1).data(Qt::ToolTipRole).toString(), QString("<p style='white-space:pre-wrap'> two\n  &lt;b&gt;lines&lt;/b&gt; </p>"));
+		QVERIFY(!table.List()->model()->index(2, 1).data(Qt::ToolTipRole).isValid());
+		search->setText(QString::fromUtf8("\xC3\xB8RL"));	// upper and lower case, not only of English letters
+		QCOMPARE(shown().size(), 1);
+	}
+
+	void searchTableWithAllSelected()						// Qt alone needs minutes for it
+	{
+		WED_SearchTable table({ "ID" }, 1);
+		vector<QVariantList> rows;
+		for (int n = 0; n < 40000; ++n) rows.push_back({ QString::number(n) + (n % 2 ? " odd" : " even") });
+		table.SetRows(rows);
+		table.show();
+		table.List()->selectAll();
+		int calls = 0;
+		table.changed = [&](bool by_search) { QVERIFY(by_search); ++calls; };
+		QElapsedTimer time;
+		time.start();
+		Search(&table, "odd");
+		QCOMPARE(table.Selected().size(), 20000);
+		Search(&table, "");
+		const qint64 ms = time.elapsed();
+		QCOMPARE(table.Selected().size(), 20000);
+		QCOMPARE(table.Selected()[1], 3);
+		QCOMPARE(calls, 1);									// clearing the search hides nothing
+		QCOMPARE(table.findChild<QLabel *>("count")->text(), QString("20000 of 40000 selected"));
+		QVERIFY2(ms < 20000, qPrintable(QString::number(ms)));
+
+		table.changed = nullptr;
+		table.Select({ 39998, 20001 });						// what is left of the selection stays in view, also if the current row was hidden
+		Search(&table, "odd");
+		Search(&table, "");
+		QCOMPARE(table.Selected(), vector<int>({ 20001 }));
+		QVERIFY(table.List()->viewport()->rect().contains(table.List()->visualRect(Row(&table, "20001 odd")).center()));
+	}
+
 	void uploadOnlyToThisComputerInTests()
 	{
 #if HAS_GATEWAY
@@ -1006,6 +1112,7 @@ static QString		sOption;				// the third button of the last one
 static std::function<void()>	sWhileAsked;	// called for each of them
 static int			sFolderAsked = 0;			// file pickers
 static string		sFolderAnswer;				// "" = cancelled
+static QStringList	sFilesAnswer;				// to the picker for several files; empty = cancelled
 
 #if HAS_GATEWAY
 static FakeGateway *	sGateway = nullptr;		// null in tests without a running WED
@@ -1030,7 +1137,12 @@ static const PlatformModalHooks kHooks = {
 		snprintf(path, size, "%s", sFolderAnswer.c_str());
 		return 1;
 	},
-	[](const char *, const char *, const char *) -> char *			{ return nullptr; },
+	[](const char *, const char *, const char *) -> char *			// each path ends with a 0, and one more is at the end
+	{
+		if (sFilesAnswer.isEmpty()) return nullptr;
+		const QByteArray all = sFilesAnswer.join(QChar(0)).toUtf8() + QByteArray(2, 0);
+		return (char *) memcpy(malloc(all.size()), all.constData(), all.size());
+	},
 	[](const char * msg)											{ sAlerts << msg; },
 	[](const char * msg, const char *, const char *, const char * option) -> int
 	{
@@ -1960,6 +2072,7 @@ private Q_SLOTS:
 		sWhileAsked = nullptr;
 		sFolderAsked = 0;
 		sFolderAnswer.clear();
+		sFilesAnswer.clear();
 #if HAS_GATEWAY
 		sGateway->hold = false;					// a test that failed may have left them
 		sGateway->upload_status = 200;
@@ -4731,10 +4844,135 @@ private Q_SLOTS:
 #endif
 	}
 
+	// Zulu, Mike and Alpha, so sorted by ID, by name and as in the file are three orders
+	QString	AptFile(const QTemporaryDir& dir)
+	{
+		QByteArray text = "I\n1100 Version\n\n";
+		int n = 0;
+		for (const char * apt : { "XCCC Zulu", "XAAA Mike", "XBBB Alpha" })
+			text += QByteArray("1 100 0 0 ") + apt + "\n100 45.00 1 0 0.25 0 2 0 09 4" + QByteArray::number(++n) + ".00000000 -071.00000000 0 0 1 0 0 0 27 4" +
+				QByteArray::number(n) + ".00000000 -070.98000000 0 0 1 0 0 0\n\n";
+		QFile file(dir.filePath("apt.dat"));
+		if (file.open(QIODevice::WriteOnly)) file.write(text + "99\n");
+		return file.fileName();
+	}
+	static QStringList	Airports(const Doc& doc, bool only_selected = false)		// their IDs, as in the document
+	{
+		QStringList ids;
+		WED_Thing * world = WED_GetWorld(doc.d);
+		for (int n = 0; n < world->CountChildren(); ++n)
+			if (WED_Airport * apt = dynamic_cast<WED_Airport *>(world->GetNthChild(n)); apt && (!only_selected || WED_GetSelect(doc.d)->IsSelected(apt)))
+			{
+				string id;
+				apt->GetICAO(id);
+				ids << QString::fromStdString(id);
+			}
+		return ids;
+	}
+	QDialog *	ImportApt(const Doc& doc)
+	{
+		gApplication->MenuPicked(doc.w, wed_ImportApt);
+		QDialog * dialog = ShownDialog();
+		if (dialog)
+		{
+			dialog->findChild<QTreeView *>("list")->setStyleSheet("activate-on-singleclick: 1");		// as KDE can be set. A click only selects all the same.
+			if (!QTest::qWaitForWindowActive(dialog)) return nullptr;
+		}
+		return dialog;
+	}
+	static QPushButton *	ImportButton(QDialog * dialog)
+	{
+		for (QPushButton * b : dialog->findChildren<QPushButton *>()) if (b->text() == "Import") return b;
+		return nullptr;
+	}
+
+	void aptImport()
+	{
+		QTemporaryDir dir;
+		sFilesAnswer << AptFile(dir);
+		Doc doc = NewDoc();
+		QPointer<QDialog> dialog = ImportApt(doc);
+		QVERIFY(dialog && dialog->isModal());
+		QTreeView * list = dialog->findChild<QTreeView *>("list");
+		QPushButton * import = ImportButton(dialog);
+		QVERIFY(import && !import->isEnabled() && import->isDefault());
+		QTRY_COMPARE(QApplication::focusWidget(), dialog->findChild<QLineEdit *>("search"));
+		QCOMPARE(list->model()->index(0, 1).data().toString(), QString("Alpha"));		// by name
+
+		list->sortByColumn(0, Qt::DescendingOrder);
+		ClickRow(dialog, "XAAA");
+		ClickRow(dialog, "XCCC", Qt::ControlModifier);
+		QVERIFY(dialog && import->isEnabled());
+		QTest::mouseClick(import, Qt::LeftButton);
+		QTRY_VERIFY(!dialog);
+		QCOMPARE(Airports(doc), QStringList({ "XCCC", "XAAA" }));		// as in the file, whatever the order in the list
+		QCOMPARE(Airports(doc, true), Airports(doc));
+		const Bbox2 seen = doc.w->GetMapPane()->GetMapVisibleBounds();
+		doc.w->GetMapPane()->ZoomShowSel();
+		QVERIFY(doc.w->GetMapPane()->GetMapVisibleBounds() == seen);
+		QCOMPARE(CountUndos(doc), 1);
+		doc.d->GetUndoMgr()->Undo();
+		QVERIFY(Airports(doc).isEmpty());
+
+		const string before = doc.Content();
+		dialog = ImportApt(doc);
+		QVERIFY(dialog);
+		ClickRow(dialog, "XBBB");
+		QTest::keyClick(dialog, Qt::Key_Escape);
+		QTRY_VERIFY(!dialog);
+		QVERIFY(doc.Content() == before && CountUndos(doc) == 0);
+
+		dialog = ImportApt(doc);										// sorted by name, so not as in the file
+		QVERIFY(dialog);
+		ClickRow(dialog, "XCCC");
+		list = dialog->findChild<QTreeView *>("list");
+		QTest::mouseDClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, list->visualRect(Row(dialog, "XCCC")).center());
+		QTRY_VERIFY(!dialog);
+		QCOMPARE(Airports(doc), QStringList({ "XCCC" }));
+		QCOMPARE(CountUndos(doc), 1);
+
+		dialog = ImportApt(doc);										// Return in the list
+		QVERIFY(dialog);
+		Search(dialog, "mike");
+		list = dialog->findChild<QTreeView *>("list");
+		list->setFocus();
+		QTest::keyClick(list, Qt::Key_Return);							// nothing is selected
+		QTest::qWait(50);
+		QVERIFY(dialog && dialog->isVisible() && CountUndos(doc) == 1);
+		QTest::keyClick(list, Qt::Key_Space);
+		QTest::keyClick(list, Qt::Key_Return);
+		QTRY_VERIFY(!dialog);
+		QCOMPARE(Airports(doc), QStringList({ "XCCC", "XAAA" }));
+		QCOMPARE(CountUndos(doc), 2);									// not twice, though Qt has two ways for the key
+		QVERIFY(sAlerts.isEmpty() && sQuestions.isEmpty());
+	}
+
+	void aptImportKeepsTypedText()										// the new selection makes new rows in the table of properties
+	{
+		QTemporaryDir dir;
+		sFilesAnswer << AptFile(dir);
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.Select("Tower");
+		QTest::qWait(50);
+		QPoint cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.text_val == "Tower"; });
+		QVERIFY(!cell.isNull());
+		Click(doc, cell);
+		doc.Key(Qt::Key_A, Qt::ControlModifier);
+		doc.Type("Typed");
+		QPointer<QDialog> dialog = ImportApt(doc);
+		QVERIFY(dialog);
+		ClickRow(dialog, "XBBB");
+		QTest::mouseClick(ImportButton(dialog), Qt::LeftButton);
+		QTRY_VERIFY(!dialog);
+		QVERIFY(doc.Find("Typed") && !doc.Find("Tower"));
+	}
+
 	void gatewayAndValidateWindowsClose_data()
 	{
 		QTest::addColumn<QString>("what");
 		QTest::newRow("validate") << "validate";
+		QTest::newRow("apt import") << "apt import";
 #if HAS_GATEWAY
 		QTest::newRow("gateway import") << "gateway";
 		QTest::newRow("gateway export") << "export";
@@ -4746,11 +4984,17 @@ private Q_SLOTS:
 	void gatewayAndValidateWindowsClose()
 	{
 		QFETCH(QString, what);
+		QTemporaryDir dir;
 		Doc doc = NewDoc();
 		FILL(doc);
 		vector<XWinQtImpl *> before = Windows();
 		if (what == "validate")
 			doc.Key(Qt::Key_V, Qt::ControlModifier | Qt::ShiftModifier);
+		else if (what == "apt import")
+		{
+			sFilesAnswer << AptFile(dir);
+			WED_DoImportApt(doc.d, doc.d->GetArchive(), doc.w->GetMapPane());
+		}
 #if HAS_GATEWAY
 		else if (what == "gateway")
 			WED_DoImportFromGateway(doc.d, doc.w->GetMapPane(), nullptr);
@@ -4776,6 +5020,7 @@ private Q_SLOTS:
 	void dialogEndsWithItsDocument_data()
 	{
 		QTest::addColumn<QString>("what");
+		QTest::newRow("apt import") << "apt import";
 #if HAS_GATEWAY
 		QTest::newRow("gateway export") << "export";
 		QTest::newRow("metadata") << "metadata";
@@ -4785,15 +5030,22 @@ private Q_SLOTS:
 	void dialogEndsWithItsDocument()				// also in the middle of a download, and nothing is asked for after it
 	{
 		QFETCH(QString, what);
+		QTemporaryDir dir;
 		Doc doc = NewDoc();
 		FILL(doc);
-#if HAS_GATEWAY
 		SELECT_AIRPORT(doc, "XTST");
 		int asked = 0;
 		WED_Download::sAsk = [&](const WED_file_cache_request&) { ++asked; return Loading(10); };
 		vector<XWinQtImpl *> before = Windows();
-		if (what == "export")	WED_DoExportToGateway(doc.d);
-		else					WED_DoUpdateMetadata(doc.d);
+		if (what == "apt import")
+		{
+			sFilesAnswer << AptFile(dir);
+			WED_DoImportApt(doc.d, doc.d->GetArchive(), doc.w->GetMapPane());
+		}
+#if HAS_GATEWAY
+		else if (what == "export")	WED_DoExportToGateway(doc.d);
+		else						WED_DoUpdateMetadata(doc.d);
+#endif
 		QPointer<QWidget> window = NewWindow(before);
 		QVERIFY(window);
 		StopTimer(window);									// before it asks for the download
@@ -4803,7 +5055,7 @@ private Q_SLOTS:
 			QVERIFY(QTest::qWaitForWindowExposed(window->windowHandle()));
 			doc.d->Save();									// its messages leave the dialog alone
 			QTest::qWait(300);
-			QVERIFY(window && (asked > 1 || what == "export"));
+			QVERIFY(window && (asked > 1 || !what.startsWith("metadata")));
 		}
 		const int before_closing = asked;
 		QVERIFY(doc.d->TryClose());
@@ -4813,7 +5065,6 @@ private Q_SLOTS:
 		QVERIFY(!at_once || !asked);
 		QVERIFY(!QApplication::activeModalWidget());		// else no window takes the mouse any more
 		Start start(mStart);
-#endif
 	}
 
 	void aboutDialog()

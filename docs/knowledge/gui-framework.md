@@ -90,8 +90,7 @@ window is **only hidden**: nothing deletes the C++ object. So a `GUI_Destroyable
 stays in memory, still listening. `GUI_FormWindow::Closed()` does that for the Gateway export dialog.
 
 The convention in WED: override `Closed()`, destroy yourself (`AsyncDestroy()`), and **return false**.
-`WED_DocumentWindow::Closed` calls `TryClose()` and returns false. `WED_AptImportDialog::Closed` does
-`AsyncDestroy()` and returns true, which is just as good.
+`WED_DocumentWindow::Closed` calls `TryClose()` and returns false.
 
 - A close that comes while `XWin::IsBusy()` (a gesture, a popup, a drag, a dialog) waits for the end of that, and so does a quit.
   While `Closed()` runs, for example with a save question open, further requests do nothing.
@@ -528,16 +527,28 @@ About and Preferences: a `QDialog` with `show()`, never `exec()`, so no event lo
 
 ### Dialogs about one document (`WED_DocDialog`, `WED_Download`)
 
-The first is the metadata update, `WED_MetadataDialog.qt.cpp`.
+The metadata update, `WED_MetadataDialog.qt.cpp`, and the apt.dat import, `WED_AptImportDialog.qt.cpp`.
 - **`WED_DocDialog` deletes itself at once when its document closes,** in `ReceiveMessage`. With `deleteLater` it would stay on the screen for a moment and its timers would
   go on. It is safe because a document can't close while an alert or question is open, so no function of the dialog is on the stack then.
 - **Application-modal and shown with `show()`** (`setModal(true)`; window-modal would be a sheet on the Mac). The MCP server can still change the document or run another
   command: keep object IDs and `Fetch` them again, and expect that the object is gone.
-- **End open edits before it opens** (`GUI_TextTable::EndOpenEdits`) if it changes the document: new rows in the property table throw away what is typed there.
+- **End open edits before it opens** (`GUI_TextTable::EndOpenEdits`) if it changes the document or the selection: new rows in the property table throw away what is typed there.
+- **Call `setDefault` on a button only when it is in the dialog's layout.** Before that it finds no dialog, and Qt makes another button the default one when it shows the dialog.
 - **`WED_Download`** shows and gets one file from the cache. It has one `QTimer` as a member, so nothing calls back once the widget is gone. It stops when it is hidden, but
   not when the user minimizes the window. Its callbacks may delete it: call them last.
 - **Give it room from the start,** at least five lines and a fixed width: on Wayland a dialog that grows just after it was shown can stay at the old size, and the text is cut.
 - `WED_Download::sAsk` gives tests the cache's answers.
+
+### Lists that sort and search (`WED_SearchTable` in `WED_SearchTable.qt.h`)
+
+A search field, a `QTreeView` and the number of selected rows. A `QSortFilterProxyModel` is between the view and the rows.
+- **A row in the view isn't a row of the data.** `Selected()` and `Select()` translate. Don't take a row number from an index of the view.
+- **A search drops the selection of the rows it hides,** as Qt does it. `changed` tells whether a search or the user did it. It also comes once from `SetRows`.
+- The selection is taken away during a search and set again after it: Qt goes through all of it for each group of rows that comes or goes, which took 10 seconds for one letter
+  with 39000 rows selected. For the same reason `Selected()` reads the ranges and not `selectedRows()`.
+- **Numbers sort as numbers but are shown as plain text.** Qt's view would write the ID 88034 as "88,034".
+- **To go on with a double-click, connect `doubleClicked`, not `activated`,** if several rows can be selected. Where the desktop opens files with one click, `activated` comes with
+  the first click, so nobody could select a second row. Return reaches the dialog's default button by itself.
 
 ### Qt timers, clipboard and drags (`GUI_Timer.qt.cpp`, `GUI_Clipboard.qt.cpp`, `XWin.qt.cpp`)
 

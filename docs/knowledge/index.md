@@ -25,7 +25,7 @@ Paths are relative to `src/`.
 | WEDEntities | 134 | [wed-entities.md](wed-entities.md) · base classes `WED_Thing`/`WED_Entity` in [wed-object-model.md](wed-object-model.md) |
 | WEDMap | 67 | [wed-map-and-tce.md](wed-map-and-tce.md) |
 | WEDTCE | 14 | [wed-map-and-tce.md](wed-map-and-tce.md) |
-| WEDWindows — document window, start window, About, Preferences | 24 | [wed-ui-panes.md](wed-ui-panes.md) · the Qt dialogs in [gui-framework.md](gui-framework.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth) |
+| WEDWindows — document window, start window, About, Preferences | 26 | [wed-ui-panes.md](wed-ui-panes.md) · the Qt dialogs in [gui-framework.md](gui-framework.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth) |
 | WEDProperties | 4 | [wed-ui-panes.md](wed-ui-panes.md) |
 | WEDLibrary | 6 | [wed-ui-panes.md](wed-ui-panes.md) |
 | WEDImportExport | 30 | [wed-import-export.md](wed-import-export.md) |
@@ -175,6 +175,7 @@ Paths are relative to `src/`.
 - OpenGL windows, frames, event loops inside `GLDraw` → [gui-framework.md](gui-framework.md#qt-opengl-windows-xwinglqtcpp)
 - Windows made of Qt widgets (`XWin::SetWidget`) → [gui-framework.md](gui-framework.md#windows-made-of-qt-widgets-xwinsetwidget)
 - About, Preferences and other modeless `QDialog`s, commands under them → [gui-framework.md](gui-framework.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth)
+- Dialogs about one document, downloads in them, lists that sort and search → [gui-framework.md](gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download)
 - Timers, clipboard, drag and drop → [gui-framework.md](gui-framework.md#qt-timers-clipboard-and-drags-gui_timerqtcpp-gui_clipboardqtcpp-xwinqtcpp)
 - Keyboard mapping, live modifiers → [gui-framework.md](gui-framework.md#qt-keyboard-xqtkeysqth)
 - Menus and shortcuts, the Mac's app menu, popups → [gui-framework.md](gui-framework.md#qt-menus-xmenumodelh-xqtmenusqth)

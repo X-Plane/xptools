@@ -268,6 +268,13 @@ See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#tls--c
 
 ## Low priority
 
+### The alert about problems in an apt.dat comes while the command is open
+`WED_AptImport` (`src/WEDImportExport/WED_AptIE.cpp`) shows "There were problems during the import" itself, and all its callers have an undo
+command open then: the apt.dat import, the Gateway import, the scenery import and opening a package. From source; seen on 2026-12-26 with a real
+file (KSEA and LOWI), where nothing bad came of it. Alerts inside a command are against the
+[design rules](knowledge/wed-design-principles.md#5-errors-return-values-for-apis-asserts-only-for-programmer-errors), as timers and drawing go on meanwhile.
+Fix direction: return whether there were problems, and let the callers tell it after the commit.
+
 ### Saving isn't atomic, and has no backup in a read-only folder
 `WED_Document::Save` puts the files back after a failure since 2026-12-25. What is left:
 - It writes `earth.wed.xml` itself. If WED or the computer dies meanwhile, the file is cut off or missing. The next opening offers the backup.

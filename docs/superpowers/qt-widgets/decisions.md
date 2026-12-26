@@ -661,3 +661,17 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Cost:** who repairs the damaged file in place, with the backup still there and the document open in WED, finds it as `earth.wed.damaged.xml` after saving. As the manual says it (delete the file, rename the backup) nothing changes.
 - **Also:** a package whose folder can't be found doesn't open. It opened as a new, empty one, and saving that twice replaced everything when the disk was back.
 - **Reverse:** the start of `WED_Document::Save`; `Revert`.
+
+## 66. The list with a search and the apt.dat import, where the plan left something open (2026-12-26, part 6, Task 3)
+
+- **A double-click imports, `activated` doesn't,** though the plan names it. On a desktop that opens files with one click, as KDE can be set, it comes with the first click: the
+  import would start before a second airport is selected. Tried with that setting. Return still imports, through the default button.
+- **The search compares with `QString`,** not with `filter_match` as planned. That knows upper and lower case only of English letters, so "ørland" didn't find "Ørland". It's also less
+  code. The library panel still has `filter_match`.
+- **The selection is saved and set again round each search.** The result is the same as Qt's own. But with all 39000 airports selected, Qt alone took 9 to 18 seconds for each
+  letter; now it's about 0.1 to 1.5 seconds.
+- **After a search the list scrolls to the selected row,** so who clears the search still sees what he has chosen.
+- **Numbers are shown without separators,** as they are IDs.
+- **`changed` also comes from `SetRows`,** so that a button is right from the start.
+- **Text that is typed in a table is saved before the import asks for a file.** The new selection threw it away.
+- **Reverse:** `WED_SearchTable.qt.cpp`; the connection at the end of the constructor in `WED_AptImportDialog.qt.cpp`; the first line of `WED_DoImportApt`.
