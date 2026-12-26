@@ -304,6 +304,7 @@ curl_http_get_file::thread_proc(void * param)
 		curl_easy_setopt(curl, CURLOPT_READFUNCTION, read_cb);
 		curl_easy_setopt(curl, CURLOPT_READDATA, param);
 		curl_easy_setopt(curl, CURLOPT_INFILESIZE, me->m_put.size());
+		curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, (long) atomic_load(&s_stall_seconds));	// curl doesn't call progress_cb while it connects
 	}
 	
 	CURLcode res = curl_easy_perform(curl);

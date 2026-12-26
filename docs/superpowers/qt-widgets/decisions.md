@@ -739,4 +739,6 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
   the package, another spelling or another case counts as a different folder: the DSFs exported before stay, and `export/last` too. `std::filesystem::equivalent` would also find those, but it says
   yes to a path without the slash at the end, and then the DSFs land next to the package. Nobody exports by such paths today.
 - **The 180 s for the answer** start when the last piece of the body is handed to curl, not when the server has it. WED can't see the latter. They are for PUT only, as nothing sends a POST.
-- **Reverse:** the argument of `DSF_export_info` in `DSF_Export`; `all_sent` in `curl_http.cpp`.
+- **An upload gives up after 30 s if it can't connect.** The plan took that for granted, but curl doesn't ask WED while it connects, and the 60 s in the source never worked. Downloads have the same
+  bug; it is in the bug list, as their timeouts were to stay as they are.
+- **Reverse:** the argument of `DSF_export_info` in `DSF_Export`; `all_sent` and the second `CURLOPT_CONNECTTIMEOUT` in `curl_http.cpp`.

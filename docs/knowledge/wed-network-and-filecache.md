@@ -57,8 +57,8 @@ bug below.
 
 Each constructor calls `pthread_create` or `CreateThread`, with no pool and no concurrency limit. The
 destructor sets `m_halt` and **joins**. The progress callback notices `m_halt`, but curl can't interrupt a
-synchronous DNS lookup or the connect phase, so `delete` on an in-flight handle can block the **main thread**
-for up to `CURLOPT_CONNECTTIMEOUT` (60 s). This happens through `CACHE_CacheObject::close_RAII_curl_hndl`,
+synchronous DNS lookup or the connect phase, so `delete` on an in-flight handle can block the **main thread**:
+up to 30 s for an upload, longer for a download (see "Timeouts" below). This happens through `CACHE_CacheObject::close_RAII_curl_hndl`,
 `remove_cache_object`, `~WED_FileCache`, or the export dialog's `delete mCurl`. The header warns about this
 ("some paranoia is called for!").
 
@@ -109,8 +109,11 @@ misclassified, which is harmless today.
 
 ### Timeouts: 30 s without progress, 180 s for the answer to an upload, and no total limit
 
-- `progress_cb` aborts if neither the received nor the sent bytes have grown for 30 s. That also covers connecting, so
-  `CURLOPT_CONNECTTIMEOUT`, 60 s, is never reached. `CURLOPT_TIMEOUT` is commented out, so there is no overall limit.
+- `progress_cb` aborts if neither the received nor the sent bytes have grown for 30 s. `CURLOPT_TIMEOUT` is commented out,
+  so there is no overall limit.
+- **curl doesn't call `progress_cb` while it connects** (seen with 8.24 and a server that doesn't answer), so neither the 30 s nor `m_halt`
+  work then. A PUT has a `CURLOPT_CONNECTTIMEOUT` of 30 s for that. For downloads the 60 s in the source have no effect: `60.0` is a
+  `double` where curl reads a `long`. On Linux a request with it was still connecting after 100 s ([punch list](../bug-punch-list.md)).
 - Once the whole body of a PUT is handed to curl, the limit is 180 s: the server may work on it for a while without
   sending anything. The rest can still be in buffers then. (Until 2026-12-26 only received bytes counted, so
   an upload that took longer than 30 s was cut off, perhaps after it had arrived.)

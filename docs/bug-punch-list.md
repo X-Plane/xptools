@@ -335,6 +335,12 @@ See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#polygon-po
 import. apt.dat import got a guard for this (WED-787, `022c6412e`); DSF import should mirror it.
 See [utils-geometry.md](knowledge/utils-geometry.md#dsf-triple-bezier-notation-collapses-co-located-vertices-on-import).
 
+### Downloads have no working time limit while they connect
+`curl_http_get_file::thread_proc` (`src/Network`) passes `60.0`, a `double`, as `CURLOPT_CONNECTTIMEOUT`, but curl reads a `long`, so it
+gets some other number. A request to a server that doesn't answer was still connecting after 100 s on Linux, and curl doesn't call
+`progress_cb` meanwhile. Who deletes it then, as when WED quits, waits as long. Fix: `60L`. Uploads have their own limit since 2026-12-26.
+See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#timeouts-30-s-without-progress-180-s-for-the-answer-to-an-upload-and-no-total-limit).
+
 ### Gateway-path validation runs point-sequence and DSF checks twice
 When validation is rooted at an airport, `ValidatePointSequencesRecursive` and
 `ValidateDSFRecursive` run on it twice, duplicating messages in `validation_report.txt`. Fix: skip

@@ -169,3 +169,4 @@
 2026-12-26 | update | Tests of dialogs: how to wait for the focus, and for a minimized window → gui-framework.md
 2026-12-26 | fix | A Gateway upload no longer deletes the exported DSFs of the package → wed-import-export.md, punch list
 2026-12-26 | fix | Timeouts of an upload: sent bytes are progress, 180 s for the answer → wed-network-and-filecache.md, index.md, punch list
+2026-12-26 | fix | An upload that can't connect ends after 30 s; downloads have no working limit there → wed-network-and-filecache.md, punch list

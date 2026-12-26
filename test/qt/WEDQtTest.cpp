@@ -2291,6 +2291,34 @@ private Q_SLOTS:
 #endif
 	}
 
+	void uploadThatCannotConnect()
+	{
+#if HAS_GATEWAY && LIN		// how many connections wait in the queue differs between systems
+		const int server = socket(AF_INET, SOCK_STREAM, 0);
+		vector<int> waiting;
+		sockaddr_in at = {};
+		at.sin_family = AF_INET;
+		at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+		socklen_t size = sizeof(at);
+		QVERIFY(bind(server, (sockaddr *) &at, size) == 0 && listen(server, 0) == 0 && getsockname(server, (sockaddr *) &at, &size) == 0);
+		for (int n = 0; n < 4; ++n)								// nobody accepts them, so the next one gets no answer
+		{
+			waiting.push_back(socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0));
+			::connect(waiting.back(), (sockaddr *) &at, size);
+		}
+		auto timeouts = qScopeGuard([] { curl_http_get_file::set_timeouts(30, 180); });
+		curl_http_get_file::set_timeouts(2, 6);
+		const string body(1000, 'x');
+		vector<char> answer;
+		std::unique_ptr<curl_http_get_file> put(new curl_http_get_file("http://127.0.0.1:" + to_string(ntohs(at.sin_port)) + "/", nullptr, &body, &answer, true));
+		const bool done = QTest::qWaitFor([&] { return put->is_done(); }, 10000);
+		close(server);											// before put goes, as that waits for its thread
+		for (int s : waiting) close(s);
+		QVERIFY(done);
+		QCOMPARE(put->get_error(), int(CURLE_OPERATION_TIMEDOUT));
+#endif
+	}
+
 	void fakeGateway()
 	{
 #if HAS_GATEWAY
