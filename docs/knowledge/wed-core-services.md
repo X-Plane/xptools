@@ -79,13 +79,12 @@ index can end up pointing at a different package. The box with the libraries in 
 filled again on `msg_LibraryChanged` and keeps the choice by name.
 
 ### `WED_StartWindow::Activate` calls `gPackageMgr->Rescan()` every time it gets focus
-If the Custom Scenery listing changed on disk (names, disabled flags), this broadcasts
+If the Custom Scenery listing changed on disk, this broadcasts
 `msg_SystemFolderChanged`, and every open document does a full library rescan, which is slow on
 big installs. If nothing changed, nothing is broadcast. So an edit to a pack's `library.txt`
 that doesn't change the package list is **not** picked up. Only `Rescan(true)` (used by
-`WED_OrthoExport` after it adds resources) forces a library rescan. Known bug in the
-change-detection loop in `Rescan`: `if(o->hasAnyItems != o->hasAnyItems)` compares an entry
-with itself, so a package that gains or loses `library.txt` doesn't count as a change. On [the punch list](../bug-punch-list.md).
+`WED_OrthoExport` after it adds resources) forces a library rescan. What counts as a change of an entry: its name, disabled, and whether
+it has an `earth.wed.xml`, an `apt.dat` or a `library.txt` now. So the first save or export of a package is one too.
 
 ### The X-Plane folder can't be changed with documents open
 `wed_ChangeSystem` is refused while a document is open. The check is in `WED_StartWindow`, which knows the open documents (`sDocs`):

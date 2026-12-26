@@ -3097,6 +3097,39 @@ private Q_SLOTS:
 		else		QVERIFY(s.Row("MMM 2") < s.Row(b));
 	}
 
+	void newFileInPackage_data()								// a scan sees what kind of package it is now
+	{
+		QTest::addColumn<QString>("file");
+		QTest::addColumn<QString>("contents");
+		QTest::newRow("saved") << "earth.wed.xml" << "WED Airport";
+		QTest::newRow("exported") << "Earth nav data/apt.dat" << "Airport";
+		QTest::newRow("library") << "library.txt" << "Library";
+	}
+	void newFileInPackage()
+	{
+		QFETCH(QString, file);
+		QFETCH(QString, contents);
+		Start s(mStart);
+		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\n" } });
+		string name = "AA lib";								// becoming a library, it stays above the others
+		if (contents == "Library")	QVERIFY(QDir().mkdir(s.Path(name)));
+		else						name = NewPackage();		// below the library, and airports belong above it
+		auto shown = [&] { return s.list->model()->index(s.Row(name), 1).data().toString(); };
+		gPackageMgr->Rescan();
+		QCOMPARE(shown(), QString());
+		QFile f(s.Path(name) + "/" + file);
+		QVERIFY(QFileInfo(f).dir().mkpath("."));
+		QVERIFY(f.open(QIODevice::WriteOnly) && f.write("x") == 1);
+		f.close();
+		gPackageMgr->Rescan();
+		QCOMPARE(shown(), contents);
+		if (contents != "Library") QVERIFY(s.Row(name) < s.Row("ExtraLib"));
+		QVERIFY(f.remove());
+		gPackageMgr->Rescan();
+		QCOMPARE(shown(), QString());
+		if (contents == "Library") QVERIFY(QDir().rmdir(s.Path(name)));
+	}
+
 	void openEndsRename_data()
 	{
 		QTest::addColumn<bool>("import");

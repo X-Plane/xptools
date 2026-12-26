@@ -369,7 +369,8 @@ void		WED_PackageMgr::Rescan(bool alwaysBroadcast)
 					else
 					{
 						if(o->isDisabled != n.isDisabled) pkg_list_changed = true;
-						if(o->hasAnyItems != o->hasAnyItems) pkg_list_changed = true;
+						if(o->hasAnyItems != n.hasAnyItems) pkg_list_changed = true;
+						if(o->hasXML != n.hasXML || o->hasAPT != n.hasAPT) pkg_list_changed = true;
 					}
 					o++;
 				}

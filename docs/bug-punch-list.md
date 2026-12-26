@@ -396,11 +396,6 @@ rename fails, that is ignored, and the package opens under its first name. Found
 Fix: share the checks of `WED_StartWindow::RenamePackage`, and report a failure.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md#start-window-the-list-has-no-memory-of-its-own).
 
-### `WED_PackageMgr::Rescan` change detection compares a field with itself
-`if(o->hasAnyItems != o->hasAnyItems)` — a pack gaining/losing `library.txt` isn't a change. `hasXML` and `hasAPT` aren't
-compared at all, so "Contents" in the start window can stay empty for a new package after its first save, if the order of the list stays the same.
-See [wed-core-services.md](knowledge/wed-core-services.md).
-
 ### `GetDem` caches failures; other loaders never cache misses
 `GetDem` inserts before parsing, so after one failure it returns true with a 0×0 DEM (`GetAGP`
 similarly caches partial entries). Conversely `GetObj/Fac/Pol/Lin/Str/AGP` and
