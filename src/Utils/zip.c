@@ -709,7 +709,8 @@ extern int ZEXPORT zipClose (
     if ((err==ZIP_OK) && (size_global_comment>0))
         if (fwrite(global_comment,(uInt)size_global_comment,1,zi->filezip) !=1 )
                 err = ZIP_ERRNO;
-    fclose(zi->filezip);
+    if (fclose(zi->filezip) != 0 && err==ZIP_OK) /* most of a small file is written only here */
+        err = ZIP_ERRNO;
     TRYFREE(zi);
 
     return err;

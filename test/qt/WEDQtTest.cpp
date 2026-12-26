@@ -14,6 +14,7 @@
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
+#include <QCryptographicHash>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDirIterator>
@@ -5608,22 +5609,26 @@ private Q_SLOTS:
 #endif
 	}
 
-	void smallZipOnFullDisk()										// so small that nothing is written before the zip is closed
+	void zipOnFullDisk()											// the file still fits, but not the list at the end, which is written when the zip is closed
 	{
 #if IBM
 		QSKIP("Needs a limit for the size of files");
 #else
 		QTemporaryDir dir;
 		QVERIFY(QDir(dir.path()).mkdir("in"));
-		QFile file(dir.filePath("in/small.txt"));
-		QVERIFY(file.open(QIODevice::WriteOnly) && file.write("small") > 0);
+		QFile file(dir.filePath("in/noise"));
+		QByteArray noise;											// can't be compressed
+		for (int n = 0; n < 60; ++n) noise += QCryptographicHash::hash(QByteArray::number(n), QCryptographicHash::Sha256);
+		noise.truncate(1900);
+		QVERIFY(file.open(QIODevice::WriteOnly) && file.write(noise) == noise.size());
 		file.close();
 		int result;
 		{
-			FailingDisk failing("full", { });
-			result = FILE_compress_dir(dir.filePath("in/").toStdString(), dir.filePath("small.zip").toStdString(), "");
+			FailingDisk failing("full in the middle", { });			// after 2000 bytes
+			result = FILE_compress_dir(dir.filePath("in/").toStdString(), dir.filePath("bad.zip").toStdString(), "");
 		}
 		QVERIFY(result != 0);
+		QCOMPARE(QFileInfo(dir.filePath("bad.zip")).size(), 2000);
 		QCOMPARE(FILE_compress_dir(dir.filePath("in/").toStdString(), dir.filePath("good.zip").toStdString(), ""), 0);
 #endif
 	}
