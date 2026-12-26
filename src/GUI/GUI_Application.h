@@ -37,7 +37,7 @@ public:
 	virtual			~GUI_Application();
 
 	// APPLICATION API
-	int				Run(void);				// the exit code: 0 after Quit, 1 if the display is gone
+	int				Run(void);				// the exit code: 0 after Quit, 1 if the X server is gone. On Wayland Qt then ends the program itself.
 	void			Quit(void);
 
 	// MENU API

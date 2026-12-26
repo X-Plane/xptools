@@ -1104,7 +1104,7 @@ private Q_SLOTS:
 #endif
 	}
 
-	void lostDisplayIsAnError()					// Qt then ends the event loop with 1
+	void lostDisplayIsAnError()					// on X11, where Qt then ends the event loop with 1
 	{
 		QTemporaryDir scratch;
 		QDir dir(scratch.path());
@@ -5463,7 +5463,13 @@ private Q_SLOTS:
 		const bool		was_set = qEnvironmentVariableIsSet(name);
 		TempFolder(const QString& in = ".")		{ qputenv(name, QDir::toNativeSeparators(QDir::cleanPath(dir.filePath(in))).toLocal8Bit()); }
 		~TempFolder()							{ if (was_set) qputenv(name, before); else qunsetenv(name); }
-		QStringList	Left(void) const			{ return QDir(dir.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot); }
+		QStringList	Left(void) const			// also files that are deleted but still open: Windows doesn't delete those
+		{
+			QStringList left = QDir(dir.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+			for (const QFileInfo& open : QDir("/proc/self/fd").entryInfoList(QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot))		// Linux only
+				if (open.symLinkTarget().startsWith(dir.path() + "/")) left << "open: " + open.symLinkTarget();
+			return left;
+		}
 	};
 	static bool	ImportPacks(const Doc& doc, const vector<GatewayPack>& packs, bool drop, string& error, int * bad_pack = nullptr)
 	{
@@ -6297,7 +6303,7 @@ private Q_SLOTS:
 	{
 		QTest::addColumn<int>("none");
 		for (const char * how : { "no airport", "no apt.dat", "no zip", "gzip", "empty zip", "../evil.txt", "a/b.txt", "a\\b.txt", "C:evil.txt", "../X", "no ID", "line break in the ID", "NUL in a name", "long name", "no .dat",
-				"damaged", "cut off", "too large", "bad DSF", "no temporary folder", "full disk" }) QTest::newRow(how);
+				"damaged", "cut off", "too large", "bad DSF", "no raster file", "short raster file", "no temporary folder", "full disk" }) QTest::newRow(how);
 	}
 	void gatewayPackImportFails()
 	{
@@ -6337,6 +6343,12 @@ private Q_SLOTS:
 			zip.replace(QByteArray(13, 'z'), QByteArray("XGWA.txt\0../z", 13));
 			expect = "bad name";
 			QVERIFY(zip.contains(QByteArray("XGWA.txt\0../z", 13)));
+		}
+		if (how == "no raster file" || how == "short raster file")
+		{
+			const QString raster = sScratch + (how == "no raster file" ? "/missing" : "/downloads/mine.txt");
+			files["XGWA.txt"] += "RASTER_DATA version=1 bpp=1 flags=0 width=100 height=100 scale=1 offset=0 " + QDir::toNativeSeparators(raster).toStdString() + "\n";
+			zip = FakeGateway::Zip({ { "XGWA.dat", files["XGWA.dat"] }, { "XGWA.txt", files["XGWA.txt"] } });
 		}
 		if (how == "no temporary folder")	expect = "Could not create a temporary folder";
 		if (how == "full disk")				// see below

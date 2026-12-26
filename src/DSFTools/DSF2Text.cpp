@@ -26,6 +26,7 @@
 #include "../XPTools/version.h"
 
 #include <list>
+#include <memory>
 
 using std::list;
 
@@ -409,6 +410,7 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 	bool is_pipe = strcmp(inFileName, "-") == 0;
 	FILE * fi = (!is_pipe) ? fopen(inFileName, "r") : stdin;
 	if (!fi) return NULL;
+	std::unique_ptr<FILE, int (*)(FILE *)> close_at_end(is_pipe ? nullptr : fi, fclose);		// Windows can't delete a file that is still open
 
 	int divisions = 8;
 	float west = 999.0, south = 999.0, north = 999.0, east = 999.0;
@@ -570,10 +572,6 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 		}
 	}
 	while(fgets(buf, sizeof(buf), fi));
-
-
-	if (!is_pipe)
-		fclose(fi);
 
 	if(!in_cbs)
 	{
