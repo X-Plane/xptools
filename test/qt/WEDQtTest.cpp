@@ -6004,7 +6004,7 @@ private Q_SLOTS:
 			QFile tif(package + "hill.tif");
 			return tif.open(QIODevice::WriteOnly) && tif.write(data) == data.size();
 		};
-		QVERIFY(elevations(file == "breaks off" ? good.left(good.size() - 5000) :		// the terrain is in the rows before that
+		QVERIFY(elevations(file == "breaks off" ? good.left(good.size() - 5000) :		// the last 25 rows are missing, and the terrain is in them
 			file == "complex" ? ElevationTiff(5) : QByteArray("no elevations")));
 		QImage picture(64, 64, QImage::Format_RGB32);
 		picture.fill(Qt::darkGreen);

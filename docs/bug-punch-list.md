@@ -706,7 +706,8 @@ The debug runtime reports "can't dereference value-initialized vector iterator".
 
 From source, not seen: `WED_PropFileText::ReadFrom` (`WED_PropertyHelper.cpp:635`) has the same code. Release builds don't check this, and the same steps run through there.
 But clang concludes from this code that the vector isn't empty: optimised (clang 23, Linux, AddressSanitizer, 2026-12-24), undo of an object with
-an empty text property writes one byte into a block of size 0.
+an empty text property writes one byte into a block of size 0. In the same kind of build (2026-12-26) `DSF32BitPointPool::WritePoolAtoms` reads address 0 and WED crashes,
+on the export of a DSF without 32-bit points. Not checked: release builds on macOS, which use clang too.
 Fix: `buf.data()`.
 Priority not set; filed low.
 See [wed-object-model.md](knowledge/wed-object-model.md).
