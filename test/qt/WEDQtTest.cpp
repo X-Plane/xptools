@@ -1974,6 +1974,7 @@ class RunningWEDTests : public QObject {
 		QVERIFY(QTest::qWaitForWindowActive(im->windowHandle()));
 		QTRY_VERIFY(im->ready && (im->sent_active || (im->activateWindow(), false)));		// a floating panel can become active after it
 		QTest::qWait(50);						// the first frame
+		QTRY_VERIFY(im->sent_active || (im->activateWindow(), false));		// on X11 an earlier request for another window can arrive in that time
 	}
 
 	// Before that a new size counts as the system's doing: see GUI_Window::GLReshaped
