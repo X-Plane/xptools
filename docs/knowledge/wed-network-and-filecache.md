@@ -232,7 +232,8 @@ body, which verbose mode doesn't log. `UTL_http_encode_url` encodes only spaces.
 
 - **Startup:** `gFileCache.init()` runs from `WED_AppMain` during the splash screen. It walks the cache
   folder, pairs `file` with `file.cache_object_info` after sorting, deletes orphans and expired or unparsable
-  pairs, and deletes empty directories (WED-1149). DEV-only `KEEP_EXPIRED_CACHE_FILES` turns the deletions
+  pairs, and deletes empty directories (WED-1149). It doesn't go through links to folders (`list_folder`), as it would delete the user's files behind them;
+  a folder with such a link in it stays. DEV-only `KEEP_EXPIRED_CACHE_FILES` turns the deletions
   into a dry run.
 - **Per-URL state** lives in `CACHE_CacheObject`: the cool-down timestamp, the last error type, the disk
   location, and at most one live `RAII_CurlHandle`. The handle is closed as soon as the result has been

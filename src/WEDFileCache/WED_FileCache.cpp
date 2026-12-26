@@ -14,7 +14,9 @@
 
 #include <sstream>
 #include <fstream>
+#include <filesystem>
 #include "FileUtils.h"
+#include "GUI_Unicode.h"
 #include "RAII_Classes.h"
 #include "json/json.h"
 #include "MathUtils.h"
@@ -80,6 +82,32 @@ bool WED_file_cache_response::operator!=(const WED_file_cache_response& rhs) con
 }
 //---------------------------------------------------------------------------//
 
+// All files and folders in this one, also further down. Links to folders are neither, so nothing behind them is found; with those and all else
+// that isn't a plain file, "others" says that the folder isn't empty.
+static bool list_folder(const string& folder, vector<string>& files, vector<string>& dirs, bool& others)
+{
+	namespace fs = std::filesystem;
+#if IBM
+	auto str = [](const fs::path& p) { return convert_utf16_to_str(p.wstring()); };
+	const fs::path root(convert_str_to_utf16(folder));
+#else
+	auto str = [](const fs::path& p) { return p.string(); };
+	const fs::path root(folder);
+#endif
+	std::error_code err;
+	for(fs::recursive_directory_iterator i(root, fs::directory_options::skip_permission_denied, err), end; !err && i != end; i.increment(err))
+	{
+		std::error_code gone;
+		if(fs::is_directory(i->symlink_status(gone)))
+			dirs.push_back(str(i->path()));
+		else if(fs::is_regular_file(i->status(gone)))
+			files.push_back(str(i->path()));
+		else
+			others = true;
+	}
+	return !err;
+}
+
 void WED_FileCache::init(const string& folder)
 {
 #if DEV
@@ -104,7 +132,8 @@ void WED_FileCache::init(const string& folder)
 	int dirs_to_delete = 0;
 #endif
 
-	if(FILE_get_directory_recursive(CACHE_folder, files, dirs) > 0)
+	bool others = false;
+	list_folder(CACHE_folder, files, dirs, others);
 	{
 		sort(files.begin(), files.end(), less<string>());
 		vector<pair<int,int> > paired_files;  // Where pair is <file,file.cache_object_info>
@@ -203,12 +232,12 @@ void WED_FileCache::init(const string& folder)
 		for(const auto& d : dirs)
 		{
 			vector<string> files_dummy, dirs_dummy;
-			int num_files = FILE_get_directory_recursive(d, files_dummy, dirs_dummy);
+			bool others_dummy = false;
 			
-			if (num_files >= 0 && files_dummy.size() == 0)
+			if (list_folder(d, files_dummy, dirs_dummy, others_dummy) && files_dummy.empty() && !others_dummy)
 			{
 #if KEEP_EXPIRED_CACHE_FILES
-				printf("Empty directory trees %s num_files %d files %ld dirs %ld\n",d.c_str(), num_files, files_dummy.size(), dirs_dummy.size());
+				printf("Empty directory tree %s dirs %ld\n",d.c_str(), dirs_dummy.size());
 				dirs_to_delete++;
 #else
 				FILE_delete_dir_recursive(d.c_str());

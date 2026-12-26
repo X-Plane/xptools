@@ -92,7 +92,8 @@
   trailing separator on Windows/Linux. `FILE_get_dir_name` *includes* the trailing separator.
   `FILE_delete_dir_recursive` takes both. `FILE_get_directory_recursive` joins with `DIR_STR`
   and expects none. `FILE_delete_file(…, true)` must not have one.
-- **`FILE_delete_dir_recursive` removes links, also if the path itself is one,** and leaves what they point to. `FILE_get_directory` follows links and doesn't list broken ones,
+- **`FILE_delete_dir_recursive` removes links, also if the path itself is one,** and leaves what they point to.
+  A junction on Windows is the exception: as the path itself it is refused with -1, as MSVC gives it a type of its own. (By reading, not tried.) `FILE_get_directory` follows links and doesn't list broken ones,
   so don't delete by its list.
 - `GetApplicationPath()` returns the `.app` bundle path on macOS (for a program without a bundle, its folder) but the
   executable's path on Windows/Linux. Callers use `FILE_get_dir_name()` of it, so `WED_Log.txt` goes next to `WED.app`

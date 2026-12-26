@@ -58,6 +58,7 @@
 #include "PlatformUtils.h"
 #include "WED_AptIE.h"
 #include "WED_DSFExport.h"
+#include "WED_FileCache.h"
 #include "WED_Line_Selector.h"
 #include "WED_GatewayExport.h"
 #include "WED_MapToolNew.h"
@@ -1128,11 +1129,37 @@ private Q_SLOTS:
 		QVERIFY(FILE_delete_dir_recursive(native("folder") + DIR_STR) != 0);		// it is gone
 		QVERIFY(FILE_delete_dir_recursive(native("mine/d")) != 0);					// no folder
 		QCOMPARE(still(), mine);
+		QVERIFY(dir.mkpath("cache/a/b") && dir.mkpath("cache/ab") && write("cache/ab/f"));
+		QCOMPARE(FILE_delete_dir_recursive(native("cache/a/b")), 0);				// no slash at the end
+		QVERIFY(dir.exists("cache/a") && !dir.exists("cache/a/b") && dir.exists("cache/ab/f"));
+		QVERIFY(QDir(dir.filePath("cache")).removeRecursively());
 #if !IBM
 		QCOMPARE(FILE_delete_dir_recursive(native("link") + DIR_STR), 0);			// itself a link
 		QCOMPARE(still(), mine);
 		QCOMPARE(dir.entryList(QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot), QStringList("mine"));
 #endif
+	}
+
+	void cacheCleanUpStaysInItsFolder()			// it deletes what it doesn't know, but not behind a link
+	{
+		QTemporaryDir scratch;
+		const QDir dir(scratch.path());
+		auto write = [&](const QString& name) { QFile file(dir.filePath(name)); return file.open(QIODevice::WriteOnly) && file.write("x") == 1; };
+		QVERIFY(dir.mkpath("mine/empty") && dir.mkpath("cache/wed_file_cache/old/empty") && dir.mkpath("cache/wed_file_cache/\u00e4\u6f22"));
+		QVERIFY(write("mine/a") && write("cache/wed_file_cache/unknown") && write("cache/wed_file_cache/\u00e4\u6f22/unknown"));
+#if !IBM		// making links needs a permission there
+		QVERIFY(dir.mkpath("cache/wed_file_cache/links"));
+		QVERIFY(QFile::link(dir.filePath("mine"), dir.filePath("cache/wed_file_cache/links/folder")));
+		QVERIFY(QFile::link(dir.filePath("mine/a"), dir.filePath("cache/wed_file_cache/file")));
+#endif
+		WED_FileCache cache;
+		cache.init(QDir::toNativeSeparators(dir.filePath("cache")).toStdString());
+		QCOMPARE(QDir(dir.filePath("mine")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList({ "a", "empty" }));
+		QStringList left = QDir(dir.filePath("cache/wed_file_cache")).entryList(QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot);
+#if !IBM
+		QCOMPARE(left.takeLast(), QString("links"));
+#endif
+		QVERIFY2(left.isEmpty(), qPrintable(left.join('|')));
 	}
 
 	void lostDisplayIsAnError()					// on X11, where Qt then ends the event loop with 1
