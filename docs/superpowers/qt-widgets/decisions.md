@@ -702,7 +702,6 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 
 - **Only the pack's `<ID>.dat` and `<ID>.txt` are unpacked.** The old window wrote every file of the zip into the package except `<ID>_Scenery_Pack.zip`, so one named `earth.wed.xml`
   would have replaced the user's work. WED never used the others, and the real packs I looked at have none. A name that could lead out of the folder ends the import, as planned.
-- **An airport with the ID `library` can't be imported,** as its `.txt` would replace the user's `library.txt`. No real ID looks like that.
 - **An object, polygon or road without a definition is left out,** with a line in the log, and the rest comes in: that is what the import does with other things it doesn't know.
   It crashed before. That is so for a DSF too.
 - **More is an error than before:** a wrong checksum, a file that says it unpacks to more than 200 MB, a pack without a `.dat` (WED would have taken the one that was left there by an earlier
@@ -729,17 +728,19 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **All four buttons are always there, and keep their places;** those that make no sense are disabled. When buttons came and went, a second click on "Next" pressed Cancel with the layouts of the Mac and GNOME, and a second one on "Back"
   opened the file picker. Cost: "Select with File..." is there in grey on pages where it does nothing.
 - **Moderators can press "Skip"** while the accepted versions are loaded, rather than a limit per airport: 184 airports with 3 seconds each are still nine minutes.
-  Return presses it too, as it is the default button then. To get the versions after all, open the dialog again; the cache keeps those that came.
+  Return doesn't press it, unless it has the focus: that Return may have been meant for the page before. To get the versions after all, open the dialog again; the cache keeps those that came.
 - **What is missing is said in a line above the buttons,** the metadata and the accepted versions, and not in an alert: it matters until the import, and the user can go on.
 - **"Try Again"** after a damaged list of airports, where there is nothing to go back to.
-- **A user's own `<ID>.dat` or `<ID>.txt` in the package** is kept as `.old` if an import replaces it. It was lost. WED takes it for the user's if there is no `<ID>.zip`. After a failure the package is as before.
+- **The import writes nothing into the user's package,** but into a temporary folder that it deletes (the coordinator's decision). WED left `<ID>.zip`, `<ID>.dat` and `<ID>.txt` in the package and replaced files of the user with these names. The first
+  repair set them aside, but missed names in another case, and couldn't always tell the user's from those of an earlier import. Nothing in WED reads these files later. Cost: who looked into them must download the pack from the
+  Gateway's website. Files that earlier versions left stay where they are. An airport with the ID `library` can be imported again.
 - **More than 300 airports:** the first 300 of the Gateway's list are imported, and an alert says so before anything is loaded. As before, only that it named 500.
 - **Airports without scenery, among others that have some, are left out without a word,** as before.
 - **Versions with the state "Accepted" but without any date are listed.** They were hidden. Moderators need them, and the old search for them found them.
 - **"Select with File..." says if the file can't be read.** It did nothing. It also says so if no airport has an ID from the file, and then keeps the selection. Upper and lower case don't matter. An ID in the file isn't cut after ten characters any more. The search is cleared first; before, only found airports could be selected.
 - **The title names the airport** on the page with its versions.
 - **Without the list of metadata the import doesn't start,** as before. But now WED goes on trying. If something else came in its place, the airports come in without it.
-- **Reverse:** `ShowPage`, `Fail`, `Offer`, `Later` and `ReadAnswer` in `WED_GatewayImportDialog.qt.cpp`; the last condition in `WED_ReadGatewayVersions`; `PackFiles` in `WED_GatewayImport.cpp`.
+- **Reverse:** `ShowPage`, `Fail`, `Offer`, `Later` and `ReadAnswer` in `WED_GatewayImportDialog.qt.cpp`; the last condition in `WED_ReadGatewayVersions`; `TempFolder` in `WED_GatewayImport.cpp`.
 
 ## 70. Two old bugs in the upload to the Gateway (2026-12-26, part 6, Task 7)
 

@@ -308,7 +308,7 @@ import. A `QStackedWidget` with three pages: a `WED_Download`, the airports and 
 - **The CSV comes first,** and the import gets its table. It must not call `WED_DoInvisibleUpdateMetadata`, which would wait for the network on the main thread. If the file isn't the list (`WED_ReadMetadataCSV`,
   which then deletes it), the airports come in without it, and a note in the dialog says so.
 - **A damaged answer is deleted from the cache** by its path, so the next try loads it again; also a pack that fails only when it is imported (`bad_pack`). For the cache that is enough: it starts anew if a file is gone.
-- **A pack must have the number that was asked for,** but its airport ID can differ from the list's: airports get new IDs on the Gateway. The airport and the files get the ID of the pack. So two packs of one import can have the same.
+- **A pack must have the number that was asked for,** but its airport ID can differ from the list's: airports get new IDs on the Gateway. The airport gets the ID of the pack. So two packs of one import can have the same.
 - **The buttons never move or hide,** they are only disabled, and "Next" is as wide as its longest text. Else a second click at the same place pressed Cancel (Mac, GNOME) or Back (KDE), as `QDialogButtonBox` takes hidden buttons out.
 - **Slow work starts from a timer,** 50 ms after its text was set. On Wayland `repaint()` doesn't get the text to the screen, only the event loop does (tried).
 - **The focus is set after each change of page and after a failure.** When "Next" is disabled while it has the focus, Qt moves on to another button, and the next Return would press Cancel.
@@ -318,15 +318,13 @@ Reading and importing work without the window: `WED_ReadGatewayAirports`, `WED_R
 (`WED_GatewayImport.h`). They return false with a text for the user. For each pack, `<ID>.dat` is imported with `WED_ImportOneAptFile`, and `<ID>.txt` with `WED_ImportText` *into the airport*. Then the
 metadata and the iso3166 country, the optional purge of zones and flatten for packs before 94010, and at the end `gExportTarget = wet_gateway`.
 - **What the server sends is data from outside.** A member of the wrong type ends the reading, where JsonCpp throws. Names in a zip, and the airport's ID, with `/`, `\`, `:` or
-  control characters are refused before a file of the zip is written, as they become names of files in the package. `WED_ReadGatewayAirports` leaves out airports with such IDs, which become folders in the cache.
-- **Only `<ID>.zip`, `<ID>.dat` and `<ID>.txt` are written into the package,** so a pack can't replace `earth.wed.xml` or `library.txt`. An ID `library`, in
-  any case, is refused for that.
+  control characters are refused before a file of the zip is written, as they become names of files. `WED_ReadGatewayAirports` leaves out airports with such IDs, which become folders in the cache.
+- **Nothing is written into the package.** Each pack is unpacked into a new folder `wed_import_XXXXXX` in the system's temporary folder, which goes on each way out (`TempFolder`). Nothing needs its files after the import. In the package
+  they replaced files of the user, and saving those is hard: `XGWA.dat` also opens `xgwa.dat`, as `x_fopen` ignores the case. Only `<ID>.zip`, `<ID>.dat` and `<ID>.txt` are written. Packages can still have such files from imports with an
+  earlier WED. The upload to the Gateway still has its temporary things in the package.
 - **A type without a definition in the `.txt` (or in a DSF) is skipped,** with a line in the log: `OBJECT`, `BEGIN_POLYGON` and `BEGIN_SEGMENT` index the tables of `DSF_Importer`, and neither
   `DSF2Text.cpp` nor DSFLib checks the number. Other faults of the text aren't all caught ([punch list](../bug-punch-list.md)).
 - It reads the zip with minizip and not `FileSet_Open`: that also takes tarballs, returns null for a file it can't unpack, ignores checksums, and asks for as much memory as the zip says.
-- **After a failure the package has the files that it had before** (`PackFiles`). An existing `<ID>.dat` or `<ID>.txt` is set aside as `.old` first. After a success it is deleted if there was an `<ID>.zip` too, as each import
-  leaves one. Without that it's the user's own, and `<ID>.dat.old` stays.
-- After a success the files stay in the package (`GATEWAY_IMPORT_FEATURES`), so a pack without an `<ID>.dat` must be an error: else the one of an earlier import comes in.
 - The caller has to save text that is typed in a table first (`GUI_TextTable::EndOpenEdits`), as the import changes the selection.
 
 `WED_DoImportExtracts` (GATEWAY_IMPORT_FEATURES) is LR's bulk loader for Global Airports. It

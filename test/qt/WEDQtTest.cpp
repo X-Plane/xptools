@@ -5392,7 +5392,7 @@ private Q_SLOTS:
 		QVERIFY(WED_ReadGatewayVersions("{\"airport\": {\"scenery\": []}}", versions, error) && versions.empty());
 
 		QVERIFY(WED_ReadGatewayAirports("{\"airports\": [{\"AirportCode\": \"A-1\"}, {\"AirportCode\": \"../../X\"}, {\"AirportCode\": \"..\"}, {\"AirportCode\": \".\"}, {\"AirportCode\": \"a\\\\b\"}, "
-			"{\"AirportCode\": \"C:\"}, {\"AirportCode\": \"\"}, {\"AirportCode\": null}, {\"AirportCode\": \"X\\nY\"}, {\"AirportCode\": \"Library\"}, {\"AirportCode\": \"B2\"}]}", airports, error));
+			"{\"AirportCode\": \"C:\"}, {\"AirportCode\": \"\"}, {\"AirportCode\": null}, {\"AirportCode\": \"X\\nY\"}, {\"AirportCode\": \"B2\"}]}", airports, error));
 		QCOMPARE(airports.size(), size_t(2));					// the others would become a bad name of a folder or a file
 		QVERIFY(airports[0].icao == "A-1" && airports[1].icao == "B2");
 
@@ -5438,6 +5438,26 @@ private Q_SLOTS:
 	{
 		return QDir(QString::fromStdString(gPackageMgr->ComputePath(doc.name, ""))).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
 	}
+	static map<QString, QByteArray>	Contents(const Doc& doc)		// of the files in its package; folders have none
+	{
+		const QDir package(QString::fromStdString(gPackageMgr->ComputePath(doc.name, "")));
+		map<QString, QByteArray> all;
+		for (const QString& name : Files(doc))
+		{
+			QFile file(package.filePath(name));
+			if (file.open(QIODevice::ReadOnly)) all[name] = file.readAll();
+			else								all[name];
+		}
+		return all;
+	}
+	struct TempFolder {												// WED's temporary files go here while this lives
+		QTemporaryDir	dir;
+		const QByteArray name = IBM ? "TMP" : "TMPDIR", before = qgetenv(name);
+		const bool		was_set = qEnvironmentVariableIsSet(name);
+		TempFolder(const QString& in = ".")		{ qputenv(name, QDir::toNativeSeparators(QDir::cleanPath(dir.filePath(in))).toLocal8Bit()); }
+		~TempFolder()							{ if (was_set) qputenv(name, before); else qunsetenv(name); }
+		QStringList	Left(void) const			{ return QDir(dir.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot); }
+	};
 	static bool	ImportPacks(const Doc& doc, const vector<GatewayPack>& packs, bool drop, string& error, int * bad_pack = nullptr)
 	{
 		return WED_ImportGatewayPacks(doc.d, doc.w->GetMapPane(), nullptr, packs, drop, Metadata(), error, bad_pack);
@@ -6115,8 +6135,8 @@ private Q_SLOTS:
 	void gatewayPackImportFails_data()
 	{
 		QTest::addColumn<int>("none");
-		for (const char * how : { "no airport", "no apt.dat", "no zip", "gzip", "empty zip", "../evil.txt", "a/b.txt", "a\\b.txt", "C:evil.txt", "../X", "no ID", "line break in the ID", "library", "Library", "NUL in a name", "long name", "no .dat",
-				"damaged", "cut off", "too large", "bad DSF", "can't write the .zip", "can't write the .dat", "can't write the .txt" }) QTest::newRow(how);
+		for (const char * how : { "no airport", "no apt.dat", "no zip", "gzip", "empty zip", "../evil.txt", "a/b.txt", "a\\b.txt", "C:evil.txt", "../X", "no ID", "line break in the ID", "NUL in a name", "long name", "no .dat",
+				"damaged", "cut off", "too large", "bad DSF", "no temporary folder", "full disk" }) QTest::newRow(how);
 	}
 	void gatewayPackImportFails()
 	{
@@ -6157,19 +6177,13 @@ private Q_SLOTS:
 			expect = "bad name";
 			QVERIFY(zip.contains(QByteArray("XGWA.txt\0../z", 13)));
 		}
-		QFile library(QString::fromStdString(gPackageMgr->ComputePath(doc.name, "library.txt")));
-		if (how == "library" || how == "Library")		// its .txt would be the user's library.txt, for "Library" on Windows and macOS
+		if (how == "no temporary folder")	expect = "Could not create a temporary folder";
+		if (how == "full disk")				// see below
 		{
-			icao = how, expect = "isn't allowed";
-			zip = FakeGateway::Zip(FakeGateway::PackFiles(icao, 42));
-			QVERIFY(library.open(QIODevice::WriteOnly) && library.write("mine") == 4);
-			library.close();
-		}
-		if (how.find("can't write") == 0)	// there is a folder with that name
-		{
-			icao = "XGWB", expect = "Could not create file";
-			zip = FakeGateway::Zip(FakeGateway::PackFiles(icao, 42));
-			QVERIFY(QDir().mkdir(QString::fromStdString(gPackageMgr->ComputePath(doc.name, icao + how.substr(how.find('.'))))));
+			if (IBM) QSKIP("there is no limit for the size of files");
+			zip = FakeGateway::Zip({ { "XGWA.dat", files["XGWA.dat"] + string(3000000, '\n') } });
+			QVERIFY(zip.size() < 1000000);
+			expect = "Could not create file";
 		}
 		if (how == "long name")				zip = FakeGateway::Zip({ { "XGWA.dat", files["XGWA.dat"] } }, string(300, 'x')), expect = "bad name";
 		if (how == "../X")					icao = "../X", expect = "bad name";
@@ -6184,29 +6198,34 @@ private Q_SLOTS:
 		const string before = doc.Content();
 		const QDir package(QString::fromStdString(gPackageMgr->ComputePath(doc.name, "")));
 		auto outside = [&] { return QDir(package.filePath("..")).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot); };
-		const QStringList there = outside(), own = Files(doc);
+		const QStringList there = outside();
+		const auto own = Contents(doc);
+		const TempFolder temp(how == "no temporary folder" ? "missing" : ".");
 		error.clear();
 		int bad = -1;
-		QVERIFY(!ImportPacks(doc, { good, MakePack(icao, 95600, zip) }, true, error, &bad));
-		QCOMPARE(bad, how.find("can't write") == 0 ? -1 : 1);		// that isn't the pack's fault
+		bool imported = true;
+		{
+#if !IBM
+			rlimit limit;
+			getrlimit(RLIMIT_FSIZE, &limit);
+			auto back = qScopeGuard([limit, handler = signal(SIGXFSZ, SIG_IGN)] { setrlimit(RLIMIT_FSIZE, &limit); signal(SIGXFSZ, handler); });
+			const rlimit small { 2000000, limit.rlim_max };
+			if (how == "full disk") setrlimit(RLIMIT_FSIZE, &small);
+#endif
+			imported = ImportPacks(doc, { good, MakePack(icao, 95600, zip) }, true, error, &bad);
+		}
+		QVERIFY(!imported);
+		QCOMPARE(bad, how == "no temporary folder" || how == "full disk" ? -1 : 1);		// that isn't the pack's fault
 		QVERIFY2(error.find(expect) != string::npos, error.c_str());
 		QVERIFY(doc.Content() == before && !doc.d->IsDirty());
 		QCOMPARE(CountUndos(doc), 0);
 		QVERIFY(!IsCommandOpen());
 		QCOMPARE(int(gExportTarget), int(wet_xplane_1200));
 		QCOMPARE(outside(), there);
-		QCOMPARE(Files(doc), own);									// nothing is left of either pack
-		QVERIFY(old.open(QIODevice::ReadOnly));
-		QCOMPARE(old.readAll().toStdString(), files["XGWA.dat"]);
-		old.close();
-		if (library.exists())
-		{
-			QVERIFY(library.open(QIODevice::ReadOnly));
-			QCOMPARE(library.readAll(), QByteArray("mine"));
-			library.close();
-		}
+		QVERIFY(Contents(doc) == own);
+		QCOMPARE(temp.Left(), QStringList());
 		QCOMPARE(sAlerts.size(), how == "no apt.dat" ? 1 : 0);			// from WED_ImportOneAptFile
-		QVERIFY(ImportPacks(doc, { good }, false, error));
+		if (how != "no temporary folder") QVERIFY(ImportPacks(doc, { good }, false, error));
 #endif
 	}
 
@@ -6290,49 +6309,47 @@ private Q_SLOTS:
 #endif
 	}
 
-	void gatewayPackKeepsOwnFile()										// of the user, with the name of one that the import writes
+	void gatewayPackLeavesPackageAlone_data()							// whatever the names in the pack and those of the user's files are
 	{
-#if HAS_GATEWAY
-		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
-		Doc doc = NewDoc();
-		const string dat = gPackageMgr->ComputePath(doc.name, "XGWA.dat");
-		QFile file(QString::fromStdString(dat));
-		QVERIFY(file.open(QIODevice::WriteOnly) && file.write("mine") == 4);
-		file.close();
-		const GatewayPack pack = MakePack("XGWA", 95001, FakeGateway::Zip(FakeGateway::PackFiles("XGWA", 41)));
-		string error, text;
-		const QStringList before = Files(doc);
-		QVERIFY2(ImportPacks(doc, { pack }, false, error), error.c_str());
-		QCOMPARE(Files(doc), before + QStringList({ "XGWA.dat.old", "XGWA.txt", "XGWA.zip" }));
-		for (int n = 0; n < 2; ++n)									// once more, over the files of an import: those needn't stay
-		{
-			QCOMPARE(FILE_read_file_to_string(dat + ".old", text), 0);
-			QCOMPARE(text, string("mine"));
-			QCOMPARE(FILE_read_file_to_string(dat, text), 0);
-			QCOMPARE(text, FakeGateway::PackFiles("XGWA", 41)["XGWA.dat"]);
-			const QStringList files = Files(doc);
-			QVERIFY2(ImportPacks(doc, { pack, pack }, false, error), error.c_str());
-			QCOMPARE(Files(doc), files);
-		}
-#endif
+		QTest::addColumn<string>("own");
+		QTest::addColumn<string>("icao");
+		QTest::addColumn<bool>("fails");
+		for (bool fails : { false, true })
+			for (auto& [own, icao] : { pair("XGWA", "XGWA"), pair("xgwa", "XGWA"), pair("library", "library"), pair("library", "Library") })
+				QTest::addRow("%s, %s, %s", own, icao, fails ? "fails" : "works") << string(own) << string(icao) << fails;
 	}
-
-	void gatewayPackLeavesOtherFiles()									// a pack can have files with the names of the user's
+	void gatewayPackLeavesPackageAlone()
 	{
 #if HAS_GATEWAY
+		QFETCH(string, own);
+		QFETCH(string, icao);
+		QFETCH(bool, fails);
 		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
 		Doc doc = NewDoc();
-		const QString mine = QString::fromStdString(gPackageMgr->ComputePath(doc.name, "library.txt"));
-		QFile file(mine);
-		QVERIFY(file.open(QIODevice::WriteOnly) && file.write("mine") == 4);
-		file.close();
-		map<string, string> files = FakeGateway::PackFiles("XGWA", 41);
-		files["library.txt"] = files["earth.wed.xml"] = "theirs";
+		const QDir package(QString::fromStdString(gPackageMgr->ComputePath(doc.name, "")));
+		for (const char * end : { ".zip", ".dat", ".txt", ".dat.old" })
+		{
+			QFile file(package.filePath(QString::fromStdString(own + end)));
+			QVERIFY(file.open(QIODevice::WriteOnly) && file.write(QByteArray("mine") + end) > 0);
+		}
+		map<string, string> files = FakeGateway::PackFiles(icao, 41);
+		files.emplace("library.txt", "theirs");							// a pack can have files with other names of the user's too
+		files["earth.wed.xml"] = "theirs";
+		const GatewayPack with_txt = MakePack(icao, 95001, FakeGateway::Zip(files)), without = MakePack(icao, 95002, FakeGateway::Zip({ { icao + ".dat", files[icao + ".dat"] } }));
+		vector<GatewayPack> packs { without, with_txt };
+		if (fails) packs.push_back(MakePack(icao, 95003, "This is no zip."));
+		const TempFolder temp;
+		const auto before = Contents(doc);
+		QVERIFY(before.size() >= 4);
 		string error;
-		QVERIFY2(ImportPacks(doc, { MakePack("XGWA", 95001, FakeGateway::Zip(files)) }, false, error), error.c_str());
-		QVERIFY(file.open(QIODevice::ReadOnly));
-		QCOMPARE(file.readAll(), QByteArray("mine"));
-		QVERIFY(!QFile::exists(QString::fromStdString(doc.File())));
+		for (int n = 0; n < 2; ++n)										// also over an import of before
+		{
+			QVERIFY2(ImportPacks(doc, packs, false, error) == !fails, error.c_str());
+			QCOMPARE(Contents(doc), before);
+			QCOMPARE(temp.Left(), QStringList());
+		}
+		QCOMPARE(Airports(doc).size(), fails ? 0 : 4);
+		if (!fails) QVERIFY(!FindKind<WED_ObjPlacement>(WED_GetWorld(doc.d)->GetNthChild(0)) && FindKind<WED_ObjPlacement>(WED_GetWorld(doc.d)->GetNthChild(1)));
 #endif
 	}
 
@@ -6597,8 +6614,8 @@ private Q_SLOTS:
 	{
 #if HAS_GATEWAY
 		Doc doc = NewDoc();
-		QVERIFY(QDir().mkdir(QString::fromStdString(gPackageMgr->ComputePath(doc.name, "XGWB.dat"))));
-		const QStringList files = Files(doc);
+		const TempFolder temp("missing");
+		const auto files = Contents(doc);
 		QPointer<QDialog> dialog = ImportFromGateway(doc);
 		QVERIFY(dialog);
 		Choose(dialog, { "XGWA", "XGWB" });
@@ -6606,8 +6623,8 @@ private Q_SLOTS:
 		for (int n = 0; n < 2; ++n)
 		{
 			QTest::mouseClick(Button(dialog, "Import Recommended"), Qt::LeftButton);
-			QTRY_VERIFY2(Text(dialog).contains("Could not create file"), qPrintable(Text(dialog)));
-			QCOMPARE(Files(doc), files);
+			QTRY_VERIFY2(Text(dialog).contains("Could not create a temporary folder"), qPrintable(Text(dialog)));
+			QCOMPARE(Contents(doc), files);
 			if (n)	QCOMPARE(CountRequests("GET /scenery/88001"), loaded);
 			else	loaded = CountRequests("GET /scenery/88001");
 			QTest::mouseClick(Button(dialog, "Back"), Qt::LeftButton);
@@ -6629,6 +6646,20 @@ private Q_SLOTS:
 		QCOMPARE(dynamic_cast<WED_Airport *>(WED_GetWorld(doc.d)->GetNthChild(0))->GetSceneryID(), 95001);
 		QCOMPARE(dynamic_cast<WED_Airport *>(WED_GetWorld(doc.d)->GetNthChild(1))->GetSceneryID(), 95750);
 		QVERIFY(sAlerts.isEmpty());
+#endif
+	}
+
+	void badMetadataIsEmpty()
+	{
+#if HAS_GATEWAY
+		QTemporaryDir dir;
+		QFile file(dir.filePath("metadata.csv"));
+		QVERIFY(file.open(QIODevice::WriteOnly) && file.write("icao,city\nXGWA,Betaville\n") > 0);
+		file.close();
+		CSVParser::CSVTable table = Metadata();
+		QVERIFY(!table.GetRows().empty());
+		QVERIFY(!WED_ReadMetadataCSV(file.fileName().toStdString(), table));
+		QVERIFY(table.GetHeader().empty() && table.GetRows().empty());
 #endif
 	}
 
@@ -6862,13 +6893,16 @@ private Q_SLOTS:
 		QTRY_VERIFY(asked.contains("XGWF"));
 		QPushButton * skip = Button(dialog, "Skip");
 		QVERIFY(skip && skip->isEnabled() && !Button(dialog, "Back")->isEnabled());
-		QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);				// it is the default button
+		QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);				// may have been meant for the page before
+		QCOMPARE(Shown(dialog), QString("download"));
+		skip->setFocus();
+		QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);				// now it is meant
 		QCOMPARE(Shown(dialog), QString("airports"));
 		QCOMPARE(Row(Page(dialog), "XGWC").siblingAtColumn(3).data().toString(), QString("2022-02-03"));
 		for (const char * id : { "XGWF", "XGWG" }) QCOMPARE(Row(Page(dialog), id).siblingAtColumn(3).data().toString(), QString("Unknown"));
 		const QString note = dialog->findChild<QLabel *>("note")->text();
 		QVERIFY2(note.contains(" 2 airports "), qPrintable(note));
-		QVERIFY(Button(dialog, "Next") == skip && !skip->isEnabled());
+		QVERIFY(Button(dialog, "Next") == skip && !skip->isEnabled() && skip->isDefault());
 		asked.clear();
 		QTest::qWait(300);
 		QVERIFY(asked.isEmpty());											// nothing goes on behind it

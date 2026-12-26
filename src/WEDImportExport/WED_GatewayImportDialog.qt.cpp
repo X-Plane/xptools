@@ -170,7 +170,11 @@ void	WED_GatewayImportDialog::ReadAirports(const string& path)
 				mWaiting.push_back(n);
 				mApts[n].date = "Unknown";
 			}
-	if (!mWaiting.empty()) Offer("Skip", [this] { ShowAirports(); });
+	if (!mWaiting.empty())
+	{
+		Offer("Skip", [this] { ShowAirports(); });
+		mNext->setDefault(false);								// a Return that comes now was meant for something else. ShowPage takes it back.
+	}
 	GetAccepted(0);
 }
 
@@ -405,6 +409,7 @@ void	WED_GatewayImportDialog::ShowPage(QWidget * page)
 	setWindowTitle(page == mVersions ? "Import from Gateway: " + Str(mIcao) : QString("Import from Gateway"));
 	mBack->setEnabled(mBackTo);
 	mWithFile->setEnabled(page == mAirports);
+	mNext->setDefault(true);
 	UpdateNext();
 
 	// Last, as Qt has moved the focus on from a button that was disabled, for example to Cancel. While something is loading no button has it, else one

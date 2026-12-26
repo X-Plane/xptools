@@ -48,6 +48,7 @@ bool WED_ReadMetadataCSV(const string& path, CSVParser::CSVTable& out)
 	out = CSVParser(',', text).ParseCSV();
 	if (!out.GetHeader().empty() && out.GetHeader()[0] == "airport_id") return true;
 	LOG_MSG("E/MDU %s isn't a list of metadata\n", path.c_str());			// for example the login page of a network
+	out = CSVParser::CSVTable({ }, { });
 	FILE_delete_file(path.c_str(), false);
 	return false;
 }

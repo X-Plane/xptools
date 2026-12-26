@@ -46,10 +46,7 @@
 #include "WED_ExclusionZone.h"
 #include "WED_MetaDataDefaults.h"
 
-#if DEV
-//If you want to have the zip,dsf.txt, and apt.dat stay on the HDD instead of being deleted instantly
-#define SAVE_ON_HDD 0
-#endif
+#include <filesystem>
 
 //--Reading what the Gateway sends, and importing it. The window is in WED_GatewayImportDialog.qt.cpp--
 
@@ -78,16 +75,11 @@ static void	AddCode(string& codes, const string& code)
 	codes += (codes.empty() ? "" : ",") + code;
 }
 
-// Names from the server become names of files in the package: they must not lead out of it
+// Names from the server become names of files and folders: they must not lead out of ours
 static bool	IsBadName(const string& name)
 {
 	for (unsigned char c : name) if (c < ' ' || c == '/' || c == '\\' || c == ':') return true;
 	return name.empty() || name == "." || name == "..";
-}
-
-static bool	IsLibrary(const string& icao)			// its .txt would be the user's library.txt
-{
-	return strcasecmp(icao.c_str(), "library") == 0;
 }
 
 bool	WED_ReadGatewayAirports(const string& json, vector<GatewayAirport>& out, string& error)
@@ -128,7 +120,7 @@ bool	WED_ReadGatewayAirports(const string& json, vector<GatewayAirport>& out, st
 				}
 				if (one["Deprecated"].asInt() == 0) apt.scenery_id = recommended;
 			}
-			if (!IsBadName(apt.icao) && !IsLibrary(apt.icao)) out.push_back(apt);		// also the name of a folder in the cache
+			if (!IsBadName(apt.icao)) out.push_back(apt);		// also the name of a folder in the cache
 		}
 		return true;
 	}
@@ -190,39 +182,26 @@ bool	WED_ReadGatewayPack(const string& json, GatewayPack& out, string& error)
 	return false;
 }
 
-// The files that an import writes into the package. If it fails they go again, and what was there before comes back.
-class PackFiles {
-public:
-	~PackFiles()
+// For the files of one pack. The package of the user can have some with the same names, and WED needs none of them after the import.
+struct TempFolder {
+	string	path;					// with a slash at the end; empty if there is none
+	string	error;
+	TempFolder(void)
 	{
-		for (auto f = mFiles.rbegin(); f != mFiles.rend(); ++f)		// backwards, as two packs can have the same ID
+		std::error_code err;
+		const std::u8string name = (std::filesystem::temp_directory_path(err) / "wed_import_XXXXXX").u8string();
+		path.assign(name.begin(), name.end());
+		if (!err && mkdtemp(path.data()))
 		{
-			FILE_delete_file(f->path.c_str(), false);
-			if (!f->old.empty()) FILE_rename_file(f->old.c_str(), f->path.c_str());
+			path += DIR_STR;
+			return;
 		}
+		error = "Could not create a temporary folder" + (err ? string() : " at " + path) + ", please ensure you have enough space and sufficient permissions";
+		path.clear();
 	}
-	bool	MakeRoom(const string& path, bool is_users)				// before this file is written. False if it can't be.
-	{
-		File f = { path, "", is_users };
-		struct stat there;
-		if (FILE_get_file_meta_data(path, there) == 0)
-		{
-			if ((there.st_mode & S_IFMT) != S_IFREG) return false;
-			f.old = path + ".old";
-			for (int n = 2; FILE_exists(f.old.c_str()); ++n) f.old = path + ".old" + to_string(n);
-			if (FILE_rename_file(path.c_str(), f.old.c_str()) != 0) return false;
-		}
-		mFiles.push_back(f);
-		return true;
-	}
-	void	Keep(void)
-	{
-		for (const File& f : mFiles) if (!f.old.empty() && !f.is_users) FILE_delete_file(f.old.c_str(), false);
-		mFiles.clear();
-	}
-private:
-	struct File { string path, old; bool is_users; };
-	vector<File>	mFiles;
+	~TempFolder()										{ if (!path.empty()) FILE_delete_dir_recursive(path); }
+	TempFolder(const TempFolder&) = delete;
+	TempFolder& operator=(const TempFolder&) = delete;
 };
 
 static string	CantWrite(const string& path)
@@ -254,25 +233,13 @@ static string	UnpackFile(unzFile zip, uLong size, const string& path, const char
 	return good ? "" : damaged;
 }
 
-// Writes <ID>.zip, <ID>.dat and, if there is one, <ID>.txt into the package. What else is in the zip isn't needed, and could replace files of the user.
-static bool	UnpackPack(const GatewayPack& pack, const string& path, PackFiles& files, bool& has_dsf, string& error, bool& is_packs_fault)
+// Writes <ID>.zip, <ID>.dat and, if there is one, <ID>.txt into the folder. What else is in the zip isn't needed.
+static bool	UnpackPack(const GatewayPack& pack, const string& path, bool& has_dsf, string& error, bool& is_packs_fault)
 {
 	const string of = pack.icao.empty() ? "The pack without an ID" : "The pack of " + pack.icao, damaged = of + " is damaged.", bad_name = of + " has a file with a bad name.";
 	if (IsBadName(pack.icao)) { error = bad_name; return false; }
-	if (IsLibrary(pack.icao))
-	{
-		error = "The airport ID \"" + pack.icao + "\" isn't allowed.";
-		return false;
-	}
 
 	const string zip_path = path + pack.icao + ".zip";
-	const bool is_users = !FILE_exists(zip_path.c_str());		// an import always leaves a .zip too, so without it the other two aren't of one
-	if (!files.MakeRoom(zip_path, false))
-	{
-		error = CantWrite(zip_path);
-		is_packs_fault = false;
-		return false;
-	}
 	{
 		RAII_FileHandle file(zip_path, "wb");
 		bool written = file && fwrite(pack.zip.data(), 1, pack.zip.size(), file()) == pack.zip.size();
@@ -303,7 +270,7 @@ static bool	UnpackPack(const GatewayPack& pack, const string& path, PackFiles& f
 		sizes.emplace(name, info.uncompressed_size);	// the first one, as unzLocateFile finds it
 	}
 	if (err != UNZ_END_OF_LIST_OF_FILE) { error = damaged; return false; }
-	if (!sizes.count(dat)) { error = of + " has no airport."; return false; }		// there may be one of an earlier import in the package
+	if (!sizes.count(dat)) { error = of + " has no airport."; return false; }
 
 	for (const string& name : { dat, dsf })
 	{
@@ -311,12 +278,6 @@ static bool	UnpackPack(const GatewayPack& pack, const string& path, PackFiles& f
 		if (found == sizes.end()) continue;
 		if (found->second > MAX_UNPACKED) { error = of + " is too large."; return false; }
 		if (unzLocateFile(zip.get(), name.c_str(), 1) != UNZ_OK) { error = damaged; return false; }
-		if (!files.MakeRoom(path + name, is_users))
-		{
-			error = CantWrite(path + name);
-			is_packs_fault = false;
-			return false;
-		}
 		error = UnpackFile(zip.get(), found->second, path + name, name == dsf ? "w" : "wb", damaged, is_packs_fault);
 		if (!error.empty()) return false;
 	}
@@ -343,14 +304,19 @@ static void	DropXP11Zones(WED_Airport * apt)
 }
 
 // Null with an error. A command must be open.
-static WED_Airport *	ImportPack(WED_Document * doc, const GatewayPack& pack, const CSVParser::CSVTable& metadata, PackFiles& files, set<int>& groups, string& error, bool& is_packs_fault)
+static WED_Airport *	ImportPack(WED_Document * doc, const GatewayPack& pack, const CSVParser::CSVTable& metadata, set<int>& groups, string& error, bool& is_packs_fault)
 {
-	string path;
-	doc->LookupPath(path);
+	const TempFolder folder;
+	if (folder.path.empty())
+	{
+		error = folder.error;
+		is_packs_fault = false;
+		return nullptr;
+	}
 	bool has_dsf = false;
-	if (!UnpackPack(pack, path, files, has_dsf, error, is_packs_fault)) return nullptr;
+	if (!UnpackPack(pack, folder.path, has_dsf, error, is_packs_fault)) return nullptr;
 
-	const string dat = path + pack.icao + ".dat", dsf = path + pack.icao + ".txt";
+	const string dat = folder.path + pack.icao + ".dat", dsf = folder.path + pack.icao + ".txt";
 	vector<WED_Airport *> apts;
 	WED_ImportOneAptFile(dat, WED_GetWorld(doc), &apts);		// shows an alert itself if it isn't an apt.dat
 	if (apts.empty())
@@ -369,11 +335,6 @@ static WED_Airport *	ImportPack(WED_Document * doc, const GatewayPack& pack, con
 	for (int n = 0; n < apt->CountChildren(); ++n) groups.insert(apt->GetNthChild(n)->GetID());		// the ones that the import has made
 	fill_in_airport_metadata_defaults(*apt, metadata);		// also sets the 2D/3D label, so it needs what is in the DSF
 	add_iso3166_country_metadata(*apt);
-
-#if !SAVE_ON_HDD && !GATEWAY_IMPORT_FEATURES
-	for (const string& file : { dsf, dat, path + pack.icao + ".zip" })
-		if (file != dsf || has_dsf) FILE_delete_file(file.c_str(), false);
-#endif
 	return apt;
 }
 
@@ -385,11 +346,10 @@ bool	WED_ImportGatewayPacks(WED_Document * doc, WED_MapPane * map, WED_PropertyP
 	wrl->StartOperation("Import Scenery Pack");
 	WED_Airport * last = nullptr;
 	set<int> groups;
-	PackFiles files;
 	for (const GatewayPack& pack : packs)
 	{
 		bool is_packs_fault = true;
-		last = ImportPack(doc, pack, metadata, files, groups, error, is_packs_fault);
+		last = ImportPack(doc, pack, metadata, groups, error, is_packs_fault);
 		if (!last)
 		{
 			if (bad_pack && is_packs_fault) *bad_pack = &pack - packs.data();
@@ -407,7 +367,6 @@ bool	WED_ImportGatewayPacks(WED_Document * doc, WED_MapPane * map, WED_PropertyP
 	sel->Insert(last);
 	map->ZoomShowSel();
 	wrl->CommitOperation();
-	files.Keep();
 	return true;
 }
 
