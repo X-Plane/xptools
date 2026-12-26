@@ -7,6 +7,8 @@
 # From the environment:
 #   TIMEOUT=600   time limit in seconds; the exit code is then 124. A program that doesn't end by itself then is killed 5 seconds later.
 #   SCALE=1.5     display scale: the real one on Wayland, Qt's own (QT_SCALE_FACTOR) on X11
+#   KEEP=1        don't delete the temporary folder at the end, and print where it is. The program's own temporary files are in its tmp:
+#                 the scratch folders of test/mcp and of WEDQtTest, which then also keeps the packages of failed tests, in "failed".
 #   POINTER=0     no fake mouse on Wayland; Qt then opens no popups (see fake_pointer.c)
 #
 # Exit code 125: KWin, the fake mouse or the scale failed, so the program did not run.
@@ -22,10 +24,10 @@ scale=${SCALE:-1}
 unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET XAUTHORITY SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS QT_QPA_PLATFORM
 
 d= session=
-trap 'rm -rf "$d"' EXIT
+trap 'if [[ $KEEP && $d ]]; then echo "headless.sh: kept $d" >&2; else rm -rf "$d"; fi' EXIT
 trap '[[ ${session:-$!} ]] || exit 125; kill ${session:-$!} 2>/dev/null' HUP INT TERM		# $!: just before session is set
 d=$(mktemp -d /tmp/headless.XXXXXX) || exit 125			# short, as the path of a socket has a limit
-mkdir -m 700 "$d/run" "$d/config"
+mkdir -m 700 "$d/run" "$d/config" "$d/tmp"
 touch "$d/out"
 
 # No service files, so no portal or wallet starts in here
@@ -68,7 +70,7 @@ fi
 		echo "for i in {1..100}; do grep -q ready $d/pointer && break; kill -0 \$pointer 2>/dev/null || break; sleep .1; done"
 		echo "grep -q ready $d/pointer || exit"
 	fi
-	echo "$(printf '%q ' "$@") > $d/out 2>&1"
+	echo "TMPDIR=$d/tmp $(printf '%q ' "$@") > $d/out 2>&1"
 	echo "echo \$? > $d/status"
 	[[ $pointer == 1 ]] && echo 'kill $pointer'
 } > "$d/session.sh"
