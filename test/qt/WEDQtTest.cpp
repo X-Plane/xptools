@@ -5185,8 +5185,8 @@ private Q_SLOTS:
 #if HAS_GATEWAY
 		QFETCH(bool, drop);
 		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
-		gExportTarget = wet_xplane_1200;
 		Doc doc = NewDoc();
+		gExportTarget = wet_xplane_1200;							// after it, as opening a document sets it from the prefs
 		const string before = doc.Content();
 		const vector<GatewayPack> packs { MakePack("XGWA", 95001, FakeGateway::Zip(FakeGateway::PackFiles("XGWA", 41))), MakePack("XGWB", 88001, FakeGateway::Zip(FakeGateway::PackFiles("XGWB", 42, true))) };
 		string error;
@@ -5236,8 +5236,8 @@ private Q_SLOTS:
 #if HAS_GATEWAY
 		const string how = QTest::currentDataTag();
 		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
-		gExportTarget = wet_xplane_1200;
 		Doc doc = NewDoc();
+		gExportTarget = wet_xplane_1200;							// after it, as opening a document sets it from the prefs
 		const GatewayPack good = MakePack("XGWA", 95001, FakeGateway::Zip(FakeGateway::PackFiles("XGWA", 41)));
 		string error, icao = "XGWA", expect = "damaged";
 		map<string, string> files = FakeGateway::PackFiles(icao, 42);
