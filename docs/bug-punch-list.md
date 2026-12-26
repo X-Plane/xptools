@@ -700,7 +700,8 @@ older size from the message, and the window stays at it. `XWin::Resize`, the gro
   - Docking the floating library panel in a document window that is too narrow for it. `QLayout::activate` raises the minimum
     size of the window, and `QWidget::setMinimumSize` then makes it larger, about when the focus comes back from the panel.
   - A dialog whose layout has a fixed size and that needs more room right after it was shown: its last line stayed cut. Seen in the
-    metadata update on 2026-12-26, every time in some states. It has room for the longest text from the start now, so its size never changes.
+    metadata update on 2026-12-26, every time in some states. It has room for five lines from the start now, so its size only changes for a
+    longer text: a server's 200 characters if they are very wide, or the long path of a file that could not be saved.
   - Not a document window with a stored size: it gets that while it opens, when it is hidden for a moment and gets a new surface.
 - Fix direction: in `src/UI`, for every size that the program sets, so also for the menu bar and the growth by Qt's layout, not only in
   `Resize`. Set it again, once, if the size from just before comes back right after. Not if the compositor means it: a window that became

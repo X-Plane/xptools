@@ -4467,6 +4467,23 @@ private Q_SLOTS:
 		QTest::qWait(300);
 		QVERIFY(done == 0 && asked == 1);					// this one doesn't try again
 		QVERIFY(text->text().contains("could not be saved"));
+		play({ WED_file_cache_response(100, string(300, 'x') + " could not be saved, check it", cache_error_type_disk_write, "/x", cache_status_available) });
+		QTRY_COMPARE(failed, 1);
+		QVERIFY(text->text().endsWith("check it"));			// only a server's text is cut
+		play({ WED_file_cache_response(0, string(300, 'x') + " end", cache_error_type_server_side, "", cache_status_error) });
+		QTRY_COMPARE(failed, 1);
+		QVERIFY(!text->text().contains("end"));
+
+		QTemporaryFile log;									// what is wrong is in the log, without a password that is in the address
+		QVERIFY(log.open());
+		FILE * wed_log = std::exchange(gLogFile, fopen(log.fileName().toUtf8().constData(), "w"));
+		script = { error, cooling };
+		asked = done = failed = 0;
+		box.Start(WED_file_cache_request(cache_domain_airports_json, "test", "http://tester:not-a-password@127.0.0.1/list?key=1"), "test", [](const string&) { });
+		const bool twice = QTest::qWaitFor([&] { return asked > 2; });
+		fclose(std::exchange(gLogFile, wed_log));
+		QVERIFY(twice);
+		QCOMPARE(log.readAll(), QByteArray("E/DL http://127.0.0.1/list: broken\n"));
 
 		play({ loading });
 		QTRY_VERIFY(asked);
@@ -4474,6 +4491,10 @@ private Q_SLOTS:
 		play({ Loading(-1234) });							// the size isn't known
 		QTRY_VERIFY(asked);
 		QVERIFY(bar->isVisible() && bar->maximum() == 0 && text->text().contains("1234 kB"));
+		play({ Loading(-1) });								// nothing has arrived yet
+		QTRY_VERIFY(asked);
+		QVERIFY(bar->isVisible() && bar->maximum() == 0);
+		QCOMPARE(text->text(), QString("Downloading test..."));
 		box.ShowText("<b>that's all</b>");
 		const size_t before = asked;
 		QTest::qWait(300);
@@ -4568,13 +4589,41 @@ private Q_SLOTS:
 		WED_DoUpdateMetadata(doc.d);
 		dialog = ShownDialog();
 		QVERIFY(dialog);
-		QTRY_COMPARE(dialog->findChild<QLabel *>("text")->text(), QString("There is no metadata for XNONE. Check the Airport ID."));
+		QTRY_COMPARE(dialog->findChild<QLabel *>("text")->text(), QString("There is no metadata for XNONE. Check the Airport ID and the ICAO and FAA codes."));
 		QCOMPARE(CountUndos(doc), before);
 		QCOMPARE(doc.d->GetArchive()->IsDirty(), dirty);
 		QVERIFY(!apt()->ContainsMetaDataKey(wed_AddMetaDataLGuiLabel));
 		QTest::keyClick(dialog, Qt::Key_Return);			// the one button
 		QTRY_VERIFY(!dialog);
 		QVERIFY(sAlerts.isEmpty());
+#endif
+	}
+
+	void updateMetadataTwice()										// the second time nothing is missing, so nothing changes and Redo stays
+	{
+#if HAS_GATEWAY
+		Doc doc = NewDoc();
+		FILL(doc);
+		SELECT_AIRPORT(doc, "XTST");
+		auto update = [&](const QString& says)
+		{
+			WED_DoUpdateMetadata(doc.d);
+			QPointer<QDialog> dialog = ShownDialog();
+			QVERIFY(dialog);
+			QLabel * text = dialog->findChild<QLabel *>("text");
+			QTRY_VERIFY2(text->text().contains(says), qPrintable(text->text()));
+			delete dialog;
+		};
+		update("was updated");
+		if (QTest::currentTestFailed()) return;
+		doc.Select("Tower");
+		doc.d->GetUndoMgr()->Undo();
+		QVERIFY(doc.d->GetUndoMgr()->HasRedo());
+		const string before = doc.Content();
+		const int undos = CountUndos(doc), dirty = doc.d->GetArchive()->IsDirty();
+		update("Nothing was missing");
+		QVERIFY(doc.Content() == before && CountUndos(doc) == undos && doc.d->GetArchive()->IsDirty() == dirty);
+		QVERIFY(doc.d->GetUndoMgr()->HasRedo());
 #endif
 	}
 

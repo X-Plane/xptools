@@ -65,6 +65,7 @@ QString	WED_MetadataDialog::Update(const string& path)
 	string id;
 	apt->GetICAO(id);
 	if (id.empty()) id = "this airport";
+	const auto before = apt->GetMetaData();
 	bool in_table;
 	apt->StartCommand("Update " + id + "'s Metadata");
 	apt->StateChanged();									// else undo doesn't get the old metadata
@@ -73,7 +74,13 @@ QString	WED_MetadataDialog::Update(const string& path)
 	{
 		apt->AbortCommand();								// it sets the 2D/3D label all the same
 		LOG_MSG("I/MDU No metadata for %s\n", id.c_str());
-		return "There is no metadata for " + QString::fromStdString(id) + ". Check the Airport ID.";
+		return "There is no metadata for " + QString::fromStdString(id) + ". Check the Airport ID and the ICAO and FAA codes.";
+	}
+	if (apt->GetMetaData() == before)
+	{
+		apt->AbortCommand();
+		LOG_MSG("I/MDU Nothing new for %s\n", id.c_str());
+		return "Nothing was missing in the metadata of " + QString::fromStdString(id) + ".";
 	}
 	apt->CommitCommand();
 	LOG_MSG("I/MDU Updated the metadata of %s\n", id.c_str());

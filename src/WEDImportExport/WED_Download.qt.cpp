@@ -4,6 +4,7 @@
 #include <QLabel>
 #include <QProgressBar>
 #include <QRegularExpression>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <utility>
 
@@ -68,7 +69,12 @@ void	WED_Download::Ask(void)
 	const WED_file_cache_response res = sAsk ? sAsk(mRequest) : gFileCache.request_file(mRequest);
 
 	QString message = QString::fromStdString(res.out_error_human);
-	if (message.size() > 200) message = message.left(200) + "...";		// a server can send a whole page
+	if (res.out_status == cache_status_error && message.size() > 200) message = message.left(200) + "...";		// a server can send a whole page
+	auto log = [&]
+	{
+		const QString url = QUrl(QString::fromStdString(mRequest.in_url)).toString(QUrl::RemoveUserInfo | QUrl::RemoveQuery);
+		LOG_MSG("E/DL %s: %s\n", qPrintable(url), qPrintable(message));
+	};
 
 	switch (res.out_status)
 	{
@@ -84,11 +90,13 @@ void	WED_Download::Ask(void)
 		}
 		else											// It could not be saved. The next answer would give the broken file as good.
 		{
+			log();
 			ShowText(message);
 			TellFailed();
 		}
 		break;
 	case cache_status_error:
+		log();
 		mError = message;
 		mBar->hide();
 		SetText(mError);
@@ -104,8 +112,8 @@ void	WED_Download::Ask(void)
 
 void	WED_Download::ShowProgress(float progress)
 {
-	const bool is_size_known = progress >= 0;			// else these are the kB so far
-	SetText("Downloading " + mWhat + (is_size_known ? QString("...") : QString("... %1 kB").arg(int(-progress))));
+	const bool is_size_known = progress >= 0;			// else these are the kB so far, and -1 also means that nothing has arrived yet
+	SetText("Downloading " + mWhat + (progress >= -1 ? QString("...") : QString("... %1 kB").arg(int(-progress))));
 	mBar->setRange(0, is_size_known ? 100 : 0);
 	if (is_size_known) mBar->setValue(int(progress));
 	mBar->show();

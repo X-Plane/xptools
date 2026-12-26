@@ -183,7 +183,7 @@ differently by each caller**, so check it when you touch any of these:
   Cooling ≠ downloading, so it `Stop()`s and does `mPhase++` without showing the cooling message.
 - **`WED_Download` handles all of them; use it for new dialogs.** It shows the reason and the countdown, and goes on asking, so the
   cache starts the next try. It takes "available" with an error text as a failure and doesn't ask again. After `error` *or* a first
-  answer of `cooling`, from an earlier failure, it calls `failed`. See [gui-framework.md](gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download).
+  answer of `cooling`, from an earlier failure, it calls `failed`. Each failure is in the log with its address. See [gui-framework.md](gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download).
 - `WED_GatewayExportDialog` stops the timer on cooling and hangs in the
   download phase. On **error** it calls `InterpretNetworkError(&mAirportMetadataCURLHandle->get_curl_handle())`,
   but `mAirportMetadataCURLHandle` is only ever set to `NULL`. **That's a null dereference whenever the metadata

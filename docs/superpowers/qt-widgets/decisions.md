@@ -649,7 +649,7 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **The dialog has a fixed size with room for five lines.** So it doesn't jump, and on Wayland no line is lost (see the punch list), except with a long answer in very wide letters. Cost: it looks a bit empty with one line.
 - **Text that is being typed in a table is saved first.** The new rows threw it away, and an Airport ID that was just typed is the one the user means.
 - **The command for another airport while the dialog is open** replaces it. Only the MCP server can do that.
-- **A second update of the same airport** says "updated" again and is another undo step, as before, though nothing changes.
+- **A second update of the same airport** says "Nothing was missing" and is no undo step (changed 2026-12-26). It was one before, though nothing changed, and Redo was gone.
 - **Reverse:** `WED_Download.qt.cpp` and `WED_MetadataDialog.qt.cpp`; the cache's texts are in `WED_FileCache.cpp`.
 
 ## 65. A file that WED doesn't know never pushes the backup out (2026-12-26, part 6, Task 0a)
