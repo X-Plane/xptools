@@ -431,6 +431,11 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
 - **Two clicks that arrive at the same moment don't open a table cell.** A test that sends them without a pause, or a
   compositor that stalls, looks like a lost double-click.
 
+- **On Wayland `ShowWindow` makes a new surface each time** (`RenewSurface`). Qt makes the first one, with the size of that moment, as soon as an OpenGL widget comes into the window. Mesa's first picture
+  keeps that size, though the system has asked for another one meanwhile. KWin 5.24 (Ubuntu 22.04) believes the picture: a new document window was "maximized" at 1024 x 768 in the corner of the screen,
+  and after `XWin::Resize` a maximised window got its old size back. Newer KWins don't. When a surface goes, Qt sends a close event to each window that has it as its transient parent,
+  so floating panels must be taken off for that moment.
+
 - **Tests that can hang use `WatchForHangs`** (`test/qt/XWinQtTest.h`), as a nested loop that never ends would stop all tests. It prints the windows, the focus and the stack, and runs the tests after it in a
   new process. Give the timer `HANG_TIME`: a `QTRY_` that fails needs 15 s or more, and a shorter watchdog calls that a hang.
 

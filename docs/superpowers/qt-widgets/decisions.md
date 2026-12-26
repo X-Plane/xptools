@@ -915,3 +915,19 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** the last one, and only if the focus was in one of these tabs. After Restore Frames it goes to the map if it would be lost or covered.
 - **Reason:** with the hierarchy as a tab, Delete would remove objects that nobody sees. An open name editor would stay open, out of sight.
 - **Reverse:** `TabToFront` and `RescueFocus` in `XWinPanels.qt.cpp`.
+
+## 86. On Wayland each window gets a new surface when it is shown (2026-12-27, part 8, Task 1b)
+
+- **Question:** with KWin 5.24 (Ubuntu 22.04) a maximized window took the size of its first OpenGL picture, which was still the old one. Where to put that right?
+- **Options:** only in `XWin::Resize`, where a stored size got lost; in `ShowWindow`, for all windows; leave it, as newer KWins don't do it.
+- **Choice:** in `ShowWindow`, on any Wayland, without a look at the compositor's version.
+- **Reason:** a new document window was hit too, at 1024 x 768 in the corner of the screen. Ubuntu 22.04 is the oldest system that we build for.
+- **Cost:** Qt closes the windows that belong to the old surface, so floating panels are taken off for that moment.
+- **Reverse:** `RenewSurface` in `XWin.qt.cpp`; `maximisedFillsScreen` and `maximisedWindowTakesSize` show whether it is still needed.
+
+## 87. The warning after an uncertain upload keeps the sentence about Return (2026-12-27, part 8, Task 1b)
+
+- **Question:** "Click "Upload" to send the airport. The Return key does that only after you have typed something here." was to go when the form warns against another upload. All of it?
+- **Choice:** only the first sentence. The form still says when Return does something.
+- **Reason:** the button looks like the default one, and Return does nothing at first. Without the sentence that looks like a fault.
+- **Reverse:** `UpdateForm` in `WED_GatewayExportDialog.qt.cpp`.

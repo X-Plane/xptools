@@ -187,6 +187,17 @@ QWidget *	XWinQtImpl::DialogParent(void)
 	return best;
 }
 
+// On Wayland, the first picture of a window with OpenGL still has the size that the window had when Qt made its surface. KWin 5.24 (Ubuntu 22.04)
+// then gives the window that size, also a maximised one. A new surface has no such picture.
+static void	RenewSurface(QWindow * window)
+{
+	QWindowList children;					// Qt closes them when the surface goes, floating panels for example
+	for (QWindow * w : QGuiApplication::topLevelWindows())
+		if (w->transientParent() == window) { w->setTransientParent(nullptr); children << w; }
+	window->destroy();						// showing it makes a new one
+	for (QWindow * w : children) w->setTransientParent(window);
+}
+
 void	XWinQtImpl::ShowWindow(void)
 {
 	XWinQtKeep keep(this);
@@ -204,6 +215,7 @@ void	XWinQtImpl::ShowWindow(void)
 	QList<QDockWidget *> floating;
 	for (const Panel& p : panels)
 		if (!isVisible() && p.dock->isFloating() && p.dock->isVisible()) { p.dock->hide(); floating << p.dock; }
+	if (!isVisible() && windowHandle() && QGuiApplication::platformName().startsWith("wayland")) RenewSurface(windowHandle());
 	show();
 	if (owner)						// else they are gone with it
 		for (QDockWidget * dock : floating) dock->show();

@@ -4,6 +4,7 @@
 #include "XQtApp.qt.h"
 #include "XQtKeys.qt.h"
 #include "XWin.qt.h"
+#include "XMenuModel.h"
 #include "GUI_Defs.h"
 #include "GUI_PixelScale.h"
 #include "PlatformUtils.h"
@@ -318,6 +319,47 @@ private Q_SLOTS:
 		GLWin w(nullptr);
 		QVERIFY(w.GetVisible());
 		QVERIFY(w.Open());
+	}
+
+	void maximisedFillsScreen()							// like a new document window: hidden at first
+	{
+		GLWin w(xwin_style_resizable | xwin_style_fullscreen);
+		XMenuModel menu;
+		menu.title = "File";
+		w.SetMenuBarModel({ &menu }, true);
+		w.SetVisible(true);
+		QVERIFY(w.Open());
+		QTRY_VERIFY(w.mImpl->isActiveWindow());
+		QTest::qWait(300);
+		QVERIFY(w.mImpl->isMaximized());
+		const QSize now = w.mImpl->QWidget::size(), screen = w.mImpl->screen()->availableGeometry().size();
+		QVERIFY2(now.width() >= screen.width() - 2 && now.height() > screen.height() * 3 / 4, qPrintable(QString("%1 x %2").arg(now.width()).arg(now.height())));
+		QCOMPARE(w.reshaped.back(), w.Widget()->size());
+	}
+
+	// KWin 5.24 (Ubuntu 22.04) believes the first frame, not what the window says about its size, and tells the window so once it is active
+	void maximisedWindowTakesSize_data()
+	{
+		QTest::addColumn<bool>("painted");
+		QTest::newRow("while it opens") << false;
+		QTest::newRow("later") << true;
+	}
+	void maximisedWindowTakesSize()
+	{
+		QFETCH(bool, painted);
+		GLWin w(kStyle | xwin_style_fullscreen);
+		QVERIFY(w.mImpl->isMaximized());
+		if (painted) QVERIFY(w.Open());
+		w.Resize(500, 350);
+		QVERIFY(w.Open());
+		QTRY_VERIFY(w.mImpl->isActiveWindow());
+		QTest::qWait(300);
+		QCOMPARE(w.mImpl->QWidget::size(), QSize(500, 350));
+		QCOMPARE(w.Widget()->size(), QSize(500, 350));
+		QVERIFY(!w.mImpl->isMaximized());
+		QVERIFY(w.Redraw());
+		QCOMPARE(w.reshaped.back(), QSize(500, 350));
+		QCOMPARE(w.error, GLenum(GL_NO_ERROR));
 	}
 
 	void setGLContextOfOpenWindow()
