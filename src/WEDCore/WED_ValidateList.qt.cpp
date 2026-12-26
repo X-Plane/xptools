@@ -89,7 +89,7 @@ WED_ValidateDialog::WED_ValidateDialog(QWidget * parent, WED_Document * doc, WED
 		zooms[0]->setDefault(true);
 		QObject::connect(zooms[0], &QPushButton::clicked, this, [this] { ZoomTo(); });
 		QObject::connect(zooms[1], &QPushButton::clicked, this, [this] { mMap->ZoomShowSel(mZoom *= 1.4); });
-		QObject::connect(mTable->List(), &QTreeView::doubleClicked, this, [this] { ZoomTo(); });		// not activated, see WED_AptImportDialog
+		mTable->chosen = [this] { ZoomTo(); };
 		for (QPushButton * b : zooms) b->setEnabled(false);
 	}
 	mTable->changed = [this, zooms](bool by_search)

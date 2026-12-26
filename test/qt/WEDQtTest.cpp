@@ -292,6 +292,17 @@ static void	ClickRow(QWidget * dialog, const QString& text, Qt::KeyboardModifier
 	QTest::mouseClick(list->viewport(), Qt::LeftButton, m, list->visualRect(at).center());
 }
 
+static void	DoubleClickRow(QWidget * dialog, const QString& text, Qt::MouseButton button = Qt::LeftButton, Qt::KeyboardModifiers m = Qt::NoModifier)	// with both presses
+{
+	QTreeView * list = dialog->findChild<QTreeView *>("list");
+	const QModelIndex at = Row(dialog, text);
+	QVERIFY2(at.isValid(), qPrintable(text));
+	list->scrollTo(at);
+	const QPoint pos = list->visualRect(at).center();
+	QTest::mouseClick(list->viewport(), button, m, pos);
+	QTest::mouseDClick(list->viewport(), button, m, pos);
+}
+
 static QPushButton *	Button(QWidget * dialog, const QString& text)
 {
 	for (QPushButton * b : dialog->findChildren<QPushButton *>()) if (b->text() == text) return b;
@@ -939,13 +950,17 @@ private Q_SLOTS:
 		QLineEdit * search = table.findChild<QLineEdit *>("search");
 		search->setText("BETA gamma");						// any word
 		QCOMPARE(shown().size(), 3);
+		QCOMPARE(table.findChild<QLabel *>("count")->text(), QString("3 found, 1 of 4 selected"));
 		QCOMPARE(table.Selected(), vector<int>({ 0 }));
 		QVERIFY(by_user == 0 && by_search > 0);
 		search->setText("100");								// not a searchable column
 		QCOMPARE(shown().size(), 0);
+		QCOMPARE(table.findChild<QLabel *>("count")->text(), QString("0 found, 0 of 4 selected"));
+		search->setText(" ");								// finds all, so it's no search
+		QCOMPARE(table.findChild<QLabel *>("count")->text(), QString("0 of 4 selected"));
 		table.Select({ 3 });
 		QVERIFY(search->text().isEmpty());
-		QVERIFY(table.findChild<QLabel *>("count")->text().contains("1 of 4"));
+		QCOMPARE(table.findChild<QLabel *>("count")->text(), QString("1 of 4 selected"));
 
 		table.Select({ 3, 2 });								// the first and the last one on the screen
 		QCOMPARE(table.Selected(), vector<int>({ 2, 3 }));
@@ -968,6 +983,26 @@ private Q_SLOTS:
 		QVERIFY(!table.List()->model()->index(2, 1).data(Qt::ToolTipRole).isValid());
 		search->setText(QString::fromUtf8("\xC3\xB8RL"));	// upper and lower case, not only of English letters
 		QCOMPARE(shown().size(), 1);
+	}
+
+	void searchTableDoubleClick()							// only one that can't mean anything else
+	{
+		WED_SearchTable table({ "ID" }, 1);
+		table.SetRows({ { "A" }, { "B" }, { "C" } });
+		table.show();
+		vector<vector<int>> chosen;
+		table.chosen = [&] { chosen.push_back(table.Selected()); };
+		ClickRow(&table, "A");
+		ClickRow(&table, "B", Qt::ControlModifier);
+		QCOMPARE(table.Selected(), vector<int>({ 0, 1 }));
+		DoubleClickRow(&table, "B", Qt::LeftButton, Qt::ControlModifier);		// B isn't selected any more, or again
+		DoubleClickRow(&table, "C", Qt::LeftButton, Qt::ShiftModifier);
+		DoubleClickRow(&table, "C", Qt::RightButton);
+		DoubleClickRow(&table, "A", Qt::MiddleButton);
+		QTest::mouseDClick(table.List()->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(5, table.List()->viewport()->height() - 5));	// no row
+		QVERIFY(chosen.empty());
+		DoubleClickRow(&table, "C");
+		QVERIFY(chosen == vector<vector<int>>({ { 2 } }));
 	}
 
 	void searchTableWithAllSelected()						// Qt alone needs minutes for it
@@ -4936,6 +4971,17 @@ private Q_SLOTS:
 		QTRY_VERIFY(!dialog);
 		QCOMPARE(Airports(doc), QStringList({ "XCCC" }));
 		QCOMPARE(CountUndos(doc), 1);
+
+		dialog = ImportApt(doc);										// these double-clicks mean something else
+		QVERIFY(dialog);
+		ClickRow(dialog, "XAAA");
+		ClickRow(dialog, "XBBB", Qt::ControlModifier);
+		DoubleClickRow(dialog, "XBBB", Qt::LeftButton, Qt::ControlModifier);
+		DoubleClickRow(dialog, "XBBB", Qt::RightButton);
+		QTest::qWait(50);
+		QVERIFY(dialog && dialog->isVisible() && CountUndos(doc) == 1);
+		QTest::keyClick(dialog, Qt::Key_Escape);
+		QTRY_VERIFY(!dialog);
 
 		dialog = ImportApt(doc);										// Return in the list
 		QVERIFY(dialog);

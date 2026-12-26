@@ -3,6 +3,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMouseEvent>
 #include <QSortFilterProxyModel>
 #include <QStandardItemModel>
 #include <QTreeView>
@@ -23,6 +24,8 @@ public:
 		mWords = text.simplified().split(' ', Qt::SkipEmptyParts);
 		endFilterChange(Direction::Rows);
 	}
+
+	bool	IsSearching(void) const		{ return !mWords.isEmpty(); }
 
 	QVariant	data(const QModelIndex& at, int role) const override
 	{
@@ -58,8 +61,20 @@ private:
 	QStringList	mWords;
 };
 
+class SearchList : public QTreeView {
+public:
+	bool	plain = false;				// the double-click: doubleClicked comes for each button and with any key held
+
+protected:
+	void	mouseDoubleClickEvent(QMouseEvent * e) override
+	{
+		plain = e->button() == Qt::LeftButton && e->modifiers() == Qt::NoModifier;
+		QTreeView::mouseDoubleClickEvent(e);
+	}
+};
+
 WED_SearchTable::WED_SearchTable(const QStringList& titles, int search_columns, QWidget * parent) : QWidget(parent),
-	mSearch(new QLineEdit), mList(new QTreeView), mCount(new QLabel), mRows(new QStandardItemModel(this)), mFilter(new Filter(search_columns, this))
+	mSearch(new QLineEdit), mList(new SearchList), mCount(new QLabel), mRows(new QStandardItemModel(this)), mFilter(new Filter(search_columns, this))
 {
 	mSearch->setObjectName("search");
 	mSearch->setPlaceholderText("Search");
@@ -98,11 +113,18 @@ WED_SearchTable::WED_SearchTable(const QStringList& titles, int search_columns, 
 		mFilter->Search(text);
 		Mark(selected);
 		mSearching = false;
-		if (Selected() != selected) Changed(true);
+		if (Selected() != selected)	Changed(true);
+		else						ShowCount();
 		QItemSelectionModel * marked = mList->selectionModel();
 		if (marked->hasSelection()) mList->scrollTo(marked->isSelected(mList->currentIndex()) ? mList->currentIndex() : QModelIndex(marked->selection().first().topLeft()));
 	});
 	QObject::connect(mList->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] { if (!mSearching) Changed(false); });
+	// Not activated: where the desktop opens files with one click, that comes with the first one, so nobody could select several. For Return
+	// the dialog has a default button.
+	QObject::connect(mList, &QTreeView::doubleClicked, this, [this](const QModelIndex& at)
+	{
+		if (static_cast<SearchList *>(mList)->plain && mList->selectionModel()->isSelected(at) && chosen) chosen();
+	});
 	Changed(false);
 }
 
@@ -167,6 +189,12 @@ void	WED_SearchTable::Mark(const vector<int>& rows)
 
 void	WED_SearchTable::Changed(bool by_search)
 {
-	mCount->setText(QString("%1 of %2 selected").arg(Selected().size()).arg(mRows->rowCount()));
+	ShowCount();
 	if (changed) changed(by_search);
+}
+
+void	WED_SearchTable::ShowCount(void)
+{
+	const QString found = mFilter->IsSearching() ? QString("%1 found, ").arg(mFilter->rowCount()) : QString();
+	mCount->setText(found + QString("%1 of %2 selected").arg(Selected().size()).arg(mRows->rowCount()));
 }

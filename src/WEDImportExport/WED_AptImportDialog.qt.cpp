@@ -52,16 +52,13 @@ WED_AptImportDialog::WED_AptImportDialog(QWidget * parent, WED_Document * doc, W
 
 	QObject::connect(buttons, &QDialogButtonBox::accepted, this, [this] { Import(); });
 	QObject::connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-	// Not activated: where the desktop opens files with one click, that comes with the first one, so nobody could select several. Return
-	// presses the button.
-	QObject::connect(mTable->List(), &QTreeView::doubleClicked, this, [this] { Import(); });
+	mTable->chosen = [this] { Import(); };
 }
 
 void	WED_AptImportDialog::Import(void)
 {
 	AptVector apts;
 	for (int n : mTable->Selected()) apts.push_back(mApts[n]);
-	if (apts.empty()) return;			// a double-click with Ctrl can deselect
 
 	WED_Thing * wrl = WED_GetWorld(mDoc);
 	wrl->StartOperation("Import apt.dat");

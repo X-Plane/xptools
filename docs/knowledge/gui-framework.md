@@ -543,15 +543,17 @@ The metadata update, `WED_MetadataDialog.qt.cpp`, the apt.dat import, `WED_AptIm
 
 ### Lists that sort and search (`WED_SearchTable` in `WED_SearchTable.qt.h`)
 
-A search field, a `QTreeView` and the number of selected rows. A `QSortFilterProxyModel` is between the view and the rows.
+A search field, a `QTreeView` and the number of selected rows, while searching also of those found. A `QSortFilterProxyModel` is between the view and the rows.
 - **A row in the view isn't a row of the data.** `Selected()` and `Select()` translate. Don't take a row number from an index of the view.
 - **A search drops the selection of the rows it hides,** as Qt does it. `changed` tells whether a search or the user did it. It also comes once from `SetRows`.
 - The selection is taken away during a search and set again after it: Qt goes through all of it for each group of rows that comes or goes, which took 10 seconds for one letter
   with 39000 rows selected. For the same reason `Selected()` reads the ranges and not `selectedRows()`.
+- `SetRows` resets the header: hidden columns and widths, not the sorting. To add rows call it again; `Rows()` is for changing cells.
 - `SetRows` takes texts and numbers only. Set icons on the items of `Rows()` after it, then `resizeColumnToContents` once more.
 - **Numbers sort as numbers but are shown as plain text.** Qt's view would write the ID 88034 as "88,034".
-- **To go on with a double-click, connect `doubleClicked`, not `activated`,** if several rows can be selected. Where the desktop opens files with one click, `activated` comes with
-  the first click, so nobody could select a second row. Return reaches the dialog's default button by itself.
+- **To go on with a double-click, set `chosen`.** It comes only for the left button without a key held, on a selected row: Qt's `doubleClicked` comes for each button and with
+  Ctrl, which selects. Not `activated` either: where the desktop opens files with one click, that comes with the first click, so nobody could select a second row. Return reaches
+  the dialog's default button by itself.
 
 ### Qt timers, clipboard and drags (`GUI_Timer.qt.cpp`, `GUI_Clipboard.qt.cpp`, `XWin.qt.cpp`)
 
