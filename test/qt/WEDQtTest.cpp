@@ -54,7 +54,6 @@
 #include "GUI_QtFocus.qt.h"
 #include "GUI_Table.h"
 #include "GUI_TextTable.h"
-#include "GUI_Timer.h"
 #include "GUI_Window.h"
 #include "PlatformUtils.h"
 #include "WED_AptIE.h"
@@ -7314,7 +7313,10 @@ private Q_SLOTS:
 		QVERIFY(dialog->findChild<QProgressBar *>("busy")->isVisible());
 		for (QPushButton * b : { upload, back, cancel, more }) QVERIFY(!b->isEnabled());
 		QTest::keyClick(dialog->windowHandle(), Qt::Key_Escape);
+		QTest::qWait(50);
+		QVERIFY(dialog && dialog->isVisible());
 		CloseBox(dialog);
+		QTest::qWait(50);
 		QVERIFY(dialog && dialog->isVisible());
 		ClickTwice(dialog, upload);
 		QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);
