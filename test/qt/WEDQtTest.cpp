@@ -5503,7 +5503,7 @@ private Q_SLOTS:
 	{
 		gApplication->MenuPicked(doc.w, wed_ImportGateway);
 		QPointer<QDialog> dialog = ShownDialog();
-		if (!dialog || !dialog->isModal() || !QTest::qWaitForWindowActive(dialog)) return nullptr;
+		if (!dialog || !dialog->isModal() || !QTest::qWaitForWindowFocused(dialog)) return nullptr;		// "Active" is true while its parent is
 		AllowSingleClicks(dialog);
 		return QTest::qWaitFor([&] { return dialog && Shown(dialog) == "airports"; }, 30000) ? dialog.data() : nullptr;
 	}
@@ -5525,7 +5525,7 @@ private Q_SLOTS:
 		QPushButton * next = Button(dialog, "Next"), * back = Button(dialog, "Back"), * with_file = Button(dialog, "Select with File...");
 		QVERIFY(next && back && with_file);
 		QVERIFY(!next->isEnabled() && next->isDefault() && back->isHidden() && with_file->isVisible());
-		QCOMPARE(dialog->focusWidget(), Page(dialog)->findChild<QLineEdit *>("search"));
+		QCOMPARE(QApplication::focusWidget(), Page(dialog)->findChild<QLineEdit *>("search"));
 		QTreeView * list = Page(dialog)->findChild<QTreeView *>("list");
 		QVERIFY(list->model()->rowCount() > 41000);
 		QCOMPARE(list->model()->index(0, 1).data().toString(), QString("Field of XGWA"));		// by name
@@ -5553,14 +5553,14 @@ private Q_SLOTS:
 		QVERIFY(dialog->windowTitle().contains("XGWA"));
 		QCOMPARE(next->text(), QString("Import"));
 		QVERIFY(!next->isEnabled() && next->isVisible() && next->isDefault() && back->isVisible() && with_file->isHidden());
-		QCOMPARE(dialog->focusWidget(), list);						// not Cancel, though "Next" was hidden while it had the focus
+		QCOMPARE(QApplication::focusWidget(), list);						// not Cancel, though "Next" was hidden while it had the focus
 
 		QTest::mouseClick(back, Qt::LeftButton);
 		QCOMPARE(Shown(dialog), QString("airports"));
 		QCOMPARE(Page(dialog)->findChild<QLineEdit *>("search")->text(), QString("gwa"));
 		QVERIFY(!dialog->windowTitle().contains("XGWA"));
 		QVERIFY(next->isEnabled() && next->text() == "Next" && back->isHidden() && with_file->isVisible());		// the airport is still selected
-		QCOMPARE(dialog->focusWidget(), Page(dialog)->findChild<QLineEdit *>("search"));
+		QCOMPARE(QApplication::focusWidget(), Page(dialog)->findChild<QLineEdit *>("search"));
 		QTest::mouseClick(next, Qt::LeftButton);
 		QTRY_COMPARE(Shown(dialog), QString("versions"));
 		ClickRow(Page(dialog), "95001");
@@ -5658,7 +5658,7 @@ private Q_SLOTS:
 			}
 			else
 			{
-				QCOMPARE(dialog->focusWidget(), back);
+				QCOMPARE(QApplication::focusWidget(), back);
 				QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);
 			}
 			QCOMPARE(Shown(dialog), QString("airports"));
@@ -5709,7 +5709,7 @@ private Q_SLOTS:
 		WED_Download::sAsk = [](const WED_file_cache_request&) { return Loading(10); };
 		gApplication->MenuPicked(doc.w, wed_ImportGateway);
 		QPointer<QDialog> dialog = ShownDialog();
-		QVERIFY(dialog && QTest::qWaitForWindowActive(dialog));
+		QVERIFY(dialog && QTest::qWaitForWindowFocused(dialog));
 		QTRY_VERIFY(Text(dialog).contains("airport metadata"));
 		QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);			// Cancel doesn't have the focus, though there is nothing else
 		QTest::qWait(100);
@@ -5763,7 +5763,7 @@ private Q_SLOTS:
 		key(Qt::Key_Return);
 		QCOMPARE(Shown(dialog), QString("versions"));
 		key(Qt::Key_F, Qt::ControlModifier);
-		QCOMPARE(dialog->focusWidget(), Page(dialog)->findChild<QLineEdit *>("search"));		// of this page
+		QCOMPARE(QApplication::focusWidget(), Page(dialog)->findChild<QLineEdit *>("search"));		// of this page
 		for (Qt::Key k : { Qt::Key_9, Qt::Key_5, Qt::Key_0 }) key(k);
 		key(Qt::Key_Tab);
 		key(Qt::Key_Down);
@@ -5806,7 +5806,7 @@ private Q_SLOTS:
 		QTest::mouseClick(Button(dialog, "Select with File..."), Qt::LeftButton);
 		QCOMPARE(list->selectionModel()->selectedRows().size(), 1);
 		QVERIFY(list->selectionModel()->isSelected(Row(Page(dialog), "XGWB")));
-		QCOMPARE(dialog->focusWidget(), list);						// so Return goes on, and doesn't ask for a file again
+		QCOMPARE(QApplication::focusWidget(), list);						// so Return goes on, and doesn't ask for a file again
 		QVERIFY(sAlerts.isEmpty());
 		sFolderAnswer = dir.filePath("none.txt").toStdString();
 		QTest::mouseClick(Button(dialog, "Select with File..."), Qt::LeftButton);
@@ -5896,7 +5896,7 @@ private Q_SLOTS:
 		}
 		gApplication->MenuPicked(doc.w, wed_ImportGateway);
 		dialog = ShownDialog();
-		QVERIFY(dialog && QTest::qWaitForWindowActive(dialog));
+		QVERIFY(dialog && QTest::qWaitForWindowFocused(dialog));
 		QTRY_VERIFY(Text(dialog).contains("can't be read"));
 		QVERIFY(!file.exists());											// so the next try gets a new one
 		QVERIFY(Button(dialog, "Back")->isHidden() && Button(dialog, "Next")->isHidden());
