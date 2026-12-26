@@ -6274,7 +6274,7 @@ private Q_SLOTS:
 		QCOMPARE(AddTo(WED_GetWorld(doc.d), QByteArray(kPhoto).replace("photo.png", "photo.pol").constData()), string());
 		QFETCH(int, terrains);
 		for (int n = 0; n < terrains; ++n)
-			QCOMPARE(AddTo(WED_GetWorld(doc.d), QByteArray(kTerrain).replace("Hill", n ? "Hill " + QByteArray::number(n) : "Hill").constData()), string());
+			QCOMPARE(AddTo(WED_GetWorld(doc.d), QByteArray(kTerrain).replace("Hill", n ? "Hill " + QByteArray::number(n) : QByteArray("Hill")).constData()), string());
 		set<WED_Thing *> problems;
 		string error;
 		const bool exported = WED_ExportPackToPath(WED_GetWorld(doc.d), doc.d, package.toStdString(), problems, error);
