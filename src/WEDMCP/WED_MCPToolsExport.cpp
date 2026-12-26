@@ -163,9 +163,14 @@ static void	export_apt(WED_MCPCall& call, const Json::Value& args)
 		call.Error("validation_failed", "Validation errors - nothing was exported.", r);
 		return;
 	}
-	WED_AptExport(root, path.c_str());
+	const bool written = WED_AptExport(root, path.c_str());
 
 	struct stat st;
+	if (!written)
+	{
+		call.Error("export_failed", "Could not write all of " + path + ".", r);
+		return;
+	}
 	if (FILE_get_file_meta_data(path, st) != 0)
 	{
 		call.Error("export_failed", "No file was written to " + path + " (see alerts).", r);
@@ -209,10 +214,16 @@ static void	export_pack(WED_MCPCall& call, const Json::Value& args)
 	// selecting objects that failed) - just without the results window.
 	validation_error_vector msgs;
 	bool exported = WED_DoExportPack(doc, win->GetMapPane(), true, &msgs);
-	Json::Value r = validation_json(exported ? (msgs.empty() ? validation_clean : validation_warnings_only) : validation_errors, msgs);
-	if (!exported)
+	const bool valid = none_of(msgs.begin(), msgs.end(), [](const validation_error_t& v) { return v.err_code < warnings_start_here; });
+	Json::Value r = validation_json(!valid ? validation_errors : msgs.empty() ? validation_clean : validation_warnings_only, msgs);
+	if (!valid)
 	{
 		call.Error("validation_failed", "Validation errors - nothing was exported.", r);
+		return;
+	}
+	if (!exported)
+	{
+		call.Error("export_failed", "The export gave up, so the package is not complete (see alerts).", r);
 		return;
 	}
 
@@ -247,7 +258,7 @@ void	WED_MCP_RegisterExportTools(vector<WED_MCPTool>& tools)
 
 	tools.push_back({ "export_apt",
 		"Validate, then write the airports to an apt.dat at 'path' (like File > Export apt.dat, without dialogs). Fails with "
-		"validation_failed and the messages if there are errors; warnings are returned alongside the result.",
+		"validation_failed and the messages if there are errors, and with export_failed if the file can't be written; warnings are returned alongside the result.",
 		R"({"type":"object","properties":{"doc":{"type":"string","description":"Package name; default: the active or only document."},)"
 		R"("path":{"type":"string","description":"Output file; overwritten."},"root_id":{"type":"integer"},)"
 		R"("target":{"type":"string","enum":["xp900","xp1000","xp1021","xp1050","xp1100","xp1130","xp1200","xp1212","gateway"]}},"required":["path"],"additionalProperties":false})",
@@ -256,7 +267,8 @@ void	WED_MCP_RegisterExportTools(vector<WED_MCPTool>& tools)
 	tools.push_back({ "export_pack",
 		"Export Scenery Pack into the document's package, exactly as the menu command (validation, DSF tiles, apt.dat, Gateway "
 		"upgrade heuristics rolled back afterwards, stale DSFs removed) but returning the validation messages instead of showing "
-		"them. Reports the package files written and deleted. Objects that failed to export become the selection.",
+		"them. Reports the package files written and deleted. Objects that failed to export become the selection. "
+		"Fails with validation_failed (nothing exported) or export_failed (some files may be written; why is in 'alerts').",
 		R"({"type":"object","properties":{"doc":{"type":"string","description":"Package name; default: the active or only document."},)"
 		R"("target":{"type":"string","enum":["xp900","xp1000","xp1021","xp1050","xp1100","xp1130","xp1200","xp1212","gateway"]}},"additionalProperties":false})",
 		false, true, export_pack });

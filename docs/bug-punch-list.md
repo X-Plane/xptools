@@ -295,22 +295,6 @@ Direction: write to a temp file, then swap (`MoveFileExW(MOVEFILE_REPLACE_EXISTI
 
 See [wed-object-model.md → Persistence](knowledge/wed-object-model.md#persistence-earthwedxml).
 
-### Gateway-target pack export selects possibly-deleted objects
-`WED_DoExportPack` (`WED_SceneryPackExport.cpp`) — confirmed from source, 2026-09-25. It collects
-`set<WED_Thing*> problem_children`, then `UndoToMark()`s the upgrade heuristics, then selects the
-problem children. Undo `Delete()`s objects the heuristics created (e.g. vehicle-object
-replacements), so if one of those failed export its pointer dangles. Unlikely in practice
-(problem children are usually polygons/facades). Fix: collect IDs, `Fetch` after the undo,
-skip NULLs.
-See [wed-object-model.md](knowledge/wed-object-model.md#raw-pointers-do-not-survive-undo-redo-or-revert).
-
-### DSF export doesn't abort when ortho / terrain-OBJ export fails
-`DSF_ExportTileRecursive` (`WED_DSFExport.cpp`) — confirmed 2026-09-25. `if (int result = WED_ExportTerrObj(...) < 0) return result;`
-(and the `WED_ExportOrtho` line) bind `result = (X < 0)`, so failure returns 1 and export
-continues, although the user is told it's aborting. Intended: abort. Fix: parenthesize
-`(result = X(...)) < 0`.
-See [wed-import-export.md](knowledge/wed-import-export.md#dsf-export-tiling-clipping-and-the-safe-bounds).
-
 ### Wrong entries in the iso3166 country table
 `add_iso3166_country_metadata` (`src/WEDImportExport/WED_MetaDataDefaults.cpp`) — confirmed 2026-09-25. `EK` → `"DAN "` (should
 be DNK), `LK` → `"SWI "` (LK is Czechia); the fallback reads `apt.GetName()` instead of the
@@ -334,12 +318,16 @@ When validation is rooted at an airport, `ValidatePointSequencesRecursive` and
 the top-level pass when `wrl` is itself a `WED_Airport`.
 See [wed-validation.md](knowledge/wed-validation.md).
 
-### A Gateway upload can have a scenery pack without an `apt.dat`
-If a point is outside the bounds of its DSF tile, `DSF_Export` shows the alert about "bezier curves that cross a DSF tile boundary" and returns -1, and
-`WED_ExportPackToPath` then returns before it writes `apt.dat`. It returns nothing, so `WED_MakeGatewayUpload` (`WED_GatewayExport.cpp`) packs and uploads
-`<ID>_Scenery_Pack.zip` without it. From source, 2026-12-26, not seen. `<ID>.dat` and `<ID>.txt` next to it are complete. Fix: `WED_ExportPackToPath` returns whether it worked; decide
-whether the upload stops then.
-See [wed-import-export.md](knowledge/wed-import-export.md#dsf-export-tiling-clipping-and-the-safe-bounds).
+### Files next to the DSFs that can't be written aren't noticed at export
+From source, 2026-12-26, not seen. `WED_ExportOrtho` ignores the results of `WriteBitmapToDDS_MT`, `WriteBitmapToPNG` and `WritePol`, `WED_ExportTerrObj` that of `XObj8Write`, and
+`WED_ExportPackToPath` writes `doc.kml` and `doc.osm` without a check. On a full disk the export says that it worked. The same goes for `README.txt` and `COPYING` in an upload, but there the zip fails too.
+DSFTool ignores the result of `DSFWriteToFile` in `DSF2Text.cpp`, so it says that it worked, and there is no DSF.
+See [wed-import-export.md](knowledge/wed-import-export.md#an-export-that-gives-up).
+
+### An elevation file that can't be read counts as read the second time
+`WED_ResourceMgr::GetDem` puts an empty entry into its cache before it reads the file, and leaves it there if that fails. The next call returns true with a grid of 0 x 0, so an export after the first one
+doesn't stop. From source, 2026-12-26, not seen.
+See [wed-import-export.md](knowledge/wed-import-export.md#an-export-that-gives-up).
 
 ### `has_dsf()` omits some DSF classes on Gateway upload
 `k_dsf_classes` (`WED_GatewayExport.cpp`) leaves out `WED_ExclusionPoly`, `WED_AutogenPlacement`,

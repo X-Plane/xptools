@@ -463,12 +463,12 @@ void	AptExportRecursive(WED_Thing * what, AptVector& apts, vector<WED_TaxiRoute 
 	}
 }
 
-void	WED_AptExport(WED_Thing * container, const char * file_path, bool DockingJetways)
+bool	WED_AptExport(WED_Thing * container, const char * file_path, bool DockingJetways)
 {
 	AptVector	apts;
 	vector<WED_TaxiRoute *> edges;
 	AptExportRecursive(container, apts, edges, DockingJetways);
-	WriteAptFile(file_path,apts, get_apt_export_version());
+	return WriteAptFile(file_path,apts, get_apt_export_version());
 }
 
 void	WED_AptExport(
@@ -499,7 +499,8 @@ void	WED_DoExportApt(WED_Document * resolver, WED_MapPane * pane)
 	strcpy(path,"apt.dat");
 	if (GetFilePathFromUser(getFile_Save,"Export airport data as...", "Export", FILE_DIALOG_EXPORT_APTDAT, path, sizeof(path)))
 	{
-		WED_AptExport(wrl, path);
+		if (!WED_AptExport(wrl, path))
+			DoUserAlert((string("Could not write the file ") + path + ", please ensure you have enough space and sufficient permissions").c_str());
 	}
 }
 

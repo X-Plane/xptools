@@ -5,6 +5,7 @@ usage: test_phase3.py <path to the WED executable>
 """
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import wed_mcp
 from wed_mcp import call, launch, quit, ToolError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -51,6 +52,19 @@ def main(wed):
     check("nothing written on failure", not os.path.exists(bad))
     call("execute_command", name="gui_Undo")
     check("undo removes the duplicate", call("dump_document", ids=False) == base)
+
+    with open(os.path.join(r["package_path"], "photo.png"), "w") as f:
+        f.write("no picture")
+    corners = [(42.01, -71.02, 0, 0), (42.01, -71.01, 1, 0), (42.02, -71.01, 1, 1), (42.02, -71.02, 0, 1)]
+    call("inject_fixture", objects=[{"class": "WED_DrapedOrthophoto", "props": {"hierarchy.name": "photo", "draped_orthophoto.resource": "photo.png"},
+        "children": [{"class": "WED_Ring", "children": [{"class": "WED_TextureNode", "props": {"point.latitude": lat, "point.longitude": lon,
+            "texture_node.s": s, "texture_node.t": t}} for lat, lon, s, t in corners]}]}])
+    seen = len(wed_mcp.alerts)
+    try:
+        call("export_pack"); check("export_pack fails if the export gives up", False)
+    except ToolError as e:
+        check("export_pack fails if the export gives up", e.args[0]["error"] == "export_failed" and e.args[0]["error_count"] == 0)
+    check("and says why once", len(wed_mcp.alerts) == seen + 1 and "'photo'" in wed_mcp.alerts[-1]["text"])
 
     call("close_document", if_dirty="discard")
     check("WED exits on gui_Quit", quit(proc))

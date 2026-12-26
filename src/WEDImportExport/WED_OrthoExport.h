@@ -41,6 +41,9 @@ public:
 
 	bool		DockingJetways;
 	bool		resourcesAdded;
+	bool		allTilesDone;  // else nobody knows which of the previous DSFs are out of date, so they all stay until the next export
+	string		error;         // why the export gives up, as a text for the user
+	set<WED_Thing *>	outOfTile;	// lost their shape, as they have points too far outside their tile
 private:
 	set<string> previous_dsfs;
 	string		new_dsfs;
@@ -53,7 +56,8 @@ public:
 
 int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const string& pkg, DSF_export_info_t* export_info, string &r);
 
-int WED_ExportTerrObj(WED_TerPlacement* ter, IResolver* resolver, const string& pkg, string &resource);
+// Both return -1 and set export_info->error if they fail
+int WED_ExportTerrObj(WED_TerPlacement* ter, IResolver* resolver, const string& pkg, DSF_export_info_t* export_info, string &resource);
 
 bool WED_ExtractGeoTiff(dem_info_t& inMap, const char* inFileName, int post_style);
 

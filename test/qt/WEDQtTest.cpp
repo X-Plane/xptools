@@ -77,6 +77,7 @@
 #include <QProcess>
 #include <csignal>
 #include <filesystem>
+#include <optional>
 #include <private/qhighdpiscaling_p.h>
 #include <qpa/qplatformdrag.h>
 #include <qpa/qwindowsysteminterface.h>
@@ -5436,8 +5437,8 @@ private Q_SLOTS:
 	}
 
 	// An airport that the Gateway would take: warnings, no errors. It needs an ExtraLibrary with the object, as only X-Plane's own are allowed.
-	#define X_PLANES_LIBRARY	{ { "library.txt", "A\n800\nLIBRARY\n\nEXPORT lib/test/shed.obj shed.obj\n" }, \
-								  { "shed.obj", "A\n800\nOBJ\n\nPOINT_COUNTS 0 0 0 0\n" } }, "Resources/default scenery/TestDefault"
+	#define X_PLANES_LIBRARY	{ { "library.txt", "A\n800\nLIBRARY\n\nEXPORT lib/test/shed.obj shed.obj\nEXPORT lib/test/hangar.fac hangar.fac\n" }, \
+								  { "shed.obj", "A\n800\nOBJ\n\nPOINT_COUNTS 0 0 0 0\n" }, { "hangar.fac", "A\n800\nFACADE\n\nRING 1\n" } }, "Resources/default scenery/TestDefault"
 	void	GatewayReady(const Doc& doc)
 	{
 		doc.Key(Qt::Key_A, Qt::ControlModifier | Qt::ShiftModifier);
@@ -5478,6 +5479,38 @@ private Q_SLOTS:
 		QCOMPARE(int(result), int(validation_warnings_only));
 	}
 #define GATEWAY_READY(doc)	do { GatewayReady(doc); if (QTest::currentTestFailed()) return; } while (0)
+
+	// Empty, or what is wrong
+	static string	AddTo(WED_Thing * in, const char * json)
+	{
+		Json::Value all;
+		if (!Json::Reader().parse(json, all)) return "no JSON";
+		map<string, int> refs;
+		vector<int> ids;
+		WED_MCPError err;
+		in->StartCommand("Add");
+		if (WED_MCP_InjectObjects(in, 0, all, refs, ids, err))
+		{
+			in->CommitCommand();
+			return string();
+		}
+		in->AbortCommand();
+		return err.code + ": " + err.message;
+	}
+	// A facade that is in tile +42-072, while the handle of its curve is 0.261 degrees outside. The curve itself isn't, so the Gateway's validation finds no fault:
+	// the airport isn't too large, and its boundary goes round the curve.
+	static constexpr const char * kFacadeOutOfTile = R"([{"class": "WED_FacadePlacement", "props": {"hierarchy.name": "Long wall", "facade_placement.resource": "lib/test/hangar.fac"}, "children": [
+		{"class": "WED_FacadeRing", "children": [
+			{"class": "WED_FacadeNode", "props": {"point.latitude": 42.003, "point.longitude": -71.001, "point.split": true, "point.ctrl_longitude_hi": 0.262, "point.ctrl_latitude_hi": 0.0005}},
+			{"class": "WED_FacadeNode", "props": {"point.latitude": 42.004, "point.longitude": -71.001, "point.split": true, "point.ctrl_longitude_lo": -0.262, "point.ctrl_latitude_lo": -0.0005}},
+			{"class": "WED_FacadeNode", "props": {"point.latitude": 42.004, "point.longitude": -71.0775}},
+			{"class": "WED_FacadeNode", "props": {"point.latitude": 42.003, "point.longitude": -71.0775}}]}]},
+		{"class": "WED_AirportBoundary", "props": {"hierarchy.name": "More boundary"}, "children": [
+			{"class": "WED_AirportChain", "extra": {"closed": true}, "children": [
+				{"class": "WED_AirportNode", "props": {"point.latitude": 42.0025, "point.longitude": -71.0775}},
+				{"class": "WED_AirportNode", "props": {"point.latitude": 42.0025, "point.longitude": -70.925}},
+				{"class": "WED_AirportNode", "props": {"point.latitude": 42.0045, "point.longitude": -70.925}},
+				{"class": "WED_AirportNode", "props": {"point.latitude": 42.0045, "point.longitude": -71.0775}}]}]}])";
 
 	// What an upload leaves alone
 	struct State {
@@ -5625,9 +5658,10 @@ private Q_SLOTS:
 		QTest::newRow("not allowed") << int(upload_failed) << "http://127.0.0.2:1/";
 #if !IBM
 		QTest::newRow("no folder") << int(upload_failed) << "Could not create a folder";
-		QTest::newRow("disk full") << int(upload_failed) << "XTST_Scenery_Pack.zip";
+		QTest::newRow("disk full") << int(upload_failed) << "XTST.txt";
 #endif
 		QTest::newRow("no zip") << int(upload_failed) << "XTST_gateway_upload.zip";
+		QTest::newRow("facade out of its tile") << int(upload_failed) << "Long wall";
 #endif
 	}
 	void gatewayUploadStops()
@@ -5650,6 +5684,7 @@ private Q_SLOTS:
 			apt->SetName("");
 			apt->CommitOperation();
 		}
+		if (how == "facade out of its tile") QCOMPARE(AddTo(apt, kFacadeOutOfTile), string());
 		if (how == "no zip") QVERIFY(QDir(package).mkdir("XTST_gateway_upload.zip"));		// so there can't be a file with this name
 		sConfirmAnswer = how != "warning";
 		const State before(doc);
@@ -5699,6 +5734,118 @@ private Q_SLOTS:
 		QCOMPARE(apt->ContainsMetaDataKey(wed_AddMetaDataCity), filled);
 		if (filled) doc.d->GetUndoMgr()->Undo();
 		QVERIFY(doc.Content() == before.content);
+#endif
+	}
+
+	void exportThatGivesUp_data()
+	{
+		QTest::addColumn<QString>("says");
+		QTest::addColumn<bool>("all_tiles");						// it stops only after the last one
+		QTest::newRow("facade out of its tile") << "'Long wall'" << true;
+		QTest::newRow("facade out of its tile, Gateway") << "'Long wall'" << true;
+		QTest::newRow("orthophoto") << "'photo'" << false;
+		QTest::newRow("terrain") << "'Hill'" << false;
+#if !IBM
+		QTest::newRow("disk full") << "+42-072.dsf" << false;
+		QTest::newRow("no apt.dat") << "apt.dat" << true;
+#endif
+	}
+	void exportThatGivesUp()
+	{
+#if HAS_GATEWAY
+		QFETCH(QString, says);
+		QFETCH(bool, all_tiles);
+		const QString how = QTest::currentDataTag();
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		gExportTarget = how.contains("Gateway") ? wet_gateway : wet_xplane_1200;
+		WED_Thing * world = WED_GetWorld(doc.d);
+		const QString package = QString::fromStdString(gPackageMgr->ComputePath(doc.name, "")), nav = package + "Earth nav data/";
+		auto write = [](const QString& path, const char * text)
+		{
+			QFile file(path);
+			return QDir().mkpath(QFileInfo(path).path()) && file.open(QIODevice::WriteOnly) && file.write(text) > 0;
+		};
+		string added;
+		const char * bad = nullptr;
+		if (how.startsWith("facade"))
+		{
+			added = AddTo(WED_GetCurrentAirport(doc.d), kFacadeOutOfTile);
+			bad = "Long wall";
+		}
+		if (how == "orthophoto")									// a file that is no picture; the validation only looks if it exists
+		{
+			bad = "photo";
+			QVERIFY(write(package + "photo.png", "no picture"));
+			added = AddTo(world, R"([{"class": "WED_DrapedOrthophoto", "props": {"hierarchy.name": "photo", "draped_orthophoto.resource": "photo.png"}, "children": [
+				{"class": "WED_Ring", "children": [
+					{"class": "WED_TextureNode", "props": {"point.latitude": 42.01, "point.longitude": -71.02, "texture_node.s": 0, "texture_node.t": 0}},
+					{"class": "WED_TextureNode", "props": {"point.latitude": 42.01, "point.longitude": -71.01, "texture_node.s": 1, "texture_node.t": 0}},
+					{"class": "WED_TextureNode", "props": {"point.latitude": 42.02, "point.longitude": -71.01, "texture_node.s": 1, "texture_node.t": 1}},
+					{"class": "WED_TextureNode", "props": {"point.latitude": 42.02, "point.longitude": -71.02, "texture_node.s": 0, "texture_node.t": 1}}]}]}])");
+		}
+		if (how == "terrain")										// without an orthophoto that it could wear
+		{
+			bad = "Hill";
+			QVERIFY(write(package + "hill.tif", "no elevations"));
+			added = AddTo(world, R"([{"class": "WED_TerPlacement", "props": {"hierarchy.name": "Hill", "ter_placement.Resource": "hill.tif"}, "children": [
+				{"class": "WED_Ring", "children": [
+					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.01, "point.longitude": -71.02}},
+					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.01, "point.longitude": -71.01}},
+					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.02, "point.longitude": -71.01}},
+					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.02, "point.longitude": -71.02}}]}]}])");
+		}
+		QCOMPARE(added, string());
+		// Exported before: one with nothing in it now, one that the next export writes again
+		const QString stale = "+50+000/+51+000.dsf", next = "+40-080/+42-071.dsf";
+		QVERIFY(write(nav + stale, "exported before") && write(nav + next, "exported before") && write(nav + "apt.dat", "exported before"));
+		auto last = [&] { return QString::fromStdString(doc.d->ReadStringPref("export/last", "", IDocPrefs::pref_type_doc)).split(' ', Qt::SkipEmptyParts); };
+		doc.d->WriteStringPref("export/last", (stale + " " + next).toStdString(), IDocPrefs::pref_type_doc);
+
+		const string content = doc.Content();
+		vector<string> undos, undos_after;
+		doc.d->GetUndoMgr()->GetUndoNames(undos);
+		bool exported;
+		{
+#if !IBM
+			std::optional<FailingDisk> failing;
+			if (how == "disk full") failing.emplace("full", QStringList());
+			if (how == "no apt.dat")
+			{
+				QVERIFY(QFile::remove(nav + "apt.dat") && QDir(nav).mkdir("apt.dat"));		// so there can't be a file with this name
+				QVERIFY(QDir(nav + "apt.dat").mkdir("full"));
+			}
+#endif
+			if (how == "disk full") QVERIFY(!WED_AptExport(world, (package + "other.dat").toStdString().c_str()));
+			exported = WED_DoExportPack(doc.d, doc.w->GetMapPane(), true);
+		}
+		QVERIFY2(!exported, qPrintable("it says that it worked. Alerts: " + sAlerts.join(" | ")));
+		QVERIFY2(sAlerts.size() == 1, qPrintable(sAlerts.join('|')));
+		QVERIFY2(sAlerts[0].contains(says) && !sAlerts[0].contains("X-Plane 9"), qPrintable(sAlerts[0]));
+		if (how != "no apt.dat") QCOMPARE(ReadAll((nav + "apt.dat").toStdString()), QByteArray("exported before"));
+		if (bad) QCOMPARE(Selected(doc), string(bad));
+		doc.d->GetUndoMgr()->GetUndoNames(undos_after);
+		QCOMPARE(undos_after.size(), undos.size() + (bad != nullptr));		// the selection
+		if (gExportTarget != wet_gateway) QVERIFY(doc.Content() == content);		// there undo doesn't take back the added country (punch list)
+
+		QCOMPARE(QFile::exists(nav + stale), !all_tiles);
+		QCOMPARE(last().contains(stale), !all_tiles);
+		QVERIFY(QFile::exists(nav + next) && last().contains(next));
+		QCOMPARE(ReadAll((nav + next).toStdString()) == "exported before", !all_tiles);
+
+		// The next one that works tidies up
+		if (bad)
+		{
+			doc.w->MenuPicked(gui_Clear);
+			sAlerts.clear();
+			QVERIFY(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));
+			QVERIFY2(sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
+			QVERIFY(!QFile::exists(nav + stale));
+			QCOMPARE(last(), QStringList({ "+40-080/+42-072.dsf", next }));
+			QVERIFY(ReadAll((nav + "apt.dat").toStdString()).contains("XTST"));
+		}
 #endif
 	}
 
@@ -5821,7 +5968,8 @@ private Q_SLOTS:
 			path = dir.filePath("link").toStdString() + DIR_STR;
 		}
 		set<WED_Thing *> problems;
-		WED_ExportPackToPath(WED_GetCurrentAirport(doc.d), doc.d, path, problems);
+		string error;
+		QVERIFY(WED_ExportPackToPath(WED_GetCurrentAirport(doc.d), doc.d, path, problems, error));
 		QVERIFY(sAlerts.isEmpty() && problems.empty());
 		const QString tile = "+40-080/+42-071.dsf";
 		QVERIFY(QFile::exists(QString::fromStdString(path) + "Earth nav data/" + tile));

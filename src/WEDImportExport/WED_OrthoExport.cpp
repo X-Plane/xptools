@@ -71,7 +71,7 @@
 
 extern int gOrthoExport;
 
-DSF_export_info_t::DSF_export_info_t(IResolver* resolver) : DockingJetways(true), resourcesAdded(false)
+DSF_export_info_t::DSF_export_info_t(IResolver* resolver) : DockingJetways(true), resourcesAdded(false), allTilesDone(false)
 
 {
 	orthoImg.data = NULL;
@@ -103,7 +103,10 @@ DSF_export_info_t::~DSF_export_info_t(void)
 		string path = "Earth nav data" DIR_STR;
 		inDoc->LookupPath(path);
 		for (auto& d : previous_dsfs)
-			FILE_delete_file((path + d).c_str(), false);
+			if (allTilesDone)
+				FILE_delete_file((path + d).c_str(), false);
+			else
+				new_dsfs += (new_dsfs.empty() ? "" : " ") + d;
 
 		if (inDoc->ReadStringPref("export/last", "", IDocPrefs::pref_type_doc) != new_dsfs)
 		{
@@ -197,7 +200,7 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 
 	if(is_backout_path(relativePath) || is_dir_sep(relativePath[0]) || relativePath[1] == ':')
 	{
-		DoUserAlert((msg + "The image resource must be a relative path to a location inside the sceneries directory, aborting DSF Export.").c_str());
+		export_info->error = msg + "The image resource must be a relative path to a location inside the sceneries directory, aborting DSF Export.";
 		return -1;
 	}
 
@@ -208,7 +211,7 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 
 	if(absPathDDS == absPathIMG)
 	{
-		DoUserAlert((msg + "Output DDS file would overwrite source file, aborting DSF Export. Change polygon name.").c_str());
+		export_info->error = msg + "Output DDS file would overwrite source file, aborting DSF Export. Change polygon name.";
 		return -1;
 	}
 
@@ -242,7 +245,7 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 			}
 			if(LoadBitmapFromAnyFile(absPathIMG.c_str(),&export_info->orthoImg)) // to cut into pieces, only. Make sure its not forcibly rescaled
 			{
-				DoUserAlert((msg + "Unable to convert the image file '" + absPathIMG + "'to a DDS file, aborting DSF Export.").c_str());
+				export_info->error = msg + "Unable to convert the image file '" + absPathIMG + "' to a DDS file, aborting DSF Export.";
 				return -1;
 			}
 			else
@@ -378,8 +381,7 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 	}
 	else if(date_cmpr_res == dcr_error)
 	{
-		string msg = string("The file '") + absPathIMG + string("' is missing, aborting DSF Export.");
-		DoUserAlert(msg.c_str());
+		export_info->error = string("The file '") + absPathIMG + string("' is missing, aborting DSF Export.");
 		return -1;
 	}
 
@@ -859,8 +861,10 @@ static void poly2obj(XObj8& obj, const Polygon2& area, const CoordTranslator2& l
 }
 
 
-int WED_ExportTerrObj(WED_TerPlacement* ter, IResolver* resolver, const string& pkg, string& resource)
+int WED_ExportTerrObj(WED_TerPlacement* ter, IResolver* resolver, const string& pkg, DSF_export_info_t* export_info, string& resource)
 {
+	string terName;
+	ter->GetName(terName);
 	if(auto ter_pol = dynamic_cast<IGISPolygon*>(ter))
 	{
 		Polygon2 ter_poly, ter_skirt;
@@ -883,7 +887,10 @@ int WED_ExportTerrObj(WED_TerPlacement* ter, IResolver* resolver, const string& 
 		ter_pol->GetBounds(gis_Geo, ter_box);
 		auto ortho = find_ortho(ter_poly, ter_box, wrl);
 		if (!ortho)
+		{
+			export_info->error = string("The terrain '") + terName + "' cannot be exported: it needs an orthophoto of this package that covers it.";
 			return -1;
+		}
 		auto ortho_pol = dynamic_cast<IGISPolygon*>(ortho);
 
 		// figure uv locations within ortho
@@ -918,7 +925,10 @@ int WED_ExportTerrObj(WED_TerPlacement* ter, IResolver* resolver, const string& 
 		const dem_info_t* ter_dem;
 
 		if (!(rmgr->GetDem(dem_file, ter_dem)))
+		{
+			export_info->error = string("The terrain '") + terName + "' cannot be exported: the elevation file '" + dem_file + "' cannot be read.";
 			return -1;
+		}
 
 		// optionally change heights to be relative to terrain height
 		// optionally change height so it fits
@@ -934,11 +944,9 @@ int WED_ExportTerrObj(WED_TerPlacement* ter, IResolver* resolver, const string& 
 
 		string orthoName;
 		ortho->GetName(orthoName);
-		string terName;
-		ter->GetName(terName);
 		if (terName.find_first_of("/\\:") != string::npos)
 		{
-			DoUserAlert((string("Terrain '") + terName + "' name must not contain any of the letters /, \\ or :").c_str());
+			export_info->error = string("Terrain '") + terName + "' name must not contain any of the letters /, \\ or :";
 			return -1;
 		}
 

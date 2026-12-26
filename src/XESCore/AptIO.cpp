@@ -1285,7 +1285,8 @@ bool	WriteAptFile(const char * inFileName, const AptVector& inApts, int version)
 	FILE * fi = fopen(inFileName, "wb");
 	if (fi == NULL) return false;
 	bool ok = WriteAptFileOpen(fi, inApts, version);
-	fclose(fi);
+	if (ferror(fi)) ok = false;
+	if (fclose(fi) != 0) ok = false;
 	return ok;
 }
 

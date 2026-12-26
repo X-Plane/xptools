@@ -205,8 +205,8 @@ compiled into every build, Release included.
 - **`export_pack` is `WED_DoExportPack` itself**, now with pass-through `skipErrorDialog` / `out_msgs` parameters and a
   `bool` return. That keeps the Gateway `MarkUndo` → heuristics → `UndoToMark` flow and the problem-object selection
   identical to the menu command.
-  - It inherits that command's known bug: the `problem_children` pointers are used after `UndoToMark`
-    ([punch list](../bug-punch-list.md)).
+  - It returns false for two reasons: `validation_failed`, nothing was exported, and `export_failed`, the export gave up and the package isn't complete. The messages tell which:
+    only the first has errors.
   - "Written" and "deleted" files are a before/after diff of the package folder by mtime and size.
 - **`export_apt` is the three lines of `WED_DoExportApt`** (validate, then `WED_AptExport`), minus the file dialog.
 - **A `target` argument applies for the one call only** (the `target_override` RAII guard), per design rule 9. Pass

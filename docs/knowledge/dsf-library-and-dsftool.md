@@ -54,7 +54,7 @@ polygons, but it does **not** separate small polygons from large ones.
 ### Pool ranges are hard limits, and going out of range means an Assert, not an error code
 
 The writer fixes each pool's range up front. A value outside it fails to "sink" and hits an
-`Assert` (there is no return code; `DSFWriteToFile` returns void). In DSFTool,
+`Assert` (there is no return code; `DSFWriteToFile` returns false only if the file can't be written, and deletes the rest of it then). In DSFTool,
 `AssertShellBail` prints the message and calls `exit(1)`. In WED, `WED_AssertHandler_f`
 shows an alert and **throws** (`WED_Assert.cpp`). The ranges are set in the
 `DSFFileWriterImp` ctor, `BeginPatch` and `EndPolygon`:

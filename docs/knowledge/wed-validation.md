@@ -186,9 +186,9 @@ special-cased as default, public, and existing (`CheckFlattenPolygon`, added in
 - Importing from the Gateway (`WED_GatewayImport.cpp`, `WED_SceneryImport.cpp`) silently
   sets `gExportTarget = wet_gateway`.
 - Export has its own failure channel. `problem_children` from `WED_ExportPackToPath` or
-  `DSF_ExportAirportOverlay` (self-intersecting polygons, closed facades crossing tiles) is
-  reported by a separate alert that selects the objects. Validation that passes does not
-  guarantee DSF export succeeds.
+  `DSF_ExportAirportOverlay` (self-intersecting polygons, closed facades crossing tiles) are left out, and
+  a separate alert says so and selects them. Or the export gives up altogether ([wed-import-export.md](wed-import-export.md#an-export-that-gives-up)).
+  Validation that passes does not guarantee DSF export succeeds.
 
 ### Small crashers to know about
 - `validation_error_t` needs at least one entry in `bad_objects`. The dialog

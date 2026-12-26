@@ -43,7 +43,7 @@ void	WED_AptImport(
 				
 // Main apt export AIP - we can write to a file path or to a stream via a print func.
 
-void	WED_AptExport(WED_Thing * container, const char * file_path, bool DockingJetways = true);
+bool	WED_AptExport(WED_Thing * container, const char * file_path, bool DockingJetways = true);	// false if the file can't be written
 
 void	WED_AptExport(
 				WED_Thing *		container,

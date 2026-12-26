@@ -113,9 +113,9 @@ Lat/lon is `% 012.8lf`. In `GATEWAY_IMPORT_MODE` builds only, it is `%.7lf` (`LL
   strings, autogen and exclusion polygons are always clipped** to the tile, whatever the target.
   Objects go to the tile containing their point.
 - **A point is clamped whenever it falls outside `safe_bounds`** (`gentle_crop` sets
-  `g_dropped_pts`). In that case `DSF_Export` shows the "bezier curves cross a DSF tile boundary
-  … X-Plane 9" alert, even for non-bezier geometry on 10.21+ targets, and **returns -1**.
-  `WED_ExportPackToPath` then returns **before writing apt.dat**, while the DSFs are already on disk.
+  `g_dropped_pts`), so the shape is wrong, and the export [gives up](#an-export-that-gives-up) after the last tile. On 10.21+ that takes
+  a facade with a node or a curve handle more than 0.25° outside its tile; the validation doesn't look at handles, so even an airport that the Gateway accepts can have
+  one (`kFacadeOutOfTile` in `WEDQtTest.cpp`). Below 1021 each curve that crosses the edge of a tile can do it.
 - **Non-object/facade primitives are emitted only in the `show_level == 6` pass.**
   `DSF_ExportTile` walks the tree six times (show levels 6 down to 1). Objects and facades match
   on their own show level. Everything else sits inside `if(show_level == 6)`. A new primitive type
@@ -123,16 +123,11 @@ Lat/lon is `% 012.8lf`. In `GATEWAY_IMPORT_MODE` builds only, it is `%.7lf` (`LL
 - **Exclusions inside an airport become per-airport** (they follow that airport's
   `sim/filter/aptid` property in `write_tables`). The filter ID is uppercased because X-Plane
   compares filters case-sensitively against its uppercased apt.dat IDs (`accum_filter`).
-- **Precedence bugs that swallow aborts.** In `DSF_ExportTileRecursive`, both
-  `if (int result = WED_ExportTerrObj(...) < 0) return result;` and the matching
-  `WED_ExportOrtho` line assign the *bool* `(x < 0)`, so a failure returns 1 ("one entity"), not -1.
-  The user gets "aborting DSF Export" alerts, but the export keeps going. Intended behavior is
-  to abort (Ben, 2026-09-25); on [the punch list](../bug-punch-list.md), low priority.
 - **Stale-DSF auto-deletion** (`DSF_export_info_t` in `WED_OrthoExport.{h,cpp}`). The doc pref
   `export/last` remembers the DSFs written last time, capped at about 200 characters (roughly 10
   files; beyond that they are not remembered). The destructor **deletes any previously written
-  DSF not written again this time**, under the *document's own* package `Earth nav data/`. It runs
-  even after an aborted export. Only an export into the package itself does this: `DSF_Export` compares its path with
+  DSF not written again this time**, under the *document's own* package `Earth nav data/`. If the export didn't get through all tiles
+  (`allTilesDone`), also by an `Assert` that throws, it deletes nothing, and `export/last` names those DSFs too. Only an export into the package itself does this: `DSF_Export` compares its path with
   `LookupPath("")` as text, and leaves files and pref alone for any other folder, such as the temporary one of
   the Gateway upload. (Until 2026-12-26 an upload deleted the DSFs of the user's other airports.)
 - **Parameter encodings that the importer must mirror**:
@@ -265,6 +260,17 @@ same file also holds `WED_ExportTerrObj` (terrain OBJ from DEM) and `DSF_export_
 
 **Scenery pack export.** `WED_DoExportPack` → `WED_ExportPackToPath` runs DSFs first, then
 `Earth nav data/apt.dat`, then (normal builds) `doc.kml`/`doc.osm` from `WED_ShapePlacement`s.
+
+#### An export that gives up
+
+`DSF_Export` (-1) and `WED_ExportPackToPath` (false) set `error`, a text for the user, and show nothing themselves. The caller tells it, once: `WED_DoExportPack` in an alert after the roll-back, with
+"The scenery pack is not complete" and the object selected; `WED_MakeGatewayUpload` in its own `error`. Inside of the DSF export the text goes up in `DSF_export_info_t::error`.
+So don't call `DoUserAlert` for a new failure in there.
+- Reasons: an orthophoto or a terrain that can't be made, clamped points, a DSF or `apt.dat` that can't be written. DSFs from before the failure are on disk by then, beside an `apt.dat`, `doc.kml` and `doc.osm`
+  from the last export, if any.
+- `WED_AptExport` returns false if the file can't be written, but true without a file if there is no visible airport.
+- Pictures, `.pol`, `.obj`, KML and OSM files that can't be written are still not noticed ([punch list](../bug-punch-list.md)).
+- Until 2026-12-26 failures got lost on the way up, and an airport went to the Gateway with a pack without `apt.dat`.
 
 **Gateway upload**: `WED_MakeGatewayUpload` does steps 2 to 6 without a window, `WED_SendToGateway` sends, `WED_ReadUploadAnswer` and `WED_UploadErrorText` read what comes back.
 `WED_GatewayExportDialog` calls them:

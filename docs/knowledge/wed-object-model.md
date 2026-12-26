@@ -71,10 +71,8 @@
   `wed_Change_CreateDestroy | wed_Change_Topology`. Pure property edits send only
   `wed_Change_Properties`, so a cache keyed on pointers stays valid. Any cache you add needs
   the same mask discipline.
-- Suspect case: `WED_SceneryPackExport` (Gateway target) does `MarkUndo()`, runs the
-  upgrade heuristics, exports, collects `set<WED_Thing*> problem_children`, then calls
-  `UndoToMark()`, and only after that selects `problem_children`. If a problem object was
-  *created* by the heuristics, its pointer dangles by then. Confirmed from source 2026-09-25 (heuristics do create objects, e.g. vehicle replacements); low-likelihood — on [the punch list](../bug-punch-list.md).
+- Example: `WED_DoExportPack` (Gateway target) does `MarkUndo()`, runs the upgrade heuristics, exports, calls `UndoToMark()`, and then selects the
+  objects that failed. The heuristics create objects, e.g. vehicle replacements, and the undo deletes those. So it turns `problem_children` into IDs before the undo.
 
 ### `ReadFrom` must not touch peers, and cross-object fixups belong in `PostChangeNotify`
 - `Execute` walks a `hash_map` in arbitrary order. While `ReadFrom` runs on one object, its

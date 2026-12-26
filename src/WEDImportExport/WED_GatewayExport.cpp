@@ -226,8 +226,9 @@ static int file_to_uu64(const string& path, string& enc)
 		enc += out;
 	}
 
+	int err = ferror(fi) ? EIO : 0;
 	fclose(fi);
-	return 0;
+	return err;
 }
 
 //------------------------------------------------------------------------------------------------------------
@@ -289,13 +290,17 @@ GatewayUploadResult WED_MakeGatewayUpload(WED_Document * doc, WED_Airport * apt,
 	}
 	targ_folder += DIR_STR;
 
-	auto fail = [&](const string& path)
+	auto give_up = [&](const string& text)
 	{
 		FILE_delete_dir_recursive(targ_folder);
 		FILE_delete_file(targ_folder_zip.c_str(), false);
 		gExportTarget = old_target;
-		error = "Could not create file at " + path + ", please ensure you have enough space and sufficient permissions";
+		error = text;
 		return upload_failed;
+	};
+	auto fail = [&](const string& path)
+	{
+		return give_up("Could not create file at " + path + ", please ensure you have enough space and sufficient permissions");
 	};
 
 	if(FILE_exists(targ_folder_zip.c_str()))
@@ -307,14 +312,19 @@ GatewayUploadResult WED_MakeGatewayUpload(WED_Document * doc, WED_Airport * apt,
 			return fail(targ_folder + icao + ".txt");
 
 	string apt_path = targ_folder + icao + ".dat";
-	WED_AptExport(apt, apt_path.c_str(), false);
+	if(!WED_AptExport(apt, apt_path.c_str(), false) || !FILE_exists(apt_path.c_str()))		// without an airport it returns true and writes no file
+		return fail(apt_path);
 
 	string preview_folder = targ_folder + icao + "_Scenery_Pack" + DIR_STR;
 	string preview_zip = targ_folder + icao + "_Scenery_Pack.zip";
 
 	gExportTarget = wet_latest_xplane;
 
-	WED_ExportPackToPath(apt, doc, preview_folder, problem_children);
+	if(!WED_ExportPackToPath(apt, doc, preview_folder, problem_children, error))
+		return give_up(error);
+	string pack_apt_path = preview_folder + "Earth nav data" DIR_STR "apt.dat";
+	if(!FILE_exists(pack_apt_path.c_str()))
+		return fail(pack_apt_path);
 
 	FILE * readme = fopen((preview_folder+"README.txt").c_str(),"w");
 	if(readme)

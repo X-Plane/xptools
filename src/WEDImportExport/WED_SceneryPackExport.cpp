@@ -194,18 +194,22 @@ static void OsmExport(WED_Thing* root, const string& file)
 }
 
 
-void	WED_ExportPackToPath(WED_Thing * root, IResolver * resolver, const string& in_path, set<WED_Thing *>& problem_children)
+bool	WED_ExportPackToPath(WED_Thing * root, IResolver * resolver, const string& in_path, set<WED_Thing *>& problem_children, string& error)
 {
 	StElapsedTime etime("Export Scenery");
-	int result = DSF_Export(root, resolver, in_path, problem_children);
+	int result = DSF_Export(root, resolver, in_path, problem_children, error);
 	if (result == -1)
-		return;
+		return false;
 
 	string	apt = in_path + "Earth nav data" DIR_STR "apt.dat";
 	string	apt_dir = in_path + "Earth nav data";
 
 	FILE_make_dir_exist(apt_dir.c_str());
-	WED_AptExport(root, apt.c_str());
+	if (!WED_AptExport(root, apt.c_str()))
+	{
+		error = "Could not write the file " + apt + ", please ensure you have enough space and sufficient permissions";
+		return false;
+	}
 
 #if !GATEWAY_IMPORT_MODE
 	string kml = in_path + "doc.kml";
@@ -213,6 +217,7 @@ void	WED_ExportPackToPath(WED_Thing * root, IResolver * resolver, const string& 
 	string osm = in_path + "doc.osm";
 	OsmExport(root, osm);
 #endif
+	return true;
 }
 
 
@@ -723,7 +728,12 @@ bool	WED_DoExportPack(WED_Document * resolver, WED_MapPane * pane, bool skipErro
 	string pack_base;
 	l->LookupPath(pack_base);
 
-	WED_ExportPackToPath(g, resolver, pack_base, problem_children);
+	string error;
+	const bool complete = WED_ExportPackToPath(g, resolver, pack_base, problem_children, error);
+
+	vector<int> problem_ids;		// the undo below may delete some of them
+	for (auto p : problem_children)
+		problem_ids.push_back(p->GetID());
 
 #if !GATEWAY_IMPORT_MODE
 	if (gExportTarget == wet_gateway)
@@ -732,15 +742,19 @@ bool	WED_DoExportPack(WED_Document * resolver, WED_MapPane * pane, bool skipErro
 			DoUserAlert("Some of the upgrade heuristics applied during export could not be undone. Scenery was permanently altered by export.");
 	}
 #endif
-		if(!problem_children.empty())
-	{
+	if(!complete)
+		DoUserAlert((error + "\n\nThe scenery pack is not complete.").c_str());
+	else if(!problem_ids.empty())
 		DoUserAlert("One or more objects could not be exported - check for self intersecting polygons and closed-ring facades crossing DFS boundaries.");
+	if(!problem_ids.empty())
+	{
 		ISelection * sel = WED_GetSelect(resolver);
-		(*problem_children.begin())->StartOperation("Select broken items.");
+		w->StartOperation("Select broken items.");
 		sel->Clear();
-		for(set<WED_Thing*>::iterator p = problem_children.begin(); p != problem_children.end(); ++p)
-			sel->Insert(*p);
-		(*problem_children.begin())->CommitOperation();
+		for(int id : problem_ids)
+			if(WED_Thing * p = dynamic_cast<WED_Thing *>(resolver->GetArchive()->Fetch(id)))
+				sel->Insert(p);
+		w->CommitOperation();
 	}
-	return true;
+	return complete;
 }

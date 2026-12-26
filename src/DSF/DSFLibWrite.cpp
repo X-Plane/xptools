@@ -60,11 +60,11 @@
 	#error BIG or LIL are not defined - what endian are we?
 #endif
 
-static	void	DSFSignMD5(const char * inPath)
+static	bool	DSFSignMD5(const char * inPath)
 {
 	unsigned char buf[1024];
 	FILE * fi = fopen(inPath, "rb");
-	if (fi == NULL) return;
+	if (fi == NULL) return false;
 	MD5_CTX ctx;
 	MD5Init(&ctx);
 
@@ -77,8 +77,9 @@ static	void	DSFSignMD5(const char * inPath)
 	MD5Final(&ctx);
 	fclose(fi);
 	fi = fopen(inPath, "ab");
-	fwrite(ctx.digest, 1, 16, fi);
-	fclose(fi);
+	if (fi == NULL) return false;
+	bool ok = fwrite(ctx.digest, 1, 16, fi) == 16;
+	return fclose(fi) == 0 && ok;
 }
 
 struct	StCloseAndKill {
@@ -306,7 +307,7 @@ public:
 	vector<void *>				raster_data;
 
 	DSFFileWriterImp(double inWest, double inSouth, double inEast, double inNorth, double inElevMin, double inElevMax, int divisions);
-	void WriteToFile(const char * inPath);
+	bool WriteToFile(const char * inPath);
 
 	// DATA ACCUMULATORS
 
@@ -422,9 +423,9 @@ void	DSFGetWriterCallbacks(DSFCallbacks_t * ioCallbacks)
 	ioCallbacks->SetFilter_f = DSFFileWriterImp::SetFilter;
 }
 
-void	DSFWriteToFile(const char * inPath, void * inRef)
+bool	DSFWriteToFile(const char * inPath, void * inRef)
 {
-	((DSFFileWriterImp *)	inRef)->WriteToFile(inPath);
+	return ((DSFFileWriterImp *)	inRef)->WriteToFile(inPath);
 }
 
 DSFFileWriterImp::DSFFileWriterImp(double inWest, double inSouth, double inEast, double inNorth, double inElevMin, double inElevMax, int divisions)
@@ -722,7 +723,7 @@ static void analyze_cmd_mem_use(XAtomPackedData& cmdsAtom)
 }
 
 
-void DSFFileWriterImp::WriteToFile(const char * inPath)
+bool DSFFileWriterImp::WriteToFile(const char * inPath)
 {
 	int n, i, p;
 	pair<int, int> loc;
@@ -1083,13 +1084,11 @@ void DSFFileWriterImp::WriteToFile(const char * inPath)
 	if (fi == NULL)
 	{
 #if WED
-		char msg[1024];
-		snprintf(msg, 1024,"DSFLibWrite failed to open file for writing:\n%s\n%s", inPath, strerror(errno));
-		DoUserAlert(msg);
+		LOG_MSG("E/DSF failed to open file for writing: %s %s\n", inPath, strerror(errno));
 #else
 		AssertPrintf("DSF File open for write failed: %s %s", inPath,strerror(errno));
 #endif
-		return;
+		return false;
 	}
 	StCloseAndKill	noCrappyFiles(fi, inPath);
 	DSFHeader_t header;
@@ -1517,7 +1516,8 @@ void DSFFileWriterImp::WriteToFile(const char * inPath)
 	/************************************************************************************************************/
 
 	noCrappyFiles.release();
-	fclose(fi);
+	bool ok = !ferror(fi);
+	if (fclose(fi) != 0) ok = false;
 
 	#if DSF_WRITE_STATS
 	
@@ -1544,7 +1544,10 @@ void DSFFileWriterImp::WriteToFile(const char * inPath)
 
 	#endif
 
-	DSFSignMD5(inPath);
+	ok = ok && DSFSignMD5(inPath);
+	if (!ok)
+		FILE_delete_file(inPath, false);		// as noCrappyFiles does
+	return ok;
 }
 
 

@@ -253,7 +253,7 @@ int		DSFCheckSignature(const char * inPath);
 
 void *	DSFCreateWriter(double inWest, double inSouth, double inNorth, double inEast, double inElevMin, double inElevMax, int divisions);
 void	DSFGetWriterCallbacks(DSFCallbacks_t * ioCallbacks);
-void	DSFWriteToFile(const char * inPath, void * inRef);
+bool	DSFWriteToFile(const char * inPath, void * inRef);		// false if the file can't be written
 void	DSFDestroyWriter(void * inRef);
 
 #endif

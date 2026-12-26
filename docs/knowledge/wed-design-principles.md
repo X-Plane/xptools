@@ -37,8 +37,7 @@ are acceptable only for:
 - **Local references where undo cannot happen** — e.g. inside a helper that must run inside an
   open command because it mutates state (rule 1).
 
-Anything else holding a `WED_Thing*` across a command boundary is a bug (e.g. the pack-export
-`problem_children` on [the punch list](../bug-punch-list.md)).
+Anything else holding a `WED_Thing*` across a command boundary is a bug.
 
 ## 3. Concrete classes vs. GIS interfaces
 

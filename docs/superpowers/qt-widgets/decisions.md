@@ -774,3 +774,16 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **`KEEP=1` keeps both,** with the packages of failed tests apart.
 - **The wait until a window counts as opened** reads the time of its first frame, which is private in `GUI_Window`, instead of waiting a fixed 1.5 s.
 - **Reverse:** `DeleteNewScenery` and `WaitUntilOpened` in `WEDQtTest.cpp`; `TMPDIR` in `headless.sh`.
+
+## 73. An export that fails says so (2026-12-26, part 6, Task 8b)
+
+- **"Export Scenery Pack" stops where it used to go on.** If an orthophoto can't be converted, WED said "aborting DSF Export" and then went on without it. Now it stops there, as Ben wanted on 2026-09-25.
+  The files from the export before stay, `apt.dat` too.
+- **A terrain without an orthophoto, or with an elevation file that can't be read, stops the export too.** Until now it was left out without a word.
+- **One alert for each failed export.** It says why, names the object, selects it, and ends with "The scenery pack is not complete". It comes after the changes for the Gateway are rolled back.
+- **Points too far outside their DSF tile stay an error.** The text no longer talks about X-Plane 9: WED moves the points to the edge of what is allowed, so the shape is wrong for each version.
+- **A full disk is noticed** for DSFs and `apt.dat`, also by "Export apt.dat". A DSF that is only half written is deleted.
+- **DSFs that the export didn't get to stay,** and the next one that works deletes them if they are out of date.
+- **An upload to the Gateway stops for the same reasons,** so there is no pack without `apt.dat` any more.
+- **Tools over MCP** get `export_failed` for this, and `validation_failed` only if the validation found errors.
+- **Reverse:** `return -1` after `WED_ExportOrtho` and `WED_ExportTerrObj` in `WED_DSFExport.cpp`; `allTilesDone`.

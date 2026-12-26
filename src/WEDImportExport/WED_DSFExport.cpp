@@ -1267,8 +1267,11 @@ static int	DSF_ExportTileRecursive(
 			Point2 obj_loc = b.centroid();
 			if (cull_bounds.contains(obj_loc))
 			{
-				if (int result = WED_ExportTerrObj(ter, resolver, pkg, r) < 0)
-					return result;
+				if (WED_ExportTerrObj(ter, resolver, pkg, export_info, r) < 0)
+				{
+					problem_children.insert(what);
+					return -1;
+				}
 				export_info->resourcesAdded = true;
 
 				idx = io_table.accum_obj(r, show_level);
@@ -2017,8 +2020,11 @@ static int	DSF_ExportTileRecursive(
 #if WED
 			if (orth->IsNew())
 			{
-				if (auto result = WED_ExportOrtho(orth, resolver, pkg, export_info, r) < 0)
-					return result;
+				if (WED_ExportOrtho(orth, resolver, pkg, export_info, r) < 0)
+				{
+					problem_children.insert(what);
+					return -1;
+				}
 				export_info->resourcesAdded = true;
 			}
 #endif
@@ -2111,6 +2117,11 @@ static int	DSF_ExportTileRecursive(
 		for (int c = 0; c < cc; ++c)
 		{
 			int result = DSF_ExportTileRecursive(what->GetNthChild(c), resolver, pkg, cull_bounds, safe_bounds, io_table, cbs, writer, problem_children, show_level, export_info);
+			if (g_dropped_pts)			// by this child, as the ones in it have already been asked
+			{
+				export_info->outOfTile.insert(what->GetNthChild(c));
+				g_dropped_pts = false;
+			}
 			if (result == -1)
 			{
 				real_thingies = -1; //Abort!
@@ -2132,6 +2143,7 @@ static int	DSF_ExportTileRecursive(
 	return real_thingies;
 }
 
+// Returns -1 if it fails, and says why in export_info->error
 int DSF_ExportTile(WED_Thing * base, IResolver * resolver, const string& pkg, int x, int y, set <WED_Thing *>& problem_children, DSF_export_info_t * export_info)
 {
 	void *			writer;
@@ -2194,10 +2206,17 @@ int DSF_ExportTile(WED_Thing * base, IResolver * resolver, const string& pkg, in
 		FILE_make_dir_exist(buffer);
 
 		snprintf(buffer, 255, "%sEarth nav data" DIR_STR "%+03d%+04d" DIR_STR "%+03d%+04d.dsf", pkg.c_str(), latlon_bucket(y), latlon_bucket(x), y, x);
-		DSFWriteToFile(buffer, writer);
+		string path(buffer);
 
 		snprintf(buffer, 255, "%+03d%+04d" DIR_STR "%+03d%+04d.dsf", latlon_bucket(y), latlon_bucket(x), y, x);
 		export_info->mark_written(buffer);
+
+		if(!DSFWriteToFile(path.c_str(), writer))
+		{
+			DSFDestroyWriter(writer);
+			export_info->error = string("Could not write the file ") + path + ", please ensure you have enough space and sufficient permissions";
+			return -1;
+		}
 	}
 
 	/*
@@ -2216,7 +2235,7 @@ int DSF_ExportTile(WED_Thing * base, IResolver * resolver, const string& pkg, in
 	return entities;
 }
 
-int DSF_Export(WED_Thing * base, IResolver * resolver, const string& package, set<WED_Thing *>& problem_children)
+int DSF_Export(WED_Thing * base, IResolver * resolver, const string& package, set<WED_Thing *>& problem_children, string& error)
 {
 #if DEV
 	StElapsedTime	etime("Export time");
@@ -2256,15 +2275,20 @@ int DSF_Export(WED_Thing * base, IResolver * resolver, const string& package, se
 		}
 		if (DSF_export_tile_res == -1) break;
 	}
-	if (g_dropped_pts)
+	if (DSF_export_tile_res == -1)
 	{
-#if WED
-		DoUserAlert(
-#else
-		fprintf(stderr, "%s\n",
-#endif
-				"Warning: you have bezier curves that cross a DSF tile boundary. X-Plane 9 cannot handle this case. "
-				"To fix this, only use non-curved polygons to cross a tile boundary.");
+		error = DSF_export_info.error;
+		return -1;
+	}
+	DSF_export_info.allTilesDone = true;
+	const auto& lost = DSF_export_info.outOfTile;
+	if (!lost.empty())
+	{
+		string name;
+		(*lost.begin())->GetName(name);
+		error = "'" + name + "'" + (lost.size() > 1 ? " and " + to_string(lost.size() - 1) + " more" : "") + " cannot be exported: points or curve handles are too far outside of the "
+				"DSF tile (1 by 1 degree), so the shape would be wrong. Split it where it crosses the edge of the tile, or bring its nodes and curve handles closer together.";
+		problem_children.insert(lost.begin(), lost.end());
 		return -1;
 	}
 	return 0;
@@ -2307,14 +2331,23 @@ int DSF_ExportAirportOverlay(IResolver * resolver, WED_Airport  * apt, const str
 
 		int entities = 0;
 		for(int show_level = 6; show_level >= 1; --show_level)
-			entities += DSF_ExportTileRecursive(apt, resolver, package, cull_bounds, safe_bounds, rsrc, &cbs, writer, problem_children, show_level, &DSF_export_info);
+		{
+			int result = DSF_ExportTileRecursive(apt, resolver, package, cull_bounds, safe_bounds, rsrc, &cbs, writer, problem_children, show_level, &DSF_export_info);
+			if(result == -1)
+			{
+				fclose(dsf);
+				return 0;
+			}
+			entities += result;
+		}
 
 		Assert(DSF_export_info.orthoImg.data == NULL); //  In this type of export - orthoimages are not allowed. So this should never happen.
 
 		rsrc.write_tables(cbs,writer);
 
-		fclose(dsf);
-		return 1;
+		bool ok = !ferror(dsf);
+		if(fclose(dsf) != 0) ok = false;
+		return ok;
 	}
 	else
 		return 0;
