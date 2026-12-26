@@ -601,7 +601,7 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Reason:** after "Open backup" the older backup is the only good file, and the first option destroys it. A temp file would be better if the computer dies, but saving into a read-only folder with a writable `earth.wed.xml`, which works today, would end.
 - **Cost:** while saving there are three files, so a nearly full disk refuses a save that worked before. Nothing is lost then.
 - **After "Open backup"** the backup stays in its place, so `earth.wed.bak.xml` is the last good file at any time. The file that WED couldn't read is kept as `earth.wed.damaged.xml`, or `.damaged2` and so on, and WED never deletes it: it can be the newest work, saved by a newer WED or without permission to read. If it can't be moved, nothing is saved. Only a file that a failed save of WED has cut off is deleted.
-- **A file repaired by hand** while WED is open is seen by its size and time, and becomes the backup as usual.
+- **A file repaired by hand** while WED is open is seen by its size and time. Without a backup beside it, it becomes the backup as usual. With one it's kept as a damaged file (changed 2026-12-26, see 65).
 - **Closing:** "Save" that fails leaves the document open and stops a quit. "Discard" is the way out.
 - **Reverse:** `WED_Document::Save` and `TryClose`.
 
@@ -651,3 +651,13 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **The command for another airport while the dialog is open** replaces it. Only the MCP server can do that.
 - **A second update of the same airport** says "updated" again and is another undo step, as before, though nothing changes.
 - **Reverse:** `WED_Download.qt.cpp` and `WED_MetadataDialog.qt.cpp`; the cache's texts are in `WED_FileCache.cpp`.
+
+## 65. A file that WED doesn't know never pushes the backup out (2026-12-26, part 6, Task 0a)
+
+- **Question:** `earth.wed.xml` isn't the file that WED last read or wrote. Is it repaired, or still bad? WED took it for good, and the last good backup was gone after the next save: after the disk had gone away and then a save had failed in the ordinary way, and if another program changed a damaged file.
+- **Options:** also store the size and time of a cut file that is found later; or one rule for all such files.
+- **Choice:** the second: with a backup beside it the file is kept as a damaged one and the backup stays; without one it becomes the backup.
+- **Reason:** WED can't know which it is, and this way both stay. It's also less code: nothing has to be stored for the next save.
+- **Cost:** who repairs the damaged file in place, with the backup still there and the document open in WED, finds it as `earth.wed.damaged.xml` after saving. As the manual says it (delete the file, rename the backup) nothing changes.
+- **Also:** a package whose folder can't be found doesn't open. It opened as a new, empty one, and saving that twice replaced everything when the disk was back.
+- **Reverse:** the start of `WED_Document::Save`; `Revert`.

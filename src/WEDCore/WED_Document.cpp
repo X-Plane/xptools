@@ -80,7 +80,7 @@ WED_Document::WED_Document(
 #endif
 	mOnDisk(false),
 	mPrefsChanged(false),
-	mMainFile(main_good),
+	mMainFile(main_unreadable),				// until it has been read
 	mMainFileSize(-1),
 	mMainFileTime(0),
 	mUndo(&mArchive, this),
@@ -236,25 +236,25 @@ bool	WED_Document::Save(void)
 
 	auto t0 = std::chrono::high_resolution_clock::now();
 
+	// Is the main file still the one that mMainFile is about? If not, somebody has put another one there, or it's our cut file after all, if the
+	// disk went away before we knew its size and time. We can't tell. So with a backup beside it that one stays, and the file is kept as well.
+	// Without one it can be the backup, put there by hand.
+	main_file_t main_file = mMainFile;							// of this save only: one that puts the files back changes nothing for the next
 	struct stat now;
-	if (mMainFile != main_good && FILE_get_file_meta_data(xml, now) == 0 &&
-		(now.st_size != mMainFileSize || now.st_mtime != mMainFileTime))
-	{
-		// The user has put another one there. Or it's our cut file after all, if the disk went away before we knew its size and time.
-		// So with a backup beside it that one stays, and the file is kept as well.
-		mMainFile = mMainFile == main_cut && FILE_exists(bakXML.c_str()) ? main_unreadable : main_good;
-	}
+	const bool found = FILE_get_file_meta_data(xml, now) == 0;
+	if (main_file != main_good && !(found && now.st_size == mMainFileSize && now.st_mtime == mMainFileTime))
+		main_file = found && !FILE_exists(bakXML.c_str()) ? main_good : main_unreadable;
 
 	// On Windows FILE_rename_file fails if the new name is taken, so nothing here relies on replacing a file.
 	FILE_delete_file(tempBakBak.c_str(), false);				// from a WED that ended while saving
-	if (mMainFile == main_cut)
+	if (main_file == main_cut)
 		FILE_delete_file(xml.c_str(), false);
 	const bool had_file = FILE_exists(xml.c_str());
-	const string moved_to = mMainFile == main_unreadable ? free_damaged_path(mFilePath) : bakXML;
+	const string moved_to = main_file == main_unreadable ? free_damaged_path(mFilePath) : bakXML;
 	bool has_moved = false, has_old_backup = false;
-	if (had_file && mMainFile != main_cut)
+	if (had_file && main_file != main_cut)
 	{
-		if (mMainFile == main_good)
+		if (main_file == main_good)
 			has_old_backup = FILE_rename_file(bakXML.c_str(), tempBakBak.c_str()) == 0;
 		has_moved = FILE_rename_file(xml.c_str(), moved_to.c_str()) == 0;
 		if (!has_moved && has_old_backup)						// then the old backup stays the backup
@@ -273,8 +273,9 @@ bool	WED_Document::Save(void)
 	//open a file for writing creating/nukeing if neccessary
 
 	string msg;
-	const bool in_the_way = had_file && mMainFile == main_unreadable && !has_moved;
-	FILE * xml_file = in_the_way ? NULL : fopen(xml.c_str(),"w");
+	const bool in_the_way = had_file && main_file == main_unreadable && !has_moved;
+	// "wx": never over a file that we didn't see
+	FILE * xml_file = in_the_way ? NULL : fopen(xml.c_str(), had_file && !has_moved ? "w" : "wx");
 
 	if(in_the_way)
 		msg = "Nothing was saved, but your work is still open in WED.\nWED can't read '" + xml + "' and can't move it. Close other programs that use it, "
@@ -315,7 +316,7 @@ bool	WED_Document::Save(void)
 		{
 			SetDirty();											// no undo leads back to what is in the file now
 			if (has_moved)
-				msg += (mMainFile == main_good ? "\nThe last good state is in '" : "\nThe damaged file of before is now '") + moved_to + "'.";
+				msg += (main_file == main_good ? "\nThe last good state is in '" : "\nThe damaged file of before is now '") + moved_to + "'.";
 			SetMainFile(main_cut);
 		}
 	}
@@ -390,9 +391,10 @@ void	WED_Document::Revert(void)
 	const bool opening = GetRoot() == NULL;
 	bool from_backup = false, start_empty = false;
 	const string result = ReadXML(fname, true);
-	mMainFile = main_good;
 
-	if(!result.empty())
+	if(result.empty())
+		mMainFile = main_good;
+	else
 	{
 		const bool missing = !FILE_exists(fname.c_str());		// not so if it's there and we may not read it
 		if(!missing)
@@ -400,7 +402,7 @@ void	WED_Document::Revert(void)
 
 		if(missing && !FILE_exists(bak.c_str()))
 		{
-			if(!opening)										// someone has moved the files away
+			if(!opening || !FILE_exists(FILE_get_dir_name(fname).c_str()))		// someone has moved the files away, or the disk is away
 				WED_ThrowMessage(result.c_str());
 			start_empty = true;
 		}

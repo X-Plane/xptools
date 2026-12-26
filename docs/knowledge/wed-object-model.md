@@ -256,9 +256,15 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
     be moved, nothing is saved.
   - `main_cut` (a save has failed and couldn't put things right): deleted. The backup stays.
   - **So the backup is the last good file at any time.** WED never offers `.bak.bak`, and the next save deletes it.
-  - If size or time of the file have changed since `mMainFile` was set, the user has repaired it, and it's `main_good`.
-    That also goes for an unread file that another program has changed. **Not for `main_cut` with a backup beside it:** if the disk went
-    away while saving, `Save` couldn't learn size and time, and it can be the cut file. It becomes `main_unreadable`, so both stay.
+  - If size or time of the file aren't those that were stored with `mMainFile`, or can't be read, it's another file: repaired by the user, written by
+    another program and still bad, or our own cut file, if the disk went away before `Save` could learn its size. `Save` can't tell. **With a
+    backup beside it, it counts as `main_unreadable`,** so both stay. Without one it's `main_good`: the user may have renamed the backup.
+    So a file that is repaired in place, with the backup still there, ends as `earth.wed.damaged.xml` after the next save, not as the backup.
+  - That is decided anew in each save, in a local variable. A save that fails and puts the files back leaves `mMainFile` alone, so the next one
+    decides the same.
+  - `mMainFile` starts as `main_unreadable` and only becomes `main_good` when the file has been read or written. A `Revert` that finds no files, as the
+    disk is away, doesn't change it.
+  - The file is opened with "wx" unless `Save` knows that there is one to write over.
   - After a failure (can't open, write error at any point) it puts back the files that it has moved, so the folder is as before. The
     document stays changed, and `TryClose` returns false, so closing and quitting stop. If the main file can't be put back, the
     alert says where it is.
@@ -297,6 +303,7 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
   The question must come with no command open and the old content in place, as its event loop draws the document's window.
   `Revert` throws if there is nothing to show: `wed_cancelled_exception` after Cancel, for which callers show no alert, else an error
   with the text for one. The constructor lets both through; `WED_StartWindow` and `WED_DocumentWindow` catch them.
+  Without main file and backup it's a new package, but only if the package's folder is there. Else the disk is away, and that is an error.
   **If `earth.wed.xml` is missing** and there is a backup, opening also offers "Start empty", which goes on like a new package, with the
   offer to import. With a damaged backup that is the only choice besides Cancel. In an open document there is no "Start empty".
   With both files gone, opening makes a new, empty document, and Revert throws. A main file that exists and can't be opened is an

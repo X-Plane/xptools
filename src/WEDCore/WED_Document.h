@@ -149,7 +149,7 @@ private:
 	bool				mPrefsChanged;
 	main_file_t			mMainFile;
 	long long			mMainFileSize;			// Size (-1 if unknown) and time of the file that mMainFile is about, unless main_good. If it has
-	time_t				mMainFileTime;			// others now, the user has repaired it.
+	time_t				mMainFileTime;			// others now, it's another file, or our cut one of unknown size. See Save.
 
 	WED_Archive			mArchive;
 	WED_UndoMgr			mUndo;

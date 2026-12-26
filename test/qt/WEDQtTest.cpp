@@ -3736,6 +3736,107 @@ private Q_SLOTS:
 #endif
 	}
 
+	void failuresInARow_data()
+	{
+		QTest::addColumn<bool>("unread");						// the document is from the backup, WED couldn't read earth.wed.xml
+		QTest::addColumn<QString>("steps");
+		// away: the disk goes away while saving, so WED doesn't learn size and time of the cut file. full: write error. locked: the folder is read-only.
+		// other: another program changes the file that WED can't read, and it's still bad. revert: Revert while the disk is away. save: works
+		auto row = [](bool unread, const char * steps) { QTest::addRow("%s%s", unread ? "opened the backup, " : "", steps) << unread << steps; };
+		row(false, "away full save");
+		row(false, "away full away away save");
+		row(false, "away locked save");
+		row(false, "away locked full locked away save");
+		row(false, "away revert save");
+		row(false, "away revert full save");
+		row(true, "full away full save");
+		row(true, "other full save");
+		row(true, "revert save");
+	}
+	void failuresInARow()										// and the last good file is still there. These are from a search, see the article on the object model
+	{
+#if IBM
+		QSKIP("needs limits of a process");
+#else
+		QFETCH(bool, unread);
+		QFETCH(QString, steps);
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		doc.Select("Tower");
+		doc.d->Save();
+		const QString main = "earth.wed.xml", bak = "earth.wed.bak.xml", folder = QFileInfo(QString::fromStdString(doc.File())).path();
+		QByteArray bad;
+		if (unread)
+		{
+			CutFile(doc.File());
+			doc.w->MenuPicked(gui_Clear);						// Revert needs a change
+			sAnswers = { 1, 1 };
+			doc.w->MenuPicked(gui_Revert);
+			bad = Files(folder).at(main);
+		}
+		const QByteArray last_good = Files(folder).at(unread ? bak : main);
+		doc.Select("Taxi");
+		const string content = doc.Content();
+		for (const QString& step : steps.split(' '))
+		{
+			const bool save = step == "save";
+			if (step == "other")
+			{
+				QFile f(folder + "/" + main);
+				QVERIFY(f.open(QIODevice::Append) && f.write("<other/>") == 8);
+				f.close();
+				bad = Files(folder).at(main);
+			}
+			else if (save)
+				QVERIFY(doc.d->Save());
+			else
+			{
+				FailingDisk failing(step == "locked" ? "read-only folder" : step == "revert" ? "" : "full in the middle", { folder });
+				if (failing.root) QSKIP("This user can write to read-only folders");
+				if (step == "away") sWhileSaving = [&] { failing.Protect(folder, QFile::Permissions()); };
+				if (step == "revert")
+				{
+					failing.Protect(folder, QFile::Permissions());
+					sAnswers = { 1 };
+					doc.w->MenuPicked(gui_Revert);
+				}
+				else
+					QVERIFY(!doc.d->Save());
+				if ((step == "away" || step == "revert") && QFileInfo(folder + "/" + main).exists()) QSKIP("This user can look into every folder");
+			}
+			const auto now = Files(folder);
+			const QByteArray where = "after " + step.toLatin1();
+			QVERIFY2((now.count(bak) && now.at(bak) == last_good) || (!save && now.count(main) && now.at(main) == last_good), where);
+			bool kept = bad.isEmpty();
+			for (auto& f : now) kept = kept || f.second == bad;
+			QVERIFY2(kept, where);
+			QVERIFY2(doc.Content() == content && doc.d->IsDirty() == !save, where);
+		}
+#endif
+	}
+
+	void openingWhileTheDiskIsAway()							// that isn't a new package: WED would write an empty one over it
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		doc.d->Revert();										// the file has fewer decimals
+		const string content = doc.Content();
+		const QString folder = QFileInfo(QString::fromStdString(doc.File())).path();
+		CloseAll();
+		Doc again;
+		again.name = doc.name;
+		QVERIFY(QDir().rename(folder, folder + " away"));
+		Open(again);
+		QVERIFY(QDir().rename(folder + " away", folder));
+		QVERIFY(!again.d);
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY(sQuestions.isEmpty());
+		Open(again);
+		QVERIFY(again.d && again.Content() == content);
+	}
+
 	void missingFile_data()
 	{
 		QTest::addColumn<QString>("backup");

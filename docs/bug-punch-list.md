@@ -277,6 +277,8 @@ See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#tls--c
   a backup, and nobody is told.
 - Linux, by reading: a file `Earth.wed.xml` is found by `fopen` and `FILE_exists`, but not by the renames. So it's written over without a backup.
 - Windows, by reading: the same if another program holds `.bak` or `.bak.bak`, a virus scanner for example. Nothing can be moved onto a name that is taken.
+- If `earth.wed.xml` is damaged and has no backup, and somebody changes it while the document is open, WED takes it for repaired. It becomes the backup, and the second save deletes it. The same if the disk goes away
+  during a Revert, just after WED has found the damaged file. Both found by a search over the real code.
 - `WED_Document::Panic` doesn't notice write errors, so `earth.wed.crash.xml` can be cut off without a word.
 
 Direction: write to a temp file, then swap (`MoveFileExW(MOVEFILE_REPLACE_EXISTING)`). That needs a way for the read-only folder.
