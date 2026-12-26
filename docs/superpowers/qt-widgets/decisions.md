@@ -682,8 +682,11 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
   Validate again." With another selection left in the document, Delete would hit objects that have nothing to do with the row. If only some are gone, the rest is selected. (At first such a
   row did nothing at all, without a word; changed after the review.)
 - **Both zoom buttons are grey** until a row is selected. The old window showed them only then. Both select the row's objects again first. Zoom Out starts anew with each row.
-- **Return zooms,** also from the search field, as "Zoom to Issue" is the default button. It never closes the list.
+- **Return zooms,** also from the search field, as "Zoom to Issue" is the default button. It closes the list only with the focus on Close. When a zoom button that has the focus is disabled, the
+  list gets it; Qt would go on to Close.
 - **Deselecting all rows** leaves the document's selection alone. The old window cleared it.
+- **A search that hides some of the selected rows** changes the document's selection to the objects of the others. The brief wanted it to stay, but then Delete would also hit the objects of a
+  row that isn't highlighted any more. If the search hides all of them, the selection stays, as after deselecting.
 - **An object ID that a Revert gives to another object** would select that one. IDs are only used again if somebody replaces `earth.wed.xml` with a file from elsewhere while it is open
   and then reverts, so the list doesn't look for it.
 - **A new validation fills the open list again,** which keeps its size, place, sorting, search and scroll position; no row is selected. It closes if there are no problems, and there is a new one

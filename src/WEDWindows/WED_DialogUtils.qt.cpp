@@ -20,6 +20,7 @@ void	WED_ShowDialog(QPointer<QDialog>& open, const std::function<QDialog *(QWidg
 		open = make(parent);
 		open->setAttribute(Qt::WA_DeleteOnClose);
 	}
+	open->setWindowState(open->windowState() & ~Qt::WindowMinimized);		// on Windows activateWindow doesn't bring it back
 	open->show();
 	open->raise();
 	open->activateWindow();

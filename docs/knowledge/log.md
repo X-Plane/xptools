@@ -164,3 +164,4 @@
 2026-12-26 | fix | The list of problems: a click on the selected row, rows whose objects are gone, a new validation fills the open list, focus and typed letters → wed-validation.md, gui-framework.md, punch list
 2026-12-26 | fix | `Rescan`: a package's first save, export or `library.txt` is a change → wed-core-services.md, punch list
 2026-12-26 | fix | A Gateway pack named `library` is refused; types without a definition are skipped when importing a DSF or its text → wed-import-export.md, punch list
+2026-12-26 | fix | The list of problems: the document's selection follows a search too, and the focus goes to the list when the zoom buttons are disabled → wed-validation.md, gui-framework.md

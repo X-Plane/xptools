@@ -5567,12 +5567,19 @@ private Q_SLOTS:
 		ClickProblem(dialog, "Odd taxiway", Qt::ControlModifier);
 		QCOMPARE(Selected(doc), string("Hangar Taxi Tower"));
 		undos = CountUndos(doc);
-		Search(dialog, "odd");
-		QVERIFY(zoom->isEnabled());
-		Search(dialog, "off");
+		QLineEdit * search = dialog->findChild<QLineEdit *>("search");
+		search->setFocus();
+		QTRY_VERIFY(search->hasFocus());
+		QTest::keyClicks(search, "wr");
+		QCOMPARE(Selected(doc), string("Hangar Tower"));		// else Delete would hit what isn't highlighted
+		QCOMPARE(CountUndos(doc), undos + 1);
+		QVERIFY(search->hasFocus() && zoom->isEnabled());
+		QTest::keyClicks(search, "ong");
+		QCOMPARE(CountUndos(doc), undos + 1);
+		Search(dialog, "off");									// no row is left
 		QVERIFY(!zoom->isEnabled() && !out->isEnabled());
-		QCOMPARE(Selected(doc), string("Hangar Taxi Tower"));
-		QCOMPARE(CountUndos(doc), undos);
+		QCOMPARE(Selected(doc), string("Hangar Tower"));
+		QCOMPARE(CountUndos(doc), undos + 1);
 
 		string name;
 		int check = 0;
@@ -5617,6 +5624,11 @@ private Q_SLOTS:
 		ClickProblem(dialog, "Two are wrong");
 		QCOMPARE(Summary(dialog), gone);
 		QCOMPARE(CountUndos(doc), undos + 1);
+		ClickProblem(dialog, "Not in an airport", Qt::ControlModifier);
+		QCOMPARE(Summary(dialog), QString("The objects of these rows no longer exist. Validate again."));
+		Search(dialog, "wrong");
+		QCOMPARE(Summary(dialog), gone);
+		QVERIFY(!zoom->isEnabled() && !out->isEnabled());
 		Search(dialog, "odd");
 		QCOMPARE(Summary(dialog), counts);						// no row is selected any more
 		Search(dialog, "");
@@ -5736,6 +5748,61 @@ private Q_SLOTS:
 
 		WED_ShowValidateList(other.d, other.w->GetMapPane(), msgs, validate_only);
 		QVERIFY(!dialog && ShownDialog());
+	}
+
+	void validateFocusStaysInList_data()						// when the zoom button that has it is disabled
+	{
+		QTest::addColumn<bool>("again");
+		QTest::newRow("objects gone") << false;
+		QTest::newRow("validated again") << true;
+	}
+	void validateFocusStaysInList()
+	{
+		QFETCH(bool, again);
+		Doc doc = NewDoc();
+		FILL(doc);
+		QPointer<QDialog> dialog = ShowProblems(doc);
+		QVERIFY(dialog);
+		QTreeView * list = dialog->findChild<QTreeView *>("list");
+		ClickProblem(dialog, "Two are wrong");
+		QPushButton * button = Button(dialog, again ? "Zoom to Issue" : "Zoom Out");
+		if (again)
+		{
+			QTest::mouseClick(button, Qt::LeftButton);
+			QTRY_VERIFY(button->hasFocus());
+			Front(doc);
+			QVERIFY(ShowProblems(doc) == dialog);
+		}
+		else
+		{
+			doc.Select("Hangar");
+			doc.w->MenuPicked(gui_Clear);
+			doc.Select("Tower");
+			doc.w->MenuPicked(gui_Clear);
+			QTest::mouseClick(button, Qt::LeftButton);
+		}
+		QVERIFY(!button->isEnabled());
+		QTRY_VERIFY(list->hasFocus());
+		QTest::keyClick(dialog->focusWidget(), Qt::Key_Return);
+		QTest::qWait(50);
+		QVERIFY(dialog && dialog->isVisible());
+		QTest::keyClick(dialog->focusWidget(), Qt::Key_Down);
+		QCOMPARE(list->currentIndex().row(), again ? 0 : 1);
+		QCOMPARE(list->selectionModel()->selectedRows().size(), 1);
+		QVERIFY(list->hasFocus());
+	}
+
+	void validateAgainWhileMinimized()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QPointer<QDialog> dialog = ShowProblems(doc);
+		QVERIFY(dialog);
+		dialog->showMinimized();
+		QTest::qWait(300);
+		Front(doc);
+		QVERIFY(ShowProblems(doc) == dialog);					// waits until it is active
+		QVERIFY(!dialog->isMinimized());
 	}
 
 	void validateKeys()

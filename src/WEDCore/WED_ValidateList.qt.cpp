@@ -71,11 +71,10 @@ WED_ValidateDialog::WED_ValidateDialog(QWidget * parent, WED_Document * doc, WED
 		QObject::connect(mZooms[1], &QPushButton::clicked, this, [this] { ZoomTo(mZoom * 1.4); });
 		mTable->chosen = [this] { ZoomTo(1.05); };
 	}
-	mTable->changed = [this](bool by_search)
+	mTable->changed = [this](bool)							// after a search too: else Delete could hit objects of a row that is hidden now
 	{
 		mZoom = 1.05;
-		ShowState(false);
-		if (!by_search) SelectObjects();
+		SelectObjects();
 	};
 	// The row can be selected already while the document's selection is another by now, or its objects are back after an undo.
 	QObject::connect(mTable->List(), &QTreeView::clicked, this, [this] { SelectObjects(); });
@@ -129,12 +128,21 @@ void	WED_ValidateDialog::ShowState(bool gone)
 {
 	const vector<int> rows = mTable->Selected();
 	mSummary->setText(!gone ? mCounts : QString("The objects of %1 no longer exist. Validate again.").arg(rows.size() == 1 ? "this row" : "these rows"));
-	for (QPushButton * b : mZooms) b->setEnabled(!gone && !rows.empty());
+	const bool enable = !gone && !rows.empty();
+	for (QPushButton * b : mZooms)
+	{
+		if (!enable && focusWidget() == b) mTable->List()->setFocus();		// else Qt goes on to Close, and Return closes the list
+		b->setEnabled(enable);
+	}
 }
 
 bool	WED_ValidateDialog::SelectObjects(void)
 {
-	if (mTable->Selected().empty()) return false;			// the document's selection stays
+	if (mTable->Selected().empty())							// the document's selection stays
+	{
+		ShowState(false);
+		return false;
+	}
 
 	// The new selection makes new rows in the table of properties, which would throw away the text that is typed there. EndOpenEdits looks
 	// only at the window that has the focus of WED's own panes, and that can be another document's.

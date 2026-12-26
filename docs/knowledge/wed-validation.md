@@ -242,8 +242,8 @@ segments list the first vertex of each bad side so that deleting the selection f
 The taxiway-hole check deliberately selects the hole ring, per the comment "Ben says".
 
 `WED_ValidateDialog` shows them in a `WED_SearchTable` (kind, airport, problem), errors first and else in the order of the messages. Selecting rows
-selects the objects of all of them in one command, "Select Invalid". Only "Zoom to Issue", a double-click and "Zoom Out" move the map. A search that hides selected
-rows leaves the document's selection alone.
+selects the objects of all of them in one command, "Select Invalid". Only "Zoom to Issue", a double-click and "Zoom Out" move the map. After a search that hides selected
+rows, the document's selection follows those that are still selected. If none is left, it stays.
 
 ### Debug overlays
 `Obj/XDefs.h` sets `DEBUG_VIS_LINES 1` for every build, and `WED_ValidateATCRunwayChecks.cpp`
