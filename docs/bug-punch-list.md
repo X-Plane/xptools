@@ -385,10 +385,17 @@ Fix: share the checks of `WED_StartWindow::RenamePackage`, and report a failure.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md#start-window-the-list-has-no-memory-of-its-own).
 
 ### `GetAGP` caches partial entries; other loaders never cache misses
-`GetAGP` inserts before parsing, so it keeps a partial entry after a failure. Conversely `GetObj/Fac/Pol/Lin/Str/Dem` and
+`GetAGP` inserts before parsing, so it keeps a partial entry after a failure. Conversely `GetObj/Fac/Pol/Lin/Str` and
 `WED_TexMgr::LookupTexture` don't record misses, so missing assets are re-read from disk every
-frame (and `LookupTexture` leaks a GL texture name per failure). An elevation file that breaks off near its end, of a selected
-terrain, costs 35 ms a frame with 3601 x 3601 points, 0.3 to 0.4 s with 10801 x 10801, and 1 KB in the log (measured 2026-12-26).
+frame (and `LookupTexture` leaks a GL texture name per failure). `GetDem` remembers size and time of a file it can't read since 2026-12-26;
+the others could do the same.
+See [wed-core-services.md](knowledge/wed-core-services.md#failed-loads-are-not-cached-so-they-retry-every-frame-mostly).
+
+### Elevation files with gaps can't be read
+A GeoTIFF can leave out strips or tiles without any data ("sparse", as GDAL writes them with `SPARSE_OK=TRUE`). `WED_ExtractGeoTiff` in
+`src/WEDImportExport/WED_OrthoExport.cpp` takes the first gap for the end of a broken file. Since 2026-12-26 such a file is refused each time, with "cannot be read";
+before, WED went on with a grid that ended at the first gap, once something had read the file. From source, not tried with a real file.
+Fix: a strip or tile with a size of 0 (`TIFFGetStrileByteCount`) has no data, so fill it with `DEM_NO_DATA`. Better also for the file's own "no data" value (tag 42113).
 See [wed-core-services.md](knowledge/wed-core-services.md#failed-loads-are-not-cached-so-they-retry-every-frame-mostly).
 
 ### `WED_TexMgr` cache key ignores load flags

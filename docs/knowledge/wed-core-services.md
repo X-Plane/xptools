@@ -54,10 +54,9 @@ the pointers valid. Callers (map layers, `agp_t::obj_t::obj`, `agp_t::fac_t::fac
 ### Failed loads are not cached, so they retry every frame (mostly)
 `GetObj`, `GetFac`, `GetPol`, `GetLin`, `GetStr`, `GetAGP` and `WED_TexMgr::LookupTexture` return
 false/NULL without recording the miss. A missing asset or texture is re-opened from disk on
-every redraw. `LookupTexture` also leaks the `glGenTextures` name on each failure. `GetDem` is like
-them since 2026-12-26: the map mostly reads an elevation file before the export does, so a failure in the
-cache let the export go on with an empty or half grid. The price is a slow map while a terrain with a big file that breaks off
-is selected. `GetAGP` inserts into
+every redraw. `LookupTexture` also leaks the `glGenTextures` name on each failure. `GetDem` keeps
+no grid of a file it can't read, only the file's size and time (`mBadDem`): while both are the same it returns false without reading. So a big broken file
+doesn't slow down the map, and a repaired one works at once. `GetAGP` inserts into
 `mAGP` before parsing, so a parse error part-way through leaves a partial entry cached. All on [the punch list](../bug-punch-list.md).
 
 ### `WED_TexMgr` keys on the path string alone and ignores `flags`

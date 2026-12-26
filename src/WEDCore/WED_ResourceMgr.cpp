@@ -37,6 +37,7 @@
 #include "MathUtils.h"
 #include "BitmapUtils.h"
 
+#include "GUI_Unicode.h"
 #include "DEMDefs.h"
 #include "WED_OrthoExport.h"
 
@@ -126,6 +127,7 @@ void	WED_ResourceMgr::Purge(void)
 	mStr.clear();
 	mAGP.clear();
 	mDem.clear();
+	mBadDem.clear();
 }
 
 void	WED_ResourceMgr::Purge(const string& vpath)
@@ -158,12 +160,27 @@ bool	WED_ResourceMgr::GetDem(const string& path, dem_info_t const*& info)
 		info = &i->second;
 		return true;
 	}
+	string rpath = mLibrary->CreateLocalResourcePath(path);
+#if IBM
+	const std::filesystem::path file(convert_str_to_utf16(rpath));
+#else
+	const std::filesystem::path file(rpath);
+#endif
+	std::error_code no_size, no_time;
+	const bad_dem_t now = { std::filesystem::file_size(file, no_size), std::filesystem::last_write_time(file, no_time) };
+	auto bad = mBadDem.find(path);
+	if (bad != mBadDem.end())
+	{
+		if (!no_size && !no_time && bad->second.size == now.size && bad->second.time == now.time)
+			return false;			// a large one takes up to 0.4 s, and the map asks at each redraw
+		mBadDem.erase(bad);
+	}
+
 	dem_info_t* out_info = &mDem[path];
 
 	out_info->mWidth = 0;
 	out_info->mHeight = 0;
 
-	string rpath = mLibrary->CreateLocalResourcePath(path);
 	if (WED_ExtractGeoTiff(*out_info, rpath.c_str(), 0))
 	{
 		info = out_info;
@@ -172,6 +189,7 @@ bool	WED_ResourceMgr::GetDem(const string& path, dem_info_t const*& info)
 	else
 	{
 		mDem.erase(path);		// a part of it may be there, and the next call would take that for the whole file
+		if (!no_size && !no_time) mBadDem[path] = now;
 		return false;
 	}
 }

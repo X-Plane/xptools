@@ -513,7 +513,7 @@ void copy_tile(const T* v, int x, int y, int w, int h, int pad, dem_info_t& dem)
 
 		uint32 w, h;
 		uint16 cc;
-		uint16 d;
+		uint16 d = 1;						// as TIFF says, if the file doesn't
 		uint16 format = SAMPLEFORMAT_UINT;	// sample format is NOT mandatory - unsigned int is the default if not present!
 
 		TIFFGetField(tif, TIFFTAG_IMAGEWIDTH, &w);
@@ -524,6 +524,8 @@ void copy_tile(const T* v, int x, int y, int w, int h, int pad, dem_info_t& dem)
 //		printf("Image is: %dx%d, samples: %d, depth: %d, format: %d\n", w, h, cc, d, format);
 
 		inMap.resize(w, h);
+		if (inMap.mWidth == 0 || inMap.mHeight == 0)			// not enough memory
+			goto bail;
 
 		if (TIFFIsTiled(tif))
 		{
@@ -974,8 +976,8 @@ int WED_ExportTerrObj(WED_TerPlacement* ter, IResolver* resolver, const string& 
 				ter_obj.decal_lib = pol->decal;
 				if (pol->base_tex.compare(0, pkg.length(), pkg) == 0)
 					ter_obj.texture = FILE_get_file_name(pol->base_tex);
-				else
-					export_info->warning += string(export_info->warning.empty() ? "" : "\n\n") + "Terrain '" + terName + "' is covered by '" + orthoResource + "' which uses a non-local texture '"
+				else if (export_info->noPicture.insert(ter).second && export_info->noPicture.size() == 1)
+					export_info->warning = "Terrain '" + terName + "' is covered by '" + orthoResource + "' which uses a non-local texture '"
 						          + pol->base_tex + "'\nBut objects only have access to local textures.";
 			}
 		}

@@ -2292,6 +2292,8 @@ int DSF_Export(WED_Thing * base, IResolver * resolver, const string& package, se
 		return -1;
 	}
 	error = DSF_export_info.warning;
+	if (DSF_export_info.noPicture.size() > 1)
+		error += "\n\nIt is the same with " + to_string(DSF_export_info.noPicture.size() - 1) + " more terrains.";
 	return 0;
 }
 

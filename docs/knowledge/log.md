@@ -184,3 +184,4 @@
 2026-12-26 | fix | What happens when the display goes: exit code 1 is for X11 only, on Wayland Qt ends WED with 255 → wed-core-services.md; crash on empty vectors in the DSF code → punch list (entry gone)
 2026-12-26 | change | The upload to the Gateway is a Qt dialog that can't be closed or started twice while it sends; `GUI_FormWindow`, `GUI_Label` and `WordWrap` are gone → wed-import-export.md, wed-network-and-filecache.md, gui-framework.md, wed-design-principles.md, wed-mcp.md, punch list
 2026-12-26 | fix | The clean-up of the download cache stays in its folder; junctions → wed-network-and-filecache.md, utils-platform-and-files.md
+2026-12-26 | fix | `GetDem` remembers which file it could not read, by size and time → wed-core-services.md, punch list (new: files with gaps)

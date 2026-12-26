@@ -1233,6 +1233,8 @@ private Q_SLOTS:
 #include "WED_Menus.h"
 #include "WED_MapPane.h"
 #include "WED_ObjPlacement.h"
+#include "WED_ResourceMgr.h"
+#include "WED_OrthoExport.h"
 #include "WED_PropertyPane.h"
 #include "WED_PropertyTable.h"
 #include "WED_Thing.h"
@@ -6080,6 +6082,86 @@ private Q_SLOTS:
 #endif
 	}
 
+	void brokenElevationsAreReadOnce()								// the map asks for them at each redraw
+	{
+		Doc doc = NewDoc();
+		WED_ResourceMgr * rmgr = WED_GetResourceMgr(doc.d);
+		const std::filesystem::path path = std::filesystem::u8path(gPackageMgr->ComputePath(doc.name, "hill.tif"));
+		const QByteArray good = ElevationTiff();
+		auto write = [&](const QByteArray& data, std::filesystem::file_time_type time)
+		{
+			QFile tif(path);
+			if (!tif.open(QIODevice::WriteOnly) || tif.write(data) != data.size()) return false;
+			tif.close();
+			std::filesystem::last_write_time(path, time);
+			return true;
+		};
+		const auto now = std::filesystem::file_time_type::clock::now();
+		const dem_info_t * dem;
+		QVERIFY(!rmgr->GetDem("hill.tif", dem));								// not there yet
+		QVERIFY(write(QByteArray(good.size(), 'x'), now));
+		QVERIFY(!rmgr->GetDem("hill.tif", dem));
+		QVERIFY(write(good, now));
+		QVERIFY2(!rmgr->GetDem("hill.tif", dem), "it was read again");			// looks like the same file
+		QVERIFY(write(good, now + std::chrono::milliseconds(10)));
+		QVERIFY(rmgr->GetDem("hill.tif", dem));
+		QCOMPARE(dem->mWidth, 101);
+
+		rmgr->Purge();
+		QVERIFY(write(QByteArray(good.size(), 'x'), now));
+		QVERIFY(!rmgr->GetDem("hill.tif", dem));
+		QVERIFY(write(good, now));
+		rmgr->Purge();
+		QVERIFY(rmgr->GetDem("hill.tif", dem));
+		rmgr->Purge();
+		QVERIFY(write(QByteArray(5, 'x'), now));
+		QVERIFY(!rmgr->GetDem("hill.tif", dem));
+		QVERIFY(write(good, now));												// another size at the same time
+		QVERIFY(rmgr->GetDem("hill.tif", dem));
+	}
+
+	void elevationsWithoutMemory()									// were an empty grid, and counted as read
+	{
+#if !LIN
+		QSKIP("Needs a limit for the memory");
+#else
+		QTemporaryDir dir;
+		const string path = dir.filePath("large.tif").toStdString();
+		const quint32 size = 20000;												// 1.6 GB as numbers. All rows are the same 40 KB
+		QByteArray all = ElevationTiff();
+		auto patch = [&](int tag, int field, quint32 value) { memcpy(all.data() + 10 + tag * 12 + field, &value, 4); };
+		QByteArray offsets, counts;
+		const quint32 row = all.size(), row_size = size * 2;
+		all += QByteArray(row_size, '\1');
+		for (quint32 n = 0; n < size; ++n) { offsets.append((const char *) &row, 4); counts.append((const char *) &row_size, 4); }
+		patch(0, 8, size); patch(1, 8, size);
+		patch(5, 4, size); patch(5, 8, all.size());
+		patch(8, 4, size); patch(8, 8, all.size() + offsets.size());
+		all += offsets + counts;
+		QFile tif(QString::fromStdString(path));
+		QVERIFY(tif.open(QIODevice::WriteOnly) && tif.write(all) == all.size());
+		tif.close();
+
+		QFile pages("/proc/self/statm");
+		QVERIFY(pages.open(QIODevice::ReadOnly));
+		rlimit before, less;
+		getrlimit(RLIMIT_AS, &before);
+		less = before;
+		less.rlim_cur = pages.readAll().split(' ')[0].toULongLong() * sysconf(_SC_PAGESIZE) + 500000000;
+		dem_info_t dem;
+		setrlimit(RLIMIT_AS, &less);
+		const bool read = WED_ExtractGeoTiff(dem, path.c_str(), 0);
+		setrlimit(RLIMIT_AS, &before);
+		QVERIFY(!read);
+#endif
+	}
+
+	void terrainWithPictureFromElsewhere_data()
+	{
+		QTest::addColumn<int>("terrains");
+		QTest::newRow("one") << 1;
+		QTest::newRow("many") << 12;
+	}
 	void terrainWithPictureFromElsewhere()							// a warning: the pack is complete, but the object has no picture
 	{
 #if HAS_GATEWAY
@@ -6097,12 +6179,15 @@ private Q_SLOTS:
 		QVERIFY(write("hill.tif", ElevationTiff()) && write("photo.pol", "A\n850\nDRAPED_POLYGON\n\nTEXTURE_NOWRAP ../elsewhere.png\nSCALE 800 800\n"));
 		gPackageMgr->Rescan(true);
 		QCOMPARE(AddTo(WED_GetWorld(doc.d), QByteArray(kPhoto).replace("photo.png", "photo.pol").constData()), string());
-		QCOMPARE(AddTo(WED_GetWorld(doc.d), kTerrain), string());
+		QFETCH(int, terrains);
+		for (int n = 0; n < terrains; ++n)
+			QCOMPARE(AddTo(WED_GetWorld(doc.d), QByteArray(kTerrain).replace("Hill", n ? "Hill " + QByteArray::number(n) : "Hill").constData()), string());
 		set<WED_Thing *> problems;
 		string error;
 		const bool exported = WED_ExportPackToPath(WED_GetWorld(doc.d), doc.d, package.toStdString(), problems, error);
 		QVERIFY2(sAlerts.isEmpty(), qPrintable("the export itself shows: " + sAlerts.join('|')));
-		QVERIFY2(exported && error.find("'Hill'") != string::npos && error.find("elsewhere") != string::npos, error.c_str());
+		QVERIFY2(exported && error.find("'Hill") != string::npos && error.find("elsewhere") != string::npos, error.c_str());
+		QVERIFY2(QString::fromStdString(error).count("Hill") == 1 && (error.find("11 more terrains") != string::npos) == (terrains > 1), error.c_str());
 		QVERIFY(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));
 		QCOMPARE(sAlerts, QStringList(QString::fromStdString(error)));
 		QVERIFY(sAlertsInCommand.isEmpty());

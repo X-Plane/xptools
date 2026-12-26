@@ -43,7 +43,8 @@ public:
 	bool		resourcesAdded;
 	bool		allTilesDone;  // else nobody knows which of the previous DSFs are out of date, so they all stay until the next export
 	string		error;         // why the export gives up, as a text for the user
-	string		warning;       // what is wrong with an export that goes on; empty if nothing is
+	string		warning;       // what is wrong with an export that goes on; empty if nothing is. It names the first of noPicture.
+	set<WED_Thing *>	noPicture;	// terrains whose orthophoto has its texture outside of the package
 	set<WED_Thing *>	outOfTile;	// lost their shape, as they have points too far outside their tile
 private:
 	set<string> previous_dsfs;

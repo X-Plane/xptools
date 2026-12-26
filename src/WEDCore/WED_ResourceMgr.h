@@ -50,6 +50,7 @@
 #include "XObjDefs.h"
 #include "DEMDefs.h"
 #include "CompGeomDefs2.h"
+#include <filesystem>
 #include <list>
 
 class	WED_LibraryMgr;
@@ -305,6 +306,11 @@ private:
 	unordered_map<string,vector<const XObj8 *> > mObj;
 	unordered_map<string,agp_t>				mAGP;
 	unordered_map<string, dem_info_t>		mDem;
+	struct bad_dem_t {
+		uintmax_t						size;
+		std::filesystem::file_time_type	time;
+	};
+	unordered_map<string, bad_dem_t>		mBadDem;		// files that could not be read, as they were then
 #if ROAD_EDITING
 	unordered_map<string,road_info_t>		mRoad;
 #endif
