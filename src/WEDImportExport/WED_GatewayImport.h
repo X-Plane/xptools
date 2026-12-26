@@ -44,7 +44,7 @@ struct GatewayAirport {
 struct GatewayVersion {
 	int		scenery_id, parent_id;		// 0 = no parent
 	string	user, status, uploaded, artist_comments, moderator_comments;		// uploaded: "2021-11-25 05:19"
-	string	accepted;					// the date, empty if it never was
+	string	accepted;					// the date, empty if it never was, or if nobody knows
 };
 struct GatewayPack { string icao; int scenery_id; vector<char> zip; };
 

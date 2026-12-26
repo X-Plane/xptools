@@ -158,6 +158,7 @@ private:
 		airport("XGWC", 95100, Version(95101, 95100, "2022-02-02T02:02:02.000Z", "2022-02-03T02:02:02.000Z", nullptr, "Accepted") + ", " + approved(95100), pack(95100, "XGWC", 43),
 			"\"AcceptedSceneryCount\": 2");
 		mAnswers["/scenery/95101"] = pack(95101, "XGWC", 43);
+		airport("XGWF", 95300, Version(95301, 95300, "2022-03-03T03:03:03.000Z", nullptr, nullptr, "Accepted") + ", " + approved(95300), "", "\"AcceptedSceneryCount\": 2");		// accepted, nobody knows when
 		airport("XGWN", 0, "", "");
 		airport("XGWD", 95200, approved(95200), "", "\"Deprecated\": 1, \"ExcludeSubmissions\": 1");
 		airport("XGWE", 95500, approved(95500), "");

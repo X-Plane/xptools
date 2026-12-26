@@ -218,7 +218,7 @@ bool	WED_ReadGatewayVersions(const string& json, vector<GatewayVersion>& out, st
 			if (v.uploaded.size() > 10) v.uploaded[10] = ' ';
 			v.artist_comments = one["artistComments"].asString();
 			v.moderator_comments = one["moderatorComments"].asString();
-			if (!v.accepted.empty() || !one["dateApproved"].asString().empty()) out.push_back(v);
+			if (!v.accepted.empty() || !one["dateApproved"].asString().empty() || one["Status"].asString() == "Accepted") out.push_back(v);
 		}
 		return true;
 	}
@@ -281,7 +281,12 @@ static string	UnpackFile(unzFile zip, uLong size, const string& path, const char
 static bool	UnpackPack(const GatewayPack& pack, const string& path, bool& has_dsf, string& error)
 {
 	const string of = pack.icao.empty() ? "The pack without an ID" : "The pack of " + pack.icao, damaged = of + " is damaged.", bad_name = of + " has a file with a bad name.";
-	if (IsBadName(pack.icao) || strcasecmp(pack.icao.c_str(), "library") == 0) { error = bad_name; return false; }	// its .txt would be the user's library.txt
+	if (IsBadName(pack.icao)) { error = bad_name; return false; }
+	if (strcasecmp(pack.icao.c_str(), "library") == 0)		// its .txt would be the user's library.txt
+	{
+		error = "The airport ID \"" + pack.icao + "\" isn't allowed.";
+		return false;
+	}
 
 	const string zip_path = path + pack.icao + ".zip";
 	{

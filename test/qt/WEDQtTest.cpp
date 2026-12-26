@@ -2267,7 +2267,7 @@ private Q_SLOTS:
 		QCOMPARE(get("airports", answer), 0);
 		Json::Value root;
 		QVERIFY(Json::Reader().parse(answer, root));
-		QCOMPARE(root["airports"].size(), Json::ArrayIndex(41011));
+		QCOMPARE(root["airports"].size(), Json::ArrayIndex(41012));
 		QCOMPARE(root["airports"][7]["AirportCode"].asString(), string("X00007"));
 		QCOMPARE(sGateway->Requests().back(), string("GET /airports"));
 
@@ -4126,7 +4126,7 @@ private Q_SLOTS:
 		else if (backup.isEmpty())	QVERIFY(QFile::remove(name));
 		else						QVERIFY(QFile::rename(name, Backup(file)));
 		if (cut) CutFile(Backup(file).toStdString());
-		gPackageMgr->Rescan(true);								// else it doesn't notice, see the punch list
+		gPackageMgr->Rescan();
 		for (int n = gPackageMgr->CountCustomPackages() - 1; n >= 0; --n)
 		{
 			string package;
@@ -5127,7 +5127,7 @@ private Q_SLOTS:
 		vector<GatewayAirport> airports;
 		get("airports", answer);
 		QVERIFY2(WED_ReadGatewayAirports(answer, airports, error), error.c_str());
-		QCOMPARE(airports.size(), size_t(41011));
+		QCOMPARE(airports.size(), size_t(41012));
 		auto airport = [&](const char * id)
 		{
 			for (const GatewayAirport& a : airports) if (a.icao == id) return a;
@@ -5171,6 +5171,13 @@ private Q_SLOTS:
 		QCOMPARE(versions[1].status, string("Recommended"));
 		QCOMPARE(versions[1].uploaded, string("2021-11-25 05:19"));
 		QCOMPARE(versions[1].artist_comments, string("First line\nsecond <b>line</b>"));
+
+		get("airport/XGWF", answer);
+		QVERIFY2(WED_ReadGatewayVersions(answer, versions, error), error.c_str());
+		QCOMPARE(versions.size(), size_t(2));
+		QCOMPARE(versions[0].scenery_id, 95301);				// accepted, but without a date
+		QCOMPARE(versions[0].status, string("Accepted"));
+		QVERIFY(versions[0].accepted.empty());
 
 		GatewayPack pack;
 		get("scenery/95001", answer);
@@ -5329,7 +5336,7 @@ private Q_SLOTS:
 		QFile library(QString::fromStdString(gPackageMgr->ComputePath(doc.name, "library.txt")));
 		if (how == "library" || how == "Library")		// its .txt would be the user's library.txt, for "Library" on Windows and macOS
 		{
-			icao = how, expect = "bad name";
+			icao = how, expect = "isn't allowed";
 			zip = FakeGateway::Zip(FakeGateway::PackFiles(icao, 42));
 			QVERIFY(library.open(QIODevice::WriteOnly) && library.write("mine") == 4);
 			library.close();
@@ -5364,7 +5371,7 @@ private Q_SLOTS:
 		QCOMPARE(outside(), there);
 		const QStringList now = package.entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
 		QVERIFY(old.open(QIODevice::ReadOnly));
-		if (expect == "bad name" || expect == "too large" || expect == "no airport")		// nothing of the second pack
+		if (expect == "bad name" || expect == "isn't allowed" || expect == "too large" || expect == "no airport")		// nothing of the second pack
 			QCOMPARE(old.readAll().toStdString(), FakeGateway::PackFiles("XGWA", 41)["XGWA.dat"]);
 		old.close();
 		for (const QString& name : now) QVERIFY2(own.contains(name) || QStringList({ "XGWA.zip", "XGWA.txt", "XGWZ.zip", "XGWZ.dat", "XGWK.zip", "XGWK.dat", "XGWB.zip", "XGWB.dat" }).contains(name), qPrintable(name));
@@ -5419,8 +5426,11 @@ private Q_SLOTS:
 	{
 		QTest::addColumn<QString>("line");
 		QTest::newRow("object") << "OBJECT 999999 -70.99 41.002 90";
+		QTest::newRow("one more than there are objects") << "OBJECT 1 -70.99 41.002 90";
 		QTest::newRow("object MSL") << "OBJECT_MSL -9999999 -70.99 41.002 5 90";
 		QTest::newRow("polygon") << "BEGIN_POLYGON 999999 0 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41\nPOLYGON_POINT -70.98 41\nPOLYGON_POINT -70.98 41.01\nEND_WINDING\nEND_POLYGON";
+		QTest::newRow("one more than there are polygons") << "BEGIN_POLYGON 1 0 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41\nPOLYGON_POINT -70.98 41\nPOLYGON_POINT -70.98 41.01\nEND_WINDING\nEND_POLYGON";
+		QTest::newRow("one more than there are roads") << "BEGIN_SEGMENT 1 0 1 -70.99 41 0\nEND_SEGMENT 2 -70.98 41 0";
 		QTest::newRow("road") << "BEGIN_SEGMENT 999999 0 1 -70.99 41 0\nEND_SEGMENT 2 -70.98 41 0";
 		QTest::newRow("level of objects") << "PROPERTY sim/require_object -99999999/0";
 		QTest::newRow("level of facades") << "PROPERTY sim/require_facade -99999999/0";
@@ -5433,6 +5443,11 @@ private Q_SLOTS:
 		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
 		Doc doc = NewDoc();
 		map<string, string> files = FakeGateway::PackFiles("XGWA", 41);
+		string& txt = files["XGWA.txt"];
+		const string good = "OBJECT 0";
+		QVERIFY(txt.find(good) != string::npos);
+		txt.insert(txt.find(good), "POLYGON_DEF test/b/three.fac\nNETWORK_DEF test/roads.net\n");
+		txt += "BEGIN_POLYGON 0 0 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41\nPOLYGON_POINT -70.98 41\nPOLYGON_POINT -70.98 41.01\nEND_WINDING\nEND_POLYGON\nBEGIN_SEGMENT 0 0 1 -70.99 41 0\nEND_SEGMENT 2 -70.98 41 0\n";
 		string error;
 		QVERIFY2(ImportPacks(doc, { MakePack("XGWA", 95001, FakeGateway::Zip(files)) }, false, error), error.c_str());
 		auto kinds = [&]												// of all things, without the IDs
@@ -5443,11 +5458,10 @@ private Q_SLOTS:
 			return found;
 		};
 		const vector<string> plain = kinds();
+		for (const char * kind : { "WED_ObjPlacement", "WED_FacadePlacement", "WED_RoadEdge" }) QCOMPARE(std::count(plain.begin(), plain.end(), kind), 1);
 		doc.d->GetUndoMgr()->Undo();
-		string& txt = files["XGWA.txt"];
-		txt.insert(txt.find("OBJECT_DEF"), line.toStdString() + "\n");	// the good object comes after it
+		txt.insert(txt.find(good), line.toStdString() + "\n");			// the good ones come after it
 		QVERIFY2(ImportPacks(doc, { MakePack("XGWA", 95001, FakeGateway::Zip(files)) }, false, error), error.c_str());
-		QVERIFY(FindKind<WED_ObjPlacement>(WED_GetWorld(doc.d)));
 		QVERIFY(kinds() == plain);										// it is left out, the rest is there
 #endif
 	}
