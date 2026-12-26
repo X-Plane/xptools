@@ -144,7 +144,8 @@ quit WED. `WED_StartWindow::Closed()` therefore dispatches
 - **A rename doesn't happen in Qt's commit.** `PackageModel::setData` only notes the name; `ApplyRename` runs from the event loop, as `RenameCustomPackage` can show an alert and
   fills the list. The model shows the new name only when the folder has it.
 - When exactly one row differs and it isn't the selected one, `Fill` keeps the rows instead of clearing the model. Otherwise a double-click that ends a rename would lose its second click.
-  `RenameCustomPackage` keeps the package in its place too; only the next scan that finds a change sorts the list.
+  `RenameCustomPackage` keeps the package in its place too, and so does `CreateNewCustomPackage`. Only the next scan that finds a change sorts the list; a wrong order alone is none
+  for `Rescan`, as it comes each time the window becomes the active one, also with the first click of a double-click.
 - `RenamePackage` refuses names that would go wrong without a word: with `/` or `\`, a dot in front (hidden from the list), a space or dot at the end (Windows drops them),
   and names that exist in the list, on the disk or as an open document. MCP's `new_package` has only some of these checks ([punch list](../bug-punch-list.md)).
 

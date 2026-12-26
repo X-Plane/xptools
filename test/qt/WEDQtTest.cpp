@@ -3037,6 +3037,41 @@ private Q_SLOTS:
 		QVERIFY(!s.Editor() && !s.IsFolder(a) && s.Row(a) == -1);
 	}
 
+	void doubleClickAfterRename_data()						// a scan comes between its two clicks, as when the window becomes the active one
+	{
+		QTest::addColumn<bool>("rename");
+		QTest::newRow("renamed") << true;
+		QTest::newRow("new") << false;
+	}
+	void doubleClickAfterRename()
+	{
+		QFETCH(bool, rename);
+		Start s(mStart);
+		gPackageMgr->Rescan(true);
+		string a = NewPackage(), b = NewPackage();
+		if (rename)
+		{
+			gPackageMgr->Rescan(true);
+			s.Rename(a, "ZZZ last");							// its place in the order is another one
+			QTRY_VERIFY(s.IsFolder("ZZZ last"));
+			QTest::qWait(50);
+		}
+		const QStringList before = s.Names();
+		const QPoint at = s.At(b);
+		QTest::mouseClick(s.list->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+		gPackageMgr->Rescan();									// as Activate does
+		QCOMPARE(s.Names(), before);
+		QTest::mouseDClick(s.list->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+		QTRY_COMPARE(WED_StartWindow::CountOpenDocuments(), 1);
+		QCOMPARE(s.State(b), QString("Open"));
+		CloseAll();
+
+		QVERIFY(QDir().mkdir(s.Path(rename ? "MMM 1" : "MMM 2")));	// a real change sorts
+		gPackageMgr->Rescan();
+		if (rename) QVERIFY(s.Row("ZZZ last") > s.Row("MMM 1"));
+		else		QVERIFY(s.Row("MMM 2") < s.Row(b));
+	}
+
 	void openEndsRename_data()
 	{
 		QTest::addColumn<bool>("import");
@@ -4493,7 +4528,7 @@ private Q_SLOTS:
 		Start s(mStart);
 		vector<string> names;
 		for (int n = 0; n < 40; ++n) names.push_back(NewPackage());
-		gPackageMgr->Rescan();									// sorts them
+		gPackageMgr->Rescan(true);								// sorts them
 		s.Pick(names[2]);
 		QTest::keyClick(s.list, Qt::Key_End);
 		QTest::keyClick(s.list, Qt::Key_Home);

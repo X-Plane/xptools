@@ -359,7 +359,10 @@ void		WED_PackageMgr::Rescan(bool alwaysBroadcast)
 
 			if(old_cust_packages.size() == custom_packages.size())
 			{
-				auto  o = old_cust_packages.begin();
+				// A new or renamed package may not be in its place yet. That is no change: the list would move under a double-click.
+				vector<WED_PackageInfo> old_sorted(old_cust_packages);
+				sort(old_sorted.begin(), old_sorted.end(), SortPackageList);
+				auto  o = old_sorted.begin();
 				for(auto n : custom_packages)
 				{
 					if(o->name != n.name) pkg_list_changed = true;
