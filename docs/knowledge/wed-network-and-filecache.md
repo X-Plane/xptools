@@ -165,9 +165,9 @@ empty `m_last_url`, so after a restart only the path matches. Rules for callers:
 - Query strings go into the filename (`FILE_get_file_name` splits on the last `/`). For a custom slippy-map
   URL with `?key=...` that makes a `?` in the filename, which is invalid on Windows, so the save becomes a
   disk-write error. [Needs Runtime]
-- Cache root: Mac `~/Library/Caches/wed_file_cache` (with a doubled separator, which is harmless). Windows
+- Cache root: with `--cache=<folder>` on the command line it is `<folder>/wed_file_cache` (`gFileCache.init`), else the user's: Mac `~/Library/Caches/wed_file_cache` (with a doubled separator, which is harmless). Windows
   `%APPDATA%\wed_file_cache` (**roaming** AppData, `CSIDL_APPDATA`, not Local). Linux
-  `$XDG_CACHE_HOME` or `~/.cache`, and `GetCacheFolder()` returns `""` if `$HOME` doesn't match the passwd
+  `$XDG_CACHE_HOME` or `~/.cache`. `--prefs` and `--xsystem` don't move it. `GetCacheFolder()` returns `""` if `$HOME` doesn't match the passwd
   entry (for example under `sudo`). If that happens, `init()` calls `AssertPrintf`, which runs **before**
   `WED_AssertInit()` in `WED_AppMain`, so the default handler throws `assert_fail_exception` with no catch.
 

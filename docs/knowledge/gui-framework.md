@@ -537,6 +537,7 @@ The metadata update, `WED_MetadataDialog.qt.cpp`, the apt.dat import, `WED_AptIm
   A modeless one does it at each change instead, and first calls `FocusChain(1)` of its document's window, see
   [wed-validation.md](wed-validation.md#the-results-list-stays-open-while-the-user-edits).
 - **Call `setDefault` on a button only when it is in the dialog's layout.** Before that it finds no dialog, and Qt makes another button the default one when it shows the dialog.
+- **Add Cancel or Close to a `QDialogButtonBox` last.** Tab goes through the buttons in the order in which they are added, wherever the box puts them.
 - **Check where the focus is when a page changes or a button is hidden or disabled.** Qt moves it on to the next widget, possibly to Cancel, and Return presses that. Set it yourself, last. A page
   without anything to press can take it too; `setFocus` doesn't ask for the focus policy.
 - **Don't hide or resize buttons of a dialog while the user works in it,** disable them. `QDialogButtonBox` moves the others together, and the second click of a double-click presses what is there then. Which one that is depends
@@ -551,7 +552,7 @@ The metadata update, `WED_MetadataDialog.qt.cpp`, the apt.dat import, `WED_AptIm
 - **Give it room from the start,** at least five lines and a fixed width: on Wayland a dialog that grows just after it was shown can stay at the old size, and the text is cut.
 - `WED_Download::sAsk` gives tests the cache's answers.
 - **In tests wait with `QTest::qWaitForWindowFocused`, not `qWaitForWindowActive`,** before looking at the focus. For Qt a dialog is active as soon as its parent is, so the latter returns at once.
-  On Wayland Qt never says that a window is minimized; `!windowHandle()->isExposed()` tells it a moment later.
+  On Wayland Qt never says that a window is minimized; `!windowHandle()->isExposed()` tells it a moment later, and can change back once while a frame is still under way.
 
 ### Lists that sort and search (`WED_SearchTable` in `WED_SearchTable.qt.h`)
 
@@ -763,7 +764,7 @@ All three use the same code. What still differs:
 | Click outside a popup | only closes it (not checked) | also counts as a click | only closes it |
 | Copy instead of move in a drag | Option | Control | Control |
 | Window position | known | known | X11: known. Wayland: unknown (`HasKnownPosition()`), the stored one is kept |
-| Size set by the program | taken | taken | X11: KWin maximises a new window that is as large or as wide as the screen, and then refuses each size that the program sets. The widget has the new size at once and gets the old one back up to 0.3 s later. Wayland: see the punch list |
+| Size set by the program | (not checked) | (not checked) | X11: KWin maximises a new window that is as large or as wide as the screen, and then refuses each size that the program sets. The widget has the new size at once and gets the old one back up to 0.3 s later. Wayland: see the punch list |
 | Clipboard | – | `\r\n` in foreign text becomes `\n` | Wayland: only with the focus |
 | OpenGL | the system's, without GLEW | GLEW | GLEW; EGL on both Wayland and X11 |
 | Exception in `GLDraw` | ends the program | passes through Qt | passes through Qt |
