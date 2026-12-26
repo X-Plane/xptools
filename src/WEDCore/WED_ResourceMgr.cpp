@@ -167,14 +167,11 @@ bool	WED_ResourceMgr::GetDem(const string& path, dem_info_t const*& info)
 	const std::filesystem::path file(rpath);
 #endif
 	std::error_code no_size, no_time;
-	const bad_dem_t now = { std::filesystem::file_size(file, no_size), std::filesystem::last_write_time(file, no_time) };
-	auto bad = mBadDem.find(path);
-	if (bad != mBadDem.end())
-	{
-		if (!no_size && !no_time && bad->second.size == now.size && bad->second.time == now.time)
-			return false;			// a large one takes up to 0.4 s, and the map asks at each redraw
-		mBadDem.erase(bad);
-	}
+	bad_dem_t now = { std::filesystem::file_size(file, no_size), std::filesystem::last_write_time(file, no_time) };		// if there is no file: always the same values
+	const auto bad = mBadDem.find(path);
+	const bool known = bad != mBadDem.end() && bad->second.size == now.size && bad->second.time == now.time;
+	if (known && !bad->second.retry)
+		return false;			// a large one takes up to 0.4 s, and the map asks at each redraw
 
 	dem_info_t* out_info = &mDem[path];
 
@@ -183,14 +180,16 @@ bool	WED_ResourceMgr::GetDem(const string& path, dem_info_t const*& info)
 
 	if (WED_ExtractGeoTiff(*out_info, rpath.c_str(), 0))
 	{
+		mBadDem.erase(path);
 		info = out_info;
 		return true;
 	}
 	else
 	{
-		const bool was_opened = out_info->mWidth > 0;		// else it can be the permission, a lock or too little memory, which go away without a new size or time
+		now.retry = out_info->mWidth <= 0 || no_size || no_time;		// it can be the permission, a lock or too little memory
 		mDem.erase(path);		// a part of it may be there, and the next call would take that for the whole file
-		if (was_opened && !no_size && !no_time) mBadDem[path] = now;
+		mBadDem[path] = now;
+		if (!known) LOG_MSG("E/Dem Error reading DEM %s\n", rpath.c_str());
 		return false;
 	}
 }

@@ -310,8 +310,9 @@ private:
 	struct bad_dem_t {
 		uintmax_t						size;
 		std::filesystem::file_time_type	time;
+		bool							retry;			// it may work without a new size or time
 	};
-	unordered_map<string, bad_dem_t>		mBadDem;		// files with contents that WED can't read, as they were then
+	unordered_map<string, bad_dem_t>		mBadDem;		// files that WED couldn't read, as they were then
 #if ROAD_EDITING
 	unordered_map<string,road_info_t>		mRoad;
 #endif

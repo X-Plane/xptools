@@ -511,9 +511,9 @@ void copy_tile(const T* v, int x, int y, int w, int h, int pad, dem_info_t& dem)
 		inMap.mNorth = corners[7];
 		inMap.mPost = (post_style == dem_want_Post);
 
-		uint32 w, h;
-		uint16 cc;
-		uint16 d = 1;						// as TIFF says, if the file doesn't
+		uint32 w = 0, h = 0;
+		uint16 cc = 1;						// as TIFF says, if the file doesn't
+		uint16 d = 1;
 		uint16 format = SAMPLEFORMAT_UINT;	// sample format is NOT mandatory - unsigned int is the default if not present!
 
 		TIFFGetField(tif, TIFFTAG_IMAGEWIDTH, &w);
@@ -524,7 +524,7 @@ void copy_tile(const T* v, int x, int y, int w, int h, int pad, dem_info_t& dem)
 //		printf("Image is: %dx%d, samples: %d, depth: %d, format: %d\n", w, h, cc, d, format);
 
 		inMap.resize(w, h);
-		if (inMap.mWidth == 0 || inMap.mHeight == 0)			// not enough memory
+		if (inMap.mWidth == 0 || inMap.mHeight == 0)			// not enough memory, or the file doesn't say
 			goto bail;
 
 		if (TIFFIsTiled(tif))
@@ -631,10 +631,7 @@ void copy_tile(const T* v, int x, int y, int w, int h, int pad, dem_info_t& dem)
 	}
 	bail:
 		XTIFFClose(tif);
-		LOG_MSG("E/Dem Error reading DEM %s\n", inFileName);
 	}
-	else
-		LOG_MSG("E/Dem Error opening DEM %s\n", inFileName);
 	return false;
 }
 

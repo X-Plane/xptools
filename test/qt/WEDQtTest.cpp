@@ -323,6 +323,20 @@ static QPushButton *	Button(QWidget * dialog, const QString& text)
 	return nullptr;
 }
 
+// What WED logs while this is there
+class LogCatcher {
+	QTemporaryFile	mFile;
+	FILE *			mBefore = gLogFile;
+public:
+	LogCatcher(void)
+	{
+		if (!mFile.open()) qFatal("no file for the log");
+		gLogFile = fopen(mFile.fileName().toUtf8().constData(), "w");
+	}
+	~LogCatcher()			{ fclose(std::exchange(gLogFile, mBefore)); }
+	QByteArray	Text(void)	{ fflush(gLogFile); return mFile.readAll(); }
+};
+
 class WEDTests : public QObject {
 	Q_OBJECT
 
@@ -1187,10 +1201,12 @@ private Q_SLOTS:
 		const int next = dup(0);
 		::close(next);
 		less.rlim_cur = next + 1;								// enough for the first folder, but not for the one in it
+		LogCatcher log;
 		setrlimit(RLIMIT_NOFILE, &less);
 		cache.init(dir.filePath("cache").toStdString());
 		setrlimit(RLIMIT_NOFILE, &limit);
 		QCOMPARE(files(), before);
+		QVERIFY(log.Text().contains("wed_file_cache"));
 #endif
 	}
 
@@ -6190,6 +6206,32 @@ private Q_SLOTS:
 		QVERIFY(rmgr->GetDem("hill.tif", dem));
 	}
 
+	void brokenElevationsAreLoggedOnce()							// not at each redraw
+	{
+		Doc doc = NewDoc();
+		WED_ResourceMgr * rmgr = WED_GetResourceMgr(doc.d);
+		const QString path = QString::fromStdString(gPackageMgr->ComputePath(doc.name, "hill.tif"));
+		auto write = [&](const QByteArray& data) { QFile tif(path); return tif.open(QIODevice::WriteOnly) && tif.write(data) == data.size(); };
+		const dem_info_t * dem;
+		auto lines = [&](int calls)
+		{
+			LogCatcher log;
+			for (int n = 0; n < calls; ++n) if (rmgr->GetDem("hill.tif", dem)) return -1;
+			return int(log.Text().count("hill.tif"));
+		};
+		QCOMPARE(lines(3), 1);												// not there
+		QVERIFY(write("This is no TIFF"));
+		QCOMPARE(lines(3), 1);
+		QVERIFY(write(QByteArray("II*\0\x08\0\0\0\0\0\0\0\0\0", 14)));		// one without any tags, so without a place too
+		QCOMPARE(lines(3), 1);
+		rmgr->ForgetBadDems();												// as an export does
+		QCOMPARE(lines(3), 1);
+		QVERIFY(write(ElevationTiff(5)));									// complex numbers
+		QCOMPARE(lines(3), 1);
+		QVERIFY(write(ElevationTiff()));
+		QVERIFY(rmgr->GetDem("hill.tif", dem));
+	}
+
 	void elevationsWithoutPermission()								// that goes away without a new time
 	{
 #if IBM
@@ -7684,6 +7726,8 @@ private Q_SLOTS:
 		QVERIFY(open());
 		QVERIFY(upload(401, "401"));
 		QVERIFY(open());													// that says nothing about the one before
+		QVERIFY(!Text(dialog).contains("last upload"));
+		QVERIFY2(Text(dialog).contains("Return") && !Text(dialog).contains("Click"), qPrintable(Text(dialog)));
 		QTest::mouseClick(Button(dialog, "Cancel"), Qt::LeftButton);
 		QTRY_VERIFY(!dialog);
 

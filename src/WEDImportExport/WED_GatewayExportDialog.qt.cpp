@@ -209,8 +209,11 @@ void	WED_GatewayExportDialog::UpdateForm(void)
 	const bool ready = !mMetadata.GetRows().empty();
 	mUpload->setEnabled(mPages->currentWidget() == mForm && ready && !mUser->text().isEmpty() && !mPassword->text().isEmpty());
 	if (!ready) return;											// mDownload says why
-	QString text = sUncertain.count(mAirport) ? QString("The last upload failed. ") + kMayHaveArrived : "Airport metadata is ready.";
-	if (mUpload->isEnabled() && !mTyped) text += "\nClick \"Upload\" to send the airport. The Return key does that only after you have typed something here.";
+	const bool uncertain = sUncertain.count(mAirport);
+	QString text = uncertain ? QString("An upload of this airport failed. ") + kMayHaveArrived : "Airport metadata is ready.";
+	if (mUpload->isEnabled() && !mTyped)
+		text += uncertain ? "\nThe Return key uploads the airport only after you have typed something here." :
+							"\nClick \"Upload\" to send the airport. The Return key does that only after you have typed something here.";
 	mDownload->ShowText(text);
 }
 

@@ -254,6 +254,8 @@ void WED_FileCache::init(const string& folder)
 		printf("Cached dirs %ld, empty & to be deleted %d\n",dirs.size(), dirs_to_delete);
 #endif
 	}
+	else
+		LOG_MSG("E/DL can't list the cache %s, so its old files stay and are not used\n", CACHE_folder.c_str());
 }
 
 //returns an error string if there is one

@@ -301,7 +301,8 @@ Other JSON fields: `additionalMetadata`, `aptName`, `artistComments`, `clientVer
 - **An upload that failed may have arrived.** `WED_UploadErrorText` says so, except after 400 to 499 without a redirect and if curl never asked for the body
   (`curl_http_get_file::is_nothing_sent`). A 303 comes after the whole body, and the 404 after it is from another address (`is_redirected`). An answer without a scenery ID gets the same warning. Keep it: else the user sends the airport twice.
   The dialog remembers such airports in `sUncertain`, by the path of the document and the object ID, also if the document closes during the upload. The form shows the warning, also when it is opened again,
-  until an upload of that airport succeeds or WED ends. A package that is deleted and made again with the same name can get the warning of the first one.
+  until an upload of that airport succeeds or WED ends. A package that is deleted and made again with the same name can get the warning of the first one,
+  and one that is renamed loses it. It can be about an earlier upload than the last one, for example if that one got a 401. While it is there, the form doesn't tell the user to click "Upload".
 - **One press of "Upload" sends at most once.** `mBusy` is set from the press until the result is known: all buttons are disabled then, and `reject` does nothing, so Esc and the close box don't
   either. The command for a second document only raises the dialog. What still ends an upload is the end of its document.
 - The user name, the password and the comment live in statics until WED ends. They are never saved or logged.
