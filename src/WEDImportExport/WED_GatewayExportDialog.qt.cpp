@@ -122,13 +122,13 @@ WED_GatewayExportDialog::WED_GatewayExportDialog(QWidget * parent, WED_Document 
 	result->addWidget(mBar);
 
 	// The buttons never move, as in WED_GatewayImportDialog: they are only disabled
-	QDialogButtonBox * buttons = new QDialogButtonBox;									// Tab goes through the buttons in the order in which they are added
+	QDialogButtonBox * buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
+	mCancel = buttons->button(QDialogButtonBox::Cancel);
+	mCancel->setIcon(QIcon());
 	mMore = buttons->addButton("Learn More", QDialogButtonBox::ActionRole);
 	mBack = buttons->addButton("Back", QDialogButtonBox::ActionRole);
 	mUpload = buttons->addButton("Upload", QDialogButtonBox::AcceptRole);
 	mUpload->setObjectName("upload");
-	mCancel = buttons->addButton(QDialogButtonBox::Cancel);
-	mCancel->setIcon(QIcon());
 	for (const char * text : { "Close", "Cancel" })
 	{
 		mCancel->setText(text);
@@ -143,6 +143,7 @@ WED_GatewayExportDialog::WED_GatewayExportDialog(QWidget * parent, WED_Document 
 	mUpload->setDefault(true);									// only now, as it looks for its dialog
 	resize(75 * fontMetrics().averageCharWidth(), 25 * fontMetrics().lineSpacing());
 
+	setTabOrder({ mMore, mBack, mUpload, mCancel });			// see WED_GatewayImportDialog
 	auto typed = [this] { mTyped = true; UpdateUpload(); };
 	QObject::connect(mUser, &QLineEdit::textChanged, this, typed);
 	QObject::connect(mPassword, &QLineEdit::textChanged, this, typed);

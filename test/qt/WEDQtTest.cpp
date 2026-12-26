@@ -1543,6 +1543,21 @@ static void	ForEachKey(const vector<XMenuModel *>& menus, std::function<void(con
 
 #define FILL(doc)	do { Fill(doc); if (QTest::currentTestFailed()) return; } while (0)
 
+struct ButtonLayout : QProxyStyle {
+	int layout;														// -1: that of the style below
+	ButtonLayout(int l, QStyle * base = nullptr) : QProxyStyle(base), layout(l) { }
+	int	styleHint(StyleHint h, const QStyleOption * o, const QWidget * w, QStyleHintReturn * r) const override { return h == SH_DialogButtonLayout && layout >= 0 ? layout : QProxyStyle::styleHint(h, o, w, r); }
+};
+struct AllButtonLayouts {											// also of dialogs that open while this lives: a later change would arrange their buttons again
+	static inline ButtonLayout * sStyle = nullptr;					// stays: the style below can't go back to a life without it
+	AllButtonLayouts(int layout)
+	{
+		if (!sStyle) qApp->setStyle(sStyle = new ButtonLayout(-1, qApp->style()));
+		sStyle->layout = layout;
+	}
+	~AllButtonLayouts()		{ sStyle->layout = -1; }
+};
+
 // A Qt panel in a document's window, with a text field and a widget that uses no keys
 struct TestPanel {
 	WED_DocumentWindow *			w;
@@ -6807,11 +6822,7 @@ private Q_SLOTS:
 	}
 	static void	SetButtonLayout(QDialog * dialog, int layout)
 	{
-		struct Layout : QProxyStyle {
-			int layout;
-			int	styleHint(StyleHint h, const QStyleOption * o, const QWidget * w, QStyleHintReturn * r) const override { return h == SH_DialogButtonLayout ? layout : QProxyStyle::styleHint(h, o, w, r); }
-		};
-		Layout * style = new Layout;
+		ButtonLayout * style = new ButtonLayout(layout);
 		style->setParent(qApp);												// longer than the dialog, however this ends
 		style->layout = layout;
 		dialog->findChild<QDialogButtonBox *>()->setStyle(style);
@@ -7983,14 +7994,26 @@ private Q_SLOTS:
 		QTest::mouseClick(zoom, Qt::LeftButton);
 		QCOMPARE(CountUndos(doc), undos + 1);
 		doc.Select("Taxi");
+	static bool	CancelIsLeftOfDefault(QDialog * dialog)
+	{
+		QDialogButtonBox * box = dialog->findChild<QDialogButtonBox *>();
+		for (QAbstractButton * b : box->buttons())
+			if (box->buttonRole(b) == QDialogButtonBox::AcceptRole) return box->button(QDialogButtonBox::Cancel)->x() < b->x();
+		return false;
+	}
+	void tabComesToCancelLast_data()		{ EachButtonLayout("layout"); }
 		QTest::mouseClick(out, Qt::LeftButton);
 		QCOMPARE(Selected(doc), string("Hangar Tower"));
+		QFETCH(int, layout);
+		AllButtonLayouts style(layout);
+		QPointer<QDialog> dialog;
 
 		doc.Select("Taxi");
 		undos = CountUndos(doc);
 		ClickProblem(dialog, "Two are wrong");					// is still the selected row
 		QCOMPARE(Selected(doc), string("Hangar Tower"));
 		QCOMPARE(CountUndos(doc), undos + 1);
+		QCOMPARE(CancelIsLeftOfDefault(dialog), layout == QDialogButtonBox::MacLayout || layout == QDialogButtonBox::GnomeLayout);		// so it is this layout
 
 		ClickProblem(dialog, "Odd taxiway", Qt::ControlModifier);
 		QCOMPARE(Selected(doc), string("Hangar Taxi Tower"));
@@ -7998,8 +8021,12 @@ private Q_SLOTS:
 		QLineEdit * search = dialog->findChild<QLineEdit *>("search");
 		search->setFocus();
 		QTRY_VERIFY(search->hasFocus());
+	void tabComesToCancelLastGateway_data()		{ EachButtonLayout("layout"); }
 		QTest::keyClicks(search, "wr");
 		QCOMPARE(Selected(doc), string("Hangar Tower"));		// else Delete would hit what isn't highlighted
+		QFETCH(int, layout);
+		AllButtonLayouts style(layout);
+		QPointer<QDialog> dialog;
 		QCOMPARE(CountUndos(doc), undos + 1);
 		QVERIFY(search->hasFocus() && zoom->isEnabled());
 		QTest::keyClicks(search, "ong");
@@ -8007,6 +8034,7 @@ private Q_SLOTS:
 		Search(dialog, "off");									// no row is left
 		QVERIFY(!zoom->isEnabled() && !out->isEnabled());
 		QCOMPARE(Selected(doc), string("Hangar Tower"));
+		QCOMPARE(CancelIsLeftOfDefault(dialog), layout == QDialogButtonBox::MacLayout || layout == QDialogButtonBox::GnomeLayout);
 		QCOMPARE(CountUndos(doc), undos + 1);
 
 		string name;
