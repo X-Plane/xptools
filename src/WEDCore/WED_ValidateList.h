@@ -24,53 +24,11 @@
 #ifndef WED_ValidateList_H
 #define WED_ValidateList_H
 
-class	GUI_ScrollerPane;
-class	GUI_Table;
-class	GUI_Header;
-class	GUI_TextTable;
-class	GUI_TextTableHeader;
-class	WED_Document;
-class	GUI_FilterBar;
-class	WED_MapPane;
-class	GUI_Button;
+#include "WED_Validate.h"
 
-#include "GUI_Window.h"
-#include "GUI_Listener.h"
-#include "GUI_Destroyable.h"
-
-#include "WED_AptTable.h"
-
-class WED_ValidateDialog : public GUI_Window, public GUI_Listener, public GUI_Destroyable {
-
-public:
-	WED_ValidateDialog(WED_Document * resolver, WED_MapPane * pane, const validation_error_vector& msg, const char * abortText);
-	~WED_ValidateDialog();
-
-	virtual bool Closed(void);
-	virtual void ReceiveMessage(
-					GUI_Broadcaster *		inSrc,
-					intptr_t    			inMsg,
-					intptr_t				inParam);
-private:
-	WED_Document *		mResolver;
-	WED_MapPane *		mMapPane;
-	GUI_FilterBar *		mFilter;
-
-	// List of errors and warnings
-	GUI_ScrollerPane *		mScroller;
-	GUI_Table *				mTable;
-	GUI_Header *			mHeader;
-	GUI_Button *			mZoomBtn;
-	GUI_Button *			mZoomOutBtn;
-
-	GUI_TextTable			mTextTable;
-	GUI_TextTableHeader		mTextTableHeader;
-	
-	validation_error_vector	msgs_orig;
-	double					mZoom;
-	// brazenly mis-using these for our list
-	AptVector				mMsgs;
-	WED_AptTable			mMsgTable;
-};
+// The list of problems. It stays open while the user works in the document, and closes with it. There is one at a time: a new one
+// replaces it. Without a map it has no zoom buttons.
+void	WED_ShowValidateList(WED_Document * doc, WED_MapPane * map, const validation_error_vector& msgs, validation_purpose_t why);
+void	WED_CloseValidateList(void);
 
 #endif

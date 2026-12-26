@@ -85,8 +85,8 @@ set (WED_SOURCES
 	src/WEDCore/WED_Validate.h
 	src/WEDCore/WED_ValidateATCRunwayChecks.cpp
 	src/WEDCore/WED_ValidateATCRunwayChecks.h
-	src/WEDCore/WED_ValidateList.cpp
 	src/WEDCore/WED_ValidateList.h
+	src/WEDCore/WED_ValidateList.qt.cpp
 	src/WEDCore/WED_XMLReader.cpp
 	src/WEDCore/WED_XMLReader.h
 	src/WEDCore/WED_XMLWriter.cpp
@@ -612,7 +612,6 @@ set(WED_RESOURCE_FILES
 	${CMAKE_SOURCE_DIR}/src/WEDResources/map_tools.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tilt_tool.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tce_tools.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/exclaim.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/startup_bkgnd.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/handles/handle_vertexsharp.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/handles/handle_cross.png

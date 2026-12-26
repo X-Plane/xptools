@@ -527,12 +527,14 @@ About and Preferences: a `QDialog` with `show()`, never `exec()`, so no event lo
 
 ### Dialogs about one document (`WED_DocDialog`, `WED_Download`)
 
-The metadata update, `WED_MetadataDialog.qt.cpp`, and the apt.dat import, `WED_AptImportDialog.qt.cpp`.
+The metadata update, `WED_MetadataDialog.qt.cpp`, the apt.dat import, `WED_AptImportDialog.qt.cpp`, and the results of a validation, `WED_ValidateList.qt.cpp`.
 - **`WED_DocDialog` deletes itself at once when its document closes,** in `ReceiveMessage`. With `deleteLater` it would stay on the screen for a moment and its timers would
   go on. It is safe because a document can't close while an alert or question is open, so no function of the dialog is on the stack then.
-- **Application-modal and shown with `show()`** (`setModal(true)`; window-modal would be a sheet on the Mac). The MCP server can still change the document or run another
+- **Application-modal and shown with `show()`**, except for the results of a validation (`setModal(true)`; window-modal would be a sheet on the Mac). The MCP server can still change the document or run another
   command: keep object IDs and `Fetch` them again, and expect that the object is gone.
 - **End open edits before it opens** (`GUI_TextTable::EndOpenEdits`) if it changes the document or the selection: new rows in the property table throw away what is typed there.
+  A modeless one does it at each change instead, and first calls `FocusChain(1)` of its document's window, see
+  [wed-validation.md](wed-validation.md#the-results-list-stays-open-while-the-user-edits).
 - **Call `setDefault` on a button only when it is in the dialog's layout.** Before that it finds no dialog, and Qt makes another button the default one when it shows the dialog.
 - **`WED_Download`** shows and gets one file from the cache. It has one `QTimer` as a member, so nothing calls back once the widget is gone. It stops when it is hidden, but
   not when the user minimizes the window. Its callbacks may delete it: call them last.
@@ -546,6 +548,7 @@ A search field, a `QTreeView` and the number of selected rows. A `QSortFilterPro
 - **A search drops the selection of the rows it hides,** as Qt does it. `changed` tells whether a search or the user did it. It also comes once from `SetRows`.
 - The selection is taken away during a search and set again after it: Qt goes through all of it for each group of rows that comes or goes, which took 10 seconds for one letter
   with 39000 rows selected. For the same reason `Selected()` reads the ranges and not `selectedRows()`.
+- `SetRows` takes texts and numbers only. Set icons on the items of `Rows()` after it, then `resizeColumnToContents` once more.
 - **Numbers sort as numbers but are shown as plain text.** Qt's view would write the ID 88034 as "88,034".
 - **To go on with a double-click, connect `doubleClicked`, not `activated`,** if several rows can be selected. Where the desktop opens files with one click, `activated` comes with
   the first click, so nobody could select a second row. Return reaches the dialog's default button by itself.
@@ -781,8 +784,8 @@ affects every tool.
   `Closed()` conventions).
 - [wed-network-and-filecache.md](wed-network-and-filecache.md): downloads never call back, so
   `GUI_Timer` polls drive them all; the upload dialog relies on `GUI_FormWindow::Reset` removing its buttons.
-- [wed-validation.md](wed-validation.md): `WED_ValidateDialog` (`GUI_Window` + `GUI_TextTable`) is
-  modal but returns at once, so export proceeds before the user has seen the list.
+- [wed-validation.md](wed-validation.md): the list of problems is a modeless
+  `WED_DocDialog`; export proceeds before the user has seen it.
 - [utils-platform-and-files.md](utils-platform-and-files.md): `PlatformUtils`
   and the forced-include `XDefs.h` platform macros (`APL`/`IBM`/`LIN`).
 - [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md): `BitmapUtils`/`TexUtils`,

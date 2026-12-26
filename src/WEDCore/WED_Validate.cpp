@@ -3031,7 +3031,7 @@ static void ValidateOneAirport(WED_Airport* apt, validation_error_vector& msgs, 
 	ValidateDSFRecursive(apt, lib_mgr, msgs, apt);
 }
 
-validation_result_t	WED_ValidateApt(WED_Document * resolver, WED_MapPane * pane, WED_Thing * wrl, bool skipErrorDialog, const char * abortMsg, validation_error_vector * out_msgs)
+validation_result_t	WED_ValidateApt(WED_Document * resolver, WED_MapPane * pane, WED_Thing * wrl, bool skipErrorDialog, validation_purpose_t why, validation_error_vector * out_msgs)
 {
 #if DEBUG_VIS_LINES
 	//Clear the previously drawn lines before every validation
@@ -3039,6 +3039,7 @@ validation_result_t	WED_ValidateApt(WED_Document * resolver, WED_MapPane * pane,
 	gMeshLines.clear();
 	gMeshPolygons.clear();
 #endif
+	if(!skipErrorDialog) WED_CloseValidateList();
 	validation_error_vector		msgs;
 
 	if(wrl == NULL) wrl = WED_GetWorld(resolver);
@@ -3129,7 +3130,7 @@ validation_result_t	WED_ValidateApt(WED_Document * resolver, WED_MapPane * pane,
 
 	if(!msgs.empty())
 	{
-		if(!skipErrorDialog) new WED_ValidateDialog(resolver, pane, msgs, abortMsg);
+		if(!skipErrorDialog) WED_ShowValidateList(resolver, pane, msgs, why);
 
 		return warnings_only ? validation_warnings_only : validation_errors;
 	}

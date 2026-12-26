@@ -1,7 +1,7 @@
 # WED Validation
 
 > Source: `src/WEDCore/WED_Validate.{h,cpp}`, `src/WEDCore/WED_ValidateATCRunwayChecks.{h,cpp}`,
-> `src/WEDCore/WED_ValidateList.{h,cpp}`. Callers: `WEDWindows/WED_DocumentWindow.cpp`,
+> `src/WEDCore/WED_ValidateList.{h,qt.cpp}`. Callers: `WEDWindows/WED_DocumentWindow.cpp`,
 > `WEDImportExport/WED_SceneryPackExport.cpp`, `WEDImportExport/WED_AptIE.cpp`,
 > `WEDImportExport/WED_GatewayExport.cpp`. Export target enum: `WEDCore/WED_Globals.h`.
 
@@ -17,7 +17,7 @@ invalid for another.
 `validate_error_t` (in `WED_Validate.h`) contains a sentinel, `warnings_start_here`. Any code
 declared **after** the sentinel counts as a warning, and any code before it counts as an
 error. The code tests this as `v.err_code > warnings_start_here` in two places: the
-result/report loop in `WED_ValidateApt` and the dialog constructor in `WED_ValidateList.cpp`.
+result/report loop in `WED_ValidateApt` and the dialog constructor in `WED_ValidateList.qt.cpp`.
 Put a new `err_*` below the sentinel and you have quietly made it a non-blocking warning.
 The enum is not persisted anywhere, so reordering it is safe. The header comment asks you to
 keep it alphabetical within each half (errors, then warnings).
@@ -74,18 +74,19 @@ validation_clean`. The callers depend on that ordering:
 
 If you reorder the enum or add a fourth state, you break every caller that uses `!`.
 
-### The results dialog does not gate anything
-`WED_ValidateDialog` is created with `new` and flagged `xwin_style_modal`, but that
-only blocks the input of the other windows. The constructor returns at once, so
-`WED_ValidateApt` returns **before the user sees the list**. When there are only warnings,
-the export has already finished while the dialog is still on screen. The button labelled
-"Waive warnings & proceed" (warnings only), or the caller's `abortMsg` (errors), only closes
-the dialog. Nothing in the export path waits for it. Considered a bug (Ben, 2026-09-25) — on [the punch list](../bug-punch-list.md).
+### The results list does not gate anything
+`WED_ShowValidateList` returns at once, so with only warnings the export goes on while the list is on the screen; a file picker or an alert can
+come after it. That is intended since 2026-12-26: a line above the list says "These are only warnings. They don't stop the export." or "Nothing was exported: fix the errors
+first." Which of them comes from `validation_purpose_t`, so pass `validate_for_export` from an export.
 
-`abortMsg` defaults to `"Dismiss"`. `WED_DoExportApt` passes `"Cancel export"`, which adds
-an exclamation icon because the label contains "ancel". `WED_DoExportPack` used to pass
-`"Cancel Export"`, but the argument was dropped in the TYLER_MODE merge `e25e63964`, so pack
-export now shows "Dismiss". Unintended (Ben, 2026-09-25) — on [the punch list](../bug-punch-list.md), low priority.
+### The results list stays open while the user edits
+`WED_ValidateDialog` (in `WED_ValidateList.qt.cpp`) is modeless. There is one; each validation without `skipErrorDialog` closes it first.
+- **Its rows hold object IDs**, never pointers. What is deleted is left out, and a row of which nothing is left changes neither the selection nor the map. Undo brings the
+  objects back with the same ID, so the row works again.
+- **A click saves a text that is being typed in the property table first,** as the new selection would throw it away. `EndOpenEdits` alone isn't enough: the focus of WED's
+  panes can be in another document's window, so the document's window gets it back with `FocusChain(1)`.
+- While the list is the active window, keys such as Ctrl+Z and Delete don't reach the document. Its menu does, except on the Mac.
+- A selection that changes nothing makes no undo step.
 
 ### Gateway upload suppresses the dialog; the user only gets an alert
 `WED_GatewayExportDialog::Submit` calls `WED_ValidateApt(mResolver, NULL, apt, true)`. The
@@ -96,8 +97,7 @@ warnings, they get a Continue/Cancel `ConfirmMessage`. When validation fails, th
 **leaves `gExportTarget` at `wet_gateway`** on purpose ("help users oblivious about their
 exportTarget settings"). The user's next Validate command then shows the Gateway rules in
 the list. Two consequences:
-- `pane` is NULL on this path. `WED_ValidateDialog` calls `mMapPane->ZoomShowSel()`
-  without a null check. Never pass a NULL pane unless you also pass `skipErrorDialog=true`.
+- `pane` is NULL on this path. A list without a map has no zoom buttons.
 - The full list is still written to `validation_report.txt` in the local package
   (`gPackageMgr->ComputePath(lib_mgr->GetLocalPackage(), …)`).
 
@@ -189,17 +189,15 @@ special-cased as default, public, and existing (`CheckFlattenPolygon`, added in
   guarantee DSF export succeeds.
 
 ### Small crashers to know about
-- `validation_error_t` needs at least one entry in `bad_objects`. The dialog passes them to
-  `ISelection::Insert` without checking. Where a helper can return NULL,
+- `validation_error_t` needs at least one entry in `bad_objects`. The dialog
+  leaves NULLs out, so such a row selects nothing. Where a helper can return NULL,
   `dynamic_cast<WED_Thing*>(ps)` needs a fallback, as the taxiway-hole case has with
   `h ? h : twy`.
-- The dialog stores raw `WED_Thing*` in `msgs_orig` and listens only for
-  `msg_DocumentDestroyed`. That is safe only while the dialog stays modal.
 
 ## Architecture
 
 ### Flow of one validation run
-1. `WED_ValidateApt(resolver, pane, root=NULL, skipErrorDialog=false, abortMsg="Dismiss")`.
+1. `WED_ValidateApt(resolver, pane, root=NULL, skipErrorDialog=false, why=validate_only, out_msgs=NULL)`.
    It clears the debug overlay lines, and if the target is Gateway it reads the CIFP file.
 2. For each non-hidden `WED_Airport` under the root (at any depth), it calls
    `ValidateOneAirport`:
@@ -215,7 +213,7 @@ special-cased as default, public, and existing (`CheckFlattenPolygon`, added in
    `parent_apt = dynamic_cast<WED_Airport*>(root)`. Both recursions stop at child airports.
 4. It writes `validation_report.txt` to the local package, with one line per message
    prefixed by ICAO; warnings end with "(warning only)".
-5. If there are messages: unless `skipErrorDialog` is set, it creates a `WED_ValidateDialog`,
+5. If there are messages: unless `skipErrorDialog` is set, it calls `WED_ShowValidateList`,
    then returns `warnings_only ? validation_warnings_only : validation_errors`. Otherwise it
    returns `validation_clean`.
 
@@ -240,14 +238,9 @@ in. Choose the objects the user must *act on*, not just the owner. For example, 
 segments list the first vertex of each bad side so that deleting the selection fixes them.
 The taxiway-hole check deliberately selects the hole ring, per the comment "Ben says".
 
-`WED_ValidateDialog` reuses `WED_AptTable` and `AptVector` to show a searchable
-two-column list, putting the ICAO in `icao` and "Error: "/"Warning: " plus the message in
-`name`. `WED_AptTable::GetSelection` returns indices into the **unfiltered** vector, so
-`msgs_orig[i]` stays correct while a search filter is active. A selection change
-(`GUI_TABLE_CONTENT_CHANGED`) falls through into the `kMsg_ZoomTo` case. That code wraps a
-`ISelection::Clear/Insert` in `StartOperation("Select Invalid")`, so every click in the list
-is an undoable selection change, and then stops before zooming. Only the Zoom buttons call
-`WED_MapPane::ZoomShowSel`.
+`WED_ValidateDialog` shows them in a `WED_SearchTable` (kind, airport, problem), errors first and else in the order of the messages. Selecting rows
+selects the objects of all of them in one command, "Select Invalid". Only "Zoom to Issue", a double-click and "Zoom Out" move the map. A search that hides selected
+rows leaves the document's selection alone.
 
 ### Debug overlays
 `Obj/XDefs.h` sets `DEBUG_VIS_LINES 1` for every build, and `WED_ValidateATCRunwayChecks.cpp`
@@ -322,10 +315,8 @@ next validation run clears them.
   structs, and some entity methods depend on the target.
 - [wed-object-model.md](wed-object-model.md): `WED_Thing`/`sClass` identity, hierarchy
   walking, and the undo operation used when selecting.
-- [wed-ui-panes.md](wed-ui-panes.md) and [gui-framework.md](gui-framework.md): how
-  `WED_ValidateDialog` is built from `GUI_Window`, `GUI_TextTable`, and the borrowed
-  `WED_AptTable`. What modal means here is in
-  [gui-framework.md](gui-framework.md#modality-is-modeless-code-flow).
+- [gui-framework.md](gui-framework.md#lists-that-sort-and-search-wed_searchtable-in-wed_searchtableqth): `WED_SearchTable` and `WED_DocDialog`, of which the list
+  of problems is made.
 - [wed-map-and-tce.md](wed-map-and-tce.md): `WED_MapPane::ZoomShowSel`, and the map drawing
   of the debug overlay lines.
 - [utils-geometry.md](utils-geometry.md): the geometry behind the checks. Winding

@@ -59,7 +59,7 @@ compiled into every build, Release included.
 - **The hooks install only after the server starts.** Asserts that fire earlier, such as the DEV command-table check,
   still show a real modal.
 - **WED's own non-OS dialog windows are not intercepted.** That covers `GUI_FormWindow`-based dialogs,
-  `WED_ValidateDialog` and the Gateway dialogs. Tools must avoid code paths that open them.
+  the results of a validation and the Gateway dialogs. Tools must avoid code paths that open them.
 
 ### Undo discipline
 
@@ -193,8 +193,8 @@ compiled into every build, Release included.
 ### Validation and export (`WED_MCPToolsExport`)
 
 - **All three tools call WED's own validation with `skipErrorDialog=true`** and pass the new `out_msgs` parameter of
-  `WED_ValidateApt`. `WED_ValidateDialog` isn't an OS modal, so the headless hooks can't catch it; the only way to
-  keep it closed is not to open it. `pane` is NULL on this path, which is safe only because the dialog is skipped.
+  `WED_ValidateApt`. The list of problems isn't an OS modal, so the headless hooks can't catch it; the only way to
+  keep it closed is not to open it. `pane` is NULL on this path.
   See [wed-validation.md](wed-validation.md).
 - **Validation doesn't change the document** (only the results dialog selects things), so `validate` is marked
   read-only and DEV verifies that. It still writes `validation_report.txt` into the package, as WED always does.

@@ -139,7 +139,7 @@ static void	validate(WED_MCPCall& call, const Json::Value& args)
 	if (!root) return;
 
 	validation_error_vector msgs;
-	validation_result_t res = WED_ValidateApt(doc, NULL, root, true, "Dismiss", &msgs);
+	validation_result_t res = WED_ValidateApt(doc, NULL, root, true, validate_only, &msgs);
 	call.Reply(validation_json(res, msgs));
 }
 
@@ -156,7 +156,7 @@ static void	export_apt(WED_MCPCall& call, const Json::Value& args)
 
 	// Same order as WED_DoExportApt: validate, and only errors block.
 	validation_error_vector msgs;
-	validation_result_t res = WED_ValidateApt(doc, NULL, root, true, "Dismiss", &msgs);
+	validation_result_t res = WED_ValidateApt(doc, NULL, root, true, validate_only, &msgs);
 	Json::Value r = validation_json(res, msgs);
 	if (res == validation_errors)
 	{

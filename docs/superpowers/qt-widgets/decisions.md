@@ -675,3 +675,14 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **`changed` also comes from `SetRows`,** so that a button is right from the start.
 - **Text that is typed in a table is saved before the import asks for a file.** The new selection threw it away.
 - **Reverse:** `WED_SearchTable.qt.cpp`; the connection at the end of the constructor in `WED_AptImportDialog.qt.cpp`; the first line of `WED_DoImportApt`.
+
+## 67. The results of a validation, where the plan left something open (2026-12-26, part 6, Task 4)
+
+- **A row whose objects are all gone** doesn't zoom either. The map would go to what the user has selected himself, which has nothing to do with the row.
+- **Both zoom buttons are grey** until a row is selected. The old window showed them only then.
+- **Return zooms,** also from the search field, as "Zoom to Issue" is the default button. It never closes the list.
+- **Deselecting all rows** leaves the document's selection alone. The old window cleared it.
+- **An object ID that a Revert gives to another object** would select that one. IDs are only used again if somebody replaces `earth.wed.xml` with a file from elsewhere while it is open
+  and then reverts, so the list doesn't look for it.
+- **A new validation puts the list in the middle again,** at its first size, also if the user had moved it. The place isn't stored, as for all these dialogs.
+- **Reverse:** `WED_ValidateList.qt.cpp`.

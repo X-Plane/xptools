@@ -345,18 +345,6 @@ Gateway upload can be aborted as "Upload failed: Timeout". The POST/PUT construc
 `m_last_dl_amount` and `m_errcode` uninitialized. Not seen in the wild.
 See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#timeouts-60-s-to-connect-30-s-of-stall-and-no-total-limit).
 
-### Validation results dialog doesn't gate export
-`WED_ValidateDialog` is `xwin_style_modal`, but XWin modality doesn't block: its constructor
-returns at once, so `WED_ValidateApt` returns and export finishes before the
-user sees the list. "Waive warnings & proceed" only closes the dialog. Decision (2026-09-25): bug —
-export should wait for the user's choice (or the button wording must change). Priority not set; filed low.
-See [wed-validation.md](knowledge/wed-validation.md#the-results-dialog-does-not-gate-anything).
-
-### Pack export validation dialog lost its "Cancel Export" label
-`WED_DoExportPack` stopped passing `"Cancel Export"` as `abortMsg` in the TYLER_MODE merge
-`e25e63964`, so the dialog shows "Dismiss". Unintended; restore it.
-See [wed-validation.md](knowledge/wed-validation.md).
-
 ### Gateway-path validation runs point-sequence and DSF checks twice
 When validation is rooted at an airport, `ValidatePointSequencesRecursive` and
 `ValidateDSFRecursive` run on it twice, duplicating messages in `validation_report.txt`. Fix: skip

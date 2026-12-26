@@ -704,7 +704,7 @@ bool	WED_DoExportPack(WED_Document * resolver, WED_MapPane * pane, bool skipErro
 	// Just don't ever export if we are invalid.  Avoid the case where we write junk to a file!
 	// Special case: in Tyler's bulk-Gateway-export-mode, the suitability for export is to be established with other means,
 	// ... and if the export blows up or something, it's Tyler's fault :(
-	if(!WED_ValidateApt(resolver, pane, NULL, skipErrorDialog, "Dismiss", out_msgs))
+	if(!WED_ValidateApt(resolver, pane, NULL, skipErrorDialog, validate_for_export, out_msgs))
 		return false;
 
 	auto uMgr = resolver->GetUndoMgr();

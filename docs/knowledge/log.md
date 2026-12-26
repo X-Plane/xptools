@@ -157,3 +157,4 @@
 2026-12-26 | fix | A main file that isn't the one WED knows never replaces a backup; a Revert or opening while the disk is away doesn't make it good or new → wed-object-model.md, punch list
 2026-12-26 | update | `WED_Download` logs why a download failed → wed-network-and-filecache.md; the size of the metadata dialog → punch list
 2026-12-26 | change | apt.dat import is a Qt dialog; `WED_SearchTable`; when to call `setDefault` → gui-framework.md, wed-import-export.md, punch list
+2026-12-26 | change | The results of a validation are a modeless Qt list with object IDs; `validation_purpose_t` instead of `abortMsg` → wed-validation.md, gui-framework.md, wed-mcp.md, wed-map-and-tce.md, punch list

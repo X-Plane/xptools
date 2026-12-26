@@ -61,10 +61,13 @@
 #include "WED_Map.h"
 #include "WED_MapPreviewPane.h"
 #include "WED_MapPreviewWindow.h"
+#include "WED_SceneryPackExport.h"
 #include "WED_SearchTable.qt.h"
 #include "WED_TCE.h"
 #include "WED_ToolUtils.h"
 #include "WED_Url.h"
+#include "WED_Validate.h"
+#include "WED_ValidateList.h"
 #include <QAbstractEventDispatcher>
 #include <QMimeData>
 #include <QProcess>
@@ -272,21 +275,27 @@ public:
 // In a dialog with a WED_SearchTable
 static void	Search(QWidget * dialog, const QString& text)		{ dialog->findChild<QLineEdit *>("search")->setText(text); }
 
-static QModelIndex	Row(QWidget * dialog, const QString& text)	// the index in the view whose column 0 is this text
+static QModelIndex	Row(QWidget * dialog, const QString& text, int column = 0)	// the row in the view that has this text there
 {
 	const QAbstractItemModel * rows = dialog->findChild<QTreeView *>("list")->model();
 	for (int row = 0; row < rows->rowCount(); ++row)
-		if (rows->index(row, 0).data().toString() == text) return rows->index(row, 0);
+		if (rows->index(row, column).data().toString() == text) return rows->index(row, column);
 	return QModelIndex();
 }
 
-static void	ClickRow(QWidget * dialog, const QString& text, Qt::KeyboardModifiers m = Qt::NoModifier)
+static void	ClickRow(QWidget * dialog, const QString& text, Qt::KeyboardModifiers m = Qt::NoModifier, int column = 0)
 {
 	QTreeView * list = dialog->findChild<QTreeView *>("list");
-	const QModelIndex at = Row(dialog, text);
+	const QModelIndex at = Row(dialog, text, column);
 	QVERIFY2(at.isValid(), qPrintable(text));
 	list->scrollTo(at);
 	QTest::mouseClick(list->viewport(), Qt::LeftButton, m, list->visualRect(at).center());
+}
+
+static QPushButton *	Button(QWidget * dialog, const QString& text)
+{
+	for (QPushButton * b : dialog->findChildren<QPushButton *>()) if (b->text() == text) return b;
+	return nullptr;
 }
 
 class WEDTests : public QObject {
@@ -1194,6 +1203,13 @@ static XWinQtImpl *	ImplOf(XWin * w)
 	return nullptr;
 }
 
+static QDialog *	AnyDialog(void)				// that is shown
+{
+	for (QWidget * w : QApplication::topLevelWidgets())
+		if (QDialog * d = qobject_cast<QDialog *>(w); d && d->isVisible()) return d;
+	return nullptr;
+}
+
 static QDialog *	ShownDialog(void)			// null if there is none, or more than one
 {
 	QDialog * found = nullptr;
@@ -1854,6 +1870,7 @@ class RunningWEDTests : public QObject {
 				if (GUI_Destroyable * d = dynamic_cast<GUI_Destroyable *>(im->owner)) d->AsyncDestroy();
 				else if (!dynamic_cast<WED_DocumentWindow *>(im->owner)) im->hide();
 			}
+		while (QDialog * d = AnyDialog()) delete d;
 	}
 
 	static QString	Backup(string file)			{ return QString::fromStdString(file.insert(file.size() - 4, ".bak")); }
@@ -2087,11 +2104,6 @@ private Q_SLOTS:
 		for (XWinQtImpl * im : Windows())
 			if (im->owner == mStart || dynamic_cast<WED_DocumentWindow *>(im->owner)) keep.push_back(im);
 		CloseExtraWindows(keep);
-		vector<QPointer<QDialog> > dialogs;				// one may be the parent of another
-		for (QWidget * w : QApplication::topLevelWidgets())
-			if (QDialog * d = qobject_cast<QDialog *>(w); d && d->isVisible()) dialogs.push_back(d);
-		for (auto& d : dialogs)
-			delete d;
 		CloseAll();
 		GUI_SetPrefString("qt", "document_panels", "");
 		QTest::qWait(50);
@@ -4880,12 +4892,6 @@ private Q_SLOTS:
 		}
 		return dialog;
 	}
-	static QPushButton *	ImportButton(QDialog * dialog)
-	{
-		for (QPushButton * b : dialog->findChildren<QPushButton *>()) if (b->text() == "Import") return b;
-		return nullptr;
-	}
-
 	void aptImport()
 	{
 		QTemporaryDir dir;
@@ -4894,7 +4900,7 @@ private Q_SLOTS:
 		QPointer<QDialog> dialog = ImportApt(doc);
 		QVERIFY(dialog && dialog->isModal());
 		QTreeView * list = dialog->findChild<QTreeView *>("list");
-		QPushButton * import = ImportButton(dialog);
+		QPushButton * import = Button(dialog, "Import");
 		QVERIFY(import && !import->isEnabled() && import->isDefault());
 		QTRY_COMPARE(QApplication::focusWidget(), dialog->findChild<QLineEdit *>("search"));
 		QCOMPARE(list->model()->index(0, 1).data().toString(), QString("Alpha"));		// by name
@@ -4963,9 +4969,215 @@ private Q_SLOTS:
 		QPointer<QDialog> dialog = ImportApt(doc);
 		QVERIFY(dialog);
 		ClickRow(dialog, "XBBB");
-		QTest::mouseClick(ImportButton(dialog), Qt::LeftButton);
+		QTest::mouseClick(Button(dialog, "Import"), Qt::LeftButton);
 		QTRY_VERIFY(!dialog);
 		QVERIFY(doc.Find("Typed") && !doc.Find("Tower"));
+	}
+
+	// Of a document that Fill has filled. Shows them and waits until the list is the active window.
+	QDialog *	ShowProblems(const Doc& doc)
+	{
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		validation_error_vector msgs;
+		msgs.push_back(validation_error_t("Odd taxiway", warn_airport_name_style, doc.Find("Taxi"), apt));
+		msgs.push_back(validation_error_t("Two are wrong", err_truck_custom, vector<WED_Thing *>{ doc.Find("Hangar"), doc.Find("Tower") }, apt));
+		msgs.push_back(validation_error_t("Not in an airport", warn_airport_impossible_size, doc.Find("Tower"), nullptr));
+		WED_ShowValidateList(doc.d, doc.w->GetMapPane(), msgs, validate_only);
+		QDialog * dialog = ShownDialog();
+		if (!dialog || !QTest::qWaitForWindowActive(dialog)) return nullptr;
+		dialog->findChild<QTreeView *>("list")->setStyleSheet("activate-on-singleclick: 1");		// see ImportApt
+		return dialog;
+	}
+	static void	ClickProblem(QDialog * dialog, const QString& text, Qt::KeyboardModifiers m = Qt::NoModifier)	{ ClickRow(dialog, text, m, 2); }
+
+	void validateRowSelectsAndZooms()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.Select("Taxi");
+		QPointer<QDialog> dialog = ShowProblems(doc);
+		QVERIFY(dialog && !dialog->isModal());
+		QCOMPARE(dialog->findChild<QLabel *>("summary")->text(), QString("1 error, 2 warnings"));
+		QAbstractItemModel * rows = dialog->findChild<QTreeView *>("list")->model();
+		QStringList shown;
+		for (int row = 0; row < rows->rowCount(); ++row)
+			for (int column = 0; column < rows->columnCount(); ++column) shown << rows->index(row, column).data().toString();
+		string id;
+		WED_GetCurrentAirport(doc.d)->GetICAO(id);
+		const QString apt = QString::fromStdString(id);
+		QCOMPARE(shown, QStringList({ "Error", apt, "Two are wrong", "Warning", apt, "Odd taxiway", "Warning", "Off Airport", "Not in an airport" }));
+		QPushButton * zoom = Button(dialog, "Zoom to Issue");
+		QPushButton * out = Button(dialog, "Zoom Out");
+		QVERIFY(zoom && out && !zoom->isEnabled() && !out->isEnabled());
+		QTest::keyClick(dialog->findChild<QLineEdit *>("search"), Qt::Key_Return);
+		QVERIFY(dialog && dialog->isVisible());
+
+		WED_MapPane * map = doc.w->GetMapPane();
+		map->ZoomShowSel(3);
+		const Bbox2 before = map->GetMapVisibleBounds();
+		auto zoomed = [&](double scale)
+		{
+			const Bbox2 seen = map->GetMapVisibleBounds();
+			map->ZoomShowSel(scale);
+			return map->GetMapVisibleBounds() == seen;
+		};
+		int undos = CountUndos(doc);
+		ClickProblem(dialog, "Two are wrong");
+		QCOMPARE(Selected(doc), string("Hangar Tower"));
+		QCOMPARE(CountUndos(doc), undos + 1);
+		vector<string> names;
+		doc.d->GetUndoMgr()->GetUndoNames(names);
+		QVERIFY(std::count(names.begin(), names.end(), "Select Invalid") == 1);
+		QVERIFY(map->GetMapVisibleBounds() == before);
+		QVERIFY(zoom->isEnabled() && out->isEnabled() && zoom->isDefault());
+		QTest::mouseClick(zoom, Qt::LeftButton);
+		QVERIFY(!(map->GetMapVisibleBounds() == before) && zoomed(1.05));
+		QTest::mouseClick(out, Qt::LeftButton);
+		QVERIFY(zoomed(1.05 * 1.4) && !zoomed(1.05));
+		QTest::mouseClick(out, Qt::LeftButton);
+		QVERIFY(zoomed(1.05 * 1.4 * 1.4));
+		QTest::keyClick(dialog->findChild<QTreeView *>("list"), Qt::Key_Return);
+		QVERIFY(zoomed(1.05));
+		map->ZoomShowSel(3);
+		QTreeView * list = dialog->findChild<QTreeView *>("list");
+		QTest::mouseDClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, list->visualRect(Row(dialog, "Two are wrong", 2)).center());
+		QVERIFY(zoomed(1.05));
+		QCOMPARE(CountUndos(doc), undos + 1);
+
+		doc.Select("Taxi");
+		undos = CountUndos(doc);
+		QTest::mouseClick(zoom, Qt::LeftButton);
+		QCOMPARE(Selected(doc), string("Hangar Tower"));
+		QVERIFY(zoomed(1.05));
+		QTest::mouseClick(zoom, Qt::LeftButton);
+		QCOMPARE(CountUndos(doc), undos + 1);
+
+		ClickProblem(dialog, "Odd taxiway", Qt::ControlModifier);
+		QCOMPARE(Selected(doc), string("Hangar Taxi Tower"));
+		undos = CountUndos(doc);
+		Search(dialog, "odd");
+		QVERIFY(zoom->isEnabled());
+		Search(dialog, "off");
+		QVERIFY(!zoom->isEnabled() && !out->isEnabled());
+		QCOMPARE(Selected(doc), string("Hangar Taxi Tower"));
+		QCOMPARE(CountUndos(doc), undos);
+
+		string name;
+		int check = 0;
+		QTRY_VERIFY(XWin::IsDialogActive());
+		QCOMPARE(doc.w->MenuQuery(gui_Undo, name, check), !APL);
+	}
+
+	void validateRowAfterEdits()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QPointer<QDialog> dialog = ShowProblems(doc);
+		QVERIFY(dialog);
+		auto remove = [&](const char * what) { doc.Select(what); doc.w->MenuPicked(gui_Clear); };
+		remove("Hangar");
+		QVERIFY(dialog && !doc.Find("Hangar"));
+		ClickProblem(dialog, "Two are wrong");
+		QCOMPARE(Selected(doc), string("Tower"));
+
+		remove("Tower");
+		doc.Select("Taxi");
+		WED_MapPane * map = doc.w->GetMapPane();
+		map->ZoomShowSel(3);
+		const Bbox2 before = map->GetMapVisibleBounds();
+		const int undos = CountUndos(doc);
+		ClickProblem(dialog, "Not in an airport");
+		ClickProblem(dialog, "Two are wrong");
+		QTest::mouseClick(Button(dialog, "Zoom to Issue"), Qt::LeftButton);
+		QCOMPARE(Selected(doc), string("Taxi"));
+		QCOMPARE(CountUndos(doc), undos);
+		QVERIFY(map->GetMapVisibleBounds() == before);				// not to the taxiway, which has nothing to do with it
+
+		while (!doc.Find("Hangar")) { QVERIFY(doc.d->GetUndoMgr()->HasUndo()); doc.d->GetUndoMgr()->Undo(); }
+		QVERIFY(doc.Find("Tower"));
+		ClickProblem(dialog, "Odd taxiway");
+		ClickProblem(dialog, "Two are wrong");
+		QCOMPARE(Selected(doc), string("Hangar Tower"));
+	}
+
+	void validateClickKeepsTypedText_data()
+	{
+		QTest::addColumn<bool>("other_window");					// was active since
+		QTest::newRow("at once") << false;
+		QTest::newRow("after another document") << true;
+	}
+	void validateClickKeepsTypedText()
+	{
+		QFETCH(bool, other_window);
+		Doc other = NewDoc(), doc = NewDoc();
+		FILL(doc);
+		QPointer<QDialog> dialog = ShowProblems(doc);
+		QVERIFY(dialog);
+		Front(doc);
+		doc.Select("Tower");
+		QTest::qWait(50);
+		QPoint cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.text_val == "Tower"; });
+		QVERIFY(!cell.isNull());
+		Click(doc, cell);
+		doc.Key(Qt::Key_A, Qt::ControlModifier);
+		doc.Type("Typed");
+		QVERIFY(!doc.Find("Typed"));
+		if (other_window) Front(other);
+		dialog->activateWindow();
+		QVERIFY(QTest::qWaitForWindowActive(dialog));
+		QVERIFY(!doc.Find("Typed"));							// what saves it is the click
+		ClickProblem(dialog, "Odd taxiway");
+		QVERIFY(doc.Find("Typed") && !doc.Find("Tower"));
+		QCOMPARE(Selected(doc), string("Taxi"));
+		Front(doc);
+		doc.Key(Qt::Key_D, Qt::ControlModifier);				// the keys go to the document again
+		QCOMPARE(Selected(doc), string());
+	}
+
+	void validateAgain()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		gApplication->MenuPicked(doc.w, wed_Validate);
+		QPointer<QDialog> first = ShownDialog();
+		QVERIFY(first && first->parentWidget() == ImplOf(doc.w));
+		gApplication->MenuPicked(doc.w, wed_Validate);
+		QPointer<QDialog> second = ShownDialog();
+		QVERIFY(!first && second && second->parentWidget() == ImplOf(doc.w));
+		QVERIFY(sAlerts.isEmpty());
+		WED_ValidateApt(doc.d, nullptr, nullptr, true);			// as the MCP server does it
+		QVERIFY(second && second->isVisible());
+		while (doc.d->GetUndoMgr()->HasUndo()) doc.d->GetUndoMgr()->Undo();
+		gApplication->MenuPicked(doc.w, wed_Validate);
+		QVERIFY(!second && !AnyDialog());
+		QCOMPARE(sAlerts, QStringList("Your layout is valid - no problems were found."));
+	}
+
+	void validateOnExport()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		WED_MapPane * map = doc.w->GetMapPane();
+		const string exported = gPackageMgr->ComputePath(doc.name, "Earth nav data/apt.dat");
+		auto summary = [] { QDialog * d = ShownDialog(); return d ? d->findChild<QLabel *>("summary")->text() : QString("no list"); };
+		QVERIFY(!WED_DoExportPack(doc.d, map));						// the facade has no resource
+		QVERIFY2(summary().contains("Nothing was exported"), qPrintable(summary()));
+		QVERIFY(!FILE_exists(exported.c_str()));
+		WED_DoExportApt(doc.d, map);
+		QVERIFY2(summary().contains("Nothing was exported"), qPrintable(summary()));
+		delete ShownDialog();
+		QVERIFY(!WED_DoExportPack(doc.d, map, true));
+		QCOMPARE(summary(), QString("no list"));
+
+		doc.Select("Hangar");
+		doc.w->MenuPicked(gui_Clear);
+		QVERIFY(WED_DoExportPack(doc.d, map));
+		QVERIFY2(summary().contains("don't stop the export"), qPrintable(summary()));
+		QVERIFY(FILE_exists(exported.c_str()));
+		delete ShownDialog();
+		QVERIFY(WED_DoExportPack(doc.d, map, true));
+		QCOMPARE(summary(), QString("no list"));
+		QVERIFY(sAlerts.isEmpty());
 	}
 
 	void gatewayAndValidateWindowsClose_data()
@@ -5021,6 +5233,7 @@ private Q_SLOTS:
 	{
 		QTest::addColumn<QString>("what");
 		QTest::newRow("apt import") << "apt import";
+		QTest::newRow("validate") << "validate";
 #if HAS_GATEWAY
 		QTest::newRow("gateway export") << "export";
 		QTest::newRow("metadata") << "metadata";
@@ -5042,6 +5255,7 @@ private Q_SLOTS:
 			sFilesAnswer << AptFile(dir);
 			WED_DoImportApt(doc.d, doc.d->GetArchive(), doc.w->GetMapPane());
 		}
+		else if (what == "validate") gApplication->MenuPicked(doc.w, wed_Validate);
 #if HAS_GATEWAY
 		else if (what == "export")	WED_DoExportToGateway(doc.d);
 		else						WED_DoUpdateMetadata(doc.d);
