@@ -763,3 +763,12 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **The old window** uses the new functions until Task 9 replaces it. If the list of metadata can't be loaded, it now says why; it crashed.
 - **`BULK_SPLAT_IO` is gone** with `Iterate_JSON_One_Airport`. It was 0 and needed the old window. To get many airports as JSON: `WED_MakeGatewayUpload` for each one.
 - **Reverse:** the last condition in `WED_UploadErrorText`; the comparison with `old_metadata` and the calls of `fail` in `WED_MakeGatewayUpload`.
+
+## 72. Tests clean up after themselves (2026-12-26, part 6, Task 6c)
+
+- **`WEDQtTest` deletes everything from Custom Scenery that wasn't there at the start, after each test.** If something can't be deleted, as can happen on Windows while a program still reads it, that is a
+  warning and not a failed test: the next test works all the same.
+- **`headless.sh` deletes the temporary files of the program it ran,** also of one that was killed. Without `headless.sh` the scratch folders of `test/mcp` stay, as someone may still use the WED that `launch()` started.
+- **`KEEP=1` keeps both,** with the packages of failed tests apart.
+- **The wait until a window counts as opened** reads the time of its first frame, which is private in `GUI_Window`, instead of waiting a fixed 1.5 s.
+- **Reverse:** `DeleteNewScenery` and `WaitUntilOpened` in `WEDQtTest.cpp`; `TMPDIR` in `headless.sh`.

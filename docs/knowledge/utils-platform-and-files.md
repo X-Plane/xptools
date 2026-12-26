@@ -122,6 +122,8 @@
 - For a path that doesn't exist yet (writing a new file), `FILE_case_correct` fixes the existing
   directory components and leaves the leaf name as given, then returns 0. `x_fopen` ignores the
   return value, so creating files works.
+- **Asking for a file that isn't there is slow:** it reads every folder on the way to it, from `/` down, so also all of Custom Scenery.
+  In a loop over packages that grows with the square of their number (punch list, "Scanning hundreds of packages").
 - Windows is treated as case-insensitive and `FILE_case_correct` returns 1 without doing anything.
 
 ### MemFileUtils: mapping, lifetime, termination

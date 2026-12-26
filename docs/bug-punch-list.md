@@ -359,6 +359,21 @@ See [wed-core-services.md](knowledge/wed-core-services.md#wed_resourcemgr-never-
 (added with WED-726), dropping every later line of that file. Should skip only that line.
 See [wed-core-services.md](knowledge/wed-core-services.md#librarytxt-parsing-things-youd-expect-to-work-differently).
 
+### Scanning hundreds of packages is slow on Linux and macOS
+`FILE_case_correct` (`src/Utils/FileUtils.cpp:118`) looks for a file that isn't there in every folder on its path, from `/` down. In Custom Scenery it reads the entries until it finds the package.
+Each scan asks every package for its `library.txt`, `earth.wed.xml` and `apt.dat`, and `WED_LibraryMgr::Rescan` asks again for `library.txt`, so the time grows with the square of the number of packages.
+Measured with 460 packages on Linux, release build, 2026-12-26, tmpfs and btrfs alike:
+
+| Packages | `WED_PackageMgr::Rescan`, nothing changed | With the scan of the libraries |
+|---|---|---|
+| 460 empty folders | 0.19 s | 0.3 s |
+| 460 with `earth.wed.xml` and `apt.dat`, without `library.txt` | 0.05 s | 0.16 s |
+| 50 empty folders | 0.02 s | 0.03 s |
+
+The first comes with each activation of the start window; a new or renamed package needs the second. macOS not measured. Windows doesn't do this.
+Fix: compare names only in the package's own folder, as its path comes from a scan and is right already, or keep the names of a folder during one scan.
+See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md#case-sensitivity).
+
 ### New Scenery Package can take the name of an open document
 `WED_PackageMgr::CreateNewCustomPackage` looks at its list and the disk, not at the open documents. If the folder of the open "Untitled 1" was
 renamed in a file manager, a new package gets that name, and the open document saves into it. Found by reading, 2026-12-25.
