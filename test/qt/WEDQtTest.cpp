@@ -5238,6 +5238,54 @@ private Q_SLOTS:
 	}
 #endif
 
+	void gatewayExportKeepsOtherDSFs_data()
+	{
+		QTest::addColumn<QString>("to");						// after the package's folder; "link" is a link to it
+		QTest::addColumn<bool>("own");
+		QTest::newRow("temporary folder") << "tempAbCdEf/XTST_Scenery_Pack/" << false;		// as the upload does it
+		QTest::newRow("the package") << "" << true;
+		// These lead to the package too, but nobody exports it by such a path. In doubt the files stay.
+		QTest::newRow("another spelling") << "./" << false;
+#if !IBM
+		QTest::newRow("a link") << "link" << false;
+#endif
+	}
+	void gatewayExportKeepsOtherDSFs()
+	{
+		QFETCH(QString, to);
+		QFETCH(bool, own);
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		Doc doc = NewDoc();
+		FILL(doc);
+		gExportTarget = wet_latest_xplane;						// as the upload sets it
+		string package;
+		doc.d->LookupPath(package);
+		const QString nav = QString::fromStdString(package) + "Earth nav data/";
+		const QStringList others { "+40+000/+41+002.dsf", "+50+000/+51+000.dsf" };
+		for (const QString& f : others)
+		{
+			QVERIFY(QDir().mkpath(QFileInfo(nav + f).path()));
+			QFile file(nav + f);
+			QVERIFY(file.open(QIODevice::WriteOnly) && file.write("exported before") > 0);
+		}
+		doc.d->WriteStringPref("export/last", others.join(' ').toStdString(), IDocPrefs::pref_type_doc);
+
+		QTemporaryDir dir;
+		string path = package + QDir::toNativeSeparators(to).toStdString();
+		if (to == "link")
+		{
+			QVERIFY(QFile::link(QString::fromStdString(package), dir.filePath("link")));
+			path = dir.filePath("link").toStdString() + DIR_STR;
+		}
+		set<WED_Thing *> problems;
+		WED_ExportPackToPath(WED_GetCurrentAirport(doc.d), doc.d, path, problems);
+		QVERIFY(sAlerts.isEmpty() && problems.empty());
+		const QString tile = "+40-080/+42-071.dsf";
+		QVERIFY(QFile::exists(QString::fromStdString(path) + "Earth nav data/" + tile));
+		for (const QString& f : others) QCOMPARE(QFile::exists(nav + f), !own);			// the package's own export removes what is out of date
+		QCOMPARE(QString::fromStdString(doc.d->ReadStringPref("export/last", "", IDocPrefs::pref_type_doc)), own ? tile : others.join(' '));
+	}
+
 	void gatewayPackImport_data()
 	{
 		QTest::addColumn<bool>("drop");

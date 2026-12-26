@@ -41,6 +41,7 @@
 #include "WED_RoadEdge.h"
 #include "WED_Airport.h"
 
+#include "ILibrarian.h"
 #include "IResolver.h"
 #include "WED_HierarchyUtils.h"
 #include "WED_ToolUtils.h"
@@ -2236,7 +2237,11 @@ int DSF_Export(WED_Thing * base, IResolver * resolver, const string& package, se
 
 	int DSF_export_tile_res = 0;
 
-	DSF_export_info_t DSF_export_info(resolver);   // We kept the last loaded orthoimage open, so it does not have to be loaded repeatedly. This gates parallel DSF exports.
+	// Only an export into the document's own package may delete what the last one wrote there and this one doesn't. The upload to the Gateway
+	// exports a single airport to a temporary folder. Another path to the same package counts as a different folder: then too many files stay, not too few.
+	string own_package;
+	WED_GetLibrarian(resolver)->LookupPath(own_package);
+	DSF_export_info_t DSF_export_info(package == own_package ? resolver : nullptr);   // We kept the last loaded orthoimage open, so it does not have to be loaded repeatedly. This gates parallel DSF exports.
 	DSF_export_info.DockingJetways = gExportTarget >= wet_xplane_1200;
 
 	for (int y = tile_south; y < tile_north; ++y)

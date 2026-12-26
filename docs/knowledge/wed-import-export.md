@@ -132,10 +132,9 @@ Lat/lon is `% 012.8lf`. In `GATEWAY_IMPORT_MODE` builds only, it is `%.7lf` (`LL
   `export/last` remembers the DSFs written last time, capped at about 200 characters (roughly 10
   files; beyond that they are not remembered). The destructor **deletes any previously written
   DSF not written again this time**, under the *document's own* package `Earth nav data/`. It runs
-  even after an aborted export. [Needs Runtime — Ben unsure; repro recipe on [the punch list](../bug-punch-list.md)] `WED_GatewayExportDialog::Submit` builds its
-  preview pack through `WED_ExportPackToPath` → `DSF_Export(…, mResolver, temp folder…)`. That
-  constructs `DSF_export_info_t(resolver)`, so a single-airport upload appears to delete the
-  user's other exported DSFs from their real package and reset `export/last`.
+  even after an aborted export. Only an export into the package itself does this: `DSF_Export` compares its path with
+  `LookupPath("")` as text, and leaves files and pref alone for any other folder, such as the temporary one of
+  the Gateway upload. (Until 2026-12-26 an upload deleted the DSFs of the user's other airports.)
 - **Parameter encodings that the importer must mirror**:
   - Draped polygon heading: `encode_heading` → `whole_deg + 360*(int)(128*frac)`, which gives
     1/128° resolution. Flatten polygons (`WED_LibraryMgr::CheckFlattenPolygon`) take the raw heading

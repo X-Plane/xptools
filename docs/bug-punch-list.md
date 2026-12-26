@@ -255,16 +255,6 @@ See [wed-design-principles.md](knowledge/wed-design-principles.md#9-per-document
 
 ## Needs verification
 
-### Gateway upload may delete the user's exported DSFs
-`WED_GatewayExportDialog::Submit` → `WED_ExportPackToPath` → `DSF_Export(…, mResolver, temp folder)`
-constructs `DSF_export_info_t(resolver)`, whose destructor deletes previously exported DSFs (per
-doc pref `export/last`) under the *document's own* package. Unconfirmed.
-- Repro: in a pack with several exported DSF tiles, export the pack, then Gateway-upload a
-  single airport. Check whether the other `Earth nav data/` DSFs survive and whether
-  `export/last` changed.
-
-See [wed-import-export.md → DSF export](knowledge/wed-import-export.md#dsf-export-tiling-clipping-and-the-safe-bounds).
-
 ### Is WEDNetwork's absence from `cmake/WED.cmake` an oversight?
 Only `src/WEDNetwork/RAII_Classes.*` is listed in `cmake/WED.cmake`; the rest (`WED_Server`,
 `WED_Connection`, `WED_NWLinkAdapter`, `WED_NWInfoLayer`) is also behind `WITHNWLINK 0` in

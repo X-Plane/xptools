@@ -732,3 +732,10 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **The title names the airport** on the page with its versions.
 - **Without the list of metadata the import doesn't start,** as before. But now WED goes on trying.
 - **Reverse:** `ShowPage`, `Fail`, `Later` and `ReadAnswer` in `WED_GatewayImportDialog.qt.cpp`; the last condition in `WED_ReadGatewayVersions`.
+
+## 70. Two old bugs in the upload to the Gateway (2026-12-26, part 6, Task 7)
+
+- **Which folder is the document's package** is decided by comparing the text of the path, not the folder on the disk. WED's own export passes exactly that path, so nothing changes there. A link to
+  the package, another spelling or another case counts as a different folder: the DSFs exported before stay, and `export/last` too. `std::filesystem::equivalent` would also find those, but it says
+  yes to a path without the slash at the end, and then the DSFs land next to the package. Nobody exports by such paths today.
+- **Reverse:** the argument of `DSF_export_info` in `DSF_Export`.
