@@ -90,8 +90,10 @@
   gets split.
 - **Trailing separators are inconsistent.** `GetCacheFolder()` ends with `/` on macOS and has no
   trailing separator on Windows/Linux. `FILE_get_dir_name` *includes* the trailing separator.
-  `FILE_delete_dir_recursive` *requires* one. `FILE_get_directory_recursive` joins with `DIR_STR`
+  `FILE_delete_dir_recursive` takes both. `FILE_get_directory_recursive` joins with `DIR_STR`
   and expects none. `FILE_delete_file(…, true)` must not have one.
+- **`FILE_delete_dir_recursive` removes links, also if the path itself is one,** and leaves what they point to. `FILE_get_directory` follows links and doesn't list broken ones,
+  so don't delete by its list.
 - `GetApplicationPath()` returns the `.app` bundle path on macOS (for a program without a bundle, its folder) but the
   executable's path on Windows/Linux. Callers use `FILE_get_dir_name()` of it, so `WED_Log.txt` goes next to `WED.app`
   or `WED.exe`. If that folder isn't writable, `gLogFile` stays NULL and all logging silently

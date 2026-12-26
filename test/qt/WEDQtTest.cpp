@@ -1104,6 +1104,37 @@ private Q_SLOTS:
 #endif
 	}
 
+	void deletesFolderButNotWhatIsLinked()
+	{
+		QTemporaryDir scratch;
+		const QDir dir(scratch.path());
+		auto write = [&](const QString& name) { QFile file(dir.filePath(name)); return file.open(QIODevice::WriteOnly) && file.write("x") == 1; };
+		auto native = [&](const QString& name) { return QDir::toNativeSeparators(dir.filePath(name)).toStdString(); };
+		QVERIFY(dir.mkpath("folder/sub/\u00e4\u6f22") && dir.mkpath("folder/empty") && dir.mkpath("mine/sub"));
+		for (const char * name : { "folder/a", "folder/.hidden", "folder/sub/b", "folder/sub/\u00e4\u6f22/c", "mine/d", "mine/sub/e" }) QVERIFY(write(QString::fromUtf8(name)));
+		QStringList mine { "d", "sub", "e" };
+		auto still = [&]
+		{
+			QStringList found = QDir(dir.filePath("mine")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot);
+			return found + QDir(dir.filePath("mine/sub")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot);
+		};
+#if !IBM		// making links needs a permission there
+		QVERIFY(QFile::link(dir.filePath("mine"), dir.filePath("folder/link")) && QFile::link(dir.filePath("mine/d"), dir.filePath("folder/sub/file link")));
+		QVERIFY(QFile::link(dir.filePath("nowhere"), dir.filePath("folder/broken link")) && QFile::link(dir.filePath("mine"), dir.filePath("link")));
+#endif
+		QCOMPARE(FILE_delete_dir_recursive(native("folder") + DIR_STR), 0);
+		QVERIFY(!dir.exists("folder"));
+		QCOMPARE(still(), mine);
+		QVERIFY(FILE_delete_dir_recursive(native("folder") + DIR_STR) != 0);		// it is gone
+		QVERIFY(FILE_delete_dir_recursive(native("mine/d")) != 0);					// no folder
+		QCOMPARE(still(), mine);
+#if !IBM
+		QCOMPARE(FILE_delete_dir_recursive(native("link") + DIR_STR), 0);			// itself a link
+		QCOMPARE(still(), mine);
+		QCOMPARE(dir.entryList(QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot), QStringList("mine"));
+#endif
+	}
+
 	void lostDisplayIsAnError()					// on X11, where Qt then ends the event loop with 1
 	{
 		QTemporaryDir scratch;

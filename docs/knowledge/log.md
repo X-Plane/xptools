@@ -180,3 +180,4 @@
 2026-12-26 | fix | WED returns 1 if the display goes away, not 0 → wed-core-services.md
 2026-12-26 | fix | The Gateway import unpacks into a temporary folder, not into the package → wed-import-export.md
 2026-12-26 | fix | `GetDem` keeps nothing of a file it can't read; warnings of an export that goes on, and why an airport overlay fails → wed-core-services.md, wed-import-export.md, punch list
+2026-12-26 | fix | `FILE_delete_dir_recursive` removes links and not what they point to → utils-platform-and-files.md

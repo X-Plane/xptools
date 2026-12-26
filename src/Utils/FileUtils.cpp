@@ -27,6 +27,7 @@
 #include <time.h>
 
 #include <errno.h>
+#include <filesystem>
 #if LIN || APL
 #include <dirent.h>
 #include <sys/stat.h>
@@ -550,34 +551,20 @@ date_cmpr_result_t FILE_date_cmpr(const char * first, const char * second)
 
 int FILE_delete_dir_recursive(const string& path)
 {
-	vector<string>	files, dirs;
-
-	int r = FILE_get_directory(path, &files, &dirs);
-	
-	if(r < 0)
-		return r;
-		
-	for(vector<string>::iterator f = files.begin(); f != files.end(); ++f)
-	{
-		string fp(path);
-		fp += *f;
-		r = FILE_delete_file(fp.c_str(), false);
-		if(r != 0)
-			return r;
-	}
-	
-	for(vector<string>::iterator d = dirs.begin(); d != dirs.end(); ++d)
-	{
-		string dp(path);
-		dp += *d;
-		dp += DIR_STR;
-		int r = FILE_delete_dir_recursive(dp);
-		if(r != 0)
-			return r;
-	}
-	
-	r = FILE_delete_file(path.c_str(),true);
-	return r;
+	string name(path);
+	while(name.size() > 1 && (name.back() == '/' || name.back() == DIR_CHAR))		// else a link would be the folder that it points to
+		name.pop_back();
+#if IBM
+	const std::filesystem::path dir(convert_str_to_utf16(name));
+#else
+	const std::filesystem::path dir(name);
+#endif
+	std::error_code err;
+	const std::filesystem::file_status what = std::filesystem::symlink_status(dir, err);
+	if(!std::filesystem::is_directory(what) && !std::filesystem::is_symlink(what))
+		return -1;
+	std::filesystem::remove_all(dir, err);						// removes links, and never follows them
+	return err.value();
 }
 
 #if WED	

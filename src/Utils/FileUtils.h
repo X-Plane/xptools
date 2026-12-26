@@ -96,7 +96,7 @@ string FILE_get_file_name_wo_extensions(const string& path);
 // Returns 0 for success, else last_error
 int FILE_delete_file(const char * nuke_path, bool is_dir);
 
-// Path should end in a /
+// Path should end in a /. Links are removed, not what they point to.
 // Returns 0 for success, else -1 or last_error
 int FILE_delete_dir_recursive(const string& path);
 
