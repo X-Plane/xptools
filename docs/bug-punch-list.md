@@ -450,11 +450,6 @@ See [utils-geometry.md](knowledge/utils-geometry.md#point2-is-lon-lat-in-degrees
 `calc_error` dots against the wrong vector (WED only calls it with both allowed).
 See [utils-geometry.md](knowledge/utils-geometry.md).
 
-### Windows `mkdtemp` shim is a no-op
-Never rewrites the template, so Gateway export always uses a literal `tempXXXXXX` folder that is
-never cleaned up.
-See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md).
-
 ### `WED_Log.txt` lives next to the app
 If the install folder isn't writable, logging silently stops.
 See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md).

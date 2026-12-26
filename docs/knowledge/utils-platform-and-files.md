@@ -73,10 +73,8 @@
   non-ASCII input will misbehave. [Needs Runtime]
 - **XGrinder on Windows gives converters the UTF-8 command line through `CreateProcessA`**, so every path with a non-ASCII
   character fails (punch list). It has no `SUPPORT_UNICODE` either.
-- **Windows `mkdtemp` shim** (`FileUtils.cpp`) runs `_wmktemp` on a *temporary* UTF-16 copy. The
-  caller's buffer is never changed, so `WED_GatewayExport` always uses a literal `tempXXXXXX`
-  folder. If one is left over, the shim calls `FILE_delete_file(dir, is_dir=false)`, which can't
-  remove a directory, so stale content can survive into the next export.
+- **Windows `mkdtemp` shim** (`FileUtils.cpp`): `_wmktemp` finds the name in a UTF-16 copy, and the shim writes it back into the caller's buffer and makes the folder. NULL if that fails, as elsewhere.
+  Written 2026-12-26 by reading only, not built or run on Windows yet. Before, the folder was really called `tempXXXXXX`, and a failure wasn't noticed.
 
 ### Separators and path shape
 

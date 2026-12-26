@@ -40,16 +40,13 @@
 
 char * mkdtemp(char *dirname)
 {
-	if(_wmktemp((wchar_t *) convert_str_to_utf16(dirname).c_str()))
-	{
-		if(FILE_exists(dirname))
-		{
-			FILE_delete_file(dirname, false);
-		}
-		FILE_make_dir_exist(dirname);
-		return dirname;
-	}
-	return NULL;
+	string_utf16 path = convert_str_to_utf16(dirname);
+	if(!_wmktemp(&path[0]))
+		return NULL;
+	size_t len = strlen(dirname);
+	for(int n = 1; n <= 6; ++n)				// it only changes the six X at the end, to ASCII
+		dirname[len - n] = (char) path[path.size() - n];
+	return FILE_make_dir(dirname) == 0 ? dirname : NULL;
 }
 #endif
 
