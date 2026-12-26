@@ -453,14 +453,14 @@ bool 			WED_Airport::ReadFrom(IOReader * reader)
 		reader->ReadInt(key_len);
 		
 		string key(key_len,'\0');
-		reader->ReadBulk(&(*key.begin()), key_len, false);
+		reader->ReadBulk(key.data(), key_len, false);
 		
 		//Read the value string length, then string
 		int value_len;
 		reader->ReadInt(value_len);
 
 		string val (value_len, '\0');
-		reader->ReadBulk (&(*val.begin()), value_len, false);
+		reader->ReadBulk (val.data(), value_len, false);
 		
 		meta_data_vec_map.push_back(meta_data_entry(key,val));
 	}
