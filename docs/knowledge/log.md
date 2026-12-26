@@ -172,3 +172,4 @@
 2026-12-26 | fix | An upload that can't connect ends after 30 s; downloads have no working limit there → wed-network-and-filecache.md, punch list
 2026-12-26 | fix | Gateway import: buttons keep their places, bad metadata and packs leave the cache, a failed import leaves no files, packs with an older airport ID → wed-import-export.md, gui-framework.md
 2026-12-26 | fix | A download that can't connect ends after 60 s; when a stalled upload ends → wed-network-and-filecache.md, punch list
+2026-12-26 | change | The Gateway upload is made and read without the window; it says if an upload may have arrived → wed-import-export.md, wed-validation.md, wed-network-and-filecache.md, punch list

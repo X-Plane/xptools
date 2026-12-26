@@ -41,13 +41,6 @@ Cause: when the map shows more than half of the world (`mMapSize` above `THR_WAG
 Fix: store what `ZoomShowArea` needs to show the same view again (the middles of the left and right side), or limit it to the world's bounds. Files that have such a view already need the limit when they are read.
 Priority: not data loss, but fix it with the map's frame in part 10 of the Qt port at the latest.
 
-### Failed airport-metadata CSV download crashes Gateway export
-`WED_GatewayExportDialog` (`WED_GatewayExport.cpp`) — confirmed from source, 2026-09-25. `mAirportMetadataCURLHandle`
-is initialized to `NULL` and never assigned, but on `cache_status_error` it calls
-`InterpretNetworkError(&mAirportMetadataCURLHandle->get_curl_handle())`. Any network failure
-fetching the CSV → null dereference. Fix: take the error from the `WED_file_cache_response`.
-See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md).
-
 ### Airport metadata edits bypass undo
 `WED_Airport::AddMetaDataKey` / `EditMetaDataKey` (`src/WEDEntities/WED_Airport.cpp`) —
 confirmed 2026-09-25. They mutate `meta_data_vec_map` without calling `StateChanged()` first,
@@ -340,6 +333,13 @@ When validation is rooted at an airport, `ValidatePointSequencesRecursive` and
 `ValidateDSFRecursive` run on it twice, duplicating messages in `validation_report.txt`. Fix: skip
 the top-level pass when `wrl` is itself a `WED_Airport`.
 See [wed-validation.md](knowledge/wed-validation.md).
+
+### A Gateway upload can have a scenery pack without an `apt.dat`
+If a point is outside the bounds of its DSF tile, `DSF_Export` shows the alert about "bezier curves that cross a DSF tile boundary" and returns -1, and
+`WED_ExportPackToPath` then returns before it writes `apt.dat`. It returns nothing, so `WED_MakeGatewayUpload` (`WED_GatewayExport.cpp`) packs and uploads
+`<ID>_Scenery_Pack.zip` without it. From source, 2026-12-26, not seen. `<ID>.dat` and `<ID>.txt` next to it are complete. Fix: `WED_ExportPackToPath` returns whether it worked; decide
+whether the upload stops then.
+See [wed-import-export.md](knowledge/wed-import-export.md#dsf-export-tiling-clipping-and-the-safe-bounds).
 
 ### `has_dsf()` omits some DSF classes on Gateway upload
 `k_dsf_classes` (`WED_GatewayExport.cpp`) leaves out `WED_ExclusionPoly`, `WED_AutogenPlacement`,

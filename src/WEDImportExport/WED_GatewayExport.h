@@ -42,6 +42,20 @@ bool EnforceRecursive_MetaDataGuiLabel(WED_Thing * thing);
 const string WED_get_GW_api_url();
 string	WED_GatewayUrlFor(const CmdLine& args);		// without --gateway_api_url the real one; with an empty one "http://127.0.0.1:1/", never the real one
 
+// Upload of one airport, without a window
+struct GatewayUpload {
+	string		user, password, comment;		// in
+	string		request;						// out: the JSON, with the password in it
+	set<int>	problem_ids;					// out: objects that could not be exported
+};
+enum GatewayUploadResult { upload_ready, upload_cancelled, upload_failed };		// cancelled: the user has seen why
+// Fills in missing metadata from the CSV as an undo step of its own, asks the user about warnings, and packs the airport. No command may be open.
+// The export target is as before afterwards, except when cancelled: then it stays on the Gateway, so that Validate shows the same problems.
+GatewayUploadResult	WED_MakeGatewayUpload(WED_Document * doc, WED_Airport * apt, const string& csv_path, GatewayUpload& io, string& error);
+int		WED_ReadUploadAnswer(const vector<char>& answer, string& error);		// the new scenery ID, or -1
+// Both texts warn the user if the airport may have arrived all the same. This one takes the server's text out of curl, so call it once.
+string	WED_UploadErrorText(curl_http_get_file& curl);
+
 // A WED that was started for a test (--mcp, --mcp_port, --prefs or --xsystem) may upload only to this computer.
 string	WED_UploadRefusal(const CmdLine& args);		// why this WED may not upload; empty if it may
 // The only place that sends. Null and a text if WED_UploadRefusal says no.

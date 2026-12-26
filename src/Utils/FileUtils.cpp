@@ -680,9 +680,9 @@ int FILE_compress_dir(const string& src_path, const string& dst_path, const stri
 
 	int r = compress_recursive(archive, src_path,prefix);
 	
-	zipClose(archive, NULL);
+	int c = zipClose(archive, NULL);		// writes what is still in buffers, so this can fail too
 	
-	return r;
+	return r != 0 ? r : c;
 }
 
 set<string> FILE_find_dsfs(const string& path)

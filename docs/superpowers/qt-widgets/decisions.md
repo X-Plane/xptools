@@ -750,3 +750,16 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **An upload gives up after 30 s if it can't connect.** The plan took that for granted, but curl doesn't ask WED while it connects, and the 60 s in the source never worked. Downloads had
   the same bug; since Task 8 theirs is really 60 s.
 - **Reverse:** the argument of `DSF_export_info` in `DSF_Export`; `all_sent` and the second `CURLOPT_CONNECTTIMEOUT` in `curl_http.cpp`.
+
+## 71. The upload to the Gateway without its window (2026-12-26, part 6, Task 8)
+
+- **When it is certain that nothing arrived.** The plan lists curl's errors for that: no host, no connection, no TLS. WED asks curl's side instead: if curl never wanted a byte of the body, no server has
+  one. That covers the same errors, and also 30 seconds without a connection, which has the same number (28) as an upload without an answer. For that one the text is "the Gateway could not be
+  reached". Answers 400 to 499 are certain too, as planned. All others get the warning.
+- **"Update metadata" is only a step in the undo list if something was missing.** Before, each attempt to upload made one. As planned, it stays when the user stops or the upload fails; it can be undone.
+- **More failures stop the upload:** the airport's DSF text or the packed file can't be written or read. Before, an airport without its objects or an empty pack was sent. `FILE_compress_dir` now also reports
+  an error that comes when the zip is closed, as on a full disk.
+- **A scenery ID of 0, or one that isn't a number, counts as none.** 0 was stored, and a text ended WED.
+- **The old window** uses the new functions until Task 9 replaces it. If the list of metadata can't be loaded, it now says why; it crashed.
+- **`BULK_SPLAT_IO` is gone** with `Iterate_JSON_One_Airport`. It was 0 and needed the old window. To get many airports as JSON: `WED_MakeGatewayUpload` for each one.
+- **Reverse:** the last condition in `WED_UploadErrorText`; the comparison with `old_metadata` and the calls of `fail` in `WED_MakeGatewayUpload`.

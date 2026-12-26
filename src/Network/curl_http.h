@@ -67,6 +67,7 @@ public:
 	float		get_progress(void);		// if nt done, progress, percent, e.g 53.4f;
 	int			get_error(void);		// If done and not ok, what is error
 	void		get_error_data(vector<char>& out_data);	// If an error, any stuff the server sent -- might be text, HTML, who knows!
+	bool		is_nothing_sent(void);	// If an upload failed: curl has never asked for the body, so no server can have a part of it
 	const string&	get_url() const; //The URL we are attempted to GET from
 
 	// A transfer fails after so many seconds without progress, and an upload after so many without an answer once all is sent. While it connects,
@@ -105,6 +106,7 @@ private:
 		string					m_put;
 		bool					m_direct = false;
 		bool					m_is_put = false;		// m_put gets shorter while it is sent
+		bool					m_is_sending = false;	// curl has asked for a part of m_put
 		
 		double					m_last_dl_amount;
 		double					m_last_ul_amount = 0.0;

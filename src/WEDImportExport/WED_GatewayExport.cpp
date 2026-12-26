@@ -37,7 +37,6 @@
 #include "PlatformUtils.h"
 #include "FileUtils.h"
 #include "curl_http.h"
-#include "RAII_Classes.h"
 #include "WED_FileCache.h"
 
 #include "WED_DSFExport.h"
@@ -88,9 +87,6 @@
 
 // set this to one to leave the master zip blobs on disk for later examination
 #define KEEP_UPLOAD_MASTER_ZIP (GATEWAY_IMPORT_MODE)
-
-// write out lots of airports as .json files on disk - allows multi-select, no user interaction, for bulk import.
-#define BULK_SPLAT_IO 0
 
 // set this to 1 to write JSONs for multiple exports - for later examination
 #define SPLAT_CURL_IO 0
@@ -238,6 +234,271 @@ static int file_to_uu64(const string& path, string& enc)
 #pragma mark -
 //------------------------------------------------------------------------------------------------------------
 
+//--The upload without a window-----------------------------------------------
+
+static const char * k_may_have_arrived = "The airport may have arrived all the same. Look at the Gateway before you upload it again, or it is there twice.";
+
+GatewayUploadResult WED_MakeGatewayUpload(WED_Document * doc, WED_Airport * apt, const string& csv_path, GatewayUpload& io, string& error)
+{
+	io.request.clear();
+	io.problem_ids.clear();
+	error = WED_UploadRefusal(gApplication->args);
+	if(!error.empty())
+		return upload_failed;
+
+	const auto old_metadata = apt->GetMetaData();
+	apt->StartOperation("Update metadata");
+	apt->StateChanged();									// else undo doesn't get the old metadata
+	fill_in_airport_metadata_defaults(*apt, csv_path);
+	if(apt->GetMetaData() != old_metadata)
+		apt->CommitOperation();
+	else
+		apt->AbortOperation();
+
+	string apt_name, icao;
+	apt->GetName(apt_name);
+	apt->GetICAO(icao);
+
+	WED_Export_Target old_target = gExportTarget;
+	gExportTarget = wet_gateway;
+
+	validation_result_t val_res = WED_ValidateApt(doc, NULL, apt, true);		// without the list of problems: a dialog may be open
+	if(val_res == validation_warnings_only)
+	{
+		if(ConfirmMessage("Validation warnings exist. Continue to export to gateway ?", "Export", "Cancel"))
+			val_res = validation_clean;
+	}
+	else if(val_res == validation_errors)
+	{
+		DoUserAlert("Can not export to gateway due to validation errors.");
+	}
+
+	if(val_res != validation_clean)
+		return upload_cancelled;		// help users oblivious about their export target - leave it at gateway
+
+	string targ_folder("tempXXXXXX");
+	doc->LookupPath(targ_folder);
+	string targ_folder_zip = icao + "_gateway_upload.zip";
+	doc->LookupPath(targ_folder_zip);
+
+	if(!mkdtemp(&targ_folder[0]))		// its safe, as length will never change
+	{
+		gExportTarget = old_target;
+		error = "Could not create a folder at " + targ_folder + ", please ensure you have enough space and sufficient permissions";
+		return upload_failed;
+	}
+	targ_folder += DIR_STR;
+
+	auto fail = [&](const string& path)
+	{
+		FILE_delete_dir_recursive(targ_folder);
+		FILE_delete_file(targ_folder_zip.c_str(), false);
+		gExportTarget = old_target;
+		error = "Could not create file at " + path + ", please ensure you have enough space and sufficient permissions";
+		return upload_failed;
+	};
+
+	if(FILE_exists(targ_folder_zip.c_str()))
+		FILE_delete_file(targ_folder_zip.c_str(), false);
+
+	set<WED_Thing *> problem_children;
+	if(has_dsf(apt))
+		if(!DSF_ExportAirportOverlay(doc, apt, targ_folder, problem_children))
+			return fail(targ_folder + icao + ".txt");
+
+	string apt_path = targ_folder + icao + ".dat";
+	WED_AptExport(apt, apt_path.c_str(), false);
+
+	string preview_folder = targ_folder + icao + "_Scenery_Pack" + DIR_STR;
+	string preview_zip = targ_folder + icao + "_Scenery_Pack.zip";
+
+	gExportTarget = wet_latest_xplane;
+
+	WED_ExportPackToPath(apt, doc, preview_folder, problem_children);
+
+	FILE * readme = fopen((preview_folder+"README.txt").c_str(),"w");
+	if(readme)
+	{
+		fprintf(readme,"-------------------------------------------------------------------------------\n");
+		fprintf(readme, "%s (%s)\n", apt_name.c_str(), icao.c_str());
+		fprintf(readme,"-------------------------------------------------------------------------------\n\n");
+		fprintf(readme,"This scenery pack was downloaded from the X-Plane Scenery Gateway: \n");
+		fprintf(readme,"\n");
+		fprintf(readme,"    http://gateway.x-plane.com/\n");
+		fprintf(readme,"\n");
+		fprintf(readme,"Airport: %s (%s)\n\nUploaded by: %s.\n", apt_name.c_str(), icao.c_str(), io.user.c_str());
+		fprintf(readme,"\n");
+		fprintf(readme,"Authors Comments:\n\n%s\n\n", io.comment.c_str());
+		fprintf(readme,"Installation Instructions:\n");
+		fprintf(readme,"\n");
+		fprintf(readme,"To install this scenery, drag this entire folder into X-Plane's Custom Scenery\n");
+		fprintf(readme,"folder and re-start X-Plane.\n");
+		fprintf(readme,"\n");
+		fprintf(readme,"The scenery packs shared via the X-Plane Scenery Gateway are free software; you\n");
+		fprintf(readme,"can redistribute it and/or modify it under the terms of the GNU General Public\n");
+		fprintf(readme,"License as published by the Free Software Foundation; either version 2 of the\n");
+		fprintf(readme,"License, or (at your option) any later version.  See the included COPYING file\n");
+		fprintf(readme,"for complete terms.\n");
+		fclose(readme);
+	}
+
+	FILE * gpl = fopen((preview_folder+"COPYING").c_str(),"w");
+	if(gpl)
+	{
+		GUI_Resource gpl_res = GUI_LoadResource("COPYING");
+		if(gpl_res)
+		{
+			const char * b = GUI_GetResourceBegin(gpl_res);
+			const char * e = GUI_GetResourceEnd(gpl_res);
+
+			fwrite(b,1,e-b,gpl);
+
+			GUI_UnloadResource(gpl_res);
+		}
+		fclose(gpl);
+	}
+
+	if(FILE_compress_dir(preview_folder, preview_zip, icao + "_Scenery_Pack/") != 0)
+		return fail(preview_zip);
+	FILE_delete_dir_recursive(preview_folder);
+
+	if(FILE_compress_dir(targ_folder, targ_folder_zip, string()) != 0)
+		return fail(targ_folder_zip);
+
+	string uu64;
+	if(file_to_uu64(targ_folder_zip, uu64) != 0)
+		return fail(targ_folder_zip);
+
+	FILE_delete_dir_recursive(targ_folder);
+	#if !KEEP_UPLOAD_MASTER_ZIP
+	FILE_delete_file(targ_folder_zip.c_str(), false);
+	#endif
+
+	Json::Value		scenery;
+
+	for(int key_enum = wed_AddMetaDataBegin + 1; key_enum < wed_AddMetaDataEnd; ++key_enum)
+	{
+		string key = META_KeyName(key_enum);
+		if(apt->ContainsMetaDataKey(key))
+		{
+			scenery["additionalMetadata"][key] = apt->GetMetaDataValue(key);
+		}
+	}
+
+	scenery["aptName"] = apt_name;
+	scenery["artistComments"] = io.comment;
+	scenery["clientVersion"] = WED_VERSION_NUMERIC;
+
+	Bbox2 apt_bounds;
+	apt->GetBounds(gis_Geo, apt_bounds);
+	const Point2 apt_centroid = apt_bounds.centroid();
+	// See XSG-8722 for one Gateway feature that needs this on a per-scenery pack basis
+	scenery["latitude"] = apt_centroid.y();
+	scenery["longitude"] = apt_centroid.x();
+
+	string features;
+	if(has_atc_flow(apt))
+		features += "," + to_string(ATC_FLOW_TAG);
+	if(has_routes(apt, aircraft_route))
+		features += "," + to_string(ATC_TAXI_ROUTE_TAG);
+	if (has_routes(apt, truck_route))
+		features += "," + to_string(ATC_GROUND_ROUTES_TAG);
+	if (has_roads(apt))
+		features += "," + to_string(ROADS_TAG);
+
+	if(!features.empty())                        // remove leading ","
+		features.erase(features.begin());
+
+	scenery["features"] = features;
+	scenery["validatedAgainst"] = gPackageMgr->GetXPversion();
+	scenery["icao"] = icao;
+
+	if(apt->GetSceneryID() >= 0)
+		scenery["parentId"] = to_string(apt->GetSceneryID());
+	else
+		scenery["parentId"] = Json::Value();
+	scenery["type"] = GatewayExport_has_3d(apt) ? "3D" : "2D";
+
+	LOG_MSG("I/GWExp\n %s", scenery.toStyledString().c_str());
+
+	scenery["masterZipBlob"] = uu64;
+	scenery["password"] = io.password;
+	scenery["userId"] = io.user;
+
+	Json::Value req;
+	req["scenery"] = scenery;
+	io.request = req.toStyledString();
+
+	#if SPLAT_CURL_IO
+		// it dumps out a JSON upload object for each airport.
+		string p = icao + ".json";
+		doc->LookupPath(p);
+		FILE * fi = fopen(p.c_str(),"wb");
+		fprintf(fi,"%s", io.request.c_str());
+		fclose(fi);
+	#endif
+
+	for(WED_Thing * t : problem_children)
+		io.problem_ids.insert(t->GetID());
+	gExportTarget = old_target;
+	return upload_ready;
+}
+
+int WED_ReadUploadAnswer(const vector<char>& answer, string& error)
+{
+	const char * why = "(JSON was malformed.)";
+	try
+	{
+		Json::Value response;
+		if(Json::Reader().parse(string(answer.begin(), answer.end()), response))
+		{
+			why = "(No scenery ID was returned.)";
+			const Json::Value& id = response["sceneryId"];
+			if(id.isInt() && id.asInt() > 0)
+				return id.asInt();
+		}
+	}
+	catch(const std::exception&) { }		// JsonCpp throws if the answer is no object, or nested too deeply
+	error = string("I was not able to confirm that your scenery was uploaded.\n") + why + "\n" + k_may_have_arrived;
+	return -1;
+}
+
+string WED_UploadErrorText(curl_http_get_file& curl)
+{
+	const int err = curl.get_error();
+	const bool nothing_sent = curl.is_nothing_sent();
+	stringstream ss;
+
+	if(err <= CURL_LAST)
+	{
+		if(err == CURLE_OPERATION_TIMEDOUT && nothing_sent)
+			ss << "Upload failed: the Gateway could not be reached. (" << err << ")";
+		else
+			ss << "Upload failed: " << curl_easy_strerror((CURLcode) err) << ". (" << err << ")";
+
+		if(curl.is_net_fail()) ss << "\n(Please check your internet connectivity.)";
+	}
+	else
+	{
+		ss << "Upload failed.  The server returned error " << err << ".";
+
+		vector<char>	errdat;
+		curl.get_error_data(errdat);
+		if(!errdat.empty() && all_of(errdat.begin(), errdat.end(), [](unsigned char c) { return isprint(c); }))
+			ss << "\n" << string(errdat.begin(), errdat.end());
+	}
+
+	// Without its body the server can't have the airport, and with 400 to 499 it says that it didn't take it
+	if(!nothing_sent && (err < 400 || err > 499))
+		ss << "\n" << k_may_have_arrived;
+
+	return ss.str();
+}
+
+//------------------------------------------------------------------------------------------------------------
+#pragma mark -
+//------------------------------------------------------------------------------------------------------------
+
 //--WED_GatewayExportDialog--------------------------------------------------
 enum expt_dialog_stage
 {
@@ -269,9 +530,6 @@ public:
 
 private:
 
-	//Used for downloading the airport metadata defaults
-	RAII_CurlHandle*        mAirportMetadataCURLHandle;
-
 	//The airport we are attempting to upload
 	WED_Airport*			mApt;
 
@@ -288,8 +546,7 @@ private:
 	expt_dialog_stage		mPhase;
 	WED_Document *			mResolver;
 
-	string					mParID;
-	set<WED_Thing *>		mProblemChildren;
+	set<int>				mProblemChildren;
 
 	vector<char>			mResponse;
 
@@ -307,115 +564,26 @@ const string& WED_GatewayExportDialog::GetAirportMetadataCSVPath()
 int WED_CanExportToGateway(IResolver * resolver)
 {
 	return 1;
-#if BULK_SPLAT_IO
-//	ISelection * sel = WED_GetSelect(resolver);
-//	return sel->IterateSelectionAnd(Iterate_IsClass, (void *) WED_Airport::sClass);
-
-	//#else
-#endif
 }
 
 void WED_DoExportToGateway(WED_Document * resolver)
 {
-	#if BULK_SPLAT_IO
+	if(WED_HasSingleSelectionOfType(resolver, WED_Airport::sClass) == NULL)
+	{
+		DoUserAlert("To export an airport to the X-Plane Scenery Gateway, please first select the airport in the hierarchy pane.");
+		return;
+	}
 
-		ISelection * sel = WED_GetSelect(resolver);
-		if(!sel->IterateSelectionAnd(Iterate_IsClass, (void *) WED_Airport::sClass))
-		{
-			DoUserAlert("Please select only airports to do a bulk JSON export.");
-			return;
-		}
+	WED_Airport * apt = SAFE_CAST(WED_Airport,WED_HasSingleSelectionOfType(resolver, WED_Airport::sClass));
 
-		if(WED_HasSingleSelectionOfType(resolver, WED_Airport::sClass))
-		{
-			WED_Airport * apt = SAFE_CAST(WED_Airport,WED_HasSingleSelectionOfType(resolver, WED_Airport::sClass));
-
-			if(!apt)
-				return;
-
-			new WED_GatewayExportDialog(apt, resolver);
-		}
-		else
-		{
-			sel->IterateSelectionAnd(Iterate_JSON_One_Airport, resolver);
-		}
-
-	#else
-		if(WED_HasSingleSelectionOfType(resolver, WED_Airport::sClass) == NULL)
-		{
-			DoUserAlert("To export an airport to the X-Plane Scenery Gateway, please first select the airport in the hierarchy pane.");
-			return;
-		}
-
-		WED_Airport * apt = SAFE_CAST(WED_Airport,WED_HasSingleSelectionOfType(resolver, WED_Airport::sClass));
-
-		if(!apt)
-			return;
-
-		new WED_GatewayExportDialog(apt, resolver);
-
-	#endif
-}
-
-int Iterate_JSON_One_Airport(ISelectable * what, void * ref)
-{
-	WED_Document * resolver = (WED_Document *) ref;
-	WED_Airport * apt = SAFE_CAST(WED_Airport,what);
 	if(!apt)
-		return 0;
-	WED_GatewayExportDialog * dlg = new WED_GatewayExportDialog(apt, resolver);
-	dlg->Submit();
-	#if !BULK_SPLAT_IO
-	dlg->Hide();
-	#endif
-	return 1;
-}
+		return;
 
-static string InterpretNetworkError(curl_http_get_file* curl)
-{
-	int err = curl->get_error();
-	bool bad_net = curl->is_net_fail();
-
-	stringstream ss;
-
-	if(err <= CURL_LAST)
-	{
-		string msg = curl_easy_strerror((CURLcode) err);
-		ss << "Upload failed: " << msg << ". (" << err << ")";
-
-		if(bad_net) ss << "\n(Please check your internet connectivity.)";
-	}
-	else if(err >= 100)
-	{
-		ss << "Upload failed.  The server returned error " << err << ".";
-
-		vector<char>	errdat;
-		curl->get_error_data(errdat);
-		bool is_ok = !errdat.empty();
-		for(vector<char>::iterator i = errdat.begin(); i != errdat.end(); ++i)
-		if(!isprint(*i))
-		{
-			is_ok = false;
-			break;
-		}
-
-		if(is_ok)
-		{
-			string errmsg = WordWrap(string(errdat.begin(),errdat.end()));
-			ss << "\n" << errmsg;
-		}
-	}
-	else
-	{
-		ss << "Upload failed due to unknown error: " << err << ".";
-	}
-
-	return ss.str();
+	new WED_GatewayExportDialog(apt, resolver);
 }
 
 WED_GatewayExportDialog::WED_GatewayExportDialog(WED_Airport * apt, WED_Document * resolver) :
 	GUI_FormWindow(gApplication, "Airport Scenery Gateway", 500, 400),
-	mAirportMetadataCURLHandle(NULL),
 	mApt(apt),
 	mCurl(NULL),
 	mPhase(expt_dialog_download_airport_metadata),
@@ -433,10 +601,6 @@ WED_GatewayExportDialog::WED_GatewayExportDialog(WED_Airport * apt, WED_Document
 	this->AddField(gw_password,"Password",saved_passwd,ft_password);
 	this->AddField(gw_comments,"Comments",saved_comment,ft_big);
 
-	if(apt->GetSceneryID() >= 0)
-		mParID = to_string(apt->GetSceneryID());
-	else
-		mParID = "";
 	StartCSVDownload();
 }
 
@@ -477,247 +641,30 @@ void WED_GatewayExportDialog::Submit()
 {
 	if(mPhase == expt_dialog_upload_to_gateway)
 	{
-		string refusal = WED_UploadRefusal(gApplication->args);
-		if(!refusal.empty())
-		{
-			DoUserAlert(refusal.c_str());
-			return;
-		}
-
 		DebugAssert(mApt);
-		WED_Airport * apt = mApt;
-		mApt->StartOperation("Update metadata");
-		if(fill_in_airport_metadata_defaults(*mApt, mAirportMetadataCSVPath))
-			mApt->CommitOperation();
-		else
-			mApt->AbortOperation();
+		GatewayUpload upload;
+		upload.user = saved_uname = this->GetField(gw_username);
+		upload.password = saved_passwd = this->GetField(gw_password);
+		upload.comment = saved_comment = this->GetField(gw_comments);
 
-		string apt_name = this->GetField(gw_icao);
-		string act_name;
-		apt->GetName(act_name);
-		DebugAssert(act_name == apt_name);
-
-		string comment = this->GetField(gw_comments);
-
-//		string::size_type p = 0;
-//		while((p=comment.find("\r", p)) != comment.npos)
-//		{
-//			comment.insert(p+1,"\n");
-//			p += 2;
-//		}
-
-		saved_comment = comment;
-		string uname = this->GetField(gw_username);
-		saved_uname = uname;
-		string pwd = this->GetField(gw_password);
-		saved_passwd = pwd;
-		string parid = mParID;
-
-		string icao;
-		apt->GetICAO(icao);
-
-		WED_Export_Target old_target = gExportTarget;
-		gExportTarget = wet_gateway;
-
-		validation_result_t val_res = WED_ValidateApt(mResolver, NULL, apt, true); // suppress error dialog, as OSX can't handle nested modal windows
-		if(val_res == validation_warnings_only)
+		string error;
+		const GatewayUploadResult result = WED_MakeGatewayUpload(mResolver, mApt, mAirportMetadataCSVPath, upload, error);
+		if(result == upload_cancelled)
 		{
-			if(ConfirmMessage("Validation warnings exist. Continue to export to gateway ?", "Export", "Cancel"))
-				val_res = validation_clean;
-		}
-		else if(val_res == validation_errors)
-		{
-			DoUserAlert("Can not export to gateway due to validation errors.");
-		}
-
-		if( val_res != validation_clean)
-		{
-			// gExportTarget = old_target;     // help users oblibious about their exportTarget settings - leave it at gateway
 			this->AsyncDestroy();   // save the user having to cancel the submission
 			return;
 		}
-
-		ILibrarian * lib = WED_GetLibrarian(mResolver);
-
-		string targ_folder("tempXXXXXX");
-		lib->LookupPath(targ_folder);
-
-		if(!mkdtemp((char *) targ_folder.c_str()))    // its safe, as length will never change
-		{
-			gExportTarget = old_target;
-			return;
-		}
-		targ_folder += DIR_STR;
-//		printf("Dest: %s\n", targ_folder.c_str());
-
-		string targ_folder_zip = icao + "_gateway_upload.zip";
-		lib->LookupPath(targ_folder_zip);
-		if(FILE_exists(targ_folder_zip.c_str()))
-		{
-			FILE_delete_file(targ_folder_zip.c_str(), false);
-		}
-
-		if(has_dsf(apt))
-		if(DSF_ExportAirportOverlay(mResolver, apt, targ_folder, mProblemChildren))
-		{
-			// success.
-		}
-
-		string apt_path = targ_folder + icao + ".dat";
-		WED_AptExport(apt, apt_path.c_str(), false);
-
-		string preview_folder = targ_folder + icao + "_Scenery_Pack" + DIR_STR;
-		string preview_zip = targ_folder + icao + "_Scenery_Pack.zip";
-
-		gExportTarget = wet_latest_xplane;
-
-		WED_ExportPackToPath(apt, mResolver, preview_folder, mProblemChildren);
-
-		FILE * readme = fopen((preview_folder+"README.txt").c_str(),"w");
-		if(readme)
-		{
-			fprintf(readme,"-------------------------------------------------------------------------------\n");
-			fprintf(readme, "%s (%s)\n", apt_name.c_str(), icao.c_str());
-			fprintf(readme,"-------------------------------------------------------------------------------\n\n");
-			fprintf(readme,"This scenery pack was downloaded from the X-Plane Scenery Gateway: \n");
-			fprintf(readme,"\n");
-			fprintf(readme,"    http://gateway.x-plane.com/\n");
-			fprintf(readme,"\n");
-			fprintf(readme,"Airport: %s (%s)\n\nUploaded by: %s.\n", apt_name.c_str(), icao.c_str(), uname.c_str());
-			fprintf(readme,"\n");
-			fprintf(readme,"Authors Comments:\n\n%s\n\n", comment.c_str());
-			fprintf(readme,"Installation Instructions:\n");
-			fprintf(readme,"\n");
-			fprintf(readme,"To install this scenery, drag this entire folder into X-Plane's Custom Scenery\n");
-			fprintf(readme,"folder and re-start X-Plane.\n");
-			fprintf(readme,"\n");
-			fprintf(readme,"The scenery packs shared via the X-Plane Scenery Gateway are free software; you\n");
-			fprintf(readme,"can redistribute it and/or modify it under the terms of the GNU General Public\n");
-			fprintf(readme,"License as published by the Free Software Foundation; either version 2 of the\n");
-			fprintf(readme,"License, or (at your option) any later version.  See the included COPYING file\n");
-			fprintf(readme,"for complete terms.\n");
-			fclose(readme);
-		}
-
-		FILE * gpl = fopen((preview_folder+"COPYING").c_str(),"w");
-		if(gpl)
-		{
-			GUI_Resource gpl_res = GUI_LoadResource("COPYING");
-			if(gpl_res)
-			{
-				const char * b = GUI_GetResourceBegin(gpl_res);
-				const char * e = GUI_GetResourceEnd(gpl_res);
-
-				fwrite(b,1,e-b,gpl);
-
-				GUI_UnloadResource(gpl_res);
-				fclose(gpl);
-			}
-		}
-
-		Assert(FILE_compress_dir(preview_folder, preview_zip, icao + "_Scenery_Pack/") == 0);
-//		FILE_compress_dir(preview_folder, preview_zip, icao + "_Scenery_Pack/");
-		FILE_delete_dir_recursive(preview_folder);
-
-		Assert(FILE_compress_dir(targ_folder, targ_folder_zip, string()) == 0);
-		FILE_delete_dir_recursive(targ_folder);
-
-		string uu64;
-		file_to_uu64(targ_folder_zip, uu64);
-		#if !KEEP_UPLOAD_MASTER_ZIP
-		FILE_delete_file(targ_folder_zip.c_str(), false);
-		#endif
-
-		Json::Value		scenery;
-
-		for(int key_enum = wed_AddMetaDataBegin + 1; key_enum < wed_AddMetaDataEnd; ++key_enum)
-		{
-			string key = META_KeyName(key_enum);
-			if(apt->ContainsMetaDataKey(key))
-			{
-				scenery["additionalMetadata"][key] = apt->GetMetaDataValue(key);
-			}
-		}
-
-		scenery["aptName"] = apt_name;
-		scenery["artistComments"] = comment;
-		scenery["clientVersion"] = WED_VERSION_NUMERIC;
-
-        Bbox2 apt_bounds;
-        apt->GetBounds(gis_Geo, apt_bounds);
-        const Point2 apt_centroid = apt_bounds.centroid();
-        // See XSG-8722 for one Gateway feature that needs this on a per-scenery pack basis
-        scenery["latitude"] = apt_centroid.y();
-        scenery["longitude"] = apt_centroid.x();
-
-		string features;
-		if(has_atc_flow(apt))
-			features += "," + to_string(ATC_FLOW_TAG);
-		if(has_routes(apt, aircraft_route))
-			features += "," + to_string(ATC_TAXI_ROUTE_TAG);
-		if (has_routes(apt, truck_route))
-			features += "," + to_string(ATC_GROUND_ROUTES_TAG);
-		if (has_roads(apt))
-			features += "," + to_string(ROADS_TAG);
-
-		if(!features.empty())                        // remove leading ","
-			features.erase(features.begin());
-
-		scenery["features"] = features;
-		scenery["validatedAgainst"] = gPackageMgr->GetXPversion();
-		scenery["icao"] = icao;
-
-		if(parid.empty())
-		{
-			scenery["parentId"] = Json::Value();
-		}
-		else
-		{
-			scenery["parentId"] = parid;
-		}
-		scenery["type"] = GatewayExport_has_3d(apt) ? "3D" : "2D";
-
-		LOG_MSG("I/GWExp\n %s", scenery.toStyledString().c_str());
-
-		scenery["masterZipBlob"] = uu64;
-		scenery["password"] = pwd;
-		scenery["userId"] = uname;
-
-		Json::Value req;
-		req["scenery"] = scenery;
-
-		string reqstr=req.toStyledString();
-
-//		printf("%s\n",reqstr.c_str());
-
-		#if BULK_SPLAT_IO || SPLAT_CURL_IO
-			// This code exists to service the initial upload of the gateway...
-			// it dumps out a JSON upload object for each airport.
-			string p = icao;
-			p + icao;
-			p += ".json";
-			lib->LookupPath(p);
-			FILE * fi = fopen(p.c_str(),"wb");
-			fprintf(fi,"%s", reqstr.c_str());
-			fclose(fi);
-		#endif
-		#if BULK_SPLAT_IO
-			delete this;
-			return;
-		#endif
-
-		string error;
-		mCurl = WED_SendToGateway(reqstr, &mResponse, error);
+		mProblemChildren = upload.problem_ids;
+		if(result == upload_ready)
+			mCurl = WED_SendToGateway(upload.request, &mResponse, error);
 		if(!mCurl)
 		{
-			gExportTarget = old_target;
 			DoUserAlert(error.c_str());
 			return;
 		}
 		this->Reset("", "", "", false);
 		this->AddLabel("Uploading airport to Gateway.");
 		this->AddLabel("This could take up to one minute.");
-		gExportTarget = old_target;
 		Start(1.0);
 	}
 	else if(mPhase == expt_dialog_done)
@@ -745,7 +692,7 @@ void WED_GatewayExportDialog::TimerFired()
 			else if(res.out_status == cache_status_error)
 			{
 				mPhase = expt_dialog_done;
-				this->AddLabel(InterpretNetworkError(&this->mAirportMetadataCURLHandle->get_curl_handle()));
+				this->AddLabel(WordWrap(res.out_error_human));
 			}
 		}
 		return;
@@ -763,36 +710,19 @@ void WED_GatewayExportDialog::TimerFired()
 			mPhase = expt_dialog_done;
 			if(mCurl->is_ok())
 			{
-				char * start = &mResponse[0];
-				char * end = start + mResponse.size();
-
-				Json::Reader reader;
-				Json::Value response;
-
-				if(reader.parse(start, end, response))
+				const int new_id = WED_ReadUploadAnswer(mResponse, bad_msg);
+				if(new_id > 0)
 				{
-					if(response.isMember("sceneryId"))
-					{
-						int new_id = response["sceneryId"].asInt();
-						mApt->StartOperation("Successful submition to gateway.");
-						mApt->SetSceneryID(new_id);
-						mApt->CommitOperation();
+					mApt->StartOperation("Successful submition to gateway.");
+					mApt->SetSceneryID(new_id);
+					mApt->CommitOperation();
 
-						good_msg = "Your airport has been successfully uploaded and will be visible to all users on\nthe gateway once a moderator approves it.";
-					}
-					else
-					{
-						bad_msg = "I was not able to confirm that your scenery was uploaded.\n(No scenery ID was returned.)";
-					}
-				}
-				else
-				{
-					bad_msg = "I was not able to confirm that your scenery was uploaded.\n(JSON was malformed.)";
+					good_msg = "Your airport has been successfully uploaded and will be visible to all users on\nthe gateway once a moderator approves it.";
 				}
 			}
 			else
 			{
-				bad_msg = InterpretNetworkError(mCurl);
+				bad_msg = WED_UploadErrorText(*mCurl);
 			}
 
 			if(!good_msg.empty())
@@ -805,25 +735,23 @@ void WED_GatewayExportDialog::TimerFired()
 			{
 				LOG_MSG("E/GWExp %s", bad_msg.c_str());
 				this->Reset("", "","Cancel", true);
-				this->AddLabel(bad_msg);
+				this->AddLabel(WordWrap(bad_msg));
 			}
 
 			delete mCurl;
 			mCurl = NULL;
 
-		//	FILE * json = fopen("/Users/bsupnik/Desktop/json.txt","w");
-		//	fprintf(json,"%s",reqstr.c_str());
-		//	fclose(json);
-
 			if(!mProblemChildren.empty())
 			{
 				DoUserAlert("One or more objects could not exported - check for self intersecting polygons and closed-ring facades crossing DFS boundaries.");
 				ISelection * sel = WED_GetSelect(mResolver);
-				(*mProblemChildren.begin())->StartOperation("Select broken items.");
+				WED_Thing * wrl = WED_GetWorld(mResolver);
+				wrl->StartOperation("Select broken items.");
 				sel->Clear();
-				for(set<WED_Thing*>::iterator p = mProblemChildren.begin(); p != mProblemChildren.end(); ++p)
-					sel->Insert(*p);
-				(*mProblemChildren.begin())->CommitOperation();
+				for(int id : mProblemChildren)
+					if(WED_Thing * t = dynamic_cast<WED_Thing *>(mResolver->GetArchive()->Fetch(id)))
+						sel->Insert(t);
+				wrl->CommitOperation();
 			}
 		}
 	}

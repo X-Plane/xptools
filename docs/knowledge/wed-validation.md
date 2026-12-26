@@ -92,9 +92,8 @@ size, sorting, search and scroll position, and selects no row), closes it if the
 - A selection that changes nothing makes no undo step.
 
 ### Gateway upload suppresses the dialog; the user only gets an alert
-`WED_GatewayExportDialog::Submit` calls `WED_ValidateApt(mResolver, NULL, apt, true)`. The
-`true` is `skipErrorDialog`, because (per the code comment) "OSX can't handle nested modal
-windows". The upload form is itself a modal `GUI_FormWindow`. When there are errors, the
+`WED_MakeGatewayUpload` calls `WED_ValidateApt(doc, NULL, apt, true)`. The
+`true` is `skipErrorDialog`, as the upload's own modal dialog is open then. When there are errors, the
 user sees only "Can not export to gateway due to validation errors." When there are only
 warnings, they get a Continue/Cancel `ConfirmMessage`. When validation fails, the code
 **leaves `gExportTarget` at `wet_gateway`** on purpose ("help users oblivious about their

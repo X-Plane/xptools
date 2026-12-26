@@ -31,7 +31,7 @@
   1000. `WriteAptFileProcs` also asserts the version is one of 850/1000/1050/1100/1130/1200.
 - **Code that silently switches the target to `wet_gateway`:** a successful Gateway import
   (`WED_ImportGatewayPacks`), a Gateway upload whose validation fails (left at
-  gateway on purpose, see the comment in `WED_GatewayExportDialog::Submit`), and
+  gateway on purpose, see the comment in `WED_MakeGatewayUpload`), and
   `WED_DoImportExtracts`. After a Gateway import, a plain "Export Scenery Pack" runs the gateway
   heuristics and the strict validation.
 - `wet_xplane_1212` ("X-Plane 12.1.2") changes **no apt.dat output**, because it maps to apt 1200.
@@ -187,13 +187,9 @@ Lat/lon is `% 012.8lf`. In `GATEWAY_IMPORT_MODE` builds only, it is `%.7lf` (`LL
   never get `gui_label` enforced on that path. Its CSV lookup order is `icao_code` meta, then
   `faa_code`, then the airport ID. It only fills keys that are missing or empty, never overwrites.
   It also returns true if only `gui_label` changed; `in_table` tells whether the CSV has the airport.
-- **Upload mutates the document before validation.** `Submit()` commits an "Update metadata"
+- **Upload mutates the document before validation.** `WED_MakeGatewayUpload` commits an "Update metadata"
   operation (CSV defaults and `gui_label`) *before* `WED_ValidateApt`, and the operation stays
-  committed if validation fails.
-- **Null-deref trap** (confirmed 2026-09-25, on [the punch list](../bug-punch-list.md)):
-  - The `mAirportMetadataCURLHandle` member of `WED_GatewayExportDialog` is never assigned, yet is dereferenced on
-    `cache_status_error`, so a failed CSV download crashes (fix and the other status-handling
-    gaps: [wed-network-and-filecache.md](wed-network-and-filecache.md#what-consumers-do-with-each-status)).
+  committed if validation fails or the upload stops for another reason. It can be undone, and there is none if nothing was missing.
 - `WED_DoInvisibleUpdateMetadata` **busy-waits** on `gFileCache.request_file` on the main thread
   the first time it runs.
 - **`add_iso3166_country_metadata` has bad table entries**: `EK` becomes `"DAN "` (should be DNK)
@@ -270,7 +266,8 @@ same file also holds `WED_ExportTerrObj` (terrain OBJ from DEM) and `DSF_export_
 **Scenery pack export.** `WED_DoExportPack` → `WED_ExportPackToPath` runs DSFs first, then
 `Earth nav data/apt.dat`, then (normal builds) `doc.kml`/`doc.osm` from `WED_ShapePlacement`s.
 
-**Gateway upload** (`WED_GatewayExportDialog`):
+**Gateway upload**: `WED_MakeGatewayUpload` does steps 2 to 6 without a window, `WED_SendToGateway` sends, `WED_ReadUploadAnswer` and `WED_UploadErrorText` read what comes back.
+`WED_GatewayExportDialog` calls them:
 
 1. Download the metadata CSV through `gFileCache`.
 2. Fill metadata defaults.
@@ -291,6 +288,12 @@ Other JSON fields: `additionalMetadata`, `aptName`, `artistComments`, `clientVer
 (`WED_VERSION_NUMERIC`, which the Gateway uses to detect outdated WED), `latitude`/`longitude`
 (bbox centroid), `features` (1 flow, 2 taxi routes, 8 truck routes, 86 roads), `validatedAgainst`,
 `icao`, `parentId`, `type` 2D/3D, `userId`, `password`. The export target is restored at the end.
+- **The request holds the password,** so only log the JSON before it goes in, as `WED_MakeGatewayUpload` does.
+- **Both temporary things are in the package:** the folder `tempXXXXXX` and `<ID>_gateway_upload.zip`. Each way out deletes them.
+- **Problem objects come back as IDs,** as the upload takes a while and the user may have undone something by then.
+- **An upload that failed may have arrived.** `WED_UploadErrorText` says so, except after 400 to 499 and if curl never asked for the body
+  (`curl_http_get_file::is_nothing_sent`). An answer without a scenery ID gets the same warning. Keep it: else the user sends the airport twice.
+- To test it: an airport without errors for the Gateway needs a boundary, a country with its iso3166 code and objects from X-Plane's own library (`GatewayReady` in `WEDQtTest.cpp`).
 
 **Gateway import** (`WED_GatewayImportDialog.qt.cpp`): metadata CSV → `<api>/airports` → one airport: `<api>/airport/<ID>`, the versions, several: straight on → `<api>/scenery/<id>` for each →
 import. A `QStackedWidget` with three pages: a `WED_Download`, the airports and the versions. There is no phase number: each step ends by starting the next download or shows a page.

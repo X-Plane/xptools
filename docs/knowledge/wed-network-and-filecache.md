@@ -121,7 +121,7 @@ misclassified, which is harmless today.
   is sent once the system has it.
 - An abort by callback (either limit *or* user halt) is rewritten to `CURLE_OPERATION_TIMEDOUT`, which `UTL_http_is_error_bad_net`
   classifies as a client-side network failure ("check your internet connectivity"). After an upload that doesn't mean
-  that nothing arrived.
+  that nothing arrived. Only `is_nothing_sent` does: curl asks for the body when it is connected, TLS included, so without that no server has a part of it.
 - `curl_http_get_file::set_timeouts` is for tests; it changes both limits for all transfers.
 
 ### `CACHE_domain` values are persisted as integers, so append only
@@ -188,9 +188,7 @@ differently by each caller**, so check it when you touch any of these:
   cache starts the next try. It takes "available" with an error text as a failure and doesn't ask again. After `error` *or* a first
   answer of `cooling`, from an earlier failure, it calls `failed`. Each failure is in the log with its address. See [gui-framework.md](gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download).
 - `WED_GatewayExportDialog` stops the timer on cooling and hangs in the
-  download phase. On **error** it calls `InterpretNetworkError(&mAirportMetadataCURLHandle->get_curl_handle())`,
-  but `mAirportMetadataCURLHandle` is only ever set to `NULL`. **That's a null dereference whenever the metadata
-  CSV download fails.** Use `res.out_error_human` instead. (Confirmed 2026-09-25; on [the punch list](../bug-punch-list.md).)
+  download phase. On error it shows the cache's text.
 - `WED_SlippyMap` keeps one request in flight at a time (`m_cache_request`). On error it records
   `m_cache[res.out_path] = 0`, but `out_path` is `""` on error, so the failed tile isn't marked and gets
   requested again next frame. That request comes back as cooling, which the slippy map ignores, so it polls

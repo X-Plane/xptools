@@ -114,7 +114,7 @@ struct FakeGateway {
 		cache.mkpath("scenery_packs");
 		const std::pair<const char *, const char *> files[] = {
 			{ "airport_metadata.csv",	"airport_id,city,country,faa_code,iata_code,icao_code,state,region_code,datum_lat,datum_lon,transition_alt,transition_level\n"
-										"XTST,Testville,Testland,,,,,,,,,\n"
+										"XTST,Testville,USA United States,,,,,,,,,\n"		// the Gateway wants the code of the country
 										"XGWA,Alphaville,Testland,,,,,,,,,\n" },
 			{ "runway_coordinates.txt",	"2610 - effective 2026 October 01 - Runway Pavement End Coordinates\n" } };
 		for (auto& f : files)

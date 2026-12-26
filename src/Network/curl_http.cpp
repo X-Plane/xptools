@@ -174,6 +174,12 @@ void	curl_http_get_file::get_error_data(vector<char>& out_data)
 	swap(out_data, m_dl_buffer);
 }
 
+bool	curl_http_get_file::is_nothing_sent(void)
+{
+	DebugAssert(m_status == done_error);
+	return !m_is_sending;
+}
+
 const string&	curl_http_get_file::get_url() const
 {
 	return m_url;
@@ -188,6 +194,7 @@ size_t		curl_http_get_file::read_cb(void *contents, size_t size, size_t nmemb, v
 	memcpy(contents, &me->m_put[0], ret);
 	
 	me->m_put.erase(me->m_put.begin(), me->m_put.begin()+ret);
+	me->m_is_sending = true;
 	
 	return ret / size;
 }

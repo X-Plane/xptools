@@ -16,6 +16,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDirIterator>
 #include <QDockWidget>
 #include <QHeaderView>
 #include <QLabel>
@@ -1163,6 +1164,7 @@ private Q_SLOTS:
 #include "WED_ToolUtils.h"
 #include "WED_UndoMgr.h"
 #include "WED_Version.h"
+#include "unzip.h"
 
 // The table of a property pane is private, but it is the only way to know what is in which cell.
 GUI_TableGeometry *	GeometryOf(GUI_Table& table);
@@ -1614,8 +1616,8 @@ struct Paints : public QObject {					// Qt sends them to an OpenGL widget only i
 struct ExtraLibrary {
 	QDir			dir;
 
-	ExtraLibrary(std::initializer_list<pair<const char *, const char *> > files) :
-		dir(QString::fromStdString(gPackageMgr->ComputePath("TestLib", "")) + "/../ExtraLib")
+	ExtraLibrary(std::initializer_list<pair<const char *, const char *> > files, const char * folder = "Custom Scenery/ExtraLib") :
+		dir(sScratch + "/xp/" + folder)
 	{
 		dir.mkpath(".");
 		for (auto& f : files)
@@ -2282,6 +2284,7 @@ private Q_SLOTS:
 		{
 			QVERIFY(!put.is_ok());
 			QCOMPARE(put.get_error(), int(CURLE_OPERATION_TIMEDOUT));
+			if (size) QVERIFY(WED_UploadErrorText(put).find("may have arrived") != string::npos);
 			const int limit = size ? 6000 : 2000;
 			QVERIFY2(clock.elapsed() > limit - 1000 && clock.elapsed() < limit + 3000, QTest::toString(clock.elapsed()));
 		}
@@ -2326,6 +2329,7 @@ private Q_SLOTS:
 		for (int s : waiting) close(s);
 		QVERIFY(done);
 		QCOMPARE(put->get_error(), int(CURLE_OPERATION_TIMEDOUT));
+		if (upload) QCOMPARE(WED_UploadErrorText(*put), string("Upload failed: the Gateway could not be reached. (28)\n(Please check your internet connectivity.)"));
 #endif
 	}
 
@@ -5336,7 +5340,348 @@ private Q_SLOTS:
 			if (T * t = FindKind<T>(in->GetNthChild(n))) return t;
 		return nullptr;
 	}
+
+	// An airport that the Gateway would take: warnings, no errors. It needs an ExtraLibrary with the object, as only X-Plane's own are allowed.
+	#define X_PLANES_LIBRARY	{ { "library.txt", "A\n800\nLIBRARY\n\nEXPORT lib/test/shed.obj shed.obj\n" }, \
+								  { "shed.obj", "A\n800\nOBJ\n\nPOINT_COUNTS 0 0 0 0\n" } }, "Resources/default scenery/TestDefault"
+	void	GatewayReady(const Doc& doc)
+	{
+		doc.Key(Qt::Key_A, Qt::ControlModifier | Qt::ShiftModifier);
+		SELECT_AIRPORT(doc, "XTST");
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		Json::Value all;
+		QVERIFY(Json::Reader().parse(R"([
+			{"class": "WED_Runway", "props": {"hierarchy.name": "09/27", "line.width": 45.0, "runway.surface": "Asphalt"}, "children": [
+				{"class": "WED_RunwayNode", "props": {"point.latitude": 42.0, "point.longitude": -71.01}},
+				{"class": "WED_RunwayNode", "props": {"point.latitude": 42.0, "point.longitude": -70.99}}]},
+			{"class": "WED_AirportBoundary", "props": {"hierarchy.name": "Boundary"}, "children": [
+				{"class": "WED_AirportChain", "extra": {"closed": true}, "children": [
+					{"class": "WED_AirportNode", "props": {"point.latitude": 41.998, "point.longitude": -71.0125}},
+					{"class": "WED_AirportNode", "props": {"point.latitude": 41.998, "point.longitude": -70.9875}},
+					{"class": "WED_AirportNode", "props": {"point.latitude": 42.002, "point.longitude": -70.9875}},
+					{"class": "WED_AirportNode", "props": {"point.latitude": 42.002, "point.longitude": -71.0125}}]}]},
+			{"class": "WED_ObjPlacement", "props": {"hierarchy.name": "Shed", "obj_placement.resource": "lib/test/shed.obj",
+				"point.latitude": 42.001, "point.longitude": -71.0}}])", all));
+		map<string, int> refs;
+		vector<int> ids;
+		WED_MCPError err;
+		apt->StartCommand("Fill");
+		const bool ok = WED_MCP_InjectObjects(apt, 0, all, refs, ids, err);
+		if (ok)
+		{
+			apt->SetName("Test Airport");							// the word "Airport" is a warning
+			apt->SetSceneryID(7);
+			apt->CommitCommand();
+		}
+		else apt->AbortCommand();
+		QVERIFY2(ok, (err.code + ": " + err.message).c_str());
+
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		gExportTarget = wet_gateway;
+		validation_error_vector problems;
+		const validation_result_t result = WED_ValidateApt(doc.d, nullptr, apt, true, validate_only, &problems);
+		for (auto& p : problems) QVERIFY2(p.err_code > warnings_start_here, p.msg.c_str());
+		QCOMPARE(int(result), int(validation_warnings_only));
+	}
+#define GATEWAY_READY(doc)	do { GatewayReady(doc); if (QTest::currentTestFailed()) return; } while (0)
+
+	// What an upload leaves alone
+	struct State {
+		string						content;
+		vector<string>				undos;
+		vector<ISelectable *>		selection;
+		map<QString, QByteArray>	files;							// of the package, without the report of the validation
+		int							target = gExportTarget;
+
+		explicit State(const Doc& doc) : content(doc.Content())
+		{
+			doc.d->GetUndoMgr()->GetUndoNames(undos);
+			WED_GetSelect(doc.d)->GetSelectionVector(selection);
+			const QDir package(QString::fromStdString(gPackageMgr->ComputePath(doc.name, "")));
+			QDirIterator all(package.path(), QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+			while (all.hasNext())
+			{
+				const QString path = all.next();
+				files[package.relativeFilePath(path)] = ReadAll(path.toStdString());
+			}
+			files.erase("validation_report.txt");
+		}
+	};
+	static map<string, QByteArray>	Unzip(const QByteArray& zip)
+	{
+		map<string, QByteArray> all;
+		QTemporaryDir dir;
+		QFile file(dir.filePath("pack.zip"));
+		if (!file.open(QIODevice::WriteOnly) || file.write(zip) != zip.size()) qFatal("no zip");
+		file.close();
+		unzFile z = unzOpen(file.fileName().toUtf8().constData());
+		for (int r = z ? unzGoToFirstFile(z) : UNZ_ERRNO; r == UNZ_OK; r = unzGoToNextFile(z))
+		{
+			char name[1000];
+			unz_file_info info;
+			unzGetCurrentFileInfo(z, &info, name, sizeof(name), nullptr, 0, nullptr, 0);
+			QByteArray data(info.uncompressed_size, 0);
+			if (unzOpenCurrentFile(z) != UNZ_OK || unzReadCurrentFile(z, data.data(), data.size()) != data.size() || unzCloseCurrentFile(z) != UNZ_OK) data = "damaged";
+			all[name] = data;
+		}
+		if (z) unzClose(z);
+		return all;
+	}
+	static string	MetadataCSV(void)		{ return gFileCache.url_to_cache_path(WED_MetadataCSVRequest()); }
+	static QStringList	Names(const map<string, QByteArray>& files)
+	{
+		QStringList names;
+		for (auto& f : files) names << QString::fromStdString(f.first);
+		return names;
+	}
 #endif
+
+	void gatewayUploadRequest()
+	{
+#if HAS_GATEWAY
+		QCOMPARE(WED_get_GW_api_url(), sGateway->Url());
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		gExportTarget = wet_xplane_1100;							// after it, as opening a document sets it from the prefs
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		const QString other = QString::fromStdString(gPackageMgr->ComputePath(doc.name, "")) + "Earth nav data/+50+000/";
+		QVERIFY(QDir().mkpath(other));
+		QFile dsf(other + "+51+000.dsf");							// from an export of the whole package
+		QVERIFY(dsf.open(QIODevice::WriteOnly) && dsf.write("exported before") > 0);
+		dsf.close();
+		doc.d->WriteStringPref("export/last", "+50+000/+51+000.dsf", IDocPrefs::pref_type_doc);
+		const State before(doc);
+
+		FILE * log = std::exchange(gLogFile, tmpfile());			// WED's log from here on
+		auto log_back = qScopeGuard([&] { fclose(gLogFile); gLogFile = log; });
+		GatewayUpload upload = { "tester", "not-a-password", "First line\nZ\303\274rich, caf\303\251" };
+		string error;
+		sConfirmAnswer = 1;
+		QVERIFY2(WED_MakeGatewayUpload(doc.d, apt, MetadataCSV(), upload, error) == upload_ready, error.c_str());
+		QVERIFY(error.empty() && sAlerts.isEmpty() && upload.problem_ids.empty());
+		QCOMPARE(sConfirms.size(), 1);
+		QVERIFY(!sConfirmInCommand[0]);
+
+		const State after(doc);
+		QCOMPARE(after.target, before.target);
+		QVERIFY(after.selection == before.selection);
+		QVERIFY(after.files == before.files);						// so no temporary folder, no zip, and the DSF is still there
+		QCOMPARE(after.undos.size(), before.undos.size() + 1);
+		QCOMPARE(apt->GetMetaDataValue(wed_AddMetaDataCity), string("Testville"));
+
+		Json::Value root;
+		QVERIFY(Json::Reader().parse(upload.request, root));
+		const Json::Value& scenery = root["scenery"];
+		QCOMPARE(scenery["icao"].asString(), string("XTST"));
+		QCOMPARE(scenery["aptName"].asString(), string("Test Airport"));
+		QCOMPARE(scenery["parentId"].asString(), string("7"));
+		QCOMPARE(scenery["userId"].asString(), string("tester"));
+		QCOMPARE(scenery["password"].asString(), string("not-a-password"));
+		QCOMPARE(scenery["artistComments"].asString(), upload.comment);
+		QCOMPARE(scenery["type"].asString(), string("3D"));
+		QCOMPARE(scenery["features"].asString(), string());
+		QCOMPARE(scenery["clientVersion"].asInt(), WED_VERSION_NUMERIC);
+		QCOMPARE(scenery["additionalMetadata"]["city"].asString(), string("Testville"));
+		QVERIFY(fabs(scenery["latitude"].asDouble() - 42.0) < 0.001 && fabs(scenery["longitude"].asDouble() + 71.0) < 0.001);
+
+		const map<string, QByteArray> files = Unzip(QByteArray::fromBase64(QByteArray::fromStdString(scenery["masterZipBlob"].asString())));
+		QCOMPARE(Names(files), QStringList({ "XTST.dat", "XTST.txt", "XTST_Scenery_Pack.zip" }));
+		QVERIFY(files.at("XTST.dat").contains("1302 city Testville"));
+		QVERIFY(files.at("XTST.txt").contains("OBJECT_DEF lib/test/shed.obj"));
+		const map<string, QByteArray> pack = Unzip(files.at("XTST_Scenery_Pack.zip"));
+		QCOMPARE(Names(pack), QStringList({ "XTST_Scenery_Pack/COPYING", "XTST_Scenery_Pack/Earth nav data/+40-080/+42-071.dsf",
+			"XTST_Scenery_Pack/Earth nav data/+40-080/+42-072.dsf", "XTST_Scenery_Pack/Earth nav data/apt.dat", "XTST_Scenery_Pack/README.txt" }));
+		QVERIFY(pack.at("XTST_Scenery_Pack/COPYING").contains("GNU GENERAL PUBLIC LICENSE"));
+		QVERIFY(pack.at("XTST_Scenery_Pack/README.txt").contains(QByteArray::fromStdString("Authors Comments:\n\n" + upload.comment + "\n")));
+		QVERIFY(pack.at("XTST_Scenery_Pack/Earth nav data/apt.dat").contains("1302 city Testville"));
+
+		const size_t uploads = sGateway->Uploads().size();
+		vector<char> answer;
+		std::unique_ptr<curl_http_get_file> put(WED_SendToGateway(upload.request, &answer, error));
+		QVERIFY(put);
+		QTRY_VERIFY(put->is_done());
+		QVERIFY(put->is_ok());
+		QCOMPARE(sGateway->Uploads().size(), uploads + 1);
+		QVERIFY(sGateway->Uploads().back() == upload.request);
+		QCOMPARE(WED_ReadUploadAnswer(answer, error), 4711);
+		put.reset();												// its thread writes to the log
+		string logged(ftell(gLogFile), 0);
+		rewind(gLogFile);
+		QCOMPARE(fread(&logged[0], 1, logged.size(), gLogFile), logged.size());
+		QVERIFY(logged.find("Testville") != string::npos && logged.find("PUT /scenery") != string::npos);
+		QVERIFY(logged.find("not-a-password") == string::npos);
+
+		QVERIFY(WED_MakeGatewayUpload(doc.d, apt, MetadataCSV(), upload, error) == upload_ready);		// now no metadata is missing
+		QVERIFY(State(doc).undos == after.undos);
+		doc.d->GetUndoMgr()->Undo();
+		QVERIFY(!apt->ContainsMetaDataKey(wed_AddMetaDataCity));
+		QVERIFY(doc.Content() == before.content);
+#endif
+	}
+
+	void gatewayUploadStops_data()
+	{
+		QTest::addColumn<int>("result");
+		QTest::addColumn<QString>("says");							// the alert after a cancelled one, else the error
+#if HAS_GATEWAY
+		QTest::newRow("warning") << int(upload_cancelled) << "";
+		QTest::newRow("error") << int(upload_cancelled) << "due to validation errors";
+		QTest::newRow("not allowed") << int(upload_failed) << "http://127.0.0.2:1/";
+#if !IBM
+		QTest::newRow("no folder") << int(upload_failed) << "Could not create a folder";
+		QTest::newRow("disk full") << int(upload_failed) << "XTST_Scenery_Pack.zip";
+#endif
+		QTest::newRow("no zip") << int(upload_failed) << "XTST_gateway_upload.zip";
+#endif
+	}
+	void gatewayUploadStops()
+	{
+#if HAS_GATEWAY
+		QFETCH(int, result);
+		QFETCH(QString, says);
+		const string how = QTest::currentDataTag();
+		QCOMPARE(WED_get_GW_api_url(), sGateway->Url());
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		gExportTarget = wet_xplane_1100;
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		const QString package = QString::fromStdString(gPackageMgr->ComputePath(doc.name, ""));
+		if (how == "error")
+		{
+			apt->StartOperation("Name");
+			apt->SetName("");
+			apt->CommitOperation();
+		}
+		if (how == "no zip") QVERIFY(QDir(package).mkdir("XTST_gateway_upload.zip"));		// so there can't be a file with this name
+		sConfirmAnswer = how != "warning";
+		const State before(doc);
+		const size_t uploads = sGateway->Uploads().size();
+
+		GatewayUpload upload = { "tester", "not-a-password", "" };
+		upload.request = "old";
+		string error;
+		int got = -1;
+		auto make = [&] { got = WED_MakeGatewayUpload(doc.d, apt, MetadataCSV(), upload, error); };
+		if (how == "not allowed")
+		{
+			CmdLine * args = const_cast<CmdLine *>(&gApplication->args);
+			const CmdLine own(*args);
+			const char * others[] = { "WED", "--prefs=p", "--gateway_api_url=http://127.0.0.2:1/" };		// closed, and still this computer
+			std::destroy_at(args);
+			std::construct_at(args, 3, others);
+			make();
+			std::destroy_at(args);
+			std::construct_at(args, own);
+		}
+#if !IBM
+		else if (how == "no folder" || how == "disk full")
+		{
+			FailingDisk failing(how == "disk full" ? "full" : "read-only folder", { package });
+			if (failing.root) QSKIP("This user can write to read-only folders");
+			make();
+		}
+#endif
+		else make();
+
+		QCOMPARE(got, result);
+		const QString said = got == upload_cancelled ? sAlerts.join('|') : QString::fromStdString(error);
+		QVERIFY2(says.isEmpty() ? said.isEmpty() : said.contains(says), qPrintable(said));
+		QVERIFY(upload.request.empty() && upload.problem_ids.empty());
+		QCOMPARE(sAlerts.size(), int(how == "error"));
+		QCOMPARE(sConfirms.size(), int(how != "error" && how != "not allowed"));
+		for (bool in_command : sConfirmInCommand) QVERIFY(!in_command);
+		QCOMPARE(sGateway->Uploads().size(), uploads);
+
+		const State after(doc);
+		QCOMPARE(after.target, result == upload_cancelled ? int(wet_gateway) : before.target);
+		QVERIFY(after.selection == before.selection);
+		QVERIFY(after.files == before.files);
+		const bool filled = how != "not allowed";					// the metadata is a step of its own, and stays
+		QCOMPARE(after.undos.size(), before.undos.size() + filled);
+		QCOMPARE(apt->ContainsMetaDataKey(wed_AddMetaDataCity), filled);
+		if (filled) doc.d->GetUndoMgr()->Undo();
+		QVERIFY(doc.Content() == before.content);
+#endif
+	}
+
+	void smallZipOnFullDisk()										// so small that nothing is written before the zip is closed
+	{
+#if IBM
+		QSKIP("Needs a limit for the size of files");
+#else
+		QTemporaryDir dir;
+		QVERIFY(QDir(dir.path()).mkdir("in"));
+		QFile file(dir.filePath("in/small.txt"));
+		QVERIFY(file.open(QIODevice::WriteOnly) && file.write("small") > 0);
+		file.close();
+		int result;
+		{
+			FailingDisk failing("full", { });
+			result = FILE_compress_dir(dir.filePath("in/").toStdString(), dir.filePath("small.zip").toStdString(), "");
+		}
+		QVERIFY(result != 0);
+		QCOMPARE(FILE_compress_dir(dir.filePath("in/").toStdString(), dir.filePath("good.zip").toStdString(), ""), 0);
+#endif
+	}
+
+	void gatewayUploadAnswers()
+	{
+#if HAS_GATEWAY
+		auto read = [](const string& text, string& error) { return WED_ReadUploadAnswer(vector<char>(text.begin(), text.end()), error); };
+		string error;
+		QCOMPARE(read("{\"sceneryId\": 9}", error), 9);
+		QVERIFY(error.empty());
+		const string deep(100000, '[');
+		for (const string& bad : { string(), string("<html>Sorry</html>"), string("[]"), string("5"), string("null"), string("{}"), string("{\"scenery\": 9}"), string("{\"sceneryId\": null}"),
+			string("{\"sceneryId\": \"many\"}"), string("{\"sceneryId\": []}"), string("{\"sceneryId\": 0}"), string("{\"sceneryId\": 1e30}"), deep })
+		{
+			error.clear();
+			QVERIFY2(read(bad, error) == -1, bad.substr(0, 100).c_str());
+			QVERIFY2(error.find("may have arrived") != string::npos, bad.substr(0, 100).c_str());
+		}
+#endif
+	}
+
+	void gatewayUploadErrors_data()									// uploadTimeouts and uploadThatCannotConnect have the other ones
+	{
+		QTest::addColumn<QString>("url");							// if it isn't the fake one
+		QTest::addColumn<int>("status");
+		QTest::addColumn<QString>("says");
+		QTest::addColumn<bool>("uncertain");
+		QTest::newRow("400") << "" << 400 << "error 400.\nThe password is wrong" << false;
+		QTest::newRow("499") << "" << 499 << "error 499." << false;
+		QTest::newRow("500") << "" << 500 << "error 500.\nThe password is wrong" << true;
+		QTest::newRow("503") << "" << 503 << "error 503." << true;
+		QTest::newRow("301") << "" << 301 << "error 301." << true;
+		QTest::newRow("nobody there") << "http://127.0.0.1:1/" << 0 << "(7)\n(Please check your internet connectivity.)" << false;
+		QTest::newRow("no certificate") << "https" << 0 << "(35)" << false;
+	}
+	void gatewayUploadErrors()
+	{
+#if HAS_GATEWAY
+		QFETCH(QString, url);
+		QFETCH(int, status);
+		QFETCH(QString, says);
+		QFETCH(bool, uncertain);
+		QCOMPARE(WED_get_GW_api_url(), sGateway->Url());
+		if (status) sGateway->upload_status = status;
+		sGateway->SetUploadAnswer("The password is wrong");
+		const string to = url.isEmpty() ? sGateway->Url() : url == "https" ? "https" + sGateway->Url().substr(4) : url.toStdString();
+		QVERIFY(to.find("://127.0.0.1:") != string::npos);
+		const string body(1000, 'x');
+		vector<char> answer;
+		curl_http_get_file put(to + "scenery", nullptr, &body, &answer, true);
+		QTRY_VERIFY(put.is_done());
+		QVERIFY(!put.is_ok());
+		const QString text = QString::fromStdString(WED_UploadErrorText(put));
+		QVERIFY2(text.contains(says), qPrintable(text));
+		QCOMPARE(text.contains("may have arrived"), uncertain);
+#endif
+	}
 
 	void gatewayExportKeepsOtherDSFs_data()
 	{
