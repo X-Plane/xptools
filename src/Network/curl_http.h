@@ -69,8 +69,9 @@ public:
 	void		get_error_data(vector<char>& out_data);	// If an error, any stuff the server sent -- might be text, HTML, who knows!
 	const string&	get_url() const; //The URL we are attempted to GET from
 
-	// A transfer fails after so many seconds without progress, and an upload after so many without an answer once all is sent. 30 and 180 at first; for tests
-	static void		set_timeouts(int stall_seconds, int answer_seconds);
+	// A transfer fails after so many seconds without progress, and an upload after so many without an answer once all is sent. While it connects,
+	// a download has the last limit and an upload the first. 30, 180 and 60 at first; for tests
+	static void		set_timeouts(int stall_seconds, int answer_seconds, int connect_seconds = 60);
 
 private:
 

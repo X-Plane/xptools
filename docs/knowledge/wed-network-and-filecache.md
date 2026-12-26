@@ -112,11 +112,13 @@ misclassified, which is harmless today.
 - `progress_cb` aborts if neither the received nor the sent bytes have grown for 30 s. `CURLOPT_TIMEOUT` is commented out,
   so there is no overall limit.
 - **curl doesn't call `progress_cb` while it connects** (seen with 8.24 and a server that doesn't answer), so neither the 30 s nor `m_halt`
-  work then. A PUT has a `CURLOPT_CONNECTTIMEOUT` of 30 s for that. For downloads the 60 s in the source have no effect: `60.0` is a
-  `double` where curl reads a `long`. On Linux a request with it was still connecting after 100 s ([punch list](../bug-punch-list.md)).
+  work then. `CURLOPT_CONNECTTIMEOUT` does that: 30 s for a PUT, 60 s for the rest. It must be a `long`: until 2026-12-26 downloads passed `60.0`, a
+  `double`, where curl reads a `long`, and were still connecting after 100 s.
 - Once the whole body of a PUT is handed to curl, the limit is 180 s: the server may work on it for a while without
   sending anything. The rest can still be in buffers then. (Until 2026-12-26 only received bytes counted, so
   an upload that took longer than 30 s was cut off, perhaps after it had arrived.)
+- An upload that stalls in the middle ends 30 s after the system's buffers are full, not 30 s after the server took the last byte: for curl a byte
+  is sent once the system has it.
 - An abort by callback (either limit *or* user halt) is rewritten to `CURLE_OPERATION_TIMEDOUT`, which `UTL_http_is_error_bad_net`
   classifies as a client-side network failure ("check your internet connectivity"). After an upload that doesn't mean
   that nothing arrived.

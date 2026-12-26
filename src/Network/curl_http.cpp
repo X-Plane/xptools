@@ -25,12 +25,13 @@ void atomic_store(volatile int * a, int v) { *a = v; }
 
 
 
-static volatile int s_stall_seconds = 30, s_answer_seconds = 180;
+static volatile int s_stall_seconds = 30, s_answer_seconds = 180, s_connect_seconds = 60;
 
-void	curl_http_get_file::set_timeouts(int stall_seconds, int answer_seconds)
+void	curl_http_get_file::set_timeouts(int stall_seconds, int answer_seconds, int connect_seconds)
 {
 	atomic_store(&s_stall_seconds, stall_seconds);
 	atomic_store(&s_answer_seconds, answer_seconds);
+	atomic_store(&s_connect_seconds, connect_seconds);
 }
 
 void	UTL_http_encode_url(string& io_url)
@@ -290,7 +291,7 @@ curl_http_get_file::thread_proc(void * param)
 	curl_easy_setopt(curl, CURLOPT_VERBOSE, 1);
 #endif	
 //	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 0);
-	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 60.0);
+	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, (long) atomic_load(&s_connect_seconds));	// curl doesn't call progress_cb while it connects
 
 	if(!me->m_post.empty())
 		curl_easy_setopt(curl, CURLOPT_POSTFIELDS, me->m_post.c_str());
@@ -304,7 +305,7 @@ curl_http_get_file::thread_proc(void * param)
 		curl_easy_setopt(curl, CURLOPT_READFUNCTION, read_cb);
 		curl_easy_setopt(curl, CURLOPT_READDATA, param);
 		curl_easy_setopt(curl, CURLOPT_INFILESIZE, me->m_put.size());
-		curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, (long) atomic_load(&s_stall_seconds));	// curl doesn't call progress_cb while it connects
+		curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, (long) atomic_load(&s_stall_seconds));
 	}
 	
 	CURLcode res = curl_easy_perform(curl);

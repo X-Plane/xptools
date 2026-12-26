@@ -2293,9 +2293,16 @@ private Q_SLOTS:
 #endif
 	}
 
+	void uploadThatCannotConnect_data()
+	{
+		QTest::addColumn<bool>("upload");
+		QTest::newRow("upload") << true;
+		QTest::newRow("download") << false;
+	}
 	void uploadThatCannotConnect()
 	{
 #if HAS_GATEWAY && LIN		// how many connections wait in the queue differs between systems
+		QFETCH(bool, upload);
 		const int server = socket(AF_INET, SOCK_STREAM, 0);
 		vector<int> waiting;
 		sockaddr_in at = {};
@@ -2309,10 +2316,11 @@ private Q_SLOTS:
 			::connect(waiting.back(), (sockaddr *) &at, size);
 		}
 		auto timeouts = qScopeGuard([] { curl_http_get_file::set_timeouts(30, 180); });
-		curl_http_get_file::set_timeouts(2, 6);
+		if (upload)	curl_http_get_file::set_timeouts(2, 60);
+		else		curl_http_get_file::set_timeouts(60, 60, 2);
 		const string body(1000, 'x');
 		vector<char> answer;
-		std::unique_ptr<curl_http_get_file> put(new curl_http_get_file("http://127.0.0.1:" + to_string(ntohs(at.sin_port)) + "/", nullptr, &body, &answer, true));
+		std::unique_ptr<curl_http_get_file> put(new curl_http_get_file("http://127.0.0.1:" + to_string(ntohs(at.sin_port)) + "/", nullptr, upload ? &body : nullptr, &answer, true));
 		const bool done = QTest::qWaitFor([&] { return put->is_done(); }, 10000);
 		close(server);											// before put goes, as that waits for its thread
 		for (int s : waiting) close(s);
