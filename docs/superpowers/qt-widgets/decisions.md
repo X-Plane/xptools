@@ -789,3 +789,4 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Reverse:** `return -1` after `WED_ExportOrtho` and `WED_ExportTerrObj` in `WED_DSFExport.cpp`; `allTilesDone`.
 - **A hidden airport can't be uploaded.** WED says so before it changes or asks anything. It arrived empty, as the validation and the exports leave hidden things out. "Export apt.dat" and "Export Scenery Pack"
   still leave out hidden airports without a word: that is what hiding is for. Asked for one hidden airport or group, "validate" over MCP reports an error.
+- **After a redirect, 400 to 499 no longer means that nothing arrived.** The first server may have got everything before it sent WED on. Decision 71 still holds without a redirect.

@@ -5953,6 +5953,7 @@ private Q_SLOTS:
 		QTest::newRow("500") << "" << 500 << "error 500.\nThe password is wrong" << true;
 		QTest::newRow("503") << "" << 503 << "error 503." << true;
 		QTest::newRow("301") << "" << 301 << "error 301." << true;
+		QTest::newRow("303, then 404") << "" << 303 << "error 404." << true;		// follows it; the body has arrived by then
 		QTest::newRow("nobody there") << "http://127.0.0.1:1/" << 0 << "(7)\n(Please check your internet connectivity.)" << false;
 		QTest::newRow("no certificate") << "https" << 0 << "(35)" << false;
 	}
@@ -5965,14 +5966,23 @@ private Q_SLOTS:
 		QFETCH(bool, uncertain);
 		QCOMPARE(WED_get_GW_api_url(), sGateway->Url());
 		if (status) sGateway->upload_status = status;
-		sGateway->SetUploadAnswer("The password is wrong");
+		const bool follows = QString(QTest::currentDataTag()).contains("then");		// as with the real Gateway; WED doesn't for this computer
+		std::optional<FakeGateway> other;
+		if (follows) other.emplace();
+		sGateway->SetUploadAnswer("The password is wrong", follows ? other->Url() + "nothing" : string());
+		const size_t uploads = sGateway->Uploads().size();
 		const string to = url.isEmpty() ? sGateway->Url() : url == "https" ? "https" + sGateway->Url().substr(4) : url.toStdString();
 		QVERIFY(to.find("://127.0.0.1:") != string::npos);
 		const string body(1000, 'x');
 		vector<char> answer;
-		curl_http_get_file put(to + "scenery", nullptr, &body, &answer, true);
+		curl_http_get_file put(to + "scenery", nullptr, &body, &answer, !follows);
 		QTRY_VERIFY(put.is_done());
 		QVERIFY(!put.is_ok());
+		if (follows)
+		{
+			QCOMPARE(sGateway->Uploads().size(), uploads + 1);
+			QCOMPARE(other->Requests(), vector<string>({ "GET /nothing" }));
+		}
 		const QString text = QString::fromStdString(WED_UploadErrorText(put));
 		QVERIFY2(text.contains(says), qPrintable(text));
 		QCOMPARE(text.contains("may have arrived"), uncertain);

@@ -180,6 +180,12 @@ bool	curl_http_get_file::is_nothing_sent(void)
 	return !m_is_sending;
 }
 
+bool	curl_http_get_file::is_redirected(void)
+{
+	DebugAssert(m_status == done_error);
+	return m_is_redirected;
+}
+
 const string&	curl_http_get_file::get_url() const
 {
 	return m_url;
@@ -338,6 +344,9 @@ curl_http_get_file::thread_proc(void * param)
 	{
 		long http_code = 0;
 		curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
+		long redirects = 0;
+		curl_easy_getinfo(curl, CURLINFO_REDIRECT_COUNT, &redirects);
+		me->m_is_redirected = redirects > 0;
 		
 		if(http_code != 200)
 		{

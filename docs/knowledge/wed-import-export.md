@@ -297,8 +297,8 @@ Other JSON fields: `additionalMetadata`, `aptName`, `artistComments`, `clientVer
 - **The request holds the password,** so only log the JSON before it goes in, as `WED_MakeGatewayUpload` does.
 - **Both temporary things are in the package:** the folder `tempXXXXXX` and `<ID>_gateway_upload.zip`. Each way out deletes them.
 - **Problem objects come back as IDs,** as the upload takes a while and the user may have undone something by then.
-- **An upload that failed may have arrived.** `WED_UploadErrorText` says so, except after 400 to 499 and if curl never asked for the body
-  (`curl_http_get_file::is_nothing_sent`). An answer without a scenery ID gets the same warning. Keep it: else the user sends the airport twice.
+- **An upload that failed may have arrived.** `WED_UploadErrorText` says so, except after 400 to 499 without a redirect and if curl never asked for the body
+  (`curl_http_get_file::is_nothing_sent`). A 303 comes after the whole body, and the 404 after it is from another address (`is_redirected`). An answer without a scenery ID gets the same warning. Keep it: else the user sends the airport twice.
 - To test it: an airport without errors for the Gateway needs a boundary, a country with its iso3166 code and objects from X-Plane's own library (`GatewayReady` in `WEDQtTest.cpp`).
 
 **Gateway import** (`WED_GatewayImportDialog.qt.cpp`): metadata CSV → `<api>/airports` → one airport: `<api>/airport/<ID>`, the versions, several: straight on → `<api>/scenery/<id>` for each →

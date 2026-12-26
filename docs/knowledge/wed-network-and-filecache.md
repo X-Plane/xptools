@@ -122,7 +122,7 @@ misclassified, which is harmless today.
 - An abort by callback (either limit *or* user halt) is rewritten to `CURLE_OPERATION_TIMEDOUT`, which `UTL_http_is_error_bad_net`
   classifies as a client-side network failure ("check your internet connectivity"). After an upload that doesn't mean
   that nothing arrived. Only `is_nothing_sent` does: curl asks for the body when it is connected, TLS included, so without that no server has a part of it.
-- `curl_http_get_file::set_timeouts` is for tests; it changes both limits for all transfers.
+- `curl_http_get_file::set_timeouts` is for tests; it changes all three limits, for all transfers: no progress, no answer after an upload, no connection.
 
 ### `CACHE_domain` values are persisted as integers, so append only
 

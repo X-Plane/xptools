@@ -500,8 +500,10 @@ string WED_UploadErrorText(curl_http_get_file& curl)
 			ss << "\n" << string(errdat.begin(), errdat.end());
 	}
 
-	// Without its body the server can't have the airport, and with 400 to 499 it says that it didn't take it
-	if(!nothing_sent && (err < 400 || err > 499))
+	// Without its body the server can't have the airport, and with 400 to 499 it says that it didn't take it.
+	// After a redirect another server or address says that; the first one may have got the whole body.
+	const bool refused = err >= 400 && err <= 499 && !curl.is_redirected();
+	if(!nothing_sent && !refused)
 		ss << "\n" << k_may_have_arrived;
 
 	return ss.str();

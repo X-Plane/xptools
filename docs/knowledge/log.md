@@ -176,3 +176,4 @@
 2026-12-26 | update | Scanning hundreds of packages is slow on Linux and macOS, measured → utils-platform-and-files.md, punch list; scratch folders of the MCP tests → wed-mcp.md
 2026-12-26 | fix | An export that gives up says so to its callers, and deletes no DSFs then → wed-import-export.md (new: "An export that gives up"), wed-mcp.md, wed-validation.md, wed-object-model.md, dsf-library-and-dsftool.md, punch list
 2026-12-26 | fix | A hidden airport that is named isn't "clean" and can't be uploaded; the Windows `mkdtemp` shim → wed-validation.md, wed-import-export.md, utils-platform-and-files.md, punch list
+2026-12-26 | fix | An upload that was redirected and then refused may have arrived; `set_timeouts` has three limits → wed-import-export.md, wed-network-and-filecache.md
