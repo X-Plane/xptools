@@ -148,8 +148,6 @@ public:
 											GUI_DragData *				drag,
 											GUI_DragOperation			allowed,
 											GUI_DragOperation			recommended) { return gui_Drag_None; }
-	
-	void							ClearFilter();
 protected:
 	string		GetEnumText()     const { return mCurEnumTxt; }
 	int			GetEnumValue()    const { return mCurEnumVal; }

@@ -148,8 +148,8 @@
   - Size is an `int`, so files are limited to 2 GB.
 - **`MemFile_Open` unzips single-entry `.zip` files transparently, except in WED** (`#if !WED`,
   commit bdfd9bbd5 "improve startup & import time"). For example, DSFTool's `DSFLib_Print` reads a
-  zipped DSF, but WED's library/resource loading doesn't. `FileSet_Open` (used by
-  `WED_GatewayImport` for gateway zips) still handles zips in WED.
+  zipped DSF, but WED's library/resource loading doesn't. `FileSet_Open` still
+  handles zips, but WED doesn't use it any more: the Gateway import reads its packs with minizip.
 - `MFS_double` is a hand-written fast parser (8–10× faster than libc). It **doesn't understand
   exponents** (`1e-05` stops at the `e`) and ignores locale. Any file WED reads through `MFS_*`
   (OBJ, apt.dat helpers, library files) must be written in plain `%f` style. Writers that use
@@ -315,7 +315,7 @@ target, and the change applies to all of them.
   `GetCacheFolder`/`FILE_make_dir_exist`/`FILE_get_directory_recursive`. The metadata CSV is read
   with `ifstream` + `CSVParser`.
 - [wed-import-export.md](wed-import-export.md): gateway export (`mkdtemp` shim,
-  `FILE_compress_dir`), gateway import (`FileSet_Open` on zips), ortho export (`XObj8Write`),
+  `FILE_compress_dir`), gateway import (minizip), ortho export (`XObj8Write`),
   scenery import (`FILE_find_dsfs`).
 - [dsf-library-and-dsftool.md](dsf-library-and-dsftool.md): `XChunkyFileUtils`, `MemFile_Open`
   (zip-transparent in DSFTool), the 7z `CreateFileA` path.

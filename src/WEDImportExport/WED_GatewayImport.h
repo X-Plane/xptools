@@ -26,10 +26,6 @@
 
 #if HAS_GATEWAY
 
-#if DEV
-//If you want to start testing right away, only useful for testing networking and dialog box parts
-#define TEST_AT_START 0
-#endif
 class	IResolver;
 class   WED_Document;
 class   WED_MapPane;
@@ -56,7 +52,7 @@ bool	WED_ImportGatewayPacks(WED_Document * doc, WED_MapPane * map, WED_PropertyP
 				bool drop_xp11_zones, string& error);		// one command, or nothing changed. props can be null.
 
 int		WED_CanImportFromGateway(IResolver * resolver);
-void	WED_DoImportFromGateway(WED_Document * resolver, WED_MapPane * pane, WED_PropertyPane * prop_pane);
+void	WED_DoImportFromGateway(WED_Document * resolver, WED_MapPane * pane, WED_PropertyPane * prop_pane);		// shows the dialog
 #endif /* HAS_GATEWAY */
 
 #endif

@@ -237,8 +237,6 @@ set (WED_SOURCES
 	src/WEDImportExport/WED_AptIE.h
 	src/WEDImportExport/WED_AptImportDialog.h
 	src/WEDImportExport/WED_AptImportDialog.qt.cpp
-	src/WEDImportExport/WED_AptTable.cpp
-	src/WEDImportExport/WED_AptTable.h
 	src/WEDImportExport/WED_DSFExport.cpp
 	src/WEDImportExport/WED_DSFExport.h
 	src/WEDImportExport/WED_DSFImport.cpp
@@ -249,8 +247,7 @@ set (WED_SOURCES
 	src/WEDImportExport/WED_GatewayExport.h
 	src/WEDImportExport/WED_GatewayImport.cpp
 	src/WEDImportExport/WED_GatewayImport.h
-	src/WEDImportExport/WED_ICAOTable.cpp
-	src/WEDImportExport/WED_ICAOTable.h
+	src/WEDImportExport/WED_GatewayImportDialog.qt.cpp
 	src/WEDImportExport/WED_MetaDataDefaults.cpp
 	src/WEDImportExport/WED_MetaDataDefaults.h
 	src/WEDImportExport/WED_MetaDataKeys.cpp
@@ -265,8 +262,6 @@ set (WED_SOURCES
 	src/WEDImportExport/WED_SceneryImport.h
 	src/WEDImportExport/WED_SceneryPackExport.cpp
 	src/WEDImportExport/WED_SceneryPackExport.h
-	src/WEDImportExport/WED_VerTable.cpp
-	src/WEDImportExport/WED_VerTable.h
 	src/WEDLibrary/WED_LibraryPreview.cpp
 	src/WEDLibrary/WED_LibraryPreview.h
 	src/WEDLibrary/WED_LibraryPreviewWidget.qt.cpp

@@ -179,9 +179,7 @@ Callers that check only `out_status` will try to parse the partial file.
 
 Only `available`, `downloading` and `error` are handled consistently. **`cache_status_cooling` is handled
 differently by each caller**, so check it when you touch any of these:
-- `WED_GatewayImportDialog::TimerFired` polls the *single* `mCacheRequest` on every tick at 0.1 s.
-  Cooling ≠ downloading, so it `Stop()`s and does `mPhase++` without showing the cooling message.
-- **`WED_Download` handles all of them; use it for new dialogs.** It shows the reason and the countdown, and goes on asking, so the
+- **`WED_Download` handles all of them; use it for new dialogs.** The metadata update and the Gateway import do. It shows the reason and the countdown, and goes on asking, so the
   cache starts the next try. It takes "available" with an error text as a failure and doesn't ask again. After `error` *or* a first
   answer of `cooling`, from an earlier failure, it calls `failed`. Each failure is in the log with its address. See [gui-framework.md](gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download).
 - `WED_GatewayExportDialog` stops the timer on cooling and hangs in the
@@ -199,8 +197,6 @@ differently by each caller**, so check it when you touch any of these:
 - `WED_DoInvisibleUpdateMetadata`, called from `WED_SceneryImport` under `GATEWAY_IMPORT_FEATURES`,
   **busy-spins** on `request_file` with no sleep until the status leaves downloading. It freezes the UI for
   the whole download.
-- The moderator-mode version prefetch inside `FillICAOFromJSON` sleeps 100 ms up to 30 times per airport
-  on the main thread.
 
 ### Destroying the Gateway export dialog breaks off its upload
 
@@ -255,7 +251,7 @@ body, which verbose mode doesn't log. `UTL_http_encode_url` encodes only spaces.
 ## Connections to Other Systems
 
 - **Design rules** ([wed-design-principles.md](wed-design-principles.md)): the stated rules for new code and reviews that this subsystem's conventions should follow — command ownership, pointer vs ID, class vs interface casts, error handling, layering, per-doc prefs, platform reference.
-- [wed-import-export.md](wed-import-export.md): gateway import (wizard phases, `ImportSpecificVersion`),
+- [wed-import-export.md](wed-import-export.md): gateway import,
   export or upload, and metadata update. These are the main clients of this stack.
 - [wed-map-and-tce.md](wed-map-and-tce.md): `WED_SlippyMap` (OSM and ESRI tiles through the cache, domain
   `osm_tile`), plus the compiled-out `WED_NWInfoLayer` hook in `WED_MapPane`.
@@ -270,7 +266,7 @@ body, which verbose mode doesn't log. `UTL_http_encode_url` encodes only spaces.
 - [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md): what happens to a cached tile after it is
   on disk. `WED_SlippyMap` decodes it as PNG with gamma 0 (raw bytes), falls back to JPEG, and tints the
   pixels in place assuming `pad == 0` and bottom-up BGR rows.
-- [gui-framework.md](gui-framework.md): `GUI_Timer` drives all polling, and `GUI_FormWindow::Reset`
+- [gui-framework.md](gui-framework.md): the timer in `WED_Download` or a `GUI_Timer` drives all polling, and `GUI_FormWindow::Reset`
   controls which dialog buttons exist during uploads.
 - [utils-platform-and-files.md](utils-platform-and-files.md): `GetCacheFolder()` per platform, and
   `FILE_get_directory_recursive` path building, which the cache's path matching depends on.

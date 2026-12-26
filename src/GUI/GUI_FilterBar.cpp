@@ -154,14 +154,6 @@ void	GUI_FilterBar::GetCellContent(
 	}
 }
 
-void	GUI_FilterBar::ClearFilter()
-{
-	mTextTable.KillEditing(false);
-	mText.clear();
-	BroadcastMessage(mMsg, mParam);
-	Refresh();
-}
-
 void	GUI_FilterBar::AcceptEdit(
 						int							cell_x,
 						int							cell_y,

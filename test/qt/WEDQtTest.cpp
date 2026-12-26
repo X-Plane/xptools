@@ -32,6 +32,7 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QToolTip>
+#include <QStackedWidget>
 #include <QTreeView>
 #include <QVBoxLayout>
 #if !IBM
@@ -2267,7 +2268,7 @@ private Q_SLOTS:
 		QCOMPARE(get("airports", answer), 0);
 		Json::Value root;
 		QVERIFY(Json::Reader().parse(answer, root));
-		QCOMPARE(root["airports"].size(), Json::ArrayIndex(41012));
+		QCOMPARE(root["airports"].size(), Json::ArrayIndex(41014));
 		QCOMPARE(root["airports"][7]["AirportCode"].asString(), string("X00007"));
 		QCOMPARE(sGateway->Requests().back(), string("GET /airports"));
 
@@ -5127,7 +5128,7 @@ private Q_SLOTS:
 		vector<GatewayAirport> airports;
 		get("airports", answer);
 		QVERIFY2(WED_ReadGatewayAirports(answer, airports, error), error.c_str());
-		QCOMPARE(airports.size(), size_t(41012));
+		QCOMPARE(airports.size(), size_t(41014));
 		auto airport = [&](const char * id)
 		{
 			for (const GatewayAirport& a : airports) if (a.icao == id) return a;
@@ -5482,6 +5483,479 @@ private Q_SLOTS:
 		QVERIFY(file.open(QIODevice::ReadOnly));
 		QCOMPARE(file.readAll(), QByteArray("mine"));
 		QVERIFY(!QFile::exists(QString::fromStdString(doc.File())));
+#endif
+	}
+
+#if HAS_GATEWAY
+	static QWidget *	Page(QDialog * dialog)			{ return dialog->findChild<QStackedWidget *>("pages")->currentWidget(); }		// for Search, Row and so on
+	static QString		Shown(QDialog * dialog)			{ return Page(dialog)->objectName(); }
+	static QString		Text(QDialog * dialog)			{ return dialog ? dialog->findChild<QLabel *>("text")->text() : "the dialog is gone"; }
+	static int			CountRequests(const string& what)
+	{
+		const vector<string> all = sGateway->Requests();
+		return std::count(all.begin(), all.end(), what);
+	}
+	static void	AllowSingleClicks(QDialog * dialog)		// see ImportApt
+	{
+		for (QTreeView * list : dialog->findChildren<QTreeView *>("list")) list->setStyleSheet("activate-on-singleclick: 1");
+	}
+	QDialog *	ImportFromGateway(const Doc& doc)		// waits for the airports
+	{
+		gApplication->MenuPicked(doc.w, wed_ImportGateway);
+		QPointer<QDialog> dialog = ShownDialog();
+		if (!dialog || !dialog->isModal() || !QTest::qWaitForWindowActive(dialog)) return nullptr;
+		AllowSingleClicks(dialog);
+		return QTest::qWaitFor([&] { return dialog && Shown(dialog) == "airports"; }, 30000) ? dialog.data() : nullptr;
+	}
+	static void	Choose(QDialog * dialog, const QStringList& ids)		// with a search for all of them
+	{
+		Search(Page(dialog), ids.join(' '));
+		for (const QString& id : ids) ClickRow(Page(dialog), id, id == ids[0] ? Qt::NoModifier : Qt::ControlModifier);
+	}
+#endif
+
+	void gatewayImportOne()
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		Doc doc = NewDoc();
+		const string before = doc.Content();
+		QPointer<QDialog> dialog = ImportFromGateway(doc);
+		QVERIFY(dialog);
+		QPushButton * next = Button(dialog, "Next"), * back = Button(dialog, "Back"), * with_file = Button(dialog, "Select with File...");
+		QVERIFY(next && back && with_file);
+		QVERIFY(!next->isEnabled() && next->isDefault() && back->isHidden() && with_file->isVisible());
+		QCOMPARE(dialog->focusWidget(), Page(dialog)->findChild<QLineEdit *>("search"));
+		QTreeView * list = Page(dialog)->findChild<QTreeView *>("list");
+		QVERIFY(list->model()->rowCount() > 41000);
+		QCOMPARE(list->model()->index(0, 1).data().toString(), QString("Field of XGWA"));		// by name
+		Search(Page(dialog), "gwa");										// in the ID and in the codes
+		QCOMPARE(Row(Page(dialog), "XGWA").siblingAtColumn(2).data().toString(), QString("XGWA,GWA"));
+		QCOMPARE(Row(Page(dialog), "XGWA").siblingAtColumn(3).data().toString(), QString("2030-01-01"));
+		QCOMPARE(Row(Page(dialog), "XGWA").siblingAtColumn(4).data().toString(), QString("Tester 7"));
+		ClickRow(Page(dialog), "XGWA");
+		QVERIFY(next->isEnabled());
+		QTest::mouseClick(next, Qt::LeftButton);
+		QTRY_COMPARE(Shown(dialog), QString("versions"));
+		list = Page(dialog)->findChild<QTreeView *>("list");
+		auto cell = [&](int row, int column) { return list->model()->index(row, column); };
+		QCOMPARE(list->model()->rowCount(), 2);
+		QCOMPARE(cell(0, 0).data().toString(), QString("95001"));
+		QCOMPARE(cell(0, 1).data().toString(), QString("95000"));
+		QCOMPARE(cell(0, 2).data().toString(), QString("Tester 1"));
+		QCOMPARE(cell(0, 3).data().toString(), QString("Recommended"));
+		QCOMPARE(cell(0, 4).data().toString(), QString("2021-11-25 05:19"));
+		QCOMPARE(cell(0, 5).data().toString(), QString("First line second <b>line</b>"));
+		QVERIFY(cell(0, 5).data(Qt::ToolTipRole).toString().contains("&lt;b&gt;"));
+		QCOMPARE(cell(1, 0).data().toString(), QString("95000"));
+		QCOMPARE(cell(1, 1).data().toString(), QString());					// no parent
+		QCOMPARE(cell(1, 6).data().toString(), QString("Runway is missing"));
+		QVERIFY(dialog->windowTitle().contains("XGWA"));
+		QCOMPARE(next->text(), QString("Import"));
+		QVERIFY(!next->isEnabled() && next->isVisible() && next->isDefault() && back->isVisible() && with_file->isHidden());
+		QCOMPARE(dialog->focusWidget(), list);						// not Cancel, though "Next" was hidden while it had the focus
+
+		QTest::mouseClick(back, Qt::LeftButton);
+		QCOMPARE(Shown(dialog), QString("airports"));
+		QCOMPARE(Page(dialog)->findChild<QLineEdit *>("search")->text(), QString("gwa"));
+		QVERIFY(!dialog->windowTitle().contains("XGWA"));
+		QVERIFY(next->isEnabled() && next->text() == "Next" && back->isHidden() && with_file->isVisible());		// the airport is still selected
+		QCOMPARE(dialog->focusWidget(), Page(dialog)->findChild<QLineEdit *>("search"));
+		QTest::mouseClick(next, Qt::LeftButton);
+		QTRY_COMPARE(Shown(dialog), QString("versions"));
+		ClickRow(Page(dialog), "95001");
+		QTest::mouseClick(next, Qt::LeftButton);
+		QTRY_VERIFY(!dialog);
+		QCOMPARE(Airports(doc), QStringList("XGWA"));
+		QCOMPARE(Airports(doc, true), QStringList("XGWA"));
+		QCOMPARE(WED_GetCurrentAirport(doc.d)->GetSceneryID(), 95001);
+		QVERIFY(sQuestions.isEmpty() && sAlerts.isEmpty());
+		QCOMPARE(CountUndos(doc), 1);
+		doc.d->GetUndoMgr()->Undo();
+		QVERIFY(doc.Content() == before);
+#endif
+	}
+
+	void gatewayImportSeveral_data()
+	{
+		QTest::addColumn<int>("answer");
+		QTest::newRow("without the zones of X-Plane 11") << 1;
+		QTest::newRow("with them") << 0;
+	}
+	void gatewayImportSeveral()
+	{
+#if HAS_GATEWAY
+		QFETCH(int, answer);
+		sConfirmAnswer = answer;
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		Doc doc = NewDoc();
+		QPointer<QDialog> dialog = ImportFromGateway(doc);
+		QVERIFY(dialog);
+		Page(dialog)->findChild<QTreeView *>("list")->sortByColumn(1, Qt::DescendingOrder);
+		ClickRow(Page(dialog), "XGWB");
+		QVERIFY(Button(dialog, "Next"));
+		ClickRow(Page(dialog), "XGWA", Qt::ControlModifier);
+		ClickRow(Page(dialog), "XGWN", Qt::ControlModifier);				// has nothing to import
+		QPushButton * import = Button(dialog, "Import Recommended");
+		QVERIFY(import && import->isEnabled());
+		QTest::mouseClick(import, Qt::LeftButton);
+		QTRY_VERIFY(!dialog);
+		QCOMPARE(Airports(doc), QStringList({ "XGWA", "XGWB" }));			// as in the Gateway's list
+		QCOMPARE(sQuestions.size(), 1);
+		QVERIFY(!sConfirmInCommand[0]);
+		QVERIFY(sAlerts.isEmpty());
+		vector<WED_Thing *> apts { WED_GetWorld(doc.d)->GetNthChild(0), WED_GetWorld(doc.d)->GetNthChild(1) };
+		QVERIFY(FindKind<WED_ExclusionZone>(apts[0]));
+		QCOMPARE(FindKind<WED_ExclusionZone>(apts[1]) == nullptr, answer == 1);
+		QCOMPARE(CountUndos(doc), 1);
+#endif
+	}
+
+	void gatewayImportFails_data()
+	{
+		QTest::addColumn<QString>("says");
+		QTest::addColumn<int>("loads");										// of its pack, for two tries
+		QTest::newRow("XGWE") << "500" << 1;								// the cache waits before it asks for that again
+		QTest::newRow("XGWZ") << "The pack of XGWZ has no airport." << 1;
+		QTest::newRow("XGWK") << "The pack of XGWK has no airport." << 1;
+		QTest::newRow("XGWJ") << "The pack can't be read, the download is damaged." << 2;		// else each try would meet the same file
+		QTest::newRow("XGWM") << "The Gateway sent another pack than that of XGWM." << 2;
+	}
+	void gatewayImportFails()
+	{
+#if HAS_GATEWAY
+		QFETCH(QString, says);
+		QFETCH(int, loads);
+		const QString id = QTest::currentDataTag();
+		const map<QString, string> packs { { "XGWE", "95500" }, { "XGWZ", "95600" }, { "XGWK", "95650" }, { "XGWJ", "95700" }, { "XGWM", "95750" } };
+		const string pack = "GET /scenery/" + packs.at(id);
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		Doc doc = NewDoc();
+		gExportTarget = wet_xplane_1200;
+		const string before = doc.Content();
+		QPointer<QDialog> dialog = ImportFromGateway(doc);
+		QVERIFY(dialog);
+		Choose(dialog, { "XGWA", id });
+		QPushButton * next = Button(dialog, "Import Recommended"), * back = Button(dialog, "Back");
+		QVERIFY(next);
+		const int loaded = CountRequests(pack);
+		for (int n = 0; n < 2; ++n)
+		{
+			QTest::mouseClick(next, Qt::LeftButton);
+			QCOMPARE(Shown(dialog), QString("download"));
+			QVERIFY(back->isVisible() && next->isHidden());
+			if (id == "XGWE" && n) says = "wait";
+			QTRY_VERIFY2(dialog && Text(dialog).contains(says), qPrintable(Text(dialog)));
+			QVERIFY(dialog && dialog->isVisible() && Shown(dialog) == "download");
+			QVERIFY(back->isVisible() && next->isHidden());
+			QVERIFY(doc.Content() == before && CountUndos(doc) == 0 && !doc.d->IsDirty() && !IsCommandOpen());
+			QCOMPARE(int(gExportTarget), int(wet_xplane_1200));
+			if (id == "XGWE")												// it goes on by itself
+			{
+				QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);
+				QCOMPARE(Shown(dialog), QString("download"));
+				QTest::mouseClick(back, Qt::LeftButton);
+			}
+			else
+			{
+				QCOMPARE(dialog->focusWidget(), back);
+				QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);
+			}
+			QCOMPARE(Shown(dialog), QString("airports"));
+			QCOMPARE(next->text(), QString("Import Recommended"));			// both are still selected
+		}
+		QCOMPARE(CountRequests(pack), loaded + loads);
+		QTest::keyClick(dialog->windowHandle(), Qt::Key_Escape);
+		QTRY_VERIFY(!dialog);
+		QCOMPARE(sAlerts.size(), id == "XGWK" ? 2 : 0);						// from WED_ImportOneAptFile
+#endif
+	}
+
+	void gatewayImportFailsWithOneVersion()									// "Back" leads to where the user chose it
+	{
+#if HAS_GATEWAY
+		Doc doc = NewDoc();
+		QPointer<QDialog> dialog = ImportFromGateway(doc);
+		QVERIFY(dialog);
+		QPushButton * next = Button(dialog, "Next"), * back = Button(dialog, "Back");
+		Choose(dialog, { "XGWJ" });
+		QTest::mouseClick(next, Qt::LeftButton);
+		QTRY_COMPARE(Shown(dialog), QString("versions"));
+		ClickRow(Page(dialog), "95700");
+		QTest::mouseClick(next, Qt::LeftButton);
+		QTRY_VERIFY(Text(dialog).contains("damaged"));
+		QTest::mouseClick(back, Qt::LeftButton);
+		QCOMPARE(Shown(dialog), QString("versions"));
+		QVERIFY(next->isEnabled() && next->text() == "Import");
+		QTest::mouseClick(back, Qt::LeftButton);
+		QCOMPARE(Shown(dialog), QString("airports"));
+
+		Choose(dialog, { "XGWN" });											// there is no list of versions for this one
+		QTest::mouseClick(next, Qt::LeftButton);
+		QTRY_VERIFY2(Text(dialog).contains("No scenery found"), qPrintable(Text(dialog)));
+		QTest::mouseClick(back, Qt::LeftButton);
+		QCOMPARE(Shown(dialog), QString("airports"));
+		QTest::keyClick(dialog->windowHandle(), Qt::Key_Escape);
+		QTRY_VERIFY(!dialog);
+		QVERIFY(sAlerts.isEmpty() && CountUndos(doc) == 0);
+#endif
+	}
+
+	void gatewayImportCancel()
+	{
+#if HAS_GATEWAY
+		Doc doc = NewDoc();
+		const string before = doc.Content();
+		WED_Download::sAsk = [](const WED_file_cache_request&) { return Loading(10); };
+		gApplication->MenuPicked(doc.w, wed_ImportGateway);
+		QPointer<QDialog> dialog = ShownDialog();
+		QVERIFY(dialog && QTest::qWaitForWindowActive(dialog));
+		QTRY_VERIFY(Text(dialog).contains("airport metadata"));
+		QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);			// Cancel doesn't have the focus, though there is nothing else
+		QTest::qWait(100);
+		QVERIFY(dialog && dialog->isVisible());
+		QTest::keyClick(dialog->windowHandle(), Qt::Key_Escape);
+		QTRY_VERIFY(!dialog);
+
+		WED_Download::sAsk = nullptr;
+		dialog = ImportFromGateway(doc);
+		QVERIFY(dialog);
+		QPushButton * next = Button(dialog, "Next");
+		Choose(dialog, { "XGWH" });
+		sGateway->hold = true;
+		QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);
+		QCOMPARE(Shown(dialog), QString("download"));
+		QTRY_COMPARE(CountRequests("GET /airport/XGWH"), 1);
+		QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);			// one too many
+		QTest::keyClick(dialog->windowHandle(), Qt::Key_Space);
+		QTest::qWait(200);
+		QVERIFY(dialog && dialog->isVisible() && Shown(dialog) == "download");
+		QTest::mouseClick(Button(dialog, "Back"), Qt::LeftButton);
+		QCOMPARE(Shown(dialog), QString("airports"));
+		QVERIFY(next->isEnabled());
+		QTest::mouseClick(next, Qt::LeftButton);
+		QCOMPARE(Shown(dialog), QString("download"));
+		QTest::qWait(200);
+		QCOMPARE(CountRequests("GET /airport/XGWH"), 1);					// the first one goes on
+		QTest::keyClick(dialog->windowHandle(), Qt::Key_Escape);
+		QTRY_VERIFY(!dialog);
+		sGateway->hold = false;
+		QTest::qWait(500);
+		QVERIFY(!AnyDialog() && sAlerts.isEmpty() && doc.Content() == before && CountUndos(doc) == 0);
+#endif
+	}
+
+	void gatewayImportKeys()
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		Doc doc = NewDoc();
+		QPointer<QDialog> dialog = ImportFromGateway(doc);
+		QVERIFY(dialog);
+		auto key = [&](Qt::Key k, Qt::KeyboardModifiers m = Qt::NoModifier) { QTest::keyClick(dialog->windowHandle(), k, m); };
+		for (Qt::Key k : { Qt::Key_X, Qt::Key_G, Qt::Key_W, Qt::Key_A, Qt::Key_Return }) key(k);
+		QCOMPARE(Shown(dialog), QString("airports"));						// nothing is selected
+		QCOMPARE(Page(dialog)->findChild<QTreeView *>("list")->model()->rowCount(), 1);
+		key(Qt::Key_Tab);
+		key(Qt::Key_Space);
+		key(Qt::Key_Return);
+		QTRY_COMPARE(Shown(dialog), QString("versions"));
+		key(Qt::Key_Return);
+		QCOMPARE(Shown(dialog), QString("versions"));
+		key(Qt::Key_F, Qt::ControlModifier);
+		QCOMPARE(dialog->focusWidget(), Page(dialog)->findChild<QLineEdit *>("search"));		// of this page
+		for (Qt::Key k : { Qt::Key_9, Qt::Key_5, Qt::Key_0 }) key(k);
+		key(Qt::Key_Tab);
+		key(Qt::Key_Down);
+		QCOMPARE(Row(Page(dialog), "95001").row(), 0);
+		QVERIFY(Page(dialog)->findChild<QTreeView *>("list")->selectionModel()->isSelected(Row(Page(dialog), "95001")));
+		key(Qt::Key_Return);
+		QTRY_VERIFY(!dialog);
+		QCOMPARE(Airports(doc), QStringList("XGWA"));
+		QCOMPARE(CountUndos(doc), 1);										// not twice
+
+		dialog = ImportFromGateway(doc);
+		QVERIFY(dialog);
+		Search(Page(dialog), "xgwb");
+		DoubleClickRow(Page(dialog), "XGWB");								// goes on too
+		QTRY_COMPARE(Shown(dialog), QString("versions"));
+		DoubleClickRow(Page(dialog), "88001");
+		QTRY_VERIFY(!dialog);
+		QCOMPARE(Airports(doc), QStringList({ "XGWA", "XGWB" }));
+		QCOMPARE(CountUndos(doc), 2);
+#endif
+	}
+
+	void gatewayImportWithFile()
+	{
+#if HAS_GATEWAY
+		QTemporaryDir dir;
+		QFile file(dir.filePath("ids.txt"));
+		QVERIFY(file.open(QIODevice::WriteOnly) && file.write(" xgwa\r\n  XGWB and more\r\nNOPE\r\n\r\n") > 0);
+		file.close();
+		Doc doc = NewDoc();
+		QPointer<QDialog> dialog = ImportFromGateway(doc);
+		QVERIFY(dialog);
+		Choose(dialog, { "XGWA" });
+		QTreeView * list = Page(dialog)->findChild<QTreeView *>("list");
+		QTest::mouseClick(Button(dialog, "Select with File..."), Qt::LeftButton);		// cancelled
+		QCOMPARE(sFolderAsked, 1);
+		QCOMPARE(Page(dialog)->findChild<QLineEdit *>("search")->text(), QString("XGWA"));
+		QVERIFY(list->selectionModel()->isSelected(Row(Page(dialog), "XGWA")));
+		sFolderAnswer = file.fileName().toStdString();
+		QTest::mouseClick(Button(dialog, "Select with File..."), Qt::LeftButton);
+		QCOMPARE(list->selectionModel()->selectedRows().size(), 1);
+		QVERIFY(list->selectionModel()->isSelected(Row(Page(dialog), "XGWB")));
+		QCOMPARE(dialog->focusWidget(), list);						// so Return goes on, and doesn't ask for a file again
+		QVERIFY(sAlerts.isEmpty());
+		sFolderAnswer = dir.filePath("none.txt").toStdString();
+		QTest::mouseClick(Button(dialog, "Select with File..."), Qt::LeftButton);
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY(list->selectionModel()->isSelected(Row(Page(dialog), "XGWB")));
+#endif
+	}
+
+	void gatewayImportModerator()
+	{
+#if HAS_GATEWAY
+		gModeratorMode = 1;
+		auto back = qScopeGuard([before = gExportTarget] { gModeratorMode = 0; gExportTarget = before; });
+		Doc doc = NewDoc();
+		QPointer<QDialog> dialog = ImportFromGateway(doc);
+		QVERIFY(dialog);
+		const QAbstractItemModel * rows = Page(dialog)->findChild<QTreeView *>("list")->model();
+		auto cell = [&](int row, int column) { return rows->index(row, column).data().toString(); };
+		QCOMPARE(cell(0, 0), QString("XGWC"));								// by date
+		QCOMPARE(cell(0, 3), QString("2022-02-03"));
+		QCOMPARE(cell(0, 4), QString("Tester 1"));
+		QCOMPARE(cell(1, 3) + cell(2, 3) + cell(3, 3), QString("UnknownUnknown"));
+		QCOMPARE(Row(Page(dialog), "XGWF").siblingAtColumn(4).data().toString(), QString("Tester 1"));
+		QCOMPARE(Row(Page(dialog), "XGWG").siblingAtColumn(4).data().toString(), QString());		// WED couldn't ask
+		Choose(dialog, { "XGWB", "XGWC", "XGWG" });
+		QPushButton * import = Button(dialog, "Import Accepted");
+		QVERIFY(import);
+		QTest::mouseClick(import, Qt::LeftButton);
+		QTRY_VERIFY(!dialog);
+		QCOMPARE(Airports(doc), QStringList({ "XGWB", "XGWC" }));
+		QCOMPARE(dynamic_cast<WED_Airport *>(WED_GetWorld(doc.d)->GetNthChild(1))->GetSceneryID(), 95101);
+#endif
+	}
+
+	void gatewayImportMany()												// or none at all
+	{
+#if HAS_GATEWAY
+		Doc doc = NewDoc();
+		QPointer<QDialog> dialog = ImportFromGateway(doc);
+		QVERIFY(dialog);
+		Choose(dialog, { "XGWN", "XGWD" });
+		QTest::mouseClick(Button(dialog, "Import Recommended"), Qt::LeftButton);
+		QCOMPARE(sAlerts, QStringList("None of these airports has scenery to import."));
+		QCOMPARE(Shown(dialog), QString("airports"));
+		vector<string> asked;
+		WED_Download::sAsk = [&](const WED_file_cache_request& r) { asked.push_back(r.in_url); return Loading(10); };
+		Search(Page(dialog), "x00");
+		Page(dialog)->findChild<QTreeView *>("list")->selectAll();
+		QTest::mouseClick(Button(dialog, "Import Recommended"), Qt::LeftButton);
+		QCOMPARE(sAlerts.size(), 2);
+		QVERIFY2(sAlerts[1].contains("300") && sAlerts[1].contains("1000"), qPrintable(sAlerts[1]));
+		QTRY_VERIFY(!asked.empty());
+		QCOMPARE(asked[0], sGateway->Url() + "scenery/100000");
+		QVERIFY2(Text(dialog).contains("1 of 300: X00000"), qPrintable(Text(dialog)));
+#endif
+	}
+
+	void gatewayImportBadList_data()
+	{
+		QTest::addColumn<QByteArray>("answer");
+		QTest::newRow("damaged") << QByteArray("<html>Log in to this network</html>");
+		QTest::newRow("nothing") << QByteArray();
+		QTest::newRow("no airports") << QByteArray("{\"airports\": []}");
+	}
+	void gatewayImportBadList()
+	{
+#if HAS_GATEWAY
+		QFETCH(QByteArray, answer);
+		QTemporaryDir dir;
+		QFile file(dir.filePath("airports"));
+		QVERIFY(file.open(QIODevice::WriteOnly) && file.write(answer) == answer.size());
+		file.close();
+		WED_Download::sAsk = [&](const WED_file_cache_request& r)
+		{
+			if (r.in_url != sGateway->Url() + "airports") return gFileCache.request_file(r);
+			return WED_file_cache_response(-1, "", cache_error_type_none, file.fileName().toStdString(), cache_status_available);
+		};
+		Doc doc = NewDoc();
+		QPointer<QDialog> dialog = answer.contains("[]") ? ImportFromGateway(doc) : nullptr;
+		if (answer.contains("[]"))
+		{
+			QVERIFY(dialog);
+			QCOMPARE(Page(dialog)->findChild<QTreeView *>("list")->model()->rowCount(), 0);
+			QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);
+			QVERIFY(dialog->isVisible() && Shown(dialog) == "airports");
+			return;
+		}
+		gApplication->MenuPicked(doc.w, wed_ImportGateway);
+		dialog = ShownDialog();
+		QVERIFY(dialog && QTest::qWaitForWindowActive(dialog));
+		QTRY_VERIFY(Text(dialog).contains("can't be read"));
+		QVERIFY(!file.exists());											// so the next try gets a new one
+		QVERIFY(Button(dialog, "Back")->isHidden() && Button(dialog, "Next")->isHidden());
+		QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);			// the one button that is left
+		QTRY_VERIFY(!dialog);
+		QVERIFY(sAlerts.isEmpty());
+#endif
+	}
+
+	void gatewayImportKeepsTypedText()										// see aptImportKeepsTypedText
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.Select("Tower");
+		EditName(doc, "Tower");
+		if (QTest::currentTestFailed()) return;
+		doc.Type("Typed");
+		QPointer<QDialog> dialog = ImportFromGateway(doc);
+		QVERIFY(dialog);
+		Choose(dialog, { "XGWA" });
+		QTest::mouseClick(Button(dialog, "Next"), Qt::LeftButton);
+		QTRY_COMPARE(Shown(dialog), QString("versions"));
+		ClickRow(Page(dialog), "95001");
+		QTest::mouseClick(Button(dialog, "Import"), Qt::LeftButton);
+		QTRY_VERIFY(!dialog);
+		QVERIFY(doc.Find("Typed") && !doc.Find("Tower"));
+#endif
+	}
+
+	void gatewayImportEndsWithItsDocument_data()							// on each page
+	{
+		QTest::addColumn<int>("none");
+		for (const char * at : { "airports", "versions", "versions on their way", "packs on their way", "failure" }) QTest::newRow(at);
+	}
+	void gatewayImportEndsWithItsDocument()
+	{
+#if HAS_GATEWAY
+		const string at = QTest::currentDataTag();
+		Doc doc = NewDoc();
+		QPointer<QDialog> dialog = ImportFromGateway(doc);
+		QVERIFY(dialog);
+		string held;
+		if (at == "versions")				Choose(dialog, { "XGWA" });
+		if (at == "versions on their way")	Choose(dialog, { "XGWI" }), held = "GET /airport/XGWI";
+		if (at == "packs on their way")		Choose(dialog, { "X00012", "X00013" }), held = "GET /scenery/100012";
+		if (at == "failure")				Choose(dialog, { "XGWA", "XGWZ" });
+		sGateway->hold = !held.empty();
+		if (at != "airports") QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);
+		if (at == "versions") QTRY_COMPARE(Shown(dialog), QString("versions"));
+		if (at == "failure") QTRY_VERIFY(Text(dialog).contains("no airport"));
+		if (!held.empty()) QTRY_COMPARE(CountRequests(held), 1);
+		QVERIFY(doc.d->TryClose());
+		QTRY_VERIFY(!dialog && !doc.IsOpen());
+		sGateway->hold = false;
+		QTest::qWait(300);
+		QVERIFY(!AnyDialog() && !QApplication::activeModalWidget() && sAlerts.isEmpty());
+		Start start(mStart);
 #endif
 	}
 
@@ -5924,6 +6398,7 @@ private Q_SLOTS:
 		QTest::newRow("apt import") << "apt import";
 		QTest::newRow("validate") << "validate";
 #if HAS_GATEWAY
+		QTest::newRow("gateway import") << "gateway";
 		QTest::newRow("gateway export") << "export";
 		QTest::newRow("metadata") << "metadata";
 		QTest::newRow("metadata, at once") << "metadata at once";
@@ -5946,6 +6421,7 @@ private Q_SLOTS:
 		}
 		else if (what == "validate") gApplication->MenuPicked(doc.w, wed_Validate);
 #if HAS_GATEWAY
+		else if (what == "gateway")	gApplication->MenuPicked(doc.w, wed_ImportGateway);
 		else if (what == "export")	WED_DoExportToGateway(doc.d);
 		else						WED_DoUpdateMetadata(doc.d);
 #endif
@@ -5958,7 +6434,7 @@ private Q_SLOTS:
 			QVERIFY(QTest::qWaitForWindowExposed(window->windowHandle()));
 			doc.d->Save();									// its messages leave the dialog alone
 			QTest::qWait(300);
-			QVERIFY(window && (asked > 1 || !what.startsWith("metadata")));
+			QVERIFY(window && (asked > 1 || !(what == "gateway" || what.startsWith("metadata"))));
 		}
 		const int before_closing = asked;
 		QVERIFY(doc.d->TryClose());

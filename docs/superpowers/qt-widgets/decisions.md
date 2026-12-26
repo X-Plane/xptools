@@ -712,3 +712,21 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **A renamed or new package stays at its place in the start window** until something in the folder changes. The proposal was to sort at the rename. But a double-click on another package can end
   a rename, and the rows would then move between its two clicks. Cost: such a package can stand out of order until the next start or change.
 - **Reverse:** `UnpackPack`, `MAX_UNPACKED` and `AddCode` in `WED_GatewayImport.cpp`; `chosen` in `WED_SearchTable.qt.cpp`; the comparison in `WED_PackageMgr::Rescan`.
+
+## 69. The Gateway import, where the plan left something open (2026-12-26, part 6, Task 6)
+
+- **A double-click goes on, `activated` doesn't,** as in decision 66.
+- **"Back" is there whenever the airports were read,** also while something is on its way, and not only after a failure. The old window had it during the download of the versions too, and a slow
+  answer would otherwise leave only Cancel, which ends the whole dialog. It leads to the page where the user chose: from the packs of chosen versions to the versions.
+- **Return never presses Cancel or Back by accident.** While something is loading no button has the focus. After a failure that isn't tried again Back has it, or Cancel if there is nothing to go
+  back to. After "Select with File..." the list has it.
+- **Reading the list and importing start 50 ms after their text was set.** Tried: on Wayland `repaint()` doesn't bring the text to the screen. Back isn't there in that time.
+- **A damaged answer is deleted from the cache,** so another try loads it again. Before, a damaged pack stayed there for four weeks.
+- **A pack with another ID or number than asked for is refused,** and loaded again at the next try.
+- **More than 300 airports:** the first 300 of the Gateway's list are imported, and an alert says so before anything is loaded. As before, only that it named 500.
+- **Airports without scenery, among others that have some, are left out without a word,** as before.
+- **Versions with the state "Accepted" but without any date are listed.** They were hidden. Moderators need them, and the old search for them found them.
+- **"Select with File..." says if the file can't be read.** It did nothing. An ID in the file isn't cut after ten characters any more. The search is cleared first; before, only found airports could be selected.
+- **The title names the airport** on the page with its versions.
+- **Without the list of metadata the import doesn't start,** as before. But now WED goes on trying.
+- **Reverse:** `ShowPage`, `Fail`, `Later` and `ReadAnswer` in `WED_GatewayImportDialog.qt.cpp`; the last condition in `WED_ReadGatewayVersions`.

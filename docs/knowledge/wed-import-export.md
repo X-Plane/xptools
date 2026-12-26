@@ -30,7 +30,7 @@
   (`WED_AptIE.cpp`). That function hits `DebugAssert` on an unknown target and falls back to
   1000. `WriteAptFileProcs` also asserts the version is one of 850/1000/1050/1100/1130/1200.
 - **Code that silently switches the target to `wet_gateway`:** a successful Gateway import
-  (`WED_GatewayImportDialog::TimerFired`), a Gateway upload whose validation fails (left at
+  (`WED_ImportGatewayPacks`), a Gateway upload whose validation fails (left at
   gateway on purpose, see the comment in `WED_GatewayExportDialog::Submit`), and
   `WED_DoImportExtracts`. After a Gateway import, a plain "Export Scenery Pack" runs the gateway
   heuristics and the strict validation.
@@ -191,9 +191,7 @@ Lat/lon is `% 012.8lf`. In `GATEWAY_IMPORT_MODE` builds only, it is `%.7lf` (`LL
 - **Upload mutates the document before validation.** `Submit()` commits an "Update metadata"
   operation (CSV defaults and `gui_label`) *before* `WED_ValidateApt`, and the operation stays
   committed if validation fails.
-- **Null-deref traps** (both confirmed 2026-09-25, on [the punch list](../bug-punch-list.md)):
-  - `WED_GatewayImportDialog::ImportSpecificVersion` calls `g->CountChildren()` even when no
-    airport was read (`g == NULL`). This regressed in 6b835b390; 584407802 had fixed it earlier.
+- **Null-deref trap** (confirmed 2026-09-25, on [the punch list](../bug-punch-list.md)):
   - The `mAirportMetadataCURLHandle` member of `WED_GatewayExportDialog` is never assigned, yet is dereferenced on
     `cache_status_error`, so a failed CSV download crashes (fix and the other status-handling
     gaps: [wed-network-and-filecache.md](wed-network-and-filecache.md#what-consumers-do-with-each-status)).
@@ -295,23 +293,24 @@ Other JSON fields: `additionalMetadata`, `aptName`, `artistComments`, `clientVer
 (bbox centroid), `features` (1 flow, 2 taxi routes, 8 truck routes, 86 roads), `validatedAgainst`,
 `icao`, `parentId`, `type` 2D/3D, `userId`, `password`. The export target is restored at the end.
 
-**Gateway import** (`WED_GatewayImportDialog`): metadata CSV → `<api>/airports` → per-airport
-`<api>/airport/ICAO` versions → `<api>/scenery/<id>` for each selection. All of these go through
-`gFileCache`; see [wed-network-and-filecache.md](wed-network-and-filecache.md). The ICAO list
-reuses `AptInfo_t` as a row model: `meta_data[0]` is a pseudo key `IcaoFaaLocal`, a second pair
-holds checkout/artist info, and `kind_code` holds the recommended scenery ID. `WED_AptTable`
-reads those positions. All selected versions import inside one "Import Scenery Pack" operation
-(any failure aborts all). For each one, the blob is decoded into the package dir,
-`ICAO.dat` is imported with `WED_ImportOneAptFile`, and `ICAO.txt` with `WED_ImportText` *into
-the airport*. Then iso3166 country, invisible metadata update, the optional pre-94010 exclusion
-and flatten purge, and `gExportTarget = wet_gateway`.
+**Gateway import** (`WED_GatewayImportDialog.qt.cpp`): metadata CSV → `<api>/airports` → one airport: `<api>/airport/<ID>`, the versions, several: straight on → `<api>/scenery/<id>` for each →
+import. A `QStackedWidget` with three pages: a `WED_Download`, the airports and the versions. There is no phase number: each step ends by starting the next download or shows a page.
+- **Nothing changes before all packs are there and read.** Then the question about the zones of X-Plane 11 comes, once for all, and then one command, "Import Scenery Pack". A failure undoes all and is
+  shown; "Back" leads to the page where the user chose.
+- **The CSV comes first,** as `WED_DoInvisibleUpdateMetadata` inside the import would wait for it on the main thread.
+- **A damaged answer is deleted from the cache** by its path, so the next try loads it again. For the cache that is enough: it starts anew if a file is gone.
+- **A pack must have the ID and the number that were asked for.** Its ID becomes names of files, and the airport's identity.
+- **Slow work starts from a timer,** 50 ms after its text was set. On Wayland `repaint()` doesn't get the text to the screen, only the event loop does (tried).
+- **The focus is set after each change of page and after a failure.** When "Next" is hidden while it has the focus, Qt moves on to another button, and the next Return would press Cancel.
+- Moderators: before the list appears, the versions of each airport with one to approve are loaded, one after the other, to find the accepted one. One that fails is "Unknown" and can't be imported together with others.
 
-The same without a window, for the dialog that replaces it: `WED_ReadGatewayAirports`, `WED_ReadGatewayVersions`, `WED_ReadGatewayPack` and `WED_ImportGatewayPacks`
-(`WED_GatewayImport.h`). They return false with a text for the user.
+Reading and importing work without the window: `WED_ReadGatewayAirports`, `WED_ReadGatewayVersions`, `WED_ReadGatewayPack` and `WED_ImportGatewayPacks`
+(`WED_GatewayImport.h`). They return false with a text for the user. For each pack, `<ID>.dat` is imported with `WED_ImportOneAptFile`, and `<ID>.txt` with `WED_ImportText` *into the airport*. Then the
+metadata and the iso3166 country, the optional purge of zones and flatten for packs before 94010, and at the end `gExportTarget = wet_gateway`.
 - **What the server sends is data from outside.** A member of the wrong type ends the reading, where JsonCpp throws. Names in a zip, and the airport's ID, with `/`, `\`, `:` or
   control characters are refused before a file of the zip is written, as they become names of files in the package.
 - **Only `<ID>.zip`, `<ID>.dat` and `<ID>.txt` are written into the package,** so a pack can't replace `earth.wed.xml` or `library.txt`. An ID `library`, in
-  any case, is refused for that. The dialog has to check that the pack is for the airport it asked for.
+  any case, is refused for that.
 - **A type without a definition in the `.txt` (or in a DSF) is skipped,** with a line in the log: `OBJECT`, `BEGIN_POLYGON` and `BEGIN_SEGMENT` index the tables of `DSF_Importer`, and neither
   `DSF2Text.cpp` nor DSFLib checks the number. Other faults of the text aren't all caught ([punch list](../bug-punch-list.md)).
 - It reads the zip with minizip and not `FileSet_Open`: that also takes tarballs, returns null for a file it can't unpack, ignores checksums, and asks for as much memory as the zip says.
@@ -339,12 +338,11 @@ WED instances can export in parallel.
   used by ortho placement.
 - [utils-platform-and-files.md](utils-platform-and-files.md) — the Windows `mkdtemp` shim that
   makes gateway export always use a literal `tempXXXXXX` folder, `FILE_compress_dir`,
-  `FileSet_Open` for gateway zips, `XObj8Write` for terrain OBJs, and `FILE_find_dsfs`.
-- [gui-framework.md](gui-framework.md) — the import/export dialogs are modal `GUI_Window`s
-  (Gateway import) or a `GUI_FormWindow` (Gateway upload); the apt.dat import and the metadata update are
-  [Qt dialogs](gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download). The old ones are
-  written as callbacks because the modal constructor returns immediately, the network ones poll
-  from a `GUI_Timer`, and they close with `AsyncDestroy()`. Read its `Closed()` and
+  `XObj8Write` for terrain OBJs, and `FILE_find_dsfs`.
+- [gui-framework.md](gui-framework.md) — the Gateway upload is a `GUI_FormWindow`; the imports and the metadata update are
+  [Qt dialogs](gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download). The old one is
+  written as callbacks because the modal constructor returns immediately, polls
+  from a `GUI_Timer`, and closes with `AsyncDestroy()`. Read its `Closed()` and
   `GUI_Destroyable` notes before changing how a dialog tears down.
 - [wed-map-and-tce.md](wed-map-and-tce.md) — `WED_AptImportDialog` and
   `WED_GatewayImportDialog` hold the `WED_MapPane*` and call `ZoomShowSel()` after importing.

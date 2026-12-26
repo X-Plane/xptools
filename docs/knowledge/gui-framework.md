@@ -527,7 +527,7 @@ About and Preferences: a `QDialog` with `show()`, never `exec()`, so no event lo
 
 ### Dialogs about one document (`WED_DocDialog`, `WED_Download`)
 
-The metadata update, `WED_MetadataDialog.qt.cpp`, the apt.dat import, `WED_AptImportDialog.qt.cpp`, and the results of a validation, `WED_ValidateList.qt.cpp`.
+The metadata update, `WED_MetadataDialog.qt.cpp`, the apt.dat import, `WED_AptImportDialog.qt.cpp`, the Gateway import, `WED_GatewayImportDialog.qt.cpp`, and the results of a validation, `WED_ValidateList.qt.cpp`.
 - **`WED_DocDialog` deletes itself at once when its document closes,** in `ReceiveMessage`. With `deleteLater` it would stay on the screen for a moment and its timers would
   go on. It is safe because a document can't close while an alert or question is open, so no function of the dialog is on the stack then.
 - **Application-modal and shown with `show()`**, except for the results of a validation (`setModal(true)`; window-modal would be a sheet on the Mac). The MCP server can still change the document or run another
@@ -536,6 +536,9 @@ The metadata update, `WED_MetadataDialog.qt.cpp`, the apt.dat import, `WED_AptIm
   A modeless one does it at each change instead, and first calls `FocusChain(1)` of its document's window, see
   [wed-validation.md](wed-validation.md#the-results-list-stays-open-while-the-user-edits).
 - **Call `setDefault` on a button only when it is in the dialog's layout.** Before that it finds no dialog, and Qt makes another button the default one when it shows the dialog.
+- **Check where the focus is when a page changes or a button is hidden or disabled.** Qt moves it on to the next widget, possibly to Cancel, and Return presses that. Set it yourself, last. A page
+  without anything to press can take it too; `setFocus` doesn't ask for the focus policy.
+- **Before slow work, set the text and go on from a `QTimer::singleShot`.** On Wayland `repaint()` alone doesn't reach the screen.
 - **`WED_Download`** shows and gets one file from the cache. It has one `QTimer` as a member, so nothing calls back once the widget is gone. It stops when it is hidden, but
   not when the user minimizes the window. Its callbacks may delete it: call them last.
 - **Give it room from the start,** at least five lines and a fixed width: on Wayland a dialog that grows just after it was shown can stay at the old size, and the text is cut.

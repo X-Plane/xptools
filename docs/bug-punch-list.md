@@ -119,8 +119,8 @@ the crop/params too (or always rewrite).
 See [wed-import-export.md](knowledge/wed-import-export.md).
 
 ### Main-thread blocking waits on network
-`WED_DoInvisibleUpdateMetadata` busy-spins on `gFileCache.request_file`; `ReadCIFP` (validation) and
-the moderator prefetch in `FillICAOFromJSON` `sleep_for` in loops on the main thread. UI freezes.
+`WED_DoInvisibleUpdateMetadata` busy-spins on `gFileCache.request_file`; `ReadCIFP` (validation) uses
+`sleep_for` in a loop on the main thread. UI freezes.
 See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md).
 
 ### DSFLib: 7z extraction failure returns `dsf_ErrOK` and leaks
@@ -311,13 +311,6 @@ Fix direction: return whether there were problems, and let the callers tell it a
 Direction: write to a temp file, then swap (`MoveFileExW(MOVEFILE_REPLACE_EXISTING)`). That needs a way for the read-only folder.
 
 See [wed-object-model.md → Persistence](knowledge/wed-object-model.md#persistence-earthwedxml).
-
-### Gateway import crashes when the downloaded apt.dat has no airport
-`WED_GatewayImportDialog::ImportSpecificVersion` (`WED_GatewayImport.cpp`) — confirmed from
-source, 2026-09-25. `g` stays NULL if `out_apt` is empty; the code guards `has_dsf && g` but
-then calls `g->CountChildren()` unguarded. Regressed in `6b835b390`. Only hit by a malformed
-Gateway scenery pack.
-See [wed-import-export.md](knowledge/wed-import-export.md).
 
 ### Gateway-target pack export selects possibly-deleted objects
 `WED_DoExportPack` (`WED_SceneryPackExport.cpp`) — confirmed from source, 2026-09-25. It collects
