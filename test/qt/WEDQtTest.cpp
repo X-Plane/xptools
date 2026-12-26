@@ -2861,7 +2861,7 @@ private Q_SLOTS:
 			QDialog dialog;
 			QLineEdit field(&dialog);
 			dialog.show();
-			QVERIFY(QTest::qWaitForWindowActive(&dialog));
+			QVERIFY(QTest::qWaitForWindowFocused(&dialog));
 			field.setFocus();
 			QTRY_VERIFY(field.hasFocus());
 		}
@@ -2877,7 +2877,7 @@ private Q_SLOTS:
 		{
 			QDialog dialog;
 			dialog.show();
-			QVERIFY(QTest::qWaitForWindowActive(&dialog));
+			QVERIFY(QTest::qWaitForWindowFocused(&dialog));
 			QTRY_VERIFY(!p.field->hasFocus());
 			QVERIFY(p.focus->IsFocused());
 		}
@@ -5017,7 +5017,7 @@ private Q_SLOTS:
 		if (dialog)
 		{
 			dialog->findChild<QTreeView *>("list")->setStyleSheet("activate-on-singleclick: 1");		// as KDE can be set. A click only selects all the same.
-			if (!QTest::qWaitForWindowActive(dialog)) return nullptr;
+			if (!QTest::qWaitForWindowFocused(dialog)) return nullptr;
 		}
 		return dialog;
 	}
@@ -5969,7 +5969,7 @@ private Q_SLOTS:
 		msgs.push_back(validation_error_t("Not in an airport", warn_airport_impossible_size, doc.Find("Tower"), nullptr));
 		WED_ShowValidateList(doc.d, doc.w->GetMapPane(), msgs, validate_only);
 		QDialog * dialog = ShownDialog();
-		if (!dialog || !QTest::qWaitForWindowActive(dialog)) return nullptr;
+		if (!dialog || !QTest::qWaitForWindowFocused(dialog)) return nullptr;
 		dialog->findChild<QTreeView *>("list")->setStyleSheet("activate-on-singleclick: 1");		// see ImportApt
 		return dialog;
 	}
@@ -6027,10 +6027,12 @@ private Q_SLOTS:
 		QTest::mouseClick(out, Qt::LeftButton);
 		QVERIFY(zoomed(1.05 * 1.4));							// starts anew with each row
 		undos = CountUndos(doc) - 1;
-		QTest::keyClick(dialog->findChild<QTreeView *>("list"), Qt::Key_Return);
+		QTreeView * list = dialog->findChild<QTreeView *>("list");
+		list->setFocus();										// with the focus on "Zoom Out" Return would press that
+		QTRY_VERIFY(list->hasFocus());
+		QTest::keyClick(list, Qt::Key_Return);
 		QVERIFY(zoomed(1.05));
 		map->ZoomShowSel(3);
-		QTreeView * list = dialog->findChild<QTreeView *>("list");
 		QTest::mouseDClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, list->visualRect(Row(dialog, "Two are wrong", 2)).center());
 		QVERIFY(zoomed(1.05));
 		QCOMPARE(CountUndos(doc), undos + 1);
@@ -6154,7 +6156,7 @@ private Q_SLOTS:
 		QVERIFY(!doc.Find("Typed"));
 		if (other_window) Front(other);
 		dialog->activateWindow();
-		QVERIFY(QTest::qWaitForWindowActive(dialog));
+		QVERIFY(QTest::qWaitForWindowFocused(dialog));
 		QVERIFY(!doc.Find("Typed"));							// what saves it is the click
 		ClickProblem(dialog, "Odd taxiway");
 		QVERIFY(doc.Find("Typed") && !doc.Find("Tower"));
@@ -6193,7 +6195,7 @@ private Q_SLOTS:
 			msgs.push_back(validation_error_t((n % 2 ? "odd " : "even ") + to_string(1000 + n), n < 100 ? err_truck_custom : warn_airport_name_style, doc.Find("Tower"), nullptr));
 		WED_ShowValidateList(doc.d, doc.w->GetMapPane(), msgs, validate_only);
 		QPointer<QDialog> dialog = ShownDialog();
-		QVERIFY(dialog && QTest::qWaitForWindowActive(dialog));
+		QVERIFY(dialog && QTest::qWaitForWindowFocused(dialog));
 		QTreeView * list = dialog->findChild<QTreeView *>("list");
 		dialog->resize(dialog->width() + 60, dialog->height() + 40);
 		QTRY_COMPARE(dialog->windowHandle()->size(), dialog->size());
@@ -6256,7 +6258,7 @@ private Q_SLOTS:
 		QPushButton * button = Button(dialog, again ? "Zoom to Issue" : "Zoom Out");
 		if (again)
 		{
-			QTest::mouseClick(button, Qt::LeftButton);
+			button->setFocus();									// a click doesn't do that in the Mac's style
 			QTRY_VERIFY(button->hasFocus());
 			Front(doc);
 			QVERIFY(ShowProblems(doc) == dialog);
@@ -6287,10 +6289,12 @@ private Q_SLOTS:
 		QPointer<QDialog> dialog = ShowProblems(doc);
 		QVERIFY(dialog);
 		dialog->showMinimized();
-		QTest::qWait(300);
+		QTRY_VERIFY(!dialog->windowHandle()->isExposed());		// on Wayland Qt never says that a window is minimized
 		Front(doc);
-		QVERIFY(ShowProblems(doc) == dialog);					// waits until it is active
+		QVERIFY(!dialog->windowHandle()->isExposed());
+		QVERIFY(ShowProblems(doc) == dialog);					// waits until it has the focus
 		QVERIFY(!dialog->isMinimized());
+		QTRY_VERIFY(dialog->windowHandle()->isExposed());
 	}
 
 	void validateKeys()

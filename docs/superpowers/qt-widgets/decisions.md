@@ -687,6 +687,8 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Deselecting all rows** leaves the document's selection alone. The old window cleared it.
 - **A search that hides some of the selected rows** changes the document's selection to the objects of the others. The brief wanted it to stay, but then Delete would also hit the objects of a
   row that isn't highlighted any more. If the search hides all of them, the selection stays, as after deselecting.
+  Two costs of that: each typed letter that changes the selection is an undo step of its own. And it ends a name that is still being typed in the properties, as a click on a row does, so the
+  question about an illegal name of a runway can come up; a blank that is typed then presses its "Rename".
 - **An object ID that a Revert gives to another object** would select that one. IDs are only used again if somebody replaces `earth.wed.xml` with a file from elsewhere while it is open
   and then reverts, so the list doesn't look for it.
 - **A new validation fills the open list again,** which keeps its size, place, sorting, search and scroll position; no row is selected. It closes if there are no problems, and there is a new one

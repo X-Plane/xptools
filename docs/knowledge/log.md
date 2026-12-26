@@ -166,3 +166,4 @@
 2026-12-26 | fix | A Gateway pack named `library` is refused; types without a definition are skipped when importing a DSF or its text → wed-import-export.md, punch list
 2026-12-26 | fix | The list of problems: the document's selection follows a search too, and the focus goes to the list when the zoom buttons are disabled → wed-validation.md, gui-framework.md
 2026-12-26 | update | The Gateway import is a Qt dialog; its bug with an empty apt.dat and the waiting loop for moderators are gone → wed-import-export.md, wed-network-and-filecache.md, utils-platform-and-files.md, gui-framework.md, punch list
+2026-12-26 | update | Tests of dialogs: how to wait for the focus, and for a minimized window → gui-framework.md
