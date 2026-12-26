@@ -2022,7 +2022,7 @@ class RunningWEDTests : public QObject {
 		QVERIFY(QTest::qWaitForWindowActive(im->windowHandle()));
 		QTRY_VERIFY(im->ready && (im->sent_active || (im->activateWindow(), false)));		// a floating panel can become active after it
 		QTest::qWait(50);						// the first frame
-		QTRY_VERIFY(im->sent_active || (im->activateWindow(), false));		// on X11 an earlier request for another window can arrive in that time
+		QTRY_VERIFY(im->sent_active || (im->activateWindow(), false));		// on X11 KWin can carry out late what Qt has asked for a dialog that opened just before
 	}
 
 	// Before that a new size counts as the system's doing: see GUI_Window::GLReshaped
@@ -7688,9 +7688,8 @@ private Q_SLOTS:
 		QTRY_VERIFY(!dialog);
 
 		const int first = WED_GetCurrentAirport(doc.d)->GetID();
-		WED_Thing * world = WED_GetWorld(doc.d);
-		QCOMPARE(AddTo(world, R"([{"class": "WED_Airport", "props": {"hierarchy.name": "Other"}}])"), string());
-		auto select = [&](WED_Thing * t) { world->StartOperation("Select"); WED_GetSelect(doc.d)->Select(t); world->CommitOperation(); };
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), R"([{"class": "WED_Airport", "props": {"hierarchy.name": "Other"}}])"), string());
+		auto select = [&](WED_Thing * t) { t->StartOperation("Select"); WED_GetSelect(doc.d)->Select(t); t->CommitOperation(); };
 		select(doc.Find("Other"));
 		QVERIFY(!open() && dialog);
 		delete dialog;
