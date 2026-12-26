@@ -475,7 +475,7 @@ from there to the document window.
 - When the focus comes in, it ends an open cell edit first (`GUI_TextTable::EndOpenEdits`: a text is saved, a popup editor cancelled) and then takes the
   chain's focus. The order matters: an edit that isn't in the application's focus chain can't end. For a floating panel it first puts its own document in that chain.
 - **A panel that gets covered by another tab gives the focus away.** Qt leaves it there, so Delete would act on what nobody can see, and an open editor would stay open.
-  - `TabToFront` hangs on `tabifiedDockWidgetActivated`, which comes for a click on a tab, `raise()` and a panel dropped into tabs. It gives the focus to the panel that is in front now, but only if a panel
+  - `TabToFront` hangs on `tabifiedDockWidgetActivated`, which comes for a click on a tab and for `raise()`. (Not for a panel dropped into tabs, by Qt's source; that one has the focus already, from the press on its title.) It gives the focus to the panel that is in front now, but only if a panel
     of the same tabs had it.
   - A `restoreState` can cover a panel without that signal, and leaves the focus on Qt's tab bar, which then goes away. `RescueFocus` gives it to the content after each `RestoreFirstLayout`.
 - **A click that moves no Qt focus ends no edit.** Bare containers and a panel's title take none by themselves. A scroll bar gives it to its list, as Qt

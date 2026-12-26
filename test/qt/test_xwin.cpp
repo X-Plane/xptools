@@ -2339,6 +2339,41 @@ private Q_SLOTS:
 		QCOMPARE(w.mImpl->focusWidget(), w.mImpl->content);	// not in a panel, so it stays
 	}
 
+	void shownTabTakesFocus()								// a closed one that comes back in front of the panel with the focus
+	{
+		TabWin w;
+		QVERIFY(w.Open());
+		w.Dock("tree")->raise();
+		QTRY_VERIFY(w.InFront("tree"));
+		w.ClickButton("tree");
+		QTRY_VERIFY(!w.Dock("tree")->isVisible() && w.InFront("lib"));
+		w.widget->setFocus();
+		w.ClickButton("tree");
+		QTRY_VERIFY(w.InFront("tree") && !w.InFront("lib"));
+		QTest::qWait(50);
+		QVERIFY(w.Dock("tree")->isAncestorOf(w.mImpl->focusWidget()));
+	}
+
+	void damagedLayoutTakesFocus()							// it brings back the first layout, which covers the tree
+	{
+		TabWin w;
+		QVERIFY(w.Open());
+		w.Dock("tree")->raise();
+		QTRY_VERIFY(w.InFront("tree"));
+		const QByteArray layout = w.mImpl->saveState(XWinQtImpl::layout_version);
+		int covered = 0;
+		for (int size = 0; size < layout.size(); ++size)
+		{
+			w.Dock("tree")->raise();
+			w.field->setFocus();
+			QVERIFY(!w.SetPanelLayout(layout.first(size).toBase64().toStdString()));
+			if (w.InFront("tree")) continue;				// Qt has refused all of it, so nothing has changed
+			++covered;
+			QVERIFY2(w.mImpl->focusWidget() == w.mImpl->content || w.mImpl->focusWidget() == w.widget, qPrintable(QString::number(size)));
+		}
+		QVERIFY(covered > 0);
+	}
+
 	// Qt moves a panel with a drag there, which ends by itself, as no real button is down
 	void dragLeavesMouseFree()
 	{
