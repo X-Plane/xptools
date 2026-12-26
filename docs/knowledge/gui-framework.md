@@ -570,7 +570,8 @@ The metadata update, `WED_MetadataDialog.qt.cpp`, the apt.dat import, `WED_AptIm
 - **Give it room from the start,** at least five lines and a fixed width: on Wayland a dialog that grows just after it was shown can stay at the old size, and the text is cut.
 - `WED_Download::sAsk` gives tests the cache's answers.
 - **In tests wait with `QTest::qWaitForWindowFocused`, not `qWaitForWindowActive`,** before looking at the focus. For Qt a dialog is active as soon as its parent is, so the latter returns at once.
-  On Wayland Qt never says that a window is minimized; `!windowHandle()->isExposed()` tells it a moment later, and can change back once while a frame is still under way.
+  On Wayland Qt never says that a window is minimized; `!windowHandle()->isExposed()` tells it a moment later, and can change back once while a frame is still under way. KWin 5.24 doesn't tell it at all.
+  openbox minimizes a dialog and its window together, and brings them back together. A new dialog then only comes from a command that is given while the window is minimized, which only a test can do.
 
 ### Lists that sort and search (`WED_SearchTable` in `WED_SearchTable.qt.h`)
 

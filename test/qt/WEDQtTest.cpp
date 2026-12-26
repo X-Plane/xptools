@@ -1959,6 +1959,10 @@ struct FailingDisk {
 };
 #endif
 
+#define NEED_SCREEN(w, h) \
+	do { const QSize has = QGuiApplication::primaryScreen()->availableGeometry().size(); \
+		 if (has.width() < w || has.height() < h) QSKIP("NOT TESTED: the screen is too small"); } while (0)
+
 class RunningWEDTests : public QObject {
 	Q_OBJECT
 
@@ -2034,6 +2038,7 @@ class RunningWEDTests : public QObject {
 	void	Front(const Doc& doc)
 	{
 		XWinQtImpl * im = ImplOf(doc.w);
+		if (im->isMinimized()) im->setWindowState(im->windowState() & ~Qt::WindowMinimized);		// some window managers do that to it with its dialog
 		if (!im->isActiveWindow()) { im->raise(); im->activateWindow(); }
 		QVERIFY(QTest::qWaitForWindowActive(im->windowHandle()));
 		QTRY_VERIFY(im->ready && (im->sent_active || (im->activateWindow(), false)));		// a floating panel can become active after it
@@ -2345,6 +2350,9 @@ private Q_SLOTS:
 	}
 	void cleanup()
 	{
+		// CI shows the longest ones
+		if (const int ms = mWatchdog.interval() - mWatchdog.remainingTime(); ms > 3000)
+			printf("TIME   : %6d ms %s(%s)\n", ms, QTest::currentTestFunction(), QTest::currentDataTag() ? QTest::currentDataTag() : "");
 		if (sQuitTested) return;
 		vector<XWinQtImpl *> keep;
 		for (XWinQtImpl * im : Windows())
@@ -5042,7 +5050,7 @@ private Q_SLOTS:
 		const bool twice = QTest::qWaitFor([&] { return asked > 2; });
 		fclose(std::exchange(gLogFile, wed_log));
 		QVERIFY(twice);
-		QCOMPARE(log.readAll(), QByteArray("E/DL http://127.0.0.1/list: broken\n"));
+		QCOMPARE(log.readAll().replace("\r\n", "\n"), QByteArray("E/DL http://127.0.0.1/list: broken\n"));
 
 		play({ loading });
 		QTRY_VERIFY(asked);
@@ -5785,7 +5793,7 @@ private Q_SLOTS:
 		QCOMPARE(Names(pack), QStringList({ "XTST_Scenery_Pack/COPYING", "XTST_Scenery_Pack/Earth nav data/+40-080/+42-071.dsf",
 			"XTST_Scenery_Pack/Earth nav data/+40-080/+42-072.dsf", "XTST_Scenery_Pack/Earth nav data/apt.dat", "XTST_Scenery_Pack/README.txt" }));
 		QVERIFY(pack.at("XTST_Scenery_Pack/COPYING").contains("GNU GENERAL PUBLIC LICENSE"));
-		QVERIFY(pack.at("XTST_Scenery_Pack/README.txt").contains(QByteArray::fromStdString("Authors Comments:\n\n" + upload.comment + "\n")));
+		QVERIFY(QByteArray(pack.at("XTST_Scenery_Pack/README.txt")).replace("\r\n", "\n").contains(QByteArray::fromStdString("Authors Comments:\n\n" + upload.comment + "\n")));
 		QVERIFY(pack.at("XTST_Scenery_Pack/Earth nav data/apt.dat").contains("1302 city Testville"));
 
 		const size_t uploads = sGateway->Uploads().size();
@@ -8400,10 +8408,16 @@ private Q_SLOTS:
 		QPointer<QDialog> dialog = ShowProblems(doc);
 		QVERIFY(dialog);
 		dialog->showMinimized();
-		QTRY_VERIFY(!dialog->windowHandle()->isExposed());		// on Wayland Qt never says that a window is minimized
-		Front(doc);
-		QTRY_VERIFY(!dialog->windowHandle()->isExposed());		// on Wayland a frame that was still under way makes it exposed again for a moment
-		QVERIFY(ShowProblems(doc) == dialog);					// waits until it has the focus
+		// Wayland doesn't say that a window is minimized. Newer systems say that it isn't seen, though a frame that is still under way undoes that for
+		// a moment; KWin 5.24 doesn't say anything.
+		auto away = [&] { return !dialog->windowHandle()->isExposed(); };
+		if (doc.w->HasKnownPosition())	QTRY_VERIFY(dialog->isMinimized() && away());
+		else							(void) QTest::qWaitFor(away, 1000);
+		Front(doc);												// openbox and others minimize the two together, and bring them back so
+		if (!doc.w->HasKnownPosition())	(void) QTest::qWaitFor(away, 1000);
+		const QString state = QDebug::toString(dialog->windowState()) + (dialog->isVisible() ? ", visible" : ", hidden") + (away() ? ", away" : ", exposed");
+		QDialog * shown = ShowProblems(doc);					// waits until it has the focus
+		QVERIFY2(shown == dialog, qPrintable(QString(shown ? "another list" : "no list with the focus") + "; before: " + state));
 		QVERIFY(!dialog->isMinimized());
 		QTRY_VERIFY(dialog->windowHandle()->isExposed());
 	}
@@ -9183,6 +9197,7 @@ private Q_SLOTS:
 			QCOMPARE(b[0], 0);
 			QVERIFY(b[2] >= 80);
 		}
+		NEED_SCREEN(1400, 900);
 		QVERIFY(abs(preview.dock->height() - 300) <= 10);
 	}
 
@@ -9507,8 +9522,9 @@ private Q_SLOTS:
 		if (where == "scroll bar")
 		{
 			lib.packs->setCurrentText("All Libraries");
-			lib.dock->setFixedHeight(180);					// so that it needs one
 			lib.field->setText(".");
+			QTRY_VERIFY(lib.list->model()->rowCount() > 0);
+			lib.list->setFixedHeight(2 * lib.list->sizeHintForRow(0));		// so that it needs one, whatever the font is
 			lib.field->window()->repaint();
 			QTRY_VERIFY(lib.list->verticalScrollBar()->isVisible());
 		}
@@ -10036,11 +10052,12 @@ private Q_SLOTS:
 	// Else a slow window manager still gives it other sizes after that, and a wide panel ends up narrow
 	void documentAppearsAtItsSize()
 	{
+		const int stored = min(1500, QGuiApplication::primaryScreen()->availableGeometry().width() - 50);
 		Doc doc = NewDoc();
 		const string file = doc.File();
 		doc.d->Save();
 		CloseAll();
-		SetPrefs(file, { { "window/width", "1500" }, { "window/height", "800" }, { "window/main_split", "300" }, { "window/main_split2", "1000" } });
+		SetPrefs(file, { { "window/width", to_string(stored) }, { "window/height", "800" }, { "window/main_split", "300" }, { "window/main_split2", to_string(stored - 500) } });
 		struct Shows : QObject {
 			QStringList	log;
 			bool	eventFilter(QObject * o, QEvent * e) override
@@ -10052,7 +10069,7 @@ private Q_SLOTS:
 		} shows;
 		qApp->installEventFilter(&shows);
 		Open(doc);
-		QCOMPARE(shows.log, QStringList("1500"));
+		QCOMPARE(shows.log, QStringList(QString::number(stored)));
 		const int width = doc.d->ReadIntPref("window/width", 0, IDocPrefs::pref_type_global);
 		doc.d->WriteIntPref("window/width", 0, IDocPrefs::pref_type_global);		// as in a new WED
 		shows.log.clear();
@@ -10065,6 +10082,7 @@ private Q_SLOTS:
 
 	void libraryLayoutOfLargerWindow()
 	{
+		NEED_SCREEN(1500, 800);
 		Doc doc = NewDoc();
 		FILL(doc);
 		const string file = doc.File();
@@ -10157,8 +10175,9 @@ private Q_SLOTS:
 		if (stored[2] != "1300") return;
 
 		// The same once the user has resized the window: the property panes keep their width
-		ImplOf(doc.w)->resize(1200, ImplOf(doc.w)->height() - 40);
-		QTRY_COMPARE(ImplOf(doc.w)->width(), 1200);
+		const int wide = min(1200, ImplOf(doc.w)->width() - 50);			// a small screen has less room
+		ImplOf(doc.w)->resize(wide, ImplOf(doc.w)->height() - 40);
+		QTRY_COMPARE(ImplOf(doc.w)->width(), wide);
 		QTest::qWait(300);
 		const int right = ImplOf(doc.w)->size[0] - split->GetSplitPoint();
 		for (int n = 0; n < 2; ++n)
@@ -10168,8 +10187,8 @@ private Q_SLOTS:
 				else						lib.Place(where);
 				QTRY_COMPARE(ImplOf(doc.w)->size[0] - split->GetSplitPoint(), right);
 				QStringList now = saved();
-				QCOMPARE(now[2], QString("1200"));
-				QCOMPARE(now[5].toInt(), 1200 - right);
+				QCOMPARE(now[2], QString::number(wide));
+				QCOMPARE(now[5].toInt(), wide - right);
 				QCOMPARE(now[4], stored[4]);
 				QCOMPARE(now[7], stored[7]);
 			}
@@ -10194,6 +10213,7 @@ private Q_SLOTS:
 		QFETCH(QSize, resized);
 		QFETCH(int, drag);
 		QFETCH(QStringList, expected);
+		if (drag) NEED_SCREEN(1400, 700);				// else the map isn't wide enough for such a drag
 		const char * keys[] = { "window/width", "window/height", "window/main_split", "window/main_split2", "window/prop_split", "window/prev_split" };
 		Doc doc = NewDoc();
 		FILL(doc);
@@ -10284,6 +10304,7 @@ private Q_SLOTS:
 		QFETCH(QSize, by);
 		QFETCH(QString, then);
 		QFETCH(int, drag);
+		NEED_SCREEN(1800, 900);							// it makes such a window up to 950 narrower
 		const char * keys[] = { "window/x_loc", "window/y_loc", "window/width", "window/height",
 								"window/main_split", "window/main_split2", "window/prop_split", "window/prev_split" };
 		stored = QStringList({ "40", APL ? "950" : "30" }) + stored;
@@ -10601,6 +10622,7 @@ private Q_SLOTS:
 			before = ReadFile(file);
 		}
 
+		if (w == 9000) NEED_SCREEN(1400, 700);		// wide panes on a small screen are stored in proportion, see WantedWidth
 		Open(doc);
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 		WaitUntilOpened(doc);
@@ -10658,7 +10680,7 @@ private Q_SLOTS:
 		Open(doc);
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 		ImplOf(doc.w)->showMaximized();
-		QTRY_VERIFY(ImplOf(doc.w)->size[0] > 700);
+		QTRY_VERIFY(ImplOf(doc.w)->width() >= ImplOf(doc.w)->screen()->availableGeometry().width() - 2);
 		QTest::qWait(1500);
 		doc.Select("Taxi");
 		doc.d->Save();

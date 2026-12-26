@@ -10,6 +10,7 @@
 #include <QFile>
 #include <QTemporaryDir>
 #include "FileUtils.h"
+#include "zip.h"
 #include <atomic>
 #include <mutex>
 #include <thread>
@@ -86,13 +87,17 @@ struct FakeGateway {
 	}
 	static QByteArray	Zip(const map<string, string>& files, const string& prefix = string())		// the prefix goes before each name in the zip
 	{
+		// Not from files in a folder: on Windows and the Mac, two names that differ only in case would be the same file there
 		QTemporaryDir dir;
-		const QDir in(dir.filePath("in"));
-		in.mkpath(".");
-		for (auto& f : files) Write(in.filePath(QString::fromStdString(f.first)), QByteArray::fromStdString(f.second));
-		const QString zip = dir.filePath("pack.zip");
-		if (FILE_compress_dir(QDir::toNativeSeparators(in.path() + "/").toStdString(), QDir::toNativeSeparators(zip).toStdString(), prefix) != 0) qFatal("can't make a zip");
-		QFile file(zip);
+		const QString path = dir.filePath("pack.zip");
+		zipFile zip = zipOpen(QDir::toNativeSeparators(path).toUtf8().constData(), 0);
+		if (!zip) qFatal("can't make a zip");
+		const zip_fileinfo info = { };
+		for (auto& f : files)
+			if (zipOpenNewFileInZip(zip, (prefix + f.first).c_str(), &info, nullptr, 0, nullptr, 0, nullptr, Z_DEFLATED, Z_DEFAULT_COMPRESSION) != 0 ||
+				zipWriteInFileInZip(zip, const_cast<char *>(f.second.data()), unsigned(f.second.size())) != 0 || zipCloseFileInZip(zip) != 0) qFatal("can't write a zip");
+		if (zipClose(zip, nullptr) != 0) qFatal("can't end a zip");
+		QFile file(path);
 		if (!file.open(QIODevice::ReadOnly)) qFatal("no zip");
 		return file.readAll();
 	}
