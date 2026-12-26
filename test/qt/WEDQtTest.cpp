@@ -5519,8 +5519,9 @@ private Q_SLOTS:
 		vector<ISelectable *>		selection;
 		map<QString, QByteArray>	files;							// of the package, without the report of the validation
 		int							target = gExportTarget;
+		bool						changed;						// since it was saved
 
-		explicit State(const Doc& doc) : content(doc.Content())
+		explicit State(const Doc& doc) : content(doc.Content()), changed(doc.d->IsDirty())
 		{
 			doc.d->GetUndoMgr()->GetUndoNames(undos);
 			WED_GetSelect(doc.d)->GetSelectionVector(selection);
@@ -5579,7 +5580,9 @@ private Q_SLOTS:
 		QVERIFY(dsf.open(QIODevice::WriteOnly) && dsf.write("exported before") > 0);
 		dsf.close();
 		doc.d->WriteStringPref("export/last", "+50+000/+51+000.dsf", IDocPrefs::pref_type_doc);
+		doc.d->Save();
 		const State before(doc);
+		QVERIFY(!before.changed);
 
 		FILE * log = std::exchange(gLogFile, tmpfile());			// WED's log from here on
 		auto log_back = qScopeGuard([&] { fclose(gLogFile); gLogFile = log; });
@@ -5596,6 +5599,7 @@ private Q_SLOTS:
 		QVERIFY(after.selection == before.selection);
 		QVERIFY(after.files == before.files);						// so no temporary folder, no zip, and the DSF is still there
 		QCOMPARE(after.undos.size(), before.undos.size() + 1);
+		QVERIFY(after.changed);
 		QCOMPARE(apt->GetMetaDataValue(wed_AddMetaDataCity), string("Testville"));
 
 		Json::Value root;
@@ -5644,7 +5648,7 @@ private Q_SLOTS:
 		QVERIFY(State(doc).undos == after.undos);
 		doc.d->GetUndoMgr()->Undo();
 		QVERIFY(!apt->ContainsMetaDataKey(wed_AddMetaDataCity));
-		QVERIFY(doc.Content() == before.content);
+		QVERIFY(doc.Content() == before.content && !doc.d->IsDirty());
 #endif
 	}
 
@@ -5655,6 +5659,7 @@ private Q_SLOTS:
 #if HAS_GATEWAY
 		QTest::newRow("warning") << int(upload_cancelled) << "";
 		QTest::newRow("error") << int(upload_cancelled) << "due to validation errors";
+		QTest::newRow("hidden") << int(upload_failed) << "Unhide it";
 		QTest::newRow("not allowed") << int(upload_failed) << "http://127.0.0.2:1/";
 #if !IBM
 		QTest::newRow("no folder") << int(upload_failed) << "Could not create a folder";
@@ -5685,9 +5690,18 @@ private Q_SLOTS:
 			apt->CommitOperation();
 		}
 		if (how == "facade out of its tile") QCOMPARE(AddTo(apt, kFacadeOutOfTile), string());
+		if (how == "hidden")
+		{
+			apt->StartOperation("Hide");
+			SetHidden(apt);
+			apt->CommitOperation();
+		}
 		if (how == "no zip") QVERIFY(QDir(package).mkdir("XTST_gateway_upload.zip"));		// so there can't be a file with this name
+		const bool refused = how == "not allowed" || how == "hidden";		// before anything else
 		sConfirmAnswer = how != "warning";
+		doc.d->Save();
 		const State before(doc);
+		QVERIFY(!before.changed);
 		const size_t uploads = sGateway->Uploads().size();
 
 		GatewayUpload upload = { "tester", "not-a-password", "" };
@@ -5721,7 +5735,7 @@ private Q_SLOTS:
 		QVERIFY2(says.isEmpty() ? said.isEmpty() : said.contains(says), qPrintable(said));
 		QVERIFY(upload.request.empty() && upload.problem_ids.empty());
 		QCOMPARE(sAlerts.size(), int(how == "error"));
-		QCOMPARE(sConfirms.size(), int(how != "error" && how != "not allowed"));
+		QCOMPARE(sConfirms.size(), int(how != "error" && !refused));
 		for (bool in_command : sConfirmInCommand) QVERIFY(!in_command);
 		QCOMPARE(sGateway->Uploads().size(), uploads);
 
@@ -5729,11 +5743,48 @@ private Q_SLOTS:
 		QCOMPARE(after.target, result == upload_cancelled ? int(wet_gateway) : before.target);
 		QVERIFY(after.selection == before.selection);
 		QVERIFY(after.files == before.files);
-		const bool filled = how != "not allowed";					// the metadata is a step of its own, and stays
+		const bool filled = !refused;								// the metadata is a step of its own, and stays
 		QCOMPARE(after.undos.size(), before.undos.size() + filled);
 		QCOMPARE(apt->ContainsMetaDataKey(wed_AddMetaDataCity), filled);
+		QCOMPARE(after.changed, filled);
 		if (filled) doc.d->GetUndoMgr()->Undo();
-		QVERIFY(doc.Content() == before.content);
+		QVERIFY(doc.Content() == before.content && !doc.d->IsDirty());
+#endif
+	}
+
+	static void	SetHidden(WED_Entity * e)						// in a command
+	{
+		PropertyVal_t on;
+		on.prop_kind = prop_Bool;
+		on.int_val = 1;
+		e->SetNthProperty(e->FindProperty("Hidden"), on);
+	}
+	void hiddenAirport()											// the validation skips it, and the exports leave it out
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		gExportTarget = wet_xplane_1200;
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		apt->StartOperation("Hide");
+		SetHidden(apt);
+		apt->SetName("");											// an error
+		apt->CommitOperation();
+		validation_error_vector problems;
+		for (int on : { wet_xplane_1200, wet_gateway })
+		{
+			gExportTarget = WED_Export_Target(on);
+			QCOMPARE(int(WED_ValidateApt(doc.d, nullptr, apt, true, validate_only, &problems)), int(validation_errors));
+			QCOMPARE(problems.size(), size_t(1));
+			QVERIFY2(problems[0].msg.find("hidden") != string::npos && problems[0].airport == apt, problems[0].msg.c_str());
+		}
+		gExportTarget = wet_xplane_1200;
+		QCOMPARE(int(WED_ValidateApt(doc.d, nullptr, nullptr, true, validate_only, &problems)), int(validation_clean));		// of the whole document
+		QVERIFY(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));
+		QVERIFY(sAlerts.isEmpty());
+		QVERIFY(!FILE_exists(gPackageMgr->ComputePath(doc.name, "Earth nav data/apt.dat").c_str()));
 #endif
 	}
 

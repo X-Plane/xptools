@@ -126,6 +126,9 @@ Everything that is hidden is skipped: `CollectRecursive`'s `ThingNotHidden`, the
 `GetHidden()` early-outs in both recursions, and the `COLLECT` macro. The reasoning is that
 hidden objects are not exported. That includes a hidden airport.
 
+The one exception: if the caller names a root other than the world, and that root is hidden, the result is an error, `err_hidden_not_validated`. Until 2026-12-26 it was "clean", and
+a hidden airport was uploaded empty. A hidden group *above* the root isn't looked at, neither here nor by the exports, so an airport in one is checked and uploaded as usual.
+
 `ValidateOneAirport` collects with **one** lambda, `CollectEntitiesRecursive`, that compares
 `GetClass() == X::sClass` and uses `static_cast`. A comment says "50% of CPU time in
 validation is for casting". Consequences of that design:

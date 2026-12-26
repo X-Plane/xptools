@@ -244,6 +244,8 @@ GatewayUploadResult WED_MakeGatewayUpload(WED_Document * doc, WED_Airport * apt,
 	io.request.clear();
 	io.problem_ids.clear();
 	error = WED_UploadRefusal(gApplication->args);
+	if(error.empty() && apt->GetHidden())		// the validation and all exports would leave it out
+		error = "This airport is hidden, so nothing of it would be uploaded. Unhide it and try again.";
 	if(!error.empty())
 		return upload_failed;
 

@@ -787,3 +787,5 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **An upload to the Gateway stops for the same reasons,** so there is no pack without `apt.dat` any more.
 - **Tools over MCP** get `export_failed` for this, and `validation_failed` only if the validation found errors.
 - **Reverse:** `return -1` after `WED_ExportOrtho` and `WED_ExportTerrObj` in `WED_DSFExport.cpp`; `allTilesDone`.
+- **A hidden airport can't be uploaded.** WED says so before it changes or asks anything. It arrived empty, as the validation and the exports leave hidden things out. "Export apt.dat" and "Export Scenery Pack"
+  still leave out hidden airports without a word: that is what hiding is for. Asked for one hidden airport or group, "validate" over MCP reports an error.

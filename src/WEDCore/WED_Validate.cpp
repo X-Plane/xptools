@@ -3044,6 +3044,16 @@ validation_result_t	WED_ValidateApt(WED_Document * resolver, WED_MapPane * pane,
 	if(wrl == NULL) wrl = WED_GetWorld(resolver);
 	WED_LibraryMgr* lib_mgr = WED_GetLibraryMgr(resolver);
 
+	// In a whole document hidden things are left out on purpose. But who asks for this one must not hear that it is fine.
+	WED_Entity * root = dynamic_cast<WED_Entity *>(wrl);
+	if(root && root->GetHidden() && wrl != WED_GetWorld(resolver))
+	{
+		string name;
+		root->GetName(name);
+		msgs.push_back(validation_error_t(string(root->HumanReadableType()) + " '" + name + "' is hidden, so nothing in it was checked. Unhide it first.",
+			err_hidden_not_validated, wrl, dynamic_cast<WED_Airport *>(wrl)));
+	}
+
 	vector<WED_Airport *> apts;
 	CollectRecursive(wrl, back_inserter(apts), WED_Airport::sClass);
 

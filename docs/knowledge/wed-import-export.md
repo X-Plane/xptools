@@ -276,7 +276,7 @@ So don't call `DoUserAlert` for a new failure in there.
 `WED_GatewayExportDialog` calls them:
 
 1. Download the metadata CSV through `gFileCache`.
-2. Fill metadata defaults.
+2. Refuse an airport that is hidden: everything below leaves hidden things out, so an empty one would arrive. Then fill metadata defaults.
 3. Force `wet_gateway` and run `WED_ValidateApt(…, apt, true)`. Warnings get a confirm; errors
    abort.
 4. In a temp dir, write `ICAO.dat` (`DockingJetways=false`) and `ICAO.txt`, but only if
@@ -348,8 +348,8 @@ WED instances can export in parallel.
   its winding and exact-equality rules, the bezier "triple" notation that DSF export writes and
   that DSF import collapses (co-located vertices are lost), and the GeoTIFF control-point grid
   used by ortho placement.
-- [utils-platform-and-files.md](utils-platform-and-files.md) — the Windows `mkdtemp` shim that
-  makes gateway export always use a literal `tempXXXXXX` folder, `FILE_compress_dir`,
+- [utils-platform-and-files.md](utils-platform-and-files.md) — the Windows `mkdtemp` shim for
+  the temporary folder of an upload, `FILE_compress_dir`,
   `XObj8Write` for terrain OBJs, and `FILE_find_dsfs`.
 - [gui-framework.md](gui-framework.md) — the Gateway upload is a `GUI_FormWindow`; the imports and the metadata update are
   [Qt dialogs](gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download). The old one is
