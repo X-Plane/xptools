@@ -873,7 +873,6 @@ private Q_SLOTS:
 #if WITH_ASAN
 		QSKIP("AddressSanitizer has its own signal handler");
 #endif
-#endif
 		QFETCH(QString, how);
 		QFETCH(int, signal);
 		QTemporaryDir scratch;
@@ -1167,10 +1166,6 @@ private Q_SLOTS:
 		QVERIFY2(left.isEmpty(), qPrintable(left.join('|')));
 	}
 
-	void lostDisplayIsAnError()					// on X11, where Qt then ends the event loop with 1
-	{
-		QTemporaryDir scratch;
-		QDir dir(scratch.path());
 	void cacheKeepsFilesIfItCantListThem()		// all of them: one without its partner in half a list isn't alone
 	{
 #if IBM
@@ -1199,6 +1194,10 @@ private Q_SLOTS:
 #endif
 	}
 
+	void lostDisplayIsAnError()					// on X11, where Qt then ends the event loop with 1
+	{
+		QTemporaryDir scratch;
+		QDir dir(scratch.path());
 		QVERIFY(dir.mkpath("xp/Custom Scenery") && dir.mkpath("xp/Resources/default scenery") && dir.mkpath("cache"));
 		QProcess wed;
 		wed.start(QString::fromStdString(GetApplicationPath()), { "--crash", "exit", "--prefs=" + dir.filePath("wed.prefs"), "--xsystem=" + dir.filePath("xp"),
@@ -1263,6 +1262,7 @@ private Q_SLOTS:
 #include "WED_Group.h"
 #include "WED_GroupCommands.h"
 #include "WED_MCPDocJson.h"
+#include "WED_MetaDataDefaults.h"
 #include "WED_Menus.h"
 #include "WED_MapPane.h"
 #include "WED_ObjPlacement.h"
@@ -2482,7 +2482,8 @@ private Q_SLOTS:
 		{
 			QVERIFY(!put.is_ok());
 			QCOMPARE(put.get_error(), int(CURLE_OPERATION_TIMEDOUT));
-			if (size) QVERIFY(WED_UploadErrorText(put).find("may have arrived") != string::npos);
+			bool uncertain = false;
+			if (size) QVERIFY(WED_UploadErrorText(put, uncertain).find("may have arrived") != string::npos && uncertain);
 			const int limit = size ? 6000 : 2000;
 			QVERIFY2(clock.elapsed() > limit - 1000 && clock.elapsed() < limit + 3000, QTest::toString(clock.elapsed()));
 		}
@@ -2527,7 +2528,9 @@ private Q_SLOTS:
 		for (int s : waiting) close(s);
 		QVERIFY(done);
 		QCOMPARE(put->get_error(), int(CURLE_OPERATION_TIMEDOUT));
-		if (upload) QCOMPARE(WED_UploadErrorText(*put), string("Upload failed: the Gateway could not be reached. (28)\n(Please check your internet connectivity.)"));
+		bool uncertain = true;
+		if (upload) QCOMPARE(WED_UploadErrorText(*put, uncertain), string("Upload failed: the Gateway could not be reached. (28)\n(Please check your internet connectivity.)"));
+		QCOMPARE(uncertain, !upload);
 #endif
 	}
 
@@ -5697,7 +5700,6 @@ private Q_SLOTS:
 		if (z) unzClose(z);
 		return all;
 	}
-	static string	MetadataCSV(void)		{ return gFileCache.url_to_cache_path(WED_MetadataCSVRequest()); }
 	static QStringList	Names(const map<string, QByteArray>& files)
 	{
 		QStringList names;
@@ -5731,7 +5733,7 @@ private Q_SLOTS:
 		GatewayUpload upload = { "tester", "not-a-password", "First line\nZ\303\274rich, caf\303\251" };
 		string error;
 		sConfirmAnswer = 1;
-		QVERIFY2(WED_MakeGatewayUpload(doc.d, apt, MetadataCSV(), upload, error) == upload_ready, error.c_str());
+		QVERIFY2(WED_MakeGatewayUpload(doc.d, apt, Metadata(), upload, error) == upload_ready, error.c_str());
 		QVERIFY(error.empty() && sAlerts.isEmpty() && upload.problem_ids.empty());
 		QCOMPARE(sConfirms.size(), 1);
 		QVERIFY(!sConfirmInCommand[0]);
@@ -5786,11 +5788,26 @@ private Q_SLOTS:
 		QVERIFY(logged.find("Testville") != string::npos && logged.find("PUT /scenery") != string::npos);
 		QVERIFY(logged.find("not-a-password") == string::npos);
 
-		QVERIFY(WED_MakeGatewayUpload(doc.d, apt, MetadataCSV(), upload, error) == upload_ready);		// now no metadata is missing
+		QVERIFY(WED_MakeGatewayUpload(doc.d, apt, Metadata(), upload, error) == upload_ready);		// now no metadata is missing
 		QVERIFY(State(doc).undos == after.undos);
 		doc.d->GetUndoMgr()->Undo();
 		QVERIFY(!apt->ContainsMetaDataKey(wed_AddMetaDataCity));
 		QVERIFY(doc.Content() == before.content && !doc.d->IsDirty());
+#endif
+	}
+
+	void metadataRowLongerThanTheHeader()						// a comma too many in the list
+	{
+#if HAS_GATEWAY
+		Doc doc = NewDoc();
+		FILL(doc);
+		SELECT_AIRPORT(doc, "XTST");
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		apt->StartOperation("Metadata");
+		const bool found = fill_in_airport_metadata_defaults(*apt, CSVParser::CSVTable({ "airport_id", "city" }, { { "XTST", "Testville", "more", string(100, 'x'), "and more" } }));
+		apt->CommitOperation();
+		QVERIFY(found);
+		QCOMPARE(apt->GetMetaDataValue(wed_AddMetaDataCity), string("Testville"));
 #endif
 	}
 
@@ -5850,7 +5867,7 @@ private Q_SLOTS:
 		upload.request = "old";
 		string error;
 		int got = -1;
-		auto make = [&] { got = WED_MakeGatewayUpload(doc.d, apt, MetadataCSV(), upload, error); };
+		auto make = [&] { got = WED_MakeGatewayUpload(doc.d, apt, Metadata(), upload, error); };
 		if (how == "not allowed")
 		{
 			CmdLine * args = const_cast<CmdLine *>(&gApplication->args);
@@ -6112,6 +6129,8 @@ private Q_SLOTS:
 			QTest::qWait(300);
 		}
 		const string obj = (package + "photo_Hill.obj").toStdString();
+		const std::filesystem::path tif = std::filesystem::u8path((package + "hill.tif").toStdString());
+		const auto time = std::filesystem::last_write_time(tif);
 		for (int n = 0; n < 2; ++n)
 		{
 			sAlerts.clear();
@@ -6146,8 +6165,6 @@ private Q_SLOTS:
 			tif.close();
 			std::filesystem::last_write_time(path, time);
 			return true;
-		const std::filesystem::path tif = std::filesystem::u8path((package + "hill.tif").toStdString());
-		const auto time = std::filesystem::last_write_time(tif);
 		};
 		const auto now = std::filesystem::file_time_type::clock::now();
 		const dem_info_t * dem;
@@ -6173,15 +6190,33 @@ private Q_SLOTS:
 		QVERIFY(rmgr->GetDem("hill.tif", dem));
 	}
 
+	void elevationsWithoutPermission()								// that goes away without a new time
+	{
+#if IBM
+		QSKIP("Needs the permissions of Unix");
+#else
+		Doc doc = NewDoc();
+		WED_ResourceMgr * rmgr = WED_GetResourceMgr(doc.d);
+		const string path = gPackageMgr->ComputePath(doc.name, "hill.tif");
+		QFile tif(QString::fromStdString(path));
+		QVERIFY(tif.open(QIODevice::WriteOnly) && tif.write(ElevationTiff()) > 0);
+		tif.close();
+		QCOMPARE(chmod(path.c_str(), 0), 0);
+		if (access(path.c_str(), R_OK) == 0) QSKIP("This user can read everything");
+		const dem_info_t * dem;
+		QVERIFY(!rmgr->GetDem("hill.tif", dem));
+		QCOMPARE(chmod(path.c_str(), 0600), 0);
+		QVERIFY(rmgr->GetDem("hill.tif", dem));
+#endif
+	}
+
 	void elevationsWithoutMemory()									// were an empty grid, and counted as read
 	{
 #if !LIN
 		QSKIP("Needs a limit for the memory");
 #elif WITH_ASAN
 		QSKIP("AddressSanitizer ends the program when there is no memory");
-#endif
-#endif
-#if LIN
+#else
 		QTemporaryDir dir;
 		const string path = dir.filePath("large.tif").toStdString();
 		const quint32 size = 20000;												// 1.6 GB as numbers. All rows are the same 40 KB
@@ -6204,26 +6239,6 @@ private Q_SLOTS:
 		rlimit before, less;
 		getrlimit(RLIMIT_AS, &before);
 		less = before;
-	void elevationsWithoutPermission()								// that goes away without a new time
-	{
-#if IBM
-		QSKIP("Needs the permissions of Unix");
-#else
-		Doc doc = NewDoc();
-		WED_ResourceMgr * rmgr = WED_GetResourceMgr(doc.d);
-		const string path = gPackageMgr->ComputePath(doc.name, "hill.tif");
-		QFile tif(QString::fromStdString(path));
-		QVERIFY(tif.open(QIODevice::WriteOnly) && tif.write(ElevationTiff()) > 0);
-		tif.close();
-		QCOMPARE(chmod(path.c_str(), 0), 0);
-		if (access(path.c_str(), R_OK) == 0) QSKIP("This user can read everything");
-		const dem_info_t * dem;
-		QVERIFY(!rmgr->GetDem("hill.tif", dem));
-		QCOMPARE(chmod(path.c_str(), 0600), 0);
-		QVERIFY(rmgr->GetDem("hill.tif", dem));
-#endif
-	}
-
 		less.rlim_cur = pages.readAll().split(' ')[0].toULongLong() * sysconf(_SC_PAGESIZE) + 500000000;
 		dem_info_t dem;
 		setrlimit(RLIMIT_AS, &less);
@@ -6237,6 +6252,7 @@ private Q_SLOTS:
 	{
 		QTest::addColumn<int>("terrains");
 		QTest::newRow("one") << 1;
+		QTest::newRow("two") << 2;
 		QTest::newRow("many") << 12;
 	}
 	void terrainWithPictureFromElsewhere()							// a warning: the pack is complete, but the object has no picture
@@ -6378,8 +6394,10 @@ private Q_SLOTS:
 			QCOMPARE(sGateway->Uploads().size(), uploads + 1);
 			QCOMPARE(other->Requests(), vector<string>({ "GET /nothing" }));
 		}
-		const QString text = QString::fromStdString(WED_UploadErrorText(put));
+		bool may_have_arrived = !uncertain;
+		const QString text = QString::fromStdString(WED_UploadErrorText(put, may_have_arrived));
 		QVERIFY2(text.contains(says), qPrintable(text));
+		QCOMPARE(may_have_arrived, uncertain);
 		QCOMPARE(text.contains("may have arrived"), uncertain);
 #endif
 	}
@@ -6824,7 +6842,6 @@ private Q_SLOTS:
 	{
 		ButtonLayout * style = new ButtonLayout(layout);
 		style->setParent(qApp);												// longer than the dialog, however this ends
-		style->layout = layout;
 		dialog->findChild<QDialogButtonBox *>()->setStyle(style);
 	}
 	static QList<QRect>	Places(QDialog * dialog)							// of its buttons
@@ -7414,7 +7431,7 @@ private Q_SLOTS:
 		gApplication->MenuPicked(doc.w, wed_ExportToGateway);
 		QPointer<QDialog> dialog = ShownDialog();
 		if (!dialog || !dialog->isModal() || !QTest::qWaitForWindowFocused(dialog)) return nullptr;
-		return QTest::qWaitFor([&] { return Text(dialog) == "Airport metadata is ready."; }) ? dialog.data() : nullptr;
+		return QTest::qWaitFor([&] { return Text(dialog).startsWith("Airport metadata is ready.") || Text(dialog).contains("may have arrived"); }) ? dialog.data() : nullptr;
 	}
 	static void	FillIn(QDialog * dialog)
 	{
@@ -7631,8 +7648,93 @@ private Q_SLOTS:
 
 		dialog = ExportToGateway(doc);										// everything is filled in
 		QVERIFY(dialog);
+		QVERIFY2(Text(dialog).contains("Return"), qPrintable(Text(dialog)));	// why it does nothing, although "Upload" looks as if it did
 		QVERIFY(nothing_happens(2));
-		QCOMPARE(sGateway->Uploads().size(), uploads + 1);
+		dialog->findChild<QLineEdit *>("password")->setFocus();
+		key(Qt::Key_End);
+		key(Qt::Key_X);
+		QVERIFY2(!Text(dialog).contains("Return"), qPrintable(Text(dialog)));
+		sGateway->upload_status = 200;
+		sGateway->SetUploadAnswer();
+		key(Qt::Key_Return);
+		QTRY_VERIFY2(Result(dialog).contains("4711"), qPrintable(Result(dialog)));		// WED also forgets then that the first one may have arrived
+		QCOMPARE(sGateway->Uploads().size(), uploads + 2);
+#endif
+	}
+
+	void gatewayExportRemembersUncertainUploads()							// until one succeeds. A new package can have the name of one from the test before: so each test must end without one
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		sConfirmAnswer = 1;
+		QPointer<QDialog> dialog;
+		auto open = [&] { delete dialog; dialog = ExportToGateway(doc); return dialog && Text(dialog).contains("may have arrived"); };
+		auto upload = [&](int status, const QString& says)
+		{
+			sGateway->upload_status = status;
+			FillIn(dialog);
+			QTest::mouseClick(dialog->findChild<QPushButton *>("upload"), Qt::LeftButton);
+			return QTest::qWaitFor([&] { return Result(dialog).contains(says); });
+		};
+		QVERIFY(!open() && dialog);
+		QVERIFY(upload(500, "500"));
+		QVERIFY(open());
+		QVERIFY(upload(401, "401"));
+		QVERIFY(open());													// that says nothing about the one before
+		QTest::mouseClick(Button(dialog, "Cancel"), Qt::LeftButton);
+		QTRY_VERIFY(!dialog);
+
+		const int first = WED_GetCurrentAirport(doc.d)->GetID();
+		WED_Thing * world = WED_GetWorld(doc.d);
+		QCOMPARE(AddTo(world, R"([{"class": "WED_Airport", "props": {"hierarchy.name": "Other"}}])"), string());
+		auto select = [&](WED_Thing * t) { world->StartOperation("Select"); WED_GetSelect(doc.d)->Select(t); world->CommitOperation(); };
+		select(doc.Find("Other"));
+		QVERIFY(!open() && dialog);
+		delete dialog;
+		select(dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(first)));
+		QVERIFY(open());
+		QVERIFY(upload(200, "4711"));
+		QVERIFY(!open() && dialog);
+
+		FillIn(dialog);														// the document closes before the answer comes
+		const size_t uploads = sGateway->Uploads().size();
+		sGateway->hold = true;
+		QTest::mouseClick(dialog->findChild<QPushButton *>("upload"), Qt::LeftButton);
+		QTRY_COMPARE(sGateway->Uploads().size(), uploads + 1);
+		doc.d->Save();
+		QVERIFY(doc.d->TryClose());
+		QTRY_VERIFY(!dialog && !doc.IsOpen());
+		sGateway->hold = false;
+		Open(doc);
+		select(dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(first)));
+		QVERIFY(open());
+		QVERIFY(upload(200, "4711"));
+		delete dialog;
+#endif
+	}
+
+	void gatewayExportKeepsMetadata()										// the list that was there when WED said so
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		sConfirmAnswer = 1;
+		QTemporaryDir dir;
+		const QString csv = dir.filePath("metadata.csv");
+		QVERIFY(QFile::copy(QString::fromStdString(gFileCache.url_to_cache_path(WED_MetadataCSVRequest())), csv));
+		WED_Download::sAsk = [&](const WED_file_cache_request&) { return WED_file_cache_response(-1, "", cache_error_type_none, csv.toStdString(), cache_status_available); };
+		QPointer<QDialog> dialog = ExportToGateway(doc);
+		QVERIFY(dialog);
+		QVERIFY(QFile::remove(csv));
+		FillIn(dialog);
+		QTest::mouseClick(dialog->findChild<QPushButton *>("upload"), Qt::LeftButton);
+		QTRY_VERIFY2(Result(dialog).contains("4711"), qPrintable(Result(dialog)));
+		QCOMPARE(WED_GetCurrentAirport(doc.d)->GetMetaDataValue(wed_AddMetaDataCity), string("Testville"));
 #endif
 	}
 
@@ -7892,14 +7994,26 @@ private Q_SLOTS:
 			if (QPushButton * b = qobject_cast<QPushButton *>(w); b && qobject_cast<QDialogButtonBox *>(b->parentWidget())) out << b->text();
 		return out;
 	}
+	static bool	CancelIsLeftOfDefault(QDialog * dialog)
+	{
+		QDialogButtonBox * box = dialog->findChild<QDialogButtonBox *>();
+		for (QAbstractButton * b : box->buttons())
+			if (box->buttonRole(b) == QDialogButtonBox::AcceptRole) return box->button(QDialogButtonBox::Cancel)->x() < b->x();
+		return false;
+	}
+	void tabComesToCancelLast_data()		{ EachButtonLayout("layout"); }
 	void tabComesToCancelLast()
 	{
+		QFETCH(int, layout);
+		AllButtonLayouts style(layout);
+		QPointer<QDialog> dialog;
 		QTemporaryDir dir;
 		sFilesAnswer << AptFile(dir);
 		Doc doc = NewDoc();
 		FILL(doc);
-		QPointer<QDialog> dialog = ImportApt(doc);
+		dialog = ImportApt(doc);
 		QVERIFY(dialog);
+		QCOMPARE(CancelIsLeftOfDefault(dialog), layout == QDialogButtonBox::MacLayout || layout == QDialogButtonBox::GnomeLayout);		// so it is this layout
 		QCOMPARE(TabOrder(dialog), QStringList({ "Import", "Cancel" }));
 		delete dialog;
 		dialog = ShowProblems(doc);
@@ -7907,15 +8021,20 @@ private Q_SLOTS:
 		QCOMPARE(TabOrder(dialog), QStringList({ "Zoom to Issue", "Zoom Out", "Close" }));
 		delete dialog;
 	}
+	void tabComesToCancelLastGateway_data()		{ EachButtonLayout("layout"); }
 	void tabComesToCancelLastGateway()
 	{
+		QFETCH(int, layout);
+		AllButtonLayouts style(layout);
+		QPointer<QDialog> dialog;
 #if HAS_GATEWAY
 		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
 		ExtraLibrary lib(X_PLANES_LIBRARY);
 		Doc doc = NewDoc();
 		GATEWAY_READY(doc);
-		QPointer<QDialog> dialog = ExportToGateway(doc);
+		dialog = ExportToGateway(doc);
 		QVERIFY(dialog);
+		QCOMPARE(CancelIsLeftOfDefault(dialog), layout == QDialogButtonBox::MacLayout || layout == QDialogButtonBox::GnomeLayout);
 		QCOMPARE(TabOrder(dialog), QStringList({ "Learn More", "Back", "Upload", "Cancel" }));
 		delete dialog;
 		dialog = ImportFromGateway(doc);
@@ -7994,26 +8113,14 @@ private Q_SLOTS:
 		QTest::mouseClick(zoom, Qt::LeftButton);
 		QCOMPARE(CountUndos(doc), undos + 1);
 		doc.Select("Taxi");
-	static bool	CancelIsLeftOfDefault(QDialog * dialog)
-	{
-		QDialogButtonBox * box = dialog->findChild<QDialogButtonBox *>();
-		for (QAbstractButton * b : box->buttons())
-			if (box->buttonRole(b) == QDialogButtonBox::AcceptRole) return box->button(QDialogButtonBox::Cancel)->x() < b->x();
-		return false;
-	}
-	void tabComesToCancelLast_data()		{ EachButtonLayout("layout"); }
 		QTest::mouseClick(out, Qt::LeftButton);
 		QCOMPARE(Selected(doc), string("Hangar Tower"));
-		QFETCH(int, layout);
-		AllButtonLayouts style(layout);
-		QPointer<QDialog> dialog;
 
 		doc.Select("Taxi");
 		undos = CountUndos(doc);
 		ClickProblem(dialog, "Two are wrong");					// is still the selected row
 		QCOMPARE(Selected(doc), string("Hangar Tower"));
 		QCOMPARE(CountUndos(doc), undos + 1);
-		QCOMPARE(CancelIsLeftOfDefault(dialog), layout == QDialogButtonBox::MacLayout || layout == QDialogButtonBox::GnomeLayout);		// so it is this layout
 
 		ClickProblem(dialog, "Odd taxiway", Qt::ControlModifier);
 		QCOMPARE(Selected(doc), string("Hangar Taxi Tower"));
@@ -8021,12 +8128,8 @@ private Q_SLOTS:
 		QLineEdit * search = dialog->findChild<QLineEdit *>("search");
 		search->setFocus();
 		QTRY_VERIFY(search->hasFocus());
-	void tabComesToCancelLastGateway_data()		{ EachButtonLayout("layout"); }
 		QTest::keyClicks(search, "wr");
 		QCOMPARE(Selected(doc), string("Hangar Tower"));		// else Delete would hit what isn't highlighted
-		QFETCH(int, layout);
-		AllButtonLayouts style(layout);
-		QPointer<QDialog> dialog;
 		QCOMPARE(CountUndos(doc), undos + 1);
 		QVERIFY(search->hasFocus() && zoom->isEnabled());
 		QTest::keyClicks(search, "ong");
@@ -8034,7 +8137,6 @@ private Q_SLOTS:
 		Search(dialog, "off");									// no row is left
 		QVERIFY(!zoom->isEnabled() && !out->isEnabled());
 		QCOMPARE(Selected(doc), string("Hangar Tower"));
-		QCOMPARE(CancelIsLeftOfDefault(dialog), layout == QDialogButtonBox::MacLayout || layout == QDialogButtonBox::GnomeLayout);
 		QCOMPARE(CountUndos(doc), undos + 1);
 
 		string name;

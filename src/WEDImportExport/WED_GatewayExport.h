@@ -25,6 +25,7 @@
 #define WED_GatewayExport_H
 
 #if HAS_GATEWAY
+#include "CSVParser.h"
 class	IResolver;
 class	WED_Document;
 class WED_Thing;
@@ -49,13 +50,13 @@ struct GatewayUpload {
 	set<int>	problem_ids;					// out: objects that could not be exported
 };
 enum GatewayUploadResult { upload_ready, upload_cancelled, upload_failed };		// cancelled: the user has seen why
-// Fills in missing metadata from the CSV as an undo step of its own, asks the user about warnings, and packs the airport. No command may be open.
+// Fills in missing metadata from the table of WED_ReadMetadataCSV as an undo step of its own, asks the user about warnings, and packs the airport. No command may be open.
 // The export target is as before afterwards, except when cancelled: then it stays on the Gateway, so that Validate shows the same problems.
-GatewayUploadResult	WED_MakeGatewayUpload(WED_Document * doc, WED_Airport * apt, const string& csv_path, GatewayUpload& io, string& error);
-int		WED_ReadUploadAnswer(const vector<char>& answer, string& error);		// the new scenery ID, or -1
+GatewayUploadResult	WED_MakeGatewayUpload(WED_Document * doc, WED_Airport * apt, const CSVParser::CSVTable& metadata, GatewayUpload& io, string& error);
+int		WED_ReadUploadAnswer(const vector<char>& answer, string& error);		// the new scenery ID, or -1: then it may have arrived all the same
 extern const char * const kMayHaveArrived;
-// Both texts contain it if the airport may have arrived all the same. The second one takes the server's text out of curl, so call it once.
-string	WED_UploadErrorText(curl_http_get_file& curl);
+// Both texts contain it if the airport may have arrived all the same. This one takes the server's text out of curl, so call it once.
+string	WED_UploadErrorText(curl_http_get_file& curl, bool& may_have_arrived);
 
 // A WED that was started for a test (--mcp, --mcp_port, --prefs or --xsystem) may upload only to this computer.
 string	WED_UploadRefusal(const CmdLine& args);		// why this WED may not upload; empty if it may

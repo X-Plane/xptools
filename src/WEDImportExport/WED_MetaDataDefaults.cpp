@@ -5,41 +5,6 @@
 
 #include "WED_Menus.h" // for wed_AddMetaDataBegin and wed_AddMetaDataEnd
 #include "CSVParser.h"
-#include <fstream>
-
-#if DEV
-#define FROM_DISK 0
-	#if FROM_DISK
-	#define CSV_ON_DISK "C://airport_metadata.csv"	
-	#endif
-#endif
-
-bool	fill_in_airport_metadata_defaults(WED_Airport & airport, const string& file_path, bool * in_table)
-{
-	if (in_table) *in_table = false;
-#if DEV && FROM_DISK
-	std::ifstream t(CSV_ON_DISK);
-#else
-	std::ifstream t(file_path.c_str());
-#endif
-
-	if(t.bad() == true)
-	{
-		t.close();
-		return false;
-	}
-
-	std::string str((std::istreambuf_iterator<char>(t)),
-					std::istreambuf_iterator<char>());
-	
-	CSVParser::CSVTable table = CSVParser(',', str).ParseCSV();
-	
-	if (table.GetRows().size() < 1)                         //  See WED-701, file on server had syntax error
-        LOG_MSG("E/MDDef while parsing %s !\n", file_path.c_str());  //  DoUserAlert() might be over the top
-
-	t.close();
-	return fill_in_airport_metadata_defaults(airport, table, in_table);
-}
 
 bool fill_in_airport_metadata_defaults(WED_Airport & airport, const CSVParser::CSVTable &table, bool * in_table)
 {
@@ -76,7 +41,7 @@ bool fill_in_airport_metadata_defaults(WED_Airport & airport, const CSVParser::C
 	{
 		//For every column (excluding airport_id), copy if missing key or key's value is ""
 		CSVParser::CSVTable::CSVHeader column_headers = table.GetHeader();
-		for (i = 1; i < default_values.size(); i++)
+		for (i = 1; i < default_values.size() && i < column_headers.size(); i++)
 		{
 			string key = column_headers[i];
 			string default_value = default_values[i];

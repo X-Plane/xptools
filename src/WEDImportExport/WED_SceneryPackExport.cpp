@@ -747,7 +747,7 @@ bool	WED_DoExportPack(WED_Document * resolver, WED_MapPane * pane, bool skipErro
 	if(!error.empty())
 		DoUserAlert(error.c_str());
 	if(complete && !problem_ids.empty())
-		DoUserAlert("One or more objects could not be exported - check for self intersecting polygons and closed-ring facades crossing DFS boundaries.");
+		DoUserAlert("One or more objects could not be exported - check for self intersecting polygons and closed-ring facades crossing DSF boundaries.");
 	if(!problem_ids.empty())
 	{
 		ISelection * sel = WED_GetSelect(resolver);

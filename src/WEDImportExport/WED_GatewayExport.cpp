@@ -221,7 +221,7 @@ static int file_to_uu64(const string& path, string& enc)
 
 const char * const kMayHaveArrived = "The airport may have arrived all the same. Look at the Gateway before you upload it again, or it is there twice.";
 
-GatewayUploadResult WED_MakeGatewayUpload(WED_Document * doc, WED_Airport * apt, const string& csv_path, GatewayUpload& io, string& error)
+GatewayUploadResult WED_MakeGatewayUpload(WED_Document * doc, WED_Airport * apt, const CSVParser::CSVTable& metadata, GatewayUpload& io, string& error)
 {
 	io.request.clear();
 	io.problem_ids.clear();
@@ -234,7 +234,7 @@ GatewayUploadResult WED_MakeGatewayUpload(WED_Document * doc, WED_Airport * apt,
 	const auto old_metadata = apt->GetMetaData();
 	apt->StartOperation("Update metadata");
 	apt->StateChanged();									// else undo doesn't get the old metadata
-	fill_in_airport_metadata_defaults(*apt, csv_path);
+	fill_in_airport_metadata_defaults(*apt, metadata);
 	if(apt->GetMetaData() != old_metadata)
 		apt->CommitOperation();
 	else
@@ -457,7 +457,7 @@ int WED_ReadUploadAnswer(const vector<char>& answer, string& error)
 	return -1;
 }
 
-string WED_UploadErrorText(curl_http_get_file& curl)
+string WED_UploadErrorText(curl_http_get_file& curl, bool& may_have_arrived)
 {
 	const int err = curl.get_error();
 	const bool nothing_sent = curl.is_nothing_sent();
@@ -485,7 +485,8 @@ string WED_UploadErrorText(curl_http_get_file& curl)
 	// Without its body the server can't have the airport, and with 400 to 499 it says that it didn't take it.
 	// After a redirect another server or address says that; the first one may have got the whole body.
 	const bool refused = err >= 400 && err <= 499 && !curl.is_redirected();
-	if(!nothing_sent && !refused)
+	may_have_arrived = !nothing_sent && !refused;
+	if(may_have_arrived)
 		ss << "\n" << kMayHaveArrived;
 
 	return ss.str();

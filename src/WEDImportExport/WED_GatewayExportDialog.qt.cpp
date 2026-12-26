@@ -25,13 +25,16 @@
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QVBoxLayout>
+#include <memory>
 
 static QString	sUser, sPassword, sComment;						// of the last upload, until WED ends
+static set<pair<string, int> >	sUncertain;						// airports that may have arrived although WED never got an ID: document and object ID. Until WED ends or an upload succeeds.
 
 // Two pages: the form, and what became of the upload. One press of the button sends the airport once at most, and nothing else does.
 class WED_GatewayExportDialog : public WED_DocDialog {
 public:
 	WED_GatewayExportDialog(QWidget * parent, WED_Document * doc, WED_Airport * apt);
+	~WED_GatewayExportDialog()		{ if (mCurl) sUncertain.insert(mAirport); }		// the document closes during the upload
 
 	void	reject(void) override;
 
@@ -43,7 +46,7 @@ private:
 	void	ShowForm(void);
 	void	ShowWork(const QString& text);
 	void	ShowResult(const QString& text, bool failed);
-	void	UpdateUpload(void);
+	void	UpdateForm(void);
 
 	void	Upload(void);
 	void	Send(void);
@@ -51,8 +54,8 @@ private:
 	void	SelectProblems(void);
 	WED_Airport *	Airport(void);								// null if it is gone
 
-	const int			mAirport;
-	string				mMetadata;								// the path of the CSV, once it is there
+	const pair<string, int>	mAirport;							// as in sUncertain
+	CSVParser::CSVTable	mMetadata { { }, { } };					// no rows until it is there
 	set<int>			mProblems;
 	bool				mBusy = false;							// from the press of the button until the result is known
 	bool				mTyped = false;							// something, since the form was shown
@@ -77,7 +80,7 @@ private:
 };
 
 WED_GatewayExportDialog::WED_GatewayExportDialog(QWidget * parent, WED_Document * doc, WED_Airport * apt) :
-	WED_DocDialog(parent, doc), mAirport(apt->GetID()), mPages(new QStackedWidget), mForm(new QWidget), mUser(new QLineEdit(sUser)), mPassword(new QLineEdit(sPassword)),
+	WED_DocDialog(parent, doc), mAirport(doc->GetFilePath(), apt->GetID()), mPages(new QStackedWidget), mForm(new QWidget), mUser(new QLineEdit(sUser)), mPassword(new QLineEdit(sPassword)),
 	mComment(new QPlainTextEdit(sComment)), mDownload(new WED_Download), mResult(new QWidget), mText(new QPlainTextEdit), mBar(new QProgressBar)
 {
 	setWindowTitle("Submit to the Airport Scenery Gateway");
@@ -140,11 +143,11 @@ WED_GatewayExportDialog::WED_GatewayExportDialog(QWidget * parent, WED_Document 
 	QVBoxLayout * all = new QVBoxLayout(this);
 	all->addWidget(mPages);
 	all->addWidget(buttons);
+	setTabOrder({ mMore, mBack, mUpload, mCancel });			// see WED_GatewayImportDialog
 	mUpload->setDefault(true);									// only now, as it looks for its dialog
 	resize(75 * fontMetrics().averageCharWidth(), 25 * fontMetrics().lineSpacing());
 
-	setTabOrder({ mMore, mBack, mUpload, mCancel });			// see WED_GatewayImportDialog
-	auto typed = [this] { mTyped = true; UpdateUpload(); };
+	auto typed = [this] { mTyped = true; UpdateForm(); };
 	QObject::connect(mUser, &QLineEdit::textChanged, this, typed);
 	QObject::connect(mPassword, &QLineEdit::textChanged, this, typed);
 	QObject::connect(mComment, &QPlainTextEdit::textChanged, this, typed);
@@ -158,11 +161,8 @@ WED_GatewayExportDialog::WED_GatewayExportDialog(QWidget * parent, WED_Document 
 	ShowForm();
 	mDownload->Start(WED_MetadataCSVRequest(), "airport metadata", [this](const string& path)
 	{
-		CSVParser::CSVTable table({ }, { });
-		const bool ok = WED_ReadMetadataCSV(path, table);
-		mDownload->ShowText(ok ? "Airport metadata is ready." : "The downloaded list of metadata can't be read, so nothing can be uploaded. Close this window and open it again: WED then gets a new list.");
-		if (ok) mMetadata = path;
-		UpdateUpload();
+		if (WED_ReadMetadataCSV(path, mMetadata)) UpdateForm();
+		else mDownload->ShowText("The downloaded list of metadata can't be read, so nothing can be uploaded. Close this window and open it again: WED then gets a new list.");
 	});
 }
 
@@ -188,7 +188,7 @@ bool	WED_GatewayExportDialog::eventFilter(QObject *, QEvent * e)
 
 WED_Airport *	WED_GatewayExportDialog::Airport(void)
 {
-	return dynamic_cast<WED_Airport *>(mDoc->GetArchive()->Fetch(mAirport));
+	return dynamic_cast<WED_Airport *>(mDoc->GetArchive()->Fetch(mAirport.second));
 }
 
 void	WED_GatewayExportDialog::ShowForm(void)
@@ -200,13 +200,18 @@ void	WED_GatewayExportDialog::ShowForm(void)
 	mBack->setEnabled(false);
 	mCancel->setEnabled(true);
 	mCancel->setText("Cancel");
-	UpdateUpload();
+	UpdateForm();
 	(mUser->text().isEmpty() ? mUser : mPassword)->setFocus();	// last, see WED_GatewayImportDialog::ShowPage
 }
 
-void	WED_GatewayExportDialog::UpdateUpload(void)
+void	WED_GatewayExportDialog::UpdateForm(void)
 {
-	mUpload->setEnabled(mPages->currentWidget() == mForm && !mMetadata.empty() && !mUser->text().isEmpty() && !mPassword->text().isEmpty());
+	const bool ready = !mMetadata.GetRows().empty();
+	mUpload->setEnabled(mPages->currentWidget() == mForm && ready && !mUser->text().isEmpty() && !mPassword->text().isEmpty());
+	if (!ready) return;											// mDownload says why
+	QString text = sUncertain.count(mAirport) ? QString("The last upload failed. ") + kMayHaveArrived : "Airport metadata is ready.";
+	if (mUpload->isEnabled() && !mTyped) text += "\nClick \"Upload\" to send the airport. The Return key does that only after you have typed something here.";
+	mDownload->ShowText(text);
 }
 
 void	WED_GatewayExportDialog::ShowWork(const QString& text)
@@ -229,7 +234,6 @@ void	WED_GatewayExportDialog::ShowResult(const QString& text, bool failed)
 	mCancel->setEnabled(true);
 	mCancel->setText("Close");
 	(failed ? mBack : mCancel)->setFocus();
-	if (text.contains(kMayHaveArrived)) mDownload->ShowText(QString("The last upload failed. ") + kMayHaveArrived);		// "Back" leads there
 }
 
 void	WED_GatewayExportDialog::Upload(void)
@@ -271,16 +275,18 @@ void	WED_GatewayExportDialog::Poll(void)
 	mTimer.stop();
 	string error;
 	int id = -1;
+	bool uncertain = true;
 	if (mCurl->is_ok())	id = WED_ReadUploadAnswer(mAnswer, error);
-	else				error = WED_UploadErrorText(*mCurl);
+	else				error = WED_UploadErrorText(*mCurl, uncertain);
 	mCurl.reset();												// all that is left to do can run an event loop
 
 	if (id > 0)
 	{
+		sUncertain.erase(mAirport);
 		QString text = QString("The airport has been uploaded. Its scenery ID is %1. All users can see it on the Gateway once a moderator approves it.").arg(id);
 		if (WED_Airport * apt = Airport())
 		{
-			apt->StartOperation("Successful submition to gateway.");
+			apt->StartOperation("Successful submission to gateway.");
 			apt->SetSceneryID(id);
 			apt->CommitOperation();
 		}
@@ -291,6 +297,7 @@ void	WED_GatewayExportDialog::Poll(void)
 	else
 	{
 		LOG_MSG("E/GWExp %s\n", error.c_str());
+		if (uncertain) sUncertain.insert(mAirport);
 		ShowResult(QString::fromStdString(error), true);
 	}
 	if (!mProblems.empty()) SelectProblems();
@@ -298,7 +305,7 @@ void	WED_GatewayExportDialog::Poll(void)
 
 void	WED_GatewayExportDialog::SelectProblems(void)
 {
-	DoUserAlert("One or more objects could not exported - check for self intersecting polygons and closed-ring facades crossing DFS boundaries.");
+	DoUserAlert("One or more objects could not be exported - check for self intersecting polygons and closed-ring facades crossing DSF boundaries.");
 	ISelection * sel = WED_GetSelect(mDoc);
 	WED_Thing * wrl = WED_GetWorld(mDoc);
 	wrl->StartOperation("Select broken items.");
