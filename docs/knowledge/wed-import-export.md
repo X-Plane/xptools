@@ -276,7 +276,7 @@ So don't call `DoUserAlert` for a new failure in there. What is wrong with an ex
 **Gateway upload**: `WED_MakeGatewayUpload` does steps 2 to 6 without a window, `WED_SendToGateway` sends, `WED_ReadUploadAnswer` and `WED_UploadErrorText` read what comes back.
 `WED_GatewayExportDialog` calls them:
 
-1. Download the metadata CSV through `gFileCache`.
+1. Download the metadata CSV through `gFileCache`. The dialog reads it once and passes the table on.
 2. Refuse an airport that is hidden: everything below leaves hidden things out, so an empty one would arrive. Then fill metadata defaults.
 3. Force `wet_gateway` and run `WED_ValidateApt(…, apt, true)`. Warnings get a confirm; errors
    abort.
@@ -300,6 +300,8 @@ Other JSON fields: `additionalMetadata`, `aptName`, `artistComments`, `clientVer
 - **Problem objects come back as IDs,** as the upload takes a while and the user may have undone something by then.
 - **An upload that failed may have arrived.** `WED_UploadErrorText` says so, except after 400 to 499 without a redirect and if curl never asked for the body
   (`curl_http_get_file::is_nothing_sent`). A 303 comes after the whole body, and the 404 after it is from another address (`is_redirected`). An answer without a scenery ID gets the same warning. Keep it: else the user sends the airport twice.
+  The dialog remembers such airports in `sUncertain`, by the path of the document and the object ID, also if the document closes during the upload. The form shows the warning, also when it is opened again,
+  until an upload of that airport succeeds or WED ends. A package that is deleted and made again with the same name can get the warning of the first one.
 - **One press of "Upload" sends at most once.** `mBusy` is set from the press until the result is known: all buttons are disabled then, and `reject` does nothing, so Esc and the close box don't
   either. The command for a second document only raises the dialog. What still ends an upload is the end of its document.
 - The user name, the password and the comment live in statics until WED ends. They are never saved or logged.

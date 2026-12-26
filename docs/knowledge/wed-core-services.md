@@ -55,8 +55,9 @@ the pointers valid. Callers (map layers, `agp_t::obj_t::obj`, `agp_t::fac_t::fac
 `GetObj`, `GetFac`, `GetPol`, `GetLin`, `GetStr`, `GetAGP` and `WED_TexMgr::LookupTexture` return
 false/NULL without recording the miss. A missing asset or texture is re-opened from disk on
 every redraw. `LookupTexture` also leaks the `glGenTextures` name on each failure. `GetDem` keeps
-no grid of a file it can't read, only the file's size and time (`mBadDem`): while both are the same it returns false without reading. So a big broken file
-doesn't slow down the map, and a repaired one works at once. `GetAGP` inserts into
+no grid of a file with contents that it can't read, only the file's size and time (`mBadDem`): while both are the same it returns false without reading. So a big broken file
+doesn't slow down the map, and a repaired one works at once. A file that can't be opened, or that doesn't fit into the memory, isn't remembered: that can go away without a new size or time, and it fails
+fast. `DSF_Export` starts with `ForgetBadDems`, so each export reads all of them once more: a copy can keep the old time. `GetAGP` inserts into
 `mAGP` before parsing, so a parse error part-way through leaves a partial entry cached. All on [the punch list](../bug-punch-list.md).
 
 ### `WED_TexMgr` keys on the path string alone and ignores `flags`

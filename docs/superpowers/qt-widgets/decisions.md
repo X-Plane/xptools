@@ -782,8 +782,9 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
   The files from the export before stay, `apt.dat` too.
 - **A terrain without a visible orthophoto, or with an elevation file that can't be read, stops the export too.** Until now it was left out without a word, or exported empty or with holes if the map or a forest
   had read the file before. That includes files that break off in the middle and kinds of numbers that WED doesn't know (complex or undefined ones).
-- **An elevation file that can't be read is tried again when its size or time has changed,** so a repaired one works at once. Without that condition the map would read it for each frame while its terrain is
-  selected, which took up to 0.4 s with a large file that breaks off.
+- **The map tries an elevation file with broken contents again when its size or time has changed,** so a repaired one works at once. Without that condition the map would read it for each frame while its terrain is
+  selected, which took up to 0.4 s with a large file that breaks off. A file that can't be opened, for example for want of a permission, is tried each time. Each export reads all files again, as a good copy can have the
+  old size and time.
 - **A terrain whose orthophoto has its texture outside of the package is still only a warning,** as before. It comes after the export now, not in the middle of it.
 - **One alert for each failed export.** It says why, names the object, selects it, and ends with "The scenery pack is not complete". It comes after the changes for the Gateway are rolled back.
 - **Points too far outside their DSF tile stay an error.** The text no longer talks about X-Plane 9: WED moves the points to the edge of what is allowed, so the shape is wrong for each version.
@@ -802,11 +803,12 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
   or quitting WED still does that; it can take up to 30 s if the upload is just connecting.
 - **The buttons are always there and only disabled.** The plan said "no buttons" while it uploads. But buttons that come and go move the others, and a second click could then press the wrong one.
 - **Return uploads only after the user has typed something in the form** since it was last shown. User name, password and comment are still there from the last upload, so else one Return too many, meant for the question
-  or the error before, would send the airport again. A click on "Upload" always works.
+  or the error before, would send the airport again. A click on "Upload" always works. "Upload" still looks like the default button then, as Qt gives it that back at each change of the focus; so a line in the form says it.
 - **A Return that is held down does nothing** while this window is open, except in the comment. Else it would also press "Export" in the question about warnings. On the Mac that question is the system's own window,
   so that part can only be checked there.
 - **The result is a text that scrolls and can be copied,** not a label as planned: a server can send any text, and a label would cut it or make the window larger.
-- **After an upload that may have arrived, the form says so too,** next to "Upload", and not only the page with the error.
+- **After an upload that may have arrived, the form says so too,** and not only the page with the error: also when it is closed and opened again, or if the document was closed during the upload. It stops when an upload
+  of this airport succeeds, or when WED ends.
 - **If something else came in place of the list of metadata,** such as the login page of a network, WED says so and uploads nothing. To try again, open the window again.
 - **The name of the airport is the one that is being typed,** as WED ends an open edit before it opens the window.
 - **The successful upload is told with the scenery ID.** If the airport is gone from the document by then, that is the only place where the user sees it.

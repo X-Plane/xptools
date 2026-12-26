@@ -537,13 +537,17 @@ The metadata update, `WED_MetadataDialog.qt.cpp`, the apt.dat import, `WED_AptIm
   A modeless one does it at each change instead, and first calls `FocusChain(1)` of its document's window, see
   [wed-validation.md](wed-validation.md#the-results-list-stays-open-while-the-user-edits).
 - **Call `setDefault` on a button only when it is in the dialog's layout.** Before that it finds no dialog, and Qt makes another button the default one when it shows the dialog.
-- **Add Cancel or Close to a `QDialogButtonBox` last.** Tab goes through the buttons in the order in which they are added, wherever the box puts them.
+- **Tab in a `QDialogButtonBox` goes round in the order on the screen,** which depends on the desktop, and the box sets that again after each `addButton` and each change of the style. The order of adding only
+  decides where Tab comes in. If Cancel must be last, call `setTabOrder` after the box is in the dialog's layout, as both Gateway dialogs do. Before that it doesn't last. Test all four layouts, with a style
+  that is there before the dialog is made (`AllButtonLayouts` in `WEDQtTest.cpp`).
 - **Check where the focus is when a page changes or a button is hidden or disabled.** Qt moves it on to the next widget, possibly to Cancel, and Return presses that. Set it yourself, last. A page
   without anything to press can take it too; `setFocus` doesn't ask for the focus policy.
 - **Don't hide or resize buttons of a dialog while the user works in it,** disable them. `QDialogButtonBox` moves the others together, and the second click of a double-click presses what is there then. Which one that is depends
   on the desktop: test with a style that forces `SH_DialogButtonLayout`.
 - **A held Return presses every button that gets the focus,** also in the next dialog and in an alert: Qt clicks on key repeats too. Where a press can't be taken back, drop them.
   The upload to the Gateway does it with an event filter on `qApp`, and it ignores Return until the user has typed something in the form.
+- **A button can't stop being the default one for a while.** `QDialogButtonBox` gives that to the first `AcceptRole` when the dialog shows, and `QDialog` gives it back each time another button loses the focus,
+  whatever `setDefault(false)` said. So the upload form says in words when Return does nothing.
 - **Text from a server goes into a read-only `QPlainTextEdit`,** not a `QLabel`: it scrolls, breaks words of any length and is never read as HTML, and the buttons stay where they are.
 - **`WED_ShowDialog` deletes the dialog that is open** if it belongs to another document. If that one may be in the middle of something, look at it first, as `WED_DoExportToGateway` does.
 - **Before slow work, set the text and go on from a `QTimer::singleShot`.** On Wayland `repaint()` alone doesn't reach the screen.

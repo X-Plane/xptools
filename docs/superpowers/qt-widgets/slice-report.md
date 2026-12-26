@@ -314,16 +314,20 @@ How it works is in [gui-framework.md](../../knowledge/gui-framework.md#dialogs-a
 | Check | wl | x11 |
 |---|---|---|
 | `XWinQtTest` | 543 / 0 / 16 | 552 / 0 / 7 |
-| `WEDQtTest` | 556 / 1 / 4, see below | 560 / 0 / 1 |
+| `WEDQtTest` | 569 / 0 / 4 | 572 / 0 / 1 |
 | MCP phases 1, 2, 3, checks | 20, 30, 12 / 0 failed | the same |
 | Parity with the old program | 0 differences | not run |
 | The tests of this part and their neighbours in `WEDQtTest` with AddressSanitizer | 248 / 0 / 1, no report | the same |
+| The tests of the fixes after the final review with AddressSanitizer | 73 / 0 / 1, no report | not run |
 
-The failure on Wayland was `validateAgainWhileMinimized`: a frame that was still under way made the minimized list count as shown for a moment. The test waits now, and passed 100 repeats. The whole program didn't run again after this
-change of one line in a test.
+After the fixes of the final review `WEDQtTest` was run again on both, and the MCP phases and parity on Wayland. `XWinQtTest`, the MCP phases on X11 and the 248 tests are from before them. AddressSanitizer then found a pointer in one of the new
+tests that was used after its document had closed. That was changed after the full runs, and only the upload tests ran again on both.
 
-In an earlier run on X11 `validateClickKeepsTypedText` failed: the validation list had the focus again within 50 ms after the document got it, so a key went to the wrong window. That happened once more in 60 repeats. Who gave the
-focus back isn't known. The tests now ask for the document's window again in that case. So they wouldn't notice if the list itself took the focus from the document. A test for that is missing.
+An earlier run on Wayland had one failure, `validateAgainWhileMinimized`: a frame that was still under way made the minimized list count as shown for a moment. The test waits now, and passed 100 repeats.
+
+In an earlier run on X11 `validateClickKeepsTypedText` failed: the validation list had the focus again within 50 ms after the document got it, so a key went to the wrong window. That happened once more in 60 repeats. That was
+the test's fault, not WED's: it asks for the document's window straight after the list has got the focus. Qt sets that focus itself and also asks KWin for it, and KWin carries out this first request late, after the one for the
+document. The tests now ask for the document's window again in that case. So they wouldn't notice if the list itself took the focus from the document. A test for that is missing.
 
 **What users notice:**
 - **All five** look like the system's programs, light or dark, with its text size. In the lists arrow keys, Page Up, Ctrl+A and typing work, a click on a header sorts, and a double-click or Return goes on. Esc closes.
@@ -346,7 +350,8 @@ damaged download stayed in the cache for weeks; the clean-up of the cache follow
 gone: `GUI_FormWindow`, `GUI_Label`, `WED_AptTable`, `WED_VerTable`, `WED_ICAOTable`, `push_buttons.png` and `exclaim.png`.
 
 **By hand,** with real mouse and key events of the compositor: Wayland at 100 % and 200 % dark and 150 % light, X11 at 100 % dark, and a screen of 1366 x 768. Pictures were looked at. The answers of the Gateway came from a copy on this computer: the real list of
-41358 airports and a few real packs. It found one fault: Tab went from the list or the form to Cancel, and only then to the other buttons. Now Cancel is the last one.
+41358 airports and a few real packs. It found one fault: Tab went from the list or the form to Cancel, and only then to the other buttons. Now Cancel is the last one. The first repair worked only with the buttons as on
+KDE; the review found that, and now it is tested with the four orders that Qt knows.
 Tried, at 100 % dark on Wayland if nothing else is said:
 - the two Gateway dialogs at their smallest and at the full screen, and Tab through their fields. Each dialog once in each of the settings above, with the icons for error and warning. The smallest and largest sizes of the lists for `apt.dat` and the
   validation were looked at in pictures that the tests made;
