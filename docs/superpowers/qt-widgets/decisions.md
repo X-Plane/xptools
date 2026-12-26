@@ -646,7 +646,7 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **An answer that isn't the list,** such as the login page of a hotel's network, gets its own text. "Check the Airport ID" would be wrong. The cache keeps such a file for a day.
 - **Texts of the cache:** "The last try failed. Please wait 57 s for the next one." instead of "Cache cooling after failed network attempt, please wait: 57 seconds...", which users hardly saw until now.
 - **A server's text is cut after 200 characters,** and long words may break anywhere after 40. Some send a whole page.
-- **The dialog has a fixed size with room for five lines.** So it doesn't jump, and on Wayland no line is lost (see the punch list). Cost: it looks a bit empty with one line.
+- **The dialog has a fixed size with room for five lines.** So it doesn't jump, and on Wayland no line is lost (see the punch list), except with a long answer in very wide letters. Cost: it looks a bit empty with one line.
 - **Text that is being typed in a table is saved first.** The new rows threw it away, and an Airport ID that was just typed is the one the user means.
 - **The command for another airport while the dialog is open** replaces it. Only the MCP server can do that.
 - **A second update of the same airport** says "updated" again and is another undo step, as before, though nothing changes.

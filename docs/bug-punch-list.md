@@ -433,6 +433,10 @@ On error `WED_SlippyMap` records the miss under `res.out_path` = `""`, so it ret
 through its 60 s cool-down while every other tile waits.
 See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md).
 
+### A row of the metadata CSV with more cells than the header is read past the header's end
+`fill_in_airport_metadata_defaults` (`src/WEDImportExport/WED_MetaDataDefaults.cpp`) — from source, 2026-12-26, not seen. It takes `column_headers[i]` for each cell of the
+airport's row, and `CSVParser` only fills up rows that are too short. Fix: stop at the header's size.
+
 ### Gateway export hangs on `cache_status_cooling`
 The dialog stops its timer on cooling and never advances (import advances silently instead).
 See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#what-consumers-do-with-each-status).

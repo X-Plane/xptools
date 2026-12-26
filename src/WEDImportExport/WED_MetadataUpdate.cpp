@@ -52,12 +52,13 @@ int WED_CanUpdateMetadata(IResolver * resolver)
 
 void WED_DoUpdateMetadata(WED_Document * resolver)
 {
+	GUI_TextTable::EndOpenEdits();			// the new metadata makes new rows in the table, which would throw away the text that is typed there
+
 	WED_Airport * apt = SAFE_CAST(WED_Airport,WED_HasSingleSelectionOfType(resolver, WED_Airport::sClass));
 
 	if(!apt)
 		return;
 
-	GUI_TextTable::EndOpenEdits();			// the new metadata makes new rows in the table, which would throw away the text that is typed there
 	WED_ShowMetadataDialog(resolver, apt->GetID());
 }
 //---------------------------------------------------------------------------//
