@@ -286,6 +286,7 @@ public:
 			bool	GetAGP(const string& path, agp_t const *& info);
 			bool	GetRoad(const string& path, const road_info_t *& out_info);
 			bool	GetDem(const string& path, dem_info_t const*& info);
+			void	ForgetBadDems(void)		{ mBadDem.clear(); }		// each export reads them once more, as a repaired file can have the old size and time
 
 	virtual	void	ReceiveMessage(
 							GUI_Broadcaster *		inSrc,
@@ -310,7 +311,7 @@ private:
 		uintmax_t						size;
 		std::filesystem::file_time_type	time;
 	};
-	unordered_map<string, bad_dem_t>		mBadDem;		// files that could not be read, as they were then
+	unordered_map<string, bad_dem_t>		mBadDem;		// files with contents that WED can't read, as they were then
 #if ROAD_EDITING
 	unordered_map<string,road_info_t>		mRoad;
 #endif

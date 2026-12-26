@@ -42,7 +42,13 @@
 #if !IBM
 #include <signal.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <unistd.h>
+#endif
+#if defined(__SANITIZE_ADDRESS__)		// GCC and MSVC
+#define WITH_ASAN 1
+#elif defined(__has_feature)			// clang
+#define WITH_ASAN __has_feature(address_sanitizer)
 #endif
 #include "XWin.qt.h"
 #include "GUI_Application.h"
@@ -864,8 +870,7 @@ private Q_SLOTS:
 	void crashIsReported()						// WED's own signal handler used to end it with exit code 0
 	{
 		if (!LIN) QSKIP("only Linux has the signal handler");
-#if defined(__has_feature)
-#if __has_feature(address_sanitizer)
+#if WITH_ASAN
 		QSKIP("AddressSanitizer has its own signal handler");
 #endif
 #endif
@@ -6102,7 +6107,8 @@ private Q_SLOTS:
 			QVERIFY(!FILE_exists(obj.c_str()));
 			QTest::qWait(100);										// it is selected now, so the map draws it
 		}
-		QVERIFY(elevations(good));									// repaired while WED runs
+		QVERIFY(elevations(good));									// repaired while WED runs, by a copy that keeps the time
+		std::filesystem::last_write_time(tif, time);
 		sAlerts.clear();
 		QVERIFY(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));
 		QVERIFY2(sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
@@ -6116,7 +6122,8 @@ private Q_SLOTS:
 		Doc doc = NewDoc();
 		WED_ResourceMgr * rmgr = WED_GetResourceMgr(doc.d);
 		const std::filesystem::path path = std::filesystem::u8path(gPackageMgr->ComputePath(doc.name, "hill.tif"));
-		const QByteArray good = ElevationTiff();
+		const QByteArray good = ElevationTiff(), bad = ElevationTiff(5);				// complex numbers
+		QCOMPARE(bad.size(), good.size());
 		auto write = [&](const QByteArray& data, std::filesystem::file_time_type time)
 		{
 			QFile tif(path);
@@ -6124,11 +6131,13 @@ private Q_SLOTS:
 			tif.close();
 			std::filesystem::last_write_time(path, time);
 			return true;
+		const std::filesystem::path tif = std::filesystem::u8path((package + "hill.tif").toStdString());
+		const auto time = std::filesystem::last_write_time(tif);
 		};
 		const auto now = std::filesystem::file_time_type::clock::now();
 		const dem_info_t * dem;
 		QVERIFY(!rmgr->GetDem("hill.tif", dem));								// not there yet
-		QVERIFY(write(QByteArray(good.size(), 'x'), now));
+		QVERIFY(write(bad, now));
 		QVERIFY(!rmgr->GetDem("hill.tif", dem));
 		QVERIFY(write(good, now));
 		QVERIFY2(!rmgr->GetDem("hill.tif", dem), "it was read again");			// looks like the same file
@@ -6137,13 +6146,13 @@ private Q_SLOTS:
 		QCOMPARE(dem->mWidth, 101);
 
 		rmgr->Purge();
-		QVERIFY(write(QByteArray(good.size(), 'x'), now));
+		QVERIFY(write(bad, now));
 		QVERIFY(!rmgr->GetDem("hill.tif", dem));
 		QVERIFY(write(good, now));
 		rmgr->Purge();
 		QVERIFY(rmgr->GetDem("hill.tif", dem));
 		rmgr->Purge();
-		QVERIFY(write(QByteArray(5, 'x'), now));
+		QVERIFY(write(bad + "more", now));
 		QVERIFY(!rmgr->GetDem("hill.tif", dem));
 		QVERIFY(write(good, now));												// another size at the same time
 		QVERIFY(rmgr->GetDem("hill.tif", dem));
@@ -6153,8 +6162,7 @@ private Q_SLOTS:
 	{
 #if !LIN
 		QSKIP("Needs a limit for the memory");
-#elif defined(__has_feature)
-#if __has_feature(address_sanitizer)
+#elif WITH_ASAN
 		QSKIP("AddressSanitizer ends the program when there is no memory");
 #endif
 #endif
@@ -6181,6 +6189,26 @@ private Q_SLOTS:
 		rlimit before, less;
 		getrlimit(RLIMIT_AS, &before);
 		less = before;
+	void elevationsWithoutPermission()								// that goes away without a new time
+	{
+#if IBM
+		QSKIP("Needs the permissions of Unix");
+#else
+		Doc doc = NewDoc();
+		WED_ResourceMgr * rmgr = WED_GetResourceMgr(doc.d);
+		const string path = gPackageMgr->ComputePath(doc.name, "hill.tif");
+		QFile tif(QString::fromStdString(path));
+		QVERIFY(tif.open(QIODevice::WriteOnly) && tif.write(ElevationTiff()) > 0);
+		tif.close();
+		QCOMPARE(chmod(path.c_str(), 0), 0);
+		if (access(path.c_str(), R_OK) == 0) QSKIP("This user can read everything");
+		const dem_info_t * dem;
+		QVERIFY(!rmgr->GetDem("hill.tif", dem));
+		QCOMPARE(chmod(path.c_str(), 0600), 0);
+		QVERIFY(rmgr->GetDem("hill.tif", dem));
+#endif
+	}
+
 		less.rlim_cur = pages.readAll().split(' ')[0].toULongLong() * sysconf(_SC_PAGESIZE) + 500000000;
 		dem_info_t dem;
 		setrlimit(RLIMIT_AS, &less);
@@ -6221,7 +6249,8 @@ private Q_SLOTS:
 		const bool exported = WED_ExportPackToPath(WED_GetWorld(doc.d), doc.d, package.toStdString(), problems, error);
 		QVERIFY2(sAlerts.isEmpty(), qPrintable("the export itself shows: " + sAlerts.join('|')));
 		QVERIFY2(exported && error.find("'Hill") != string::npos && error.find("elsewhere") != string::npos, error.c_str());
-		QVERIFY2(QString::fromStdString(error).count("Hill") == 1 && (error.find("11 more terrains") != string::npos) == (terrains > 1), error.c_str());
+		QVERIFY2(QString::fromStdString(error).count("Hill") == 1 && (terrains == 1 ? error.find("more terrain") == string::npos :
+			error.ends_with(terrains == 2 ? " 1 more terrain." : " 11 more terrains.")), error.c_str());
 		QVERIFY(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));
 		QCOMPARE(sAlerts, QStringList(QString::fromStdString(error)));
 		QVERIFY(sAlertsInCommand.isEmpty());

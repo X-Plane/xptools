@@ -2262,6 +2262,7 @@ int DSF_Export(WED_Thing * base, IResolver * resolver, const string& package, se
 	WED_GetLibrarian(resolver)->LookupPath(own_package);
 	DSF_export_info_t DSF_export_info(package == own_package ? resolver : nullptr);   // We kept the last loaded orthoimage open, so it does not have to be loaded repeatedly. This gates parallel DSF exports.
 	DSF_export_info.DockingJetways = gExportTarget >= wet_xplane_1200;
+	WED_GetResourceMgr(resolver)->ForgetBadDems();
 
 	for (int y = tile_south; y < tile_north; ++y)
 	{
@@ -2292,8 +2293,9 @@ int DSF_Export(WED_Thing * base, IResolver * resolver, const string& package, se
 		return -1;
 	}
 	error = DSF_export_info.warning;
-	if (DSF_export_info.noPicture.size() > 1)
-		error += "\n\nIt is the same with " + to_string(DSF_export_info.noPicture.size() - 1) + " more terrains.";
+	const int others = DSF_export_info.noPicture.size() - 1;
+	if (others > 0)
+		error += "\n\nIt is the same with " + to_string(others) + " more terrain" + (others == 1 ? "." : "s.");
 	return 0;
 }
 

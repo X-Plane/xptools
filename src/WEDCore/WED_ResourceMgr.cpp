@@ -188,8 +188,9 @@ bool	WED_ResourceMgr::GetDem(const string& path, dem_info_t const*& info)
 	}
 	else
 	{
+		const bool was_opened = out_info->mWidth > 0;		// else it can be the permission, a lock or too little memory, which go away without a new size or time
 		mDem.erase(path);		// a part of it may be there, and the next call would take that for the whole file
-		if (!no_size && !no_time) mBadDem[path] = now;
+		if (was_opened && !no_size && !no_time) mBadDem[path] = now;
 		return false;
 	}
 }
