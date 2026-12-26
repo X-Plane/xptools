@@ -26,6 +26,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QOpenGLWidget>
+#include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QProxyStyle>
 #include <QPushButton>
@@ -1187,7 +1188,6 @@ private Q_SLOTS:
 
 #include <json/json.h>
 #include "GUI_Commander.h"
-#include "GUI_FormWindow.h"
 #include "GUI_Prefs.h"
 #include "GUI_Splitter.h"
 #include "IGIS.h"
@@ -1349,25 +1349,11 @@ static QDialog *	ShownDialog(void)			// null if there is none, or more than one
 	return found;
 }
 
-// What a command has opened: a window that wasn't there before, or a dialog. Null if nothing.
-static QWidget *	NewWindow(const vector<XWinQtImpl *>& before)
-{
-	for (XWinQtImpl * im : Windows())
-		if (std::find(before.begin(), before.end(), im) == before.end()) return im;
-	return ShownDialog();
-}
-
 static void	CloseBox(QWidget * window)
 {
 	QWindowSystemInterface::handleCloseEvent<QWindowSystemInterface::SynchronousDelivery>(window->windowHandle());
 }
 static void	CloseBox(XWin * w)		{ CloseBox(ImplOf(w)); }
-
-static void	StopTimer(QWidget * window)
-{
-	XWinQtImpl * im = dynamic_cast<XWinQtImpl *>(window);
-	if (GUI_Timer * t = im ? dynamic_cast<GUI_Timer *>(im->owner) : nullptr) t->Stop();
-}
 
 #if HAS_GATEWAY
 static WED_file_cache_request	TestRequest(const string& path)
@@ -1474,18 +1460,6 @@ static QPoint	FindCell(const Doc& doc, bool hierarchy, std::function<bool(const 
 	}
 	return QPoint();
 }
-
-class TestForm : public GUI_FormWindow {
-public:
-	TestForm() : GUI_FormWindow(gApplication, "Form", 400, 200)
-	{
-		Reset("", "OK", "Cancel", true);
-		AddField(1, "Field", "");
-		Show();
-	}
-	void	Submit(void) override	{ }
-	void	Cancel(void) override	{ AsyncDestroy(); }
-};
 
 static Qt::KeyboardModifiers	Modifiers(int flags)
 {
@@ -6649,18 +6623,16 @@ private Q_SLOTS:
 #endif
 	}
 
-	void gatewayImportClickTwice_data()									// at the same place, when the page has changed after the first click
+	static void	EachButtonLayout(const char * column)						// a function without arguments here would be a test
 	{
-		QTest::addColumn<int>("layout");
+		QTest::addColumn<int>(column);
 		QTest::newRow("Windows")	<< int(QDialogButtonBox::WinLayout);
 		QTest::newRow("Mac")		<< int(QDialogButtonBox::MacLayout);
 		QTest::newRow("KDE")		<< int(QDialogButtonBox::KdeLayout);
 		QTest::newRow("GNOME")		<< int(QDialogButtonBox::GnomeLayout);
 	}
-	void gatewayImportClickTwice()
+	static void	SetButtonLayout(QDialog * dialog, int layout)
 	{
-#if HAS_GATEWAY
-		QFETCH(int, layout);
 		struct Layout : QProxyStyle {
 			int layout;
 			int	styleHint(StyleHint h, const QStyleOption * o, const QWidget * w, QStyleHintReturn * r) const override { return h == SH_DialogButtonLayout ? layout : QProxyStyle::styleHint(h, o, w, r); }
@@ -6668,52 +6640,60 @@ private Q_SLOTS:
 		Layout * style = new Layout;
 		style->setParent(qApp);												// longer than the dialog, however this ends
 		style->layout = layout;
+		dialog->findChild<QDialogButtonBox *>()->setStyle(style);
+	}
+	static QList<QRect>	Places(QDialog * dialog)							// of its buttons
+	{
+		QList<QRect> all;
+		for (QPushButton * b : dialog->findChildren<QPushButton *>()) all << (b->isVisible() ? QRect(b->mapTo(dialog, QPoint()), b->size()) : QRect());
+		return all;
+	}
+	static void	ClickTwice(const QPointer<QDialog>& dialog, QPushButton * b)	// at the same place, whatever is there then
+	{
+		const QPoint at = b->mapTo(dialog, b->rect().center());
+		for (int n = 0; n < 2; ++n)
+		{
+			if (dialog) QTest::mouseClick(dialog->windowHandle(), Qt::LeftButton, { }, at);
+			QTest::qWait(100);
+		}
+	}
+
+	void gatewayImportClickTwice_data()		{ EachButtonLayout("layout"); }			// when the page has changed after the first click
+	void gatewayImportClickTwice()
+	{
+#if HAS_GATEWAY
+		QFETCH(int, layout);
 		Doc doc = NewDoc();
 		QPointer<QDialog> dialog = ImportFromGateway(doc);
 		QVERIFY(dialog);
-		dialog->findChild<QDialogButtonBox *>()->setStyle(style);
+		SetButtonLayout(dialog, layout);
 		WED_Download::sAsk = [](const WED_file_cache_request& r) { return r.in_url.find("/scenery/") != string::npos ? Loading(10) : gFileCache.request_file(r); };
-		QPushButton * next = Button(dialog, "Next"), * back = Button(dialog, "Back"), * cancel = Button(dialog, "Cancel"), * with_file = Button(dialog, "Select with File...");
-		auto places = [&]
-		{
-			QList<QRect> all;
-			for (QPushButton * b : { next, back, cancel, with_file }) all << (b->isVisible() ? QRect(b->mapTo(dialog, QPoint()), b->size()) : QRect());
-			return all;
-		};
+		QPushButton * next = Button(dialog, "Next"), * back = Button(dialog, "Back"), * cancel = Button(dialog, "Cancel");
 		QTest::qWait(50);
-		const QList<QRect> first = places();
-		QCOMPARE(first[0].left() > first[2].left(), layout == QDialogButtonBox::MacLayout || layout == QDialogButtonBox::GnomeLayout);		// so it is this layout
-		auto twice = [&](QPushButton * b)
-		{
-			const QPoint at = b->mapTo(dialog, b->rect().center());
-			for (int n = 0; n < 2; ++n)
-			{
-				if (dialog) QTest::mouseClick(dialog->windowHandle(), Qt::LeftButton, { }, at);
-				QTest::qWait(100);
-			}
-		};
+		const QList<QRect> first = Places(dialog);
+		QCOMPARE(next->x() > cancel->x(), layout == QDialogButtonBox::MacLayout || layout == QDialogButtonBox::GnomeLayout);		// so it is this layout
 		Choose(dialog, { "XGWA", "XGWB" });
-		twice(next);
+		ClickTwice(dialog, next);
 		QVERIFY(dialog && dialog->isVisible());
 		QCOMPARE(Shown(dialog), QString("download"));
-		QCOMPARE(places(), first);
+		QCOMPARE(Places(dialog), first);
 		QCOMPARE(next->text(), QString("Import Recommended"));
-		twice(back);
+		ClickTwice(dialog, back);
 		QCOMPARE(Shown(dialog), QString("airports"));
 		QCOMPARE(sFolderAsked, 0);
-		QCOMPARE(places(), first);
+		QCOMPARE(Places(dialog), first);
 		Choose(dialog, { "XGWA" });
-		twice(next);
+		ClickTwice(dialog, next);
 		QVERIFY(dialog && dialog->isVisible());
 		QTRY_COMPARE(Shown(dialog), QString("versions"));
-		QCOMPARE(places(), first);
+		QCOMPARE(Places(dialog), first);
 		ClickRow(Page(dialog), "95001");
-		twice(next);
+		ClickTwice(dialog, next);
 		QVERIFY(dialog && dialog->isVisible());
 		QCOMPARE(Shown(dialog), QString("download"));
-		QCOMPARE(places(), first);
+		QCOMPARE(Places(dialog), first);
 		QCOMPARE(next->text(), QString("Import"));
-		twice(back);														// two pages back
+		ClickTwice(dialog, back);											// two pages back
 		QCOMPARE(Shown(dialog), QString("airports"));
 		QCOMPARE(sFolderAsked, 0);
 #endif
@@ -7242,6 +7222,464 @@ private Q_SLOTS:
 #endif
 	}
 
+#if HAS_GATEWAY
+	QDialog *	ExportToGateway(const Doc& doc)								// waits until the form can be filled in
+	{
+		if (WED_get_GW_api_url() != sGateway->Url()) qFatal("not the fake Gateway");
+		gApplication->MenuPicked(doc.w, wed_ExportToGateway);
+		QPointer<QDialog> dialog = ShownDialog();
+		if (!dialog || !dialog->isModal() || !QTest::qWaitForWindowFocused(dialog)) return nullptr;
+		return QTest::qWaitFor([&] { return Text(dialog) == "Airport metadata is ready."; }) ? dialog.data() : nullptr;
+	}
+	static void	FillIn(QDialog * dialog)
+	{
+		const char * texts[][2] = { { "user", "tester" }, { "password", "not-a-password" } };
+		for (auto& t : texts)
+		{
+			QLineEdit * field = dialog->findChild<QLineEdit *>(t[0]);
+			field->clear();													// they keep what an earlier test has typed
+			QTest::keyClicks(field, t[1]);
+		}
+		QPlainTextEdit * comment = dialog->findChild<QPlainTextEdit *>("comment");
+		comment->clear();
+		QTest::keyClicks(comment, "First line");
+		QTest::keyClick(comment, Qt::Key_Return);
+		QTest::keyClicks(comment, "second");
+	}
+	static bool	IsFilledIn(QDialog * dialog)
+	{
+		return dialog->findChild<QLineEdit *>("user")->text() == "tester" && dialog->findChild<QLineEdit *>("password")->text() == "not-a-password" &&
+			dialog->findChild<QPlainTextEdit *>("comment")->toPlainText() == "First line\nsecond";
+	}
+	static QString	Result(QDialog * dialog)		{ return dialog ? dialog->findChild<QPlainTextEdit *>("answer")->toPlainText() : "the dialog is gone"; }
+	static void	HeldReturn(QWindow * window)								// what comes while the key stays down
+	{
+		for (int n = 0; n < 3; ++n)
+		{
+			QKeyEvent key(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r", true);
+			QCoreApplication::sendEvent(window, &key);
+			QTest::qWait(30);
+		}
+	}
+#endif
+
+	void gatewayExport()
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		const int airport = WED_GetCurrentAirport(doc.d)->GetID();
+		auto scenery_id = [&] { return dynamic_cast<WED_Airport *>(doc.d->GetArchive()->Fetch(airport))->GetSceneryID(); };
+		sConfirmAnswer = 1;
+		FILE * log = std::exchange(gLogFile, tmpfile());
+		auto log_back = qScopeGuard([&] { delete ShownDialog(); fclose(gLogFile); gLogFile = log; });		// an upload that still runs writes to it
+		const size_t uploads = sGateway->Uploads().size();
+
+		WED_Download::sAsk = [](const WED_file_cache_request&) { return Loading(10); };
+		if (WED_get_GW_api_url() != sGateway->Url()) qFatal("not the fake Gateway");
+		gApplication->MenuPicked(doc.w, wed_ExportToGateway);
+		QPointer<QDialog> dialog = ShownDialog();
+		QVERIFY(dialog && dialog->isModal() && QTest::qWaitForWindowFocused(dialog));
+		QPushButton * upload = dialog->findChild<QPushButton *>("upload"), * back = Button(dialog, "Back"), * cancel = Button(dialog, "Cancel"), * more = Button(dialog, "Learn More");
+		QLineEdit * user = dialog->findChild<QLineEdit *>("user"), * password = dialog->findChild<QLineEdit *>("password");
+		QVERIFY(upload && back && cancel && more && user && password);
+		QCOMPARE(password->echoMode(), QLineEdit::Password);
+		QVERIFY(dialog->findChild<QLabel *>("airport")->text().contains("XTST") && dialog->findChild<QLabel *>("airport")->text().contains("Test Airport"));
+		FillIn(dialog);
+		QTRY_VERIFY(Text(dialog).contains("Downloading"));
+		QVERIFY(!upload->isEnabled() && !back->isEnabled() && cancel->isEnabled() && more->isEnabled());		// the CSV isn't there yet
+		QTest::keyClick(user, Qt::Key_Return);
+		WED_Download::sAsk = nullptr;
+		QTRY_COMPARE(Text(dialog), QString("Airport metadata is ready."));
+		QVERIFY(upload->isEnabled() && upload->isDefault());
+		password->clear();
+		QVERIFY(!upload->isEnabled());
+		QTest::keyClicks(password, "x");
+		user->clear();
+		QVERIFY(!upload->isEnabled());
+		QTest::keyClick(user, Qt::Key_Return);
+		QTest::qWait(200);
+		QCOMPARE(Shown(dialog), QString("form"));
+		QVERIFY(sQuestions.isEmpty() && sGateway->Uploads().size() == uploads);
+
+		FillIn(dialog);
+		sGateway->hold = true;
+		ClickTwice(dialog, upload);
+		QTRY_COMPARE(sGateway->Uploads().size(), uploads + 1);
+		QCOMPARE(sQuestions.size(), 1);
+		QCOMPARE(Shown(dialog), QString("result"));
+		QCOMPARE(Result(dialog), QString("Uploading the airport. This can take a few minutes."));
+		QVERIFY(dialog->findChild<QProgressBar *>("busy")->isVisible());
+		for (QPushButton * b : { upload, back, cancel, more }) QVERIFY(!b->isEnabled());
+		QTest::keyClick(dialog->windowHandle(), Qt::Key_Escape);
+		CloseBox(dialog);
+		QVERIFY(dialog && dialog->isVisible());
+		ClickTwice(dialog, upload);
+		QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);
+		QTest::qWait(300);
+		QVERIFY(dialog && dialog->isVisible());
+		QCOMPARE(Shown(dialog), QString("result"));
+		sGateway->hold = false;
+		QTRY_VERIFY2(Result(dialog).contains("has been uploaded") && Result(dialog).contains("4711"), qPrintable(Result(dialog)));
+		QCOMPARE(sGateway->Uploads().size(), uploads + 1);
+		QVERIFY(sGateway->Uploads().back().find("First line\\nsecond") != string::npos);
+		QCOMPARE(scenery_id(), 4711);
+		QVERIFY(!dialog->findChild<QProgressBar *>("busy")->isVisible());
+		QVERIFY(!upload->isEnabled() && !back->isEnabled() && cancel->isEnabled() && cancel->text() == "Close" && more->isEnabled());
+		QCOMPARE(QApplication::focusWidget(), cancel);
+		HeldReturn(dialog->windowHandle());									// it may have been held since the form
+		QVERIFY(dialog && dialog->isVisible());
+		QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);
+		QTRY_VERIFY(!dialog);
+		QVERIFY(sAlerts.isEmpty());
+
+		dialog = ExportToGateway(doc);
+		QVERIFY(dialog && IsFilledIn(dialog));								// WED knows them until it ends
+		QTest::keyClick(dialog->windowHandle(), Qt::Key_Escape);
+		QTRY_VERIFY(!dialog);
+		QCOMPARE(scenery_id(), 4711);
+		doc.d->Save();
+		WED_Document::WriteGlobalPrefs();
+		GUI_Prefs_Write("WED");
+		string logged(ftell(gLogFile), 0);
+		rewind(gLogFile);
+		QCOMPARE(fread(&logged[0], 1, logged.size(), gLogFile), logged.size());
+		QVERIFY(logged.find("PUT /scenery") != string::npos);
+		for (const string& text : { logged, ReadFile(sPrefsFile), ReadFile(doc.File()) }) QVERIFY(!text.empty() && text.find("not-a-password") == string::npos);
+		doc.d->GetUndoMgr()->Undo();
+		QCOMPARE(scenery_id(), 7);
+#endif
+	}
+
+	void gatewayExportClickTwice_data()		{ EachButtonLayout("layout"); }
+	void gatewayExportClickTwice()											// never a second upload, and nothing else that the user didn't mean
+	{
+#if HAS_GATEWAY
+		QFETCH(int, layout);
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		sConfirmAnswer = 1;
+		QPointer<QDialog> dialog = ExportToGateway(doc);
+		QVERIFY(dialog);
+		SetButtonLayout(dialog, layout);
+		FillIn(dialog);
+		QTest::qWait(50);
+		QPushButton * upload = dialog->findChild<QPushButton *>("upload"), * back = Button(dialog, "Back"), * cancel = Button(dialog, "Cancel");
+		QCOMPARE(upload->x() > cancel->x(), layout == QDialogButtonBox::MacLayout || layout == QDialogButtonBox::GnomeLayout);
+		const QList<QRect> first = Places(dialog);
+		size_t uploads = sGateway->Uploads().size();
+		for (int status : { 500, 401, 200 })
+		{
+			sGateway->upload_status = status;
+			sGateway->SetUploadAnswer(status == 200 ? "{\"sceneryId\": 4711}" : string(3000, 'x'));		// far more than there is room for
+			ClickTwice(dialog, upload);
+			QTRY_VERIFY2(Result(dialog).contains(status == 200 ? "4711" : "xxx"), qPrintable(Result(dialog)));
+			QTest::qWait(200);
+			QCOMPARE(sGateway->Uploads().size(), ++uploads);
+			QCOMPARE(Places(dialog), first);
+			if (status == 200) break;
+			QPlainTextEdit * text = dialog->findChild<QPlainTextEdit *>("answer");
+			QVERIFY(text->verticalScrollBar()->maximum() > 0 && text->horizontalScrollBar()->maximum() == 0);
+			ClickTwice(dialog, back);
+			QVERIFY(dialog && dialog->isVisible());
+			QCOMPARE(Shown(dialog), QString("form"));
+			QCOMPARE(Places(dialog), first);
+		}
+#endif
+	}
+
+	void gatewayExportReturn()												// starts an upload only after the user has typed something in the form
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		const size_t uploads = sGateway->Uploads().size();
+		QPointer<QDialog> dialog = ExportToGateway(doc);
+		QVERIFY(dialog);
+		QLineEdit * password = dialog->findChild<QLineEdit *>("password");
+		auto key = [&](Qt::Key k) { QTest::keyClick(dialog->windowHandle(), k); };
+		auto nothing_happens = [&](int questions)
+		{
+			key(Qt::Key_Return);
+			key(Qt::Key_Enter);
+			HeldReturn(dialog->windowHandle());
+			QTest::qWait(150);
+			return dialog && Shown(dialog) == "form" && IsFilledIn(dialog) && sQuestions.size() == questions;
+		};
+		FillIn(dialog);
+		password->setFocus();
+		HeldReturn(dialog->windowHandle());
+		QTest::qWait(150);
+		QVERIFY(Shown(dialog) == "form" && sQuestions.isEmpty());
+		key(Qt::Key_Return);												// the answer to the question is "Cancel"
+		QTRY_COMPARE(sQuestions.size(), 1);
+		QTRY_COMPARE(Shown(dialog), QString("form"));
+		QVERIFY(nothing_happens(1));
+
+		sConfirmAnswer = 1;
+		sGateway->upload_status = 500;
+		sGateway->SetUploadAnswer("broken");
+		password->setFocus();
+		key(Qt::Key_End);
+		key(Qt::Key_X);
+		key(Qt::Key_Backspace);
+		key(Qt::Key_Return);
+		QTRY_VERIFY(Result(dialog).contains("broken"));
+		QCOMPARE(sGateway->Uploads().size(), uploads + 1);
+		HeldReturn(dialog->windowHandle());
+		QCOMPARE(Shown(dialog), QString("result"));
+		key(Qt::Key_Return);												// "Back" has the focus
+		QCOMPARE(Shown(dialog), QString("form"));
+		QVERIFY(nothing_happens(2));
+		QVERIFY2(Text(dialog).contains("may have arrived"), qPrintable(Text(dialog)));
+		key(Qt::Key_Escape);
+		QTRY_VERIFY(!dialog);
+
+		dialog = ExportToGateway(doc);										// everything is filled in
+		QVERIFY(dialog);
+		QVERIFY(nothing_happens(2));
+		QCOMPARE(sGateway->Uploads().size(), uploads + 1);
+#endif
+	}
+
+	void gatewayExportHeldReturn()											// it doesn't answer the real question either
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		const size_t uploads = sGateway->Uploads().size();
+		QPointer<QDialog> dialog = ExportToGateway(doc);
+		QVERIFY(dialog);
+		FillIn(dialog);
+		dialog->findChild<QLineEdit *>("password")->setFocus();
+		bool asked = false, still_there = false;
+		QTimer watch;
+		connect(&watch, &QTimer::timeout, [&]
+		{
+			QPointer<QMessageBox> box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if (!box || !box->isVisible()) return;
+			watch.stop();
+			asked = QTest::qWaitForWindowFocused(box) && box->text().contains("warnings");
+			HeldReturn(box->windowHandle());
+			still_there = box && box->isVisible();
+			if (box) box->escapeButton()->click();
+		});
+		watch.start(20);
+		gPlatformModalHooks = nullptr;
+		auto hooks = qScopeGuard([] { gPlatformModalHooks = &kHooks; });
+		QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);
+		QTRY_VERIFY(asked);
+		QVERIFY(still_there);
+		QTRY_COMPARE(Shown(dialog), QString("form"));
+		QCOMPARE(sGateway->Uploads().size(), uploads);
+#endif
+	}
+
+	void gatewayExportFails_data()
+	{
+		QTest::addColumn<int>("status");
+		QTest::addColumn<QString>("answer");
+		QTest::addColumn<QString>("says");
+		QTest::addColumn<bool>("may_have_arrived");
+		QTest::newRow("refused")		<< 401 << "bad password" << "bad password" << false;
+		QTest::newRow("server error")	<< 500 << "" << "500" << true;
+		QTest::newRow("no answer")		<< 200 << "" << "not able to confirm" << true;
+	}
+	void gatewayExportFails()
+	{
+#if HAS_GATEWAY
+		QFETCH(int, status);
+		QFETCH(QString, answer);
+		QFETCH(QString, says);
+		QFETCH(bool, may_have_arrived);
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		sConfirmAnswer = 1;
+		sGateway->upload_status = status;
+		sGateway->SetUploadAnswer(answer.toStdString());
+		const size_t uploads = sGateway->Uploads().size();
+		QPointer<QDialog> dialog = ExportToGateway(doc);
+		QVERIFY(dialog);
+		FillIn(dialog);
+		QPushButton * upload = dialog->findChild<QPushButton *>("upload"), * back = Button(dialog, "Back"), * close = Button(dialog, "Cancel");
+		QTest::mouseClick(upload, Qt::LeftButton);
+		QTRY_VERIFY2(Result(dialog).contains(says), qPrintable(Result(dialog)));
+		QCOMPARE(Result(dialog).contains("may have arrived"), may_have_arrived);
+		QVERIFY(back->isEnabled() && !upload->isEnabled() && close->isEnabled() && close->text() == "Close");
+		QVERIFY(!dialog->findChild<QProgressBar *>("busy")->isVisible());
+		QCOMPARE(WED_GetCurrentAirport(doc.d)->GetSceneryID(), 7);
+		QTest::mouseClick(back, Qt::LeftButton);
+		QCOMPARE(Shown(dialog), QString("form"));
+		QVERIFY(IsFilledIn(dialog) && upload->isEnabled() && !back->isEnabled() && close->text() == "Cancel");
+		QCOMPARE(Text(dialog).contains("may have arrived"), may_have_arrived);		// also where the user can start the next one
+		QCOMPARE(QApplication::focusWidget(), dialog->findChild<QLineEdit *>("password"));
+
+		sGateway->upload_status = 200;
+		sGateway->SetUploadAnswer();
+		QTest::mouseClick(upload, Qt::LeftButton);
+		QTRY_VERIFY2(Result(dialog).contains("4711"), qPrintable(Result(dialog)));
+		QCOMPARE(sGateway->Uploads().size(), uploads + 2);
+		QCOMPARE(WED_GetCurrentAirport(doc.d)->GetSceneryID(), 4711);
+		QVERIFY(sAlerts.isEmpty());
+#endif
+	}
+
+	void gatewayExportStops()												// before anything is sent
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		const size_t uploads = sGateway->Uploads().size();
+		QPointer<QDialog> dialog = ExportToGateway(doc);
+		QVERIFY(dialog);
+		FillIn(dialog);
+		QPushButton * upload = dialog->findChild<QPushButton *>("upload");
+		QTest::mouseClick(upload, Qt::LeftButton);							// "Cancel" to the question about warnings
+		QTRY_COMPARE(sQuestions.size(), 1);
+		QTRY_COMPARE(Shown(dialog), QString("form"));
+		QVERIFY(IsFilledIn(dialog) && upload->isEnabled() && sAlerts.isEmpty());
+
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);					// only MCP can do this now
+		apt->StartOperation("Hide");
+		SetHidden(apt);
+		apt->CommitOperation();
+		QTest::mouseClick(upload, Qt::LeftButton);
+		QTRY_VERIFY2(Result(dialog).contains("Unhide it"), qPrintable(Result(dialog)));
+		QVERIFY(Button(dialog, "Back")->isEnabled() && !upload->isEnabled());
+		QTest::qWait(200);
+		QCOMPARE(sGateway->Uploads().size(), uploads);
+#endif
+	}
+
+	void gatewayExportBadMetadata()											// for example the login page of a network
+	{
+#if HAS_GATEWAY
+		QTemporaryDir dir;
+		QFile file(dir.filePath("metadata.csv"));
+		QVERIFY(file.open(QIODevice::WriteOnly) && file.write("<html>\n<body>Log in to this network</body>\n</html>\n") > 0);
+		file.close();
+		WED_file_cache_response answer(0, "broken", cache_error_type_client_side, "", cache_status_error);
+		WED_Download::sAsk = [&](const WED_file_cache_request&) { return answer; };
+		Doc doc = NewDoc();
+		FILL(doc);
+		SELECT_AIRPORT(doc, "XTST");
+		if (WED_get_GW_api_url() != sGateway->Url()) qFatal("not the fake Gateway");
+		gApplication->MenuPicked(doc.w, wed_ExportToGateway);
+		QPointer<QDialog> dialog = ShownDialog();
+		QVERIFY(dialog);
+		FillIn(dialog);
+		QPushButton * upload = dialog->findChild<QPushButton *>("upload");
+		QTRY_VERIFY(Text(dialog).contains("broken"));						// and WED goes on asking
+		QVERIFY(!upload->isEnabled());
+		answer = WED_file_cache_response(-1, "", cache_error_type_none, file.fileName().toStdString(), cache_status_available);
+		QTRY_VERIFY2(Text(dialog).contains("can't be read"), qPrintable(Text(dialog)));
+		QVERIFY(!upload->isEnabled() && !file.exists());
+		QTest::keyClick(dialog, Qt::Key_Escape);
+		QTRY_VERIFY(!dialog);
+#endif
+	}
+
+	void gatewayExportAirportGone_data()
+	{
+		QTest::addColumn<bool>("sent");
+		QTest::newRow("before") << false;
+		QTest::newRow("during the upload") << true;
+	}
+	void gatewayExportAirportGone()											// only MCP can do this while the dialog is open
+	{
+#if HAS_GATEWAY
+		QFETCH(bool, sent);
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		sConfirmAnswer = 1;
+		const size_t uploads = sGateway->Uploads().size();
+		QPointer<QDialog> dialog = ExportToGateway(doc);
+		QVERIFY(dialog);
+		FillIn(dialog);
+		auto undo_all = [&] { while (doc.d->GetUndoMgr()->HasUndo()) doc.d->GetUndoMgr()->Undo(); };
+		sGateway->hold = sent;
+		if (!sent) undo_all();
+		QTest::mouseClick(dialog->findChild<QPushButton *>("upload"), Qt::LeftButton);
+		if (sent)
+		{
+			QTRY_COMPARE(sGateway->Uploads().size(), uploads + 1);
+			undo_all();
+			sGateway->hold = false;
+		}
+		QVERIFY(!doc.Find("Test Airport"));
+		QTRY_VERIFY2(Result(dialog).contains("gone") && Result(dialog).contains("4711") == sent, qPrintable(Result(dialog)));
+		QTest::qWait(100);
+		QCOMPARE(sGateway->Uploads().size(), uploads + sent);
+		QCOMPARE(CountUndos(doc), 0);
+		QVERIFY(sAlerts.isEmpty());
+#endif
+	}
+
+	void gatewayExportOtherDocument()										// asks for the same while the first upload runs
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc docs[2] = { NewDoc(), NewDoc() };
+		Front(docs[1]);
+		FILL(docs[1]);
+		SELECT_AIRPORT(docs[1], "XGWA");
+		Front(docs[0]);
+		GATEWAY_READY(docs[0]);
+		sConfirmAnswer = 1;
+		const size_t uploads = sGateway->Uploads().size();
+		QPointer<QDialog> dialog = ExportToGateway(docs[0]);
+		QVERIFY(dialog);
+		FillIn(dialog);
+		sGateway->hold = true;
+		QTest::mouseClick(dialog->findChild<QPushButton *>("upload"), Qt::LeftButton);
+		QTRY_COMPARE(sGateway->Uploads().size(), uploads + 1);
+		ImplOf(docs[1].w)->raise();
+		ImplOf(docs[1].w)->activateWindow();
+		QTest::qWait(300);
+		WED_DoExportToGateway(docs[1].d);
+		QVERIFY(dialog && ShownDialog() == dialog && Shown(dialog) == "result" && Result(dialog).contains("Uploading"));
+		QTest::qWait(100);
+		sGateway->hold = false;
+		QTRY_VERIFY2(Result(dialog).contains("4711"), qPrintable(Result(dialog)));
+		QCOMPARE(sGateway->Uploads().size(), uploads + 1);
+		QCOMPARE(WED_GetCurrentAirport(docs[0].d)->GetSceneryID(), 4711);
+		QVERIFY(WED_GetCurrentAirport(docs[1].d)->GetSceneryID() != 4711);
+#endif
+	}
+
+	void gatewayExportKeepsTypedText()										// see aptImportKeepsTypedText
+	{
+#if HAS_GATEWAY
+		Doc doc = NewDoc();
+		FILL(doc);
+		SELECT_AIRPORT(doc, "XTST");
+		string name;
+		WED_GetCurrentAirport(doc.d)->GetName(name);
+		EditName(doc, name.c_str());
+		if (QTest::currentTestFailed()) return;
+		doc.Type("Typed");
+		QPointer<QDialog> dialog = ExportToGateway(doc);
+		QVERIFY(dialog && dialog->findChild<QLabel *>("airport")->text().contains("Typed"));
+		WED_GetCurrentAirport(doc.d)->GetName(name);
+		QCOMPARE(name, string("Typed"));
+#endif
+	}
+
 	// Of a document that Fill has filled. Shows them and waits until the list is the active window.
 	QDialog *	ShowProblems(const Doc& doc)
 	{
@@ -7640,7 +8078,6 @@ private Q_SLOTS:
 		QTest::newRow("gateway export") << "export";
 		QTest::newRow("metadata") << "metadata";
 #endif
-		QTest::newRow("form") << "form";				// Gateway export
 	}
 
 	void gatewayAndValidateWindowsClose()
@@ -7649,7 +8086,6 @@ private Q_SLOTS:
 		QTemporaryDir dir;
 		Doc doc = NewDoc();
 		FILL(doc);
-		vector<XWinQtImpl *> before = Windows();
 		if (what == "validate")
 			doc.Key(Qt::Key_V, Qt::ControlModifier | Qt::ShiftModifier);
 		else if (what == "apt import")
@@ -7667,11 +8103,8 @@ private Q_SLOTS:
 			else					WED_DoUpdateMetadata(doc.d);
 		}
 #endif
-		else
-			new TestForm;
-		QPointer<QWidget> window = NewWindow(before);
+		QPointer<QDialog> window = ShownDialog();
 		QVERIFY(window);
-		StopTimer(window);									// before it asks for the download
 		QVERIFY(QTest::qWaitForWindowExposed(window->windowHandle()));
 		QVERIFY(window->windowFlags() & Qt::WindowCloseButtonHint);
 		CloseBox(window);
@@ -7687,6 +8120,8 @@ private Q_SLOTS:
 #if HAS_GATEWAY
 		QTest::newRow("gateway import") << "gateway";
 		QTest::newRow("gateway export") << "export";
+		QTest::newRow("gateway export, at once") << "export at once";
+		QTest::newRow("gateway upload") << "upload";
 		QTest::newRow("metadata") << "metadata";
 		QTest::newRow("metadata, at once") << "metadata at once";
 #endif
@@ -7695,12 +8130,19 @@ private Q_SLOTS:
 	{
 		QFETCH(QString, what);
 		QTemporaryDir dir;
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		std::unique_ptr<ExtraLibrary> lib;
+		if (what == "upload") lib.reset(new ExtraLibrary(X_PLANES_LIBRARY));
+#endif
 		Doc doc = NewDoc();
-		FILL(doc);
-		SELECT_AIRPORT(doc, "XTST");
+		if (what != "upload")
+		{
+			FILL(doc);
+			SELECT_AIRPORT(doc, "XTST");
+		}
 		int asked = 0;
 		WED_Download::sAsk = [&](const WED_file_cache_request&) { ++asked; return Loading(10); };
-		vector<XWinQtImpl *> before = Windows();
 		if (what == "apt import")
 		{
 			sFilesAnswer << AptFile(dir);
@@ -7709,19 +8151,31 @@ private Q_SLOTS:
 		else if (what == "validate") gApplication->MenuPicked(doc.w, wed_Validate);
 #if HAS_GATEWAY
 		else if (what == "gateway")	gApplication->MenuPicked(doc.w, wed_ImportGateway);
-		else if (what == "export")	WED_DoExportToGateway(doc.d);
+		else if (what.startsWith("export"))	WED_DoExportToGateway(doc.d);
+		else if (what == "upload")
+		{
+			GATEWAY_READY(doc);
+			WED_Download::sAsk = nullptr;
+			sConfirmAnswer = 1;
+			const size_t uploads = sGateway->Uploads().size();
+			QDialog * dialog = ExportToGateway(doc);
+			QVERIFY(dialog);
+			FillIn(dialog);
+			sGateway->hold = true;							// until init of the next test
+			QTest::mouseClick(dialog->findChild<QPushButton *>("upload"), Qt::LeftButton);
+			QTRY_COMPARE(sGateway->Uploads().size(), uploads + 1);
+		}
 		else						WED_DoUpdateMetadata(doc.d);
 #endif
-		QPointer<QWidget> window = NewWindow(before);
+		QPointer<QDialog> window = ShownDialog();
 		QVERIFY(window);
-		StopTimer(window);									// before it asks for the download
-		const bool at_once = what == "metadata at once";
+		const bool at_once = what.endsWith("at once");
 		if (!at_once)
 		{
 			QVERIFY(QTest::qWaitForWindowExposed(window->windowHandle()));
 			doc.d->Save();									// its messages leave the dialog alone
 			QTest::qWait(300);
-			QVERIFY(window && (asked > 1 || !(what == "gateway" || what.startsWith("metadata"))));
+			QVERIFY(window && (asked > 1 || !(what == "gateway" || what == "export" || what == "metadata")));
 		}
 		const int before_closing = asked;
 		QVERIFY(doc.d->TryClose());
@@ -7950,28 +8404,6 @@ private Q_SLOTS:
 		want[0] = before;
 		for (int n = 0; n < 3; ++n)
 			QVERIFY2(fabs(length(docs[n]) - want[n]) < 0.06, qPrintable(QString("document %1 after undo: %2 m, not %3").arg(n).arg(length(docs[n])).arg(want[n])));
-	}
-
-	void copyPasteInModalDialog()
-	{
-		TestForm * form = new TestForm;
-		QWindow * win = ImplOf(form)->windowHandle();
-		QVERIFY(QTest::qWaitForWindowActive(win));
-		QTRY_VERIFY(ImplOf(form)->ready && ImplOf(form)->sent_active);
-		QTest::keyClick(win, Qt::Key_Tab);
-		for (char c : { 'a', 'b', 'c' }) QTest::keyClick(win, c);
-		QCOMPARE(form->GetField(1), string("abc"));
-		QTest::keyClick(win, Qt::Key_Home);
-		QTest::keyClick(win, 'x');
-		QTest::keyClick(win, Qt::Key_End);
-		QTest::keyClick(win, 'y');
-		QCOMPARE(form->GetField(1), string("xabcy"));
-		QTest::keyClick(win, Qt::Key_A, Qt::ControlModifier);
-		QTest::keyClick(win, Qt::Key_C, Qt::ControlModifier);
-		QTest::keyClick(win, Qt::Key_End);
-		QTest::keyClick(win, Qt::Key_V, Qt::ControlModifier);
-		QCOMPARE(form->GetField(1), string("xabcyxabcy"));
-		form->AsyncDestroy();
 	}
 
 	void libraryPicksTool()

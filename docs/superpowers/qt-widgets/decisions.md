@@ -795,3 +795,20 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **A hidden airport can't be uploaded.** WED says so before it changes or asks anything. It arrived empty, as the validation and the exports leave hidden things out. "Export apt.dat" and "Export Scenery Pack"
   still leave out hidden airports without a word: that is what hiding is for. Asked for one hidden airport or group, "validate" over MCP reports an error.
 - **After a redirect, 400 to 499 no longer means that nothing arrived.** The first server may have got everything before it sent WED on. Decision 71 still holds without a redirect.
+
+## 74. The window for uploads to the Gateway (2026-12-26, part 6, Task 9)
+
+- **While WED uploads, the window can't be closed,** not with Esc and not with the close box, and all buttons are disabled. Before, closing it broke off the upload, perhaps after the airport had arrived. Closing the document
+  or quitting WED still does that; it can take up to 30 s if the upload is just connecting.
+- **The buttons are always there and only disabled.** The plan said "no buttons" while it uploads. But buttons that come and go move the others, and a second click could then press the wrong one.
+- **Return uploads only after the user has typed something in the form** since it was last shown. User name, password and comment are still there from the last upload, so else one Return too many, meant for the question
+  or the error before, would send the airport again. A click on "Upload" always works.
+- **A Return that is held down does nothing** while this window is open, except in the comment. Else it would also press "Export" in the question about warnings. On the Mac that question is the system's own window,
+  so that part can only be checked there.
+- **The result is a text that scrolls and can be copied,** not a label as planned: a server can send any text, and a label would cut it or make the window larger.
+- **After an upload that may have arrived, the form says so too,** next to "Upload", and not only the page with the error.
+- **If something else came in place of the list of metadata,** such as the login page of a network, WED says so and uploads nothing. To try again, open the window again.
+- **The name of the airport is the one that is being typed,** as WED ends an open edit before it opens the window.
+- **The successful upload is told with the scenery ID.** If the airport is gone from the document by then, that is the only place where the user sees it.
+- **`WordWrap` is gone too,** as only the old window used it.
+- **Reverse:** `reject`, `keyPressEvent`, `eventFilter`, `ShowWork` and `ShowResult` in `WED_GatewayExportDialog.qt.cpp`.

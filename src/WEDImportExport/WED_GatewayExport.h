@@ -33,7 +33,7 @@ class CmdLine;
 class curl_http_get_file;
 
 int		WED_CanExportToGateway(IResolver * resolver);
-void	WED_DoExportToGateway(WED_Document * resolver);
+void	WED_DoExportToGateway(WED_Document * resolver);		// in WED_GatewayExportDialog.qt.cpp
 
 bool GatewayExport_has_3d(WED_Airport * who);
 bool Enforce_MetaDataGuiLabel(WED_Airport * apt);
@@ -53,7 +53,8 @@ enum GatewayUploadResult { upload_ready, upload_cancelled, upload_failed };		// 
 // The export target is as before afterwards, except when cancelled: then it stays on the Gateway, so that Validate shows the same problems.
 GatewayUploadResult	WED_MakeGatewayUpload(WED_Document * doc, WED_Airport * apt, const string& csv_path, GatewayUpload& io, string& error);
 int		WED_ReadUploadAnswer(const vector<char>& answer, string& error);		// the new scenery ID, or -1
-// Both texts warn the user if the airport may have arrived all the same. This one takes the server's text out of curl, so call it once.
+extern const char * const kMayHaveArrived;
+// Both texts contain it if the airport may have arrived all the same. The second one takes the server's text out of curl, so call it once.
 string	WED_UploadErrorText(curl_http_get_file& curl);
 
 // A WED that was started for a test (--mcp, --mcp_port, --prefs or --xsystem) may upload only to this computer.

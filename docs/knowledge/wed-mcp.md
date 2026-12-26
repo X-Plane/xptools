@@ -58,7 +58,7 @@ compiled into every build, Release included.
   queue "Start empty", then "Yes". Without an answer it doesn't open. The questions and answers are in the tool result.
 - **The hooks install only after the server starts.** Asserts that fire earlier, such as the DEV command-table check,
   still show a real modal.
-- **WED's own non-OS dialog windows are not intercepted.** That covers `GUI_FormWindow`-based dialogs,
+- **WED's own non-OS dialog windows are not intercepted.** That covers the imports, the metadata update,
   the results of a validation and the Gateway dialogs. Tools must avoid code paths that open them. The results of a validation
   (`execute_command` with `wed_Validate` or an export) are modeless and block nothing.
 

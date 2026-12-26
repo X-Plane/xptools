@@ -101,9 +101,6 @@ void		GUI_Button::MouseUp  (int x, int y, int button)
 	if (new_hilite)
 	{
 		switch(mBehavior) {
-		case btn_Push:
-			SetValue(0.0);
-			break;
 		case btn_RadioChk:
 			SetValue(1.0 - GetValue());
 			for (int n = 0; n < mRadios.size(); ++n)
@@ -129,20 +126,6 @@ void		GUI_Button::Draw(GUI_GraphState * state)
 					(mHilite ? mCellOnHilite : mCellOnReg ) :
 					(mHilite ? mCellOffHilite : mCellOffReg );
 	switch(mBehavior) {
-	case btn_Push:
-		{
-			GUI_DrawHorizontalStretch(state,mResource.c_str(),bounds,tile_p);
-
-			if (!desc.empty())
-			{
-				w = GUI_MeasureRange(font_UI_Basic, desc.data(), desc.data() + desc.size());
-				w = (bounds[2] - bounds[0] - w) / 2;
-				h = GUI_GetLineAscent(font_UI_Basic);
-				h = (bounds[3] - bounds[1] - h) / 2;
-				GUI_FontDraw(state, font_UI_Basic, c, bounds[0] + w, bounds[1] + h + GUI_GetLineDescent(font_UI_Basic), desc.c_str());
-			}
-		}
-		break;
 	case btn_RadioChk:
 		{
 			GUI_DrawCentered(state, mResource.c_str(), bounds, -1, 0, tile_p, &w, &h);

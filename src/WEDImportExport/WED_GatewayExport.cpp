@@ -27,8 +27,6 @@
 
 #if HAS_GATEWAY
 
-// MSVC insanity: XWin must come in before ANY part of the IOperation interface or Ben's stupid #define to get file/line numbers on ops hoses the MS headers!
-#include "GUI_FormWindow.h"
 #include "WED_MetaDataDefaults.h"
 #include "WED_Menus.h"
 
@@ -37,7 +35,6 @@
 #include "PlatformUtils.h"
 #include "FileUtils.h"
 #include "curl_http.h"
-#include "WED_FileCache.h"
 
 #include "WED_DSFExport.h"
 #include "WED_Globals.h"
@@ -45,7 +42,6 @@
 #include "WED_HierarchyUtils.h"
 #include "WED_ToolUtils.h"
 
-#include "WED_UIDefs.h"
 #include "WED_Validate.h"
 #include "WED_ToolUtils.h"
 #include "WED_Airport.h"
@@ -55,8 +51,6 @@
 #include "WED_SceneryPackExport.h"
 #include "WED_AptIE.h"
 #include "GUI_Application.h"
-#include "GUI_Help.h"
-#include "WED_Messages.h"
 #include "WED_ATCFlow.h"
 
 #include "WED_TaxiRoute.h"
@@ -72,7 +66,6 @@
 #include "WED_ExclusionZone.h"
 #include "WED_RoadEdge.h"
 #include "WED_StringPlacement.h"
-#include "GUI_Timer.h"
 #include "GUI_Resources.h"
 #include "WED_Version.h"
 #include "WED_Url.h"
@@ -95,17 +88,6 @@
 #define ATC_TAXI_ROUTE_TAG 2
 #define ATC_GROUND_ROUTES_TAG 8
 #define ROADS_TAG 86
-
-static string saved_uname;
-static string saved_passwd;
-static string saved_comment;
-
-enum {
-	gw_icao = 1,
-	gw_username,
-	gw_password,
-	gw_comments
-};
 
 static bool is_of_class(WED_Thing * who, const char ** classes)
 {
@@ -237,7 +219,7 @@ static int file_to_uu64(const string& path, string& enc)
 
 //--The upload without a window-----------------------------------------------
 
-static const char * k_may_have_arrived = "The airport may have arrived all the same. Look at the Gateway before you upload it again, or it is there twice.";
+const char * const kMayHaveArrived = "The airport may have arrived all the same. Look at the Gateway before you upload it again, or it is there twice.";
 
 GatewayUploadResult WED_MakeGatewayUpload(WED_Document * doc, WED_Airport * apt, const string& csv_path, GatewayUpload& io, string& error)
 {
@@ -471,7 +453,7 @@ int WED_ReadUploadAnswer(const vector<char>& answer, string& error)
 		}
 	}
 	catch(const std::exception&) { }		// JsonCpp throws if the answer is no object, or nested too deeply
-	error = string("I was not able to confirm that your scenery was uploaded.\n") + why + "\n" + k_may_have_arrived;
+	error = string("I was not able to confirm that your scenery was uploaded.\n") + why + "\n" + kMayHaveArrived;
 	return -1;
 }
 
@@ -504,7 +486,7 @@ string WED_UploadErrorText(curl_http_get_file& curl)
 	// After a redirect another server or address says that; the first one may have got the whole body.
 	const bool refused = err >= 400 && err <= 499 && !curl.is_redirected();
 	if(!nothing_sent && !refused)
-		ss << "\n" << k_may_have_arrived;
+		ss << "\n" << kMayHaveArrived;
 
 	return ss.str();
 }
@@ -513,262 +495,9 @@ string WED_UploadErrorText(curl_http_get_file& curl)
 #pragma mark -
 //------------------------------------------------------------------------------------------------------------
 
-//--WED_GatewayExportDialog--------------------------------------------------
-enum expt_dialog_stage
-{
-	expt_dialog_download_airport_metadata,
-	expt_dialog_upload_to_gateway,
-	expt_dialog_done //Error or not
-};
-
-class	WED_GatewayExportDialog : public GUI_FormWindow, public GUI_Timer {
-public:
-	WED_GatewayExportDialog(WED_Airport * apt, WED_Document * resolver);
-	~WED_GatewayExportDialog() { delete mCurl; }		// its thread writes to mResponse
-
-	//When pressed, opens up the developer blog post about the Gateway
-	virtual void AuxiliaryAction();
-
-	//When pressed, attempts to submit current airport to the gateway
-	virtual void Submit();
-
-	//When pressed, form window is closed
-	virtual void Cancel();
-
-	//Called each time WED's timer is fired, checks download progress
-	virtual	void TimerFired(void);
-
-	virtual	void ReceiveMessage(GUI_Broadcaster * inSrc, intptr_t inMsg, intptr_t inParam);
-
-	static const string& GetAirportMetadataCSVPath();
-
-private:
-
-	//The airport we are attempting to upload
-	WED_Airport*			mApt;
-
-	//Where the airport metadata csv file was ultimately downloaded to
-	static string           mAirportMetadataCSVPath;
-
-	//Cache request for requesting airport metadata csv
-	WED_file_cache_request  mCacheRequest;
-
-	//The handle used to download the airport metadata csv
-	curl_http_get_file*     mCurl;
-
-	//The phase of the state in the dialog box
-	expt_dialog_stage		mPhase;
-	WED_Document *			mResolver;
-
-	set<int>				mProblemChildren;
-
-	vector<char>			mResponse;
-
-	void StartCSVDownload();
-};
-
-//Static member definitions
-string WED_GatewayExportDialog::mAirportMetadataCSVPath = "";
-
-const string& WED_GatewayExportDialog::GetAirportMetadataCSVPath()
-{
-	return mAirportMetadataCSVPath;
-}
-
 int WED_CanExportToGateway(IResolver * resolver)
 {
 	return 1;
-}
-
-void WED_DoExportToGateway(WED_Document * resolver)
-{
-	if(WED_HasSingleSelectionOfType(resolver, WED_Airport::sClass) == NULL)
-	{
-		DoUserAlert("To export an airport to the X-Plane Scenery Gateway, please first select the airport in the hierarchy pane.");
-		return;
-	}
-
-	WED_Airport * apt = SAFE_CAST(WED_Airport,WED_HasSingleSelectionOfType(resolver, WED_Airport::sClass));
-
-	if(!apt)
-		return;
-
-	new WED_GatewayExportDialog(apt, resolver);
-}
-
-WED_GatewayExportDialog::WED_GatewayExportDialog(WED_Airport * apt, WED_Document * resolver) :
-	GUI_FormWindow(gApplication, "Airport Scenery Gateway", 500, 400),
-	mApt(apt),
-	mCurl(NULL),
-	mPhase(expt_dialog_download_airport_metadata),
-	mResolver(resolver)
-{
-	mResolver->AddListener(this);
-	this->Reset("Learn More", "Upload", "Cancel", false);
-
-	string icao, name;
-	apt->GetICAO(icao);
-	apt->GetName(name);
-
-	this->AddFieldNoEdit(gw_icao,icao,name);
-	this->AddField(gw_username,"User Name",saved_uname);
-	this->AddField(gw_password,"Password",saved_passwd,ft_password);
-	this->AddField(gw_comments,"Comments",saved_comment,ft_big);
-
-	StartCSVDownload();
-}
-
-void WED_GatewayExportDialog::StartCSVDownload()
-{
-	mCacheRequest.in_domain = cache_domain_metadata_csv;
-	mCacheRequest.in_folder_prefix = "scenery_packs";
-	mCacheRequest.in_url = WED_URL_AIRPORT_METADATA_CSV;
-
-	Start(0.1);
-}
-
-void WED_GatewayExportDialog::ReceiveMessage(GUI_Broadcaster * inSrc, intptr_t inMsg, intptr_t inParam)
-{
-	if(inSrc != mResolver)
-		GUI_FormWindow::ReceiveMessage(inSrc, inMsg, inParam);
-	else if(inMsg == msg_DocumentDestroyed)
-	{
-		Stop();
-		mApt = NULL;
-		mPhase = expt_dialog_done;
-		this->AsyncDestroy();
-	}
-}
-
-void WED_GatewayExportDialog::Cancel()
-{
-	this->AsyncDestroy();
-}
-
-void WED_GatewayExportDialog::AuxiliaryAction()
-{
-	GUI_LaunchURL(WED_URL_UPLOAD_OK);
-}
-
-
-void WED_GatewayExportDialog::Submit()
-{
-	if(mPhase == expt_dialog_upload_to_gateway)
-	{
-		DebugAssert(mApt);
-		GatewayUpload upload;
-		upload.user = saved_uname = this->GetField(gw_username);
-		upload.password = saved_passwd = this->GetField(gw_password);
-		upload.comment = saved_comment = this->GetField(gw_comments);
-
-		string error;
-		const GatewayUploadResult result = WED_MakeGatewayUpload(mResolver, mApt, mAirportMetadataCSVPath, upload, error);
-		if(result == upload_cancelled)
-		{
-			this->AsyncDestroy();   // save the user having to cancel the submission
-			return;
-		}
-		mProblemChildren = upload.problem_ids;
-		if(result == upload_ready)
-			mCurl = WED_SendToGateway(upload.request, &mResponse, error);
-		if(!mCurl)
-		{
-			DoUserAlert(error.c_str());
-			return;
-		}
-		this->Reset("", "", "", false);
-		this->AddLabel("Uploading airport to Gateway.");
-		this->AddLabel("This could take up to one minute.");
-		Start(1.0);
-	}
-	else if(mPhase == expt_dialog_done)
-	{
-		this->AsyncDestroy();
-	}
-}
-
-void WED_GatewayExportDialog::TimerFired()
-{
-
-	if(mPhase == expt_dialog_download_airport_metadata)
-	{
-		WED_file_cache_response res = gFileCache.request_file(mCacheRequest);
-		if(res.out_status != cache_status_downloading)
-		{
-			Stop();
-
-			if(res.out_status == cache_status_available)
-			{
-				WED_GatewayExportDialog::mAirportMetadataCSVPath = res.out_path;
-				mPhase = expt_dialog_upload_to_gateway;
-				this->AddLabel("Airport metadata defaults have been downloaded succesfully.");
-			}
-			else if(res.out_status == cache_status_error)
-			{
-				mPhase = expt_dialog_done;
-				this->AddLabel(WordWrap(res.out_error_human));
-			}
-		}
-		return;
-	}
-
-	if(mCurl != NULL && mPhase == expt_dialog_upload_to_gateway)
-	{
-		if(mCurl->is_done())
-		{
-			Stop();
-
-			string good_msg = "";
-			string bad_msg = "";
-
-			mPhase = expt_dialog_done;
-			if(mCurl->is_ok())
-			{
-				const int new_id = WED_ReadUploadAnswer(mResponse, bad_msg);
-				if(new_id > 0)
-				{
-					mApt->StartOperation("Successful submition to gateway.");
-					mApt->SetSceneryID(new_id);
-					mApt->CommitOperation();
-
-					good_msg = "Your airport has been successfully uploaded and will be visible to all users on\nthe gateway once a moderator approves it.";
-				}
-			}
-			else
-			{
-				bad_msg = WED_UploadErrorText(*mCurl);
-			}
-
-			if(!good_msg.empty())
-			{
-				LOG_MSG("I/GWExp %s", good_msg.c_str());
-				this->Reset("Learn More", "OK","", true);
-				this->AddLabel(good_msg);
-			}
-			else
-			{
-				LOG_MSG("E/GWExp %s", bad_msg.c_str());
-				this->Reset("", "","Cancel", true);
-				this->AddLabel(WordWrap(bad_msg));
-			}
-
-			delete mCurl;
-			mCurl = NULL;
-
-			if(!mProblemChildren.empty())
-			{
-				DoUserAlert("One or more objects could not exported - check for self intersecting polygons and closed-ring facades crossing DFS boundaries.");
-				ISelection * sel = WED_GetSelect(mResolver);
-				WED_Thing * wrl = WED_GetWorld(mResolver);
-				wrl->StartOperation("Select broken items.");
-				sel->Clear();
-				for(int id : mProblemChildren)
-					if(WED_Thing * t = dynamic_cast<WED_Thing *>(mResolver->GetArchive()->Fetch(id)))
-						sel->Insert(t);
-				wrl->CommitOperation();
-			}
-		}
-	}
 }
 
 bool Enforce_MetaDataGuiLabel(WED_Airport * apt)

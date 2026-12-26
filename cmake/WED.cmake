@@ -245,6 +245,7 @@ set (WED_SOURCES
 	src/WEDImportExport/WED_Download.qt.h
 	src/WEDImportExport/WED_GatewayExport.cpp
 	src/WEDImportExport/WED_GatewayExport.h
+	src/WEDImportExport/WED_GatewayExportDialog.qt.cpp
 	src/WEDImportExport/WED_GatewayImport.cpp
 	src/WEDImportExport/WED_GatewayImport.h
 	src/WEDImportExport/WED_GatewayImportDialog.qt.cpp
@@ -411,10 +412,6 @@ set (WED_SOURCES
 	src/GUI/GUI_FilterBar.h
 	src/GUI/GUI_Fonts.cpp
 	src/GUI/GUI_Fonts.h
-	src/GUI/GUI_FormWindow.cpp
-	src/GUI/GUI_FormWindow.h
-	src/GUI/GUI_Label.cpp
-	src/GUI/GUI_Label.h
 	src/GUI/GUI_GraphState.cpp
 	src/GUI/GUI_GraphState.h
 	src/GUI/GUI_Listener.cpp
@@ -589,7 +586,6 @@ set(WED_RESOURCE_FILES
 
 	${CMAKE_SOURCE_DIR}/src/WEDResources/sans.ttf
 	# ${CMAKE_SOURCE_DIR}/src/WEDResources/pushbutton.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/push_buttons.png
 	# ${CMAKE_SOURCE_DIR}/src/WEDResources/checkbutton.png
 	# ${CMAKE_SOURCE_DIR}/src/WEDResources/radiobutton.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tabs.png

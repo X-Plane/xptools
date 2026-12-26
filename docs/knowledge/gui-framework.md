@@ -87,7 +87,7 @@ The comment at the top of `XWin.qt.h` has the rules for code that runs such a lo
 
 `XWin::Closed()` is called when the user closes a window, and Qt's own close is always refused. If `Closed()` returns true, the
 window is **only hidden**: nothing deletes the C++ object. So a `GUI_Destroyable` window must call `AsyncDestroy()` itself, or it
-stays in memory, still listening. `GUI_FormWindow::Closed()` does that for the Gateway export dialog.
+stays in memory, still listening.
 
 The convention in WED: override `Closed()`, destroy yourself (`AsyncDestroy()`), and **return false**.
 `WED_DocumentWindow::Closed` calls `TryClose()` and returns false.
@@ -255,7 +255,7 @@ measurement UTF-8-aware (`UTF8_next`, `UTF8_decode` from `GUI_Unicode.h`).
 ### Layer violation
 
 `GUI_TextTable.cpp` includes `WED_Sign_Editor.h`, `WED_Road_Selector.h`, `WED_Line_Selector.h`,
-`WED_UIDefs.h`, and `WED_ToolUtils.h`. `GUI_FormWindow.cpp` and `GUI_FilterBar.cpp` include
+`WED_UIDefs.h`, and `WED_ToolUtils.h`. `GUI_FilterBar.cpp` includes
 `WED_Colors.h`. So `src/GUI` can't be built without WED. Popup cell editors (`gui_Cell_TaxiText`,
 `gui_Cell_RoadType`, `gui_Cell_LineEnumSet`) are WED classes hosted in a full-window
 `GUI_MouseCatcher` pane, and a click outside the editor broadcasts `GUI_MOUSE_OUTSIDE_BOUNDS`.
@@ -527,7 +527,7 @@ About and Preferences: a `QDialog` with `show()`, never `exec()`, so no event lo
 
 ### Dialogs about one document (`WED_DocDialog`, `WED_Download`)
 
-The metadata update, `WED_MetadataDialog.qt.cpp`, the apt.dat import, `WED_AptImportDialog.qt.cpp`, the Gateway import, `WED_GatewayImportDialog.qt.cpp`, and the results of a validation, `WED_ValidateList.qt.cpp`.
+The metadata update, `WED_MetadataDialog.qt.cpp`, the apt.dat import, `WED_AptImportDialog.qt.cpp`, the Gateway import, `WED_GatewayImportDialog.qt.cpp`, the upload to the Gateway, `WED_GatewayExportDialog.qt.cpp`, and the results of a validation, `WED_ValidateList.qt.cpp`.
 - **`WED_DocDialog` deletes itself at once when its document closes,** in `ReceiveMessage`. With `deleteLater` it would stay on the screen for a moment and its timers would
   go on. It is safe because a document can't close while an alert or question is open, so no function of the dialog is on the stack then.
 - **Application-modal and shown with `show()`**, except for the results of a validation (`setModal(true)`; window-modal would be a sheet on the Mac). The MCP server can still change the document or run another
@@ -540,6 +540,10 @@ The metadata update, `WED_MetadataDialog.qt.cpp`, the apt.dat import, `WED_AptIm
   without anything to press can take it too; `setFocus` doesn't ask for the focus policy.
 - **Don't hide or resize buttons of a dialog while the user works in it,** disable them. `QDialogButtonBox` moves the others together, and the second click of a double-click presses what is there then. Which one that is depends
   on the desktop: test with a style that forces `SH_DialogButtonLayout`.
+- **A held Return presses every button that gets the focus,** also in the next dialog and in an alert: Qt clicks on key repeats too. Where a press can't be taken back, drop them.
+  The upload to the Gateway does it with an event filter on `qApp`, and it ignores Return until the user has typed something in the form.
+- **Text from a server goes into a read-only `QPlainTextEdit`,** not a `QLabel`: it scrolls, breaks words of any length and is never read as HTML, and the buttons stay where they are.
+- **`WED_ShowDialog` deletes the dialog that is open** if it belongs to another document. If that one may be in the middle of something, look at it first, as `WED_DoExportToGateway` does.
 - **Before slow work, set the text and go on from a `QTimer::singleShot`.** On Wayland `repaint()` alone doesn't reach the screen.
 - **`WED_Download`** shows and gets one file from the cache. It has one `QTimer` as a member, so nothing calls back once the widget is gone. It stops when it is hidden, but
   not when the user minimizes the window. Its callbacks may delete it: call them last.
@@ -617,7 +621,7 @@ A search field, a `QTreeView` and the number of selected rows, while searching a
   for one second at most.
 - `GUI_VK_*` above 0x7F are negative, as the constants are `char`. Compare with the constants, never with the number.
 - **A text field ignores a key without a character**, even Home and End, which it recognizes by `GUI_VK_*`. So these two
-  come with 1 and 4, as on the Mac. The fields of a `GUI_FormWindow` refuse those, so the form passes the two keys by VK.
+  come with 1 and 4, as on the Mac.
 - On Windows Qt reports a dead key (such as `´`) only together with the next key, and with both Shift keys held only the
   first press and the last release.
 
@@ -796,7 +800,7 @@ affects every tool.
 - [wed-import-export.md](wed-import-export.md): modal import/export dialogs (`AsyncDestroy`,
   `Closed()` conventions).
 - [wed-network-and-filecache.md](wed-network-and-filecache.md): downloads never call back, so
-  `GUI_Timer` polls drive them all; the upload dialog relies on `GUI_FormWindow::Reset` removing its buttons.
+  timers that poll drive them all.
 - [wed-validation.md](wed-validation.md): the list of problems is a modeless
   `WED_DocDialog`; export proceeds before the user has seen it.
 - [utils-platform-and-files.md](utils-platform-and-files.md): `PlatformUtils`

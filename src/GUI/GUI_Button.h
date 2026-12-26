@@ -28,7 +28,6 @@
 
 enum GUI_ButtonType {
 
-	btn_Push,		// Push: hilites while mouse down and in, resets val to 0 on a click.
 	btn_RadioChk	// Sets itself to 1 and its radio friends to 0, or back to 0 if it was 1: so none of them may be on.
 };
 

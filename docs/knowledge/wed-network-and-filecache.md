@@ -184,11 +184,9 @@ Callers that check only `out_status` will try to parse the partial file.
 
 Only `available`, `downloading` and `error` are handled consistently. **`cache_status_cooling` is handled
 differently by each caller**, so check it when you touch any of these:
-- **`WED_Download` handles all of them; use it for new dialogs.** The metadata update and the Gateway import do. It shows the reason and the countdown, and goes on asking, so the
+- **`WED_Download` handles all of them; use it for new dialogs.** The metadata update, the Gateway import and the upload do. It shows the reason and the countdown, and goes on asking, so the
   cache starts the next try. It takes "available" with an error text as a failure and doesn't ask again. After `error` *or* a first
   answer of `cooling`, from an earlier failure, it calls `failed`. Each failure is in the log with its address. See [gui-framework.md](gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download).
-- `WED_GatewayExportDialog` stops the timer on cooling and hangs in the
-  download phase. On error it shows the cache's text.
 - `WED_SlippyMap` keeps one request in flight at a time (`m_cache_request`). On error it records
   `m_cache[res.out_path] = 0`, but `out_path` is `""` on error, so the failed tile isn't marked and gets
   requested again next frame. That request comes back as cooling, which the slippy map ignores, so it polls
@@ -201,12 +199,10 @@ differently by each caller**, so check it when you touch any of these:
   **busy-spins** on `request_file` with no sleep until the status leaves downloading. It freezes the UI for
   the whole download.
 
-### Destroying the Gateway export dialog breaks off its upload
+### Closing the document breaks off its upload
 
-`WED_GatewayExportDialog` owns a raw `curl_http_get_file* mCurl` that writes into the member `mResponse`. Its
-destructor deletes `mCurl`, which blocks (see above). The upload phase has no buttons, but the dialog also
-closes when its document does (`msg_DocumentDestroyed`), and it has a close box. The Gateway may have
-the scenery already then, without WED storing its new scenery ID.
+`WED_GatewayExportDialog` can't be closed while it uploads. But it goes with its document, also when WED quits. Its destructor joins the thread of `mCurl`, which blocks (see above), up to 30 s
+while curl connects. The Gateway may have the scenery already then, without WED storing its new ID. `mAnswer`, which the thread writes to, is declared before `mCurl` so that it lives longer.
 
 ## TLS / Certificates
 
@@ -269,7 +265,6 @@ body, which verbose mode doesn't log. `UTL_http_encode_url` encodes only spaces.
 - [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md): what happens to a cached tile after it is
   on disk. `WED_SlippyMap` decodes it as PNG with gamma 0 (raw bytes), falls back to JPEG, and tints the
   pixels in place assuming `pad == 0` and bottom-up BGR rows.
-- [gui-framework.md](gui-framework.md): the timer in `WED_Download` or a `GUI_Timer` drives all polling, and `GUI_FormWindow::Reset`
-  controls which dialog buttons exist during uploads.
+- [gui-framework.md](gui-framework.md): the timers that poll: `WED_Download` for the cache, `WED_GatewayExportDialog` for its upload.
 - [utils-platform-and-files.md](utils-platform-and-files.md): `GetCacheFolder()` per platform, and
   `FILE_get_directory_recursive` path building, which the cache's path matching depends on.

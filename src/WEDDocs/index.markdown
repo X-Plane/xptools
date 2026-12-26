@@ -835,7 +835,7 @@ To upload a scenery package to the Gateway:
 
 7. Input your username, password, and text description.
 
-8. Click "Upload."
+8. Click "Upload." This can take a few minutes, and the window can't be closed until it is done. If WED says that the airport may have arrived all the same, look at the Gateway before you upload it again.
 
 To track your airport's progress on the Gateway:
 

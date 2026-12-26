@@ -44,9 +44,9 @@ Priority: not data loss, but fix it with the map's frame in part 10 of the Qt po
 ### Airport metadata edits bypass undo
 `WED_Airport::AddMetaDataKey` / `EditMetaDataKey` (`src/WEDEntities/WED_Airport.cpp`) —
 confirmed 2026-09-25. They mutate `meta_data_vec_map` without calling `StateChanged()` first,
-so edits made inside commands (Gateway-target pack export heuristics such as country codes)
-aren't captured: `UndoToMark` after Gateway export can't revert them. Update Metadata calls
-`StateChanged()` itself and can be undone. Fix: call `StateChanged()` before mutating (as
+so edits made inside commands aren't captured. The heuristics of a pack export with the Gateway as target
+(country codes, for example) still do that: `UndoToMark` can't revert them. The upload to the Gateway, Update Metadata and
+"Add Metadata" call `StateChanged()` themselves and can be undone. Fix: call `StateChanged()` before mutating (as
 `WED_Airport::SetNthProperty` does).
 See [wed-entities.md](knowledge/wed-entities.md#writing-value-directly-bypasses-undo).
 
@@ -429,10 +429,6 @@ See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md).
 `fill_in_airport_metadata_defaults` (`src/WEDImportExport/WED_MetaDataDefaults.cpp`) — from source, 2026-12-26, not seen. It takes `column_headers[i]` for each cell of the
 airport's row, and `CSVParser` only fills up rows that are too short. Fix: stop at the header's size.
 
-### Gateway export hangs on `cache_status_cooling`
-The dialog stops its timer on cooling and never advances (import advances silently instead).
-See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#what-consumers-do-with-each-status).
-
 ### Ortho import "Kpix" sizing uses the clamped texture size
 Uses the size after `GL_MAX_TEXTURE_SIZE` clamping rather than the file's real size.
 See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md).
@@ -722,8 +718,8 @@ See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#wedtce-where-it-really-dif
 
 ### GUI → WED layering violations
 `GUI/GUI_TextTable.cpp` includes `WED_UIDefs.h`, `WED_ToolUtils.h`, `WED_Sign_Editor.h`,
-`WED_Line_Selector.h`, `WED_Road_Selector.h`; `GUI_FilterBar.cpp` and `GUI_FormWindow.cpp`
-include `WED_Colors.h`. Move the WED-specific editors/theming to the WED side (principle 8).
+`WED_Line_Selector.h`, `WED_Road_Selector.h`; `GUI_FilterBar.cpp`
+includes `WED_Colors.h`. Move the WED-specific editors/theming to the WED side (principle 8).
 See [wed-design-principles.md](knowledge/wed-design-principles.md#8-wed-is-strictly-layered-on-top-of-gui).
 
 ### Reverse and Rotate work twice if a polygon and its ring are both selected

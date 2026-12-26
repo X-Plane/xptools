@@ -289,7 +289,7 @@ So don't call `DoUserAlert` for a new failure in there. What is wrong with an ex
    put argument, not through `gFileCache`), only ever through `WED_SendToGateway`. The API URL can be overridden with
    `--gateway_api_url`. A WED that was started for a test sends only to this computer
    ([wed-mcp.md](wed-mcp.md#isolation-flags-wed_appmaincpp)).
-8. On success, store the returned `sceneryId`.
+8. On success, store the returned `sceneryId`. If the airport is gone by then, the text gives the ID.
 
 Other JSON fields: `additionalMetadata`, `aptName`, `artistComments`, `clientVersion`
 (`WED_VERSION_NUMERIC`, which the Gateway uses to detect outdated WED), `latitude`/`longitude`
@@ -300,6 +300,9 @@ Other JSON fields: `additionalMetadata`, `aptName`, `artistComments`, `clientVer
 - **Problem objects come back as IDs,** as the upload takes a while and the user may have undone something by then.
 - **An upload that failed may have arrived.** `WED_UploadErrorText` says so, except after 400 to 499 without a redirect and if curl never asked for the body
   (`curl_http_get_file::is_nothing_sent`). A 303 comes after the whole body, and the 404 after it is from another address (`is_redirected`). An answer without a scenery ID gets the same warning. Keep it: else the user sends the airport twice.
+- **One press of "Upload" sends at most once.** `mBusy` is set from the press until the result is known: all buttons are disabled then, and `reject` does nothing, so Esc and the close box don't
+  either. The command for a second document only raises the dialog. What still ends an upload is the end of its document.
+- The user name, the password and the comment live in statics until WED ends. They are never saved or logged.
 - To test it: an airport without errors for the Gateway needs a boundary, a country with its iso3166 code and objects from X-Plane's own library (`GatewayReady` in `WEDQtTest.cpp`).
 
 **Gateway import** (`WED_GatewayImportDialog.qt.cpp`): metadata CSV → `<api>/airports` → one airport: `<api>/airport/<ID>`, the versions, several: straight on → `<api>/scenery/<id>` for each →
@@ -350,11 +353,7 @@ WED instances can export in parallel.
 - [utils-platform-and-files.md](utils-platform-and-files.md) — the Windows `mkdtemp` shim for
   the temporary folder of an upload, `FILE_compress_dir`,
   `XObj8Write` for terrain OBJs, and `FILE_find_dsfs`.
-- [gui-framework.md](gui-framework.md) — the Gateway upload is a `GUI_FormWindow`; the imports and the metadata update are
-  [Qt dialogs](gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download). The old one is
-  written as callbacks because the modal constructor returns immediately, polls
-  from a `GUI_Timer`, and closes with `AsyncDestroy()`. Read its `Closed()` and
-  `GUI_Destroyable` notes before changing how a dialog tears down.
+- [gui-framework.md](gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download) — the rules for the dialogs of the imports, the upload and the metadata update.
 - [wed-map-and-tce.md](wed-map-and-tce.md) — `WED_AptImportDialog` and
   `WED_GatewayImportDialog` hold the `WED_MapPane*` and call `ZoomShowSel()` after importing.
 - [wed-network-and-filecache.md](wed-network-and-filecache.md) — `gFileCache` domains used for the
