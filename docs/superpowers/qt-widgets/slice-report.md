@@ -204,7 +204,7 @@ window of 700 x 400; minimising. Four faults were found and fixed:
 - Docked at the right side, Qt makes the preview narrow (about 130 pixels).
 - On Wayland a floating panel that is shown again appears in the middle of the screen, as programs can't place windows there.
 - A new document has 340 of 923 pixels for the preview, after Restore Frames about 290.
-- The keyboard focus can stay in a panel behind another tab, as the strip's button only raises a panel. That is Qt's default, and the same with a click on Qt's own tabs.
+- The keyboard focus could stay in a panel behind another tab, as Qt leaves it there. Since part 8 the panel in front gets it (85).
 
 **After the final review:** the preview follows a change of the library while its item stays selected (more or fewer variants, new pictures in a folder, an item that is gone), and "VAR" and the
 mark for regions in the list have the color of the text, so they can be read in light mode too.
@@ -427,7 +427,7 @@ and the action behind a button; reading and checking the stored layout; Restore 
 
 | Piece | Rules and traps |
 |---|---|
-| `XWin::AddPanel(id, title, side, width, widget, height)` | Order: `AddPanel` for all, the window's size, `SetPanelLayout`, show it. Never the layout before the size. `id` is stored: never change it. Raise `XWinQtImpl::layout_version` with each new panel. The height is for a panel below another one. Only left or right. The window owns the widget. Before it, give the content a minimum size (`SetMinContentSize`, as the document window does) |
+| `XWin::AddPanel(id, title, side, width, widget, height, behind)` | Order: `AddPanel` for all, the window's size, `SetPanelLayout`, show it. Never the layout before the size. `id` is stored: never change it. Raise `XWinQtImpl::layout_version` with each new panel. The height is for a panel below another one. `behind` makes it a tab of the panel with that id, which stays in front. Only left or right. The window owns the widget. Before it, give the content a minimum size (`SetMinContentSize`, as the document window does) |
 | Strip | Comes with `AddPanel`. Order is that of the calls. See 36 for tabs |
 | `XWinQtCanvas` | Base of each new OpenGL widget, with `GUI_GraphState::BeginFrame` first in its `Draw`. `XQt_WheelDelta` for its wheel. The rules are in gui-framework.md |
 | `GUI_QtFocus` | One per panel, parent is the document window, delete it before that. Connect signals with it as context, so they end with WED's side. Only `QLineEdit` gets text commands; extend it for other editors |

@@ -905,3 +905,13 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Cost:** whoever starts WED with his own `--prefs` or `--xsystem` can't submit from it. The message says why.
 - **Also:** an empty `--gateway_api_url`, for example from an unset variable, leads nowhere, and not to the real Gateway. Details are in decision 63.
 - **Reverse:** `WED_UploadRefusal`.
+
+## 85. A panel that gets covered gives the focus away (2026-12-26, part 8, Task 1)
+
+The plan of part 8 wanted its decisions from number 75 on. Those numbers were taken by then, so they begin here.
+
+- **Question:** after a click on another tab, or on the button of another panel, Qt leaves the focus in the panel that is covered now. Leave it at that?
+- **Options:** Qt's behaviour; the focus goes to the map; it goes to the panel that comes to the front.
+- **Choice:** the last one, and only if the focus was in one of these tabs. After Restore Frames it goes to the map if it would be lost or covered.
+- **Reason:** with the hierarchy as a tab, Delete would remove objects that nobody sees. An open name editor would stay open, out of sight.
+- **Reverse:** `TabToFront` and `RescueFocus` in `XWinPanels.qt.cpp`.

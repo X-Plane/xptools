@@ -457,6 +457,8 @@ library and its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedli
 - `AddPanel` takes a height for a panel that goes below another at the same side. Without one a widget with no size hint, such as a `QOpenGLWidget`, gets only its
   least height, and Restore Frames goes back to that too. The height counts for the size that the window has at the call; later Qt shares out the height in
   proportion, so the panel gets more in a large window.
+- With `behind`, the id of another panel, the new one becomes a tab with that one, which stays in front. It goes where the other one is, and side, width and height
+  don't count. Restore Frames brings back the tab too, and which one is in front.
 - A panel's least size comes from its widget. If the widget has a layout with a wrapping label, the least height changes with the text, and Qt moves the panels. The preview
   therefore has `SetNoConstraint` and a fixed least size.
 
@@ -472,6 +474,10 @@ library and its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedli
 from there to the document window.
 - When the focus comes in, it ends an open cell edit first (`GUI_TextTable::EndOpenEdits`: a text is saved, a popup editor cancelled) and then takes the
   chain's focus. The order matters: an edit that isn't in the application's focus chain can't end. For a floating panel it first puts its own document in that chain.
+- **A panel that gets covered by another tab gives the focus away.** Qt leaves it there, so Delete would act on what nobody can see, and an open editor would stay open.
+  - `TabToFront` hangs on `tabifiedDockWidgetActivated`, which comes for a click on a tab, `raise()` and a panel dropped into tabs. It gives the focus to the panel that is in front now, but only if a panel
+    of the same tabs had it.
+  - A `restoreState` can cover a panel without that signal, and leaves the focus on Qt's tab bar, which then goes away. `RescueFocus` gives it to the content after each `RestoreFirstLayout`.
 - **A click that moves no Qt focus ends no edit.** Bare containers and a panel's title take none by themselves. A scroll bar gives it to its list, as Qt
   looks up through the parents for a widget that takes it. So `AddPanel` gives the dock widget `Qt::ClickFocus`, with the panel's widget as focus proxy. If
   that is only a container, give it a focus proxy too, as `WED_LibraryPanel` does with its list.

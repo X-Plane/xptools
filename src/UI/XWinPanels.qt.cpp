@@ -3,6 +3,7 @@
 #include "XWin.qt.h"
 #include "XQtKeys.qt.h"
 #include "GUI_Defs.h"
+#include "AssertUtils.h"
 
 #include <QAbstractEventDispatcher>
 #include <QApplication>
@@ -14,6 +15,7 @@
 #include <QMouseEvent>
 #include <QOpenGLWidget>
 #include <QPixmap>
+#include <QTabBar>
 #include <QToolBar>
 #include <QWindow>
 
@@ -72,11 +74,28 @@ void	XWinQtImpl::PanelsChanged(void)
 	if (ready) SendSize();
 }
 
-void	XWin::AddPanel(const char * id, const char * title, int side, int width, QWidget * widget, int height)
+// A tab has come to the front, also one that the user made with a drag. Qt leaves the focus in the panel that is covered now, and with it
+// the keys and an open editor.
+static void	TabToFront(XWinQtImpl * im, QDockWidget * front)
+{
+	XWinQtKeep keep(im);				// an editor saves when it loses the focus
+	for (QDockWidget * dock : im->tabifiedDockWidgets(front))
+		if (dock->isAncestorOf(im->focusWidget()))
+		{
+			front->setFocus();
+			return;
+		}
+}
+
+void	XWin::AddPanel(const char * id, const char * title, int side, int width, QWidget * widget, int height, const char * behind)
 {
 	XWinQtImpl * im = mImpl;
 	XWinQtKeep keep(im);				// the windows become active and inactive in here, and the XWin hears that
-	const Qt::DockWidgetArea area = side == xwin_panel_left ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea;
+	QDockWidget * front = nullptr;
+	for (const XWinQtImpl::Panel& p : im->panels)
+		if (behind && p.dock->objectName() == QString::fromUtf8(behind)) front = p.dock;
+	DebugAssert(!behind || front);
+	const Qt::DockWidgetArea area = front ? im->dockWidgetArea(front) : side == xwin_panel_left ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea;
 	QDockWidget * above = nullptr;		// the last one at this side
 	for (const XWinQtImpl::Panel& p : im->panels)
 		if (im->dockWidgetArea(p.dock) == area) above = p.dock;
@@ -90,8 +109,18 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 	dock->setFocusProxy(widget);
 	im->addDockWidget(area, dock);
 	dock->show();						// now, as a hidden one gets no room
-	im->resizeDocks({ dock }, { width }, Qt::Horizontal);
-	if (above && height) im->resizeDocks({ above, dock }, { max(1, room - height), height }, Qt::Vertical);		// for dock alone it gets less
+	if (front)
+	{
+		im->tabifyDockWidget(front, dock);
+		front->raise();
+	}
+	else
+	{
+		im->resizeDocks({ dock }, { width }, Qt::Horizontal);
+		if (above && height) im->resizeDocks({ above, dock }, { max(1, room - height), height }, Qt::Vertical);		// for dock alone it gets less
+	}
+	if (im->panels.empty())
+		QObject::connect(im, &QMainWindow::tabifiedDockWidgetActivated, im, [im](QDockWidget * activated) { TabToFront(im, activated); });
 	im->panels.push_back({ dock, im->AddPanelButton(dock) });
 	im->PanelsChanged();
 	im->first_layout = im->saveState(XWinQtImpl::layout_version);
@@ -108,11 +137,24 @@ static void	RestoreFirstLayout(XWinQtImpl * im)
 	for (int n = 0; n < 2; ++n) im->restoreState(im->first_layout, XWinQtImpl::layout_version);
 }
 
+// After RestoreFirstLayout, once the layout is active. That covers a tab without telling, and may leave the focus in there, in a tab bar
+// that goes away, or nowhere.
+static void	RescueFocus(XWinQtImpl * im)
+{
+	QWidget * focus = im->focusWidget();
+	bool lost = !focus || (focus->parentWidget() == im && qobject_cast<QTabBar *>(focus));
+	for (const XWinQtImpl::Panel& p : im->panels)
+		lost |= p.dock->isAncestorOf(focus) && !p.dock->isFloating() && p.dock->visibleRegion().isEmpty();
+	if (lost) im->content->setFocus();
+}
+
 void	XWin::ShowAllPanels(void)
 {
-	XWinQtKeep keep(mImpl);
-	RestoreFirstLayout(mImpl);
-	mImpl->PanelsChanged();
+	XWinQtImpl * im = mImpl;			// an editor that loses the focus saves, and this XWin may be gone then
+	XWinQtKeep keep(im);
+	RestoreFirstLayout(im);
+	im->PanelsChanged();
+	RescueFocus(im);
 }
 
 string	XWin::GetPanelLayout(void) const
@@ -131,6 +173,7 @@ bool	XWin::SetPanelLayout(const string& layout)
 	for (QToolBar * strip : im->strips)				complete &= !strip || im->toolBarArea(strip) != Qt::NoToolBarArea;
 	if (!complete) RestoreFirstLayout(im);
 	im->PanelsChanged();
+	if (!complete) RescueFocus(im);
 	return complete;
 }
 

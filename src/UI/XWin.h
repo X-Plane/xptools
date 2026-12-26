@@ -159,7 +159,8 @@ public:
 			// The window keeps its size and the content gets what is left, as Resized tells. id names the panel in the layout.
 			// If the panel gets the focus as a whole, it goes to the focus proxy of widget.
 			// height is for a panel that goes below the last one at this side; 0: as Qt likes.
-			void			AddPanel(const char * id, const char * title, int side, int width, QWidget * widget, int height = 0);	// the window owns widget
+			// behind: the id of a panel. This one becomes a tab with it, and that one stays in front. Side, width and height don't count then.
+			void			AddPanel(const char * id, const char * title, int side, int width, QWidget * widget, int height = 0, const char * behind = nullptr);	// the window owns widget
 			void			SetMinContentSize(int width, int height);	// else a wide panel, or the layout of a larger window, may leave nothing of it
 			void			ShowAllPanels(void);						// back to the first layout, closed panels too
 			string			GetPanelLayout(void) const;

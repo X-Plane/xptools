@@ -122,6 +122,8 @@ add_executable(XWinQtTest
 	src/UI/XWinPanels.qt.cpp
 	src/UI/XWinQtCanvas.qt.h
 	src/UI/XWinTools.qt.cpp
+	src/Utils/AssertUtils.cpp
+	src/Utils/AssertUtils.h
 	src/Utils/PlatformUtils.qt.cpp
 )
 # WED=1 as in WED itself, so that LOG_MSG works
