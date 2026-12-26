@@ -10035,6 +10035,7 @@ private Q_SLOTS:
 			QTRY_COMPARE(im->QWidget::size(), to);
 			QTRY_COMPARE(QSize(im->size[0], im->size[1]), im->content->size());
 			QTest::qWait(300);
+			QCOMPARE(im->QWidget::size(), to);			// on X11 the window manager can refuse, and tells it late
 		};
 		auto saved = [&]
 		{
@@ -10046,8 +10047,18 @@ private Q_SLOTS:
 		};
 		const QSize opened = im->QWidget::size();
 		const int right_before = right();
+		bool moved = false;
 		QCOMPARE(saved(), stored);
 
+		if (QGuiApplication::platformName() == "xcb" && opened.width() >= im->screen()->availableGeometry().width())
+		{													// KWin has maximised it, perhaps only its width, and then keeps its size
+			im->showMaximized();
+			QTest::qWait(300);
+			im->showNormal();
+			QTRY_VERIFY(!im->isMaximized() && im->QWidget::size() != opened);
+			QTest::qWait(300);
+			moved = true;
+		}
 		if (then == "hover") doc.w->DispatchHandleCommand(wed_autoOpenPropPane);
 		if (then == "hover") QVERIFY(right() > right_before + 100);
 		if (then == "hover") QCOMPARE(saved(), stored);
@@ -10092,6 +10103,8 @@ private Q_SLOTS:
 			now[4] = stored[4];
 			now[5] = stored[5];
 		}
+		if (moved)											// not by the user
+			for (int n = 0; n < 2; ++n) now[n] = stored[n];
 		QCOMPARE(now, stored);
 		if (drag)											// the next window shows the same
 		{
