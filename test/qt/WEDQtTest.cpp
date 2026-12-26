@@ -9808,11 +9808,6 @@ static int	RunWED(int argc, char ** argv)
 	for (int n = 0; n < argc; ++n)
 		if (strcmp(argv[n], "--wed")) sTestArgs << QString::fromLocal8Bit(argv[n]);
 	QTemporaryDir scratch;
-	if (!scratch.isValid())						// else it would all be in the current folder
-	{
-		fprintf(stderr, "FAIL!  : no temporary folder: %s\n", qPrintable(scratch.errorString()));
-		return 1;
-	}
 	scratch.setAutoRemove(!sKeep);
 	if (sKeep) printf("kept: %s\n", qPrintable(scratch.path()));
 	QDir dir(scratch.path());
@@ -9913,6 +9908,11 @@ static bool	ArgsFor(const QMetaObject& tests, QStringList& args)
 
 int main(int argc, char ** argv)
 {
+	if (const QTemporaryDir dir; !dir.isValid())	// else the tests, and WED in them, would write into the current folder
+	{
+		fprintf(stderr, "FAIL!  : no temporary folder: %s\n", qPrintable(dir.errorString()));
+		return 1;
+	}
 	qputenv("QT_FORCE_STDERR_LOGGING", "1");
 	for (const char * proxy : { "http_proxy", "https_proxy", "all_proxy" }) qputenv(proxy, "http://127.0.0.1:1");	// so what wants to leave this computer fails
 	qputenv("no_proxy", "127.0.0.1");
@@ -9937,6 +9937,11 @@ int main(int argc, char ** argv)
 			failed = QTest::qExec(&tests, args);
 		}
 		XQt_Shutdown();
+	}
+	else if (!run_wed)
+	{
+		fprintf(stderr, "FAIL!  : no test has that name\n");
+		return 1;
 	}
 	fflush(nullptr);
 	if (run_wed)
