@@ -181,3 +181,4 @@
 2026-12-26 | fix | The Gateway import unpacks into a temporary folder, not into the package → wed-import-export.md
 2026-12-26 | fix | `GetDem` keeps nothing of a file it can't read; warnings of an export that goes on, and why an airport overlay fails → wed-core-services.md, wed-import-export.md, punch list
 2026-12-26 | fix | `FILE_delete_dir_recursive` removes links and not what they point to → utils-platform-and-files.md
+2026-12-26 | fix | What happens when the display goes: exit code 1 is for X11 only, on Wayland Qt ends WED with 255 → wed-core-services.md; crash on empty vectors in the DSF code → punch list (entry gone)

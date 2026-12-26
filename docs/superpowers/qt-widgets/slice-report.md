@@ -36,7 +36,7 @@ The two test programs were run again in both modes after the fixes of the final 
 After the last fix, for clicks on empty tiles in the preview, only the library and preview tests ran again: 44 passed in both modes. Its test has 8 rows that the table doesn't count.
 
 The skipped tests need a real mouse or a system that lets programs place windows; four more are tests of the crash report, which don't work with AddressSanitizer.
-For AddressSanitizer two known lines had to be changed in a copy: `RTLD_DEEPBIND`, and `&*buf.begin()` with an empty vector (punch list).
+For AddressSanitizer two known lines had to be changed in a copy: `RTLD_DEEPBIND`, and `&*buf.begin()` with an empty vector (fixed since, 2026-12-26).
 Parity compares 50 steps of map tools, property edits, undo, save and export with the old program: documents, files and export are the same.
 
 **By hand, on Wayland, with real mouse and key events of the compositor.** Pictures were looked at, and the state of the document was compared:
