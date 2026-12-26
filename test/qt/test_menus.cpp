@@ -697,7 +697,9 @@ private slots:
 		QMenuBar * bar = w.win->menuBar();
 		QMenu * menu = w.Menu(0);
 		auto open = [&] {
-			QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier, bar->actionGeometry(bar->actions()[0]).center());
+			// Through the window, so that Qt knows where the mouse is. A menu closes at a click near the place where the mouse was when it opened.
+			const QPoint title = bar->mapTo(w.win, bar->actionGeometry(bar->actions()[0]).center());
+			QTest::mouseClick(w.win->windowHandle(), Qt::LeftButton, Qt::NoModifier, title);
 			return QTest::qWaitFor([&] { return menu->isVisible(); });
 		};
 		auto click = [&](int n) {
@@ -963,16 +965,11 @@ private slots:
 	{
 		NEED_POPUPS();
 		// A popup that nobody closes would hang the whole program
-		connect(&mWatchdog, &QTimer::timeout, []
-		{
-			fprintf(stderr, "FAIL!  : XWinMenuTests::%s() hangs in a nested event loop\n", QTest::currentTestFunction());
-			fflush(nullptr);
-			_Exit(1);
-		});
+		WatchForHangs(mWatchdog, this);
 	}
 	void init()
 	{
-		mWatchdog.start(20000);
+		mWatchdog.start(HANG_TIME);
 		mTimers = new QObject;
 		mForced = false;
 	}

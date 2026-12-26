@@ -19,6 +19,13 @@ inline vector<QtTestMaker_f>&	QtTests(void)
 	return tests;
 }
 
+// For a nested event loop that never ends, which would stop the whole program: when watchdog fires, this says where the test waits, runs the
+// tests after it in a new process and ends this one. Give it at least HANG_TIME: a QTRY_ that fails first waits for 5 s and then for 10 more, and
+// on a slow machine for up to 20 s in all. If the watchdog came before that, nobody would learn what failed.
+class QTimer;
+void	WatchForHangs(QTimer& watchdog, QObject * test);
+enum { HANG_TIME = 60000 };
+
 struct QtTestRegistrar { QtTestRegistrar(QtTestMaker_f f) { QtTests().push_back(f); } };
 
 #define REGISTER_QT_TEST(CLASS) \

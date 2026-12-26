@@ -431,6 +431,9 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
 - **Two clicks that arrive at the same moment don't open a table cell.** A test that sends them without a pause, or a
   compositor that stalls, looks like a lost double-click.
 
+- **Tests that can hang use `WatchForHangs`** (`test/qt/XWinQtTest.h`), as a nested loop that never ends would stop all tests. It prints the windows, the focus and the stack, and runs the tests after it in a
+  new process. Give the timer `HANG_TIME`: a `QTRY_` that fails needs 15 s or more, and a shorter watchdog calls that a hang.
+
 ### Qt panels (`XWinPanels.qt.cpp`, `XWinPanelStrip.qt.cpp`, `GUI_QtFocus.qt.h`)
 
 A window that draws with OpenGL can have `QDockWidget`s round its content (`XWin::AddPanel`). Today only document windows have some: the
@@ -681,6 +684,8 @@ on the window that has the menu (both kinds of window pass them to `GUI_Applicat
   window (tried on Wayland and X11). On the Mac it shouldn't either, but that has not been checked.
 - **On Wayland Qt opens no popup or menu before the program has had real input**, and events from QTest don't count. A user can't
   notice, but a headless KWin 6 has no mouse: the tests need `test/qt/fake_pointer.c` there. KWin 5.24, as in CI, has one.
+- **A test opens a menu with a click through the `QWindow`,** not the menu bar's widget. A `QMenu` closes at a press near the place where Qt last knew the mouse when it opened, and a click sent to a widget doesn't
+  change that place.
 - The menu bar is always inside the window, except on the Mac (`AA_DontUseNativeMenuBar`, for all our programs). A global menu bar on a
   Linux desktop would tell us that a menu opens but not that it closes, and `XWin` would stay busy.
 

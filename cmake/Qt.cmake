@@ -142,5 +142,8 @@ else()
 endif()
 xpt_use_qt(XWinQtTest)
 set_target_properties(XWinQtTest PROPERTIES AUTOMOC ON)
+if(UNIX AND NOT APPLE)
+	set_target_properties(XWinQtTest PROPERTIES ENABLE_EXPORTS ON)		# names in the stack that a test prints when it hangs
+endif()
 add_test(NAME XWinQtTest COMMAND XWinQtTest)
-set_tests_properties(XWinQtTest PROPERTIES TIMEOUT 300)
+set_tests_properties(XWinQtTest PROPERTIES TIMEOUT 500)		# with room for tests that hang, see WatchForHangs

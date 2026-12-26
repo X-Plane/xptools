@@ -270,14 +270,9 @@ private Q_SLOTS:
 #if APL
 		gDisplayAlert = DisplayAlertFor1s;
 #endif
-		connect(&mWatchdog, &QTimer::timeout, []
-		{
-			fprintf(stderr, "FAIL!  : XWinGLTests::%s() hangs in a nested event loop\n", QTest::currentTestFunction());
-			fflush(nullptr);
-			_Exit(1);
-		});
+		WatchForHangs(mWatchdog, this);
 	}
-	void init()		{ mWatchdog.start(60000); }
+	void init()		{ mWatchdog.start(HANG_TIME); }
 	void cleanup()
 	{
 		mWatchdog.stop();

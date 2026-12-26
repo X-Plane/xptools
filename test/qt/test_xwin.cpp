@@ -303,16 +303,11 @@ private Q_SLOTS:
 	void initTestCase()
 	{
 		// A nested loop that never ends would hang the whole program. A timer still runs in there.
-		connect(&mWatchdog, &QTimer::timeout, []
-		{
-			fprintf(stderr, "FAIL!  : XWinTests::%s() hangs in a nested event loop\n", QTest::currentTestFunction());
-			fflush(nullptr);
-			_Exit(1);
-		});
+		WatchForHangs(mWatchdog, this);
 	}
 	void init()
 	{
-		mWatchdog.start(20000);
+		mWatchdog.start(HANG_TIME);
 		sTimers = new QObject;
 	}
 	void cleanup()
@@ -391,7 +386,7 @@ private Q_SLOTS:
 		QVERIFY(w.Agrees());
 
 		// Qt gives the focus to the first field, and input goes only to the widgets
-		QTRY_VERIFY(w.field->hasFocus());
+		QTRY_VERIFY2(w.field->hasFocus(), qPrintable(QDebug::toString(QApplication::focusWidget())));
 		for (char c : { 'a', 'b', '=' }) QTest::keyClick(w.Window(), c);
 		QCOMPARE(w.field->text(), QString("ab="));
 		QTest::mouseClick(w.Window(), Qt::LeftButton, Qt::NoModifier, w.button->mapTo(w.mImpl, w.button->rect().center()));
@@ -2026,7 +2021,10 @@ private Q_SLOTS:
 			w.SetPanelLayout(layout);
 			QTRY_VERIFY(w.Fits(true, Qt::RightToolBarArea));
 			QCOMPARE(w.Side(), Qt::RightDockWidgetArea);
-			QVERIFY(w.Dock()->width() > 50 && w.Bounds().width() > 400);
+			// This panel is empty, so what it needs is a title that can be read. That depends on the font.
+			const int width = w.Dock()->width(), needs = w.Dock()->minimumSizeHint().width();
+			QVERIFY2(needs > 0 && width >= needs && w.Bounds().width() > 400,
+					 qPrintable(QString("the panel is %1 wide and needs %2, the content is %3").arg(width).arg(needs).arg(w.Bounds().width())));
 		}
 		w.AddPanel("props", "Properties", xwin_panel_right, 150, new QWidget);		// not in the layout
 		w.SetPanelLayout(before);

@@ -4,8 +4,69 @@
 #include "XWinQtTest.h"
 #include "XQtApp.qt.h"
 #include <QtTest>
+#include <QApplication>
+#include <QProcess>
+#include <QTimer>
+#include <QWidget>
+#if !IBM
+#include <execinfo.h>
+#endif
 
 FILE * gLogFile = stdout;		// for LOG_MSG
+
+static bool	sAllTests = false;		// no choice on the command line
+static int	sHangs = 0;				// so far, in the processes before this one
+
+static void	PrintWaiting(void)
+{
+	auto print = [](const char * what, const QWidget * w)
+	{
+		if (w) fprintf(stderr, "HANG: %s: %s \"%s\"\n", what, w->metaObject()->className(), qPrintable(w->windowTitle()));
+		else   fprintf(stderr, "HANG: %s: none\n", what);
+	};
+	print("active window", QApplication::activeWindow());
+	print("modal window", QApplication::activeModalWidget());
+	print("popup", QApplication::activePopupWidget());
+	print("focus", QApplication::focusWidget());
+#if !IBM
+	void * frames[100];
+	const int count = backtrace(frames, 100);
+	char ** names = backtrace_symbols(frames, count);
+	for (int n = 0; names && n < count; ++n) fprintf(stderr, "HANG: %s\n", names[n]);
+	free(names);
+#endif
+}
+
+void	WatchForHangs(QTimer& watchdog, QObject * test)
+{
+	QObject::connect(&watchdog, &QTimer::timeout, test, [test]
+	{
+		const char * name = test->metaObject()->className(), * function = QTest::currentTestFunction();
+		fprintf(stderr, "FAIL!  : %s::%s(%s) hangs in a nested event loop\n", name, function, QTest::currentDataTag() ? QTest::currentDataTag() : "");
+		PrintWaiting();
+		if (sAllTests && ++sHangs < 4)
+			QProcess::execute(QCoreApplication::applicationFilePath(), { "--after", name, function, QString::number(sHangs) });
+		fflush(nullptr);
+		_Exit(1);
+	});
+}
+
+// The tests behind function, as arguments for QTest
+static QStringList	TestsAfter(const QMetaObject& test, const QByteArray& function)
+{
+	QStringList names;
+	bool behind = false;
+	for (int n = test.methodOffset(); n < test.methodCount(); ++n)
+	{
+		const QMetaMethod m = test.method(n);
+		const QByteArray name = m.name();
+		if (m.methodType() != QMetaMethod::Slot || m.access() != QMetaMethod::Private || m.parameterCount() || name.endsWith("_data") ||
+			name == "initTestCase" || name == "cleanupTestCase" || name == "init" || name == "cleanup") continue;
+		if (behind) names << QString::fromLatin1(name);
+		behind |= name == function;
+	}
+	return names;
+}
 
 int main(int argc, char ** argv)
 {
@@ -18,11 +79,25 @@ int main(int argc, char ** argv)
 	if (argc == 3 && !strcmp(argv[1], "--gl-test")) return XWinGLTest(argv[2]);
 	if (argc == 3 && !strcmp(argv[1], "--services-child")) return ServicesChild(argv[2]);
 
+	const bool after = argc == 5 && !strcmp(argv[1], "--after");		// from WatchForHangs
+	sAllTests = argc == 1 || after;
+	if (after) sHangs = atoi(argv[4]);
+	bool skip = after;
 	int failed = 0;
 	for (QtTestMaker_f make : QtTests())
 	{
 		std::unique_ptr<QObject> test(make());
-		if (QTest::qExec(test.get(), argc, argv) != 0)
+		QStringList args = QCoreApplication::arguments();
+		if (after) args = args.mid(0, 1);
+		if (skip)
+		{
+			if (strcmp(test->metaObject()->className(), argv[2])) continue;
+			skip = false;
+			const QStringList rest = TestsAfter(*test->metaObject(), argv[3]);
+			if (rest.isEmpty()) continue;
+			args += rest;
+		}
+		if (QTest::qExec(test.get(), args) != 0)
 			++failed;
 	}
 	printf("%d test classes, %d failed\n", (int) QtTests().size(), failed);

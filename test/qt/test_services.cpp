@@ -284,16 +284,11 @@ private Q_SLOTS:
 	void initTestCase()
 	{
 		GUI_InitClipboard();
-		connect(&mWatchdog, &QTimer::timeout, []
-		{
-			fprintf(stderr, "FAIL!  : ServiceTests::%s() hangs in a nested event loop\n", QTest::currentTestFunction());
-			fflush(nullptr);
-			_Exit(1);
-		});
+		WatchForHangs(mWatchdog, this);
 	}
 	void init()
 	{
-		mWatchdog.start(40000);
+		mWatchdog.start(HANG_TIME);
 		sTimers = new QObject;
 	}
 	void cleanup()
