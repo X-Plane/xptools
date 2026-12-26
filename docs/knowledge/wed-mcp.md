@@ -59,7 +59,8 @@ compiled into every build, Release included.
 - **The hooks install only after the server starts.** Asserts that fire earlier, such as the DEV command-table check,
   still show a real modal.
 - **WED's own non-OS dialog windows are not intercepted.** That covers `GUI_FormWindow`-based dialogs,
-  the results of a validation and the Gateway dialogs. Tools must avoid code paths that open them.
+  the results of a validation and the Gateway dialogs. Tools must avoid code paths that open them. The results of a validation
+  (`execute_command` with `wed_Validate` or an export) are modeless and block nothing.
 
 ### Undo discipline
 

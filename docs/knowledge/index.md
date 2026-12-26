@@ -117,6 +117,7 @@ Paths are relative to `src/`.
 - Export target (`gExportTarget`), `wet_gateway` ordering → [wed-import-export.md](wed-import-export.md#the-export-target-is-a-global-it-is-sticky-and-some-code-switches-it-for-you) · [wed-validation.md](wed-validation.md#wet_gateway-is-99-so-it-compares-greater-than-every-x-plane-version)
 - Validation severity (error vs warning) → [wed-validation.md](wed-validation.md#severity-comes-from-where-the-code-sits-in-the-enum-not-from-a-flag)
 - Validation blocking export → [wed-validation.md](wed-validation.md#truthy-means-no-errors-not-clean)
+- The list of problems while the user edits, object IDs in it → [wed-validation.md](wed-validation.md#the-results-list-stays-open-while-the-user-edits)
 - Adding a validation check → [wed-validation.md](wed-validation.md#recipe-adding-a-new-check)
 - Hidden objects skipped by validation → [wed-validation.md](wed-validation.md#hidden-objects-are-not-validated-and-the-collector-matches-exact-classes-only)
 - Gateway upload pipeline → [wed-import-export.md](wed-import-export.md#architecture) · [wed-validation.md](wed-validation.md#gateway-upload-suppresses-the-dialog-the-user-only-gets-an-alert)
