@@ -562,7 +562,7 @@ void 		WED_PropStringText::ReadFrom(IOReader * reader)
 	int sz;
 	reader->ReadInt(sz);
 	vector<char> buf(sz);
-	reader->ReadBulk(&*buf.begin(),sz,false);
+	reader->ReadBulk(buf.data(),sz,false);
 	value = string(buf.begin(),buf.end());
 }
 
@@ -632,7 +632,7 @@ void 		WED_PropFileText::ReadFrom(IOReader * reader)
 	int sz;
 	reader->ReadInt(sz);
 	vector<char> buf(sz);
-	reader->ReadBulk(&*buf.begin(),sz,false);
+	reader->ReadBulk(buf.data(),sz,false);
 	value = string(buf.begin(),buf.end());
 }
 

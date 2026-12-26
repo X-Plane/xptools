@@ -81,7 +81,7 @@ bool 			WED_KeyObjects::ReadFrom(IOReader * reader)
 		int id;
 		reader->ReadInt(b);
 		vector<char> buf(b);
-		reader->ReadBulk(&*buf.begin(), b, false);
+		reader->ReadBulk(buf.data(), b, false);
 		string key(buf.begin(),buf.end());
 		reader->ReadInt(id);
 		choices[key] = id;

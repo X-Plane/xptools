@@ -315,7 +315,7 @@ int			DSFSharedPointPool::WritePoolAtoms(FILE * fi, int32_t id)
 				shorts.push_back((*i)[j]);
 			}
 		}
-		WritePlanarNumericAtomShort(fi, pool->mScale.size(), pool->mPoints.size(), xpna_Mode_RLE_Differenced, 1, (int16_t *) &*shorts.begin());
+		WritePlanarNumericAtomShort(fi, pool->mScale.size(), pool->mPoints.size(), xpna_Mode_RLE_Differenced, 1, (int16_t *) shorts.data());
 	}
 	return mPools.size();
 }
@@ -488,7 +488,7 @@ int			DSFContiguousPointPool::WritePoolAtoms(FILE * fi, int32_t id)
 			}
 		}
 //		printf("\n");
-		WritePlanarNumericAtomShort(fi, pool->mScale.size(), pool->mPoints.size(), xpna_Mode_RLE_Differenced, 1, (int16_t *) &*shorts.begin());
+		WritePlanarNumericAtomShort(fi, pool->mScale.size(), pool->mPoints.size(), xpna_Mode_RLE_Differenced, 1, (int16_t *) shorts.data());
 	}
 	return mPools.size();
 }
@@ -598,7 +598,7 @@ int				DSF32BitPointPool::WritePoolAtoms(FILE * fi, int32_t id)
 			longs.push_back((*i)[j]);
 		}
 	}
-	WritePlanarNumericAtomInt(fi, mScale.size(), mPoints.size(), xpna_Mode_RLE_Differenced, 1, (int *) &*longs.begin());
+	WritePlanarNumericAtomInt(fi, mScale.size(), mPoints.size(), xpna_Mode_RLE_Differenced, 1, (int *) longs.data());
 
 	return 1;
 }
@@ -716,7 +716,7 @@ void DSFOptimizePrimitives(
 
 #else
 	PVRTTriStripList(
-		&*indices.begin(),
+		indices.data(),
 		indices.size() / 3);
 
 	vector<unsigned short> pure_tris;

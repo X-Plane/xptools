@@ -117,7 +117,7 @@ double	R_DECODE_SCALED32(
 	return lon_raw;
 }*/
 
-#define	DECODE_SCALED(__index, __pool, __points, __depths) 	((&*__points[__pool].begin())+__index * __depths[__pool])
+#define	DECODE_SCALED(__index, __pool, __points, __depths) 	((__points[__pool].data())+__index * __depths[__pool])
 
 #define	DECODE_SCALED_CURRENT(__index) 									(currentPoolPtr+__index * currentDepth)
 
@@ -617,10 +617,10 @@ someday check footer when in sloooow mode
 		planarData.push_back(vector<double>());
 		planarData.back().resize(aSize * pCount);
 //		poolAtom.DecompressShort(pCount, aSize, 1, (short *) &*planarDataRaw.back().begin());
-		poolAtom.DecompressShortToDoubleInterleaved(pCount, aSize, &*planarData.back().begin(),
-					&*planeScales[n].begin(),
+		poolAtom.DecompressShortToDoubleInterleaved(pCount, aSize, planarData.back().data(),
+					planeScales[n].data(),
 					recip_65535,
-					&*planeOffsets[n].begin());
+					planeOffsets[n].data());
 		++n;
 	}
 
@@ -637,10 +637,10 @@ someday check footer when in sloooow mode
 		planarData32.back().resize(aSize * pCount);
 //		poolAtom.DecompressInt(pCount, aSize, 1, (int *) &*planarData32Raw.back().begin());
 
-		poolAtom.DecompressIntToDoubleInterleaved(pCount, aSize, &*planarData32.back().begin(),
-					&*planeScales32[n].begin(),
+		poolAtom.DecompressIntToDoubleInterleaved(pCount, aSize, planarData32.back().data(),
+					planeScales32[n].data(),
 					recip_4294967295,
-					&*planeOffsets32[n].begin());
+					planeOffsets32[n].data());
 		++n;
 	}	
 	
@@ -923,8 +923,8 @@ someday check footer when in sloooow mode
 				return dsf_ErrPoolOutOfRange;
 			}
 			
-			if (currentPool < planarData.size())	{ currentPoolPtr   = &*planarData  [currentPool].begin(); currentDepth   = planeDepths  [currentPool]; } else currentPoolPtr = NULL;
-			if (currentPool < planarData32.size())	{ currentPoolPtr32 = &*planarData32[currentPool].begin(); currentDepth32 = planeDepths32[currentPool]; } else currentPoolPtr32 = NULL;
+			if (currentPool < planarData.size())	{ currentPoolPtr   = planarData  [currentPool].data(); currentDepth   = planeDepths  [currentPool]; } else currentPoolPtr = NULL;
+			if (currentPool < planarData32.size())	{ currentPoolPtr32 = planarData32[currentPool].data(); currentDepth32 = planeDepths32[currentPool]; } else currentPoolPtr32 = NULL;
 			break;
 		case dsf_Cmd_JunctionOffsetSelect		:
 			junctionOffset = cmdsAtom.ReadUInt32();

@@ -695,23 +695,6 @@ older size from the message, and the window stays at it. `XWin::Resize`, the gro
   `Resize`. Set it again, once, if the size from just before comes back right after. Not if the compositor means it: a window that became
   maximised, full screen or tiled must keep the size it was given. Qt's window states don't tell about tiled.
 
-### Debug builds on Windows stop on `&*buf.begin()` with an empty vector
-The debug runtime reports "can't dereference value-initialized vector iterator". Observed 2026-12-24 with
-`test/mcp/test_parity.py`:
-- `WED_PropStringText::ReadFrom` (`src/WEDCore/WED_PropertyHelper.cpp:565`), on undo of an object with an empty text property:
-  2 of 2 runs. "Ignore" ends WED.
-- `DSF32BitPointPool::WritePoolAtoms` (`src/DSF/DSFPointPool.cpp:601`), on DSF export with an empty 32-bit pool: 1 of 1 run
-  that got that far (without the undo steps).
-- `DSFLib.cpp:640` (`src/DSF`), in DSFTool when it reads the exported DSF: `planarData32.back().begin()` of an empty 32-bit pool.
-
-From source, not seen: `WED_PropFileText::ReadFrom` (`WED_PropertyHelper.cpp:635`) has the same code. Release builds don't check this, and the same steps run through there.
-But clang concludes from this code that the vector isn't empty: optimised (clang 23, Linux, AddressSanitizer, 2026-12-24), undo of an object with
-an empty text property writes one byte into a block of size 0. In the same kind of build (2026-12-26) `DSF32BitPointPool::WritePoolAtoms` reads address 0 and WED crashes,
-on the export of a DSF without 32-bit points. Not checked: release builds on macOS, which use clang too.
-Fix: `buf.data()`.
-Priority not set; filed low.
-See [wed-object-model.md](knowledge/wed-object-model.md).
-
 ### Dead `AsyncDestroy()` in `WED_Document::TryClose` (cleanup)
 Followed immediately by `delete this`; the destructor cancels the async entry. Leftover from
 `e166f33d7` — drop it.
