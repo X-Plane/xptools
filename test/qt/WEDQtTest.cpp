@@ -1166,6 +1166,34 @@ private Q_SLOTS:
 	{
 		QTemporaryDir scratch;
 		QDir dir(scratch.path());
+	void cacheKeepsFilesIfItCantListThem()		// all of them: one without its partner in half a list isn't alone
+	{
+#if IBM
+		QSKIP("Needs a limit for the open files");
+#else
+		QTemporaryDir scratch;
+		const QDir dir(scratch.path());
+		auto write = [&](const QString& name) { QFile file(dir.filePath("cache/wed_file_cache/" + name)); return file.open(QIODevice::WriteOnly) && file.write("{}") == 2; };
+		auto files = [&] { return QDir(dir.filePath("cache/wed_file_cache")).entryList(QDir::Files); };
+		QVERIFY(dir.mkpath("cache/wed_file_cache"));
+		for (int n = 0; n < 20; ++n) QVERIFY(write(QString("good%1").arg(n)));		// a folder is listed in the order of making, or the other way round, or by chance
+		QVERIFY(dir.mkpath("cache/wed_file_cache/folder"));
+		for (int n = 0; n < 20; ++n) QVERIFY(write(QString("good%1.cache_object_info").arg(n)));
+		const QStringList before = files();
+		WED_FileCache cache;
+		rlimit limit, less;
+		getrlimit(RLIMIT_NOFILE, &limit);
+		less = limit;
+		const int next = dup(0);
+		::close(next);
+		less.rlim_cur = next + 1;								// enough for the first folder, but not for the one in it
+		setrlimit(RLIMIT_NOFILE, &less);
+		cache.init(dir.filePath("cache").toStdString());
+		setrlimit(RLIMIT_NOFILE, &limit);
+		QCOMPARE(files(), before);
+#endif
+	}
+
 		QVERIFY(dir.mkpath("xp/Custom Scenery") && dir.mkpath("xp/Resources/default scenery") && dir.mkpath("cache"));
 		QProcess wed;
 		wed.start(QString::fromStdString(GetApplicationPath()), { "--crash", "exit", "--prefs=" + dir.filePath("wed.prefs"), "--xsystem=" + dir.filePath("xp"),

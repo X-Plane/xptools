@@ -133,7 +133,7 @@ void WED_FileCache::init(const string& folder)
 #endif
 
 	bool others = false;
-	list_folder(CACHE_folder, files, dirs, others);
+	if(list_folder(CACHE_folder, files, dirs, others))		// else a file could look alone although its partner is there
 	{
 		sort(files.begin(), files.end(), less<string>());
 		vector<pair<int,int> > paired_files;  // Where pair is <file,file.cache_object_info>
