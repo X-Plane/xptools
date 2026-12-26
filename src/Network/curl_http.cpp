@@ -25,7 +25,13 @@ void atomic_store(volatile int * a, int v) { *a = v; }
 
 
 
-const time_t TIMEOUT_SEC = (30);
+static volatile int s_stall_seconds = 30, s_answer_seconds = 180;
+
+void	curl_http_get_file::set_timeouts(int stall_seconds, int answer_seconds)
+{
+	atomic_store(&s_stall_seconds, stall_seconds);
+	atomic_store(&s_answer_seconds, answer_seconds);
+}
 
 void	UTL_http_encode_url(string& io_url)
 {
@@ -100,7 +106,10 @@ curl_http_get_file::curl_http_get_file(
 	m_post(post_data ? *post_data : string()),
 	m_put(put_data ? *put_data : string()),
 	m_direct(inDirect),
-	m_dest_buffer(outBuffer)
+	m_is_put(!m_put.empty()),
+	m_dest_buffer(outBuffer),
+	m_errcode(0),
+	m_last_dl_amount(0.0)
 {
 	UTL_http_encode_url(m_url);
 
@@ -208,12 +217,16 @@ int			curl_http_get_file::progress_cb(void* ptr, double TotalToDownload, double 
 
 	time_t now = time(NULL);
 
-	if(NowDownloaded > me->m_last_dl_amount)
+	// Once all is sent, the server may need a while for its answer. Giving up too early is worse than waiting: it may have the upload already.
+	const bool all_sent = me->m_is_put && me->m_put.empty();
+
+	if(NowDownloaded > me->m_last_dl_amount || NowUploaded > me->m_last_ul_amount)
 	{
 		me->m_last_dl_amount = NowDownloaded;
+		me->m_last_ul_amount = NowUploaded;
 		me->m_last_data_time = now;
 	}
-	else if(now - me->m_last_data_time > TIMEOUT_SEC)
+	else if(now - me->m_last_data_time > atomic_load(all_sent ? &s_answer_seconds : &s_stall_seconds))
 	{
 		return 1;
 	}

@@ -205,7 +205,7 @@ Paths are relative to `src/`.
 - Network worker threads → [wed-network-and-filecache.md](wed-network-and-filecache.md#every-curl_http_get_file-is-its-own-os-thread-and-destroying-it-blocks)
 - Cross-thread handoff (`volatile`, not atomics) → [wed-network-and-filecache.md](wed-network-and-filecache.md#cross-thread-handoff-is-volatile-int-not-atomics)
 - Download cache, cool-down → [wed-network-and-filecache.md](wed-network-and-filecache.md#cache-identity-is-folder_prefix--url-basename)
-- HTTP timeouts → [wed-network-and-filecache.md](wed-network-and-filecache.md#timeouts-60-s-to-connect-30-s-of-stall-and-no-total-limit)
+- HTTP timeouts → [wed-network-and-filecache.md](wed-network-and-filecache.md#timeouts-30-s-without-progress-180-s-for-the-answer-to-an-upload-and-no-total-limit)
 - TLS / certificates → [wed-network-and-filecache.md](wed-network-and-filecache.md#tls--certificates)
 - `WITHNWLINK` live mode (compiled out) → [wed-network-and-filecache.md](wed-network-and-filecache.md#nothing-in-srcwednetwork-except-raii_classes-is-compiled)
 

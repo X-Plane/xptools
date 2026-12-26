@@ -107,17 +107,17 @@ works only because the server answers 200. HTTP codes and `CURLcode`s share `m_e
 separate them with `err <= CURL_LAST`. In curl 8.15 `CURL_LAST` is 102, so codes 100–102 would be
 misclassified, which is harmless today.
 
-### Timeouts: 60 s to connect, 30 s of stall, and no total limit
+### Timeouts: 30 s without progress, 180 s for the answer to an upload, and no total limit
 
-- `CURLOPT_CONNECTTIMEOUT` is 60 s. `CURLOPT_TIMEOUT` is commented out, so there is no overall limit.
-- `progress_cb` aborts if **download** byte count hasn't grown for `TIMEOUT_SEC` (30 s). An abort by
-  callback (stall *or* user halt) is rewritten to `CURLE_OPERATION_TIMEDOUT`, which `UTL_http_is_error_bad_net`
-  classifies as a client-side network failure ("check your internet connectivity").
-- **The upload trap:** the stall check looks only at `NowDownloaded`. During a gateway PUT nothing is
-  downloaded until the server replies, so an upload plus server processing that takes longer than about
-  30 s is aborted as a "timeout" even though bytes are flowing up. The dialog tells the user "This could take
-  up to one minute". The POST/PUT constructor also leaves `m_last_dl_amount` and `m_errcode` uninitialized,
-  unlike the other two constructors. Not seen in the wild (Ben, 2026-09-25); on [the punch list](../bug-punch-list.md), low priority.
+- `progress_cb` aborts if neither the received nor the sent bytes have grown for 30 s. That also covers connecting, so
+  `CURLOPT_CONNECTTIMEOUT`, 60 s, is never reached. `CURLOPT_TIMEOUT` is commented out, so there is no overall limit.
+- Once the whole body of a PUT is handed to curl, the limit is 180 s: the server may work on it for a while without
+  sending anything. The rest can still be in buffers then. (Until 2026-12-26 only received bytes counted, so
+  every upload ended after 30 s, perhaps after it had arrived.)
+- An abort by callback (either limit *or* user halt) is rewritten to `CURLE_OPERATION_TIMEDOUT`, which `UTL_http_is_error_bad_net`
+  classifies as a client-side network failure ("check your internet connectivity"). After an upload that doesn't mean
+  that nothing arrived.
+- `curl_http_get_file::set_timeouts` is for tests; it changes both limits for all transfers.
 
 ### `CACHE_domain` values are persisted as integers, so append only
 

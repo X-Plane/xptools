@@ -738,4 +738,5 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Which folder is the document's package** is decided by comparing the text of the path, not the folder on the disk. WED's own export passes exactly that path, so nothing changes there. A link to
   the package, another spelling or another case counts as a different folder: the DSFs exported before stay, and `export/last` too. `std::filesystem::equivalent` would also find those, but it says
   yes to a path without the slash at the end, and then the DSFs land next to the package. Nobody exports by such paths today.
-- **Reverse:** the argument of `DSF_export_info` in `DSF_Export`.
+- **The 180 s for the answer** start when the last piece of the body is handed to curl, not when the server has it. WED can't see the latter. They are for PUT only, as nothing sends a POST.
+- **Reverse:** the argument of `DSF_export_info` in `DSF_Export`; `all_sent` in `curl_http.cpp`.

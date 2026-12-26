@@ -69,6 +69,9 @@ public:
 	void		get_error_data(vector<char>& out_data);	// If an error, any stuff the server sent -- might be text, HTML, who knows!
 	const string&	get_url() const; //The URL we are attempted to GET from
 
+	// A transfer fails after so many seconds without progress, and an upload after so many without an answer once all is sent. 30 and 180 at first; for tests
+	static void		set_timeouts(int stall_seconds, int answer_seconds);
+
 private:
 
 		volatile	int			m_progress;		// Out of 100
@@ -100,8 +103,10 @@ private:
 		string					m_post;
 		string					m_put;
 		bool					m_direct = false;
+		bool					m_is_put = false;		// m_put gets shorter while it is sent
 		
 		double					m_last_dl_amount;
+		double					m_last_ul_amount = 0.0;
 		time_t					m_last_data_time;
 
 		curl_http_get_file operator=(const curl_http_get_file & rhs);

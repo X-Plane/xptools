@@ -2245,6 +2245,52 @@ private Q_SLOTS:
 #endif
 	}
 
+	void uploadTimeouts_data()
+	{
+		QTest::addColumn<QString>("path");
+		QTest::addColumn<int>("size");
+		QTest::addColumn<int>("answer_after");					// seconds; -1: never
+		QTest::newRow("late answer") << "scenery" << 1000 << 4;
+		QTest::newRow("no answer") << "scenery" << 1000 << -1;
+		QTest::newRow("slow connection") << "slow" << 8000000 << 0;
+		QTest::newRow("download") << "file" << 0 << -1;			// has only the shorter time
+	}
+	void uploadTimeouts()
+	{
+#if HAS_GATEWAY
+		QFETCH(QString, path);
+		QFETCH(int, size);
+		QFETCH(int, answer_after);
+		QVERIFY(sGateway->Url().find("http://127.0.0.1:") == 0);
+		auto timeouts = qScopeGuard([] { curl_http_get_file::set_timeouts(30, 180); });
+		curl_http_get_file::set_timeouts(2, 6);					// its clock has whole seconds
+		sGateway->hold = answer_after != 0;
+		const string body(size, 'x');
+		vector<char> answer;
+		QElapsedTimer clock;
+		clock.start();
+		curl_http_get_file put(sGateway->Url() + path.toStdString(), nullptr, size ? &body : nullptr, &answer, true);
+		if (answer_after > 0)
+		{
+			QTest::qWait(answer_after * 1000);
+			sGateway->hold = false;
+		}
+		QTRY_VERIFY_WITH_TIMEOUT(put.is_done(), 20000);
+		if (answer_after < 0)
+		{
+			QVERIFY(!put.is_ok());
+			QCOMPARE(put.get_error(), int(CURLE_OPERATION_TIMEDOUT));
+			const int limit = size ? 6000 : 2000;
+			QVERIFY2(clock.elapsed() > limit - 1000 && clock.elapsed() < limit + 3000, QTest::toString(clock.elapsed()));
+		}
+		else
+		{
+			QVERIFY2(put.is_ok(), QTest::toString(put.get_error()));
+			QCOMPARE(string(answer.begin(), answer.end()), size > 1000 ? to_string(size) : string("{\"sceneryId\": 4711}"));
+		}
+#endif
+	}
+
 	void fakeGateway()
 	{
 #if HAS_GATEWAY

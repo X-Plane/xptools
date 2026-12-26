@@ -168,3 +168,4 @@
 2026-12-26 | update | The Gateway import is a Qt dialog; its bug with an empty apt.dat and the waiting loop for moderators are gone → wed-import-export.md, wed-network-and-filecache.md, utils-platform-and-files.md, gui-framework.md, punch list
 2026-12-26 | update | Tests of dialogs: how to wait for the focus, and for a minimized window → gui-framework.md
 2026-12-26 | fix | A Gateway upload no longer deletes the exported DSFs of the package → wed-import-export.md, punch list
+2026-12-26 | fix | Timeouts of an upload: sent bytes are progress, 180 s for the answer → wed-network-and-filecache.md, index.md, punch list

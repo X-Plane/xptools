@@ -37,6 +37,20 @@ struct FakeGateway {
 			return res.status = upload_status;
 		});
 		auto handler = [this](const httplib::Request& req, httplib::Response& res) { Answer(req, res); };
+		// Reads the body evenly in about 5 seconds, as over a slow connection. These don't count as uploads.
+		mServer.Put("/slow", [this](const httplib::Request& req, httplib::Response& res, const httplib::ContentReader& read)
+		{
+			const double total = double(req.get_header_value_u64("Content-Length"));
+			const auto start = std::chrono::steady_clock::now();
+			size_t got = 0;
+			read([&](const char *, size_t n)
+			{
+				got += n;
+				std::this_thread::sleep_until(start + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(5 * got / total)));
+				return !mEnding;
+			});
+			res.set_content(to_string(got), "text/plain");
+		});
 		mServer.Get(".*", handler);
 		mServer.Put(".*", handler);
 		mServer.Post(".*", handler);

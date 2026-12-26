@@ -335,12 +335,6 @@ See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#polygon-po
 import. apt.dat import got a guard for this (WED-787, `022c6412e`); DSF import should mirror it.
 See [utils-geometry.md](knowledge/utils-geometry.md#dsf-triple-bezier-notation-collapses-co-located-vertices-on-import).
 
-### Upload stall timeout ignores upload progress
-`curl_http_get_file` (`src/Network`): the 30 s stall check counts only downloaded bytes, so a slow
-Gateway upload can be aborted as "Upload failed: Timeout". The POST/PUT constructor also leaves
-`m_last_dl_amount` and `m_errcode` uninitialized. Not seen in the wild.
-See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#timeouts-60-s-to-connect-30-s-of-stall-and-no-total-limit).
-
 ### Gateway-path validation runs point-sequence and DSF checks twice
 When validation is rooted at an airport, `ValidatePointSequencesRecursive` and
 `ValidateDSFRecursive` run on it twice, duplicating messages in `validation_report.txt`. Fix: skip
