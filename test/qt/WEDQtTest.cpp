@@ -76,6 +76,7 @@
 #include <QMimeData>
 #include <QProcess>
 #include <csignal>
+#include <filesystem>
 #include <private/qhighdpiscaling_p.h>
 #include <qpa/qplatformdrag.h>
 #include <qpa/qwindowsysteminterface.h>
@@ -1174,6 +1175,13 @@ template<GUI_TableGeometry * GUI_Table::* M> struct Expose {
 };
 template struct Expose<&GUI_Table::mGeometry>;
 
+// When a window has drawn its first frame
+std::chrono::steady_clock::time_point	DrawnAt(const GUI_Window& window);
+template<std::chrono::steady_clock::time_point GUI_Window::* M> struct ExposeDrawnAt {
+	friend std::chrono::steady_clock::time_point	DrawnAt(const GUI_Window& window)	{ return window.*M; }
+};
+template struct ExposeDrawnAt<&GUI_Window::mDrawnAt>;
+
 // Answers to dialogs. The save prompts take theirs from the list, then "discard".
 static int			sSavePrompts = 0;
 static vector<int>	sSaveAnswers;
@@ -1241,6 +1249,7 @@ static const PlatformModalHooks kHooks = {
 static bool			sQuitTested = false;	// a test has made WED quit
 static string		sPrefsFile;
 static QString		sScratch;
+static const bool	sKeep = !qEnvironmentVariableIsEmpty("KEEP");	// the scratch folder stays, with the packages of failed tests in "failed"
 static bool			sFinished = false;		// not so if something calls exit()
 static int			sFailed = 0;
 
@@ -1835,8 +1844,50 @@ struct FailingDisk {
 class RunningWEDTests : public QObject {
 	Q_OBJECT
 
+	typedef std::filesystem::path	Path;
+
 	QTimer			mWatchdog;
 	WED_StartWindow *	mStart = nullptr;
+	set<Path>		mScenery;				// what is in Custom Scenery at the start
+	int				mFailed = 0;
+
+	// The one that RunWED made, wherever WED's own is now: tests change that. Empty if a link would lead out of it.
+	static Path	CustomScenery(void)
+	{
+		std::error_code err;
+		const Path scratch = std::filesystem::canonical(sScratch.toStdU16String(), err);
+		if (err) return Path();
+		const Path folder = std::filesystem::canonical(scratch / "xp" / "Custom Scenery", err);
+		return !err && folder == scratch / "xp" / "Custom Scenery" ? folder : Path();
+	}
+	static set<Path>	InCustomScenery(void)
+	{
+		set<Path> all;
+		std::error_code err;
+		for (const auto& f : std::filesystem::directory_iterator(CustomScenery(), err)) all.insert(f.path().filename());
+		return all;
+	}
+	// Each scan reads the whole folder for every file that a package doesn't have. With hundreds of packages that more than doubled the time of a run.
+	void	DeleteNewScenery(void)
+	{
+		const Path folder = CustomScenery();
+		QVERIFY(!folder.empty());
+		const Path failed = folder.parent_path().parent_path() / "failed" / (to_string(mFailed) + " " + QTest::currentTestFunction());
+		const bool keep = sKeep && QTest::currentTestFailed();
+		mFailed += keep;
+		std::error_code err;
+		if (keep) std::filesystem::create_directories(failed, err);
+		bool changed = false;
+		for (const Path& name : InCustomScenery())
+		{
+			if (mScenery.count(name)) continue;
+			if (keep)	std::filesystem::rename(folder / name, failed / name, err);
+			else		std::filesystem::remove_all(folder / name, err);		// of a link only the link
+			if (err) qWarning("can't remove a package: %s", err.message().c_str());	// Windows, if something still reads it. The next cleanup tries again.
+			changed = true;
+		}
+		if (changed) gPackageMgr->Rescan();
+	}
 
 	Doc		NewDoc(void)
 	{
@@ -1869,6 +1920,13 @@ class RunningWEDTests : public QObject {
 		QVERIFY(QTest::qWaitForWindowActive(im->windowHandle()));
 		QTRY_VERIFY(im->ready && (im->sent_active || (im->activateWindow(), false)));		// a floating panel can become active after it
 		QTest::qWait(50);						// the first frame
+	}
+
+	// Before that a new size counts as the system's doing: see GUI_Window::GLReshaped
+	void	WaitUntilOpened(const Doc& doc)
+	{
+		const std::chrono::steady_clock::time_point never;
+		QTRY_VERIFY(DrawnAt(*doc.w) != never && std::chrono::steady_clock::now() - DrawnAt(*doc.w) > std::chrono::seconds(1));
 	}
 
 	// An airport with a bit of everything that the tests need
@@ -2140,6 +2198,8 @@ private Q_SLOTS:
 		});
 		mStart = FindWindow_<WED_StartWindow>();
 		QVERIFY(mStart);
+		mScenery = InCustomScenery();
+		QCOMPARE(mScenery, set<Path>{ "TestLib" });
 	}
 	void init()
 	{
@@ -2171,8 +2231,41 @@ private Q_SLOTS:
 			if (im->owner == mStart || dynamic_cast<WED_DocumentWindow *>(im->owner)) keep.push_back(im);
 		CloseExtraWindows(keep);
 		CloseAll();
+		DeleteNewScenery();
 		GUI_SetPrefString("qt", "document_panels", "");
 		QTest::qWait(50);
+	}
+
+	void packagesAreGoneAfterTheTest_data()						// the second one looks at what cleanup has left of the first
+	{
+		QTest::addColumn<bool>("after");
+		QTest::newRow("test") << false;
+		QTest::newRow("after it") << true;
+	}
+	void packagesAreGoneAfterTheTest()
+	{
+		QFETCH(bool, after);
+		const Path other = CustomScenery().parent_path().parent_path() / "other";	// only linked to, so it stays
+		const QString file = QString::fromStdU16String((other / "mine.txt").u16string());
+		if (after)
+		{
+			QCOMPARE(InCustomScenery(), mScenery);
+			QCOMPARE(gPackageMgr->CountCustomPackages(), 1);
+			QVERIFY(QFile::exists(file));
+			return;
+		}
+		QVERIFY(std::filesystem::create_directory(other));
+		QFile mine(file);
+		QVERIFY(mine.open(QIODevice::WriteOnly));
+		mine.close();
+		NewDoc().d->Save();
+		const string folder = gPackageMgr->ComputePath(NewPackage(), "");
+#if !IBM
+		std::filesystem::create_directory_symlink(other, folder + "inside");
+		std::filesystem::create_directory_symlink(other, CustomScenery() / "link");
+		QCOMPARE(mkdir((CustomScenery() / (LIN ? "K\xF6ln" : "Koeln")).c_str(), 0755), 0);		// not UTF-8
+#endif
+		QVERIFY(InCustomScenery().size() > mScenery.size());
 	}
 
 	void nothingLeavesThisComputer()
@@ -8766,7 +8859,7 @@ private Q_SLOTS:
 		QCOMPARE(saved(), stored);
 
 		// The panel moves the splitters, but not for the file
-		QTest::qWait(1200);									// earlier the window still opens
+		WaitUntilOpened(doc);
 		GUI_Splitter * split = FindPane<GUI_Splitter>(doc.w);
 		doc.w->ShowAllPanels();
 		const int before = split->GetSplitPoint();
@@ -8830,7 +8923,7 @@ private Q_SLOTS:
 		SetPrefs(file, prefs);
 		Open(doc);
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
-		QTest::qWait(1500);									// earlier it would count as the system's doing
+		WaitUntilOpened(doc);
 		auto right = [&] { return ImplOf(doc.w)->size[0] - FindPane<GUI_Splitter>(doc.w)->GetSplitPoint(); };
 		if (resized.isValid())
 		{
@@ -8925,7 +9018,7 @@ private Q_SLOTS:
 		Open(doc);
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 		Library lib(doc);
-		QTest::qWait(1500);									// earlier it would count as the system's doing
+		WaitUntilOpened(doc);
 		XWinQtImpl * im = ImplOf(doc.w);
 		GUI_Splitter * split = FindPane<GUI_Splitter>(doc.w);
 		auto right = [&] { return im->size[0] - split->GetSplitPoint(); };
@@ -9014,7 +9107,7 @@ private Q_SLOTS:
 						 { "window/main_split", "260" }, { "window/main_split2", "867" }, { "window/prop_split", "450" }, { "window/prev_split", "300" } });
 		Open(doc);
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
-		QTest::qWait(1500);									// earlier it would count as the system's doing
+		WaitUntilOpened(doc);
 		XWinQtImpl * im = ImplOf(doc.w);
 		auto top = [&]										// of the hierarchy, the lower pane
 		{
@@ -9214,7 +9307,7 @@ private Q_SLOTS:
 
 		Open(doc);
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
-		QTest::qWait(1500);							// earlier it would count as the system's doing
+		WaitUntilOpened(doc);
 		int x = right_x - 5, y = ImplOf(doc.w)->size[1] / 4;		// the splitter left of the properties
 		QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At(x, y));
 		for (int d = 10; d <= 60; d += 10)
@@ -9458,6 +9551,8 @@ static int	RunWED(int argc, char ** argv)
 	for (int n = 0; n < argc; ++n)
 		if (strcmp(argv[n], "--wed")) sTestArgs << QString::fromLocal8Bit(argv[n]);
 	QTemporaryDir scratch;
+	scratch.setAutoRemove(!sKeep);
+	if (sKeep) printf("kept: %s\n", qPrintable(scratch.path()));
 	QDir dir(scratch.path());
 	dir.mkpath("xp/Custom Scenery");
 	dir.mkpath("xp/Resources/default scenery");
