@@ -729,6 +729,7 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **All four buttons are always there, and keep their places;** those that make no sense are disabled. When buttons came and went, a second click on "Next" pressed Cancel with the layouts of the Mac and GNOME, and a second one on "Back"
   opened the file picker. Cost: "Select with File..." is there in grey on pages where it does nothing.
 - **Moderators can press "Skip"** while the accepted versions are loaded, rather than a limit per airport: 184 airports with 3 seconds each are still nine minutes.
+  Return presses it too, as it is the default button then. To get the versions after all, open the dialog again; the cache keeps those that came.
 - **What is missing is said in a line above the buttons,** the metadata and the accepted versions, and not in an alert: it matters until the import, and the user can go on.
 - **"Try Again"** after a damaged list of airports, where there is nothing to go back to.
 - **A user's own `<ID>.dat` or `<ID>.txt` in the package** is kept as `.old` if an import replaces it. It was lost. WED takes it for the user's if there is no `<ID>.zip`. After a failure the package is as before.

@@ -5745,6 +5745,8 @@ private Q_SLOTS:
 		QCOMPARE(Airports(doc), QStringList("XGWA"));
 		QCOMPARE(Airports(doc, true), QStringList("XGWA"));
 		QCOMPARE(WED_GetCurrentAirport(doc.d)->GetSceneryID(), 95001);
+		QVERIFY(WED_GetCurrentAirport(doc.d)->ContainsMetaDataKey(wed_AddMetaDataCity));
+		QCOMPARE(WED_GetCurrentAirport(doc.d)->GetMetaDataValue(wed_AddMetaDataCity), string("Alphaville"));
 		QVERIFY(sQuestions.isEmpty() && sAlerts.isEmpty());
 		QCOMPARE(CountUndos(doc), 1);
 		doc.d->GetUndoMgr()->Undo();
@@ -6186,7 +6188,7 @@ private Q_SLOTS:
 		QTRY_VERIFY(asked.contains("XGWF"));
 		QPushButton * skip = Button(dialog, "Skip");
 		QVERIFY(skip && skip->isEnabled() && !Button(dialog, "Back")->isEnabled());
-		QTest::mouseClick(skip, Qt::LeftButton);
+		QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);				// it is the default button
 		QCOMPARE(Shown(dialog), QString("airports"));
 		QCOMPARE(Row(Page(dialog), "XGWC").siblingAtColumn(3).data().toString(), QString("2022-02-03"));
 		for (const char * id : { "XGWF", "XGWG" }) QCOMPARE(Row(Page(dialog), id).siblingAtColumn(3).data().toString(), QString("Unknown"));
