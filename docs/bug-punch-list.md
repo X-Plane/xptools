@@ -687,6 +687,11 @@ Seen in a random test with two panels, Linux, headless KWin, 2026-12-25: 1 of 70
 window got a new size. Not on X11 (70 restores). Restore Frames once more gives the right height. Likely cause: the compositor's answer to the new size comes after the restore, and Qt then
 shares out the height anew. See decision 38 in `docs/superpowers/qt-widgets/decisions.md`.
 
+### X11: the test splittersComeBack sometimes fails for "larger than the screen, dragged"
+Observed on Linux, KWin 6.8 with Xwayland, software OpenGL, 2026-12-26: 5 of 295 runs of this row. The test makes the window 100 narrower and then drags a splitter by 300; the splitter moves by 400.
+At the end the window has its old width again, so the new size got lost while the test dragged. It doesn't depend on how long the test waits before (2 of 200 with 1.5 s, 3 of 95 with 1 s).
+Not known: who puts the old size back, and if a user can get it too.
+
 ### Wayland: the test forceRefreshIsAsync sometimes sees two draws instead of one
 `test/qt/test_xwingl.cpp`, observed on Linux, headless KWin, 2026-12-25: 1 of 80 runs at 4cad6a925, 1 of 25 with the panel strip. The window
 has no panels. Cause unknown; perhaps the system asks for a draw of the new window after the test has set its count to 0.
