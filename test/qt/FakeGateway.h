@@ -54,6 +54,7 @@ struct FakeGateway {
 		mServer.Get(".*", handler);
 		mServer.Put(".*", handler);
 		mServer.Post(".*", handler);
+		mServer.set_read_timeout(1);				// so long it waits for a request, and what isn't HTTP never becomes one
 		mPort = mServer.bind_to_any_port("127.0.0.1");
 		if (mPort <= 0) qFatal("no port for the fake Gateway");
 		mThread = std::thread([this] { mServer.listen_after_bind(); });

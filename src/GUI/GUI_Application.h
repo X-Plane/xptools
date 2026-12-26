@@ -37,7 +37,7 @@ public:
 	virtual			~GUI_Application();
 
 	// APPLICATION API
-	void			Run(void);
+	int				Run(void);				// the exit code: 0 after Quit, 1 if the display is gone
 	void			Quit(void);
 
 	// MENU API

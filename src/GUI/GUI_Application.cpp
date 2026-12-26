@@ -52,9 +52,9 @@ GUI_Application::~GUI_Application()
 	gApplication = NULL;
 }
 
-void			GUI_Application::Run(void)
+int				GUI_Application::Run(void)
 {
-	XQt_Run();
+	return XQt_Run();
 }
 
 void			GUI_Application::Quit(void)

@@ -24,7 +24,7 @@ scale=${SCALE:-1}
 unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET XAUTHORITY SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS QT_QPA_PLATFORM
 
 d= session=
-trap 'if [[ $KEEP && $d ]]; then echo "headless.sh: kept $d" >&2; else rm -rf "$d"; fi' EXIT
+trap 'if [[ ! $d ]]; then :; elif [[ ${KEEP:-0} != 0 ]]; then echo "headless.sh: kept $d" >&2; else chmod -R u+rwX "$d"; rm -rf "$d"; fi' EXIT		# chmod: a stopped test can leave a folder read-only
 trap '[[ ${session:-$!} ]] || exit 125; kill ${session:-$!} 2>/dev/null' HUP INT TERM		# $!: just before session is set
 d=$(mktemp -d /tmp/headless.XXXXXX) || exit 125			# short, as the path of a socket has a limit
 mkdir -m 700 "$d/run" "$d/config" "$d/tmp"

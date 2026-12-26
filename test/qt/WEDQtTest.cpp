@@ -1103,6 +1103,20 @@ private Q_SLOTS:
 #endif
 	}
 
+	void lostDisplayIsAnError()					// Qt then ends the event loop with 1
+	{
+		QTemporaryDir scratch;
+		QDir dir(scratch.path());
+		QVERIFY(dir.mkpath("xp/Custom Scenery") && dir.mkpath("xp/Resources/default scenery") && dir.mkpath("cache"));
+		QProcess wed;
+		wed.start(QString::fromStdString(GetApplicationPath()), { "--crash", "exit", "--prefs=" + dir.filePath("wed.prefs"), "--xsystem=" + dir.filePath("xp"),
+			"--cache=" + dir.filePath("cache"), "--gateway_api_url=http://127.0.0.1:1/" });
+		QVERIFY2(wed.waitForFinished(30000), "WED hangs");
+		QCOMPARE(wed.exitStatus(), QProcess::NormalExit);
+		QCOMPARE(wed.exitCode(), 1);
+		QVERIFY(dir.exists("wed.prefs"));		// all else is as after Quit
+	}
+
 	void emptyCacheOptionIsRefused_data()
 	{
 		QTest::addColumn<QStringList>("options");
@@ -1250,9 +1264,9 @@ static const PlatformModalHooks kHooks = {
 static bool			sQuitTested = false;	// a test has made WED quit
 static string		sPrefsFile;
 static QString		sScratch;
-static const bool	sKeep = !qEnvironmentVariableIsEmpty("KEEP");	// the scratch folder stays, with the packages of failed tests in "failed"
+static const bool	sKeep = !QStringList({ "", "0" }).contains(qEnvironmentVariable("KEEP"));	// the scratch folder stays, with the packages of failed tests in "failed"
 static bool			sFinished = false;		// not so if something calls exit()
-static int			sFailed = 0;
+static int			sFailed = 1;			// also if WED ends before the tests have run
 
 static vector<XWinQtImpl *>	Windows(void)
 {
@@ -2255,7 +2269,7 @@ private Q_SLOTS:
 			QVERIFY(QFile::exists(file));
 			return;
 		}
-		QVERIFY(std::filesystem::create_directory(other));
+		std::filesystem::create_directories(other);					// it is there already if this test runs twice
 		QFile mine(file);
 		QVERIFY(mine.open(QIODevice::WriteOnly));
 		mine.close();
@@ -9760,6 +9774,11 @@ static int	RunWED(int argc, char ** argv)
 	for (int n = 0; n < argc; ++n)
 		if (strcmp(argv[n], "--wed")) sTestArgs << QString::fromLocal8Bit(argv[n]);
 	QTemporaryDir scratch;
+	if (!scratch.isValid())						// else it would all be in the current folder
+	{
+		fprintf(stderr, "FAIL!  : no temporary folder: %s\n", qPrintable(scratch.errorString()));
+		return 1;
+	}
 	scratch.setAutoRemove(!sKeep);
 	if (sKeep) printf("kept: %s\n", qPrintable(scratch.path()));
 	QDir dir(scratch.path());
@@ -9814,7 +9833,7 @@ static int	RunWED(int argc, char ** argv)
 	return ok && !sFailed ? 0 : 1;
 }
 
-// For crashIsReported and emptyCacheOptionIsRefused: WED --crash <how> ..., which crashes while it runs, or ends with 3
+// For crashIsReported, lostDisplayIsAnError and emptyCacheOptionIsRefused: WED --crash <how> ..., which crashes or ends while it runs, or ends with 3
 static int	CrashWED(int argc, char ** argv)
 {
 	static string how;
@@ -9828,6 +9847,7 @@ static int	CrashWED(int argc, char ** argv)
 			if (how == "segfault")	*(volatile int *) nullptr = 0;
 			if (how == "abort")		abort();
 			if (how == "terminate")	raise(SIGTERM);
+			if (how == "exit")		{ QCoreApplication::exit(1); return; }
 			fprintf(stderr, "WED found a display\n");
 			_Exit(3);
 		});

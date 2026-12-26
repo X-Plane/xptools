@@ -203,6 +203,7 @@ the document set for this reason.
 
 On Linux the signal handler (`src/linuxinit/initializer.cpp`) names the signal on stderr and lets it through, so a crash has the right
 exit code. It doesn't flush `WED_Log.txt`, but the log is line-buffered on Linux and the Mac, so its end is there anyway.
+If the display goes away while WED runs, Qt usually ends the event loop with 1. WED then ends in order, writes its prefs, and returns that 1 (`GUI_Application::Run`).
 
 Asserts that fire during the package scan in step 5 use the default handler, not WED's.
 Global prefs are written **only** at a clean shutdown, so a crash loses them.

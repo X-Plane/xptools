@@ -283,7 +283,7 @@ int main(int argc, char * argv[])
 	start->ShowMessage(string());
 
 	LOG_MSG("I/MAIN initializations done, run app now ...\n"); LOG_FLUSH();
-	app.Run();
+	const int result = app.Run();
 
 	WED_MCP_Stop();
 
@@ -304,5 +304,5 @@ int main(int argc, char * argv[])
 	if(gLogFile) fclose(gLogFile);
 	gLogFile = NULL;		// the destructors below may still log something
 	
-	return 0;
+	return result;
 }
