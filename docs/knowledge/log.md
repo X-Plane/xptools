@@ -161,3 +161,4 @@
 2026-12-26 | fix | `WED_SearchTable`: `chosen` for a plain double-click on a selected row, and the number of rows found → gui-framework.md
 2026-12-26 | fix | A new or renamed package in the wrong place of the list is no change for `Rescan` → wed-ui-panes.md
 2026-12-26 | change | Reading and importing from the Gateway work without the window; what is checked in a pack → wed-import-export.md
+2026-12-26 | fix | The list of problems: a click on the selected row, rows whose objects are gone, a new validation fills the open list, focus and typed letters → wed-validation.md, gui-framework.md, punch list

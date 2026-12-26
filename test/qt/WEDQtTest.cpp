@@ -1005,6 +1005,29 @@ private Q_SLOTS:
 		QVERIFY(chosen == vector<vector<int>>({ { 2 } }));
 	}
 
+	void searchTableKeys()
+	{
+		WED_SearchTable table({ "Name" }, 1);
+		table.SetRows({ { "Apron" }, { "Beacon" }, { "Runway" } });
+		table.show();
+		QVERIFY(QTest::qWaitForWindowActive(&table));
+		QLineEdit * search = table.findChild<QLineEdit *>("search");
+		table.List()->setFocus();
+		int calls = 0;
+		table.changed = [&](bool) { ++calls; };
+		QTest::keyClick(table.List(), Qt::Key_B);					// Qt would select the row that begins with it
+		QCOMPARE(search->text(), QString("b"));
+		QVERIFY(search->hasFocus() && calls == 0);
+		QTest::keyClicks(search, "ea");
+		QCOMPARE(search->text(), QString("bea"));
+		QTest::keyClick(&table, Qt::Key_Tab);
+		QTRY_VERIFY(table.List()->hasFocus());
+		QTest::keyClick(table.List(), Qt::Key_Space);				// selects, and is no search
+		QVERIFY(table.Selected() == vector<int>({ 1 }) && search->text() == "bea");
+		QTest::keyClick(table.List(), Qt::Key_F, Qt::ControlModifier);
+		QVERIFY(search->hasFocus() && search->selectedText() == "bea");
+	}
+
 	void searchTableWithAllSelected()						// Qt alone needs minutes for it
 	{
 		WED_SearchTable table({ "ID" }, 1);
@@ -5329,6 +5352,7 @@ private Q_SLOTS:
 		dialog->findChild<QTreeView *>("list")->setStyleSheet("activate-on-singleclick: 1");		// see ImportApt
 		return dialog;
 	}
+	static QString	Summary(QDialog * dialog)		{ return dialog->findChild<QLabel *>("summary")->text(); }
 	static void	ClickProblem(QDialog * dialog, const QString& text, Qt::KeyboardModifiers m = Qt::NoModifier)	{ ClickRow(dialog, text, m, 2); }
 
 	void validateRowSelectsAndZooms()
@@ -5338,7 +5362,7 @@ private Q_SLOTS:
 		doc.Select("Taxi");
 		QPointer<QDialog> dialog = ShowProblems(doc);
 		QVERIFY(dialog && !dialog->isModal());
-		QCOMPARE(dialog->findChild<QLabel *>("summary")->text(), QString("1 error, 2 warnings"));
+		QVERIFY2(QRegularExpression("^1 error, 2 warnings\\. Checked at \\d\\d:\\d\\d:\\d\\d\\.$").match(Summary(dialog)).hasMatch(), qPrintable(Summary(dialog)));
 		QAbstractItemModel * rows = dialog->findChild<QTreeView *>("list")->model();
 		QStringList shown;
 		for (int row = 0; row < rows->rowCount(); ++row)
@@ -5377,6 +5401,11 @@ private Q_SLOTS:
 		QVERIFY(zoomed(1.05 * 1.4) && !zoomed(1.05));
 		QTest::mouseClick(out, Qt::LeftButton);
 		QVERIFY(zoomed(1.05 * 1.4 * 1.4));
+		ClickProblem(dialog, "Odd taxiway");
+		ClickProblem(dialog, "Two are wrong");
+		QTest::mouseClick(out, Qt::LeftButton);
+		QVERIFY(zoomed(1.05 * 1.4));							// starts anew with each row
+		undos = CountUndos(doc) - 1;
 		QTest::keyClick(dialog->findChild<QTreeView *>("list"), Qt::Key_Return);
 		QVERIFY(zoomed(1.05));
 		map->ZoomShowSel(3);
@@ -5391,6 +5420,15 @@ private Q_SLOTS:
 		QCOMPARE(Selected(doc), string("Hangar Tower"));
 		QVERIFY(zoomed(1.05));
 		QTest::mouseClick(zoom, Qt::LeftButton);
+		QCOMPARE(CountUndos(doc), undos + 1);
+		doc.Select("Taxi");
+		QTest::mouseClick(out, Qt::LeftButton);
+		QCOMPARE(Selected(doc), string("Hangar Tower"));
+
+		doc.Select("Taxi");
+		undos = CountUndos(doc);
+		ClickProblem(dialog, "Two are wrong");					// is still the selected row
+		QCOMPARE(Selected(doc), string("Hangar Tower"));
 		QCOMPARE(CountUndos(doc), undos + 1);
 
 		ClickProblem(dialog, "Odd taxiway", Qt::ControlModifier);
@@ -5423,22 +5461,40 @@ private Q_SLOTS:
 
 		remove("Tower");
 		doc.Select("Taxi");
+		QPushButton * zoom = Button(dialog, "Zoom to Issue");
+		QPushButton * out = Button(dialog, "Zoom Out");
+		const QString counts = Summary(dialog), gone = "The objects of this row no longer exist. Validate again.";
 		WED_MapPane * map = doc.w->GetMapPane();
 		map->ZoomShowSel(3);
 		const Bbox2 before = map->GetMapVisibleBounds();
-		const int undos = CountUndos(doc);
-		ClickProblem(dialog, "Not in an airport");
-		ClickProblem(dialog, "Two are wrong");
-		QTest::mouseClick(Button(dialog, "Zoom to Issue"), Qt::LeftButton);
+		int undos = CountUndos(doc);
+		QVERIFY(zoom->isEnabled() && counts != gone);
+		QTest::mouseClick(out, Qt::LeftButton);					// the row was selected before its last object was deleted
+		QCOMPARE(Summary(dialog), gone);
+		QVERIFY(Selected(doc).empty() && !zoom->isEnabled() && !out->isEnabled());
+		QCOMPARE(CountUndos(doc), undos + 1);
+		QVERIFY(map->GetMapVisibleBounds() == before);
+		ClickProblem(dialog, "Odd taxiway");
+		QVERIFY(Summary(dialog) == counts && zoom->isEnabled() && out->isEnabled());
 		QCOMPARE(Selected(doc), string("Taxi"));
-		QCOMPARE(CountUndos(doc), undos);
-		QVERIFY(map->GetMapVisibleBounds() == before);				// not to the taxiway, which has nothing to do with it
+		undos = CountUndos(doc);
+		ClickProblem(dialog, "Not in an airport");
+		QCOMPARE(Summary(dialog), gone);
+		QVERIFY(Selected(doc).empty() && !zoom->isEnabled() && !out->isEnabled());
+		ClickProblem(dialog, "Two are wrong");
+		QCOMPARE(Summary(dialog), gone);
+		QCOMPARE(CountUndos(doc), undos + 1);
+		Search(dialog, "odd");
+		QCOMPARE(Summary(dialog), counts);						// no row is selected any more
+		Search(dialog, "");
+		ClickProblem(dialog, "Two are wrong");
+		QVERIFY(map->GetMapVisibleBounds() == before);
 
 		while (!doc.Find("Hangar")) { QVERIFY(doc.d->GetUndoMgr()->HasUndo()); doc.d->GetUndoMgr()->Undo(); }
 		QVERIFY(doc.Find("Tower"));
-		ClickProblem(dialog, "Odd taxiway");
-		ClickProblem(dialog, "Two are wrong");
+		ClickProblem(dialog, "Two are wrong");					// is still the selected row
 		QCOMPARE(Selected(doc), string("Hangar Tower"));
+		QVERIFY(Summary(dialog) == counts && zoom->isEnabled() && out->isEnabled());
 	}
 
 	void validateClickKeepsTypedText_data()
@@ -5484,7 +5540,7 @@ private Q_SLOTS:
 		QVERIFY(first && first->parentWidget() == ImplOf(doc.w));
 		gApplication->MenuPicked(doc.w, wed_Validate);
 		QPointer<QDialog> second = ShownDialog();
-		QVERIFY(!first && second && second->parentWidget() == ImplOf(doc.w));
+		QVERIFY(second && second == first);
 		QVERIFY(sAlerts.isEmpty());
 		WED_ValidateApt(doc.d, nullptr, nullptr, true);			// as the MCP server does it
 		QVERIFY(second && second->isVisible());
@@ -5494,18 +5550,96 @@ private Q_SLOTS:
 		QCOMPARE(sAlerts, QStringList("Your layout is valid - no problems were found."));
 	}
 
+	void validateAgainKeepsTheList()
+	{
+		Doc other = NewDoc(), doc = NewDoc();
+		FILL(doc);
+		Front(doc);
+		validation_error_vector msgs;
+		for (int n = 0; n < 200; ++n)
+			msgs.push_back(validation_error_t((n % 2 ? "odd " : "even ") + to_string(1000 + n), n < 100 ? err_truck_custom : warn_airport_name_style, doc.Find("Tower"), nullptr));
+		WED_ShowValidateList(doc.d, doc.w->GetMapPane(), msgs, validate_only);
+		QPointer<QDialog> dialog = ShownDialog();
+		QVERIFY(dialog && QTest::qWaitForWindowActive(dialog));
+		QTreeView * list = dialog->findChild<QTreeView *>("list");
+		dialog->resize(dialog->width() + 60, dialog->height() + 40);
+		QTRY_COMPARE(dialog->windowHandle()->size(), dialog->size());
+		list->header()->resizeSection(1, 200);
+		list->sortByColumn(2, Qt::DescendingOrder);
+		Search(dialog, "odd");
+		ClickProblem(dialog, "odd 1199");
+		QCOMPARE(Selected(doc), string("Tower"));
+		doc.Select("Taxi");
+		list->verticalScrollBar()->setValue(40);
+		QCOMPARE(list->verticalScrollBar()->value(), 40);
+		const QRect place = dialog->geometry();
+		const int undos = CountUndos(doc);
+
+		msgs.erase(msgs.begin());
+		WED_ShowValidateList(doc.d, doc.w->GetMapPane(), msgs, validate_only);
+		QVERIFY(dialog && ShownDialog() == dialog);
+		QTest::qWait(50);
+		QCOMPARE(dialog->geometry(), place);
+		QCOMPARE(list->verticalScrollBar()->value(), 40);
+		QCOMPARE(dialog->findChild<QLineEdit *>("search")->text(), QString("odd"));
+		QCOMPARE(list->model()->rowCount(), 100);
+		QCOMPARE(list->columnWidth(1), 200);
+		QCOMPARE(list->model()->index(0, 2).data().toString(), QString("odd 1199"));
+		QVERIFY(!list->selectionModel()->hasSelection() && !Button(dialog, "Zoom to Issue")->isEnabled());
+		QVERIFY(Selected(doc) == "Taxi" && CountUndos(doc) == undos);
+		QVERIFY2(Summary(dialog).startsWith("99 errors, 100 warnings. Checked again at "), qPrintable(Summary(dialog)));
+		ClickProblem(dialog, "odd 1001");						// the row numbers are those of the new list
+		QCOMPARE(Selected(doc), string("Tower"));
+		const QString last = Summary(dialog);
+		QTest::qWait(1100);
+		WED_ShowValidateList(doc.d, doc.w->GetMapPane(), msgs, validate_only);
+		QVERIFY(Summary(dialog) != last);						// also if nothing else has changed
+		Search(dialog, "");
+		QTRY_VERIFY(list->verticalScrollBar()->maximum() > 150);
+		list->verticalScrollBar()->setValue(150);
+		WED_ShowValidateList(doc.d, doc.w->GetMapPane(), msgs, validate_only);
+		QTest::qWait(50);
+		QCOMPARE(list->verticalScrollBar()->value(), 150);
+
+		WED_ShowValidateList(other.d, other.w->GetMapPane(), msgs, validate_only);
+		QVERIFY(!dialog && ShownDialog());
+	}
+
+	void validateKeys()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.Select("Tower");
+		QPointer<QDialog> dialog = ShowProblems(doc);
+		QVERIFY(dialog);
+		QTreeView * list = dialog->findChild<QTreeView *>("list");
+		QCOMPARE(dialog->focusWidget(), list);
+		QTRY_VERIFY(list->hasFocus());
+		QVERIFY(!list->selectionModel()->hasSelection());
+		QTest::keyClick(dialog->focusWidget(), Qt::Key_Down);
+		QCOMPARE(list->currentIndex().row(), 0);				// not the second
+		QCOMPARE(Selected(doc), string("Hangar Tower"));
+		QTest::keyClick(dialog->focusWidget(), Qt::Key_Down);
+		QCOMPARE(Selected(doc), string("Taxi"));
+		const int undos = CountUndos(doc);
+		QTest::keyClick(dialog->focusWidget(), Qt::Key_N);
+		QTest::keyClick(dialog->focusWidget(), Qt::Key_O);
+		QCOMPARE(dialog->findChild<QLineEdit *>("search")->text(), QString("no"));
+		QVERIFY(Selected(doc) == "Taxi" && CountUndos(doc) == undos);
+	}
+
 	void validateOnExport()
 	{
 		Doc doc = NewDoc();
 		FILL(doc);
 		WED_MapPane * map = doc.w->GetMapPane();
 		const string exported = gPackageMgr->ComputePath(doc.name, "Earth nav data/apt.dat");
-		auto summary = [] { QDialog * d = ShownDialog(); return d ? d->findChild<QLabel *>("summary")->text() : QString("no list"); };
+		auto summary = [] { QDialog * d = ShownDialog(); return d ? Summary(d) : QString("no list"); };
 		QVERIFY(!WED_DoExportPack(doc.d, map));						// the facade has no resource
-		QVERIFY2(summary().contains("Nothing was exported"), qPrintable(summary()));
+		QVERIFY2(summary().startsWith("Nothing was exported: fix the errors first. 2 errors, 2 warnings. "), qPrintable(summary()));
 		QVERIFY(!FILE_exists(exported.c_str()));
 		WED_DoExportApt(doc.d, map);
-		QVERIFY2(summary().contains("Nothing was exported"), qPrintable(summary()));
+		QVERIFY2(summary().startsWith("Nothing was exported: fix the errors first. 2 errors, 2 warnings. "), qPrintable(summary()));
 		delete ShownDialog();
 		QVERIFY(!WED_DoExportPack(doc.d, map, true));
 		QCOMPARE(summary(), QString("no list"));
@@ -5513,7 +5647,7 @@ private Q_SLOTS:
 		doc.Select("Hangar");
 		doc.w->MenuPicked(gui_Clear);
 		QVERIFY(WED_DoExportPack(doc.d, map));
-		QVERIFY2(summary().contains("don't stop the export"), qPrintable(summary()));
+		QVERIFY2(summary().startsWith("These are only warnings. They don't stop the export. ") && summary().contains(" warning"), qPrintable(summary()));
 		QVERIFY(FILE_exists(exported.c_str()));
 		delete ShownDialog();
 		QVERIFY(WED_DoExportPack(doc.d, map, true));

@@ -77,12 +77,15 @@ If you reorder the enum or add a fourth state, you break every caller that uses 
 ### The results list does not gate anything
 `WED_ShowValidateList` returns at once, so with only warnings the export goes on while the list is on the screen; a file picker or an alert can
 come after it. That is intended since 2026-12-26: a line above the list says "These are only warnings. They don't stop the export." or "Nothing was exported: fix the errors
-first." Which of them comes from `validation_purpose_t`, so pass `validate_for_export` from an export.
+first.", each with the counts. Which of them comes from `validation_purpose_t`, so pass `validate_for_export` from an export.
 
 ### The results list stays open while the user edits
-`WED_ValidateDialog` (in `WED_ValidateList.qt.cpp`) is modeless. There is one; each validation without `skipErrorDialog` closes it first.
-- **Its rows hold object IDs**, never pointers. What is deleted is left out, and a row of which nothing is left changes neither the selection nor the map. Undo brings the
-  objects back with the same ID, so the row works again.
+`WED_ValidateDialog` (in `WED_ValidateList.qt.cpp`) is modeless. There is one. A validation without `skipErrorDialog` fills it again if document, map and parent window are the same (`Fill`: it keeps
+size, sorting, search and scroll position, and selects no row), closes it if there are no problems, and else makes a new one.
+- **Its rows hold object IDs**, never pointers. What is deleted is left out. A row of which nothing is left clears the document's selection, disables the zoom buttons and
+  says so in the line above the list. Undo brings the objects back with the same ID, so a click on the row finds them again.
+- **`changed` isn't enough to follow the user:** a click on the row that is already selected doesn't change the list's selection, while the document's can be another by now. So
+  `QTreeView::clicked` selects the objects too. After a normal click both come, and the second finds nothing to do.
 - **A click saves a text that is being typed in the property table first,** as the new selection would throw it away. `EndOpenEdits` alone isn't enough: the focus of WED's
   panes can be in another document's window, so the document's window gets it back with `FocusChain(1)`.
 - While the list is the active window, keys such as Ctrl+Z and Delete don't reach the document. Its menu does, except on the Mac.

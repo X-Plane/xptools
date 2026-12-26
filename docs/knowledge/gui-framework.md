@@ -551,6 +551,9 @@ A search field, a `QTreeView` and the number of selected rows, while searching a
 - `SetRows` resets the header: hidden columns and widths, not the sorting. To add rows call it again; `Rows()` is for changing cells.
 - `SetRows` takes texts and numbers only. Set icons on the items of `Rows()` after it, then `resizeColumnToContents` once more.
 - **Numbers sort as numbers but are shown as plain text.** Qt's view would write the ID 88034 as "88,034".
+- **Letters typed in the list go to the search field** (`keyboardSearch`), and so does Ctrl+F. Qt would select the next row that begins with them.
+- **If the list gets the focus at the start,** call `List()->setCurrentIndex(QModelIndex())` after `SetRows`. Else Qt makes the first row the current one when the focus comes, unselected, and
+  the first Down key goes to the second row.
 - **To go on with a double-click, set `chosen`.** It comes only for the left button without a key held, on a selected row: Qt's `doubleClicked` comes for each button and with
   Ctrl, which selects. Not `activated` either: where the desktop opens files with one click, that comes with the first click, so nobody could select a second row. Return reaches
   the dialog's default button by itself.

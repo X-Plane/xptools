@@ -3039,7 +3039,6 @@ validation_result_t	WED_ValidateApt(WED_Document * resolver, WED_MapPane * pane,
 	gMeshLines.clear();
 	gMeshPolygons.clear();
 #endif
-	if(!skipErrorDialog) WED_CloseValidateList();
 	validation_error_vector		msgs;
 
 	if(wrl == NULL) wrl = WED_GetWorld(resolver);
@@ -3134,5 +3133,6 @@ validation_result_t	WED_ValidateApt(WED_Document * resolver, WED_MapPane * pane,
 
 		return warnings_only ? validation_warnings_only : validation_errors;
 	}
-	else return validation_clean;
+	if(!skipErrorDialog) WED_CloseValidateList();
+	return validation_clean;
 }

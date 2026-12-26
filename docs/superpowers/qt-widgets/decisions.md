@@ -678,14 +678,20 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 
 ## 67. The results of a validation, where the plan left something open (2026-12-26, part 6, Task 4)
 
-- **A row whose objects are all gone** doesn't zoom either. The map would go to what the user has selected himself, which has nothing to do with the row.
-- **Both zoom buttons are grey** until a row is selected. The old window showed them only then.
+- **A row whose objects are all gone** clears the document's selection, disables both zoom buttons and says so in the line above the list: "The objects of this row no longer exist.
+  Validate again." With another selection left in the document, Delete would hit objects that have nothing to do with the row. If only some are gone, the rest is selected. (At first such a
+  row did nothing at all, without a word; changed after the review.)
+- **Both zoom buttons are grey** until a row is selected. The old window showed them only then. Both select the row's objects again first. Zoom Out starts anew with each row.
 - **Return zooms,** also from the search field, as "Zoom to Issue" is the default button. It never closes the list.
 - **Deselecting all rows** leaves the document's selection alone. The old window cleared it.
 - **An object ID that a Revert gives to another object** would select that one. IDs are only used again if somebody replaces `earth.wed.xml` with a file from elsewhere while it is open
   and then reverts, so the list doesn't look for it.
-- **A new validation puts the list in the middle again,** at its first size, also if the user had moved it. The place isn't stored, as for all these dialogs.
-- **Reverse:** `WED_ValidateList.qt.cpp`.
+- **A new validation fills the open list again,** which keeps its size, place, sorting, search and scroll position; no row is selected. It closes if there are no problems, and there is a new one
+  for another document. The line above the list ends with "Checked again at" and the time with seconds, as an equal result would look as if nothing had happened. Once it was closed,
+  the next one is at the default place again, as for all these dialogs.
+- **The list has the focus at the start,** so the arrow keys work at once. A letter typed there goes to the search field: Qt would select the next row that begins with it, and with it
+  objects. That is so in every `WED_SearchTable`, also for the import of an apt.dat. Ctrl+F goes to the search field too.
+- **Reverse:** `WED_ValidateList.qt.cpp`; `keyboardSearch` and the `QShortcut` in `WED_SearchTable.qt.cpp`.
 
 ## 68. Importing from the Gateway without a window, and two older points (2026-12-26, part 6, Task 5)
 

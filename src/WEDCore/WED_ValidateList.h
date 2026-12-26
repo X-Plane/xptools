@@ -26,8 +26,8 @@
 
 #include "WED_Validate.h"
 
-// The list of problems. It stays open while the user works in the document, and closes with it. There is one at a time: a new one
-// replaces it. Without a map it has no zoom buttons.
+// The list of problems. It stays open while the user works in the document, and closes with it. There is one at a time: new results
+// for the same document come into the open one, which stays as the user has placed it. Without a map it has no zoom buttons.
 void	WED_ShowValidateList(WED_Document * doc, WED_MapPane * map, const validation_error_vector& msgs, validation_purpose_t why);
 void	WED_CloseValidateList(void);
 

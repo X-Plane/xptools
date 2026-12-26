@@ -11,6 +11,7 @@ class QStandardItemModel;
 class QTreeView;
 
 // A list with a search field above it and the number of selected rows below, while searching also of those found. Its children are named "search", "list" and "count".
+// Letters typed in the list go to the search field, and so does Ctrl+F.
 class WED_SearchTable : public QWidget {
 public:
 
@@ -19,6 +20,7 @@ public:
 	void					SetRows(const vector<QVariantList>& rows);		// numbers sort as numbers. Clears search and selection, and resets the header
 																				// (hidden columns, widths), except for the order that the rows are sorted in.
 	QStandardItemModel *	Rows(void)		{ return mRows; }				// to change cells. For more or fewer rows use SetRows.
+	QLineEdit *				Search(void)	{ return mSearch; }
 	QTreeView *				List(void)		{ return mList; }				// sorts, and shows only what is found: its rows aren't those of Rows()
 
 	vector<int>				Selected(void) const;							// rows of Rows(), ascending, whatever the order on the screen

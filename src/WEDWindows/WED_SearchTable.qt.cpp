@@ -4,6 +4,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMouseEvent>
+#include <QShortcut>
 #include <QSortFilterProxyModel>
 #include <QStandardItemModel>
 #include <QTreeView>
@@ -63,7 +64,16 @@ private:
 
 class SearchList : public QTreeView {
 public:
+	SearchList(QLineEdit * search) : mSearch(search) { }
+
 	bool	plain = false;				// the double-click: doubleClicked comes for each button and with any key held
+
+	void	keyboardSearch(const QString& text) override			// Qt would select the next row that begins with it
+	{
+		if (text.trimmed().isEmpty()) return;						// Space, which has selected the current row
+		mSearch->setFocus();
+		mSearch->insert(text);
+	}
 
 protected:
 	void	mouseDoubleClickEvent(QMouseEvent * e) override
@@ -71,10 +81,13 @@ protected:
 		plain = e->button() == Qt::LeftButton && e->modifiers() == Qt::NoModifier;
 		QTreeView::mouseDoubleClickEvent(e);
 	}
+
+private:
+	QLineEdit *	mSearch;
 };
 
 WED_SearchTable::WED_SearchTable(const QStringList& titles, int search_columns, QWidget * parent) : QWidget(parent),
-	mSearch(new QLineEdit), mList(new SearchList), mCount(new QLabel), mRows(new QStandardItemModel(this)), mFilter(new Filter(search_columns, this))
+	mSearch(new QLineEdit), mList(new SearchList(mSearch)), mCount(new QLabel), mRows(new QStandardItemModel(this)), mFilter(new Filter(search_columns, this))
 {
 	mSearch->setObjectName("search");
 	mSearch->setPlaceholderText("Search");
@@ -102,6 +115,7 @@ WED_SearchTable::WED_SearchTable(const QStringList& titles, int search_columns, 
 	column->addWidget(mList);
 	column->addWidget(mCount);
 	setFocusProxy(mSearch);
+	QObject::connect(new QShortcut(QKeySequence::Find, this), &QShortcut::activated, mSearch, [this] { mSearch->setFocus(Qt::ShortcutFocusReason); });
 
 	QObject::connect(mSearch, &QLineEdit::textChanged, this, [this](const QString& text)
 	{

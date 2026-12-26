@@ -418,6 +418,11 @@ See [wed-core-services.md](knowledge/wed-core-services.md#wed_texmgr-keys-on-the
 dangles earlier `fac_info_t*` (including one cached by an `.agp`). Not seen as a crash.
 See [wed-core-services.md](knowledge/wed-core-services.md).
 
+### Walking through the list of problems with the arrow keys fills the undo list
+In the results of a validation each arrow key selects the objects of the next row, and each is an undo step of its own ("Select Invalid"). `WED_UndoMgr` keeps 100 steps, so a walk through a
+long list pushes the user's real edits out of undo. Found in review, 2026-12-26. A fix could join a "Select Invalid" with the one before it, if nothing came between.
+See [wed-validation.md](knowledge/wed-validation.md#the-results-list-stays-open-while-the-user-edits).
+
 ### Text tables share their double-click state
 The last click in `GUI_TextTable::CellMouseDown` is a function static shared by every text table.
 See [gui-framework.md](knowledge/gui-framework.md).
