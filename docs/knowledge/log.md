@@ -186,3 +186,4 @@
 2026-12-26 | fix | The clean-up of the download cache stays in its folder; junctions → wed-network-and-filecache.md, utils-platform-and-files.md
 2026-12-26 | fix | `GetDem` remembers which file it could not read, by size and time → wed-core-services.md, punch list (new: files with gaps)
 2026-12-26 | verify | X11: who puts the old window size back in `splittersComeBack` (KWin, for a maximised window; the test's fault) → gui-framework.md, punch list (entry gone)
+2026-12-26 | verify | Articles read against the code after part 6 of the Qt port: modal windows, dialogs that MCP doesn't answer, trying the Gateway without a network, number of files → gui-framework.md, wed-mcp.md, index.md

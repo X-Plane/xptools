@@ -296,8 +296,9 @@ synchronously, except with `UpdateNow`, which has rules of its own: see
 ### Modality is "modeless code flow"
 
 The `xwin_style_modal` constructor returns immediately. The window is `Qt::ApplicationModal`: Qt blocks the input of the others, but
-no loop runs, so the code after the constructor goes on at once.
-WED's import/export dialogs are written as callbacks, not as linear "wait for answer" code.
+no loop runs, so the code after the constructor goes on at once. WED has no such window any more, only the test programs do.
+WED's import and export dialogs are `QDialog`s and work the same way: application-modal, but shown with `show()`, and written as callbacks, not as linear
+"wait for answer" code. See [Dialogs about one document](#dialogs-about-one-document-wed_docdialog-wed_download).
 
 ### Text
 
@@ -798,8 +799,8 @@ affects every tool.
 - [wed-object-model.md](wed-object-model.md): model-change broadcasts arrive as
   `GUI_Broadcaster` messages, table content-resize messages kill in-progress edits, and the
   undo manager is a `GUI_MemoryHog`.
-- [wed-import-export.md](wed-import-export.md): modal import/export dialogs (`AsyncDestroy`,
-  `Closed()` conventions).
+- [wed-import-export.md](wed-import-export.md): the import and upload dialogs, which are
+  modal `WED_DocDialog`s.
 - [wed-network-and-filecache.md](wed-network-and-filecache.md): downloads never call back, so
   timers that poll drive them all.
 - [wed-validation.md](wed-validation.md): the list of problems is a modeless

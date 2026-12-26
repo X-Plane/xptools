@@ -454,19 +454,21 @@ if not, you have multiple options regarding the airport data used in your packag
 
 Scenery artists can import airport data from the Airport Scenery Gateway database as well. First, select the option "Import from Airport Scenery Gateway" from within the File menu. The window that opens will download the airports currently available in the database, so you must be connected to the Internet to use the feature. 
 
-You can search by airport ID, Name or ICAO/Local identifiers ivia the "Seach:" field, or scroll through the list to see if any scenery for an airport exists. Click "ICAO" to sort the list by identifier or "Name" for alphabetical sort. Data in the "Checked Out Until" and "Artist" columns indicates other Gateway artists reporting via the Airport Scenery Gateway website that they are currently working on updates for that airport. Such tags will not affect the ability to down or even upload modified airports, but can be used to avoid duplicate efforts.
+Type in the "Search" field to find an airport by its ID, its name or its ICAO, FAA or local code, or scroll through the list to see if any scenery for an airport exists. If you type several words, the list shows the airports that match any of them. Click on the title of a column to sort by it, and again to sort the other way round. Data in the "Locked until" and "by Artist" columns indicates other Gateway artists reporting via the Airport Scenery Gateway website that they are currently working on updates for that airport. Such tags will not affect the ability to down or even upload modified airports, but can be used to avoid duplicate efforts.
 
-Highlight the airport line, then click **Next** to see all of the submissions of that airport in the database. Notes are included for each submission letting you know what user submitted it, how old it is, its status (such as whether it's the recommended version), and any comments included by the creator. Pick which version(s) you'd like to import and click the **Import Pack(s)** button. 
+Select the airport, then click **Next** (or double-click the airport) to see all of the submissions of that airport in the database, the newest one first. Notes are included for each submission letting you know what user submitted it, when it was uploaded, its status (such as whether it's the recommended version), and any comments included by the creator. Pick which version(s) you'd like to import and click the **Import** button. 
 
-Multiple submissions of the same airport can be imported at one time, however we suggest that you only import the version labeled "Recommended" to avoid confusion between packs, and to work with the most complete data for the airport. Alternately multiple airports can be highlighted in the initial selection list, in which case the recommended version for each airport is imported without further user input.
+Multiple submissions of the same airport can be imported at one time, however we suggest that you only import the version labeled "Recommended" to avoid confusion between packs, and to work with the most complete data for the airport.
 
-Multiple airports can be selected as well, but in this case only the most recent, recommended version for each airport is imported.
+Hold Control/Command and click to select multiple airports. In this case only the most recent, recommended version for each airport is imported, without further user input. A search deselects the airports that it hides. To select airports that are far apart in the list, search for all of them at once, for example "lowi ksea". The line below the list tells how many are selected.
 
-The button "Select with File" allows to download a predetermined set of airport using an external text file containing one or more Airport IDs, one per line. 
+The button **Select with File...** allows to download a predetermined set of airports using an external text file containing one or more Airport IDs, one per line. 
+
+If there is no connection to the Gateway, the window says so and tries again by itself after a minute. If the import fails, nothing is changed in your project.
 
 For sceneries coming only in "ready to use form", i.e. only containing the binary files read by X-Plane, the data must be extracted and recombined in WED to create a single, editable scenery.
 
-For this you start with importing airport data saved on your computer via the **File > Advanced > Import apt.dat**. Navigate to the apt.dat file you wish to import from in the next window. Then WED will ask which airports within the file to actually import. Type the Airport ID of your airport in the text box labeled Filter (found at the top of the dialog box), click your airport to select it (or hold Control/Command and click multiple airports to select them all), and click Import. At this point, all existing data on your airport is present in your project.
+For this you start with importing airport data saved on your computer via the **File > Advanced > Import apt.dat**. Navigate to the apt.dat file you wish to import from in the next window. Then WED will ask which airports within the file to actually import. Type the Airport ID or the name of your airport in the "Search" field at the top of the window, click your airport to select it (or hold Control/Command and click multiple airports to select them all), and click **Import**. A search deselects the airports that it hides; to find several at once, type all their IDs. At this point, all existing data on your airport is present in your project.
 
 In most scenery packs, additional 2-D and 3-D airport scenery is stored in one or multiple DSF files, which have to be imported separately with the **File > Advanced > Import DSF** function. Note the DSF format is a lossy, compressed format (similar to .jpg images), so the precision is less than when importing from the Airport Scenery Gateway or using an earth.wed.xml file, if available. This imported DSF data will show up in a separate group named after the path of the DSF file imported. At this point it is **not** associated with any airport previously imported from the apt.dat file. This group must be dragged in the Hierarchy Pane into the hierarchy of the intended airport to restore most functionality of this scenery in X-Plane.
 
@@ -831,7 +833,7 @@ To upload a scenery package to the Gateway:
 
 5. Select the airport you want to upload in the hierarchy. (Note that you can only upload one airport at a time.)
 
-6. Select File -> Export to Airport Scenery Gateway.
+6. Select File -> Submit to Airport Scenery Gateway.
 
 7. Input your username, password, and text description.
 
@@ -1241,7 +1243,7 @@ To file a bug report, please visit the [Airport Scenery Gateway][75] and create 
 | Create Runway Time Rule   | Adds a new time rule limitation to the current flow.  |
 | Create Runway Wind Rule   | Adds a new wind rule limitation to the current flow.  |
 | Add Metadata	| Add metadata fields such as City, Country, etc. |
-| Update Metadata | Downloads new, missing metadata (if available) for the airport. |
+| Update Metadata | Downloads the metadata that the airport is missing (if available). Existing values are kept, and it can be undone. |
 | Edit Airport *[airport]*  | Changes the current airport to the selected one.      |
 | Upgrade Ramps | Auto-update pre X-Plane 10.50 style ramp starts with useful defaults. |
 | Upgrade Jetways | Auto-update pre X-Plane 11 style jetways using discrete objects to X-Plane 11/12 style jetway facades. This is a requirement to create animated, auto-docking jetways in X-Plane 12 |

@@ -18,7 +18,8 @@ Dark: ![dark](slice-dark.png)
 The pictures are from the first slice. They show the preview in an empty column of 200 pixels between the library and the map tools. Since part 7 it is
 under the library, in a panel of its own.
 
-**Parts 7 and 5 are done too;** their results are below: [part 7](#part-7-the-library-preview-done), [part 5](#part-5-start-window-about-and-preferences-done). What is before these sections describes the first slice, except where it names part 7.
+**Parts 7, 5 and 6 are done too;** their results are below: [part 7](#part-7-the-library-preview-done), [part 5](#part-5-start-window-about-and-preferences-done),
+[part 6](#part-6-dialogs-with-tables-and-forms-done). What is before these sections describes the first slice, except where it names part 7.
 
 ## Results
 
@@ -292,9 +293,92 @@ between light and dark (57), and a name could end with a dot or space (56, known
 15. New Scenery Package with the mouse, then F2 (Mac: Return), without a click in the list: the name can be typed. On a Mac buttons take no focus, so it was never wrong there.
 16. Damage the `earth.wed.xml` of an open, changed package (delete the second half in a text editor) with a good `earth.wed.bak.xml` beside it. File > Revert, then Cancel: the document is as before.
 
+### Part 6: dialogs with tables and forms (done)
+
+| | Light | Dark |
+|---|---|---|
+| Results of a validation | ![validation, light](validate-light.png) | ![validation, dark](validate-dark.png) |
+| Import from the Gateway | ![Gateway import, light](gateway-import-light.png) | ![Gateway import, dark](gateway-import-dark.png) |
+
+(The airports in the lower pictures are made up by the test server.)
+
+Five windows are `QDialog`s now: the results of a validation, the import of an `apt.dat`, the import from the Gateway, the upload to it, and the update of the metadata (63 to 84). They share a list with a
+search (`WED_SearchTable`), a download that shows how it goes (`WED_Download`) and a base class that ends with its document (`WED_DocDialog`). The work behind the windows can be called without them.
+How it works is in [gui-framework.md](../../knowledge/gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download), [wed-validation.md](../../knowledge/wed-validation.md),
+[wed-import-export.md](../../knowledge/wed-import-export.md) and [wed-network-and-filecache.md](../../knowledge/wed-network-and-filecache.md).
+
+**Nothing was uploaded to the real Gateway,** and tests can't do it (84). So the upload was only tried against servers on this computer.
+
+**Results,** on the same virtual displays, on the final code. Passed / failed / skipped:
+
+| Check | wl | x11 |
+|---|---|---|
+| `XWinQtTest` | 543 / 0 / 16 | 552 / 0 / 7 |
+| `WEDQtTest` | 555 / 0 / 4 | 558 / 0 / 1 |
+| MCP phases 1, 2, 3, checks | 20, 30, 12 / 0 failed | the same |
+| Parity with the old program | 0 differences | not run |
+| The tests of this part and their neighbours in `WEDQtTest` with AddressSanitizer | 246 / 0 / 1, no report | the same |
+
+After the run on Wayland one line in `WEDQtTest` was changed, and only the tests of the validation list ran there again: in the first run on X11 one of them had failed, as the window manager gave the focus back to another window
+in the middle of it. That was a fault of the test.
+
+**What users notice:**
+- **All five** look like the system's programs, light or dark, with its text size. In the lists arrow keys, Page Up, Ctrl+A and typing work, a click on a header sorts, and a double-click or Return goes on. Esc closes.
+- **A search deselects what it hides,** and the number of selected rows is shown. It finds accented letters in upper and lower case.
+- **Validation:** the list stays open while the user works on the map, and a new validation fills it again. It has columns for kind, airport and problem, errors first. A double-click zooms. If the objects of a row are gone, it says so. The button
+  "Waive warnings & proceed" is gone; it did nothing. While the list is the active window, keys such as Ctrl+Z and Delete don't reach the document: click the map first, or use the menu (on a Mac the menu is grey then).
+- **Gateway import:** a failure is shown and changes nothing; the window just vanished before. There is one question about the zones of X-Plane 11 for all packs. Cancel works during downloads too. The date is that of the upload, and the newest version is on top.
+  It writes nothing into the package any more. Moderators can skip the search for accepted versions, and WED doesn't freeze during it.
+- **Upload:** the window can't be closed while WED sends. The comment can have several lines. A slow upload isn't cut off after 30 seconds. If it isn't certain that nothing arrived, WED says so. DSFs that were exported before stay. A hidden airport is refused; it
+  arrived empty. What WED adds to the metadata can be undone.
+- **No network:** a text, a countdown and another try after a minute, instead of a window that hangs or a crash.
+- **Update Metadata** starts at once, without a question, and says so if the airport is unknown or if nothing was missing.
+- **An export that fails says why** and stops, also "Export Scenery Pack": an orthophoto, a picture or an elevation file that can't be read, a full disk.
+- WED refuses to upload if it was started with `--prefs`, `--xsystem` or `--mcp`.
+
+**Old faults that are gone,** most of them found by the tests of this part: a Gateway upload deleted DSFs of the package; a file named `earth.wed.xml` in a pack from the Gateway would have replaced the user's work; damaged packs, answers and `.txt` files ended WED; a
+damaged download stayed in the cache for weeks; the clean-up of the cache followed links out of its folder; the map read a broken elevation file again for each picture.
+
+**Old switches that went with the windows:** `TEST_AT_START`, `BULK_SPLAT_IO` with `Iterate_JSON_One_Airport` (many airports as JSON: call `WED_MakeGatewayUpload` for each), and the branch without `ALLOW_MULTI_IMPORT`. All three were off. Also
+gone: `GUI_FormWindow`, `GUI_Label`, `WED_AptTable`, `WED_VerTable`, `WED_ICAOTable`, `push_buttons.png` and `exclaim.png`.
+
+**By hand,** with real mouse and key events of the compositor: Wayland at 100 % and 200 % dark and 150 % light, X11 at 100 % dark, and a screen of 1366 x 768. Pictures were looked at. The answers of the Gateway came from a copy on this computer: the real list of
+41358 airports and a few real packs. Tried, without finding a fault, at 100 % dark on Wayland if nothing else is said:
+- the two Gateway dialogs at their smallest and at the full screen, and Tab through their fields. Each dialog once in each of the settings above, with the icons for error and warning. The smallest and largest sizes of the lists for `apt.dat` and the
+  validation were looked at in pictures that the tests made;
+- the list of airports: it shows after 1.3 seconds, with "Reading the list of airports..." until then. One letter in the search takes up to 0.1 s, a click on a header up to 0.2 s;
+- X-Plane's whole `apt.dat` (39003 airports, 386 MB): 11 seconds until the list is there, in which WED doesn't react, as before. One airport of it was imported;
+- an airport with 105 errors: through the list with the arrow keys, "Zoom to Issue", one object deleted, validated again, undone;
+- no network, with an empty cache: text and countdown in the import and the metadata update; Esc during the countdown; the server came back, and the list was there after the minute;
+- an upload whose answer takes 10 seconds: Esc and the close box do nothing, then the result comes. Quitting WED during another one ends it without a crash;
+- the import of an `apt.dat` with a real file picker before it. The other checks go through MCP, which answers the picker itself.
+
+**Compared with the old WED:** 24 airports from one `apt.dat`, and real packs from the Gateway, give the same documents.
+
+**Only different, or as before:**
+- With a single row in a list, Tab and Down make it the current one but don't select it. Space does. That is Qt's default.
+- "The last try failed" comes at once if another dialog has failed in the minute before.
+- WED doesn't react while it reads a large `apt.dat`, as before.
+
+**The pictures in the user manual** show none of these windows. The text is up to date.
+
+**To check on Windows and on a Mac:**
+
+1. All test programs and MCP scripts. `WED.rc` has two lines less: WED must link. The proxy variables must reach curl on Windows, or `nothingLeavesThisComputer` fails.
+2. `--cache` keeps the user's own cache untouched on both.
+3. Mac: the dialogs are windows, not sheets. The document's commands in the menu bar are grey while one of them or the validation list is active, Undo too; a click on the document brings them back. Cmd+C and Cmd+V work in the fields, Cmd+. and Esc cancel.
+4. Mac: Return on a row of a list presses the default button. Return that is held down in the upload doesn't also press "Export" in the question about warnings: that is the system's own window there (74).
+5. Mac: Cmd+Q during an upload to a local server: WED ends.
+6. Windows: Alt+F4 in each dialog closes only the dialog, and does nothing during an upload. With the validation list active, the menu of the document works.
+7. Windows: the upload's folder in the package has another name each time (new code, never run). It and the zip are gone after the upload, also after one that failed.
+8. Paths with letters outside ASCII: an import into a package with such a name.
+9. The validation list stays in front of its document's window and doesn't cover a file picker or alert.
+10. A comment in Japanese or with an emoji to a local server: the JSON has it as UTF-8.
+11. Light and dark, also with a change while WED runs; 150 % and 200 %.
+12. The clean-up of the cache with a link in it to a folder elsewhere, on Windows also a junction: nothing outside is deleted.
+
 ### The other parts
 
-- **6, table dialogs:** `WED_ShowDialog` and the rules for modeless dialogs are there from part 5. A modal one runs an event loop: see `XWinQtLoop`, and the MCP server's `gPlatformModalHooks`. `QTreeView` or `QTableView` with a `QStandardItemModel`. Header clicks and multi-selection are Qt's.
 - **8, hierarchy:** the first tree whose selection has undo. `mMarking` and `MarkSelected` in the library show how the selection goes both ways without a loop. A rename must be one undo step;
   a delegate commits when its editor loses the focus. Drags come from Qt then, so `MousePanel` must refuse or support them. `key` of the MCP server must learn to type into Qt widgets.
 - **9, properties:** as 8. Decide first if the "Texture" tab gets a host for old OpenGL panes or is rewritten (31): it has tools, keys and an undo operation that stays open during a drag. With both, the two `GUI_Splitter`s and all the width rules in `WED_DocumentWindow` can go.

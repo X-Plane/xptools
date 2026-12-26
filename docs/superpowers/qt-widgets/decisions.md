@@ -812,3 +812,94 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **The successful upload is told with the scenery ID.** If the airport is gone from the document by then, that is the only place where the user sees it.
 - **`WordWrap` is gone too,** as only the old window used it.
 - **Reverse:** `reject`, `keyPressEvent`, `eventFilter`, `ShowWork` and `ShowResult` in `WED_GatewayExportDialog.qt.cpp`.
+
+## 75. Warnings don't hold back an export, and the list says so (2026-12-26, part 6, Task 10)
+
+- **Question:** the old list had a button "Waive warnings & proceed", but the export had already run when the user saw it. And after errors the button should have said "Cancel Export", but it said "Dismiss" (both were in the bug list; on
+  2026-09-25 Ben wanted the export to wait, or other words).
+- **Options:** the list waits and the export goes on when the user agrees; a question before each export with warnings; no such button, and the list says what happened.
+- **Choice:** the third. The line above the list begins with "Nothing was exported: fix the errors first." or "These are only warnings. They don't stop the export.", and there is only "Close".
+- **Reason:** the first cuts `WED_DoExportPack` and `WED_DoExportApt` in two, with the global export target between the halves, and MCP can't answer it. The second costs everyone a click each time, as nearly every
+  scenery has warnings. With the line, "Cancel Export" isn't needed either: after errors there is nothing left to cancel.
+- **The upload to the Gateway keeps its own question** about warnings, before anything is sent.
+- **Reverse:** a `ConfirmMessage` between `WED_ValidateApt` and the export in both functions; the text is `mCounts` in `WED_ValidateList.qt.cpp`.
+
+## 76. The list of problems is modeless (2026-12-26, part 6, Task 10)
+
+- **Question:** may the user work in the document while the list is open?
+- **Options:** application-modal, like the other four dialogs; modeless.
+- **Choice:** modeless. There is one list at a time, and it ends with its document.
+- **Reason:** to fix a problem the user has to get at the map, and then wants the next row. Before, he had to validate again after each one.
+- **Cost:** while it is the active window, keys such as Ctrl+Z and Delete go to it and not to the document. On a Mac the document's commands are grey until the document is clicked (42).
+- What happens to rows after the document has changed is in decision 67.
+- **Reverse:** `setModal(true)`, as in `WED_AptImportDialog.qt.cpp`.
+
+## 77. A search deselects what it hides (2026-12-26, part 6, Task 10)
+
+- **Question:** two airports are selected, then a search hides one of them. Is it still imported?
+- **Options:** keep it selected, unseen, as the old lists did; deselect it, as Qt does; check boxes, which survive a search.
+- **Choice:** Qt's way, and a line below the list with the number of selected rows.
+- **Reason:** what is imported or deleted is always what the user sees. Two airports far apart can be found together: "lowi ksea" shows both, as any word may match.
+- **Reverse:** make the first column of `WED_SearchTable` checkable and let `Selected()` read the checks.
+
+## 78. A failed download is tried again by itself (2026-12-26, part 6, Task 10)
+
+- **Question:** after a failure the cache refuses the same address for 60 seconds. What does a dialog do in that time?
+- **Options:** close with an alert; a button to try again, which would do nothing for a minute; count down and try again.
+- **Choice:** the third. Cancel works all the time, and "Back" where there is something to go back to.
+- **Reason:** the old windows hung, or went on without the file. A button that must be grey for a minute isn't better than a countdown.
+- **Not tried again:** a file that can't be saved. The cache would call the broken one good the next time.
+- **Checked** with a real minute: the server came back after 7 seconds, and the list of airports was there after 60.
+- **Reverse:** `WED_Download.qt.cpp`.
+
+## 79. Four dialogs are application-modal, shown with `show()` (2026-12-26, part 6, Task 10)
+
+- **Question:** how do the imports, the metadata update and the upload keep the user from changing the document?
+- **Options:** `exec()`, with an event loop of its own; window-modal; application-modal with `show()`.
+- **Choice:** the third.
+- **Reason:** no nested loop, so the command returns, also for MCP. Window-modal makes a sheet on a Mac, and lets the user work in other documents, which share the export target and the cache.
+- **Cost:** MCP can still change the document meanwhile. So the dialogs keep IDs and say so if the airport is gone.
+- **Reverse:** `setModal` in each dialog's constructor.
+
+## 80. The Gateway import changes the document in one go (2026-12-26, part 6, Task 10)
+
+- **Question:** several packs are imported, and one is broken. What is left in the document?
+- **Options:** pack by pack as before, with the question about the zones of X-Plane 11 for each one while its command is open; read all first, ask once, then one command.
+- **Choice:** the second. A failure undoes everything and is shown. Before, the window just vanished.
+- **Reason:** the document is as it was or complete, there is one step to undo, and no question comes while a command is open.
+- **Cost:** the answer to the question counts for all packs. Whoever wants to keep the zones of one airport only imports it alone.
+- **Checked:** the same packs give the same document as with the old WED (Task 6), and so do 24 airports from an `apt.dat` (Task 10).
+- **Reverse:** `WED_ImportGatewayPacks` in `WED_GatewayImport.cpp`.
+
+## 81. The metadata update asks nothing (2026-12-26, part 6, Task 10)
+
+- **Question:** keep the page that explained the command and asked whether to go on?
+- **Choice:** no. It starts at once, and the result stands in the dialog.
+- **Reason:** the user has just chosen the command, it only fills in what is missing, and it can be undone.
+- **Also:** an airport that isn't in the list is said to be missing. Before, that was a success if only the label "2D" or "3D" was added.
+- **Reverse:** a page before the `WED_Download` in `WED_MetadataDialog.qt.cpp`.
+
+## 82. "Date Uploaded" is the date of the upload (2026-12-26, part 6, Task 10)
+
+- **Question:** the column with that title showed when a version was accepted. The real date was never there: the code read `dateUpload`, but the Gateway sends `dateUploaded`.
+- **Choice:** show what the title says, with four digits for the year: `2021-11-25 05:19`.
+- **What changes for users:** other dates than before, and the newest version is on top, not the one that was accepted last.
+- **Reverse:** `uploaded` in `WED_ReadGatewayVersions`; `accepted` is there too.
+
+## 83. The comment to an upload may have several lines (2026-12-26, part 6, Task 10)
+
+- **Question:** one line as before, or a field with several?
+- **Choice:** several, with any characters. They go into the JSON and `README.txt` as UTF-8.
+- **Reason:** that is what a comment for moderators needs, and the old code already had a remark about line breaks.
+- **Not known:** what the Gateway's website makes of a line break. That can't be found out without an upload.
+- **Reverse:** a `QLineEdit` in `WED_GatewayExportDialog.qt.cpp`.
+
+## 84. The program that sends decides who may upload (2026-12-26, part 6, Task 10)
+
+- **Question:** the maintainer's rule is that no test ever submits anything. Where is that enforced?
+- **Options:** in the tests; in WED, by an option that forbids uploads; in WED, by the options that every test uses anyway.
+- **Choice:** the third: with `--mcp`, `--mcp_port`, `--prefs` or `--xsystem` WED uploads only to this computer. It is checked before the airport is packed, and again in the function that sends.
+- **Reason:** nobody can forget it. A user's WED has none of these options.
+- **Cost:** whoever starts WED with his own `--prefs` or `--xsystem` can't submit from it. The message says why.
+- **Also:** an empty `--gateway_api_url`, for example from an unset variable, leads nowhere, and not to the real Gateway. Details are in decision 63.
+- **Reverse:** `WED_UploadRefusal`.

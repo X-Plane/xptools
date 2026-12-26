@@ -59,7 +59,8 @@ compiled into every build, Release included.
 - **The hooks install only after the server starts.** Asserts that fire earlier, such as the DEV command-table check,
   still show a real modal.
 - **WED's own non-OS dialog windows are not intercepted.** That covers the imports, the metadata update,
-  the results of a validation and the Gateway dialogs. Tools must avoid code paths that open them. The results of a validation
+  the results of a validation and the Gateway dialogs, all of them Qt dialogs. Tools must avoid code paths that open them: nothing answers them, though
+  the alerts, questions and file pickers that they open are answered. The results of a validation
   (`execute_command` with `wed_Validate` or an export) are modeless and block nothing.
 
 ### Undo discipline
@@ -224,6 +225,9 @@ compiled into every build, Release included.
   `--mcp`.
 - **With `--mcp`, `--mcp_port`, `--prefs` or `--xsystem` WED uploads only to this computer** (`WED_UploadRefusal` in `WED_GatewayExport`), so to a
   Gateway of your own with `--gateway_api_url=http://127.0.0.1:<port>/`. Such an upload takes no proxy and follows no redirect. It still reads from the real one if that option is missing.
+- **To try the Gateway without a network:** `launch()` in `test/mcp/wed_mcp.py` puts a runway file (CIFP) into the scratch cache and gives an address where nobody listens. The list of metadata (CSV) and the
+  runway file have fixed addresses that no option changes, so they must be in the cache before WED starts: `<cache>/wed_file_cache/scenery_packs/airport_metadata.csv`, with a `.cache_object_info` file beside it.
+  Set the proxy variables to a closed port, and `no_proxy=127.0.0.1`. The windows themselves are tested in `WEDQtTest` against `test/qt/FakeGateway.h`, which makes up its airports and records each upload.
 
 ## Architecture
 

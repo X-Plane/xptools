@@ -41,7 +41,7 @@ Paths are relative to `src/`.
 | Directory | Files | Article |
 |---|---|---|
 | Interfaces | 13 | [wed-entities.md](wed-entities.md) (IGIS, IPropertyObject, …) · [wed-object-model.md](wed-object-model.md) (IResolver, IOperation) · [wed-core-services.md](wed-core-services.md) (ILibrarian, ITexMgr, IDocPrefs) |
-| GUI | 79 | [gui-framework.md](gui-framework.md) |
+| GUI | 75 | [gui-framework.md](gui-framework.md) |
 | UI (XWin window layer, on Qt) | 22 | [gui-framework.md](gui-framework.md) |
 | OGLE (text-edit engine) | 2 | [gui-framework.md](gui-framework.md) |
 | Utils — geometry, GIS math, libtess2 | 66 | [utils-geometry.md](utils-geometry.md) |
@@ -102,6 +102,7 @@ Paths are relative to `src/`.
 - Command names ↔ enums (keep `WED_MCPCommandNames.cpp` in sync) → [wed-mcp.md](wed-mcp.md#commands-and-documents)
 - Save/reopen double precision, raw property items vs IPropertyObject → [wed-mcp.md](wed-mcp.md#the-json-schema-reads-raw-property-items-not-ipropertyobject)
 - Screenshots, synthetic mouse/key input, window vs GL coordinates → [wed-mcp.md](wed-mcp.md#screenshots-and-synthetic-input-wed_mcptoolsmap)
+- Trying the Gateway without a network, who may upload → [wed-mcp.md](wed-mcp.md#isolation-flags-wed_appmaincpp)
 - Headless validation/export, validation code names → [wed-mcp.md](wed-mcp.md#validation-and-export-wed_mcptoolsexport)
 
 ### Startup, documents, managers
