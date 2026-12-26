@@ -743,8 +743,10 @@ bool	WED_DoExportPack(WED_Document * resolver, WED_MapPane * pane, bool skipErro
 	}
 #endif
 	if(!complete)
-		DoUserAlert((error + "\n\nThe scenery pack is not complete.").c_str());
-	else if(!problem_ids.empty())
+		error += "\n\nThe scenery pack is not complete.";
+	if(!error.empty())
+		DoUserAlert(error.c_str());
+	if(complete && !problem_ids.empty())
 		DoUserAlert("One or more objects could not be exported - check for self intersecting polygons and closed-ring facades crossing DFS boundaries.");
 	if(!problem_ids.empty())
 	{

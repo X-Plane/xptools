@@ -310,8 +310,8 @@ GatewayUploadResult WED_MakeGatewayUpload(WED_Document * doc, WED_Airport * apt,
 
 	set<WED_Thing *> problem_children;
 	if(has_dsf(apt))
-		if(!DSF_ExportAirportOverlay(doc, apt, targ_folder, problem_children))
-			return fail(targ_folder + icao + ".txt");
+		if(!DSF_ExportAirportOverlay(doc, apt, targ_folder, problem_children, error))
+			return give_up(error);
 
 	string apt_path = targ_folder + icao + ".dat";
 	if(!WED_AptExport(apt, apt_path.c_str(), false) || !FILE_exists(apt_path.c_str()))		// without an airport it returns true and writes no file

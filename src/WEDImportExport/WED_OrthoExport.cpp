@@ -619,7 +619,7 @@ void copy_tile(const T* v, int x, int y, int w, int h, int pad, dem_info_t& dem)
 					default: goto bail;
 					}
 					break;
-				default: break;
+				default: goto bail;
 				}
 			}
 			XTIFFClose(tif);
@@ -888,7 +888,7 @@ int WED_ExportTerrObj(WED_TerPlacement* ter, IResolver* resolver, const string& 
 		auto ortho = find_ortho(ter_poly, ter_box, wrl);
 		if (!ortho)
 		{
-			export_info->error = string("The terrain '") + terName + "' cannot be exported: it needs an orthophoto of this package that covers it.";
+			export_info->error = string("The terrain '") + terName + "' cannot be exported: it needs a visible orthophoto of this package that covers it. Add or unhide one, or hide the terrain.";
 			return -1;
 		}
 		auto ortho_pol = dynamic_cast<IGISPolygon*>(ortho);
@@ -975,8 +975,8 @@ int WED_ExportTerrObj(WED_TerPlacement* ter, IResolver* resolver, const string& 
 				if (pol->base_tex.compare(0, pkg.length(), pkg) == 0)
 					ter_obj.texture = FILE_get_file_name(pol->base_tex);
 				else
-					DoUserAlert((string("Terrain '") + terName + "' is covered by '" + orthoResource + "' which uses a non-local texture '" 
-						          + pol->base_tex + "'\nBut objects only have access to local textures.").c_str());
+					export_info->warning += string(export_info->warning.empty() ? "" : "\n\n") + "Terrain '" + terName + "' is covered by '" + orthoResource + "' which uses a non-local texture '"
+						          + pol->base_tex + "'\nBut objects only have access to local textures.";
 			}
 		}
 		ter_obj.glass_blending = 0;

@@ -43,6 +43,7 @@ public:
 	bool		resourcesAdded;
 	bool		allTilesDone;  // else nobody knows which of the previous DSFs are out of date, so they all stay until the next export
 	string		error;         // why the export gives up, as a text for the user
+	string		warning;       // what is wrong with an export that goes on; empty if nothing is
 	set<WED_Thing *>	outOfTile;	// lost their shape, as they have points too far outside their tile
 private:
 	set<string> previous_dsfs;

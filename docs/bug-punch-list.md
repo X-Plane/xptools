@@ -324,11 +324,6 @@ From source, 2026-12-26, not seen. `WED_ExportOrtho` ignores the results of `Wri
 DSFTool ignores the result of `DSFWriteToFile` in `DSF2Text.cpp`, so it says that it worked, and there is no DSF.
 See [wed-import-export.md](knowledge/wed-import-export.md#an-export-that-gives-up).
 
-### An elevation file that can't be read counts as read the second time
-`WED_ResourceMgr::GetDem` puts an empty entry into its cache before it reads the file, and leaves it there if that fails. The next call returns true with a grid of 0 x 0, so an export after the first one
-doesn't stop. From source, 2026-12-26, not seen.
-See [wed-import-export.md](knowledge/wed-import-export.md#an-export-that-gives-up).
-
 ### `has_dsf()` omits some DSF classes on Gateway upload
 `k_dsf_classes` (`WED_GatewayExport.cpp`) leaves out `WED_ExclusionPoly`, `WED_AutogenPlacement`,
 `WED_TerPlacement`, `WED_RoadEdge`. An airport whose only DSF content is one of those uploads no
@@ -389,11 +384,11 @@ rename fails, that is ignored, and the package opens under its first name. Found
 Fix: share the checks of `WED_StartWindow::RenamePackage`, and report a failure.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md#start-window-the-list-has-no-memory-of-its-own).
 
-### `GetDem` caches failures; other loaders never cache misses
-`GetDem` inserts before parsing, so after one failure it returns true with a 0×0 DEM (`GetAGP`
-similarly caches partial entries). Conversely `GetObj/Fac/Pol/Lin/Str/AGP` and
+### `GetAGP` caches partial entries; other loaders never cache misses
+`GetAGP` inserts before parsing, so it keeps a partial entry after a failure. Conversely `GetObj/Fac/Pol/Lin/Str/Dem` and
 `WED_TexMgr::LookupTexture` don't record misses, so missing assets are re-read from disk every
-frame (and `LookupTexture` leaks a GL texture name per failure).
+frame (and `LookupTexture` leaks a GL texture name per failure). An elevation file that breaks off near its end, of a selected
+terrain, costs 35 ms a frame with 3601 x 3601 points, 0.3 to 0.4 s with 10801 x 10801, and 1 KB in the log (measured 2026-12-26).
 See [wed-core-services.md](knowledge/wed-core-services.md#failed-loads-are-not-cached-so-they-retry-every-frame-mostly).
 
 ### `WED_TexMgr` cache key ignores load flags

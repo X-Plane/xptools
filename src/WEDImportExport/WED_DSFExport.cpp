@@ -2291,16 +2291,18 @@ int DSF_Export(WED_Thing * base, IResolver * resolver, const string& package, se
 		problem_children.insert(lost.begin(), lost.end());
 		return -1;
 	}
+	error = DSF_export_info.warning;
 	return 0;
 }
 
-int DSF_ExportAirportOverlay(IResolver * resolver, WED_Airport  * apt, const string& package, set<WED_Thing *>& problem_children)
+int DSF_ExportAirportOverlay(IResolver * resolver, WED_Airport  * apt, const string& package, set<WED_Thing *>& problem_children, string& error)
 {
 	if(apt->GetHidden())
 		return 1;
 	string icao;
 	apt->GetICAO(icao);
 	string dsf_path = package + icao + ".txt";
+	const string cant_write = "Could not create file at " + dsf_path + ", please ensure you have enough space and sufficient permissions";
 
 	FILE * dsf = fopen(dsf_path.c_str(),"w");
 	if(dsf)
@@ -2336,6 +2338,7 @@ int DSF_ExportAirportOverlay(IResolver * resolver, WED_Airport  * apt, const str
 			if(result == -1)
 			{
 				fclose(dsf);
+				error = DSF_export_info.error;
 				return 0;
 			}
 			entities += result;
@@ -2347,8 +2350,12 @@ int DSF_ExportAirportOverlay(IResolver * resolver, WED_Airport  * apt, const str
 
 		bool ok = !ferror(dsf);
 		if(fclose(dsf) != 0) ok = false;
+		if(!ok) error = cant_write;
 		return ok;
 	}
 	else
+	{
+		error = cant_write;
 		return 0;
+	}
 }

@@ -265,7 +265,8 @@ same file also holds `WED_ExportTerrObj` (terrain OBJ from DEM) and `DSF_export_
 
 `DSF_Export` (-1) and `WED_ExportPackToPath` (false) set `error`, a text for the user, and show nothing themselves. The caller tells it, once: `WED_DoExportPack` in an alert after the roll-back, with
 "The scenery pack is not complete" and the object selected; `WED_MakeGatewayUpload` in its own `error`. Inside of the DSF export the text goes up in `DSF_export_info_t::error`.
-So don't call `DoUserAlert` for a new failure in there.
+So don't call `DoUserAlert` for a new failure in there. What is wrong with an export that goes on is added to `DSF_export_info_t::warning`; it comes back in `error` too, with 0 or true
+(only a terrain whose orthophoto has its texture elsewhere). An upload ignores it, as the validation for the Gateway refuses local elevation files. `DSF_ExportAirportOverlay` sets `error` when it returns 0.
 - Reasons: an orthophoto or a terrain that can't be made, clamped points, a DSF or `apt.dat` that can't be written. DSFs from before the failure are on disk by then, beside an `apt.dat`, `doc.kml` and `doc.osm`
   from the last export, if any.
 - `WED_AptExport` returns false if the file can't be written, but true without a file if there is no visible airport.

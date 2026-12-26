@@ -170,7 +170,10 @@ bool	WED_ResourceMgr::GetDem(const string& path, dem_info_t const*& info)
 		return true;
 	}
 	else
+	{
+		mDem.erase(path);		// a part of it may be there, and the next call would take that for the whole file
 		return false;
+	}
 }
 
 

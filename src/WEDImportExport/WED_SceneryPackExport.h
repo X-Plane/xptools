@@ -31,7 +31,7 @@ class 	WED_MapPane;
 class	WED_Document;
 struct	validation_error_t;
 
-// If it returns false the pack isn't complete, and error is a text for the user. It shows nothing itself.
+// If it returns false the pack isn't complete, and error is a text for the user. If it returns true, a text is only a warning. It shows nothing itself.
 bool	WED_ExportPackToPath(WED_Thing * root, IResolver * resolver, const string& in_path, set<WED_Thing *>& problem_children, string& error);
 
 // Top level commands for WED.

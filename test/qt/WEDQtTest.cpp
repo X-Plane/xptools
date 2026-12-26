@@ -57,6 +57,7 @@
 #include "GUI_Window.h"
 #include "PlatformUtils.h"
 #include "WED_AptIE.h"
+#include "WED_DSFExport.h"
 #include "WED_Line_Selector.h"
 #include "WED_GatewayExport.h"
 #include "WED_MapToolNew.h"
@@ -1205,6 +1206,7 @@ static QStringList	sQuestions;				// each with two buttons
 static vector<int>	sAnswers;				// to them, then sConfirmAnswer
 static int			sConfirmAnswer = 0;		// "no"
 static QStringList&	sConfirms = sQuestions;
+static QStringList	sAlertsInCommand;		// those that came while a document had a command open
 static vector<bool>	sConfirmInCommand;		// for each of them: whether a document had a command open
 static QString		sOption;				// the third button of the last one
 static std::function<void()>	sWhileAsked;	// called for each of them
@@ -1241,7 +1243,11 @@ static const PlatformModalHooks kHooks = {
 		const QByteArray all = sFilesAnswer.join(QChar(0)).toUtf8() + QByteArray(2, 0);
 		return (char *) memcpy(malloc(all.size()), all.constData(), all.size());
 	},
-	[](const char * msg)											{ sAlerts << msg; },
+	[](const char * msg)
+	{
+		sAlerts << msg;
+		if (IsCommandOpen()) sAlertsInCommand << msg;
+	},
 	[](const char * msg, const char *, const char *, const char * option) -> int
 	{
 		sQuestions << msg;
@@ -2226,6 +2232,7 @@ private Q_SLOTS:
 		sAnswers.clear();
 		sConfirmAnswer = 0;
 		sConfirmInCommand.clear();
+		sAlertsInCommand.clear();
 		sOption.clear();
 		sWhileAsked = nullptr;
 		sFolderAsked = 0;
@@ -5471,8 +5478,9 @@ private Q_SLOTS:
 	}
 
 	// An airport that the Gateway would take: warnings, no errors. It needs an ExtraLibrary with the object, as only X-Plane's own are allowed.
-	#define X_PLANES_LIBRARY	{ { "library.txt", "A\n800\nLIBRARY\n\nEXPORT lib/test/shed.obj shed.obj\nEXPORT lib/test/hangar.fac hangar.fac\n" }, \
-								  { "shed.obj", "A\n800\nOBJ\n\nPOINT_COUNTS 0 0 0 0\n" }, { "hangar.fac", "A\n800\nFACADE\n\nRING 1\n" } }, "Resources/default scenery/TestDefault"
+	#define X_PLANES_LIBRARY	{ { "library.txt", "A\n800\nLIBRARY\n\nEXPORT lib/test/shed.obj shed.obj\nEXPORT lib/test/hangar.fac hangar.fac\nEXPORT lib/test/trees.for trees.for\n" }, \
+								  { "shed.obj", "A\n800\nOBJ\n\nPOINT_COUNTS 0 0 0 0\n" }, { "hangar.fac", "A\n800\nFACADE\n\nRING 1\n" }, \
+								  { "trees.for", "A\n800\nFOREST\n\nTEXTURE trees.png\nSCALE_X 100\nSCALE_Y 100\nSPACING 10 10\nRANDOM 1 1\nTREE 0 0 50 50 25 100 5 10 0\n" } }, "Resources/default scenery/TestDefault"
 	void	GatewayReady(const Doc& doc)
 	{
 		doc.Key(Qt::Key_A, Qt::ControlModifier | Qt::ShiftModifier);
@@ -5545,6 +5553,18 @@ private Q_SLOTS:
 				{"class": "WED_AirportNode", "props": {"point.latitude": 42.0025, "point.longitude": -70.925}},
 				{"class": "WED_AirportNode", "props": {"point.latitude": 42.0045, "point.longitude": -70.925}},
 				{"class": "WED_AirportNode", "props": {"point.latitude": 42.0045, "point.longitude": -71.0775}}]}]}])";
+	static constexpr const char * kPhoto = R"([{"class": "WED_DrapedOrthophoto", "props": {"hierarchy.name": "photo", "draped_orthophoto.resource": "photo.png"}, "children": [
+				{"class": "WED_Ring", "children": [
+					{"class": "WED_TextureNode", "props": {"point.latitude": 42.01, "point.longitude": -71.02, "texture_node.s": 0, "texture_node.t": 0}},
+					{"class": "WED_TextureNode", "props": {"point.latitude": 42.01, "point.longitude": -71.01, "texture_node.s": 1, "texture_node.t": 0}},
+					{"class": "WED_TextureNode", "props": {"point.latitude": 42.02, "point.longitude": -71.01, "texture_node.s": 1, "texture_node.t": 1}},
+					{"class": "WED_TextureNode", "props": {"point.latitude": 42.02, "point.longitude": -71.02, "texture_node.s": 0, "texture_node.t": 1}}]}]}])";
+	static constexpr const char * kTerrain = R"([{"class": "WED_TerPlacement", "props": {"hierarchy.name": "Hill", "ter_placement.Resource": "hill.tif"}, "children": [
+				{"class": "WED_Ring", "children": [
+					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.01, "point.longitude": -71.02}},
+					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.01, "point.longitude": -71.01}},
+					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.02, "point.longitude": -71.01}},
+					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.02, "point.longitude": -71.02}}]}]}])";
 
 	// What an upload leaves alone
 	struct State {
@@ -5864,23 +5884,13 @@ private Q_SLOTS:
 		{
 			bad = "photo";
 			QVERIFY(write(package + "photo.png", "no picture"));
-			added = AddTo(world, R"([{"class": "WED_DrapedOrthophoto", "props": {"hierarchy.name": "photo", "draped_orthophoto.resource": "photo.png"}, "children": [
-				{"class": "WED_Ring", "children": [
-					{"class": "WED_TextureNode", "props": {"point.latitude": 42.01, "point.longitude": -71.02, "texture_node.s": 0, "texture_node.t": 0}},
-					{"class": "WED_TextureNode", "props": {"point.latitude": 42.01, "point.longitude": -71.01, "texture_node.s": 1, "texture_node.t": 0}},
-					{"class": "WED_TextureNode", "props": {"point.latitude": 42.02, "point.longitude": -71.01, "texture_node.s": 1, "texture_node.t": 1}},
-					{"class": "WED_TextureNode", "props": {"point.latitude": 42.02, "point.longitude": -71.02, "texture_node.s": 0, "texture_node.t": 1}}]}]}])");
+			added = AddTo(world, kPhoto);
 		}
 		if (how == "terrain")										// without an orthophoto that it could wear
 		{
 			bad = "Hill";
 			QVERIFY(write(package + "hill.tif", "no elevations"));
-			added = AddTo(world, R"([{"class": "WED_TerPlacement", "props": {"hierarchy.name": "Hill", "ter_placement.Resource": "hill.tif"}, "children": [
-				{"class": "WED_Ring", "children": [
-					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.01, "point.longitude": -71.02}},
-					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.01, "point.longitude": -71.01}},
-					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.02, "point.longitude": -71.01}},
-					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.02, "point.longitude": -71.02}}]}]}])");
+			added = AddTo(world, kTerrain);
 		}
 		QCOMPARE(added, string());
 		// Exported before: one with nothing in it now, one that the next export writes again
@@ -5908,6 +5918,7 @@ private Q_SLOTS:
 		}
 		QVERIFY2(!exported, qPrintable("it says that it worked. Alerts: " + sAlerts.join(" | ")));
 		QVERIFY2(sAlerts.size() == 1, qPrintable(sAlerts.join('|')));
+		QVERIFY(sAlertsInCommand.isEmpty());
 		QVERIFY2(sAlerts[0].contains(says) && !sAlerts[0].contains("X-Plane 9"), qPrintable(sAlerts[0]));
 		if (how != "no apt.dat") QCOMPARE(ReadAll((nav + "apt.dat").toStdString()), QByteArray("exported before"));
 		if (bad) QCOMPARE(Selected(doc), string(bad));
@@ -5931,6 +5942,156 @@ private Q_SLOTS:
 			QCOMPARE(last(), QStringList({ "+40-080/+42-072.dsf", next }));
 			QVERIFY(ReadAll((nav + "apt.dat").toStdString()).contains("XTST"));
 		}
+#endif
+	}
+
+	// 101 x 101 points from 42 N, 71.05 W, 0.001 degrees apart, all 100 m high. The rows come last, so a file that breaks off still opens.
+	static QByteArray	ElevationTiff(quint32 format = 1)
+	{
+		const int size = 101, ifd = 8, tags = 14, data = ifd + 2 + tags * 12 + 4, row = size * 2;
+		QByteArray all("II*\0\x08\0\0\0", 8), more;
+		auto put = [](QByteArray& to, auto value) { to.append((const char *) &value, sizeof(value)); };		// WED only runs on little-endian computers
+		auto tag = [&](int id, int type, int count, quint32 value) { put(all, quint16(id)); put(all, quint16(type)); put(all, quint32(count)); put(all, value); };
+		const int offsets = data, counts = offsets + size * 4, scale = counts + size * 4, tie = scale + 24, keys = tie + 48, rows = keys + 32;
+		put(all, quint16(tags));
+		tag(256, 4, 1, size);			// width
+		tag(257, 4, 1, size);			// height
+		tag(258, 3, 1, 16);				// bits
+		tag(259, 3, 1, 1);				// not compressed
+		tag(262, 3, 1, 1);				// black is 0
+		tag(273, 4, size, offsets);		// one strip for each row
+		tag(277, 3, 1, 1);				// samples
+		tag(278, 4, 1, 1);				// rows in a strip
+		tag(279, 4, size, counts);
+		tag(284, 3, 1, 1);
+		tag(339, 3, 1, format);			// 1 is unsigned
+		tag(33550, 12, 3, scale);
+		tag(33922, 12, 6, tie);
+		tag(34735, 3, 16, keys);
+		put(all, quint32(0));
+		for (int n = 0; n < size; ++n) put(all, quint32(rows + n * row));
+		for (int n = 0; n < size; ++n) put(all, quint32(row));
+		for (double d : { 0.001, 0.001, 0.0 }) put(all, d);
+		for (double d : { 0.0, 0.0, 0.0, -71.0505, 42.1005, 0.0 }) put(all, d);
+		for (int k : { 1, 1, 0, 3, 1024, 0, 1, 2, 1025, 0, 1, 1, 2048, 0, 1, 4326 }) put(all, quint16(k));		// geographic, area, WGS 84
+		for (int n = 0; n < size * size; ++n) put(all, quint16(100));
+		return all;
+	}
+
+	void brokenElevations_data()
+	{
+		QTest::addColumn<QString>("file");
+		QTest::addColumn<QString>("before");						// who reads the file before the terrain is exported
+		for (const char * file : { "no TIFF", "breaks off" })
+			for (const char * who : { "nobody", "map", "forest" }) QTest::addRow("%s, %s", file, who) << file << who;
+		QTest::newRow("complex numbers") << "complex" << "nobody";
+	}
+	void brokenElevations()
+	{
+#if HAS_GATEWAY
+		QFETCH(QString, file);
+		QFETCH(QString, before);
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		gExportTarget = wet_xplane_1200;
+		WED_Thing * world = WED_GetWorld(doc.d);
+		const QString package = QString::fromStdString(gPackageMgr->ComputePath(doc.name, ""));
+		const QByteArray good = ElevationTiff();
+		auto elevations = [&](const QByteArray& data)
+		{
+			QFile tif(package + "hill.tif");
+			return tif.open(QIODevice::WriteOnly) && tif.write(data) == data.size();
+		};
+		QVERIFY(elevations(file == "breaks off" ? good.left(good.size() - 5000) :		// the terrain is in the rows before that
+			file == "complex" ? ElevationTiff(5) : QByteArray("no elevations")));
+		QImage picture(64, 64, QImage::Format_RGB32);
+		picture.fill(Qt::darkGreen);
+		QVERIFY(picture.save(package + "photo.png"));
+		QCOMPARE(AddTo(world, kPhoto), string());
+		if (before == "forest")
+			QCOMPARE(AddTo(world, R"([{"class": "WED_ForestPlacement", "props": {"hierarchy.name": "Trees", "forest_placement.resource": "lib/test/trees.for", "forest_placement.closed": "Points"}, "children": [
+				{"class": "WED_ForestRing", "children": [
+					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.012, "point.longitude": -71.018}},
+					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.012, "point.longitude": -71.012}},
+					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.018, "point.longitude": -71.012}}]}]}])"), string());
+		QCOMPARE(AddTo(world, kTerrain), string());
+		if (before == "map")
+		{
+			doc.Select("Hill");
+			doc.w->MenuPicked(wed_ZoomSelection);
+			QTest::qWait(300);
+		}
+		const string obj = (package + "photo_Hill.obj").toStdString();
+		for (int n = 0; n < 2; ++n)
+		{
+			sAlerts.clear();
+			const bool exported = WED_DoExportPack(doc.d, doc.w->GetMapPane(), true);
+			QVERIFY2(!exported, qPrintable(QString("export %1 says that it worked. The object has %2 points. ").arg(n + 1).arg(ReadAll(obj).count("\nVT")) + sAlerts.join('|')));
+			QCOMPARE(sAlerts.size(), 1);
+			QVERIFY2(sAlerts[0].contains("'Hill'") && sAlerts[0].contains("hill.tif"), qPrintable(sAlerts[0]));
+			QVERIFY(!FILE_exists(obj.c_str()));
+			QTest::qWait(100);										// it is selected now, so the map draws it
+		}
+		QVERIFY(elevations(good));									// repaired while WED runs
+		sAlerts.clear();
+		QVERIFY(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));
+		QVERIFY2(sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
+		QVERIFY(ReadAll(obj).count("\nVT") > 50);
+		QVERIFY(sAlertsInCommand.isEmpty());
+#endif
+	}
+
+	void terrainWithPictureFromElsewhere()							// a warning: the pack is complete, but the object has no picture
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		gExportTarget = wet_xplane_1200;
+		const QString package = QString::fromStdString(gPackageMgr->ComputePath(doc.name, ""));
+		auto write = [&](const char * name, const QByteArray& data)
+		{
+			QFile file(package + name);
+			return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+		};
+		QVERIFY(write("hill.tif", ElevationTiff()) && write("photo.pol", "A\n850\nDRAPED_POLYGON\n\nTEXTURE_NOWRAP ../elsewhere.png\nSCALE 800 800\n"));
+		gPackageMgr->Rescan(true);
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), QByteArray(kPhoto).replace("photo.png", "photo.pol").constData()), string());
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), kTerrain), string());
+		set<WED_Thing *> problems;
+		string error;
+		const bool exported = WED_ExportPackToPath(WED_GetWorld(doc.d), doc.d, package.toStdString(), problems, error);
+		QVERIFY2(sAlerts.isEmpty(), qPrintable("the export itself shows: " + sAlerts.join('|')));
+		QVERIFY2(exported && error.find("'Hill'") != string::npos && error.find("elsewhere") != string::npos, error.c_str());
+		QVERIFY(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));
+		QCOMPARE(sAlerts, QStringList(QString::fromStdString(error)));
+		QVERIFY(sAlertsInCommand.isEmpty());
+#endif
+	}
+
+	void overlayThatFails()											// it says why. The validation for the Gateway stops this one, so the upload doesn't get here.
+	{
+#if HAS_GATEWAY
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		const string package = gPackageMgr->ComputePath(doc.name, "");
+		QFile picture(QString::fromStdString(package) + "photo.png");
+		QVERIFY(picture.open(QIODevice::WriteOnly) && picture.write("no picture") > 0);
+		picture.close();
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		QCOMPARE(AddTo(apt, kPhoto), string());
+		set<WED_Thing *> problems;
+		string error;
+		QCOMPARE(DSF_ExportAirportOverlay(doc.d, apt, package, problems, error), 0);
+		QVERIFY2(error.find("'photo'") != string::npos, error.c_str());
+		error.clear();
+		QCOMPARE(DSF_ExportAirportOverlay(doc.d, apt, package + "nowhere" DIR_STR, problems, error), 0);
+		QVERIFY2(error.find("XTST.txt") != string::npos, error.c_str());
+		QVERIFY(sAlerts.isEmpty());
 #endif
 	}
 

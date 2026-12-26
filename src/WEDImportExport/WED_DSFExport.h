@@ -30,12 +30,12 @@ class	WED_Airport;
 class	DSF_export_info_t;
 
 // You will need the IResolver in case you're handling a orthophoto
-// Returns -1 and a text for the user if the export gave up. It shows nothing itself.
+// Returns -1 and a text for the user if the export gave up. If it returns 0, a text is only a warning. It shows nothing itself.
 int DSF_Export(WED_Thing * base, IResolver * resolver, const string& in_package, set<WED_Thing *>& problem_items, string& error);
 int DSF_ExportTile(WED_Thing * base, IResolver * resolver, const string& pkg, int x, int y, set <WED_Thing *>& problem_children, DSF_export_info_t * export_info = nullptr);
 
-// Returns 0 if it fails
-int DSF_ExportAirportOverlay(IResolver * resolver, WED_Airport  * who, const string& package, set<WED_Thing *>& problem_children);
+// Returns 0 and a text for the user if it fails
+int DSF_ExportAirportOverlay(IResolver * resolver, WED_Airport  * who, const string& package, set<WED_Thing *>& problem_children, string& error);
 
 
 #endif /* WED_DSFExport_H */

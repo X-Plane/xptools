@@ -54,10 +54,11 @@ the pointers valid. Callers (map layers, `agp_t::obj_t::obj`, `agp_t::fac_t::fac
 ### Failed loads are not cached, so they retry every frame (mostly)
 `GetObj`, `GetFac`, `GetPol`, `GetLin`, `GetStr`, `GetAGP` and `WED_TexMgr::LookupTexture` return
 false/NULL without recording the miss. A missing asset or texture is re-opened from disk on
-every redraw. `LookupTexture` also leaks the `glGenTextures` name on each failure. `GetDem` does
-the opposite: it inserts `mDem[path]` **before** parsing, so the first call on a bad GeoTIFF
-returns false and every later call returns **true with a 0×0 DEM**. `GetAGP` also inserts into
-`mAGP` before parsing, so a parse error part-way through leaves a partial entry cached. Both on [the punch list](../bug-punch-list.md).
+every redraw. `LookupTexture` also leaks the `glGenTextures` name on each failure. `GetDem` is like
+them since 2026-12-26: the map mostly reads an elevation file before the export does, so a failure in the
+cache let the export go on with an empty or half grid. The price is a slow map while a terrain with a big file that breaks off
+is selected. `GetAGP` inserts into
+`mAGP` before parsing, so a parse error part-way through leaves a partial entry cached. All on [the punch list](../bug-punch-list.md).
 
 ### `WED_TexMgr` keys on the path string alone and ignores `flags`
 (On [the punch list](../bug-punch-list.md).) The cache key is the `path` exactly as passed. It isn't normalized, and relative and absolute

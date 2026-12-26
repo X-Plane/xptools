@@ -780,7 +780,11 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 
 - **"Export Scenery Pack" stops where it used to go on.** If an orthophoto can't be converted, WED said "aborting DSF Export" and then went on without it. Now it stops there, as Ben wanted on 2026-09-25.
   The files from the export before stay, `apt.dat` too.
-- **A terrain without an orthophoto, or with an elevation file that can't be read, stops the export too.** Until now it was left out without a word.
+- **A terrain without a visible orthophoto, or with an elevation file that can't be read, stops the export too.** Until now it was left out without a word, or exported empty or with holes if the map or a forest
+  had read the file before. That includes files that break off in the middle and kinds of numbers that WED doesn't know (complex or undefined ones).
+- **An elevation file that can't be read is tried again each time,** so a repaired one works at once. While its terrain is selected, the map reads it for each frame. That costs nothing if it isn't a TIFF.
+  If it breaks off near its end, it costs 35 ms with 3601 x 3601 points, and 0.3 to 0.4 s with 10801 x 10801.
+- **A terrain whose orthophoto has its texture outside of the package is still only a warning,** as before. It comes after the export now, not in the middle of it.
 - **One alert for each failed export.** It says why, names the object, selects it, and ends with "The scenery pack is not complete". It comes after the changes for the Gateway are rolled back.
 - **Points too far outside their DSF tile stay an error.** The text no longer talks about X-Plane 9: WED moves the points to the edge of what is allowed, so the shape is wrong for each version.
 - **A full disk is noticed** for DSFs and `apt.dat`, also by "Export apt.dat". A DSF that is only half written is deleted.
