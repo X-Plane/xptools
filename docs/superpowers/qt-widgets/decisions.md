@@ -697,6 +697,9 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 
 - **Only the pack's `<ID>.dat` and `<ID>.txt` are unpacked.** The old window wrote every file of the zip into the package except `<ID>_Scenery_Pack.zip`, so one named `earth.wed.xml`
   would have replaced the user's work. WED never used the others, and the real packs I looked at have none. A name that could lead out of the folder ends the import, as planned.
+- **An airport with the ID `library` can't be imported,** as its `.txt` would replace the user's `library.txt`. No real ID looks like that.
+- **An object, polygon or road without a definition is left out,** with a line in the log, and the rest comes in: that is what the import does with other things it doesn't know.
+  It crashed before. That is so for a DSF too.
 - **More is an error than before:** a wrong checksum, a file that says it unpacks to more than 200 MB, a pack without a `.dat` (WED would have taken the one that was left there by an earlier
   import), and a `.txt` that can't be read (the airport came in without its objects, and nobody was told).
 - **The codes of an airport** leave one out only if it's the same as another. The old list also left out a local code that is a part of another, such as "ABC" with "KABC".

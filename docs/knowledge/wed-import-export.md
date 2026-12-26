@@ -310,8 +310,10 @@ The same without a window, for the dialog that replaces it: `WED_ReadGatewayAirp
 (`WED_GatewayImport.h`). They return false with a text for the user.
 - **What the server sends is data from outside.** A member of the wrong type ends the reading, where JsonCpp throws. Names in a zip, and the airport's ID, with `/`, `\`, `:` or
   control characters are refused before a file of the zip is written, as they become names of files in the package.
-- **Only `<ID>.zip`, `<ID>.dat` and `<ID>.txt` are written into the package,** so a pack can't replace `earth.wed.xml` or `library.txt`. The dialog has to check that the pack is for the
-  airport it asked for: an ID `library` would still do it.
+- **Only `<ID>.zip`, `<ID>.dat` and `<ID>.txt` are written into the package,** so a pack can't replace `earth.wed.xml` or `library.txt`. An ID `library`, in
+  any case, is refused for that. The dialog has to check that the pack is for the airport it asked for.
+- **A type without a definition in the `.txt` (or in a DSF) is skipped,** with a line in the log: `OBJECT`, `BEGIN_POLYGON` and `BEGIN_SEGMENT` index the tables of `DSF_Importer`, and neither
+  `DSF2Text.cpp` nor DSFLib checks the number. Other faults of the text aren't all caught ([punch list](../bug-punch-list.md)).
 - It reads the zip with minizip and not `FileSet_Open`: that also takes tarballs, returns null for a file it can't unpack, ignores checksums, and asks for as much memory as the zip says.
 - The files stay in the package (`GATEWAY_IMPORT_FEATURES`), so a pack without an `<ID>.dat` must be an error: else the one of an earlier import comes in.
 - The caller has to save text that is typed in a table first (`GUI_TextTable::EndOpenEdits`), as the import changes the selection.

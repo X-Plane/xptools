@@ -5284,8 +5284,8 @@ private Q_SLOTS:
 	void gatewayPackImportFails_data()
 	{
 		QTest::addColumn<int>("none");
-		for (const char * how : { "no airport", "no apt.dat", "no zip", "gzip", "empty zip", "../evil.txt", "a/b.txt", "a\\b.txt", "C:evil.txt", "../X", "no ID", "line break in the ID", "long name", "no .dat",
-				"damaged", "cut off", "too large", "bad DSF" }) QTest::newRow(how);
+		for (const char * how : { "no airport", "no apt.dat", "no zip", "gzip", "empty zip", "../evil.txt", "a/b.txt", "a\\b.txt", "C:evil.txt", "../X", "no ID", "line break in the ID", "library", "Library", "NUL in a name", "long name", "no .dat",
+				"damaged", "cut off", "too large", "bad DSF", "can't write the .zip", "can't write the .dat", "can't write the .txt" }) QTest::newRow(how);
 	}
 	void gatewayPackImportFails()
 	{
@@ -5319,6 +5319,27 @@ private Q_SLOTS:
 			expect = "bad name";
 			QVERIFY(zip.contains(QByteArray::fromStdString(how)));
 		}
+		if (how == "NUL in a name")			// XGWA.txt with something behind it
+		{
+			zip = FakeGateway::Zip({ { "XGWA.dat", files["XGWA.dat"] }, { string(13, 'z'), files["XGWA.txt"] } });
+			zip.replace(QByteArray(13, 'z'), QByteArray("XGWA.txt\0../z", 13));
+			expect = "bad name";
+			QVERIFY(zip.contains(QByteArray("XGWA.txt\0../z", 13)));
+		}
+		QFile library(QString::fromStdString(gPackageMgr->ComputePath(doc.name, "library.txt")));
+		if (how == "library" || how == "Library")		// its .txt would be the user's library.txt, for "Library" on Windows and macOS
+		{
+			icao = how, expect = "bad name";
+			zip = FakeGateway::Zip(FakeGateway::PackFiles(icao, 42));
+			QVERIFY(library.open(QIODevice::WriteOnly) && library.write("mine") == 4);
+			library.close();
+		}
+		if (how.find("can't write") == 0)	// there is a folder with that name
+		{
+			icao = "XGWB", expect = "Could not create file";
+			zip = FakeGateway::Zip(FakeGateway::PackFiles(icao, 42));
+			QVERIFY(QDir().mkdir(QString::fromStdString(gPackageMgr->ComputePath(doc.name, icao + how.substr(how.find('.'))))));
+		}
 		if (how == "long name")				zip = FakeGateway::Zip({ { "XGWA.dat", files["XGWA.dat"] } }, string(300, 'x')), expect = "bad name";
 		if (how == "../X")					icao = "../X", expect = "bad name";
 		if (how == "no ID")					icao = "", expect = "bad name";
@@ -5346,9 +5367,88 @@ private Q_SLOTS:
 		if (expect == "bad name" || expect == "too large" || expect == "no airport")		// nothing of the second pack
 			QCOMPARE(old.readAll().toStdString(), FakeGateway::PackFiles("XGWA", 41)["XGWA.dat"]);
 		old.close();
-		for (const QString& name : now) QVERIFY2(own.contains(name) || QStringList({ "XGWA.zip", "XGWA.txt", "XGWZ.zip", "XGWZ.dat", "XGWK.zip", "XGWK.dat" }).contains(name), qPrintable(name));
+		for (const QString& name : now) QVERIFY2(own.contains(name) || QStringList({ "XGWA.zip", "XGWA.txt", "XGWZ.zip", "XGWZ.dat", "XGWK.zip", "XGWK.dat", "XGWB.zip", "XGWB.dat" }).contains(name), qPrintable(name));
+		if (library.exists())
+		{
+			QVERIFY(library.open(QIODevice::ReadOnly));
+			QCOMPARE(library.readAll(), QByteArray("mine"));
+			library.close();
+		}
 		QCOMPARE(sAlerts.size(), how == "no apt.dat" ? 1 : 0);			// from WED_ImportOneAptFile
 		QVERIFY(ImportPacks(doc, { good }, false, error));
+#endif
+	}
+
+	void gatewayPackFailureKeepsUndo()									// and the selection
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.Select("Hangar");
+		doc.Select("Tower");
+		const vector<ISelectable *> selected = [&] { vector<ISelectable *> s; WED_GetSelect(doc.d)->GetSelectionVector(s); return s; }();
+		QVERIFY(selected.size() == 1 && selected[0] == doc.Find("Tower"));
+		const string before = doc.Content();
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		vector<string> undos, now;
+		doc.d->GetUndoMgr()->GetUndoNames(undos);
+		QVERIFY(undos.size() > 2);
+		map<string, string> bad = FakeGateway::PackFiles("XGWB", 42);
+		bad["XGWB.txt"] = "PROPERTY sim/west 500\nPROPERTY sim/overlay 1\n";
+		string error;
+		QVERIFY(!ImportPacks(doc, { MakePack("XGWA", 88001, FakeGateway::Zip(FakeGateway::PackFiles("XGWA", 41, true))), MakePack("XGWB", 95600, FakeGateway::Zip(bad)) }, true, error));
+		QVERIFY(doc.Content() == before);
+		vector<ISelectable *> still;
+		WED_GetSelect(doc.d)->GetSelectionVector(still);
+		QVERIFY(still == selected);
+		QCOMPARE(WED_GetCurrentAirport(doc.d), apt);
+		doc.d->GetUndoMgr()->GetUndoNames(now);
+		QVERIFY(now == undos);
+		doc.d->GetUndoMgr()->Undo();								// and it works
+		still.clear();
+		WED_GetSelect(doc.d)->GetSelectionVector(still);
+		QVERIFY(still.size() == 1 && still[0] == doc.Find("Hangar"));
+		while (doc.d->GetUndoMgr()->HasUndo()) doc.d->GetUndoMgr()->Undo();
+		while (doc.d->GetUndoMgr()->HasRedo()) doc.d->GetUndoMgr()->Redo();
+		QVERIFY(doc.Content() == before);
+#endif
+	}
+
+	void gatewayPackOddNumbers_data()									// that no definition in its .txt has
+	{
+		QTest::addColumn<QString>("line");
+		QTest::newRow("object") << "OBJECT 999999 -70.99 41.002 90";
+		QTest::newRow("object MSL") << "OBJECT_MSL -9999999 -70.99 41.002 5 90";
+		QTest::newRow("polygon") << "BEGIN_POLYGON 999999 0 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41\nPOLYGON_POINT -70.98 41\nPOLYGON_POINT -70.98 41.01\nEND_WINDING\nEND_POLYGON";
+		QTest::newRow("road") << "BEGIN_SEGMENT 999999 0 1 -70.99 41 0\nEND_SEGMENT 2 -70.98 41 0";
+		QTest::newRow("level of objects") << "PROPERTY sim/require_object -99999999/0";
+		QTest::newRow("level of facades") << "PROPERTY sim/require_facade -99999999/0";
+		QTest::newRow("level of agps") << "PROPERTY sim/require_agpoint -99999999/0";
+	}
+	void gatewayPackOddNumbers()
+	{
+#if HAS_GATEWAY
+		QFETCH(QString, line);
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		Doc doc = NewDoc();
+		map<string, string> files = FakeGateway::PackFiles("XGWA", 41);
+		string error;
+		QVERIFY2(ImportPacks(doc, { MakePack("XGWA", 95001, FakeGateway::Zip(files)) }, false, error), error.c_str());
+		auto kinds = [&]												// of all things, without the IDs
+		{
+			vector<string> found;
+			std::function<void(WED_Thing *)> add = [&](WED_Thing * t) { found.push_back(t->GetClass()); for (int n = 0; n < t->CountChildren(); ++n) add(t->GetNthChild(n)); };
+			add(WED_GetWorld(doc.d));
+			return found;
+		};
+		const vector<string> plain = kinds();
+		doc.d->GetUndoMgr()->Undo();
+		string& txt = files["XGWA.txt"];
+		txt.insert(txt.find("OBJECT_DEF"), line.toStdString() + "\n");	// the good object comes after it
+		QVERIFY2(ImportPacks(doc, { MakePack("XGWA", 95001, FakeGateway::Zip(files)) }, false, error), error.c_str());
+		QVERIFY(FindKind<WED_ObjPlacement>(WED_GetWorld(doc.d)));
+		QVERIFY(kinds() == plain);										// it is left out, the rest is there
 #endif
 	}
 

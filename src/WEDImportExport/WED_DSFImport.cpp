@@ -268,7 +268,7 @@ public:
 	void handle_req_obj(const char * str)
 	{
 		int level, id;
-		if(sscanf(str,"%d/%d",&level,&id) == 2)
+		if(sscanf(str,"%d/%d",&level,&id) == 2 && level >= 0)
 		for(int l = level; l <= 6; ++l)
 		if(req_level_obj[l] == -1 || req_level_obj[l] > id)
 			req_level_obj[l] = id;
@@ -277,7 +277,7 @@ public:
 	void handle_req_agp(const char * str)
 	{
 		int level, id;
-		if(sscanf(str,"%d/%d",&level,&id) == 2)
+		if(sscanf(str,"%d/%d",&level,&id) == 2 && level >= 0)
 		for(int l = level; l <= 6; ++l)
 		if(req_level_agp[l] == -1 || req_level_agp[l] > id)
 			req_level_agp[l] = id;
@@ -286,7 +286,7 @@ public:
 	void handle_req_fac(const char * str)
 	{
 		int level, id;
-		if(sscanf(str,"%d/%d",&level,&id) == 2)
+		if(sscanf(str,"%d/%d",&level,&id) == 2 && level >= 0)
 		for(int l = level; l <= 6; ++l)
 		if(req_level_fac[l] == -1 || req_level_fac[l] > id)
 			req_level_fac[l] = id;
@@ -474,6 +474,11 @@ public:
 		DSF_Importer * me = (DSF_Importer *) inRef;
 		if(me->dsf_cat_filter & dsf_filter_objects && !me->filter_on)
 		{
+			if(inObjectType >= me->obj_table.size())			// neither DSFLib nor the reader of the text checks it
+			{
+				LOG_MSG("E/DSFi Object of undefined type %u skipped\n", inObjectType);
+				return;
+			}
 			auto cat = me->obj_table[inObjectType].cat;
 			auto obj = CreateEntity<WED_ObjPlacement>(me->archive, me->get_cat_parent(cat),
 				me->get_cat_parent(cat)->CountChildren(), me->obj_table[inObjectType].name.c_str());
@@ -547,6 +552,12 @@ public:
 			}
 		}
 		DebugAssert(me->accum_road.size() > 0);
+		if((unsigned int) me->accum_road_type.first >= me->net_table.size())
+		{
+			LOG_MSG("E/DSFi Road of undefined type %d skipped\n", me->accum_road_type.first);
+			me->accum_road.clear();
+			return;
+		}
 
 		unsigned int inNetworkType = me->accum_road_type.first;
 		unsigned int inStartNodeID = me->road_start_ID;
@@ -666,15 +677,20 @@ public:
 					void *			inRef)
 	{
 		DSF_Importer * me = (DSF_Importer *) inRef;
-		string r  = me->pol_table[inPolygonType].vpath;
-
 		me->poly = NULL;
 		me->ring = NULL;
 		me->want_uv = false;
 		me->want_wall = false;
+		me->want_bezier = false;
 		me->autogen_rings = 0;
 		me->autogen_spelling = -1;
 
+		if(inPolygonType >= me->pol_table.size())				// without ring and poly its points are skipped
+		{
+			LOG_MSG("E/DSFi Polygon of undefined type %u skipped\n", inPolygonType);
+			return;
+		}
+		string r  = me->pol_table[inPolygonType].vpath;
 		dsf_import_category cat = dsf_cat_objects;
 
 		me->is_in_bounds = me->cull_bounds.empty();

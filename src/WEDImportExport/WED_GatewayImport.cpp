@@ -281,7 +281,7 @@ static string	UnpackFile(unzFile zip, uLong size, const string& path, const char
 static bool	UnpackPack(const GatewayPack& pack, const string& path, bool& has_dsf, string& error)
 {
 	const string of = pack.icao.empty() ? "The pack without an ID" : "The pack of " + pack.icao, damaged = of + " is damaged.", bad_name = of + " has a file with a bad name.";
-	if (IsBadName(pack.icao)) { error = bad_name; return false; }
+	if (IsBadName(pack.icao) || strcasecmp(pack.icao.c_str(), "library") == 0) { error = bad_name; return false; }	// its .txt would be the user's library.txt
 
 	const string zip_path = path + pack.icao + ".zip";
 	{
