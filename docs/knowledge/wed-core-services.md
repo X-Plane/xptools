@@ -61,7 +61,9 @@ The state of a file is taken *before* it is read: taken afterwards, a file that 
 reading the folders shows. `LookForMissing` does that for each file once a second, in turns, and for at most 3 ms in 30: 1000 missing files take a few seconds for a round, and a redraw is as fast as without it. `LookupTexture` also leaks the `glGenTextures` name on each failure. `GetDem` keeps
 no grid of a file with contents that it can't read, only the file's size and time (`mBadDem`, the same class): while both are the same it returns false without reading. So a big broken file
 doesn't slow down the map, and a repaired one works at once. A file that is there but can't be opened, that has no place on Earth, or that doesn't fit into the memory, is tried again each time (`retry`): that can go away without a new size or time, and it fails
-fast. Each failure is logged once, until the file changes or the next export. `DSF_Export` starts with `ForgetBadFiles`, so each export reads all of them, and the objects, once more: a copy can keep the old time. `GetAGP` inserts into
+fast. Whether it can be opened is asked before and after the read, as a virus scanner can let go of it in between. Each failure is logged once, until the file changes or the next export. `DSF_Export` starts with `ForgetBadFiles`, so each export reads all of them, and the objects, once more: a copy can keep the old time. An `.agp` without some of its objects is kept, with their names in
+`agp_t::missing`. Each `GetAGP` asks for them, as cheaply as for a missing `.obj`, and reads the file again once one is there. **So the `agp_t *` from an earlier call can be gone after a later one for the same path:** don't keep it. (Nobody does.)
+A missing facade in an `.agp` isn't looked for again. `GetAGP` inserts into
 `mAGP` before parsing, so a parse error part-way through leaves a partial entry cached. All on [the punch list](../bug-punch-list.md).
 
 ### `WED_TexMgr` keys on the path string alone and ignores `flags`

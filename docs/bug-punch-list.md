@@ -389,6 +389,8 @@ See [wed-ui-panes.md](knowledge/wed-ui-panes.md#start-window-the-list-has-no-mem
 `WED_TexMgr::LookupTexture` don't record misses, so missing assets are re-read from disk every
 frame (and `LookupTexture` leaks a GL texture name per failure). `GetDem` remembers size and time of a file it can't read since 2026-12-26,
 `GetObj` and `GetAGP` since 2026-12-27; the others could do the same with a `bad_files_t`.
+An `.agp` gets a missing object once its file is there (`agp_t::missing`), but not a missing facade: until `GetFac` remembers what it can't read, asking for it
+would read the disk at each redraw, and log each time.
 See [wed-core-services.md](knowledge/wed-core-services.md#failed-loads-are-not-cached-so-they-retry-every-frame-mostly).
 
 ### Elevation files with gaps can't be read

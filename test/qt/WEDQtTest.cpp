@@ -1934,7 +1934,6 @@ struct Paints : public QObject {					// Qt sends them to an OpenGL widget only i
 	}
 };
 
-// Another scenery pack with a library, as long as this exists
 #if LIN
 // How often something has read the list of files in a folder: that is how WED looks for a file in other upper and lower case
 struct FolderReads {
@@ -1957,6 +1956,7 @@ struct FolderReads {
 };
 #endif
 
+// Another scenery pack with a library, as long as this exists
 struct ExtraLibrary {
 	QDir			dir;
 
@@ -6692,6 +6692,84 @@ private Q_SLOTS:
 			writer.join();
 			QVERIFY2(Reads(doc, "lib/test/shed.obj"), qPrintable(QString("lost in round %1").arg(n)));
 		}
+	}
+
+	void fileOpensOnlyWhileItIsRead()						// a virus scanner or a copy program has held it until then, and it keeps its size and time
+	{
+#if IBM
+		QSKIP("Needs the permissions of Unix");
+#else
+		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\nEXPORT lib/test/shed.obj shed.obj\n" }, { "shed.obj", GOOD_OBJ } });
+		Doc doc = NewDoc();
+		const string path = lib.dir.filePath("shed.obj").toStdString();
+		QCOMPARE(chmod(path.c_str(), 0), 0);
+		if (access(path.c_str(), R_OK) == 0) QSKIP("This user can read everything");
+		QElapsedTimer clock;
+		clock.start();
+		for (int n = 0; n < 5000 && clock.elapsed() < 10000; ++n)
+		{
+			WED_GetResourceMgr(doc.d)->Purge();
+			chmod(path.c_str(), 0);
+			std::atomic<bool> done { false };
+			std::thread other([&]
+			{
+				std::this_thread::sleep_for(std::chrono::microseconds(n % 97));
+				chmod(path.c_str(), 0600);
+				done = true;
+			});
+			while (!done && !Reads(doc, "lib/test/shed.obj")) { }
+			other.join();
+			QVERIFY2(Reads(doc, "lib/test/shed.obj"), qPrintable(QString("lost in round %1").arg(n)));
+		}
+#endif
+	}
+
+	void agpWithMissingObject_data()
+	{
+		QTest::addColumn<QByteArray>("lines");
+		QTest::addColumn<int>("found");
+		QTest::newRow("first") << QByteArray("OBJECT gone.obj\nOBJECT here.obj\nTILE 0 0 1 1\nOBJ_DRAPED 0 0 0 0 0 0\nOBJ_DRAPED 1 1 0 1 0 0\n") << 1;
+		QTest::newRow("last") << QByteArray("OBJECT here.obj\nOBJECT gone.obj\nTILE 0 0 1 1\nOBJ_DRAPED 0 0 0 0 0 0\nOBJ_DRAPED 1 1 0 1 0 0\n") << 1;
+		QTest::newRow("only one") << QByteArray("OBJECT gone.obj\nTILE 0 0 1 1\nOBJ_DRAPED 0 0 0 0 0 0\n") << 0;
+		QTest::newRow("from the library") << QByteArray("OBJECT lib/test/gone.obj\nTILE 0 0 1 1\nOBJ_DRAPED 0 0 0 0 0 0\n") << 0;
+	}
+	void agpWithMissingObject()								// it is named in the log, and appears when its file is added
+	{
+		QFETCH(QByteArray, lines);
+		QFETCH(int, found);
+		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\nEXPORT lib/test/yard.agp yard.agp\nEXPORT lib/test/gone.obj gone.obj\n" },
+			{ "yard.agp", "A\n1000\nAG_POINT\n\nTEXTURE x.png\n" + lines }, { "here.obj", GOOD_OBJ } });
+		Doc doc = NewDoc();
+		WED_ResourceMgr * rmgr = WED_GetResourceMgr(doc.d);
+		auto count = [&]
+		{
+			const agp_t * agp;
+			return rmgr->GetAGP("lib/test/yard.agp", agp) && agp->tiles.size() == 1 ? int(agp->tiles[0].objs.size()) : -1;
+		};
+		{
+			LogCatcher log;
+			for (int n = 0; n < 3; ++n) QCOMPARE(count(), found);
+			const QByteArray text = log.Text();
+			QCOMPARE(text.count("can not load object"), 1);		// so the .agp is read only once
+			QVERIFY2(text.contains("gone.obj in lib/test/yard.agp"), text.constData());
+		}
+		QFile gone(lib.dir.filePath("gone.obj"));
+		QVERIFY(gone.open(QIODevice::WriteOnly) && gone.write(GOOD_OBJ) > 0);
+		gone.close();
+		QTRY_COMPARE(count(), found + 1);
+	}
+
+	void agpWithMissingFacades()								// the log says which
+	{
+		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\nEXPORT lib/test/yard.agp yard.agp\n" },
+			{ "yard.agp", "A\n1000\nAG_POINT\n\nTEXTURE x.png\nFACADE lib/one.fac\nFACADE lib/two.fac\nTILE 0 0 1 1\nFAC 0 3 0 0 1 0 1 1\nFAC 1 3 0 0 1 0 1 1\n" } });
+		Doc doc = NewDoc();
+		const agp_t * agp;
+		LogCatcher log;
+		QVERIFY(WED_GetResourceMgr(doc.d)->GetAGP("lib/test/yard.agp", agp));
+		QCOMPARE(int(agp->tiles[0].facs.size()), 0);
+		const QByteArray text = log.Text();
+		QVERIFY2(text.count("facade lib/one.fac") == 1 && text.count("facade lib/two.fac") == 1, text.constData());
 	}
 
 	void manyMissingFilesAreAdded()							// WED spreads the looks for them, but leaves none out

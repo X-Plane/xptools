@@ -54,6 +54,7 @@
 #include <deque>
 #include <filesystem>
 #include <list>
+#include <set>
 
 class	WED_LibraryMgr;
 typedef struct DEMGeo dem_info_t;
@@ -232,6 +233,7 @@ struct agp_t {
 	vector<tile_t>	tiles;
 	string			description;
 	bool			has_scp;
+	set<string>		missing;		// objects that couldn't be loaded, so they aren't in the tiles. GetAGP looks for them.
 	agp_t(void) : has_scp(false), hide_tiles(false){ }
 };
 
@@ -299,7 +301,7 @@ public:
 private:
 
 			XObj8 * LoadObj(const string& abspath);
-			void    setup_tile(agp_t::tile_t * agp, int rotation, const string& path);
+			void    setup_tile(agp_t::tile_t * agp, int rotation, const string& path, set<string>& missing);
 
 	unordered_map<string,vector<fac_info_t> > mFac;
 	unordered_map<string,pol_info_t>		mPol;
@@ -312,6 +314,7 @@ private:
 	struct file_state_t {
 		string							path;			// with upper and lower case as on the disk, as the readers correct it too
 		bool							exists;
+		bool							opens;			// for reading, when this was made: Read doesn't look again
 		uintmax_t						size;
 		std::filesystem::file_time_type	time;
 

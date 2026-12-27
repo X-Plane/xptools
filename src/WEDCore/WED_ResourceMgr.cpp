@@ -41,6 +41,7 @@
 #include "DEMDefs.h"
 #include "WED_OrthoExport.h"
 #include "RAII_Classes.h"
+#include <algorithm>
 
 #if IBM
 #define DIR_CHAR '\\'
@@ -146,6 +147,7 @@ void	WED_ResourceMgr::Purge(const string& vpath)
 WED_ResourceMgr::file_state_t::file_state_t(const string& abspath) : path(FILE_case_correct_path(abspath.c_str())), exists(false), size(0)
 {
 	Read();
+	opens = exists && RAII_FileHandle(path, "rb");
 }
 
 void	WED_ResourceMgr::file_state_t::Read(void)
@@ -196,7 +198,7 @@ bool	WED_ResourceMgr::bad_files_t::Remember(const string& abspath, const file_st
 {
 	const auto old = mFiles.find(abspath);
 	const bool known = old != mFiles.end() && old->second.state.IsSame(before), waits = old != mFiles.end() && old->second.waits;
-	if (before.exists && !RAII_FileHandle(before.path, "rb")) retry = true;		// it can be the permission, or a program that still writes it
+	if (!before.opens || !RAII_FileHandle(before.path, "rb")) retry = true;		// it can be the permission, or a program that still writes it
 	mFiles.insert_or_assign(abspath, bad_file_t { before, retry && before.exists, waits || !before.exists });
 	if (!before.exists && !waits) mMissing.emplace_back(abspath, clock_t::now());
 	return !known;
@@ -1648,7 +1650,7 @@ bool	WED_ResourceMgr::GetFor(const string& path, for_info_t const *& info)
 	return true;
 }
 
-void WED_ResourceMgr::setup_tile(agp_t::tile_t * agp, int rotation, const string& path)
+void WED_ResourceMgr::setup_tile(agp_t::tile_t * agp, int rotation, const string& path, set<string>& missing)
 {
 	for(int n = 0; n < agp->tile.size(); n += 4)
 	{
@@ -1725,8 +1727,9 @@ void WED_ResourceMgr::setup_tile(agp_t::tile_t * agp, int rotation, const string
 		}
 		else
 		{
-			o = agp->objs.erase(o);
 			LOG_MSG("E/Agp can not load object %s in %s\n", o->name.c_str(), path.c_str());
+			missing.insert(o->name);
+			o = agp->objs.erase(o);
 		}
 	}
 
@@ -1750,8 +1753,8 @@ void WED_ResourceMgr::setup_tile(agp_t::tile_t * agp, int rotation, const string
 		}
 		else
 		{
-			f = agp->facs.erase(f);
 			LOG_MSG("E/Agp can not load facade %s in %s\n", f->name.c_str(), path.c_str());
+			f = agp->facs.erase(f);
 		}
 	}
 }
@@ -1761,8 +1764,13 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 	auto i = mAGP.find(path);
 	if(i != mAGP.end())
 	{
-		info = &i->second;
-		return true;
+		const XObj8 * o;
+		if (none_of(i->second.missing.begin(), i->second.missing.end(), [&](const string& name) { return GetObjRelative(name, path, o); }))
+		{
+			info = &i->second;
+			return true;
+		}
+		mAGP.erase(i);				// read it again, with the object that was missing
 	}
 
 	string p = mLibrary->GetResourcePath(path);
@@ -1771,7 +1779,7 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 	MFMemFile * file = MemFile_Open(p.c_str());
 	if(!file)
 	{
-		mBadAGP.Remember(p, before);
+		mBadAGP.Remember(p, before, true);
 		return false;
 	}
 
@@ -1866,7 +1874,7 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 		}
 		else if(MFS_string_match(&s,"TILE",false))
 		{
-			if(ti) setup_tile(ti, rotation, path);
+			if(ti) setup_tile(ti, rotation, path, agp->missing);
 			agp->tiles.push_back(agp_t::tile_t());
 			ti = &agp->tiles.back();
 			ti->id = last_id;
@@ -2081,7 +2089,7 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 			MFS_string_eol(&s,NULL);
 	}
 	for(auto& t : agp->tiles)
-		setup_tile(&t, rotation, path);
+		setup_tile(&t, rotation, path, agp->missing);
 
 	MemFile_Close(file);
 	return true;
