@@ -50,6 +50,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
+#if LIN
+#include <sys/inotify.h>
+#endif
 #if defined(__SANITIZE_ADDRESS__)		// GCC and MSVC
 #define WITH_ASAN 1
 #elif defined(__has_feature)			// clang
@@ -95,10 +98,12 @@
 #include <QMimeData>
 #include <QProcess>
 #include <QScopeGuard>
+#include <atomic>
 #include <csignal>
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <thread>
 #include <private/qhighdpiscaling_p.h>
 #include <qpa/qplatformdrag.h>
 #include <qpa/qwindowsysteminterface.h>
@@ -1928,6 +1933,28 @@ struct Paints : public QObject {					// Qt sends them to an OpenGL widget only i
 };
 
 // Another scenery pack with a library, as long as this exists
+#if LIN
+// How often something has read the list of files in a folder: that is how WED looks for a file in other upper and lower case
+struct FolderReads {
+	int				fd = inotify_init1(IN_NONBLOCK);
+
+	explicit FolderReads(const QString& folder)		{ inotify_add_watch(fd, qPrintable(folder), IN_OPEN | IN_ONLYDIR); }
+	~FolderReads()		{ close(fd); }
+	int				Count(void)						// since the last call
+	{
+		alignas(inotify_event) char events[65536];
+		int count = 0;
+		for (ssize_t size; (size = read(fd, events, sizeof(events))) > 0; )
+			for (const char * at = events; at < events + size; at += sizeof(inotify_event) + ((const inotify_event *) at)->len)
+			{
+				const inotify_event * e = (const inotify_event *) at;
+				count += (e->mask & IN_ISDIR) && !e->len;
+			}
+		return count;
+	}
+};
+#endif
+
 struct ExtraLibrary {
 	QDir			dir;
 
@@ -6562,6 +6589,120 @@ private Q_SLOTS:
 		QVERIFY(reads());
 	}
 
+	// Asks for it as the map does: each .obj as an .agp too
+	static bool	Reads(const Doc& doc, const string& path)
+	{
+		WED_ResourceMgr * rmgr = WED_GetResourceMgr(doc.d);
+		const XObj8 * o;
+		const agp_t * a;
+		const dem_info_t * d;
+		return path.ends_with(".tif") ? rmgr->GetDem(path, d) : rmgr->GetObj(path, o) || rmgr->GetAGP(path, a);
+	}
+#define GOOD_OBJ	"A\n800\nOBJ\n\nPOINT_COUNTS 0 0 0 0\n"
+#define GOOD_AGP	"A\n1000\nAG_POINT\n\nTEXTURE x.png\nTILE 0 0 1 1\n"
+
+	void missingFileIsAdded_data()
+	{
+		QTest::addColumn<QString>("name");
+		QTest::addColumn<QByteArray>("good");
+		QTest::addColumn<QString>("added");
+		for (const char * added : { "same", "upper case", "after a broken one", "broken and repaired" })
+		{
+			QTest::addRow("obj, %s", added) << "shed.obj" << QByteArray(GOOD_OBJ) << added;
+			QTest::addRow("agp, %s", added) << "shed.agp" << QByteArray(GOOD_AGP) << added;
+			QTest::addRow("tif, %s", added) << "hill.tif" << ElevationTiff() << added;
+		}
+	}
+	void missingFileIsAdded()								// while the document is open. WED also finds it if it is written in other upper and lower case.
+	{
+		QFETCH(QString, name);
+		QFETCH(QByteArray, good);
+		QFETCH(QString, added);
+		const bool tif = name.endsWith("tif");
+		ExtraLibrary lib({ { "library.txt", ("A\n800\nLIBRARY\nEXPORT lib/test/" + name + " " + name + "\n").toUtf8() } });
+		Doc doc = NewDoc();
+		const QDir dir(tif ? QString::fromStdString(gPackageMgr->ComputePath(doc.name, "")) : lib.dir.path());
+		const string path = (tif ? name : "lib/test/" + name).toStdString();
+		auto time = std::filesystem::file_time_type::clock::now();
+		auto write = [&](const QString& as, const QByteArray& data)
+		{
+			QFile f(dir.filePath(as));
+			if (!f.open(QIODevice::WriteOnly) || f.write(data) != data.size()) return false;
+			f.close();
+			std::filesystem::last_write_time(std::filesystem::u8path(f.fileName().toStdString()), time += std::chrono::seconds(1));
+			return true;
+		};
+		QVERIFY(!Reads(doc, path) && !Reads(doc, path));
+		const QByteArray broken = tif ? ElevationTiff(5) : QByteArray("A\n800\nNONE\n");
+		if (added.contains("broken"))
+		{
+			QVERIFY(write(name.toUpper(), broken));
+			QTest::qWait(1500);
+			LogCatcher log;
+			for (int n = 0; n < 3; ++n) QVERIFY(!Reads(doc, path));
+			const int lines = QString::fromUtf8(log.Text()).count(QRegularExpression(name, QRegularExpression::CaseInsensitiveOption));
+			QCOMPARE(lines, name.endsWith("obj") ? 2 : 1);								// read once
+		}
+		QVERIFY(write(added == "same" || added == "after a broken one" ? name : name.toUpper(), good));
+		QTRY_VERIFY(Reads(doc, path));
+	}
+
+	void fileIsFinishedWhileItIsRead()						// the map asks at any moment of it
+	{
+		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\nEXPORT lib/test/shed.obj shed.obj\n" } });
+		Doc doc = NewDoc();
+		const QString path = lib.dir.filePath("shed.obj");
+		QElapsedTimer clock;
+		clock.start();
+		for (int n = 0; n < 3000 && clock.elapsed() < 20000; ++n)
+		{
+			WED_GetResourceMgr(doc.d)->Purge();
+			while (QFile::exists(path) && !QFile::remove(path)) { }
+			std::atomic<bool> done { false };
+			std::thread writer([&]
+			{
+				std::this_thread::sleep_for(std::chrono::microseconds(200 + n % 97));
+				QFile f(path);
+				while (!f.open(QIODevice::WriteOnly)) { }		// Windows: it is being read
+				f.write(GOOD_OBJ);
+				f.close();
+				done = true;
+			});
+			while (!done && !Reads(doc, "lib/test/shed.obj")) { }
+			writer.join();
+			QVERIFY2(Reads(doc, "lib/test/shed.obj"), qPrintable(QString("lost in round %1").arg(n)));
+		}
+	}
+
+	void manyMissingFilesAreAdded()							// WED spreads the looks for them, but leaves none out
+	{
+		const int count = 1000;
+		QByteArray exports = "A\n800\nLIBRARY\n";
+		for (int n = 0; n < count; ++n) exports += QString("EXPORT lib/test/o%1.obj o%1.obj\n").arg(n).toUtf8();
+		ExtraLibrary lib({ { "library.txt", exports } });
+		Doc doc = NewDoc();
+		auto found = [&]
+		{
+			int all = 0;
+			for (int n = 0; n < count; ++n) all += Reads(doc, "lib/test/o" + to_string(n) + ".obj");
+			return all;
+		};
+		QCOMPARE(found(), 0);
+#if LIN
+		QTest::qWait(1500);
+		FolderReads reads(lib.dir.path());
+		QCOMPARE(found(), 0);
+		const int looks = reads.Count();
+		QVERIFY2(looks > 0 && looks < count, qPrintable(QString::number(looks)));
+#endif
+		for (int n = 0; n < count; ++n)
+		{
+			QFile f(lib.dir.filePath(QString("O%1.obj").arg(n)));
+			QVERIFY(f.open(QIODevice::WriteOnly) && f.write(GOOD_OBJ) > 0);
+		}
+		QTRY_COMPARE_WITH_TIMEOUT(found(), count, 60000);
+	}
+
 	void elevationsWithoutPermission()								// that goes away without a new time
 	{
 #if IBM
@@ -6866,6 +7007,17 @@ private Q_SLOTS:
 		for (int n = 0; n < 2; ++n)
 			for (int m = 0; m < WED_GetWorld(doc.d)->GetNthChild(n)->CountChildren(); ++m) wanted.insert(WED_GetWorld(doc.d)->GetNthChild(n)->GetNthChild(m)->GetID());
 		QVERIFY(!groups.empty() && groups == wanted);
+		doc.d->GetUndoMgr()->Undo();
+
+		// Only what is there afterwards: the zones of the old pack can be gone
+		QVERIFY(WED_ImportGatewayPacks(doc.d, { packs[1] }, drop, Metadata(), groups, error));
+		wanted.clear();
+		for (int m = 0; m < WED_GetWorld(doc.d)->GetNthChild(0)->CountChildren(); ++m) wanted.insert(WED_GetWorld(doc.d)->GetNthChild(0)->GetNthChild(m)->GetID());
+		QCOMPARE(groups, wanted);
+		doc.d->GetUndoMgr()->Undo();
+		QVERIFY(!WED_ImportGatewayPacks(doc.d, { packs[0], MakePack("XGWB", 95600, "no zip") }, drop, Metadata(), groups, error));
+		QVERIFY(groups.empty());
+		QVERIFY(WED_ImportGatewayPacks(doc.d, { packs[0], MakePack("XGWA", 95000, FakeGateway::Zip(FakeGateway::PackFiles("XGWA", 43))) }, drop, Metadata(), groups, error));
 		QCOMPARE(Airports(doc), QStringList({ "XGWA", "XGWA" }));
 		for (int n = 0; n < 2; ++n)									// each has what is in its own pack
 		{
@@ -11645,20 +11797,16 @@ private Q_SLOTS:
 		QCOMPARE(closed(), set<int>{ one });
 	}
 
-	void closeNewFolders()									// as an import does. For all of it with the document's own tree see gatewayImportOne.
+	void closeNewFolders()									// as an import does. For all of it see gatewayImportOne.
 	{
 		for (bool before : { true, false })					// before or after the tree has heard of them
 		{
 			Doc doc = NewDoc();
 			FILL(doc);
 			QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + GroupOf("Shut", Towers(2, "a")) + "," + GroupOf("Open", Towers(2, "b")) + "]").c_str()), string());
-			const int bounds[4] = { 50, 50, 650, 850 };
-			TestWindow window(bounds);
-			WED_HierarchyPanel panel(&window, doc.w, doc.d->GetArchive(), doc.d);
-			QTreeView * list = ImplOf(&window)->findChild<QTreeView *>();
-			WED_HierarchyModel * model = static_cast<WED_HierarchyModel *>(list->model());
-			auto open = [&](const char * name) { return list->isExpanded(model->Find(doc.Find(name)->GetID())); };
-			list->collapse(model->Find(doc.Find("Shut")->GetID()));
+			Hierarchy tree(doc);
+			auto open = [&](const char * name) { return tree.list->isExpanded(tree.Row(name)); };
+			tree.list->collapse(tree.Row("Shut"));
 			WED_Thing * world = WED_GetWorld(doc.d);
 			world->StartCommand("Make");
 			WED_Group * group = WED_Group::CreateTyped(doc.d->GetArchive()), * inner = WED_Group::CreateTyped(doc.d->GetArchive());
@@ -11666,18 +11814,16 @@ private Q_SLOTS:
 			group->SetParent(world, world->CountChildren());
 			inner->SetName("Inner");
 			inner->SetParent(group, 0);
-			if (before) panel.Close({ group->GetID() });
+			if (before) doc.w->GetHierarchy()->Close({ group->GetID() });
 			world->CommitCommand();
 			if (!before)
 			{
 				QVERIFY(open("New"));
-				panel.Close({ group->GetID() });
+				doc.w->GetHierarchy()->Close({ group->GetID() });
 			}
 			QVERIFY(!open("New") && !open("Shut") && open("Open"));
-			panel.ToPrefs(doc.d);
-			set<int> stored;
-			doc.d->ReadIntSetPref("PropertyPane0/Closed", stored);
-			QCOMPARE(stored, (set<int>{ group->GetID(), doc.Find("Shut")->GetID() }));
+			doc.d->Save();
+			QCOMPARE(ClosedIn(doc.File()), (set<int>{ group->GetID(), doc.Find("Shut")->GetID() }));
 		}
 	}
 
@@ -11954,39 +12100,34 @@ private Q_SLOTS:
 		QVERIFY2(slow().isEmpty(), qPrintable(slow().join(", ")));
 	}
 
-	void missingObjectsDrawFast()							// if their file isn't where the library says, too
+	void missingObjectIsLookedForOnce()						// not for each object that uses it, at each redraw. For 50000 a redraw took 10 s.
 	{
+#if LIN
 		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\nEXPORT lib/test/gone.obj gone.obj\n" } });
 		Doc doc = NewDoc();
 		WED_Thing * world = WED_GetWorld(doc.d);
-		vector<WED_ObjPlacement *> objects;
 		world->StartCommand("Make");
-		for (int n = 0; n < 5000; ++n)
+		for (int n = 0; n < 500; ++n)
 		{
-			objects.push_back(WED_ObjPlacement::CreateTyped(doc.d->GetArchive()));
-			objects.back()->SetParent(world, n);
+			WED_ObjPlacement * o = WED_ObjPlacement::CreateTyped(doc.d->GetArchive());
+			o->SetResource("lib/test/gone.obj");
+			o->SetParent(world, n);
 		}
 		world->CommitCommand();
 		doc.w->GetMapPane()->GetMap()->ZoomShowArea(-0.0001, -0.0001, 0.0001, 0.0001);
-		auto draw = [&](const char * resource)
+		FolderReads reads(lib.dir.path());
+		QElapsedTimer clock;
+		clock.start();
+		for (int n = 0; n < 5; ++n)
 		{
-			world->StartCommand("Resource");
-			for (WED_ObjPlacement * o : objects) o->SetResource(resource);
-			world->CommitCommand();
-			QElapsedTimer clock;
-			clock.start();
-			for (int n = 0; n < 3; ++n)
-			{
-				doc.w->Refresh();
-				doc.w->UpdateNow();
-			}
-			return clock.nsecsElapsed() / 1e6;
-		};
-		draw("lib/test/unknown.obj");
-		const double unknown = draw("lib/test/unknown.obj"), gone = draw("lib/test/gone.obj");		// for the first one WED has no file to look at
-		fprintf(stderr, "TIME   : %.0f ms, %.0f if no library has them\n", gone, unknown);
-		const int times = qEnvironmentVariableIsSet("CI") ? 30 : 15;		// a look at the disk can be slower on other systems
-		QVERIFY2(gone < times * unknown, qPrintable(QString("%1 ms, not %2").arg(gone).arg(unknown)));		// was 100 times as long
+			doc.w->Refresh();
+			doc.w->UpdateNow();
+		}
+		const int looks = reads.Count(), most = 10 + 2 * int(clock.elapsed() / 1000);		// some at first, then once a second as .obj and as .agp
+		QVERIFY2(looks > 0 && looks <= most, qPrintable(QString("%1, not %2").arg(looks).arg(most)));
+#else
+		QSKIP("Only Linux tells how often a folder is read");
+#endif
 	}
 
 	void bigTreeDrag()										// thousands of taxiways can be dragged without waiting
@@ -14626,7 +14767,7 @@ static QStringList	TestsOf(const QMetaObject& tests)
 // something takes are in none of these parts, but in one of their own, "alone". False if WEDQTTEST_PART makes no sense.
 static bool	TakePart(bool run[2], QStringList args[2])
 {
-	static const QStringList measure_time = { "bigHierarchy", "bigTreeDrag", "missingObjectsDrawFast" };
+	static const QStringList measure_time = { "bigHierarchy", "bigTreeDrag" };
 	const QString part = qEnvironmentVariable("WEDQTTEST_PART");
 	if (part.isNull()) return true;
 	const QRegularExpressionMatch numbers = QRegularExpression("^([0-9]{1,3})/([0-9]{1,3})$").match(part);

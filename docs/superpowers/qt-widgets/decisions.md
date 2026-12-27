@@ -1210,9 +1210,13 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 ## 120. Files of objects that can't be read are remembered (2026-12-27, part 8, Task 8)
 
 - **Question:** a missing or damaged object file was looked for at each redraw. With 50 000 objects of one missing file a redraw took 10 s.
-- **Choice:** `WED_ResourceMgr` remembers them with size and time, as it did for rasters. It reads one again only if it has changed, or if it is there and could not even be opened.
+- **Choice:** `WED_ResourceMgr` remembers them with size and time, as it did for rasters. It reads one again if it has changed, or if it is there and could not even be opened.
+- **A file that is added or finished later** shows at the next redraw (fix round 1). Size and time are those from before the read, so a file that is finished meanwhile counts as changed.
+- **On Linux** it can also be added in other upper and lower case, as the readers correct that. To see it WED must read folders, so each missing file has its turn once a second, and with very many of them later: at most
+  3 ms in 30 go into it. With 1000 different missing files a redraw takes the same time as without (13 and 12 ms on average), and all are found within about 4 seconds.
+- **Rasters:** a missing one was looked for at each redraw, now in turns too. Its name is corrected as well, which it wasn't.
 - **Cost:** each use still asks the disk for size and time: about 280 ms for 50 000 objects in view.
-- **Reverse:** `mBadObj` and `mBadAGP` in `WED_ResourceMgr`.
+- **Reverse:** `bad_files_t` in `WED_ResourceMgr`.
 
 ## 121. What of the old hierarchy's code goes, and what waits for part 9 (2026-12-27, part 8, Task 9)
 

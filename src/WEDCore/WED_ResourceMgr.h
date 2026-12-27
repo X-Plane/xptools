@@ -50,6 +50,8 @@
 #include "XObjDefs.h"
 #include "DEMDefs.h"
 #include "CompGeomDefs2.h"
+#include <chrono>
+#include <deque>
 #include <filesystem>
 #include <list>
 
@@ -286,7 +288,7 @@ public:
 			bool	GetAGP(const string& path, agp_t const *& info);
 			bool	GetRoad(const string& path, const road_info_t *& out_info);
 			bool	GetDem(const string& path, dem_info_t const*& info);
-			void	ForgetBadFiles(void)	{ mBadDem.clear(); mBadObj.clear(); mBadAGP.clear(); }		// each export reads them once more, as a repaired file can have the old size and time
+			void	ForgetBadFiles(void)	{ mBadDem.Clear(); mBadObj.Clear(); mBadAGP.Clear(); }		// each export reads them once more, as a repaired file can have the old size and time
 
 	virtual	void	ReceiveMessage(
 							GUI_Broadcaster *		inSrc,
@@ -307,19 +309,33 @@ private:
 	unordered_map<string,vector<const XObj8 *> > mObj;
 	unordered_map<string,agp_t>				mAGP;
 	unordered_map<string, dem_info_t>		mDem;
-	struct bad_file_t {
-		uintmax_t						size;			// these two are always the same if there is no file
+	struct file_state_t {
+		string							path;			// with upper and lower case as on the disk, as the readers correct it too
+		bool							exists;
+		uintmax_t						size;
 		std::filesystem::file_time_type	time;
-		bool							retry;			// it may work without a new size or time
 
-				 bad_file_t(const string& abspath);		// as the file is now
-		bool	IsSame(const bad_file_t& other) const	{ return size == other.size && time == other.time; }
+				 file_state_t(const string& abspath);	// as the file is now
+		void	Read(void);								// again
+		bool	IsSame(const file_state_t& other) const	{ return exists == other.exists && size == other.size && time == other.time; }
 	};
-	struct bad_files_t : public unordered_map<string, bad_file_t> {		// by their absolute path
-		bool	IsKnown(const string& abspath) const;	// and hasn't changed
-		void	Remember(const string& abspath);
+	class bad_files_t {									// that WED couldn't read, by their absolute path
+	public:
+		bool	IsKnown(const string& abspath);			// and hasn't changed, as far as WED knows: see LookForMissing
+		bool	Remember(const string& abspath, const file_state_t& before, bool retry = false);	// before: as it was before WED has tried to read it, as it can be finished
+														// in between. retry: it may work without a change. False if it was remembered like this already.
+		void	Clear(void)								{ mFiles.clear(); mMissing.clear(); }
+	private:
+		void	LookForMissing(void);
+
+		struct bad_file_t { file_state_t state; bool retry, waits; };		// waits: it is in mMissing
+		typedef std::chrono::steady_clock clock_t;
+
+		unordered_map<string, bad_file_t>				mFiles;
+		std::deque<pair<string, clock_t::time_point> >	mMissing;			// and when WED has looked for it, the oldest first
+		clock_t::time_point								mNextLook;
 	};
-	unordered_map<string, bad_file_t>		mBadDem;		// files that WED couldn't read, as they were then
+	bad_files_t								mBadDem;
 	bad_files_t								mBadObj;
 	bad_files_t								mBadAGP;		// apart, as an .obj is tried as an .agp too
 #if ROAD_EDITING

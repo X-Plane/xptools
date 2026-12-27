@@ -302,7 +302,7 @@ static void	DropXP11Zones(WED_Airport * apt)
 }
 
 // Null with an error. A command must be open.
-static WED_Airport *	ImportPack(WED_Document * doc, const GatewayPack& pack, const CSVParser::CSVTable& metadata, set<int>& groups, string& error, bool& is_packs_fault)
+static WED_Airport *	ImportPack(WED_Document * doc, const GatewayPack& pack, const CSVParser::CSVTable& metadata, string& error, bool& is_packs_fault)
 {
 	const TempFolder folder;
 	if (folder.path.empty())
@@ -330,7 +330,6 @@ static WED_Airport *	ImportPack(WED_Document * doc, const GatewayPack& pack, con
 		error = "The pack of " + pack.icao + " is damaged.";
 		return nullptr;
 	}
-	for (int n = 0; n < apt->CountChildren(); ++n) groups.insert(apt->GetNthChild(n)->GetID());		// the ones that the import has made
 	fill_in_airport_metadata_defaults(*apt, metadata);		// also sets the 2D/3D label, so it needs what is in the DSF
 	add_iso3166_country_metadata(*apt);
 	return apt;
@@ -347,14 +346,16 @@ bool	WED_ImportGatewayPacks(WED_Document * doc, const vector<GatewayPack>& packs
 	for (const GatewayPack& pack : packs)
 	{
 		bool is_packs_fault = true;
-		last = ImportPack(doc, pack, metadata, groups, error, is_packs_fault);
+		last = ImportPack(doc, pack, metadata, error, is_packs_fault);
 		if (!last)
 		{
 			if (bad_pack && is_packs_fault) *bad_pack = &pack - packs.data();
 			wrl->AbortOperation();
+			groups.clear();
 			return false;
 		}
 		if (drop_xp11_zones && pack.scenery_id < 94010) DropXP11Zones(last);
+		for (int n = 0; n < last->CountChildren(); ++n) groups.insert(last->GetNthChild(n)->GetID());
 	}
 
 	WED_SetCurrentAirport(doc, last);

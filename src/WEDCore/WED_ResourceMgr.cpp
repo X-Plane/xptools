@@ -140,34 +140,66 @@ void	WED_ResourceMgr::Purge(const string& vpath)
 			delete j;
 		mObj.erase(i);
 	}
-	mBadObj.clear();
+	mBadObj.Clear();
 }
 
-WED_ResourceMgr::bad_file_t::bad_file_t(const string& abspath)
+WED_ResourceMgr::file_state_t::file_state_t(const string& abspath) : path(FILE_case_correct_path(abspath.c_str())), exists(false), size(0)
+{
+	Read();
+}
+
+void	WED_ResourceMgr::file_state_t::Read(void)
 {
 #if IBM
-	const std::filesystem::path file(convert_str_to_utf16(abspath));
+	const std::filesystem::path file(convert_str_to_utf16(path));
 #else
-	const std::filesystem::path file(abspath);
+	const std::filesystem::path file(path);
 #endif
 	std::error_code no_size, no_time;
 	size = std::filesystem::file_size(file, no_size);
 	time = no_size ? std::filesystem::file_time_type() : std::filesystem::last_write_time(file, no_time);
-	retry = no_size || no_time;
+	exists = !no_size && !no_time;
 }
 
-bool	WED_ResourceMgr::bad_files_t::IsKnown(const string& abspath) const
+// To look for a missing file in other upper and lower case, WED reads whole folders. That takes about 0.2 ms, and the map can ask for thousands of files at each
+// redraw. So each file has to wait a second for its next turn, and longer if there are so many that they would take more than a tenth of the time.
+void	WED_ResourceMgr::bad_files_t::LookForMissing(void)
 {
-	const auto bad = find(abspath);
-	return bad != end() && !bad->second.retry && bad->second.IsSame(bad_file_t(abspath));
+	const auto start = clock_t::now();
+	for (auto now = start; now >= mNextLook && !mMissing.empty() && now - mMissing.front().second >= std::chrono::seconds(1); )
+	{
+		const string abspath(mMissing.front().first);
+		mMissing.pop_front();
+		const auto bad = mFiles.find(abspath);
+		const bool missing = !bad->second.state.exists;			// else there is a broken one now
+		if (missing && file_state_t(abspath).exists)	mFiles.erase(bad);
+		else											bad->second.waits = missing;
+		now = clock_t::now();
+		if (missing && mFiles.count(abspath)) mMissing.emplace_back(abspath, now);
+		if (now - start >= std::chrono::milliseconds(3)) mNextLook = now + std::chrono::milliseconds(30);
+	}
 }
 
-void	WED_ResourceMgr::bad_files_t::Remember(const string& abspath)
+bool	WED_ResourceMgr::bad_files_t::IsKnown(const string& abspath)
 {
-	bad_file_t now(abspath);
-	const bool exists = !now.retry;
-	now.retry = exists != bool(RAII_FileHandle(abspath, "rb"));		// it can be the permission, a program that still writes it, or, on Linux, a name in other case
-	insert_or_assign(abspath, now);
+	LookForMissing();
+	const auto bad = mFiles.find(abspath);
+	if (bad == mFiles.end() || bad->second.retry) return false;
+	file_state_t now(bad->second.state);
+	now.Read();
+	if (!now.IsSame(bad->second.state)) return false;
+	std::error_code error;
+	return now.path == abspath || !std::filesystem::exists(abspath, error);		// the readers prefer the exact name. The paths are always the same on Windows and Mac.
+}
+
+bool	WED_ResourceMgr::bad_files_t::Remember(const string& abspath, const file_state_t& before, bool retry)
+{
+	const auto old = mFiles.find(abspath);
+	const bool known = old != mFiles.end() && old->second.state.IsSame(before), waits = old != mFiles.end() && old->second.waits;
+	if (before.exists && !RAII_FileHandle(before.path, "rb")) retry = true;		// it can be the permission, or a program that still writes it
+	mFiles.insert_or_assign(abspath, bad_file_t { before, retry && before.exists, waits || !before.exists });
+	if (!before.exists && !waits) mMissing.emplace_back(abspath, clock_t::now());
+	return !known;
 }
 
 bool	WED_ResourceMgr::GetAllInDir(const string& vdir, vector<pair<string, int> >& vpaths)
@@ -190,29 +222,24 @@ bool	WED_ResourceMgr::GetDem(const string& path, dem_info_t const*& info)
 		return true;
 	}
 	string rpath = mLibrary->CreateLocalResourcePath(path);
-	bad_file_t now(rpath);
-	const auto bad = mBadDem.find(path);
-	const bool known = bad != mBadDem.end() && bad->second.IsSame(now);
-	if (known && !bad->second.retry)
-		return false;			// a large one takes up to 0.4 s, and the map asks at each redraw
+	if (mBadDem.IsKnown(rpath)) return false;			// a large one takes up to 0.4 s, and the map asks at each redraw
+	const file_state_t before(rpath);
 
 	dem_info_t* out_info = &mDem[path];
 
 	out_info->mWidth = 0;
 	out_info->mHeight = 0;
 
-	if (WED_ExtractGeoTiff(*out_info, rpath.c_str(), 0))
+	if (WED_ExtractGeoTiff(*out_info, before.path.c_str(), 0))
 	{
-		mBadDem.erase(path);
 		info = out_info;
 		return true;
 	}
 	else
 	{
-		now.retry = out_info->mWidth <= 0 || now.retry;		// it can be the permission, a lock or too little memory
+		const bool retry = out_info->mWidth <= 0;		// it can be the permission, a lock or too little memory
 		mDem.erase(path);		// a part of it may be there, and the next call would take that for the whole file
-		mBadDem.insert_or_assign(path, now);
-		if (!known) LOG_MSG("E/Dem Error reading DEM %s\n", rpath.c_str());
+		if (mBadDem.Remember(rpath, before, retry)) LOG_MSG("E/Dem Error reading DEM %s\n", rpath.c_str());
 		return false;
 	}
 }
@@ -221,11 +248,12 @@ bool	WED_ResourceMgr::GetDem(const string& path, dem_info_t const*& info)
 XObj8 * WED_ResourceMgr::LoadObj(const string& abspath)
 {
 	if (abspath.empty() || mBadObj.IsKnown(abspath)) return nullptr;		// empty: no library has it
+	const file_state_t before(abspath);
 	XObj8 * new_obj = new XObj8;
 	if(!XObj8Read(abspath.c_str(),*new_obj))
 	{
 		delete new_obj;
-		mBadObj.Remember(abspath);
+		mBadObj.Remember(abspath, before);
 		return nullptr;
 	}
 	for (auto& l : new_obj->lods)  // balance begin/end_annimation in broken assets to fix display artefacts due to imbalanced glPush/PopMatrix()
@@ -1739,10 +1767,11 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 
 	string p = mLibrary->GetResourcePath(path);
 	if (p.empty() || mBadAGP.IsKnown(p)) return false;
+	const file_state_t before(p);
 	MFMemFile * file = MemFile_Open(p.c_str());
 	if(!file)
 	{
-		mBadAGP.Remember(p);
+		mBadAGP.Remember(p, before);
 		return false;
 	}
 
@@ -1760,7 +1789,7 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 	{
 		LOG_MSG("E/RES unsupported version or header in %s\n", p.c_str());
 		MemFile_Close(file);
-		mBadAGP.Remember(p);
+		mBadAGP.Remember(p, before);
 		return false;
 	}
 
