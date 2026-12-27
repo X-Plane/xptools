@@ -31,7 +31,7 @@
 	of property-based viewing of WEd-things using a single GUI pane.
 
 	The property pane is implemented in terms of a GUI table, fed by a text-table
-	adapter, fed by a property table provider.  A header is maintained.
+	adapter, fed by a property table provider.  A side pane with the names of the properties is maintained.
 
 	This class contains all of the parts - since GUI children are auto-deleted,
 	as are we, the choice of how we contain our sub-objects completely covers
@@ -46,21 +46,10 @@
 class	GUI_Commander;
 class	GUI_ScrollerPane;
 class	GUI_Table;
-class	GUI_Header;
 class	GUI_Side;
 class	IResolver;
-class	GUI_FilterBar;
 
-enum {
-
-	propPane_Hierarchy,
-	propPane_Filtered,
-	propPane_FilteredVertical,
-	propPane_Selection
-
-};
-
-class	WED_PropertyPane : public GUI_Packer, public GUI_Commander, public GUI_Listener {
+class	WED_PropertyPane : public GUI_Packer, public GUI_Commander {
 public:
 
 			 WED_PropertyPane(
@@ -68,29 +57,17 @@ public:
 						IResolver *				inResolver,
 						const char **			col_names,
 						int *					def_col_widths,
-						GUI_Broadcaster *		archive_broadcaster,
-						int						pane_style,
-						const char **			filter);
+						GUI_Broadcaster *		archive_broadcaster);
 	virtual	~WED_PropertyPane();
 
-	void		SetClosed(set<int> id);
-
 	virtual int		MouseMove(int x, int y);
-	virtual	void	ReceiveMessage(
-		GUI_Broadcaster *		inSrc,
-		intptr_t    			inMsg,
-		intptr_t				inParam);
 private:
 
 	GUI_ScrollerPane *				mScroller;
 	GUI_Table *						mTable;
-	GUI_Header *					mHeader;
 	GUI_Side *						mSide;
-	
-	GUI_FilterBar *					mFilter;
-	
+
 	GUI_TextTable					mTextTable;
-	GUI_TextTableHeader				mTextTableHeader;
 	GUI_TextTableSide				mTextTableSide;
 
 	WED_PropertyTable				mPropertyTable;

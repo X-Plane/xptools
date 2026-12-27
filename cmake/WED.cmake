@@ -412,8 +412,6 @@ set (WED_SOURCES
 	src/GUI/GUI_Destroyable.h
 	src/GUI/GUI_DrawUtils.cpp
 	src/GUI/GUI_DrawUtils.h
-	src/GUI/GUI_FilterBar.cpp
-	src/GUI/GUI_FilterBar.h
 	src/GUI/GUI_Fonts.cpp
 	src/GUI/GUI_Fonts.h
 	src/GUI/GUI_GraphState.cpp
@@ -504,7 +502,6 @@ set (WED_SOURCES
 	src/Utils/MatrixUtils.h
 	src/Utils/CSVParser.cpp
 	src/Utils/CSVParser.h
-	src/Utils/STLUtils.cpp
 	src/Utils/STLUtils.h
 	src/Obj/ObjPointPool.cpp
 	src/Obj/ObjPointPool.h
@@ -640,7 +637,6 @@ set(WED_RESOURCE_FILES
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/gradient.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/gradient_light.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/disclose.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/header.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/sider.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/property_bar.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/arrows.png

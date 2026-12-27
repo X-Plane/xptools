@@ -216,18 +216,6 @@ typedef	int	GUI_ClipType;
 
 #define gui_ClipType_Invalid -1
 
-// Free function - used to deallocate memory.
-typedef	void			(* GUI_FreeFunc_f)(const void * mem, void * ref);
-
-// GUI data fetcher function.  This routine is passed around as a way of getting data
-// for clipboard/drag and drop later.
-// Passed in: clip_type.
-// Returned: set out_start and out_end to the range of memory for the data, or set
-// out_start to a NULL ptr on failure.
-// Return: if the memory needs to be deallocated, return a free func that can be used
-// on the start ptr.
-typedef GUI_FreeFunc_f	(* GUI_GetData_f)(GUI_ClipType clip_type, const void ** out_start, const void ** out_end, void * ref);
-
 // Drag & Drop Operation Enums.
 // These defines the kind of drag & drop gestures we support - copy, or move.  See GUI_Pane for how they are used.
 enum {

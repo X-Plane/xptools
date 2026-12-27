@@ -22,40 +22,24 @@
  */
 
 #include "WED_PropertyTable.h"
-#include "WED_Archive.h"
 #include "WED_Thing.h"
 #include "ISelection.h"
 #include "IOperation.h"
 #include "IGIS.h"
-#include "IHasResource.h"
 #include "ILibrarian.h"
 #include "WED_Entity.h"
 
-#include "STLUtils.h"
 
 #include "WED_GISComposite.h"
 #include "WED_GISPolygon.h"
 #include "WED_Airport.h"
-#include "WED_AirportNode.h"
-#include "WED_Group.h"
-#include "WED_Root.h"
-#include "WED_ATCFlow.h"
 
 #include "PlatformUtils.h"
 #include "WED_UIDefs.h"
 #include "GUI_Messages.h"
 #include "WED_Messages.h"
 #include "WED_ToolUtils.h"
-#include "WED_GroupCommands.h"
 #include "WED_EnumSystem.h"
-#include "GUI_Commander.h"
-#include "WED_Menus.h"
-#include "WED_RampPosition.h"
-#include "WED_TaxiRoute.h"
-#include "WED_TaxiRouteNode.h"
-#include "WED_TruckDestination.h"
-#include "WED_TruckParkingLocation.h"
-#include "WED_Runway.h"
 
 inline int count_strs(const char ** p) { if (!p) return 0; int n = 0; while(*p) ++p, ++n; return n; }
 
@@ -78,18 +62,15 @@ static bool AnyHidden(WED_Thing * t)
 }
 
 WED_PropertyTable::WED_PropertyTable(
-									GUI_Commander *         cmdr,
 									IResolver *				resolver,
 									const char **			col_names,
 									int *					def_col_widths,
 									int						vertical,
 									int						dynamic_cols,
-									int						sel_only,
-									const char **			filter)
+									int						sel_only)
 	:	GUI_SimpleTableGeometry(
 				count_strs(col_names),
 				def_col_widths),
-	GUI_Commander(cmdr),
 	mVertical(vertical),
 	mDynamicCols(dynamic_cols),
 	mSelOnly(sel_only),
@@ -103,11 +84,6 @@ WED_PropertyTable::WED_PropertyTable(
 		mColNames.push_back(*col_names++);
 
 	RecalculateColumns();
-
-	if (filter)
-	while (*filter)
-		mFilter.insert(*filter++);
-
 }
 
 WED_PropertyTable::~WED_PropertyTable()
@@ -286,14 +262,6 @@ void	WED_PropertyTable::GetCellContent(
 	if (the_content.can_edit)
 	if (WED_GetWorld(mResolver) == t)	the_content.can_edit = 0;
 
-	//THIS IS A HACK to stop the user from being able to disclose arrows during search mode
-	if (mSearchFilter.empty() == false)
-	{
-		if (the_content.can_disclose)
-		{
-			the_content.is_disclosed = true;
-		}
-	}
 	#if DEV
 		//the_content.printCellInfo(true,true,false,true,false,false,true,false,true,false,false,false,false,false);
 	#endif
@@ -436,11 +404,6 @@ void	WED_PropertyTable::ToggleDisclose(
 						int							cell_x,
 						int							cell_y)
 {
-	WED_Thing * t = FetchNth(mVertical ? cell_x : cell_y);
-	if (t)
-		ToggleOpen(t->GetID());
-	mCacheValid = false;
-	BroadcastMessage(GUI_TABLE_CONTENT_RESIZED,0);
 }
 
 void	WED_PropertyTable::DoDeleteCell(
@@ -467,7 +430,6 @@ void	WED_PropertyTable::DoDrag(
 						int							button,
 						int							bounds[4])
 {
-	WED_DoDragSelection(drag_emitter, mouse_x, mouse_y, button, bounds);
 }
 
 
@@ -583,71 +545,13 @@ void	WED_PropertyTable::SelectionEnd(void)
 	IOperation * op = dynamic_cast<IOperation *>(s);
 	op->CommitOperation();
 	mSelSave.clear();
-
-   if(gModeratorMode) // special behavior requested by Julian
-   {
-      DispatchHandleCommand(wed_ZoomSelection);
-
-      ISelectable * sel0 = s->GetNthSelection(0);
-		WED_Group * grp = SAFE_CAST(WED_Group, sel0);
-		string grpnam;
-		if (grp) grp->GetName(grpnam);
-
-		if (SAFE_CAST(WED_RampPosition, sel0) || SAFE_CAST(WED_TaxiRoute, sel0) ||  SAFE_CAST(WED_TaxiRouteNode, sel0) ||
-          SAFE_CAST(WED_TruckParkingLocation, sel0) || SAFE_CAST(WED_TruckDestination, sel0) ||
-			 SAFE_CAST(WED_Runway, sel0) || grpnam == "Runways" ||
-			 grpnam == "Ramp Starts" || grpnam == "Ground Vehicles" || grpnam == "Taxi Routes" || grpnam == "Ground Routes" )
-		{
-			DispatchHandleCommand(wed_MapATC);
-		}
-//        else if (SAFE_CAST(WED_FacadePlacement, sel0) || SAFE_CAST(WED_ObjPlacement, sel0))
-//        {
-//             mMapPane->SetTabFilterMode(tab_3D);
-//            DispatchHandleCommand(wed_Map3D);
-//        }
-//        else if(SAFE_CAST(WED_Runway, sel0) || grpnam == "Runways" )
-//        {
-//            DispatchHandleCommand(wed_MapPavement);
-//        }
-      else
-		{
-			DispatchHandleCommand(wed_MapSelection);
-		}
-	}
 }
 
 int		WED_PropertyTable::SelectDisclose(
 						int							open_it,
 						int							all)
 {
-	if (mVertical) return 0;
-	if (all)
-	{
-		int cc = GetRowCount();
-		vector<int>	things(cc);
-		for (int n = 0; n < cc; ++n)
-		{
-			WED_Thing * t = FetchNth(n);
-			things.push_back(t->GetID());
-		}
-		for (int n = 0; n <things.size(); ++n)
-			SetOpen(things[n], open_it);
-	} else {
-		ISelection * sel = WED_GetSelect(mResolver);
-		vector<ISelectable *>	sv;
-		sel->GetSelectionVector(sv);
-		for (int n = 0; n < sv.size(); ++n)
-		{
-			WED_Thing * t = dynamic_cast<WED_Thing *>(sv[n]);
-			if (t)
-			{
-				SetOpen(t->GetID(), open_it);
-			}
-		}
-	}
-	mCacheValid = false;
-	BroadcastMessage(GUI_TABLE_CONTENT_RESIZED,0);
-	return 1;
+	return 0;
 }
 
 
@@ -723,9 +627,7 @@ void					WED_PropertyTable::GetLegalDropOperations(
 							int&						allow_between_row,
 							int&						allow_into_cell)
 {
-	allow_between_col = mVertical && !mSelOnly && mFilter.empty();
-	allow_between_row = !mVertical && !mSelOnly && mFilter.empty();
-	allow_into_cell = !mSelOnly && mFilter.empty();
+	allow_between_col = allow_between_row = allow_into_cell = 0;
 }
 
 GUI_DragOperation		WED_PropertyTable::CanDropIntoCell(
@@ -737,21 +639,6 @@ GUI_DragOperation		WED_PropertyTable::CanDropIntoCell(
 							int&						whole_col,
 							int&						whole_row)
 {
-	if (mSelOnly) return gui_Drag_None;
-	if (!mFilter.empty()) return gui_Drag_None;
-	whole_col = mVertical;
-	whole_row = !mVertical;
-
-	if (!WED_IsDragSelection(drag)) return gui_Drag_None;
-
-	#if BENTODO
-		address allow/recommend
-	#endif
-
-	WED_Thing * who = FetchNth(mVertical ? cell_x : cell_y);
-	if (who)
-		return WED_CanMoveSelectionTo(mResolver, who, who->CountChildren()) ? gui_Drag_Move : gui_Drag_None;
-
 	return gui_Drag_None;
 }
 
@@ -761,25 +648,6 @@ GUI_DragOperation		WED_PropertyTable::CanDropBetweenColumns(
 							GUI_DragOperation			allowed,
 							GUI_DragOperation			recommended)
 {
-	if (mSelOnly) return gui_Drag_None;
-	if (!mFilter.empty()) return gui_Drag_None;
-
-	if (!mVertical) return gui_Drag_None;
-	if (!WED_IsDragSelection(drag)) return gui_Drag_None;
-
-	if (cell_x == GetColCount())
-	{
-		WED_Thing * who = FetchNth(cell_x-1);
-		if (who && who->GetParent())
-			return WED_CanMoveSelectionTo(mResolver, who->GetParent(), who->GetMyPosition()+1) ? gui_Drag_Move : gui_Drag_None;
-	}
-	else
-	{
-		WED_Thing * who = FetchNth(cell_x);
-		if (who && who->GetParent())
-			return WED_CanMoveSelectionTo(mResolver, who->GetParent(), who->GetMyPosition()) ? gui_Drag_Move : gui_Drag_None;
-	}
-
 	return gui_Drag_None;
 }
 
@@ -789,33 +657,6 @@ GUI_DragOperation		WED_PropertyTable::CanDropBetweenRows(
 							GUI_DragOperation			allowed,
 							GUI_DragOperation			recommended)
 {
-	if (mSelOnly) return gui_Drag_None;
-	if (!mFilter.empty()) return gui_Drag_None;
-
-	if (mVertical) return gui_Drag_None;
-	if (!WED_IsDragSelection(drag)) return gui_Drag_None;
-
-	if (cell_y == GetRowCount())
-	{
-		// We are dragging into the top slot of the table.  Go right before the top entity.
-		WED_Thing * who = FetchNth(cell_y-1);
-		if (who && who->GetParent())
-			return WED_CanMoveSelectionTo(mResolver, who->GetParent(), who->GetMyPosition()) ? gui_Drag_Move : gui_Drag_None;
-	}
-	else
-	{
-		// All drags other than the top slot are handled by finding teh guy above us.  If above us is open, we drop right into his
-		// first slot, otherwise we go right behind him in his parent.
-		WED_Thing * who = FetchNth(cell_y);
-		if (who && who->GetParent())
-		{
-			int v,r,c,i;
-			GetFilterStatus(who, WED_GetSelect(mResolver),v,r,c,i);
-			if (i)		return WED_CanMoveSelectionTo(mResolver, who, 0) ? gui_Drag_Move : gui_Drag_None;
-			else		return WED_CanMoveSelectionTo(mResolver, who->GetParent(), who->GetMyPosition()+1) ? gui_Drag_Move : gui_Drag_None;
-		}
-	}
-
 	return gui_Drag_None;
 }
 
@@ -827,10 +668,7 @@ GUI_DragOperation		WED_PropertyTable::DoDropIntoCell(
 							GUI_DragOperation			allowed,
 							GUI_DragOperation			recommended)
 {
-	WED_Thing * who = FetchNth(mVertical ? cell_x : cell_y);
-	if (who)
-		WED_DoMoveSelectionTo(mResolver, who, who->CountChildren());
-	return gui_Drag_Copy;
+	return gui_Drag_None;
 }
 
 GUI_DragOperation		WED_PropertyTable::DoDropBetweenColumns(
@@ -839,18 +677,7 @@ GUI_DragOperation		WED_PropertyTable::DoDropBetweenColumns(
 							GUI_DragOperation			allowed,
 							GUI_DragOperation			recommended)
 {
-	if (!mVertical) return gui_Drag_None;
-	if (cell_x == GetColCount())
-	{
-		WED_Thing * who = FetchNth(cell_x-1);
-		if (who && who->GetParent())
-			WED_DoMoveSelectionTo(mResolver, who->GetParent(), who->GetMyPosition()+1);
-	} else {
-		WED_Thing * who = FetchNth(cell_x);
-		if (who && who->GetParent())
-			WED_DoMoveSelectionTo(mResolver, who->GetParent(), who->GetMyPosition());
-	}
-	return gui_Drag_Copy;
+	return gui_Drag_None;
 }
 
 GUI_DragOperation		WED_PropertyTable::DoDropBetweenRows(
@@ -859,28 +686,7 @@ GUI_DragOperation		WED_PropertyTable::DoDropBetweenRows(
 							GUI_DragOperation			allowed,
 							GUI_DragOperation			recommended)
 {
-	if (mVertical) return gui_Drag_None;
-
-
-	if (cell_y == GetRowCount())
-	{
-		WED_Thing * who = FetchNth(cell_y-1);
-		if (who && who->GetParent())
-			WED_DoMoveSelectionTo(mResolver, who->GetParent(), who->GetMyPosition()+1);
-	}
-	else
-	{
-		WED_Thing * who = FetchNth(cell_y);
-		if (who && who->GetParent())
-		{
-			int v,r,c,i;
-			GetFilterStatus(who, WED_GetSelect(mResolver),v,r,c,i);
-			if (i)				WED_DoMoveSelectionTo(mResolver, who, 0);
-			else				WED_DoMoveSelectionTo(mResolver, who->GetParent(), who->GetMyPosition()+1);
-		}
-	}
-
-	return gui_Drag_Copy;
+	return gui_Drag_None;
 }
 
 #pragma mark -
@@ -943,24 +749,14 @@ void WED_PropertyTable::RebuildCache(void)
 WED_Thing *	WED_PropertyTable::FetchNth(int row)
 {
 	if (!mCacheValid)
-	{
-		if (mSearchFilter.empty() == true)
-		{
-			RebuildCache();
-		}
-		else
-		{
-			Resort();
-		}
-	}
+		RebuildCache();
 
-	vector<WED_Thing*>& current_cache = mSearchFilter.empty() ? mThingCache : mSortedCache;
 	if (!mVertical)
 	{
-		row = current_cache.size() - row - 1;
+		row = mThingCache.size() - row - 1;
 	}
 
-	return current_cache[row];
+	return mThingCache[row];
 }
 
 int			WED_PropertyTable::GetThingDepth(WED_Thing * d)
@@ -985,19 +781,9 @@ int			WED_PropertyTable::GetColCount(void)
 		return mColNames.size();
 
 	if (!mCacheValid)
-	{
-		if (mSearchFilter.empty() == true)
-		{
-			RebuildCache();
-		}
-		else
-		{
-			Resort();
-		}
-	}
+		RebuildCache();
 
-	vector<WED_Thing*>& current_cache = mSearchFilter.empty() ? mThingCache : mSortedCache;
-	return current_cache.size();
+	return mThingCache.size();
 }
 
 int		WED_PropertyTable::ColForX(int n)
@@ -1013,19 +799,9 @@ int			WED_PropertyTable::GetRowCount(void)
 		return mColNames.size();
 
 	if (!mCacheValid)
-	{
-		if (mSearchFilter.empty() == true)
-		{
-			RebuildCache();
-		}
-		else
-		{
-			Resort();
-		}
-	}
+		RebuildCache();
 
-	vector<WED_Thing*>& current_cache = mSearchFilter.empty() ? mThingCache : mSortedCache;
-	return current_cache.size();
+	return mThingCache.size();
 }
 
 void	WED_PropertyTable::ReceiveMessage(
@@ -1063,144 +839,6 @@ void	WED_PropertyTable::GetHeaderContent(
 	}
 }
 
-void WED_PropertyTable::SetClosed(const set<int>& closed_list)
-{
-	WED_Thing * root = WED_GetWorld(mResolver);
-	WED_Archive * arch = root->GetArchive();
-	for( set<int>::const_iterator it = closed_list.begin(); it != closed_list.end(); ++it)
-	if(arch->Fetch(*it) != NULL)
-	{
-	    SetOpen(*it,0);
-	}
-	mCacheValid = false;
-	BroadcastMessage(GUI_TABLE_CONTENT_RESIZED,0);
-}
-
-//--IFilterable----------------------------------------------------------------
-void WED_PropertyTable::SetFilter(const string & filter)
-{
-	if(filter.empty())
-	{
-		RebuildCache();  // rebuild mCache, so any changes of the hierachy list get recognized
-	}
-
-	mSearchFilter = filter;
-	Resort();            // this only rebuilds the mSortedCache, not the mCache
-
-	BroadcastMessage(GUI_TABLE_CONTENT_RESIZED, 0);
-}
-
-//parameters
-//thing - the current thing
-//search_filter - the search filter
-//sorted_cache - the sorted_cache of wed things we're building up
-//sorted_open_ids - the hash map of id and true false if its open or not
-//returns number of bad leafs
-int collect_recusive(WED_Thing * thing, const ci_string& isearch_filter, vector<WED_Thing*>& sorted_cache)
-{
-	DebugAssert(thing != NULL);
-
-	bool is_group_like = thing->GetClass() == WED_Group::sClass   ||
-						 thing->GetClass() == WED_Airport::sClass ||
-						 thing->GetClass() == WED_ATCFlow::sClass;
-
-	string thing_name;
-	thing->GetName(thing_name);
-	ci_string ithing_name(thing_name.begin(),thing_name.end());
-	bool is_match = ithing_name.find(isearch_filter) != ci_string::npos;
-	IHasResource * has_resource = NULL;
-	IHasAttr * has_attr = NULL;
-
-	if (is_match == false)
-	{
-		string res;
-		has_resource = dynamic_cast<IHasResource*>(thing);
-		if (has_resource) has_resource->GetResource(res);
-		else
-		{
-			has_attr = dynamic_cast<IHasAttr*>(thing);
-			if (has_attr) has_attr->GetResource(res);
-		}
-		res = string ("^") + res + "$";           // Adding ^ and $ are to emulate regex-style line start/end makers, so to
-			                                      // allow macthing one of "Red Line", "Red Line (Black)" or "Wide Red Line"
-		is_match = ci_string(res.begin(), res.end()).find(isearch_filter) != ci_string::npos;
-	}
-
-	int nc = thing->CountChildren();
-	if (nc == 0 || (is_match && (has_resource || has_attr)))    // prevent showing nodes for uniformly set taxilines or taxiways
-	{
-		if (is_match)
-		{
-			sorted_cache.push_back(thing);
-			return 0; //No bad leafs here!
-		}
-		else
-		{
-			return 1;
-		}
-	}
-	else
-	{
-		int current_end_pos = sorted_cache.size();
-		int bad_leafs = 0;
-		for (int n = 0; n < nc; ++n)
-		{
-			bad_leafs += collect_recusive(thing->GetNthChild(n), isearch_filter, sorted_cache);
-		}
-
-		//If bad_leafs is less than the number of kids it means that there is at least some reason to keep this group
-		//Or if the group name exactly matches
-		if ((bad_leafs < nc && is_group_like) || is_match)
-		{
-			sorted_cache.insert(sorted_cache.begin() + current_end_pos, thing);
-			return 0;
-		}
-		else
-		{
-			return 1; //Ignore me
-		}
-	}
-}
-
-void WED_PropertyTable::Resort()
-{
-	mSortedCache.clear();
-	if (mSearchFilter.empty() == false)
-	{
-		mSortedCache.reserve(mThingCache.size());
-		ci_string isearch_filter(mSearchFilter.begin(), mSearchFilter.end());
-		collect_recusive(WED_GetWorld(mResolver), isearch_filter, mSortedCache);
-	}
-	mCacheValid = true;
-}
-//-----------------------------------------------------------------------------
-
-// These routines encapsulate the hash table that tracks the disclosure of various WED things.  We wrap it like this so we can
-// easily map "no entry" to open.  This makes new entities default to open, which seems to be preferable.  It'd be easy to customize
-// the behavior.
-
-bool WED_PropertyTable::GetOpen(int id)
-{
-	return mOpen.count(id) == 0 || mOpen[id] != 0;
-}
-
-void WED_PropertyTable::ToggleOpen(int id)
-{
-	if (mSearchFilter.empty() == true)
-	{
-		int old_val = GetOpen(id);
-		mOpen[id] = old_val ? 0 : 1;
-	}
-}
-
-void WED_PropertyTable::SetOpen(int id, int o)
-{
-	if (mSearchFilter.empty() == true)
-	{
-		mOpen[id] = o;
-	}
-}
-
 // This is the main "filter" function - it determines four properties at once about an entity:
 // 1. Can we actually see this entity?
 // 2. How many kids do we recurse (basically forcing this to 0 "hides" it.
@@ -1228,7 +866,6 @@ void		WED_PropertyTable::GetFilterStatus(WED_Thing * what, ISelection * sel,
 	if (mSelOnly) is_composite = 1;
 
 	if (!mSelOnly || !sel || sel->IsSelected(what))
-	if (mFilter.empty() || mFilter.count(what->GetClass()))
 		visible = 1;
 
 	recurse_children = what->CountChildren();
@@ -1240,7 +877,7 @@ void		WED_PropertyTable::GetFilterStatus(WED_Thing * what, ISelection * sel,
 	else
 	{
 		can_disclose = is_composite;
-		is_disclose = can_disclose && GetOpen(what->GetID());
+		is_disclose = can_disclose;
 		if (!is_disclose)
 		{
 			recurse_children = 0;

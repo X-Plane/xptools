@@ -502,30 +502,6 @@ bool				GUI_Window::IsDragClick(int x, int y, int button)
 	return TrackDragClick(OGL2Client_X(x, mWindow), OGL2Client_Y(y, mWindow), button);
 }
 
-GUI_DragOperation	GUI_Window::DoDragAndDrop(
-							int						x,
-							int						y,
-							int						button,
-							int						where[4],
-							GUI_DragOperation		operations,
-							int						type_count,
-							GUI_ClipType			inTypes[],
-							int						sizes[],
-							const void *			ptrs[],
-							GUI_GetData_f			fetch_func,
-							void *					ref)
-{
-	DebugAssert(fetch_func == NULL);
-
-	vector<XDragItem> items;
-	for (int n = 0; n < type_count; ++n)
-	{
-		const char * data = (const char *) ptrs[n];
-		items.push_back({ GUI_GetClipTypeMime(inTypes[n]), vector<char>(data, data + sizes[n]) });
-	}
-	return (GUI_DragOperation) StartDrag(items, operations);
-}
-
 int			GUI_Window::CalcHelpTip(int x, int y, int bounds[4], string& msg)
 {
 	x = Client2OGL_X(x, mWindow);

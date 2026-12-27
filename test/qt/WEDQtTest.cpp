@@ -226,10 +226,7 @@ public:
 	DropPane(GUI_Pane * parent, int l, int b, int r, int t) : ColorPane(parent, l, b, r, t, 0, 0, 0) { }
 
 	QStringList			log;
-	GUI_DragOperation	answer = gui_Drag_Move, drop_answer = gui_Drag_Move;
-	std::function<void()>	on_down;
-
-	int		MouseDown(int x, int y, int button) override	{ if (on_down) on_down(); return 1; }
+	GUI_DragOperation	answer = gui_Drag_Move;
 
 	void	Log(const char * what, int x, int y, GUI_DragData * drag, GUI_DragOperation recommended)
 	{
@@ -239,7 +236,7 @@ public:
 	}
 	GUI_DragOperation	DragEnter(int x, int y, GUI_DragData * d, GUI_DragOperation, GUI_DragOperation r) override { Log("enter", x, y, d, r); return answer; }
 	GUI_DragOperation	DragOver (int x, int y, GUI_DragData * d, GUI_DragOperation, GUI_DragOperation r) override { Log("over", x, y, d, r); return answer; }
-	GUI_DragOperation	Drop     (int x, int y, GUI_DragData * d, GUI_DragOperation, GUI_DragOperation r) override { Log("drop", x, y, d, r); return drop_answer; }
+	GUI_DragOperation	Drop     (int x, int y, GUI_DragData * d, GUI_DragOperation, GUI_DragOperation r) override { Log("drop", x, y, d, r); return gui_Drag_Move; }
 	void				DragLeave(void) override					{ log << "leave"; }
 	void				DragScroll(int x, int y) override			{ ++scrolls; scroll_at = QPoint(x, y); }
 	int					GetHelpTip(int x, int y, int b[4], string& tip) override
@@ -861,35 +858,6 @@ private Q_SLOTS:
 		QVERIFY(!send(&text, QPoint(300, 50), Qt::CopyAction));		// only move is on offer from the pane
 		send(nullptr, QPoint(), Qt::IgnoreAction);
 		QCOMPARE(right.log.join(" | "), QString("enter 300,%1 foreign 2 | over 300,%1 foreign 2 | leave").arg(height - 50));
-	}
-
-	void ownDragReachesPanes()
-	{
-		if (QGuiApplication::platformName() != "xcb") QSKIP("NOT TESTED: needs a real mouse here, see drag_real_input.py");
-		TestWindow w;
-		QVERIFY(QTest::qWaitForWindowActive(w.mImpl->windowHandle()));
-		QVERIFY(QTest::qWaitFor([&] { return w.mImpl->ready; }));
-		QTest::qWait(300);			// for the size, see dragsReachPanes
-		DropPane from(&w, 0, 0, 200, 300), to(&w, 200, 0, 400, 300);
-		to.drop_answer = gui_Drag_Copy;						// as the hierarchy, which has moved the objects by then
-		QWindow * win = w.mImpl->windowHandle();
-		auto at = [&](int x, int y) { return w.mImpl->content->mapTo(w.mImpl, QPoint(x, y)); };		// below the menu bar, if any
-		int result = -1;
-		from.on_down = [&]
-		{
-			QTimer::singleShot(100, [&]
-			{
-				QTest::mouseMove(win, at(250, 50));
-				QTest::mouseMove(win, at(300, 50));
-				QTest::qWait(50);
-				QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, at(300, 50));
-			});
-			int where[4] = { 0, 0, 10, 10 };
-			result = WED_DoDragSelection(&from, 100, 250, 0, where);
-		};
-		QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, at(100, 50));
-		QCOMPARE(result, (int) gui_Drag_Move);
-		QVERIFY2(to.log.contains("drop 300,250 selection 1"), qPrintable(to.log.join(" | ")));
 	}
 
 	void crashIsReported_data()
@@ -3161,6 +3129,22 @@ private Q_SLOTS:
 			QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, p);
 		QTest::mouseDClick(win, Qt::LeftButton, Qt::NoModifier, c + QPoint(80, 60), 10);
 		QCOMPARE(points(), 3);									// none left over from before
+	}
+
+	void dragFromTheProperties()							// does nothing, and the next click edits as always
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.Select("Tower");
+		QTest::qWait(50);
+		const string before = doc.Content();
+		const QPoint name = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.text_val == "Tower"; });
+		QVERIFY(!name.isNull());
+		QCOMPARE(NewSteps(doc, [&] { Gesture(doc, name, name + QPoint(20, 40), false); }), QStringList());
+		QVERIFY(!XWin::IsBusy() && !gApplication->IsDeferring());
+		QVERIFY(doc.Content() == before);
+		QCOMPARE(NewSteps(doc, [&] { EditName(doc, "Tower"); doc.Type("Mast"); doc.Key(Qt::Key_Return); }), QStringList("Change Name"));
+		QVERIFY(doc.Find("Mast") && !doc.Find("Tower"));
 	}
 
 	void panelFocusEndsOldEdit()

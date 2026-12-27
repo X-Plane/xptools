@@ -671,7 +671,7 @@ Import an orthophoto and type a `.pol` as its Resource: the Decal row stays, wit
 changes. Observed 2026-12-24 on Windows ("386 ...", "486 ...", or blanks and "..."). The property is empty, the cell can't
 be edited, and clicking, typing, Enter, Tab and Escape in it changed neither the document nor the undo list.
 Cause: for a hidden property, `GetNthPropertyInfo` (`WED_DrapedOrthophoto.cpp:247`) sets only the name ".", `can_edit` and `can_delete`.
-`WED_PropertyTable::GetCellContent` (`src/WEDProperties/WED_PropertyTable.cpp:190`) finds the property by its real name, doesn't look at
+`WED_PropertyTable::GetCellContent` (`src/WEDProperties/WED_PropertyTable.cpp`) finds the property by its real name, doesn't look at
 the ".", and uses the uninitialised `prop_kind`, `digits` and `int_val`. The row is still there because the pane isn't told about the change
 (see "Property edits of a draped orthophoto can't be undone"). An image and a `.pol` orthophoto selected together also have the row; there the
 cell was blank, but Ctrl+Enter in the other column writes the decal to the hidden one too.
@@ -739,8 +739,7 @@ See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#wedtce-where-it-really-dif
 
 ### GUI → WED layering violations
 `GUI/GUI_TextTable.cpp` includes `WED_UIDefs.h`, `WED_ToolUtils.h`, `WED_Sign_Editor.h`,
-`WED_Line_Selector.h`, `WED_Road_Selector.h`; `GUI_FilterBar.cpp`
-includes `WED_Colors.h`. Move the WED-specific editors/theming to the WED side (principle 8).
+`WED_Line_Selector.h`, `WED_Road_Selector.h`. Move the WED-specific editors/theming to the WED side (principle 8).
 See [wed-design-principles.md](knowledge/wed-design-principles.md#8-wed-is-strictly-layered-on-top-of-gui).
 
 ### Reverse and Rotate work twice if a polygon and its ring are both selected

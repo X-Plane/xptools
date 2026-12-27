@@ -41,13 +41,13 @@
 
 	PARTS OF THE TABLE SYSTEM:
 
-	The GUI_Table, GUI_Header, and GUI_Sider make the 3 panes that make a table.
-	Tables are scrollercontents and can be embedded in scroller panes.  Headers and
-	siders take a table as a link and will internally scroll to stay in lock-step with
+	The GUI_Table and GUI_Side make the 2 panes that make a table.
+	Tables are scrollercontents and can be embedded in scroller panes.  Siders
+	take a table as a link and will internally scroll to stay in lock-step with
 	the main table.
 
-	Four interfaces give the tables their "brains".  Content plugins do drawing and
-	mouse interaction for the table and its header/sider.  The geometry interface
+	Three interfaces give the tables their "brains".  Content plugins do drawing and
+	mouse interaction for the table and its sider.  The geometry interface
 	defines the total number of rows and the variable grid layout.
 
 */
@@ -107,18 +107,6 @@ public:
 	virtual	GUI_DragOperation	CellDrop		(int cell_bounds[4], int cell_x, int cell_y, int mouse_x, int mouse_y, GUI_DragData * drag, GUI_DragOperation allowed, GUI_DragOperation recommended)=0;
 
 	virtual	void		KillEditing(bool save_it)=0;
-
-};
-
-class	GUI_TableHeader {
-public:
-
-	virtual	void		HeadDraw	 (int cell_bounds[4], int cell_x, GUI_GraphState * inState)=0;
-	virtual	int			HeadMouseDown(int cell_bounds[4], int cell_x, int mouse_x, int mouse_y, int button, GUI_KeyFlags mods, int& wants_lock)=0;
-	virtual	void		HeadMouseDrag(int cell_bounds[4], int cell_x, int mouse_x, int mouse_y, int button									  )=0;
-	virtual	void		HeadMouseUp  (int cell_bounds[4], int cell_x, int mouse_x, int mouse_y, int button									  )=0;
-	virtual	int			HeadGetCursor(int cell_bounds[4], int cell_x, int mouse_x, int mouse_y												  )=0;
-	virtual	int			HeadGetHelpTip(int cell_bounds[4], int cell_x, int mouse_x, int mouse_y, string& tip								  )=0;
 
 };
 
@@ -205,42 +193,6 @@ private:
 
 			bool					mAligned;
 
-
-};
-
-class	GUI_Header : public GUI_Pane, public GUI_Listener {
-public:
-
-						 GUI_Header(int fill_right);
-	virtual				~GUI_Header();
-
-			void		SetGeometry(GUI_TableGeometry * inContent);
-			void		SetHeader(GUI_TableHeader * inHeader);
-			void		SetTable(GUI_Table * inTable);
-
-	virtual	void		Draw(GUI_GraphState * state);
-	virtual	int			MouseDown(int x, int y, int button);
-	virtual	void		MouseDrag(int x, int y, int button);
-	virtual	void		MouseUp  (int x, int y, int button);
-	virtual	int			GetCursor(int x, int y);
-	virtual	int			GetHelpTip(int x, int y, int tip_bounds[4], string& tip);
-
-	virtual	void		ReceiveMessage(
-							GUI_Broadcaster *		inSrc,
-							intptr_t				inMsg,
-							intptr_t				inParam);
-
-private:
-			int		MouseToCellX(int x);
-			int		CalcVisibleCells(int bounds[2]);
-			int		CalcCellBounds(int x, int bounds[4]);
-
-			GUI_TableGeometry *		mGeometry;
-			GUI_TableHeader *		mHeader;
-			GUI_Table *				mTable;
-			int						mClickCellX;
-			int						mLocked;
-			int						mExtendSide;
 
 };
 

@@ -32,25 +32,19 @@ class	ISelectable;
 class	ISelection;
 class	IResolver;
 class	WED_Thing;
-class	WED_Archive;
-class	WED_Select;
-class   GUI_Commander;
 
 class	WED_PropertyTable : public GUI_TextTableProvider, public GUI_SimpleTableGeometry, public GUI_Listener,
-        public GUI_TextTableHeaderProvider, public GUI_Broadcaster, public GUI_Commander {
+        public GUI_TextTableHeaderProvider, public GUI_Broadcaster {
 
 public:
 
 					 WED_PropertyTable(
-									GUI_Commander *         cmdr,
 									IResolver *				resolver,
 									const char **			col_names,
 									int *					def_col_widths,
 									int						vertical,
 									int						dynamic_cols,
-									int						sel_only,
-									const char **			filter
-);
+									int						sel_only);
 
 	virtual			~WED_PropertyTable();
 
@@ -171,10 +165,6 @@ public:
 							intptr_t				inMsg,
 							intptr_t				inParam);
 
-	virtual	void    SetClosed(const set<int>& closed_list);
-
-	void	SetFilter(const string& filter);
-
 private:
 
 			void			RebuildCache(void);
@@ -182,9 +172,6 @@ private:
 			WED_Thing *		FetchNth(int row);
 			int				GetThingDepth(WED_Thing * d);
 
-			bool			GetOpen(int id);
-			void			ToggleOpen(int id);
-			void			SetOpen(int id, int open);
 			void			GetFilterStatus(WED_Thing * what, ISelection * sel,
 									int&	visible,
 									int&	recurse_children,
@@ -193,12 +180,7 @@ private:
 
 			void			RecalculateColumns(void);
 
-			void	Resort();
-
 	vector<WED_Thing *>			mThingCache;
-	vector<WED_Thing *>			mSortedCache;
-
-	string						mSearchFilter;
 
 	bool						mCacheValid;
 
@@ -206,34 +188,12 @@ private:
 
 	IResolver *					mResolver;
 
-	hash_map<int,int>			mOpen;
-
 	int							mVertical;
 	int							mDynamicCols;
 	int							mSelOnly;
-	set<string>					mFilter;
 
 	vector<ISelectable *>		mSelSave;
 
 };
-
-
-//----------------------------------------------------------------------------------------------------------------
-
-class	WED_PropertyTableHeader : public GUI_TextTableHeaderProvider {
-public:
-
-					 WED_PropertyTableHeader(
-									const char **			col_names,
-									int *					def_col_widths);
-	virtual			~WED_PropertyTableHeader();
-
-
-private:
-
-	vector<string>				mColNames;
-
-};
-
 
 #endif /* WED_PROPERTYTABLE_H */

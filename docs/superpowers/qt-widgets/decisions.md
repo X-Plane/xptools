@@ -1213,3 +1213,23 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** `WED_ResourceMgr` remembers them with size and time, as it did for rasters. It reads one again only if it has changed, or if it is there and could not even be opened.
 - **Cost:** each use still asks the disk for size and time: about 280 ms for 50 000 objects in view.
 - **Reverse:** `mBadObj` and `mBadAGP` in `WED_ResourceMgr`.
+
+## 121. What of the old hierarchy's code goes, and what waits for part 9 (2026-12-27, part 8, Task 9)
+
+- **Question:** the property tabs use the same table classes as the old hierarchy did.
+- **Options:** only what the plan names; everything no property tab can reach; or that, but without taking branches apart in a file that part 9 deletes.
+- **Choice:** the last. Beyond the plan's list went: `PositionHeaderPane`, `DoDragAndDrop` of panes and windows with its callback types, `ci_string` with `STLUtils.cpp`, `WED_PropertyTableHeader`,
+  and the test `ownDragReachesPanes`.
+- **Stays:** `GUI_TextTableHeaderProvider` and `GUI_HeaderContent`, although the plan wants them gone: the names at the left of the property tabs come through them. The provider's functions for drops
+  and for opening rows, as `GUI_TextTable` calls them; they answer "nothing". `XWin::StartDrag`, which now only the tests of the window layer call.
+- **Cost:** two small changes in the property tabs. A press on a value that moves away started a drag that only the old hierarchy took; now it does nothing. In moderator mode an arrow key there no
+  longer zooms the map; a selection in the hierarchy panel does.
+- **Reverse:** revert the commit `The old hierarchy's code is gone`.
+
+## 122. A quick drag can be lost while the desktop stalls on Wayland (2026-12-27, part 8, Task 9)
+
+- **Question:** the test with a real mouse failed on busy machines. Can that happen to a user?
+- **Found** in the protocol's log: WED starts the drag in time. The compositor was busy for 0.2 to 0.9 s and then handled start, moves and release in one go, so it cancelled the drop before it had read
+  WED's answer that it would take it.
+- **Choice:** only the test changed; it waits for the compositor before it lets go. In WED nothing can be done: the rules of Wayland say so, and any program would lose that drop.
+- **Cost:** a user whose desktop hangs for that moment sees a quick drag do nothing. The row is selected, the document is unchanged.

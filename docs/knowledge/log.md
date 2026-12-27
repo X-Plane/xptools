@@ -218,3 +218,4 @@
 2026-12-27 | fix | `GetObj` and `GetAGP` remember which files they could not read, by size and time → wed-core-services.md, punch list
 2026-12-27 | update | The old hierarchy pane is out of the document window: `prop_split` is only kept for older versions, a Gateway import gives back its groups, focus after an alert that a click in a panel brings → wed-ui-panes.md, wed-import-export.md, gui-framework.md, punch list (redraw of the map)
 2026-12-27 | update | Drags on Wayland: the compositor must have the answer before the release; how the test with real mouse input waits for it → gui-framework.md
+2026-12-27 | update | The code of the old hierarchy pane is gone, with the filter bar, the header above tables and `DoDragAndDrop`; the property tables stay as they were → wed-ui-panes.md, gui-framework.md, wed-entities.md, wed-design-principles.md, punch list

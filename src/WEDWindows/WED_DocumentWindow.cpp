@@ -189,32 +189,32 @@ WED_DocumentWindow::WED_DocumentWindow(
 	static const char * sel_t[] = { "Name", "Type", NULL };
 	static		 int	sel_w[] = { 120, 120 };
 
-	WED_PropertyPane * prop_pane1 = new WED_PropertyPane(prop_tabs->GetPaneOwner(), inDocument, sel_t, sel_w,inDocument->GetArchive(), propPane_Selection, 0);
+	WED_PropertyPane * prop_pane1 = new WED_PropertyPane(prop_tabs->GetPaneOwner(), inDocument, sel_t, sel_w,inDocument->GetArchive());
 	prop_tabs->AddPane(prop_pane1, "Selection");
 
 	// --------------- Pavement Tab Mode ---------------
 
-	WED_PropertyPane * prop_pane2 = new WED_PropertyPane(prop_tabs->GetPaneOwner(), inDocument, sel_t, sel_w,inDocument->GetArchive(), propPane_Selection, 0);
+	WED_PropertyPane * prop_pane2 = new WED_PropertyPane(prop_tabs->GetPaneOwner(), inDocument, sel_t, sel_w,inDocument->GetArchive());
 	prop_tabs->AddPane(prop_pane2, "Pavement");
 
 	// --------------- ATC Taxi + Flow ---------------
 
-	WED_PropertyPane * prop_pane3 = new WED_PropertyPane(prop_tabs->GetPaneOwner(), inDocument, sel_t, sel_w,inDocument->GetArchive(), propPane_Selection, 0);
+	WED_PropertyPane * prop_pane3 = new WED_PropertyPane(prop_tabs->GetPaneOwner(), inDocument, sel_t, sel_w,inDocument->GetArchive());
 	prop_tabs->AddPane(prop_pane3, "Taxi+Routes");
 
 	// --------------- Lights and Markings ---------------
 
-	WED_PropertyPane * prop_pane4 = new WED_PropertyPane(prop_tabs->GetPaneOwner(), inDocument, sel_t, sel_w,inDocument->GetArchive(), propPane_Selection, 0);
+	WED_PropertyPane * prop_pane4 = new WED_PropertyPane(prop_tabs->GetPaneOwner(), inDocument, sel_t, sel_w,inDocument->GetArchive());
 	prop_tabs->AddPane(prop_pane4, "Lights+Marking");
 
 	// ---------------- 3D Mode ---------------------
 
-	WED_PropertyPane * prop_pane5 = new WED_PropertyPane(prop_tabs->GetPaneOwner(), inDocument, sel_t, sel_w,inDocument->GetArchive(), propPane_Selection, 0);
+	WED_PropertyPane * prop_pane5 = new WED_PropertyPane(prop_tabs->GetPaneOwner(), inDocument, sel_t, sel_w,inDocument->GetArchive());
 	prop_tabs->AddPane(prop_pane5, "3D+Objects");
 
 	// ---------------- Exclusions ------------------
 
-	WED_PropertyPane * prop_pane6 = new WED_PropertyPane(prop_tabs->GetPaneOwner(), inDocument, sel_t, sel_w,inDocument->GetArchive(), propPane_Selection, 0);
+	WED_PropertyPane * prop_pane6 = new WED_PropertyPane(prop_tabs->GetPaneOwner(), inDocument, sel_t, sel_w,inDocument->GetArchive());
 	prop_tabs->AddPane(prop_pane6, "Exclusion+Boundary");
 
 	// ---------------- TCE -------------

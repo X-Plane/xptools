@@ -31,8 +31,6 @@
 #include "STLUtils.h"
 #include <list>
 
-#include "GUI_Pane.h"
-#include "GUI_Clipboard.h"
 #include "WED_ResourceMgr.h"
 #include "WED_LibraryMgr.h"
 #include "WED_EnumSystem.h"
@@ -706,47 +704,6 @@ int Iterate_CollectRequiredParents(ISelectable * what, void * ref)
 
 	}
 	return 0;
-}
-
-//---------------------------------------------------------------------------------------------------------------------------------
-// DRAG & DROP
-//---------------------------------------------------------------------------------------------------------------------------------
-
-static	GUI_ClipType	sSelectionType = gui_ClipType_Invalid;
-
-void				WED_RegisterDND(void)
-{
-	sSelectionType = GUI_RegisterPrivateClipType("WED_Selection");
-}
-
-GUI_DragOperation	WED_DoDragSelection(
-								GUI_Pane *				pane,
-								int						x,
-								int						y,
-								int						button,
-								int						where[4])
-{
-	if(sSelectionType == gui_ClipType_Invalid) WED_RegisterDND();
-
-	void * dummy = NULL;
-	const void *	ptrs[1] = { &dummy };
-	int		sizes[1] = { sizeof(dummy) };
-	return pane->DoDragAndDrop(x,y,button,where,
-							gui_Drag_Move,
-							1,
-							&sSelectionType,
-							sizes,
-							ptrs,
-							NULL, NULL);
-}
-
-bool				WED_IsDragSelection(
-								GUI_DragData *			drag)
-{
-	if(sSelectionType == gui_ClipType_Invalid) WED_RegisterDND();
-
-	if (drag->CountItems() != 1) return false;
-	return drag->NthItemHasClipType(0, sSelectionType);
 }
 
 bool			WED_IsIconic(IGISEntity * what)

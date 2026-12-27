@@ -204,7 +204,7 @@ non-point children.
 
 Optional mix-ins: `IHasResource` (library path; used by validation, hierarchy search and the
 gateway/pack export) and `IHasAttr` (a fake "resource" built from line/light enum descriptions joined
-with `$^`, so the hierarchy search filter in `WED_PropertyTable` can match "Red Line"). `IControlHandles`
+with `$^`, so the search in `WED_HierarchyModel` can match "Red Line"). `IControlHandles`
 is implemented by map tools, not entities (see [wed-map-and-tce.md](wed-map-and-tce.md)).
 
 ### The four consumers of a property declaration
@@ -297,8 +297,7 @@ np−n−2 instead of reversing them, and why `Shuffle` rotates facade wall type
   order. Use `WED_GetSelectionInOrder` for hierarchy order.
 - `GetNthSelection(n)` walks the set, so `for(i<count) GetNthSelection(i)` is O(n²).
 - `WED_Group` adds nothing to `WED_GISComposite`. Its identity as a folder is **hardcoded** by `sClass`
-  pointer in `WED_IsFolder` and in `WED_PropertyTable`'s search filter, as the list `WED_Group`,
-  `WED_Airport`, `WED_ATCFlow`. A new container class must be added to both.
+  pointer in `WED_IsFolder`, as the list `WED_Group`, `WED_Airport`, `WED_ATCFlow`. A new container class must be added there.
 - Class identity checks compare **pointers**: `GetClass() == WED_Runway::sClass`, and
   `GetGISSubtype()` returns `GetClass()`. Comparing against a string literal needs `strcmp`, never `==`.
 
@@ -365,8 +364,7 @@ makerules, xcode) were deleted in `86bb9a0a6`. Today the build lives only in `cm
 7. **Map display**: add a `WED_IsIconic` exclusion in `WED_ToolUtils.cpp` for plain vertex node types
    (Shape added `WED_ShapeNode`). Add drawing branches in `WED_StructureLayer` / `WED_PreviewLayer`,
    and `WED_MapPane` hide/unhide lists where relevant.
-8. **Airport-bound?** Add it to `WED_GetParentForClass`. **A container?** Add it to `WED_IsFolder` and
-   the `WED_PropertyTable` filter list.
+8. **Airport-bound?** Add it to `WED_GetParentForClass`. **A container?** Add it to `WED_IsFolder`.
 9. **Export/import and validation**: `WED_AptIE` (a clause in the hierarchy walker plus import),
    `WED_DSFExport` / `WED_DSFImport` (ExclusionPoly), and `WED_Validate.cpp` (ExclusionPoly
    `b688441b8`). See [wed-import-export.md](wed-import-export.md).

@@ -28,7 +28,6 @@
 
 struct Point2;
 struct Vector2;
-class	GUI_Pane;
 class	ISelectable;
 class	ITexMgr;
 class	WED_ResourceMgr;
@@ -39,7 +38,6 @@ class	ISelection;
 class	ILibrarian;
 class	IResolver;
 class	IGISEntity;
-class	GUI_DragData;
 
 WED_Thing *		WED_FindParent(ISelection * isel,	// Selected objects
 					WED_Thing * require_this,		// Our common container will be at or below this in the hiearchy
@@ -140,21 +138,5 @@ bool IsGraphNode(WED_Thing * what);
 bool IsGraphEdge(WED_Thing * what);
 //void CollectRecursive(WED_Thing * root, bool(* filter)(WED_Thing *			  ),			 vector<WED_Thing *>& items);
 //void CollectRecursive(WED_Thing * root, bool(* filter)(WED_Thing *, void * ref), void * ref, vector<WED_Thing *>& items);
-
-//---------------------------------------------------------------------------------------------------------------------------------
-// DRAG & DROP
-//---------------------------------------------------------------------------------------------------------------------------------
-
-void				WED_RegisterDND(void);
-GUI_DragOperation	WED_DoDragSelection(
-								GUI_Pane *				pane,
-								int						x,
-								int						y,
-								int						button,
-								int						where[4]);
-bool				WED_IsDragSelection(
-								GUI_DragData *			drag);
-
-
 
 #endif /* WED_TOOLUTILS_H */

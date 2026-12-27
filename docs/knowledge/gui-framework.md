@@ -73,7 +73,7 @@ Between `ClickDown` and `ClickUp`, the app-root commander has `mDeferLevel > 0`:
 Each of these calls runs a **nested event loop** before it returns:
 - `IsDragClick` (`XWin::TrackDragClick`).
 - `PopupMenu` / `PopupMenuDynamic` (`XWin::TrackPopupModel`).
-- `DoDragAndDrop` (`XWin::StartDrag`, `QDrag::exec`).
+- `XWin::StartDrag` (`QDrag::exec`). Only the tests call it now; the panels have Qt's own drags.
 - Alerts and file pickers (`RunDialog` in `PlatformUtils.qt.cpp`). On the Mac those are AppKit's own loop.
 
 `GUI_Timer`s fire in all of them, so **a timer callback can run inside your `MouseDown` while it waits in `IsDragClick`**.
@@ -248,15 +248,13 @@ measurement UTF-8-aware (`UTF8_next`, `UTF8_decode` from `GUI_Unicode.h`).
   arrives as button 1 (right). In Qt's terms Command is `ControlModifier` and Control is `MetaModifier`.
 - `GetModifiersNow` is the live state, not that of the event being handled (contrary to the `GUI_Pane.h` comment).
 - Keys that `XQt_MapKey` doesn't know come through with virtual key 0. Key-ups are never sent: most of WED ignores the up flag, so they would act twice.
-- On the Mac a drag that **another program** takes returns `gui_Drag_None`. Never make the drag *source* act on the result. WED's
-  own selection drag carries a dummy pointer, and the drop target does the move itself (`WED_DoDragSelection` in
-  `WED_ToolUtils.cpp`).
+- On the Mac a drag that **another program** takes returns `gui_Drag_None`. Never make the drag *source* act on the result. In WED's
+  own drags the drop target does the move itself (`WED_HierarchyPanel`).
 
 ### Layer violation
 
 `GUI_TextTable.cpp` includes `WED_Sign_Editor.h`, `WED_Road_Selector.h`, `WED_Line_Selector.h`,
-`WED_UIDefs.h`, and `WED_ToolUtils.h`. `GUI_FilterBar.cpp` includes
-`WED_Colors.h`. So `src/GUI` can't be built without WED. Popup cell editors (`gui_Cell_TaxiText`,
+`WED_UIDefs.h`, and `WED_ToolUtils.h`. So `src/GUI` can't be built without WED. Popup cell editors (`gui_Cell_TaxiText`,
 `gui_Cell_RoadType`, `gui_Cell_LineEnumSet`) are WED classes hosted in a full-window
 `GUI_MouseCatcher` pane, and a click outside the editor broadcasts `GUI_MOUSE_OUTSIDE_BOUNDS`.
 
@@ -284,7 +282,7 @@ GUI_Application : GUI_Commander   — owns the run loop, menus, gApplication sin
 - Commands work the same way: menu pick → `DispatchHandleCommand` → focused commander →
   parents → app (`gui_Quit` etc. in `GUI_Menus.h`; apps start at `GUI_APP_MENUS`).
 - `GUI_Window` also answers the parent-delegated pane services: `Refresh` → `ForceRefresh`
-  (always asynchronous), `PopupMenu*`, `IsDragClick`, `DoDragAndDrop`, `GetMouseLocNow`,
+  (always asynchronous), `PopupMenu*`, `IsDragClick`, `GetMouseLocNow`,
   `IsKeyPressedNow`.
 
 ### Refresh and drawing
@@ -320,14 +318,14 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   - `GUI_TableGeometry` for rows, columns, and extents, in a zero-origin y-up space.
   - `GUI_TableContent` for draw and mouse per cell, with cell bounds passed in window
     coordinates.
-- `GUI_Header` and `GUI_Side` follow the table's scroll by listening to it.
+- `GUI_Side` follows the table's scroll by listening to it. Its titles come from a `GUI_TextTableHeaderProvider`; there is no header above a table any more.
 - `GUI_TextTable` is a `GUI_TableContent`, **not** a pane. It is also a commander and a
   broadcaster, and it asks a `GUI_TextTableProvider` for `GUI_CellContent` structs. Cell types
   in `GUI_CellContentType` include WED-specific ones (`gui_Cell_TaxiText`,
   `gui_Cell_RoadType`, `gui_Cell_LineEnumSet`).
 - WED's property views implement the provider in `WED_PropertyTable`; see
   [wed-ui-panes.md](wed-ui-panes.md). The broadcast messages (`GUI_TABLE_*`,
-  `GUI_SCROLL_CONTENT_SIZE_CHANGED`) are how content, table, scroller, header, and side stay in
+  `GUI_SCROLL_CONTENT_SIZE_CHANGED`) are how content, table, scroller and side stay in
   sync. The table is not a "two-column" widget, whatever the old doc said.
 
 ### Resources, prefs, timers

@@ -110,8 +110,7 @@ Anything else holding a `WED_Thing*` across a command boundary is a bug.
 - WED-specific widgets (things built on GUI that know about WED) belong on the WED side of the
   line. That boundary is messy today.
 - Known violations: `GUI/GUI_TextTable.cpp` includes `WED_UIDefs.h`, `WED_ToolUtils.h`,
-  `WED_Sign_Editor.h`, `WED_Line_Selector.h`, `WED_Road_Selector.h`; `GUI_FilterBar.cpp`
-  includes `WED_Colors.h`. See
+  `WED_Sign_Editor.h`, `WED_Line_Selector.h`, `WED_Road_Selector.h`. See
   [gui-framework.md](gui-framework.md).
 
 ## 9. Per-document prefs are authoritative; globals only seed new documents

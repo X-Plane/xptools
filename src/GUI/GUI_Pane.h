@@ -168,19 +168,6 @@ public:
 	virtual	int			PopupMenuDynamic(const GUI_MenuItem_t items[], int x, int y, int button, int current);		// Pop up dynamic content.  No nesting, built on fly.  For enums, etc.
 
 	virtual	bool		IsDragClick(int x, int y, int button);								// Returns true if the click is a drag, false if it is just a mouse release.
-	virtual	GUI_DragOperation
-						DoDragAndDrop(
-							int						x,
-							int						y,
-							int						button,
-							int						where[4],
-							GUI_DragOperation		operations,
-							int						type_count,
-							GUI_ClipType			inTypes[],
-							int						sizes[],
-							const void *			ptrs[],
-							GUI_GetData_f			get_data_f,
-							void *					ref);
 
 			GUI_KeyFlags	GetModifiersNow(void);
 	// Automation (synthetic input): while active, GetModifiersNow reports these flags instead of the keyboard's.

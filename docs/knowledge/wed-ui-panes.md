@@ -114,7 +114,7 @@ start with `.` are hidden from the Selection tabs (`RecalculateColumns`).
 Exclusion+Boundary, Texture. `WED_MapPane` listens to the `GUI_TabPane` and handles **any
 non-toolbar message** as `SetTabFilterMode(inParam)`. That value must line up with the private
 `tab_*` enum in `WED_MapPane.cpp` (marked "Must be kept in sync with TabPane"). All six property
-tabs are identical `propPane_Selection` panes. The per-tab behavior comes entirely from the map's
+tabs are identical. The per-tab behavior comes entirely from the map's
 hide and lock filters.
 
 ### Destruction order: panes outlive the document's managers
@@ -186,7 +186,7 @@ second open just `Show()`s the existing window. The library and its preview (`WE
 OpenGL area in the middle: a `GUI_Packer` with the map's top bar, and a `GUI_Splitter`. In the code, `gui_Split_Horizontal` means a
 left/right split ("BEWARE! HORIZONTAL IS VERTICAL"). From left to right:
 - `WED_MapPane`
-- property side: a `GUI_TabPane` (6 × `WED_PropertyPane(propPane_Selection)` plus `WED_TCEPane` as the "Texture" tab), over the whole height.
+- property side: a `GUI_TabPane` (6 × `WED_PropertyPane` plus `WED_TCEPane` as the "Texture" tab), over the whole height.
 
 Cross-wiring happens in the constructor and depends on order. The map is made before the library panel, which
 gets it in its constructor and gives it the selected item. `prop_tabs->AddListener(mMapPane)`
@@ -223,8 +223,8 @@ canvas. So `main_split2` really says how wide the property panes are, with the g
 
 `wed_autoOpenPropPane` / `wed_autoClosePane` are menu-less internal
 commands. `WED_PropertyPane::MouseMove` dispatches them when its side is narrower than 100 px, so the window temporarily widens it. `wed_Map3D/ATC/Pavement/Selection`
-are also menu-less. The library panel has nothing like it. In moderator mode, `WED_PropertyTable::SelectionEnd` dispatches them together
-with `wed_ZoomSelection`.
+are also menu-less. The library panel has nothing like it. In moderator mode `WED_HierarchyPanel` dispatches them, with `wed_ZoomSelection`, after a selection. An arrow key in a
+property table no longer does.
 
 ### Command travel: OS menu → handler
 Command ids are the `GUI_MenuItem_t::cmd` values. `gui_*` ids (`GUI/GUI_Menus.h`) start at 1000,
@@ -235,7 +235,7 @@ mark and label come from `GUI_Window::MenuQuery` on the same window (the start w
 and Quit go to the app instead. See [gui-framework.md](gui-framework.md#qt-menus-xmenumodelh-xqtmenusqth).
 
 Dispatch starts at the focused leaf of that window's commander chain and walks up: text field →
-`WED_PropertyTable` → `WED_PropertyPane` → (tab pane owner →) `WED_DocumentWindow` → `WED_Application`
+`GUI_TextTable` → `WED_PropertyPane` → (tab pane owner →) `WED_DocumentWindow` → `WED_Application`
 → `GUI_Application`. If the root's defer level is above 0, `DispatchHandleCommand` queues the
 command and returns. Otherwise, before the walk, it calls every registered
 `GUI_Commander_Notifiable::PreCommandNotification`. In practice, document commands live in the big switch in
@@ -273,14 +273,9 @@ The same broadcast reaches `WED_DocumentWindow`, which updates the title's dirty
 and TCE (see [wed-map-and-tce.md](wed-map-and-tce.md)).
 
 ### Property table model (`WED_PropertyTable`)
-One class drives both layouts:
-- **Hierarchy** (`propPane_Hierarchy`): in no window any more, `WED_HierarchyPanel` has replaced it. One row per `WED_Thing`, walked from `WED_GetWorld`.
-  `GUI_Table` rows count from the bottom, so `FetchNth` reverses the index. Disclosure state is
-  `mOpen` (id→open; a missing entry means open, so new things show expanded). The closed set
-  is no longer stored: `PropertyPane0/Closed` belongs to `WED_HierarchyPanel`. Drag and drop re-parents through `WED_DoMoveSelectionTo`. This is only allowed when the
-  pane is not selection-only and has no class filter (`mFilter`, always empty in WED today). The
-  root world row is not editable.
-- **Selection** (`propPane_Selection` → vertical, dynamic columns, selection-only): **one column per
+Only the property tabs use it. It could also show the hierarchy, and some of that is still in it (`mVertical`, `mDynamicCols` and `mSelOnly` are always 1; its functions
+for drag and drop and for opening rows do nothing, `GUI_TextTable` wants them). All of it is to go when the properties are Qt widgets.
+- **One column per
   selected object**, in hierarchy order. `RebuildCache` prunes the walk to "selection and its
   ancestors". Rows are the **union of property names** across the selection (`RecalculateColumns`
   inserts at the front so "Name" ends up on top). A cell whose object lacks that property is
@@ -289,13 +284,9 @@ One class drives both layouts:
   values inside one object (a chain's lines or lights shown as the union over its nodes) is
   `WED_PropIntEnumSetUnion` in `WEDCore/WED_PropertyHelper.cpp` (see [wed-entities.md](wed-entities.md)).
 
-`propPane_Filtered` / `propPane_FilteredVertical` exist, but no caller uses them.
-**Search** (hierarchy filter bar → `SetFilter`) switches to `mSortedCache`, built by
-`collect_recusive`. It matches the name case-insensitively, and also the resource path wrapped as
-`^path$` so that `^Red Line$`-style exact queries work. Groups, airports, and flows stay visible
-when any child matches. While a search is active, disclosure toggles are no-ops and every
-disclosable row reports open. Invalidation re-runs `Resort()` rather than `RebuildCache()`, and
-clearing the search rebuilds the main cache. `DoDeleteCell` exists only for airport metadata rows.
+- `DoDrag` does nothing, so neither does a press on a value that moves away before the release.
+
+`DoDeleteCell` exists only for airport metadata rows.
 It `static_cast`s `FetchNth(0)` to `WED_Airport` and assumes metadata keys are the last properties.
 Polygon rings (children of `WED_GISPolygon`) always show Locked/Hidden as partial and can never be
 set.
@@ -306,7 +297,7 @@ The model of the tree in `WED_HierarchyPanel`, which has replaced the old hierar
   last one and resets the model only if they differ, so the view loses open folders and selection only then. Names, icons and flags are asked from the
   document each time. In between, an ID can be of something that is gone; its row is then empty.
 - The world is the invisible root: `GetID` of an invalid index is the world's, but `Find` and `HasRow` don't know it. A locked or hidden world still counts for what is in it.
-- **Search:** as `collect_recusive`, but with Qt's rule for upper and lower case, and only for what has a row, so no points inside polygons and lines. `Fill` doesn't look at names, so a hit that is
+- **Search:** in the name, and in the resource path as `^path$`, so `^Red Line$` finds exactly that. With Qt's rule for upper and lower case, and only for what has a row, so no points inside polygons and lines. `Fill` doesn't look at names, so a hit that is
   renamed stays until the next `Fill`.
 - A thing's name is its property "Name", which for a taxi route on a runway comes from the runway and can't be edited. A taxi sign can't be edited here, as it needs its own editor.
 - `setData` does nothing if the text is unchanged. Otherwise a name that isn't UTF-8 would be damaged by opening and closing the editor.
@@ -335,7 +326,8 @@ A `QTreeView` over that model, in a dock panel that is a tab behind the library.
   - Qt asks `can_drop` at each move of the mouse, and `WED_CanMoveSelectionTo` takes about 100 ms for 10000 taxiways of 20 points. So `CanDrop` keeps the answer per folder, for as long as `WED_Archive::CacheKey` stays the same.
   - Where a drop is refused, Qt leaves its line at the last place that was allowed; `dragMoveEvent` hides it. Qt's `startDrag` also forgets that place at its end, which only it can do, so ours hides the line.
   - Qt drags with any button (`QAbstractItemView::mouseMoveEvent`), so a right click that slips would be a drag and no menu. `mouseMoveEvent` passes on only moves with the left one.
-  - A closed folder opens when a drag waits over it. That is our own timer (`mOpenTimer`), as Qt's `autoExpandDelay` asks `QCursor::pos()`, which stands still during a drag on Wayland (tried).
+  - A closed folder opens when a drag waits over it. That is our own timer (`mOpenTimer`), as Qt's `autoExpandDelay` asks `QCursor::pos()`, which stands still during a drag on Wayland (tried). It stops when the drag ends; else the next press would open that folder.
+  - `Begin` puts back Qt's `DraggingState` and `DragSelectingState`: after a lost release the next click on a triangle would do nothing.
   - A press on a row and a move is a drag now, so rows can be selected by drawing only from the empty area.
   - `startDrag` is our own for the picture under the mouse only. Nothing in it may live on the stack with the view as its parent while `exec` runs, as the document can close then.
 - **Names** are edited with Qt's own triggers and delegate: double-click, F2 (Return on the Mac), Tab goes on with the next row. A click on the lock or the eye makes that cell the current one, so `currentChanged` goes back to the name's; else F2 would edit nothing.

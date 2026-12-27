@@ -744,21 +744,3 @@ bool				GUI_Pane::IsDragClick(int x, int y, int button)
 	if (mParent)	return mParent->IsDragClick(x,y,button);
 	else			return false;
 }
-
-GUI_DragOperation	GUI_Pane::DoDragAndDrop(
-							int						x,
-							int						y,
-							int						button,
-							int						where[4],
-							GUI_DragOperation		operations,
-							int						type_count,
-							GUI_ClipType			inTypes[],
-							int						sizes[],
-							const void *			ptrs[],
-							GUI_GetData_f			fetch_func,
-							void *					ref)
-{
-	if (mParent)	return	mParent->DoDragAndDrop(x,y,button,where,operations,type_count,inTypes,sizes,ptrs,fetch_func,ref);
-	else			return	gui_Drag_None;
-}
-

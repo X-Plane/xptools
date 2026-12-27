@@ -430,39 +430,6 @@ private:
 
 
 
-class	GUI_TextTableHeader : public GUI_TableHeader, public GUI_Broadcaster {
-public:
-						 GUI_TextTableHeader();
-	virtual				~GUI_TextTableHeader();
-
-			void		SetProvider(GUI_TextTableHeaderProvider * content);
-			void		SetGeometry(GUI_TableGeometry * geometry);
-
-			void		SetImage(const char * image);
-			void		SetColors(
-							float		grid_lines[4],
-							float		text[4]);
-
-	virtual	void		HeadDraw	 (int cell_bounds[4], int cell_x, GUI_GraphState * inState);
-	virtual	int			HeadMouseDown(int cell_bounds[4], int cell_x, int mouse_x, int mouse_y, int button, GUI_KeyFlags flags, int& want_lock);
-	virtual	void		HeadMouseDrag(int cell_bounds[4], int cell_x, int mouse_x, int mouse_y, int button									  );
-	virtual	void		HeadMouseUp  (int cell_bounds[4], int cell_x, int mouse_x, int mouse_y, int button									  );
-	virtual	int			HeadGetCursor(int cell_bounds[4], int cell_x, int mouse_x, int mouse_y												  );
-	virtual	int			HeadGetHelpTip(int cell_bounds[4], int cell_x, int mouse_x, int mouse_y, string& tip								  );
-
-private:
-	GUI_TextTableHeaderProvider *	mContent;
-	GUI_TableGeometry *				mGeometry;
-	int								mCellResize;
-	int								mLastX;
-
-	string							mImage;
-
-	float					mColorGridlines[4];
-	float					mColorText[4];
-
-};
-
 class	GUI_TextTableSide : public GUI_TableSide, public GUI_Broadcaster {
 public:
 						 GUI_TextTableSide();

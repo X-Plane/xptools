@@ -155,24 +155,6 @@ void	GUI_ScrollerPane::PositionSidePane(GUI_Pane * pane)
 	pane->SetBounds(bounds_child);
 }
 
-void	GUI_ScrollerPane::PositionHeaderPane(GUI_Pane * pane)
-{
-	int bounds_me[4];
-	this->GetBounds(bounds_me);
-	if (mScrollH)
-		bounds_me[1] += mScrollH->GetMinorAxis(0);
-
-// Bens: let header overhang scrollbar.  Sider does not!
-
-//	if (mScrollV)
-//		bounds_me[2] -= mScrollV->GetMinorAxis(1);
-	int bounds_child[4];
-	pane->GetBounds(bounds_child);
-	bounds_child[0] = bounds_me[0];
-	bounds_child[2] = bounds_me[2];
-	pane->SetBounds(bounds_child);
-}
-
 void	GUI_ScrollerPane::SetContent(GUI_ScrollerPaneContent * inPane)
 {
 	if (mContent != NULL)
