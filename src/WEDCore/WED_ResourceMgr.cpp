@@ -40,6 +40,7 @@
 #include "GUI_Unicode.h"
 #include "DEMDefs.h"
 #include "WED_OrthoExport.h"
+#include "RAII_Classes.h"
 
 #if IBM
 #define DIR_CHAR '\\'
@@ -127,7 +128,7 @@ void	WED_ResourceMgr::Purge(void)
 	mStr.clear();
 	mAGP.clear();
 	mDem.clear();
-	mBadDem.clear();
+	ForgetBadFiles();
 }
 
 void	WED_ResourceMgr::Purge(const string& vpath)
@@ -139,6 +140,34 @@ void	WED_ResourceMgr::Purge(const string& vpath)
 			delete j;
 		mObj.erase(i);
 	}
+	mBadObj.clear();
+}
+
+WED_ResourceMgr::bad_file_t::bad_file_t(const string& abspath)
+{
+#if IBM
+	const std::filesystem::path file(convert_str_to_utf16(abspath));
+#else
+	const std::filesystem::path file(abspath);
+#endif
+	std::error_code no_size, no_time;
+	size = std::filesystem::file_size(file, no_size);
+	time = no_size ? std::filesystem::file_time_type::min() : std::filesystem::last_write_time(file, no_time);
+	retry = no_size || no_time;
+}
+
+bool	WED_ResourceMgr::bad_files_t::IsKnown(const string& abspath) const
+{
+	const auto bad = find(abspath);
+	return bad != end() && !bad->second.retry && bad->second.IsSame(bad_file_t(abspath));
+}
+
+void	WED_ResourceMgr::bad_files_t::Remember(const string& abspath)
+{
+	bad_file_t now(abspath);
+	const bool exists = !now.retry;
+	now.retry = exists != bool(RAII_FileHandle(abspath, "rb"));		// it can be the permission, a program that still writes it, or, on Linux, a name in other case
+	insert_or_assign(abspath, now);
 }
 
 bool	WED_ResourceMgr::GetAllInDir(const string& vdir, vector<pair<string, int> >& vpaths)
@@ -161,15 +190,9 @@ bool	WED_ResourceMgr::GetDem(const string& path, dem_info_t const*& info)
 		return true;
 	}
 	string rpath = mLibrary->CreateLocalResourcePath(path);
-#if IBM
-	const std::filesystem::path file(convert_str_to_utf16(rpath));
-#else
-	const std::filesystem::path file(rpath);
-#endif
-	std::error_code no_size, no_time;
-	bad_dem_t now = { std::filesystem::file_size(file, no_size), std::filesystem::last_write_time(file, no_time) };		// if there is no file: always the same values
+	bad_file_t now(rpath);
 	const auto bad = mBadDem.find(path);
-	const bool known = bad != mBadDem.end() && bad->second.size == now.size && bad->second.time == now.time;
+	const bool known = bad != mBadDem.end() && bad->second.IsSame(now);
 	if (known && !bad->second.retry)
 		return false;			// a large one takes up to 0.4 s, and the map asks at each redraw
 
@@ -186,9 +209,9 @@ bool	WED_ResourceMgr::GetDem(const string& path, dem_info_t const*& info)
 	}
 	else
 	{
-		now.retry = out_info->mWidth <= 0 || no_size || no_time;		// it can be the permission, a lock or too little memory
+		now.retry = out_info->mWidth <= 0 || now.retry;		// it can be the permission, a lock or too little memory
 		mDem.erase(path);		// a part of it may be there, and the next call would take that for the whole file
-		mBadDem[path] = now;
+		mBadDem.insert_or_assign(path, now);
 		if (!known) LOG_MSG("E/Dem Error reading DEM %s\n", rpath.c_str());
 		return false;
 	}
@@ -197,10 +220,12 @@ bool	WED_ResourceMgr::GetDem(const string& path, dem_info_t const*& info)
 
 XObj8 * WED_ResourceMgr::LoadObj(const string& abspath)
 {
+	if (abspath.empty() || mBadObj.IsKnown(abspath)) return nullptr;		// empty: no library has it
 	XObj8 * new_obj = new XObj8;
 	if(!XObj8Read(abspath.c_str(),*new_obj))
 	{
 		delete new_obj;
+		mBadObj.Remember(abspath);
 		return nullptr;
 	}
 	for (auto& l : new_obj->lods)  // balance begin/end_annimation in broken assets to fix display artefacts due to imbalanced glPush/PopMatrix()
@@ -1713,8 +1738,13 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 	}
 
 	string p = mLibrary->GetResourcePath(path);
+	if (p.empty() || mBadAGP.IsKnown(p)) return false;
 	MFMemFile * file = MemFile_Open(p.c_str());
-	if(!file) return false;
+	if(!file)
+	{
+		mBadAGP.Remember(p);
+		return false;
+	}
 
 	MFScanner	s;
 	MFS_init(&s, file);
@@ -1730,6 +1760,7 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 	{
 		LOG_MSG("E/RES unsupported version or header in %s\n", p.c_str());
 		MemFile_Close(file);
+		mBadAGP.Remember(p);
 		return false;
 	}
 

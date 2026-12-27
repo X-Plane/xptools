@@ -286,7 +286,7 @@ public:
 			bool	GetAGP(const string& path, agp_t const *& info);
 			bool	GetRoad(const string& path, const road_info_t *& out_info);
 			bool	GetDem(const string& path, dem_info_t const*& info);
-			void	ForgetBadDems(void)		{ mBadDem.clear(); }		// each export reads them once more, as a repaired file can have the old size and time
+			void	ForgetBadFiles(void)	{ mBadDem.clear(); mBadObj.clear(); mBadAGP.clear(); }		// each export reads them once more, as a repaired file can have the old size and time
 
 	virtual	void	ReceiveMessage(
 							GUI_Broadcaster *		inSrc,
@@ -307,12 +307,21 @@ private:
 	unordered_map<string,vector<const XObj8 *> > mObj;
 	unordered_map<string,agp_t>				mAGP;
 	unordered_map<string, dem_info_t>		mDem;
-	struct bad_dem_t {
-		uintmax_t						size;
+	struct bad_file_t {
+		uintmax_t						size;			// these two are always the same if there is no file
 		std::filesystem::file_time_type	time;
 		bool							retry;			// it may work without a new size or time
+
+				 bad_file_t(const string& abspath);		// as the file is now
+		bool	IsSame(const bad_file_t& other) const	{ return size == other.size && time == other.time; }
 	};
-	unordered_map<string, bad_dem_t>		mBadDem;		// files that WED couldn't read, as they were then
+	struct bad_files_t : public unordered_map<string, bad_file_t> {		// by their absolute path
+		bool	IsKnown(const string& abspath) const;	// and hasn't changed
+		void	Remember(const string& abspath);
+	};
+	unordered_map<string, bad_file_t>		mBadDem;		// files that WED couldn't read, as they were then
+	bad_files_t								mBadObj;
+	bad_files_t								mBadAGP;		// apart, as an .obj is tried as an .agp too
 #if ROAD_EDITING
 	unordered_map<string,road_info_t>		mRoad;
 #endif

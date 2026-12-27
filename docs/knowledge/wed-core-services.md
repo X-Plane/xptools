@@ -52,12 +52,14 @@ the pointers valid. Callers (map layers, `agp_t::obj_t::obj`, `agp_t::fac_t::fac
   `GetJetwayVpath`. `Purge()` never resets it.
 
 ### Failed loads are not cached, so they retry every frame (mostly)
-`GetObj`, `GetFac`, `GetPol`, `GetLin`, `GetStr`, `GetAGP` and `WED_TexMgr::LookupTexture` return
+`GetFac`, `GetPol`, `GetLin`, `GetStr`, `GetFor` and `WED_TexMgr::LookupTexture` return
 false/NULL without recording the miss. A missing asset or texture is re-opened from disk on
-every redraw. `LookupTexture` also leaks the `glGenTextures` name on each failure. `GetDem` keeps
+every redraw. That is slow on Linux and macOS: `FILE_case_correct` reads folders from `/` down for each file that isn't there, about 0.2 ms.
+`GetObj`, `GetObjRelative` and `GetAGP` remember what they couldn't read (`mBadObj`, `mBadAGP`), so for each object there is only one look at the disk, whether the file has changed. With 50000 objects
+in view whose file is missing, a redraw took 10 s before and takes 0.3 s now. They are apart since the map tries each `.obj` as an `.agp` too, so a bad header is logged once by each. `LookupTexture` also leaks the `glGenTextures` name on each failure. `GetDem` keeps
 no grid of a file with contents that it can't read, only the file's size and time (`mBadDem`): while both are the same it returns false without reading. So a big broken file
 doesn't slow down the map, and a repaired one works at once. A file that can't be opened, that has no place on Earth, or that doesn't fit into the memory, is tried again each time (`retry`): that can go away without a new size or time, and it fails
-fast. Each failure is logged once, until the file changes or the next export. `DSF_Export` starts with `ForgetBadDems`, so each export reads all of them once more: a copy can keep the old time. `GetAGP` inserts into
+fast. Each failure is logged once, until the file changes or the next export. `DSF_Export` starts with `ForgetBadFiles`, so each export reads all of them, and the objects, once more: a copy can keep the old time. `GetAGP` inserts into
 `mAGP` before parsing, so a parse error part-way through leaves a partial entry cached. All on [the punch list](../bug-punch-list.md).
 
 ### `WED_TexMgr` keys on the path string alone and ignores `flags`

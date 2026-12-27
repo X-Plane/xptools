@@ -1956,7 +1956,7 @@ struct Paints : public QObject {					// Qt sends them to an OpenGL widget only i
 struct ExtraLibrary {
 	QDir			dir;
 
-	ExtraLibrary(std::initializer_list<pair<const char *, const char *> > files, const char * folder = "Custom Scenery/ExtraLib") :
+	ExtraLibrary(std::initializer_list<pair<const char *, QByteArray> > files, const char * folder = "Custom Scenery/ExtraLib") :
 		dir(sScratch + "/xp/" + folder)
 	{
 		dir.mkpath(".");
@@ -6521,12 +6521,67 @@ private Q_SLOTS:
 		QCOMPARE(lines(3), 1);
 		QVERIFY(write(QByteArray("II*\0\x08\0\0\0\0\0\0\0\0\0", 14)));		// one without any tags, so without a place too
 		QCOMPARE(lines(3), 1);
-		rmgr->ForgetBadDems();												// as an export does
+		rmgr->ForgetBadFiles();												// as an export does
 		QCOMPARE(lines(3), 1);
 		QVERIFY(write(ElevationTiff(5)));									// complex numbers
 		QCOMPARE(lines(3), 1);
 		QVERIFY(write(ElevationTiff()));
 		QVERIFY(rmgr->GetDem("hill.tif", dem));
+	}
+
+	void brokenObjectsAreReadOnce_data()
+	{
+		QTest::addColumn<QByteArray>("good");
+		QTest::newRow("shed.obj") << QByteArray("A\n800\nOBJ\n\nPOINT_COUNTS 0 0 0 0\n");
+		QTest::newRow("shed.agp") << QByteArray("A\n1000\nAG_POINT\n\nTEXTURE x.png\nTILE 0 0 1 1\n");
+	}
+	void brokenObjectsAreReadOnce()									// or looked for, if they are missing: the map asks at each redraw
+	{
+		QFETCH(QByteArray, good);
+		const QByteArray name = QTest::currentDataTag(), exports = "A\n800\nLIBRARY\nEXPORT lib/test/" + name + " " + name + "\n";
+		ExtraLibrary lib({ { "library.txt", exports } });
+		Doc doc = NewDoc();
+		WED_ResourceMgr * rmgr = WED_GetResourceMgr(doc.d);
+		const QString path = lib.dir.filePath(name);
+		const string vpath = "lib/test/" + name.toStdString();
+		QByteArray bad = good;
+		bad.replace(name.endsWith("obj") ? "OBJ" : "AG_POINT", name.endsWith("obj") ? "XXX" : "XX_POINT");
+		auto write = [&](const QByteArray& data, std::filesystem::file_time_type time)
+		{
+			QFile f(path);
+			if (!f.open(QIODevice::WriteOnly) || f.write(data) != data.size()) return false;
+			f.close();
+			std::filesystem::last_write_time(std::filesystem::u8path(path.toStdString()), time);
+			return true;
+		};
+		auto reads = [&]										// as the map does it
+		{
+			const XObj8 * o;
+			const agp_t * a;
+			return rmgr->GetObj(vpath, o) || rmgr->GetAGP(vpath, a);
+		};
+		const auto now = std::filesystem::file_time_type::clock::now();
+		QVERIFY(!reads());
+		QVERIFY(write(good, now));
+		QVERIFY(reads());										// it was only missing
+		rmgr->Purge();
+		QVERIFY(write(bad, now));
+		{
+			LogCatcher log;
+			for (int n = 0; n < 3; ++n) QVERIFY(!reads());
+			QCOMPARE(log.Text().count(name), name.endsWith("obj") ? 2 : 1);		// an .obj is also tried as an .agp
+		}
+		QVERIFY(write(good, now));
+		QVERIFY2(!reads(), "it was read again");				// looks like the same file
+		QVERIFY(write(good, now + std::chrono::milliseconds(10)));
+		QVERIFY(reads());
+
+		rmgr->Purge();
+		QVERIFY(write(bad, now));
+		QVERIFY(!reads());
+		QVERIFY(write(good, now));
+		rmgr->ForgetBadFiles();									// as an export does
+		QVERIFY(reads());
 	}
 
 	void elevationsWithoutPermission()								// that goes away without a new time
@@ -11791,6 +11846,40 @@ private Q_SLOTS:
 		QVERIFY2(slow().isEmpty(), qPrintable(slow().join(", ")));
 	}
 
+	void missingObjectsDrawFast()							// if their file isn't where the library says, too
+	{
+		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\nEXPORT lib/test/gone.obj gone.obj\n" } });
+		Doc doc = NewDoc();
+		WED_Thing * world = WED_GetWorld(doc.d);
+		vector<WED_ObjPlacement *> objects;
+		world->StartCommand("Make");
+		for (int n = 0; n < 5000; ++n)
+		{
+			objects.push_back(WED_ObjPlacement::CreateTyped(doc.d->GetArchive()));
+			objects.back()->SetParent(world, n);
+		}
+		world->CommitCommand();
+		doc.w->GetMapPane()->GetMap()->ZoomShowArea(-0.0001, -0.0001, 0.0001, 0.0001);
+		auto draw = [&](const char * resource)
+		{
+			world->StartCommand("Resource");
+			for (WED_ObjPlacement * o : objects) o->SetResource(resource);
+			world->CommitCommand();
+			QElapsedTimer clock;
+			clock.start();
+			for (int n = 0; n < 3; ++n)
+			{
+				doc.w->Refresh();
+				doc.w->UpdateNow();
+			}
+			return clock.nsecsElapsed() / 1e6;
+		};
+		draw("lib/test/unknown.obj");
+		const double unknown = draw("lib/test/unknown.obj"), gone = draw("lib/test/gone.obj");		// for the first one WED has no file to look at
+		fprintf(stderr, "TIME   : %.0f ms, %.0f if no library has them\n", gone, unknown);
+		QVERIFY2(gone < 15 * unknown, qPrintable(QString("%1 ms, not %2").arg(gone).arg(unknown)));		// was 100 times as long
+	}
+
 	void bigTreeDrag()										// thousands of taxiways can be dragged without waiting
 	{
 		const int count = 10000, points = 20;
@@ -14365,7 +14454,7 @@ static QStringList	TestsOf(const QMetaObject& tests)
 // something takes are in none of these parts, but in one of their own, "alone". False if WEDQTTEST_PART makes no sense.
 static bool	TakePart(bool run[2], QStringList args[2])
 {
-	static const QStringList measure_time = { "bigHierarchy", "bigTreeDrag" };
+	static const QStringList measure_time = { "bigHierarchy", "bigTreeDrag", "missingObjectsDrawFast" };
 	const QString part = qEnvironmentVariable("WEDQTTEST_PART");
 	if (part.isNull()) return true;
 	const QRegularExpressionMatch numbers = QRegularExpression("^([0-9]{1,3})/([0-9]{1,3})$").match(part);

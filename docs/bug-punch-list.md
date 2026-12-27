@@ -384,11 +384,11 @@ rename fails, that is ignored, and the package opens under its first name. Found
 Fix: share the checks of `WED_StartWindow::RenamePackage`, and report a failure.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md#start-window-the-list-has-no-memory-of-its-own).
 
-### `GetAGP` caches partial entries; other loaders never cache misses
-`GetAGP` inserts before parsing, so it keeps a partial entry after a failure. Conversely `GetObj/Fac/Pol/Lin/Str` and
+### `GetAGP` caches partial entries; some loaders never cache misses
+`GetAGP` inserts before parsing, so it keeps a partial entry after a failure. Conversely `GetFac/Pol/Lin/Str/For` and
 `WED_TexMgr::LookupTexture` don't record misses, so missing assets are re-read from disk every
-frame (and `LookupTexture` leaks a GL texture name per failure). `GetDem` remembers size and time of a file it can't read since 2026-12-26;
-the others could do the same.
+frame (and `LookupTexture` leaks a GL texture name per failure). `GetDem` remembers size and time of a file it can't read since 2026-12-26,
+`GetObj` and `GetAGP` since 2026-12-27; the others could do the same with a `bad_files_t`.
 See [wed-core-services.md](knowledge/wed-core-services.md#failed-loads-are-not-cached-so-they-retry-every-frame-mostly).
 
 ### Elevation files with gaps can't be read

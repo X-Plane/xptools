@@ -2262,7 +2262,7 @@ int DSF_Export(WED_Thing * base, IResolver * resolver, const string& package, se
 	WED_GetLibrarian(resolver)->LookupPath(own_package);
 	DSF_export_info_t DSF_export_info(package == own_package ? resolver : nullptr);   // We kept the last loaded orthoimage open, so it does not have to be loaded repeatedly. This gates parallel DSF exports.
 	DSF_export_info.DockingJetways = gExportTarget >= wet_xplane_1200;
-	WED_GetResourceMgr(resolver)->ForgetBadDems();
+	WED_GetResourceMgr(resolver)->ForgetBadFiles();
 
 	for (int y = tile_south; y < tile_north; ++y)
 	{
