@@ -309,12 +309,14 @@ The model for a `QTreeView` that is to replace the hierarchy pane. Nothing in WE
   document each time. In between, an ID can be of something that is gone; its row is then empty.
 - The world is the invisible root: `GetID` of an invalid index is the world's, but `Find` and `HasRow` don't know it. A locked or hidden world still counts for what is in it.
 - **Search:** as `collect_recusive`, but only for what has a row, so no points inside polygons and lines. `Fill` doesn't look at names, so a hit that is
-  renamed stays until the next search.
+  renamed stays until the next `Fill`.
 - A thing's name is its property "Name", which for a taxi route on a runway comes from the runway and can't be edited. A taxi sign can't be edited here, as it needs its own editor.
 - `setData` does nothing if the text is unchanged. Otherwise a name that isn't UTF-8 would be damaged by opening and closing the editor.
 - It has no `removeRows`, on purpose: after a drop Qt's view asks the model to remove the dragged rows (`QAbstractItemViewPrivate::clearOrRemove`), which WED has moved already.
 - The lock and the eye are drawn (`StateIcon`), in the color of the view's text. Strength is applied to the finished picture: with `QPainter::setOpacity`, overlaps
-  show, and `CompositionMode_Clear` clears only partly.
+  show, and `CompositionMode_Clear` clears only partly. The `QIcon` has a second picture for selected rows, stronger and in the color of the name there: `HighlightedText`, but `Text` with the styles of
+  Windows, which give all rows of a tree the same names (by Qt's source).
+- After `Detach` none of its functions (`on_rename`, `can_drop`, `on_drop`) is called any more. They are not cleared, as one of them can be the reason for the `Detach` and still be running.
 
 ### Cell editors (sign editor, line and road selectors)
 `GUI_TextTable::CreateEdit` (in the **GUI** layer) directly constructs `WED_Sign_Editor`

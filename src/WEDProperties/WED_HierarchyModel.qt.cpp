@@ -29,7 +29,7 @@ static bool	Matches(WED_Thing * thing, const ci_string& search)
 	return ci_string(text.begin(), text.end()).find(search) != ci_string::npos;
 }
 
-static int	NameProperty(const WED_Thing * thing)		{ return thing->FindProperty("Name"); }
+static int	NameProperty(const WED_Thing * thing)		{ return thing->FindProperty(WED_HierarchyModel::PropertyOf(WED_HierarchyModel::NameColumn)); }
 
 enum { state_None = -1, state_Off, state_On, state_ByParent };		// None: it has no such property
 
@@ -54,7 +54,7 @@ static int	GetState(WED_Thing * thing, const char * property)
  * ICONS
  ************************************************************************************************************/
 
-// x and y in 16ths of the size, which is PM_SmallIconSize. set: closed lock, struck eye. strength: 1 set, 0.5 by a parent, 0.25 not
+// x and y in 16ths of the size, which is PM_SmallIconSize. set: closed lock, struck eye. strength: of the color
 static QPixmap	StateIcon(bool eye, bool set, double strength, int size, double scale, const QColor& color)
 {
 	QPixmap icon(QSize(size, size) * scale);
@@ -105,13 +105,23 @@ static QPixmap	StateIcon(bool eye, bool set, double strength, int size, double s
 	return icon;
 }
 
-QPixmap	WED_HierarchyModel::GetIcon(int column, bool set, double strength) const
+// In a selected row they are stronger, as the pale ones could hardly be seen there, and in the color that the name has. The styles of Windows draw a
+// selected row of a tree on a pale ground, with the color of the other names. QWindows11Style is one of them.
+QIcon	WED_HierarchyModel::GetIcon(int column, int state) const
 {
 	const int size = mView->style()->pixelMetric(QStyle::PM_SmallIconSize, nullptr, mView);
 	const double scale = mView->devicePixelRatioF();
-	const QColor color = mView->palette().color(QPalette::Text);
-	QPixmap& icon = mIcons[{ column, set, strength, size, scale, color.rgba() }];
-	if (icon.isNull()) icon = StateIcon(column == HideColumn, set, strength, size, scale, color);
+	const QPalette& palette = mView->palette();
+	const QColor color = palette.color(QPalette::Text);
+	const QColor selected = mView->style()->inherits("QWindowsVistaStyle") ? color :
+		palette.color(mView->hasFocus() && mView->isActiveWindow() ? QPalette::Active : QPalette::Inactive, QPalette::HighlightedText);
+	QIcon& icon = mIcons[{ column, state, size, scale, color.rgba(), selected.rgba() }];
+	if (icon.isNull())
+	{
+		auto draw = [&](double strength, const QColor& c) { return StateIcon(column == HideColumn, state != state_Off, strength, size, scale, c); };
+		icon.addPixmap(draw(state == state_On ? 1 : state == state_ByParent ? 0.5 : 0.25, color));
+		icon.addPixmap(draw(state == state_On ? 1 : state == state_ByParent ? 0.7 : 0.45, selected), QIcon::Selected);
+	}
 	return icon;
 }
 
@@ -122,6 +132,11 @@ QPixmap	WED_HierarchyModel::GetIcon(int column, bool set, double strength) const
 WED_HierarchyModel::WED_HierarchyModel(WED_Archive * archive, IResolver * resolver, QWidget * view)
 	: QAbstractItemModel(view), mArchive(archive), mResolver(resolver), mView(view), mWorld(0)
 {
+}
+
+const char *	WED_HierarchyModel::PropertyOf(int column)
+{
+	return column == LockColumn ? "Locked" : column == HideColumn ? "Hidden" : "Name";
 }
 
 bool	WED_HierarchyModel::Fill(const string& search)
@@ -230,10 +245,9 @@ QVariant	WED_HierarchyModel::data(const QModelIndex& at, int role) const
 		return QString::fromStdString(name.string_val);
 	}
 	const bool lock = at.column() == LockColumn;
-	const int state = GetState(thing, lock ? "Locked" : "Hidden");
+	const int state = GetState(thing, PropertyOf(at.column()));
 	if (state == state_None) return QVariant();
-	if (role == Qt::DecorationRole)
-		return GetIcon(at.column(), state != state_Off, state == state_On ? 1 : state == state_ByParent ? 0.5 : 0.25);
+	if (role == Qt::DecorationRole) return GetIcon(at.column(), state);
 	switch (state)
 	{
 	case state_On:			return QString(lock ? "Locked" : "Hidden");
@@ -244,7 +258,7 @@ QVariant	WED_HierarchyModel::data(const QModelIndex& at, int role) const
 
 bool	WED_HierarchyModel::setData(const QModelIndex& at, const QVariant& value, int role)
 {
-	if (!at.isValid() || at.column() != NameColumn || role != Qt::EditRole || !on_rename) return false;
+	if (!at.isValid() || at.column() != NameColumn || role != Qt::EditRole || !mArchive || !on_rename) return false;
 	// Else a name that isn't valid UTF-8 would change if someone opens and closes its editor
 	if (value.toString() != data(at, Qt::EditRole).toString()) on_rename(GetID(at), value.toString().toStdString());
 	return true;
@@ -282,10 +296,10 @@ QMimeData *	WED_HierarchyModel::mimeData(const QModelIndexList&) const
 
 bool	WED_HierarchyModel::canDropMimeData(const QMimeData * data, Qt::DropAction, int row, int, const QModelIndex& parent) const
 {
-	return data->hasFormat(MIME_TYPE) && can_drop && can_drop(row, GetID(parent));
+	return mArchive && data->hasFormat(MIME_TYPE) && can_drop && can_drop(row, GetID(parent));
 }
 
 bool	WED_HierarchyModel::dropMimeData(const QMimeData * data, Qt::DropAction, int row, int, const QModelIndex& parent)
 {
-	return data->hasFormat(MIME_TYPE) && on_drop && on_drop(row, GetID(parent));
+	return mArchive && data->hasFormat(MIME_TYPE) && on_drop && on_drop(row, GetID(parent));
 }

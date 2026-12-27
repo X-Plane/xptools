@@ -9448,21 +9448,51 @@ private Q_SLOTS:
 		QVERIFY(h.flags() & Qt::ItemIsEditable && h.flags() & Qt::ItemIsDragEnabled && !(h.flags() & Qt::ItemIsDropEnabled));
 		QVERIFY(a.flags() & Qt::ItemIsDropEnabled);
 		QVERIFY(!(h.siblingAtColumn(1).flags() & Qt::ItemIsEditable));
-		auto icon = [&](const QModelIndex& row, int column) { return row.siblingAtColumn(column).data(Qt::DecorationRole).value<QPixmap>().toImage(); };
+		auto icon = [&](const QModelIndex& row, int column, QIcon::Mode mode = QIcon::Normal)
+		{
+			return row.siblingAtColumn(column).data(Qt::DecorationRole).value<QIcon>().pixmap(QSize(16, 16), view.devicePixelRatioF(), mode).toImage();
+		};
+		auto alpha = [](const QImage& i)							// of its strongest pixel
+		{
+			int most = 0;
+			for (int y = 0; y < i.height(); ++y) for (int x = 0; x < i.width(); ++x) most = max(most, i.pixelColor(x, y).alpha());
+			return most;
+		};
 		auto lock = [&](int on) { WED_SetProperty(apt, "Locked", on); };
 		const QImage open = icon(h, 1);
 		QVERIFY(!open.isNull() && open != icon(h, 2));
+		QVERIFY(alpha(open) > 40 && alpha(icon(h, 1, QIcon::Selected)) > alpha(open) + 30);		// it would be lost in a selected row
 		lock(1);
 		const QImage inherited = icon(h, 1), locked = icon(a, 1);
 		QVERIFY(open != inherited && inherited != locked && open != locked);
 		QCOMPARE(h.siblingAtColumn(1).data(Qt::ToolTipRole).toString(), QString("Locked by a group above it"));
 		QCOMPARE(a.siblingAtColumn(1).data(Qt::ToolTipRole).toString(), QString("Locked"));
 		QCOMPARE(a.siblingAtColumn(2).data(Qt::ToolTipRole).toString(), QString("Click to hide"));
+		// In a selected row it has the color of the name. Not tinted, as Qt does if there is no picture for it.
+		QPalette colors = view.palette();
+		colors.setColor(QPalette::HighlightedText, QColor(255, 0, 0));
+		view.setPalette(colors);
+		const bool windows = view.style()->inherits("QWindowsVistaStyle");		// has the same names in all rows
+		QCOMPARE(icon(a, 1, QIcon::Selected).pixelColor(8, 10), windows ? colors.color(QPalette::Text) : QColor(255, 0, 0));
+		QCOMPARE(icon(a, 1), locked);
 		view.setPalette(QPalette(Qt::black));						// text turns white
 		QVERIFY(icon(a, 1) != locked);
 		lock(0);
 		WED_SetProperty(WED_GetWorld(doc.d), "Hidden", 1);			// it has no row, but counts
 		QCOMPARE(h.siblingAtColumn(2).data(Qt::ToolTipRole).toString(), QString("Hidden by a group above it"));
+		const QImage by_world = icon(h, 2);
+		WED_SetProperty(hangar, "Hidden", 1);						// a struck eye, at full strength
+		QCOMPARE(h.siblingAtColumn(2).data(Qt::ToolTipRole).toString(), QString("Hidden"));
+		QVERIFY(icon(h, 2) != by_world && alpha(icon(h, 2)) == 255);
+
+		// What has neither shows nothing there, whatever is above it
+		QCOMPARE(AddTo(apt, R"([{"class": "WED_ATCFrequency", "props": {"hierarchy.name": "Ground"}}])"), string());
+		QVERIFY(model.Fill(""));
+		WED_Thing * atc = doc.Find("Ground");
+		QVERIFY(atc->FindProperty(model.PropertyOf(1)) == -1 && atc->FindProperty(model.PropertyOf(2)) == -1);
+		for (int column : { 1, 2 })
+			for (int role : { Qt::DecorationRole, Qt::ToolTipRole }) QVERIFY(!model.Find(atc->GetID(), column).data(role).isValid());
+		QCOMPARE(model.Find(atc->GetID()).data().toString(), QString("Ground"));
 	}
 
 	void treeModelNames()
@@ -9550,6 +9580,30 @@ private Q_SLOTS:
 		QVERIFY(!model.canDropMimeData(&other, Qt::MoveAction, 1, 0, model.Find(a)));
 		QVERIFY(!model.dropMimeData(&other, Qt::MoveAction, 1, 0, model.Find(a)));
 		QVERIFY(asked.empty());
+
+		// A folder in a folder
+		QCOMPARE(AddTo(apt, R"([{"class": "WED_Group", "props": {"hierarchy.name": "Outer"}, "children": [
+			{"class": "WED_Group", "props": {"hierarchy.name": "Inner"}, "children": [
+				{"class": "WED_TowerViewpoint", "props": {"hierarchy.name": "Deep", "point.latitude": 42.0, "point.longitude": -71.0}}]}]}])"), string());
+		QVERIFY(model.Fill(""));
+		const int outer = doc.Find("Outer")->GetID(), inner = doc.Find("Inner")->GetID(), deep = doc.Find("Deep")->GetID();
+		vector<int> folders = model.GetFolders();
+		QCOMPARE(set<int>(folders.begin(), folders.end()), set<int>({ a, outer, inner }));
+		QCOMPARE(model.Find(deep).parent(), model.Find(inner));
+		QCOMPARE(model.Find(inner).parent(), model.Find(outer));
+		QCOMPARE(model.GetRows({ outer, inner, deep }).size(), 3);
+		model.Fill("deep");
+		QVERIFY(model.HasRow(deep) && model.HasRow(outer) && !model.HasRow(taxi->GetID()));
+
+		const QModelIndex row = model.Find(deep);
+		model.on_rename = [&](int, const string&) { asked = { 1 }; };
+		model.Detach();												// whoever listened can be gone
+		asked.clear();
+		dropped.clear();
+		QVERIFY(!model.canDropMimeData(drag.get(), Qt::MoveAction, 1, 0, QModelIndex()));
+		QVERIFY(!model.dropMimeData(drag.get(), Qt::MoveAction, 1, 0, QModelIndex()));
+		QVERIFY(!model.setData(row, "New"));
+		QVERIFY(asked.empty() && dropped.empty());
 	}
 
 	void libraryFilter()

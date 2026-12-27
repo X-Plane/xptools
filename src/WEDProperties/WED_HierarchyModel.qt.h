@@ -3,8 +3,8 @@
 
 #include "STLUtils.h"
 #include <QAbstractItemModel>
+#include <QIcon>
 #include <QItemSelection>
-#include <QPixmap>
 #include <functional>
 #include <map>
 #include <set>
@@ -28,7 +28,8 @@ public:
 
 	bool			Fill(const string& search);			// false if it is as before. Else the model was reset.
 	bool			IsSearching(void) const				{ return !mSearch.empty(); }
-	void			Detach(void);						// from WED. Empty from then on.
+	void			Detach(void);						// from WED. Empty from then on, and calls none of the functions below any more.
+	static const char *	PropertyOf(int column);			// that the column shows
 
 	int				GetID(const QModelIndex& at) const	{ return at.isValid() ? int(at.internalId()) : mWorld; }	// the world's for an invalid one, 0 without a document
 	QModelIndex		Find(int id, int column = NameColumn) const;	// invalid if it has no row, and for the world
@@ -70,7 +71,7 @@ private:
 	const Row *		GetRow(int id) const				{ auto i = mRows.find(id); return i == mRows.end() ? nullptr : &i->second; }
 	WED_Thing *		GetThing(const QModelIndex& at) const;	// null if it is gone
 	bool			Collect(WED_Thing * thing, int parent, int row, RowMap& rows) const;	// false if the search finds nothing in it
-	QPixmap			GetIcon(int column, bool set, double strength) const;
+	QIcon			GetIcon(int column, int state) const;
 
 	WED_Archive *	mArchive;						// both null after Detach
 	IResolver *		mResolver;
@@ -78,7 +79,7 @@ private:
 	ci_string		mSearch;
 	int				mWorld;
 	RowMap			mRows;							// with the world
-	mutable std::map<std::tuple<int, bool, double, int, double, QRgb>, QPixmap>	mIcons;	// by the arguments of GetIcon, size, scale and color
+	mutable std::map<std::tuple<int, int, int, double, QRgb, QRgb>, QIcon>	mIcons;	// by the arguments of GetIcon, size, scale and colors
 };
 
 #endif

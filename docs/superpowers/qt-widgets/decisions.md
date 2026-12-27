@@ -939,6 +939,8 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
   struck eye was only half empty. The pupil left specks beside the stroke.
 - **Choice:** the icon is drawn in full strength and made paler as a whole, and a struck eye has no pupil. Shapes, sizes and strengths are the plan's: 1 if set, 0.5 by a group above, 0.25 if not.
 - **Reason:** looked at in light and dark, at 100 and 200 %. All icons are flat and clear.
-- **Cost:** in a selected row the pale icons are weak, and with a light theme all icons there stay dark while the name turns white. That is so in the library too: the style of
-  Windows 11 has dark names in selected rows, so white icons could vanish there.
-- **Reverse:** `StateIcon` in `WED_HierarchyModel.qt.cpp`.
+- **In a selected row** (2026-12-27, Task 3) all icons have the color that the name has there, and the pale ones are stronger: 1, 0.7 and 0.45. In the color of the other rows they were hard to see
+  on blue, and not at all on a dark blue. The styles of Windows are the exception: by their source they draw a selected row of a tree on a pale ground, with the names as dark as the others, so the
+  icons keep that color too. White ones would vanish.
+- **Cost:** one question for the name of the style, `inherits("QWindowsVistaStyle")`. Not looked at on Windows and macOS yet.
+- **Reverse:** `StateIcon` and `GetIcon` in `WED_HierarchyModel.qt.cpp`.
