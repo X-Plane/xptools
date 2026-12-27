@@ -82,6 +82,9 @@
 #include "WED_SceneryPackExport.h"
 #include "WED_SearchTable.qt.h"
 #include "WED_TCE.h"
+#include "WED_AirportChain.h"
+#include "WED_AirportNode.h"
+#include "WED_Taxiway.h"
 #include "WED_ToolUtils.h"
 #include "WED_Url.h"
 #include "WED_Validate.h"
@@ -89,6 +92,7 @@
 #include <QAbstractEventDispatcher>
 #include <QMimeData>
 #include <QProcess>
+#include <QScopeGuard>
 #include <csignal>
 #include <filesystem>
 #include <memory>
@@ -1867,6 +1871,38 @@ struct Hierarchy {
 	bool		IsOnly(const string& name) const	{ return Marked() == Names(doc, { doc.Find(name)->GetID() }) && Selected() == Marked(); }
 };
 
+// Without a real drag, so on all systems. Qt refuses events without a source in InternalMove. Its rule that nothing can be dropped on what is dragged
+// needs a source, so only a real drag shows that.
+struct FakeDrag {
+	const Hierarchy&			tree;
+	std::unique_ptr<QMimeData>	data;
+
+	explicit FakeDrag(const Hierarchy& t) : tree(t), data(t.model->mimeData({}))
+	{
+		tree.list->setDragDropMode(QAbstractItemView::DragDrop);
+		QDragEnterEvent e(QPoint(5, 5), Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+		QCoreApplication::sendEvent(tree.list->viewport(), &e);
+	}
+	~FakeDrag()
+	{
+		QDragLeaveEvent e;
+		QCoreApplication::sendEvent(tree.list->viewport(), &e);
+		tree.list->setDragDropMode(QAbstractItemView::InternalMove);
+	}
+	bool	Move(QPoint at) const							// true if it could be dropped there
+	{
+		QDragMoveEvent e(at, Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+		QCoreApplication::sendEvent(tree.list->viewport(), &e);
+		return e.isAccepted();
+	}
+	bool	Drop(QPoint at) const
+	{
+		QDropEvent e(at, Qt::MoveAction, data.get(), Qt::NoButton, Qt::NoModifier);
+		QCoreApplication::sendEvent(tree.list->viewport(), &e);
+		return e.isAccepted();
+	}
+};
+
 // The library's preview, a panel of its own
 struct Preview {
 	QDockWidget *		dock;
@@ -2981,21 +3017,6 @@ private Q_SLOTS:
 			Gesture(doc, cell, cell + QPoint(20, 0), true);
 			doc.Key(Qt::Key_Escape);
 		}
-	}
-
-	void dropInHierarchy()
-	{
-		if (!SyntheticDrags()) QSKIP("this system wants a real mouse button for a drag");
-		Doc doc = NewDoc();
-		FILL(doc);
-		doc.Select("Tower");
-		QTest::qWait(50);
-		QPoint from = FindCell(doc, true, [](const GUI_CellContent& c, const string&) { return c.text_val == "Tower"; });
-		QPoint to = FindCell(doc, true, [](const GUI_CellContent& c, const string&) { return c.text_val == "Taxi"; });
-		QVERIFY(!from.isNull() && !to.isNull());
-		QCOMPARE(doc.Find("Tower")->GetMyPosition(), 2);
-		Gesture(doc, from, to - QPoint(0, 7), false);			// between it and the row above
-		QCOMPARE(doc.Find("Tower")->GetMyPosition(), 0);
 	}
 
 	void doubleClickFinishesShape()
@@ -5896,7 +5917,7 @@ private Q_SLOTS:
 #define GATEWAY_READY(doc)	do { GatewayReady(doc); if (QTest::currentTestFailed()) return; } while (0)
 
 	// Empty, or what is wrong
-	static string	AddTo(WED_Thing * in, const char * json)
+	static string	AddTo(WED_Thing * in, const char * json, int at = 0)
 	{
 		Json::Value all;
 		if (!Json::Reader().parse(json, all)) return "no JSON";
@@ -5904,7 +5925,7 @@ private Q_SLOTS:
 		vector<int> ids;
 		WED_MCPError err;
 		in->StartCommand("Add");
-		if (WED_MCP_InjectObjects(in, 0, all, refs, ids, err))
+		if (WED_MCP_InjectObjects(in, at, all, refs, ids, err))
 		{
 			in->CommitCommand();
 			return string();
@@ -9966,15 +9987,15 @@ private Q_SLOTS:
 		QCOMPARE(tree.Selected().size(), size_t(3));
 		QCOMPARE(tree.Marked(), tree.Selected());
 
-		// One that begins on a row, with something else selected
+		// With something else selected. From a row it would drag that.
 		for (Qt::KeyboardModifiers m : { Qt::KeyboardModifiers(Qt::NoModifier), Qt::KeyboardModifiers(Qt::ControlModifier) })
 		{
-			tree.Click("Tower");
-			const QPoint row(x, tree.At("Taxi").y()), end(x, tree.At("Hangar").y());
+			tree.Click("Taxi");
+			const QPoint end(x, tree.At("Hangar").y());
 			const QStringList made = NewSteps(doc, [&]
 			{
-				QTest::mousePress(doc.Window(), Qt::LeftButton, m, icons ? tree.At("Taxi") : row);
-				DragTo(tree.list, ImplOf(doc.w), row, end, m);
+				QTest::mousePress(doc.Window(), Qt::LeftButton, m, from);
+				DragTo(tree.list, ImplOf(doc.w), from, end, m);
 				QTest::mouseRelease(doc.Window(), Qt::LeftButton, m, end);
 			});
 			QCOMPARE(made, QStringList("Change Selection"));
@@ -10010,16 +10031,12 @@ private Q_SLOTS:
 		{
 			if (ctrl && what == "double click") break;
 			doc.w->HandleCommand(gui_SelectNone);
-			if (what == "double click")						// on something that has no name to edit, else that begins
-			{
-				QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), R"([{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@L}A", "point.latitude": 42.001, "point.longitude": -71.001}}])"), string());
-				tree.Click("{@L}A");
-			}
+			if (what == "double click") QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.BelowRows(60));		// the first one
 			node->StartOperation("Select");
 			WED_GetSelect(doc.d)->Insert(node);
 			node->CommitOperation();
 			const Qt::KeyboardModifiers m = ctrl ? Qt::ControlModifier : Qt::NoModifier;
-			const QPoint from = tree.At(what == "double click" ? "{@L}A" : "Taxi"), mid = tree.At("Hangar"), to = tree.At("Tower");
+			const QPoint from = tree.BelowRows(60), mid = tree.At("Hangar"), to = tree.At("Taxi");
 			int before_release = -1;
 			const QStringList made = NewSteps(doc, [&]
 			{
@@ -10046,7 +10063,7 @@ private Q_SLOTS:
 			QCOMPARE(before_release, 0);
 			QCOMPARE(made, QStringList("Change Selection"));
 			QCOMPARE(WED_GetSelect(doc.d)->IsSelected(node), ctrl);
-			QCOMPARE(tree.Marked().size(), size_t(what == "double click" ? 4 : 3));
+			QCOMPARE(tree.Marked().size(), size_t(3));
 			QCOMPARE(tree.Selected().size(), tree.Marked().size() + ctrl);
 		}
 	}
@@ -10345,6 +10362,525 @@ private Q_SLOTS:
 		QVERIFY(!doc.Find("Hangar") && doc.Find("Tower"));
 	}
 
+	// Behind what Fill makes: a group "Shed" with the objects "One" and "Two"
+	static string	AddShed(const Doc& doc)
+	{
+		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
+		string objects;
+		for (const char * name : { "One", "Two" })
+			objects += string(objects.empty() ? "" : ",") + "{\"class\": \"WED_ObjPlacement\", \"props\": {\"hierarchy.name\": \"" + name +
+				"\", \"obj_placement.resource\": \"lib/test/shed.obj\", \"point.latitude\": 42.001, \"point.longitude\": -71.0}}";
+		return AddTo(apt, ("[" + GroupOf("Shed", objects) + "]").c_str(), apt->CountChildren());
+	}
+	static QString	Outline(WED_Thing * in)						// "A" is the airport
+	{
+		QStringList kids;
+		for (int n = 0; n < in->CountChildren(); ++n)
+		{
+			WED_Thing * t = in->GetNthChild(n);
+			string name;
+			t->GetName(name);
+			kids << (dynamic_cast<WED_Airport *>(t) ? QString("A") : QString::fromStdString(name)) + (WED_IsFolder(t) ? "(" + Outline(t) + ")" : QString());
+		}
+		return kids.join(' ');
+	}
+	static QString	Outline(const Doc& doc)		{ return Outline(WED_GetWorld(doc.d)); }
+
+	// In the view. height: 0 is the top of the row, 1 its lower edge
+	static QPoint	InRow(const Hierarchy& tree, const string& name, double height)
+	{
+		const QRect r = tree.list->visualRect(name == "airport" ? tree.model->index(0, 0) : tree.Row(name));
+		return QPoint(r.center().x(), r.top() + int((r.height() - 1) * height));
+	}
+	static QPoint	InEmptyArea(const Hierarchy& tree)		{ return tree.list->viewport()->mapFrom(ImplOf(tree.doc.w), tree.BelowRows(60)); }
+
+	void treeDrops_data()
+	{
+		QTest::addColumn<QStringList>("selected");
+		QTest::addColumn<QString>("target");				// none: the empty area
+		QTest::addColumn<double>("height");
+		QTest::addColumn<QString>("setup");
+		QTest::addColumn<QString>("expected");				// none: refused
+		const QString none;
+		auto row = [](const char * what, const QStringList& selected, const QString& target, double height, const QString& setup, const QString& expected)
+		{
+			QTest::newRow(what) << selected << target << height << setup << expected;
+		};
+		row("above", { "Tower" }, "Taxi", 0.1, none, "A(Tower Taxi Hangar Shed(One Two))");
+		row("below", { "Taxi" }, "Hangar", 0.9, none, "A(Hangar Taxi Tower Shed(One Two))");
+		row("upper half of what is no folder", { "Tower" }, "Hangar", 0.4, none, "A(Taxi Tower Hangar Shed(One Two))");
+		row("lower half of what is no folder", { "Taxi" }, "Hangar", 0.6, none, "A(Hangar Taxi Tower Shed(One Two))");
+		row("into a folder", { "Taxi" }, "Shed", 0.5, none, "A(Hangar Tower Shed(One Two Taxi))");
+		row("into a closed folder", { "Taxi" }, "Shed", 0.5, "close", "A(Hangar Tower Shed(One Two Taxi))");
+		row("under an open folder's line", { "Taxi" }, "Shed", 0.97, none, "A(Hangar Tower Shed(Taxi One Two))");
+		row("under a closed folder", { "Taxi" }, "Shed", 0.97, "close", "A(Hangar Tower Shed(One Two) Taxi)");
+		row("under the last one in a folder", { "Taxi" }, "Two", 0.97, none, "A(Hangar Tower Shed(One Two Taxi))");
+		row("several, in the tree's order", { "Tower", "Taxi" }, "One", 0.9, none, "A(Hangar Shed(One Taxi Tower Two))");
+		row("several, round the place", { "Taxi", "Tower" }, "Hangar", 0.9, none, "A(Hangar Taxi Tower Shed(One Two))");
+		row("from two folders", { "Two", "Taxi" }, "Tower", 0.1, none, "A(Hangar Taxi Two Tower Shed(One))");
+		row("folder with what is in it", { "Shed" }, "Taxi", 0.1, none, "A(Shed(One Two) Taxi Hangar Tower)");
+		row("folder into itself", { "Shed" }, "One", 0.1, none, none);
+		row("a group and its child", { "Shed", "One" }, "Taxi", 0.1, none, none);
+		row("airport into its group", { "airport" }, "Shed", 0.5, none, none);
+		row("airport member out", { "Taxi" }, none, 0, none, none);
+		row("airport member out, above the airport", { "Taxi" }, "airport", 0.05, none, none);
+		row("scenery out", { "One" }, none, 0, none, "A(Taxi Hangar Tower Shed(Two)) One");
+		row("scenery out, above the airport", { "One" }, "airport", 0.05, none, "One A(Taxi Hangar Tower Shed(Two))");
+		row("scenery into the airport", { "One" }, "airport", 0.5, none, "A(Taxi Hangar Tower Shed(Two) One)");
+		row("search hides the one behind it", { "Tower" }, "Taxi", 0.9, "t", "A(Taxi Tower Hangar Shed(One Two))");
+		row("search hides those before it", { "Shed" }, "Tower", 0.1, "e", "A(Taxi Hangar Shed(One Two) Tower)");
+		row("search hides the last ones", { "Taxi" }, "airport", 0.5, "tax", "A(Hangar Tower Shed(One Two) Taxi)");
+		row("where it is, above", { "Hangar" }, "Tower", 0.1, none, "A(Taxi Hangar Tower Shed(One Two))");
+		row("where it is, below", { "Hangar", "Tower" }, "Taxi", 0.9, none, "A(Taxi Hangar Tower Shed(One Two))");
+	}
+	void treeDrops()										// where the line is drawn. One step, and one undo brings everything back.
+	{
+		QFETCH(QStringList, selected);
+		QFETCH(QString, target);
+		QFETCH(double, height);
+		QFETCH(QString, setup);
+		QFETCH(QString, expected);
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddShed(doc), string());
+		Hierarchy tree(doc);
+		const QString before = Outline(doc);
+		QCOMPARE(before, QString("A(Taxi Hangar Tower Shed(One Two))"));
+		if (setup == "close")			tree.list->collapse(tree.Row("Shed"));
+		else if (!setup.isEmpty())		tree.search->setText(setup);
+		if (setup == "t" || setup == "e")	QVERIFY(!tree.Rows().contains("Hangar") && tree.Rows().contains(target));
+		QCOMPARE(tree.Rows().contains("Taxi"), setup != "e");
+		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
+		ISelection * sel = WED_GetSelect(doc.d);
+		apt->StartOperation("Select");
+		sel->Clear();
+		for (const QString& name : selected) sel->Insert(name == "airport" ? apt : doc.Find(name.toStdString()));
+		apt->CommitOperation();
+		QCOMPARE(tree.Marked(), tree.Selected());
+		const set<string> marked = tree.Marked();
+		const string content = doc.Content();
+		const bool open = tree.list->isExpanded(tree.Row("Shed"));
+
+		const QPoint at = target.isEmpty() ? InEmptyArea(tree) : InRow(tree, target.toStdString(), height);
+		const QStringList made = NewSteps(doc, [&]
+		{
+			FakeDrag drag(tree);
+			QCOMPARE(drag.Move(at), !expected.isEmpty());
+			QVERIFY(doc.Content() == content);
+			QCOMPARE(drag.Drop(at), !expected.isEmpty());
+		});
+		QCOMPARE(tree.Marked(), marked);
+		QCOMPARE(tree.Selected(), marked);
+		QCOMPARE(Outline(doc), expected.isEmpty() ? before : expected);
+		if (expected.isEmpty() || expected == before)
+		{
+			QCOMPARE(made, QStringList());
+			QVERIFY(doc.Content() == content);
+			return;
+		}
+		QCOMPARE(made, QStringList("Reorder"));
+		QCOMPARE(tree.list->isExpanded(tree.Row("Shed")), open);
+		tree.search->clear();
+		if (open)											// the tree shows the new order
+		{
+			QStringList rows = expected.replace('(', ' ').remove(')').split(' ');
+			rows[rows.indexOf("A")] = tree.model->Find(apt->GetID()).data().toString();
+			QCOMPARE(tree.Rows(), rows);
+		}
+		const string after = doc.Content();
+		doc.w->HandleCommand(gui_Undo);
+		QVERIFY(doc.Content() == content);
+		QCOMPARE(Outline(doc), before);
+		QCOMPARE(tree.Marked(), marked);
+		doc.w->HandleCommand(gui_Redo);
+		QVERIFY(doc.Content() == after);
+	}
+
+	void treeDropLine()										// is where a drop goes, and nowhere if it would be refused
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddShed(doc), string());
+		Hierarchy tree(doc);
+		tree.Click("Taxi");
+		tree.list->clearFocus();
+		QTest::mouseMove(doc.Window(), QPoint(300, 5));		// no hover
+		QTest::qWait(50);
+		auto look = [&] { return tree.list->viewport()->grab().toImage(); };
+		auto lines = [&](const QImage& was, const QImage& is)	// the rows of pixels that differ
+		{
+			QList<int> all;
+			for (int y = 0; y < is.height(); ++y)
+				if (memcmp(was.constScanLine(y), is.constScanLine(y), is.bytesPerLine())) all << int(y / is.devicePixelRatio());
+			return all;
+		};
+		const QImage plain = look();
+		{
+			FakeDrag drag(tree);
+			for (const char * name : { "Hangar", "Shed" })
+			{
+				QVERIFY(drag.Move(InRow(tree, name, 0.97)));
+				const QList<int> line = lines(plain, look());
+				const int edge = tree.list->visualRect(tree.Row(name)).bottom();
+				QVERIFY(!line.isEmpty());
+				QVERIFY2(line.first() >= edge - 3 && line.last() <= edge + 3, qPrintable(QString("%1 to %2, not at %3").arg(line.first()).arg(line.last()).arg(edge)));
+			}
+			QVERIFY(!drag.Move(InEmptyArea(tree)));
+			QVERIFY(look() == plain);
+			QVERIFY(drag.Move(InRow(tree, "Hangar", 0.1)));		// and comes back
+			QVERIFY(look() != plain);
+		}
+		QVERIFY(look() == plain);
+	}
+
+	// With the window's own mouse events. All after the press comes from timers, as the drag runs an event loop.
+	static void	DragRow(QWindow * window, QPoint from, QPoint to, Qt::KeyboardModifiers m = Qt::NoModifier, bool escape = false, std::function<void(void)> there = nullptr)
+	{
+		enum { moves = 6, look = moves + 2, end, done = end + 2 };
+		QPointer<QWindow> win(window);
+		int n = 0;
+		std::function<void(void)> next = [&]
+		{
+			if (++n > done) return;
+			Later(30, next);								// first, as this can start the event loop of the drag
+			if (!win) return;
+			if (n <= moves)				Move(win, from + (to - from) * n / moves);
+			else if (n == look && there)	there();
+			else if (n == end && escape)	QTest::keyClick(win, Qt::Key_Escape);
+			else if (n == end + 1)		QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, to);
+			else if (n == end && !escape)	QVERIFY(XWin::IsBusy());
+		};
+		QTest::mouseMove(win, from);
+		QTest::mousePress(win, Qt::LeftButton, m, from);
+		Later(30, next);
+		QVERIFY(QTest::qWaitFor([&] { return n > done; }));
+		QVERIFY(!XWin::IsBusy());
+	}
+#define DRAG(...)	do { DragRow(__VA_ARGS__); if (QTest::currentTestFailed()) return; } while (0)
+#define NEED_DRAGS()	do { if (!SyntheticDrags()) QSKIP("NOT TESTED: this system wants a real mouse button for a drag, see treeDragsWithARealMouse"); } while (0)
+
+	void dropInHierarchy_data()
+	{
+		QTest::addColumn<bool>("floating");
+		QTest::newRow("docked") << false;
+		QTest::newRow("floating") << true;
+	}
+	void dropInHierarchy()
+	{
+		NEED_DRAGS();
+		QFETCH(bool, floating);
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddShed(doc), string());
+		Hierarchy tree(doc);
+		if (floating)
+		{
+			tree.dock->setFloating(true);
+			QVERIFY(QTest::qWaitForWindowExposed(tree.dock->windowHandle()));
+			tree.dock->windowHandle()->setPosition(ImplOf(doc.w)->mapToGlobal(QPoint(450, 0)));
+			QTest::qWait(200);
+		}
+		QWindow * win = tree.list->window()->windowHandle();
+		auto at = [&](const char * name, double height = 0.5) { return tree.list->viewport()->mapTo(tree.list->window(), InRow(tree, name, height)); };
+		auto click = [&](const char * name) { QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, at(name)); };
+		const QStringList none, select("Change Selection"), move("Reorder");
+		QStringList made;
+#define MAKES(what, steps)	do { made = NewSteps(doc, [&] { what; }); if (QTest::currentTestFailed()) return; QCOMPARE(made, steps); } while (0)
+		auto works = [&]									// after a drag the mouse and the keys do what they always do
+		{
+			click("Taxi");
+			QCOMPARE(NewSteps(doc, [&] { QTest::keyClick(win, Qt::Key_Down); }), QStringList("Change Selection"));
+			QCOMPARE(tree.Marked(), tree.Selected());
+			QCOMPARE(NewSteps(doc, [&] { click("Two"); }), QStringList("Change Selection"));
+			QVERIFY(tree.IsOnly("Two"));
+		};
+
+		// A row that wasn't selected. The drag gets the release that would have told the document.
+		click("Taxi");
+		MAKES(DragRow(win, at("Tower"), at("Taxi", 0.1)), select + move);
+		QCOMPARE(Outline(doc), QString("A(Tower Taxi Hangar Shed(One Two))"));
+		QVERIFY(tree.IsOnly("Tower"));
+		MAKES(QTest::keyClick(win, Qt::Key_Up), select);	// without a click before it
+		QCOMPARE(tree.Marked(), tree.Selected());
+		works();
+		QVERIFY(!QTest::currentTestFailed());
+
+		// On what is dragged, and next to it: Qt refuses
+		const string before = doc.Content();
+		click("Shed");
+		for (double height : { 0.1, 0.5, 0.97 }) MAKES(DragRow(win, at("Shed"), at("Shed", height) + QPoint(30, 0)), none);
+		MAKES(DragRow(win, at("Shed"), at("One")), none);
+		QVERIFY(doc.Content() == before && tree.IsOnly("Shed"));
+
+		// Escape. The row stays selected, as after a click.
+		MAKES(DragRow(win, at("Hangar"), at("Tower", 0.1), Qt::NoModifier, true), select);
+		QVERIFY(doc.Content() == before && tree.IsOnly("Hangar"));
+		MAKES(QTest::keyClick(win, Qt::Key_Down), select);
+		QCOMPARE(tree.Marked(), tree.Selected());
+		works();
+		QVERIFY(!QTest::currentTestFailed());
+
+		// Several, begun on one of them
+		click("Hangar");
+		QTest::mouseClick(win, Qt::LeftButton, Qt::ControlModifier, at("Two"));
+		MAKES(DragRow(win, at("Two"), at("Tower", 0.1)), move);
+		QCOMPARE(Outline(doc), QString("A(Hangar Two Tower Taxi Shed(One))"));
+		QCOMPARE(tree.Selected().size(), size_t(2));
+		doc.w->HandleCommand(gui_Undo);
+		QVERIFY(doc.Content() == before);
+
+		// A drag that begins on an icon is none
+		MAKES(QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, tree.list->viewport()->mapTo(tree.list->window(), tree.list->visualRect(tree.Row("Two", 1)).center()));
+			Move(win, at("Taxi", 0.1)); QVERIFY(!XWin::IsBusy()); QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, at("Taxi", 0.1)), none);
+		QVERIFY(doc.Content() == before);
+	}
+
+	void nextDragBeginsWithoutLine()						// that of the last one, until the mouse is over a place for the drop
+	{
+		NEED_DRAGS();
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		DRAG(doc.Window(), tree.At("Tower"), tree.list->viewport()->mapTo(ImplOf(doc.w), InRow(tree, "Taxi", 0.1)));
+		QVERIFY(tree.IsOnly("Tower"));
+		const QPoint from = tree.At("Hangar");
+		QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, from);
+		QTest::mouseMove(doc.Window(), from + QPoint(2, 0));		// too little for a drag
+		auto look = [&] { return tree.list->viewport()->grab().toImage(); };
+		const QImage begun = look();
+		tree.list->setDropIndicatorShown(false);
+		QVERIFY(begun == look());
+		QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, from + QPoint(2, 0));
+	}
+
+	void onlyTheLeftButtonDrags()							// Qt drags with any. A press of the right one that slips a little must still be a menu.
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		tree.Click("Taxi");
+		struct Drags : public QObject {						// a QDrag of the view is its child
+			int		count = 0;
+			bool	eventFilter(QObject *, QEvent * e) override	{ count += e->type() == QEvent::ChildAdded; return false; }
+		} drags;
+		tree.list->installEventFilter(&drags);
+		QWidget * view = tree.list->viewport();
+		const QPoint from = InRow(tree, "Taxi", 0.5), to = InRow(tree, "Tower", 0.5);
+		for (Qt::MouseButton b : { Qt::RightButton, Qt::MiddleButton })
+		{
+			auto send = [&](QEvent::Type type, QPoint at, Qt::MouseButton button, Qt::MouseButtons buttons)		// no menu comes from these
+			{
+				QMouseEvent e(type, at, view->mapToGlobal(at), button, buttons, Qt::NoModifier);
+				QCoreApplication::sendEvent(view, &e);
+			};
+			QTimer::singleShot(1000, view, [] { if (XWin::IsBusy()) QWindowSystemInterface::handleKeyEvent(nullptr, QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier); });
+			send(QEvent::MouseButtonPress, from, b, b);
+			for (int n = 1; n <= 4; ++n) send(QEvent::MouseMove, from + (to - from) * n / 4, Qt::NoButton, b);
+			send(QEvent::MouseButtonRelease, to, b, Qt::NoButton);
+			QCOMPARE(drags.count, 0);
+			QVERIFY(tree.IsOnly("Taxi"));
+		}
+	}
+
+	void dropMovesWhatIsMarked()							// and nothing that is selected but has no row, also if Ctrl was down
+	{
+		NEED_DRAGS();
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddShed(doc), string());
+		Hierarchy tree(doc);
+		ISelection * sel = WED_GetSelect(doc.d);
+		WED_Thing * node = doc.Find("Taxi")->GetNthChild(0)->GetNthChild(0);
+		const string before = doc.Content();
+		for (bool search : { true, false })
+			for (Qt::KeyboardModifiers m : { Qt::KeyboardModifiers(Qt::NoModifier), Qt::KeyboardModifiers(Qt::ControlModifier) })
+			{
+				WED_Thing * hidden = search ? doc.Find("Hangar") : node;
+				hidden->StartOperation("Select");
+				sel->Select(hidden);
+				hidden->CommitOperation();
+				tree.search->setText(search ? "t" : "");
+				QVERIFY(tree.Marked().empty());
+				DRAG(doc.Window(), tree.At("Tower"), tree.At("Two"), m);
+				QCOMPARE(Outline(doc), QString("A(Taxi Hangar Shed(One Two Tower))"));
+				QVERIFY(tree.IsOnly("Tower"));
+				doc.w->HandleCommand(gui_Undo);
+				QVERIFY(doc.Content() == before);
+			}
+	}
+
+	void dropFromOtherDocument()							// a tree takes only what comes from itself
+	{
+		NEED_DRAGS();
+		NEED_SCREEN(1650, 700);
+		Doc docs[2];
+		for (Doc& d : docs)
+		{
+			d = NewDoc();
+			FILL(d);
+			ImplOf(d.w)->move(&d == docs ? 10 : 830, 50);
+		}
+		Hierarchy from(docs[0]), to(docs[1]);
+		to.Click("Hangar");
+		from.Click("Hangar");
+		QTest::qWait(300);
+		const string before[2] = { docs[0].Content(), docs[1].Content() };
+		const QPoint target = ImplOf(docs[0].w)->mapFromGlobal(ImplOf(docs[1].w)->mapToGlobal(to.At("Taxi") - QPoint(0, 6)));
+		struct Arrivals : public QObject {
+			int		count = 0, accepted = 0;
+			bool	eventFilter(QObject * o, QEvent * e) override
+			{
+				if (e->type() != QEvent::DragEnter && e->type() != QEvent::DragMove) return false;		// no moves come once the first is refused
+				++count;
+				o->removeEventFilter(this);
+				QCoreApplication::sendEvent(o, e);
+				accepted += e->isAccepted();
+				o->installEventFilter(this);
+				return true;
+			}
+		} arrivals;
+		to.list->viewport()->installEventFilter(&arrivals);
+		const QStringList made = NewSteps(docs[1], [&] { DragRow(docs[0].Window(), from.At("Tower"), target); });
+		QCOMPARE(made, QStringList());
+		QVERIFY2(arrivals.count > 0, "it never got there");
+		QCOMPARE(arrivals.accepted, 0);
+		QVERIFY(docs[0].Content() == before[0] && docs[1].Content() == before[1]);
+		QVERIFY(from.IsOnly("Tower") && to.IsOnly("Hangar"));
+		DRAG(docs[0].Window(), from.At("Tower"), from.At("Taxi") - QPoint(0, 6));		// the next one works
+		QCOMPARE(Outline(docs[0]), QString("A(Tower Taxi Hangar)"));
+
+		// Nor does the map or anything else in its own window
+		const string after = docs[0].Content();
+		int b[4];
+		docs[0].w->GetMapPane()->GetMap()->GetBounds(b);
+		DRAG(docs[0].Window(), from.At("Hangar"), docs[0].At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2));
+		DRAG(docs[0].Window(), from.At("Hangar"), from.search->mapTo(ImplOf(docs[0].w), from.search->rect().center()));
+		QVERIFY(docs[0].Content() == after && from.search->text().isEmpty());
+	}
+
+	void treeDragsWithARealMouse()							// on Wayland, where a drag needs one. In KWin 6 without a screen, with drag_real_input.py.
+	{
+		if (QGuiApplication::platformName() != "wayland") QSKIP("dropInHierarchy tests it");
+		QProcess mouse;
+		mouse.start("python3", { QFileInfo(__FILE__).dir().filePath("drag_real_input.py"), "--commands" });
+		auto answer = [&](const char * end)
+		{
+			QByteArray said;
+			(void) QTest::qWaitFor([&]
+			{
+				while (mouse.canReadLine() && !said.endsWith(end)) said += mouse.readLine();
+				return said.endsWith(end) || mouse.state() == QProcess::NotRunning;
+			}, 30000);
+			return said;
+		};
+		auto end = qScopeGuard([&]
+		{
+			mouse.closeWriteChannel();
+			if (!mouse.waitForFinished(5000)) mouse.kill();
+		});
+		if (!answer("ready\n").endsWith("ready\n")) QSKIP(qPrintable("NOT TESTED: no real mouse here: " + QString::fromLocal8Bit(mouse.readAllStandardError().trimmed().split('\n').last())));
+
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddShed(doc), string());
+		Hierarchy tree(doc);
+		XWinQtImpl * im = ImplOf(doc.w);
+		im->showFullScreen();								// else nobody knows where the window is
+		QTRY_COMPARE(im->geometry().size(), im->screen()->size());
+		QTest::qWait(500);
+		auto place = [&](QPoint in_view)
+		{
+			const QPoint p = tree.list->viewport()->mapTo(im, in_view);
+			return QString("%1 %2").arg(p.x()).arg(p.y());
+		};
+		auto row = [&](const char * name, double height = 0.5) { return place(QPoint(100, InRow(tree, name, height).y())); };
+		// The whole gesture at once: the event loop of the drag runs inside of ours
+		auto does = [&](const QString& what)
+		{
+			return NewSteps(doc, [&]
+			{
+				mouse.write(what.toUtf8() + "\n");
+				QVERIFY(answer("done\n").endsWith("done\n"));
+				QVERIFY(QTest::qWaitFor([] { return !XWin::IsBusy(); }));
+			});
+		};
+		const QStringList none, select("Change Selection"), move("Reorder");
+		auto works = [&]									// the next click, and a key
+		{
+			does("move " + row("Two") + "; down; up");
+			QCOMPARE(does("move " + row("Taxi") + "; down; up"), select);
+			QVERIFY(tree.IsOnly("Taxi"));
+			QCOMPARE(NewSteps(doc, [&] { doc.Key(Qt::Key_Down); }), select);
+			QCOMPARE(tree.Marked(), tree.Selected());
+		};
+#define WORKS()	do { works(); if (QTest::currentTestFailed()) return; } while (0)
+
+		QCOMPARE(does("move " + row("Tower") + "; sleep 0.2; down; sleep 0.1; glide " + row("Taxi", 0.1) + " 12; sleep 0.2; up"), select + move);
+		QCOMPARE(Outline(doc), QString("A(Tower Taxi Hangar Shed(One Two))"));
+		QVERIFY(tree.IsOnly("Tower"));
+		WORKS();
+		const string before = doc.Content();
+		does("move " + row("Tower") + "; down; up");
+		QCOMPARE(does("move " + row("Tower") + "; down; sleep 0.1; glide " + row("Two") + " 12; sleep 0.2; key 1; sleep 0.2; up"), none);		// Escape
+		QVERIFY(doc.Content() == before && tree.IsOnly("Tower"));
+		WORKS();
+		does("move " + row("Tower") + "; down; up");
+		QCOMPARE(does("move " + row("Tower") + "; down; sleep 0.1; glide " + place(InEmptyArea(tree)) + " 12; sleep 0.2; up"), none);			// refused
+		QVERIFY(doc.Content() == before && tree.IsOnly("Tower"));
+		WORKS();
+
+		// A selected node has no row, so it doesn't come along
+		WED_Thing * node = doc.Find("Taxi")->GetNthChild(0)->GetNthChild(0);
+		node->StartOperation("Select");
+		WED_GetSelect(doc.d)->Select(node);
+		node->CommitOperation();
+		QCOMPARE(does("move " + row("Tower") + "; sleep 0.2; down; sleep 0.1; glide " + row("Two") + " 12; sleep 0.2; up"), select + move);
+		QCOMPARE(Outline(doc), QString("A(Taxi Hangar Shed(One Two Tower))"));
+		QVERIFY(tree.IsOnly("Tower"));
+		doc.w->HandleCommand(gui_Undo);
+		QVERIFY(doc.Content() == before);
+		WORKS();
+
+		// At the edge of a long tree it scrolls
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Towers(200, "T") + "]").c_str(), 4), string());
+		tree.list->scrollToTop();
+		QScrollBar * bar = tree.list->verticalScrollBar();
+		QCOMPARE(bar->value(), 0);
+		const QString edge = place(QPoint(100, tree.list->viewport()->height() - 5));
+		QCOMPARE(does("move " + row("Tower") + "; down; sleep 0.1; glide " + edge + " 20; sleep 1.5; key 1; sleep 0.2; up"), select);
+		QVERIFY2(bar->value() > 20, qPrintable(QString::number(bar->value())));
+		const int there = bar->value();
+		QTest::qWait(300);
+		QCOMPARE(bar->value(), there);						// and stops
+		does("move " + place(QPoint(100, 60)) + "; down; up");
+		QCOMPARE(tree.Marked().size(), size_t(1));
+		QCOMPARE(tree.Marked(), tree.Selected());
+	}
+
+	void closeDuringTreeDrag_data()
+	{
+		QTest::addColumn<bool>("escape");
+		QTest::newRow("drop") << false;
+		QTest::newRow("escape") << true;
+	}
+	void closeDuringTreeDrag()								// it closes once the drag is over
+	{
+		NEED_DRAGS();
+		QFETCH(bool, escape);
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		QPointer<QWidget> list(tree.list);
+		sSaveAnswers = { close_Discard };
+		DRAG(doc.Window(), tree.At("Tower"), tree.At("Taxi") - QPoint(0, 6), Qt::NoModifier, escape, [&]
+		{
+			CloseBox(doc.w);
+			QVERIFY(doc.IsOpen() && list);
+		});
+		QTRY_VERIFY(!doc.IsOpen());
+		QTRY_VERIFY(!list);
+	}
+
 	void treeCommands_data()
 	{
 		QTest::addColumn<bool>("shortcut");
@@ -10501,10 +11037,10 @@ private Q_SLOTS:
 		// Not while the left button draws a selection
 		QVERIFY(!WithMenu([&]
 		{
-			QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.At("Taxi"));
+			QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.BelowRows(60));
 			QTest::mouseClick(doc.Window(), Qt::RightButton, Qt::NoModifier, tree.At("Hangar"));
 			QTest::qWait(100);
-			QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.At("Taxi"));
+			QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.BelowRows(60));
 		}));
 
 		// The window closes under it
@@ -11073,6 +11609,68 @@ private Q_SLOTS:
 		look("undo of all", [&] { doc.w->HandleCommand(gui_Undo); });
 		QCOMPARE(tree.Rows(), QStringList());
 		QVERIFY2(slow().isEmpty(), qPrintable(slow().join(", ")));
+	}
+
+	void bigTreeDrag()										// thousands of taxiways can be dragged without waiting
+	{
+		const int count = 10000, points = 20;
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddShed(doc), string());
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), ("[" + GroupOf("Outside", "") + "]").c_str()), string());
+		Hierarchy tree(doc);
+		WED_Archive * archive = doc.d->GetArchive();
+		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
+		ISelection * sel = WED_GetSelect(doc.d);
+		apt->StartCommand("Make");
+		sel->Clear();
+		for (int t = 0; t < count; ++t)
+		{
+			WED_Taxiway * taxi = WED_Taxiway::CreateTyped(archive);
+			WED_AirportChain * chain = WED_AirportChain::CreateTyped(archive);
+			taxi->SetName("Big " + to_string(t));
+			taxi->SetParent(apt, apt->CountChildren());
+			chain->SetParent(taxi, 0);
+			for (int n = 0; n < points; ++n)
+			{
+				WED_AirportNode * node = WED_AirportNode::CreateTyped(archive);
+				node->SetLocation(gis_Geo, Point2(-71.0 + 0.0001 * cos(n * 2 * M_PI / points), 42.01 + 0.0001 * sin(n * 2 * M_PI / points)));
+				node->SetParent(chain, n);
+			}
+			chain->SetClosed(true);
+			sel->Insert(taxi);
+		}
+		apt->CommitCommand();
+		QCOMPARE(int(tree.Marked().size()), count);
+		tree.list->scrollToTop();
+
+		auto time = [&](const char * what, std::function<void(void)> f)
+		{
+			qint64 best = 0;
+			for (int round = 0; round < 3; ++round)			// it can be the machine
+			{
+				QElapsedTimer clock;
+				clock.start();
+				f();
+				const qint64 ms = clock.elapsed();
+				fprintf(stderr, "TIME   : %6lld ms: %s\n", (long long) ms, what);
+				best = round ? min(best, ms) : ms;
+			}
+			return best;
+		};
+		const int limit = qEnvironmentVariableIsSet("CI") ? 40 : 20;
+		time("Qt looks whether something is dropped on itself, at each move", [&] { (void) tree.list->selectionModel()->selectedIndexes().contains(tree.Row("Hangar")); });
+		FakeDrag drag(tree);
+		int n = 0;
+		time("first move over a folder", [&] { ++n; (void) tree.model->can_drop(-1, n == 1 ? apt->GetID() : n == 2 ? doc.Find("Outside")->GetID() : tree.model->GetID(QModelIndex())); });
+		const qint64 again = time("next move", [&] { drag.Move(InRow(tree, "Hangar", 0.1)); });
+		QVERIFY(drag.Move(InRow(tree, "Hangar", 0.1)));
+		QVERIFY(!drag.Move(InRow(tree, "Outside", 0.5)));
+		QVERIFY2(again <= limit, qPrintable(QString::number(again)));
+
+		// The answer isn't kept for longer than it is true
+		doc.Select("Shed");
+		QVERIFY(drag.Move(InRow(tree, "Outside", 0.5)));
 	}
 
 	void hiddenTreeGetsNoKeys()								// Delete there would remove what nobody can see
@@ -11807,7 +12405,7 @@ private Q_SLOTS:
 		}
 		QWindow * window = tree.list->window()->windowHandle();
 		auto at = [&](const char * name) { return tree.list->viewport()->mapTo(tree.list->window(), tree.list->visualRect(tree.Row(name)).center()); };
-		QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, at("Tower"));
+		QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, at("Tower") + QPoint(0, 3 * tree.list->visualRect(tree.Row("Tower")).height()));		// beside the rows
 		QTest::mouseMove(window, at("Hangar"));
 		QTest::mouseMove(window, at("Taxi"));
 		QPointer<QWidget> list(tree.list);
@@ -13573,7 +14171,7 @@ static QStringList	TestsOf(const QMetaObject& tests)
 // something takes are in none of these parts, but in one of their own, "alone". False if WEDQTTEST_PART makes no sense.
 static bool	TakePart(bool run[2], QStringList args[2])
 {
-	static const QStringList measure_time = { "bigHierarchy" };
+	static const QStringList measure_time = { "bigHierarchy", "bigTreeDrag" };
 	const QString part = qEnvironmentVariable("WEDQTTEST_PART");
 	if (part.isNull()) return true;
 	const QRegularExpressionMatch numbers = QRegularExpression("^([0-9]{1,3})/([0-9]{1,3})$").match(part);

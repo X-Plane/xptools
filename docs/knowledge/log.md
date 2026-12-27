@@ -212,3 +212,4 @@
 2026-12-27 | fix | Hierarchy panel: `Settle` does all that the release would do, so a selected node without a row goes with a lost release too, and no step comes after an undo → wed-ui-panes.md, gui-framework.md
 2026-12-27 | update | Hierarchy panel: lock, eye, Delete, context menu, and which row is current after a deletion → wed-ui-panes.md
 2026-12-27 | fix | The log closes after the application is gone, as an upload can last until then if the display is lost; which of a document and its floating panel is active for Qt → wed-network-and-filecache.md, wed-core-services.md, gui-framework.md
+2026-12-27 | update | Hierarchy panel: drag and drop, `DropTarget`, how long `can_drop` takes; real mouse input for WEDQtTest on Wayland → wed-ui-panes.md, gui-framework.md

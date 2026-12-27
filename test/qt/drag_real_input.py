@@ -2,6 +2,8 @@
 """Drags with real mouse input, between two copies of XWinQtTest: what QTest can't do on Wayland, Windows and the Mac.
 
 usage: drag_real_input.py <path to XWinQtTest>
+       drag_real_input.py --commands        for treeDragsWithARealMouse of WEDQtTest, which starts it. Each line it reads is a list, "move 10 10; down; glide 90 90 20; up":
+                                            it does all of that, then prints "done". Also: key <code of linux/input-event-codes.h>, sleep <seconds>.
 
 Run it INSIDE a virtual KWin, with a D-Bus of its own; it refuses to touch a real screen:
     dbus-run-session kwin_wayland --virtual --no-lockscreen --xwayland --exit-with-session "drag_real_input.py <XWinQtTest>"
@@ -123,10 +125,28 @@ class Program:
         self.p.wait(30)
         return log
 
-def main(binary):
+def only_virtual():
     screens = kwin("tell(workspace.screens.map(s => String(s.name)))")
     if not screens or not all(s.startswith("Virtual") for s in screens):
         raise SystemExit("not in a virtual KWin (screens: %s)" % screens)
+
+def commands():
+    only_virtual()
+    ei, at = Input(), (0, 0)
+    print("ready", flush=True)
+    for line in sys.stdin:
+        for what, *n in (c.split() for c in line.split(";") if c.strip()):
+            n = [float(x) for x in n]
+            if what == "move": at = n; ei.move(*at)
+            elif what == "glide": ei.glide(at, n[:2], int(n[2])); at = n[:2]
+            elif what in ("down", "up"): ei.button(what == "down")
+            elif what == "key": ei.key(int(n[0]))
+            elif what == "sleep": time.sleep(n[0])
+            else: raise SystemExit("what is %s?" % what)
+        print("done", flush=True)
+
+def main(binary):
+    only_virtual()
     x11 = os.environ.get("QT_QPA_PLATFORM") == "xcb"
     ei, failures = Input(), 0
     for name, mode, where, escape, want_source, want_other in CASES:
@@ -164,4 +184,5 @@ def main(binary):
 
 if __name__ == "__main__":
     if len(sys.argv) != 2: raise SystemExit(__doc__)
+    if sys.argv[1] == "--commands": sys.exit(commands())
     sys.exit(main(sys.argv[1]))

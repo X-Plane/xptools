@@ -642,7 +642,9 @@ A search field, a `QTreeView` and the number of selected rows, while searching a
 - `TargetMoveAction` reaches only a sender in this program or on Windows. On X11 and Wayland another program hears a plain move, so a
   pane that takes foreign drags must not answer with a move that it did itself.
 - On X11 under KWin's Xwayland, Escape doesn't cancel a drag: KWin keeps that key (others arrive), and the release then drops.
-- QTest can start a real drag only on X11. `test/qt/drag_real_input.py` does it on Wayland, and says how to do it by hand elsewhere.
+- QTest can start a real drag only on X11. `test/qt/drag_real_input.py` does it on Wayland, and says how to do it by hand elsewhere. With `--commands` it is the mouse of
+  `treeDragsWithARealMouse` in WEDQtTest, which needs KWin 6 (`headless.sh wayland`) and is skipped elsewhere, as in CI.
+- A view of Qt that starts a drag itself (`QAbstractItemView::startDrag`) needs an `XWinQtKeep` and an `XWinQtLoop` round `exec`, and `XQtKeyTracker::Clear` after it: see `HierarchyView`.
 - On Windows, Qt turns `\r\n` in text from other programs into `\n`.
 - **On Wayland only the focused program sees the clipboard**, and it gets it with the focus. Qt uses `wl_data_device`: 6.12 knows only
   `zwlr_data_control`, not `ext_data_control`, and uses it only if `QT_WAYLAND_USE_DATA_CONTROL=1`.

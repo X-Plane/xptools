@@ -312,7 +312,7 @@ The model of the tree in `WED_HierarchyPanel`, which is to replace the hierarchy
   renamed stays until the next `Fill`.
 - A thing's name is its property "Name", which for a taxi route on a runway comes from the runway and can't be edited. A taxi sign can't be edited here, as it needs its own editor.
 - `setData` does nothing if the text is unchanged. Otherwise a name that isn't UTF-8 would be damaged by opening and closing the editor.
-- It has no `removeRows`, on purpose: after a drop Qt's view asks the model to remove the dragged rows (`QAbstractItemViewPrivate::clearOrRemove`), which WED has moved already.
+- It has no `removeRows`, on purpose: after a drop Qt's own `startDrag` asks the model to remove the dragged rows (`QAbstractItemViewPrivate::clearOrRemove`), which WED has moved already.
 - The lock and the eye are drawn (`StateIcon`), in the color of the view's text. Strength is applied to the finished picture: with `QPainter::setOpacity`, overlaps
   show, and `CompositionMode_Clear` clears only partly. The `QIcon` has a second picture for selected rows, stronger and in the color of the name there: `HighlightedText`, but `Text` with the styles of
   Windows, which give all rows of a tree the same names (by Qt's source).
@@ -328,6 +328,16 @@ A `QTreeView` over that model, in a dock panel that is a tab behind the library.
   the button is up, and when the tree loses the focus or is hidden. Call it before anything that works on the document's selection, as a drag. `mHeld` is what the last mouse event said. `QGuiApplication::mouseButtons()` alone won't do,
   as it is wrong after some popups and drags. Another button pressed meanwhile is ignored, and other keys leave the gesture as it began.
   Not at the viewport's `Leave`, which might cover the menu bar of the Mac. Not tried: by Qt's source (`QWidgetWindow::handleEnterLeaveEvent`) a `Leave` of the window may come while the button is down, and a selection that is drawn past the edge would then be two steps.
+- **Drag and drop** is Qt's `InternalMove`: it finds the row, draws the line, scrolls at the edges, and refuses what comes from another view, so also from another document. The dragged data is empty: what moves is the
+  document's selection, by `WED_DoMoveSelectionTo` (one step "Reorder"). So `HierarchyView::startDrag` first makes the selection what the tree marks: it drops what has no row, and calls `Settle`.
+  - `DropTarget` turns the row into a position in the document: with a search they differ. Qt says "behind the folder" for the lower edge of an open folder's row, but draws the line above its first child, so that is where it goes.
+    `dropIndicatorPosition()` is right only while Qt asks the model (`can_drop`, `on_drop`).
+  - A drop on the place where the things are already makes no step.
+  - Qt asks `can_drop` at each move of the mouse, and `WED_CanMoveSelectionTo` takes about 100 ms for 10000 taxiways of 20 points. So `CanDrop` keeps the answer per folder, for as long as `WED_Archive::CacheKey` stays the same.
+  - Where a drop is refused, Qt leaves its line at the last place that was allowed; `dragMoveEvent` hides it. Qt's `startDrag` also forgets that place at its end, which only it can do, so ours hides the line.
+  - Qt drags with any button (`QAbstractItemView::mouseMoveEvent`), so a right click that slips would be a drag and no menu. `mouseMoveEvent` passes on only moves with the left one.
+  - A press on a row and a move is a drag now, so rows can be selected by drawing only from the empty area.
+  - `startDrag` is our own for the picture under the mouse only. Nothing in it may live on the stack with the view as its parent while `exec` runs, as the document can close then.
 - **Names** are edited with Qt's own triggers and delegate: double-click, F2 (Return on the Mac), Tab goes on with the next row. A click on the lock or the eye makes that cell the current one, so `currentChanged` goes back to the name's; else F2 would edit nothing.
   - What is typed becomes a step "Change Name" as soon as the editor loses the focus, also when the user switches to another window. That is Qt's doing. **What moves no focus has to call `EndEdit`**: commands (first in `WED_DocumentWindow::HandleCommand`)
     and closing (`msg_DocWillClose`). The buttons of the panels do it too (`PanelButton`), else a question comes while Qt hides the tree. Undo and Redo drop the text, as saving it would empty the redo list. `wed_autoClosePane` and `wed_autoOpenPropPane` come when the mouse moves, and end nothing.

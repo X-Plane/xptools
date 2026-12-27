@@ -3,6 +3,7 @@
 #include "WED_Archive.h"
 #include "WED_Globals.h"
 #include "WED_Group.h"
+#include "WED_GroupCommands.h"
 #include "WED_Menus.h"
 #include "WED_Messages.h"
 #include "WED_RampPosition.h"
@@ -17,14 +18,19 @@
 #include "IGIS.h"
 #include "IOperation.h"
 #include "ISelection.h"
+#include "XQtKeys.qt.h"
 #include "XWin.qt.h"
 
 #include <QContextMenuEvent>
+#include <QDrag>
+#include <QDragMoveEvent>
 #include <QGuiApplication>
 #include <QHeaderView>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QPixmap>
 #include <QPointer>
 #include <QScopedValueRollback>
 #include <QScrollBar>
@@ -68,6 +74,7 @@ public:
 		return nullptr;
 	}
 
+	bool	DropsBelowRow(void) const	{ return dropIndicatorPosition() == BelowItem; }	// while the model is asked about a drop: at the lower edge of a row
 	bool	KeepsOthers(void) const		{ return mKeepOthers; }							// what is selected but has no row stays so
 	bool	Waits(void)					{ return mHeld && (mUntold = true); }			// for the release
 	void	Settle(void)				// Does what the release would do, as that may never come: tells the document. What is marked is what the user sees.
@@ -114,7 +121,7 @@ protected:
 	void	mouseMoveEvent(QMouseEvent * e) override
 	{
 		mHeld = e->buttons() & Qt::LeftButton;
-		if (!mOnIcon || !e->buttons()) QTreeView::mouseMoveEvent(e);		// else it would draw a selection
+		if (!e->buttons() || (mHeld && !mOnIcon)) QTreeView::mouseMoveEvent(e);		// from an icon it would draw a selection or drag, and Qt drags with any button
 	}
 	void	mouseReleaseEvent(QMouseEvent * e) override
 	{
@@ -155,6 +162,51 @@ protected:
 		im->popup = &menu;
 		menu.exec(e->globalPos());
 		im->popup = nullptr;
+	}
+	QPixmap	DragPicture(void)				// the name of what is dragged, or how many
+	{
+		const QItemSelection marked = selectionModel()->selection();
+		int count = 0;
+		for (const QItemSelectionRange& range : marked) count += range.height();
+		const QString text = count == 1 ? marked.first().topLeft().data().toString() : QString("%1 objects").arg(count);
+		QLabel label(fontMetrics().elidedText(text, Qt::ElideRight, viewport()->width() / 2), this);
+		label.setTextFormat(Qt::PlainText);
+		label.setMargin(3);
+		label.setAutoFillBackground(true);
+		label.setBackgroundRole(QPalette::Highlight);
+		label.setForegroundRole(QPalette::HighlightedText);
+		label.adjustSize();
+		return label.grab();
+	}
+	// Not Qt's own: that carries all marked rows in full width under the mouse, over the line that shows where they would go
+	void	startDrag(Qt::DropActions) override
+	{
+		XWinQtImpl * im = XQt_WindowAround(this);
+		if (!im) return;
+		XWinQtKeep keep(im);
+		mKeepOthers = false;					// what moves is what the document has selected, and that must be what is marked
+		Settle();								// the drag gets the release
+		if (!im->owner || !selectionModel()->hasSelection()) return;
+		const int beside = style()->pixelMetric(QStyle::PM_SmallIconSize, nullptr, this);
+
+		QDrag * drag = new QDrag(this);			// deletes itself
+		drag->setMimeData(model()->mimeData({}));
+		drag->setPixmap(DragPicture());
+		drag->setHotSpot(QPoint(-beside, -beside / 2));
+		{
+			XWinQtLoop running;
+			drag->exec(Qt::MoveAction);
+		}
+		XQtKeyTracker::Get().Clear();			// Qt keeps the keys of the drag to itself
+		if (im->owner) setDropIndicatorShown(false);		// else the next drag begins with the line of this one
+	}
+	void	dragMoveEvent(QDragMoveEvent * e) override
+	{
+		setDropIndicatorShown(true);
+		QTreeView::dragMoveEvent(e);
+		if (e->isAccepted()) return;
+		setDropIndicatorShown(false);			// Qt would leave the line at the last place that was allowed
+		viewport()->update();
 	}
 	void	focusOutEvent(QFocusEvent * e) override
 	{
@@ -235,7 +287,7 @@ static set<int>	SelectedIn(IResolver * resolver)
 }
 
 WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver) :
-	mParent(parent), mArchive(archive), mResolver(resolver), mWidgets(new Widgets), mSelected(SelectedIn(resolver)), mMarking(false), mMissed(0)
+	mParent(parent), mArchive(archive), mResolver(resolver), mWidgets(new Widgets), mSelected(SelectedIn(resolver)), mMarking(false), mCanDropKey(-1), mMissed(0)
 {
 	QWidget * box = mWidgets->box = new QWidget;
 	mWidgets->search = new QLineEdit;
@@ -248,6 +300,7 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 	list->setHeaderHidden(true);
 	list->setUniformRowHeights(true);
 	list->setSelectionMode(QAbstractItemView::ExtendedSelection);
+	list->setDragDropMode(QAbstractItemView::InternalMove);
 	list->header()->setMinimumSectionSize(1);
 	list->header()->setStretchLastSection(false);
 	list->header()->setSectionResizeMode(QHeaderView::Fixed);
@@ -274,6 +327,8 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 		parent->DispatchHandleCommand(gui_Clear);
 	};
 	mWidgets->model->on_rename = [this, alive](int id, const string& name) { if (alive) Rename(id, name); };
+	mWidgets->model->can_drop = [this, alive](int row, int parent) { return alive && CanDrop(row, parent); };
+	mWidgets->model->on_drop = [this, alive](int row, int parent) { return alive && Drop(row, parent); };
 	window->AddPanel("hierarchy", "Hierarchy", xwin_panel_left, PANEL_WIDTH, box, 0, "library");
 
 	Update(false);
@@ -508,6 +563,59 @@ void	WED_HierarchyPanel::Toggle(int id, int column, bool all)
 		t->SetNthProperty(n, val);
 	}
 	if (started) started->CommitCommand();
+}
+
+// With a search a row of the tree isn't the position in the document. And below the line of an open folder is in front of its first child: that is
+// where the view draws the line. The view itself would answer "behind the folder".
+pair<WED_Thing *, int>	WED_HierarchyPanel::DropTarget(int row, int parent) const
+{
+	const HierarchyView * list = mWidgets->list;
+	const WED_HierarchyModel * model = mWidgets->model;
+	QModelIndex in = model->Find(parent);
+	if (row > 0 && list->DropsBelowRow())
+	{
+		const QModelIndex above = model->index(row - 1, 0, in);
+		if (list->isExpanded(above) && model->rowCount(above))
+		{
+			in = above;
+			row = 0;
+		}
+	}
+	auto thing = [&](const QModelIndex& at) { return dynamic_cast<WED_Thing *>(mArchive->Fetch(model->GetID(at))); };
+	WED_Thing * folder = thing(in);
+	if (!folder) return { nullptr, 0 };
+	if (row < 0 || !model->rowCount(in)) return { folder, folder->CountChildren() };
+	WED_Thing * beside = thing(model->index(row ? row - 1 : 0, 0, in));		// directly behind it, else in front of it. What the search hides can follow.
+	if (!beside) return { nullptr, 0 };
+	return { folder, beside->GetMyPosition() + (row ? 1 : 0) };
+}
+
+bool	WED_HierarchyPanel::CanDrop(int row, int parent)
+{
+	const auto [in, position] = DropTarget(row, parent);
+	if (!in) return false;
+	if (mCanDropKey != mArchive->CacheKey()) mCanDrop.clear();
+	mCanDropKey = mArchive->CacheKey();
+	auto known = mCanDrop.find(in->GetID());				// the position makes no difference
+	if (known == mCanDrop.end()) known = mCanDrop.emplace(in->GetID(), WED_CanMoveSelectionTo(mResolver, in, position)).first;
+	return known->second;
+}
+
+bool	WED_HierarchyPanel::Drop(int row, int parent)
+{
+	const auto [in, position] = DropTarget(row, parent);
+	if (!WED_CanMoveSelectionTo(mResolver, in, position)) return false;
+	vector<WED_Thing *> things;
+	WED_GetSelectionInOrder(mResolver, things);
+	if (things.empty()) return false;
+	const int count = things.size(), first = things[0]->GetMyPosition();
+	bool there = things[0]->GetParent() == in && position >= first && position <= first + count && first + count <= in->CountChildren();
+	for (int n = 0; there && n < count; ++n) there = in->GetNthChild(first + n) == things[n];
+	if (there) return true;									// they are there already, one behind the other: no step
+
+	XWinQtKeep keep(XQt_WindowAround(mWidgets->box));
+	WED_DoMoveSelectionTo(mResolver, in, position);
+	return true;
 }
 
 void	WED_HierarchyPanel::EndEdit(bool save)

@@ -1133,3 +1133,31 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **No undo step** if everything has that value already.
 - **If a click on an icon ends the edit of a name that shows a question,** the icon still toggles after the answer (decision 99).
 - **Reverse:** `Toggle` in `WED_HierarchyPanel.qt.cpp`.
+
+## 111. A press on a row drags, and a selection is drawn from the empty area (2026-12-27, part 8, Task 7)
+
+- **Question:** pressing on a row and moving could draw a selection, as until now in the new tree, or drag the row.
+- **Choice:** Qt's default for a view with drags: from any row it drags, and what is marked goes with it. From the empty area below the rows it draws a selection. Shift and Ctrl with clicks select as before.
+- **Only the left button.** Qt drags with any, so a right click that slips a little would move objects instead of opening the menu.
+- **Cost:** in a tree that fills the panel there is no empty area below the rows.
+- **Reverse:** `setDragDropMode` in `WED_HierarchyPanel.qt.cpp`; without it there is no drag at all.
+
+## 112. A drag moves what the tree marks, and nothing else (2026-12-27, part 8, Task 7)
+
+- **Question:** as for Delete (109): something can be selected that has no row. `WED_DoMoveSelectionTo` would move that too, or refuse everything because of it.
+- **Choice:** it leaves the selection when the drag starts. If the drag is cancelled, the selection stays like that, as after a click.
+- **Cost:** a step "Change Selection" before the "Reorder", if the selection changes. One undo brings all objects back to their places.
+- **A drop where the things are already** makes no step.
+- **During a search** drops work: a thing goes directly behind the row above the line, so hidden ones may come after it. The old pane allowed that only without a filter on classes, which WED never has.
+- **Reverse:** `HierarchyView::startDrag`; for the second point `there` in `WED_HierarchyPanel::Drop`.
+
+## 113. What a drag in the tree looks like (2026-12-27, part 8, Task 7)
+
+- **Question:** Qt shows the marked rows in full width under the mouse. On screenshots they covered the line that shows where the drop goes, and the names round it.
+- **Options:** leave it; no picture; a small one beside the mouse.
+- **Choice:** the third one: the name, or "3 objects", in the colors of the selection, below and to the right of the mouse. The line is Qt's.
+- **The line is hidden where a drop is refused.** Qt would leave it at the last place that was allowed.
+- **Under the line of an open folder** means "as its first child", since that is where the line is drawn. Qt's own answer is "behind the folder".
+- **Cost:** `startDrag` is our own code, about 25 lines with the picture.
+- **Reverse:** call `QTreeView::startDrag` instead of the lines with `QDrag`, and remove `DragPicture`.
+- **Not done:** a closed folder doesn't open when the mouse waits over it. `setAutoExpandDelay` would do that.

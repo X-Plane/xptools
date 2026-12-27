@@ -2,9 +2,12 @@
 #define WED_HierarchyPanel_H
 
 #include "GUI_Listener.h"
+#include <map>
 #include <set>
 #include <string>
+#include <utility>
 
+using std::pair;
 using std::set;
 using std::string;
 
@@ -12,6 +15,7 @@ class	GUI_Commander;
 class	IDocPrefs;
 class	IResolver;
 class	WED_Archive;
+class	WED_Thing;
 class	XWin;
 
 // The tree of all things of a document, in a panel "hierarchy" of its window, as a tab behind "library". Qt widgets, but no Qt in this header.
@@ -48,6 +52,9 @@ private:
 
 	void			Rename(int id, const string& name);		// can show an alert
 	void			Toggle(int id, int column, bool all);	// the lock or the eye. all: whatever is selected gets what this one gets.
+	pair<WED_Thing *, int>	DropTarget(int row, int parent) const;		// the new parent and the position in it, for a row of the tree as in QAbstractItemModel::dropMimeData. Null if it is gone.
+	bool			CanDrop(int row, int parent);
+	bool			Drop(int row, int parent);		// moves what the document has selected. False if that can't be.
 
 	GUI_Commander *				mParent;
 	WED_Archive *				mArchive;
@@ -57,6 +64,8 @@ private:
 	set<int>					mSelected;			// what the document had selected at its last message, also what has no row
 	int							mBefore[2];			// the first row in view and the current one from before the search, to go back to if nothing is selected at its end
 	bool						mMarking;			// the tree's selection changes, but not by the user
+	std::map<int, bool>			mCanDrop;			// whether the selection can go into this folder, as Qt asks at each move of the mouse and it takes 100 ms with 10000 taxiways
+	long long					mCanDropKey;		// the archive's CacheKey that those answers are for
 	intptr_t					mMissed;			// what has changed while a name was being written. The tree can't be filled then: that deletes the editor, which Qt still uses.
 };
 
