@@ -517,6 +517,7 @@ bool	WED_Document::IsOnDisk(void)
 
 bool	WED_Document::TryClose(void)
 {
+	BroadcastMessage(msg_DocWillClose, 0);
 	if (IsDirty())
 	{
 		string msg = string("Save changes to scenery package ") + mPackage + string(" before closing?");

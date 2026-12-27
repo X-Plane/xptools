@@ -1010,3 +1010,18 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Cost:** a shortcut in the middle of a drawn selection makes one step more. A command that comes neither from the keyboard nor after a loss of the focus, as from the MCP server, still finds the old selection until the release.
 - **Also:** the plan of the fix was to ask only Qt whether the button is down. That is wrong after some popups and drags (seen on Wayland and Windows, see `XWin::TrackDragClick`), so the tree notes it from its own mouse events and asks Qt only when a key comes.
 - **Reverse:** `Settle` in `WED_HierarchyPanel.qt.cpp`.
+
+## 97. When a typed name in the tree is saved, and when it is dropped (2026-12-27, part 8, Task 5)
+
+- **Question:** a name is being typed in the hierarchy, without Return yet, and the user does something else.
+- **Choice:** Qt's rule: it is saved as soon as the editor loses the focus, also by a switch to another window or program. We add only what moves no focus: menu commands, and closing or quitting. Undo and Redo drop the text. Escape does too.
+- **Reason:** typed text isn't lost, and nothing of Qt is rebuilt. Redo would have nothing left to redo if the name was saved first. As long as the field has something of its own to undo, Undo goes to the field.
+- **Cost:** who types a wrong name and looks something up in another program finds it saved. One undo brings the old one back.
+- **Reverse:** `EndEdit` in `WED_HierarchyPanel.qt.cpp` and its callers in `WED_DocumentWindow.cpp`.
+
+## 98. A double-click in the tree renames, also a folder (2026-12-27, part 8, Task 5)
+
+- **Question:** in many programs a double-click opens a folder. Qt's tree edits the name if it can be edited, and opens the folder only if not.
+- **Choice:** as Qt has it. The old pane also edited with the mouse. The triangle and the keys Left and Right open and close.
+- **Also:** F2 after a click on the lock or the eye edits the name of that row. A second slow click no longer does, and Return only on the Mac. Taxi signs, and taxi routes on a runway, can't be renamed here.
+- **Reverse:** `setEditTriggers` in `WED_HierarchyPanel.qt.cpp`.

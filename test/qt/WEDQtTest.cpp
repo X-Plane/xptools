@@ -1776,6 +1776,19 @@ struct Hierarchy {
 		while (list->indexBelow(last).isValid()) last = list->indexBelow(last);
 		return list->viewport()->mapTo(ImplOf(doc.w), QPoint(x, list->visualRect(last).bottom() + 20));
 	}
+	QLineEdit *	Editor(void) const					// a closed one is hidden, and deleted later
+	{
+		for (QLineEdit * e : list->viewport()->findChildren<QLineEdit *>()) if (!e->isHidden()) return e;
+		return nullptr;
+	}
+	void		Edit(const string& name) const		{ Edit(doc.Find(name)->GetID()); }
+	void		Edit(int id) const					// selects it too
+	{
+		list->scrollTo(model->Find(id));
+		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, list->viewport()->mapTo(ImplOf(doc.w), list->visualRect(model->Find(id)).center()));
+		QTest::keyClick(doc.Window(), APL ? Qt::Key_Return : Qt::Key_F2);
+		QVERIFY(Editor());
+	}
 	bool		IsInView(const string& name) const	{ return list->viewport()->rect().contains(list->visualRect(Row(name)).center()); }
 	static set<string>	Names(const Doc& doc, const set<int>& ids)
 	{
@@ -9859,12 +9872,16 @@ private Q_SLOTS:
 		{
 			if (ctrl && what == "double click") break;
 			doc.w->HandleCommand(gui_SelectNone);
-			if (what == "double click") tree.Click("Taxi");
+			if (what == "double click")						// on something that has no name to edit, else that begins
+			{
+				QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), R"([{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@L}A", "point.latitude": 42.001, "point.longitude": -71.001}}])"), string());
+				tree.Click("{@L}A");
+			}
 			node->StartOperation("Select");
 			WED_GetSelect(doc.d)->Insert(node);
 			node->CommitOperation();
 			const Qt::KeyboardModifiers m = ctrl ? Qt::ControlModifier : Qt::NoModifier;
-			const QPoint from = tree.At("Taxi"), mid = tree.At("Hangar"), to = tree.At("Tower");
+			const QPoint from = tree.At(what == "double click" ? "{@L}A" : "Taxi"), mid = tree.At("Hangar"), to = tree.At("Tower");
 			int before_release = -1;
 			const QStringList made = NewSteps(doc, [&]
 			{
@@ -9891,8 +9908,8 @@ private Q_SLOTS:
 			QCOMPARE(before_release, 0);
 			QCOMPARE(made, QStringList("Change Selection"));
 			QCOMPARE(WED_GetSelect(doc.d)->IsSelected(node), ctrl);
-			QCOMPARE(tree.Marked().size(), size_t(3));
-			QCOMPARE(tree.Selected().size(), size_t(ctrl ? 4 : 3));
+			QCOMPARE(tree.Marked().size(), size_t(what == "double click" ? 4 : 3));
+			QCOMPARE(tree.Selected().size(), tree.Marked().size() + ctrl);
 		}
 	}
 
@@ -10526,28 +10543,613 @@ private Q_SLOTS:
 		Doc doc = NewDoc();
 		FILL(doc);
 		Hierarchy tree(doc);
-		tree.model->on_rename = [&](int id, const string& name)
-		{
-			WED_Thing * t = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(id));
-			t->StartCommand("Change Name");
-			t->SetName(name);
-			t->CommitCommand();
-		};
-		tree.Click("Hangar");
-		tree.list->edit(tree.Row("Hangar"));
-		QLineEdit * editor = tree.list->viewport()->findChild<QLineEdit *>();
-		QVERIFY(editor);
-		QTRY_VERIFY(editor->hasFocus());
-		editor->selectAll();
+		tree.Edit("Hangar");
 		doc.Type("Shed");
 		QCOMPARE(NewSteps(doc, [&] { ImplOf(doc.w)->findChild<QDockWidget *>("library")->raise(); }), QStringList("Change Name"));
 		QVERIFY(doc.Find("Shed") && !doc.Find("Hangar"));
 		Library lib(doc);
 		QTRY_VERIFY(lib.list->hasFocus());
 		ToFront(tree.dock);
-		QVERIFY(!tree.list->viewport()->findChild<QLineEdit *>());
+		QVERIFY(!tree.Editor());
 		QVERIFY(tree.IsOnly("Shed"));
-		tree.model->on_rename = nullptr;
+	}
+
+	static QTabBar *	TabsOf(QDockWidget * dock)				// null if it isn't a tab
+	{
+		for (QTabBar * bar : static_cast<QMainWindow *>(dock->parentWidget())->findChildren<QTabBar *>(Qt::FindDirectChildrenOnly))
+			for (int n = 0; n < bar->count(); ++n)
+				if (bar->isVisible() && bar->tabText(n) == dock->windowTitle()) return bar;
+		return nullptr;
+	}
+	static void	ClickTab(QDockWidget * dock)
+	{
+		QTabBar * tabs = TabsOf(dock);
+		QVERIFY(tabs);
+		for (int n = 0; n < tabs->count(); ++n)
+			if (tabs->tabText(n) == dock->windowTitle()) Library::Click(tabs, tabs->tabRect(n).center());
+	}
+	static void	ClickMap(const Doc& doc)
+	{
+		int b[4];
+		doc.w->GetMapPane()->GetMap()->GetBounds(b);
+		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2));
+	}
+
+	void treeRenames()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		const QStringList change("Change Name");
+		auto steps = [&](std::function<void(void)> what) { return NewSteps(doc, what); };
+		auto edits = [&](const char * name) { QLineEdit * e = tree.Editor(); return e && e->hasFocus() && e->text() == name && e->selectedText() == name; };
+
+		QCOMPARE(steps([&] { QTest::mouseDClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.At("Hangar")); }), QStringList("Change Selection"));
+		QVERIFY(edits("Hangar"));
+		QCOMPARE(steps([&] { doc.Type("Shed"); }), QStringList());
+		QCOMPARE(steps([&] { doc.Key(Qt::Key_Return); }), change);
+		QVERIFY(doc.Find("Shed") && !doc.Find("Hangar") && !tree.Editor() && tree.list->hasFocus());
+		QVERIFY(tree.IsOnly("Shed"));
+		doc.Key(Qt::Key_Z, Qt::ControlModifier);				// right after it
+		QVERIFY(doc.Find("Hangar") && !doc.Find("Shed") && !tree.Editor());
+		QCOMPARE(tree.Row("Hangar").data().toString(), QString("Hangar"));
+		doc.Key(Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+		QVERIFY(doc.Find("Shed"));
+
+		tree.Edit("Shed");
+		QVERIFY(edits("Shed"));
+		QCOMPARE(steps([&] { doc.Type("Hut"); doc.Key(Qt::Key_Return); }), change);
+		QVERIFY(doc.Find("Hut"));
+		tree.Edit("Hut");
+		QCOMPARE(steps([&] { doc.Type("x"); doc.Key(Qt::Key_Escape); }), QStringList());
+		QVERIFY(doc.Find("Hut") && !tree.Editor());
+		tree.Edit("Hut");
+		QCOMPARE(steps([&] { doc.Key(Qt::Key_Return); }), QStringList());
+		QVERIFY(!tree.Editor());
+		tree.Edit("Hut");
+		doc.Type("xy");
+		doc.Key(Qt::Key_Z, Qt::ControlModifier);				// that is for the text
+		QVERIFY(tree.Editor() && doc.Find("Hut"));
+		doc.Key(Qt::Key_Escape);
+
+		WED_Thing * tower = doc.Find("Tower");
+		tower->StartCommand("Name");
+		tower->SetName("Caf\xe9");								// from an old file: no UTF-8
+		tower->CommitCommand();
+		tree.Edit("Caf\xe9");
+		QCOMPARE(steps([&] { doc.Key(Qt::Key_Return); }), QStringList());
+		QVERIFY(doc.Find("Caf\xe9") && !tree.Editor());
+
+		// Tab goes on with the next one, and at the last there is none
+		tree.Edit("Taxi");
+		QCOMPARE(steps([&] { doc.Type("T1"); doc.Key(Qt::Key_Tab); }), QStringList({ "Change Name", "Change Selection" }));
+		QVERIFY(doc.Find("T1") && edits("Hut"));
+		QVERIFY(tree.IsOnly("Hut"));
+		QCOMPARE(steps([&] { doc.Type("H1"); doc.Key(Qt::Key_Backtab, Qt::ShiftModifier); }), QStringList({ "Change Name", "Change Selection" }));
+		QVERIFY(doc.Find("H1") && edits("T1"));
+		doc.Key(Qt::Key_Escape);
+
+		// After a click on an icon the keys are for the row's name too
+		tree.Click("H1", 1);
+		doc.Key(APL ? Qt::Key_Return : Qt::Key_F2);
+		QVERIFY(edits("H1"));
+		doc.Type("H2");
+		doc.Key(Qt::Key_Backtab, Qt::ShiftModifier);
+		QVERIFY(doc.Find("H2") && edits("T1"));
+		doc.Key(Qt::Key_Escape);
+
+		// What opens nothing: a slow second click, a letter, a double click on an icon
+		tree.Click("T1");
+		tree.Click("T1");
+		QTest::qWait(QApplication::doubleClickInterval() + 50);
+		QVERIFY(!tree.Editor());
+		doc.Type("h");
+		QVERIFY(!tree.Editor());
+		QTest::mouseDClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.At("H2", 1));
+		QVERIFY(!tree.Editor());
+
+		// With a shaky hand it still edits, and draws no selection
+		tree.Click("T1");
+		QCOMPARE(steps([&]
+		{
+			const QPoint from = tree.At("T1");
+			Send(tree.list, ImplOf(doc.w), QEvent::MouseButtonDblClick, from, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+			DragTo(tree.list, ImplOf(doc.w), from, tree.At("H2"), Qt::NoModifier);
+			Send(tree.list, ImplOf(doc.w), QEvent::MouseButtonRelease, tree.At("H2"), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+		}), QStringList());
+		QVERIFY(edits("T1") && tree.IsOnly("T1"));
+
+		QStringList made = steps([&] { doc.Type("T2"); ClickMap(doc); });
+		QCOMPARE(made.value(0), change[0]);
+		QCOMPARE(made.count(change[0]), 1);
+		QVERIFY(doc.Find("T2") && !tree.Editor() && ImplOf(doc.w)->content->hasFocus());
+		tree.Edit("T2");
+		QCOMPARE(steps([&] { doc.Type("T3"); ClickTab(ImplOf(doc.w)->findChild<QDockWidget *>("library")); }), change);
+		QVERIFY(doc.Find("T3"));
+		QTRY_VERIFY(!tree.list->isVisible());
+		QVERIFY(!tree.Editor());
+	}
+
+	void editorSurvivesTheMouse()							// WED sends commands of its own when it moves
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		tree.Edit("Taxi");
+		doc.Type("Lane");
+		struct Watch : public GUI_Commander_Notifiable {
+			void	PreCommandNotification(GUI_Commander *, int command) override { all.insert(command); }
+			set<int>	all;
+		} watch;
+		GUI_Commander::RegisterNotifiable(&watch);
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			const QRect map = ImplOf(doc.w)->content->geometry();
+			for (int n = 1; n < 40; ++n) QTest::mouseMove(doc.Window(), QPoint(map.left() + map.width() * n / 40, map.center().y()));
+			doc.w->DispatchHandleCommand(wed_autoOpenPropPane);		// the mouse sends it only over very narrow ones
+			doc.w->DispatchHandleCommand(wed_autoClosePane);
+		}), QStringList());
+		GUI_Commander::UnregisterNotifiable(&watch);
+		QVERIFY(watch.all.count(wed_autoClosePane));
+		QVERIFY(tree.Editor() && tree.Editor()->hasFocus() && doc.Find("Taxi"));
+		doc.Type("s");
+		doc.Key(Qt::Key_Return);
+		QVERIFY(doc.Find("Lanes"));
+	}
+
+	void typedNameIsKept_data()
+	{
+		QTest::addColumn<bool>("saved_before");
+		QTest::addColumn<QString>("then");						// what becomes of the document
+		QTest::newRow("Ctrl+S")					<< false << "saved";
+		QTest::newRow("Ctrl+S, saved before")	<< true << "saved";
+		QTest::newRow("close box")				<< false << "saved and closed";
+		QTest::newRow("close box, saved before")	<< true << "saved and closed";
+		QTest::newRow("quit")					<< true << "saved and closed";
+		QTest::newRow("close box, cancelled")	<< true << "";
+		QTest::newRow("close box, discarded")	<< true << "closed";
+#if !IBM
+		QTest::newRow("close box, can't save")	<< true << "";
+#endif
+		for (const char * what : { "Duplicate", "strip", "library strip", "library", "search", "panel's X", "Restore Frames", "problems", "metadata" }) QTest::newRow(what) << false << "";
+	}
+	void typedNameIsKept()									// without Return
+	{
+		QFETCH(bool, saved_before);
+		QFETCH(QString, then);
+		const QString what = QTest::currentDataTag();
+		Doc doc = NewDoc();
+		FILL(doc);
+		XWinQtImpl * im = ImplOf(doc.w);
+		string name = "Taxi";
+		QPointer<QDialog> problems;
+		if (what == "problems")
+		{
+			problems = ShowProblems(doc);
+			QVERIFY(problems);
+			Front(doc);
+		}
+		if (what == "metadata")
+		{
+#if HAS_GATEWAY
+			SELECT_AIRPORT(doc, "XTST");
+			WED_Thing * apt = WED_GetCurrentAirport(doc.d);
+			name = "Airfield";								// more than one thing has the name from before
+			apt->StartCommand("Name");
+			apt->SetName(name);
+			apt->CommitCommand();
+#else
+			return;
+#endif
+		}
+		Hierarchy tree(doc);
+		if (what == "library")									// else it is behind the tree
+		{
+			QDockWidget * lib = im->findChild<QDockWidget *>("library");
+			im->addDockWidget(Qt::RightDockWidgetArea, lib);
+			QTRY_VERIFY(lib->widget()->isVisible() && tree.list->isVisible());
+		}
+		const string file = doc.File();
+		tree.Edit(name);
+		if (saved_before)
+		{
+			doc.Key(Qt::Key_Escape);
+			doc.d->Save();									// with the row that is selected now
+			doc.Key(APL ? Qt::Key_Return : Qt::Key_F2);
+		}
+		doc.Type("Typed");
+		QVERIFY(tree.Editor() && !doc.Find("Typed"));
+		if (saved_before) QVERIFY(!doc.d->IsDirty());
+
+		QStringList made;
+		auto does = [&](std::function<void(void)> f) { made = then.contains("closed") ? (f(), QStringList("Change Name")) : NewSteps(doc, f); };
+		if (what.startsWith("Ctrl+S"))		does([&] { doc.Key(Qt::Key_S, Qt::ControlModifier); });
+		if (what.startsWith("close box"))
+		{
+			sSaveAnswers = { what.endsWith("cancelled") ? close_Cancel : what.endsWith("discarded") ? close_Discard : close_Save };
+#if !IBM
+			std::optional<FailingDisk> failing;
+			if (what.endsWith("can't save")) failing.emplace("full in the middle", QStringList());
+#endif
+			if (what.endsWith("can't save"))
+			{
+				vector<string> before, after;					// no event loop here
+				doc.d->GetUndoMgr()->GetUndoNames(before);
+				doc.d->TryClose();
+				doc.d->GetUndoMgr()->GetUndoNames(after);
+				QCOMPARE(after.size(), before.size() + 1);
+				made << QString::fromStdString(after[0]);
+			}
+			else does([&] { CloseBox(doc.w); });
+		}
+		if (what == "quit")
+		{
+			sSaveAnswers = { close_Save };
+			does([&] { QVERIFY(WED_Document::TryCloseAll()); });
+		}
+		if (what == "Duplicate")			does([&] { doc.Key(Qt::Key_D, Qt::ControlModifier | Qt::ShiftModifier); });
+		if (what == "strip")				does([&] { QToolButton * b = StripButtonOf(tree.dock); Library::Click(b, b->rect().center()); });
+		if (what == "library strip")		does([&] { QToolButton * b = StripButtonOf(im->findChild<QDockWidget *>("library")); Library::Click(b, b->rect().center()); });
+		if (what == "library")				does([&] { Library lib(doc); Library::Click(lib.list->viewport(), QPoint(50, 5)); });
+		if (what == "search")				does([&] { Library::Click(tree.search, tree.search->rect().center()); });
+		if (what == "panel's X")			does([&] { tree.dock->close(); });
+		if (what == "Restore Frames")		does([&] { doc.w->DispatchHandleCommand(wed_RestorePanes); });
+		if (what == "problems")				does([&] { problems->activateWindow(); QVERIFY(QTest::qWaitForWindowFocused(problems)); ClickProblem(problems, "Two are wrong"); });
+		if (what == "metadata")				does([&] { gApplication->MenuPicked(doc.w, wed_UpdateMetadata); });
+		if (QTest::currentTestFailed()) return;
+
+		QCOMPARE(made.value(0), QString("Change Name"));
+		QCOMPARE(made.count("Change Name"), 1);
+		QCOMPARE(sSavePrompts, what.startsWith("close box") || what == "quit" ? 1 : 0);
+		if (then.contains("closed"))	QTRY_VERIFY(!doc.IsOpen());
+		else
+		{
+			QVERIFY(doc.Find("Typed") && !doc.Find(name));
+			QVERIFY(!tree.Editor());
+		}
+		const bool in_file = ReadFile(file).find("\"Typed\"") != string::npos;
+		if (then.contains("saved")) QVERIFY(in_file && (then.contains("closed") || !doc.d->IsDirty()));
+		if (what.endsWith("discarded")) QVERIFY(!in_file);
+		if (what == "problems") QCOMPARE(Selected(doc), string("Hangar Tower"));
+		if (what == "Duplicate") QCOMPARE(tree.Rows().count("Typed"), 2);
+	}
+
+	void redoUnderEditor()									// saving what is typed would empty the redo list
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		tree.Edit("Hangar");
+		doc.Type("Shed");
+		doc.Key(Qt::Key_Return);
+		doc.w->DispatchHandleCommand(gui_Undo);
+		QVERIFY(doc.Find("Hangar"));
+		doc.Key(APL ? Qt::Key_Return : Qt::Key_F2);
+		QVERIFY(tree.Editor() && tree.Editor()->text() == "Hangar");
+		doc.Type("Other");
+		doc.w->DispatchHandleCommand(gui_Redo);
+		QVERIFY(!tree.Editor());
+		QTest::qWait(50);
+		QVERIFY(doc.Find("Shed") && !doc.Find("Hangar") && !doc.Find("Other"));
+	}
+
+	void undoUnderEditor_data()
+	{
+		QTest::addColumn<bool>("redo");
+		QTest::newRow("undo") << false;
+		QTest::newRow("redo") << true;
+	}
+	void undoUnderEditor()									// takes away what is being renamed
+	{
+		QFETCH(bool, redo);
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		if (redo)
+		{
+			doc.Select("Tower");
+			doc.w->HandleCommand(gui_Clear);
+			doc.w->HandleCommand(gui_Undo);
+		}
+		tree.list->selectionModel()->setCurrentIndex(tree.Row("Tower"), QItemSelectionModel::NoUpdate);
+		tree.list->edit(tree.Row("Tower"));
+		QVERIFY(tree.Editor() && doc.Find("Tower"));
+		doc.Type("Typed");
+		if (redo) doc.d->GetUndoMgr()->Redo(); else while (doc.Find("Tower")) doc.d->GetUndoMgr()->Undo();		// not as commands, which would end the edit
+		QVERIFY(!tree.Editor());
+		QTest::qWait(50);
+		QVERIFY(!doc.Find("Tower") && !doc.Find("Typed"));
+		QVERIFY(tree.list->hasFocus());							// not whatever comes after the editor
+		if (redo) doc.d->GetUndoMgr()->Undo(); else doc.d->GetUndoMgr()->Redo();
+		QCOMPARE(NewSteps(doc, [&] { tree.Click("Taxi"); }), QStringList("Change Selection"));
+		QTest::mouseDClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.At("Hangar"));
+		QVERIFY(tree.Editor());
+		doc.Type("Shed");
+		doc.Key(Qt::Key_Return);
+		QVERIFY(doc.Find("Shed"));
+	}
+
+	void selectionUnderEditor()								// something else selects, without a command of the window
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		tree.Edit("Hangar");
+		doc.Type("Shed");
+		WED_Thing * taxi = doc.Find("Taxi");
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			taxi->StartOperation("Select");
+			WED_GetSelect(doc.d)->Select(taxi);
+			taxi->CommitOperation();
+		}), QStringList("Select"));
+		QVERIFY(tree.Editor() && tree.Editor()->hasFocus() && tree.IsOnly("Taxi"));
+		QCOMPARE(tree.list->currentIndex().data().toString(), QString("Hangar"));
+		QCOMPARE(NewSteps(doc, [&] { doc.Key(Qt::Key_S, Qt::ControlModifier); }), QStringList("Change Name"));
+		QVERIFY(doc.Find("Shed") && doc.Find("Taxi") && !tree.Editor() && tree.IsOnly("Taxi"));
+	}
+
+	void closeWithEditor_data()
+	{
+		QTest::addColumn<bool>("typed");
+		QTest::newRow("typed") << true;
+		QTest::newRow("only open") << false;
+	}
+	void closeWithEditor()									// another document stays as it is
+	{
+		QFETCH(bool, typed);
+		Doc other = NewDoc();
+		FILL(other);
+		other.d->Save();
+		const string before = other.Content();
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		QPointer<QWidget> list(tree.list);
+		doc.d->Save();
+		tree.list->selectionModel()->setCurrentIndex(tree.Row("Tower"), QItemSelectionModel::NoUpdate);
+		tree.list->edit(tree.Row("Tower"));
+		QVERIFY(tree.Editor());
+		if (typed) doc.Type("Typed");
+		QVERIFY(!doc.d->IsDirty());
+		sSaveAnswers = { close_Discard };
+		QVERIFY(doc.d->TryClose());
+		QVERIFY(!doc.IsOpen());
+		QTRY_VERIFY(!list);
+		QCOMPARE(sSavePrompts, typed ? 1 : 0);
+		QVERIFY(other.Content() == before && !other.d->IsDirty());
+	}
+
+	static string	RunwayInUse(void)						// JSON. By a sign, and by the route after RouteOnRunway. In a function, as moc stumbles over it outside.
+	{
+		return R"([
+			{"class": "WED_Runway", "props": {"hierarchy.name": "09/27", "line.width": 45.0, "runway.surface": "Asphalt"}, "children": [
+				{"class": "WED_RunwayNode", "props": {"point.latitude": 42.01, "point.longitude": -71.01}},
+				{"class": "WED_RunwayNode", "props": {"point.latitude": 42.01, "point.longitude": -70.99}}]},
+			{"class": "WED_TaxiRouteNode", "ref": "a", "props": {"hierarchy.name": "N1", "point.latitude": 42.011, "point.longitude": -71.0}},
+			{"class": "WED_TaxiRouteNode", "ref": "b", "props": {"hierarchy.name": "N2", "point.latitude": 42.012, "point.longitude": -71.0}},
+			{"class": "WED_TaxiRoute", "props": {"hierarchy.name": "Route"}, "sources": ["a", "b"]},
+			{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@R}09-27", "point.latitude": 42.011, "point.longitude": -71.001}}])";
+	}
+
+	static void	RouteOnRunway(const Doc& doc)				// that of RunwayInUse
+	{
+		WED_Thing * route = doc.Find("Route");
+		const int n = route->FindProperty("Runway");
+		PropertyDict_t runways;
+		route->GetNthPropertyDict(n, runways);
+		PropertyVal_t val;
+		val.prop_kind = prop_Enum;
+		val.int_val = 0;
+		for (auto& [value, name] : runways) if (name.first == "09/27") val.int_val = value;
+		QVERIFY(val.int_val);
+		route->StartCommand("Runway");
+		route->SetNthProperty(n, val);
+		route->CommitCommand();
+	}
+
+	static int	IdOf(const Doc& doc, const char * what)		// the first of this class in the airport. A route on a runway has the same name as that.
+	{
+		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
+		for (int n = 0; n < apt->CountChildren(); ++n)
+			if (string(apt->GetNthChild(n)->GetClass()) == what) return apt->GetNthChild(n)->GetID();
+		return 0;
+	}
+
+	void namesNotToEdit()									// a sign has an editor of its own, a route on a runway has the runway's name
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		RouteOnRunway(doc);
+		Hierarchy tree(doc);
+		const int route = IdOf(doc, "WED_TaxiRoute"), sign = IdOf(doc, "WED_AirportSign");
+		QCOMPARE(tree.model->Find(sign).data().toString(), QString("{@R}09-27"));
+		QCOMPARE(tree.model->Find(route).data().toString(), QString("09/27"));
+		for (int id : { route, sign })
+		{
+			tree.list->scrollTo(tree.model->Find(id));
+			const QPoint at = tree.list->viewport()->mapTo(ImplOf(doc.w), tree.list->visualRect(tree.model->Find(id)).center());
+			QCOMPARE(NewSteps(doc, [&] { QTest::mouseDClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, at); }), QStringList("Change Selection"));
+			QVERIFY(!tree.Editor());
+			doc.Key(APL ? Qt::Key_Return : Qt::Key_F2);
+			QVERIFY(!tree.Editor());
+		}
+	}
+
+	void runwayRename_data()
+	{
+		QTest::addColumn<QString>("to");
+		QTest::addColumn<int>("answer");
+		QTest::addColumn<bool>("used");							// a route and a sign refer to it
+		QTest::newRow("illegal, Rename")	<< "Main" << 1 << true;
+		QTest::newRow("illegal, Keep old")	<< "Main" << 0 << true;
+		QTest::newRow("smart")				<< "10/28" << 0 << true;
+		QTest::newRow("nothing refers to it")	<< "10/28" << 0 << false;
+		QTest::newRow("name of another")	<< "13/31" << 0 << true;
+	}
+	void runwayRename()										// it asks and tells while it is written. The same as in the old pane.
+	{
+		QFETCH(QString, to);
+		QFETCH(int, answer);
+		QFETCH(bool, used);
+		Doc doc = NewDoc();
+		FILL(doc);
+		string things = RunwayInUse();
+		if (!used) things = things.substr(0, things.find(",\n\t\t\t{\"class\": \"WED_TaxiRouteNode\"")) + "]";
+		if (to == "13/31")									// before the other, which then comes first
+			QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), R"([{"class": "WED_Runway", "props": {"hierarchy.name": "13/31", "line.width": 45.0, "runway.surface": "Asphalt"}, "children": [
+				{"class": "WED_RunwayNode", "props": {"point.latitude": 42.02, "point.longitude": -71.01}},
+				{"class": "WED_RunwayNode", "props": {"point.latitude": 42.02, "point.longitude": -70.99}}]}])"), string());
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), things.c_str()), string());
+		if (used) RouteOnRunway(doc);
+		Hierarchy tree(doc);
+		const int runway = IdOf(doc, "WED_Runway");
+		auto type = [&]
+		{
+			sAnswers = { answer };
+			sAlerts.clear();
+			sQuestions.clear();
+			doc.Type(to.toLatin1().constData());
+			doc.Key(Qt::Key_Return);
+		};
+		auto undo = [&](int steps) { for (int n = 0; n < steps; ++n) doc.w->HandleCommand(gui_Undo); };
+
+		tree.Edit(runway);
+		doc.Key(Qt::Key_Escape);
+		const string before = doc.Content();
+		const QPoint cell = FindCell(doc, true, [](const GUI_CellContent& c, const string&) { return c.text_val == "09/27" && c.can_edit; });
+		QVERIFY(!cell.isNull());
+		Click(doc, cell);
+		Click(doc, cell);
+		doc.Key(Qt::Key_A, Qt::ControlModifier);
+		const QStringList old_steps = NewSteps(doc, type), old_alerts = sAlerts, old_questions = sQuestions;
+		const string old_content = doc.Content();
+		QVERIFY(old_content != before || answer == 0);
+		QVERIFY(!old_steps.isEmpty());
+		undo(old_steps.size());
+		QVERIFY(doc.Content() == before);
+
+		tree.Edit(runway);
+		QCOMPARE(NewSteps(doc, type), old_steps);
+		QCOMPARE(sAlerts, old_alerts);
+		QCOMPARE(sQuestions, old_questions);
+		QVERIFY(doc.Content() == old_content);
+		QVERIFY(!tree.Editor());
+		undo(old_steps.size());
+		QVERIFY(doc.Content() == before);
+	}
+
+	void renameAsks_data()
+	{
+		QTest::addColumn<QString>("by");
+		QTest::addColumn<bool>("real");
+		for (const char * by : { "Return", "Tab", "map", "row", "tab of the library", "command", "strip", "close box" })
+		{
+			QTest::addRow("%s", by) << by << false;
+			QTest::addRow("%s, real box", by) << by << true;
+		}
+	}
+	void renameAsks()										// The tree has to be filled again, and something ends the edit, in the event loop of the question
+	{
+		QFETCH(QString, by);
+		QFETCH(bool, real);
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		Hierarchy tree(doc);
+		doc.d->Save();
+		tree.Edit("09/27");
+		doc.Type("Main");
+		QPointer<QLineEdit> editor(tree.Editor());
+		QVERIFY(editor);
+		int asked = 0;
+		bool alive = false;
+		int b[4];
+		doc.w->GetMapPane()->GetMap()->GetBounds(b);
+		const QPoint at = by == "row" ? tree.At("Tower") : doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+		auto meanwhile = [&]
+		{
+			++asked;
+			// The user has to let go to answer. Qt drops that when the box is modal, and delivers the press after it.
+			if (by == "map" || by == "row") QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+			WED_Group * group = WED_Group::CreateTyped(doc.d->GetArchive());		// a part of the open command
+			group->SetName("Meanwhile");
+			group->SetParent(WED_GetWorld(doc.d), WED_GetWorld(doc.d)->CountChildren());	// below the others, which stay under the mouse
+			doc.d->GetArchive()->BroadcastMessage(msg_ArchiveChanged, wed_Change_Any);
+			ImplOf(doc.w)->owner->PanelButton();
+			doc.d->BroadcastMessage(msg_DocWillClose, 0);
+		};
+		sWhileAsked = [&]
+		{
+			QEventLoop loop;
+			QTimer::singleShot(0, &loop, meanwhile);
+			QTimer::singleShot(100, &loop, &QEventLoop::quit);
+			loop.exec();
+			alive = editor;
+		};
+		sAnswers = { 1 };
+		sSaveAnswers = { close_Cancel };
+		QTimer watch;
+		connect(&watch, &QTimer::timeout, [&]
+		{
+			QMessageBox * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if (!box || !box->isVisible()) return;
+			watch.stop();
+			if (box->text().contains("illegal"))
+			{
+				meanwhile();
+				QTest::qWait(50);
+				alive = editor;
+				box->defaultButton()->click();
+				watch.start();
+			}
+			else box->escapeButton()->click();				// "Save changes ..."
+		});
+		auto hooks = qScopeGuard([] { gPlatformModalHooks = &kHooks; });
+		if (real)
+		{
+			watch.start(50);
+			gPlatformModalHooks = nullptr;
+		}
+		const QStringList made = NewSteps(doc, [&]
+		{
+			if (by == "Return")				doc.Key(Qt::Key_Return);
+			if (by == "Tab")				doc.Key(Qt::Key_Tab);
+			if (by == "map" || by == "row")
+			{
+				QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+				for (int n = 1; n < 10; ++n) QTest::mouseMove(doc.Window(), at - QPoint(0, 4 * n));		// no button is down
+			}
+			if (by == "tab of the library")	ClickTab(ImplOf(doc.w)->findChild<QDockWidget *>("library"));
+			if (by == "command")			doc.w->DispatchHandleCommand(wed_RestorePanes);
+			if (by == "strip")				{ QToolButton * b = StripButtonOf(tree.dock); Library::Click(b, b->rect().center()); }
+			if (by == "close box")			doc.d->TryClose();
+			QTest::qWait(100);
+		});
+		gPlatformModalHooks = &kHooks;
+		QCOMPARE(asked, 1);
+		QVERIFY(alive);
+		QCOMPARE(made.value(0), QString("Change Name"));
+		QCOMPARE(made.count("Change Name"), 1);
+		QVERIFY(doc.Find("Main") && !doc.Find("09/27"));
+		QTRY_VERIFY(!editor);
+		QVERIFY(tree.model->HasRow(doc.Find("Meanwhile")->GetID()));		// filled after it
+		if (by == "Tab") QVERIFY(tree.Editor() && tree.Editor()->hasFocus());
+		else			 QVERIFY(!tree.Editor());
+		QVERIFY(!XWin::IsBusy());
+		if (by == "row") QCOMPARE(Selected(doc), string("Tower"));		// the document knows it too
+		if (by == "row") QVERIFY(tree.IsOnly("Tower"));
+		if (by == "map") QVERIFY(ImplOf(doc.w)->content->hasFocus());	// that is where the user is now
+		if (by == "strip") Library::Click(StripButtonOf(tree.dock), StripButtonOf(tree.dock)->rect().center());		// opens it again
+		ToFront(tree.dock);
+		Front(doc);
+		QTRY_VERIFY(tree.list->isVisible());
+		tree.Edit("Hangar");									// the view isn't stuck
+		QVERIFY(tree.Editor());
+		doc.Type("Shed");
+		doc.Key(Qt::Key_Return);
+		QVERIFY(doc.Find("Shed"));
 	}
 
 	void closeWithTree_data()

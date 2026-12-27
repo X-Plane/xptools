@@ -327,7 +327,15 @@ A `QTreeView` over that model, in a dock panel that is a tab behind the library.
 - **Until the release the tree marks something else than the document has selected**, and the release may never come (a dialog, a drag). So `HierarchyView::Settle` tells the document early: before a shortcut, before any key if
   the button is up, and when the tree loses the focus or is hidden. Call it before anything that works on the document's selection, as a drag. `mHeld` is what the last mouse event said. `QGuiApplication::mouseButtons()` alone won't do,
   as it is wrong after some popups and drags. Another button pressed meanwhile is ignored, and other keys leave the gesture as it began.
-- A click on the lock or the eye selects nothing, but it makes that cell the current one. F2 then has nothing to edit.
+- **Names** are edited with Qt's own triggers and delegate: double-click, F2 (Return on the Mac), Tab goes on with the next row. A click on the lock or the eye makes that cell the current one, so `currentChanged` goes back to the name's; else F2 would edit nothing.
+  - What is typed becomes a step "Change Name" as soon as the editor loses the focus, also when the user switches to another window. That is Qt's doing. **What moves no focus has to call `EndEdit`**: commands (first in `WED_DocumentWindow::HandleCommand`)
+    and closing (`msg_DocWillClose`). Undo and Redo drop the text, as saving it would empty the redo list. `wed_autoClosePane` and `wed_autoOpenPropPane` come when the mouse moves, and end nothing.
+  - Save is enabled in a document without changes if a name is typed (`HasTypedName`).
+  - **`Rename` can show an alert, and its event loop runs inside `QAbstractItemView::commitData`,** which uses the editor afterwards. A `Fill` or `closeEditor` in there deletes the editor, and WED crashes (tried). So while `mRenaming`, `EndEdit` does nothing
+    and messages are only noted in `mMissed`. A new function that fills the tree or closes the editor must do the same.
+  - `CommitCommand` in `Rename` can be for another command than the one it started: a runway commits that and starts "Smart Runway Rename".
+  - `Fill` closes the editor without saving. Qt then gives the focus to any other widget, so `Update` gives it back to the tree, but only if the editor still had it.
+- A click elsewhere can end an edit that shows an alert. Qt delivers the press only after that and drops the release, so `mousePressEvent` asks whether the button is still down. For the map `XWinQtImpl::Press` does it.
 - **`Fill` resets the model**, so `Update` puts back closed folders (`mClosed`, by ID, also of folders that are gone, as undo brings them back; only those that are there go into the file), the current row and the first row in view.
 - **Search:** all folders are open meanwhile, and `mClosed`, which else follows the view's `expanded` and `collapsed`, stays as it is, so what is opened or closed among the results is forgotten. When it ends, the folders above what is selected open for good; without a selection the tree goes back to where it was (`mBefore`). `Update(true)` goes on even if the rows are the same as before (everything was found), as the folders aren't.
 - Before you open or close many folders, call `scheduleDelayedItemsLayout`. Without a pending layout Qt lays out the tree again for each one: 100 ms instead of 20 for 2000 folders.

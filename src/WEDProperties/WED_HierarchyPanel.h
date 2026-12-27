@@ -3,8 +3,10 @@
 
 #include "GUI_Listener.h"
 #include <set>
+#include <string>
 
 using std::set;
+using std::string;
 
 class	GUI_Commander;
 class	IDocPrefs;
@@ -16,6 +18,7 @@ class	XWin;
 // - The document is the truth for everything here except which folders are open.
 // - A selection made with the mouse reaches the document only when the button goes up, or if that doesn't come, before the next command.
 // - The constructor fills the tree once. After that only messages of the archive do.
+// - A name that is being typed becomes a command when the focus goes elsewhere, which is Qt's doing. Whoever does something else calls EndEdit first.
 // - Delete it before `window` and `parent`. The archive must still be there. The widgets can stay longer.
 class WED_HierarchyPanel : public GUI_Listener {
 public:
@@ -24,6 +27,9 @@ public:
 
 	void			FromPrefs(IDocPrefs * prefs);			// opens all folders that aren't in there
 	void			ToPrefs(IDocPrefs * prefs);
+
+	void			EndEdit(bool save);						// save: a name that is being typed becomes a command of its own. Else it is dropped.
+	bool			HasTypedName(void) const;				// a name is being edited, and its text isn't the thing's name
 
 	virtual	void	ReceiveMessage(
 							GUI_Broadcaster *		inSrc,
@@ -40,6 +46,8 @@ private:
 	void			Reveal(void);					// scrolls to a selected row if none can be seen
 	void			Select(void);					// the document gets the selection of the tree. The window can be gone after it, and we too.
 
+	void			Rename(int id, const string& name);		// can show an alert
+
 	GUI_Commander *				mParent;
 	WED_Archive *				mArchive;
 	IResolver *					mResolver;
@@ -48,6 +56,8 @@ private:
 	set<int>					mSelected;			// what the document had selected at its last message, also what has no row
 	int							mBefore[2];			// the first row in view and the current one from before the search, to go back to if nothing is selected at its end
 	bool						mMarking;			// the tree's selection changes, but not by the user
+	bool						mRenaming;			// Rename is on the stack, and Qt uses the editor after it. So nothing may delete that, also not from the loop of an alert.
+	intptr_t					mMissed;			// what has changed meanwhile
 };
 
 #endif /* WED_HierarchyPanel_H */

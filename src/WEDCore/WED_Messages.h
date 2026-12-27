@@ -43,6 +43,7 @@ enum {
 	msg_DocWillSave,
 	msg_DocSaveDone,						// Also after a save that has failed
 	msg_DocLoaded,
+	msg_DocWillClose,						// before the document is asked whether it has changes to save. It can stay open after this.
 
 	msg_SystemFolderChanged,
 	msg_SystemFolderUpdated,

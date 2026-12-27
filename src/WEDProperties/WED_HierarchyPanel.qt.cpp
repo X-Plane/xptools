@@ -50,6 +50,15 @@ public:
 	std::function<void(void)>	on_select;		// tells the document. After each gesture of the left button, also one that leaves the tree's own selection as it was.
 
 	using QTreeView::scheduleDelayedItemsLayout;
+	using QTreeView::commitData;
+	using QTreeView::closeEditor;
+
+	QLineEdit *	Editor(void) const									// null if no name is being edited
+	{
+		for (QLineEdit * e : viewport()->findChildren<QLineEdit *>())
+			if (!e->isHidden()) return e;							// a hidden one is closed, and deleted later
+		return nullptr;
+	}
 
 	bool	KeepsOthers(void) const		{ return mKeepOthers; }							// what is selected but has no row stays so
 	bool	Waits(void)					{ return mHeld && (mUntold = true); }			// for the release
@@ -61,6 +70,12 @@ public:
 
 protected:
 
+	void	currentChanged(const QModelIndex& now, const QModelIndex& before) override
+	{
+		QTreeView::currentChanged(now, before);
+		// After a click on an icon the keys that edit are for the row's name too
+		if (now.column() > WED_HierarchyModel::NameColumn) selectionModel()->setCurrentIndex(now.siblingAtColumn(WED_HierarchyModel::NameColumn), QItemSelectionModel::NoUpdate);
+	}
 	QItemSelectionModel::SelectionFlags	selectionCommand(const QModelIndex& at, const QEvent * e) const override
 	{
 		if (!dynamic_cast<const QMouseEvent *>(e)) return QTreeView::selectionCommand(at, e);
@@ -72,6 +87,7 @@ protected:
 		if (IsSecondButton(e)) return;
 		Begin(e);
 		QTreeView::mousePressEvent(e);
+		if (e->spontaneous() && !(QGuiApplication::mouseButtons() & e->button())) Settle();		// no release comes: this press ended an edit, and that showed an alert
 	}
 	void	mouseDoubleClickEvent(QMouseEvent * e) override
 	{
@@ -176,7 +192,7 @@ static set<int>	SelectedIn(IResolver * resolver)
 }
 
 WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver) :
-	mParent(parent), mArchive(archive), mResolver(resolver), mWidgets(new Widgets), mSelected(SelectedIn(resolver)), mMarking(false)
+	mParent(parent), mArchive(archive), mResolver(resolver), mWidgets(new Widgets), mSelected(SelectedIn(resolver)), mMarking(false), mRenaming(false), mMissed(0)
 {
 	QWidget * box = mWidgets->box = new QWidget;
 	mWidgets->search = new QLineEdit;
@@ -189,7 +205,6 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 	list->setHeaderHidden(true);
 	list->setUniformRowHeights(true);
 	list->setSelectionMode(QAbstractItemView::ExtendedSelection);
-	list->setEditTriggers(QAbstractItemView::NoEditTriggers);
 	list->header()->setMinimumSectionSize(1);
 	list->header()->setStretchLastSection(false);
 	list->header()->setSectionResizeMode(QHeaderView::Fixed);
@@ -207,6 +222,7 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 	mWidgets->focus.reset(new GUI_QtFocus(parent, box));
 	QPointer<QObject> alive(mWidgets->focus.get());			// the view lives longer than we
 	list->on_select = [this, alive] { if (alive) Select(); };
+	mWidgets->model->on_rename = [this](int id, const string& name) { Rename(id, name); };		// not after Detach
 	window->AddPanel("hierarchy", "Hierarchy", xwin_panel_left, PANEL_WIDTH, box, 0, "library");
 
 	Update(false);
@@ -255,8 +271,11 @@ void	WED_HierarchyPanel::Update(bool new_search)
 	const bool searched = model->IsSearching();
 	int first = model->GetID(list->indexAt(QPoint(0, 0))), current = model->GetID(list->currentIndex());
 	const int place = list->verticalScrollBar()->value();
+	const QWidget * editor = mWidgets->list->Editor();
+	const bool editing = editor && editor->hasFocus();		// not so after a click elsewhere, which ends the edit
 	QScopedValueRollback marking(mMarking, true);
 	if (!model->Fill(mWidgets->search->text()) && !new_search) return;		// the same rows can be open now, or closed again
+	if (editing) list->setFocus();							// Qt has closed the editor, and given the focus to whatever comes after it
 	OpenFolders();
 	if (!searched && model->IsSearching())
 	{
@@ -303,7 +322,7 @@ void	WED_HierarchyPanel::MarkSelected(void)
 	QScopedValueRollback marking(mMarking, true);
 	QModelIndex current = marked->currentIndex();
 	const QItemSelection ranges = model->GetRows(rows);
-	if (!ranges.isEmpty() && !rows.count(model->GetID(current))) current = ranges.first().topLeft();	// the arrow keys go on from there
+	if (!ranges.isEmpty() && !rows.count(model->GetID(current)) && !mWidgets->list->Editor()) current = ranges.first().topLeft();	// the arrow keys go on from there
 	marked->reset();										// without this Qt needs seconds for many separate rows
 	marked->select(ranges, QItemSelectionModel::Select);
 	list->setAutoScroll(false);
@@ -363,6 +382,41 @@ void	WED_HierarchyPanel::Select(void)
 	parent->DispatchHandleCommand(atc ? wed_MapATC : wed_MapSelection);
 }
 
+void	WED_HierarchyPanel::Rename(int id, const string& name)
+{
+	WED_Thing * thing = dynamic_cast<WED_Thing *>(mArchive->Fetch(id));
+	if (!thing) return;
+	XWinQtKeep keep(XQt_WindowAround(mWidgets->box));
+	QPointer<QObject> alive(mWidgets->focus.get());
+	PropertyVal_t val;
+	val.prop_kind = prop_String;
+	val.string_val = name;
+	mRenaming = true;
+	thing->StartCommand("Change Name");
+	thing->SetNthProperty(thing->FindProperty(WED_HierarchyModel::PropertyOf(WED_HierarchyModel::NameColumn)), val);
+	thing->CommitCommand();									// perhaps not the one from above: a runway can end that and start another
+	if (!alive) return;
+	mRenaming = false;
+	ReceiveMessage(mArchive, msg_ArchiveChanged, std::exchange(mMissed, 0));
+}
+
+void	WED_HierarchyPanel::EndEdit(bool save)
+{
+	if (mRenaming || !mWidgets->box) return;
+	HierarchyView * list = mWidgets->list;
+	QPointer<QWidget> editor(list->Editor());
+	if (!editor) return;
+	XWinQtKeep keep(XQt_WindowAround(list));
+	if (save)	list->commitData(editor);
+	if (editor)	list->closeEditor(editor, QAbstractItemDelegate::NoHint);
+}
+
+bool	WED_HierarchyPanel::HasTypedName(void) const
+{
+	const QLineEdit * editor = mWidgets->box ? mWidgets->list->Editor() : nullptr;
+	return editor && editor->text() != mWidgets->list->currentIndex().data(Qt::EditRole).toString();
+}
+
 void	WED_HierarchyPanel::FromPrefs(IDocPrefs * prefs)
 {
 	mClosed.clear();										// ReadIntSetPref leaves it alone if there is nothing to read
@@ -384,6 +438,11 @@ void	WED_HierarchyPanel::ReceiveMessage(
 							intptr_t				inParam)
 {
 	if (inMsg != msg_ArchiveChanged || !mWidgets->box) return;
+	if (mRenaming)
+	{
+		mMissed |= inParam;
+		return;
+	}
 	if (inParam & (wed_Change_CreateDestroy | wed_Change_Topology)) Update(false);
 	const set<int> selected = SelectedIn(mResolver);
 	const bool changed = selected != mSelected;

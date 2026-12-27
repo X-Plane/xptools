@@ -288,6 +288,7 @@ It also reads the X-Plane version from the start of `<xsystem>/Log.txt`
 |---|---|---|
 | `msg_SystemFolderChanged` / `msg_SystemFolderUpdated` | `WED_PackageMgr` | every `WED_LibraryMgr` (full `Rescan`), `WED_StartWindow` (fills its list). **Not** the ResourceMgr, TexMgr or map layers |
 | `msg_LibraryChanged` | `WED_LibraryMgr::Rescan` (end) | only `WED_LibraryPanel` |
+| `msg_DocWillClose` (before `TryClose` asks whether there are changes; the document can stay open) | `WED_Document` | `WED_DocumentWindow` (saves a name that is being typed) |
 | `msg_DocLoaded`, `msg_DocWillSave` | `WED_Document` | `WED_DocumentWindow` (pane prefs, export target) |
 | `msg_DocSaveDone` | `WED_Document::Save` (end, also if it failed) | `WED_DocumentWindow` (title) |
 | `msg_DocumentDestroyed` | `~WED_Document` | `WED_DocumentWindow` (deletes itself), `WED_StartWindow`, and every dialog that keeps the document or its objects: imports, validation, Gateway export, metadata update |

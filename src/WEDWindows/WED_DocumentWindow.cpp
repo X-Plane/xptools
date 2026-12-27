@@ -416,6 +416,14 @@ int	WED_DocumentWindow::HandleKeyPress(uint32_t inKey, int inVK, GUI_KeyFlags in
 
 int	WED_DocumentWindow::HandleCommand(int command)
 {
+	switch(command) {
+	case wed_autoClosePane:								// come with each move of the mouse
+	case wed_autoOpenPropPane:	break;
+	case gui_Undo:										// the field has nothing of its own to undo or redo, else these don't come here
+	case gui_Redo:				mHierarchy->EndEdit(false);	break;		// saving would empty the redo list
+	default:					mHierarchy->EndEdit(true);
+	}
+
 	WED_UndoMgr * um = mDocument->GetUndoMgr();
 
 	//--Add Meta Data Sub Menu-----------------
@@ -664,7 +672,7 @@ int	WED_DocumentWindow::CanHandleCommand(int command, string& ioName, int& ioChe
 	case wed_MoveLast:	return WED_CanReorder(mDocument, 1,1);
 	case wed_BreakApartAgps: return WED_CanBreakApartAgps(mDocument);
 	case wed_ReplaceVehicleObj:  return WED_CanReplaceVehicleObj(WED_GetCurrentAirport(mDocument));
-	case gui_Save:		return mDocument->IsDirty();
+	case gui_Save:		return mDocument->IsDirty() || mHierarchy->HasTypedName();
 	case gui_Revert:	return mDocument->IsDirty() && mDocument->IsOnDisk();
 
 	case gui_SelectAll:		return WED_CanSelectAll(mDocument);
@@ -732,6 +740,8 @@ void	WED_DocumentWindow::ReceiveMessage(
 {
 	if(inMsg == msg_DocumentDestroyed)
 		delete this;
+	else if(inMsg == msg_DocWillClose)
+		mHierarchy->EndEdit(true);
 	else if(inMsg == msg_DocWillSave)
 	{
 		IDocPrefs * prefs = reinterpret_cast<IDocPrefs *>(inParam);
