@@ -985,7 +985,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 ## 94. When the test calls a large hierarchy too slow (2026-12-27, part 8, Task 4)
 
-- **Question:** the plan wants no action on 50 000 objects to take more than 150 ms. Most take 20 to 50, the slowest 100 to 116. But once a step took 377 ms because the machine did something else. What does the test do then?
+- **Question:** the plan wants no action on 50 000 objects to take more than 150 ms. Most take 20 to 50, the slowest 100 to 119. But once a step took 377 ms because the machine did something else. What does the test do then?
 - **Choice:** it measures again, up to three times, and takes the best time of each action. The limit stays 150 ms. Where the variable `CI` is set, as on GitHub, it is 450.
 - **Reason:** a test that fails by chance gets ignored. Machines of the CI are slower, by how much hasn't been measured.
 - **Cost:** in the CI only a change that makes it several times slower is found.
