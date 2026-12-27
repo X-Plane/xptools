@@ -10446,7 +10446,7 @@ private Q_SLOTS:
 		const int count = 50000;
 		auto limit = [](const string& what)					// ms. The machines of the CI are up to twice as slow.
 		{
-			return (what.find("every second one") != string::npos ? 150 : 80) * (qEnvironmentVariableIsSet("CI") ? 2 : 1);
+			return (what.find("every second one") != string::npos ? 150 : 100) * (qEnvironmentVariableIsSet("CI") ? 2 : 1);
 		};
 		Doc doc = NewDoc();
 		WED_Thing * world = WED_GetWorld(doc.d);

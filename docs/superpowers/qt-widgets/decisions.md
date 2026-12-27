@@ -989,7 +989,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 ## 94. When the test calls a large hierarchy too slow (2026-12-27, part 8, Task 4; limits changed in Task 5, fix round 1)
 
 - **Question:** the plan wants no action on 50 000 objects to take more than 150 ms. Once a step took 377 ms because the machine did something else. What does the test do then?
-- **Choice:** it measures again, up to three times, and takes the best time of each action. Actions with every second object selected may take 150 ms (they take 60 to 120), all others 80 ms (5 to 55). Where the variable `CI` is set, as on GitHub, twice that.
+- **Choice:** it measures again, up to three times, and takes the best time of each action. Actions with every second object selected may take 150 ms (they take 60 to 120), all others 100 ms (up to 55, in a full run up to 85). Where the variable `CI` is set, as on GitHub, twice that.
 - **Reason:** a test that fails by chance gets ignored. The CI's Linux and Windows took at most twice as long as here for the whole test.
 - **What a failure means:** an action was too slow three times in a row. For most actions that is about twice as slow as before, so look for something that is now done for each object or for each folder, such as a layout. If all actions are slow, it is the machine.
 - **Reverse:** `limit` and the loop in `bigHierarchy` in `WEDQtTest.cpp`.
