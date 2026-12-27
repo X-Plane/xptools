@@ -444,6 +444,22 @@ See [utils-geometry.md](knowledge/utils-geometry.md#point2-is-lon-lat-in-degrees
 `calc_error` dots against the wrong vector (WED only calls it with both allowed).
 See [utils-geometry.md](knowledge/utils-geometry.md).
 
+### Opening a document right after another has closed can leave WED's focus on the start window
+Seen 2026-12-27 on Wayland under load, about once in 200 times: keys then don't reach the map until another window has been active. When the
+last document closes, the system activates the start window. If a new document opens before that arrives, `XWinQtImpl::Begin`
+(`src/UI/XWin.qt.cpp`) finds `isActiveWindow()` true without an active window, sends `Activate(1)` and sets `sent_active`. Then the start
+window becomes active and takes the focus of the commanders, and the real activation of the document is dropped, as `sent_active` is set.
+`WEDQtTest` waits for the start window before it opens a document (`NewDoc`); take that out with the fix.
+See [gui-framework.md](knowledge/gui-framework.md).
+
+### Quitting during a download can crash
+`WED_Main` (`src/WEDCore/WED_AppMain.cpp`) closes `gLogFile` at its end, and the downloads end only later, in the destructor of
+`gFileCache`. Until then curl writes what it does to that file (`CURLOPT_STDERR` in `src/Network/curl_http.cpp`): into freed memory. The
+prefs are saved before, so only the crash is left. Seen 2026-12-27, Linux, 6 of 6 times with a WED that quit right after the import from
+the Gateway had begun to read the airports, and 0 of 6 with the log left open. `WEDQtTest` ends the downloads itself before WED quits
+(`RunInWED`); take that out with the fix.
+See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md).
+
 ### `WED_Log.txt` lives next to the app
 If the install folder isn't writable, logging silently stops.
 See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md).

@@ -439,6 +439,16 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
 - **Tests that can hang use `WatchForHangs`** (`test/qt/XWinQtTest.h`), as a nested loop that never ends would stop all tests. It prints the windows, the focus and the stack, and runs the functions after it in a
   new process, on the Mac and Linux in place of the old one. The other rows of the function that hung are not run, and it says so. Give the timer `HANG_TIME`: a `QTRY_` that fails needs 15 s or more, and a shorter watchdog calls that a hang.
 
+- **For Qt a window is active too while one that belongs to it is.** `isActiveWindow()` and `QTest::qWaitForWindowActive` are true for a document while its floating panel has the focus, and for the
+  panel while the document has it. To know who gets the keys, compare `QGuiApplication::focusWindow()` (`HasFocus` in `test/qt/WEDQtTest.cpp`). The system also answers late: a window that a test shows can
+  become active only after the test has gone on, and if it is hidden again by then, no window may be active at all.
+
+- **`WEDQtTest` in parts:** `test/qt/run_wed_tests.py` runs all of it on X11 and Wayland in four to five minutes, side by side, each part on a display of its own that draws in software. For the tests:
+  - Each document opens with 800 x 500 (`SetDefaultWindow` in `init`), whatever the last test has saved. Without a graphics card the time goes with the size of the windows. A test that needs more room sets it before `NewDoc`.
+  - Wait for a condition, not for a time. Fixed waits are only for "nothing happens afterwards".
+  - A test that measures how long something takes can't run beside others: name it in `TakePart`.
+  - `LIBGL_ALWAYS_SOFTWARE=1` doesn't keep KWin off the graphics card, only `SOFTWARE=1` of `headless.sh` does.
+
 ### Qt panels (`XWinPanels.qt.cpp`, `XWinPanelStrip.qt.cpp`, `GUI_QtFocus.qt.h`)
 
 A window that draws with OpenGL can have `QDockWidget`s round its content (`XWin::AddPanel`). Today only document windows have some: the

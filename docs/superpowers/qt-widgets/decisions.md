@@ -1034,3 +1034,49 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **How it is found:** `QGuiApplication::mouseButtons()`. Decision 96 doesn't trust that, as it can be old after popups and drags. At a press it can't be: Qt sets it from that same press.
 - **Not tried** on Windows and the Mac; from Qt's source it is the same there.
 - **Reverse:** `is_up` in `XWin.qt.cpp`, and the last line of `mousePressEvent` in `WED_HierarchyPanel.qt.cpp`.
+
+## 100. Tests side by side draw in software, and that is checked (2026-12-27, part 8, Task 5b)
+
+- **Question:** several test programs at once have hung the graphics driver of this computer. What keeps them off the card?
+- **Options:** `LIBGL_ALWAYS_SOFTWARE=1`; hide the card's devices.
+- **Choice:** both. With the variable alone KWin still used the card. `SOFTWARE=1` of `headless.sh` starts everything in `bwrap` without `/dev/dri`, asks KWin what it draws with, and starts no program unless it is llvmpipe. `run_wed_tests.py` always sets it, checks the same for the test program, and stops all if it is anything else.
+- **Cost:** needs `bwrap` and `gdbus`. The software draws a full run with about 2100 seconds of CPU time. A single run without `SOFTWARE=1` uses the card as before.
+- **Reverse:** `software` in `test/qt/headless.sh`.
+
+## 101. The program divides its tests, by function, and more parts than run at once (2026-12-27, part 8, Task 5b)
+
+- **Question:** who decides which test runs in which part?
+- **Options:** lists; the runner; the program itself.
+- **Choice:** the program (`WEDQTTEST_PART=2/24`): every 24th function with all of its rows. It asks Qt for its functions, so a new test needs nothing. `run_wed_tests.py` makes 24 parts for each system and runs as many at a time as the computer has threads, less two, all with `nice`. It starts first what took longest in the last run.
+- **Reason:** single functions take from 0.1 to 80 seconds. With as many parts as places, one long part is left alone at the end.
+- **Checked by the runner:** each function has a result in exactly one part, and together they are all functions that the program has.
+- **Cost:** the order of the tests differs from the whole run, so which test is the last one of a WED does too. That has already shown a crash of WED at quitting.
+- **Reverse:** `TakePart` in `WEDQtTest.cpp`, and the runner.
+
+## 102. Tests that measure time run alone, after the others (2026-12-27, part 8, Task 5b)
+
+- **Question:** `bigHierarchy` allows 150 ms for an action, and beside five other WEDs it took up to 270.
+- **Options:** a higher limit; measure CPU time; run it alone.
+- **Choice:** alone, as the part `alone`, at the end. Only the same part of the other system runs beside it.
+- **Cost:** about 16 seconds. Whoever writes another test that measures time has to add it to `measure_time` in `TakePart`.
+
+## 103. Each test starts with document windows of 800 x 500 (2026-12-27, part 8, Task 5b)
+
+- **Question:** a new document takes the size of the last one saved. In the tests that was a size from another test, often the whole screen. Drawing that without a card was most of the work.
+- **Choice:** `init` sets 800 x 500 for each test. Three need 1000 x 640 for their map or library, one 1200 x 760, and `packagesAreGoneAfterTheTest` still opens a document as if none had ever been saved.
+- **Reason:** also, no test depends on the size left by another one now. 1000 x 640 for all took 321 seconds for a full run, 800 x 500 took 241.
+- **Cost:** what goes wrong only in a large window is seen only by the tests that ask for one, as those of the splitters and of the stored places do.
+- **Reverse:** `SetDefaultWindow` in `WEDQtTest.cpp`.
+
+## 104. Two bugs of WED that the parts have shown are avoided in the tests, not fixed (2026-12-27, part 8, Task 5b)
+
+- **Question:** quitting during a download crashes, and a document that opens right after another has closed can stay without the keyboard. Both come from WED, and this task changes only tests.
+- **Choice:** both are in the bug punch list, with what shows them. The tests end all downloads before WED quits, and wait for the start window before they open a new document.
+- **Cost:** no test fails because of them until they are fixed. The entries say what to take out then.
+
+## 105. The CI keeps one program after the other (2026-12-27, part 8, Task 5b)
+
+- **Question:** can `build_qt.yml` run parts too?
+- **Choice:** not now. Its runners have 4 cores, and it has displays of its own (Xvfb with openbox, a virtual KWin 5.24), not `headless.sh`, whose `SOFTWARE=1` was never tried with that KWin. It can't be tried from here either, without a push.
+- **What it gets anyway:** smaller windows and fewer fixed waits.
+- **To do it later:** start the same step with `WEDQTTEST_PART=1/3` and so on, each on a display of its own.

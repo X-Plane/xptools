@@ -64,8 +64,9 @@ up to 30 s for an upload, longer for a download (see "Timeouts" below). This hap
 
 `gFileCache` is a static global, so its destructor (which joins any live downloads) runs **after** `main()`
 has already done `fclose(gLogFile)` in `WED_AppMain.cpp`. The worker thread writes to `gLogFile`, through
-`LOG_MSG` and `CURLOPT_STDERR` + `CURLOPT_VERBOSE`. A download still in flight at quit could therefore write to
-a closed `FILE*`. [Needs Runtime]: we haven't seen this crash reported.
+`LOG_MSG` and `CURLOPT_STDERR` + `CURLOPT_VERBOSE`. A download still in flight at quit therefore writes to
+a closed `FILE*`, which corrupts the heap. Seen in `WEDQtTest`, always when WED quit right after a large download had begun; it is in the
+bug punch list. The tests end all downloads before WED quits (`RunInWED`), as any of them can be the last one.
 
 ### Cross-thread handoff is `volatile int`, not atomics
 

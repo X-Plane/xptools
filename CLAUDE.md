@@ -79,6 +79,8 @@ round-trip checks.
 - `XWinQtTest`: the window layer. `WEDQtTest`: WED itself, not in the default build, so name it as `--target`.
 - Both open windows, move the mouse pointer and overwrite the clipboard. On Linux run them on a display of their own, never in the
   user's session; `build_qt.yml` shows how, with Xvfb and openbox or a virtual KWin.
+- All of `WEDQtTest` on Linux, X11 and Wayland, in four to five minutes: `test/qt/run_wed_tests.py`. One test: `test/qt/headless.sh wayland build_Release/WEDQtTest nameOfTheTest`.
+  Never start several `headless.sh` side by side yourself without `SOFTWARE=1`: that has hung the graphics driver.
 
 **Driving WED from an agent (MCP).** WED has a built-in MCP server; the `WED` entry in `.mcp.json` points at
 `http://127.0.0.1:8087/mcp`. It can:

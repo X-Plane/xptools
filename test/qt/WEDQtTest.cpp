@@ -1,5 +1,7 @@
 // Tests on Qt that need all of WED, as src/GUI can't be built without it. WEDTests has windows of its own; RunningWEDTests
 // runs inside WED itself, started by its own main. The program does the first, then starts itself with --wed for the second.
+// With WEDQTTEST_PART=2/3 it runs the second of three parts, see TakePart. run_wed_tests.py runs all parts, side by side.
+// A test that measures how long something takes can't run beside others: name it in TakePart.
 
 // HAS_GATEWAY comes from XDefs.h, which moc doesn't read: with #if round a whole test, moc leaves it out and it never runs. Put it inside.
 #if HAS_GATEWAY
@@ -89,12 +91,20 @@
 #include <QProcess>
 #include <csignal>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <private/qhighdpiscaling_p.h>
 #include <qpa/qplatformdrag.h>
 #include <qpa/qwindowsysteminterface.h>
 
 extern FILE * gLogFile;
+
+// Qt's own looks every 50 ms, and nearly every test waits like this several times. The time limits stay.
+#undef QTRY_IMPL
+#define QTRY_IMPL(expr, limit) \
+	const std::chrono::milliseconds qt_test_timeoutAsMs { limit }; \
+	{ QTRY_LOOP_IMPL(expr, qt_test_timeoutAsMs, std::chrono::milliseconds(5)) } \
+	QTRY_TIMEOUT_DEBUG_IMPL(expr, qt_test_timeoutAsMs, std::chrono::milliseconds(5))
 
 // Fills more than its own area, so that it shows whether it is clipped.
 class ColorPane : public GUI_Pane {
@@ -2132,8 +2142,29 @@ class RunningWEDTests : public QObject {
 		if (changed) gPackageMgr->Rescan();
 	}
 
+	// For documents without a place of their own. Else they take that of the last one saved, so of another test, and it often fills the
+	// screen: slow to draw without a graphics card. 0: as if WED has never saved one.
+	static void	SetDefaultWindow(int w, int h)
+	{
+		const pair<const char *, int> prefs[] = { { "x_loc", 100 }, { "y_loc", 100 }, { "width", w }, { "height", h },
+			{ "main_split", w / 5 }, { "main_split2", w * 2 / 3 }, { "prop_split", h / 2 }, { "prev_split", h / 3 } };
+		for (auto& p : prefs) GUI_SetPrefString("doc_prefs", (string("window/") + p.first).c_str(), to_string(p.second).c_str());
+		XQt_MakeSharedCurrent();				// it makes the fonts anew
+		WED_Document::ReadGlobalPrefs();
+	}
+
+	// Once the last document has closed, the system activates the start window. If that comes only after the next document has opened, WED keeps
+	// its focus there although the document is active then (docs/bug-punch-list.md).
+	void	WaitForStart(void)
+	{
+		XWinQtImpl * start = ImplOf(mStart);
+		if (!WED_StartWindow::CountOpenDocuments() && start->isVisible() && !start->isMinimized())
+			QTRY_VERIFY(start->sent_active || AskForFocus(start));
+	}
+
 	Doc		NewDoc(void)
 	{
+		WaitForStart();
 		Doc doc;
 		gPackageMgr->Rescan();
 		doc.name = NewPackage();
@@ -2160,11 +2191,51 @@ class RunningWEDTests : public QObject {
 	{
 		XWinQtImpl * im = ImplOf(doc.w);
 		if (im->isMinimized()) im->setWindowState(im->windowState() & ~Qt::WindowMinimized);		// some window managers do that to it with its dialog
-		if (!im->isActiveWindow()) { im->raise(); im->activateWindow(); }
-		QVERIFY(QTest::qWaitForWindowActive(im->windowHandle()));
-		QTRY_VERIFY(im->ready && (im->sent_active || (im->activateWindow(), false)));		// a floating panel can become active after it
-		QTest::qWait(50);						// the first frame
-		QTRY_VERIFY(im->sent_active || (im->activateWindow(), false));		// on X11 KWin can carry out late what Qt has asked for a dialog that opened just before
+		if (!HasFocus(im)) im->raise();
+		QTRY_VERIFY2(HasFocus(im) || AskForFocus(im), qPrintable(WhoHasFocus()));
+		QTRY_VERIFY(im->ready && (im->sent_active || AskForFocus(im)));		// a floating panel can become active after it
+		WaitForFrame(doc);
+		QTRY_VERIFY(im->sent_active || AskForFocus(im));		// on X11 KWin can carry out late what Qt has asked for a dialog that opened just before
+	}
+
+	// For Qt a window is also active while its floating panel is, and the other way round
+	static bool	HasFocus(QWidget * window) { return QGuiApplication::focusWindow() == window->windowHandle(); }
+
+	static QString	WhoHasFocus(void)
+	{
+		QString all = "focus: " + (QGuiApplication::focusWindow() ? QGuiApplication::focusWindow()->title() : QString("no window")) + "; there are";
+		for (QWindow * w : QGuiApplication::topLevelWindows())
+			if (w->isVisible()) all += QString(" \"%1\" (%2%3)").arg(w->title(), w->isExposed() ? "" : "not exposed ", QDebug::toString(w->windowStates()));
+		return all;
+	}
+
+	// For use in QTRY_VERIFY. Not each time it looks: a new request makes the last one void on Wayland, so if they come faster than KWin answers,
+	// it carries out none.
+	static bool	AskForFocus(QWidget * window)
+	{
+		static QElapsedTimer last;
+		static QPointer<QWidget> asked;
+		if (asked == window && last.isValid() && !last.hasExpired(250)) return false;
+		window->activateWindow();
+		asked = window;
+		last.start();
+		return false;
+	}
+
+	// Most systems activate a new window, but some time after it is there. If that comes only once the test has hidden or deleted it again, none is
+	// active. On Wayland it can stay so for Qt although KWin has given the focus back.
+	static void	WaitForSystem(QWidget * window)
+	{
+		(void) QTest::qWaitFor([&] { return HasFocus(window); }, 1000);			// not all systems do
+	}
+
+	static void	WaitForFrame(const Doc& doc)		// that shows what is there now
+	{
+		Paints paints;
+		QWidget * content = ImplOf(doc.w)->content;
+		content->installEventFilter(&paints);
+		content->update();
+		QVERIFY(QTest::qWaitFor([&] { return paints.count > 0; }));
 	}
 
 	// Before that a new size counts as the system's doing: see GUI_Window::GLReshaped
@@ -2214,7 +2285,7 @@ class RunningWEDTests : public QObject {
 		bool ok = WED_MCP_InjectObjects(apt, 0, all, refs, ids, err);
 		if (ok) apt->CommitCommand(); else apt->AbortCommand();
 		QVERIFY2(ok, (err.code + ": " + err.message).c_str());
-		QTest::qWait(50);
+		WaitForFrame(doc);
 	}
 
 	// Gives the airport this ID and no codes of its own, and selects it
@@ -2292,10 +2363,14 @@ class RunningWEDTests : public QObject {
 			string before = doc.Content();
 			int dirty = doc.d->GetArchive()->IsDirty();
 
+			QWidgetList shown;
+			for (QWidget * w : QApplication::topLevelWidgets()) if (w->isVisible()) shown << w;
 			int key = e.key == GUI_KEY_UP ? Qt::Key_Up : e.key == GUI_KEY_DOWN ? Qt::Key_Down : e.key;
 			doc.Key(key, Modifiers(e.flags));
 			QTest::qWait(20);
 			++count;
+			for (const QPointer<QWidget> w : QApplication::topLevelWidgets())
+				if (w && w->isVisible() && w->windowType() != Qt::Popup && !shown.contains(w.data())) WaitForSystem(w);
 
 			QVERIFY2(doc.IsOpen(), e.label.c_str());
 			bool changed = doc.Content() != before || doc.d->GetArchive()->IsDirty() != dirty;
@@ -2319,8 +2394,9 @@ class RunningWEDTests : public QObject {
 			while (doc.d->GetArchive()->IsDirty() < dirty && um->HasRedo()) um->Redo();
 			QVERIFY2(doc.Content() == before, ("can't be undone: " + e.label).c_str());
 			Front(doc);
+			if (QTest::currentTestFailed()) fprintf(stderr, "after %s\n", e.label.c_str());
 		});
-		QVERIFY(count > 30);
+		QVERIFY(QTest::currentTestFailed() || count > 30);
 	}
 
 	// If this starts a drag, Qt on Windows waits in GetMessage for a WM_MOUSEMOVE of this window, and until then no Qt timer runs. Where
@@ -2447,10 +2523,13 @@ private Q_SLOTS:
 		QCOMPARE(mScenery, set<Path>{ "TestLib" });
 		const QSize screen = QGuiApplication::primaryScreen()->availableGeometry().size();
 		fprintf(stderr, "SCREEN : room for %d x %d\n", screen.width(), screen.height());
+		XQt_MakeSharedCurrent();
+		fprintf(stderr, "OPENGL : %s\n", (const char *) glGetString(GL_RENDERER));		// WED's own log has it too, but that isn't shown
 	}
 	void init()
 	{
 		mWatchdog.start(120000);
+		SetDefaultWindow(800, 500);
 		sSavePrompts = 0;
 		sSaveAnswers.clear();
 		sAlerts.clear();
@@ -2484,7 +2563,7 @@ private Q_SLOTS:
 		CloseAll();
 		DeleteNewScenery();
 		GUI_SetPrefString("qt", "document_panels", "");
-		QTest::qWait(50);
+		QTRY_COMPARE(Windows(), vector<XWinQtImpl *>{ ImplOf(mStart) });
 	}
 
 	void packagesAreGoneAfterTheTest_data()						// the second one looks at what cleanup has left of the first
@@ -2509,6 +2588,7 @@ private Q_SLOTS:
 		QFile mine(file);
 		QVERIFY(mine.open(QIODevice::WriteOnly));
 		mine.close();
+		SetDefaultWindow(0, 0);
 		NewDoc().d->Save();
 		const string folder = gPackageMgr->ComputePath(NewPackage(), "");
 #if !IBM
@@ -2878,6 +2958,7 @@ private Q_SLOTS:
 
 	void doubleClickFinishesShape()
 	{
+		SetDefaultWindow(1000, 640);						// room for the map beside the panels
 		Doc doc = NewDoc();
 		FILL(doc);
 		doc.Select("Taxi");
@@ -9210,6 +9291,7 @@ private Q_SLOTS:
 		string library = "A\n800\nLIBRARY\n\n";
 		for (char c = 'a'; c <= 'q'; ++c) library += string("EXPORT test/c/") + c + ".obj " + c + ".obj\n";
 		ExtraLibrary extra({ { "library.txt", library.c_str() } });
+		SetDefaultWindow(1000, 640);						// room for all tiles
 		Doc doc = NewDoc();
 		Library lib(doc);
 		QVERIFY(lib.IsThere());
@@ -9307,6 +9389,7 @@ private Q_SLOTS:
 	{
 		QFETCH(QString, stored);
 		GUI_SetPrefString("qt", "document_panels", stored.toUtf8());
+		SetDefaultWindow(1200, 760);						// so high that the preview gets all it wants
 		Doc doc = NewDoc();
 		Library lib(doc);
 		Preview preview(doc);
@@ -11661,7 +11744,11 @@ private Q_SLOTS:
 		Library lib(doc);
 		QVERIFY(lib.IsThere());
 		lib.Place(place);
-		if (place == "floating") QVERIFY(QTest::qWaitForWindowExposed(lib.dock->windowHandle()));
+		if (place == "floating")
+		{
+			QVERIFY(QTest::qWaitForWindowExposed(lib.dock->windowHandle()));
+			WaitForSystem(lib.dock);
+		}
 		if (focus != "map")
 		{
 			if (place == "floating")
@@ -11683,6 +11770,7 @@ private Q_SLOTS:
 			if (place == "floating" && shown)						// the system decides who has the focus now
 			{
 				QVERIFY(QTest::qWaitForWindowExposed(lib.dock->windowHandle()));
+				WaitForSystem(lib.dock);
 				continue;
 			}
 			QTRY_VERIFY(ImplOf(doc.w)->content->hasFocus());
@@ -11752,6 +11840,7 @@ private Q_SLOTS:
 	void libraryKeepsUnusedKeys()					// only shortcuts of the menus go to the document
 	{
 		QFETCH(QString, place);
+		SetDefaultWindow(1000, 640);						// room for the map beside the panels
 		Doc doc = NewDoc();
 		FILL(doc);
 		Library lib(doc);
@@ -12768,6 +12857,9 @@ static void	RunInWED(void)
 		t->stop();
 		RunningWEDTests tests;
 		sFailed = QTest::qExec(&tests, sTestArgs);
+		// WED closes its log while a download still writes to it, and crashes (docs/bug-punch-list.md). Any test can be the last one, so end them all.
+		std::destroy_at(&gFileCache);
+		new (&gFileCache) WED_FileCache;
 		if (!sQuitTested) gApplication->HandleCommand(gui_Quit);		// only some of the tests
 		QTimer::singleShot(20000, qApp, []
 		{
@@ -12881,6 +12973,11 @@ static int	CrashWED(int argc, char ** argv)
 	return result;
 }
 
+static bool	IsName(const QStringList& args, int n)		// of a test, not an option or its value
+{
+	return args[n][0] != '-' && (n == 1 || args[n - 1][0] != '-');
+}
+
 // The command line for one of the classes: without the functions of the other. False if only the other was asked for.
 static bool	ArgsFor(const QMetaObject& tests, QStringList& args)
 {
@@ -12888,7 +12985,7 @@ static bool	ArgsFor(const QMetaObject& tests, QStringList& args)
 	QStringList kept(args.mid(0, 1));
 	for (int n = 1; n < args.size(); ++n)
 	{
-		bool is_name = args[n][0] != '-' && (n == 1 || args[n - 1][0] != '-');
+		bool is_name = IsName(args, n);
 		bool here = is_name && tests.indexOfSlot((args[n].section(':', 0, 0) + "()").toLatin1()) >= 0;
 		named |= is_name;
 		wanted |= here;
@@ -12896,6 +12993,56 @@ static bool	ArgsFor(const QMetaObject& tests, QStringList& args)
 	}
 	args = kept;
 	return wanted || !named;
+}
+
+// What Qt takes for tests, with the names that it leaves out
+static QStringList	TestsOf(const QMetaObject& tests)
+{
+	QStringList names;
+	for (int n = tests.methodOffset(); n < tests.methodCount(); ++n)
+	{
+		const QMetaMethod m = tests.method(n);
+		const QString name = QString::fromLatin1(m.name());
+		if (m.methodType() != QMetaMethod::Slot || m.access() != QMetaMethod::Private || m.parameterCount() || m.returnMetaType().id() != QMetaType::Void) continue;
+		if (name.endsWith("_data") || QStringList({ "initTestCase", "init", "cleanup", "cleanupTestCase" }).contains(name)) continue;
+		names << name;
+	}
+	return names;
+}
+
+// Leaves of what would run only every n-th test function, in the same order, always with all of its rows. Those that measure how long
+// something takes are in none of these parts, but in one of their own, "alone". False if WEDQTTEST_PART makes no sense.
+static bool	TakePart(bool run[2], QStringList args[2])
+{
+	static const QStringList measure_time = { "bigHierarchy" };
+	const QString part = qEnvironmentVariable("WEDQTTEST_PART");
+	if (part.isNull()) return true;
+	const QRegularExpressionMatch numbers = QRegularExpression("^([0-9]{1,3})/([0-9]{1,3})$").match(part);
+	const int which = numbers.captured(1).toInt(), of = numbers.captured(2).toInt();
+	if (part != "alone" && (which < 1 || which > of)) return false;
+	int all = 0, shared = 0, taken = 0;
+	for (int c = 0; c < 2; ++c)
+	{
+		if (!run[c]) continue;
+		QStringList options, names;
+		for (int n = 0; n < args[c].size(); ++n) (n && IsName(args[c], n) ? names : options) << args[c][n];
+		if (names.isEmpty()) names = TestsOf(c ? RunningWEDTests::staticMetaObject : WEDTests::staticMetaObject);
+		run[c] = false;							// without a name all would run
+		for (const QString& name : names)
+		{
+			++all;
+			const bool alone = measure_time.contains(name.section(':', 0, 0));
+			if (part == "alone" ? alone : !alone && shared++ % of == which - 1)
+			{
+				options << name;
+				run[c] = true;
+				++taken;
+			}
+		}
+		args[c] = options;
+	}
+	printf("PART   : %s runs %d of %d tests\n", qPrintable(part), taken, all);
+	return true;
 }
 
 int main(int argc, char ** argv)
@@ -12915,31 +13062,36 @@ int main(int argc, char ** argv)
 		return CrashWED(argc, argv);
 
 	gLogFile = stdout;
-	QStringList args;
-	for (int n = 0; n < argc; ++n) args << QString::fromLocal8Bit(argv[n]);
-	QStringList wed_args = args;
-	bool run_wed = ArgsFor(RunningWEDTests::staticMetaObject, wed_args);
+	QStringList args[2];
+	for (int n = 0; n < argc; ++n) args[0] << QString::fromLocal8Bit(argv[n]);
+	args[1] = args[0];
+	bool run[2] = { ArgsFor(WEDTests::staticMetaObject, args[0]), ArgsFor(RunningWEDTests::staticMetaObject, args[1]) };
+	if (!run[0] && !run[1])
+	{
+		fprintf(stderr, "FAIL!  : no test has that name\n");
+		return 1;
+	}
+	if (!TakePart(run, args))
+	{
+		fprintf(stderr, "FAIL!  : WEDQTTEST_PART is neither like 1/3 nor \"alone\"\n");
+		return 1;
+	}
 	int failed = 0;
-	if (ArgsFor(WEDTests::staticMetaObject, args))
+	if (run[0])
 	{
 		XQt_Init(argc, argv);
 		{
 			new TestApp(argc, argv);
 			WEDTests tests;
-			failed = QTest::qExec(&tests, args);
+			failed = QTest::qExec(&tests, args[0]);
 		}
 		XQt_Shutdown();
 	}
-	else if (!run_wed)
-	{
-		fprintf(stderr, "FAIL!  : no test has that name\n");
-		return 1;
-	}
 	fflush(nullptr);
-	if (run_wed)
+	if (run[1])
 	{
-		wed_args[0] = "--wed";
-		failed += QProcess::execute(QString::fromStdString(GetApplicationPath()), wed_args) != 0;
+		args[1][0] = "--wed";
+		failed += QProcess::execute(QString::fromStdString(GetApplicationPath()), args[1]) != 0;
 	}
 	return failed ? 1 : 0;
 }
