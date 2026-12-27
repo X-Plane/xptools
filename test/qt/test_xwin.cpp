@@ -35,6 +35,7 @@
 #include <QVBoxLayout>
 #include <QWindow>
 #include <stdlib.h>
+#include <utility>
 
 static const int kStyle = xwin_style_resizable | xwin_style_visible;
 static const QPoint kSpot(100, 100);
@@ -194,11 +195,20 @@ public:
 		AddPanel("preview", "Preview", xwin_panel_left, 200, new QWidget, 150);
 		if (!with_tree) return;
 		QWidget * box = new QWidget;
-		(new QVBoxLayout(box))->addWidget(field = new QLineEdit);
-		AddPanel("tree", "Tree", xwin_panel_left, 200, box, 0, "lib");
+		(new QVBoxLayout(box))->addWidget(field = new Field);
+		AddPanel("tree", "Tree", xwin_panel_right, 300, box, 0, "lib");		// side and width don't count
 	}
-	QLineEdit *	field = nullptr;
+	struct Field : public QLineEdit {
+		std::function<void()>	on_leave;
+		void	focusOutEvent(QFocusEvent * e) override
+		{
+			QLineEdit::focusOutEvent(e);
+			if (on_leave) std::exchange(on_leave, nullptr)();
+		}
+	};
+	Field *		field = nullptr;
 
+	bool	InTree(void)				{ return Dock("tree")->isAncestorOf(mImpl->focusWidget()); }
 	bool	InFront(const char * id)	{ return Dock(id)->isVisible() && !Dock(id)->visibleRegion().isEmpty(); }
 	// As it was added
 	bool	IsFirstLayout(int content_width)
@@ -2370,6 +2380,174 @@ private Q_SLOTS:
 			QVERIFY2(w.mImpl->focusWidget() == w.mImpl->content || w.mImpl->focusWidget() == w.widget, qPrintable(QString::number(size)));
 		}
 		QVERIFY(covered > 0);
+	}
+
+	void tabKeySkipsCoveredPanel_data()
+	{
+		QTest::addColumn<QString>("how");					// "lib" got in front of the tree
+		QTest::addColumn<bool>("back");						// Shift+Tab
+		for (const char * how : { "added", "tab", "first layout", "layout", "shown again" })
+			for (bool back : { false, true })
+				QTest::addRow("%s, %s", how, back ? "Shift+Tab" : "Tab") << how << back;
+	}
+	void tabKeySkipsCoveredPanel()							// Qt only moves it out of sight
+	{
+		QFETCH(QString, how);
+		QFETCH(bool, back);
+		TabWin w;
+		w.widget->setFocusPolicy(Qt::StrongFocus);
+		QVERIFY(w.Open());
+		QVERIFY(QTest::qWaitForWindowActive(w.Window()));
+		const string layout = w.GetPanelLayout();
+		if (how != "added")
+		{
+			w.Dock("tree")->raise();
+			QTRY_VERIFY(w.InFront("tree") && !w.InFront("lib"));
+			QTRY_VERIFY(w.field->isVisible() && !w.widget->isVisible());
+			if (how == "tab")				w.ClickTab("Library");
+			else if (how == "first layout")	w.ShowAllPanels();
+			else if (how == "layout")		QVERIFY(w.SetPanelLayout(layout));
+			else
+			{
+				w.SetVisible(false);
+				w.Dock()->raise();
+				w.SetVisible(true);
+				QVERIFY(QTest::qWaitForWindowActive(w.Window()));
+			}
+		}
+		QTRY_VERIFY(w.InFront("lib") && !w.InFront("tree"));
+		QTest::qWait(50);
+		w.widget->setFocus();
+		bool left = false;
+		for (int n = 0; n < 10; ++n)
+		{
+			QTest::keyClick(w.Window(), back ? Qt::Key_Backtab : Qt::Key_Tab, back ? Qt::ShiftModifier : Qt::NoModifier);
+			QVERIFY2(!w.InTree(), qPrintable(QString::number(n)));
+			left |= w.mImpl->focusWidget() != w.widget;
+			QTest::keyClick(w.Window(), Qt::Key_A);
+			if (w.mImpl->focusWidget() == w.mImpl->content) w.widget->setFocus();	// it keeps Tab for WED
+		}
+		QVERIFY(left);
+		QCOMPARE(w.field->text(), QString());
+
+		w.Dock("tree")->raise();							// and all of it comes back
+		QTRY_VERIFY(w.InFront("tree") && w.field->isVisible() && !w.field->visibleRegion().isEmpty());
+		w.Dock("tree")->setFloating(true);
+		QTRY_VERIFY(w.widget->isVisible() && w.field->isVisible());
+	}
+
+	void frontTabGoes_data()
+	{
+		QTest::addColumn<QString>("how");
+		QTest::newRow("closed") << "closed";
+		QTest::newRow("floating") << "floating";
+	}
+	void frontTabGoes()										// Qt leaves the focus on its tab bar, which goes too
+	{
+		QFETCH(QString, how);
+		TabWin w;
+		QVERIFY(w.Open());
+		w.Dock("tree")->raise();
+		QTRY_VERIFY(w.InFront("tree"));
+		w.field->setFocus();
+		struct Empty : public QObject {					// "lib" is drawn before its widget is back
+			TabWin *	w;
+			int			count = 0;
+			bool	eventFilter(QObject *, QEvent * e) override
+			{
+				count += e->type() == QEvent::Paint && w->Dock()->x() >= 0 && !w->widget->isVisible();
+				return false;
+			}
+		} empty;
+		empty.w = &w;
+		w.Dock()->installEventFilter(&empty);
+		if (how == "closed")	w.Dock("tree")->close();
+		else					w.Dock("tree")->setFloating(true);
+		QTRY_VERIFY(w.InFront("lib") && w.widget->isVisible());
+		QTRY_COMPARE(w.mImpl->focusWidget(), w.mImpl->content);
+		QTest::qWait(50);
+		QCOMPARE(w.mImpl->focusWidget(), w.mImpl->content);
+		QCOMPARE(empty.count, 0);
+	}
+
+	void layoutTakesFocus()									// a good one that covers the panel with the focus
+	{
+		TabWin w;
+		QVERIFY(w.Open());
+		const string layout = w.GetPanelLayout();
+		w.Dock("tree")->raise();
+		QTRY_VERIFY(w.InFront("tree"));
+		w.field->setFocus();
+		QVERIFY(w.SetPanelLayout(layout));
+		for (int n = 0; n < 2; ++n)
+		{
+			QVERIFY(w.mImpl->focusWidget() == w.mImpl->content || w.mImpl->focusWidget() == w.widget);
+			QTest::qWait(50);
+		}
+	}
+
+	void focusLeavesAndWindowGoes_data()
+	{
+		QTest::addColumn<QString>("how");
+		for (const char * how : { "tab", "strip", "first layout", "layout", "close", "float" }) QTest::newRow(how) << how;
+	}
+	void focusLeavesAndWindowGoes()							// as when an editor saves, and the alert about that closes the document
+	{
+		QFETCH(QString, how);
+		TabWin * w = new TabWin;
+		QVERIFY(w->Open());
+		QVERIFY(QTest::qWaitForWindowActive(w->Window()));
+		const string layout = w->GetPanelLayout();
+		w->Dock("tree")->raise();
+		QTRY_VERIFY(w->InFront("tree"));
+		w->field->setFocus();
+		QTRY_VERIFY(w->field->hasFocus());
+		QPointer<XWinQtImpl> im = w->mImpl;
+		bool gone = false;
+		const bool ours = how != "close" && how != "float";		// else nothing of ours is on the stack that keeps the window during a loop
+		w->field->on_leave = [&] { delete w; gone = true; if (ours) QTest::qWait(30); };
+		if (how == "tab")				w->ClickTab("Library");
+		else if (how == "strip")		w->ClickButton();
+		else if (how == "first layout")	w->ShowAllPanels();
+		else if (how == "layout")		w->SetPanelLayout(layout);
+		else if (how == "close")		w->Dock("tree")->close();
+		else							w->Dock("tree")->setFloating(true);
+		QTRY_VERIFY(gone);
+		QTRY_VERIFY(!im);
+	}
+
+	void panelBelowTabs()									// added after one that went behind another
+	{
+		int height[2];
+		for (bool with_tree : { false, true })
+		{
+			PanelWin w;
+			if (with_tree) w.AddPanel("tree", "Tree", xwin_panel_left, 200, new QWidget, 0, "lib");
+			w.AddPanel("more", "More", xwin_panel_left, 200, new QWidget, 150);
+			QVERIFY(w.Open());
+			QVERIFY(w.Dock("more")->y() > w.Dock()->geometry().bottom());
+			height[with_tree] = w.Dock("more")->height();
+		}
+		QVERIFY2(abs(height[0] - 150) <= 10 && abs(height[1] - 150) <= 10, qPrintable(QString("%1 %2").arg(height[0]).arg(height[1])));
+		TabWin w;											// and with a panel below them already
+		w.AddPanel("more", "More", xwin_panel_left, 200, new QWidget, 120);
+		QVERIFY(w.Open());
+		QVERIFY(w.Dock("more")->y() > w.Dock("preview")->geometry().bottom());
+		QVERIFY2(abs(w.Dock("more")->height() - 120) <= 10, qPrintable(QString::number(w.Dock("more")->height())));
+	}
+
+	void panelBehindNothing()
+	{
+#if DEV
+		QSKIP("an assert");
+#else
+		PanelWin w;
+		w.AddPanel("tree", "Tree", xwin_panel_right, 250, new QWidget, 0, "nothing");
+		QVERIFY(w.Open());
+		QVERIFY(w.mImpl->tabifiedDockWidgets(w.Dock()).isEmpty());
+		QCOMPARE(w.Side("tree"), Qt::RightDockWidgetArea);
+		QCOMPARE(w.Dock("tree")->width(), 250);
+#endif
 	}
 
 	// Qt moves a panel with a drag there, which ends by itself, as no real button is down

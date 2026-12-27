@@ -74,17 +74,37 @@ void	XWinQtImpl::PanelsChanged(void)
 	if (ready) SendSize();
 }
 
-// A tab has come to the front, also one that the user made with a drag. Qt leaves the focus in the panel that is covered now, and with it
-// the keys and an open editor.
-static void	TabToFront(XWinQtImpl * im, QDockWidget * front)
+// Another tab is in front of it. Qt moves it out of sight then, and that is also how Qt itself knows it. (A floating one can really be there.)
+static bool	IsCovered(const QDockWidget * dock)
 {
-	XWinQtKeep keep(im);				// an editor saves when it loses the focus
-	for (QDockWidget * dock : im->tabifiedDockWidgets(front))
-		if (dock->isAncestorOf(im->focusWidget()))
+	return !dock->isHidden() && !dock->isFloating() && dock->geometry().right() < 0;
+}
+
+// Qt leaves a covered panel visible and the focus where it was, so keys would go to what nobody can see, and Tab would walk in there. Here its
+// widget is hidden, and the panel in front gets the focus. If a tab bar of Qt's had it that is no use any more, the content does.
+// Never call this from visibilityChanged itself: Qt is in the middle of its layout there, and an editor that loses the focus saves.
+void	XWinQtImpl::SettlePanels(bool restored)
+{
+	XWinQtKeep keep(this);
+	if (!owner) return;
+	for (const Panel& p : panels)
+		if (!IsCovered(p.dock)) p.dock->widget()->setVisible(true);		// first, as only then it can take the focus
+
+	QWidget * focus = focusWidget();
+	QTabBar * bar = qobject_cast<QTabBar *>(focus);
+	QWidget * next = !focus || (bar && bar->parentWidget() == this && (restored || bar->count() < 2)) ? content : nullptr;
+	for (const Panel& p : panels)
+		if (IsCovered(p.dock) && p.dock->isAncestorOf(focus))
 		{
-			front->setFocus();
-			return;
+			next = content;
+			for (QDockWidget * dock : tabifiedDockWidgets(p.dock))
+				if (!dock->isHidden() && !IsCovered(dock)) next = dock;
 		}
+	if (next) next->setFocus();
+	if (!owner) return;
+
+	for (const Panel& p : panels)
+		if (IsCovered(p.dock)) p.dock->widget()->setVisible(false);
 }
 
 void	XWin::AddPanel(const char * id, const char * title, int side, int width, QWidget * widget, int height, const char * behind)
@@ -96,9 +116,9 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 		if (behind && p.dock->objectName() == QString::fromUtf8(behind)) front = p.dock;
 	DebugAssert(!behind || front);
 	const Qt::DockWidgetArea area = front ? im->dockWidgetArea(front) : side == xwin_panel_left ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea;
-	QDockWidget * above = nullptr;		// the last one at this side
+	QDockWidget * above = nullptr;		// the last one at this side. One that was added behind another has no height of its own.
 	for (const XWinQtImpl::Panel& p : im->panels)
-		if (im->dockWidgetArea(p.dock) == area) above = p.dock;
+		if (!p.behind && im->dockWidgetArea(p.dock) == area) above = p.dock;
 	const int room = above ? above->height() : 0;
 	QDockWidget * dock = new XWinQtDock(im);
 	dock->setObjectName(QString::fromUtf8(id));		// the layout knows it by this
@@ -107,6 +127,9 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 	// A click on what takes no focus itself, the title too, gives it to the panel. So it also ends an edit in WED's own panes.
 	dock->setFocusPolicy(Qt::ClickFocus);
 	dock->setFocusProxy(widget);
+	QSizePolicy policy = widget->sizePolicy();
+	policy.setRetainSizeWhenHidden(true);			// SettlePanels hides it, and the panel must not change its size with that
+	widget->setSizePolicy(policy);
 	im->addDockWidget(area, dock);
 	dock->show();						// now, as a hidden one gets no room
 	if (front)
@@ -120,8 +143,10 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 		if (above && height) im->resizeDocks({ above, dock }, { max(1, room - height), height }, Qt::Vertical);		// for dock alone it gets less
 	}
 	if (im->panels.empty())
-		QObject::connect(im, &QMainWindow::tabifiedDockWidgetActivated, im, [im](QDockWidget * activated) { TabToFront(im, activated); });
-	im->panels.push_back({ dock, im->AddPanelButton(dock) });
+		QObject::connect(im, &QMainWindow::tabifiedDockWidgetActivated, im, [im] { im->SettlePanels(); });		// now, before the next key
+	// Closed, shown, floated or dropped into tabs
+	QObject::connect(dock, &QDockWidget::visibilityChanged, im, [im] { im->SettlePanels(); }, Qt::QueuedConnection);
+	im->panels.push_back({ dock, im->AddPanelButton(dock), front != nullptr });
 	im->PanelsChanged();
 	im->first_layout = im->saveState(XWinQtImpl::layout_version);
 }
@@ -137,24 +162,13 @@ static void	RestoreFirstLayout(XWinQtImpl * im)
 	for (int n = 0; n < 2; ++n) im->restoreState(im->first_layout, XWinQtImpl::layout_version);
 }
 
-// After RestoreFirstLayout, once the layout is active. That covers a tab without telling, and may leave the focus in there, in a tab bar
-// that goes away, or nowhere.
-static void	RescueFocus(XWinQtImpl * im)
-{
-	QWidget * focus = im->focusWidget();
-	bool lost = !focus || (focus->parentWidget() == im && qobject_cast<QTabBar *>(focus));
-	for (const XWinQtImpl::Panel& p : im->panels)
-		lost |= p.dock->isAncestorOf(focus) && !p.dock->isFloating() && p.dock->visibleRegion().isEmpty();
-	if (lost) im->content->setFocus();
-}
-
 void	XWin::ShowAllPanels(void)
 {
 	XWinQtImpl * im = mImpl;			// an editor that loses the focus saves, and this XWin may be gone then
 	XWinQtKeep keep(im);
 	RestoreFirstLayout(im);
 	im->PanelsChanged();
-	RescueFocus(im);
+	im->SettlePanels(true);
 }
 
 string	XWin::GetPanelLayout(void) const
@@ -173,7 +187,7 @@ bool	XWin::SetPanelLayout(const string& layout)
 	for (QToolBar * strip : im->strips)				complete &= !strip || im->toolBarArea(strip) != Qt::NoToolBarArea;
 	if (!complete) RestoreFirstLayout(im);
 	im->PanelsChanged();
-	if (!complete) RescueFocus(im);
+	im->SettlePanels(true);
 	return complete;
 }
 

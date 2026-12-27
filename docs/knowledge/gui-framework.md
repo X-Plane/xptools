@@ -482,10 +482,13 @@ library and its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedli
 from there to the document window.
 - When the focus comes in, it ends an open cell edit first (`GUI_TextTable::EndOpenEdits`: a text is saved, a popup editor cancelled) and then takes the
   chain's focus. The order matters: an edit that isn't in the application's focus chain can't end. For a floating panel it first puts its own document in that chain.
-- **A panel that gets covered by another tab gives the focus away.** Qt leaves it there, so Delete would act on what nobody can see, and an open editor would stay open.
-  - `TabToFront` hangs on `tabifiedDockWidgetActivated`, which comes for a click on a tab and for `raise()`. (Not for a panel dropped into tabs, by Qt's source; that one has the focus already, from the press on its title.) It gives the focus to the panel that is in front now, but only if a panel
-    of the same tabs had it.
-  - A `restoreState` can cover a panel without that signal, and leaves the focus on Qt's tab bar, which then goes away. `RescueFocus` gives it to the content after each `RestoreFirstLayout`.
+- **A panel behind another tab: its widget is hidden, and the panel in front gets the focus** (`XWinQtImpl::SettlePanels`). Qt only moves the panel out of sight, so the focus would stay in there,
+  Tab would walk in, and Delete would act on what nobody can see.
+  - Don't ask the widget of a panel whether its panel is open: `isVisible()` is false behind a tab too. A `setFocus` to it while it is covered does nothing useful; raise the panel first.
+  - It runs at once after a click on a tab, `raise()` and a restored layout, and from the event loop after everything else (closed, floated, dropped into tabs). When a tab in front closes, Qt gives the focus to
+    its tab bar, which then goes too; the content gets it then.
+  - **Not straight from `visibilityChanged`:** Qt sends that in the middle of its layout. Hiding the widget there makes an open editor save, and if that closes the document, WED crashes (tried).
+  - `setRetainSizeWhenHidden` keeps the size of the panel. `AddPanel` sets it, so a widget must not get another size policy later.
 - **A click that moves no Qt focus ends no edit.** Bare containers and a panel's title take none by themselves. A scroll bar gives it to its list, as Qt
   looks up through the parents for a widget that takes it. So `AddPanel` gives the dock widget `Qt::ClickFocus`, with the panel's widget as focus proxy. If
   that is only a container, give it a focus proxy too, as `WED_LibraryPanel` does with its list.

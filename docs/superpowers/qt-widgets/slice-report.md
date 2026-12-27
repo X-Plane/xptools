@@ -204,7 +204,7 @@ window of 700 x 400; minimising. Four faults were found and fixed:
 - Docked at the right side, Qt makes the preview narrow (about 130 pixels).
 - On Wayland a floating panel that is shown again appears in the middle of the screen, as programs can't place windows there.
 - A new document has 340 of 923 pixels for the preview, after Restore Frames about 290.
-- The keyboard focus could stay in a panel behind another tab, as Qt leaves it there. Since part 8 the panel in front gets it (85).
+- The keyboard focus could stay in a panel behind another tab, as Qt leaves it there. Since part 8 the panel in front gets it, and what is covered is hidden (85).
 
 **After the final review:** the preview follows a change of the library while its item stays selected (more or fewer variants, new pictures in a folder, an item that is gone), and "VAR" and the
 mark for regions in the list have the color of the text, so they can be read in light mode too.

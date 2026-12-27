@@ -910,11 +910,12 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 
 The plan of part 8 wanted its decisions from number 75 on. Those numbers were taken by then, so they begin here.
 
-- **Question:** after a click on another tab, or on the button of another panel, Qt leaves the focus in the panel that is covered now. Leave it at that?
-- **Options:** Qt's behaviour; the focus goes to the map; it goes to the panel that comes to the front.
-- **Choice:** the last one, and only if the focus was in one of these tabs. After Restore Frames it goes to the map if it would be lost or covered.
-- **Reason:** with the hierarchy as a tab, Delete would remove objects that nobody sees. An open name editor would stay open, out of sight.
-- **Reverse:** `TabToFront` and `RescueFocus` in `XWinPanels.qt.cpp`.
+- **Question:** a panel behind another tab is only out of sight for Qt. It keeps the focus after a click on another tab, and the Tab key walks into it. Leave it at that?
+- **Options:** Qt's behaviour; hide the widget of a covered panel and let Qt choose where the focus goes; the same, but the focus goes to the panel in front; leave it visible and override `focusNextPrevChild`.
+- **Choice:** the third one. If a layout is restored, or the tab in front is closed or floated, the map gets the focus if it would be lost.
+- **Reason:** with the hierarchy as a tab, Delete would remove objects that nobody sees. A hidden widget is out of Qt's way of the Tab key without code of our own.
+  Hiding alone, from `visibilityChanged`, was tried: it crashed if an editor saved and that closed the window, and after closing a tab or restoring a layout the focus stayed on a tab bar that was gone.
+- **Reverse:** `SettlePanels` in `XWinPanels.qt.cpp`.
 
 ## 86. On Wayland each window gets a new surface when it is shown (2026-12-27, part 8, Task 1b)
 
