@@ -217,6 +217,14 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 		MarkSelected();
 		Reveal();
 	});
+	QObject::connect(list, &QTreeView::expanded, mWidgets->focus.get(), [this, model = mWidgets->model](const QModelIndex& at)
+	{
+		if (!model->IsSearching()) mClosed.erase(model->GetID(at));
+	});
+	QObject::connect(list, &QTreeView::collapsed, mWidgets->focus.get(), [this, model = mWidgets->model](const QModelIndex& at)
+	{
+		if (!model->IsSearching()) mClosed.insert(model->GetID(at));
+	});
 	QObject::connect(list->selectionModel(), &QItemSelectionModel::selectionChanged, mWidgets->focus.get(), [this, list]
 	{
 		if (!mMarking && !list->Waits()) Select();
@@ -232,15 +240,6 @@ WED_HierarchyPanel::~WED_HierarchyPanel()
 	delete mWidgets;
 }
 
-void	WED_HierarchyPanel::KeepClosed(void)
-{
-	WED_HierarchyModel * model = mWidgets->model;
-	if (model->IsSearching()) return;
-	for (int id : model->GetFolders())
-		if (mWidgets->list->isExpanded(model->Find(id)))	mClosed.erase(id);
-		else												mClosed.insert(id);
-}
-
 void	WED_HierarchyPanel::OpenFolders(void)
 {
 	WED_HierarchyModel * model = mWidgets->model;
@@ -253,12 +252,32 @@ void	WED_HierarchyPanel::Update(bool new_search)
 {
 	QTreeView * list = mWidgets->list;
 	WED_HierarchyModel * model = mWidgets->model;
-	KeepClosed();
-	const int first = model->GetID(list->indexAt(QPoint(0, 0))), current = model->GetID(list->currentIndex());
+	const bool searched = model->IsSearching();
+	int first = model->GetID(list->indexAt(QPoint(0, 0))), current = model->GetID(list->currentIndex());
 	const int place = list->verticalScrollBar()->value();
 	QScopedValueRollback marking(mMarking, true);
-	if (!model->Fill(mWidgets->search->text().toStdString()) && !new_search) return;		// the same rows can be open now, or closed again
+	if (!model->Fill(mWidgets->search->text()) && !new_search) return;		// the same rows can be open now, or closed again
 	OpenFolders();
+	if (!searched && model->IsSearching())
+	{
+		mBefore[0] = first;
+		mBefore[1] = current;
+	}
+	if (searched && !model->IsSearching())					// one searches to find a thing, and then to see where it is
+	{
+		bool selected = false;
+		for (int id : mSelected)
+			for (QModelIndex at = model->Find(id); at.isValid(); at = at.parent())
+			{
+				selected = true;
+				list->expand(at.parent());
+			}
+		if (!selected)
+		{
+			first = mBefore[0];
+			current = mBefore[1];
+		}
+	}
 	list->setAutoScroll(false);								// else it opens the folders of the item
 	list->selectionModel()->setCurrentIndex(model->Find(current), QItemSelectionModel::NoUpdate);
 	list->setAutoScroll(true);
@@ -353,7 +372,6 @@ void	WED_HierarchyPanel::FromPrefs(IDocPrefs * prefs)
 
 void	WED_HierarchyPanel::ToPrefs(IDocPrefs * prefs)
 {
-	if (mWidgets->box) KeepClosed();
 	set<int> closed;
 	for (int id : mClosed)
 		if (mArchive->Fetch(id)) closed.insert(id);

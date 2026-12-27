@@ -976,13 +976,15 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reason:** folders are closed on purpose, often large ones, and each click in the map would open them again.
 - **Reverse:** `Reveal` and `MarkSelected` in `WED_HierarchyPanel.qt.cpp`.
 
-## 93. A search in the hierarchy opens everything, and leaves the selected row in view (2026-12-27, part 8, Task 4)
+## 93. A search in the hierarchy opens everything, and ends at what is selected (2026-12-27, part 8, Tasks 4 and 5)
 
 - **Question:** what happens to open folders and to the place in the tree when a search begins and ends?
-- **Choice:** all results are open. When the search ends, the folders are as before, and what was closed among the results is forgotten. The tree then scrolls to a selected row if none is in view, but opens no folder for it.
-- **Reason:** the library does nearly the same, and one mostly searches to find a thing and then see where it is.
-- **Difference to the library:** that one does open the folders of the selected item. Here folders are closed on purpose (decision 92).
-- **Reverse:** the `textChanged` handler and `OpenFolders` in `WED_HierarchyPanel.qt.cpp`.
+- **Choice:** all results are open. When the search ends, the folders are as before, and what was closed among the results is forgotten. Then the folders above what is selected open, and stay open, and the tree scrolls there if no selected row is in view.
+  If nothing is selected, the tree goes back to the place and the current row from before the search.
+- **Reason:** the library does nearly the same, and one mostly searches to find a thing and then see where it is. A pick on the map still opens no folder (decision 92).
+- **Also:** upper and lower case are the same in all languages, not only from A to Z. That costs 7 to 9 ms per letter with 50 000 objects.
+- **Changed in Task 5:** before, no folder opened for what is selected.
+- **Reverse:** the block with `mBefore` in `Update`, the `textChanged` handler and `OpenFolders` in `WED_HierarchyPanel.qt.cpp`.
 
 ## 94. When the test calls a large hierarchy too slow (2026-12-27, part 8, Task 4)
 

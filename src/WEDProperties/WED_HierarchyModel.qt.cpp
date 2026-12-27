@@ -17,16 +17,16 @@
  * WHAT IT ASKS THE DOCUMENT
  ************************************************************************************************************/
 
-static bool	Matches(WED_Thing * thing, const ci_string& search)
+static bool	Matches(WED_Thing * thing, const QString& search)
 {
 	string text;
 	thing->GetName(text);
-	if (ci_string(text.begin(), text.end()).find(search) != ci_string::npos) return true;
+	if (QString::fromStdString(text).contains(search, Qt::CaseInsensitive)) return true;
 	text.clear();
 	if (IHasResource * resource = dynamic_cast<IHasResource *>(thing))	resource->GetResource(text);
 	else if (IHasAttr * attr = dynamic_cast<IHasAttr *>(thing))			attr->GetResource(text);		// taxiways and airport lines
-	text = "^" + text + "$";			// so that one can look for "^Red Line$" without finding "Wide Red Line"
-	return ci_string(text.begin(), text.end()).find(search) != ci_string::npos;
+	// With these two one can look for "^Red Line$" without finding "Wide Red Line"
+	return QString::fromStdString("^" + text + "$").contains(search, Qt::CaseInsensitive);
 }
 
 static int	NameProperty(const WED_Thing * thing)		{ return thing->FindProperty(WED_HierarchyModel::PropertyOf(WED_HierarchyModel::NameColumn)); }
@@ -139,9 +139,9 @@ const char *	WED_HierarchyModel::PropertyOf(int column)
 	return column == LockColumn ? "Locked" : column == HideColumn ? "Hidden" : "Name";
 }
 
-bool	WED_HierarchyModel::Fill(const string& search)
+bool	WED_HierarchyModel::Fill(const QString& search)
 {
-	mSearch.assign(search.begin(), search.end());
+	mSearch = search;
 	WED_Thing * world = mResolver ? WED_GetWorld(mResolver) : nullptr;
 	RowMap rows;
 	rows.reserve(mRows.size());

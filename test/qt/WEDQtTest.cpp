@@ -10169,6 +10169,7 @@ private Q_SLOTS:
 
 		tree->list->expand(tree->Row("One"));
 		tree->list->collapse(tree->Row("Two"));
+		QVERIFY(!doc.d->IsDirty());							// nobody is asked to save that
 		doc.d->Save();
 		QCOMPARE(ClosedIn(file), set<int>{ two });
 
@@ -10199,7 +10200,7 @@ private Q_SLOTS:
 		// Reverting takes it from the file, also during a search
 		tree->list->expand(tree->Row("Two"));
 		tree->list->collapse(tree->Row("One"));
-		sAnswers = { 1, 1, 1 };								// if it asks "Are you sure ..."
+		sAnswers = { 1, 1, 1, 1, 1 };						// if it asks "Are you sure ..."
 		doc.w->HandleCommand(gui_Revert);
 		QCOMPARE(closed(), set<int>{ two });
 		SetClosedIn(file, one);
@@ -10211,6 +10212,16 @@ private Q_SLOTS:
 		SetClosedIn(file, 0);
 		doc.w->HandleCommand(gui_Revert);
 		QCOMPARE(closed(), set<int>());
+
+		// Older versions can have the world closed, which has no row here
+		const int world = WED_GetWorld(doc.d)->GetID();
+		SetClosedIn(file, world);
+		doc.w->HandleCommand(gui_Revert);
+		QCOMPARE(closed(), set<int>());
+		doc.d->Save();
+		QCOMPARE(ClosedIn(file), set<int>{ world });
+		SetClosedIn(file, 0);
+		doc.w->HandleCommand(gui_Revert);
 
 		tree->list->collapse(tree->Row("One"));
 		doc.d->Save();
@@ -10292,6 +10303,35 @@ private Q_SLOTS:
 		tree.Click("T177");
 		tree.search->clear();
 		QVERIFY(tree.IsOnly("T177") && tree.IsInView("T177"));
+
+		// also if it is in a closed folder, which then stays open. Others don't open.
+		QCOMPARE(AddTo(doc.Find("Shut"), ("[" + GroupOf("Inner", Towers(1, "Deep")) + "," + GroupOf("Side", Towers(1, "Sd")) + "]").c_str()), string());
+		for (const char * name : { "Inner", "Side", "Shut" }) tree.list->collapse(tree.Row(name));
+		tree.search->setText("deep");
+		tree.Click("Deep0");
+		tree.search->setText("dee");
+		tree.search->clear();
+		QVERIFY(tree.IsOnly("Deep0") && tree.IsInView("Deep0"));
+		QVERIFY(tree.list->isExpanded(tree.Row("Shut")) && tree.list->isExpanded(tree.Row("Inner")) && !tree.list->isExpanded(tree.Row("Side")));
+		doc.Select("T50");
+		doc.w->HandleCommand(gui_Clear);					// the tree is filled again
+		QVERIFY(tree.list->isExpanded(tree.Row("Inner")) && !tree.list->isExpanded(tree.Row("Side")));
+
+		// If nothing is selected, the tree goes back to where it was
+		doc.w->HandleCommand(gui_SelectNone);
+		tree.list->selectionModel()->setCurrentIndex(tree.Row("T80"), QItemSelectionModel::NoUpdate);
+		tree.list->verticalScrollBar()->setValue(70);
+		const int first = tree.model->GetID(tree.list->indexAt(QPoint(0, 0)));
+		QVERIFY(first != tree.model->GetID(QModelIndex()));
+		for (const char * text : { "h", "ha", "hang", "h" }) tree.search->setText(text);
+		tree.search->clear();
+		QCOMPARE(tree.model->GetID(tree.list->indexAt(QPoint(0, 0))), first);
+		QVERIFY(tree.list->currentIndex() == tree.Row("T80"));
+
+		// Upper and lower case are the same in all languages
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Towers(1, "\u00c4rger") + "]").c_str()), string());
+		tree.search->setText(QString::fromUtf8("\xc3\xa4RGER"));
+		QCOMPARE(tree.Rows(), QStringList({ all[0], QString::fromUtf8("\xc3\x84rger0") }));
 	}
 
 	void bigHierarchy_data()
@@ -10428,14 +10468,17 @@ private Q_SLOTS:
 			QCoreApplication::processEvents();
 			fprintf(stderr, "TIME   : %6lld ms in the whole window: %s, %d groups\n", (long long) clock.elapsed(), what, groups);
 		};
+		look("first repaint", [&] { doc.w->Refresh(); });
 		look("click", [&] { tree.Click("Object 5"); });
 		QVERIFY(tree.IsOnly("Object 5"));
 		look("another click", [&] { tree.Click("Object 7"); });
+		look("Shift+End, all rows below it", [&] { doc.Key(Qt::Key_End, Qt::ShiftModifier); });
+		QVERIFY(tree.Selected().size() > size_t(count - 10));
 		look("Select All", [&] { doc.w->HandleCommand(gui_SelectAll); });
 		QCOMPARE(int(tree.Selected().size()), groups);
 		look("letter in the search", [&] { tree.search->setText("7"); });
 		look("search ends", [&] { tree.search->clear(); });
-		look("undo of the three selections", [&] { for (int n = 0; n < 3; ++n) doc.w->HandleCommand(gui_Undo); });
+		look("undo of the four selections", [&] { for (int n = 0; n < 4; ++n) doc.w->HandleCommand(gui_Undo); });
 		look("undo of all", [&] { doc.w->HandleCommand(gui_Undo); });
 		QCOMPARE(tree.Rows(), QStringList());
 		QVERIFY2(slow().isEmpty(), qPrintable(slow().join(", ")));

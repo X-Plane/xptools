@@ -308,7 +308,7 @@ The model of the tree in `WED_HierarchyPanel`, which is to replace the hierarchy
   last one and resets the model only if they differ, so the view loses open folders and selection only then. Names, icons and flags are asked from the
   document each time. In between, an ID can be of something that is gone; its row is then empty.
 - The world is the invisible root: `GetID` of an invalid index is the world's, but `Find` and `HasRow` don't know it. A locked or hidden world still counts for what is in it.
-- **Search:** as `collect_recusive`, but only for what has a row, so no points inside polygons and lines. `Fill` doesn't look at names, so a hit that is
+- **Search:** as `collect_recusive`, but with Qt's rule for upper and lower case, and only for what has a row, so no points inside polygons and lines. `Fill` doesn't look at names, so a hit that is
   renamed stays until the next `Fill`.
 - A thing's name is its property "Name", which for a taxi route on a runway comes from the runway and can't be edited. A taxi sign can't be edited here, as it needs its own editor.
 - `setData` does nothing if the text is unchanged. Otherwise a name that isn't UTF-8 would be damaged by opening and closing the editor.
@@ -329,7 +329,7 @@ A `QTreeView` over that model, in a dock panel that is a tab behind the library.
   as it is wrong after some popups and drags. Another button pressed meanwhile is ignored, and other keys leave the gesture as it began.
 - A click on the lock or the eye selects nothing, but it makes that cell the current one. F2 then has nothing to edit.
 - **`Fill` resets the model**, so `Update` puts back closed folders (`mClosed`, by ID, also of folders that are gone, as undo brings them back; only those that are there go into the file), the current row and the first row in view.
-- **Search:** all folders are open meanwhile, and `KeepClosed` leaves `mClosed` alone, so what is opened or closed among the results is forgotten. `Update(true)` goes on even if the rows are the same as before (everything was found), as the folders aren't.
+- **Search:** all folders are open meanwhile, and `mClosed`, which else follows the view's `expanded` and `collapsed`, stays as it is, so what is opened or closed among the results is forgotten. When it ends, the folders above what is selected open for good; without a selection the tree goes back to where it was (`mBefore`). `Update(true)` goes on even if the rows are the same as before (everything was found), as the folders aren't.
 - Before you open or close many folders, call `scheduleDelayedItemsLayout`. Without a pending layout Qt lays out the tree again for each one: 100 ms instead of 20 for 2000 folders.
 - 50 000 objects take 20 to 110 ms per action (`bigHierarchy` in `WEDQtTest`); half of the longest is drawing many separate selected rows.
 - `Reveal` scrolls only if no selected row is in view, and never opens a folder. `QTreeView::scrollTo` and `setCurrentIndex` with auto scroll do open them, so ask `CanScrollTo` first. It works for a covered tree too.

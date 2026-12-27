@@ -34,8 +34,7 @@ private:
 
 	struct Widgets;
 
-	void			Update(bool new_search);		// fills the model with what the search finds, and keeps open folders, current row and place
-	void			KeepClosed(void);				// mClosed from the view. Not while searching.
+	void			Update(bool new_search);		// fills the model with what the search finds, and keeps open folders, current row and place. See mBefore.
 	void			OpenFolders(void);				// the view from mClosed; all while searching
 	void			MarkSelected(void);				// mSelected in the tree
 	void			Reveal(void);					// scrolls to a selected row if none can be seen
@@ -47,6 +46,7 @@ private:
 	Widgets *					mWidgets;
 	set<int>					mClosed;			// IDs of folders, also of some that are gone: undo can bring them back. All others are open.
 	set<int>					mSelected;			// what the document had selected at its last message, also what has no row
+	int							mBefore[2];			// the first row in view and the current one from before the search, to go back to if nothing is selected at its end
 	bool						mMarking;			// the tree's selection changes, but not by the user
 };
 

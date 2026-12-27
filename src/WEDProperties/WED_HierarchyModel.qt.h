@@ -1,7 +1,6 @@
 #ifndef WED_HierarchyModel_H
 #define WED_HierarchyModel_H
 
-#include "STLUtils.h"
 #include <QAbstractItemModel>
 #include <QIcon>
 #include <QItemSelection>
@@ -26,8 +25,8 @@ public:
 
 					WED_HierarchyModel(WED_Archive * archive, IResolver * resolver, QWidget * view);	// view: its parent, and for its colors and scale. Is empty until Fill.
 
-	bool			Fill(const string& search);			// false if it is as before. Else the model was reset.
-	bool			IsSearching(void) const				{ return !mSearch.empty(); }
+	bool			Fill(const QString& search);			// false if it is as before. Else the model was reset.
+	bool			IsSearching(void) const				{ return !mSearch.isEmpty(); }
 	void			Detach(void);						// from WED. Empty from then on, and calls none of the functions below any more.
 	static const char *	PropertyOf(int column);			// that the column shows
 
@@ -77,7 +76,7 @@ private:
 	WED_Archive *	mArchive;						// both null after Detach
 	IResolver *		mResolver;
 	QWidget *		mView;
-	ci_string		mSearch;
+	QString			mSearch;
 	int				mWorld;
 	RowMap			mRows;							// with the world
 	mutable std::map<std::tuple<int, int, int, double, QRgb, QRgb>, QIcon>	mIcons;	// by the arguments of GetIcon, size, scale and colors
