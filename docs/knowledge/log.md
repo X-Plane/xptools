@@ -195,3 +195,4 @@
 2026-12-27 | fix | Qt panels: the next panel is no longer drawn empty when the tab in front closes → gui-framework.md
 2026-12-27 | fix | `XWin::SetWidget` gives the focus to the first field of a window that is active already (seen on the Mac); tests after a hang → gui-framework.md
 2026-12-27 | fix | `WED_HierarchyModel`: icons that can be seen in selected rows, no calls after `Detach` → wed-ui-panes.md
+2026-12-27 | fix | Qt panels: a covered dock widget has no focus proxy, as Tab went through it into the hidden panel → gui-framework.md

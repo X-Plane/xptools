@@ -88,7 +88,11 @@ void	XWinQtImpl::SettlePanels(bool restored)
 	XWinQtKeep keep(this);
 	if (!owner) return;
 	for (const Panel& p : panels)
-		if (!IsCovered(p.dock)) p.dock->widget()->setVisible(true);		// first, as only then it can take the focus
+		if (!IsCovered(p.dock))
+		{
+			p.dock->widget()->setVisible(true);			// first, as only then it can take the focus
+			p.dock->setFocusProxy(p.dock->widget());
+		}
 
 	QWidget * focus = focusWidget();
 	QTabBar * bar = qobject_cast<QTabBar *>(focus);
@@ -104,7 +108,11 @@ void	XWinQtImpl::SettlePanels(bool restored)
 	if (!owner) return;
 
 	for (const Panel& p : panels)
-		if (IsCovered(p.dock)) p.dock->widget()->setVisible(false);
+		if (IsCovered(p.dock))
+		{
+			p.dock->widget()->setVisible(false);
+			p.dock->setFocusProxy(nullptr);				// it stays visible for Qt, so Tab would go through it to a list or field in there
+		}
 }
 
 void	XWin::AddPanel(const char * id, const char * title, int side, int width, QWidget * widget, int height, const char * behind)

@@ -196,6 +196,7 @@ public:
 		if (!with_tree) return;
 		QWidget * box = new QWidget;
 		(new QVBoxLayout(box))->addWidget(field = new Field);
+		box->setFocusProxy(field);						// as WED's panels
 		AddPanel("tree", "Tree", xwin_panel_right, 300, box, 0, "lib");		// side and width don't count
 	}
 	struct Field : public QLineEdit {

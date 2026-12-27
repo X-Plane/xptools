@@ -490,6 +490,8 @@ from there to the document window.
     `visibilityChanged` is only for the rest: alone it comes after Qt has drawn, and the next panel was empty for one picture. When a tab in front closes, Qt gives the focus to
     its tab bar, which then goes too; the content gets it then.
   - **Not straight from `visibilityChanged`:** Qt sends that in the middle of its layout. Hiding the widget there makes an open editor save, and if that closes the document, WED crashes (tried).
+  - The dock widget itself stays visible for Qt, and Tab goes to a widget if its focus *proxy* takes Tab. So a covered one has no proxy; else Tab went through it into the hidden list (seen with the
+    hierarchy, whose container has its list as proxy).
   - `setRetainSizeWhenHidden` keeps the size of the panel. `AddPanel` sets it, so a widget must not get another size policy later.
 - **A click that moves no Qt focus ends no edit.** Bare containers and a panel's title take none by themselves. A scroll bar gives it to its list, as Qt
   looks up through the parents for a widget that takes it. So `AddPanel` gives the dock widget `Qt::ClickFocus`, with the panel's widget as focus proxy. If
