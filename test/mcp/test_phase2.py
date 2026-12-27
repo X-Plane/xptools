@@ -3,7 +3,7 @@
 
 usage: test_phase2.py <path to the WED executable>
 """
-import base64, json, os, shutil, struct, sys, zlib
+import base64, functools, json, os, shutil, struct, sys, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wed_mcp import call, rpc, launch, quit, ToolError
 
@@ -19,6 +19,16 @@ def children(cls=None, name=None):
     return [c for c in d["root"]["children"][0]["children"]
             if (cls is None or c["class"] == cls) and (name is None or c["props"].get("hierarchy.name") == name)]
 
+@functools.lru_cache(maxsize=8192)      # most rows of a picture were in the one before too, and this is slow
+def unfiltered(data, before):
+    """A row of a PNG: its filter and bytes, and the row above it."""
+    kind, row = data[0], bytearray(data[1:])
+    for i in range(len(row) if kind else 0):
+        a, b, c = row[i - 3] if i >= 3 else 0, before[i], before[i - 3] if i >= 3 else 0
+        near = min((abs(b - c), 0, a), (abs(a - c), 1, b), (abs(a + b - 2 * c), 2, c))[2] if kind == 4 else 0
+        row[i] = row[i] + (0, a, b, (a + b) // 2, near)[kind] & 255
+    return bytes(row)
+
 def pixels(scratch, region):
     """A screenshot as rows of RGB bytes, and what the tool says about it."""
     p = call("capture_screenshot", region=region, max_width=0, path=os.path.join(scratch, region + ".png"))
@@ -28,16 +38,9 @@ def pixels(scratch, region):
         if kind == b"IDAT":
             idat += data[at + 8:at + 8 + size]
         at += size + 12
-    raw, line, rows = zlib.decompress(idat), p["width"] * 3, []
-    before = bytes(line)
+    raw, line, rows = zlib.decompress(idat), p["width"] * 3 + 1, []
     for y in range(p["height"]):
-        kind, row = raw[y * (line + 1)], bytearray(raw[y * (line + 1) + 1:(y + 1) * (line + 1)])
-        for i in range(line if kind else 0):                            # PNG's filters
-            a, b, c = row[i - 3] if i >= 3 else 0, before[i], before[i - 3] if i >= 3 else 0
-            near = min((abs(b - c), 0, a), (abs(a - c), 1, b), (abs(a + b - 2 * c), 2, c))[2]
-            row[i] = row[i] + (0, a, b, (a + b) // 2, near)[kind] & 255
-        rows.append(bytes(row))
-        before = row
+        rows.append(unfiltered(raw[y * line:(y + 1) * line], rows[-1] if rows else bytes(line - 1)))
     return rows, p
 
 def refusal(action, *points, **more):
@@ -50,17 +53,49 @@ def refusal(action, *points, **more):
 def click(x, y, **more):
     return refusal("click", {"x": x, "y": y}, **more)
 
+def beside(scratch, side):
+    """The picture of what is at this side ("left" or "right") of the canvas, with the strip."""
+    rows, p = pixels(scratch, "full")
+    left, top, right, bottom = p["canvas_rect"]
+    return [r[:left * 3] if side == "left" else r[right * 3:] for r in rows[top:bottom]]
+
+def find_strip(scratch, side):
+    """The strip at this side: where to click for each of its buttons, from the top. All panels are shown before, between and after."""
+    p = call("capture_screenshot", region="full", path=os.path.join(scratch, "full.png"))
+    canvas_top, canvas_bottom, wide = p["canvas_rect"][1], p["canvas_rect"][3], p["window_size"][0]
+    def look(x, y):
+        call("execute_command", name="wed_RestorePanes")
+        click(x if side == "left" else wide - 1 - x, y)
+        return beside(scratch, side)
+    x = next((x for x in range(3, 40, 4) if look(x, canvas_top + 15) != look(x, canvas_bottom - 20)), None)     # no button is that far down
+    looks, buttons = [look(x or 3, canvas_bottom - 20)], []
+    for y in range(canvas_top + 5, canvas_bottom - 20, 24) if x else []:
+        now = look(x, y)
+        if now not in looks:                                            # else it is the button before, or none
+            buttons.append((x if side == "left" else wide - 1 - x, y)); looks.append(now)
+    call("execute_command", name="wed_RestorePanes")
+    return buttons
+
+def settle():
+    """Waits until the window that was just opened has its size, which the system can change once more."""
+    size, since = None, 0
+    while size is None or time.time() - since < 0.5:
+        now = call("get_viewport")["window_size"]
+        if now != size:
+            size, since = now, time.time()
+        time.sleep(0.05)
+
 def test_library_panel(scratch):
     """Finds things by what a click there does, as places and sizes differ per system."""
     package = os.path.join(scratch, "xp", "Custom Scenery", "Panel")
     shutil.copytree(os.path.join(HERE, "parity_package"), package)
     shutil.copy(os.path.join(package, "art", "parity.fac"), package)    # directly in the library's folder "Local"
     call("open_package", name="Panel")
+    settle()
     runway = children(cls="WED_Runway")[0]
     call("set_viewport", ids=[runway["id"]])
     tool = lambda: [t["name"] for t in call("list_tools")["tools"] if t["current"]][0]
     width = lambda: call("get_viewport")["window_size"][0]
-    panels = lambda: [r[40 * 3:(left - 10) * 3] for r in pixels(scratch, "full")[0]]      # without the strip
 
     window, in_window = pixels(scratch, "window")
     full, f = pixels(scratch, "full")
@@ -70,6 +105,16 @@ def test_library_panel(scratch):
     off = sum(abs(a - b) for r1, r2 in zip(canvas, window) for a, b in zip(r1, r2)) / len(canvas) / len(canvas[0])
     print("mean difference between the two images of the canvas: %.3f of 255" % off)      # other rounding on scaled screens
     check("the canvas is in its place in the full image, and not black", off < 1 and len(set(canvas)) > 10)
+
+    # From the top, the strip has a button for the library, the preview, and the hierarchy, which is a tab behind the library
+    before, buttons = width(), find_strip(scratch, "left")
+    check("the strip has three buttons", len(buttons) == 3)
+    for b in buttons: click(*b)                                         # with the library gone, the hierarchy is in front
+    check("clicks on the strip hide all panels", width() > before + 100)
+    strip = pixels(scratch, "full")[1]["canvas_rect"][0]                # all that is left of the canvas now
+    for b in buttons: click(*b)
+    check("and show them again", width() == before)
+    call("execute_command", name="wed_RestorePanes")                    # the library is in front again
 
     # Down the middle of the panel: the menu bar (none on the Mac), title, search field, the box with the libraries, "Local"
     refused = [y for y in range(top + 140) if y % 3 == 0 and click(left // 2, y) == "not_possible"]
@@ -90,7 +135,7 @@ def test_library_panel(scratch):
 
     def find_facade():
         for y in range(refused[-1] + 9, refused[-1] + 45, 6):
-            for x in range(40, 80, 4):
+            for x in range(strip, strip + 40, 4):
                 click(x, y)                                             # opens "Local" if this is its triangle
                 for row in range(y + 9, y + 36, 9):
                     click(left // 2, row)
@@ -100,25 +145,10 @@ def test_library_panel(scratch):
 
     drag = lambda y: not refusal("drag", {"x": left // 2, "y": y}, {"x": left // 2 + 60, "y": y - 10})
     y = next((y for y in range(bottom - 10, top, -20) if drag(y)), None)        # only the picture of the preview takes a drag
-    before = panels()                                                   # it has the focus now, which changes the look of the list
-    check("a drag in the preview turns the object", y and drag(y) and panels() != before)
+    before = beside(scratch, "left")                                    # it has the focus now, which changes the look of the list
+    check("a drag in the preview turns the object", y and drag(y) and beside(scratch, "left") != before)
     check("a right click in the preview works", y and click(left // 2, y, button=1) != "not_possible")
 
-    # From the top, the strip has a button for the library, the preview, and the hierarchy, which is a tab behind the library
-    before, buttons, looks = width(), [], []
-    for y in range(top + 5, bottom - 20, 24):
-        call("execute_command", name="wed_RestorePanes")
-        shown = panels()
-        click(9, y)
-        look = panels(), width()
-        if look[0] != shown and look not in looks:                      # else it is the button before, or none
-            buttons.append(y); looks.append(look)
-    check("the strip has three buttons", len(buttons) == 3)
-    call("execute_command", name="wed_RestorePanes")
-    for y in buttons: click(9, y)                                       # with the library gone, the hierarchy is in front
-    check("clicks on the strip hide all panels", width() > before + 100)
-    for y in buttons: click(9, y)
-    check("and show them again", width() == before)
     call("close_document", if_dirty="discard")
 
 def main(wed):
