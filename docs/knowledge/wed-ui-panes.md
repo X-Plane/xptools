@@ -302,6 +302,20 @@ It `static_cast`s `FetchNth(0)` to `WED_Airport` and assumes metadata keys are t
 Polygon rings (children of `WED_GISPolygon`) always show Locked/Hidden as partial and can never be
 set.
 
+### Hierarchy as a Qt model (`WED_HierarchyModel.qt.*`)
+The model for a `QTreeView` that is to replace the hierarchy pane. Nothing in WED uses it yet.
+- **A snapshot of IDs**, made by `Fill`, because WED changes its tree first and sends `msg_ArchiveChanged` after the command. `Fill` compares it with the
+  last one and resets the model only if they differ, so the view loses open folders and selection only then. Names, icons and flags are asked from the
+  document each time. In between, an ID can be of something that is gone; its row is then empty.
+- The world is the invisible root: `GetID` of an invalid index is the world's, but `Find` and `HasRow` don't know it. A locked or hidden world still counts for what is in it.
+- **Search:** as `collect_recusive`, but only for what has a row, so no points inside polygons and lines. `Fill` doesn't look at names, so a hit that is
+  renamed stays until the next search.
+- A thing's name is its property "Name", which for a taxi route on a runway comes from the runway and can't be edited. A taxi sign can't be edited here, as it needs its own editor.
+- `setData` does nothing if the text is unchanged. Otherwise a name that isn't UTF-8 would be damaged by opening and closing the editor.
+- It has no `removeRows`, on purpose: after a drop Qt's view asks the model to remove the dragged rows (`QAbstractItemViewPrivate::clearOrRemove`), which WED has moved already.
+- The lock and the eye are drawn (`StateIcon`), in the color of the view's text. Strength is applied to the finished picture: with `QPainter::setOpacity`, overlaps
+  show, and `CompositionMode_Clear` clears only partly.
+
 ### Cell editors (sign editor, line and road selectors)
 `GUI_TextTable::CreateEdit` (in the **GUI** layer) directly constructs `WED_Sign_Editor`
 (`gui_Cell_TaxiText`), `WED_Road_Selector` (`gui_Cell_RoadType`), and, under `#if WED`,

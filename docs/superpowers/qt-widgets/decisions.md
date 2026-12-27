@@ -932,3 +932,13 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** only the first sentence. The form still says when Return does something.
 - **Reason:** the button looks like the default one, and Return does nothing at first. Without the sentence that looks like a fault.
 - **Reverse:** `UpdateForm` in `WED_GatewayExportDialog.qt.cpp`.
+
+## 88. How the lock and the eye in the hierarchy are drawn (2026-12-27, part 8, Task 2)
+
+- **Question:** the plan drew the paler icons with a translucent brush. The outline of the lock then showed through its body, and the gap round the stroke of a
+  struck eye was only half empty. The pupil left specks beside the stroke.
+- **Choice:** the icon is drawn in full strength and made paler as a whole, and a struck eye has no pupil. Shapes, sizes and strengths are the plan's: 1 if set, 0.5 by a group above, 0.25 if not.
+- **Reason:** looked at in light and dark, at 100 and 200 %. All icons are flat and clear.
+- **Cost:** in a selected row the pale icons are weak, and with a light theme all icons there stay dark while the name turns white. That is so in the library too: the style of
+  Windows 11 has dark names in selected rows, so white icons could vanish there.
+- **Reverse:** `StateIcon` in `WED_HierarchyModel.qt.cpp`.

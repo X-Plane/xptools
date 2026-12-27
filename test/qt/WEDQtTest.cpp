@@ -67,6 +67,7 @@
 #include "WED_FileCache.h"
 #include "WED_Line_Selector.h"
 #include "WED_GatewayExport.h"
+#include "WED_HierarchyModel.qt.h"
 #include "WED_MapToolNew.h"
 #include "WED_Sign_Editor.h"
 #include "WED_ToolInfoAdapter.h"
@@ -1555,6 +1556,17 @@ static void	ForEachKey(const vector<XMenuModel *>& menus, std::function<void(con
 			if (e.submenu)			ForEachKey({ e.submenu }, f);
 			if (e.key && e.cmd)		f(e);
 		}
+}
+
+// One command
+static void	WED_SetProperty(WED_Thing * thing, const char * name, int value)
+{
+	PropertyVal_t val;
+	val.prop_kind = prop_Bool;
+	val.int_val = value;
+	thing->StartCommand("Set property");
+	thing->SetNthProperty(thing->FindProperty(name), val);
+	thing->CommitCommand();
 }
 
 #define FILL(doc)	do { Fill(doc); if (QTest::currentTestFailed()) return; } while (0)
@@ -9346,6 +9358,184 @@ private Q_SLOTS:
 		lib.packs->setCurrentText("Laminar Library");
 		lib.packs->setCurrentText("TestLib");
 		QCOMPARE(lib.Rows().size(), 4);
+	}
+
+	void treeModel()
+	{
+		Doc doc = NewDoc();
+		QTreeView view;
+		WED_HierarchyModel model(doc.d->GetArchive(), doc.d, &view);
+		QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
+		model.Fill("");
+		QCOMPARE(model.rowCount(), 0);								// the world isn't a row
+		FILL(doc);
+		QVERIFY(model.Fill(""));
+		QVERIFY(!model.Fill(""));
+		WED_Thing * taxi = doc.Find("Taxi"), * hangar = doc.Find("Hangar"), * apt = taxi->GetParent();
+		QCOMPARE(model.rowCount(), 1);
+		const QModelIndex a = model.index(0, 0);
+		QCOMPARE(model.GetID(a), apt->GetID());
+		QCOMPARE(model.GetID(QModelIndex()), WED_GetWorld(doc.d)->GetID());
+		QCOMPARE(model.rowCount(a), 3);
+		QCOMPARE(model.Find(hangar->GetID()).data().toString(), QString("Hangar"));
+		QCOMPARE(model.Find(hangar->GetID()).parent(), a);
+		QCOMPARE(model.rowCount(model.Find(taxi->GetID())), 0);		// it has a ring with points, but isn't a folder
+		QVERIFY(!model.HasRow(taxi->GetNthChild(0)->GetID()));
+		QCOMPARE(model.GetFolders(), vector<int>{ apt->GetID() });
+
+		// Name and resource, upper or lower case; and the folders above
+		QVERIFY(model.Fill("hang"));
+		QVERIFY(model.HasRow(apt->GetID()) && model.HasRow(hangar->GetID()) && !model.HasRow(taxi->GetID()));
+		QCOMPARE(model.Find(hangar->GetID()).row(), 0);				// the taxiway before it isn't counted
+		apt->StartCommand("Resource");								// else it is empty, and "^$" finds everything that has none
+		dynamic_cast<IHasResource *>(hangar)->SetResource("lib/test.fac");
+		apt->CommitCommand();
+		model.Fill("^LIB/test.fac$");
+		QCOMPARE(model.rowCount(model.Find(apt->GetID())), 1);
+		PropertyVal_t line;											// the same marking at all its points: IHasAttr
+		line.prop_kind = prop_EnumSet;
+		line.set_val = { line_SolidYellow };
+		apt->StartCommand("Marking");
+		taxi->SetNthProperty(taxi->FindProperty("Line Attributes"), line);
+		apt->CommitCommand();
+		model.Fill("^solid yellow$");
+		QVERIFY(model.HasRow(taxi->GetID()) && !model.HasRow(hangar->GetID()));
+		model.Fill("nothing has this name");
+		QCOMPARE(model.rowCount(), 0);
+		QVERIFY(model.IsSearching());
+		QVERIFY(model.Fill(""));
+		QVERIFY(!model.IsSearching());
+		QVERIFY(!model.Fill("$") && model.IsSearching());			// is in "^resource$", so all stay
+		model.Fill("");
+
+		const int id = hangar->GetID();
+		doc.Select("Hangar");
+		doc.w->HandleCommand(gui_Clear);
+		QVERIFY(!model.Find(id).data().isValid());					// not filled again yet
+		QCOMPARE(model.Find(id).flags() & Qt::ItemIsEditable, Qt::ItemFlags());
+		QVERIFY(model.Fill("") && !model.HasRow(id));
+		doc.d->GetUndoMgr()->Undo();
+		QVERIFY(model.Fill("") && model.HasRow(id));
+		model.Detach();
+		QCOMPARE(model.rowCount(), 0);
+		QCOMPARE(model.GetID(QModelIndex()), 0);
+		QVERIFY(!model.Fill(""));
+	}
+
+	void treeModelFlagsAndIcons()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QTreeView view;
+		WED_HierarchyModel model(doc.d->GetArchive(), doc.d, &view);
+		model.Fill("");
+		WED_Thing * hangar = doc.Find("Hangar"), * apt = hangar->GetParent();
+		const QModelIndex h = model.Find(hangar->GetID()), a = model.Find(apt->GetID());
+		QVERIFY(h.flags() & Qt::ItemIsEditable && h.flags() & Qt::ItemIsDragEnabled && !(h.flags() & Qt::ItemIsDropEnabled));
+		QVERIFY(a.flags() & Qt::ItemIsDropEnabled);
+		QVERIFY(!(h.siblingAtColumn(1).flags() & Qt::ItemIsEditable));
+		auto icon = [&](const QModelIndex& row, int column) { return row.siblingAtColumn(column).data(Qt::DecorationRole).value<QPixmap>().toImage(); };
+		auto lock = [&](int on) { WED_SetProperty(apt, "Locked", on); };
+		const QImage open = icon(h, 1);
+		QVERIFY(!open.isNull() && open != icon(h, 2));
+		lock(1);
+		const QImage inherited = icon(h, 1), locked = icon(a, 1);
+		QVERIFY(open != inherited && inherited != locked && open != locked);
+		QCOMPARE(h.siblingAtColumn(1).data(Qt::ToolTipRole).toString(), QString("Locked by a group above it"));
+		QCOMPARE(a.siblingAtColumn(1).data(Qt::ToolTipRole).toString(), QString("Locked"));
+		QCOMPARE(a.siblingAtColumn(2).data(Qt::ToolTipRole).toString(), QString("Click to hide"));
+		view.setPalette(QPalette(Qt::black));						// text turns white
+		QVERIFY(icon(a, 1) != locked);
+		lock(0);
+		WED_SetProperty(WED_GetWorld(doc.d), "Hidden", 1);			// it has no row, but counts
+		QCOMPARE(h.siblingAtColumn(2).data(Qt::ToolTipRole).toString(), QString("Hidden by a group above it"));
+	}
+
+	void treeModelNames()
+	{
+		Doc doc = NewDoc();
+		doc.Key(Qt::Key_A, Qt::ControlModifier | Qt::ShiftModifier);
+		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
+		QVERIFY(apt);
+		QCOMPARE(AddTo(apt, R"([
+			{"class": "WED_Runway", "props": {"hierarchy.name": "09/27", "line.width": 45.0, "runway.surface": "Asphalt"}, "children": [
+				{"class": "WED_RunwayNode", "props": {"point.latitude": 42.0, "point.longitude": -71.01}},
+				{"class": "WED_RunwayNode", "props": {"point.latitude": 42.0, "point.longitude": -70.99}}]},
+			{"class": "WED_TaxiRouteNode", "ref": "a", "props": {"hierarchy.name": "A1", "point.latitude": 42.001, "point.longitude": -71.0}},
+			{"class": "WED_TaxiRouteNode", "ref": "b", "props": {"hierarchy.name": "A2", "point.latitude": 42.002, "point.longitude": -71.0}},
+			{"class": "WED_TaxiRoute", "props": {"hierarchy.name": "A"}, "sources": ["a", "b"]},
+			{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@L}A", "point.latitude": 42.001, "point.longitude": -71.001}}])"), string());
+		QTreeView view;
+		WED_HierarchyModel model(doc.d->GetArchive(), doc.d, &view);
+		model.Fill("");
+		auto row = [&](const char * name) { return model.Find(doc.Find(name)->GetID()); };
+
+		QVERIFY(row("A").flags() & Qt::ItemIsEditable);
+		QVERIFY(!(row("{@L}A").flags() & Qt::ItemIsEditable));		// needs the sign editor
+		QCOMPARE(row("{@L}A").data().toString(), QString("{@L}A"));
+		WED_Thing * route = doc.Find("A");
+		const int runway = route->FindProperty("Runway");
+		PropertyDict_t runways;
+		route->GetNthPropertyDict(runway, runways);
+		PropertyVal_t val;
+		val.prop_kind = prop_Enum;
+		val.int_val = 0;
+		for (auto& [value, name] : runways) if (name.first == "09/27") val.int_val = value;
+		QVERIFY(val.int_val);
+		route->StartCommand("Runway");
+		route->SetNthProperty(runway, val);
+		route->CommitCommand();
+		const QModelIndex on_runway = model.Find(route->GetID());
+		QVERIFY(!(on_runway.flags() & Qt::ItemIsEditable));			// now it has the name of the runway
+		QCOMPARE(on_runway.data().toString(), QString("09/27"));
+
+		WED_Thing * node = doc.Find("A1");
+		const QModelIndex at = model.Find(node->GetID());
+		QVERIFY(!model.setData(at, "nobody listens"));
+		QStringList renamed;
+		model.on_rename = [&](int id, const string& name) { renamed << QString("%1 %2").arg(id).arg(name.c_str()); };
+		node->StartCommand("Name");
+		node->SetName("Caf\xe9");									// from an old file: no UTF-8
+		node->CommitCommand();
+		QVERIFY(model.setData(at, at.data(Qt::EditRole)));
+		QCOMPARE(renamed, QStringList());
+		QVERIFY(model.setData(at, "Bar"));
+		QCOMPARE(renamed, QStringList(QString("%1 Bar").arg(node->GetID())));
+		QVERIFY(!model.setData(at.siblingAtColumn(1), "Bar"));
+	}
+
+	void treeModelRangesAndDrops()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QTreeView view;
+		WED_HierarchyModel model(doc.d->GetArchive(), doc.d, &view);
+		model.Fill("");
+		WED_Thing * taxi = doc.Find("Taxi"), * hangar = doc.Find("Hangar"), * tower = doc.Find("Tower"), * apt = taxi->GetParent();
+		const int world = WED_GetWorld(doc.d)->GetID(), a = apt->GetID();
+		QItemSelection rows = model.GetRows({ taxi->GetID(), hangar->GetID(), tower->GetID(), world, taxi->GetNthChild(0)->GetID() });
+		QCOMPARE(rows.size(), 1);
+		QCOMPARE(rows[0], QItemSelectionRange(model.index(0, 0, model.Find(a)), model.index(2, 2, model.Find(a))));
+		QCOMPARE(model.GetRows({ taxi->GetID(), tower->GetID(), a }).size(), 3);
+		QVERIFY(model.IsFolder(a) && !model.IsFolder(taxi->GetID()) && !model.HasRow(world) && !model.Find(world).isValid());
+
+		std::unique_ptr<QMimeData> drag(model.mimeData({}));
+		QVERIFY(!model.canDropMimeData(drag.get(), Qt::MoveAction, 1, 0, model.Find(a)));		// nobody listens
+		vector<int> asked, dropped;
+		model.can_drop = [&](int row, int parent) { asked = { row, parent }; return parent == a; };
+		model.on_drop = [&](int row, int parent) { dropped = { row, parent }; return true; };
+		QVERIFY(model.canDropMimeData(drag.get(), Qt::MoveAction, 1, 0, model.Find(a)));
+		QCOMPARE(asked, vector<int>({ 1, a }));
+		QVERIFY(!model.canDropMimeData(drag.get(), Qt::MoveAction, -1, -1, QModelIndex()));
+		QCOMPARE(asked, vector<int>({ -1, world }));
+		QVERIFY(model.dropMimeData(drag.get(), Qt::MoveAction, 2, 0, model.Find(a)));
+		QCOMPARE(dropped, vector<int>({ 2, a }));
+		QMimeData other;
+		other.setText("not ours");
+		asked.clear();
+		QVERIFY(!model.canDropMimeData(&other, Qt::MoveAction, 1, 0, model.Find(a)));
+		QVERIFY(!model.dropMimeData(&other, Qt::MoveAction, 1, 0, model.Find(a)));
+		QVERIFY(asked.empty());
 	}
 
 	void libraryFilter()

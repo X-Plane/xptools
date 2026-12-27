@@ -191,3 +191,4 @@
 2026-12-26 | update | Qt panels: `AddPanel` with `behind` for a tab, the focus leaves a panel that gets covered → gui-framework.md
 2026-12-26 | fix | After the first CI runs (Ubuntu 22.04, Mac, Windows): a new surface for each window that is shown on Wayland, tests that depended on fonts, screen, window manager or line ends → gui-framework.md; DEM failures logged once → wed-core-services.md; the warning of the upload form → wed-import-export.md
 2026-12-27 | fix | Qt panels: the widget of a covered panel is hidden, so Tab does not go there; the focus after a tab closes; heights below tabs → gui-framework.md
+2026-12-27 | add | `WED_HierarchyModel`, a Qt model of the tree of objects → wed-ui-panes.md, index.md

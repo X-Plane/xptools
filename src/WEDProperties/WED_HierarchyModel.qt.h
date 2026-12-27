@@ -1,0 +1,84 @@
+#ifndef WED_HierarchyModel_H
+#define WED_HierarchyModel_H
+
+#include "STLUtils.h"
+#include <QAbstractItemModel>
+#include <QItemSelection>
+#include <QPixmap>
+#include <functional>
+#include <map>
+#include <set>
+#include <string>
+#include <tuple>
+#include <unordered_map>
+#include <vector>
+
+class	IResolver;
+class	QWidget;
+class	WED_Archive;
+class	WED_Thing;
+
+// All things that WED_IsFolder lets one see, as a snapshot of IDs. WED changes the tree first and tells later, so between two calls
+// of Fill an ID can be of something that is gone: then its row is empty.
+class WED_HierarchyModel : public QAbstractItemModel {
+public:
+	enum { NameColumn, LockColumn, HideColumn, ColumnCount };
+
+					WED_HierarchyModel(WED_Archive * archive, IResolver * resolver, QWidget * view);	// view: its parent, and for its colors and scale. Is empty until Fill.
+
+	bool			Fill(const string& search);			// false if it is as before. Else the model was reset.
+	bool			IsSearching(void) const				{ return !mSearch.empty(); }
+	void			Detach(void);						// from WED. Empty from then on.
+
+	int				GetID(const QModelIndex& at) const	{ return at.isValid() ? int(at.internalId()) : mWorld; }	// the world's for an invalid one, 0 without a document
+	QModelIndex		Find(int id, int column = NameColumn) const;	// invalid if it has no row, and for the world
+	bool			HasRow(int id) const				{ return id != mWorld && GetRow(id); }		// not for the world
+	bool			IsFolder(int id) const				{ const Row * r = GetRow(id); return r && r->folder; }
+	vector<int>		GetFolders(void) const;				// without the world, in no order
+	QItemSelection	GetRows(const set<int>& ids) const;	// as few ranges as possible, over all columns. Skips what has no row.
+
+	// They can close the document's window, so nothing here is touched after a call.
+	std::function<void(int id, const string& name)>		on_rename;
+	std::function<bool(int row, int parent)>			can_drop;		// parent: an ID. row: as in canDropMimeData
+	std::function<bool(int row, int parent)>			on_drop;
+
+	QModelIndex		index(int row, int column, const QModelIndex& parent = QModelIndex()) const override;
+	QModelIndex		parent(const QModelIndex& at) const override;
+	int				rowCount(const QModelIndex& parent = QModelIndex()) const override;
+	int				columnCount(const QModelIndex& parent = QModelIndex()) const override	{ return ColumnCount; }
+	QVariant		data(const QModelIndex& at, int role = Qt::DisplayRole) const override;
+	bool			setData(const QModelIndex& at, const QVariant& value, int role = Qt::EditRole) override;
+	Qt::ItemFlags	flags(const QModelIndex& at) const override;
+	QStringList		mimeTypes(void) const override;
+	QMimeData *		mimeData(const QModelIndexList& rows) const override;
+	bool			canDropMimeData(const QMimeData * data, Qt::DropAction action, int row, int column, const QModelIndex& parent) const override;
+	bool			dropMimeData(const QMimeData * data, Qt::DropAction action, int row, int column, const QModelIndex& parent) override;
+	Qt::DropActions	supportedDropActions(void) const override	{ return Qt::MoveAction; }
+	// No removeRows. After a drop the view wants to remove the rows that were dragged, but WED has moved them already. Qt's own does nothing.
+
+private:
+
+	struct Row {
+		int				parent;
+		int				row;
+		vector<int>		kids;
+		bool			folder;
+		bool operator==(const Row&) const = default;
+	};
+	typedef std::unordered_map<int, Row>	RowMap;
+
+	const Row *		GetRow(int id) const				{ auto i = mRows.find(id); return i == mRows.end() ? nullptr : &i->second; }
+	WED_Thing *		GetThing(const QModelIndex& at) const;	// null if it is gone
+	bool			Collect(WED_Thing * thing, int parent, int row, RowMap& rows) const;	// false if the search finds nothing in it
+	QPixmap			GetIcon(int column, bool set, double strength) const;
+
+	WED_Archive *	mArchive;						// both null after Detach
+	IResolver *		mResolver;
+	QWidget *		mView;
+	ci_string		mSearch;
+	int				mWorld;
+	RowMap			mRows;							// with the world
+	mutable std::map<std::tuple<int, bool, double, int, double, QRgb>, QPixmap>	mIcons;	// by the arguments of GetIcon, size, scale and color
+};
+
+#endif
