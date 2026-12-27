@@ -160,7 +160,7 @@ def test_library_panel(scratch):
         test_hierarchy_panel(scratch, *buttons)
     call("close_document", if_dirty="discard")
 
-    if len(buttons) == 3 and call("get_state")["platform"] != "mac":    # there no shortcut comes from this tool
+    if len(buttons) == 3 and call("get_state")["platform"] != "mac":    # should work there too, not tried
         call("open_package", name="Panel")
         settle()
         click(left // 2, refused[-1] + 40)
@@ -204,6 +204,7 @@ def test_hierarchy_panel(scratch, library, preview, hierarchy):
     call("execute_command", name="gui_Undo")
     check("undo brings it back", name() == "t")
     pick()
+    check("the facade is selected", selection() == [facade])
     before = call("dump_document")
     click(*library)
     check("delete does nothing if the library covers the hierarchy", not press("delete") and call("dump_document") == before)

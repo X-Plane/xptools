@@ -181,7 +181,8 @@ public:
 			// drags and the right button. False if it isn't possible: a popup or dialog is open, or it could open one or start a drag and drop.
 			bool			MousePanel(const vector<pair<int, int> >& points, int button, int flags);
 			// As if typed into the panel that has the focus, shortcuts of the menus too. key: GUI_KEY_* or a character; vk: GUI_VK_*; flags: gui_*Flag.
-			// no_panel: the content has it, so nothing was sent. refused: a popup or dialog is open, or it could open one.
+			// no_panel: the content has it, so nothing was sent. refused: a popup or dialog is open, or it could open one, or
+			// it is a key with gui_ControlFlag and this window isn't active, as Qt would run the shortcut of the window that is.
 			int				KeyPanel(uint32_t key, int vk, int flags);
 			void			FocusContent(void);				// as a click on it does. Before a ClickDown that doesn't come from Qt.
 

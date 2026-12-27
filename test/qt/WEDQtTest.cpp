@@ -13550,24 +13550,24 @@ private Q_SLOTS:
 		QCOMPARE(key(0, GUI_VK_HOME), int(xwin_key_used));
 		QVERIFY(!tree.IsOnly("Tower"));
 		tree.Click("Tower");
-		QCOMPARE(NewSteps(doc, [&]
+		auto rename = [&]
 		{
-#if APL
-			key(GUI_KEY_RETURN, GUI_VK_RETURN);
-#else
-			QCOMPARE(key(0, GUI_VK_F2), int(xwin_key_used));
-#endif
+			if (APL)	key(GUI_KEY_RETURN, GUI_VK_RETURN);
+			else		QCOMPARE(key(0, GUI_VK_F2), int(xwin_key_used));
 			QVERIFY(tree.Editor());
 			QCOMPARE(key('Q', GUI_VK_Q, gui_ShiftFlag), int(xwin_key_used));
 			QCOMPARE(key('x', GUI_VK_X), int(xwin_key_used));
 			QCOMPARE(tree.Editor()->text(), QString("Qx"));
 			key(GUI_KEY_RETURN, GUI_VK_RETURN);				// writes it from the event loop
 			QTRY_VERIFY(doc.Find("Qx"));
-		}), QStringList("Change Name"));
+		};
+		const QStringList steps = NewSteps(doc, rename);
+		if (QTest::currentTestFailed()) return;
+		QCOMPARE(steps, QStringList("Change Name"));
 		QVERIFY(!tree.Editor() && !XQtKeyTracker::Get().IsDown(GUI_VK_X) && !XQtKeyTracker::Get().IsDown(GUI_VK_RETURN));
 
 		// A menu's shortcut comes first, as from a real keyboard. But Alt and a letter would open a menu, and no key or click would work until it is closed.
-		if (!APL)
+		if (!APL)											// should be the same there, not tried
 		{
 			QCOMPARE(key('z', GUI_VK_Z, gui_ControlFlag), int(xwin_key_used));
 			QVERIFY(doc.Find("Tower") && !doc.Find("Qx"));
@@ -13627,6 +13627,40 @@ private Q_SLOTS:
 		QVERIFY(im->focusWidget() == goes);
 		key('m', GUI_VK_M);
 		QVERIFY(!goes && !XQtKeyTracker::Get().IsDown(GUI_VK_M));	// its release has nowhere to go
+	}
+
+	void keyPanelBehindAnother()							// Qt runs the shortcuts of the window that is active, whatever widget gets the key
+	{
+		Doc a = NewDoc();
+		FILL(a);
+		Doc b = NewDoc();
+		FILL(b);
+		Hierarchy tree(b);
+		tree.Click("Hangar");
+		Front(a);
+		QTRY_COMPARE(QApplication::activeWindow(), ImplOf(a.w));
+		QVERIFY(ImplOf(b.w)->focusWidget() == tree.list);
+		const string in_a = a.Content(), in_b = b.Content();
+		QCOMPARE(b.w->KeyPanel('z', GUI_VK_Z, gui_ControlFlag), int(xwin_key_refused));
+		QCOMPARE(b.w->KeyPanel('w', GUI_VK_W, gui_ControlFlag), int(xwin_key_refused));
+		QTest::qWait(50);
+		QVERIFY(a.IsOpen() && b.IsOpen());
+		QVERIFY(a.Content() == in_a && b.Content() == in_b);
+		QCOMPARE(b.w->KeyPanel(GUI_KEY_DOWN, GUI_VK_DOWN, 0), int(xwin_key_used));
+		QVERIFY(tree.IsOnly("Tower"));
+
+		// A floating panel of the document has its shortcuts too
+		Library lib(b);
+		lib.dock->setFloating(true);
+		QTRY_VERIFY(tree.list->isVisible());				// the library was in front of it
+		Front(b);
+		tree.list->setFocus();
+		lib.dock->activateWindow();
+		QTRY_COMPARE(QApplication::activeWindow(), lib.dock);
+		QVERIFY(ImplOf(b.w)->focusWidget() == tree.list);
+		QVERIFY(b.w->KeyPanel('z', GUI_VK_Z, gui_ControlFlag) != xwin_key_refused);
+		if (!APL) QVERIFY(tree.IsOnly("Hangar"));			// should be the same there, not tried
+		QVERIFY(a.Content() == in_a);
 	}
 
 	void mousePanelDrags()

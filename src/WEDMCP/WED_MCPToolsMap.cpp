@@ -666,7 +666,8 @@ static void	key(WED_MCPCall& call, const Json::Value& args)
 	if (in_panel == xwin_key_refused)
 	{
 		call.Error("not_possible", "A panel has the focus, and this key would open a popup there (a box with a list, or alt and a letter), or a popup or dialog "
-			"is open. Nothing was typed. For menus use execute_command.");
+			"is open, or it is a key with ctrl (cmd) and the document isn't the active window ('active' in get_state), so a shortcut would act on another one. "
+			"Nothing was typed. For menu commands use execute_command.");
 		return;
 	}
 	if (in_panel != xwin_key_no_panel)
@@ -758,7 +759,8 @@ void	WED_MCP_RegisterMapTools(vector<WED_MCPTool>& tools)
 	tools.push_back({ "key",
 		"Synthetic key press in a document window, as if typed with that window in front: goes to the focused field or panel, else to the "
 		"map (tool shortcuts, Return to finish a shape, Escape, Delete...). A panel has the focus after a click in it, until one on the canvas. "
-		"In the hierarchy, f2 (return on the Mac) renames and delete deletes. Key: a letter or digit, or a name (return, escape, "
+		"In the hierarchy, f2 (return on the Mac) renames and delete deletes. In a panel, menu shortcuts work too if the document is the active window; "
+		"one can close the document. alt and a letter is refused there. 'handled' is false for return in a text field, although that saves the text. Key: a letter or digit, or a name (return, escape, "
 		"tab, backspace, delete, arrows, space, home, end, pageup, pagedown, f2).",
 		R"({"type":"object","properties":{"doc":{"type":"string","description":"Package name; default: the active or only document."},)"
 		R"("key":{"type":"string"},"modifiers":{"type":"array","items":{"type":"string","enum":["shift","ctrl","cmd","alt","option"]}}},)"

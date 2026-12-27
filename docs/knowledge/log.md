@@ -223,3 +223,4 @@
 2026-12-27 | fix | A press on a property value that moves away no longer drags the splitter; what else the splitter takes; places that still described the old hierarchy pane → wed-ui-panes.md, gui-framework.md, wed-entities.md
 2026-12-28 | update | MCP: `key` types into the Qt panel that has the focus (`XWin::KeyPanel`), what it refuses; `mouse` refuses buttons with a menu → wed-mcp.md
 2026-12-28 | fix | An `.agp` gets an object whose file comes later (`agp_t::missing`), names the right one in the log, and a file that opens only while it is being read isn't taken for broken → wed-core-services.md, punch list
+2026-12-28 | fix | MCP: `key` refuses Ctrl in a panel of a document that isn't active, as the shortcut would act on the active one; shortcuts on the Mac → wed-mcp.md

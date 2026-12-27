@@ -1246,6 +1246,8 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** what a real key does: the widget with the focus gets it. So "m" after a click in a panel no longer picks a map tool, until a click on the canvas.
 - **Shortcuts of the menus** work there as well, as Qt looks for them first when a program sends a key. On the canvas they don't, as before. Not chosen: to hold them back, as Ctrl+A would then select
   what no user can select in the tree. A shortcut can close the document, so the reply looks it up again.
+- **Only in the active window** (fix round 1): Qt runs the shortcut of the window that is active, so Ctrl+W for a document behind another one closed the other. Keys with Ctrl are refused then; other keys go to the document that was named.
+- **On the Mac** they should work as well, by Qt's source. Not tried.
 - **Refused:** a letter with Alt. It opens a menu of the menu bar on Linux and Windows, and then the server answers "busy" until somebody closes it. And boxes with a list, as for clicks.
 - **`handled`** is Qt's answer. It is false for Return in a text field, although that saves the name; the article says so.
 - **Reverse:** the part for `KeyPanel` in `key` in `WED_MCPToolsMap.cpp`.

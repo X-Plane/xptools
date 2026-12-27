@@ -304,7 +304,11 @@ int		XWin::KeyPanel(uint32_t key, int vk, int flags)
 	if (!target || target == im->content) return xwin_key_no_panel;
 	const bool types = key >= ' ' && key != GUI_KEY_DELETE;
 	if (QApplication::activePopupWidget() || QApplication::activeModalWidget() || OpensPopup(target)) return xwin_key_refused;
-	if (types && flags & gui_OptionAltFlag) return xwin_key_refused;		// opens a menu of the menu bar
+	if (types && flags & gui_OptionAltFlag && !(flags & gui_ControlFlag)) return xwin_key_refused;		// opens a menu of the menu bar
+	// Qt runs the shortcut of the window that is active, or that a floating panel belongs to which is active (qshortcut_widgets.cpp)
+	const QWidget * active = QApplication::activeWindow();
+	if (active && active->windowType() == Qt::Tool && active->parentWidget()) active = active->parentWidget()->window();
+	if (flags & gui_ControlFlag && active != im) return xwin_key_refused;
 
 	static const struct { int vk; Qt::Key key; } keys[] = {
 		{ GUI_VK_RETURN,	Qt::Key_Return },	{ GUI_VK_ESCAPE,	Qt::Key_Escape },	{ GUI_VK_TAB,	Qt::Key_Tab },
