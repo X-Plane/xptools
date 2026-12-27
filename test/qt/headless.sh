@@ -9,9 +9,11 @@
 #   SCALE=1.5     display scale: the real one on Wayland, Qt's own (QT_SCALE_FACTOR) on X11
 #   KEEP=1        don't delete the temporary folder at the end, and print where it is. The program's own temporary files are in its tmp:
 #                 the scratch folders of test/mcp and of WEDQtTest, which then also keeps the packages of failed tests, in "failed".
+#   SOFTWARE=1    nothing in here can use the graphics card, KWin included. For anything that runs beside something else: several at once have
+#                 hung a graphics driver. LIBGL_ALWAYS_SOFTWARE=1 alone isn't enough, KWin still takes the card. Needs bwrap and gdbus.
 #   POINTER=0     no fake mouse on Wayland; Qt then opens no popups (see fake_pointer.c)
 #
-# Exit code 125: KWin, the fake mouse or the scale failed, so the program did not run.
+# Exit code 125: KWin, the fake mouse, the scale or SOFTWARE failed, so the program did not run.
 # Needs kwin_wayland and dbus-run-session, Xwayland for x11, cc and libwayland-client for the fake mouse, and
 # kscreen-doctor for SCALE on Wayland.
 
@@ -27,7 +29,7 @@ d= session=
 trap 'if [[ ! $d ]]; then :; elif [[ ${KEEP:-0} != 0 ]]; then echo "headless.sh: kept $d" >&2; else chmod -R u+rwX "$d"; rm -rf "$d"; fi' EXIT		# chmod: a stopped test can leave a folder read-only
 trap '[[ ${session:-$!} ]] || exit 125; kill ${session:-$!} 2>/dev/null' HUP INT TERM		# $!: just before session is set
 d=$(mktemp -d /tmp/headless.XXXXXX) || exit 125			# short, as the path of a socket has a limit
-mkdir -m 700 "$d/run" "$d/config" "$d/tmp"
+mkdir -m 700 "$d/run" "$d/config" "$d/cache" "$d/tmp"
 touch "$d/out"
 
 # No service files, so no portal or wallet starts in here
@@ -39,6 +41,17 @@ cat > "$d/dbus.conf" <<-EOF
 	  <policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy>
 	</busconfig>
 EOF
+
+printf '[Wayland]\nInputMethod=\n' > "$d/config/kwinrc"		# else KWin starts Plasma's keyboard for the screen
+
+# Without its devices nothing can draw with the card. In bwrap the folder of the X sockets has an owner that KWin doesn't trust, so it gets a new one.
+# dbus-run-session stays outside: SELinux reports each one that is started in bwrap.
+software=()
+if [[ ${SOFTWARE:-0} != 0 ]]; then
+	software=(bwrap --dev-bind / / --tmpfs /dev/dri --perms 1777 --tmpfs /tmp/.X11-unix)
+	export LIBGL_ALWAYS_SOFTWARE=1
+	printf '[KDE]\nAnimationDurationFactor=0\n' > "$d/config/kdeglobals"
+fi
 
 pointer=0
 kwin=(kwin_wayland --virtual --no-lockscreen --no-global-shortcuts --socket "wl-$$")
@@ -55,6 +68,10 @@ fi
 # What KWin runs. KWin ends when this does.
 {
 	echo '#!/bin/bash'
+	if [[ ${#software[@]} -gt 0 ]]; then
+		echo "gdbus call --session --dest org.kde.KWin --object-path /KWin --method org.kde.KWin.supportInformation > $d/drawing 2>&1"
+		echo "grep -q 'OpenGL renderer string: llvmpipe' $d/drawing && [[ ! \$(ls /dev/dri) ]] || { echo 'KWin does not draw in software'; exit; }"
+	fi
 	if [[ $mode == x11 ]]; then
 		echo "unset WAYLAND_DISPLAY; export QT_QPA_PLATFORM=xcb XWINQT_EXPECT_PLATFORM=xcb"
 		[[ $scale != 1 ]] && echo "export QT_SCALE_FACTOR=$scale"
@@ -76,8 +93,8 @@ fi
 } > "$d/session.sh"
 chmod +x "$d/session.sh"
 
-XDG_RUNTIME_DIR=$d/run XDG_CONFIG_HOME=$d/config KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 \
-	timeout -k 10 "${TIMEOUT:-600}" dbus-run-session --config-file="$d/dbus.conf" -- \
+XDG_RUNTIME_DIR=$d/run XDG_CONFIG_HOME=$d/config XDG_CACHE_HOME=$d/cache KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 \
+	timeout -k 10 "${TIMEOUT:-600}" dbus-run-session --config-file="$d/dbus.conf" -- "${software[@]}" \
 	"${kwin[@]}" --exit-with-session "$d/session.sh" > "$d/kwin" 2>&1 &
 session=$!
 tail -n +1 -f --pid=$session "$d/out" &
