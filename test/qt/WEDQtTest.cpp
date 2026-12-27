@@ -21,7 +21,6 @@
 #include <QDialogButtonBox>
 #include <QDirIterator>
 #include <QDockWidget>
-#include <QDrag>
 #include <QHeaderView>
 #include <QKeySequence>
 #include <QLabel>
@@ -11214,22 +11213,22 @@ private Q_SLOTS:
 			struct Arrival : public QObject {
 				QPoint		to;
 				bool		there = false;
-				double		pressed = 0.0;
+				double		moved = 0.0, work = -1.0;		// WED's own work from the move that starts the drag until there is a QDrag, in ms of processor time: neither the compositor nor other programs count
 				bool	eventFilter(QObject *, QEvent * e) override
 				{
-					if (e->type() == QEvent::MouseButtonPress) pressed = WorkOfThisThread();
+					if (e->type() == QEvent::MouseMove) moved = WorkOfThisThread();
+					if (e->type() == QEvent::ChildAdded && work < 0.0) work = WorkOfThisThread() - moved;		// a QDrag of the view is its child
 					if (e->type() == QEvent::DragMove) there = (static_cast<QDragMoveEvent *>(e)->position().toPoint() - to).manhattanLength() <= 2;
 					return false;
 				}
 			} arrival;
 			arrival.to = to;
 			tree.list->viewport()->installEventFilter(&arrival);
+			tree.list->installEventFilter(&arrival);
 			bool ended = false;
-			double work = -1.0;								// WED's own, from the press until the drag runs, in ms of processor time: neither the compositor nor other programs count
 			QTimer watch;									// the event loop of the drag runs inside of ours
 			connect(&watch, &QTimer::timeout, [&]
 			{
-				if (work < 0.0 && tree.list->findChild<QDrag *>()) work = WorkOfThisThread() - arrival.pressed;
 				if (!arrival.there) return;
 				watch.stop();
 				Later(stay, [&]
@@ -11248,7 +11247,7 @@ private Q_SLOTS:
 				QVERIFY(QTest::qWaitFor([&] { return ended && !XWin::IsBusy(); }, 30000));
 				QVERIFY(answer("done\n").endsWith("done\n"));
 				QVERIFY(told(end == "up" ? "" : "up"));
-				QVERIFY2(work >= 0.0 && work < 500.0, qPrintable(QString("WED worked for %1 ms before the drag").arg(work)));
+				QVERIFY2(arrival.work >= 0.0 && arrival.work < 200.0, qPrintable(QString("WED worked for %1 ms before the drag").arg(arrival.work)));
 			});
 		};
 		const QString escape("key 1");

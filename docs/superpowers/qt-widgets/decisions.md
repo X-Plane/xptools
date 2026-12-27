@@ -1235,6 +1235,6 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Question:** the test with a real mouse failed on busy machines. Can that happen to a user?
 - **Found** in the protocol's log: WED starts the drag in time. The compositor was busy for 0.2 to 0.9 s and then handled start, moves and release in one go, so it cancelled the drop before it had read
   WED's answer that it would take it.
-- **Choice:** only the test changed; it waits for the compositor before it lets go, up to 30 s. So it can't tell any more whether the whole drag is slow. It does limit WED's own part: from the press until
-  the drag runs, WED may work for 0.5 s (70 ms at most were seen). In WED nothing can be done: the rules of Wayland say so, and any program would lose that drop.
+- **Choice:** only the test changed; it waits for the compositor before it lets go, up to 30 s. So it can't tell any more whether the whole drag is slow. It does limit WED's own part: from the
+  move that starts the drag until it begins, WED may work for 0.2 s (it takes less than 1 ms). A limit from the press on failed on a busy machine: redraws in between count too.
 - **Cost:** a user whose desktop hangs for that moment sees a quick drag do nothing. The row is selected, the document is unchanged.
