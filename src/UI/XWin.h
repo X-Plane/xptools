@@ -146,7 +146,7 @@ public:
 			void			SetCursorShape(int cursor);		// gui_Cursor_*
 			// For windows made of Qt widgets: replaces the content by widget, which gets all input itself, so none of the callbacks for mouse,
 			// keys, drags and drawing are called. Resized, Activate, Closed, Timer and the menus are as ever. The window owns widget.
-			// Only for the constructor: Qt gives the focus to the first field when the window becomes active, not when it already is.
+			// The first field gets the focus.
 			void			SetWidget(QWidget * widget);
 			void			PaintText(XContext ctx, int w, int h, const char * utf8);	// from Update; fills the area first
 

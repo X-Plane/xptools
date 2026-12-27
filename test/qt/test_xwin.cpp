@@ -421,6 +421,20 @@ private Q_SLOTS:
 		QVERIFY(!w.GetVisible());
 	}
 
+	void widgetInActiveWindow()					// Qt gives the focus to a first field only when a window becomes active
+	{
+		TestWin w;
+		QVERIFY(w.Open());
+		QTRY_VERIFY(w.mImpl->isActiveWindow());
+		QWidget * widget = new QWidget;
+		QVBoxLayout * layout = new QVBoxLayout(widget);
+		layout->addWidget(new QLabel("a"));
+		QLineEdit * field = new QLineEdit;
+		layout->addWidget(field);
+		w.SetWidget(widget);
+		QTRY_VERIFY(field->hasFocus());
+	}
+
 	void widgetWindowUpdateNow()				// draws a text that was just set, whole and in its place
 	{
 		WidgetWin w;
@@ -1853,26 +1867,26 @@ private Q_SLOTS:
 	{
 		QFETCH(int, style);
 		struct SavedSizeWin : public PanelWin {			// a document with a saved window size
-			SavedSizeWin(int style) : PanelWin(style)	{ Resize(900, 650); client = Client(); agrees = Agrees(); }
+			SavedSizeWin(int style) : PanelWin(style)	{ Resize(900, 550); client = Client(); agrees = Agrees(); }
 			QSize	client;
 			bool	agrees;
 		} w(style);
-		QCOMPARE(w.client, QSize(900, 650));
+		QCOMPARE(w.client, QSize(900, 550));
 		QVERIFY(w.agrees);
 		if (style & xwin_style_visible) QVERIFY(QTest::qWaitForWindowExposed(w.Window()));
 		QTest::qWait(300);
-		QCOMPARE(w.Client(), QSize(900, 650));
+		QCOMPARE(w.Client(), QSize(900, 550));
 		QVERIFY(w.Agrees());
 
-		w.Resize(1000, 700);
-		QCOMPARE(w.Client(), QSize(1000, 700));
+		w.Resize(1000, 600);
+		QCOMPARE(w.Client(), QSize(1000, 600));
 		QVERIFY(w.Agrees());
 		QCOMPARE(w.Dock()->width(), 200);
 		w.SetVisible(true);
 		QVERIFY(QTest::qWaitForWindowExposed(w.Window()));
 		QTest::qWait(300);
-		QCOMPARE(w.Client(), QSize(1000, 700));
-		QCOMPARE(w.mImpl->geometry().size(), QSize(1000, 700));
+		QCOMPARE(w.Client(), QSize(1000, 600));
+		QCOMPARE(w.mImpl->geometry().size(), QSize(1000, 600));
 		QCOMPARE(w.Dock()->width(), 200);
 		QVERIFY(w.Agrees());
 	}
@@ -2021,6 +2035,7 @@ private Q_SLOTS:
 		w.mImpl->addDockWidget(Qt::RightDockWidgetArea, w.Dock());
 		QTRY_VERIFY(w.Fits(true, Qt::RightToolBarArea));
 		const string before = w.GetPanelLayout();
+		const int width_before = w.Dock()->width();
 		QVERIFY(!w.SetPanelLayout(w.mImpl->saveState(XWinQtImpl::layout_version + 1).toBase64().toStdString()));
 		QCOMPARE(w.GetPanelLayout(), before);
 
@@ -2031,10 +2046,10 @@ private Q_SLOTS:
 			w.SetPanelLayout(layout);
 			QTRY_VERIFY(w.Fits(true, Qt::RightToolBarArea));
 			QCOMPARE(w.Side(), Qt::RightDockWidgetArea);
-			// This panel is empty, so what it needs is a title that can be read. That depends on the font.
+			// Qt makes it as narrow as it can be. It is empty, so what it needs is a title that can be read. That depends on the font.
 			const int width = w.Dock()->width(), needs = w.Dock()->minimumSizeHint().width();
-			QVERIFY2(needs > 0 && width >= needs && w.Bounds().width() > 400,
-					 qPrintable(QString("the panel is %1 wide and needs %2, the content is %3").arg(width).arg(needs).arg(w.Bounds().width())));
+			QVERIFY2(needs > 0 && width >= needs && width <= width_before && w.Bounds().width() > 400,
+					 qPrintable(QString("the panel is %1 wide, was %2 and needs %3, the content is %4").arg(width).arg(width_before).arg(needs).arg(w.Bounds().width())));
 		}
 		w.AddPanel("props", "Properties", xwin_panel_right, 150, new QWidget);		// not in the layout
 		w.SetPanelLayout(before);

@@ -436,8 +436,8 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   and after `XWin::Resize` a maximised window got its old size back. Newer KWins don't. When a surface goes, Qt sends a close event to each window that has it as its transient parent,
   so floating panels must be taken off for that moment.
 
-- **Tests that can hang use `WatchForHangs`** (`test/qt/XWinQtTest.h`), as a nested loop that never ends would stop all tests. It prints the windows, the focus and the stack, and runs the tests after it in a
-  new process. Give the timer `HANG_TIME`: a `QTRY_` that fails needs 15 s or more, and a shorter watchdog calls that a hang.
+- **Tests that can hang use `WatchForHangs`** (`test/qt/XWinQtTest.h`), as a nested loop that never ends would stop all tests. It prints the windows, the focus and the stack, and runs the functions after it in a
+  new process, on the Mac and Linux in place of the old one. The other rows of the function that hung are not run, and it says so. Give the timer `HANG_TIME`: a `QTRY_` that fails needs 15 s or more, and a shorter watchdog calls that a hang.
 
 ### Qt panels (`XWinPanels.qt.cpp`, `XWinPanelStrip.qt.cpp`, `GUI_QtFocus.qt.h`)
 
@@ -521,7 +521,7 @@ the panel can't dock again. After it Qt 6.12.1 grabs the mouse once more, and th
 
 An `XWin` whose content is a tree of Qt widgets, without panes and OpenGL. `WED_StartWindow` is the only one. Closing, quitting, activation, timers and
 menus work as in any `XWin`; the callbacks for mouse, keys, drags and drawing are never called. What `GUI_Window` does for its windows is missing, so the class has to do it:
-- **Call `SetWidget` in the constructor.** Qt gives the focus to the first field when the window becomes active, and to nobody if it already is.
+- **Call `SetWidget` in the constructor.** The first field gets the focus: from Qt when the window becomes active, and from `SetWidget` if it already is, as on the Mac for a window that is visible from the start.
 - **Be a `GUI_Commander` and call `FocusChain(1)`** in the constructor and in `Activate(1)`. Without it commands go to the window that was active before.
 - Take the menu bar with `SetMenuBarModel(gApplication->GetMenus(), true)`. `UpdateMenuBars` reaches only `GUI_Window`s.
 - Pass `MenuQuery` and `MenuPicked` on to those of `GUI_Application`, which know the commands of the app.

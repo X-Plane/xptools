@@ -174,6 +174,10 @@ void	XWinQtImpl::SetWidget(QWidget * widget)
 	content = widget;
 	content->installEventFilter(this);	// for its size
 	setCentralWidget(content);			// deletes the previous one
+	if (!isActiveWindow()) return;
+	// Qt gives the focus to the first field when a window becomes active. On the Mac it can be that already in the constructor.
+	content->show();					// else Qt does it later, and what is hidden gets no focus
+	focusNextPrevChild(true);
 }
 
 // Just after a dialog has closed, or while the user is in another program, no window of ours is active. A dialog without a parent
@@ -188,7 +192,7 @@ QWidget *	XWinQtImpl::DialogParent(void)
 }
 
 // On Wayland, the first picture of a window with OpenGL still has the size that the window had when Qt made its surface. KWin 5.24 (Ubuntu 22.04)
-// then gives the window that size, also a maximised one. A new surface has no such picture.
+// then gives the window that size, also a maximised one. A new surface has no such picture. Newer KWins, 6.8 for one, don't need this.
 static void	RenewSurface(QWindow * window)
 {
 	QWindowList children;					// Qt closes them when the surface goes, floating panels for example

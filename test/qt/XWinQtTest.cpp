@@ -10,6 +10,7 @@
 #include <QWidget>
 #if !IBM
 #include <execinfo.h>
+#include <unistd.h>
 #endif
 
 FILE * gLogFile = stdout;		// for LOG_MSG
@@ -44,9 +45,21 @@ void	WatchForHangs(QTimer& watchdog, QObject * test)
 		const char * name = test->metaObject()->className(), * function = QTest::currentTestFunction();
 		fprintf(stderr, "FAIL!  : %s::%s(%s) hangs in a nested event loop\n", name, function, QTest::currentDataTag() ? QTest::currentDataTag() : "");
 		PrintWaiting();
-		if (sAllTests && ++sHangs < 4)
-			QProcess::execute(QCoreApplication::applicationFilePath(), { "--after", name, function, QString::number(sHangs) });
+		const bool go_on = sAllTests && ++sHangs < 4;
+		fprintf(stderr, "HANG: not run: the rest of %s::%s and its other rows%s\n", name, function, go_on ? "" : ", and all tests after it");
 		fflush(nullptr);
+		if (go_on)
+		{
+			const QByteArray program = QCoreApplication::applicationFilePath().toLocal8Bit(), hangs = QByteArray::number(sHangs);
+#if IBM
+			for (QWidget * w : QApplication::topLevelWidgets()) w->hide();		// a popup would take the mouse from the other process
+			QProcess::execute(QString::fromLocal8Bit(program), { "--after", name, function, hangs });
+#else
+			// In place of this process, so its windows, its popups and the time limit of QTest for this function are gone
+			execl(program.constData(), program.constData(), "--after", name, function, hangs.constData(), nullptr);
+			perror("HANG: can't start again");
+#endif
+		}
 		_Exit(1);
 	});
 }
@@ -100,8 +113,9 @@ int main(int argc, char ** argv)
 		if (QTest::qExec(test.get(), args) != 0)
 			++failed;
 	}
-	printf("%d test classes, %d failed\n", (int) QtTests().size(), failed);
+	if (sHangs)	printf("%d tests hang, see above. The classes after the last one of them: %d failed\n", sHangs, failed);
+	else		printf("%d test classes, %d failed\n", (int) QtTests().size(), failed);
 
 	XQt_Shutdown();
-	return failed || QtTests().empty() ? 1 : 0;
+	return failed || sHangs || QtTests().empty() ? 1 : 0;
 }
