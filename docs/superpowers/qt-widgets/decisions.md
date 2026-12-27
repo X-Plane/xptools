@@ -944,3 +944,33 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
   icons keep that color too. White ones would vanish.
 - **Cost:** one question for the name of the style, `inherits("QWindowsVistaStyle")`. Not looked at on Windows and macOS yet.
 - **Reverse:** `StateIcon` and `GetIcon` in `WED_HierarchyModel.qt.cpp`.
+
+## 89. The hierarchy is a tab behind the library, and stored panel layouts start over (2026-12-27, part 8, Task 3)
+
+- **Question:** where does the new panel go, and what happens to layouts that users have stored?
+- **Choice:** a tab behind the library, so the map loses no room. `layout_version` goes to 3: a layout from before is forgotten.
+- **Reason:** Qt puts a panel that a stored layout doesn't name in a row of its own. With a real layout from before, the tree was 62 high.
+- **Cost:** who had moved the library or its preview has to do it once more.
+- **Reverse:** the last argument of `AddPanel` in `WED_HierarchyPanel.qt.cpp`; `layout_version` in `XWin.qt.h`.
+
+## 90. A click in the tree drops what is selected but has no row (2026-12-27, part 8, Task 3)
+
+- **Question:** the map can select points, which the tree doesn't list. What does a click in the tree do to them?
+- **Options:** leave them selected; drop them; drop them unless Ctrl is held.
+- **Choice:** the third one, also for a click on a row that is marked already and for a selection drawn with the mouse. A click on the lock or the eye changes no selection.
+- **Reason:** Delete would else remove something that the tree doesn't show as selected.
+- **Reverse:** `KeepsOthers` and `on_select` in `WED_HierarchyPanel.qt.cpp`.
+
+## 91. Letters jump to a name in the tree, and that is an undo step (2026-12-27, part 8, Task 3)
+
+- **Question:** Qt's tree goes to a name when letters are typed (decision 24). Here that changes the document's selection. Turn it off?
+- **Choice:** leave it as Qt has it.
+- **Danger:** someone clicks a lock, so the tree has the focus, and presses "v" for the vertex tool. The selection jumps to something whose name begins with v, perhaps outside the map's view. Delete then removes that.
+  One undo brings it back. Each jump is also one of the 100 steps that WED keeps; two letters typed quickly can be two.
+- **Reverse:** override `keyboardSearch` in `HierarchyView` with an empty function.
+
+## 92. The tree scrolls to what the map selects, but opens no folder (2026-12-27, part 8, Task 3)
+
+- **Choice:** it scrolls only if no selected row is in view. If the arrow keys were elsewhere, they go on from the first selected row. A closed folder stays closed.
+- **Reason:** folders are closed on purpose, often large ones, and each click in the map would open them again.
+- **Reverse:** `Reveal` and `MarkSelected` in `WED_HierarchyPanel.qt.cpp`.

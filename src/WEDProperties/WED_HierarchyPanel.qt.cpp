@@ -1,0 +1,288 @@
+#include "WED_HierarchyPanel.h"
+#include "WED_HierarchyModel.qt.h"
+#include "WED_Archive.h"
+#include "WED_Globals.h"
+#include "WED_Group.h"
+#include "WED_Menus.h"
+#include "WED_Messages.h"
+#include "WED_RampPosition.h"
+#include "WED_Runway.h"
+#include "WED_TaxiRoute.h"
+#include "WED_TaxiRouteNode.h"
+#include "WED_ToolUtils.h"
+#include "WED_TruckDestination.h"
+#include "WED_TruckParkingLocation.h"
+#include "GUI_QtFocus.qt.h"
+#include "IOperation.h"
+#include "ISelection.h"
+#include "XWin.qt.h"
+
+#include <QHeaderView>
+#include <QLineEdit>
+#include <QMouseEvent>
+#include <QScopedValueRollback>
+#include <QScrollBar>
+#include <QStyle>
+#include <QTreeView>
+#include <QVBoxLayout>
+
+#define PANEL_WIDTH		300		// that of the library
+
+/************************************************************************************************************
+ * VIEW
+ ************************************************************************************************************/
+
+// Qt's tree, except that a click on the lock or the eye selects nothing, and that it says when the mouse has done something to the selection.
+class HierarchyView : public QTreeView {
+public:
+
+	std::function<void(void)>	on_select;		// a gesture of the left button is over, also one that leaves the tree's own selection as it was
+
+	bool	IsDrawing(void) const		{ return state() == DragSelectingState; }		// the selection changes with each move of the mouse
+	bool	KeepsOthers(void) const		{ return mKeepOthers; }							// what is selected but has no row stays so
+
+protected:
+
+	QItemSelectionModel::SelectionFlags	selectionCommand(const QModelIndex& at, const QEvent * e) const override
+	{
+		if (!dynamic_cast<const QMouseEvent *>(e)) return QTreeView::selectionCommand(at, e);
+		mSelects = true;
+		return mOnIcon ? QItemSelectionModel::NoUpdate : QTreeView::selectionCommand(at, e);
+	}
+	void	mousePressEvent(QMouseEvent * e) override
+	{
+		// What counts is how it began: at its end Qt answers NoUpdate for a selection that was drawn
+		mOnIcon = indexAt(e->position().toPoint()).column() > WED_HierarchyModel::NameColumn;
+		mKeepOthers = mOnIcon || e->modifiers() & Qt::ControlModifier;
+		mSelects = false;
+		QTreeView::mousePressEvent(e);
+	}
+	void	mouseMoveEvent(QMouseEvent * e) override
+	{
+		if (!mOnIcon || !e->buttons()) QTreeView::mouseMoveEvent(e);		// else it would draw a selection
+	}
+	void	mouseReleaseEvent(QMouseEvent * e) override
+	{
+		QTreeView::mouseReleaseEvent(e);
+		if (mSelects && e->button() == Qt::LeftButton) on_select();
+		mKeepOthers = mSelects = false;
+	}
+	void	keyPressEvent(QKeyEvent * e) override
+	{
+		mKeepOthers = e->modifiers() & Qt::ControlModifier;
+		QTreeView::keyPressEvent(e);
+		mKeepOthers = false;
+	}
+
+private:
+
+	bool			mOnIcon = false;			// the last press was on one
+	bool			mKeepOthers = false;
+	mutable bool	mSelects = false;			// Qt has asked what this gesture selects. Not so for one on a folder's triangle.
+};
+
+/************************************************************************************************************
+ * PANEL
+ ************************************************************************************************************/
+
+struct WED_HierarchyPanel::Widgets {
+	QPointer<QWidget>				box;		// all are gone after XQt_Shutdown
+	QLineEdit *						search;
+	HierarchyView *					list;
+	WED_HierarchyModel *			model;
+	std::unique_ptr<GUI_QtFocus>	focus;		// goes with us, and with it the connections
+};
+
+// Not in a closed folder. QTreeView::scrollTo would open that.
+static bool	CanScrollTo(const QTreeView * list, QModelIndex at)
+{
+	if (!at.isValid()) return false;
+	while ((at = at.parent()).isValid())
+		if (!list->isExpanded(at)) return false;
+	return true;
+}
+
+static set<int>	SelectedIn(IResolver * resolver)
+{
+	vector<ISelectable *> things;
+	WED_GetSelect(resolver)->GetSelectionVector(things);
+	set<int> ids;
+	for (ISelectable * t : things)
+		if (t) ids.insert(t->GetSelectionID());
+	return ids;
+}
+
+WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver) :
+	mParent(parent), mArchive(archive), mResolver(resolver), mWidgets(new Widgets), mSelected(SelectedIn(resolver)), mMarking(false)
+{
+	QWidget * box = mWidgets->box = new QWidget;
+	mWidgets->search = new QLineEdit;
+	mWidgets->search->setPlaceholderText("Search");
+	mWidgets->search->setClearButtonEnabled(true);
+
+	HierarchyView * list = mWidgets->list = new HierarchyView;
+	mWidgets->model = new WED_HierarchyModel(archive, resolver, list);
+	list->setModel(mWidgets->model);
+	list->setHeaderHidden(true);
+	list->setUniformRowHeights(true);
+	list->setSelectionMode(QAbstractItemView::ExtendedSelection);
+	list->setEditTriggers(QAbstractItemView::NoEditTriggers);
+	list->header()->setMinimumSectionSize(1);
+	list->header()->setStretchLastSection(false);
+	list->header()->setSectionResizeMode(QHeaderView::Fixed);
+	list->header()->setSectionResizeMode(WED_HierarchyModel::NameColumn, QHeaderView::Stretch);
+	const int icon = list->style()->pixelMetric(QStyle::PM_SmallIconSize, nullptr, list);
+	for (int column : { WED_HierarchyModel::LockColumn, WED_HierarchyModel::HideColumn }) list->header()->resizeSection(column, icon + 6);
+
+	QVBoxLayout * column = new QVBoxLayout(box);
+	column->setContentsMargins(4, 4, 4, 4);
+	column->setSpacing(4);
+	column->addWidget(mWidgets->search);
+	column->addWidget(list);
+
+	box->setFocusProxy(list);
+	mWidgets->focus.reset(new GUI_QtFocus(parent, box));
+	QPointer<QObject> alive(mWidgets->focus.get());			// the view lives longer than we
+	list->on_select = [this, alive] { if (alive) Select(); };
+	window->AddPanel("hierarchy", "Hierarchy", xwin_panel_left, PANEL_WIDTH, box, 0, "library");
+
+	Update("");
+	MarkSelected();
+	QObject::connect(list->selectionModel(), &QItemSelectionModel::selectionChanged, mWidgets->focus.get(), [this] { Select(); });
+	archive->AddListener(this);
+}
+
+// The window deletes the widgets, but hides first, and they still get events then. So cut them off from WED here.
+WED_HierarchyPanel::~WED_HierarchyPanel()
+{
+	mWidgets->focus.reset();
+	if (mWidgets->box) mWidgets->model->Detach();
+	delete mWidgets;
+}
+
+void	WED_HierarchyPanel::KeepClosed(void)
+{
+	WED_HierarchyModel * model = mWidgets->model;
+	if (model->IsSearching()) return;
+	for (int id : model->GetFolders())
+		if (mWidgets->list->isExpanded(model->Find(id)))	mClosed.erase(id);
+		else												mClosed.insert(id);
+}
+
+void	WED_HierarchyPanel::OpenFolders(void)
+{
+	WED_HierarchyModel * model = mWidgets->model;
+	for (int id : model->GetFolders())
+		mWidgets->list->setExpanded(model->Find(id), model->IsSearching() || !mClosed.count(id));
+}
+
+void	WED_HierarchyPanel::Update(const string& search)
+{
+	QTreeView * list = mWidgets->list;
+	WED_HierarchyModel * model = mWidgets->model;
+	KeepClosed();
+	const int first = model->GetID(list->indexAt(QPoint(0, 0))), current = model->GetID(list->currentIndex());
+	const int place = list->verticalScrollBar()->value();
+	QScopedValueRollback marking(mMarking, true);
+	if (!model->Fill(search)) return;
+	OpenFolders();
+	list->setAutoScroll(false);								// else it opens the folders of the item
+	list->selectionModel()->setCurrentIndex(model->Find(current), QItemSelectionModel::NoUpdate);
+	list->setAutoScroll(true);
+	const QModelIndex top = model->Find(first);
+	if (CanScrollTo(list, top)) list->scrollTo(top, QAbstractItemView::PositionAtTop);
+	else
+	{
+		list->doItemsLayout();								// so that the scroll bar knows how long the tree is
+		list->verticalScrollBar()->setValue(place);
+	}
+}
+
+void	WED_HierarchyPanel::MarkSelected(void)
+{
+	QTreeView * list = mWidgets->list;
+	WED_HierarchyModel * model = mWidgets->model;
+	QItemSelectionModel * marked = list->selectionModel();
+	set<int> rows;
+	for (int id : mSelected)
+		if (model->HasRow(id)) rows.insert(id);
+	if (rows == model->GetIDs(marked->selection())) return;
+
+	QScopedValueRollback marking(mMarking, true);
+	QModelIndex current = marked->currentIndex();
+	const QItemSelection ranges = model->GetRows(rows);
+	if (!ranges.isEmpty() && !rows.count(model->GetID(current))) current = ranges.first().topLeft();	// the arrow keys go on from there
+	marked->reset();										// without this Qt needs seconds for many separate rows
+	marked->select(ranges, QItemSelectionModel::Select);
+	list->setAutoScroll(false);
+	marked->setCurrentIndex(current, QItemSelectionModel::NoUpdate);
+	list->setAutoScroll(true);
+	list->viewport()->update();								// reset tells nobody
+}
+
+void	WED_HierarchyPanel::Reveal(void)
+{
+	QTreeView * list = mWidgets->list;
+	WED_HierarchyModel * model = mWidgets->model;
+	for (QModelIndex at = list->indexAt(QPoint(0, 0)); at.isValid() && list->visualRect(at).top() < list->viewport()->height(); at = list->indexBelow(at))
+		if (mSelected.count(model->GetID(at))) return;
+	for (int id : mSelected)
+		if (CanScrollTo(list, model->Find(id)))
+		{
+			list->scrollTo(model->Find(id));
+			return;
+		}
+}
+
+void	WED_HierarchyPanel::Select(void)
+{
+	const HierarchyView * list = mWidgets->list;
+	const WED_HierarchyModel * model = mWidgets->model;
+	if (mMarking || list->IsDrawing()) return;
+	ISelection * s = WED_GetSelect(mResolver);
+	set<int> wanted = model->GetIDs(list->selectionModel()->selection()), before = SelectedIn(mResolver);
+	if (list->KeepsOthers())
+		for (int id : before)
+			if (!model->HasRow(id)) wanted.insert(id);
+	if (wanted == before) return;
+
+	XWinQtImpl * im = XQt_WindowAround(mWidgets->box);
+	XWinQtKeep keep(im);
+	IOperation * op = dynamic_cast<IOperation *>(s);
+	auto thing = [this](int id) { return dynamic_cast<ISelectable *>(mArchive->Fetch(id)); };
+	op->StartOperation("Change Selection");
+	for (int id : before)
+		if (!wanted.count(id)) s->Erase(thing(id));
+	for (int id : wanted)
+		if (ISelectable * t = before.count(id) ? nullptr : thing(id)) s->Insert(t);
+	mSelected = wanted;										// so that the message doesn't scroll
+	op->CommitOperation();
+
+	if (!gModeratorMode || wanted.empty()) return;			// special behavior requested by Julian
+	GUI_Commander * parent = mParent;
+	parent->DispatchHandleCommand(wed_ZoomSelection);
+	if (!im->owner) return;									// and we are gone too
+	ISelectable * sel0 = s->GetNthSelection(0);
+	WED_Group * grp = SAFE_CAST(WED_Group, sel0);
+	string name;
+	if (grp) grp->GetName(name);
+	const bool atc = SAFE_CAST(WED_RampPosition, sel0) || SAFE_CAST(WED_TaxiRoute, sel0) || SAFE_CAST(WED_TaxiRouteNode, sel0) ||
+		SAFE_CAST(WED_TruckParkingLocation, sel0) || SAFE_CAST(WED_TruckDestination, sel0) || SAFE_CAST(WED_Runway, sel0) ||
+		name == "Runways" || name == "Ramp Starts" || name == "Ground Vehicles" || name == "Taxi Routes" || name == "Ground Routes";
+	parent->DispatchHandleCommand(atc ? wed_MapATC : wed_MapSelection);
+}
+
+void	WED_HierarchyPanel::ReceiveMessage(
+							GUI_Broadcaster *		inSrc,
+							intptr_t    			inMsg,
+							intptr_t				inParam)
+{
+	if (inMsg != msg_ArchiveChanged || !mWidgets->box) return;
+	if (inParam & (wed_Change_CreateDestroy | wed_Change_Topology)) Update("");
+	const set<int> selected = SelectedIn(mResolver);
+	const bool changed = selected != mSelected;
+	mSelected = selected;
+	MarkSelected();
+	if (changed) Reveal();
+	mWidgets->list->viewport()->update();					// names and icons
+}

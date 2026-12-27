@@ -37,6 +37,7 @@ public:
 	bool			IsFolder(int id) const				{ const Row * r = GetRow(id); return r && r->folder; }
 	vector<int>		GetFolders(void) const;				// without the world, in no order
 	QItemSelection	GetRows(const set<int>& ids) const;	// as few ranges as possible, over all columns. Skips what has no row.
+	set<int>		GetIDs(const QItemSelection& rows) const;	// the other way round
 
 	// They can close the document's window, so nothing here is touched after a call.
 	std::function<void(int id, const string& name)>		on_rename;

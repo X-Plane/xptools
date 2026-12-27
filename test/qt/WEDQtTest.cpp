@@ -37,6 +37,7 @@
 #include <QToolButton>
 #include <QToolTip>
 #include <QStackedWidget>
+#include <QTabBar>
 #include <QTreeView>
 #include <QVBoxLayout>
 #if !IBM
@@ -1627,7 +1628,22 @@ template<class T> static T *	FindPane(GUI_Pane * in)
 	return nullptr;
 }
 
-// The library panel of a document
+static QToolButton *	StripButtonOf(QDockWidget * dock)		// at the edge of the window
+{
+	for (QToolBar * strip : dock->parentWidget()->findChildren<QToolBar *>())
+		for (QToolButton * b : strip->findChildren<QToolButton *>())
+			if (b->text() == dock->windowTitle()) return b;
+	return nullptr;
+}
+
+static void	ToFront(QDockWidget * dock)					// if another tab covers it
+{
+	if (!dock || dock->isHidden() || dock->widget()->isVisible()) return;
+	dock->raise();
+	QTRY_VERIFY(dock->widget()->isVisible());
+}
+
+// The library panel of a document. Brings it to the front.
 struct Library {
 	QDockWidget *	dock;
 	QLineEdit *		field = nullptr;
@@ -1637,6 +1653,7 @@ struct Library {
 	explicit Library(const Doc& doc) : dock(ImplOf(doc.w)->findChild<QDockWidget *>("library"))
 	{
 		if (!dock) return;
+		ToFront(dock);
 		field = dock->findChild<QLineEdit *>();
 		packs = dock->findChild<QComboBox *>();
 		list = dock->findChild<QTreeView *>();
@@ -1671,13 +1688,7 @@ struct Library {
 		const QRect r = Cell(name);
 		Click(list->viewport(), QPoint(r.left() - list->indentation() / 2, r.center().y()));
 	}
-	QToolButton *	StripButton(void) const			// at the edge of the window
-	{
-		for (QToolBar * strip : dock->parentWidget()->findChildren<QToolBar *>())
-			for (QToolButton * b : strip->findChildren<QToolButton *>())
-				if (b->text() == "Library") return b;
-		return nullptr;
-	}
+	QToolButton *	StripButton(void) const		{ return StripButtonOf(dock); }
 	bool		ClickStrip(void) const
 	{
 		QToolButton * b = StripButton();
@@ -1685,13 +1696,14 @@ struct Library {
 		return b;
 	}
 	Qt::DockWidgetArea	Side(void) const	{ return static_cast<QMainWindow *>(dock->parentWidget())->dockWidgetArea(dock); }
-	// With the preview, which else still takes the room. If the library floats, the preview is closed: of two floating windows the wrong one can be active.
+	// With the preview, which else still takes the room, and the hierarchy, a tab behind the library. If the library floats, both are closed: of two floating windows the wrong one can be active.
 	void		Place(const QString& where) const
 	{
 		QMainWindow * w = static_cast<QMainWindow *>(dock->parentWidget());
-		QDockWidget * preview = w->findChild<QDockWidget *>("library_preview");
+		QDockWidget * preview = w->findChild<QDockWidget *>("library_preview"), * hierarchy = w->findChild<QDockWidget *>("hierarchy");
 		if (where == "floating")
 		{
+			hierarchy->close();
 			preview->close();
 			dock->setFloating(true);
 			return;
@@ -1702,7 +1714,88 @@ struct Library {
 			if (where == "bottom")	w->addDockWidget(Qt::BottomDockWidgetArea, d);
 			if (where == "closed")	d->close();
 		}
+		if (where == "closed") hierarchy->close();
+		if (where == "right" || where == "bottom")
+		{
+			w->tabifyDockWidget(dock, hierarchy);
+			dock->raise();
+		}
 	}
+};
+
+// The names of the undo steps that this makes, the oldest first. Also of one that changes nothing. Only for documents with less than 100 steps.
+static QStringList	NewSteps(const Doc& doc, std::function<void(void)> what)
+{
+	vector<string> before, after;
+	doc.d->GetUndoMgr()->GetUndoNames(before);
+	what();
+	QTest::qWait(50);
+	doc.d->GetUndoMgr()->GetUndoNames(after);
+	QStringList names;
+	for (size_t n = before.size(); n < after.size(); ++n) names.prepend(QString::fromStdString(after[n - before.size()]));
+	return names;
+}
+
+// The tree of a document. Brings it to the front.
+struct Hierarchy {
+	Doc						doc;
+	QDockWidget *			dock;
+	QLineEdit *				search = nullptr;
+	QTreeView *				list = nullptr;
+	WED_HierarchyModel *	model = nullptr;
+
+	explicit Hierarchy(const Doc& d) : doc(d), dock(ImplOf(d.w)->findChild<QDockWidget *>("hierarchy"))
+	{
+		if (!dock) return;
+		ToFront(dock);
+		search = dock->findChild<QLineEdit *>();
+		list = dock->findChild<QTreeView *>();
+		model = static_cast<WED_HierarchyModel *>(list->model());
+	}
+	QModelIndex	Row(const string& name, int column = 0) const	{ return model->Find(doc.Find(name)->GetID(), column); }
+	QStringList	Rows(void) const					// that aren't in a closed folder
+	{
+		QStringList rows;
+		for (QModelIndex i = model->index(0, 0); i.isValid(); i = list->indexBelow(i)) rows << i.data().toString();
+		return rows;
+	}
+	QPoint		At(const string& name, int column = 0) const		// in the window
+	{
+		list->scrollTo(Row(name, column));
+		return list->viewport()->mapTo(ImplOf(doc.w), list->visualRect(Row(name, column)).center());
+	}
+	void		Click(const string& name, int column = 0, Qt::KeyboardModifiers m = Qt::NoModifier, Qt::MouseButton button = Qt::LeftButton) const
+	{
+		QTest::mouseClick(doc.Window(), button, m, At(name, column));
+	}
+	QPoint		BelowRows(int x) const				// in the empty area, in the window. x in the view.
+	{
+		QModelIndex last = model->index(0, 0);
+		while (list->indexBelow(last).isValid()) last = list->indexBelow(last);
+		return list->viewport()->mapTo(ImplOf(doc.w), QPoint(x, list->visualRect(last).bottom() + 20));
+	}
+	bool		IsInView(const string& name) const	{ return list->viewport()->rect().contains(list->visualRect(Row(name)).center()); }
+	static set<string>	Names(const Doc& doc, const set<int>& ids)
+	{
+		set<string> names;
+		for (int id : ids)
+		{
+			string name;
+			dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(id))->GetName(name);
+			names.insert(name + " " + to_string(id));
+		}
+		return names;
+	}
+	set<string>	Selected(void) const				// in the document, with their IDs
+	{
+		vector<ISelectable *> all;
+		WED_GetSelect(doc.d)->GetSelectionVector(all);
+		set<int> ids;
+		for (ISelectable * s : all) ids.insert(s->GetSelectionID());
+		return Names(doc, ids);
+	}
+	set<string>	Marked(void) const	{ return Names(doc, model->GetIDs(list->selectionModel()->selection())); }		// in the tree
+	bool		IsOnly(const string& name) const	{ return Marked() == Names(doc, { doc.Find(name)->GetID() }) && Selected() == Marked(); }
 };
 
 // The library's preview, a panel of its own
@@ -9604,6 +9697,431 @@ private Q_SLOTS:
 		QVERIFY(!model.dropMimeData(drag.get(), Qt::MoveAction, 1, 0, QModelIndex()));
 		QVERIFY(!model.setData(row, "New"));
 		QVERIFY(asked.empty() && dropped.empty());
+	}
+
+	void hierarchyPanelPlace_data()
+	{
+		QTest::addColumn<QString>("stored");
+		QTest::newRow("new") << "";
+		QTest::newRow("layout from before the hierarchy had a panel") << "AAAA/wAAAAL9AAAAAQAAAAAAAAEsAAADhPwCAAAAAvsAAAAOAGwAaQBiAHIAYQByAHkBAAAAFwAAAbEAAACeAP////sAAAAeAGwAaQBiAHIAYQByAHkAXwBwAHIAZQB2AGkAZQB3AQAAAc4AAAHNAAAAeAD///8AAAQmAAADhAAAAAQAAAAEAAAACAAAAAj8AAAAAgAAAAAAAAABAAAAFABzAHQAcgBpAHAAXwBsAGUAZgB0AwAAAAD/////AAAAAAAAAAAAAAABAAAAAQAAABYAcwB0AHIAaQBwAF8AcgBpAGcAaAB0AgAAAAD/////AAAAAAAAAAA=";
+	}
+	void hierarchyPanelPlace()								// a tab behind the library. Neither the map nor the preview gives any room for it.
+	{
+		QFETCH(QString, stored);
+		GUI_SetPrefString("qt", "document_panels", stored.toUtf8());
+		Doc doc = NewDoc();
+		XWinQtImpl * im = ImplOf(doc.w);
+		NEED_SCREEN(1450, 900);
+		QDockWidget * library = im->findChild<QDockWidget *>("library"), * preview = im->findChild<QDockWidget *>("library_preview"), * tree = im->findChild<QDockWidget *>("hierarchy");
+		QVERIFY(library && preview && tree);
+		QTest::qWait(300);
+		QVERIFY(library->widget()->isVisible() && !tree->widget()->isVisible());
+		QCOMPARE(im->tabifiedDockWidgets(library), QList<QDockWidget *>{ tree });
+		QVERIFY(preview->y() > library->geometry().bottom());
+		doc.w->Resize(1400, 800);
+		doc.w->ShowAllPanels();
+		QTest::qWait(300);
+		QVERIFY2(abs(preview->height() - 300) <= 30, qPrintable(QString::number(preview->height())));
+		const int width = im->content->width();
+		tree->close();
+		QTest::qWait(100);
+		QCOMPARE(im->content->width(), width);
+		QToolButton * b = StripButtonOf(tree);
+		QVERIFY(b);
+		Library::Click(b, b->rect().center());				// opens it, and brings it to the front
+		QTRY_VERIFY(tree->widget()->isVisible() && !library->widget()->isVisible());
+		QCOMPARE(im->content->width(), width);
+		doc.w->DispatchHandleCommand(wed_RestorePanes);
+		QTRY_VERIFY(library->widget()->isVisible() && !tree->widget()->isVisible());
+		QCOMPARE(im->content->width(), width);
+		Library::Click(b, b->rect().center());
+		QTRY_VERIFY(tree->widget()->isVisible());
+		QVERIFY(tree->widget()->rect().width() == library->widget()->width());
+	}
+
+	void treeSelects()										// each click or key is one step, and tree and document agree
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		QCOMPARE(tree.Rows().mid(1), QStringList({ "Taxi", "Hangar", "Tower" }));
+		const QStringList one("Change Selection");
+		auto does = [&](std::function<void(void)> what, const QStringList& steps, const vector<string>& names)
+		{
+			const QStringList made = NewSteps(doc, what);
+			QCOMPARE(made, steps);
+			set<int> ids;
+			for (const string& n : names) ids.insert(doc.Find(n)->GetID());
+			QCOMPARE(tree.Marked(), Hierarchy::Names(doc, ids));
+			QCOMPARE(tree.Selected(), tree.Marked());
+		};
+#define DOES(...)	do { does(__VA_ARGS__); if (QTest::currentTestFailed()) return; } while (0)
+		DOES([&] { tree.Click("Taxi"); }, one, { "Taxi" });
+		QTRY_VERIFY(tree.list->hasFocus());
+		DOES([&] { tree.Click("Taxi"); }, QStringList(), { "Taxi" });
+		DOES([&] { tree.Click("Tower", 0, Qt::ControlModifier); }, one, { "Taxi", "Tower" });
+		DOES([&] { tree.Click("Taxi", 0, Qt::ControlModifier); }, one, { "Tower" });
+		DOES([&] { tree.Click("Taxi"); }, one, { "Taxi" });
+		DOES([&] { tree.Click("Tower", 0, Qt::ShiftModifier); }, one, { "Taxi", "Hangar", "Tower" });
+		DOES([&] { tree.Click("Taxi"); }, one, { "Taxi" });
+		DOES([&] { doc.Key(Qt::Key_Down); }, one, { "Hangar" });
+		DOES([&] { doc.Key(Qt::Key_Down, Qt::ShiftModifier); }, one, { "Hangar", "Tower" });
+		DOES([&] { doc.Type("ta"); }, one, { "Taxi" });									// a letter goes to a name
+		doc.Key(Qt::Key_Z, Qt::ControlModifier);
+		QCOMPARE(tree.Marked(), Hierarchy::Names(doc, { doc.Find("Hangar")->GetID(), doc.Find("Tower")->GetID() }));
+		QCOMPARE(tree.Selected(), tree.Marked());
+		doc.Key(Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+		QVERIFY(tree.IsOnly("Taxi"));
+		DOES([&] { QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.BelowRows(50)); }, one, { });
+		DOES([&] { tree.Click("Hangar", 1); tree.Click("Hangar", 2); }, QStringList(), { });	// the icons
+		DOES([&] { tree.Click("Hangar", 0, Qt::NoModifier, Qt::RightButton); }, one, { "Hangar" });
+	}
+
+	void treeSelectsWithTheMouse_data()
+	{
+		QTest::addColumn<bool>("icons");
+		QTest::newRow("over the names") << false;
+		QTest::newRow("over the icons") << true;
+	}
+	void treeSelectsWithTheMouse()							// a selection that is drawn is one step, when the button goes up
+	{
+		QFETCH(bool, icons);
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		const int x = icons ? tree.list->viewport()->width() - 10 : 60;
+		const QPoint from = tree.BelowRows(x), to(from.x(), tree.At("Taxi").y());
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, from);
+			for (int n = 1; n <= 8; ++n) QTest::mouseMove(doc.Window(), from + (to - from) * n / 8);
+			QCOMPARE(tree.Marked().size(), size_t(3));
+		}), QStringList());
+		QCOMPARE(tree.Selected().size(), size_t(0));
+		QCOMPARE(NewSteps(doc, [&] { QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, to); }), QStringList("Change Selection"));
+		QCOMPARE(tree.Selected().size(), size_t(3));
+		QCOMPARE(tree.Marked(), tree.Selected());
+
+		// It can't begin on an icon
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.At("Tower", 1));
+			for (const char * name : { "Hangar", "Taxi" }) QTest::mouseMove(doc.Window(), tree.At(name, 1));
+			QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.At("Taxi", 1));
+		}), QStringList());
+		QCOMPARE(tree.Marked().size(), size_t(3));
+	}
+
+	static string	Towers(int count, const char * name)		// JSON
+	{
+		string all;
+		for (int n = 0; n < count; ++n)
+			all += string(n ? "," : "") + "{\"class\": \"WED_TowerViewpoint\", \"props\": {\"hierarchy.name\": \"" + name + to_string(n) + "\", \"point.latitude\": 42.0, \"point.longitude\": -71.0}}";
+		return all;
+	}
+
+	void treeFollowsMap()									// marks what is selected there, and scrolls if none of it can be seen
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		QCOMPARE(NewSteps(doc, [&] { doc.Select("Tower"); }), QStringList("Select"));
+		QVERIFY(tree.IsOnly("Tower"));
+		tree.list->setFocus();
+		QCOMPARE(NewSteps(doc, [&] { doc.Key(Qt::Key_Up); }), QStringList("Change Selection"));		// from what was picked there
+		QVERIFY(tree.IsOnly("Hangar"));
+
+		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
+		QCOMPARE(AddTo(apt, ("[" + Towers(200, "T") + "]").c_str()), string());
+		QScrollBar * bar = tree.list->verticalScrollBar();
+		bar->setValue(0);
+		QVERIFY(!tree.IsInView("T199"));
+		doc.Select("T199");
+		QVERIFY(tree.IsInView("T199") && tree.IsOnly("T199"));
+		bar->setValue(100);
+		const QString seen = tree.list->indexAt(QPoint(0, 0)).siblingAtRow(tree.list->indexAt(QPoint(0, 0)).row() + 3).data().toString();
+		doc.Select(seen.toStdString());
+		QCOMPARE(bar->value(), 100);						// it can be seen already
+		doc.Select("T5");
+		tree.Click("T100", 0, Qt::ControlModifier);
+		const int place = bar->value();
+		QVERIFY(!tree.IsInView("T5"));
+		tree.Click("T100", 0, Qt::ControlModifier);
+		QVERIFY(tree.IsOnly("T5"));
+		QCOMPARE(bar->value(), place);						// the user is here, not there
+		doc.Select("T6");
+		tree.list->collapse(tree.model->Find(apt->GetID()));
+		doc.Select("T5");
+		QVERIFY(!tree.list->isExpanded(tree.model->Find(apt->GetID())));
+		QCOMPARE(tree.Rows().size(), 1);
+		QVERIFY(tree.IsOnly("T5"));
+		tree.list->expandAll();
+
+		// While the library covers it, or the panel is closed, it waits
+		for (bool closed : { false, true })
+		{
+			bar->setValue(0);
+			if (closed) tree.dock->close(); else ToFront(ImplOf(doc.w)->findChild<QDockWidget *>("library"));
+			QTRY_VERIFY(!tree.list->isVisible());
+			doc.Select(closed ? "T150" : "T199");
+			QTest::qWait(50);
+			if (closed) tree.dock->show();
+			tree.dock->raise();
+			QTRY_VERIFY(tree.list->isVisible());
+			QTest::qWait(100);
+			QVERIFY(tree.IsInView(closed ? "T150" : "T199"));
+		}
+		bar->setValue(0);									// if nothing was selected meanwhile, the user's place stays
+		ToFront(ImplOf(doc.w)->findChild<QDockWidget *>("library"));
+		ToFront(tree.dock);
+		QTest::qWait(100);
+		QCOMPARE(bar->value(), 0);
+
+		Doc other = NewDoc();								// whose tree nobody has seen yet
+		FILL(other);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(other.d), ("[" + Towers(200, "T") + "]").c_str()), string());
+		other.Select("T120");
+		Hierarchy unseen(other);
+		QTest::qWait(100);
+		QVERIFY(unseen.IsOnly("T120") && unseen.IsInView("T120"));
+	}
+
+	void clickDropsWhatHasNoRow()							// else Delete would remove something that nobody sees
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		ISelection * sel = WED_GetSelect(doc.d);
+		WED_Thing * node = doc.Find("Taxi")->GetNthChild(0)->GetNthChild(0), * hangar = doc.Find("Hangar");
+		auto only_node = [&] { node->StartOperation("Select"); sel->Clear(); sel->Insert(node); node->CommitOperation(); };
+		auto both = [&] { node->StartOperation("Select"); sel->Clear(); sel->Insert(node); sel->Insert(hangar); node->CommitOperation(); };
+		both();
+		tree.Click("Tower", 0, Qt::ControlModifier);
+		QCOMPARE(sel->GetSelectionCount(), 3);						// Ctrl adds
+		both();
+		tree.Click("Hangar");										// is marked already, so Qt sends no signal
+		QVERIFY(sel->GetSelectionCount() == 1 && sel->IsSelected(hangar));
+		both();
+		tree.Click("Tower", 1);										// an icon: changes no selection
+		QCOMPARE(sel->GetSelectionCount(), 2);
+		tree.Click("Hangar", 0, Qt::NoModifier, Qt::RightButton);
+		QCOMPARE(sel->GetSelectionCount(), 2);
+
+		// The triangle of a folder selects nothing either
+		const QModelIndex apt = tree.model->Find(hangar->GetParent()->GetID());
+		const QRect r = tree.list->visualRect(apt);
+		for (bool open : { false, true })
+		{
+			QCOMPARE(NewSteps(doc, [&] { Library::Click(tree.list->viewport(), QPoint(r.left() - tree.list->indentation() / 2, r.center().y())); }), QStringList());
+			QCOMPARE(tree.list->isExpanded(apt), open);
+			QCOMPARE(sel->GetSelectionCount(), 2);
+		}
+
+		for (Qt::KeyboardModifiers m : { Qt::KeyboardModifiers(Qt::NoModifier), Qt::KeyboardModifiers(Qt::ControlModifier) })
+		{
+			only_node();
+			QCOMPARE(tree.Marked().size(), size_t(0));
+			const QPoint from = tree.BelowRows(60), to(from.x(), tree.At("Hangar").y());
+			QTest::mousePress(doc.Window(), Qt::LeftButton, m, from);
+			for (int n = 1; n <= 5; ++n)							// not QTest::mouseMove, which knows no keys
+			{
+				const QPoint p = tree.list->viewport()->mapFrom(ImplOf(doc.w), from + (to - from) * n / 5);
+				QMouseEvent move(QEvent::MouseMove, p, tree.list->viewport()->mapToGlobal(p), Qt::NoButton, Qt::LeftButton, m);
+				QCoreApplication::sendEvent(tree.list->viewport(), &move);
+			}
+			QTest::mouseRelease(doc.Window(), Qt::LeftButton, m, to);
+			QCOMPARE(tree.Marked().size(), size_t(2));
+			QCOMPARE(sel->IsSelected(node), bool(m));
+			QCOMPARE(sel->GetSelectionCount(), m ? 3 : 2);
+		}
+		only_node();												// a click beside the rows drops it too
+		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.BelowRows(60));
+		QCOMPARE(sel->GetSelectionCount(), 0);
+	}
+
+	void treeFollowsDocument()								// keeps open folders and the place, and makes no steps of its own
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
+		QCOMPARE(AddTo(apt, ("[{\"class\": \"WED_Group\", \"props\": {\"hierarchy.name\": \"Shut\"}, \"children\": [" + Towers(3, "In") + "]}," + Towers(80, "T") + "]").c_str()), string());
+		doc.d->Save();
+		doc.d->Revert();									// the file has fewer decimals
+		Hierarchy tree(doc);
+		const int shut = doc.Find("Shut")->GetID();
+		tree.list->collapse(tree.Row("Shut"));
+		tree.list->verticalScrollBar()->setValue(30);
+		QCOMPARE(NewSteps(doc, [&] { tree.Click("T40"); tree.Click("T41", 0, Qt::ControlModifier); }), QStringList({ "Change Selection", "Change Selection" }));
+
+		std::function<void(WED_Thing *, QStringList&)> walk = [&](WED_Thing * in, QStringList& rows)
+		{
+			for (int n = 0; n < in->CountChildren(); ++n)
+			{
+				WED_Thing * t = in->GetNthChild(n);
+				PropertyVal_t name;
+				t->GetNthProperty(t->FindProperty("Name"), name);
+				rows << QString::fromStdString(name.string_val);
+				if (WED_IsFolder(t) && t->GetID() != shut) walk(t, rows);
+			}
+		};
+		auto after = [&](const char * what, int command, const QStringList& steps, bool stays = true)
+		{
+			const int first = tree.model->GetID(tree.list->indexAt(QPoint(0, 0)));
+			const int undos = CountUndos(doc);
+			const QStringList made = NewSteps(doc, [&] { doc.w->HandleCommand(command); });
+			QVERIFY2(made == steps, qPrintable(QString("%1: %2").arg(what, made.join(", "))));
+			if (command == gui_Undo) QCOMPARE(CountUndos(doc), undos - 1);
+			QStringList rows;
+			walk(WED_GetWorld(doc.d), rows);
+			QVERIFY2(tree.Rows() == rows, what);
+			if (tree.model->HasRow(shut)) QVERIFY2(!tree.list->isExpanded(tree.model->Find(shut)), what);
+			QVERIFY2(tree.Marked() == tree.Selected(), what);
+			if (stays && tree.model->HasRow(first)) QVERIFY2(tree.model->GetID(tree.list->indexAt(QPoint(0, 0))) == first, what);
+		};
+#define AFTER(...)	do { after(__VA_ARGS__); if (QTest::currentTestFailed()) return; } while (0)
+		AFTER("delete", gui_Clear, { "Clear" });
+		QVERIFY(!doc.Find("T40"));
+		AFTER("undo delete", gui_Undo, { });
+		QCOMPARE(tree.Marked().size(), size_t(2));
+		AFTER("redo delete", gui_Redo, { "Clear" });
+		AFTER("undo delete again", gui_Undo, { });
+		AFTER("group", wed_Group, { "Group" });
+		AFTER("ungroup", wed_Ungroup, { "Ungroup" });
+		AFTER("undo ungroup", gui_Undo, { });
+		AFTER("undo group", gui_Undo, { });
+		AFTER("move first", wed_MoveFirst, { "Reorder" });
+		AFTER("undo move", gui_Undo, { });
+		tree.Click("Shut");
+		AFTER("delete the closed one", gui_Clear, { "Clear" });
+		AFTER("undo that", gui_Undo, { }, false);			// it is selected again, but just above the first row
+		QVERIFY(tree.IsInView("Shut"));
+		QVERIFY(tree.model->HasRow(shut));
+		tree.Click("T50");
+		AFTER("delete before revert", gui_Clear, { "Clear" });
+		sAnswers = { 1 };									// "Are you sure ..."
+		AFTER("revert", gui_Revert, { "Revert from Saved." });
+		QVERIFY(doc.Find("T50"));
+		AFTER("undo revert", gui_Undo, { });
+		QCOMPARE(NewSteps(doc, [&] { tree.Click("T51"); doc.Key(Qt::Key_Down); }), QStringList({ "Change Selection", "Change Selection" }));
+	}
+
+	void hiddenTreeGetsNoKeys()								// Delete there would remove what nobody can see
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		tree.Click("Hangar");
+		QTRY_VERIFY(tree.list->hasFocus());
+		XWinQtImpl * im = ImplOf(doc.w);
+		QTabBar * tabs = nullptr;
+		for (QTabBar * bar : im->findChildren<QTabBar *>(Qt::FindDirectChildrenOnly))
+			if (bar->isVisible() && bar->count() == 2) tabs = bar;
+		QVERIFY(tabs);
+		QCOMPARE(tabs->tabText(0), QString("Library"));
+		Library::Click(tabs, tabs->tabRect(0).center());
+		QTRY_VERIFY(!tree.list->isVisible());
+		QTreeView * lib = im->findChild<QDockWidget *>("library")->findChild<QTreeView *>();
+		QVERIFY(lib->hasFocus());
+		const string before = doc.Content();
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			doc.Key(Qt::Key_Delete);
+			doc.Type("xt");
+			for (Qt::Key key : { Qt::Key_Tab, Qt::Key_Backtab })
+				for (int n = 0; n < 12; ++n)
+				{
+					doc.Key(key, key == Qt::Key_Tab ? Qt::NoModifier : Qt::ShiftModifier);
+					QWidget * now = im->focusWidget();
+					QVERIFY2(now && !tree.dock->isAncestorOf(now), now ? now->metaObject()->className() : "nowhere");
+					if (now == im->content) lib->setFocus();		// it keeps Tab for WED
+				}
+			lib->setFocus();
+			doc.Key(Qt::Key_Delete);
+			doc.Type("t");
+		}), QStringList());
+		QVERIFY(doc.Content() == before);
+	}
+
+	void coveredEditorSaves()								// a name that is typed when another tab covers the tree, as one step
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		tree.model->on_rename = [&](int id, const string& name)
+		{
+			WED_Thing * t = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(id));
+			t->StartCommand("Change Name");
+			t->SetName(name);
+			t->CommitCommand();
+		};
+		tree.Click("Hangar");
+		tree.list->edit(tree.Row("Hangar"));
+		QLineEdit * editor = tree.list->viewport()->findChild<QLineEdit *>();
+		QVERIFY(editor);
+		QTRY_VERIFY(editor->hasFocus());
+		editor->selectAll();
+		doc.Type("Shed");
+		QCOMPARE(NewSteps(doc, [&] { ImplOf(doc.w)->findChild<QDockWidget *>("library")->raise(); }), QStringList("Change Name"));
+		QVERIFY(doc.Find("Shed") && !doc.Find("Hangar"));
+		Library lib(doc);
+		QTRY_VERIFY(lib.list->hasFocus());
+		ToFront(tree.dock);
+		QVERIFY(!tree.list->viewport()->findChild<QLineEdit *>());
+		QVERIFY(tree.IsOnly("Shed"));
+		tree.model->on_rename = nullptr;
+	}
+
+	void closeWithTree_data()
+	{
+		QTest::addColumn<bool>("floating");
+		QTest::newRow("docked") << false;
+		QTest::newRow("floating") << true;
+	}
+	void closeWithTree()									// a document closes while the mouse draws a selection. That of another one stays as it is.
+	{
+		QFETCH(bool, floating);
+		Doc other = NewDoc();
+		FILL(other);
+		other.Select("Hangar");
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		if (floating)
+		{
+			tree.dock->setFloating(true);
+			QVERIFY(QTest::qWaitForWindowExposed(tree.dock->windowHandle()));
+		}
+		QWindow * window = tree.list->window()->windowHandle();
+		auto at = [&](const char * name) { return tree.list->viewport()->mapTo(tree.list->window(), tree.list->visualRect(tree.Row(name)).center()); };
+		QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, at("Tower"));
+		QTest::mouseMove(window, at("Hangar"));
+		QTest::mouseMove(window, at("Taxi"));
+		QPointer<QWidget> list(tree.list);
+		sSaveAnswers = { close_Discard };
+		doc.w->DispatchHandleCommand(gui_Close);
+		QVERIFY(!doc.IsOpen());
+		QTRY_VERIFY(!list);
+		QTest::mouseRelease(ImplOf(other.w)->windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));		// else QTest thinks that it is still down
+		Hierarchy left(other);
+		QVERIFY(left.IsOnly("Hangar"));
+	}
+
+	void treeInModeratorMode()								// the map goes to what is selected
+	{
+		KeepSettings keep;
+		gModeratorMode = 1;
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		WED_Map * map = doc.w->GetMapPane()->GetMap();
+		double before[4], after[4];
+		map->GetMapVisibleBounds(before[0], before[1], before[2], before[3]);
+		QCOMPARE(NewSteps(doc, [&] { tree.Click("Hangar"); }), QStringList("Change Selection"));
+		map->GetMapVisibleBounds(after[0], after[1], after[2], after[3]);
+		QVERIFY(after[2] - after[0] < (before[2] - before[0]) / 10);
+		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.BelowRows(60));		// then nothing is selected
+		QCOMPARE(tree.Selected().size(), size_t(0));
+		QVERIFY(doc.IsOpen());
 	}
 
 	void libraryFilter()

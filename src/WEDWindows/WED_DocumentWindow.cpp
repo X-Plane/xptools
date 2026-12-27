@@ -32,6 +32,7 @@
 #include "WED_MapPane.h"
 #include "WED_TCEPane.h"
 #include "WED_LibraryPanel.h"
+#include "WED_HierarchyPanel.h"
 #include "WED_MapPreviewPane.h"
 #include "WED_MapPreviewWindow.h"
 #include "WED_PropertyHelper.h"
@@ -143,6 +144,7 @@ WED_DocumentWindow::WED_DocumentWindow(
 
 	XWin::SetMinContentSize(MIN_CONTENT);
 	mLibraryPanel = new WED_LibraryPanel(this, this, inDocument->GetLibrary(), mDocument->GetResourceMgr(), WED_GetTexMgr(mDocument), mMapPane);
+	mHierarchy = new WED_HierarchyPanel(this, this, inDocument->GetArchive(), inDocument);
 
 	/****************************************************************************************************************************************************************
 	 * DA MAP
@@ -328,6 +330,7 @@ WED_DocumentWindow::~WED_DocumentWindow()
 {
 	if (mImpl) GUI_SetPrefString("qt","document_panels",GetPanelLayout().c_str());		// null after XQt_Shutdown
 	delete mLibraryPanel;
+	delete mHierarchy;
 	delete mMapPreviewWindow;
 }
 

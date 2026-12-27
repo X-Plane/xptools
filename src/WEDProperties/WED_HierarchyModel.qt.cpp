@@ -213,6 +213,14 @@ QItemSelection	WED_HierarchyModel::GetRows(const set<int>& ids) const
 	return found;
 }
 
+set<int>	WED_HierarchyModel::GetIDs(const QItemSelection& rows) const
+{
+	set<int> ids;
+	for (const QItemSelectionRange& range : rows)
+		for (int row = range.top(); row <= range.bottom(); ++row) ids.insert(GetID(index(row, 0, range.parent())));
+	return ids;
+}
+
 QModelIndex	WED_HierarchyModel::index(int row, int column, const QModelIndex& parent) const
 {
 	return hasIndex(row, column, parent) ? createIndex(row, column, quintptr(GetRow(GetID(parent))->kids[row])) : QModelIndex();

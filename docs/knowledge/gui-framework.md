@@ -442,7 +442,7 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
 ### Qt panels (`XWinPanels.qt.cpp`, `XWinPanelStrip.qt.cpp`, `GUI_QtFocus.qt.h`)
 
 A window that draws with OpenGL can have `QDockWidget`s round its content (`XWin::AddPanel`). Today only document windows have some: the
-library and its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)).
+library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)) and the hierarchy ([wed-ui-panes.md](wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel)).
 
 **Two sizes.** Without panels they are the same, so a mistake shows only in windows that have some.
 

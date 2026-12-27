@@ -183,7 +183,7 @@ implementations live in `WED_GroupCommands.cpp`.
 One window per open package. `WED_StartWindow::HandleCommand(wed_OpenPackage)` constructs a
 `WED_Document` and a `WED_DocumentWindow`, with the **app** as commander parent (`GetCmdParent()`
 of the start window, not the start window itself). The pair is tracked in the static `sDocs` so a
-second open just `Show()`s the existing window. The library and its preview (`WED_LibraryPanel`) are two Qt dock panels, one below the other. All else is in the
+second open just `Show()`s the existing window. The library and its preview (`WED_LibraryPanel`) are two Qt dock panels, one below the other, and the new hierarchy (`WED_HierarchyPanel`) is a tab behind the library. All else is in the
 OpenGL area in the middle: a `GUI_Packer` with the map's top bar, and two nested `GUI_Splitter`s. In the code, `gui_Split_Horizontal` means a
 left/right split ("BEWARE! HORIZONTAL IS VERTICAL"). From left to right:
 - `WED_MapPane`
@@ -303,7 +303,7 @@ Polygon rings (children of `WED_GISPolygon`) always show Locked/Hidden as partia
 set.
 
 ### Hierarchy as a Qt model (`WED_HierarchyModel.qt.*`)
-The model for a `QTreeView` that is to replace the hierarchy pane. Nothing in WED uses it yet.
+The model of the tree in `WED_HierarchyPanel`, which is to replace the hierarchy pane. Until then a document window has both.
 - **A snapshot of IDs**, made by `Fill`, because WED changes its tree first and sends `msg_ArchiveChanged` after the command. `Fill` compares it with the
   last one and resets the model only if they differ, so the view loses open folders and selection only then. Names, icons and flags are asked from the
   document each time. In between, an ID can be of something that is gone; its row is then empty.
@@ -317,6 +317,18 @@ The model for a `QTreeView` that is to replace the hierarchy pane. Nothing in WE
   show, and `CompositionMode_Clear` clears only partly. The `QIcon` has a second picture for selected rows, stronger and in the color of the name there: `HighlightedText`, but `Text` with the styles of
   Windows, which give all rows of a tree the same names (by Qt's source).
 - After `Detach` none of its functions (`on_rename`, `can_drop`, `on_drop`) is called any more. They are not cleared, as one of them can be the reason for the `Detach` and still be running.
+
+### Hierarchy panel (`WED_HierarchyPanel`)
+A `QTreeView` over that model, in a dock panel that is a tab behind the library. The search field does nothing yet.
+- **The document's selection is the truth.** The tree's own is a copy, by `MarkSelected`; `mMarking` keeps that from coming back as a gesture. `Select` goes the other way: one step "Change Selection" per
+  click, key or drawn selection, and none if nothing changes. `CommitOperation` sends `msg_ArchiveChanged` before it returns, so `ReceiveMessage` runs inside `Select`; `mSelected` is set before, else the tree would scroll.
+- **What is selected but has no row** (a node of a taxiway, say) is dropped by a plain click, else Delete would remove something that the tree doesn't show. With Ctrl, or by a click on an icon, it stays.
+  Qt sends no signal for a click on a row that is marked already, so the view reports the end of each left click itself (`on_select`). A click on a folder's triangle isn't one: Qt never calls `selectionCommand` for it.
+- A click on the lock or the eye selects nothing, but it makes that cell the current one. F2 then has nothing to edit.
+- **`Fill` resets the model**, so `Update` puts back closed folders (`mClosed`, by ID, also of folders that are gone, as undo brings them back), the current row and the first row in view.
+- `Reveal` scrolls only if no selected row is in view, and never opens a folder. `QTreeView::scrollTo` and `setCurrentIndex` with auto scroll do open them, so ask `CanScrollTo` first. It works for a covered tree too.
+- Behind the library the tree is hidden: `raise()` its panel before you give it the focus.
+- `Select` can end with the window gone (moderator mode runs commands), so look at `XWinQtImpl::owner` before you touch a member after that. The view lives longer than the panel; its `on_select` checks a `QPointer`.
 
 ### Cell editors (sign editor, line and road selectors)
 `GUI_TextTable::CreateEdit` (in the **GUI** layer) directly constructs `WED_Sign_Editor`

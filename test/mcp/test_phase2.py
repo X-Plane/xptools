@@ -114,18 +114,20 @@ def test_library_panel(scratch):
         click(left // 2, refused[-1] + 40)
         check("a click in a panel saves the name that was typed (%s, %s)" % (space, new), typing and new in name())
 
-    # The strip has a button for the library and one for the preview
-    buttons, before, shown = [], width(), panels()
-    for y in range(top + 5, top + 250, 24):
+    # From the top, the strip has a button for the library, the preview, and the hierarchy, which is a tab behind the library
+    before, buttons, looks = width(), [], []
+    for y in range(top + 5, bottom - 20, 24):
+        call("execute_command", name="wed_RestorePanes")
+        shown = panels()
         click(9, y)
-        if panels() != shown:
-            buttons.append(y)
-            click(9, y)
-            shown = panels()                                            # the selection can look different without the focus
-    both = lambda: buttons and [click(9, y) for y in (buttons[0], buttons[-1])]
-    both()
-    check("clicks on the strip hide both panels", width() > before + 100)
-    both()
+        look = panels(), width()
+        if look[0] != shown and look not in looks:                      # else it is the button before, or none
+            buttons.append(y); looks.append(look)
+    check("the strip has three buttons", len(buttons) == 3)
+    call("execute_command", name="wed_RestorePanes")
+    for y in buttons: click(9, y)                                       # with the library gone, the hierarchy is in front
+    check("clicks on the strip hide all panels", width() > before + 100)
+    for y in buttons: click(9, y)
     check("and show them again", width() == before)
     call("close_document", if_dirty="discard")
 

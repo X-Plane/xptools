@@ -160,6 +160,7 @@ Paths are relative to `src/`.
 - Per-platform menus → [wed-ui-panes.md](wed-ui-panes.md#per-platform-menu-differences)
 - Multi-selection in the property pane → [wed-ui-panes.md](wed-ui-panes.md#property-table-model-wed_propertytable)
 - Hierarchy as a Qt model: snapshot of IDs, search, lock and eye icons → [wed-ui-panes.md](wed-ui-panes.md#hierarchy-as-a-qt-model-wed_hierarchymodelqt)
+- Hierarchy panel: selection in both directions, what has no row, open folders and place after a change → [wed-ui-panes.md](wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel)
 - Library panel (`QTreeView`, its model, search) and its preview → [wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)
 - Start window: list of packages, renaming, commands → [wed-ui-panes.md](wed-ui-panes.md#start-window-the-list-has-no-memory-of-its-own)
 - Stored window size, splitters and panel layout → [wed-ui-panes.md](wed-ui-panes.md#window-assembly-wed_documentwindow-constructor)

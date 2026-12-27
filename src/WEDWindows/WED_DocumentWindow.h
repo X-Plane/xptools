@@ -35,6 +35,7 @@ class	WED_Document;
 class	WED_PropertyPane;
 class	WED_PropertyTable;
 class	WED_LibraryPanel;
+class	WED_HierarchyPanel;
 class	GUI_Splitter;
 
 class	WED_DocumentWindow : public GUI_Window, public GUI_Listener {
@@ -86,6 +87,7 @@ private:
 	GUI_Splitter *				mMainSplitter2;
 	GUI_Splitter *				mPropSplitter;
 	WED_LibraryPanel *			mLibraryPanel;
+	WED_HierarchyPanel *		mHierarchy;
 	int							mAutoOpen;				// if the mouse has made the property panes wider, for now
 };
 
