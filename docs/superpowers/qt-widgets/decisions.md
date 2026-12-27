@@ -986,13 +986,15 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Changed in Task 5:** before, no folder opened for what is selected.
 - **Reverse:** the block with `mBefore` in `Update`, the `textChanged` handler and `OpenFolders` in `WED_HierarchyPanel.qt.cpp`.
 
-## 94. When the test calls a large hierarchy too slow (2026-12-27, part 8, Task 4; limits changed in Task 5, fix round 1)
+## 94. When the test calls a large hierarchy too slow (2026-12-27, part 8, Task 4; compares instead of counting milliseconds since Task 6, fix round 1)
 
-- **Question:** the plan wants no action on 50 000 objects to take more than 150 ms. Once a step took 377 ms because the machine did something else. What does the test do then?
-- **Choice:** it measures again, up to three times, and takes the best time of each action. Actions with every second object selected may take 150 ms (they take 60 to 120), all others 100 ms (up to 55, in a full run up to 85). Where the variable `CI` is set, as on GitHub, twice that.
-- **Reason:** a test that fails by chance gets ignored. The CI's Linux and Windows took at most twice as long as here for the whole test.
-- **What a failure means:** an action was too slow three times in a row. For most actions that is about twice as slow as before, so look for something that is now done for each object or for each folder, such as a layout. If all actions are slow, it is the machine.
-- **Reverse:** `limit` and the loop in `bigHierarchy` in `WEDQtTest.cpp`.
+- **Question:** the plan wants no action on 50 000 objects to take more than 150 ms. But a laptop that gets hot takes three times as long for everything, and the test then failed by chance. What does it compare with?
+- **Choice:** with the machine itself. Before and after each action it measures a fixed piece of work of the same kind, only with Qt: fill a plain list with 20 000 rows and draw it (about 9 ms here). The number of times that an action takes this is nearly the same on a fast and on a slow clock.
+- **When it fails:** an action takes more than 1.6 times what is usual for it, three times in a row. "Usual" stands beside each action in the test. The longest one is 12 times the measure, about 110 ms here. Where the variable `CI` is set, twice that, as other compilers make other code.
+- **Tried:** with each action twice as slow, all fail except "all folders close" (4 ms, too short to judge). With 12 or 24 busy programs on 12 cores everything took 2.5 times as long, and the test passed.
+- **What a failure means:** look for something that is now done for each object or for each folder, such as a layout. A new version of Qt can change it too, as it changes the measure.
+- **No longer checked:** the 150 ms themselves. The test prints the milliseconds.
+- **Reverse:** `measure` and `timed` in `bigHierarchy` in `WEDQtTest.cpp`.
 
 ## 95. Reverting also brings back which folders were closed (2026-12-27, part 8, Task 4)
 
@@ -1114,14 +1116,14 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **It also asks for the focus only if the window doesn't have it.** On X11 `activateWindow()` on the active window made KWin send a `FocusOut`, and Qt had no focus window from then on. It was so before too, unseen, as nothing looked. Whether that can happen to users, on a real X11 desktop, is not known.
 - **For users** nothing changes: an editor closes when its window loses the focus, as in any Qt program.
 
-## 109. Delete in the tree removes only what the tree marks (2026-12-27, part 8, Task 6)
+## 109. Delete in the tree removes only what is marked there, also in a closed folder (2026-12-27, part 8, Task 6)
 
 - **Question:** after a click on a lock, or a click with Ctrl, something can be selected that has no row: a point picked on the map, or an object that the search has hidden (decision 90). Does Delete in the tree remove it too?
 - **Options:** yes, as it is selected; no, and refuse to delete anything; no, and drop it from the selection first.
 - **Choice:** the third one. If no row is marked, Delete does nothing. On the map Delete works as before, on all that is selected.
-- **Reason:** nobody should lose something that the tree doesn't show as selected.
-- **Cost:** in that case there are two steps, "Change Selection" and "Clear". One undo brings back all that was deleted; the second one the point's selection.
-- **A closed folder** can hide a marked row. Delete removes that, as in other programs with a tree.
+- **Reason:** nobody should lose something that has no row in the tree and so can't be seen as selected there.
+- **Cost:** in that case there are two steps, "Change Selection" and "Clear". One undo brings back all that was deleted; the second one the point's selection. It is rare, and one step would need a second version of `WED_DoClear`.
+- **A marked row in a closed folder is deleted too,** though nobody sees it in the tree at that moment. The old hierarchy did so. Qt keeps such a row selected, the map shows it as selected, and Clear, Duplicate and Group act on it as well. The folder stays closed, also after an undo.
 - **Also:** only Delete and Backspace alone count. With Shift, Ctrl or Alt, or as the repeat of a key that is held down, they do nothing: a name's editor passes on what it can't use, such as Alt+Delete, and a held key may have begun in a text.
 - **Afterwards** the row that takes the place of the deleted one is current but not selected: the arrow keys go on from there, and a second Delete removes nothing.
 - **Reverse:** `DeleteMarked` in `WED_HierarchyPanel.qt.cpp`; for the current row, `nearest` in `Update`.
@@ -1160,4 +1162,9 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Under the line of an open folder** means "as its first child", since that is where the line is drawn. Qt's own answer is "behind the folder".
 - **Cost:** `startDrag` is our own code, about 25 lines with the picture.
 - **Reverse:** call `QTreeView::startDrag` instead of the lines with `QDrag`, and remove `DragPicture`.
-- **Not done:** a closed folder doesn't open when the mouse waits over it. `setAutoExpandDelay` would do that.
+
+## 114. A closed folder opens when a drag waits over it (2026-12-27, part 8, Task 6, fix round 1)
+
+- **Choice:** after 0.7 seconds without a move. It stays open, also if the drag is cancelled, and counts as opened by the user.
+- **Not with Qt's own `setAutoExpandDelay`:** tried with a real mouse on Wayland, the folder stays closed. Qt asks `QCursor` for the place when the time is up, and on Wayland that isn't told about the moves of a drag. So `HierarchyView` has a timer of its own that remembers the place, about 10 lines.
+- **Reverse:** `mOpenTimer` in `WED_HierarchyPanel.qt.cpp`. Once Qt does it right on Wayland, `setAutoExpandDelay(700)` is enough.

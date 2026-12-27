@@ -39,6 +39,7 @@
 #include <QToolButton>
 #include <QToolTip>
 #include <QStackedWidget>
+#include <QStandardItemModel>
 #include <QTabBar>
 #include <QTreeView>
 #include <QVBoxLayout>
@@ -10300,6 +10301,28 @@ private Q_SLOTS:
 		QCOMPARE(tree.Rows().mid(1), QStringList({ "Taxi", "Hangar", "Tower" }));
 		QCOMPARE(current(), QString("Taxi"));
 		UNDO();
+		tree.Click("In1");									// marked, and then its folder is closed: it is deleted all the same, as it is still selected
+		tree.list->collapse(tree.Row("Group"));
+		QVERIFY(tree.IsOnly("In1"));
+		const QStringList closed({ all[0], "Group", "Taxi", "Hangar", "Tower" });
+		QCOMPARE(steps(press), clear);
+		QCOMPARE(tree.Rows(), closed);						// the folder stays closed
+		QCOMPARE(doc.Find("Group")->CountChildren(), 2);
+		QVERIFY(!doc.Find("In1"));
+		doc.w->HandleCommand(gui_Undo);
+		QCOMPARE(tree.Rows(), closed);
+		QVERIFY(doc.Content() == before && tree.IsOnly("In1"));
+		tree.list->expand(tree.Row("Group"));
+		QCOMPARE(tree.Rows(), all);
+
+		tree.Click("Hangar");								// what was current before a search is gone when it ends
+		tree.search->setText("a");
+		tree.list->setFocus();
+		QCOMPARE(steps(press), clear);
+		QCOMPARE(current(), QString("Taxi"));
+		tree.search->clear();
+		QCOMPARE(current(), QString("Taxi"));
+		UNDO();
 
 		// Keys that belong to a text
 		tree.Edit("Hangar");
@@ -10531,6 +10554,35 @@ private Q_SLOTS:
 			QVERIFY(look() != plain);
 		}
 		QVERIFY(look() == plain);
+	}
+
+	void dragOpensFolder()									// a closed one that it waits over, and that stays open
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddShed(doc), string());
+		Hierarchy tree(doc);
+		auto open = [&] { return tree.list->isExpanded(tree.Row("Shed")); };
+		tree.list->collapse(tree.Row("Shed"));
+		{
+			FakeDrag drag(tree);
+			drag.Move(InRow(tree, "Shed", 0.5));
+			drag.Move(InRow(tree, "Hangar", 0.5));			// only passes over it
+			QTest::qWait(1200);
+			QVERIFY(!open());
+			drag.Move(InRow(tree, "Shed", 0.5));
+		}
+		QTest::qWait(1200);									// it has left
+		QVERIFY(!open());
+		{
+			FakeDrag drag(tree);
+			drag.Move(InRow(tree, "Shed", 0.5));
+			QVERIFY(!open());
+			QTRY_VERIFY(open());
+		}
+		tree.search->setText("tow");
+		tree.search->clear();								// closes again what counts as closed
+		QVERIFY(open());
 	}
 
 	// With the window's own mouse events. All after the press comes from timers, as the drag runs an event loop.
@@ -10829,6 +10881,15 @@ private Q_SLOTS:
 		QVERIFY(doc.Content() == before && tree.IsOnly("Tower"));
 		WORKS();
 
+		// A closed folder opens when the drag waits over it, and the one that is dragged stays closed
+		tree.list->collapse(tree.Row("Shed"));
+		does("move " + row("Shed") + "; sleep 0.2; down; sleep 0.1; glide " + row("Taxi") + " 12; sleep 1.2; key 1; sleep 0.2; up");
+		QVERIFY(!tree.list->isExpanded(tree.Row("Shed")));
+		does("move " + row("Tower") + "; sleep 0.2; down; sleep 0.1; glide " + row("Shed") + " 12; sleep 1.2; key 1; sleep 0.2; up");
+		QVERIFY(tree.list->isExpanded(tree.Row("Shed")));
+		QVERIFY(doc.Content() == before);
+		WORKS();
+
 		// A selected node has no row, so it doesn't come along
 		WED_Thing * node = doc.Find("Taxi")->GetNthChild(0)->GetNthChild(0);
 		node->StartOperation("Select");
@@ -11004,6 +11065,7 @@ private Q_SLOTS:
 		QCOMPARE(tree.Rows(), all);
 		QCOMPARE(closed(), 0);
 		QVERIFY(WithMenu(right, [&](QMenu * menu) { up(); QTest::keyClick(menu, Qt::Key_Escape); }));
+		QTRY_COMPARE(QApplication::focusWidget(), tree.list);		// on Wayland only later
 		QCOMPARE(tree.Rows(), all);
 
 		// A search opens all anyway
@@ -11013,7 +11075,7 @@ private Q_SLOTS:
 
 		// The menu key: at the current row
 		tree.Click("Tower");
-		QTRY_COMPARE(QApplication::focusWidget(), tree.list);		// on Wayland it comes back only later after a menu
+		QTRY_COMPARE(QApplication::focusWidget(), tree.list);
 		QVERIFY(WithMenu([&]
 		{
 			QWindowSystemInterface::handleContextMenuEvent<QWindowSystemInterface::SynchronousDelivery>(doc.Window(), false, QPoint(5, 5), doc.Window()->mapToGlobal(QPoint(5, 5)), Qt::NoModifier);
@@ -11467,10 +11529,6 @@ private Q_SLOTS:
 	{
 		QFETCH(int, groups);
 		const int count = 50000;
-		auto limit = [](const string& what)					// ms. The machines of the CI are up to twice as slow.
-		{
-			return (what.find("every second one") != string::npos ? 150 : 100) * (qEnvironmentVariableIsSet("CI") ? 2 : 1);
-		};
 		Doc doc = NewDoc();
 		WED_Thing * world = WED_GetWorld(doc.d);
 		WED_Archive * archive = doc.d->GetArchive();
@@ -11487,17 +11545,37 @@ private Q_SLOTS:
 		WED_HierarchyModel * model = static_cast<WED_HierarchyModel *>(list->model());
 		QTRY_VERIFY(list->viewport()->height() > 300);
 
-		map<string, qint64> best;
-		auto timed = [&](const string& what, std::function<void(void)> f)
+		QTreeView plain;
+		plain.resize(list->size());
+		plain.setUniformRowHeights(true);
+		plain.setSelectionMode(QAbstractItemView::ExtendedSelection);
+		auto measure = [&]									// ms for a fixed piece of work of the same kind, only with Qt
+		{
+			QElapsedTimer clock;
+			clock.start();
+			QStandardItemModel filled;
+			for (int n = 0; n < 20000; ++n) filled.appendRow(new QStandardItem("Object " + QString::number(n)));
+			plain.setModel(&filled);
+			plain.viewport()->grab();
+			plain.setModel(nullptr);
+			return clock.nsecsElapsed() / 1e6;
+		};
+		// An action may take 1.6 times as long as "usual", which is in times the measure, so it doesn't matter how fast the machine is just now. Other compilers get twice that, as their code may differ.
+		map<string, double> best, limit;
+		double unit = measure();
+		auto timed = [&](const string& what, double usual, std::function<void(void)> f)
 		{
 			QElapsedTimer clock;
 			clock.start();
 			f();
-			const qint64 work = clock.elapsed();
+			const double work = clock.nsecsElapsed() / 1e6;
 			list->viewport()->grab();
-			const qint64 all = clock.elapsed();
-			fprintf(stderr, "TIME   : %6lld ms, %lld of them to draw: %s, %d groups\n", (long long) all, (long long) (all - work), what.c_str(), groups);
-			best[what] = best.count(what) ? min(best[what], all) : all;
+			const double all = clock.nsecsElapsed() / 1e6, before = unit;
+			unit = measure();
+			const double times = all / min(before, unit);
+			fprintf(stderr, "TIME   : %6.1f ms, %.1f of them to draw, %.2f times the measure (%.1f ms): %s, %d groups\n", all, all - work, times, min(before, unit), what.c_str(), groups);
+			best[what] = best.count(what) ? min(best[what], times) : times;
+			limit[what] = max(usual, 1.0) * 1.6 * (qEnvironmentVariableIsSet("CI") ? 2 : 1);
 		};
 		auto changed = [&](intptr_t what) { panel.ReceiveMessage(archive, msg_ArchiveChanged, what); };
 		auto rows = [&] { int n = 0; for (QModelIndex i = model->index(0, 0); i.isValid(); i = list->indexBelow(i)) ++n; return n; };
@@ -11528,7 +11606,7 @@ private Q_SLOTS:
 		auto slow = [&]
 		{
 			QStringList all;
-			for (auto& [what, ms] : best) if (ms > limit(what)) all << QString("%1: %2 ms").arg(QString::fromStdString(what)).arg(ms);
+			for (auto& [what, times] : best) if (times > limit[what]) all << QString("%1: %2 times the measure, not %3").arg(QString::fromStdString(what)).arg(times).arg(limit[what]);
 			return all;
 		};
 		for (int round = 0; round < 3 && (!round || !slow().isEmpty()); ++round)		// again if something was slow: it can be the machine
@@ -11540,9 +11618,9 @@ private Q_SLOTS:
 				QCOMPARE(rows(), 0);
 				doc.w->HandleCommand(gui_Redo);
 			}
-			timed("everything is new", [&] { changed(wed_Change_CreateDestroy | wed_Change_Topology); });
+			timed("everything is new", 3.2, [&] { changed(wed_Change_CreateDestroy | wed_Change_Topology); });
 			QCOMPARE(rows(), count + groups);
-			timed("nothing has changed", [&] { changed(wed_Change_Topology); });
+			timed("nothing has changed", 1, [&] { changed(wed_Change_Topology); });
 			for (int each : { 1, 2 })							// not committed: the document's window would need long for so many
 			{
 				const string which = each == 1 ? " (all are selected)" : " (every second one is selected)";
@@ -11551,38 +11629,38 @@ private Q_SLOTS:
 				world->StartOperation("Select");
 				sel->Clear();
 				for (int n = 0; n < count; n += each) sel->Insert(dynamic_cast<ISelectable *>(archive->Fetch(objects[n])));
-				timed("select" + which, [&] { changed(wed_Change_Selection); });
+				timed("select" + which, each == 1 ? 2.9 : 10, [&] { changed(wed_Change_Selection); });
 				QCOMPARE(marked(), count / each);
-				timed("search, many are found" + which, [&] { search->setText("7"); });
+				timed("search, many are found" + which, each == 1 ? 4.2 : 6.9, [&] { search->setText("7"); });
 				QVERIFY(marked() > count / each / 5 && marked() < count / each);
-				timed("search ends" + which, [&] { search->clear(); });
+				timed("search ends" + which, each == 1 ? 6.2 : 12.3, [&] { search->clear(); });
 				QCOMPARE(marked(), count / each);
 				qsizetype can = 0;
-				timed("a drag starts" + which, [&] { for (const QModelIndex& i : list->selectionModel()->selectedIndexes()) can += i.flags().testFlag(Qt::ItemIsDragEnabled); });
+				timed("a drag starts" + which, each == 1 ? 3.9 : 8, [&] { for (const QModelIndex& i : list->selectionModel()->selectedIndexes()) can += i.flags().testFlag(Qt::ItemIsDragEnabled); });
 				QCOMPARE(can, qsizetype(count) / each * WED_HierarchyModel::ColumnCount);
 				world->AbortOperation();
 			}
-			timed("select none", [&] { changed(wed_Change_Selection); });
+			timed("select none", 1.9, [&] { changed(wed_Change_Selection); });
 			QCOMPARE(marked(), 0);
-			timed("search, many are found", [&] { search->setText("1"); });
+			timed("search, many are found", 3.4, [&] { search->setText("1"); });
 			QVERIFY(rows() > count / 3 && rows() < count);
-			timed("search, few are found", [&] { search->setText("777"); });
+			timed("search, few are found", 3.1, [&] { search->setText("777"); });
 			QVERIFY(rows() > 0 && rows() < count / 100);
-			timed("search, none is found", [&] { search->setText("777q"); });
+			timed("search, none is found", 2.7, [&] { search->setText("777q"); });
 			QCOMPARE(rows(), 0);
-			timed("search ends", [&] { search->clear(); });
+			timed("search ends", 3, [&] { search->clear(); });
 			QCOMPARE(rows(), count + groups);
 
 			const vector<int> folders = model->GetFolders();
 			doc.d->WriteIntSetPref("PropertyPane0/Closed", set<int>(folders.begin(), folders.end()));
-			timed("all folders close", [&] { panel.FromPrefs(doc.d); });
+			timed("all folders close", 0.5, [&] { panel.FromPrefs(doc.d); });
 			QCOMPARE(rows(), groups);
-			timed("search, all are found, in closed folders", [&] { search->setText("o"); });
+			timed("search, all are found, in closed folders", 3.8, [&] { search->setText("o"); });
 			QCOMPARE(rows(), count + groups);
-			timed("search ends, all folders close", [&] { search->clear(); });
+			timed("search ends, all folders close", 1.3, [&] { search->clear(); });
 			QCOMPARE(rows(), groups);
 			doc.d->WriteIntSetPref("PropertyPane0/Closed", set<int>());
-			timed("all folders open", [&] { panel.FromPrefs(doc.d); });
+			timed("all folders open", 2.4, [&] { panel.FromPrefs(doc.d); });
 			QCOMPARE(rows(), count + groups);
 		}
 
@@ -12256,7 +12334,7 @@ private Q_SLOTS:
 			QTest::addRow("%s, real box", by) << by << true;
 		}
 		// What becomes of a press only shows with a real box. On Linux Qt gets the release while that is open and drops it, on other systems it never hears of it.
-		for (const char * by : { "map", "row", "map, no release", "row, no release", "lock", "lock, no release", "Return, then map" }) QTest::addRow("%s, real box", by) << by << true;
+		for (const char * by : { "map", "row", "map, no release", "row, no release", "lock", "lock, no release", "lock, Ctrl", "lock, then Ctrl", "Return, then map" }) QTest::addRow("%s, real box", by) << by << true;
 	}
 	void renameAsks()										// The tree has to be filled again, and something ends the edit, in the event loop of the question
 	{
@@ -12271,6 +12349,14 @@ private Q_SLOTS:
 		doc.Type("Main");
 		QPointer<QLineEdit> editor(tree.Editor());
 		QVERIFY(editor);
+		if (by.contains("Ctrl") && by.startsWith("lock"))
+		{
+			WED_GetWorld(doc.d)->StartOperation("Select");
+			WED_GetSelect(doc.d)->Clear();
+			for (const char * name : { "Taxi", "Hangar" }) WED_GetSelect(doc.d)->Insert(doc.Find(name));
+			WED_GetWorld(doc.d)->CommitOperation();
+			QVERIFY(tree.Editor() == editor && tree.Marked().size() == 2);
+		}
 		int asked = 0;
 		bool alive = false;
 		int b[4];
@@ -12281,7 +12367,8 @@ private Q_SLOTS:
 		{
 			++asked;
 			seen = !tree.dock->visibleRegion().isEmpty();
-			if (by == "map" || by == "row" || by == "lock") QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+			if (by == "map" || by == "row" || by == "lock" || by == "lock, Ctrl") QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+			if (by == "lock, then Ctrl") QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::ControlModifier, at);
 			WED_Group * group = WED_Group::CreateTyped(doc.d->GetArchive());		// a part of the open command
 			group->SetName("Meanwhile");
 			group->SetParent(WED_GetWorld(doc.d), WED_GetWorld(doc.d)->CountChildren());	// below the others, which stay under the mouse
@@ -12341,7 +12428,7 @@ private Q_SLOTS:
 			}
 			else if (by.startsWith("map") || by.startsWith("row") || by.startsWith("lock"))
 			{
-				QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+				QTest::mousePress(doc.Window(), Qt::LeftButton, by == "lock, Ctrl" ? Qt::ControlModifier : Qt::NoModifier, at);
 				for (int n = 1; n < 10; ++n)					// not QTest::mouseMove, which may think that the button is down
 				{
 					const QPoint p = at - QPoint(0, 4 * n);
@@ -12369,7 +12456,11 @@ private Q_SLOTS:
 		QVERIFY(!XWin::IsBusy());
 		if (by.startsWith("row")) QCOMPARE(Selected(doc), string("Tower"));		// the document knows it too
 		if (by.startsWith("row")) QVERIFY(tree.IsOnly("Tower"));
-		if (by.startsWith("lock")) QVERIFY(made.count("Change Locked") == 1 && IsSet(doc.Find("Tower"), "Locked"));
+		if (by.startsWith("lock"))								// Ctrl counts as it was at the press: then all that is selected gets it
+		{
+			QCOMPARE(made.count("Change Locked"), 1);
+			for (const char * name : { "Tower", "Taxi", "Hangar" }) QCOMPARE(IsSet(doc.Find(name), "Locked"), (by == "lock, Ctrl") == (string(name) != "Tower"));
+		}
 		if (by.endsWith("Ctrl+S")) QVERIFY(!doc.d->IsDirty());
 		if (by.contains("map")) QVERIFY(ImplOf(doc.w)->content->hasFocus());	// that is where the user is now
 		if (by == "strip") Library::Click(StripButtonOf(tree.dock), StripButtonOf(tree.dock)->rect().center());		// opens it again

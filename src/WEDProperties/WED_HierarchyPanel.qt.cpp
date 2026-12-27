@@ -21,6 +21,7 @@
 #include "XQtKeys.qt.h"
 #include "XWin.qt.h"
 
+#include <QBasicTimer>
 #include <QContextMenuEvent>
 #include <QDrag>
 #include <QDragMoveEvent>
@@ -76,6 +77,7 @@ public:
 
 	bool	DropsBelowRow(void) const	{ return dropIndicatorPosition() == BelowItem; }	// while the model is asked about a drop: at the lower edge of a row
 	bool	KeepsOthers(void) const		{ return mKeepOthers; }							// what is selected but has no row stays so
+	Qt::KeyboardModifiers	ClickModifiers(void) const	{ return mModifiers; }		// for a slot of clicked: QGuiApplication's are of the last event, and a question may have come in between
 	bool	Waits(void)					{ return mHeld && (mUntold = true); }			// for the release
 	void	Settle(void)				// Does what the release would do, as that may never come: tells the document. What is marked is what the user sees.
 	{
@@ -126,6 +128,7 @@ protected:
 	void	mouseReleaseEvent(QMouseEvent * e) override
 	{
 		if (IsSecondButton(e)) return;
+		mModifiers = e->modifiers();
 		QTreeView::mouseReleaseEvent(e);
 		End(e);
 	}
@@ -202,11 +205,23 @@ protected:
 	}
 	void	dragMoveEvent(QDragMoveEvent * e) override
 	{
+		mDraggedTo = e->position().toPoint();
+		mOpenTimer.start(700, this);
 		setDropIndicatorShown(true);
 		QTreeView::dragMoveEvent(e);
 		if (e->isAccepted()) return;
 		setDropIndicatorShown(false);			// Qt would leave the line at the last place that was allowed
 		viewport()->update();
+	}
+	void	timerEvent(QTimerEvent * e) override		// A closed folder opens when a drag waits over it. Qt's autoExpandDelay asks QCursor, which stands still during a drag on Wayland.
+	{
+		if (e->timerId() != mOpenTimer.timerId())
+		{
+			QTreeView::timerEvent(e);
+			return;
+		}
+		mOpenTimer.stop();
+		if (state() == DraggingState) expand(indexAt(mDraggedTo));
 	}
 	void	focusOutEvent(QFocusEvent * e) override
 	{
@@ -248,6 +263,9 @@ private:
 		return e->button() != Qt::LeftButton && e->buttons() & Qt::LeftButton;
 	}
 
+	Qt::KeyboardModifiers	mModifiers;			// at the last release
+	QBasicTimer		mOpenTimer;
+	QPoint			mDraggedTo;
 	bool			mOnIcon = false;			// the last press was on one
 	bool			mKeepOthers = false;
 	bool			mHeld = false;				// the left button is down, by the last event of the mouse
@@ -359,9 +377,9 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 		mClosed.insert(all.begin(), all.end());
 		OpenFolders();
 	});
-	QObject::connect(list, &QTreeView::clicked, mWidgets->focus.get(), [this](const QModelIndex& at)
+	QObject::connect(list, &QTreeView::clicked, mWidgets->focus.get(), [this, list](const QModelIndex& at)
 	{
-		if (at.column() != WED_HierarchyModel::NameColumn) Toggle(mWidgets->model->GetID(at), at.column(), QGuiApplication::keyboardModifiers() & (Qt::ControlModifier | Qt::AltModifier));
+		if (at.column() != WED_HierarchyModel::NameColumn) Toggle(mWidgets->model->GetID(at), at.column(), list->ClickModifiers() & (Qt::ControlModifier | Qt::AltModifier));
 	});
 	QObject::connect(list->selectionModel(), &QItemSelectionModel::selectionChanged, mWidgets->focus.get(), [this, list]
 	{
@@ -430,7 +448,7 @@ void	WED_HierarchyPanel::Update(bool new_search)
 		if (!selected)
 		{
 			first = mBefore[0];
-			current = mBefore[1];
+			if (model->HasRow(mBefore[1])) current = mBefore[1];	// else it was deleted meanwhile
 		}
 	}
 	list->setAutoScroll(false);								// else it opens the folders of the item
