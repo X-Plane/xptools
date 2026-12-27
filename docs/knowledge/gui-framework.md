@@ -485,7 +485,9 @@ from there to the document window.
 - **A panel behind another tab: its widget is hidden, and the panel in front gets the focus** (`XWinQtImpl::SettlePanels`). Qt only moves the panel out of sight, so the focus would stay in there,
   Tab would walk in, and Delete would act on what nobody can see.
   - Don't ask the widget of a panel whether its panel is open: `isVisible()` is false behind a tab too. A `setFocus` to it while it is covered does nothing useful; raise the panel first.
-  - It runs at once after a click on a tab, `raise()` and a restored layout, and from the event loop after everything else (closed, floated, dropped into tabs). When a tab in front closes, Qt gives the focus to
+    The same before `setFloating`: a covered panel floats where Qt has put it, left of the screen.
+  - It runs at once after a click on a tab, `raise()` and a restored layout, and after each `LayoutRequest` of the window (closed, floated, dropped into tabs). The queued call from
+    `visibilityChanged` is only for the rest: alone it comes after Qt has drawn, and the next panel was empty for one picture. When a tab in front closes, Qt gives the focus to
     its tab bar, which then goes too; the content gets it then.
   - **Not straight from `visibilityChanged`:** Qt sends that in the middle of its layout. Hiding the widget there makes an open editor save, and if that closes the document, WED crashes (tried).
   - `setRetainSizeWhenHidden` keeps the size of the panel. `AddPanel` sets it, so a widget must not get another size policy later.

@@ -327,6 +327,9 @@ bool	XWinQtImpl::event(QEvent * e)
 	case QEvent::Resize:				// the layout has resized the content by now
 		if (ready) SendSize();
 		break;
+	case QEvent::LayoutRequest:			// Qt has moved the panels by now, and draws them right after this
+		if (!panels.empty()) SettlePanels();
+		break;
 	case QEvent::Hide:
 		if (popup) popup->close();		// Qt leaves it open
 		LoseGrab();

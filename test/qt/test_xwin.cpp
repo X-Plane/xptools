@@ -2290,8 +2290,14 @@ private Q_SLOTS:
 		w.ShowAllPanels();
 		QTRY_VERIFY(w.IsFirstLayout(width));
 
+		w.Dock("tree")->raise();							// else it floats where Qt had put it out of sight, and Windows never draws it there
+		QTRY_VERIFY(w.InFront("tree"));
 		w.Dock("tree")->setFloating(true);
-		QVERIFY(QTest::qWaitForWindowExposed(w.Dock("tree")->windowHandle()));
+		QWindow * floating = w.Dock("tree")->windowHandle();
+		const bool exposed = QTest::qWaitForWindowExposed(floating);
+		QString state;
+		QDebug(&state) << "visible" << floating->isVisible() << floating->geometry() << "on" << floating->screen()->geometry();
+		QVERIFY2(exposed, qPrintable(state));
 		w.ShowAllPanels();
 		QTRY_VERIFY(w.IsFirstLayout(width));
 
@@ -2439,8 +2445,7 @@ private Q_SLOTS:
 	void frontTabGoes_data()
 	{
 		QTest::addColumn<QString>("how");
-		QTest::newRow("closed") << "closed";
-		QTest::newRow("floating") << "floating";
+		for (const char * how : { "close", "title", "strip", "action", "float" }) QTest::newRow(how) << how;
 	}
 	void frontTabGoes()										// Qt leaves the focus on its tab bar, which goes too
 	{
@@ -2450,6 +2455,7 @@ private Q_SLOTS:
 		w.Dock("tree")->raise();
 		QTRY_VERIFY(w.InFront("tree"));
 		w.field->setFocus();
+		QTest::qWait(50);								// so that nothing of raise() is left to do
 		struct Empty : public QObject {					// "lib" is drawn before its widget is back
 			TabWin *	w;
 			int			count = 0;
@@ -2461,8 +2467,16 @@ private Q_SLOTS:
 		} empty;
 		empty.w = &w;
 		w.Dock()->installEventFilter(&empty);
-		if (how == "closed")	w.Dock("tree")->close();
-		else					w.Dock("tree")->setFloating(true);
+		if (how == "close")			w.Dock("tree")->close();
+		else if (how == "title")
+		{
+			QWidget * x = w.Dock("tree")->findChild<QWidget *>("qt_dockwidget_closebutton");
+			QVERIFY(x && x->isVisible());
+			QTest::mouseClick(w.Window(), Qt::LeftButton, Qt::NoModifier, x->mapTo(w.mImpl, x->rect().center()));
+		}
+		else if (how == "strip")	w.ClickButton("tree");
+		else if (how == "action")	w.Dock("tree")->toggleViewAction()->trigger();
+		else						w.Dock("tree")->setFloating(true);
 		QTRY_VERIFY(w.InFront("lib") && w.widget->isVisible());
 		QTRY_COMPARE(w.mImpl->focusWidget(), w.mImpl->content);
 		QTest::qWait(50);
@@ -2489,7 +2503,7 @@ private Q_SLOTS:
 	void focusLeavesAndWindowGoes_data()
 	{
 		QTest::addColumn<QString>("how");
-		for (const char * how : { "tab", "strip", "first layout", "layout", "close", "float" }) QTest::newRow(how) << how;
+		for (const char * how : { "tab", "strip", "first layout", "layout", "dropped", "close", "float" }) QTest::newRow(how) << how;
 	}
 	void focusLeavesAndWindowGoes()							// as when an editor saves, and the alert about that closes the document
 	{
@@ -2510,6 +2524,12 @@ private Q_SLOTS:
 		else if (how == "strip")		w->ClickButton();
 		else if (how == "first layout")	w->ShowAllPanels();
 		else if (how == "layout")		w->SetPanelLayout(layout);
+		else if (how == "dropped")							// another panel into the same tabs, in front. Qt lays that out later.
+		{
+			im->tabifyDockWidget(w->Dock("tree"), w->Dock("preview"));
+			w->Dock("preview")->raise();
+			QVERIFY(!gone);
+		}
 		else if (how == "close")		w->Dock("tree")->close();
 		else							w->Dock("tree")->setFloating(true);
 		QTRY_VERIFY(gone);

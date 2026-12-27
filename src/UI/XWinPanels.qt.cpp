@@ -144,7 +144,7 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 	}
 	if (im->panels.empty())
 		QObject::connect(im, &QMainWindow::tabifiedDockWidgetActivated, im, [im] { im->SettlePanels(); });		// now, before the next key
-	// Closed, shown, floated or dropped into tabs
+	// For what comes without a LayoutRequest to the window, see event()
 	QObject::connect(dock, &QDockWidget::visibilityChanged, im, [im] { im->SettlePanels(); }, Qt::QueuedConnection);
 	im->panels.push_back({ dock, im->AddPanelButton(dock), front != nullptr });
 	im->PanelsChanged();
