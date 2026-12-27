@@ -321,7 +321,7 @@ The model of the tree in `WED_HierarchyPanel`, which is to replace the hierarchy
 ### Hierarchy panel (`WED_HierarchyPanel`)
 A `QTreeView` over that model, in a dock panel that is a tab behind the library. The search field does nothing yet.
 - **The document's selection is the truth.** The tree's own is a copy, by `MarkSelected`; `mMarking` keeps that from coming back as a gesture. `Select` goes the other way: one step "Change Selection" per
-  click, key or drawn selection, and none if nothing changes. `CommitOperation` sends `msg_ArchiveChanged` before it returns, so `ReceiveMessage` runs inside `Select`; `mSelected` is set before, else the tree would scroll.
+  click, key or drawn selection, and none if nothing changes. With the left button that is at its release (`mHeld`): Qt selects at the press and again while the mouse draws, which would be two steps. `CommitOperation` sends `msg_ArchiveChanged` before it returns, so `ReceiveMessage` runs inside `Select`; `mSelected` is set before, else the tree would scroll.
 - **What is selected but has no row** (a node of a taxiway, say) is dropped by a plain click, else Delete would remove something that the tree doesn't show. With Ctrl, or by a click on an icon, it stays.
   Qt sends no signal for a click on a row that is marked already, so the view reports the end of each left click itself (`on_select`). A click on a folder's triangle isn't one: Qt never calls `selectionCommand` for it.
 - A click on the lock or the eye selects nothing, but it makes that cell the current one. F2 then has nothing to edit.

@@ -20,11 +20,17 @@
 #include <QHeaderView>
 #include <QLineEdit>
 #include <QMouseEvent>
+#include <QPointer>
 #include <QScopedValueRollback>
 #include <QScrollBar>
 #include <QStyle>
 #include <QTreeView>
 #include <QVBoxLayout>
+#include <functional>
+#include <memory>
+#include <vector>
+
+using std::vector;
 
 #define PANEL_WIDTH		300		// that of the library
 
@@ -38,7 +44,7 @@ public:
 
 	std::function<void(void)>	on_select;		// a gesture of the left button is over, also one that leaves the tree's own selection as it was
 
-	bool	IsDrawing(void) const		{ return state() == DragSelectingState; }		// the selection changes with each move of the mouse
+	bool	IsHeld(void) const			{ return mHeld; }								// the left button is down: the selection can still change
 	bool	KeepsOthers(void) const		{ return mKeepOthers; }							// what is selected but has no row stays so
 
 protected:
@@ -55,6 +61,7 @@ protected:
 		mOnIcon = indexAt(e->position().toPoint()).column() > WED_HierarchyModel::NameColumn;
 		mKeepOthers = mOnIcon || e->modifiers() & Qt::ControlModifier;
 		mSelects = false;
+		mHeld = e->button() == Qt::LeftButton;							// Qt selects at the press, and again if the mouse then moves
 		QTreeView::mousePressEvent(e);
 	}
 	void	mouseMoveEvent(QMouseEvent * e) override
@@ -64,12 +71,14 @@ protected:
 	void	mouseReleaseEvent(QMouseEvent * e) override
 	{
 		QTreeView::mouseReleaseEvent(e);
+		if (e->button() == Qt::LeftButton) mHeld = false;
 		if (mSelects && e->button() == Qt::LeftButton) on_select();
 		mKeepOthers = mSelects = false;
 	}
 	void	keyPressEvent(QKeyEvent * e) override
 	{
 		mKeepOthers = e->modifiers() & Qt::ControlModifier;
+		mHeld = false;								// in case the release went elsewhere
 		QTreeView::keyPressEvent(e);
 		mKeepOthers = false;
 	}
@@ -78,6 +87,7 @@ private:
 
 	bool			mOnIcon = false;			// the last press was on one
 	bool			mKeepOthers = false;
+	bool			mHeld = false;
 	mutable bool	mSelects = false;			// Qt has asked what this gesture selects. Not so for one on a folder's triangle.
 };
 
@@ -238,7 +248,7 @@ void	WED_HierarchyPanel::Select(void)
 {
 	const HierarchyView * list = mWidgets->list;
 	const WED_HierarchyModel * model = mWidgets->model;
-	if (mMarking || list->IsDrawing()) return;
+	if (mMarking || list->IsHeld()) return;
 	ISelection * s = WED_GetSelect(mResolver);
 	set<int> wanted = model->GetIDs(list->selectionModel()->selection()), before = SelectedIn(mResolver);
 	if (list->KeepsOthers())

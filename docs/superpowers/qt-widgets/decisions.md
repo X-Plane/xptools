@@ -965,7 +965,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 - **Question:** Qt's tree goes to a name when letters are typed (decision 24). Here that changes the document's selection. Turn it off?
 - **Choice:** leave it as Qt has it.
-- **Danger:** someone clicks a lock, so the tree has the focus, and presses "v" for the vertex tool. The selection jumps to something whose name begins with v, perhaps outside the map's view. Delete then removes that.
+- **Danger:** someone clicks a lock, so the tree has the focus, and presses "v" for the vertex tool. The selection jumps to something whose name begins with v, perhaps outside the map's view. Delete then removes that (from Task 6 on; until then the tree doesn't use Delete).
   One undo brings it back. Each jump is also one of the 100 steps that WED keeps; two letters typed quickly can be two.
 - **Reverse:** override `keyboardSearch` in `HierarchyView` with an empty function.
 

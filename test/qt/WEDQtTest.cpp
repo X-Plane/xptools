@@ -9777,6 +9777,16 @@ private Q_SLOTS:
 		DOES([&] { tree.Click("Hangar", 0, Qt::NoModifier, Qt::RightButton); }, one, { "Hangar" });
 	}
 
+	static void	DragTo(QTreeView * list, QWidget * window, QPoint from, QPoint to, Qt::KeyboardModifiers m)		// not QTest::mouseMove, which knows no keys
+	{
+		for (int n = 1; n <= 5; ++n)
+		{
+			const QPoint p = list->viewport()->mapFrom(window, from + (to - from) * n / 5);
+			QMouseEvent move(QEvent::MouseMove, p, list->viewport()->mapToGlobal(p), Qt::NoButton, Qt::LeftButton, m);
+			QCoreApplication::sendEvent(list->viewport(), &move);
+		}
+	}
+
 	void treeSelectsWithTheMouse_data()
 	{
 		QTest::addColumn<bool>("icons");
@@ -9801,6 +9811,24 @@ private Q_SLOTS:
 		QCOMPARE(NewSteps(doc, [&] { QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, to); }), QStringList("Change Selection"));
 		QCOMPARE(tree.Selected().size(), size_t(3));
 		QCOMPARE(tree.Marked(), tree.Selected());
+
+		// One that begins on a row, with something else selected
+		for (Qt::KeyboardModifiers m : { Qt::KeyboardModifiers(Qt::NoModifier), Qt::KeyboardModifiers(Qt::ControlModifier) })
+		{
+			tree.Click("Tower");
+			const QPoint row(x, tree.At("Taxi").y()), end(x, tree.At("Hangar").y());
+			const QStringList made = NewSteps(doc, [&]
+			{
+				QTest::mousePress(doc.Window(), Qt::LeftButton, m, icons ? tree.At("Taxi") : row);
+				DragTo(tree.list, ImplOf(doc.w), row, end, m);
+				QTest::mouseRelease(doc.Window(), Qt::LeftButton, m, end);
+			});
+			QCOMPARE(made, QStringList("Change Selection"));
+			QCOMPARE(tree.Selected().size(), size_t(m ? 3 : 2));
+			QCOMPARE(tree.Marked(), tree.Selected());
+		}
+		tree.Click("Taxi");
+		tree.Click("Tower", 0, Qt::ShiftModifier);
 
 		// It can't begin on an icon
 		QCOMPARE(NewSteps(doc, [&]
@@ -9923,12 +9951,7 @@ private Q_SLOTS:
 			QCOMPARE(tree.Marked().size(), size_t(0));
 			const QPoint from = tree.BelowRows(60), to(from.x(), tree.At("Hangar").y());
 			QTest::mousePress(doc.Window(), Qt::LeftButton, m, from);
-			for (int n = 1; n <= 5; ++n)							// not QTest::mouseMove, which knows no keys
-			{
-				const QPoint p = tree.list->viewport()->mapFrom(ImplOf(doc.w), from + (to - from) * n / 5);
-				QMouseEvent move(QEvent::MouseMove, p, tree.list->viewport()->mapToGlobal(p), Qt::NoButton, Qt::LeftButton, m);
-				QCoreApplication::sendEvent(tree.list->viewport(), &move);
-			}
+			DragTo(tree.list, ImplOf(doc.w), from, to, m);
 			QTest::mouseRelease(doc.Window(), Qt::LeftButton, m, to);
 			QCOMPARE(tree.Marked().size(), size_t(2));
 			QCOMPARE(sel->IsSelected(node), bool(m));
