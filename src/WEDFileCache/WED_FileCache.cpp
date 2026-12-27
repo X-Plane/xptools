@@ -548,7 +548,7 @@ vector<string> WED_FileCache::get_files_available(CACHE_domain domain, string fo
 	return vector<string>();
 }
 
-WED_FileCache::~WED_FileCache()
+void WED_FileCache::shutdown(void)
 {
 	for(vector<CACHE_CacheObject* >::iterator co = CACHE_file_cache.begin();
 		co != CACHE_file_cache.end();

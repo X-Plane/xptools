@@ -200,7 +200,7 @@ the document set for this reason.
    `--package <name>` autostart by dispatching `wed_OpenPackage`. That is why this call comes
    after enum init and class registration: it can open a document.
 10. `app.Run()`. On exit: write `packages/xsystem` and `Recent`, `WriteGlobalPrefs`,
-    `GUI_Prefs_Write`.
+    `GUI_Prefs_Write`, end the downloads (`gFileCache.shutdown()`), and only then close the log, which they write to.
 
 On Linux the signal handler (`src/linuxinit/initializer.cpp`) names the signal on stderr and lets it through, so a crash has the right
 exit code. It doesn't flush `WED_Log.txt`, but the log is line-buffered on Linux and the Mac, so its end is there anyway.

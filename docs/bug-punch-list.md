@@ -458,14 +458,6 @@ document's window (`wl_keyboard.enter` is in the log), but `QGuiApplication::foc
 clicks in a window. It needs a window that is destroyed in the moment in which it becomes active, so users will hardly see it. The tests
 wait until a window is active before they close it (`WaitForSystem`).
 
-### Quitting during a download can crash
-`WED_Main` (`src/WEDCore/WED_AppMain.cpp`) closes `gLogFile` at its end, and the downloads end only later, in the destructor of
-`gFileCache`. Until then curl writes what it does to that file (`CURLOPT_STDERR` in `src/Network/curl_http.cpp`): into freed memory. The
-prefs are saved before, so only the crash is left. Seen 2026-12-27, Linux, 6 of 6 times with a WED that quit right after the import from
-the Gateway had begun to read the airports, and 0 of 6 with the log left open. `WEDQtTest` ends the downloads itself before WED quits
-(`RunInWED`); take that out with the fix.
-See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md).
-
 ### `WED_Log.txt` lives next to the app
 If the install folder isn't writable, logging silently stops.
 See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md).

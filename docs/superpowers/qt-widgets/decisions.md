@@ -1075,6 +1075,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Question:** quitting during a download crashes, and a document that opens right after another has closed can stay without the keyboard. Both come from WED, and this task changes only tests.
 - **Choice:** both are in the bug punch list, with what shows them. The tests end all downloads before WED quits, and wait for the start window before they open a new document.
 - **Cost:** no test fails because of them until they are fixed. The entries say what to take out then.
+- **Fixed since,** and no longer avoided: the first one, decision 106.
 
 ## 105. The CI keeps one program after the other (2026-12-27, part 8, Task 5b)
 
@@ -1082,3 +1083,13 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** not now. Its runners have 4 cores, and it has displays of its own (Xvfb with openbox, a virtual KWin 5.24), not `headless.sh`, whose `SOFTWARE=1` was never tried with that KWin. It can't be tried from here either, without a push.
 - **What it gets anyway:** smaller windows and fewer fixed waits.
 - **To do it later:** start the same step with `WEDQTTEST_PART=1/3` and so on, each on a display of its own.
+
+## 106. WED ends its downloads before it closes its log (2026-12-27, part 8, Task 5c)
+
+- **Question:** quitting during a download crashed: the downloads ended only in the destructor of `gFileCache`, after `main`, and wrote to the closed log until then.
+- **Options:** leave the log open until the program has ended; end the downloads in `WED_Main`.
+- **Choice:** `gFileCache.shutdown()` in `WED_Main`, after the prefs are saved and before the log closes.
+- **Reason:** the log isn't all that the downloads use. TLS libraries clean up in `atexit` functions, which run before the destructor of a static object that is older.
+- **The upload stays where it is.** It ends when its document closes, so before the end of `WED_Main`, with the log still open. That the airport may have arrived is something to tell the user, not a question of this order; it stays on the list for before the release.
+- **Cost:** none new. As before, WED can take a while to end if a download is just connecting, but its windows are gone and its prefs saved by then.
+- **Reverse:** the call in `WED_AppMain.cpp`.

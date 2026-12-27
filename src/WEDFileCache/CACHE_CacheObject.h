@@ -93,7 +93,7 @@ private:
 	time_t m_last_time_modified;
 
 	//The curl_http_get_file that is associated with this cache_object
-	//Deleted on curl_http_get_file being done (error or not) and WED_file_cache_shutdown
+	//Deleted on curl_http_get_file being done (error or not) and WED_FileCache::shutdown
 	RAII_CurlHandle* m_RAII_curl_hndl;
 
 	CACHE_CacheObject(const CACHE_CacheObject& copy);

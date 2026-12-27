@@ -300,6 +300,7 @@ int main(int argc, char * argv[])
 	WED_Document::WriteGlobalPrefs();
 	GUI_Prefs_Write("WED");
 
+	gFileCache.shutdown();	// can take a while, so after the prefs. An upload has ended with its document.
 	LOG_MSG("----- WED has shut down -----\n");
 	if(gLogFile) fclose(gLogFile);
 	gLogFile = NULL;		// the destructors below may still log something

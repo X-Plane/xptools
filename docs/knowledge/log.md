@@ -207,3 +207,4 @@
 2026-12-27 | update | Quitting during a download does crash: seen in the tests → wed-network-and-filecache.md
 2026-12-27 | fix | Hierarchy panel: no crash if a click or Ctrl+S comes right after Return and a runway asks → wed-ui-panes.md
 2026-12-27 | fix | A press whose release is lost is found by `QEvent::WindowBlocked`, not by the buttons (`XQt_IsReleaseLost`) → gui-framework.md, wed-ui-panes.md
+2026-12-27 | fix | WED ends its downloads (`WED_FileCache::shutdown`) before it closes its log → wed-network-and-filecache.md, wed-core-services.md

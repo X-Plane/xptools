@@ -59,14 +59,14 @@ Each constructor calls `pthread_create` or `CreateThread`, with no pool and no c
 destructor sets `m_halt` and **joins**. The progress callback notices `m_halt`, but curl can't interrupt a
 synchronous DNS lookup or the connect phase, so `delete` on an in-flight handle can block the **main thread**:
 up to 30 s for an upload, longer for a download (see "Timeouts" below). This happens through `CACHE_CacheObject::close_RAII_curl_hndl`,
-`remove_cache_object`, `~WED_FileCache`, or the export dialog's `delete mCurl`. The header warns about this
+`remove_cache_object`, `WED_FileCache::shutdown`, or the export dialog's `delete mCurl`. The header warns about this
 ("some paranoia is called for!").
 
-`gFileCache` is a static global, so its destructor (which joins any live downloads) runs **after** `main()`
-has already done `fclose(gLogFile)` in `WED_AppMain.cpp`. The worker thread writes to `gLogFile`, through
-`LOG_MSG` and `CURLOPT_STDERR` + `CURLOPT_VERBOSE`. A download still in flight at quit therefore writes to
-a closed `FILE*`, which corrupts the heap. Seen in `WEDQtTest`, always when WED quit right after a large download had begun; it is in the
-bug punch list. The tests end all downloads before WED quits (`RunInWED`), as any of them can be the last one.
+**Quitting:** the worker thread writes to `gLogFile`, through `LOG_MSG` and `CURLOPT_STDERR` + `CURLOPT_VERBOSE`. So the end of `main` in
+`WED_AppMain.cpp` calls `gFileCache.shutdown()`, which ends all downloads and joins their threads, before it closes the log. The destructor of the
+static `gFileCache` would be too late: it runs after `main`, and curl's TLS library may have cleaned up by then. An upload ends earlier,
+when its document closes (`WED_GatewayExportDialog` is a `WED_DocDialog`). New code that downloads goes through `gFileCache` or an owner
+that is gone when `XQt_Run` returns. Test: `quitDuringDownload`.
 
 ### Cross-thread handoff is `volatile int`, not atomics
 

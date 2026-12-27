@@ -1238,6 +1238,28 @@ private Q_SLOTS:
 		QVERIFY(dir.exists("wed.prefs"));		// all else is as after Quit
 	}
 
+	void quitDuringDownload()					// it writes to WED's log until it has ended
+	{
+#if HAS_GATEWAY
+		FakeGateway gateway;
+		gateway.hold = true;
+		QTemporaryDir scratch;
+		QDir dir(scratch.path());
+		QVERIFY(dir.mkpath("xp/Custom Scenery") && dir.mkpath("xp/Resources/default scenery") && dir.mkpath("cache"));
+		QProcess wed;
+		wed.start(QString::fromStdString(GetApplicationPath()), { "--crash", QString::fromStdString(gateway.Url()) + "file", "--prefs=" + dir.filePath("wed.prefs"),
+			"--xsystem=" + dir.filePath("xp"), "--cache=" + dir.filePath("cache"), "--gateway_api_url=" + QString::fromStdString(gateway.Url()) });
+		QVERIFY2(wed.waitForFinished(30000), "WED hangs");
+		QCOMPARE(wed.exitStatus(), QProcess::NormalExit);
+		QCOMPARE(wed.exitCode(), 0);
+		QFile file(QFileInfo(QString::fromStdString(GetApplicationPath())).dir().filePath("WED_Log.txt"));
+		QVERIFY(file.open(QIODevice::ReadOnly));
+		const QByteArray log = file.readAll();
+		const qsizetype begun = log.indexOf("I/CURL setting up"), ended = log.indexOf("I/CURL perform() done"), closed = log.indexOf("WED has shut down");
+		QVERIFY2(begun >= 0 && begun < ended && ended < closed, log.right(1000));
+#endif
+	}
+
 	void emptyCacheOptionIsRefused_data()
 	{
 		QTest::addColumn<QStringList>("options");
@@ -12912,9 +12934,6 @@ static void	RunInWED(void)
 		t->stop();
 		RunningWEDTests tests;
 		sFailed = QTest::qExec(&tests, sTestArgs);
-		// WED closes its log while a download still writes to it, and crashes (docs/bug-punch-list.md). Any test can be the last one, so end them all.
-		std::destroy_at(&gFileCache);
-		new (&gFileCache) WED_FileCache;
 		if (!sQuitTested) gApplication->HandleCommand(gui_Quit);		// only some of the tests
 		QTimer::singleShot(20000, qApp, []
 		{
@@ -13001,7 +13020,8 @@ static int	RunWED(int argc, char ** argv)
 	return ok && !sFailed ? 0 : 1;
 }
 
-// For crashIsReported, lostDisplayIsAnError and emptyCacheOptionIsRefused: WED --crash <how> ..., which crashes or ends while it runs, or ends with 3
+// For crashIsReported, lostDisplayIsAnError, quitDuringDownload and emptyCacheOptionIsRefused: WED --crash <how> ..., which crashes or ends while it
+// runs, or ends with 3. If <how> is a URL, it begins to download that and quits a moment later.
 static int	CrashWED(int argc, char ** argv)
 {
 	static string how;
@@ -13016,6 +13036,13 @@ static int	CrashWED(int argc, char ** argv)
 			if (how == "abort")		abort();
 			if (how == "terminate")	raise(SIGTERM);
 			if (how == "exit")		{ QCoreApplication::exit(1); return; }
+			if (how == "quit")		{ gApplication->HandleCommand(gui_Quit); return; }
+			if (how.find("http") == 0)
+			{
+				gFileCache.request_file(WED_file_cache_request(cache_domain_scenery_pack, "test", how));
+				how = "quit";
+				return;
+			}
 			fprintf(stderr, "WED found a display\n");
 			_Exit(3);
 		});

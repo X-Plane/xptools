@@ -89,8 +89,9 @@ class WED_FileCache
 {
 	public:
 							WED_FileCache(void) {};
-							~WED_FileCache(void); // WED_file_cache_shutdown()
+							~WED_FileCache(void) { shutdown(); }
 		void				init(const string& folder = string());	// keeps the files in a folder of its own in this one. Empty: the user's cache.
+		void				shutdown(void);							// ends all downloads, and waits until they have. For gFileCache the destructor is too late: they use the log, and more of what goes before it.
 
 		WED_file_cache_response	request_file(const WED_file_cache_request& req);
 		string			file_in_cache(const WED_file_cache_request& req);
