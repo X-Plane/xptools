@@ -9902,8 +9902,8 @@ private Q_SLOTS:
 		doc.Key(Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
 		QVERIFY(tree.IsOnly("Taxi"));
 		DOES([&] { QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.BelowRows(50)); }, one, { });
-		DOES([&] { tree.Click("Hangar", 1); tree.Click("Hangar", 2); }, QStringList(), { });	// the icons
-		DOES([&] { tree.Click("Hangar", 0, Qt::NoModifier, Qt::RightButton); }, one, { "Hangar" });
+		DOES([&] { tree.Click("Hangar", 1); tree.Click("Hangar", 2); }, QStringList({ "Change Locked", "Change Hidden" }), { });		// the icons
+		DOES([&] { QVERIFY(WithMenu([&] { tree.Click("Hangar", 0, Qt::NoModifier, Qt::RightButton); })); }, one, { "Hangar" });
 	}
 
 	static void	Send(QTreeView * list, QWidget * window, QEvent::Type type, QPoint at, Qt::MouseButton button, Qt::MouseButtons buttons, Qt::KeyboardModifiers m)
@@ -10096,6 +10096,401 @@ private Q_SLOTS:
 		QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);		// else QTest thinks that it is still down
 	}
 
+	static bool	IsSet(WED_Thing * thing, const char * property)
+	{
+		PropertyVal_t val;
+		thing->GetNthProperty(thing->FindProperty(property), val);
+		return val.int_val;
+	}
+
+	void treeLocks()										// a click on the lock or the eye is one step and changes no selection
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		enum { lock = WED_HierarchyModel::LockColumn, eye = WED_HierarchyModel::HideColumn };
+		const QStringList locks("Change Locked"), hides("Change Hidden");
+		auto steps = [&](std::function<void(void)> what) { return NewSteps(doc, what); };
+		auto is = [&](const char * name, const char * property) { return IsSet(doc.Find(name), property); };
+		tree.Click("Tower");
+		QCOMPARE(steps([&] { tree.Click("Hangar", lock); }), locks);
+		QVERIFY(is("Hangar", "Locked") && !is("Hangar", "Hidden") && !is("Tower", "Locked"));
+		QVERIFY(tree.IsOnly("Tower"));
+		QTest::qWait(QApplication::doubleClickInterval() + 50);
+		QCOMPARE(steps([&] { tree.Click("Hangar", lock); }), locks);
+		QVERIFY(!is("Hangar", "Locked"));
+		doc.Key(Qt::Key_Z, Qt::ControlModifier);
+		QVERIFY(is("Hangar", "Locked"));
+		doc.Key(Qt::Key_Z, Qt::ControlModifier);
+		QVERIFY(!is("Hangar", "Locked") && tree.IsOnly("Tower"));
+
+		// The second of two quick clicks is a double click for Qt
+		QTest::qWait(QApplication::doubleClickInterval() + 50);
+		QCOMPARE(steps([&] { QTest::mouseDClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.At("Hangar", eye)); }), hides + hides);
+		QVERIFY(!is("Hangar", "Hidden"));
+		WED_Thing * apt = doc.Find("Hangar")->GetParent();
+		const QModelIndex folder = tree.model->Find(apt->GetID(), lock);
+		QTest::qWait(QApplication::doubleClickInterval() + 50);
+		QCOMPARE(steps([&] { QTest::mouseDClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.list->viewport()->mapTo(ImplOf(doc.w), tree.list->visualRect(folder).center())); }), locks + locks);
+		QVERIFY(tree.list->isExpanded(folder.siblingAtColumn(0)) && !IsSet(apt, "Locked"));
+
+		// With Ctrl or Alt all that is selected gets what the clicked one gets
+		tree.Click("Tower", 0, Qt::ControlModifier);
+		tree.Click("Tower");
+		tree.Click("Hangar", 0, Qt::ControlModifier);
+		QCOMPARE(steps([&] { tree.Click("Hangar", eye, Qt::ControlModifier); }), hides);
+		QVERIFY(is("Hangar", "Hidden") && is("Tower", "Hidden") && !is("Taxi", "Hidden"));
+		QCOMPARE(tree.Selected().size(), size_t(2));
+		QTest::qWait(QApplication::doubleClickInterval() + 50);
+		QCOMPARE(steps([&] { tree.Click("Hangar", eye, Qt::AltModifier); }), hides);
+		QVERIFY(!is("Hangar", "Hidden") && !is("Tower", "Hidden"));
+		const QPoint p = tree.At("Hangar", eye);
+		for (int hidden : { 1, 0 })							// from the MCP server, which sends its events itself
+		{
+			QTest::qWait(QApplication::doubleClickInterval() + 50);
+			QCOMPARE(steps([&] { QVERIFY(doc.w->MousePanel({ { p.x(), p.y() } }, 0, gui_ControlFlag)); }), hides);
+			QVERIFY(is("Hangar", "Hidden") == hidden && is("Tower", "Hidden") == hidden);
+		}
+		QCOMPARE(steps([&] { tree.Click("Taxi", eye, Qt::ControlModifier); }), hides);
+		QVERIFY(is("Hangar", "Hidden") && is("Tower", "Hidden") && !is("Taxi", "Hidden"));		// it isn't selected
+		QTest::qWait(QApplication::doubleClickInterval() + 50);
+		QCOMPARE(steps([&] { tree.Click("Taxi", eye, Qt::ControlModifier); }), QStringList());	// they are hidden already
+		doc.w->HandleCommand(gui_Undo);
+		doc.w->HandleCommand(gui_SelectNone);
+		QTest::qWait(QApplication::doubleClickInterval() + 50);
+		QCOMPARE(steps([&] { tree.Click("Taxi", eye, Qt::ControlModifier); }), hides);			// nothing is
+		QVERIFY(is("Taxi", "Hidden") && !is("Hangar", "Hidden"));
+		doc.w->HandleCommand(gui_Undo);
+
+		// The right button changes nothing. Nor does one that goes down there and up elsewhere, but a hand may shake.
+		tree.Click("Tower");
+		const QPoint at = tree.At("Hangar", lock);
+		for (int moved : { 40, 2 })
+		{
+			const QPoint to = at - QPoint(moved, 0);
+			QCOMPARE(steps([&]
+			{
+				QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+				DragTo(tree.list, ImplOf(doc.w), at, to, Qt::NoModifier);
+				QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, to);
+			}), moved == 2 ? locks : QStringList());
+			QCOMPARE(is("Hangar", "Locked"), moved == 2);
+			QVERIFY(tree.IsOnly("Tower"));
+			QTest::qWait(QApplication::doubleClickInterval() + 50);
+		}
+		// Rings can be selected on the map, but must never be locked or hidden
+		doc.w->HandleCommand(gui_Undo);
+		QVERIFY(!is("Hangar", "Locked"));
+		WED_Thing * ring = doc.Find("Taxi")->GetNthChild(0);
+		ISelection * sel = WED_GetSelect(doc.d);
+		tree.Click("Hangar");
+		ring->StartOperation("Select");
+		sel->Insert(ring);
+		ring->CommitOperation();
+		QCOMPARE(steps([&] { tree.Click("Hangar", lock, Qt::ControlModifier); }), locks);
+		QVERIFY(is("Hangar", "Locked") && !IsSet(ring, "Locked"));
+		QCOMPARE(sel->GetSelectionCount(), 2);
+
+		// A name that is being typed is saved first
+		tree.Edit("Tower");
+		doc.Type("Mast");
+		QCOMPARE(steps([&] { tree.Click("Tower", lock); }), QStringList({ "Change Name", "Change Locked" }));
+		QVERIFY(is("Mast", "Locked") && !tree.Editor());
+	}
+
+	void treeDeletes_data()
+	{
+		QTest::addColumn<int>("key");
+		QTest::newRow("Delete") << int(Qt::Key_Delete);
+		QTest::newRow("Backspace") << int(Qt::Key_Backspace);
+	}
+	void treeDeletes()										// exactly what the tree marks, and one undo brings it back
+	{
+		QFETCH(int, key);
+		const Qt::Key other = key == Qt::Key_Delete ? Qt::Key_Backspace : Qt::Key_Delete;
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + GroupOf("Group", Towers(3, "In")) + "]").c_str()), string());
+		Hierarchy tree(doc);
+		const QStringList clear("Clear"), none, all = tree.Rows();
+		QCOMPARE(all.mid(1), QStringList({ "Group", "In0", "In1", "In2", "Taxi", "Hangar", "Tower" }));
+		const string before = doc.Content();
+		auto steps = [&](std::function<void(void)> what) { return NewSteps(doc, what); };
+		auto press = [&] { doc.Key(key); };
+		auto undo = [&]
+		{
+			doc.w->HandleCommand(gui_Undo);
+			QCOMPARE(tree.Rows(), all);
+			QVERIFY(doc.Content() == before);
+		};
+		auto current = [&] { return tree.list->currentIndex().data().toString(); };
+#define UNDO()	do { undo(); if (QTest::currentTestFailed()) return; } while (0)
+
+		tree.list->setFocus();
+		QCOMPARE(steps(press), none);						// nothing is selected
+		tree.Click("Hangar");
+		tree.Click("In1", 0, Qt::ControlModifier);
+		QCOMPARE(steps([&] { for (Qt::KeyboardModifier m : { Qt::ShiftModifier, Qt::ControlModifier, Qt::AltModifier }) doc.Key(key, m); }), none);
+		QCOMPARE(steps(press), clear);
+		QCOMPARE(tree.Rows().mid(1), QStringList({ "Group", "In0", "In2", "Taxi", "Tower" }));
+		// The row that takes its place is where the keyboard goes on, but it isn't selected. So the key again, or held down, removes nothing more.
+		QCOMPARE(current(), QString("In2"));
+		QVERIFY(tree.Marked().empty() && tree.Selected().empty() && tree.list->hasFocus());
+		QCOMPARE(steps(press), none);
+		UNDO();
+		QCOMPARE(tree.Marked(), Hierarchy::Names(doc, { doc.Find("Hangar")->GetID(), doc.Find("In1")->GetID() }));
+		QCOMPARE(tree.Selected(), tree.Marked());
+
+		tree.Click("Tower");								// the last one: the one before it
+		press();
+		QCOMPARE(current(), QString("Hangar"));
+		UNDO();
+		tree.Click("In0");									// the only ones in their group: the group
+		tree.Click("In2", 0, Qt::ShiftModifier);
+		press();
+		QCOMPARE(current(), QString("Group"));
+		QCOMPARE(steps([&] { doc.Key(Qt::Key_Down); }), QStringList("Change Selection"));
+		QVERIFY(tree.IsOnly("Taxi"));
+		doc.w->HandleCommand(gui_Undo);
+		UNDO();
+		tree.Click("In1");									// a group with what is in it
+		tree.Click("Group");
+		press();
+		QCOMPARE(tree.Rows().mid(1), QStringList({ "Taxi", "Hangar", "Tower" }));
+		QCOMPARE(current(), QString("Taxi"));
+		UNDO();
+
+		// Keys that belong to a text
+		tree.Edit("Hangar");
+		for (Qt::Key k : { Qt::Key(key), other })
+			for (Qt::KeyboardModifiers m : { Qt::KeyboardModifiers(Qt::NoModifier), Qt::KeyboardModifiers(Qt::ShiftModifier), Qt::KeyboardModifiers(Qt::ControlModifier), Qt::KeyboardModifiers(Qt::AltModifier), Qt::ControlModifier | Qt::ShiftModifier })
+				for (int n = 0; n < 2; ++n) doc.Key(k, m);		// also once there is nothing left
+		QVERIFY(tree.Editor() && tree.Editor()->text().isEmpty());
+		doc.Key(Qt::Key_Escape);
+		QVERIFY(!tree.Editor() && doc.Content() == before && tree.IsOnly("Hangar"));
+		QKeyEvent held(QEvent::KeyPress, key, Qt::NoModifier, QString(), true);		// still down since the text
+		QCoreApplication::sendEvent(tree.list, &held);
+		QVERIFY(doc.Content() == before);
+		tree.search->setFocus();
+		doc.Type("hang");
+		QCOMPARE(tree.Rows(), QStringList({ all[0], "Hangar" }));
+		for (int n = 0; n < 6; ++n) doc.Key(Qt::Key_Backspace);
+		doc.Key(Qt::Key_Delete);
+		QVERIFY(tree.search->text().isEmpty() && doc.Content() == before);
+
+		// What is selected but isn't marked stays
+		ISelection * sel = WED_GetSelect(doc.d);
+		WED_Thing * node = doc.Find("Taxi")->GetNthChild(0)->GetNthChild(0);
+		auto select = [&](std::initializer_list<WED_Thing *> things)
+		{
+			node->StartOperation("Select");
+			sel->Clear();
+			for (WED_Thing * t : things) sel->Insert(t);
+			node->CommitOperation();
+		};
+		const QStringList dropped({ "Change Selection", "Clear" });
+		for (Qt::KeyboardModifiers m : { Qt::KeyboardModifiers(Qt::NoModifier), Qt::KeyboardModifiers(Qt::ControlModifier) })
+		{
+			select({ node, doc.Find("Hangar") });
+			if (m)	tree.Click("Tower", 0, m);
+			else	QTest::mouseMove(doc.Window(), tree.At("Tower"));
+			tree.list->setFocus();
+			QCOMPARE(steps(press), dropped);
+			QCOMPARE(tree.Rows().size(), all.size() - (m ? 2 : 1));
+			QCOMPARE(doc.Find("Taxi")->GetNthChild(0)->CountChildren(), 4);
+			UNDO();
+		}
+		select({ node });									// and if nothing is marked, nothing happens
+		QCOMPARE(steps(press), none);
+		QVERIFY(sel->IsSelected(node));
+		doc.Select("Tower");
+		tree.search->setText("hang");						// the search hides what is selected
+		tree.list->setFocus();
+		QCOMPARE(steps(press), none);
+		tree.search->clear();
+		QVERIFY(doc.Content() == before && tree.IsOnly("Tower"));
+#undef UNDO
+
+		// The mouse has marked a row and never came up again
+		QCOMPARE(steps([&]
+		{
+			QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.At("Hangar"));
+			press();
+		}), dropped);
+		QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.At("Taxi"));		// else QTest thinks that it is still down
+		QVERIFY(!doc.Find("Hangar") && doc.Find("Tower"));
+	}
+
+	void treeCommands_data()
+	{
+		QTest::addColumn<bool>("shortcut");
+		QTest::newRow("shortcut") << true;
+		QTest::newRow("menu") << false;
+	}
+	void treeCommands()										// with the focus in the tree they act on the document
+	{
+		QFETCH(bool, shortcut);
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Towers(2, "T") + "]").c_str()), string());
+		Hierarchy tree(doc);
+		auto command = [&](int cmd, Qt::Key key, Qt::KeyboardModifiers m)
+		{
+			return NewSteps(doc, [&] { if (shortcut) doc.Key(key, m); else doc.w->DispatchHandleCommand(cmd); });
+		};
+		const Qt::KeyboardModifiers both = Qt::ControlModifier | Qt::ShiftModifier;
+		WED_MapPane * pane = doc.w->GetMapPane();
+		doc.Key(Qt::Key_V);
+		const int undos = CountUndos(doc);
+		tree.Click("Hangar");
+		QTRY_VERIFY(tree.list->hasFocus());
+		const auto tool = pane->GetCurrentTool();
+		for (const char * k : { "m", "v", "b" }) doc.Type(k);
+		QCOMPARE(pane->GetCurrentTool(), tool);
+		while (CountUndos(doc) > undos) doc.w->HandleCommand(gui_Undo);
+
+		tree.Click("Hangar");
+		const int rows = tree.Rows().size();
+		QCOMPARE(command(gui_Duplicate, Qt::Key_D, both), QStringList("Duplicate"));
+		QCOMPARE(tree.Rows().size(), rows + 1);
+		doc.w->HandleCommand(gui_Undo);
+		tree.Click("Tower");
+		QCOMPARE(command(wed_MoveFirst, Qt::Key_BracketLeft, both), QStringList("Reorder"));
+		QCOMPARE(tree.Rows()[1], QString("Tower"));
+		tree.Click("Hangar", 0, Qt::ControlModifier);
+		QCOMPARE(command(wed_Group, Qt::Key_G, Qt::ControlModifier), QStringList("Group"));
+		QCOMPARE(tree.Rows().size(), rows + 1);
+		QVERIFY(tree.list->hasFocus());
+		QCOMPARE(command(gui_SelectAll, Qt::Key_A, Qt::ControlModifier), QStringList("Select All"));
+		QCOMPARE(tree.Selected().size(), size_t(1));		// the top level, not Qt's own that marks each row
+		QCOMPARE(tree.Marked(), tree.Selected());
+
+		tree.Edit("Taxi");
+		QTest::keyClick(tree.Editor(), Qt::Key_End);
+		QVERIFY(!tree.Editor()->hasSelectedText());
+		QCOMPARE(command(gui_SelectAll, Qt::Key_A, Qt::ControlModifier), QStringList());
+		QVERIFY(tree.Editor());
+		QCOMPARE(tree.Editor()->selectedText(), QString("Taxi"));
+		QVERIFY(tree.IsOnly("Taxi"));
+	}
+
+	// Runs f while the context menu is open, which waits in `open`. False if none came.
+	static bool	WithMenu(std::function<void(void)> open, std::function<void(QMenu *)> f = [](QMenu *) { })
+	{
+		KeepPopup keep;
+		bool seen = false;
+		QTimer poll;
+		connect(&poll, &QTimer::timeout, [&]
+		{
+			QMenu * menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+			if (!menu) return;
+			if (!std::exchange(seen, true)) f(menu);
+			keep.Stop();
+			menu->close();									// if f hasn't
+		});
+		poll.start(30);
+		open();
+		return seen;
+	}
+
+	void treeExpandCollapse()								// in the context menu
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
+		QCOMPARE(AddTo(apt, ("[" + GroupOf("One", GroupOf("Two", Towers(2, "a"))) + "," + GroupOf("Empty", "") + "]").c_str()), string());
+		Hierarchy tree(doc);
+		const string before = doc.Content();
+		const int folders = tree.model->GetFolders().size();
+		QCOMPARE(folders, 4);
+		const QStringList all = tree.Rows();
+		auto closed = [&]
+		{
+			doc.d->Save();
+			return int(ClosedIn(doc.File()).size());
+		};
+		QPoint at;
+		auto press = [&]
+		{
+			for (int n = 1; n >= 0; --n) QTest::mouseMove(doc.Window(), at - QPoint(n, 0));		// a real one gets there first, and Qt sends the menu to the widget that had it last
+			if (IBM)	QTest::mouseClick(doc.Window(), Qt::RightButton, Qt::NoModifier, at);
+			else		QTest::mousePress(doc.Window(), Qt::RightButton, Qt::NoModifier, at);
+		};
+		auto right = [&] { at = tree.At("Hangar"); press(); };
+		auto up = [&] { if (!IBM) QTest::mouseRelease(doc.Window(), Qt::RightButton, Qt::NoModifier, at); };	// where the press opens the menu, the menu gets this
+		auto choose = [&](int n)
+		{
+			return WithMenu(right, [&](QMenu * menu)
+			{
+				up();
+				QCOMPARE(menu->actions().size(), qsizetype(2));
+				QCOMPARE(menu->actions()[0]->text(), QString("Expand All"));
+				QCOMPARE(menu->actions()[1]->text(), QString("Collapse All"));
+				for (int i = 0; i <= n; ++i) QTest::keyClick(menu, Qt::Key_Down);
+				QTest::keyClick(menu, Qt::Key_Return);
+			});
+		};
+		tree.Click("Hangar");
+		QCOMPARE(closed(), 0);
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(choose(1)); }), QStringList());
+		QCOMPARE(tree.Rows(), QStringList(all[0]));
+		QCOMPARE(closed(), folders);
+		QVERIFY(tree.IsOnly("Hangar"));
+		tree.list->expand(tree.model->index(0, 0));			// only that one
+		QCOMPARE(tree.Rows(), QStringList({ all[0], "One", "Empty", "Taxi", "Hangar", "Tower" }));
+		QVERIFY(WithMenu(press, [&](QMenu *) { up(); }));	// beside the rows by now
+		tree.Click("Hangar");
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(choose(0)); }), QStringList());
+		QCOMPARE(tree.Rows(), all);
+		QCOMPARE(closed(), 0);
+		QVERIFY(WithMenu(right, [&](QMenu * menu) { up(); QTest::keyClick(menu, Qt::Key_Escape); }));
+		QCOMPARE(tree.Rows(), all);
+
+		// A search opens all anyway
+		tree.search->setText("hang");
+		QVERIFY(WithMenu(right, [&](QMenu * menu) { up(); for (QAction * a : menu->actions()) QVERIFY(!a->isEnabled()); }));
+		tree.search->clear();
+
+		// The menu key: at the current row
+		tree.Click("Tower");
+		QTRY_COMPARE(QApplication::focusWidget(), tree.list);		// on Wayland it comes back only later after a menu
+		QVERIFY(WithMenu([&]
+		{
+			QWindowSystemInterface::handleContextMenuEvent<QWindowSystemInterface::SynchronousDelivery>(doc.Window(), false, QPoint(5, 5), doc.Window()->mapToGlobal(QPoint(5, 5)), Qt::NoModifier);
+		}, [&](QMenu * menu)
+		{
+			for (QAction * a : menu->actions()) QVERIFY(a->isEnabled());
+			if (QGuiApplication::platformName() == "wayland") return;		// Qt doesn't know there where a popup is
+			const QPoint at = tree.list->viewport()->mapFromGlobal(menu->pos());
+			QVERIFY2(QRect(0, tree.list->visualRect(tree.Row("Tower")).top(), tree.list->viewport()->width(), 40).contains(at), qPrintable(QString("%1 %2").arg(at.x()).arg(at.y())));
+		}));
+
+		// No keys and no commands reach the document meanwhile
+		QVERIFY(WithMenu(right, [&](QMenu * menu)
+		{
+			up();
+			QTest::keyClick(menu, Qt::Key_Delete);
+			QTest::keyClick(menu, Qt::Key_Z, Qt::ControlModifier);
+		}));
+		QVERIFY(doc.Content() == before);
+
+		// Not while the left button draws a selection
+		QVERIFY(!WithMenu([&]
+		{
+			QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.At("Taxi"));
+			QTest::mouseClick(doc.Window(), Qt::RightButton, Qt::NoModifier, tree.At("Hangar"));
+			QTest::qWait(100);
+			QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.At("Taxi"));
+		}));
+
+		// The window closes under it
+		QPointer<QWidget> list(tree.list);
+		sSaveAnswers = { close_Discard };
+		QVERIFY(WithMenu(right, [&](QMenu *) { up(); CloseBox(doc.w); }));
+		QTRY_VERIFY(!doc.IsOpen());
+		QTRY_VERIFY(!list);
+	}
+
 	static string	Towers(int count, const char * name)		// JSON
 	{
 		string all;
@@ -10188,7 +10583,7 @@ private Q_SLOTS:
 		both();
 		tree.Click("Tower", 1);										// an icon: changes no selection
 		QCOMPARE(sel->GetSelectionCount(), 2);
-		tree.Click("Hangar", 0, Qt::NoModifier, Qt::RightButton);
+		QVERIFY(WithMenu([&] { tree.Click("Hangar", 0, Qt::NoModifier, Qt::RightButton); }));
 		QCOMPARE(sel->GetSelectionCount(), 2);
 
 		// The triangle of a folder selects nothing either
@@ -11239,7 +11634,7 @@ private Q_SLOTS:
 			QTest::addRow("%s, real box", by) << by << true;
 		}
 		// What becomes of a press only shows with a real box. On Linux Qt gets the release while that is open and drops it, on other systems it never hears of it.
-		for (const char * by : { "map", "row", "map, no release", "row, no release", "Return, then map" }) QTest::addRow("%s, real box", by) << by << true;
+		for (const char * by : { "map", "row", "map, no release", "row, no release", "lock", "lock, no release", "Return, then map" }) QTest::addRow("%s, real box", by) << by << true;
 	}
 	void renameAsks()										// The tree has to be filled again, and something ends the edit, in the event loop of the question
 	{
@@ -11258,13 +11653,13 @@ private Q_SLOTS:
 		bool alive = false;
 		int b[4];
 		doc.w->GetMapPane()->GetMap()->GetBounds(b);
-		const QPoint at = by.startsWith("row") ? tree.At("Tower") : doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+		const QPoint at = by.startsWith("row") ? tree.At("Tower") : by.startsWith("lock") ? tree.At("Tower", 1) : doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
 		bool seen = false;
 		auto meanwhile = [&]
 		{
 			++asked;
 			seen = !tree.dock->visibleRegion().isEmpty();
-			if (by == "map" || by == "row") QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+			if (by == "map" || by == "row" || by == "lock") QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
 			WED_Group * group = WED_Group::CreateTyped(doc.d->GetArchive());		// a part of the open command
 			group->SetName("Meanwhile");
 			group->SetParent(WED_GetWorld(doc.d), WED_GetWorld(doc.d)->CountChildren());	// below the others, which stay under the mouse
@@ -11322,7 +11717,7 @@ private Q_SLOTS:
 				QTRY_COMPARE(asked, 1);
 				QTRY_VERIFY(!editor);
 			}
-			else if (by.startsWith("map") || by.startsWith("row"))
+			else if (by.startsWith("map") || by.startsWith("row") || by.startsWith("lock"))
 			{
 				QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
 				for (int n = 1; n < 10; ++n)					// not QTest::mouseMove, which may think that the button is down
@@ -11352,6 +11747,7 @@ private Q_SLOTS:
 		QVERIFY(!XWin::IsBusy());
 		if (by.startsWith("row")) QCOMPARE(Selected(doc), string("Tower"));		// the document knows it too
 		if (by.startsWith("row")) QVERIFY(tree.IsOnly("Tower"));
+		if (by.startsWith("lock")) QVERIFY(made.count("Change Locked") == 1 && IsSet(doc.Find("Tower"), "Locked"));
 		if (by.endsWith("Ctrl+S")) QVERIFY(!doc.d->IsDirty());
 		if (by.contains("map")) QVERIFY(ImplOf(doc.w)->content->hasFocus());	// that is where the user is now
 		if (by == "strip") Library::Click(StripButtonOf(tree.dock), StripButtonOf(tree.dock)->rect().center());		// opens it again

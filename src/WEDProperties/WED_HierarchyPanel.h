@@ -47,6 +47,7 @@ private:
 	void			Select(void);					// the document gets the selection of the tree. The window can be gone after it, and we too.
 
 	void			Rename(int id, const string& name);		// can show an alert
+	void			Toggle(int id, int column, bool all);	// the lock or the eye. all: whatever is selected gets what this one gets.
 
 	GUI_Commander *				mParent;
 	WED_Archive *				mArchive;

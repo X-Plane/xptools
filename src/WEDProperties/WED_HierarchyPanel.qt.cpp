@@ -14,13 +14,16 @@
 #include "WED_TruckParkingLocation.h"
 #include "GUI_QtFocus.qt.h"
 #include "IDocPrefs.h"
+#include "IGIS.h"
 #include "IOperation.h"
 #include "ISelection.h"
 #include "XWin.qt.h"
 
+#include <QContextMenuEvent>
 #include <QGuiApplication>
 #include <QHeaderView>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPointer>
 #include <QScopedValueRollback>
@@ -48,6 +51,7 @@ class HierarchyView : public QTreeView {
 public:
 
 	std::function<void(void)>	on_select;		// tells the document. After each gesture of the left button, also one that leaves the tree's own selection as it was.
+	std::function<void(void)>	on_delete;		// what the document has selected. That is what is marked by then.
 
 	using QTreeView::scheduleDelayedItemsLayout;
 	using QTreeView::commitData;
@@ -92,10 +96,17 @@ protected:
 		if (IsSecondButton(e)) return;
 		Begin(e);
 		QTreeView::mousePressEvent(e);
-		if (XQt_IsReleaseLost(this, e)) End(e);			// this press has ended an edit, and that showed an alert
+		if (!XQt_IsReleaseLost(this, e)) return;
+		QMouseEvent up(QEvent::MouseButtonRelease, e->position(), e->scenePosition(), e->globalPosition(), e->button(), Qt::NoButton, e->modifiers());
+		mouseReleaseEvent(&up);							// this press has ended an edit, and that showed an alert
 	}
 	void	mouseDoubleClickEvent(QMouseEvent * e) override
 	{
+		if (IsOnIcon(e))								// the second of two quick clicks. Qt would open or close a folder.
+		{
+			mousePressEvent(e);
+			return;
+		}
 		if (IsSecondButton(e)) return;
 		Begin(e);
 		QTreeView::mouseDoubleClickEvent(e);
@@ -124,8 +135,26 @@ protected:
 	}
 	void	keyPressEvent(QKeyEvent * e) override
 	{
+		// Not with Alt or the like: an editor in here passes on what it can't use, as Alt+Delete. One that repeats may have begun in a text.
+		if ((e->key() == Qt::Key_Delete || e->key() == Qt::Key_Backspace) && !(e->modifiers() & ~Qt::KeypadModifier))
+		{
+			if (!e->isAutoRepeat()) DeleteMarked();
+			return;
+		}
 		QScopedValueRollback keep(mKeepOthers, mHeld ? mKeepOthers : bool(e->modifiers() & Qt::ControlModifier));
 		QTreeView::keyPressEvent(e);
+	}
+	void	contextMenuEvent(QContextMenuEvent * e) override
+	{
+		XWinQtImpl * im = XQt_WindowAround(this);
+		if (!im || mHeld || XWinQtLoop::IsRunning()) return;
+		XWinQtKeep keep(im);
+		XWinQtLoop running;
+		QMenu menu(this);
+		menu.addActions(actions());
+		im->popup = &menu;
+		menu.exec(e->globalPos());
+		im->popup = nullptr;
 	}
 	void	focusOutEvent(QFocusEvent * e) override
 	{
@@ -143,7 +172,7 @@ private:
 	void	Begin(QMouseEvent * e)
 	{
 		// What counts is how it began: at its end Qt answers NoUpdate for a selection that was drawn
-		mOnIcon = indexAt(e->position().toPoint()).column() > WED_HierarchyModel::NameColumn;
+		mOnIcon = IsOnIcon(e);
 		mKeepOthers = mOnIcon || e->modifiers() & Qt::ControlModifier;
 		mSelects = false;
 		mHeld = e->button() == Qt::LeftButton;
@@ -153,6 +182,15 @@ private:
 		if (e->button() == Qt::LeftButton) Settle();
 		mKeepOthers = mSelects = false;
 	}
+	void	DeleteMarked(void)
+	{
+		Settle();
+		if (!selectionModel()->hasSelection()) return;
+		mKeepOthers = false;					// what is selected but has no row isn't marked, and nobody would see it go
+		on_select();
+		on_delete();
+	}
+	bool	IsOnIcon(const QMouseEvent * e) const		{ return indexAt(e->position().toPoint()).column() > WED_HierarchyModel::NameColumn; }
 	static bool	IsSecondButton(QMouseEvent * e)				// while the left one is down. Qt would begin or end the gesture with it.
 	{
 		return e->button() != Qt::LeftButton && e->buttons() & Qt::LeftButton;
@@ -227,6 +265,14 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 	mWidgets->focus.reset(new GUI_QtFocus(parent, box));
 	QPointer<QObject> alive(mWidgets->focus.get());			// the view lives longer than we
 	list->on_select = [this, alive] { if (alive) Select(); };
+	list->on_delete = [alive, parent, list]
+	{
+		string name;
+		int check = 0;
+		if (!alive || !parent->DispatchCanHandleCommand(gui_Clear, name, check)) return;
+		XWinQtKeep keep(XQt_WindowAround(list));
+		parent->DispatchHandleCommand(gui_Clear);
+	};
 	mWidgets->model->on_rename = [this, alive](int id, const string& name) { if (alive) Rename(id, name); };
 	window->AddPanel("hierarchy", "Hierarchy", xwin_panel_left, PANEL_WIDTH, box, 0, "library");
 
@@ -237,6 +283,7 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 		Update(true);
 		MarkSelected();
 		Reveal();
+		for (QAction * a : mWidgets->list->actions()) a->setEnabled(!mWidgets->model->IsSearching());		// all is open then
 	});
 	QObject::connect(list, &QTreeView::expanded, mWidgets->focus.get(), [this, model = mWidgets->model](const QModelIndex& at)
 	{
@@ -245,6 +292,21 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 	QObject::connect(list, &QTreeView::collapsed, mWidgets->focus.get(), [this, model = mWidgets->model](const QModelIndex& at)
 	{
 		if (!model->IsSearching()) mClosed.insert(model->GetID(at));
+	});
+	list->addAction("Expand All", mWidgets->focus.get(), [this]
+	{
+		mClosed.clear();
+		OpenFolders();
+	});
+	list->addAction("Collapse All", mWidgets->focus.get(), [this]
+	{
+		const vector<int> all = mWidgets->model->GetFolders();
+		mClosed.insert(all.begin(), all.end());
+		OpenFolders();
+	});
+	QObject::connect(list, &QTreeView::clicked, mWidgets->focus.get(), [this](const QModelIndex& at)
+	{
+		if (at.column() != WED_HierarchyModel::NameColumn) Toggle(mWidgets->model->GetID(at), at.column(), QGuiApplication::keyboardModifiers() & (Qt::ControlModifier | Qt::AltModifier));
 	});
 	QObject::connect(list->selectionModel(), &QItemSelectionModel::selectionChanged, mWidgets->focus.get(), [this, list]
 	{
@@ -278,10 +340,24 @@ void	WED_HierarchyPanel::Update(bool new_search)
 	const int place = list->verticalScrollBar()->value();
 	const QWidget * editor = mWidgets->list->Editor();
 	const bool editing = editor && editor->hasFocus();		// not so after a click elsewhere, which ends the edit
+	vector<int> nearest;									// if the current one is gone: what comes after it, then what is before it, then the same for its parent. As Qt does it.
+	if (!mArchive->Fetch(current))
+		for (QModelIndex at = list->currentIndex(); at.isValid(); at = at.parent())
+		{
+			const int count = model->rowCount(at.parent());
+			for (int row = at.row(); row < count; ++row) nearest.push_back(model->GetID(at.siblingAtRow(row)));
+			for (int row = at.row() - 1; row >= 0; --row) nearest.push_back(model->GetID(at.siblingAtRow(row)));
+		}
 	QScopedValueRollback marking(mMarking, true);
 	if (!model->Fill(mWidgets->search->text()) && !new_search) return;		// the same rows can be open now, or closed again
 	if (editing) list->setFocus();							// Qt has closed the editor, and given the focus to whatever comes after it
 	OpenFolders();
+	for (int id : nearest)
+		if (model->HasRow(id))
+		{
+			current = id;
+			break;
+		}
 	if (!searched && model->IsSearching())
 	{
 		mBefore[0] = first;
@@ -404,6 +480,34 @@ void	WED_HierarchyPanel::Rename(int id, const string& name)
 	if (list) list->writing = false;
 	if (!alive) return;
 	ReceiveMessage(mArchive, msg_ArchiveChanged, std::exchange(mMissed, 0));
+}
+
+void	WED_HierarchyPanel::Toggle(int id, int column, bool all)
+{
+	WED_Thing * clicked = dynamic_cast<WED_Thing *>(mArchive->Fetch(id));
+	const char * property = WED_HierarchyModel::PropertyOf(column);
+	int n = clicked ? clicked->FindProperty(property) : -1;
+	if (n == -1) return;
+	PropertyVal_t val;
+	clicked->GetNthProperty(n, val);
+	const bool on = !val.int_val;
+	vector<WED_Thing *> things;
+	if (all) WED_GetSelect(mResolver)->IterateSelectionOr(Iterate_CollectThings, &things);
+	if (things.empty()) things.push_back(clicked);
+
+	XWinQtKeep keep(XQt_WindowAround(mWidgets->box));
+	WED_Thing * started = nullptr;
+	for (WED_Thing * t : things)
+	{
+		if ((n = t->FindProperty(property)) == -1) continue;
+		const int wanted = on && !dynamic_cast<IGISPolygon *>(t->GetParent());	// the rings of a polygon must never be locked or hidden
+		t->GetNthProperty(n, val);
+		if (val.int_val == wanted) continue;
+		if (!started) (started = t)->StartCommand(string("Change ") + property);
+		val.int_val = wanted;
+		t->SetNthProperty(n, val);
+	}
+	if (started) started->CommitCommand();
 }
 
 void	WED_HierarchyPanel::EndEdit(bool save)

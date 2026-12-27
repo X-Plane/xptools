@@ -966,7 +966,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 - **Question:** Qt's tree goes to a name when letters are typed (decision 24). Here that changes the document's selection. Turn it off?
 - **Choice:** leave it as Qt has it.
-- **Danger:** someone clicks a lock, so the tree has the focus, and presses "v" for the vertex tool. The selection jumps to something whose name begins with v, perhaps outside the map's view. Delete then removes that (from Task 6 on; until then the tree doesn't use Delete).
+- **Danger:** someone clicks a lock, so the tree has the focus, and presses "v" for the vertex tool. The selection jumps to something whose name begins with v, perhaps outside the map's view. Delete then removes that.
   One undo brings it back. Each jump is also one of the 100 steps that WED keeps; two letters typed quickly can be two.
 - **Reverse:** override `keyboardSearch` in `HierarchyView` with an empty function.
 
@@ -1113,3 +1113,23 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** `Start::Front` lets Qt read them before it looks. With that, the test passes with the two events in the queue.
 - **It also asks for the focus only if the window doesn't have it.** On X11 `activateWindow()` on the active window made KWin send a `FocusOut`, and Qt had no focus window from then on. It was so before too, unseen, as nothing looked. Whether that can happen to users, on a real X11 desktop, is not known.
 - **For users** nothing changes: an editor closes when its window loses the focus, as in any Qt program.
+
+## 109. Delete in the tree removes only what the tree marks (2026-12-27, part 8, Task 6)
+
+- **Question:** after a click on a lock, or a click with Ctrl, something can be selected that has no row: a point picked on the map, or an object that the search has hidden (decision 90). Does Delete in the tree remove it too?
+- **Options:** yes, as it is selected; no, and refuse to delete anything; no, and drop it from the selection first.
+- **Choice:** the third one. If no row is marked, Delete does nothing. On the map Delete works as before, on all that is selected.
+- **Reason:** nobody should lose something that the tree doesn't show as selected.
+- **Cost:** in that case there are two steps, "Change Selection" and "Clear". One undo brings back all that was deleted; the second one the point's selection.
+- **A closed folder** can hide a marked row. Delete removes that, as in other programs with a tree.
+- **Also:** only Delete and Backspace alone count. With Shift, Ctrl or Alt, or as the repeat of a key that is held down, they do nothing: a name's editor passes on what it can't use, such as Alt+Delete, and a held key may have begun in a text.
+- **Afterwards** the row that takes the place of the deleted one is current but not selected: the arrow keys go on from there, and a second Delete removes nothing.
+- **Reverse:** `DeleteMarked` in `WED_HierarchyPanel.qt.cpp`; for the current row, `nearest` in `Update`.
+
+## 110. A lock or an eye is one click, whatever is selected (2026-12-27, part 8, Task 6)
+
+- **Choice:** the first click toggles, also in a row that isn't selected, and a second quick click toggles back. With Ctrl or Alt all selected objects get what the clicked one gets, and the clicked one itself doesn't change unless it is selected. If nothing is selected, only the clicked one changes.
+- **Rings** of polygons are never locked or hidden, also if they were picked on the map.
+- **No undo step** if everything has that value already.
+- **If a click on an icon ends the edit of a name that shows a question,** the icon still toggles after the answer (decision 99).
+- **Reverse:** `Toggle` in `WED_HierarchyPanel.qt.cpp`.
