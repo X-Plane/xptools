@@ -2187,6 +2187,7 @@ class RunningWEDTests : public QObject {
 		if (doc.w) Front(doc);
 	}
 
+	// Only makes sure that the document has the keyboard, and asks for it if need be. So it doesn't show that WED itself has activated the window.
 	void	Front(const Doc& doc)
 	{
 		XWinQtImpl * im = ImplOf(doc.w);
@@ -2369,14 +2370,16 @@ class RunningWEDTests : public QObject {
 			doc.Key(key, Modifiers(e.flags));
 			QTest::qWait(20);
 			++count;
-			for (const QPointer<QWidget> w : QApplication::topLevelWidgets())
-				if (w && w->isVisible() && w->windowType() != Qt::Popup && !shown.contains(w.data())) WaitForSystem(w);
 
 			QVERIFY2(doc.IsOpen(), e.label.c_str());
 			bool changed = doc.Content() != before || doc.d->GetArchive()->IsDirty() != dirty;
 			QVERIFY2(!changed || allowed, ("changes the document without being allowed: " + e.label).c_str());
 			QVERIFY2(!gApplication->IsDeferring(), e.label.c_str());
 
+			QList<QPointer<QWidget>> now;		// the waiting can delete some
+			for (QWidget * w : QApplication::topLevelWidgets()) now << w;
+			for (const QPointer<QWidget>& w : now)
+				if (w && w->isVisible() && w->windowType() != Qt::Popup && !shown.contains(w.data())) WaitForSystem(w);
 			CloseExtraWindows(before_windows);
 			for (size_t n = 0; n < before_windows.size(); ++n)
 				if (ImplOf(before_windows[n]->owner) == before_windows[n] && before_windows[n]->isVisible() && !visible[n])
@@ -13072,7 +13075,8 @@ static bool	TakePart(bool run[2], QStringList args[2])
 	const QRegularExpressionMatch numbers = QRegularExpression("^([0-9]{1,3})/([0-9]{1,3})$").match(part);
 	const int which = numbers.captured(1).toInt(), of = numbers.captured(2).toInt();
 	if (part != "alone" && (which < 1 || which > of)) return false;
-	int all = 0, shared = 0, taken = 0;
+	QStringList functions, mine;				// a function can be named more than once, with single rows
+	int shared = 0;
 	for (int c = 0; c < 2; ++c)
 	{
 		if (!run[c]) continue;
@@ -13082,18 +13086,20 @@ static bool	TakePart(bool run[2], QStringList args[2])
 		run[c] = false;							// without a name all would run
 		for (const QString& name : names)
 		{
-			++all;
-			const bool alone = measure_time.contains(name.section(':', 0, 0));
-			if (part == "alone" ? alone : !alone && shared++ % of == which - 1)
+			const QString function = name.section(':', 0, 0), key = QString::number(c) + function;
+			if (!functions.contains(key))
 			{
-				options << name;
-				run[c] = true;
-				++taken;
+				functions << key;
+				const bool alone = measure_time.contains(function);
+				if (part == "alone" ? alone : !alone && shared++ % of == which - 1) mine << key;
 			}
+			if (!mine.contains(key)) continue;
+			options << name;
+			run[c] = true;
 		}
 		args[c] = options;
 	}
-	printf("PART   : %s runs %d of %d tests\n", qPrintable(part), taken, all);
+	printf("PART   : %s runs %d of %d tests\n", qPrintable(part), int(mine.size()), int(functions.size()));
 	return true;
 }
 

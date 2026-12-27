@@ -452,6 +452,12 @@ window becomes active and takes the focus of the commanders, and the real activa
 `WEDQtTest` waits for the start window before it opens a document (`NewDoc`); take that out with the fix.
 See [gui-framework.md](knowledge/gui-framework.md).
 
+### A window that closes right after it has opened can leave Qt without a focus window (Wayland, not explained)
+Seen 2026-12-27 in `WEDQtTest` under heavy load, in 4 of 80 runs of `everyShortcutWithWrongSelection`. KWin gives the keyboard back to the
+document's window (`wl_keyboard.enter` is in the log), but `QGuiApplication::focusWindow()` stays null, so WED gets no keys until the user
+clicks in a window. It needs a window that is destroyed in the moment in which it becomes active, so users will hardly see it. The tests
+wait until a window is active before they close it (`WaitForSystem`).
+
 ### Quitting during a download can crash
 `WED_Main` (`src/WEDCore/WED_AppMain.cpp`) closes `gLogFile` at its end, and the downloads end only later, in the destructor of
 `gFileCache`. Until then curl writes what it does to that file (`CURLOPT_STDERR` in `src/Network/curl_http.cpp`): into freed memory. The

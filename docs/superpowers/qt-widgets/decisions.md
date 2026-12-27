@@ -1048,9 +1048,10 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 - **Question:** who decides which test runs in which part?
 - **Options:** lists; the runner; the program itself.
-- **Choice:** the program (`WEDQTTEST_PART=2/24`): every 24th function with all of its rows. It asks Qt for its functions, so a new test needs nothing. `run_wed_tests.py` makes 24 parts for each system and runs as many at a time as the computer has threads, less two, all with `nice`. It starts first what took longest in the last run.
+- **Choice:** the program (`WEDQTTEST_PART=2/24`): every 24th function with all of its rows. It asks Qt for its functions, so a new test needs nothing. `run_wed_tests.py` makes 24 parts for each system and runs as many at a time as the computer has threads, less two, all with `nice`.
 - **Reason:** single functions take from 0.1 to 80 seconds. With as many parts as places, one long part is left alone at the end.
-- **Checked by the runner:** each function has a result in exactly one part, and together they are all functions that the program has.
+- **Checked by the runner:** each function has a result in exactly one part, and together they are all functions that the program has. The rows are as many as Qt counts itself, and none has run twice.
+- **Starting first what took longest in the last run gained nothing,** so that is out again (Task 5c).
 - **Cost:** the order of the tests differs from the whole run, so which test is the last one of a WED does too. That has already shown a crash of WED at quitting.
 - **Reverse:** `TakePart` in `WEDQtTest.cpp`, and the runner.
 

@@ -12,7 +12,7 @@ Exit code 0: each test has run exactly once on each system, and none failed. 1: 
   end, and WED, which keeps more memory with each document, starts afresh more often.
 - A failed test alone, with the graphics card as before: headless.sh wayland build_Release/WEDQtTest nameOfTheTest
 """
-import argparse, collections, fcntl, json, os, re, shutil, signal, subprocess, sys, time
+import argparse, collections, fcntl, os, re, shutil, signal, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -53,10 +53,13 @@ class Part:
         self.took = time.monotonic() - self.start
         self.results = []                                           # (kind, name with its row, function)
         self.problems = []
+        lines = 0
         for line in text.splitlines():
             m = RESULT.match(line)
+            lines += bool(m) and m[1] not in ("XFAIL", "QFATAL")    # those that Qt counts
             if m and not (m[3] in AROUND and m[1] == "PASS"):
-                self.results.append((m[1], m[2], m[2].split("(")[0]))
+                name = line.split(": ", 1)[1] if m[1] == "PASS" else m[2]       # the name of a row can have a ) too
+                self.results.append((m[1], name, name.split("(")[0]))
         code = self.process.returncode
         if code == 124:
             self.problems.append("stopped at the time limit")
@@ -72,6 +75,12 @@ class Part:
         begun, ended = (len(re.findall(r"^\*+ %s testing of" % w, text, re.M)) for w in ("Start", "Finished"))
         if begun != ended:
             self.problems.append("ended in the middle")
+        else:
+            totals = sum(int(n) for t in re.findall(r"^Totals: (.*)", text, re.M) for n in re.findall(r"(\d+) (?:passed|failed|skipped|blacklisted)", t))
+            if lines != totals:
+                self.problems.append("%d results, but Qt counts %d" % (lines, totals))
+        passed = collections.Counter(name for kind, name, _ in self.results if kind == "PASS")
+        self.problems += ["%s has run %d times" % (name, n) for name, n in passed.items() if n > 1]
         if len(self.draws_with()) < begun:
             self.problems.append("doesn't say what it draws with")
 
@@ -87,20 +96,8 @@ def free_memory():
         return int(re.search(r"MemAvailable: *(\d+)", f.read())[1]) / 1e6
 
 def run(args):
-    # The longest first, by the last run, so that no long one is left alone at the end
-    path, took = os.path.join(args.out, "times.json"), {}
-    try:
-        with open(path) as f:
-            took = json.load(f)
-    except (OSError, ValueError):
-        pass
     parts = [(s, "%d/%d" % (n, args.parts)) for n in range(1, args.parts + 1) for s in args.systems]
-    parts.sort(key=lambda p: -took.get("%s %s" % p, 0))
-    done = run_parts(args, parts, args.jobs)
-    took.update({"%s %s" % (p.system, p.part): p.took for p in done})
-    with open(path, "w") as f:
-        json.dump(took, f)
-    return done + run_parts(args, [(s, "alone") for s in args.systems], len(args.systems))
+    return run_parts(args, parts, args.jobs) + run_parts(args, [(s, "alone") for s in args.systems], len(args.systems))
 
 def run_parts(args, waiting, jobs):
     running, done = [], []
@@ -152,6 +149,14 @@ def report(args, system, parts):
     print("%s: %d passed, %d failed, %d skipped, %d problems" % (system, len(kinds) - len(failed) - len(skipped), len(failed), len(skipped), len(problems)))
     return not failed and not problems
 
+def is_old(program):
+    """Whether ninja would build the program anew."""
+    try:
+        done = subprocess.run(["ninja", "-C", os.path.dirname(program), "-n", os.path.basename(program)], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    except OSError:
+        return False
+    return done.returncode == 0 and "no work to do" not in done.stdout
+
 def main():
     argv, tests = sys.argv[1:], []
     if "--" in argv:
@@ -186,12 +191,16 @@ def main():
             shutil.rmtree(path)
         elif re.fullmatch(r"(wayland|x11)\.rows", name):
             os.remove(path)
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))
+    for s in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(s, lambda *_: sys.exit("stopped"))
+    old = is_old(args.program)
 
     start = time.monotonic()
     parts = run(args)
     print()
     good = [report(args, s, [p for p in parts if p.system == s]) for s in args.systems]
+    if old:
+        print("WARNING: a source is newer than the program. Build it first: cmake --build %s --target %s" % os.path.split(args.program))
     print("%s in %d s, %d parts for each system, %d at the same time. Output in %s" % ("All is well" if all(good) else "FAILED", time.monotonic() - start, args.parts,
           args.jobs, args.out))
     return 0 if all(good) else 1

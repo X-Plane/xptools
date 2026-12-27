@@ -48,7 +48,10 @@ printf '[Wayland]\nInputMethod=\n' > "$d/config/kwinrc"		# else KWin starts Plas
 # dbus-run-session stays outside: SELinux reports each one that is started in bwrap.
 software=()
 if [[ ${SOFTWARE:-0} != 0 ]]; then
-	software=(bwrap --dev-bind / / --tmpfs /dev/dri --perms 1777 --tmpfs /tmp/.X11-unix)
+	software=(bwrap --dev-bind / / --perms 1777 --tmpfs /tmp/.X11-unix)
+	for device in /dev/dri /dev/nvidia*; do
+		if [[ -d $device ]]; then software+=(--tmpfs "$device"); elif [[ -e $device ]]; then software+=(--dev-bind /dev/null "$device"); fi
+	done
 	export LIBGL_ALWAYS_SOFTWARE=1
 	printf '[KDE]\nAnimationDurationFactor=0\n' > "$d/config/kdeglobals"
 fi
@@ -70,7 +73,7 @@ fi
 	echo '#!/bin/bash'
 	if [[ ${#software[@]} -gt 0 ]]; then
 		echo "gdbus call --session --dest org.kde.KWin --object-path /KWin --method org.kde.KWin.supportInformation > $d/drawing 2>&1"
-		echo "grep -q 'OpenGL renderer string: llvmpipe' $d/drawing && [[ ! \$(ls /dev/dri) ]] || { echo 'KWin does not draw in software'; exit; }"
+		echo "grep -q 'OpenGL renderer string: llvmpipe' $d/drawing && [[ ! \$(ls /dev/dri 2>/dev/null) ]] || { echo 'KWin does not draw in software'; exit; }"
 	fi
 	if [[ $mode == x11 ]]; then
 		echo "unset WAYLAND_DISPLAY; export QT_QPA_PLATFORM=xcb XWINQT_EXPECT_PLATFORM=xcb"
