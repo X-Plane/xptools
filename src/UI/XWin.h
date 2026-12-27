@@ -57,6 +57,9 @@ enum {
 // The first side of a panel, see AddPanel
 enum { xwin_panel_left, xwin_panel_right };
 
+// What became of a key, see KeyPanel. unused: nothing took it, or nothing that says so, as a text field with Return.
+enum { xwin_key_no_panel, xwin_key_refused, xwin_key_unused, xwin_key_used };
+
 class	XWin
 {
 
@@ -177,6 +180,9 @@ public:
 			// A click (1 point) or drag outside of the content, with gui_*Flag. button: 0 left, 1 right. Only an OpenGL widget in a panel takes
 			// drags and the right button. False if it isn't possible: a popup or dialog is open, or it could open one or start a drag and drop.
 			bool			MousePanel(const vector<pair<int, int> >& points, int button, int flags);
+			// As if typed into the panel that has the focus, shortcuts of the menus too. key: GUI_KEY_* or a character; vk: GUI_VK_*; flags: gui_*Flag.
+			// no_panel: the content has it, so nothing was sent. refused: a popup or dialog is open, or it could open one.
+			int				KeyPanel(uint32_t key, int vk, int flags);
 			void			FocusContent(void);				// as a click on it does. Before a ClickDown that doesn't come from Qt.
 
 	// For the menus of SetMenuBarModel. Is this command allowed? ioName is empty; if it still is, the label doesn't change.

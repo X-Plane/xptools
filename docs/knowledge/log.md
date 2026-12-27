@@ -221,3 +221,4 @@
 2026-12-27 | update | The code of the old hierarchy pane is gone, with the filter bar, the header above tables and `DoDragAndDrop`; the property tables stay as they were → wed-ui-panes.md, gui-framework.md, wed-entities.md, wed-design-principles.md, punch list
 2026-12-27 | fix | Missing or broken objects and rasters are found when they are added or finished later, on Linux also in other upper and lower case (`bad_files_t`) → wed-core-services.md
 2026-12-27 | fix | A press on a property value that moves away no longer drags the splitter; what else the splitter takes; places that still described the old hierarchy pane → wed-ui-panes.md, gui-framework.md, wed-entities.md
+2026-12-28 | update | MCP: `key` types into the Qt panel that has the focus (`XWin::KeyPanel`), what it refuses; `mouse` refuses buttons with a menu → wed-mcp.md

@@ -6,17 +6,21 @@
 #include "AssertUtils.h"
 
 #include <QAbstractEventDispatcher>
+#include <QAction>
 #include <QApplication>
 #include <QComboBox>
 #include <QDockWidget>
 #include <QImage>
+#include <QKeyEvent>
 #include <QLayout>
 #include <QMenuBar>
 #include <QMouseEvent>
 #include <QOpenGLWidget>
 #include <QPixmap>
+#include <QPointer>
 #include <QTabBar>
 #include <QToolBar>
+#include <QToolButton>
 #include <QWindow>
 
 // On Wayland, Qt moves a panel with a drag, so a nested event loop runs inside one of these events. Elsewhere this does no harm.
@@ -239,6 +243,29 @@ void	XWin::GrabWindow(int& w, int& h, vector<unsigned char>& rgba)
 	rgba.assign(image.constBits(), image.constBits() + image.sizeInBytes());
 }
 
+static Qt::KeyboardModifiers	QtModifiers(int flags)
+{
+	Qt::KeyboardModifiers modifiers;
+	modifiers.setFlag(Qt::ShiftModifier,	flags & gui_ShiftFlag);
+	modifiers.setFlag(Qt::ControlModifier,	flags & gui_ControlFlag);
+	modifiers.setFlag(Qt::AltModifier,		flags & gui_OptionAltFlag);
+	return modifiers;
+}
+
+// The popup of a box runs an event loop inside the click on the Mac. A new kind of widget that opens a popup or drags has to be added here.
+static bool	OpensPopup(const QWidget * widget)
+{
+	for (const QWidget * w = widget; w; w = w->parentWidget())
+	{
+		if (qobject_cast<const QComboBox *>(w) || qobject_cast<const QMenuBar *>(w)) return true;
+		const QToolButton * button = qobject_cast<const QToolButton *>(w);
+		if (!button) continue;
+		const QAction * action = button->defaultAction();
+		if (button->menu() || (action && action->menu()) || button->actions().size() > (action ? 1 : 0)) return true;	// Qt makes a menu of the other actions
+	}
+	return false;
+}
+
 // Qt's window gets the events, as from the system. So Qt finds the widget, moves the focus and keeps track of the button by itself.
 bool	XWin::MousePanel(const vector<pair<int, int> >& points, int button, int flags)
 {
@@ -248,14 +275,9 @@ bool	XWin::MousePanel(const vector<pair<int, int> >& points, int button, int fla
 	QWidget * first = im->childAt(points[0].first, points[0].second);
 	// Elsewhere a drag can start a drag and drop, and the right button opens a menu. Both can run an event loop in here.
 	if ((points.size() > 1 || button) && (first == im->content || !qobject_cast<QOpenGLWidget *>(first))) return false;
-	// The popup of a box runs an event loop inside the click on the Mac. A new kind of widget that opens a popup or drags has to be added here.
-	for (QWidget * w = first; w; w = w->parentWidget())
-		if (qobject_cast<QComboBox *>(w) || qobject_cast<QMenuBar *>(w)) return false;
+	if (OpensPopup(first)) return false;
 
-	Qt::KeyboardModifiers modifiers;
-	modifiers.setFlag(Qt::ShiftModifier,	flags & gui_ShiftFlag);
-	modifiers.setFlag(Qt::ControlModifier,	flags & gui_ControlFlag);
-	modifiers.setFlag(Qt::AltModifier,		flags & gui_OptionAltFlag);
+	const Qt::KeyboardModifiers modifiers = QtModifiers(flags);
 	const Qt::MouseButton pressed = button ? Qt::RightButton : Qt::LeftButton;
 	auto send = [&](QEvent::Type type, const pair<int, int>& p, Qt::MouseButtons down)
 	{
@@ -271,6 +293,50 @@ bool	XWin::MousePanel(const vector<pair<int, int> >& points, int button, int fla
 		send(QEvent::MouseMove, points[n], pressed);
 	send(QEvent::MouseButtonRelease, points.back(), Qt::NoButton);
 	return true;
+}
+
+// Qt's application looks for a shortcut first with such an event, and then sends the key on to the parents of the widget, as for a real one.
+int		XWin::KeyPanel(uint32_t key, int vk, int flags)
+{
+	XWinQtImpl * im = mImpl;
+	XWinQtKeep keep(im);
+	QPointer<QWidget> target(im->focusWidget());
+	if (!target || target == im->content) return xwin_key_no_panel;
+	const bool types = key >= ' ' && key != GUI_KEY_DELETE;
+	if (QApplication::activePopupWidget() || QApplication::activeModalWidget() || OpensPopup(target)) return xwin_key_refused;
+	if (types && flags & gui_OptionAltFlag) return xwin_key_refused;		// opens a menu of the menu bar
+
+	static const struct { int vk; Qt::Key key; } keys[] = {
+		{ GUI_VK_RETURN,	Qt::Key_Return },	{ GUI_VK_ESCAPE,	Qt::Key_Escape },	{ GUI_VK_TAB,	Qt::Key_Tab },
+		{ GUI_VK_BACK,		Qt::Key_Backspace },{ GUI_VK_DELETE,	Qt::Key_Delete },	{ GUI_VK_F2,	Qt::Key_F2 },
+		{ GUI_VK_LEFT,		Qt::Key_Left },		{ GUI_VK_RIGHT,		Qt::Key_Right },	{ GUI_VK_UP,	Qt::Key_Up },
+		{ GUI_VK_DOWN,		Qt::Key_Down },		{ GUI_VK_HOME,		Qt::Key_Home },		{ GUI_VK_END,	Qt::Key_End },
+		{ GUI_VK_PRIOR,		Qt::Key_PageUp },	{ GUI_VK_NEXT,		Qt::Key_PageDown },
+	};
+	QString text;
+	int code = 0;
+	if (types)
+	{
+		const char32_t c = key;
+		text = QString::fromUcs4(&c, 1);
+		code = text.toUpper().at(0).unicode();			// so Qt names them
+	}
+	else
+		for (const auto& k : keys)
+			if (k.vk == vk) code = k.key;
+	if (code == Qt::Key_Tab && flags & gui_ShiftFlag) code = Qt::Key_Backtab;
+	if (!code) return xwin_key_unused;
+
+	QKeyEvent down(QEvent::KeyPress, code, QtModifiers(flags), text);
+	QCoreApplication::sendEvent(target, &down);
+	if (target)
+	{
+		QKeyEvent up(QEvent::KeyRelease, code, QtModifiers(flags), text);
+		QCoreApplication::sendEvent(target, &up);
+	}
+	else
+		XQtKeyTracker::Get().Clear();
+	return down.isAccepted() ? xwin_key_used : xwin_key_unused;
 }
 
 void	XWin::FocusContent(void)

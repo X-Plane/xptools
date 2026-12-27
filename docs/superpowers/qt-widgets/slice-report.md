@@ -389,7 +389,7 @@ Tried, at 100 % dark on Wayland if nothing else is said:
 ### The other parts
 
 - **8, hierarchy:** the first tree whose selection has undo. `mMarking` and `MarkSelected` in the library show how the selection goes both ways without a loop. A rename must be one undo step;
-  a delegate commits when its editor loses the focus. Drags come from Qt then, so `MousePanel` must refuse or support them. `key` of the MCP server must learn to type into Qt widgets.
+  a delegate commits when its editor loses the focus. Drags come from Qt then, so `MousePanel` must refuse or support them. `key` of the MCP server types into Qt widgets since then (123).
 - **9, properties:** as 8. Decide first if the "Texture" tab gets a host for old OpenGL panes or is rewritten (31): it has tools, keys and an undo operation that stays open during a drag. With both, the two `GUI_Splitter`s and all the width rules in `WED_DocumentWindow` can go.
 - **10, map frame:** tools as `QAction`s could give the letters back in every panel, except where one types. The guard against drawing inside Qt's layout code (`resizeEvent`) is only in `XWinQtGL`: if
   the map gets an `XWinQtCanvas` of its own, it needs it too. With more than two panels on one side, `AddPanel` shares out the height only between the new one and the last one.
@@ -437,7 +437,7 @@ and the action behind a button; reading and checking the stored layout; Restore 
 | Calls into WED from a signal | They can close the window. Hold an `XWinQtKeep(XQt_WindowAround(widget))`, and touch nothing of WED afterwards without a check |
 | No `Q_OBJECT` | WED has no AUTOMOC. Lambdas only. Qt headers only in `*.qt.h` and `*.qt.cpp` |
 | Tests | `TestPanel`, `Library` and `Doc` in `WEDQtTest.cpp`, `PanelWin` in `test_xwin.cpp`. Run them only through `test/qt/headless.sh`, one at a time |
-| MCP `full` | Region and space for the whole window. `MousePanel` refuses `QComboBox` and the menu bar by type: add each new widget that opens a popup or drags. Drags and the right button work only in an OpenGL widget. `key` can't type in Qt panels |
+| MCP `full` | Region and space for the whole window. `OpensPopup` refuses `QComboBox`, `QToolButton` with a menu and the menu bar by type, for clicks and keys: add each new kind of widget that opens a popup or drags. Drags and the right button work only in an OpenGL widget. `key` types into the panel with the focus (`XWin::KeyPanel`) |
 
 **Where things are:** `src/UI/XWinPanels.qt.cpp` (panels, layout, sizes, MCP helpers), `src/UI/XWinPanelStrip.qt.cpp`, `src/UI/XWinGL.qt.cpp` (the OpenGL widget),
 `src/UI/XWin.qt.cpp` (`ShowWindow`, `ContentEvent`), `src/GUI/GUI_QtFocus.qt.*`, `src/GUI/GUI_Window.cpp` (root of the old panes), `src/WEDLibrary/WED_LibraryPanel.*`,
@@ -456,13 +456,12 @@ For the maintainer to decide:
 Left open after the final review, by the part that takes them:
 
 - **Part 7:** all done: closing inside a selection (`closeInSelection`), a damaged layout with a hidden window (`damagedLayoutInNewWindow`), tabs (36). Only the offsets in the next point are left.
-- **Part 8:** `test_library_panel` in phase 2 still has offsets that fit one style: `x` 9 and 40 for the strip and the panel, and 231 and 205 for a name in the hierarchy. `TakeFocus` in `GUI_QtFocus.qt.cpp` doesn't look at Qt's focus again if an alert came up while it ended the edit. Test: panel click, drag in the canvas, panel click.
+- **Part 8:** all done: phase 2 finds the strip and the panels by clicks, at either side (`find_strip`), and the focus after an alert is in decision 119.
 - **Part 9:**
   - users can notice: a window opened below 3/4 of its stored width keeps small panes when it grows, and on a small screen the saved widths depend on whether the
     panel is shown (`WidthOnScreen` and `WantedWidth` in `WED_DocumentWindow.cpp`); the width of the properties snaps back;
   - `hierarchySplitterStays` has six fixed waits; the name `mMainSplitter2`, as there is no first one any more.
 - **Part 10:** a panel docked at the bottom doesn't keep its side across sessions.
-- **With the first such button:** `MousePanel` should refuse a `QToolButton` with a menu.
 - **When the branch is merged:** remove `feat/qt_widgets` from `.github/workflows/build_qt.yml`.
 
 In the [punch list](../../bug-punch-list.md): Qt loops

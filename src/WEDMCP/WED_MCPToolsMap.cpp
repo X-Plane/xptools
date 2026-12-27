@@ -549,8 +549,9 @@ static void	mouse(WED_MCPCall& call, const Json::Value& args)
 			if (action == "move" || full.size() != pts.size() || !win->MousePanel(full, button, flags))
 			{
 				call.Error("not_possible", "Outside canvas_rect only single left clicks work, and in the picture of the library preview also drags "
-					"and the right button. Not on what opens a popup (menu bar, boxes with a list), and not while a popup or dialog is open. "
-					"Nothing was clicked. For menus use execute_command.");
+					"and the right button: neither a drag in the hierarchy nor its menu. Not on what opens a popup (menu bar, boxes with a list, "
+					"buttons with a menu), and not while a popup or dialog is open. Nothing was clicked. For menus use execute_command; to move "
+					"objects in the hierarchy, wed_MoveFirst, wed_MovePrev, wed_MoveNext and wed_MoveLast.");
 				return;
 			}
 			// Qt lays the window out and tells WED its new size only when it is back in the event loop
@@ -628,6 +629,7 @@ static const named_key kKeys[] = {
 	{ "end",		0,				GUI_VK_END },
 	{ "pageup",		0,				GUI_VK_PRIOR },
 	{ "pagedown",	0,				GUI_VK_NEXT },
+	{ "f2",			0,				GUI_VK_F2 },
 	{ ",",			',',			GUI_VK_COMMA },
 	{ ".",			'.',			GUI_VK_PERIOD },
 	{ nullptr, 0, 0 }
@@ -657,6 +659,33 @@ static void	key(WED_MCPCall& call, const Json::Value& args)
 		for(const named_key * n = kKeys; n->name; ++n)
 			extra["valid"].append(n->name);
 		call.Error("unknown_key", "Keys are a single letter or digit, or one of the listed names.", extra);
+		return;
+	}
+
+	const int in_panel = win->KeyPanel(k, vk, flags);
+	if (in_panel == xwin_key_refused)
+	{
+		call.Error("not_possible", "A panel has the focus, and this key would open a popup there (a box with a list, or alt and a letter), or a popup or dialog "
+			"is open. Nothing was typed. For menus use execute_command.");
+		return;
+	}
+	if (in_panel != xwin_key_no_panel)
+	{
+		// Qt saves a typed name only when it is back in the event loop. And a shortcut can have closed the document.
+		WED_MCPCall c(call);
+		WED_MCP_RunLater([c, doc, in_panel]() mutable {
+			Json::Value r;
+			for(int n = 0; n < WED_StartWindow::CountOpenDocuments(); ++n)
+			{
+				WED_Document * d; WED_DocumentWindow * w; string p;
+				WED_StartWindow::GetNthOpenDocument(n, d, w, p);
+				if (d == doc)
+					r = WED_MCP_DocSummary(d, w, p);
+			}
+			r["handled"] = in_panel == xwin_key_used;
+			c.Reply(r);
+			return true;
+		});
 		return;
 	}
 
@@ -716,7 +745,7 @@ void	WED_MCP_RegisterMapTools(vector<WED_MCPTool>& tools)
 		"(start, ..., end) or move (hover). Points are {lat, lon} on the map (must be visible - see set_viewport) or {x, y} in "
 		"window pixels, top-left origin, as in capture_screenshot. The current map tool handles map clicks and owns any undo "
 		"step. Modifiers: shift, ctrl (= cmd on Mac), alt. With space 'full', {x, y} are pixels of region 'full', and single left "
-		"clicks also work on the panels around the canvas, such as the library. In the picture of the library preview, drags and the "
+		"clicks also work on the panels around the canvas, such as the library and the hierarchy, and move the keyboard there (see key). In the picture of the library preview, drags and the "
 		"right button work too: left turns the object, right changes its size.",
 		R"({"type":"object","properties":{"doc":{"type":"string","description":"Package name; default: the active or only document."},)"
 		R"("action":{"type":"string","enum":["click","drag","move"]},"points":{"type":"array","items":{"type":"object"}},)"
@@ -727,9 +756,10 @@ void	WED_MCP_RegisterMapTools(vector<WED_MCPTool>& tools)
 		false, false, mouse });
 
 	tools.push_back({ "key",
-		"Synthetic key press in a document window, as if typed with that window in front: goes to the focused field, else the "
-		"map (tool shortcuts, Return to finish a shape, Escape, Delete...). Key: a letter or digit, or a name (return, escape, "
-		"tab, backspace, delete, arrows, space, home, end, pageup, pagedown).",
+		"Synthetic key press in a document window, as if typed with that window in front: goes to the focused field or panel, else to the "
+		"map (tool shortcuts, Return to finish a shape, Escape, Delete...). A panel has the focus after a click in it, until one on the canvas. "
+		"In the hierarchy, f2 (return on the Mac) renames and delete deletes. Key: a letter or digit, or a name (return, escape, "
+		"tab, backspace, delete, arrows, space, home, end, pageup, pagedown, f2).",
 		R"({"type":"object","properties":{"doc":{"type":"string","description":"Package name; default: the active or only document."},)"
 		R"("key":{"type":"string"},"modifiers":{"type":"array","items":{"type":"string","enum":["shift","ctrl","cmd","alt","option"]}}},)"
 		R"("required":["key"],"additionalProperties":false})",

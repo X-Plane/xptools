@@ -53,6 +53,13 @@ def refusal(action, *points, **more):
 def click(x, y, **more):
     return refusal("click", {"x": x, "y": y}, **more)
 
+def press(name, **more):
+    """Returns the error, or None."""
+    try:
+        call("key", key=name, **more)
+    except ToolError as ex:
+        return ex.args[0]["error"]
+
 def beside(scratch, side):
     """The picture of what is at this side ("left" or "right") of the canvas, with the strip."""
     rows, p = pixels(scratch, "full")
@@ -149,7 +156,57 @@ def test_library_panel(scratch):
     check("a drag in the preview turns the object", y and drag(y) and beside(scratch, "left") != before)
     check("a right click in the preview works", y and click(left // 2, y, button=1) != "not_possible")
 
+    if len(buttons) == 3:
+        test_hierarchy_panel(scratch, *buttons)
     call("close_document", if_dirty="discard")
+
+    if len(buttons) == 3 and call("get_state")["platform"] != "mac":    # there no shortcut comes from this tool
+        call("open_package", name="Panel")
+        settle()
+        click(left // 2, refused[-1] + 40)
+        check("a menu's shortcut in a panel can close the document", not press("w", modifiers=["ctrl"]) and not call("get_state")["documents"])
+
+def test_hierarchy_panel(scratch, library, preview, hierarchy):
+    """The keys go to the panel that was clicked last. The arguments are the buttons of the strip. All panels are shown."""
+    tool = lambda: [t["name"] for t in call("list_tools")["tools"] if t["current"]][0]
+    selection = lambda: call("dump_document", max_depth=0)["selection"]
+    facades = lambda: children(cls="WED_FacadePlacement")
+    name = lambda: facades()[0]["props"]["hierarchy.name"]
+    edit = "return" if call("get_state")["platform"] == "mac" else "f2"
+    left, top, right, bottom = pixels(scratch, "full")[1]["canvas_rect"]
+    map_rect = call("get_viewport")["map_rect"]
+    click_map = lambda: click(left + map_rect[0] + 20, top + map_rect[1] + 20)
+    facade = facades()[0]["id"]
+    def pick():
+        for y in range(top, bottom, 9):
+            click(left // 2, y)
+            if selection() == [facade]:
+                return True
+
+    before = call("get_viewport")["window_size"]
+    click(*hierarchy)
+    check("the hierarchy comes to the front, and the canvas keeps its size", call("get_viewport")["window_size"] == before)
+    check("a click in the hierarchy selects the facade", pick())
+    check("keys rename it, and a click on the map saves that", not press(edit) and not press("q") and name() != "q" and not click_map() and name() == "q")
+    pick()
+    check("so does a click on the library's button", not press(edit) and not press("w") and not press("z") and name() == "q" and not click(*library) and name() == "wz")
+    check("return saves it too", not click(*hierarchy) and pick() and not press(edit) and not press("t") and not press("return") and name() == "t")
+
+    call("set_tool", name="Vertex")
+    pick()
+    check("a letter in the hierarchy chooses no tool", not press("m") and tool() == "Vertex")
+    click_map()
+    check("after a click on the map it does", not press("m") and tool() == "Marquee")
+    pick()
+    check("a letter with alt would open a menu", press("f", modifiers=["alt"]) == "not_possible" and not press("down") and selection() != [facade])
+    pick()
+    check("delete in the hierarchy removes the facade", not press("delete") and not facades())
+    call("execute_command", name="gui_Undo")
+    check("undo brings it back", name() == "t")
+    pick()
+    before = call("dump_document")
+    click(*library)
+    check("delete does nothing if the library covers the hierarchy", not press("delete") and call("dump_document") == before)
 
 def main(wed):
     proc, scratch = launch(wed)

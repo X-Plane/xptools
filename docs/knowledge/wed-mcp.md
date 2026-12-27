@@ -156,19 +156,28 @@ compiled into every build, Release included.
   - This needs the window to be active (`active` in `get_state`), as Qt only moves the focus then. In a window behind another one the click
     arrives, but an open edit stays open.
   - The reply comes one server tick later, as Qt lays out the window from the event loop.
-  - Works for: rows and triangles of the library, the search field, the strip's buttons, a panel's own buttons.
+  - Works for: rows and triangles of the library and the hierarchy, the hierarchy's locks and eyes, the search fields, the strip's buttons, a panel's own buttons.
   - **In the picture of the library preview, drags and the right button work too:** left turns the object, right changes its size. The rule is
     the widget at the first point: a `QOpenGLWidget` other than the canvas, as no menu and no drag and drop can start there. All events are
     sent at once, one move per point: `steps` has no effect, and `events` in the reply is the number of points + 1.
     On Windows Qt opens context menus at the release, for the widget there: a right drag that ends on a panel's title or the search field opens
     its menu, and then no click in a panel works until it is closed. So end it in the picture.
   - `not_possible`, and nothing is clicked: a right click or a drag that starts anywhere else in a panel; a drag from the canvas into a panel;
-    a move, or a point with `lat`/`lon`, together with a point outside the canvas; the menu bar; the box with the libraries;
+    a move, or a point with `lat`/`lon`, together with a point outside the canvas; the menu bar; the box with the libraries; a `QToolButton` with a menu;
     any click outside the canvas while a popup or a dialog that blocks the window is open. A popup or a drag runs its own event loop on some
-    systems, and the call would hang in it, or run WED's code inside. **A new widget in a panel that opens a popup must be refused in `MousePanel` too.**
+    systems, and the call would hang in it, or run WED's code inside. **A new kind of widget in a panel that opens a popup must be added to `OpensPopup` in `XWinPanels.qt.cpp`,**
+    which holds for `mouse` and `key`.
+  - So neither a drag in the hierarchy nor its context menu is possible. To move objects there, use `wed_MoveFirst`, `wed_MovePrev`, `wed_MoveNext` and `wed_MoveLast`.
   - A floating panel can't be clicked. `wed_RestorePanes` docks it again.
   - Two clicks never make a double-click there: Qt decides that before the point where these events start.
-  - **`key` doesn't type into a panel.** It goes to WED's own panes, also after a click on the search field, so "m" there still picks the Marquee tool.
+- **`key` goes where a real key would go** (`XWin::KeyPanel`): to the Qt widget in a panel that has the window's focus, else to WED's own panes, which are the map and, until they are
+  a panel, the properties. So after a click in a panel "m" doesn't pick the Marquee tool any more, until a click on the canvas.
+  - The hierarchy has all of its keys: arrows, letters that jump to a name, `delete`, `f2` (`return` on the Mac) for a name.
+  - **Shortcuts of the menus work there too,** as Qt looks for them before it sends a key on: `ctrl` and "z" is Undo. Not on the Mac, whose menu
+    bar finds them itself, and not on the canvas. `execute_command` works everywhere.
+  - `not_possible`, and nothing is typed: a letter with `alt`, as it can open a menu, and then the server would be `busy` until somebody closes it; the box with the libraries; an open popup or modal dialog.
+  - The reply comes one server tick later, as Qt saves a typed name from the event loop. If the key has closed the document, only `handled` is in it.
+  - `handled` is false if no widget has accepted the key. A text field never accepts `return`, although that saves the name.
 - **Mouse gestures go through `GUI_Window::SynthMouse`**, which calls the real `ClickDown/Drag/Up/Move` with client
   coordinates, so `BeginDefer`/`EndDefer`, mouse capture and tool dispatch behave exactly as for real events.
   - Qt doesn't see these clicks, so a synthetic press first gives the canvas Qt's focus (`XWin::FocusContent`). Without that, the focus stays in a

@@ -58,6 +58,7 @@
 #elif defined(__has_feature)			// clang
 #define WITH_ASAN __has_feature(address_sanitizer)
 #endif
+#include "XQtKeys.qt.h"
 #include "XWin.qt.h"
 #include "GUI_Application.h"
 #include "GUI_Clipboard.h"
@@ -13417,6 +13418,137 @@ private Q_SLOTS:
 		QVERIFY(lib.StripButton());
 		QVERIFY(click(lib.StripButton(), lib.StripButton()->rect().center()));
 		QVERIFY(lib.dock->isVisible());
+	}
+
+	void mousePanelRefusesMenuButtons()
+	{
+		Doc doc = NewDoc();
+		TestPanel p(doc);
+		QToolButton * button = new QToolButton;
+		p.box->layout()->addWidget(button);
+		QTest::qWait(50);
+		int clicks = 0;
+		connect(button, &QToolButton::clicked, button, [&] { ++clicks; });
+		XWinQtImpl * im = ImplOf(doc.w);
+		auto click = [&]
+		{
+			const QPoint at = button->mapTo(im, button->rect().center());
+			return doc.w->MousePanel({ { at.x(), at.y() } }, 0, 0);
+		};
+		QVERIFY(click());
+		QCOMPARE(clicks, 1);
+		QMenu menu;
+		menu.addAction("x");
+		QAction with_menu("y"), other("z");
+		with_menu.setMenu(&menu);
+		button->setMenu(&menu);
+		QVERIFY(!click());
+		button->setMenu(nullptr);
+		QVERIFY(click());
+		button->setDefaultAction(&with_menu);
+		QVERIFY(!click());
+		with_menu.setMenu(nullptr);
+		QVERIFY(click());
+		button->addAction(&other);							// Qt makes a menu of these
+		QVERIFY(!click());
+		QVERIFY(!QApplication::activePopupWidget());
+	}
+
+	// The keys of the MCP server
+	void keyPanel()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		XWinQtImpl * im = ImplOf(doc.w);
+		auto key = [&](int code, int vk, int flags = 0) { return doc.w->KeyPanel(code, vk, flags); };
+		im->content->setFocus();
+		QCOMPARE(key('m', GUI_VK_M), int(xwin_key_no_panel));
+
+		Hierarchy tree(doc);
+		tree.Click("Hangar");
+		QVERIFY(tree.list->hasFocus());
+		QCOMPARE(NewSteps(doc, [&] { QCOMPARE(key(GUI_KEY_DOWN, GUI_VK_DOWN), int(xwin_key_used)); }), QStringList("Change Selection"));
+		QVERIFY(tree.IsOnly("Tower"));
+		QCOMPARE(key(0, GUI_VK_HOME), int(xwin_key_used));
+		QVERIFY(!tree.IsOnly("Tower"));
+		tree.Click("Tower");
+		QCOMPARE(NewSteps(doc, [&]
+		{
+#if APL
+			key(GUI_KEY_RETURN, GUI_VK_RETURN);
+#else
+			QCOMPARE(key(0, GUI_VK_F2), int(xwin_key_used));
+#endif
+			QVERIFY(tree.Editor());
+			QCOMPARE(key('Q', GUI_VK_Q, gui_ShiftFlag), int(xwin_key_used));
+			QCOMPARE(key('x', GUI_VK_X), int(xwin_key_used));
+			QCOMPARE(tree.Editor()->text(), QString("Qx"));
+			key(GUI_KEY_RETURN, GUI_VK_RETURN);				// writes it from the event loop
+			QTRY_VERIFY(doc.Find("Qx"));
+		}), QStringList("Change Name"));
+		QVERIFY(!tree.Editor() && !XQtKeyTracker::Get().IsDown(GUI_VK_X) && !XQtKeyTracker::Get().IsDown(GUI_VK_RETURN));
+
+		// A menu's shortcut comes first, as from a real keyboard. But Alt and a letter would open a menu, and no key or click would work until it is closed.
+		if (!APL)
+		{
+			QCOMPARE(key('z', GUI_VK_Z, gui_ControlFlag), int(xwin_key_used));
+			QVERIFY(doc.Find("Tower") && !doc.Find("Qx"));
+		}
+		QCOMPARE(key('f', GUI_VK_F, gui_OptionAltFlag), int(xwin_key_refused));
+		QVERIFY(!QApplication::activePopupWidget());
+		tree.Click("Hangar");
+		QCOMPARE(key(GUI_KEY_DELETE, GUI_VK_DELETE), int(xwin_key_used));
+		QVERIFY(!doc.Find("Hangar"));
+
+		Library lib(doc);
+		lib.Click(lib.field, lib.field->rect().center());
+		QVERIFY(lib.field->hasFocus());
+		const string before = doc.Content();
+		for (int c : { 'm', '1', ' ', ',', '.' }) QCOMPARE(key(c, c == ',' ? GUI_VK_COMMA : c == '.' ? GUI_VK_PERIOD : toupper(c)), int(xwin_key_used));
+		QCOMPARE(lib.field->text(), QString("m1 ,."));
+		QCOMPARE(key(GUI_KEY_BACK, GUI_VK_BACK), int(xwin_key_used));
+		QCOMPARE(key(GUI_KEY_LEFT, GUI_VK_LEFT), int(xwin_key_used));
+		QCOMPARE(key(GUI_KEY_DELETE, GUI_VK_DELETE), int(xwin_key_used));
+		QCOMPARE(lib.field->text(), QString("m1 "));
+		QCOMPARE(key(GUI_KEY_TAB, GUI_VK_TAB), int(xwin_key_used));
+		QVERIFY(!lib.field->hasFocus());
+		lib.field->setFocus();
+
+		QMenu popup;
+		popup.addAction("x");
+		popup.popup(QPoint(0, 0));
+		QCOMPARE(key('m', GUI_VK_M), int(xwin_key_refused));
+		popup.close();
+		QDialog dialog;
+		dialog.setModal(true);
+		dialog.show();
+		QCOMPARE(key('m', GUI_VK_M), int(xwin_key_refused));
+		dialog.close();
+		QCOMPARE(lib.field->text(), QString("m1 "));
+
+		lib.packs->setFocus();
+		if (lib.packs->hasFocus())							// not on the Mac, if its settings leave boxes out
+		{
+			QCOMPARE(key(' ', GUI_VK_SPACE), int(xwin_key_refused));
+			QCOMPARE(key(GUI_KEY_DOWN, GUI_VK_DOWN), int(xwin_key_refused));
+		}
+		QVERIFY(!QApplication::activePopupWidget());
+		QVERIFY(doc.Content() == before);
+
+		im->content->setFocus();
+		QCOMPARE(key(GUI_KEY_DELETE, GUI_VK_DELETE), int(xwin_key_no_panel));
+
+		// The widget goes away with the press
+		TestPanel p(doc);
+		struct Goes : QWidget { void keyPressEvent(QKeyEvent *) override { delete this; } };
+		QPointer<QWidget> goes(new Goes);
+		p.box->layout()->addWidget(goes);
+		goes->setFocusPolicy(Qt::StrongFocus);
+		QTRY_VERIFY(goes->isVisible());
+		goes->setFocus();
+		QVERIFY(im->focusWidget() == goes);
+		key('m', GUI_VK_M);
+		QVERIFY(!goes && !XQtKeyTracker::Get().IsDown(GUI_VK_M));	// its release has nowhere to go
 	}
 
 	void mousePanelDrags()

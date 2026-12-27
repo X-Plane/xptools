@@ -315,6 +315,7 @@ One entry per open choice, in this form:
 - **Consequence:** splitters, scroll bars and floating panels can't be dragged, and `key` still goes to WED's own panes only.
 - **Reverse:** `ClickPanel` in `XWinPanels.qt.cpp`, and the part for `space` in `mouse` in `WED_MCPToolsMap.cpp`.
 - **Changed by 37:** in the picture of the library preview drags and right clicks work too, and `ClickPanel` is `XWin::MousePanel`.
+- **Changed by 123:** `key` goes to the panels too.
 
 ## 29. The window of the parity test is 1750 wide for everybody (2026-12-25, Task 6)
 
@@ -1238,3 +1239,13 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** only the test changed; it waits for the compositor before it lets go, up to 30 s. So it can't tell any more whether the whole drag is slow. It does limit WED's own part: from the
   move that starts the drag until it begins, WED may work for 0.2 s (it takes less than 1 ms). A limit from the press on failed on a busy machine: redraws in between count too.
 - **Cost:** a user whose desktop hangs for that moment sees a quick drag do nothing. The row is selected, the document is unchanged.
+
+## 123. The MCP server's keys go to the panel that has the focus (2026-12-28, part 8, Task 10)
+
+- **Question:** `key` only reached WED's own panes. What does it do after a click in a Qt panel?
+- **Choice:** what a real key does: the widget with the focus gets it. So "m" after a click in a panel no longer picks a map tool, until a click on the canvas.
+- **Shortcuts of the menus** work there as well, as Qt looks for them first when a program sends a key. On the canvas they don't, as before. Not chosen: to hold them back, as Ctrl+A would then select
+  what no user can select in the tree. A shortcut can close the document, so the reply looks it up again.
+- **Refused:** a letter with Alt. It opens a menu of the menu bar on Linux and Windows, and then the server answers "busy" until somebody closes it. And boxes with a list, as for clicks.
+- **`handled`** is Qt's answer. It is false for Return in a text field, although that saves the name; the article says so.
+- **Reverse:** the part for `KeyPanel` in `key` in `WED_MCPToolsMap.cpp`.
