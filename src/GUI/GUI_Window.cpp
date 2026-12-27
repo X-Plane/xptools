@@ -431,11 +431,11 @@ int			GUI_Window::KeyPressed(uint32_t inKey, long inMsg, long inParam1, long inP
 	return 0;
 }
 
-void		GUI_Window::Activate(int active)
+void		GUI_Window::Activate(void)
 {
 	string d;
 	GetDescriptor(d);
-	if (active && !this->IsFocusedChain())
+	if (!this->IsFocusedChain())
 	{
 		FocusChain(1);
 	}

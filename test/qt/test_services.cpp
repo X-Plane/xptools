@@ -47,7 +47,7 @@ public:
 	bool	Closed(void) override						{ return false; }
 	void	Resized(int, int) override					{ }
 	void	Update(XContext) override					{ }
-	void	Activate(int) override						{ }
+	void	Activate(void) override						{ }
 	void	ClickDown(int, int, int) override
 	{
 		bool deleted = false;

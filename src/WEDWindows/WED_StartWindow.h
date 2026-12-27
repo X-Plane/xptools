@@ -58,7 +58,7 @@ public:
 	static	bool	CanQuit(void);
 
 	bool			Closed(void) override;
-	void			Activate(int inActive) override;
+	void			Activate(void) override;
 	bool			MenuQuery(int cmd, string& ioName, int& ioCheck) override;
 	void			MenuPicked(int cmd) override;
 

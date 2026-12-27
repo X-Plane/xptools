@@ -699,7 +699,7 @@ private Q_SLOTS:
 		{
 			CommandWindow dialog(xwin_style_modal);
 			QVERIFY(QTest::qWaitForWindowActive(dialog.mImpl->windowHandle()));
-			QTRY_VERIFY(dialog.mImpl->ready && dialog.mImpl->sent_active);	// or it gets no shortcuts
+			QTRY_VERIFY(dialog.mImpl->ready && QApplication::activeWindow() == dialog.mImpl);	// or it gets no shortcuts
 			QCOMPARE(dialog.Bar() != nullptr, bool(APL));
 			dialog.Type('S');
 			QCOMPARE(dialog.log.size(), 1);
@@ -729,7 +729,7 @@ private Q_SLOTS:
 		gApplication->CreateMenu("Select", select_menu, gApplication->GetMenuBar(), 1);
 		CommandWindow w;
 		QTRY_COMPARE(QApplication::activeWindow(), w.mImpl);
-		QTRY_VERIFY(w.mImpl->ready && w.mImpl->sent_active);		// or it gets no keys
+		QTRY_VERIFY(w.mImpl->ready);		// or it gets no keys
 		RowCells cells;
 		GUI_TextTable table(&w, 10, 0);
 		table.SetProvider(&cells);
@@ -1949,10 +1949,14 @@ struct Start {
 	}
 	void		Front(void) const
 	{
-		im->raise();
-		im->activateWindow();
+		QCoreApplication::processEvents();		// Windows may have said more than Qt has read yet. If a document has just closed, all this still shows the state before it opened.
+		if (QGuiApplication::focusWindow() != im->windowHandle())		// else KWin can take the focus away from it on X11
+		{
+			im->raise();
+			im->activateWindow();
+		}
 		QVERIFY(QTest::qWaitForWindowActive(im->windowHandle()));
-		QTRY_VERIFY(im->sent_active);
+		QTRY_COMPARE(QApplication::activeWindow(), im);
 	}
 	int			Row(const string& name) const
 	{
@@ -2043,7 +2047,7 @@ struct FieldWindow : public XWin, public GUI_Commander {
 	}
 	~FieldWindow()						{ delete focus; }
 	bool	Closed(void) override		{ return false; }
-	void	Activate(int active) override	{ if (active) FocusChain(1); }
+	void	Activate(void) override	{ FocusChain(1); }
 	int		AcceptTakeFocus(void) override	{ return 1; }
 	XWinQtImpl *	Impl(void) const	{ return mImpl; }
 };
@@ -2175,18 +2179,8 @@ class RunningWEDTests : public QObject {
 		WED_Document::ReadGlobalPrefs();
 	}
 
-	// Once the last document has closed, the system activates the start window. If that comes only after the next document has opened, WED keeps
-	// its focus there although the document is active then (docs/bug-punch-list.md).
-	void	WaitForStart(void)
-	{
-		XWinQtImpl * start = ImplOf(mStart);
-		if (!WED_StartWindow::CountOpenDocuments() && start->isVisible() && !start->isMinimized())
-			QTRY_VERIFY(start->sent_active || AskForFocus(start));
-	}
-
 	Doc		NewDoc(void)
 	{
-		WaitForStart();
 		Doc doc;
 		gPackageMgr->Rescan();
 		doc.name = NewPackage();
@@ -2216,9 +2210,9 @@ class RunningWEDTests : public QObject {
 		if (im->isMinimized()) im->setWindowState(im->windowState() & ~Qt::WindowMinimized);		// some window managers do that to it with its dialog
 		if (!HasFocus(im)) im->raise();
 		QTRY_VERIFY2(HasFocus(im) || AskForFocus(im), qPrintable(WhoHasFocus()));
-		QTRY_VERIFY(im->ready && (im->sent_active || AskForFocus(im)));		// a floating panel can become active after it
+		QTRY_VERIFY(im->ready && (QApplication::activeWindow() == im || AskForFocus(im)));		// a floating panel can become active after it
 		WaitForFrame(doc);
-		QTRY_VERIFY(im->sent_active || AskForFocus(im));		// on X11 KWin can carry out late what Qt has asked for a dialog that opened just before
+		QTRY_VERIFY(QApplication::activeWindow() == im || AskForFocus(im));		// on X11 KWin can carry out late what Qt has asked for a dialog that opened just before
 	}
 
 	// For Qt a window is also active while its floating panel is, and the other way round
@@ -3520,6 +3514,18 @@ private Q_SLOTS:
 		QTest::keyClick(s.list, Qt::Key_Return);
 		QTRY_VERIFY(doc.IsOpen());
 #endif
+	}
+
+	// Once the last document has closed, the system activates the start window. If a new document is open by the time that Qt hears of it, the
+	// system already calls that one active, so isActiveWindow() is true for it on Wayland and Windows, though Qt has no active window yet.
+	void startActivatedAfterNextDocument()
+	{
+		Doc doc = NewDoc();
+		QWindow * win = ImplOf(doc.w)->windowHandle();
+		for (QWindow * now : { (QWindow *) nullptr, ImplOf(mStart)->windowHandle(), win })
+			QWindowSystemInterface::handleFocusWindowChanged<QWindowSystemInterface::SynchronousDelivery>(now);
+		QVERIFY(HasFocus(ImplOf(doc.w)));
+		QVERIFY(doc.w->IsFocusedChain() && !mStart->IsFocusedChain());		// else keys go to the start window
 	}
 
 	void newAndOpenButtons()
@@ -5053,12 +5059,12 @@ private Q_SLOTS:
 		{
 			Away away;
 			if (!away.gone) QSKIP("The system doesn't let the folder be moved");		// Windows
-			mStart->Activate(1);
+			mStart->Activate();
 			QVERIFY(s.choose_first->isVisible() && s.choose_first->isEnabled() && !s.list->isVisible());
 			QVERIFY(s.text->text().startsWith("To begin"));
 			QVERIFY(!can(wed_NewPackage) && !can(wed_OpenPackage) && can(wed_ChangeSystem));
 		}
-		mStart->Activate(1);
+		mStart->Activate();
 		QVERIFY(s.list->isVisible() && !s.choose_first->isVisible());
 		QCOMPARE(s.Names(), names);
 		QCOMPARE(s.Selected(), a);
@@ -5066,11 +5072,11 @@ private Q_SLOTS:
 		Doc doc = NewDoc();
 		{
 			Away away;
-			mStart->Activate(1);
+			mStart->Activate();
 			QVERIFY(s.choose_first->isVisible() && !s.choose_first->isEnabled() && !can(wed_ChangeSystem));
 			QVERIFY(s.text->text().contains("Close all scenery packages"));
 		}
-		mStart->Activate(1);
+		mStart->Activate();
 		QVERIFY(s.list->isVisible());
 	}
 

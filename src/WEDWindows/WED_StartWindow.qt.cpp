@@ -444,9 +444,8 @@ bool	WED_StartWindow::Closed(void)
 	return false;
 }
 
-void	WED_StartWindow::Activate(int inActive)
+void	WED_StartWindow::Activate(void)
 {
-	if (!inActive) return;
 	FocusChain(1);
 	gPackageMgr->Rescan();
 	ShowPage();						// Rescan doesn't report a folder that is gone

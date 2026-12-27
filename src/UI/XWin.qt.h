@@ -56,7 +56,6 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 
 	void			Begin(void);							// starts the callbacks
 	void			SendSize(void);
-	void			SendActive(void);
 	void			SendKey(uint32_t ch, int vk, int flags);
 	void			RequestClose(void);
 
@@ -99,7 +98,6 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	QByteArray		first_layout;			// saveState() with all panels where they were added
 	QToolBar *		strips[2] = { nullptr, nullptr };		// left and right, if there are panels
 	int				sent_size[2] = { -1, -1 };
-	int				sent_active = 0;
 	int				last_active = 0;		// the highest is the window that was active last, 0 = never
 	int				mouse[2] = { 0, 0 };	// last known position in the content, y down
 	int				wheel[2] = { 0, 0 };	// parts of a notch, per axis

@@ -104,7 +104,7 @@ public:
 	virtual	void			Resized(int inWidth, int inHeight) { }
 
 	virtual	void			Update(XContext ctx) { }
-	virtual	void			Activate(int inActive) { }
+	virtual	void			Activate(void) { }		// it is the active window now. Can come again without another one in between.
 	virtual	void			ClickDown(int inX, int inY, int inButton) { }
 	virtual	void			ClickUp(int inX, int inY, int inButton) { }
 	virtual	void			ClickDrag(int inX, int inY, int inButton) { }	// 0 = left

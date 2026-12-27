@@ -124,8 +124,8 @@ import dialog" case in the comment, and it's handled.
   sibling.
 - The `GUI_Window` constructor calls `FocusChain(1)`. Its own comment says "BEN SEZ: this is
   probably a bad idea". Any window you create, even hidden, becomes the app's key and command
-  target until another window's `Activate` re-chains focus. `Activate(0)` does nothing, so focus
-  stays with the last active window.
+  target until another window's `Activate` re-chains focus. Nothing tells a window that it isn't active
+  any more, so focus stays with the last active one.
 - `FocusChain` moves focus **without** calling `AcceptLoseFocus` on the old holder.
   `GUI_TextField` starts its caret-blink timer in `AcceptTakeFocus` and stops it in
   `AcceptLoseFocus`, so it can keep blinking after focus has left. `AcceptTakeFocus` is also a *query* that
@@ -442,6 +442,13 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
 - **For Qt a window is active too while one that belongs to it is.** `isActiveWindow()` and `QTest::qWaitForWindowActive` are true for a document while its floating panel has the focus, and for the
   panel while the document has it. To know who gets the keys, compare `QGuiApplication::focusWindow()` (`HasFocus` in `test/qt/WEDQtTest.cpp`). The system also answers late: a window that a test shows can
   become active only after the test has gone on, and if it is hidden again by then, no window may be active at all.
+- **`XWin::Activate` comes for each `QEvent::WindowActivate`, and WED keeps no record of what is active.** Don't compare `isActiveWindow()` with an earlier answer: on Wayland and Windows Qt also asks the
+  system there, which can already say yes while `QApplication::activeWindow()` is another window or none. WED did that once, and a document that opened right after another had closed stayed without the
+  keyboard, as its real activation looked like old news. `Activate` can come twice in a row, for example when the focus moves between a document and its floating panel, which share their activation. Don't run an event loop in it: if the window that was active before is deleted in that loop, Qt itself crashes (`QApplicationPrivate::notifyActiveWindowChange`). Nor go by
+  `WindowDeactivate`: then it comes after `WindowActivate`, though the document stays active. Test: `startActivatedAfterNextDocument`.
+- **On Windows the news of an activation can wait in Qt's queue** while all checks still see the state before it. `QTest::keyClick` on a window runs the event loop after the key, so what the key has opened may
+  close again before the test looks. Call `processEvents()` before the checks (`Start::Front`). Nor ask for the focus if
+  the window has it: on X11 KWin 6.8 then took it away for good, seen in `headless.sh`; why is not known.
 
 - **`WEDQtTest` in parts:** `test/qt/run_wed_tests.py` runs all of it on X11 and Wayland in four to five minutes, side by side, each part on a display of its own that draws in software. For the tests:
   - Each document opens with 800 x 500 (`SetDefaultWindow` in `init`), whatever the last test has saved. Without a graphics card the time goes with the size of the windows. A test that needs more room sets it before `NewDoc`.
@@ -538,7 +545,7 @@ the panel can't dock again. After it Qt 6.12.1 grabs the mouse once more, and th
 An `XWin` whose content is a tree of Qt widgets, without panes and OpenGL. `WED_StartWindow` is the only one. Closing, quitting, activation, timers and
 menus work as in any `XWin`; the callbacks for mouse, keys, drags and drawing are never called. What `GUI_Window` does for its windows is missing, so the class has to do it:
 - **Call `SetWidget` in the constructor.** The first field gets the focus: from Qt when the window becomes active, and from `SetWidget` if it already is, as on the Mac for a window that is visible from the start.
-- **Be a `GUI_Commander` and call `FocusChain(1)`** in the constructor and in `Activate(1)`. Without it commands go to the window that was active before.
+- **Be a `GUI_Commander` and call `FocusChain(1)`** in the constructor and in `Activate()`. Without it commands go to the window that was active before.
 - Take the menu bar with `SetMenuBarModel(gApplication->GetMenus(), true)`. `UpdateMenuBars` reaches only `GUI_Window`s.
 - Pass `MenuQuery` and `MenuPicked` on to those of `GUI_Application`, which know the commands of the app.
 - Make a `GUI_QtFocus` for the widget, so that the Edit menu works in its text fields. Delete it in the destructor and use it as the context of all connections: Qt deletes the

@@ -1075,7 +1075,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Question:** quitting during a download crashes, and a document that opens right after another has closed can stay without the keyboard. Both come from WED, and this task changes only tests.
 - **Choice:** both are in the bug punch list, with what shows them. The tests end all downloads before WED quits, and wait for the start window before they open a new document.
 - **Cost:** no test fails because of them until they are fixed. The entries say what to take out then.
-- **Fixed since,** and no longer avoided: the first one, decision 106.
+- **Fixed since,** and no longer avoided: decisions 106 and 107.
 
 ## 105. The CI keeps one program after the other (2026-12-27, part 8, Task 5b)
 
@@ -1093,3 +1093,22 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **The upload stays where it is.** It ends when its document closes, so before the end of `WED_Main`, with the log still open. That the airport may have arrived is something to tell the user, not a question of this order; it stays on the list for before the release.
 - **Cost:** none new. As before, WED can take a while to end if a download is just connecting, but its windows are gone and its prefs saved by then.
 - **Reverse:** the call in `WED_AppMain.cpp`.
+
+## 107. A window hears of each activation, straight from Qt (2026-12-27, part 8, Task 5c)
+
+- **Question:** a document that opened right after another had closed could stay without the keyboard, on Wayland about once in 50 times under load. WED remembered whether it had told a window that it is active (`sent_active`), and took that from `isActiveWindow()`, which on Wayland and Windows can be true before Qt has made the window active.
+- **Options:** ask `QApplication::activeWindow()` instead, and keep the record; pass on Qt's own events, without a record.
+- **Choice:** the second. `QEvent::WindowActivate` calls `Activate()`, and so does the start of the callbacks if the window is active by then. `sent_active` and `SendActive` are gone.
+- **`Activate` has no parameter any more.** Nobody used `Activate(0)`, and Qt's `WindowDeactivate` also comes for a document that stays active together with its floating panel.
+- **Cost:** `Activate()` can come twice in a row. For documents that changes nothing. The start window may read its list of packages once more when WED starts.
+- **Platforms:** on the Mac and on X11 it couldn't happen, as Qt doesn't ask the system there (`QPlatformWindow::isActive`). On Windows it could (`GetForegroundWindow`), but that is read in Qt's source, not seen.
+- **Reverse:** `XWinQtImpl::event` and `Begin` in `XWin.qt.cpp`.
+
+## 108. `newAndOpenButtons` failed on Windows because of the test (2026-12-27, part 8, Task 5c)
+
+- **Question:** in one CI run F2 in the start window opened no editor. Is it decision 107 from the other side?
+- **Answer:** no. The list gets F2 from Qt, whatever window has WED's own focus. The document of the test before had opened and closed so fast that Qt hadn't read yet what Windows had said about it. All checks still saw the start window active. `QTest::keyClick` runs the event loop after the key: the start window lost the focus and got it back, and that closes an editor.
+- **Shown** on Linux by putting the same two events in Qt's queue before the test: the same message on Wayland and X11. That it was this on Windows too is likely, not proven.
+- **Choice:** `Start::Front` lets Qt read them before it looks. With that, the test passes with the two events in the queue.
+- **It also asks for the focus only if the window doesn't have it.** On X11 `activateWindow()` on the active window made KWin send a `FocusOut`, and Qt had no focus window from then on. It was so before too, unseen, as nothing looked. Whether that can happen to users, on a real X11 desktop, is not known.
+- **For users** nothing changes: an editor closes when its window loses the focus, as in any Qt program.

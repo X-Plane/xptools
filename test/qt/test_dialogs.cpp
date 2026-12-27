@@ -92,7 +92,7 @@ public:
 	bool	Closed(void) override						{ log << "closed"; return false; }
 	void	Resized(int, int) override					{ }
 	void	Update(XContext) override					{ }
-	void	Activate(int) override						{ }
+	void	Activate(void) override						{ }
 	void	ClickDown(int, int, int) override			{ if (alert_in_click) { log << "down"; DoUserAlert("In a click"); log << "down end"; } }
 	void	ClickUp(int, int, int) override				{ log << "up"; }
 	void	ClickDrag(int, int, int) override			{ log << "drag"; }

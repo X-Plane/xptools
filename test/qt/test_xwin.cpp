@@ -62,7 +62,7 @@ public:
 	bool	Closed(void) override					{ log << "closed"; if (on_closed) on_closed(); return close_result; }
 	void	Resized(int w, int h) override			{ sys << QString("resized %1 %2").arg(w).arg(h); }
 	void	Update(XContext ctx) override			{ sys << (ctx ? "update" : "update without context"); }
-	void	Activate(int active) override			{ sys << QString("activate %1").arg(active); }
+	void	Activate(void) override			{ sys << "activate"; }
 	void	ClickDown(int x, int y, int b) override
 	{
 		if (!on_down) { log << QString("down %1").arg(b); return; }
@@ -267,7 +267,7 @@ public:
 
 	bool	Closed(void) override					{ log << "closed"; return close_result; }
 	void	Resized(int w, int h) override			{ log << QString("resized %1 %2").arg(w).arg(h); }
-	void	Activate(int active) override			{ log << QString("activate %1").arg(active); }
+	void	Activate(void) override			{ log << "activate"; }
 	void	ClickDown(int, int, int) override		{ log << "down"; }
 	int		KeyPressed(uint32_t, long, long, long) override		{ log << "key"; return 1; }
 
@@ -348,7 +348,7 @@ private Q_SLOTS:
 		w.GetBounds(&x, &y);
 		QCOMPARE(QPoint(x, y), QPoint(400, 300));
 		QVERIFY(w.GetVisible());
-		QTRY_VERIFY(w.sys.contains("activate 1"));
+		QTRY_VERIFY(w.sys.contains("activate"));
 		QVERIFY(w.sys.contains("resized 400 300"));
 		QTRY_VERIFY(w.sys.contains("update"));
 		QCOMPARE(w.sys.filter("resized").size(), 1);
@@ -393,7 +393,7 @@ private Q_SLOTS:
 			w.SetVisible(true);
 		}
 		QVERIFY(QTest::qWaitForWindowActive(w.Window()));
-		QTRY_VERIFY(w.log.contains("activate 1"));
+		QTRY_VERIFY(w.log.contains("activate"));
 		QVERIFY(w.log.contains("resized 400 300"));
 		QCOMPARE(w.log.filter("resized").size(), 1);
 		QVERIFY(w.Agrees());
@@ -1397,7 +1397,7 @@ private Q_SLOTS:
 			int  KeyPressed(uint32_t, long, long, long) override		{ Die("key"); return 0; }
 			void MouseWheel(int, int, int, int a) override	{ if (!Die("wheel")) Die("key wheel"); }
 			void Resized(int w, int h) override				{ if (!Die("resized") && !Die("resize call")) TestWin::Resized(w, h); }
-			void Activate(int) override						{ Die("activate"); }
+			void Activate(void) override						{ Die("activate"); }
 			void Update(XContext) override					{ if (!Die("update")) Die("update now"); }
 			void Timer(void) override						{ Die("timer"); }
 			void DragEnter(int, int) override				{ Die("drag enter"); }
@@ -1426,7 +1426,7 @@ private Q_SLOTS:
 		else if (where == "wheel")			QTest::wheelEvent(win, kSpot, QPoint(120, 120));
 		else if (where == "resized")		host->resize(350, 250);
 		else if (where == "resize call")	w->Resize(350, 250);
-		else if (where == "activate")		{ TestWin other; QVERIFY(other.Open()); QTRY_VERIFY(!host); }
+		else if (where == "activate")		{ TestWin other; QVERIFY(other.Open()); host->activateWindow(); QTRY_VERIFY(!host); }
 		else if (where == "update")			w->ForceRefresh();
 		else if (where == "update now")		w->UpdateNow();
 		else if (where == "timer")			w->SetTimerInterval(0.01);

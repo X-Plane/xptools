@@ -92,7 +92,7 @@ public:
 	virtual	void			ClickMove(int inX, int inY);
 	virtual	void			MouseWheel(int inX, int inY, int inDelta, int inAxis);
 	virtual	int				KeyPressed(uint32_t inKey, long msg, long p1, long p2);
-	virtual void			Activate(int active);
+	virtual void			Activate(void);
 
 	// TODO - we need non-stub impl of these!
 	virtual	void			DragEnter(int inX, int inY) { }

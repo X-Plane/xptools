@@ -851,7 +851,7 @@ public:
 	bool	Closed(void) override					{ log << "closed"; return false; }
 	void	Resized(int w, int h) override			{ sizes << QSize(w, h); }
 	void	Update(XContext) override				{ }
-	void	Activate(int) override					{ }
+	void	Activate(void) override					{ }
 	void	ClickDown(int, int, int) override		{ log << "down"; Call(on_down); }
 	void	ClickUp(int, int, int) override			{ log << "up"; }
 	void	ClickDrag(int, int, int) override		{ }

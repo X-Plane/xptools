@@ -286,7 +286,8 @@ void	XWinQtImpl::Begin(void)
 	if (!has_widget) content->setAttribute(Qt::WA_InputMethodEnabled, owner->HasTextInput());		// not before: owner was under construction
 	content->update();
 	SendSize();
-	SendActive();
+	// Qt may have said it before. On Wayland and Windows this can also be true too early; Qt then still sends WindowActivate.
+	if (owner && isActiveWindow()) owner->Activate();
 	SchedulePending();
 }
 
@@ -297,15 +298,6 @@ void	XWinQtImpl::SendSize(void)
 	sent_size[0] = size[0];
 	sent_size[1] = size[1];
 	owner->Resized(size[0], size[1]);
-}
-
-void	XWinQtImpl::SendActive(void)
-{
-	XWinQtKeep keep(this);
-	int now = isActiveWindow();
-	if (!owner || !ready || now == sent_active) return;
-	sent_active = now;
-	owner->Activate(now);
 }
 
 void	XWinQtImpl::RequestClose(void)
@@ -335,14 +327,11 @@ bool	XWinQtImpl::event(QEvent * e)
 	if (e->type() == QEvent::DeferredDelete) return QMainWindow::event(e);		// deletes us
 	XWinQtKeep keep(this);
 	switch(e->type()) {
-	case QEvent::ActivationChange:
-		if (isActiveWindow())
-		{
-			static int sCount = 0;
-			last_active = ++sCount;
-		}
-		SendActive();
-		break;
+	case QEvent::WindowActivate: {		// tell it each time: what isActiveWindow() says in between needn't be what Qt has told us
+		static int sCount = 0;
+		last_active = ++sCount;
+		if (owner && ready) owner->Activate();
+		break; }
 	case QEvent::Resize:				// the layout has resized the content by now
 		if (ready) SendSize();
 		break;
