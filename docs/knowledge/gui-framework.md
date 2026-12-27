@@ -156,7 +156,8 @@ import dialog" case in the comment, and it's handled.
   `SetGeometry` before the first `SetBounds`, and a geometry must return 0 from
   `GetCellTop(-1)` for empty tables. `GUI_SimpleTableGeometry` happens to.
 - Row 0 is the **bottom** row, because Y is up. Providers whose first row is at the top
-  flip the index. The property tabs don't: their columns are the objects, and `RecalculateColumns` puts the names in from the bottom up.
+  flip the index. The property tabs don't: their columns are the objects, and `RecalculateColumns` inserts each new
+  name at the front of `mColNames`, so "Name", the first one, is the top row.
 - Double-click detection in `GUI_TextTable::CellMouseDown` uses **function-static** last-click
   state shared by every text table: the last cell. `IsDoubleClickNow()` decides (next item).
 
