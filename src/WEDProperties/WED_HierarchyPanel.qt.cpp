@@ -87,7 +87,8 @@ protected:
 		if (IsSecondButton(e)) return;
 		Begin(e);
 		QTreeView::mousePressEvent(e);
-		if (e->spontaneous() && !(QGuiApplication::mouseButtons() & e->button())) Settle();		// no release comes: this press ended an edit, and that showed an alert
+		// This press ended an edit, that showed an alert, and Qt has dropped the release. Qt's note of the buttons is right here, see XWinQtImpl::ContentEvent.
+		if (e->spontaneous() && !(QGuiApplication::mouseButtons() & e->button())) End(e);
 	}
 	void	mouseDoubleClickEvent(QMouseEvent * e) override
 	{
@@ -104,12 +105,7 @@ protected:
 	{
 		if (IsSecondButton(e)) return;
 		QTreeView::mouseReleaseEvent(e);
-		if (e->button() == Qt::LeftButton)
-		{
-			mUntold |= mSelects;
-			Settle();
-		}
-		mKeepOthers = mSelects = false;
+		End(e);
 	}
 	bool	event(QEvent * e) override
 	{
@@ -147,6 +143,15 @@ private:
 		mKeepOthers = mOnIcon || e->modifiers() & Qt::ControlModifier;
 		mSelects = false;
 		mHeld = e->button() == Qt::LeftButton;
+	}
+	void	End(QMouseEvent * e)
+	{
+		if (e->button() == Qt::LeftButton)
+		{
+			mUntold |= mSelects;
+			Settle();
+		}
+		mKeepOthers = mSelects = false;
 	}
 	static bool	IsSecondButton(QMouseEvent * e)				// while the left one is down. Qt would begin or end the gesture with it.
 	{
@@ -222,7 +227,7 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 	mWidgets->focus.reset(new GUI_QtFocus(parent, box));
 	QPointer<QObject> alive(mWidgets->focus.get());			// the view lives longer than we
 	list->on_select = [this, alive] { if (alive) Select(); };
-	mWidgets->model->on_rename = [this](int id, const string& name) { Rename(id, name); };		// not after Detach
+	mWidgets->model->on_rename = [this, alive](int id, const string& name) { if (alive) Rename(id, name); };
 	window->AddPanel("hierarchy", "Hierarchy", xwin_panel_left, PANEL_WIDTH, box, 0, "library");
 
 	Update(false);

@@ -809,6 +809,12 @@ void	WED_DocumentWindow::ReceiveMessage(
 		XWin::SetFilePath(NULL,mDocument->IsDirty());
 }
 
+void	WED_DocumentWindow::PanelButton(void)
+{
+	GUI_Window::PanelButton();
+	mHierarchy->EndEdit(true);
+}
+
 bool	WED_DocumentWindow::Closed(void)
 {
 	mDocument->TryClose();

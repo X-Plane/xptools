@@ -10711,7 +10711,7 @@ private Q_SLOTS:
 #if !IBM
 		QTest::newRow("close box, can't save")	<< true << "";
 #endif
-		for (const char * what : { "Duplicate", "strip", "library strip", "library", "search", "panel's X", "Restore Frames", "problems", "metadata" }) QTest::newRow(what) << false << "";
+		for (const char * what : { "Duplicate", "strip", "library strip", "library", "search", "panel's X", "Restore Frames", "problems", "metadata", "upload", "import apt.dat", "import from the Gateway" }) QTest::newRow(what) << false << "";
 	}
 	void typedNameIsKept()									// without Return
 	{
@@ -10722,6 +10722,7 @@ private Q_SLOTS:
 		FILL(doc);
 		XWinQtImpl * im = ImplOf(doc.w);
 		string name = "Taxi";
+		QTemporaryDir dir;
 		QPointer<QDialog> problems;
 		if (what == "problems")
 		{
@@ -10729,7 +10730,8 @@ private Q_SLOTS:
 			QVERIFY(problems);
 			Front(doc);
 		}
-		if (what == "metadata")
+		if (what == "import apt.dat") sFilesAnswer << AptFile(dir);
+		if (what == "metadata" || what == "upload" || what == "import from the Gateway")
 		{
 #if HAS_GATEWAY
 			SELECT_AIRPORT(doc, "XTST");
@@ -10795,7 +10797,11 @@ private Q_SLOTS:
 		if (what == "panel's X")			does([&] { tree.dock->close(); });
 		if (what == "Restore Frames")		does([&] { doc.w->DispatchHandleCommand(wed_RestorePanes); });
 		if (what == "problems")				does([&] { problems->activateWindow(); QVERIFY(QTest::qWaitForWindowFocused(problems)); ClickProblem(problems, "Two are wrong"); });
+		// These only open their dialog here
 		if (what == "metadata")				does([&] { gApplication->MenuPicked(doc.w, wed_UpdateMetadata); });
+		if (what == "upload")				does([&] { gApplication->MenuPicked(doc.w, wed_ExportToGateway); });
+		if (what == "import apt.dat")		does([&] { gApplication->MenuPicked(doc.w, wed_ImportApt); });
+		if (what == "import from the Gateway")	does([&] { gApplication->MenuPicked(doc.w, wed_ImportGateway); });
 		if (QTest::currentTestFailed()) return;
 
 		QCOMPARE(made.value(0), QString("Change Name"));
@@ -11044,7 +11050,7 @@ private Q_SLOTS:
 	{
 		QTest::addColumn<QString>("by");
 		QTest::addColumn<bool>("real");
-		for (const char * by : { "Return", "Tab", "map", "row", "tab of the library", "command", "strip", "close box" })
+		for (const char * by : { "Return", "Tab", "map", "row", "tab of the library", "command", "strip", "library strip", "close box" })
 		{
 			QTest::addRow("%s", by) << by << false;
 			QTest::addRow("%s, real box", by) << by << true;
@@ -11068,9 +11074,11 @@ private Q_SLOTS:
 		int b[4];
 		doc.w->GetMapPane()->GetMap()->GetBounds(b);
 		const QPoint at = by == "row" ? tree.At("Tower") : doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+		bool seen = false;
 		auto meanwhile = [&]
 		{
 			++asked;
+			seen = !tree.dock->visibleRegion().isEmpty();
 			// The user has to let go to answer. Qt drops that when the box is modal, and delivers the press after it.
 			if (by == "map" || by == "row") QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
 			WED_Group * group = WED_Group::CreateTyped(doc.d->GetArchive());		// a part of the open command
@@ -11124,12 +11132,14 @@ private Q_SLOTS:
 			if (by == "tab of the library")	ClickTab(ImplOf(doc.w)->findChild<QDockWidget *>("library"));
 			if (by == "command")			doc.w->DispatchHandleCommand(wed_RestorePanes);
 			if (by == "strip")				{ QToolButton * b = StripButtonOf(tree.dock); Library::Click(b, b->rect().center()); }
+			if (by == "library strip")		{ QToolButton * b = StripButtonOf(ImplOf(doc.w)->findChild<QDockWidget *>("library")); Library::Click(b, b->rect().center()); }
 			if (by == "close box")			doc.d->TryClose();
 			QTest::qWait(100);
 		});
 		gPlatformModalHooks = &kHooks;
 		QCOMPARE(asked, 1);
 		QVERIFY(alive);
+		if (by.contains("strip")) QVERIFY(seen);				// not while Qt hides it
 		QCOMPARE(made.value(0), QString("Change Name"));
 		QCOMPARE(made.count("Change Name"), 1);
 		QVERIFY(doc.Find("Main") && !doc.Find("09/27"));

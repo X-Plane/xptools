@@ -202,3 +202,4 @@
 2026-12-27 | update | Hierarchy panel: the end of a search shows what is selected, `mClosed` follows the view's signals → wed-ui-panes.md
 2026-12-27 | update | Hierarchy panel: names are edited in the tree, who ends an edit, alerts during a rename; `msg_DocWillClose` → wed-ui-panes.md, wed-core-services.md
 2026-12-27 | fix | A click that ends an edit with an alert left the mouse button down for the map → gui-framework.md
+2026-12-27 | update | Hierarchy panel: the buttons of the panels end an edit before anything hides → wed-ui-panes.md

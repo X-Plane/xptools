@@ -1025,3 +1025,12 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** as Qt has it. The old pane also edited with the mouse. The triangle and the keys Left and Right open and close.
 - **Also:** F2 after a click on the lock or the eye edits the name of that row. A second slow click no longer does, and Return only on the Mac. Taxi signs, and taxi routes on a runway, can't be renamed here.
 - **Reverse:** `setEditTriggers` in `WED_HierarchyPanel.qt.cpp`.
+
+## 99. A press whose button is up already is a whole click (2026-12-27, part 8, Task 5)
+
+- **Question:** a click elsewhere ends the edit of a runway's name, and WED asks "Really use new name?". Qt delivers the click only after the answer, and never the release. The map would draw a selection without a button, and the tree would mark what isn't selected. What becomes of that click?
+- **Options:** drop it; count it as pressed and released at once.
+- **Choice:** the second one, for all windows (`XWinQtImpl::Press`) and for the tree.
+- **How it is found:** `QGuiApplication::mouseButtons()`. Decision 96 doesn't trust that, as it can be old after popups and drags. At a press it can't be: Qt sets it from that same press.
+- **Not tried** on Windows and the Mac; from Qt's source it is the same there.
+- **Reverse:** `is_up` in `XWin.qt.cpp`, and the last line of `mousePressEvent` in `WED_HierarchyPanel.qt.cpp`.

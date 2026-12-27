@@ -657,6 +657,7 @@ bool	XWinQtImpl::ContentEvent(QEvent * e)
 		{
 			QMouseEvent * m = static_cast<QMouseEvent *>(e);
 			// Qt moves the focus before it delivers this. If that ends an edit which asks something, the button is up by now, and Qt drops the release.
+			// Qt's note of the buttons is right here, unlike in TrackDragClick: it was set by this press, so only a later event of the mouse can have changed it.
 			const bool is_up = m->spontaneous() && !(QGuiApplication::mouseButtons() & m->button());
 			Press(PixelAt(m->position()), m->button(), MapButton(m), e->type() == QEvent::MouseButtonDblClick, is_up, m->timestamp());
 		}

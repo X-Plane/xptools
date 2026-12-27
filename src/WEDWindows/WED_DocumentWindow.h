@@ -57,6 +57,7 @@ public:
 							intptr_t				inParam);
 
 	virtual	bool	Closed(void);
+	virtual	void	PanelButton(void);
 	virtual	void	GLReshaped(int inWidth, int inHeight);
 
 	WED_MapPane *	GetMapPane(void) { return mMapPane; }
