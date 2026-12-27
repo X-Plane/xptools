@@ -493,6 +493,8 @@ from there to the document window.
   - The dock widget itself stays visible for Qt, and Tab goes to a widget if its focus *proxy* takes Tab. So a covered one has no proxy; else Tab went through it into the hidden list (seen with the
     hierarchy, whose container has its list as proxy).
   - `setRetainSizeWhenHidden` keeps the size of the panel. `AddPanel` sets it, so a widget must not get another size policy later.
+- **A press can come after its release.** Qt moves the focus before it delivers a press. If the widget that loses it opens a modal box (a refused name, say), the press comes when that is closed, and Qt has dropped the release.
+  `XWinQtImpl::Press` then counts the button as up (`fake_up`), else the map would go on drawing without a button. It believes `QGuiApplication::mouseButtons()` there, but only for events of the system: those of `sendEvent` don't change it.
 - **A click that moves no Qt focus ends no edit.** Bare containers and a panel's title take none by themselves. A scroll bar gives it to its list, as Qt
   looks up through the parents for a widget that takes it. So `AddPanel` gives the dock widget `Qt::ClickFocus`, with the panel's widget as focus proxy. If
   that is only a container, give it a focus proxy too, as `WED_LibraryPanel` does with its list.

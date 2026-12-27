@@ -200,3 +200,4 @@
 2026-12-27 | update | `WED_HierarchyPanel`: search, closed folders in the file, times with 50 000 objects → wed-ui-panes.md
 2026-12-27 | fix | Hierarchy panel: one step per drawn selection whatever else is pressed, and none is lost without a release → wed-ui-panes.md
 2026-12-27 | update | Hierarchy panel: the end of a search shows what is selected, `mClosed` follows the view's signals → wed-ui-panes.md
+2026-12-27 | fix | A click that ends an edit with an alert left the mouse button down for the map → gui-framework.md

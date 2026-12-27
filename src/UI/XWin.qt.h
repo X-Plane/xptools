@@ -75,7 +75,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	QAction *		AddPanelButton(QDockWidget * dock);			// for a new one
 	void			PlaceButton(const Panel& p);				// in the strip at the side of the panel
 
-	void			Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton, bool is_double, quint64 time);
+	void			Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton, bool is_double, bool is_up, quint64 time);
 	void			Move(const QPoint& where);
 	void			Release(const QPoint& where, Qt::MouseButton inQtButton);
 	void			LoseGrab(void);							// the release will not come any more

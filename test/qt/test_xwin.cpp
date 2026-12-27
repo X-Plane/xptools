@@ -17,10 +17,12 @@
 #include <QDir>
 #include <QDockWidget>
 #include <QDrag>
+#include <QElapsedTimer>
 #include <QHelpEvent>
 #include <QLineEdit>
 #include <QLabel>
 #include <QMenu>
+#include <QMessageBox>
 #include <QMimeData>
 #include <QOpenGLWidget>
 #include <QPointer>
@@ -1005,6 +1007,56 @@ private Q_SLOTS:
 			COMPARE_LOG(w.log, { "down 0", "up 0" });
 		}
 		QVERIFY(!XWin::IsBusy());
+	}
+
+	void questionBeforeThePress()			// a field asks something when a click takes its focus. The press comes after that, and Qt has dropped the release.
+	{
+		PanelWin w;
+		QVERIFY(w.Open());
+		QLineEdit * field = new QLineEdit(w.widget);
+		field->show();
+		field->setFocus();
+		QTRY_VERIFY(field->hasFocus());
+		QTest::keyClick(w.Window(), Qt::Key_A);					// else Qt doesn't say editingFinished
+		const QPoint spot = w.mImpl->content->mapTo(w.mImpl, kSpot);
+		int asked = 0, track = -1;
+		connect(field, &QLineEdit::editingFinished, w.mImpl, [&]
+		{
+			if (asked++) return;
+			QMessageBox box(QMessageBox::Question, "Question", "Really?", QMessageBox::Ok, w.mImpl);
+			Later([&]
+			{
+				w.Release(Qt::LeftButton, spot);
+				box.accept();
+			}, 100);
+			box.exec();
+		});
+		QElapsedTimer time;
+		w.on_down = [&]
+		{
+			Later([&] { w.mImpl->LoseGrab(); }, 1000);			// else it would wait for ever
+			time.start();
+			track = w.TrackDragClick(kSpot.x(), kSpot.y(), 0);
+			QVERIFY(time.elapsed() < 500);
+		};
+		w.log.clear();
+		w.Press(Qt::LeftButton, Qt::NoModifier, spot);
+		QCOMPARE(asked, 1);
+		QCOMPARE(track, 0);
+		QVERIFY(!XWin::IsBusy());
+		w.log.removeAll("move");
+		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0" });
+		w.log.clear();
+		w.Move(spot + QPoint(30, 30));
+		QVERIFY(w.log.contains("move") && !w.log.contains("drag 0"));
+		w.log.clear();
+		w.on_down = nullptr;
+		w.Press(Qt::LeftButton, Qt::NoModifier, spot);			// the next one is as always
+		w.Move(spot + QPoint(20, 0));
+		w.Release(Qt::LeftButton, spot);
+		w.log.removeAll("move");
+		w.log.removeDuplicates();
+		COMPARE_LOG(w.log, { "down 0", "drag 0", "up 0" });
 	}
 
 	void dragClickEndsInsideUpdateNow()		// a timer that shows progress, just when the user switches to another program

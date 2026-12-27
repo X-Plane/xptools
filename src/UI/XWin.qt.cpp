@@ -373,7 +373,7 @@ bool	XWinQtImpl::nativeEvent(const QByteArray& type, void * message, qintptr * r
 // MOUSE GESTURES
 //---------------------------------------------------------------------------------------------------------------------------------------
 
-void	XWinQtImpl::Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton, bool is_double, quint64 time)
+void	XWinQtImpl::Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton, bool is_double, bool is_up, quint64 time)
 {
 	XWinQtKeep keep(this);
 	// Qt also counts a first press that WED never got: one that was refused below, or that only closed a popup
@@ -391,6 +391,7 @@ void	XWinQtImpl::Press(const QPoint& where, Qt::MouseButton inQtButton, int inBu
 	state = pressing;
 	button = inButton;
 	qt_button = inQtButton;
+	fake_up = is_up;
 	{
 		XWinQtBusy busy;				// still counts if the window is deleted in there
 		owner->SendClickDown(mouse[0], mouse[1], button, is_double);
@@ -655,7 +656,9 @@ bool	XWinQtImpl::ContentEvent(QEvent * e)
 	case QEvent::MouseButtonDblClick:
 		{
 			QMouseEvent * m = static_cast<QMouseEvent *>(e);
-			Press(PixelAt(m->position()), m->button(), MapButton(m), e->type() == QEvent::MouseButtonDblClick, m->timestamp());
+			// Qt moves the focus before it delivers this. If that ends an edit which asks something, the button is up by now, and Qt drops the release.
+			const bool is_up = m->spontaneous() && !(QGuiApplication::mouseButtons() & m->button());
+			Press(PixelAt(m->position()), m->button(), MapButton(m), e->type() == QEvent::MouseButtonDblClick, is_up, m->timestamp());
 		}
 		return true;
 	case QEvent::MouseButtonRelease:
