@@ -22,6 +22,7 @@
 #include <QDirIterator>
 #include <QDockWidget>
 #include <QHeaderView>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -10328,8 +10329,16 @@ private Q_SLOTS:
 		tree.Edit("Hangar");
 		for (Qt::Key k : { Qt::Key(key), other })
 			for (Qt::KeyboardModifiers m : { Qt::KeyboardModifiers(Qt::NoModifier), Qt::KeyboardModifiers(Qt::ShiftModifier), Qt::KeyboardModifiers(Qt::ControlModifier), Qt::KeyboardModifiers(Qt::AltModifier), Qt::ControlModifier | Qt::ShiftModifier })
-				for (int n = 0; n < 2; ++n) doc.Key(k, m);		// also once there is nothing left
-		QVERIFY(tree.Editor() && tree.Editor()->text().isEmpty());
+				for (const char * text : { "Hangar", "" })		// also if there is nothing left
+				{
+					const QString pressed = QKeySequence(m | k).toString() + " in \"" + text + "\"";
+					tree.Editor()->setText(text);				// also forgets what could be undone: Alt+Backspace does that on Windows
+					tree.Editor()->selectAll();
+					doc.Key(k, m);
+					QVERIFY2(tree.Editor() && tree.Editor()->hasFocus(), qPrintable(pressed));
+					QVERIFY2(doc.Content() == before && tree.Rows() == all, qPrintable(pressed));
+					if (!m) QVERIFY2(tree.Editor()->text().isEmpty(), qPrintable(pressed));
+				}
 		doc.Key(Qt::Key_Escape);
 		QVERIFY(!tree.Editor() && doc.Content() == before && tree.IsOnly("Hangar"));
 		QKeyEvent held(QEvent::KeyPress, key, Qt::NoModifier, QString(), true);		// still down since the text
@@ -10542,8 +10551,12 @@ private Q_SLOTS:
 		QTest::mouseMove(doc.Window(), QPoint(300, 5));		// no hover
 		QTest::qWait(50);
 		auto look = [&] { return tree.list->viewport()->grab().toImage(); };
-		auto lines = [&](const QImage& was, const QImage& is)	// the rows of pixels that differ
+		auto lines = [&]									// the rows of pixels that Qt's line changes. The style can mark the row under the mouse too, as on Windows.
 		{
+			const QImage is = look();
+			tree.list->setDropIndicatorShown(false);
+			const QImage was = look();
+			tree.list->setDropIndicatorShown(true);
 			QList<int> all;
 			for (int y = 0; y < is.height(); ++y)
 				if (memcmp(was.constScanLine(y), is.constScanLine(y), is.bytesPerLine())) all << int(y / is.devicePixelRatio());
@@ -10555,7 +10568,7 @@ private Q_SLOTS:
 			for (const char * name : { "Hangar", "Shed" })
 			{
 				QVERIFY(drag.Move(InRow(tree, name, 0.97)));
-				const QList<int> line = lines(plain, look());
+				const QList<int> line = lines();
 				const int edge = tree.list->visualRect(tree.Row(name)).bottom();
 				QVERIFY(!line.isEmpty());
 				QVERIFY2(line.first() >= edge - 3 && line.last() <= edge + 3, qPrintable(QString("%1 to %2, not at %3").arg(line.first()).arg(line.last()).arg(edge)));
@@ -10563,7 +10576,7 @@ private Q_SLOTS:
 			QVERIFY(!drag.Move(InEmptyArea(tree)));
 			QVERIFY(look() == plain);
 			QVERIFY(drag.Move(InRow(tree, "Hangar", 0.1)));		// and comes back
-			QVERIFY(look() != plain);
+			QVERIFY(!lines().isEmpty());
 		}
 		QVERIFY(look() == plain);
 	}
