@@ -665,6 +665,12 @@ void	WED_HierarchyPanel::FromPrefs(IDocPrefs * prefs)
 	if (mWidgets->box) OpenFolders();
 }
 
+void	WED_HierarchyPanel::Close(const set<int>& folders)
+{
+	mClosed.insert(folders.begin(), folders.end());
+	if (mWidgets->box) OpenFolders();
+}
+
 void	WED_HierarchyPanel::ToPrefs(IDocPrefs * prefs)
 {
 	set<int> closed;

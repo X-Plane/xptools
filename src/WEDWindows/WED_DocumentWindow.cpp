@@ -72,7 +72,7 @@
 #include "WED_Server.h"
 #endif
 
-#define MIN_RIGHT_WIDTH 200		// for the property panes: with less, the hierarchy shows no names
+#define MIN_RIGHT_WIDTH 200		// for the properties: with less, their values are cut off
 #define MIN_MAP_WIDTH 100		// with the tool buttons
 #define MIN_CONTENT 300, 200		// both of these, beside the panels
 
@@ -170,23 +170,17 @@ WED_DocumentWindow::WED_DocumentWindow(
 	 * PROPERTY-SIDE
 	****************************************************************************************************************************************************************/
 
-	// --------------- Splitter and tabs ---------------
+	// --------------- Tabs ---------------
 
-	mPropSplitter = new GUI_Splitter(gui_Split_Vertical);
 	#if ONE_BIG_GRADIENT == 0
-		mPropSplitter->SetImage1("gradient.png");
-		mPropSplitter->SetImage2("gradient.png");
+		mMainSplitter2->SetImage2("gradient.png");
 	#endif
-	mPropSplitter->SetParent(mMainSplitter2);
-	mPropSplitter->Show();
-	GUI_Pane::GetBounds(splitter_b);
-	mPropSplitter->SetBounds(splitter_b);
-	mPropSplitter->SetSticky(0,1,1,1);
-
 	GUI_TabPane * prop_tabs = new GUI_TabPane(this);
-	prop_tabs->SetParent(mPropSplitter);
+	prop_tabs->SetParent(mMainSplitter2);
 	prop_tabs->Show();
-	prop_tabs->SetSticky(1,1,1,0.5);
+	GUI_Pane::GetBounds(splitter_b);
+	prop_tabs->SetBounds(splitter_b);
+	prop_tabs->SetSticky(0,1,1,1);
 	prop_tabs->SetTextColor(WED_Color_RGBA(wed_Tabs_Text));
 	prop_tabs->AddListener(mMapPane);
 
@@ -226,16 +220,6 @@ WED_DocumentWindow::WED_DocumentWindow(
 	// ---------------- TCE -------------
 	mTCEPane = new WED_TCEPane(this, inDocument,inDocument->GetArchive());
 	prop_tabs->AddPane(mTCEPane, "Texture");
-
-	// --------------- Hierarchy  View ---------------
-
-	static const char * titles[] =  { "Locked", "Hidden", "Name", 0 };
-	static int widths[] =			{ 30,		30,		200		};
-
-	mPropPane = new WED_PropertyPane(this, inDocument, titles, widths,inDocument->GetArchive(), propPane_Hierarchy, 0);
-	mPropPane->SetParent(mPropSplitter);
-	mPropPane->Show();
-	mPropPane->SetSticky(1,0.5,1,1);
 
 	/****************************************************************************************************************************************************************
 	 * MAP PREVIEW WINDOW
@@ -293,9 +277,10 @@ WED_DocumentWindow::WED_DocumentWindow(
 	if (split[2] < 0 || split[2] > zw[1]) split[2] = zw[1] / 2;
 	if (split[3] < 0 || split[3] > zw[1]) split[3] = zw[1] / 3;
 	std::copy(split, split + 4, mStoredSplit);
-	std::copy(zw, zw + 2, mStoredSize);
+	mStoredWidth = zw[0];
 	mOldSplitRoom[0] = split[1] - split[0];
-	mOldSplitRoom[1] = zw[1] - split[3];
+	mOldSplitRoom[1] = zw[1] - split[2];
+	mOldSplitRoom[2] = zw[1] - split[3];
 	PlaceSplitters();
 	mMapPane->ZoomShowAll();
 	Show();
@@ -352,15 +337,15 @@ int		WED_DocumentWindow::RightWidth(void)
 // the stored window. The user can still resize the small one, so this doesn't depend on its size now, only on the panels.
 int		WED_DocumentWindow::WidthOnScreen(int wanted)
 {
-	if (mOpenedWidth >= mStoredSize[0] * 3 / 4) return wanted;
-	return max(min(wanted, mRoom * 2 / 5), (int) lround((double) wanted * mRoom / mStoredSize[0]));
+	if (mOpenedWidth >= mStoredWidth * 3 / 4) return wanted;
+	return max(min(wanted, mRoom * 2 / 5), (int) lround((double) wanted * mRoom / mStoredWidth));
 }
 
 // The width to store so that WidthOnScreen gives this one
 int		WED_DocumentWindow::WantedWidth(int on_screen)
 {
-	if (mOpenedWidth >= mStoredSize[0] * 3 / 4 || on_screen <= mRoom * 2 / 5) return on_screen;
-	return (int) lround((double) on_screen * mStoredSize[0] / mRoom);
+	if (mOpenedWidth >= mStoredWidth * 3 / 4 || on_screen <= mRoom * 2 / 5) return on_screen;
+	return (int) lround((double) on_screen * mStoredWidth / mRoom);
 }
 
 // Shows the splitters where the user wants them, or as near as the window and its panels leave room for. The map goes first, down to its minimum.
@@ -372,10 +357,8 @@ void	WED_DocumentWindow::PlaceSplitters(void)
 	GUI_Pane::GetBounds(b);
 	mRoom = max(MIN_RIGHT_WIDTH, b[2] + mOpenedWidth - zw[0]);
 	const int most = max(MIN_RIGHT_WIDTH, b[2] - MIN_MAP_WIDTH);
-	mMainSplitter2->AlignContentsAt(b[2] - min(WidthOnScreen(mStoredSize[0] - mStoredSplit[1]), most));
-	mPropSplitter->AlignContentsAt((int) lround((double) mStoredSplit[2] * b[3] / mStoredSize[1]));
+	mMainSplitter2->AlignContentsAt(b[2] - min(WidthOnScreen(mStoredWidth - mStoredSplit[1]), most));
 	mPlacedRight = RightWidth();
-	mPlacedProp = mPropSplitter->GetSplitPoint();
 	mAutoOpen = 0;
 }
 
@@ -383,19 +366,15 @@ void	WED_DocumentWindow::PlaceSplitters(void)
 // wider, he wants more than before: so much more in proportion.
 void	WED_DocumentWindow::KeepMovedSplitters(void)
 {
-	int b[4];
-	GUI_Pane::GetBounds(b);
-	const int right = RightWidth(), prop = mPropSplitter->GetSplitPoint();
+	const int right = RightWidth();
 	if (right != mPlacedRight)
 	{
-		const int before = WidthOnScreen(mStoredSize[0] - mStoredSplit[1]);
+		const int before = WidthOnScreen(mStoredWidth - mStoredSplit[1]);
 		const bool more = !mAutoOpen && right > mPlacedRight && before > mPlacedRight && mPlacedRight > 0;
-		mStoredSplit[1] = mStoredSize[0] - WantedWidth(more ? (int) lround((double) right * before / mPlacedRight) : right);
+		mStoredSplit[1] = mStoredWidth - WantedWidth(more ? (int) lround((double) right * before / mPlacedRight) : right);
 		mAutoOpen = 0;
 	}
-	if (prop != mPlacedProp && b[3] > 0) mStoredSplit[2] = (int) lround((double) prop * mStoredSize[1] / b[3]);
 	mPlacedRight = right;
-	mPlacedProp = prop;
 }
 
 void	WED_DocumentWindow::GLReshaped(int inWidth, int inHeight)
@@ -440,8 +419,7 @@ int	WED_DocumentWindow::HandleCommand(int command)
 			XWin::ShowAllPanels();
 			int zw[2];
 			XWin::GetClientSize(zw,zw+1);
-			mStoredSplit[1] = mStoredSize[0] - WantedWidth(zw[0] - zw[0] * 2 / 3);
-			mStoredSplit[2] = mStoredSize[1] / 2;
+			mStoredSplit[1] = mStoredWidth - WantedWidth(zw[0] - zw[0] * 2 / 3);
 			PlaceSplitters();
 		}
 		return 1;
@@ -567,7 +545,13 @@ int	WED_DocumentWindow::HandleCommand(int command)
 		mMapPane->Map_HandleCommand(command);
 		return 1;
 #if HAS_GATEWAY
-	case wed_ImportGateway: WED_DoImportFromGateway(mDocument, mMapPane, mPropPane); return 1;
+	case wed_ImportGateway:
+		WED_DoImportFromGateway(mDocument, [this](const set<int>& groups)
+		{
+			mHierarchy->Close(groups);
+			mMapPane->ZoomShowSel();
+		});
+		return 1;
 #endif
 #if GATEWAY_IMPORT_FEATURES
 	case wed_ImportGatewayExtract:	WED_DoImportExtracts(mDocument); return 1;
@@ -774,16 +758,11 @@ void	WED_DocumentWindow::ReceiveMessage(
 		// Where the user wants them, not where there was room for them. In a window of another size they can be further from the
 		// edge than it is wide; opening it again limits them.
 		KeepMovedSplitters();
-		int split[2] = { max(0, mStoredSplit[1]), mStoredSplit[2] };
-		if (!stored_size)
-		{
-			split[0] = max(MIN_MAP_WIDTH, zw[0] - WidthOnScreen(mStoredSize[0] - mStoredSplit[1]));
-			split[1] = (int) lround((double) mStoredSplit[2] * zw[1] / mStoredSize[1]);
-		}
-		prefs->WriteIntPref("window/main_split",OldSplit(mStoredSplit[0], mOldSplitRoom[0], split[0]));
-		prefs->WriteIntPref("window/main_split2",split[0]);
-		prefs->WriteIntPref("window/prop_split",split[1]);
-		prefs->WriteIntPref("window/prev_split",OldSplit(mStoredSplit[3], mOldSplitRoom[1], zw[1]));
+		const int split = stored_size ? max(0, mStoredSplit[1]) : max(MIN_MAP_WIDTH, zw[0] - WidthOnScreen(mStoredWidth - mStoredSplit[1]));
+		prefs->WriteIntPref("window/main_split",OldSplit(mStoredSplit[0], mOldSplitRoom[0], split));
+		prefs->WriteIntPref("window/main_split2",split);
+		prefs->WriteIntPref("window/prop_split",OldSplit(mStoredSplit[2], mOldSplitRoom[1], zw[1]));
+		prefs->WriteIntPref("window/prev_split",OldSplit(mStoredSplit[3], mOldSplitRoom[2], zw[1]));
 		prefs->WriteIntPref("window/width",zw[0]);
 		prefs->WriteIntPref("window/height",zw[1]);
 	}

@@ -1328,6 +1328,7 @@ private Q_SLOTS:
 #include "GUI_Commander.h"
 #include "GUI_Prefs.h"
 #include "GUI_Splitter.h"
+#include "GUI_TabPane.h"
 #include "IGIS.h"
 #include "WED_Airport.h"
 #include "WED_DocumentWindow.h"
@@ -1348,7 +1349,6 @@ private Q_SLOTS:
 #include "WED_ObjPlacement.h"
 #include "WED_ResourceMgr.h"
 #include "WED_OrthoExport.h"
-#include "WED_PropertyPane.h"
 #include "WED_PropertyTable.h"
 #include "WED_Thing.h"
 #include "WED_ToolUtils.h"
@@ -1574,8 +1574,8 @@ static void	Collect(GUI_Pane * in, vector<GUI_Table *>& tables)
 	for (int n = 0; n < in->CountChildren(); ++n) Collect(in->GetNthChild(n), tables);
 }
 
-// The middle of the first matching cell. Null if there is none.
-static QPoint	FindCell(const Doc& doc, bool hierarchy, std::function<bool(const GUI_CellContent& c, const string& row_title)> match)
+// The middle of the first matching cell of the properties. Null if there is none.
+static QPoint	FindCell(const Doc& doc, std::function<bool(const GUI_CellContent& c, const string& row_title)> match)
 {
 	vector<GUI_Table *> tables;
 	Collect(doc.w, tables);
@@ -1583,9 +1583,6 @@ static QPoint	FindCell(const Doc& doc, bool hierarchy, std::function<bool(const 
 	{
 		WED_PropertyTable * p = dynamic_cast<WED_PropertyTable *>(GeometryOf(*t));
 		if (!p) continue;
-		GUI_HeaderContent head;
-		p->GetHeaderContent(0, head);
-		if (hierarchy != (head.title == "Locked")) continue;
 		for (int y = 0; y < p->GetRowCount(); ++y)
 		for (int x = 0; x < p->GetColCount(); ++x)
 		{
@@ -2530,12 +2527,13 @@ class RunningWEDTests : public QObject {
 	}
 	void	Click(const Doc& doc, QPoint p, int delay = -1)		{ Gesture(doc, p, p, false, delay); }
 
-	// Opens the name in the hierarchy, with all of the text selected
+	// Opens the name in the Selection tab, with all of the text selected
 	void	EditName(const Doc& doc, const char * what)
 	{
-		QPoint name = FindCell(doc, true, [=](const GUI_CellContent& c, const string&) { return c.text_val == what; });
+		doc.Select(what);
+		QTest::qWait(50);
+		const QPoint name = FindCell(doc, [=](const GUI_CellContent& c, const string&) { return c.text_val == what; });
 		QVERIFY(!name.isNull());
-		Click(doc, name);
 		Click(doc, name);
 		doc.Key(Qt::Key_A, Qt::ControlModifier);
 	}
@@ -2920,12 +2918,13 @@ private Q_SLOTS:
 		}
 	}
 
-	// Ctrl+Down is Select Children: dropped in the document's window if refused, but the preview moves with it
+	// Ctrl+Down is Select Children: if refused, Qt gives it to the tree, where it selects nothing. But the preview moves with it.
 	void refusedArrowsInWED()
 	{
 		Doc doc = NewDoc();
 		FILL(doc);
-		Click(doc, FindCell(doc, true, [](const GUI_CellContent& c, const string&) { return c.text_val == "Hangar"; }));
+		Hierarchy tree(doc);
+		tree.Click("Hangar");
 		ISelection * sel = WED_GetSelect(doc.d);
 		QVERIFY(sel->GetSelectionCount() == 1 && sel->IsSelected(doc.Find("Hangar")));
 		doc.Key(Qt::Key_Down, Qt::ControlModifier);
@@ -2988,20 +2987,23 @@ private Q_SLOTS:
 		int b[4];
 		doc.w->GetMapPane()->GetMap()->GetBounds(b);
 		QPoint map = doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
-		QPoint row = FindCell(doc, true, [](const GUI_CellContent& c, const string&) { return c.text_val == "Hangar"; });
-		QPoint above = FindCell(doc, true, [](const GUI_CellContent& c, const string&) { return c.text_val == "Taxi"; });
-		QPoint name = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.text_val == "Hangar"; });
-		QVERIFY(!row.isNull() && !above.isNull() && !name.isNull());
+		Hierarchy tree(doc);
+		QPoint name = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.text_val == "Hangar"; });
+		QVERIFY(!name.isNull());
 
 		for (bool escape : { false, true })
 		{
 			Click(doc, map);
 			Gesture(doc, map, map + QPoint(60, 40), escape);
-			Click(doc, row);
+			tree.Click("Hangar");
+			QVERIFY(!gApplication->IsDeferring() && !XWin::IsBusy());
 			if (SyntheticDrags())
 			{
-				Gesture(doc, row, row + QPoint(30, 0), escape);
-				Click(doc, row);
+				const QPoint row = tree.At("Hangar");
+				DragRow(doc.Window(), row, row + QPoint(30, 0), Qt::NoModifier, escape);
+				if (QTest::currentTestFailed()) return;
+				QVERIFY(!gApplication->IsDeferring());
+				tree.Click("Hangar");
 			}
 			Click(doc, name);
 			Gesture(doc, name, name + QPoint(20, 0), escape);
@@ -3013,7 +3015,7 @@ private Q_SLOTS:
 		// All cells of the property table, also those with popups
 		for (int type : { gui_Cell_Enum, gui_Cell_CheckBox, gui_Cell_Double })
 		{
-			QPoint cell = FindCell(doc, false, [=](const GUI_CellContent& c, const string&) { return c.content_type == type && c.can_edit; });
+			QPoint cell = FindCell(doc, [=](const GUI_CellContent& c, const string&) { return c.content_type == type && c.can_edit; });
 			if (cell.isNull()) continue;
 			Click(doc, cell);
 			Gesture(doc, cell, cell + QPoint(20, 0), true);
@@ -3151,21 +3153,6 @@ private Q_SLOTS:
 		QCOMPARE(points(), 3);									// none left over from before
 	}
 
-	// Not a test of double-click detection, which cells don't use: the second of any two clicks opens them.
-	void twoQuickClicksOpenCell()
-	{
-		Doc doc = NewDoc();
-		FILL(doc);
-		QPoint name = FindCell(doc, true, [](const GUI_CellContent& c, const string&) { return c.text_val == "Hangar"; });
-		QVERIFY(!name.isNull());
-		Click(doc, name, 10);
-		Click(doc, name, 10);
-		doc.Key(Qt::Key_A, Qt::ControlModifier);
-		doc.Type("Shed");
-		doc.Key(Qt::Key_Return);
-		QVERIFY(doc.Find("Shed"));
-	}
-
 	void panelFocusEndsOldEdit()
 	{
 		Doc doc = NewDoc();
@@ -3193,7 +3180,7 @@ private Q_SLOTS:
 		node->CommitOperation();
 		QTest::qWait(50);
 		before = doc.Content();
-		QPoint cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_LineEnumSet; });
+		QPoint cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_LineEnumSet; });
 		QVERIFY(!cell.isNull());
 		Click(doc, cell);
 		QVERIFY(FindEditor<WED_Line_Selector>(doc));
@@ -3220,7 +3207,7 @@ private Q_SLOTS:
 		doc.Select("{@L}A");
 		QTest::qWait(50);
 		before = doc.Content();
-		cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_TaxiText; });
+		cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_TaxiText; });
 		QVERIFY(!cell.isNull());
 		Click(doc, cell);
 		QVERIFY(FindEditor<WED_Sign_Editor>(doc));
@@ -3399,7 +3386,7 @@ private Q_SLOTS:
 		TestPanel p(doc);
 		doc.Select("Tower");
 		QTest::qWait(50);
-		QPoint cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.text_val == "Tower"; });
+		QPoint cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.text_val == "Tower"; });
 		QVERIFY(!cell.isNull());
 		p.Click(p.field);
 		QVERIFY(p.focus->IsFocused());
@@ -3412,7 +3399,7 @@ private Q_SLOTS:
 
 		// The press can also come before Qt moves its focus
 		p.Click(p.plain);
-		cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.text_val == "X"; });
+		cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.text_val == "X"; });
 		QWidget * content = ImplOf(doc.w)->content;
 		const QPointF at = content->mapFrom(ImplOf(doc.w), cell);
 		auto send = [=](QEvent::Type type, Qt::MouseButtons buttons)
@@ -3517,11 +3504,9 @@ private Q_SLOTS:
 		docs[1].Key(Qt::Key_Return);
 		QVERIFY(docs[1].Find("XY"));
 
-		// The table of the first document still works
+		// The tree of the first document still works
 		Front(docs[0]);
-		QPoint name = FindCell(docs[0], true, [](const GUI_CellContent& c, const string&) { return c.text_val == "Hangar"; });
-		QVERIFY(!name.isNull());
-		Click(docs[0], name);
+		Hierarchy(docs[0]).Click("Hangar");
 		QVERIFY(WED_GetSelect(docs[0].d)->IsSelected(docs[0].Find("Hangar")));
 	}
 
@@ -3980,10 +3965,8 @@ private Q_SLOTS:
 		else QVERIFY(!doc.d->IsDirty());
 		const string before = doc.Content();
 		const int undos = CountUndos(doc);
-		auto in_hierarchy = [&](const char * what)
-		{
-			return !FindCell(doc, true, [&](const GUI_CellContent& c, const string&) { return c.text_val == what; }).isNull();
-		};
+		Hierarchy tree(doc);
+		auto in_hierarchy = [&](const char * what) { return tree.Rows().contains(what); };
 		QVERIFY(in_hierarchy("Tower"));
 
 		bool intact = true;										// while a question is shown
@@ -5207,7 +5190,7 @@ private Q_SLOTS:
 			FILL(doc);
 			doc.Select("Taxi");
 			QTest::qWait(50);
-			QPoint cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_Enum && c.can_edit; });
+			QPoint cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_Enum && c.can_edit; });
 			QVERIFY(!cell.isNull());
 			QPointer<QWindow> win = doc.Window();
 			bool popup = false, open = false;
@@ -5255,7 +5238,7 @@ private Q_SLOTS:
 		{
 			doc.Select("Tower");
 			QTest::qWait(50);
-			QPoint cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.text_val == "Tower"; });
+			QPoint cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.text_val == "Tower"; });
 			QVERIFY(!cell.isNull());
 			Click(doc, cell);
 			doc.Key(Qt::Key_End);
@@ -5696,7 +5679,7 @@ private Q_SLOTS:
 		FILL(doc);
 		doc.Select("Tower");
 		QTest::qWait(50);
-		QPoint cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.text_val == "Tower"; });
+		QPoint cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.text_val == "Tower"; });
 		QVERIFY(!cell.isNull());
 		Click(doc, cell);
 		doc.Key(Qt::Key_A, Qt::ControlModifier);
@@ -5863,7 +5846,8 @@ private Q_SLOTS:
 	};
 	static bool	ImportPacks(const Doc& doc, const vector<GatewayPack>& packs, bool drop, string& error, int * bad_pack = nullptr)
 	{
-		return WED_ImportGatewayPacks(doc.d, doc.w->GetMapPane(), nullptr, packs, drop, Metadata(), error, bad_pack);
+		set<int> groups;
+		return WED_ImportGatewayPacks(doc.d, packs, drop, Metadata(), groups, error, bad_pack);
 	}
 	template<class T> static T *	FindKind(WED_Thing * in)			// the first one
 	{
@@ -6882,16 +6866,12 @@ private Q_SLOTS:
 		doc.d->GetUndoMgr()->Undo();
 		QVERIFY(doc.Content() == before);
 
-		// Two versions of one airport, with the pane of properties
-		std::function<WED_PropertyPane *(GUI_Pane *)> find = [&](GUI_Pane * in) -> WED_PropertyPane *
-		{
-			if (auto p = dynamic_cast<WED_PropertyPane *>(in)) return p;
-			for (int n = 0; n < in->CountChildren(); ++n) if (auto p = find(in->GetNthChild(n))) return p;
-			return nullptr;
-		};
-		WED_PropertyPane * props = find(doc.w);
-		QVERIFY(props);
-		QVERIFY(WED_ImportGatewayPacks(doc.d, doc.w->GetMapPane(), props, { packs[0], MakePack("XGWA", 95000, FakeGateway::Zip(FakeGateway::PackFiles("XGWA", 43))) }, drop, Metadata(), error));
+		// Two versions of one airport
+		set<int> groups, wanted;
+		QVERIFY(WED_ImportGatewayPacks(doc.d, { packs[0], MakePack("XGWA", 95000, FakeGateway::Zip(FakeGateway::PackFiles("XGWA", 43))) }, drop, Metadata(), groups, error));
+		for (int n = 0; n < 2; ++n)
+			for (int m = 0; m < WED_GetWorld(doc.d)->GetNthChild(n)->CountChildren(); ++m) wanted.insert(WED_GetWorld(doc.d)->GetNthChild(n)->GetNthChild(m)->GetID());
+		QVERIFY(!groups.empty() && groups == wanted);
 		QCOMPARE(Airports(doc), QStringList({ "XGWA", "XGWA" }));
 		for (int n = 0; n < 2; ++n)									// each has what is in its own pack
 		{
@@ -7166,6 +7146,7 @@ private Q_SLOTS:
 		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
 		Doc doc = NewDoc();
 		const string before = doc.Content();
+		const Bbox2 seen = doc.w->GetMapPane()->GetMapVisibleBounds();
 		QPointer<QDialog> dialog = ImportFromGateway(doc);
 		QVERIFY(dialog);
 		QPushButton * next = Button(dialog, "Next"), * back = Button(dialog, "Back"), * with_file = Button(dialog, "Select with File...");
@@ -7219,6 +7200,22 @@ private Q_SLOTS:
 		QCOMPARE(WED_GetCurrentAirport(doc.d)->GetMetaDataValue(wed_AddMetaDataCity), string("Alphaville"));
 		QVERIFY(sQuestions.isEmpty() && sAlerts.isEmpty());
 		QCOMPARE(CountUndos(doc), 1);
+		QVERIFY(!(doc.w->GetMapPane()->GetMapVisibleBounds() == seen));		// the map shows the airport
+
+		// The tree shows the airport with its groups closed, and that is stored
+		Hierarchy tree(doc);
+		const QModelIndex apt = tree.model->Find(WED_GetCurrentAirport(doc.d)->GetID());
+		QVERIFY(tree.list->isExpanded(apt) && tree.model->rowCount(apt) > 0);
+		QCOMPARE(tree.Rows().size(), 1 + tree.model->rowCount(apt));
+		QCOMPARE(tree.Marked(), tree.Selected());
+		QVERIFY(tree.list->viewport()->rect().intersects(tree.list->visualRect(apt)));
+		set<int> folders;
+		for (int n = 0; n < tree.model->rowCount(apt); ++n)
+			if (const QModelIndex at = tree.model->index(n, 0, apt); tree.model->rowCount(at)) folders.insert(tree.model->GetID(at));
+		QVERIFY(!folders.empty());
+		doc.d->Save();
+		const set<int> closed = ClosedIn(doc.File());
+		QVERIFY(std::includes(closed.begin(), closed.end(), folders.begin(), folders.end()));
 		doc.d->GetUndoMgr()->Undo();
 		QVERIFY(doc.Content() == before);
 #endif
@@ -8611,7 +8608,7 @@ private Q_SLOTS:
 		Front(doc);
 		doc.Select("Tower");
 		QTest::qWait(50);
-		QPoint cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.text_val == "Tower"; });
+		QPoint cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.text_val == "Tower"; });
 		QVERIFY(!cell.isNull());
 		Click(doc, cell);
 		doc.Key(Qt::Key_A, Qt::ControlModifier);
@@ -8846,7 +8843,7 @@ private Q_SLOTS:
 		}
 #if HAS_GATEWAY
 		else if (what == "gateway")
-			WED_DoImportFromGateway(doc.d, doc.w->GetMapPane(), nullptr);
+			WED_DoImportFromGateway(doc.d, [](const set<int>&) { });
 		else if (what == "export" || what == "metadata")
 		{
 			SELECT_AIRPORT(doc, "XTST");
@@ -9134,7 +9131,7 @@ private Q_SLOTS:
 			docs[n].Select("09/27");
 			QTest::qWait(50);
 			want[n] = length(docs[n]);
-			QPoint cell = FindCell(docs[n], false, [&](const GUI_CellContent& c, const string&)
+			QPoint cell = FindCell(docs[n], [&](const GUI_CellContent& c, const string&)
 				{ return c.content_type == gui_Cell_Double && fabs(c.double_val * (gIsFeet ? 0.3048 : 1.0) - want[n]) < 0.01; });
 			QVERIFY(!cell.isNull());
 			Click(docs[n], cell);
@@ -11573,6 +11570,42 @@ private Q_SLOTS:
 		QCOMPARE(closed(), set<int>{ one });
 	}
 
+	void closeNewFolders()									// as an import does. For all of it with the document's own tree see gatewayImportOne.
+	{
+		for (bool before : { true, false })					// before or after the tree has heard of them
+		{
+			Doc doc = NewDoc();
+			FILL(doc);
+			QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + GroupOf("Shut", Towers(2, "a")) + "," + GroupOf("Open", Towers(2, "b")) + "]").c_str()), string());
+			const int bounds[4] = { 50, 50, 650, 850 };
+			TestWindow window(bounds);
+			WED_HierarchyPanel panel(&window, doc.w, doc.d->GetArchive(), doc.d);
+			QTreeView * list = ImplOf(&window)->findChild<QTreeView *>();
+			WED_HierarchyModel * model = static_cast<WED_HierarchyModel *>(list->model());
+			auto open = [&](const char * name) { return list->isExpanded(model->Find(doc.Find(name)->GetID())); };
+			list->collapse(model->Find(doc.Find("Shut")->GetID()));
+			WED_Thing * world = WED_GetWorld(doc.d);
+			world->StartCommand("Make");
+			WED_Group * group = WED_Group::CreateTyped(doc.d->GetArchive()), * inner = WED_Group::CreateTyped(doc.d->GetArchive());
+			group->SetName("New");
+			group->SetParent(world, world->CountChildren());
+			inner->SetName("Inner");
+			inner->SetParent(group, 0);
+			if (before) panel.Close({ group->GetID() });
+			world->CommitCommand();
+			if (!before)
+			{
+				QVERIFY(open("New"));
+				panel.Close({ group->GetID() });
+			}
+			QVERIFY(!open("New") && !open("Shut") && open("Open"));
+			panel.ToPrefs(doc.d);
+			set<int> stored;
+			doc.d->ReadIntSetPref("PropertyPane0/Closed", stored);
+			QCOMPARE(stored, (set<int>{ group->GetID(), doc.Find("Shut")->GetID() }));
+		}
+	}
+
 	void treeSearch()
 	{
 		Doc doc = NewDoc();
@@ -12016,6 +12049,60 @@ private Q_SLOTS:
 		int b[4];
 		doc.w->GetMapPane()->GetMap()->GetBounds(b);
 		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2));
+	}
+
+	void panelMapPanel()									// the focus goes back and forth, and each drag is one step
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		doc.Type("v");
+		tree.Click("Tower");
+		QVERIFY(tree.list->hasFocus() && !doc.w->IsFocused() && doc.w->IsFocusedChain());
+		doc.w->GetMapPane()->ZoomShowSel(2);
+		int b[4];
+		doc.w->GetMapPane()->GetMap()->GetBounds(b);
+		const QPoint middle = doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+		const string before = doc.Content();
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, middle);
+			for (int n = 1; n <= 4; ++n) QTest::mouseMove(doc.Window(), middle + QPoint(10 * n, 5 * n));
+			QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, middle + QPoint(40, 20));
+		}).size(), 1);
+		QVERIFY(doc.Content() != before);						// it has moved
+		QVERIFY(ImplOf(doc.w)->content->hasFocus() && doc.w->IsFocused());
+		QVERIFY(tree.IsOnly("Tower"));
+		tree.Click("Hangar");
+		QVERIFY(tree.list->hasFocus() && !doc.w->IsFocused() && doc.w->IsFocusedChain());
+		QVERIFY(tree.IsOnly("Hangar"));
+		doc.Key(Qt::Key_Down);									// and the keys go there
+		QVERIFY(tree.IsOnly("Tower"));
+	}
+
+	void alertTakesTheFocus()								// a click in a panel ends an edit, that asks, and the focus is somewhere else after it
+	{
+		for (bool moves : { false, true })
+		{
+			Doc doc = NewDoc();
+			FILL(doc);
+			QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+			TestPanel p(doc);
+			EditName(doc, "09/27");
+			if (QTest::currentTestFailed()) return;
+			doc.Type("Main");
+			QWidget * content = ImplOf(doc.w)->content;
+			sAnswers = { 1 };
+			sQuestions.clear();
+			sWhileAsked = [&] { if (moves) content->setFocus(); };
+			p.Click(p.plain);
+			sWhileAsked = nullptr;
+			QCOMPARE(sQuestions.size(), 1);
+			QVERIFY(doc.Find("Main"));
+			QCOMPARE(p.focus->IsFocused(), !moves);
+			QVERIFY(doc.w->IsFocusedChain());
+			QVERIFY((moves ? content : p.plain)->hasFocus());
+		}
 	}
 
 	void treeRenames()
@@ -12494,9 +12581,8 @@ private Q_SLOTS:
 		tree.Edit(runway);
 		doc.Key(Qt::Key_Escape);
 		const string before = doc.Content();
-		const QPoint cell = FindCell(doc, true, [](const GUI_CellContent& c, const string&) { return c.text_val == "09/27" && c.can_edit; });
+		const QPoint cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.text_val == "09/27" && c.can_edit; });		// in the Selection tab
 		QVERIFY(!cell.isNull());
-		Click(doc, cell);
 		Click(doc, cell);
 		doc.Key(Qt::Key_A, Qt::ControlModifier);
 		const QStringList old_steps = NewSteps(doc, type), old_alerts = sAlerts, old_questions = sQuestions;
@@ -12943,7 +13029,7 @@ private Q_SLOTS:
 	void clickInLibraryEndsEdit_data()
 	{
 		QTest::addColumn<QString>("where");
-		for (const char * w : { "row", "below the rows", "scroll bar", "search", "libraries", "margin", "title", "strip", "strip, floating", "preview", "preview's title" })
+		for (const char * w : { "row", "below the rows", "scroll bar", "search", "libraries", "margin", "title", "strip", "strip, floating", "preview", "preview's title", "hierarchy" })
 			QTest::newRow(w) << w;
 	}
 	void clickInLibraryEndsEdit()
@@ -12977,6 +13063,7 @@ private Q_SLOTS:
 				lib.packs->hidePopup();
 			}
 			else if (where == "margin")				Library::Click(box, QPoint(1, 1));
+			else if (where == "hierarchy")			Hierarchy(doc).Click("Taxi");
 			else if (where.startsWith("strip"))
 			{
 				const bool shown = lib.dock->isVisible();
@@ -13021,7 +13108,7 @@ private Q_SLOTS:
 		node->CommitOperation();
 		QTest::qWait(50);
 		before = doc.Content();
-		QPoint cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_LineEnumSet; });
+		QPoint cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_LineEnumSet; });
 		QVERIFY(!cell.isNull());
 		Click(doc, cell);
 		QVERIFY(FindEditor<WED_Line_Selector>(doc));
@@ -13132,15 +13219,14 @@ private Q_SLOTS:
 		string name = "Taxi";
 		for (const char * next : { "Q", "Z", "Y" })
 		{
-			const QPoint cell = FindCell(doc, true, [&](const GUI_CellContent& c, const string&) { return c.text_val == name; });
+			const QPoint cell = FindCell(doc, [&](const GUI_CellContent& c, const string&) { return c.text_val == name; });
 			QVERIFY(!cell.isNull());
 			const QPoint at = im->content->mapFrom(im, cell);
-			for (int n = 0; n < 2; ++n)
-				for (int kind : { GUI_Window::synth_down, GUI_Window::synth_up })
-					doc.w->SynthMouse(kind, at.x(), im->content->height() - at.y(), 0);
+			for (int kind : { GUI_Window::synth_down, GUI_Window::synth_up })
+				doc.w->SynthMouse(kind, at.x(), im->content->height() - at.y(), 0);
 			QVERIFY(im->content->hasFocus());
 			doc.w->DispatchKeyPress(next[0], next[0], gui_DownFlag);
-			name += next;
+			name = next;											// in place of the whole text
 			QVERIFY(!doc.Find(name));								// still being typed
 			const QPoint row = lib.list->viewport()->mapTo(im, lib.Cell("Library").center());
 			QVERIFY(doc.w->MousePanel({ { row.x(), row.y() } }, 0, 0));
@@ -13698,6 +13784,7 @@ private Q_SLOTS:
 		{
 			save();
 			QVERIFY(now[2] >= 0 && now[3] - now[2] >= 100 && now[3] < now[0]);
+			QVERIFY(now[4] >= 0 && now[4] <= now[1] - 100);
 			QVERIFY(now[5] >= 0 && now[5] < now[1]);
 			if (!expected.isEmpty())
 			{
@@ -13855,7 +13942,7 @@ private Q_SLOTS:
 		}
 	}
 
-	void hierarchySplitterStays()							// where the user has dragged it to
+	void oldHierarchySplitterStays()						// that of older versions, above the properties. This one has nothing there, so nothing here may change it.
 	{
 		Doc doc = NewDoc();
 		FILL(doc);
@@ -13863,52 +13950,61 @@ private Q_SLOTS:
 		doc.d->Save();
 		CloseAll();
 		SetPrefs(file, { { "window/x_loc", "40" }, { "window/y_loc", APL ? "950" : "30" }, { "window/width", "1300" }, { "window/height", "900" },
-						 { "window/main_split", "260" }, { "window/main_split2", "867" }, { "window/prop_split", "450" }, { "window/prev_split", "300" } });
+						 { "window/main_split", "260" }, { "window/main_split2", "867" }, { "window/prop_split", "650" }, { "window/prev_split", "300" } });
 		Open(doc);
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 		WaitUntilOpened(doc);
 		XWinQtImpl * im = ImplOf(doc.w);
-		auto top = [&]										// of the hierarchy, the lower pane
-		{
-			int b[4];
-			FindPane<GUI_Splitter>(FindPane<GUI_Splitter>(doc.w)->GetNthChild(1))->GetNthChild(0)->GetBounds(b);
-			return b[3];
-		};
 		auto stored = [&] { doc.d->Save(); return atoi(Attribute(ReadFile(file), "window/prop_split").c_str()); };
-		const int before = top();
-		QCOMPARE(stored(), 450);
-		const int x = im->size[0] - 100;
-		QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At(x, before + 4));
-		for (int d = 20; d <= 80; d += 20) QTest::mouseMove(doc.Window(), doc.At(x, before + 4 - d));
-		QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At(x, before - 76));
-		const int dragged = top();
-		QVERIFY(abs(before - 80 - dragged) <= 2);
-
-		im->resize(im->width() - 100, im->height());
-		QTRY_COMPARE(im->size[0], im->content->width());
-		QTest::qWait(300);
-		QCOMPARE(top(), dragged);
+		QCOMPARE(stored(), 650);
+		doc.w->DispatchHandleCommand(wed_RestorePanes);
+		QCOMPARE(stored(), 650);
 		Library(doc).Place("closed");
 		QTest::qWait(100);
-		QCOMPARE(top(), dragged);
-		const int height = im->size[1];
-		im->resize(im->width(), im->height() - 200);
-		QTRY_COMPARE(im->content->height(), height - 200);
-		QTest::qWait(300);
-		im->resize(im->width(), im->height() + 200);
-		QTRY_COMPARE(im->content->height(), height);
-		QTest::qWait(300);
-		QCOMPARE(top(), dragged);
+		QCOMPARE(stored(), 650);
+		auto resize = [&](int height)
+		{
+			im->resize(im->width(), height);
+			QTRY_COMPARE(im->QWidget::height(), height);
+			QTest::qWait(300);
+		};
+		const int height = im->QWidget::height(), other = height - im->size[1];		// that is the menu bar
+		resize(780 + other);
+		QCOMPARE(im->size[1], 780);
+		QCOMPARE(stored(), 650);							// there is still room for a hierarchy above it
 		for (int n = 0; n < 2; ++n)
 		{
-			QVERIFY(abs(stored() - dragged) <= 1);
-			CloseAll();
-			Open(doc);
-			im = ImplOf(doc.w);
-			QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
-			QTest::qWait(300);
-			QVERIFY(abs(top() - dragged) <= 1);
+			resize(500 + other);
+			QCOMPARE(stored(), 400);						// else an older version would show none
+			resize(height);
+			QCOMPARE(stored(), 650);
 		}
+		resize(500 + other);
+		doc.d->Save();
+		CloseAll();
+		Open(doc);
+		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+		QTest::qWait(300);
+		QCOMPARE(stored(), 400);
+	}
+
+	void propertiesHaveTheWholeHeight()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		GUI_Splitter * split = FindPane<GUI_Splitter>(doc.w);
+		int window[4], all[4], tabs[4], bar[4];
+		doc.w->GUI_Pane::GetBounds(window);
+		split->GetBounds(all);
+		GUI_TabPane * pane = dynamic_cast<GUI_TabPane *>(split->GetNthChild(1));
+		QVERIFY(pane);
+		pane->GetBounds(tabs);
+		doc.w->GetMapPane()->GetTopBar()->GetBounds(bar);
+		QCOMPARE(tabs[1], window[1]);
+		QCOMPARE(tabs[2], window[2]);
+		QCOMPARE(tabs[3], bar[1]);
+		QCOMPARE(tabs[3], all[3]);
+		QVERIFY(!FindPane<GUI_Splitter>(split->GetNthChild(1)));
 	}
 
 	void offscreenPositionIsReachable()
@@ -14012,7 +14108,7 @@ private Q_SLOTS:
 			place[6] = QString::number(h / 2);
 		}
 		string before;
-		int right_x = 0;							// where hierarchy and properties begin
+		int right_x = 0;							// where the properties begin
 		for (int n = 0; n < 4; ++n)
 		{
 			Open(doc);
@@ -14045,7 +14141,7 @@ private Q_SLOTS:
 				++right;
 				right_x = min(right_x, b[0]);
 			}
-			QVERIFY(right >= 2);					// hierarchy, properties and their headers
+			QCOMPARE(right, 1);						// the properties
 			doc.Select("Taxi");
 			doc.d->Save();
 			CloseAll();
@@ -14200,7 +14296,7 @@ private Q_SLOTS:
 		FILL(doc);
 		doc.Select("Tower");
 		QTest::qWait(50);
-		QPoint cell = FindCell(doc, false, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_Double && fabs(c.double_val - 42.004) < 1e-6; });
+		QPoint cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_Double && fabs(c.double_val - 42.004) < 1e-6; });
 		QVERIFY(!cell.isNull());
 		Click(doc, cell);
 		doc.Key(Qt::Key_A, Qt::ControlModifier);

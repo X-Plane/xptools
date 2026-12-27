@@ -104,16 +104,6 @@ def test_library_panel(scratch):
     check("a drag in the preview turns the object", y and drag(y) and panels() != before)
     check("a right click in the preview works", y and click(left // 2, y, button=1) != "not_possible")
 
-    # A name in the hierarchy, by its distance from the right edge of the canvas: WED draws that part itself
-    name = lambda: [c["props"]["hierarchy.name"] for c in children(cls="WED_FacadePlacement")][0]
-    for new, space, dx, dy in ("q", "full", left, top), ("z", "full", left, top), ("x", "canvas", 0, 0), ("w", "canvas", 0, 0):
-        for _ in range(2):
-            call("mouse", space=space, points=[{"x": dx + in_window["width"] - 231, "y": dy + 205}])
-        call("key", key=new)
-        typing = new not in name()
-        click(left // 2, refused[-1] + 40)
-        check("a click in a panel saves the name that was typed (%s, %s)" % (space, new), typing and new in name())
-
     # From the top, the strip has a button for the library, the preview, and the hierarchy, which is a tab behind the library
     before, buttons, looks = width(), [], []
     for y in range(top + 5, bottom - 20, 24):

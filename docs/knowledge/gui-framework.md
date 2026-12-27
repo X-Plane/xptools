@@ -325,7 +325,7 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   broadcaster, and it asks a `GUI_TextTableProvider` for `GUI_CellContent` structs. Cell types
   in `GUI_CellContentType` include WED-specific ones (`gui_Cell_TaxiText`,
   `gui_Cell_RoadType`, `gui_Cell_LineEnumSet`).
-- WED's property and hierarchy views implement the provider in `WED_PropertyTable`; see
+- WED's property views implement the provider in `WED_PropertyTable`; see
   [wed-ui-panes.md](wed-ui-panes.md). The broadcast messages (`GUI_TABLE_*`,
   `GUI_SCROLL_CONTENT_SIZE_CHANGED`) are how content, table, scroller, header, and side stay in
   sync. The table is not a "two-column" widget, whatever the old doc said.
@@ -499,6 +499,7 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
 from there to the document window.
 - When the focus comes in, it ends an open cell edit first (`GUI_TextTable::EndOpenEdits`: a text is saved, a popup editor cancelled) and then takes the
   chain's focus. The order matters: an edit that isn't in the application's focus chain can't end. For a floating panel it first puts its own document in that chain.
+  Saving can show an alert (the name of a runway in use), and the focus can be elsewhere after it. So the panel takes the chain's focus only if Qt's is still in it, or nowhere because the program has lost it.
 - **A panel behind another tab: its widget is hidden, and the panel in front gets the focus** (`XWinQtImpl::SettlePanels`). Qt only moves the panel out of sight, so the focus would stay in there,
   Tab would walk in, and Delete would act on what nobody can see.
   - Don't ask the widget of a panel whether its panel is open: `isVisible()` is false behind a tab too. A `setFocus` to it while it is covered does nothing useful; raise the panel first.
@@ -843,7 +844,7 @@ affects every tool.
 
 - **Design rules** ([wed-design-principles.md](wed-design-principles.md)): the stated rules for new code and reviews that this subsystem's conventions should follow — command ownership, pointer vs ID, class vs interface casts, error handling, layering, per-doc prefs, platform reference.
 - [wed-ui-panes.md](wed-ui-panes.md): WED windows, the document-window layout
-  (dock panel, splitters/packer/stickies), the library panel, property and hierarchy tables (`WED_PropertyTable` as the
+  (dock panel, splitters/packer/stickies), the library and hierarchy panels, property tables (`WED_PropertyTable` as the
   `GUI_TextTableProvider`).
 - [wed-map-and-tce.md](wed-map-and-tce.md): map panes. Mouse capture, command deferral, and
   `PreCommandNotification` matter most for `WED_HandleToolBase` drags.

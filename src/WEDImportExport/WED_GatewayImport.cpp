@@ -36,8 +36,6 @@
 #include "WED_Document.h"
 #include "WED_Globals.h"
 #include "WED_GroupCommands.h"
-#include "WED_MapPane.h"
-#include "WED_PropertyPane.h"
 
 #include "WED_AptIE.h"
 #include "WED_ToolUtils.h"
@@ -338,14 +336,14 @@ static WED_Airport *	ImportPack(WED_Document * doc, const GatewayPack& pack, con
 	return apt;
 }
 
-bool	WED_ImportGatewayPacks(WED_Document * doc, WED_MapPane * map, WED_PropertyPane * props, const vector<GatewayPack>& packs, bool drop_xp11_zones, const CSVParser::CSVTable& metadata, string& error, int * bad_pack)
+bool	WED_ImportGatewayPacks(WED_Document * doc, const vector<GatewayPack>& packs, bool drop_xp11_zones, const CSVParser::CSVTable& metadata, set<int>& groups, string& error, int * bad_pack)
 {
+	groups.clear();
 	if (packs.empty()) return true;
 
 	WED_Thing * wrl = WED_GetWorld(doc);
 	wrl->StartOperation("Import Scenery Pack");
 	WED_Airport * last = nullptr;
-	set<int> groups;
 	for (const GatewayPack& pack : packs)
 	{
 		bool is_packs_fault = true;
@@ -358,14 +356,12 @@ bool	WED_ImportGatewayPacks(WED_Document * doc, WED_MapPane * map, WED_PropertyP
 		}
 		if (drop_xp11_zones && pack.scenery_id < 94010) DropXP11Zones(last);
 	}
-	if (props) props->SetClosed(groups);
 
 	WED_SetCurrentAirport(doc, last);
 	gExportTarget = wet_gateway;
 	ISelection * sel = WED_GetSelect(doc);
 	sel->Clear();
 	sel->Insert(last);
-	map->ZoomShowSel();
 	wrl->CommitOperation();
 	return true;
 }

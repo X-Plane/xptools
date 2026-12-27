@@ -25,7 +25,7 @@
 // Each step ends by starting the next download, or with a page on which the user chooses.
 class WED_GatewayImportDialog : public WED_DocDialog {
 public:
-	WED_GatewayImportDialog(QWidget * parent, WED_Document * doc, WED_MapPane * map, WED_PropertyPane * props);
+	WED_GatewayImportDialog(QWidget * parent, WED_Document * doc, std::function<void(const set<int>&)> done);
 
 private:
 	struct Wanted { string icao; int scenery_id; };
@@ -50,8 +50,7 @@ private:
 	void	ShowPage(QWidget * page);
 	void	UpdateNext(void);
 
-	WED_MapPane *			mMap;
-	WED_PropertyPane *		mProps;
+	std::function<void(const set<int>&)>	mDone;				// gets the groups that the import has made
 
 	QStackedWidget *		mPages;
 	WED_Download *			mDownload;
@@ -77,8 +76,8 @@ private:
 
 static QString	Str(const string& s)			{ return QString::fromStdString(s); }
 
-WED_GatewayImportDialog::WED_GatewayImportDialog(QWidget * parent, WED_Document * doc, WED_MapPane * map, WED_PropertyPane * props) :
-	WED_DocDialog(parent, doc), mMap(map), mProps(props), mPages(new QStackedWidget), mDownload(new WED_Download),
+WED_GatewayImportDialog::WED_GatewayImportDialog(QWidget * parent, WED_Document * doc, std::function<void(const set<int>&)> done) :
+	WED_DocDialog(parent, doc), mDone(std::move(done)), mPages(new QStackedWidget), mDownload(new WED_Download),
 	mAirports(new WED_SearchTable({ "Airport ID", "Airport Name", "ICAO/FAA/Local", gModeratorMode ? "Date Accepted" : "Locked until", gModeratorMode ? "User Name" : "by Artist" }, 3)),
 	mVersions(new WED_SearchTable({ "Scenery ID", "Parent ID", "User Name", "Status", "Date Uploaded", "Artist Comments", "Moderator Comments" }, 7)),
 	mNote(new QLabel)
@@ -356,9 +355,11 @@ void	WED_GatewayImportDialog::Import(void)
 			break;
 		}
 	string error;
+	set<int> groups;
 	int bad_pack = -1;
-	if (WED_ImportGatewayPacks(mDoc, mMap, mProps, mPacks, drop, mMetadata, error, &bad_pack))
+	if (WED_ImportGatewayPacks(mDoc, mPacks, drop, mMetadata, groups, error, &bad_pack))
 	{
+		mDone(groups);
 		accept();
 		return;
 	}
@@ -431,12 +432,12 @@ void	WED_GatewayImportDialog::UpdateNext(void)
 	mNext->setEnabled(count);
 }
 
-void	WED_DoImportFromGateway(WED_Document * doc, WED_MapPane * map, WED_PropertyPane * props)
+void	WED_DoImportFromGateway(WED_Document * doc, std::function<void(const set<int>&)> done)
 {
 	GUI_TextTable::EndOpenEdits();								// the import changes the selection, which throws away the text that is typed there
 	static QPointer<QDialog> sOpen;
 	delete sOpen;												// see WED_ShowAptImport
-	WED_ShowDialog(sOpen, [=](QWidget * parent) { return new WED_GatewayImportDialog(parent, doc, map, props); });
+	WED_ShowDialog(sOpen, [=](QWidget * parent) { return new WED_GatewayImportDialog(parent, doc, done); });
 }
 
 #endif /* HAS_GATEWAY */

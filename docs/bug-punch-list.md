@@ -614,6 +614,13 @@ From source, 2026-12-25, not tried: a screen reader that presses the button of a
 show or hide. It also works while WED is busy. Goes away when hierarchy and properties are Qt widgets.
 See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 
+### Large documents: each redraw of the map walks all objects three times
+Measured with 50 000 objects, 2026-12-27: a click, or anything else that redraws the window, takes about 50 ms, of which 95 % is `WED_Map::Draw`.
+`DrawVisFor` and `DrawStrFor` (`src/WEDMap/WED_Map.cpp`) walk the whole tree for each layer that wants it, so three times, and half of the time is
+`dynamic_cast`. Culling only comes at each object. Selecting all 50 000 rows with Shift+End takes 0.7 to 1 s: about as much for the map with its handles as for the six
+tables of properties, which all look at each property of each selected object (`WED_PropertyTable::RecalculateColumns`), also those behind another tab.
+See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md).
+
 ### XGrinder: long converter output overflows the message buffer
 `XGrinder_ShowMessage` (`src/UI/XGrinderApp.cpp:144`, `vsprintf` at `:149`) writes into `gCurMessage`, 1024 bytes
 (`:42`), without a limit. `spool_job` (`src/XPTools/XGrinderShell.cpp:348`) passes it all the output of a converter that

@@ -324,6 +324,7 @@ import. A `QStackedWidget` with three pages: a `WED_Download`, the airports and 
 Reading and importing work without the window: `WED_ReadGatewayAirports`, `WED_ReadGatewayVersions`, `WED_ReadGatewayPack` and `WED_ImportGatewayPacks`
 (`WED_GatewayImport.h`). They return false with a text for the user. For each pack, `<ID>.dat` is imported with `WED_ImportOneAptFile`, and `<ID>.txt` with `WED_ImportText` *into the airport*. Then the
 metadata and the iso3166 country, the optional purge of zones and flatten for packs before 94010, and at the end `gExportTarget = wet_gateway`.
+The import knows no panes: it gives back the IDs of the groups it has made, and `WED_DocumentWindow` closes them in the hierarchy (`WED_HierarchyPanel::Close`) and zooms the map.
 - **What the server sends is data from outside.** A member of the wrong type ends the reading, where JsonCpp throws. Names in a zip, and the airport's ID, with `/`, `\`, `:` or
   control characters are refused before a file of the zip is written, as they become names of files. `WED_ReadGatewayAirports` leaves out airports with such IDs, which become folders in the cache.
 - **Nothing is written into the package.** Each pack is unpacked into a new folder `wed_import_XXXXXX` in the system's temporary folder, which goes on each way out (`TempFolder`). Nothing needs its files after the import. In the package
@@ -357,16 +358,16 @@ WED instances can export in parallel.
   the temporary folder of an upload, `FILE_compress_dir`,
   `XObj8Write` for terrain OBJs, and `FILE_find_dsfs`.
 - [gui-framework.md](gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download) — the rules for the dialogs of the imports, the upload and the metadata update.
-- [wed-map-and-tce.md](wed-map-and-tce.md) — `WED_AptImportDialog` and
-  `WED_GatewayImportDialog` hold the `WED_MapPane*` and call `ZoomShowSel()` after importing.
+- [wed-map-and-tce.md](wed-map-and-tce.md) — `WED_AptImportDialog` holds
+  the `WED_MapPane*` and calls `ZoomShowSel()` after importing. After a Gateway import `WED_DocumentWindow` does.
 - [wed-network-and-filecache.md](wed-network-and-filecache.md) — `gFileCache` domains used for the
   CSV, airport list, versions and scenery blobs, and `curl_http_get_file` for upload.
 - [dsf-library-and-dsftool.md](dsf-library-and-dsftool.md) — `DSFCallbacks_t` writer and reader,
   DSF2Text (used both for the Gateway `ICAO.txt` and for `.txt` DSF import).
 - [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md) — `WriteBitmapToDDS_MT`, BC1/BC3
   choice (`hasPartialTransparency`), bitmap loading for ortho export.
-- [wed-ui-panes.md](wed-ui-panes.md) — menu wiring (`WED_DocumentWindow`), the property pane's
-  `SetClosed` after Gateway import, metadata properties on `WED_Airport`.
+- [wed-ui-panes.md](wed-ui-panes.md) — menu wiring (`WED_DocumentWindow`), the hierarchy panel's
+  `Close` after a Gateway import, metadata properties on `WED_Airport`.
 - [wed-object-model.md](wed-object-model.md) — undo (`MarkUndo`/`UndoToMark`, the operations
   around imports), and hierarchy traversal (`CollectRecursive`, hidden flags) that decides what
   gets exported.

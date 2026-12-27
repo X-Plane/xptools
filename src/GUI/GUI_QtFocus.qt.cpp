@@ -32,7 +32,10 @@ void	GUI_QtFocus::FocusMoved(QWidget * now)
 	// That one keeps its own focus for when it is active again.
 	if (GetCmdParent()) GetCmdParent()->FocusChain(1);
 	GUI_TextTable::EndOpenEdits();			// first, as it does nothing once the editor has lost the focus. It can show an alert.
-	if (alive) TakeFocus();
+	if (!alive) return;
+	// The focus can be elsewhere after it. If the program has lost it, it comes back to the panel.
+	now = QApplication::focusWidget();
+	if (!now || now == mPanel || mPanel->isAncestorOf(now)) TakeFocus();
 }
 
 int		GUI_QtFocus::CanHandleCommand(int command, string& ioName, int& ioCheck)

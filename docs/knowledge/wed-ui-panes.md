@@ -103,11 +103,10 @@ enum domain. For a non-exclusive `prop_EnumSet`, the popup toggles one value in 
 cell's** set, and that whole set is then written to all targets. It is not a per-object toggle.
 
 ### The property UI binds to property names as strings
-The hierarchy pane's columns are the literal names `"Locked"`, `"Hidden"`, `"Name"`, set in
-`WED_DocumentWindow`. `WED_PropertyTable::GetCellContent` special-cases `"Locked"`/`"Hidden"` to
+`WED_PropertyTable::GetCellContent` special-cases `"Locked"`/`"Hidden"` to
 draw lock/eye icons and to show inherited state as `bool_partial`, using `AnyLocked` and
 `AnyHidden`. These come from `PROP_Name("Locked", …)` etc. in `WED_Entity.cpp` and
-`WED_Thing.cpp`. If you rename one, the hierarchy pane silently goes blank. Property names that
+`WED_Thing.cpp`. If you rename one, its cell silently becomes a plain checkbox. `WED_HierarchyModel` asks for these two and `"Name"` by name as well. Property names that
 start with `.` are hidden from the Selection tabs (`RecalculateColumns`).
 
 ### Tab order in the property tab pane is an implicit enum
@@ -183,11 +182,11 @@ implementations live in `WED_GroupCommands.cpp`.
 One window per open package. `WED_StartWindow::HandleCommand(wed_OpenPackage)` constructs a
 `WED_Document` and a `WED_DocumentWindow`, with the **app** as commander parent (`GetCmdParent()`
 of the start window, not the start window itself). The pair is tracked in the static `sDocs` so a
-second open just `Show()`s the existing window. The library and its preview (`WED_LibraryPanel`) are two Qt dock panels, one below the other, and the new hierarchy (`WED_HierarchyPanel`) is a tab behind the library. All else is in the
-OpenGL area in the middle: a `GUI_Packer` with the map's top bar, and two nested `GUI_Splitter`s. In the code, `gui_Split_Horizontal` means a
+second open just `Show()`s the existing window. The library and its preview (`WED_LibraryPanel`) are two Qt dock panels, one below the other, and the hierarchy (`WED_HierarchyPanel`) is a tab behind the library. All else is in the
+OpenGL area in the middle: a `GUI_Packer` with the map's top bar, and a `GUI_Splitter`. In the code, `gui_Split_Horizontal` means a
 left/right split ("BEWARE! HORIZONTAL IS VERTICAL"). From left to right:
 - `WED_MapPane`
-- property side: a `GUI_TabPane` (6 × `WED_PropertyPane(propPane_Selection)` plus `WED_TCEPane` as the "Texture" tab) over the hierarchy `WED_PropertyPane(propPane_Hierarchy)`.
+- property side: a `GUI_TabPane` (6 × `WED_PropertyPane(propPane_Selection)` plus `WED_TCEPane` as the "Texture" tab), over the whole height.
 
 Cross-wiring happens in the constructor and depends on order. The map is made before the library panel, which
 gets it in its constructor and gives it the selected item. `prop_tabs->AddListener(mMapPane)`
@@ -214,12 +213,12 @@ resizes the window. On Wayland a window that is made smaller within the first se
 
 **Splitters** (`mStoredSplit` in `WED_DocumentWindow`) are positions in the whole client area, with the panels, while the panes live in the smaller
 canvas. So `main_split2` really says how wide the property panes are, with the gap before them: client width minus its value.
-- The window keeps what the user *wants*. Only loading, a drag (`KeepMovedSplitters`) and Restore Frames change that. What is shown is worked out from it at
+- The window keeps what the user *wants* of `main_split2`. Only loading, a drag (`KeepMovedSplitters`) and Restore Frames change that. What is shown is worked out from it at
   each change of size (`PlaceSplitters`), so the panes come back when the window grows or a panel closes. Never read the shown position back for the file.
 - With too little room the map gives way first, down to `MIN_MAP_WIDTH`, then the property panes, down to `MIN_RIGHT_WIDTH`. `MIN_CONTENT`
   (300 x 200, the least size of the content beside the panels) is the sum of both widths, so change it with them.
-- `main_split` and `prev_split` place nothing any more. They are still written for older versions of WED, limited so that those show no pane of
-  no size (`OldSplit`).
+- `main_split`, `prop_split` and `prev_split` place nothing any more. They are still written for older versions of WED as they were read, limited so that those show no pane of
+  no size (`OldSplit`). `prop_split` was the one between the hierarchy and the properties.
 - Splitters outside the stored size are replaced by the default ones. Opening and saving alone changes none of these values.
 
 `wed_autoOpenPropPane` / `wed_autoClosePane` are menu-less internal
@@ -275,11 +274,10 @@ and TCE (see [wed-map-and-tce.md](wed-map-and-tce.md)).
 
 ### Property table model (`WED_PropertyTable`)
 One class drives both layouts:
-- **Hierarchy** (`propPane_Hierarchy`): one row per `WED_Thing`, walked from `WED_GetWorld`.
+- **Hierarchy** (`propPane_Hierarchy`): in no window any more, `WED_HierarchyPanel` has replaced it. One row per `WED_Thing`, walked from `WED_GetWorld`.
   `GUI_Table` rows count from the bottom, so `FetchNth` reverses the index. Disclosure state is
   `mOpen` (id→open; a missing entry means open, so new things show expanded). The closed set
-  is no longer stored: `PropertyPane0/Closed` belongs to `WED_HierarchyPanel`. The Gateway importer still receives `mPropPane` so it can collapse
-  groups, so those it closes are neither closed in the new tree nor stored. Drag and drop re-parents through `WED_DoMoveSelectionTo`. This is only allowed when the
+  is no longer stored: `PropertyPane0/Closed` belongs to `WED_HierarchyPanel`. Drag and drop re-parents through `WED_DoMoveSelectionTo`. This is only allowed when the
   pane is not selection-only and has no class filter (`mFilter`, always empty in WED today). The
   root world row is not editable.
 - **Selection** (`propPane_Selection` → vertical, dynamic columns, selection-only): **one column per
@@ -303,7 +301,7 @@ Polygon rings (children of `WED_GISPolygon`) always show Locked/Hidden as partia
 set.
 
 ### Hierarchy as a Qt model (`WED_HierarchyModel.qt.*`)
-The model of the tree in `WED_HierarchyPanel`, which is to replace the hierarchy pane. Until then a document window has both.
+The model of the tree in `WED_HierarchyPanel`, which has replaced the old hierarchy pane.
 - **A snapshot of IDs**, made by `Fill`, because WED changes its tree first and sends `msg_ArchiveChanged` after the command. `Fill` compares it with the
   last one and resets the model only if they differ, so the view loses open folders and selection only then. Names, icons and flags are asked from the
   document each time. In between, an ID can be of something that is gone; its row is then empty.
@@ -319,7 +317,7 @@ The model of the tree in `WED_HierarchyPanel`, which is to replace the hierarchy
 - After `Detach` none of its functions (`on_rename`, `can_drop`, `on_drop`) is called any more. They are not cleared, as one of them can be the reason for the `Detach` and still be running.
 
 ### Hierarchy panel (`WED_HierarchyPanel`)
-A `QTreeView` over that model, in a dock panel that is a tab behind the library. `FromPrefs` and `ToPrefs` read and write the closed folders, as `PropertyPane0/Closed` (the name is from the old pane).
+A `QTreeView` over that model, in a dock panel that is a tab behind the library. `FromPrefs` and `ToPrefs` read and write the closed folders, as `PropertyPane0/Closed` (the name is from the old pane). `Close` adds to them, for the groups of a Gateway import; it works inside the command that makes them, and after it.
 - **The document's selection is the truth.** The tree's own is a copy, by `MarkSelected`; `mMarking` keeps that from coming back as a gesture. `Select` goes the other way: one step "Change Selection" per
   click, key or drawn selection, and none if nothing changes. With the left button that is at its release: Qt selects at the press and again while the mouse draws, which would be many steps. `CommitOperation` sends `msg_ArchiveChanged` before it returns, so `ReceiveMessage` runs inside `Select`; `mSelected` is set before, else the tree would scroll.
 - **What is selected but has no row** (a node of a taxiway, say) is dropped by a plain click, else Delete would remove something that the tree doesn't show. With Ctrl, or by a click on an icon, it stays.

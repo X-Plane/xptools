@@ -216,3 +216,4 @@
 2026-12-27 | fix | Hierarchy panel: Ctrl on a lock survives a question, the current row survives a deletion during a search, a closed folder opens under a waiting drag; `bigHierarchy` compares with a measure → wed-ui-panes.md
 2026-12-27 | fix | Hierarchy panel: a drag after a shortcut moves only what is marked, no drag from an old place after a lost release, a drop into a closed folder opens it → wed-ui-panes.md
 2026-12-27 | fix | `GetObj` and `GetAGP` remember which files they could not read, by size and time → wed-core-services.md, punch list
+2026-12-27 | update | The old hierarchy pane is out of the document window: `prop_split` is only kept for older versions, a Gateway import gives back its groups, focus after an alert that a click in a panel brings → wed-ui-panes.md, wed-import-export.md, gui-framework.md, punch list (redraw of the map)

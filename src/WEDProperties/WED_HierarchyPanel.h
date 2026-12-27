@@ -31,6 +31,7 @@ public:
 
 	void			FromPrefs(IDocPrefs * prefs);			// opens all folders that aren't in there
 	void			ToPrefs(IDocPrefs * prefs);
+	void			Close(const set<int>& folders);			// besides those that are closed. They may be so new that no message told of them yet.
 
 	void			EndEdit(bool save);						// save: a name that is being typed becomes a command of its own. Else it is dropped.
 	bool			HasTypedName(void) const;				// a name is being edited, and its text isn't the thing's name

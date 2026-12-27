@@ -1176,3 +1176,40 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **During a search** all folders are open already. When it ends, the folders above what is selected open anyway.
 - **Undo** puts the objects back and leaves the folder open: which folders are open is no part of an undo step.
 - **Reverse:** `expand` and `Reveal` in `WED_HierarchyPanel::Drop`.
+
+## 116. A Gateway import gives back its groups, and the window closes them (2026-12-27, part 8, Task 8)
+
+- **Question:** the import closes the groups it makes, so that a large airport doesn't fill the tree. It did that in the old pane, which is gone.
+- **Options:** give the import the new panel, and call `Close` inside its command; let it return the groups.
+- **Choice:** it returns their IDs. The dialog calls a function of the window, which closes them and zooms the map. So the import knows neither the map nor a panel.
+- **`Close` also works before the command ends,** when the tree has no rows for the groups yet.
+- **They are closed in the file too.** Since the new panel stores the closed folders, those of an import were not.
+- **Undo** doesn't open anything: the groups are gone then, and only what exists is stored.
+- **Reverse:** `WED_ImportGatewayPacks` and `case wed_ImportGateway` in `WED_DocumentWindow.cpp`.
+
+## 117. The place of the splitter above the properties is only kept for older versions (2026-12-27, part 8, Task 8)
+
+- **Question:** `window/prop_split` places nothing any more. An older WED that opens the file still uses it.
+- **Choice:** it is written as it was read, as `main_split` and `prev_split` are. In a window that is now too low for it, 100 pixels are left above it, so that an older version shows both panes.
+- **Restore Frames** no longer sets it: that is about what this window shows.
+- **Before,** it was scaled when the window was larger or smaller than the screen allows. Now it isn't, as nobody sees it here.
+- **Reverse:** `OldSplit(mStoredSplit[2], ...)` in `WED_DocumentWindow.cpp`.
+
+## 118. The properties have the whole height at the right (2026-12-27, part 8, Task 8)
+
+- **Choice:** the tabs of the properties take the room of the old hierarchy. The width stays, and so does its default, a third of the window.
+- **Looked at** in light and dark, in small and large windows, with the pictures from before beside them.
+- **Cost:** with few properties much of the column is empty. The properties are to become a panel themselves.
+
+## 119. After an alert that a click in a panel has brought, the focus stays where Qt has it (2026-12-27, part 8, Task 8)
+
+- **Question:** a click in a panel ends an edit in WED's own panes. That can ask something (the name of a runway in use), and the focus can be on the map after it. WED's focus went to the panel all the same.
+- **Choice:** the panel takes WED's focus only if Qt's is still in it, or if the program has none at all, as then it comes back to the panel.
+- **Reverse:** the last lines of `GUI_QtFocus::FocusMoved`.
+
+## 120. Files of objects that can't be read are remembered (2026-12-27, part 8, Task 8)
+
+- **Question:** a missing or damaged object file was looked for at each redraw. With 50 000 objects of one missing file a redraw took 10 s.
+- **Choice:** `WED_ResourceMgr` remembers them with size and time, as it did for rasters. It reads one again only if it has changed, or if it is there and could not even be opened.
+- **Cost:** each use still asks the disk for size and time: about 280 ms for 50 000 objects in view.
+- **Reverse:** `mBadObj` and `mBadAGP` in `WED_ResourceMgr`.
