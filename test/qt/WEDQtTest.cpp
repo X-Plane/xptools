@@ -69,7 +69,9 @@
 #include "WED_Line_Selector.h"
 #include "WED_GatewayExport.h"
 #include "WED_HierarchyModel.qt.h"
+#include "WED_HierarchyPanel.h"
 #include "WED_MapToolNew.h"
+#include "WED_Messages.h"
 #include "WED_Sign_Editor.h"
 #include "WED_ToolInfoAdapter.h"
 #include "WED_Map.h"
@@ -9968,11 +9970,11 @@ private Q_SLOTS:
 		FILL(doc);
 		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
 		QCOMPARE(AddTo(apt, ("[{\"class\": \"WED_Group\", \"props\": {\"hierarchy.name\": \"Shut\"}, \"children\": [" + Towers(3, "In") + "]}," + Towers(80, "T") + "]").c_str()), string());
-		doc.d->Save();
-		doc.d->Revert();									// the file has fewer decimals
 		Hierarchy tree(doc);
 		const int shut = doc.Find("Shut")->GetID();
 		tree.list->collapse(tree.Row("Shut"));
+		doc.d->Save();										// with the closed folder, as reverting brings back what is in the file
+		doc.d->Revert();									// it has fewer decimals
 		tree.list->verticalScrollBar()->setValue(30);
 		QCOMPARE(NewSteps(doc, [&] { tree.Click("T40"); tree.Click("T41", 0, Qt::ControlModifier); }), QStringList({ "Change Selection", "Change Selection" }));
 
@@ -10026,6 +10028,329 @@ private Q_SLOTS:
 		QVERIFY(doc.Find("T50"));
 		AFTER("undo revert", gui_Undo, { });
 		QCOMPARE(NewSteps(doc, [&] { tree.Click("T51"); doc.Key(Qt::Key_Down); }), QStringList({ "Change Selection", "Change Selection" }));
+	}
+
+	static set<int>	ClosedIn(const string& file)			// the folders that a file has as closed
+	{
+		string xml = ReadFile(file);
+		const size_t from = xml.find("<pref name=\"PropertyPane0/Closed\">");
+		set<int> ids;
+		if (from == string::npos) return ids;
+		xml = xml.substr(from, xml.find("</pref>", from) - from);
+		for (size_t p = 0; (p = xml.find("<item value=\"", p)) != string::npos; ++p) ids.insert(atoi(xml.c_str() + p + 13));
+		return ids;
+	}
+	static void	SetClosedIn(const string& file, int id)		// 0: the file doesn't say
+	{
+		string xml = ReadFile(file);
+		if (const size_t old = xml.find("<pref name=\"PropertyPane0/Closed\">"); old != string::npos) xml.erase(old, xml.find("</pref>", old) + 7 - old);
+		if (id) xml.insert(xml.find("<prefs>") + 7, "\n<pref name=\"PropertyPane0/Closed\"><item value=\"" + to_string(id) + "\"/></pref>");
+		QFile f(QString::fromStdString(file));
+		QVERIFY(f.open(QIODevice::WriteOnly));
+		f.write(xml.data(), xml.size());
+	}
+	static string	GroupOf(const char * name, const string& things)		// JSON
+	{
+		return string("{\"class\": \"WED_Group\", \"props\": {\"hierarchy.name\": \"") + name + "\"}, \"children\": [" + things + "]}";
+	}
+
+	void closedFoldersAreStored()							// by their IDs, as in older versions
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + GroupOf("One", Towers(2, "a")) + "," + GroupOf("Two", Towers(2, "b")) + "]").c_str()), string());
+		const string file = doc.File();
+		doc.d->Save();
+		QCOMPARE(ClosedIn(file), set<int>());
+		CloseAll();
+		Open(doc);
+		const int one = doc.Find("One")->GetID(), two = doc.Find("Two")->GetID();
+		CloseAll();
+		SetClosedIn(file, one);
+		Open(doc);
+		optional<Hierarchy> tree(doc);
+		auto closed = [&]
+		{
+			set<int> ids;
+			for (int id : tree->model->GetFolders())
+				if (!tree->list->isExpanded(tree->model->Find(id))) ids.insert(id);
+			return ids;
+		};
+		QCOMPARE(closed(), set<int>{ one });
+		QVERIFY(!doc.d->IsDirty());
+
+		tree->list->expand(tree->Row("One"));
+		tree->list->collapse(tree->Row("Two"));
+		doc.d->Save();
+		QCOMPARE(ClosedIn(file), set<int>{ two });
+
+		// A search opens everything, and none of that is stored
+		tree->search->setText("b1");
+		QCOMPARE(closed(), set<int>());
+		doc.d->Save();
+		QCOMPARE(ClosedIn(file), set<int>{ two });
+		tree->list->collapse(tree->list->model()->index(0, 0));
+		doc.d->Save();
+		QCOMPARE(ClosedIn(file), set<int>{ two });
+		tree->search->clear();
+		QCOMPARE(closed(), set<int>{ two });
+
+		// What is new is open. What is gone isn't stored, but is closed again if undo brings it back.
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + GroupOf("Three", Towers(2, "c")) + "]").c_str()), string());
+		QCOMPARE(closed(), set<int>{ two });
+		tree->Click("Two");
+		doc.w->HandleCommand(gui_Clear);
+		QVERIFY(!doc.Find("Two"));
+		doc.d->Save();
+		QCOMPARE(ClosedIn(file), set<int>());
+		doc.w->HandleCommand(gui_Undo);
+		QCOMPARE(closed(), set<int>{ two });
+		doc.d->Save();
+		QCOMPARE(ClosedIn(file), set<int>{ two });
+
+		// Reverting takes it from the file, also during a search
+		tree->list->expand(tree->Row("Two"));
+		tree->list->collapse(tree->Row("One"));
+		sAnswers = { 1, 1, 1 };								// if it asks "Are you sure ..."
+		doc.w->HandleCommand(gui_Revert);
+		QCOMPARE(closed(), set<int>{ two });
+		SetClosedIn(file, one);
+		tree->search->setText("b1");
+		doc.w->HandleCommand(gui_Revert);
+		QCOMPARE(closed(), set<int>());
+		tree->search->clear();
+		QCOMPARE(closed(), set<int>{ one });
+		SetClosedIn(file, 0);
+		doc.w->HandleCommand(gui_Revert);
+		QCOMPARE(closed(), set<int>());
+
+		tree->list->collapse(tree->Row("One"));
+		doc.d->Save();
+		CloseAll();
+		Open(doc);
+		tree.emplace(doc);
+		QCOMPARE(closed(), set<int>{ one });
+	}
+
+	void treeSearch()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + GroupOf("Shut", Towers(2, "In")) + "]").c_str()), string());
+		Hierarchy tree(doc);
+		tree.list->collapse(tree.Row("Shut"));
+		const QStringList all = tree.Rows();
+		QCOMPARE(all.mid(1), QStringList({ "Shut", "Taxi", "Hangar", "Tower" }));
+		tree.Click("Hangar");
+		QTRY_VERIFY(tree.IsOnly("Hangar"));
+		const string before = doc.Content();
+
+		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.search->mapTo(ImplOf(doc.w), tree.search->rect().center()));
+		QTRY_VERIFY(tree.search->hasFocus());
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			doc.Type("hang");
+			QCOMPARE(tree.search->text(), QString("hang"));
+			QCOMPARE(tree.Rows(), QStringList({ all[0], "Hangar" }));
+			QCOMPARE(tree.Marked(), tree.Selected());
+			doc.Key(Qt::Key_Return);
+			doc.Key(Qt::Key_Enter, Qt::KeypadModifier);
+			doc.Key(Qt::Key_Escape);
+			QVERIFY(tree.search->hasFocus());
+			QCOMPARE(tree.search->text(), QString("hang"));
+			for (int n = 0; n < 4; ++n) doc.Key(Qt::Key_Backspace);
+			QCOMPARE(tree.Rows(), all);
+			QVERIFY(tree.IsOnly("Hangar"));
+			doc.Type("IN1");								// in a closed folder. Upper case is the same.
+			QCOMPARE(tree.Rows(), QStringList({ all[0], "Shut", "In1" }));
+			QCOMPARE(tree.Marked().size(), size_t(0));
+			tree.search->clear();
+			QCOMPARE(tree.Rows(), all);
+			QVERIFY(tree.IsOnly("Hangar"));
+			tree.search->setText("zzz");
+			QCOMPARE(tree.Rows(), QStringList());
+			tree.search->clear();
+			QCOMPARE(tree.Rows(), all);
+		}), QStringList());
+		QVERIFY(doc.Content() == before);
+		QVERIFY(tree.IsOnly("Hangar"));
+
+		// If everything is found, the rows are the same as before, but not what is open
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), ("[" + GroupOf("Qa", Towers(2, "Qb")) + "]").c_str()), string());
+		doc.Select(all[0].toStdString());
+		doc.w->HandleCommand(gui_Clear);
+		QCOMPARE(tree.Rows(), QStringList({ "Qa", "Qb0", "Qb1" }));
+		tree.list->collapse(tree.Row("Qa"));
+		tree.search->setText("q");
+		QCOMPARE(tree.Rows(), QStringList({ "Qa", "Qb0", "Qb1" }));
+		tree.search->clear();
+		QCOMPARE(tree.Rows(), QStringList("Qa"));
+		doc.w->HandleCommand(gui_Undo);
+		QCOMPARE(tree.Rows().mid(2), all.mid(1));
+
+		// Changes of the document leave the search on
+		tree.search->setText("hang");
+		tree.Click("Hangar");
+		doc.w->HandleCommand(gui_Clear);
+		QCOMPARE(tree.Rows(), QStringList());
+		doc.w->HandleCommand(gui_Undo);
+		QCOMPARE(tree.Rows(), QStringList({ all[0], "Hangar" }));
+		QVERIFY(tree.IsOnly("Hangar"));
+
+		// What was picked among the results can be seen when they go
+		tree.search->clear();
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Towers(200, "T") + "]").c_str()), string());
+		tree.search->setText("t17");
+		tree.Click("T177");
+		tree.search->clear();
+		QVERIFY(tree.IsOnly("T177") && tree.IsInView("T177"));
+	}
+
+	void bigHierarchy_data()
+	{
+		QTest::addColumn<int>("groups");
+		QTest::newRow("15 groups") << 15;
+		QTest::newRow("2000 groups") << 2000;
+	}
+	void bigHierarchy()										// 50000 objects make nobody wait
+	{
+		QFETCH(int, groups);
+		const int count = 50000, limit = qEnvironmentVariableIsSet("CI") ? 450 : 150;		// ms. The machines of the CI are slow.
+		Doc doc = NewDoc();
+		WED_Thing * world = WED_GetWorld(doc.d);
+		WED_Archive * archive = doc.d->GetArchive();
+		const int bounds[4] = { 50, 50, 650, 850 };
+		TestWindow window(bounds);
+		window.AddPanel("library", "Library", xwin_panel_left, 300, new QWidget);
+		WED_HierarchyPanel panel(&window, doc.w, archive, doc.d);		// one that does only what is timed here. The document's window has six tables more.
+		archive->RemoveListener(&panel);
+		QDockWidget * dock = ImplOf(&window)->findChild<QDockWidget *>("hierarchy");
+		QTRY_VERIFY(!dock->widget()->isVisible());			// the library covers it
+		ToFront(dock);
+		QTreeView * list = dock->findChild<QTreeView *>();
+		QLineEdit * search = dock->findChild<QLineEdit *>();
+		WED_HierarchyModel * model = static_cast<WED_HierarchyModel *>(list->model());
+		QTRY_VERIFY(list->viewport()->height() > 300);
+
+		map<string, qint64> best;
+		auto timed = [&](const string& what, std::function<void(void)> f)
+		{
+			QElapsedTimer clock;
+			clock.start();
+			f();
+			const qint64 work = clock.elapsed();
+			list->viewport()->grab();
+			const qint64 all = clock.elapsed();
+			fprintf(stderr, "TIME   : %6lld ms, %lld of them to draw: %s, %d groups\n", (long long) all, (long long) (all - work), what.c_str(), groups);
+			best[what] = best.count(what) ? min(best[what], all) : all;
+		};
+		auto changed = [&](intptr_t what) { panel.ReceiveMessage(archive, msg_ArchiveChanged, what); };
+		auto rows = [&] { int n = 0; for (QModelIndex i = model->index(0, 0); i.isValid(); i = list->indexBelow(i)) ++n; return n; };
+		auto marked = [&] { return int(model->GetIDs(list->selectionModel()->selection()).size()); };
+
+		vector<int> objects;
+		QElapsedTimer clock;
+		clock.start();
+		world->StartCommand("Make");
+		for (int g = 0; g < groups; ++g)
+		{
+			WED_Group * group = WED_Group::CreateTyped(archive);
+			group->SetName("Group " + to_string(g));
+			group->SetParent(world, g);
+			for (int n = 0; n < count / groups + (g < count % groups); ++n)
+			{
+				WED_ObjPlacement * o = WED_ObjPlacement::CreateTyped(archive);
+				o->SetName("Object " + to_string(objects.size()));
+				o->SetResource("lib/test/shed.obj");
+				o->SetParent(group, n);
+				objects.push_back(o->GetID());
+			}
+		}
+		world->CommitCommand();
+		fprintf(stderr, "TIME   : %6lld ms in the whole window: make them, %d groups\n", (long long) clock.elapsed(), groups);
+		QCOMPARE(int(objects.size()), count);
+
+		auto slow = [&]
+		{
+			QStringList all;
+			for (auto& [what, ms] : best) if (ms > limit) all << QString("%1: %2 ms").arg(QString::fromStdString(what)).arg(ms);
+			return all;
+		};
+		for (int round = 0; round < 3 && (!round || !slow().isEmpty()); ++round)		// again if something was slow: it can be the machine
+		{
+			if (round)
+			{
+				doc.w->HandleCommand(gui_Undo);
+				changed(wed_Change_Any);
+				QCOMPARE(rows(), 0);
+				doc.w->HandleCommand(gui_Redo);
+			}
+			timed("everything is new", [&] { changed(wed_Change_CreateDestroy | wed_Change_Topology); });
+			QCOMPARE(rows(), count + groups);
+			timed("nothing has changed", [&] { changed(wed_Change_Topology); });
+			for (int each : { 1, 2 })							// not committed: the document's window would need long for so many
+			{
+				const string which = each == 1 ? " (all are selected)" : " (every second one is selected)";
+				ISelection * sel = WED_GetSelect(doc.d);
+				world = WED_GetWorld(doc.d);
+				world->StartOperation("Select");
+				sel->Clear();
+				for (int n = 0; n < count; n += each) sel->Insert(dynamic_cast<ISelectable *>(archive->Fetch(objects[n])));
+				timed("select" + which, [&] { changed(wed_Change_Selection); });
+				QCOMPARE(marked(), count / each);
+				timed("search, many are found" + which, [&] { search->setText("7"); });
+				QVERIFY(marked() > count / each / 5 && marked() < count / each);
+				timed("search ends" + which, [&] { search->clear(); });
+				QCOMPARE(marked(), count / each);
+				qsizetype can = 0;
+				timed("a drag starts" + which, [&] { for (const QModelIndex& i : list->selectionModel()->selectedIndexes()) can += i.flags().testFlag(Qt::ItemIsDragEnabled); });
+				QCOMPARE(can, qsizetype(count) / each * WED_HierarchyModel::ColumnCount);
+				world->AbortOperation();
+			}
+			timed("select none", [&] { changed(wed_Change_Selection); });
+			QCOMPARE(marked(), 0);
+			timed("search, many are found", [&] { search->setText("1"); });
+			QVERIFY(rows() > count / 3 && rows() < count);
+			timed("search, few are found", [&] { search->setText("777"); });
+			QVERIFY(rows() > 0 && rows() < count / 100);
+			timed("search, none is found", [&] { search->setText("777q"); });
+			QCOMPARE(rows(), 0);
+			timed("search ends", [&] { search->clear(); });
+			QCOMPARE(rows(), count + groups);
+
+			const vector<int> folders = model->GetFolders();
+			doc.d->WriteIntSetPref("PropertyPane0/Closed", set<int>(folders.begin(), folders.end()));
+			timed("all folders close", [&] { panel.FromPrefs(doc.d); });
+			QCOMPARE(rows(), groups);
+			timed("search, all are found, in closed folders", [&] { search->setText("o"); });
+			QCOMPARE(rows(), count + groups);
+			timed("search ends, all folders close", [&] { search->clear(); });
+			QCOMPARE(rows(), groups);
+			doc.d->WriteIntSetPref("PropertyPane0/Closed", set<int>());
+			timed("all folders open", [&] { panel.FromPrefs(doc.d); });
+			QCOMPARE(rows(), count + groups);
+		}
+
+		// The whole window, only to look at
+		Hierarchy tree(doc);
+		auto look = [&](const char * what, std::function<void(void)> f)
+		{
+			clock.start();
+			f();
+			QCoreApplication::processEvents();
+			fprintf(stderr, "TIME   : %6lld ms in the whole window: %s, %d groups\n", (long long) clock.elapsed(), what, groups);
+		};
+		look("click", [&] { tree.Click("Object 5"); });
+		QVERIFY(tree.IsOnly("Object 5"));
+		look("another click", [&] { tree.Click("Object 7"); });
+		look("Select All", [&] { doc.w->HandleCommand(gui_SelectAll); });
+		QCOMPARE(int(tree.Selected().size()), groups);
+		look("letter in the search", [&] { tree.search->setText("7"); });
+		look("search ends", [&] { tree.search->clear(); });
+		look("undo of the three selections", [&] { for (int n = 0; n < 3; ++n) doc.w->HandleCommand(gui_Undo); });
+		look("undo of all", [&] { doc.w->HandleCommand(gui_Undo); });
+		QCOMPARE(tree.Rows(), QStringList());
+		QVERIFY2(slow().isEmpty(), qPrintable(slow().join(", ")));
 	}
 
 	void hiddenTreeGetsNoKeys()								// Delete there would remove what nobody can see

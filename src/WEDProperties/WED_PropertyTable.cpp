@@ -1076,21 +1076,6 @@ void WED_PropertyTable::SetClosed(const set<int>& closed_list)
 	BroadcastMessage(GUI_TABLE_CONTENT_RESIZED,0);
 }
 
-void WED_PropertyTable::GetClosed(set<int>& closed_list)
-{
-	closed_list.clear();
-	WED_Thing * root = WED_GetWorld(mResolver);
-	WED_Archive * arch = root->GetArchive();
-
-	for (hash_map<int, int>::iterator it = mOpen.begin(); it != mOpen.end(); ++it)
-	{
-		if ((arch->Fetch(it->first) != NULL) && (!GetOpen(it->first)))
-		{
-			closed_list.insert(it->first);
-		}
-	}
-}
-
 //--IFilterable----------------------------------------------------------------
 void WED_PropertyTable::SetFilter(const string & filter)
 {

@@ -172,7 +172,6 @@ public:
 							intptr_t				inParam);
 
 	virtual	void    SetClosed(const set<int>& closed_list);
-	virtual	void    GetClosed(		set<int>& closed_list);
 
 	void	SetFilter(const string& filter);
 

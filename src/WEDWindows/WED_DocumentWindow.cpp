@@ -304,7 +304,7 @@ WED_DocumentWindow::WED_DocumentWindow(
 	mMapPane->FromPrefs(inDocument);
 	mMapPreviewWindow->FromPrefs(inDocument);
 	mMapPreviewPane->FromPrefs(inDocument);
-	mPropPane->FromPrefs(inDocument,0);
+	mHierarchy->FromPrefs(inDocument);
 	// doc/use_feet and doc/InfoDMS are global only preferences now, not read from each document any more
 #if GATEWAY_IMPORT_MODE
 	gExportTarget = wet_latest_xplane;
@@ -738,7 +738,7 @@ void	WED_DocumentWindow::ReceiveMessage(
 		mMapPane->ToPrefs(prefs);
 		mMapPreviewPane->ToPrefs(prefs);
 		mMapPreviewWindow->ToPrefs(prefs);
-		mPropPane->ToPrefs(prefs,0);
+		mHierarchy->ToPrefs(prefs);
 
 		// not writing doc/use_feet any more. Its a global preference now.
 		prefs->WriteIntPref("doc/export_target",gExportTarget);
@@ -783,7 +783,7 @@ void	WED_DocumentWindow::ReceiveMessage(
 		mMapPane->FromPrefs(prefs);
 		mMapPreviewWindow->FromPrefs(prefs);
 		mMapPreviewPane->FromPrefs(prefs);
-		mPropPane->FromPrefs(prefs,0);
+		mHierarchy->FromPrefs(prefs);
 
 		// doc/use_feet and doc/InfoDMS are global only preferences now, not read from each document any more
 	#if GATEWAY_IMPORT_MODE

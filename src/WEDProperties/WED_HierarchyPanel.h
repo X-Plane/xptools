@@ -3,12 +3,11 @@
 
 #include "GUI_Listener.h"
 #include <set>
-#include <string>
 
 using std::set;
-using std::string;
 
 class	GUI_Commander;
+class	IDocPrefs;
 class	IResolver;
 class	WED_Archive;
 class	XWin;
@@ -22,6 +21,9 @@ public:
 								 WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver);
 	virtual						~WED_HierarchyPanel();
 
+	void			FromPrefs(IDocPrefs * prefs);			// opens all folders that aren't in there
+	void			ToPrefs(IDocPrefs * prefs);
+
 	virtual	void	ReceiveMessage(
 							GUI_Broadcaster *		inSrc,
 							intptr_t    			inMsg,
@@ -31,7 +33,7 @@ private:
 
 	struct Widgets;
 
-	void			Update(const string& search);	// fills the model, and keeps open folders, current row and place
+	void			Update(bool new_search);		// fills the model with what the search finds, and keeps open folders, current row and place
 	void			KeepClosed(void);				// mClosed from the view. Not while searching.
 	void			OpenFolders(void);				// the view from mClosed; all while searching
 	void			MarkSelected(void);				// mSelected in the tree

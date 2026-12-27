@@ -278,8 +278,8 @@ One class drives both layouts:
 - **Hierarchy** (`propPane_Hierarchy`): one row per `WED_Thing`, walked from `WED_GetWorld`.
   `GUI_Table` rows count from the bottom, so `FetchNth` reverses the index. Disclosure state is
   `mOpen` (id→open; a missing entry means open, so new things show expanded). The closed set
-  persists as `PropertyPane0/Closed`. The Gateway importer receives `mPropPane` so it can collapse
-  groups. Drag and drop re-parents through `WED_DoMoveSelectionTo`. This is only allowed when the
+  is no longer stored: `PropertyPane0/Closed` belongs to `WED_HierarchyPanel`. The Gateway importer still receives `mPropPane` so it can collapse
+  groups, so those it closes are neither closed in the new tree nor stored. Drag and drop re-parents through `WED_DoMoveSelectionTo`. This is only allowed when the
   pane is not selection-only and has no class filter (`mFilter`, always empty in WED today). The
   root world row is not editable.
 - **Selection** (`propPane_Selection` → vertical, dynamic columns, selection-only): **one column per
@@ -319,13 +319,16 @@ The model of the tree in `WED_HierarchyPanel`, which is to replace the hierarchy
 - After `Detach` none of its functions (`on_rename`, `can_drop`, `on_drop`) is called any more. They are not cleared, as one of them can be the reason for the `Detach` and still be running.
 
 ### Hierarchy panel (`WED_HierarchyPanel`)
-A `QTreeView` over that model, in a dock panel that is a tab behind the library. The search field does nothing yet.
+A `QTreeView` over that model, in a dock panel that is a tab behind the library. `FromPrefs` and `ToPrefs` read and write the closed folders, as `PropertyPane0/Closed` (the name is from the old pane).
 - **The document's selection is the truth.** The tree's own is a copy, by `MarkSelected`; `mMarking` keeps that from coming back as a gesture. `Select` goes the other way: one step "Change Selection" per
   click, key or drawn selection, and none if nothing changes. With the left button that is at its release (`mHeld`): Qt selects at the press and again while the mouse draws, which would be two steps. `CommitOperation` sends `msg_ArchiveChanged` before it returns, so `ReceiveMessage` runs inside `Select`; `mSelected` is set before, else the tree would scroll.
 - **What is selected but has no row** (a node of a taxiway, say) is dropped by a plain click, else Delete would remove something that the tree doesn't show. With Ctrl, or by a click on an icon, it stays.
   Qt sends no signal for a click on a row that is marked already, so the view reports the end of each left click itself (`on_select`). A click on a folder's triangle isn't one: Qt never calls `selectionCommand` for it.
 - A click on the lock or the eye selects nothing, but it makes that cell the current one. F2 then has nothing to edit.
-- **`Fill` resets the model**, so `Update` puts back closed folders (`mClosed`, by ID, also of folders that are gone, as undo brings them back), the current row and the first row in view.
+- **`Fill` resets the model**, so `Update` puts back closed folders (`mClosed`, by ID, also of folders that are gone, as undo brings them back; only those that are there go into the file), the current row and the first row in view.
+- **Search:** all folders are open meanwhile, and `KeepClosed` leaves `mClosed` alone, so what is opened or closed among the results is forgotten. `Update(true)` goes on even if the rows are the same as before (everything was found), as the folders aren't.
+- Before you open or close many folders, call `scheduleDelayedItemsLayout`. Without a pending layout Qt lays out the tree again for each one: 100 ms instead of 20 for 2000 folders.
+- 50 000 objects take 20 to 110 ms per action (`bigHierarchy` in `WEDQtTest`); half of the longest is drawing many separate selected rows.
 - `Reveal` scrolls only if no selected row is in view, and never opens a folder. `QTreeView::scrollTo` and `setCurrentIndex` with auto scroll do open them, so ask `CanScrollTo` first. It works for a covered tree too.
 - Behind the library the tree is hidden: `raise()` its panel before you give it the focus.
 - `Select` can end with the window gone (moderator mode runs commands), so look at `XWinQtImpl::owner` before you touch a member after that. The view lives longer than the panel; its `on_select` checks a `QPointer`.

@@ -13,6 +13,7 @@
 #include "WED_TruckDestination.h"
 #include "WED_TruckParkingLocation.h"
 #include "GUI_QtFocus.qt.h"
+#include "IDocPrefs.h"
 #include "IOperation.h"
 #include "ISelection.h"
 #include "XWin.qt.h"
@@ -33,6 +34,7 @@
 using std::vector;
 
 #define PANEL_WIDTH		300		// that of the library
+#define CLOSED_PREF		"PropertyPane0/Closed"		// the name from when it was a property pane
 
 /************************************************************************************************************
  * VIEW
@@ -43,6 +45,8 @@ class HierarchyView : public QTreeView {
 public:
 
 	std::function<void(void)>	on_select;		// a gesture of the left button is over, also one that leaves the tree's own selection as it was
+
+	using QTreeView::scheduleDelayedItemsLayout;
 
 	bool	IsHeld(void) const			{ return mHeld; }								// the left button is down: the selection can still change
 	bool	KeepsOthers(void) const		{ return mKeepOthers; }							// what is selected but has no row stays so
@@ -156,8 +160,14 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 	list->on_select = [this, alive] { if (alive) Select(); };
 	window->AddPanel("hierarchy", "Hierarchy", xwin_panel_left, PANEL_WIDTH, box, 0, "library");
 
-	Update("");
+	Update(false);
 	MarkSelected();
+	QObject::connect(mWidgets->search, &QLineEdit::textChanged, mWidgets->focus.get(), [this]
+	{
+		Update(true);
+		MarkSelected();
+		Reveal();
+	});
 	QObject::connect(list->selectionModel(), &QItemSelectionModel::selectionChanged, mWidgets->focus.get(), [this] { Select(); });
 	archive->AddListener(this);
 }
@@ -182,11 +192,12 @@ void	WED_HierarchyPanel::KeepClosed(void)
 void	WED_HierarchyPanel::OpenFolders(void)
 {
 	WED_HierarchyModel * model = mWidgets->model;
+	mWidgets->list->scheduleDelayedItemsLayout();			// else Qt lays the tree out again for each folder
 	for (int id : model->GetFolders())
 		mWidgets->list->setExpanded(model->Find(id), model->IsSearching() || !mClosed.count(id));
 }
 
-void	WED_HierarchyPanel::Update(const string& search)
+void	WED_HierarchyPanel::Update(bool new_search)
 {
 	QTreeView * list = mWidgets->list;
 	WED_HierarchyModel * model = mWidgets->model;
@@ -194,7 +205,7 @@ void	WED_HierarchyPanel::Update(const string& search)
 	const int first = model->GetID(list->indexAt(QPoint(0, 0))), current = model->GetID(list->currentIndex());
 	const int place = list->verticalScrollBar()->value();
 	QScopedValueRollback marking(mMarking, true);
-	if (!model->Fill(search)) return;
+	if (!model->Fill(mWidgets->search->text().toStdString()) && !new_search) return;		// the same rows can be open now, or closed again
 	OpenFolders();
 	list->setAutoScroll(false);								// else it opens the folders of the item
 	list->selectionModel()->setCurrentIndex(model->Find(current), QItemSelectionModel::NoUpdate);
@@ -282,13 +293,29 @@ void	WED_HierarchyPanel::Select(void)
 	parent->DispatchHandleCommand(atc ? wed_MapATC : wed_MapSelection);
 }
 
+void	WED_HierarchyPanel::FromPrefs(IDocPrefs * prefs)
+{
+	mClosed.clear();										// ReadIntSetPref leaves it alone if there is nothing to read
+	prefs->ReadIntSetPref(CLOSED_PREF, mClosed);
+	if (mWidgets->box) OpenFolders();
+}
+
+void	WED_HierarchyPanel::ToPrefs(IDocPrefs * prefs)
+{
+	if (mWidgets->box) KeepClosed();
+	set<int> closed;
+	for (int id : mClosed)
+		if (mArchive->Fetch(id)) closed.insert(id);
+	prefs->WriteIntSetPref(CLOSED_PREF, closed);
+}
+
 void	WED_HierarchyPanel::ReceiveMessage(
 							GUI_Broadcaster *		inSrc,
 							intptr_t    			inMsg,
 							intptr_t				inParam)
 {
 	if (inMsg != msg_ArchiveChanged || !mWidgets->box) return;
-	if (inParam & (wed_Change_CreateDestroy | wed_Change_Topology)) Update("");
+	if (inParam & (wed_Change_CreateDestroy | wed_Change_Topology)) Update(false);
 	const set<int> selected = SelectedIn(mResolver);
 	const bool changed = selected != mSelected;
 	mSelected = selected;

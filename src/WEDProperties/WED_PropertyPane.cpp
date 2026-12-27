@@ -174,31 +174,6 @@ void	WED_PropertyPane::SetClosed(set<int> id)
 	mPropertyTable.SetClosed(id);
 }
 
-
-void	WED_PropertyPane::FromPrefs(IDocPrefs * prefs,int id)
-{
-	char buf[256];
-	string key = "PropertyPane";
-	snprintf(buf, sizeof(buf), "%d/Closed", id);
-	key += buf;
-
-	set<int> mClosedList;
-	prefs->ReadIntSetPref(key.c_str(),mClosedList);
-	SetClosed(mClosedList);
-}
-
-void	WED_PropertyPane::ToPrefs(IDocPrefs * prefs,int id)
-{
-	char buf[256];
-	string key = "PropertyPane";
-	snprintf(buf, sizeof(buf), "%d/Closed", id);
-	key += buf;
-
-	set<int> mClosedList;
-	mPropertyTable.GetClosed(mClosedList);
-	prefs->WriteIntSetPref(key.c_str(), mClosedList);
-}
-
 void	WED_PropertyPane::ReceiveMessage(
 	GUI_Broadcaster *		inSrc,
 	intptr_t				inMsg,

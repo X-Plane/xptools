@@ -974,3 +974,19 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** it scrolls only if no selected row is in view. If the arrow keys were elsewhere, they go on from the first selected row. A closed folder stays closed.
 - **Reason:** folders are closed on purpose, often large ones, and each click in the map would open them again.
 - **Reverse:** `Reveal` and `MarkSelected` in `WED_HierarchyPanel.qt.cpp`.
+
+## 93. A search in the hierarchy opens everything, and leaves the selected row in view (2026-12-27, part 8, Task 4)
+
+- **Question:** what happens to open folders and to the place in the tree when a search begins and ends?
+- **Choice:** all results are open. When the search ends, the folders are as before, and what was closed among the results is forgotten. The tree then scrolls to a selected row if none is in view, but opens no folder for it.
+- **Reason:** the library does nearly the same, and one mostly searches to find a thing and then see where it is.
+- **Difference to the library:** that one does open the folders of the selected item. Here folders are closed on purpose (decision 92).
+- **Reverse:** the `textChanged` handler and `OpenFolders` in `WED_HierarchyPanel.qt.cpp`.
+
+## 94. When the test calls a large hierarchy too slow (2026-12-27, part 8, Task 4)
+
+- **Question:** the plan wants no action on 50 000 objects to take more than 150 ms. Most take 20 to 50, the slowest 100 to 116. But once a step took 377 ms because the machine did something else. What does the test do then?
+- **Choice:** it measures again, up to three times, and takes the best time of each action. The limit stays 150 ms. Where the variable `CI` is set, as on GitHub, it is 450.
+- **Reason:** a test that fails by chance gets ignored. Machines of the CI are slower, by how much hasn't been measured.
+- **Cost:** in the CI only a change that makes it several times slower is found.
+- **Reverse:** `limit` and the loop in `bigHierarchy` in `WEDQtTest.cpp`.
