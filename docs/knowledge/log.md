@@ -214,3 +214,4 @@
 2026-12-27 | fix | The log closes after the application is gone, as an upload can last until then if the display is lost; which of a document and its floating panel is active for Qt → wed-network-and-filecache.md, wed-core-services.md, gui-framework.md
 2026-12-27 | update | Hierarchy panel: drag and drop, `DropTarget`, how long `can_drop` takes; real mouse input for WEDQtTest on Wayland → wed-ui-panes.md, gui-framework.md
 2026-12-27 | fix | Hierarchy panel: Ctrl on a lock survives a question, the current row survives a deletion during a search, a closed folder opens under a waiting drag; `bigHierarchy` compares with a measure → wed-ui-panes.md
+2026-12-27 | fix | Hierarchy panel: a drag after a shortcut moves only what is marked, no drag from an old place after a lost release, a drop into a closed folder opens it → wed-ui-panes.md

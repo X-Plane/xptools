@@ -189,6 +189,7 @@ protected:
 		XWinQtKeep keep(im);
 		mKeepOthers = false;					// what moves is what the document has selected, and that must be what is marked
 		Settle();								// the drag gets the release
+		on_select();							// also if a shortcut has told the document already, but kept what has no row
 		if (!im->owner || !selectionModel()->hasSelection()) return;
 		const int beside = style()->pixelMetric(QStyle::PM_SmallIconSize, nullptr, this);
 
@@ -238,6 +239,7 @@ private:
 
 	void	Begin(QMouseEvent * e)
 	{
+		if (state() == DraggingState) setState(NoState);	// the release before never came. A press on a triangle doesn't end that, and Qt would drag from the old place.
 		// What counts is how it began: at its end Qt answers NoUpdate for a selection that was drawn
 		mOnIcon = IsOnIcon(e);
 		mKeepOthers = mOnIcon || e->modifiers() & Qt::ControlModifier;
@@ -631,8 +633,11 @@ bool	WED_HierarchyPanel::Drop(int row, int parent)
 	for (int n = 0; there && n < count; ++n) there = in->GetNthChild(first + n) == things[n];
 	if (there) return true;									// they are there already, one behind the other: no step
 
-	XWinQtKeep keep(XQt_WindowAround(mWidgets->box));
+	XWinQtImpl * im = XQt_WindowAround(mWidgets->box);
+	XWinQtKeep keep(im);
+	mWidgets->list->expand(mWidgets->model->Find(in->GetID()));		// else what was dropped into a closed folder would vanish
 	WED_DoMoveSelectionTo(mResolver, in, position);
+	if (im->owner) Reveal();
 	return true;
 }
 

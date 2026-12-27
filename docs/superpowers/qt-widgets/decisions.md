@@ -1168,3 +1168,11 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** after 0.7 seconds without a move. It stays open, also if the drag is cancelled, and counts as opened by the user.
 - **Not with Qt's own `setAutoExpandDelay`:** tried with a real mouse on Wayland, the folder stays closed. Qt asks `QCursor` for the place when the time is up, and on Wayland that isn't told about the moves of a drag. So `HierarchyView` has a timer of its own that remembers the place, about 10 lines.
 - **Reverse:** `mOpenTimer` in `WED_HierarchyPanel.qt.cpp`. Once Qt does it right on Wayland, `setAutoExpandDelay(700)` is enough.
+
+## 115. After a drop into a closed folder that folder opens (2026-12-27, part 8, Task 6, fix round 1)
+
+- **Question:** what is dropped on a closed folder is no longer in the tree then. With a slip of the mouse onto a folder an object seems to vanish.
+- **Choice:** the folder opens and stays open, and the tree scrolls until one of the moved rows is in view. A drop under the line of a closed folder goes behind it and opens nothing.
+- **During a search** all folders are open already. When it ends, the folders above what is selected open anyway.
+- **Undo** puts the objects back and leaves the folder open: which folders are open is no part of an undo step.
+- **Reverse:** `expand` and `Reveal` in `WED_HierarchyPanel::Drop`.

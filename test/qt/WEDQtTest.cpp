@@ -10475,6 +10475,7 @@ private Q_SLOTS:
 		QCOMPARE(tree.Rows().contains("Taxi"), setup != "e");
 		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
 		ISelection * sel = WED_GetSelect(doc.d);
+		const bool stays = expected.isEmpty() || expected == before;
 		apt->StartOperation("Select");
 		sel->Clear();
 		for (const QString& name : selected) sel->Insert(name == "airport" ? apt : doc.Find(name.toStdString()));
@@ -10482,7 +10483,15 @@ private Q_SLOTS:
 		QCOMPARE(tree.Marked(), tree.Selected());
 		const set<string> marked = tree.Marked();
 		const string content = doc.Content();
-		const bool open = tree.list->isExpanded(tree.Row("Shed"));
+		bool open = tree.list->isExpanded(tree.Row("Shed"));
+		if (stays)											// what was undone before can still be done again
+		{
+			apt->StartCommand("Name");
+			doc.Find("Tower")->SetName("Again");
+			apt->CommitCommand();
+			doc.w->HandleCommand(gui_Undo);
+			QVERIFY(doc.Content() == content);
+		}
 
 		const QPoint at = target.isEmpty() ? InEmptyArea(tree) : InRow(tree, target.toStdString(), height);
 		const QStringList made = NewSteps(doc, [&]
@@ -10495,13 +10504,16 @@ private Q_SLOTS:
 		QCOMPARE(tree.Marked(), marked);
 		QCOMPARE(tree.Selected(), marked);
 		QCOMPARE(Outline(doc), expected.isEmpty() ? before : expected);
-		if (expected.isEmpty() || expected == before)
+		if (stays)
 		{
 			QCOMPARE(made, QStringList());
 			QVERIFY(doc.Content() == content);
+			doc.w->HandleCommand(gui_Redo);
+			QVERIFY(doc.Find("Again"));
 			return;
 		}
 		QCOMPARE(made, QStringList("Reorder"));
+		if (setup == "close" && height == 0.5) open = true;		// what was dropped into it must not vanish
 		QCOMPARE(tree.list->isExpanded(tree.Row("Shed")), open);
 		tree.search->clear();
 		if (open)											// the tree shows the new order
@@ -10554,6 +10566,23 @@ private Q_SLOTS:
 			QVERIFY(look() != plain);
 		}
 		QVERIFY(look() == plain);
+	}
+
+	void dropShowsWhereItWent()								// in a closed folder with more than fits
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + GroupOf("Many", Towers(100, "T")) + "]").c_str()), string());
+		Hierarchy tree(doc);
+		tree.list->collapse(tree.Row("Many"));
+		tree.Click("Hangar");
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			FakeDrag drag(tree);
+			const QPoint at = InRow(tree, "Many", 0.5);
+			QVERIFY(drag.Move(at) && drag.Drop(at));
+		}), QStringList("Reorder"));
+		QVERIFY(tree.list->isExpanded(tree.Row("Many")) && tree.IsInView("Hangar") && tree.IsOnly("Hangar"));
 	}
 
 	void dragOpensFolder()									// a closed one that it waits over, and that stays open
@@ -10734,6 +10763,42 @@ private Q_SLOTS:
 		}
 	}
 
+	void noDragAfterLostRelease()							// a press on a triangle begins none, and must not go on with the one before it
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		int drags = 0;
+		struct Drags : public QObject {						// a QDrag of the view is its child
+			int *	count;
+			bool	eventFilter(QObject *, QEvent * e) override	{ *count += e->type() == QEvent::ChildAdded; return false; }
+		} filter;
+		filter.count = &drags;
+		const QPoint from = tree.At("Tower");
+		QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, from);
+		Move(doc.Window(), from + QPoint(1, 0));			// too little for a drag, but Qt gets ready for it
+		QMessageBox box(ImplOf(doc.w));						// takes the release
+		box.addButton(QMessageBox::Ok);
+		QTimer::singleShot(100, &box, [&]
+		{
+			QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, from);
+			box.accept();
+		});
+		box.exec();
+		const QRect airport = tree.list->visualRect(tree.model->index(0, 0));
+		const QPoint triangle = tree.list->viewport()->mapTo(ImplOf(doc.w), QPoint(airport.left() - tree.list->indentation() / 2, airport.center().y()));
+		tree.list->installEventFilter(&filter);
+		QTimer escape;
+		connect(&escape, &QTimer::timeout, [] { if (XWin::IsBusy()) QWindowSystemInterface::handleKeyEvent(nullptr, QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier); });
+		escape.start(1000);
+		QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, triangle);
+		const QPoint beside = triangle + QPoint(tree.list->indentation() / 2 + 3, 0);		// Qt drops moves on the triangle itself
+		Move(doc.Window(), beside);
+		QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, beside);
+		QCOMPARE(drags, 0);
+		QCOMPARE(tree.Marked(), tree.Selected());			// Qt draws a selection there, as always
+	}
+
 	void dropMovesWhatIsMarked()							// and nothing that is selected but has no row, also if Ctrl was down
 	{
 		NEED_DRAGS();
@@ -10744,8 +10809,9 @@ private Q_SLOTS:
 		ISelection * sel = WED_GetSelect(doc.d);
 		WED_Thing * node = doc.Find("Taxi")->GetNthChild(0)->GetNthChild(0);
 		const string before = doc.Content();
+		struct Way { Qt::KeyboardModifiers m; bool shortcut; };		// that comes while the button is down
 		for (bool search : { true, false })
-			for (Qt::KeyboardModifiers m : { Qt::KeyboardModifiers(Qt::NoModifier), Qt::KeyboardModifiers(Qt::ControlModifier) })
+			for (auto [m, shortcut] : { Way{ Qt::NoModifier, false }, Way{ Qt::ControlModifier, false }, Way{ Qt::ControlModifier, true } })
 			{
 				WED_Thing * hidden = search ? doc.Find("Hangar") : node;
 				hidden->StartOperation("Select");
@@ -10753,6 +10819,7 @@ private Q_SLOTS:
 				hidden->CommitOperation();
 				tree.search->setText(search ? "t" : "");
 				QVERIFY(tree.Marked().empty());
+				if (shortcut) Later(5, [&] { doc.Key(Qt::Key_F12, Qt::ControlModifier); });
 				DRAG(doc.Window(), tree.At("Tower"), tree.At("Two"), m);
 				QCOMPARE(Outline(doc), QString("A(Taxi Hangar Shed(One Two Tower))"));
 				QVERIFY(tree.IsOnly("Tower"));
@@ -10940,6 +11007,28 @@ private Q_SLOTS:
 		});
 		QTRY_VERIFY(!doc.IsOpen());
 		QTRY_VERIFY(!list);
+	}
+
+	void quitDuringTreeDrag()								// the menu refuses, and what the start window's close box asks comes once the drag is over
+	{
+		NEED_DRAGS();
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		sSaveAnswers = { close_Cancel };
+		DRAG(doc.Window(), tree.At("Tower"), tree.At("Taxi") - QPoint(0, 6), Qt::NoModifier, false, [&]
+		{
+			string name;
+			int check = 0;
+			QVERIFY(!gApplication->MenuQuery(doc.w, gui_Quit, name, check));
+			CloseBox(mStart);
+			QCOMPARE(sSavePrompts, 0);
+		});
+		QTRY_COMPARE(sSavePrompts, 1);
+		QVERIFY(doc.IsOpen() && tree.IsOnly("Tower"));
+		QCOMPARE(tree.Rows().mid(1), QStringList({ "Tower", "Taxi", "Hangar" }));
+		tree.Click("Taxi");
+		QVERIFY(tree.IsOnly("Taxi"));
 	}
 
 	void treeCommands_data()
@@ -11736,6 +11825,7 @@ private Q_SLOTS:
 			}
 			return best;
 		};
+		// Only for a move over a folder where the mouse was before. The first one over each, and what Qt does at each move, take longer: they are only printed.
 		const int limit = qEnvironmentVariableIsSet("CI") ? 40 : 20;
 		time("Qt looks whether something is dropped on itself, at each move", [&] { (void) tree.list->selectionModel()->selectedIndexes().contains(tree.Row("Hangar")); });
 		FakeDrag drag(tree);
