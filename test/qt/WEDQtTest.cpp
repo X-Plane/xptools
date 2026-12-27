@@ -10068,6 +10068,8 @@ private Q_SLOTS:
 		CloseAll();
 		SetClosedIn(file, one);
 		Open(doc);
+		doc.d->Save();										// the library covers the tree, which nobody has seen yet
+		QCOMPARE(ClosedIn(file), set<int>{ one });
 		optional<Hierarchy> tree(doc);
 		auto closed = [&]
 		{

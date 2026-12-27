@@ -990,3 +990,10 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reason:** a test that fails by chance gets ignored. Machines of the CI are slower, by how much hasn't been measured.
 - **Cost:** in the CI only a change that makes it several times slower is found.
 - **Reverse:** `limit` and the loop in `bigHierarchy` in `WEDQtTest.cpp`.
+
+## 95. Reverting also brings back which folders were closed (2026-12-27, part 8, Task 4)
+
+- **Question:** "Revert to Saved" with folders that were closed since the last save: do they stay closed?
+- **Choice:** no, the folders are as in the file. The old pane only closed those of the file and opened none.
+- **Reason:** the plan wants it, and it is what opening the file again would show.
+- **Reverse:** `mClosed.clear()` in `WED_HierarchyPanel::FromPrefs`.
