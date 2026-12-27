@@ -10443,7 +10443,11 @@ private Q_SLOTS:
 	void bigHierarchy()										// 50000 objects make nobody wait
 	{
 		QFETCH(int, groups);
-		const int count = 50000, limit = qEnvironmentVariableIsSet("CI") ? 450 : 150;		// ms. The machines of the CI are slow.
+		const int count = 50000;
+		auto limit = [](const string& what)					// ms. The machines of the CI are up to twice as slow.
+		{
+			return (what.find("every second one") != string::npos ? 150 : 80) * (qEnvironmentVariableIsSet("CI") ? 2 : 1);
+		};
 		Doc doc = NewDoc();
 		WED_Thing * world = WED_GetWorld(doc.d);
 		WED_Archive * archive = doc.d->GetArchive();
@@ -10501,7 +10505,7 @@ private Q_SLOTS:
 		auto slow = [&]
 		{
 			QStringList all;
-			for (auto& [what, ms] : best) if (ms > limit) all << QString("%1: %2 ms").arg(QString::fromStdString(what)).arg(ms);
+			for (auto& [what, ms] : best) if (ms > limit(what)) all << QString("%1: %2 ms").arg(QString::fromStdString(what)).arg(ms);
 			return all;
 		};
 		for (int round = 0; round < 3 && (!round || !slow().isEmpty()); ++round)		// again if something was slow: it can be the machine
@@ -11009,6 +11013,33 @@ private Q_SLOTS:
 		QVERIFY(other.Content() == before && !other.d->IsDirty());
 	}
 
+	void quitWithTypedName()								// the first document has closed, and the second one has a typed name
+	{
+		Doc a = NewDoc();
+		FILL(a);
+		Doc b = NewDoc();
+		FILL(b);
+		Doc& first = a.d < b.d ? a : b, & doc = a.d < b.d ? b : a;		// the order in which they are asked
+		first.d->Save();
+		Front(doc);
+		Hierarchy tree(doc);
+		tree.Edit("Hangar");
+		doc.Key(Qt::Key_Escape);
+		doc.d->Save();
+		doc.Key(APL ? Qt::Key_Return : Qt::Key_F2);
+		doc.Type("Shed");
+		QVERIFY(tree.Editor() && !doc.d->IsDirty());
+		sSaveAnswers = { close_Cancel };
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(!WED_Document::TryCloseAll()); }), QStringList("Change Name"));
+		QCOMPARE(sSavePrompts, 1);
+		QVERIFY(!first.IsOpen() && doc.IsOpen());
+		QVERIFY(doc.Find("Shed") && doc.d->IsDirty() && !tree.Editor());
+		tree.Edit("Shed");										// it goes on as before
+		doc.Type("Hut");
+		doc.Key(Qt::Key_Return);
+		QVERIFY(doc.Find("Hut"));
+	}
+
 	static string	RunwayInUse(void)						// JSON. By a sign, and by the route after RouteOnRunway. In a function, as moc stumbles over it outside.
 	{
 		return R"([
@@ -11133,11 +11164,14 @@ private Q_SLOTS:
 	{
 		QTest::addColumn<QString>("by");
 		QTest::addColumn<bool>("real");
-		for (const char * by : { "Return", "Tab", "map", "row", "tab of the library", "command", "strip", "library strip", "close box" })
+		// "Return, then": both events wait in the queue, as while WED is busy. Qt's delegate also only queues what Return does.
+		for (const char * by : { "Return", "Tab", "tab of the library", "command", "strip", "library strip", "close box", "Return, then Ctrl+S" })
 		{
 			QTest::addRow("%s", by) << by << false;
 			QTest::addRow("%s, real box", by) << by << true;
 		}
+		// What becomes of a press only shows with a real box. On Linux Qt gets the release while that is open and drops it, on other systems it never hears of it.
+		for (const char * by : { "map", "row", "map, no release", "row, no release", "Return, then map" }) QTest::addRow("%s, real box", by) << by << true;
 	}
 	void renameAsks()										// The tree has to be filled again, and something ends the edit, in the event loop of the question
 	{
@@ -11156,13 +11190,12 @@ private Q_SLOTS:
 		bool alive = false;
 		int b[4];
 		doc.w->GetMapPane()->GetMap()->GetBounds(b);
-		const QPoint at = by == "row" ? tree.At("Tower") : doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+		const QPoint at = by.startsWith("row") ? tree.At("Tower") : doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
 		bool seen = false;
 		auto meanwhile = [&]
 		{
 			++asked;
 			seen = !tree.dock->visibleRegion().isEmpty();
-			// The user has to let go to answer. Qt drops that when the box is modal, and delivers the press after it.
 			if (by == "map" || by == "row") QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
 			WED_Group * group = WED_Group::CreateTyped(doc.d->GetArchive());		// a part of the open command
 			group->SetName("Meanwhile");
@@ -11207,16 +11240,34 @@ private Q_SLOTS:
 		{
 			if (by == "Return")				doc.Key(Qt::Key_Return);
 			if (by == "Tab")				doc.Key(Qt::Key_Tab);
-			if (by == "map" || by == "row")
+			if (by.startsWith("Return, then"))
+			{
+				using Later = QWindowSystemInterface::AsynchronousDelivery;
+				QWindowSystemInterface::handleKeyEvent<Later>(doc.Window(), QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r");
+				if (by.endsWith("map"))
+					QWindowSystemInterface::handleMouseEvent<Later>(doc.Window(), at, doc.Window()->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress);
+				else
+				{
+					QWindowSystemInterface::handleKeyEvent<Later>(doc.Window(), QEvent::KeyPress, Qt::Key_S, Qt::ControlModifier, "\x13");
+					QWindowSystemInterface::handleKeyEvent<Later>(doc.Window(), QEvent::KeyRelease, Qt::Key_S, Qt::ControlModifier);
+				}
+				QTRY_COMPARE(asked, 1);
+				QTRY_VERIFY(!editor);
+			}
+			else if (by.startsWith("map") || by.startsWith("row"))
 			{
 				QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
-				for (int n = 1; n < 10; ++n) QTest::mouseMove(doc.Window(), at - QPoint(0, 4 * n));		// no button is down
+				for (int n = 1; n < 10; ++n)					// not QTest::mouseMove, which may think that the button is down
+				{
+					const QPoint p = at - QPoint(0, 4 * n);
+					QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(doc.Window(), p, doc.Window()->mapToGlobal(p), Qt::NoButton, Qt::NoButton, QEvent::MouseMove);
+				}
 			}
 			if (by == "tab of the library")	ClickTab(ImplOf(doc.w)->findChild<QDockWidget *>("library"));
 			if (by == "command")			doc.w->DispatchHandleCommand(wed_RestorePanes);
 			if (by == "strip")				{ QToolButton * b = StripButtonOf(tree.dock); Library::Click(b, b->rect().center()); }
 			if (by == "library strip")		{ QToolButton * b = StripButtonOf(ImplOf(doc.w)->findChild<QDockWidget *>("library")); Library::Click(b, b->rect().center()); }
-			if (by == "close box")			doc.d->TryClose();
+			if (by == "close box")			CloseBox(doc.w);
 			QTest::qWait(100);
 		});
 		gPlatformModalHooks = &kHooks;
@@ -11231,9 +11282,10 @@ private Q_SLOTS:
 		if (by == "Tab") QVERIFY(tree.Editor() && tree.Editor()->hasFocus());
 		else			 QVERIFY(!tree.Editor());
 		QVERIFY(!XWin::IsBusy());
-		if (by == "row") QCOMPARE(Selected(doc), string("Tower"));		// the document knows it too
-		if (by == "row") QVERIFY(tree.IsOnly("Tower"));
-		if (by == "map") QVERIFY(ImplOf(doc.w)->content->hasFocus());	// that is where the user is now
+		if (by.startsWith("row")) QCOMPARE(Selected(doc), string("Tower"));		// the document knows it too
+		if (by.startsWith("row")) QVERIFY(tree.IsOnly("Tower"));
+		if (by.endsWith("Ctrl+S")) QVERIFY(!doc.d->IsDirty());
+		if (by.contains("map")) QVERIFY(ImplOf(doc.w)->content->hasFocus());	// that is where the user is now
 		if (by == "strip") Library::Click(StripButtonOf(tree.dock), StripButtonOf(tree.dock)->rect().center());		// opens it again
 		ToFront(tree.dock);
 		Front(doc);

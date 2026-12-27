@@ -986,12 +986,12 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Changed in Task 5:** before, no folder opened for what is selected.
 - **Reverse:** the block with `mBefore` in `Update`, the `textChanged` handler and `OpenFolders` in `WED_HierarchyPanel.qt.cpp`.
 
-## 94. When the test calls a large hierarchy too slow (2026-12-27, part 8, Task 4)
+## 94. When the test calls a large hierarchy too slow (2026-12-27, part 8, Task 4; limits changed in Task 5, fix round 1)
 
-- **Question:** the plan wants no action on 50 000 objects to take more than 150 ms. Most take 20 to 50, the slowest 100 to 119. But once a step took 377 ms because the machine did something else. What does the test do then?
-- **Choice:** it measures again, up to three times, and takes the best time of each action. The limit stays 150 ms. Where the variable `CI` is set, as on GitHub, it is 450.
-- **Reason:** a test that fails by chance gets ignored. Machines of the CI are slower, by how much hasn't been measured.
-- **Cost:** in the CI only a change that makes it several times slower is found.
+- **Question:** the plan wants no action on 50 000 objects to take more than 150 ms. Once a step took 377 ms because the machine did something else. What does the test do then?
+- **Choice:** it measures again, up to three times, and takes the best time of each action. Actions with every second object selected may take 150 ms (they take 60 to 120), all others 80 ms (5 to 55). Where the variable `CI` is set, as on GitHub, twice that.
+- **Reason:** a test that fails by chance gets ignored. The CI's Linux and Windows took at most twice as long as here for the whole test.
+- **What a failure means:** an action was too slow three times in a row. For most actions that is about twice as slow as before, so look for something that is now done for each object or for each folder, such as a layout. If all actions are slow, it is the machine.
 - **Reverse:** `limit` and the loop in `bigHierarchy` in `WEDQtTest.cpp`.
 
 ## 95. Reverting also brings back which folders were closed (2026-12-27, part 8, Task 4)
@@ -1016,7 +1016,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Question:** a name is being typed in the hierarchy, without Return yet, and the user does something else.
 - **Choice:** Qt's rule: it is saved as soon as the editor loses the focus, also by a switch to another window or program. We add only what moves no focus: menu commands, and closing or quitting. Undo and Redo drop the text. Escape does too.
 - **Reason:** typed text isn't lost, and nothing of Qt is rebuilt. Redo would have nothing left to redo if the name was saved first. As long as the field has something of its own to undo, Undo goes to the field.
-- **Cost:** who types a wrong name and looks something up in another program finds it saved. One undo brings the old one back.
+- **Cost:** who types a wrong name and looks something up in another program finds it saved. One undo brings the old one back. For a runway, that switch can also open a question ("Really use new name?") while WED is in the background.
 - **Reverse:** `EndEdit` in `WED_HierarchyPanel.qt.cpp` and its callers in `WED_DocumentWindow.cpp`.
 
 ## 98. A double-click in the tree renames, also a folder (2026-12-27, part 8, Task 5)
@@ -1026,14 +1026,15 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Also:** F2 after a click on the lock or the eye edits the name of that row. A second slow click no longer does, and Return only on the Mac. Taxi signs, and taxi routes on a runway, can't be renamed here.
 - **Reverse:** `setEditTriggers` in `WED_HierarchyPanel.qt.cpp`.
 
-## 99. A press whose button is up already is a whole click (2026-12-27, part 8, Task 5)
+## 99. A press that comes only after a question is a whole click (2026-12-27, part 8, Task 5; changed in fix round 1)
 
-- **Question:** a click elsewhere ends the edit of a runway's name, and WED asks "Really use new name?". Qt delivers the click only after the answer, and never the release. The map would draw a selection without a button, and the tree would mark what isn't selected. What becomes of that click?
+- **Question:** a click elsewhere ends the edit of a runway's name, and WED asks "Really use new name?". Qt delivers the click only after the answer, and never the release. The map would draw a selection or move things without a button, and the tree would mark what isn't selected. What becomes of that click?
 - **Options:** drop it; count it as pressed and released at once.
 - **Choice:** the second one, for all windows (`XWinQtImpl::Press`) and for the tree.
-- **How it is found:** `QGuiApplication::mouseButtons()`. Decision 96 doesn't trust that, as it can be old after popups and drags. At a press it can't be: Qt sets it from that same press.
-- **Not tried** on Windows and the Mac; from Qt's source it is the same there.
-- **Reverse:** `is_up` in `XWin.qt.cpp`, and the last line of `mousePressEvent` in `WED_HierarchyPanel.qt.cpp`.
+- **How it is found:** `XQt_IsReleaseLost`: a modal window has blocked this one since the press arrived at it (`QEvent::WindowBlocked`). That counts alerts, file pickers and our own dialogs, also native ones, and needs nothing where they are opened.
+- **Before:** it asked `QGuiApplication::mouseButtons()`. That is right on Linux only: the Mac and Windows don't tell a blocked window that the button went up.
+- **Not tried** on Windows and the Mac, but a test sends no release at all, as they do.
+- **Reverse:** `XQt_IsReleaseLost` in `XWin.qt.cpp` and its two callers.
 
 ## 100. Tests side by side draw in software, and that is checked (2026-12-27, part 8, Task 5b)
 

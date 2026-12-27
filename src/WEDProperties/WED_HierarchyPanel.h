@@ -56,8 +56,7 @@ private:
 	set<int>					mSelected;			// what the document had selected at its last message, also what has no row
 	int							mBefore[2];			// the first row in view and the current one from before the search, to go back to if nothing is selected at its end
 	bool						mMarking;			// the tree's selection changes, but not by the user
-	bool						mRenaming;			// Rename is on the stack, and Qt uses the editor after it. So nothing may delete that, also not from the loop of an alert.
-	intptr_t					mMissed;			// what has changed meanwhile
+	intptr_t					mMissed;			// what has changed while a name was being written. The tree can't be filled then: that deletes the editor, which Qt still uses.
 };
 
 #endif /* WED_HierarchyPanel_H */

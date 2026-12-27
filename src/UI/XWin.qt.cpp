@@ -93,13 +93,28 @@ static XWinQtImpl *	GestureWindow(void)
 	return nullptr;
 }
 
+#define BLOCKED_SINCE_PRESS	"blocked_since_press"		// property of a QWindow
+
+bool	XQt_IsReleaseLost(const QWidget * widget, const QMouseEvent * press)
+{
+	// An event of sendEvent hasn't come through the QWindow
+	return press->spontaneous() && widget->window()->windowHandle()->property(BLOCKED_SINCE_PRESS).toBool();
+}
+
 // Watches the application's own events: holds back a quit while something is busy, and ends the gesture when the user is sent
-// to another program or to a lock screen, as the release may go there.
+// to another program or to a lock screen, as the release may go there. For XQt_IsReleaseLost it sees each press before Qt moves the focus,
+// and each modal dialog, also those of the system.
 class XWinQtAppFilter : public QObject {
 public:
 	XWinQtAppFilter(void) : QObject(qApp) { qApp->installEventFilter(this); }
 	bool	eventFilter(QObject * object, QEvent * e) override
 	{
+		if (object->isWindowType())
+		{
+			const QEvent::Type t = e->type();
+			if (t == QEvent::MouseButtonPress || t == QEvent::MouseButtonDblClick || t == QEvent::WindowBlocked)
+				object->setProperty(BLOCKED_SINCE_PRESS, t == QEvent::WindowBlocked);
+		}
 		if (object != qApp) return false;
 		if (e->type() == QEvent::ApplicationStateChange)
 		{
@@ -373,7 +388,7 @@ bool	XWinQtImpl::nativeEvent(const QByteArray& type, void * message, qintptr * r
 // MOUSE GESTURES
 //---------------------------------------------------------------------------------------------------------------------------------------
 
-void	XWinQtImpl::Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton, bool is_double, bool is_up, quint64 time)
+void	XWinQtImpl::Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton, bool is_double, bool release_lost, quint64 time)
 {
 	XWinQtKeep keep(this);
 	// Qt also counts a first press that WED never got: one that was refused below, or that only closed a popup
@@ -391,7 +406,7 @@ void	XWinQtImpl::Press(const QPoint& where, Qt::MouseButton inQtButton, int inBu
 	state = pressing;
 	button = inButton;
 	qt_button = inQtButton;
-	fake_up = is_up;
+	fake_up = release_lost;
 	{
 		XWinQtBusy busy;				// still counts if the window is deleted in there
 		owner->SendClickDown(mouse[0], mouse[1], button, is_double);
@@ -656,10 +671,7 @@ bool	XWinQtImpl::ContentEvent(QEvent * e)
 	case QEvent::MouseButtonDblClick:
 		{
 			QMouseEvent * m = static_cast<QMouseEvent *>(e);
-			// Qt moves the focus before it delivers this. If that ends an edit which asks something, the button is up by now, and Qt drops the release.
-			// Qt's note of the buttons is right here, unlike in TrackDragClick: it was set by this press, so only a later event of the mouse can have changed it.
-			const bool is_up = m->spontaneous() && !(QGuiApplication::mouseButtons() & m->button());
-			Press(PixelAt(m->position()), m->button(), MapButton(m), e->type() == QEvent::MouseButtonDblClick, is_up, m->timestamp());
+			Press(PixelAt(m->position()), m->button(), MapButton(m), e->type() == QEvent::MouseButtonDblClick, XQt_IsReleaseLost(content, m), m->timestamp());
 		}
 		return true;
 	case QEvent::MouseButtonRelease:

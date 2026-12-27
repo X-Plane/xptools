@@ -51,7 +51,11 @@ public:
 
 	using QTreeView::scheduleDelayedItemsLayout;
 	using QTreeView::commitData;
-	using QTreeView::closeEditor;
+
+	bool						writing = false;	// a name is being written, and that can run the event loop of an alert. Qt uses the editor after it, so nothing may delete that now.
+
+	// Also Qt itself comes here from that loop: its delegate queues what Return does. Whoever has begun the write closes the editor after it, as all callers of commitData do.
+	void	closeEditor(QWidget * editor, QAbstractItemDelegate::EndEditHint hint) override		{ if (!writing) QTreeView::closeEditor(editor, hint); }
 
 	QLineEdit *	Editor(void) const									// null if no name is being edited
 	{
@@ -87,8 +91,7 @@ protected:
 		if (IsSecondButton(e)) return;
 		Begin(e);
 		QTreeView::mousePressEvent(e);
-		// This press ended an edit, that showed an alert, and Qt has dropped the release. Qt's note of the buttons is right here, see XWinQtImpl::ContentEvent.
-		if (e->spontaneous() && !(QGuiApplication::mouseButtons() & e->button())) End(e);
+		if (XQt_IsReleaseLost(this, e)) End(e);			// this press has ended an edit, and that showed an alert
 	}
 	void	mouseDoubleClickEvent(QMouseEvent * e) override
 	{
@@ -197,7 +200,7 @@ static set<int>	SelectedIn(IResolver * resolver)
 }
 
 WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver) :
-	mParent(parent), mArchive(archive), mResolver(resolver), mWidgets(new Widgets), mSelected(SelectedIn(resolver)), mMarking(false), mRenaming(false), mMissed(0)
+	mParent(parent), mArchive(archive), mResolver(resolver), mWidgets(new Widgets), mSelected(SelectedIn(resolver)), mMarking(false), mMissed(0)
 {
 	QWidget * box = mWidgets->box = new QWidget;
 	mWidgets->search = new QLineEdit;
@@ -393,21 +396,22 @@ void	WED_HierarchyPanel::Rename(int id, const string& name)
 	if (!thing) return;
 	XWinQtKeep keep(XQt_WindowAround(mWidgets->box));
 	QPointer<QObject> alive(mWidgets->focus.get());
+	QPointer<HierarchyView> list(mWidgets->list);			// lives longer than we
 	PropertyVal_t val;
 	val.prop_kind = prop_String;
 	val.string_val = name;
-	mRenaming = true;
+	list->writing = true;
 	thing->StartCommand("Change Name");
 	thing->SetNthProperty(thing->FindProperty(WED_HierarchyModel::PropertyOf(WED_HierarchyModel::NameColumn)), val);
 	thing->CommitCommand();									// perhaps not the one from above: a runway can end that and start another
+	if (list) list->writing = false;
 	if (!alive) return;
-	mRenaming = false;
 	ReceiveMessage(mArchive, msg_ArchiveChanged, std::exchange(mMissed, 0));
 }
 
 void	WED_HierarchyPanel::EndEdit(bool save)
 {
-	if (mRenaming || !mWidgets->box) return;
+	if (!mWidgets->box || mWidgets->list->writing) return;
 	HierarchyView * list = mWidgets->list;
 	QPointer<QWidget> editor(list->Editor());
 	if (!editor) return;
@@ -443,7 +447,7 @@ void	WED_HierarchyPanel::ReceiveMessage(
 							intptr_t				inParam)
 {
 	if (inMsg != msg_ArchiveChanged || !mWidgets->box) return;
-	if (mRenaming)
+	if (mWidgets->list->writing)
 	{
 		mMissed |= inParam;
 		return;

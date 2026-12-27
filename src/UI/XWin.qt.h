@@ -75,7 +75,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	QAction *		AddPanelButton(QDockWidget * dock);			// for a new one
 	void			PlaceButton(const Panel& p);				// in the strip at the side of the panel
 
-	void			Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton, bool is_double, bool is_up, quint64 time);
+	void			Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton, bool is_double, bool release_lost, quint64 time);
 	void			Move(const QPoint& where);
 	void			Release(const QPoint& where, Qt::MouseButton inQtButton);
 	void			LoseGrab(void);							// the release will not come any more
@@ -143,6 +143,10 @@ private:
 
 // The window of an XWin that a widget is in, also if the widget's panel floats. Null if there is none.
 XWinQtImpl *	XQt_WindowAround(QWidget * widget);
+
+// For a press that has just reached the widget: true if its release won't come. Qt moves the focus before it delivers a press. If that ends an edit which shows
+// a modal dialog, the user has let go meanwhile, and neither Qt nor the widget hears of that.
+bool			XQt_IsReleaseLost(const QWidget * widget, const QMouseEvent * press);
 
 // How far a wheel or a trackpad went. A notch is QWheelEvent::DefaultDeltasPerStep.
 QPoint			XQt_WheelDelta(const QWheelEvent * e);

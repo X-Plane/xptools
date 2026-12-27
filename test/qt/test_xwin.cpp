@@ -1009,8 +1009,15 @@ private Q_SLOTS:
 		QVERIFY(!XWin::IsBusy());
 	}
 
-	void questionBeforeThePress()			// a field asks something when a click takes its focus. The press comes after that, and Qt has dropped the release.
+	void questionBeforeThePress_data()
 	{
+		QTest::addColumn<bool>("release");
+		QTest::newRow("release while it asks") << true;			// Qt hears of it on Linux, and drops it
+		QTest::newRow("no release") << false;					// as on the Mac and Windows
+	}
+	void questionBeforeThePress()			// a field asks something when a click takes its focus. The press comes after that, and the release never.
+	{
+		QFETCH(bool, release);
 		PanelWin w;
 		QVERIFY(w.Open());
 		QLineEdit * field = new QLineEdit(w.widget);
@@ -1026,7 +1033,7 @@ private Q_SLOTS:
 			QMessageBox box(QMessageBox::Question, "Question", "Really?", QMessageBox::Ok, w.mImpl);
 			Later([&]
 			{
-				w.Release(Qt::LeftButton, spot);
+				if (release) w.Release(Qt::LeftButton, spot);
 				box.accept();
 			}, 100);
 			box.exec();
@@ -1047,7 +1054,8 @@ private Q_SLOTS:
 		w.log.removeAll("move");
 		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0" });
 		w.log.clear();
-		w.Move(spot + QPoint(30, 30));
+		const QPoint next = spot + QPoint(30, 30);				// not w.Move: QTest thinks that the button is down
+		QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(w.Window(), next, w.Window()->mapToGlobal(next), Qt::NoButton, Qt::NoButton, QEvent::MouseMove);
 		QVERIFY(w.log.contains("move") && !w.log.contains("drag 0"));
 		w.log.clear();
 		w.on_down = nullptr;
