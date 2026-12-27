@@ -209,3 +209,4 @@
 2026-12-27 | fix | A press whose release is lost is found by `QEvent::WindowBlocked`, not by the buttons (`XQt_IsReleaseLost`) → gui-framework.md, wed-ui-panes.md
 2026-12-27 | fix | WED ends its downloads (`WED_FileCache::shutdown`) before it closes its log → wed-network-and-filecache.md, wed-core-services.md
 2026-12-27 | fix | `XWin::Activate()` comes for each of Qt's `WindowActivate`, without a record of our own; events that wait in Qt's queue on Windows → gui-framework.md
+2026-12-27 | fix | Hierarchy panel: `Settle` does all that the release would do, so a selected node without a row goes with a lost release too, and no step comes after an undo → wed-ui-panes.md, gui-framework.md

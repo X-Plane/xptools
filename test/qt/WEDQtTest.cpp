@@ -10059,6 +10059,43 @@ private Q_SLOTS:
 		if (then == "shortcut while it is down") QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
 	}
 
+	void treeDropsNodesOnce_data()
+	{
+		QTest::addColumn<bool>("undo");
+		QTest::newRow("no release") << false;
+		QTest::newRow("undo, then the release") << true;
+	}
+	void treeDropsNodesOnce()								// what is selected but has no row goes with the click. A shortcut in the middle of it does that at once, and the release then nothing more.
+	{
+		QFETCH(bool, undo);
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		ISelection * sel = WED_GetSelect(doc.d);
+		WED_Thing * node = doc.Find("Taxi")->GetNthChild(0)->GetNthChild(0);
+		tree.Click(undo ? "Tower" : "Hangar");				// Hangar is marked already then, so Qt sends no signal for the click
+		node->StartOperation("Select");
+		sel->Insert(node);
+		node->CommitOperation();
+		const set<string> before = tree.Selected();
+		const QPoint at = tree.At("Hangar");
+		const QStringList made = NewSteps(doc, [&]
+		{
+			QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+			doc.Key(undo ? Qt::Key_Z : Qt::Key_F12, Qt::ControlModifier);
+			if (undo) QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+		});
+		QCOMPARE(made, undo ? QStringList() : QStringList("Change Selection"));
+		if (undo)
+		{
+			QCOMPARE(tree.Selected(), before);
+			QVERIFY(doc.d->GetUndoMgr()->HasRedo());
+			return;
+		}
+		QVERIFY(tree.IsOnly("Hangar"));
+		QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);		// else QTest thinks that it is still down
+	}
+
 	static string	Towers(int count, const char * name)		// JSON
 	{
 		string all;

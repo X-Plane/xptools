@@ -66,10 +66,11 @@ public:
 
 	bool	KeepsOthers(void) const		{ return mKeepOthers; }							// what is selected but has no row stays so
 	bool	Waits(void)					{ return mHeld && (mUntold = true); }			// for the release
-	void	Settle(void)				// Tells the document now, as the release may never come. What is marked is what the user sees.
+	void	Settle(void)				// Does what the release would do, as that may never come: tells the document. What is marked is what the user sees.
 	{
-		mHeld = false;
-		if (std::exchange(mUntold, false)) on_select();
+		const bool tell = mUntold || (mHeld && mSelects);
+		mHeld = mUntold = mSelects = false;
+		if (tell) on_select();
 	}
 
 protected:
@@ -149,11 +150,7 @@ private:
 	}
 	void	End(QMouseEvent * e)
 	{
-		if (e->button() == Qt::LeftButton)
-		{
-			mUntold |= mSelects;
-			Settle();
-		}
+		if (e->button() == Qt::LeftButton) Settle();
 		mKeepOthers = mSelects = false;
 	}
 	static bool	IsSecondButton(QMouseEvent * e)				// while the left one is down. Qt would begin or end the gesture with it.

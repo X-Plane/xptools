@@ -1034,6 +1034,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **How it is found:** `XQt_IsReleaseLost`: a modal window has blocked this one since the press arrived at it (`QEvent::WindowBlocked`). That counts alerts, file pickers and our own dialogs, also native ones, and needs nothing where they are opened.
 - **Before:** it asked `QGuiApplication::mouseButtons()`. That is right on Linux only: the Mac and Windows don't tell a blocked window that the button went up.
 - **Not tried** on Windows and the Mac, but a test sends no release at all, as they do.
+- **Open on the Mac, not tried:** the click goes to another window than the one with the editor (a second document, or a panel that floats). The question then comes while the Mac makes that window active, before the press reaches Qt. `XQt_IsReleaseLost` knows only what happens after the press, so it says no, and that window may think that the button is down until the next click.
 - **Reverse:** `XQt_IsReleaseLost` in `XWin.qt.cpp` and its two callers.
 
 ## 100. Tests side by side draw in software, and that is checked (2026-12-27, part 8, Task 5b)
