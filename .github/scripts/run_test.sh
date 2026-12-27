@@ -12,10 +12,12 @@ level=notice; [[ $status -eq 0 ]] || level=error
 	# A failure with its values and its place, and where a test hangs
 	tr -d '\r' < "$log" | awk '/^(FAIL!|QFATAL|XPASS|HANG:)/ { print; more = 3; next } more > 0 && (/^   / || /failure location$/) { print; --more; next } { more = 0 }'
 	if [[ $status -eq 0 ]]; then
-		echo "$(lines -c '^PASS') passed, $(lines -c '^SKIP') skipped"
+		echo "$(lines -c '^PASS') passed"
 	else
 		echo "--- end of the output ---"; tr -d '\r' < "$log" | tail -8
 	fi
+	lines '^SCREEN'
+	echo "--- $(lines -c '^SKIP') skipped ---"; lines '^SKIP' | sed 's/^SKIP *: //' | cut -c1-200
 	echo "--- longest tests ---"
 	awk '/^TIME /' "$log" | tr -d '\r' | sort -k3 -n -r | awk 'NR <= 12'
 } | "$here/annotate.sh" $level "$1 (exit $status$([[ $status -ne 124 ]] || echo ': the time limit'))"
