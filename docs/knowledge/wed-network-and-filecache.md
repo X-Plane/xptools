@@ -64,9 +64,10 @@ up to 30 s for an upload, longer for a download (see "Timeouts" below). This hap
 
 **Quitting:** the worker thread writes to `gLogFile`, through `LOG_MSG` and `CURLOPT_STDERR` + `CURLOPT_VERBOSE`. So the end of `main` in
 `WED_AppMain.cpp` calls `gFileCache.shutdown()`, which ends all downloads and joins their threads, before it closes the log. The destructor of the
-static `gFileCache` would be too late: it runs after `main`, and curl's TLS library may have cleaned up by then. An upload ends earlier,
-when its document closes (`WED_GatewayExportDialog` is a `WED_DocDialog`). New code that downloads goes through `gFileCache` or an owner
-that is gone when `XQt_Run` returns. Test: `quitDuringDownload`.
+static `gFileCache` would be too late: it runs after `main`, and curl's TLS library may have cleaned up by then. An upload ends
+when its document closes (`WED_GatewayExportDialog` is a `WED_DocDialog`). After Quit that is before `XQt_Run` returns. But if the X server
+goes away, `XQt_Run` returns with the documents open, and they are deleted only in `~GUI_Application`. So a guard declared before `app` closes
+the log, after all of that. New code that downloads goes through `gFileCache` or an owner that is gone with the application. Tests: `quitDuringDownload`, `lostDisplayDuringUpload`.
 
 ### Cross-thread handoff is `volatile int`, not atomics
 

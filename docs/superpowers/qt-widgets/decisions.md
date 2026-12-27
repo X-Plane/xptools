@@ -1091,7 +1091,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Options:** leave the log open until the program has ended; end the downloads in `WED_Main`.
 - **Choice:** `gFileCache.shutdown()` in `WED_Main`, after the prefs are saved and before the log closes.
 - **Reason:** the log isn't all that the downloads use. TLS libraries clean up in `atexit` functions, which run before the destructor of a static object that is older.
-- **The upload stays where it is.** It ends when its document closes, so before the end of `WED_Main`, with the log still open. That the airport may have arrived is something to tell the user, not a question of this order; it stays on the list for before the release.
+- **The upload stays where it is.** It ends when its document closes. After Quit that is before the event loop ends; if the X server goes away, it is only when the application object is deleted. So the log closes after that (corrected in Task 7: it closed before, and curl could still write to it). That the airport may have arrived is something to tell the user, not a question of this order; it stays on the list for before the release.
 - **Cost:** none new. As before, WED can take a while to end if a download is just connecting, but its windows are gone and its prefs saved by then.
 - **Reverse:** the call in `WED_AppMain.cpp`.
 
@@ -1100,7 +1100,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Question:** a document that opened right after another had closed could stay without the keyboard, on Wayland about once in 50 times under load. WED remembered whether it had told a window that it is active (`sent_active`), and took that from `isActiveWindow()`, which on Wayland and Windows can be true before Qt has made the window active.
 - **Options:** ask `QApplication::activeWindow()` instead, and keep the record; pass on Qt's own events, without a record.
 - **Choice:** the second. `QEvent::WindowActivate` calls `Activate()`, and so does the start of the callbacks if the window is active by then. `sent_active` and `SendActive` are gone.
-- **`Activate` has no parameter any more.** Nobody used `Activate(0)`, and Qt's `WindowDeactivate` also comes for a document that stays active together with its floating panel.
+- **`Activate` has no parameter any more.** Nobody used `Activate(0)`, and on Wayland and Windows Qt's `WindowDeactivate` also comes for a document that stays active for Qt while its floating panel has the focus. (On X11 and the Mac it isn't active then. The panel is active with its document everywhere.)
 - **Cost:** `Activate()` can come twice in a row. For documents that changes nothing. The start window may read its list of packages once more when WED starts.
 - **Platforms:** on the Mac and on X11 it couldn't happen, as Qt doesn't ask the system there (`QPlatformWindow::isActive`). On Windows it could (`GetForegroundWindow`), but that is read in Qt's source, not seen.
 - **Reverse:** `XWinQtImpl::event` and `Begin` in `XWin.qt.cpp`.

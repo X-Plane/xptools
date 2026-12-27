@@ -198,6 +198,15 @@ int main(int argc, char * argv[])
 	for (string& a : args)
 		arg_ptrs.push_back(a.data());
 	int arg_count = arg_ptrs.size();
+	// After app is gone: if the display is lost, Run returns with the documents open. They go with Qt, and an upload writes to the log until its document is gone.
+	struct CloseLog {
+		~CloseLog()
+		{
+			LOG_MSG("----- WED has shut down -----\n");
+			if (gLogFile) fclose(gLogFile);
+			gLogFile = NULL;
+		}
+	} close_log;
 	WED_Application	app(arg_count, arg_ptrs.data());		// its destructor ends Qt
 	WED_PackageMgr	pMgr(NULL);
 
@@ -300,10 +309,6 @@ int main(int argc, char * argv[])
 	WED_Document::WriteGlobalPrefs();
 	GUI_Prefs_Write("WED");
 
-	gFileCache.shutdown();	// can take a while, so after the prefs. An upload has ended with its document.
-	LOG_MSG("----- WED has shut down -----\n");
-	if(gLogFile) fclose(gLogFile);
-	gLogFile = NULL;		// the destructors below may still log something
-	
+	gFileCache.shutdown();	// can take a while, so after the prefs
 	return result;
 }

@@ -1260,6 +1260,28 @@ private Q_SLOTS:
 #endif
 	}
 
+	void lostDisplayDuringUpload()				// what the document's dialog sends ends only with the document, so after the event loop
+	{
+#if HAS_GATEWAY
+		FakeGateway gateway;
+		gateway.hold = true;
+		QTemporaryDir scratch;
+		QDir dir(scratch.path());
+		QVERIFY(dir.mkpath("xp/Custom Scenery") && dir.mkpath("xp/Resources/default scenery") && dir.mkpath("cache"));
+		QProcess wed;
+		wed.start(QString::fromStdString(GetApplicationPath()), { "--crash", "upload " + QString::fromStdString(gateway.Url()) + "scenery", "--prefs=" + dir.filePath("wed.prefs"),
+			"--xsystem=" + dir.filePath("xp"), "--cache=" + dir.filePath("cache"), "--gateway_api_url=" + QString::fromStdString(gateway.Url()) });
+		QVERIFY2(wed.waitForFinished(30000), "WED hangs");
+		QCOMPARE(wed.exitStatus(), QProcess::NormalExit);
+		QCOMPARE(wed.exitCode(), 1);
+		QFile file(QFileInfo(QString::fromStdString(GetApplicationPath())).dir().filePath("WED_Log.txt"));
+		QVERIFY(file.open(QIODevice::ReadOnly));
+		const QByteArray log = file.readAll();
+		const qsizetype begun = log.indexOf("I/CURL setting up"), ended = log.indexOf("I/CURL perform() done"), closed = log.indexOf("WED has shut down");
+		QVERIFY2(begun >= 0 && begun < ended && ended < closed, log.right(1000));
+#endif
+	}
+
 	void emptyCacheOptionIsRefused_data()
 	{
 		QTest::addColumn<QStringList>("options");
@@ -2213,9 +2235,10 @@ class RunningWEDTests : public QObject {
 		QTRY_VERIFY(im->ready && (QApplication::activeWindow() == im || AskForFocus(im)));		// a floating panel can become active after it
 		WaitForFrame(doc);
 		QTRY_VERIFY(QApplication::activeWindow() == im || AskForFocus(im));		// on X11 KWin can carry out late what Qt has asked for a dialog that opened just before
+		QVERIFY(doc.w->IsFocusedChain());								// WED's own focus, which the keys follow
 	}
 
-	// For Qt a window is also active while its floating panel is, and the other way round
+	// For Qt a floating panel is also active while its window is, and on Wayland and Windows the other way round
 	static bool	HasFocus(QWidget * window) { return QGuiApplication::focusWindow() == window->windowHandle(); }
 
 	static QString	WhoHasFocus(void)
@@ -9041,6 +9064,7 @@ private Q_SLOTS:
 		}
 		gApplication->HandleCommand(gui_Prefs);
 		QVERIFY(ShownDialog());
+		WaitForSystem(ShownDialog());						// as for a user: then a document becomes active after it, which it needs, see GUI_TextTable::EndAllEdits
 		ShownDialog()->findChild<QRadioButton *>(to_feet ? "feet" : "meters")->click();
 		QCOMPARE(gIsFeet, int(to_feet));
 		ShownDialog()->close();
@@ -13325,6 +13349,7 @@ private Q_SLOTS:
 		QCOMPARE(WED_StartWindow::CountOpenDocuments(), 1);
 		const Doc& left = docs[0].IsOpen() ? docs[0] : docs[1];
 		QVERIFY(left.d->IsDirty());
+		Start start(mStart);								// a real question would have been in front too. The document that closed has taken WED's focus from this one.
 		Front(left);
 		left.Select("Taxi");
 		left.Key(Qt::Key_D, Qt::ControlModifier);
@@ -13459,8 +13484,9 @@ static int	RunWED(int argc, char ** argv)
 	return ok && !sFailed ? 0 : 1;
 }
 
-// For crashIsReported, lostDisplayIsAnError, quitDuringDownload and emptyCacheOptionIsRefused: WED --crash <how> ..., which crashes or ends while it
-// runs, or ends with 3. If <how> is a URL, it begins to download that and quits a moment later.
+// For crashIsReported, lostDisplayIsAnError, quitDuringDownload, lostDisplayDuringUpload and emptyCacheOptionIsRefused: WED --crash <how> ..., which
+// crashes or ends while it runs, or ends with 3. If <how> is a URL, it begins to download that and quits a moment later. With "upload " before it,
+// it begins to send something there, which a widget owns that is gone only with Qt, and its event loop ends a moment later as if the display was lost.
 static int	CrashWED(int argc, char ** argv)
 {
 	static string how;
@@ -13480,6 +13506,18 @@ static int	CrashWED(int argc, char ** argv)
 			{
 				gFileCache.request_file(WED_file_cache_request(cache_domain_scenery_pack, "test", how));
 				how = "quit";
+				return;
+			}
+			if (how.find("upload ") == 0)
+			{
+				struct Sends : public QObject {
+					const string		data = "{}";
+					vector<char>		answer;
+					curl_http_get_file	curl;
+					Sends(const string& url) : QObject(qApp), curl(url, nullptr, &data, &answer, true) { }
+				};
+				new Sends(how.substr(7));
+				how = "exit";
 				return;
 			}
 			fprintf(stderr, "WED found a display\n");

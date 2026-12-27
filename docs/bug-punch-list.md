@@ -452,8 +452,13 @@ wait until a window is active before they close it (`WaitForSystem`).
 
 ### Asking for the focus while the window has it can lose it on X11 (not explained)
 Seen 2026-12-27 in `WEDQtTest`, KWin 6.8.4 with Xwayland: after `activateWindow()` on the start window, which was active, the X server sent
-`FocusOut` and `FocusIn`, and `QGuiApplication::focusWindow()` was null from then on. WED does that too, for example in `WED_ShowDialog` for a
-dialog that is in front already. Not tried on a real X11 desktop. The tests ask only if the window doesn't have the focus.
+`FocusOut` and `FocusIn`, and `QGuiApplication::focusWindow()` was null from then on. WED does that too: `WED_ShowDialog` for a
+dialog that is in front already, and `XWinQtImpl::ShowWindow`, which calls `activateWindow()` without a condition. Not tried on a real X11 desktop. The tests ask only if the window doesn't have the focus.
+
+### A document that closes takes WED's focus from the one in front
+`~GUI_Commander` calls `LoseFocus(1)` also if it isn't in the focus chain, which clears `mCmdFocus` of the application. The window in front then gets no
+keys and no shortcuts until it becomes active again. Seen 2026-12-27 in `quitCancelled`, where no real question opens. Users are safe today: after the
+question whether to save, or a click on the close box of the other window, the system activates the window that stays.
 
 ### `WED_Log.txt` lives next to the app
 If the install folder isn't writable, logging silently stops.
