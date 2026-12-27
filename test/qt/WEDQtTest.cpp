@@ -1940,7 +1940,7 @@ struct Paints : public QObject {					// Qt sends them to an OpenGL widget only i
 struct FolderReads {
 	int				fd = inotify_init1(IN_NONBLOCK);
 
-	explicit FolderReads(const QString& folder)		{ inotify_add_watch(fd, qPrintable(folder), IN_OPEN | IN_ONLYDIR); }
+	explicit FolderReads(const QString& folder)		{ inotify_add_watch(fd, qPrintable(folder), IN_OPEN | IN_CLOSE_NOWRITE | IN_ONLYDIR); }	// closing too: of several equal events in a row Linux keeps one
 	~FolderReads()		{ close(fd); }
 	int				Count(void)						// since the last call
 	{
@@ -1950,7 +1950,7 @@ struct FolderReads {
 			for (const char * at = events; at < events + size; at += sizeof(inotify_event) + ((const inotify_event *) at)->len)
 			{
 				const inotify_event * e = (const inotify_event *) at;
-				count += (e->mask & IN_ISDIR) && !e->len;
+				count += (e->mask & IN_OPEN) && (e->mask & IN_ISDIR) && !e->len;
 			}
 		return count;
 	}
