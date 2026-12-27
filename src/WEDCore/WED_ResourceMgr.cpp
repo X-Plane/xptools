@@ -152,7 +152,7 @@ WED_ResourceMgr::bad_file_t::bad_file_t(const string& abspath)
 #endif
 	std::error_code no_size, no_time;
 	size = std::filesystem::file_size(file, no_size);
-	time = no_size ? std::filesystem::file_time_type::min() : std::filesystem::last_write_time(file, no_time);
+	time = no_size ? std::filesystem::file_time_type() : std::filesystem::last_write_time(file, no_time);
 	retry = no_size || no_time;
 }
 

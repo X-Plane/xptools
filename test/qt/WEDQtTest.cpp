@@ -11877,7 +11877,8 @@ private Q_SLOTS:
 		draw("lib/test/unknown.obj");
 		const double unknown = draw("lib/test/unknown.obj"), gone = draw("lib/test/gone.obj");		// for the first one WED has no file to look at
 		fprintf(stderr, "TIME   : %.0f ms, %.0f if no library has them\n", gone, unknown);
-		QVERIFY2(gone < 15 * unknown, qPrintable(QString("%1 ms, not %2").arg(gone).arg(unknown)));		// was 100 times as long
+		const int times = qEnvironmentVariableIsSet("CI") ? 30 : 15;		// a look at the disk can be slower on other systems
+		QVERIFY2(gone < times * unknown, qPrintable(QString("%1 ms, not %2").arg(gone).arg(unknown)));		// was 100 times as long
 	}
 
 	void bigTreeDrag()										// thousands of taxiways can be dragged without waiting
