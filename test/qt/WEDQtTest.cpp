@@ -1199,10 +1199,10 @@ private Q_SLOTS:
 		rlimit limit, less;
 		getrlimit(RLIMIT_NOFILE, &limit);
 		less = limit;
+		LogCatcher log;											// has files too, so before the next free number is known
 		const int next = dup(0);
 		::close(next);
 		less.rlim_cur = next + 1;								// enough for the first folder, but not for the one in it
-		LogCatcher log;
 		setrlimit(RLIMIT_NOFILE, &less);
 		cache.init(dir.filePath("cache").toStdString());
 		setrlimit(RLIMIT_NOFILE, &limit);
@@ -1973,7 +1973,8 @@ struct FailingDisk {
 
 #define NEED_SCREEN(w, h) \
 	do { const QSize has = QGuiApplication::primaryScreen()->availableGeometry().size(); \
-		 if (has.width() < w || has.height() < h) QSKIP("NOT TESTED: the screen is too small"); } while (0)
+		 if (has.width() < w || has.height() < h) \
+			QSKIP(qPrintable(QString("NOT TESTED: the screen has room for %1 x %2, this needs %3 x %4").arg(has.width()).arg(has.height()).arg(w).arg(h))); } while (0)
 
 class RunningWEDTests : public QObject {
 	Q_OBJECT
@@ -2336,6 +2337,8 @@ private Q_SLOTS:
 		QVERIFY(mStart);
 		mScenery = InCustomScenery();
 		QCOMPARE(mScenery, set<Path>{ "TestLib" });
+		const QSize screen = QGuiApplication::primaryScreen()->availableGeometry().size();
+		fprintf(stderr, "SCREEN : room for %d x %d\n", screen.width(), screen.height());
 	}
 	void init()
 	{
@@ -2364,7 +2367,7 @@ private Q_SLOTS:
 	{
 		// CI shows the longest ones
 		if (const int ms = mWatchdog.interval() - mWatchdog.remainingTime(); ms > 3000)
-			printf("TIME   : %6d ms %s(%s)\n", ms, QTest::currentTestFunction(), QTest::currentDataTag() ? QTest::currentDataTag() : "");
+			fprintf(stderr, "TIME   : %6d ms %s(%s)\n", ms, QTest::currentTestFunction(), QTest::currentDataTag() ? QTest::currentDataTag() : "");
 		if (sQuitTested) return;
 		vector<XWinQtImpl *> keep;
 		for (XWinQtImpl * im : Windows())
@@ -6231,7 +6234,15 @@ private Q_SLOTS:
 		Doc doc = NewDoc();
 		WED_ResourceMgr * rmgr = WED_GetResourceMgr(doc.d);
 		const QString path = QString::fromStdString(gPackageMgr->ComputePath(doc.name, "hill.tif"));
-		auto write = [&](const QByteArray& data) { QFile tif(path); return tif.open(QIODevice::WriteOnly) && tif.write(data) == data.size(); };
+		auto time = std::filesystem::file_time_type::clock::now();
+		auto write = [&](const QByteArray& data)							// each at another time, as two writes can be in the same tick of the system's clock
+		{
+			QFile tif(path);
+			if (!tif.open(QIODevice::WriteOnly) || tif.write(data) != data.size()) return false;
+			tif.close();
+			std::filesystem::last_write_time(std::filesystem::u8path(path.toStdString()), time += std::chrono::seconds(1));
+			return true;
+		};
 		const dem_info_t * dem;
 		auto lines = [&](int calls)
 		{
@@ -8427,6 +8438,9 @@ private Q_SLOTS:
 		else							(void) QTest::qWaitFor(away, 1000);
 		Front(doc);												// openbox and others minimize the two together, and bring them back so
 		if (!doc.w->HasKnownPosition())	(void) QTest::qWaitFor(away, 1000);
+#if IBM
+		QVERIFY(dialog->isMinimized());							// it stays so
+#endif
 		const QString state = QDebug::toString(dialog->windowState()) + (dialog->isVisible() ? ", visible" : ", hidden") + (away() ? ", away" : ", exposed");
 		QDialog * shown = ShowProblems(doc);					// waits until it has the focus
 		QVERIFY2(shown == dialog, qPrintable(QString(shown ? "another list" : "no list with the focus") + "; before: " + state));
@@ -9195,7 +9209,8 @@ private Q_SLOTS:
 		QVERIFY(preview.dock->y() > lib.dock->geometry().bottom());
 		QCOMPARE(preview.dock->width(), lib.dock->width());
 		QVERIFY2(preview.dock->height() >= 250, qPrintable(QString::number(preview.dock->height())));
-		for (QSize size : { QSize(1400, 900), QSize(700, 400), QSize(1400, 900) })
+		const QSize room = im->screen()->availableGeometry().size() - QSize(50, 100), large = QSize(1400, 900).boundedTo(room);
+		for (QSize size : { large, QSize(700, 400), large })
 		{
 			doc.w->Resize(size.width(), size.height());
 			doc.w->ShowAllPanels();
@@ -9209,7 +9224,6 @@ private Q_SLOTS:
 			QCOMPARE(b[0], 0);
 			QVERIFY(b[2] >= 80);
 		}
-		NEED_SCREEN(1400, 900);
 		QVERIFY(abs(preview.dock->height() - 300) <= 10);
 	}
 
@@ -10272,23 +10286,24 @@ private Q_SLOTS:
 
 	void libraryLayoutOfLargerWindow()
 	{
-		NEED_SCREEN(1500, 800);
+		const int width = min(1500, QGuiApplication::primaryScreen()->availableGeometry().width() - 50), panel = min(900, width - 350);
+		QVERIFY(panel > 300);
 		Doc doc = NewDoc();
 		FILL(doc);
 		const string file = doc.File();
 		doc.d->Save();
 		CloseAll();
-		SetPrefs(file, { { "window/width", "1500" }, { "window/height", "800" }, { "window/main_split", "300" }, { "window/main_split2", "1000" } });
+		SetPrefs(file, { { "window/width", to_string(width) }, { "window/height", "800" }, { "window/main_split", "300" }, { "window/main_split2", to_string(width - 500) } });
 		Open(doc);
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 		Library wide(doc);
 		QVERIFY(wide.IsThere());
-		ImplOf(doc.w)->resizeDocks({ wide.dock }, { 900 }, Qt::Horizontal);
-		QTRY_COMPARE(wide.dock->width(), 900);
+		ImplOf(doc.w)->resizeDocks({ wide.dock }, { panel }, Qt::Horizontal);
+		QTRY_COMPARE(wide.dock->width(), panel);
 		CloseAll();
 		Open(doc);
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
-		QTRY_COMPARE(Library(doc).dock->width(), 900);		// though a window starts smaller
+		QTRY_COMPARE(Library(doc).dock->width(), panel);		// though a window starts smaller
 		CloseAll();
 		SetPrefs(file, { { "window/width", "700" }, { "window/height", "400" }, { "window/main_split", "150" }, { "window/main_split2", "450" },
 						 { "window/x_loc", "100" }, { "window/y_loc", APL ? "600" : "100" } });
@@ -10403,7 +10418,6 @@ private Q_SLOTS:
 		QFETCH(QSize, resized);
 		QFETCH(int, drag);
 		QFETCH(QStringList, expected);
-		if (drag) NEED_SCREEN(1400, 700);				// else the map isn't wide enough for such a drag
 		const char * keys[] = { "window/width", "window/height", "window/main_split", "window/main_split2", "window/prop_split", "window/prev_split" };
 		Doc doc = NewDoc();
 		FILL(doc);
@@ -10426,6 +10440,8 @@ private Q_SLOTS:
 		}
 		if (drag)
 		{
+			drag = min(drag, FindPane<GUI_Splitter>(doc.w)->GetSplitPoint() - 100);		// on a small screen the map is narrower than that
+			QVERIFY(drag >= 100);
 			const int x = ImplOf(doc.w)->size[0] - right() + 4, y = ImplOf(doc.w)->size[1] / 4;
 			QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At(x, y));
 			for (int d = 20; d <= drag; d += 20) QTest::mouseMove(doc.Window(), doc.At(x - d, y));
