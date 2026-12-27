@@ -202,7 +202,9 @@ protected:
 			drag->exec(Qt::MoveAction);
 		}
 		XQtKeyTracker::Get().Clear();			// Qt keeps the keys of the drag to itself
-		if (im->owner) setDropIndicatorShown(false);		// else the next drag begins with the line of this one
+		if (!im->owner) return;
+		mOpenTimer.stop();						// else the next press, which also makes Qt ready to drag, opens a folder
+		setDropIndicatorShown(false);			// else the next drag begins with the line of this one
 	}
 	void	dragMoveEvent(QDragMoveEvent * e) override
 	{
@@ -239,7 +241,7 @@ private:
 
 	void	Begin(QMouseEvent * e)
 	{
-		if (state() == DraggingState) setState(NoState);	// the release before never came. A press on a triangle doesn't end that, and Qt would drag from the old place.
+		if (state() == DraggingState || state() == DragSelectingState) setState(NoState);	// The release before never came. A press on a triangle doesn't end that: Qt would drag from the old place, or not open the folder.
 		// What counts is how it began: at its end Qt answers NoUpdate for a selection that was drawn
 		mOnIcon = IsOnIcon(e);
 		mKeepOthers = mOnIcon || e->modifiers() & Qt::ControlModifier;

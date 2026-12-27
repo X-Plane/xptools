@@ -10705,6 +10705,23 @@ private Q_SLOTS:
 #define DRAG(...)	do { DragRow(__VA_ARGS__); if (QTest::currentTestFailed()) return; } while (0)
 #define NEED_DRAGS()	do { if (!SyntheticDrags()) QSKIP("NOT TESTED: this system wants a real mouse button for a drag, see treeDragsWithARealMouse"); } while (0)
 
+	void openTimerEndsWithTheDrag()							// else the next press opens the folder that the drag was over
+	{
+		NEED_DRAGS();
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddShed(doc), string());
+		Hierarchy tree(doc);
+		tree.list->collapse(tree.Row("Shed"));
+		DRAG(doc.Window(), tree.At("Tower"), tree.At("Shed"), Qt::NoModifier, true);
+		const QPoint at = tree.At("Hangar");
+		QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+		Move(doc.Window(), at + QPoint(2, 0));				// too little for a drag, but Qt gets ready for it
+		QTest::qWait(1000);
+		QVERIFY(!tree.list->isExpanded(tree.Row("Shed")));
+		QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+	}
+
 	void dropInHierarchy_data()
 	{
 		QTest::addColumn<bool>("floating");
@@ -10828,6 +10845,41 @@ private Q_SLOTS:
 		}
 	}
 
+	static void	LoseRelease(const Doc& doc, QPoint at)			// a box takes it
+	{
+		QMessageBox box(ImplOf(doc.w));
+		box.addButton(QMessageBox::Ok);
+		QTimer::singleShot(100, &box, [&]
+		{
+			QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+			box.accept();
+		});
+		box.exec();
+	}
+	static QPoint	TriangleOfAirport(const Hierarchy& tree)
+	{
+		const QRect airport = tree.list->visualRect(tree.model->index(0, 0));
+		return tree.list->viewport()->mapTo(ImplOf(tree.doc.w), QPoint(airport.left() - tree.list->indentation() / 2, airport.center().y()));
+	}
+	void triangleAfterLostRelease()							// while a selection was drawn. The next click on a triangle works.
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		const QPoint from = tree.BelowRows(60), to = tree.At("Tower");
+		QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, from);
+		DragTo(tree.list, ImplOf(doc.w), from, to, Qt::NoModifier);
+		QVERIFY(tree.Marked().size() > 0);
+		LoseRelease(doc, to);
+		const QPoint triangle = TriangleOfAirport(tree);
+		for (bool open : { false, true })
+		{
+			QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, triangle);
+			QCOMPARE(tree.list->isExpanded(tree.model->index(0, 0)), open);
+			QTest::qWait(QApplication::doubleClickInterval() + 50);
+		}
+	}
+
 	void noDragAfterLostRelease()							// a press on a triangle begins none, and must not go on with the one before it
 	{
 		Doc doc = NewDoc();
@@ -10842,16 +10894,8 @@ private Q_SLOTS:
 		const QPoint from = tree.At("Tower");
 		QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, from);
 		Move(doc.Window(), from + QPoint(1, 0));			// too little for a drag, but Qt gets ready for it
-		QMessageBox box(ImplOf(doc.w));						// takes the release
-		box.addButton(QMessageBox::Ok);
-		QTimer::singleShot(100, &box, [&]
-		{
-			QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, from);
-			box.accept();
-		});
-		box.exec();
-		const QRect airport = tree.list->visualRect(tree.model->index(0, 0));
-		const QPoint triangle = tree.list->viewport()->mapTo(ImplOf(doc.w), QPoint(airport.left() - tree.list->indentation() / 2, airport.center().y()));
+		LoseRelease(doc, from);
+		const QPoint triangle = TriangleOfAirport(tree);
 		tree.list->installEventFilter(&filter);
 		QTimer escape;
 		connect(&escape, &QTimer::timeout, [] { if (XWin::IsBusy()) QWindowSystemInterface::handleKeyEvent(nullptr, QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier); });
@@ -12735,7 +12779,7 @@ private Q_SLOTS:
 		QVERIFY(!XWin::IsBusy());
 		if (by.startsWith("row")) QCOMPARE(Selected(doc), string("Tower"));		// the document knows it too
 		if (by.startsWith("row")) QVERIFY(tree.IsOnly("Tower"));
-		if (by.startsWith("lock"))								// Ctrl counts as it was at the press: then all that is selected gets it
+		if (by.startsWith("lock"))								// With Ctrl all that is selected gets it. That counts as at the release, but this one is lost, so as at the press.
 		{
 			QCOMPARE(made.count("Change Locked"), 1);
 			for (const char * name : { "Tower", "Taxi", "Hangar" }) QCOMPARE(IsSet(doc.Find(name), "Locked"), (by == "lock, Ctrl") == (string(name) != "Tower"));
