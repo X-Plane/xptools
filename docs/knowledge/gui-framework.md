@@ -645,6 +645,9 @@ A search field, a `QTreeView` and the number of selected rows, while searching a
 - On X11 under KWin's Xwayland, Escape doesn't cancel a drag: KWin keeps that key (others arrive), and the release then drops.
 - QTest can start a real drag only on X11. `test/qt/drag_real_input.py` does it on Wayland, and says how to do it by hand elsewhere. With `--commands` it is the mouse of
   `treeDragsWithARealMouse` in WEDQtTest, which needs KWin 6 (`headless.sh wayland`) and is skipped elsewhere, as in CI.
+- **A drop on Wayland only counts if the compositor has the target's answer (`accept`) when the button goes up**, else it cancels the drag. The answer needs a round trip, so on a busy system a very quick
+  drag moves nothing. WED can't change that. A test must wait for the drag to arrive and then for a round trip (`WaitForCompositor` in WEDQtTest) before it sends the release. A pause isn't enough: KWin can take the
+  start, all moves and the release in one go after having been busy for a second.
 - A view of Qt that starts a drag itself (`QAbstractItemView::startDrag`) needs an `XWinQtKeep` and an `XWinQtLoop` round `exec`, and `XQtKeyTracker::Clear` after it: see `HierarchyView`.
 - On Windows, Qt turns `\r\n` in text from other programs into `\n`.
 - **On Wayland only the focused program sees the clipboard**, and it gets it with the focus. Qt uses `wl_data_device`: 6.12 knows only

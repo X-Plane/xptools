@@ -1519,6 +1519,16 @@ static void	WakeLoops(void) { QAbstractEventDispatcher::instance()->interrupt();
 
 static void	Later(int ms, std::function<void()> f)		{ QTimer::singleShot(ms, qApp, [f] { f(); WakeLoops(); }); }
 
+#if LIN
+extern "C" int wl_display_roundtrip(struct wl_display *);
+#endif
+static void	WaitForCompositor(void)							// Wayland only: until it has handled what WED has sent, and Qt has what it sent before that
+{
+#if LIN
+	wl_display_roundtrip(qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>()->display());
+#endif
+}
+
 struct Doc {
 	string					name;
 	WED_Document *			d = nullptr;
@@ -11016,52 +11026,90 @@ private Q_SLOTS:
 		im->showFullScreen();								// else nobody knows where the window is
 		QTRY_COMPARE(im->geometry().size(), im->screen()->size());
 		QTest::qWait(500);
+		auto at = [&](const char * name, double height = 0.5) { return QPoint(100, InRow(tree, name, height).y()); };
 		auto place = [&](QPoint in_view)
 		{
 			const QPoint p = tree.list->viewport()->mapTo(im, in_view);
 			return QString("%1 %2").arg(p.x()).arg(p.y());
 		};
-		auto row = [&](const char * name, double height = 0.5) { return place(QPoint(100, InRow(tree, name, height).y())); };
-		// The whole gesture at once: the event loop of the drag runs inside of ours
-		auto does = [&](const QString& what)
+		auto told = [&](const QString& what)				// and WED has all events that come of it. No pauses: a busy compositor can take a second for one step.
 		{
+			mouse.write(what.toUtf8() + "\n");
+			if (!answer("done\n").endsWith("done\n")) return false;
+			WaitForCompositor();
+			QCoreApplication::processEvents();
+			return true;
+		};
+		auto clicks = [&](const char * name) { return NewSteps(doc, [&] { QVERIFY(told("move " + place(at(name)) + "; down; up")); }); };
+		// The button goes up, or Escape down, only once the drag is there and the compositor has WED's answer to that. Before, it would take the drop back.
+		auto drags = [&](const char * name, QPoint to, const QString& end = "up", int stay = 0)
+		{
+			struct Arrival : public QObject {
+				QPoint		to;
+				bool		there = false;
+				bool	eventFilter(QObject *, QEvent * e) override
+				{
+					if (e->type() == QEvent::DragMove) there = (static_cast<QDragMoveEvent *>(e)->position().toPoint() - to).manhattanLength() <= 2;
+					return false;
+				}
+			} arrival;
+			arrival.to = to;
+			tree.list->viewport()->installEventFilter(&arrival);
+			bool ended = false;
+			QTimer watch;									// the event loop of the drag runs inside of ours
+			connect(&watch, &QTimer::timeout, [&]
+			{
+				if (!arrival.there) return;
+				watch.stop();
+				Later(stay, [&]
+				{
+					WaitForCompositor();
+					mouse.write(end.toUtf8() + "\n");
+					ended = true;
+				});
+			});
+			QTest::qWait(QApplication::doubleClickInterval() + 50);
 			return NewSteps(doc, [&]
 			{
-				mouse.write(what.toUtf8() + "\n");
+				watch.start(5);
+				mouse.write(QString("move %1; down; glide %2 12\n").arg(place(at(name)), place(to)).toUtf8());
 				QVERIFY(answer("done\n").endsWith("done\n"));
-				QVERIFY(QTest::qWaitFor([] { return !XWin::IsBusy(); }));
+				QVERIFY(QTest::qWaitFor([&] { return ended && !XWin::IsBusy(); }, 30000));
+				QVERIFY(answer("done\n").endsWith("done\n"));
+				QVERIFY(told(end == "up" ? "" : "up"));
 			});
 		};
+		const QString escape("key 1");
 		const QStringList none, select("Change Selection"), move("Reorder");
 		auto works = [&]									// the next click, and a key
 		{
-			does("move " + row("Two") + "; down; up");
-			QCOMPARE(does("move " + row("Taxi") + "; down; up"), select);
+			clicks("Two");
+			QCOMPARE(clicks("Taxi"), select);
 			QVERIFY(tree.IsOnly("Taxi"));
 			QCOMPARE(NewSteps(doc, [&] { doc.Key(Qt::Key_Down); }), select);
 			QCOMPARE(tree.Marked(), tree.Selected());
 		};
 #define WORKS()	do { works(); if (QTest::currentTestFailed()) return; } while (0)
 
-		QCOMPARE(does("move " + row("Tower") + "; sleep 0.2; down; sleep 0.1; glide " + row("Taxi", 0.1) + " 12; sleep 0.2; up"), select + move);
+		QCOMPARE(drags("Tower", at("Taxi", 0.1)), select + move);
 		QCOMPARE(Outline(doc), QString("A(Tower Taxi Hangar Shed(One Two))"));
 		QVERIFY(tree.IsOnly("Tower"));
 		WORKS();
 		const string before = doc.Content();
-		does("move " + row("Tower") + "; down; up");
-		QCOMPARE(does("move " + row("Tower") + "; down; sleep 0.1; glide " + row("Two") + " 12; sleep 0.2; key 1; sleep 0.2; up"), none);		// Escape
+		clicks("Tower");
+		QCOMPARE(drags("Tower", at("Two"), escape), none);
 		QVERIFY(doc.Content() == before && tree.IsOnly("Tower"));
 		WORKS();
-		does("move " + row("Tower") + "; down; up");
-		QCOMPARE(does("move " + row("Tower") + "; down; sleep 0.1; glide " + place(InEmptyArea(tree)) + " 12; sleep 0.2; up"), none);			// refused
+		clicks("Tower");
+		QCOMPARE(drags("Tower", InEmptyArea(tree)), none);			// refused
 		QVERIFY(doc.Content() == before && tree.IsOnly("Tower"));
 		WORKS();
 
 		// A closed folder opens when the drag waits over it, and the one that is dragged stays closed
 		tree.list->collapse(tree.Row("Shed"));
-		does("move " + row("Shed") + "; sleep 0.2; down; sleep 0.1; glide " + row("Taxi") + " 12; sleep 1.2; key 1; sleep 0.2; up");
+		drags("Shed", at("Taxi"), escape, 1200);
 		QVERIFY(!tree.list->isExpanded(tree.Row("Shed")));
-		does("move " + row("Tower") + "; sleep 0.2; down; sleep 0.1; glide " + row("Shed") + " 12; sleep 1.2; key 1; sleep 0.2; up");
+		drags("Tower", at("Shed"), escape, 1200);
 		QVERIFY(tree.list->isExpanded(tree.Row("Shed")));
 		QVERIFY(doc.Content() == before);
 		WORKS();
@@ -11071,7 +11119,7 @@ private Q_SLOTS:
 		node->StartOperation("Select");
 		WED_GetSelect(doc.d)->Select(node);
 		node->CommitOperation();
-		QCOMPARE(does("move " + row("Tower") + "; sleep 0.2; down; sleep 0.1; glide " + row("Two") + " 12; sleep 0.2; up"), select + move);
+		QCOMPARE(drags("Tower", at("Two")), select + move);
 		QCOMPARE(Outline(doc), QString("A(Taxi Hangar Shed(One Two Tower))"));
 		QVERIFY(tree.IsOnly("Tower"));
 		doc.w->HandleCommand(gui_Undo);
@@ -11083,13 +11131,12 @@ private Q_SLOTS:
 		tree.list->scrollToTop();
 		QScrollBar * bar = tree.list->verticalScrollBar();
 		QCOMPARE(bar->value(), 0);
-		const QString edge = place(QPoint(100, tree.list->viewport()->height() - 5));
-		QCOMPARE(does("move " + row("Tower") + "; down; sleep 0.1; glide " + edge + " 20; sleep 1.5; key 1; sleep 0.2; up"), select);
+		QCOMPARE(drags("Tower", QPoint(100, tree.list->viewport()->height() - 5), escape, 1500), select);
 		QVERIFY2(bar->value() > 20, qPrintable(QString::number(bar->value())));
 		const int there = bar->value();
 		QTest::qWait(300);
 		QCOMPARE(bar->value(), there);						// and stops
-		does("move " + place(QPoint(100, 60)) + "; down; up");
+		QVERIFY(told("move " + place(QPoint(100, 60)) + "; down; up"));
 		QCOMPARE(tree.Marked().size(), size_t(1));
 		QCOMPARE(tree.Marked(), tree.Selected());
 	}

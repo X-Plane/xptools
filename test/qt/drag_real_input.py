@@ -3,7 +3,7 @@
 
 usage: drag_real_input.py <path to XWinQtTest>
        drag_real_input.py --commands        for treeDragsWithARealMouse of WEDQtTest, which starts it. Each line it reads is a list, "move 10 10; down; glide 90 90 20; up":
-                                            it does all of that, then prints "done". Also: key <code of linux/input-event-codes.h>, sleep <seconds>.
+                                            it does all of that, and prints "done" when KWin has handled it. Also: key <code of linux/input-event-codes.h>.
 
 Run it INSIDE a virtual KWin, with a D-Bus of its own; it refuses to touch a real screen:
     dbus-run-session kwin_wayland --virtual --no-lockscreen --xwayland --exit-with-session "drag_real_input.py <XWinQtTest>"
@@ -36,7 +36,7 @@ class Input:
         eis = dbus.SessionBus().get_object("org.kde.KWin", "/org/kde/KWin/EIS/RemoteDesktop")
         fd = eis.connectToEIS(dbus.Int32(7), dbus_interface="org.kde.KWin.EIS.RemoteDesktop")[0].take()
         L = self.L = C.CDLL("libei.so.1")
-        for f in ("ei_new_sender", "ei_get_event", "ei_event_get_seat", "ei_event_get_device", "ei_device_ref"):
+        for f in ("ei_new_sender", "ei_get_event", "ei_event_get_seat", "ei_event_get_device", "ei_device_ref", "ei_new_ping"):
             getattr(L, f).restype = C.c_void_p
         L.ei_now.restype = C.c_uint64
         self.ei = C.c_void_p(L.ei_new_sender(None))
@@ -72,6 +72,19 @@ class Input:
         for down in (True, False):
             self.L.ei_device_keyboard_key(self.dev[4], C.c_uint32(code), C.c_bool(down))
             self._send(self.dev[4])
+    def sync(self):
+        """until KWin has handled all that was sent"""
+        ping = C.c_void_p(self.L.ei_new_ping(self.ei))
+        self.L.ei_ping(ping)
+        end = time.time() + 30
+        while time.time() < end:
+            self.L.ei_dispatch(self.ei)
+            while e := self.L.ei_get_event(self.ei):
+                kind = self.L.ei_event_get_type(C.c_void_p(e))
+                self.L.ei_event_unref(C.c_void_p(e))
+                if kind == 90: return                       # pong
+            time.sleep(.005)
+        raise SystemExit("no answer from KWin")
     def glide(self, a, b, steps):
         for i in range(1, steps + 1):
             self.move(a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps)
@@ -133,6 +146,7 @@ def only_virtual():
 def commands():
     only_virtual()
     ei, at = Input(), (0, 0)
+    ei.sync()
     print("ready", flush=True)
     for line in sys.stdin:
         for what, *n in (c.split() for c in line.split(";") if c.strip()):
@@ -141,8 +155,8 @@ def commands():
             elif what == "glide": ei.glide(at, n[:2], int(n[2])); at = n[:2]
             elif what in ("down", "up"): ei.button(what == "down")
             elif what == "key": ei.key(int(n[0]))
-            elif what == "sleep": time.sleep(n[0])
             else: raise SystemExit("what is %s?" % what)
+        ei.sync()
         print("done", flush=True)
 
 def main(binary):
