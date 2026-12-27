@@ -829,9 +829,7 @@ void	WED_PropertyTable::GetHeaderContent(
 				int							cell_x,
 				GUI_HeaderContent&			the_content)
 {
-	the_content.is_selected = 0;
 	the_content.can_resize = 0;
-	the_content.can_select = 0;
 	if (cell_x >= 0 && cell_x < mColNames.size())
 	{
 		the_content.title = mColNames[cell_x];

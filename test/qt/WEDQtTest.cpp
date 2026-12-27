@@ -21,6 +21,7 @@
 #include <QDialogButtonBox>
 #include <QDirIterator>
 #include <QDockWidget>
+#include <QDrag>
 #include <QHeaderView>
 #include <QKeySequence>
 #include <QLabel>
@@ -100,6 +101,7 @@
 #include <QScopeGuard>
 #include <atomic>
 #include <csignal>
+#include <ctime>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -3162,14 +3164,32 @@ private Q_SLOTS:
 	{
 		Doc doc = NewDoc();
 		FILL(doc);
-		doc.Select("Tower");
-		QTest::qWait(50);
-		const string before = doc.Content();
-		const QPoint name = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.text_val == "Tower"; });
-		QVERIFY(!name.isNull());
-		QCOMPARE(NewSteps(doc, [&] { Gesture(doc, name, name + QPoint(20, 40), false); }), QStringList());
-		QVERIFY(!XWin::IsBusy() && !gApplication->IsDeferring());
-		QVERIFY(doc.Content() == before);
+		GUI_Splitter * split = FindPane<GUI_Splitter>(doc.w);
+		const int place = split->GetSplitPoint();
+		const vector<pair<int, const char *> > types = { { gui_Cell_EditText, "text" }, { gui_Cell_CheckBox, "checkbox" }, { gui_Cell_Enum, "popup" }, { gui_Cell_EnumSet, "popup of a set" },
+			{ gui_Cell_Double, "number" }, { gui_Cell_None, "empty" } };
+		QStringList tried, moved;
+		for (const char * what : { "Taxi", "Tower" })
+		{
+			doc.Select(what);
+			QTest::qWait(50);
+			const string before = doc.Content();
+			for (const auto& type : types)
+			{
+				const QPoint cell = FindCell(doc, [&](const GUI_CellContent& c, const string&) { return c.content_type == type.first; });
+				if (cell.isNull()) continue;
+				tried << type.second;
+				for (QPoint by : { QPoint(20, 40), QPoint(-60, 0) })
+				{
+					QCOMPARE(NewSteps(doc, [&] { Gesture(doc, cell, cell + by, false); }), QStringList());
+					QVERIFY(!XWin::IsBusy() && !gApplication->IsDeferring() && !QApplication::activePopupWidget());
+					QVERIFY(doc.Content() == before);
+					if (split->GetSplitPoint() != place) moved << QString("%1, %2: %3 to %4").arg(what, type.second).arg(place).arg(split->GetSplitPoint());
+				}
+			}
+		}
+		QVERIFY2(moved.isEmpty(), qPrintable("the splitter went along: " + moved.join("; ")));
+		for (const char * type : { "text", "checkbox", "popup", "number" }) QVERIFY2(tried.contains(type), type);
 		QCOMPARE(NewSteps(doc, [&] { EditName(doc, "Tower"); doc.Type("Mast"); doc.Key(Qt::Key_Return); }), QStringList("Change Name"));
 		QVERIFY(doc.Find("Mast") && !doc.Find("Tower"));
 	}
@@ -11132,6 +11152,17 @@ private Q_SLOTS:
 		QVERIFY(docs[0].Content() == after && from.search->text().isEmpty());
 	}
 
+	static double WorkOfThisThread(void)						// in ms
+	{
+#if LIN
+		timespec t;
+		clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+		return t.tv_sec * 1000.0 + t.tv_nsec / 1000000.0;
+#else
+		return 0.0;
+#endif
+	}
+
 	void treeDragsWithARealMouse()							// on Wayland, where a drag needs one. In KWin 6 without a screen, with drag_real_input.py.
 	{
 		if (QGuiApplication::platformName() != "wayland") QSKIP("dropInHierarchy tests it");
@@ -11183,8 +11214,10 @@ private Q_SLOTS:
 			struct Arrival : public QObject {
 				QPoint		to;
 				bool		there = false;
+				double		pressed = 0.0;
 				bool	eventFilter(QObject *, QEvent * e) override
 				{
+					if (e->type() == QEvent::MouseButtonPress) pressed = WorkOfThisThread();
 					if (e->type() == QEvent::DragMove) there = (static_cast<QDragMoveEvent *>(e)->position().toPoint() - to).manhattanLength() <= 2;
 					return false;
 				}
@@ -11192,9 +11225,11 @@ private Q_SLOTS:
 			arrival.to = to;
 			tree.list->viewport()->installEventFilter(&arrival);
 			bool ended = false;
+			double work = -1.0;								// WED's own, from the press until the drag runs, in ms of processor time: neither the compositor nor other programs count
 			QTimer watch;									// the event loop of the drag runs inside of ours
 			connect(&watch, &QTimer::timeout, [&]
 			{
+				if (work < 0.0 && tree.list->findChild<QDrag *>()) work = WorkOfThisThread() - arrival.pressed;
 				if (!arrival.there) return;
 				watch.stop();
 				Later(stay, [&]
@@ -11213,6 +11248,7 @@ private Q_SLOTS:
 				QVERIFY(QTest::qWaitFor([&] { return ended && !XWin::IsBusy(); }, 30000));
 				QVERIFY(answer("done\n").endsWith("done\n"));
 				QVERIFY(told(end == "up" ? "" : "up"));
+				QVERIFY2(work >= 0.0 && work < 500.0, qPrintable(QString("WED worked for %1 ms before the drag").arg(work)));
 			});
 		};
 		const QString escape("key 1");

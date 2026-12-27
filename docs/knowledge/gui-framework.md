@@ -64,7 +64,7 @@ Between `ClickDown` and `ClickUp`, the app-root commander has `mDeferLevel > 0`:
   commands that bypass the defer. See [wed-map-and-tce.md](wed-map-and-tce.md).
 - **All this counts only for clicks in the OpenGL area.** A press in a Qt panel never becomes a `ClickDown`, so nothing defers there, and
   `XWin::IsBusy()` is false too: a menu shortcut or an MCP job can run between press and release. So a panel must not keep an operation open while a
-  button is down, as `WED_PropertyTable` does between `SelectionStart` and `SelectionEnd`.
+  button is down.
 - A key handled by a non-deferring commander that nobody consumes is still queued at the end
   of `DispatchKeyPress`. Non-deferring handlers can therefore see the same key twice.
 
@@ -155,8 +155,8 @@ import dialog" case in the comment, and it's handled.
 - `GUI_Table::SetBounds` → `ScrollV` → `mGeometry->GetCellTop(GetRowCount()-1)`. Call
   `SetGeometry` before the first `SetBounds`, and a geometry must return 0 from
   `GetCellTop(-1)` for empty tables. `GUI_SimpleTableGeometry` happens to.
-- Row 0 is the **bottom** row, because Y is up. Providers flip the index, e.g.
-  `WED_PropertyTable::FetchNth` uses `size - row - 1`.
+- Row 0 is the **bottom** row, because Y is up. Providers whose first row is at the top
+  flip the index. The property tabs don't: their columns are the objects, and `RecalculateColumns` puts the names in from the bottom up.
 - Double-click detection in `GUI_TextTable::CellMouseDown` uses **function-static** last-click
   state shared by every text table: the last cell. `IsDoubleClickNow()` decides (next item).
 
@@ -628,8 +628,8 @@ A search field, a `QTreeView` and the number of selected rows, while searching a
 - **In a drag these types are hidden unless it began in this window** (`QDropEvent::source()`). The hierarchy moves *its own* selection
   when it sees `WED_Selection`, so a drag from a second WED or from another document moved the wrong objects. The clipboard doesn't
   hide them.
-- **A drop may answer `gui_Drag_Copy` when only a move is allowed**: the hierarchy does, meaning "moved, nothing left to delete"
-  (`GUI_Pane.h`). `DataDrag` makes that `Qt::TargetMoveAction`. For enter and move only allowed answers count.
+- **A drop may answer `gui_Drag_Copy` when only a move is allowed**, meaning "moved, nothing left to delete"
+  (`GUI_Pane.h`). No pane does since the hierarchy is made of Qt widgets. `DataDrag` makes that `Qt::TargetMoveAction`. For enter and move only allowed answers count.
 - **A refused `DragEnter` gets no moves and no drop from Qt**, and WED refuses per pane. So `DataDrag` always accepts the enter,
   and the move that Qt sends right after it carries the real answer.
 - **`GUI_Window::Timer` scrolls during a drag, but must not call `UpdateNow`**: Qt paints during drags, and see

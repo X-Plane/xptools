@@ -679,8 +679,10 @@ int			GUI_TextTable::CellMouseDown(int cell_bounds[4], int cell_x, int cell_y, i
 		if (mEditInfo.can_drag && mParent->IsDragClick(mouse_x,mouse_y,button))
 		{
 			mContent->SelectionEnd();
+			mSelStartX = -1;
+			mSelStartY = -1;
 			mContent->DoDrag(mParent, mouse_x,mouse_y,button,cell_bounds);
-			return 0;
+			return 1;		// it was ours: the splitter around us takes a press that nobody wants
 		}
 
 		return 1;
@@ -689,7 +691,8 @@ int			GUI_TextTable::CellMouseDown(int cell_bounds[4], int cell_x, int cell_y, i
 	if (mEditInfo.can_drag && mParent->IsDragClick(mouse_x,mouse_y,button))
 	{
 		mContent->DoDrag(mParent, mouse_x,mouse_y,button,cell_bounds);
-		return 0;
+		mEditInfo.content_type = gui_Cell_None;
+		return 1;
 	}
 
 	if (mouse_x < cell_bounds[0])	{ mEditInfo.content_type = gui_Cell_None; return 1; }

@@ -52,12 +52,8 @@
 
 	DRAG & DROP
 
-		GUI_Pane participates in drag & drop in two ways:
-
-		- Each pane is a possible drag & drop receiver...template methods allow sub-classes to decide
-		  what they want.
-
-		- The GUI_Pane base class contains the routines to originate a drag & drop.
+		Each pane is a possible drag & drop receiver...template methods allow sub-classes to decide
+		what they want.  Panes don't start drags; the panels made of Qt widgets do that, through Qt.
 
 		GUI_DragData provides an abstract interface by which panes receiving drags can decide if they
 		want to accept them.

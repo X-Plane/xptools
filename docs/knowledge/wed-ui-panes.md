@@ -284,7 +284,8 @@ for drag and drop and for opening rows do nothing, `GUI_TextTable` wants them). 
   values inside one object (a chain's lines or lights shown as the union over its nodes) is
   `WED_PropIntEnumSetUnion` in `WEDCore/WED_PropertyHelper.cpp` (see [wed-entities.md](wed-entities.md)).
 
-- `DoDrag` does nothing, so neither does a press on a value that moves away before the release.
+- `DoDrag` does nothing, so neither does a press on a value that moves away before the release. `CellMouseDown` still answers 1: the splitter between map and properties takes each press that
+  its panes answer 0 to, wherever it is. So does an empty place in the table with the left button, and all of the table with the right one.
 
 `DoDeleteCell` exists only for airport metadata rows.
 It `static_cast`s `FetchNth(0)` to `WED_Airport` and assumes metadata keys are the last properties.

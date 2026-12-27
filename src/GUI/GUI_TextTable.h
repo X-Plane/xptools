@@ -169,10 +169,8 @@ struct	GUI_CellContent {
 
 struct GUI_HeaderContent {
 	string					title;
-	int						is_selected;
 
 	int						can_resize;
-	int						can_select;
 };
 
 typedef	map<int, pair<string, bool> >	GUI_EnumDictionary;	// For each enum: what it is, can we pick it?
@@ -290,9 +288,6 @@ public:
 	virtual	void	GetHeaderContent(
 						int							cell_x,
 						GUI_HeaderContent&			the_content)=0;
-
-	virtual	void	SelectHeaderCell(
-						int							cell_x)=0;
 
 };
 
