@@ -18,6 +18,7 @@
 #include "ISelection.h"
 #include "XWin.qt.h"
 
+#include <QGuiApplication>
 #include <QHeaderView>
 #include <QLineEdit>
 #include <QMouseEvent>
@@ -29,6 +30,7 @@
 #include <QVBoxLayout>
 #include <functional>
 #include <memory>
+#include <utility>
 #include <vector>
 
 using std::vector;
@@ -40,16 +42,22 @@ using std::vector;
  * VIEW
  ************************************************************************************************************/
 
-// Qt's tree, except that a click on the lock or the eye selects nothing, and that it says when the mouse has done something to the selection.
+// Qt's tree, except that a click on the lock or the eye selects nothing, and that the document hears of a selection only when the left button goes up:
+// Qt selects at the press, and again with each move.
 class HierarchyView : public QTreeView {
 public:
 
-	std::function<void(void)>	on_select;		// a gesture of the left button is over, also one that leaves the tree's own selection as it was
+	std::function<void(void)>	on_select;		// tells the document. After each gesture of the left button, also one that leaves the tree's own selection as it was.
 
 	using QTreeView::scheduleDelayedItemsLayout;
 
-	bool	IsHeld(void) const			{ return mHeld; }								// the left button is down: the selection can still change
 	bool	KeepsOthers(void) const		{ return mKeepOthers; }							// what is selected but has no row stays so
+	bool	Waits(void)					{ return mHeld && (mUntold = true); }			// for the release
+	void	Settle(void)				// Tells the document now, as the release may never come. What is marked is what the user sees.
+	{
+		mHeld = false;
+		if (std::exchange(mUntold, false)) on_select();
+	}
 
 protected:
 
@@ -61,37 +69,78 @@ protected:
 	}
 	void	mousePressEvent(QMouseEvent * e) override
 	{
-		// What counts is how it began: at its end Qt answers NoUpdate for a selection that was drawn
-		mOnIcon = indexAt(e->position().toPoint()).column() > WED_HierarchyModel::NameColumn;
-		mKeepOthers = mOnIcon || e->modifiers() & Qt::ControlModifier;
-		mSelects = false;
-		mHeld = e->button() == Qt::LeftButton;							// Qt selects at the press, and again if the mouse then moves
+		if (IsSecondButton(e)) return;
+		Begin(e);
 		QTreeView::mousePressEvent(e);
+	}
+	void	mouseDoubleClickEvent(QMouseEvent * e) override
+	{
+		if (IsSecondButton(e)) return;
+		Begin(e);
+		QTreeView::mouseDoubleClickEvent(e);
 	}
 	void	mouseMoveEvent(QMouseEvent * e) override
 	{
+		mHeld = e->buttons() & Qt::LeftButton;
 		if (!mOnIcon || !e->buttons()) QTreeView::mouseMoveEvent(e);		// else it would draw a selection
 	}
 	void	mouseReleaseEvent(QMouseEvent * e) override
 	{
+		if (IsSecondButton(e)) return;
 		QTreeView::mouseReleaseEvent(e);
-		if (e->button() == Qt::LeftButton) mHeld = false;
-		if (mSelects && e->button() == Qt::LeftButton) on_select();
+		if (e->button() == Qt::LeftButton)
+		{
+			mUntold |= mSelects;
+			Settle();
+		}
 		mKeepOthers = mSelects = false;
+	}
+	bool	event(QEvent * e) override
+	{
+		if (e->type() == QEvent::ShortcutOverride)			// comes before each key, also one of a menu
+		{
+			// A command must find what is marked. Other keys can come while the mouse draws. Qt's note of the buttons is wrong after some popups and drags, so it doesn't replace mHeld.
+			const QKeyEvent * k = static_cast<QKeyEvent *>(e);
+			const bool modifier = k->key() >= Qt::Key_Shift && k->key() <= Qt::Key_Alt;
+			if (!(QGuiApplication::mouseButtons() & Qt::LeftButton) || (!modifier && k->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))) Settle();
+		}
+		return QTreeView::event(e);
 	}
 	void	keyPressEvent(QKeyEvent * e) override
 	{
-		mKeepOthers = e->modifiers() & Qt::ControlModifier;
-		mHeld = false;								// in case the release went elsewhere
+		QScopedValueRollback keep(mKeepOthers, mHeld ? mKeepOthers : bool(e->modifiers() & Qt::ControlModifier));
 		QTreeView::keyPressEvent(e);
-		mKeepOthers = false;
+	}
+	void	focusOutEvent(QFocusEvent * e) override
+	{
+		Settle();
+		QTreeView::focusOutEvent(e);
+	}
+	void	hideEvent(QHideEvent * e) override
+	{
+		Settle();
+		QTreeView::hideEvent(e);
 	}
 
 private:
 
+	void	Begin(QMouseEvent * e)
+	{
+		// What counts is how it began: at its end Qt answers NoUpdate for a selection that was drawn
+		mOnIcon = indexAt(e->position().toPoint()).column() > WED_HierarchyModel::NameColumn;
+		mKeepOthers = mOnIcon || e->modifiers() & Qt::ControlModifier;
+		mSelects = false;
+		mHeld = e->button() == Qt::LeftButton;
+	}
+	static bool	IsSecondButton(QMouseEvent * e)				// while the left one is down. Qt would begin or end the gesture with it.
+	{
+		return e->button() != Qt::LeftButton && e->buttons() & Qt::LeftButton;
+	}
+
 	bool			mOnIcon = false;			// the last press was on one
 	bool			mKeepOthers = false;
-	bool			mHeld = false;
+	bool			mHeld = false;				// the left button is down, by the last event of the mouse
+	bool			mUntold = false;			// the tree's selection has changed since then, and the document doesn't know
 	mutable bool	mSelects = false;			// Qt has asked what this gesture selects. Not so for one on a folder's triangle.
 };
 
@@ -168,7 +217,10 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 		MarkSelected();
 		Reveal();
 	});
-	QObject::connect(list->selectionModel(), &QItemSelectionModel::selectionChanged, mWidgets->focus.get(), [this] { Select(); });
+	QObject::connect(list->selectionModel(), &QItemSelectionModel::selectionChanged, mWidgets->focus.get(), [this, list]
+	{
+		if (!mMarking && !list->Waits()) Select();
+	});
 	archive->AddListener(this);
 }
 
@@ -259,7 +311,6 @@ void	WED_HierarchyPanel::Select(void)
 {
 	const HierarchyView * list = mWidgets->list;
 	const WED_HierarchyModel * model = mWidgets->model;
-	if (mMarking || list->IsHeld()) return;
 	ISelection * s = WED_GetSelect(mResolver);
 	set<int> wanted = model->GetIDs(list->selectionModel()->selection()), before = SelectedIn(mResolver);
 	if (list->KeepsOthers())
@@ -279,7 +330,7 @@ void	WED_HierarchyPanel::Select(void)
 	mSelected = wanted;										// so that the message doesn't scroll
 	op->CommitOperation();
 
-	if (!gModeratorMode || wanted.empty()) return;			// special behavior requested by Julian
+	if (!gModeratorMode || wanted.empty()) return;			// moderator mode: the map follows
 	GUI_Commander * parent = mParent;
 	parent->DispatchHandleCommand(wed_ZoomSelection);
 	if (!im->owner) return;									// and we are gone too

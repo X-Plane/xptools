@@ -9779,14 +9779,15 @@ private Q_SLOTS:
 		DOES([&] { tree.Click("Hangar", 0, Qt::NoModifier, Qt::RightButton); }, one, { "Hangar" });
 	}
 
+	static void	Send(QTreeView * list, QWidget * window, QEvent::Type type, QPoint at, Qt::MouseButton button, Qt::MouseButtons buttons, Qt::KeyboardModifiers m)
+	{
+		const QPoint p = list->viewport()->mapFrom(window, at);
+		QMouseEvent e(type, p, list->viewport()->mapToGlobal(p), button, buttons, m);
+		QCoreApplication::sendEvent(list->viewport(), &e);
+	}
 	static void	DragTo(QTreeView * list, QWidget * window, QPoint from, QPoint to, Qt::KeyboardModifiers m)		// not QTest::mouseMove, which knows no keys
 	{
-		for (int n = 1; n <= 5; ++n)
-		{
-			const QPoint p = list->viewport()->mapFrom(window, from + (to - from) * n / 5);
-			QMouseEvent move(QEvent::MouseMove, p, list->viewport()->mapToGlobal(p), Qt::NoButton, Qt::LeftButton, m);
-			QCoreApplication::sendEvent(list->viewport(), &move);
-		}
+		for (int n = 1; n <= 5; ++n) Send(list, window, QEvent::MouseMove, from + (to - from) * n / 5, Qt::NoButton, Qt::LeftButton, m);
 	}
 
 	void treeSelectsWithTheMouse_data()
@@ -9840,6 +9841,91 @@ private Q_SLOTS:
 			QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.At("Taxi", 1));
 		}), QStringList());
 		QCOMPARE(tree.Marked().size(), size_t(3));
+	}
+
+	void treeSelectsInOneStep_data()
+	{
+		QTest::addColumn<QString>("what");
+		for (const char * what : { "Ctrl", "Shift", "a letter", "an arrow", "right button", "double click" }) QTest::newRow(what) << what;
+	}
+	void treeSelectsInOneStep()								// what else is pressed while the mouse draws a selection makes no steps
+	{
+		QFETCH(QString, what);
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		WED_Thing * node = doc.Find("Taxi")->GetNthChild(0)->GetNthChild(0);
+		for (bool ctrl : { false, true })					// how the gesture began decides what becomes of a selected thing without a row
+		{
+			if (ctrl && what == "double click") break;
+			doc.w->HandleCommand(gui_SelectNone);
+			if (what == "double click") tree.Click("Taxi");
+			node->StartOperation("Select");
+			WED_GetSelect(doc.d)->Insert(node);
+			node->CommitOperation();
+			const Qt::KeyboardModifiers m = ctrl ? Qt::ControlModifier : Qt::NoModifier;
+			const QPoint from = tree.At("Taxi"), mid = tree.At("Hangar"), to = tree.At("Tower");
+			int before_release = -1;
+			const QStringList made = NewSteps(doc, [&]
+			{
+				const int undos = CountUndos(doc);
+				const bool twice = what == "double click";		// its second press. QTest sends that only with a release.
+				if (twice)	Send(tree.list, ImplOf(doc.w), QEvent::MouseButtonDblClick, from, Qt::LeftButton, Qt::LeftButton, m);
+				else		QTest::mousePress(doc.Window(), Qt::LeftButton, m, from);
+				DragTo(tree.list, ImplOf(doc.w), from, mid, m);
+				if (what == "Ctrl")			QTest::keyPress(doc.Window(), Qt::Key_Control, m);
+				if (what == "Shift")		QTest::keyPress(doc.Window(), Qt::Key_Shift, m);
+				if (what == "a letter")		QTest::keyPress(doc.Window(), Qt::Key_T);
+				if (what == "an arrow")		QTest::keyPress(doc.Window(), Qt::Key_Down);
+				if (what == "right button")	QTest::mousePress(doc.Window(), Qt::RightButton, m, mid);
+				DragTo(tree.list, ImplOf(doc.w), mid, to, m);
+				if (what == "right button")	QTest::mouseRelease(doc.Window(), Qt::RightButton, m, to);
+				before_release = CountUndos(doc) - undos;
+				if (twice)	Send(tree.list, ImplOf(doc.w), QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton, m);
+				else		QTest::mouseRelease(doc.Window(), Qt::LeftButton, m, to);
+				if (what == "Ctrl")			QTest::keyRelease(doc.Window(), Qt::Key_Control);
+				if (what == "Shift")		QTest::keyRelease(doc.Window(), Qt::Key_Shift);
+				if (what == "a letter")		QTest::keyRelease(doc.Window(), Qt::Key_T);
+				if (what == "an arrow")		QTest::keyRelease(doc.Window(), Qt::Key_Down);
+			});
+			QCOMPARE(before_release, 0);
+			QCOMPARE(made, QStringList("Change Selection"));
+			QCOMPARE(WED_GetSelect(doc.d)->IsSelected(node), ctrl);
+			QCOMPARE(tree.Marked().size(), size_t(3));
+			QCOMPARE(tree.Selected().size(), size_t(ctrl ? 4 : 3));
+		}
+	}
+
+	void treeWithoutRelease_data()
+	{
+		QTest::addColumn<QString>("then");
+		for (const char * then : { "key", "shortcut while it is down", "focus goes", "panel closes" }) QTest::newRow(then) << then;
+	}
+	void treeWithoutRelease()								// the button's release never comes. A command then still goes to what is marked.
+	{
+		QFETCH(QString, then);
+		struct Eater : public QObject {
+			bool	eventFilter(QObject *, QEvent * e) override { return e->type() == QEvent::MouseButtonRelease; }
+		} eater;
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		tree.Click("Tower");
+		tree.list->viewport()->installEventFilter(&eater);
+		const QPoint at = tree.At("Hangar");
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+			if (then == "shortcut while it is down")	QTest::keyClick(doc.Window(), Qt::Key_F12, Qt::ControlModifier);
+			else										QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+			if (then == "key")							QTest::keyClick(doc.Window(), Qt::Key_Q);
+			if (then == "focus goes")					ImplOf(doc.w)->content->setFocus();
+			if (then == "panel closes")					tree.dock->close();
+		}), QStringList("Change Selection"));
+		QVERIFY(tree.IsOnly("Hangar"));
+		doc.w->HandleCommand(gui_Clear);
+		QVERIFY(!doc.Find("Hangar") && doc.Find("Tower"));
+		if (then == "shortcut while it is down") QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
 	}
 
 	static string	Towers(int count, const char * name)		// JSON
@@ -10472,6 +10558,68 @@ private Q_SLOTS:
 		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.BelowRows(60));		// then nothing is selected
 		QCOMPARE(tree.Selected().size(), size_t(0));
 		QVERIFY(doc.IsOpen());
+	}
+
+	void treeCommandsOfModerator_data()
+	{
+		QTest::addColumn<bool>("key");
+		QTest::newRow("mouse") << false;
+		QTest::newRow("key") << true;
+	}
+	void treeCommandsOfModerator()							// which tab the map gets, and the window goes away in the first command
+	{
+		QFETCH(bool, key);
+		KeepSettings keep;
+		struct Commands : public GUI_Commander {
+			Commands(void) : GUI_Commander(nullptr) { }
+			int		HandleCommand(int command) override
+			{
+				all.push_back(command);
+				if (on_command) std::exchange(on_command, nullptr)();
+				return 1;
+			}
+			int		CanHandleCommand(int, string&, int&) override	{ return 1; }
+			vector<int>					all;
+			std::function<void(void)>	on_command;
+		} commands;
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), R"([
+			{"class": "WED_Group", "props": {"hierarchy.name": "Ramp Starts"}},
+			{"class": "WED_RampPosition", "props": {"hierarchy.name": "Gate", "point.latitude": 42.0, "point.longitude": -71.0}}])"), string());
+		const int bounds[4] = { 50, 50, 650, 850 };
+		TestWindow * window = new TestWindow(bounds);
+		window->AddPanel("library", "Library", xwin_panel_left, 300, new QWidget);
+		WED_HierarchyPanel * panel = new WED_HierarchyPanel(window, &commands, doc.d->GetArchive(), doc.d);
+		QPointer<QDockWidget> dock = ImplOf(window)->findChild<QDockWidget *>("hierarchy");
+		QTRY_VERIFY(!dock->widget()->isVisible());			// the library covers it
+		ToFront(dock);
+		QTreeView * list = dock->findChild<QTreeView *>();
+		WED_HierarchyModel * model = static_cast<WED_HierarchyModel *>(list->model());
+		auto click = [&](const char * name) { Library::Click(list->viewport(), list->visualRect(model->Find(doc.Find(name)->GetID())).center()); };
+		click("Hangar");
+		QVERIFY(commands.all.empty());						// only a moderator's
+		gModeratorMode = 1;
+		for (const char * name : { "Gate", "Ramp Starts" })
+		{
+			commands.all.clear();
+			click(name);
+			QCOMPARE(commands.all, vector<int>({ wed_ZoomSelection, wed_MapATC }));
+		}
+		commands.all.clear();
+		click("Hangar");
+		QCOMPARE(commands.all, vector<int>({ wed_ZoomSelection, wed_MapSelection }));
+
+		commands.all.clear();
+		commands.on_command = [&] { delete panel; delete window; };
+		if (key)
+		{
+			QTRY_VERIFY(list->hasFocus());
+			QTest::keyClick(list, Qt::Key_Down);
+		}
+		else click("Taxi");
+		QCOMPARE(commands.all, vector<int>({ wed_ZoomSelection }));
+		QTRY_VERIFY(!dock);
 	}
 
 	void libraryFilter()

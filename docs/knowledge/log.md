@@ -198,3 +198,4 @@
 2026-12-27 | fix | Qt panels: a covered dock widget has no focus proxy, as Tab went through it into the hidden panel → gui-framework.md
 2026-12-27 | update | `WED_HierarchyPanel`: the tree in a dock panel, selection both ways → wed-ui-panes.md, gui-framework.md, index.md
 2026-12-27 | update | `WED_HierarchyPanel`: search, closed folders in the file, times with 50 000 objects → wed-ui-panes.md
+2026-12-27 | fix | Hierarchy panel: one step per drawn selection whatever else is pressed, and none is lost without a release → wed-ui-panes.md

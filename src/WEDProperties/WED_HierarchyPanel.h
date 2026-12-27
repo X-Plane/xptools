@@ -14,6 +14,7 @@ class	XWin;
 
 // The tree of all things of a document, in a panel "hierarchy" of its window, as a tab behind "library". Qt widgets, but no Qt in this header.
 // - The document is the truth for everything here except which folders are open.
+// - A selection made with the mouse reaches the document only when the button goes up, or if that doesn't come, before the next command.
 // - The constructor fills the tree once. After that only messages of the archive do.
 // - Delete it before `window` and `parent`. The archive must still be there. The widgets can stay longer.
 class WED_HierarchyPanel : public GUI_Listener {

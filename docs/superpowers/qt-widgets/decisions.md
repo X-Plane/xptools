@@ -958,6 +958,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Question:** the map can select points, which the tree doesn't list. What does a click in the tree do to them?
 - **Options:** leave them selected; drop them; drop them unless Ctrl is held.
 - **Choice:** the third one, also for a click on a row that is marked already and for a selection drawn with the mouse. A click on the lock or the eye changes no selection.
+  With the mouse it counts whether Ctrl was down at the press; keys that come later don't change that.
 - **Reason:** Delete would else remove something that the tree doesn't show as selected.
 - **Reverse:** `KeepsOthers` and `on_select` in `WED_HierarchyPanel.qt.cpp`.
 
@@ -997,3 +998,13 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** no, the folders are as in the file. The old pane only closed those of the file and opened none.
 - **Reason:** the plan wants it, and it is what opening the file again would show.
 - **Reverse:** `mClosed.clear()` in `WED_HierarchyPanel::FromPrefs`.
+
+## 96. If the button's release never comes, the document gets what the tree marks (2026-12-27, part 8, Task 3, fix round 1)
+
+- **Question:** a selection made with the mouse goes to the document at the release, as one step. A dialog or a drag can take the release away. The tree then marks one object while another is selected, and Delete removes the other one.
+- **Options:** go back to what the document has; tell the document what is marked.
+- **Choice:** the second one, at the latest before the next command from the keyboard, or when the tree loses the focus or is hidden. A shortcut does that even while the button is down.
+- **Reason:** what is marked is what the user sees.
+- **Cost:** a shortcut in the middle of a drawn selection makes one step more. A command that comes neither from the keyboard nor after a loss of the focus, as from the MCP server, still finds the old selection until the release.
+- **Also:** the plan of the fix was to ask only Qt whether the button is down. That is wrong after some popups and drags (seen on Wayland and Windows, see `XWin::TrackDragClick`), so the tree notes it from its own mouse events and asks Qt only when a key comes.
+- **Reverse:** `Settle` in `WED_HierarchyPanel.qt.cpp`.
