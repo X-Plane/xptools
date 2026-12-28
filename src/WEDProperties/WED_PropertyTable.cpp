@@ -166,6 +166,7 @@ void	WED_PropertyTable::GetCellContent(
 	PropertyInfo_t	inf;
 	PropertyVal_t	val;
 	t->GetNthPropertyInfo(idx,inf);
+	if (inf.prop_name == ".") return;			// hidden now, in this object
 	t->GetNthProperty(idx, val);
 
 	the_content.can_select = mSelOnly ? 0 : 1;
@@ -332,6 +333,7 @@ void	WED_PropertyTable::AcceptEdit(
 		PropertyInfo_t	inf;
 		PropertyVal_t	val;
 		t->GetNthPropertyInfo(idx,inf);
+		if (inf.prop_name == ".") continue;		// hidden now, in this object
 
 		if (inf.prop_kind == prop_Int		&& content.content_type != gui_Cell_Integer	)	continue;
 		if (inf.prop_kind == prop_Double	&& content.content_type != gui_Cell_Double	)	continue;

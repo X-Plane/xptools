@@ -74,8 +74,7 @@ void	WED_AutogenPlacement::SetSpelling(int s)
 
 void	WED_AutogenPlacement::GetNthPropertyInfo(int n, PropertyInfo_t& info) const
 {
+	WED_Thing::GetNthPropertyInfo(n, info);		// all of it, as CopyFrom takes hidden ones too
 	if (!IsAGBlock() && n == PropertyItemNumber(&spelling))
 		info.prop_name = "."; // Do not show elevation property if its not relevant
-	else
-		WED_Thing::GetNthPropertyInfo(n, info);
 }

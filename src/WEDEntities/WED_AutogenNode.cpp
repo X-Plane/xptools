@@ -60,13 +60,10 @@ void	WED_AutogenNode::GetLocation		(GISLayer_t l,       Point2& p) const
 
 void	WED_AutogenNode::GetNthPropertyInfo(int n, PropertyInfo_t& info) const
 {
+	WED_Thing::GetNthPropertyInfo(n, info);		// all of it, as CopyFrom takes hidden ones too
 	if(n == PropertyItemNumber(&spawning))
 		if(auto pp = GetParent()->GetParent())
 			if(auto ags = dynamic_cast<WED_AutogenPlacement *>(pp))
 				if(ags->IsAGBlock())
-				{
 					info.prop_name = "."; // Do not show elevation property if its not relevant
-					return;
-				}
-	WED_Thing::GetNthPropertyInfo(n, info);
 }

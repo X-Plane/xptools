@@ -157,6 +157,7 @@ void		WED_StringPlacement::SetNthProperty(int n, const PropertyVal_t& val)
 {
 	if (n >= WED_GISChain::CountProperties())
 	{
+		if (val.set_val.empty()) return;		// "None": there is no resource for that
 		int lighttype = ENUM_Export(*(val.set_val.cbegin()));
 		
 		//		printf("SET int_val %d set_val.begin %d (%ld) linetype %d\n",val.int_val, *(val.set_val.cbegin()), val.set_val.size(), linetype);

@@ -1331,6 +1331,7 @@ private Q_SLOTS:
 #include "WED_ObjPlacement.h"
 #include "WED_ResourceMgr.h"
 #include "WED_OrthoExport.h"
+#include "WED_PropertyEdit.h"
 #include "WED_PropertyTable.h"
 #include "WED_Thing.h"
 #include "WED_ToolUtils.h"
@@ -13293,6 +13294,527 @@ private Q_SLOTS:
 		QVERIFY(!tree.Editor());
 		undo(old_steps.size());
 		QVERIFY(doc.Content() == before);
+	}
+
+	static QByteArray	JsonOf(WED_Thing * thing)				// with all that is in it, without IDs
+	{
+		WED_MCPDumpOptions options;
+		options.ids = false;
+		map<int, Json::Value> names;
+		return QByteArray::fromStdString(WED_MCP_DumpTree(thing, options, names).toStyledString());
+	}
+
+	void hiddenPropertiesAreDuplicated()						// a value that isn't shown now still counts when the user goes back to the other kind
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
+		QCOMPARE(AddTo(apt, R"([
+			{"class": "WED_TruckParkingLocation", "props": {"hierarchy.name": "Fuel", "truck_parking_spot.number_of_cars": 5, "point.latitude": 42.001, "point.longitude": -71.0}},
+			{"class": "WED_ObjPlacement", "props": {"hierarchy.name": "Mast", "obj_placement.resource": "lib/test/mast.obj", "obj_placement.msl": 120.5, "point.latitude": 42.002, "point.longitude": -71.0}},
+			{"class": "WED_AutogenPlacement", "props": {"hierarchy.name": "Houses", "autogen_placement.resource": "lib/test/houses.ags", "autogen_placement.spelling": 7}, "children": [
+				{"class": "WED_Ring", "children": [
+					{"class": "WED_AutogenNode", "props": {"point.latitude": 42.001, "point.longitude": -71.001, "autogen_node.spawn_tiles": false}},
+					{"class": "WED_AutogenNode", "props": {"point.latitude": 42.001, "point.longitude": -71.002}},
+					{"class": "WED_AutogenNode", "props": {"point.latitude": 42.002, "point.longitude": -71.002}}]}]},
+			{"class": "WED_AutogenPlacement", "props": {"hierarchy.name": "Block", "autogen_placement.resource": "lib/test/block.agb"}, "children": [
+				{"class": "WED_Ring", "children": [
+					{"class": "WED_AutogenNode", "props": {"point.latitude": 42.003, "point.longitude": -71.001, "autogen_node.spawn_tiles": false}},
+					{"class": "WED_AutogenNode", "props": {"point.latitude": 42.003, "point.longitude": -71.002}},
+					{"class": "WED_AutogenNode", "props": {"point.latitude": 42.004, "point.longitude": -71.002}}]}]}])"), string());
+		for (const char * name : { "Fuel", "Mast", "Houses", "Block" })
+		{
+			WED_Thing * thing = doc.Find(name);
+			thing->StartCommand("Clone");
+			WED_Thing * clone = dynamic_cast<WED_Thing *>(thing->Clone());
+			clone->SetParent(apt, 0);
+			thing->CommitCommand();
+			QCOMPARE(JsonOf(clone), JsonOf(thing));
+		}
+	}
+
+	static string	ThingsToEdit(void)						// JSON. In a function, as moc stumbles over it outside.
+	{
+		return R"JSON([
+			{"class": "WED_Runway", "props": {"hierarchy.name": "09/27", "line.width": 45.0, "runway.surface": "Asphalt", "runway.center_lites": true}, "children": [
+				{"class": "WED_RunwayNode", "props": {"point.latitude": 42.01, "point.longitude": -71.01}},
+				{"class": "WED_RunwayNode", "props": {"point.latitude": 42.01, "point.longitude": -70.99}}]},
+			{"class": "WED_TaxiRouteNode", "ref": "a", "props": {"hierarchy.name": "N1", "point.latitude": 42.011, "point.longitude": -71.0}},
+			{"class": "WED_TaxiRouteNode", "ref": "b", "props": {"hierarchy.name": "N2", "point.latitude": 42.012, "point.longitude": -71.0}},
+			{"class": "WED_TaxiRoute", "props": {"hierarchy.name": "Route"}, "sources": ["a", "b"]},
+			{"class": "WED_RoadNode", "ref": "c", "props": {"hierarchy.name": "R1", "point.latitude": 42.013, "point.longitude": -71.0}},
+			{"class": "WED_RoadNode", "ref": "d", "props": {"hierarchy.name": "R2", "point.latitude": 42.014, "point.longitude": -71.0}},
+			{"class": "WED_RoadEdge", "props": {"hierarchy.name": "Road", "road_edge.resource": "lib/test/roads.net", "road_edge.sub_type": 3}, "sources": ["c", "d"]},
+			{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@L}A", "point.latitude": 42.011, "point.longitude": -71.001}},
+			{"class": "WED_ExclusionZone", "props": {"hierarchy.name": "Zone", "excluzions.exclusion": ["Objects"]}, "children": [
+				{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.0, "point.longitude": -71.01}},
+				{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.01, "point.longitude": -71.0}}]},
+			{"class": "WED_RampPosition", "props": {"hierarchy.name": "Ramp", "ramp_start.traffic": ["Props"], "point.latitude": 42.005, "point.longitude": -71.0}},
+			{"class": "WED_ATCFrequency", "props": {"hierarchy.name": "Ground", "atc_frequency.freq": 123.025}},
+			{"class": "WED_PolygonPlacement", "props": {"hierarchy.name": "Apron", "polygon_placement.resource": "lib/test/apron.pol"}, "children": [
+				{"class": "WED_Ring", "children": [
+					{"class": "WED_SimpleBezierBoundaryNode", "props": {"point.latitude": 42.006, "point.longitude": -71.0}},
+					{"class": "WED_SimpleBezierBoundaryNode", "props": {"point.latitude": 42.006, "point.longitude": -71.001}},
+					{"class": "WED_SimpleBezierBoundaryNode", "props": {"point.latitude": 42.007, "point.longitude": -71.001}}]}]},
+			{"class": "WED_LinePlacement", "props": {"hierarchy.name": "Line", "line_placement.resource": "lib/test/own.lin"}, "children": [
+				{"class": "WED_SimpleBezierBoundaryNode", "props": {"point.latitude": 42.008, "point.longitude": -71.0}},
+				{"class": "WED_SimpleBezierBoundaryNode", "props": {"point.latitude": 42.008, "point.longitude": -71.001}}]},
+			{"class": "WED_StringPlacement", "props": {"hierarchy.name": "Lights", "string_placement.resource": "lib/test/own.str"}, "children": [
+				{"class": "WED_SimpleBezierBoundaryNode", "props": {"point.latitude": 42.009, "point.longitude": -71.0}},
+				{"class": "WED_SimpleBezierBoundaryNode", "props": {"point.latitude": 42.009, "point.longitude": -71.001}}]},
+			{"class": "WED_Taxiway", "props": {"hierarchy.name": "Marked", "taxiway.surface": "Asphalt"}, "children": [
+				{"class": "WED_AirportChain", "extra": {"closed": true}, "children": [
+					{"class": "WED_AirportNode", "props": {"point.latitude": 42.015, "point.longitude": -71.0, "markings.marking": ["Solid Yellow", "Taxiway Centerline Lights (Green)"]}},
+					{"class": "WED_AirportNode", "props": {"point.latitude": 42.015, "point.longitude": -71.001}},
+					{"class": "WED_AirportNode", "props": {"point.latitude": 42.016, "point.longitude": -71.001}}]}]}])JSON";
+	}
+
+	static WED_PropertyCell	CellOf(WED_Thing * t, const string& name)
+	{
+		WED_PropertyCell cell;
+		if (!WED_ReadProperty(t, name, cell)) return WED_PropertyCell();
+		return cell;
+	}
+	// A number, a text, true or false, or the names of choices. The kind of the result is -1 if one of them isn't there.
+	static PropertyVal_t	ValueFor(WED_Thing * t, const string& name, const QVariant& v)
+	{
+		const WED_PropertyCell cell = CellOf(t, name);
+		PropertyVal_t val;
+		val.prop_kind = cell.info.prop_kind;
+		if (val.prop_kind == prop_Enum || val.prop_kind == prop_EnumSet || val.prop_kind == prop_RoadType)
+		{
+			PropertyDict_t choices;
+			WED_PropertyChoices(t, cell, choices);
+			for (const QString& label : v.toStringList())
+			{
+				auto c = std::find_if(choices.begin(), choices.end(), [&](auto& choice) { return choice.second.first == label.toStdString(); });
+				if (c == choices.end()) return PropertyVal_t();
+				val.int_val = c->first;
+				val.set_val.insert(c->first);
+			}
+		}
+		else if (val.prop_kind == prop_Double)	val.double_val = v.toDouble();
+		else if (v.typeId() == QMetaType::QString) val.string_val = v.toString().toStdString();
+		else									val.int_val = v.toInt();
+		return val;
+	}
+	// In the old table, for one or all of what is selected, as GUI_TextTable does it
+	static void	WriteInTable(const Doc& doc, WED_Thing * t, const string& name, const PropertyVal_t& val, bool all)
+	{
+		const char * names[] = { "Name", nullptr };
+		int widths[] = { 100 };
+		WED_PropertyTable table(doc.d, names, widths, 1, 1, 1);
+		const string thing = WED_PropertyText(t, CellOf(t, "Name"), false);
+		for (int y = 0; y < table.GetRowCount(); ++y)
+		{
+			GUI_HeaderContent title;
+			table.GetHeaderContent(y, title);
+			if (title.title != name) continue;
+			for (int x = 0; x < table.GetColCount(); ++x)
+			{
+				GUI_CellContent c;
+				for (int row = 0; row < table.GetRowCount(); ++row)
+				{
+					table.GetHeaderContent(row, title);
+					if (title.title == "Name") table.GetCellContent(x, row, c);
+				}
+				if (c.text_val != thing) continue;
+				table.GetCellContent(x, y, c);
+				c.int_val = val.int_val;
+				c.double_val = val.double_val;
+				c.int_set_val = val.set_val;
+				c.text_val = val.string_val;
+				if (c.content_type == gui_Cell_FileText)		// it asks for one, and stores where that is from the package on
+				{
+					sFolderAnswer = gPackageMgr->ComputePath(doc.name, val.string_val);
+					if (APL) sFolderAnswer = QFileInfo(QString::fromStdString(gPackageMgr->ComputePath(doc.name, ""))).canonicalFilePath().toStdString() + "/" + val.string_val;
+				}
+				table.AcceptEdit(x, y, c, all);
+				sFolderAnswer.clear();
+				return;
+			}
+		}
+		QFAIL("no such cell");
+	}
+	static void	SelectThings(const Doc& doc, const QStringList& names)
+	{
+		WED_GetWorld(doc.d)->StartOperation("Select");
+		WED_GetSelect(doc.d)->Clear();
+		for (const QString& name : names) WED_GetSelect(doc.d)->Insert(doc.Find(name.toStdString()));
+		WED_GetWorld(doc.d)->CommitOperation();
+	}
+	static Json::Value	StoredIn(WED_Thing * in, const string& key)		// as in earth.wed.xml, of this thing or the first one in it that has this key
+	{
+		std::function<Json::Value(const Json::Value&)> look = [&](const Json::Value& v)
+		{
+			if (v["props"].isMember(key)) return v["props"][key];
+			for (const Json::Value& child : v["children"])
+				if (const Json::Value found = look(child); !found.isNull()) return found;
+			return Json::Value();
+		};
+		Json::Value all;
+		Json::Reader().parse(JsonOf(in).toStdString(), all);
+		return look(all);
+	}
+	static bool	IsStored(WED_Thing * in, const QString& key, const QByteArray& json)
+	{
+		Json::Value wanted;
+		Json::Reader().parse("[" + json.toStdString() + "]", wanted);
+		const Json::Value found = StoredIn(in, key.toStdString());
+		if (wanted[0].isDouble()) return found.isNumeric() && fabs(found.asDouble() - wanted[0].asDouble()) < 1e-9;
+		return found == wanted[0];
+	}
+
+	void propertyWrites_data()
+	{
+		QTest::addColumn<QString>("thing");
+		QTest::addColumn<QString>("name");
+		QTest::addColumn<QVariant>("value");
+		QTest::addColumn<bool>("feet");
+		QTest::addColumn<QString>("key");						// in earth.wed.xml. "" = it isn't in there itself.
+		QTest::addColumn<QByteArray>("stored");
+		QTest::addColumn<QString>("text");
+		QTest::newRow("whole number")	<< "Road" << "End Layer" << QVariant(1) << false << "road_edge.end_layer" << QByteArray("1") << "1";
+		QTest::newRow("number")			<< "Apron" << "Heading" << QVariant(30.5) << false << "polygon_placement.heading" << QByteArray("30.5") << "30.50";
+		QTest::newRow("meters")			<< "09/27" << "Width" << QVariant(50.5) << false << "line.width" << QByteArray("50.5") << "50.50 m";
+		QTest::newRow("feet")			<< "09/27" << "Width" << QVariant(100.0) << true << "line.width" << QByteArray("30.48") << "100.00 ft";
+		QTest::newRow("frequency")		<< "Ground" << "Frequency" << QVariant(119.705) << false << "atc_frequency.freq" << QByteArray("119.705") << "119.705 (8.3k)";
+		QTest::newRow("length")			<< "09/27" << "Length" << QVariant(1500.0) << false << "" << QByteArray() << "1500.0 m";
+		QTest::newRow("yes/no")			<< "09/27" << "Centerline Lights" << QVariant(false) << false << "runway.center_lites" << QByteArray("false") << "";
+		QTest::newRow("text")			<< "Hangar" << "Name" << QVariant(QString::fromUtf8(" Hangar \u00dc ")) << false << "hierarchy.name" << QByteArray("\" Hangar \u00dc \"") << QString::fromUtf8(" Hangar \u00dc ");
+		QTest::newRow("sign")			<< "{@L}A" << "Name" << QVariant(QString("{@Y}B")) << false << "hierarchy.name" << QByteArray("\"{@Y}B\"") << "{@Y}B";
+		QTest::newRow("metadata")		<< "Test" << "City|Locality" << QVariant(QString("Delft")) << false << "" << QByteArray() << "Delft";
+		QTest::newRow("choice")			<< "09/27" << "Surface" << QVariant(QStringList("Concrete")) << false << "runway.surface" << QByteArray("\"Concrete\"") << "Concrete";
+		QTest::newRow("choices")		<< "Zone" << "Exclusions" << QVariant(QStringList({ "Objects", "Facades" })) << false << "excluzions.exclusion" << QByteArray(R"(["Objects", "Facades"])") << "Objects, Facades";
+		QTest::newRow("choices, bits")	<< "Ramp" << "Equipment Type" << QVariant(QStringList({ "Heavy Jets", "Jets" })) << false << "ramp_start.traffic" << QByteArray(R"(["Heavy Jets", "Jets"])") << "Heavy Jets, Jets";
+		QTest::newRow("no choice")		<< "Zone" << "Exclusions" << QVariant(QStringList()) << false << "excluzions.exclusion" << QByteArray("[]") << "None";
+		QTest::newRow("line")			<< "Taxi" << "Line Attributes" << QVariant(QStringList("Solid Yellow")) << false << "markings.marking" << QByteArray(R"(["Solid Yellow"])") << "Solid Yellow";
+		QTest::newRow("no line")		<< "Marked" << "Line Attributes" << QVariant(QStringList("None")) << false << "markings.marking" << QByteArray(R"JSON(["Taxiway Centerline Lights (Green)"])JSON") << "None";
+		QTest::newRow("road type")		<< "Road" << "Type" << QVariant(QStringList("primary")) << false << "road_edge.sub_type" << QByteArray("5") << "primary";
+		QTest::newRow("file")			<< "Hill" << "Resource" << QVariant(QString("other.tif")) << false << "ter_placement.Resource" << QByteArray("\"other.tif\"") << "other.tif";
+		QTest::newRow("line of the library")	<< "Line" << "= Airport Line" << QVariant(QStringList("Solid Yellow")) << false << "line_placement.resource" << QByteArray("\"lib/airport/lines/1_solid_yellow.lin\"") << "Solid Yellow";
+		QTest::newRow("Locked")			<< "Hangar" << "Locked" << QVariant(true) << false << "hierarchy.locked" << QByteArray("true") << "";
+	}
+	#define LINES_LIBRARY	{ { "library.txt", "A\n800\nLIBRARY\n\nEXPORT lib/airport/lines/1_solid_yellow.lin line.lin\nEXPORT lib/test/roads.net roads.net\n" }, { "line.lin", "A\n850\nLINE_PAINT\n" }, \
+							  { "roads.net", "A\n800\nROADS\n\nROAD_TYPE 7 10 20 0 1 1 1\n#VROAD local\nROAD_DRAPED 0 3 0 0\nROAD_DRAPE_CHOICE 0 7\n#VROAD primary\nROAD_DRAPED 0 5 0 0\nROAD_DRAPE_CHOICE 0 7\n" } }, \
+							"Resources/default scenery/TestDefault"
+	void propertyWrites()									// the same as the old table, for each kind
+	{
+		QFETCH(QString, thing);
+		QFETCH(QString, name);
+		QFETCH(QVariant, value);
+		QFETCH(bool, feet);
+		QFETCH(QString, key);
+		QFETCH(QByteArray, stored);
+		QFETCH(QString, text);
+		ExtraLibrary lib(LINES_LIBRARY);
+		auto unit = qScopeGuard([before = gIsFeet] { gIsFeet = before; });
+		gIsFeet = feet;
+		Doc docs[2];
+		int ids[2];
+		PropertyVal_t vals[2];
+		QByteArray before[2], after[2];
+		QStringList steps[2];
+		for (int n = 0; n < 2; ++n)
+		{
+			docs[n] = NewDoc();
+			FILL(docs[n]);
+			WED_Airport * apt = WED_GetCurrentAirport(docs[n].d);
+			QCOMPARE(AddTo(apt, ThingsToEdit().c_str()), string());
+			QCOMPARE(AddTo(WED_GetWorld(docs[n].d), kTerrain), string());
+			apt->StartCommand("Name");
+			apt->SetName("Test");
+			apt->AddMetaDataKey("city", "Leiden");
+			apt->CommitCommand();
+			SelectThings(docs[n], { thing });
+			WED_Thing * t = docs[n].Find(thing.toStdString());
+			ids[n] = t->GetID();
+			vals[n] = ValueFor(t, name.toStdString(), value);
+			QVERIFY(vals[n].prop_kind != -1);
+			before[n] = JsonOf(WED_GetWorld(docs[n].d));
+			steps[n] = NewSteps(docs[n], [&]
+			{
+				if (n)	QVERIFY(WED_WriteProperty({ t }, name.toStdString(), vals[n]));
+				else	WriteInTable(docs[n], t, name.toStdString(), vals[n], false);
+			});
+			if (QTest::currentTestFailed()) return;
+			after[n] = JsonOf(WED_GetWorld(docs[n].d));
+			QVERIFY(after[n] != before[n]);
+			t = dynamic_cast<WED_Thing *>(docs[n].d->GetArchive()->Fetch(ids[n]));
+			if (!key.isEmpty()) QVERIFY2(IsStored(t, key, stored), StoredIn(t, key.toStdString()).toStyledString().c_str());
+			QCOMPARE(QString::fromStdString(WED_PropertyText(t, CellOf(t, name.toStdString()), true)), text);
+			docs[n].w->HandleCommand(gui_Undo);
+			QCOMPARE(JsonOf(WED_GetWorld(docs[n].d)), before[n]);
+		}
+		QCOMPARE(steps[1], QStringList("Change " + name));
+		QCOMPARE(steps[1], steps[0]);
+		QCOMPARE(before[1], before[0]);
+		QCOMPARE(after[1], after[0]);
+	}
+
+	void propertyWritesToAll_data()
+	{
+		QTest::addColumn<QStringList>("things");
+		QTest::addColumn<QString>("name");
+		QTest::addColumn<QVariant>("value");
+		QTest::addColumn<QString>("key");
+		QTest::addColumn<QStringList>("stored");				// for each of them
+		QTest::newRow("text, not for a sign")	<< QStringList({ "Hangar", "Apron", "{@L}A" }) << "Name" << QVariant(QString("Same")) << "hierarchy.name" << QStringList({ "\"Same\"", "\"Same\"", "\"{@L}A\"" });
+		QTest::newRow("number, one has none")	<< QStringList({ "Apron", "09/27", "Tower" }) << "Heading" << QVariant(30.0) << "polygon_placement.heading" << QStringList({ "30.0", "null", "null" });
+		QTest::newRow("choice, one has none")	<< QStringList({ "09/27", "Marked", "Hangar" }) << "Surface" << QVariant(QStringList("Concrete")) << "runway.surface" << QStringList({ "\"Concrete\"", "null", "null" });
+		QTest::newRow("line")					<< QStringList({ "Taxi", "Marked", "Hangar" }) << "Line Attributes" << QVariant(QStringList("Double Solid Yellow")) << "markings.marking"
+												<< QStringList({ R"(["Double Solid Yellow"])", R"JSON(["Double Solid Yellow", "Taxiway Centerline Lights (Green)"])JSON", "null" });
+		QTest::newRow("Locked")					<< QStringList({ "Hangar", "09/27", "Tower" }) << "Locked" << QVariant(true) << "hierarchy.locked" << QStringList({ "true", "true", "true" });
+	}
+	void propertyWritesToAll()
+	{
+		QFETCH(QStringList, things);
+		QFETCH(QString, name);
+		QFETCH(QVariant, value);
+		QFETCH(QString, key);
+		QFETCH(QStringList, stored);
+		QByteArray after[2];
+		QStringList steps[2];
+		for (int n = 0; n < 2; ++n)
+		{
+			Doc doc = NewDoc();
+			FILL(doc);
+			QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ThingsToEdit().c_str()), string());
+			SelectThings(doc, things);
+			vector<WED_Thing *> all;
+			for (const QString& thing : things) all.push_back(doc.Find(thing.toStdString()));
+			const PropertyVal_t val = ValueFor(all[0], name.toStdString(), value);
+			QVERIFY(val.prop_kind != -1);
+			steps[n] = NewSteps(doc, [&]
+			{
+				if (n)	QVERIFY(WED_WriteProperty(all, name.toStdString(), val));
+				else	WriteInTable(doc, all[0], name.toStdString(), val, true);
+			});
+			if (QTest::currentTestFailed()) return;
+			after[n] = JsonOf(WED_GetWorld(doc.d));
+			for (int i = 0; i < things.size(); ++i) QVERIFY2(IsStored(all[i], key, stored[i].toUtf8()), qPrintable(things[i]));
+		}
+		QCOMPARE(steps[1], QStringList("Change " + name));
+		QCOMPARE(steps[1], steps[0]);
+		QCOMPARE(after[1], after[0]);
+	}
+
+	static void	AllIn(WED_Thing * in, vector<WED_Thing *>& all)
+	{
+		all.push_back(in);
+		for (int n = 0; n < in->CountChildren(); ++n) AllIn(in->GetNthChild(n), all);
+	}
+
+	void writeChangesNothing()
+	{
+		ExtraLibrary lib(LINES_LIBRARY);
+		Doc doc = NewDoc();
+		FILL(doc);
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		QCOMPARE(AddTo(apt, ThingsToEdit().c_str()), string());
+		apt->StartCommand("City");
+		apt->AddMetaDataKey("city", "Leiden");
+		apt->CommitCommand();
+		doc.d->Save();
+		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
+		vector<WED_Thing *> all;
+		AllIn(WED_GetWorld(doc.d), all);
+		for (int feet : { 0, 1 })
+		{
+			auto unit = qScopeGuard([was = gIsFeet] { gIsFeet = was; });
+			gIsFeet = feet;
+			int looked = 0;
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				for (WED_Thing * t : all)
+					for (const string& name : WED_PropertyNames({ t }))
+					{
+						WED_PropertyCell cell;
+						QVERIFY2(WED_ReadProperty(t, name, cell), name.c_str());
+						QVERIFY2(!WED_WriteProperty({ t }, name, cell.val), name.c_str());
+						++looked;
+					}
+			}), QStringList());
+			if (QTest::currentTestFailed()) return;
+			QVERIFY(looked > 300);
+		}
+		QVERIFY(!doc.d->IsDirty());
+		auto write = [&](const char * thing, const char * name, PropertyVal_t val) { return WED_WriteProperty({ doc.Find(thing) }, name, val); };
+
+		WED_Thing * ground = doc.Find("Ground");				// is rounded to what it was
+		QVERIFY(!write("Ground", "Frequency", ValueFor(ground, "Frequency", 123.02)));
+		QVERIFY(!write("Line", "= Airport Line", ValueFor(doc.Find("Line"), "= Airport Line", QStringList("None"))));
+		QVERIFY(!write("Lights", "= Airport Light", ValueFor(doc.Find("Lights"), "= Airport Light", QStringList("None"))));
+		PropertyVal_t none = CellOf(doc.Find("Line"), "= Airport Line").val;
+		none.set_val.clear();
+		QVERIFY(!write("Line", "= Airport Line", none));
+		QVERIFY(!write("Lights", "= Airport Light", none));
+		QVERIFY(!write("Taxi", "Line Attributes", none));				// it has none
+		PropertyVal_t two = none;
+		two.set_val = { line_SolidYellow, line_BrokenYellow };
+		QVERIFY(!write("Taxi", "Line Attributes", two));				// takes one only
+		QVERIFY(!write("Taxi", "Line Attributes", CellOf(doc.Find("Line"), "= Airport Line").val));		// unknown
+		PropertyVal_t wrong = CellOf(doc.Find("09/27"), "Surface").val;
+		wrong.int_val = line_SolidYellow;
+		QVERIFY(!write("09/27", "Surface", wrong));
+		QVERIFY(!WED_WriteProperty({}, "Name", CellOf(ground, "Name").val));
+		QVERIFY(!doc.d->IsDirty());
+		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(WED_WriteProperty({ doc.Find("Hangar"), doc.Find("Tower"), doc.Find("Apron") }, "Name", CellOf(doc.Find("Tower"), "Name").val)); }), QStringList("Change Name"));
+		QVERIFY(!doc.Find("Hangar") && !doc.Find("Apron"));
+		doc.w->HandleCommand(gui_Undo);
+		QVERIFY(!doc.d->IsDirty());
+		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+
+		PropertyVal_t facades = CellOf(doc.Find("Zone"), "Exclusions").val;		// 0 is none, and no reason to refuse the others
+		facades.set_val = { 0, exclude_Fac };
+		QVERIFY(write("Zone", "Exclusions", facades));
+		QVERIFY(IsStored(doc.Find("Zone"), "excluzions.exclusion", R"(["Facades"])"));
+	}
+
+	void writeRespectsRules()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), QByteArray(kPhoto).replace("photo.png", "photo.pol").constData()), string());
+		RouteOnRunway(doc);
+		WED_Thing * ring = doc.Find("Hangar")->GetNthChild(0), * photo = doc.Find("photo"), * world = WED_GetWorld(doc.d);
+		WED_Thing * route = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(IdOf(doc, "WED_TaxiRoute")));
+		WED_Thing * sign = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(IdOf(doc, "WED_AirportSign")));
+		const PropertyVal_t yes = [] { PropertyVal_t v; v.prop_kind = prop_Bool; v.int_val = 1; return v; }();
+		const PropertyVal_t text = [] { PropertyVal_t v; v.prop_kind = prop_String; v.string_val = "New"; return v; }();
+		PropertyVal_t size = CellOf(route, "Size").val;
+		QCOMPARE(size.int_val, int(width_E));
+		size.int_val = width_A;
+
+		for (const char * name : { "Locked", "Hidden" })
+		{
+			const WED_PropertyCell cell = CellOf(ring, name);
+			QVERIFY(!cell.can_edit && cell.inherited && !cell.val.int_val);
+			QVERIFY(CellOf(doc.Find("Hangar"), name).can_edit && !CellOf(doc.Find("Hangar"), name).inherited);
+			QVERIFY(!CellOf(world, name).can_edit);
+		}
+		QVERIFY(photo->FindProperty("Decal") != -1);
+		WED_PropertyCell cell;
+		QVERIFY(!WED_ReadProperty(photo, "Decal", cell) && cell.index == -1);
+		const vector<string> names = WED_PropertyNames({ photo });
+		QVERIFY(std::count(names.begin(), names.end(), "Resource") && !std::count(names.begin(), names.end(), "Decal"));
+		QVERIFY(!CellOf(route, "Name").can_edit && !CellOf(route, "Size").can_edit);
+
+		doc.d->Save();
+		const string before = doc.Content();
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(!WED_WriteProperty({ ring, world }, "Locked", yes));
+			QVERIFY(!WED_WriteProperty({ ring, world }, "Hidden", yes));
+			QVERIFY(!WED_WriteProperty({ photo }, "Decal", text));
+			QVERIFY(!WED_WriteProperty({ route, sign, world }, "Name", text));		// the sign's is of another kind
+			QVERIFY(!WED_WriteProperty({ route }, "Size", size));
+			QVERIFY(!WED_WriteProperty({ route }, "Class", text));
+			QVERIFY(!WED_WriteProperty({ route }, "No such thing", text));
+		}), QStringList());
+		QVERIFY(doc.Content() == before && !doc.d->IsDirty());
+
+		QVERIFY(WED_WriteProperty({ WED_GetCurrentAirport(doc.d) }, "Hidden", yes));		// counts for all that is in it
+		QVERIFY(CellOf(doc.Find("Hangar"), "Hidden").inherited && !CellOf(doc.Find("Hangar"), "Locked").inherited);
+		QVERIFY(WED_WriteProperty({ doc.Find("Hangar") }, "Hidden", yes));
+		QVERIFY(!CellOf(doc.Find("Hangar"), "Hidden").inherited && CellOf(ring, "Hidden").inherited);
+	}
+
+	void hiddenPropertyInTheTable()							// the old one
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), kPhoto), string());
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), QByteArray(kPhoto).replace("photo.png", "photo.pol").replace("\"photo\"", "\"draped\", \"draped_orthophoto.decal\": \"lib/test/old.dcl\"").constData()), string());
+		SelectThings(doc, { "photo", "draped" });
+		PropertyVal_t val;
+		val.prop_kind = prop_String;
+		val.string_val = "lib/test/grass.dcl";
+		WriteInTable(doc, doc.Find("photo"), "Decal", val, true);
+		QVERIFY(IsStored(doc.Find("photo"), "draped_orthophoto.decal", "\"lib/test/grass.dcl\""));
+		QVERIFY(IsStored(doc.Find("draped"), "draped_orthophoto.decal", "\"lib/test/old.dcl\""));		// it hides its own
+	}
+
+	void propertyTexts()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		QCOMPARE(AddTo(apt, ThingsToEdit().c_str()), string());
+		apt->StartCommand("Keys");
+		apt->AddMetaDataKey("city", "Leiden");
+		apt->AddMetaDataKey("from_the_future", "1");
+		apt->SetAirportType(-1);								// as after reading a kind that a newer WED knows
+		apt->CommitCommand();
+
+		WED_PropertyCell cell;
+		cell.info.prop_kind = cell.val.prop_kind = prop_Double;
+		cell.info.digits = 5;
+		cell.info.decimals = 2;
+		cell.val.double_val = 5.0;
+		QCOMPARE(WED_PropertyText(apt, cell, true), string("5.00"));
+		cell.info.units = "m";
+		QCOMPARE(WED_PropertyText(apt, cell, true), string("5.00 m"));
+		QCOMPARE(WED_PropertyText(apt, cell, false), string("5.00"));
+		cell.info.units = "(8.3k) and what comes after it";		// 6 characters have no zero end
+		QCOMPARE(WED_PropertyText(apt, cell, true), string("5.00 (8.3k)"));
+		cell.val.double_val = -1e300;
+		QCOMPARE(WED_PropertyText(apt, cell, false).size(), size_t(1 + 301 + 3));
+
+		vector<string> names = WED_PropertyNames({ apt });
+		QCOMPARE(names[0], string("Name"));
+		QCOMPARE(std::count(names.begin(), names.end(), "City|Locality"), 1);
+		QCOMPARE(std::count(names.begin(), names.end(), ""), 0);
+		QVERIFY(!WED_ReadProperty(apt, "", cell));
+		QVERIFY(!WED_ReadProperty(apt, "from_the_future", cell));
+		QCOMPARE(CellOf(apt, "City|Locality").val.prop_kind, int(prop_String));
+		QCOMPARE(WED_PropertyText(apt, CellOf(apt, "Type"), true), string());
+		QVERIFY(WED_PropertyNames({}).empty());
+		names = WED_PropertyNames({ doc.Find("Tower"), doc.Find("09/27"), doc.Find("Tower") });		// first those of the tower
+		const vector<string> tower = WED_PropertyNames({ doc.Find("Tower") });
+		QVERIFY(names.size() > tower.size() && std::equal(tower.begin(), tower.end(), names.begin()));
+		QCOMPARE(set<string>(names.begin(), names.end()).size(), names.size());
+
+		WED_Thing * line = doc.Find("Line");
+		QCOMPARE(CellOf(line, "= Airport Line").val.set_val, set<int>({ -1 }));
+		QCOMPARE(WED_PropertyText(line, CellOf(line, "= Airport Line"), true), string());
+		QCOMPARE(WED_PropertyText(doc.Find("Taxi"), CellOf(doc.Find("Taxi"), "Line Attributes"), true), string("None"));
+		QCOMPARE(CellOf(doc.Find("Marked"), "Line Attributes").val.set_val, set<int>({ 0, line_SolidYellow }));		// not all of its sides have one
+		QCOMPARE(WED_PropertyText(doc.Find("Marked"), CellOf(doc.Find("Marked"), "Line Attributes"), true), string("Solid Yellow"));
+
+		PropertyDict_t choices;
+		WED_PropertyChoices(line, CellOf(line, "= Airport Line"), choices);
+		QCOMPARE(choices[0].first, string("None"));
+		WED_PropertyChoices(doc.Find("Zone"), CellOf(doc.Find("Zone"), "Exclusions"), choices);
+		QVERIFY(!choices.empty() && !choices.count(0));
+		WED_PropertyChoices(line, CellOf(line, "Name"), choices);
+		QVERIFY(choices.empty());
+	}
+
+	void deletesTheRightKey()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), R"([
+			{"class": "WED_Airport", "props": {"hierarchy.name": "First"}, "extra": {"meta_data": {"city": "Leiden", "country": "NLD", "state": "ZH"}}},
+			{"class": "WED_Airport", "props": {"hierarchy.name": "Second"}, "extra": {"meta_data": {"a_new_key": "1", "country": "BEL", "region_code": "EB"}}}])"), string());
+		SelectThings(doc, { "First", "Second" });
+		WED_Airport * first = dynamic_cast<WED_Airport *>(doc.Find("First")), * second = dynamic_cast<WED_Airport *>(doc.Find("Second"));
+		const QByteArray before = JsonOf(first);
+		QCOMPARE(NewSteps(doc, [&] { WED_DeleteProperty(second, "Country"); }), QStringList("Delete Meta Data Key"));
+		QCOMPARE(JsonOf(first), before);
+		QCOMPARE(second->CountMetaDataKeys(), 2);
+		QVERIFY(second->ContainsMetaDataKey("a_new_key") && second->ContainsMetaDataKey("region_code"));
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			WED_DeleteProperty(second, "Country");				// gone already
+			WED_DeleteProperty(second, "Name");					// not a key
+		}), QStringList());
+		doc.w->HandleCommand(gui_Undo);
+		QCOMPARE(second->GetMetaDataValue("country"), string("BEL"));
 	}
 
 	void renameAsks_data()

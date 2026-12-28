@@ -57,7 +57,7 @@ See [wed-entities.md](knowledge/wed-entities.md#writing-value-directly-bypasses-
   orthophoto; redo brings it back. The document does become dirty, and saving writes the new value.
 - Texture Top: Ctrl+Z restores the nodes, which `Redrape` moved, but the property keeps the new value. The two no longer match.
 - The property pane isn't told either. After changing Resource from an image to a `.pol` it keeps the old rows until the selection
-  changes, see "A property that should be hidden shows garbage".
+  changes. The Decal row is empty then.
 
 From source, not tried: the other properties of the class (Name, Locked, Texture Heading, ...) go the same way.
 Fix: `if (before) StateChanged(wed_Change_Properties);` first in the callback.
@@ -668,22 +668,6 @@ open, save and close with nothing touched: `map/east` went from 7.215559 to 7.21
 (`WED_MapPreviewPane::FromPrefs` / `ToPrefs`) was seen to change in the same way. No scenery is changed, but each save makes a
 different file, which is a nuisance in version control. The cause inside `ZoomShowArea` is not confirmed.
 A view of about the whole world changes a lot, for another reason: see "A view of the whole world doubles its width".
-Priority not set; filed low.
-
-### A property that should be hidden shows garbage in the property pane
-Import an orthophoto and type a `.pol` as its Resource: the Decal row stays, with a number and "..." in it, until the selection
-changes. Observed 2026-12-24 on Windows ("386 ...", "486 ...", or blanks and "..."). The property is empty, the cell can't
-be edited, and clicking, typing, Enter, Tab and Escape in it changed neither the document nor the undo list.
-Cause: for a hidden property, `GetNthPropertyInfo` (`WED_DrapedOrthophoto.cpp:247`) sets only the name ".", `can_edit` and `can_delete`.
-`WED_PropertyTable::GetCellContent` (`src/WEDProperties/WED_PropertyTable.cpp`) finds the property by its real name, doesn't look at
-the ".", and uses the uninitialised `prop_kind`, `digits` and `int_val`. The row is still there because the pane isn't told about the change
-(see "Property edits of a draped orthophoto can't be undone"). An image and a `.pol` orthophoto selected together also have the row; there the
-cell was blank, but Ctrl+Enter in the other column writes the decal to the hidden one too.
-
-From source, not tried: `WED_ObjPlacement`, `WED_AutogenPlacement`, `WED_AutogenNode` and `WED_TruckParkingLocation` don't set `can_edit` either, so
-their hidden cells could be editable when several objects are selected. As `prop_Double`, garbage `digits` and `decimals` could
-overflow `fmt[16]` (`:211`).
-Fix: leave the cell empty, and skip it in `AcceptEdit`, if the name is "."; initialise `PropertyInfo_t`.
 Priority not set; filed low.
 
 ### Wayland: Restore Frames right after a resize can leave the preview a little too high or low

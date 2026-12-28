@@ -26,7 +26,7 @@ Paths are relative to `src/`.
 | WEDMap | 67 | [wed-map-and-tce.md](wed-map-and-tce.md) |
 | WEDTCE | 14 | [wed-map-and-tce.md](wed-map-and-tce.md) |
 | WEDWindows — document window, start window, About, Preferences | 26 | [wed-ui-panes.md](wed-ui-panes.md) · the Qt dialogs in [gui-framework.md](gui-framework.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth) |
-| WEDProperties — property tabs, and the hierarchy panel (`WED_Hierarchy*`, Qt) | 8 | [wed-ui-panes.md](wed-ui-panes.md) |
+| WEDProperties — property tabs, and the hierarchy panel (`WED_Hierarchy*`, Qt) | 10 | [wed-ui-panes.md](wed-ui-panes.md) |
 | WEDLibrary | 6 | [wed-ui-panes.md](wed-ui-panes.md) |
 | WEDImportExport | 30 | [wed-import-export.md](wed-import-export.md) |
 | WEDFileCache | 6 | [wed-network-and-filecache.md](wed-network-and-filecache.md) |
@@ -92,6 +92,7 @@ Paths are relative to `src/`.
 - Bounds-cache protocol → [wed-entities.md](wed-entities.md#bounds-cache-protocol-wed_entity) · [wed-object-model.md](wed-object-model.md#entity-caches-invalidation-is-edge-triggered)
 - Airport / ATC hierarchy, runway identity by name → [wed-entities.md](wed-entities.md#airport-and-atc-structure)
 - Adding an entity type or a property → [wed-entities.md](wed-entities.md#recipes)
+- Reading and writing a property by name, without a UI (`WED_PropertyEdit`) → [wed-ui-panes.md](wed-ui-panes.md#reading-and-writing-a-property-without-a-ui-wed_propertyedit)
 - Property edits and undo in the property pane, not in the hierarchy (a name there is a step of its own) → [wed-ui-panes.md](wed-ui-panes.md#property-edits-are-wrapped-in-undo-explicitly-not-automatically)
 - Tool undo during drags (`BeginEdit`/`EndEdit` vs `AcceptPath`) → [wed-map-and-tce.md](wed-map-and-tce.md#things-that-will-bite-you)
 

@@ -41,7 +41,7 @@ enum {
 	prop_String,
 	prop_FilePath,		// Returns as string
 	prop_TaxiSign,		// Returns as string
-	prop_RoadType,		// Returns as int, only assigned in WED_RoadEdge
+	prop_RoadType,		// Returns as int, assigned in WED_RoadEdge and WED_CreateEdgeTool
 	prop_Bool,			// Returns as int
 	prop_Enum,			// Returns as int
 	prop_EnumSet
@@ -49,28 +49,29 @@ enum {
 
 typedef	map<int,pair<string, bool> >	PropertyDict_t;		// Maps integer enum value to (string name and true if selectable in the UI)
 
-struct PropertyInfo_t {
-	bool			can_delete;
-	int				can_edit;
+struct PropertyInfo_t {			// The initial values stay where a property doesn't set a member
+	bool			can_delete = false;
+	int				can_edit = 0;
 
-	int				prop_kind;	//See the anonymous enum at the top
+	int				prop_kind = -1;	//See the anonymous enum at the top
 	string			prop_name;	//Having a prop_name of "." will make this make WED not use this property
-	int				digits;
-	int				decimals;			// Used only for doubles
-	const char *	units;              // unit name to display with property value.
-	int				exclusive;			// The exclusive flag forces an enum set to edit exactly one item at a time (with a fake "none" value shown to the user
+	int				digits = 0;
+	int				decimals = 0;		// Used only for doubles
+	const char *	units = "";         // unit name to display with property value. Up to 6 characters, and with 6 there is no zero at the end.
+										// Can point into the object, so don't keep it.
+	int				exclusive = 0;		// The exclusive flag forces an enum set to edit exactly one item at a time (with a fake "none" value shown to the user
 										// if nothing is selected.  In other words, it makes an enum set act like an enum.
-	int				synthetic;			// A synthetic property is one built from other properties or other derived data.  It is not necessary
+	int				synthetic = 0;		// A synthetic property is one built from other properties or other derived data.  It is not necessary
 										// to copy it to clone the object.  Examples: length of a runwy (specified by end points), airport node line markings
 										// (a sub-filter of all attributes) and taxiway lines (the union of all child line markings).
-	int				domain;				// used only for prop_kind = prop_Enum and prop_EnumSet
+	int				domain = -1;		// used only for prop_kind = prop_Enum and prop_EnumSet
 };
 
 struct	PropertyVal_t {
-	int			prop_kind;	//See the anonymous enum at the top
-	int			int_val;
+	int			prop_kind = -1;	//See the anonymous enum at the top
+	int			int_val = 0;
 	string		string_val;
-	double		double_val;
+	double		double_val = 0.0;
 	set<int>	set_val;
 };
 

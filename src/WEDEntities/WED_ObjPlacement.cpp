@@ -274,11 +274,8 @@ void	WED_ObjPlacement::GetNthPropertyDictItem(int n, int e, string& item) const
 
 void	WED_ObjPlacement::GetNthPropertyInfo(int n, PropertyInfo_t& info) const
 {
+	WED_Thing::GetNthPropertyInfo(n, info);		// all of it, as CopyFrom takes hidden ones too
 	if (has_msl.value == obj_setToGround && n == PropertyItemNumber(&msl))
-	{
 		info.prop_name = "."; // Do not show elevation property if its not relevant
-		return;
-	}
-	WED_Thing::GetNthPropertyInfo(n, info);
 }
 

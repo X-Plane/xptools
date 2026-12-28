@@ -62,12 +62,7 @@ void	WED_TruckParkingLocation::Export(		 AptTruckParking_t& x) const
 
 void		WED_TruckParkingLocation::GetNthPropertyInfo(int n, PropertyInfo_t& info) const
 {
+	WED_GISPoint_Heading::GetNthPropertyInfo(n, info);		// all of it, as CopyFrom takes hidden ones too
 	if (truck_type.value != atc_ServiceTruck_Baggage_Train && n == PropertyItemNumber(&number_of_cars))
-	{
 		info.prop_name = "."; //Hardcoded "Do not display" name
-	}
-	else
-	{
-		WED_GISPoint_Heading::GetNthPropertyInfo(n, info);
-	}
 }

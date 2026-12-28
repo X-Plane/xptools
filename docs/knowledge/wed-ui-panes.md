@@ -293,6 +293,18 @@ It `static_cast`s `FetchNth(0)` to `WED_Airport` and assumes metadata keys are t
 Polygon rings (children of `WED_GISPolygon`) always show Locked/Hidden as partial and can never be
 set.
 
+### Reading and writing a property, without a UI (`WED_PropertyEdit.*`)
+What the new property table is to use, and later the map's tool options. Only the tests use it so far. The rules are those of `WED_PropertyTable`, except:
+- `WED_WriteProperty` writes only where `can_edit` is set: not the world, not Locked or Hidden of a polygon's ring, not the name of a route on a runway. The old one
+  checked that in the cell only, so "apply to all" wrote them, and it set a ring's lock to 0.
+- What has the value already is left alone. Each value is **read back** after the write, as setters round or refuse. If nothing differs from before, the command is
+  aborted: an empty commit makes no step but marks the document as changed for good (`mSavedGone`). For a `WED_DrapedOrthophoto` the result is true although
+  there is no step, as its edits bypass undo (punch list).
+- Numbers are compared exactly. So a length that is typed as it is shown is a step, if the runway isn't exactly that long.
+- Sets: 0 is none. An exclusive property refuses a set of more than one (a taxiway whose lines differ), and all refuse a negative value (a line of an unknown kind).
+- `WED_PropertyCell` is for the length of one call: `info.units` can point into the object, and the index changes with the properties.
+- The name of a runway can ask, and end the command that is open. That isn't dealt with yet.
+
 ### Hierarchy as a Qt model (`WED_HierarchyModel.qt.*`)
 The model of the tree in `WED_HierarchyPanel`, which has replaced the old hierarchy pane.
 - **A snapshot of IDs**, made by `Fill`, because WED changes its tree first and sends `msg_ArchiveChanged` after the command. `Fill` compares it with the

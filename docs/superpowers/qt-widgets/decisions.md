@@ -1339,3 +1339,29 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** open them and scroll there, as Qt does it for any row that becomes current.
 - **Cost:** the folders stay open. 92 stays as it is: a pick alone opens nothing.
 - **Reverse:** `edit` in `HierarchyView`.
+
+## 134. What a write to several objects skips (2026-12-28, part 9, Task 3)
+
+- **Question:** the old "apply to all" looks only at the name and the kind of a property. It also writes what can't be edited or is hidden, and what has the value already.
+- **Options:** the same; skip these.
+- **Choice:** `WED_WriteProperty` skips them. Also a set with more than one element where the property takes one, and a line or light of an unknown kind. The other objects get their value.
+- **Reason:** a taxiway whose sides have different lines shows several. Written to another one, each of its sides would get all of them, though the property is meant to have one.
+- **Cost:** such a value can't be copied to other objects, and nothing says so yet.
+- **Reverse:** `CleanSet` and the conditions in `WED_WriteProperty`.
+
+## 135. "None" for a line or string from the library does nothing (2026-12-28, part 9, Task 3)
+
+- **Question:** `= Airport Line` and `= Airport Light` offer "None". Their setters then read the first element of an empty set.
+- **Options:** do nothing; empty the resource; no "None" in the list.
+- **Choice:** nothing is changed, and there is no undo step. For lights too, which had the same fault.
+- **Reason:** without a resource there is nothing left to draw or export, and that isn't what a choice of a line should do.
+- **Reverse:** the first line in `SetNthProperty` of `WED_LinePlacement` and `WED_StringPlacement`.
+
+## 136. A duplicate keeps the values that its original hides (2026-12-28, part 9, Task 3)
+
+- **Question:** four classes gave no more than the name "." for a hidden property (elevation of an object on the ground, number of baggage cars, spelling and tiles of autogen).
+  `CopyFrom` then used what the property before had left in memory, which happened to copy the value. With initial values in `PropertyInfo_t` it would be lost.
+- **Options:** let it be lost; describe the property in full, then hide it.
+- **Choice:** the second, so the value is copied as before, but no longer by chance. The old table now leaves hidden cells empty and doesn't write them.
+- **Left as it was:** the decal of a `.pol` orthophoto, and what a route for trucks hides, say that they can't be edited, so `CopyFrom` skips them.
+- **Reverse:** `GetNthPropertyInfo` in the four classes.

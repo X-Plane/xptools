@@ -137,7 +137,11 @@ The first `PROP_Name` argument is looked up by string in several places:
     identically. Taxiway → chain → node is a union of a union.
 - A WED name starting with `.` is hidden from the pane (`WED_PropertyTable::RecalculateColumns`,
   `WED_ToolInfoAdapter`). `GetNthPropertyInfo` overrides use `prop_name = "."` to hide a property
-  conditionally (`WED_TruckParkingLocation`, `WED_ObjPlacement`, `WED_TaxiRoute` for trucks).
+  conditionally (`WED_TruckParkingLocation`, `WED_ObjPlacement`, `WED_TaxiRoute` for trucks). Call the base first, then set the name: `CopyFrom`
+  takes hidden properties too if `can_edit` is set, and `PropertyInfo_t` starts with 0 there. `FindProperty` still finds a hidden property by
+  its real name, so look at the name in the info. `hiddenPropertiesAreDuplicated` in `WEDQtTest`.
+- `PropertyInfo_t` and `PropertyVal_t` have initial values, with -1 as the kind, as several getters set only some members (metadata keys set no
+  kind in the value).
 - Columns are unioned by name across the selection. Two classes whose properties share a WED name
   share a column, even when the types differ.
 
@@ -208,7 +212,8 @@ is implemented by map tools, not entities (see [wed-map-and-tce.md](wed-map-and-
 
 ### The four consumers of a property declaration
 
-1. **Property pane**: `IPropertyObject`, implemented by `WED_PropertyHelper`. `WED_PropertyTable`
+1. **Property pane**: `IPropertyObject`, read and written by name with the functions in `src/WEDProperties/WED_PropertyEdit.h` (see
+   [wed-ui-panes.md](wed-ui-panes.md#reading-and-writing-a-property-without-a-ui-wed_propertyedit)); the old table still does it itself. It is implemented by `WED_PropertyHelper`. `WED_PropertyTable`
    wraps each edit in `StartCommand("Change <name>")`, so `PropEditCallback` always runs inside a
    command when the edit comes from the UI.
 2. **XML**: `WED_Thing::ToXML` → `PropsToXML` → per-item `ToXML`. Load goes through
