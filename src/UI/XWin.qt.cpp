@@ -1062,7 +1062,7 @@ void	XWin::Resize(int inWidth, int inHeight)
 }
 
 void	XWin::Maximize(void)			{ mImpl->setWindowState(mImpl->windowState() | Qt::WindowMaximized); }
-bool	XWin::IsMaximized(void) const	{ return mImpl->isMaximized(); }
+bool	XWin::IsMaximized(void) const	{ return mImpl->isMaximized() || mImpl->isFullScreen(); }
 
 void	XWin::GetBounds(int * outX, int * outY)
 {

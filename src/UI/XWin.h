@@ -84,7 +84,7 @@ public:
 			void			MoveTo(int inX, int inY);
 			void			Resize(int inWidth, int inHeight);			// the client size. The window isn't maximized after it.
 			void			Maximize(void);								// a hidden window: when it is shown
-			bool			IsMaximized(void) const;					// also while it is minimized, if it was before
+			bool			IsMaximized(void) const;					// also while it is minimized, if it was before. Or it has the full screen, as after the green button of a Mac
 			void			ForceRefresh(void);
 			void			UpdateNow(void);
 			void			SetTimerInterval(double seconds);

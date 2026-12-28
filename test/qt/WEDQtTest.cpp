@@ -19069,17 +19069,22 @@ private Q_SLOTS:
 	void storedPlaceStays_data()
 	{
 		QTest::addColumn<QStringList>("place");			// x, y, width, height, splitters if not the usual ones
-		QTest::newRow("on the screen") << QStringList { "200", APL ? "700" : "150", "700", "400" };
-		QTest::newRow("at 0,0") << QStringList { "0", "0", "700", "400" };
-		QTest::newRow("larger than the screen") << QStringList { "40", APL ? "700" : "30", "9000", "5000" };
-		QTest::newRow("larger, with wide panes at the sides") << QStringList { "40", APL ? "700" : "30", "9000", "5000", "4000", "5000", "2500", "1666" };
-		QTest::newRow("splitters of a wider window") << QStringList { "200", APL ? "700" : "150", "700", "400", "204", "1620", "585", "133" };
-		QTest::newRow("half off the screen") << QStringList { "-300", APL ? "700" : "150", "700", "400" };
-		QTest::newRow("off the screen") << QStringList { "99999", "99999", "700", "400" };
+		QTest::addColumn<int>("maximized");
+		QTest::newRow("on the screen") << QStringList { "200", APL ? "700" : "150", "700", "400" } << 0;
+		QTest::newRow("at 0,0") << QStringList { "0", "0", "700", "400" } << 0;
+		QTest::newRow("larger than the screen") << QStringList { "40", APL ? "700" : "30", "9000", "5000" } << 0;
+		QTest::newRow("larger, with wide panes at the sides") << QStringList { "40", APL ? "700" : "30", "9000", "5000", "4000", "5000", "2500", "1666" } << 0;
+		QTest::newRow("splitters of a wider window") << QStringList { "200", APL ? "700" : "150", "700", "400", "204", "1620", "585", "133" } << 0;
+		QTest::newRow("half off the screen") << QStringList { "-300", APL ? "700" : "150", "700", "400" } << 0;
+		QTest::newRow("off the screen") << QStringList { "99999", "99999", "700", "400" } << 0;
+		// Lower than the screen, as one that is larger in both ways gets the size of a maximized one before it is maximized
+		QTest::newRow("maximized on a wider screen") << QStringList { "40", APL ? "700" : "30", "9000", "800" } << 1;
+		QTest::newRow("maximized on a wider screen, with wide panes") << QStringList { "40", APL ? "700" : "30", "9000", "800", "4000", "5000", "400", "266" } << 1;
 	}
 	void storedPlaceStays()						// until the user moves or resizes the window
 	{
 		QFETCH(QStringList, place);
+		QFETCH(int, maximized);
 		const char * keys[] = { "window/x_loc", "window/y_loc", "window/width", "window/height",
 								"window/main_split", "window/main_split2", "window/prop_split", "window/prev_split" };
 		// The hierarchy and the properties 250 wide. The first and the last splitter are those of older versions.
@@ -19094,6 +19099,7 @@ private Q_SLOTS:
 		GUI_SetPrefString("qt", "document_panels", "");		// this window can have the size of the last test, with a narrower panel
 		map<string, string> prefs;
 		for (int n = 0; n < 8; ++n) prefs[keys[n]] = place[n].toStdString();
+		prefs["window/maximized"] = to_string(maximized);
 		SetPrefs(file, prefs);
 
 		auto stored = [&]
@@ -19123,6 +19129,7 @@ private Q_SLOTS:
 			}
 			QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 			QTest::qWait(300);						// a late answer of the system
+			if (maximized) QTRY_VERIFY(im->isMaximized() && im->width() >= im->screen()->availableGeometry().width() - 2);
 			QRect inside(im->geometry());
 			QRect screen = QGuiApplication::primaryScreen()->virtualGeometry();
 			QVERIFY2(inside.width() <= screen.width() && inside.height() <= screen.height(), QTest::toString(inside));
@@ -19148,6 +19155,7 @@ private Q_SLOTS:
 			doc.d->Save();
 			CloseAll();
 			QCOMPARE(stored(), place);
+			if (maximized) QCOMPARE(Attribute(ReadFile(file), "window/maximized"), string("1"));
 			if (n)									// the order of the objects changes, and the visible area grows (with the 3D camera), both in native too
 			{
 				QStringList was = QString::fromStdString(before).split('\n'), is = QString::fromStdString(ReadFile(file)).split('\n');
@@ -19231,6 +19239,25 @@ private Q_SLOTS:
 		QCOMPARE(atoi(Attribute(xml, "window/height").c_str()), client[1]);
 	}
 
+	void fullScreenComesBackMaximized()				// the green button of a Mac gives a full screen
+	{
+		SetDefaultWindow(700, 400);
+		Doc doc = NewDoc();
+		FILL(doc);
+		const string file = doc.File();
+		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+		ImplOf(doc.w)->showFullScreen();
+		QTRY_VERIFY(ImplOf(doc.w)->isFullScreen() && ImplOf(doc.w)->width() >= ImplOf(doc.w)->screen()->geometry().width() - 2);
+		doc.d->Save();
+		ImplOf(doc.w)->showNormal();				// a Mac needs time to leave it
+		QTRY_VERIFY(!ImplOf(doc.w)->isFullScreen());
+		CloseAll();
+		QCOMPARE(Attribute(ReadFile(file), "window/maximized"), string("1"));
+		Open(doc);
+		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+		QTRY_VERIFY(ImplOf(doc.w)->isMaximized() && !ImplOf(doc.w)->isFullScreen());
+	}
+
 	void maximizedComesBack_data()
 	{
 		QTest::addColumn<int>("stored");			// width before the user maximizes it, 0: a new document, which opens so
@@ -19310,10 +19337,9 @@ private Q_SLOTS:
 		// Nor does it come back once the user has made it a normal window
 		reopen();
 		QTRY_VERIFY(fills());
-		ImplOf(doc.w)->showNormal();
+		doc.w->Resize(700, 400);					// showNormal and resize would be overtaken by the answer of Wayland to the first
 		QTRY_VERIFY(!ImplOf(doc.w)->isMaximized());
-		ImplOf(doc.w)->resize(700, 400);			// KWin would maximize one that fills the screen
-		QTRY_COMPARE(ImplOf(doc.w)->QWidget::size(), QSize(700, 400));
+		QTRY_COMPARE(ImplOf(doc.w)->width(), 700);
 		QTest::qWait(300);
 		save();
 		reopen();

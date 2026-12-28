@@ -41,6 +41,7 @@ public:
 							// Sets window bounds, moved and limited to a screen if necessary.
 			void			SetBoundsSafe(int x1, int y1, int x2, int y2);
 							// Position and size to store. What SetBoundsSafe was given, as long as the user hasn't changed it.
+							// A maximized window that would be wider if the screen were counts as unchanged.
 							// Returns whether that is so for the size.
 			bool			GetBoundsToStore(int xy[2], int zw[2]);
 							// After SetBoundsSafe: the position wasn't a stored one, so store the real one.

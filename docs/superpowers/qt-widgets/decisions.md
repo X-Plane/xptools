@@ -1561,6 +1561,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Cost:** "restore down" after opening gives a window about as large as the screen, as such a file has opened until now. The normal size is forgotten, as before.
   And a window that KWin on X11 has maximized by itself (21) is stored as maximized, so it also opens so on a larger screen.
 - **`doc/xml_compatibility` stays at 205:** it is one more `<pref>`, no class, property or enum. Older versions keep a preference that they don't know, and lose nothing.
+- **Changed by 164:** a full screen counts too, and a smaller screen doesn't change the stored size.
 - **Reverse:** `window/maximized` in `WED_DocumentWindow.cpp`.
 
 ## 160. Several choices: when their popup closes, and who gets them (2026-12-28, part 9, Task 9)
@@ -1605,3 +1606,11 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reason:** a higher limit hides what gets slower elsewhere. To keep Qt from it would change what a screen reader hears, on all systems, for 27 ms with 50000 selected objects.
 - **Cost:** the test doesn't see what accessibility costs. The user has these 27 ms, in about 60.
 - **Reverse:** `NotAccessible` in `Timing` in `WEDQtTest.cpp`.
+
+## 164. What a maximized window stores (2026-12-28, after the review of the fixes for Windows)
+
+- **Question:** a file with a maximized window of a large screen got the size and the narrowed panes of a small one at the first save there. And the green button of a Mac gives a full screen, which isn't "maximized" for Qt.
+- **Choice:** a maximized window keeps the stored size and place if it isn't wider than that and is still on the same screen. A full screen is stored as maximized, and opens so.
+- **Reason:** it is as wide as it can be there, so the size says nothing about what the user wants on the large screen. Splitters that he moves count as before. A real full screen at opening would hide menus and other programs unasked.
+- **Cost:** who makes a window smaller and then maximizes it finds the size of the file again, not that of the smaller one. That one was never stored for a maximized window.
+- **Reverse:** `GUI_Window::GetBoundsToStore`, `XWin::IsMaximized`.

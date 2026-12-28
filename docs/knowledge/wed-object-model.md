@@ -336,6 +336,9 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
   element, or new enum description. Treat this as a code-review item: a change that adds any of
   these without bumping `205` is a regression. Note the warning only appears if the load
   *succeeds*; an unknown class fails the load first ("Create obj failed.") with no version hint.
+  A new `<pref>` needs no higher number, for example `window/maximized`: older versions read all
+  of them into a map by name and write them back, so nothing is lost. But they don't update it,
+  so its reader must cope with an old value.
   `WED_Document::WriteGlobalPrefs`
   deliberately never copies this pref into global prefs, because WED 2.0–2.2 would otherwise
   apply it to pre-2.0 files.

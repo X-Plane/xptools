@@ -199,7 +199,7 @@ hierarchy-closed set, and export target round-trip through doc prefs on `msg_Doc
 writes `doc/xml_compatibility` and warns on open when the file came from a newer WED.
 A window whose position the system doesn't tell (Wayland, `XWin::HasKnownPosition()`) keeps the stored one when it is
 saved, and a document without a stored size opens maximized. So does one with `window/maximized` 1, which each save writes
-as 0 or 1. `window/width` and the splitters are then those of the maximized window, so "restore down" after opening gives a window about as large as the screen. If a file has its own
+as 0 or 1; a full screen, which the green button of a Mac gives, is stored as 1 too. `window/width` and the splitters are then those of the maximized window, so "restore down" after opening gives a window about as large as the screen. If a file has its own
 `window/width`, the flag is read from the file only: files of older versions have none, and would get that of the document that was saved last. Older versions ignore the flag but
 write it back as it was, so a file made smaller there still opens maximized here. The constructor builds everything in a hidden window and calls `Show()` once
 the window has its size and panel layout. `Maximize` comes after `SetBoundsSafe`, as `XWin::Resize` ends the maximized state. Don't show it earlier: on X11 a slow window manager then still sends an older size, and Qt makes a
@@ -213,7 +213,7 @@ Frames (`wed_RestorePanes`) restores the state from when the panels were added.
 `GUI_Window::SetBoundsSafe` puts a window entirely on one screen and shrinks it if necessary, unless it covers two
 (`XWin::LimitToScreen`). That must not reach the file: store
 `GUI_Window::GetBoundsToStore`, not `GetWindowLoc` and `GetBounds`. It returns what `SetBoundsSafe` was given until the user moves or
-resizes the window. On Wayland a window that is made smaller within the first second was made so by the system.
+resizes the window. A maximized window also keeps its stored size, unless it is wider than that, or has gone to another screen: a file from a larger screen would lose the width of its panes there. On Wayland a window that is made smaller within the first second was made so by the system.
 
 **Splitters** (`mStoredSplit` in `WED_DocumentWindow`) are positions in the whole client area, with the panels, while the panes live in the smaller
 canvas. So `main_split2` really says how wide the property panes are, with the gap before them: client width minus its value.
