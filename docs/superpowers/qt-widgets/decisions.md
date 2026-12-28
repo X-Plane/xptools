@@ -1441,7 +1441,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 - **Question:** on CI's Mac the first picture of a new window has only the colour of the clear, once also the second. OpenGL reports no error, its state is right, and the next picture is too. Does WED draw again, or wait?
 - **Options:** WED draws its first frame twice; the test accepts it only with that renderer; the test waits on all systems.
-- **Choice:** the second. `captureIsLogicalSize` takes up to 20 more pictures if `GL_RENDERER` is "Apple Software Renderer". Elsewhere the first one must be right.
+- **Choice:** the second. `captureIsLogicalSize` takes up to 3 more pictures, only at the first scale, if `GL_RENDERER` is "Apple Software Renderer", and prints how many. Everywhere else the first one must be right.
 - **Reason:** no user has that renderer, and a window draws two more frames after its first one anyway (`XWinQtCanvas::event`). That the renderer is still compiling something is a guess.
 - **Cost:** the MCP server's first screenshot of a new window can be empty there. Its article says so. Still to try on a real Mac: a screenshot right after the start.
 - **Reverse:** `drops` in `captureIsLogicalSize`.
@@ -1463,3 +1463,11 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** the second: half checked, checked, half checked.
 - **Reason:** the lock and the eye in the tree do the same, and so did the old table.
 - **Reverse:** `can_edit` in `WED_ReadProperty`, for what is inherited.
+
+## 149. The test for a still window allows no late frame, not on the Mac either (2026-12-28, part 8, Task 12)
+
+- **Question:** `stillWindowDrawsNothing` waits for 700 ms without a frame and then wants one second without any. On CI's Mac a repaint can come late. Is one allowed there?
+- **Options:** none; one on the Mac, if the second after it is empty.
+- **Choice:** none, until a run on the Mac shows one.
+- **Reason:** 700 ms is longer than a scroll bar waits before it fades (450 ms), so what is known is over by then. A limit of one frame alone would let pass what draws once a second.
+- **Reverse:** in `stillWindowDrawsNothing`, with the second second. Not a higher limit.

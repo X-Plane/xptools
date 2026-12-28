@@ -490,14 +490,16 @@ private Q_SLOTS:
 			auto good = [](const Picture& p)
 			{
 				const std::pair<QPoint, QColor> dots[] = { { { 0, 0 }, Qt::red }, { { 131, 299 }, Qt::red }, { { 135, 0 }, Qt::blue }, { { 399, 299 }, Qt::blue } };
-				return std::all_of(std::begin(dots), std::end(dots), [&](const auto& d) { return p.at(d.first.x(), d.first.y()) == d.second; });
+				return p.w == 400 && p.h == 300 && std::all_of(std::begin(dots), std::end(dots), [&](const auto& d) { return p.at(d.first.x(), d.first.y()) == d.second; });
 			};
 			Picture p = w.Capture();
 			// macOS without a graphics card, as in CI: in a new window the clear arrives, but what is drawn after it is missing in the first picture
-			// or the first two, without an error. No user has that renderer. On all others the first picture must be right.
+			// or the first two, without an error. No user has that renderer. On all others the first picture must be right, and there at the later scales.
 			w.SetGLContext();
 			const bool drops = !strcmp((const char *) glGetString(GL_RENDERER), "Apple Software Renderer");
-			for (int n = 0; n < 20 && drops && p.w == 400 && !good(p); ++n) p = w.Capture();
+			int more = 0;
+			for (; drops && s == 0 && more < 3 && !good(p); ++more) p = w.Capture();
+			if (more) fprintf(stderr, "DROPS  : %d more pictures until one was %s\n", more, good(p) ? "right" : "given up");
 			QCOMPARE(QSize(p.w, p.h), QSize(400, 300));
 			if (!good(p)) bad += QString("scale %1: %2; again: %3\n   ").arg(s).arg(Colors(p), Colors(w.Capture()));
 		}
@@ -2111,17 +2113,18 @@ struct Timing {
 
 struct Paints : public QObject {					// Qt sends them to an OpenGL widget only if its own picture is out of date
 	int		count = 0;
+	QRect	all_of;									// if set, only those that draw all of this. A scroll bar that fades draws its own strip.
 	bool	eventFilter(QObject *, QEvent * e) override
 	{
-		if (e->type() == QEvent::Paint) ++count;
+		if (e->type() == QEvent::Paint && (all_of.isNull() || QRegion(all_of).subtracted(static_cast<QPaintEvent *>(e)->region()).isEmpty())) ++count;
 		return false;
 	}
 };
 
-// Who asks for the frames of a window that should be still: what happens between two of them, and from where each widget is marked as dirty
+// Who asks for the frames of widgets that should be still: what happens between two of them, and from where each widget is marked as dirty
 class FrameTrace : public QObject {
 public:
-	FrameTrace(QWidget * watched) : mWatched(watched)
+	FrameTrace(const QWidgetList& watched) : mWatched(watched)
 	{
 		sTrace = this;
 		QLoggingCategory::setFilterRules("qt.widgets.painting.info=true");		// "Marking ... dirty", straight from QWidget::update
@@ -2136,17 +2139,17 @@ public:
 	}
 	QString	Text(void) const			// a line each, as CI shows only three more
 	{
-		return QString("%1 frames, the last with %2; before it: %3").arg(mFrames).arg(mRegion, mEvents.join(", ")).left(1100) + "\n   " + mStacks.join("\n   ");
+		return QString("%1 frames, the last of %2; before it: %3").arg(mFrames).arg(mRegion, mEvents.join(", ")).left(1100) + "\n   " + mStacks.join("\n   ");
 	}
 
 private:
 
 	bool	eventFilter(QObject * o, QEvent * e) override
 	{
-		if (o == mWatched && e->type() == QEvent::Paint)
+		if (e->type() == QEvent::Paint && mWatched.contains(o))
 		{
 			++mFrames;
-			mRegion = QTest::toString(static_cast<QPaintEvent *>(e)->region().boundingRect());
+			mRegion = QString("%1 with ").arg(o->metaObject()->className()) + QTest::toString(static_cast<QPaintEvent *>(e)->region().boundingRect());
 			mEvents.swap(mSince);
 			mSince.clear();
 		}
@@ -2183,7 +2186,7 @@ private:
 	}
 
 	static inline FrameTrace *	sTrace = nullptr;
-	QWidget *			mWatched;
+	QWidgetList			mWatched;
 	QtMessageHandler	mBefore;
 	int					mFrames = 0;
 	QString				mRegion;
@@ -2573,15 +2576,15 @@ class RunningWEDTests : public QObject {
 		(void) QTest::qWaitFor([&] { return HasFocus(window); }, 1000);			// not all systems do
 	}
 
-	// Until nothing has drawn for a moment. False if that never comes, see stillWindowDrawsNothing.
-	static bool	WaitUntilStill(std::initializer_list<Paints *> all, int limit = 5000)
+	// Until nothing has drawn for so many ms. False if that never comes: then the counts say nothing about what the test does next.
+	[[nodiscard]] static bool	WaitUntilStill(std::initializer_list<Paints *> all, int quiet = 100)
 	{
 		return QTest::qWaitFor([&]
 		{
 			for (Paints * p : all) p->count = 0;
-			QTest::qWait(100);
+			QTest::qWait(quiet);
 			return std::none_of(all.begin(), all.end(), [](Paints * p) { return p->count; });
-		}, limit);
+		});
 	}
 
 	static void	WaitForFrame(const Doc& doc)		// that shows what is there now
@@ -13673,15 +13676,16 @@ private Q_SLOTS:
 		FILL(doc);
 		Hierarchy tree(doc);
 		if (clicked) tree.Click("Taxi");
-		for (QWidget * w : { ImplOf(doc.w)->content, tree.list->viewport() })
-		{
-			Paints paints;
-			w->installEventFilter(&paints);
-			if (WaitUntilStill({ &paints })) continue;
-			FrameTrace trace(w);
-			QTest::qWait(1000);
-			QFAIL(qPrintable(trace.Text()));
-		}
+		QWidget * content = ImplOf(doc.w)->content, * rows = tree.list->viewport();
+		Paints map_draws, tree_draws;
+		content->installEventFilter(&map_draws);
+		rows->installEventFilter(&tree_draws);
+		const bool rests = WaitUntilStill({ &map_draws, &tree_draws }, 700);		// longer than a scroll bar waits before it fades
+		FrameTrace trace({ content, rows });
+		map_draws.count = tree_draws.count = 0;
+		QTest::qWait(1000);
+		QVERIFY2(rests && !map_draws.count && !tree_draws.count, qPrintable(QString("%1; in the next second the map drew %2 times and the tree %3 times. ")
+			.arg(rests ? "it was still for 700 ms" : "never still for 700 ms").arg(map_draws.count).arg(tree_draws.count) + trace.Text()));
 	}
 
 	void treeHearsOfOtherWrites()							// names and icons are read when they are drawn, so what counts is that it draws, and that it has the rows
@@ -13693,12 +13697,16 @@ private Q_SLOTS:
 		tree.Click("Taxi");
 		Paints paints;
 		tree.list->viewport()->installEventFilter(&paints);
+		QVERIFY(tree.IsInView("Hangar"));
+		paints.all_of = tree.list->visualRect(tree.Row("Hangar")) & tree.list->viewport()->rect();
 		PropertyVal_t yes = CellOf(doc.Find("Hangar"), "Locked").val;
 		yes.int_val = 1;
 		for (const char * property : { "Name", "Locked" })
 		{
-			WaitUntilStill({ &paints }, 1000);
-			QVERIFY(WED_WriteProperty({ doc.Find("Hangar") }, property, string(property) == "Name" ? ValueFor(doc.Find("Hangar"), "Name", QString("Shed")) : yes));
+			const PropertyVal_t value = string(property) == "Name" ? ValueFor(doc.Find("Hangar"), "Name", QString("Shed")) : yes;
+			QVERIFY(WaitUntilStill({ &paints }));
+			paints.count = 0;
+			QVERIFY(WED_WriteProperty({ doc.Find("Hangar") }, property, value));
 			QTRY_VERIFY(paints.count);
 			doc.w->HandleCommand(gui_Undo);
 		}
@@ -13801,19 +13809,24 @@ private Q_SLOTS:
 		Paints map, rows;
 		ImplOf(doc.w)->content->installEventFilter(&map);
 		tree.list->viewport()->installEventFilter(&rows);
-		WaitUntilStill({ &map, &rows }, 1000);
+		QVERIFY(tree.IsInView("09/27"));
+		rows.all_of = tree.list->visualRect(tree.Row("09/27")) & tree.list->viewport()->rect();
+		const PropertyVal_t value = ValueFor(doc.Find("Hangar"), "Name", QString("Main"));
+		QVERIFY(WaitUntilStill({ &map, &rows }));
+		map.count = rows.count = 0;
 		bool drawn = false;
 		sWhileAsked = [&]
 		{
 			doc.w->Refresh();
 			tree.list->viewport()->update();
 			QTRY_VERIFY(map.count && rows.count);
-			WaitUntilStill({ &map, &rows }, 1000);
+			QVERIFY(WaitUntilStill({ &map, &rows }));
 			drawn = true;
+			map.count = rows.count = 0;							// what comes now is WED's own
 		};
 		auto hook = qScopeGuard([] { sWhileAsked = nullptr; });
 		sAnswers = { 0 };										// Keep old
-		QVERIFY(!WED_WriteProperty({ doc.Find("09/27") }, "Name", ValueFor(doc.Find("Hangar"), "Name", QString("Main"))));
+		QVERIFY(!WED_WriteProperty({ doc.Find("09/27") }, "Name", value));
 		QVERIFY(drawn);
 		QTRY_VERIFY(map.count);
 		QTRY_VERIFY(rows.count);
@@ -15731,8 +15744,9 @@ private Q_SLOTS:
 		WED_MapPane * pane = doc.w->GetMapPane();
 		const int marquee = pane->CountTools() - 1;
 		pane->SetCurrentTool(marquee);
-		lib.dock->setFixedHeight(lib.dock->height() - lib.list->viewport()->height() + 3 * lib.Cell("b").height());
-		QTRY_COMPARE(lib.list->viewport()->height() / lib.Cell("b").height(), 3);
+		const int row = lib.Cell("b").height();
+		lib.dock->setFixedHeight(lib.dock->height() - lib.list->viewport()->height() + 3 * row);
+		QTRY_COMPARE(lib.list->viewport()->height() / row, 3);
 		lib.list->verticalScrollBar()->setValue(lib.list->verticalScrollBar()->maximum());
 		const QStringList rows({ "Local", "Library", "test", "a", "b", "three.fac" });
 		QCOMPARE(lib.Rows(), rows);
@@ -16610,7 +16624,7 @@ private Q_SLOTS:
 		CloseAll();
 		Open(doc);
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
-		QTRY_COMPARE(Library(doc).dock->width(), panel);		// though a window starts smaller
+		QTRY_COMPARE(ImplOf(doc.w)->findChild<QDockWidget *>("library")->width(), panel);		// though a window starts smaller
 		CloseAll();
 		SetPrefs(file, { { "window/width", "700" }, { "window/height", "400" }, { "window/main_split", "150" }, { "window/main_split2", "450" },
 						 { "window/x_loc", "100" }, { "window/y_loc", APL ? "600" : "100" } });

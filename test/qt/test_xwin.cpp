@@ -506,7 +506,8 @@ private Q_SLOTS:
 		TestWin w(kStyle | xwin_style_fullscreen);
 		QVERIFY(QTest::qWaitForWindowExposed(w.Window()));
 		int x = 0, y = 0;
-		QTRY_VERIFY((w.GetBounds(&x, &y), x > QGuiApplication::primaryScreen()->availableGeometry().width() * 3 / 4));
+		QTRY_VERIFY(w.mImpl->size[0] > QGuiApplication::primaryScreen()->availableGeometry().width() * 3 / 4);
+		w.GetBounds(&x, &y);
 		QVERIFY(w.mImpl->isMaximized());
 		QCOMPARE(w.sys.filter("resized").last(), QString("resized %1 %2").arg(x).arg(y));
 

@@ -247,3 +247,4 @@
 2026-12-28 | update | `WED_PropertyModel`: the properties of the selection as a Qt model → wed-ui-panes.md, index.md
 2026-12-28 | update | CI's Mac: the first picture of a new window can be empty, and the hierarchy is repainted all the time → wed-mcp.md, gui-framework.md
 2026-12-28 | update | `WED_PropertyView` and `WED_PropertyDelegate`: the table of properties with editors for text, numbers and yes/no, and `WED_EditView`, which it shares with the hierarchy → wed-ui-panes.md, gui-framework.md, index.md
+2026-12-28 | correction | The hierarchy is not repainted all the time on CI's Mac, as the entry above on CI's Mac says: a late repaint ends, and the failure was a condition with side effects in a `QTRY_` → gui-framework.md
