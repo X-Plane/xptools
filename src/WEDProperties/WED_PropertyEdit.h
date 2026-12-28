@@ -2,6 +2,7 @@
 #define WED_PropertyEdit_H
 
 #include "IPropertyObject.h"
+#include <functional>
 
 class	WED_Thing;
 
@@ -28,7 +29,16 @@ vector<string>	WED_PropertyNames(const vector<WED_Thing *>& things);				// "Name
 // step, if in the end nothing has another value.
 // In a set, 0 stands for none, as in WED_PropertyChoices, and is left out: {0, a} is written as {a}. Then an exclusive property takes no set
 // with more than one element, as there is no telling which one is meant. Nothing takes a set with a negative one, as a line of an unknown kind has.
+// The name of a runway can ask, tell, and add a second step "Smart Runway Rename". The event loop of that runs with a command open, so a write that
+// comes from in there does nothing and returns false. Use none of `things` afterwards without a new Fetch.
 bool	WED_WriteProperty(const vector<WED_Thing *>& things, const string& name, const PropertyVal_t& val);
 void	WED_DeleteProperty(WED_Thing * t, const string& name);						// a metadata key
+
+// true while WED_WriteProperty is on the stack. It can show a dialog, and for a runway's name it can be two commands. End no edit, close no
+// editor and reset no model then: Qt still uses the editor after it.
+bool	WED_IsWriting(void);
+// Runs `then` once, when no write is on the stack any more: at once if there is none. For a view that got a message in the middle of one,
+// also of one that another view has begun. A write need not end with a message, so don't wait for that.
+void	WED_AfterWriting(std::function<void(void)> then);
 
 #endif

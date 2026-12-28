@@ -68,7 +68,7 @@ private:
 	bool						mMarking;			// the tree's selection changes, but not by the user
 	std::map<int, bool>			mCanDrop;			// whether the selection can go into this folder, as Qt asks at each move of the mouse and it takes 100 ms with 10000 taxiways
 	long long					mCanDropKey;		// the archive's CacheKey that those answers are for
-	intptr_t					mMissed;			// what has changed while a name was being written. The tree can't be filled then: that deletes the editor, which Qt still uses.
+	intptr_t					mMissed;			// what has changed while something was being written (WED_IsWriting). The tree can't be filled then: that deletes the editor, which Qt still uses.
 };
 
 #endif /* WED_HierarchyPanel_H */

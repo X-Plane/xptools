@@ -557,12 +557,14 @@ void  WED_Runway::PropEditCallback(int before)
 	static pair<int,int> old_enum_1wy;
 	static set<int> old_all_rwys;
 	static WED_Airport * apt;
+	static string old_name;
 
 	if (before)
 	{
 		StateChanged(wed_Change_Properties);
 		string name;
 		GetName(name);
+		old_name = name;
 		if(name[0] == 'u')
 			old_enum = atc_rwy_None;
 		else
@@ -582,7 +584,7 @@ void  WED_Runway::PropEditCallback(int before)
 			int	res = ConfirmMessage("New runway name is illegal, Smart Runway Rename can not be applied. Really use new name ?",
 						"Rename", "Keep old");
 			if(res == 0)
-				SetName(string(ENUM_Desc(old_enum)));
+				SetName(string(old_name));	// a copy, as this comes back here
 			return;
 		}
 		else if(new_enum != old_enum)

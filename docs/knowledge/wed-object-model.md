@@ -188,9 +188,10 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
   inverse. They then adjust `mOpCount` ±1, bump `mCacheKey`, and broadcast
   `msg_ArchiveChanged`.
 - **Abort.** `AbortCommand` executes the open layer with `SetUndo(UNDO_DISCARD)`, so the
-  rollback itself records nothing. It does **not** broadcast `msg_ArchiveChanged`. It only
-  bumps `mCacheKey`. Views that refresh only on that message may show stale state after an
-  abort. On [the punch list](../bug-punch-list.md), low priority (Ben, 2026-09-25).
+  rollback itself records nothing. It bumps `mCacheKey`, and does **not** broadcast
+  `msg_ArchiveChanged`. Its last act is one `msg_ArchiveChangedEphemerally` with `wed_Change_Any`: no command is
+  open then, and all objects are as before, but those that the command had destroyed are new C++ objects. Views that
+  listen only to `msg_ArchiveChanged` may show stale state after an abort. On [the punch list](../bug-punch-list.md), low priority (Ben, 2026-09-25).
 - **Undo depth.** The stack is capped at `MAX_UNDO_LEVELS` (100), and the oldest entry is
   trimmed at the next `StartCommand`. `GUI_MemoryHog::ReleaseMemory` can drop more under
   memory pressure, and it clears any mark set by `MarkUndo`.
@@ -209,7 +210,7 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
   `WED_UndoLayer::ObjectChanged`**, so it arrives once per `StateChanged` call during a live
   command (drags), and *before* the mutation is applied. Listeners must only schedule a
   redraw (`WED_MapPreviewPane` calls `Refresh()`), not read the model immediately. It is not
-  sent for creates and destroys.
+  sent for creates and destroys. The one exception to "before" is the last one of an aborted command (above).
 - Change bits:
   - `wed_Change_Any = -1` is the default `StateChanged()` argument and sets every bit;
   - `wed_Change_CreateDestroy = 1` is set by the layer itself;
@@ -293,7 +294,7 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
   - the doc prefs aren't in the archive, so they are kept and put back;
   - reading zeroes `mOpCount`, so the document is marked dirty. That also holds if nothing was changed: the disk no longer has what
     is in memory, so closing must ask;
-  - `AbortCommand` tells nobody, but all objects are new ones, so it sends `msg_ArchiveChanged` itself. Without it
+  - `AbortCommand` only asks for a redraw, but all objects are new ones, so it sends `msg_ArchiveChanged` itself. Without it
     `WED_PropertyTable` draws deleted objects.
 
   If the main file can't be read or parsed, or is missing while there is a backup, `earth.wed.bak.xml` is read as a trial and undone, then "Open backup" is asked, then it is read again.

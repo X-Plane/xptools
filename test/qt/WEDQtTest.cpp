@@ -65,6 +65,7 @@
 #include "GUI_Application.h"
 #include "GUI_Clipboard.h"
 #include "GUI_Fonts.h"
+#include "GUI_Listener.h"
 #include "GUI_Menus.h"
 #include "GUI_Messages.h"
 #include "GUI_PixelScale.h"
@@ -1813,6 +1814,21 @@ static QStringList	NewSteps(const Doc& doc, std::function<void(void)> what)
 	for (size_t n = before.size(); n < after.size(); ++n) names.prepend(QString::fromStdString(after[n - before.size()]));
 	return names;
 }
+
+struct Heard : public GUI_Listener {					// what the archive tells, and what the document is then
+	const Doc&				doc;
+	int						changed = 0;
+	vector<string>			ephemeral;
+	bool					open = false;				// a command, at the last one
+	explicit Heard(const Doc& d) : doc(d)				{ doc.d->GetArchive()->AddListener(this); }
+	void	ReceiveMessage(GUI_Broadcaster *, intptr_t msg, intptr_t) override
+	{
+		changed += msg == msg_ArchiveChanged;
+		if (msg != msg_ArchiveChangedEphemerally) return;
+		ephemeral.push_back(doc.Content());
+		open = doc.d->GetUndoMgr()->IsCommandOpen();
+	}
+};
 
 // The tree of a document. Brings it to the front.
 struct Hierarchy {
@@ -13287,22 +13303,34 @@ private Q_SLOTS:
 		}
 	}
 
+	#define NAME_ILLEGAL	"New runway name is illegal, Smart Runway Rename can not be applied. Really use new name ?"
 	void runwayRename_data()
 	{
 		QTest::addColumn<QString>("to");
 		QTest::addColumn<int>("answer");
 		QTest::addColumn<bool>("used");							// a route and a sign refer to it
-		QTest::newRow("illegal, Rename")	<< "Main" << 1 << true;
-		QTest::newRow("illegal, Keep old")	<< "Main" << 0 << true;
-		QTest::newRow("smart")				<< "10/28" << 0 << true;
-		QTest::newRow("nothing refers to it")	<< "10/28" << 0 << false;
-		QTest::newRow("name of another")	<< "13/31" << 0 << true;
+		QTest::addColumn<QStringList>("steps");					// These three as in the old table, but there "Keep old" was a step
+		QTest::addColumn<QStringList>("alerts");
+		QTest::addColumn<QStringList>("questions");
+		QTest::addColumn<QStringList>("names");					// of the runway, the route and the sign
+		const QStringList none, change("Change Name"), ask(NAME_ILLEGAL);
+		QTest::newRow("illegal, Rename")		<< "Main" << 1 << true << change << none << ask << QStringList({ "Main", "09/27", "{@R}09-27" });
+		QTest::newRow("illegal, Keep old")		<< "Main" << 0 << true << none << none << ask << QStringList({ "09/27", "09/27", "{@R}09-27" });
+		QTest::newRow("smart")					<< "10/28" << 0 << true << QStringList({ "Change Name", "Smart Runway Rename" })
+			<< QStringList("Smart Runway Rename completed:\n1 taxi route edges\n0 ATC flows\n1 taxi signs\nrefering to this runway were updated.") << none << QStringList({ "10/28", "10/28", "{@R}10-28" });
+		QTest::newRow("nothing refers to it")	<< "10/28" << 0 << false << change << none << none << QStringList("10/28");
+		QTest::newRow("name of another")		<< "13/31" << 0 << true << change << QStringList("Another runway of same name already exists, Smart Runway Rename will not be applied.") << none
+			<< QStringList({ "13/31", "09/27", "{@R}09-27" });
 	}
-	void runwayRename()										// it asks and tells while it is written. The same as in the old pane.
+	void runwayRename()										// it asks and tells while it is written
 	{
 		QFETCH(QString, to);
 		QFETCH(int, answer);
 		QFETCH(bool, used);
+		QFETCH(QStringList, steps);
+		QFETCH(QStringList, alerts);
+		QFETCH(QStringList, questions);
+		QFETCH(QStringList, names);
 		Doc doc = NewDoc();
 		FILL(doc);
 		string things = RunwayInUse();
@@ -13314,39 +13342,252 @@ private Q_SLOTS:
 		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), things.c_str()), string());
 		if (used) RouteOnRunway(doc);
 		Hierarchy tree(doc);
-		const int runway = IdOf(doc, "WED_Runway");
-		auto type = [&]
+		const int runway = IdOf(doc, "WED_Runway"), route = IdOf(doc, "WED_TaxiRoute"), sign = IdOf(doc, "WED_AirportSign");
+		auto thing = [&](int id) { return dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(id)); };
+		tree.Edit(runway);
+		doc.Key(Qt::Key_Escape);
+		doc.d->Save();
+		const string before = doc.Content();
+		string after[2];
+		for (bool in_tree : { false, true })
 		{
 			sAnswers = { answer };
 			sAlerts.clear();
 			sQuestions.clear();
-			doc.Type(to.toLatin1().constData());
-			doc.Key(Qt::Key_Return);
-		};
+			if (in_tree) tree.Edit(runway);
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				if (in_tree)
+				{
+					doc.Type(to.toLatin1().constData());
+					doc.Key(Qt::Key_Return);
+				}
+				else QCOMPARE(WED_WriteProperty({ thing(runway) }, "Name", ValueFor(thing(runway), "Name", to)), !steps.isEmpty());
+			}), steps);
+			QCOMPARE(sAlerts, alerts);
+			QCOMPARE(sQuestions, questions);
+			QCOMPARE(QString::fromStdString(WED_PropertyText(thing(runway), CellOf(thing(runway), "Name"), false)), names[0]);
+			if (used)
+			{
+				QCOMPARE(QString::fromStdString(WED_PropertyText(thing(route), CellOf(thing(route), "Name"), false)), names[1]);
+				QCOMPARE(QString::fromStdString(WED_PropertyText(thing(sign), CellOf(thing(sign), "Name"), false)), names[2]);
+			}
+			QVERIFY(!tree.Editor());
+			QCOMPARE(tree.model->Find(runway).data().toString(), names[0]);
+			QCOMPARE(doc.d->IsDirty() != 0, !steps.isEmpty());
+			after[in_tree] = doc.Content();
+			for (int n = 0; n < steps.size(); ++n) doc.w->HandleCommand(gui_Undo);
+			QVERIFY(doc.Content() == before);
+		}
+		QVERIFY(after[0] == after[1]);
+	}
+
+	void runwayRenameAsks()									// WED_WriteProperty, with a command open while the alerts have an event loop
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		QCOMPARE(AddTo(apt, RunwayInUse().c_str()), string());
+		QCOMPARE(AddTo(apt, R"([
+			{"class": "WED_Runway", "props": {"hierarchy.name": "4/22", "line.width": 45.0, "runway.surface": "Asphalt"}, "children": [
+				{"class": "WED_RunwayNode", "props": {"point.latitude": 42.02, "point.longitude": -71.01}},
+				{"class": "WED_RunwayNode", "props": {"point.latitude": 42.02, "point.longitude": -70.99}}]},
+			{"class": "WED_Runway", "props": {"hierarchy.name": "18", "line.width": 45.0, "runway.surface": "Asphalt"}, "children": [
+				{"class": "WED_RunwayNode", "props": {"point.latitude": 42.03, "point.longitude": -71.01}},
+				{"class": "WED_RunwayNode", "props": {"point.latitude": 42.03, "point.longitude": -70.99}}]}])", apt->CountChildren()), string());
+		RouteOnRunway(doc);
+		SelectThings(doc, { "09/27", "4/22", "18", "Hangar" });
+		doc.d->Save();
+		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
 		auto undo = [&](int steps) { for (int n = 0; n < steps; ++n) doc.w->HandleCommand(gui_Undo); };
+		auto name = [&](const char * to) { return ValueFor(apt, "Name", QString(to)); };
+		const QStringList change("Change Name");
+		vector<bool> writing;
+		sWhileAsked = [&] { writing.push_back(WED_IsWriting()); };
+		auto hook = qScopeGuard([] { sWhileAsked = nullptr; });
 
-		tree.Edit(runway);
-		doc.Key(Qt::Key_Escape);
+		for (const char * to : { "10/28", "Main" })				// the same as the old table
+		{
+			sAnswers = { 1 };
+			QStringList old_steps = NewSteps(doc, [&] { WriteInTable(doc, doc.Find("09/27"), "Name", name(to), false); });
+			const QByteArray old = JsonOf(WED_GetWorld(doc.d));
+			undo(old_steps.size());
+			QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+			sAnswers = { 1 };
+			writing.clear();
+			QCOMPARE(NewSteps(doc, [&] { QVERIFY(WED_WriteProperty({ doc.Find("09/27") }, "Name", name(to))); }), old_steps);
+			QCOMPARE(JsonOf(WED_GetWorld(doc.d)), old);
+			QVERIFY(!WED_IsWriting() && !doc.d->GetUndoMgr()->IsCommandOpen());
+			QVERIFY(writing == vector<bool>(string(to) == "Main" ? 1 : 0, true));
+			undo(old_steps.size());
+			QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+		}
+
+		for (const char * runway : { "09/27", "4/22", "18" })	// the last two aren't written as WED does it
+		{
+			doc.d->Save();
+			sAnswers = { 0 };
+			QCOMPARE(NewSteps(doc, [&] { QVERIFY(!WED_WriteProperty({ doc.Find(runway) }, "Name", name("Main"))); }), QStringList());
+			QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+			QVERIFY(!doc.d->IsDirty() && !WED_IsWriting());
+		}
+
+		sAnswers = { 0, 1 };									// one of two is kept
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(WED_WriteProperty({ doc.Find("09/27"), doc.Find("4/22") }, "Name", name("Main"))); }), change);
+		QVERIFY(doc.Find("09/27") && doc.Find("Main") && !doc.Find("4/22"));
+		undo(1);
+		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+
+		// The first ends the command. What comes after it is in the second one.
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(WED_WriteProperty({ doc.Find("Hangar"), doc.Find("09/27"), doc.Find("Tower") }, "Name", name("10/28"))); }), QStringList({ "Change Name", "Smart Runway Rename" }));
+		QVERIFY(!doc.Find("Hangar") && !doc.Find("09/27") && !doc.Find("Tower"));
+		undo(2);
+		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+
+		// In the loop of the question something is deleted, and something else writes
+		const int hangar = doc.Find("Hangar")->GetID();
+		bool wrote = true;
+		int later = 0;
+		sWhileAsked = [&]
+		{
+			set<WED_Thing *> gone = { doc.Find("Hangar") };
+			WED_RecursiveDelete(gone);
+			wrote = WED_WriteProperty({ doc.Find("Taxi") }, "Name", name("Lane"));
+			WED_AfterWriting([&] { later += WED_IsWriting() || doc.d->GetUndoMgr()->IsCommandOpen() ? 100 : 1; });
+		};
+		sAnswers = { 1 };
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(WED_WriteProperty({ doc.Find("09/27"), doc.Find("Hangar"), doc.Find("Tower") }, "Name", name("Main"))); }), change);
+		QVERIFY(!wrote && doc.Find("Taxi") && !doc.Find("Tower") && !doc.d->GetArchive()->Fetch(hangar));
+		QCOMPARE(later, 1);
+		undo(1);
+		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+		sWhileAsked = nullptr;
+		WED_AfterWriting([&] { ++later; });						// at once
+		QCOMPARE(later, 2);
+		QVERIFY(WED_WriteProperty({ doc.Find("Taxi") }, "Name", name("Lane")));
+		QCOMPARE(later, 2);										// only once
+	}
+
+	void treeHearsOfOtherWrites()							// names and icons are read when they are drawn, so what counts is that it draws, and that it has the rows
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		Hierarchy tree(doc);
+		tree.Click("Taxi");
+		Paints paints;
+		tree.list->viewport()->installEventFilter(&paints);
+		PropertyVal_t yes = CellOf(doc.Find("Hangar"), "Locked").val;
+		yes.int_val = 1;
+		for (const char * property : { "Name", "Locked" })
+		{
+			QTRY_VERIFY_WITH_TIMEOUT((paints.count = 0, QTest::qWait(50), !paints.count), 5000);
+			QVERIFY(WED_WriteProperty({ doc.Find("Hangar") }, property, string(property) == "Name" ? ValueFor(doc.Find("Hangar"), "Name", QString("Shed")) : yes));
+			QTRY_VERIFY(paints.count);
+			doc.w->HandleCommand(gui_Undo);
+		}
+
+		// In the question the tree must not change. What it has missed comes before the write returns.
+		Doc other = NewDoc();
+		FILL(other);
+		QPointer<QWidget> others(Hierarchy(other).list);
+		int id = 0;
+		bool early = true, closed = false;
+		sWhileAsked = [&]
+		{
+			WED_Group * group = WED_Group::CreateTyped(doc.d->GetArchive());
+			group->SetName("Meanwhile");
+			group->SetParent(WED_GetWorld(doc.d), WED_GetWorld(doc.d)->CountChildren());
+			id = group->GetID();
+			for (int n = 0; n < 2; ++n) doc.d->GetArchive()->BroadcastMessage(msg_ArchiveChanged, wed_Change_Any);
+			early = tree.model->HasRow(id);
+			other.d->GetArchive()->BroadcastMessage(msg_ArchiveChanged, wed_Change_Any);		// its tree waits too, and is gone when the write is done
+			closed = other.d->TryClose();
+			QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		};
+		auto hook = qScopeGuard([] { sWhileAsked = nullptr; });
+		int resets = 0;
+		QObject counter;										// ends with the test
+		connect(tree.model, &QAbstractItemModel::modelReset, &counter, [&] { ++resets; });
+		sAnswers = { 1 };
+		QVERIFY(WED_WriteProperty({ doc.Find("09/27") }, "Name", ValueFor(doc.Find("Hangar"), "Name", QString("Main"))));
+		QVERIFY(!early && closed && !other.IsOpen());
+		QVERIFY(tree.model->HasRow(id));
+		QCOMPARE(resets, 1);
+		QTRY_VERIFY(!others);
+
+		// The same, but the write is given up, and with it what was made meanwhile
+		sWhileAsked = [&, before = sWhileAsked]
+		{
+			WED_Group * group = WED_Group::CreateTyped(doc.d->GetArchive());
+			group->SetParent(WED_GetWorld(doc.d), 0);
+			id = group->GetID();
+			doc.d->GetArchive()->BroadcastMessage(msg_ArchiveChanged, wed_Change_Any);
+		};
+		doc.w->HandleCommand(gui_Undo);
+		const QStringList rows = tree.Rows();
+		sAnswers = { 0 };
+		QVERIFY(!WED_WriteProperty({ doc.Find("09/27") }, "Name", ValueFor(doc.Find("Hangar"), "Name", QString("Main"))));
+		QVERIFY(!doc.d->GetArchive()->Fetch(id) && !tree.model->HasRow(id));
+		QCOMPARE(tree.Rows(), rows);
+	}
+
+	void abortTellsTheViews()								// else they show for good what was moved or typed before it was given up
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
 		const string before = doc.Content();
-		const QPoint cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.text_val == "09/27" && c.can_edit; });		// in the Selection tab
-		QVERIFY(!cell.isNull());
-		Click(doc, cell);
-		doc.Key(Qt::Key_A, Qt::ControlModifier);
-		const QStringList old_steps = NewSteps(doc, type), old_alerts = sAlerts, old_questions = sQuestions;
-		const string old_content = doc.Content();
-		QVERIFY(old_content != before || answer == 0);
-		QVERIFY(!old_steps.isEmpty());
-		undo(old_steps.size());
-		QVERIFY(doc.Content() == before);
+		Heard heard(doc);
+		WED_Thing * hangar = doc.Find("Hangar");
+		hangar->StartCommand("Test");
+		hangar->SetName("Shed");
+		WED_Group * group = WED_Group::CreateTyped(doc.d->GetArchive());
+		group->SetParent(WED_GetWorld(doc.d), 0);
+		const size_t count = heard.ephemeral.size();
+		QVERIFY(count && heard.open);
+		QVERIFY(doc.Content() != before);
+		hangar->AbortCommand();
+		QCOMPARE(heard.ephemeral.size(), count + 1);
+		QVERIFY(heard.ephemeral.back() == before);
+		QVERIFY(!heard.open);
+		QCOMPARE(heard.changed, 0);
+	}
 
-		tree.Edit(runway);
-		QCOMPARE(NewSteps(doc, type), old_steps);
-		QCOMPARE(sAlerts, old_alerts);
-		QCOMPARE(sQuestions, old_questions);
-		QVERIFY(doc.Content() == old_content);
-		QVERIFY(!tree.Editor());
-		undo(old_steps.size());
-		QVERIFY(doc.Content() == before);
+	void abortedWriteKeepsTheEditor()						// a value that isn't taken, while a name is being typed
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ThingsToEdit().c_str()), string());
+		Hierarchy tree(doc);
+		doc.d->Save();
+		tree.Edit("Hangar");
+		doc.d->Save();
+		doc.Type("Shed");
+		QPointer<QLineEdit> editor(tree.Editor());
+		int resets = 0;
+		QObject counter;										// ends with the test
+		connect(tree.model, &QAbstractItemModel::modelAboutToBeReset, &counter, [&] { ++resets; });
+		Heard heard(doc);
+		PropertyVal_t none = CellOf(doc.Find("Taxi"), "Line Attributes").val;
+		const vector<set<int>> nothing = { {}, { 0 } };
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			for (const set<int>& is : nothing)
+			{
+				none.set_val = is;
+				QVERIFY(!WED_WriteProperty({ doc.Find("Taxi") }, "Line Attributes", none));
+			}
+			QCOMPARE(heard.ephemeral.size(), size_t(0));		// not even a command
+			QVERIFY(!WED_WriteProperty({ doc.Find("Ground") }, "Frequency", ValueFor(doc.Find("Ground"), "Frequency", 123.02)));
+			QVERIFY(!heard.ephemeral.empty() && !heard.open);	// that one is given up
+		}), QStringList());
+		QCOMPARE(heard.changed, 0);
+		QCOMPARE(resets, 0);
+		QVERIFY(!doc.d->IsDirty());
+		QVERIFY(editor && editor == tree.Editor() && editor->hasFocus());
+		QCOMPARE(editor->text(), QString("Shed"));
+		QCOMPARE(NewSteps(doc, [&] { doc.Key(Qt::Key_Return); }), QStringList("Change Name"));
+		QVERIFY(doc.Find("Shed"));
 	}
 
 	void orthophotoEditIsUndone_data()

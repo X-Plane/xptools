@@ -121,6 +121,7 @@ void	WED_UndoMgr::AbortCommand(void)
 	delete mCommand;
 	mCommand = NULL;
 	mArchive->SetUndo(NULL);
+	mArchive->BroadcastMessage(msg_ArchiveChangedEphemerally, wed_Change_Any);		// views may have drawn what is taken back now
 }
 
 bool	WED_UndoMgr::HasUndo(void) const

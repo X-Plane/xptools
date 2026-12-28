@@ -169,10 +169,12 @@ element across the whole class chain, because the first match wins.
   2026-12-28: most of its edits were no undo step, and undo left the texture's edges changed while the nodes went back.
 - `WED_Runway` and `WED_TaxiRoute` keep before-and-after state in **function-local statics**. That
   isn't re-entrant, and it assumes before/after pairs are never interleaved across objects.
+- `WED_Runway::PropEditCallback` asks about a name that is no runway's, with the caller's command open. "Keep old" puts back the text from before, not
+  `ENUM_Desc`: that would turn "4/22" into "04/22" and "18" into "18/XXX".
 - `WED_Runway::PropEditCallback` ("Smart Runway Rename") runs on *any* runway property edit. When the
   name's runway enum changes, it calls `apt->CommitCommand(); apt->StartCommand(...)`, which splits the
   edit into two undo steps, and it may show modal dialogs. Keep this in mind before calling
-  `SetName`/`SetNthProperty` on runways from batch code.
+  `SetName`/`SetNthProperty` on runways from batch code. `WED_WriteProperty` deals with all of it.
 - `WED_TaxiRoute`'s callback renames the route whenever `runway` changes.
 
 ### `CopyFrom` goes through the property interface

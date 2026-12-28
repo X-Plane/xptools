@@ -294,7 +294,7 @@ Polygon rings (children of `WED_GISPolygon`) always show Locked/Hidden as partia
 set.
 
 ### Reading and writing a property, without a UI (`WED_PropertyEdit.*`)
-What the new property table is to use, and later the map's tool options. Only the tests use it so far. The rules are those of `WED_PropertyTable`, except:
+What the new property table is to use, and later the map's tool options. So far the hierarchy writes names with it. The rules are those of `WED_PropertyTable`, except:
 - `WED_WriteProperty` writes only where `can_edit` is set: not the world, not Locked or Hidden of a polygon's ring, not the name of a route on a runway. The old one
   checked that in the cell only, so "apply to all" wrote them, and it set a ring's lock to 0.
 - What has the value already is left alone. Each value is **read back** after the write, as setters round or refuse. If nothing differs from before, the command is
@@ -305,7 +305,12 @@ What the new property table is to use, and later the map's tool options. Only th
   has several to write there: `AcceptEdit` takes only `int_val`, the one line that is highlighted in `WED_Line_Selector`.
 - No command may be open: both functions make their own.
 - `WED_PropertyCell` is for the length of one call: `info.units` can point into the object, and the index changes with the properties.
-- The name of a runway can ask, and end the command that is open. That isn't dealt with yet.
+- **The name of a runway can ask, tell, and end the command that is open** (`WED_Runway::PropEditCallback`), and an alert runs an event loop. So `WED_WriteProperty` keeps IDs and closes
+  whatever command is open at the end, through the archive. If an earlier command was committed, the name has changed, so the last one is committed too, even if it is empty.
+- **`WED_IsWriting`** is true from before the first change until the last command is closed, for the whole program. No view may end an edit, close an editor or reset a model then.
+  A view that hears of a change meanwhile notes it and gives `WED_AfterWriting` a function, which runs once, when no command is open and before `WED_WriteProperty` returns. Not every write ends with a message:
+  one that is given up sends only the redraw of `AbortCommand`. The function must check that its view is still there: the document of another window can close in that loop.
+- A write from inside that loop is refused (false), as a command in a command would cost both (decision 139). After `WED_AfterWriting` writes work again.
 
 ### Hierarchy as a Qt model (`WED_HierarchyModel.qt.*`)
 The model of the tree in `WED_HierarchyPanel`, which has replaced the old hierarchy pane.
@@ -354,10 +359,10 @@ A `QTreeView` over that model, in a dock panel that is a tab behind the library.
   - What is typed becomes a step "Change Name" as soon as the editor loses the focus, also when the user switches to another window. That is Qt's doing. **What moves no focus has to call `EndEdit`**: commands (first in `WED_DocumentWindow::HandleCommand`)
     and closing (`msg_DocWillClose`). The buttons of the panels do it too (`PanelButton`), else a question comes while Qt hides the tree. Undo and Redo drop the text, as saving it would empty the redo list. `wed_autoClosePane` and `wed_autoOpenPropPane` come when the mouse moves, and end nothing.
   - Save is enabled in a document without changes if a name is typed (`HasTypedName`).
-  - **`Rename` can show an alert, and its event loop runs inside `QAbstractItemView::commitData`,** which uses the editor afterwards. A `Fill` or `closeEditor` in there deletes the editor, and WED crashes (tried). So while `HierarchyView::writing`, `EndEdit` does nothing,
+  - **`Rename` can show an alert, and its event loop runs inside `QAbstractItemView::commitData`,** which uses the editor afterwards. A `Fill` or `closeEditor` in there deletes the editor, and WED crashes (tried). So while `WED_IsWriting()`, `EndEdit` does nothing,
     messages are only noted in `mMissed`, and `closeEditor` is overridden to do nothing: Qt calls it too, as its delegate only queues what Return does. With a click or Ctrl+S right after Return, that call runs in the loop of the alert (tried, crash).
     Whoever began the write closes the editor after it. A new function that fills the tree or closes the editor must do the same. The search field doesn't: nobody can type there while the box is open.
-  - `CommitCommand` in `Rename` can be for another command than the one it started: a runway commits that and starts "Smart Runway Rename".
+  - The write can also be one of another view. So `ReceiveMessage` itself asks `WED_AfterWriting` to do what is in `mMissed`, not `Rename`.
   - `Fill` closes the editor without saving. Qt then gives the focus to any other widget, so `Update` gives it back to the tree, but only if the editor still had it.
 - A click elsewhere can end an edit that shows an alert. Qt delivers the press only after that, and the release never comes. So `mousePressEvent` asks `XQt_IsReleaseLost`, and ends the gesture at once; see [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 - **Lock and eye** (`Toggle`) come from `QTreeView::clicked`. Ctrl and Alt count as at the release, noted in `mouseReleaseEvent` (`ClickModifiers`): the click can end an edit that shows a question first, and `QGuiApplication::keyboardModifiers()` is then that of the question's last event. Qt sends no second one for a double click and would open or close the folder instead, so `mouseDoubleClickEvent` calls `mousePressEvent` on an icon.

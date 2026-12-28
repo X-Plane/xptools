@@ -6,6 +6,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <utility>
 
 static bool	IsShown(const PropertyInfo_t& info)		{ return !info.prop_name.empty() && info.prop_name[0] != '.'; }
 
@@ -118,6 +119,31 @@ vector<string>	WED_PropertyNames(const vector<WED_Thing *>& things)
 	return names;
 }
 
+static bool	sWriting = false;
+static vector<std::function<void(void)>>	sAfterWriting;
+
+bool	WED_IsWriting(void)		{ return sWriting; }
+
+void	WED_AfterWriting(std::function<void(void)> then)
+{
+	if (sWriting)	sAfterWriting.push_back(std::move(then));
+	else			then();
+}
+
+struct Writing {
+	Writing()	{ sWriting = true; }
+	~Writing()
+	{
+		sWriting = false;
+		for (auto& then : std::exchange(sAfterWriting, {})) then();		// they can write too
+	}
+};
+
+static bool	IsNone(const PropertyVal_t& val)
+{
+	return val.prop_kind == prop_EnumSet && (val.set_val.empty() || val.set_val == set<int>({ 0 }));
+}
+
 // What to store of a set in this property. False if that can't be said.
 static bool	CleanSet(const PropertyInfo_t& info, set<int>& values)
 {
@@ -128,23 +154,32 @@ static bool	CleanSet(const PropertyInfo_t& info, set<int>& values)
 
 bool	WED_WriteProperty(const vector<WED_Thing *>& things, const string& name, const PropertyVal_t& val)
 {
-	WED_Thing * started = nullptr;
-	bool changed = false;
-	for (WED_Thing * t : things)
+	if (things.empty() || sWriting) return false;
+	WED_Archive * archive = things[0]->GetArchive();
+	vector<int> ids;										// a dialog can run in between
+	for (WED_Thing * t : things) ids.push_back(t->GetID());
+	auto fetch = [archive](int id) { return dynamic_cast<WED_Thing *>(archive->Fetch(id)); };
+
+	Writing writing;										// until the command is closed, as that sends a message
+	bool started = false, changed = false;
+	for (int id : ids)
 	{
+		WED_Thing * t = fetch(id);
 		WED_PropertyCell before, after;
-		if (!WED_ReadProperty(t, name, before) || !before.can_edit || before.info.prop_kind != val.prop_kind) continue;
+		if (!t || !WED_ReadProperty(t, name, before) || !before.can_edit || before.info.prop_kind != val.prop_kind) continue;
 		PropertyVal_t wanted(val);
 		if (val.prop_kind == prop_EnumSet && !CleanSet(before.info, wanted.set_val)) continue;
-		if (WED_SameValue(before.val, val) || WED_SameValue(before.val, wanted)) continue;
-		if (!started) (started = t)->StartCommand("Change " + name);
-		t->SetNthProperty(before.index, wanted);
+		if (WED_SameValue(before.val, val) || WED_SameValue(before.val, wanted) || (IsNone(before.val) && IsNone(wanted))) continue;
+		if (!started) archive->StartCommand("Change " + name);
+		started = true;
+		t->SetNthProperty(before.index, wanted);			// a runway can commit the command in here and start another
+		t = fetch(id);
 		// Not every value is taken as it is: a frequency is rounded, a surface that the library hasn't is refused
-		if (!WED_ReadProperty(t, name, after) || !WED_SameValue(before.val, after.val)) changed = true;
+		if (!t || !WED_ReadProperty(t, name, after) || !WED_SameValue(before.val, after.val)) changed = true;
 	}
 	if (!started) return false;
-	if (changed)	started->CommitCommand();
-	else			started->AbortCommand();				// an empty commit would count as a change of the document
+	if (changed)	archive->CommitCommand();
+	else			archive->AbortCommand();				// an empty commit would count as a change of the document
 	return changed;
 }
 

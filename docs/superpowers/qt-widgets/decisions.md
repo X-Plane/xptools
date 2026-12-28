@@ -1383,3 +1383,25 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reason:** the rows are about what WED does while a box is open, and all 17 can run. What a user gets, AppKit's box out of a real event loop, has its own tests in `XWinQtTest`.
 - **Not tested:** AppKit's box during the end of an edit in the tree.
 - **Reverse:** the line with the attribute in `renameAsks`.
+
+## 139. A write that begins while another one asks is refused (2026-12-28, part 9, Task 4)
+
+- **Question:** the question about a runway's name comes with a command open, and its event loop runs. What if something calls `WED_WriteProperty` in there?
+- **Options:** let it, which is a command inside a command: WED gives up both and stops with an error; make it a part of the open one; refuse it.
+- **Choice:** refused, and it returns false. So "is writing" is a yes or no, not a count.
+- **Reason:** the box blocks all windows, and no edit ends meanwhile, so nothing of the user's gets there. This is only the safe floor.
+- **Reverse:** `sWriting` in the first line of `WED_WriteProperty`.
+
+## 140. "Keep old" keeps the text, not WED's spelling of it (2026-12-28, part 9, Task 4)
+
+- **Question:** "Keep old" stored the name from WED's list of runways. So "4/22" became "04/22", and "18" became "18/XXX", with an undo step.
+- **Choice:** the text from before comes back, and there is no step. This is in `WED_Runway`, so it counts for the old table too, which still makes a step for it.
+- **Reverse:** `old_name` in `WED_Runway::PropEditCallback`.
+
+## 141. An empty "Smart Runway Rename" is committed, as before (2026-12-28, part 9, Task 4)
+
+- **Question:** the runway starts that second command also if nothing refers to it. In an airport without taxi routes, flows and signs it stays empty. An empty commit makes no step, but the document counts as changed even after an undo.
+- **Options:** give it up; commit it; let the runway start it only if there is something to do.
+- **Choice:** commit, as the old table does. From outside one can't see whether it is empty.
+- **Cost:** after such a rename and an undo WED asks whether to save. Nothing is lost. The third option is in the punch list.
+- **Reverse:** the last lines of `WED_WriteProperty`.

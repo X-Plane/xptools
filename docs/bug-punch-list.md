@@ -466,8 +466,14 @@ buffer. The user has to type the name.
 See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md).
 
 ### `AbortCommand` doesn't broadcast `msg_ArchiveChanged`
-Views that refresh only on that message may show stale state after an aborted command.
+It sends only `msg_ArchiveChangedEphemerally`, when all is as before again. The 3-D preview redraws then. The map, the texture editor, `WED_PropertyTable`, the
+hierarchy and the document window don't listen to that. They can show stale state only if something made them read the document while the command was open.
 See [wed-object-model.md](knowledge/wed-object-model.md).
+
+### Renaming a runway can add an undo step that changes nothing
+`WED_Runway::PropEditCallback` starts "Smart Runway Rename" for every new valid name of a runway in an airport. By source: if the airport has taxi routes, but nothing refers to
+the runway, it still writes their hot zones back as they were, so the step is there and undoing it shows nothing. In an airport without taxi routes, flows and signs there is no step, but the document
+stays changed after an undo, as an empty command counts as a change. Fix: look first, and start the command only if something will change.
 
 ### A pack export for the Gateway target marks the document as changed
 Observed 2026-12-25 over MCP: save a package with only an empty group in it, target "Airport Scenery Gateway", export the pack. Nothing changes, but the document

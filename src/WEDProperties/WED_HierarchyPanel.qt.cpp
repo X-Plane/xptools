@@ -6,6 +6,7 @@
 #include "WED_GroupCommands.h"
 #include "WED_Menus.h"
 #include "WED_Messages.h"
+#include "WED_PropertyEdit.h"
 #include "WED_RampPosition.h"
 #include "WED_Runway.h"
 #include "WED_TaxiRoute.h"
@@ -63,10 +64,9 @@ public:
 	using QTreeView::scheduleDelayedItemsLayout;
 	using QTreeView::commitData;
 
-	bool						writing = false;	// a name is being written, and that can run the event loop of an alert. Qt uses the editor after it, so nothing may delete that now.
-
-	// Also Qt itself comes here from that loop: its delegate queues what Return does. Whoever has begun the write closes the editor after it, as all callers of commitData do.
-	void	closeEditor(QWidget * editor, QAbstractItemDelegate::EndEditHint hint) override		{ if (!writing) QTreeView::closeEditor(editor, hint); }
+	// While a name is being written, Qt uses the editor after it, so nothing may delete that then. Also Qt itself comes here from the event loop of an alert: its
+	// delegate queues what Return does. Whoever has begun the write closes the editor after it, as all callers of commitData do.
+	void	closeEditor(QWidget * editor, QAbstractItemDelegate::EndEditHint hint) override		{ if (!WED_IsWriting()) QTreeView::closeEditor(editor, hint); }
 
 	QLineEdit *	Editor(void) const									// null if no name is being edited
 	{
@@ -565,18 +565,10 @@ void	WED_HierarchyPanel::Rename(int id, const string& name)
 	WED_Thing * thing = dynamic_cast<WED_Thing *>(mArchive->Fetch(id));
 	if (!thing) return;
 	XWinQtKeep keep(XQt_WindowAround(mWidgets->box));
-	QPointer<QObject> alive(mWidgets->focus.get());
-	QPointer<HierarchyView> list(mWidgets->list);			// lives longer than we
 	PropertyVal_t val;
 	val.prop_kind = prop_String;
 	val.string_val = name;
-	list->writing = true;
-	thing->StartCommand("Change Name");
-	thing->SetNthProperty(thing->FindProperty(WED_HierarchyModel::PropertyOf(WED_HierarchyModel::NameColumn)), val);
-	thing->CommitCommand();									// perhaps not the one from above: a runway can end that and start another
-	if (list) list->writing = false;
-	if (!alive) return;
-	ReceiveMessage(mArchive, msg_ArchiveChanged, std::exchange(mMissed, 0));
+	WED_WriteProperty({ thing }, WED_HierarchyModel::PropertyOf(WED_HierarchyModel::NameColumn), val);
 }
 
 void	WED_HierarchyPanel::Toggle(int id, int column, bool all)
@@ -677,7 +669,7 @@ bool	WED_HierarchyPanel::Drop(int row, int parent)
 
 void	WED_HierarchyPanel::EndEdit(bool save)
 {
-	if (!mWidgets->box || mWidgets->list->writing) return;
+	if (!mWidgets->box || WED_IsWriting()) return;
 	HierarchyView * list = mWidgets->list;
 	QPointer<QWidget> editor(list->Editor());
 	if (!editor) return;
@@ -719,8 +711,12 @@ void	WED_HierarchyPanel::ReceiveMessage(
 							intptr_t				inParam)
 {
 	if (inMsg != msg_ArchiveChanged || !mWidgets->box) return;
-	if (mWidgets->list->writing)
+	if (WED_IsWriting())									// a name of ours, or something in another view
 	{
+		if (!mMissed) WED_AfterWriting([this, alive = QPointer<QObject>(mWidgets->focus.get())]
+		{
+			if (alive) ReceiveMessage(mArchive, msg_ArchiveChanged, std::exchange(mMissed, 0));
+		});
 		mMissed |= inParam;
 		return;
 	}
