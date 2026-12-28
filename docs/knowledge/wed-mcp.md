@@ -176,10 +176,10 @@ compiled into every build, Release included.
   - **Shortcuts of the menus work there too,** as Qt looks for them before it sends a key on: `ctrl` and "z" is Undo. Not on the canvas. `execute_command` works everywhere.
     By Qt's source they work on the Mac too (`correctActionContext` in `qshortcut_widgets.cpp`); not tried.
     Qt runs the shortcut of the **active** window, whichever document `doc` names. So a key with `ctrl` is refused if the document isn't the active window (a floating panel of it counts too),
-    also while WED isn't in front at all. Look at `active` in `get_state`.
+    also while WED isn't in front at all. Look at `active` in `get_state`. That includes `ctrl` and "a" in a text field: `home`, then `end` with `shift` selects the text without it.
   - After a key with modifiers `QGuiApplication::keyboardModifiers()` keeps them until the next real key or click: Qt notes them with the shortcut, and no event that a program can send takes them back.
     Nothing in WED asks it. Use the modifiers of the event.
-  - `not_possible`, and nothing is typed: a letter with `alt` but without `ctrl`, as it can open a menu, and then the server would be `busy` until somebody closes it; the box with the libraries; an open popup or modal dialog.
+  - `not_possible`, and nothing is typed: a letter with `alt`, as it can open a menu, and then the server would be `busy` until somebody closes it, and with `ctrl` it is AltGr, which types; the box with the libraries; an open popup or modal dialog.
   - The reply comes one server tick later, as Qt saves a typed name from the event loop. If the key has closed the document, only `handled` is in it.
   - `handled` is false if no widget has accepted the key. A text field never accepts `return`, although that saves the name.
 - **Mouse gestures go through `GUI_Window::SynthMouse`**, which calls the real `ClickDown/Drag/Up/Move` with client

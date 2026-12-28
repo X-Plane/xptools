@@ -6731,6 +6731,7 @@ private Q_SLOTS:
 		QTest::newRow("first") << QByteArray("OBJECT gone.obj\nOBJECT here.obj\nTILE 0 0 1 1\nOBJ_DRAPED 0 0 0 0 0 0\nOBJ_DRAPED 1 1 0 1 0 0\n") << 1;
 		QTest::newRow("last") << QByteArray("OBJECT here.obj\nOBJECT gone.obj\nTILE 0 0 1 1\nOBJ_DRAPED 0 0 0 0 0 0\nOBJ_DRAPED 1 1 0 1 0 0\n") << 1;
 		QTest::newRow("only one") << QByteArray("OBJECT gone.obj\nTILE 0 0 1 1\nOBJ_DRAPED 0 0 0 0 0 0\n") << 0;
+		QTest::newRow("two are missing") << QByteArray("OBJECT gone.obj\nOBJECT here.obj\nOBJECT never.obj\nTILE 0 0 1 1\nOBJ_DRAPED 0 0 0 0 0 0\nOBJ_DRAPED 1 1 0 1 0 0\nOBJ_DRAPED 1 1 0 2 0 0\n") << 1;
 		QTest::newRow("from the library") << QByteArray("OBJECT lib/test/gone.obj\nTILE 0 0 1 1\nOBJ_DRAPED 0 0 0 0 0 0\n") << 0;
 	}
 	void agpWithMissingObject()								// it is named in the log, and appears when its file is added
@@ -6750,13 +6751,48 @@ private Q_SLOTS:
 			LogCatcher log;
 			for (int n = 0; n < 3; ++n) QCOMPARE(count(), found);
 			const QByteArray text = log.Text();
-			QCOMPARE(text.count("can not load object"), 1);		// so the .agp is read only once
+			QCOMPARE(text.count("can not load object"), lines.count("never.obj") + 1);		// so the .agp is read only once
 			QVERIFY2(text.contains("gone.obj in lib/test/yard.agp"), text.constData());
 		}
 		QFile gone(lib.dir.filePath("gone.obj"));
 		QVERIFY(gone.open(QIODevice::WriteOnly) && gone.write(GOOD_OBJ) > 0);
 		gone.close();
 		QTRY_COMPARE(count(), found + 1);
+	}
+
+	void sizeOfObjectThatComesLater_data()
+	{
+		QTest::addColumn<string>("name");
+		QTest::newRow("object") << string("lib/test/gone.obj");
+		QTest::newRow("part of an .agp") << string("lib/test/yard.agp");
+	}
+	void sizeOfObjectThatComesLater()						// the map leaves out what is too small or beside the picture
+	{
+		QFETCH(string, name);
+		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\nEXPORT lib/test/yard.agp yard.agp\nEXPORT lib/test/gone.obj gone.obj\n" },
+			{ "yard.agp", "A\n1000\nAG_POINT\n\nTEXTURE x.png\nOBJECT gone.obj\nTILE 0 0 1 1\nOBJ_DRAPED 0 0 0 0 0 0\n" } });
+		Doc doc = NewDoc();
+		auto look = [&]
+		{
+			WED_Thing * world = WED_GetWorld(doc.d);
+			return static_cast<WED_ObjPlacement *>(world->GetNthChild(world->CountChildren() - 1));
+		};
+		{
+			WED_Thing * world = WED_GetWorld(doc.d);
+			world->StartCommand("Test");
+			WED_ObjPlacement * o = WED_ObjPlacement::CreateTyped(world->GetArchive());
+			o->SetResource(name);
+			o->SetParent(world, world->CountChildren());
+			world->CommitCommand();
+		}
+		auto degrees = [&] { look()->GetVisibleMeters(); return look()->GetVisibleDeg(); };	// as when it is drawn
+		QVERIFY(degrees() < 0.001 || degrees() >= 0.1);
+		QFile gone(lib.dir.filePath("gone.obj"));
+		QVERIFY(gone.open(QIODevice::WriteOnly) && gone.write("A\n800\nOBJ\n\nPOINT_COUNTS 3 0 0 3\nVT -400 0 0 0 1 0 0 0\nVT 400 0 0 0 1 0 0 0\nVT 0 0 300 0 1 0 0 0\n"
+			"IDX 0\nIDX 1\nIDX 2\nTRIS 0 3\n") > 0);
+		gone.close();
+		QTRY_VERIFY(degrees() > 0.004 && degrees() < 0.1);
+		QVERIFY(look()->GetVisibleMeters() > 390 && look()->GetVisibleMeters() < 2000);
 	}
 
 	void agpWithMissingFacades()								// the log says which
@@ -13573,6 +13609,7 @@ private Q_SLOTS:
 			QVERIFY(doc.Find("Tower") && !doc.Find("Qx"));
 		}
 		QCOMPARE(key('f', GUI_VK_F, gui_OptionAltFlag), int(xwin_key_refused));
+		QCOMPARE(key('f', GUI_VK_F, gui_OptionAltFlag | gui_ControlFlag), int(xwin_key_refused));	// AltGr on Windows, which types
 		QVERIFY(!QApplication::activePopupWidget());
 		tree.Click("Hangar");
 		QCOMPARE(key(GUI_KEY_DELETE, GUI_VK_DELETE), int(xwin_key_used));

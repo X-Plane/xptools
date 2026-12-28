@@ -39,7 +39,8 @@ WED_ObjPlacement::WED_ObjPlacement(WED_Archive * a, int i) :
 	msl    (this,PROP_Name("Elevation",     XML_Name("obj_placement","msl")), 0, 5, 3),
 	resource  (this,PROP_Name("Resource",  XML_Name("obj_placement","resource")),""),
 	show_level(this,PROP_Name("Show with", XML_Name("obj_placement","show_level")), ShowLevel, show_Level1),
-	visibleWithinDeg(-1.0)
+	visibleWithinDeg(-1.0),
+	visibleIsGuess(false)
 {
 }
 
@@ -144,10 +145,11 @@ double 	WED_ObjPlacement::GetVisibleDeg(void) const
 	// caching the objects dimension here for off-display culling in the map view. Its disregarding object rotation
 	// and any lattitude dependency in the conversion, so the value will be choosen sufficiently pessimistic.
 #if WED
-	if(visibleWithinDeg < 0.0)                            // so we only do this once for each object, ever
+	if(visibleWithinDeg < 0.0)                            // so we only do this once for each object, until it is changed
 	{
 		visibleWithinDeg = GLOBAL_WED_ART_ASSET_FUDGE_FACTOR;           // the old, brain-dead visibility rule of thumb
 		visibleWithinMeters = 10.0;                       // just a wild guess
+		visibleIsGuess = true;
 		WED_ResourceMgr * rmgr = WED_GetResourceMgr(GetArchive()->GetResolver());
 		if(rmgr)
 		{
@@ -160,6 +162,7 @@ double 	WED_ObjPlacement::GetVisibleDeg(void) const
 //			int n = GetNumVariants(resource.value);   // no need to cycle through these - only the first variant is used for preview
 			if (rmgr->GetObj(resource.value, o))
 			{
+				visibleIsGuess = false;
 				visibleWithinDeg = pythag(max(fabs(o->xyz_max[0]), fabs(o->xyz_min[0])), max(fabs(o->xyz_max[2]), fabs(o->xyz_min[2]))) * 1.2 * mtr_to_lon;
 				visibleWithinMeters = pythag(
 					max(fabs(o->xyz_max[0]), fabs(o->xyz_min[0])),
@@ -168,6 +171,7 @@ double 	WED_ObjPlacement::GetVisibleDeg(void) const
 			}
 			else if(rmgr->GetAGP(resource.value,agp))
 			{
+				visibleIsGuess = !agp->missing.empty();
 				auto ti = agp->tiles.front();
 				visibleWithinDeg = pythag(max(fabs(ti.xyz_max[0]), fabs(ti.xyz_min[0])), max(fabs(ti.xyz_max[2]), fabs(ti.xyz_min[2]))) * 1.2 * mtr_to_lon;
 				visibleWithinMeters = pythag(
@@ -184,6 +188,8 @@ double 	WED_ObjPlacement::GetVisibleDeg(void) const
 
 double 	WED_ObjPlacement::GetVisibleMeters(void) const
 {
+	// The map asks this when it is about to draw the object. It looks for a missing file then anyway, so this costs little.
+	if (visibleIsGuess) visibleWithinDeg = -1.0;
 	GetVisibleDeg();
 
 	return visibleWithinMeters;

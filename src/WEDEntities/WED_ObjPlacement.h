@@ -71,6 +71,7 @@ private:
 
 	mutable float				visibleWithinDeg;     // for culling in the map_view
 	mutable float				visibleWithinMeters;
+	mutable bool				visibleIsGuess;       // the file, or one that it needs, was missing
 };
 
 

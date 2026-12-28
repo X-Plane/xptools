@@ -63,6 +63,7 @@ no grid of a file with contents that it can't read, only the file's size and tim
 doesn't slow down the map, and a repaired one works at once. A file that is there but can't be opened, that has no place on Earth, or that doesn't fit into the memory, is tried again each time (`retry`): that can go away without a new size or time, and it fails
 fast. Whether it can be opened is asked before and after the read, as a virus scanner can let go of it in between. Each failure is logged once, until the file changes or the next export. `DSF_Export` starts with `ForgetBadFiles`, so each export reads all of them, and the objects, once more: a copy can keep the old time. An `.agp` without some of its objects is kept, with their names in
 `agp_t::missing`. Each `GetAGP` asks for them, as cheaply as for a missing `.obj`, and reads the file again once one is there. **So the `agp_t *` from an earlier call can be gone after a later one for the same path:** don't keep it. (Nobody does.)
+`WED_ObjPlacement` measures its object only once, for culling, but again each time it is drawn while a file is missing (`visibleIsGuess`).
 A missing facade in an `.agp` isn't looked for again. `GetAGP` inserts into
 `mAGP` before parsing, so a parse error part-way through leaves a partial entry cached. All on [the punch list](../bug-punch-list.md).
 
