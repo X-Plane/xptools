@@ -7,6 +7,7 @@
 #include <QDialog>
 #include <QPixmap>
 #include <QPointer>
+#include <QString>
 #include <QVariant>
 #include <functional>
 #include "GUI_Listener.h"
