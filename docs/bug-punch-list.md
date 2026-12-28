@@ -613,7 +613,7 @@ See [gui-framework.md](knowledge/gui-framework.md#hidpi-and-scaling).
 ### Accessibility tools: pressing a strip button leaves an open edit open
 From source, 2026-12-25, not tried: a screen reader that presses the button of a panel triggers its action without `nextCheckState`
 (`src/UI/XWinPanelStrip.qt.cpp`), so `XWin::PanelButton` isn't called, and an open cell edit in WED's own panes stays open. The panel does
-show or hide. It also works while WED is busy. Goes away when hierarchy and properties are Qt widgets.
+show or hide. It also works while WED is busy. Goes away when the properties are Qt widgets.
 See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 
 ### Large documents: each redraw of the map walks all objects three times

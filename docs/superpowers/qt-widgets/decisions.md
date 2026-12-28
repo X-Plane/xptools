@@ -271,6 +271,7 @@ One entry per open choice, in this form:
 - **What users notice:** with the focus in the library, Delete and Backspace no longer delete scenery or the last point of an unfinished shape, and
   Esc and Return no longer cancel or finish one. After a click on the map they do. Shift, Ctrl and Alt still count for the mouse over the map: tools ask for them, wherever the focus is.
 - **Reverse:** the commit.
+- **Changed by 91 and 109:** the hierarchy is such a panel too. Letters jump to a name there instead of choosing a tool, and Delete does delete, what the tree marks.
 
 ## 25. "Restore Panes" restores Qt's first `saveState()` (2026-12-25, Task 5d)
 
@@ -1251,3 +1252,51 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Refused:** a letter with Alt. It opens a menu of the menu bar on Linux and Windows, and then the server answers "busy" until somebody closes it. With Ctrl as well it is AltGr for Qt, which types the letter. And boxes with a list, as for clicks.
 - **`handled`** is Qt's answer. It is false for Return in a text field, although that saves the name; the article says so.
 - **Reverse:** the part for `KeyPanel` in `key` in `WED_MCPToolsMap.cpp`.
+
+## 124. The world has no row, and an empty area stands for it (2026-12-28, part 8)
+
+- **Question:** the old table showed "world" as its first line. It could be neither renamed, locked nor dragged.
+- **Options:** show it; make it the invisible root of the tree, as other programs do.
+- **Choice:** the invisible root. That saves a row and an indent.
+- **Cost:** a drop into the empty area below the last row goes into the world. So a drop that misses the last row moves scenery out of its airport and it is missing in that airport's upload to the Gateway. One undo brings it back.
+- **Reverse:** `Collect` in `WED_HierarchyModel.qt.cpp` leaves the world out (`parent` is 0 there); `DropTarget` in `WED_HierarchyPanel.qt.cpp` must then refuse the empty area.
+
+## 125. The tree is a snapshot of IDs that is filled again as a whole (2026-12-28, part 8)
+
+- **Question:** how does Qt's model follow a document that changes first and tells it afterwards?
+- **Options:** the model asks the document's tree itself; a `QStandardItemModel`, as in the library; a snapshot with exact signals for rows that come and go; a snapshot and a reset.
+- **Choice:** the last. After a change the IDs are read again and compared, and the model is reset only if they differ. Names and icons are asked from the document each time.
+- **Reason:** WED tells of a change only after the command, and of an aborted one not at all, so with the first way Qt would see numbers that contradict each other. The second needs an item for each of 50 000 objects and copies of their names.
+  With exact signals the view stayed in its editing state for good when the edited row went away, and with everything selected it took 130 ms instead of 15.
+- **Cost:** open folders, the current row and the place have to be put back after a reset (`Update`), and an open editor closes. Names that are being typed are saved before.
+- **Reverse:** `WED_HierarchyModel::Fill`.
+
+## 126. Taxi signs, and one name for many objects, only in the Selection tab (2026-12-28, part 8)
+
+- **Question:** what did the old table's name cell do that Qt's text field doesn't?
+- **Options:** build it again; leave it to the Selection tab, which still does it.
+- **Choice:** the tab. The tree shows a sign's text as it is stored, without its picture, and it can't be edited there. Ctrl or Alt with Return or Tab no longer gives the name to all selected objects.
+- **Reason:** a sign needs its own editor, which is still an old one. It comes back with the properties in part 9, as a Qt widget.
+- **Reverse:** a delegate in `HierarchyView`.
+
+## 127. The search in the hierarchy finds only what has a row (2026-12-28, part 8)
+
+- **Question:** the old search also looked at the points inside polygons and lines.
+- **Choice:** only things with a row are looked at: their name, their resource, and what a line or taxiway has everywhere.
+- **Cost:** a line is no longer found by a marking that only some of its points have.
+- **Reason:** a point has no row, so a hit there can't be shown.
+- **Reverse:** `Matches` in `WED_HierarchyModel.qt.cpp`: for lines, ask their points too.
+
+## 128. Expand All and Collapse All are a context menu (2026-12-28, part 8)
+
+- **Question:** the old table did that with Alt and the arrows or the triangle, half broken and written nowhere.
+- **Choice:** the right mouse button in the tree shows both. They count for the whole tree. `*` opens all below the current row, as Qt has it.
+- **Reverse:** the two actions in the constructor of `WED_HierarchyPanel`.
+
+## 129. On X11 a floating panel is left alone when its document opens (2026-12-28, part 8, Task 11)
+
+- **Question:** with a floating panel the screen showed nothing after a document was opened, 17 of 18 times, while its button said "shown".
+- **Found:** `XWinQtImpl::ShowWindow` hides such a panel and shows it again, as on Wayland it would else be behind the window. On X11 that comes before KWin has dealt with the first showing, and KWin then doesn't show it at all.
+- **Choice:** not on X11. There a panel belongs to its window from the start. 18 of 18 times it is there now, in front and at its old place.
+- **Not tried:** other window managers than KWin. The test sees only that WED no longer does it, as Qt and X11 take the panel for shown either way.
+- **Reverse:** `x11` in `XWinQtImpl::ShowWindow`.

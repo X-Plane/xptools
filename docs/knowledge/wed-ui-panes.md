@@ -312,6 +312,8 @@ The model of the tree in `WED_HierarchyPanel`, which has replaced the old hierar
 A `QTreeView` over that model, in a dock panel that is a tab behind the library. `FromPrefs` and `ToPrefs` read and write the closed folders, as `PropertyPane0/Closed` (the name is from the old pane). `Close` adds to them, for the groups of a Gateway import; it works inside the command that makes them, and after it.
 - **The document's selection is the truth.** The tree's own is a copy, by `MarkSelected`; `mMarking` keeps that from coming back as a gesture. `Select` goes the other way: one step "Change Selection" per
   click, key or drawn selection, and none if nothing changes. With the left button that is at its release: Qt selects at the press and again while the mouse draws, which would be many steps. `CommitOperation` sends `msg_ArchiveChanged` before it returns, so `ReceiveMessage` runs inside `Select`; `mSelected` is set before, else the tree would scroll.
+- **Large selections:** `MarkSelected` calls `QItemSelectionModel::reset()` before it selects. Without it Qt needs 5 to 14 s for every second one of 50 000 rows, with it 15 ms. `reset` sends no signal, so it repaints itself. Read a selection
+  by its ranges (`WED_HierarchyModel::GetIDs`), never with `selectedRows()`: that took 2 s in 2000 folders.
 - **What is selected but has no row** (a node of a taxiway, say) is dropped by a plain click, else Delete would remove something that the tree doesn't show. With Ctrl, or by a click on an icon, it stays.
   Qt sends no signal for a click on a row that is marked already, so the view reports the end of each left click itself (`on_select`). A click on a folder's triangle isn't one: Qt never calls `selectionCommand` for it.
 - **Until the release the tree marks something else than the document has selected**, and the release may never come (a dialog, a drag). So `HierarchyView::Settle` does all that the release would do, early: before a shortcut, before any key if
@@ -351,6 +353,8 @@ A `QTreeView` over that model, in a dock panel that is a tab behind the library.
 - Before you open or close many folders, call `scheduleDelayedItemsLayout`. Without a pending layout Qt lays out the tree again for each one: 100 ms instead of 20 for 2000 folders.
 - 50 000 objects take 20 to 110 ms per action; half of the longest is drawing many separate selected rows. `bigHierarchy` in `WEDQtTest` judges that by the time that a plain Qt list takes at the same moment, so a hot laptop doesn't matter (decision 94).
 - `Reveal` scrolls only if no selected row is in view, and never opens a folder. `QTreeView::scrollTo` and `setCurrentIndex` with auto scroll do open them, so ask `CanScrollTo` first. It works for a covered tree too.
+- **Who deletes what:** the window deletes `WED_HierarchyPanel` in its destructor. The document's managers are gone then, but the archive still lives (see [Destruction order](#destruction-order-panes-outlive-the-documents-managers)). The Qt widgets (`box`, with view and model) belong to the dock panel and live a little longer, so `~WED_HierarchyPanel` calls `Detach` on the
+  model. It then has no rows and asks nobody. If Qt has deleted the widgets first, `box` is null (`QPointer`).
 - Behind the library the tree is hidden: `raise()` its panel before you give it the focus.
 - `Select` can end with the window gone (moderator mode runs commands), so look at `XWinQtImpl::owner` before you touch a member after that. The view lives longer than the panel; its `on_select` checks a `QPointer`.
 

@@ -478,6 +478,7 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
 - That one and `ShowAllPanels` use `RestoreFirstLayout`: the state from after the last `AddPanel`, **twice**. A panel that was closed gets a wrong height the first time if the window has changed
   its size since. `ShowAllPanels` straight after `SetPanelLayout` with damaged data, without the event loop in between, once left a width wrong in a test. 3000 damaged layouts
   later didn't show it again. A command comes from the event loop anyway.
+- With `behind`, a panel starts as a tab behind another one (the hierarchy, behind the library). The tab is made before `PanelsChanged`, so that the first layout, which Restore Frames uses, has the right heights.
 - `AddPanel` takes a height for a panel that goes below another at the same side. Without one a widget with no size hint, such as a `QOpenGLWidget`, gets only its
   least height, and Restore Frames goes back to that too. The height counts for the size that the window has at the call; later Qt shares out the height in
   proportion, so the panel gets more in a large window.
@@ -628,9 +629,9 @@ A search field, a `QTreeView` and the number of selected rows, while searching a
 - **The `GUI_Destroyable` reaper waits while `XWin::IsBusy()`**, so nothing is deleted under a gesture or a nested loop. It then
   tries every 0.05 s.
 - Private clip types are `application/x-wed-` plus the name in lower case. The adapter has one item.
-- **In a drag these types are hidden unless it began in this window** (`QDropEvent::source()`). The hierarchy moves *its own* selection
-  when it sees `WED_Selection`, so a drag from a second WED or from another document moved the wrong objects. The clipboard doesn't
-  hide them.
+- **In a drag these types are hidden unless it began in this window** (`QDropEvent::source()`). The old hierarchy moved *its own*
+  selection when it saw one of them, so a drag from a second WED or from another document moved the wrong objects. No pane of WED drags such data any more: the new
+  hierarchy uses Qt's `InternalMove`, which refuses other views by itself. The clipboard doesn't hide them.
 - **A drop may answer `gui_Drag_Copy` when only a move is allowed**, meaning "moved, nothing left to delete"
   (`GUI_Pane.h`). No pane does since the hierarchy is made of Qt widgets. `DataDrag` makes that `Qt::TargetMoveAction`. For enter and move only allowed answers count.
 - **A refused `DragEnter` gets no moves and no drop from Qt**, and WED refuses per pane. So `DataDrag` always accepts the enter,

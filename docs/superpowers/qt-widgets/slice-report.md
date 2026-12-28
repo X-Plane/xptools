@@ -18,8 +18,8 @@ Dark: ![dark](slice-dark.png)
 The pictures are from the first slice. They show the preview in an empty column of 200 pixels between the library and the map tools. Since part 7 it is
 under the library, in a panel of its own.
 
-**Parts 7, 5 and 6 are done too;** their results are below: [part 7](#part-7-the-library-preview-done), [part 5](#part-5-start-window-about-and-preferences-done),
-[part 6](#part-6-dialogs-with-tables-and-forms-done). What is before these sections describes the first slice, except where it names part 7.
+**Parts 7, 5, 6 and 8 are done too;** their results are below: [part 7](#part-7-the-library-preview-done), [part 5](#part-5-start-window-about-and-preferences-done),
+[part 6](#part-6-dialogs-with-tables-and-forms-done), [part 8](#part-8-the-hierarchy-done). What is before these sections describes the first slice, except where it names part 7.
 
 ## Results
 
@@ -386,14 +386,117 @@ Tried, at 100 % dark on Wayland if nothing else is said:
 11. Light and dark, also with a change while WED runs; 150 % and 200 %.
 12. The clean-up of the cache with a link in it to a folder elsewhere, on Windows also a junction: nothing outside is deleted.
 
+### Part 8: the hierarchy (done)
+
+| Light | Dark |
+|---|---|
+| ![hierarchy, light](hierarchy-light.png) | ![hierarchy, dark](hierarchy-dark.png) |
+
+(Los Angeles from the Gateway, 72251 objects, in a window of 1366 x 768 without its title. One runway is selected, the next one hidden.)
+
+The tree of all objects is a `QTreeView` in a dock panel, a tab behind the library until part 9 (85 to 129). The old table, its header and filter bar are gone, and one of the two splitters. Its model is a snapshot of object IDs; the document stays the truth for
+selection, names, lock and visibility. How it works is in [wed-ui-panes.md](../../knowledge/wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel).
+
+**Results,** on the same virtual displays, on the final code. Passed / failed / skipped:
+
+| Check | wl | x11 |
+|---|---|---|
+| `XWinQtTest` | 580 / 0 / 16 | 589 / 0 / 7 |
+| `WEDQtTest` | 738 / 0 / 11 | 747 / 0 / 2 |
+| MCP phases 1, 2, 3, checks | 20, 40, 12 / 0 failed | the same |
+| Parity with the old program, panels open and closed | 0 differences in both | 0 differences in both |
+| 69 tests of this part and their neighbours in `WEDQtTest` with AddressSanitizer | 162 / 0 / 9, no report | 170 / 0 / 1, no report |
+
+The skipped ones in `WEDQtTest` on Wayland are mostly tests with a mouse of their own, which run on X11. AddressSanitizer ran before the fix for floating panels on X11, which came last.
+
+**The danger to know about:** letters jump to a name in the tree (91), and Delete deletes (109). A user clicks a lock, so the tree has the keys. He presses "v" for the vertex tool. The selection jumps to an object whose name begins with v, perhaps far outside of what the map
+shows. If he now presses Delete, that object goes, not the one he thinks of. The jump after a click on a lock was tried by hand and is so. One undo brings it back. Each jump is an undo step too, so a few letters use up some of the 100 that WED keeps. Both follow from Qt's defaults and from decision 24;
+91 and 109 say how to change it.
+
+**What users notice,** place and look:
+- The hierarchy is a panel: it can be hidden, moved and floated. Stored panel layouts are forgotten once now, and once more in part 9.
+- Until part 9 it is a tab behind the library, so the two aren't seen together unless one is dragged away. The properties have the full height at the right.
+- "world" isn't listed (124). Lock and eye are at the right, the eye is struck through if hidden, and both are paler if only the group around it is locked or hidden.
+
+Mouse:
+- One click on a lock or eye toggles it, also in a row that isn't selected; before, the first click only selected the row. With Ctrl or Alt it toggles for all selected objects (110).
+- A pick on the map scrolls the tree to it, but opens no folder (92). What is selected and has no row, such as a node of a taxiway, is dropped by a plain click in the tree (90).
+- Objects can't be dropped on, or directly next to, a selected row. That is Qt's rule. A closed folder opens under a waiting drag and after a drop into it (114, 115).
+- **A drop below the last row puts objects into the world,** so scenery can leave its airport by a sloppy drop.
+- Dragging over rows moves them. To select by drawing, begin in the empty area (111).
+- Expand All and Collapse All are on the right mouse button (128).
+
+Names:
+- Double-click or F2 renames; a second slow click doesn't. Return opens a name only on the Mac, before on all systems. Tab saves and goes on with the next row.
+- Ctrl or Alt with Return or Tab gave a typed name to all selected objects. That is gone in the tree; the Selection tab still does it (126).
+- Taxi signs are text, and are edited in the Selection tab (126).
+- A typed name isn't lost when saving, closing or quitting. Undo and Redo while typing drop it (97).
+
+Keys and search:
+- A click in the tree gives it the keys, so letters no longer choose a map tool until the map is clicked.
+- Delete also removes marked rows in a closed folder, as before. If something without a row is selected too, it stays, and there are two undo steps, "Change Selection" and "Clear": an exception to "one action, one step" (109).
+- After Delete the next row is the current one but isn't selected, so a second Delete does nothing.
+- The search finds only what has a row (127), so not a line of which only some points have a marking. It opens all folders, and ends at what is selected (93).
+- Reverting a document also brings back which folders were closed (95).
+
+**For release notes:** in the tree a slip of the mouse onto a folder next to it moves the object into that folder. The folder opens, so that one sees it.
+
+**For moderators:** a click or an arrow key in the tree zooms the map and switches it between ATC and selection mode, as before. An arrow key in the property tabs no longer does (121).
+
+**A real large airport:** Los Angeles from the Gateway (scenery 108686, a file of 25 MB; one group has 7790 objects), against the program from before the Qt panels. CPU time of the main thread in ms, on Wayland. A range is that of several runs:
+
+| | Old | New |
+|---|---|---|
+| Open the document | 1700-1840 | 1840-2070 |
+| Click on a group / on an object | 210-227 / 221-227 | 183-279 / 158-197 |
+| Close and open the group with 7790 | 443-585 | 14-155 |
+| Type "hangar" in the search / clear it | 1154 / 1560 | 201 / 283 |
+| Select 100 rows / the 7790 | 147-215 / 289-318 | 160-179 / 253-258 |
+| Drag 100 objects into another group / undo it | 791 / 183 | 474 / 189 |
+| Cursor in the search field, for each second | 364 | 5-8 |
+
+So opening takes about 0.2 s longer, a click is as fast, and search and folders are faster. Most of a click is the map's redraw (part 10). After the import only the airport is open, its 22 groups are closed, and they stay so after saving and opening.
+
+**The same changes in the old and the new WED** (rename, lock, hide, three drags, delete) gave the same objects. The files differ only in the map's view, in `window/main_split2`, and in the stored defaults for roughness, which the old WED reads wrongly with a German or
+similar system (0.25 becomes 0).
+
+**A window of 1366 x 768** shows 18 rows above the preview, the old WED 16, one of them "world".
+
+**By hand,** with real mouse and key events of the compositor: Wayland at 100 % dark, 150 % light and 200 % dark, X11 at 100 % dark. Pictures were looked at. Tried: tabs and strip; selecting, lock, eye, F2 with the name saved by a click on the map; search; the panel dragged out, floating,
+at the right side and back; Restore Frames; closing and opening the document with the panel floating, hidden and in front; moderator mode; the system's text twice as large; Expand All with 72251 objects. One fault was found and fixed:
+- **X11: a floating panel was gone from the screen** after a document was opened, although its button said "shown". That was so for library and preview too, since the first slice (129).
+
+**Old faults that are gone:** WED could crash on an `.agp` with a missing last object, and crashed when it was closed during a download; with many missing objects each redraw took seconds; a missing object, or a part of an `.agp`, now shows when its file comes (120).
+
+**Only different, or as before:**
+- Lock and eye keep their size with larger text, as the buttons in a panel's title do.
+- A tower viewpoint has no lock and eye, as before.
+- A panel that floats on Wayland appears where the compositor wants.
+- A quick drag can be lost if the desktop stalls on Wayland (122).
+
+**For the maintainer to look at:** the properties keep their tabs for now, as he decided. The small picture under the mouse during a drag is our own, against "Qt's defaults" (113). Qt's own covers the line that shows where the drop goes.
+
+**To check on Windows and on a Mac:**
+
+1. All test programs and MCP scripts, as for the first slice. `treeDrops` works with fractions of a row, so other row heights should not matter.
+2. **Before a release, one real drag in the tree on each:** between rows, into a folder, scrolling at the edge, Escape, from one document's tree to another's. On a Mac also that nothing disappears after the drop.
+3. Mac: Return starts a rename (Qt's default there), and Command+Delete and Delete. Option and Command with a click on a lock.
+4. Mac: with a name being edited, click a strip button, the library's tab and a menu; and quit from the Dock, with a document that has no other changes. The name must not be lost.
+5. Icons in a selected row, light and dark. Windows 11's style colours the row in its own way.
+6. The right mouse button in the tree, on the Mac also Ctrl+click. That must not select and then also toggle.
+7. A screen reader: names are read. Lock and eye have only a tool tip.
+8. The tabs of library and hierarchy in each system's look, and the panel on a second screen with another scale: the icons stay sharp.
+9. Logout on Windows with a typed name.
+10. Rename a runway that a route or a sign refers to, click on the map, answer the question, and move the mouse: nothing may be dragged. On Windows answer once with Return.
+11. Mac: the same with a second document open, or with the tree floating, and the click into the map of the *other* window. If the map drags, `XQt_IsReleaseLost` must also ask `[NSEvent pressedMouseButtons]` at the press.
+
 ### The other parts
 
-- **8, hierarchy:** the first tree whose selection has undo. `mMarking` and `MarkSelected` in the library show how the selection goes both ways without a loop. A rename must be one undo step;
-  a delegate commits when its editor loses the focus. Drags come from Qt then, so `MousePanel` must refuse or support them. `key` of the MCP server types into Qt widgets since then (123).
-- **9, properties:** as 8. Decide first if the "Texture" tab gets a host for old OpenGL panes or is rewritten (31): it has tools, keys and an undo operation that stays open during a drag. With both, the two `GUI_Splitter`s and all the width rules in `WED_DocumentWindow` can go.
-- **10, map frame:** tools as `QAction`s could give the letters back in every panel, except where one types. The guard against drawing inside Qt's layout code (`resizeEvent`) is only in `XWinQtGL`: if
+- **9, properties:** they become a panel at the right, and the hierarchy moves there with them; `layout_version` goes up again, so stored panel layouts are forgotten once more. The taxi signs get their pictures and their editor in the tree back (126). Nothing yet has
+  shown whether `find_strip` in the MCP phases counts right at the right side: it once found 5 buttons for 3. Decide first if the "Texture" tab gets a host for old OpenGL panes or is rewritten (31): it has tools, keys and an undo operation that stays open during a drag. Then the last `GUI_Splitter` and all the width rules in `WED_DocumentWindow` can go.
+- **10, map frame:** a click is slow in large documents because the map walks all objects three times for each redraw; that is 95 % of its time ([punch list](../../bug-punch-list.md)). Tools as `QAction`s could give the letters back in every panel, except where one types. The guard against drawing inside Qt's layout code (`resizeEvent`) is only in `XWinQtGL`: if
   the map gets an `XWinQtCanvas` of its own, it needs it too. With more than two panels on one side, `AddPanel` shares out the height only between the new one and the last one.
-- **11, cleanup:** also the user manual, and a split of `gui-framework.md`, which has more than 700 lines.
+- **11, cleanup:** also the user manual (its chapter on the hierarchy pane with figure 5, "click twice" to rename, what is "beneath" the hierarchy, the search with points, and all pictures of the window), and a split of `gui-framework.md`, which has more than 700 lines.
 
 Tasks of their own, outside the parts:
 - **The pictures of a folder in the preview,** after part 10: the grid, the test which one was clicked, and the names that are cut could all be a `QListView` in icon mode, with thumbnails.
@@ -406,17 +509,21 @@ and the action behind a button; reading and checking the stored layout; Restore 
 
 | Still custom | Why | Can go |
 |---|---|---|
-| `GUI_QtFocus::FocusMoved`: Qt's focus and WED's chain of commanders | menus and old panes ask that chain | after parts 8 to 10 |
-| the same: ends an open edit in the old tables | they don't know Qt's focus | after 8 and 9 |
+| `GUI_QtFocus::FocusMoved`: Qt's focus and WED's chain of commanders | menus and old panes ask that chain | after parts 9 and 10 |
+| the same: ends an open edit in the old tables | they don't know Qt's focus | after 9 |
 | `GUI_QtFocus`: Cut, Copy, Paste, Clear, Select All, Undo, Redo for a text field | the Edit menu sends WED's commands | when the Edit menu has `QAction`s for widgets |
-| `AddPanel` gives a panel's title a focus, and the library its margin: the list | a click there must end an open edit | after 8 and 9 |
+| `AddPanel` gives a panel's title a focus, and the library its margin: the list | a click there must end an open edit | after 9 |
 | `PanelsChanged`, `BarHeight`, `GetClientSize`, `XQt_WindowAround` | the old panes need the size at once, files need the old numbers | with 10 |
 | the check for a layout that is cut off in `SetPanelLayout` | Qt accepts it and forgets panels | if Qt fixes it |
-| `XWinQtImpl::ShowWindow` shows floating panels after the window | Qt shows them too early for Wayland | if Qt fixes it |
+| `XWinQtImpl::ShowWindow` shows floating panels after the window | Qt shows them too early for Wayland. Not on X11, where that took them off the screen (129) | if Qt fixes it |
 | `XWinQtDock::event` | on Wayland a drag runs an event loop inside, and WED allows no commands there. It also lets go of the mouse, which Qt grabs again after the drag | the first if WED no longer needs that rule, the second if Qt fixes it |
 | `XWinQtCanvas`: two more frames after each show; `RestoreFirstLayout` restores twice | a panel that changed its window was black on X11; a closed one got a wrong height | if Qt fixes it |
-| `XWinQtStripButton` | Qt has no turned text on a button. It also ends an edit and moves the focus | the ending with 8 and 9 |
-| the two `GUI_Splitter`s, `PlaceSplitters`, `KeepMovedSplitters`, `WidthOnScreen` | hierarchy and properties are old panes | with 8 and 9 |
+| `XWinQtStripButton` | Qt has no turned text on a button. It also ends an edit and moves the focus | the ending with 9 |
+| the last `GUI_Splitter`, `PlaceSplitters`, `KeepMovedSplitters`, `WidthOnScreen` | the properties are an old pane | with 9 |
+| `HierarchyView`: when a selection is one step (`Settle`, `mHeld`) | Qt selects at the press and at each move, the document wants one step, and a release can be lost | no |
+| the same: lock and eye are drawn, and one click on them toggles | Qt has no such icons, and a check box can't show "locked by its group" | no |
+| the same: `startDrag` with a small picture, `mOpenTimer`, `dragMoveEvent` | Qt's picture covers the drop line (113); its timer doesn't work on Wayland (114); its line stays where a drop is refused | the timer and the line if Qt fixes them |
+| `closeEditor` and `mMissed` in the hierarchy | saving a name can show a question, in the middle of Qt's own code | if renaming a runway asks before, not in between |
 | `OldSplit` | older versions read those two prefs | when the maintainer decides so |
 | `mAutoOpen`: the property pane widens under the mouse | nothing in Qt | with 9, or drop it |
 | `LibraryModel` lists a folder when it is opened; one picture for up to four icons | speed; a cell of Qt has one icon | stays |
@@ -460,7 +567,7 @@ Left open after the final review, by the part that takes them:
 - **Part 9:**
   - users can notice: a window opened below 3/4 of its stored width keeps small panes when it grows, and on a small screen the saved widths depend on whether the
     panel is shown (`WidthOnScreen` and `WantedWidth` in `WED_DocumentWindow.cpp`); the width of the properties snaps back;
-  - `hierarchySplitterStays` has six fixed waits; the name `mMainSplitter2`, as there is no first one any more.
+  - `oldHierarchySplitterStays` waits a fixed time in four places; the name `mMainSplitter2`, as there is no first one any more.
 - **Part 10:** a panel docked at the bottom doesn't keep its side across sessions.
 - **When the branch is merged:** remove `feat/qt_widgets` from `.github/workflows/build_qt.yml`.
 
