@@ -5068,16 +5068,25 @@ private Q_SLOTS:
 	void editMenuInWidgetWindow_data()
 	{
 		QTest::addColumn<bool>("alone");
-		QTest::newRow("in a widget") << false;
-		QTest::newRow("alone") << true;
+		QTest::addColumn<bool>("before");					// the field has the focus before there is a GUI_QtFocus
+		QTest::newRow("in a widget") << false << false;
+		QTest::newRow("alone") << true << false;
+		QTest::newRow("in a widget, focus first") << false << true;
+		QTest::newRow("alone, focus first") << true << true;
 	}
 	void editMenuInWidgetWindow()								// also if the widget of the window takes the focus itself
 	{
 		QFETCH(bool, alone);
+		QFETCH(bool, before);
 		FieldWindow w(alone);
 		QVERIFY(QTest::qWaitForWindowActive(w.Impl()->windowHandle()));
 		w.field->setFocus();
 		QTRY_VERIFY(w.field->hasFocus());
+		if (before)											// on the Mac so already in the constructor
+		{
+			delete w.focus;
+			w.focus = new GUI_QtFocus(&w, w.Impl()->content);
+		}
 		w.field->deselect();
 		string name;
 		int check = 0;

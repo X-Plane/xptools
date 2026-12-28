@@ -499,6 +499,7 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
 
 **Focus and commands: one `GUI_QtFocus` per panel.** It is the focused `GUI_Commander` while Qt's focus is in the panel, so menu commands go
 from there to the document window.
+- It also looks where the focus is when it is made. On the Mac a window can be active in its constructor, so `SetWidget` has already given the focus to a field, and Qt doesn't say it again.
 - When the focus comes in, it ends an open cell edit first (`GUI_TextTable::EndOpenEdits`: a text is saved, a popup editor cancelled) and then takes the
   chain's focus. The order matters: an edit that isn't in the application's focus chain can't end. For a floating panel it first puts its own document in that chain.
   Saving can show an alert (the name of a runway in use), and the focus can be elsewhere after it. So the panel takes the chain's focus only if Qt's is still in it, or nowhere because the program has lost it.

@@ -9,6 +9,7 @@
 GUI_QtFocus::GUI_QtFocus(GUI_Commander * parent, QWidget * panel) : GUI_Commander(parent), mPanel(panel)
 {
 	connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget * now) { FocusMoved(now); });
+	FocusMoved(QApplication::focusWidget());	// On the Mac a window can be active in its constructor, and SetWidget then gives the focus to a field
 }
 
 // This comes for all windows of the program. Anything but the panel and the OpenGL area of its window changes nothing: null when the
