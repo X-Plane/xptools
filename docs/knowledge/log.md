@@ -268,3 +268,4 @@
 2026-12-28 | fix | Table of properties: a double click leaves the list of a choice open on Windows too (`ChoiceBox::IsSecondClick`) → wed-ui-panes.md
 2026-12-28 | fix | Table of properties: an open field fills its cell in the style of Windows 11 too → wed-ui-panes.md
 2026-12-28 | update | What accessibility costs with a large selection in the hierarchy, and why the tests that measure time switch it off → wed-ui-panes.md
+2026-12-28 | fix | A double click leaves lists and popups open also if WED is slow, and in the library: `GUI_SecondClick` goes by when the user pressed → wed-ui-panes.md

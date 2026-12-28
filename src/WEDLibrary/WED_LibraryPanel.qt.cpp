@@ -6,9 +6,11 @@
 #include "WED_PackageMgr.h"
 #include "GUI_QtFocus.qt.h"
 #include "GUI_Resources.h"
+#include "GUI_SecondClick.qt.h"
 #include "STLUtils.h"
 #include "XWin.qt.h"
 
+#include <QAbstractItemView>
 #include <QComboBox>
 #include <QHeaderView>
 #include <QLineEdit>
@@ -212,6 +214,7 @@ WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_Li
 	mWidgets->packs->setToolTip("Filter Libraries");
 	mWidgets->packs->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);		// else a long name makes the panel wider
 	mWidgets->packs->setMinimumContentsLength(8);
+	new GUI_SecondClick(mWidgets->packs, mWidgets->packs->view()->window());
 
 	QTreeView * list = mWidgets->list = new QTreeView;
 	mWidgets->model = new LibraryModel(mgr, list);

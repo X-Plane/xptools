@@ -1507,7 +1507,6 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Alt+Down and F4 close an open list without a choice.** In Qt they pick what is marked, and with the Alt that went to all selected objects.
 - **No animation on Windows:** its styles roll the list out in 150 ms, and keys pressed in that time would change the choice unseen. So this list is there at once. Since 157 all of them are.
 - **Not Qt's default:** the wheel over an open box scrolls the table. Qt would change the value without a click.
-- **Not tested on a Mac or on Windows.** To try on Windows: Alt+Down and F4 on an open list. It must close, and not open again.
 - **Not tested on a Mac.** On Windows it was, see 157 and 161.
 - **Reverse:** `ChoiceBox`, and `edit` and `Clicked` of `WED_PropertyView`.
 
@@ -1581,10 +1580,14 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 - **Question:** with the styles of Windows a list opens below its cell. The second press of a double click is then beside the list, and Qt closes it, so list and box were gone again at once. Elsewhere the list can cover the cell, and stays.
 - **Options:** open the list only after the double click time; ask the style to put the list over the cell; drop that press.
-- **Choice:** the last one: a press on the box within the double click time after the list has opened does nothing, nor does its release. A later one closes the list, as in every combo box.
+- **Choice:** the last one: a press on the box within the double click time after the click that opened the list does nothing, nor does its release. A later one closes the list, as in every combo box.
+- **Changed after the review:** what counts is when the user has pressed, not when WED gets to it, which was too late on a slow machine. The popup for several choices has the same rule, and after F2 or Space there is none.
+  A mouse that gives no times goes by when WED gets to it, as before: that of a remote control on KWin 5.24 has time 0.
+- **Tried with real clicks** on KWin 6.8.4 (Wayland and X11) and 5.24.7 (Wayland), with Fusion and the style "Windows". A slow second click, after the double click time, picks what is under the mouse if the list covers the cell. That is another choice
+  where the list had to move to fit on the screen, as with every box of Qt.
 - **Reason:** the first makes every single click slow, the second changes how lists look on Windows.
-- **Cost:** who wants to close the list with a second click has to wait for that time, half a second by default. Only for the table's boxes: the library's is an ordinary one, where a second click closes it.
-- **Reverse:** `IsSecondClick` in `WED_PropertyDelegate.qt.cpp`.
+- **Cost:** who wants to close the list with a second click has to wait for that time, half a second by default. The library's box has the same, though Qt's boxes close there: its list is one of our lists too.
+- **Reverse:** `GUI_SecondClick`.
 
 ## 162. An open field fills its cell in the property table (2026-12-28, fixes for Windows)
 

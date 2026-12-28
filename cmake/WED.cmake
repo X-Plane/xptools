@@ -446,6 +446,8 @@ set (WED_SOURCES
 	src/GUI/GUI_SimpleTableGeometry.h
 	src/GUI/GUI_QtFocus.qt.cpp
 	src/GUI/GUI_QtFocus.qt.h
+	src/GUI/GUI_SecondClick.qt.cpp
+	src/GUI/GUI_SecondClick.qt.h
 	src/GUI/GUI_Splitter.cpp
 	src/GUI/GUI_Splitter.h
 	src/GUI/GUI_TabControl.cpp

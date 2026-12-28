@@ -1,12 +1,12 @@
 #include "WED_PropertyDelegate.qt.h"
 #include "GUI_Resources.h"
+#include "GUI_SecondClick.qt.h"
 #include "WED_EnumSystem.h"
 #include "WED_PropertyModel.qt.h"
 #include "WED_Thing.h"
 
 #include <QApplication>
 #include <QComboBox>
-#include <QElapsedTimer>
 #include <QFrame>
 #include <QHeaderView>
 #include <QInputMethodEvent>
@@ -94,7 +94,7 @@ static bool	IsSystemTab(const QKeyEvent * e)	{ return IsTab(e) && e->modifiers()
  * EDITOR IN A POPUP
  ************************************************************************************************************/
 
-WED_PopupEditor::WED_PopupEditor(QWidget * parent, QWidget * content) : QWidget(parent), mFrame(new QFrame(this, Qt::Popup)), mContent(content)
+WED_PopupEditor::WED_PopupEditor(QWidget * parent, QWidget * content) : QWidget(parent), mFrame(new QFrame(this, Qt::Popup)), mContent(content), mSecondClick(new GUI_SecondClick(this, mFrame))
 {
 	// The frame is a child of this, so for Qt the focus stays within the editor when the popup gets it
 	setFocusPolicy(Qt::StrongFocus);
@@ -127,7 +127,6 @@ void	WED_PopupEditor::Open(void)
 	mFrame->windowHandle()->setProperty("_q_waylandPopupConstraintAdjustment", 1u | 2u | 8u);		// slide_x, slide_y, flip_y of xdg_positioner
 	mOpen = true;
 	mPressed = false;
-	mOpened.start();
 	mFrame->show();
 }
 
@@ -143,6 +142,11 @@ void	WED_PopupEditor::End(bool save)
 	Close();
 	mEnding = true;
 	QMetaObject::invokeMethod(this, [this, save] { if (std::exchange(mEnding, false) && on_end) on_end(save); }, Qt::QueuedConnection);
+}
+
+void	WED_PopupEditor::ClickedAt(quint64 time)
+{
+	mSecondClick->ClickedAt(time);
 }
 
 bool	WED_PopupEditor::eventFilter(QObject * from, QEvent * e)
@@ -177,8 +181,7 @@ bool	WED_PopupEditor::eventFilter(QObject * from, QEvent * e)
 	case QEvent::MouseButtonDblClick:
 	case QEvent::MouseButtonRelease:
 		{
-			// A click on the cell closes the popup only with its release, as the table would take that for a click and open it again. The second one of the double click
-			// that has opened it does nothing. For Qt that is two clicks, as a popup came between them.
+			// A click on the cell closes the popup only with its release, as the table would take that for a click and open it again
 			if (from != mFrame) break;
 			if (e->type() == QEvent::MouseButtonRelease)
 			{
@@ -186,7 +189,7 @@ bool	WED_PopupEditor::eventFilter(QObject * from, QEvent * e)
 				break;
 			}
 			if (!rect().contains(mapFromGlobal(static_cast<QMouseEvent *>(e)->globalPosition()).toPoint())) break;
-			mPressed = mOpened.hasExpired(QApplication::doubleClickInterval());
+			mPressed = true;
 			return true;
 		}
 	default:
@@ -247,6 +250,7 @@ public:
 	{
 		view()->window()->installEventFilter(this);				// Qt has no signal for a list that is closed
 		view()->installEventFilter(this);						// before Qt's own filter
+		new GUI_SecondClick(this, view()->window());
 		connect(this, &QComboBox::activated, this, [this]
 		{
 			if (!std::exchange(mListed, false)) return;			// a key, with the list closed
@@ -258,13 +262,8 @@ protected:
 	bool	eventFilter(QObject * list, QEvent * e) override
 	{
 		if (list == view()) return e->type() == QEvent::ShortcutOverride && IsNoChoice(static_cast<QKeyEvent *>(e));
-		if (IsSecondClick(e)) return true;
 		if (e->type() == QEvent::Show)
-		{
 			mListed = true;
-			mOpened.start();
-			mSecond = false;
-		}
 		if (e->type() == QEvent::Hide)							// Qt hides it before it says what was picked
 			QMetaObject::invokeMethod(this, [this]
 			{
@@ -286,21 +285,8 @@ private:
 		return true;
 	}
 
-	// The list of a double click stays open. It gets all of the mouse, and where it is below the box, as on Windows, Qt closes it at the second press, which
-	// is on the box. That one can come as a press or as a double click. Its release counts too, as Qt ignores one only for so long after the first click.
-	bool	IsSecondClick(QEvent * e)
-	{
-		const bool press = e->type() == QEvent::MouseButtonPress || e->type() == QEvent::MouseButtonDblClick;
-		if (!press) return e->type() == QEvent::MouseButtonRelease && std::exchange(mSecond, false);
-		mSecond = mOpened.isValid() && mOpened.elapsed() < QApplication::doubleClickInterval() &&
-				  rect().contains(mapFromGlobal(static_cast<QMouseEvent *>(e)->globalPosition()).toPoint());
-		return mSecond;
-	}
-
 	std::function<void(bool save)>	mDone;
 	bool							mListed = false;			// the list is open, and nothing was picked from it yet
-	QElapsedTimer					mOpened;					// the list, the last time
-	bool							mSecond = false;			// the button is down from the second click
 };
 
 static QWidget *	MakeChoices(QWidget * parent, const IPropertyObject * t, const WED_PropertyCell& cell, std::function<void(bool save)> done)
@@ -677,10 +663,12 @@ void	WED_PropertyView::Clicked(const QModelIndex& at)
 		return;
 	}
 	edit(at);
+	if (WED_PopupEditor * popup = dynamic_cast<WED_PopupEditor *>(indexWidget(at))) popup->ClickedAt(mReleasedTime);
 	if (QComboBox * box = qobject_cast<QComboBox *>(WED_GetCellEditor(this)))
 	{
 		// As if the click had been on the box. With showPopup the second click of a double click would pick what is under the mouse.
 		QMouseEvent press(QEvent::MouseButtonPress, box->mapFromGlobal(mReleasedAt), mReleasedAt, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+		press.setTimestamp(mReleasedTime);
 		QCoreApplication::sendEvent(box, &press);
 	}
 }
@@ -747,6 +735,7 @@ void	WED_PropertyView::mouseDoubleClickEvent(QMouseEvent * e)
 void	WED_PropertyView::mouseReleaseEvent(QMouseEvent * e)
 {
 	mReleasedAt = e->globalPosition();
+	mReleasedTime = e->timestamp();
 	mReleasedForAll = IsForAll(e);
 	WED_EditView::mouseReleaseEvent(e);
 }
