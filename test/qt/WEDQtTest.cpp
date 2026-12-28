@@ -3054,7 +3054,7 @@ private Q_SLOTS:
 		// A popup or a button that a failed test has left would take the clicks and hold back the commands of all that follow
 		for (int n = 0; n < 10 && QApplication::activePopupWidget(); ++n) QApplication::activePopupWidget()->close();
 		for (Qt::MouseButton b : { Qt::LeftButton, Qt::RightButton, Qt::MiddleButton })
-			if (QTestPrivate::qtestMouseButtons & b) QTest::mouseRelease(ImplOf(mStart)->windowHandle(), b);
+			if ((QTestPrivate::qtestMouseButtons | QGuiApplication::mouseButtons()) & b) QTest::mouseRelease(ImplOf(mStart)->windowHandle(), b);
 		XWinQtImpl::LoseAnyGrab();
 		vector<XWinQtImpl *> keep;
 		for (XWinQtImpl * im : Windows())
@@ -3069,7 +3069,7 @@ private Q_SLOTS:
 	void nothingIsOpenAfterTheTest_data()						// each one looks at what cleanup has left of the one before
 	{
 		QTest::addColumn<QString>("leave");
-		for (const char * l : { "popups", "button", "nothing" }) QTest::newRow(l) << l;
+		for (const char * l : { "popups", "button", "button past QTest", "nothing" }) QTest::newRow(l) << l;
 	}
 	void nothingIsOpenAfterTheTest()
 	{
@@ -3080,11 +3080,13 @@ private Q_SLOTS:
 		QCOMPARE(QGuiApplication::mouseButtons(), Qt::MouseButtons(Qt::NoButton));
 		Doc doc = NewDoc();
 		FILL(doc);													// with a command that would wait for the button
-		if (leave == "button")
+		if (leave.startsWith("button"))
 		{
 			int b[4];
 			doc.w->GetMapPane()->GetMap()->GetBounds(b);
-			QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2));
+			const QPoint at = doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+			if (leave == "button")	QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+			else					qt_handleMouseEvent(doc.Window(), at, doc.Window()->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress, Qt::NoModifier, ++QTest::lastMouseTimestamp);
 			QVERIFY(XWin::IsBusy());
 		}
 		if (leave != "popups") return;
