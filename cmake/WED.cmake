@@ -873,6 +873,9 @@ foreach(prop COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_LIBRAR
 	endif()
 endforeach()
 target_link_libraries(WEDQtTest PRIVATE Qt6::Test)
+if(MSVC)
+	target_compile_options(WEDQtTest PRIVATE /bigobj)		# more sections than an object file can have without it
+endif()
 set_target_properties(WEDQtTest PROPERTIES AUTOMOC ON MACOSX_BUNDLE ON)
 if(APPLE)
 	mac_copy_bundle_files(WEDQtTest Resources "${WED_RESOURCE_FILES}")
