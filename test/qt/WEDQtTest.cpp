@@ -7373,8 +7373,8 @@ private Q_SLOTS:
 			rlimit limit;
 			getrlimit(RLIMIT_FSIZE, &limit);
 			auto back = qScopeGuard([limit, handler = signal(SIGXFSZ, SIG_IGN)] { setrlimit(RLIMIT_FSIZE, &limit); signal(SIGXFSZ, handler); });
-			const rlimit small { 2000000, limit.rlim_max };
-			if (how == "full disk") setrlimit(RLIMIT_FSIZE, &small);
+			const rlimit low { 2000000, limit.rlim_max };
+			if (how == "full disk") setrlimit(RLIMIT_FSIZE, &low);
 #endif
 			imported = ImportPacks(doc, { good, MakePack(icao, 95600, zip) }, true, error, &bad);
 		}
@@ -15391,14 +15391,14 @@ private Q_SLOTS:
 		QTest::addColumn<QString>("then");					// what happens while it is small
 		QTest::addColumn<int>("drag");						// of the splitter beside the properties, to the left
 		const QSize screen = QGuiApplication::primaryScreen()->availableGeometry().size();
-		const bool small = screen.width() < 1800 || screen.height() < 900;		// then all at about half the size
-		auto scaled = [=](int w) { return small ? w / 2 : w; };
-		const QStringList usual = small ? QStringList({ "1000", "600", "160", "660", "300", "200" }) : QStringList({ "1800", "900", "300", "1200", "450", "300" }), large({ "9000", "5000", "4000", "5000", "2500", "1666" }),
-			strip = small ? QStringList({ "1000", "600", "160", "950", "300", "200" }) : QStringList({ "1800", "900", "300", "1750", "450", "300" });
+		const bool halved = screen.width() < 1800 || screen.height() < 900;		// then all at about half the size
+		auto scaled = [=](int w) { return halved ? w / 2 : w; };
+		const QStringList usual = halved ? QStringList({ "1000", "600", "160", "660", "300", "200" }) : QStringList({ "1800", "900", "300", "1200", "450", "300" }), large({ "9000", "5000", "4000", "5000", "2500", "1666" }),
+			strip = halved ? QStringList({ "1000", "600", "160", "950", "300", "200" }) : QStringList({ "1800", "900", "300", "1750", "450", "300" });
 		for (const char * p : { "closed", "left", "floating" })
 		{
 			for (int w : { 1300, 1100, 850 }) QTest::addRow("%s, %d", p, w) << p << usual << QSize(scaled(1800 - w), 0) << "" << 0;
-			QTest::addRow("%s, lower", p) << p << usual << QSize(0, small ? 200 : 400) << "" << 0;
+			QTest::addRow("%s, lower", p) << p << usual << QSize(0, halved ? 200 : 400) << "" << 0;
 			QTest::addRow("%s, larger than the screen", p) << p << large << QSize(100, 100) << "" << 0;
 			QTest::addRow("%s, wider than the screen", p) << p << QStringList({ "9000", "900", "300", "600", "450", "300" }) << QSize(100, 100) << "" << 0;
 			QTest::addRow("%s, half as wide", p) << p << QStringList({ "4000", "900", "100", "150", "450", "300" }) << QSize(100, 100) << "" << 0;
