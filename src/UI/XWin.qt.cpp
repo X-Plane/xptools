@@ -114,7 +114,8 @@ public:
 			const QEvent::Type t = e->type();
 			if (t == QEvent::MouseButtonPress || t == QEvent::MouseButtonDblClick || t == QEvent::WindowBlocked)
 				object->setProperty(BLOCKED_SINCE_PRESS, t == QEvent::WindowBlocked);
-			if (t == QEvent::Show && static_cast<QWindow *>(object)->type() == Qt::Popup) XWinQtImpl::LoseAnyGrab();		// not a tool tip
+			if (t == QEvent::Show && static_cast<QWindow *>(object)->type() == Qt::Popup)
+				QMetaObject::invokeMethod(qApp, &XWinQtImpl::LoseAnyGrab, Qt::QueuedConnection);	// not a tool tip. Not at once: commands that waited for it would run inside show
 		}
 		if (object != qApp) return false;
 		if (e->type() == QEvent::ApplicationStateChange)

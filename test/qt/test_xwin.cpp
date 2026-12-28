@@ -112,6 +112,7 @@ public:
 		if (!QTest::qWaitFor([this] { return !sys.filter("resized").isEmpty(); })) return false;
 		QTest::mouseMove(Window(), kSpot);		// else Qt sends a move before the first press
 		QTest::qWait(50);
+		QTest::mouseMove(Window(), kSpot);		// again, as X11 can tell late that its own mouse is over the new window
 		log.clear();
 		sys.clear();
 		return true;
@@ -886,7 +887,13 @@ private Q_SLOTS:
 		popup.setGeometry(QRect(w.mImpl->mapToGlobal(QPoint(200, 200)), QSize(50, 50)));
 		if (inside) w.on_down = [&] { popup.show(); };
 		w.Press();
-		if (!inside) popup.show();
+		if (!inside)
+		{
+			popup.show();
+			COMPARE_LOG(w.log, { "down 0" });				// nothing of WED runs inside show, as commands may wait for the end
+			QCoreApplication::processEvents();
+			COMPARE_LOG(w.log, { "down 0", "up 0" });
+		}
 		w.Release();
 		popup.close();
 		QTestPrivate::qtestMouseButtons = Qt::NoButton;
