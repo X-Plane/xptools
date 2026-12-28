@@ -16392,8 +16392,15 @@ private Q_SLOTS:
 			}
 			else if (by.contains("end,"))
 			{
+				// The popup is closed before the value is saved, as that can show an alert
+				QPointer<QWidget> popup(t.Ticks()->window());
+				int saves = 0, open = 0;
+				connect(t.table->itemDelegate(), &QAbstractItemDelegate::commitData, &t.window, [&] { ++saves; open += popup && popup->isVisible(); });
 				QVERIFY(WED_EndCellEdit(t.table, by.endsWith("save")));
 				QVERIFY(!WED_GetCellEditor(t.table) && !t.List());		// at once
+				QCOMPARE(saves, by.endsWith("save") ? 1 : 0);
+				QCOMPARE(open, 0);
+				disconnect(t.table->itemDelegate(), &QAbstractItemDelegate::commitData, &t.window, nullptr);
 				QCOMPARE(value(thing) == first, changes.isEmpty());
 			}
 			else if (!by.contains("outside"))
