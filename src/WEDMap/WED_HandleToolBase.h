@@ -81,6 +81,8 @@ protected:
 
 	virtual	EntityHandling_t	TraverseEntity(IGISEntity * ent, int pt_sel)  { return ent_Skip; }
 
+	virtual	void				AbortEdit(void);										// instead of EndEdit, if nothing has moved since BeginEdit. For subclasses whose BeginEdit opens no operation
+
 			void				SetCanSelect(int can_select);							// Normally all tool-base tools can select - but sub-classes can turn this off.
 			void				SetDrawAlways(int can_draw_always);						// Normally no drawing when the tool is not selected...but we can set this to draw
 			void				SetControlProvider(IControlHandles * provider);			//		links no matter what.  Used in the TCE because I am lazy.
@@ -101,6 +103,7 @@ private:
 								set<IGISEntity *>&	result);
 
 			void				GetSelTotalBounds(Bbox2 &bounds);
+			void				CloseEdit(void);						// before the release: commits what was dragged, if anything
 
 	enum	DragType_t {
 		drag_None,			// We are not dragging anything
@@ -125,6 +128,7 @@ private:
 		DragType_t				mDragType;
 		int						mDragX;	            // pixel coordinates where the drag started
 		int						mDragY;
+		bool					mMoved;				// a handle, link or entity, since the click
 		int						mSelX;
 		int						mSelY;
 

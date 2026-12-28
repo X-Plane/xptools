@@ -114,6 +114,7 @@
 #include "WED_ToolUtils.h"
 #include "WED_Url.h"
 #include "WED_Validate.h"
+#include "WED_VertexTool.h"
 #include "WED_ValidateList.h"
 #include <QAbstractEventDispatcher>
 #include <QDeadlineTimer>
@@ -16805,6 +16806,54 @@ private Q_SLOTS:
 		QTRY_VERIFY(t.editor->findChild<QComboBox *>()->mapTo(t.editor, QPoint()).y() > t.Tool("Vertex Tool")->geometry().bottom());		// below the tools
 	}
 
+	void textureStaysWhereItWasScrolled()					// with the scroll bars of the old pane. Then a new size doesn't show the whole texture again
+	{
+		TEXTURE(t);
+		for (bool sideways : { false, true })
+		{
+			WED_TCE tce(t.doc.d);
+			tce.SetBounds(0, 0, 200, 200);
+			t.canvas->makeCurrent();
+			GUI_GraphState g;
+			g.BeginFrame(200, 200, 1);
+			tce.Draw(&g);
+			QVERIFY(tce.HasTexture());
+			auto width = [&]
+			{
+				double b[4];
+				tce.GetMapVisibleBounds(b[0], b[1], b[2], b[3]);
+				return b[2] - b[0];
+			};
+			tce.SetBounds(0, 0, 100, 100);
+			const double all = width();
+			tce.SetBounds(0, 0, 200, 200);
+			QVERIFY(abs(width() - all) < all * 0.1);			// fits
+			if (sideways) tce.ScrollH(0.1f); else tce.ScrollV(0.1f);
+			tce.SetBounds(0, 0, 100, 100);
+			QVERIFY(width() < all * 0.6);						// has the scale it had
+		}
+	}
+
+	void textureNamesAreGivenBack()							// a file that can't be loaded is tried again in each frame
+	{
+		TEXTURE(t);
+		QCOMPARE(AddTo(WED_GetWorld(t.doc.d), TextureWindow::Photo("lost", "test/t/lost.pol", 0.2, 0.8, -71.06).c_str()), string());
+		SelectThings(t.doc, { "lost" });
+		auto next = [&]
+		{
+			t.canvas->grabFramebuffer();
+			t.canvas->makeCurrent();
+			GLuint name = 0;
+			glGenTextures(1, &name);
+			glDeleteTextures(1, &name);
+			return name;
+		};
+		next();
+		const GLuint first = next();
+		for (int n = 0; n < 5; ++n) next();
+		QCOMPARE(next(), first);
+	}
+
 	void textureOfOthers_data()								// what is selected, without a crash and without an open operation
 	{
 		QTest::addColumn<QStringList>("selected");
@@ -16832,6 +16881,8 @@ private Q_SLOTS:
 			t.Tool(tool)->click();
 			SelectThings(t.doc, selected);
 			QTRY_COMPARE(t.Hint(), hint);
+			const QColor color = t.At(0.5, 0.9);				// in a new frame
+			QVERIFY(hint.isEmpty() ? TextureWindow::IsPhoto(color) : color == t.editor->palette().color(QPalette::Window));
 			const QPoint middle = t.UV(0.5, 0.5);
 			const QStringList steps = NewSteps(t.doc, [&]
 			{
@@ -16839,7 +16890,10 @@ private Q_SLOTS:
 				t.Drag(middle, middle + QPoint(40, 30));
 			});
 			QVERIFY(!IsCommandOpen());
-			if (!hint.isEmpty()) QCOMPARE(steps, QStringList());
+			QStringList expected;									// the click with the marquee takes a subtexture of photo.pol. The one that is missing comes later in the world, and has none
+			if (hint.isEmpty() && tool[0] == 'V') expected << "UVmap Modification";
+			if (hint.isEmpty() && tool[0] == 'M') expected = QStringList(selected.contains("lost") ? 1 : 2, "UVbounds Modification");
+			QCOMPARE(steps, expected);
 		}
 	}
 
@@ -16863,16 +16917,22 @@ private Q_SLOTS:
 		for (const char * how : { "a command", "a command, and the message hides the editor", "EndDrag", "hide", "move without a button", "window loses the focus", "focus goes to another widget",
 								  "the other tool", "right button", "second press without a release", "a popup opens", "a dialog opens" })
 			QTest::newRow(how) << true;
+		QTest::newRow("EndDrag, marquee") << true;
+		QTest::newRow("a command, marquee") << true;
+		QTest::newRow("EndDrag, marquee, not moved") << false;
 		QTest::newRow("a command, not moved") << false;
 		QTest::newRow("EndDrag, not moved") << false;
 	}
 	void textureDragIsInterrupted()							// what was dragged so far is one step, and the rest of the drag does nothing
 	{
 		QFETCH(bool, moved);
-		const QString how = QString(QTest::currentDataTag()).remove(", not moved");
+		const QString how = QString(QTest::currentDataTag()).remove(", not moved").remove(", marquee");
+		const bool marquee = QString(QTest::currentDataTag()).contains("marquee");
 		if (how == "a popup opens") NEED_POPUPS();
 		TEXTURE(t);
-		const QStringList one = moved ? QStringList("UVmap Modification") : QStringList();
+		const QStringList one = moved ? QStringList(marquee ? "UVbounds Modification" : "UVmap Modification") : QStringList();
+		if (marquee) t.Tool("Marquee Tool")->click();
+		t.doc.d->Save();
 		const QPoint from = t.UV(0.25, 0.25), to = t.UV(0.4, 0.4);
 		const string before = t.doc.Content();
 		QWidget other;
@@ -16936,6 +16996,7 @@ private Q_SLOTS:
 		other.hide();
 		const string after = t.doc.Content();
 		QCOMPARE(after != before, moved);
+		QCOMPARE(t.doc.d->IsDirty() != 0, moved);
 
 		QCOMPARE(NewSteps(t.doc, [&]							// late, and it may not come at all
 		{
@@ -17011,24 +17072,140 @@ private Q_SLOTS:
 		QVERIFY(!IsCommandOpen());
 	}
 
-	void textureHover()										// a handle under the mouse looks different, and the marquee with a key held
+	void textureUndoInADrag()								// the command ends the drag, and then takes it back
+	{
+		TEXTURE(t);
+		const QPoint from = t.UV(0.25, 0.25), to = t.UV(0.4, 0.4);
+		const string before = t.doc.Content();
+		QCOMPARE(NewSteps(t.doc, [&]
+		{
+			t.Press(from);
+			t.Move(from, to);
+			t.doc.w->DispatchHandleCommand(gui_Undo);
+			QVERIFY(!IsCommandOpen());
+			QCOMPARE(t.doc.Content(), before);
+			t.Move(to, t.UV(0.6, 0.5));
+			t.Release(t.UV(0.6, 0.5));
+		}), QStringList());
+		QCOMPARE(t.doc.Content(), before);
+		t.doc.w->HandleCommand(gui_Redo);
+		QVERIFY(abs(StoredS(t.doc) - 0.4) < 0.02);
+	}
+
+	void texturePressWithoutRelease()						// the press ends an edit that asks something, and the user lets go in the question
+	{
+		TEXTURE(t);
+		QLineEdit * edit = new QLineEdit;
+		t.window.layout()->addWidget(edit);
+		QTRY_VERIFY(edit->isVisible());
+		edit->setFocus();
+		QTest::keyClick(t.window.windowHandle(), Qt::Key_A);		// else Qt doesn't say editingFinished
+		int asked = 0;
+		connect(edit, &QLineEdit::editingFinished, &t.window, [&]
+		{
+			QDialog question(&t.window);
+			QTimer::singleShot(100, &question, &QDialog::accept);
+			++asked;
+			question.exec();
+		});
+		t.canvas->grabFramebuffer();
+		const QPoint from = t.UV(0.25, 0.25), to = t.UV(0.4, 0.4);
+		QCOMPARE(NewSteps(t.doc, [&]
+		{
+			t.Press(from);
+			QCOMPARE(asked, 1);
+			QVERIFY(!IsCommandOpen());
+			t.Move(from, to);
+			t.Release(to);
+		}), QStringList());
+		QVERIFY(!IsCommandOpen());
+		QCOMPARE(NewSteps(t.doc, [&] { t.Drag(from, to); }), QStringList("UVmap Modification"));
+	}
+
+	void textureDetachedByItsStep_data()
+	{
+		QTest::addColumn<QString>("tool");
+		QTest::addColumn<bool>("release");
+		QTest::newRow("release") << "Vertex Tool" << true;
+		QTest::newRow("release, marquee") << "Marquee Tool" << true;
+		QTest::newRow("EndDrag") << "Vertex Tool" << false;
+	}
+	void textureDetachedByItsStep()							// what hears of it takes the editor from WED, while its tool is still at work
+	{
+		QFETCH(QString, tool);
+		QFETCH(bool, release);
+		TEXTURE(t);
+		t.Tool(tool.toUtf8())->click();
+		struct Detacher : public GUI_Listener {
+			WED_TextureEditor *	editor;
+			void	ReceiveMessage(GUI_Broadcaster *, intptr_t msg, intptr_t) override		{ if (msg == msg_ArchiveChanged) editor->Detach(); }
+		} detacher;
+		detacher.editor = t.editor;
+		const QPoint from = t.UV(0.25, 0.25), to = t.UV(0.4, 0.4);
+		QCOMPARE(NewSteps(t.doc, [&]
+		{
+			t.Press(from);
+			t.Move(from, to);
+			t.doc.d->GetArchive()->AddListener(&detacher);
+			if (!release) t.editor->EndDrag();
+			t.Release(to);
+			t.doc.d->GetArchive()->RemoveListener(&detacher);
+		}).size(), 1);
+		QVERIFY(!IsCommandOpen());
+		QCOMPARE(t.canvas->grabFramebuffer().pixelColor(5, 5), t.editor->palette().color(QPalette::Window));
+		t.doc.w->DispatchHandleCommand(wed_ZoomAll);
+	}
+
+	void textureHover()										// the marquee looks different while Alt is held, without a move and without the focus. Nothing else depends on the mouse
 	{
 		TEXTURE(t);
 		const string before = t.doc.Content();
+		t.Tool("Marquee Tool")->click();
 		QTest::mouseMove(t.window.windowHandle(), t.UV(0.5, 0.4));		// Qt drops a move to where the mouse is already, from the test before
-		QVERIFY(WaitUntilStill({ &t.paints }));
-		auto paints = [&](std::function<void(void)> what)
-		{
-			t.paints.count = 0;
-			what();
-			return QTest::qWaitFor([&] { return t.paints.count > 0; }) && WaitUntilStill({ &t.paints });
-		};
-		QVERIFY(paints([&] { QTest::mouseMove(t.window.windowHandle(), t.UV(0.25, 0.25)); }));
 		t.away->setFocus();									// the keys go there
 		QVERIFY(WaitUntilStill({ &t.paints }));
-		QVERIFY(paints([&] { QTest::keyPress(t.window.windowHandle(), Qt::Key_Control, Qt::ControlModifier); }));
-		QVERIFY(paints([&] { QTest::keyRelease(t.window.windowHandle(), Qt::Key_Control); }));
+		const QImage plain = t.canvas->grabFramebuffer();
+		t.paints.count = 0;
+		QTest::keyPress(t.window.windowHandle(), Qt::Key_Alt, Qt::AltModifier);
+		QTRY_VERIFY(t.paints.count > 0);
+		QVERIFY(t.canvas->grabFramebuffer() != plain);
+		t.paints.count = 0;
+		QTest::keyRelease(t.window.windowHandle(), Qt::Key_Alt);
+		QTRY_VERIFY(t.paints.count > 0);
+		QCOMPARE(t.canvas->grabFramebuffer(), plain);
+
+		QVERIFY(WaitUntilStill({ &t.paints }));
+		t.paints.count = 0;
+		QTest::mouseMove(t.window.windowHandle(), t.UV(0.25, 0.25));
+		QTest::qWait(50);
+		QCOMPARE(t.paints.count, 0);
 		QCOMPARE(t.doc.Content(), before);
+	}
+
+	void toolIsStoppedBeforeAMove()							// on the map: a press on a corner that ends without a move doesn't change the document
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		SelectThings(doc, { "Taxi" });
+		doc.w->GetMapPane()->ZoomShowSel(2);
+		WED_Map * map = doc.w->GetMapPane()->GetMap();
+		WED_GISChain * ring = dynamic_cast<WED_GISChain *>(doc.Find("Taxi")->GetNthChild(0));
+		Point2 corner;
+		ring->GetNthPoint(0)->GetLocation(gis_Geo, corner);
+		const Point2 at = map->LLToPixel(corner);
+		doc.d->Save();
+		for (bool command : { false, true })
+		{
+			WED_VertexTool tool("Vertex", map, map, doc.d, 0);
+			MapFilter_t none;
+			tool.SetFilter(&none, &none);
+			QVERIFY(tool.HandleClickDown(at.x(), at.y(), 0, 0));
+			QVERIFY(IsCommandOpen());
+			if (command)	tool.PreCommandNotification(nullptr, wed_ZoomAll);
+			else			tool.KillOperation(true);
+			QVERIFY(!IsCommandOpen());
+			QVERIFY(!doc.d->IsDirty());
+		}
 	}
 
 	void textureDragAndMap()

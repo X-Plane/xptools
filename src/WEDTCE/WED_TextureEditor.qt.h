@@ -22,7 +22,7 @@ public:
 					~WED_TextureEditor() override;
 
 	void			EndDrag(void);						// closes the operation: what was dragged so far is one step. Nothing if there is no drag
-	void			Detach(void);						// from WED. Draws nothing from then on
+	void			Detach(void);						// from WED. Draws nothing from then on. Also from a message of a drag's own step
 
 protected:
 
@@ -37,9 +37,9 @@ private:
 	QWidget *		MakeOption(WED_TCEToolNew * tool);
 	void			ArrangeBar(void);
 
-	std::unique_ptr<Editor>							mTCE;		// null after Detach, and there are no tools then
+	std::shared_ptr<Editor>							mTCE;		// null after Detach, and there are no tools then
 	std::vector<std::unique_ptr<WED_TCELayer> >		mLayers;
-	std::vector<std::unique_ptr<WED_TCEToolNew> >	mTools;
+	std::vector<std::shared_ptr<WED_TCEToolNew> >	mTools;
 	WED_TCEToolNew *	mTool;								// the active one
 	std::vector<QWidget *>	mOptions;						// one for each tool
 	Canvas *		mCanvas;

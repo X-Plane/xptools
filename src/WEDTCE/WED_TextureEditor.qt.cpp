@@ -11,6 +11,7 @@
 #include "XWin.qt.h"
 #include "XWinQtCanvas.qt.h"
 
+#include <QApplication>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
@@ -53,7 +54,7 @@ public:
 		smooth.setSamples(4);
 		setFormat(smooth);
 		setFocusPolicy(Qt::ClickFocus);
-		setMouseTracking(true);								// handles look different under the mouse
+		setMouseTracking(true);								// a move without the button tells that its release got lost
 		qApp->installEventFilter(this);						// for the modifiers: we needn't have the focus
 	}
 
@@ -61,8 +62,9 @@ public:
 	{
 		if (mHeld == Qt::NoButton) return;
 		mHeld = Qt::NoButton;								// first: the commit tells everybody, and we can get hidden in that
-		if (mButton == 0) mPanel->mTool->KillOperation(true);
-		mPanel->mTCE->MouseUp(mPanel->mTCE->mAt.x(), mPanel->mTCE->mAt.y(), mButton);		// so that it counts its buttons right. The tool has no drag any more
+		const InUse use(mPanel);
+		if (mButton == 0) use.tool->KillOperation(true);
+		use.tce->MouseUp(use.tce->mAt.x(), use.tce->mAt.y(), mButton);		// so that it counts its buttons right. The tool has no drag any more
 	}
 
 protected:
@@ -105,7 +107,7 @@ protected:
 		// A second button ends the gesture and does nothing else. But if the first one isn't down any more, its release got lost and this is a new press.
 		const bool second = mHeld != Qt::NoButton && mHeld != e->button() && (e->buttons() & mHeld);
 		EndGesture();
-		if (second || XQt_IsReleaseLost(this, e)) return;
+		if (!mPanel->mTCE || second || XQt_IsReleaseLost(this, e)) return;
 		switch(e->button()) {
 		case Qt::LeftButton:	mButton = 0; if (APL && (e->modifiers() & Qt::MetaModifier)) mButton = 1; break;		// Qt's name for the Mac's Control key
 		case Qt::RightButton:	mButton = 1; break;
@@ -123,9 +125,9 @@ protected:
 	{
 		if (!mPanel->mTCE) return;
 		if (mHeld != Qt::NoButton && !(e->buttons() & mHeld)) EndGesture();
+		if (!mPanel->mTCE) return;
 		Follow(e);
-		if (mHeld != Qt::NoButton)					mPanel->mTCE->MouseDrag(mPanel->mTCE->mAt.x(), mPanel->mTCE->mAt.y(), mButton);
-		else if (mPanel->mTCE->HasTexture())		mPanel->mTCE->MouseMove(mPanel->mTCE->mAt.x(), mPanel->mTCE->mAt.y());	// each frame without one looks for the file again
+		if (mHeld != Qt::NoButton) mPanel->mTCE->MouseDrag(mPanel->mTCE->mAt.x(), mPanel->mTCE->mAt.y(), mButton);		// else no frame: nothing in it depends on the mouse
 	}
 
 	void	mouseReleaseEvent(QMouseEvent * e) override
@@ -133,8 +135,9 @@ protected:
 		if (mHeld == Qt::NoButton || e->button() != mHeld) return;
 		mHeld = Qt::NoButton;
 		Follow(e);
-		mPanel->mTCE->MouseUp(mPanel->mTCE->mAt.x(), mPanel->mTCE->mAt.y(), mButton);
-		if (mButton == 0) mPanel->mTool->KillOperation(true);		// nothing left to do, unless the texture got lost in the drag: then MouseUp doesn't tell the tool
+		const InUse use(mPanel);
+		use.tce->MouseUp(use.tce->mAt.x(), use.tce->mAt.y(), mButton);
+		if (mButton == 0) use.tool->KillOperation(true);		// nothing left to do, unless the texture got lost in the drag: then MouseUp doesn't tell the tool
 	}
 
 	void	wheelEvent(QWheelEvent * e) override
@@ -178,6 +181,14 @@ protected:
 	}
 
 private:
+
+	// What a call into WED_TCE works with. It can commit, and who hears of that may call Detach, but the call isn't over yet.
+	struct InUse {
+		InUse(WED_TextureEditor * p) : tools(p->mTools), tce(p->mTCE), tool(p->mTool) { }
+		std::vector<std::shared_ptr<WED_TCEToolNew> >	tools;
+		std::shared_ptr<Editor>							tce;		// goes first, as in Detach
+		WED_TCEToolNew *								tool;
+	};
 
 	QPoint	InGUI(const QPointF& p) const			{ return QPoint(int(floor(p.x() + 0.01)), height() - 1 - int(floor(p.y() + 0.01))); }
 	void	Follow(const QMouseEvent * e)			{ mPanel->mTCE->mAt = InGUI(e->position()); }
@@ -270,8 +281,8 @@ void	WED_TextureEditor::Detach(void)
 
 void	WED_TextureEditor::SetTool(int n)
 {
-	if (!mTCE) return;
 	EndDrag();
+	if (!mTCE) return;
 	mTool = mTools[n].get();
 	mTCE->SetTool(mTool);
 	for (size_t o = 0; o < mOptions.size(); ++o) mOptions[o]->setVisible(int(o) == n);
@@ -290,8 +301,8 @@ QWidget *	WED_TextureEditor::MakeOption(WED_TCEToolNew * tool)
 	const QString name = QString::fromStdString(info.prop_name);
 	auto set = [this, tool](PropertyVal_t v, int to)
 	{
-		if (!mTCE) return;
 		EndDrag();
+		if (!mTCE) return;
 		v.int_val = to;
 		tool->SetNthProperty(prop, v);
 		mCanvas->update();

@@ -202,5 +202,6 @@ WED_TexMgr::TexInfo *	WED_TexMgr::LoadTexture(const char * path, bool is_absolut
 		DestroyBitmap(&im);
 #endif
 	}
+	if (!inf) glDeleteTextures(1,&tn);
 	return inf;
 }

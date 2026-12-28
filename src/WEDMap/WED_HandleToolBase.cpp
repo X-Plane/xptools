@@ -136,7 +136,8 @@ WED_HandleToolBase::WED_HandleToolBase(
 	mHandles(NULL),
 	mDragType(drag_None),
 	mCanSelect(1),
-	mDrawAlways(0)
+	mDrawAlways(0),
+	mMoved(false)
 {
 
 }
@@ -168,6 +169,7 @@ int			WED_HandleToolBase::HandleClickDown			(int inX, int inY, int inButton, GUI
 	mDragY = inY;
 	mSelX = inX;
 	mSelY = inY;
+	mMoved = false;
 
 	Point2	click_pt(inX, inY);
 
@@ -695,6 +697,7 @@ void		WED_HandleToolBase::HandleClickDrag			(int inX, int inY, int inButton, GUI
 			Point2	op(GetZoomer()->PixelToLL(Point2(mDragX, mDragY)));
 			Point2	np(GetZoomer()->PixelToLL(Point2(   inX, inY   )));
 			Vector2 delta(op,np);
+			if (inX != mDragX || inY != mDragY) mMoved = true;
 			mDragX = inX; mDragY = inY;
 			switch(mDragType) {
 			case drag_Handles:				mHandles->ControlsHandlesBy(mHandleEntity,	mHandleIndex,	delta, mTrackPoint);	break;
@@ -839,6 +842,18 @@ int			WED_HandleToolBase::HandleToolKeyPress(char inKey, int inVK, GUI_KeyFlags 
 	return 0;
 }
 
+void		WED_HandleToolBase::AbortEdit(void)
+{
+	IOperation * op = SAFE_CAST(IOperation, WED_GetSelect(GetResolver()));
+	if(op) op->AbortOperation();
+}
+
+void		WED_HandleToolBase::CloseEdit(void)
+{
+	if (mMoved)	mHandles->EndEdit();
+	else		AbortEdit();			// an empty commit is no step, but marks the document as changed
+}
+
 void		WED_HandleToolBase::KillOperation(bool mouse_is_down)
 {
 	const DragType_t drag = mDragType;
@@ -853,7 +868,7 @@ void		WED_HandleToolBase::KillOperation(bool mouse_is_down)
 				drag == drag_Ent ||
 				drag == drag_PreEnt )
 	{
-		mHandles->EndEdit();
+		CloseEdit();
 	}
 	GUI_Commander::UnregisterNotifiable(this);
 }
@@ -1014,7 +1029,7 @@ void		WED_HandleToolBase::PreCommandNotification(GUI_Commander * focus_target, i
 				drag == drag_Ent ||
 				drag == drag_PreEnt )
 	{
-		mHandles->EndEdit();
+		CloseEdit();
 	}
 	GUI_Commander::UnregisterNotifiable(this);
 }
