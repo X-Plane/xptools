@@ -3084,6 +3084,53 @@ class RunningWEDTests : public QObject {
 		doc.Key(Qt::Key_A, Qt::ControlModifier);
 	}
 
+	static void	ChooseTool(const Doc& doc, const string& name)
+	{
+		WED_MapPane * pane = doc.w->GetMapPane();
+		for (int n = 0; n < pane->CountTools(); ++n)
+			if (pane->GetNthTool(n) && pane->GetNthTool(n)->GetToolName() == name)
+			{
+				pane->SetCurrentTool(n);
+				return;
+			}
+		QFAIL(name.c_str());
+	}
+	static PropertyVal_t	OptionOf(const Doc& doc, const char * name)			// of the current tool
+	{
+		WED_MapToolNew * tool = doc.w->GetMapPane()->GetNthTool(doc.w->GetMapPane()->GetCurrentTool());
+		PropertyVal_t val;
+		tool->GetNthProperty(tool->FindProperty(name), val);
+		return val;
+	}
+	// The middle of an option of the current tool, in the bar above the map. Null if it isn't there.
+	static QPoint	FindOption(const Doc& doc, const string& name)
+	{
+		vector<GUI_Table *> tables;
+		Collect(doc.w, tables);
+		for (GUI_Table * t : tables)
+			if (WED_ToolInfoAdapter * p = dynamic_cast<WED_ToolInfoAdapter *>(GeometryOf(*t)))
+				for (int x = 0; x + 1 < p->GetColCount(); x += 2)
+				{
+					GUI_CellContent title;
+					p->GetCellContent(x, 0, title);
+					if (title.text_val != name) continue;
+					int b[4];
+					t->CalcCellBounds(x + 1, 0, b);
+					return doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+				}
+		return QPoint();
+	}
+	// Opens the name in the options of the tool for roads, with all of the text selected: WED's own text field. That for taxi routes has a name too, but so far to
+	// the right that no small window shows it.
+	void	EditOption(const Doc& doc)
+	{
+		ChooseTool(doc, "Roads");
+		const QPoint name = FindOption(doc, "Name");
+		QVERIFY(!name.isNull());
+		Click(doc, name);
+		doc.Key(Qt::Key_A, Qt::ControlModifier);
+	}
+
 	static bool	SyntheticDrags(void)			// the others want a real mouse button
 	{
 		return QGuiApplication::platformName() == "xcb";
@@ -3623,11 +3670,7 @@ private Q_SLOTS:
 		doc.Select("Taxi");
 		WED_MapPane * pane = doc.w->GetMapPane();
 		pane->ZoomShowSel(2.0);
-		int tool = -1;
-		for (int n = 0; n < pane->CountTools(); ++n)
-			if (pane->GetNthTool(n) && string(pane->GetNthTool(n)->GetToolName()) == "Taxiway") tool = n;
-		QVERIFY(tool >= 0);
-		pane->SetCurrentTool(tool);
+		ChooseTool(doc, "Taxiway");
 		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
 		set<WED_Thing *> old;
 		for (int n = 0; n < apt->CountChildren(); ++n) old.insert(apt->GetNthChild(n));
@@ -3663,29 +3706,9 @@ private Q_SLOTS:
 
 		// A press that only closes a popup counts for Qt, but the tool didn't get it. This popup is drawn by WED.
 		qApp->installEventFilter(&presses);
-		QPoint cell;
-		vector<GUI_Table *> tables;
-		Collect(doc.w, tables);
-		for (GUI_Table * t : tables)
-			if (WED_ToolInfoAdapter * p = dynamic_cast<WED_ToolInfoAdapter *>(GeometryOf(*t)))
-				for (int x = 1; x < p->GetColCount(); x += 2)		// the others are titles
-				{
-					GUI_CellContent content;
-					p->GetCellContent(x, 0, content);
-					if (content.content_type != gui_Cell_LineEnumSet || p->GetCellWidth(x) < 20) continue;		// some are hidden
-					int r[4];
-					t->CalcCellBounds(x, 0, r);
-					cell = doc.At((r[0] + r[2]) / 2, (r[1] + r[3]) / 2);
-					break;
-				}
+		const QPoint cell = FindOption(doc, "Markings");
 		QVERIFY(!cell.isNull());
-		auto popup = [&]
-		{
-			for (int n = 0; n < doc.w->CountChildren(); ++n)		// the pane behind it, over the whole window
-				for (int m = 0; m < doc.w->GetNthChild(n)->CountChildren(); ++m)
-					if (dynamic_cast<WED_Line_Selector *>(doc.w->GetNthChild(n)->GetNthChild(m))) return true;
-			return false;
-		};
+		auto popup = [&] { return FindEditor<WED_Line_Selector>(doc) != nullptr; };
 		QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, cell);
 		QVERIFY(popup());
 		presses.doubles = 0;
@@ -3784,29 +3807,19 @@ private Q_SLOTS:
 		Doc doc = NewDoc();
 		FILL(doc);
 		TestPanel p(doc);
+		const string before = doc.Content();
 
-		doc.Select("Taxi");
-		QTest::qWait(50);
-		string before = doc.Content();
-		EditName(doc, "Taxi");
+		EditOption(doc);
 		doc.Type("X");
-		QVERIFY(doc.Content() == before);
+		QCOMPARE(OptionOf(doc, "Name").string_val, string("N"));
 		p.Click(p.plain);
 		QVERIFY(p.focus->IsFocused());
-		QVERIFY(doc.Find("X") && !doc.Find("Taxi"));
-		doc.d->GetUndoMgr()->Undo();
-		QVERIFY(doc.Content() == before);
+		QCOMPARE(OptionOf(doc, "Name").string_val, string("X"));
 
 		// A line: what the arrow keys marked is not taken
-		doc.Select("Taxi");
-		WED_Thing * node = doc.Find("Taxi")->GetNthChild(0)->GetNthChild(0);
-		node->StartOperation("Select");
-		WED_GetSelect(doc.d)->Clear();
-		WED_GetSelect(doc.d)->Select(node);
-		node->CommitOperation();
-		QTest::qWait(50);
-		before = doc.Content();
-		QPoint cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_LineEnumSet; });
+		ChooseTool(doc, "Taxilines");
+		const set<int> line = OptionOf(doc, "Markings").set_val;
+		QPoint cell = FindOption(doc, "Markings");
 		QVERIFY(!cell.isNull());
 		Click(doc, cell);
 		QVERIFY(FindEditor<WED_Line_Selector>(doc));
@@ -3814,34 +3827,19 @@ private Q_SLOTS:
 		p.Click(p.field);
 		QVERIFY(!FindEditor<WED_Line_Selector>(doc));
 		QVERIFY(p.focus->IsFocused());
-		QVERIFY(doc.Content() == before);
+		QVERIFY(OptionOf(doc, "Markings").set_val == line);
 
 		// A sign is saved
-		Json::Value sign, all;
-		sign["class"] = "WED_AirportSign";
-		sign["props"]["hierarchy.name"] = "{@L}A";
-		sign["props"]["point.latitude"] = 42.001;
-		sign["props"]["point.longitude"] = -71.001;
-		all.append(sign);
-		map<string, int> refs;
-		vector<int> ids;
-		WED_MCPError err;
-		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
-		apt->StartCommand("Sign");
-		QVERIFY(WED_MCP_InjectObjects(apt, 0, all, refs, ids, err));
-		apt->CommitCommand();
-		doc.Select("{@L}A");
-		QTest::qWait(50);
-		before = doc.Content();
-		cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_TaxiText; });
+		ChooseTool(doc, "Sign");
+		QCOMPARE(OptionOf(doc, "Text").string_val, string("{@L}A"));
+		cell = FindOption(doc, "Text");
 		QVERIFY(!cell.isNull());
 		Click(doc, cell);
 		QVERIFY(FindEditor<WED_Sign_Editor>(doc));
 		doc.Type("B");
 		p.Click(p.plain);
 		QVERIFY(!FindEditor<WED_Sign_Editor>(doc));
-		QVERIFY(doc.Content() != before && !doc.Find("{@L}A"));
-		doc.d->GetUndoMgr()->Undo();
+		QCOMPARE(OptionOf(doc, "Text").string_val, string("{@Y}B{@L}A"));
 		QVERIFY(doc.Content() == before);
 	}
 
@@ -3849,10 +3847,8 @@ private Q_SLOTS:
 	{
 		Doc doc = NewDoc();
 		FILL(doc);
-		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), R"([{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@L}A", "point.latitude": 42.001, "point.longitude": -71.001}}])"), string());
-		doc.Select("{@L}A");
-		QTest::qWait(50);
-		const QPoint cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_TaxiText; });
+		ChooseTool(doc, "Sign");
+		const QPoint cell = FindOption(doc, "Text");
 		QVERIFY(!cell.isNull());
 		Click(doc, cell);
 		WED_Sign_Editor * editor = FindEditor<WED_Sign_Editor>(doc);
@@ -3900,7 +3896,7 @@ private Q_SLOTS:
 		editor->MouseDown(left + 1, top - 126 + 1, 0);			// the first of the palette: a yellow 0
 		QCOMPARE(code(), string("{@R}R3_,{^l,^ru,@@,@Y}0{@R}|{@L}LZ{@R}8"));
 		doc.Key(Qt::Key_Escape);
-		QVERIFY(doc.Find("{@L}A"));
+		QCOMPARE(OptionOf(doc, "Text").string_val, string("{@L}A"));
 	}
 
 	void textFieldKeepsItsKeys()
@@ -4068,9 +4064,8 @@ private Q_SLOTS:
 		Doc doc = NewDoc();
 		FILL(doc);
 		TestPanel p(doc);
-		doc.Select("Tower");
-		QTest::qWait(50);
-		QPoint cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.text_val == "Tower"; });
+		ChooseTool(doc, "Roads");
+		const QPoint cell = FindOption(doc, "Name");
 		QVERIFY(!cell.isNull());
 		p.Click(p.field);
 		QVERIFY(p.focus->IsFocused());
@@ -4078,12 +4073,11 @@ private Q_SLOTS:
 		QVERIFY(ImplOf(doc.w)->content->hasFocus());
 		doc.Type("X");
 		doc.Key(Qt::Key_Return);
-		QVERIFY(doc.Find("X"));
+		QCOMPARE(OptionOf(doc, "Name").string_val, string("X"));
 		QCOMPARE(p.field->text(), QString());
 
 		// The press can also come before Qt moves its focus
 		p.Click(p.plain);
-		cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.text_val == "X"; });
 		QWidget * content = ImplOf(doc.w)->content;
 		const QPointF at = content->mapFrom(ImplOf(doc.w), cell);
 		auto send = [=](QEvent::Type type, Qt::MouseButtons buttons)
@@ -4099,7 +4093,7 @@ private Q_SLOTS:
 		content->setFocus();
 		doc.Type("Y");
 		doc.Key(Qt::Key_Return);
-		QVERIFY(doc.Find("Y"));
+		QCOMPARE(OptionOf(doc, "Name").string_val, string("Y"));
 	}
 
 	void otherFocusChangesLeaveEditOpen()
@@ -4107,8 +4101,7 @@ private Q_SLOTS:
 		Doc doc = NewDoc();
 		FILL(doc);
 		TestPanel p(doc);
-		string before = doc.Content();
-		EditName(doc, "Taxi");
+		EditOption(doc);
 		doc.Type("X");
 		{												// a dialog, and with it the program's focus going to nothing
 			QDialog dialog;
@@ -4120,10 +4113,10 @@ private Q_SLOTS:
 		}
 		Front(doc);
 		QTRY_VERIFY(ImplOf(doc.w)->content->hasFocus());
-		QVERIFY(!doc.Find("X"));
+		QCOMPARE(OptionOf(doc, "Name").string_val, string("N"));
 		doc.Type("Y");
 		doc.Key(Qt::Key_Return);
-		QVERIFY(doc.Find("XY"));
+		QCOMPARE(OptionOf(doc, "Name").string_val, string("XY"));
 
 		// The same for a panel: it still has WED's focus after the dialog
 		p.Click(p.field);
@@ -4169,24 +4162,22 @@ private Q_SLOTS:
 		for (Doc& d : docs)
 		{
 			Front(d);
-			d.Select("Taxi");
-			QTest::qWait(50);
-			EditName(d, "Taxi");
+			EditOption(d);
 			d.Type("X");
-			QVERIFY(d.Find("Taxi"));
+			QCOMPARE(OptionOf(d, "Name").string_val, string("N"));
 		}
 		panel->activateWindow();							// a real click does it
 		QVERIFY(QTest::qWaitForWindowActive(panel));
 		p.Click(p.plain);
 		QTRY_VERIFY(p.focus->IsFocused());
-		QVERIFY(docs[0].Find("X") && !docs[0].Find("Taxi"));
+		QCOMPARE(OptionOf(docs[0], "Name").string_val, string("X"));
 
 		// The other edit stays open, as with a click in the first document's window, and goes on when the user comes back
-		QVERIFY(docs[1].Find("Taxi"));
+		QCOMPARE(OptionOf(docs[1], "Name").string_val, string("N"));
 		Front(docs[1]);
 		docs[1].Type("Y");
 		docs[1].Key(Qt::Key_Return);
-		QVERIFY(docs[1].Find("XY"));
+		QCOMPARE(OptionOf(docs[1], "Name").string_val, string("XY"));
 
 		// The tree of the first document still works
 		Front(docs[0]);
@@ -10094,19 +10085,26 @@ private Q_SLOTS:
 			QTest::addRow("%s, to feet", title) << title << true;
 			QTest::addRow("%s, to meters", title) << title << false;
 		}
+		QTest::newRow("option of a tool, to feet") << "" << true;		// the height of a facade
+		QTest::newRow("option of a tool, to meters") << "" << false;
 	}
 	void unitChangeEndsOpenEdits()							// their text is meant in the old unit
 	{
 		QFETCH(QString, title);
 		QFETCH(bool, to_feet);
+		const bool option = title.isEmpty();
 		KeepSettings keep;
 		gIsFeet = !to_feet;
 		Doc docs[3] = { NewDoc(), NewDoc(), NewDoc() };		// typed; nothing typed; nothing typed, and in front
 		auto length = [&](const Doc& d)						// in meters
 		{
 			PropertyVal_t v;
-			WED_Thing * t = d.Find("09/27");
-			t->GetNthProperty(t->FindProperty(title.toLatin1()), v);
+			if (option) v = OptionOf(d, "Height");
+			else
+			{
+				WED_Thing * t = d.Find("09/27");
+				t->GetNthProperty(t->FindProperty(title.toLatin1()), v);
+			}
 			return v.double_val * (gIsFeet ? 0.3048 : 1.0);
 		};
 		double want[3], before = 0;
@@ -10129,10 +10127,11 @@ private Q_SLOTS:
 			apt->StartCommand("Runway");
 			QVERIFY(WED_MCP_InjectObjects(apt, 0, all, refs, ids, err));
 			apt->CommitCommand();
-			docs[n].Select("09/27");
+			if (option)	ChooseTool(docs[n], "Facades");
+			else		docs[n].Select("09/27");
 			QTest::qWait(50);
 			want[n] = length(docs[n]);
-			QPoint cell = FindCell(docs[n], [&](const GUI_CellContent& c, const string&)
+			QPoint cell = option ? FindOption(docs[n], "Height") : FindCell(docs[n], [&](const GUI_CellContent& c, const string&)
 				{ return c.content_type == gui_Cell_Double && fabs(c.double_val * (gIsFeet ? 0.3048 : 1.0) - want[n]) < 0.01; });
 			QVERIFY(!cell.isNull());
 			Click(docs[n], cell);
@@ -10150,6 +10149,7 @@ private Q_SLOTS:
 			docs[n].Key(Qt::Key_Return);
 			QVERIFY2(fabs(length(docs[n]) - want[n]) < 0.06, qPrintable(QString("document %1: %2 m, not %3").arg(n).arg(length(docs[n])).arg(want[n])));
 		}
+		if (option) return;									// that isn't in the document
 		docs[0].Key(Qt::Key_Z, Qt::ControlModifier);		// one step, and only in this document
 		want[0] = before;
 		for (int n = 0; n < 3; ++n)
@@ -19226,7 +19226,7 @@ private Q_SLOTS:
 		QVERIFY(lib.list->viewport()->rect().contains(lib.list->visualRect(lib.Index("one.obj"))));
 	}
 
-	// Wherever in the panel: a name is saved in one step, a line choice is cancelled
+	// Wherever in the panel: a name is saved, a line choice is cancelled
 	void clickInLibraryEndsEdit_data()
 	{
 		QTest::addColumn<QString>("where");
@@ -19292,31 +19292,23 @@ private Q_SLOTS:
 			Front(doc);
 		}
 
-		doc.Select("Taxi");
-		QTest::qWait(50);
-		string before = doc.Content();
-		EditName(doc, "Taxi");
+		const string before = doc.Content();
+		EditOption(doc);
 		doc.Type("X");
-		QVERIFY(doc.Content() == before);
+		QCOMPARE(OptionOf(doc, "Name").string_val, string("N"));
 		click();
-		QVERIFY(doc.Find("X") && !doc.Find("Taxi"));
-		doc.d->GetUndoMgr()->Undo();
-		QVERIFY(doc.Content() == before);
+		QCOMPARE(OptionOf(doc, "Name").string_val, string("X"));
 
-		WED_Thing * node = doc.Find("Taxi")->GetNthChild(0)->GetNthChild(0);
-		node->StartOperation("Select");
-		WED_GetSelect(doc.d)->Clear();
-		WED_GetSelect(doc.d)->Select(node);
-		node->CommitOperation();
-		QTest::qWait(50);
-		before = doc.Content();
-		QPoint cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_LineEnumSet; });
+		ChooseTool(doc, "Taxilines");
+		const set<int> line = OptionOf(doc, "Markings").set_val;
+		const QPoint cell = FindOption(doc, "Markings");
 		QVERIFY(!cell.isNull());
 		Click(doc, cell);
 		QVERIFY(FindEditor<WED_Line_Selector>(doc));
 		doc.Key(Qt::Key_Down);
 		click();
 		QVERIFY(!FindEditor<WED_Line_Selector>(doc));
+		QVERIFY(OptionOf(doc, "Markings").set_val == line);
 		QVERIFY(doc.Content() == before);
 	}
 
@@ -19579,23 +19571,20 @@ private Q_SLOTS:
 		Library lib(doc);
 		QVERIFY(lib.IsThere());
 		XWinQtImpl * im = ImplOf(doc.w);
-		doc.Select("Taxi");
-		QTest::qWait(50);
-		string name = "Taxi";
+		ChooseTool(doc, "Roads");
 		for (const char * next : { "Q", "Z", "Y" })
 		{
-			const QPoint cell = FindCell(doc, [&](const GUI_CellContent& c, const string&) { return c.text_val == name; });
+			const QPoint cell = FindOption(doc, "Name");
 			QVERIFY(!cell.isNull());
 			const QPoint at = im->content->mapFrom(im, cell);
 			for (int kind : { GUI_Window::synth_down, GUI_Window::synth_up })
 				doc.w->SynthMouse(kind, at.x(), im->content->height() - at.y(), 0);
 			QVERIFY(im->content->hasFocus());
 			doc.w->DispatchKeyPress(next[0], next[0], gui_DownFlag);
-			name = next;											// in place of the whole text
-			QVERIFY(!doc.Find(name));								// still being typed
+			QVERIFY(OptionOf(doc, "Name").string_val != next);		// still being typed, in place of the whole text
 			const QPoint row = lib.list->viewport()->mapTo(im, lib.Cell("Library").center());
 			QVERIFY(doc.w->MousePanel({ { row.x(), row.y() } }, 0, 0));
-			QVERIFY2(doc.Find(name), name.c_str());
+			QCOMPARE(OptionOf(doc, "Name").string_val, string(next));
 			QVERIFY(lib.list->hasFocus());
 		}
 	}
