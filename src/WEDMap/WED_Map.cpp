@@ -524,7 +524,7 @@ void		WED_Map::ReceiveMessage(
 							intptr_t				inMsg,
 							intptr_t				inParam)
 {
-	if(inMsg == msg_ArchiveChanged)	Refresh();
+	if(inMsg == msg_ArchiveChanged || inMsg == msg_ArchiveChangedEphemerally)	Refresh();		// the second also when a command is given up
 }
 
 IGISEntity *	WED_Map::GetGISBase()

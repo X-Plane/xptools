@@ -1347,7 +1347,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** `WED_WriteProperty` skips them. The other objects get their value. It also refuses a set with more than one line where the property takes one, and a line or light of an unknown kind.
 - **Reason:** what can't be edited in its own cell shouldn't change through another one. A taxiway whose sides have different lines has several in its value, and there is no telling which one the others should get.
 - **The old table:** never writes several to each side. For such a property `AcceptEdit` takes only the one line that is highlighted in `WED_Line_Selector`; with several, that is the last one of the set.
-- **One line on only some of the sides** is one line: it is written to the others, on all of their sides, as the old table does it when that line is chosen.
+- **One line on only some of the sides** is one line: it is written to the others, on all of their sides, as the old table does it when that line is chosen. But an object whose value is the same already, partly marked with that line too, stays as it is, and so does the source: an unchanged value changes nothing. Choosing the line from the list fills all sides of those as well.
 - **Cost:** a caller that passes on the value of a taxiway with different lines gets false, and nothing tells the user yet. Choosing one line for all works.
 - **Reverse:** `CleanSet` and the conditions in `WED_WriteProperty`.
 
@@ -1400,7 +1400,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 ## 141. An empty "Smart Runway Rename" is committed, as before (2026-12-28, part 9, Task 4)
 
-- **Question:** the runway starts that second command also if nothing refers to it. In an airport without taxi routes, flows and signs it stays empty. An empty commit makes no step, but the document counts as changed even after an undo.
+- **Question:** the runway starts that second command also if nothing refers to it. Then it stays empty, also in an airport with taxi routes: their hot zones are written back as they were, and equal values set nothing. An empty commit makes no step, but the document counts as changed even after an undo.
 - **Options:** give it up; commit it; let the runway start it only if there is something to do.
 - **Choice:** commit, as the old table does. From outside one can't see whether it is empty.
 - **Cost:** after such a rename and an undo WED asks whether to save. Nothing is lost. The third option is in the punch list.

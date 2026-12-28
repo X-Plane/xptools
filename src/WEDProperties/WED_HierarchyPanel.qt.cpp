@@ -710,16 +710,19 @@ void	WED_HierarchyPanel::ReceiveMessage(
 							intptr_t    			inMsg,
 							intptr_t				inParam)
 {
-	if (inMsg != msg_ArchiveChanged || !mWidgets->box) return;
+	if (!mWidgets->box) return;
+	if (inMsg == msg_ArchiveChangedEphemerally) mWidgets->list->viewport()->update();		// for each change in a command, so no more than this. And when it is given up.
+	if (inMsg != msg_ArchiveChanged) return;
 	if (WED_IsWriting())									// a name of ours, or something in another view
 	{
 		if (!mMissed) WED_AfterWriting([this, alive = QPointer<QObject>(mWidgets->focus.get())]
 		{
-			if (alive) ReceiveMessage(mArchive, msg_ArchiveChanged, std::exchange(mMissed, 0));
+			if (alive) ReceiveMessage(mArchive, msg_ArchiveChanged, 0);
 		});
 		mMissed |= inParam;
 		return;
 	}
+	inParam |= std::exchange(mMissed, 0);					// also if an exception has ended the write
 	if (inParam & (wed_Change_CreateDestroy | wed_Change_Topology)) Update(false);
 	const set<int> selected = SelectedIn(mResolver);
 	const bool changed = selected != mSelected;

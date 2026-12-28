@@ -190,8 +190,8 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
 - **Abort.** `AbortCommand` executes the open layer with `SetUndo(UNDO_DISCARD)`, so the
   rollback itself records nothing. It bumps `mCacheKey`, and does **not** broadcast
   `msg_ArchiveChanged`. Its last act is one `msg_ArchiveChangedEphemerally` with `wed_Change_Any`: no command is
-  open then, and all objects are as before, but those that the command had destroyed are new C++ objects. Views that
-  listen only to `msg_ArchiveChanged` may show stale state after an abort. On [the punch list](../bug-punch-list.md), low priority (Ben, 2026-09-25).
+  open then, and all objects are as before, but those that the command had destroyed are new C++ objects. The map, the 3-D preview
+  and the hierarchy redraw then. Views that listen only to `msg_ArchiveChanged` may show stale state after an abort. On [the punch list](../bug-punch-list.md), low priority (Ben, 2026-09-25).
 - **Undo depth.** The stack is capped at `MAX_UNDO_LEVELS` (100), and the oldest entry is
   trimmed at the next `StartCommand`. `GUI_MemoryHog::ReleaseMemory` can drop more under
   memory pressure, and it clears any mark set by `MarkUndo`.
@@ -209,7 +209,7 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
 - `msg_ArchiveChangedEphemerally` is sent **synchronously from every
   `WED_UndoLayer::ObjectChanged`**, so it arrives once per `StateChanged` call during a live
   command (drags), and *before* the mutation is applied. Listeners must only schedule a
-  redraw (`WED_MapPreviewPane` calls `Refresh()`), not read the model immediately. It is not
+  redraw (`WED_MapPreviewPane` and `WED_Map` call `Refresh()`, the hierarchy `update()`), not read the model immediately. It is not
   sent for creates and destroys. The one exception to "before" is the last one of an aborted command (above).
 - Change bits:
   - `wed_Change_Any = -1` is the default `StateChanged()` argument and sets every bit;

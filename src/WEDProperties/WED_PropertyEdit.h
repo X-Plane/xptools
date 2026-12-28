@@ -27,12 +27,14 @@ vector<string>	WED_PropertyNames(const vector<WED_Thing *>& things);				// "Name
 // Both make a command of their own, so none may be open.
 // One command "Change <name>", for those that have the property with this kind, may be edited, and have another value. False, and no undo
 // step, if in the end nothing has another value.
-// In a set, 0 stands for none, as in WED_PropertyChoices, and is left out: {0, a} is written as {a}. Then an exclusive property takes no set
+// In a set, 0 stands for none, as in WED_PropertyChoices, and is left out: {0, a} is written as {a}. But what reads {0, a} already has that value and
+// stays as it is; {a} gives all sides of such a taxiway the line. Then an exclusive property takes no set
 // with more than one element, as there is no telling which one is meant. Nothing takes a set with a negative one, as a line of an unknown kind has.
 // The name of a runway can ask, tell, and add a second step "Smart Runway Rename". The event loop of that runs with a command open, so a write that
-// comes from in there does nothing and returns false. Use none of `things` afterwards without a new Fetch.
+// comes from in there does nothing and returns false. So false can also mean refused: ask WED_IsWriting() first, and never take false for saved.
+// Use none of `things` afterwards without a new Fetch.
 bool	WED_WriteProperty(const vector<WED_Thing *>& things, const string& name, const PropertyVal_t& val);
-void	WED_DeleteProperty(WED_Thing * t, const string& name);						// a metadata key
+void	WED_DeleteProperty(WED_Thing * t, const string& name);						// a metadata key. Nothing while WED_IsWriting().
 
 // true while WED_WriteProperty is on the stack. It can show a dialog, and for a runway's name it can be two commands. End no edit, close no
 // editor and reset no model then: Qt still uses the editor after it.

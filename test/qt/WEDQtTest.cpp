@@ -1459,7 +1459,8 @@ static QStringList&	sConfirms = sQuestions;
 static QStringList	sAlertsInCommand;		// those that came while a document had a command open
 static vector<bool>	sConfirmInCommand;		// for each of them: whether a document had a command open
 static QString		sOption;				// the third button of the last one
-static std::function<void()>	sWhileAsked;	// called for each of them
+static std::function<void()>	sWhileAsked;	// called for each question
+static std::function<void()>	sWhileTold;		// and for each alert
 static int			sFolderAsked = 0;			// file pickers
 static string		sFolderAnswer;				// "" = cancelled
 static QStringList	sFilesAnswer;				// to the picker for several files; empty = cancelled
@@ -1497,6 +1498,7 @@ static const PlatformModalHooks kHooks = {
 	{
 		sAlerts << msg;
 		if (IsCommandOpen()) sAlertsInCommand << msg;
+		if (sWhileTold) sWhileTold();
 	},
 	[](const char * msg, const char *, const char *, const char * option) -> int
 	{
@@ -2755,6 +2757,7 @@ private Q_SLOTS:
 		sAlertsInCommand.clear();
 		sOption.clear();
 		sWhileAsked = nullptr;
+		sWhileTold = nullptr;
 		sFolderAsked = 0;
 		sFolderAnswer.clear();
 		sFilesAnswer.clear();
@@ -13452,7 +13455,7 @@ private Q_SLOTS:
 		QVERIFY(after[0] == after[1]);
 	}
 
-	void runwayRenameAsks()									// WED_WriteProperty, with a command open while the alerts have an event loop
+	void runwayRenameAsks()									// WED_WriteProperty, while the question has an event loop and a command is open. For the alert see treeWaitsForTheAlert.
 	{
 		Doc doc = NewDoc();
 		FILL(doc);
@@ -13587,7 +13590,7 @@ private Q_SLOTS:
 		QTRY_VERIFY(!others);
 
 		// The same, but the write is given up, and with it what was made meanwhile
-		sWhileAsked = [&, before = sWhileAsked]
+		sWhileAsked = [&]
 		{
 			WED_Group * group = WED_Group::CreateTyped(doc.d->GetArchive());
 			group->SetParent(WED_GetWorld(doc.d), 0);
@@ -13600,6 +13603,107 @@ private Q_SLOTS:
 		QVERIFY(!WED_WriteProperty({ doc.Find("09/27") }, "Name", ValueFor(doc.Find("Hangar"), "Name", QString("Main"))));
 		QVERIFY(!doc.d->GetArchive()->Fetch(id) && !tree.model->HasRow(id));
 		QCOMPARE(tree.Rows(), rows);
+	}
+
+	void treeWaitsForTheAlert()								// that ends "Smart Runway Rename". The first step has sent its message by then, and the second command is open.
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		RouteOnRunway(doc);
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		apt->StartCommand("City");
+		apt->AddMetaDataKey("city", "Leiden");
+		apt->CommitCommand();
+		QVERIFY(CellOf(apt, "City|Locality").info.can_delete);
+		Hierarchy tree(doc);
+		const int runway = doc.Find("09/27")->GetID();
+		const string before = doc.Content();
+		int resets = 0, told = 0, id = 0;
+		bool writing = false, early = true;
+		QObject counter;										// ends with the test
+		connect(tree.model, &QAbstractItemModel::modelReset, &counter, [&] { ++resets; });
+		sWhileTold = [&]
+		{
+			++told;
+			writing = WED_IsWriting() && doc.d->GetUndoMgr()->IsCommandOpen();
+			WED_Group * group = WED_Group::CreateTyped(doc.d->GetArchive());
+			group->SetParent(WED_GetWorld(doc.d), 0);
+			id = group->GetID();
+			doc.d->GetArchive()->BroadcastMessage(msg_ArchiveChanged, wed_Change_Any);
+			WED_DeleteProperty(WED_GetCurrentAirport(doc.d), "City|Locality");
+			QTest::qWait(50);
+			early = tree.model->HasRow(id) || resets;
+		};
+		auto hook = qScopeGuard([] { sWhileTold = nullptr; });
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(WED_WriteProperty({ doc.Find("09/27") }, "Name", ValueFor(doc.Find("Hangar"), "Name", QString("10/28"))));
+			QVERIFY(told == 1 && writing && !early && !WED_IsWriting());
+			QCOMPARE(resets, 1);
+			QVERIFY(tree.model->HasRow(id));
+			QCOMPARE(WED_GetCurrentAirport(doc.d)->GetMetaDataValue("city"), string("Leiden"));
+			QCOMPARE(tree.model->Find(runway).data().toString(), QString("10/28"));
+		}), QStringList({ "Change Name", "Smart Runway Rename" }));
+		for (int n = 0; n < 2; ++n) doc.w->HandleCommand(gui_Undo);
+		QVERIFY(doc.Content() == before);
+	}
+
+	void refusedNameIsNotShown()							// the views have drawn it behind the question
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		Hierarchy tree(doc);
+		Paints map, rows;
+		ImplOf(doc.w)->content->installEventFilter(&map);
+		tree.list->viewport()->installEventFilter(&rows);
+		auto calm = [&] { return map.count = rows.count = 0, QTest::qWait(100), !map.count && !rows.count; };
+		QTRY_VERIFY_WITH_TIMEOUT(calm(), 5000);
+		bool drawn = false;
+		sWhileAsked = [&]
+		{
+			doc.w->Refresh();
+			tree.list->viewport()->update();
+			QTRY_VERIFY(map.count && rows.count);
+			QTRY_VERIFY_WITH_TIMEOUT(calm(), 5000);
+			drawn = true;
+		};
+		auto hook = qScopeGuard([] { sWhileAsked = nullptr; });
+		sAnswers = { 0 };										// Keep old
+		QVERIFY(!WED_WriteProperty({ doc.Find("09/27") }, "Name", ValueFor(doc.Find("Hangar"), "Name", QString("Main"))));
+		QVERIFY(drawn);
+		QTRY_VERIFY(map.count);
+		QTRY_VERIFY(rows.count);
+	}
+
+	void writeEndsWithException()							// then what waits for its end is dropped, as it could find anything, and the next write works
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		int later = 0;
+		struct Thrower : public GUI_Listener {
+			int&	later;
+			explicit Thrower(int& l) : later(l) { }
+			void	ReceiveMessage(GUI_Broadcaster *, intptr_t msg, intptr_t) override
+			{
+				if (msg != msg_ArchiveChanged) return;
+				WED_AfterWriting([this] { ++later; });
+				throw 1;
+			}
+		};
+		auto write = [&] { return WED_WriteProperty({ doc.Find("Taxi") }, "Name", ValueFor(doc.Find("Hangar"), "Name", QString("Lane"))); };
+		{
+			Thrower thrower(later);
+			doc.d->GetArchive()->AddListener(&thrower);
+			bool caught = false;
+			try { write(); } catch (int) { caught = true; }
+			QVERIFY(caught && !WED_IsWriting());
+		}
+		QVERIFY(doc.Find("Lane"));
+		doc.w->HandleCommand(gui_Undo);
+		QVERIFY(write());
+		QCOMPARE(later, 0);
 	}
 
 	void abortTellsTheViews()								// else they show for good what was moved or typed before it was given up
@@ -13739,20 +13843,35 @@ private Q_SLOTS:
 		Doc doc = NewDoc();
 		FILL(doc);
 		QCOMPARE(AddTo(WED_GetWorld(doc.d), R"([{"class": "WED_Airport", "props": {"hierarchy.name": "Future"}, "extra": {"meta_data": {"city": "Leiden", "from_the_future": "1", "state": "ZH"}}}])"), string());
-		WED_Airport * apt = dynamic_cast<WED_Airport *>(doc.Find("Future"));
+		const int original = doc.Find("Future")->GetID();
 		SelectThings(doc, { "Future" });
 		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
+		auto check = [&]										// the duplicate is what is selected
+		{
+			vector<ISelectable *> selected;
+			WED_GetSelect(doc.d)->GetSelectionVector(selected);
+			QCOMPARE(selected.size(), size_t(1));
+			WED_Airport * apt = dynamic_cast<WED_Airport *>(doc.d->GetArchive()->Fetch(original)), * copy = dynamic_cast<WED_Airport *>(selected[0]);
+			QVERIFY(apt && copy && copy != apt);
+			QCOMPARE(JsonOf(copy), JsonOf(apt));
+			QCOMPARE(copy->CountMetaDataKeys(), 3);
+			QCOMPARE(copy->GetMetaDataValue("from_the_future"), string("1"));
+		};
 		QCOMPARE(NewSteps(doc, [&] { doc.w->HandleCommand(gui_Duplicate); }), QStringList("Duplicate"));
-		vector<ISelectable *> selected;
-		WED_GetSelect(doc.d)->GetSelectionVector(selected);
-		QCOMPARE(selected.size(), size_t(1));
-		WED_Airport * copy = dynamic_cast<WED_Airport *>(selected[0]);
-		QVERIFY(copy && copy != apt);
-		QCOMPARE(JsonOf(copy), JsonOf(apt));
-		QCOMPARE(copy->CountMetaDataKeys(), 3);
-		QCOMPARE(copy->GetMetaDataValue("from_the_future"), string("1"));
+		check();
+		if (QTest::currentTestFailed()) return;
+		const QByteArray after = JsonOf(WED_GetWorld(doc.d));
 		doc.w->HandleCommand(gui_Undo);
 		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+		doc.w->HandleCommand(gui_Redo);
+		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), after);
+		check();
+		if (QTest::currentTestFailed()) return;
+		doc.d->Save();
+		CloseAll();
+		Open(doc);
+		if (QTest::currentTestFailed()) return;
+		check();												// not the whole document: coordinates can come back with another last digit
 	}
 
 	static string	ThingsToEdit(void)						// JSON. In a function, as moc stumbles over it outside.
@@ -14139,6 +14258,20 @@ private Q_SLOTS:
 			doc.w->HandleCommand(gui_Undo);
 			QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
 		}
+
+		// What reads the same already stays as it is, the source too. The line alone fills all sides.
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(!WED_WriteProperty({ marked }, name, one)); }), QStringList());
+		QCOMPARE(lines(marked), one.set_val);
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(WED_WriteProperty({ marked, taxi }, name, one)); }), QStringList("Change Line Attributes"));
+		QCOMPARE(lines(marked), one.set_val);
+		QCOMPARE(lines(taxi), set<int>({ line_SolidYellow }));
+		doc.w->HandleCommand(gui_Undo);
+		PropertyVal_t alone = one;
+		alone.set_val.erase(0);
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(WED_WriteProperty({ marked }, name, alone)); }), QStringList("Change Line Attributes"));
+		QCOMPARE(lines(marked), set<int>({ line_SolidYellow }));
+		doc.w->HandleCommand(gui_Undo);
+		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
 	}
 
 	void writeRespectsRules()

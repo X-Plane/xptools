@@ -242,3 +242,5 @@
 2026-12-28 | update | `WED_IsWriting`, `WED_AfterWriting`: writes that ask; `AbortCommand` sends `msg_ArchiveChangedEphemerally` at its end → wed-ui-panes.md, wed-object-model.md, punch list
 2026-12-28 | fix | On the Mac the hidden 3D preview keeps its stored place, and the hint in the library preview covers all of the picture → gui-framework.md, wed-ui-panes.md
 2026-12-28 | update | What CI's Mac does with the line between dock areas, and how long a `QTRY_` takes → gui-framework.md
+2026-12-28 | fix | `WED_WriteProperty` takes the value of a taxiway with one line on only some of its sides, {0, line} (0f187485d) → wed-ui-panes.md
+2026-12-28 | update | The map and the hierarchy redraw on `msg_ArchiveChangedEphemerally`, so after a command that is given up; what false of `WED_WriteProperty` can mean, and exceptions in it → wed-ui-panes.md, wed-map-and-tce.md, wed-object-model.md, punch list

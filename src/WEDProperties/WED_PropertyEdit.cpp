@@ -132,11 +132,7 @@ void	WED_AfterWriting(std::function<void(void)> then)
 
 struct Writing {
 	Writing()	{ sWriting = true; }
-	~Writing()
-	{
-		sWriting = false;
-		for (auto& then : std::exchange(sAfterWriting, {})) then();		// they can write too
-	}
+	~Writing()	{ sWriting = false; sAfterWriting.clear(); }		// that isn't empty only after an exception
 };
 
 static bool	IsNone(const PropertyVal_t& val)
@@ -152,15 +148,13 @@ static bool	CleanSet(const PropertyInfo_t& info, set<int>& values)
 	return !info.exclusive || values.size() < 2;
 }
 
-bool	WED_WriteProperty(const vector<WED_Thing *>& things, const string& name, const PropertyVal_t& val)
+static bool	Write(const vector<WED_Thing *>& things, const string& name, const PropertyVal_t& val)
 {
-	if (things.empty() || sWriting) return false;
 	WED_Archive * archive = things[0]->GetArchive();
 	vector<int> ids;										// a dialog can run in between
 	for (WED_Thing * t : things) ids.push_back(t->GetID());
 	auto fetch = [archive](int id) { return dynamic_cast<WED_Thing *>(archive->Fetch(id)); };
 
-	Writing writing;										// until the command is closed, as that sends a message
 	bool started = false, changed = false;
 	for (int id : ids)
 	{
@@ -183,8 +177,23 @@ bool	WED_WriteProperty(const vector<WED_Thing *>& things, const string& name, co
 	return changed;
 }
 
+bool	WED_WriteProperty(const vector<WED_Thing *>& things, const string& name, const PropertyVal_t& val)
+{
+	if (things.empty() || sWriting) return false;
+	bool changed;
+	vector<std::function<void(void)>> after;
+	{
+		Writing writing;									// until the command is closed, as that sends a message
+		changed = Write(things, name, val);
+		after.swap(sAfterWriting);
+	}
+	for (auto& then : after) then();						// they can write too
+	return changed;
+}
+
 void	WED_DeleteProperty(WED_Thing * t, const string& name)
 {
+	if (sWriting) return;
 	WED_PropertyCell cell;
 	if (!WED_ReadProperty(t, name, cell) || !cell.info.can_delete) return;
 	t->StartCommand("Delete Meta Data Key");

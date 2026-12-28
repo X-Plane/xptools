@@ -56,7 +56,7 @@
 
 `WED_MapPane` is deliberately not in the focus chain for keys and menus (see the class comment in `WED_MapPane.h`). `WED_DocumentWindow` calls `Map_KeyPress`, `Map_HandleCommand` and `Map_CanHandleCommand` itself, so map menu items keep working while the property pane has focus. `Map_KeyPress` gives the key to the tool first (`HandleToolKeyPress`), then checks the tool hot-keys, which only fire with no Shift/Alt/Ctrl.
 
-`archive->AddListener(mMap)` is how the map learns about changes: it refreshes on `msg_ArchiveChanged` (sent on commit, undo and redo). Mid-drag redraws happen only because every mouse event calls `Refresh()`. The 3D preview pane also listens for `msg_ArchiveChangedEphemerally`, which `WED_UndoLayer` sends on every in-command change. That lets the separate window follow along during a drag.
+`archive->AddListener(mMap)` is how the map learns about changes: it refreshes on `msg_ArchiveChanged` (sent on commit, undo and redo) and on `msg_ArchiveChangedEphemerally`, which `WED_UndoLayer` sends on every in-command change and `AbortCommand` at its end. The second one is for commands that are given up: what the map drew meanwhile would else stay. Mid-drag redraws come from the mouse events too, as each calls `Refresh()`. The 3D preview pane listens for both, which lets the separate window follow along during a drag.
 
 ### Layers, caps and draw order
 

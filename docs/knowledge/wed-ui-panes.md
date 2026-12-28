@@ -300,7 +300,7 @@ What the new property table is to use, and later the map's tool options. So far 
 - What has the value already is left alone. Each value is **read back** after the write, as setters round or refuse. If nothing differs from before, the command is
   aborted: an empty commit makes no step but marks the document as changed for good (`mSavedGone`).
 - Numbers are compared exactly. So a length that is typed as it is shown is a step, if the runway isn't exactly that long.
-- Sets: 0 is none and is left out first. So the value of a taxiway with one line on only some of its sides, {0, line}, can be written to others, and gives all their sides that line.
+- Sets: 0 is none and is left out first. So the value of a taxiway with one line on only some of its sides, {0, line}, can be written to others, and gives all their sides that line. One that reads {0, line} itself has the value already and stays as it is, the source too; {line} alone fills all sides.
   An exclusive property then refuses a set of more than one (a taxiway with different lines), and all refuse a negative value (a line of an unknown kind). The old table never
   has several to write there: `AcceptEdit` takes only `int_val`, the one line that is highlighted in `WED_Line_Selector`.
 - No command may be open: both functions make their own.
@@ -309,8 +309,8 @@ What the new property table is to use, and later the map's tool options. So far 
   whatever command is open at the end, through the archive. If an earlier command was committed, the name has changed, so the last one is committed too, even if it is empty.
 - **`WED_IsWriting`** is true from before the first change until the last command is closed, for the whole program. No view may end an edit, close an editor or reset a model then.
   A view that hears of a change meanwhile notes it and gives `WED_AfterWriting` a function, which runs once, when no command is open and before `WED_WriteProperty` returns. Not every write ends with a message:
-  one that is given up sends only the redraw of `AbortCommand`. The function must check that its view is still there: the document of another window can close in that loop.
-- A write from inside that loop is refused (false), as a command in a command would cost both (decision 139). After `WED_AfterWriting` writes work again.
+  one that is given up sends only the redraw of `AbortCommand`. If an exception ends the write, the functions are dropped. The function must check that its view is still there: the document of another window can close in that loop.
+- A write from inside that loop is refused (false), as a command in a command would cost both (decision 139). So ask `WED_IsWriting()` first and never take false for saved. `WED_DeleteProperty` does nothing then. After `WED_AfterWriting` writes work again.
 
 ### Hierarchy as a Qt model (`WED_HierarchyModel.qt.*`)
 The model of the tree in `WED_HierarchyPanel`, which has replaced the old hierarchy pane.
@@ -362,6 +362,7 @@ A `QTreeView` over that model, in a dock panel that is a tab behind the library.
   - **`Rename` can show an alert, and its event loop runs inside `QAbstractItemView::commitData`,** which uses the editor afterwards. A `Fill` or `closeEditor` in there deletes the editor, and WED crashes (tried). So while `WED_IsWriting()`, `EndEdit` does nothing,
     messages are only noted in `mMissed`, and `closeEditor` is overridden to do nothing: Qt calls it too, as its delegate only queues what Return does. With a click or Ctrl+S right after Return, that call runs in the loop of the alert (tried, crash).
     Whoever began the write closes the editor after it. A new function that fills the tree or closes the editor must do the same. The search field doesn't: nobody can type there while the box is open.
+  - The tree redraws on `msg_ArchiveChangedEphemerally`, but does no more: it comes for each change in a command, and at the end of one that is given up. Else a refused name that was drawn behind the question stays.
   - The write can also be one of another view. So `ReceiveMessage` itself asks `WED_AfterWriting` to do what is in `mMissed`, not `Rename`.
   - `Fill` closes the editor without saving. Qt then gives the focus to any other widget, so `Update` gives it back to the tree, but only if the editor still had it.
 - A click elsewhere can end an edit that shows an alert. Qt delivers the press only after that, and the release never comes. So `mousePressEvent` asks `XQt_IsReleaseLost`, and ends the gesture at once; see [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
