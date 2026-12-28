@@ -14466,6 +14466,17 @@ private Q_SLOTS:
 		SelectAt(doc, { apt });
 		model.Fill();
 		QCOMPARE(model.columnCount(), 1);
+
+		// The same object with one property more
+		const int rows = model.rowCount();
+		QVERIFY(!at(apt, "City|Locality").isValid());
+		apt->StartCommand("Metadata");
+		static_cast<WED_Airport *>(apt)->AddMetaDataKey("city", "Delft");
+		apt->CommitCommand();
+		QVERIFY(model.WouldChange());
+		model.Fill();
+		QCOMPARE(model.rowCount(), rows + 1);
+		QCOMPARE(at(apt, "City|Locality").data().toString(), QString("Delft"));
 		model.Detach();
 		QVERIFY(!model.rowCount() && !model.columnCount() && !model.WouldChange());
 	}
@@ -14563,6 +14574,12 @@ private Q_SLOTS:
 		MODEL_TAKES(route, "Name", QVariant(), WED_PropertyModel::AllRole, [&] { return CellOf(hangar, "Name").val.string_val == "09/27" && CellOf(sign, "Name").val.string_val == "{@R}09-27"; });
 		MODEL_REFUSES(runway, "Width", QVariant(), WED_PropertyModel::AllRole);		// no other has it
 		MODEL_REFUSES(runway, "Width", QString("1,234"), WED_PropertyModel::AllRole);
+
+		// Partly checked is no value, also where it would be a change
+		QVERIFY(model.setData(at(hangar, "Locked"), Qt::Checked, Qt::CheckStateRole));
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(!model.setData(at(hangar, "Locked"), Qt::PartiallyChecked, Qt::CheckStateRole)); }), QStringList());
+		QCOMPARE(CellOf(hangar, "Locked").val.int_val, 1);
+		doc.w->HandleCommand(gui_Undo);
 
 		// Nothing is written while something else asks
 		bool nested = true;
