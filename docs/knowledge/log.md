@@ -266,3 +266,4 @@
 2026-12-28 | update | Docked panels get a `StyleChange` when the system goes from light to dark, for the buttons in their titles → gui-framework.md
 2026-12-28 | update | `window/maximized`: a document window that was maximized when saved opens so again → wed-ui-panes.md
 2026-12-28 | fix | Table of properties: a double click leaves the list of a choice open on Windows too (`ChoiceBox::IsSecondClick`) → wed-ui-panes.md
+2026-12-28 | fix | Table of properties: an open field fills its cell in the style of Windows 11 too → wed-ui-panes.md

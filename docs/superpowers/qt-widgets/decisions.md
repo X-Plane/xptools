@@ -1584,3 +1584,11 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reason:** the first makes every single click slow, the second changes how lists look on Windows.
 - **Cost:** who wants to close the list with a second click has to wait for that time, half a second by default. Only for the table's boxes: the library's is an ordinary one, where a second click closes it.
 - **Reverse:** `IsSecondClick` in `WED_PropertyDelegate.qt.cpp`.
+
+## 162. An open field fills its cell in the property table (2026-12-28, fixes for Windows)
+
+- **Question:** Qt puts a field where the text of the cell is. The style of Windows 11 moves that 6 pixels to the right in a table, to have room for its mark of the current row. So the field began there, with the mark on its left, but the boxes for choices fill the cell.
+- **Options:** leave it, and let the test ask the style; fill the cell.
+- **Choice:** fill the cell, for all editors.
+- **Reason:** fields and boxes of a column begin at the same place, and it is so with all other styles that were tried. The text is 3 pixels left of the values above and below; before it was 3 pixels right of them. The mark is hidden while the field is open, but the field has its own line.
+- **Reverse:** `updateEditorGeometry` in `WED_PropertyDelegate.qt.cpp`.
