@@ -7,7 +7,8 @@ What was built, how well it works, and what the next plans need to know. Written
 Numbers in brackets such as (24) are entries in [decisions.md](decisions.md).
 
 **In short:** a document window is a `QMainWindow`. The library is a `QDockWidget` with a search field, a box and a `QTreeView`. All else is still one
-OpenGL area in the middle, with WED's old panes. It works on Linux, on Wayland and X11. **Nothing was compiled or run on Windows or macOS.**
+OpenGL area in the middle, with WED's old panes. It works on Linux, on Wayland and X11. At that time nothing was compiled or run on Windows or macOS; since then CI does,
+see [Not checked](#not-checked).
 
 | Before | After, light |
 |---|---|
@@ -115,7 +116,9 @@ Most important first. Each has its way back in `decisions.md`.
 
 ## Not checked
 
-- **Windows and macOS: all of it.** `poc/qt` (5a4ca6d3e, merged in) passed its CI on both, this branch has no CI run, as nothing is pushed.
+- **Windows and macOS: not tried by hand in this work.** CI builds WED on both. It runs both test programs on Windows, and on the Mac only `XWinQtTest`:
+  **`WEDQtTest`, and with it every test of the library, the dialogs and the hierarchy, has never run on a Mac.** The next task changes that.
+- **The MCP phases and the comparison with the old program run in no CI,** only by hand on Linux.
 - The real desktop. The virtual display runs the same KWin; GNOME, other window managers and several screens were not tried.
 - Input methods other than IBus with Korean, and any on X11.
 - Real X11 without Xwayland.
@@ -402,10 +405,22 @@ selection, names, lock and visibility. How it works is in [wed-ui-panes.md](../.
 | Check | wl | x11 |
 |---|---|---|
 | `XWinQtTest` | 580 / 0 / 16 | 589 / 0 / 7 |
-| `WEDQtTest` | 738 / 0 / 11 | 747 / 0 / 2 |
+| `WEDQtTest` | 754 / 0 / 11 | 763 / 0 / 2 |
 | MCP phases 1, 2, 3, checks | 20, 40, 12 / 0 failed | the same |
 | Parity with the old program, panels open and closed | 0 differences in both | 0 differences in both |
 | 69 tests of this part and their neighbours in `WEDQtTest` with AddressSanitizer | 162 / 0 / 9, no report | 170 / 0 / 1, no report |
+
+The parity test and AddressSanitizer ran before the fixes of the final review, the other three after them.
+
+**What CI runs of it,** at each push; run 15 (962f85181, before those fixes) was green on all three:
+
+| System | Built | Tests |
+|---|---|---|
+| Windows | everything | both programs (run 9: `WEDQtTest` 641 passed, `XWinQtTest` 575) |
+| Mac | WED, the tools and `XWinQtTest` | only `XWinQtTest`. **`WEDQtTest` is neither built nor run there, so no test of the hierarchy has ever run on a Mac** (until the next task changes it) |
+| Linux, X11 and Wayland | everything | both programs |
+
+No CI runs the MCP phases or the parity test.
 
 The skipped ones in `WEDQtTest` on Wayland are mostly tests with a mouse of their own, which run on X11. AddressSanitizer ran before the fix for floating panels on X11, which came last.
 
@@ -460,7 +475,7 @@ Keys and search:
 | Drag 100 objects into another group / undo it | 791 / 183 | 474 / 189 |
 | Cursor in the search field, for each second | 364 | 5-8 |
 
-So opening takes about 0.2 s longer, a click is as fast, and search and folders are faster. Most of a click is the map's redraw (part 10). After the import only the airport is open, its 22 groups are closed, and they stay so after saving and opening.
+So opening takes about 0.2 s longer, a click is about as fast, and search and folders are faster. Most of a click is the map's redraw (part 10). After the import only the airport is open, its 22 groups are closed, and they stay so after saving and opening.
 
 **The same changes in the old and the new WED** (rename, lock, hide, three drags, delete) gave the same objects. The files differ only in the map's view, in `window/main_split2`, and in the stored defaults for roughness, which the old WED reads wrongly with a German or
 similar system (0.25 becomes 0).

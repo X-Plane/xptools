@@ -231,12 +231,12 @@ void	XWinQtImpl::ShowWindow(void)
 	// nothing must be sent to our XWin in there.
 	showing = true;
 	// Qt shows a floating panel of a stored layout at once. On Wayland it then doesn't belong to us, and stays behind us.
-	// Not on X11: there it does, and KWin takes a window that is hidden and shown again at once off the screen for good.
-	const bool x11 = QGuiApplication::platformName() == "xcb";
+	// Only there: elsewhere it does, and on X11 KWin takes a window that is hidden and shown again at once off the screen for good.
+	const bool wayland = QGuiApplication::platformName().startsWith("wayland");
 	QList<QDockWidget *> floating;
 	for (const Panel& p : panels)
-		if (!x11 && !isVisible() && p.dock->isFloating() && p.dock->isVisible()) { p.dock->hide(); floating << p.dock; }
-	if (!isVisible() && windowHandle() && QGuiApplication::platformName().startsWith("wayland")) RenewSurface(windowHandle());
+		if (wayland && !isVisible() && p.dock->isFloating() && p.dock->isVisible()) { p.dock->hide(); floating << p.dock; }
+	if (wayland && !isVisible() && windowHandle()) RenewSurface(windowHandle());
 	show();
 	if (owner)						// else they are gone with it
 		for (QDockWidget * dock : floating) dock->show();
