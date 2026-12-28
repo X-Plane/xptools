@@ -27,6 +27,7 @@
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -38,6 +39,7 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScrollBar>
+#include <QShortcut>
 #include <QSpinBox>
 #include <QToolBar>
 #include <QToolButton>
@@ -2023,6 +2025,48 @@ struct PropertyTable {
 		if (!there || !List() || !Box()) return false;
 		Box()->view()->setCurrentIndex(Box()->model()->index(Box()->currentIndex(), 0));		// the system can say that its mouse is over another one
 		return true;
+	}
+	// The editor in a popup, and the list with check boxes in it
+	WED_PopupEditor *	Popup(void) const		{ return dynamic_cast<WED_PopupEditor *>(WED_GetCellEditor(table)); }
+	QListWidget *		Ticks(void) const		{ return Popup() ? qobject_cast<QListWidget *>(Popup()->Content()) : nullptr; }
+	bool		Pops(std::function<void(void)> open) const			// true if this opens the popup
+	{
+		KeepPopup keep;
+		open();
+		const bool there = QTest::qWaitFor([&] { return List() && Ticks() && Ticks()->window() == List(); });
+		if (QGuiApplication::platformName() == "wayland") QTest::qWaitFor([&] { return List() && QGuiApplication::focusWindow() == List()->windowHandle(); });
+		QTest::qWait(50);
+		return there && List() && Ticks();
+	}
+	QStringList	Ticked(void) const
+	{
+		QStringList all;
+		for (int n = 0; Ticks() && n < Ticks()->count(); ++n)
+			if (Ticks()->item(n)->checkState() == Qt::Checked) all << Ticks()->item(n)->text();
+		return all;
+	}
+	QListWidgetItem *	TickItem(const char * name) const	{ return Ticks()->findItems(name, Qt::MatchExactly).value(0); }
+	QPoint		TickAt(const char * name, bool box) const			// in the popup: on the check box, or on the text
+	{
+		QListWidget * list = Ticks();
+		list->scrollToItem(TickItem(name));
+		const QRect row = list->visualItemRect(TickItem(name));
+		return list->viewport()->mapTo(List(), QPoint(box ? row.left() + 10 : row.right() - 5, row.center().y()));
+	}
+	void		Tick(const char * name, bool box = false, Qt::KeyboardModifiers m = Qt::NoModifier) const	{ QTest::mouseClick(List()->windowHandle(), Qt::LeftButton, m, TickAt(name, box)); }
+	void		HeldKey(int key, Qt::KeyboardModifiers m = Qt::NoModifier, const char * text = "") const		// repeats, to whatever has the keyboard
+	{
+		for (int n = 0; n < 5; ++n)									// an odd number, as two ticks are none
+		{
+			QWindow * to = List() ? List()->windowHandle() : window.windowHandle();
+			QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(to, QEvent::KeyPress, key, m, text, true);
+			QTest::qWait(10);
+		}
+	}
+	static void	ClickNow(QWindow * w, const QPoint& at, Qt::KeyboardModifiers m = Qt::NoModifier)		// and nothing from the event loop yet
+	{
+		for (bool down : { true, false })
+			QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(w, at, w->mapToGlobal(at), down ? Qt::LeftButton : Qt::NoButton, Qt::LeftButton, down ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease, m);
 	}
 	// On Wayland the window has the keyboard back only some time after a list is closed
 	bool		HasFocus(void) const	{ return QTest::qWaitFor([&] { return table->hasFocus() && QGuiApplication::focusWindow() == window.windowHandle(); }); }
@@ -16124,6 +16168,435 @@ private Q_SLOTS:
 		QVERIFY(WED_SameValue(value(thing), wanted));
 		QVERIFY(WED_SameValue(value(other), changes == "all" ? wanted : other_first));
 		if (!by.endsWith("Tab")) QVERIFY(t.Current() == prop && t.HasFocus());
+	}
+
+	void	WithSets(Doc& doc)
+	{
+		doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ThingsToEdit().c_str()), string());
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), R"([
+			{"class": "WED_ExclusionZone", "props": {"hierarchy.name": "Other zone", "excluzions.exclusion": ["Facades"]}, "children": [
+				{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.0, "point.longitude": -71.02}},
+				{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.01, "point.longitude": -71.01}}]},
+			{"class": "WED_RampPosition", "props": {"hierarchy.name": "Other ramp", "ramp_start.traffic": ["Helicopters"], "point.latitude": 42.005, "point.longitude": -71.001}}])"), string());
+	}
+	#define SETS(doc)	do { WithSets(doc); if (QTest::currentTestFailed()) return; } while (0)
+
+	void severalChoices()
+	{
+		Doc doc;
+		SETS(doc);
+		SelectThings(doc, { "Zone" });
+		PropertyTable t(doc, QSize(400, 500));
+		SHOW(t);
+		QWindow * w = t.window.windowHandle();
+		const string name = "Exclusions";
+		const QStringList none, step("Change Exclusions"), first("Objects");
+		const auto text = [&] { return t.Find(name).data().toString(); };
+		const auto key = [&](QEvent::Type type, int code, const char * typed) { QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, type, code, Qt::NoModifier, typed); };
+
+		// Each way in opens it, ticks nothing, and the key that did it does nothing more while it is held. The first row is the current one.
+		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
+		for (const char * in : { "click", "double click", "F2", "letter", "Space", "Tab", "input method" })
+		{
+			const QString how = in;
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				t.At(name);
+				t.table->setFocus();
+				t.table->setCurrentIndex(how == "Tab" ? t.model->index(t.Find(name).row() - 1, 0) : t.Find(name));
+				QVERIFY(t.HasFocus());
+				const int code = how == "F2" ? (APL ? Qt::Key_Return : Qt::Key_F2) : how == "Space" ? Qt::Key_Space : Qt::Key_D;
+				const char * typed = how == "Space" ? " " : how == "letter" ? "d" : APL ? "\r" : "";
+				const bool is_key = how == "F2" || how == "Space" || how == "letter";
+				QVERIFY2(t.Pops([&]
+				{
+					if (how == "click")					t.Cell(name);
+					else if (how == "double click")		QTest::mouseDClick(w, Qt::LeftButton, Qt::NoModifier, t.At(name));
+					else if (how == "Tab")				t.table->setCurrentIndex(t.Find(name)), t.table->edit(t.Find(name));		// as Qt does it for Tab
+					else if (how == "input method")		t.Compose("", "d");
+					else								key(QEvent::KeyPress, code, typed);
+				}), in);
+				if (is_key) t.HeldKey(code, Qt::NoModifier, typed);
+				if (is_key) t.HeldKey(Qt::Key_Return, Qt::ControlModifier, "\r");		// opens it on the Mac
+				QVERIFY2(t.Pops([] { }), in);
+				if (is_key) key(QEvent::KeyRelease, code, typed);
+				QCOMPARE(t.Ticked(), first);
+				if (how != "letter") QCOMPARE(t.Ticks()->currentRow(), 0);
+				QCOMPARE(t.Popup()->geometry(), t.table->visualRect(t.Find(name)));
+				QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(t.Ticks()));
+				t.ListKey(Qt::Key_Escape);
+				QVERIFY2(t.IsClosed() && t.HasFocus(), in);
+				QCOMPARE(t.Current(), name);
+			}), none);
+			if (QTest::currentTestFailed()) return;
+		}
+		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+
+		// All choices are there. Ticks with the mouse, on the box and beside it, and with keys: one step, when it closes
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(t.Pops([&] { t.Cell(name); }));
+			PropertyDict_t all;
+			WED_PropertyChoices(doc.Find("Zone"), CellOf(doc.Find("Zone"), name), all);
+			QCOMPARE(t.Ticks()->count(), int(all.size()));
+			t.Tick("Facades");
+			t.Tick("Forests", true);
+			QCOMPARE(t.Ticked(), QStringList({ "Objects", "Facades", "Forests" }));
+			t.Ticks()->setCurrentItem(t.TickItem("Objects"));
+			t.ListKey(Qt::Key_Space);
+			t.HeldKey(Qt::Key_Space, Qt::NoModifier, " ");
+			QCOMPARE(t.Ticked(), QStringList({ "Facades", "Forests" }));
+			t.ListKey(Qt::Key_Down);
+			t.ListKey(Qt::Key_Space);
+			QCOMPARE(t.Ticked(), QStringList("Forests"));
+			t.Tick("Lines");
+			QCOMPARE(text(), QString("Objects"));					// nothing is written yet
+			QTest::mouseClick(w, Qt::LeftButton, Qt::NoModifier, QPoint(1, 1));
+			QVERIFY(t.IsClosed());
+		}), step);
+		QCOMPARE(text(), QString("Forests, Lines"));
+		doc.w->HandleCommand(gui_Undo);
+		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+
+		// Two quick clicks are two ticks, and one that ends elsewhere is none
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(t.Pops([&] { t.Cell(name); }));
+			QTest::mouseDClick(t.List()->windowHandle(), Qt::LeftButton, Qt::NoModifier, t.TickAt("Facades", false));
+			QCOMPARE(t.Ticked(), first);
+			QTest::mousePress(t.List()->windowHandle(), Qt::LeftButton, Qt::NoModifier, t.TickAt("Facades", false));
+			QTest::mouseRelease(t.List()->windowHandle(), Qt::LeftButton, Qt::NoModifier, t.TickAt("Objects", false));
+			QTest::mouseClick(t.List()->windowHandle(), Qt::RightButton, Qt::NoModifier, t.TickAt("Facades", false));
+			QCOMPARE(t.Ticked(), first);
+			t.ListKey(Qt::Key_Return);
+			QVERIFY(t.IsClosed());
+		}), none);
+
+		// A change from outside, as the document redraws the table: the ticks stay
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(t.Pops([&] { t.Cell(name); }));
+			t.Tick("Facades");
+			emit t.model->dataChanged(t.Find(name), t.Find(name));
+			QCOMPARE(t.Ticked(), QStringList({ "Objects", "Facades" }));
+			t.ListKey(Qt::Key_Escape);
+			QVERIFY(t.IsClosed());
+		}), none);
+
+		// None at all. A ramp must have one, and refuses that as it always has.
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(t.Pops([&] { t.Cell(name); }));
+			t.Tick("Objects");
+			t.ListKey(Qt::Key_Return);
+			QVERIFY(t.IsClosed());
+		}), step);
+		QCOMPARE(text(), QString("None"));
+		SelectThings(doc, { "Ramp" });
+		t.model->Fill();
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(t.Pops([&] { t.Cell("Equipment Type"); }));
+			t.Tick("Props");
+			t.ListKey(Qt::Key_Return);
+			QVERIFY(t.IsClosed());
+		}), none);
+		QCOMPARE(t.Find("Equipment Type").data().toString(), QString("Props"));
+
+		// The table goes while it is open
+		QVERIFY(t.Pops([&] { t.Cell("Equipment Type"); }));
+	}
+
+	void setEdits_data()
+	{
+		QTest::addColumn<QString>("name");
+		QTest::addColumn<QStringList>("things");				// the edited one first, with "had". The other one has another value.
+		QTest::addColumn<QString>("tick");
+		QTest::addColumn<QString>("by");
+		QTest::addColumn<QString>("changes");					// "", "one", or "all"
+		const std::pair<const char *, const char *> ends[] = {
+			{ "Return", "" }, { "Enter", "" }, { "Escape", "" }, { "Tab", "" }, { "Shift+Tab", "" }, { "outside", "" }, { "Ctrl+outside", "" }, { "cell", "" }, { "Ctrl+cell", "" }, { "other cell", "" },
+			{ "F4", "" }, { "Alt+Down", "" }, { "keyboard goes", "" }, { "Alt, keyboard goes", "" }, { "end, save", "" }, { "end, drop", "" }, { "filled again", "" },
+			{ "Ctrl+Return", "all" }, { "Alt+Return", "all" }, { "Ctrl+Alt+Return", "" }, { "Ctrl+Tab", "" }, { "Ctrl+Shift+Tab", "" }, { "Alt+Tab", "" }, { "held Ctrl+Return", "all" }, { "held Ctrl+Tab", "" },
+			{ "tick, Return", "one" }, { "tick, Enter", "one" }, { "tick, Escape", "" }, { "tick, Tab", "one" }, { "tick, Shift+Tab", "one" }, { "tick, outside", "one" }, { "tick, Ctrl+outside", "one" },
+			{ "tick, Alt+outside", "one" }, { "tick, cell", "one" }, { "tick, Ctrl+cell", "one" }, { "tick, other cell", "one" },
+			{ "tick, F4", "one" }, { "tick, Ctrl+F4", "one" }, { "tick, Alt+Down", "one" }, { "tick, keyboard goes", "one" }, { "tick, Ctrl, keyboard goes", "one" }, { "tick, Alt, keyboard goes", "one" },
+			{ "tick, end, save", "one" }, { "tick, end, drop", "" }, { "tick, outside, end, drop", "" }, { "tick, Ctrl+outside, end, save", "one" }, { "tick, filled again", "" },
+			{ "tick, Ctrl+Return", "all" }, { "tick, Alt+Return", "all" }, { "tick, Ctrl+Alt+Return", "one" }, { "tick, Ctrl+Tab", "all" }, { "tick, Ctrl+Shift+Tab", "all" }, { "tick, Alt+Tab", "all" },
+			{ "tick, Ctrl+Alt+Tab", "one" }, { "tick, held Ctrl+Return", "all" }, { "tick, held Return", "one" }, { "tick, held Ctrl+Tab", "all" }, { "tick, Ctrl+Return, then Return", "all" },
+			{ "tick, Return, then Ctrl+Return", "one" }, { "tick with Ctrl, Return", "one" }, { "tick twice, Return", "" }, { "tick twice, outside", "" }, { "tick twice, Ctrl+Tab", "" } };
+		for (auto& [by, changes] : ends) QTest::addRow("zone, %s", by) << "Exclusions" << QStringList({ "Zone", "Other zone" }) << "Forests" << by << changes;
+		for (auto& [by, changes] : ends)						// stored in another way
+			if (QString(by).endsWith("Return") && !QString(by).contains(", then")) QTest::addRow("ramp, %s", by) << "Equipment Type" << QStringList({ "Ramp", "Other ramp" }) << "Jets" << by << changes;
+	}
+	void setEdits()											// how the edit of several choices ends, and who gets them
+	{
+		QFETCH(QString, name);
+		QFETCH(QStringList, things);
+		QFETCH(QString, tick);
+		QFETCH(QString, by);
+		QFETCH(QString, changes);
+		Doc doc;
+		SETS(doc);
+		SelectThings(doc, things);
+		PropertyTable t(doc, QSize(600, 600));
+		SHOW(t);
+		QWindow * w = t.window.windowHandle();
+		const string prop = name.toStdString();
+		WED_Thing * thing = doc.Find(things[0].toStdString()), * other = doc.Find(things[1].toStdString());
+		const auto at = [&] { return t.model->Find(thing->GetID(), prop); };
+		const auto value = [&](WED_Thing * of) { return CellOf(of, prop).val.set_val; };
+		const set<int> first = value(thing), other_first = value(other);
+		QVERIFY(first != other_first && first.size() == 1);
+		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
+		const QString last = by.section(", ", by.contains(", then") || by.contains("keyboard goes") || by.contains("end,") ? -2 : -1);
+		Qt::KeyboardModifiers m;
+		if (last.contains("Ctrl")) m |= Qt::ControlModifier;
+		if (last.contains("Alt")) m |= Qt::AltModifier;
+		if (last.contains("Shift+")) m |= Qt::ShiftModifier;
+		set<int> wanted = first;
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(t.Pops([&] { t.Cell(prop, at().column()); }));
+			if (by.startsWith("tick"))
+			{
+				t.Tick(tick.toUtf8().constData(), false, by.startsWith("tick with Ctrl") ? Qt::ControlModifier : Qt::NoModifier);
+				if (by.startsWith("tick twice"))	t.Tick(tick.toUtf8().constData());
+				else								wanted.insert(t.TickItem(tick.toUtf8().constData())->data(Qt::UserRole).toInt());
+			}
+			const auto press = [&](QWindow * to, int key, Qt::KeyboardModifiers with) { QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(to, QEvent::KeyPress, key, with, key == Qt::Key_Tab || key == Qt::Key_Backtab ? "\t" : "\r"); };
+			if (by.contains("outside"))		PropertyTable::ClickNow(w, QPoint(1, 1), by.contains("Ctrl+") ? Qt::ControlModifier : by.contains("Alt+") ? Qt::AltModifier : Qt::NoModifier);
+			if (last.endsWith("other cell"))		t.Cell("Name", at().column());
+			else if (last.endsWith("cell"))
+			{
+				QTest::qWait(QApplication::doubleClickInterval() + 50);
+				t.Cell(prop, at().column(), m);
+			}
+			else if (by.endsWith("keyboard goes"))					// to another program, as with Alt+Tab, and comes back
+			{
+				if (m) press(t.List()->windowHandle(), m & Qt::AltModifier ? Qt::Key_Alt : Qt::Key_Control, m);
+				for (QWindow * to : { static_cast<QWindow *>(nullptr), w })
+				{
+					QWindowSystemInterface::handleFocusWindowChanged<QWindowSystemInterface::SynchronousDelivery>(to, Qt::ActiveWindowFocusReason);
+					QTest::qWait(50);
+					QVERIFY(!t.List() && !t.Popup());
+				}
+				if (m) QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyRelease, m & Qt::AltModifier ? Qt::Key_Alt : Qt::Key_Control, Qt::NoModifier);
+			}
+			else if (by.endsWith("filled again"))
+			{
+				WED_GetSelect(doc.d)->Clear();						// no step for this
+				t.model->Fill();
+			}
+			else if (by.contains("end,"))
+			{
+				QVERIFY(WED_EndCellEdit(t.table, by.endsWith("save")));
+				QVERIFY(!WED_GetCellEditor(t.table) && !t.List());		// at once
+				QCOMPARE(value(thing) == first, changes.isEmpty());
+			}
+			else if (!by.contains("outside"))
+			{
+				const int key = last.contains("Return") ? Qt::Key_Return : last.endsWith("Enter") ? Qt::Key_Enter : last.endsWith("Shift+Tab") ? Qt::Key_Backtab : last.endsWith("Tab") ? Qt::Key_Tab
+					: last.endsWith("Down") ? Qt::Key_Down : last.endsWith("F4") ? Qt::Key_F4 : Qt::Key_Escape;
+				if (by.contains(", then"))							// before Qt saves
+				{
+					press(t.List()->windowHandle(), key, by.contains("Ctrl+Return, then") ? Qt::ControlModifier : Qt::NoModifier);
+					QVERIFY(!t.List() && value(thing) == first);
+					press(w, key, by.contains("then Ctrl") ? Qt::ControlModifier : Qt::NoModifier);
+				}
+				else press(t.List()->windowHandle(), key, m);
+				if (last.contains("held")) t.HeldKey(key, m, key == Qt::Key_Return ? "\r" : "\t");
+				QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyRelease, key, Qt::NoModifier);
+			}
+			QTest::qWait(50);
+			if (last.endsWith("Tab")) QVERIFY(t.table->currentIndex() != at());		// it goes on
+			if (last.endsWith("Tab") || last.endsWith("other cell"))	WED_EndCellEdit(t.table, false);
+			QVERIFY(t.IsClosed());
+			QTest::qWait(50);
+			QVERIFY(t.IsClosed());								// and stays so
+		}), changes.isEmpty() ? QStringList() : QStringList("Change " + name));
+		if (QTest::currentTestFailed()) return;
+		if (changes.isEmpty())
+		{
+			if (by.endsWith("filled again")) SelectThings(doc, things);
+			QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+			return;
+		}
+		QCOMPARE(value(thing), wanted);
+		QCOMPARE(value(other), changes == "all" ? wanted : other_first);		// all of it: the other one loses what the first hasn't
+		if (!last.endsWith("Tab") && !last.endsWith("other cell") && !by.contains("outside")) QVERIFY(t.Current() == prop && t.HasFocus());
+	}
+
+	void setCellsInARow()									// Tab from popup to popup, and from a field into one
+	{
+		Doc doc;
+		SETS(doc);
+		SelectThings(doc, { "Zone", "Other zone" });
+		PropertyTable t(doc, QSize(600, 500));
+		SHOW(t);
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(t.Pops([&] { t.Cell("Exclusions", 0); }));
+			t.Tick("Forests");
+			QVERIFY(t.Pops([&] { t.ListKey(Qt::Key_Tab); }));
+			QCOMPARE(t.table->currentIndex(), t.Find("Exclusions", 1));
+			t.Tick("Forests");
+			QVERIFY(t.Pops([&] { t.ListKey(Qt::Key_Backtab, Qt::ShiftModifier); }));
+			QCOMPARE(t.table->currentIndex(), t.Find("Exclusions", 0));
+			t.ListKey(Qt::Key_Escape);
+			QVERIFY(t.IsClosed() && t.HasFocus());
+		}), QStringList({ "Change Exclusions", "Change Exclusions" }));
+		for (const char * thing : { "Zone", "Other zone" }) QCOMPARE(CellOf(doc.Find(thing), "Exclusions").val.set_val.size(), size_t(2));
+	}
+
+	void keepsUnknownValues()								// that the list doesn't have. No property of WED has one now.
+	{
+		struct Fake : public IPropertyObject {
+			int		FindProperty(const char *) const override							{ return 0; }
+			int		CountProperties(void) const override								{ return 1; }
+			void	GetNthPropertyInfo(int, PropertyInfo_t&) const override				{ }
+			void	GetNthPropertyDict(int, PropertyDict_t& dict) const override
+			{
+				dict[1] = { "One", true };
+				dict[2] = { "Two", true };
+				dict[3] = { "Three", false };
+			}
+			void	GetNthPropertyDictItem(int, int, string& item) const override		{ item = "?"; }
+			void	GetNthProperty(int, PropertyVal_t&) const override					{ }
+			void	SetNthProperty(int, const PropertyVal_t&) override					{ }
+			void	DeleteNthProperty(int) override										{ }
+		} fake;
+		WED_PropertyCell cell;
+		cell.index = 0;
+		cell.info.prop_kind = cell.val.prop_kind = prop_EnumSet;
+		cell.val.set_val = { 1, 3, 77 };
+		cell.can_edit = true;
+		QWidget parent;
+		QWidget * editor = WED_PropertyDelegate::MakeEditor(&parent, &fake, cell, nullptr);
+		WED_PopupEditor * popup = dynamic_cast<WED_PopupEditor *>(editor);
+		QVERIFY(popup);
+		WED_PropertyDelegate::SetEditor(editor, &fake, cell);
+		QListWidget * list = qobject_cast<QListWidget *>(popup->Content());
+		QVERIFY(list && list->count() == 3);
+		QVERIFY(!(list->item(2)->flags() & Qt::ItemIsEnabled) && list->item(2)->checkState() == Qt::Checked);
+		PropertyVal_t out;
+		QVERIFY(!WED_PropertyDelegate::GetEditor(editor, cell, out));
+		list->item(1)->setCheckState(Qt::Checked);
+		QVERIFY(WED_PropertyDelegate::GetEditor(editor, cell, out));
+		QCOMPARE(out.set_val, set<int>({ 1, 2, 3, 77 }));
+		list->item(0)->setCheckState(Qt::Unchecked);
+		QVERIFY(WED_PropertyDelegate::GetEditor(editor, cell, out));
+		QCOMPARE(out.set_val, set<int>({ 2, 3, 77 }));
+	}
+
+	void popupStaysOnTheScreen()
+	{
+		if (QGuiApplication::platformName() == "wayland") QSKIP("nobody knows where a window is, and the compositor places the popup");
+		Doc doc;
+		SETS(doc);
+		SelectThings(doc, { "Zone" });
+		PropertyTable t(doc, QSize(300, 300));
+		SHOW(t);
+		const QRect screen = t.window.screen()->availableGeometry();
+		struct { QPoint to; bool below; } places[] = { { screen.topLeft(), true }, { screen.bottomRight() - QPoint(250, 260), false }, { QPoint(screen.right() - 60, screen.top() + 20), true } };
+		for (auto& [to, below] : places)
+		{
+			t.window.move(to);
+			QTest::qWait(100);
+			QVERIFY(t.Pops([&]
+			{
+				t.table->setFocus();
+				t.table->setCurrentIndex(t.Find("Exclusions"));
+				t.table->edit(t.Find("Exclusions"));
+			}));
+			const QRect popup = t.List()->frameGeometry(), cell(t.Popup()->mapToGlobal(QPoint()), t.Popup()->size());
+			QVERIFY2(screen.contains(popup), qPrintable(QString("%1,%2 %3 x %4").arg(popup.x()).arg(popup.y()).arg(popup.width()).arg(popup.height())));
+			if (below)	QCOMPARE(popup.top(), cell.bottom() + 1);
+			else		QCOMPARE(popup.bottom(), cell.top() - 1);
+			QVERIFY(!t.Ticks()->verticalScrollBar()->isVisible());
+			t.ListKey(Qt::Key_Escape);
+			QVERIFY(t.IsClosed());
+		}
+	}
+
+	void popupTakesEscape()									// before a shortcut of the window
+	{
+		Doc doc;
+		SETS(doc);
+		SelectThings(doc, { "Zone" });
+		PropertyTable t(doc, QSize(400, 500));
+		SHOW(t);
+		int taken = 0;
+		QShortcut escape(QKeySequence(Qt::Key_Escape), &t.window, [&] { ++taken; });
+		escape.setContext(Qt::ApplicationShortcut);
+		QVERIFY(t.Pops([&] { t.Cell("Exclusions"); }));
+		for (QWidget * to : { static_cast<QWidget *>(t.Ticks()), t.List() })
+		{
+			QKeyEvent e(QEvent::ShortcutOverride, Qt::Key_Escape, Qt::NoModifier);
+			e.ignore();
+			QCoreApplication::sendEvent(to, &e);
+			QVERIFY(e.isAccepted());
+		}
+		t.ListKey(Qt::Key_Escape);
+		QVERIFY(t.IsClosed());
+		QCOMPARE(taken, 0);
+	}
+
+	void popupEditorAlone()									// without a table, as in a tool bar
+	{
+		QWidget window;
+		QHBoxLayout * row = new QHBoxLayout(&window);
+		QListWidget * content = new QListWidget;
+		content->addItems({ "a", "b" });
+		WED_PopupEditor * popup = new WED_PopupEditor(nullptr, content);
+		popup->setMinimumSize(100, 30);
+		row->addWidget(popup);
+		QLineEdit * next = new QLineEdit;
+		row->addWidget(next);
+		QCOMPARE(popup->Content(), static_cast<QWidget *>(content));
+		window.show();
+		QTRY_VERIFY2((HasFocus(&window) && QApplication::activeWindow() == &window) || AskForFocus(&window), qPrintable(WhoHasFocus()));
+		QStringList ends;
+		popup->on_end = [&](bool save) { ends << (save ? "save" : "drop"); };
+		auto open = [&]
+		{
+			KeepPopup keep;
+			popup->setFocus();
+			popup->Open();
+			popup->Open();
+			const bool there = QTest::qWaitFor([&] { return content->isVisible() && QApplication::activePopupWidget() == content->window(); });
+			if (QGuiApplication::platformName() == "wayland") QTest::qWaitFor([&] { return QGuiApplication::focusWindow() == content->window()->windowHandle(); });
+			QTest::qWait(50);
+			return there && content->isVisible();
+		};
+		const std::pair<int, const char *> keys[] = { { Qt::Key_Return, "save" }, { Qt::Key_Enter, "save" }, { Qt::Key_Tab, "save" }, { Qt::Key_Escape, "drop" }, { Qt::Key_F4, "save" } };
+		for (auto& [key, end] : keys)
+		{
+			ends.clear();
+			QVERIFY(open());
+			qt_handleKeyEvent(content->window()->windowHandle(), QEvent::KeyPress, Qt::Key(key), Qt::NoModifier);
+			QVERIFY(ends.isEmpty() && !content->isVisible());		// from the event loop
+			QTest::qWait(50);
+			QCOMPARE(ends, QStringList(end));
+			if (key == Qt::Key_Tab) QCOMPARE(window.focusWidget(), static_cast<QWidget *>(next));
+			qt_handleKeyEvent(window.windowHandle(), QEvent::KeyRelease, Qt::Key(key), Qt::NoModifier);
+			QTRY_COMPARE(QGuiApplication::focusWindow(), window.windowHandle());
+		}
+		for (const char * how : { "close", "hide", "click, close", "click" })
+		{
+			ends.clear();
+			QVERIFY(open());
+			if (QString(how).startsWith("click")) PropertyTable::ClickNow(window.windowHandle(), QPoint(1, 1));
+			if (QString(how).endsWith("close"))	popup->Close();
+			if (how == string("hide"))			popup->hide();
+			QVERIFY(!content->isVisible());
+			QTest::qWait(50);
+			QCOMPARE(ends, how == string("click") ? QStringList("save") : QStringList());
+			popup->show();
+			QTRY_COMPARE(QGuiApplication::focusWindow(), window.windowHandle());
+		}
 	}
 
 	// Windows rolls the list out in 150 ms, and a key would go to the box in that time. In Qt's plain style of Windows, as on Linux only that has it.

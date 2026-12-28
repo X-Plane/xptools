@@ -3,6 +3,7 @@
 
 #include "WED_PropertyEdit.h"
 #include "XWin.qt.h"
+#include <QElapsedTimer>
 #include <QMouseEvent>
 #include <QPixmap>
 #include <QPointer>
@@ -11,6 +12,35 @@
 #include <functional>
 
 class	WED_PropertyModel;
+class	QFrame;
+
+// An editor that needs more room than a cell. It fills the cell, which shows through, and owns a popup with the content below it. Closing the popup ends
+// the edit, and all but Escape save. Return, Enter, Tab and Escape close it and then go to this widget, as if it had been typed into: a delegate of Qt ends
+// the edit with them as with any other editor. If nobody takes them, they end it through on_end.
+class WED_PopupEditor : public QWidget {
+public:
+	WED_PopupEditor(QWidget * parent, QWidget * content);
+
+	void						Open(void);			// below the cell, or above it if there is no room; inside the screen
+	void						Close(void);		// without a call of on_end
+	std::function<void(bool save)>	on_end;			// from the event loop, once. false after Escape. Not if the key that has ended it was taken
+	QWidget *					Content(void) const	{ return mContent; }
+
+protected:
+	bool		eventFilter(QObject * from, QEvent * e) override;
+	bool		event(QEvent * e) override;
+	void		hideEvent(QHideEvent * e) override;
+
+private:
+	void		End(bool save);
+
+	QFrame *	mFrame;
+	QWidget *	mContent;
+	bool		mOpen = false;
+	bool		mEnding = false;						// on_end is in the queue
+	bool		mPressed = false;						// a mouse button, on the cell
+	QElapsedTimer	mOpened;
+};
 
 // The editors for properties. MakeEditor, SetEditor and GetEditor know no table, so other views can use them too.
 class WED_PropertyDelegate : public QStyledItemDelegate {
@@ -109,7 +139,7 @@ public:
 
 	std::function<void(const QModelIndex& at, bool all)>	on_file;	// a file is wanted for it. From the event loop
 
-	// Also opens the list of a choice, if a key or a click has begun the edit. Tab only goes to the box. A file has no editor, see on_file.
+	// Also opens the list of a choice, if a key or a click has begun the edit. Tab only goes to the box. A popup opens always. A file has no editor, see on_file.
 	using WED_EditView<QTableView>::edit;
 	bool	edit(const QModelIndex& at, EditTrigger trigger, QEvent * e) override;
 

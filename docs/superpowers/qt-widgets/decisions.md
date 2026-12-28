@@ -1533,3 +1533,16 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Not covered, on the Mac:** Option alone types characters there, such as "@" on some keyboards. If it is still down at Return, the value goes to all. Alt+Return is the key of the old WED, so it stays; one undo takes it back.
 - **To try on a Mac:** type "@" with Option in a text with two objects selected, and press Return at once.
 - **Reverse:** `eventFilter` and `IsForAll` in `WED_PropertyDelegate.qt.cpp`.
+
+## 160. Several choices: when their popup closes, and who gets them (2026-12-28, part 9, Task 9)
+
+- **Question:** the old menu closed at each tick, and each was a step. Now one ticks in a popup that stays open. What does each way to close it do?
+- **Choice:** every one but Escape saves for this one object: Return, Tab, a click outside or on the cell, another program, and Alt+Down or F4. That is one undo step. Alt+Down and F4 save here though they drop the choice in a list (153): what is ticked was done on purpose, a marked row wasn't.
+- **For all selected objects** only Ctrl or Alt with Return, and with Tab if a tick was changed, as in 156. A Ctrl or Alt that is down at a click or when the keyboard goes (Alt+Tab) counts for nothing, nor does one at a tick.
+- **"For all" writes the whole set.** With A = Objects and B = Facades, a tick on Forests in A and Ctrl+Return, both have Objects and Forests, and **B has lost Facades**. The old WED did the same at each tick with Ctrl, and so does every other property. One undo brings it back. Not chosen: to give the others only what was changed. Then the same key would make them equal without a tick, and not with one.
+- **What the list doesn't have stays,** for the object whose popup it is. No property has such values now.
+- **A click anywhere in a row ticks it,** and two quick ones do it twice. Qt's list only takes the box itself.
+- **Tab opens the popup too,** unlike the list of a choice (153): closed, it would be an editor that shows and takes nothing.
+- **The line round the popup** has the colour of a placeholder text. The one of the style couldn't be seen in dark mode.
+- **To try on Windows and a Mac:** a click on the cell while its popup is open, a double click on the cell, and Alt+Tab with something ticked.
+- **Reverse:** `WED_PopupEditor`, `TickList` and `MakeTicks` in `WED_PropertyDelegate.qt.cpp`.

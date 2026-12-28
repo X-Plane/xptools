@@ -327,7 +327,7 @@ A column for each selected object, a row for each property that one of them has.
 - `bigSelection` in `WEDQtTest` measures it against a plain `QStandardItemModel`.
 
 ### Table of properties (`WED_PropertyDelegate.qt.*`)
-`WED_PropertyView`, a `QTableView` of that model, and `WED_PropertyDelegate` with its editors. No window uses them yet. Texts, numbers, yes/no, choices, roads and sets with one choice can be edited, and the view asks for files; for sets with several choices (and what else there is) `MakeEditor` returns null.
+`WED_PropertyView`, a `QTableView` of that model, and `WED_PropertyDelegate` with its editors. No window uses them yet. Texts, numbers, yes/no, choices, roads and sets can be edited, and the view asks for files; for what else there is (taxi signs) `MakeEditor` returns null.
 - **`WED_EditView<View>` is what this table and the tree of the hierarchy share:** a view of Qt whose editors write into the document. It refuses `closeEditor` while `WED_IsWriting()`, saves and closes after that write what ended in the middle of it (`commitData`), scrolls to a cell before a key opens its editor,
   ignores a second mouse button, and makes the release itself that a question has swallowed. Put into it what both need.
 - `MakeEditor`, `SetEditor` and `GetEditor` know no table, only a `WED_PropertyCell`. `SetEditor` notes the text that it has put in, and `GetEditor` is false as long as that is still there. So a field that was only looked at saves nothing: the
@@ -358,6 +358,15 @@ A column for each selected object, a row for each property that one of them has.
 - A taxiway whose sides have several lines, or a line on only some ({0, line}), has none chosen (index -1), and the box shows them as its placeholder. So each line can be picked for all sides.
 - **Pictures of lines:** the model has them as `DecorationRole` and then no `DisplayRole`; the text is still the tool tip and what `EditRole` gives. `WED_LinePicture` draws the 19 x 19 pictures of the old table on a grey plate (decision 152) and is null for "None" and for a line without a picture, which is then shown as text.
   `KeepColors` gives the icon a second picture for marked rows, as Qt would tint it.
+- **`WED_PopupEditor` is an editor that needs more room than a cell:** a clear widget over the cell, so the stored value shows through, which owns a `Qt::Popup` frame with the content. It knows no table.
+  - The frame is a child of the editor, so Qt's delegate takes the popup's focus for that of the editor and doesn't end the edit. But Qt hides only the editor when it is done with it, not its windows, so `hideEvent` closes the popup.
+  - Return, Enter, Tab and Escape close the popup and are then sent to the editor in the cell. So the delegate's `eventFilter` handles them as for a field: who gets the value, held keys, the next cell. Without a delegate they end the edit through `on_end`, and so do a click outside, Alt+Down and F4 in both cases.
+  - `on_end` comes from the event loop. **It can't tell what ended the edit, so it never means "for all":** `keyboardModifiers()` would have the Alt of Alt+Tab, or the Ctrl of a click.
+  - The popup keeps a press on its own cell and closes at the release. If it closed at the press, the table would get the release, take it for a click, and open it again. The second click of a double click comes as a plain press, as a popup came between the two; it is told by the time.
+  - On Wayland a program doesn't know where its window is. `_q_waylandPopupAnchorRect` and its likes tell the compositor where the cell is, and it puts the popup below or above. These are properties of Qt's Wayland plugin that aren't documented: look at `createPositioner` in `qwaylandxdgshell.cpp` at each new Qt. Without them the popup covers the cell at the lower edge of the screen, nothing worse.
+  - Its content's own fields have to let these keys through, as only the frame and the content are filtered.
+- **Several choices** are a `QListWidget` with check boxes in it. The view opens it always, also at Tab. What was ticked is compared with what `SetEditor` has put in (`FIRST`), so a tick and back is no change. `GetEditor` keeps values of the object that the list doesn't have.
+  "For all" writes the whole set: the other objects lose what this one hasn't (decision 160). An equipment type of a ramp can't be empty: `WED_PropIntEnumBitfield` refuses that without a word, as before.
 - **Files:** `on_file(at, all)` comes from the event loop, so a dialog can run there, and not if the cell is gone by then. Never by Tab or by a repeated key.
 
 ### Hierarchy as a Qt model (`WED_HierarchyModel.qt.*`)

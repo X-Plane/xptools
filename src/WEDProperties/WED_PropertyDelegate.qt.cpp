@@ -6,22 +6,29 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QFrame>
 #include <QHeaderView>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QLocale>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPixmapCache>
 #include <QPointer>
+#include <QScreen>
 #include <QStandardItemModel>
 #include <QStyle>
 #include <QValidator>
+#include <QVBoxLayout>
 #include <QWheelEvent>
+#include <QWindow>
+#include <algorithm>
 #include <limits>
 #include <utility>
 
-#define FIRST		"first"				// property of an editor: what SetEditor has put into it, a text or the row in the list
+#define FIRST		"first"				// property of an editor: what SetEditor has put into it, a text, the row in the list, or a list of what is ticked
 #define FOR_ALL		"for_all"			// and whether the key or click that ends the edit gives the value to all columns. One of these:
 enum { all_no, all_changed, all_always };	// all_always: also if it is as it was
 #define IS_ENDING	"is_ending"			// and whether the end of the edit is in Qt's queue already. A key that comes now changes nothing any more.
@@ -72,6 +79,128 @@ QPixmap	WED_LinePicture(const set<int>& lines, int height, qreal scale)
 	painter.end();
 	all.setDevicePixelRatio(scale);
 	return all;
+}
+
+/************************************************************************************************************
+ * EDITOR IN A POPUP
+ ************************************************************************************************************/
+
+WED_PopupEditor::WED_PopupEditor(QWidget * parent, QWidget * content) : QWidget(parent), mFrame(new QFrame(this, Qt::Popup)), mContent(content)
+{
+	// The frame is a child of this, so for Qt the focus stays within the editor when the popup gets it
+	setFocusPolicy(Qt::StrongFocus);
+	mFrame->setFrameStyle(int(QFrame::Box) | int(QFrame::Plain));
+	mFrame->setForegroundRole(QPalette::PlaceholderText);		// is for the line round it. That of the style can't be seen in dark mode, over a table in the same color.
+	QVBoxLayout * all = new QVBoxLayout(mFrame);
+	all->setContentsMargins(0, 0, 0, 0);
+	all->addWidget(content);
+	content->setFocus();
+	mFrame->installEventFilter(this);
+	content->installEventFilter(this);
+}
+
+void	WED_PopupEditor::Open(void)
+{
+	if (mOpen || mEnding) return;
+	const QRect cell(mapToGlobal(QPoint()), size()), all = screen()->availableGeometry();
+	const int below = all.bottom() - cell.bottom(), above = cell.top() - all.top();
+	mFrame->ensurePolished();
+	const QSize room(all.width(), max(below, above));
+	const QSize size = mFrame->sizeHint().boundedTo(room);
+	const int x = max(all.left(), min(cell.left(), all.right() + 1 - size.width()));
+	mFrame->setGeometry(QRect(QPoint(x, size.height() <= below ? cell.bottom() + 1 : cell.top() - size.height()), size));
+	// On Wayland nobody knows where the window is, and the compositor finds the place: below this, else above it. Other systems don't look at these.
+	mFrame->winId();
+	mFrame->windowHandle()->setProperty("_q_waylandPopupAnchorRect", QRect(mapTo(window(), QPoint()), this->size()));
+	mFrame->windowHandle()->setProperty("_q_waylandPopupAnchor", QVariant::fromValue(Qt::Edges(Qt::BottomEdge | Qt::LeftEdge)));
+	mFrame->windowHandle()->setProperty("_q_waylandPopupConstraintAdjustment", 1u | 2u | 8u);		// slide_x, slide_y, flip_y of xdg_positioner
+	mOpen = true;
+	mPressed = false;
+	mOpened.start();
+	mFrame->show();
+}
+
+void	WED_PopupEditor::Close(void)
+{
+	mOpen = mEnding = false;
+	mFrame->hide();
+}
+
+void	WED_PopupEditor::End(bool save)
+{
+	if (mEnding) return;
+	Close();
+	mEnding = true;
+	QMetaObject::invokeMethod(this, [this, save] { if (std::exchange(mEnding, false) && on_end) on_end(save); }, Qt::QueuedConnection);
+}
+
+bool	WED_PopupEditor::eventFilter(QObject * from, QEvent * e)
+{
+	switch (e->type()) {
+	case QEvent::Hide:
+		if (from == mFrame && mOpen) End(true);					// a click outside, or another program
+		break;
+	case QEvent::ShortcutOverride:
+		if (!static_cast<QKeyEvent *>(e)->matches(QKeySequence::Cancel)) break;
+		e->accept();
+		return true;
+	case QEvent::KeyPress:
+		{
+			QKeyEvent * press = static_cast<QKeyEvent *>(e);
+			const int key = press->key();
+			const bool enter = key == Qt::Key_Return || key == Qt::Key_Enter;
+			if (press->isAutoRepeat() && (enter || key == Qt::Key_Space)) return true;		// that one has opened the popup, or has ticked already
+			if (key == Qt::Key_F4 || (key == Qt::Key_Down && press->modifiers() & Qt::AltModifier))		// close a list of Qt too
+			{
+				End(true);
+				return true;
+			}
+			if (!enter && key != Qt::Key_Tab && key != Qt::Key_Backtab && !press->matches(QKeySequence::Cancel)) break;
+			Close();
+			QCoreApplication::sendEvent(this, e);				// can end the edit, and open the next one
+			e->accept();
+			return true;
+		}
+	case QEvent::MouseButtonPress:
+	case QEvent::MouseButtonDblClick:
+	case QEvent::MouseButtonRelease:
+		{
+			// A click on the cell closes the popup only with its release, as the table would take that for a click and open it again. The second one of the double click
+			// that has opened it does nothing. For Qt that is two clicks, as a popup came between them.
+			if (from != mFrame) break;
+			if (e->type() == QEvent::MouseButtonRelease)
+			{
+				if (std::exchange(mPressed, false)) End(true);
+				break;
+			}
+			if (!rect().contains(mapFromGlobal(static_cast<QMouseEvent *>(e)->globalPosition()).toPoint())) break;
+			mPressed = mOpened.hasExpired(QApplication::doubleClickInterval());
+			return true;
+		}
+	default:
+		break;
+	}
+	return QWidget::eventFilter(from, e);
+}
+
+bool	WED_PopupEditor::event(QEvent * e)
+{
+	if (e->type() != QEvent::KeyPress) return QWidget::event(e);
+	QKeyEvent * press = static_cast<QKeyEvent *>(e);			// no delegate has taken it
+	const int key = press->key();
+	if (key == Qt::Key_Tab || key == Qt::Key_Backtab) End(true);		// and Qt moves the focus
+	else if (key == Qt::Key_Return || key == Qt::Key_Enter || press->matches(QKeySequence::Cancel))
+	{
+		End(!press->matches(QKeySequence::Cancel));
+		return true;
+	}
+	return QWidget::event(e);
+}
+
+void	WED_PopupEditor::hideEvent(QHideEvent * e)
+{
+	QWidget::hideEvent(e);
+	if (!e->spontaneous()) Close();								// Qt hides an editor when it is done with it, but not the windows that it has
 }
 
 /************************************************************************************************************
@@ -176,6 +305,64 @@ static QWidget *	MakeChoices(QWidget * parent, const IPropertyObject * t, const 
 	return box;
 }
 
+// Several choices. A click anywhere in a row ticks it, as in a menu, and each click of a double click does.
+class TickDelegate : public QStyledItemDelegate {
+public:
+	using QStyledItemDelegate::QStyledItemDelegate;
+	bool	editorEvent(QEvent * e, QAbstractItemModel * model, const QStyleOptionViewItem& option, const QModelIndex& at) override
+	{
+		if (e->type() != QEvent::MouseButtonRelease) return QStyledItemDelegate::editorEvent(e, model, option, at);
+		if (static_cast<QMouseEvent *>(e)->button() != Qt::LeftButton || !(at.flags() & Qt::ItemIsEnabled)) return false;
+		return model->setData(at, at.data(Qt::CheckStateRole).toInt() == Qt::Checked ? Qt::Unchecked : Qt::Checked, Qt::CheckStateRole);
+	}
+};
+
+class TickList : public QListWidget {
+public:
+	TickList()
+	{
+		setItemDelegate(new TickDelegate(this));
+		setFrameShape(NoFrame);
+		setSizeAdjustPolicy(AdjustToContents);
+		setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	}
+protected:
+	void	mouseDoubleClickEvent(QMouseEvent * e) override		{ mousePressEvent(e); }
+};
+
+static QListWidget *	TicksOf(const QWidget * editor)			// null for the other editors
+{
+	const WED_PopupEditor * popup = dynamic_cast<const WED_PopupEditor *>(editor);
+	return popup ? qobject_cast<QListWidget *>(popup->Content()) : nullptr;
+}
+
+static QVariantList	Ticked(const QListWidget * list)
+{
+	QVariantList values;
+	for (int n = 0; n < list->count(); ++n)
+		if (list->item(n)->checkState() == Qt::Checked) values << list->item(n)->data(Qt::UserRole);
+	return values;
+}
+
+static QWidget *	MakeTicks(QWidget * parent, const IPropertyObject * t, const WED_PropertyCell& cell, std::function<void(bool save)> done)
+{
+	TickList * list = new TickList;
+	PropertyDict_t choices;
+	WED_PropertyChoices(t, cell, choices);
+	for (auto& [value, choice] : choices)
+	{
+		QListWidgetItem * item = new QListWidgetItem(QString::fromStdString(choice.first), list);
+		item->setData(Qt::UserRole, value);
+		item->setCheckState(Qt::Unchecked);
+		if (!choice.second) item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
+	}
+	list->setCurrentRow(0);
+	WED_PopupEditor * editor = new WED_PopupEditor(parent, list);
+	list->setMaximumHeight(max(1, list->sizeHintForRow(0)) * 20);
+	editor->on_end = std::move(done);
+	return editor;
+}
+
 WED_PropertyDelegate::WED_PropertyDelegate(QObject * parent) : QStyledItemDelegate(parent)
 {
 }
@@ -195,7 +382,7 @@ QWidget *	WED_PropertyDelegate::MakeEditor(QWidget * parent, const IPropertyObje
 		validator = new NumberValidator;
 		break;
 	case prop_EnumSet:
-		if (!cell.info.exclusive) return nullptr;
+		if (!cell.info.exclusive) return MakeTicks(parent, t, cell, std::move(done));
 		return MakeChoices(parent, t, cell, std::move(done));
 	case prop_Enum:
 	case prop_RoadType:
@@ -217,6 +404,12 @@ QWidget *	WED_PropertyDelegate::MakeEditor(QWidget * parent, const IPropertyObje
 
 void	WED_PropertyDelegate::SetEditor(QWidget * editor, const IPropertyObject * t, const WED_PropertyCell& cell)
 {
+	if (QListWidget * list = TicksOf(editor))
+	{
+		for (int n = 0; n < list->count(); ++n) list->item(n)->setCheckState(cell.val.set_val.count(list->item(n)->data(Qt::UserRole).toInt()) ? Qt::Checked : Qt::Unchecked);
+		editor->setProperty(FIRST, Ticked(list));
+		return;
+	}
 	const QString text = QString::fromStdString(WED_PropertyText(t, cell, false));
 	if (QComboBox * box = qobject_cast<QComboBox *>(editor))
 	{
@@ -235,6 +428,7 @@ void	WED_PropertyDelegate::SetEditor(QWidget * editor, const IPropertyObject * t
 
 static bool	IsUntouched(const QWidget * editor)
 {
+	if (const QListWidget * list = TicksOf(editor)) return Ticked(list) == editor->property(FIRST).toList();
 	if (const QComboBox * box = qobject_cast<const QComboBox *>(editor)) return box->currentIndex() == editor->property(FIRST).toInt();
 	return static_cast<const QLineEdit *>(editor)->text() == editor->property(FIRST).toString();
 }
@@ -248,6 +442,18 @@ bool	WED_PropertyDelegate::GetEditor(const QWidget * editor, const WED_PropertyC
 		out.prop_kind = cell.info.prop_kind;
 		out.int_val = box->currentData().toInt();
 		if (out.prop_kind == prop_EnumSet) out.set_val = { out.int_val };
+		return true;
+	}
+	if (const QListWidget * list = TicksOf(editor))
+	{
+		out.prop_kind = cell.info.prop_kind;
+		out.set_val = cell.val.set_val;							// what isn't in the list stays
+		for (int n = 0; n < list->count(); ++n)
+		{
+			const int value = list->item(n)->data(Qt::UserRole).toInt();
+			if (list->item(n)->checkState() == Qt::Checked)	out.set_val.insert(value);
+			else											out.set_val.erase(value);
+		}
 		return true;
 	}
 	const QLineEdit * field = static_cast<const QLineEdit *>(editor);
@@ -292,7 +498,8 @@ QWidget *	WED_PropertyDelegate::createEditor(QWidget * parent, const QStyleOptio
 	{
 		QPointer<QWidget> editor(WED_GetCellEditor(view));
 		if (!editor) return;
-		const bool all = save && IsForAll(QGuiApplication::keyboardModifiers());	// now: those of the event that has chosen
+		// Now: those of the event that has chosen from a list. A popup ends without one, by a click elsewhere or because the keyboard goes: Alt+Tab isn't "for all".
+		const bool all = save && qobject_cast<QComboBox *>(editor) && IsForAll(QGuiApplication::keyboardModifiers());
 		editor->setProperty(FOR_ALL, int(all ? all_always : all_no));
 		editor->setProperty(IS_ENDING, true);
 		// Later, as the same Return still comes to the editor. On the Mac it would open the next one in the table.
@@ -302,7 +509,7 @@ QWidget *	WED_PropertyDelegate::createEditor(QWidget * parent, const QStyleOptio
 
 void	WED_PropertyDelegate::updateEditorGeometry(QWidget * editor, const QStyleOptionViewItem& option, const QModelIndex& at) const
 {
-	if (qobject_cast<QComboBox *>(editor))	editor->setGeometry(option.rect);		// Qt would leave the picture of a line beside it
+	if (!qobject_cast<QLineEdit *>(editor))	editor->setGeometry(option.rect);		// Qt would leave the picture of a line beside it
 	else									QStyledItemDelegate::updateEditorGeometry(editor, option, at);
 }
 
@@ -344,7 +551,7 @@ bool	WED_PropertyDelegate::eventFilter(QObject * editor, QEvent * e)
 	const bool done = QStyledItemDelegate::eventFilter(editor, e);
 	if (done && alive) editor->setProperty(FOR_ALL, int(all_no));	// Tab has saved, or this is no number yet, and the edit goes on
 	if (!done && alive && enter) editor->setProperty(IS_ENDING, true);
-	return done || (alive && qobject_cast<QComboBox *>(editor));	// with some desktops Return opens the list, and Qt has just queued the end of the edit
+	return done || (alive && !qobject_cast<QLineEdit *>(editor));	// with some desktops Return opens a list, and Qt has just queued the end of the edit
 }
 
 // Qt's delegate gives a check box its new value with this in place of the model
@@ -388,6 +595,7 @@ bool	WED_EndCellEdit(QAbstractItemView * view, bool save)
 	QPointer<QWidget> editor(WED_IsWriting() ? nullptr : WED_GetCellEditor(view));
 	if (!editor) return false;
 	if (QComboBox * box = qobject_cast<QComboBox *>(editor.data())) box->view()->window()->hide();		// hidePopup would do it later on the Mac
+	if (WED_PopupEditor * popup = dynamic_cast<WED_PopupEditor *>(editor.data())) popup->Close();
 	// The signals of the delegate, as Qt does it: the functions of the view that they call aren't public
 	QPointer<QAbstractItemDelegate> delegate(view->itemDelegateForIndex(view->currentIndex()));
 	if (save) emit delegate->commitData(editor);			// can show an alert
@@ -450,7 +658,13 @@ void	WED_PropertyView::Clicked(const QModelIndex& at)
 bool	WED_PropertyView::edit(const QModelIndex& at, EditTrigger trigger, QEvent * e)
 {
 	const bool key = (trigger == EditKeyPressed || trigger == AnyKeyPressed) && editTriggers() & trigger && at.flags() & Qt::ItemIsEditable;
-	if (!key) return WED_EditView::edit(at, trigger, e);
+	auto open_popup = [&] { if (WED_PopupEditor * popup = dynamic_cast<WED_PopupEditor *>(indexWidget(at))) popup->Open(); };
+	if (!key)
+	{
+		if (!WED_EditView::edit(at, trigger, e)) return false;
+		open_popup();
+		return true;
+	}
 	// On the Mac Return begins an edit too. If it is held, it would open again what it has just ended.
 	if (trigger == EditKeyPressed && e && e->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(e)->isAutoRepeat()) return true;
 	WED_PropertyCell cell;
@@ -466,6 +680,7 @@ bool	WED_PropertyView::edit(const QModelIndex& at, EditTrigger trigger, QEvent *
 	}
 	if (!WED_EditView::edit(at, trigger, text ? e : nullptr)) return false;		// a letter would change the choice
 	if (QComboBox * box = qobject_cast<QComboBox *>(WED_GetCellEditor(this))) box->showPopup();
+	open_popup();
 	return true;
 }
 
