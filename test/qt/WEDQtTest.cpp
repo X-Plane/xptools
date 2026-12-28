@@ -3034,6 +3034,11 @@ private Q_SLOTS:
 			fprintf(stderr, "STATE  : %s\n", qPrintable(WhatIsOpen()));
 		}
 		if (sQuitTested) return;
+		// A popup or a button that a failed test has left would take the clicks and hold back the commands of all that follow
+		for (int n = 0; n < 10 && QApplication::activePopupWidget(); ++n) QApplication::activePopupWidget()->close();
+		for (Qt::MouseButton b : { Qt::LeftButton, Qt::RightButton, Qt::MiddleButton })
+			if (QTestPrivate::qtestMouseButtons & b) QTest::mouseRelease(ImplOf(mStart)->windowHandle(), b);
+		XWinQtImpl::LoseAnyGrab();
 		vector<XWinQtImpl *> keep;
 		for (XWinQtImpl * im : Windows())
 			if (im->owner == mStart || dynamic_cast<WED_DocumentWindow *>(im->owner)) keep.push_back(im);
@@ -3042,6 +3047,35 @@ private Q_SLOTS:
 		DeleteNewScenery();
 		GUI_SetPrefString("qt", "document_panels", "");
 		QTRY_COMPARE(Windows(), vector<XWinQtImpl *>{ ImplOf(mStart) });
+	}
+
+	void nothingIsOpenAfterTheTest_data()						// each one looks at what cleanup has left of the one before
+	{
+		QTest::addColumn<QString>("leave");
+		for (const char * l : { "popups", "button", "nothing" }) QTest::newRow(l) << l;
+	}
+	void nothingIsOpenAfterTheTest()
+	{
+		QFETCH(QString, leave);
+		QVERIFY(!QApplication::activePopupWidget());
+		QVERIFY(!XWin::IsBusy() && !gApplication->IsDeferring());
+		QCOMPARE(QGuiApplication::mouseButtons(), Qt::MouseButtons(Qt::NoButton));
+		Doc doc = NewDoc();
+		FILL(doc);													// with a command that would wait for the button
+		if (leave == "button")
+		{
+			int b[4];
+			doc.w->GetMapPane()->GetMap()->GetBounds(b);
+			QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2));
+			QVERIFY(XWin::IsBusy());
+		}
+		if (leave != "popups") return;
+		for (int n = 0; n < 2; ++n)
+		{
+			QWidget * popup = new QWidget(ImplOf(mStart), Qt::Popup);			// not of the document, or it would go with that
+			popup->setAttribute(Qt::WA_DeleteOnClose);
+			popup->show();
+		}
 	}
 
 	void packagesAreGoneAfterTheTest_data()						// the second one looks at what cleanup has left of the first
