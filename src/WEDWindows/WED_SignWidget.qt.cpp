@@ -1,14 +1,30 @@
 #include "WED_SignWidget.qt.h"
 #include "GUI_Resources.h"
-#include "WED_SignModel.h"
 
+#include <QApplication>
+#include <QButtonGroup>
+#include <QGridLayout>
+#include <QHBoxLayout>
 #include <QImage>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QListWidget>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPixmapCache>
+#include <QStyle>
+#include <QStyleOptionFrame>
+#include <QToolButton>
 
 #define TILE		32				// height of a sign in taxi_sign.png
 #define INNER_EDGE	4				// what a glyph has at a side for its border, which goes if the next one has the same color
 #define SIDE_GAP	10				// between front and back
+#define COLUMNS		18				// of the palette. All glyphs, sorted by color, fill its rows with that, see MakePalette
+#define SPACE		4				// between the tiles of the palette, and round the sign in its field
+
+/************************************************************************************************************
+ * PICTURES
+ ************************************************************************************************************/
 
 static QImage	LoadGlyphs(void)
 {
@@ -21,40 +37,380 @@ static QImage	LoadGlyphs(void)
 	return all;
 }
 
+static int	WidthOf(const vector<sign_token>& side)
+{
+	int width = 0;
+	for (const sign_token& t : side) width += t.calc_width();
+	return width;
+}
+
+static void	DrawSide(QPainter& painter, int x, const vector<sign_token>& side)
+{
+	static const QImage glyphs = LoadGlyphs();
+	for (const sign_token& t : side)
+	{
+		if (const glyph_tex_info * at = lookup_glyph(t.glyph, t.color))
+		{
+			const int cut = t.has_left_border || t.color == sign_color_independent ? 0 : INNER_EDGE;
+			painter.drawImage(x, 0, glyphs, at->x * TILE + cut, at->y * TILE, t.calc_width(), TILE);
+		}
+		x += t.calc_width();
+	}
+}
+
+// Put together in the size of the glyphs, and then scaled all at once: each glyph for itself would leave seams between them. Null for an empty sign.
+static QPixmap	MakePicture(const vector<sign_token>& front, const vector<sign_token>& back, int height, qreal scale)
+{
+	const int begin = WidthOf(front) + SIDE_GAP, width = back.empty() ? begin - SIDE_GAP : begin + WidthOf(back);
+	// Whole logical pixels: a view gives a picture only such room, and would scale it once more to fit in there
+	const QSize size(qRound(qRound(width * height / qreal(TILE)) * scale), qRound(height * scale));
+	if (size.isEmpty()) return QPixmap();
+	QImage whole(width, TILE, QImage::Format_ARGB32_Premultiplied);
+	whole.fill(Qt::transparent);
+	QPainter painter(&whole);
+	DrawSide(painter, 0, front);
+	DrawSide(painter, begin, back);
+	painter.end();
+	QPixmap picture = QPixmap::fromImage(whole.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+	picture.setDevicePixelRatio(scale);
+	return picture;
+}
+
 QPixmap	WED_SignPicture(const string& code, int height, qreal scale)
 {
 	const QString key = QString("WED_SignPicture %1 %2 %3").arg(height).arg(scale).arg(QString::fromStdString(code));
 	QPixmap picture;
 	if (QPixmapCache::find(key, &picture)) return picture;
-	static const QImage glyphs = LoadGlyphs();
 	sign_data sign;
-	if (glyphs.isNull() || !sign.from_code(code)) return picture;
-	const int front = sign.calc_width(0), back = sign.calc_width(1);
-	const int width = front + (back ? SIDE_GAP + back : 0);
-	// Whole logical pixels: a view gives a picture only such room, and would scale it once more to fit in there
-	const QSize size(qRound(qRound(width * height / qreal(TILE)) * scale), qRound(height * scale));
-	if (size.isEmpty()) return picture;
+	if (!sign.from_code(code)) return picture;
+	picture = MakePicture(sign.front, sign.back, height, scale);
+	if (!picture.isNull()) QPixmapCache::insert(key, picture);
+	return picture;
+}
 
-	// First in the size of the glyphs, then all of it at once: each one for itself would leave seams between them
-	QImage whole(width, TILE, QImage::Format_ARGB32_Premultiplied);
-	whole.fill(Qt::transparent);
-	QPainter painter(&whole);
+/************************************************************************************************************
+ * KEYS
+ ************************************************************************************************************/
+
+static const struct { parser_color_t color; Qt::Key key; const char * name; } kColors[] = {
+	{ sign_color_yellow,	Qt::Key_Y, "Yellow" },
+	{ sign_color_red,		Qt::Key_R, "Red" },
+	{ sign_color_location,	Qt::Key_L, "Location" },
+	{ sign_color_black,		Qt::Key_B, "Black" },
+};
+
+static parser_glyph_t	GlyphFor(const QKeyEvent * e, Qt::KeyboardModifiers with)
+{
+	const bool alt = with == Qt::AltModifier, number = !with && e->modifiers() & Qt::KeypadModifier;
+	switch (e->key()) {
+	case Qt::Key_Left:	if (alt) return glyph_left;			break;
+	case Qt::Key_Right:	if (alt) return glyph_right;		break;
+	case Qt::Key_Up:	if (alt) return glyph_up;			break;
+	case Qt::Key_Down:	if (alt) return glyph_down;			break;
+	case Qt::Key_1:		if (number) return glyph_leftdown;	break;
+	case Qt::Key_2:		if (number) return glyph_down;		break;
+	case Qt::Key_3:		if (number) return glyph_rightdown;	break;
+	case Qt::Key_4:		if (number) return glyph_left;		break;
+	case Qt::Key_6:		if (number) return glyph_right;		break;
+	case Qt::Key_7:		if (number) return glyph_leftup;	break;
+	case Qt::Key_8:		if (number) return glyph_up;		break;
+	case Qt::Key_9:		if (number) return glyph_rightup;	break;
+	default:			break;
+	}
+	// Some keyboards need AltGr for "|" or "/", which is Ctrl and Alt on Windows, and Option on the Mac
+	if (with && with != (APL ? Qt::KeyboardModifiers(Qt::AltModifier) : Qt::ControlModifier | Qt::AltModifier)) return glyph_Invalid;
+	if (e->text().size() != 1) return glyph_Invalid;
+	const char c = e->text().at(0).toUpper().toLatin1();		// 0 for what isn't in there
+	return c == ' ' ? glyph_space : c == ',' ? glyph_comma : glyph_for_short_name(string(1, c));
+}
+
+// What a key does to a sign. False if it isn't one for signs.
+static bool	PressKey(const QKeyEvent * e, sign_edit& edit)
+{
+	const Qt::KeyboardModifiers with = e->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier);
+	const int count = int((edit.side ? edit.data.back : edit.data.front).size()), key = e->key();
+	if (with == Qt::AltModifier)
+		for (auto& c : kColors)
+			if (key == c.key)									// not the text, as Option changes that on the Mac
+			{
+				edit.color = c.color;
+				return true;
+			}
+	if (!with) switch (key) {
+	case Qt::Key_Backspace:
+	case Qt::Key_Delete:
+		if (edit.start == edit.end && key == Qt::Key_Backspace && edit.start > 0)	--edit.start;
+		if (edit.start == edit.end && key == Qt::Key_Delete && edit.end < count)	++edit.end;
+		edit.Erase();
+		return true;
+	case Qt::Key_Left:
+	case Qt::Key_Right:
+		edit.end += key == Qt::Key_Left ? -1 : 1;
+		if (!(e->modifiers() & Qt::ShiftModifier)) edit.start = edit.end;
+		edit.Moved();
+		return true;
+	case Qt::Key_Up:
+	case Qt::Key_Down:
+		if (edit.side == (key == Qt::Key_Down)) return true;
+		edit.side = !edit.side;
+		edit.Moved();
+		return true;
+	default:
+		break;
+	}
+	const parser_glyph_t glyph = GlyphFor(e, with);
+	if (glyph == glyph_Invalid) return false;
+	if (parser_is_color_legal(glyph, edit.color)) edit.Insert(glyph, edit.color);
+	return true;
+}
+
+/************************************************************************************************************
+ * ONE SIDE OF THE SIGN
+ ************************************************************************************************************/
+
+// Looks like a field for text of the style, and scrolls as one
+class WED_SignWidget::Side : public QWidget {
+public:
+	Side(WED_SignWidget * sign, int side) : QWidget(sign), mSign(sign), mSide(side)
+	{
+		setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+		setCursor(Qt::IBeamCursor);
+	}
+	QSize	sizeHint(void) const override
+	{
+		const QStyleOptionFrame frame = Frame();
+		return style()->sizeFromContents(QStyle::CT_LineEdit, &frame, QSize(10 * Height(), Height()) + QSize(2 * SPACE, 2 * SPACE), this);
+	}
+
+protected:
+	void	paintEvent(QPaintEvent *) override
+	{
+		const sign_edit& edit = mSign->mEdit;
+		const bool active = edit.side == mSide;
+		const QStyleOptionFrame frame = Frame();
+		const QRect room = Room();
+		const vector<sign_token>& tokens = Tokens();
+		if (active) mScroll = qBound(X(edit.end) - room.width(), mScroll, X(edit.end));
+		mScroll = qBound(0, mScroll, max(0, X(int(tokens.size())) - room.width()));
+
+		QPainter painter(this);
+		style()->drawPrimitive(QStyle::PE_PanelLineEdit, &frame, &painter, this);
+		painter.setClipRect(room.adjusted(-SPACE, 0, SPACE, 0));
+		painter.translate(room.left() - mScroll, room.top());
+		const int above = (room.height() - Height()) / 2;
+		painter.drawPixmap(0, above, MakePicture(tokens, {}, Height(), devicePixelRatioF()));
+		if (!active) return;
+		if (edit.start != edit.end)
+		{
+			QColor marked = palette().color(QPalette::Highlight);
+			marked.setAlpha(150);
+			painter.fillRect(QRect(QPoint(X(min(edit.start, edit.end)), 0), QPoint(X(max(edit.start, edit.end)) - 1, room.height() - 1)), marked);
+		}
+		if (!mSign->mCaret) return;
+		const int width = style()->pixelMetric(QStyle::PM_TextCursorWidth, &frame, this);
+		painter.fillRect(X(edit.end) - width, 0, 3 * width, room.height(), palette().base());		// else it can't be seen on a glyph of its color
+		painter.fillRect(X(edit.end), 0, width, room.height(), palette().text());
+	}
+	void	mousePressEvent(QMouseEvent * e) override
+	{
+		if (e->button() == Qt::LeftButton) MoveTo(e, false);
+	}
+	void	mouseMoveEvent(QMouseEvent * e) override
+	{
+		if (e->buttons() & Qt::LeftButton && mSign->mEdit.side == mSide) MoveTo(e, true);		// the release can be lost
+	}
+
+private:
+	void	MoveTo(const QMouseEvent * e, bool select)
+	{
+		sign_edit& edit = mSign->mEdit;
+		edit.side = mSide;
+		edit.end = edit.data.insert_point(mSide, (int(e->position().x()) - Room().left() + mScroll) * TILE / Height());
+		if (!select) edit.start = edit.end;
+		edit.Moved();
+		mSign->Refresh();
+	}
+	const vector<sign_token>&	Tokens(void) const	{ return mSide ? mSign->mEdit.data.back : mSign->mEdit.data.front; }
+	int		Height(void) const		{ return max(TILE, fontMetrics().height() * 3 / 2); }			// of the sign
+	int		X(int token) const		{ return qRound(mSign->mEdit.data.left_offset(mSide, token) * Height() / qreal(TILE)); }	// where it begins
+
+	QStyleOptionFrame	Frame(void) const
+	{
+		QStyleOptionFrame frame;
+		frame.initFrom(this);
+		frame.lineWidth = style()->pixelMetric(QStyle::PM_DefaultFrameWidth, &frame, this);
+		frame.state |= QStyle::State_Sunken;
+		frame.state.setFlag(QStyle::State_HasFocus, mSign->hasFocus() && mSign->mEdit.side == mSide);
+		return frame;
+	}
+	QRect	Room(void) const
+	{
+		const QStyleOptionFrame frame = Frame();
+		return style()->subElementRect(QStyle::SE_LineEditContents, &frame, this).adjusted(SPACE, 0, -SPACE, 0);
+	}
+
+	WED_SignWidget *	mSign;
+	const int			mSide;
+	int					mScroll = 0;
+};
+
+/************************************************************************************************************
+ * EDITOR
+ ************************************************************************************************************/
+
+static QIcon	GlyphIcon(parser_glyph_t glyph, parser_color_t color, const QWidget * on, int height)
+{
+	const int border = color != sign_color_independent;
+	return MakePicture({ { glyph, color, border, border } }, {}, height, on->devicePixelRatioF());
+}
+
+WED_SignWidget::WED_SignWidget(QWidget * parent) : QWidget(parent)
+{
+	setFocusPolicy(Qt::StrongFocus);
+	setAttribute(Qt::WA_NoMousePropagation);					// a click between the parts is none for what is behind
+	QGridLayout * all = new QGridLayout(this);
 	for (int side = 0; side < 2; ++side)
 	{
-		int x = side ? front + SIDE_GAP : 0;
-		for (const sign_token& t : side ? sign.back : sign.front)
+		all->addWidget(new QLabel(side ? "Back" : "Front"), side, 0);
+		all->addWidget(mSides[side] = new Side(this, side), side, 1);
+	}
+	all->addWidget(new QLabel("Color"), 2, 0);
+	all->addWidget(MakeColors(), 2, 1, Qt::AlignLeft);
+	all->addWidget(MakePalette(), 3, 0, 1, 2, Qt::AlignCenter);
+	Refresh();
+}
+
+QWidget *	WED_SignWidget::MakeColors(void)
+{
+	QWidget * all = new QWidget;
+	QHBoxLayout * row = new QHBoxLayout(all);
+	row->setContentsMargins(0, 0, 0, 0);
+	mColors = new QButtonGroup(this);
+	for (auto& c : kColors)
+	{
+		QToolButton * button = new QToolButton;
+		button->setText(c.name);
+		button->setIcon(GlyphIcon(glyph_1, c.color, this, fontMetrics().height()));
+		button->setIconSize(QSize(fontMetrics().height(), fontMetrics().height()));
+		button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+		button->setToolTip(QKeySequence(Qt::ALT | c.key).toString(QKeySequence::NativeText));
+		button->setCheckable(true);
+		button->setAutoRaise(true);
+		button->setFocusPolicy(Qt::NoFocus);
+		mColors->addButton(button, c.color);
+		row->addWidget(button);
+	}
+	connect(mColors, &QButtonGroup::idClicked, this, [this](int color)
+	{
+		mEdit.color = parser_color_t(color);
+		Refresh();
+	});
+	return all;
+}
+
+// The glyphs come as letters, digits, signs and arrows. So yellow and red have three full rows each and location two. The last row has the separator of that,
+// the black digits, and what has no color.
+QWidget *	WED_SignWidget::MakePalette(void)
+{
+	const int height = fontMetrics().height() + SPACE, cell = height + SPACE;
+	QListWidget * list = new QListWidget;
+	list->setViewMode(QListView::IconMode);
+	list->setMovement(QListView::Static);
+	list->setSelectionMode(QAbstractItemView::NoSelection);
+	list->setFocusPolicy(Qt::NoFocus);
+	list->setFrameShape(QFrame::NoFrame);
+	list->viewport()->setAutoFillBackground(false);				// these are buttons, not a list
+	list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	list->setIconSize(QSize(2 * height, height));
+	int cells = 0;
+	for (parser_color_t color : { sign_color_yellow, sign_color_red, sign_color_location, sign_color_black, sign_color_independent })
+		for (int g = glyph_A; g <= glyph_r3; ++g)
 		{
-			if (const glyph_tex_info * at = lookup_glyph(t.glyph, t.color))
-			{
-				const int cut = t.has_left_border || t.color == sign_color_independent ? 0 : INNER_EDGE;
-				painter.drawImage(x, 0, glyphs, at->x * TILE + cut, at->y * TILE, t.calc_width(), TILE);
-			}
-			x += t.calc_width();
+			const parser_glyph_t glyph = parser_glyph_t(g);
+			if (!parser_is_color_legal(glyph, color)) continue;
+			QListWidgetItem * item = new QListWidgetItem(GlyphIcon(glyph, color, this, height), QString(), list);
+			const int wide = lookup_glyph(glyph, color)->width;
+			item->setSizeHint(QSize(wide * cell, cell));
+			item->setToolTip(QString::fromStdString(parser_name_for_glyph(glyph)));
+			item->setData(Qt::UserRole, g);
+			item->setData(Qt::UserRole + 1, int(color));
+			cells += wide;
+		}
+	list->setFixedSize(COLUMNS * cell + 1, (cells + COLUMNS - 1) / COLUMNS * cell);		// Qt begins a new row one pixel early
+	const auto insert = [this](const QListWidgetItem * item)
+	{
+		const parser_color_t color = parser_color_t(item->data(Qt::UserRole + 1).toInt());
+		if (color != sign_color_independent) mEdit.color = color;
+		mEdit.Insert(parser_glyph_t(item->data(Qt::UserRole).toInt()), color);
+		Refresh();
+	};
+	connect(list, &QListWidget::itemClicked, this, insert);
+	connect(list, &QListWidget::itemDoubleClicked, this, insert);		// the second of two quick clicks, which is no click for Qt
+	return list;
+}
+
+bool	WED_SignWidget::SetCode(const string& code)
+{
+	sign_edit edit;
+	if (!edit.data.from_code(code)) return false;
+	edit.start = edit.end = int(edit.data.front.size());
+	edit.Moved();
+	mEdit = edit;
+	mSet = code;
+	mRead = edit.data.to_code();
+	Refresh();
+	return true;
+}
+
+bool	WED_SignWidget::IsChanged(void) const	{ return mEdit.data.to_code() != mRead; }
+
+string	WED_SignWidget::GetCode(void) const		{ return IsChanged() ? mEdit.data.to_code() : mSet; }
+
+void	WED_SignWidget::Refresh(void)
+{
+	mCaret = hasFocus();
+	const int flash = QApplication::cursorFlashTime() / 2;		// 0 if the user wants none
+	if (mCaret && flash > 0)	mBlink.start(flash, this);
+	else						mBlink.stop();
+	mColors->button(mEdit.color)->setChecked(true);
+	for (Side * side : mSides) side->update();
+}
+
+bool	WED_SignWidget::event(QEvent * e)
+{
+	if (e->type() == QEvent::ShortcutOverride)					// else a menu opens at Alt+R
+	{
+		sign_edit unused = mEdit;
+		if (PressKey(static_cast<QKeyEvent *>(e), unused))
+		{
+			e->accept();
+			return true;
 		}
 	}
-	painter.end();
-	picture = QPixmap::fromImage(whole.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
-	picture.setDevicePixelRatio(scale);
-	QPixmapCache::insert(key, picture);
-	return picture;
+	return QWidget::event(e);
+}
+
+void	WED_SignWidget::keyPressEvent(QKeyEvent * e)
+{
+	if (PressKey(e, mEdit))	Refresh();
+	else					QWidget::keyPressEvent(e);
+}
+
+void	WED_SignWidget::focusInEvent(QFocusEvent * e)
+{
+	QWidget::focusInEvent(e);
+	Refresh();
+}
+
+void	WED_SignWidget::focusOutEvent(QFocusEvent * e)
+{
+	QWidget::focusOutEvent(e);
+	Refresh();
+}
+
+void	WED_SignWidget::timerEvent(QTimerEvent *)
+{
+	mCaret = !mCaret;
+	mSides[mEdit.side]->update();
 }

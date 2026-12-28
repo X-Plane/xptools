@@ -162,7 +162,7 @@ Paths are relative to `src/`.
 - Properties of the selection as a Qt model, what `setData` takes, `AllRole` → [wed-ui-panes.md](wed-ui-panes.md#properties-as-a-qt-model-wed_propertymodelqt)
 - Multi-selection in the property pane → [wed-ui-panes.md](wed-ui-panes.md#property-table-model-wed_propertytable)
 - Table of properties: its editors, and what it shares with the hierarchy (`WED_EditView`) → [wed-ui-panes.md](wed-ui-panes.md#table-of-properties-wed_propertydelegateqt)
-- Taxi signs without a UI (`WED_SignModel.h`: code, widths, edits) → [wed-ui-panes.md](wed-ui-panes.md#cell-editors-sign-editor-line-and-road-selectors); their pictures (`WED_SignPicture`) → [wed-ui-panes.md](wed-ui-panes.md#table-of-properties-wed_propertydelegateqt)
+- Taxi signs without a UI (`WED_SignModel.h`: code, widths, edits) → [wed-ui-panes.md](wed-ui-panes.md#cell-editors-sign-editor-line-and-road-selectors); their pictures and their editor (`WED_SignPicture`, `WED_SignWidget`) → [wed-ui-panes.md](wed-ui-panes.md#table-of-properties-wed_propertydelegateqt)
 - Hierarchy as a Qt model: snapshot of IDs, search, lock and eye icons → [wed-ui-panes.md](wed-ui-panes.md#hierarchy-as-a-qt-model-wed_hierarchymodelqt)
 - Hierarchy panel: selection in both directions, what has no row, open folders and place after a change → [wed-ui-panes.md](wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel)
 - Library panel (`QTreeView`, its model, search) and its preview → [wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)

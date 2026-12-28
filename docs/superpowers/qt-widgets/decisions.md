@@ -1624,3 +1624,18 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reason:** glyphs that are scaled one by one have edges at fractions of a pixel, and the background shines through. At scales like 150 % Qt can still move the picture by half a pixel.
 - **Too wide:** it is cut off at the edge of the column, without "...". Making it smaller would make it unreadable. The tool tip has the code, and the column can be made wider.
 - **Reverse:** `WED_SignPicture` in `WED_SignWidget.qt.cpp`; the height is in `WED_PropertyModel::data`.
+
+## 166. The editor for taxi signs (2026-12-28, part 9, Task 11)
+
+- **Question:** the plan has front and back to type in, the keys of the old editor, and a palette. Which color do typed letters get, how is the palette arranged, and what does a key do that opens the editor?
+- **The color** is on four buttons that show it, with their key (Alt+Y, R, L, B) as a tool tip. The old editor only had a colored caret, and those keys were nowhere to be read. Alt+R changes the color and types nothing; the old one also typed an R.
+- **The palette** has 18 columns, sorted by color: yellow and red three rows each, location two, and one with the separator, the black digits and what has no color. So all rows are full. The old one had rows from 4 to 28 glyphs.
+- **The caret starts at the end of the front,** not before the first glyph, so that one can go on writing, in the color that is there. A letter that opens the editor is typed there. In a text field such a letter replaces everything, as Qt marks it all; a sign is too much work for that.
+  A letter that an input method hands over finished only opens the editor, as with a text field.
+- **What ends it** is as with several choices (160): all but Escape save, also a click elsewhere and F4. Alt+Down doesn't end it, it is an arrow.
+- **Nothing is written if the sign says the same** as at first, even if WED would spell its code differently. "For all" with Return then copies the code as it is in the file.
+- **No copy and paste of codes:** the old editor had none.
+- **A long sign** scrolls with the caret, as a text field does. The old one had no scrolling.
+- **Not from Qt:** the two fields. A text field of Qt can't show pictures with borders that depend on their neighbours. Frame, room and the caret's width and rhythm come from the style and the system.
+- **To try on a Mac and on Windows:** Option and Alt with letters and arrows, "|" and "/" on a keyboard that has them on Option or AltGr, the number pad.
+- **Reverse:** `WED_SignWidget`; the end and the first letter in `WED_PropertyDelegate.qt.cpp`.

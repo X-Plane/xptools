@@ -330,7 +330,7 @@ A column for each selected object, a row for each property that one of them has.
 - `bigSelection` in `WEDQtTest` measures it against a plain `QStandardItemModel`.
 
 ### Table of properties (`WED_PropertyDelegate.qt.*`)
-`WED_PropertyView`, a `QTableView` of that model, and `WED_PropertyDelegate` with its editors. No window uses them yet. Texts, numbers, yes/no, choices, roads and sets can be edited, and the view asks for files; for what else there is (taxi signs) `MakeEditor` returns null.
+`WED_PropertyView`, a `QTableView` of that model, and `WED_PropertyDelegate` with its editors. No window uses them yet. Everything can be edited; for a file `MakeEditor` returns null, and the view asks for one.
 - **`WED_EditView<View>` is what this table and the tree of the hierarchy share:** a view of Qt whose editors write into the document. It refuses `closeEditor` while `WED_IsWriting()`, saves and closes after that write what ended in the middle of it (`commitData`), scrolls to a cell before a key opens its editor,
   ignores a second mouse button, and makes the release itself that a question has swallowed. Put into it what both need.
 - `MakeEditor`, `SetEditor` and `GetEditor` know no table, only a `WED_PropertyCell`. `SetEditor` notes the text that it has put in, and `GetEditor` is false as long as that is still there. So a field that was only looked at saves nothing: the
@@ -377,10 +377,17 @@ A column for each selected object, a row for each property that one of them has.
   - The popup keeps a press on its own cell and closes at the release. If it closed at the press, the table would get the release, take it for a click, and open it again.
   - On Wayland a program doesn't know where its window is. `_q_waylandPopupAnchorRect` and its likes tell the compositor where the cell is, and it puts the popup below or above. These are properties of Qt's Wayland plugin that aren't documented: look at `createPositioner` in `qwaylandxdgshell.cpp` at each new Qt. Without them the popup covers the cell at the lower edge of the screen, nothing worse.
   - A repeat of a held Return, Space or Ctrl+Tab is dropped in the popup, before that closes. The delegate would drop it too, but then the next cell would have an editor without its popup.
-  - **A content with fields of its own** (the sign editor): only the frame and the content are filtered. A `QLineEdit` lets Return and Escape through by itself. Tab goes round inside the popup as soon as two widgets in it take the focus, so it never ends the edit.
+  - What can't get as small as the room below or above the cell covers it, and stays on the screen.
+  - What has begun the edit goes on to the content, if it is a letter: `WED_PropertyView::edit` passes it on for signs only. Alt+Down closes only a list (`QAbstractItemView`), as it is an arrow on a sign.
+  - **A content with fields of its own:** only the frame and the content are filtered. So let the content itself have the focus and the keys, as `WED_SignWidget` does. A `QLineEdit` lets Return and Escape through by itself. Tab goes round inside the popup as soon as two widgets in it take the focus, so it never ends the edit.
     And a held key that has opened the popup comes to the inner field before the filter sees it, so that field has to drop repeats itself.
 - **Several choices** are a `QListWidget` with check boxes in it. The view opens it always, also at Tab. What was ticked is compared with what `SetEditor` has put in (`FIRST`), so a tick and back is no change. `GetEditor` keeps values of the object that the list doesn't have.
   "For all" writes the whole set: the other objects lose what this one hasn't (decision 160). Some sets can't be empty, and `WED_PropIntEnumBitfield` refuses that without a word, as before: Equipment Type of a ramp, Traffic Type and Operations of a runway use, and Type of an airport boundary, which is compiled out (`HAS_BDY_TYPES`).
+- **Taxi signs** are a `WED_SignWidget` (`src/WEDWindows/WED_SignWidget.qt.*`, decision 166) on a `sign_edit`. It knows neither table nor popup: `SetCode`, `GetCode`, `IsChanged`. A code that the parser refuses is edited as text.
+  - **`GetCode` gives the code to the letter as it was set, as long as the sign says the same,** as `from_code` and `to_code` alone can write it differently. `IsChanged` compares with what `to_code` made of the first one, so a letter and Backspace is no change.
+  - Only the widget itself takes the focus. Its parts don't: the two fields (`Side`, a frame of the style with the sign, selection and caret in it), four `QToolButton`s with the color for what is typed, and the palette, a `QListWidget` in icon mode. The palette has 18 columns because its
+    glyphs, in the order of `parser_glyph_t` and by color, then fill nine rows with no gap (`signPalette` fails if a new glyph changes that).
+  - `PressKey` says what a key does, on the sign or, for `ShortcutOverride`, on a copy: so exactly the keys that it uses are kept from menus and shortcuts. Alt with R, L, Y or B is only the color, and Alt with an arrow key is an arrow. Ctrl and Alt together (AltGr), or Option on the Mac, type what the key has there. Ctrl alone does nothing, so there is no copy and paste, as in the old editor.
 - **Files:** `on_file(at, all)` comes from the event loop, so a dialog can run there, and not if the cell is gone by then. Never by Tab or by a repeated key.
 
 ### Hierarchy as a Qt model (`WED_HierarchyModel.qt.*`)

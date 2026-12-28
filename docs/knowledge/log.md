@@ -274,3 +274,4 @@
 2026-12-28 | update | A new `<pref>` needs no higher `doc/xml_compatibility` → wed-object-model.md
 2026-12-28 | update | Taxi signs without a UI (`WED_SignModel.h`), and their pictures in the table of properties → wed-ui-panes.md, punch list
 2026-12-28 | update | The second click of a double click: `WED_SecondClick` (was in GUI) also looks where it is; the library's list closes as every box of Qt → wed-ui-panes.md
+2026-12-28 | update | Taxi signs have an editor in Qt (`WED_SignWidget`) in the table of properties → wed-ui-panes.md
