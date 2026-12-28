@@ -225,3 +225,4 @@
 2026-12-28 | fix | An `.agp` gets an object whose file comes later (`agp_t::missing`), names the right one in the log, and a file that opens only while it is being read isn't taken for broken → wed-core-services.md, punch list
 2026-12-28 | fix | MCP: `key` refuses Ctrl in a panel of a document that isn't active, as the shortcut would act on the active one; shortcuts on the Mac → wed-mcp.md
 2026-12-28 | fix | An object whose file comes later gets its real size for the map; MCP: `key` refuses Ctrl+Alt and a letter (AltGr) → wed-core-services.md, wed-mcp.md
+2026-12-28 | fix | X11: a floating panel was gone from the screen after a document was opened; never hide and show a new window at once there → gui-framework.md

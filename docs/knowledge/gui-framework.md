@@ -539,6 +539,8 @@ the panel can't dock again. After it Qt 6.12.1 grabs the mouse once more, and th
   hidden; `~XWin` hides it.
 - `restoreState` shows a floating panel at once, also if the window is still hidden. On Wayland the panel then has no parent and stays behind the
   window for good, so `XWinQtImpl::ShowWindow` hides it and shows it again after the window.
+  **Never hide and show a window again at once on X11:** if it had only just appeared, KWin lets go of it. It is off the screen for good, while Qt (`isVisible`, `isExposed`) and the X server
+  both take it as shown, so no test of Qt sees it. So `ShowWindow` leaves the panel alone there; it belongs to its window anyway. With a real document it was missing 17 of 18 times.
 - Qt headers only in `*.qt.h` and `*.qt.cpp`. WED has no AUTOMOC, so no `Q_OBJECT`: connect to lambdas, with a context object that goes with WED's side.
 
 ### Windows made of Qt widgets (`XWin::SetWidget`)

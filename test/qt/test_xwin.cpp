@@ -2751,7 +2751,8 @@ private Q_SLOTS:
 		if (!floating) QCOMPARE(next.Dock()->width(), 270);
 	}
 
-	// On Wayland a panel that appears earlier than its window doesn't belong to it, and is behind it
+	// On Wayland a panel that appears earlier than its window doesn't belong to it, and is behind it.
+	// On X11 it must not be hidden and shown again: KWin then takes it off the screen, and neither Qt nor X11 knows
 	void floatingPanelAppearsAfterItsWindow()
 	{
 		struct Log : public QObject {
@@ -2768,12 +2769,15 @@ private Q_SLOTS:
 		}
 		PanelWin w(kStyle & ~xwin_style_visible);
 		log.window = w.mImpl;
+		const bool x11 = QGuiApplication::platformName() == "xcb";
+		if (x11) w.Dock()->installEventFilter(&log);
 		QVERIFY(w.SetPanelLayout(layout));
-		w.Dock()->installEventFilter(&log);
+		if (!x11) w.Dock()->installEventFilter(&log);
 		w.SetVisible(true);
 		QVERIFY(QTest::qWaitForWindowExposed(w.Dock()->windowHandle()));
 		QVERIFY(w.Dock()->isFloating());
-		QCOMPARE(log.shown, QList<bool>({ true }));
+		QCOMPARE(log.shown, QList<bool>({ !x11 }));
+		QVERIFY(w.Dock()->windowHandle()->transientParent() == w.Window());
 		QTRY_VERIFY(w.Fits(true, Qt::LeftToolBarArea));
 	}
 
