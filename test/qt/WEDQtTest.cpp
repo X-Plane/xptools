@@ -2115,7 +2115,7 @@ struct PropertyTable {
 		for (int n = 0; n < 5; ++n)									// an odd number, as two ticks are none
 		{
 			QWindow * to = List() ? List()->windowHandle() : window.windowHandle();
-			QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(to, QEvent::KeyPress, key, m, text, true);
+			qt_handleKeyEvent(to, QEvent::KeyPress, key, m, text, true);
 			QTest::qWait(10);
 		}
 	}
@@ -11754,7 +11754,7 @@ private Q_SLOTS:
 	// As the system sends them. A held key repeats, on X11 with a release each time.
 	static void	SendKey(const Doc& doc, QEvent::Type type, int key, bool repeats = false, Qt::KeyboardModifiers m = Qt::NoModifier)
 	{
-		QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(doc.Window(), type, key, m, QString(key == Qt::Key_Space ? " " : ""), repeats);
+		qt_handleKeyEvent(doc.Window(), type, key, m, QString(key == Qt::Key_Space ? " " : ""), repeats);
 	}
 	static void	HoldKey(const Doc& doc, int key, int repeats, Qt::KeyboardModifiers m = Qt::NoModifier)
 	{
@@ -15343,7 +15343,7 @@ private Q_SLOTS:
 		const int h = column(hangar), r = column(ring), in = column(tower);
 		QWindow * w = t.window.windowHandle();
 		const QStringList none, locked("Change Locked");
-		auto key = [&](QEvent::Type type, bool repeat) { QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, type, Qt::Key_Space, Qt::NoModifier, " ", repeat); };
+		auto key = [&](QEvent::Type type, bool repeat) { qt_handleKeyEvent(w, type, Qt::Key_Space, Qt::NoModifier, " ", repeat); };
 
 		QCOMPARE(NewSteps(doc, [&] { t.Cell("Locked", h); }), locked);
 		QVERIFY(IsSet(hangar, "Locked") && !t.Editor());
@@ -15792,7 +15792,7 @@ private Q_SLOTS:
 		// What counts is the key itself, not what is down when the value is written
 		auto key = [&](QEvent::Type type, int code, Qt::KeyboardModifiers m, const char * text)
 		{
-			QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, type, code, m, text);
+			qt_handleKeyEvent(w, type, code, m, text);
 		};
 		for (bool first : { true, false })
 		{
@@ -15825,7 +15825,7 @@ private Q_SLOTS:
 		{
 			for (int n = 0; n < 5; ++n)
 			{
-				QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyPress, code, m, code == Qt::Key_Return ? "\r" : "\t", true);
+				qt_handleKeyEvent(w, QEvent::KeyPress, code, m, code == Qt::Key_Return ? "\r" : "\t", true);
 				if (n) QTest::qWait(10);						// the first one comes before Qt saves
 			}
 		};
@@ -15860,7 +15860,7 @@ private Q_SLOTS:
 			t.Cell("heading", column(shed));
 			t.Type("12.5");
 			key(QEvent::KeyPress, Qt::Key_Return, ctrl, "\r");
-			QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r", true);
+			qt_handleKeyEvent(w, QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r", true);
 			key(QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier, "\r");
 			QTRY_VERIFY(!t.Editor());
 		}), one);
@@ -15900,7 +15900,7 @@ private Q_SLOTS:
 		t.table->setFocus();
 		t.table->setCurrentIndex(t.Find("heading", column(shed)));
 		key(QEvent::KeyRelease, Qt::Key_F2, Qt::NoModifier, "");
-		QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyPress, APL ? Qt::Key_Return : Qt::Key_F2, Qt::NoModifier, "", true);
+		qt_handleKeyEvent(w, QEvent::KeyPress, APL ? Qt::Key_Return : Qt::Key_F2, Qt::NoModifier, "", true);
 		QVERIFY(!t.Editor());
 
 		// What has Ctrl or Alt for something else gives the value to nobody else, whether it ends the edit or not
@@ -17289,7 +17289,7 @@ private Q_SLOTS:
 			if (by.contains("repeated"))
 				for (int n = 0; n < 3; ++n)
 				{
-					QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(t.List()->windowHandle(), QEvent::KeyPress, Qt::Key_Return, m, "\r", true);
+					qt_handleKeyEvent(t.List()->windowHandle(), QEvent::KeyPress, Qt::Key_Return, m, "\r", true);
 					QVERIFY(t.List());
 				}
 			if (list && !by.contains("mouse")) QVERIFY(t.List());
@@ -17324,7 +17324,7 @@ private Q_SLOTS:
 				for (int n = 0; by.contains("held") && n < 5; ++n)
 				{
 					QWindow * to = t.List() ? t.List()->windowHandle() : t.window.windowHandle();
-					QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(to, QEvent::KeyPress, key, m, key == Qt::Key_Tab ? "\t" : "\r", true);
+					qt_handleKeyEvent(to, QEvent::KeyPress, key, m, key == Qt::Key_Tab ? "\t" : "\r", true);
 					QTest::qWait(10);
 				}
 			}
@@ -17377,7 +17377,7 @@ private Q_SLOTS:
 		const string name = "Exclusions";
 		const QStringList none, step("Change Exclusions"), first("Objects");
 		const auto text = [&] { return t.Find(name).data().toString(); };
-		const auto key = [&](QEvent::Type type, int code, const char * typed) { QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, type, code, Qt::NoModifier, typed); };
+		const auto key = [&](QEvent::Type type, int code, const char * typed) { qt_handleKeyEvent(w, type, code, Qt::NoModifier, typed); };
 
 		// Each way in opens it, ticks nothing, and the key that did it does nothing more while it is held. The first row is the current one.
 		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
@@ -17549,7 +17549,7 @@ private Q_SLOTS:
 				if (by.startsWith("tick twice"))	t.Tick(tick.toUtf8().constData());
 				else								wanted.insert(t.TickItem(tick.toUtf8().constData())->data(Qt::UserRole).toInt());
 			}
-			const auto press = [&](QWindow * to, int key, Qt::KeyboardModifiers with) { QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(to, QEvent::KeyPress, key, with, key == Qt::Key_Tab || key == Qt::Key_Backtab ? "\t" : "\r"); };
+			const auto press = [&](QWindow * to, int key, Qt::KeyboardModifiers with) { qt_handleKeyEvent(to, QEvent::KeyPress, key, with, key == Qt::Key_Tab || key == Qt::Key_Backtab ? "\t" : "\r"); };
 			if (by.contains("outside"))		PropertyTable::ClickNow(w, QPoint(1, 1), by.contains("Ctrl+") ? Qt::ControlModifier : by.contains("Alt+") ? Qt::AltModifier : Qt::NoModifier);
 			if (last.endsWith("other cell"))		t.Cell("Name", at().column());
 			else if (last.endsWith("cell"))
@@ -17566,7 +17566,7 @@ private Q_SLOTS:
 					QTest::qWait(50);
 					QVERIFY(!t.List() && !t.Popup());
 				}
-				if (m) QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyRelease, m & Qt::AltModifier ? Qt::Key_Alt : Qt::Key_Control, Qt::NoModifier);
+				if (m) qt_handleKeyEvent(w, QEvent::KeyRelease, m & Qt::AltModifier ? Qt::Key_Alt : Qt::Key_Control, Qt::NoModifier);
 			}
 			else if (by.endsWith("filled again"))
 			{
@@ -17598,7 +17598,7 @@ private Q_SLOTS:
 				}
 				else press(t.List()->windowHandle(), key, m);
 				if (last.contains("held")) t.HeldKey(key, m, key == Qt::Key_Return ? "\r" : "\t");
-				QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyRelease, key, Qt::NoModifier);
+				qt_handleKeyEvent(w, QEvent::KeyRelease, key, Qt::NoModifier);
 			}
 			QTest::qWait(50);
 			const bool goes_on = last.endsWith("Tab") && (m & Qt::ControlModifier || !(m & Qt::AltModifier));		// Alt+Tab is a key of the system, and the edit is over
@@ -17692,7 +17692,7 @@ private Q_SLOTS:
 			QVERIFY(WED_WriteProperty({ runway }, "Name", name));
 			QTRY_VERIFY(!editor);
 		}), QStringList({ "Change Name", QString("Change %1").arg(prop.c_str()) }));
-		QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(t.window.windowHandle(), QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier, "\r");
+		qt_handleKeyEvent(t.window.windowHandle(), QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier, "\r");
 		QVERIFY(waits);
 		QVERIFY(!WED_SameValue(CellOf(thing, prop).val, first));
 		QVERIFY(WED_SameValue(CellOf(other, prop).val, all ? CellOf(thing, prop).val : other_first));
@@ -18016,8 +18016,8 @@ private Q_SLOTS:
 			}), one);
 			QCOMPARE(asks([&]										// a key that is held asks once
 			{
-				for (bool repeat : { false, true, true }) QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyPress, Qt::Key_O, Qt::NoModifier, "o", repeat);
-				QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyRelease, Qt::Key_O, Qt::NoModifier, "o");
+				for (bool repeat : { false, true, true }) qt_handleKeyEvent(w, QEvent::KeyPress, Qt::Key_O, Qt::NoModifier, "o", repeat);
+				qt_handleKeyEvent(w, QEvent::KeyRelease, Qt::Key_O, Qt::NoModifier, "o");
 			}), one);
 			QCOMPARE(asks([&] { t.Compose("^", ""); }), none);		// a letter of an input method, once it is one
 			QCOMPARE(asks([&] { t.Compose("", "o"); }), one);
@@ -18121,9 +18121,9 @@ private Q_SLOTS:
 			else if (by == "check box")			QTest::mousePress(w, Qt::LeftButton, Qt::NoModifier, box);
 			else								// Qt's delegate still has Return in the queue
 			{
-				QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r");
+				qt_handleKeyEvent(w, QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r");
 				t.away->setFocus();
-				QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier, "\r");
+				qt_handleKeyEvent(w, QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier, "\r");
 			}
 			QTRY_VERIFY(!editor);
 		}), steps);
@@ -18498,7 +18498,7 @@ private Q_SLOTS:
 				if (APL && by.endsWith("Ctrl+S"))
 					QMetaObject::invokeMethod(qApp, [win = doc.Window()]
 					{
-						QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(win, QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r");
+						qt_handleKeyEvent(win, QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r");
 						QWindowSystemInterface::handleShortcutEvent(win, 0, Qt::Key_S, Qt::ControlModifier, 0, 0, 0, "\x13");
 					}, Qt::QueuedConnection);
 				else
