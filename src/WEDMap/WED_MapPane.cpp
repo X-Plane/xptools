@@ -85,17 +85,6 @@ char	kToolKeys[2*TOOLICON_ROWS] = {
 	'v', 'm'
 };
 
-enum //Must be kept in sync with TabPane
-{
-    tab_Selection,
-    tab_Pavement,
-    tab_ATC,
-    tab_Lights,
-    tab_3D,
-    tab_Exclusions,
-    tab_Texture
-};
-
 // A bit of a hack...zoom to selection sets the zoom so that the screen is filled with the sel.  If the sel size is 0 in both
 // dimensions, our zoom is NaN, which is bad. But try telling that to users!
 //
@@ -147,7 +136,7 @@ static void GetExtentSel(Bbox2& box, IResolver * resolver)
 
 
 WED_MapPane::WED_MapPane(GUI_Commander * cmdr, double map_bounds[4], IResolver * resolver, WED_Archive * archive)
-	: GUI_Commander(cmdr), mResolver(resolver)
+	: GUI_Commander(cmdr), mResolver(resolver), mTabFilterMode(tab_Selection)
 {
 	this->SetBkgkndImage("gradient.png");
 
@@ -460,6 +449,9 @@ int		WED_MapPane::Map_HandleCommand(int command)
 	case wed_MapATC:        SetTabFilterMode(tab_ATC);  return 1;
 	case wed_MapPavement:   SetTabFilterMode(tab_Pavement);  return 1;
 	case wed_MapSelection:  SetTabFilterMode(tab_Selection); return 1;
+	case wed_MapLights:     SetTabFilterMode(tab_Lights);  return 1;
+	case wed_MapExclusions: SetTabFilterMode(tab_Exclusions); return 1;
+	case wed_MapTexture:    SetTabFilterMode(tab_Texture); return 1;
 
 	default:		return 0;
 	}
@@ -498,6 +490,13 @@ int		WED_MapPane::Map_CanHandleCommand(int command, string& ioName, int& ioCheck
 	case wed_ZoomWorld:		return 1;
 	case wed_ZoomAll:		GetExtentAll(box, mResolver); return !box.is_empty()  && !box.is_null();
 	case wed_ZoomSelection:	GetExtentSel(box, mResolver); return !box.is_empty()  && !box.is_null();
+	case wed_Map3D:         ioCheck = mTabFilterMode == tab_3D;			return 1;
+	case wed_MapATC:        ioCheck = mTabFilterMode == tab_ATC;		return 1;
+	case wed_MapPavement:   ioCheck = mTabFilterMode == tab_Pavement;	return 1;
+	case wed_MapSelection:  ioCheck = mTabFilterMode == tab_Selection;	return 1;
+	case wed_MapLights:     ioCheck = mTabFilterMode == tab_Lights;		return 1;
+	case wed_MapExclusions: ioCheck = mTabFilterMode == tab_Exclusions;	return 1;
+	case wed_MapTexture:    ioCheck = mTabFilterMode == tab_Texture;	return 1;
 
 	default:		return 0;
 	}
@@ -827,6 +826,7 @@ void		WED_MapPane::SetTabFilterMode(int mode)
 	string title;
 	MapFilter_t hide_list, lock_list;
 
+	mTabFilterMode = mode;
 	hide_all_persistents(hide_list);
 	mATCLayer->SetVisible(false);
 	mBdyLayer->SetVisible(false);

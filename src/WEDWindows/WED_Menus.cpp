@@ -155,6 +155,7 @@ static const GUI_MenuItem_t kViewMenu[] = {
 {	"Show &Vertices",			0,	0,										0,	wed_ToggleVertices	},
 {	"Pavement Transparenc&y",	0,	0,										0,	0					},
 {	"&Object Density",			0,	0,										0,	0					},
+{	"&Map Mode",				0,	0,										0,	0					},
 {	"-",						0,	0,										0,	0					},
 {	"&Pick Overlay Image...",	0,	0,										0,	wed_PickOverlay		},
 {	"Toggle &World Map",		0,	0,										0,	wed_ToggleWorldMap	},
@@ -204,6 +205,17 @@ static const GUI_MenuItem_t kObjDensityMenu[] = {
 {	"&5",						'5',	gui_ControlFlag,		0,	wed_ObjDensity5		},
 {	"&6 Insane/Maximum",		'6',	gui_ControlFlag,		0,	wed_ObjDensity6		},
 {	NULL,						0,		gui_ControlFlag,		0,	0					}
+};
+
+static const GUI_MenuItem_t kMapModeMenu[] = {
+{	"&Selection",				0,	0,							0,	wed_MapSelection	},
+{	"&Pavement",				0,	0,							0,	wed_MapPavement		},
+{	"&Taxi Routes",				0,	0,							0,	wed_MapATC			},
+{	"&Lights and Markings",		0,	0,							0,	wed_MapLights		},
+{	"&3D Objects",				0,	0,							0,	wed_Map3D			},
+{	"&Exclusions and Boundaries",0,	0,							0,	wed_MapExclusions	},
+{	"Te&xture",					0,	0,							0,	wed_MapTexture		},
+{	NULL,						0,	0,							0,	0					}
 };
 
 static const GUI_MenuItem_t kSelectMenu[] = {
@@ -324,13 +336,16 @@ void WED_MakeMenus(GUI_Application * inApp)
 	GUI_Menu	objd_menu = inApp->CreateMenu(
 		"&Object Density", kObjDensityMenu, view_menu, 7);
 
+	GUI_Menu	map_mode_menu = inApp->CreateMenu(
+		"&Map Mode", kMapModeMenu, view_menu, 8);
+
 	GUI_Menu	slippy_menu = inApp->CreateMenu(
-		"S&lippy Map",	kSlippyMapMenu, view_menu, 13);
+		"S&lippy Map",	kSlippyMapMenu, view_menu, 14);
 
 #if WITHNWLINK
-	const int preview_window_parent = 17;
+	const int preview_window_parent = 18;
 #else
-	const int preview_window_parent = 16;
+	const int preview_window_parent = 17;
 #endif
 	GUI_Menu	preview_window_menu = inApp->CreateMenu(
 		"3D Preview &Window", k3DPreviewMenu, view_menu, preview_window_parent);

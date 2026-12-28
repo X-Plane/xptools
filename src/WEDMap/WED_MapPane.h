@@ -59,6 +59,19 @@ class	WED_SlippyMap;
 #if WITHNWLINK
 class	WED_NWInfoLayer;
 #endif
+
+// The modes of the map: what it shows and locks. In the order of the tabs in WED_DocumentWindow, which send their number.
+enum {
+	tab_Selection,
+	tab_Pavement,
+	tab_ATC,
+	tab_Lights,
+	tab_3D,
+	tab_Exclusions,
+	tab_Texture,
+	tab_Count
+};
+
 /*
 
 	Note: the map pane is _not_ a commander.  Commanders participate in focus in a direct chain -- that is, two commanders can't "share" focus.  But
@@ -94,6 +107,7 @@ public:
 			int				Map_KeyPress(uint32_t inKey, int inVK, GUI_KeyFlags inFlags)	 	;
 			int				Map_HandleCommand(int command) 									;
 			int				Map_CanHandleCommand(int command, string& ioName, int& ioCheck) ;
+			int				GetTabFilterMode(void) const { return mTabFilterMode; }		// tab_*
 	virtual	int				MouseMove(int x, int y);
 
 			void			FromPrefs(IDocPrefs * prefs);
@@ -132,6 +146,7 @@ private:
 	WED_ToolInfoAdapter *			mInfoAdapter;
 
 	IResolver *				mResolver;
+	int						mTabFilterMode;
 
 	WED_CreatePointTool *	mObjTool;
 	WED_CreatePolygonTool *	mFacTool;

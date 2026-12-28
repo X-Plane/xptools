@@ -12,9 +12,9 @@ where `N` is the parent item's **position in the parent's `GUI_MenuItem_t[]` tab
 separators**. Insert, remove, or `#if` out a row above an anchor and the submenu lands on the wrong
 item. It has broken in practice: `ff5636e5e` ("fix menus entries out of sync") and `cd4f16b18`
 ("fix duplicate menu entry", the Advanced index going from 13 to 14). Two anchors are computed from
-feature flags. File→Advanced is `14 + 2*HAS_GATEWAY + ROAD_EDITING`, and the View→3D Preview anchor
+feature flags. File→Advanced is `14 + 2*HAS_GATEWAY + ROAD_EDITING`, and the View→3D Preview anchor (17 or 18)
 switches on `WITHNWLINK`. These formulas assume the flags are exactly 0 or 1. `GUI_Application::CreateMenu` asserts
-that the index exists, but not that it is the right row.
+that the index exists, but not that it is the right row. For the View menu the test `mapModes` in `WEDQtTest` checks that.
 
 ### Several enum ranges in `WED_Menus.h` are order-coupled to other files
 - `wed_Export900 … wed_Export1212` must stay parallel to `WED_Export_Target` (`WEDCore/WED_Globals.h`).
@@ -112,8 +112,9 @@ start with `.` are hidden from the Selection tabs (`RecalculateColumns`).
 ### Tab order in the property tab pane is an implicit enum
 `WED_DocumentWindow` adds the tabs Selection, Pavement, Taxi+Routes, Lights+Marking, 3D+Objects,
 Exclusion+Boundary, Texture. `WED_MapPane` listens to the `GUI_TabPane` and handles **any
-non-toolbar message** as `SetTabFilterMode(inParam)`. That value must line up with the private
-`tab_*` enum in `WED_MapPane.cpp` (marked "Must be kept in sync with TabPane"). All six property
+non-toolbar message** as `SetTabFilterMode(inParam)`. That value must line up with the
+`tab_*` enum in `WED_MapPane.h`. Each mode also has a `wed_Map*` command, in View→Map Mode. These change the map
+but not the tab, so ask `GetTabFilterMode` for the mode, never the tabs. All six property
 tabs are identical. The per-tab behavior comes entirely from the map's
 hide and lock filters.
 
@@ -222,8 +223,8 @@ canvas. So `main_split2` really says how wide the property panes are, with the g
 - Splitters outside the stored size are replaced by the default ones. Opening and saving alone changes none of these values.
 
 `wed_autoOpenPropPane` / `wed_autoClosePane` are menu-less internal
-commands. `WED_PropertyPane::MouseMove` dispatches them when its side is narrower than 100 px, so the window temporarily widens it. `wed_Map3D/ATC/Pavement/Selection`
-are also menu-less. The library panel has nothing like it. In moderator mode `WED_HierarchyPanel` dispatches them, with `wed_ZoomSelection`, after a selection. An arrow key in a
+commands. `WED_PropertyPane::MouseMove` dispatches them when its side is narrower than 100 px, so the window temporarily widens it.
+The library panel has nothing like it. In moderator mode `WED_HierarchyPanel` dispatches `wed_MapATC` or `wed_MapSelection`, with `wed_ZoomSelection`, after a selection. An arrow key in a
 property table no longer does.
 
 ### Command travel: OS menu → handler

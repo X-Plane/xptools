@@ -13500,6 +13500,68 @@ private Q_SLOTS:
 		QVERIFY(doc.IsOpen());
 	}
 
+	void mapModes()											// each has a command and a line in the View menu
+	{
+		Doc doc = NewDoc();
+		const WED_MapPane * map = doc.w->GetMapPane();
+		const struct { int cmd, tab; const char * name; } modes[] = {
+			{ wed_MapSelection,		tab_Selection,	"Selection" },
+			{ wed_MapPavement,		tab_Pavement,	"Pavement" },
+			{ wed_MapATC,			tab_ATC,		"Taxi Routes" },
+			{ wed_MapLights,		tab_Lights,		"Lights and Markings" },
+			{ wed_Map3D,			tab_3D,			"3D Objects" },
+			{ wed_MapExclusions,	tab_Exclusions,	"Exclusions and Boundaries" },
+			{ wed_MapTexture,		tab_Texture,	"Texture" } };
+		QCOMPARE(int(std::size(modes)), int(tab_Count));
+
+		auto text = [](const QAction * a) { return a->text().remove('&'); };
+		auto submenu = [&](const QList<QAction *>& actions, const char * name) -> QMenu *
+		{
+			for (QAction * a : actions) if (text(a) == name) return a->menu();
+			return nullptr;
+		};
+		QMenu * view = submenu(qobject_cast<QMenuBar *>(ImplOf(doc.w)->menuWidget())->actions(), "View");
+		QVERIFY(view);
+		QStringList submenus;								// with their first line, as they are attached by a counted index
+		for (QAction * a : view->actions()) if (a->menu()) submenus << text(a) + ": " + text(a->menu()->actions().at(0));
+		QCOMPARE(submenus, QStringList({ "Pavement Transparency: None", "Object Density: 1 Default/Minimum", "Map Mode: Selection",
+			"Slippy Map: None", "3D Preview Window: Toggle Window" }));
+		QMenu * menu = submenu(view->actions(), "Map Mode");
+		QCOMPARE(menu->actions().size(), int(tab_Count));
+
+		auto isOnly = [&](int tab)
+		{
+			QCOMPARE(map->GetTabFilterMode(), tab);
+			emit menu->aboutToShow();
+			for (int n = 0; n < tab_Count; ++n)
+			{
+				string name;
+				int check = 0;
+				QCOMPARE(doc.w->DispatchCanHandleCommand(modes[n].cmd, name, check), 1);
+				QCOMPARE(check, int(modes[n].tab == tab));
+				QCOMPARE(text(menu->actions()[n]), QString(modes[n].name));
+				QVERIFY(menu->actions()[n]->isEnabled());
+				QCOMPARE(menu->actions()[n]->isChecked(), modes[n].tab == tab);
+			}
+			emit menu->aboutToHide();
+		};
+#define IS_ONLY(tab)	do { isOnly(tab); if (QTest::currentTestFailed()) return; } while (0)
+		IS_ONLY(tab_Selection);
+		for (int n = tab_Count - 1; n >= 0; --n)
+		{
+			QCOMPARE(doc.w->DispatchHandleCommand(modes[n].cmd), 1);
+			IS_ONLY(modes[n].tab);
+		}
+		for (int n = tab_Count - 1; n >= 0; --n)
+		{
+			menu->actions()[n]->trigger();
+			QTRY_COMPARE(map->GetTabFilterMode(), modes[n].tab);
+			IS_ONLY(modes[n].tab);
+		}
+#undef IS_ONLY
+		QVERIFY(!doc.d->GetArchive()->IsDirty());
+	}
+
 	void treeCommandsOfModerator_data()
 	{
 		QTest::addColumn<bool>("key");
