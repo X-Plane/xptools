@@ -265,7 +265,7 @@ protected:
 	void	wheelEvent(QWheelEvent * e) override	{ e->ignore(); }		// is for the table. Qt would change the value.
 	bool	eventFilter(QObject * list, QEvent * e) override
 	{
-		if (list == view()) return e->type() == QEvent::ShortcutOverride && IsNoChoice(static_cast<QKeyEvent *>(e));
+		if (list == view()) return (e->type() == QEvent::ShortcutOverride || e->type() == QEvent::KeyPress) && IsNoChoice(static_cast<QKeyEvent *>(e));
 		if (e->type() == QEvent::Show)
 			mListed = true;
 		if (e->type() == QEvent::Hide)							// Qt hides it before it says what was picked
@@ -277,15 +277,21 @@ protected:
 		return QComboBox::eventFilter(list, e);
 	}
 private:
-	// Qt picks what is marked at Return, Alt+Down and F4. But the last two, which also open the list, only close it: that Alt doesn't mean "for all". So does
-	// Alt+Tab. And a Return that is still held is from before the list.
+	// Qt picks what is marked at Return, Alt+Down and F4, already at the ShortcutOverride. But the last two, which also open the list, only close it: that Alt doesn't
+	// mean "for all". So does Alt+Tab. And a Return that is still held is from before the list.
+	// It closes at the key press. If it were gone before, and the window has the keyboard, the press would go to the box, which opens the list again.
 	bool	IsNoChoice(QKeyEvent * e)
 	{
 		const int key = e->key();
 		const bool closes = IsSystemTab(e) || key == Qt::Key_F4 || (key == Qt::Key_Down && e->modifiers() & Qt::AltModifier);
-		if (!closes && !(e->isAutoRepeat() && (key == Qt::Key_Return || key == Qt::Key_Enter))) return false;
+		const bool press = e->type() == QEvent::KeyPress;
+		if (!closes && (press || !e->isAutoRepeat() || (key != Qt::Key_Return && key != Qt::Key_Enter))) return false;
+		if (press)
+		{
+			view()->window()->hide();							// with hidePopup the entry would blink first on the Mac, as if it had been picked
+			if (IsSystemTab(e)) QCoreApplication::sendEvent(this, e);		// ends the edit, also if a key has changed the closed box before
+		}
 		e->accept();
-		if (closes) hidePopup();
 		return true;
 	}
 

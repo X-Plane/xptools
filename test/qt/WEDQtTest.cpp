@@ -1987,6 +1987,11 @@ struct Hierarchy {
 	bool		IsOnly(const string& name) const	{ return Marked() == Names(doc, { doc.Find(name)->GetID() }) && Selected() == Marked(); }
 };
 
+// On the Mac what is picked from a list blinks before QComboBox::hidePopup closes it
+struct Blinking : QProxyStyle {
+	int	styleHint(StyleHint h, const QStyleOption * o, const QWidget * w, QStyleHintReturn * r) const override { return h == SH_Menu_FlashTriggeredItem ? 1 : QProxyStyle::styleHint(h, o, w, r); }
+};
+
 // The table of properties in a window of its own, with a field beside it for the focus
 struct PropertyTable {
 	Doc						doc;
@@ -2052,10 +2057,11 @@ struct PropertyTable {
 	// The box of a choice, and its list, which is a popup
 	QComboBox *	Box(void) const			{ return qobject_cast<QComboBox *>(WED_GetCellEditor(table)); }
 	static QWidget *	List(void)		{ return QApplication::activePopupWidget(); }
-	void		ListKey(int key, Qt::KeyboardModifiers m = Qt::NoModifier) const	// keyClick would go on with a window that is gone by then
+	// keyClick would go on with a window that is gone by then. to_window: as X11, Windows and the Mac send it, where a popup doesn't have the keyboard
+	void		ListKey(int key, Qt::KeyboardModifiers m = Qt::NoModifier, bool to_window = false) const
 	{
 		if (!List()) return;
-		qt_handleKeyEvent(List()->windowHandle(), QEvent::KeyPress, key, m);
+		qt_handleKeyEvent((to_window ? &window : List())->windowHandle(), QEvent::KeyPress, key, m);
 		qt_handleKeyEvent(window.windowHandle(), QEvent::KeyRelease, key, m);
 	}
 	[[nodiscard]] bool	Lists(std::function<void(void)> open) const			// true if this opens the list
@@ -17173,6 +17179,7 @@ private Q_SLOTS:
 		QTest::addColumn<QStringList>("things");					// the edited one first. Both have the property, with other values.
 		QTest::addColumn<QString>("by");
 		QTest::addColumn<QString>("changes");					// "", "one", or "all"
+		QTest::addColumn<QString>("how");						// "", "to the window": the keys, as ListKey does it, or "blinks": the list, as on the Mac
 		const std::pair<const char *, std::pair<const char *, QStringList>> kinds[] = { { "choice", { "Surface", { "09/27", "Lined" } } }, { "road", { "Type", { "Lane", "Road" } } },
 			{ "line", { "Line Attributes", { "Lined", "Marked" } } } };
 		const std::pair<const char *, const char *> ends[] = {
@@ -17189,7 +17196,12 @@ private Q_SLOTS:
 			{ "no list, Alt+Up, end, save", "one" }, { "no list, Ctrl+Down, end, save", "" }, { "no list, Ctrl+Space, end, save", "" },
 			{ "keyboard goes", "" }, { "Down, keyboard goes", "" } };
 		for (auto& [kind, what] : kinds)
-			for (auto& [by, changes] : ends) QTest::addRow("%s, %s", kind, by) << what.first << what.second << by << changes;
+			for (auto& [by, changes] : ends) QTest::addRow("%s, %s", kind, by) << what.first << what.second << by << changes << "";
+		const std::pair<const char *, const char *> keys[] = {
+			{ "Return", "" }, { "Escape", "" }, { "Down, Return", "one" }, { "Down, Ctrl+Return", "all" }, { "F4", "" }, { "Down, F4", "" }, { "Alt+Down", "" }, { "Down, Alt+Down", "" },
+			{ "Alt+Tab", "" }, { "Down, Alt+Tab", "" }, { "Down, Alt+Shift+Tab", "" }, { "Down, held Alt+Tab", "" }, { "no list, Down, list, Alt+Tab", "one" } };
+		for (const char * how : { "to the window", "blinks" })
+			for (auto& [by, changes] : keys) QTest::addRow("%s, %s, %s", kinds[0].first, how, by) << kinds[0].second.first << kinds[0].second.second << by << changes << how;
 	}
 	void listEdits()										// how the edit of a choice ends
 	{
@@ -17197,10 +17209,13 @@ private Q_SLOTS:
 		QFETCH(QStringList, things);
 		QFETCH(QString, by);
 		QFETCH(QString, changes);
+		QFETCH(QString, how);
 		ExtraLibrary lib(ROADS_LIBRARY);
 		Doc doc;
 		CHOICES(doc);
 		SelectThings(doc, things);
+		Blinking blinking;
+		const bool to_window = how == "to the window";
 		PropertyTable t(doc, QSize(600, 600));
 		SHOW(t);
 		const string prop = name.toStdString();
@@ -17214,7 +17229,7 @@ private Q_SLOTS:
 		int row = -1, picked = -1;
 		QCOMPARE(NewSteps(doc, [&]
 		{
-			const bool list = !by.startsWith("no list");
+			bool list = !by.startsWith("no list");
 			if (list)	QVERIFY(t.Lists([&] { t.Cell(prop, at().column(), by.startsWith("opened with Ctrl") ? Qt::ControlModifier : Qt::NoModifier); }));
 			else
 			{
@@ -17231,9 +17246,15 @@ private Q_SLOTS:
 			if (down)
 			{
 				const int key = to ? Qt::Key_Down : Qt::Key_Home;
-				if (list)	t.ListKey(key);
+				if (list)	t.ListKey(key, Qt::NoModifier, to_window);
 				else		t.Key(key);
 			}
+			if (by.contains(", list,"))							// a key has changed the box, and then its list is opened
+			{
+				QVERIFY(t.Lists([&] { t.Box()->showPopup(); }));
+				list = true;
+			}
+			if (how == "blinks") t.Box()->setStyle(&blinking);
 			picked = t.Box()->itemData(to).toInt();
 			if (by.contains("mouse")) t.Pick(to, m);
 			// Keys whose Ctrl or Alt means something else. None of them ends the edit.
@@ -17283,8 +17304,9 @@ private Q_SLOTS:
 					t.Box()->setCurrentIndex(-1);
 					qt_handleKeyEvent(t.window.windowHandle(), QEvent::KeyRelease, Qt::Key(key), m);
 				}
-				else if (list)	t.ListKey(key, key == Qt::Key_Escape ? Qt::NoModifier : m);
+				else if (list)	t.ListKey(key, key == Qt::Key_Escape ? Qt::NoModifier : m, to_window);
 				else			t.Key(key, key == Qt::Key_Escape ? Qt::NoModifier : m);
+				if (list && !by.endsWith("Return") && !by.endsWith("Ctrl+Tab")) QVERIFY(!t.List());		// at once. Only what was picked may blink.
 				for (int n = 0; by.contains("held") && n < 5; ++n)
 				{
 					QWindow * to = t.List() ? t.List()->windowHandle() : t.window.windowHandle();

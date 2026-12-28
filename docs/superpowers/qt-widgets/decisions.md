@@ -1652,3 +1652,11 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **The buttons of the tools** are flat, and only the active one has a frame: in dark mode the color of a pressed button hardly shows. If the panel is too narrow, the option of the tool goes below them.
 - **As before:** a texture is drawn as a square, handles outside 0 to 1 lie on its edge, and a click on a corner sets the texture bounds to 0.
 - **Reverse:** `WED_TextureEditor::Canvas`: `event` and `mousePressEvent` for the drag, `Draw` for the ground and the hint; `mFit` in `WED_TCE`.
+
+## 168. Lists and fields of the property table on a Mac (2026-12-28, part 9)
+
+- **Question:** the first run of the table on a Mac had 28 failures. What there is WED's own, and what is the Mac's way?
+- **F4, Alt+Down and Alt+Tab on an open list** close it at the key press and not at the `ShortcutOverride`, on every system. Before, the Mac's style let the entry blink for 82 ms, as if it had been picked, and where the window keeps the keyboard the press would have opened the list again. Still no choice (153).
+- **Alt+Tab ends the edit also** if a key had changed the closed box before its list was opened: that value is saved, for one object. So it was before.
+- **The library's list stays as Qt has it:** where the window has the keyboard, F4 and Alt+Down close it and open it again, and Return, Escape or a click closes it. That is so in every program with Qt.
+- **Reverse:** `ChoiceBox::IsNoChoice` in `WED_PropertyDelegate.qt.cpp`.
