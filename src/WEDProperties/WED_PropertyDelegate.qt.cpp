@@ -1,8 +1,8 @@
 #include "WED_PropertyDelegate.qt.h"
 #include "GUI_Resources.h"
-#include "GUI_SecondClick.qt.h"
 #include "WED_EnumSystem.h"
 #include "WED_PropertyModel.qt.h"
+#include "WED_SecondClick.qt.h"
 #include "WED_Thing.h"
 
 #include <QApplication>
@@ -94,7 +94,7 @@ static bool	IsSystemTab(const QKeyEvent * e)	{ return IsTab(e) && e->modifiers()
  * EDITOR IN A POPUP
  ************************************************************************************************************/
 
-WED_PopupEditor::WED_PopupEditor(QWidget * parent, QWidget * content) : QWidget(parent), mFrame(new QFrame(this, Qt::Popup)), mContent(content), mSecondClick(new GUI_SecondClick(this, mFrame))
+WED_PopupEditor::WED_PopupEditor(QWidget * parent, QWidget * content) : QWidget(parent), mFrame(new QFrame(this, Qt::Popup)), mContent(content), mSecondClick(new WED_SecondClick(this, mFrame))
 {
 	// The frame is a child of this, so for Qt the focus stays within the editor when the popup gets it
 	setFocusPolicy(Qt::StrongFocus);
@@ -144,9 +144,9 @@ void	WED_PopupEditor::End(bool save)
 	QMetaObject::invokeMethod(this, [this, save] { if (std::exchange(mEnding, false) && on_end) on_end(save); }, Qt::QueuedConnection);
 }
 
-void	WED_PopupEditor::ClickedAt(quint64 time)
+void	WED_PopupEditor::Clicked(const QPointF& at, quint64 time)
 {
-	mSecondClick->ClickedAt(time);
+	mSecondClick->Clicked(at, time);
 }
 
 bool	WED_PopupEditor::eventFilter(QObject * from, QEvent * e)
@@ -250,7 +250,7 @@ public:
 	{
 		view()->window()->installEventFilter(this);				// Qt has no signal for a list that is closed
 		view()->installEventFilter(this);						// before Qt's own filter
-		new GUI_SecondClick(this, view()->window());
+		new WED_SecondClick(this, view()->window());
 		connect(this, &QComboBox::activated, this, [this]
 		{
 			if (!std::exchange(mListed, false)) return;			// a key, with the list closed
@@ -663,7 +663,7 @@ void	WED_PropertyView::Clicked(const QModelIndex& at)
 		return;
 	}
 	edit(at);
-	if (WED_PopupEditor * popup = dynamic_cast<WED_PopupEditor *>(indexWidget(at))) popup->ClickedAt(mReleasedTime);
+	if (WED_PopupEditor * popup = dynamic_cast<WED_PopupEditor *>(indexWidget(at))) popup->Clicked(mReleasedAt, mReleasedTime);
 	if (QComboBox * box = qobject_cast<QComboBox *>(WED_GetCellEditor(this)))
 	{
 		// As if the click had been on the box. With showPopup the second click of a double click would pick what is under the mouse.

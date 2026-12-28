@@ -12,7 +12,7 @@
 
 class	WED_PropertyModel;
 class	QFrame;
-class	GUI_SecondClick;
+class	WED_SecondClick;
 
 // An editor that needs more room than a cell. It fills the cell, which shows through, and owns a popup with the content below it. Closing the popup ends
 // the edit, and all but Escape save. Return, Enter, Tab and Escape close it and then go to this widget, as if it had been typed into: a delegate of Qt ends
@@ -22,7 +22,7 @@ public:
 	WED_PopupEditor(QWidget * parent, QWidget * content);
 
 	void						Open(void);			// below the cell, or above it if there is no room; inside the screen
-	void						ClickedAt(quint64 time);	// QMouseEvent::timestamp() of the click that has opened it, if one did, see GUI_SecondClick
+	void						Clicked(const QPointF& at, quint64 time);	// the click that has opened it, if one did, see WED_SecondClick
 	void						Close(void);		// without a call of on_end
 	std::function<void(bool save)>	on_end;			// from the event loop, once. false after Escape. Not if the key that has ended it was taken
 	QWidget *					Content(void) const	{ return mContent; }
@@ -40,7 +40,7 @@ private:
 	bool		mOpen = false;
 	bool		mEnding = false;						// on_end is in the queue
 	bool		mPressed = false;						// a mouse button, on the cell
-	GUI_SecondClick *	mSecondClick;
+	WED_SecondClick *	mSecondClick;
 };
 
 // The editors for properties. MakeEditor, SetEditor and GetEditor know no table, so other views can use them too.

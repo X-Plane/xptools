@@ -1531,6 +1531,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Options:** as planned; Tab never writes to all; with Tab only what was changed.
 - **Choice:** the last one, for Shift+Tab too. An untouched value is copied to all by Ctrl or Alt with Return (Enter), or by choosing it again in an open list. A repeat of a held key does nothing with Ctrl or Alt, and none of Return does.
 - **Corrected (fix round of Task 9): not with Alt+Tab,** in no editor. It belongs to the desktop, but on X11 an open popup gets all keys, so a change of program wrote the value to all. It now ends the edit as that change does: saved for the one object, and no other cell opens. An open list closes without a choice. Ctrl+Tab stays, and so does Alt+Return.
+- **On the Mac no Tab is "for all":** Option+Tab is left out as Alt+Tab is, and Cmd+Tab never comes to a program. Return with Cmd or Option is.
 - **Also:** Ctrl and Alt together don't count. Windows sends AltGr as both, and it is easily still down after an "@".
 - **Not covered, on the Mac:** Option alone types characters there, such as "@" on some keyboards. If it is still down at Return, the value goes to all. Alt+Return is the key of the old WED, so it stays; one undo takes it back.
 - **To try on a Mac:** type "@" with Option in a text with two objects selected, and press Return at once.
@@ -1587,8 +1588,9 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Tried with real clicks** on KWin 6.8.4 (Wayland and X11) and 5.24.7 (Wayland), with Fusion and the style "Windows". A slow second click, after the double click time, picks what is under the mouse if the list covers the cell. That is another choice
   where the list had to move to fit on the screen, as with every box of Qt.
 - **Reason:** the first makes every single click slow, the second changes how lists look on Windows.
-- **Cost:** who wants to close the list with a second click has to wait for that time, half a second by default. The library's box has the same, though Qt's boxes close there: its list is one of our lists too.
-- **Reverse:** `GUI_SecondClick`.
+- **Cost:** who wants to close the list with a second click has to wait for that time, half a second by default.
+- **Changed again (part 9, Task 11):** not for the library's box. A plain `QComboBox` closes at a quick second click by design, and nothing is lost there. And the second press has to be near the first one, as for a double click of Qt.
+- **Reverse:** `WED_SecondClick`.
 
 ## 162. An open field fills its cell in the property table (2026-12-28, fixes for Windows)
 

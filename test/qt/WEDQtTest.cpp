@@ -38,6 +38,7 @@
 #include <QProgressBar>
 #include <QProxyStyle>
 #include <QStyleFactory>
+#include <QStyleHints>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScrollBar>
@@ -17069,7 +17070,7 @@ private Q_SLOTS:
 		QTest::addColumn<QString>("kind");
 		QTest::addColumn<QString>("second");
 		for (const char * kind : { "list of the style", "list below the box", "set" })
-			for (const char * second : { "held", "handled late", "pressed late", "opened by a key", "no times" }) QTest::addRow("%s, %s", kind, second) << kind << second;
+			for (const char * second : { "held", "handled late", "pressed late", "opened by a key", "no times", "elsewhere" }) QTest::addRow("%s, %s", kind, second) << kind << second;
 	}
 	// The second press of a double click comes to the popup that the first click has opened, as with a real mouse. It does nothing, but a later click closes the popup.
 	// What counts is when the user pressed: a slow machine handles that press much later.
@@ -17080,7 +17081,7 @@ private Q_SLOTS:
 		Doc doc;
 		SETS(doc);
 		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
-		const bool set = kind == "set", by_key = second.startsWith("opened"), late = second == "pressed late", timeless = second == "no times";
+		const bool set = kind == "set", by_key = second.startsWith("opened"), late = second == "pressed late", timeless = second == "no times", elsewhere = second == "elsewhere";
 		const string name = set ? "Exclusions" : "Surface";
 		SelectThings(doc, { set ? "Zone" : "09/27" });
 		std::unique_ptr<QStyle> windows(QStyleFactory::create("Windows"));		// has the list below the box on all systems
@@ -17116,7 +17117,7 @@ private Q_SLOTS:
 			const bool covers = t.List()->geometry().contains(t.window.mapToGlobal(at));		// then a later click picks what is there
 			if (kind == "list below the box") QVERIFY(!covers);
 			if (second == "handled late") QTest::qWait(int(interval) + 100);
-			if (!late && !by_key)
+			if (!late && !by_key && !elsewhere)
 			{
 				t.Button(QEvent::MouseButtonPress, at, timeless ? 0 : time + 50);
 				if (second == "held") QTest::qWait(int(interval) + 50);
@@ -17127,49 +17128,12 @@ private Q_SLOTS:
 			}
 			if (timeless) QTest::qWait(int(interval) + 50);
 			if (covers)	t.ListKey(Qt::Key_Escape);
-			else		t.Click(at, timeless ? 0 : by_key ? time + 100 : time + 2 * interval + 100);
+			else		t.Click(elsewhere ? at + QPoint(QGuiApplication::styleHints()->mouseDoubleClickDistance() + 1, 0) : at, timeless ? 0 : by_key || elsewhere ? time + 100 : time + 2 * interval + 100);
 			QVERIFY(t.IsClosed());
 			QTest::qWait(50);
 			QVERIFY(t.IsClosed());								// and isn't opened again by that click
 		}), QStringList());
 		QTest::lastMouseTimestamp = int(t.NextTime());
-	}
-
-	void libraryListStaysAtDoubleClick()						// as popupStaysAtDoubleClick, for a box of Qt that opens at the press
-	{
-		Doc doc = NewDoc();
-		Library panel(doc);
-		QVERIFY(panel.IsThere());
-		std::unique_ptr<QStyle> windows(QStyleFactory::create("Windows"));
-		QVERIFY(windows);
-		QStyle * style = panel.packs->style();
-		panel.packs->setStyle(windows.get());
-		auto back = qScopeGuard([&] { panel.packs->hidePopup(); panel.packs->setStyle(style); });
-		const int chosen = panel.packs->currentIndex();
-		const QPoint global = panel.packs->mapToGlobal(panel.packs->rect().center());
-		const ulong interval = QApplication::doubleClickInterval(), time = QTest::lastMouseTimestamp + 2 * interval;
-		const auto button = [&](QEvent::Type type, ulong when)
-		{
-			QWidget * list = QApplication::activePopupWidget();
-			QWindow * to = (list ? list : panel.packs->window())->windowHandle();
-			qt_handleMouseEvent(to, to->mapFromGlobal(global), global, type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::LeftButton, type, Qt::NoModifier, int(when));
-			QTest::lastMouseTimestamp = int(when);
-		};
-		KeepPopup keep;
-		button(QEvent::MouseButtonPress, time);
-		QVERIFY(PopupStays([&] { return panel.packs->view()->window() == QApplication::activePopupWidget(); }));
-		button(QEvent::MouseButtonRelease, time + 30);
-		QTest::qWait(int(interval) + 50);						// a slow machine
-		button(QEvent::MouseButtonPress, time + 60);
-		QVERIFY(panel.packs->view()->isVisible());
-		button(QEvent::MouseButtonRelease, time + 90);
-		QTest::qWait(50);
-		QVERIFY(panel.packs->view()->isVisible());
-		button(QEvent::MouseButtonPress, time + 3 * interval);	// a click of its own closes it
-		QVERIFY(!panel.packs->view()->isVisible());
-		button(QEvent::MouseButtonRelease, time + 3 * interval);
-		QCOMPARE(panel.packs->currentIndex(), chosen);
-		QTest::lastMouseTimestamp = int(time + 6 * interval);
 	}
 
 	// Windows rolls lists out in 150 ms, and a key or a click would go elsewhere in that time. In Qt's plain style of Windows, as on Linux only that has it.
