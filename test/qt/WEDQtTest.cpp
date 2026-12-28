@@ -1992,6 +1992,14 @@ struct Blinking : QProxyStyle {
 	int	styleHint(StyleHint h, const QStyleOption * o, const QWidget * w, QStyleHintReturn * r) const override { return h == SH_Menu_FlashTriggeredItem ? 1 : QProxyStyle::styleHint(h, o, w, r); }
 };
 
+// Gives the keyboard to a window, or with null to another program
+static void	KeyboardTo(QWindow * to)
+{
+	QEvent away(QEvent::ApplicationDeactivate);
+	if (APL && !to) QCoreApplication::sendEvent(qApp, &away);		// closes the popups. There Qt's plugin does that first (QCocoaWindow::windowDidResignKey), elsewhere it comes of the next line.
+	QWindowSystemInterface::handleFocusWindowChanged<QWindowSystemInterface::SynchronousDelivery>(to, Qt::ActiveWindowFocusReason);
+}
+
 // The table of properties in a window of its own, with a field beside it for the focus
 struct PropertyTable {
 	Doc						doc;
@@ -15661,8 +15669,9 @@ private Q_SLOTS:
 		const std::pair<const char *, int> keys[] = { { "Down", Qt::Key_Down }, { "Up", Qt::Key_Up }, { "PageDown", Qt::Key_PageDown }, { "PageUp", Qt::Key_PageUp } };
 		for (auto& [name, key] : keys)
 		{
-			QTest::addRow("%s", name) << key << "50" << true << false;
-			QTest::addRow("%s, no number", name) << key << "-" << false << false;
+			const bool caret = APL && (key == Qt::Key_Down || key == Qt::Key_Up);		// there they go to the end or the start of the text
+			QTest::addRow("%s", name) << key << "50" << !caret << caret;
+			QTest::addRow("%s, no number", name) << key << "-" << false << caret;
 		}
 		QTest::newRow("Tab, no number") << int(Qt::Key_Tab) << "-" << false << true;
 		QTest::newRow("Backtab, no number") << int(Qt::Key_Backtab) << "-" << false << true;
@@ -15689,7 +15698,12 @@ private Q_SLOTS:
 			QTest::qWait(50);
 			QCOMPARE(t.Editor() != nullptr, stays);
 			QCOMPARE(t.Current() == "Width", stays);
-			if (stays) QCOMPARE(t.Editor()->text(), typed);
+			if (stays)
+			{
+				QCOMPARE(t.Editor()->text(), typed);
+				t.Key(Qt::Key_Escape);
+				QTRY_VERIFY(!t.Editor());
+			}
 		}), saves ? QStringList("Change Width") : QStringList());
 		QCOMPARE(CellOf(doc.Find("09/27"), "Width").val.double_val, saves ? 50.0 : 45.0);
 	}
@@ -17283,7 +17297,7 @@ private Q_SLOTS:
 			{
 				for (QWindow * to : { static_cast<QWindow *>(nullptr), t.window.windowHandle() })
 				{
-					QWindowSystemInterface::handleFocusWindowChanged<QWindowSystemInterface::SynchronousDelivery>(to, Qt::ActiveWindowFocusReason);
+					KeyboardTo(to);
 					QTest::qWait(50);
 					QVERIFY(!t.List() && !t.Box());
 				}
@@ -17548,7 +17562,7 @@ private Q_SLOTS:
 				if (m) press(t.List()->windowHandle(), m & Qt::AltModifier ? Qt::Key_Alt : Qt::Key_Control, m);
 				for (QWindow * to : { static_cast<QWindow *>(nullptr), w })
 				{
-					QWindowSystemInterface::handleFocusWindowChanged<QWindowSystemInterface::SynchronousDelivery>(to, Qt::ActiveWindowFocusReason);
+					KeyboardTo(to);
 					QTest::qWait(50);
 					QVERIFY(!t.List() && !t.Popup());
 				}
@@ -17672,7 +17686,7 @@ private Q_SLOTS:
 		else		t.ListKey(t.Box()->currentIndex() + 1 < t.Box()->count() ? Qt::Key_Down : Qt::Key_Home);
 		QCOMPARE(NewSteps(doc, [&]
 		{
-			QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(t.List()->windowHandle(), QEvent::KeyPress, is_set ? Qt::Key_F4 : Qt::Key_Return, all ? Qt::ControlModifier : Qt::NoModifier, is_set ? "" : "\r");
+			qt_handleKeyEvent(t.List()->windowHandle(), QEvent::KeyPress, is_set ? Qt::Key_F4 : Qt::Key_Return, all ? Qt::ControlModifier : Qt::NoModifier, is_set ? "" : "\r");
 			PropertyVal_t name = CellOf(runway, "Name").val;
 			name.string_val = "Main";
 			QVERIFY(WED_WriteProperty({ runway }, "Name", name));
@@ -20334,6 +20348,15 @@ private Q_SLOTS:
 			XWinQtImpl * im = ImplOf(doc.w);
 			return im->isMaximized() && im->width() >= im->screen()->availableGeometry().width() - 2 && im->size[0] == im->content->width();
 		};
+		auto where = [&]								// a new document isn't maximized on the Mac of CI, for a reason that isn't known yet
+		{
+			const XWinQtImpl * im = ImplOf(doc.w);
+			QString all;
+			QDebug(&all) << "maximized" << im->isMaximized() << "states" << im->windowState() << im->windowHandle()->windowStates() << "exposed" << im->windowHandle()->isExposed() << "geometry" << im->geometry()
+				<< "frame" << im->frameGeometry() << "normal" << im->normalGeometry() << "size" << im->size[0] << im->size[1] << "content" << im->content->size()
+				<< "available" << im->screen()->availableGeometry() << "of" << im->screen()->geometry();
+			return all.toUtf8();
+		};
 		auto right = [&] { return ImplOf(doc.w)->size[0] - FindPane<GUI_Splitter>(doc.w)->GetSplitPoint(); };
 		auto save = [&]
 		{
@@ -20352,14 +20375,14 @@ private Q_SLOTS:
 		};
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 		if (stored) ImplOf(doc.w)->showMaximized();
-		QTRY_VERIFY(fills());
+		QTRY_VERIFY2(fills(), where().constData());
 		WaitUntilOpened(doc);
 		const int panes = right();
 		const QStringList prefs = save();
 		for (int n = 0; n < 2; ++n)
 		{
 			reopen();
-			QTRY_VERIFY(fills());
+			QTRY_VERIFY2(fills(), where().constData());
 			QCOMPARE(right(), panes);
 			QCOMPARE(save(), prefs);
 		}
@@ -20369,7 +20392,7 @@ private Q_SLOTS:
 			QTRY_VERIFY(!doc.Window()->isExposed());
 			QCOMPARE(save(), prefs);
 			reopen();
-			QTRY_VERIFY(fills());
+			QTRY_VERIFY2(fills(), where().constData());
 		}
 
 		// A new document is like the last one, but a file of an older version isn't
@@ -20394,7 +20417,7 @@ private Q_SLOTS:
 
 		// Nor does it come back once the user has made it a normal window
 		reopen();
-		QTRY_VERIFY(fills());
+		QTRY_VERIFY2(fills(), where().constData());
 		doc.w->Resize(700, 400);					// showNormal and resize would be overtaken by the answer of Wayland to the first
 		QTRY_VERIFY(!ImplOf(doc.w)->isMaximized());
 		QTRY_COMPARE(ImplOf(doc.w)->width(), 700);

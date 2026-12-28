@@ -278,3 +278,4 @@
 2026-12-28 | update | The texture editor as a Qt widget round the old tools (`WED_TextureEditor`), and what ends a drag in it → wed-map-and-tce.md, index.md
 2026-12-28 | fix | Texture editor: a click with the marquee tool crashed if the first selected object had no readable `.pol`; a tool that is killed while it commits commits once → wed-map-and-tce.md
 2026-12-28 | fix | Lists in the table of properties: F4, Alt+Down and Alt+Tab close at the key press, not at the `ShortcutOverride` → wed-ui-panes.md
+2026-12-28 | update | What a Mac does with Up and Down in a field, with the `ShortcutOverride`, and with popups when the keyboard goes → wed-ui-panes.md, gui-framework.md

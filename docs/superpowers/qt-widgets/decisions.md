@@ -1659,4 +1659,5 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **F4, Alt+Down and Alt+Tab on an open list** close it at the key press and not at the `ShortcutOverride`, on every system. Before, the Mac's style let the entry blink for 82 ms, as if it had been picked, and where the window keeps the keyboard the press would have opened the list again. Still no choice (153).
 - **Alt+Tab ends the edit also** if a key had changed the closed box before its list was opened: that value is saved, for one object. So it was before.
 - **The library's list stays as Qt has it:** where the window has the keyboard, F4 and Alt+Down close it and open it again, and Return, Escape or a click closes it. That is so in every program with Qt.
+- **Up and Down in a text field** move the caret to the start or the end of the text on the Mac, and the edit goes on. On Windows and Linux they save and go to the next cell. That is Qt's default and what each text field on a Mac does. Nothing is lost: Return, Tab, a click, PageUp and PageDown save as elsewhere.
 - **Reverse:** `ChoiceBox::IsNoChoice` in `WED_PropertyDelegate.qt.cpp`.
