@@ -112,7 +112,7 @@ public:
 		if (!QTest::qWaitFor([this] { return !sys.filter("resized").isEmpty(); })) return false;
 		QTest::mouseMove(Window(), kSpot);		// else Qt sends a move before the first press
 		QTest::qWait(50);
-		QTest::mouseMove(Window(), kSpot);		// again, as X11 can tell late that its own mouse is over the new window
+		QTest::mouseMove(Window(), kSpot);		// again: X11 can tell late that its own mouse is over the new window. Makes that rare, but it can still come later.
 		log.clear();
 		sys.clear();
 		return true;

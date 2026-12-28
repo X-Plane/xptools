@@ -83,7 +83,7 @@
 #include "WED_MapZoomerNew.h"
 #include "WED_MarqueeTool.h"
 #include "WED_ResourceMgr.h"
-#include "WED_Sign_Editor.h"
+#include "WED_SignModel.h"
 #include "WED_ToolUtils.h"
 #include "WED_UIDefs.h"
 

@@ -1,8 +1,9 @@
 #include "WED_PropertyDelegate.qt.h"
 #include "GUI_Resources.h"
-#include "GUI_SecondClick.qt.h"
 #include "WED_EnumSystem.h"
 #include "WED_PropertyModel.qt.h"
+#include "WED_SecondClick.qt.h"
+#include "WED_SignWidget.qt.h"
 #include "WED_Thing.h"
 
 #include <QApplication>
@@ -94,7 +95,7 @@ static bool	IsSystemTab(const QKeyEvent * e)	{ return IsTab(e) && e->modifiers()
  * EDITOR IN A POPUP
  ************************************************************************************************************/
 
-WED_PopupEditor::WED_PopupEditor(QWidget * parent, QWidget * content) : QWidget(parent), mFrame(new QFrame(this, Qt::Popup)), mContent(content), mSecondClick(new GUI_SecondClick(this, mFrame))
+WED_PopupEditor::WED_PopupEditor(QWidget * parent, QWidget * content) : QWidget(parent), mFrame(new QFrame(this, Qt::Popup)), mContent(content), mSecondClick(new WED_SecondClick(this, mFrame))
 {
 	// The frame is a child of this, so for Qt the focus stays within the editor when the popup gets it
 	setFocusPolicy(Qt::StrongFocus);
@@ -117,9 +118,10 @@ void	WED_PopupEditor::Open(void)
 	const int below = all.bottom() - cell.bottom(), above = cell.top() - all.top();
 	mFrame->ensurePolished();
 	const QSize room(all.width(), max(below, above));
-	const QSize size = mFrame->sizeHint().boundedTo(room);
+	const QSize size = mFrame->sizeHint().boundedTo(room).expandedTo(mFrame->minimumSizeHint());		// what can't be so small covers the cell
 	const int x = max(all.left(), min(cell.left(), all.right() + 1 - size.width()));
-	mFrame->setGeometry(QRect(QPoint(x, size.height() <= below ? cell.bottom() + 1 : cell.top() - size.height()), size));
+	const int y = max(all.top(), min(size.height() <= below ? cell.bottom() + 1 : cell.top() - size.height(), all.bottom() + 1 - size.height()));
+	mFrame->setGeometry(QRect(QPoint(x, y), size));
 	// On Wayland nobody knows where the window is, and the compositor finds the place: below this, else above it. Other systems don't look at these.
 	mFrame->winId();
 	mFrame->windowHandle()->setProperty("_q_waylandPopupAnchorRect", QRect(mapTo(window(), QPoint()), this->size()));
@@ -144,9 +146,9 @@ void	WED_PopupEditor::End(bool save)
 	QMetaObject::invokeMethod(this, [this, save] { if (std::exchange(mEnding, false) && on_end) on_end(save); }, Qt::QueuedConnection);
 }
 
-void	WED_PopupEditor::ClickedAt(quint64 time)
+void	WED_PopupEditor::Clicked(const QPointF& at, quint64 time)
 {
-	mSecondClick->ClickedAt(time);
+	mSecondClick->Clicked(at, time);
 }
 
 bool	WED_PopupEditor::eventFilter(QObject * from, QEvent * e)
@@ -166,7 +168,8 @@ bool	WED_PopupEditor::eventFilter(QObject * from, QEvent * e)
 			const bool enter = key == Qt::Key_Return || key == Qt::Key_Enter;
 			// That one has opened the popup, or has ticked already. A held Ctrl+Tab goes on by one cell only, see the delegate.
 			if (press->isAutoRepeat() && (enter || key == Qt::Key_Space || (IsTab(press) && IsForAll(press)))) return true;
-			if (IsSystemTab(press) || key == Qt::Key_F4 || (key == Qt::Key_Down && press->modifiers() & Qt::AltModifier))		// close a list of Qt too
+			// F4 and Alt+Down close a list of Qt too. On a sign the latter is an arrow.
+			if (IsSystemTab(press) || key == Qt::Key_F4 || (key == Qt::Key_Down && press->modifiers() & Qt::AltModifier && qobject_cast<QAbstractItemView *>(mContent)))
 			{
 				End(true);
 				return true;
@@ -209,6 +212,7 @@ bool	WED_PopupEditor::event(QEvent * e)
 		End(!press->matches(QKeySequence::Cancel));
 		return true;
 	}
+	else if (!mEnding) return QCoreApplication::sendEvent(mContent, e);		// a letter that has begun the edit
 	return QWidget::event(e);
 }
 
@@ -250,7 +254,7 @@ public:
 	{
 		view()->window()->installEventFilter(this);				// Qt has no signal for a list that is closed
 		view()->installEventFilter(this);						// before Qt's own filter
-		new GUI_SecondClick(this, view()->window());
+		new WED_SecondClick(this, view()->window());
 		connect(this, &QComboBox::activated, this, [this]
 		{
 			if (!std::exchange(mListed, false)) return;			// a key, with the list closed
@@ -345,6 +349,12 @@ static QListWidget *	TicksOf(const QWidget * editor)			// null for the other edi
 	return popup ? qobject_cast<QListWidget *>(popup->Content()) : nullptr;
 }
 
+static WED_SignWidget *	SignOf(const QWidget * editor)		// null for the other editors
+{
+	const WED_PopupEditor * popup = dynamic_cast<const WED_PopupEditor *>(editor);
+	return popup ? dynamic_cast<WED_SignWidget *>(popup->Content()) : nullptr;
+}
+
 static QVariantList	Ticked(const QListWidget * list)
 {
 	QVariantList values;
@@ -373,6 +383,11 @@ static QWidget *	MakeTicks(QWidget * parent, const IPropertyObject * t, const WE
 	return editor;
 }
 
+static bool	IsReadableSign(const WED_PropertyCell& cell)		// others are edited as text
+{
+	return cell.info.prop_kind == prop_TaxiSign && sign_data().from_code(cell.val.string_val);
+}
+
 WED_PropertyDelegate::WED_PropertyDelegate(QObject * parent) : QStyledItemDelegate(parent)
 {
 }
@@ -382,6 +397,14 @@ QWidget *	WED_PropertyDelegate::MakeEditor(QWidget * parent, const IPropertyObje
 	NumberValidator * validator = nullptr;
 	switch (cell.info.prop_kind) {
 	case prop_String:
+		break;
+	case prop_TaxiSign:
+		if (IsReadableSign(cell))
+		{
+			WED_PopupEditor * popup = new WED_PopupEditor(parent, new WED_SignWidget(parent));
+			popup->on_end = std::move(done);
+			return popup;
+		}
 		break;
 	case prop_Int:
 		validator = new NumberValidator;
@@ -420,6 +443,12 @@ void	WED_PropertyDelegate::SetEditor(QWidget * editor, const IPropertyObject * t
 		editor->setProperty(FIRST, Ticked(list));
 		return;
 	}
+	if (WED_SignWidget * sign = SignOf(editor))
+	{
+		sign->SetCode(cell.val.string_val);
+		editor->setProperty(FIRST, true);						// it knows itself what it was
+		return;
+	}
 	const QString text = QString::fromStdString(WED_PropertyText(t, cell, false));
 	if (QComboBox * box = qobject_cast<QComboBox *>(editor))
 	{
@@ -438,6 +467,7 @@ void	WED_PropertyDelegate::SetEditor(QWidget * editor, const IPropertyObject * t
 
 static bool	IsUntouched(const QWidget * editor)
 {
+	if (const WED_SignWidget * sign = SignOf(editor)) return !sign->IsChanged();
 	if (const QListWidget * list = TicksOf(editor)) return Ticked(list) == editor->property(FIRST).toList();
 	if (const QComboBox * box = qobject_cast<const QComboBox *>(editor)) return box->currentIndex() == editor->property(FIRST).toInt();
 	return static_cast<const QLineEdit *>(editor)->text() == editor->property(FIRST).toString();
@@ -464,6 +494,12 @@ bool	WED_PropertyDelegate::GetEditor(const QWidget * editor, const WED_PropertyC
 			if (list->item(n)->checkState() == Qt::Checked)	out.set_val.insert(value);
 			else											out.set_val.erase(value);
 		}
+		return true;
+	}
+	if (const WED_SignWidget * sign = SignOf(editor))
+	{
+		out.prop_kind = cell.info.prop_kind;
+		out.string_val = sign->GetCode();
 		return true;
 	}
 	const QLineEdit * field = static_cast<const QLineEdit *>(editor);
@@ -663,7 +699,7 @@ void	WED_PropertyView::Clicked(const QModelIndex& at)
 		return;
 	}
 	edit(at);
-	if (WED_PopupEditor * popup = dynamic_cast<WED_PopupEditor *>(indexWidget(at))) popup->ClickedAt(mReleasedTime);
+	if (WED_PopupEditor * popup = dynamic_cast<WED_PopupEditor *>(indexWidget(at))) popup->Clicked(mReleasedAt, mReleasedTime);
 	if (QComboBox * box = qobject_cast<QComboBox *>(WED_GetCellEditor(this)))
 	{
 		// As if the click had been on the box. With showPopup the second click of a double click would pick what is under the mouse.
@@ -687,7 +723,8 @@ bool	WED_PropertyView::edit(const QModelIndex& at, EditTrigger trigger, QEvent *
 	if (trigger == EditKeyPressed && e && e->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(e)->isAutoRepeat()) return true;
 	WED_PropertyCell cell;
 	ModelOf(at)->GetCell(at, cell);
-	const bool text = cell.info.prop_kind == prop_String || cell.info.prop_kind == prop_Int || cell.info.prop_kind == prop_Double;
+	const bool sign = IsReadableSign(cell);
+	const bool text = !sign && (cell.info.prop_kind == prop_String || cell.info.prop_kind == prop_Int || cell.info.prop_kind == prop_Double || cell.info.prop_kind == prop_TaxiSign);
 	// It can also be from an input method. A field has to show a letter that is still being composed, the others wait for it.
 	if (!text && e && e->type() == QEvent::InputMethod && static_cast<QInputMethodEvent *>(e)->commitString().isEmpty()) return false;
 	if (cell.info.prop_kind == prop_FilePath)
@@ -696,7 +733,7 @@ bool	WED_PropertyView::edit(const QModelIndex& at, EditTrigger trigger, QEvent *
 		if (!press || !press->isAutoRepeat()) AskForFile(at, press && IsForAll(press));
 		return true;
 	}
-	if (!WED_EditView::edit(at, trigger, text ? e : nullptr)) return false;		// a letter would change the choice
+	if (!WED_EditView::edit(at, trigger, text || sign ? e : nullptr)) return false;		// a letter would change the choice
 	if (QComboBox * box = qobject_cast<QComboBox *>(WED_GetCellEditor(this))) box->showPopup();
 	open_popup();
 	return true;

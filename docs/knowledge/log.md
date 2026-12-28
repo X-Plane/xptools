@@ -275,3 +275,6 @@
 2026-12-28 | fix | Import of a DSF or its text: commands in a wrong order are skipped, and `RASTER_DATA` opens a file only for DSFTool → wed-import-export.md, dsf-library-and-dsftool.md, punch list
 2026-12-28 | fix | Import of a DSF or its text: unknown forest fill modes and facade walls no longer crash Save, and the user hears what was left out → wed-import-export.md, dsf-library-and-dsftool.md, punch list
 2026-12-28 | fix | Import of a DSF or its text: rings with one point are left out, and the message counts each fault once, with forests and facades apart. Validate doesn't crash on a ring without points → wed-import-export.md, wed-validation.md, punch list
+2026-12-28 | update | Taxi signs without a UI (`WED_SignModel.h`), and their pictures in the table of properties → wed-ui-panes.md, punch list
+2026-12-28 | update | The second click of a double click: `WED_SecondClick` (was in GUI) also looks where it is; the library's list closes as every box of Qt → wed-ui-panes.md
+2026-12-28 | update | Taxi signs have an editor in Qt (`WED_SignWidget`) in the table of properties → wed-ui-panes.md

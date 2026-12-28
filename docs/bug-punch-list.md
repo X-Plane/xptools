@@ -374,6 +374,11 @@ The constructor of `WED_Document` makes `mTexMgr`, `mLibraryMgr` and `mResourceM
 "Open backup", there is no destructor call, so the three stay. The library manager also stays a listener of `gPackageMgr` and reads all libraries again at each change, for each failed opening once more.
 Harmless but for memory and time. Found by reading, 2026-12-25. Fix: `std::unique_ptr` members; keep the order in which the destructor deletes them now.
 
+### A broken sign code stops a debug build
+A sign like `{@Y}{A{`, with a second `{` right after a name and then the end, runs into `assert(!mGlyphBuf.empty())` at the end of `WED_Sign_Parser::MainLoop` (`src/WEDCore/WED_Sign_Parser.cpp`).
+Such a code can come from an apt.dat. Release builds have no asserts and just refuse the sign. Seen with random codes, 2026-12-28. Fix: go back to `I_INCUR` after the nested `{`, or drop the assert.
+See [wed-ui-panes.md](knowledge/wed-ui-panes.md#cell-editors-sign-editor-line-and-road-selectors).
+
 ### Undo of a Revert doesn't bring back the document's settings
 `WED_Document::ReadXML` (`src/WEDCore/WED_Document.cpp`) replaces the objects inside a command, but also `mDocPrefs` and `mDocPrefsItems`, which aren't in the archive. Undo after Revert so restores the objects,
 while the settings (export target, layout of the window, ...) stay those of the file. Found by reading, 2026-12-25.

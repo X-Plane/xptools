@@ -380,6 +380,8 @@ set (WED_SOURCES
 	src/WEDProperties/WED_PropertyPane.h
 	src/WEDProperties/WED_PropertyTable.cpp
 	src/WEDProperties/WED_PropertyTable.h
+	src/WEDProperties/WED_SecondClick.qt.cpp
+	src/WEDProperties/WED_SecondClick.qt.h
 	src/WEDWindows/WED_AboutDialog.h
 	src/WEDWindows/WED_AboutDialog.qt.cpp
 	src/WEDWindows/WED_DialogUtils.qt.cpp
@@ -400,6 +402,10 @@ set (WED_SOURCES
 	src/WEDWindows/WED_StartWindow.h
 	src/WEDWindows/WED_Sign_Editor.cpp
 	src/WEDWindows/WED_Sign_Editor.h
+	src/WEDWindows/WED_SignModel.cpp
+	src/WEDWindows/WED_SignModel.h
+	src/WEDWindows/WED_SignWidget.qt.cpp
+	src/WEDWindows/WED_SignWidget.qt.h
 	src/WEDWindows/WED_Line_Selector.cpp
 	src/WEDWindows/WED_Line_Selector.h
 	src/WEDWindows/WED_Road_Selector.cpp
@@ -446,8 +452,6 @@ set (WED_SOURCES
 	src/GUI/GUI_SimpleTableGeometry.h
 	src/GUI/GUI_QtFocus.qt.cpp
 	src/GUI/GUI_QtFocus.qt.h
-	src/GUI/GUI_SecondClick.qt.cpp
-	src/GUI/GUI_SecondClick.qt.h
 	src/GUI/GUI_Splitter.cpp
 	src/GUI/GUI_Splitter.h
 	src/GUI/GUI_TabControl.cpp

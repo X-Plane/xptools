@@ -213,7 +213,7 @@ Frames (`wed_RestorePanes`) restores the state from when the panels were added.
 `GUI_Window::SetBoundsSafe` puts a window entirely on one screen and shrinks it if necessary, unless it covers two
 (`XWin::LimitToScreen`). That must not reach the file: store
 `GUI_Window::GetBoundsToStore`, not `GetWindowLoc` and `GetBounds`. It returns what `SetBoundsSafe` was given until the user moves or
-resizes the window. A maximized window also keeps its stored size, unless it is wider than that, or has gone to another screen: a file from a larger screen would lose the width of its panes there. On Wayland a window that is made smaller within the first second was made so by the system.
+resizes the window. A maximized window also keeps its stored size, unless it is wider than that, or on a screen where no part of the window was (test: `maximizedOnTheSecondScreen`, with `SCREENS=2` for `headless.sh`): a file from a larger screen would lose the width of its panes there. On Wayland a window that is made smaller within the first second was made so by the system.
 
 **Splitters** (`mStoredSplit` in `WED_DocumentWindow`) are positions in the whole client area, with the panels, while the panes live in the smaller
 canvas. So `main_split2` really says how wide the property panes are, with the gap before them: client width minus its value.
@@ -330,7 +330,7 @@ A column for each selected object, a row for each property that one of them has.
 - `bigSelection` in `WEDQtTest` measures it against a plain `QStandardItemModel`.
 
 ### Table of properties (`WED_PropertyDelegate.qt.*`)
-`WED_PropertyView`, a `QTableView` of that model, and `WED_PropertyDelegate` with its editors. No window uses them yet. Texts, numbers, yes/no, choices, roads and sets can be edited, and the view asks for files; for what else there is (taxi signs) `MakeEditor` returns null.
+`WED_PropertyView`, a `QTableView` of that model, and `WED_PropertyDelegate` with its editors. No window uses them yet. Everything can be edited; for a file `MakeEditor` returns null, and the view asks for one.
 - **`WED_EditView<View>` is what this table and the tree of the hierarchy share:** a view of Qt whose editors write into the document. It refuses `closeEditor` while `WED_IsWriting()`, saves and closes after that write what ended in the middle of it (`commitData`), scrolls to a cell before a key opens its editor,
   ignores a second mouse button, and makes the release itself that a question has swallowed. Put into it what both need.
 - `MakeEditor`, `SetEditor` and `GetEditor` know no table, only a `WED_PropertyCell`. `SetEditor` notes the text that it has put in, and `GetEditor` is false as long as that is still there. So a field that was only looked at saves nothing: the
@@ -339,7 +339,8 @@ A column for each selected object, a row for each property that one of them has.
 - **`WED_EndCellEdit` ends an edit at once, for the table, the tree and any other view of Qt.** It sends the two signals of the view's delegate, as Qt does. False means that no editor is open or that `WED_IsWriting()`: then the text is still in the editor. `WED_GetCellEditor` finds the editor by the
   current cell, as Qt ends an edit when another cell becomes the current one. Call it before anything that fills a view again: a reset of the model closes the editor without saving.
 - **Apply to all:** Ctrl or Alt with Return, Enter, Tab, Shift+Tab, with a click or Space on a check box, and with a choice from a list. With Tab only what was changed goes to all; an untouched value is copied by Return and Enter alone, else a walk with Ctrl+Tab would overwrite one property after the other (decision 156).
-  **Alt+Tab is never "for all"** (`IsSystemTab`): it belongs to the desktop, but on X11 an open popup gets all keys, that one too. In a field, a box, a list and a popup it ends the edit as a change of program does, and no other cell opens. A list closes without a choice then.
+  **Alt+Tab is never "for all"** (`IsSystemTab`): it belongs to the desktop, but on X11 an open popup gets all keys, that one too. On the Mac no Tab is, as Cmd+Tab never comes to WED; Return with Cmd or Option is.
+  In a field, a box, a list and a popup Alt+Tab ends the edit as a change of program does, and no other cell opens. A list closes without a choice then.
   "Changed" compares the texts: who types again what is there and presses Ctrl+Tab writes nothing, to nobody.
   Repeats of a held key do nothing, except for Tab without Ctrl or Alt. Ctrl and Alt together don't count, as that is AltGr on Windows. What is no value any more is never written, and is not the same as "untouched" (`IsUntouched`). The delegate notes it on the editor when the key comes (`FOR_ALL`), as Qt saves only from the event loop at Return. If the key doesn't end the edit (an empty number), the note goes, else a later click elsewhere would write to all. An untouched field gives the
   stored value with all its digits. From a Return, or a choice from a list, until Qt saves, `IS_ENDING` is set and further Returns and Tabs are dropped: they would change who gets the value. If something else is being written at that time, the end waits for it (`WED_AfterWriting`), so it isn't lost and the editor doesn't stay deaf.
@@ -360,13 +361,15 @@ A column for each selected object, a row for each property that one of them has.
 - The list is there at once, as `XQt_Init` turns off `UI_AnimateCombo` for all boxes: see [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 - If the window loses the keyboard while a list is open, list and box close and nothing is saved.
 - After a click the view passes a press on to the box in place of `showPopup`: only then does Qt know that the release or the second click of a double click isn't a choice.
-- **A double click leaves list and popup open** (decision 161), through `GUI_SecondClick`, which `ChoiceBox`, `WED_PopupEditor` and the library's box have. An open popup gets all of the mouse, and the second press comes to its window as a plain `MouseButtonPress`, on
+- **A double click leaves list and popup open** (decision 161), through `WED_SecondClick`, which `ChoiceBox` and `WED_PopupEditor` have. The library's box closes, as every box of Qt. An open popup gets all of the mouse, and the second press comes to its window as a plain `MouseButtonPress`, on
   every system: beside the list, where Qt closes it, or on a list that covers the cell, where Qt picks what is there at a release that comes late. The helper drops that press and its release. It compares `QMouseEvent::timestamp()`, when the user pressed, with that of the click that opened
-  the popup: when WED handles the press says nothing, as it can take half a second to draw the list. After F2 or Space the first press is a click of its own. Some mice have only the time 0; then its own clock counts.
-  A test must send such presses to the popup, with times (`PropertyTable::DoubleClick`); `QTest::mouseDClick` sends all to the window behind it. Tests: `popupStaysAtDoubleClick`, `libraryListStaysAtDoubleClick`.
+  the popup: when WED handles the press says nothing, as it can take half a second to draw the list. After F2 or Space the first press is a click of its own, and so is one that is farther away than Qt's distance for a double click. Some mice have only the time 0; then its own clock counts.
+  A test must send such presses to the popup, with times (`PropertyTable::DoubleClick`); `QTest::mouseDClick` sends all to the window behind it. Test: `popupStaysAtDoubleClick`.
 - A taxiway whose sides have several lines, or a line on only some ({0, line}), has none chosen (index -1), and the box shows them as its placeholder. So each line can be picked for all sides.
-- **Pictures of lines:** the model has them as `DecorationRole` and then no `DisplayRole`; the text is still the tool tip and what `EditRole` gives. `WED_LinePicture` draws the 19 x 19 pictures of the old table on a grey plate (decision 152) and is null for "None" and for a line without a picture, which is then shown as text.
+- **Pictures of lines:** the model has them as `DecorationRole` and then no `DisplayRole`; the text is still the tool tip, what `EditRole` gives, and the `AccessibleTextRole` for a screen reader. `WED_LinePicture` draws the 19 x 19 pictures of the old table on a grey plate (decision 152) and is null for "None" and for a line without a picture, which is then shown as text.
   `KeepColors` gives the icon a second picture for marked rows, as Qt would tint it.
+- **Pictures of taxi signs** (`WED_SignPicture`, decision 165) come the same way: front, a gap, back, as high as the text. It is null for a code that the parser refuses and for an empty sign, and the text is shown then. A sign that is wider than its column is cut off at the edge, as Qt neither shrinks a decoration nor
+  puts "..." behind it; the tool tip has the code. A picture for a table has to be whole logical pixels wide: a view gives it only such room and would scale it once more.
 - **`WED_PopupEditor` is an editor that needs more room than a cell:** a clear widget over the cell, so the stored value shows through, which owns a `Qt::Popup` frame with the content. It knows no table.
   - The frame is a child of the editor, so Qt's delegate takes the popup's focus for that of the editor and doesn't end the edit. But Qt hides only the editor when it is done with it, not its windows, so `hideEvent` closes the popup.
   - Return, Enter, Tab and Escape close the popup and are then sent to the editor in the cell. So the delegate's `eventFilter` handles them as for a field: who gets the value, held keys, the next cell. Without a delegate they end the edit through `on_end`, and so do a click outside, Alt+Down and F4 in both cases.
@@ -374,10 +377,17 @@ A column for each selected object, a row for each property that one of them has.
   - The popup keeps a press on its own cell and closes at the release. If it closed at the press, the table would get the release, take it for a click, and open it again.
   - On Wayland a program doesn't know where its window is. `_q_waylandPopupAnchorRect` and its likes tell the compositor where the cell is, and it puts the popup below or above. These are properties of Qt's Wayland plugin that aren't documented: look at `createPositioner` in `qwaylandxdgshell.cpp` at each new Qt. Without them the popup covers the cell at the lower edge of the screen, nothing worse.
   - A repeat of a held Return, Space or Ctrl+Tab is dropped in the popup, before that closes. The delegate would drop it too, but then the next cell would have an editor without its popup.
-  - **A content with fields of its own** (the sign editor): only the frame and the content are filtered. A `QLineEdit` lets Return and Escape through by itself. Tab goes round inside the popup as soon as two widgets in it take the focus, so it never ends the edit.
+  - What can't get as small as the room below or above the cell covers it, and stays on the screen.
+  - What has begun the edit goes on to the content, if it is a letter: `WED_PropertyView::edit` passes it on for signs only. Alt+Down closes only a list (`QAbstractItemView`), as it is an arrow on a sign.
+  - **A content with fields of its own:** only the frame and the content are filtered. So let the content itself have the focus and the keys, as `WED_SignWidget` does. A `QLineEdit` lets Return and Escape through by itself. Tab goes round inside the popup as soon as two widgets in it take the focus, so it never ends the edit.
     And a held key that has opened the popup comes to the inner field before the filter sees it, so that field has to drop repeats itself.
 - **Several choices** are a `QListWidget` with check boxes in it. The view opens it always, also at Tab. What was ticked is compared with what `SetEditor` has put in (`FIRST`), so a tick and back is no change. `GetEditor` keeps values of the object that the list doesn't have.
   "For all" writes the whole set: the other objects lose what this one hasn't (decision 160). Some sets can't be empty, and `WED_PropIntEnumBitfield` refuses that without a word, as before: Equipment Type of a ramp, Traffic Type and Operations of a runway use, and Type of an airport boundary, which is compiled out (`HAS_BDY_TYPES`).
+- **Taxi signs** are a `WED_SignWidget` (`src/WEDWindows/WED_SignWidget.qt.*`, decision 166) on a `sign_edit`. It knows neither table nor popup: `SetCode`, `GetCode`, `IsChanged`. A code that the parser refuses is edited as text.
+  - **`GetCode` gives the code to the letter as it was set, as long as the sign says the same,** as `from_code` and `to_code` alone can write it differently. `IsChanged` compares with what `to_code` made of the first one, so a letter and Backspace is no change.
+  - Only the widget itself takes the focus. Its parts don't: the two fields (`Side`, a frame of the style with the sign, selection and caret in it), four `QToolButton`s with the color for what is typed, and the palette, a `QListWidget` in icon mode. The palette has 18 columns because its
+    glyphs, in the order of `parser_glyph_t` and by color, then fill nine rows with no gap (`signPalette` fails if a new glyph changes that).
+  - `PressKey` says what a key does, on the sign or, for `ShortcutOverride`, on a copy: so exactly the keys that it uses are kept from menus and shortcuts. Alt with R, L, Y or B is only the color, and Alt with an arrow key is an arrow. Ctrl and Alt together (AltGr), or Option on the Mac, type what the key has there. Ctrl alone does nothing, so there is no copy and paste, as in the old editor.
 - **Files:** `on_file(at, all)` comes from the event loop, so a dialog can run there, and not if the cell is gone by then. Never by Tab or by a repeated key.
 
 ### Hierarchy as a Qt model (`WED_HierarchyModel.qt.*`)
@@ -461,6 +471,10 @@ back to a plain `GUI_TextField`. That happens when `WED_Sign_Parser` rejects the
 the current value is missing from the line dictionary. So a malformed sign string is edited as raw
 text. Results come back through `GetData` → `AcceptEdit`. Enum and enum-set cells without a custom
 editor use `PopupMenuDynamic`.
+
+**Signs without a UI are in `WED_SignModel.h`:** `sign_data` (code to glyphs and back, widths, hit tests) and `sign_edit` (an edit: side, selection, colour, and where a separator may go). The map, `WED_DoMowGrass` and the old editor use them; new code should too, and not `WED_Sign_Editor.h`.
+- `from_code` followed by `to_code` can write a sign differently: `{@R,no-entry}` becomes `{no-entry,@R}`, and separators at an end, in pairs or at a change of colour go without an error. So only write a code back if the user has changed something.
+- `from_code` leaves the sign as it was if it returns false. `sign_edit::Insert` doesn't look if the colour is legal for the glyph (`parser_is_color_legal`), and it lets two separators stand side by side.
 
 ### Library browser (`WEDLibrary/`)
 `WED_LibraryPanel` is a `QTreeView` with a search field and a box with the libraries, in a dock panel. Its model (`LibraryModel` in

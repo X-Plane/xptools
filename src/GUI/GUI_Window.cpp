@@ -177,7 +177,9 @@ bool			GUI_Window::GetBoundsToStore(int xy[2], int zw[2])
 	XWin::GetClientSize(zw, zw + 1);
 	if (mPlaced[2] <= 0) return false;			// never placed
 	// Maximized where it was placed, on a screen that is narrower than the stored window: that says nothing about what the user wants on his other one
-	const bool here = !HasKnownPosition() || (mPlaced[0] >= xy[0] - 1 && mPlaced[0] < xy[0] + zw[0] && abs(mPlaced[1] - xy[1]) < zw[1]);
+	const int up = APL ? -1 : 1;				// y is that of the bottom edge there
+	const bool here = !HasKnownPosition() || (mPlaced[0] < xy[0] + zw[0] && xy[0] < mPlaced[0] + mPlaced[2] &&
+											  up * (mPlaced[1] - xy[1]) < zw[1] && up * (xy[1] - mPlaced[1]) < mPlaced[3]);
 	if (IsMaximized() && here && zw[0] <= mStored[2] + 1)
 	{
 		std::copy(mStored, mStored + 2, xy);

@@ -38,6 +38,7 @@
 #include <QProgressBar>
 #include <QProxyStyle>
 #include <QStyleFactory>
+#include <QStyleHints>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScrollBar>
@@ -96,6 +97,7 @@
 #include "WED_MapToolNew.h"
 #include "WED_Messages.h"
 #include "WED_Sign_Editor.h"
+#include "WED_SignWidget.qt.h"
 #include "WED_ToolInfoAdapter.h"
 #include "WED_Map.h"
 #include "WED_MapPreviewPane.h"
@@ -2082,7 +2084,12 @@ struct PropertyTable {
 	{
 		KeepPopup keep;
 		open();
-		return PopupStays([&] { return Ticks() && Ticks()->window() == List(); });
+		return PopupStays([&] { return Popup() && Popup()->Content()->window() == List(); });
+	}
+	WED_SignWidget *	Sign(void) const	{ return Popup() ? dynamic_cast<WED_SignWidget *>(Popup()->Content()) : nullptr; }
+	void		TypeSign(const char * text) const		// into the popup
+	{
+		for (; *text && List(); ++text) QTest::keyClick(List()->windowHandle(), *text);
 	}
 	QStringList	Ticked(void) const
 	{
@@ -3739,6 +3746,64 @@ private Q_SLOTS:
 		QVERIFY(doc.Content() != before && !doc.Find("{@L}A"));
 		doc.d->GetUndoMgr()->Undo();
 		QVERIFY(doc.Content() == before);
+	}
+
+	void oldSignEditor()									// goes with it in part 10
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), R"([{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@L}A", "point.latitude": 42.001, "point.longitude": -71.001}}])"), string());
+		doc.Select("{@L}A");
+		QTest::qWait(50);
+		const QPoint cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_TaxiText; });
+		QVERIFY(!cell.isNull());
+		Click(doc, cell);
+		WED_Sign_Editor * editor = FindEditor<WED_Sign_Editor>(doc);
+		QVERIFY(editor);
+		GUI_CellContent c;
+		auto code = [&] { editor->GetData(c); return c.text_val; };
+		int bounds[4];
+		editor->GetBounds(bounds);
+		const int left = bounds[0] + 16, top = bounds[3];
+
+		c.text_val = "no {sign";
+		QVERIFY(!editor->SetData(c));
+		QCOMPARE(code(), string("{@L}A"));
+		c.text_val = "{@L}A{@Y}BC{@@,@R}18";
+		QVERIFY(editor->SetData(c));
+
+		editor->MouseDown(left + 2 + 32 + 28, top - 20, 0);		// behind the B
+		doc.Type("d");
+		QCOMPARE(code(), string("{@L}A{@Y}BDC{@@,@R}18"));
+		doc.Key(Qt::Key_Left, Qt::ShiftModifier);
+		doc.Key(Qt::Key_Left, Qt::ShiftModifier);
+		doc.Key(Qt::Key_Backspace);
+		QCOMPARE(code(), string("{@L}A{@Y}C{@@,@R}18"));
+		doc.Key(Qt::Key_Backspace);								// the A, then nothing is before it
+		doc.Key(Qt::Key_Backspace);
+		QCOMPARE(code(), string("{@Y}C{@@,@R}18"));
+		doc.Key(Qt::Key_Delete);
+		doc.Key(Qt::Key_Delete);
+		QCOMPARE(code(), string("{@@,@R}18"));
+		doc.Key(Qt::Key_R, Qt::AltModifier);					// the color, and the letter too
+		doc.Type("3 ,");
+		doc.Key(Qt::Key_Left, Qt::AltModifier);
+		doc.Key(Qt::Key_9, Qt::KeypadModifier);
+		QCOMPARE(code(), string("{@R}R3_,{^l,^ru,@@}18"));
+		doc.Key(Qt::Key_Down);
+		doc.Type("|");											// not at the end
+		doc.Key(Qt::Key_Left);
+		doc.Type("|");
+		QCOMPARE(code(), string("{@R}R3_,{^l,^ru,@@}1|8"));
+		doc.Key(Qt::Key_L, Qt::AltModifier);
+		doc.Type("-Z");											// there is no such hyphen
+		QCOMPARE(code(), string("{@R}R3_,{^l,^ru,@@}1|{@L}LZ{@R}8"));
+		editor->MouseDown(left + 2, top - 62, 0);
+		editor->MouseDrag(left + 40, top - 62, 0);
+		editor->MouseDown(left + 1, top - 126 + 1, 0);			// the first of the palette: a yellow 0
+		QCOMPARE(code(), string("{@R}R3_,{^l,^ru,@@,@Y}0{@R}|{@L}LZ{@R}8"));
+		doc.Key(Qt::Key_Escape);
+		QVERIFY(doc.Find("{@L}A"));
 	}
 
 	void textFieldKeepsItsKeys()
@@ -6471,6 +6536,10 @@ private Q_SLOTS:
 					{"class": "WED_TextureNode", "props": {"point.latitude": 42.01, "point.longitude": -71.01, "texture_node.s": 1, "texture_node.t": 0}},
 					{"class": "WED_TextureNode", "props": {"point.latitude": 42.02, "point.longitude": -71.01, "texture_node.s": 1, "texture_node.t": 1}},
 					{"class": "WED_TextureNode", "props": {"point.latitude": 42.02, "point.longitude": -71.02, "texture_node.s": 0, "texture_node.t": 1}}]}]}])";
+	static constexpr const char * SIGNS = R"([
+		{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@Y}C", "point.latitude": 42.011, "point.longitude": -71.001}},
+		{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@R,no-entry}ILS", "point.latitude": 42.012, "point.longitude": -71.001}},
+		{"class": "WED_AirportSign", "props": {"hierarchy.name": "not a sign", "point.latitude": 42.013, "point.longitude": -71.001}}])";
 	static constexpr const char * kTerrain = R"([{"class": "WED_TerPlacement", "props": {"hierarchy.name": "Hill", "ter_placement.Resource": "hill.tif"}, "children": [
 				{"class": "WED_Ring", "children": [
 					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.01, "point.longitude": -71.02}},
@@ -16087,6 +16156,22 @@ private Q_SLOTS:
 			}), QStringList());
 		QCOMPARE(width(), 50.0);
 
+		// A sign, in its popup
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), R"([{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@Y}C", "point.latitude": 42.011, "point.longitude": -71.001}}])"), string());
+		WED_Thing * sign = doc.Find("{@Y}C");
+		SelectThings(doc, { "{@Y}C" });
+		t.model->Fill();
+		for (bool save : { false, true })
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				QVERIFY(t.Pops([&] { t.Cell("Name"); }));
+				t.TypeSign("D");
+				QVERIFY(WED_EndCellEdit(t.table, save));
+				QCOMPARE(CellOf(sign, "Name").val.string_val, string(save ? "{@Y}CD" : "{@Y}C"));
+				QVERIFY(!t.List() && !WED_GetCellEditor(t.table));
+				QVERIFY(t.IsClosed());
+			}), save ? QStringList("Change Name") : QStringList());
+
 		// In the tree
 		Hierarchy tree(doc);
 		Front(doc);
@@ -16222,6 +16307,18 @@ private Q_SLOTS:
 		for (WED_Thing * thing : { runway, taxi, shed }) QCOMPARE(CellOf(thing, "Name").val.string_val, string("Main"));
 		QCOMPARE(CellOf(route, "Name").val.string_val, string("09/27"));
 		QCOMPARE(CellOf(sign, "Name").val.string_val, string("{@R}09-27"));
+		undo();
+
+		// A sign, and only to signs
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(t.Pops([&] { t.Cell("Name", column(sign)); }));
+			t.TypeSign("L");
+			t.ListKey(Qt::Key_Return, ctrl);
+			QVERIFY(t.IsClosed());
+		}), QStringList("Change Name"));
+		QCOMPARE(CellOf(sign, "Name").val.string_val, string("{@R}09-27L"));
+		for (WED_Thing * thing : { runway, taxi, shed }) QVERIFY(CellOf(thing, "Name").val.string_val != "{@R}09-27L");
 		undo();
 
 		// What counts is the key itself, not what is down when the value is written
@@ -16688,6 +16785,501 @@ private Q_SLOTS:
 		QVERIFY(t.Lists([&] { t.Cell("Type"); }));
 	}
 
+	void signModel_data()
+	{
+		QTest::addColumn<QString>("code");
+		QTest::addColumn<bool>("good");
+		QTest::addColumn<QString>("after");					// from_code and to_code. What WED wrote before this code was taken out of the sign editor
+		QTest::addColumn<int>("front");
+		QTest::addColumn<int>("back");
+		const auto row = [](const char * code, const char * after, int front, int back = 0) { QTest::newRow(*code ? code : "empty") << code << true << after << front << back; };
+		const auto bad = [](const char * code) { QTest::newRow(code) << code << false << "" << 0 << 0; };
+		row("{@L}A", "{@L}A", 32);
+		row("{@L}A{@Y,^r}B-C", "{@L}A{@Y,^r}B-C", 136);
+		row("{@L}B{@Y}TEST{@@,@R}18-22{@B}1", "{@L}B{@Y}TEST{@@,@R}18-22{@B}1", 136, 160);
+		row("{@R}09-27", "{@R}09-27", 128);
+		row("{@R}18{critical}", "{@R}18{critical}", 120);
+		row("{hazard,@Y}A{^lu,^u,^ru,^l,^r,^ld,^d,^rd}", "{hazard,@Y}A{^lu,^u,^ru,^l,^r,^ld,^d,^rd}", 288);
+		row("{@Y}A|B|{^r}", "{@Y}A|B|{^r}", 128);
+		row("{@B}5{@@,@B}6", "{@B}5{@@}6", 32, 32);
+		row("{@R,no-entry}ILS{r2,r3}", "{no-entry,@R}ILS{r2,r3}", 160);
+		row("{@Y}A,B{comma}C*D./_E", "{@Y}A,B,C*D./_E", 272);
+		row("{safety}{@L}Z9|8", "{safety,@L}Z9|8", 168);
+		row("{@Y}A{hazard}B", "{@Y}A{hazard}B", 128);
+		row("{@Y}|A||B|", "{@Y}A|B", 80);
+		row("{@Y}A|{@R}B", "{@Y}A", 32);
+		row("{@Y,A,B,@Y}C", "{@Y}ABC", 80);
+		row("{@Y}{@R}A", "{@R}A", 32);
+		row("{@Y}A{@@}", "{@Y}A", 32);
+		row("{@@,@Y}A", "{@@,@Y}A", 0, 32);
+		row("{@Y}A{@@}B{@Y}C", "{@Y}A{@@}BC", 32, 56);
+		row("{@Y,A,@@,@Y,A}", "{@Y}A{@@}A", 32, 32);
+		row("{@Y}", "", 0);
+		row("", "", 0);
+		bad("A");
+		bad("{@Y}a");
+		bad("{@B}A");
+		bad("{@L}-");
+		bad("{@Y}A{@@}B{@@}C");
+		bad("{@Y}A}");
+		bad("{@Y}A{hazard");
+		bad("{@Y}A{^r");
+		bad("{@Y}A{");
+		bad("{@Y}A{foo}");
+		bad("no {sign");
+		bad("{@Y}A|{@@}B");
+		bad("{@G}A");
+		bad("{@YA}");
+		bad("{@Y}A,,B{,C}");
+		bad("{@Y}@A");
+		bad("{@Y} A");
+	}
+
+	void signModel()
+	{
+		QFETCH(QString, code);
+		QFETCH(bool, good);
+		sign_data sign;
+		QCOMPARE(sign.from_code(code.toStdString()), good);
+		QFETCH(QString, after);
+		QCOMPARE(QString::fromStdString(sign.to_code()), after);
+		QTEST(sign.calc_width(0), "front");
+		QTEST(sign.calc_width(1), "back");
+		for (auto * side : { &sign.front, &sign.back })
+			for (const sign_token& t : *side) QVERIFY(lookup_glyph(t.glyph, t.color));
+
+		// What can't be read leaves the sign as it was
+		QVERIFY(sign.from_code("{@L}A"));
+		QCOMPARE(sign.from_code(code.toStdString()), good);
+		QCOMPARE(QString::fromStdString(sign.to_code()), good ? after : QString("{@L}A"));
+	}
+
+	void signEdits()										// the results are from before this code was taken out of the sign editor, too
+	{
+		const char * const code = "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}";
+		const struct { const char * name, * code; int side, start, end; char what; parser_glyph_t glyph; char color; const char * after; int start_after, end_after; char color_after; } edits[] = {
+			{ "beyond both ends", code, 0, -1, 99, 'M', glyph_Invalid, 'Y',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 0, 5, 'Y' },
+			{ "color of the glyph before", code, 0, 1, 1, 'M', glyph_Invalid, 'Y',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 1, 1, 'L' },
+			{ "nothing before keeps the color", code, 0, 0, 0, 'M', glyph_Invalid, 'B',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 0, 0, 'B' },
+			{ "selection backwards", code, 0, 3, 1, 'M', glyph_Invalid, 'L',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 3, 1, 'Y' },
+			{ "hazard has no color", code, 1, 3, 3, 'M', glyph_Invalid, 'Y',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 3, 3, 'R' },
+			{ "back is shorter", code, 1, 4, 5, 'M', glyph_Invalid, 'Y',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 3, 3, 'R' },
+			{ "erase nothing", code, 0, 2, 2, 'E', glyph_Invalid, 'Y',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 2, 2, 'Y' },
+			{ "erase", code, 0, 1, 3, 'E', glyph_Invalid, 'Y',  "{@L}A{@Y}-C{@@,@R}18{hazard}", 1, 1, 'Y' },
+			{ "erase backwards", code, 0, 3, 1, 'E', glyph_Invalid, 'R',  "{@L}A{@Y}-C{@@,@R}18{hazard}", 1, 1, 'R' },
+			{ "erase the back", code, 1, 0, 3, 'E', glyph_Invalid, 'Y',  "{@L}A{@Y,^r}B-C", 0, 0, 'Y' },
+			{ "insert", code, 0, 1, 1, 'I', glyph_D, 'Y',  "{@L}A{@Y}D{^r}B-C{@@,@R}18{hazard}", 2, 2, 'Y' },
+			{ "insert at the end", code, 1, 3, 3, 'I', glyph_leftup, 'R',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard,^lu}", 4, 4, 'R' },
+			{ "insert in place of a selection", code, 0, 4, 1, 'I', glyph_X, 'R',  "{@L}A{@R}X{@Y}C{@@,@R}18{hazard}", 2, 2, 'R' },
+			{ "insert without a color", code, 0, 3, 3, 'I', glyph_critical, 'I',  "{@L}A{@Y,^r}B{critical}-C{@@,@R}18{hazard}", 4, 4, 'I' },
+			{ "insert into nothing", "", 1, 0, 0, 'I', glyph_7, 'B',  "{@@,@B}7", 1, 1, 'B' },
+			{ "separator", code, 0, 3, 3, 'I', glyph_separator, 'Y',  "{@L}A{@Y,^r}B|-C{@@,@R}18{hazard}", 4, 4, 'Y' },
+			{ "separator in place of a selection", code, 0, 3, 4, 'I', glyph_separator, 'Y',  "{@L}A{@Y,^r}B|C{@@,@R}18{hazard}", 4, 4, 'Y' },
+			{ "separator at the start", code, 0, 0, 0, 'I', glyph_separator, 'L',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 0, 0, 'L' },
+			{ "separator at the end", code, 0, 5, 5, 'I', glyph_separator, 'Y',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 5, 5, 'Y' },
+			{ "separator in place of the end", code, 0, 3, 5, 'I', glyph_separator, 'Y',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 3, 5, 'Y' },
+			{ "separator of another color", code, 0, 3, 3, 'I', glyph_separator, 'R',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 3, 3, 'R' },
+			{ "separator between two colors", code, 0, 1, 1, 'I', glyph_separator, 'L',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 1, 1, 'L' },
+			{ "separator before a hazard", code, 1, 2, 2, 'I', glyph_separator, 'R',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 2, 2, 'R' },
+			{ "separator between black ones", "{@B}12", 0, 1, 1, 'I', glyph_separator, 'B',  "{@B}12", 1, 1, 'B' },
+			{ "two separators", "{@Y}A|B", 0, 2, 2, 'I', glyph_separator, 'Y',  "{@Y}A||B", 3, 3, 'Y' },
+		};
+		for (const auto& k : edits)
+		{
+			sign_edit e;
+			QVERIFY(e.data.from_code(k.code));
+			e.side = k.side;
+			e.start = k.start;
+			e.end = k.end;
+			e.color = parser_color_t(k.color);
+			if (k.what == 'M')		e.Moved();
+			else if (k.what == 'E')	e.Erase();
+			else					e.Insert(k.glyph, parser_color_t(k.color));
+			QVERIFY2(e.data.to_code() == k.after && e.side == k.side && e.start == k.start_after && e.end == k.end_after && e.color == k.color_after,
+				qPrintable(QString("%1: %2, %3 to %4, %5").arg(k.name, e.data.to_code().c_str()).arg(e.start).arg(e.end).arg(QChar(char(e.color)))));
+		}
+	}
+
+	void signPicture()
+	{
+		const string code = "{@L}A{@Y,^r}B-C";
+		const QPixmap one = WED_SignPicture(code, 16, 2);
+		sign_data sign;
+		QVERIFY(sign.from_code(code));
+		QCOMPARE(one.size(), QSize(sign.calc_width(0), 32));
+		QCOMPARE(one.deviceIndependentSize(), QSizeF(sign.calc_width(0) / 2.0, 16));
+		const auto count = [](const QPixmap& p, std::function<bool(const QColor& c)> match)
+		{
+			const QImage dots = p.toImage();
+			int n = 0;
+			for (int y = 0; y < dots.height(); ++y) for (int x = 0; x < dots.width(); ++x) n += match(dots.pixelColor(x, y));
+			return n;
+		};
+		const auto yellow = [](const QColor& c) { return c.red() > 150 && c.green() > 120 && c.blue() < 110; };
+		const auto black = [](const QColor& c) { return c.red() < 60 && c.green() < 60 && c.blue() < 60; };
+		const auto red = [](const QColor& c) { return c.red() > 120 && c.green() < 90 && c.blue() < 90; };
+		const auto clear = [](const QColor& c) { return c.alpha() < 255; };
+		QVERIFY(count(one, yellow) > 500 && count(one, black) > 500);
+		QCOMPARE(count(one, red), 0);
+		QCOMPARE(count(one, clear), 0);						// no seams between the glyphs
+		QCOMPARE(count(WED_SignPicture(code, 17, 1.5), clear), 0);
+
+		// The border goes round both letters, and not between them
+		const QImage two = WED_SignPicture("{@Y}BC", 32, 1).toImage();
+		QCOMPARE(two.width(), 56);
+		for (int x : { 26, 27, 28, 29 }) QVERIFY(yellow(two.pixelColor(x, 16)));
+		QVERIFY(!yellow(two.pixelColor(0, 16)) && !yellow(two.pixelColor(55, 16)));
+
+		// Other sizes keep the shape, and the ratio of the screen is that which was asked for
+		for (int height : { 13, 16, 21, 40 })
+			for (qreal scale : { 1.0, 1.5, 2.0 })
+			{
+				const QPixmap p = WED_SignPicture(code, height, scale);
+				QCOMPARE(p.height(), qRound(height * scale));
+				QCOMPARE(p.width(), qRound(qRound(sign.calc_width(0) * height / 32.0) * scale));		// whole logical pixels, else a view scales it again
+				QCOMPARE(p.devicePixelRatio(), scale);
+			}
+
+		// The back is behind the front, with a gap
+		const QPixmap both = WED_SignPicture(code + "{@@,@R}18", 16, 2), back = WED_SignPicture("{@R}18", 16, 2);
+		QVERIFY(count(both, red) > 200 && both.width() > one.width() + back.width());
+		const auto dots = [](const QPixmap& p) { return p.toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied); };		// what is clear nowhere has another one
+		QCOMPARE(dots(both.copy(0, 0, one.width(), 32)), dots(one));
+		QCOMPARE(dots(both.copy(both.width() - back.width(), 0, back.width(), 32)), dots(back));
+		QCOMPARE(count(both, clear), (both.width() - one.width() - back.width()) * 32);
+
+		// All that can be on a sign has a picture of its own
+		QSet<QByteArray> seen;
+		int all = 0;
+		for (int g = glyph_A; g <= glyph_r3; ++g)
+			for (parser_color_t c : { sign_color_yellow, sign_color_red, sign_color_location, sign_color_black, sign_color_independent })
+			{
+				if (!parser_is_color_legal(parser_glyph_t(g), c) || g == glyph_separator) continue;		// a separator can't be alone
+				const string name = parser_name_for_glyph(parser_glyph_t(g));
+				const QImage dots = WED_SignPicture(c == sign_color_independent ? "{" + name + "}" : string("{@") + char(c) + "," + name + "}", 32, 1).toImage().convertToFormat(QImage::Format_RGB32);
+				QVERIFY2(!dots.isNull(), name.c_str());
+				seen << QByteArray(reinterpret_cast<const char *>(dots.constBits()), dots.sizeInBytes());
+				++all;
+			}
+		QCOMPARE(seen.size(), all);
+
+		for (const char * none : { "no {sign", "", "{@Y}", "{@B}A" }) QVERIFY2(WED_SignPicture(none, 16, 2).isNull(), none);
+	}
+
+	void signsInTheTable()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), R"([
+			{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@R}09-27{@@,@Y}B", "point.latitude": 42.011, "point.longitude": -71.001}},
+			{"class": "WED_AirportSign", "props": {"hierarchy.name": "not a sign", "point.latitude": 42.012, "point.longitude": -71.001}}])"), string());
+		SelectThings(doc, { "{@R}09-27{@@,@Y}B", "not a sign" });
+		PropertyTable t(doc, QSize(800, 500));
+		SHOW(t);
+		const auto column = [&](const char * name) { return t.model->Find(doc.Find(name)->GetID(), "Name").column(); };
+		const QModelIndex good = t.Find("Name", column("{@R}09-27{@@,@Y}B")), bad = t.Find("Name", column("not a sign"));
+		QVERIFY(!good.data().isValid());
+		QCOMPARE(good.data(Qt::EditRole).toString(), QString("{@R}09-27{@@,@Y}B"));
+		QVERIFY(good.data(Qt::ToolTipRole).toString().contains("09-27"));
+		QCOMPARE(good.data(Qt::AccessibleTextRole).toString(), QString("{@R}09-27{@@,@Y}B"));		// for a screen reader
+		QCOMPARE(bad.data().toString(), QString("not a sign"));
+		QVERIFY(!bad.data(Qt::DecorationRole).isValid());
+
+		const QPixmap picture = good.data(Qt::DecorationRole).value<QPixmap>();
+		QCOMPARE(picture.height(), qRound(t.table->fontMetrics().height() * t.table->devicePixelRatioF()));
+		QVERIFY(picture.deviceIndependentSize().height() < t.table->rowHeight(good.row()));
+
+		// The table draws it dot for dot, also in the marked cell
+		if (t.table->devicePixelRatioF() == qRound(t.table->devicePixelRatioF()))
+			for (const QModelIndex& current : { bad, good })
+			{
+				t.table->setCurrentIndex(current);
+				const QImage cell = t.table->viewport()->grab(t.table->visualRect(good)).toImage().convertToFormat(QImage::Format_RGB32);
+				const QImage front = picture.copy(0, 0, 40, picture.height()).toImage().convertToFormat(QImage::Format_RGB32);
+				bool found = false;
+				for (int y = 0; y <= cell.height() - front.height() && !found; ++y)
+					for (int x = 0; x < 20 && !found; ++x) found = cell.copy(x, y, front.width(), front.height()) == front;
+				QVERIFY(found);
+			}
+	}
+
+	void signEditor()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), SIGNS), string());
+		SelectThings(doc, { "{@Y}C", "{@R,no-entry}ILS", "not a sign" });
+		WED_Thing * yellow = doc.Find("{@Y}C"), * red = doc.Find("{@R,no-entry}ILS"), * broken = doc.Find("not a sign");
+		PropertyTable t(doc, QSize(800, 500));
+		SHOW(t);
+		const auto column = [&](WED_Thing * thing) { return t.model->Find(thing->GetID(), "Name").column(); };
+		const auto open = [&](WED_Thing * thing) { return t.Pops([&] { t.Cell("Name", column(thing)); }); };
+		const auto stored = [](WED_Thing * thing) { return CellOf(thing, "Name").val.string_val; };
+		const auto code = [&] { return t.Sign() ? t.Sign()->GetCode() : string("closed"); };
+		const QStringList none, step("Change Name");
+		const Qt::KeyboardModifiers alt = Qt::AltModifier, shift = Qt::ShiftModifier, ctrl = Qt::ControlModifier;
+
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(open(yellow));
+			QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(t.Sign()));
+			QCOMPARE(t.Popup()->geometry(), t.table->visualRect(t.Find("Name", column(yellow))));
+			t.TypeSign("a");										// at the end, in the color of what is there
+			t.TypeSign("b");
+			QCOMPARE(code(), string("{@Y}CAB"));
+			t.ListKey(Qt::Key_R, alt);								// only the color
+			QCOMPARE(code(), string("{@Y}CAB"));
+			t.TypeSign("3");
+			QCOMPARE(code(), string("{@Y}CAB{@R}3"));
+			t.ListKey(Qt::Key_Left, alt);
+			t.ListKey(Qt::Key_Down, alt);
+			t.ListKey(Qt::Key_9, Qt::KeypadModifier);
+			QCOMPARE(code(), string("{@Y}CAB{@R}3{^l,^d,^ru}"));
+			t.ListKey(Qt::Key_Left);
+			t.ListKey(Qt::Key_Left, shift);
+			t.ListKey(Qt::Key_Left, shift);
+			t.ListKey(Qt::Key_Backspace);
+			QCOMPARE(code(), string("{@Y}CAB{@R}3{^ru}"));
+			t.ListKey(Qt::Key_Delete);
+			t.ListKey(Qt::Key_Backspace);
+			QCOMPARE(code(), string("{@Y}CAB"));
+			t.ListKey(Qt::Key_L, alt);
+			t.TypeSign("-");										// there is no such hyphen
+			QCOMPARE(code(), string("{@Y}CAB"));
+			t.ListKey(Qt::Key_Down);								// the back
+			t.ListKey(Qt::Key_Y, alt);
+			t.TypeSign("x y");
+			QCOMPARE(code(), string("{@Y}CAB{@@}X_Y"));
+			t.ListKey(Qt::Key_Up);
+			t.TypeSign("z");
+			QCOMPARE(code(), string("{@Y}CABZ{@@}X_Y"));
+			// Ctrl and Alt together are AltGr: they type what the key has there, and nothing else. Ctrl alone types nothing.
+			t.ListKey(Qt::Key_R, ctrl | alt);
+			t.ListKey(Qt::Key_Left, ctrl | alt);
+			t.ListKey(Qt::Key_V, ctrl);
+			QTest::sendKeyEvent(QTest::Press, t.List()->windowHandle(), Qt::Key_A, QString("\x01"), ctrl);
+			t.TypeSign("w");
+			QCOMPARE(code(), string("{@Y}CABZW{@@}X_Y"));
+			QCOMPARE(stored(yellow), string("{@Y}C"));				// nothing is written yet
+			t.ListKey(Qt::Key_Return);
+			QVERIFY(t.IsClosed());
+		}), step);
+		QCOMPARE(stored(yellow), string("{@Y}CABZW{@@}X_Y"));
+		if (!APL)													// where AltGr is that
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				QVERIFY(open(yellow));
+				t.ListKey(Qt::Key_Left);
+				QTest::sendKeyEvent(QTest::Click, t.List()->windowHandle(), Qt::Key_Bar, QString("|"), ctrl | alt);
+				QCOMPARE(code(), string("{@Y}CABZ|W{@@}X_Y"));
+				t.ListKey(Qt::Key_Escape);
+				QVERIFY(t.IsClosed());
+			}), none);
+
+		// The keys that it uses do nothing else, not even as a shortcut. The others can.
+		{
+			QVERIFY(open(yellow));
+			const auto takes = [&](int key, Qt::KeyboardModifiers m, const char * text = "")
+			{
+				QKeyEvent e(QEvent::ShortcutOverride, key, m, text);
+				e.ignore();
+				QCoreApplication::sendEvent(t.Sign(), &e);
+				return e.isAccepted();
+			};
+			for (int key : { Qt::Key_R, Qt::Key_L, Qt::Key_Y, Qt::Key_B, Qt::Key_Left, Qt::Key_Right, Qt::Key_Up, Qt::Key_Down }) QVERIFY(takes(key, alt));
+			for (int key : { Qt::Key_Left, Qt::Key_Right, Qt::Key_Up, Qt::Key_Down, Qt::Key_Backspace, Qt::Key_Delete }) QVERIFY(takes(key, Qt::NoModifier));
+			QVERIFY(takes(Qt::Key_A, Qt::NoModifier, "a") && takes(Qt::Key_Escape, Qt::NoModifier));
+			QCOMPARE(takes(Qt::Key_F, alt, "f"), bool(APL));		// Option types what the key has there
+			QVERIFY(!takes(Qt::Key_R, ctrl) && !takes(Qt::Key_R, ctrl | alt) && !takes(Qt::Key_F5, Qt::NoModifier));
+			QCOMPARE(code(), stored(yellow));
+			t.ListKey(Qt::Key_Escape);
+			QVERIFY(t.IsClosed());
+		}
+
+		// With the mouse: a glyph of the palette in place of a selection, then twice quickly
+		doc.d->GetUndoMgr()->Undo();
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(open(yellow));
+			t.TypeSign("ab");
+			const auto fields = [&](int side)
+			{
+				vector<QWidget *> all;
+				for (QWidget * w : t.Sign()->findChildren<QWidget *>()) if (w->cursor().shape() == Qt::IBeamCursor) all.push_back(w);
+				std::sort(all.begin(), all.end(), [](QWidget * a, QWidget * b) { return a->y() < b->y(); });
+				return all.size() == 2 ? all[side] : nullptr;
+			};
+			QVERIFY(fields(0) && fields(1));
+			QWindow * popup = t.List()->windowHandle();
+			const auto at = [&](QWidget * w, const QPoint& p) { return w->mapTo(t.List(), p); };
+			const QPoint begin = at(fields(0), QPoint(3, 20)), end = at(fields(0), QPoint(fields(0)->width() - 5, 20));
+			QTest::mousePress(popup, Qt::LeftButton, Qt::NoModifier, begin);
+			QTest::mouseMove(popup, begin + QPoint(50, 0));
+			QTest::mouseMove(popup, end);
+			QTest::mouseRelease(popup, Qt::LeftButton, Qt::NoModifier, end);
+			// Without the left button the selection stays
+			QTest::mousePress(popup, Qt::RightButton, Qt::NoModifier, end);
+			QTest::mouseMove(popup, begin);
+			QTest::mouseRelease(popup, Qt::RightButton, Qt::NoModifier, begin);
+			const auto glyph = [&](const char * name, int nth)
+			{
+				QListWidget * list = t.Sign()->findChild<QListWidget *>();
+				for (int n = 0; n < list->count(); ++n)
+					if (list->item(n)->toolTip() == name && nth-- == 0) return at(list->viewport(), list->visualItemRect(list->item(n)).center());
+				return QPoint();
+			};
+			QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier, glyph("7", 1));
+			QCOMPARE(code(), string("{@R}7"));
+			QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier, glyph("critical", 0));
+			t.TypeSign("a");										// that one has no color, so the red one stays
+			QCOMPARE(code(), string("{@R}7{critical}A"));
+			QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier, at(fields(1), QPoint(50, 20)));
+			QTest::mouseDClick(popup, Qt::LeftButton, Qt::NoModifier, glyph("B", 0));
+			QCOMPARE(code(), string("{@R}7{critical}A{@@,@Y}BB"));
+			QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier, at(t.Sign(), QPoint(2, 2)));	// beside the parts
+			for (QToolButton * b : t.Sign()->findChildren<QToolButton *>()) if (b->text() == "Black") QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier, at(b, b->rect().center()));
+			t.TypeSign("a5");										// there is no black A
+			QCOMPARE(code(), string("{@R}7{critical}A{@@,@Y}BB{@B}5"));
+			// One that is wider than its field: what is seen is the end, where the caret is
+			t.TypeSign("0123456789012345678901234567890123456789");
+			t.ListKey(Qt::Key_Left);
+			QVERIFY(t.List()->grab().width() > 0);
+			QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier, at(fields(1), QPoint(fields(1)->width() - 5, 20)));
+			for (int n = 0; n < 39; ++n) t.ListKey(Qt::Key_Backspace);
+			QCOMPARE(code(), string("{@R}7{critical}A{@@,@Y}BB{@B}50"));
+			t.ListKey(Qt::Key_Backspace);
+			QTest::mouseClick(t.window.windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(1, 1));
+			QVERIFY(t.IsClosed());
+		}), step);
+		QCOMPARE(stored(yellow), string("{@R}7{critical}A{@@,@Y}BB{@B}5"));
+		doc.d->GetUndoMgr()->Undo();
+
+		// A letter opens it too, and is typed. Return and F2 only open it.
+		for (int key : { int(Qt::Key_D), int(APL ? Qt::Key_Return : Qt::Key_F2) })
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				t.table->setFocus();
+				t.table->setCurrentIndex(t.Find("Name", column(yellow)));
+				QVERIFY(t.HasFocus());
+				QVERIFY(t.Pops([&] { t.Key(key); }));
+				QCOMPARE(code(), string(key == Qt::Key_D ? "{@Y}CD" : "{@Y}C"));
+				t.ListKey(Qt::Key_Escape);
+				QVERIFY(t.IsClosed() && t.HasFocus());
+			}), none);
+
+		// A change from outside doesn't take what is typed
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(open(yellow));
+			t.TypeSign("a");
+			emit t.model->dataChanged(t.Find("Name", column(yellow)), t.Find("Name", column(yellow)));
+			QCOMPARE(code(), string("{@Y}CA"));
+			t.ListKey(Qt::Key_Escape);
+			QVERIFY(t.IsClosed());
+		}), none);
+
+		// What can't be read is a text
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			t.Cell("Name", column(broken));
+			QVERIFY(t.Editor() && !t.Popup());
+			QCOMPARE(t.Editor()->text(), QString("not a sign"));
+			t.Type("{@B}5");
+			t.Key(Qt::Key_Return);
+			QTRY_VERIFY(!t.Editor());
+			QVERIFY(open(broken));									// and now a sign
+			t.ListKey(Qt::Key_Escape);
+			QVERIFY(t.IsClosed());
+		}), step);
+		QCOMPARE(stored(broken), string("{@B}5"));
+		QCOMPARE(stored(red), string("{@R,no-entry}ILS"));
+	}
+
+	void signEnds_data()
+	{
+		QTest::addColumn<QString>("by");
+		QTest::addColumn<bool>("typed");
+		QTest::addColumn<QString>("changes");					// "", "one" or "all"
+		const std::pair<const char *, const char *> ends[] = { { "Return", "one" }, { "Enter", "one" }, { "Escape", "" }, { "Tab", "one" }, { "Shift+Tab", "one" }, { "outside", "one" }, { "F4", "one" }, { "end, save", "one" },
+			{ "end, drop", "" }, { "Ctrl+Return", "all" }, { "Alt+Return", "all" }, { "Ctrl+Alt+Return", "one" }, { "Ctrl+Tab", "all" }, { "Alt+Tab", "one" } };
+		for (auto& [by, changes] : ends)
+		{
+			QTest::addRow("%s", by) << by << true << changes;
+			QTest::addRow("%s, and back", by) << by << false << (QString(changes) == "all" && QString(by).endsWith("Return") ? "all" : "");
+		}
+	}
+	void signEnds()											// how the edit of a sign ends, and who gets it. The code is one that to_code writes in another way.
+	{
+		QFETCH(QString, by);
+		QFETCH(bool, typed);
+		QFETCH(QString, changes);
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), SIGNS), string());
+		SelectThings(doc, { "{@Y}C", "{@R,no-entry}ILS" });
+		WED_Thing * sign = doc.Find("{@R,no-entry}ILS"), * other = doc.Find("{@Y}C");
+		PropertyTable t(doc, QSize(600, 500));
+		SHOW(t);
+		const auto stored = [](WED_Thing * thing) { return CellOf(thing, "Name").val.string_val; };
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(t.Pops([&] { t.Cell("Name", t.model->Find(sign->GetID(), "Name").column()); }));
+			t.TypeSign("5");
+			if (!typed) t.ListKey(Qt::Key_Backspace);
+			Qt::KeyboardModifiers m;
+			if (by.contains("Ctrl")) m |= Qt::ControlModifier;
+			if (by.contains("Alt")) m |= Qt::AltModifier;
+			if (by.contains("Shift")) m |= Qt::ShiftModifier;
+			if (by.startsWith("end"))	QVERIFY(WED_EndCellEdit(t.table, by.endsWith("save")));
+			else if (by == "outside")	QTest::mouseClick(t.window.windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(1, 1));
+			else t.ListKey(by.endsWith("Return") ? Qt::Key_Return : by == "Enter" ? Qt::Key_Enter : by == "Shift+Tab" ? Qt::Key_Backtab : by.endsWith("Tab") ? Qt::Key_Tab : by == "F4" ? Qt::Key_F4 : Qt::Key_Escape, m);
+			QTest::qWait(50);
+			if (by.endsWith("Tab")) WED_EndCellEdit(t.table, false);		// the next one
+			QVERIFY(t.IsClosed());
+		}), changes.isEmpty() ? QStringList() : QStringList("Change Name"));
+		const string now = typed && !changes.isEmpty() ? "{no-entry,@R}ILS5" : "{@R,no-entry}ILS";
+		QCOMPARE(stored(sign), now);
+		QCOMPARE(stored(other), changes == "all" ? now : string("{@Y}C"));
+	}
+
+	void signPalette()										// all glyphs once, sorted by color, in full rows
+	{
+		QWidget parent;
+		WED_SignWidget sign(&parent);
+		parent.show();
+		sign.show();
+		QListWidget * list = sign.findChild<QListWidget *>();
+		QVERIFY(list);
+		QSet<QPair<int, int>> seen;
+		for (int n = 0; n < list->count(); ++n) seen << qMakePair(list->item(n)->data(Qt::UserRole).toInt(), list->item(n)->data(Qt::UserRole + 1).toInt());
+		int legal = 0;
+		for (int g = glyph_A; g <= glyph_r3; ++g)
+			for (parser_color_t c : { sign_color_yellow, sign_color_red, sign_color_location, sign_color_black, sign_color_independent }) legal += parser_is_color_legal(parser_glyph_t(g), c);
+		QCOMPARE(list->count(), legal);
+		QCOMPARE(int(seen.size()), legal);
+
+		QMap<int, int> right;								// of each row
+		for (int n = 0; n < list->count(); ++n)
+		{
+			const QRect cell = list->visualItemRect(list->item(n));
+			QVERIFY(list->viewport()->rect().contains(cell));
+			right[cell.top()] = max(right.value(cell.top()), cell.right());
+		}
+		QCOMPARE(int(right.size()), 9);
+		for (int edge : right) QCOMPARE(edge, right.first());
+
+		// A code that can't be read changes nothing. Half of the edits of the old editor write a sign that reads as before.
+		QVERIFY(sign.SetCode("{@Y}A{@Y}B") && !sign.IsChanged());
+		QVERIFY(!sign.SetCode("no {sign"));
+		QCOMPARE(sign.GetCode(), string("{@Y}A{@Y}B"));
+		QTest::keyClick(&sign, Qt::Key_Backspace);
+		QVERIFY(sign.IsChanged());
+		QCOMPARE(sign.GetCode(), string("{@Y}A"));
+		QTest::keyClick(&sign, 'b');
+		QVERIFY(!sign.IsChanged());
+		QCOMPARE(sign.GetCode(), string("{@Y}A{@Y}B"));
+	}
+
 	void lines()
 	{
 		QVERIFY(WED_LinePicture({}, 20, 1).isNull() && WED_LinePicture({ 0 }, 20, 1).isNull() && WED_LinePicture({ -1 }, 20, 1).isNull());
@@ -16720,6 +17312,7 @@ private Q_SLOTS:
 		{
 			QVERIFY(!t.Find(name, c).data().isValid() && width(c) > 0);
 			QVERIFY(t.Find(name, c).data(Qt::ToolTipRole).toString().contains("Solid Yellow"));
+			QVERIFY(t.Find(name, c).data(Qt::AccessibleTextRole).toString().contains("Solid Yellow"));
 			QVERIFY(t.Find(name, c).data(Qt::DecorationRole).value<QPixmap>().deviceIndependentSize().height() < t.table->rowHeight(0));
 		}
 		QVERIFY(width(mixed) > 2 * width(marked));
@@ -17352,6 +17945,18 @@ private Q_SLOTS:
 			t.ListKey(Qt::Key_Escape);
 			QVERIFY(t.IsClosed());
 		}
+
+		// With room for it neither below the cell nor above it
+		t.window.move(screen.center() - QPoint(150, 150));
+		QTest::qWait(100);
+		QWidget * tall = new QWidget;
+		tall->setMinimumSize(100, screen.height() * 3 / 4);
+		WED_PopupEditor popup(t.table->viewport(), tall);
+		popup.show();
+		popup.Open();
+		const QRect all = tall->window()->geometry();
+		popup.Close();
+		QVERIFY2(screen.contains(all), qPrintable(QString("%1,%2 %3 x %4").arg(all.x()).arg(all.y()).arg(all.width()).arg(all.height())));
 	}
 
 	void popupTakesEscape()									// before a shortcut of the window
@@ -17434,7 +18039,7 @@ private Q_SLOTS:
 		QTest::addColumn<QString>("kind");
 		QTest::addColumn<QString>("second");
 		for (const char * kind : { "list of the style", "list below the box", "set" })
-			for (const char * second : { "held", "handled late", "pressed late", "opened by a key", "no times" }) QTest::addRow("%s, %s", kind, second) << kind << second;
+			for (const char * second : { "held", "handled late", "pressed late", "opened by a key", "no times", "elsewhere" }) QTest::addRow("%s, %s", kind, second) << kind << second;
 	}
 	// The second press of a double click comes to the popup that the first click has opened, as with a real mouse. It does nothing, but a later click closes the popup.
 	// What counts is when the user pressed: a slow machine handles that press much later.
@@ -17445,7 +18050,7 @@ private Q_SLOTS:
 		Doc doc;
 		SETS(doc);
 		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
-		const bool set = kind == "set", by_key = second.startsWith("opened"), late = second == "pressed late", timeless = second == "no times";
+		const bool set = kind == "set", by_key = second.startsWith("opened"), late = second == "pressed late", timeless = second == "no times", elsewhere = second == "elsewhere";
 		const string name = set ? "Exclusions" : "Surface";
 		SelectThings(doc, { set ? "Zone" : "09/27" });
 		std::unique_ptr<QStyle> windows(QStyleFactory::create("Windows"));		// has the list below the box on all systems
@@ -17481,7 +18086,7 @@ private Q_SLOTS:
 			const bool covers = t.List()->geometry().contains(t.window.mapToGlobal(at));		// then a later click picks what is there
 			if (kind == "list below the box") QVERIFY(!covers);
 			if (second == "handled late") QTest::qWait(int(interval) + 100);
-			if (!late && !by_key)
+			if (!late && !by_key && !elsewhere)
 			{
 				t.Button(QEvent::MouseButtonPress, at, timeless ? 0 : time + 50);
 				if (second == "held") QTest::qWait(int(interval) + 50);
@@ -17492,49 +18097,12 @@ private Q_SLOTS:
 			}
 			if (timeless) QTest::qWait(int(interval) + 50);
 			if (covers)	t.ListKey(Qt::Key_Escape);
-			else		t.Click(at, timeless ? 0 : by_key ? time + 100 : time + 2 * interval + 100);
+			else		t.Click(elsewhere ? at + QPoint(QGuiApplication::styleHints()->mouseDoubleClickDistance() + 1, 0) : at, timeless ? 0 : by_key || elsewhere ? time + 100 : time + 2 * interval + 100);
 			QVERIFY(t.IsClosed());
 			QTest::qWait(50);
 			QVERIFY(t.IsClosed());								// and isn't opened again by that click
 		}), QStringList());
 		QTest::lastMouseTimestamp = int(t.NextTime());
-	}
-
-	void libraryListStaysAtDoubleClick()						// as popupStaysAtDoubleClick, for a box of Qt that opens at the press
-	{
-		Doc doc = NewDoc();
-		Library panel(doc);
-		QVERIFY(panel.IsThere());
-		std::unique_ptr<QStyle> windows(QStyleFactory::create("Windows"));
-		QVERIFY(windows);
-		QStyle * style = panel.packs->style();
-		panel.packs->setStyle(windows.get());
-		auto back = qScopeGuard([&] { panel.packs->hidePopup(); panel.packs->setStyle(style); });
-		const int chosen = panel.packs->currentIndex();
-		const QPoint global = panel.packs->mapToGlobal(panel.packs->rect().center());
-		const ulong interval = QApplication::doubleClickInterval(), time = QTest::lastMouseTimestamp + 2 * interval;
-		const auto button = [&](QEvent::Type type, ulong when)
-		{
-			QWidget * list = QApplication::activePopupWidget();
-			QWindow * to = (list ? list : panel.packs->window())->windowHandle();
-			qt_handleMouseEvent(to, to->mapFromGlobal(global), global, type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::LeftButton, type, Qt::NoModifier, int(when));
-			QTest::lastMouseTimestamp = int(when);
-		};
-		KeepPopup keep;
-		button(QEvent::MouseButtonPress, time);
-		QVERIFY(PopupStays([&] { return panel.packs->view()->window() == QApplication::activePopupWidget(); }));
-		button(QEvent::MouseButtonRelease, time + 30);
-		QTest::qWait(int(interval) + 50);						// a slow machine
-		button(QEvent::MouseButtonPress, time + 60);
-		QVERIFY(panel.packs->view()->isVisible());
-		button(QEvent::MouseButtonRelease, time + 90);
-		QTest::qWait(50);
-		QVERIFY(panel.packs->view()->isVisible());
-		button(QEvent::MouseButtonPress, time + 3 * interval);	// a click of its own closes it
-		QVERIFY(!panel.packs->view()->isVisible());
-		button(QEvent::MouseButtonRelease, time + 3 * interval);
-		QCOMPARE(panel.packs->currentIndex(), chosen);
-		QTest::lastMouseTimestamp = int(time + 6 * interval);
 	}
 
 	// Windows rolls lists out in 150 ms, and a key or a click would go elsewhere in that time. In Qt's plain style of Windows, as on Linux only that has it.
@@ -19834,8 +20402,9 @@ private Q_SLOTS:
 
 		if (ImplOf(doc.w)->isMaximized())			// KWin does that on X11 to a window that fills the screen when it appears
 		{
+			const QSize filled = ImplOf(doc.w)->geometry().size();
 			ImplOf(doc.w)->showNormal();
-			QTest::qWait(300);
+			QTRY_VERIFY(ImplOf(doc.w)->geometry().size() != filled);	// Qt calls it normal at once. Until the system has answered it has the old size, and a resize gets lost.
 		}
 		ImplOf(doc.w)->resize(ImplOf(doc.w)->geometry().size() - QSize(50, 40));
 		QTest::qWait(300);
@@ -19857,6 +20426,33 @@ private Q_SLOTS:
 		now = stored();
 		QCOMPARE(now[0].toInt(), xy[0]);
 		QCOMPARE(now[1].toInt(), xy[1]);
+	}
+
+	void maximizedOnTheSecondScreen()			// with a file whose window covers both (KWin makes it smaller at once): there it is as much where it was as on the first one
+	{
+		const QList<QScreen *> screens = QGuiApplication::screens();
+		if (screens.size() < 2) QSKIP("needs two screens beside each other, see SCREENS in headless.sh");
+		const QRect a = screens[0]->availableGeometry(), b = screens[1]->availableGeometry();
+		QVERIFY(b.left() > a.left());
+		Doc doc = NewDoc();
+		FILL(doc);
+		const string file = doc.File();
+		doc.d->Save();
+		CloseAll();
+		const string width = to_string(b.right() - a.left() - 200);
+		SetPrefs(file, { { "window/x_loc", to_string(a.left() + 100) }, { "window/y_loc", APL ? "700" : "150" }, { "window/width", width }, { "window/height", "400" }, { "window/maximized", "0" } });
+		Open(doc);
+		if (!doc.w->HasKnownPosition()) QSKIP("the system places the window");
+		XWinQtImpl * im = ImplOf(doc.w);
+		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+		QTest::qWait(300);
+		im->windowHandle()->setGeometry(QRect(b.topLeft() + QPoint(100, 100), QSize(600, 400)));		// the system maximizes a window where most of it is
+		QTRY_VERIFY(im->geometry().left() >= b.left());
+		im->showMaximized();
+		QTRY_VERIFY(im->isMaximized() && im->geometry().left() >= b.left() - 10 && im->geometry().width() >= b.width() - 2);
+		doc.Select("Taxi");
+		doc.d->Save();
+		QCOMPARE(Attribute(ReadFile(file), "window/width"), width);
 	}
 
 	void maximizedAtOnceIsStored()

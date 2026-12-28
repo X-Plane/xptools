@@ -1531,6 +1531,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Options:** as planned; Tab never writes to all; with Tab only what was changed.
 - **Choice:** the last one, for Shift+Tab too. An untouched value is copied to all by Ctrl or Alt with Return (Enter), or by choosing it again in an open list. A repeat of a held key does nothing with Ctrl or Alt, and none of Return does.
 - **Corrected (fix round of Task 9): not with Alt+Tab,** in no editor. It belongs to the desktop, but on X11 an open popup gets all keys, so a change of program wrote the value to all. It now ends the edit as that change does: saved for the one object, and no other cell opens. An open list closes without a choice. Ctrl+Tab stays, and so does Alt+Return.
+- **On the Mac no Tab is "for all":** Option+Tab is left out as Alt+Tab is, and Cmd+Tab never comes to a program. Return with Cmd or Option is.
 - **Also:** Ctrl and Alt together don't count. Windows sends AltGr as both, and it is easily still down after an "@".
 - **Not covered, on the Mac:** Option alone types characters there, such as "@" on some keyboards. If it is still down at Return, the value goes to all. Alt+Return is the key of the old WED, so it stays; one undo takes it back.
 - **To try on a Mac:** type "@" with Option in a text with two objects selected, and press Return at once.
@@ -1587,8 +1588,9 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Tried with real clicks** on KWin 6.8.4 (Wayland and X11) and 5.24.7 (Wayland), with Fusion and the style "Windows". A slow second click, after the double click time, picks what is under the mouse if the list covers the cell. That is another choice
   where the list had to move to fit on the screen, as with every box of Qt.
 - **Reason:** the first makes every single click slow, the second changes how lists look on Windows.
-- **Cost:** who wants to close the list with a second click has to wait for that time, half a second by default. The library's box has the same, though Qt's boxes close there: its list is one of our lists too.
-- **Reverse:** `GUI_SecondClick`.
+- **Cost:** who wants to close the list with a second click has to wait for that time, half a second by default.
+- **Changed again (part 9, Task 11):** not for the library's box. A plain `QComboBox` closes at a quick second click by design, and nothing is lost there. And the second press has to be near the first one, as for a double click of Qt.
+- **Reverse:** `WED_SecondClick`.
 
 ## 162. An open field fills its cell in the property table (2026-12-28, fixes for Windows)
 
@@ -1614,6 +1616,29 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reason:** it is as wide as it can be there, so the size says nothing about what the user wants on the large screen. Splitters that he moves count as before. A real full screen at opening would hide menus and other programs unasked.
 - **Cost:** who makes a window smaller and then maximizes it finds the size of the file again, not that of the smaller one. That one was never stored for a maximized window.
 - **Reverse:** `GUI_Window::GetBoundsToStore`, `XWin::IsMaximized`.
+
+## 165. How the picture of a taxi sign is drawn (2026-12-28, part 9, Task 10)
+
+- **Question:** the plan draws each glyph scaled. What about the seams between them, the back side, and a sign that is wider than its column?
+- **Choice:** the sign is put together in the size of `taxi_sign.png` and scaled once, to whole logical pixels. The back follows the front after a gap, in the ratio that the old table had. It is as high as the text, as before, and keeps its colours in every theme and in a marked row. An empty sign shows its code.
+- **Reason:** glyphs that are scaled one by one have edges at fractions of a pixel, and the background shines through. At scales like 150 % Qt can still move the picture by half a pixel.
+- **Too wide:** it is cut off at the edge of the column, without "...". Making it smaller would make it unreadable. The tool tip has the code, and the column can be made wider.
+- **Reverse:** `WED_SignPicture` in `WED_SignWidget.qt.cpp`; the height is in `WED_PropertyModel::data`.
+
+## 166. The editor for taxi signs (2026-12-28, part 9, Task 11)
+
+- **Question:** the plan has front and back to type in, the keys of the old editor, and a palette. Which color do typed letters get, how is the palette arranged, and what does a key do that opens the editor?
+- **The color** is on four buttons that show it, with their key (Alt+Y, R, L, B) as a tool tip. The old editor only had a colored caret, and those keys were nowhere to be read. Alt+R changes the color and types nothing; the old one also typed an R.
+- **The palette** has 18 columns, sorted by color: yellow and red three rows each, location two, and one with the separator, the black digits and what has no color. So all rows are full. The old one had rows from 4 to 28 glyphs.
+- **The caret starts at the end of the front,** not before the first glyph, so that one can go on writing, in the color that is there. A letter that opens the editor is typed there. In a text field such a letter replaces everything, as Qt marks it all; a sign is too much work for that.
+  A letter that an input method hands over finished only opens the editor, as with a text field.
+- **What ends it** is as with several choices (160): all but Escape save, also a click elsewhere and F4. Alt+Down doesn't end it, it is an arrow.
+- **Nothing is written if the sign says the same** as at first, even if WED would spell its code differently. "For all" with Return then copies the code as it is in the file.
+- **No copy and paste of codes:** the old editor had none.
+- **A long sign** scrolls with the caret, as a text field does. The old one had no scrolling.
+- **Not from Qt:** the two fields. A text field of Qt can't show pictures with borders that depend on their neighbours. Frame, room and the caret's width and rhythm come from the style and the system.
+- **To try on a Mac and on Windows:** Option and Alt with letters and arrows, "|" and "/" on a keyboard that has them on Option or AltGr, the number pad.
+- **Reverse:** `WED_SignWidget`; the end and the first letter in `WED_PropertyDelegate.qt.cpp`.
 
 ## 200. Which files RASTER_DATA may open (2026-12-28, old bugs in files)
 
