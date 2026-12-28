@@ -3,7 +3,8 @@
 
 usage: run_wed_tests_here.py <program> [tests]
 
-A test that hangs, blocks the main thread or crashes ends only itself: this says where it was and starts the program again with the tests after it.
+A test that hangs, blocks the main thread or crashes ends only itself: this says where it was and starts the program again with the rows and the
+tests after it. A test in which three rows do that loses its other rows.
 Prints what the program prints, with a FAIL! line for each of these, so run_test.sh can read it. TIME_LIMIT is for all together, in seconds. This
 stops a minute earlier, so that run_test.sh doesn't stop it first where there is a timeout.
 """
@@ -80,17 +81,28 @@ def stack_of_crash(since):
     say("HANG: %s %s" % (report.get("exception"), report.get("asi", "")))
     frames([f.get("symbol", "?") for f in report["threads"][report["faultingThread"]]["frames"]])
 
+def ask(program, *args):
+    """The lines that the program answers. It runs no test for this."""
+    try:
+        done = subprocess.run([program] + list(args), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=120, check=True)
+        return done.stdout.decode("utf-8", "surrogateescape").splitlines()
+    except (OSError, subprocess.SubprocessError) as e:
+        say("FAIL!  : the program doesn't answer %s: %s" % (" ".join(args), e))
+        return []
+
 def run(program, tests, end):
-    """Returns the test that ended the program, None if it came to its end, and its exit code."""
+    """Returns the test and the row that ended the program, None if it came to its end, and its exit code."""
     since = time.time()
-    p = subprocess.Popen([program] + tests + OPTIONS, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, preexec_fn=os.setpgrp)
+    p = subprocess.Popen([program] + tests + OPTIONS, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, preexec_fn=os.setpgrp,
+                         env=dict(os.environ, WEDQTTEST_SAY_ROWS="1"))
     lines = queue.Queue()
     def read():
         for line in p.stdout:
-            lines.put(line.decode("utf-8", "replace").rstrip("\r\n"))
+            lines.put(line.decode("utf-8", "surrogateescape").rstrip("\r\n"))
         lines.put(None)
     threading.Thread(target=read, daemon=True).start()
-    current, finished, stopped, looked, last = None, False, False, False, time.monotonic()
+    test, row, finished, crashed, failed, stopped, looked, last = None, "", False, False, False, False, False, time.monotonic()
+    current = lambda: "%s(%s)" % (test, row) if test else "the start of the program, before the first test,"
     while True:
         try:
             line = lines.get(timeout=1)
@@ -98,7 +110,7 @@ def run(program, tests, end):
             silent = time.monotonic() - last
             if silent > LOOK and not looked:
                 looked = True
-                say("HANG: %s has said nothing for %d s. The main thread:" % (current, silent))
+                say("HANG: %s has said nothing for %d s. The main thread:" % (current(), silent))
                 look(stack_of_running)
             if silent > STOP or time.monotonic() > end:
                 stopped = True
@@ -110,8 +122,12 @@ def run(program, tests, end):
         last, looked = time.monotonic(), False
         m = re.match(r"^INFO   : \w+::(\w+)\(.*\) entering", line)
         if m:
-            current = m[1]
+            test, row = m[1], ""
+        elif line.startswith("ROW    : "):
+            row = line[9:]
         finished |= line.startswith("********* Finished testing")
+        crashed |= line.startswith("CRASHED: ")
+        failed |= line.startswith("FAIL!")
         if time.monotonic() > end:
             stopped = True
             break
@@ -122,42 +138,66 @@ def run(program, tests, end):
             pass
     code = p.wait()
     if finished and not stopped:
+        if crashed or code < 0 or code and not failed:
+            say("FAIL!  : the program crashed after its last test, exit code %d" % code)
+            look(stack_of_crash, since)
         return None, code
     if time.monotonic() > end:
-        say("FAIL!  : the time limit has come in %s()" % current)
+        say("FAIL!  : the time limit has come in %s" % current())
     elif stopped:
-        say("FAIL!  : %s() %s" % (current, "is over, but the program doesn't end" if finished else "blocks the main thread"))
+        say("FAIL!  : %s %s" % (current(), "is over, but the program doesn't end" if finished else "blocks the main thread"))
     else:
-        say("FAIL!  : %s() ended the program, exit code %d" % (current, code))
+        say("FAIL!  : %s ended the program, exit code %d" % (current(), code))
         look(stack_of_crash, since)
-    return current, code or 1
+    return (test, row), code or 1
+
+def rows_after(program, tests, test, row):
+    """The other rows as names for QTest. None if they aren't known."""
+    start = "%s %s " % (tests, test)
+    rows = [line[len(start):] for line in ask(program, test, "-datatags") if line.startswith(start)]
+    return ["%s:%s" % (test, r) for r in rows[rows.index(row) + 1:]] if row in rows else None
 
 def main():
     program, wanted = os.path.abspath(sys.argv[1]), sys.argv[2:]
     end = time.monotonic() + float(os.environ.get("TIME_LIMIT", 3000)) - 60
-    all_tests = subprocess.run([program, "--list"], capture_output=True, text=True, check=True).stdout.split()
-    unknown = [t for t in wanted if t not in [a.split("::")[1] for a in all_tests]]
+    all_tests = [line.split("::") for line in ask(program, "--list")]
+    if not all_tests:
+        return 1
+    unknown = [t for t in wanted if t not in [name for _, name in all_tests]]
     if unknown:
         sys.exit("FAIL!  : no test has the name " + ", ".join(unknown))
     bad, starts = False, 0
     for tests in ("WEDTests", "RunningWEDTests"):                   # in processes of their own
-        todo = [t.split("::")[1] for t in all_tests if t.startswith(tests + "::")]
-        todo = [t for t in todo if not wanted or t in wanted]
+        todo = [name for c, name in all_tests if c == tests and (not wanted or name in wanted)]
+        ended_by = []
         while todo:
             starts += 1
             culprit, code = run(program, todo, end)
             bad |= code != 0
-            if culprit in (None, "cleanupTestCase", todo[-1]):      # it ran them all
+            if not culprit or culprit[0] == "cleanupTestCase":      # it ran them all
                 break
-            stuck = culprit not in todo                             # in initTestCase, so it would be again
-            if not stuck:
-                todo = todo[todo.index(culprit) + 1:]
-            if stuck or time.monotonic() > end or starts > RESTARTS:
-                say("FAIL!  : NOT RUN: the %d tests after %s()" % (len(todo), culprit))
+            test, row = culprit
+            at = next((n for n, name in enumerate(todo) if name == test or name == "%s:%s" % (test, row)), None)
+            if at is None:                                          # before the first test, or in initTestCase, so it would be there again
+                say("FAIL!  : NOT RUN: all %d tests" % len(todo))
+                break
+            ended_by.append(test)
+            rows = None if not row else [] if ":" in todo[at] else rows_after(program, tests, test, row)
+            if row and rows is None:
+                say("FAIL!  : NOT RUN: the other rows of %s(), as they aren't known" % test)
+            todo = (rows or []) + todo[at + 1:]
+            if ended_by.count(test) == 3:
+                rows = [name for name in todo if name.startswith(test + ":")]
+                if rows:
+                    say("FAIL!  : NOT RUN: %d more rows of %s()" % (len(rows), test))
+                todo = todo[len(rows):]
+            if todo and (time.monotonic() > end or starts > RESTARTS):
+                say("FAIL!  : NOT RUN: %s and what is after it, %d in all" % (todo[0], len(todo)))
                 break
     return 1 if bad else 0
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
+    sys.stdout.reconfigure(encoding="utf-8", errors="surrogateescape")      # what isn't UTF-8 goes through as it is
     sys.exit(main())

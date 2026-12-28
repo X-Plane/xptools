@@ -238,18 +238,18 @@ jobs:
         run: |
           mkdir -p results
           # The tests take about 125 s. One that blocks the main thread also stops their own watchdogs, and QTest writes no stack
-          # trace on Apple silicon. So look where a run is that takes much longer, before ctest ends it. After a test that hangs, a new
-          # process runs the others: the newest one counts.
+          # trace on Apple silicon. So look where a run is that takes much longer, and end it. After a test that hangs, a new process runs
+          # the others: the newest one counts.
           sample=results/xwinqttest-macos-sample.txt
           (
             sleep 440
             pid="$(pgrep -n -x XWinQtTest)" || exit 0
-            sample "$pid" 5 -file "$sample" || sudo -n sample "$pid" 5 -file "$sample"
+            sample "$pid" 5 -file "$sample" || sudo -n sample "$pid" 5 -file "$sample" || true
+            kill -9 "$pid"
           ) > results/xwinqttest-macos-sampler.txt 2>&1 &
           sampler=$!
           trap 'kill $sampler 2>/dev/null || true; if [[ -s "$sample" ]]; then head -n 200 "$sample"; fi' EXIT
-          .github/scripts/logged.sh "XWinQtTest" ctest --test-dir "$BUILD_DIR" -C Release -R '^XWinQtTest$' \
-            --no-tests=error -V | tee results/xwinqttest-macos.txt
+          .github/scripts/run_test.sh XWinQtTest-macos "$BUILD_DIR/XWinQtTest"
       - name: Pack WED for macOS
         id: mac_pack_wed
         if: ${{ !cancelled() && steps.mac_wed.outcome == 'success' }}

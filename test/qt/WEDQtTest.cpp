@@ -349,6 +349,14 @@ static QPushButton *	Button(QWidget * dialog, const QString& text)
 	return nullptr;
 }
 
+// QTest says which test begins, but not which row. For run_wed_tests_here.py.
+static void		SayRow(void)
+{
+	static const bool say = qEnvironmentVariableIsSet("WEDQTTEST_SAY_ROWS");
+	const char * row = QTest::currentDataTag();
+	if (say) fprintf(stderr, "ROW    : %s\n", row ? row : "");
+}
+
 static QString	ThisProgram(void)		// also without a QApplication. On the Mac GetApplicationPath is the folder of the bundle.
 {
 	return QString::fromStdString(GetApplicationPath()) + (APL ? "/Contents/MacOS/WEDQtTest" : "");
@@ -373,6 +381,7 @@ class WEDTests : public QObject {
 
 private Q_SLOTS:
 
+	void init()	{ SayRow(); }
 	void cleanup()
 	{
 		GUI_SetPixelScale(1);
@@ -2632,6 +2641,7 @@ private Q_SLOTS:
 	}
 	void init()
 	{
+		SayRow();
 		mWatchdog.start(120000);
 		SetDefaultWindow(800, 500);
 		sSavePrompts = 0;
@@ -2659,7 +2669,12 @@ private Q_SLOTS:
 		// CI shows the longest ones
 		if (const int ms = mWatchdog.interval() - mWatchdog.remainingTime(); ms > 3000)
 			fprintf(stderr, "TIME   : %6d ms %s(%s)\n", ms, QTest::currentTestFunction(), QTest::currentDataTag() ? QTest::currentDataTag() : "");
-		if (QTest::currentTestFailed()) fprintf(stderr, "STATE  : %s\n", qPrintable(WhatIsOpen()));
+		static QByteArray shown;		// once for each function, or a test with many rows would leave no room in CI's list of failures
+		if (QTest::currentTestFailed() && shown != QTest::currentTestFunction())
+		{
+			shown = QTest::currentTestFunction();
+			fprintf(stderr, "STATE  : %s\n", qPrintable(WhatIsOpen()));
+		}
 		if (sQuitTested) return;
 		vector<XWinQtImpl *> keep;
 		for (XWinQtImpl * im : Windows())
@@ -15877,9 +15892,10 @@ static int	RunWED(int argc, char ** argv)
 	atexit([]
 	{
 		if (sFinished) return;
-		fprintf(stderr, "FAIL!  : WED called exit()\n");
+		const bool only_asked = sTestArgs.contains("-datatags");		// QTest prints them and calls exit() itself
+		if (!only_asked) fprintf(stderr, "FAIL!  : WED called exit()\n");
 		fflush(nullptr);
-		_Exit(1);
+		_Exit(only_asked ? 0 : 1);
 	});
 	qAddPreRoutine(RunInWED);
 
@@ -16091,7 +16107,9 @@ int main(int argc, char ** argv)
 #if APL
 		args[1] = QStringList { "-AppleLocale", "de_DE" } + args[1];		// AppKit reads this, and Qt asks it. LC_ALL counts only for C.
 #endif
-		failed += QProcess::execute(ThisProgram(), args[1]) != 0;
+		const int result = QProcess::execute(ThisProgram(), args[1]);
+		if (result < 0) fprintf(stderr, "CRASHED: the process with WED\n");		// run_wed_tests_here.py reads this
+		failed += result != 0;
 	}
 	return failed ? 1 : 0;
 }
