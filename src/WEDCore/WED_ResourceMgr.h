@@ -292,6 +292,8 @@ public:
 			bool	GetDem(const string& path, dem_info_t const*& info);
 			void	ForgetBadFiles(void)	{ mBadDem.Clear(); mBadObj.Clear(); mBadAGP.Clear(); }		// each export reads them once more, as a repaired file can have the old size and time
 
+			int		CountFinds(void);					// has changed if an object or .agp that couldn't be read may be there now. Looks for them, but costs next to nothing.
+
 	virtual	void	ReceiveMessage(
 							GUI_Broadcaster *		inSrc,
 							intptr_t				inMsg,
@@ -327,7 +329,9 @@ private:
 		bool	IsKnown(const string& abspath);			// and hasn't changed, as far as WED knows: see LookForMissing
 		bool	Remember(const string& abspath, const file_state_t& before, bool retry = false);	// before: as it was before WED has tried to read it, as it can be finished
 														// in between. retry: it may work without a change. False if it was remembered like this already.
-		void	Clear(void)								{ mFiles.clear(); mMissing.clear(); }
+		void	Works(const string& abspath)			{ if (mFiles.count(abspath)) ++mFinds; }		// it could be read this time
+		int		CountFinds(void)						{ LookForMissing(); return mFinds; }
+		void	Clear(void)								{ mFiles.clear(); mMissing.clear(); ++mFinds; }
 	private:
 		void	LookForMissing(void);
 
@@ -337,6 +341,7 @@ private:
 		unordered_map<string, bad_file_t>				mFiles;
 		std::deque<pair<string, clock_t::time_point> >	mMissing;			// and when WED has looked for it, the oldest first
 		clock_t::time_point								mNextLook;
+		int												mFinds = 0;
 	};
 	bad_files_t								mBadDem;
 	bad_files_t								mBadObj;

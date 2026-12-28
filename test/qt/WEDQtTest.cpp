@@ -6622,6 +6622,9 @@ private Q_SLOTS:
 		const dem_info_t * d;
 		return path.ends_with(".tif") ? rmgr->GetDem(path, d) : rmgr->GetObj(path, o) || rmgr->GetAGP(path, a);
 	}
+// 8 and 800 m wide
+#define SMALL_OBJ	"A\n800\nOBJ\n\nPOINT_COUNTS 3 0 0 3\nVT -4 0 0 0 1 0 0 0\nVT 4 0 0 0 1 0 0 0\nVT 0 0 3 0 1 0 0 0\nIDX 0\nIDX 1\nIDX 2\nTRIS 0 3\n"
+#define LARGE_OBJ	"A\n800\nOBJ\n\nPOINT_COUNTS 3 0 0 3\nVT -400 0 0 0 1 0 0 0\nVT 400 0 0 0 1 0 0 0\nVT 0 0 300 0 1 0 0 0\nIDX 0\nIDX 1\nIDX 2\nTRIS 0 3\n"
 #define GOOD_OBJ	"A\n800\nOBJ\n\nPOINT_COUNTS 0 0 0 0\n"
 #define GOOD_AGP	"A\n1000\nAG_POINT\n\nTEXTURE x.png\nTILE 0 0 1 1\n"
 
@@ -6776,27 +6779,87 @@ private Q_SLOTS:
 		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\nEXPORT lib/test/yard.agp yard.agp\nEXPORT lib/test/gone.obj gone.obj\n" },
 			{ "yard.agp", "A\n1000\nAG_POINT\n\nTEXTURE x.png\nOBJECT gone.obj\nTILE 0 0 1 1\nOBJ_DRAPED 0 0 0 0 0 0\n" } });
 		Doc doc = NewDoc();
-		auto look = [&]
-		{
-			WED_Thing * world = WED_GetWorld(doc.d);
-			return static_cast<WED_ObjPlacement *>(world->GetNthChild(world->CountChildren() - 1));
-		};
-		{
-			WED_Thing * world = WED_GetWorld(doc.d);
-			world->StartCommand("Test");
-			WED_ObjPlacement * o = WED_ObjPlacement::CreateTyped(world->GetArchive());
-			o->SetResource(name);
-			o->SetParent(world, world->CountChildren());
-			world->CommitCommand();
-		}
-		auto degrees = [&] { look()->GetVisibleMeters(); return look()->GetVisibleDeg(); };	// as when it is drawn
+		const WED_ObjPlacement * o = AddObject(doc, name.c_str());
+		auto degrees = [&] { o->GetVisibleMeters(); return o->GetVisibleDeg(); };	// as when it is drawn
 		QVERIFY(degrees() < 0.001 || degrees() >= 0.1);
 		QFile gone(lib.dir.filePath("gone.obj"));
-		QVERIFY(gone.open(QIODevice::WriteOnly) && gone.write("A\n800\nOBJ\n\nPOINT_COUNTS 3 0 0 3\nVT -400 0 0 0 1 0 0 0\nVT 400 0 0 0 1 0 0 0\nVT 0 0 300 0 1 0 0 0\n"
-			"IDX 0\nIDX 1\nIDX 2\nTRIS 0 3\n") > 0);
+		QVERIFY(gone.open(QIODevice::WriteOnly) && gone.write(LARGE_OBJ) > 0);
 		gone.close();
 		QTRY_VERIFY(degrees() > 0.004 && degrees() < 0.1);
-		QVERIFY(look()->GetVisibleMeters() > 390 && look()->GetVisibleMeters() < 2000);
+		QVERIFY(o->GetVisibleMeters() > 390 && o->GetVisibleMeters() < 2000);
+	}
+
+
+	static WED_ObjPlacement *	AddObject(const Doc& doc, const char * resource)		// the last one in the world
+	{
+		WED_Thing * world = WED_GetWorld(doc.d);
+		world->StartCommand("Test");
+		WED_ObjPlacement * o = WED_ObjPlacement::CreateTyped(world->GetArchive());
+		o->SetResource(resource);
+		o->SetParent(world, world->CountChildren());
+		world->CommitCommand();
+		return o;
+	}
+	static WED_ObjPlacement *	LastObject(const Doc& doc)
+	{
+		WED_Thing * world = WED_GetWorld(doc.d);
+		return static_cast<WED_ObjPlacement *>(world->GetNthChild(world->CountChildren() - 1));
+	}
+
+	void sizeFollowsResource()								// also if that is changed in the Selection tab, and by undo
+	{
+		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\nEXPORT lib/test/small.obj small.obj\nEXPORT lib/test/large.obj large.obj\n" },
+			{ "small.obj", SMALL_OBJ }, { "large.obj", LARGE_OBJ } });
+		Doc doc = NewDoc();
+		WED_ObjPlacement * o = AddObject(doc, "lib/test/small.obj");
+		auto is_large = [&] { const double deg = LastObject(doc)->GetVisibleDeg(), m = LastObject(doc)->GetVisibleMeters(); return deg > 0.004 && m > 390 ? 1 : deg < 0.001 && m < 6 ? 0 : -1; };
+		QCOMPARE(is_large(), 0);
+		PropertyVal_t val;
+		val.prop_kind = prop_String;
+		val.string_val = "lib/test/large.obj";
+		o->StartCommand("Change Resource");
+		o->SetNthProperty(o->FindProperty("Resource"), val);
+		o->CommitCommand();
+		QCOMPARE(is_large(), 1);
+		doc.w->HandleCommand(gui_Undo);
+		QCOMPARE(is_large(), 0);
+		doc.w->HandleCommand(gui_Redo);
+		QCOMPARE(is_large(), 1);
+	}
+
+	void missingObjectsCostNothingToMeasure()				// the map asks at each redraw how large they are, also for those that are too small to be drawn
+	{
+		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\nEXPORT lib/test/gone.obj gone.obj\n" } });
+		Doc doc = NewDoc();
+		const WED_ObjPlacement * o = AddObject(doc, "lib/test/gone.obj");
+		const std::filesystem::path file(lib.dir.filePath("gone.obj").toStdU16String());
+		o->GetVisibleMeters();
+		double asks = 1e9, looks = 1e9;
+		for (int round = 0; round < 5; ++round)				// the best of them, as the machine can be busy
+		{
+			QElapsedTimer clock;
+			clock.start();
+			for (int n = 0; n < 2000; ++n) o->GetVisibleMeters();
+			asks = min(asks, clock.nsecsElapsed() / 1e6);
+			clock.start();
+			std::error_code error;
+			for (int n = 0; n < 2000; ++n) (void) std::filesystem::exists(file, error);
+			looks = min(looks, clock.nsecsElapsed() / 1e6);
+		}
+		QVERIFY2(asks < looks, qPrintable(QString("%1 ms, and as many looks at the disk take %2 ms").arg(asks).arg(looks)));
+	}
+
+	void sizeOfObjectThatALibraryGets()						// while the document is open
+	{
+		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\n" }, { "large.obj", LARGE_OBJ } });
+		Doc doc = NewDoc();
+		const WED_ObjPlacement * o = AddObject(doc, "lib/test/large.obj");
+		QVERIFY(o->GetVisibleMeters() < 390);
+		QFile list(lib.dir.filePath("library.txt"));
+		QVERIFY(list.open(QIODevice::WriteOnly) && list.write("A\n800\nLIBRARY\nEXPORT lib/test/large.obj large.obj\n") > 0);
+		list.close();
+		gPackageMgr->Rescan(true);
+		QVERIFY(o->GetVisibleMeters() > 390);
 	}
 
 	void agpWithMissingFacades()								// the log says which

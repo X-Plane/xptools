@@ -71,7 +71,9 @@ private:
 
 	mutable float				visibleWithinDeg;     // for culling in the map_view
 	mutable float				visibleWithinMeters;
+	mutable string				visibleResource;      // that these are for. An edit in the Selection tab and undo don't use SetResource.
 	mutable bool				visibleIsGuess;       // the file, or one that it needs, was missing
+	mutable int					visibleFinds;         // CountFinds of the resource manager at that time
 };
 
 

@@ -174,7 +174,7 @@ void	WED_ResourceMgr::bad_files_t::LookForMissing(void)
 		mMissing.pop_front();
 		const auto bad = mFiles.find(abspath);
 		const bool missing = !bad->second.state.exists;			// else there is a broken one now
-		if (missing && file_state_t(abspath).exists)	mFiles.erase(bad);
+		if (missing && file_state_t(abspath).exists)	{ mFiles.erase(bad); ++mFinds; }
 		else											bad->second.waits = missing;
 		now = clock_t::now();
 		if (missing && mFiles.count(abspath)) mMissing.emplace_back(abspath, now);
@@ -202,6 +202,11 @@ bool	WED_ResourceMgr::bad_files_t::Remember(const string& abspath, const file_st
 	mFiles.insert_or_assign(abspath, bad_file_t { before, retry && before.exists, waits || !before.exists });
 	if (!before.exists && !waits) mMissing.emplace_back(abspath, clock_t::now());
 	return !known;
+}
+
+int		WED_ResourceMgr::CountFinds(void)
+{
+	return mBadObj.CountFinds() + mBadAGP.CountFinds() + mLibrary->CountScans();
 }
 
 bool	WED_ResourceMgr::GetAllInDir(const string& vdir, vector<pair<string, int> >& vpaths)
@@ -258,6 +263,7 @@ XObj8 * WED_ResourceMgr::LoadObj(const string& abspath)
 		mBadObj.Remember(abspath, before);
 		return nullptr;
 	}
+	mBadObj.Works(abspath);
 	for (auto& l : new_obj->lods)  // balance begin/end_annimation in broken assets to fix display artefacts due to imbalanced glPush/PopMatrix()
 	{
 		int num_anims = 0;
@@ -1801,6 +1807,7 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 		return false;
 	}
 
+	mBadAGP.Works(p);
 	agp_t * agp = &mAGP[path];
 	info = agp;
 

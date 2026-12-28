@@ -40,7 +40,8 @@ WED_ObjPlacement::WED_ObjPlacement(WED_Archive * a, int i) :
 	resource  (this,PROP_Name("Resource",  XML_Name("obj_placement","resource")),""),
 	show_level(this,PROP_Name("Show with", XML_Name("obj_placement","show_level")), ShowLevel, show_Level1),
 	visibleWithinDeg(-1.0),
-	visibleIsGuess(false)
+	visibleIsGuess(false),
+	visibleFinds(0)
 {
 }
 
@@ -145,14 +146,16 @@ double 	WED_ObjPlacement::GetVisibleDeg(void) const
 	// caching the objects dimension here for off-display culling in the map view. Its disregarding object rotation
 	// and any lattitude dependency in the conversion, so the value will be choosen sufficiently pessimistic.
 #if WED
-	if(visibleWithinDeg < 0.0)                            // so we only do this once for each object, until it is changed
+	if(visibleWithinDeg < 0.0 || visibleResource != resource.value)		// so we only do this once for each object, until it is changed
 	{
 		visibleWithinDeg = GLOBAL_WED_ART_ASSET_FUDGE_FACTOR;           // the old, brain-dead visibility rule of thumb
 		visibleWithinMeters = 10.0;                       // just a wild guess
 		visibleIsGuess = true;
+		visibleResource = resource.value;
 		WED_ResourceMgr * rmgr = WED_GetResourceMgr(GetArchive()->GetResolver());
 		if(rmgr)
 		{
+			visibleFinds = rmgr->CountFinds();
 			const XObj8 * o;
 			const agp_t * agp;
 			Point2	my_loc;
@@ -188,8 +191,12 @@ double 	WED_ObjPlacement::GetVisibleDeg(void) const
 
 double 	WED_ObjPlacement::GetVisibleMeters(void) const
 {
-	// The map asks this when it is about to draw the object. It looks for a missing file then anyway, so this costs little.
-	if (visibleIsGuess) visibleWithinDeg = -1.0;
+#if WED
+	// The map asks this for each object in view, also for those that it finds too small to draw. So look at the disk only if a file has come.
+	if (visibleIsGuess)
+		if (WED_ResourceMgr * rmgr = WED_GetResourceMgr(GetArchive()->GetResolver()))
+			if (rmgr->CountFinds() != visibleFinds) visibleWithinDeg = -1.0;
+#endif
 	GetVisibleDeg();
 
 	return visibleWithinMeters;

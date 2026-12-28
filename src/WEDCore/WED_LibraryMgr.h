@@ -98,6 +98,7 @@ public:
 							intptr_t				inMsg,
 							intptr_t				inParam);
 
+	int			CountScans(void) const		{ return mScans; }		// more than before: the library can have what it didn't have
 				// This returns true if the package number 'package_number' adds at least one item to the library.
 	bool		DoesPackHaveLibraryItems(int package_number) const;
 				// indicates if art asset exported by multiple exports, i.e. has randomized appearance
@@ -131,6 +132,7 @@ private:
 //	typedef unordered_map<string,res_info_t>	res_map_t;   // 1% faster for KATL full map display, but breaks library list
 	res_map_t			res_table;
 
+	int					mScans = 0;
 	string				local_package;
 	map<int, string>	default_lines;        // list of art assets for sim default lines
 	map<int, pair<string, bool> >	default_surfaces;

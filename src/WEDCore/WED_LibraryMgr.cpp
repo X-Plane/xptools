@@ -326,6 +326,7 @@ struct local_scan_t {
 
 void		WED_LibraryMgr::Rescan()
 {
+	++mScans;
 	res_table.clear();
 	int np = gPackageMgr->CountPackages();
 

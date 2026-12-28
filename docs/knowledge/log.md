@@ -230,3 +230,4 @@
 2026-12-28 | update | Drags of private data: the hierarchy no longer uses them → gui-framework.md
 2026-12-28 | update | `WEDProperties` has the hierarchy panel → index.md
 2026-12-28 | fix | Hierarchy panel: only hits of a search can be selected, no drop out of an airport by a slip, a held key is one step, F2 in a closed folder, menu without a loop → wed-ui-panes.md
+2026-12-28 | fix | Size of an object on the map: follows edits and undo of its resource, and a missing file costs no look at each redraw (`CountFinds`) → wed-core-services.md
