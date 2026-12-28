@@ -191,6 +191,14 @@ public:
 	int					autogen_rings;
 	int					autogen_spelling;
 	bool 				is_overlay;
+	bool				in_polygon = false;		// also in one that is skipped
+	DSF_LeftOut			left_out;
+
+	// Not what the filter leaves out: a scenery is read once for each airport
+	void CountLeftOut(int& count)
+	{
+		if(!filter_on) ++count;
+	}
 
 	bool isInBounds(const Segment2& in_seg)
 	{
@@ -400,6 +408,7 @@ public:
 
 	static int AcceptRasterDef(const char * inPartalPath, void * inRef)
 	{
+		LOG_MSG("I/DSFi Raster %s not imported, WED has no use for it\n", inPartalPath);
 		return 1;
 	}
 
@@ -479,6 +488,7 @@ public:
 			if(inObjectType >= me->obj_table.size())			// neither DSFLib nor the reader of the text checks it
 			{
 				LOG_MSG("E/DSFi Object of undefined type %u skipped\n", inObjectType);
+				me->CountLeftOut(me->left_out.objects);
 				return;
 			}
 			auto cat = me->obj_table[inObjectType].cat;
@@ -497,6 +507,14 @@ public:
 #endif
 	}
 
+	void DropOpenRoad(void)
+	{
+		if(accum_road.empty()) return;
+		LOG_MSG("E/DSFi Road without an end skipped\n");
+		CountLeftOut(left_out.roads);
+		accum_road.clear();
+	}
+
 	static void	BeginSegment(
 					unsigned int	inNetworkType,
 					unsigned int	inNetworkSubtype,
@@ -508,7 +526,7 @@ public:
 		DSF_Importer * me = (DSF_Importer *) inRef;
 		if(me->dsf_cat_filter & dsf_filter_roads && !me->filter_on)
 		{
-			me->accum_road.clear();				// of one without an end
+			me->DropOpenRoad();
 			me->road_start_ID = (unsigned int) inCoordinates[3];
 			me->accum_road_type = make_pair(inNetworkType, inNetworkSubtype);
 			me->accum_road.push_back(make_pair(Point2(inCoordinates[0], inCoordinates[1]), int(inCoordinates[2])));
@@ -525,6 +543,8 @@ public:
 		DSF_Importer * me = (DSF_Importer *) inRef;
 		if(!me->accum_road.empty())
 			me->accum_road.push_back(make_pair(Point2(inCoordinates[0], inCoordinates[1]), int(inCoordinates[2])));
+		else if(me->dsf_cat_filter & dsf_filter_roads)
+			me->CountLeftOut(me->left_out.points);
 #endif
 	}
 
@@ -539,6 +559,7 @@ public:
 		if(me->accum_road.empty())
 		{
 			LOG_MSG("E/DSFi End of a road without its start skipped\n");
+			me->CountLeftOut(me->left_out.roads);
 			return;
 		}
 
@@ -560,6 +581,7 @@ public:
 		if((unsigned int) me->accum_road_type.first >= me->net_table.size())
 		{
 			LOG_MSG("E/DSFi Road of undefined type %d skipped\n", me->accum_road_type.first);
+			me->CountLeftOut(me->left_out.roads);
 			me->accum_road.clear();
 			return;
 		}
@@ -683,6 +705,7 @@ public:
 	{
 		DSF_Importer * me = (DSF_Importer *) inRef;
 		EndPolygon(inRef);						// of one without an end
+		me->in_polygon = true;
 		me->want_uv = false;
 		me->want_wall = false;
 		me->want_bezier = false;
@@ -692,6 +715,7 @@ public:
 		if(inPolygonType >= me->pol_table.size())				// without ring and poly its points are skipped
 		{
 			LOG_MSG("E/DSFi Polygon of undefined type %u skipped\n", inPolygonType);
+			me->CountLeftOut(me->left_out.polygons);
 			return;
 		}
 		string r  = me->pol_table[inPolygonType].vpath;
@@ -724,7 +748,13 @@ public:
 			me->poly = forst;
 			me->ring = NULL;
 			forst->SetDensity((inParam % 256) / 255.0);
-			forst->SetFillMode(inParam / 256);
+			if(ENUM_Import(ForestFill, inParam / 256) != -1)
+				forst->SetFillMode(inParam / 256);
+			else								// WED couldn't save it. It stays an area.
+			{
+				LOG_MSG("E/DSFi Forest with unknown fill mode %d becomes an area\n", inParam / 256);
+				me->CountLeftOut(me->left_out.settings);
+			}
 			forst->SetResource(r);
 			cat = dsf_cat_forests;
 		}
@@ -783,6 +813,7 @@ public:
 			if(me->want_uv && inCoordDepth < 4)
 			{
 				LOG_MSG("E/DSFi Textured polygon without texture coordinates skipped\n");
+				me->CountLeftOut(me->left_out.polygons);
 				return;
 			}
 			me->want_bezier=me->want_uv ? (inCoordDepth == 8) : (inCoordDepth == 4);
@@ -849,13 +880,22 @@ public:
 		}
 	}
 
+	static int	WallFromDSF(double wall)		// -1 for all that no int can hold, also for NaN
+	{
+		return wall > -1.0 && wall < 65536.0 ? (int) wall : -1;
+	}
+
 	static void	AddPolygonPoint(
 					double *		inCoordinates,
 					void *			inRef)
 	{
 		DSF_Importer * me = (DSF_Importer *) inRef;
 		if(!me->in_winding)
+		{
+			if(!me->in_polygon || me->poly || me->ring)			// else it is one of a polygon that is skipped
+				me->CountLeftOut(me->left_out.points);
 			return;
+		}
 		if(me->want_wall && me->want_bezier)
 		{
 			BezierPoint2	p;
@@ -865,7 +905,7 @@ public:
 			p.hi.y_ = inCoordinates[4];
 			p.lo = p.pt + Vector2(p.hi, p.pt);
 			me->pts.push_back(p);
-			me->walls.push_back(inCoordinates[2]);
+			me->walls.push_back(WallFromDSF(inCoordinates[2]));
 		}
 		else if(me->want_wall)
 		{
@@ -874,7 +914,7 @@ public:
 			p.pt.y_ = inCoordinates[1];
 			p.lo = p.hi = p.pt;
 			me->pts.push_back(p);
-			me->walls.push_back(inCoordinates[2]);
+			me->walls.push_back(WallFromDSF(inCoordinates[2]));
 		}
 		else if(me->want_uv && me->want_bezier)
 		{
@@ -1025,7 +1065,15 @@ public:
 				node=b;
 				b->SetBezierLocation(gis_Geo,me->pts[n]);
 				if(me->want_wall)
-					b->SetWallType(me->walls[n]);
+				{
+					if(ENUM_Import(FacadeWall, me->walls[n]) != -1)
+						b->SetWallType(me->walls[n]);
+					else						// WED couldn't save it. The node keeps the first wall.
+					{
+						LOG_MSG("E/DSFi Facade with an unknown wall at %.6lf %.6lf gets the first one there\n", me->pts[n].pt.x(), me->pts[n].pt.y());
+						me->CountLeftOut(me->left_out.settings);
+					}
+				}
 			}
 			else if (me->autogen_rings != 0)
 			{
@@ -1068,11 +1116,13 @@ public:
 	{
 		DSF_Importer * me = (DSF_Importer *) inRef;
 		EndPolygonWinding(inRef);				// if it is without an end
+		me->in_polygon = false;
 
 		WED_Thing * item = me->poly ? me->poly : me->ring;
 		if(item && item->CountChildren() == 0)	// WED can't draw a polygon without a ring
 		{
 			LOG_MSG("E/DSFi Polygon without points skipped\n");
+			me->CountLeftOut(me->left_out.polygons);
 			item->SetParent(NULL, 0);
 			item->Delete();
 			me->poly = NULL;
@@ -1217,6 +1267,14 @@ public:
 		}
 	}
 
+	void EndFile(void)							// it can stop inside of a road or a polygon
+	{
+		DropOpenRoad();
+		EndPolygon(this);
+		if(left_out.points)
+			LOG_MSG("E/DSFi %d points outside of a road or a polygon skipped\n", left_out.points);
+	}
+
 	int do_import_dsf(const char * file_name, WED_Thing * base)
 	{
 		master_parent = base;
@@ -1230,7 +1288,7 @@ public:
 
 		LOG_MSG("I/DSF Importing binary DSF from %s\n",file_name);
 		int res = DSFReadFile(file_name, malloc, free, &cb, NULL, this);
-		EndPolygon(this);
+		EndFile();
 
 		return res;
 	}
@@ -1248,31 +1306,69 @@ public:
 
 		LOG_MSG("I/DSF Importing text DSF from %s\n",file_name);
 		int ok = Text2DSFWithWriter(file_name, &cb, this);
-		EndPolygon(this);						// if the text stops inside of one
+		EndFile();
 
 		return ok != 0 ? dsf_ErrOK : dsf_ErrCouldNotReadFile;
 	}
 };
 
-int DSF_Import(const char * path, WED_Thing * base)
+string DSF_LeftOut::Text(void) const
+{
+	string items, text;
+	const pair<int, const char *> kinds[] = { { objects, "object" }, { roads, "road" }, { polygons, "polygon" }, { points, "point" } };
+	int total = 0;
+	for(auto& kind : kinds)
+		if(kind.first)
+		{
+			items += (items.empty() ? "" : ", ") + to_string(kind.first) + " " + kind.second + (kind.first == 1 ? "" : "s");
+			total += kind.first;
+		}
+	if(total)
+		text = "Some things were left out, as the file is damaged: " + items + ".\n";
+	if(settings)
+		text += "Unknown facade walls or forest fill modes: " + to_string(settings) + ". They were set to the first choice.\n";
+	if(!text.empty())
+		text += "WED_Log.txt has the details.";
+	return text;
+}
+
+void WED_TellLeftOut(const DSF_LeftOut& left_out)
+{
+	const string text = left_out.Text();
+	if(!text.empty())
+		DoUserAlert(text.c_str());
+}
+
+static void AddLeftOut(const DSF_LeftOut& of_file, DSF_LeftOut * sum)
+{
+	if(!sum) return;
+	sum->objects  += of_file.objects;
+	sum->roads    += of_file.roads;
+	sum->polygons += of_file.polygons;
+	sum->points   += of_file.points;
+	sum->settings += of_file.settings;
+}
+
+int DSF_Import(const char * path, WED_Thing * base, DSF_LeftOut * left_out)
 {
 	DSF_Importer importer;
 	int res = importer.do_import_dsf(path, base);
+	AddLeftOut(importer.left_out, left_out);
 	if(res == dsf_ErrOK && !importer.is_overlay)
 		DoUserAlert("WED is a Overlay Scenery Editor,\nbut the DSF to be imported is Base Mesh Scenery.\n"
 		            "All scenery elements only valid for base mesh scenery will be ignored.\n");
 	return res;
 }
 
-int DSF_Import_Partial(const char* path, WED_Thing* base, const string& AptID)
+int DSF_Import_Partial(const char* path, WED_Thing* base, const string& AptID, DSF_LeftOut * left_out)
 {
 	vector<Bbox2p> inBounds;
 	vector<string> inAptFilter;
 	inAptFilter.push_back(AptID);
-	return DSF_Import_Partial(path, base, dsf_filter_all, inBounds, inAptFilter);
+	return DSF_Import_Partial(path, base, dsf_filter_all, inBounds, inAptFilter, left_out);
 }
 
-int DSF_Import_Partial(const char * path, WED_Thing * base, int inCatFilter, const vector<Bbox2p>& inBounds, const vector<string>& inAptFilter)
+int DSF_Import_Partial(const char * path, WED_Thing * base, int inCatFilter, const vector<Bbox2p>& inBounds, const vector<string>& inAptFilter, DSF_LeftOut * left_out)
 {
 	DSF_Importer importer;
 
@@ -1293,13 +1389,16 @@ int DSF_Import_Partial(const char * path, WED_Thing * base, int inCatFilter, con
 
 	// do not warn about importing non-overlay DSF's when being this explicit about what to import.
 	// e.g. importing roads only is almost certainly always done from base mesh DSFF's.
-	return importer.do_import_dsf(path, base);
+	int res = importer.do_import_dsf(path, base);
+	AddLeftOut(importer.left_out, left_out);
+	return res;
 }
 
-int WED_ImportText(const char * path, WED_Thing * base)
+int WED_ImportText(const char * path, WED_Thing * base, DSF_LeftOut * left_out)
 {
 	DSF_Importer importer;
 	int res = importer.do_import_txt(path, base);
+	AddLeftOut(importer.left_out, left_out);
 
 	if(res == dsf_ErrOK && !importer.is_overlay)
 		DoUserAlert("WED is a Overlay Scenery Editor,\nbut the DSF to be imported is Base Mesh Scenery.\n"
@@ -1420,13 +1519,14 @@ void	WED_DoImportRoads(IResolver * resolver)
 	if(matching_dsf.size())
 	{
 		WED_Thing * wrl = WED_GetWorld(resolver);
+		DSF_LeftOut left_out;
 		wrl->StartOperation("Import Roads");
 		for(auto& path : matching_dsf)
 		{
 			WED_Group * g = WED_Group::CreateTyped(wrl->GetArchive());
 			g->SetName(path);
 			g->SetParent(wrl,wrl->CountChildren());
-			int result = DSF_Import_Partial(path.c_str(), g, dsf_filters, excl_bounds);
+			int result = DSF_Import_Partial(path.c_str(), g, dsf_filters, excl_bounds, vector<string>(), &left_out);
 			if(result != dsf_ErrOK)
 			{
 				string msg = string("The file '") + path + string("' could not be imported as a DSF:\n")
@@ -1437,6 +1537,7 @@ void	WED_DoImportRoads(IResolver * resolver)
 			}
 		}
 		wrl->CommitOperation();
+		WED_TellLeftOut(left_out);
 	}
 }
 
@@ -1458,6 +1559,7 @@ void	WED_DoImportDSF(IResolver * resolver)
 	if(path)
 	{
 		char * free_me = path;
+		DSF_LeftOut left_out;
 
 		wrl->StartOperation("Import DSF");
 
@@ -1468,9 +1570,9 @@ void	WED_DoImportDSF(IResolver * resolver)
 			g->SetParent(wrl,wrl->CountChildren());
 			int result;
 			if(FILE_get_file_extension(path) == "txt")
-				result = WED_ImportText(path, g);
+				result = WED_ImportText(path, g, &left_out);
 			else
-				result = DSF_Import(path, g);
+				result = DSF_Import(path, g, &left_out);
 			if(result != dsf_ErrOK)
 			{
 				string msg = string("The file '") + path + string("' could not be imported as a DSF:\n")
@@ -1485,6 +1587,7 @@ void	WED_DoImportDSF(IResolver * resolver)
 		}
 		wrl->CommitOperation();
 		free(free_me);
+		WED_TellLeftOut(left_out);
 	}
 }
 

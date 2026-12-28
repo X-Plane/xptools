@@ -110,6 +110,11 @@ caller (WED export, Text2DSF), uses **(West, South, East, North, ElevMin, ElevMa
 divisions)**. Trust the .cpp. The header comment "WorldEditor currently uses 8 divisions" is
 also stale: WED uses 32.
 
+### The reader trusts the file
+
+`DSFReadFile` checks no size of a pool, no index of a point and no length of an atom, so a damaged binary DSF crashes it ([punch list](../bug-punch-list.md)). It doesn't check the numbers of types either;
+callbacks have to do that.
+
 ### Raster data ownership differs between read and write
 
 - **Write:** `AddRasterData` stores only the `void *`. The buffer must stay alive until

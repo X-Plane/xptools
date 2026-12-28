@@ -336,6 +336,11 @@ The import knows no panes: it gives back the IDs of the groups it has made, and 
   An end or a point without its start does nothing. A polygon or a ring without its end is closed by the next one or by the end of the file; a road without its end is dropped. A ring without points
   and a polygon without a ring are left out, as `WED_GISPolygon::GetOuterRing` crashes without a ring. A binary DSF can do some of this too, for example a road that starts with a shape point.
 - **Walls and texture coordinates follow the place of their point.** In a polygon with curves, points at the same place become one node. Don't merge the `uvs` by their own values: different points can have the same.
+  Until 2026-12-28 they went by their own values: walls came to the wrong points, and texture coordinates were read past the end of their list.
+- **A number that `ENUM_Import` doesn't know must not get into an entity.** It becomes -1, and `Save` crashes on it (`ENUM_Desc(-1)` is NULL), with `earth.wed.xml` already emptied. A forest with an unknown fill
+  mode becomes an area, and a facade's node with a wall of 40 or more gets the first wall (decision 201).
+- **What is left out is counted** in a `DSF_LeftOut`, and `WED_TellLeftOut` shows it once for all files, after the command is committed; the Gateway's dialog does it after it has closed. New code that skips something
+  has to count it (`CountLeftOut`) and log it. What the filter for airports hides isn't counted, as `WED_SceneryImport` reads each DSF once per airport. Rasters are only logged.
 - It reads the zip with minizip and not `FileSet_Open`: that also takes tarballs, returns null for a file it can't unpack, ignores checksums, and asks for as much memory as the zip says.
 - The caller has to save text that is typed in a table first (`GUI_TextTable::EndOpenEdits`), as the import changes the selection.
 

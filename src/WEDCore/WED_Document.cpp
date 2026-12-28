@@ -47,6 +47,7 @@
 #include "WED_LibraryMgr.h"
 #include "WED_ResourceMgr.h"
 #include "WED_SceneryImport.h"
+#include "WED_DSFImport.h"
 #include "WED_GroupCommands.h"
 #include "WED_Version.h"
 
@@ -125,10 +126,12 @@ WED_Document::WED_Document(
 			string scn_path = gPackageMgr->ComputePath(package, "Earth nav data");
 
 			mUndo.__StartCommand("Revert from Saved.", __FILE__, __LINE__);
-			if (WED_SceneryImport(scn_path, WED_GetWorld(this), true))
+			DSF_LeftOut left_out;
+			if (WED_SceneryImport(scn_path, WED_GetWorld(this), true, left_out))
 			{
 				mUndo.CommitCommand();
 				SetDirty();							// nothing of this is in a file of ours yet
+				WED_TellLeftOut(left_out);
 			}
             else
 				mUndo.AbortCommand();

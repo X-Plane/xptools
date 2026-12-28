@@ -1622,3 +1622,11 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reason:** WED throws the data away. DSFTool itself writes paths with folders, so `--text2dsf` could no longer read what `--dsf2text` wrote. There the user picks the text himself.
 - **Cost:** a pack or a text whose raster file is missing now comes in, where the import failed before. DSFTool refuses more than 2^31 - 1 bytes; before, such a size wrapped round.
 - **Reverse:** `in_cbs` at `RASTER_DATA` in `DSF2Text.cpp`.
+
+## 201. Unknown forest fill modes and facade walls in a DSF (2026-12-28, old bugs in files)
+
+- **Question:** a DSF can have a fill mode above 2 or a wall above 39. WED has no name for them, and crashed at the next save. Leave the item out, or give it another value?
+- **Choice:** it stays, with the first choice: a forest becomes an area, and the wall at that point the first wall. The user is told how many there were.
+- **Reason:** the shape and all the rest are fine, and a well-formed DSF can have such a wall too. Leaving out a facade for one of its walls loses more.
+- **Cost:** the number is lost, and the next export writes 0. To keep it would need a change of `earth.wed.xml`.
+- **Reverse:** `ENUM_Import` in `BeginPolygon` and `EndPolygonWinding` of `WED_DSFImport.cpp`.

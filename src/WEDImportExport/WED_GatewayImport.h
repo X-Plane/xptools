@@ -32,6 +32,7 @@
 
 class	IResolver;
 class   WED_Document;
+struct	DSF_LeftOut;
 
 struct GatewayAirport {
 	string	icao, name, codes;			// codes: ICAO, FAA and local, without repeats
@@ -52,8 +53,9 @@ bool	WED_ReadGatewayVersions(const string& json, vector<GatewayVersion>& out, st
 bool	WED_ReadGatewayPack(const string& json, GatewayPack& out, string& error);
 // One command, or nothing changed. Writes nothing into the package. The metadata is that of WED_ReadMetadataCSV; without rows the airports come in
 // without it. The last airport is selected. groups: the IDs of those that the import has made. bad_pack: which one is to blame for the failure, unchanged if none is.
+// left_out: gets what was damaged in the packs, for WED_TellLeftOut.
 bool	WED_ImportGatewayPacks(WED_Document * doc, const vector<GatewayPack>& packs, bool drop_xp11_zones, const CSVParser::CSVTable& metadata,
-				std::set<int>& groups, string& error, int * bad_pack = nullptr);
+				std::set<int>& groups, string& error, int * bad_pack = nullptr, DSF_LeftOut * left_out = nullptr);
 
 int		WED_CanImportFromGateway(IResolver * resolver);
 void	WED_DoImportFromGateway(WED_Document * resolver, std::function<void(const std::set<int>& groups)> done);		// shows the dialog. done: something was imported.

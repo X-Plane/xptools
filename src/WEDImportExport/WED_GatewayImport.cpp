@@ -302,7 +302,7 @@ static void	DropXP11Zones(WED_Airport * apt)
 }
 
 // Null with an error. A command must be open.
-static WED_Airport *	ImportPack(WED_Document * doc, const GatewayPack& pack, const CSVParser::CSVTable& metadata, string& error, bool& is_packs_fault)
+static WED_Airport *	ImportPack(WED_Document * doc, const GatewayPack& pack, const CSVParser::CSVTable& metadata, string& error, bool& is_packs_fault, DSF_LeftOut * left_out)
 {
 	const TempFolder folder;
 	if (folder.path.empty())
@@ -325,7 +325,7 @@ static WED_Airport *	ImportPack(WED_Document * doc, const GatewayPack& pack, con
 	WED_Airport * apt = apts[0];
 	apt->StateChanged();
 	apt->SetSceneryID(pack.scenery_id);
-	if (has_dsf && WED_ImportText(dsf.c_str(), apt) != dsf_ErrOK)
+	if (has_dsf && WED_ImportText(dsf.c_str(), apt, left_out) != dsf_ErrOK)
 	{
 		error = "The pack of " + pack.icao + " is damaged.";
 		return nullptr;
@@ -335,7 +335,7 @@ static WED_Airport *	ImportPack(WED_Document * doc, const GatewayPack& pack, con
 	return apt;
 }
 
-bool	WED_ImportGatewayPacks(WED_Document * doc, const vector<GatewayPack>& packs, bool drop_xp11_zones, const CSVParser::CSVTable& metadata, set<int>& groups, string& error, int * bad_pack)
+bool	WED_ImportGatewayPacks(WED_Document * doc, const vector<GatewayPack>& packs, bool drop_xp11_zones, const CSVParser::CSVTable& metadata, set<int>& groups, string& error, int * bad_pack, DSF_LeftOut * left_out)
 {
 	groups.clear();
 	if (packs.empty()) return true;
@@ -346,7 +346,7 @@ bool	WED_ImportGatewayPacks(WED_Document * doc, const vector<GatewayPack>& packs
 	for (const GatewayPack& pack : packs)
 	{
 		bool is_packs_fault = true;
-		last = ImportPack(doc, pack, metadata, error, is_packs_fault);
+		last = ImportPack(doc, pack, metadata, error, is_packs_fault, left_out);
 		if (!last)
 		{
 			if (bad_pack && is_packs_fault) *bad_pack = &pack - packs.data();

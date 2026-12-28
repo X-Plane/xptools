@@ -108,6 +108,15 @@ See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md).
 extracted buffer.
 See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#7z-compressed-dsfs-use_7z-set-in-objxdefsh).
 
+### DSFLib: a damaged binary DSF crashes the reader
+Priority: medium. WED crashes, or hangs, in Import DSF, Import Scenery and Import Roads, and unsaved work is lost. Not reachable from a Gateway pack, which only has a text.
+`DSFReadFile` (`src/DSF/DSFLib.cpp`) trusts the sizes and indices in the file. Seen 2026-12-28 with a file of 372 bytes: `planarData.back().resize(aSize * pCount)` (`:618`, `:637`) with a size of
+0x7fffffff, and `planeScales[n]` (`:621`, `:641`) for a pool without a `SCAL` atom, an access violation. 31 of 300 random changes of one byte crash `DSFTool --dsf2text`, though it also runs `PointPoolInfo_f` (below).
+By reading only: `DECODE_SCALED_CURRENT` and `DECODE_SCALED32_CURRENT` never check the index against the size of the pool, commands before the first pool is selected use `planeDepths[0xFFFF]`, pools can have
+fewer planes than the callbacks read, atoms can be longer than the file, and `GetNextString` can run past the end of its table.
+Fix: check them all while reading, and return an error. `DSF_Importer` checks only the order of the commands and the types.
+See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#the-reader-trusts-the-file).
+
 ### DSFTool: `PointPoolInfo_f` reads out of bounds
 Reads `planeScales[p][3]` on 3-plane draped-object pools — hit on every `--dsf2text` of an overlay
 with draped objects. Its local `is_overlay` flag also means the opposite of its name.
