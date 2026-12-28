@@ -15047,7 +15047,7 @@ private Q_SLOTS:
 		auto is_current = [&](const char * name, int column) { return t.table->currentIndex() == t.Find(name, column) && t.table->selectionModel()->selectedIndexes() == QModelIndexList({ t.Find(name, column) }); };
 		const string before = doc.Content();
 
-		// Arrows, with and without Ctrl. The current cell is marked, also after a click with Ctrl.
+		// Arrows. The current cell is marked, also after a click with Ctrl, and after Ctrl+Space.
 		t.table->setFocus();
 		t.table->setCurrentIndex(t.Find("Name"));
 		QCOMPARE(NewSteps(doc, [&]
@@ -15066,6 +15066,9 @@ private Q_SLOTS:
 			t.table->setCurrentIndex(t.Find("Class"));
 			QTest::keyClick(t.table, Qt::Key_Space, Qt::ControlModifier);		// Qt would deselect it
 			QVERIFY(is_current("Class", 0) && !t.Editor());
+			QTest::qWait(QApplication::keyboardInputInterval() + 50);			// that was the first letter of a search
+			t.Key(Qt::Key_A);													// not to be edited: Qt searches the column, for "Asphalt"
+			QVERIFY(is_current("Surface", 0) && !t.Editor());
 		}), QStringList());
 
 		// F2 and a letter scroll to the cell before one types into it
