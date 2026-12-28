@@ -13739,6 +13739,7 @@ private Q_SLOTS:
 		two.set_val = { line_SolidYellow, line_BrokenYellow };
 		QVERIFY(!write("Taxi", "Line Attributes", two));				// takes one only
 		QVERIFY(!write("Taxi", "Line Attributes", CellOf(doc.Find("Line"), "= Airport Line").val));		// unknown
+		QVERIFY(!write("Marked", "Line Attributes", CellOf(doc.Find("Line"), "= Airport Line").val));	// its own line would be gone
 		PropertyVal_t wrong = CellOf(doc.Find("09/27"), "Surface").val;
 		wrong.int_val = line_SolidYellow;
 		QVERIFY(!write("09/27", "Surface", wrong));
