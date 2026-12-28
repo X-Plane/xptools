@@ -26,7 +26,7 @@ Paths are relative to `src/`.
 | WEDMap | 67 | [wed-map-and-tce.md](wed-map-and-tce.md) |
 | WEDTCE | 14 | [wed-map-and-tce.md](wed-map-and-tce.md) |
 | WEDWindows — document window, start window, About, Preferences | 26 | [wed-ui-panes.md](wed-ui-panes.md) · the Qt dialogs in [gui-framework.md](gui-framework.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth) |
-| WEDProperties — property tabs, and the hierarchy panel (`WED_Hierarchy*`, Qt) | 10 | [wed-ui-panes.md](wed-ui-panes.md) |
+| WEDProperties — property tabs, the model of the new property table (`WED_PropertyModel`, Qt), and the hierarchy panel (`WED_Hierarchy*`, Qt) | 12 | [wed-ui-panes.md](wed-ui-panes.md) |
 | WEDLibrary | 6 | [wed-ui-panes.md](wed-ui-panes.md) |
 | WEDImportExport | 30 | [wed-import-export.md](wed-import-export.md) |
 | WEDFileCache | 6 | [wed-network-and-filecache.md](wed-network-and-filecache.md) |
@@ -159,6 +159,7 @@ Paths are relative to `src/`.
 - Adding a menu command → [wed-ui-panes.md](wed-ui-panes.md#recipe-add-a-new-menu-command)
 - Hard-coded submenu indices → [wed-ui-panes.md](wed-ui-panes.md#submenus-are-attached-by-hard-coded-item-index)
 - Per-platform menus → [wed-ui-panes.md](wed-ui-panes.md#per-platform-menu-differences)
+- Properties of the selection as a Qt model, what `setData` takes, `AllRole` → [wed-ui-panes.md](wed-ui-panes.md#properties-as-a-qt-model-wed_propertymodelqt)
 - Multi-selection in the property pane → [wed-ui-panes.md](wed-ui-panes.md#property-table-model-wed_propertytable)
 - Hierarchy as a Qt model: snapshot of IDs, search, lock and eye icons → [wed-ui-panes.md](wed-ui-panes.md#hierarchy-as-a-qt-model-wed_hierarchymodelqt)
 - Hierarchy panel: selection in both directions, what has no row, open folders and place after a change → [wed-ui-panes.md](wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel)

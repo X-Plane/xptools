@@ -294,7 +294,7 @@ Polygon rings (children of `WED_GISPolygon`) always show Locked/Hidden as partia
 set.
 
 ### Reading and writing a property, without a UI (`WED_PropertyEdit.*`)
-What the new property table is to use, and later the map's tool options. So far the hierarchy writes names with it. The rules are those of `WED_PropertyTable`, except:
+What `WED_PropertyModel` is built on, and later the map's tool options. The hierarchy writes names with it. The rules are those of `WED_PropertyTable`, except:
 - `WED_WriteProperty` writes only where `can_edit` is set: not the world, not Locked or Hidden of a polygon's ring, not the name of a route on a runway. The old one
   checked that in the cell only, so "apply to all" wrote them, and it set a ring's lock to 0.
 - What has the value already is left alone. Each value is **read back** after the write, as setters round or refuse. If nothing differs from before, the command is
@@ -311,6 +311,19 @@ What the new property table is to use, and later the map's tool options. So far 
   A view that hears of a change meanwhile notes it and gives `WED_AfterWriting` a function, which runs once, when no command is open and before `WED_WriteProperty` returns. Not every write ends with a message:
   one that is given up sends only the redraw of `AbortCommand`. If an exception ends the write, the functions are dropped. The function must check that its view is still there: the document of another window can close in that loop.
 - A write from inside that loop is refused (false), as a command in a command would cost both (decision 139). So ask `WED_IsWriting()` first and never take false for saved. `WED_DeleteProperty` does nothing then. After `WED_AfterWriting` writes work again.
+
+### Properties as a Qt model (`WED_PropertyModel.qt.*`)
+A column for each selected object, a row for each property that one of them has. No window uses it yet: the panes still show `WED_PropertyTable`.
+- **It keeps IDs and names only.** `Fill` takes them from the document and resets the model if they differ; `WouldChange` says so without doing it. Both look at every property of every selected object, so
+  call them once after a change and not in the middle of one. For 10 000 objects each takes less than one of the old tables, and WED rebuilds six of those.
+- **Values are read when Qt asks,** so after a change of a value a redraw is enough, and only cells in view cost anything. Between a change and the next `Fill` an ID can be of something that is gone: its column is empty then.
+- The columns have the order of the tree (`WED_GetSelectionInOrder`), and also things without a row there have one, as the nodes of a taxiway. The rows are those of `WED_PropertyNames`. Names count as they are: "Heading" of a runway and "heading" of an object are two rows.
+- A cell without the property has no flags and no data. Yes/no has a check state and no text; Locked and Hidden are `PartiallyChecked` if only a parent has them. What can't be edited is paler (`WED_PaleText`, as in the tree) and has
+  neither `ItemIsEditable` nor `ItemIsUserCheckable`, but can still be the source for all others.
+- **`setData`** takes a string for texts and numbers, an int for choices, a `QVariantList` of ints for sets, and a check state with `CheckStateRole` for yes/no. `AllRole` writes to all columns; without a value (an invalid `QVariant`)
+  it takes the one that is stored, with all its digits. A number has to be in the C locale and without group separators: a comma is refused, never dropped, so the editor has to make a point of it.
+- It ends in `WED_WriteProperty`, so all that is said there about questions counts here too. It sends no `dataChanged` and touches nothing of the model after the write, as a view may have filled that again by then. The redraw comes with the document's message.
+- `bigSelection` in `WEDQtTest` measures it against a plain `QStandardItemModel`.
 
 ### Hierarchy as a Qt model (`WED_HierarchyModel.qt.*`)
 The model of the tree in `WED_HierarchyPanel`, which has replaced the old hierarchy pane.

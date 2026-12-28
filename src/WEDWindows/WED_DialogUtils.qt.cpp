@@ -5,6 +5,7 @@
 #include "XWin.qt.h"
 
 #include <QDialogButtonBox>
+#include <QPalette>
 #include <QPushButton>
 
 void	WED_ShowDialog(QPointer<QDialog>& open, const std::function<QDialog *(QWidget * parent)>& make)
@@ -59,4 +60,16 @@ QPixmap	WED_Logo(int height, qreal pixel_scale)
 	logo = logo.copy(0, 0, 178, 206).scaledToHeight(qRound(height * pixel_scale), Qt::SmoothTransformation);		// the rest is empty
 	logo.setDevicePixelRatio(pixel_scale);
 	return logo;
+}
+
+QVariant	WED_TextTip(const QString& text)
+{
+	return text.isEmpty() ? QVariant() : "<p style='white-space:pre-wrap'>" + text.toHtmlEscaped() + "</p>";
+}
+
+QColor	WED_PaleText(const QWidget * view)
+{
+	QColor pale = view->palette().color(QPalette::Text);
+	pale.setAlphaF(0.6f);
+	return pale;
 }

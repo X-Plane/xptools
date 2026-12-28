@@ -44,6 +44,7 @@
 #include <QStackedWidget>
 #include <QStandardItemModel>
 #include <QTabBar>
+#include <QTextDocumentFragment>
 #include <QTreeView>
 #include <QVBoxLayout>
 #if !IBM
@@ -88,11 +89,13 @@
 #include "WED_Map.h"
 #include "WED_MapPreviewPane.h"
 #include "WED_MapPreviewWindow.h"
+#include "WED_PropertyModel.qt.h"
 #include "WED_SceneryPackExport.h"
 #include "WED_SearchTable.qt.h"
 #include "WED_TCE.h"
 #include "WED_AirportChain.h"
 #include "WED_AirportNode.h"
+#include "WED_AirportSign.h"
 #include "WED_Taxiway.h"
 #include "WED_ToolUtils.h"
 #include "WED_Url.h"
@@ -1424,6 +1427,8 @@ private Q_SLOTS:
 #include "WED_Menus.h"
 #include "WED_MapPane.h"
 #include "WED_ObjPlacement.h"
+#include "WED_RampPosition.h"
+#include "WED_TowerViewpoint.h"
 #include "WED_ResourceMgr.h"
 #include "WED_OrthoExport.h"
 #include "WED_PropertyEdit.h"
@@ -2046,6 +2051,46 @@ struct KeepSettings {								// puts the preferences back at its end
 		XQt_MakeSharedCurrent();
 		GUI_SetFontSizes(size);
 		WED_Document::WriteGlobalPrefs();
+	}
+};
+
+// How long actions take, in times that of a fixed piece of work of the same kind, only with Qt. So it doesn't matter how fast the machine is just now.
+// An action may take 1.6 times as long as "usual". Other compilers get twice that, as their code may differ.
+struct Timing {
+	std::function<double(void)>	measure;			// does that work. ms
+	std::function<void(void)>	draw;				// what still belongs to each action
+	string						title;
+	double						unit;
+	map<string, double>			best, limit;
+
+	Timing(std::function<double(void)> m, const string& t, std::function<void(void)> d = [] { }) : measure(m), draw(d), title(t), unit(m()) { }
+	void		Time(const string& what, double usual, std::function<void(void)> f)
+	{
+		QElapsedTimer clock;
+		clock.start();
+		f();
+		const double work = clock.nsecsElapsed() / 1e6;
+		draw();
+		const double all = clock.nsecsElapsed() / 1e6, before = unit;
+		unit = measure();
+		const double times = all / min(before, unit);
+		fprintf(stderr, "TIME   : %6.1f ms, %.1f of them to draw, %.2f times the measure (%.1f ms): %s, %s\n", all, all - work, times, min(before, unit), what.c_str(), title.c_str());
+		best[what] = best.count(what) ? min(best[what], times) : times;
+		limit[what] = max(usual, 1.0) * 1.6 * (qEnvironmentVariableIsSet("CI") ? 2 : 1);
+	}
+	QStringList	Slow(void) const
+	{
+		QStringList all;
+		for (auto& [what, times] : best) if (times > limit.at(what)) all << QString("%1: %2 times the measure, not %3").arg(QString::fromStdString(what)).arg(times).arg(limit.at(what));
+		return all;
+	}
+	// Again if something was slow: it can be the machine. A laptop's processor ran at 1 GHz instead of 4 for 0.2 to 0.5 s now and then, and the
+	// measures before and after such an action know nothing of it. Three times in a row that hit the same action, so each round starts later.
+	bool		Again(int round) const
+	{
+		if (round && (round == 8 || Slow().isEmpty())) return false;
+		QThread::msleep(200 * round);
+		return true;
 	}
 };
 
@@ -12586,23 +12631,8 @@ private Q_SLOTS:
 			plain.setModel(nullptr);
 			return clock.nsecsElapsed() / 1e6;
 		};
-		// An action may take 1.6 times as long as "usual", which is in times the measure, so it doesn't matter how fast the machine is just now. Other compilers get twice that, as their code may differ.
-		map<string, double> best, limit;
-		double unit = measure();
-		auto timed = [&](const string& what, double usual, std::function<void(void)> f)
-		{
-			QElapsedTimer clock;
-			clock.start();
-			f();
-			const double work = clock.nsecsElapsed() / 1e6;
-			list->viewport()->grab();
-			const double all = clock.nsecsElapsed() / 1e6, before = unit;
-			unit = measure();
-			const double times = all / min(before, unit);
-			fprintf(stderr, "TIME   : %6.1f ms, %.1f of them to draw, %.2f times the measure (%.1f ms): %s, %d groups\n", all, all - work, times, min(before, unit), what.c_str(), groups);
-			best[what] = best.count(what) ? min(best[what], times) : times;
-			limit[what] = max(usual, 1.0) * 1.6 * (qEnvironmentVariableIsSet("CI") ? 2 : 1);
-		};
+		Timing timing(measure, to_string(groups) + " groups", [&] { list->viewport()->grab(); });
+		auto timed = [&](const string& what, double usual, std::function<void(void)> f) { timing.Time(what, usual, f); };
 		auto changed = [&](intptr_t what) { panel.ReceiveMessage(archive, msg_ArchiveChanged, what); };
 		auto rows = [&] { int n = 0; for (QModelIndex i = model->index(0, 0); i.isValid(); i = list->indexBelow(i)) ++n; return n; };
 		auto marked = [&] { return int(model->GetIDs(list->selectionModel()->selection()).size()); };
@@ -12629,19 +12659,10 @@ private Q_SLOTS:
 		fprintf(stderr, "TIME   : %6lld ms in the whole window: make them, %d groups\n", (long long) clock.elapsed(), groups);
 		QCOMPARE(int(objects.size()), count);
 
-		auto slow = [&]
-		{
-			QStringList all;
-			for (auto& [what, times] : best) if (times > limit[what]) all << QString("%1: %2 times the measure, not %3").arg(QString::fromStdString(what)).arg(times).arg(limit[what]);
-			return all;
-		};
-		// Again if something was slow: it can be the machine. A laptop's processor ran at 1 GHz instead of 4 for 0.2 to 0.5 s now and then, and the
-		// measures before and after such an action know nothing of it. Three times in a row that hit the same action, so each round starts later.
-		for (int round = 0; round < 8 && (!round || !slow().isEmpty()); ++round)
+		for (int round = 0; timing.Again(round); ++round)
 		{
 			if (round)
 			{
-				QThread::msleep(200 * round);
 				doc.w->HandleCommand(gui_Undo);
 				changed(wed_Change_Any);
 				QCOMPARE(rows(), 0);
@@ -12693,7 +12714,7 @@ private Q_SLOTS:
 			QCOMPARE(rows(), count + groups);
 		}
 
-		QVERIFY2(slow().isEmpty(), qPrintable(slow().join(", ")));
+		QVERIFY2(timing.Slow().isEmpty(), qPrintable(timing.Slow().join(", ")));
 		if (!qEnvironmentVariableIsSet("WEDQTTEST_TIMES")) return;
 
 		// The whole window, only to look at
@@ -13982,12 +14003,18 @@ private Q_SLOTS:
 		}
 		QFAIL("no such cell");
 	}
-	static void	SelectThings(const Doc& doc, const QStringList& names)
+	static void	SelectAt(const Doc& doc, const vector<WED_Thing *>& things)
 	{
 		WED_GetWorld(doc.d)->StartOperation("Select");
 		WED_GetSelect(doc.d)->Clear();
-		for (const QString& name : names) WED_GetSelect(doc.d)->Insert(doc.Find(name.toStdString()));
+		for (WED_Thing * t : things) WED_GetSelect(doc.d)->Insert(t);
 		WED_GetWorld(doc.d)->CommitOperation();
+	}
+	static void	SelectThings(const Doc& doc, const QStringList& names)
+	{
+		vector<WED_Thing *> things;
+		for (const QString& name : names) things.push_back(doc.Find(name.toStdString()));
+		SelectAt(doc, things);
 	}
 	static Json::Value	StoredIn(WED_Thing * in, const string& key)		// as in earth.wed.xml, of this thing or the first one in it that has this key
 	{
@@ -14322,6 +14349,353 @@ private Q_SLOTS:
 		QVERIFY(CellOf(doc.Find("Hangar"), "Hidden").inherited && !CellOf(doc.Find("Hangar"), "Locked").inherited);
 		QVERIFY(WED_WriteProperty({ doc.Find("Hangar") }, "Hidden", yes));
 		QVERIFY(!CellOf(doc.Find("Hangar"), "Hidden").inherited && CellOf(ring, "Hidden").inherited);
+	}
+
+	static QString	PlainTip(const QAbstractItemModel& model, const QModelIndex& at)		// as one reads it
+	{
+		return QTextDocumentFragment::fromHtml(model.data(at, Qt::ToolTipRole).toString()).toPlainText();
+	}
+
+	void propertyModel()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), ("[" + GroupOf("Shut", Towers(1, "In")) + "]").c_str()), string());
+		RouteOnRunway(doc);
+		WED_SetProperty(doc.Find("Shut"), "Hidden", 1);
+		WED_Thing * runway = doc.Find("09/27"), * hangar = doc.Find("Hangar"), * tower = doc.Find("In0"), * apt = WED_GetCurrentAirport(doc.d);
+		WED_Thing * route = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(IdOf(doc, "WED_TaxiRoute")));
+		WED_Thing * sign = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(IdOf(doc, "WED_AirportSign")));
+		QWidget view;
+		WED_PropertyModel model(doc.d->GetArchive(), doc.d, &view);
+		QVERIFY(!model.rowCount() && !model.columnCount());
+		SelectAt(doc, {});
+		QVERIFY(!model.WouldChange());
+		model.Fill();
+		QVERIFY(!model.rowCount() && !model.columnCount());
+
+		// In the order of the tree, not in that of the selection or the IDs
+		SelectAt(doc, { hangar, runway });
+		QVERIFY(model.WouldChange() && !model.columnCount());
+		model.Fill();
+		QVERIFY(!model.WouldChange());
+		QCOMPARE(model.columnCount(), 2);
+		QVERIFY(model.GetID(0) == runway->GetID() && model.GetID(1) == hangar->GetID());
+		const vector<string> names = WED_PropertyNames({ runway, hangar });
+		QCOMPARE(model.rowCount(), int(names.size()));
+		int empty = 0, checks = 0, units = 0;
+		for (int row = 0; row < model.rowCount(); ++row)
+		{
+			QCOMPARE(model.GetName(row), names[row]);
+			QCOMPARE(model.headerData(row, Qt::Vertical).toString(), QString::fromStdString(names[row]));
+			for (int column = 0; column < 2; ++column)
+			{
+				WED_Thing * t = column ? hangar : runway;
+				const QModelIndex at = model.index(row, column);
+				QVERIFY(model.Find(t->GetID(), names[row]) == at && model.GetThing(at) == t);
+				WED_PropertyCell cell, own;
+				const bool has = WED_ReadProperty(t, names[row], cell);
+				QCOMPARE(model.GetCell(at, own), has);
+				if (!has)
+				{
+					++empty;
+					QCOMPARE(at.flags(), Qt::NoItemFlags);
+					for (int role : { Qt::DisplayRole, Qt::EditRole, Qt::ToolTipRole, Qt::CheckStateRole, Qt::ForegroundRole }) QVERIFY(!at.data(role).isValid());
+					continue;
+				}
+				QCOMPARE(own.index, cell.index);
+				const bool yes_no = cell.info.prop_kind == prop_Bool;
+				QCOMPARE(at.data(Qt::CheckStateRole).isValid(), yes_no);
+				QCOMPARE(at.data().isValid(), !yes_no);
+				QCOMPARE(at.data().toString(), QString::fromStdString(WED_PropertyText(t, cell, true)));
+				QCOMPARE(at.data(Qt::EditRole).toString(), QString::fromStdString(WED_PropertyText(t, cell, false)));
+				QCOMPARE(PlainTip(model, at), at.data().toString());
+				QCOMPARE(at.flags().testFlag(Qt::ItemIsUserCheckable), yes_no && cell.can_edit);
+				QCOMPARE(at.flags().testFlag(Qt::ItemIsEditable), !yes_no && cell.can_edit);
+				QVERIFY(at.flags().testFlag(Qt::ItemIsEnabled));
+				checks += yes_no;
+				units += at.data() != at.data(Qt::EditRole);
+			}
+		}
+		QVERIFY(empty > 5 && checks > 3 && units > 1);
+		QVERIFY(!model.Find(tower->GetID(), "Name").isValid() && !model.Find(runway->GetID(), "No such thing").isValid());
+
+		// The name of the route is the runway's
+		SelectAt(doc, { runway, route, sign, tower });
+		model.Fill();
+		QCOMPARE(model.columnCount(), 4);
+		auto at = [&](WED_Thing * t, const char * name) { return model.Find(t->GetID(), name); };
+		QVERIFY(at(runway, "Name").flags().testFlag(Qt::ItemIsEditable) && !at(route, "Name").flags().testFlag(Qt::ItemIsEditable));
+		QVERIFY(!at(runway, "Name").data(Qt::ForegroundRole).isValid());
+		QColor pale = view.palette().color(QPalette::Text);
+		pale.setAlphaF(0.6f);
+		QCOMPARE(at(route, "Name").data(Qt::ForegroundRole).value<QColor>(), pale);
+		for (auto& [t, title] : { pair(runway, "09/27"), pair(route, "09/27"), pair(sign, "{@R}09-27"), pair(tower, "In0") })
+			QCOMPARE(model.headerData(at(t, "Name").column(), Qt::Horizontal).toString(), QString(title));
+
+		// A group above it is hidden, but not locked
+		QCOMPARE(at(tower, "Hidden").data(Qt::CheckStateRole).toInt(), int(Qt::PartiallyChecked));
+		QCOMPARE(at(tower, "Locked").data(Qt::CheckStateRole).toInt(), int(Qt::Unchecked));
+		QCOMPARE(at(runway, "Hidden").data(Qt::CheckStateRole).toInt(), int(Qt::Unchecked));
+		WED_SetProperty(tower, "Hidden", 1);
+		QCOMPARE(at(tower, "Hidden").data(Qt::CheckStateRole).toInt(), int(Qt::Checked));
+
+		// Text that looks like HTML is text
+		tower->StartCommand("Name");
+		tower->SetName("<b>A</b>  & B");
+		tower->CommitCommand();
+		QCOMPARE(at(tower, "Name").data().toString(), QString("<b>A</b>  & B"));
+		QCOMPARE(PlainTip(model, at(tower, "Name")).replace(QChar::Nbsp, ' '), QString("<b>A</b>  & B"));
+
+		// What has no row in the tree has a column too. Rings can't be locked.
+		WED_Thing * chain = doc.Find("Taxi")->GetNthChild(0), * node = chain->GetNthChild(2);
+		SelectAt(doc, { node, chain, apt });
+		model.Fill();
+		QCOMPARE(model.columnCount(), 3);
+		QVERIFY(model.GetID(0) == apt->GetID() && model.GetID(1) == chain->GetID() && model.GetID(2) == node->GetID());
+		QVERIFY(at(node, "latitude").data().isValid());
+		QCOMPARE(at(chain, "Locked").data(Qt::CheckStateRole).toInt(), int(Qt::PartiallyChecked));
+		QVERIFY(!at(chain, "Locked").flags().testFlag(Qt::ItemIsUserCheckable));
+
+		// Something else is selected: nothing of the model has changed until it is filled
+		SelectAt(doc, {});
+		QCOMPARE(model.columnCount(), 3);
+		model.Fill();
+		QVERIFY(!model.rowCount() && !model.columnCount());
+		SelectAt(doc, { apt });
+		model.Fill();
+		QCOMPARE(model.columnCount(), 1);
+		model.Detach();
+		QVERIFY(!model.rowCount() && !model.columnCount() && !model.WouldChange());
+	}
+
+	void propertyModelWrites()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
+		QCOMPARE(AddTo(apt, RunwayInUse().c_str()), string());
+		QCOMPARE(AddTo(apt, R"([
+			{"class": "WED_ExclusionZone", "props": {"hierarchy.name": "Zone", "excluzions.exclusion": ["Objects"]}, "children": [
+				{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.0, "point.longitude": -71.01}},
+				{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.01, "point.longitude": -71.0}}]},
+			{"class": "WED_ObjPlacement", "props": {"hierarchy.name": "Shed", "obj_placement.resource": "lib/test/shed.obj", "point.latitude": 42.002, "point.longitude": -71.0, "point.heading": 91.256789}}])"), string());
+		RouteOnRunway(doc);
+		WED_Thing * runway = doc.Find("09/27"), * zone = doc.Find("Zone"), * shed = doc.Find("Shed"), * hangar = doc.Find("Hangar");
+		WED_Thing * route = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(IdOf(doc, "WED_TaxiRoute")));
+		WED_Thing * sign = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(IdOf(doc, "WED_AirportSign")));
+		SelectAt(doc, { runway, zone, shed, hangar, route, sign, apt });
+		QWidget view;
+		WED_PropertyModel model(doc.d->GetArchive(), doc.d, &view);
+		model.Fill();
+		int resets = 0;
+		connect(&model, &QAbstractItemModel::modelReset, &view, [&] { ++resets; });
+		doc.d->Save();
+		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
+		auto at = [&](WED_Thing * t, const char * name) { return model.Find(t->GetID(), name); };
+		auto refused = [&](WED_Thing * t, const char * name, const QVariant& value, int role = Qt::EditRole)
+		{
+			QVERIFY(at(t, name).isValid());
+			QCOMPARE(NewSteps(doc, [&] { QVERIFY2(!model.setData(at(t, name), value, role), qPrintable(name + (" " + value.toString()))); }), QStringList());
+			QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+			QVERIFY(!doc.d->IsDirty());
+		};
+		auto taken = [&](WED_Thing * t, const char * name, const QVariant& value, int role, std::function<bool(void)> good)
+		{
+			QVERIFY(at(t, name).isValid());
+			QCOMPARE(NewSteps(doc, [&] { QVERIFY2(model.setData(at(t, name), value, role), name); }), QStringList(QString("Change ") + name));
+			QVERIFY(good());
+			doc.w->HandleCommand(gui_Undo);
+			QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+		};
+		#define MODEL_REFUSES(...)	do { refused(__VA_ARGS__); if (QTest::currentTestFailed()) return; } while (0)
+		#define MODEL_TAKES(...)		do { taken(__VA_ARGS__); if (QTest::currentTestFailed()) return; } while (0)
+		auto number = [&](WED_Thing * t, const char * name) { return CellOf(t, name).val.double_val; };
+
+		// Numbers. An editor makes a point of the comma. Here it must never vanish.
+		const bool feet = gIsFeet;
+		auto unit = qScopeGuard([feet] { gIsFeet = feet; });
+		gIsFeet = 0;
+		MODEL_TAKES(runway, "Width", "50.505", Qt::EditRole, [&] { return fabs(number(runway, "Width") - 50.505) < 1e-5; });
+		MODEL_TAKES(shed, "heading", "-1.5e1", Qt::EditRole, [&] { return number(shed, "heading") == -15 || number(shed, "heading") == 345; });
+		for (const char * text : { "45,5", "1,234", "1,234.5", "45.5 m", "abc", "", "nan", "inf", "-inf", "1e999" }) MODEL_REFUSES(runway, "Width", QString(text));
+		MODEL_REFUSES(runway, "Width", QVariant());
+		MODEL_REFUSES(runway, "Width", QString("50"), Qt::DisplayRole);
+		MODEL_REFUSES(runway, "Width", QString("50"), Qt::CheckStateRole);
+		const char * whole = nullptr;							// a property that is a whole number
+		for (const string& name : WED_PropertyNames({ apt }))
+			if (CellOf(apt, name).info.prop_kind == prop_Int && CellOf(apt, name).can_edit) whole = model.GetName(at(apt, name.c_str()).row()).c_str();
+		QVERIFY(whole);
+		MODEL_TAKES(apt, whole, "1234", Qt::EditRole, [&] { return CellOf(apt, whole).val.int_val == 1234; });
+		for (const char * text : { "1,234", "12.5", "12a", "", "99999999999" }) MODEL_REFUSES(apt, whole, QString(text));
+
+		// Texts
+		MODEL_TAKES(hangar, "Name", "Halle \u00fc", Qt::EditRole, [&] { return hangar == doc.Find("Halle \xc3\xbc"); });
+		MODEL_TAKES(sign, "Name", "{@Y}B", Qt::EditRole, [&] { return CellOf(sign, "Name").val.string_val == "{@Y}B"; });
+		MODEL_REFUSES(hangar, "Name", QString("Hangar"));				// is that already
+		MODEL_REFUSES(hangar, "Name", 5);
+		MODEL_REFUSES(route, "Name", QString("Main"));				// can't be edited
+
+		// Choices
+		const int concrete = ValueFor(runway, "Surface", QStringList("Concrete")).int_val, facades = ValueFor(zone, "Exclusions", QStringList("Facades")).int_val;
+		MODEL_TAKES(runway, "Surface", concrete, Qt::EditRole, [&] { return CellOf(runway, "Surface").val.int_val == concrete; });
+		MODEL_REFUSES(runway, "Surface", QString("Concrete"));
+		MODEL_TAKES(zone, "Exclusions", QVariantList { facades }, Qt::EditRole, [&] { return CellOf(zone, "Exclusions").val.set_val == set<int>({ facades }); });
+		MODEL_TAKES(zone, "Exclusions", QVariantList(), Qt::EditRole, [&] { return CellOf(zone, "Exclusions").val.set_val.empty(); });
+		MODEL_REFUSES(zone, "Exclusions", facades);
+		MODEL_REFUSES(zone, "Exclusions", QString("Facades"));
+		MODEL_REFUSES(zone, "Exclusions", QVariantList { facades, "x" });
+
+		// Yes and no
+		MODEL_TAKES(hangar, "Locked", Qt::Checked, Qt::CheckStateRole, [&] { return CellOf(hangar, "Locked").val.int_val == 1; });
+		MODEL_REFUSES(hangar, "Locked", Qt::Unchecked, Qt::CheckStateRole);
+		MODEL_REFUSES(hangar, "Locked", Qt::PartiallyChecked, Qt::CheckStateRole);
+		MODEL_REFUSES(hangar, "Locked", true);
+
+		// All columns, one step. An invalid value is the exact one of the cell, also if that can't be edited itself. Other kinds stay as they are.
+		MODEL_TAKES(hangar, "Locked", Qt::Checked, WED_PropertyModel::AllRole, [&]
+		{
+			for (WED_Thing * t : { runway, zone, shed, hangar, route, sign, apt }) if (!CellOf(t, "Locked").val.int_val) return false;
+			return true;
+		});
+		MODEL_TAKES(shed, "heading", QVariant(), WED_PropertyModel::AllRole, [&] { return number(sign, "heading") == number(shed, "heading") && fabs(number(sign, "heading") - 91.256789) < 1e-9; });
+		MODEL_TAKES(route, "Name", QVariant(), WED_PropertyModel::AllRole, [&] { return CellOf(hangar, "Name").val.string_val == "09/27" && CellOf(sign, "Name").val.string_val == "{@R}09-27"; });
+		MODEL_REFUSES(runway, "Width", QVariant(), WED_PropertyModel::AllRole);		// no other has it
+		MODEL_REFUSES(runway, "Width", QString("1,234"), WED_PropertyModel::AllRole);
+
+		// Nothing is written while something else asks
+		bool nested = true;
+		sWhileAsked = [&] { nested = model.setData(at(hangar, "Name"), "Nested", Qt::EditRole); };
+		auto hook = qScopeGuard([] { sWhileAsked = nullptr; });
+		sAnswers = { 1 };
+		MODEL_TAKES(runway, "Name", "Main", Qt::EditRole, [&] { return doc.Find("Main") && doc.Find("Hangar"); });
+		QVERIFY(!nested);
+
+		// A name that isn't valid UTF-8 is still the same after its editor was open, and is copied as it is
+		const string odd = "Caf\xe9";
+		hangar->StartCommand("Name");
+		hangar->SetName(odd);
+		hangar->CommitCommand();
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(!model.setData(at(hangar, "Name"), at(hangar, "Name").data(Qt::EditRole), Qt::EditRole)); }), QStringList());
+		QVERIFY(CellOf(hangar, "Name").val.string_val == odd);
+		QVERIFY(model.setData(at(hangar, "Name"), at(hangar, "Name").data(Qt::EditRole), WED_PropertyModel::AllRole));
+		QVERIFY(CellOf(shed, "Name").val.string_val == odd && CellOf(hangar, "Name").val.string_val == odd);
+		QCOMPARE(resets, 0);									// it never fills itself
+	}
+
+	void propertyModelIsSound()								// also between a change and the next Fill
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ThingsToEdit().c_str()), string());
+		QWidget view;
+		WED_PropertyModel model(doc.d->GetArchive(), doc.d, &view);
+		QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
+		auto look = [&]											// at all of it
+		{
+			int found = 0;
+			for (int column = 0; column < model.columnCount(); ++column)
+			{
+				(void) model.headerData(column, Qt::Horizontal);
+				for (int row = 0; row < model.rowCount(); ++row)
+				{
+					const QModelIndex at = model.index(row, column);
+					for (int role : { Qt::DisplayRole, Qt::EditRole, Qt::ToolTipRole, Qt::CheckStateRole, Qt::ForegroundRole }) found += at.data(role).isValid();
+					found += at.flags() != Qt::NoItemFlags;
+				}
+			}
+			return found;
+		};
+		auto fill = [&](int columns)
+		{
+			look();
+			model.Fill();
+			QCOMPARE(model.columnCount(), columns);
+			QVERIFY(!model.WouldChange());
+			QCOMPARE(look() > 0, columns > 0);
+		};
+		vector<WED_Thing *> all;
+		AllIn(WED_GetWorld(doc.d), all);
+		SelectAt(doc, all);
+		fill(all.size());
+		SelectThings(doc, { "Hangar", "09/27", "Tower" });
+		fill(3);
+		QVERIFY(model.setData(model.Find(doc.Find("Tower")->GetID(), "Name"), "Mast"));
+		fill(3);
+		doc.w->HandleCommand(gui_Undo);
+		fill(3);
+		doc.w->HandleCommand(gui_Clear);
+		QVERIFY(model.columnCount() == 3 && !look());			// all gone
+		QVERIFY(!model.GetThing(model.index(0, 0)) && !model.setData(model.index(0, 0), "New"));
+		fill(0);
+		doc.w->HandleCommand(gui_Undo);
+		fill(3);
+		doc.w->HandleCommand(gui_Redo);
+		QVERIFY(model.columnCount() == 3 && !look());
+		fill(0);
+		doc.w->HandleCommand(gui_Undo);
+		doc.w->HandleCommand(gui_Undo);
+		model.Fill();
+		look();
+		model.Detach();
+		QVERIFY(!look() && !model.columnCount());
+	}
+
+	void bigSelection()										// 10000 objects of four classes, all selected
+	{
+		const int count = 10000;
+		double bounds[4] = { -180, -90, 180, 90 };
+		gPackageMgr->Rescan();
+		const string package = NewPackage();
+		gPackageMgr->Rescan();
+		WED_Document doc(package, bounds);				// without a window: that has the hierarchy and six tables, which are not what is timed here
+		WED_Archive * archive = doc.GetArchive();
+		WED_Thing * world = WED_GetWorld(&doc);
+		world->StartCommand("Make");
+		for (int n = 0; n < count; ++n)
+		{
+			WED_Thing * t;
+			if (n % 4 == 0)			t = WED_ObjPlacement::CreateTyped(archive);
+			else if (n % 4 == 1)	t = WED_RampPosition::CreateTyped(archive);
+			else if (n % 4 == 2)	t = WED_AirportSign::CreateTyped(archive);
+			else					t = WED_TowerViewpoint::CreateTyped(archive);
+			t->SetName("Object " + to_string(n));
+			t->SetParent(world, n);
+			WED_GetSelect(&doc)->Insert(t);
+		}
+		world->CommitCommand();
+
+		QWidget view;
+		std::optional<WED_PropertyModel> model;
+		Timing timing([&]
+		{
+			QElapsedTimer clock;
+			clock.start();
+			QStandardItemModel plain;
+			for (int row = 0; row < 2; ++row)
+			{
+				QList<QStandardItem *> items;
+				for (int n = 0; n < count; ++n) items << new QStandardItem("Object " + QString::number(n));
+				plain.appendRow(items);
+			}
+			return clock.nsecsElapsed() / 1e6;
+		}, "10000 objects");
+		double heading = 0;
+		for (int round = 0; timing.Again(round); ++round)
+		{
+			model.emplace(archive, &doc, &view);
+			timing.Time("Fill", 1, [&] { model->Fill(); });
+			QCOMPARE(model->columnCount(), count);
+			bool changed = true;
+			timing.Time("WouldChange, without a change", 1, [&] { changed = model->WouldChange(); });
+			QVERIFY(!changed);
+			const QModelIndex at = model->Find(model->GetID(0), "heading");
+			timing.Time("one heading for all", 2, [&] { changed = model->setData(at, QString::number(++heading), WED_PropertyModel::AllRole); });
+			QVERIFY(changed);
+			QCOMPARE(CellOf(model->GetThing(model->index(0, count - 2)), "heading").val.double_val, heading);
+		}
+		QVERIFY2(timing.Slow().isEmpty(), qPrintable(timing.Slow().join(", ")));
 	}
 
 	void hiddenPropertyInTheTable()							// the old one
@@ -16636,7 +17010,7 @@ static QStringList	TestsOf(const QMetaObject& tests)
 // something takes are in none of these parts, but in one of their own, "alone". False if WEDQTTEST_PART makes no sense.
 static bool	TakePart(bool run[2], QStringList args[2])
 {
-	static const QStringList measure_time = { "bigHierarchy", "bigTreeDrag", "missingObjectsCostNothingToMeasure" };
+	static const QStringList measure_time = { "bigHierarchy", "bigSelection", "bigTreeDrag", "missingObjectsCostNothingToMeasure" };
 	const QString part = qEnvironmentVariable("WEDQTTEST_PART");
 	if (part.isNull()) return true;
 	const QRegularExpressionMatch numbers = QRegularExpression("^([0-9]{1,3})/([0-9]{1,3})$").match(part);

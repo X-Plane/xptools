@@ -1,4 +1,5 @@
 #include "WED_SearchTable.qt.h"
+#include "WED_DialogUtils.qt.h"
 
 #include <QHeaderView>
 #include <QLabel>
@@ -33,7 +34,7 @@ public:
 		if (role != Qt::DisplayRole && role != Qt::ToolTipRole) return QSortFilterProxyModel::data(at, role);
 		const QString text = QSortFilterProxyModel::data(at, Qt::DisplayRole).toString();		// numbers too: the view would put commas in them
 		if (role == Qt::DisplayRole) return text.simplified();
-		return text.isEmpty() ? QVariant() : "<p style='white-space:pre-wrap'>" + text.toHtmlEscaped() + "</p>";
+		return WED_TextTip(text);
 	}
 
 protected:

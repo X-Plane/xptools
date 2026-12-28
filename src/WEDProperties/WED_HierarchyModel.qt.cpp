@@ -2,6 +2,7 @@
 #include "IHasResource.h"
 #include "WED_AirportSign.h"
 #include "WED_Archive.h"
+#include "WED_DialogUtils.qt.h"
 #include "WED_ToolUtils.h"
 
 #include <QMimeData>
@@ -243,11 +244,7 @@ QVariant	WED_HierarchyModel::data(const QModelIndex& at, int role) const
 {
 	const bool is_name = at.column() == NameColumn;
 	if (is_name && role == Qt::ForegroundRole && at.isValid() && !CanSelect(GetID(at)))		// only there to show where a hit is
-	{
-		QColor pale = mView->palette().color(QPalette::Text);
-		pale.setAlphaF(0.6f);								// not the color of disabled text: that of KDE's dark theme can hardly be read
-		return pale;
-	}
+		return WED_PaleText(mView);
 	if (role != Qt::ToolTipRole && (is_name ? role != Qt::DisplayRole && role != Qt::EditRole : role != Qt::DecorationRole)) return QVariant();
 	WED_Thing * thing = GetThing(at);
 	if (!thing) return QVariant();

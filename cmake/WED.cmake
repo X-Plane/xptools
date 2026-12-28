@@ -372,6 +372,8 @@ set (WED_SOURCES
 	src/WEDProperties/WED_HierarchyPanel.h
 	src/WEDProperties/WED_PropertyEdit.cpp
 	src/WEDProperties/WED_PropertyEdit.h
+	src/WEDProperties/WED_PropertyModel.qt.cpp
+	src/WEDProperties/WED_PropertyModel.qt.h
 	src/WEDProperties/WED_PropertyPane.cpp
 	src/WEDProperties/WED_PropertyPane.h
 	src/WEDProperties/WED_PropertyTable.cpp

@@ -1,11 +1,13 @@
 #ifndef WED_DialogUtils_H
 #define WED_DialogUtils_H
 
-// What WED's own Qt dialogs share.
+// What WED's own Qt dialogs and views share.
 
+#include <QColor>
 #include <QDialog>
 #include <QPixmap>
 #include <QPointer>
+#include <QVariant>
 #include <functional>
 #include "GUI_Listener.h"
 
@@ -28,5 +30,8 @@ protected:
 QWidget *	WED_CloseButton(QDialog * dialog);				// the row with this one button, for the bottom of the dialog
 
 QPixmap		WED_Logo(int height, qreal pixel_scale);		// the globe with the brush, height in logical pixels
+
+QVariant	WED_TextTip(const QString& text);				// for Qt::ToolTipRole: just this text, also if it is long or looks like HTML. Invalid without one.
+QColor		WED_PaleText(const QWidget * view);				// for what can't be changed or picked. Not the color of disabled text: that of KDE's dark theme can hardly be read.
 
 #endif /* WED_DialogUtils_H */

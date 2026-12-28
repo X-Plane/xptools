@@ -1414,3 +1414,25 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** the first, only on the Mac. `GUI_Window::SetBounds` ends with `MoveTo`. On Wayland and X11 the other branch moves by the frame, and nothing makes the system's window so early.
 - **Not tested:** on a Mac. The test `hiddenWindowKeepsItsPlace` failed and passes on X11 with the Mac's branch switched on. What makes macOS report the old size is not known.
 - **Reverse:** the last statement of the Mac's branch in `XWin::MoveTo`.
+
+## 143. The columns come from `WED_GetSelectionInOrder`, which walks the whole document (2026-12-28, part 9, Task 5)
+
+- **Question:** the old table goes only into parents of selected things. Does the new model need that too?
+- **Options:** a walk of its own; make `WED_GetSelectionInOrder` skip what holds nothing selected; use that as it is.
+- **Choice:** the last one.
+- **Reason:** with one object selected among 50 000 it takes 1.5 to 3 ms, and a redraw of the map with them 8 to 15 ms. That happens once after a change, never for each cell.
+- **Reverse:** `WED_PropertyModel::Collect`.
+
+## 144. A comma in a number is refused by the model (2026-12-28, part 9, Task 5)
+
+- **Question:** for the C locale of Qt the comma separates thousands. What does the model do with "45,5" and "1,234"?
+- **Options:** read it as a decimal point; let Qt read it, which makes 1234 of the second one; refuse it.
+- **Choice:** refused, nothing is written. The editor makes a point of a comma while one types or pastes (Task 6), so none gets here.
+- **Reason:** a value that is 1000 times too large is worse than one that isn't taken. "nan" and "inf", which Qt reads as numbers, are refused too.
+- **Reverse:** `ReadValue` in `WED_PropertyModel.qt.cpp`.
+
+## 145. The tool tips of the properties are made as HTML (2026-12-28, part 9, Task 5)
+
+- **Question:** the tool tip is to be the full text. Qt takes a text that looks like HTML for HTML, and never breaks a long plain line.
+- **Choice:** `WED_TextTip`, which the lists in the dialogs have used so far. It shows the text as it is, broken into lines. What `data` returns for `ToolTipRole` is thus not the bare text.
+- **Reverse:** `WED_PropertyModel::data` and `headerData`.
