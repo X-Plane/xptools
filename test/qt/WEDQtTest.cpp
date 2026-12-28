@@ -19,6 +19,7 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QCryptographicHash>
+#include <QAccessible>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDirIterator>
@@ -2180,16 +2181,31 @@ struct KeepSettings {								// puts the preferences back at its end
 
 // How long actions take, in times that of a fixed piece of work of the same kind, only with Qt. So it doesn't matter how fast the machine is just now.
 // An action may take 1.6 times as long as "usual". Other compilers get twice that, as their code may differ.
+// Accessibility is off meanwhile. On Windows any program that looks at our windows turns it on, and a tree of Qt then makes a list of all that is selected,
+// at each change of that: 27 ms for 50000 rows.
 struct Timing {
 	std::function<double(void)>	measure;			// does that work. ms
 	std::function<void(void)>	draw;				// what still belongs to each action
 	string						title;
 	double						unit;
 	map<string, double>			best, limit;
+	bool						accessible = false;	// it was on
 
-	Timing(std::function<double(void)> m, const string& t, std::function<void(void)> d = [] { }) : measure(m), draw(d), title(t), unit(m()) { }
+	Timing(std::function<double(void)> m, const string& t, std::function<void(void)> d = [] { }) : measure(m), draw(d), title(t)
+	{
+		NotAccessible();
+		unit = measure();
+	}
+	~Timing()		{ if (accessible) QAccessible::setActive(true); }
+	void		NotAccessible(void)
+	{
+		if (!QAccessible::isActive()) return;
+		accessible = true;
+		QAccessible::setActive(false);
+	}
 	void		Time(const string& what, double usual, std::function<void(void)> f)
 	{
+		NotAccessible();								// each time, as it can come back
 		QElapsedTimer clock;
 		clock.start();
 		f();

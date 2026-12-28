@@ -1592,3 +1592,12 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** fill the cell, for all editors.
 - **Reason:** fields and boxes of a column begin at the same place, and it is so with all other styles that were tried. The text is 3 pixels left of the values above and below; before it was 3 pixels right of them. The mark is hidden while the field is open, but the field has its own line.
 - **Reverse:** `updateEditorGeometry` in `WED_PropertyDelegate.qt.cpp`.
+
+## 163. Tests that measure time switch accessibility off (2026-12-28, fixes for Windows)
+
+- **Question:** on a computer with Windows "select (all are selected)" of `bigHierarchy` took 5.0 to 5.5 times the measure instead of 2.9. Half of it was `QTreeView::selectionChanged`, which with accessibility on makes a list of all selected indexes and takes the first. Windows turns that on when any program asks for our windows, with no screen reader running. What to do?
+- **Options:** a higher limit; the same work in the measure; keep Qt from it in the tree of WED; switch accessibility off while the test measures.
+- **Choice:** the last one, in `Timing`, for all tests that use it. It is put back at the end. The limits stay.
+- **Reason:** a higher limit hides what gets slower elsewhere. To keep Qt from it would change what a screen reader hears, on all systems, for 27 ms with 50000 selected objects.
+- **Cost:** the test doesn't see what accessibility costs. The user has these 27 ms, in about 60.
+- **Reverse:** `NotAccessible` in `Timing` in `WEDQtTest.cpp`.
