@@ -1365,3 +1365,10 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** the second, so the value is copied as before, but no longer by chance. The old table now leaves hidden cells empty and doesn't write them.
 - **Left as it was:** the decal of a `.pol` orthophoto, and what a route for trucks hides, say that they can't be edited, so `CopyFrom` skips them.
 - **Reverse:** `GetNthPropertyInfo` in the four classes.
+
+## 137. The right metadata key is tested with different keys, not with another order (2026-12-28, part 9, Task 3)
+
+- **Question:** the brief wants two airports with the same keys in a different order. `AddMetaDataKey` sorts them, so WED itself never has that.
+- **Options:** write such a file by hand; give the second airport one key more in front, so the same key has another number.
+- **Choice:** the second. It fails if the number of one airport is used for the other.
+- **Reverse:** `deletesTheRightKey`.

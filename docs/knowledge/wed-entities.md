@@ -212,10 +212,10 @@ is implemented by map tools, not entities (see [wed-map-and-tce.md](wed-map-and-
 
 ### The four consumers of a property declaration
 
-1. **Property pane**: `IPropertyObject`, read and written by name with the functions in `src/WEDProperties/WED_PropertyEdit.h` (see
-   [wed-ui-panes.md](wed-ui-panes.md#reading-and-writing-a-property-without-a-ui-wed_propertyedit)); the old table still does it itself. It is implemented by `WED_PropertyHelper`. `WED_PropertyTable`
+1. **Property pane**: `IPropertyObject`, implemented by `WED_PropertyHelper`. `WED_PropertyTable`
    wraps each edit in `StartCommand("Change <name>")`, so `PropEditCallback` always runs inside a
-   command when the edit comes from the UI.
+   command when the edit comes from the UI. `WED_PropertyEdit.h` does the same by name, without a UI: see
+   [wed-ui-panes.md](wed-ui-panes.md#reading-and-writing-a-property-without-a-ui-wed_propertyedit).
 2. **XML**: `WED_Thing::ToXML` → `PropsToXML` → per-item `ToXML`. Load goes through
    `StartElement` → `WantsElement` / `WantsAttribute`. Attribute matching starts at item 1 because item
    0 is always the `WED_TypeField` "Class" pseudo-property.
