@@ -2066,7 +2066,8 @@ struct PropertyTable {
 	// The box of a choice, and its list, which is a popup
 	QComboBox *	Box(void) const			{ return qobject_cast<QComboBox *>(WED_GetCellEditor(table)); }
 	static QWidget *	List(void)		{ return QApplication::activePopupWidget(); }
-	// keyClick would go on with a window that is gone by then. to_window: as X11, Windows and the Mac send it, where a popup doesn't have the keyboard
+	// keyClick would go on with a window that is gone by then. to_window: as the Mac sends it, and a Wayland compositor may: there Qt can't take the
+	// keyboard for a popup. On X11 and Windows it does (grabForPopup in qapplication.cpp).
 	void		ListKey(int key, Qt::KeyboardModifiers m = Qt::NoModifier, bool to_window = false) const
 	{
 		if (!List()) return;
@@ -15976,7 +15977,8 @@ private Q_SLOTS:
 			QCOMPARE(heading(sign), straight);
 			if (*then) undo();
 		}
-		// Nor does one whose edit was dropped before it was written
+		// Nor does one whose edit was dropped before it was written. What Qt has queued at Return then finds no editor, and Qt says so.
+		QTest::ignoreMessage(QtWarningMsg, "QAbstractItemView::commitData called with an editor that does not belong to this view");
 		type("40");
 		key(QEvent::KeyPress, Qt::Key_Return, ctrl, "\r");
 		QVERIFY(WED_EndCellEdit(t.table, false));
@@ -16528,7 +16530,7 @@ private Q_SLOTS:
 			t.ListKey(Qt::Key_R, ctrl | alt);
 			t.ListKey(Qt::Key_Left, ctrl | alt);
 			t.ListKey(Qt::Key_V, ctrl);
-			QTest::sendKeyEvent(QTest::Press, t.List()->windowHandle(), Qt::Key_A, QString("\x01"), ctrl);
+			QTest::sendKeyEvent(QTest::Press, t.List()->windowHandle(), Qt::Key_B, QString("\x02"), ctrl);
 			t.TypeSign("w");
 			QCOMPARE(code(), string("{@Y}CABZW{@@}X_Y"));
 			QCOMPARE(stored(yellow), string("{@Y}C"));				// nothing is written yet
@@ -16561,11 +16563,40 @@ private Q_SLOTS:
 			for (int key : { Qt::Key_Left, Qt::Key_Right, Qt::Key_Up, Qt::Key_Down, Qt::Key_Backspace, Qt::Key_Delete }) QVERIFY(takes(key, Qt::NoModifier));
 			QVERIFY(takes(Qt::Key_A, Qt::NoModifier, "a") && takes(Qt::Key_Escape, Qt::NoModifier));
 			QCOMPARE(takes(Qt::Key_F, alt, "f"), bool(APL));		// Option types what the key has there
+			QCOMPARE(takes(Qt::Key_L, alt | shift, "|"), bool(APL));	// so does it with Shift: that is "|" on a French Mac, and no color
+			QVERIFY(takes(Qt::Key_A, ctrl) && takes(Qt::Key_Home, Qt::NoModifier) && takes(Qt::Key_End, shift));
+			if (!APL) QVERIFY(!takes(Qt::Key_R, alt | shift));
 			QVERIFY(!takes(Qt::Key_R, ctrl) && !takes(Qt::Key_R, ctrl | alt) && !takes(Qt::Key_F5, Qt::NoModifier));
 			QCOMPARE(code(), stored(yellow));
 			t.ListKey(Qt::Key_Escape);
 			QVERIFY(t.IsClosed());
 		}
+
+		// As in a text field: Home, End, with Shift too, Ctrl+A, and a click with Shift
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(open(red));
+			t.ListKey(Qt::Key_Home);
+			t.TypeSign("1");
+			t.ListKey(Qt::Key_End);
+			t.TypeSign("2");
+			QCOMPARE(code(), string("{@R}1{no-entry}ILS2"));
+			t.ListKey(Qt::Key_Left);
+			t.ListKey(Qt::Key_Left);
+			t.ListKey(Qt::Key_End, shift);
+			t.TypeSign("3");
+			QCOMPARE(code(), string("{@R}1{no-entry}IL3"));
+			t.ListKey(Qt::Key_Left);
+			t.ListKey(Qt::Key_Home, shift);
+			t.ListKey(Qt::Key_Delete);
+			QCOMPARE(code(), string("{@R}3"));
+			t.TypeSign("ab");
+			t.ListKey(Qt::Key_A, ctrl);
+			t.TypeSign("7");
+			QCOMPARE(code(), string("{@R}7"));
+			t.ListKey(Qt::Key_Escape);
+			QVERIFY(t.IsClosed());
+		}), none);
 
 		// With the mouse: a glyph of the palette in place of a selection, then twice quickly
 		doc.d->GetUndoMgr()->Undo();
@@ -16584,6 +16615,20 @@ private Q_SLOTS:
 			QWindow * popup = t.List()->windowHandle();
 			const auto at = [&](QWidget * w, const QPoint& p) { return w->mapTo(t.List(), p); };
 			const QPoint begin = at(fields(0), QPoint(3, 20)), end = at(fields(0), QPoint(fields(0)->width() - 5, 20));
+			QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier, begin);
+			QTest::mouseClick(popup, Qt::LeftButton, shift, end);
+			t.TypeSign("x");
+			QCOMPARE(code(), string("{@Y}X"));
+			const QPoint back = at(fields(1), QPoint(fields(1)->width() - 5, 20));
+			QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier, back);
+			t.TypeSign("cd");
+			QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier, end);
+			QTest::mouseClick(popup, Qt::LeftButton, shift, back);		// marks nothing, as the caret was on the other side
+			t.TypeSign("e");
+			QCOMPARE(code(), string("{@Y}X{@@}CDE"));
+			t.ListKey(Qt::Key_A, ctrl);
+			t.ListKey(Qt::Key_Delete);
+			QCOMPARE(code(), string("{@Y}X"));
 			QTest::mousePress(popup, Qt::LeftButton, Qt::NoModifier, begin);
 			QTest::mouseMove(popup, begin + QPoint(50, 0));
 			QTest::mouseMove(popup, end);
@@ -16599,6 +16644,12 @@ private Q_SLOTS:
 					if (list->item(n)->toolTip() == name && nth-- == 0) return at(list->viewport(), list->visualItemRect(list->item(n)).center());
 				return QPoint();
 			};
+			for (Qt::MouseButton other : { Qt::RightButton, Qt::MiddleButton })
+			{
+				QTest::mouseClick(popup, other, Qt::NoModifier, glyph("7", 1));
+				QTest::mouseDClick(popup, other, Qt::NoModifier, glyph("7", 1));
+				QCOMPARE(code(), string("{@Y}X"));
+			}
 			QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier, glyph("7", 1));
 			QCOMPARE(code(), string("{@R}7"));
 			QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier, glyph("critical", 0));
@@ -16608,7 +16659,7 @@ private Q_SLOTS:
 			QTest::mouseDClick(popup, Qt::LeftButton, Qt::NoModifier, glyph("B", 0));
 			QCOMPARE(code(), string("{@R}7{critical}A{@@,@Y}BB"));
 			QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier, at(t.Sign(), QPoint(2, 2)));	// beside the parts
-			for (QToolButton * b : t.Sign()->findChildren<QToolButton *>()) if (b->text() == "Black") QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier, at(b, b->rect().center()));
+			for (QAbstractButton * b : t.Sign()->findChildren<QAbstractButton *>()) if (b->text() == "Black") QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier, at(b, b->rect().center()));
 			t.TypeSign("a5");										// there is no black A
 			QCOMPARE(code(), string("{@R}7{critical}A{@@,@Y}BB{@B}5"));
 			// One that is wider than its field: what is seen is the end, where the caret is
@@ -16637,6 +16688,48 @@ private Q_SLOTS:
 				t.ListKey(Qt::Key_Escape);
 				QVERIFY(t.IsClosed() && t.HasFocus());
 			}), none);
+
+		// So is one that an input method hands over, at once or after it was composed, on a sign and in a field for text
+		for (bool composed : { false, true })
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				const auto letter = [&]
+				{
+					if (composed) t.Compose("^", "");
+					t.Compose("", "d");
+				};
+				t.table->setFocus();
+				t.table->setCurrentIndex(t.Find("Name", column(yellow)));
+				QVERIFY(t.HasFocus());
+				QVERIFY(t.Pops(letter));
+				QCOMPARE(code(), string("{@Y}CD"));
+				t.ListKey(Qt::Key_Escape);
+				QVERIFY(t.IsClosed() && t.HasFocus());
+				t.table->setCurrentIndex(t.Find("Name", column(broken)));
+				letter();
+				QVERIFY(t.Editor());
+				QCOMPARE(t.Editor()->text(), QString("d"));
+				t.Key(Qt::Key_Escape);
+				QVERIFY(t.IsClosed());
+			}), none);
+
+		// For a screen reader
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(open(yellow));
+			QCOMPARE(t.Sign()->accessibleName(), QString("Taxi sign"));
+			QCOMPARE(t.Sign()->accessibleDescription(), QString("{@Y}C"));
+			t.TypeSign("a");
+			QCOMPARE(t.Sign()->accessibleDescription(), QString("{@Y}CA"));
+			QStringList names;
+			QListWidget * list = t.Sign()->findChild<QListWidget *>();
+			for (int n = 0; n < list->count(); ++n) names << list->item(n)->data(Qt::AccessibleTextRole).toString();
+			for (const char * name : { "Yellow A", "Red A", "Location |", "Black 0", "hazard" }) QCOMPARE(names.count(name), 1);
+			names.removeDuplicates();
+			QCOMPARE(int(names.size()), list->count());
+			t.ListKey(Qt::Key_Escape);
+			QVERIFY(t.IsClosed());
+		}), none);
 
 		// A change from outside doesn't take what is typed
 		QCOMPARE(NewSteps(doc, [&]
@@ -17313,7 +17406,8 @@ private Q_SLOTS:
 		QCOMPARE(int(right.size()), 9);
 		for (int edge : right) QCOMPARE(edge, right.first());
 
-		// A code that can't be read changes nothing. Half of the edits of the old editor write a sign that reads as before.
+		// A code that can't be read changes nothing. The other one stays to the letter as it was set, also after a change that is taken back, though to_code writes
+		// this sign as {@Y}AB.
 		QVERIFY(sign.SetCode("{@Y}A{@Y}B") && !sign.IsChanged());
 		QVERIFY(!sign.SetCode("no {sign"));
 		QCOMPARE(sign.GetCode(), string("{@Y}A{@Y}B"));
@@ -17441,7 +17535,7 @@ private Q_SLOTS:
 			for (auto& [by, changes] : ends) QTest::addRow("%s, %s", kind, by) << what.first << what.second << by << changes << "";
 		const std::pair<const char *, const char *> keys[] = {
 			{ "Return", "" }, { "Escape", "" }, { "Down, Return", "one" }, { "Down, Ctrl+Return", "all" }, { "F4", "" }, { "Down, F4", "" }, { "Alt+Down", "" }, { "Down, Alt+Down", "" },
-			{ "Alt+Tab", "" }, { "Down, Alt+Tab", "" }, { "Down, Alt+Shift+Tab", "" }, { "Down, held Alt+Tab", "" }, { "no list, Down, list, Alt+Tab", "one" } };
+			{ "Alt+Tab", "" }, { "Down, Alt+Tab", "" }, { "Down, Alt+Shift+Tab", "" }, { "Down, held Alt+Tab", "" }, { "no list, Down, list, Alt+Tab", "one" }, { "no list, Down, list, F4", "one" } };
 		for (const char * how : { "to the window", "blinks" })
 			for (auto& [by, changes] : keys) QTest::addRow("%s, %s, %s", kinds[0].first, how, by) << kinds[0].second.first << kinds[0].second.second << by << changes << how;
 	}
@@ -17564,6 +17658,13 @@ private Q_SLOTS:
 				QVERIFY(!t.Box() && (by.contains("held") || t.table->currentIndex() == at()));
 			}
 			else if (by.endsWith("Tab")) WED_EndCellEdit(t.table, false);
+			if (by == "no list, Down, list, F4")					// only the list is closed: the box has a new value, which isn't lost
+			{
+				QTest::qWait(50);
+				QVERIFY(!t.List() && t.Box() && t.Box()->currentData().toInt() == picked);
+				QVERIFY(WED_SameValue(value(thing), first));
+				t.Key(Qt::Key_Return);
+			}
 			QVERIFY(t.IsClosed());
 			QTest::qWait(50);
 			QVERIFY(t.IsClosed());								// and stays so, also if the key comes to the table afterwards

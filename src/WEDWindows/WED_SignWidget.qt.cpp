@@ -6,15 +6,16 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QImage>
+#include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QListWidget>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPixmapCache>
+#include <QRadioButton>
 #include <QStyle>
 #include <QStyleOptionFrame>
-#include <QToolButton>
 
 #define TILE		32				// height of a sign in taxi_sign.png
 #define INNER_EDGE	4				// what a glyph has at a side for its border, which goes if the next one has the same color
@@ -99,6 +100,12 @@ static const struct { parser_color_t color; Qt::Key key; const char * name; } kC
 	{ sign_color_black,		Qt::Key_B, "Black" },
 };
 
+static parser_glyph_t	GlyphFor(QChar letter)
+{
+	const char c = letter.toUpper().toLatin1();				// 0 for what isn't in there
+	return c == ' ' ? glyph_space : c == ',' ? glyph_comma : glyph_for_short_name(string(1, c));
+}
+
 static parser_glyph_t	GlyphFor(const QKeyEvent * e, Qt::KeyboardModifiers with)
 {
 	const bool alt = with == Qt::AltModifier, number = !with && e->modifiers() & Qt::KeypadModifier;
@@ -119,23 +126,35 @@ static parser_glyph_t	GlyphFor(const QKeyEvent * e, Qt::KeyboardModifiers with)
 	}
 	// Some keyboards need AltGr for "|" or "/", which is Ctrl and Alt on Windows, and Option on the Mac
 	if (with && with != (APL ? Qt::KeyboardModifiers(Qt::AltModifier) : Qt::ControlModifier | Qt::AltModifier)) return glyph_Invalid;
-	if (e->text().size() != 1) return glyph_Invalid;
-	const char c = e->text().at(0).toUpper().toLatin1();		// 0 for what isn't in there
-	return c == ' ' ? glyph_space : c == ',' ? glyph_comma : glyph_for_short_name(string(1, c));
+	return e->text().size() == 1 ? GlyphFor(e->text().at(0)) : glyph_Invalid;
 }
+
+static bool	Is(const QKeyEvent * e, QKeySequence::StandardKey a, QKeySequence::StandardKey b)	{ return e->matches(a) || e->matches(b); }
 
 // What a key does to a sign. False if it isn't one for signs.
 static bool	PressKey(const QKeyEvent * e, sign_edit& edit)
 {
 	const Qt::KeyboardModifiers with = e->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier);
+	const bool shift = e->modifiers() & Qt::ShiftModifier;
 	const int count = int((edit.side ? edit.data.back : edit.data.front).size()), key = e->key();
-	if (with == Qt::AltModifier)
+	if (with == Qt::AltModifier && !shift)						// with Shift it can be a sign: "|" on a French Mac
 		for (auto& c : kColors)
 			if (key == c.key)									// not the text, as Option changes that on the Mac
 			{
 				edit.color = c.color;
 				return true;
 			}
+	// On the Mac Home and End are for documents, and Cmd or Ctrl with an arrow for lines. Here both do.
+	const bool all = e->matches(QKeySequence::SelectAll);
+	const bool begin = Is(e, QKeySequence::MoveToStartOfLine, QKeySequence::SelectStartOfLine) || (!with && key == Qt::Key_Home);
+	if (all || begin || Is(e, QKeySequence::MoveToEndOfLine, QKeySequence::SelectEndOfLine) || (!with && key == Qt::Key_End))
+	{
+		edit.end = begin ? 0 : count;
+		if (all)			edit.start = 0;
+		else if (!shift)	edit.start = edit.end;
+		edit.Moved();
+		return true;
+	}
 	if (!with) switch (key) {
 	case Qt::Key_Backspace:
 	case Qt::Key_Delete:
@@ -146,7 +165,7 @@ static bool	PressKey(const QKeyEvent * e, sign_edit& edit)
 	case Qt::Key_Left:
 	case Qt::Key_Right:
 		edit.end += key == Qt::Key_Left ? -1 : 1;
-		if (!(e->modifiers() & Qt::ShiftModifier)) edit.start = edit.end;
+		if (!shift) edit.start = edit.end;
 		edit.Moved();
 		return true;
 	case Qt::Key_Up:
@@ -213,7 +232,7 @@ protected:
 	}
 	void	mousePressEvent(QMouseEvent * e) override
 	{
-		if (e->button() == Qt::LeftButton) MoveTo(e, false);
+		if (e->button() == Qt::LeftButton) MoveTo(e, e->modifiers() & Qt::ShiftModifier && mSign->mEdit.side == mSide);
 	}
 	void	mouseMoveEvent(QMouseEvent * e) override
 	{
@@ -267,6 +286,7 @@ static QIcon	GlyphIcon(parser_glyph_t glyph, parser_color_t color, const QWidget
 WED_SignWidget::WED_SignWidget(QWidget * parent) : QWidget(parent)
 {
 	setFocusPolicy(Qt::StrongFocus);
+	setAccessibleName("Taxi sign");
 	setAttribute(Qt::WA_NoMousePropagation);					// a click between the parts is none for what is behind
 	QGridLayout * all = new QGridLayout(this);
 	for (int side = 0; side < 2; ++side)
@@ -288,14 +308,10 @@ QWidget *	WED_SignWidget::MakeColors(void)
 	mColors = new QButtonGroup(this);
 	for (auto& c : kColors)
 	{
-		QToolButton * button = new QToolButton;
-		button->setText(c.name);
+		QRadioButton * button = new QRadioButton(c.name);
 		button->setIcon(GlyphIcon(glyph_1, c.color, this, fontMetrics().height()));
 		button->setIconSize(QSize(fontMetrics().height(), fontMetrics().height()));
-		button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 		button->setToolTip(QKeySequence(Qt::ALT | c.key).toString(QKeySequence::NativeText));
-		button->setCheckable(true);
-		button->setAutoRaise(true);
 		button->setFocusPolicy(Qt::NoFocus);
 		mColors->addButton(button, c.color);
 		row->addWidget(button);
@@ -308,12 +324,17 @@ QWidget *	WED_SignWidget::MakeColors(void)
 	return all;
 }
 
+class Palette : public QListWidget {
+protected:
+	void	mouseDoubleClickEvent(QMouseEvent * e) override		{ mousePressEvent(e); }		// two quick clicks are two. Qt has a signal for the second one, but at any button.
+};
+
 // The glyphs come as letters, digits, signs and arrows. So yellow and red have three full rows each and location two. The last row has the separator of that,
 // the black digits, and what has no color.
 QWidget *	WED_SignWidget::MakePalette(void)
 {
 	const int height = fontMetrics().height() + SPACE, cell = height + SPACE;
-	QListWidget * list = new QListWidget;
+	Palette * list = new Palette;
 	list->setViewMode(QListView::IconMode);
 	list->setMovement(QListView::Static);
 	list->setSelectionMode(QAbstractItemView::NoSelection);
@@ -332,21 +353,22 @@ QWidget *	WED_SignWidget::MakePalette(void)
 			QListWidgetItem * item = new QListWidgetItem(GlyphIcon(glyph, color, this, height), QString(), list);
 			const int wide = lookup_glyph(glyph, color)->width;
 			item->setSizeHint(QSize(wide * cell, cell));
-			item->setToolTip(QString::fromStdString(parser_name_for_glyph(glyph)));
+			const QString name = QString::fromStdString(parser_name_for_glyph(glyph));
+			item->setToolTip(name);
+			item->setData(Qt::AccessibleTextRole, name);
+			for (auto& c : kColors) if (c.color == color) item->setData(Qt::AccessibleTextRole, QString("%1 %2").arg(c.name, name));
 			item->setData(Qt::UserRole, g);
 			item->setData(Qt::UserRole + 1, int(color));
 			cells += wide;
 		}
 	list->setFixedSize(COLUMNS * cell + 1, (cells + COLUMNS - 1) / COLUMNS * cell);		// Qt begins a new row one pixel early
-	const auto insert = [this](const QListWidgetItem * item)
+	connect(list, &QListWidget::itemClicked, this, [this](const QListWidgetItem * item)
 	{
 		const parser_color_t color = parser_color_t(item->data(Qt::UserRole + 1).toInt());
 		if (color != sign_color_independent) mEdit.color = color;
 		mEdit.Insert(parser_glyph_t(item->data(Qt::UserRole).toInt()), color);
 		Refresh();
-	};
-	connect(list, &QListWidget::itemClicked, this, insert);
-	connect(list, &QListWidget::itemDoubleClicked, this, insert);		// the second of two quick clicks, which is no click for Qt
+	});
 	return list;
 }
 
@@ -374,6 +396,7 @@ void	WED_SignWidget::Refresh(void)
 	if (mCaret && flash > 0)	mBlink.start(flash, this);
 	else						mBlink.stop();
 	mColors->button(mEdit.color)->setChecked(true);
+	setAccessibleDescription(QString::fromStdString(GetCode()));
 	for (Side * side : mSides) side->update();
 }
 
@@ -395,6 +418,16 @@ void	WED_SignWidget::keyPressEvent(QKeyEvent * e)
 {
 	if (PressKey(e, mEdit))	Refresh();
 	else					QWidget::keyPressEvent(e);
+}
+
+void	WED_SignWidget::inputMethodEvent(QInputMethodEvent * e)
+{
+	for (QChar letter : e->commitString())
+	{
+		const parser_glyph_t glyph = GlyphFor(letter);
+		if (parser_is_color_legal(glyph, mEdit.color)) mEdit.Insert(glyph, mEdit.color);
+	}
+	Refresh();
 }
 
 void	WED_SignWidget::focusInEvent(QFocusEvent * e)

@@ -203,6 +203,7 @@ bool	WED_PopupEditor::eventFilter(QObject * from, QEvent * e)
 
 bool	WED_PopupEditor::event(QEvent * e)
 {
+	if (e->type() == QEvent::InputMethod) return QCoreApplication::sendEvent(mContent, e);		// a letter that has begun the edit, see WED_PropertyView::edit
 	if (e->type() != QEvent::KeyPress) return QWidget::event(e);
 	QKeyEvent * press = static_cast<QKeyEvent *>(e);			// no delegate has taken it
 	const int key = press->key();
@@ -451,6 +452,8 @@ void	WED_PropertyDelegate::SetEditor(QWidget * editor, const IPropertyObject * t
 	}
 	if (WED_SignWidget * sign = SignOf(editor))
 	{
+		// False if the code can't be read, and then the sign stays as it was. Not here, as MakeEditor gives this editor only for a code that can be. For part 10:
+		// don't set an editor to another value than the one it was made for.
 		sign->SetCode(cell.val.string_val);
 		editor->setProperty(FIRST, true);						// it knows itself what it was
 		return;
@@ -740,6 +743,9 @@ bool	WED_PropertyView::edit(const QModelIndex& at, EditTrigger trigger, QEvent *
 		return true;
 	}
 	if (!WED_EditView::edit(at, trigger, text || sign ? e : nullptr)) return false;		// a letter would change the choice
+	// A letter that was never composed: Qt passes on only those that are
+	if ((text || sign) && e && e->type() == QEvent::InputMethod && static_cast<QInputMethodEvent *>(e)->preeditString().isEmpty())
+		if (QWidget * editor = WED_GetCellEditor(this)) QCoreApplication::sendEvent(editor, e);
 	if (QComboBox * box = qobject_cast<QComboBox *>(WED_GetCellEditor(this))) box->showPopup();
 	open_popup();
 	return true;

@@ -282,3 +282,5 @@
 2026-12-28 | fix | A press that moved nothing is aborted, not committed, if a command or `KillOperation` ends it, in all tools with handles → wed-map-and-tce.md
 2026-12-28 | fix | `WED_TexMgr::LoadTexture` gives the texture name back if it fails → wed-core-services.md
 2026-12-28 | fix | Vertex tool of the texture editor: a click or a drag destroyed the UVs of the other corners if the texture bounds didn't begin at 0, as `SetSubTexture` draped once for each side → wed-map-and-tce.md
+2026-12-29 | update | Sign editor: radio buttons for the colors, Home, End, Ctrl+A and Shift with a click, a screen reader; a finished letter of an input method is typed; why Qt warns at `commitData` → wed-ui-panes.md
+2026-12-29 | fix | Who gets the keys while a list is open: X11 and Windows give them to the list, the Mac doesn't; when the Mac sends a `ShortcutOverride` → wed-ui-panes.md, gui-framework.md

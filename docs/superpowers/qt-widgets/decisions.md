@@ -1628,10 +1628,12 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 ## 166. The editor for taxi signs (2026-12-28, part 9, Task 11)
 
 - **Question:** the plan has front and back to type in, the keys of the old editor, and a palette. Which color do typed letters get, how is the palette arranged, and what does a key do that opens the editor?
-- **The color** is on four buttons that show it, with their key (Alt+Y, R, L, B) as a tool tip. The old editor only had a colored caret, and those keys were nowhere to be read. Alt+R changes the color and types nothing; the old one also typed an R.
+- **The color** is on four radio buttons that show it, with their key (Alt+Y, R, L, B) as a tool tip. At first they were flat tool buttons, but the one under the mouse looked like the chosen one. The old editor only had a colored caret, and those keys were nowhere to be read. Alt+R changes the color and types nothing; the old one also typed an R.
 - **The palette** has 18 columns, sorted by color: yellow and red three rows each, location two, and one with the separator, the black digits and what has no color. So all rows are full. The old one had rows from 4 to 28 glyphs.
 - **The caret starts at the end of the front,** not before the first glyph, so that one can go on writing, in the color that is there. A letter that opens the editor is typed there. In a text field such a letter replaces everything, as Qt marks it all; a sign is too much work for that.
-  A letter that an input method hands over finished only opens the editor, as with a text field.
+  So is a letter that an input method hands over, and in a text field too, where Qt would drop one that wasn't composed first.
+- **Home, End, Ctrl+A and Shift with a click** work as in a text field, as it looks like one. The old editor had none of them.
+- **Only with the mouse,** as before: hazard, safety, critical, no-entry, and the I, II and III. No key has them.
 - **What ends it** is as with several choices (160): all but Escape save, also a click elsewhere and F4. Alt+Down doesn't end it, it is an arrow.
 - **Nothing is written if the sign says the same** as at first, even if WED would spell its code differently. "For all" with Return then copies the code as it is in the file.
 - **No copy and paste of codes:** the old editor had none.
@@ -1656,9 +1658,9 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 ## 168. Lists and fields of the property table on a Mac (2026-12-28, part 9)
 
 - **Question:** the first run of the table on a Mac had 28 failures. What there is WED's own, and what is the Mac's way?
-- **F4, Alt+Down and Alt+Tab on an open list** close it at the key press and not at the `ShortcutOverride`, on every system. Before, the Mac's style let the entry blink for 82 ms, as if it had been picked, and where the window keeps the keyboard the press would have opened the list again. Still no choice (153).
+- **F4, Alt+Down and Alt+Tab on an open list** close it at the key press and not at the `ShortcutOverride`, on every system. Before, the Mac's style let the entry blink for 82 ms, as if it had been picked, and where the window keeps the keyboard the press would have opened the list again. That can only be so on the Mac and perhaps with some Wayland compositors, by Qt's source, and nobody has seen it. Still no choice (153).
 - **Alt+Tab ends the edit also** if a key had changed the closed box before its list was opened: that value is saved, for one object. So it was before.
-- **The library's list stays as Qt has it:** where the window has the keyboard, F4 and Alt+Down close it and open it again, and Return, Escape or a click closes it. That is so in every program with Qt.
+- **The library's list stays as Qt has it.** F4 and Alt+Down close it. It would open again only where the window gets the press and the list doesn't blink; seen on no system.
 - **Up and Down in a text field** move the caret to the start or the end of the text on the Mac, and the edit goes on. On Windows and Linux they save and go to the next cell. That is Qt's default and what each text field on a Mac does. Nothing is lost: Return, Tab, a click, PageUp and PageDown save as elsewhere.
 - **Reverse:** `ChoiceBox::IsNoChoice` in `WED_PropertyDelegate.qt.cpp`.
 
