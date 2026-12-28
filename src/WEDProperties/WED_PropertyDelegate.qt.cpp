@@ -21,7 +21,8 @@
 #include <utility>
 
 #define FIRST		"first"				// property of an editor: what SetEditor has put into it, a text or the row in the list
-#define FOR_ALL		"for_all"			// and whether the key or click that ends the edit gives the value to all columns
+#define FOR_ALL		"for_all"			// and whether the key or click that ends the edit gives the value to all columns. One of these:
+enum { all_no, all_changed, all_always };	// all_always: also if it is as it was
 
 /************************************************************************************************************
  * PICTURES OF LINES
@@ -208,11 +209,18 @@ void	WED_PropertyDelegate::SetEditor(QWidget * editor, const IPropertyObject * t
 	field->setProperty(FIRST, field->text());					// as the field has it: it can have cut off some
 }
 
+static bool	IsUntouched(const QWidget * editor)
+{
+	if (const QComboBox * box = qobject_cast<const QComboBox *>(editor)) return box->currentIndex() == editor->property(FIRST).toInt();
+	return static_cast<const QLineEdit *>(editor)->text() == editor->property(FIRST).toString();
+}
+
 bool	WED_PropertyDelegate::GetEditor(const QWidget * editor, const WED_PropertyCell& cell, PropertyVal_t& out)
 {
+	if (IsUntouched(editor)) return false;						// The value has more digits than the text, or bytes that are no text
 	if (const QComboBox * box = qobject_cast<const QComboBox *>(editor))
 	{
-		if (box->currentIndex() == -1 || editor->property(FIRST).toInt() == box->currentIndex()) return false;
+		if (box->currentIndex() == -1) return false;
 		out.prop_kind = cell.info.prop_kind;
 		out.int_val = box->currentData().toInt();
 		if (out.prop_kind == prop_EnumSet) out.set_val = { out.int_val };
@@ -220,7 +228,6 @@ bool	WED_PropertyDelegate::GetEditor(const QWidget * editor, const WED_PropertyC
 	}
 	const QLineEdit * field = static_cast<const QLineEdit *>(editor);
 	const QString text = field->text();
-	if (text == editor->property(FIRST).toString()) return false;	// The value has more digits, or bytes that are no text
 	if (!field->hasAcceptableInput()) return false;						// also what no int can hold
 	bool ok = true;
 	out.prop_kind = cell.info.prop_kind;
@@ -234,7 +241,8 @@ bool	WED_PropertyDelegate::GetEditor(const QWidget * editor, const WED_PropertyC
  * DELEGATE
  ************************************************************************************************************/
 
-static bool	IsForAll(Qt::KeyboardModifiers m)	{ return m & (Qt::ControlModifier | Qt::AltModifier); }
+// Not with both: that is AltGr on Windows, and the last letter may have needed it
+static bool	IsForAll(Qt::KeyboardModifiers m)	{ return m.testFlag(Qt::ControlModifier) != m.testFlag(Qt::AltModifier); }
 static bool	IsForAll(const QInputEvent * e)		{ return IsForAll(e->modifiers()); }
 
 static const WED_PropertyModel *	ModelOf(const QModelIndex& at)		{ return static_cast<const WED_PropertyModel *>(at.model()); }
@@ -260,7 +268,8 @@ QWidget *	WED_PropertyDelegate::createEditor(QWidget * parent, const QStyleOptio
 	{
 		QPointer<QWidget> editor(WED_GetCellEditor(view));
 		if (!editor) return;
-		editor->setProperty(FOR_ALL, save && IsForAll(QGuiApplication::keyboardModifiers()));	// now: those of the event that has chosen
+		const bool all = save && IsForAll(QGuiApplication::keyboardModifiers());	// now: those of the event that has chosen
+		editor->setProperty(FOR_ALL, int(all ? all_always : all_no));
 		// Later, as the same Return still comes to the editor. On the Mac it would open the next one in the table.
 		QMetaObject::invokeMethod(view, [view, editor, save] { if (editor && !editor->isHidden()) WED_EndCellEdit(view, save); }, Qt::QueuedConnection);
 	});
@@ -290,18 +299,24 @@ void	WED_PropertyDelegate::setModelData(QWidget * editor, QAbstractItemModel * m
 	WED_PropertyCell cell;
 	if (!ModelOf(at)->GetCell(at, cell)) return;
 	PropertyVal_t val;
-	const bool changed = GetEditor(editor, cell, val), all = editor->property(FOR_ALL).toBool();
-	if (changed || all) model->setData(at, changed ? ForModel(val) : QVariant(), all ? int(WED_PropertyModel::AllRole) : int(Qt::EditRole));
+	const int all = editor->property(FOR_ALL).toInt();
+	if (GetEditor(editor, cell, val))							model->setData(at, ForModel(val), all ? int(WED_PropertyModel::AllRole) : int(Qt::EditRole));
+	else if (all == all_always && IsUntouched(editor))			model->setData(at, QVariant(), WED_PropertyModel::AllRole);	// not if it is no value
 }
 
 bool	WED_PropertyDelegate::eventFilter(QObject * editor, QEvent * e)
 {
 	const int key = e->type() == QEvent::KeyPress ? static_cast<QKeyEvent *>(e)->key() : 0;
-	if (key != Qt::Key_Return && key != Qt::Key_Enter && key != Qt::Key_Tab && key != Qt::Key_Backtab) return QStyledItemDelegate::eventFilter(editor, e);
-	editor->setProperty(FOR_ALL, IsForAll(static_cast<QKeyEvent *>(e)));		// now, as Qt saves later at Return
+	const bool enter = key == Qt::Key_Return || key == Qt::Key_Enter;
+	if (!enter && key != Qt::Key_Tab && key != Qt::Key_Backtab) return QStyledItemDelegate::eventFilter(editor, e);
+	const bool all = IsForAll(static_cast<QKeyEvent *>(e));
+	// Held: Return has ended the edit already, and Qt still has to save it. Ctrl+Tab has done its work too, only a plain Tab walks on.
+	if (static_cast<QKeyEvent *>(e)->isAutoRepeat() && (enter || all)) return true;
+	// Now, as Qt saves later at Return. With Tab one goes through many fields, so that never copies one that is only looked at.
+	editor->setProperty(FOR_ALL, int(!all ? all_no : enter ? all_always : all_changed));
 	QPointer<QObject> alive(editor);
 	const bool done = QStyledItemDelegate::eventFilter(editor, e);
-	if (done && alive) editor->setProperty(FOR_ALL, false);	// Tab has saved, or this is no number yet, and the edit goes on
+	if (done && alive) editor->setProperty(FOR_ALL, int(all_no));	// Tab has saved, or this is no number yet, and the edit goes on
 	return done || (alive && qobject_cast<QComboBox *>(editor));	// with some desktops Return opens the list, and Qt has just queued the end of the edit
 }
 
@@ -409,6 +424,8 @@ bool	WED_PropertyView::edit(const QModelIndex& at, EditTrigger trigger, QEvent *
 {
 	const bool key = (trigger == EditKeyPressed || trigger == AnyKeyPressed) && editTriggers() & trigger && at.flags() & Qt::ItemIsEditable;
 	if (!key) return WED_EditView::edit(at, trigger, e);
+	// On the Mac Return begins an edit too. If it is held, it would open again what it has just ended.
+	if (trigger == EditKeyPressed && e && e->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(e)->isAutoRepeat()) return true;
 	WED_PropertyCell cell;
 	ModelOf(at)->GetCell(at, cell);
 	const bool text = cell.info.prop_kind == prop_String || cell.info.prop_kind == prop_Int || cell.info.prop_kind == prop_Double;

@@ -15337,6 +15337,48 @@ private Q_SLOTS:
 		QCOMPARE(numbers.index(0, 0).data().toInt(), 7);
 	}
 
+	void keysThatLeaveAField_data()
+	{
+		QTest::addColumn<int>("key");
+		QTest::addColumn<QString>("typed");
+		QTest::addColumn<bool>("saves");
+		QTest::addColumn<bool>("stays");
+		const std::pair<const char *, int> keys[] = { { "Down", Qt::Key_Down }, { "Up", Qt::Key_Up }, { "PageDown", Qt::Key_PageDown }, { "PageUp", Qt::Key_PageUp } };
+		for (auto& [name, key] : keys)
+		{
+			QTest::addRow("%s", name) << key << "50" << true << false;
+			QTest::addRow("%s, no number", name) << key << "-" << false << false;
+		}
+		QTest::newRow("Tab, no number") << int(Qt::Key_Tab) << "-" << false << true;
+		QTest::newRow("Backtab, no number") << int(Qt::Key_Backtab) << "-" << false << true;
+	}
+	void keysThatLeaveAField()
+	{
+		QFETCH(int, key);
+		QFETCH(QString, typed);
+		QFETCH(bool, saves);
+		QFETCH(bool, stays);
+		auto unit = qScopeGuard([feet = gIsFeet] { gIsFeet = feet; });
+		gIsFeet = 0;
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		SelectThings(doc, { "09/27" });
+		PropertyTable t(doc, QSize(400, 500));
+		SHOW(t);
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			t.Cell("Width");
+			t.Type(typed.toLatin1().constData());
+			t.Key(key, key == Qt::Key_Backtab ? Qt::ShiftModifier : Qt::NoModifier);
+			QTest::qWait(50);
+			QCOMPARE(t.Editor() != nullptr, stays);
+			QCOMPARE(t.Current() == "Width", stays);
+			if (stays) QCOMPARE(t.Editor()->text(), typed);
+		}), saves ? QStringList("Change Width") : QStringList());
+		QCOMPARE(CellOf(doc.Find("09/27"), "Width").val.double_val, saves ? 50.0 : 45.0);
+	}
+
 	void applyToAll()
 	{
 		Doc doc = NewDoc();
@@ -15375,7 +15417,7 @@ private Q_SLOTS:
 			t.Type(text);
 		};
 
-		// Keys, with a new value and with the one that is there: all its digits
+		// Keys, with a new value and with the one that is there: all its digits. That only at Return, as with Tab one goes through fields.
 		const struct { int key; Qt::KeyboardModifiers m; bool all; } keys[] = { { Qt::Key_Return, none, false }, { Qt::Key_Return, ctrl, true }, { Qt::Key_Return, alt, true },
 			{ Qt::Key_Enter, ctrl | Qt::KeypadModifier, true }, { Qt::Key_Tab, none, false }, { Qt::Key_Tab, ctrl, true }, { Qt::Key_Backtab, ctrl | Qt::ShiftModifier, true },
 			{ Qt::Key_Backtab, Qt::ShiftModifier, false } };
@@ -15384,10 +15426,11 @@ private Q_SLOTS:
 			QCOMPARE(NewSteps(doc, [&] { type("12.5"); t.Key(k.key, k.m); QTRY_COMPARE(heading(shed), 12.5); }), one);
 			QCOMPARE(heading(sign), k.all ? 12.5 : straight);
 			undo();
-			QCOMPARE(NewSteps(doc, [&] { t.Cell("heading", column(shed)); t.Key(k.key, k.m); }), k.all ? one : QStringList());
-			QCOMPARE(heading(sign), k.all ? turned : straight);
+			const bool copies = k.all && (k.key == Qt::Key_Return || k.key == Qt::Key_Enter);
+			QCOMPARE(NewSteps(doc, [&] { t.Cell("heading", column(shed)); t.Key(k.key, k.m); }), copies ? one : QStringList());
+			QCOMPARE(heading(sign), copies ? turned : straight);
 			QCOMPARE(heading(shed), turned);
-			if (k.all) undo();
+			if (copies) undo();
 			WED_EndCellEdit(t.table, false);
 		}
 
@@ -15433,6 +15476,63 @@ private Q_SLOTS:
 			if (!first) key(QEvent::KeyRelease, Qt::Key_Control, none, "");
 			QCOMPARE(heading(shed), 12.5);
 			QCOMPARE(heading(sign), first ? 12.5 : straight);
+			undo();
+		}
+
+		// Held, and again and again: what comes after the typed value stays as it is
+		auto repeat = [&](int code, Qt::KeyboardModifiers m)
+		{
+			for (int n = 0; n < 5; ++n)
+			{
+				QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyPress, code, m, code == Qt::Key_Return ? "\r" : "\t", true);
+				if (n) QTest::qWait(10);						// the first one comes before Qt saves
+			}
+		};
+		for (WED_Thing * thing : { sign, shed })				// the fields of this one come next, with other values than the other has
+			for (int code : { Qt::Key_Tab, Qt::Key_Backtab, Qt::Key_Return })
+				for (bool held : { true, false })
+				{
+					const Qt::KeyboardModifiers m = code == Qt::Key_Backtab ? ctrl | Qt::ShiftModifier : ctrl;
+					if (code == Qt::Key_Return && !held) continue;		// each one copies, as asked for
+					QCOMPARE(NewSteps(doc, [&]
+					{
+						t.Cell("heading", column(thing));
+						t.Type("12.5");
+						if (held)
+						{
+							key(QEvent::KeyPress, code, m, code == Qt::Key_Return ? "\r" : "\t");
+							repeat(code, m);
+							key(QEvent::KeyRelease, code, m, "");
+						}
+						else for (int n = 0; n < 12; ++n) t.Key(code, m);
+					}), one);
+					QVERIFY(heading(sign) == 12.5 && heading(shed) == 12.5);
+					if (code == Qt::Key_Return) QVERIFY(!t.Editor());
+					undo();
+				}
+
+		// Something that is no value any more when Qt comes to save it
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			t.Cell("heading", column(shed));
+			key(QEvent::KeyPress, Qt::Key_Return, ctrl, "\r");
+			t.Editor()->clear();
+			key(QEvent::KeyRelease, Qt::Key_Return, ctrl, "\r");
+			QTRY_VERIFY(!t.Editor());
+		}), QStringList());
+
+		// AltGr is Ctrl and Alt on Windows: only the one value
+		for (int code : { Qt::Key_Return, Qt::Key_Tab })
+		{
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				t.Cell("heading", column(shed));
+				t.Type("12.5");
+				t.Key(code, ctrl | Qt::AltModifier);
+				t.Leave();
+				QTRY_VERIFY(!t.Editor());
+			}), one);
+			QVERIFY(heading(sign) == straight && heading(shed) == 12.5);
 			undo();
 		}
 
@@ -15836,7 +15936,9 @@ private Q_SLOTS:
 			{ "Down, Return", "one" }, { "Down, Ctrl+Return", "all" }, { "Down, Alt+Return", "all" }, { "Ctrl+Return", "all" },
 			{ "mouse", "one" }, { "Ctrl+mouse", "all" }, { "Alt+mouse", "all" }, { "opened with Ctrl, mouse", "one" }, { "mouse, end, drop", "" }, { "mouse, end, save", "one" },
 			{ "no list, Return", "" }, { "no list, end, save", "" }, { "no list, Down, end, save", "one" }, { "no list, Down, end, drop", "" }, { "no list, Down, Return", "one" },
-			{ "no list, Down, Ctrl+Return", "all" }, { "no list, Down, Ctrl+Tab", "all" }, { "no list, Ctrl+Return", "all" } };
+			{ "no list, Down, Ctrl+Return", "all" }, { "no list, Down, Ctrl+Tab", "all" }, { "no list, Ctrl+Return", "all" },
+			{ "no list, Ctrl+Tab", "" }, { "no list, Down, held Ctrl+Tab", "all" }, { "no list, Down, held Ctrl+Return", "all" }, { "no list, no choice, Ctrl+Return", "" },
+			{ "Ctrl+Tab", "" }, { "held Ctrl+Tab", "" }, { "Down, held Ctrl+Return", "all" } };
 		for (auto& [kind, what] : kinds)
 			for (auto& [by, changes] : ends) QTest::addRow("%s, %s", kind, by) << what.first << what.second << by << changes;
 	}
@@ -15875,8 +15977,9 @@ private Q_SLOTS:
 			}
 			row = t.Box()->currentIndex();
 			QVERIFY(row >= 0);
-			const int to = by.contains("Down") || by.contains("mouse") ? (row + 1) % t.Box()->count() : row;
-			if (by.contains("Down"))
+			const bool down = by.startsWith("Down") || by.startsWith("no list, Down");
+			const int to = down || by.contains("mouse") ? (row + 1) % t.Box()->count() : row;
+			if (down)
 			{
 				const int key = to ? Qt::Key_Down : Qt::Key_Home;
 				if (list)	t.ListKey(key);
@@ -15894,10 +15997,22 @@ private Q_SLOTS:
 			else if (!by.contains("mouse"))
 			{
 				const int key = by.endsWith("Return") ? Qt::Key_Return : by.endsWith("Tab") ? Qt::Key_Tab : Qt::Key_Escape;
-				if (list)	t.ListKey(key, m);
-				else		t.Key(key, m);
+				if (by.contains("no choice"))					// it is gone before Qt saves
+				{
+					qt_handleKeyEvent(t.window.windowHandle(), QEvent::KeyPress, Qt::Key(key), m);
+					t.Box()->setCurrentIndex(-1);
+					qt_handleKeyEvent(t.window.windowHandle(), QEvent::KeyRelease, Qt::Key(key), m);
+				}
+				else if (list)	t.ListKey(key, m);
+				else			t.Key(key, m);
+				for (int n = 0; by.contains("held") && n < 5; ++n)
+				{
+					QWindow * to = t.List() ? t.List()->windowHandle() : t.window.windowHandle();
+					QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(to, QEvent::KeyPress, key, m, key == Qt::Key_Tab ? "\t" : "\r", true);
+					QTest::qWait(10);
+				}
 			}
-			if (by.endsWith("Tab")) QTRY_VERIFY(!WED_SameValue(value(thing), first));
+			if (by.endsWith("Tab") && !changes.isEmpty()) QTRY_VERIFY(!WED_SameValue(value(thing), first));
 			if (by.endsWith("Tab")) WED_EndCellEdit(t.table, false);
 			QVERIFY(t.IsClosed());
 			QTest::qWait(50);
@@ -16085,7 +16200,7 @@ private Q_SLOTS:
 		QTest::addColumn<bool>("in_tree");
 		QTest::addColumn<QString>("when");
 		for (bool in_tree : { false, true })
-			for (const char * when : { "before a message", "after a message", "no message" }) QTest::addRow("%s, %s", in_tree ? "tree" : "table", when) << in_tree << when;
+			for (const char * when : { "before a message", "after a message", "no message", "deleted" }) QTest::addRow("%s, %s", in_tree ? "tree" : "table", when) << in_tree << when;
 	}
 	void editEndsInOtherWrite()								// The value can't be written while something else asks. It is afterwards, and before the view is filled again.
 	{
@@ -16114,8 +16229,14 @@ private Q_SLOTS:
 			if (when == "after a message") message();
 			if (in_tree)	tree.dock->findChild<QLineEdit *>()->setFocus();		// that of the search
 			else			t.away->setFocus();
-			if (when == "before a message") message();
-			open = editor && !editor->isHidden() && doc.Find("Hangar");
+			if (when == "deleted")
+			{
+				WED_GetSelect(doc.d)->Clear();
+				set<WED_Thing *> gone = { doc.Find("Hangar") };
+				WED_RecursiveDelete(gone);
+			}
+			if (when == "before a message" || when == "deleted") message();
+			open = editor && !editor->isHidden() && (doc.Find("Hangar") || when == "deleted");
 		};
 		auto hook = qScopeGuard([] { sWhileAsked = nullptr; });
 		sAnswers = { 1 };
@@ -16134,13 +16255,16 @@ private Q_SLOTS:
 			editor = t.Editor();
 		}
 		QVERIFY(editor && editor->hasFocus());
-		QCOMPARE(NewSteps(doc, [&] { QVERIFY(WED_WriteProperty({ doc.Find("09/27") }, "Name", name)); }), QStringList({ "Change Name", "Change Name" }));
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(WED_WriteProperty({ doc.Find("09/27") }, "Name", name)); }), when == "deleted" ? QStringList("Change Name") : QStringList({ "Change Name", "Change Name" }));
 		QVERIFY(open && doc.Find("Main"));
-		QVERIFY(doc.Find("Shed") && !doc.Find("Hangar"));
+		QVERIFY(!doc.Find("Shed") == (when == "deleted") && !doc.Find("Hangar"));		// what is gone can't get a name
 		QTRY_VERIFY(!editor);
 		QCOMPARE(tree.model->HasRow(group_id), when != "no message");
-		QCOMPARE(t.model->columnCount(), when == "no message" ? 1 : 2);
+		QCOMPARE(t.model->columnCount(), when == "no message" || when == "deleted" ? 1 : 2);
 		QVERIFY(!WED_IsWriting() && !doc.d->GetUndoMgr()->IsCommandOpen());
+		if (when == "deleted") return;
+		doc.w->HandleCommand(gui_Undo);							// two steps, and that of the question is the first
+		QVERIFY(doc.Find("Hangar") && !doc.Find("Shed") && doc.Find("Main"));
 	}
 
 	void treeDetachedInQuestion()							// as when its document closes: the editor is still in use

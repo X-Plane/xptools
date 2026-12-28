@@ -254,3 +254,4 @@
 2026-12-28 | update | Table of properties: editors for choices, roads and lines, pictures of lines, and `on_file` → wed-ui-panes.md
 2026-12-28 | correction | `QComboBox::showPopup` runs no loop on the Mac in Qt 6.12.1 → gui-framework.md
 2026-12-28 | update | Table of properties: letters from an input method, and the keyboard on Wayland while a list is open → wed-ui-panes.md
+2026-12-28 | correction | Apply to all: an untouched value only at Return, held keys, AltGr → wed-ui-panes.md

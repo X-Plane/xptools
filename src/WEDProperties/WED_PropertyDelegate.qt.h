@@ -23,7 +23,8 @@ public:
 	static void			SetEditor(QWidget * editor, const IPropertyObject * t, const WED_PropertyCell& cell);
 	static bool			GetEditor(const QWidget * editor, const WED_PropertyCell& cell, PropertyVal_t& out);	// false if it is as SetEditor left it, or no value
 
-	// For a view of a WED_PropertyModel. With Ctrl or Alt the value goes to all columns: at Return and Tab, at a click or Space on a check box, and at a choice from a list.
+	// For a view of a WED_PropertyModel. With Ctrl or Alt the value goes to all columns: at Return, at Tab if it was changed, at a click or Space on a check box, and at
+	// a choice from a list.
 	QWidget *	createEditor(QWidget * parent, const QStyleOptionViewItem& option, const QModelIndex& at) const override;
 	void		setEditorData(QWidget * editor, const QModelIndex& at) const override;
 	void		setModelData(QWidget * editor, QAbstractItemModel * model, const QModelIndex& at) const override;

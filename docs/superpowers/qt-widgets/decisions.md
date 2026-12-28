@@ -1521,3 +1521,11 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** none. The box shows the names of what is there, in the pale colour of a placeholder, and each entry can be picked. It is then set on all sides, as in the old table.
 - **Reason:** with the first line shown as the choice, picking it would be no change, and nobody could put it on all sides.
 - **Reverse:** `SetEditor`, for `prop_EnumSet`.
+
+## 156. With Ctrl+Tab only what was changed goes to all (2026-12-28, part 9, Task 7)
+
+- **Question:** the plan lets Ctrl or Alt with Return and with Tab write to all columns, also from an untouched field. But Tab goes on to the next field. A held Ctrl+Tab, or one pressed too often, then gives every further property of all selected objects the value of one.
+- **Options:** as planned; Tab never writes to all; with Tab only what was changed.
+- **Choice:** the last one, for Shift+Tab too. An untouched value is copied to all by Ctrl or Alt with Return (Enter), or by choosing it again in an open list. A repeat of a held key does nothing with Ctrl or Alt, and none of Return does.
+- **Also:** Ctrl and Alt together don't count. Windows sends AltGr as both, and it is easily still down after an "@".
+- **Reverse:** `eventFilter` and `IsForAll` in `WED_PropertyDelegate.qt.cpp`.
