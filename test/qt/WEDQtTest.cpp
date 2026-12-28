@@ -16300,6 +16300,7 @@ private Q_SLOTS:
 		QVERIFY(!good.data().isValid());
 		QCOMPARE(good.data(Qt::EditRole).toString(), QString("{@R}09-27{@@,@Y}B"));
 		QVERIFY(good.data(Qt::ToolTipRole).toString().contains("09-27"));
+		QCOMPARE(good.data(Qt::AccessibleTextRole).toString(), QString("{@R}09-27{@@,@Y}B"));		// for a screen reader
 		QCOMPARE(bad.data().toString(), QString("not a sign"));
 		QVERIFY(!bad.data(Qt::DecorationRole).isValid());
 
@@ -16353,6 +16354,7 @@ private Q_SLOTS:
 		{
 			QVERIFY(!t.Find(name, c).data().isValid() && width(c) > 0);
 			QVERIFY(t.Find(name, c).data(Qt::ToolTipRole).toString().contains("Solid Yellow"));
+			QVERIFY(t.Find(name, c).data(Qt::AccessibleTextRole).toString().contains("Solid Yellow"));
 			QVERIFY(t.Find(name, c).data(Qt::DecorationRole).value<QPixmap>().deviceIndependentSize().height() < t.table->rowHeight(0));
 		}
 		QVERIFY(width(mixed) > 2 * width(marked));

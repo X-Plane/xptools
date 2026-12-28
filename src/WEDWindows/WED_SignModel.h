@@ -21,7 +21,7 @@ struct sign_token {
 	int				has_left_border;
 	int				has_right_border;
 	
-	int				calc_width() const;	// returns width in screen pixels
+	int				calc_width() const;	// with its borders
 };
 
 struct sign_data {
