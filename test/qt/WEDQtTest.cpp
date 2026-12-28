@@ -1396,7 +1396,14 @@ private Q_SLOTS:
 #include "IGIS.h"
 #include "WED_Airport.h"
 #include "WED_DocumentWindow.h"
+#include "DSF2Text.h"
+#include "DSFLib.h"
+#include "WED_DSFImport.h"
+#include "WED_DrapedOrthophoto.h"
 #include "WED_ExclusionZone.h"
+#include "WED_FacadeNode.h"
+#include "WED_FacadePlacement.h"
+#include "WED_RoadEdge.h"
 #include "WED_GatewayExport.h"
 #include "WED_LibraryPreviewWidget.qt.h"
 #include "WED_GatewayImport.h"
@@ -7711,7 +7718,7 @@ private Q_SLOTS:
 	{
 		QTest::addColumn<int>("none");
 		for (const char * how : { "no airport", "no apt.dat", "no zip", "gzip", "empty zip", "../evil.txt", "a/b.txt", "a\\b.txt", "C:evil.txt", "../X", "no ID", "line break in the ID", "NUL in a name", "long name", "no .dat",
-				"damaged", "cut off", "too large", "bad DSF", "no raster file", "short raster file", "no temporary folder", "full disk" }) QTest::newRow(how);
+				"damaged", "cut off", "too large", "bad DSF", "no temporary folder", "full disk" }) QTest::newRow(how);
 	}
 	void gatewayPackImportFails()
 	{
@@ -7751,12 +7758,6 @@ private Q_SLOTS:
 			zip.replace(QByteArray(13, 'z'), QByteArray("XGWA.txt\0../z", 13));
 			expect = "bad name";
 			QVERIFY(zip.contains(QByteArray("XGWA.txt\0../z", 13)));
-		}
-		if (how == "no raster file" || how == "short raster file")
-		{
-			const QString raster = sScratch + (how == "no raster file" ? "/missing" : "/downloads/mine.txt");
-			files["XGWA.txt"] += "RASTER_DATA version=1 bpp=1 flags=0 width=100 height=100 scale=1 offset=0 " + QDir::toNativeSeparators(raster).toStdString() + "\n";
-			zip = FakeGateway::Zip({ { "XGWA.dat", files["XGWA.dat"] }, { "XGWA.txt", files["XGWA.txt"] } });
 		}
 		if (how == "no temporary folder")	expect = "Could not create a temporary folder";
 		if (how == "full disk")				// see below
@@ -7888,6 +7889,199 @@ private Q_SLOTS:
 		QVERIFY2(ImportPacks(doc, { MakePack("XGWA", 95001, FakeGateway::Zip(files)) }, false, error), error.c_str());
 		QVERIFY(kinds() == plain);										// it is left out, the rest is there
 #endif
+	}
+
+	// Imports a text and returns the kinds of all things in it, without the groups; empty after a failure
+	vector<string>	KindsInText(const string& lines, WED_Thing ** imported = nullptr)
+	{
+		Doc doc = NewDoc();
+		const QTemporaryDir dir;
+		const string path = dir.filePath("in.txt").toStdString();
+		QFile file(QString::fromStdString(path));
+		const string txt = "PROPERTY sim/west -71\nPROPERTY sim/east -70\nPROPERTY sim/north 42\nPROPERTY sim/south 41\nPROPERTY sim/overlay 1\n"
+			"OBJECT_DEF test/a/one.obj\nNETWORK_DEF test/roads.net\n"
+			"POLYGON_DEF test/a.fac\nPOLYGON_DEF test/a.for\nPOLYGON_DEF test/a.pol\nPOLYGON_DEF test/a.ags\nPOLYGON_DEF test/a.lin\nPOLYGON_DEF test/a.str\nPOLYGON_DEF test/a.agb\n" +
+			lines + "\nOBJECT 0 -70.995 41.002 90\n";					// it must still come in
+		if (!file.open(QIODevice::WriteOnly) || file.write(txt.c_str()) != qint64(txt.size())) return {};
+		file.close();
+		vector<string> found;
+		WED_Thing * wrl = WED_GetWorld(doc.d);
+		wrl->StartOperation("Import DSF");
+		WED_Group * group = WED_Group::CreateTyped(wrl->GetArchive());
+		group->SetName("import");
+		group->SetParent(wrl, wrl->CountChildren());
+		if (WED_ImportText(path.c_str(), group) == dsf_ErrOK) AddKinds(group, found);
+		wrl->CommitOperation();
+		doc.Content();
+		return found;
+	}
+	static void	AddKinds(WED_Thing * t, vector<string>& found)
+	{
+		if (t->GetClass() != WED_Group::sClass)
+		{
+			string name;
+			t->GetName(name);
+			found.push_back(string(t->GetClass()) + " " + name);
+		}
+		Bbox2 box;
+		if (IGISEntity * e = dynamic_cast<IGISEntity *>(t)) e->GetBounds(gis_Geo, box);		// it crashes for a polygon without a ring
+		for (int n = 0; n < t->CountChildren(); ++n) AddKinds(t->GetNthChild(n), found);
+	}
+
+	void dsfTextWrongOrder_data()
+	{
+		QTest::addColumn<QString>("lines");
+		QTest::addColumn<QString>("same");								// a text in order that gives the same
+		const QString road = "BEGIN_SEGMENT 0 0 1 -70.99 41.1 0\nEND_SEGMENT 2 -70.98 41.1 0\n", points = "POLYGON_POINT -70.99 41.1\nPOLYGON_POINT -70.98 41.1\nPOLYGON_POINT -70.98 41.2\n",
+			ring = "BEGIN_WINDING\n" + points + "END_WINDING\n";
+		QTest::newRow("end of a road") << "END_SEGMENT 2 -70.98 41.1 0" << "";
+		QTest::newRow("shape point, end of a road") << "SHAPE_POINT -70.99 41.1 0\nEND_SEGMENT 2 -70.98 41.1 0" << "";
+		QTest::newRow("road with two ends") << road + "END_SEGMENT 3 -70.97 41.1 0" << road;
+		QTest::newRow("shape point after a road") << road + "SHAPE_POINT -70.97 41.1 0\n" + road << road + road;
+		QTest::newRow("road without an end") << "BEGIN_SEGMENT 0 0 5 -70.95 41.1 0\n" + road << road;
+		QTest::newRow("ring") << ring << "";
+		QTest::newRow("points") << points << "";
+		QTest::newRow("end of a ring") << "END_WINDING" << "";
+		QTest::newRow("end of a polygon") << "END_POLYGON" << "";
+		QTest::newRow("no numbers per point") << "BEGIN_POLYGON 0 0 0\n" + ring + "END_POLYGON" << "";
+		QTest::newRow("too few numbers for a texture") << "BEGIN_POLYGON 2 65535 2\n" + ring + "END_POLYGON" << "";
+		const char * names[] = { "facade", "forest", "polygon", "autogen", "line", "string", "autogen block" };
+		for (int type = 0; type < 7; ++type)
+		{
+			const QString begin = QString("BEGIN_POLYGON %1 1 2\n").arg(type), curved = QString("BEGIN_POLYGON %1 1 4\n").arg(type), good = begin + ring + "END_POLYGON\n";
+			QTest::addRow("%s without a ring", names[type]) << begin + "END_POLYGON" << "";
+			QTest::addRow("%s with an empty ring", names[type]) << begin + "BEGIN_WINDING\nEND_WINDING\nEND_POLYGON" << "";
+			QTest::addRow("%s with an empty ring of curves", names[type]) << curved + "BEGIN_WINDING\nEND_WINDING\nEND_POLYGON" << "";
+			QTest::addRow("%s with an empty second ring", names[type]) << begin + ring + "BEGIN_WINDING\nEND_WINDING\nEND_POLYGON" << good;
+			QTest::addRow("%s with one point", names[type]) << begin + "BEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nEND_WINDING\nEND_POLYGON"
+				<< begin + "BEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nEND_WINDING\nEND_POLYGON";
+			QTest::addRow("%s, then ends", names[type]) << good + "END_WINDING\nEND_POLYGON" << good;
+			QTest::addRow("%s, then a ring", names[type]) << good + ring << good;
+			QTest::addRow("%s, then points", names[type]) << good + points + "END_WINDING" << good;
+			QTest::addRow("%s without its end", names[type]) << begin + ring + good << good + good;
+			QTest::addRow("%s without any end", names[type]) << begin + "BEGIN_WINDING\n" + points << good;
+		}
+	}
+	void dsfTextWrongOrder()
+	{
+		QFETCH(QString, lines);
+		QFETCH(QString, same);
+		const vector<string> found = KindsInText(lines.toStdString()), expect = KindsInText(same.toStdString());
+		QVERIFY(!expect.empty());
+		QCOMPARE(found, expect);
+	}
+
+	void dsfTextDoubledPoints()											// of a polygon with curves: textures and walls stay with their points
+	{
+		Doc doc = NewDoc();
+		const QTemporaryDir dir;
+		const string path = dir.filePath("in.txt").toStdString();
+		QFile file(QString::fromStdString(path));
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write("PROPERTY sim/west -71\nPROPERTY sim/east -70\nPROPERTY sim/north 42\nPROPERTY sim/south 41\nPROPERTY sim/overlay 1\nPOLYGON_DEF test/a.pol\nPOLYGON_DEF test/a.fac\n"
+			"BEGIN_POLYGON 0 65535 8\nBEGIN_WINDING\n"				// two points have the same place in the texture
+			"POLYGON_POINT -70.9 41.1 -70.9 41.1 0 0 0 0\nPOLYGON_POINT -70.8 41.1 -70.8 41.1 1 0 1 0\nPOLYGON_POINT -70.8 41.2 -70.8 41.2 1 0 1 0\nPOLYGON_POINT -70.9 41.2 -70.9 41.2 0 1 0 1\n"
+			"END_WINDING\nEND_POLYGON\n"
+			"BEGIN_POLYGON 1 10 5\nBEGIN_WINDING\n"
+			"POLYGON_POINT -70.9 41.1 1 -70.9 41.1\nPOLYGON_POINT -70.9 41.1 1 -70.9 41.1\nPOLYGON_POINT -70.8 41.1 2 -70.75 41.1\nPOLYGON_POINT -70.8 41.1 2 -70.8 41.1\nPOLYGON_POINT -70.8 41.1 2 -70.8 41.15\nPOLYGON_POINT -70.8 41.2 3 -70.8 41.2\n"
+			"END_WINDING\nEND_POLYGON\n");
+		file.close();
+		WED_Thing * wrl = WED_GetWorld(doc.d);
+		wrl->StartOperation("Import DSF");
+		const int result = WED_ImportText(path.c_str(), wrl);
+		wrl->CommitOperation();
+		QCOMPARE(result, int(dsf_ErrOK));
+		WED_DrapedOrthophoto * ortho = FindKind<WED_DrapedOrthophoto>(wrl);
+		QVERIFY(ortho && ortho->GetNthChild(0)->CountChildren() == 4);
+		const Point2 places[] = { Point2(0, 0), Point2(1, 0), Point2(1, 1), Point2(0, 1) };		// WED_DrapedOrthophoto::Redrape spreads what all of them cover over the four corners
+		for (int n = 0; n < 4; ++n)
+		{
+			Point2 at;
+			dynamic_cast<IGISPoint *>(ortho->GetNthChild(0)->GetNthChild(n))->GetLocation(gis_UV, at);
+			QVERIFY2(at == places[n], qPrintable(QString("%1: %2 %3").arg(n).arg(at.x()).arg(at.y())));
+		}
+		WED_FacadePlacement * facade = FindKind<WED_FacadePlacement>(wrl);
+		QVERIFY(facade && facade->GetNthChild(0)->CountChildren() == 3);
+		for (int n = 0; n < 3; ++n) QCOMPARE(dynamic_cast<WED_FacadeNode *>(facade->GetNthChild(0)->GetNthChild(n))->GetWallType(), n + 1);
+		const auto split = dynamic_cast<IGISPoint_Bezier *>(facade->GetNthChild(0)->GetNthChild(1));	// it had three lines
+		Point2 lo, hi;
+		QVERIFY(split->IsSplit() && split->GetControlHandleLo(gis_Geo, lo) && split->GetControlHandleHi(gis_Geo, hi));
+		QVERIFY(fabs(lo.x() + 70.85) < 1e-9 && fabs(lo.y() - 41.1) < 1e-9 && fabs(hi.x() + 70.8) < 1e-9 && fabs(hi.y() - 41.15) < 1e-9);
+	}
+
+	void dsfRoadFromShapePoint()										// in a binary DSF: its first point has no number of a node
+	{
+		const QTemporaryDir dir;
+		const string txt = dir.filePath("in.txt").toStdString(), dsf = dir.filePath("in.dsf").toStdString();
+		QFile file(QString::fromStdString(txt));
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write("PROPERTY sim/west -71\nPROPERTY sim/east -70\nPROPERTY sim/north 42\nPROPERTY sim/south 41\nPROPERTY sim/overlay 1\nNETWORK_DEF test/roads.net\n"
+			"BEGIN_SEGMENT 0 0 0 -70.9 41.1 0\nEND_SEGMENT 2 -70.8 41.1 0\n");
+		file.close();
+		QVERIFY(Text2DSF(txt.c_str(), dsf.c_str()));
+		Doc doc = NewDoc();
+		WED_Thing * wrl = WED_GetWorld(doc.d);
+		wrl->StartOperation("Import DSF");
+		const int result = DSF_Import(dsf.c_str(), wrl);
+		wrl->CommitOperation();
+		QCOMPARE(result, int(dsf_ErrOK));
+		QVERIFY(!FindKind<WED_RoadEdge>(wrl));
+	}
+
+	void dsfTextRasterNotOpened_data()									// WED has no use for the file that the text names
+	{
+		QTest::addColumn<QString>("line");
+		QTest::newRow("no such file") << "RASTER_DATA version=1 bpp=2 flags=1 width=10 height=10 scale=1.0 offset=0.0 nowhere.raw";
+		QTest::newRow("a lot of memory") << "RASTER_DATA version=1 bpp=1 flags=1 width=46340 height=46340 scale=1.0 offset=0.0 nowhere.raw";
+		QTest::newRow("more than an int holds") << "RASTER_DATA version=1 bpp=255 flags=1 width=4294967295 height=4294967295 scale=1.0 offset=0.0 nowhere.raw";
+	}
+	void dsfTextRasterNotOpened()
+	{
+		QFETCH(QString, line);
+		const vector<string> found = KindsInText("RASTER_DEF elevation\n" + line.toStdString()), expect = KindsInText("");
+		QVERIFY(!expect.empty());
+		QCOMPARE(found, expect);
+	}
+
+	void dsfToolRaster_data()											// DSFTool does, wherever it is
+	{
+		QTest::addColumn<QString>("size");
+		QTest::addColumn<int>("bytes");									// in the file, -1 without one
+		QTest::addColumn<bool>("works");
+		const QString normal = "bpp=2 flags=1 width=30 height=20";
+		QTest::newRow("fits") << normal << 1200 << true;
+		QTest::newRow("longer file") << normal << 1300 << true;
+		QTest::newRow("shorter file") << normal << 1199 << false;
+		QTest::newRow("no file") << normal << -1 << false;
+		QTest::newRow("2^32 bytes") << "bpp=1 flags=1 width=65536 height=65536" << 1200 << false;		// 0 as an int
+		QTest::newRow("2^32 + 1200 bytes") << "bpp=4 flags=1 width=4 height=268435531" << 1200 << false;
+		QTest::newRow("2^64 bytes") << "bpp=4 flags=1 width=2147483648 height=2147483648" << 1200 << false;
+	}
+	void dsfToolRaster()
+	{
+		QFETCH(QString, size);
+		QFETCH(int, bytes);
+		QFETCH(bool, works);
+		const QTemporaryDir dir;
+		QVERIFY(QDir(dir.path()).mkpath("sub/folder"));
+		QByteArray data;
+		for (int n = 0; n < bytes; ++n) data += char(n * 7 + n / 256);
+		QFile raw(dir.filePath("sub/folder/a b.raw")), file(dir.filePath("in.txt"));
+		if (bytes >= 0) QVERIFY(raw.open(QIODevice::WriteOnly) && raw.write(data) == bytes);
+		raw.close();
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write("PROPERTY sim/west -71\nPROPERTY sim/east -70\nPROPERTY sim/north 42\nPROPERTY sim/south 41\nRASTER_DEF elevation\nRASTER_DATA version=1 " + size.toUtf8() +
+			" scale=1.0 offset=0.0 " + raw.fileName().toUtf8() + "\n");
+		file.close();
+		string dsf = dir.filePath("out.dsf").toStdString();
+		QCOMPARE(Text2DSF(file.fileName().toUtf8(), dsf.c_str()), works);
+		if (!works) return;
+		char * in[] = { dsf.data() };
+		const QString back = dir.filePath("sub/back.txt");
+		QVERIFY(DSF2Text(in, 1, back.toUtf8()));
+		QFile again(back + ".elevation.raw");
+		QVERIFY(again.open(QIODevice::ReadOnly));
+		QVERIFY(again.readAll() == data.left(1200));
 	}
 
 	void gatewayPackLeavesPackageAlone_data()							// whatever the names in the pack and those of the user's files are

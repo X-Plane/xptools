@@ -1614,3 +1614,11 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reason:** it is as wide as it can be there, so the size says nothing about what the user wants on the large screen. Splitters that he moves count as before. A real full screen at opening would hide menus and other programs unasked.
 - **Cost:** who makes a window smaller and then maximizes it finds the size of the file again, not that of the smaller one. That one was never stored for a maximized window.
 - **Reverse:** `GUI_Window::GetBoundsToStore`, `XWin::IsMaximized`.
+
+## 200. Which files RASTER_DATA may open (2026-12-28, old bugs in files)
+
+- **Question:** `RASTER_DATA` in the text of a DSF names a file, and a text from the Gateway could name any on the disk. The punch list wanted no file for WED, and for DSFTool only names without a folder.
+- **Choice:** none for WED. DSFTool opens every path, as before, but checks the size.
+- **Reason:** WED throws the data away. DSFTool itself writes paths with folders, so `--text2dsf` could no longer read what `--dsf2text` wrote. There the user picks the text himself.
+- **Cost:** a pack or a text whose raster file is missing now comes in, where the import failed before. DSFTool refuses more than 2^31 - 1 bytes; before, such a size wrapped round.
+- **Reverse:** `in_cbs` at `RASTER_DATA` in `DSF2Text.cpp`.

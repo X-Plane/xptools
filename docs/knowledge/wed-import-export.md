@@ -331,7 +331,11 @@ The import knows no panes: it gives back the IDs of the groups it has made, and 
   they replaced files of the user, and saving those is hard: `XGWA.dat` also opens `xgwa.dat`, as `x_fopen` ignores the case. Only `<ID>.zip`, `<ID>.dat` and `<ID>.txt` are written. Packages can still have such files from imports with an
   earlier WED. The upload to the Gateway still has its temporary things in the package.
 - **A type without a definition in the `.txt` (or in a DSF) is skipped,** with a line in the log: `OBJECT`, `BEGIN_POLYGON` and `BEGIN_SEGMENT` index the tables of `DSF_Importer`, and neither
-  `DSF2Text.cpp` nor DSFLib checks the number. Other faults of the text aren't all caught ([punch list](../bug-punch-list.md)).
+  `DSF2Text.cpp` nor DSFLib checks the number.
+- **Commands in a wrong order are skipped too,** as `DSF_Importer` keeps track of what is open: `accum_road` isn't empty in a road, `poly` or `ring` is set in a polygon, `in_winding` in a ring.
+  An end or a point without its start does nothing. A polygon or a ring without its end is closed by the next one or by the end of the file; a road without its end is dropped. A ring without points
+  and a polygon without a ring are left out, as `WED_GISPolygon::GetOuterRing` crashes without a ring. A binary DSF can do some of this too, for example a road that starts with a shape point.
+- **Walls and texture coordinates follow the place of their point.** In a polygon with curves, points at the same place become one node. Don't merge the `uvs` by their own values: different points can have the same.
 - It reads the zip with minizip and not `FileSet_Open`: that also takes tarballs, returns null for a file it can't unpack, ignores checksums, and asks for as much memory as the zip says.
 - The caller has to save text that is typed in a table first (`GUI_TextTable::EndOpenEdits`), as the import changes the selection.
 

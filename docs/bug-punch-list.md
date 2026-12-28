@@ -123,21 +123,9 @@ See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md).
 
 ### text2dsf parsing gaps
 Never parses `END_SEGMENT_CURVED`; silently drops vertices whose coordinate count doesn't match the
-declared depth.
+declared depth. `BEGIN_POLYGON` without a number of coordinates, which the readme allows, keeps the count of the polygon before.
+In DSFTool, commands in a wrong order (a point without a `BEGIN_WINDING`, `END_SEGMENT` alone) go to DSFLib's writer, which crashes on them. WED's import skips them.
 See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#dsftool-and-the-dsf2text-format-srcdsftools).
-
-### text2dsf and a text import open any file that the text names
-`RASTER_DATA` in `src/DSFTools/DSF2Text.cpp:551` opens the path at its end as it is, for example one outside the package, and first asks for as much memory as the text says:
-`bytes_per_pixel * width * height` as an `int`, which can overflow, and the result of `malloc` isn't checked. WED's import throws the data away, and nothing is sent, but a text from
-the Gateway is read with the same code: it can make WED open a device or a pipe (and wait) or crash. Found by reading, 2026-12-26.
-Fix: don't open the file for WED, whose `AddRasterData` does nothing. For DSFTool take only names without a folder in front, and check the size against the file's.
-See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#dsftool-and-the-dsf2text-format-srcdsftools).
-
-### A DSF or a text with its commands in a wrong order can crash the import
-`WED_DSFImport.cpp` skips types without a definition, but counts on the order of the rest: `END_SEGMENT` without a `BEGIN_SEGMENT` (`accum_road[0]`), a ring without points in a
-polygon with curves (`pts.front()`), an autogen polygon without a ring (`GetNthChild(0)`). The same code reads packs of the Gateway. Found by reading, 2026-12-26.
-Fix: skip such an item, as for a type without a definition.
-See [wed-import-export.md](knowledge/wed-import-export.md).
 
 ### Writing a compressed DDS overflows its buffer if a side is 8 pixels or less
 Priority: medium. An existing .dds is lost when DDSTool crashes on an image with a side of 8 pixels or less: the output

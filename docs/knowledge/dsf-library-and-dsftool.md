@@ -113,7 +113,7 @@ also stale: WED uses 32.
 ### Raster data ownership differs between read and write
 
 - **Write:** `AddRasterData` stores only the `void *`. The buffer must stay alive until
-  `DSFWriteToFile`, and DSFLib never frees it (Text2DSF `malloc`s it and leaks it on purpose).
+  `DSFWriteToFile`, and DSFLib never frees it (`Text2DSF` keeps it in a list until the file is written).
   Bytes go out raw with `fwrite`, with no endian swap.
 - **Read:** the `data` pointer points into the file image, which `DSFReadFile` frees on return.
   Copy it inside the callback, as `WED_TerrainLayer` does.
@@ -264,8 +264,11 @@ The patch depth reported to `BeginPatch_f` is the depth of the pool selected whe
 - **Raster round trip:** dsf2text writes `<outfile>.<rastername>.raw` next to the text file
   and puts that path on the `RASTER_DATA` line. When the output is stdout, no raw file is
   written and the line has no filename, so text2dsf skips it and the raster is lost.
+- **`RASTER_DATA` opens a file only for DSFTool.** Its path may have folders, as dsf2text writes such paths itself. The size comes from the text: more than 2^31 - 1 bytes is an error,
+  and memory grows only while the file has data. `Text2DSFWithWriter` (WED) leaves the line out, because such a text can come from the Gateway and name any file, device or pipe.
 - `Text2DSFWithWriter(file, cbs, ref)` lets a caller push text through its *own* callbacks.
-  WED's text-DSF import works this way.
+  WED's text-DSF import works this way. The callbacks come in the order of the text, whatever that is: nothing checks that a point has a ring or that a type is defined.
+  `DSF_Importer` does that itself; DSFLib's writer doesn't and crashes ([punch list](../bug-punch-list.md)).
 
 ### Where `README.dsf2text` disagrees with the code
 

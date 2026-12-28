@@ -26,7 +26,8 @@
 
 struct	DSFCallbacks_t;
 
-// Scan a text file, shovel it into a writer.
+// Scan a text file, shovel it into a writer. RASTER_DATA is left out, as it names another file to read.
+// Commands arrive in the order of the text, whatever that is.
 bool Text2DSFWithWriter(const char * inFileName, DSFCallbacks_t * cbs, void * writer);
 
 // Complete translation - text to binary.

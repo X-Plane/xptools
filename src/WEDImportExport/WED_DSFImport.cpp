@@ -131,7 +131,8 @@ static const char * k_dsf_cat_names[dsf_cat_DIM] = {
 class	DSF_Importer {
 public:
 
-	DSF_Importer() : is_overlay(false), dsf_cat_filter(dsf_filter_all), filter_on(false) ,is_in_bounds(false)
+	DSF_Importer() : is_overlay(false), dsf_cat_filter(dsf_filter_all), filter_on(false) ,is_in_bounds(false),
+		ring(NULL), poly(NULL), in_winding(false), want_uv(false), want_bezier(false), want_wall(false), autogen_rings(0), autogen_spelling(-1)
 	{
 		for(int n = 0; n < 7; ++n)
 			req_level_obj[n] = req_level_agp[n] = req_level_fac[n] = -1;
@@ -175,8 +176,9 @@ public:
 
 	vector<BezierPoint2>pts,uvs;
 	vector<int>			walls;
-	WED_Thing *			ring;
-	WED_Thing *			poly;
+	WED_Thing *			ring;				// Lines and strings have no poly, they are the ring.
+	WED_Thing *			poly;				// Both NULL: no polygon is open, or it is skipped.
+	bool				in_winding;
 	bool				want_uv;
 	bool				want_bezier;
 	bool				want_wall;
@@ -238,7 +240,7 @@ public:
 
 	vector<WED_ExclusionZone *> accum_exclusions;
 
-	vector<pair<Point2, int> >	accum_road;
+	vector<pair<Point2, int> >	accum_road;			// empty: no road is open
 	pair<int, int>		accum_road_type;
 
 #if !NO_NET
@@ -506,8 +508,7 @@ public:
 		DSF_Importer * me = (DSF_Importer *) inRef;
 		if(me->dsf_cat_filter & dsf_filter_roads && !me->filter_on)
 		{
-			DebugAssert(me->accum_road.empty());
-
+			me->accum_road.clear();				// of one without an end
 			me->road_start_ID = (unsigned int) inCoordinates[3];
 			me->accum_road_type = make_pair(inNetworkType, inNetworkSubtype);
 			me->accum_road.push_back(make_pair(Point2(inCoordinates[0], inCoordinates[1]), int(inCoordinates[2])));
@@ -522,7 +523,7 @@ public:
 	{
 #if !NO_NET
 		DSF_Importer * me = (DSF_Importer *) inRef;
-		if(me->dsf_cat_filter & dsf_filter_roads && !me->filter_on)
+		if(!me->accum_road.empty())
 			me->accum_road.push_back(make_pair(Point2(inCoordinates[0], inCoordinates[1]), int(inCoordinates[2])));
 #endif
 	}
@@ -535,6 +536,11 @@ public:
 #if !NO_NET
 		DSF_Importer * me = (DSF_Importer *) inRef;
 		if(!(me->dsf_cat_filter & dsf_filter_roads) || me->filter_on) return;
+		if(me->accum_road.empty())
+		{
+			LOG_MSG("E/DSFi End of a road without its start skipped\n");
+			return;
+		}
 
 		if (!me->cull_bounds.empty())
 		{
@@ -551,7 +557,6 @@ public:
 				return;
 			}
 		}
-		DebugAssert(me->accum_road.size() > 0);
 		if((unsigned int) me->accum_road_type.first >= me->net_table.size())
 		{
 			LOG_MSG("E/DSFi Road of undefined type %d skipped\n", me->accum_road_type.first);
@@ -677,8 +682,7 @@ public:
 					void *			inRef)
 	{
 		DSF_Importer * me = (DSF_Importer *) inRef;
-		me->poly = NULL;
-		me->ring = NULL;
+		EndPolygon(inRef);						// of one without an end
 		me->want_uv = false;
 		me->want_wall = false;
 		me->want_bezier = false;
@@ -776,6 +780,11 @@ public:
 		else if(me->dsf_cat_filter & dsf_filter_draped_poly && !me->filter_on && (end_match(r,".pol") || end_match(r,".agb")))
 		{
 			me->want_uv=inParam == 65535;
+			if(me->want_uv && inCoordDepth < 4)
+			{
+				LOG_MSG("E/DSFi Textured polygon without texture coordinates skipped\n");
+				return;
+			}
 			me->want_bezier=me->want_uv ? (inCoordDepth == 8) : (inCoordDepth == 4);
 			std::replace(r.begin(), r.end(), '\\', '/');  // DSF created with older windows WED used backslash for local orthophoto paths
 			if(me->want_uv)
@@ -820,6 +829,10 @@ public:
 					void *			inRef)
 	{
 		DSF_Importer * me = (DSF_Importer *) inRef;
+		if(me->poly == NULL && me->ring == NULL)
+			return;
+		EndPolygonWinding(inRef);				// of one without an end
+		me->in_winding = true;
 		me->pts.clear();
 		me->walls.clear();
 		me->uvs.clear();
@@ -841,7 +854,8 @@ public:
 					void *			inRef)
 	{
 		DSF_Importer * me = (DSF_Importer *) inRef;
-		WED_Thing * node;
+		if(!me->in_winding)
+			return;
 		if(me->want_wall && me->want_bezier)
 		{
 			BezierPoint2	p;
@@ -926,41 +940,47 @@ public:
 	{
 		DSF_Importer * me = (DSF_Importer *) inRef;
 
-		if(me->ring == NULL)
+		if(!me->in_winding)
 			return;
+		me->in_winding = false;
+
+		if(me->pts.empty())						// DSFLib leaves it out too when it writes
+		{
+			if(me->poly != NULL)
+			{
+				me->ring->SetParent(NULL, 0);
+				me->ring->Delete();
+				me->ring = NULL;
+			}
+			return;
+		}
 
 		if(me->want_bezier)
 		{
 			vector<BezierPoint2>	pc, uc;
+			vector<int>				wc;
 //			debug_it(me->pts);
 //			debug_it(me->uvs);
 
-			BezierPointSeqFromTriple(me->pts.begin(),me->pts.end(), back_inserter(pc));
-			me->pts.swap(pc);
-
-			if(me->want_wall)
+			// Points at the same place become one. Its wall and texture coordinates are found by the place too: their own values
+			// can be the same for different points.
+			for(size_t s = 0, e; s < me->pts.size(); s = e)
 			{
-				vector<int> wc;
-				auto w = me->walls.begin();
-				for(auto p : me->pts)
+				for(e = s + 1; e < me->pts.size() && me->pts[e].pt == me->pts[s].pt; ++e) { }
+				BezierPointSeqFromTriple(me->pts.begin() + s, me->pts.begin() + e, back_inserter(pc));
+				if(me->want_wall)
+					wc.push_back(me->walls[s]);
+				if(me->want_uv)
 				{
-					wc.push_back(*w++);
-					if(p.is_split())
-					{
-						w++;
-						if(p.has_lo() && p.has_hi()) w++;
-					}
+					uc.push_back(me->uvs[s]);
+					uc.back().hi = me->uvs[e-1].hi;
 				}
-				me->walls.swap(wc);
 			}
+			me->pts.swap(pc);
+			me->walls.swap(wc);
+			me->uvs.swap(uc);
 
-			if(me->want_uv)
-			{
-				BezierPointSeqFromTriple(me->uvs.begin(),me->uvs.end(), back_inserter(uc));
-				me->uvs.swap(uc);
-			}
-
-			if(me->pts.front().pt == me->pts.back().pt)
+			if(me->pts.size() > 1 && me->pts.front().pt == me->pts.back().pt)
 			{
 				me->pts.front().lo = me->pts.back().lo;
 				me->pts.pop_back();
@@ -1047,8 +1067,23 @@ public:
 					void *			inRef)
 	{
 		DSF_Importer * me = (DSF_Importer *) inRef;
+		EndPolygonWinding(inRef);				// if it is without an end
 
-		if(me->poly && me->poly->GetClass() == WED_AutogenPlacement::sClass)
+		WED_Thing * item = me->poly ? me->poly : me->ring;
+		if(item && item->CountChildren() == 0)	// WED can't draw a polygon without a ring
+		{
+			LOG_MSG("E/DSFi Polygon without points skipped\n");
+			item->SetParent(NULL, 0);
+			item->Delete();
+			me->poly = NULL;
+		}
+		if(me->poly == NULL)
+		{
+			me->ring = NULL;
+			return;
+		}
+
+		if(me->poly->GetClass() == WED_AutogenPlacement::sClass)
 		{
 			// make a single winding out of all connected windings
 			int n_wdg = me->poly->CountChildren() - 1;
@@ -1131,7 +1166,7 @@ public:
 				}
 				-- n_wdg;
 			}
-			if(first_pt == last_pt)
+			if(first_pt == last_pt && me->ring->CountChildren() > 1)
             {
                 WED_Thing *t = me->ring->GetNthChild(me->ring->CountChildren()-1);
                 t->SetParent(NULL,0);
@@ -1155,6 +1190,7 @@ public:
 		}
 
 		me->poly = NULL;
+		me->ring = NULL;
 	}
 
 	static void AddRasterData(
@@ -1194,6 +1230,7 @@ public:
 
 		LOG_MSG("I/DSF Importing binary DSF from %s\n",file_name);
 		int res = DSFReadFile(file_name, malloc, free, &cb, NULL, this);
+		EndPolygon(this);
 
 		return res;
 	}
@@ -1211,6 +1248,7 @@ public:
 
 		LOG_MSG("I/DSF Importing text DSF from %s\n",file_name);
 		int ok = Text2DSFWithWriter(file_name, &cb, this);
+		EndPolygon(this);						// if the text stops inside of one
 
 		return ok != 0 ? dsf_ErrOK : dsf_ErrCouldNotReadFile;
 	}
