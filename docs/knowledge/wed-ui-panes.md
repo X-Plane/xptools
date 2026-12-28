@@ -298,8 +298,7 @@ What the new property table is to use, and later the map's tool options. Only th
 - `WED_WriteProperty` writes only where `can_edit` is set: not the world, not Locked or Hidden of a polygon's ring, not the name of a route on a runway. The old one
   checked that in the cell only, so "apply to all" wrote them, and it set a ring's lock to 0.
 - What has the value already is left alone. Each value is **read back** after the write, as setters round or refuse. If nothing differs from before, the command is
-  aborted: an empty commit makes no step but marks the document as changed for good (`mSavedGone`). For a `WED_DrapedOrthophoto` the result is true although
-  there is no step, as its edits bypass undo (punch list).
+  aborted: an empty commit makes no step but marks the document as changed for good (`mSavedGone`).
 - Numbers are compared exactly. So a length that is typed as it is shown is a step, if the runway isn't exactly that long.
 - Sets: 0 is none and is left out first. So the value of a taxiway with one line on only some of its sides, {0, line}, can be written to others, and gives all their sides that line.
   An exclusive property then refuses a set of more than one (a taxiway with different lines), and all refuse a negative value (a line of an unknown kind). The old table never

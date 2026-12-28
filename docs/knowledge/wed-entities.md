@@ -165,8 +165,8 @@ element across the whole class chain, because the first match wins.
 ### `PropEditCallback` overrides
 
 - An override must still call `StateChanged` when `before` is true, either directly (`WED_Runway`,
-  `WED_TaxiRoute`) or by chaining to the base (`WED_GISPoint`). `WED_DrapedOrthophoto` doesn't, so its
-  property edits can't be undone (known bug, see the punch list).
+  `WED_TaxiRoute`) or by chaining to the base (`WED_GISPoint`). `WED_DrapedOrthophoto` did not until
+  2026-12-28: most of its edits were no undo step, and undo left the texture's edges changed while the nodes went back.
 - `WED_Runway` and `WED_TaxiRoute` keep before-and-after state in **function-local statics**. That
   isn't re-entrant, and it assumes before/after pairs are never interleaved across objects.
 - `WED_Runway::PropEditCallback` ("Smart Runway Rename") runs on *any* runway property edit. When the

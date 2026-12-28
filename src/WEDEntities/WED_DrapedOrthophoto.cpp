@@ -235,6 +235,7 @@ void  WED_DrapedOrthophoto::PropEditCallback(int before)
 		fflush(stdout);
 	}
 #else
+	if (before) StateChanged(wed_Change_Properties);
 	if (!before) Redrape(0);  // updProp=0 prevents the function to issue any property updates.
 	                          // Since we're here in a callback called from a property update, we would get into a infinite reciursive call loop
 #endif

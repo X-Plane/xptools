@@ -13349,6 +13349,43 @@ private Q_SLOTS:
 		QVERIFY(doc.Content() == before);
 	}
 
+	void orthophotoEditIsUndone_data()
+	{
+		QTest::addColumn<QString>("name");
+		QTest::addColumn<QVariant>("value");
+		QTest::addColumn<bool>("drapes");						// moves the texture
+		QTest::newRow("Texture Top")	<< "Texture Top" << QVariant(0.5) << true;
+		QTest::newRow("Resource")		<< "Resource" << QVariant(QString("photo.pol")) << false;
+		QTest::newRow("Name")			<< "Name" << QVariant(QString("Field")) << false;
+		QTest::newRow("Locked")			<< "Locked" << QVariant(true) << false;
+	}
+	void orthophotoEditIsUndone()
+	{
+		QFETCH(QString, name);
+		QFETCH(QVariant, value);
+		QFETCH(bool, drapes);
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), QByteArray(kPhoto).replace("\"photo.png\"", "\"photo.png\", \"draped_orthophoto.tex_top\": 1.0, \"draped_orthophoto.tex_right\": 1.0").constData()), string());
+		WED_Thing * photo = doc.Find("photo");
+		WED_Thing * corner = photo->GetNthChild(0)->GetNthChild(2);
+		doc.d->Save();
+		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
+		QVERIFY(IsStored(corner, "texture_node.t", "1.0"));
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(WED_WriteProperty({ photo }, name.toStdString(), ValueFor(photo, name.toStdString(), value))); }), QStringList("Change " + name));
+		QVERIFY(IsStored(corner, "texture_node.t", drapes ? "0.5" : "1.0"));
+		const QByteArray after = JsonOf(WED_GetWorld(doc.d));
+		QVERIFY(after != before);
+		for (int n = 0; n < 2; ++n)
+		{
+			doc.w->HandleCommand(gui_Undo);
+			QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+			QVERIFY(!doc.d->IsDirty());
+			doc.w->HandleCommand(gui_Redo);
+			QCOMPARE(JsonOf(WED_GetWorld(doc.d)), after);
+		}
+	}
+
 	static QByteArray	JsonOf(WED_Thing * thing)				// with all that is in it, without IDs
 	{
 		WED_MCPDumpOptions options;

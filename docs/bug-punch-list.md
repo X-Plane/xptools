@@ -50,19 +50,6 @@ so edits made inside commands aren't captured. The heuristics of a pack export w
 `WED_Airport::SetNthProperty` does).
 See [wed-entities.md](knowledge/wed-entities.md#writing-value-directly-bypasses-undo).
 
-### Property edits of a draped orthophoto can't be undone
-`WED_DrapedOrthophoto::PropEditCallback` (`src/WEDEntities/WED_DrapedOrthophoto.cpp:219`) is the only override that never calls
-`StateChanged()`, so the undo system doesn't see the edit. Observed 2026-12-24 on Windows:
-- Resource and Decal: no undo step. Ctrl+Z then undoes the step before that. Right after an import it removes the whole
-  orthophoto; redo brings it back. The document does become dirty, and saving writes the new value.
-- Texture Top: Ctrl+Z restores the nodes, which `Redrape` moved, but the property keeps the new value. The two no longer match.
-- The property pane isn't told either. After changing Resource from an image to a `.pol` it keeps the old rows until the selection
-  changes. The Decal row is empty then.
-
-From source, not tried: the other properties of the class (Name, Locked, Texture Heading, ...) go the same way.
-Fix: `if (before) StateChanged(wed_Change_Properties);` first in the callback.
-See [wed-entities.md](knowledge/wed-entities.md#propeditcallback-overrides).
-
 ### Audit `doc/xml_compatibility` — may be stale since 2.5
 `WED_DocumentWindow` `msg_DocWillSave` handler writes a hard-coded `205`. Policy (2026-09-25): bump
 on every format change. Check what 2.6 / 2.7 added since the 2.5 tag — new `DEFINE_PERSISTENT`
