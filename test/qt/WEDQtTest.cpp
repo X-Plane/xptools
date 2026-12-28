@@ -111,6 +111,7 @@
 #include "WED_AirportChain.h"
 #include "WED_AirportNode.h"
 #include "WED_AirportSign.h"
+#include "WED_EnumSystem.h"
 #include "WED_Taxiway.h"
 #include "WED_ToolUtils.h"
 #include "WED_Url.h"
@@ -5301,6 +5302,77 @@ private Q_SLOTS:
 		QVERIFY(QFileInfo(name).isFile());
 		const QString kept = QFileInfo(name).path() + "/earth.wed.damaged.xml";
 		QVERIFY(IBM ? ReadAll(kept.toStdString()) == saved : QFileInfo(kept).isDir());
+	}
+
+	void unknownChoiceIsLeftOut()								// a value of a newer WED. No name of ours can be written for it, and -1 made Save crash.
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		const QByteArray good = ReadAll(doc.File());
+		const string name = doc.File();
+		auto put = [&](const QByteArray& xml)
+		{
+			QFile f(QString::fromStdString(name));
+			QVERIFY(f.open(QIODevice::WriteOnly) && f.write(xml) == xml.size());
+		};
+		auto surface_of = [](const WED_Taxiway * t)
+		{
+			PropertyVal_t val;
+			t->GetNthProperty(t->FindProperty("Surface"), val);
+			return val.int_val;
+		};
+		const QRegularExpression surface(" surface=\"[^\"]*\"");
+		QString newer = QString::fromUtf8(good);
+		QCOMPARE(newer.count(surface), 1);
+		const QString without = QString(newer).remove(surface);
+		put(newer.replace(surface, " surface=\"Moon dust\"").toUtf8());
+		doc.d->SetDirty();
+		sAnswers = { 1 };
+		doc.d->Revert();
+		WED_Taxiway * taxi = dynamic_cast<WED_Taxiway *>(doc.Find("Taxi"));
+		QVERIFY(taxi && sAlerts.isEmpty());
+		QCOMPARE(surface_of(taxi), -1);
+		doc.Select("Taxi");										// so its properties are shown
+		WaitForFrame(doc);
+
+		QVERIFY(doc.d->Save());
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY2(sAlerts[0].contains("'Taxi': Surface"), qPrintable(sAlerts[0]));
+		QVERIFY(sAlertsInCommand.isEmpty());
+		auto lines = [](const QString& xml)						// of the objects without what changes with the selection. Their order isn't fixed.
+		{
+			QStringList all = xml.split('\n').filter(QRegularExpression("taxiway|runway|facade|point|hierarchy|marking"));
+			all.sort();
+			return all;
+		};
+		QCOMPARE(lines(QString::fromUtf8(ReadAll(name))), lines(without));
+		doc.Select("Hangar");
+		QVERIFY(doc.d->Save());
+		QCOMPARE(sAlerts.size(), 1);							// the user knows
+
+		// A member of a set, which only an import could bring in
+		WED_AirportNode * node = dynamic_cast<WED_AirportNode *>(doc.Find("Taxi")->GetNthChild(0)->GetNthChild(0));
+		QVERIFY(node);
+		node->StartCommand("Lines");
+		node->SetAttributes({ -1, line_SolidYellow });
+		node->CommitCommand();
+		QVERIFY(doc.d->Save());
+		QCOMPARE(sAlerts.size(), 2);
+		QVERIFY2(sAlerts[1].contains("Attributes") && sAlerts[1].contains("'Taxi': Surface"), qPrintable(sAlerts[1]));
+		QVERIFY(!ReadAll(name).contains("<marking/>"));
+
+		doc.d->SetDirty();
+		sAnswers = { 1 };
+		doc.d->Revert();
+		taxi = dynamic_cast<WED_Taxiway *>(doc.Find("Taxi"));
+		QVERIFY(taxi && ENUM_Domain(surface_of(taxi)) == Surface_Type);
+		node = dynamic_cast<WED_AirportNode *>(taxi->GetNthChild(0)->GetNthChild(0));
+		set<int> lines_now;
+		node->GetAttributes(lines_now);
+		QVERIFY(lines_now == set<int>{ line_SolidYellow });
+		QVERIFY(doc.d->Save());
+		QCOMPARE(sAlerts.size(), 2);
 	}
 
 	void openingWhileTheDiskIsAway()							// that isn't a new package: WED would write an empty one over it

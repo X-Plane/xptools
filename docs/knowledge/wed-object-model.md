@@ -321,9 +321,11 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
   - An unknown `class=` is a hard load failure.
   - Enums are stored as their **description string** (`ENUM_Desc`) and read back with
     `ENUM_LookupDesc`, so renumbering enums is safe but renaming a description string turns the
-    value into `-1` in old files. Writing a `-1` enum later hands NULL to `add_attr_c_str`.
-    That is only caught by `DebugAssert`, so a release build would construct `std::string`
-    from NULL. [Needs Runtime]
+    value into `-1` in old files. So does a value of a newer WED. When saving, `ToXML` leaves
+    such a value out: the attribute, or the whole element of a set's member, as reading one without
+    `value` fails. Reading then gives the constructor's default. It is collected in
+    `gUnnamedValues`, and `Save` names object and property to the user, once until the list changes.
+    A bitfield with such a member still writes -1, which reads as all members.
   - Renaming a property's XML element or attribute name silently resets it to the default in
     every old file.
   - Several properties share one sub-element through `add_or_find_sub_element` (for example

@@ -1663,3 +1663,12 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reason:** validation refuses such a ring in every kind of item, and `WED_Repair` deletes it when the document is opened again, with an alert about corrupt contents.
 - **Cost:** a forest with a single tree is lost at the import, not only at the next opening.
 - **Reverse:** the two calls of `LogLostRing` in `WED_DSFImport.cpp`. The second is for autogen, whose rings can come in pieces of one point.
+
+## 203. Saving a choice that WED has no name for (2026-12-28, old bugs in files)
+
+- **Question:** a file of a newer WED can have a value that this one doesn't know. In memory it's -1, and Save crashed on it.
+- **Choice** (by the user of the Linux session): leave the value out, and name the object and the property, once until something changes. Refusing would keep them from saving all other work.
+- **Compatibility:** reading a file without the attribute gives the constructor's default, in every version. No new content, so `doc/xml_compatibility` stays. Known values are written as before.
+- **Also:** the old table of properties crashed when it drew such a value. It shows nothing now.
+- **Cost:** the value of the newer WED is lost. The message says so before the scenery is closed.
+- **Reverse:** `ToXML` of `WED_PropIntEnum` and `WED_PropIntEnumSet`.

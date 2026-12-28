@@ -279,3 +279,4 @@
 2026-12-28 | update | The second click of a double click: `WED_SecondClick` (was in GUI) also looks where it is; the library's list closes as every box of Qt → wed-ui-panes.md
 2026-12-28 | update | Taxi signs have an editor in Qt (`WED_SignWidget`) in the table of properties → wed-ui-panes.md
 2026-12-28 | fix | A read error while `earth.wed.xml` is opened ends as "can't be read", where WED hung → wed-object-model.md
+2026-12-28 | fix | A choice without a name (-1) is left out of `earth.wed.xml` and the user is told, where Save crashed → wed-object-model.md

@@ -135,7 +135,7 @@ private:
 		main_cut									// a save has failed and left this
 	};
 	void				SetMainFile(main_file_t what);
-	void				WriteXML(FILE * fi);
+	string				WriteXML(FILE * fi);					// Returns the properties that it had to leave out, a line for each
 	string				ReadXML(const string& fname, bool keep);		// Replaces the content, as one command. Returns the error,
 															// "" if none. After an error, and if !keep, all is as before.
 
@@ -150,6 +150,8 @@ private:
 	main_file_t			mMainFile;
 	long long			mMainFileSize;			// Size (-1 if unknown) and time of the file that mMainFile is about, unless main_good. If it has
 	time_t				mMainFileTime;			// others now, it's another file, or our cut one of unknown size. See Save.
+
+	string				mLeftOut;				// What the user has been told about: the last one from WriteXML
 
 	WED_Archive			mArchive;
 	WED_UndoMgr			mUndo;
