@@ -10589,7 +10589,8 @@ private Q_SLOTS:
 		const bool windows = view.style()->inherits("QWindowsVistaStyle");		// has the same names in all rows
 		QCOMPARE(icon(a, 1, QIcon::Selected).pixelColor(8, 10), windows ? colors.color(QPalette::Text) : QColor(255, 0, 0));
 		QCOMPARE(icon(a, 1), locked);
-		view.setPalette(QPalette(Qt::black));						// text turns white
+		const bool dark = view.palette().color(QPalette::Text).lightness() > 128;
+		view.setPalette(QPalette(dark ? Qt::white : Qt::black));	// text turns black, or white
 		QVERIFY(icon(a, 1) != locked);
 		lock(0);
 		WED_SetProperty(WED_GetWorld(doc.d), "Hidden", 1);			// it has no row, but counts
