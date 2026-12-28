@@ -34,6 +34,7 @@
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QProxyStyle>
+#include <QStyleFactory>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScrollBar>
@@ -15501,7 +15502,9 @@ private Q_SLOTS:
 						if (held)
 						{
 							key(QEvent::KeyPress, code, m, code == Qt::Key_Return ? "\r" : "\t");
+							const string next = t.Current();
 							repeat(code, m);
+							QCOMPARE(t.Current(), next);			// it goes on by one
 							key(QEvent::KeyRelease, code, m, "");
 						}
 						else for (int n = 0; n < 12; ++n) t.Key(code, m);
@@ -15510,6 +15513,19 @@ private Q_SLOTS:
 					if (code == Qt::Key_Return) QVERIFY(!t.Editor());
 					undo();
 				}
+
+		// Ctrl is let go before Return, which repeats once more before Qt saves
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			t.Cell("heading", column(shed));
+			t.Type("12.5");
+			key(QEvent::KeyPress, Qt::Key_Return, ctrl, "\r");
+			QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r", true);
+			key(QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier, "\r");
+			QTRY_VERIFY(!t.Editor());
+		}), one);
+		QVERIFY(heading(sign) == 12.5 && heading(shed) == 12.5);
+		undo();
 
 		// Something that is no value any more when Qt comes to save it
 		QCOMPARE(NewSteps(doc, [&]
@@ -15520,6 +15536,31 @@ private Q_SLOTS:
 			key(QEvent::KeyRelease, Qt::Key_Return, ctrl, "\r");
 			QTRY_VERIFY(!t.Editor());
 		}), QStringList());
+
+		// A key that is held opens nothing. On the Mac Return opens a field, and it would open again what it has just ended.
+		t.table->setFocus();
+		t.table->setCurrentIndex(t.Find("heading", column(shed)));
+		key(QEvent::KeyRelease, Qt::Key_F2, Qt::NoModifier, "");
+		QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyPress, APL ? Qt::Key_Return : Qt::Key_F2, Qt::NoModifier, "", true);
+		QVERIFY(!t.Editor());
+
+		// What has Ctrl or Alt for something else gives the value to nobody else, whether it ends the edit or not
+		const std::pair<int, Qt::KeyboardModifiers> others[] = { { Qt::Key_Down, ctrl }, { Qt::Key_Up, ctrl }, { Qt::Key_Down, Qt::AltModifier }, { Qt::Key_Up, Qt::AltModifier }, { Qt::Key_A, ctrl },
+			{ Qt::Key_Space, ctrl }, { Qt::Key_Space, Qt::AltModifier }, { 0, ctrl }, { 0, Qt::AltModifier } };		// 0: a click on another cell
+		for (auto& [code, m] : others)
+		{
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				t.Cell("heading", column(shed));
+				t.Type("12.5");
+				if (code)	t.Key(code, m);
+				else		t.Cell("Name", column(sign), m);
+				t.Leave();
+				QTRY_VERIFY(!t.Editor());
+			}), one);
+			QVERIFY(heading(sign) == straight && heading(shed) == 12.5);
+			undo();
+		}
 
 		// AltGr is Ctrl and Alt on Windows: only the one value
 		for (int code : { Qt::Key_Return, Qt::Key_Tab })
@@ -15938,7 +15979,11 @@ private Q_SLOTS:
 			{ "no list, Return", "" }, { "no list, end, save", "" }, { "no list, Down, end, save", "one" }, { "no list, Down, end, drop", "" }, { "no list, Down, Return", "one" },
 			{ "no list, Down, Ctrl+Return", "all" }, { "no list, Down, Ctrl+Tab", "all" }, { "no list, Ctrl+Return", "all" },
 			{ "no list, Ctrl+Tab", "" }, { "no list, Down, held Ctrl+Tab", "all" }, { "no list, Down, held Ctrl+Return", "all" }, { "no list, no choice, Ctrl+Return", "" },
-			{ "Ctrl+Tab", "" }, { "held Ctrl+Tab", "" }, { "Down, held Ctrl+Return", "all" } };
+			{ "Ctrl+Tab", "" }, { "held Ctrl+Tab", "" }, { "Down, held Ctrl+Return", "all" },
+			{ "Alt+Down", "" }, { "Down, Alt+Down", "" }, { "F4", "" }, { "Down, F4", "" }, { "Down, Ctrl+F4", "" }, { "Down, Alt+Up, Alt+Down", "" },
+			{ "Down, Ctrl+Space, Escape", "" }, { "Down, Alt+Space, Escape", "" }, { "Down, repeated Ctrl+Return, Escape", "" },
+			{ "no list, Alt+Up, end, save", "one" }, { "no list, Ctrl+Down, end, save", "" }, { "no list, Ctrl+Space, end, save", "" },
+			{ "keyboard goes", "" }, { "Down, keyboard goes", "" } };
 		for (auto& [kind, what] : kinds)
 			for (auto& [by, changes] : ends) QTest::addRow("%s, %s", kind, by) << what.first << what.second << by << changes;
 	}
@@ -15977,7 +16022,7 @@ private Q_SLOTS:
 			}
 			row = t.Box()->currentIndex();
 			QVERIFY(row >= 0);
-			const bool down = by.startsWith("Down") || by.startsWith("no list, Down");
+			const bool down = by.startsWith("Down") || by.startsWith("no list, Down");		// Alt+Down closes the list
 			const int to = down || by.contains("mouse") ? (row + 1) % t.Box()->count() : row;
 			if (down)
 			{
@@ -15987,7 +16032,38 @@ private Q_SLOTS:
 			}
 			picked = t.Box()->itemData(to).toInt();
 			if (by.contains("mouse")) t.Pick(to, m);
-			if (by.contains("end"))
+			// Keys whose Ctrl or Alt means something else. None of them ends the edit.
+			if (by.contains("Alt+Up"))
+			{
+				if (row == 0 && !list) t.Key(Qt::Key_Down);			// it has to go somewhere
+				if (list)	t.ListKey(Qt::Key_Up, Qt::AltModifier);
+				else		t.Key(Qt::Key_Up, Qt::AltModifier);
+				if (row == 0 && !list) t.Key(Qt::Key_Down);
+				picked = t.Box()->currentData().toInt();
+			}
+			if (by.contains("Space"))
+			{
+				if (list)	t.ListKey(Qt::Key_Space, m);
+				else		t.Key(Qt::Key_Space, m);
+			}
+			if (by.contains("Ctrl+Down")) t.Key(Qt::Key_Down, m);
+			if (by.contains("repeated"))
+				for (int n = 0; n < 3; ++n)
+				{
+					QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(t.List()->windowHandle(), QEvent::KeyPress, Qt::Key_Return, m, "\r", true);
+					QVERIFY(t.List());
+				}
+			if (list && !by.contains("mouse")) QVERIFY(t.List());
+			if (by.endsWith("keyboard goes"))							// to another program, and comes back
+			{
+				for (QWindow * to : { static_cast<QWindow *>(nullptr), t.window.windowHandle() })
+				{
+					QWindowSystemInterface::handleFocusWindowChanged<QWindowSystemInterface::SynchronousDelivery>(to, Qt::ActiveWindowFocusReason);
+					QTest::qWait(50);
+					QVERIFY(!t.List() && !t.Box());
+				}
+			}
+			else if (by.contains("end,"))
 			{
 				QVERIFY(WED_EndCellEdit(t.table, by.endsWith("save")));
 				QVERIFY(!WED_GetCellEditor(t.table) && !t.List() && t.HasFocus());		// at once
@@ -15996,15 +16072,15 @@ private Q_SLOTS:
 			else if (by == "outside")		QTest::mouseClick(t.window.windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(1, 1));
 			else if (!by.contains("mouse"))
 			{
-				const int key = by.endsWith("Return") ? Qt::Key_Return : by.endsWith("Tab") ? Qt::Key_Tab : Qt::Key_Escape;
+				const int key = by.endsWith("Return") ? Qt::Key_Return : by.endsWith("Tab") ? Qt::Key_Tab : by.endsWith("Down") ? Qt::Key_Down : by.endsWith("F4") ? Qt::Key_F4 : Qt::Key_Escape;
 				if (by.contains("no choice"))					// it is gone before Qt saves
 				{
 					qt_handleKeyEvent(t.window.windowHandle(), QEvent::KeyPress, Qt::Key(key), m);
 					t.Box()->setCurrentIndex(-1);
 					qt_handleKeyEvent(t.window.windowHandle(), QEvent::KeyRelease, Qt::Key(key), m);
 				}
-				else if (list)	t.ListKey(key, m);
-				else			t.Key(key, m);
+				else if (list)	t.ListKey(key, key == Qt::Key_Escape ? Qt::NoModifier : m);
+				else			t.Key(key, key == Qt::Key_Escape ? Qt::NoModifier : m);
 				for (int n = 0; by.contains("held") && n < 5; ++n)
 				{
 					QWindow * to = t.List() ? t.List()->windowHandle() : t.window.windowHandle();
@@ -16029,6 +16105,38 @@ private Q_SLOTS:
 		QVERIFY(WED_SameValue(value(thing), wanted));
 		QVERIFY(WED_SameValue(value(other), changes == "all" ? wanted : other_first));
 		if (!by.endsWith("Tab")) QVERIFY(t.Current() == prop && t.HasFocus());
+	}
+
+	// Windows rolls the list out in 150 ms, and a key would go to the box in that time. In Qt's plain style of Windows, as on Linux only that has it.
+	void listIsThereAtOnce()
+	{
+		ExtraLibrary lib(ROADS_LIBRARY);
+		Doc doc;
+		CHOICES(doc);
+		SelectThings(doc, { "09/27" });
+		const bool general = QApplication::isEffectEnabled(Qt::UI_General), combo = QApplication::isEffectEnabled(Qt::UI_AnimateCombo);
+		QApplication::setEffectEnabled(Qt::UI_General, true);
+		QApplication::setEffectEnabled(Qt::UI_AnimateCombo, true);
+		auto back = qScopeGuard([&]
+		{
+			QApplication::setEffectEnabled(Qt::UI_AnimateCombo, combo);
+			QApplication::setEffectEnabled(Qt::UI_General, general);
+		});
+		std::unique_ptr<QStyle> windows(QStyleFactory::create("Windows"));
+		QVERIFY(windows);
+		PropertyTable t(doc, QSize(600, 600));
+		SHOW(t);
+		t.table->setCurrentIndex(t.Find("Surface"));
+		t.table->setFocus();
+		t.table->edit(t.Find("Surface"));
+		QVERIFY(t.Box());
+		t.Box()->setStyle(windows.get());
+		t.Box()->showPopup();
+		QVERIFY(t.Box()->view()->isVisible());
+		QVERIFY(QApplication::isEffectEnabled(Qt::UI_AnimateCombo));		// for all others
+		QVERIFY(QTest::qWaitFor([&] { return t.List() != nullptr; }));
+		t.ListKey(Qt::Key_Escape);
+		QVERIFY(t.IsClosed());
 	}
 
 	void fileCells()

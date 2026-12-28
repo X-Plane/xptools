@@ -190,18 +190,6 @@ QModelIndex	LibraryModel::Find(const QString& path)
  * PANEL
  ************************************************************************************************************/
 
-class PackBox : public QComboBox {
-public:
-	void	showPopup() override		// on the Mac this returns only when the popup closes
-	{
-		XWinQtImpl * im = XQt_WindowAround(this);
-		if (!im) return;
-		XWinQtKeep keep(im);
-		XWinQtLoop running;
-		QComboBox::showPopup();
-	}
-};
-
 struct WED_LibraryPanel::Widgets {
 	QPointer<QWidget>				box;		// all are gone after XQt_Shutdown
 	QLineEdit *						search;
@@ -220,7 +208,7 @@ WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_Li
 	mWidgets->search = new QLineEdit;
 	mWidgets->search->setPlaceholderText("Search");
 	mWidgets->search->setClearButtonEnabled(true);
-	mWidgets->packs = new PackBox;
+	mWidgets->packs = new QComboBox;
 	mWidgets->packs->setToolTip("Filter Libraries");
 	mWidgets->packs->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);		// else a long name makes the panel wider
 	mWidgets->packs->setMinimumContentsLength(8);

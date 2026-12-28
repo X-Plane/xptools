@@ -4,6 +4,7 @@
 #include "WED_PropertyModel.qt.h"
 #include "WED_Thing.h"
 
+#include <QApplication>
 #include <QComboBox>
 #include <QHeaderView>
 #include <QInputMethodEvent>
@@ -103,16 +104,26 @@ public:
 	ChoiceBox(QWidget * parent, std::function<void(bool save)> done) : QComboBox(parent), mDone(std::move(done))
 	{
 		view()->window()->installEventFilter(this);				// Qt has no signal for a list that is closed
+		view()->installEventFilter(this);						// before Qt's own filter
 		connect(this, &QComboBox::activated, this, [this]
 		{
 			if (!std::exchange(mListed, false)) return;			// a key, with the list closed
 			if (mDone) mDone(true);
 		});
 	}
+	void	showPopup() override
+	{
+		// Windows rolls it out in 150 ms, and in that time a key goes to the box and changes the choice
+		const bool rolls = QApplication::isEffectEnabled(Qt::UI_AnimateCombo);
+		if (rolls) QApplication::setEffectEnabled(Qt::UI_AnimateCombo, false);
+		QComboBox::showPopup();
+		if (rolls) QApplication::setEffectEnabled(Qt::UI_AnimateCombo, true);
+	}
 protected:
 	void	wheelEvent(QWheelEvent * e) override	{ e->ignore(); }		// is for the table. Qt would change the value.
 	bool	eventFilter(QObject * list, QEvent * e) override
 	{
+		if (list == view()) return e->type() == QEvent::ShortcutOverride && IsNoChoice(static_cast<QKeyEvent *>(e));
 		if (e->type() == QEvent::Show) mListed = true;
 		if (e->type() == QEvent::Hide)							// Qt hides it before it says what was picked
 			QMetaObject::invokeMethod(this, [this]
@@ -123,6 +134,18 @@ protected:
 		return QComboBox::eventFilter(list, e);
 	}
 private:
+	// Qt picks what is marked at these. But Alt+Down and F4, which also open the list, only close it: that Alt doesn't mean "for all". And a Return that is
+	// still held is from before the list.
+	bool	IsNoChoice(QKeyEvent * e)
+	{
+		const int key = e->key();
+		const bool closes = key == Qt::Key_F4 || (key == Qt::Key_Down && e->modifiers() & Qt::AltModifier);
+		if (!closes && !(e->isAutoRepeat() && (key == Qt::Key_Return || key == Qt::Key_Enter))) return false;
+		e->accept();
+		if (closes) hidePopup();
+		return true;
+	}
+
 	std::function<void(bool save)>	mDone;
 	bool							mListed = false;			// the list is open, and nothing was picked from it yet
 };

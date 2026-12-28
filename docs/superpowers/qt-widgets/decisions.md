@@ -1503,6 +1503,8 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** a click, F2, Space or a letter opens the list, as the old table did at a click. Tab only goes to the box, else a walk through the table would be one of lists. A choice from the list saves at once. A list that is closed without one ends the edit.
 - **But:** arrow keys and letters on the closed box only change what it shows, and that is saved like a typed text: by Return, Tab and a click elsewhere, not by Escape. Such a box stays open when its list is closed, so the change isn't lost.
 - **The letter that opens a list is dropped,** as it would change the choice before one sees the list. The next ones search in it.
+- **Alt+Down and F4 close an open list without a choice.** In Qt they pick what is marked, and with the Alt that went to all selected objects.
+- **No animation on Windows:** its styles roll the list out in 150 ms, and keys pressed in that time would change the choice unseen. So this list is there at once.
 - **Not Qt's default:** the wheel over an open box scrolls the table. Qt would change the value without a click.
 - **Not tested on a Mac or on Windows.**
 - **Reverse:** `ChoiceBox`, and `edit` and `Clicked` of `WED_PropertyView`.

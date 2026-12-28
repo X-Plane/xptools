@@ -252,7 +252,7 @@ static Qt::KeyboardModifiers	QtModifiers(int flags)
 	return modifiers;
 }
 
-// The popup of a box runs an event loop inside the click on the Mac. A new kind of widget that opens a popup or drags has to be added here.
+// A popup gets the mouse and the keys from then on, and that of a menu can run an event loop inside the click. A new kind of widget that opens a popup or drags has to be added here.
 static bool	OpensPopup(const QWidget * widget)
 {
 	for (const QWidget * w = widget; w; w = w->parentWidget())
