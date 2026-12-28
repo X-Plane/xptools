@@ -39,10 +39,12 @@ void	WED_DoImportDSF(IResolver * resolver);
 int		WED_CanImportRoads(IResolver * resolver);
 void	WED_DoImportRoads(IResolver * resolver);
 
-// What an import couldn't take from the file. The functions add to it, so one can count for several files. The log has the details.
+// What an import couldn't take from the file, each fault once. The functions add to it, so one can count for several files. The log has the details.
 struct DSF_LeftOut {
-	int		objects = 0, roads = 0, polygons = 0, points = 0;		// points: those outside of a road or a ring. Lines and strings are polygons in a DSF.
-	int		settings = 0;			// walls of facades and fill modes of forests with a number that WED doesn't know
+	int		objects = 0, roads = 0, polygons = 0;	// Lines and strings are polygons in a DSF
+	int		rings = 0;				// of polygons that have others
+	int		points = 0;				// outside of a road or a ring
+	int		forests = 0, facades = 0;	// Imported, but with a fill mode or walls that WED doesn't know. They are an area and have the first wall now.
 	string	Text(void) const;		// for the user, empty if there is nothing to tell
 };
 // Shows that text, if there is one. Only call it when no command is open.

@@ -1626,7 +1626,15 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 ## 201. Unknown forest fill modes and facade walls in a DSF (2026-12-28, old bugs in files)
 
 - **Question:** a DSF can have a fill mode above 2 or a wall above 39. WED has no name for them, and crashed at the next save. Leave the item out, or give it another value?
-- **Choice:** it stays, with the first choice: a forest becomes an area, and the wall at that point the first wall. The user is told how many there were.
+- **Choice:** it stays, with the first choice: a forest becomes an area, and the wall at that point the first wall. The user is told how many forests and how many facades there were, apart from what was left out.
 - **Reason:** the shape and all the rest are fine, and a well-formed DSF can have such a wall too. Leaving out a facade for one of its walls loses more.
 - **Cost:** the number is lost, and the next export writes 0. To keep it would need a change of `earth.wed.xml`.
 - **Reverse:** `ENUM_Import` in `BeginPolygon` and `EndPolygonWinding` of `WED_DSFImport.cpp`.
+
+## 202. Rings with only one point in a DSF (2026-12-28, old bugs in files)
+
+- **Question:** 60 of 7152 real DSFs have a polygon or a line with only one point, or with all points of a curve at one place. Older versions made an empty ring of the second kind, and Validate crashed on it. Keep it with one node?
+- **Choice:** leave the ring out, and the whole item if it has no other. The user is told how many. Also for a forest of points, where one tree would make sense.
+- **Reason:** validation refuses such a ring in every kind of item, and `WED_Repair` deletes it when the document is opened again, with an alert about corrupt contents.
+- **Cost:** a forest with a single tree is lost at the import, not only at the next opening.
+- **Reverse:** the two calls of `LogLostRing` in `WED_DSFImport.cpp`. The second is for autogen, whose rings can come in pieces of one point.

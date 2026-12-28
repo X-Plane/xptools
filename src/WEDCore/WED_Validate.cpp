@@ -255,6 +255,7 @@ static void ValidateOnePointSequence(WED_Thing* who, validation_error_vector& ms
 		parent = who;   // non-area linear features do not have a meaningfull parent
 		return;         // don't check anything else like lines/strings/etc. Comment this out to enable checks.
 	}
+	if (nn == 0) return;		// all below looks at the first point
 
 	set<WED_Thing*> problem_children;
 

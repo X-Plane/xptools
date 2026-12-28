@@ -233,6 +233,7 @@ UV collisions, and zero-length or too-close segments. The Gateway uses a 30 m mi
 airport boundaries and 0.1 m for everything else. The deeper checks only run when the
 parent is one of the area classes listed there. Plain lines and strings `return` early
 (see the comment "Comment this out to enable checks").
+A ring can have no points at all, for example from a fixture or an import. It gets the errors about too few points, and the checks after that, which use the first point, are skipped.
 
 ### Error record → selection
 `validation_error_t` holds `msg`, `err_code`, `bad_objects` (a vector of `WED_Thing*`) and

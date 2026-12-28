@@ -193,6 +193,10 @@ public:
 	bool 				is_overlay;
 	bool				in_polygon = false;		// also in one that is skipped
 	DSF_LeftOut			left_out;
+	int					road_points = 0;		// without a road. They count only if no end of a road follows, else that road does.
+	int					lost_points = 0, lost_rings = 0;	// of the open polygon. They count only if it stays.
+	int					unknown_fill = 0;		// of the open polygon
+	bool				unknown_wall = false;
 
 	// Not what the filter leaves out: a scenery is read once for each airport
 	void CountLeftOut(int& count)
@@ -216,6 +220,11 @@ public:
 			if(b.contains(in_pnt)) return true;
 		}
 		return false;
+	}
+
+	bool isWanted(const Point2& in_pnt)
+	{
+		return cull_bounds.empty() || isInBounds(in_pnt);
 	}
 
 	WED_Thing * get_cat_parent(dsf_import_category cat)
@@ -510,9 +519,20 @@ public:
 	void DropOpenRoad(void)
 	{
 		if(accum_road.empty()) return;
-		LOG_MSG("E/DSFi Road without an end skipped\n");
-		CountLeftOut(left_out.roads);
+		LOG_MSG("E/DSFi Road without an end skipped at %.6lf %.6lf\n", accum_road[0].first.x(), accum_road[0].first.y());
+		for(const auto& pt : accum_road)
+			if(isWanted(pt.first))
+			{
+				CountLeftOut(left_out.roads);
+				break;
+			}
 		accum_road.clear();
+	}
+
+	void CountRoadPoints(void)
+	{
+		left_out.points += road_points;
+		road_points = 0;
 	}
 
 	static void	BeginSegment(
@@ -527,6 +547,7 @@ public:
 		if(me->dsf_cat_filter & dsf_filter_roads && !me->filter_on)
 		{
 			me->DropOpenRoad();
+			me->CountRoadPoints();
 			me->road_start_ID = (unsigned int) inCoordinates[3];
 			me->accum_road_type = make_pair(inNetworkType, inNetworkSubtype);
 			me->accum_road.push_back(make_pair(Point2(inCoordinates[0], inCoordinates[1]), int(inCoordinates[2])));
@@ -543,8 +564,8 @@ public:
 		DSF_Importer * me = (DSF_Importer *) inRef;
 		if(!me->accum_road.empty())
 			me->accum_road.push_back(make_pair(Point2(inCoordinates[0], inCoordinates[1]), int(inCoordinates[2])));
-		else if(me->dsf_cat_filter & dsf_filter_roads)
-			me->CountLeftOut(me->left_out.points);
+		else if(me->dsf_cat_filter & dsf_filter_roads && me->isWanted(Point2(inCoordinates[0], inCoordinates[1])))
+			me->CountLeftOut(me->road_points);
 #endif
 	}
 
@@ -558,8 +579,10 @@ public:
 		if(!(me->dsf_cat_filter & dsf_filter_roads) || me->filter_on) return;
 		if(me->accum_road.empty())
 		{
-			LOG_MSG("E/DSFi End of a road without its start skipped\n");
-			me->CountLeftOut(me->left_out.roads);
+			LOG_MSG("E/DSFi Road without its start skipped, it ends at %.6lf %.6lf\n", inCoordinates[0], inCoordinates[1]);
+			if(me->road_points || me->isWanted(Point2(inCoordinates[0], inCoordinates[1])))
+				me->CountLeftOut(me->left_out.roads);
+			me->road_points = 0;
 			return;
 		}
 
@@ -711,11 +734,14 @@ public:
 		me->want_bezier = false;
 		me->autogen_rings = 0;
 		me->autogen_spelling = -1;
+		me->lost_points = me->lost_rings = me->unknown_fill = 0;
+		me->unknown_wall = false;
 
 		if(inPolygonType >= me->pol_table.size())				// without ring and poly its points are skipped
 		{
 			LOG_MSG("E/DSFi Polygon of undefined type %u skipped\n", inPolygonType);
-			me->CountLeftOut(me->left_out.polygons);
+			if(me->cull_bounds.empty())			// else it is unknown if it was wanted
+				me->CountLeftOut(me->left_out.polygons);
 			return;
 		}
 		string r  = me->pol_table[inPolygonType].vpath;
@@ -751,10 +777,7 @@ public:
 			if(ENUM_Import(ForestFill, inParam / 256) != -1)
 				forst->SetFillMode(inParam / 256);
 			else								// WED couldn't save it. It stays an area.
-			{
-				LOG_MSG("E/DSFi Forest with unknown fill mode %d becomes an area\n", inParam / 256);
-				me->CountLeftOut(me->left_out.settings);
-			}
+				me->unknown_fill = inParam / 256;
 			forst->SetResource(r);
 			cat = dsf_cat_forests;
 		}
@@ -892,7 +915,9 @@ public:
 		DSF_Importer * me = (DSF_Importer *) inRef;
 		if(!me->in_winding)
 		{
-			if(!me->in_polygon || me->poly || me->ring)			// else it is one of a polygon that is skipped
+			if(me->poly || me->ring)
+				++me->lost_points;
+			else if(!me->in_polygon && me->cull_bounds.empty())		// else it is one of a polygon that is skipped
 				me->CountLeftOut(me->left_out.points);
 			return;
 		}
@@ -975,6 +1000,12 @@ public:
 		}
 	}
 
+	void LogLostRing(const Point2& p)
+	{
+		LOG_MSG("E/DSFi Ring with only one point skipped at %.6lf %.6lf\n", p.x(), p.y());
+		++lost_rings;
+	}
+
 	static void	EndPolygonWinding(
 					void *			inRef)
 	{
@@ -983,17 +1014,6 @@ public:
 		if(!me->in_winding)
 			return;
 		me->in_winding = false;
-
-		if(me->pts.empty())						// DSFLib leaves it out too when it writes
-		{
-			if(me->poly != NULL)
-			{
-				me->ring->SetParent(NULL, 0);
-				me->ring->Delete();
-				me->ring = NULL;
-			}
-			return;
-		}
 
 		if(me->want_bezier)
 		{
@@ -1040,6 +1060,20 @@ public:
 
 		}
 
+		// WED_Repair would delete a ring of one point when the document is opened again. In autogen it can be a part of a ring, see EndPolygon.
+		if(me->pts.empty() || (me->pts.size() == 1 && !(me->poly && me->poly->GetClass() == WED_AutogenPlacement::sClass)))
+		{
+			if(!me->pts.empty())				// DSFLib leaves empty ones out too when it writes
+				me->LogLostRing(me->pts[0].pt);
+			if(me->poly != NULL)
+			{
+				me->ring->SetParent(NULL, 0);
+				me->ring->Delete();
+				me->ring = NULL;
+			}
+			return;
+		}
+
 		int i = me->ring->CountChildren();
 
 		for(int n = 0; n < me->pts.size(); ++n)
@@ -1070,8 +1104,10 @@ public:
 						b->SetWallType(me->walls[n]);
 					else						// WED couldn't save it. The node keeps the first wall.
 					{
-						LOG_MSG("E/DSFi Facade with an unknown wall at %.6lf %.6lf gets the first one there\n", me->pts[n].pt.x(), me->pts[n].pt.y());
-						me->CountLeftOut(me->left_out.settings);
+						string name;
+						me->poly->GetName(name);
+						LOG_MSG("E/DSFi Facade %s with an unknown wall at %.6lf %.6lf gets the first one there\n", name.c_str(), me->pts[n].pt.x(), me->pts[n].pt.y());
+						me->unknown_wall = true;
 					}
 				}
 			}
@@ -1111,6 +1147,22 @@ public:
 			me->ring = NULL;
 	}
 
+	void CountFaults(WED_Thing * item)			// in a polygon that is imported
+	{
+		left_out.points += lost_points;
+		left_out.rings += lost_rings;
+		if(unknown_wall) ++left_out.facades;
+		if(unknown_fill)
+		{
+			++left_out.forests;
+			string name;
+			Point2 p;
+			item->GetName(name);
+			dynamic_cast<IGISPoint *>(item->GetNthChild(0)->GetNthChild(0))->GetLocation(gis_Geo, p);
+			LOG_MSG("E/DSFi Forest %s with unknown fill mode %d at %.6lf %.6lf becomes an area\n", name.c_str(), unknown_fill, p.x(), p.y());
+		}
+	}
+
 	static void	EndPolygon(
 					void *			inRef)
 	{
@@ -1118,22 +1170,7 @@ public:
 		EndPolygonWinding(inRef);				// if it is without an end
 		me->in_polygon = false;
 
-		WED_Thing * item = me->poly ? me->poly : me->ring;
-		if(item && item->CountChildren() == 0)	// WED can't draw a polygon without a ring
-		{
-			LOG_MSG("E/DSFi Polygon without points skipped\n");
-			me->CountLeftOut(me->left_out.polygons);
-			item->SetParent(NULL, 0);
-			item->Delete();
-			me->poly = NULL;
-		}
-		if(me->poly == NULL)
-		{
-			me->ring = NULL;
-			return;
-		}
-
-		if(me->poly->GetClass() == WED_AutogenPlacement::sClass)
+		if(me->poly && me->poly->GetClass() == WED_AutogenPlacement::sClass && me->poly->CountChildren() > 0)
 		{
 			// make a single winding out of all connected windings
 			int n_wdg = me->poly->CountChildren() - 1;
@@ -1229,6 +1266,40 @@ public:
 			// in case some wdg is a real hole, i.e. has no point in common with the outer winding at all - thes are left now
 			for(auto w : wdgs)
 				w->SetParent(me->poly,1);
+
+			for(int n = me->poly->CountChildren() - 1; n >= 0; --n)
+			{
+				WED_Thing * w = me->poly->GetNthChild(n);
+				if(w->CountChildren() > 1) continue;
+				Point2 p;
+				WED_Thing * node = w->GetNthChild(0);
+				dynamic_cast<IGISPoint *>(node)->GetLocation(gis_Geo, p);
+				me->LogLostRing(p);
+				node->SetParent(NULL, 0);
+				node->Delete();
+				w->SetParent(NULL, 0);
+				w->Delete();
+			}
+		}
+
+		WED_Thing * item = me->poly ? me->poly : me->ring;
+		if(item && item->CountChildren() == 0)	// WED can't draw a polygon without a ring
+		{
+			string name;
+			item->GetName(name);
+			LOG_MSG("E/DSFi Polygon %s skipped, it has no ring of two points or more\n", name.c_str());
+			if(me->is_in_bounds)
+				me->CountLeftOut(me->left_out.polygons);
+			item->SetParent(NULL, 0);
+			item->Delete();
+			me->poly = NULL;
+		}
+		else if(item && me->is_in_bounds)		// it stays
+			me->CountFaults(item);
+		if(me->poly == NULL)
+		{
+			me->ring = NULL;
+			return;
 		}
 
 		WED_DrapedOrthophoto* orth = SAFE_CAST(WED_DrapedOrthophoto, me->poly);
@@ -1270,6 +1341,7 @@ public:
 	void EndFile(void)							// it can stop inside of a road or a polygon
 	{
 		DropOpenRoad();
+		CountRoadPoints();
 		EndPolygon(this);
 		if(left_out.points)
 			LOG_MSG("E/DSFi %d points outside of a road or a polygon skipped\n", left_out.points);
@@ -1315,18 +1387,16 @@ public:
 string DSF_LeftOut::Text(void) const
 {
 	string items, text;
-	const pair<int, const char *> kinds[] = { { objects, "object" }, { roads, "road" }, { polygons, "polygon" }, { points, "point" } };
-	int total = 0;
+	const pair<int, const char *> kinds[] = { { objects, "object" }, { roads, "road" }, { polygons, "polygon" }, { rings, "ring" }, { points, "point" } };
 	for(auto& kind : kinds)
 		if(kind.first)
-		{
 			items += (items.empty() ? "" : ", ") + to_string(kind.first) + " " + kind.second + (kind.first == 1 ? "" : "s");
-			total += kind.first;
-		}
-	if(total)
-		text = "Some things were left out, as the file is damaged: " + items + ".\n";
-	if(settings)
-		text += "Unknown facade walls or forest fill modes: " + to_string(settings) + ". They were set to the first choice.\n";
+	if(!items.empty())
+		text = "Damaged things were left out: " + items + ".\n";
+	if(forests)
+		text += forests == 1 ? "1 forest has an unknown fill. It was imported as an area.\n" : to_string(forests) + " forests have an unknown fill. They were imported as areas.\n";
+	if(facades)
+		text += (facades == 1 ? "1 facade has" : to_string(facades) + " facades have") + " unknown walls. They were set to Wall 1.\n";
 	if(!text.empty())
 		text += "WED_Log.txt has the details.";
 	return text;
@@ -1345,8 +1415,10 @@ static void AddLeftOut(const DSF_LeftOut& of_file, DSF_LeftOut * sum)
 	sum->objects  += of_file.objects;
 	sum->roads    += of_file.roads;
 	sum->polygons += of_file.polygons;
+	sum->rings    += of_file.rings;
 	sum->points   += of_file.points;
-	sum->settings += of_file.settings;
+	sum->forests  += of_file.forests;
+	sum->facades  += of_file.facades;
 }
 
 int DSF_Import(const char * path, WED_Thing * base, DSF_LeftOut * left_out)

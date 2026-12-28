@@ -19,6 +19,13 @@ Cause, confirmed from source: the text is only in the cell's text field until `G
 doesn't know about it. Fix: end the open edit with saving (`KillEditing(true)`) before Save, Close and Quit.
 See [gui-framework.md](knowledge/gui-framework.md#table-editing-lifetime-gui_table--gui_texttable).
 
+### DATA LOSS: a fence of two points is deleted at opening if its library is missing
+Seen 2026-12-28: a facade with two points whose `.fac` isn't in the library, saved and opened again, is gone.
+Without the file `WED_FacadePlacement::GetTopoMode` says `topo_Area`, so the ring counts as closed, and `WED_NoLongerViable` (`src/WEDWindows/WED_GroupCommands.cpp`) wants three points of it.
+`WED_Repair` deletes the facade. The user is told of "corrupt contents", but nothing was wrong with it, and the next save makes it final.
+Fix direction: two points are enough for `WED_Repair` if the facade's file isn't found.
+See [wed-entities.md](knowledge/wed-entities.md).
+
 ### macOS: Shift+Cmd+Q logs out when "Make Regular Poly" is disabled
 `src/WEDWindows/WED_Menus.cpp:122` gives this command Shift+Cmd+Q, which is also the system's shortcut for "Log Out...".
 - **Observed**, 2026-12-24, in the system log, once in each of two builds: while a test program sent keys to WED from inside the process,
@@ -295,6 +302,17 @@ See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#polygon-po
 `BezierPointSeqFromTriple` merges runs of co-located consecutive points into one node on DSF
 import. apt.dat import got a guard for this (WED-787, `022c6412e`); DSF import should mirror it.
 See [utils-geometry.md](knowledge/utils-geometry.md#dsf-triple-bezier-notation-collapses-co-located-vertices-on-import).
+
+### DSF import still leaves some things out without telling
+From source, 2026-12-28; all of it is older than the message after an import (`DSF_LeftOut`, `src/WEDImportExport/WED_DSFImport.cpp`), and none has a line of its own in the log:
+- polygons of a kind WED doesn't know, such as `.bch`: `BeginPolygon` falls through all kinds;
+- a ring without points in a polygon that has others (nothing visible is lost);
+- exclusion zones that `make_exclusion` can't read;
+- roads with more than two curve points in a row: `EndSegment` only has a `DebugAssert`, so that side stays without a shape;
+- Import Scenery: things of an airport that the DSF's filter names, but that `apt.dat` doesn't have;
+- Import Scenery, and opening a package that has only exported files: `WED_SceneryImport` ignores the result of `DSF_Import_Partial`, so a DSF that can't be read is missing or half there. Look at this one first.
+
+See [wed-import-export.md](knowledge/wed-import-export.md).
 
 ### Gateway-path validation runs point-sequence and DSF checks twice
 When validation is rooted at an airport, `ValidatePointSequencesRecursive` and
