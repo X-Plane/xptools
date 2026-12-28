@@ -563,6 +563,7 @@ and the action behind a button; reading and checking the stored layout; Restore 
 | Tree and model | Look at `LibraryModel`: only roles and `data()`, no delegate. `setUniformRowHeights`, a stretched first column. Guard with `QScopedValueRollback` when the program selects |
 | Calls into WED from a signal | They can close the window. Hold an `XWinQtKeep(XQt_WindowAround(widget))`, and touch nothing of WED afterwards without a check |
 | `WED_EditView<View>` | Base of each view of Qt whose editors write into the document: the tree and the table of properties. In `WED_PropertyDelegate.qt.h` |
+| `WED_PopupEditor(parent, content)` | A place in a table or a bar with a popup below it, for what needs more room. `on_end(save)` can't tell what closed it. Fields inside `content` have to let Return, Tab and Escape through. The rules are in wed-ui-panes.md |
 | No `Q_OBJECT` | WED has no AUTOMOC. Lambdas only. Qt headers only in `*.qt.h` and `*.qt.cpp` |
 | Tests | `TestPanel`, `Library` and `Doc` in `WEDQtTest.cpp`, `PanelWin` in `test_xwin.cpp`. Run them only through `test/qt/headless.sh`, one at a time |
 | MCP `full` | Region and space for the whole window. `OpensPopup` refuses `QComboBox`, `QToolButton` with a menu and the menu bar by type, for clicks and keys: add each new kind of widget that opens a popup or drags. Drags and the right button work only in an OpenGL widget. `key` types into the panel with the focus (`XWin::KeyPanel`) |
