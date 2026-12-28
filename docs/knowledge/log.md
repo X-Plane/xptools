@@ -262,3 +262,4 @@
 2026-12-28 | update | WEDQtTest in CI on Linux runs through run_wed_tests_here.py too → gui-framework.md
 2026-12-28 | correction | Table of properties: Alt+Tab is never "for all", held Ctrl+Tab and popups, sets that can't be empty, fields inside a popup → wed-ui-panes.md
 2026-12-28 | update | A popup that opens during a mouse gesture ends it → gui-framework.md
+2026-12-28 | update | No list of a combo box rolls out on Windows: `UI_AnimateCombo` is off in `XQt_Init` → gui-framework.md, wed-ui-panes.md

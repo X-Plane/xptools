@@ -1504,7 +1504,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **But:** arrow keys and letters on the closed box only change what it shows, and that is saved like a typed text: by Return, Tab and a click elsewhere, not by Escape. Such a box stays open when its list is closed, so the change isn't lost.
 - **The letter that opens a list is dropped,** as it would change the choice before one sees the list. The next ones search in it.
 - **Alt+Down and F4 close an open list without a choice.** In Qt they pick what is marked, and with the Alt that went to all selected objects.
-- **No animation on Windows:** its styles roll the list out in 150 ms, and keys pressed in that time would change the choice unseen. So this list is there at once.
+- **No animation on Windows:** its styles roll the list out in 150 ms, and keys pressed in that time would change the choice unseen. So this list is there at once. Since 157 all of them are.
 - **Not Qt's default:** the wheel over an open box scrolls the table. Qt would change the value without a click.
 - **Not tested on a Mac or on Windows.** To try on Windows: Alt+Down and F4 on an open list. It must close, and not open again.
 - **Reverse:** `ChoiceBox`, and `edit` and `Clicked` of `WED_PropertyView`.
@@ -1534,6 +1534,14 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Not covered, on the Mac:** Option alone types characters there, such as "@" on some keyboards. If it is still down at Return, the value goes to all. Alt+Return is the key of the old WED, so it stays; one undo takes it back.
 - **To try on a Mac:** type "@" with Option in a text with two objects selected, and press Return at once.
 - **Reverse:** `eventFilter` and `IsForAll` in `WED_PropertyDelegate.qt.cpp`.
+
+## 157. No list of a combo box rolls out on Windows (2026-12-28, fixes for Windows)
+
+- **Question:** the styles of Windows roll a list out in 150 ms. Until then it is no popup, so a click goes to the map behind it, and Qt gives the release to the list. The box of the property table was without it already (153), the library's wasn't.
+- **Options:** the same `showPopup` in each box; the effect off in `XQt_Init`.
+- **Choice:** off for all, once.
+- **Cost:** the user's setting of Windows for this one animation has no effect in our programs. Menus still follow theirs.
+- **Reverse:** `setEffectEnabled` in `XQt_Init`.
 
 ## 160. Several choices: when their popup closes, and who gets them (2026-12-28, part 9, Task 9)
 

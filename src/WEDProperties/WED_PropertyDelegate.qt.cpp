@@ -252,14 +252,6 @@ public:
 			if (mDone) mDone(true);
 		});
 	}
-	void	showPopup() override
-	{
-		// Windows rolls it out in 150 ms, and in that time a key goes to the box and changes the choice
-		const bool rolls = QApplication::isEffectEnabled(Qt::UI_AnimateCombo);
-		if (rolls) QApplication::setEffectEnabled(Qt::UI_AnimateCombo, false);
-		QComboBox::showPopup();
-		if (rolls) QApplication::setEffectEnabled(Qt::UI_AnimateCombo, true);
-	}
 protected:
 	void	wheelEvent(QWheelEvent * e) override	{ e->ignore(); }		// is for the table. Qt would change the value.
 	bool	eventFilter(QObject * list, QEvent * e) override

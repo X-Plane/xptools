@@ -217,6 +217,8 @@ void	XQt_Init(int& argc, char ** argv)
 	sApp = new XQtApplication(argc, argv);
 	setlocale(LC_ALL, "C");			// Qt sets the user's; we read and write numbers with C functions
 	QApplication::setQuitOnLastWindowClosed(false);
+	// Windows rolls the list of a combo box out in 150 ms. Until then it is no popup: a key goes to the box, and a click to what is behind the list
+	QApplication::setEffectEnabled(Qt::UI_AnimateCombo, false);
 	XQtKeyTracker::Get();			// from now on it must see every key press
 #if LIN
 	QApplication::setStyle(new XQtStyle("Fusion"));

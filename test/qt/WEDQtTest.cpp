@@ -16709,21 +16709,16 @@ private Q_SLOTS:
 		}
 	}
 
-	// Windows rolls the list out in 150 ms, and a key would go to the box in that time. In Qt's plain style of Windows, as on Linux only that has it.
+	// Windows rolls lists out in 150 ms, and a key or a click would go elsewhere in that time. In Qt's plain style of Windows, as on Linux only that has it.
 	void listIsThereAtOnce()
 	{
 		ExtraLibrary lib(ROADS_LIBRARY);
 		Doc doc;
 		CHOICES(doc);
 		SelectThings(doc, { "09/27" });
-		const bool general = QApplication::isEffectEnabled(Qt::UI_General), combo = QApplication::isEffectEnabled(Qt::UI_AnimateCombo);
+		const bool general = QApplication::isEffectEnabled(Qt::UI_General);
 		QApplication::setEffectEnabled(Qt::UI_General, true);
-		QApplication::setEffectEnabled(Qt::UI_AnimateCombo, true);
-		auto back = qScopeGuard([&]
-		{
-			QApplication::setEffectEnabled(Qt::UI_AnimateCombo, combo);
-			QApplication::setEffectEnabled(Qt::UI_General, general);
-		});
+		auto back = qScopeGuard([&] { QApplication::setEffectEnabled(Qt::UI_General, general); });
 		std::unique_ptr<QStyle> windows(QStyleFactory::create("Windows"));
 		QVERIFY(windows);
 		PropertyTable t(doc, QSize(600, 600));
@@ -16735,10 +16730,19 @@ private Q_SLOTS:
 		t.Box()->setStyle(windows.get());
 		t.Box()->showPopup();
 		QVERIFY(t.Box()->view()->isVisible());
-		QVERIFY(QApplication::isEffectEnabled(Qt::UI_AnimateCombo));		// for all others
 		QVERIFY(QTest::qWaitFor([&] { return t.List() != nullptr; }));
 		t.ListKey(Qt::Key_Escape);
 		QVERIFY(t.IsClosed());
+
+		Library panel(doc);
+		QVERIFY(panel.IsThere());
+		QStyle * style = panel.packs->style();
+		panel.packs->setStyle(windows.get());
+		panel.packs->showPopup();
+		const bool there = panel.packs->view()->isVisible();
+		panel.packs->hidePopup();
+		panel.packs->setStyle(style);
+		QVERIFY(there);
 	}
 
 	void fileCells()

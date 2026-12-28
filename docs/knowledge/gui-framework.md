@@ -546,7 +546,8 @@ cut it off from WED's objects in that object's destructor, not in `deleteLater()
 the panel can't dock again. After it Qt 6.12.1 grabs the mouse once more, and the next click would do no more than end that, so `event` lets it go
 (`dragLeavesMouseFree`: a test can start such a drag, but it ends at once). Elsewhere it is no loop, and commands work during the move. `QComboBox::showPopup`
 returns at once on all systems. Only a native menu runs a loop in it, and by Qt 6.12.1's source no style on the desktop asks for one (`SH_ComboBox_UseNativePopup` is 0 in `QMacStyle` too). So it needs no `XWinQtLoop`.
-Not tried on a Mac.
+Not tried on a Mac. The styles of Windows would roll the list out in 150 ms. It is no popup until then, so keys go to the box and clicks to what is behind the list, and Qt shows it at the
+end even if `hidePopup` was called meanwhile. So `XQt_Init` turns `UI_AnimateCombo` off, for all boxes (decision 157). Fusion and the Mac's style don't have it.
 
 - Use `XQt_WindowAround(widget)`, not `widget->window()`: that is the dock widget if the panel floats.
 - A floating panel is a window of its own and gets active instead of the document's. On X11 it stays on the screen when its window is only
