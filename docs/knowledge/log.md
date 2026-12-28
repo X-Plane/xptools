@@ -236,3 +236,4 @@
 2026-12-28 | update | The modes of the map have commands of their own, in View→Map Mode; `tab_*` is in WED_MapPane.h → wed-ui-panes.md, wed-map-and-tce.md
 2026-12-28 | update | `WED_PropertyEdit`: properties read and written without a UI; a hidden property describes itself in full, else a duplicate loses its value → wed-ui-panes.md, wed-entities.md, index.md, punch list
 2026-12-28 | fix | `GUI_QtFocus` takes a focus that is already in its panel; what the tests on the Mac have to know (timers in a native alert, the small screen, queued shortcuts) → gui-framework.md
+2026-12-28 | update | Duplicating an airport with a metadata key that WED does not know crashed: `synthetic` for all keys → wed-entities.md

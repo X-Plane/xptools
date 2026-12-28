@@ -183,6 +183,8 @@ element across the whole class chain, because the first match wins.
   runway, `WED_TaxiRoute` reports extra "virtual" hot zones and its runway name. That is why
   `WED_TaxiRoute::CopyFrom` re-copies `hot_depart/arrive/ils` by hand afterwards.
 - Virtual/filter items must say `synthetic = 1`; the helper classes do. Otherwise they are copied twice.
+- So must items that the copy doesn't have yet: `WED_Airport` copies its metadata after `WED_Thing::CopyFrom`. A key that WED doesn't know
+  wasn't synthetic until 2026-12, and duplicating such an airport crashed WED. `unknownKeyIsDuplicated` in `WEDQtTest`.
 
 ## Architecture
 

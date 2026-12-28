@@ -344,6 +344,7 @@ void		WED_Airport::GetNthPropertyInfo(int n, PropertyInfo_t& info) const
 		info.can_delete = true;
 		info.can_edit = true;
 		info.prop_kind = prop_String;
+		info.synthetic = true;			// CopyFrom below copies the keys. WED_Thing's comes first, when the copy has none that could be set.
 
 		//Translate the data to a pretty human readable format
 		KeyEnum key_enum = META_KeyEnumFromName(meta_data_vec_map.at(index).first);
@@ -352,12 +353,10 @@ void		WED_Airport::GetNthPropertyInfo(int n, PropertyInfo_t& info) const
 		if(key_enum > wed_AddMetaDataBegin && key_enum < wed_AddMetaDataEnd)
 		{
 			info.prop_name = META_KeyDisplayText(key_enum);
-			info.synthetic = true;
 		}
 		else
 		{
 			info.prop_name = "";
-			info.synthetic = false;
 		}
 	}
 	else

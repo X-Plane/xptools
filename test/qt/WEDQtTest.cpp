@@ -13386,6 +13386,27 @@ private Q_SLOTS:
 		}
 	}
 
+	void unknownKeyIsDuplicated()							// a metadata key of a newer WED
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), R"([{"class": "WED_Airport", "props": {"hierarchy.name": "Future"}, "extra": {"meta_data": {"city": "Leiden", "from_the_future": "1", "state": "ZH"}}}])"), string());
+		WED_Airport * apt = dynamic_cast<WED_Airport *>(doc.Find("Future"));
+		SelectThings(doc, { "Future" });
+		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
+		QCOMPARE(NewSteps(doc, [&] { doc.w->HandleCommand(gui_Duplicate); }), QStringList("Duplicate"));
+		vector<ISelectable *> selected;
+		WED_GetSelect(doc.d)->GetSelectionVector(selected);
+		QCOMPARE(selected.size(), size_t(1));
+		WED_Airport * copy = dynamic_cast<WED_Airport *>(selected[0]);
+		QVERIFY(copy && copy != apt);
+		QCOMPARE(JsonOf(copy), JsonOf(apt));
+		QCOMPARE(copy->CountMetaDataKeys(), 3);
+		QCOMPARE(copy->GetMetaDataValue("from_the_future"), string("1"));
+		doc.w->HandleCommand(gui_Undo);
+		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+	}
+
 	static string	ThingsToEdit(void)						// JSON. In a function, as moc stumbles over it outside.
 	{
 		return R"JSON([
