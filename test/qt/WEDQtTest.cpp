@@ -19493,6 +19493,33 @@ private Q_SLOTS:
 		QCOMPARE(now[1].toInt(), xy[1]);
 	}
 
+	void maximizedOnTheSecondScreen()			// with a file whose window covers both (KWin makes it smaller at once): there it is as much where it was as on the first one
+	{
+		const QList<QScreen *> screens = QGuiApplication::screens();
+		if (screens.size() < 2) QSKIP("needs two screens beside each other, see SCREENS in headless.sh");
+		const QRect a = screens[0]->availableGeometry(), b = screens[1]->availableGeometry();
+		QVERIFY(b.left() > a.left());
+		Doc doc = NewDoc();
+		FILL(doc);
+		const string file = doc.File();
+		doc.d->Save();
+		CloseAll();
+		const string width = to_string(b.right() - a.left() - 200);
+		SetPrefs(file, { { "window/x_loc", to_string(a.left() + 100) }, { "window/y_loc", APL ? "700" : "150" }, { "window/width", width }, { "window/height", "400" }, { "window/maximized", "0" } });
+		Open(doc);
+		if (!doc.w->HasKnownPosition()) QSKIP("the system places the window");
+		XWinQtImpl * im = ImplOf(doc.w);
+		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+		QTest::qWait(300);
+		im->windowHandle()->setGeometry(QRect(b.topLeft() + QPoint(100, 100), QSize(600, 400)));		// the system maximizes a window where most of it is
+		QTRY_VERIFY(im->geometry().left() >= b.left());
+		im->showMaximized();
+		QTRY_VERIFY(im->isMaximized() && im->geometry().left() >= b.left() - 10 && im->geometry().width() >= b.width() - 2);
+		doc.Select("Taxi");
+		doc.d->Save();
+		QCOMPARE(Attribute(ReadFile(file), "window/width"), width);
+	}
+
 	void maximizedAtOnceIsStored()
 	{
 		Doc doc = NewDoc();

@@ -213,7 +213,7 @@ Frames (`wed_RestorePanes`) restores the state from when the panels were added.
 `GUI_Window::SetBoundsSafe` puts a window entirely on one screen and shrinks it if necessary, unless it covers two
 (`XWin::LimitToScreen`). That must not reach the file: store
 `GUI_Window::GetBoundsToStore`, not `GetWindowLoc` and `GetBounds`. It returns what `SetBoundsSafe` was given until the user moves or
-resizes the window. A maximized window also keeps its stored size, unless it is wider than that, or has gone to another screen: a file from a larger screen would lose the width of its panes there. On Wayland a window that is made smaller within the first second was made so by the system.
+resizes the window. A maximized window also keeps its stored size, unless it is wider than that, or on a screen where no part of the window was (test: `maximizedOnTheSecondScreen`, with `SCREENS=2` for `headless.sh`): a file from a larger screen would lose the width of its panes there. On Wayland a window that is made smaller within the first second was made so by the system.
 
 **Splitters** (`mStoredSplit` in `WED_DocumentWindow`) are positions in the whole client area, with the panels, while the panes live in the smaller
 canvas. So `main_split2` really says how wide the property panes are, with the gap before them: client width minus its value.

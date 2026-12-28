@@ -7,6 +7,7 @@
 # From the environment:
 #   TIMEOUT=600   time limit in seconds; the exit code is then 124. A program that doesn't end by itself then is killed 5 seconds later.
 #   SCALE=1.5     display scale: the real one on Wayland, Qt's own (QT_SCALE_FACTOR) on X11
+#   SCREENS=2     so many screens, beside each other
 #   KEEP=1        don't delete the temporary folder at the end, and print where it is. The program's own temporary files are in its tmp:
 #                 the scratch folders of test/mcp and of WEDQtTest, which then also keeps the packages of failed tests, in "failed".
 #   SOFTWARE=1    nothing in here can use the graphics card, KWin included. For anything that runs beside something else: several at once have
@@ -57,7 +58,7 @@ if [[ ${SOFTWARE:-0} != 0 ]]; then
 fi
 
 pointer=0
-kwin=(kwin_wayland --virtual --no-lockscreen --no-global-shortcuts --socket "wl-$$")
+kwin=(kwin_wayland --virtual --output-count "${SCREENS:-1}" --no-lockscreen --no-global-shortcuts --socket "wl-$$")
 kwin+=(--width "$(awk "BEGIN { print int(1920*$scale) }")" --height "$(awk "BEGIN { print int(1200*$scale) }")")
 if [[ $mode == x11 ]]; then
 	kwin+=(--xwayland)
