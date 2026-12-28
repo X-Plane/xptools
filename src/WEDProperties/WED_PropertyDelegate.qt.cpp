@@ -7,6 +7,7 @@
 #include <QLineEdit>
 #include <QLocale>
 #include <QValidator>
+#include <limits>
 #include <utility>
 
 #define FIRST_TEXT	"first_text"		// property of an editor: what SetEditor has put into it
@@ -15,13 +16,15 @@
  * EDITORS
  ************************************************************************************************************/
 
-// Takes the comma for the point. Qt would take it for a separator of thousands, or drop it, which makes 455 of "45,5".
+// Takes the comma for the point, and no spaces round the number. Qt would take the comma for a separator of thousands, or drop it, which makes 455 of "45,5".
+// Also for whole numbers: a QIntValidator would drop the point, and make 125 of "12.5".
 class NumberValidator : public QDoubleValidator {
 public:
 	using QDoubleValidator::QDoubleValidator;
 	State	validate(QString& text, int& cursor) const override
 	{
-		text.replace(',', '.');
+		cursor = text.left(cursor).trimmed().size();
+		text = text.trimmed().replace(',', '.');
 		return QDoubleValidator::validate(text, cursor);
 	}
 };
@@ -32,29 +35,27 @@ WED_PropertyDelegate::WED_PropertyDelegate(QObject * parent) : QStyledItemDelega
 
 QWidget *	WED_PropertyDelegate::MakeEditor(QWidget * parent, const IPropertyObject *, const WED_PropertyCell& cell, std::function<void(bool save)>)
 {
-	QValidator * validator = nullptr;
+	NumberValidator * validator = nullptr;
 	switch (cell.info.prop_kind) {
 	case prop_String:
 		break;
 	case prop_Int:
-		validator = new QIntValidator;
+		validator = new NumberValidator;
+		validator->setBottom(std::numeric_limits<int>::lowest());
+		validator->setTop((std::numeric_limits<int>::max)());
 		break;
 	case prop_Double:
-		{
-			NumberValidator * v = new NumberValidator;
-			v->setNotation(QDoubleValidator::StandardNotation);
-			validator = v;
-			break;
-		}
+		validator = new NumberValidator;
+		break;
 	default:
 		return nullptr;
 	}
-	QLineEdit * field = new QLineEdit(parent);
-	field->setFrame(false);
+	QLineEdit * field = new QLineEdit(parent);					// with its frame, else one hardly sees it once something is typed
 	field->setAutoFillBackground(true);
 	if (validator)
 	{
 		validator->setParent(field);
+		validator->setNotation(QDoubleValidator::StandardNotation);
 		validator->setLocale(WED_NumberLocale());
 		field->setValidator(validator);
 	}
@@ -70,11 +71,13 @@ void	WED_PropertyDelegate::SetEditor(QWidget * editor, const IPropertyObject * t
 
 bool	WED_PropertyDelegate::GetEditor(const QWidget * editor, const WED_PropertyCell& cell, PropertyVal_t& out)
 {
-	const QString text = static_cast<const QLineEdit *>(editor)->text();
+	const QLineEdit * field = static_cast<const QLineEdit *>(editor);
+	const QString text = field->text();
 	if (text == editor->property(FIRST_TEXT).toString()) return false;	// The value has more digits, or bytes that are no text
+	if (!field->hasAcceptableInput()) return false;						// also what no int can hold
 	bool ok = true;
 	out.prop_kind = cell.info.prop_kind;
-	if (cell.info.prop_kind == prop_Int)			out.int_val = WED_NumberLocale().toInt(text, &ok);
+	if (cell.info.prop_kind == prop_Int)			out.int_val = static_cast<int>(WED_NumberLocale().toDouble(text, &ok));	// without what is after the point
 	else if (cell.info.prop_kind == prop_Double)	out.double_val = WED_NumberLocale().toDouble(text, &ok);
 	else											out.string_val = text.toStdString();
 	return ok;
@@ -142,10 +145,10 @@ WED_PropertyView::WED_PropertyView(WED_PropertyModel * model)
 	{
 		header->setHighlightSections(false);
 		header->setSectionsClickable(false);
+		header->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
 	}
 	horizontalHeader()->setStretchLastSection(true);
 	verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
-	verticalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
 	SetSizes();
 	connect(this, &QTableView::clicked, this, [this](const QModelIndex& at)
 	{
@@ -164,6 +167,19 @@ void	WED_PropertyView::changeEvent(QEvent * e)
 {
 	WED_EditView::changeEvent(e);
 	if (e->type() == QEvent::FontChange) SetSizes();
+}
+
+void	WED_PropertyView::currentChanged(const QModelIndex& now, const QModelIndex& before)
+{
+	WED_EditView::currentChanged(now, before);
+	if (now.isValid() && !selectionModel()->isSelected(now)) selectionModel()->select(now, QItemSelectionModel::ClearAndSelect);	// Tab into the table
+}
+
+void	WED_PropertyView::mouseDoubleClickEvent(QMouseEvent * e)
+{
+	// Qt changes a check box only at the first of the two clicks
+	if (indexAt(e->position().toPoint()).data(Qt::CheckStateRole).isValid())	mousePressEvent(e);
+	else																		WED_EditView::mouseDoubleClickEvent(e);
 }
 
 QItemSelectionModel::SelectionFlags	WED_PropertyView::selectionCommand(const QModelIndex& at, const QEvent *) const

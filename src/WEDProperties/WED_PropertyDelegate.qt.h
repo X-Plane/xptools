@@ -70,6 +70,8 @@ public:
 
 protected:
 	void	changeEvent(QEvent * e) override;
+	void	currentChanged(const QModelIndex& now, const QModelIndex& before) override;
+	void	mouseDoubleClickEvent(QMouseEvent * e) override;
 	QItemSelectionModel::SelectionFlags	selectionCommand(const QModelIndex& at, const QEvent * e) const override;
 
 private:

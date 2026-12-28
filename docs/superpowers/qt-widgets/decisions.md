@@ -1451,7 +1451,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Question:** the plan says `NoSelection`, and that the current cell can be seen. How?
 - **Reason against it, from Qt's source:** without a selection `QAbstractItemView::keyPressEvent` moves the current cell only if the style allows that (`SH_ItemView_MovementWithoutUpdatingSelection`), and the Mac's says no. The arrow keys would be dead there. And Fusion draws only a faint frame round the current cell.
 - **Options:** `SingleSelection`; `NoSelection` with keys and a colour of our own.
-- **Choice:** the first. The selected cell is always the current one, and each style draws it as it draws selected things. One override, `selectionCommand`, as Qt would deselect the cell at Ctrl+Space, and then nothing shows where one is.
+- **Choice:** the first. The selected cell is always the current one, and each style draws it as it draws selected things. Two overrides keep it so, else nothing shows where one is: `selectionCommand`, as Qt would deselect the cell at Ctrl+Space, and `currentChanged`, as Qt makes the first cell current without selecting it when Tab goes into the table.
 - **Also:** a click on a check box makes its cell the current one. Qt doesn't do that, and then Space would change the box of another cell.
 - **Not tested on a Mac.**
 - **Reverse:** `setSelectionMode` in `WED_PropertyView`.
@@ -1471,3 +1471,12 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** none, until a run on the Mac shows one.
 - **Reason:** 700 ms is longer than a scroll bar waits before it fades (450 ms), so what is known is over by then. A limit of one frame alone would let pass what draws once a second.
 - **Reverse:** in `stillWindowDrawsNothing`, with the second second. Not a higher limit.
+
+## 150. An open field of the property table has its frame (2026-12-28, part 9, Task 6)
+
+- **Question:** the plan says no frame. But the background of the field is that of every other row, so once something is typed only the caret shows that it is open.
+- **Options:** none; the frame of `QLineEdit`; a line of our own in the colour of the selection. All three were looked at in light and dark.
+- **Choice:** the frame. Fusion draws it in the colour of the selection while the field has the focus.
+- **Reason:** it is the default, so it needs no code and each style has its own. The row is high enough, and with Fusion the text stands where the values above and below begin.
+- **Not seen on a Mac or on Windows.**
+- **Reverse:** `setFrame(false)` in `WED_PropertyDelegate::MakeEditor`.

@@ -14846,6 +14846,7 @@ private Q_SLOTS:
 			QTest::addRow("number, %s", end) << "Width" << "45.12" << end;
 			QTest::addRow("name, %s", end) << "Name" << QString("Caf") + QChar(QChar::ReplacementCharacter) << end;
 		}
+		QTest::newRow("feet") << "Width" << "148.04" << "Return";
 	}
 	void openedFieldSavesNothing()							// the number has more digits than one sees, and the name a byte that isn't UTF-8
 	{
@@ -14864,6 +14865,7 @@ private Q_SLOTS:
 		hangar->SetName("Caf\xe9");
 		hangar->CommitCommand();
 		SelectAt(doc, { name == "Name" ? hangar : runway });
+		gIsFeet = QTest::currentDataTag() == QByteArray("feet");
 		doc.d->Save();
 		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
 		PropertyTable t(doc, QSize(400, 700));
@@ -14907,6 +14909,7 @@ private Q_SLOTS:
 			row("comma, pasted")		<< "Width" << "45,5" << "paste" << 45.5 << "45.5" << false << german;
 			row("comma, focus")			<< "Width" << "45,5" << "focus" << 45.5 << "45.5" << false << german;
 			row("comma, Tab")			<< "Width" << "45,5" << "Tab" << 45.5 << "45.5" << false << german;
+			row("spaces, pasted")		<< "Width" << " 45.5\t" << "paste" << 45.5 << "45.5" << false << german;
 			row("letters")				<< "Width" << "12ab" << "Return" << 12.0 << "12" << false << german;
 			row("many digits")			<< "Width" << "12.3456789" << "Return" << 12.3456789 << "12.3456789" << false << german;
 			row("dropped")				<< "Width" << "50" << "Escape" << 45.0 << "50" << false << german;
@@ -14915,6 +14918,11 @@ private Q_SLOTS:
 			row("sign only, Return")	<< "Width" << "-" << "Return" << 45.0 << "-" << true << german;
 			row("whole")				<< "End Layer" << "2" << "Return" << 2.0 << "2" << false << german;
 			row("whole, letters")		<< "End Layer" << "1ab" << "Return" << 1.0 << "1" << false << german;
+			row("whole, point")			<< "End Layer" << "2.9" << "Return" << 2.0 << "2.9" << false << german;
+			row("whole, comma")			<< "End Layer" << "2,9" << "Return" << 2.0 << "2.9" << false << german;
+			row("whole, comma, focus")	<< "End Layer" << "2,9" << "focus" << 2.0 << "2.9" << false << german;
+			row("whole, spaces, pasted")	<< "End Layer" << " 2 " << "paste" << 2.0 << "2" << false << german;
+			row("whole, only a fraction")	<< "End Layer" << "0.5" << "Return" << 0.0 << "0.5" << false << german;
 			row("whole, too large")		<< "End Layer" << "2147483648" << "Return" << 0.0 << "2147483648" << true << german;
 		}
 	}
@@ -14991,6 +14999,10 @@ private Q_SLOTS:
 		QVERIFY(IsSet(hangar, "Locked"));
 		QCOMPARE(t.Current(), string("Locked"));
 
+		// Both clicks of a double click count, as in the tree
+		QCOMPARE(NewSteps(doc, [&] { QTest::mouseDClick(w, Qt::LeftButton, Qt::NoModifier, t.At("Locked", h)); }), locked + locked);
+		QVERIFY(IsSet(hangar, "Locked"));
+
 		// Beside the box, and what isn't a click on one cell
 		const QPoint box = t.At("Locked", h), other = t.At("Hidden", h), beside = box + QPoint(60, 0);
 		QCOMPARE(t.table->indexAt(t.table->viewport()->mapFrom(&t.window, beside)), t.Find("Locked", h));
@@ -15058,6 +15070,17 @@ private Q_SLOTS:
 		QWindow * w = t.window.windowHandle();
 		auto in_view = [&] { return t.table->viewport()->rect().contains(t.table->visualRect(t.table->currentIndex())); };
 		auto is_current = [&](const char * name, int column) { return t.table->currentIndex() == t.Find(name, column) && t.table->selectionModel()->selectedIndexes() == QModelIndexList({ t.Find(name, column) }); };
+
+		// Tab goes into the table: one sees where, also after other things were selected
+		for (const QStringList& things : { QStringList({ "13/31", "09/27" }), QStringList("09/27"), QStringList({ "13/31", "09/27" }) })
+		{
+			SelectThings(doc, things);
+			t.model->Fill();
+			t.away->setFocus();
+			QVERIFY(!t.table->currentIndex().isValid());
+			t.Key(Qt::Key_Tab);
+			QVERIFY(t.table->hasFocus() && is_current("Name", 0));
+		}
 		const string before = doc.Content();
 
 		// Arrows. The current cell is marked, also after a click with Ctrl, and after Ctrl+Space.
@@ -15096,7 +15119,7 @@ private Q_SLOTS:
 			else		t.Key(f2);
 			QVERIFY(t.Editor() && t.Editor()->hasFocus() && in_view());
 			QCOMPARE(t.Editor()->geometry(), t.table->visualRect(t.table->currentIndex()));
-			QCOMPARE(t.Editor()->text(), QString(letter ? "5" : t.Find("Width", 1).data(Qt::EditRole).toString()));
+			QCOMPARE(t.Editor()->text(), letter ? QString("5") : t.Find("Width", 1).data(Qt::EditRole).toString());
 			t.Key(Qt::Key_Escape);
 			QVERIFY(!t.Editor() && t.table->hasFocus());
 		}
