@@ -1306,16 +1306,18 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 - **Question:** a drop below the last row, or in the lower 3 pixels of a closed airport, put scenery into the world. Nobody sees that, and a later upload of the airport to the Gateway misses it.
 - **Options:** leave it, as one undo brings it back; ask; refuse it.
-- **Choice:** refused, with no line and the "forbidden" mouse picture, if anything that is dragged isn't at the top level already. What is there can still be put in another order, everywhere.
-- **The way out on purpose** is the upper edge of a row at the top level. No command does only that. Group does it if something outside is selected as well.
+- **Choice:** refused, with no line and the "forbidden" mouse picture, below the last row and at the lower edge of a row that is in no airport, if anything that is dragged is in an airport. That counts for an airport in a group too. What is in no airport moves freely, and so does an airport itself.
+- **Into another airport,** between its rows or into its folders, all can be dropped: nobody does that by a slip.
+- **The way out on purpose** is the upper edge of a row that is in no airport, such as the airport's own, or a folder there. No command does only that. Group does it if something outside is selected as well.
 - **Cost:** the place below an airport is reached in two drags: out at its upper edge, then down.
-- **Reverse:** the line with `Iterate_ParentMismatch` in `DropTarget` in `WED_HierarchyPanel.qt.cpp`.
+- **Reverse:** the line with `IsInAirport` in `DropTarget` in `WED_HierarchyPanel.qt.cpp`.
 
 ## 131. In a search only what is found can be selected (2026-12-28, part 8, final review)
 
 - **Question:** a folder is listed for a child that the search has found. A click with Shift from that child to the folder selected both, and Delete then removed all else in the folder too, which the search hides.
 - **Options:** ask before; delete only what is listed; make such a folder not selectable.
-- **Choice:** the last one, Qt's own `ItemIsSelectable`. It counts for all that works on the selection: Delete, drags, locks with Ctrl, menu commands. A click on such a folder selects nothing.
+- **Choice:** the last one, Qt's own `ItemIsSelectable`. It counts for all that the tree itself does with what is marked: the key Delete, drags, locks with Ctrl. A click on such a folder selects nothing.
+- **Menu commands** act on what the document has selected, as always. So `Edit > Clear` during a search also removes such a folder if it was selected before, with all in it.
 - **What stays possible:** open and close it, drop into it, rename it, click on its own lock or eye. These act on the folder that one points at.
 - **It is selected in the document already:** it stays so, but the tree doesn't mark it, as with all that it can't show (90, 109). When the search ends it is marked again.
 - **A folder that is found itself** is like any other: Delete removes it with all that is in it, also what the search hides.

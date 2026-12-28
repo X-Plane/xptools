@@ -1482,11 +1482,15 @@ private slots:
 	{
 		QTest::addColumn<bool>("native");
 		QTest::addColumn<bool>("click");		// or from a key: then only the popup itself is busy
+		QTest::addColumn<bool>("loop");
+#if IBM
+		QTest::newRow("SC_CLOSE, menu without a loop") << true << false << false;		// as the context menu of WED's hierarchy
+#endif
 		for (bool click : { true, false })
 		{
-			QTest::addRow("Qt, %s", click ? "click" : "key") << false << click;
+			QTest::addRow("Qt, %s", click ? "click" : "key") << false << click << true;
 #if IBM
-			QTest::addRow("SC_CLOSE, %s", click ? "click" : "key") << true << click;	// Alt+F4 and the title bar. Qt alone loses it
+			QTest::addRow("SC_CLOSE, %s", click ? "click" : "key") << true << click << true;	// Alt+F4 and the title bar. Qt alone loses it
 #endif
 		}
 	}
@@ -1494,8 +1498,22 @@ private slots:
 	{
 		QFETCH(bool, native);
 		QFETCH(bool, click);
+		QFETCH(bool, loop);
 		MenuWin w;
 		QVERIFY(w.Open());
+		if (!loop)								// nothing is busy, so it closes at once
+		{
+			QMenu * menu = new QMenu(w.mImpl);
+			menu->addAction("One");
+			w.mImpl->popup = menu;
+			menu->popup(w.mImpl->mapToGlobal(QPoint(50, 50)));
+			QVERIFY(menu->isVisible() && !XWin::IsBusy());
+#if IBM
+			PostMessageW((HWND) w.mImpl->winId(), WM_SYSCOMMAND, SC_CLOSE, 0);
+#endif
+			QTRY_COMPARE(w.log, QStringList("closed"));
+			return;
+		}
 		auto popup = [&]
 		{
 			InPopup([&](QMenu * menu)

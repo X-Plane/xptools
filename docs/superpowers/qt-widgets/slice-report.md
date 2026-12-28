@@ -436,7 +436,7 @@ shows. If he now presses Delete, that object goes, not the one he thinks of. The
 Mouse:
 - One click on a lock or eye toggles it, also in a row that isn't selected; before, the first click only selected the row. With Ctrl or Alt it toggles for all selected objects (110).
 - A pick on the map scrolls the tree to it, but opens no folder (92). What is selected and has no row, such as a node of a taxiway, is dropped by a plain click in the tree (90).
-- **Below the last row nothing can be dropped that isn't at the top level already** (130), nor at the lower edge of a row at the top level. So a sloppy drop takes no scenery out of its airport, which an upload to the Gateway would then miss.
+- **Below the last row nothing can be dropped that is in an airport** (130), nor at the lower edge of a row that is in no airport. So a sloppy drop takes no scenery out of its airport, which an upload to the Gateway would then miss.
   To get something out on purpose, drop it at the upper edge of the airport's row. No command does it alone; Group does if something outside of the airport is selected too.
 - Objects can't be dropped on, or directly next to, a selected row. That is Qt's rule. A closed folder opens under a waiting drag and after a drop into it (114, 115).
 - Dragging over rows moves them. To select by drawing, begin in the empty area (111).
@@ -454,7 +454,8 @@ Keys and search:
 - A click in the tree gives it the keys, so letters no longer choose a map tool until the map is clicked.
 - Delete also removes marked rows in a closed folder, as before. If something without a row is selected too, it stays, and there are two undo steps, "Change Selection" and "Clear": an exception to "one action, one step" (109).
 - After Delete the next row is the current one but isn't selected, so a second Delete does nothing.
-- **In a search only what is found can be selected** (131). The folders around it are listed in a paler color, open and close, but Delete, a drag or a lock for all selected objects leaves them and all else in them alone.
+- **In a search only what is found can be selected** (131). The folders around it are listed in a paler color, open and close, but the key Delete, a drag or a lock for all marked objects leaves them and all else in them alone.
+  The menus act on the document's selection: `Edit > Clear` also removes such a folder if it was selected before the search.
 - A held arrow key is one undo step, when it is let go (132). The map follows only then.
 - The search finds only what has a row (127), so not a line of which only some points have a marking. It opens all folders, and ends at what is selected (93).
 - Reverting a document also brings back which folders were closed (95).

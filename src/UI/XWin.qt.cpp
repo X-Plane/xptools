@@ -365,7 +365,7 @@ void	XWinQtImpl::closeEvent(QCloseEvent * e)
 bool	XWinQtImpl::nativeEvent(const QByteArray& type, void * message, qintptr * result)
 {
 	const MSG * m = static_cast<const MSG *>(message);
-	if (m->message == WM_SYSCOMMAND && (m->wParam & 0xFFF0) == SC_CLOSE && XWin::IsBusy())
+	if (m->message == WM_SYSCOMMAND && (m->wParam & 0xFFF0) == SC_CLOSE && (XWin::IsBusy() || popup))
 	{
 		RequestClose();
 		*result = 0;

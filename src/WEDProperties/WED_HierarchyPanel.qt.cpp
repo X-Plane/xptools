@@ -589,7 +589,9 @@ void	WED_HierarchyPanel::Toggle(int id, int column, bool all)
 	clicked->GetNthProperty(n, val);
 	const bool on = !val.int_val;
 	vector<WED_Thing *> things;
-	if (all) WED_GetSelect(mResolver)->IterateSelectionOr(Iterate_CollectThings, &things);
+	if (all)												// that are marked. What else the document has selected the user doesn't see.
+		for (int marked : mWidgets->model->GetIDs(mWidgets->list->selectionModel()->selection()))
+			if (WED_Thing * t = dynamic_cast<WED_Thing *>(mArchive->Fetch(marked))) things.push_back(t);
 	if (things.empty()) things.push_back(clicked);
 
 	XWinQtKeep keep(XQt_WindowAround(mWidgets->box));
@@ -607,8 +609,14 @@ void	WED_HierarchyPanel::Toggle(int id, int column, bool all)
 	if (started) started->CommitCommand();
 }
 
-// Nothing leaves its airport by a slip, as an upload of that would miss it: below the last row, and at the lower edge of a row at the top level, only what is
-// in the world already can be dropped. The upper edge is the way out.
+static int	IsInAirport(ISelectable * what, void *)				// an airport itself isn't
+{
+	WED_Thing * thing = dynamic_cast<WED_Thing *>(what);
+	return thing && WED_GetParentAirport(thing->GetParent());
+}
+
+// Nothing leaves its airport by a slip, as an upload of that would miss it: below the last row, and at the lower edge of a row that is in no airport, only what
+// is in none either can be dropped. The upper edge is the way out. Into another airport it goes everywhere: nobody hits that by a slip.
 // With a search a row of the tree isn't the position in the document. And below the line of an open folder is in front of its first child: that is
 // where the view draws the line. The view itself would answer "behind the folder".
 pair<WED_Thing *, int>	WED_HierarchyPanel::DropTarget(int row, int parent) const
@@ -628,7 +636,8 @@ pair<WED_Thing *, int>	WED_HierarchyPanel::DropTarget(int row, int parent) const
 	auto thing = [&](const QModelIndex& at) { return dynamic_cast<WED_Thing *>(mArchive->Fetch(model->GetID(at))); };
 	WED_Thing * folder = thing(in);
 	if (!folder) return { nullptr, 0 };
-	if (!in.isValid() && (row < 0 || list->DropsBelowRow()) && WED_GetSelect(mResolver)->IterateSelectionOr(Iterate_ParentMismatch, folder)) return { nullptr, 0 };
+	const bool by_slip = list->DropsBelowRow() || (row < 0 && !in.isValid());
+	if (by_slip && !WED_GetParentAirport(folder) && WED_GetSelect(mResolver)->IterateSelectionOr(IsInAirport, nullptr)) return { nullptr, 0 };
 	if (row < 0 || !model->rowCount(in)) return { folder, folder->CountChildren() };
 	WED_Thing * beside = thing(model->index(row ? row - 1 : 0, 0, in));		// directly behind it, else in front of it. What the search hides can follow.
 	if (!beside) return { nullptr, 0 };

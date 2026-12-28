@@ -10822,7 +10822,7 @@ private Q_SLOTS:
 	// In the view. height: 0 is the top of the row, 1 its lower edge
 	static QPoint	InRow(const Hierarchy& tree, const string& name, double height)
 	{
-		const QRect r = tree.list->visualRect(name == "airport" ? tree.model->index(0, 0) : tree.Row(name));
+		const QRect r = tree.list->visualRect(name == "airport" ? tree.model->Find(WED_GetCurrentAirport(tree.doc.d)->GetID()) : tree.Row(name));
 		return QPoint(r.center().x(), r.top() + int((r.height() - 1) * height));
 	}
 	static QPoint	InEmptyArea(const Hierarchy& tree)		{ return tree.list->viewport()->mapFrom(ImplOf(tree.doc.w), tree.BelowRows(60)); }
@@ -10866,6 +10866,14 @@ private Q_SLOTS:
 		row("outside, under the last one", { "W0" }, "W1", 0.97, "outside", "A(Taxi Hangar Tower Shed(One Two)) W1 W0");
 		row("scenery out, above the airport", { "One" }, "airport", 0.05, none, "One A(Taxi Hangar Tower Shed(Two))");
 		row("scenery into the airport", { "One" }, "airport", 0.5, none, "A(Taxi Hangar Tower Shed(Two) One)");
+		row("grouped airport, scenery out, under it", { "One" }, "airport", 0.97, "grouped", none);
+		row("grouped airport, scenery out, under the last one", { "One" }, "W0", 0.97, "grouped", none);
+		row("grouped airport, scenery out, under the group's line", { "One" }, "Group", 0.97, "grouped", none);
+		row("grouped airport, scenery out, above it", { "One" }, "airport", 0.05, "grouped", "Group(One A(Taxi Hangar Tower Shed(Two)) W0)");
+		row("grouped airport, scenery into the group", { "One" }, "Group", 0.5, "grouped", "Group(A(Taxi Hangar Tower Shed(Two)) W0 One)");
+		row("grouped airport to the end", { "airport" }, none, 0, "grouped", "Group(W0) A(Taxi Hangar Tower Shed(One Two))");
+		row("out of a group, to the end", { "W0" }, none, 0, "grouped", "Group(A(Taxi Hangar Tower Shed(One Two))) W0");
+		row("into another airport, under a row", { "One" }, "B0", 0.97, "second", "A(Taxi Hangar Tower Shed(Two)) A(B0 One B1)");
 		row("search hides the one behind it", { "Tower" }, "Taxi", 0.9, "t", "A(Taxi Tower Hangar Shed(One Two))");
 		row("search hides those before it", { "Shed" }, "Tower", 0.1, "e", "A(Taxi Hangar Shed(One Two) Tower)");
 		row("search hides the last ones", { "Taxi" }, "airport", 0.5, "tax", "A(Hangar Tower Shed(One Two) Taxi)");
@@ -10884,14 +10892,29 @@ private Q_SLOTS:
 		QCOMPARE(AddShed(doc), string());
 		Hierarchy tree(doc);
 		if (setup == "outside") QCOMPARE(AddTo(WED_GetWorld(doc.d), ("[" + Objects({ "W0", "W1" }) + "]").c_str(), 1), string());
-		const QString before = Outline(doc);
-		QCOMPARE(before, QString("A(Taxi Hangar Tower Shed(One Two))") + (setup == "outside" ? " W0 W1" : ""));
+		if (setup == "second") QCOMPARE(AddTo(WED_GetWorld(doc.d), ("[{\"class\": \"WED_Airport\", \"props\": {\"hierarchy.name\": \"Second\"}, \"children\": [" + Objects({ "B0", "B1" }) + "]}]").c_str(), 1), string());
+		if (setup == "grouped")
+		{
+			QCOMPARE(AddTo(WED_GetWorld(doc.d), ("[" + GroupOf("Group", Objects({ "W0" })) + "]").c_str(), 1), string());
+			WED_Thing * airport = WED_GetCurrentAirport(doc.d);
+			airport->StartCommand("Group");
+			airport->SetParent(doc.Find("Group"), 0);
+			airport->CommitCommand();
+		}
+		const QString before = Outline(doc), airport_only = "A(Taxi Hangar Tower Shed(One Two))";
+		QCOMPARE(before, setup == "outside" ? airport_only + " W0 W1" : setup == "grouped" ? "Group(" + airport_only + " W0)" : setup == "second" ? airport_only + " A(B0 B1)" : airport_only);
 		if (setup == "close")			tree.list->collapse(tree.Row("Shed"));
 		else if (setup == "shut")		tree.list->collapse(tree.model->index(0, 0));
 		else if (setup == "outside")	QVERIFY(tree.Rows().contains("W1"));
+		else if (setup == "second")		QVERIFY(tree.Rows().contains("B1"));
+		else if (setup == "grouped")
+		{
+			QVERIFY(tree.Rows().contains("W0"));
+			if (target == "airport" && height > 0.5) tree.list->collapse(tree.model->Find(WED_GetCurrentAirport(doc.d)->GetID()));		// under an open one is in front of its first child
+		}
 		else if (!setup.isEmpty())		tree.search->setText(setup);
 		if (setup == "t" || setup == "e")	QVERIFY(!tree.Rows().contains("Hangar") && tree.Rows().contains(target));
-		QCOMPARE(tree.Rows().contains("Taxi"), setup != "e" && setup != "shut");
+		QCOMPARE(tree.Rows().contains("Taxi"), setup != "e" && setup != "shut" && !(setup == "grouped" && target == "airport" && height > 0.5));
 		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
 		ISelection * sel = WED_GetSelect(doc.d);
 		const bool stays = expected.isEmpty() || expected == before;
@@ -10939,6 +10962,7 @@ private Q_SLOTS:
 		{
 			QStringList rows = expected.replace('(', ' ').remove(')').split(' ');
 			rows[rows.indexOf("A")] = tree.model->Find(apt->GetID()).data().toString();
+			if (setup == "second") rows[rows.indexOf("A")] = "Second";
 			QCOMPARE(tree.Rows(), rows);
 		}
 		const string after = doc.Content();
@@ -11038,6 +11062,9 @@ private Q_SLOTS:
 		doc.Select("Group");
 		QVERIFY(tree.Marked().empty());
 		QCOMPARE(tree.Selected(), Hierarchy::Names(doc, { doc.Find("Group")->GetID() }));
+		QCOMPARE(NewSteps(doc, [&] { tree.Click("In1", WED_HierarchyModel::LockColumn, Qt::ControlModifier); }), QStringList("Change Locked"));
+		QVERIFY(IsSet(doc.Find("In1"), "Locked") && !IsSet(doc.Find("Group"), "Locked"));	// nor does it get what a click on an icon does to all that are marked
+		doc.w->HandleCommand(gui_Undo);
 		tree.list->setFocus();
 		QCOMPARE(NewSteps(doc, [&] { doc.Key(Qt::Key_Delete); }), QStringList());
 		tree.Click("In1", 0, Qt::ControlModifier);
@@ -15366,7 +15393,7 @@ static QStringList	TestsOf(const QMetaObject& tests)
 // something takes are in none of these parts, but in one of their own, "alone". False if WEDQTTEST_PART makes no sense.
 static bool	TakePart(bool run[2], QStringList args[2])
 {
-	static const QStringList measure_time = { "bigHierarchy", "bigTreeDrag" };
+	static const QStringList measure_time = { "bigHierarchy", "bigTreeDrag", "missingObjectsCostNothingToMeasure" };
 	const QString part = qEnvironmentVariable("WEDQTTEST_PART");
 	if (part.isNull()) return true;
 	const QRegularExpressionMatch numbers = QRegularExpression("^([0-9]{1,3})/([0-9]{1,3})$").match(part);
