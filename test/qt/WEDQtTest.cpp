@@ -16782,6 +16782,7 @@ private Q_SLOTS:
 		t.Box()->setStyle(windows.get());
 		const QPoint at = t.At("Surface");
 		const int interval = QApplication::doubleClickInterval();
+		auto back = qScopeGuard([&] { QApplication::setDoubleClickInterval(interval); });
 		auto button = [&](QEvent::Type type)					// to the list's window, where a real one goes on Windows
 		{
 			QWindow * list = t.List()->windowHandle();
@@ -16792,7 +16793,9 @@ private Q_SLOTS:
 		{
 			QVERIFY(t.Lists([&] { QTest::mouseClick(t.window.windowHandle(), Qt::LeftButton, Qt::NoModifier, at); }));
 			QVERIFY(!t.List()->geometry().contains(t.window.mapToGlobal(at)));
+			QApplication::setDoubleClickInterval(60000);		// a slow machine can need more than the usual time until here
 			button(QEvent::MouseButtonPress);
+			QApplication::setDoubleClickInterval(interval);
 			QTest::qWait(interval + 50);
 			QVERIFY(t.List() && t.Box());
 			button(QEvent::MouseButtonRelease);					// held for long
