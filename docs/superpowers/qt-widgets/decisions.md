@@ -1508,6 +1508,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **No animation on Windows:** its styles roll the list out in 150 ms, and keys pressed in that time would change the choice unseen. So this list is there at once. Since 157 all of them are.
 - **Not Qt's default:** the wheel over an open box scrolls the table. Qt would change the value without a click.
 - **Not tested on a Mac or on Windows.** To try on Windows: Alt+Down and F4 on an open list. It must close, and not open again.
+- **Not tested on a Mac.** On Windows it was, see 157 and 161.
 - **Reverse:** `ChoiceBox`, and `edit` and `Clicked` of `WED_PropertyView`.
 
 ## 154. Tab doesn't ask for a file (2026-12-28, part 9, Task 8)
