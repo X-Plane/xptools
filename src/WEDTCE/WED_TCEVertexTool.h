@@ -48,6 +48,7 @@ public:
 private:
 
 		WED_PropIntEnum		mGrid;
+		bool				mMoved;				// something, in the edit that is open
 
 				void	HandleSnap(Point2& io_pt, const Vector2& delta);
 				void	SyncRecurse(IGISEntity * g, ISelection * sel) const;

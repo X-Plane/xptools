@@ -1650,7 +1650,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Several orthophotos:** if the texture of the last one is missing, that of another one shows. The old one showed nothing then.
 - **The view fits the texture** when the panel's size changes, until the user zooms or moves it.
 - **The buttons of the tools** are flat, and only the active one has a frame: in dark mode the color of a pressed button hardly shows. If the panel is too narrow, the option of the tool goes below them.
-- **As before:** a texture is drawn as a square, handles outside 0 to 1 lie on its edge, and a click on a corner sets the texture bounds to 0.
+- **As before:** a texture is drawn as a square, and handles outside 0 to 1 lie on its edge. A click on a corner no longer changes anything (169).
 - **Reverse:** `WED_TextureEditor::Canvas`: `event` and `mousePressEvent` for the drag, `Draw` for the ground and the hint; `mFit` in `WED_TCE`.
 
 ## 168. Lists and fields of the property table on a Mac (2026-12-28, part 9)
@@ -1661,3 +1661,11 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **The library's list stays as Qt has it:** where the window has the keyboard, F4 and Alt+Down close it and open it again, and Return, Escape or a click closes it. That is so in every program with Qt.
 - **Up and Down in a text field** move the caret to the start or the end of the text on the Mac, and the edit goes on. On Windows and Linux they save and go to the next cell. That is Qt's default and what each text field on a Mac does. Nothing is lost: Return, Tab, a click, PageUp and PageDown save as elsewhere.
 - **Reverse:** `ChoiceBox::IsNoChoice` in `WED_PropertyDelegate.qt.cpp`.
+
+## 169. A press that moves nothing in the texture editor (2026-12-28, part 9, Task 12)
+
+- **Question:** a click on a corner with the vertex tool, without a move, set the texture bounds to 0. If they didn't begin at 0, two of the four corners lost their place in the texture as well. What should a click do?
+- **Nothing:** no step, no change, and the document isn't marked as changed. A drag still sets the bounds to 0, since it ends the automatic draping, but it moves only what is dragged.
+- **Lost by that:** with "Snap To Grid", a mere click snapped a corner to the grid. Now it takes a drag, of a pixel at least.
+- **A press that is ended before it moved anything,** by a command, another tool or a lost release, is taken back instead of committed, also on the map. There a normal click on a handle, and one on the empty map, still mark the document as changed ([punch list](../../bug-punch-list.md)).
+- **Reverse:** the first line of the three `Controls...By` in `WED_TCEVertexTool.cpp`, and `mMoved` there and in `WED_HandleToolBase`. The change of `WED_DrapedOrthophoto::SetSubTexture` must stay.

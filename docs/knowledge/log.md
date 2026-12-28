@@ -281,3 +281,4 @@
 2026-12-28 | update | What a Mac does with Up and Down in a field, with the `ShortcutOverride`, and with popups when the keyboard goes → wed-ui-panes.md, gui-framework.md
 2026-12-28 | fix | A press that moved nothing is aborted, not committed, if a command or `KillOperation` ends it, in all tools with handles → wed-map-and-tce.md
 2026-12-28 | fix | `WED_TexMgr::LoadTexture` gives the texture name back if it fails → wed-core-services.md
+2026-12-28 | fix | Vertex tool of the texture editor: a click or a drag destroyed the UVs of the other corners if the texture bounds didn't begin at 0, as `SetSubTexture` draped once for each side → wed-map-and-tce.md

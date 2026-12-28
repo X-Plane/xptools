@@ -2434,12 +2434,14 @@ struct TextureWindow {
 	}
 	static QColor	Color(void)			{ return QColor(200, 80, 40); }
 	static bool		IsPhoto(const QColor& c)	{ return abs(c.red() - 200) + abs(c.green() - 80) + abs(c.blue() - 40) < 20; }		// it can be compressed
-	static string	Photo(const char * name, const char * resource, double low, double high, double lon = -71.02)
+	static string	Photo(const char * name, const char * resource, double low, double high, double lon = -71.02, bool bounds = false)		// bounds: the ones of the texture too, so it is draped automatically
 	{
 		Json::Value photo, ring;
 		photo["class"] = "WED_DrapedOrthophoto";
 		photo["props"]["hierarchy.name"] = name;
 		photo["props"]["draped_orthophoto.resource"] = resource;
+		if (bounds)
+			for (const char * side : { "top", "right", "bottom", "left" }) photo["props"][string("draped_orthophoto.tex_") + side] = side[0] == 't' || side[0] == 'r' ? high : low;
 		ring["class"] = "WED_Ring";
 		for (int n = 0; n < 4; ++n)
 		{
@@ -16790,6 +16792,55 @@ private Q_SLOTS:
 		snap->setCurrentIndex(0);
 		t.editor->EndDrag();
 		SelectThings(t.doc, { });
+	}
+
+	static QList<QPointF>	Corners(const Doc& doc, const string& name)
+	{
+		QList<QPointF> all;
+		WED_Thing * ring = doc.Find(name)->GetNthChild(0);
+		for (int n = 0; n < ring->CountChildren(); ++n)
+			all << QPointF(StoredIn(ring->GetNthChild(n), "texture_node.s").asDouble(), StoredIn(ring->GetNthChild(n), "texture_node.t").asDouble());
+		return all;
+	}
+
+	void textureClickChangesNothing_data()
+	{
+		QTest::addColumn<QPointF>("at");
+		QTest::newRow("corner") << QPointF(0.75, 0.75);
+		QTest::newRow("side") << QPointF(0.6, 0.75);
+		QTest::newRow("inside") << QPointF(0.6, 0.6);
+	}
+	void textureClickChangesNothing()						// with the vertex tool, if the texture has bounds and is draped automatically
+	{
+		QFETCH(QPointF, at);
+		TEXTURE(t);
+		QCOMPARE(AddTo(WED_GetWorld(t.doc.d), TextureWindow::Photo("draped", "test/t/photo.pol", 0.25, 0.75, -71.04, true).c_str()), string());
+		SelectThings(t.doc, { "draped" });
+		t.canvas->grabFramebuffer();
+		t.doc.d->Save();
+		const string before = t.doc.Content();
+		QCOMPARE(NewSteps(t.doc, [&] { QTest::mouseClick(t.window.windowHandle(), Qt::LeftButton, Qt::NoModifier, t.UV(at.x(), at.y())); }), QStringList());
+		QVERIFY(!IsCommandOpen());
+		QCOMPARE(t.doc.Content(), before);
+		QVERIFY(!t.doc.d->IsDirty());
+	}
+
+	void textureDragMovesOneCorner()						// and switches the draping off, which has set all four
+	{
+		TEXTURE(t);
+		QCOMPARE(AddTo(WED_GetWorld(t.doc.d), TextureWindow::Photo("draped", "test/t/photo.pol", 0.25, 0.75, -71.04, true).c_str()), string());
+		SelectThings(t.doc, { "draped" });
+		t.canvas->grabFramebuffer();
+		const string before = t.doc.Content();
+		const QList<QPointF> corners = Corners(t.doc, "draped");
+		QCOMPARE(corners, QList<QPointF>({ { 0.25, 0.25 }, { 0.75, 0.25 }, { 0.75, 0.75 }, { 0.25, 0.75 } }));
+		QCOMPARE(NewSteps(t.doc, [&] { t.Drag(t.UV(0.25, 0.25), t.UV(0.4, 0.35)); }), QStringList("UVmap Modification"));
+		const QList<QPointF> now = Corners(t.doc, "draped");
+		QVERIFY(QLineF(now[0], QPointF(0.4, 0.35)).length() < 0.02);
+		QCOMPARE(now.mid(1), corners.mid(1));
+		QCOMPARE(StoredIn(t.doc.Find("draped"), "draped_orthophoto.tex_top").asDouble(), 0.0);
+		t.doc.w->HandleCommand(gui_Undo);
+		QCOMPARE(t.doc.Content(), before);
 	}
 
 	void textureFillsTheEditor()							// also if the first frame comes at another size, until the user looks at something else
