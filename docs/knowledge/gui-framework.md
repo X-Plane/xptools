@@ -456,6 +456,7 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   - Its screen has room for only 1024 x 684. `NEED_SCREEN` skips a test that wants more.
   - Its line between two dock areas is one pixel wide, so Qt takes the mouse for it two pixels further on both sides (`QDockAreaLayoutInfo::updateSeparatorWidgets`). A click on the last two columns of a panel moves the line, for a user too.
   - One look of a `QTRY_` takes 32 ms there, so ours go by the clock and not, as Qt's do, by the number of looks. One that fails takes three times its limit.
+  - Something repaints the hierarchy there all the time, at least after a click in it. What does is not known yet: `stillWindowDrawsNothing` fails then and says who asks for the frames (`FrameTrace`). Don't write a test that needs a still window; `WaitUntilStill` gives up after a moment.
   - A key in Qt's queue is never a shortcut there: Qt looks for shortcuts before it queues the key. End doesn't move the caret in a `QLineEdit`. A combo box closes its popup only after it has flashed the row.
 - **`WEDQtTest` in parts:** `test/qt/run_wed_tests.py` runs all of it on X11 and Wayland in four to five minutes, side by side, each part on a display of its own that draws in software. For the tests:
   - Each document opens with 800 x 500 (`SetDefaultWindow` in `init`), whatever the last test has saved. Without a graphics card the time goes with the size of the windows. A test that needs more room sets it before `NewDoc`.

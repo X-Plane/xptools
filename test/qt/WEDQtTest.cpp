@@ -48,6 +48,8 @@
 #include <QTreeView>
 #include <QVBoxLayout>
 #if !IBM
+#include <cxxabi.h>
+#include <execinfo.h>
 #include <signal.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
@@ -103,7 +105,10 @@
 #include "WED_ValidateList.h"
 #include <QAbstractEventDispatcher>
 #include <QDeadlineTimer>
+#include <QLoggingCategory>
+#include <QMetaEnum>
 #include <QMimeData>
+#include <QPaintEvent>
 #include <QProcess>
 #include <QScopeGuard>
 #include <atomic>
@@ -455,10 +460,9 @@ private Q_SLOTS:
 		QCOMPARE(w.keys, (vector<vector<int> >{ { 'a', GUI_VK_A, gui_DownFlag }, { 'a', GUI_VK_A, gui_UpFlag } }));
 	}
 
-	static QString	Colors(const Picture& p)			// in the middle, and where they change along the bottom, the top and the left edge
+	static QString	Colors(const Picture& p)			// where they change, along the bottom, the top and the left edge
 	{
-		if (!p.w) return "no picture";
-		QString all = "middle " + p.at(p.w / 2, p.h / 2).name() + " ";
+		QString all;
 		for (int edge = 0; edge < 3; ++edge)
 		{
 			all += QStringList({ "bottom", " top", " left" })[edge];
@@ -474,60 +478,29 @@ private Q_SLOTS:
 	}
 	void captureIsLogicalSize()
 	{
-		QString bad, which;						// of all scales, to compare them
-		QElapsedTimer age;
-		age.start();
+		QString bad;							// all scales, to compare them
 		TestWindow w;
-		float green[4] = { 0, 1, 0, 1 };		// so white is not what the window clears with
+		float green[4] = { 0, 1, 0, 1 };		// what is seen where a pane isn't drawn
 		w.SetClearSpecs(true, false, green);
 		ColorPane left(&w, 0, 0, 133, 300, 255, 0, 0), right(&w, 133, 0, 400, 300, 0, 0, 255);
-		QString state;							// of OpenGL in the last frame. In CI on the Mac the first picture is all white, why is not known.
-		bool read = false;						// that makes OpenGL finish, so not in the first picture
-		for (ColorPane * pane : { &left, &right })
-			pane->on_draw = [&, pane](GUI_GraphState * g)
-			{
-				if (pane == &left) state = QString("at %1 ms, exposed %2").arg(age.elapsed()).arg(w.mImpl->windowHandle()->isExposed());
-				g->SetState(false, 0, false, false, false, false, false);
-				glColor3ub(pane->rgb[0], pane->rgb[1], pane->rgb[2]);
-				ColorPane::Quad(-10, -10, 2000, 2000);
-				auto ints = [](GLenum what, int count)
-				{
-					GLint v[4] = { };
-					glGetIntegerv(what, v);
-					QStringList all;
-					for (int n = 0; n < count; ++n) all << QString::number(v[n]);
-					return all.join(",");
-				};
-				GLfloat color[4], matrix[16];
-				glGetFloatv(GL_CURRENT_COLOR, color);
-				glGetFloatv(GL_PROJECTION_MATRIX, matrix);
-				state += QString("; error %1 fbo %2 program %3 scissor %4 view %5 color %6,%7,%8 matrix %9 on").arg(glGetError()).arg(ints(GL_FRAMEBUFFER_BINDING, 1),
-						 ints(GL_CURRENT_PROGRAM, 1), ints(GL_SCISSOR_BOX, 4), ints(GL_VIEWPORT, 4)).arg(color[0]).arg(color[1]).arg(color[2]).arg(matrix[0]);
-				for (GLenum what : { GL_TEXTURE_2D, GL_CULL_FACE, GL_DEPTH_TEST, GL_STENCIL_TEST, GL_LIGHTING, GL_FOG, GL_BLEND, GL_ALPHA_TEST }) state += glIsEnabled(what) ? " 1" : " 0";
-				if (!read) return;
-				unsigned char p[4] = { };
-				glReadPixels(200 * (pane == &right), 20, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, p);
-				state += QString(" drawn %1,%2,%3").arg(p[0]).arg(p[1]).arg(p[2]);
-			};
 		for (float s : { 0.0f, 1.25f, 1.5f, 2.0f })		// 0: the real one
 		{
 			w.SetPixelScaleForTest(s);
-			Picture p = w.Capture();
-			QCOMPARE(QSize(p.w, p.h), QSize(400, 300));
-			const std::pair<QPoint, QColor> dots[] = { { { 0, 0 }, Qt::red }, { { 131, 299 }, Qt::red }, { { 135, 0 }, Qt::blue }, { { 399, 299 }, Qt::blue } };
-			if (std::all_of(std::begin(dots), std::end(dots), [&](const auto& d) { return p.at(d.first.x(), d.first.y()) == d.second; })) continue;
-			bad += QString("scale %1: %2; %3\n   ").arg(s).arg(Colors(p), state);
-			which += QString(" %1").arg(s);
-			for (int n = 0; n < 3; ++n)			// CI shows three more lines
+			auto good = [](const Picture& p)
 			{
-				read = n % 2;
-				p = w.Capture();
-				bad += QString("again: %1; %2\n   ").arg(Colors(p), state);
-				QTest::qWait(200 * n);
-			}
-			read = false;
+				const std::pair<QPoint, QColor> dots[] = { { { 0, 0 }, Qt::red }, { { 131, 299 }, Qt::red }, { { 135, 0 }, Qt::blue }, { { 399, 299 }, Qt::blue } };
+				return std::all_of(std::begin(dots), std::end(dots), [&](const auto& d) { return p.at(d.first.x(), d.first.y()) == d.second; });
+			};
+			Picture p = w.Capture();
+			// macOS without a graphics card, as in CI: in a new window the clear arrives, but what is drawn after it is missing in the first picture
+			// or the first two, without an error. No user has that renderer. On all others the first picture must be right.
+			w.SetGLContext();
+			const bool drops = !strcmp((const char *) glGetString(GL_RENDERER), "Apple Software Renderer");
+			for (int n = 0; n < 20 && drops && p.w == 400 && !good(p); ++n) p = w.Capture();
+			QCOMPARE(QSize(p.w, p.h), QSize(400, 300));
+			if (!good(p)) bad += QString("scale %1: %2; again: %3\n   ").arg(s).arg(Colors(p), Colors(w.Capture()));
 		}
-		QVERIFY2(bad.isEmpty(), qPrintable("wrong at" + which + "; " + bad));
+		QVERIFY2(bad.isEmpty(), qPrintable(bad));
 	}
 
 	void hiddenWindowKeepsItsPlace()			// such as the 3D preview: the system's window is there, and speaks up before the first show()
@@ -2103,6 +2076,78 @@ struct Paints : public QObject {					// Qt sends them to an OpenGL widget only i
 	}
 };
 
+// Who asks for the frames of a window that should be still: what happens between two of them, and from where each widget is marked as dirty
+class FrameTrace : public QObject {
+public:
+	FrameTrace(QWidget * watched) : mWatched(watched)
+	{
+		sTrace = this;
+		QLoggingCategory::setFilterRules("qt.widgets.painting.info=true");		// "Marking ... dirty", straight from QWidget::update
+		mBefore = qInstallMessageHandler(Message);
+		qApp->installEventFilter(this);
+	}
+	~FrameTrace()
+	{
+		qInstallMessageHandler(mBefore);
+		QLoggingCategory::setFilterRules(QString());
+		sTrace = nullptr;
+	}
+	QString	Text(void) const			// a line each, as CI shows only three more
+	{
+		return QString("%1 frames, the last with %2; before it: %3").arg(mFrames).arg(mRegion, mEvents.join(", ")).left(1100) + "\n   " + mStacks.join("\n   ");
+	}
+
+private:
+
+	bool	eventFilter(QObject * o, QEvent * e) override
+	{
+		if (o == mWatched && e->type() == QEvent::Paint)
+		{
+			++mFrames;
+			mRegion = QTest::toString(static_cast<QPaintEvent *>(e)->region().boundingRect());
+			mEvents.swap(mSince);
+			mSince.clear();
+		}
+		const QString what = QString("%1 of %2 %3").arg(QMetaEnum::fromType<QEvent::Type>().valueToKey(e->type()), o->metaObject()->className(), o->objectName());
+		if (mSince.size() < 40 && !mSince.contains(what)) mSince << what;
+		return false;
+	}
+	static void	Message(QtMsgType type, const QMessageLogContext& at, const QString& text)
+	{
+		if (!sTrace || !at.category || strcmp(at.category, "qt.widgets.painting"))
+		{
+			if (sTrace) sTrace->mBefore(type, at, text);
+			return;
+		}
+		if (!text.startsWith("Marking") || !text.contains("dirty") || sTrace->mStacks.size() == 3) return;
+		QString line = text.left(300) + ": ";
+#if !IBM
+		void * frames[40];
+		const int count = backtrace(frames, 40);
+		char ** names = backtrace_symbols(frames, count);
+		for (int n = 2; n < count; ++n)
+		{
+			const QStringList words = QString(names[n]).replace('(', ' ').replace('+', " + ").simplified().split(' ');
+			const int plus = words.indexOf("+");
+			const QByteArray name = plus > 0 ? words[plus - 1].toLatin1() : QByteArray();
+			char * plain = abi::__cxa_demangle(name.data(), nullptr, nullptr, nullptr);
+			line += QString(plain ? plain : name.data()).section('(', 0, 0).left(60) + " < ";
+			free(plain);
+		}
+		free(names);
+#endif
+		line = line.left(1100);
+		if (!sTrace->mStacks.contains(line)) sTrace->mStacks << line;
+	}
+
+	static inline FrameTrace *	sTrace = nullptr;
+	QWidget *			mWatched;
+	QtMessageHandler	mBefore;
+	int					mFrames = 0;
+	QString				mRegion;
+	QStringList			mEvents, mSince, mStacks;
+};
+
 #if LIN
 // How often something has read the list of files in a folder: that is how WED looks for a file in other upper and lower case
 struct FolderReads {
@@ -2484,6 +2529,17 @@ class RunningWEDTests : public QObject {
 	static void	WaitForSystem(QWidget * window)
 	{
 		(void) QTest::qWaitFor([&] { return HasFocus(window); }, 1000);			// not all systems do
+	}
+
+	// Until nothing has drawn for a moment. False if that never comes, see stillWindowDrawsNothing.
+	static bool	WaitUntilStill(std::initializer_list<Paints *> all, int limit = 5000)
+	{
+		return QTest::qWaitFor([&]
+		{
+			for (Paints * p : all) p->count = 0;
+			QTest::qWait(100);
+			return std::none_of(all.begin(), all.end(), [](Paints * p) { return p->count; });
+		}, limit);
 	}
 
 	static void	WaitForFrame(const Doc& doc)		// that shows what is there now
@@ -13562,6 +13618,30 @@ private Q_SLOTS:
 		QCOMPARE(later, 2);										// only once
 	}
 
+	void stillWindowDrawsNothing_data()
+	{
+		QTest::addColumn<bool>("clicked");
+		QTest::newRow("as opened") << false;
+		QTest::newRow("tree clicked") << true;
+	}
+	void stillWindowDrawsNothing()							// else it costs a laptop's battery
+	{
+		QFETCH(bool, clicked);
+		Doc doc = NewDoc();
+		FILL(doc);
+		Hierarchy tree(doc);
+		if (clicked) tree.Click("Taxi");
+		for (QWidget * w : { ImplOf(doc.w)->content, tree.list->viewport() })
+		{
+			Paints paints;
+			w->installEventFilter(&paints);
+			if (WaitUntilStill({ &paints })) continue;
+			FrameTrace trace(w);
+			QTest::qWait(1000);
+			QFAIL(qPrintable(trace.Text()));
+		}
+	}
+
 	void treeHearsOfOtherWrites()							// names and icons are read when they are drawn, so what counts is that it draws, and that it has the rows
 	{
 		Doc doc = NewDoc();
@@ -13575,7 +13655,7 @@ private Q_SLOTS:
 		yes.int_val = 1;
 		for (const char * property : { "Name", "Locked" })
 		{
-			QTRY_VERIFY_WITH_TIMEOUT((paints.count = 0, QTest::qWait(50), !paints.count), 5000);
+			WaitUntilStill({ &paints }, 1000);
 			QVERIFY(WED_WriteProperty({ doc.Find("Hangar") }, property, string(property) == "Name" ? ValueFor(doc.Find("Hangar"), "Name", QString("Shed")) : yes));
 			QTRY_VERIFY(paints.count);
 			doc.w->HandleCommand(gui_Undo);
@@ -13679,15 +13759,14 @@ private Q_SLOTS:
 		Paints map, rows;
 		ImplOf(doc.w)->content->installEventFilter(&map);
 		tree.list->viewport()->installEventFilter(&rows);
-		auto calm = [&] { return map.count = rows.count = 0, QTest::qWait(100), !map.count && !rows.count; };
-		QTRY_VERIFY_WITH_TIMEOUT(calm(), 5000);
+		WaitUntilStill({ &map, &rows }, 1000);
 		bool drawn = false;
 		sWhileAsked = [&]
 		{
 			doc.w->Refresh();
 			tree.list->viewport()->update();
 			QTRY_VERIFY(map.count && rows.count);
-			QTRY_VERIFY_WITH_TIMEOUT(calm(), 5000);
+			WaitUntilStill({ &map, &rows }, 1000);
 			drawn = true;
 		};
 		auto hook = qScopeGuard([] { sWhileAsked = nullptr; });

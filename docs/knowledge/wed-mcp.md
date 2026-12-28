@@ -137,6 +137,8 @@ compiled into every build, Release included.
   - It forces a refresh and completes asynchronously on the next draw. A hidden or minimized window never draws,
     so the tool times out.
   - The capture is WED's own GL rendering: menus, Qt panels, OS dialogs and tooltips aren't in it.
+  - On a Mac without a graphics card (`GL_RENDERER` "Apple Software Renderer", as in CI) the first picture or two of a new window can have nothing but the background. Take another one. Not seen anywhere else, and
+    not yet tried on a real Mac.
   - Screenshots are always in window points. Where the framebuffer has more pixels, the capture is averaged down, so
     a one-pixel detail at 2x doesn't show.
 - **`region: "full"` is the whole window**, with its menu bar, the strips and the docked panels: `XWin::GrabWindow`, which is

@@ -245,3 +245,4 @@
 2026-12-28 | fix | `WED_WriteProperty` takes the value of a taxiway with one line on only some of its sides, {0, line} (0f187485d) → wed-ui-panes.md
 2026-12-28 | update | The map and the hierarchy redraw on `msg_ArchiveChangedEphemerally`, so after a command that is given up; what false of `WED_WriteProperty` can mean, and exceptions in it → wed-ui-panes.md, wed-map-and-tce.md, wed-object-model.md, punch list
 2026-12-28 | update | `WED_PropertyModel`: the properties of the selection as a Qt model → wed-ui-panes.md, index.md
+2026-12-28 | update | CI's Mac: the first picture of a new window can be empty, and the hierarchy is repainted all the time → wed-mcp.md, gui-framework.md

@@ -1412,7 +1412,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reason for the fault, from Qt's source:** `QMenuBar` makes the system's window of a hidden one there (`createWinId` in `handleReparent`). `QWidget::setGeometry` on a hidden window doesn't tell that one, but what the system reports of it goes into the widget (`QWidgetWindow::handleResizeEvent`).
 - **Options:** `XWin::MoveTo` also sets the geometry of the `QWindow`; no menu bar for the preview; store nothing for a window that was never shown.
 - **Choice:** the first, only on the Mac. `GUI_Window::SetBounds` ends with `MoveTo`. On Wayland and X11 the other branch moves by the frame, and nothing makes the system's window so early.
-- **Not tested:** on a Mac. The test `hiddenWindowKeepsItsPlace` failed and passes on X11 with the Mac's branch switched on. What makes macOS report the old size is not known.
+- **Tested:** `hiddenWindowKeepsItsPlace` and `missingPositionIsStoredAsShown` pass on CI's Mac. The first report about a window is enough to bring the old size back, even if nothing has changed, as Qt compares it with the size that was asked for (`QGuiApplicationPrivate::processGeometryChangeEvent`). Which call of AppKit's sends it is not known.
 - **Reverse:** the last statement of the Mac's branch in `XWin::MoveTo`.
 
 ## 143. The columns come from `WED_GetSelectionInOrder`, which walks the whole document (2026-12-28, part 9, Task 5)
@@ -1436,3 +1436,12 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Question:** the tool tip is to be the full text. Qt takes a text that looks like HTML for HTML, and never breaks a long plain line.
 - **Choice:** `WED_TextTip`, which the lists in the dialogs have used so far. It shows the text as it is, broken into lines. What `data` returns for `ToolTipRole` is thus not the bare text.
 - **Reverse:** `WED_PropertyModel::data` and `headerData`.
+
+## 146. A renderer that drops the first drawing is the test's matter, not WED's (2026-12-28, part 8, Task 12)
+
+- **Question:** on CI's Mac the first picture of a new window has only the colour of the clear, once also the second. OpenGL reports no error, its state is right, and the next picture is too. Does WED draw again, or wait?
+- **Options:** WED draws its first frame twice; the test accepts it only with that renderer; the test waits on all systems.
+- **Choice:** the second. `captureIsLogicalSize` takes up to 20 more pictures if `GL_RENDERER` is "Apple Software Renderer". Elsewhere the first one must be right.
+- **Reason:** no user has that renderer, and a window draws two more frames after its first one anyway (`XWinQtCanvas::event`). That the renderer is still compiling something is a guess.
+- **Cost:** the MCP server's first screenshot of a new window can be empty there. Its article says so. Still to try on a real Mac: a screenshot right after the start.
+- **Reverse:** `drops` in `captureIsLogicalSize`.
