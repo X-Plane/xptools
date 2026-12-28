@@ -16744,6 +16744,46 @@ private Q_SLOTS:
 		}
 	}
 
+	// The styles of Windows have the list below the box, so the second press of a double click is beside it. Qt would close it.
+	void listStaysAtDoubleClick()
+	{
+		ExtraLibrary lib(ROADS_LIBRARY);
+		Doc doc;
+		CHOICES(doc);
+		SelectThings(doc, { "09/27" });
+		std::unique_ptr<QStyle> windows(QStyleFactory::create("Windows"));
+		QVERIFY(windows);
+		PropertyTable t(doc, QSize(600, 600));
+		SHOW(t);
+		t.table->setCurrentIndex(t.Find("Surface"));
+		t.table->setFocus();
+		t.table->edit(t.Find("Surface"));
+		QVERIFY(t.Box());
+		t.Box()->setStyle(windows.get());
+		const QPoint at = t.At("Surface");
+		const int interval = QApplication::doubleClickInterval();
+		auto button = [&](QEvent::Type type)					// to the list's window, where a real one goes on Windows
+		{
+			QWindow * list = t.List()->windowHandle();
+			const QPoint global = t.window.mapToGlobal(at);
+			qt_handleMouseEvent(list, list->mapFromGlobal(global), global, type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::LeftButton, type, Qt::NoModifier, ++QTest::lastMouseTimestamp);
+		};
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(t.Lists([&] { QTest::mouseClick(t.window.windowHandle(), Qt::LeftButton, Qt::NoModifier, at); }));
+			QVERIFY(!t.List()->geometry().contains(t.window.mapToGlobal(at)));
+			button(QEvent::MouseButtonPress);
+			QTest::qWait(interval + 50);
+			QVERIFY(t.List() && t.Box());
+			button(QEvent::MouseButtonRelease);					// held for long
+			QTest::qWait(50);
+			QVERIFY(t.List() && t.Box());
+			button(QEvent::MouseButtonPress);					// a click of its own closes it
+			QVERIFY(t.IsClosed());
+			QTest::mouseRelease(t.window.windowHandle(), Qt::LeftButton, Qt::NoModifier, at);
+		}), QStringList());
+	}
+
 	// Windows rolls lists out in 150 ms, and a key or a click would go elsewhere in that time. In Qt's plain style of Windows, as on Linux only that has it.
 	void listIsThereAtOnce()
 	{

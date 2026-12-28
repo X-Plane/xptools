@@ -6,6 +6,7 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QElapsedTimer>
 #include <QFrame>
 #include <QHeaderView>
 #include <QInputMethodEvent>
@@ -257,7 +258,13 @@ protected:
 	bool	eventFilter(QObject * list, QEvent * e) override
 	{
 		if (list == view()) return e->type() == QEvent::ShortcutOverride && IsNoChoice(static_cast<QKeyEvent *>(e));
-		if (e->type() == QEvent::Show) mListed = true;
+		if (IsSecondClick(e)) return true;
+		if (e->type() == QEvent::Show)
+		{
+			mListed = true;
+			mOpened.start();
+			mSecond = false;
+		}
 		if (e->type() == QEvent::Hide)							// Qt hides it before it says what was picked
 			QMetaObject::invokeMethod(this, [this]
 			{
@@ -279,8 +286,21 @@ private:
 		return true;
 	}
 
+	// The list of a double click stays open. It gets all of the mouse, and where it is below the box, as on Windows, Qt closes it at the second press, which
+	// is on the box. That one can come as a press or as a double click. Its release counts too, as Qt ignores one only for so long after the first click.
+	bool	IsSecondClick(QEvent * e)
+	{
+		const bool press = e->type() == QEvent::MouseButtonPress || e->type() == QEvent::MouseButtonDblClick;
+		if (!press) return e->type() == QEvent::MouseButtonRelease && std::exchange(mSecond, false);
+		mSecond = mOpened.isValid() && mOpened.elapsed() < QApplication::doubleClickInterval() &&
+				  rect().contains(mapFromGlobal(static_cast<QMouseEvent *>(e)->globalPosition()).toPoint());
+		return mSecond;
+	}
+
 	std::function<void(bool save)>	mDone;
 	bool							mListed = false;			// the list is open, and nothing was picked from it yet
+	QElapsedTimer					mOpened;					// the list, the last time
+	bool							mSecond = false;			// the button is down from the second click
 };
 
 static QWidget *	MakeChoices(QWidget * parent, const IPropertyObject * t, const WED_PropertyCell& cell, std::function<void(bool save)> done)

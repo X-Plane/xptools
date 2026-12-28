@@ -1575,3 +1575,12 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **The line round the popup** has the colour of a placeholder text. The one of the style couldn't be seen in dark mode.
 - **To try on Windows and a Mac:** a click on the cell while its popup is open, a double click on the cell, and Alt+Tab with something ticked.
 - **Reverse:** `WED_PopupEditor`, `TickList` and `MakeTicks` in `WED_PropertyDelegate.qt.cpp`.
+
+## 161. The second press of a double click doesn't close a list (2026-12-28, fixes for Windows)
+
+- **Question:** with the styles of Windows a list opens below its cell. The second press of a double click is then beside the list, and Qt closes it, so list and box were gone again at once. Elsewhere the list can cover the cell, and stays.
+- **Options:** open the list only after the double click time; ask the style to put the list over the cell; drop that press.
+- **Choice:** the last one: a press on the box within the double click time after the list has opened does nothing, nor does its release. A later one closes the list, as in every combo box.
+- **Reason:** the first makes every single click slow, the second changes how lists look on Windows.
+- **Cost:** who wants to close the list with a second click has to wait for that time, half a second by default. Only for the table's boxes: the library's is an ordinary one, where a second click closes it.
+- **Reverse:** `IsSecondClick` in `WED_PropertyDelegate.qt.cpp`.

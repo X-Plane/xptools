@@ -359,6 +359,8 @@ A column for each selected object, a row for each property that one of them has.
 - The list is there at once, as `XQt_Init` turns off `UI_AnimateCombo` for all boxes: see [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 - If the window loses the keyboard while a list is open, list and box close and nothing is saved.
 - After a click the view passes a press on to the box in place of `showPopup`: only then does Qt know that the release or the second click of a double click isn't a choice.
+- **A double click leaves the list open** (decision 161). The list gets all of the mouse. Where it is below the box, as with the styles of Windows, the second press is beside it, and Qt would close it. `ChoiceBox::IsSecondClick` drops a press on the box within the double click time after the list has opened, and the release of that press.
+  A real second press comes to the list's window as a `MouseButtonPress`; one that a test sends to the window behind it comes as a `MouseButtonDblClick`. A later click on the box closes the list, as in every combo box. Test: `listStaysAtDoubleClick`.
 - A taxiway whose sides have several lines, or a line on only some ({0, line}), has none chosen (index -1), and the box shows them as its placeholder. So each line can be picked for all sides.
 - **Pictures of lines:** the model has them as `DecorationRole` and then no `DisplayRole`; the text is still the tool tip and what `EditRole` gives. `WED_LinePicture` draws the 19 x 19 pictures of the old table on a grey plate (decision 152) and is null for "None" and for a line without a picture, which is then shown as text.
   `KeepColors` gives the icon a second picture for marked rows, as Qt would tint it.
