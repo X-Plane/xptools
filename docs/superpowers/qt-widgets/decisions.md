@@ -1480,3 +1480,11 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reason:** it is the default, so it needs no code and each style has its own. The row is high enough, and with Fusion the text stands where the values above and below begin.
 - **Not seen on a Mac or on Windows.**
 - **Reverse:** `setFrame(false)` in `WED_PropertyDelegate::MakeEditor`.
+
+## 151. A value whose edit ends while something else is being written is saved right after that (2026-12-28, part 9, Task 7)
+
+- **Question:** the name of a runway can ask, and until that is answered nothing else can be written (139). If an editor of another view loses the focus to that question, its value is refused. What becomes of the text?
+- **Options:** the editor stays open, without the focus; it is dropped; it is saved after the write.
+- **Choice:** the last one. It becomes a step of its own, after that of the runway, and before any view is filled again.
+- **Reason:** losing the focus saves, everywhere else. An open editor without the focus would be closed without a word by the next reset.
+- **Reverse:** `commitData` in `WED_EditView`, and `first` of `WED_AfterWriting`.

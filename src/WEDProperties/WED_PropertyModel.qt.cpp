@@ -6,6 +6,7 @@
 #include "XWin.qt.h"
 
 #include <QLocale>
+#include <QPointer>
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -49,7 +50,7 @@ void	WED_PropertyModel::Detach(void)
 {
 	mArchive = nullptr;
 	mResolver = nullptr;
-	Fill();
+	WED_AfterWriting([model = QPointer<WED_PropertyModel>(this)] { if (model) model->Fill(); });		// a view can still use its editor
 }
 
 QModelIndex	WED_PropertyModel::Find(int id, const string& name) const

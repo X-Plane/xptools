@@ -21,7 +21,7 @@ public:
 
 	bool			WouldChange(void) const;			// Fill would reset it
 	void			Fill(void);							// does nothing if it is as before. Not while WED_IsWriting().
-	void			Detach(void);						// from WED. Empty from then on.
+	void			Detach(void);						// from WED. All cells are empty from then on, and it has no columns once nothing is being written.
 
 	int				GetID(int column) const				{ return mIDs[column]; }
 	const string&	GetName(int row) const				{ return mNames[row]; }

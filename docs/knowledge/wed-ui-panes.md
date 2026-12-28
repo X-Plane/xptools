@@ -311,6 +311,7 @@ What `WED_PropertyModel` is built on, and later the map's tool options. The hier
   A view that hears of a change meanwhile notes it and gives `WED_AfterWriting` a function, which runs once, when no command is open and before `WED_WriteProperty` returns. Not every write ends with a message:
   one that is given up sends only the redraw of `AbortCommand`. If an exception ends the write, the functions are dropped. The function must check that its view is still there: the document of another window can close in that loop.
 - A write from inside that loop is refused (false), as a command in a command would cost both (decision 139). So ask `WED_IsWriting()` first and never take false for saved. `WED_DeleteProperty` does nothing then. After `WED_AfterWriting` writes work again.
+  With `first` a function goes before those that wait already. `WED_EditView` uses that for a value that was refused, as a view that is filled again closes its editor (decision 151).
 
 ### Properties as a Qt model (`WED_PropertyModel.qt.*`)
 A column for each selected object, a row for each property that one of them has. No window uses it yet: the panes still show `WED_PropertyTable`.
@@ -327,7 +328,7 @@ A column for each selected object, a row for each property that one of them has.
 
 ### Table of properties (`WED_PropertyDelegate.qt.*`)
 `WED_PropertyView`, a `QTableView` of that model, and `WED_PropertyDelegate` with its editors. No window uses them yet. So far texts, numbers and yes/no can be edited; for the other kinds `MakeEditor` returns null.
-- **`WED_EditView<View>` is what this table and the tree of the hierarchy share:** a view of Qt whose editors write into the document. It refuses `closeEditor` while `WED_IsWriting()`, scrolls to a cell before a key opens its editor,
+- **`WED_EditView<View>` is what this table and the tree of the hierarchy share:** a view of Qt whose editors write into the document. It refuses `closeEditor` while `WED_IsWriting()`, saves and closes after that write what ended in the middle of it (`commitData`), scrolls to a cell before a key opens its editor,
   ignores a second mouse button, and makes the release itself that a question has swallowed. Put into it what both need.
 - `MakeEditor`, `SetEditor` and `GetEditor` know no table, only a `WED_PropertyCell`. `SetEditor` notes the text that it has put in, and `GetEditor` is false as long as that is still there. So a field that was only looked at saves nothing: the
   value has more digits than the text, and a name can have bytes that aren't UTF-8. The same note tells `setEditorData` that the field has its text already, as Qt calls that again at each `dataChanged`.
@@ -336,6 +337,7 @@ A column for each selected object, a row for each property that one of them has.
   current cell, as Qt ends an edit when another cell becomes the current one. Call it before anything that fills a view again: a reset of the model closes the editor without saving.
 - **Apply to all:** Ctrl or Alt with Return, Enter, Tab, Shift+Tab, and with a click or Space on a check box. The delegate notes it on the editor when the key comes (`FOR_ALL`), as Qt saves only from the event loop at Return. If the key doesn't end the edit (an empty number), the note goes, else a later click elsewhere would write to all. An untouched field gives the
   stored value with all its digits. For a check box Qt's `editorEvent` writes into `AllColumns`, which stands in for the model, so that it stays one step.
+- `Detach` of both models takes the document away at once, but resets only when nothing is being written: Qt still uses the editor.
 - **The selected cell is only how the current one is shown,** in every style: nothing asks for the selection. With `NoSelection` the arrow keys would do nothing in the Mac's style (`SH_ItemView_MovementWithoutUpdatingSelection`). `currentChanged` selects what Qt makes current without that, as when Tab goes into the table. See decision 147.
 - A click opens the editor through `clicked`, not through an edit trigger, so a press that moves away opens nothing. The view also makes the clicked cell the current one there: at a check box Qt doesn't. Both clicks of a double click change a check box, as in the tree; Qt's would only take the first.
 - A letter on a cell that can't be edited jumps to the next value in the column that begins with it, which is Qt's keyboard search.
@@ -389,7 +391,7 @@ A `QTreeView` over that model, in a dock panel that is a tab behind the library.
   - Save is enabled in a document without changes if a name is typed (`HasTypedName`).
   - **`Rename` can show an alert, and its event loop runs inside `QAbstractItemView::commitData`,** which uses the editor afterwards. A `Fill` or `closeEditor` in there deletes the editor, and WED crashes (tried). So while `WED_IsWriting()`, `EndEdit` does nothing,
     messages are only noted in `mMissed`, and `closeEditor` is overridden to do nothing (in `WED_EditView`): Qt calls it too, as its delegate only queues what Return does. With a click or Ctrl+S right after Return, that call runs in the loop of the alert (tried, crash).
-    Whoever began the write closes the editor after it. A new function that fills the tree or closes the editor must do the same. The search field doesn't: nobody can type there while the box is open.
+    Whoever began the write closes the editor after it. If the write is of something else, `WED_EditView` does. A new function that fills the tree or closes the editor must do the same. The search field doesn't: nobody can type there while the box is open.
   - The tree redraws on `msg_ArchiveChangedEphemerally`, but does no more: it comes for each change in a command, and at the end of one that is given up. Else a refused name that was drawn behind the question stays.
   - The write can also be one of another view. So `ReceiveMessage` itself asks `WED_AfterWriting` to do what is in `mMissed`, not `Rename`.
   - `Fill` closes the editor without saving. Qt then gives the focus to any other widget, so `Update` gives it back to the tree, but only if the editor still had it.

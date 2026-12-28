@@ -42,6 +42,7 @@ bool	WED_IsWriting(void);
 // Runs `then` once, when no write is on the stack any more: at once if there is none. For a view that got a message in the middle of one,
 // also of one that another view has begun. A write need not end with a message, so don't wait for that. If the write ends with an exception, `then`
 // never runs: keep what you have missed for your next message.
-void	WED_AfterWriting(std::function<void(void)> then);
+// first: before those that are waiting already. For what a user has typed, as others fill views again, and that closes their editors.
+void	WED_AfterWriting(std::function<void(void)> then, bool first = false);
 
 #endif

@@ -15434,6 +15434,167 @@ private Q_SLOTS:
 		}), QStringList());
 	}
 
+	void tableRenameAsks_data()
+	{
+		QTest::addColumn<QString>("by");
+		QTest::addColumn<int>("answer");
+		QTest::addColumn<bool>("closes");						// the document, for the table: that is all it hears of it
+		for (const char * by : { "Return", "Tab", "click elsewhere", "Return, then focus", "check box" })
+			for (int answer : { 0, 1 }) QTest::addRow("%s, %s", by, answer ? "Rename" : "Keep old") << by << answer << false;
+		for (const char * by : { "Return", "Tab", "click elsewhere" }) QTest::addRow("%s, closes", by) << by << 1 << true;
+	}
+	void tableRenameAsks()									// What ends an edit does nothing in the loop of its own question, and nobody asks twice
+	{
+		QFETCH(QString, by);
+		QFETCH(int, answer);
+		QFETCH(bool, closes);
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		SelectThings(doc, { "09/27" });
+		WED_Thing * runway = doc.Find("09/27");
+		PropertyTable t(doc, QSize(400, 500));
+		SHOW(t);
+		QWindow * w = t.window.windowHandle();
+		const QPoint box = t.At("Locked");
+		QPointer<QLineEdit> editor;
+		bool alive = false, ended = true;
+		sWhileAsked = [&]
+		{
+			QDialog question(&t.window);
+			QTimer::singleShot(100, &question, [&]
+			{
+				if (by == "check box") QTest::mouseRelease(w, Qt::LeftButton, Qt::NoModifier, box);
+				ended = WED_EndCellEdit(t.table, true) || WED_EndCellEdit(t.table, false);
+				if (closes) t.model->Detach();
+				QTimer::singleShot(50, &question, &QDialog::accept);		// what was deleted later is gone by then
+			});
+			question.exec();
+			alive = editor && !editor->isHidden();
+		};
+		auto hook = qScopeGuard([] { sWhileAsked = nullptr; });
+		sAnswers = { answer };
+		t.Cell("Name");
+		t.Type("Main");
+		editor = t.Editor();
+		QVERIFY(editor);
+		QStringList steps;
+		if (answer) steps << "Change Name";
+		if (by == "check box") steps << "Change Locked";
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			if (by == "Return")					t.Key(Qt::Key_Return);
+			else if (by == "Tab")				t.Key(Qt::Key_Tab);
+			else if (by == "click elsewhere")	t.Leave();
+			else if (by == "check box")			QTest::mousePress(w, Qt::LeftButton, Qt::NoModifier, box);
+			else								// Qt's delegate still has Return in the queue
+			{
+				QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r");
+				t.away->setFocus();
+				QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier, "\r");
+			}
+			QTRY_VERIFY(!editor);
+		}), steps);
+		QCOMPARE(sQuestions.size(), 1);
+		QVERIFY(alive && !ended);
+		QCOMPARE(CellOf(runway, "Name").val.string_val, string(answer ? "Main" : "09/27"));
+		QCOMPARE(IsSet(runway, "Locked"), by == "check box");
+		QCOMPARE(t.model->columnCount(), closes ? 0 : 1);
+		if (closes) return;
+		sWhileAsked = nullptr;
+		SHOW(t);
+		WED_EndCellEdit(t.table, false);						// Tab has opened the next one
+		QCOMPARE(NewSteps(doc, [&] { t.Cell("Locked"); }), QStringList("Change Locked"));		// the view isn't stuck
+	}
+
+	void editEndsInOtherWrite_data()
+	{
+		QTest::addColumn<bool>("in_tree");
+		QTest::addColumn<QString>("when");
+		for (bool in_tree : { false, true })
+			for (const char * when : { "before a message", "after a message", "no message" }) QTest::addRow("%s, %s", in_tree ? "tree" : "table", when) << in_tree << when;
+	}
+	void editEndsInOtherWrite()								// The value can't be written while something else asks. It is afterwards, and before the view is filled again.
+	{
+		QFETCH(bool, in_tree);
+		QFETCH(QString, when);
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		SelectThings(doc, { "Hangar" });
+		Hierarchy tree(doc);
+		PropertyTable t(doc, QSize(400, 500));
+		int group_id = 0;
+		QPointer<QWidget> editor;
+		bool open = false;
+		auto message = [&]										// both views have to be filled again
+		{
+			WED_Group * group = WED_Group::CreateTyped(doc.d->GetArchive());
+			group->SetParent(WED_GetWorld(doc.d), WED_GetWorld(doc.d)->CountChildren());
+			WED_GetSelect(doc.d)->Insert(group);
+			group_id = group->GetID();
+			doc.d->GetArchive()->BroadcastMessage(msg_ArchiveChanged, wed_Change_Any);
+			WED_AfterWriting([&] { t.model->Fill(); });
+		};
+		sWhileAsked = [&]
+		{
+			if (when == "after a message") message();
+			if (in_tree)	tree.dock->findChild<QLineEdit *>()->setFocus();		// that of the search
+			else			t.away->setFocus();
+			if (when == "before a message") message();
+			open = editor && !editor->isHidden() && doc.Find("Hangar");
+		};
+		auto hook = qScopeGuard([] { sWhileAsked = nullptr; });
+		sAnswers = { 1 };
+		const PropertyVal_t name = ValueFor(doc.Find("09/27"), "Name", QString("Main"));
+		if (in_tree)
+		{
+			tree.Edit("Hangar");
+			doc.Type("Shed");
+			editor = tree.Editor();
+		}
+		else
+		{
+			SHOW(t);
+			t.Cell("Name");
+			t.Type("Shed");
+			editor = t.Editor();
+		}
+		QVERIFY(editor && editor->hasFocus());
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(WED_WriteProperty({ doc.Find("09/27") }, "Name", name)); }), QStringList({ "Change Name", "Change Name" }));
+		QVERIFY(open && doc.Find("Main"));
+		QVERIFY(doc.Find("Shed") && !doc.Find("Hangar"));
+		QTRY_VERIFY(!editor);
+		QCOMPARE(tree.model->HasRow(group_id), when != "no message");
+		QCOMPARE(t.model->columnCount(), when == "no message" ? 1 : 2);
+		QVERIFY(!WED_IsWriting() && !doc.d->GetUndoMgr()->IsCommandOpen());
+	}
+
+	void treeDetachedInQuestion()							// as when its document closes: the editor is still in use
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		Hierarchy tree(doc);
+		tree.Edit("09/27");
+		doc.Type("Main");
+		QPointer<QLineEdit> editor(tree.Editor());
+		bool alive = false;
+		sWhileAsked = [&]
+		{
+			QEventLoop loop;
+			QTimer::singleShot(0, &loop, [&] { tree.model->Detach(); });		// in the loop, so that what it deletes later is gone at its end
+			QTimer::singleShot(50, &loop, &QEventLoop::quit);
+			loop.exec();
+			alive = editor;
+		};
+		auto hook = qScopeGuard([] { sWhileAsked = nullptr; });
+		sAnswers = { 1 };
+		doc.Key(Qt::Key_Return);
+		QTRY_VERIFY(!editor);
+		QVERIFY(alive && doc.Find("Main") && !tree.model->rowCount());
+	}
+
 	void bigSelection()										// 10000 objects of four classes, all selected
 	{
 		const int count = 10000;

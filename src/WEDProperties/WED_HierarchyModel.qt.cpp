@@ -3,11 +3,13 @@
 #include "WED_AirportSign.h"
 #include "WED_Archive.h"
 #include "WED_DialogUtils.qt.h"
+#include "WED_PropertyEdit.h"
 #include "WED_ToolUtils.h"
 
 #include <QMimeData>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPointer>
 #include <QStyle>
 #include <QWidget>
 #include <algorithm>
@@ -159,7 +161,7 @@ void	WED_HierarchyModel::Detach(void)
 {
 	mArchive = nullptr;
 	mResolver = nullptr;
-	Fill("");
+	WED_AfterWriting([model = QPointer<WED_HierarchyModel>(this)] { if (model) model->Fill(""); });		// a view can still use its editor
 }
 
 bool	WED_HierarchyModel::Collect(WED_Thing * thing, int parent, int row, RowMap& rows) const

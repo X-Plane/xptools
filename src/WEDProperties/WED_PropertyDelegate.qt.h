@@ -4,6 +4,7 @@
 #include "WED_PropertyEdit.h"
 #include "XWin.qt.h"
 #include <QMouseEvent>
+#include <QPointer>
 #include <QStyledItemDelegate>
 #include <QTableView>
 #include <functional>
@@ -41,6 +42,23 @@ public:
 	// While a value is being written, Qt uses the editor after it, so nothing may delete that then. Also Qt itself comes here from the event loop of an
 	// alert: its delegate queues what Return does. Whoever has begun the write closes the editor after it, as all callers of commitData do.
 	void	closeEditor(QWidget * editor, QAbstractItemDelegate::EndEditHint hint) override		{ if (!WED_IsWriting()) View::closeEditor(editor, hint); }
+
+	// If that write is of something else, nothing can be written now, and the editor stays open. It is saved and closed as soon as that is done. If it
+	// is its own, Qt ignores a second commitData.
+	void	commitData(QWidget * editor) override
+	{
+		if (!WED_IsWriting())
+		{
+			View::commitData(editor);
+			return;
+		}
+		WED_AfterWriting([view = QPointer<WED_EditView>(this), late = QPointer<QWidget>(editor)]
+		{
+			if (!view || !late || late->isHidden()) return;		// closed meanwhile
+			view->commitData(late);
+			if (view && late) view->closeEditor(late, QAbstractItemDelegate::NoHint);
+		}, true);
+	}
 
 	using View::edit;
 	bool	edit(const QModelIndex& at, QAbstractItemView::EditTrigger trigger, QEvent * e) override

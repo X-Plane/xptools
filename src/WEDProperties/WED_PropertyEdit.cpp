@@ -124,9 +124,9 @@ static vector<std::function<void(void)>>	sAfterWriting;
 
 bool	WED_IsWriting(void)		{ return sWriting; }
 
-void	WED_AfterWriting(std::function<void(void)> then)
+void	WED_AfterWriting(std::function<void(void)> then, bool first)
 {
-	if (sWriting)	sAfterWriting.push_back(std::move(then));
+	if (sWriting)	sAfterWriting.insert(first ? sAfterWriting.begin() : sAfterWriting.end(), std::move(then));
 	else			then();
 }
 

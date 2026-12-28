@@ -27,7 +27,7 @@ public:
 
 	bool			Fill(const QString& search);			// false if it is as before. Else the model was reset.
 	bool			IsSearching(void) const				{ return !mSearch.isEmpty(); }
-	void			Detach(void);						// from WED. Empty from then on, and calls none of the functions below any more.
+	void			Detach(void);						// from WED. Shows nothing from then on, and calls none of the functions below any more. Has no rows once nothing is being written.
 	static const char *	PropertyOf(int column);			// that the column shows
 
 	int				GetID(const QModelIndex& at) const	{ return at.isValid() ? int(at.internalId()) : mWorld; }	// the world's for an invalid one, 0 without a document
