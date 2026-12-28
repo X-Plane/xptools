@@ -40,10 +40,10 @@ static void	PrintWaiting(void)
 
 void	WatchForHangs(QTimer& watchdog, QObject * test)
 {
-	QObject::connect(&watchdog, &QTimer::timeout, test, [test]
+	QObject::connect(&watchdog, &QTimer::timeout, test, [test, &watchdog]
 	{
 		const char * name = test->metaObject()->className(), * function = QTest::currentTestFunction();
-		fprintf(stderr, "FAIL!  : %s::%s(%s) hangs in a nested event loop\n", name, function, QTest::currentDataTag() ? QTest::currentDataTag() : "");
+		fprintf(stderr, "FAIL!  : %s::%s(%s) takes longer than %d s\n", name, function, QTest::currentDataTag() ? QTest::currentDataTag() : "", watchdog.interval() / 1000);
 		PrintWaiting();
 		const bool go_on = sAllTests && ++sHangs < 4;
 		fprintf(stderr, "HANG: not run: the rest of %s::%s and its other rows%s\n", name, function, go_on ? "" : ", and all tests after it");

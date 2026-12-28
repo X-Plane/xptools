@@ -258,3 +258,4 @@
 2026-12-28 | update | Lists in the table of properties: Alt+Down, F4, a held Return and the animation of Windows; the library panel has no loop round its popup → wed-ui-panes.md, gui-framework.md
 2026-12-28 | update | Apply to all: a second key before Qt saves, and what counts as changed → wed-ui-panes.md
 2026-12-28 | update | Table of properties: `WED_PopupEditor`, an editor in a popup, and several choices → wed-ui-panes.md
+2026-12-28 | correction | Lists on Wayland: not every compositor gives them the keyboard, and what a test waits for → wed-ui-panes.md

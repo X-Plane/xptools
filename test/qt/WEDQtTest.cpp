@@ -1596,6 +1596,22 @@ static void	WaitForCompositor(void)							// Wayland only: until it has handled 
 #endif
 }
 
+// For a popup that has just been asked for: true if it opens and stays. On Wayland the compositor may give it the keyboard some time later, and if that comes when
+// the popup is closed again, it looks like a change of window. KWin 5.24 often doesn't do it at all, so this waits only until the compositor has answered.
+[[nodiscard]] static bool	PopupStays(std::function<bool(void)> is_open)
+{
+	const bool wayland = QGuiApplication::platformName() == "wayland";
+	const auto popup = [&] { return is_open() ? QApplication::activePopupWidget() : nullptr; };
+	if (!QTest::qWaitFor([&] { return popup() && (!wayland || popup()->windowHandle()->isExposed()); })) return false;
+	for (int n = 0; wayland && n < 2; ++n)						// for its picture, and for what Qt asks back when it gets the keyboard
+	{
+		QCoreApplication::processEvents();
+		WaitForCompositor();
+	}
+	QTest::qWait(50);
+	return popup();												// not isExposed() again: that is false for a moment when it draws itself anew with the keyboard
+}
+
 struct Doc {
 	string					name;
 	WED_Document *			d = nullptr;
@@ -2015,28 +2031,22 @@ struct PropertyTable {
 		qt_handleKeyEvent(List()->windowHandle(), QEvent::KeyPress, key, m);
 		qt_handleKeyEvent(window.windowHandle(), QEvent::KeyRelease, key, m);
 	}
-	bool		Lists(std::function<void(void)> open) const			// true if this opens the list
+	[[nodiscard]] bool	Lists(std::function<void(void)> open) const			// true if this opens the list
 	{
 		KeepPopup keep;
 		open();
-		const bool there = QTest::qWaitFor([&] { return List() && Box() && Box()->view()->window() == List(); });
-		if (QGuiApplication::platformName() == "wayland") QTest::qWaitFor([&] { return List() && QGuiApplication::focusWindow() == List()->windowHandle(); });		// it gets the keyboard, some time later
-		QTest::qWait(50);													// it stays
-		if (!there || !List() || !Box()) return false;
+		if (!PopupStays([&] { return Box() && Box()->view()->window() == List(); })) return false;
 		Box()->view()->setCurrentIndex(Box()->model()->index(Box()->currentIndex(), 0));		// the system can say that its mouse is over another one
 		return true;
 	}
 	// The editor in a popup, and the list with check boxes in it
 	WED_PopupEditor *	Popup(void) const		{ return dynamic_cast<WED_PopupEditor *>(WED_GetCellEditor(table)); }
 	QListWidget *		Ticks(void) const		{ return Popup() ? qobject_cast<QListWidget *>(Popup()->Content()) : nullptr; }
-	bool		Pops(std::function<void(void)> open) const			// true if this opens the popup
+	[[nodiscard]] bool	Pops(std::function<void(void)> open) const			// true if this opens the popup
 	{
 		KeepPopup keep;
 		open();
-		const bool there = QTest::qWaitFor([&] { return List() && Ticks() && Ticks()->window() == List(); });
-		if (QGuiApplication::platformName() == "wayland") QTest::qWaitFor([&] { return List() && QGuiApplication::focusWindow() == List()->windowHandle(); });
-		QTest::qWait(50);
-		return there && List() && Ticks();
+		return PopupStays([&] { return Ticks() && Ticks()->window() == List(); });
 	}
 	QStringList	Ticked(void) const
 	{
@@ -2069,8 +2079,8 @@ struct PropertyTable {
 			QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(w, at, w->mapToGlobal(at), down ? Qt::LeftButton : Qt::NoButton, Qt::LeftButton, down ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease, m);
 	}
 	// On Wayland the window has the keyboard back only some time after a list is closed
-	bool		HasFocus(void) const	{ return QTest::qWaitFor([&] { return table->hasFocus() && QGuiApplication::focusWindow() == window.windowHandle(); }); }
-	bool		IsClosed(void) const	// and the window has the keyboard again
+	[[nodiscard]] bool	HasFocus(void) const	{ return QTest::qWaitFor([&] { return table->hasFocus() && QGuiApplication::focusWindow() == window.windowHandle(); }); }
+	[[nodiscard]] bool	IsClosed(void) const	// and the window has the keyboard again
 	{
 		return QTest::qWaitFor([&] { return !List() && !WED_GetCellEditor(table) && QGuiApplication::focusWindow() == window.windowHandle(); });
 	}
@@ -2629,6 +2639,7 @@ class RunningWEDTests : public QObject {
 		XWinQtImpl * im = ImplOf(doc.w);
 		if (im->isMinimized()) im->setWindowState(im->windowState() & ~Qt::WindowMinimized);		// some window managers do that to it with its dialog
 		if (!HasFocus(im)) im->raise();
+		if (QGuiApplication::platformName() == "wayland") WaitForCompositor();	// under load KWin can say nothing for 13 s when the first windows open
 		QTRY_VERIFY2(HasFocus(im) || AskForFocus(im), qPrintable(WhoHasFocus()));
 		QTRY_VERIFY(im->ready && (QApplication::activeWindow() == im || AskForFocus(im)));		// a floating panel can become active after it
 		WaitForFrame(doc);
@@ -2969,9 +2980,9 @@ private Q_SLOTS:
 
 	void initTestCase()
 	{
-		connect(&mWatchdog, &QTimer::timeout, []
+		connect(&mWatchdog, &QTimer::timeout, [this]				// it runs in a loop, maybe one that never ends, or the test is only slow
 		{
-			fprintf(stderr, "FAIL!  : RunningWEDTests::%s() hangs in a nested event loop\n", QTest::currentTestFunction());
+			fprintf(stderr, "FAIL!  : RunningWEDTests::%s(%s) takes longer than %d s\n", QTest::currentTestFunction(), QTest::currentDataTag() ? QTest::currentDataTag() : "", mWatchdog.interval() / 1000);
 			fprintf(stderr, "STATE  : %s\n", qPrintable(WhatIsOpen()));
 			fflush(nullptr);
 			_Exit(1);
@@ -16573,10 +16584,7 @@ private Q_SLOTS:
 			popup->setFocus();
 			popup->Open();
 			popup->Open();
-			const bool there = QTest::qWaitFor([&] { return content->isVisible() && QApplication::activePopupWidget() == content->window(); });
-			if (QGuiApplication::platformName() == "wayland") QTest::qWaitFor([&] { return QGuiApplication::focusWindow() == content->window()->windowHandle(); });
-			QTest::qWait(50);
-			return there && content->isVisible();
+			return PopupStays([&] { return content->isVisible() && QApplication::activePopupWidget() == content->window(); });
 		};
 		const std::pair<int, const char *> keys[] = { { Qt::Key_Return, "save" }, { Qt::Key_Enter, "save" }, { Qt::Key_Tab, "save" }, { Qt::Key_Escape, "drop" }, { Qt::Key_F4, "save" } };
 		for (auto& [key, end] : keys)
