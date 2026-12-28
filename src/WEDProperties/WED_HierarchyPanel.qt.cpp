@@ -63,14 +63,6 @@ public:
 	std::function<void(void)>	on_delete;		// what the document has selected. That is what is marked by then.
 
 	using QTreeView::scheduleDelayedItemsLayout;
-	using QTreeView::commitData;
-
-	QLineEdit *	Editor(void) const									// null if no name is being edited
-	{
-		for (QLineEdit * e : viewport()->findChildren<QLineEdit *>())
-			if (!e->isHidden()) return e;							// a hidden one is closed, and deleted later
-		return nullptr;
-	}
 
 	bool	DropsBelowRow(void) const	{ return dropIndicatorPosition() == BelowItem; }	// while the model is asked about a drop: at the lower edge of a row
 	bool	KeepsOthers(void) const		{ return mKeepOthers; }							// what is selected but can't be marked stays so
@@ -419,7 +411,7 @@ void	WED_HierarchyPanel::Update(bool new_search)
 	const bool searched = model->IsSearching();
 	int first = model->GetID(list->indexAt(QPoint(0, 0))), current = model->GetID(list->currentIndex());
 	const int place = list->verticalScrollBar()->value();
-	const QWidget * editor = mWidgets->list->Editor();
+	const QWidget * editor = WED_GetCellEditor(list);
 	const bool editing = editor && editor->hasFocus();		// not so after a click elsewhere, which ends the edit
 	vector<int> nearest;									// if the current one is gone: what comes after it, then what is before it, then the same for its parent. As Qt does it.
 	if (!mArchive->Fetch(current))
@@ -484,7 +476,7 @@ void	WED_HierarchyPanel::MarkSelected(void)
 	QScopedValueRollback marking(mMarking, true);
 	QModelIndex current = marked->currentIndex();
 	const QItemSelection ranges = model->GetRows(rows);
-	if (!ranges.isEmpty() && !rows.count(model->GetID(current)) && !mWidgets->list->Editor()) current = ranges.first().topLeft();	// the arrow keys go on from there
+	if (!ranges.isEmpty() && !rows.count(model->GetID(current)) && !WED_GetCellEditor(list)) current = ranges.first().topLeft();	// the arrow keys go on from there
 	marked->reset();										// without this Qt needs seconds for many separate rows
 	marked->select(ranges, QItemSelectionModel::Select);
 	list->setAutoScroll(false);
@@ -653,18 +645,12 @@ bool	WED_HierarchyPanel::Drop(int row, int parent)
 
 void	WED_HierarchyPanel::EndEdit(bool save)
 {
-	if (!mWidgets->box || WED_IsWriting()) return;
-	HierarchyView * list = mWidgets->list;
-	QPointer<QWidget> editor(list->Editor());
-	if (!editor) return;
-	XWinQtKeep keep(XQt_WindowAround(list));
-	if (save)	list->commitData(editor);
-	if (editor)	list->closeEditor(editor, QAbstractItemDelegate::NoHint);
+	if (mWidgets->box) WED_EndCellEdit(mWidgets->list, save);
 }
 
 bool	WED_HierarchyPanel::HasTypedName(void) const
 {
-	const QLineEdit * editor = mWidgets->box ? mWidgets->list->Editor() : nullptr;
+	const QLineEdit * editor = mWidgets->box ? qobject_cast<QLineEdit *>(WED_GetCellEditor(mWidgets->list)) : nullptr;
 	return editor && editor->text() != mWidgets->list->currentIndex().data(Qt::EditRole).toString();
 }
 

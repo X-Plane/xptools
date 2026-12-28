@@ -20,12 +20,18 @@ public:
 	static void			SetEditor(QWidget * editor, const IPropertyObject * t, const WED_PropertyCell& cell);
 	static bool			GetEditor(const QWidget * editor, const WED_PropertyCell& cell, PropertyVal_t& out);	// false if it is as SetEditor left it, or no value
 
-	// For a view of a WED_PropertyModel
+	// For a view of a WED_PropertyModel. With Ctrl or Alt the value goes to all columns: at Return and Tab, and at a click or Space on a check box.
 	QWidget *	createEditor(QWidget * parent, const QStyleOptionViewItem& option, const QModelIndex& at) const override;
 	void		setEditorData(QWidget * editor, const QModelIndex& at) const override;
 	void		setModelData(QWidget * editor, QAbstractItemModel * model, const QModelIndex& at) const override;
 	bool		editorEvent(QEvent * e, QAbstractItemModel * model, const QStyleOptionViewItem& option, const QModelIndex& at) override;
+
+protected:
+	bool		eventFilter(QObject * editor, QEvent * e) override;
 };
+
+QWidget *	WED_GetCellEditor(const QAbstractItemView * view);			// null if none is open
+bool		WED_EndCellEdit(QAbstractItemView * view, bool save);		// at once. false if none is open, or if WED_IsWriting. Also for the hierarchy
 
 // A view of Qt whose editors write into the document. Such a write can show an alert, and so run an event loop.
 template<class View> class WED_EditView : public View {

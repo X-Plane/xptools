@@ -44,6 +44,7 @@
 #include <QStackedWidget>
 #include <QStandardItemModel>
 #include <QTabBar>
+#include <QTableView>
 #include <QTextDocumentFragment>
 #include <QTreeView>
 #include <QVBoxLayout>
@@ -15220,6 +15221,217 @@ private Q_SLOTS:
 		sWhileAsked = nullptr;
 		SHOW(t);
 		QCOMPARE(NewSteps(doc, [&] { t.Cell("Locked"); }), QStringList("Change Locked"));
+	}
+
+	void endCellEdit()
+	{
+		auto unit = qScopeGuard([feet = gIsFeet] { gIsFeet = feet; });
+		gIsFeet = 0;
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		SelectThings(doc, { "09/27" });
+		WED_Thing * runway = doc.Find("09/27");
+		PropertyTable t(doc, QSize(400, 500));
+		SHOW(t);
+		auto width = [&] { return CellOf(runway, "Width").val.double_val; };
+		QVERIFY(!WED_GetCellEditor(t.table) && !WED_EndCellEdit(t.table, true) && !WED_EndCellEdit(t.table, false));
+
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			t.Cell("Width");
+			t.Type("50");
+			QVERIFY(t.Editor());
+			QCOMPARE(WED_GetCellEditor(t.table), static_cast<QWidget *>(t.Editor()));
+			QVERIFY(WED_EndCellEdit(t.table, true));
+			QCOMPARE(width(), 50.0);							// not only from the event loop
+			QVERIFY(!t.Editor() && !WED_GetCellEditor(t.table) && t.table->hasFocus());
+			QVERIFY(!WED_EndCellEdit(t.table, true));
+		}), QStringList("Change Width"));
+		for (const char * typed : { "60", "", "-", "same" })	// dropped, no number, and only looked at
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				t.Cell("Width");
+				if (!*typed)						t.Key(Qt::Key_Delete);
+				else if (typed != string("same"))	t.Type(typed);
+				QVERIFY(WED_EndCellEdit(t.table, typed != string("60")));
+				QVERIFY(!t.Editor());
+			}), QStringList());
+		QCOMPARE(width(), 50.0);
+
+		// In the tree
+		Hierarchy tree(doc);
+		Front(doc);
+		tree.Edit("Hangar");
+		doc.Type("Shed");
+		QCOMPARE(WED_GetCellEditor(tree.list), static_cast<QWidget *>(tree.Editor()));
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(WED_EndCellEdit(tree.list, true));
+			QVERIFY(doc.Find("Shed") && !tree.Editor() && !WED_EndCellEdit(tree.list, true));
+		}), QStringList("Change Name"));
+
+		// An editor that is no text field, in a view of Qt
+		QTableView plain;
+		QStandardItemModel numbers(1, 1);
+		numbers.setData(numbers.index(0, 0), 5);
+		plain.setModel(&numbers);
+		plain.setCurrentIndex(numbers.index(0, 0));
+		plain.edit(numbers.index(0, 0));
+		QSpinBox * box = qobject_cast<QSpinBox *>(WED_GetCellEditor(&plain));
+		QVERIFY(box);
+		box->setValue(7);
+		QVERIFY(WED_EndCellEdit(&plain, true));
+		QCOMPARE(numbers.index(0, 0).data().toInt(), 7);
+	}
+
+	void applyToAll()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		QCOMPARE(AddTo(apt, RunwayInUse().c_str()), string());
+		QCOMPARE(AddTo(apt, R"([{"class": "WED_ObjPlacement", "props": {"hierarchy.name": "Shed", "obj_placement.resource": "lib/test/shed.obj",
+			"point.latitude": 42.002, "point.longitude": -71.0, "point.heading": 91.256789}}])"), string());
+		RouteOnRunway(doc);
+		WED_Thing * runway = doc.Find("09/27"), * taxi = doc.Find("Taxi"), * shed = doc.Find("Shed");
+		WED_Thing * sign = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(IdOf(doc, "WED_AirportSign")));
+		WED_Thing * route = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(IdOf(doc, "WED_TaxiRoute")));
+		const vector<WED_Thing *> all = { runway, taxi, sign, shed, route };
+		SelectAt(doc, all);
+		PropertyTable t(doc, QSize(700, 500));
+		SHOW(t);
+		QWindow * w = t.window.windowHandle();
+		const auto column = [&](WED_Thing * thing) { return t.model->Find(thing->GetID(), "Name").column(); };
+		const auto heading = [&](WED_Thing * thing) { return CellOf(thing, "heading").val.double_val; };
+		const auto locked = [&] { return std::count_if(all.begin(), all.end(), [](WED_Thing * thing) { return IsSet(thing, "Locked"); }); };
+		const double turned = heading(shed), straight = heading(sign);
+		QVERIFY(turned != straight && fabs(turned - 91.256789) < 1e-9);
+		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
+		const QStringList one("Change heading"), lock("Change Locked");
+		const Qt::KeyboardModifiers none = Qt::NoModifier, ctrl = Qt::ControlModifier, alt = Qt::AltModifier;
+		auto undo = [&]
+		{
+			WED_EndCellEdit(t.table, false);					// Tab has opened the next one
+			doc.w->HandleCommand(gui_Undo);
+			QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+		};
+		auto type = [&](const char * text)
+		{
+			t.Cell("heading", column(shed));
+			QVERIFY(t.Editor());
+			t.Type(text);
+		};
+
+		// Keys, with a new value and with the one that is there: all its digits
+		const struct { int key; Qt::KeyboardModifiers m; bool all; } keys[] = { { Qt::Key_Return, none, false }, { Qt::Key_Return, ctrl, true }, { Qt::Key_Return, alt, true },
+			{ Qt::Key_Enter, ctrl | Qt::KeypadModifier, true }, { Qt::Key_Tab, none, false }, { Qt::Key_Tab, ctrl, true }, { Qt::Key_Backtab, ctrl | Qt::ShiftModifier, true },
+			{ Qt::Key_Backtab, Qt::ShiftModifier, false } };
+		for (auto& k : keys)
+		{
+			QCOMPARE(NewSteps(doc, [&] { type("12.5"); t.Key(k.key, k.m); QTRY_COMPARE(heading(shed), 12.5); }), one);
+			QCOMPARE(heading(sign), k.all ? 12.5 : straight);
+			undo();
+			QCOMPARE(NewSteps(doc, [&] { t.Cell("heading", column(shed)); t.Key(k.key, k.m); }), k.all ? one : QStringList());
+			QCOMPARE(heading(sign), k.all ? turned : straight);
+			QCOMPARE(heading(shed), turned);
+			if (k.all) undo();
+			WED_EndCellEdit(t.table, false);
+		}
+
+		// Only the same kind, and only what may be edited: not a sign, nor a route with the runway's name
+		sAnswers = { 1 };
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			t.Cell("Name", column(taxi));
+			t.Type("Main");
+			t.Key(Qt::Key_Return, ctrl);
+			QTRY_VERIFY(!t.Editor());
+		}), QStringList("Change Name"));
+		for (WED_Thing * thing : { runway, taxi, shed }) QCOMPARE(CellOf(thing, "Name").val.string_val, string("Main"));
+		QCOMPARE(CellOf(route, "Name").val.string_val, string("09/27"));
+		QCOMPARE(CellOf(sign, "Name").val.string_val, string("{@R}09-27"));
+		undo();
+
+		// What counts is the key itself, not what is down when the value is written
+		auto key = [&](QEvent::Type type, int code, Qt::KeyboardModifiers m, const char * text)
+		{
+			QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, type, code, m, text);
+		};
+		for (bool first : { true, false })
+		{
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				type("12.5");
+				if (first)
+				{
+					key(QEvent::KeyPress, Qt::Key_Control, ctrl, "");
+					key(QEvent::KeyPress, Qt::Key_Return, ctrl, "\r");
+					key(QEvent::KeyRelease, Qt::Key_Control, none, "");
+				}
+				else
+				{
+					key(QEvent::KeyPress, Qt::Key_Return, none, "\r");
+					key(QEvent::KeyPress, Qt::Key_Control, ctrl, "");
+				}
+				QVERIFY(t.Editor() && heading(shed) == turned);	// nothing is written yet
+				QTRY_VERIFY(!t.Editor());
+			}), one);
+			key(QEvent::KeyRelease, Qt::Key_Return, none, "\r");
+			if (!first) key(QEvent::KeyRelease, Qt::Key_Control, none, "");
+			QCOMPARE(heading(shed), 12.5);
+			QCOMPARE(heading(sign), first ? 12.5 : straight);
+			undo();
+		}
+
+		// A key that didn't end the edit says nothing about how it ends later
+		for (const char * then : { "30", "" })
+		{
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				t.Cell("heading", column(shed));
+				t.Key(Qt::Key_Delete);
+				t.Key(Qt::Key_Return, ctrl);
+				QTest::qWait(50);
+				QVERIFY(t.Editor());
+				t.Type(then);
+				if (*then)	t.Leave();
+				else		QVERIFY(WED_EndCellEdit(t.table, true));
+				QVERIFY(!t.Editor());
+			}), *then ? one : QStringList());
+			QCOMPARE(heading(sign), straight);
+			if (*then) undo();
+		}
+		// Nor does one whose edit was dropped before it was written
+		type("40");
+		key(QEvent::KeyPress, Qt::Key_Return, ctrl, "\r");
+		QVERIFY(WED_EndCellEdit(t.table, false));
+		key(QEvent::KeyRelease, Qt::Key_Return, ctrl, "\r");
+		QTest::qWait(50);
+		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+		QCOMPARE(NewSteps(doc, [&] { type("30"); t.Leave(); }), one);
+		QCOMPARE(heading(sign), straight);
+		undo();
+
+		// Check boxes
+		t.table->setFocus();
+		for (auto m : { none, ctrl, alt })
+		{
+			QCOMPARE(NewSteps(doc, [&] { t.Cell("Locked", column(taxi), m); }), lock);
+			QVERIFY(IsSet(taxi, "Locked"));
+			QCOMPARE(locked(), m ? int(all.size()) : 1);
+			QCOMPARE(NewSteps(doc, [&] { t.Key(Qt::Key_Space, m); }), lock);
+			QCOMPARE(locked(), 0);
+			doc.w->HandleCommand(gui_Undo);
+			undo();
+		}
+		QCOMPARE(NewSteps(doc, [&]								// a click beside the box, and one that opens a field
+		{
+			QTest::mouseClick(w, Qt::LeftButton, ctrl, t.At("Locked", column(taxi)) + QPoint(60, 0));
+			t.Cell("heading", column(shed), ctrl);
+			QVERIFY(t.Editor());
+			t.Leave();
+		}), QStringList());
 	}
 
 	void bigSelection()										// 10000 objects of four classes, all selected

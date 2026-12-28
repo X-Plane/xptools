@@ -6,11 +6,13 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QLocale>
+#include <QPointer>
 #include <QValidator>
 #include <limits>
 #include <utility>
 
 #define FIRST_TEXT	"first_text"		// property of an editor: what SetEditor has put into it
+#define FOR_ALL		"for_all"			// and whether the key that ends the edit gives the value to all columns
 
 /************************************************************************************************************
  * EDITORS
@@ -114,15 +116,70 @@ void	WED_PropertyDelegate::setEditorData(QWidget * editor, const QModelIndex& at
 void	WED_PropertyDelegate::setModelData(QWidget * editor, QAbstractItemModel * model, const QModelIndex& at) const
 {
 	WED_PropertyCell cell;
+	if (!ModelOf(at)->GetCell(at, cell)) return;
 	PropertyVal_t val;
-	if (ModelOf(at)->GetCell(at, cell) && GetEditor(editor, cell, val)) model->setData(at, ForModel(val));
+	const bool changed = GetEditor(editor, cell, val), all = editor->property(FOR_ALL).toBool();
+	if (changed || all) model->setData(at, changed ? ForModel(val) : QVariant(), all ? int(WED_PropertyModel::AllRole) : int(Qt::EditRole));
 }
+
+static bool	IsForAll(const QInputEvent * e)		{ return e->modifiers() & (Qt::ControlModifier | Qt::AltModifier); }
+
+bool	WED_PropertyDelegate::eventFilter(QObject * editor, QEvent * e)
+{
+	const int key = e->type() == QEvent::KeyPress ? static_cast<QKeyEvent *>(e)->key() : 0;
+	if (key != Qt::Key_Return && key != Qt::Key_Enter && key != Qt::Key_Tab && key != Qt::Key_Backtab) return QStyledItemDelegate::eventFilter(editor, e);
+	editor->setProperty(FOR_ALL, IsForAll(static_cast<QKeyEvent *>(e)));		// now, as Qt saves later at Return
+	QPointer<QObject> alive(editor);
+	const bool done = QStyledItemDelegate::eventFilter(editor, e);
+	if (done && alive) editor->setProperty(FOR_ALL, false);	// Tab has saved, or this is no number yet, and the edit goes on
+	return done;
+}
+
+// Qt's delegate gives a check box its new value with this in place of the model
+class AllColumns : public QAbstractTableModel {
+public:
+	explicit AllColumns(QAbstractItemModel * model) : mModel(model) { }
+	int				rowCount(const QModelIndex&) const override		{ return 0; }
+	int				columnCount(const QModelIndex&) const override	{ return 0; }
+	QVariant		data(const QModelIndex&, int) const override	{ return QVariant(); }
+	Qt::ItemFlags	flags(const QModelIndex& at) const override		{ return mModel->flags(at); }
+	bool			setData(const QModelIndex& at, const QVariant& value, int) override		{ return mModel->setData(at, value, WED_PropertyModel::AllRole); }
+private:
+	QAbstractItemModel *	mModel;
+};
 
 bool	WED_PropertyDelegate::editorEvent(QEvent * e, QAbstractItemModel * model, const QStyleOptionViewItem& option, const QModelIndex& at)
 {
+	const bool key = e->type() == QEvent::KeyPress;
 	// Space that is held would change a check box again and again
-	if (e->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(e)->isAutoRepeat() && at.data(Qt::CheckStateRole).isValid()) return true;
+	if (key && static_cast<QKeyEvent *>(e)->isAutoRepeat() && at.data(Qt::CheckStateRole).isValid()) return true;
+	if ((key || e->type() == QEvent::MouseButtonRelease) && IsForAll(static_cast<QInputEvent *>(e)))
+	{
+		AllColumns all(model);
+		return QStyledItemDelegate::editorEvent(e, &all, option, at);
+	}
 	return QStyledItemDelegate::editorEvent(e, model, option, at);
+}
+
+/************************************************************************************************************
+ * HOW AN EDIT ENDS
+ ************************************************************************************************************/
+
+QWidget *	WED_GetCellEditor(const QAbstractItemView * view)
+{
+	QWidget * editor = view->indexWidget(view->currentIndex());		// Qt ends the edit when another cell becomes the current one
+	return editor && !editor->isHidden() ? editor : nullptr;
+}
+
+bool	WED_EndCellEdit(QAbstractItemView * view, bool save)
+{
+	QPointer<QWidget> editor(WED_IsWriting() ? nullptr : WED_GetCellEditor(view));
+	if (!editor) return false;
+	// The signals of the delegate, as Qt does it: the functions of the view that they call aren't public
+	QPointer<QAbstractItemDelegate> delegate(view->itemDelegateForIndex(view->currentIndex()));
+	if (save) emit delegate->commitData(editor);			// can show an alert
+	if (delegate && editor) emit delegate->closeEditor(editor, QAbstractItemDelegate::NoHint);
+	return true;
 }
 
 /************************************************************************************************************
