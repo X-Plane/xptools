@@ -394,7 +394,7 @@ Tried, at 100 % dark on Wayland if nothing else is said:
 
 (Los Angeles from the Gateway, 72251 objects, in a window of 1366 x 768 without its title. One runway is selected, the next one hidden.)
 
-The tree of all objects is a `QTreeView` in a dock panel, a tab behind the library until part 9 (85 to 129). The old table, its header and filter bar are gone, and one of the two splitters. Its model is a snapshot of object IDs; the document stays the truth for
+The tree of all objects is a `QTreeView` in a dock panel, a tab behind the library until part 9 (85 to 133). The old table, its header and filter bar are gone, and one of the two splitters. Its model is a snapshot of object IDs; the document stays the truth for
 selection, names, lock and visibility. How it works is in [wed-ui-panes.md](../../knowledge/wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel).
 
 **Results,** on the same virtual displays, on the final code. Passed / failed / skipped:
@@ -421,8 +421,9 @@ shows. If he now presses Delete, that object goes, not the one he thinks of. The
 Mouse:
 - One click on a lock or eye toggles it, also in a row that isn't selected; before, the first click only selected the row. With Ctrl or Alt it toggles for all selected objects (110).
 - A pick on the map scrolls the tree to it, but opens no folder (92). What is selected and has no row, such as a node of a taxiway, is dropped by a plain click in the tree (90).
+- **Below the last row nothing can be dropped that isn't at the top level already** (130), nor at the lower edge of a row at the top level. So a sloppy drop takes no scenery out of its airport, which an upload to the Gateway would then miss.
+  To get something out on purpose, drop it at the upper edge of the airport's row. No command does it alone; Group does if something outside of the airport is selected too.
 - Objects can't be dropped on, or directly next to, a selected row. That is Qt's rule. A closed folder opens under a waiting drag and after a drop into it (114, 115).
-- **A drop below the last row puts objects into the world,** so scenery can leave its airport by a sloppy drop.
 - Dragging over rows moves them. To select by drawing, begin in the empty area (111).
 - Expand All and Collapse All are on the right mouse button (128).
 
@@ -431,11 +432,15 @@ Names:
 - Ctrl or Alt with Return or Tab gave a typed name to all selected objects. That is gone in the tree; the Selection tab still does it (126).
 - Taxi signs are text, and are edited in the Selection tab (126).
 - A typed name isn't lost when saving, closing or quitting. Undo and Redo while typing drop it (97).
+- The price of that: whoever types half a name and switches to another program finds the half name saved; one undo brings the old one back. For a runway the switch can open a question ("Really use new name?") while WED is in the background.
+- F2 opens the closed folders around the current row, so one sees what one types (133).
 
 Keys and search:
 - A click in the tree gives it the keys, so letters no longer choose a map tool until the map is clicked.
 - Delete also removes marked rows in a closed folder, as before. If something without a row is selected too, it stays, and there are two undo steps, "Change Selection" and "Clear": an exception to "one action, one step" (109).
 - After Delete the next row is the current one but isn't selected, so a second Delete does nothing.
+- **In a search only what is found can be selected** (131). The folders around it are listed in a paler color, open and close, but Delete, a drag or a lock for all selected objects leaves them and all else in them alone.
+- A held arrow key is one undo step, when it is let go (132). The map follows only then.
 - The search finds only what has a row (127), so not a line of which only some points have a marking. It opens all folders, and ends at what is selected (93).
 - Reverting a document also brings back which folders were closed (95).
 

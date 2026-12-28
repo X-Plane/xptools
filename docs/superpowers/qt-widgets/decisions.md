@@ -1253,13 +1253,13 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **`handled`** is Qt's answer. It is false for Return in a text field, although that saves the name; the article says so.
 - **Reverse:** the part for `KeyPanel` in `key` in `WED_MCPToolsMap.cpp`.
 
-## 124. The world has no row, and an empty area stands for it (2026-12-28, part 8)
+## 124. The world has no row (2026-12-28, part 8; its cost changed by 130)
 
 - **Question:** the old table showed "world" as its first line. It could be neither renamed, locked nor dragged.
 - **Options:** show it; make it the invisible root of the tree, as other programs do.
 - **Choice:** the invisible root. That saves a row and an indent.
-- **Cost:** a drop into the empty area below the last row goes into the world. So a drop that misses the last row moves scenery out of its airport and it is missing in that airport's upload to the Gateway. One undo brings it back.
-- **Reverse:** `Collect` in `WED_HierarchyModel.qt.cpp` leaves the world out (`parent` is 0 there); `DropTarget` in `WED_HierarchyPanel.qt.cpp` must then refuse the empty area.
+- **Cost:** nothing in the tree stands for the world, so one can't drop on it. To get something out of an airport one drops it at the upper edge of a row at the top level (130).
+- **Reverse:** `Collect` in `WED_HierarchyModel.qt.cpp` leaves the world out (`parent` is 0 there).
 
 ## 125. The tree is a snapshot of IDs that is filled again as a whole (2026-12-28, part 8)
 
@@ -1300,3 +1300,39 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** not on X11. There a panel belongs to its window from the start. 18 of 18 times it is there now, in front and at its old place.
 - **Not tried:** other window managers than KWin. The test sees only that WED no longer does it, as Qt and X11 take the panel for shown either way.
 - **Reverse:** `x11` in `XWinQtImpl::ShowWindow`.
+
+## 130. A drop takes nothing out of its airport by a slip (2026-12-28, part 8, final review)
+
+- **Question:** a drop below the last row, or in the lower 3 pixels of a closed airport, put scenery into the world. Nobody sees that, and a later upload of the airport to the Gateway misses it.
+- **Options:** leave it, as one undo brings it back; ask; refuse it.
+- **Choice:** refused, with no line and the "forbidden" mouse picture, if anything that is dragged isn't at the top level already. What is there can still be put in another order, everywhere.
+- **The way out on purpose** is the upper edge of a row at the top level. No command does only that. Group does it if something outside is selected as well.
+- **Cost:** the place below an airport is reached in two drags: out at its upper edge, then down.
+- **Reverse:** the line with `Iterate_ParentMismatch` in `DropTarget` in `WED_HierarchyPanel.qt.cpp`.
+
+## 131. In a search only what is found can be selected (2026-12-28, part 8, final review)
+
+- **Question:** a folder is listed for a child that the search has found. A click with Shift from that child to the folder selected both, and Delete then removed all else in the folder too, which the search hides.
+- **Options:** ask before; delete only what is listed; make such a folder not selectable.
+- **Choice:** the last one, Qt's own `ItemIsSelectable`. It counts for all that works on the selection: Delete, drags, locks with Ctrl, menu commands. A click on such a folder selects nothing.
+- **What stays possible:** open and close it, drop into it, rename it, click on its own lock or eye. These act on the folder that one points at.
+- **It is selected in the document already:** it stays so, but the tree doesn't mark it, as with all that it can't show (90, 109). When the search ends it is marked again.
+- **A folder that is found itself** is like any other: Delete removes it with all that is in it, also what the search hides.
+- **Look:** the color of the names at 60 %. Not Qt's color for disabled text: in KDE's dark theme that can hardly be read (contrast 2.6 to 1).
+- **Reverse:** `hit` in `WED_HierarchyModel.qt.cpp`.
+
+## 132. A held key makes one undo step, at its release (2026-12-28, part 8, final review)
+
+- **Question:** each row that an arrow key passes was a step "Change Selection", so a few seconds of a held key pushed all real edits out of the 100 steps that WED keeps. The old pane did the same.
+- **Choice:** as with the mouse (96): the tree marks, and the document hears of it once, when the key goes up, or at the next other key, a click, or when the tree loses the focus.
+- **Cost:** the map shows the new selection only at the release, also for a single press; that is some 0.1 s later.
+- **Left:** many single presses are still a step each (punch list).
+- **Reverse:** `mKeyHeld` in `HierarchyView`.
+
+## 133. F2 opens the folders that the current row is in (2026-12-28, part 8, final review)
+
+- **Question:** the current row can be in a closed folder, after a pick on the map for one (92). F2 (Return on the Mac) then opened an editor without height: nobody saw it, and what was typed renamed the object.
+- **Options:** do nothing; open the folders.
+- **Choice:** open them and scroll there, as Qt does it for any row that becomes current.
+- **Cost:** the folders stay open. 92 stays as it is: a pick alone opens nothing.
+- **Reverse:** `edit` in `HierarchyView`.

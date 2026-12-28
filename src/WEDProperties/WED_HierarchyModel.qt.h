@@ -34,9 +34,10 @@ public:
 	QModelIndex		Find(int id, int column = NameColumn) const;	// invalid if it has no row, and for the world
 	bool			HasRow(int id) const				{ return id != mWorld && GetRow(id); }		// not for the world
 	bool			IsFolder(int id) const				{ const Row * r = GetRow(id); return r && r->folder; }
+	bool			CanSelect(int id) const				{ const Row * r = GetRow(id); return r && r->hit && id != mWorld; }		// not a folder that a search lists only for what is in it: the rest of that is hidden
 	vector<int>		GetFolders(void) const;				// without the world, in no order
 	QItemSelection	GetRows(const set<int>& ids) const;	// as few ranges as possible, over all columns. Skips what has no row.
-	set<int>		GetIDs(const QItemSelection& rows) const;	// the other way round
+	set<int>		GetIDs(const QItemSelection& rows) const;	// the other way round. Without what can't be selected: Qt's ranges can go over that.
 
 	// They can close the document's window, so nothing here is touched after a call.
 	std::function<void(int id, const string& name)>		on_rename;
@@ -55,7 +56,7 @@ public:
 	bool			canDropMimeData(const QMimeData * data, Qt::DropAction action, int row, int column, const QModelIndex& parent) const override;
 	bool			dropMimeData(const QMimeData * data, Qt::DropAction action, int row, int column, const QModelIndex& parent) override;
 	Qt::DropActions	supportedDropActions(void) const override	{ return Qt::MoveAction; }
-	// No removeRows. After a drop the view wants to remove the rows that were dragged, but WED has moved them already. Qt's own does nothing.
+	// No removeRows, in case someone goes back to Qt's startDrag: that wants to remove the rows that were dragged, but WED has moved them already. Qt's own does nothing.
 
 private:
 
@@ -64,6 +65,7 @@ private:
 		int				row;
 		vector<int>		kids;
 		bool			folder;
+		bool			hit;					// of the search. Without one all are.
 		bool operator==(const Row&) const = default;
 	};
 	typedef std::unordered_map<int, Row>	RowMap;

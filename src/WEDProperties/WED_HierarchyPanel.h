@@ -20,8 +20,9 @@ class	XWin;
 
 // The tree of all things of a document, in a panel "hierarchy" of its window, as a tab behind "library". Qt widgets, but no Qt in this header.
 // - The document is the truth for everything here except which folders are open.
-// - A selection made with the mouse reaches the document only when the button goes up, or if that doesn't come, before the next command.
-// - The constructor fills the tree once. After that only messages of the archive do.
+// - The search field fills the tree too, and then what is found counts: a folder that is listed only for what is in it can't be selected.
+// - A selection reaches the document only when the mouse button or the key goes up, or if that doesn't come, before the next command.
+// - The constructor fills the tree once. After that only messages of the archive and the search field do.
 // - A name that is being typed becomes a command when the focus goes elsewhere, which is Qt's doing. Whoever does something else calls EndEdit first.
 // - Delete it before `window` and `parent`. The archive must still be there. The widgets can stay longer.
 class WED_HierarchyPanel : public GUI_Listener {
@@ -53,7 +54,7 @@ private:
 
 	void			Rename(int id, const string& name);		// can show an alert
 	void			Toggle(int id, int column, bool all);	// the lock or the eye. all: whatever is selected gets what this one gets.
-	pair<WED_Thing *, int>	DropTarget(int row, int parent) const;		// the new parent and the position in it, for a row of the tree as in QAbstractItemModel::dropMimeData. Null if it is gone.
+	pair<WED_Thing *, int>	DropTarget(int row, int parent) const;		// the new parent and the position in it, for a row of the tree as in QAbstractItemModel::dropMimeData. Null if it is gone, or if nothing may be dropped there.
 	bool			CanDrop(int row, int parent);
 	bool			Drop(int row, int parent);		// moves what the document has selected. False if that can't be.
 
@@ -62,7 +63,7 @@ private:
 	IResolver *					mResolver;
 	Widgets *					mWidgets;
 	set<int>					mClosed;			// IDs of folders, also of some that are gone: undo can bring them back. All others are open.
-	set<int>					mSelected;			// what the document had selected at its last message, also what has no row
+	set<int>					mSelected;			// what the document had selected at its last message, also what isn't marked in the tree
 	int							mBefore[2];			// the first row in view and the current one from before the search, to go back to if nothing is selected at its end
 	bool						mMarking;			// the tree's selection changes, but not by the user
 	std::map<int, bool>			mCanDrop;			// whether the selection can go into this folder, as Qt asks at each move of the mouse and it takes 100 ms with 10000 taxiways

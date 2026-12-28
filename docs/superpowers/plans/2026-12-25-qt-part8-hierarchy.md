@@ -58,7 +58,7 @@ Short, with the reasons. The rules to build by are in the tasks.
 
 **1. Place until part 9.** A panel `"hierarchy"`, title "Hierarchy", as a tab behind the library. The library is in front, the preview stays below both. The map keeps its width, and no default width changes. The properties stay in the OpenGL area until part 9 and get the full height of their column. Part 9 makes them a panel, and moves the hierarchy to the right with them. Not chosen: a panel at the right now. That makes two columns there, and takes 260 from the map until part 9. The price of the tab: library and hierarchy are seen together only if the user drags one away.
 
-**2. The world isn't a row.** The old table showed "world" as its first line, which could be neither renamed, locked nor dragged. It is the invisible root now, as in other programs. That saves one indent. A drop into the empty area puts things into the world, so a drop that misses the last row moves scenery out of its airport. Undo brings it back.
+**2. The world isn't a row.** The old table showed "world" as its first line, which could be neither renamed, locked nor dragged. It is the invisible root now, as in other programs. That saves one indent. **Changed by the final review (decision 130):** a drop into the empty area, or at the lower edge of a row at the top level, is refused unless all of it is in the world already. The way out of an airport is the upper edge of such a row.
 
 **3. Model: a snapshot of IDs, filled again as a whole.** Alternatives:
 - straight on the `WED_Thing` tree: no. WED changes the tree first and sends `msg_ArchiveChanged` after the command, so Qt would see row counts that contradict what it knows. `AbortCommand` sends nothing at all. And `GetMyPosition` searches linearly.
@@ -609,7 +609,7 @@ struct Hierarchy {
 | a group and its child | Shed + One | Taxi | 0.2 | refused |
 | airport into its group | airport | Shed | 0.5 | refused |
 | airport member out | Taxi | empty area | | refused (its class needs an airport) |
-| scenery out | One | empty area | | world, last |
+| scenery out | One | empty area | | refused (decision 130) |
 | search hides Hangar | Tower, search "t" | Taxi | 0.8 | airport, 1: directly behind Taxi |
 
     Accepted: one step "Reorder", the moved things stay selected, and folders stay open. Refused: `Content()` as before, no step. Check the rows from "a group and its child" on against `WED_CanMoveSelectionTo` first and correct the table if it decides otherwise: it is right.

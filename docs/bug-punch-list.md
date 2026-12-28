@@ -410,10 +410,12 @@ See [wed-core-services.md](knowledge/wed-core-services.md#wed_texmgr-keys-on-the
 dangles earlier `fac_info_t*` (including one cached by an `.agp`). Not seen as a crash.
 See [wed-core-services.md](knowledge/wed-core-services.md).
 
-### Walking through the list of problems with the arrow keys fills the undo list
+### Walking through the list of problems, or the hierarchy, with the arrow keys fills the undo list
 In the results of a validation each arrow key selects the objects of the next row, and each is an undo step of its own ("Select Invalid"). `WED_UndoMgr` keeps 100 steps, so a walk through a
-long list pushes the user's real edits out of undo. A search does the same: each letter that hides some of the selected rows is such a step. Found in review, 2026-12-26. A fix could join a "Select Invalid" with the one before it, if nothing came between.
-See [wed-validation.md](knowledge/wed-validation.md#the-results-list-stays-open-while-the-user-edits).
+long list pushes the user's real edits out of undo. A search does the same: each letter that hides some of the selected rows is such a step. Found in review, 2026-12-26. 
+In the hierarchy each press of an arrow key, and each letter that jumps to a name, is a "Change Selection"; only a held key is one step (decision 132 of the Qt port). The old pane was worse, there each repeat was one.
+A fix for both: `WED_UndoMgr` joins a step that only changes the selection with the one before it, if that did only that too. Undo then goes back to the selection from before the walk. Best together with part 9 of the Qt port.
+See [wed-validation.md](knowledge/wed-validation.md#the-results-list-stays-open-while-the-user-edits) and [wed-ui-panes.md](knowledge/wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel).
 
 ### Text tables share their double-click state
 The last click in `GUI_TextTable::CellMouseDown` is a function static shared by every text table.

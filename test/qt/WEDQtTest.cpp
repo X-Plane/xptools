@@ -1831,7 +1831,11 @@ struct Hierarchy {
 		QTest::keyClick(doc.Window(), APL ? Qt::Key_Return : Qt::Key_F2);
 		QVERIFY(Editor());
 	}
-	bool		IsInView(const string& name) const	{ return list->viewport()->rect().contains(list->visualRect(Row(name)).center()); }
+	bool		IsInView(const string& name) const	// not in a closed folder
+	{
+		const QRect row = list->visualRect(Row(name));
+		return !row.isEmpty() && list->viewport()->rect().contains(row.center());
+	}
 	static set<string>	Names(const Doc& doc, const set<int>& ids)
 	{
 		set<string> names;
@@ -10726,15 +10730,19 @@ private Q_SLOTS:
 		QVERIFY(!doc.Find("Hangar") && doc.Find("Tower"));
 	}
 
+	static string	Objects(std::initializer_list<const char *> names)		// JSON. They need no airport.
+	{
+		string all;
+		for (const char * name : names)
+			all += string(all.empty() ? "" : ",") + "{\"class\": \"WED_ObjPlacement\", \"props\": {\"hierarchy.name\": \"" + name +
+				"\", \"obj_placement.resource\": \"lib/test/shed.obj\", \"point.latitude\": 42.001, \"point.longitude\": -71.0}}";
+		return all;
+	}
 	// Behind what Fill makes: a group "Shed" with the objects "One" and "Two"
 	static string	AddShed(const Doc& doc)
 	{
 		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
-		string objects;
-		for (const char * name : { "One", "Two" })
-			objects += string(objects.empty() ? "" : ",") + "{\"class\": \"WED_ObjPlacement\", \"props\": {\"hierarchy.name\": \"" + name +
-				"\", \"obj_placement.resource\": \"lib/test/shed.obj\", \"point.latitude\": 42.001, \"point.longitude\": -71.0}}";
-		return AddTo(apt, ("[" + GroupOf("Shed", objects) + "]").c_str(), apt->CountChildren());
+		return AddTo(apt, ("[" + GroupOf("Shed", Objects({ "One", "Two" })) + "]").c_str(), apt->CountChildren());
 	}
 	static QString	Outline(WED_Thing * in)						// "A" is the airport
 	{
@@ -10788,7 +10796,13 @@ private Q_SLOTS:
 		row("airport into its group", { "airport" }, "Shed", 0.5, none, none);
 		row("airport member out", { "Taxi" }, none, 0, none, none);
 		row("airport member out, above the airport", { "Taxi" }, "airport", 0.05, none, none);
-		row("scenery out", { "One" }, none, 0, none, "A(Taxi Hangar Tower Shed(Two)) One");
+		row("scenery out", { "One" }, none, 0, none, none);
+		row("scenery out, under a closed airport", { "One" }, "airport", 0.97, "shut", none);
+		row("scenery out, under what is outside", { "One" }, "W1", 0.97, "outside", none);
+		row("scenery out, above what is outside", { "One" }, "W1", 0.05, "outside", "A(Taxi Hangar Tower Shed(Two)) W0 One W1");
+		row("some of it is outside", { "One", "W0" }, none, 0, "outside", none);
+		row("outside, to the end", { "W0" }, none, 0, "outside", "A(Taxi Hangar Tower Shed(One Two)) W1 W0");
+		row("outside, under the last one", { "W0" }, "W1", 0.97, "outside", "A(Taxi Hangar Tower Shed(One Two)) W1 W0");
 		row("scenery out, above the airport", { "One" }, "airport", 0.05, none, "One A(Taxi Hangar Tower Shed(Two))");
 		row("scenery into the airport", { "One" }, "airport", 0.5, none, "A(Taxi Hangar Tower Shed(Two) One)");
 		row("search hides the one behind it", { "Tower" }, "Taxi", 0.9, "t", "A(Taxi Tower Hangar Shed(One Two))");
@@ -10808,12 +10822,15 @@ private Q_SLOTS:
 		FILL(doc);
 		QCOMPARE(AddShed(doc), string());
 		Hierarchy tree(doc);
+		if (setup == "outside") QCOMPARE(AddTo(WED_GetWorld(doc.d), ("[" + Objects({ "W0", "W1" }) + "]").c_str(), 1), string());
 		const QString before = Outline(doc);
-		QCOMPARE(before, QString("A(Taxi Hangar Tower Shed(One Two))"));
+		QCOMPARE(before, QString("A(Taxi Hangar Tower Shed(One Two))") + (setup == "outside" ? " W0 W1" : ""));
 		if (setup == "close")			tree.list->collapse(tree.Row("Shed"));
+		else if (setup == "shut")		tree.list->collapse(tree.model->index(0, 0));
+		else if (setup == "outside")	QVERIFY(tree.Rows().contains("W1"));
 		else if (!setup.isEmpty())		tree.search->setText(setup);
 		if (setup == "t" || setup == "e")	QVERIFY(!tree.Rows().contains("Hangar") && tree.Rows().contains(target));
-		QCOMPARE(tree.Rows().contains("Taxi"), setup != "e");
+		QCOMPARE(tree.Rows().contains("Taxi"), setup != "e" && setup != "shut");
 		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
 		ISelection * sel = WED_GetSelect(doc.d);
 		const bool stays = expected.isEmpty() || expected == before;
@@ -10870,6 +10887,197 @@ private Q_SLOTS:
 		QCOMPARE(tree.Marked(), marked);
 		doc.w->HandleCommand(gui_Redo);
 		QVERIFY(doc.Content() == after);
+	}
+
+	void treeEditsWhatIsSeen_data()
+	{
+		QTest::addColumn<bool>("search");
+		QTest::addColumn<QString>("how");
+		QTest::newRow("in a closed folder") << false << "click";
+		QTest::newRow("picked on the map") << false << "pick";
+		QTest::newRow("scrolled away") << false << "scroll";
+		QTest::newRow("search, in a closed folder") << true << "click";
+		QTest::newRow("search, picked on the map") << true << "pick";
+	}
+	void treeEditsWhatIsSeen()								// the current row can be in a closed folder. Else one types a name into a field without height.
+	{
+		QFETCH(bool, search);
+		QFETCH(QString, how);
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + GroupOf("Group", Towers(3, "In")) + "," + Towers(100, "T") + "]").c_str()), string());
+		Hierarchy tree(doc);
+		if (search) tree.search->setText("in");
+		if (how != "pick") tree.Click("In1");
+		if (how == "scroll")	tree.list->scrollToBottom();
+		else					tree.list->collapse(tree.Row("Group"));
+		if (how == "pick") doc.Select("In1");
+		QVERIFY(tree.IsOnly("In1") && !tree.IsInView("In1"));
+		QVERIFY(tree.list->currentIndex() == tree.Row("In1"));
+		const int id = doc.Find("In1")->GetID();
+		tree.list->setFocus();
+		doc.Key(APL ? Qt::Key_Return : Qt::Key_F2);
+		QVERIFY(tree.Editor());
+		QVERIFY(tree.Editor()->height() > 8 && tree.list->viewport()->rect().contains(tree.Editor()->geometry()));
+		doc.Type("xyz");
+		doc.Key(Qt::Key_Return);
+		QTRY_VERIFY(doc.Find("xyz"));
+		QCOMPARE(doc.Find("xyz")->GetID(), id);
+	}
+
+	void searchMarksOnlyHits()								// a folder that is listed only for what is in it isn't selected with that: it has things in it that the search hides
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddShed(doc), string());
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + GroupOf("Group", Towers(3, "In")) + "]").c_str()), string());
+		Hierarchy tree(doc);
+		const string before = doc.Content();
+		const QString airport = tree.Rows()[0];
+		auto undo = [&] { while (doc.Content() != before && doc.d->GetUndoMgr()->HasUndo()) doc.w->HandleCommand(gui_Undo); };
+		auto color = [&](const char * name) { return tree.Row(name).data(Qt::ForegroundRole); };
+		QVERIFY(!color("Group").isValid());
+		tree.search->setText("in1");
+		QCOMPARE(tree.Rows(), QStringList({ airport, "Group", "In1" }));
+
+		tree.Click("In1");
+		tree.Click("Group", 0, Qt::ShiftModifier);
+		QVERIFY(tree.IsOnly("In1"));
+		tree.list->selectAll();
+		QVERIFY(tree.IsOnly("In1"));
+		tree.Click("In1", WED_HierarchyModel::LockColumn, Qt::ControlModifier);
+		QVERIFY(IsSet(doc.Find("In1"), "Locked") && !IsSet(doc.Find("Group"), "Locked"));
+		undo();
+		{
+			tree.list->selectAll();
+			FakeDrag drag(tree);
+			const QPoint at = InRow(tree, "airport", 0.5);
+			QVERIFY(drag.Move(at) && drag.Drop(at));
+		}
+		QCOMPARE(Outline(doc), QString("A(Group(In0 In2) Taxi Hangar Tower Shed(One Two) In1)"));
+		undo();
+		tree.Click("In1");
+		tree.Click("Group", 0, Qt::ShiftModifier);
+		QCOMPARE(NewSteps(doc, [&] { doc.Key(Qt::Key_Delete); }), QStringList("Clear"));
+		QCOMPARE(Outline(doc), QString("A(Group(In0 In2) Taxi Hangar Tower Shed(One Two))"));
+		undo();
+		QVERIFY(doc.Content() == before);
+		QVERIFY(color("Group").isValid() && !color("In1").isValid());
+
+		// It still opens and closes, and a click on it selects nothing
+		tree.Click("In1");
+		tree.Click("Group");
+		QVERIFY(tree.Marked().empty() && tree.Selected().empty());
+		doc.Key(Qt::Key_Left);
+		QCOMPARE(tree.Rows(), QStringList({ airport, "Group" }));
+		doc.Key(Qt::Key_Right);
+		QCOMPARE(tree.Rows(), QStringList({ airport, "Group", "In1" }));
+
+		// One that is selected stays so, but isn't marked. So Delete spares it, alone and with others
+		doc.Select("Group");
+		QVERIFY(tree.Marked().empty());
+		QCOMPARE(tree.Selected(), Hierarchy::Names(doc, { doc.Find("Group")->GetID() }));
+		tree.list->setFocus();
+		QCOMPARE(NewSteps(doc, [&] { doc.Key(Qt::Key_Delete); }), QStringList());
+		tree.Click("In1", 0, Qt::ControlModifier);
+		QCOMPARE(tree.Selected().size(), size_t(2));
+		doc.Key(Qt::Key_Delete);
+		QVERIFY(doc.Find("Group") && !doc.Find("In1"));
+		undo();
+		doc.Select("Group");
+		tree.search->clear();
+		QVERIFY(tree.IsOnly("Group"));
+
+		// A folder that is found itself is like all others
+		tree.search->setText("gro");
+		QVERIFY(tree.IsOnly("Group") && !color("Group").isValid());
+		tree.search->setText("in");								// the same rows, but another reason for one of them
+		QVERIFY(tree.Rows().contains("Group") && tree.Marked().empty());
+		doc.Find("Group")->StartCommand("Name");
+		doc.Find("Group")->SetName("In all");
+		doc.Find("In all")->CommitCommand();
+		tree.search->setText("i");
+		tree.search->setText("in");
+		QVERIFY(tree.IsOnly("In all") && !color("In all").isValid());
+	}
+
+	// As the system sends them. A held key repeats, on X11 with a release each time.
+	static void	SendKey(const Doc& doc, QEvent::Type type, int key, bool repeats = false, Qt::KeyboardModifiers m = Qt::NoModifier)
+	{
+		QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(doc.Window(), type, key, m, QString(key == Qt::Key_Space ? " " : ""), repeats);
+	}
+	static void	HoldKey(const Doc& doc, int key, int repeats, Qt::KeyboardModifiers m = Qt::NoModifier)
+	{
+		SendKey(doc, QEvent::KeyPress, key, false, m);
+		for (int n = 0; n < repeats; ++n)
+		{
+			SendKey(doc, QEvent::KeyRelease, key, true, m);
+			SendKey(doc, QEvent::KeyPress, key, true, m);
+		}
+	}
+	void heldKeyIsOneStep()									// else a walk through a long tree pushes all else out of the undo list
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Towers(100, "T") + "]").c_str()), string());
+		Hierarchy tree(doc);
+		const QStringList one("Change Selection");
+		tree.Click("T0");
+		const set<string> before = tree.Selected();
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			HoldKey(doc, Qt::Key_Down, 9);
+			QCOMPARE(tree.list->currentIndex().data().toString(), QString("T10"));
+			QCOMPARE(tree.Selected(), before);
+			SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
+			QVERIFY(tree.IsOnly("T10"));
+		}), one);
+		QCOMPARE(NewSteps(doc, [&]							// several are added
+		{
+			HoldKey(doc, Qt::Key_Down, 4, Qt::ShiftModifier);
+			SendKey(doc, QEvent::KeyRelease, Qt::Key_Down, false, Qt::ShiftModifier);
+		}), one);
+		QCOMPARE(tree.Selected().size(), size_t(6));
+		QCOMPARE(tree.Marked(), tree.Selected());
+
+		// The release never comes, or another key comes first
+		tree.Click("T0");
+		QCOMPARE(NewSteps(doc, [&] { HoldKey(doc, Qt::Key_Down, 4); tree.search->setFocus(); }), one);
+		QVERIFY(tree.IsOnly("T5"));
+		SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
+		tree.list->setFocus();
+		QCOMPARE(NewSteps(doc, [&] { HoldKey(doc, Qt::Key_Down, 4); doc.Key(Qt::Key_Delete); }), QStringList({ "Change Selection", "Clear" }));
+		QVERIFY(!doc.Find("T10") && doc.Find("T5") && doc.Find("T9") && doc.Find("T11"));
+		SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
+
+		// What has no row stays if the key was pressed with Ctrl, also if that is let go first. The next key drops it.
+		WED_Thing * node = doc.Find("Taxi")->GetNthChild(0)->GetNthChild(0);
+		ISelection * sel = WED_GetSelect(doc.d);
+		tree.Click("T0");
+		node->StartOperation("Select");
+		sel->Insert(node);
+		node->CommitOperation();
+		tree.list->selectionModel()->setCurrentIndex(tree.Row("T1"), QItemSelectionModel::NoUpdate);
+		SendKey(doc, QEvent::KeyPress, Qt::Key_Control, false);
+		SendKey(doc, QEvent::KeyPress, Qt::Key_Space, false, Qt::ControlModifier);
+		SendKey(doc, QEvent::KeyRelease, Qt::Key_Control, false);
+		SendKey(doc, QEvent::KeyRelease, Qt::Key_Space, false);
+		QVERIFY(sel->IsSelected(node) && tree.Marked().size() == 2);
+		QCOMPARE(tree.Selected().size(), size_t(3));
+		doc.Key(Qt::Key_Down);
+		QVERIFY(tree.IsOnly("T2"));
+
+		// Ctrl is let go before the button, as people do
+		const QPoint at = tree.At("T4");
+		SendKey(doc, QEvent::KeyPress, Qt::Key_Control, false);
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::ControlModifier, at);
+			SendKey(doc, QEvent::KeyRelease, Qt::Key_Control, false);
+			QCOMPARE(tree.Selected().size(), size_t(1));
+			QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+		}), one);
+		QCOMPARE(tree.Selected().size(), size_t(2));
 	}
 
 	void treeDropLine()										// is where a drop goes, and nowhere if it would be refused
@@ -11526,7 +11734,7 @@ private Q_SLOTS:
 		QVERIFY(tree.IsOnly("Taxi"));
 	}
 
-	// Runs f while the context menu is open, which waits in `open`. False if none came.
+	// Runs f while the context menu is open, that `open` opens. False if none came.
 	static bool	WithMenu(std::function<void(void)> open, std::function<void(QMenu *)> f = [](QMenu *) { })
 	{
 		KeepPopup keep;
@@ -11542,7 +11750,7 @@ private Q_SLOTS:
 		});
 		poll.start(30);
 		open();
-		return seen;
+		return QTest::qWaitFor([] { return !QApplication::activePopupWidget(); }) && seen;
 	}
 
 	void treeExpandCollapse()								// in the context menu
@@ -11595,7 +11803,9 @@ private Q_SLOTS:
 		QCOMPARE(NewSteps(doc, [&] { QVERIFY(choose(0)); }), QStringList());
 		QCOMPARE(tree.Rows(), all);
 		QCOMPARE(closed(), 0);
-		QVERIFY(WithMenu(right, [&](QMenu * menu) { up(); QTest::keyClick(menu, Qt::Key_Escape); }));
+		QPointer<QMenu> opened;
+		QVERIFY(WithMenu(right, [&](QMenu * menu) { opened = menu; QVERIFY(!XWin::IsBusy()); up(); QTest::keyClick(menu, Qt::Key_Escape); }));
+		QTRY_VERIFY(!opened);
 		QTRY_COMPARE(QApplication::focusWidget(), tree.list);		// on Wayland only later
 		QCOMPARE(tree.Rows(), all);
 

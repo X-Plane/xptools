@@ -52,12 +52,12 @@ using std::vector;
  * VIEW
  ************************************************************************************************************/
 
-// Qt's tree, except that a click on the lock or the eye selects nothing, and that the document hears of a selection only when the left button goes up:
-// Qt selects at the press, and again with each move.
+// Qt's tree, except that a click on the lock or the eye selects nothing, and that the document hears of a selection only when the left button or the key goes
+// up: Qt selects at the press, and again with each move and each repeat.
 class HierarchyView : public QTreeView {
 public:
 
-	std::function<void(void)>	on_select;		// tells the document. After each gesture of the left button, also one that leaves the tree's own selection as it was.
+	std::function<void(void)>	on_select;		// tells the document. After each gesture of the left button, also one that leaves the tree's own selection as it was. And after a key that has changed it.
 	std::function<void(void)>	on_delete;		// what the document has selected. That is what is marked by then.
 
 	using QTreeView::scheduleDelayedItemsLayout;
@@ -76,18 +76,25 @@ public:
 	}
 
 	bool	DropsBelowRow(void) const	{ return dropIndicatorPosition() == BelowItem; }	// while the model is asked about a drop: at the lower edge of a row
-	bool	KeepsOthers(void) const		{ return mKeepOthers; }							// what is selected but has no row stays so
+	bool	KeepsOthers(void) const		{ return mKeepOthers; }							// what is selected but can't be marked stays so
 	Qt::KeyboardModifiers	ClickModifiers(void) const	{ return mModifiers; }		// for a slot of clicked: QGuiApplication's are of the last event, and a question may have come in between
-	bool	Waits(void)					{ return mHeld && (mUntold = true); }			// for the release
+	bool	Waits(void)					{ return (mHeld || mKeyHeld) && (mUntold = true); }		// for the release
 	void	Settle(void)				// Does what the release would do, as that may never come: tells the document. What is marked is what the user sees.
 	{
-		const bool tell = mUntold || (mHeld && mSelects);
-		mHeld = mUntold = mSelects = false;
+		const bool tell = mUntold || (mHeld && mSelects), key = mKeyHeld;
+		mHeld = mKeyHeld = mUntold = mSelects = false;
 		if (tell) on_select();
+		if (key) mKeepOthers = false;
 	}
 
 protected:
 
+	using QTreeView::edit;
+	bool	edit(const QModelIndex& at, EditTrigger trigger, QEvent * e) override
+	{
+		if (trigger == EditKeyPressed) scrollTo(at);		// also opens the folders that it is in. Qt would show an editor without height, and one types a name unseen.
+		return QTreeView::edit(at, trigger, e);
+	}
 	void	currentChanged(const QModelIndex& now, const QModelIndex& before) override
 	{
 		QTreeView::currentChanged(now, before);
@@ -139,7 +146,8 @@ protected:
 			// A command must find what is marked. Other keys can come while the mouse draws. Qt's note of the buttons is wrong after some popups and drags, so it doesn't replace mHeld.
 			const QKeyEvent * k = static_cast<QKeyEvent *>(e);
 			const bool modifier = k->key() >= Qt::Key_Shift && k->key() <= Qt::Key_Alt;
-			if (!(QGuiApplication::mouseButtons() & Qt::LeftButton) || (!modifier && k->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))) Settle();
+			const bool command = !modifier && k->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier);
+			if (!k->isAutoRepeat() && (command || !(QGuiApplication::mouseButtons() & Qt::LeftButton))) Settle();		// a repeat belongs to the key that is held
 		}
 		return QTreeView::event(e);
 	}
@@ -151,27 +159,32 @@ protected:
 			if (!e->isAutoRepeat()) DeleteMarked();
 			return;
 		}
-		QScopedValueRollback keep(mKeepOthers, mHeld ? mKeepOthers : bool(e->modifiers() & Qt::ControlModifier));
+		if (!mHeld)											// else it is part of what the mouse does
+		{
+			mKeyHeld = true;
+			mKeepOthers = e->modifiers() & Qt::ControlModifier;
+		}
 		QTreeView::keyPressEvent(e);
+	}
+	void	keyReleaseEvent(QKeyEvent * e) override
+	{
+		if (mKeyHeld && !e->isAutoRepeat()) Settle();
+		QTreeView::keyReleaseEvent(e);
 	}
 	void	contextMenuEvent(QContextMenuEvent * e) override
 	{
 		XWinQtImpl * im = XQt_WindowAround(this);
 		if (!im || mHeld || XWinQtLoop::IsRunning()) return;
-		XWinQtKeep keep(im);
-		XWinQtLoop running;
-		QMenu menu(this);
-		menu.addActions(actions());
-		im->popup = &menu;
-		menu.exec(e->globalPos());
-		im->popup = nullptr;
+		QMenu * menu = new QMenu(this);
+		menu->setAttribute(Qt::WA_DeleteOnClose);
+		menu->addActions(actions());
+		im->popup = menu;
+		menu->popup(e->globalPos());
 	}
 	QPixmap	DragPicture(void)				// the name of what is dragged, or how many
 	{
-		const QItemSelection marked = selectionModel()->selection();
-		int count = 0;
-		for (const QItemSelectionRange& range : marked) count += range.height();
-		const QString text = count == 1 ? marked.first().topLeft().data().toString() : QString("%1 objects").arg(count);
+		const set<int> marked = Marked();
+		const QString text = marked.size() == 1 ? Model()->Find(*marked.begin()).data().toString() : QString("%1 objects").arg(marked.size());
 		QLabel label(fontMetrics().elidedText(text, Qt::ElideRight, viewport()->width() / 2), this);
 		label.setTextFormat(Qt::PlainText);
 		label.setMargin(3);
@@ -187,10 +200,8 @@ protected:
 		XWinQtImpl * im = XQt_WindowAround(this);
 		if (!im) return;
 		XWinQtKeep keep(im);
-		mKeepOthers = false;					// what moves is what the document has selected, and that must be what is marked
-		Settle();								// the drag gets the release
-		on_select();							// also if a shortcut has told the document already, but kept what has no row
-		if (!im->owner || !selectionModel()->hasSelection()) return;
+		SelectOnlyMarked();						// the drag gets the release
+		if (!im->owner || Marked().empty()) return;
 		const int beside = style()->pixelMetric(QStyle::PM_SmallIconSize, nullptr, this);
 
 		QDrag * drag = new QDrag(this);			// deletes itself
@@ -242,6 +253,7 @@ private:
 	void	Begin(QMouseEvent * e)
 	{
 		if (state() == DraggingState || state() == DragSelectingState) setState(NoState);	// The release before never came. A press on a triangle doesn't end that: Qt would drag from the old place, or not open the folder.
+		if (mKeyHeld) Settle();
 		// What counts is how it began: at its end Qt answers NoUpdate for a selection that was drawn
 		mOnIcon = IsOnIcon(e);
 		mKeepOthers = mOnIcon || e->modifiers() & Qt::ControlModifier;
@@ -253,12 +265,19 @@ private:
 		if (e->button() == Qt::LeftButton) Settle();
 		mKeepOthers = mSelects = false;
 	}
+	WED_HierarchyModel *	Model(void) const	{ return static_cast<WED_HierarchyModel *>(model()); }
+	set<int>	Marked(void) const				{ return Model()->GetIDs(selectionModel()->selection()); }
+	// Before a drag or Delete, as both take what the document has selected. What isn't marked goes out of that: nobody would see that it moves or goes.
+	void	SelectOnlyMarked(void)
+	{
+		mKeepOthers = false;
+		Settle();
+		on_select();							// also if a shortcut has told the document already, but kept the others
+	}
 	void	DeleteMarked(void)
 	{
-		Settle();
-		if (!selectionModel()->hasSelection()) return;
-		mKeepOthers = false;					// what is selected but has no row isn't marked, and nobody would see it go
-		on_select();
+		if (Marked().empty()) return;
+		SelectOnlyMarked();
 		on_delete();
 	}
 	bool	IsOnIcon(const QMouseEvent * e) const		{ return indexAt(e->position().toPoint()).column() > WED_HierarchyModel::NameColumn; }
@@ -273,6 +292,7 @@ private:
 	bool			mOnIcon = false;			// the last press was on one
 	bool			mKeepOthers = false;
 	bool			mHeld = false;				// the left button is down, by the last event of the mouse
+	bool			mKeyHeld = false;			// a key is down, and the button isn't
 	bool			mUntold = false;			// the tree's selection has changed since then, and the document doesn't know
 	mutable bool	mSelects = false;			// Qt has asked what this gesture selects. Not so for one on a folder's triangle.
 };
@@ -474,7 +494,7 @@ void	WED_HierarchyPanel::MarkSelected(void)
 	QItemSelectionModel * marked = list->selectionModel();
 	set<int> rows;
 	for (int id : mSelected)
-		if (model->HasRow(id)) rows.insert(id);
+		if (model->CanSelect(id)) rows.insert(id);
 	if (rows == model->GetIDs(marked->selection())) return;
 
 	QScopedValueRollback marking(mMarking, true);
@@ -494,9 +514,9 @@ void	WED_HierarchyPanel::Reveal(void)
 	QTreeView * list = mWidgets->list;
 	WED_HierarchyModel * model = mWidgets->model;
 	for (QModelIndex at = list->indexAt(QPoint(0, 0)); at.isValid() && list->visualRect(at).top() < list->viewport()->height(); at = list->indexBelow(at))
-		if (mSelected.count(model->GetID(at))) return;
+		if (mSelected.count(model->GetID(at)) && model->CanSelect(model->GetID(at))) return;
 	for (int id : mSelected)
-		if (CanScrollTo(list, model->Find(id)))
+		if (model->CanSelect(id) && CanScrollTo(list, model->Find(id)))
 		{
 			list->scrollTo(model->Find(id));
 			return;
@@ -511,7 +531,7 @@ void	WED_HierarchyPanel::Select(void)
 	set<int> wanted = model->GetIDs(list->selectionModel()->selection()), before = SelectedIn(mResolver);
 	if (list->KeepsOthers())
 		for (int id : before)
-			if (!model->HasRow(id)) wanted.insert(id);
+			if (!model->CanSelect(id)) wanted.insert(id);
 	if (wanted == before) return;
 
 	XWinQtImpl * im = XQt_WindowAround(mWidgets->box);
@@ -587,6 +607,8 @@ void	WED_HierarchyPanel::Toggle(int id, int column, bool all)
 	if (started) started->CommitCommand();
 }
 
+// Nothing leaves its airport by a slip, as an upload of that would miss it: below the last row, and at the lower edge of a row at the top level, only what is
+// in the world already can be dropped. The upper edge is the way out.
 // With a search a row of the tree isn't the position in the document. And below the line of an open folder is in front of its first child: that is
 // where the view draws the line. The view itself would answer "behind the folder".
 pair<WED_Thing *, int>	WED_HierarchyPanel::DropTarget(int row, int parent) const
@@ -606,6 +628,7 @@ pair<WED_Thing *, int>	WED_HierarchyPanel::DropTarget(int row, int parent) const
 	auto thing = [&](const QModelIndex& at) { return dynamic_cast<WED_Thing *>(mArchive->Fetch(model->GetID(at))); };
 	WED_Thing * folder = thing(in);
 	if (!folder) return { nullptr, 0 };
+	if (!in.isValid() && (row < 0 || list->DropsBelowRow()) && WED_GetSelect(mResolver)->IterateSelectionOr(Iterate_ParentMismatch, folder)) return { nullptr, 0 };
 	if (row < 0 || !model->rowCount(in)) return { folder, folder->CountChildren() };
 	WED_Thing * beside = thing(model->index(row ? row - 1 : 0, 0, in));		// directly behind it, else in front of it. What the search hides can follow.
 	if (!beside) return { nullptr, 0 };

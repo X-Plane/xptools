@@ -163,14 +163,14 @@ void	WED_HierarchyModel::Detach(void)
 
 bool	WED_HierarchyModel::Collect(WED_Thing * thing, int parent, int row, RowMap& rows) const
 {
-	Row r = { parent, row, {}, WED_IsFolder(thing) };
+	Row r = { parent, row, {}, WED_IsFolder(thing), !parent || !IsSearching() || Matches(thing, mSearch) };		// the world always stays
 	const int id = thing->GetID(), count = r.folder ? thing->CountChildren() : 0;
 	for (int n = 0; n < count; ++n)
 	{
 		WED_Thing * kid = thing->GetNthChild(n);
 		if (Collect(kid, id, r.kids.size(), rows)) r.kids.push_back(kid->GetID());
 	}
-	if (parent && IsSearching() && r.kids.empty() && !Matches(thing, mSearch)) return false;	// the world always stays
+	if (r.kids.empty() && !r.hit) return false;
 	rows.emplace(id, std::move(r));
 	return true;
 }
@@ -217,7 +217,8 @@ set<int>	WED_HierarchyModel::GetIDs(const QItemSelection& rows) const
 {
 	set<int> ids;
 	for (const QItemSelectionRange& range : rows)
-		for (int row = range.top(); row <= range.bottom(); ++row) ids.insert(GetID(index(row, 0, range.parent())));
+		for (int row = range.top(); row <= range.bottom(); ++row)
+			if (const int id = GetID(index(row, 0, range.parent())); CanSelect(id)) ids.insert(id);
 	return ids;
 }
 
@@ -241,6 +242,12 @@ int	WED_HierarchyModel::rowCount(const QModelIndex& parent) const
 QVariant	WED_HierarchyModel::data(const QModelIndex& at, int role) const
 {
 	const bool is_name = at.column() == NameColumn;
+	if (is_name && role == Qt::ForegroundRole && at.isValid() && !CanSelect(GetID(at)))		// only there to show where a hit is
+	{
+		QColor pale = mView->palette().color(QPalette::Text);
+		pale.setAlphaF(0.6f);								// not the color of disabled text: that of KDE's dark theme can hardly be read
+		return pale;
+	}
 	if (role != Qt::ToolTipRole && (is_name ? role != Qt::DisplayRole && role != Qt::EditRole : role != Qt::DecorationRole)) return QVariant();
 	WED_Thing * thing = GetThing(at);
 	if (!thing) return QVariant();
@@ -278,7 +285,8 @@ Qt::ItemFlags	WED_HierarchyModel::flags(const QModelIndex& at) const
 	if (!r) return Qt::NoItemFlags;
 	Qt::ItemFlags f = r->folder ? Qt::ItemIsDropEnabled : Qt::NoItemFlags;
 	if (!at.isValid()) return f;
-	f |= Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled;
+	f |= Qt::ItemIsEnabled;									// also what can't be selected: it opens and closes
+	if (r->hit) f |= Qt::ItemIsSelectable | Qt::ItemIsDragEnabled;
 	if (at.column() != NameColumn) return f;			// Qt asks for all selected rows at each mouse move of a drag
 	WED_Thing * thing = GetThing(at);
 	if (!thing || thing->GetClass() == WED_AirportSign::sClass) return f;		// a sign needs its own editor

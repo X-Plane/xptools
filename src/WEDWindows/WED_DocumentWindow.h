@@ -58,7 +58,7 @@ public:
 	virtual	void	GLReshaped(int inWidth, int inHeight);
 
 	WED_MapPane *	GetMapPane(void) { return mMapPane; }
-	WED_HierarchyPanel *	GetHierarchy(void) { return mHierarchy; }
+	WED_HierarchyPanel *	GetHierarchy(void) { return mHierarchy; }		// for tests
 
 private:
 
