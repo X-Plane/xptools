@@ -2603,6 +2603,23 @@ struct FailingDisk {
 };
 #endif
 
+#if IBM
+// As long as this exists, no other handle can read or write the bytes from there on. WED's reads and writes fail then, though it can open the file.
+struct LockedBytes {
+	HANDLE		file;
+	OVERLAPPED	from = { };
+	bool		locked;
+
+	LockedBytes(const QString& path, DWORD first) :
+		file(CreateFileW((const wchar_t *) path.utf16(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr))
+	{
+		from.Offset = first;
+		locked = LockFileEx(file, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1 << 30, 0, &from);
+	}
+	~LockedBytes()		{ CloseHandle(file); }
+};
+#endif
+
 #define NEED_SCREEN(w, h) \
 	do { const QSize has = QGuiApplication::primaryScreen()->availableGeometry().size(); \
 		 if (has.width() < w || has.height() < h) \
@@ -5233,6 +5250,57 @@ private Q_SLOTS:
 			QVERIFY2(doc.Content() == content && doc.d->IsDirty() == !save, where);
 		}
 #endif
+	}
+
+	void readErrorWhileOpening_data()
+	{
+		QTest::addColumn<int>("first");							// byte that can't be read
+		QTest::addColumn<bool>("revert");						// or open the package
+		for (bool revert : { true, false })
+		{
+			QTest::addRow("%s, at once", revert ? "Revert" : "Open") << 0 << revert;
+			if (IBM) QTest::addRow("%s, in the middle", revert ? "Revert" : "Open") << 6000 << revert;
+		}
+	}
+	void readErrorWhileOpening()								// the file opens, but reading fails: "can't be read", and never half of a document
+	{
+		QFETCH(int, first);
+		QFETCH(bool, revert);
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		const QString name = QString::fromStdString(doc.File());
+		const QByteArray saved = ReadAll(doc.File());
+		QVERIFY(saved.size() > first + 100);
+		if (revert) doc.Select("Tower");						// Revert needs a change
+		else
+		{
+			CloseAll();
+			doc.d = nullptr;
+			doc.w = nullptr;
+		}
+		const string before = revert ? doc.Content() : "";
+		sAnswers = { 1 };
+		{
+#if IBM
+			LockedBytes lock(name, first);
+			QVERIFY(lock.locked);
+#else
+			QVERIFY(QFile::remove(name) && QDir().mkdir(name));	// a folder can be opened there, and not read
+#endif
+			if (revert)	doc.w->MenuPicked(gui_Revert);
+			else		Open(doc);
+			QCOMPARE(sAlerts.size(), 1);
+			QVERIFY2(sAlerts[0].contains("read"), qPrintable(sAlerts[0]));
+			QCOMPARE(doc.d != nullptr, revert);
+			if (revert) QVERIFY(doc.Content() == before && doc.d->IsDirty());
+		}
+		if (IBM) QVERIFY(ReadAll(name.toStdString()) == saved);
+		if (!revert) return;
+		QVERIFY(doc.d->Save());
+		QVERIFY(QFileInfo(name).isFile());
+		const QString kept = QFileInfo(name).path() + "/earth.wed.damaged.xml";
+		QVERIFY(IBM ? ReadAll(kept.toStdString()) == saved : QFileInfo(kept).isDir());
 	}
 
 	void openingWhileTheDiskIsAway()							// that isn't a new package: WED would write an empty one over it

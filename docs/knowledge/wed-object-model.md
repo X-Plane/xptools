@@ -287,6 +287,8 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
   the property items through `WantsAttribute`/`WantsElement`. Extra non-property data goes out
   through `AddExtraXML` and comes back through an overridden `StartElement`
   (pattern: `WED_KeyObjects`).
+- **A read error** (`ferror`) in `WED_XMLReader::ReadFile` is a load failure like bad XML. It needs an error text of its own: expat knows
+  nothing of it, and an empty one would commit half a document. `feof` never becomes true then, so until 2026-12-28 WED hung.
 - **A repeated ID** in a file is a load failure (`WED_Archive::StartElement`). WED can't write one, as it saves from a map by ID, and no
   released WED could open one: the undo layer asserts on it. A merge by hand or another program can make such a file.
 - **Load failure.** `WED_Document::ReadXML` reads a file into the live archive, inside a command. If that fails it puts everything
