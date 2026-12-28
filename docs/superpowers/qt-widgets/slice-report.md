@@ -563,7 +563,7 @@ and the action behind a button; reading and checking the stored layout; Restore 
 | Tree and model | Look at `LibraryModel`: only roles and `data()`, no delegate. `setUniformRowHeights`, a stretched first column. Guard with `QScopedValueRollback` when the program selects |
 | Calls into WED from a signal | They can close the window. Hold an `XWinQtKeep(XQt_WindowAround(widget))`, and touch nothing of WED afterwards without a check |
 | `WED_EditView<View>` | Base of each view of Qt whose editors write into the document: the tree and the table of properties. In `WED_PropertyDelegate.qt.h` |
-| `WED_PopupEditor(parent, content)` | A place in a table or a bar with a popup below it, for what needs more room. `on_end(save)` can't tell what closed it. Fields inside `content` have to let Return, Tab and Escape through. The rules are in wed-ui-panes.md |
+| `WED_PopupEditor(parent, content)` | A place in a table or a bar with a popup below it, for what needs more room. `on_end(save)` can't tell what closed it. A `QLineEdit` in `content` lets Return and Escape through already, but Tab goes round between two fields in it and ends nothing, and a held key that has opened it types into a field. The rules are in wed-ui-panes.md |
 | No `Q_OBJECT` | WED has no AUTOMOC. Lambdas only. Qt headers only in `*.qt.h` and `*.qt.cpp` |
 | Tests | `TestPanel`, `Library` and `Doc` in `WEDQtTest.cpp`, `PanelWin` in `test_xwin.cpp`. Run them only through `test/qt/headless.sh`, one at a time |
 | MCP `full` | Region and space for the whole window. `OpensPopup` refuses `QComboBox`, `QToolButton` with a menu and the menu bar by type, for clicks and keys: add each new kind of widget that opens a popup or drags. Drags and the right button work only in an OpenGL widget. `key` types into the panel with the focus (`XWin::KeyPanel`) |
@@ -589,6 +589,7 @@ Left open after the final review, by the part that takes them:
 - **Part 9:**
   - users can notice: a window opened below 3/4 of its stored width keeps small panes when it grows, and on a small screen the saved widths depend on whether the
     panel is shown (`WidthOnScreen` and `WantedWidth` in `WED_DocumentWindow.cpp`); the width of the properties snaps back;
+  - users can notice: some sets can't be empty (Equipment Type of a ramp, Traffic Type and Operations of a runway use). Who unticks everything gets the old value back without a hint, as in the old WED;
   - `oldHierarchySplitterStays` waits a fixed time in four places; the name `mMainSplitter2`, as there is no first one any more.
 - **Part 10:** a panel docked at the bottom doesn't keep its side across sessions.
 - **When the branch is merged:** remove `feat/qt_widgets` from `.github/workflows/build_qt.yml`.

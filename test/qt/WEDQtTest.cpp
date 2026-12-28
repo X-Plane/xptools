@@ -15651,6 +15651,25 @@ private Q_SLOTS:
 			undo();
 		}
 
+		// Alt+Tab is a key of the system. If it comes to WED after all, it ends the edit as a change of program does: saved for this one, and no other cell opens.
+		for (int code : { Qt::Key_Tab, Qt::Key_Backtab })
+			for (const char * typed : { "12.5", "" })
+			{
+				const Qt::KeyboardModifiers m = code == Qt::Key_Tab ? alt : alt | Qt::ShiftModifier;
+				QCOMPARE(NewSteps(doc, [&]
+				{
+					t.Cell("heading", column(shed));
+					if (*typed) t.Type(typed);
+					key(QEvent::KeyPress, code, m, "\t");
+					QVERIFY(!t.Editor() && t.Current() == "heading" && t.table->currentIndex().column() == column(shed));
+					key(QEvent::KeyRelease, code, m, "");
+					QTest::qWait(50);
+					QVERIFY(!t.Editor() && t.HasFocus());
+				}), *typed ? one : QStringList());
+				QVERIFY(heading(sign) == straight && heading(shed) == (*typed ? 12.5 : turned));
+				if (*typed) undo();
+			}
+
 		// A key that didn't end the edit says nothing about how it ends later
 		for (const char * then : { "30", "" })
 		{
@@ -16054,6 +16073,7 @@ private Q_SLOTS:
 			{ "no list, Down, Ctrl+Return", "all" }, { "no list, Down, Ctrl+Tab", "all" }, { "no list, Ctrl+Return", "all" },
 			{ "no list, Ctrl+Tab", "" }, { "no list, Down, held Ctrl+Tab", "all" }, { "no list, Down, held Ctrl+Return", "all" }, { "no list, no choice, Ctrl+Return", "" },
 			{ "Ctrl+Tab", "" }, { "held Ctrl+Tab", "" }, { "Down, held Ctrl+Return", "all" },
+			{ "Alt+Tab", "" }, { "Down, Alt+Tab", "" }, { "Down, Alt+Shift+Tab", "" }, { "Down, held Alt+Tab", "" }, { "no list, Alt+Tab", "" }, { "no list, Down, Alt+Tab", "one" },
 			{ "Alt+Down", "" }, { "Down, Alt+Down", "" }, { "F4", "" }, { "Down, F4", "" }, { "Down, Ctrl+F4", "" }, { "Down, Alt+Up, Alt+Down", "" },
 			{ "Down, Ctrl+Space, Escape", "" }, { "Down, Alt+Space, Escape", "" }, { "Down, repeated Ctrl+Return, Escape", "" },
 			{ "no list, Alt+Up, end, save", "one" }, { "no list, Ctrl+Down, end, save", "" }, { "no list, Ctrl+Space, end, save", "" },
@@ -16080,7 +16100,7 @@ private Q_SLOTS:
 		const PropertyVal_t first = value(thing), other_first = value(other);
 		QVERIFY(!WED_SameValue(first, other_first));
 		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
-		const Qt::KeyboardModifiers m = by.contains("Ctrl+") ? Qt::ControlModifier : by.contains("Alt+") ? Qt::AltModifier : Qt::NoModifier;
+		const Qt::KeyboardModifiers m = by.contains("Ctrl+") ? Qt::ControlModifier : by.contains("Alt+Shift+") ? Qt::AltModifier | Qt::ShiftModifier : by.contains("Alt+") ? Qt::AltModifier : Qt::NoModifier;
 		int row = -1, picked = -1;
 		QCOMPARE(NewSteps(doc, [&]
 		{
@@ -16146,7 +16166,7 @@ private Q_SLOTS:
 			else if (by == "outside")		QTest::mouseClick(t.window.windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(1, 1));
 			else if (!by.contains("mouse"))
 			{
-				const int key = by.endsWith("Return") ? Qt::Key_Return : by.endsWith("Tab") ? Qt::Key_Tab : by.endsWith("Down") ? Qt::Key_Down : by.endsWith("F4") ? Qt::Key_F4 : Qt::Key_Escape;
+				const int key = by.endsWith("Return") ? Qt::Key_Return : by.endsWith("Shift+Tab") ? Qt::Key_Backtab : by.endsWith("Tab") ? Qt::Key_Tab : by.endsWith("Down") ? Qt::Key_Down : by.endsWith("F4") ? Qt::Key_F4 : Qt::Key_Escape;
 				if (by.contains("no choice"))					// it is gone before Qt saves
 				{
 					qt_handleKeyEvent(t.window.windowHandle(), QEvent::KeyPress, Qt::Key(key), m);
@@ -16163,7 +16183,13 @@ private Q_SLOTS:
 				}
 			}
 			if (by.endsWith("Tab") && !changes.isEmpty()) QTRY_VERIFY(!WED_SameValue(value(thing), first));
-			if (by.endsWith("Tab")) WED_EndCellEdit(t.table, false);
+			if (by.endsWith("Tab") && by.contains("Alt+"))			// a key of the system: the edit is over. Its repeats only go on in the table.
+			{
+				QVERIFY(!t.List());
+				QTest::qWait(50);
+				QVERIFY(!t.Box() && (by.contains("held") || t.table->currentIndex() == at()));
+			}
+			else if (by.endsWith("Tab")) WED_EndCellEdit(t.table, false);
 			QVERIFY(t.IsClosed());
 			QTest::qWait(50);
 			QVERIFY(t.IsClosed());								// and stays so, also if the key comes to the table afterwards
@@ -16330,12 +16356,12 @@ private Q_SLOTS:
 		const std::pair<const char *, const char *> ends[] = {
 			{ "Return", "" }, { "Enter", "" }, { "Escape", "" }, { "Tab", "" }, { "Shift+Tab", "" }, { "outside", "" }, { "Ctrl+outside", "" }, { "cell", "" }, { "Ctrl+cell", "" }, { "other cell", "" },
 			{ "F4", "" }, { "Alt+Down", "" }, { "keyboard goes", "" }, { "Alt, keyboard goes", "" }, { "end, save", "" }, { "end, drop", "" }, { "filled again", "" },
-			{ "Ctrl+Return", "all" }, { "Alt+Return", "all" }, { "Ctrl+Alt+Return", "" }, { "Ctrl+Tab", "" }, { "Ctrl+Shift+Tab", "" }, { "Alt+Tab", "" }, { "held Ctrl+Return", "all" }, { "held Ctrl+Tab", "" },
+			{ "Ctrl+Return", "all" }, { "Alt+Return", "all" }, { "Ctrl+Alt+Return", "" }, { "Ctrl+Tab", "" }, { "Ctrl+Shift+Tab", "" }, { "Alt+Tab", "" }, { "held Alt+Tab", "" }, { "held Ctrl+Return", "all" }, { "held Ctrl+Tab", "" },
 			{ "tick, Return", "one" }, { "tick, Enter", "one" }, { "tick, Escape", "" }, { "tick, Tab", "one" }, { "tick, Shift+Tab", "one" }, { "tick, outside", "one" }, { "tick, Ctrl+outside", "one" },
 			{ "tick, Alt+outside", "one" }, { "tick, cell", "one" }, { "tick, Ctrl+cell", "one" }, { "tick, other cell", "one" },
 			{ "tick, F4", "one" }, { "tick, Ctrl+F4", "one" }, { "tick, Alt+Down", "one" }, { "tick, keyboard goes", "one" }, { "tick, Ctrl, keyboard goes", "one" }, { "tick, Alt, keyboard goes", "one" },
 			{ "tick, end, save", "one" }, { "tick, end, drop", "" }, { "tick, outside, end, drop", "" }, { "tick, Ctrl+outside, end, save", "one" }, { "tick, filled again", "" },
-			{ "tick, Ctrl+Return", "all" }, { "tick, Alt+Return", "all" }, { "tick, Ctrl+Alt+Return", "one" }, { "tick, Ctrl+Tab", "all" }, { "tick, Ctrl+Shift+Tab", "all" }, { "tick, Alt+Tab", "all" },
+			{ "tick, Ctrl+Return", "all" }, { "tick, Alt+Return", "all" }, { "tick, Ctrl+Alt+Return", "one" }, { "tick, Ctrl+Tab", "all" }, { "tick, Ctrl+Shift+Tab", "all" }, { "tick, Alt+Tab", "one" }, { "tick, Alt+Shift+Tab", "one" }, { "tick, held Alt+Tab", "one" },
 			{ "tick, Ctrl+Alt+Tab", "one" }, { "tick, held Ctrl+Return", "all" }, { "tick, held Return", "one" }, { "tick, held Ctrl+Tab", "all" }, { "tick, Ctrl+Return, then Return", "all" },
 			{ "tick, Return, then Ctrl+Return", "one" }, { "tick with Ctrl, Return", "one" }, { "tick twice, Return", "" }, { "tick twice, outside", "" }, { "tick twice, Ctrl+Tab", "" } };
 		for (auto& [by, changes] : ends) QTest::addRow("zone, %s", by) << "Exclusions" << QStringList({ "Zone", "Other zone" }) << "Forests" << by << changes;
@@ -16429,8 +16455,10 @@ private Q_SLOTS:
 				QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyRelease, key, Qt::NoModifier);
 			}
 			QTest::qWait(50);
-			if (last.endsWith("Tab")) QVERIFY(t.table->currentIndex() != at());		// it goes on
-			if (last.endsWith("Tab") || last.endsWith("other cell"))	WED_EndCellEdit(t.table, false);
+			const bool goes_on = last.endsWith("Tab") && (m & Qt::ControlModifier || !(m & Qt::AltModifier));		// Alt+Tab is a key of the system, and the edit is over
+			if (!last.endsWith("other cell") && last != "held Alt+Tab") QVERIFY((t.table->currentIndex() != at()) == goes_on);
+			if (last.contains("held Ctrl+Tab")) QVERIFY(t.Popup() ? t.Popup()->Content()->isVisible() : t.Editor() || t.Box());		// and what is open there takes keys
+			if (goes_on || last.endsWith("other cell"))	WED_EndCellEdit(t.table, false);
 			QVERIFY(t.IsClosed());
 			QTest::qWait(50);
 			QVERIFY(t.IsClosed());								// and stays so
@@ -16463,10 +16491,65 @@ private Q_SLOTS:
 			t.Tick("Forests");
 			QVERIFY(t.Pops([&] { t.ListKey(Qt::Key_Backtab, Qt::ShiftModifier); }));
 			QCOMPARE(t.table->currentIndex(), t.Find("Exclusions", 0));
+			// Held Ctrl+Tab goes on by one, and its popup stays
+			t.Tick("Beaches");
+			QVERIFY(t.Pops([&] { qt_handleKeyEvent(t.List()->windowHandle(), QEvent::KeyPress, Qt::Key_Tab, Qt::ControlModifier); }));
+			t.HeldKey(Qt::Key_Tab, Qt::ControlModifier, "\t");
+			QVERIFY(t.Pops([] { }));
+			QCOMPARE(t.table->currentIndex(), t.Find("Exclusions", 1));
+			qt_handleKeyEvent(t.window.windowHandle(), QEvent::KeyRelease, Qt::Key_Tab, Qt::ControlModifier);
 			t.ListKey(Qt::Key_Escape);
 			QVERIFY(t.IsClosed() && t.HasFocus());
-		}), QStringList({ "Change Exclusions", "Change Exclusions" }));
-		for (const char * thing : { "Zone", "Other zone" }) QCOMPARE(CellOf(doc.Find(thing), "Exclusions").val.set_val.size(), size_t(2));
+		}), QStringList({ "Change Exclusions", "Change Exclusions", "Change Exclusions" }));
+		for (const char * thing : { "Zone", "Other zone" }) QCOMPARE(CellOf(doc.Find(thing), "Exclusions").val.set_val.size(), size_t(3));
+	}
+
+	void endWaitsForOtherWrite_data()
+	{
+		QTest::addColumn<QString>("by");
+		for (const char * by : { "set, F4", "choice, Return", "choice, Ctrl+Return" }) QTest::newRow(by) << by;
+	}
+	void endWaitsForOtherWrite()							// something else asks when a popup or a list says that the edit is over: it is saved after that, and for the same objects
+	{
+		QFETCH(QString, by);
+		const bool is_set = by.startsWith("set"), all = by.contains("Ctrl");
+		Doc doc;
+		SETS(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		const string prop = is_set ? "Exclusions" : "Size";
+		WED_Thing * thing = doc.Find(is_set ? "Zone" : "Ramp"), * other = doc.Find(is_set ? "Other zone" : "Other ramp"), * runway = doc.Find("09/27");
+		SelectThings(doc, { is_set ? "Zone" : "Ramp", is_set ? "Other zone" : "Other ramp" });
+		PropertyTable t(doc, QSize(600, 600));
+		SHOW(t);
+		const PropertyVal_t first = CellOf(thing, prop).val, other_first = CellOf(other, prop).val;
+		const auto open = [&] { t.Cell(prop, t.model->Find(thing->GetID(), prop).column()); };
+		QPointer<QWidget> editor;
+		bool waits = false;
+		sWhileAsked = [&]
+		{
+			QEventLoop loop;
+			QTimer::singleShot(100, &loop, &QEventLoop::quit);
+			loop.exec();
+			waits = editor && !editor->isHidden() && WED_SameValue(CellOf(thing, prop).val, first);
+		};
+		auto hook = qScopeGuard([] { sWhileAsked = nullptr; });
+		sAnswers = { 1 };
+		QVERIFY(is_set ? t.Pops(open) : t.Lists(open));
+		editor = WED_GetCellEditor(t.table);
+		if (is_set)	t.Tick("Forests");
+		else		t.ListKey(t.Box()->currentIndex() + 1 < t.Box()->count() ? Qt::Key_Down : Qt::Key_Home);
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(t.List()->windowHandle(), QEvent::KeyPress, is_set ? Qt::Key_F4 : Qt::Key_Return, all ? Qt::ControlModifier : Qt::NoModifier, is_set ? "" : "\r");
+			PropertyVal_t name = CellOf(runway, "Name").val;
+			name.string_val = "Main";
+			QVERIFY(WED_WriteProperty({ runway }, "Name", name));
+			QTRY_VERIFY(!editor);
+		}), QStringList({ "Change Name", QString("Change %1").arg(prop.c_str()) }));
+		QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(t.window.windowHandle(), QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier, "\r");
+		QVERIFY(waits);
+		QVERIFY(!WED_SameValue(CellOf(thing, prop).val, first));
+		QVERIFY(WED_SameValue(CellOf(other, prop).val, all ? CellOf(thing, prop).val : other_first));
 	}
 
 	void keepsUnknownValues()								// that the list doesn't have. No property of WED has one now.
@@ -16507,6 +16590,18 @@ private Q_SLOTS:
 		list->item(0)->setCheckState(Qt::Unchecked);
 		QVERIFY(WED_PropertyDelegate::GetEditor(editor, cell, out));
 		QCOMPARE(out.set_val, set<int>({ 2, 3, 77 }));
+
+		// Room for the scroll bar, if there are more than 20
+		struct Many : public Fake {
+			void	GetNthPropertyDict(int, PropertyDict_t& dict) const override		{ for (int n = 0; n < 30; ++n) dict[n] = { "A rather long name " + std::to_string(n), true }; }
+		} many;
+		WED_PopupEditor * tall = dynamic_cast<WED_PopupEditor *>(WED_PropertyDelegate::MakeEditor(&parent, &many, cell, nullptr));
+		list = qobject_cast<QListWidget *>(tall->Content());
+		parent.show();
+		tall->Open();
+		QVERIFY(list->isVisible() && list->verticalScrollBar()->isVisible());
+		QVERIFY2(list->viewport()->width() >= list->sizeHintForColumn(0), qPrintable(QString("%1 < %2").arg(list->viewport()->width()).arg(list->sizeHintForColumn(0))));
+		tall->Close();
 	}
 
 	void popupStaysOnTheScreen()

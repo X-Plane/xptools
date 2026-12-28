@@ -81,6 +81,14 @@ QPixmap	WED_LinePicture(const set<int>& lines, int height, qreal scale)
 	return all;
 }
 
+// Not with both: that is AltGr on Windows, and the last letter may have needed it
+static bool	IsForAll(Qt::KeyboardModifiers m)	{ return m.testFlag(Qt::ControlModifier) != m.testFlag(Qt::AltModifier); }
+static bool	IsForAll(const QInputEvent * e)		{ return IsForAll(e->modifiers()); }
+static bool	IsTab(const QKeyEvent * e)			{ return e->key() == Qt::Key_Tab || e->key() == Qt::Key_Backtab; }
+
+// Alt+Tab is for the desktop, but on X11 an open popup gets all keys, that one too. So it ends an edit as a change of program does, and is never "for all".
+static bool	IsSystemTab(const QKeyEvent * e)	{ return IsTab(e) && e->modifiers().testFlag(Qt::AltModifier) && !e->modifiers().testFlag(Qt::ControlModifier); }
+
 /************************************************************************************************************
  * EDITOR IN A POPUP
  ************************************************************************************************************/
@@ -102,7 +110,9 @@ WED_PopupEditor::WED_PopupEditor(QWidget * parent, QWidget * content) : QWidget(
 void	WED_PopupEditor::Open(void)
 {
 	if (mOpen || mEnding) return;
-	const QRect cell(mapToGlobal(QPoint()), size()), all = screen()->availableGeometry();
+	const QRect cell(mapToGlobal(QPoint()), size());
+	const QScreen * on = QGuiApplication::screenAt(cell.center());		// of the cell: the window can be on two
+	const QRect all = (on ? on : screen())->availableGeometry();
 	const int below = all.bottom() - cell.bottom(), above = cell.top() - all.top();
 	mFrame->ensurePolished();
 	const QSize room(all.width(), max(below, above));
@@ -149,13 +159,14 @@ bool	WED_PopupEditor::eventFilter(QObject * from, QEvent * e)
 			QKeyEvent * press = static_cast<QKeyEvent *>(e);
 			const int key = press->key();
 			const bool enter = key == Qt::Key_Return || key == Qt::Key_Enter;
-			if (press->isAutoRepeat() && (enter || key == Qt::Key_Space)) return true;		// that one has opened the popup, or has ticked already
-			if (key == Qt::Key_F4 || (key == Qt::Key_Down && press->modifiers() & Qt::AltModifier))		// close a list of Qt too
+			// That one has opened the popup, or has ticked already. A held Ctrl+Tab goes on by one cell only, see the delegate.
+			if (press->isAutoRepeat() && (enter || key == Qt::Key_Space || (IsTab(press) && IsForAll(press)))) return true;
+			if (IsSystemTab(press) || key == Qt::Key_F4 || (key == Qt::Key_Down && press->modifiers() & Qt::AltModifier))		// close a list of Qt too
 			{
 				End(true);
 				return true;
 			}
-			if (!enter && key != Qt::Key_Tab && key != Qt::Key_Backtab && !press->matches(QKeySequence::Cancel)) break;
+			if (!enter && !IsTab(press) && !press->matches(QKeySequence::Cancel)) break;
 			Close();
 			QCoreApplication::sendEvent(this, e);				// can end the edit, and open the next one
 			e->accept();
@@ -188,7 +199,7 @@ bool	WED_PopupEditor::event(QEvent * e)
 	if (e->type() != QEvent::KeyPress) return QWidget::event(e);
 	QKeyEvent * press = static_cast<QKeyEvent *>(e);			// no delegate has taken it
 	const int key = press->key();
-	if (key == Qt::Key_Tab || key == Qt::Key_Backtab) End(true);		// and Qt moves the focus
+	if (IsTab(press)) End(true);		// and Qt moves the focus
 	else if (key == Qt::Key_Return || key == Qt::Key_Enter || press->matches(QKeySequence::Cancel))
 	{
 		End(!press->matches(QKeySequence::Cancel));
@@ -264,12 +275,12 @@ protected:
 		return QComboBox::eventFilter(list, e);
 	}
 private:
-	// Qt picks what is marked at these. But Alt+Down and F4, which also open the list, only close it: that Alt doesn't mean "for all". And a Return that is
-	// still held is from before the list.
+	// Qt picks what is marked at Return, Alt+Down and F4. But the last two, which also open the list, only close it: that Alt doesn't mean "for all". So does
+	// Alt+Tab. And a Return that is still held is from before the list.
 	bool	IsNoChoice(QKeyEvent * e)
 	{
 		const int key = e->key();
-		const bool closes = key == Qt::Key_F4 || (key == Qt::Key_Down && e->modifiers() & Qt::AltModifier);
+		const bool closes = IsSystemTab(e) || key == Qt::Key_F4 || (key == Qt::Key_Down && e->modifiers() & Qt::AltModifier);
 		if (!closes && !(e->isAutoRepeat() && (key == Qt::Key_Return || key == Qt::Key_Enter))) return false;
 		e->accept();
 		if (closes) hidePopup();
@@ -359,6 +370,7 @@ static QWidget *	MakeTicks(QWidget * parent, const IPropertyObject * t, const WE
 	list->setCurrentRow(0);
 	WED_PopupEditor * editor = new WED_PopupEditor(parent, list);
 	list->setMaximumHeight(max(1, list->sizeHintForRow(0)) * 20);
+	if (list->count() > 20) list->setMinimumWidth(list->sizeHintForColumn(0) + list->style()->pixelMetric(QStyle::PM_ScrollBarExtent));	// Qt makes no room for it
 	editor->on_end = std::move(done);
 	return editor;
 }
@@ -471,10 +483,6 @@ bool	WED_PropertyDelegate::GetEditor(const QWidget * editor, const WED_PropertyC
  * DELEGATE
  ************************************************************************************************************/
 
-// Not with both: that is AltGr on Windows, and the last letter may have needed it
-static bool	IsForAll(Qt::KeyboardModifiers m)	{ return m.testFlag(Qt::ControlModifier) != m.testFlag(Qt::AltModifier); }
-static bool	IsForAll(const QInputEvent * e)		{ return IsForAll(e->modifiers()); }
-
 static const WED_PropertyModel *	ModelOf(const QModelIndex& at)		{ return static_cast<const WED_PropertyModel *>(at.model()); }
 
 static QVariant	ForModel(const PropertyVal_t& val)
@@ -502,8 +510,11 @@ QWidget *	WED_PropertyDelegate::createEditor(QWidget * parent, const QStyleOptio
 		const bool all = save && qobject_cast<QComboBox *>(editor) && IsForAll(QGuiApplication::keyboardModifiers());
 		editor->setProperty(FOR_ALL, int(all ? all_always : all_no));
 		editor->setProperty(IS_ENDING, true);
-		// Later, as the same Return still comes to the editor. On the Mac it would open the next one in the table.
-		QMetaObject::invokeMethod(view, [view, editor, save] { if (editor && !editor->isHidden()) WED_EndCellEdit(view, save); }, Qt::QueuedConnection);
+		// Later, as the same Return still comes to the editor. On the Mac it would open the next one in the table. And not while something else is being written.
+		QMetaObject::invokeMethod(view, [view, editor, save]
+		{
+			WED_AfterWriting([view, editor, save] { if (editor && !editor->isHidden()) WED_EndCellEdit(view, save); }, true);
+		}, Qt::QueuedConnection);
 	});
 }
 
@@ -538,16 +549,23 @@ void	WED_PropertyDelegate::setModelData(QWidget * editor, QAbstractItemModel * m
 
 bool	WED_PropertyDelegate::eventFilter(QObject * editor, QEvent * e)
 {
-	const int key = e->type() == QEvent::KeyPress ? static_cast<QKeyEvent *>(e)->key() : 0;
-	const bool enter = key == Qt::Key_Return || key == Qt::Key_Enter;
-	if (!enter && key != Qt::Key_Tab && key != Qt::Key_Backtab) return QStyledItemDelegate::eventFilter(editor, e);
+	const QKeyEvent * press = e->type() == QEvent::KeyPress ? static_cast<QKeyEvent *>(e) : nullptr;
+	const bool enter = press && (press->key() == Qt::Key_Return || press->key() == Qt::Key_Enter);
+	if (!enter && !(press && IsTab(press))) return QStyledItemDelegate::eventFilter(editor, e);
 	if (editor->property(IS_ENDING).toBool()) return true;
-	const bool all = IsForAll(static_cast<QKeyEvent *>(e));
+	QPointer<QWidget> alive(static_cast<QWidget *>(editor));
+	if (IsSystemTab(press))										// as Qt does it when the editor loses the focus
+	{
+		editor->setProperty(FOR_ALL, int(all_no));
+		emit commitData(alive);
+		if (alive) emit closeEditor(alive, NoHint);
+		return true;
+	}
+	const bool all = IsForAll(press);
 	// Held: Return has ended the edit already, and Qt still has to save it. Ctrl+Tab has done its work too, only a plain Tab walks on.
-	if (static_cast<QKeyEvent *>(e)->isAutoRepeat() && (enter || all)) return true;
+	if (press->isAutoRepeat() && (enter || all)) return true;
 	// Now, as Qt saves later at Return. With Tab one goes through many fields, so that never copies one that is only looked at.
 	editor->setProperty(FOR_ALL, int(!all ? all_no : enter ? all_always : all_changed));
-	QPointer<QObject> alive(editor);
 	const bool done = QStyledItemDelegate::eventFilter(editor, e);
 	if (done && alive) editor->setProperty(FOR_ALL, int(all_no));	// Tab has saved, or this is no number yet, and the edit goes on
 	if (!done && alive && enter) editor->setProperty(IS_ENDING, true);
