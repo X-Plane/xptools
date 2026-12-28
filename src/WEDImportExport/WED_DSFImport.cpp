@@ -62,6 +62,8 @@
 #include "WED_RoadEdge.h"
 #endif
 
+#include <climits>
+#include <limits>
 #include <sstream>
 
 #define NO_FOR 0
@@ -138,7 +140,10 @@ public:
 			req_level_obj[n] = req_level_agp[n] = req_level_fac[n] = -1;
 
 		for(int n = 0; n < dsf_cat_DIM; ++n)
+		{
 			bucket_parents[n] = NULL;
+			new_buckets[n] = false;
+		}
 	}
 
 	int					req_level_obj[7];
@@ -172,6 +177,7 @@ public:
 
 	WED_Thing *			master_parent;
 	WED_Thing *			bucket_parents[dsf_cat_DIM];
+	bool				new_buckets[dsf_cat_DIM];
 	WED_Archive *		archive;
 
 	vector<BezierPoint2>pts,uvs;
@@ -197,6 +203,25 @@ public:
 	int					lost_points = 0, lost_rings = 0;	// of the open polygon. They count only if it stays.
 	int					unknown_fill = 0;		// of the open polygon
 	bool				unknown_wall = false;
+	bool				bad_road = false, bad_polygon = false;	// The open one has a number that can't be right
+	string				skipped;				// What to log about the open polygon, once its place is known
+
+	// Numbers that can't be right, also NaN: an item with one is left out. The limits are what a binary DSF can hold, or far from any real value.
+	static bool InRange(double v, double low, double high)	{ return v >= low && v <= high; }
+	static bool IsPlace(const double * c)		{ return InRange(c[0], -180, 180) && InRange(c[1], -90, 90); }
+	static bool IsHandle(const double * c)		{ return InRange(c[0], -360, 360) && InRange(c[1], -180, 180); }
+	static bool IsTexture(const double * c)		{ return InRange(c[0], -65535, 65535) && InRange(c[1], -65535, 65535); }
+	static bool IsLevel(double level)			{ return InRange(level, -32768, 32767); }
+	static bool IsRoadPoint(const double * c)	{ return IsPlace(c) && IsLevel(c[2]); }
+	static bool IsRoadEnd(const double * c)		{ return IsRoadPoint(c) && InRange(c[3], 0, UINT_MAX); }
+
+	static void DeleteTree(WED_Thing * t)
+	{
+		while(t->CountChildren())
+			DeleteTree(t->GetNthChild(t->CountChildren() - 1));
+		t->SetParent(NULL, 0);
+		t->Delete();
+	}
 
 	// Not what the filter leaves out: a scenery is read once for each airport
 	void CountLeftOut(int& count)
@@ -238,6 +263,7 @@ public:
 			else
 			{
 				bucket_parents[cat] = WED_Group::CreateTyped(archive);
+				new_buckets[cat] = true;
 				bucket_parents[cat]->SetName(k_dsf_cat_names[cat]);
 
 				int pos = master_parent->CountChildren();
@@ -316,19 +342,26 @@ public:
 		Bbox2 b;
 		Polygon2 p;
 		int pos;
+		const char * all = ex;
 
-		if (sscanf(ex, "%lf/%lf/%lf/%lf%n", &b.p1.x_, &b.p1.y_, &b.p2.x_, &b.p2.y_, &pos) != 4) 
-			return;
+		bool good = sscanf(ex, "%lf/%lf/%lf/%lf%n", &b.p1.x_, &b.p1.y_, &b.p2.x_, &b.p2.y_, &pos) == 4;
 
-		while (pos < strlen(ex) - 3)
+		while (good && pos < strlen(ex) - 3)
 		{
-			double lon, lat;
+			double c[2];
 			ex += pos + 1;
-			if (sscanf(ex, "%lf/%lf%n", &lon, &lat, &pos) != 2)
-				break;
-			p.push_back({ lon, lat });
+			good = sscanf(ex, "%lf/%lf%n", &c[0], &c[1], &pos) == 2 && IsPlace(c);
+			p.push_back({ c[0], c[1] });
 		}
-		
+		const double c1[] = { b.p1.x_, b.p1.y_ }, c2[] = { b.p2.x_, b.p2.y_ };
+		if(!good || !IsPlace(c1) || !IsPlace(c2) || p.size() == 1 || p.size() == 2)
+		{
+			LOG_MSG("E/DSFi Exclusion zone that can't be right skipped: %s\n", all);
+			if(cull_bounds.empty())				// Import Roads only wants what is in its zones
+				CountLeftOut(left_out.zones);
+			return;
+		}
+
 		if(p.empty())
 		{
 			for(const auto& z : accum_exclusions)
@@ -360,7 +393,7 @@ public:
 
 			accum_exclusions.push_back(z);
 		}
-		else if(p.size() >= 3)
+		else
 		{
 			// todo collocate identical exclusions
 
@@ -496,7 +529,13 @@ public:
 		{
 			if(inObjectType >= me->obj_table.size())			// neither DSFLib nor the reader of the text checks it
 			{
-				LOG_MSG("E/DSFi Object of undefined type %u skipped\n", inObjectType);
+				LOG_MSG("E/DSFi Object of undefined type %u skipped at %.6lf %.6lf\n", inObjectType, inCoordinates[0], inCoordinates[1]);
+				me->CountLeftOut(me->left_out.objects);
+				return;
+			}
+			if(!IsPlace(inCoordinates) || !InRange(inCoordinates[2], -360, 360) || (inMode != obj_ModeDraped && !InRange(inCoordinates[3], -100000, 100000)))
+			{
+				LOG_MSG("E/DSFi Object %s with a bad number skipped at %.6lf %.6lf\n", me->obj_table[inObjectType].name.c_str(), inCoordinates[0], inCoordinates[1]);
 				me->CountLeftOut(me->left_out.objects);
 				return;
 			}
@@ -535,6 +574,12 @@ public:
 		road_points = 0;
 	}
 
+	void AddRoadPoint(const double * c)
+	{
+		if(!IsRoadPoint(c)) bad_road = true;
+		accum_road.push_back(make_pair(Point2(c[0], c[1]), IsLevel(c[2]) ? int(c[2]) : 0));
+	}
+
 	static void	BeginSegment(
 					unsigned int	inNetworkType,
 					unsigned int	inNetworkSubtype,
@@ -548,9 +593,10 @@ public:
 		{
 			me->DropOpenRoad();
 			me->CountRoadPoints();
-			me->road_start_ID = (unsigned int) inCoordinates[3];
+			me->bad_road = !IsRoadEnd(inCoordinates) || inNetworkSubtype > INT_MAX;
+			me->road_start_ID = me->bad_road ? 0 : (unsigned int) inCoordinates[3];
 			me->accum_road_type = make_pair(inNetworkType, inNetworkSubtype);
-			me->accum_road.push_back(make_pair(Point2(inCoordinates[0], inCoordinates[1]), int(inCoordinates[2])));
+			me->AddRoadPoint(inCoordinates);
 		}
 #endif
 	}
@@ -563,7 +609,7 @@ public:
 #if !NO_NET
 		DSF_Importer * me = (DSF_Importer *) inRef;
 		if(!me->accum_road.empty())
-			me->accum_road.push_back(make_pair(Point2(inCoordinates[0], inCoordinates[1]), int(inCoordinates[2])));
+			me->AddRoadPoint(inCoordinates);
 		else if(me->dsf_cat_filter & dsf_filter_roads && me->isWanted(Point2(inCoordinates[0], inCoordinates[1])))
 			me->CountLeftOut(me->road_points);
 #endif
@@ -603,7 +649,14 @@ public:
 		}
 		if((unsigned int) me->accum_road_type.first >= me->net_table.size())
 		{
-			LOG_MSG("E/DSFi Road of undefined type %d skipped\n", me->accum_road_type.first);
+			LOG_MSG("E/DSFi Road of undefined type %d skipped at %.6lf %.6lf\n", me->accum_road_type.first, me->accum_road[0].first.x(), me->accum_road[0].first.y());
+			me->CountLeftOut(me->left_out.roads);
+			me->accum_road.clear();
+			return;
+		}
+		if(me->bad_road || !IsRoadEnd(inCoordinates))
+		{
+			LOG_MSG("E/DSFi Road with a bad number skipped at %.6lf %.6lf\n", me->accum_road[0].first.x(), me->accum_road[0].first.y());
 			me->CountLeftOut(me->left_out.roads);
 			me->accum_road.clear();
 			return;
@@ -736,10 +789,11 @@ public:
 		me->autogen_spelling = -1;
 		me->lost_points = me->lost_rings = me->unknown_fill = 0;
 		me->unknown_wall = false;
+		me->bad_polygon = false;
 
 		if(inPolygonType >= me->pol_table.size())				// without ring and poly its points are skipped
 		{
-			LOG_MSG("E/DSFi Polygon of undefined type %u skipped\n", inPolygonType);
+			me->skipped = "Polygon of undefined type " + to_string(inPolygonType) + " skipped";
 			if(me->cull_bounds.empty())			// else it is unknown if it was wanted
 				me->CountLeftOut(me->left_out.polygons);
 			return;
@@ -835,7 +889,7 @@ public:
 			me->want_uv=inParam == 65535;
 			if(me->want_uv && inCoordDepth < 4)
 			{
-				LOG_MSG("E/DSFi Textured polygon without texture coordinates skipped\n");
+				me->skipped = "Textured polygon without texture coordinates skipped";
 				me->CountLeftOut(me->left_out.polygons);
 				return;
 			}
@@ -908,17 +962,46 @@ public:
 		return wall > -1.0 && wall < 65536.0 ? (int) wall : -1;
 	}
 
+	void LogSkipped(const double * at)			// at: its first point, NULL if there was none
+	{
+		if(skipped.empty()) return;
+		if(at)									// LOG_MSG has an if of its own, so the braces matter
+		{
+			LOG_MSG("E/DSFi %s at %.6lf %.6lf\n", skipped.c_str(), at[0], at[1]);
+		}
+		else
+			LOG_MSG("E/DSFi %s, it has no points\n", skipped.c_str());
+		skipped.clear();
+	}
+
+	bool IsPolygonPoint(const double * c)
+	{
+		if(!IsPlace(c)) return false;			// a wall can be wrong, see WallFromDSF
+		if(want_wall)	return !want_bezier || IsHandle(c+3);
+		if(want_uv)		return want_bezier ? IsHandle(c+2) && IsTexture(c+4) && IsTexture(c+6) : IsTexture(c+2);
+		return !want_bezier || IsHandle(c+2);
+	}
+
 	static void	AddPolygonPoint(
 					double *		inCoordinates,
 					void *			inRef)
 	{
 		DSF_Importer * me = (DSF_Importer *) inRef;
+		me->LogSkipped(inCoordinates);
 		if(!me->in_winding)
 		{
 			if(me->poly || me->ring)
 				++me->lost_points;
 			else if(!me->in_polygon && me->cull_bounds.empty())		// else it is one of a polygon that is skipped
 				me->CountLeftOut(me->left_out.points);
+			return;
+		}
+		if(!me->IsPolygonPoint(inCoordinates))
+		{
+			string name;
+			(me->poly ? me->poly : me->ring)->GetName(name);
+			LOG_MSG("E/DSFi Polygon %s with a bad number skipped, near %.6lf %.6lf\n", name.c_str(), inCoordinates[0], inCoordinates[1]);
+			me->bad_polygon = true;
 			return;
 		}
 		if(me->want_wall && me->want_bezier)
@@ -1014,6 +1097,8 @@ public:
 		if(!me->in_winding)
 			return;
 		me->in_winding = false;
+		if(me->bad_polygon)						// EndPolygon deletes it
+			return;
 
 		if(me->want_bezier)
 		{
@@ -1169,6 +1254,17 @@ public:
 		DSF_Importer * me = (DSF_Importer *) inRef;
 		EndPolygonWinding(inRef);				// if it is without an end
 		me->in_polygon = false;
+		me->LogSkipped(NULL);
+
+		if(me->bad_polygon)
+		{
+			if(me->is_in_bounds)
+				me->CountLeftOut(me->left_out.polygons);
+			DeleteTree(me->poly ? me->poly : me->ring);
+			me->poly = me->ring = NULL;
+			me->bad_polygon = false;
+			return;
+		}
 
 		if(me->poly && me->poly->GetClass() == WED_AutogenPlacement::sClass && me->poly->CountChildren() > 0)
 		{
@@ -1343,8 +1439,43 @@ public:
 		DropOpenRoad();
 		CountRoadPoints();
 		EndPolygon(this);
+		for(int n = 0; n < dsf_cat_DIM; ++n)
+			if(new_buckets[n] && bucket_parents[n]->CountChildren() == 0)	// all that was in it has been skipped
+			{
+				DeleteTree(bucket_parents[n]);
+				bucket_parents[n] = NULL;
+				new_buckets[n] = false;
+			}
 		if(left_out.points)
 			LOG_MSG("E/DSFi %d points outside of a road or a polygon skipped\n", left_out.points);
+	}
+
+	// Of the text. A command with missing or bad numbers does what it does with numbers that can't be right.
+	static void UnusedLine(int number, const char * line, void * inRef)
+	{
+		const string command(line, strcspn(line, " \t"));
+		double c[10];
+		std::fill(c, c + 10, std::numeric_limits<double>::quiet_NaN());
+
+		const bool object = command == "OBJECT" || command == "OBJECT_MSL" || command == "OBJECT_AGL",
+			begin = command == "BEGIN_SEGMENT" || command == "BEGIN_SEGMENT_CURVED",
+			shape = command == "SHAPE_POINT"   || command == "SHAPE_POINT_CURVED",
+			end   = command == "END_SEGMENT"   || command == "END_SEGMENT_CURVED",
+			polygon = command == "BEGIN_POLYGON", point = command == "POLYGON_POINT";
+		if(!object && !begin && !shape && !end && !polygon && !point)
+			return;
+		LOG_MSG("E/DSFi Line %d can't be read: %.200s\n", number, line);
+
+		if(object)			AddObjectWithMode(0, c, obj_ModeDraped, inRef);
+		else if(begin)		BeginSegment(0, 0, c, false, inRef);
+		else if(shape)		AddSegmentShapePoint(c, false, inRef);
+		else if(end)		EndSegment(c, false, inRef);
+		else if(point)		AddPolygonPoint(c, inRef);
+		else
+		{
+			BeginPolygon(UINT_MAX, 0, 2, inRef);			// no such type, so its points are skipped
+			((DSF_Importer *) inRef)->skipped.clear();		// that is logged above
+		}
 	}
 
 	int do_import_dsf(const char * file_name, WED_Thing * base)
@@ -1377,7 +1508,7 @@ public:
 								BeginPolygon, BeginPolygonWinding, AddPolygonPoint,EndPolygonWinding, EndPolygon, AddRasterData, SetFilter, nullptr };
 
 		LOG_MSG("I/DSF Importing text DSF from %s\n",file_name);
-		int ok = Text2DSFWithWriter(file_name, &cb, this);
+		int ok = Text2DSFWithWriter(file_name, &cb, this, UnusedLine);
 		EndFile();
 
 		return ok != 0 ? dsf_ErrOK : dsf_ErrCouldNotReadFile;
@@ -1387,12 +1518,12 @@ public:
 string DSF_LeftOut::Text(void) const
 {
 	string items, text;
-	const pair<int, const char *> kinds[] = { { objects, "object" }, { roads, "road" }, { polygons, "polygon" }, { rings, "ring" }, { points, "point" } };
+	const pair<int, const char *> kinds[] = { { objects, "object" }, { roads, "road" }, { polygons, "polygon" }, { rings, "ring" }, { points, "point" }, { zones, "exclusion zone" } };
 	for(auto& kind : kinds)
 		if(kind.first)
 			items += (items.empty() ? "" : ", ") + to_string(kind.first) + " " + kind.second + (kind.first == 1 ? "" : "s");
 	if(!items.empty())
-		text = "Damaged things were left out: " + items + ".\n";
+		text = "Some items could not be imported: " + items + ".\n";
 	if(forests)
 		text += forests == 1 ? "1 forest has an unknown fill. It was imported as an area.\n" : to_string(forests) + " forests have an unknown fill. They were imported as areas.\n";
 	if(facades)
@@ -1417,6 +1548,7 @@ static void AddLeftOut(const DSF_LeftOut& of_file, DSF_LeftOut * sum)
 	sum->polygons += of_file.polygons;
 	sum->rings    += of_file.rings;
 	sum->points   += of_file.points;
+	sum->zones    += of_file.zones;
 	sum->forests  += of_file.forests;
 	sum->facades  += of_file.facades;
 }

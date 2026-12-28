@@ -281,3 +281,4 @@
 2026-12-28 | fix | A read error while `earth.wed.xml` is opened ends as "can't be read", where WED hung → wed-object-model.md
 2026-12-28 | fix | A choice without a name (-1) is left out of `earth.wed.xml` and the user is told, where Save crashed → wed-object-model.md
 2026-12-29 | fix | Numbers of 81920 and more were saved wrong in `earth.wed.xml`, some so that it couldn't be opened; NaN and infinity are left out and told → wed-object-model.md
+2026-12-29 | fix | Import of a DSF or its text: items with numbers that can't be right, and lines of the text that can't be read, are left out and counted; no empty groups stay behind → wed-import-export.md, dsf-library-and-dsftool.md, punch list

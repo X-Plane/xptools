@@ -431,7 +431,7 @@ static bool read_raster(const char * path, size_t size, vector<char>& data)
 }
 
 
-static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, DSFCallbacks_t * in_cbs, void * in_writer)
+static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, DSFCallbacks_t * in_cbs, void * in_writer, DSF2Text_UnusedLine_f in_unused)
 {
 	bool is_pipe = strcmp(inFileName, "-") == 0;
 	FILE * fi = (!is_pipe) ? fopen(inFileName, "r") : stdin;
@@ -536,8 +536,10 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 	}
 	
 
+	int line = 0;
 	do 
 	{
+		++line;
 		char * ptr = strip_and_clean(buf);
 			 if (sscanf(ptr, "PATCH_VERTEX %lf %lf %lf %lf %lf %lf %lf %lf %lf %lf", &coords[0], &coords[1], &coords[2], &coords[3], &coords[4], &coords[5], &coords[6], &coords[7], &coords[8], &coords[9]) == depth)		cbs.AddPatchVertex_f(coords, writer);
 		else if (sscanf(ptr, "OBJECT %d %lf %lf %lf", &ptype, &coords[0],&coords[1],&coords[2]) == 4)		cbs.AddObjectWithMode_f(ptype, coords, obj_ModeDraped, writer);
@@ -589,6 +591,7 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 				cbs.AddRasterData_f(&rheader,rasters.back().data(),writer);
 			}
 		}
+		else if(in_unused) in_unused(line, ptr, writer);
 		if(depth < 2) depth = 99;		// from a BEGIN_ line. With 0 any line at all would be a PATCH_VERTEX.
 	}
 	while(fgets(buf, sizeof(buf), fi));
@@ -601,13 +604,13 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 	return true;
 }
 
-bool Text2DSFWithWriter(const char * inFileName, DSFCallbacks_t * cbs, void * writer)
+bool Text2DSFWithWriter(const char * inFileName, DSFCallbacks_t * cbs, void * writer, DSF2Text_UnusedLine_f unused)
 {
-	return Text2DSFWithWriterAny(inFileName, NULL, cbs, writer);
+	return Text2DSFWithWriterAny(inFileName, NULL, cbs, writer, unused);
 
 }
 bool Text2DSF(const char * inFileName, const char * inDSF)
 {
-	return Text2DSFWithWriterAny(inFileName, inDSF, NULL, NULL);
+	return Text2DSFWithWriterAny(inFileName, inDSF, NULL, NULL, NULL);
 
 }

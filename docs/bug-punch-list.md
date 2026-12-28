@@ -141,6 +141,7 @@ See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md).
 Never parses `END_SEGMENT_CURVED`; silently drops vertices whose coordinate count doesn't match the
 declared depth. `BEGIN_POLYGON` without a number of coordinates, which the readme allows, keeps the count of the polygon before.
 In DSFTool, commands in a wrong order (a point without a `BEGIN_WINDING`, `END_SEGMENT` alone) go to DSFLib's writer, which crashes on them. WED's import skips them.
+WED's import tells about lines with missing or bad numbers, DSFTool doesn't. A definition without a name is ignored by both, so later objects or polygons get the wrong one. A parameter of `BEGIN_POLYGON` above 65535 loses its upper bits.
 See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#dsftool-and-the-dsf2text-format-srcdsftools).
 
 ### Writing a compressed DDS overflows its buffer if a side is 8 pixels or less
@@ -307,7 +308,6 @@ See [utils-geometry.md](knowledge/utils-geometry.md#dsf-triple-bezier-notation-c
 From source, 2026-12-28; all of it is older than the message after an import (`DSF_LeftOut`, `src/WEDImportExport/WED_DSFImport.cpp`), and none has a line of its own in the log:
 - polygons of a kind WED doesn't know, such as `.bch`: `BeginPolygon` falls through all kinds;
 - a ring without points in a polygon that has others (nothing visible is lost);
-- exclusion zones that `make_exclusion` can't read;
 - roads with more than two curve points in a row: `EndSegment` only has a `DebugAssert`, so that side stays without a shape;
 - Import Scenery: things of an airport that the DSF's filter names, but that `apt.dat` doesn't have;
 - Import Scenery, and opening a package that has only exported files: `WED_SceneryImport` ignores the result of `DSF_Import_Partial`, so a DSF that can't be read is missing or half there. Look at this one first.

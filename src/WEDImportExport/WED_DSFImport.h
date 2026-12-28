@@ -44,6 +44,7 @@ struct DSF_LeftOut {
 	int		objects = 0, roads = 0, polygons = 0;	// Lines and strings are polygons in a DSF
 	int		rings = 0;				// of polygons that have others
 	int		points = 0;				// outside of a road or a ring
+	int		zones = 0;				// exclusion zones
 	int		forests = 0, facades = 0;	// Imported, but with a fill mode or walls that WED doesn't know. They are an area and have the first wall now.
 	string	Text(void) const;		// for the user, empty if there is nothing to tell
 };
