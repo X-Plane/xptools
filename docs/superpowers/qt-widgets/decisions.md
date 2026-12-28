@@ -1381,7 +1381,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Options:** `Qt::AA_DontUseNativeDialogs` for this test; send the key from a loop of `QEventLoop::exec`, where timers do run; skip these rows on the Mac.
 - **Choice:** the first, only on the Mac and only for the rows with a real box.
 - **Reason:** the rows are about what WED does while a box is open, and all 17 can run. What a user gets, AppKit's box out of a real event loop, has its own tests in `XWinQtTest`.
-- **Not tested:** AppKit's box during the end of an edit in the tree.
+- **Not tested:** AppKit's box during the end of an edit in the tree. Also not a Cmd+S that is pressed while the question is still to come: a key in Qt's queue is never a shortcut on the Mac, so there the two rows "Return, then Ctrl+S" save right after the question.
 - **Reverse:** the line with the attribute in `renameAsks`.
 
 ## 139. A write that begins while another one asks is refused (2026-12-28, part 9, Task 4)

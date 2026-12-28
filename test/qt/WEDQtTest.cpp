@@ -99,6 +99,7 @@
 #include "WED_Validate.h"
 #include "WED_ValidateList.h"
 #include <QAbstractEventDispatcher>
+#include <QDeadlineTimer>
 #include <QMimeData>
 #include <QProcess>
 #include <QScopeGuard>
@@ -116,12 +117,20 @@
 
 extern FILE * gLogFile;
 
-// Qt's own looks every 50 ms, and nearly every test waits like this several times. The time limits stay.
+// Qt's own looks every 50 ms, and nearly every test waits like this several times. The time limits stay, but by the clock: Qt counts its looks,
+// and on the Mac one of 5 ms takes 32, so two waits that fail would reach the watchdog.
 #undef QTRY_IMPL
+#define QTRY_UNTIL(expr, limit) \
+	for (QDeadlineTimer qtry_until(limit); !qtry_until.hasExpired() && !QTest::currentTestResolved() && !(expr); ) QTest::qWait(5);
 #define QTRY_IMPL(expr, limit) \
-	const std::chrono::milliseconds qt_test_timeoutAsMs { limit }; \
-	{ QTRY_LOOP_IMPL(expr, qt_test_timeoutAsMs, std::chrono::milliseconds(5)) } \
-	QTRY_TIMEOUT_DEBUG_IMPL(expr, qt_test_timeoutAsMs, std::chrono::milliseconds(5))
+	const std::chrono::milliseconds qtry_limit { limit }; \
+	if (!(expr)) QTest::qWait(0); \
+	QTRY_UNTIL(expr, qtry_limit) \
+	if (!QTest::currentTestResolved() && !(expr)) \
+	{ \
+		QTRY_UNTIL(expr, 2 * qtry_limit) \
+		if (expr) QFAIL("it took longer than the time limit: " #expr); \
+	}
 
 // Fills more than its own area, so that it shows whether it is clipped.
 class ColorPane : public GUI_Pane {
@@ -443,9 +452,10 @@ private Q_SLOTS:
 		QCOMPARE(w.keys, (vector<vector<int> >{ { 'a', GUI_VK_A, gui_DownFlag }, { 'a', GUI_VK_A, gui_UpFlag } }));
 	}
 
-	static QString	Colors(const Picture& p)			// where they change, along the bottom, the top and the left edge
+	static QString	Colors(const Picture& p)			// in the middle, and where they change along the bottom, the top and the left edge
 	{
-		QString all;
+		if (!p.w) return "no picture";
+		QString all = "middle " + p.at(p.w / 2, p.h / 2).name() + " ";
 		for (int edge = 0; edge < 3; ++edge)
 		{
 			all += QStringList({ "bottom", " top", " left" })[edge];
@@ -461,9 +471,41 @@ private Q_SLOTS:
 	}
 	void captureIsLogicalSize()
 	{
-		QString bad;							// all scales, as it is about the driver
+		QString bad, which;						// of all scales, to compare them
+		QElapsedTimer age;
+		age.start();
 		TestWindow w;
+		float green[4] = { 0, 1, 0, 1 };		// so white is not what the window clears with
+		w.SetClearSpecs(true, false, green);
 		ColorPane left(&w, 0, 0, 133, 300, 255, 0, 0), right(&w, 133, 0, 400, 300, 0, 0, 255);
+		QString state;							// of OpenGL in the last frame. In CI on the Mac the first picture is all white, why is not known.
+		bool read = false;						// that makes OpenGL finish, so not in the first picture
+		for (ColorPane * pane : { &left, &right })
+			pane->on_draw = [&, pane](GUI_GraphState * g)
+			{
+				if (pane == &left) state = QString("at %1 ms, exposed %2").arg(age.elapsed()).arg(w.mImpl->windowHandle()->isExposed());
+				g->SetState(false, 0, false, false, false, false, false);
+				glColor3ub(pane->rgb[0], pane->rgb[1], pane->rgb[2]);
+				ColorPane::Quad(-10, -10, 2000, 2000);
+				auto ints = [](GLenum what, int count)
+				{
+					GLint v[4] = { };
+					glGetIntegerv(what, v);
+					QStringList all;
+					for (int n = 0; n < count; ++n) all << QString::number(v[n]);
+					return all.join(",");
+				};
+				GLfloat color[4], matrix[16];
+				glGetFloatv(GL_CURRENT_COLOR, color);
+				glGetFloatv(GL_PROJECTION_MATRIX, matrix);
+				state += QString("; error %1 fbo %2 program %3 scissor %4 view %5 color %6,%7,%8 matrix %9 on").arg(glGetError()).arg(ints(GL_FRAMEBUFFER_BINDING, 1),
+						 ints(GL_CURRENT_PROGRAM, 1), ints(GL_SCISSOR_BOX, 4), ints(GL_VIEWPORT, 4)).arg(color[0]).arg(color[1]).arg(color[2]).arg(matrix[0]);
+				for (GLenum what : { GL_TEXTURE_2D, GL_CULL_FACE, GL_DEPTH_TEST, GL_STENCIL_TEST, GL_LIGHTING, GL_FOG, GL_BLEND, GL_ALPHA_TEST }) state += glIsEnabled(what) ? " 1" : " 0";
+				if (!read) return;
+				unsigned char p[4] = { };
+				glReadPixels(200 * (pane == &right), 20, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, p);
+				state += QString(" drawn %1,%2,%3").arg(p[0]).arg(p[1]).arg(p[2]);
+			};
 		for (float s : { 0.0f, 1.25f, 1.5f, 2.0f })		// 0: the real one
 		{
 			w.SetPixelScaleForTest(s);
@@ -471,9 +513,18 @@ private Q_SLOTS:
 			QCOMPARE(QSize(p.w, p.h), QSize(400, 300));
 			const std::pair<QPoint, QColor> dots[] = { { { 0, 0 }, Qt::red }, { { 131, 299 }, Qt::red }, { { 135, 0 }, Qt::blue }, { { 399, 299 }, Qt::blue } };
 			if (std::all_of(std::begin(dots), std::end(dots), [&](const auto& d) { return p.at(d.first.x(), d.first.y()) == d.second; })) continue;
-			bad += QString("scale %1: %2; again: %3\n   ").arg(s).arg(Colors(p), Colors(w.Capture()));
+			bad += QString("scale %1: %2; %3\n   ").arg(s).arg(Colors(p), state);
+			which += QString(" %1").arg(s);
+			for (int n = 0; n < 3; ++n)			// CI shows three more lines
+			{
+				read = n % 2;
+				p = w.Capture();
+				bad += QString("again: %1; %2\n   ").arg(Colors(p), state);
+				QTest::qWait(200 * n);
+			}
+			read = false;
 		}
-		QVERIFY2(bad.isEmpty(), qPrintable(bad));
+		QVERIFY2(bad.isEmpty(), qPrintable("wrong at" + which + "; " + bad));
 	}
 
 	void hiddenWindowKeepsItsPlace()			// such as the 3D preview: the system's window is there, and speaks up before the first show()
@@ -9875,7 +9926,9 @@ private Q_SLOTS:
 		auto seen = [&] { return QString("%1 of %2 is visible, the panel is %3").arg(QTest::toString(preview.view->visibleRegion().boundingRect()),
 							QTest::toString(preview.view->size()), QTest::toString(preview.dock->geometry())); };
 		QTRY_VERIFY2(preview.view->visibleRegion().boundingRect() == preview.view->rect(), qPrintable(seen()));
-		const QPoint at(min<int>(lround(x * width), width - 1), min<int>(lround((1 - y) * height), height - 1));
+		// Where the line between the dock areas is one pixel wide, as on the Mac, Qt takes the mouse for it two pixels further (QDockAreaLayoutInfo::updateSeparatorWidgets)
+		const int line = preview.view->window()->style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent, nullptr, preview.view->window()) == 1 ? 2 : 0;
+		const QPoint at(min<int>(lround(x * width), width - 1 - line), min<int>(lround((1 - y) * height), height - 1));
 		QWidget * window = preview.view->window(), * under = window->childAt(preview.view->mapTo(window, at));
 		Library::Click(preview.view, at);
 		QVERIFY2(lib.IsSelected(picks.isEmpty() ? "c" : qPrintable(picks)), qPrintable(QString("shows %1; the click at %2 was on %3; %4").arg(
@@ -14332,7 +14385,9 @@ private Q_SLOTS:
 			if (by.startsWith("Return, then"))
 			{
 				using Later = QWindowSystemInterface::AsynchronousDelivery;
-				if (APL && by.endsWith("Ctrl+S"))				// there Qt asks for shortcuts before it queues a key, so they are none in the queue
+				// There Qt asks for shortcuts before it queues a key, so they are none in the queue. So on the Mac this row is about a save right after
+				// the question, not about a key that waits during it.
+				if (APL && by.endsWith("Ctrl+S"))
 					QMetaObject::invokeMethod(qApp, [win = doc.Window()]
 					{
 						QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(win, QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r");
@@ -14376,7 +14431,8 @@ private Q_SLOTS:
 		QTRY_VERIFY(!editor);
 		QVERIFY(tree.model->HasRow(doc.Find("Meanwhile")->GetID()));		// filled after it
 		QCOMPARE(tree.Editor() != nullptr, by == "Tab");
-		if (by == "Tab") QTRY_VERIFY(tree.Editor()->hasFocus());	// once the window is active again
+		if (by == "Tab" && APL) QTRY_VERIFY(tree.Editor() && tree.Editor()->hasFocus());	// once the window is active again
+		if (by == "Tab") QVERIFY(tree.Editor() && tree.Editor()->hasFocus());
 		QVERIFY(!XWin::IsBusy());
 		if (by.startsWith("row")) QCOMPARE(Selected(doc), string("Tower"));		// the document knows it too
 		if (by.startsWith("row")) QVERIFY(tree.IsOnly("Tower"));
@@ -15688,19 +15744,20 @@ private Q_SLOTS:
 		const QSize screen = QGuiApplication::primaryScreen()->availableGeometry().size();
 		const bool halved = screen.width() < 1800 || screen.height() < 900;		// then all at about half the size
 		auto scaled = [=](int w) { return halved ? w / 2 : w; };
+		auto wide = [=](int w) { return (halved ? 1000 : 1800) - scaled(1800 - w); };		// how wide the window gets, for the names
 		const QStringList usual = halved ? QStringList({ "1000", "600", "160", "660", "300", "200" }) : QStringList({ "1800", "900", "300", "1200", "450", "300" }), large({ "9000", "5000", "4000", "5000", "2500", "1666" }),
 			strip = halved ? QStringList({ "1000", "600", "160", "950", "300", "200" }) : QStringList({ "1800", "900", "300", "1750", "450", "300" });
 		for (const char * p : { "closed", "left", "floating" })
 		{
-			for (int w : { 1300, 1100, 850 }) QTest::addRow("%s, %d", p, w) << p << usual << QSize(scaled(1800 - w), 0) << "" << 0;
+			for (int w : { 1300, 1100, 850 }) QTest::addRow("%s, %d", p, wide(w)) << p << usual << QSize(scaled(1800 - w), 0) << "" << 0;
 			QTest::addRow("%s, lower", p) << p << usual << QSize(0, halved ? 200 : 400) << "" << 0;
 			QTest::addRow("%s, larger than the screen", p) << p << large << QSize(100, 100) << "" << 0;
 			QTest::addRow("%s, wider than the screen", p) << p << QStringList({ "9000", "900", "300", "600", "450", "300" }) << QSize(100, 100) << "" << 0;
 			QTest::addRow("%s, half as wide", p) << p << QStringList({ "4000", "900", "100", "150", "450", "300" }) << QSize(100, 100) << "" << 0;
-			QTest::addRow("%s, 850, dragged", p) << p << usual << QSize(scaled(950), 0) << "" << -40;
+			QTest::addRow("%s, %d, dragged", p, wide(850)) << p << usual << QSize(scaled(950), 0) << "" << -40;
 		}
-		QTest::newRow("left, 850, dragged wider") << "left" << usual << QSize(scaled(950), 0) << "" << 20;
-		QTest::newRow("closed, 1100, dragged") << "closed" << usual << QSize(scaled(700), 0) << "" << 60;
+		QTest::addRow("left, %d, dragged wider", wide(850)) << "left" << usual << QSize(scaled(950), 0) << "" << 20;
+		QTest::addRow("closed, %d, dragged", wide(1100)) << "closed" << usual << QSize(scaled(700), 0) << "" << 60;
 		QTest::newRow("larger than the screen, dragged") << "closed" << large << QSize(100, 100) << "" << scaled(300);
 		QTest::newRow("docked and closed") << "closed" << usual << QSize(scaled(900), 0) << "dock" << 0;
 		QTest::newRow("opened by the mouse") << "closed" << strip << QSize(scaled(300), 0) << "hover" << 0;
