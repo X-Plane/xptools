@@ -32,8 +32,9 @@ public:
 	int				columnCount(const QModelIndex& parent = QModelIndex()) const override	{ return parent.isValid() ? 0 : int(mIDs.size()); }
 	QVariant		data(const QModelIndex& at, int role = Qt::DisplayRole) const override;
 	// A string for texts and numbers, an int for choices and roads, a QVariantList of ints for sets: with EditRole. For yes/no a check state, with
-	// CheckStateRole. Each also with AllRole. True if something has another value then. What comes next is a message of the document, and no dataChanged:
-	// in the write the document can close, and views fill this again.
+	// CheckStateRole. Each also with AllRole. True if something has another value then. False can also mean that another write asks something just now:
+	// look at WED_IsWriting() first, and never take false for saved. What comes next is a message of the document, and no dataChanged: in the write
+	// the document can close, and views fill this again.
 	bool			setData(const QModelIndex& at, const QVariant& value, int role = Qt::EditRole) override;
 	Qt::ItemFlags	flags(const QModelIndex& at) const override;
 	QVariant		headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override;

@@ -40,7 +40,8 @@ void	WED_DeleteProperty(WED_Thing * t, const string& name);						// a metadata k
 // editor and reset no model then: Qt still uses the editor after it.
 bool	WED_IsWriting(void);
 // Runs `then` once, when no write is on the stack any more: at once if there is none. For a view that got a message in the middle of one,
-// also of one that another view has begun. A write need not end with a message, so don't wait for that.
+// also of one that another view has begun. A write need not end with a message, so don't wait for that. If the write ends with an exception, `then`
+// never runs: keep what you have missed for your next message.
 void	WED_AfterWriting(std::function<void(void)> then);
 
 #endif

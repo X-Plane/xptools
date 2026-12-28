@@ -13781,6 +13781,8 @@ private Q_SLOTS:
 	{
 		Doc doc = NewDoc();
 		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		Hierarchy tree(doc);
 		int later = 0;
 		struct Thrower : public GUI_Listener {
 			int&	later;
@@ -13801,7 +13803,18 @@ private Q_SLOTS:
 			QVERIFY(caught && !WED_IsWriting());
 		}
 		QVERIFY(doc.Find("Lane"));
-		doc.w->HandleCommand(gui_Undo);
+		int id = 0;												// The tree still knows of the message that it has missed, and gets the next one in a write too
+		sWhileAsked = [&]
+		{
+			WED_Group * group = WED_Group::CreateTyped(doc.d->GetArchive());		// a part of the open command
+			group->SetParent(WED_GetWorld(doc.d), 0);
+			id = group->GetID();
+		};
+		auto hook = qScopeGuard([] { sWhileAsked = nullptr; });
+		sAnswers = { 1 };
+		QVERIFY(WED_WriteProperty({ doc.Find("09/27") }, "Name", ValueFor(doc.Find("Hangar"), "Name", QString("Main"))));
+		QVERIFY(id && tree.model->HasRow(id));
+		for (int n = 0; n < 2; ++n) doc.w->HandleCommand(gui_Undo);
 		QVERIFY(write());
 		QCOMPARE(later, 0);
 	}
@@ -14562,6 +14575,7 @@ private Q_SLOTS:
 
 	void propertyModelWrites()
 	{
+		ExtraLibrary lib(LINES_LIBRARY);
 		Doc doc = NewDoc();
 		FILL(doc);
 		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
@@ -14570,12 +14584,20 @@ private Q_SLOTS:
 			{"class": "WED_ExclusionZone", "props": {"hierarchy.name": "Zone", "excluzions.exclusion": ["Objects"]}, "children": [
 				{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.0, "point.longitude": -71.01}},
 				{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.01, "point.longitude": -71.0}}]},
+			{"class": "WED_ExclusionZone", "props": {"hierarchy.name": "Other zone"}, "children": [
+				{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.0, "point.longitude": -71.02}},
+				{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.01, "point.longitude": -71.01}}]},
+			{"class": "WED_RoadNode", "ref": "c", "props": {"hierarchy.name": "R1", "point.latitude": 42.013, "point.longitude": -71.0}},
+			{"class": "WED_RoadNode", "ref": "d", "props": {"hierarchy.name": "R2", "point.latitude": 42.014, "point.longitude": -71.0}},
+			{"class": "WED_RoadEdge", "props": {"hierarchy.name": "Road", "road_edge.resource": "lib/test/roads.net", "road_edge.sub_type": 3}, "sources": ["c", "d"]},
 			{"class": "WED_ObjPlacement", "props": {"hierarchy.name": "Shed", "obj_placement.resource": "lib/test/shed.obj", "point.latitude": 42.002, "point.longitude": -71.0, "point.heading": 91.256789}}])"), string());
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), kTerrain), string());
 		RouteOnRunway(doc);
+		WED_Thing * other_zone = doc.Find("Other zone"), * road = doc.Find("Road"), * hill = doc.Find("Hill");
 		WED_Thing * runway = doc.Find("09/27"), * zone = doc.Find("Zone"), * shed = doc.Find("Shed"), * hangar = doc.Find("Hangar");
 		WED_Thing * route = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(IdOf(doc, "WED_TaxiRoute")));
 		WED_Thing * sign = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(IdOf(doc, "WED_AirportSign")));
-		SelectAt(doc, { runway, zone, shed, hangar, route, sign, apt });
+		SelectAt(doc, { runway, zone, other_zone, road, shed, hangar, route, sign, apt, hill });
 		QWidget view;
 		WED_PropertyModel model(doc.d->GetArchive(), doc.d, &view);
 		model.Fill();
@@ -14630,27 +14652,41 @@ private Q_SLOTS:
 		// Choices
 		const int concrete = ValueFor(runway, "Surface", QStringList("Concrete")).int_val, facades = ValueFor(zone, "Exclusions", QStringList("Facades")).int_val;
 		MODEL_TAKES(runway, "Surface", concrete, Qt::EditRole, [&] { return CellOf(runway, "Surface").val.int_val == concrete; });
-		MODEL_REFUSES(runway, "Surface", QString("Concrete"));
+		for (const QVariant& wrong : { QVariant("Concrete"), QVariant("52"), QVariant(2.7), QVariant(true), QVariant(facades), QVariant() }) MODEL_REFUSES(runway, "Surface", wrong);
+		QCOMPARE(CellOf(road, "Type").info.prop_kind, int(prop_RoadType));
+		MODEL_TAKES(road, "Type", 5, Qt::EditRole, [&] { return CellOf(road, "Type").val.int_val == 5; });
+		for (const QVariant& wrong : { QVariant("5"), QVariant(5.2), QVariant(true) }) MODEL_REFUSES(road, "Type", wrong);
 		MODEL_TAKES(zone, "Exclusions", QVariantList { facades }, Qt::EditRole, [&] { return CellOf(zone, "Exclusions").val.set_val == set<int>({ facades }); });
 		MODEL_TAKES(zone, "Exclusions", QVariantList(), Qt::EditRole, [&] { return CellOf(zone, "Exclusions").val.set_val.empty(); });
 		MODEL_REFUSES(zone, "Exclusions", facades);
 		MODEL_REFUSES(zone, "Exclusions", QString("Facades"));
-		MODEL_REFUSES(zone, "Exclusions", QVariantList { facades, "x" });
+		for (const QVariant& wrong : { QVariant("x"), QVariant(QString::number(facades)), QVariant(facades + 0.2), QVariant(true), QVariant(concrete) })
+			MODEL_REFUSES(zone, "Exclusions", QVariantList({ facades, wrong }));
+
+		// A file
+		MODEL_TAKES(hill, "Resource", "other.tif", Qt::EditRole, [&] { return CellOf(hill, "Resource").val.string_val == "other.tif"; });
+		MODEL_REFUSES(hill, "Resource", 5);
 
 		// Yes and no
 		MODEL_TAKES(hangar, "Locked", Qt::Checked, Qt::CheckStateRole, [&] { return CellOf(hangar, "Locked").val.int_val == 1; });
 		MODEL_REFUSES(hangar, "Locked", Qt::Unchecked, Qt::CheckStateRole);
 		MODEL_REFUSES(hangar, "Locked", Qt::PartiallyChecked, Qt::CheckStateRole);
-		MODEL_REFUSES(hangar, "Locked", true);
+		for (const QVariant& wrong : { QVariant(true), QVariant(2.7), QVariant("52"), QVariant(3), QVariant() })
+		{
+			MODEL_REFUSES(hangar, "Locked", wrong, Qt::CheckStateRole);
+			if (wrong.isValid()) MODEL_REFUSES(hangar, "Locked", wrong, WED_PropertyModel::AllRole);
+		}
+		MODEL_REFUSES(hangar, "Locked", Qt::Checked);				// not a text
 
 		// All columns, one step. An invalid value is the exact one of the cell, also if that can't be edited itself. Other kinds stay as they are.
 		MODEL_TAKES(hangar, "Locked", Qt::Checked, WED_PropertyModel::AllRole, [&]
 		{
-			for (WED_Thing * t : { runway, zone, shed, hangar, route, sign, apt }) if (!CellOf(t, "Locked").val.int_val) return false;
+			for (WED_Thing * t : { runway, zone, other_zone, road, shed, hangar, route, sign, apt, hill }) if (!CellOf(t, "Locked").val.int_val) return false;
 			return true;
 		});
 		MODEL_TAKES(shed, "heading", QVariant(), WED_PropertyModel::AllRole, [&] { return number(sign, "heading") == number(shed, "heading") && fabs(number(sign, "heading") - 91.256789) < 1e-9; });
 		MODEL_TAKES(route, "Name", QVariant(), WED_PropertyModel::AllRole, [&] { return CellOf(hangar, "Name").val.string_val == "09/27" && CellOf(sign, "Name").val.string_val == "{@R}09-27"; });
+		MODEL_TAKES(zone, "Exclusions", QVariant(), WED_PropertyModel::AllRole, [&] { return CellOf(other_zone, "Exclusions").val.set_val == CellOf(zone, "Exclusions").val.set_val; });
 		MODEL_REFUSES(runway, "Width", QVariant(), WED_PropertyModel::AllRole);		// no other has it
 		MODEL_REFUSES(runway, "Width", QString("1,234"), WED_PropertyModel::AllRole);
 
@@ -14764,7 +14800,9 @@ private Q_SLOTS:
 
 		QWidget view;
 		std::optional<WED_PropertyModel> model;
-		Timing timing([&]
+		// glibc gives the end of the heap back to the system when it is free, and to get it again costs a fifth of the measure. So a block stays above it.
+		std::unique_ptr<char[]> above;
+		auto measure = [&]
 		{
 			QElapsedTimer clock;
 			clock.start();
@@ -14775,8 +14813,12 @@ private Q_SLOTS:
 				for (int n = 0; n < count; ++n) items << new QStandardItem("Object " + QString::number(n));
 				plain.appendRow(items);
 			}
-			return clock.nsecsElapsed() / 1e6;
-		}, "10000 objects");
+			const double ms = clock.nsecsElapsed() / 1e6;
+			if (!above) above.reset(new char[100000]);
+			return ms;
+		};
+		for (int n = 0; n < 5; ++n) measure();
+		Timing timing(measure, "10000 objects");
 		double heading = 0;
 		for (int round = 0; timing.Again(round); ++round)
 		{
@@ -14787,6 +14829,7 @@ private Q_SLOTS:
 			timing.Time("WouldChange, without a change", 1, [&] { changed = model->WouldChange(); });
 			QVERIFY(!changed);
 			const QModelIndex at = model->Find(model->GetID(0), "heading");
+			// 1.7 was the ratio to a measure that also had to get its memory from the system. With the block above it's 1.8 to 2.1.
 			timing.Time("one heading for all", 2, [&] { changed = model->setData(at, QString::number(++heading), WED_PropertyModel::AllRole); });
 			QVERIFY(changed);
 			QCOMPARE(CellOf(model->GetThing(model->index(0, count - 2)), "heading").val.double_val, heading);

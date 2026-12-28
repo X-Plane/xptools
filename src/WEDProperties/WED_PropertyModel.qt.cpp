@@ -114,17 +114,18 @@ static bool	ReadValue(const QVariant& value, const WED_PropertyCell& cell, Prope
 		return true;
 	case prop_Bool:
 		out.int_val = value.toInt(&ok) == Qt::Checked;
-		return ok && value.toInt() != Qt::PartiallyChecked;
+		return ok && (out.int_val || value.toInt() == Qt::Unchecked);
 	case prop_Enum:
 	case prop_RoadType:
-		out.int_val = value.toInt(&ok);
-		return ok;
+		if (value.typeId() != QMetaType::Int) return false;			// QVariant makes one of "52", 2.7 and true too
+		out.int_val = value.toInt();
+		return true;
 	case prop_EnumSet:
 		if (value.typeId() != QMetaType::QVariantList) return false;
 		for (const QVariant& one : value.toList())
 		{
-			out.set_val.insert(one.toInt(&ok));
-			if (!ok) return false;
+			if (one.typeId() != QMetaType::Int) return false;
+			out.set_val.insert(one.toInt());
 		}
 		return true;
 	}

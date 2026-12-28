@@ -715,11 +715,12 @@ void	WED_HierarchyPanel::ReceiveMessage(
 	if (inMsg != msg_ArchiveChanged) return;
 	if (WED_IsWriting())									// a name of ours, or something in another view
 	{
-		if (!mMissed) WED_AfterWriting([this, alive = QPointer<QObject>(mWidgets->focus.get())]
-		{
-			if (alive) ReceiveMessage(mArchive, msg_ArchiveChanged, 0);
-		});
 		mMissed |= inParam;
+		// For each message, as an exception drops these, and mMissed stays. The first one that runs does it all.
+		WED_AfterWriting([this, alive = QPointer<QObject>(mWidgets->focus.get())]
+		{
+			if (alive && mMissed) ReceiveMessage(mArchive, msg_ArchiveChanged, 0);
+		});
 		return;
 	}
 	inParam |= std::exchange(mMissed, 0);					// also if an exception has ended the write
