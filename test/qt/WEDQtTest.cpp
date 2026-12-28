@@ -91,6 +91,7 @@
 #include "WED_Map.h"
 #include "WED_MapPreviewPane.h"
 #include "WED_MapPreviewWindow.h"
+#include "WED_PropertyDelegate.qt.h"
 #include "WED_PropertyModel.qt.h"
 #include "WED_SceneryPackExport.h"
 #include "WED_SearchTable.qt.h"
@@ -1955,6 +1956,47 @@ struct Hierarchy {
 	}
 	set<string>	Marked(void) const	{ return Names(doc, model->GetIDs(list->selectionModel()->selection())); }		// in the tree
 	bool		IsOnly(const string& name) const	{ return Marked() == Names(doc, { doc.Find(name)->GetID() }) && Selected() == Marked(); }
+};
+
+// The table of properties in a window of its own, with a field beside it for the focus
+struct PropertyTable {
+	Doc						doc;
+	QWidget					window;
+	QLineEdit *				away;
+	WED_PropertyModel *		model;
+	WED_PropertyView *		table;
+
+	PropertyTable(const Doc& d, const QSize& size) : doc(d), away(new QLineEdit), model(new WED_PropertyModel(d.d->GetArchive(), d.d, &window)), table(new WED_PropertyView(model))
+	{
+		QVBoxLayout * column = new QVBoxLayout(&window);
+		column->addWidget(away);
+		column->addWidget(table);
+		window.resize(size);
+		model->Fill();
+	}
+	QModelIndex	Find(const string& name, int column = 0) const	{ return model->Find(model->GetID(column), name); }
+	QPoint		At(const string& name, int column = 0) const		// in the window. For a check box the box, else the middle.
+	{
+		const QModelIndex at = Find(name, column);
+		table->scrollTo(at);
+		QStyleOptionViewItem cell;
+		cell.initFrom(table);
+		cell.widget = table;
+		cell.rect = table->visualRect(at);
+		if (!at.data(Qt::CheckStateRole).isValid()) return table->viewport()->mapTo(&window, cell.rect.center());
+		cell.features |= QStyleOptionViewItem::HasCheckIndicator;
+		return table->viewport()->mapTo(&window, table->style()->subElementRect(QStyle::SE_ItemViewItemCheckIndicator, &cell, table).center());
+	}
+	void		Cell(const string& name, int column = 0, Qt::KeyboardModifiers m = Qt::NoModifier) const	{ QTest::mouseClick(window.windowHandle(), Qt::LeftButton, m, At(name, column)); }
+	void		Key(int key, Qt::KeyboardModifiers m = Qt::NoModifier) const	{ QTest::keyClick(window.windowHandle(), Qt::Key(key), m); }
+	void		Type(const char * text) const	{ for (; *text; ++text) QTest::keyClick(window.windowHandle(), *text); }
+	void		Leave(void) const		{ QTest::mouseClick(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, away->geometry().center()); }
+	QLineEdit *	Editor(void) const											// a closed one is hidden, and deleted later
+	{
+		for (QLineEdit * e : table->viewport()->findChildren<QLineEdit *>()) if (!e->isHidden()) return e;
+		return nullptr;
+	}
+	string		Current(void) const		{ return table->currentIndex().isValid() ? model->GetName(table->currentIndex().row()) : string(); }
 };
 
 // Without a real drag, so on all systems. Qt refuses events without a source in InternalMove. Its rule that nothing can be dropped on what is dragged
@@ -14772,6 +14814,373 @@ private Q_SLOTS:
 		look();
 		model.Detach();
 		QVERIFY(!look() && !model.columnCount());
+	}
+
+	void	Show(PropertyTable& t)							// and gives it the keyboard
+	{
+		t.window.show();
+		QTRY_VERIFY2((HasFocus(&t.window) && QApplication::activeWindow() == &t.window) || AskForFocus(&t.window), qPrintable(WhoHasFocus()));
+	}
+	#define SHOW(table)	do { Show(table); if (QTest::currentTestFailed()) return; } while (0)
+
+	void openedFieldSavesNothing_data()
+	{
+		QTest::addColumn<QString>("name");
+		QTest::addColumn<QString>("text");						// in the field
+		QTest::addColumn<QString>("end");
+		for (const char * end : { "Return", "Tab", "click elsewhere", "Escape", "same text, Return" })
+		{
+			QTest::addRow("number, %s", end) << "Width" << "45.12" << end;
+			QTest::addRow("name, %s", end) << "Name" << QString("Caf") + QChar(QChar::ReplacementCharacter) << end;
+		}
+	}
+	void openedFieldSavesNothing()							// the number has more digits than one sees, and the name a byte that isn't UTF-8
+	{
+		QFETCH(QString, name);
+		QFETCH(QString, text);
+		QFETCH(QString, end);
+		auto unit = qScopeGuard([feet = gIsFeet] { gIsFeet = feet; });
+		gIsFeet = 0;
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		WED_Thing * runway = doc.Find("09/27");
+		QVERIFY(WED_WriteProperty({ runway }, "Width", ValueFor(runway, "Width", 45.1234)));
+		WED_Thing * hangar = doc.Find("Hangar");
+		hangar->StartCommand("Name");
+		hangar->SetName("Caf\xe9");
+		hangar->CommitCommand();
+		SelectAt(doc, { name == "Name" ? hangar : runway });
+		doc.d->Save();
+		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
+		PropertyTable t(doc, QSize(400, 700));
+		SHOW(t);
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			t.Cell(name.toStdString());
+			QVERIFY(t.Editor() && t.Editor()->hasFocus());
+			QCOMPARE(t.Editor()->text(), text);
+			QCOMPARE(t.Editor()->selectedText(), text);
+			if (end == "click elsewhere")	t.Leave();
+			else if (end.startsWith("same"))
+			{
+				t.Editor()->insert(text);
+				t.Key(Qt::Key_Return);
+			}
+			else							t.Key(end == "Tab" ? Qt::Key_Tab : end == "Escape" ? Qt::Key_Escape : Qt::Key_Return);
+			if (end != "Tab") QTRY_VERIFY(!t.Editor());
+		}), QStringList());
+		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+		QVERIFY(!doc.d->IsDirty());
+		if (end == "click elsewhere") QVERIFY(t.away->hasFocus());
+		else if (end != "Tab") QVERIFY(t.table->hasFocus());
+	}
+
+	void numbersAsTyped_data()
+	{
+		QTest::addColumn<QString>("name");
+		QTest::addColumn<QString>("typed");
+		QTest::addColumn<QString>("end");						// "paste" stands for the way in, and Return
+		QTest::addColumn<double>("value");						// the old one: no step
+		QTest::addColumn<QString>("field");						// what is in the field before the end
+		QTest::addColumn<bool>("stays");						// it is still open after Return
+		QTest::addColumn<bool>("german");
+		for (bool german : { false, true })
+		{
+			const char * lang = german ? "de" : "C";
+			auto row = [&](const char * what) -> QTestData& { return QTest::addRow("%s, %s", what, lang); };
+			row("point")				<< "Width" << "50.505" << "Return" << 50.505 << "50.505" << false << german;
+			row("comma")				<< "Width" << "45,5" << "Return" << 45.5 << "45.5" << false << german;
+			row("comma, pasted")		<< "Width" << "45,5" << "paste" << 45.5 << "45.5" << false << german;
+			row("comma, focus")			<< "Width" << "45,5" << "focus" << 45.5 << "45.5" << false << german;
+			row("comma, Tab")			<< "Width" << "45,5" << "Tab" << 45.5 << "45.5" << false << german;
+			row("letters")				<< "Width" << "12ab" << "Return" << 12.0 << "12" << false << german;
+			row("many digits")			<< "Width" << "12.3456789" << "Return" << 12.3456789 << "12.3456789" << false << german;
+			row("dropped")				<< "Width" << "50" << "Escape" << 45.0 << "50" << false << german;
+			row("empty, Return")		<< "Width" << "" << "Return" << 45.0 << "" << true << german;
+			row("empty, focus")			<< "Width" << "" << "focus" << 45.0 << "" << false << german;
+			row("sign only, Return")	<< "Width" << "-" << "Return" << 45.0 << "-" << true << german;
+			row("whole")				<< "End Layer" << "2" << "Return" << 2.0 << "2" << false << german;
+			row("whole, letters")		<< "End Layer" << "1ab" << "Return" << 1.0 << "1" << false << german;
+			row("whole, too large")		<< "End Layer" << "2147483648" << "Return" << 0.0 << "2147483648" << true << german;
+		}
+	}
+	void numbersAsTyped()
+	{
+		QFETCH(QString, name);
+		QFETCH(QString, typed);
+		QFETCH(QString, end);
+		QFETCH(double, value);
+		QFETCH(QString, field);
+		QFETCH(bool, stays);
+		QFETCH(bool, german);
+		auto unit = qScopeGuard([feet = gIsFeet, locale = QLocale()] { gIsFeet = feet; QLocale::setDefault(locale); });
+		gIsFeet = 0;
+		QLocale::setDefault(german ? QLocale(QLocale::German, QLocale::Germany) : QLocale::c());
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ThingsToEdit().c_str()), string());
+		WED_Thing * thing = doc.Find(name == "Width" ? "09/27" : "Road");
+		SelectAt(doc, { thing });
+		PropertyTable t(doc, QSize(400, 700));
+		SHOW(t);
+		auto now = [&] { const WED_PropertyCell c = CellOf(thing, name.toStdString()); return c.info.prop_kind == prop_Int ? c.val.int_val : c.val.double_val; };
+		const double before = now();
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			t.Cell(name.toStdString());
+			QVERIFY(t.Editor());
+			if (end == "paste")
+			{
+				QGuiApplication::clipboard()->setText(typed);
+				t.Key(Qt::Key_V, Qt::ControlModifier);
+			}
+			else if (typed.isEmpty())	t.Key(Qt::Key_Delete);
+			else						t.Type(typed.toLatin1().constData());
+			QCOMPARE(t.Editor()->text(), field);
+			if (end == "focus")			t.Leave();
+			else						t.Key(end == "Tab" ? Qt::Key_Tab : end == "Escape" ? Qt::Key_Escape : Qt::Key_Return);
+			QTest::qWait(50);									// Qt saves from the event loop
+			if (end != "Tab") QCOMPARE(t.Editor() != nullptr, stays);
+			if (stays) QCOMPARE(t.Editor()->text(), field);
+			if (stays) t.Key(Qt::Key_Escape);
+		}), fabs(value - before) < 1e-6 ? QStringList() : QStringList("Change " + name));
+		QVERIFY2(fabs(now() - value) < 1e-6, qPrintable(QString::number(now(), 'g', 12)));
+	}
+
+	void checkBoxCells()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), ("[" + GroupOf("Shut", Towers(1, "In")) + "]").c_str()), string());
+		WED_SetProperty(doc.Find("Shut"), "Hidden", 1);
+		WED_Thing * hangar = doc.Find("Hangar"), * ring = hangar->GetNthChild(0), * tower = doc.Find("In0");
+		SelectAt(doc, { hangar, ring, tower });
+		PropertyTable t(doc, QSize(700, 500));
+		SHOW(t);
+		const auto column = [&](WED_Thing * thing) { return t.model->Find(thing->GetID(), "Name").column(); };
+		const int h = column(hangar), r = column(ring), in = column(tower);
+		QWindow * w = t.window.windowHandle();
+		const QStringList none, locked("Change Locked");
+		auto key = [&](QEvent::Type type, bool repeat) { QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, type, Qt::Key_Space, Qt::NoModifier, " ", repeat); };
+
+		QCOMPARE(NewSteps(doc, [&] { t.Cell("Locked", h); }), locked);
+		QVERIFY(IsSet(hangar, "Locked") && !t.Editor());
+		QCOMPARE(t.Current(), string("Locked"));
+		QCOMPARE(NewSteps(doc, [&] { t.Key(Qt::Key_Space); }), locked);
+		QVERIFY(!IsSet(hangar, "Locked"));
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			key(QEvent::KeyPress, false);
+			for (int n = 0; n < 3; ++n) key(QEvent::KeyPress, true);
+			key(QEvent::KeyRelease, false);
+		}), locked);
+		QVERIFY(IsSet(hangar, "Locked"));
+		QCOMPARE(t.Current(), string("Locked"));
+
+		// Beside the box, and what isn't a click on one cell
+		const QPoint box = t.At("Locked", h), other = t.At("Hidden", h), beside = box + QPoint(60, 0);
+		QCOMPARE(t.table->indexAt(t.table->viewport()->mapFrom(&t.window, beside)), t.Find("Locked", h));
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QTest::mouseClick(w, Qt::LeftButton, Qt::NoModifier, beside);
+			for (const QPoint& to : { other, beside })
+			{
+				QTest::mousePress(w, Qt::LeftButton, Qt::NoModifier, box);
+				QTest::mouseMove(w, to);
+				QTest::mouseRelease(w, Qt::LeftButton, Qt::NoModifier, to);
+			}
+			QTest::mouseClick(w, Qt::RightButton, Qt::NoModifier, box);
+		}), none);
+
+		// The right button while the left one is down. QTest forgets that one then.
+		auto right = [&](QEvent::Type type, Qt::MouseButtons down, const QPoint& at)
+		{
+			QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(w, at, w->mapToGlobal(at), down, Qt::RightButton, type);
+		};
+		t.table->setCurrentIndex(t.Find("Name", h));
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QTest::mousePress(w, Qt::LeftButton, Qt::NoModifier, box);
+			right(QEvent::MouseButtonPress, Qt::LeftButton | Qt::RightButton, box);
+			right(QEvent::MouseButtonRelease, Qt::LeftButton, box);
+			QCOMPARE(t.Current(), string("Name"));
+			QVERIFY(IsSet(hangar, "Locked"));
+			QTest::mouseRelease(w, Qt::LeftButton, Qt::NoModifier, box);
+		}), locked);
+		QVERIFY(!IsSet(hangar, "Locked"));
+		QCOMPARE(t.Current(), string("Locked"));
+
+		// The rings of a polygon stay as they are. Of what only a group above has the thing gets its own, as in the tree.
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			for (const char * name : { "Locked", "Hidden" })
+			{
+				t.Cell(name, r);
+				t.Key(Qt::Key_Space);
+			}
+		}), none);
+		QCOMPARE(t.Find("Hidden", in).data(Qt::CheckStateRole).toInt(), int(Qt::PartiallyChecked));
+		QCOMPARE(NewSteps(doc, [&] { t.Cell("Hidden", in); }), QStringList("Change Hidden"));
+		QCOMPARE(t.Find("Hidden", in).data(Qt::CheckStateRole).toInt(), int(Qt::Checked));
+		QCOMPARE(NewSteps(doc, [&] { t.Key(Qt::Key_Space); }), QStringList("Change Hidden"));
+		QCOMPARE(t.Find("Hidden", in).data(Qt::CheckStateRole).toInt(), int(Qt::PartiallyChecked));
+	}
+
+	void keysInTheTable()
+	{
+		auto unit = qScopeGuard([feet = gIsFeet] { gIsFeet = feet; });
+		gIsFeet = 0;
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ThingsToEdit().c_str()), string());
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), R"([
+			{"class": "WED_Runway", "props": {"hierarchy.name": "13/31", "line.width": 30.0, "runway.surface": "Asphalt"}, "children": [
+				{"class": "WED_RunwayNode", "props": {"point.latitude": 42.02, "point.longitude": -71.01}},
+				{"class": "WED_RunwayNode", "props": {"point.latitude": 42.02, "point.longitude": -70.99}}]}])"), string());
+		SelectThings(doc, { "13/31", "09/27" });
+		PropertyTable t(doc, QSize(500, 250));
+		SHOW(t);
+		const int f2 = APL ? Qt::Key_Return : Qt::Key_F2;
+		QWindow * w = t.window.windowHandle();
+		auto in_view = [&] { return t.table->viewport()->rect().contains(t.table->visualRect(t.table->currentIndex())); };
+		auto is_current = [&](const char * name, int column) { return t.table->currentIndex() == t.Find(name, column) && t.table->selectionModel()->selectedIndexes() == QModelIndexList({ t.Find(name, column) }); };
+		const string before = doc.Content();
+
+		// Arrows, with and without Ctrl. The current cell is marked, also after a click with Ctrl.
+		t.table->setFocus();
+		t.table->setCurrentIndex(t.Find("Name"));
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			for (int key : { Qt::Key_Down, Qt::Key_Right, Qt::Key_Down, Qt::Key_Left }) t.Key(key);
+			QVERIFY(is_current("Heading", 0));
+			t.Key(Qt::Key_Up);
+			QVERIFY(is_current("Length", 0));
+			for (int n = 0; n < 2; ++n)
+			{
+				t.Cell("Length", 0, Qt::ControlModifier);
+				QVERIFY(t.Editor());
+				t.Key(Qt::Key_Escape);
+				QVERIFY(is_current("Length", 0) && !t.Editor());
+			}
+			t.table->setCurrentIndex(t.Find("Class"));
+			QTest::keyClick(t.table, Qt::Key_Space, Qt::ControlModifier);		// Qt would deselect it
+			QVERIFY(is_current("Class", 0) && !t.Editor());
+		}), QStringList());
+
+		// F2 and a letter scroll to the cell before one types into it
+		QScrollBar * bar = t.table->verticalScrollBar();
+		QVERIFY(bar->maximum() > 5);
+		for (bool letter : { false, true })
+		{
+			t.table->setCurrentIndex(t.Find("Width", 1));
+			bar->setValue(bar->maximum());
+			QVERIFY(!in_view());
+			if (letter)	t.Type("5");
+			else		t.Key(f2);
+			QVERIFY(t.Editor() && t.Editor()->hasFocus() && in_view());
+			QCOMPARE(t.Editor()->geometry(), t.table->visualRect(t.table->currentIndex()));
+			QCOMPARE(t.Editor()->text(), QString(letter ? "5" : t.Find("Width", 1).data(Qt::EditRole).toString()));
+			t.Key(Qt::Key_Escape);
+			QVERIFY(!t.Editor() && t.table->hasFocus());
+		}
+
+		// Moved away from a cell, no click: nothing opens
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			const QPoint from = t.At("Width"), to = t.At("Width", 1);
+			QTest::mousePress(w, Qt::LeftButton, Qt::NoModifier, from);
+			QTest::mouseMove(w, to);
+			QTest::mouseRelease(w, Qt::LeftButton, Qt::NoModifier, to);
+			QTest::qWait(QApplication::doubleClickInterval() + 50);
+			QVERIFY(!t.Editor());
+			QTest::mouseClick(w, Qt::RightButton, Qt::NoModifier, from);
+			QVERIFY(!t.Editor() && is_current("Width", 0));
+		}), QStringList());
+
+		// A double click is one edit
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QTest::mouseDClick(w, Qt::LeftButton, Qt::NoModifier, t.At("Width"));
+			QPointer<QLineEdit> editor(t.Editor());
+			QVERIFY(editor);
+			QTest::qWait(QApplication::doubleClickInterval() + 50);
+			QVERIFY(editor && t.Editor() == editor && editor->hasFocus());
+			t.Key(Qt::Key_Escape);
+		}), QStringList());
+		QVERIFY(doc.Content() == before);
+
+		// Tab saves and goes to the next object, then to the next row, and Shift+Tab back. It stops at a check box.
+		t.Cell("Width");
+		t.Type("50");
+		QCOMPARE(NewSteps(doc, [&] { t.Key(Qt::Key_Tab); }), QStringList("Change Width"));
+		QVERIFY(is_current("Width", 1) && t.Editor() && t.Editor()->hasFocus());
+		QCOMPARE(t.Editor()->selectedText(), t.Find("Width", 1).data(Qt::EditRole).toString());
+		t.Key(Qt::Key_Backtab, Qt::ShiftModifier);
+		QVERIFY(is_current("Width", 0) && t.Editor());
+		t.Key(Qt::Key_Escape);
+		t.Cell("Roughness", 1);
+		t.Key(Qt::Key_Tab);
+		QVERIFY(is_current("Centerline Lights", 0) && !t.Editor() && t.table->hasFocus());
+		QCOMPARE(NewSteps(doc, [&] { t.Key(Qt::Key_Space); }), QStringList("Change Centerline Lights"));
+
+		// Another cell while a value is typed: that is saved, and the other one opens
+		t.Cell("Width");
+		t.Type("60");
+		QCOMPARE(NewSteps(doc, [&] { t.Cell("Width", 1); }), QStringList("Change Width"));
+		QVERIFY(is_current("Width", 1) && t.Editor() && t.Editor()->hasFocus());
+		QCOMPARE(t.Find("Width").data(Qt::EditRole).toString(), QString("60.00"));
+		t.Key(Qt::Key_Escape);
+
+		// A change from outside doesn't take what is typed
+		t.Cell("Width");
+		t.Type("70");
+		emit t.model->dataChanged(t.Find("Width"), t.Find("Width"));
+		QCOMPARE(t.Editor()->text(), QString("70"));
+		t.Key(Qt::Key_Escape);
+
+		// Larger text, as when the user changes that of the system
+		const int row = t.table->rowHeight(0), width = t.table->columnWidth(0);
+		QFont font = t.table->font();
+		font.setPointSizeF(font.pointSizeF() * 2);
+		t.table->setFont(font);
+		QCOMPARE(t.table->rowHeight(0), t.table->fontMetrics().height() + 8);
+		QVERIFY(t.table->rowHeight(0) > row && t.table->columnWidth(0) > width);
+	}
+
+	void pressEndsEditThatAsks()							// in the table. The release goes to the question, and the box changes all the same, once.
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		SelectThings(doc, { "09/27" });
+		PropertyTable t(doc, QSize(400, 500));
+		SHOW(t);
+		QWindow * w = t.window.windowHandle();
+		const QPoint box = t.At("Locked");
+		bool kept = false;
+		sWhileAsked = [&]
+		{
+			QPointer<QLineEdit> editor(t.Editor());
+			QDialog question(&t.window);
+			QTimer::singleShot(100, &question, [&]
+			{
+				QTest::mouseRelease(w, Qt::LeftButton, Qt::NoModifier, box);
+				if (editor) t.table->closeEditor(editor, QAbstractItemDelegate::NoHint);	// as Qt does if Return has begun the write
+				kept = editor && !editor->isHidden();
+				question.accept();
+			});
+			question.exec();
+		};
+		auto hook = qScopeGuard([] { sWhileAsked = nullptr; });
+		sAnswers = { 1 };
+		t.Cell("Name");
+		t.Type("Main");
+		QCOMPARE(NewSteps(doc, [&] { QTest::mousePress(w, Qt::LeftButton, Qt::NoModifier, box); }), QStringList({ "Change Name", "Change Locked" }));
+		QVERIFY(kept && doc.Find("Main") && IsSet(doc.Find("Main"), "Locked") && !t.Editor());
+		sWhileAsked = nullptr;
+		SHOW(t);
+		QCOMPARE(NewSteps(doc, [&] { t.Cell("Locked"); }), QStringList("Change Locked"));
 	}
 
 	void bigSelection()										// 10000 objects of four classes, all selected

@@ -1338,7 +1338,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Options:** do nothing; open the folders.
 - **Choice:** open them and scroll there, as Qt does it for any row that becomes current.
 - **Cost:** the folders stay open. 92 stays as it is: a pick alone opens nothing.
-- **Reverse:** `edit` in `HierarchyView`.
+- **Reverse:** `edit` in `WED_EditView`, which the table of properties shares.
 
 ## 134. What a write to several objects skips (2026-12-28, part 9, Task 3)
 
@@ -1445,3 +1445,21 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reason:** no user has that renderer, and a window draws two more frames after its first one anyway (`XWinQtCanvas::event`). That the renderer is still compiling something is a guess.
 - **Cost:** the MCP server's first screenshot of a new window can be empty there. Its article says so. Still to try on a real Mac: a screenshot right after the start.
 - **Reverse:** `drops` in `captureIsLogicalSize`.
+
+## 147. The current cell of the property table is a selected one (2026-12-28, part 9, Task 6)
+
+- **Question:** the plan says `NoSelection`, and that the current cell can be seen. How?
+- **Reason against it, from Qt's source:** without a selection `QAbstractItemView::keyPressEvent` moves the current cell only if the style allows that (`SH_ItemView_MovementWithoutUpdatingSelection`), and the Mac's says no. The arrow keys would be dead there. And Fusion draws only a faint frame round the current cell.
+- **Options:** `SingleSelection`; `NoSelection` with keys and a colour of our own.
+- **Choice:** the first. The selected cell is always the current one, and each style draws it as it draws selected things. One override, `selectionCommand`, as Qt would deselect the cell at Ctrl+Space, and then nothing shows where one is.
+- **Also:** a click on a check box makes its cell the current one. Qt doesn't do that, and then Space would change the box of another cell.
+- **Not tested on a Mac.**
+- **Reverse:** `setSelectionMode` in `WED_PropertyView`.
+
+## 148. A click on a half checked Locked or Hidden sets the thing's own value (2026-12-28, part 9, Task 6)
+
+- **Question:** half checked means that only a group above is locked or hidden. The plan says that such a box doesn't change. Rings of polygons can't be changed at all, but other things can have a value of their own.
+- **Options:** refuse the click; set the thing's own value.
+- **Choice:** the second: half checked, checked, half checked.
+- **Reason:** the lock and the eye in the tree do the same, and so did the old table.
+- **Reverse:** `can_edit` in `WED_ReadProperty`, for what is inherited.

@@ -544,7 +544,7 @@ and the action behind a button; reading and checking the stored layout; Restore 
 | `HierarchyView`: when a selection is one step (`Settle`, `mHeld`) | Qt selects at the press and at each move, the document wants one step, and a release can be lost | no |
 | the same: lock and eye are drawn, and one click on them toggles | Qt has no such icons, and a check box can't show "locked by its group" | no |
 | the same: `startDrag` with a small picture, `mOpenTimer`, `dragMoveEvent` | Qt's picture covers the drop line (113); its timer doesn't work on Wayland (114); its line stays where a drop is refused | the timer and the line if Qt fixes them |
-| `closeEditor` and `mMissed` in the hierarchy | saving a name can show a question, in the middle of Qt's own code | if renaming a runway asks before, not in between |
+| `closeEditor` in `WED_EditView`, and `mMissed` in the hierarchy | saving a name can show a question, in the middle of Qt's own code | if renaming a runway asks before, not in between |
 | `OldSplit` | older versions read those two prefs | when the maintainer decides so |
 | `mAutoOpen`: the property pane widens under the mouse | nothing in Qt | with 9, or drop it |
 | `LibraryModel` lists a folder when it is opened; one picture for up to four icons | speed; a cell of Qt has one icon | stays |
@@ -563,6 +563,7 @@ and the action behind a button; reading and checking the stored layout; Restore 
 | Shortcuts | Qt panels don't hold back menu shortcuts while a mouse button is down, and `XWin::IsBusy()` is false there. Keep no undo operation open between press and release. A menu item with a plain letter would act from panels: `EveryShortcut` fails then |
 | Tree and model | Look at `LibraryModel`: only roles and `data()`, no delegate. `setUniformRowHeights`, a stretched first column. Guard with `QScopedValueRollback` when the program selects |
 | Calls into WED from a signal | They can close the window. Hold an `XWinQtKeep(XQt_WindowAround(widget))`, and touch nothing of WED afterwards without a check |
+| `WED_EditView<View>` | Base of each view of Qt whose editors write into the document: the tree and the table of properties. In `WED_PropertyDelegate.qt.h` |
 | No `Q_OBJECT` | WED has no AUTOMOC. Lambdas only. Qt headers only in `*.qt.h` and `*.qt.cpp` |
 | Tests | `TestPanel`, `Library` and `Doc` in `WEDQtTest.cpp`, `PanelWin` in `test_xwin.cpp`. Run them only through `test/qt/headless.sh`, one at a time |
 | MCP `full` | Region and space for the whole window. `OpensPopup` refuses `QComboBox`, `QToolButton` with a menu and the menu bar by type, for clicks and keys: add each new kind of widget that opens a popup or drags. Drags and the right button work only in an OpenGL widget. `key` types into the panel with the focus (`XWin::KeyPanel`) |

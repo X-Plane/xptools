@@ -6,6 +6,7 @@
 #include "WED_GroupCommands.h"
 #include "WED_Menus.h"
 #include "WED_Messages.h"
+#include "WED_PropertyDelegate.qt.h"
 #include "WED_PropertyEdit.h"
 #include "WED_RampPosition.h"
 #include "WED_Runway.h"
@@ -55,7 +56,7 @@ using std::vector;
 
 // Qt's tree, except that a click on the lock or the eye selects nothing, and that the document hears of a selection only when the left button or the key goes
 // up: Qt selects at the press, and again with each move and each repeat.
-class HierarchyView : public QTreeView {
+class HierarchyView : public WED_EditView<QTreeView> {
 public:
 
 	std::function<void(void)>	on_select;		// tells the document. After each gesture of the left button, also one that leaves the tree's own selection as it was. And after a key that has changed it.
@@ -63,10 +64,6 @@ public:
 
 	using QTreeView::scheduleDelayedItemsLayout;
 	using QTreeView::commitData;
-
-	// While a name is being written, Qt uses the editor after it, so nothing may delete that then. Also Qt itself comes here from the event loop of an alert: its
-	// delegate queues what Return does. Whoever has begun the write closes the editor after it, as all callers of commitData do.
-	void	closeEditor(QWidget * editor, QAbstractItemDelegate::EndEditHint hint) override		{ if (!WED_IsWriting()) QTreeView::closeEditor(editor, hint); }
 
 	QLineEdit *	Editor(void) const									// null if no name is being edited
 	{
@@ -89,12 +86,6 @@ public:
 
 protected:
 
-	using QTreeView::edit;
-	bool	edit(const QModelIndex& at, EditTrigger trigger, QEvent * e) override
-	{
-		if (trigger == EditKeyPressed) scrollTo(at);		// also opens the folders that it is in. Qt would show an editor without height, and one types a name unseen.
-		return QTreeView::edit(at, trigger, e);
-	}
 	void	currentChanged(const QModelIndex& now, const QModelIndex& before) override
 	{
 		QTreeView::currentChanged(now, before);
@@ -111,10 +102,7 @@ protected:
 	{
 		if (IsSecondButton(e)) return;
 		Begin(e);
-		QTreeView::mousePressEvent(e);
-		if (!XQt_IsReleaseLost(this, e)) return;
-		QMouseEvent up(QEvent::MouseButtonRelease, e->position(), e->scenePosition(), e->globalPosition(), e->button(), Qt::NoButton, e->modifiers());
-		mouseReleaseEvent(&up);							// this press has ended an edit, and that showed an alert
+		WED_EditView::mousePressEvent(e);
 	}
 	void	mouseDoubleClickEvent(QMouseEvent * e) override
 	{
@@ -125,7 +113,7 @@ protected:
 		}
 		if (IsSecondButton(e)) return;
 		Begin(e);
-		QTreeView::mouseDoubleClickEvent(e);
+		WED_EditView::mouseDoubleClickEvent(e);
 	}
 	void	mouseMoveEvent(QMouseEvent * e) override
 	{
@@ -136,7 +124,7 @@ protected:
 	{
 		if (IsSecondButton(e)) return;
 		mModifiers = e->modifiers();
-		QTreeView::mouseReleaseEvent(e);
+		WED_EditView::mouseReleaseEvent(e);
 		End(e);
 	}
 	bool	event(QEvent * e) override
@@ -281,10 +269,6 @@ private:
 		on_delete();
 	}
 	bool	IsOnIcon(const QMouseEvent * e) const		{ return indexAt(e->position().toPoint()).column() > WED_HierarchyModel::NameColumn; }
-	static bool	IsSecondButton(QMouseEvent * e)				// while the left one is down. Qt would begin or end the gesture with it.
-	{
-		return e->button() != Qt::LeftButton && e->buttons() & Qt::LeftButton;
-	}
 
 	Qt::KeyboardModifiers	mModifiers;			// at the last release
 	QBasicTimer		mOpenTimer;

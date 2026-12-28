@@ -325,6 +325,17 @@ A column for each selected object, a row for each property that one of them has.
 - It ends in `WED_WriteProperty`, so all that is said there about questions counts here too. It sends no `dataChanged` and touches nothing of the model after the write, as a view may have filled that again by then. The redraw comes with the document's message.
 - `bigSelection` in `WEDQtTest` measures it against a plain `QStandardItemModel`.
 
+### Table of properties (`WED_PropertyDelegate.qt.*`)
+`WED_PropertyView`, a `QTableView` of that model, and `WED_PropertyDelegate` with its editors. No window uses them yet. So far texts, numbers and yes/no can be edited; for the other kinds `MakeEditor` returns null.
+- **`WED_EditView<View>` is what this table and the tree of the hierarchy share:** a view of Qt whose editors write into the document. It refuses `closeEditor` while `WED_IsWriting()`, scrolls to a cell before a key opens its editor,
+  ignores a second mouse button, and makes the release itself that a question has swallowed. Put into it what both need.
+- `MakeEditor`, `SetEditor` and `GetEditor` know no table, only a `WED_PropertyCell`. `SetEditor` notes the text that it has put in, and `GetEditor` is false as long as that is still there. So a field that was only looked at saves nothing: the
+  value has more digits than the text, and a name can have bytes that aren't UTF-8. The same note tells `setEditorData` that the field has its text already, as Qt calls that again at each `dataChanged`.
+- Numbers are typed and read with `WED_NumberLocale` in every language: a point, no separators. The validator makes a point of a comma. An empty field stays open at Return, and goes back to the old value when it loses the focus; both are Qt's.
+- **The selected cell is only how the current one is shown,** in every style: nothing asks for the selection. With `NoSelection` the arrow keys would do nothing in the Mac's style (`SH_ItemView_MovementWithoutUpdatingSelection`). See decision 147.
+- A click opens the editor through `clicked`, not through an edit trigger, so a press that moves away opens nothing. The view also makes the clicked cell the current one there: at a check box Qt doesn't.
+- A letter on a cell that can't be edited jumps to the next value in the column that begins with it, which is Qt's keyboard search.
+
 ### Hierarchy as a Qt model (`WED_HierarchyModel.qt.*`)
 The model of the tree in `WED_HierarchyPanel`, which has replaced the old hierarchy pane.
 - **A snapshot of IDs**, made by `Fill`, because WED changes its tree first and sends `msg_ArchiveChanged` after the command. `Fill` compares it with the
@@ -373,12 +384,12 @@ A `QTreeView` over that model, in a dock panel that is a tab behind the library.
     and closing (`msg_DocWillClose`). The buttons of the panels do it too (`PanelButton`), else a question comes while Qt hides the tree. Undo and Redo drop the text, as saving it would empty the redo list. `wed_autoClosePane` and `wed_autoOpenPropPane` come when the mouse moves, and end nothing.
   - Save is enabled in a document without changes if a name is typed (`HasTypedName`).
   - **`Rename` can show an alert, and its event loop runs inside `QAbstractItemView::commitData`,** which uses the editor afterwards. A `Fill` or `closeEditor` in there deletes the editor, and WED crashes (tried). So while `WED_IsWriting()`, `EndEdit` does nothing,
-    messages are only noted in `mMissed`, and `closeEditor` is overridden to do nothing: Qt calls it too, as its delegate only queues what Return does. With a click or Ctrl+S right after Return, that call runs in the loop of the alert (tried, crash).
+    messages are only noted in `mMissed`, and `closeEditor` is overridden to do nothing (in `WED_EditView`): Qt calls it too, as its delegate only queues what Return does. With a click or Ctrl+S right after Return, that call runs in the loop of the alert (tried, crash).
     Whoever began the write closes the editor after it. A new function that fills the tree or closes the editor must do the same. The search field doesn't: nobody can type there while the box is open.
   - The tree redraws on `msg_ArchiveChangedEphemerally`, but does no more: it comes for each change in a command, and at the end of one that is given up. Else a refused name that was drawn behind the question stays.
   - The write can also be one of another view. So `ReceiveMessage` itself asks `WED_AfterWriting` to do what is in `mMissed`, not `Rename`.
   - `Fill` closes the editor without saving. Qt then gives the focus to any other widget, so `Update` gives it back to the tree, but only if the editor still had it.
-- A click elsewhere can end an edit that shows an alert. Qt delivers the press only after that, and the release never comes. So `mousePressEvent` asks `XQt_IsReleaseLost`, and ends the gesture at once; see [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
+- A click elsewhere can end an edit that shows an alert. Qt delivers the press only after that, and the release never comes. So `WED_EditView::mousePressEvent` asks `XQt_IsReleaseLost`, and ends the gesture at once; see [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 - **Lock and eye** (`Toggle`) come from `QTreeView::clicked`. Ctrl and Alt count as at the release, noted in `mouseReleaseEvent` (`ClickModifiers`): the click can end an edit that shows a question first, and `QGuiApplication::keyboardModifiers()` is then that of the question's last event. Qt sends no second one for a double click and would open or close the folder instead, so `mouseDoubleClickEvent` calls `mousePressEvent` on an icon.
 - **Delete and Backspace** (`DeleteMarked`) go through `gui_Clear` on the window, which works on the document's selection. So before that the document is told once more without what isn't marked, even if Ctrl had kept that (`SelectOnlyMarked`). If nothing is marked, nothing happens. With a modifier or as a repeat the keys do nothing: a `QLineEdit` ignores what it doesn't know, as Alt+Delete, and the event then goes on from the editor to the tree.
 - **The context menu** shows the view's own actions with `QMenu::popup`, so no event loop waits in it, and `XWin::IsBusy()` is false meanwhile. It is `XWinQtImpl::popup`, so that it closes with the window, and deletes itself. Qt places it for the menu key. Not while the left button is down: Qt sends the event although the press is ignored.

@@ -3,6 +3,7 @@
 
 #include "WED_PropertyEdit.h"
 #include <QAbstractTableModel>
+#include <QLocale>
 #include <string>
 #include <vector>
 
@@ -50,5 +51,7 @@ private:
 	vector<int>		mIDs;
 	vector<string>	mNames;
 };
+
+QLocale		WED_NumberLocale(void);						// how numbers are typed and read: with a point, and without separators of thousands
 
 #endif

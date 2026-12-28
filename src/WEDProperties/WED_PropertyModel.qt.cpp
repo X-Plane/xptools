@@ -89,6 +89,13 @@ QVariant	WED_PropertyModel::data(const QModelIndex& at, int role) const
 	return role == Qt::ToolTipRole ? WED_TextTip(text) : QVariant(text);
 }
 
+QLocale	WED_NumberLocale(void)
+{
+	QLocale plain = QLocale::c();
+	plain.setNumberOptions(QLocale::OmitGroupSeparator | QLocale::RejectGroupSeparator);		// else 1,234 is read as 1234
+	return plain;
+}
+
 // The value for the property in this cell. False if it isn't one.
 static bool	ReadValue(const QVariant& value, const WED_PropertyCell& cell, PropertyVal_t& out)
 {
@@ -97,13 +104,9 @@ static bool	ReadValue(const QVariant& value, const WED_PropertyCell& cell, Prope
 	switch (cell.info.prop_kind) {
 	case prop_Int:
 	case prop_Double:
-		{
-			QLocale plain = QLocale::c();
-			plain.setNumberOptions(QLocale::RejectGroupSeparator);		// else 1,234 is read as 1234
-			if (cell.info.prop_kind == prop_Int)	out.int_val = plain.toInt(value.toString(), &ok);
-			else									out.double_val = plain.toDouble(value.toString(), &ok);
-			return ok && std::isfinite(out.double_val);					// "nan" and "inf" are numbers for Qt
-		}
+		if (cell.info.prop_kind == prop_Int)	out.int_val = WED_NumberLocale().toInt(value.toString(), &ok);
+		else									out.double_val = WED_NumberLocale().toDouble(value.toString(), &ok);
+		return ok && std::isfinite(out.double_val);						// "nan" and "inf" are numbers for Qt
 	case prop_String:
 	case prop_TaxiSign:
 	case prop_FilePath:

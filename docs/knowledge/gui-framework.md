@@ -522,7 +522,7 @@ from there to the document window.
     hierarchy, whose container has its list as proxy).
   - `setRetainSizeWhenHidden` keeps the size of the panel. `AddPanel` sets it, so a widget must not get another size policy later.
 - **A press can come after its release.** Qt moves the focus before it delivers a press. If the widget that loses it opens a modal box (a refused name, say), the press comes when that is closed, and the release never.
-  Ask `XQt_IsReleaseLost` at the press; `XWinQtImpl::Press` and the hierarchy do, else the map would go on drawing without a button. It knows whether the QWindow got `QEvent::WindowBlocked` since the press arrived there. Qt sends that for
+  Ask `XQt_IsReleaseLost` at the press; `XWinQtImpl::Press` and `WED_EditView`, the base of the hierarchy and of the table of properties, do, else the map would go on drawing without a button. It knows whether the QWindow got `QEvent::WindowBlocked` since the press arrived there. Qt sends that for
   every modal window, also for the native ones of the system (`WA_DontShowOnScreen` in `QWidgetPrivate::show_sys`).
   `QGuiApplication::mouseButtons()` doesn't do: on Linux Qt hears of the release and drops it, but the Mac and Windows send nothing to a blocked window.
   One case is open on the Mac, reasoned and not tried: a click in *another* window than the one with the editor. The window change ends the edit, so the box comes before the press reaches Qt, and `XQt_IsReleaseLost` says no.
