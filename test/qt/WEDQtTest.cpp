@@ -441,8 +441,25 @@ private Q_SLOTS:
 		QCOMPARE(w.keys, (vector<vector<int> >{ { 'a', GUI_VK_A, gui_DownFlag }, { 'a', GUI_VK_A, gui_UpFlag } }));
 	}
 
+	static QString	Colors(const Picture& p)			// where they change, along the bottom, the top and the left edge
+	{
+		QString all;
+		for (int edge = 0; edge < 3; ++edge)
+		{
+			all += QStringList({ "bottom", " top", " left" })[edge];
+			QColor last;
+			for (int n = 0; n < (edge < 2 ? p.w : p.h); ++n)
+			{
+				const QColor c = edge == 0 ? p.at(n, 0) : edge == 1 ? p.at(n, p.h - 1) : p.at(0, n);
+				if (c != last && all.size() < 600) all += QString(" %1:%2").arg(n).arg(c.name());
+				last = c;
+			}
+		}
+		return all;
+	}
 	void captureIsLogicalSize()
 	{
+		QString bad;							// all scales, as it is about the driver
 		TestWindow w;
 		ColorPane left(&w, 0, 0, 133, 300, 255, 0, 0), right(&w, 133, 0, 400, 300, 0, 0, 255);
 		for (float s : { 0.0f, 1.25f, 1.5f, 2.0f })		// 0: the real one
@@ -450,11 +467,11 @@ private Q_SLOTS:
 			w.SetPixelScaleForTest(s);
 			Picture p = w.Capture();
 			QCOMPARE(QSize(p.w, p.h), QSize(400, 300));
-			QCOMPARE(p.at(0, 0), QColor(255, 0, 0));
-			QCOMPARE(p.at(131, 299), QColor(255, 0, 0));
-			QCOMPARE(p.at(135, 0), QColor(0, 0, 255));
-			QCOMPARE(p.at(399, 299), QColor(0, 0, 255));
+			const std::pair<QPoint, QColor> dots[] = { { { 0, 0 }, Qt::red }, { { 131, 299 }, Qt::red }, { { 135, 0 }, Qt::blue }, { { 399, 299 }, Qt::blue } };
+			if (std::all_of(std::begin(dots), std::end(dots), [&](const auto& d) { return p.at(d.first.x(), d.first.y()) == d.second; })) continue;
+			bad += QString("scale %1: %2; again: %3\n   ").arg(s).arg(Colors(p), Colors(w.Capture()));
 		}
+		QVERIFY2(bad.isEmpty(), qPrintable(bad));
 	}
 
 	void sizeToStoreWithPanel()
@@ -9821,8 +9838,15 @@ private Q_SLOTS:
 		const int width = 300, height = 220;
 		preview.view->setFixedSize(width, height);
 		QTRY_COMPARE(preview.view->size(), QSize(width, height));
-		Library::Click(preview.view, QPoint(min<int>(lround(x * width), width - 1), min<int>(lround((1 - y) * height), height - 1)));
-		QVERIFY(lib.IsSelected(picks.isEmpty() ? "c" : qPrintable(picks)));
+		// It has its size before the panel is as wide, and then the panel cuts it off
+		auto seen = [&] { return QString("%1 of %2 is visible, the panel is %3").arg(QTest::toString(preview.view->visibleRegion().boundingRect()),
+							QTest::toString(preview.view->size()), QTest::toString(preview.dock->geometry())); };
+		QTRY_VERIFY2(preview.view->visibleRegion().boundingRect() == preview.view->rect(), qPrintable(seen()));
+		const QPoint at(min<int>(lround(x * width), width - 1), min<int>(lround((1 - y) * height), height - 1));
+		QWidget * window = preview.view->window(), * under = window->childAt(preview.view->mapTo(window, at));
+		Library::Click(preview.view, at);
+		QVERIFY2(lib.IsSelected(picks.isEmpty() ? "c" : qPrintable(picks)), qPrintable(QString("shows %1; the click at %2 was on %3; %4").arg(
+				 QString::fromStdString(preview.Shows()), QTest::toString(at), under ? under->metaObject()->className() : "nothing", seen())));
 		QCOMPARE(preview.Shows(), picks.isEmpty() ? string("test/c") : "test/c/" + picks.toStdString());
 	}
 
@@ -9843,7 +9867,9 @@ private Q_SLOTS:
 			lib.Pick(name, m);
 			QCOMPARE(preview.Shows(), string(shows));
 			if (*shows)	QTRY_VERIFY2(draws.count > 0, name);
-			else		QVERIFY(preview.hint->isVisible() && preview.hint->size() == preview.view->size());	// Qt doesn't paint what it covers
+			else												// Qt doesn't paint what it covers. Its layout puts it there, a moment later.
+				QTRY_VERIFY2(preview.hint->isVisible() && preview.hint->size() == preview.view->size(),
+							 qPrintable(QString("%1: %2 over %3").arg(name, QTest::toString(preview.hint->geometry()), QTest::toString(preview.view->size()))));
 		};
 		pick("one.obj", Qt::NoModifier, "test/a/one.obj");
 		pick("a", Qt::NoModifier, "test/a");
@@ -10151,6 +10177,7 @@ private Q_SLOTS:
 		Doc doc = NewDoc();
 		FILL(doc);
 		QTreeView view;
+		view.ensurePolished();										// else it gets the colors of its class, which the Mac has, only at the first setPalette
 		WED_HierarchyModel model(doc.d->GetArchive(), doc.d, &view);
 		model.Fill("");
 		WED_Thing * hangar = doc.Find("Hangar"), * apt = hangar->GetParent();
@@ -11866,8 +11893,7 @@ private Q_SLOTS:
 		QCOMPARE(tree.Marked(), tree.Selected());
 
 		tree.Edit("Taxi");
-		QTest::keyClick(tree.Editor(), Qt::Key_End);
-		QVERIFY(!tree.Editor()->hasSelectedText());
+		tree.Editor()->deselect();
 		QCOMPARE(command(gui_SelectAll, Qt::Key_A, Qt::ControlModifier), QStringList());
 		QVERIFY(tree.Editor());
 		QCOMPARE(tree.Editor()->selectedText(), QString("Taxi"));
@@ -12520,10 +12546,13 @@ private Q_SLOTS:
 			for (auto& [what, times] : best) if (times > limit[what]) all << QString("%1: %2 times the measure, not %3").arg(QString::fromStdString(what)).arg(times).arg(limit[what]);
 			return all;
 		};
-		for (int round = 0; round < 3 && (!round || !slow().isEmpty()); ++round)		// again if something was slow: it can be the machine
+		// Again if something was slow: it can be the machine. A laptop's processor ran at 1 GHz instead of 4 for 0.2 to 0.5 s now and then, and the
+		// measures before and after such an action know nothing of it. Three times in a row that hit the same action, so each round starts later.
+		for (int round = 0; round < 8 && (!round || !slow().isEmpty()); ++round)
 		{
 			if (round)
 			{
+				QThread::msleep(200 * round);
 				doc.w->HandleCommand(gui_Undo);
 				changed(wed_Change_Any);
 				QCOMPARE(rows(), 0);
@@ -13921,9 +13950,16 @@ private Q_SLOTS:
 			else box->escapeButton()->click();				// "Save changes ..."
 		});
 		connect(&watch, &QTimer::timeout, WakeLoops);		// the Mac's own box waits for an event
-		auto hooks = qScopeGuard([] { gPlatformModalHooks = &kHooks; });
+		auto hooks = qScopeGuard([had = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs)]
+		{
+			gPlatformModalHooks = &kHooks;
+			QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, had);
+		});
 		if (real)
 		{
+			// On the Mac no timer of Qt runs in AppKit's own box if it opens inside of a call of processEvents, and QTest makes such calls.
+			// WED's loops are those of QEventLoop::exec, where they do run.
+			if (APL) QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
 			watch.start(50);
 			gPlatformModalHooks = nullptr;
 		}
@@ -13934,10 +13970,17 @@ private Q_SLOTS:
 			if (by.startsWith("Return, then"))
 			{
 				using Later = QWindowSystemInterface::AsynchronousDelivery;
-				QWindowSystemInterface::handleKeyEvent<Later>(doc.Window(), QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r");
+				if (APL && by.endsWith("Ctrl+S"))				// there Qt asks for shortcuts before it queues a key, so they are none in the queue
+					QMetaObject::invokeMethod(qApp, [win = doc.Window()]
+					{
+						QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(win, QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r");
+						QWindowSystemInterface::handleShortcutEvent(win, 0, Qt::Key_S, Qt::ControlModifier, 0, 0, 0, "\x13");
+					}, Qt::QueuedConnection);
+				else
+					QWindowSystemInterface::handleKeyEvent<Later>(doc.Window(), QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r");
 				if (by.endsWith("map"))
 					QWindowSystemInterface::handleMouseEvent<Later>(doc.Window(), at, doc.Window()->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress);
-				else
+				else if (!APL)
 				{
 					QWindowSystemInterface::handleKeyEvent<Later>(doc.Window(), QEvent::KeyPress, Qt::Key_S, Qt::ControlModifier, "\x13");
 					QWindowSystemInterface::handleKeyEvent<Later>(doc.Window(), QEvent::KeyRelease, Qt::Key_S, Qt::ControlModifier);
@@ -13970,8 +14013,8 @@ private Q_SLOTS:
 		QVERIFY(doc.Find("Main") && !doc.Find("09/27"));
 		QTRY_VERIFY(!editor);
 		QVERIFY(tree.model->HasRow(doc.Find("Meanwhile")->GetID()));		// filled after it
-		if (by == "Tab") QVERIFY(tree.Editor() && tree.Editor()->hasFocus());
-		else			 QVERIFY(!tree.Editor());
+		QCOMPARE(tree.Editor() != nullptr, by == "Tab");
+		if (by == "Tab") QTRY_VERIFY(tree.Editor()->hasFocus());	// once the window is active again
 		QVERIFY(!XWin::IsBusy());
 		if (by.startsWith("row")) QCOMPARE(Selected(doc), string("Tower"));		// the document knows it too
 		if (by.startsWith("row")) QVERIFY(tree.IsOnly("Tower"));
@@ -13981,7 +14024,7 @@ private Q_SLOTS:
 			for (const char * name : { "Tower", "Taxi", "Hangar" }) QCOMPARE(IsSet(doc.Find(name), "Locked"), (by == "lock, Ctrl") == (string(name) != "Tower"));
 		}
 		if (by.endsWith("Ctrl+S")) QVERIFY(!doc.d->IsDirty());
-		if (by.contains("map")) QVERIFY(ImplOf(doc.w)->content->hasFocus());	// that is where the user is now
+		if (by.contains("map")) QTRY_VERIFY(ImplOf(doc.w)->content->hasFocus());	// that is where the user is now
 		if (by == "strip") Library::Click(StripButtonOf(tree.dock), StripButtonOf(tree.dock)->rect().center());		// opens it again
 		ToFront(tree.dock);
 		Front(doc);
@@ -14363,6 +14406,7 @@ private Q_SLOTS:
 				Library::Click(lib.packs, lib.packs->rect().center());
 				keep.Stop();
 				lib.packs->hidePopup();
+				QTRY_VERIFY(!QApplication::activePopupWidget());		// the Mac's style flashes the row first
 			}
 			else if (where == "margin")				Library::Click(box, QPoint(1, 1));
 			else if (where == "hierarchy")			Hierarchy(doc).Click("Taxi");
@@ -15197,7 +15241,11 @@ private Q_SLOTS:
 		QTest::newRow("lower") << QStringList({ "1300", "900", "260", "867", "450", "850" }) << QSize(1300, 500) << 0 << QStringList({ "260", "-50" });			// from the top
 		QTest::newRow("still fits") << QStringList({ "1800", "900", "300", "1200", "450", "300" }) << QSize(1500, 800) << 0 << QStringList({ "300", "300" });
 		QTest::newRow("dragged") << QStringList({ "1800", "900", "900", "1200", "450", "300" }) << QSize() << 400 << QStringList();
-		QTest::newRow("contradictory") << QStringList({ "1000", "900", "600", "550", "450", "300" }) << QSize() << 0 << QStringList({ "450", "300" });
+		QTest::newRow("contradictory") << QStringList({ "1000", "600", "600", "550", "450", "300" }) << QSize() << 0 << QStringList({ "450", "300" });
+		// On a screen without room for those
+		QTest::newRow("narrower, small") << QStringList({ "960", "600", "320", "640", "300", "200" }) << QSize(620, 600) << 0 << QStringList();
+		QTest::newRow("lower, small") << QStringList({ "960", "600", "192", "640", "300", "550" }) << QSize(960, 400) << 0 << QStringList({ "192", "-50" });
+		QTest::newRow("dragged, small") << QStringList({ "960", "600", "400", "640", "300", "200" }) << QSize() << 200 << QStringList();
 	}
 	void splittersFitAfterResize()
 	{
@@ -15205,6 +15253,7 @@ private Q_SLOTS:
 		QFETCH(QSize, resized);
 		QFETCH(int, drag);
 		QFETCH(QStringList, expected);
+		NEED_SCREEN(stored[0].toInt(), stored[1].toInt());
 		const char * keys[] = { "window/width", "window/height", "window/main_split", "window/main_split2", "window/prop_split", "window/prev_split" };
 		Doc doc = NewDoc();
 		FILL(doc);
@@ -15274,22 +15323,25 @@ private Q_SLOTS:
 		QTest::addColumn<QSize>("by");						// how much smaller the window gets
 		QTest::addColumn<QString>("then");					// what happens while it is small
 		QTest::addColumn<int>("drag");						// of the splitter beside the properties, to the left
-		const QStringList usual({ "1800", "900", "300", "1200", "450", "300" }), large({ "9000", "5000", "4000", "5000", "2500", "1666" }),
-			strip({ "1800", "900", "300", "1750", "450", "300" });
+		const QSize screen = QGuiApplication::primaryScreen()->availableGeometry().size();
+		const bool small = screen.width() < 1800 || screen.height() < 900;		// then all at about half the size
+		auto scaled = [=](int w) { return small ? w / 2 : w; };
+		const QStringList usual = small ? QStringList({ "1000", "600", "160", "660", "300", "200" }) : QStringList({ "1800", "900", "300", "1200", "450", "300" }), large({ "9000", "5000", "4000", "5000", "2500", "1666" }),
+			strip = small ? QStringList({ "1000", "600", "160", "950", "300", "200" }) : QStringList({ "1800", "900", "300", "1750", "450", "300" });
 		for (const char * p : { "closed", "left", "floating" })
 		{
-			for (int w : { 1300, 1100, 850 }) QTest::addRow("%s, %d", p, w) << p << usual << QSize(1800 - w, 0) << "" << 0;
-			QTest::addRow("%s, lower", p) << p << usual << QSize(0, 400) << "" << 0;
+			for (int w : { 1300, 1100, 850 }) QTest::addRow("%s, %d", p, w) << p << usual << QSize(scaled(1800 - w), 0) << "" << 0;
+			QTest::addRow("%s, lower", p) << p << usual << QSize(0, small ? 200 : 400) << "" << 0;
 			QTest::addRow("%s, larger than the screen", p) << p << large << QSize(100, 100) << "" << 0;
 			QTest::addRow("%s, wider than the screen", p) << p << QStringList({ "9000", "900", "300", "600", "450", "300" }) << QSize(100, 100) << "" << 0;
 			QTest::addRow("%s, half as wide", p) << p << QStringList({ "4000", "900", "100", "150", "450", "300" }) << QSize(100, 100) << "" << 0;
-			QTest::addRow("%s, 850, dragged", p) << p << usual << QSize(950, 0) << "" << -40;
+			QTest::addRow("%s, 850, dragged", p) << p << usual << QSize(scaled(950), 0) << "" << -40;
 		}
-		QTest::newRow("left, 850, dragged wider") << "left" << usual << QSize(950, 0) << "" << 20;
-		QTest::newRow("closed, 1100, dragged") << "closed" << usual << QSize(700, 0) << "" << 60;
-		QTest::newRow("larger than the screen, dragged") << "closed" << large << QSize(100, 100) << "" << 300;
-		QTest::newRow("docked and closed") << "closed" << usual << QSize(900, 0) << "dock" << 0;
-		QTest::newRow("opened by the mouse") << "closed" << strip << QSize(300, 0) << "hover" << 0;
+		QTest::newRow("left, 850, dragged wider") << "left" << usual << QSize(scaled(950), 0) << "" << 20;
+		QTest::newRow("closed, 1100, dragged") << "closed" << usual << QSize(scaled(700), 0) << "" << 60;
+		QTest::newRow("larger than the screen, dragged") << "closed" << large << QSize(100, 100) << "" << scaled(300);
+		QTest::newRow("docked and closed") << "closed" << usual << QSize(scaled(900), 0) << "dock" << 0;
+		QTest::newRow("opened by the mouse") << "closed" << strip << QSize(scaled(300), 0) << "hover" << 0;
 	}
 	void splittersComeBack()								// with the size of the window, except for one the user has dragged
 	{
@@ -15298,7 +15350,7 @@ private Q_SLOTS:
 		QFETCH(QSize, by);
 		QFETCH(QString, then);
 		QFETCH(int, drag);
-		NEED_SCREEN(1800, 900);							// it makes such a window up to 950 narrower
+		NEED_SCREEN(1000, 600);
 		const char * keys[] = { "window/x_loc", "window/y_loc", "window/width", "window/height",
 								"window/main_split", "window/main_split2", "window/prop_split", "window/prev_split" };
 		stored = QStringList({ "40", APL ? "950" : "30" }) + stored;
@@ -15389,7 +15441,7 @@ private Q_SLOTS:
 		QStringList now = saved();
 		if (drag)
 		{
-			if (stored[2] == "1800") QCOMPARE(now[5].toInt(), 1800 - dragged);
+			if (stored[2] != "9000") QCOMPARE(now[5].toInt(), stored[2].toInt() - dragged);
 			QVERIFY(now[5].toInt() < stored[5].toInt() == (dragged > right_before));
 			now[4] = stored[4];
 			now[5] = stored[5];
@@ -15409,6 +15461,7 @@ private Q_SLOTS:
 
 	void oldHierarchySplitterStays()						// that of older versions, above the properties. This one has nothing there, so nothing here may change it.
 	{
+		NEED_SCREEN(1300, 900);
 		Doc doc = NewDoc();
 		FILL(doc);
 		const string file = doc.File();
@@ -15710,12 +15763,23 @@ private Q_SLOTS:
 		Open(doc);
 		doc.Select("Taxi");
 		doc.d->Save();								// now these are the program's, too
-		CloseAll();
 		string xml = ReadFile(file);
+		QString where;								// if it isn't stored so: how it is, and how a second later
+		for (int n = 0; n < 2 && std::any_of(begin(keys), end(keys), [&](const char * k) { return Attribute(xml, k) != "99999"; }); ++n)
+		{
+			for (XWinQtImpl * im : Windows())
+				if (im->owner == doc.w || dynamic_cast<WED_MapPreviewWindow *>(im->owner))
+					where += QString("%1 at %2, visible %3, maximized %4; ").arg(im->owner == doc.w ? "document" : "preview", QTest::toString(im->geometry())).arg(im->isVisible()).arg(im->isMaximized());
+			for (const char * k : keys) where += QString("%1=%2 ").arg(k, QString::fromStdString(Attribute(ReadFile(file), k)));
+			where += "\n   ";
+			QTest::qWait(1000);
+			doc.d->Save();
+		}
+		CloseAll();
 		for (const char * k : keys)
 		{
 			string line = string("<pref name=\"") + k + "\" value=\"99999\"/>";
-			QVERIFY(xml.find(line) != string::npos);
+			QVERIFY2(xml.find(line) != string::npos, qPrintable(where));
 			xml.erase(xml.find(line), line.size());
 		}
 		QFile f(QString::fromStdString(file));

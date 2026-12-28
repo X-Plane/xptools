@@ -735,15 +735,29 @@ private Q_SLOTS:
 		QTemporaryDir dir;
 		const QString folder = QFileInfo(dir.path()).canonicalFilePath() + "/\xC3\xBC";
 		QVERIFY(QDir().mkdir(folder));
-		OnDialog<QFileDialog>([](QFileDialog *)
+		// OK as soon as the panel was there once gave the folder above this one. Probably it knows its folder only a moment later, as AppKit shows it from
+		// another process. So wait until it says the right one.
+		QString chosen;
+		int looked = 0;
+		OnDialog<QFileDialog>([&](QFileDialog *)
 		{
-			id app = Send((id) objc_getClass("NSApplication"), "sharedApplication");
-			((void (*)(id, SEL, long)) objc_msgSend)(app, sel_registerName("stopModalWithCode:"), 1);		// NSModalResponseOK
-			QAbstractEventDispatcher::instance()->wakeUp();
+			QTimer * wait = new QTimer(mTimers.get());
+			connect(wait, &QTimer::timeout, this, [&, wait]
+			{
+				id url = ModalPanel() ? Send(ModalPanel(), "URL") : nullptr;
+				chosen = url ? QString::fromUtf8((const char *) Send(Send(url, "path"), "UTF8String")) : "nothing";
+				if (QFileInfo(chosen).canonicalFilePath() != folder && ++looked < 100) return;
+				wait->stop();
+				id app = Send((id) objc_getClass("NSApplication"), "sharedApplication");
+				((void (*)(id, SEL, long)) objc_msgSend)(app, sel_registerName("stopModalWithCode:"), 1);		// NSModalResponseOK
+				QAbstractEventDispatcher::instance()->wakeUp();
+			});
+			wait->start(50);
 		});
 		char path[1024] = "";
 		QCOMPARE(GetFilePathFromUser(getFile_PickFolder, "Pick", "Choose", 0, path, sizeof(path), folder.toUtf8().constData()), 1);
-		QCOMPARE(QFileInfo(QString::fromUtf8(path)).canonicalFilePath(), folder);
+		QVERIFY2(QFileInfo(QString::fromUtf8(path)).canonicalFilePath() == folder,
+				 qPrintable(QString("%1 instead of %2; the panel had %3 after %4 looks").arg(QString::fromUtf8(path), folder, chosen).arg(looked)));
 		QVERIFY2(!QString::fromUtf8(path).endsWith('/'), path);
 	}
 

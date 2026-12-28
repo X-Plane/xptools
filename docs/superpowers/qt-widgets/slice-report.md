@@ -116,8 +116,8 @@ Most important first. Each has its way back in `decisions.md`.
 
 ## Not checked
 
-- **Windows and macOS: not tried by hand in this work.** CI builds WED on both. It runs both test programs on Windows, and on the Mac only `XWinQtTest`:
-  **`WEDQtTest`, and with it every test of the library, the dialogs and the hierarchy, has never run on a Mac.** The next task changes that.
+- **Windows and macOS: not tried by hand in this work.** CI builds WED on both and runs both test programs there. On the Mac `WEDQtTest` ran for the first time in run 17:
+  692 passed, 14 failures, 51 skipped. Its screen is small (1024 x 684), and no test there can drag in the tree.
 - **The MCP phases and the comparison with the old program run in no CI,** only by hand on Linux.
 - The real desktop. The virtual display runs the same KWin; GNOME, other window managers and several screens were not tried.
 - Input methods other than IBus with Korean, and any on X11.
@@ -417,7 +417,7 @@ The parity test and AddressSanitizer ran before the fixes of the final review, t
 | System | Built | Tests |
 |---|---|---|
 | Windows | everything | both programs (run 9: `WEDQtTest` 641 passed, `XWinQtTest` 575) |
-| Mac | WED, the tools and `XWinQtTest` | only `XWinQtTest`. **`WEDQtTest` is neither built nor run there, so no test of the hierarchy has ever run on a Mac** (until the next task changes it) |
+| Mac | WED, the tools and `XWinQtTest` | only `XWinQtTest`. `WEDQtTest` since run 17 |
 | Linux, X11 and Wayland | everything | both programs |
 
 No CI runs the MCP phases or the parity test.

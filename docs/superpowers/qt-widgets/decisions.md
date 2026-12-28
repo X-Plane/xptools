@@ -992,7 +992,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 - **Question:** the plan wants no action on 50 000 objects to take more than 150 ms. But a laptop that gets hot takes three times as long for everything, and the test then failed by chance. What does it compare with?
 - **Choice:** with the machine itself. Before and after each action it measures a fixed piece of work of the same kind, only with Qt: fill a plain list with 20 000 rows and draw it (about 9 ms here). The number of times that an action takes this is nearly the same on a fast and on a slow clock.
-- **When it fails:** an action takes more than 1.6 times what is usual for it, three times in a row. "Usual" stands beside each action in the test. The longest one is 12 times the measure, about 110 ms here. Where the variable `CI` is set, twice that, as other compilers make other code.
+- **When it fails:** an action takes more than 1.6 times what is usual for it, eight times in a row (three until 2026-12-28: the processor of the computer here sometimes runs at a quarter of its speed for up to 0.5 s, see `bigHierarchy`). "Usual" stands beside each action in the test. The longest one is 12 times the measure, about 110 ms here. Where the variable `CI` is set, twice that, as other compilers make other code.
 - **Tried:** with each action twice as slow, all fail with 2000 groups except "all folders close" (4 ms, too short to judge). With 15 groups only 10 of 19 fail, so a slower action can go unnoticed there. With 12 busy programs on 12 cores everything took 2.5 times as long, and the test passed. It also passed with 24, but with limits that were changed after that.
 - **What a failure means:** look for something that is now done for each object or for each folder, such as a layout. A new version of Qt can change it too, as it changes the measure.
 - **No longer checked:** the 150 ms themselves. The test prints the milliseconds.
@@ -1372,3 +1372,12 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Options:** write such a file by hand; give the second airport one key more in front, so the same key has another number.
 - **Choice:** the second. It fails if the number of one airport is used for the other.
 - **Reverse:** `deletesTheRightKey`.
+
+## 138. On the Mac `renameAsks` answers Qt's own box, not AppKit's (2026-12-28, part 8, Task 12)
+
+- **Question:** which way can a test answer a question that comes while `QTest` handles a key? In AppKit's box no timer of Qt runs then, so the test hung.
+- **Options:** `Qt::AA_DontUseNativeDialogs` for this test; send the key from a loop of `QEventLoop::exec`, where timers do run; skip these rows on the Mac.
+- **Choice:** the first, only on the Mac and only for the rows with a real box.
+- **Reason:** the rows are about what WED does while a box is open, and all 17 can run. What a user gets, AppKit's box out of a real event loop, has its own tests in `XWinQtTest`.
+- **Not tested:** AppKit's box during the end of an edit in the tree.
+- **Reverse:** the line with the attribute in `renameAsks`.

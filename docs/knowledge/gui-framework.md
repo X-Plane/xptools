@@ -450,7 +450,11 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   the window has it: on X11 KWin 6.8 then took it away for good, seen in `headless.sh`; why is not known.
 
 - **`WEDQtTest` on the Mac** runs only in CI, through `test/qt/run_wed_tests_here.py`. A test that blocks the main thread also stops its own watchdog, so the script looks from outside: it prints where the program was (`sample`, or macOS's
-  crash report) and starts it again with the tests after that one. `GetApplicationPath` is the folder of the bundle there, so a test that starts the program again uses `ThisProgram`. An alert is AppKit's own: a timer that closes it must call `WakeLoops` too.
+  crash report) and starts it again with the other rows of that test and the tests after it. `GetApplicationPath` is the folder of the bundle there, so a test that starts the program again uses `ThisProgram`. An alert is AppKit's own: a timer that closes it must call `WakeLoops` too.
+  - **Nothing can close such an alert if it opens inside a call of `processEvents`:** Qt's timers and posted events then wait until that call ends (`QCocoaEventDispatcherPrivate::runLoopTimerCallback`), and `keyClick` and
+    `qWait` are such calls. WED's own loops are those of `QEventLoop::exec`, where they do run. So such a test sets `Qt::AA_DontUseNativeDialogs` (`renameAsks`).
+  - Its screen has room for only 1024 x 684. `NEED_SCREEN` skips a test that wants more.
+  - A key in Qt's queue is never a shortcut there: Qt looks for shortcuts before it queues the key. End doesn't move the caret in a `QLineEdit`. A combo box closes its popup only after it has flashed the row.
 - **`WEDQtTest` in parts:** `test/qt/run_wed_tests.py` runs all of it on X11 and Wayland in four to five minutes, side by side, each part on a display of its own that draws in software. For the tests:
   - Each document opens with 800 x 500 (`SetDefaultWindow` in `init`), whatever the last test has saved. Without a graphics card the time goes with the size of the windows. A test that needs more room sets it before `NewDoc`.
   - Wait for a condition, not for a time. Fixed waits are only for "nothing happens afterwards".
