@@ -338,6 +338,14 @@ bool	XWinQtImpl::event(QEvent * e)
 	case QEvent::Resize:				// the layout has resized the content by now
 		if (ready) SendSize();
 		break;
+	case QEvent::ThemeChange:			// Qt tells only windows, and a docked panel would keep the buttons of its title: black ones on black
+		for (const Panel& p : panels)
+			if (!p.dock->isWindow())
+			{
+				QEvent change(QEvent::StyleChange);
+				QCoreApplication::sendEvent(p.dock, &change);
+			}
+		break;
 	case QEvent::LayoutRequest:			// Qt has moved the panels by now, and draws them right after this
 		if (!panels.empty()) SettlePanels();
 		break;

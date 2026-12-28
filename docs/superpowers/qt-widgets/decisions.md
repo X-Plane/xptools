@@ -1543,6 +1543,14 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Cost:** the user's setting of Windows for this one animation has no effect in our programs. Menus still follow theirs.
 - **Reverse:** `setEffectEnabled` in `XQt_Init`.
 
+## 158. Only docked panels hear of a change between light and dark (2026-12-28, fixes for Windows)
+
+- **Question:** the float and close buttons of a docked panel kept the colour of the old theme, as Qt tells only windows of the change. Who gets a `StyleChange` then?
+- **Options:** all widgets that are no windows; the docked panels.
+- **Choice:** the docked panels, from their window. A `StyleChange` makes lists and open editors lay out again, and nothing else was seen to keep an old colour.
+- **Cost:** the ">>" of a strip that is too short for its buttons can keep the old colour. By Qt's source a `StyleChange` wouldn't help there; not tried.
+- **Reverse:** `ThemeChange` in `XWinQtImpl::event`.
+
 ## 160. Several choices: when their popup closes, and who gets them (2026-12-28, part 9, Task 9)
 
 - **Question:** the old menu closed at each tick, and each was a step. Now one ticks in a popup that stays open. What does each way to close it do?

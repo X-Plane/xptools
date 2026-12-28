@@ -549,6 +549,9 @@ returns at once on all systems. Only a native menu runs a loop in it, and by Qt 
 Not tried on a Mac. The styles of Windows would roll the list out in 150 ms. It is no popup until then, so keys go to the box and clicks to what is behind the list, and Qt shows it at the
 end even if `hidePopup` was called meanwhile. So `XQt_Init` turns `UI_AnimateCombo` off, for all boxes (decision 157). Fusion and the Mac's style don't have it.
 
+- **A change between light and dark:** Qt sends `ThemeChange` to windows only, and a `QDockWidget` takes new icons for its title only at `StyleChange`. The Windows 11 style draws these icons
+  with a font, in the colour of the text at that time, so a docked panel kept black buttons on black. `XWinQtImpl::event` sends its docked panels a `StyleChange` (decision 158, `titleButtonsFollowTheme`). The strips
+  follow by themselves, and the map's tool icons have the same colours in both.
 - Use `XQt_WindowAround(widget)`, not `widget->window()`: that is the dock widget if the panel floats.
 - A floating panel is a window of its own and gets active instead of the document's. On X11 it stays on the screen when its window is only
   hidden; `~XWin` hides it.

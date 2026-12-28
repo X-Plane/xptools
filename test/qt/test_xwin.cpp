@@ -30,6 +30,8 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QStackedWidget>
+#include <QStyle>
+#include <QStyleHints>
 #include <QTabBar>
 #include <QToolBar>
 #include <QToolButton>
@@ -2365,6 +2367,42 @@ private Q_SLOTS:
 		QVERIFY(!second->isVisible() && w.Dock()->isVisible());
 		w.ClickButton("second");
 		QTRY_VERIFY(front());
+	}
+
+	void titleButtonsFollowTheme_data()
+	{
+		QTest::addColumn<bool>("to_dark");
+		QTest::newRow("to dark") << true;
+		QTest::newRow("to light") << false;
+	}
+	void titleButtonsFollowTheme()						// while the window is open. They look as in a window that is made after the change.
+	{
+#if !IBM
+		QSKIP("only on Windows does Qt draw them with a font, and take the scheme that a program asks for at once");
+#endif
+		QFETCH(bool, to_dark);
+		struct Asked { ~Asked() { QGuiApplication::styleHints()->unsetColorScheme(); } } asked;
+		auto ask = [](bool dark) { QGuiApplication::styleHints()->setColorScheme(dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light); };
+		// Not the pixmap of the icon: that is drawn anew in any other size than the one on the screen
+		auto look = [](PanelWin& w, const char * button) { return w.Dock()->findChild<QAbstractButton *>(button)->grab().toImage(); };
+		const char * const buttons[] = { "qt_dockwidget_floatbutton", "qt_dockwidget_closebutton" };
+		ask(!to_dark);
+		PanelWin w, floats;
+		QVERIFY(w.Open() && floats.Open());
+		const QImage before[] = { look(w, buttons[0]), look(w, buttons[1]) };
+		floats.Dock()->setFloating(true);
+		ask(to_dark);
+		floats.Dock()->setFloating(false);
+		PanelWin fresh;
+		QVERIFY(fresh.Open());
+		QCoreApplication::processEvents();
+		for (int n = 0; n < 2; ++n)
+		{
+			const QImage now = look(w, buttons[n]);
+			if (QApplication::style()->inherits("QWindows11Style")) QVERIFY(now != before[n]);		// the Vista style, on older Windows, is always light
+			QCOMPARE(now, look(fresh, buttons[n]));
+			QCOMPARE(look(floats, buttons[n]), now);
+		}
 	}
 
 	void panelBehindAnother()
