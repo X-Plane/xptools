@@ -367,6 +367,8 @@ A column for each selected object, a row for each property that one of them has.
 - A taxiway whose sides have several lines, or a line on only some ({0, line}), has none chosen (index -1), and the box shows them as its placeholder. So each line can be picked for all sides.
 - **Pictures of lines:** the model has them as `DecorationRole` and then no `DisplayRole`; the text is still the tool tip and what `EditRole` gives. `WED_LinePicture` draws the 19 x 19 pictures of the old table on a grey plate (decision 152) and is null for "None" and for a line without a picture, which is then shown as text.
   `KeepColors` gives the icon a second picture for marked rows, as Qt would tint it.
+- **Pictures of taxi signs** (`WED_SignPicture`, decision 165) come the same way: front, a gap, back, as high as the text. It is null for a code that the parser refuses and for an empty sign, and the text is shown then. A sign that is wider than its column is cut off at the edge, as Qt neither shrinks a decoration nor
+  puts "..." behind it; the tool tip has the code. A picture for a table has to be whole logical pixels wide: a view gives it only such room and would scale it once more.
 - **`WED_PopupEditor` is an editor that needs more room than a cell:** a clear widget over the cell, so the stored value shows through, which owns a `Qt::Popup` frame with the content. It knows no table.
   - The frame is a child of the editor, so Qt's delegate takes the popup's focus for that of the editor and doesn't end the edit. But Qt hides only the editor when it is done with it, not its windows, so `hideEvent` closes the popup.
   - Return, Enter, Tab and Escape close the popup and are then sent to the editor in the cell. So the delegate's `eventFilter` handles them as for a field: who gets the value, held keys, the next cell. Without a delegate they end the edit through `on_end`, and so do a click outside, Alt+Down and F4 in both cases.
@@ -461,6 +463,10 @@ back to a plain `GUI_TextField`. That happens when `WED_Sign_Parser` rejects the
 the current value is missing from the line dictionary. So a malformed sign string is edited as raw
 text. Results come back through `GetData` → `AcceptEdit`. Enum and enum-set cells without a custom
 editor use `PopupMenuDynamic`.
+
+**Signs without a UI are in `WED_SignModel.h`:** `sign_data` (code to glyphs and back, widths, hit tests) and `sign_edit` (an edit: side, selection, colour, and where a separator may go). The map, `WED_DoMowGrass` and the old editor use them; new code should too, and not `WED_Sign_Editor.h`.
+- `from_code` followed by `to_code` can write a sign differently: `{@R,no-entry}` becomes `{no-entry,@R}`, and separators at an end, in pairs or at a change of colour go without an error. So only write a code back if the user has changed something.
+- `from_code` leaves the sign as it was if it returns false. `sign_edit::Insert` doesn't look if the colour is legal for the glyph (`parser_is_color_legal`), and it lets two separators stand side by side.
 
 ### Library browser (`WEDLibrary/`)
 `WED_LibraryPanel` is a `QTreeView` with a search field and a box with the libraries, in a dock panel. Its model (`LibraryModel` in

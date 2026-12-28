@@ -47,7 +47,7 @@
 #include "WED_EnumSystem.h"
 #include "WED_MapZoomerNew.h"
 #include "WED_ToolUtils.h"
-#include "WED_Sign_Editor.h"
+#include "WED_SignModel.h"
 
 
 #include "WED_AirportBeacon.h"

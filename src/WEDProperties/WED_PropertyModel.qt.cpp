@@ -3,6 +3,7 @@
 #include "WED_DialogUtils.qt.h"
 #include "WED_EnumSystem.h"
 #include "WED_PropertyDelegate.qt.h"
+#include "WED_SignWidget.qt.h"
 #include "WED_Thing.h"
 #include "WED_ToolUtils.h"
 #include "XWin.qt.h"
@@ -88,10 +89,13 @@ QVariant	WED_PropertyModel::data(const QModelIndex& at, int role) const
 	if (role == Qt::CheckStateRole)
 		return yes_no ? QVariant(int(cell.val.int_val ? Qt::Checked : cell.inherited ? Qt::PartiallyChecked : Qt::Unchecked)) : QVariant();
 	if (yes_no) return QVariant();
-	if ((role == Qt::DisplayRole || role == Qt::DecorationRole) && cell.info.prop_kind == prop_EnumSet && cell.info.domain == LinearFeature)
+	if (role == Qt::DisplayRole || role == Qt::DecorationRole)
 	{
-		const QPixmap lines = WED_LinePicture(cell.val.set_val, mView->fontMetrics().height() + 4, mView->devicePixelRatioF());
-		if (!lines.isNull()) return role == Qt::DecorationRole ? QVariant(lines) : QVariant();
+		QPixmap picture;
+		const int height = mView->fontMetrics().height();
+		if (cell.info.prop_kind == prop_EnumSet && cell.info.domain == LinearFeature)	picture = WED_LinePicture(cell.val.set_val, height + 4, mView->devicePixelRatioF());
+		else if (cell.info.prop_kind == prop_TaxiSign)									picture = WED_SignPicture(cell.val.string_val, height, mView->devicePixelRatioF());
+		if (!picture.isNull()) return role == Qt::DecorationRole ? QVariant(picture) : QVariant();
 	}
 	if (role == Qt::DecorationRole) return QVariant();
 	const QString text = QString::fromStdString(WED_PropertyText(GetThing(at), cell, role != Qt::EditRole));

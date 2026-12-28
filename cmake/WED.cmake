@@ -400,6 +400,10 @@ set (WED_SOURCES
 	src/WEDWindows/WED_StartWindow.h
 	src/WEDWindows/WED_Sign_Editor.cpp
 	src/WEDWindows/WED_Sign_Editor.h
+	src/WEDWindows/WED_SignModel.cpp
+	src/WEDWindows/WED_SignModel.h
+	src/WEDWindows/WED_SignWidget.qt.cpp
+	src/WEDWindows/WED_SignWidget.qt.h
 	src/WEDWindows/WED_Line_Selector.cpp
 	src/WEDWindows/WED_Line_Selector.h
 	src/WEDWindows/WED_Road_Selector.cpp

@@ -272,3 +272,4 @@
 2026-12-28 | update | A popup ends a gesture from the event loop, not inside its show → gui-framework.md
 2026-12-28 | fix | A maximized window from a larger screen keeps its stored size, and a full screen is stored as maximized → wed-ui-panes.md
 2026-12-28 | update | A new `<pref>` needs no higher `doc/xml_compatibility` → wed-object-model.md
+2026-12-28 | update | Taxi signs without a UI (`WED_SignModel.h`), and their pictures in the table of properties → wed-ui-panes.md, punch list

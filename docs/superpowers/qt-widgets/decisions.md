@@ -1614,3 +1614,11 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reason:** it is as wide as it can be there, so the size says nothing about what the user wants on the large screen. Splitters that he moves count as before. A real full screen at opening would hide menus and other programs unasked.
 - **Cost:** who makes a window smaller and then maximizes it finds the size of the file again, not that of the smaller one. That one was never stored for a maximized window.
 - **Reverse:** `GUI_Window::GetBoundsToStore`, `XWin::IsMaximized`.
+
+## 165. How the picture of a taxi sign is drawn (2026-12-28, part 9, Task 10)
+
+- **Question:** the plan draws each glyph scaled. What about the seams between them, the back side, and a sign that is wider than its column?
+- **Choice:** the sign is put together in the size of `taxi_sign.png` and scaled once, to whole logical pixels. The back follows the front after a gap, in the ratio that the old table had. It is as high as the text, as before, and keeps its colours in every theme and in a marked row. An empty sign shows its code.
+- **Reason:** glyphs that are scaled one by one have edges at fractions of a pixel, and the background shines through. At scales like 150 % Qt can still move the picture by half a pixel.
+- **Too wide:** it is cut off at the edge of the column, without "...". Making it smaller would make it unreadable. The tool tip has the code, and the column can be made wider.
+- **Reverse:** `WED_SignPicture` in `WED_SignWidget.qt.cpp`; the height is in `WED_PropertyModel::data`.

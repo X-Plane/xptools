@@ -95,6 +95,7 @@
 #include "WED_MapToolNew.h"
 #include "WED_Messages.h"
 #include "WED_Sign_Editor.h"
+#include "WED_SignWidget.qt.h"
 #include "WED_ToolInfoAdapter.h"
 #include "WED_Map.h"
 #include "WED_MapPreviewPane.h"
@@ -3727,6 +3728,64 @@ private Q_SLOTS:
 		QVERIFY(doc.Content() != before && !doc.Find("{@L}A"));
 		doc.d->GetUndoMgr()->Undo();
 		QVERIFY(doc.Content() == before);
+	}
+
+	void oldSignEditor()									// goes with it in part 10
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), R"([{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@L}A", "point.latitude": 42.001, "point.longitude": -71.001}}])"), string());
+		doc.Select("{@L}A");
+		QTest::qWait(50);
+		const QPoint cell = FindCell(doc, [](const GUI_CellContent& c, const string&) { return c.content_type == gui_Cell_TaxiText; });
+		QVERIFY(!cell.isNull());
+		Click(doc, cell);
+		WED_Sign_Editor * editor = FindEditor<WED_Sign_Editor>(doc);
+		QVERIFY(editor);
+		GUI_CellContent c;
+		auto code = [&] { editor->GetData(c); return c.text_val; };
+		int bounds[4];
+		editor->GetBounds(bounds);
+		const int left = bounds[0] + 16, top = bounds[3];
+
+		c.text_val = "no {sign";
+		QVERIFY(!editor->SetData(c));
+		QCOMPARE(code(), string("{@L}A"));
+		c.text_val = "{@L}A{@Y}BC{@@,@R}18";
+		QVERIFY(editor->SetData(c));
+
+		editor->MouseDown(left + 2 + 32 + 28, top - 20, 0);		// behind the B
+		doc.Type("d");
+		QCOMPARE(code(), string("{@L}A{@Y}BDC{@@,@R}18"));
+		doc.Key(Qt::Key_Left, Qt::ShiftModifier);
+		doc.Key(Qt::Key_Left, Qt::ShiftModifier);
+		doc.Key(Qt::Key_Backspace);
+		QCOMPARE(code(), string("{@L}A{@Y}C{@@,@R}18"));
+		doc.Key(Qt::Key_Backspace);								// the A, then nothing is before it
+		doc.Key(Qt::Key_Backspace);
+		QCOMPARE(code(), string("{@Y}C{@@,@R}18"));
+		doc.Key(Qt::Key_Delete);
+		doc.Key(Qt::Key_Delete);
+		QCOMPARE(code(), string("{@@,@R}18"));
+		doc.Key(Qt::Key_R, Qt::AltModifier);					// the color, and the letter too
+		doc.Type("3 ,");
+		doc.Key(Qt::Key_Left, Qt::AltModifier);
+		doc.Key(Qt::Key_9, Qt::KeypadModifier);
+		QCOMPARE(code(), string("{@R}R3_,{^l,^ru,@@}18"));
+		doc.Key(Qt::Key_Down);
+		doc.Type("|");											// not at the end
+		doc.Key(Qt::Key_Left);
+		doc.Type("|");
+		QCOMPARE(code(), string("{@R}R3_,{^l,^ru,@@}1|8"));
+		doc.Key(Qt::Key_L, Qt::AltModifier);
+		doc.Type("-Z");											// there is no such hyphen
+		QCOMPARE(code(), string("{@R}R3_,{^l,^ru,@@}1|{@L}LZ{@R}8"));
+		editor->MouseDown(left + 2, top - 62, 0);
+		editor->MouseDrag(left + 40, top - 62, 0);
+		editor->MouseDown(left + 1, top - 126 + 1, 0);			// the first of the palette: a yellow 0
+		QCOMPARE(code(), string("{@R}R3_,{^l,^ru,@@,@Y}0{@R}|{@L}LZ{@R}8"));
+		doc.Key(Qt::Key_Escape);
+		QVERIFY(doc.Find("{@L}A"));
 	}
 
 	void textFieldKeepsItsKeys()
@@ -16043,6 +16102,223 @@ private Q_SLOTS:
 			QVERIFY(t.IsClosed());
 		}), QStringList("Select"));
 		QVERIFY(t.Lists([&] { t.Cell("Type"); }));
+	}
+
+	void signModel_data()
+	{
+		QTest::addColumn<QString>("code");
+		QTest::addColumn<bool>("good");
+		QTest::addColumn<QString>("after");					// from_code and to_code. What WED wrote before this code was taken out of the sign editor
+		QTest::addColumn<int>("front");
+		QTest::addColumn<int>("back");
+		const auto row = [](const char * code, const char * after, int front, int back = 0) { QTest::newRow(*code ? code : "empty") << code << true << after << front << back; };
+		const auto bad = [](const char * code) { QTest::newRow(code) << code << false << "" << 0 << 0; };
+		row("{@L}A", "{@L}A", 32);
+		row("{@L}A{@Y,^r}B-C", "{@L}A{@Y,^r}B-C", 136);
+		row("{@L}B{@Y}TEST{@@,@R}18-22{@B}1", "{@L}B{@Y}TEST{@@,@R}18-22{@B}1", 136, 160);
+		row("{@R}09-27", "{@R}09-27", 128);
+		row("{@R}18{critical}", "{@R}18{critical}", 120);
+		row("{hazard,@Y}A{^lu,^u,^ru,^l,^r,^ld,^d,^rd}", "{hazard,@Y}A{^lu,^u,^ru,^l,^r,^ld,^d,^rd}", 288);
+		row("{@Y}A|B|{^r}", "{@Y}A|B|{^r}", 128);
+		row("{@B}5{@@,@B}6", "{@B}5{@@}6", 32, 32);
+		row("{@R,no-entry}ILS{r2,r3}", "{no-entry,@R}ILS{r2,r3}", 160);
+		row("{@Y}A,B{comma}C*D./_E", "{@Y}A,B,C*D./_E", 272);
+		row("{safety}{@L}Z9|8", "{safety,@L}Z9|8", 168);
+		row("{@Y}A{hazard}B", "{@Y}A{hazard}B", 128);
+		row("{@Y}|A||B|", "{@Y}A|B", 80);
+		row("{@Y}A|{@R}B", "{@Y}A", 32);
+		row("{@Y,A,B,@Y}C", "{@Y}ABC", 80);
+		row("{@Y}{@R}A", "{@R}A", 32);
+		row("{@Y}A{@@}", "{@Y}A", 32);
+		row("{@@,@Y}A", "{@@,@Y}A", 0, 32);
+		row("{@Y}A{@@}B{@Y}C", "{@Y}A{@@}BC", 32, 56);
+		row("{@Y,A,@@,@Y,A}", "{@Y}A{@@}A", 32, 32);
+		row("{@Y}", "", 0);
+		row("", "", 0);
+		bad("A");
+		bad("{@Y}a");
+		bad("{@B}A");
+		bad("{@L}-");
+		bad("{@Y}A{@@}B{@@}C");
+		bad("{@Y}A}");
+		bad("{@Y}A{hazard");
+		bad("{@Y}A{^r");
+		bad("{@Y}A{");
+		bad("{@Y}A{foo}");
+		bad("no {sign");
+		bad("{@Y}A|{@@}B");
+		bad("{@G}A");
+		bad("{@YA}");
+		bad("{@Y}A,,B{,C}");
+		bad("{@Y}@A");
+		bad("{@Y} A");
+	}
+
+	void signModel()
+	{
+		QFETCH(QString, code);
+		QFETCH(bool, good);
+		sign_data sign;
+		QCOMPARE(sign.from_code(code.toStdString()), good);
+		QFETCH(QString, after);
+		QCOMPARE(QString::fromStdString(sign.to_code()), after);
+		QTEST(sign.calc_width(0), "front");
+		QTEST(sign.calc_width(1), "back");
+		for (auto * side : { &sign.front, &sign.back })
+			for (const sign_token& t : *side) QVERIFY(lookup_glyph(t.glyph, t.color));
+
+		// What can't be read leaves the sign as it was
+		QVERIFY(sign.from_code("{@L}A"));
+		QCOMPARE(sign.from_code(code.toStdString()), good);
+		QCOMPARE(QString::fromStdString(sign.to_code()), good ? after : QString("{@L}A"));
+	}
+
+	void signEdits()										// the results are from before this code was taken out of the sign editor, too
+	{
+		const char * const code = "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}";
+		const struct { const char * name, * code; int side, start, end; char what; parser_glyph_t glyph; char color; const char * after; int start_after, end_after; char color_after; } edits[] = {
+			{ "beyond both ends", code, 0, -1, 99, 'M', glyph_Invalid, 'Y',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 0, 5, 'Y' },
+			{ "color of the glyph before", code, 0, 1, 1, 'M', glyph_Invalid, 'Y',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 1, 1, 'L' },
+			{ "nothing before keeps the color", code, 0, 0, 0, 'M', glyph_Invalid, 'B',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 0, 0, 'B' },
+			{ "selection backwards", code, 0, 3, 1, 'M', glyph_Invalid, 'L',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 3, 1, 'Y' },
+			{ "hazard has no color", code, 1, 3, 3, 'M', glyph_Invalid, 'Y',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 3, 3, 'R' },
+			{ "back is shorter", code, 1, 4, 5, 'M', glyph_Invalid, 'Y',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 3, 3, 'R' },
+			{ "erase nothing", code, 0, 2, 2, 'E', glyph_Invalid, 'Y',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 2, 2, 'Y' },
+			{ "erase", code, 0, 1, 3, 'E', glyph_Invalid, 'Y',  "{@L}A{@Y}-C{@@,@R}18{hazard}", 1, 1, 'Y' },
+			{ "erase backwards", code, 0, 3, 1, 'E', glyph_Invalid, 'R',  "{@L}A{@Y}-C{@@,@R}18{hazard}", 1, 1, 'R' },
+			{ "erase the back", code, 1, 0, 3, 'E', glyph_Invalid, 'Y',  "{@L}A{@Y,^r}B-C", 0, 0, 'Y' },
+			{ "insert", code, 0, 1, 1, 'I', glyph_D, 'Y',  "{@L}A{@Y}D{^r}B-C{@@,@R}18{hazard}", 2, 2, 'Y' },
+			{ "insert at the end", code, 1, 3, 3, 'I', glyph_leftup, 'R',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard,^lu}", 4, 4, 'R' },
+			{ "insert in place of a selection", code, 0, 4, 1, 'I', glyph_X, 'R',  "{@L}A{@R}X{@Y}C{@@,@R}18{hazard}", 2, 2, 'R' },
+			{ "insert without a color", code, 0, 3, 3, 'I', glyph_critical, 'I',  "{@L}A{@Y,^r}B{critical}-C{@@,@R}18{hazard}", 4, 4, 'I' },
+			{ "insert into nothing", "", 1, 0, 0, 'I', glyph_7, 'B',  "{@@,@B}7", 1, 1, 'B' },
+			{ "separator", code, 0, 3, 3, 'I', glyph_separator, 'Y',  "{@L}A{@Y,^r}B|-C{@@,@R}18{hazard}", 4, 4, 'Y' },
+			{ "separator in place of a selection", code, 0, 3, 4, 'I', glyph_separator, 'Y',  "{@L}A{@Y,^r}B|C{@@,@R}18{hazard}", 4, 4, 'Y' },
+			{ "separator at the start", code, 0, 0, 0, 'I', glyph_separator, 'L',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 0, 0, 'L' },
+			{ "separator at the end", code, 0, 5, 5, 'I', glyph_separator, 'Y',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 5, 5, 'Y' },
+			{ "separator in place of the end", code, 0, 3, 5, 'I', glyph_separator, 'Y',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 3, 5, 'Y' },
+			{ "separator of another color", code, 0, 3, 3, 'I', glyph_separator, 'R',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 3, 3, 'R' },
+			{ "separator between two colors", code, 0, 1, 1, 'I', glyph_separator, 'L',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 1, 1, 'L' },
+			{ "separator before a hazard", code, 1, 2, 2, 'I', glyph_separator, 'R',  "{@L}A{@Y,^r}B-C{@@,@R}18{hazard}", 2, 2, 'R' },
+			{ "separator between black ones", "{@B}12", 0, 1, 1, 'I', glyph_separator, 'B',  "{@B}12", 1, 1, 'B' },
+			{ "two separators", "{@Y}A|B", 0, 2, 2, 'I', glyph_separator, 'Y',  "{@Y}A||B", 3, 3, 'Y' },
+		};
+		for (const auto& k : edits)
+		{
+			sign_edit e;
+			QVERIFY(e.data.from_code(k.code));
+			e.side = k.side;
+			e.start = k.start;
+			e.end = k.end;
+			e.color = parser_color_t(k.color);
+			if (k.what == 'M')		e.Moved();
+			else if (k.what == 'E')	e.Erase();
+			else					e.Insert(k.glyph, parser_color_t(k.color));
+			QVERIFY2(e.data.to_code() == k.after && e.side == k.side && e.start == k.start_after && e.end == k.end_after && e.color == k.color_after,
+				qPrintable(QString("%1: %2, %3 to %4, %5").arg(k.name, e.data.to_code().c_str()).arg(e.start).arg(e.end).arg(QChar(char(e.color)))));
+		}
+	}
+
+	void signPicture()
+	{
+		const string code = "{@L}A{@Y,^r}B-C";
+		const QPixmap one = WED_SignPicture(code, 16, 2);
+		sign_data sign;
+		QVERIFY(sign.from_code(code));
+		QCOMPARE(one.size(), QSize(sign.calc_width(0), 32));
+		QCOMPARE(one.deviceIndependentSize(), QSizeF(sign.calc_width(0) / 2.0, 16));
+		const auto count = [](const QPixmap& p, std::function<bool(const QColor& c)> match)
+		{
+			const QImage dots = p.toImage();
+			int n = 0;
+			for (int y = 0; y < dots.height(); ++y) for (int x = 0; x < dots.width(); ++x) n += match(dots.pixelColor(x, y));
+			return n;
+		};
+		const auto yellow = [](const QColor& c) { return c.red() > 150 && c.green() > 120 && c.blue() < 110; };
+		const auto black = [](const QColor& c) { return c.red() < 60 && c.green() < 60 && c.blue() < 60; };
+		const auto red = [](const QColor& c) { return c.red() > 120 && c.green() < 90 && c.blue() < 90; };
+		const auto clear = [](const QColor& c) { return c.alpha() < 255; };
+		QVERIFY(count(one, yellow) > 500 && count(one, black) > 500);
+		QCOMPARE(count(one, red), 0);
+		QCOMPARE(count(one, clear), 0);						// no seams between the glyphs
+		QCOMPARE(count(WED_SignPicture(code, 17, 1.5), clear), 0);
+
+		// The border goes round both letters, and not between them
+		const QImage two = WED_SignPicture("{@Y}BC", 32, 1).toImage();
+		QCOMPARE(two.width(), 56);
+		for (int x : { 26, 27, 28, 29 }) QVERIFY(yellow(two.pixelColor(x, 16)));
+		QVERIFY(!yellow(two.pixelColor(0, 16)) && !yellow(two.pixelColor(55, 16)));
+
+		// Other sizes keep the shape, and the ratio of the screen is that which was asked for
+		for (int height : { 13, 16, 21, 40 })
+			for (qreal scale : { 1.0, 1.5, 2.0 })
+			{
+				const QPixmap p = WED_SignPicture(code, height, scale);
+				QCOMPARE(p.height(), qRound(height * scale));
+				QCOMPARE(p.width(), qRound(qRound(sign.calc_width(0) * height / 32.0) * scale));		// whole logical pixels, else a view scales it again
+				QCOMPARE(p.devicePixelRatio(), scale);
+			}
+
+		// The back is behind the front, with a gap
+		const QPixmap both = WED_SignPicture(code + "{@@,@R}18", 16, 2), back = WED_SignPicture("{@R}18", 16, 2);
+		QVERIFY(count(both, red) > 200 && both.width() > one.width() + back.width());
+		const auto dots = [](const QPixmap& p) { return p.toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied); };		// what is clear nowhere has another one
+		QCOMPARE(dots(both.copy(0, 0, one.width(), 32)), dots(one));
+		QCOMPARE(dots(both.copy(both.width() - back.width(), 0, back.width(), 32)), dots(back));
+		QCOMPARE(count(both, clear), (both.width() - one.width() - back.width()) * 32);
+
+		// All that can be on a sign has a picture of its own
+		QSet<QByteArray> seen;
+		int all = 0;
+		for (int g = glyph_A; g <= glyph_r3; ++g)
+			for (parser_color_t c : { sign_color_yellow, sign_color_red, sign_color_location, sign_color_black, sign_color_independent })
+			{
+				if (!parser_is_color_legal(parser_glyph_t(g), c) || g == glyph_separator) continue;		// a separator can't be alone
+				const string name = parser_name_for_glyph(parser_glyph_t(g));
+				const QImage dots = WED_SignPicture(c == sign_color_independent ? "{" + name + "}" : string("{@") + char(c) + "," + name + "}", 32, 1).toImage().convertToFormat(QImage::Format_RGB32);
+				QVERIFY2(!dots.isNull(), name.c_str());
+				seen << QByteArray(reinterpret_cast<const char *>(dots.constBits()), dots.sizeInBytes());
+				++all;
+			}
+		QCOMPARE(seen.size(), all);
+
+		for (const char * none : { "no {sign", "", "{@Y}", "{@B}A" }) QVERIFY2(WED_SignPicture(none, 16, 2).isNull(), none);
+	}
+
+	void signsInTheTable()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), R"([
+			{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@R}09-27{@@,@Y}B", "point.latitude": 42.011, "point.longitude": -71.001}},
+			{"class": "WED_AirportSign", "props": {"hierarchy.name": "not a sign", "point.latitude": 42.012, "point.longitude": -71.001}}])"), string());
+		SelectThings(doc, { "{@R}09-27{@@,@Y}B", "not a sign" });
+		PropertyTable t(doc, QSize(800, 500));
+		SHOW(t);
+		const auto column = [&](const char * name) { return t.model->Find(doc.Find(name)->GetID(), "Name").column(); };
+		const QModelIndex good = t.Find("Name", column("{@R}09-27{@@,@Y}B")), bad = t.Find("Name", column("not a sign"));
+		QVERIFY(!good.data().isValid());
+		QCOMPARE(good.data(Qt::EditRole).toString(), QString("{@R}09-27{@@,@Y}B"));
+		QVERIFY(good.data(Qt::ToolTipRole).toString().contains("09-27"));
+		QCOMPARE(bad.data().toString(), QString("not a sign"));
+		QVERIFY(!bad.data(Qt::DecorationRole).isValid());
+
+		const QPixmap picture = good.data(Qt::DecorationRole).value<QPixmap>();
+		QCOMPARE(picture.height(), qRound(t.table->fontMetrics().height() * t.table->devicePixelRatioF()));
+		QVERIFY(picture.deviceIndependentSize().height() < t.table->rowHeight(good.row()));
+
+		// The table draws it dot for dot, also in the marked cell
+		if (t.table->devicePixelRatioF() == qRound(t.table->devicePixelRatioF()))
+			for (const QModelIndex& current : { bad, good })
+			{
+				t.table->setCurrentIndex(current);
+				const QImage cell = t.table->viewport()->grab(t.table->visualRect(good)).toImage().convertToFormat(QImage::Format_RGB32);
+				const QImage front = picture.copy(0, 0, 40, picture.height()).toImage().convertToFormat(QImage::Format_RGB32);
+				bool found = false;
+				for (int y = 0; y <= cell.height() - front.height() && !found; ++y)
+					for (int x = 0; x < 20 && !found; ++x) found = cell.copy(x, y, front.width(), front.height()) == front;
+				QVERIFY(found);
+			}
 	}
 
 	void lines()
