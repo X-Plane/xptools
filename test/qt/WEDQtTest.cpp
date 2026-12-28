@@ -1436,6 +1436,8 @@ private Q_SLOTS:
 #include "WED_ToolUtils.h"
 #include "WED_UndoMgr.h"
 #include "WED_Version.h"
+#include "WED_XMLWriter.h"
+#include "WED_HierarchyUtils.h"
 #include "unzip.h"
 
 // The table of a property pane is private, but it is the only way to know what is in which cell.
@@ -5373,6 +5375,140 @@ private Q_SLOTS:
 		QVERIFY(lines_now == set<int>{ line_SolidYellow });
 		QVERIFY(doc.d->Save());
 		QCOMPARE(sAlerts.size(), 2);
+	}
+
+	static QString	Attributes(std::function<void(WED_XMLElement&)> add)	// as they are in the file
+	{
+		const QTemporaryDir dir;
+		const string path = dir.filePath("x.xml").toStdString();
+		if (FILE * f = fopen(path.c_str(), "w"))
+		{
+			{ WED_XMLElement e("x", 0, f); add(e); }
+			fclose(f);
+		}
+		return QString::fromUtf8(ReadAll(path)).trimmed();
+	}
+	void wholeNumbersInTheFile_data()
+	{
+		QTest::addColumn<int>("number");
+		for (int n : { 0, 1, -1, 9, 10, 99, -100, 81920, 1073741819, 1073741829, 1999999999, 2147483639, INT_MAX, -INT_MAX, INT_MIN }) QTest::addRow("%d", n) << n;		// INT_MIN never ended
+	}
+	void wholeNumbersInTheFile()
+	{
+		QFETCH(int, number);
+		QCOMPARE(Attributes([&](WED_XMLElement& e) { e.add_attr_int("n", number); }), QString("<x n=\"%1\"/>").arg(number));
+	}
+
+	// What WED wrote before 2026-12-28, for less than 81920
+	static string	OldDecimals(double value, int dec)
+	{
+		if (value == 0.0) return "0.0";
+		string whole, part;
+		const bool negative = value < 0;
+		if (negative) value = -value;
+		double add(0.5);
+		for (int i = 0; i < dec; ++i) add *= 0.1;
+		value += dec == 9 ? 0.0000000005 : add;
+		int ivalue = value;
+		value -= ivalue;
+		whole = std::to_string(ivalue);
+		while (dec--)
+		{
+			value *= 10.0;
+			const int digit = value;
+			value -= digit;
+			part += '0' + digit;
+		}
+		return (negative ? "-" : "") + whole + (part.empty() ? "" : "." + part);
+	}
+	void decimalsAreAsBefore()									// byte for byte
+	{
+		vector<double> values = { 0.0, 1e-12, -1e-12, 0.05, 0.5, 0.999999, 9.9999999999, 81919.0, 81919.4, 81919.499999, -81919.4 };
+		for (int n = 0; n < 82000; ++n) values.push_back(n * 0.99899 * (n & 1 ? 1 : -1));
+		for (int n = 0; n < 40000; ++n) values.push_back((n - 20000) * 0.0090000123);		// degrees
+		QStringList wrong;
+		QString expect = "<x";
+		const QString found = Attributes([&](WED_XMLElement& e)
+		{
+			for (int dec = 0; dec < 10; ++dec)
+				for (double v : values)
+				{
+					e.add_attr_double("n", v, dec);
+					expect += " n=\"" + QString::fromStdString(OldDecimals(v, dec)) + "\"";
+				}
+		});
+		const QStringList a = found.split(' '), b = (expect + "/>").split(' ');
+		QCOMPARE(a.size(), b.size());
+		for (int n = 0; n < a.size(); ++n) if (a[n] != b[n]) wrong << a[n] + " " + b[n];
+		QVERIFY2(wrong.isEmpty(), qPrintable(wrong.mid(0, 5).join(", ")));
+	}
+	void largeDecimals_data()
+	{
+		QTest::addColumn<double>("number");
+		QTest::addColumn<int>("decimals");
+		QTest::addColumn<QString>("text");						// empty: any that reads back as the same
+		QTest::newRow("last of the old way") << 81919.75 << 2 << "81919.75";
+		QTest::newRow("rounded up") << 81919.9999 << 2 << "81920.00";
+		QTest::newRow("first of the new way") << 81920.0 << 9 << "81920.000000000";
+		QTest::newRow("no decimals") << -100000.4 << 0 << "-100000";
+		QTest::newRow("100000") << 100000.0 << 3 << "100000.000";
+		QTest::newRow("5000000") << 5000000.0 << 2 << "5000000.00";
+		QTest::newRow("more than an int holds") << -4294967297.25 << 2 << "-4294967297.25";
+		QTest::newRow("1e300") << 1e300 << 9 << "";
+		QTest::newRow("-1e300") << -1e300 << 2 << "";
+	}
+	void largeDecimals()
+	{
+		QFETCH(double, number);
+		QFETCH(int, decimals);
+		QFETCH(QString, text);
+		const QString found = Attributes([&](WED_XMLElement& e) { e.add_attr_double("n", number, decimals); }).section('"', 1, 1);
+		if (!text.isEmpty()) QCOMPARE(found, text);
+		QVERIFY(QRegularExpression("^-?[0-9]+(\\.[0-9]+)?$").match(found).hasMatch());
+		QVERIFY2(fabs(found.toDouble() / number - 1) < 1e-4, qPrintable(found));
+	}
+
+	void oddNumbersAreSaved()									// 100000 became 18080, 5000000 something that no XML reader takes
+	{
+		Doc doc = NewDoc();
+		QVERIFY(ImportLines(doc, "OBJECT_MSL 0 -70.9 41.1 5 90"));
+		vector<WED_ObjPlacement *> objects;
+		CollectRecursive(WED_GetWorld(doc.d), back_inserter(objects));
+		QCOMPARE(int(objects.size()), 2);
+		auto set = [&](double msl, double heading)
+		{
+			objects[0]->StartOperation("Numbers");
+			objects[0]->SetName("Odd");
+			objects[0]->SetCustomMSL(msl, false);
+			objects[0]->SetHeading(heading);
+			objects[0]->CommitOperation();
+		};
+		for (double msl : { 100000.0, -5000000.0, 1e300 })
+		{
+			set(msl, 90);
+			QVERIFY(doc.d->Save() && doc.d->Save());
+			QVERIFY(sAlerts.isEmpty());
+			CloseAll();
+			Open(doc);
+			QVERIFY(doc.d && sAlerts.isEmpty());
+			objects = { dynamic_cast<WED_ObjPlacement *>(doc.Find("Odd")) };
+			QVERIFY(objects[0]);
+			QVERIFY2(fabs(objects[0]->GetCustomMSL() / msl - 1) < 1e-9, qPrintable(QString::number(objects[0]->GetCustomMSL())));
+		}
+		// No text can stand for these. They are left out, and the user hears of it once.
+		set(std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity());
+		QVERIFY(doc.d->Save() && doc.d->Save());
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY2(sAlerts[0].contains("'Odd': Elevation") && sAlerts[0].contains("'Odd': heading"), qPrintable(sAlerts[0]));
+		QVERIFY(sAlertsInCommand.isEmpty());
+		CloseAll();
+		Open(doc);
+		QVERIFY(doc.d);
+		QCOMPARE(sAlerts.size(), 1);
+		objects = { dynamic_cast<WED_ObjPlacement *>(doc.Find("Odd")) };
+		QVERIFY(objects[0]);
+		QCOMPARE(objects[0]->WED_GISPoint_Heading::GetHeading(), 0.0);
+		QCOMPARE(objects[0]->GetCustomMSL(), 0.0);
 	}
 
 	void openingWhileTheDiskIsAway()							// that isn't a new package: WED would write an empty one over it

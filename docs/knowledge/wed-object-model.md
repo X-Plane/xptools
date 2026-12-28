@@ -326,6 +326,11 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
     `value` fails. Reading then gives the constructor's default. It is collected in
     `gUnnamedValues`, and `Save` names object and property to the user, once until the list changes.
     A bitfield with such a member still writes -1, which reads as all members.
+  - A number that is not finite (NaN, infinity) is left out and told in the same way (`WED_PropDoubleText::ToXML`, decision 204):
+    the reader knows only digits and one point, no `nan` and no exponent. All other numbers can be written.
+  - The fast division in `WED_XMLElement::add_attr_double` is right only below 81920, so larger numbers go through `snprintf`. Until
+    2026-12-29 100000 was saved as 18080, and 5000000 as `289&.00`, which made the file unreadable. Don't change what is written for
+    smaller ones: `decimalsAreAsBefore` compares it with the old code. `add_attr_int` crashed on -2^31 and wrote `/` for a last 9 in some numbers above 2^30.
   - Renaming a property's XML element or attribute name silently resets it to the default in
     every old file.
   - Several properties share one sub-element through `add_or_find_sub_element` (for example

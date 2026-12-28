@@ -1672,3 +1672,11 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Also:** the old table of properties crashed when it drew such a value. It shows nothing now.
 - **Cost:** the value of the newer WED is lost. The message says so before the scenery is closed.
 - **Reverse:** `ToXML` of `WED_PropIntEnum` and `WED_PropIntEnumSet`.
+
+## 204. Saving a number that is not finite (2026-12-29, old bugs in files)
+
+- **Question:** NaN and infinity can get into a document from an import. WED saved them as 40960. What should be in the file?
+- **Choice:** as in 203: the value is left out, and the user hears which object and property that was. The message now says "no valid value" for both.
+- **Compatibility:** reading gives the constructor's default, in every version. No new content, so `doc/xml_compatibility` stays. Numbers below 81920 are written byte for byte as before, larger ones were wrong.
+- **Not done:** a file that already has a wrong number stays as it is. What the number was is lost.
+- **Reverse:** `ToXML` of `WED_PropDoubleText`.

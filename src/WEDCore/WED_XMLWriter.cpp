@@ -24,6 +24,7 @@
 #include "WED_XMLWriter.h"
 #include "AssertUtils.h"
 #include "GUI_Unicode.h"
+#include <cmath>
 /*
 	PERFORMANCE NOTES:
 
@@ -300,15 +301,12 @@ void					WED_XMLElement::add_attr_int(const char * name, int value)
 		char c[32];             // suffcient digits to hold even -2^31
 		char *p = c+sizeof(c);
 		bool negative =  value < 0;
-		if(negative) value = -value;
+		unsigned int left = negative ? 0u - value : value;		// -2^31 has no positive int
 
-		while (value != 0)
+		while (left != 0)
 		{
-//			int remainder =  value / 10;
-			int remainder =  ((long long) value * 214748365) >> 31;  // works for all 32bit ints, takes 4 CPU clocks, rather than 22 for IDIV
-			int this_digit = value - 10 * remainder;
-			*--p = '0' + this_digit;
-			value = remainder;
+			*--p = '0' + left % 10;		// compilers make a multiplication of it. The one that was here failed for some numbers above 2^30.
+			left /= 10;
 		}
 		if(negative) *--p = '-';
 		attrs.push_back(make_pair(name, string(p, c+sizeof(c)-p)));
@@ -326,6 +324,8 @@ void					WED_XMLElement::add_attr_double(const char * name, double value, int de
 	DebugAssert(name && *name);	
 #endif
 	DebugAssert(!flushed);
+	DebugAssert(std::isfinite(value));		// the caller has to tell the user
+	if(!std::isfinite(value)) return;		// WED's reader knows no text for these
 	if(value == 0.0)
 		attrs.push_back(make_pair(name, string("0.0")));
 	else
@@ -334,6 +334,7 @@ void					WED_XMLElement::add_attr_double(const char * name, double value, int de
 #if FAST_PRINTF_REPLACEMENTS
 		char *p = c+sizeof(c)-dec-1;
 		bool negative =  value < 0;
+		const double exact = value;
 		if(negative) value = -value;
 
 		char *dp = p;
@@ -350,6 +351,14 @@ void					WED_XMLElement::add_attr_double(const char * name, double value, int de
 			for(int i = 0; i < dec; ++i)
 				add *= 0.1;
 			value += add;
+		}
+
+		if(value >= 81920.0)		// too much for the fast division below
+		{
+			vector<char> text(snprintf(NULL, 0, "%.*f", dec, exact) + 1);
+			snprintf(text.data(), text.size(), "%.*f", dec, exact);
+			attrs.push_back(make_pair(name, string(text.data())));
+			return;
 		}
 
 		int ivalue = value;

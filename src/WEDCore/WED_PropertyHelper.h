@@ -41,8 +41,8 @@
 
 class	WED_PropertyHelper;
 
-// While this is set, ToXML adds each property here that has a value without a name (-1, from a file of a newer WED or an import). It leaves the
-// value out, as no text can stand for it: reading the file gives the default, or a set without that member.
+// While this is set, ToXML adds each property here that has a value without a name (-1, from a file of a newer WED or an import), or one that is
+// no finite number. It leaves the value out, as no text can stand for it: reading the file gives the default, or a set without that member.
 inline vector<pair<WED_PropertyHelper *, const char *> > *	gUnnamedValues = nullptr;
 class	IOWriter;
 class	IOReader;

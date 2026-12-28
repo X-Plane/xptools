@@ -32,6 +32,7 @@
 #include "MathUtils.h"
 #include "XESConstants.h"
 #include <algorithm>
+#include <cmath>
 
 static string	DescOrNothing(int value)
 {
@@ -405,7 +406,10 @@ void 		WED_PropDoubleText::WriteTo(IOWriter * writer)
 void		WED_PropDoubleText::ToXML(WED_XMLElement * parent)
 {
 	WED_XMLElement * xml = parent->add_or_find_sub_element(GetXmlName());
-	xml->add_attr_double(GetXmlAttrName(),value,mDecimals);
+	if (std::isfinite(value))
+		xml->add_attr_double(GetXmlAttrName(),value,mDecimals);
+	else if (gUnnamedValues)
+		gUnnamedValues->push_back(make_pair(GetParent(), GetWedName()));
 }
 
 bool		WED_PropDoubleText::WantsAttribute(const char * ele, const char * att_name, const char * att_value)

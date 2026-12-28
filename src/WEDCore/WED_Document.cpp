@@ -348,7 +348,7 @@ bool	WED_Document::Save(void)
 			const int count = std::count(left_out.begin(), left_out.end(), '\n');
 			size_t end = 0;
 			for (int n = 0; n < min(count, 5); ++n) end = left_out.find('\n', end) + 1;
-			DoUserAlert(("Saved. But WED doesn't know these settings, so they are not in the file:\n" + left_out.substr(0, end) +
+			DoUserAlert(("Saved. But these settings have no valid value, so they are not in the file:\n" + left_out.substr(0, end) +
 				(count > 5 ? "and " + to_string(count - 5) + " more. WED_Log.txt has all of them.\n" : "") +
 				"When you open the scenery again, they have their default values.").c_str());
 		}
@@ -908,7 +908,7 @@ string		WED_Document::WriteXML(FILE * xml_file)
 			string name;
 			t->GetName(name);
 			lines.push_back(string(t->HumanReadableType()) + " '" + name + "': " + prop + "\n");
-			LOG_MSG("E/Doc not in the file, unknown value: %s of object %d, %s '%s'\n", prop, t->GetID(), t->HumanReadableType(), name.c_str());
+			LOG_MSG("E/Doc not in the file, no valid value: %s of object %d, %s '%s'\n", prop, t->GetID(), t->HumanReadableType(), name.c_str());
 		}
 		else
 			lines.push_back(string(prop) + "\n");
