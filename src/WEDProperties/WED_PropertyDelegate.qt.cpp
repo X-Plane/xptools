@@ -6,6 +6,7 @@
 
 #include <QComboBox>
 #include <QHeaderView>
+#include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QLocale>
@@ -408,14 +409,17 @@ bool	WED_PropertyView::edit(const QModelIndex& at, EditTrigger trigger, QEvent *
 {
 	const bool key = (trigger == EditKeyPressed || trigger == AnyKeyPressed) && editTriggers() & trigger && at.flags() & Qt::ItemIsEditable;
 	if (!key) return WED_EditView::edit(at, trigger, e);
-	if (IsFile(at))
-	{
-		if (!static_cast<QKeyEvent *>(e)->isAutoRepeat()) AskForFile(at, IsForAll(static_cast<QKeyEvent *>(e)));
-		return true;
-	}
 	WED_PropertyCell cell;
 	ModelOf(at)->GetCell(at, cell);
 	const bool text = cell.info.prop_kind == prop_String || cell.info.prop_kind == prop_Int || cell.info.prop_kind == prop_Double;
+	// It can also be from an input method. A field has to show a letter that is still being composed, the others wait for it.
+	if (!text && e && e->type() == QEvent::InputMethod && static_cast<QInputMethodEvent *>(e)->commitString().isEmpty()) return false;
+	if (cell.info.prop_kind == prop_FilePath)
+	{
+		const QKeyEvent * press = e && e->type() == QEvent::KeyPress ? static_cast<QKeyEvent *>(e) : nullptr;
+		if (!press || !press->isAutoRepeat()) AskForFile(at, press && IsForAll(press));
+		return true;
+	}
 	if (!WED_EditView::edit(at, trigger, text ? e : nullptr)) return false;		// a letter would change the choice
 	if (QComboBox * box = qobject_cast<QComboBox *>(WED_GetCellEditor(this))) box->showPopup();
 	return true;

@@ -1502,6 +1502,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Question:** when does the list open, and when does the edit end?
 - **Choice:** a click, F2, Space or a letter opens the list, as the old table did at a click. Tab only goes to the box, else a walk through the table would be one of lists. A choice from the list saves at once. A list that is closed without one ends the edit.
 - **But:** arrow keys and letters on the closed box only change what it shows, and that is saved like a typed text: by Return, Tab and a click elsewhere, not by Escape. Such a box stays open when its list is closed, so the change isn't lost.
+- **The letter that opens a list is dropped,** as it would change the choice before one sees the list. The next ones search in it.
 - **Not Qt's default:** the wheel over an open box scrolls the table. Qt would change the value without a click.
 - **Not tested on a Mac or on Windows.**
 - **Reverse:** `ChoiceBox`, and `edit` and `Clicked` of `WED_PropertyView`.
@@ -1512,3 +1513,11 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** a click, F2, Space and a letter. Tab only comes by, and the cell is the current one then. A held key asks once.
 - **Reason:** a dialog that comes up at Tab stops everybody who only goes through the table.
 - **Reverse:** `edit` of `WED_PropertyView`.
+
+## 155. A taxiway with a line on only some of its sides has none chosen (2026-12-28, part 9, Task 8)
+
+- **Question:** the cell shows the lines of all sides. What does the box show if they differ, or if some sides have none?
+- **Options:** the first line; none.
+- **Choice:** none. The box shows the names of what is there, in the pale colour of a placeholder, and each entry can be picked. It is then set on all sides, as in the old table.
+- **Reason:** with the first line shown as the choice, picking it would be no change, and nobody could put it on all sides.
+- **Reverse:** `SetEditor`, for `prop_EnumSet`.

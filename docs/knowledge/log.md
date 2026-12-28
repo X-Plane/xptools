@@ -253,3 +253,4 @@
 2026-12-28 | update | What becomes of an edit that ends while something else is being written, and `Detach` in a write → wed-ui-panes.md
 2026-12-28 | update | Table of properties: editors for choices, roads and lines, pictures of lines, and `on_file` → wed-ui-panes.md
 2026-12-28 | correction | `QComboBox::showPopup` runs no loop on the Mac in Qt 6.12.1 → gui-framework.md
+2026-12-28 | update | Table of properties: letters from an input method, and the keyboard on Wayland while a list is open → wed-ui-panes.md

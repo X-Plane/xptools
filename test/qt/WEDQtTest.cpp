@@ -48,6 +48,7 @@
 #include <QTextDocumentFragment>
 #include <QTreeView>
 #include <QVBoxLayout>
+#include <QInputMethodEvent>
 #include <QWheelEvent>
 #if !IBM
 #include <cxxabi.h>
@@ -2024,7 +2025,16 @@ struct PropertyTable {
 	}
 	// On Wayland the window has the keyboard back only some time after a list is closed
 	bool		HasFocus(void) const	{ return QTest::qWaitFor([&] { return table->hasFocus() && QGuiApplication::focusWindow() == window.windowHandle(); }); }
-	bool		IsClosed(void) const	{ return QTest::qWaitFor([&] { return !List() && !WED_GetCellEditor(table); }); }
+	bool		IsClosed(void) const	// and the window has the keyboard again
+	{
+		return QTest::qWaitFor([&] { return !List() && !WED_GetCellEditor(table) && QGuiApplication::focusWindow() == window.windowHandle(); });
+	}
+	void		Compose(const char * begun, const char * done) const	// what an input method sends, as for a dead key
+	{
+		QInputMethodEvent e(begun, {});
+		e.setCommitString(done);
+		QCoreApplication::sendEvent(table, &e);
+	}
 	void		Pick(int row, Qt::KeyboardModifiers m = Qt::NoModifier) const	// with the mouse. It has to come from somewhere else, as Qt takes a click right after the opening one for a double click.
 	{
 		QAbstractItemView * view = Box()->view();
@@ -15683,6 +15693,18 @@ private Q_SLOTS:
 			t.Key(Qt::Key_Escape);
 		}), none);
 
+		// A letter of an input method opens the list too, but only once it is one
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			t.table->setFocus();
+			t.table->setCurrentIndex(t.Find("Surface", column("09/27")));
+			t.Compose("^", "");
+			QVERIFY(!WED_GetCellEditor(t.table));
+			QVERIFY(t.Lists([&] { t.Compose("", "c"); }));
+			t.ListKey(Qt::Key_Escape);
+			QVERIFY(t.IsClosed());
+		}), none);
+
 		// A box that was only looked at doesn't write its old value back over a newer one
 		{
 			const QModelIndex at = t.Find("Surface", column("09/27"));
@@ -15938,6 +15960,8 @@ private Q_SLOTS:
 				for (bool repeat : { false, true, true }) QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyPress, Qt::Key_O, Qt::NoModifier, "o", repeat);
 				QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyRelease, Qt::Key_O, Qt::NoModifier, "o");
 			}), one);
+			QCOMPARE(asks([&] { t.Compose("^", ""); }), none);		// a letter of an input method, once it is one
+			QCOMPARE(asks([&] { t.Compose("", "o"); }), one);
 			QCOMPARE(asks([&]										// Tab only comes by
 			{
 				t.table->setCurrentIndex(t.model->index(file.row() - 1, 0));
