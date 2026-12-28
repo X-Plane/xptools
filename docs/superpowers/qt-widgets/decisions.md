@@ -227,6 +227,7 @@ One entry per open choice, in this form:
 - **Consequence:** KWin on X11 maximizes a window that fills the whole screen when it appears. A file from a larger screen opens like that now. Its stored
   size stays.
 - **Reverse:** `Show()` and `HasStoredSize` in the constructor of `WED_DocumentWindow`.
+- **Changed by 159:** also maximized if the file says so.
 
 ## 22. The library is a `QTreeView` on a `QStandardItemModel` (2026-12-25, Task 5c)
 
@@ -1550,6 +1551,17 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** the docked panels, from their window. A `StyleChange` makes lists and open editors lay out again, and nothing else was seen to keep an old colour.
 - **Cost:** the ">>" of a strip that is too short for its buttons can keep the old colour. By Qt's source a `StyleChange` wouldn't help there; not tried.
 - **Reverse:** `ThemeChange` in `XWinQtImpl::event`.
+
+## 159. A maximized document window opens maximized again (2026-12-28, fixes for Windows)
+
+- **Question:** only place and size were stored, and a stored size means a normal window (decision 21). So each new document, which opens maximized, came back as a normal one.
+- **Options:** the document preference `window/maximized` beside the size of the maximized window; the same with the size of the normal window; both sizes.
+- **Choice:** the first. Always written, as 0 or 1. If a file has a size of its own, the flag is read from that file only, else a file of an older version would get the flag of the last document.
+- **Reason:** the splitters and the panels are stored for the size of the window as it was. With the normal size, a wide property pane would be cut off or need numbers of its own.
+- **Cost:** "restore down" after opening gives a window about as large as the screen, as such a file has opened until now. The normal size is forgotten, as before.
+  And a window that KWin on X11 has maximized by itself (21) is stored as maximized, so it also opens so on a larger screen.
+- **`doc/xml_compatibility` stays at 205:** it is one more `<pref>`, no class, property or enum. Older versions keep a preference that they don't know, and lose nothing.
+- **Reverse:** `window/maximized` in `WED_DocumentWindow.cpp`.
 
 ## 160. Several choices: when their popup closes, and who gets them (2026-12-28, part 9, Task 9)
 

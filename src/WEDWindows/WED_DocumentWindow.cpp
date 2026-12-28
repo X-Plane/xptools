@@ -257,6 +257,11 @@ WED_DocumentWindow::WED_DocumentWindow(
 	XWin::SetPanelLayout(GUI_GetPrefString("qt","document_panels",""));
 	if (inDocument->ReadIntPref("window/x_loc", INT_MIN, IDocPrefs::pref_type_doc) == INT_MIN)
 		PositionWasNotStored();
+	// Files of older versions have a size without this. Theirs mustn't get it from the document that was saved last.
+	const bool own_size = inDocument->ReadIntPref("window/width", 0, IDocPrefs::pref_type_doc) > 0;
+	if (HasStoredSize(inDocument) &&
+		inDocument->ReadIntPref("window/maximized", 0, own_size ? IDocPrefs::pref_type_doc : IDocPrefs::pref_type_doc | IDocPrefs::pref_type_global))
+		Maximize();
 
 	if (zw[0] <= 0 || zw[1] <= 0) XWin::GetClientSize(zw,zw+1);		// a broken file
 
@@ -765,6 +770,7 @@ void	WED_DocumentWindow::ReceiveMessage(
 		prefs->WriteIntPref("window/prev_split",OldSplit(mStoredSplit[3], mOldSplitRoom[2], zw[1]));
 		prefs->WriteIntPref("window/width",zw[0]);
 		prefs->WriteIntPref("window/height",zw[1]);
+		prefs->WriteIntPref("window/maximized",XWin::IsMaximized());		// always: a 0 must replace an earlier 1
 	}
 	else if(inMsg == msg_DocLoaded)
 	{

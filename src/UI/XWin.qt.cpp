@@ -1060,6 +1060,9 @@ void	XWin::Resize(int inWidth, int inHeight)
 	im->SendSize();						// callers place their panes right after this
 }
 
+void	XWin::Maximize(void)			{ mImpl->setWindowState(mImpl->windowState() | Qt::WindowMaximized); }
+bool	XWin::IsMaximized(void) const	{ return mImpl->isMaximized(); }
+
 void	XWin::GetBounds(int * outX, int * outY)
 {
 	if (outX) *outX = mImpl->size[0];

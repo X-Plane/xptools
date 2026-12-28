@@ -198,9 +198,12 @@ hierarchy-closed set, and export target round-trip through doc prefs on `msg_Doc
 **global**, so the export target of whichever document loaded or saved last applies. The window also
 writes `doc/xml_compatibility` and warns on open when the file came from a newer WED.
 A window whose position the system doesn't tell (Wayland, `XWin::HasKnownPosition()`) keeps the stored one when it is
-saved, and a document without a stored size opens maximized. The constructor builds everything in a hidden window and calls `Show()` once
-the window has its size and panel layout. Don't show it earlier: on X11 a slow window manager then still sends an older size, and Qt makes a
-wide panel narrower for good. KWin on X11 maximizes a window that fills the whole screen when it appears; the stored size stays as it is. The splitters are stored in pixels, so they only fit the size that
+saved, and a document without a stored size opens maximized. So does one with `window/maximized` 1, which each save writes
+as 0 or 1. `window/width` and the splitters are then those of the maximized window, so "restore down" after opening gives a window about as large as the screen. If a file has its own
+`window/width`, the flag is read from the file only: files of older versions have none, and would get that of the document that was saved last. Older versions ignore the flag but
+write it back as it was, so a file made smaller there still opens maximized here. The constructor builds everything in a hidden window and calls `Show()` once
+the window has its size and panel layout. `Maximize` comes after `SetBoundsSafe`, as `XWin::Resize` ends the maximized state. Don't show it earlier: on X11 a slow window manager then still sends an older size, and Qt makes a
+wide panel narrower for good. KWin on X11 maximizes a window that fills the whole screen when it appears; the stored size stays as it is, but a save then stores it as maximized. The splitters are stored in pixels, so they only fit the size that
 was saved with them.
 
 The layout of the dock panels is per user, not per document: Qt's `saveState()` in the global pref `qt/document_panels`, read by the constructor and

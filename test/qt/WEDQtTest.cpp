@@ -2602,7 +2602,7 @@ class RunningWEDTests : public QObject {
 	// screen: slow to draw without a graphics card. 0: as if WED has never saved one.
 	static void	SetDefaultWindow(int w, int h)
 	{
-		const pair<const char *, int> prefs[] = { { "x_loc", 100 }, { "y_loc", 100 }, { "width", w }, { "height", h },
+		const pair<const char *, int> prefs[] = { { "x_loc", 100 }, { "y_loc", 100 }, { "width", w }, { "height", h }, { "maximized", 0 },
 			{ "main_split", w / 5 }, { "main_split2", w * 2 / 3 }, { "prop_split", h / 2 }, { "prev_split", h / 3 } };
 		for (auto& p : prefs) GUI_SetPrefString("doc_prefs", (string("window/") + p.first).c_str(), to_string(p.second).c_str());
 		XQt_MakeSharedCurrent();				// it makes the fonts anew
@@ -19078,6 +19078,97 @@ private Q_SLOTS:
 		doc.w->GetClientSize(client, client + 1);
 		QCOMPARE(atoi(Attribute(xml, "window/width").c_str()), client[0]);
 		QCOMPARE(atoi(Attribute(xml, "window/height").c_str()), client[1]);
+	}
+
+	void maximizedComesBack_data()
+	{
+		QTest::addColumn<int>("stored");			// width before the user maximizes it, 0: a new document, which opens so
+		QTest::newRow("new document") << 0;
+		QTest::newRow("by the user") << 700;
+	}
+	void maximizedComesBack()
+	{
+		QFETCH(int, stored);
+		SetDefaultWindow(stored, stored ? 400 : 0);
+		Doc doc = NewDoc();
+		FILL(doc);
+		const string file = doc.File();
+		auto fills = [&]
+		{
+			XWinQtImpl * im = ImplOf(doc.w);
+			return im->isMaximized() && im->width() >= im->screen()->availableGeometry().width() - 2 && im->size[0] == im->content->width();
+		};
+		auto right = [&] { return ImplOf(doc.w)->size[0] - FindPane<GUI_Splitter>(doc.w)->GetSplitPoint(); };
+		auto save = [&]
+		{
+			doc.d->Save();
+			QStringList now;
+			const string xml = ReadFile(file);
+			for (const char * k : { "window/width", "window/height", "window/main_split2" }) now << QString::fromStdString(Attribute(xml, k));
+			return now;
+		};
+		auto reopen = [&]
+		{
+			CloseAll();
+			Open(doc);
+			QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+			WaitUntilOpened(doc);
+		};
+		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+		if (stored) ImplOf(doc.w)->showMaximized();
+		QTRY_VERIFY(fills());
+		WaitUntilOpened(doc);
+		const int panes = right();
+		const QStringList prefs = save();
+		for (int n = 0; n < 2; ++n)
+		{
+			reopen();
+			QTRY_VERIFY(fills());
+			QCOMPARE(right(), panes);
+			QCOMPARE(save(), prefs);
+		}
+		if (IBM)									// from the task bar it is maximized again
+		{
+			ImplOf(doc.w)->showMinimized();
+			QTRY_VERIFY(!doc.Window()->isExposed());
+			QCOMPARE(save(), prefs);
+			reopen();
+			QTRY_VERIFY(fills());
+		}
+
+		// A new document is like the last one, but a file of an older version isn't
+		Doc other = NewDoc();
+		QTRY_VERIFY(ImplOf(other.w)->isMaximized());
+		const string old = other.File();
+		other.d->Save();
+		CloseAll();
+		string xml = ReadFile(old);
+		const string key = "<pref name=\"window/maximized\" value=\"1\"/>";
+		QVERIFY(xml.find(key) != string::npos);
+		xml.erase(xml.find(key), key.size());
+		QFile f(QString::fromStdString(old));
+		QVERIFY(f.open(QIODevice::WriteOnly) && f.write(xml.data(), xml.size()) == xml.size());
+		f.close();
+		SetPrefs(old, { { "window/width", "700" }, { "window/height", "400" } });
+		Open(other);
+		QVERIFY(QTest::qWaitForWindowExposed(other.Window()));
+		QTest::qWait(300);
+		QVERIFY(!ImplOf(other.w)->isMaximized());
+		QCOMPARE(ImplOf(other.w)->width(), 700);
+
+		// Nor does it come back once the user has made it a normal window
+		reopen();
+		QTRY_VERIFY(fills());
+		ImplOf(doc.w)->showNormal();
+		QTRY_VERIFY(!ImplOf(doc.w)->isMaximized());
+		ImplOf(doc.w)->resize(700, 400);			// KWin would maximize one that fills the screen
+		QTRY_COMPARE(ImplOf(doc.w)->QWidget::size(), QSize(700, 400));
+		QTest::qWait(300);
+		save();
+		reopen();
+		QTest::qWait(300);
+		QVERIFY(!ImplOf(doc.w)->isMaximized());
+		QCOMPARE(ImplOf(doc.w)->width(), 700);
 	}
 
 	void missingPositionIsStoredAsShown()		// not as another document left it

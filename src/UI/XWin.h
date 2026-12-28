@@ -82,7 +82,9 @@ public:
 			void			SetTitle(const char * inTitle);
 			void			SetFilePath(const char * inFilePath,bool modified);
 			void			MoveTo(int inX, int inY);
-			void			Resize(int inWidth, int inHeight);			// the client size
+			void			Resize(int inWidth, int inHeight);			// the client size. The window isn't maximized after it.
+			void			Maximize(void);								// a hidden window: when it is shown
+			bool			IsMaximized(void) const;					// also while it is minimized, if it was before
 			void			ForceRefresh(void);
 			void			UpdateNow(void);
 			void			SetTimerInterval(double seconds);
