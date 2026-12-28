@@ -1,6 +1,8 @@
 #include "WED_PropertyModel.qt.h"
 #include "WED_Archive.h"
 #include "WED_DialogUtils.qt.h"
+#include "WED_EnumSystem.h"
+#include "WED_PropertyDelegate.qt.h"
 #include "WED_Thing.h"
 #include "WED_ToolUtils.h"
 #include "XWin.qt.h"
@@ -78,7 +80,7 @@ bool	WED_PropertyModel::GetCell(const QModelIndex& at, WED_PropertyCell& out) co
 
 QVariant	WED_PropertyModel::data(const QModelIndex& at, int role) const
 {
-	if (role != Qt::DisplayRole && role != Qt::EditRole && role != Qt::ToolTipRole && role != Qt::CheckStateRole && role != Qt::ForegroundRole) return QVariant();
+	if (role != Qt::DisplayRole && role != Qt::DecorationRole && role != Qt::EditRole && role != Qt::ToolTipRole && role != Qt::CheckStateRole && role != Qt::ForegroundRole) return QVariant();
 	WED_PropertyCell cell;
 	if (!GetCell(at, cell)) return QVariant();
 	if (role == Qt::ForegroundRole) return cell.can_edit ? QVariant() : QVariant(WED_PaleText(mView));
@@ -86,6 +88,12 @@ QVariant	WED_PropertyModel::data(const QModelIndex& at, int role) const
 	if (role == Qt::CheckStateRole)
 		return yes_no ? QVariant(int(cell.val.int_val ? Qt::Checked : cell.inherited ? Qt::PartiallyChecked : Qt::Unchecked)) : QVariant();
 	if (yes_no) return QVariant();
+	if ((role == Qt::DisplayRole || role == Qt::DecorationRole) && cell.info.prop_kind == prop_EnumSet && cell.info.domain == LinearFeature)
+	{
+		const QPixmap lines = WED_LinePicture(cell.val.set_val, mView->fontMetrics().height() + 4, mView->devicePixelRatioF());
+		if (!lines.isNull()) return role == Qt::DecorationRole ? QVariant(lines) : QVariant();
+	}
+	if (role == Qt::DecorationRole) return QVariant();
 	const QString text = QString::fromStdString(WED_PropertyText(GetThing(at), cell, role != Qt::EditRole));
 	return role == Qt::ToolTipRole ? WED_TextTip(text) : QVariant(text);
 }

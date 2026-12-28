@@ -48,6 +48,7 @@
 #include <QTextDocumentFragment>
 #include <QTreeView>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 #if !IBM
 #include <cxxabi.h>
 #include <execinfo.h>
@@ -2000,6 +2001,46 @@ struct PropertyTable {
 		return nullptr;
 	}
 	string		Current(void) const		{ return table->currentIndex().isValid() ? model->GetName(table->currentIndex().row()) : string(); }
+
+	// The box of a choice, and its list, which is a popup
+	QComboBox *	Box(void) const			{ return qobject_cast<QComboBox *>(WED_GetCellEditor(table)); }
+	static QWidget *	List(void)		{ return QApplication::activePopupWidget(); }
+	void		ListKey(int key, Qt::KeyboardModifiers m = Qt::NoModifier) const	// keyClick would go on with a window that is gone by then
+	{
+		if (!List()) return;
+		qt_handleKeyEvent(List()->windowHandle(), QEvent::KeyPress, key, m);
+		qt_handleKeyEvent(window.windowHandle(), QEvent::KeyRelease, key, m);
+	}
+	bool		Lists(std::function<void(void)> open) const			// true if this opens the list
+	{
+		KeepPopup keep;
+		open();
+		const bool there = QTest::qWaitFor([&] { return List() && Box() && Box()->view()->window() == List(); });
+		if (QGuiApplication::platformName() == "wayland") QTest::qWaitFor([&] { return List() && QGuiApplication::focusWindow() == List()->windowHandle(); });		// it gets the keyboard, some time later
+		QTest::qWait(50);													// it stays
+		if (!there || !List() || !Box()) return false;
+		Box()->view()->setCurrentIndex(Box()->model()->index(Box()->currentIndex(), 0));		// the system can say that its mouse is over another one
+		return true;
+	}
+	// On Wayland the window has the keyboard back only some time after a list is closed
+	bool		HasFocus(void) const	{ return QTest::qWaitFor([&] { return table->hasFocus() && QGuiApplication::focusWindow() == window.windowHandle(); }); }
+	bool		IsClosed(void) const	{ return QTest::qWaitFor([&] { return !List() && !WED_GetCellEditor(table); }); }
+	void		Pick(int row, Qt::KeyboardModifiers m = Qt::NoModifier) const	// with the mouse. It has to come from somewhere else, as Qt takes a click right after the opening one for a double click.
+	{
+		QAbstractItemView * view = Box()->view();
+		const QModelIndex at = view->model()->index(row, 0);
+		view->scrollTo(at);
+		QWindow * list = List()->windowHandle();
+		const QPoint to = view->viewport()->mapTo(List(), view->visualRect(at).center());
+		QTest::mouseMove(list, to + QPoint(40, 0));
+		QTest::mouseMove(list, to);
+		auto button = [&](QEvent::Type type, Qt::MouseButtons down)			// and nothing from the event loop yet
+		{
+			QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(list, to, list->mapToGlobal(to), down, Qt::LeftButton, type, m);
+		};
+		button(QEvent::MouseButtonPress, Qt::LeftButton);
+		button(QEvent::MouseButtonRelease, Qt::NoButton);
+	}
 };
 
 // Without a real drag, so on all systems. Qt refuses events without a source in InternalMove. Its rule that nothing can be dropped on what is dragged
@@ -14923,6 +14964,7 @@ private Q_SLOTS:
 			row("whole, comma")			<< "End Layer" << "2,9" << "Return" << 2.0 << "2.9" << false << german;
 			row("whole, comma, focus")	<< "End Layer" << "2,9" << "focus" << 2.0 << "2.9" << false << german;
 			row("whole, spaces, pasted")	<< "End Layer" << " 2 " << "paste" << 2.0 << "2" << false << german;
+			row("whole, negative")		<< "End Layer" << "-12.9" << "Return" << -12.0 << "-12.9" << false << german;
 			row("whole, only a fraction")	<< "End Layer" << "0.5" << "Return" << 0.0 << "0.5" << false << german;
 			row("whole, too large")		<< "End Layer" << "2147483648" << "Return" << 0.0 << "2147483648" << true << german;
 		}
@@ -15432,6 +15474,513 @@ private Q_SLOTS:
 			QVERIFY(t.Editor());
 			t.Leave();
 		}), QStringList());
+	}
+
+	static string	ThingsToChoose(void)					// JSON. In a function, as moc stumbles over it outside.
+	{
+		return R"JSON([
+			{"class": "WED_RoadNode", "ref": "e", "props": {"hierarchy.name": "R3", "point.latitude": 42.013, "point.longitude": -71.002}},
+			{"class": "WED_RoadNode", "ref": "f", "props": {"hierarchy.name": "R4", "point.latitude": 42.014, "point.longitude": -71.002}},
+			{"class": "WED_RoadEdge", "props": {"hierarchy.name": "Lane", "road_edge.resource": "lib/test/roads.net", "road_edge.sub_type": 5}, "sources": ["e", "f"]},
+			{"class": "WED_RoadNode", "ref": "g", "props": {"hierarchy.name": "R5", "point.latitude": 42.013, "point.longitude": -71.003}},
+			{"class": "WED_RoadNode", "ref": "h", "props": {"hierarchy.name": "R6", "point.latitude": 42.014, "point.longitude": -71.003}},
+			{"class": "WED_RoadEdge", "props": {"hierarchy.name": "Unknown", "road_edge.resource": "lib/test/roads.net", "road_edge.sub_type": 99}, "sources": ["g", "h"]},
+			{"class": "WED_Taxiway", "props": {"hierarchy.name": "Lined", "taxiway.surface": "Concrete"}, "children": [
+				{"class": "WED_AirportChain", "extra": {"closed": true}, "children": [
+					{"class": "WED_AirportNode", "props": {"point.latitude": 42.019, "point.longitude": -71.0, "markings.marking": ["Solid Yellow"]}},
+					{"class": "WED_AirportNode", "props": {"point.latitude": 42.019, "point.longitude": -71.001, "markings.marking": ["Solid Yellow"]}},
+					{"class": "WED_AirportNode", "props": {"point.latitude": 42.020, "point.longitude": -71.001, "markings.marking": ["Solid Yellow"]}}]}]}])JSON";
+	}
+	// The names of the roads are not in the order of their numbers
+	#define ROADS_LIBRARY	{ { "library.txt", "A\n800\nLIBRARY\n\nEXPORT lib/airport/lines/1_solid_yellow.lin line.lin\nEXPORT lib/test/roads.net roads.net\n" }, { "line.lin", "A\n850\nLINE_PAINT\n" }, \
+							  { "roads.net", "A\n800\nROADS\n\nROAD_TYPE 7 10 20 0 1 1 1\n#VROAD secondary\nROAD_DRAPED 0 3 0 0\nROAD_DRAPE_CHOICE 0 7\n#VROAD primary\nROAD_DRAPED 0 5 0 0\nROAD_DRAPE_CHOICE 0 7\n" \
+								"#VROAD local\nROAD_DRAPED 0 8 0 0\nROAD_DRAPE_CHOICE 0 7\n" } }, "Resources/default scenery/TestDefault"
+	void	WithChoices(Doc& doc)							// needs ROADS_LIBRARY
+	{
+		doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ThingsToEdit().c_str()), string());
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ThingsToChoose().c_str()), string());
+	}
+	#define CHOICES(doc)	do { WithChoices(doc); if (QTest::currentTestFailed()) return; } while (0)
+
+	void choices()
+	{
+		ExtraLibrary lib(ROADS_LIBRARY);
+		Doc doc;
+		CHOICES(doc);
+		SelectThings(doc, { "09/27", "Apron", "Road", "Unknown" });
+		PropertyTable t(doc, QSize(700, 600));
+		SHOW(t);
+		const auto column = [&](const char * name) { return t.model->Find(doc.Find(name)->GetID(), "Name").column(); };
+		const int runway = column("09/27"), apron = column("Apron"), road = column("Road"), unknown = column("Unknown");
+		const auto text = [&](const char * name, int c) { return t.Find(name, c).data().toString(); };
+		const QStringList none, surface("Change Surface");
+		const QPoint outside(1, 1);								// the margin: a long list can cover all else
+		QWindow * w = t.window.windowHandle();
+
+		// Each way in opens the list and changes nothing, nor does each way out without a choice
+		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
+		for (const char * in : { "click", "double click", "F2", "letter", "Space" })
+			for (const char * out : { "Escape", "outside", "Return" })
+			{
+				const QByteArray what = QByteArray(in) + ", " + out;
+				QCOMPARE(NewSteps(doc, [&]
+				{
+					t.At("Surface", runway);						// scrolls
+					t.table->setFocus();
+					if (!QByteArray(in).endsWith("click")) t.table->setCurrentIndex(t.Find("Surface", runway));
+					QVERIFY2(t.Lists([&]
+					{
+						if (in == string("click"))				t.Cell("Surface", runway);
+						else if (in == string("double click"))	QTest::mouseDClick(w, Qt::LeftButton, Qt::NoModifier, t.At("Surface", runway));
+						else if (in == string("F2"))			t.Key(APL ? Qt::Key_Return : Qt::Key_F2);
+						else if (in == string("letter"))		t.Key(Qt::Key_C);
+						else									t.Key(Qt::Key_Space);
+					}), what);
+					QCOMPARE(t.Box()->currentText(), QString("Asphalt"));
+					QCOMPARE(t.Box()->geometry(), t.table->visualRect(t.Find("Surface", runway)));
+					if (out == string("outside"))	QTest::mouseClick(w, Qt::LeftButton, Qt::NoModifier, outside);
+					else							t.ListKey(out == string("Return") ? Qt::Key_Return : Qt::Key_Escape);
+					QVERIFY2(t.IsClosed(), what);
+					if (out != string("outside")) QVERIFY2(t.HasFocus(), what);
+					QCOMPARE(t.Current(), string("Surface"));
+				}), none);
+				if (QTest::currentTestFailed()) return;
+			}
+		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+
+		// A choice, with keys and with the mouse
+		QString next;
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(t.Lists([&] { t.Cell("Surface", runway); }));
+			next = t.Box()->itemText(t.Box()->currentIndex() + 1);
+			t.ListKey(Qt::Key_Down);
+			t.ListKey(Qt::Key_Return);
+			QVERIFY(t.IsClosed() && t.HasFocus());
+		}), surface);
+		QVERIFY(!next.isEmpty() && next != "Asphalt");
+		QCOMPARE(text("Surface", runway), next);
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(t.Lists([&] { t.Cell("Surface", runway); }));
+			t.Pick(t.Box()->findText("Asphalt"));
+			QVERIFY(t.IsClosed() && t.HasFocus());
+		}), surface);
+		QCOMPARE(text("Surface", runway), QString("Asphalt"));
+
+		// Tab opens the box without its list. The arrows change what is in it, and nothing is written before the edit ends. The wheel is the table's.
+		for (const char * out : { "Escape", "Return", "Tab", "focus", "list, Escape, Escape", "list, outside, Return" })
+		{
+			const QString what = out;
+			const bool saves = !what.startsWith("Escape") && !what.endsWith("Escape");
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				t.table->setFocus();
+				t.table->setCurrentIndex(t.Find("Surface", runway));
+				QVERIFY(t.HasFocus());
+				t.table->edit(t.table->currentIndex());				// as Qt does it for Tab
+				QVERIFY(t.Box() && t.Box()->hasFocus() && !t.List());
+				QWheelEvent wheel(QPointF(5, 5), t.Box()->mapToGlobal(QPointF(5, 5)), QPoint(), QPoint(0, -120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+				QCoreApplication::sendEvent(t.Box(), &wheel);
+				QCOMPARE(t.Box()->currentText(), QString("Asphalt"));
+				t.Key(Qt::Key_Down);
+				QTest::qWait(20);
+				QVERIFY(t.Box() && !t.List());
+				QCOMPARE(t.Box()->currentText(), next);
+				QCOMPARE(text("Surface", runway), QString("Asphalt"));
+				if (what.startsWith("list"))						// it closes, and the box keeps what is in it
+				{
+					QVERIFY(t.Lists([&] { t.Key(Qt::Key_Down, Qt::AltModifier); }));
+					if (what.contains("outside"))	QTest::mouseClick(w, Qt::LeftButton, Qt::NoModifier, QPoint(1, 1));		// the margin, which takes no focus
+					else							t.ListKey(Qt::Key_Escape);
+					QVERIFY(QTest::qWaitFor([&] { return !t.List(); }));
+					QTest::qWait(50);
+					QVERIFY2(t.Box() && t.Box()->currentText() == next, out);
+				}
+				if (what.endsWith("Escape"))		t.Key(Qt::Key_Escape);
+				else if (what.endsWith("Return"))	t.Key(Qt::Key_Return);
+				else if (what == "Tab")				t.Key(Qt::Key_Tab);
+				else								t.away->setFocus();
+				QTest::qWait(50);
+				QVERIFY(!t.List());
+				if (what == "Tab") WED_EndCellEdit(t.table, false);
+				QVERIFY(t.IsClosed());
+			}), saves ? surface : none);
+			if (QTest::currentTestFailed()) return;
+			QCOMPARE(text("Surface", runway), saves ? next : QString("Asphalt"));
+			if (saves) doc.w->HandleCommand(gui_Undo);
+		}
+
+		// What the library hasn't can't be chosen. The names are there all the same.
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(t.Lists([&] { t.Cell("= Taxi Surface", apron); }));
+			const QAbstractItemModel * list = t.Box()->model();
+			PropertyDict_t all;
+			WED_PropertyChoices(doc.Find("Apron"), CellOf(doc.Find("Apron"), "= Taxi Surface"), all);
+			QCOMPARE(list->rowCount(), int(all.size()));
+			int off = 0;
+			for (int n = 0; n < list->rowCount(); ++n)
+			{
+				const auto& choice = all.at(t.Box()->itemData(n).toInt());
+				QCOMPARE(t.Box()->itemText(n).toStdString(), choice.first);
+				QCOMPARE(bool(list->index(n, 0).flags() & Qt::ItemIsEnabled), choice.second);
+				if (!choice.second) off = n;
+			}
+			QVERIFY(off);
+			t.Pick(off);
+			QTest::qWait(50);
+			t.ListKey(Qt::Key_Escape);
+			QVERIFY(t.IsClosed());
+		}), none);
+
+		// Roads are sorted by name. One that isn't in the list shows its number, and leaving it changes nothing.
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(t.Lists([&] { t.Cell("Type", road); }));
+			QStringList names;
+			for (int n = 0; n < t.Box()->count(); ++n) names << t.Box()->itemText(n);
+			QCOMPARE(names, QStringList({ "local", "primary", "secondary" }));
+			QCOMPARE(t.Box()->currentText(), QString("secondary"));
+			t.ListKey(Qt::Key_Up);
+			t.ListKey(Qt::Key_Return);
+			QVERIFY(t.IsClosed());
+		}), QStringList("Change Type"));
+		QCOMPARE(CellOf(doc.Find("Road"), "Type").val.int_val, 5);
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QCOMPARE(text("Type", unknown), QString("99"));
+			QVERIFY(t.Lists([&] { t.Cell("Type", unknown); }));
+			QCOMPARE(t.Box()->currentIndex(), -1);
+			QCOMPARE(t.Box()->placeholderText(), QString("99"));
+			t.ListKey(Qt::Key_Escape);
+			QVERIFY(t.IsClosed());
+		}), none);
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(t.Lists([&] { t.Cell("Type", unknown); }));
+			t.Pick(0);
+			QVERIFY(t.IsClosed());
+		}), QStringList("Change Type"));
+		QCOMPARE(text("Type", unknown), QString("local"));
+
+		// Tab from a field, here backwards, and on from there: no list, and no step
+		SelectThings(doc, { "09/27" });
+		t.model->Fill();
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			t.Cell("Roughness");
+			int boxes = 0;
+			for (int n = 0; n < 3; ++n)
+			{
+				t.Key(Qt::Key_Backtab, Qt::ShiftModifier);
+				QVERIFY2(WED_GetCellEditor(t.table) && WED_GetCellEditor(t.table)->hasFocus() && !t.List(), t.Current().c_str());
+				boxes += t.Box() != nullptr;
+			}
+			QVERIFY(boxes > 0 && boxes < 3);
+			t.Key(Qt::Key_Escape);
+		}), none);
+
+		// A box that was only looked at doesn't write its old value back over a newer one
+		{
+			const QModelIndex at = t.Find("Surface", column("09/27"));
+			t.table->setCurrentIndex(at);
+			t.table->edit(at);
+			QVERIFY(t.Box());
+			const int next = t.Box()->currentIndex() + 1;
+			const QString name = t.Box()->itemText(next);
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				QVERIFY(t.model->setData(at, t.Box()->itemData(next)));
+				QVERIFY(t.Box() && t.Box()->currentIndex() == next - 1);
+				t.Key(Qt::Key_Return);
+				QVERIFY(t.IsClosed());
+			}), surface);
+			QCOMPARE(t.Find("Surface", at.column()).data().toString(), name);
+		}
+
+		// The table is filled again, or goes, while the list is open
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(t.Lists([&] { t.Cell("Surface"); }));
+			SelectThings(doc, { "Road" });
+			t.model->Fill();
+			QVERIFY(t.IsClosed());
+		}), QStringList("Select"));
+		QVERIFY(t.Lists([&] { t.Cell("Type"); }));
+	}
+
+	void lines()
+	{
+		QVERIFY(WED_LinePicture({}, 20, 1).isNull() && WED_LinePicture({ 0 }, 20, 1).isNull() && WED_LinePicture({ -1 }, 20, 1).isNull());
+		for (int line = line_SolidYellow; line <= line_BoundaryEdge; ++line)
+			if (ENUM_Domain(line) == LinearFeature) QVERIFY2(!WED_LinePicture({ line }, 20, 1).isNull(), ENUM_Name(line));
+		const QPixmap one = WED_LinePicture({ 0, line_SolidYellow }, 20, 2), two = WED_LinePicture({ line_SolidYellow, line_BrokenYellow }, 20, 2);
+		QCOMPARE(one.size(), QSize(40, 40));
+		QCOMPARE(one.deviceIndependentSize(), QSizeF(20, 20));
+		QVERIFY(two.height() == 40 && two.width() > 80);
+		QCOMPARE(two.copy(0, 0, 40, 40).toImage(), one.toImage());
+		QVERIFY(two.copy(two.width() - 40, 0, 40, 40).toImage() != one.toImage());
+
+		ExtraLibrary lib(ROADS_LIBRARY);
+		Doc doc;
+		CHOICES(doc);
+		SelectThings(doc, { "Taxi", "Mixed", "Marked", "Line" });
+		PropertyTable t(doc, QSize(800, 500));
+		SHOW(t);
+		const auto column = [&](const char * name) { return t.model->Find(doc.Find(name)->GetID(), "Name").column(); };
+		const int taxi = column("Taxi"), mixed = column("Mixed"), marked = column("Marked"), line = column("Line");
+		const char * const name = "Line Attributes";
+		const QStringList none, step("Change Line Attributes");
+		const auto width = [&](int c) { return t.Find(name, c).data(Qt::DecorationRole).value<QPixmap>().deviceIndependentSize().width(); };
+		const auto line_of = [&](const char * thing) { return CellOf(doc.Find(thing), name).val.set_val; };
+
+		QCOMPARE(t.Find(name, taxi).data().toString(), QString("None"));
+		QVERIFY(!t.Find(name, taxi).data(Qt::DecorationRole).isValid());
+		QVERIFY(t.Find("= Airport Line", line).data().toString().isEmpty() && !t.Find("= Airport Line", line).data(Qt::DecorationRole).isValid());
+		for (int c : { mixed, marked })
+		{
+			QVERIFY(!t.Find(name, c).data().isValid() && width(c) > 0);
+			QVERIFY(t.Find(name, c).data(Qt::ToolTipRole).toString().contains("Solid Yellow"));
+			QVERIFY(t.Find(name, c).data(Qt::DecorationRole).value<QPixmap>().deviceIndependentSize().height() < t.table->rowHeight(0));
+		}
+		QVERIFY(width(mixed) > 2 * width(marked));
+
+		// The marked cell shows them in their own colours. Qt would tint them.
+		t.table->setCurrentIndex(t.Find(name, marked));
+		{
+			const QPixmap picture = t.Find(name, marked).data(Qt::DecorationRole).value<QPixmap>();
+			const QColor middle = picture.toImage().pixelColor(picture.width() / 2, picture.height() / 2);
+			const QImage cell = t.table->viewport()->grab(t.table->visualRect(t.Find(name, marked))).toImage();
+			int found = 0;
+			for (int x = 0; x < cell.width(); ++x) found += cell.pixelColor(x, cell.height() / 2) == middle;
+			QVERIFY(found && middle.red() > middle.blue() + 50);
+		}
+
+		// Several lines, or one on only some sides: none of them is the chosen one, and a look changes nothing. A double click takes none by accident.
+		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
+		for (int c : { mixed, marked })
+			for (bool twice : { false, true })
+				QCOMPARE(NewSteps(doc, [&]
+				{
+					QVERIFY(t.Lists([&]
+					{
+						if (twice)	QTest::mouseDClick(t.window.windowHandle(), Qt::LeftButton, Qt::NoModifier, t.At(name, c));
+						else		t.Cell(name, c);
+					}));
+					QCOMPARE(t.Box()->currentIndex(), -1);
+					QCOMPARE(t.Box()->placeholderText(), QString(c == mixed ? "Solid Yellow, Broken Yellow" : "Solid Yellow"));
+					QCOMPARE(t.Box()->geometry(), t.table->visualRect(t.Find(name, c)));
+					QCOMPARE(t.Box()->itemText(0), QString("None"));
+					QVERIFY(t.Box()->itemIcon(0).isNull() && !t.Box()->itemIcon(1).isNull());
+					t.ListKey(Qt::Key_Escape);
+					QVERIFY(t.IsClosed());
+				}), none);
+		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+
+		// The line that some sides have already goes to all
+		for (int c : { mixed, marked })
+		{
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				QVERIFY(t.Lists([&] { t.Cell(name, c); }));
+				t.Pick(t.Box()->findText("Solid Yellow"));
+				QVERIFY(t.IsClosed());
+			}), step);
+			QCOMPARE(line_of(c == mixed ? "Mixed" : "Marked"), set<int>({ line_SolidYellow }));
+		}
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(t.Lists([&] { t.Cell(name, mixed); }));
+			QCOMPARE(t.Box()->currentText(), QString("Solid Yellow"));
+			t.Pick(0);
+			QVERIFY(t.IsClosed());
+		}), step);
+		QCOMPARE(t.Find(name, mixed).data().toString(), QString("None"));
+	}
+
+	void listEdits_data()
+	{
+		QTest::addColumn<QString>("name");
+		QTest::addColumn<QStringList>("things");					// the edited one first. Both have the property, with other values.
+		QTest::addColumn<QString>("by");
+		QTest::addColumn<QString>("changes");					// "", "one", or "all"
+		const std::pair<const char *, std::pair<const char *, QStringList>> kinds[] = { { "choice", { "Surface", { "09/27", "Lined" } } }, { "road", { "Type", { "Lane", "Road" } } },
+			{ "line", { "Line Attributes", { "Lined", "Marked" } } } };
+		const std::pair<const char *, const char *> ends[] = {
+			{ "Return", "" }, { "Escape", "" }, { "outside", "" }, { "end, save", "" }, { "end, drop", "" }, { "Down, end, save", "" }, { "Down, Escape", "" },
+			{ "Down, Return", "one" }, { "Down, Ctrl+Return", "all" }, { "Down, Alt+Return", "all" }, { "Ctrl+Return", "all" },
+			{ "mouse", "one" }, { "Ctrl+mouse", "all" }, { "Alt+mouse", "all" }, { "opened with Ctrl, mouse", "one" }, { "mouse, end, drop", "" }, { "mouse, end, save", "one" },
+			{ "no list, Return", "" }, { "no list, end, save", "" }, { "no list, Down, end, save", "one" }, { "no list, Down, end, drop", "" }, { "no list, Down, Return", "one" },
+			{ "no list, Down, Ctrl+Return", "all" }, { "no list, Down, Ctrl+Tab", "all" }, { "no list, Ctrl+Return", "all" } };
+		for (auto& [kind, what] : kinds)
+			for (auto& [by, changes] : ends) QTest::addRow("%s, %s", kind, by) << what.first << what.second << by << changes;
+	}
+	void listEdits()										// how the edit of a choice ends
+	{
+		QFETCH(QString, name);
+		QFETCH(QStringList, things);
+		QFETCH(QString, by);
+		QFETCH(QString, changes);
+		ExtraLibrary lib(ROADS_LIBRARY);
+		Doc doc;
+		CHOICES(doc);
+		SelectThings(doc, things);
+		PropertyTable t(doc, QSize(600, 600));
+		SHOW(t);
+		const string prop = name.toStdString();
+		WED_Thing * thing = doc.Find(things[0].toStdString()), * other = doc.Find(things[1].toStdString());
+		const auto at = [&] { return t.model->Find(thing->GetID(), prop); };
+		const auto value = [&](WED_Thing * of) { return CellOf(of, prop).val; };
+		const PropertyVal_t first = value(thing), other_first = value(other);
+		QVERIFY(!WED_SameValue(first, other_first));
+		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
+		const Qt::KeyboardModifiers m = by.contains("Ctrl+") ? Qt::ControlModifier : by.contains("Alt+") ? Qt::AltModifier : Qt::NoModifier;
+		int row = -1, picked = -1;
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			const bool list = !by.startsWith("no list");
+			if (list)	QVERIFY(t.Lists([&] { t.Cell(prop, at().column(), by.startsWith("opened with Ctrl") ? Qt::ControlModifier : Qt::NoModifier); }));
+			else
+			{
+				t.table->setFocus();
+				t.table->setCurrentIndex(at());
+				QVERIFY(t.HasFocus());
+				t.table->edit(at());							// as Tab does it
+				QVERIFY(t.Box() && t.Box()->hasFocus() && !t.List());
+			}
+			row = t.Box()->currentIndex();
+			QVERIFY(row >= 0);
+			const int to = by.contains("Down") || by.contains("mouse") ? (row + 1) % t.Box()->count() : row;
+			if (by.contains("Down"))
+			{
+				const int key = to ? Qt::Key_Down : Qt::Key_Home;
+				if (list)	t.ListKey(key);
+				else		t.Key(key);
+			}
+			picked = t.Box()->itemData(to).toInt();
+			if (by.contains("mouse")) t.Pick(to, m);
+			if (by.contains("end"))
+			{
+				QVERIFY(WED_EndCellEdit(t.table, by.endsWith("save")));
+				QVERIFY(!WED_GetCellEditor(t.table) && !t.List() && t.HasFocus());		// at once
+				QCOMPARE(WED_SameValue(value(thing), first), changes.isEmpty());
+			}
+			else if (by == "outside")		QTest::mouseClick(t.window.windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(1, 1));
+			else if (!by.contains("mouse"))
+			{
+				const int key = by.endsWith("Return") ? Qt::Key_Return : by.endsWith("Tab") ? Qt::Key_Tab : Qt::Key_Escape;
+				if (list)	t.ListKey(key, m);
+				else		t.Key(key, m);
+			}
+			if (by.endsWith("Tab")) QTRY_VERIFY(!WED_SameValue(value(thing), first));
+			if (by.endsWith("Tab")) WED_EndCellEdit(t.table, false);
+			QVERIFY(t.IsClosed());
+			QTest::qWait(50);
+			QVERIFY(t.IsClosed());								// and stays so, also if the key comes to the table afterwards
+		}), changes.isEmpty() ? QStringList() : QStringList("Change " + name));
+		if (changes.isEmpty())
+		{
+			QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+			return;
+		}
+		PropertyVal_t wanted(first);
+		wanted.int_val = picked;
+		if (first.prop_kind == prop_EnumSet) wanted.set_val = { picked };
+		QVERIFY(WED_SameValue(value(thing), wanted));
+		QVERIFY(WED_SameValue(value(other), changes == "all" ? wanted : other_first));
+		if (!by.endsWith("Tab")) QVERIFY(t.Current() == prop && t.HasFocus());
+	}
+
+	void fileCells()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), kTerrain), string());
+		SelectThings(doc, { "Hill" });
+		PropertyTable t(doc, QSize(400, 500));
+		SHOW(t);
+		QStringList asked;
+		QWindow * w = t.window.windowHandle();
+		const QModelIndex file = t.Find("Resource");
+		QCOMPARE(CellOf(doc.Find("Hill"), "Resource").info.prop_kind, int(prop_FilePath));
+		t.table->on_file = [&](const QModelIndex& at, bool all)
+		{
+			if (at == file) asked << (all ? "all" : "one");
+			QVERIFY(!WED_GetCellEditor(t.table));
+		};
+		const QStringList one("one"), all("all"), none;
+		auto asks = [&](std::function<void(void)> what)
+		{
+			asked.clear();
+			what();
+			QTest::qWait(QApplication::doubleClickInterval() + 50);
+			QTest::mouseMove(w, QPoint(1, 1));
+			return asked;
+		};
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QCOMPARE(asks([&] { t.Cell("Resource"); }), one);
+			QCOMPARE(asks([&] { t.Cell("Resource", 0, Qt::AltModifier); }), all);
+			QCOMPARE(asks([&] { QTest::mouseDClick(w, Qt::LeftButton, Qt::NoModifier, t.At("Resource")); }), one);
+			QCOMPARE(asks([&] { t.Key(APL ? Qt::Key_Return : Qt::Key_F2); }), one);
+			QCOMPARE(asks([&] { t.Key(Qt::Key_O); }), one);
+			QVERIFY(t.Current() == "Resource");
+			QCOMPARE(asks([&]										// not within the click
+			{
+				emit t.table->clicked(file);
+				QVERIFY(asked.isEmpty());
+			}), one);
+			QCOMPARE(asks([&]										// a key that is held asks once
+			{
+				for (bool repeat : { false, true, true }) QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyPress, Qt::Key_O, Qt::NoModifier, "o", repeat);
+				QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(w, QEvent::KeyRelease, Qt::Key_O, Qt::NoModifier, "o");
+			}), one);
+			QCOMPARE(asks([&]										// Tab only comes by
+			{
+				t.table->setCurrentIndex(t.model->index(file.row() - 1, 0));
+				t.Key(Qt::Key_Tab);
+				t.table->edit(file);								// as Qt does it if Tab comes from an editor
+				QVERIFY(t.table->currentIndex() == file && t.HasFocus());
+			}), none);
+		}), none);
+		QCOMPARE(asks([&]											// what it was asked for is gone
+		{
+			emit t.table->clicked(file);
+			SelectAt(doc, {});
+			t.model->Fill();
+		}), none);
+	}
+
+	// On Wayland each list takes the keyboard from the window and gives it back, both some time later. If the list is closed before that, the table still has the
+	// focus afterwards, and not the widget that comes next.
+	void listClosesWithoutTheKeyboard()
+	{
+		ExtraLibrary lib(ROADS_LIBRARY);
+		Doc doc;
+		CHOICES(doc);
+		SelectThings(doc, { "09/27" });
+		PropertyTable t(doc, QSize(700, 600));
+		SHOW(t);
+		QWindow * w = t.window.windowHandle();
+		const auto keyboard = [&](QWindow * to)
+		{
+			QWindowSystemInterface::handleFocusWindowChanged<QWindowSystemInterface::SynchronousDelivery>(to, Qt::ActiveWindowFocusReason);
+		};
+		t.table->setFocus();
+		t.table->setCurrentIndex(t.Find("Surface"));
+		QVERIFY(t.HasFocus());
+		keyboard(nullptr);
+		qt_handleKeyEvent(w, QEvent::KeyPress, APL ? Qt::Key_Return : Qt::Key_F2, Qt::NoModifier);
+		QVERIFY(t.List() && t.Box());
+		t.ListKey(Qt::Key_Escape);
+		QCoreApplication::sendPostedEvents(t.Box());				// it ends the edit
+		QCoreApplication::sendPostedEvents(t.table);
+		keyboard(w);
+		QCOMPARE(t.window.focusWidget(), t.table);
+		QVERIFY(t.IsClosed() && t.HasFocus());
 	}
 
 	void tableRenameAsks_data()

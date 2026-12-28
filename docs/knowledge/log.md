@@ -251,3 +251,5 @@
 2026-12-28 | update | Table of properties: whole numbers are cut off at the point, Tab into the table, double click on a check box → wed-ui-panes.md
 2026-12-28 | update | `WED_EndCellEdit` and apply to all in the table of properties → wed-ui-panes.md
 2026-12-28 | update | What becomes of an edit that ends while something else is being written, and `Detach` in a write → wed-ui-panes.md
+2026-12-28 | update | Table of properties: editors for choices, roads and lines, pictures of lines, and `on_file` → wed-ui-panes.md
+2026-12-28 | correction | `QComboBox::showPopup` runs no loop on the Mac in Qt 6.12.1 → gui-framework.md

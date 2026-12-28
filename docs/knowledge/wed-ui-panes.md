@@ -327,7 +327,7 @@ A column for each selected object, a row for each property that one of them has.
 - `bigSelection` in `WEDQtTest` measures it against a plain `QStandardItemModel`.
 
 ### Table of properties (`WED_PropertyDelegate.qt.*`)
-`WED_PropertyView`, a `QTableView` of that model, and `WED_PropertyDelegate` with its editors. No window uses them yet. So far texts, numbers and yes/no can be edited; for the other kinds `MakeEditor` returns null.
+`WED_PropertyView`, a `QTableView` of that model, and `WED_PropertyDelegate` with its editors. No window uses them yet. Texts, numbers, yes/no, choices, roads and sets with one choice can be edited, and the view asks for files; for sets with several choices (and what else there is) `MakeEditor` returns null.
 - **`WED_EditView<View>` is what this table and the tree of the hierarchy share:** a view of Qt whose editors write into the document. It refuses `closeEditor` while `WED_IsWriting()`, saves and closes after that write what ended in the middle of it (`commitData`), scrolls to a cell before a key opens its editor,
   ignores a second mouse button, and makes the release itself that a question has swallowed. Put into it what both need.
 - `MakeEditor`, `SetEditor` and `GetEditor` know no table, only a `WED_PropertyCell`. `SetEditor` notes the text that it has put in, and `GetEditor` is false as long as that is still there. So a field that was only looked at saves nothing: the
@@ -341,6 +341,16 @@ A column for each selected object, a row for each property that one of them has.
 - **The selected cell is only how the current one is shown,** in every style: nothing asks for the selection. With `NoSelection` the arrow keys would do nothing in the Mac's style (`SH_ItemView_MovementWithoutUpdatingSelection`). `currentChanged` selects what Qt makes current without that, as when Tab goes into the table. See decision 147.
 - A click opens the editor through `clicked`, not through an edit trigger, so a press that moves away opens nothing. The view also makes the clicked cell the current one there: at a check box Qt doesn't. Both clicks of a double click change a check box, as in the tree; Qt's would only take the first.
 - A letter on a cell that can't be edited jumps to the next value in the column that begins with it, which is Qt's keyboard search.
+- **Choices are a `QComboBox` (`ChoiceBox`).** A click, F2, Space or a letter opens its list at once, Tab only goes to the box. Qt's `activated` also comes for arrow keys on the closed box, so only one that follows an open list ends the edit (`mListed`). Qt has no signal for a list that is closed without a choice;
+  the box takes that from the `Hide` of the list's window, which comes before `activated`, so it is looked at from the event loop. The end of the edit is queued too: at Return Qt picks at the `ShortcutOverride`, and the key press still comes, to the box or else to the table, where it would open the next editor on the Mac.
+- `WED_EndCellEdit` hides the list's window itself. `hidePopup` lets the entry blink first on the Mac (`SH_Menu_FlashTriggeredItem`), and the list would outlive its box.
+- **On Wayland the keyboard goes to each open list and comes back, both some time later.** If the list is closed while the window is without it, Qt doesn't give the box its focus back, so `QAbstractItemView::closeEditor` gives none to the view, and the next widget gets it. `WED_EditView::closeEditor` sets it first.
+  A test has to wait until the list has the keyboard, and after it until the window has it again (`PropertyTable::Lists`, `HasFocus`): what comes late looks like a change of window, and ends the edit that is open by then.
+- After a click the view passes a press on to the box in place of `showPopup`: only then does Qt know that the release or the second click of a double click isn't a choice.
+- A taxiway whose sides have several lines, or a line on only some ({0, line}), has none chosen (index -1), and the box shows them as its placeholder. So each line can be picked for all sides.
+- **Pictures of lines:** the model has them as `DecorationRole` and then no `DisplayRole`; the text is still the tool tip and what `EditRole` gives. `WED_LinePicture` draws the 19 x 19 pictures of the old table on a grey plate (decision 152) and is null for "None" and for a line without a picture, which is then shown as text.
+  `KeepColors` gives the icon a second picture for marked rows, as Qt would tint it.
+- **Files:** `on_file(at, all)` comes from the event loop, so a dialog can run there, and not if the cell is gone by then. Never by Tab or by a repeated key.
 
 ### Hierarchy as a Qt model (`WED_HierarchyModel.qt.*`)
 The model of the tree in `WED_HierarchyPanel`, which has replaced the old hierarchy pane.

@@ -1,18 +1,74 @@
 #include "WED_PropertyDelegate.qt.h"
+#include "GUI_Resources.h"
+#include "WED_EnumSystem.h"
 #include "WED_PropertyModel.qt.h"
 #include "WED_Thing.h"
 
+#include <QComboBox>
 #include <QHeaderView>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QLocale>
+#include <QPainter>
+#include <QPixmapCache>
 #include <QPointer>
+#include <QStandardItemModel>
+#include <QStyle>
 #include <QValidator>
+#include <QWheelEvent>
 #include <limits>
 #include <utility>
 
-#define FIRST_TEXT	"first_text"		// property of an editor: what SetEditor has put into it
-#define FOR_ALL		"for_all"			// and whether the key that ends the edit gives the value to all columns
+#define FIRST		"first"				// property of an editor: what SetEditor has put into it, a text or the row in the list
+#define FOR_ALL		"for_all"			// and whether the key or click that ends the edit gives the value to all columns
+
+/************************************************************************************************************
+ * PICTURES OF LINES
+ ************************************************************************************************************/
+
+// The color of pavement, in every theme: the lines are white, yellow and black, and one of them can't be seen on any background of a list
+static const QColor	kPavement(112, 112, 112);
+
+static QPixmap	OneLine(int line, int side)
+{
+	const QString key = QString("WED_LinePicture %1 %2").arg(line).arg(side);
+	QPixmap picture;
+	if (line < 0 || QPixmapCache::find(key, &picture)) return picture;
+	GUI_Resource res = GUI_LoadResource((string(ENUM_Name(line)) + ".png").c_str());
+	if (!res) return picture;
+	QImage dots;
+	dots.loadFromData(reinterpret_cast<const uchar *>(GUI_GetResourceBegin(res)), int(GUI_GetResourceEnd(res) - GUI_GetResourceBegin(res)));
+	GUI_UnloadResource(res);
+	if (dots.isNull()) return picture;
+	// They have 19 x 19 pixels. First each one gets some whole ones, else the edges of the lines are blurred.
+	const int times = (side + dots.width() - 1) / dots.width();
+	dots = dots.scaled(dots.size() * times).scaled(side, side, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+	picture = QPixmap(side, side);
+	picture.fill(kPavement);
+	QPainter(&picture).drawImage((side - dots.width()) / 2, (side - dots.height()) / 2, dots);
+	QPixmapCache::insert(key, picture);
+	return picture;
+}
+
+QPixmap	WED_LinePicture(const set<int>& lines, int height, qreal scale)
+{
+	vector<QPixmap> each;
+	const int side = qRound(height * scale), step = side + side / 6;
+	for (int line : lines)
+	{
+		if (line == 0) continue;								// some sides have none
+		each.push_back(OneLine(line, side));
+		if (each.back().isNull()) return QPixmap();
+	}
+	if (each.empty()) return QPixmap();
+	QPixmap all(step * (int(each.size()) - 1) + side, side);
+	all.fill(Qt::transparent);
+	QPainter painter(&all);
+	for (size_t n = 0; n < each.size(); ++n) painter.drawPixmap(step * int(n), 0, each[n]);
+	painter.end();
+	all.setDevicePixelRatio(scale);
+	return all;
+}
 
 /************************************************************************************************************
  * EDITORS
@@ -31,11 +87,74 @@ public:
 	}
 };
 
+// Qt mixes the color of the selection into the picture of a marked row, and a yellow line gets green
+static void	KeepColors(QIcon& icon, const QPixmap& picture)
+{
+	icon.addPixmap(picture);
+	icon.addPixmap(picture, QIcon::Selected);
+}
+
+// done(true): one was picked from the open list. done(false): the list was closed without that, and the box is as it was at first. If a key has changed
+// the closed box before, it stays open. So that isn't lost, and Return, Tab, Escape and the focus end it, as with a text field.
+class ChoiceBox : public QComboBox {
+public:
+	ChoiceBox(QWidget * parent, std::function<void(bool save)> done) : QComboBox(parent), mDone(std::move(done))
+	{
+		view()->window()->installEventFilter(this);				// Qt has no signal for a list that is closed
+		connect(this, &QComboBox::activated, this, [this]
+		{
+			if (!std::exchange(mListed, false)) return;			// a key, with the list closed
+			if (mDone) mDone(true);
+		});
+	}
+protected:
+	void	wheelEvent(QWheelEvent * e) override	{ e->ignore(); }		// is for the table. Qt would change the value.
+	bool	eventFilter(QObject * list, QEvent * e) override
+	{
+		if (e->type() == QEvent::Show) mListed = true;
+		if (e->type() == QEvent::Hide)							// Qt hides it before it says what was picked
+			QMetaObject::invokeMethod(this, [this]
+			{
+				if (view()->isVisible() || !std::exchange(mListed, false)) return;
+				if (mDone && property(FIRST).toInt() == currentIndex()) mDone(false);
+			}, Qt::QueuedConnection);
+		return QComboBox::eventFilter(list, e);
+	}
+private:
+	std::function<void(bool save)>	mDone;
+	bool							mListed = false;			// the list is open, and nothing was picked from it yet
+};
+
+static QWidget *	MakeChoices(QWidget * parent, const IPropertyObject * t, const WED_PropertyCell& cell, std::function<void(bool save)> done)
+{
+	ChoiceBox * box = new ChoiceBox(parent, std::move(done));
+	const int height = box->fontMetrics().height() + 4;
+	const bool lines = cell.info.prop_kind == prop_EnumSet && cell.info.domain == LinearFeature;
+	if (lines) box->setIconSize(QSize(height, height));
+	PropertyDict_t choices;
+	WED_PropertyChoices(t, cell, choices);
+	for (auto& [value, choice] : choices)
+	{
+		box->addItem(QString::fromStdString(choice.first), value);
+		if (lines)
+		{
+			QIcon icon;
+			KeepColors(icon, WED_LinePicture({ value }, height, box->devicePixelRatioF()));
+			box->setItemIcon(box->count() - 1, icon);
+		}
+		if (!choice.second) static_cast<QStandardItemModel *>(box->model())->item(box->count() - 1)->setEnabled(false);
+	}
+	if (cell.info.prop_kind == prop_RoadType) box->model()->sort(0);			// they come by their numbers
+	// Where the list isn't a menu, as on Windows, it is only as wide as the cell
+	box->view()->setMinimumWidth(box->view()->sizeHintForColumn(0) + box->style()->pixelMetric(QStyle::PM_ScrollBarExtent));
+	return box;
+}
+
 WED_PropertyDelegate::WED_PropertyDelegate(QObject * parent) : QStyledItemDelegate(parent)
 {
 }
 
-QWidget *	WED_PropertyDelegate::MakeEditor(QWidget * parent, const IPropertyObject *, const WED_PropertyCell& cell, std::function<void(bool save)>)
+QWidget *	WED_PropertyDelegate::MakeEditor(QWidget * parent, const IPropertyObject * t, const WED_PropertyCell& cell, std::function<void(bool save)> done)
 {
 	NumberValidator * validator = nullptr;
 	switch (cell.info.prop_kind) {
@@ -49,6 +168,12 @@ QWidget *	WED_PropertyDelegate::MakeEditor(QWidget * parent, const IPropertyObje
 	case prop_Double:
 		validator = new NumberValidator;
 		break;
+	case prop_EnumSet:
+		if (!cell.info.exclusive) return nullptr;
+		return MakeChoices(parent, t, cell, std::move(done));
+	case prop_Enum:
+	case prop_RoadType:
+		return MakeChoices(parent, t, cell, std::move(done));
 	default:
 		return nullptr;
 	}
@@ -66,16 +191,35 @@ QWidget *	WED_PropertyDelegate::MakeEditor(QWidget * parent, const IPropertyObje
 
 void	WED_PropertyDelegate::SetEditor(QWidget * editor, const IPropertyObject * t, const WED_PropertyCell& cell)
 {
+	const QString text = QString::fromStdString(WED_PropertyText(t, cell, false));
+	if (QComboBox * box = qobject_cast<QComboBox *>(editor))
+	{
+		int value = cell.val.int_val;
+		// Several lines, or one on only some sides ({0, a}): none is the chosen one, so each can be picked for all sides
+		if (const set<int>& all = cell.val.set_val; cell.info.prop_kind == prop_EnumSet) value = all.empty() ? 0 : all.size() == 1 ? *all.begin() : -1;
+		box->setCurrentIndex(box->findData(value));
+		box->setPlaceholderText(text);							// is shown for what isn't in the list
+		box->setProperty(FIRST, box->currentIndex());
+		return;
+	}
 	QLineEdit * field = static_cast<QLineEdit *>(editor);
-	field->setText(QString::fromStdString(WED_PropertyText(t, cell, false)));
-	field->setProperty(FIRST_TEXT, field->text());				// as the field has it: it can have cut off some
+	field->setText(text);
+	field->setProperty(FIRST, field->text());					// as the field has it: it can have cut off some
 }
 
 bool	WED_PropertyDelegate::GetEditor(const QWidget * editor, const WED_PropertyCell& cell, PropertyVal_t& out)
 {
+	if (const QComboBox * box = qobject_cast<const QComboBox *>(editor))
+	{
+		if (box->currentIndex() == -1 || editor->property(FIRST).toInt() == box->currentIndex()) return false;
+		out.prop_kind = cell.info.prop_kind;
+		out.int_val = box->currentData().toInt();
+		if (out.prop_kind == prop_EnumSet) out.set_val = { out.int_val };
+		return true;
+	}
 	const QLineEdit * field = static_cast<const QLineEdit *>(editor);
 	const QString text = field->text();
-	if (text == editor->property(FIRST_TEXT).toString()) return false;	// The value has more digits, or bytes that are no text
+	if (text == editor->property(FIRST).toString()) return false;	// The value has more digits, or bytes that are no text
 	if (!field->hasAcceptableInput()) return false;						// also what no int can hold
 	bool ok = true;
 	out.prop_kind = cell.info.prop_kind;
@@ -89,6 +233,9 @@ bool	WED_PropertyDelegate::GetEditor(const QWidget * editor, const WED_PropertyC
  * DELEGATE
  ************************************************************************************************************/
 
+static bool	IsForAll(Qt::KeyboardModifiers m)	{ return m & (Qt::ControlModifier | Qt::AltModifier); }
+static bool	IsForAll(const QInputEvent * e)		{ return IsForAll(e->modifiers()); }
+
 static const WED_PropertyModel *	ModelOf(const QModelIndex& at)		{ return static_cast<const WED_PropertyModel *>(at.model()); }
 
 static QVariant	ForModel(const PropertyVal_t& val)
@@ -96,6 +243,9 @@ static QVariant	ForModel(const PropertyVal_t& val)
 	switch (val.prop_kind) {
 	case prop_Int:		return QString::number(val.int_val);
 	case prop_Double:	return QString::number(val.double_val, 'g', QLocale::FloatingPointShortest);	// exactly this one
+	case prop_Enum:
+	case prop_RoadType:	return val.int_val;
+	case prop_EnumSet:	return QVariantList(val.set_val.begin(), val.set_val.end());
 	default:			return QString::fromStdString(val.string_val);
 	}
 }
@@ -103,13 +253,34 @@ static QVariant	ForModel(const PropertyVal_t& val)
 QWidget *	WED_PropertyDelegate::createEditor(QWidget * parent, const QStyleOptionViewItem&, const QModelIndex& at) const
 {
 	WED_PropertyCell cell;
-	return ModelOf(at)->GetCell(at, cell) ? MakeEditor(parent, ModelOf(at)->GetThing(at), cell, nullptr) : nullptr;
+	if (!ModelOf(at)->GetCell(at, cell)) return nullptr;
+	QAbstractItemView * view = qobject_cast<QAbstractItemView *>(parent->parentWidget());		// we get its viewport
+	return MakeEditor(parent, ModelOf(at)->GetThing(at), cell, [view](bool save)
+	{
+		QPointer<QWidget> editor(WED_GetCellEditor(view));
+		if (!editor) return;
+		editor->setProperty(FOR_ALL, save && IsForAll(QGuiApplication::keyboardModifiers()));	// now: those of the event that has chosen
+		// Later, as the same Return still comes to the editor. On the Mac it would open the next one in the table.
+		QMetaObject::invokeMethod(view, [view, editor, save] { if (editor && !editor->isHidden()) WED_EndCellEdit(view, save); }, Qt::QueuedConnection);
+	});
+}
+
+void	WED_PropertyDelegate::updateEditorGeometry(QWidget * editor, const QStyleOptionViewItem& option, const QModelIndex& at) const
+{
+	if (qobject_cast<QComboBox *>(editor))	editor->setGeometry(option.rect);		// Qt would leave the picture of a line beside it
+	else									QStyledItemDelegate::updateEditorGeometry(editor, option, at);
+}
+
+void	WED_PropertyDelegate::initStyleOption(QStyleOptionViewItem * option, const QModelIndex& at) const
+{
+	QStyledItemDelegate::initStyleOption(option, at);
+	if (option->features & QStyleOptionViewItem::HasDecoration) KeepColors(option->icon, at.data(Qt::DecorationRole).value<QPixmap>());
 }
 
 void	WED_PropertyDelegate::setEditorData(QWidget * editor, const QModelIndex& at) const
 {
 	WED_PropertyCell cell;
-	if (editor->property(FIRST_TEXT).isValid()) return;			// Qt also comes here when the value changes, and what is typed would be gone
+	if (editor->property(FIRST).isValid()) return;			// Qt also comes here when the value changes, and what is typed would be gone
 	if (ModelOf(at)->GetCell(at, cell)) SetEditor(editor, ModelOf(at)->GetThing(at), cell);
 }
 
@@ -122,8 +293,6 @@ void	WED_PropertyDelegate::setModelData(QWidget * editor, QAbstractItemModel * m
 	if (changed || all) model->setData(at, changed ? ForModel(val) : QVariant(), all ? int(WED_PropertyModel::AllRole) : int(Qt::EditRole));
 }
 
-static bool	IsForAll(const QInputEvent * e)		{ return e->modifiers() & (Qt::ControlModifier | Qt::AltModifier); }
-
 bool	WED_PropertyDelegate::eventFilter(QObject * editor, QEvent * e)
 {
 	const int key = e->type() == QEvent::KeyPress ? static_cast<QKeyEvent *>(e)->key() : 0;
@@ -132,7 +301,7 @@ bool	WED_PropertyDelegate::eventFilter(QObject * editor, QEvent * e)
 	QPointer<QObject> alive(editor);
 	const bool done = QStyledItemDelegate::eventFilter(editor, e);
 	if (done && alive) editor->setProperty(FOR_ALL, false);	// Tab has saved, or this is no number yet, and the edit goes on
-	return done;
+	return done || (alive && qobject_cast<QComboBox *>(editor));	// with some desktops Return opens the list, and Qt has just queued the end of the edit
 }
 
 // Qt's delegate gives a check box its new value with this in place of the model
@@ -175,6 +344,7 @@ bool	WED_EndCellEdit(QAbstractItemView * view, bool save)
 {
 	QPointer<QWidget> editor(WED_IsWriting() ? nullptr : WED_GetCellEditor(view));
 	if (!editor) return false;
+	if (QComboBox * box = qobject_cast<QComboBox *>(editor.data())) box->view()->window()->hide();		// hidePopup would do it later on the Mac
 	// The signals of the delegate, as Qt does it: the functions of the view that they call aren't public
 	QPointer<QAbstractItemDelegate> delegate(view->itemDelegateForIndex(view->currentIndex()));
 	if (save) emit delegate->commitData(editor);			// can show an alert
@@ -207,11 +377,53 @@ WED_PropertyView::WED_PropertyView(WED_PropertyModel * model)
 	horizontalHeader()->setStretchLastSection(true);
 	verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
 	SetSizes();
-	connect(this, &QTableView::clicked, this, [this](const QModelIndex& at)
+	connect(this, &QTableView::clicked, this, &WED_PropertyView::Clicked);
+}
+
+static bool	IsFile(const QModelIndex& at)
+{
+	WED_PropertyCell cell;
+	return ModelOf(at)->GetCell(at, cell) && cell.info.prop_kind == prop_FilePath;
+}
+
+void	WED_PropertyView::Clicked(const QModelIndex& at)
+{
+	if (at.isValid()) setCurrentIndex(at);						// a click on a check box is over for Qt before it does that, and Space would change another one
+	if (!(at.flags() & Qt::ItemIsEditable)) return;
+	if (IsFile(at))
 	{
-		if (at.isValid()) setCurrentIndex(at);					// a click on a check box is over for Qt before it does that, and Space would change another one
-		if (at.flags() & Qt::ItemIsEditable) edit(at);
-	});
+		AskForFile(at, mReleasedForAll);
+		return;
+	}
+	edit(at);
+	if (QComboBox * box = qobject_cast<QComboBox *>(WED_GetCellEditor(this)))
+	{
+		// As if the click had been on the box. With showPopup the second click of a double click would pick what is under the mouse.
+		QMouseEvent press(QEvent::MouseButtonPress, box->mapFromGlobal(mReleasedAt), mReleasedAt, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+		QCoreApplication::sendEvent(box, &press);
+	}
+}
+
+bool	WED_PropertyView::edit(const QModelIndex& at, EditTrigger trigger, QEvent * e)
+{
+	const bool key = (trigger == EditKeyPressed || trigger == AnyKeyPressed) && editTriggers() & trigger && at.flags() & Qt::ItemIsEditable;
+	if (!key) return WED_EditView::edit(at, trigger, e);
+	if (IsFile(at))
+	{
+		if (!static_cast<QKeyEvent *>(e)->isAutoRepeat()) AskForFile(at, IsForAll(static_cast<QKeyEvent *>(e)));
+		return true;
+	}
+	WED_PropertyCell cell;
+	ModelOf(at)->GetCell(at, cell);
+	const bool text = cell.info.prop_kind == prop_String || cell.info.prop_kind == prop_Int || cell.info.prop_kind == prop_Double;
+	if (!WED_EditView::edit(at, trigger, text ? e : nullptr)) return false;		// a letter would change the choice
+	if (QComboBox * box = qobject_cast<QComboBox *>(WED_GetCellEditor(this))) box->showPopup();
+	return true;
+}
+
+void	WED_PropertyView::AskForFile(const QModelIndex& at, bool all)
+{
+	QMetaObject::invokeMethod(this, [this, at = QPersistentModelIndex(at), all] { if (at.isValid() && on_file) on_file(at, all); }, Qt::QueuedConnection);
 }
 
 void	WED_PropertyView::SetSizes(void)
@@ -237,6 +449,13 @@ void	WED_PropertyView::mouseDoubleClickEvent(QMouseEvent * e)
 	// Qt changes a check box only at the first of the two clicks
 	if (indexAt(e->position().toPoint()).data(Qt::CheckStateRole).isValid())	mousePressEvent(e);
 	else																		WED_EditView::mouseDoubleClickEvent(e);
+}
+
+void	WED_PropertyView::mouseReleaseEvent(QMouseEvent * e)
+{
+	mReleasedAt = e->globalPosition();
+	mReleasedForAll = IsForAll(e);
+	WED_EditView::mouseReleaseEvent(e);
 }
 
 QItemSelectionModel::SelectionFlags	WED_PropertyView::selectionCommand(const QModelIndex& at, const QEvent *) const

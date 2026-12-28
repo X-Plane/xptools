@@ -4,6 +4,7 @@
 #include "WED_PropertyEdit.h"
 #include "XWin.qt.h"
 #include <QMouseEvent>
+#include <QPixmap>
 #include <QPointer>
 #include <QStyledItemDelegate>
 #include <QTableView>
@@ -16,23 +17,28 @@ class WED_PropertyDelegate : public QStyledItemDelegate {
 public:
 	explicit WED_PropertyDelegate(QObject * parent);
 
-	// Null for a kind that has no editor. done(save): the user has chosen, the edit can end. A text field never calls it, as Qt's delegate sees its keys.
+	// Null for a kind that has no editor. done(save): the edit can end, as the user has chosen from a list, or closed it. It is called in the event of
+	// the key or button that did it. A text field never calls it, as Qt's delegate sees its keys.
 	static QWidget *	MakeEditor(QWidget * parent, const IPropertyObject * t, const WED_PropertyCell& cell, std::function<void(bool save)> done);
 	static void			SetEditor(QWidget * editor, const IPropertyObject * t, const WED_PropertyCell& cell);
 	static bool			GetEditor(const QWidget * editor, const WED_PropertyCell& cell, PropertyVal_t& out);	// false if it is as SetEditor left it, or no value
 
-	// For a view of a WED_PropertyModel. With Ctrl or Alt the value goes to all columns: at Return and Tab, and at a click or Space on a check box.
+	// For a view of a WED_PropertyModel. With Ctrl or Alt the value goes to all columns: at Return and Tab, at a click or Space on a check box, and at a choice from a list.
 	QWidget *	createEditor(QWidget * parent, const QStyleOptionViewItem& option, const QModelIndex& at) const override;
 	void		setEditorData(QWidget * editor, const QModelIndex& at) const override;
 	void		setModelData(QWidget * editor, QAbstractItemModel * model, const QModelIndex& at) const override;
+	void		updateEditorGeometry(QWidget * editor, const QStyleOptionViewItem& option, const QModelIndex& at) const override;
 	bool		editorEvent(QEvent * e, QAbstractItemModel * model, const QStyleOptionViewItem& option, const QModelIndex& at) override;
 
 protected:
 	bool		eventFilter(QObject * editor, QEvent * e) override;
+	void		initStyleOption(QStyleOptionViewItem * option, const QModelIndex& at) const override;
 };
 
 QWidget *	WED_GetCellEditor(const QAbstractItemView * view);			// null if none is open
 bool		WED_EndCellEdit(QAbstractItemView * view, bool save);		// at once. false if none is open, or if WED_IsWriting. Also for the hierarchy
+
+QPixmap		WED_LinePicture(const set<int>& lines, int height, qreal scale);	// one beside the other. Null for none, and if one of them has no picture
 
 // A view of Qt whose editors write into the document. Such a write can show an alert, and so run an event loop.
 template<class View> class WED_EditView : public View {
@@ -41,7 +47,15 @@ public:
 
 	// While a value is being written, Qt uses the editor after it, so nothing may delete that then. Also Qt itself comes here from the event loop of an
 	// alert: its delegate queues what Return does. Whoever has begun the write closes the editor after it, as all callers of commitData do.
-	void	closeEditor(QWidget * editor, QAbstractItemDelegate::EndEditHint hint) override		{ if (!WED_IsWriting()) View::closeEditor(editor, hint); }
+	void	closeEditor(QWidget * editor, QAbstractItemDelegate::EndEditHint hint) override
+	{
+		if (WED_IsWriting()) return;
+		// Qt gives the focus to the view only if the editor has it. A box hasn't if its list was closed while the window was without the keyboard, which on
+		// Wayland goes to each list and comes back, both some time later. The next widget would get it then.
+		const QWidget * focus = this->window()->focusWidget();
+		if (editor && focus && !focus->hasFocus() && (focus == editor || editor->isAncestorOf(focus))) this->setFocus();
+		View::closeEditor(editor, hint);
+	}
 
 	// If that write is of something else, nothing can be written now, and the editor stays open. It is saved and closed as soon as that is done. If it
 	// is its own, Qt ignores a second commitData.
@@ -92,14 +106,26 @@ class WED_PropertyView : public WED_EditView<QTableView> {
 public:
 	explicit WED_PropertyView(WED_PropertyModel * model);
 
+	std::function<void(const QModelIndex& at, bool all)>	on_file;	// a file is wanted for it. From the event loop
+
+	// Also opens the list of a choice, if a key or a click has begun the edit. Tab only goes to the box. A file has no editor, see on_file.
+	using WED_EditView<QTableView>::edit;
+	bool	edit(const QModelIndex& at, EditTrigger trigger, QEvent * e) override;
+
 protected:
 	void	changeEvent(QEvent * e) override;
 	void	currentChanged(const QModelIndex& now, const QModelIndex& before) override;
 	void	mouseDoubleClickEvent(QMouseEvent * e) override;
+	void	mouseReleaseEvent(QMouseEvent * e) override;
 	QItemSelectionModel::SelectionFlags	selectionCommand(const QModelIndex& at, const QEvent * e) const override;
 
 private:
 	void	SetSizes(void);										// of rows and columns, from the font
+	void	Clicked(const QModelIndex& at);
+	void	AskForFile(const QModelIndex& at, bool all);
+
+	QPointF	mReleasedAt;										// on the screen, the last time
+	bool	mReleasedForAll = false;
 };
 
 #endif /* WED_PropertyDelegate_H */

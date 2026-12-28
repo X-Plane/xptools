@@ -544,8 +544,9 @@ cut it off from WED's objects in that object's destructor, not in `deleteLater()
 
 **Event loops.** On Wayland Qt moves a panel with a drag, so a loop runs inside the mouse event (`XWinQtDock::event`); the content must refuse that drag, or
 the panel can't dock again. After it Qt 6.12.1 grabs the mouse once more, and the next click would do no more than end that, so `event` lets it go
-(`dragLeavesMouseFree`: a test can start such a drag, but it ends at once). Elsewhere it is no loop, and commands work during the move. A box in a panel needs an `XWinQtLoop` round
-`showPopup`, as on the Mac that returns only when the popup closes.
+(`dragLeavesMouseFree`: a test can start such a drag, but it ends at once). Elsewhere it is no loop, and commands work during the move. `QComboBox::showPopup`
+returns at once on all systems. Only a native menu runs a loop in it, and by Qt 6.12.1's source no style on the desktop asks for one (`SH_ComboBox_UseNativePopup` is 0 in `QMacStyle` too). So the `XWinQtLoop` round it in the library
+panel does nothing. Not tried on a Mac.
 
 - Use `XQt_WindowAround(widget)`, not `widget->window()`: that is the dock widget if the panel floats.
 - A floating panel is a window of its own and gets active instead of the document's. On X11 it stays on the screen when its window is only

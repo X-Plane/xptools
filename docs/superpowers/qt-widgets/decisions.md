@@ -1477,7 +1477,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Question:** the plan says no frame. But the background of the field is that of every other row, so once something is typed only the caret shows that it is open.
 - **Options:** none; the frame of `QLineEdit`; a line of our own in the colour of the selection. All three were looked at in light and dark.
 - **Choice:** the frame. Fusion draws it in the colour of the selection while the field has the focus.
-- **Reason:** it is the default, so it needs no code and each style has its own. The row is high enough, and with Fusion the text stands where the values above and below begin.
+- **Reason:** the field stays visible while one types. It is what a plain `QLineEdit` has, so it needs no code and each style has its own. It is not Qt's default for editors in a table: `SH_ItemView_DrawDelegateFrame` is 0 in the common style and the Mac's, and only 1 in that of Windows Vista. The boxes for choices have their frame too. The row is high enough, and with Fusion the text stands where the values above and below begin.
 - **Not seen on a Mac or on Windows.**
 - **Reverse:** `setFrame(false)` in `WED_PropertyDelegate::MakeEditor`.
 
@@ -1488,3 +1488,27 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** the last one. It becomes a step of its own, after that of the runway, and before any view is filled again.
 - **Reason:** losing the focus saves, everywhere else. An open editor without the focus would be closed without a word by the next reset.
 - **Reverse:** `commitData` in `WED_EditView`, and `first` of `WED_AfterWriting`.
+
+## 152. The pictures of taxiway lines have a grey plate in every theme (2026-12-28, part 9, Task 8)
+
+- **Question:** the lines are white, yellow and black on a clear background. White ones can't be seen on a light table, and the black edges not on a dark one. The plan wants no fixed colours.
+- **Options:** the plain picture; a plate in a colour of the palette; a plate in the grey of pavement.
+- **Choice:** the last one, one grey (112) for light and dark. It is a picture of paint on pavement, so its colours belong to the thing and not to the theme.
+- **Also:** in a marked row the picture keeps its colours. Qt mixes in the colour of the selection, and yellow lines turned green.
+- **Reverse:** `kPavement` and `KeepColors` in `WED_PropertyDelegate.qt.cpp`.
+
+## 153. What opens and closes the list of a choice (2026-12-28, part 9, Task 8)
+
+- **Question:** when does the list open, and when does the edit end?
+- **Choice:** a click, F2, Space or a letter opens the list, as the old table did at a click. Tab only goes to the box, else a walk through the table would be one of lists. A choice from the list saves at once. A list that is closed without one ends the edit.
+- **But:** arrow keys and letters on the closed box only change what it shows, and that is saved like a typed text: by Return, Tab and a click elsewhere, not by Escape. Such a box stays open when its list is closed, so the change isn't lost.
+- **Not Qt's default:** the wheel over an open box scrolls the table. Qt would change the value without a click.
+- **Not tested on a Mac or on Windows.**
+- **Reverse:** `ChoiceBox`, and `edit` and `Clicked` of `WED_PropertyView`.
+
+## 154. Tab doesn't ask for a file (2026-12-28, part 9, Task 8)
+
+- **Question:** a file has a dialog and no editor in the cell. Which ways to begin an edit open it?
+- **Choice:** a click, F2, Space and a letter. Tab only comes by, and the cell is the current one then. A held key asks once.
+- **Reason:** a dialog that comes up at Tab stops everybody who only goes through the table.
+- **Reverse:** `edit` of `WED_PropertyView`.
