@@ -32,7 +32,7 @@ struct XWinQtLast { ~XWinQtLast(void) { XQt_MakeSharedCurrent(); } };
 // - Don't show, create or resize another window from GLDraw, as Qt may make its context current. If you must, put an
 //   XWinQtBusy round it.
 // - If a nested loop may have taken the release of the mouse button, call LoseGrab() after it, or LoseAnyGrab() if the loop
-//   doesn't belong to a window (alerts, file pickers, native dialogs).
+//   doesn't belong to a window (alerts, file pickers, native dialogs). A popup of Qt needs none: XWinQtAppFilter does it when it opens.
 // - While XWin::IsBusy(), delete no XWin or pane from a timer: XWinQtKeep protects only this object, not theirs.
 // - No XWinQtBusy from a timer while a native panel is open, so no UpdateNow() either: its end wakes the outer loops, and on the
 //   Mac that ends the panel as if cancelled.

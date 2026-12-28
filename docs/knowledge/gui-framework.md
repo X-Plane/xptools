@@ -41,7 +41,7 @@ it never reach the app.
   windows. If you bypass the XWin rule, you trip the assert.
 - **Every `ClickDown` gets exactly one `ClickUp`**, and only after `ClickDown` or `ClickDrag` has returned, also if the
   release never arrives (popup, drag, another program, a window that is hidden or blocked). `XWinQtImpl::Finish` is the only place
-  that calls it. The native backends each had a fragile "fake up" of their own; don't add one.
+  that calls it. For any popup of Qt, also one that opens by itself, `XWinQtAppFilter` ends the gesture at its `Show`, as Qt gives the release to the popup. The native backends each had a fragile "fake up" of their own; don't add one.
 - `ClickUp` calls `SetTimerInterval(0.0)`, which kills the window's single `XWin` timer on
   every mouse-up. Don't use `XWin::SetTimerInterval` for your own purposes in a `GUI_Window`.
   Use a `GUI_Timer`.

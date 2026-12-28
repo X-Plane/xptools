@@ -866,6 +866,31 @@ private Q_SLOTS:
 		QVERIFY(!XWin::IsBusy());
 	}
 
+	// One that nobody waits for, such as the list of a combo box: Qt gives it the release
+	void popupEndsGesture_data()
+	{
+		QTest::addColumn<bool>("inside");
+		QTest::newRow("after the press") << false;
+		QTest::newRow("inside the press") << true;
+	}
+	void popupEndsGesture()
+	{
+		QFETCH(bool, inside);
+		TestWin w;
+		QVERIFY(w.Open());
+		QWidget popup(w.mImpl, Qt::Popup);
+		popup.setGeometry(QRect(w.mImpl->mapToGlobal(QPoint(200, 200)), QSize(50, 50)));
+		if (inside) w.on_down = [&] { popup.show(); };
+		w.Press();
+		if (!inside) popup.show();
+		w.Release();
+		popup.close();
+		QTestPrivate::qtestMouseButtons = Qt::NoButton;
+		if (inside)	COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0" });
+		else		COMPARE_LOG(w.log, { "down 0", "up 0" });
+		QVERIFY(!XWin::IsBusy());
+	}
+
 	void hidingEndsGesture()
 	{
 		TestWin w;

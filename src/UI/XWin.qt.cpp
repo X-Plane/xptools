@@ -102,8 +102,8 @@ bool	XQt_IsReleaseLost(const QWidget * widget, const QMouseEvent * press)
 }
 
 // Watches the application's own events: holds back a quit while something is busy, and ends the gesture when the user is sent
-// to another program or to a lock screen, as the release may go there. For XQt_IsReleaseLost it sees each press before Qt moves the focus,
-// and each modal dialog, also those of the system.
+// to another program or to a lock screen, as the release may go there, or when a popup opens, as Qt gives the release to that. For
+// XQt_IsReleaseLost it sees each press before Qt moves the focus, and each modal dialog, also those of the system.
 class XWinQtAppFilter : public QObject {
 public:
 	XWinQtAppFilter(void) : QObject(qApp) { qApp->installEventFilter(this); }
@@ -114,6 +114,7 @@ public:
 			const QEvent::Type t = e->type();
 			if (t == QEvent::MouseButtonPress || t == QEvent::MouseButtonDblClick || t == QEvent::WindowBlocked)
 				object->setProperty(BLOCKED_SINCE_PRESS, t == QEvent::WindowBlocked);
+			if (t == QEvent::Show && static_cast<QWindow *>(object)->type() == Qt::Popup) XWinQtImpl::LoseAnyGrab();		// not a tool tip
 		}
 		if (object != qApp) return false;
 		if (e->type() == QEvent::ApplicationStateChange)
