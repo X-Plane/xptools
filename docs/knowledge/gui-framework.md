@@ -449,7 +449,7 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   close again before the test looks. Call `processEvents()` before the checks (`Start::Front`). Nor ask for the focus if
   the window has it: on X11 KWin 6.8 then took it away for good, seen in `headless.sh`; why is not known.
 
-- **`WEDQtTest` on the Mac** runs only in CI, through `test/qt/run_wed_tests_here.py`. A test that blocks the main thread also stops its own watchdog, so the script looks from outside: it prints where the program was (`sample`, or macOS's
+- **`WEDQtTest` in CI** runs through `test/qt/run_wed_tests_here.py` on the Mac and on Linux, so one stuck test costs two minutes and not the tests after it. On Windows the script can't run yet: it stops the program with `killpg`. On the Mac the tests run only there. A test that blocks the main thread also stops its own watchdog, so the script looks from outside: it prints where the program was (only on the Mac: `sample`, or macOS's
   crash report) and starts it again with the other rows of that test and the tests after it. `GetApplicationPath` is the folder of the bundle there, so a test that starts the program again uses `ThisProgram`. An alert is AppKit's own: a timer that closes it must call `WakeLoops` too.
   - **Nothing can close such an alert if it opens inside a call of `processEvents`:** Qt's timers and posted events then wait until that call ends (`QCocoaEventDispatcherPrivate::runLoopTimerCallback`), and `keyClick` and
     `qWait` are such calls. WED's own loops are those of `QEventLoop::exec`, where they do run. So such a test sets `Qt::AA_DontUseNativeDialogs` (`renameAsks`).

@@ -259,3 +259,4 @@
 2026-12-28 | update | Apply to all: a second key before Qt saves, and what counts as changed → wed-ui-panes.md
 2026-12-28 | update | Table of properties: `WED_PopupEditor`, an editor in a popup, and several choices → wed-ui-panes.md
 2026-12-28 | correction | Lists on Wayland: not every compositor gives them the keyboard, and what a test waits for → wed-ui-panes.md
+2026-12-28 | update | WEDQtTest in CI on Linux runs through run_wed_tests_here.py too → gui-framework.md

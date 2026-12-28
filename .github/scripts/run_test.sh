@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs a test program and keeps its output in results/. Shows its failures as annotations. Usage: run_test.sh <name> <program> [arguments]
-# From the environment: TIME_LIMIT in seconds. macOS has no timeout: there run_wed_tests_here.py looks at it.
+# From the environment: TIME_LIMIT in seconds. macOS has no timeout: there only run_wed_tests_here.py looks at it.
 # macOS has bash 3.2, too.
 set -uo pipefail
 here="$(dirname "$0")"

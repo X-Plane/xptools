@@ -389,14 +389,15 @@ jobs:
         if: "!cancelled() && steps.wayland.outcome == 'success' && steps.build_xwinqttest.outcome == 'success'"
         env: { XDG_RUNTIME_DIR: "${{ runner.temp }}/wayland", WAYLAND_DISPLAY: wl-test, XWINQT_EXPECT_PLATFORM: wayland, LIBGL_ALWAYS_SOFTWARE: 1 }
         run: .github/scripts/run_test.sh XWinQtTest-wayland "$BUILD_DIR/XWinQtTest"
+      # The script goes on after a test that doesn't end or crashes. It stops a minute before TIME_LIMIT.
       - name: Run WEDQtTest on X11
         if: "!cancelled() && steps.x11.outcome == 'success' && steps.build_wedqttest.outcome == 'success'"
-        env: { DISPLAY: ":77", QT_QPA_PLATFORM: xcb, LIBGL_ALWAYS_SOFTWARE: 1 }
-        run: .github/scripts/run_test.sh WEDQtTest-x11 "$BUILD_DIR/WEDQtTest"
+        env: { DISPLAY: ":77", QT_QPA_PLATFORM: xcb, LIBGL_ALWAYS_SOFTWARE: 1, TIME_LIMIT: 900, PYTHONUNBUFFERED: 1 }
+        run: .github/scripts/run_test.sh WEDQtTest-x11 test/qt/run_wed_tests_here.py "$BUILD_DIR/WEDQtTest"
       - name: Run WEDQtTest on Wayland
         if: "!cancelled() && steps.wayland.outcome == 'success' && steps.build_wedqttest.outcome == 'success'"
-        env: { XDG_RUNTIME_DIR: "${{ runner.temp }}/wayland", WAYLAND_DISPLAY: wl-test, QT_QPA_PLATFORM: wayland, LIBGL_ALWAYS_SOFTWARE: 1 }
-        run: .github/scripts/run_test.sh WEDQtTest-wayland "$BUILD_DIR/WEDQtTest"
+        env: { XDG_RUNTIME_DIR: "${{ runner.temp }}/wayland", WAYLAND_DISPLAY: wl-test, QT_QPA_PLATFORM: wayland, LIBGL_ALWAYS_SOFTWARE: 1, TIME_LIMIT: 900, PYTHONUNBUFFERED: 1 }
+        run: .github/scripts/run_test.sh WEDQtTest-wayland test/qt/run_wed_tests_here.py "$BUILD_DIR/WEDQtTest"
 
       - name: Put Mesa's OpenGL next to the tests on Windows
         id: mesa

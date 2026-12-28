@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs WEDQtTest on the screen of whoever is logged in, for CI on the Mac. On Linux use run_wed_tests.py, which has displays of its own.
+"""Runs WEDQtTest on the display that is there, for CI on the Mac and on Linux. By hand on Linux use run_wed_tests.py, which has displays of its own.
 
 usage: run_wed_tests_here.py <program> [tests]
 
