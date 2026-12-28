@@ -1,6 +1,7 @@
 // Tests on Qt that need all of WED, as src/GUI can't be built without it. WEDTests has windows of its own; RunningWEDTests
 // runs inside WED itself, started by its own main. The program does the first, then starts itself with --wed for the second.
 // With WEDQTTEST_TIMES=1 bigHierarchy also prints how long the whole window takes for 50000 objects.
+// With --list it prints the names of all tests, for run_wed_tests_here.py, which goes on after one that hangs or crashes.
 // With WEDQTTEST_PART=2/3 it runs the second of three parts, see TakePart. run_wed_tests.py runs all parts, side by side.
 // A test that measures how long something takes can't run beside others: name it in TakePart.
 
@@ -346,6 +347,11 @@ static QPushButton *	Button(QWidget * dialog, const QString& text)
 {
 	for (QPushButton * b : dialog->findChildren<QPushButton *>()) if (b->text() == text) return b;
 	return nullptr;
+}
+
+static QString	ThisProgram(void)		// also without a QApplication. On the Mac GetApplicationPath is the folder of the bundle.
+{
+	return QString::fromStdString(GetApplicationPath()) + (APL ? "/Contents/MacOS/WEDQtTest" : "");
 }
 
 // What WED logs while this is there
@@ -898,7 +904,7 @@ private Q_SLOTS:
 		}
 		QProcess wed;
 		wed.setProcessEnvironment(env);
-		wed.start(QString::fromStdString(GetApplicationPath()), { "--crash", how, "--prefs=" + dir.filePath("wed.prefs"), "--xsystem=" + dir.filePath("xp"),
+		wed.start(ThisProgram(), { "--crash", how, "--prefs=" + dir.filePath("wed.prefs"), "--xsystem=" + dir.filePath("xp"),
 			"--cache=" + dir.filePath("cache"), "--gateway_api_url=http://127.0.0.1:1/" });
 		QVERIFY2(wed.waitForFinished(30000), "WED hangs");
 		QByteArray said = wed.readAllStandardError();
@@ -1212,7 +1218,7 @@ private Q_SLOTS:
 		QDir dir(scratch.path());
 		QVERIFY(dir.mkpath("xp/Custom Scenery") && dir.mkpath("xp/Resources/default scenery") && dir.mkpath("cache"));
 		QProcess wed;
-		wed.start(QString::fromStdString(GetApplicationPath()), { "--crash", "exit", "--prefs=" + dir.filePath("wed.prefs"), "--xsystem=" + dir.filePath("xp"),
+		wed.start(ThisProgram(), { "--crash", "exit", "--prefs=" + dir.filePath("wed.prefs"), "--xsystem=" + dir.filePath("xp"),
 			"--cache=" + dir.filePath("cache"), "--gateway_api_url=http://127.0.0.1:1/" });
 		QVERIFY2(wed.waitForFinished(30000), "WED hangs");
 		QCOMPARE(wed.exitStatus(), QProcess::NormalExit);
@@ -1229,7 +1235,7 @@ private Q_SLOTS:
 		QDir dir(scratch.path());
 		QVERIFY(dir.mkpath("xp/Custom Scenery") && dir.mkpath("xp/Resources/default scenery") && dir.mkpath("cache"));
 		QProcess wed;
-		wed.start(QString::fromStdString(GetApplicationPath()), { "--crash", QString::fromStdString(gateway.Url()) + "file", "--prefs=" + dir.filePath("wed.prefs"),
+		wed.start(ThisProgram(), { "--crash", QString::fromStdString(gateway.Url()) + "file", "--prefs=" + dir.filePath("wed.prefs"),
 			"--xsystem=" + dir.filePath("xp"), "--cache=" + dir.filePath("cache"), "--gateway_api_url=" + QString::fromStdString(gateway.Url()) });
 		QVERIFY2(wed.waitForFinished(30000), "WED hangs");
 		QCOMPARE(wed.exitStatus(), QProcess::NormalExit);
@@ -1251,7 +1257,7 @@ private Q_SLOTS:
 		QDir dir(scratch.path());
 		QVERIFY(dir.mkpath("xp/Custom Scenery") && dir.mkpath("xp/Resources/default scenery") && dir.mkpath("cache"));
 		QProcess wed;
-		wed.start(QString::fromStdString(GetApplicationPath()), { "--crash", "upload " + QString::fromStdString(gateway.Url()) + "scenery", "--prefs=" + dir.filePath("wed.prefs"),
+		wed.start(ThisProgram(), { "--crash", "upload " + QString::fromStdString(gateway.Url()) + "scenery", "--prefs=" + dir.filePath("wed.prefs"),
 			"--xsystem=" + dir.filePath("xp"), "--cache=" + dir.filePath("cache"), "--gateway_api_url=" + QString::fromStdString(gateway.Url()) });
 		QVERIFY2(wed.waitForFinished(30000), "WED hangs");
 		QCOMPARE(wed.exitStatus(), QProcess::NormalExit);
@@ -1283,7 +1289,7 @@ private Q_SLOTS:
 		env.insert("XDG_CACHE_HOME", dir.filePath("cache"));
 		QProcess wed;
 		wed.setProcessEnvironment(env);
-		wed.start(QString::fromStdString(GetApplicationPath()), QStringList { "--crash", "not", "--prefs=" + dir.filePath("wed.prefs"),
+		wed.start(ThisProgram(), QStringList { "--crash", "not", "--prefs=" + dir.filePath("wed.prefs"),
 			"--xsystem=" + dir.filePath("xp"), "--gateway_api_url=http://127.0.0.1:1/" } + options);
 		QVERIFY2(wed.waitForFinished(30000), "WED hangs");
 		const QByteArray said = wed.readAllStandardError();
@@ -2288,6 +2294,12 @@ class RunningWEDTests : public QObject {
 	// For Qt a floating panel is also active while its window is, and on Wayland and Windows the other way round
 	static bool	HasFocus(QWidget * window) { return QGuiApplication::focusWindow() == window->windowHandle(); }
 
+	static QString	WhatIsOpen(void)				// for whoever can't look at the screen
+	{
+		auto name = [](const QWidget * w) { return w ? QString("%1 \"%2\"").arg(w->metaObject()->className(), w->objectName()) : QString("none"); };
+		return QString("%1; widget with the focus: %2, popup: %3, modal: %4").arg(WhoHasFocus(), name(QApplication::focusWidget()), name(QApplication::activePopupWidget()),
+			name(QApplication::activeModalWidget()));
+	}
 	static QString	WhoHasFocus(void)
 	{
 		QString all = "focus: " + (QGuiApplication::focusWindow() ? QGuiApplication::focusWindow()->title() : QString("no window")) + "; there are";
@@ -2604,6 +2616,7 @@ private Q_SLOTS:
 		connect(&mWatchdog, &QTimer::timeout, []
 		{
 			fprintf(stderr, "FAIL!  : RunningWEDTests::%s() hangs in a nested event loop\n", QTest::currentTestFunction());
+			fprintf(stderr, "STATE  : %s\n", qPrintable(WhatIsOpen()));
 			fflush(nullptr);
 			_Exit(1);
 		});
@@ -2612,7 +2625,7 @@ private Q_SLOTS:
 		mScenery = InCustomScenery();
 		QCOMPARE(mScenery, set<Path>{ "TestLib" });
 		const QSize screen = QGuiApplication::primaryScreen()->availableGeometry().size();
-		fprintf(stderr, "SCREEN : room for %d x %d\n", screen.width(), screen.height());
+		fprintf(stderr, "SCREEN : room for %d x %d, scale %g\n", screen.width(), screen.height(), QGuiApplication::primaryScreen()->devicePixelRatio());
 		XQt_MakeSharedCurrent();
 		fprintf(stderr, "OPENGL : %s\n", (const char *) glGetString(GL_RENDERER));		// WED's own log has it too, but that isn't shown
 	}
@@ -2645,6 +2658,7 @@ private Q_SLOTS:
 		// CI shows the longest ones
 		if (const int ms = mWatchdog.interval() - mWatchdog.remainingTime(); ms > 3000)
 			fprintf(stderr, "TIME   : %6d ms %s(%s)\n", ms, QTest::currentTestFunction(), QTest::currentDataTag() ? QTest::currentDataTag() : "");
+		if (QTest::currentTestFailed()) fprintf(stderr, "STATE  : %s\n", qPrintable(WhatIsOpen()));
 		if (sQuitTested) return;
 		vector<XWinQtImpl *> keep;
 		for (XWinQtImpl * im : Windows())
@@ -3810,6 +3824,7 @@ private Q_SLOTS:
 			watch.start();
 			box->buttons().at(box->buttons().indexOf(import ? box->defaultButton() : box->escapeButton()))->click();
 		});
+		connect(&watch, &QTimer::timeout, WakeLoops);		// the Mac's own box waits for an event
 		watch.start(50);
 		s.StartEdit(a);
 		QVERIFY(s.Editor());
@@ -8502,6 +8517,7 @@ private Q_SLOTS:
 			still_there = box && box->isVisible();
 			if (box) box->escapeButton()->click();
 		});
+		connect(&watch, &QTimer::timeout, WakeLoops);				// the Mac's own box waits for an event
 		watch.start(20);
 		gPlatformModalHooks = nullptr;
 		auto hooks = qScopeGuard([] { gPlatformModalHooks = &kHooks; });
@@ -11439,6 +11455,7 @@ private Q_SLOTS:
 		{
 			QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
 			box.accept();
+			WakeLoops();								// the Mac's own box waits for an event
 		});
 		box.exec();
 	}
@@ -13357,6 +13374,7 @@ private Q_SLOTS:
 			}
 			else box->escapeButton()->click();				// "Save changes ..."
 		});
+		connect(&watch, &QTimer::timeout, WakeLoops);		// the Mac's own box waits for an event
 		auto hooks = qScopeGuard([] { gPlatformModalHooks = &kHooks; });
 		if (real)
 		{
@@ -13913,11 +13931,8 @@ private Q_SLOTS:
 		QVERIFY(!tree.Editor() && !XQtKeyTracker::Get().IsDown(GUI_VK_X) && !XQtKeyTracker::Get().IsDown(GUI_VK_RETURN));
 
 		// A menu's shortcut comes first, as from a real keyboard. But Alt and a letter would open a menu, and no key or click would work until it is closed.
-		if (!APL)											// should be the same there, not tried
-		{
-			QCOMPARE(key('z', GUI_VK_Z, gui_ControlFlag), int(xwin_key_used));
-			QVERIFY(doc.Find("Tower") && !doc.Find("Qx"));
-		}
+		QCOMPARE(key('z', GUI_VK_Z, gui_ControlFlag), int(xwin_key_used));
+		QVERIFY(doc.Find("Tower") && !doc.Find("Qx"));
 		QCOMPARE(key('f', GUI_VK_F, gui_OptionAltFlag), int(xwin_key_refused));
 		QCOMPARE(key('f', GUI_VK_F, gui_OptionAltFlag | gui_ControlFlag), int(xwin_key_refused));	// AltGr on Windows, which types
 		QVERIFY(!QApplication::activePopupWidget());
@@ -14006,7 +14021,7 @@ private Q_SLOTS:
 		QTRY_COMPARE(QApplication::activeWindow(), lib.dock);
 		QVERIFY(ImplOf(b.w)->focusWidget() == tree.list);
 		QVERIFY(b.w->KeyPanel('z', GUI_VK_Z, gui_ControlFlag) != xwin_key_refused);
-		if (!APL) QVERIFY(tree.IsOnly("Hangar"));			// should be the same there, not tried
+		QVERIFY(tree.IsOnly("Hangar"));
 		QVERIFY(a.Content() == in_a);
 	}
 
@@ -15248,7 +15263,8 @@ static void	WriteTestLibrary(const QDir& dir)
 static int	RunWED(int argc, char ** argv)
 {
 	for (int n = 0; n < argc; ++n)
-		if (strcmp(argv[n], "--wed")) sTestArgs << QString::fromLocal8Bit(argv[n]);
+		if (!strcmp(argv[n], "-AppleLocale")) ++n;
+		else if (strcmp(argv[n], "--wed")) sTestArgs << QString::fromLocal8Bit(argv[n]);
 	QTemporaryDir scratch;
 	scratch.setAutoRemove(!sKeep);
 	if (sKeep) printf("kept: %s\n", qPrintable(scratch.path()));
@@ -15442,6 +15458,12 @@ int main(int argc, char ** argv)
 			return RunWED(argc, argv);
 	if (argc > 2 && !strcmp(argv[1], "--crash"))
 		return CrashWED(argc, argv);
+	if (argc == 2 && !strcmp(argv[1], "--list"))
+	{
+		for (const QMetaObject * tests : { &WEDTests::staticMetaObject, &RunningWEDTests::staticMetaObject })
+			for (const QString& name : TestsOf(*tests)) printf("%s::%s\n", tests->className(), qPrintable(name));
+		return 0;
+	}
 
 	gLogFile = stdout;
 	QStringList args[2];
@@ -15473,7 +15495,10 @@ int main(int argc, char ** argv)
 	if (run[1])
 	{
 		args[1][0] = "--wed";
-		failed += QProcess::execute(QString::fromStdString(GetApplicationPath()), args[1]) != 0;
+#if APL
+		args[1] = QStringList { "-AppleLocale", "de_DE" } + args[1];		// AppKit reads this, and Qt asks it. LC_ALL counts only for C.
+#endif
+		failed += QProcess::execute(ThisProgram(), args[1]) != 0;
 	}
 	return failed ? 1 : 0;
 }

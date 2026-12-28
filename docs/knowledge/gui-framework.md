@@ -449,6 +449,8 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   close again before the test looks. Call `processEvents()` before the checks (`Start::Front`). Nor ask for the focus if
   the window has it: on X11 KWin 6.8 then took it away for good, seen in `headless.sh`; why is not known.
 
+- **`WEDQtTest` on the Mac** runs only in CI, through `test/qt/run_wed_tests_here.py`. A test that blocks the main thread also stops its own watchdog, so the script looks from outside: it prints where the program was (`sample`, or macOS's
+  crash report) and starts it again with the tests after that one. `GetApplicationPath` is the folder of the bundle there, so a test that starts the program again uses `ThisProgram`. An alert is AppKit's own: a timer that closes it must call `WakeLoops` too.
 - **`WEDQtTest` in parts:** `test/qt/run_wed_tests.py` runs all of it on X11 and Wayland in four to five minutes, side by side, each part on a display of its own that draws in software. For the tests:
   - Each document opens with 800 x 500 (`SetDefaultWindow` in `init`), whatever the last test has saved. Without a graphics card the time goes with the size of the windows. A test that needs more room sets it before `NewDoc`.
   - Wait for a condition, not for a time. Fixed waits are only for "nothing happens afterwards".

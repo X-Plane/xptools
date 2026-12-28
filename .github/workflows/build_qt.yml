@@ -269,6 +269,17 @@ jobs:
           path: |
             dist/WED.zip
             dist/LICENSES-ThirdParty.txt
+      - name: Build WEDQtTest on macOS
+        id: mac_wedqttest
+        if: ${{ !cancelled() && steps.mac_wed.outcome == 'success' }}
+        run: .github/scripts/logged.sh "build WEDQtTest" cmake --build "$BUILD_DIR" --config Release --parallel --target WEDQtTest
+      - name: Run WEDQtTest on macOS
+        if: ${{ !cancelled() && steps.mac_wedqttest.outcome == 'success' }}
+        timeout-minutes: 60
+        env: { TIME_LIMIT: 3000, PYTHONUNBUFFERED: 1 }
+        run: |
+          mkdir -p results
+          .github/scripts/run_test.sh WEDQtTest-macos test/qt/run_wed_tests_here.py "$BUILD_DIR/WEDQtTest.app/Contents/MacOS/WEDQtTest"
       # The runner has no GPU driver, only Microsoft's OpenGL 1.1. Mesa's software driver goes next to the program.
       - name: Run QtProbe on Windows
         if: runner.os == 'Windows'
