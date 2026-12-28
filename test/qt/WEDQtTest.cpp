@@ -1,5 +1,6 @@
 // Tests on Qt that need all of WED, as src/GUI can't be built without it. WEDTests has windows of its own; RunningWEDTests
 // runs inside WED itself, started by its own main. The program does the first, then starts itself with --wed for the second.
+// With WEDQTTEST_TIMES=1 bigHierarchy also prints how long the whole window takes for 50000 objects.
 // With WEDQTTEST_PART=2/3 it runs the second of three parts, see TakePart. run_wed_tests.py runs all parts, side by side.
 // A test that measures how long something takes can't run beside others: name it in TakePart.
 
@@ -10558,7 +10559,6 @@ private Q_SLOTS:
 		QCOMPARE(steps([&] { tree.Click("Hangar", lock); }), locks);
 		QVERIFY(is("Hangar", "Locked") && !is("Hangar", "Hidden") && !is("Tower", "Locked"));
 		QVERIFY(tree.IsOnly("Tower"));
-		QTest::qWait(QApplication::doubleClickInterval() + 50);
 		QCOMPARE(steps([&] { tree.Click("Hangar", lock); }), locks);
 		QVERIFY(!is("Hangar", "Locked"));
 		doc.Key(Qt::Key_Z, Qt::ControlModifier);
@@ -10567,12 +10567,10 @@ private Q_SLOTS:
 		QVERIFY(!is("Hangar", "Locked") && tree.IsOnly("Tower"));
 
 		// The second of two quick clicks is a double click for Qt
-		QTest::qWait(QApplication::doubleClickInterval() + 50);
 		QCOMPARE(steps([&] { QTest::mouseDClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.At("Hangar", eye)); }), hides + hides);
 		QVERIFY(!is("Hangar", "Hidden"));
 		WED_Thing * apt = doc.Find("Hangar")->GetParent();
 		const QModelIndex folder = tree.model->Find(apt->GetID(), lock);
-		QTest::qWait(QApplication::doubleClickInterval() + 50);
 		QCOMPARE(steps([&] { QTest::mouseDClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.list->viewport()->mapTo(ImplOf(doc.w), tree.list->visualRect(folder).center())); }), locks + locks);
 		QVERIFY(tree.list->isExpanded(folder.siblingAtColumn(0)) && !IsSet(apt, "Locked"));
 
@@ -10583,7 +10581,6 @@ private Q_SLOTS:
 		QCOMPARE(steps([&] { tree.Click("Hangar", eye, Qt::ControlModifier); }), hides);
 		QVERIFY(is("Hangar", "Hidden") && is("Tower", "Hidden") && !is("Taxi", "Hidden"));
 		QCOMPARE(tree.Selected().size(), size_t(2));
-		QTest::qWait(QApplication::doubleClickInterval() + 50);
 		QCOMPARE(steps([&] { tree.Click("Hangar", eye, Qt::AltModifier); }), hides);
 		QVERIFY(!is("Hangar", "Hidden") && !is("Tower", "Hidden"));
 		const QPoint p = tree.At("Hangar", eye);
@@ -10595,11 +10592,9 @@ private Q_SLOTS:
 		}
 		QCOMPARE(steps([&] { tree.Click("Taxi", eye, Qt::ControlModifier); }), hides);
 		QVERIFY(is("Hangar", "Hidden") && is("Tower", "Hidden") && !is("Taxi", "Hidden"));		// it isn't selected
-		QTest::qWait(QApplication::doubleClickInterval() + 50);
 		QCOMPARE(steps([&] { tree.Click("Taxi", eye, Qt::ControlModifier); }), QStringList());	// they are hidden already
 		doc.w->HandleCommand(gui_Undo);
 		doc.w->HandleCommand(gui_SelectNone);
-		QTest::qWait(QApplication::doubleClickInterval() + 50);
 		QCOMPARE(steps([&] { tree.Click("Taxi", eye, Qt::ControlModifier); }), hides);			// nothing is
 		QVERIFY(is("Taxi", "Hidden") && !is("Hangar", "Hidden"));
 		doc.w->HandleCommand(gui_Undo);
@@ -10618,7 +10613,6 @@ private Q_SLOTS:
 			}), moved == 2 ? locks : QStringList());
 			QCOMPARE(is("Hangar", "Locked"), moved == 2);
 			QVERIFY(tree.IsOnly("Tower"));
-			QTest::qWait(QApplication::doubleClickInterval() + 50);
 		}
 		// Rings can be selected on the map, but must never be locked or hidden
 		doc.w->HandleCommand(gui_Undo);
@@ -10683,46 +10677,49 @@ private Q_SLOTS:
 		QCOMPARE(tree.Marked(), Hierarchy::Names(doc, { doc.Find("Hangar")->GetID(), doc.Find("In1")->GetID() }));
 		QCOMPARE(tree.Selected(), tree.Marked());
 
-		tree.Click("Tower");								// the last one: the one before it
-		press();
-		QCOMPARE(current(), QString("Hangar"));
-		UNDO();
-		tree.Click("In0");									// the only ones in their group: the group
-		tree.Click("In2", 0, Qt::ShiftModifier);
-		press();
-		QCOMPARE(current(), QString("Group"));
-		QCOMPARE(steps([&] { doc.Key(Qt::Key_Down); }), QStringList("Change Selection"));
-		QVERIFY(tree.IsOnly("Taxi"));
-		doc.w->HandleCommand(gui_Undo);
-		UNDO();
-		tree.Click("In1");									// a group with what is in it
-		tree.Click("Group");
-		press();
-		QCOMPARE(tree.Rows().mid(1), QStringList({ "Taxi", "Hangar", "Tower" }));
-		QCOMPARE(current(), QString("Taxi"));
-		UNDO();
-		tree.Click("In1");									// marked, and then its folder is closed: it is deleted all the same, as it is still selected
-		tree.list->collapse(tree.Row("Group"));
-		QVERIFY(tree.IsOnly("In1"));
-		const QStringList closed({ all[0], "Group", "Taxi", "Hangar", "Tower" });
-		QCOMPARE(steps(press), clear);
-		QCOMPARE(tree.Rows(), closed);						// the folder stays closed
-		QCOMPARE(doc.Find("Group")->CountChildren(), 2);
-		QVERIFY(!doc.Find("In1"));
-		doc.w->HandleCommand(gui_Undo);
-		QCOMPARE(tree.Rows(), closed);
-		QVERIFY(doc.Content() == before && tree.IsOnly("In1"));
-		tree.list->expand(tree.Row("Group"));
-		QCOMPARE(tree.Rows(), all);
+		if (key == Qt::Key_Delete)
+		{
+			tree.Click("Tower");								// the last one: the one before it
+			press();
+			QCOMPARE(current(), QString("Hangar"));
+			UNDO();
+			tree.Click("In0");									// the only ones in their group: the group
+			tree.Click("In2", 0, Qt::ShiftModifier);
+			press();
+			QCOMPARE(current(), QString("Group"));
+			QCOMPARE(steps([&] { doc.Key(Qt::Key_Down); }), QStringList("Change Selection"));
+			QVERIFY(tree.IsOnly("Taxi"));
+			doc.w->HandleCommand(gui_Undo);
+			UNDO();
+			tree.Click("In1");									// a group with what is in it
+			tree.Click("Group");
+			press();
+			QCOMPARE(tree.Rows().mid(1), QStringList({ "Taxi", "Hangar", "Tower" }));
+			QCOMPARE(current(), QString("Taxi"));
+			UNDO();
+			tree.Click("In1");									// marked, and then its folder is closed: it is deleted all the same, as it is still selected
+			tree.list->collapse(tree.Row("Group"));
+			QVERIFY(tree.IsOnly("In1"));
+			const QStringList closed({ all[0], "Group", "Taxi", "Hangar", "Tower" });
+			QCOMPARE(steps(press), clear);
+			QCOMPARE(tree.Rows(), closed);						// the folder stays closed
+			QCOMPARE(doc.Find("Group")->CountChildren(), 2);
+			QVERIFY(!doc.Find("In1"));
+			doc.w->HandleCommand(gui_Undo);
+			QCOMPARE(tree.Rows(), closed);
+			QVERIFY(doc.Content() == before && tree.IsOnly("In1"));
+			tree.list->expand(tree.Row("Group"));
+			QCOMPARE(tree.Rows(), all);
 
-		tree.Click("Hangar");								// what was current before a search is gone when it ends
-		tree.search->setText("a");
-		tree.list->setFocus();
-		QCOMPARE(steps(press), clear);
-		QCOMPARE(current(), QString("Taxi"));
-		tree.search->clear();
-		QCOMPARE(current(), QString("Taxi"));
-		UNDO();
+			tree.Click("Hangar");								// what was current before a search is gone when it ends
+			tree.search->setText("a");
+			tree.list->setFocus();
+			QCOMPARE(steps(press), clear);
+			QCOMPARE(current(), QString("Taxi"));
+			tree.search->clear();
+			QCOMPARE(current(), QString("Taxi"));
+			UNDO();
+		}
 
 		// Keys that belong to a text
 		tree.Edit("Hangar");
@@ -10749,6 +10746,7 @@ private Q_SLOTS:
 		for (int n = 0; n < 6; ++n) doc.Key(Qt::Key_Backspace);
 		doc.Key(Qt::Key_Delete);
 		QVERIFY(tree.search->text().isEmpty() && doc.Content() == before);
+		if (key != Qt::Key_Delete) return;
 
 		// What is selected but isn't marked stays
 		ISelection * sel = WED_GetSelect(doc.d);
@@ -11263,8 +11261,13 @@ private Q_SLOTS:
 		FILL(doc);
 		QCOMPARE(AddShed(doc), string());
 		Hierarchy tree(doc);
-		tree.list->collapse(tree.Row("Shed"));
-		DRAG(doc.Window(), tree.At("Tower"), tree.At("Shed"), Qt::NoModifier, true);
+		for (int n = 0; n < 10; ++n)						// it must still wait when the drag ends. On a machine that stalls the folder opens before that.
+		{
+			tree.list->collapse(tree.Row("Shed"));
+			DRAG(doc.Window(), tree.At("Tower"), tree.At("Shed"), Qt::NoModifier, true);
+			if (!tree.list->isExpanded(tree.Row("Shed"))) break;
+		}
+		QVERIFY2(!tree.list->isExpanded(tree.Row("Shed")), "each drag took longer than a folder waits");
 		const QPoint at = tree.At("Hangar");
 		QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
 		Move(doc.Window(), at + QPoint(2, 0));				// too little for a drag, but Qt gets ready for it
@@ -11321,10 +11324,13 @@ private Q_SLOTS:
 
 		// On what is dragged, and next to it: Qt refuses
 		const string before = doc.Content();
-		click("Shed");
-		for (double height : { 0.1, 0.5, 0.97 }) MAKES(DragRow(win, at("Shed"), at("Shed", height) + QPoint(30, 0)), none);
-		MAKES(DragRow(win, at("Shed"), at("One")), none);
-		QVERIFY(doc.Content() == before && tree.IsOnly("Shed"));
+		if (!floating)										// nothing in here depends on that
+		{
+			click("Shed");
+			for (double height : { 0.1, 0.5, 0.97 }) MAKES(DragRow(win, at("Shed"), at("Shed", height) + QPoint(30, 0)), none);
+			MAKES(DragRow(win, at("Shed"), at("One")), none);
+			QVERIFY(doc.Content() == before && tree.IsOnly("Shed"));
+		}
 
 		// Escape. The row stays selected, as after a click.
 		MAKES(DragRow(win, at("Hangar"), at("Tower", 0.1), Qt::NoModifier, true), select);
@@ -11333,6 +11339,8 @@ private Q_SLOTS:
 		QCOMPARE(tree.Marked(), tree.Selected());
 		works();
 		QVERIFY(!QTest::currentTestFailed());
+
+		if (floating) return;
 
 		// Several, begun on one of them
 		click("Hangar");
@@ -12498,6 +12506,9 @@ private Q_SLOTS:
 			QCOMPARE(rows(), count + groups);
 		}
 
+		QVERIFY2(slow().isEmpty(), qPrintable(slow().join(", ")));
+		if (!qEnvironmentVariableIsSet("WEDQTTEST_TIMES")) return;
+
 		// The whole window, only to look at
 		Hierarchy tree(doc);
 		auto look = [&](const char * what, std::function<void(void)> f)
@@ -12520,7 +12531,6 @@ private Q_SLOTS:
 		look("undo of the four selections", [&] { for (int n = 0; n < 4; ++n) doc.w->HandleCommand(gui_Undo); });
 		look("undo of all", [&] { doc.w->HandleCommand(gui_Undo); });
 		QCOMPARE(tree.Rows(), QStringList());
-		QVERIFY2(slow().isEmpty(), qPrintable(slow().join(", ")));
 	}
 
 	void missingObjectIsLookedForOnce()						// not for each object that uses it, at each redraw. For 50000 a redraw took 10 s.

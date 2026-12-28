@@ -1065,6 +1065,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Question:** `bigHierarchy` allows 150 ms for an action, and beside five other WEDs it took up to 270.
 - **Options:** a higher limit; measure CPU time; run it alone.
 - **Choice:** alone, as the part `alone`, at the end. Only the same part of the other system runs beside it.
+- **Changed by 94:** the limit is no longer in milliseconds but in times of what a plain Qt list takes at the same moment. It still runs alone.
 - **Cost:** about 16 seconds. Whoever writes another test that measures time has to add it to `measure_time` in `TakePart`.
 
 ## 103. Each test starts with document windows of 800 x 500 (2026-12-27, part 8, Task 5b)

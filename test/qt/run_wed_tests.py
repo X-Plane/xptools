@@ -3,7 +3,8 @@
 
 usage: run_wed_tests.py [options] [wayland] [x11] [-- tests]        both systems and all tests if none are named
 
-Exit code 0: each test has run exactly once on each system, and none failed. 1: something failed. 2: nothing has run.
+Exit code 0: each test has run exactly once on each system, and none failed. 1: something failed, or the program is older than its sources.
+2: nothing has run.
 
 - No part can use the graphics card: several programs at once have hung its driver. headless.sh hides the card and checks KWin; this checks the
   program, and stops everything if it draws with anything else than Mesa's llvmpipe.
@@ -144,6 +145,12 @@ def report(args, system, parts):
     skipped = [r for r, k in kinds.items() if k == {"SKIP"}]
     with open(os.path.join(args.out, system + ".rows"), "w") as f:  # to compare two runs
         f.writelines("%s %s\n" % (r, "failed" if r in failed else "skipped" if r in skipped else "passed") for r in sorted(kinds))
+    untested = collections.defaultdict(list)                        # not only skipped, but nobody has looked: do it by hand
+    for p in parts:
+        for name, why in re.findall(r"^SKIP *: \w+::(\w+\(.*?\)) (NOT TESTED.*)", p.text(), re.M):
+            untested[why].append(name)
+    for why, names in untested.items():
+        print("%s: %s\n    %s" % (system, why, ", ".join(names)))
     for what in problems:
         print("PROBLEM: " + what)
     print("%s: %d passed, %d failed, %d skipped, %d problems" % (system, len(kinds) - len(failed) - len(skipped), len(failed), len(skipped), len(problems)))
@@ -200,7 +207,8 @@ def main():
     print()
     good = [report(args, s, [p for p in parts if p.system == s]) for s in args.systems]
     if old:
-        print("WARNING: a source is newer than the program. Build it first: cmake --build %s --target %s" % os.path.split(args.program))
+        print("PROBLEM: a source is newer than the program, so this says nothing about it. Build it first: cmake --build %s --target %s" % os.path.split(args.program))
+    good.append(not old)
     print("%s in %d s, %d parts for each system, %d at the same time. Output in %s" % ("All is well" if all(good) else "FAILED", time.monotonic() - start, args.parts,
           args.jobs, args.out))
     return 0 if all(good) else 1
