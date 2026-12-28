@@ -254,7 +254,7 @@ void	WED_DoImportExtracts(IResolver * resolver)
                         if (nam_dsf.compare(nam_dsf.length() - 4, 4, ".txt") == 0 &&
                             nam_dsf.compare(0, nam_dsf.length() - 4, nam_apt, 0, nam_apt.length() - 4) == 0)
                             {
-                                WED_ImportText((dir + nam_dsf).c_str(), this_apt.front());
+                                WED_ImportText((dir + nam_dsf).c_str(), this_apt.front());		// what it leaves out is only in the log
                                 break;
                             }
                     }

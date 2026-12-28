@@ -713,6 +713,7 @@ public:
 		edge->SetStartLayer(start_level);
 		edge->SetEndLayer(end_level);
 		edge->AddSource(road_start, 0);
+		edge->AddSource(road_end, 1);				// before the first curve: SetSideBezier looks at both ends
 
 		while(s < last)
 		{
@@ -723,12 +724,7 @@ public:
 			int span = n - s;
 			DebugAssert(span > 0);
 			DebugAssert(span < 4);
-			if(n == last)
-			{
-				edge->AddSource(road_end, 1);
-				edge->SetEndLayer(end_level);
-			}
-			else
+			if(n != last)
 			{
 				WED_SimpleBezierBoundaryNode * shape_node = WED_SimpleBezierBoundaryNode::CreateTyped(me->archive);
 				shape_node->SetName("shape point");

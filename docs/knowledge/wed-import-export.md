@@ -345,6 +345,7 @@ The import knows no panes: it gives back the IDs of the groups it has made, and 
   a texture coordinate beyond 65535, a level, node or subtype that a DSF can't hold. The checks are written so that NaN fails them (`InRange`). A wall is the exception, see above.
 - **A line of the text with a known command, but missing or bad numbers,** comes to `DSF_Importer::UnusedLine`. It calls the function for that command with NaN, so the item is left out and counted like any other.
   Not told: lines of base meshes, `FILTER`, and definitions without a name, which shift the numbers of those behind them.
+- **A road gets both ends before its first side.** `SetSideBezier` calls `WED_GISEdge::RebuildCache`, which reads both sources; the second was added with the last side until 2026-12-29, so it read past the end of the list for each road with an earlier curve.
 - **Groups such as "Facades" that the import has made,** and in which nothing is left, are deleted in `EndFile`.
 - **`LOG_MSG` is an `if` without braces,** so an `else` behind it belongs to it.
 - **What is left out is counted** in a `DSF_LeftOut`, apart from forests and facades that came in with another fill or wall, and `WED_TellLeftOut` shows it once for all files, after the command is committed; the Gateway's dialog does it after it has closed. New code that skips something

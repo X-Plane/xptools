@@ -8673,6 +8673,37 @@ private Q_SLOTS:
 		QVERIFY2(log.contains("E/DSFi " + line) && log.count("E/DSFi") <= 2, qPrintable(log));
 	}
 
+	void dsfRoadWithCurves()											// before its last side. The end was read before it was there.
+	{
+		const vector<string> found = ThingsInLines("BEGIN_SEGMENT 0 3 1 -70.9 41.5 1\nSHAPE_POINT -70.85 41.55 1\nSHAPE_POINT -70.8 41.5 0\nSHAPE_POINT -70.77 41.45 1\nSHAPE_POINT -70.73 41.45 1\nSHAPE_POINT -70.7 41.5 0\nEND_SEGMENT 2 -70.6 41.5 2");
+		QCOMPARE(found, vector<string>({
+			"WED_Group 'import'",
+			"WED_Group 'Roads'",
+			"WED_RoadNode '1' at -70.900 41.500",
+			"WED_RoadNode '2' at -70.600 41.500",
+			"WED_RoadEdge 'unnamed entity' type 3 levels 1 2 start -70.867 41.533",
+			"WED_SimpleBezierBoundaryNode 'shape point' at -70.800 41.500 lo -70.833 41.533 hi -70.770 41.450",
+			"WED_SimpleBezierBoundaryNode 'shape point' at -70.700 41.500 lo -70.730 41.450",
+			"WED_Group 'Objects'",
+			"WED_ObjPlacement 'one.obj' at -70.995 41.002",
+		}));
+	}
+
+	void dsfShortNames()												// GetObj looks at the third character from the end
+	{
+		Doc doc = NewDoc();
+		WED_Thing * in = ImportLines(doc, "OBJECT_DEF o\nOBJECT_DEF ob\nOBJECT 1 -70.99 41.1 0\nOBJECT 2 -70.98 41.1 0");
+		QVERIFY(in);
+		vector<WED_ObjPlacement *> objects;
+		CollectRecursive(in, back_inserter(objects));
+		QCOMPARE(int(objects.size()), 3);
+		const XObj8 * obj = nullptr;
+		for (const char * name : { "", "o", "ob", "obj" }) QVERIFY(!WED_GetResourceMgr(doc.d)->GetObj(name, obj));
+		doc.w->GetMapPane()->GetMap()->ZoomShowArea(-71, 41, -70.9, 41.3);
+		doc.w->UpdateNow();
+		QVERIFY(doc.d->Save());
+	}
+
 	void dsfDoubledPointsTakeTheFirst()									// if points at the same place have different walls or texture coordinates
 	{
 		Doc doc = NewDoc();

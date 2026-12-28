@@ -282,3 +282,4 @@
 2026-12-28 | fix | A choice without a name (-1) is left out of `earth.wed.xml` and the user is told, where Save crashed → wed-object-model.md
 2026-12-29 | fix | Numbers of 81920 and more were saved wrong in `earth.wed.xml`, some so that it couldn't be opened; NaN and infinity are left out and told → wed-object-model.md
 2026-12-29 | fix | Import of a DSF or its text: items with numbers that can't be right, and lines of the text that can't be read, are left out and counted; no empty groups stay behind → wed-import-export.md, dsf-library-and-dsftool.md, punch list
+2026-12-29 | fix | Import of a DSF: a road with a curve before its last side read past the end of its list of nodes → wed-import-export.md
