@@ -4,7 +4,8 @@
 usage: run_wed_tests_here.py <program> [tests]
 
 A test that hangs, blocks the main thread or crashes ends only itself: this says where it was and starts the program again with the tests after it.
-Prints what the program prints, with a FAIL! line for each of these, so run_test.sh can read it. TIME_LIMIT is for all together, in seconds.
+Prints what the program prints, with a FAIL! line for each of these, so run_test.sh can read it. TIME_LIMIT is for all together, in seconds. This
+stops a minute earlier, so that run_test.sh doesn't stop it first where there is a timeout.
 """
 import glob, json, os, queue, re, shutil, signal, subprocess, sys, tempfile, threading, time
 
@@ -28,6 +29,13 @@ def frames(names):
             line = ""
         line += name + " < "
     say("HANG: " + line)
+
+def look(at, *args):
+    """What it finds is only a help, so nothing in there may end the run."""
+    try:
+        at(*args)
+    except Exception as e:
+        say("HANG: can't look where it was: %r" % e)
 
 def stack_of_running():
     """Of the newest process of the program, as WED runs in one of its own. Only the Mac has sample."""
@@ -67,14 +75,10 @@ def stack_of_crash(since):
     else:
         say("HANG: no crash report")
         return
-    try:
-        with open(max(new, key=os.path.getmtime), encoding="utf-8", errors="replace") as f:
-            report = json.loads(f.read().split("\n", 1)[1])         # the first line is JSON of its own
-        say("HANG: %s %s" % (report.get("exception"), report.get("asi", "")))
-        thread = report["threads"][report["faultingThread"]]
-        frames([f.get("symbol", "?") for f in thread["frames"]])
-    except (ValueError, KeyError, IndexError) as e:
-        say("HANG: can't read the crash report: %r" % e)
+    with open(max(new, key=os.path.getmtime), encoding="utf-8", errors="replace") as f:
+        report = json.loads(f.read().split("\n", 1)[1])             # the first line is JSON of its own
+    say("HANG: %s %s" % (report.get("exception"), report.get("asi", "")))
+    frames([f.get("symbol", "?") for f in report["threads"][report["faultingThread"]]["frames"]])
 
 def run(program, tests, end):
     """Returns the test that ended the program, None if it came to its end, and its exit code."""
@@ -95,7 +99,7 @@ def run(program, tests, end):
             if silent > LOOK and not looked:
                 looked = True
                 say("HANG: %s has said nothing for %d s. The main thread:" % (current, silent))
-                stack_of_running()
+                look(stack_of_running)
             if silent > STOP or time.monotonic() > end:
                 stopped = True
                 break
@@ -125,12 +129,12 @@ def run(program, tests, end):
         say("FAIL!  : %s() %s" % (current, "is over, but the program doesn't end" if finished else "blocks the main thread"))
     else:
         say("FAIL!  : %s() ended the program, exit code %d" % (current, code))
-        stack_of_crash(since)
+        look(stack_of_crash, since)
     return current, code or 1
 
 def main():
     program, wanted = os.path.abspath(sys.argv[1]), sys.argv[2:]
-    end = time.monotonic() + float(os.environ.get("TIME_LIMIT", 3000))
+    end = time.monotonic() + float(os.environ.get("TIME_LIMIT", 3000)) - 60
     all_tests = subprocess.run([program, "--list"], capture_output=True, text=True, check=True).stdout.split()
     unknown = [t for t in wanted if t not in [a.split("::")[1] for a in all_tests]]
     if unknown:

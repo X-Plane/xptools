@@ -272,7 +272,7 @@ jobs:
       - name: Build WEDQtTest on macOS
         id: mac_wedqttest
         if: ${{ !cancelled() && steps.mac_wed.outcome == 'success' }}
-        run: .github/scripts/logged.sh "build WEDQtTest" cmake --build "$BUILD_DIR" --config Release --parallel --target WEDQtTest
+        run: .github/scripts/logged.sh "build WEDQtTest" cmake --build "$BUILD_DIR" --config Release --parallel --target WEDQtTest -- -k 0
       - name: Run WEDQtTest on macOS
         if: ${{ !cancelled() && steps.mac_wedqttest.outcome == 'success' }}
         timeout-minutes: 60

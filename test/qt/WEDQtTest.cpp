@@ -8496,6 +8496,7 @@ private Q_SLOTS:
 	void gatewayExportHeldReturn()											// it doesn't answer the real question either
 	{
 #if HAS_GATEWAY
+		if (APL) QSKIP("needs real keys: the question is a box of AppKit's own");
 		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
 		ExtraLibrary lib(X_PLANES_LIBRARY);
 		Doc doc = NewDoc();
@@ -8517,7 +8518,6 @@ private Q_SLOTS:
 			still_there = box && box->isVisible();
 			if (box) box->escapeButton()->click();
 		});
-		connect(&watch, &QTimer::timeout, WakeLoops);				// the Mac's own box waits for an event
 		watch.start(20);
 		gPlatformModalHooks = nullptr;
 		auto hooks = qScopeGuard([] { gPlatformModalHooks = &kHooks; });
