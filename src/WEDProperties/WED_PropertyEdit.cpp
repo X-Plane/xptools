@@ -121,10 +121,9 @@ vector<string>	WED_PropertyNames(const vector<WED_Thing *>& things)
 // What to store of a set in this property. False if that can't be said.
 static bool	CleanSet(const PropertyInfo_t& info, set<int>& values)
 {
-	if (values.empty()) return true;
-	if (*values.begin() < 0 || (info.exclusive && values.size() > 1)) return false;
-	values.erase(0);
-	return true;
+	if (!values.empty() && *values.begin() < 0) return false;
+	values.erase(0);										// first: a taxiway with one line on some of its sides has this too
+	return !info.exclusive || values.size() < 2;
 }
 
 bool	WED_WriteProperty(const vector<WED_Thing *>& things, const string& name, const PropertyVal_t& val)

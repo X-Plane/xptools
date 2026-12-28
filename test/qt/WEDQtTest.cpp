@@ -13440,7 +13440,12 @@ private Q_SLOTS:
 				{"class": "WED_AirportChain", "extra": {"closed": true}, "children": [
 					{"class": "WED_AirportNode", "props": {"point.latitude": 42.015, "point.longitude": -71.0, "markings.marking": ["Solid Yellow", "Taxiway Centerline Lights (Green)"]}},
 					{"class": "WED_AirportNode", "props": {"point.latitude": 42.015, "point.longitude": -71.001}},
-					{"class": "WED_AirportNode", "props": {"point.latitude": 42.016, "point.longitude": -71.001}}]}]}])JSON";
+					{"class": "WED_AirportNode", "props": {"point.latitude": 42.016, "point.longitude": -71.001}}]}]},
+			{"class": "WED_Taxiway", "props": {"hierarchy.name": "Mixed", "taxiway.surface": "Asphalt"}, "children": [
+				{"class": "WED_AirportChain", "extra": {"closed": true}, "children": [
+					{"class": "WED_AirportNode", "props": {"point.latitude": 42.017, "point.longitude": -71.0, "markings.marking": ["Solid Yellow"]}},
+					{"class": "WED_AirportNode", "props": {"point.latitude": 42.017, "point.longitude": -71.001, "markings.marking": ["Broken Yellow"]}},
+					{"class": "WED_AirportNode", "props": {"point.latitude": 42.018, "point.longitude": -71.001, "markings.marking": ["Broken Yellow"]}}]}]}])JSON";
 	}
 
 	static WED_PropertyCell	CellOf(WED_Thing * t, const string& name)
@@ -13638,6 +13643,8 @@ private Q_SLOTS:
 		QTest::newRow("choice, one has none")	<< QStringList({ "09/27", "Marked", "Hangar" }) << "Surface" << QVariant(QStringList("Concrete")) << "runway.surface" << QStringList({ "\"Concrete\"", "null", "null" });
 		QTest::newRow("line")					<< QStringList({ "Taxi", "Marked", "Hangar" }) << "Line Attributes" << QVariant(QStringList("Double Solid Yellow")) << "markings.marking"
 												<< QStringList({ R"(["Double Solid Yellow"])", R"JSON(["Double Solid Yellow", "Taxiway Centerline Lights (Green)"])JSON", "null" });
+		QTest::newRow("line, two there")		<< QStringList({ "Mixed", "Taxi" }) << "Line Attributes" << QVariant(QStringList("Double Solid Yellow")) << "markings.marking"
+												<< QStringList({ R"(["Double Solid Yellow"])", R"(["Double Solid Yellow"])" });
 		QTest::newRow("Locked")					<< QStringList({ "Hangar", "09/27", "Tower" }) << "Locked" << QVariant(true) << "hierarchy.locked" << QStringList({ "true", "true", "true" });
 	}
 	void propertyWritesToAll()
@@ -13657,6 +13664,7 @@ private Q_SLOTS:
 			SelectThings(doc, things);
 			vector<WED_Thing *> all;
 			for (const QString& thing : things) all.push_back(doc.Find(thing.toStdString()));
+			const QByteArray before = JsonOf(WED_GetWorld(doc.d));
 			const PropertyVal_t val = ValueFor(all[0], name.toStdString(), value);
 			QVERIFY(val.prop_kind != -1);
 			steps[n] = NewSteps(doc, [&]
@@ -13667,6 +13675,9 @@ private Q_SLOTS:
 			if (QTest::currentTestFailed()) return;
 			after[n] = JsonOf(WED_GetWorld(doc.d));
 			for (int i = 0; i < things.size(); ++i) QVERIFY2(IsStored(all[i], key, stored[i].toUtf8()), qPrintable(things[i]));
+			if (name == "Heading") QCOMPARE(WED_PropertyText(all[1], CellOf(all[1], "Heading"), false), string("30.00"));		// the runway stores only its ends
+			doc.w->HandleCommand(gui_Undo);
+			QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
 		}
 		QCOMPARE(steps[1], QStringList("Change " + name));
 		QCOMPARE(steps[1], steps[0]);
@@ -13745,6 +13756,40 @@ private Q_SLOTS:
 		facades.set_val = { 0, exclude_Fac };
 		QVERIFY(write("Zone", "Exclusions", facades));
 		QVERIFY(IsStored(doc.Find("Zone"), "excluzions.exclusion", R"(["Facades"])"));
+	}
+
+	void linesAreCopied()									// from one taxiway to others
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ThingsToEdit().c_str()), string());
+		doc.d->Save();
+		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
+		WED_Thing * taxi = doc.Find("Taxi"), * marked = doc.Find("Marked"), * mixed = doc.Find("Mixed");
+		const string name = "Line Attributes";
+		auto lines = [&](WED_Thing * t) { return CellOf(t, name).val.set_val; };
+		const PropertyVal_t one = CellOf(marked, name).val, two = CellOf(mixed, name).val;
+		QCOMPARE(one.set_val, set<int>({ 0, line_SolidYellow }));			// shown as one line
+		QCOMPARE(two.set_val, set<int>({ line_SolidYellow, line_BrokenYellow }));
+
+		PropertyVal_t three = two;								// which one is meant?
+		three.set_val.insert(0);
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(!WED_WriteProperty({ taxi, marked }, name, two));
+			QVERIFY(!WED_WriteProperty({ taxi, marked }, name, three));
+		}), QStringList());
+		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+		QVERIFY(!doc.d->IsDirty());
+
+		const vector<vector<WED_Thing *>> targets = { { taxi }, { mixed }, { taxi, taxi, mixed }, { taxi, taxi->GetNthChild(0) }, { taxi->GetNthChild(0), taxi } };
+		for (const vector<WED_Thing *>& all : targets)
+		{
+			QCOMPARE(NewSteps(doc, [&] { QVERIFY(WED_WriteProperty(all, name, one)); }), QStringList("Change Line Attributes"));
+			for (WED_Thing * t : all) QCOMPARE(lines(t), set<int>({ line_SolidYellow }));		// on all of its sides
+			doc.w->HandleCommand(gui_Undo);
+			QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+		}
 	}
 
 	void writeRespectsRules()

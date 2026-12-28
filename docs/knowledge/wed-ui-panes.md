@@ -301,7 +301,10 @@ What the new property table is to use, and later the map's tool options. Only th
   aborted: an empty commit makes no step but marks the document as changed for good (`mSavedGone`). For a `WED_DrapedOrthophoto` the result is true although
   there is no step, as its edits bypass undo (punch list).
 - Numbers are compared exactly. So a length that is typed as it is shown is a step, if the runway isn't exactly that long.
-- Sets: 0 is none. An exclusive property refuses a set of more than one (a taxiway whose lines differ), and all refuse a negative value (a line of an unknown kind).
+- Sets: 0 is none and is left out first. So the value of a taxiway with one line on only some of its sides, {0, line}, can be written to others, and gives all their sides that line.
+  An exclusive property then refuses a set of more than one (a taxiway with different lines), and all refuse a negative value (a line of an unknown kind). The old table never
+  has several to write there: `AcceptEdit` takes only `int_val`, the one line that is highlighted in `WED_Line_Selector`.
+- No command may be open: both functions make their own.
 - `WED_PropertyCell` is for the length of one call: `info.units` can point into the object, and the index changes with the properties.
 - The name of a runway can ask, and end the command that is open. That isn't dealt with yet.
 

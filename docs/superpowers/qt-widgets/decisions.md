@@ -1344,9 +1344,11 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 - **Question:** the old "apply to all" looks only at the name and the kind of a property. It also writes what can't be edited or is hidden, and what has the value already.
 - **Options:** the same; skip these.
-- **Choice:** `WED_WriteProperty` skips them. Also a set with more than one element where the property takes one, and a line or light of an unknown kind. The other objects get their value.
-- **Reason:** a taxiway whose sides have different lines shows several. Written to another one, each of its sides would get all of them, though the property is meant to have one.
-- **Cost:** such a value can't be copied to other objects, and nothing says so yet.
+- **Choice:** `WED_WriteProperty` skips them. The other objects get their value. It also refuses a set with more than one line where the property takes one, and a line or light of an unknown kind.
+- **Reason:** what can't be edited in its own cell shouldn't change through another one. A taxiway whose sides have different lines has several in its value, and there is no telling which one the others should get.
+- **The old table:** never writes several to each side. For such a property `AcceptEdit` takes only the one line that is highlighted in `WED_Line_Selector`; with several, that is the last one of the set.
+- **One line on only some of the sides** is one line: it is written to the others, on all of their sides, as the old table does it when that line is chosen.
+- **Cost:** a caller that passes on the value of a taxiway with different lines gets false, and nothing tells the user yet. Choosing one line for all works.
 - **Reverse:** `CleanSet` and the conditions in `WED_WriteProperty`.
 
 ## 135. "None" for a line or string from the library does nothing (2026-12-28, part 9, Task 3)
