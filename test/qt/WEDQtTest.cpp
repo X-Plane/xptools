@@ -6524,6 +6524,10 @@ private Q_SLOTS:
 					{"class": "WED_TextureNode", "props": {"point.latitude": 42.01, "point.longitude": -71.01, "texture_node.s": 1, "texture_node.t": 0}},
 					{"class": "WED_TextureNode", "props": {"point.latitude": 42.02, "point.longitude": -71.01, "texture_node.s": 1, "texture_node.t": 1}},
 					{"class": "WED_TextureNode", "props": {"point.latitude": 42.02, "point.longitude": -71.02, "texture_node.s": 0, "texture_node.t": 1}}]}]}])";
+	static constexpr const char * SIGNS = R"([
+		{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@Y}C", "point.latitude": 42.011, "point.longitude": -71.001}},
+		{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@R,no-entry}ILS", "point.latitude": 42.012, "point.longitude": -71.001}},
+		{"class": "WED_AirportSign", "props": {"hierarchy.name": "not a sign", "point.latitude": 42.013, "point.longitude": -71.001}}])";
 	static constexpr const char * kTerrain = R"([{"class": "WED_TerPlacement", "props": {"hierarchy.name": "Hill", "ter_placement.Resource": "hill.tif"}, "children": [
 				{"class": "WED_Ring", "children": [
 					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.01, "point.longitude": -71.02}},
@@ -16355,11 +16359,6 @@ private Q_SLOTS:
 				QVERIFY(found);
 			}
 	}
-
-	#define SIGNS	R"([
-		{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@Y}C", "point.latitude": 42.011, "point.longitude": -71.001}},
-		{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@R,no-entry}ILS", "point.latitude": 42.012, "point.longitude": -71.001}},
-		{"class": "WED_AirportSign", "props": {"hierarchy.name": "not a sign", "point.latitude": 42.013, "point.longitude": -71.001}}])"
 
 	void signEditor()
 	{
