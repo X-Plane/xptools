@@ -1405,3 +1405,12 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice:** commit, as the old table does. From outside one can't see whether it is empty.
 - **Cost:** after such a rename and an undo WED asks whether to save. Nothing is lost. The third option is in the punch list.
 - **Reverse:** the last lines of `WED_WriteProperty`.
+
+## 142. On the Mac a hidden window tells the system its place at once (2026-12-28, part 8, Task 12)
+
+- **Question:** in CI on the Mac the 3D preview, never shown, was stored with 1024 x 768 of its constructor instead of the size WED had given it. A user with a stored place for it would lose that. Where is it fixed?
+- **Reason for the fault, from Qt's source:** `QMenuBar` makes the system's window of a hidden one there (`createWinId` in `handleReparent`). `QWidget::setGeometry` on a hidden window doesn't tell that one, but what the system reports of it goes into the widget (`QWidgetWindow::handleResizeEvent`).
+- **Options:** `XWin::MoveTo` also sets the geometry of the `QWindow`; no menu bar for the preview; store nothing for a window that was never shown.
+- **Choice:** the first, only on the Mac. `GUI_Window::SetBounds` ends with `MoveTo`. On Wayland and X11 the other branch moves by the frame, and nothing makes the system's window so early.
+- **Not tested:** on a Mac. The test `hiddenWindowKeepsItsPlace` failed and passes on X11 with the Mac's branch switched on. What makes macOS report the old size is not known.
+- **Reverse:** the last statement of the Mac's branch in `XWin::MoveTo`.

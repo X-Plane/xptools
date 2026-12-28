@@ -828,7 +828,7 @@ All three use the same code. What still differs:
 | Alerts, file pickers | AppKit panels, in AppKit's loop | the system's | Qt's own; order of the buttons as on the desktop |
 | Click outside a popup | only closes it (not checked) | also counts as a click | only closes it |
 | Copy instead of move in a drag | Option | Control | Control |
-| Window position | known | known | X11: known. Wayland: unknown (`HasKnownPosition()`), the stored one is kept |
+| Window position | known. `QMenuBar` makes the system's window of a hidden one, so `MoveTo` tells that its geometry too, or an old one comes back | known | X11: known. Wayland: unknown (`HasKnownPosition()`), the stored one is kept |
 | Size set by the program | (not checked) | (not checked) | X11: KWin maximises a new window that is as large or as wide as the screen, and then refuses each size that the program sets. The widget has the new size at once and gets the old one back up to 0.3 s later. Wayland: see the punch list |
 | Clipboard | – | `\r\n` in foreign text becomes `\n` | Wayland: only with the focus |
 | OpenGL | the system's, without GLEW | GLEW | GLEW; EGL on both Wayland and X11 |

@@ -111,6 +111,7 @@
 #include <thread>
 #include <private/qhighdpiscaling_p.h>
 #include <qpa/qplatformdrag.h>
+#include <qpa/qplatformwindow.h>
 #include <qpa/qwindowsysteminterface.h>
 
 extern FILE * gLogFile;
@@ -473,6 +474,22 @@ private Q_SLOTS:
 			bad += QString("scale %1: %2; again: %3\n   ").arg(s).arg(Colors(p), Colors(w.Capture()));
 		}
 		QVERIFY2(bad.isEmpty(), qPrintable(bad));
+	}
+
+	void hiddenWindowKeepsItsPlace()			// such as the 3D preview: the system's window is there, and speaks up before the first show()
+	{
+		if (!APL) QSKIP("only there QMenuBar makes the system's window of a hidden one");
+		const int bounds[4] = { 0, 0, 1024, 768 };
+		GUI_Window w("Hidden", xwin_style_resizable | xwin_style_centered | xwin_style_popup, bounds, nullptr);
+		XWinQtImpl * im = w.mImpl;
+		im->winId();
+		w.SetBoundsSafe(100, 500, 500, 800);
+		const QRect place = im->geometry();
+		QCOMPARE(place, QRect(100, 200, 400, 300));
+		QWindow * window = im->windowHandle();
+		QWindowSystemInterface::handleGeometryChange<QWindowSystemInterface::SynchronousDelivery>(window, window->handle()->geometry());
+		QCOMPARE(im->geometry(), place);
+		QCOMPARE(QSize(im->size[0], im->size[1]), place.size());
 	}
 
 	void sizeToStoreWithPanel()
@@ -16102,7 +16119,8 @@ private Q_SLOTS:
 		CloseAll();
 		const char * keys[] = { "window/x_loc", "window/y_loc", "map_preview_window/x_loc", "map_preview_window/y_loc" };
 		map<string, string> prefs = { { "window/width", "700" }, { "window/height", "400" }, { "window/main_split", "150" },
-									  { "window/main_split2", "450" }, { "window/prop_split", "200" }, { "window/prev_split", "133" } };
+									  { "window/main_split2", "450" }, { "window/prop_split", "200" }, { "window/prev_split", "133" },
+									  { "map_preview_window/width", "600" }, { "map_preview_window/height", "300" } };
 		for (const char * k : keys) prefs[k] = "99999";
 		SetPrefs(file, prefs);
 		Open(doc);
@@ -16121,6 +16139,7 @@ private Q_SLOTS:
 			doc.d->Save();
 		}
 		CloseAll();
+		QCOMPARE(Attribute(xml, "map_preview_window/width") + " x " + Attribute(xml, "map_preview_window/height"), string("600 x 300"));
 		for (const char * k : keys)
 		{
 			string line = string("<pref name=\"") + k + "\" value=\"99999\"/>";

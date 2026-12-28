@@ -953,6 +953,10 @@ void	XWin::MoveTo(int inX, int inY)
 #if APL
 	// By the content, which ends at the same edge: the height of the title bar is not known before the window is shown.
 	mImpl->setGeometry(inX, inY - mImpl->height(), mImpl->width(), mImpl->height());
+	// QMenuBar has already made the system's window of a hidden one. Qt tells it the new geometry only in show(), and takes what the system
+	// says of the old one until then for ours.
+	if (!mImpl->isVisible() && mImpl->windowHandle())
+		mImpl->windowHandle()->setGeometry(mImpl->geometry());
 #else
 	mImpl->move(inX, inY);
 #if LIN

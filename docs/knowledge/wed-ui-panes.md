@@ -416,7 +416,7 @@ Library selection is **not** document state and is **not** undoable.
 `Select` pushes the resource to `WED_LibraryPreviewWidget::SetResource` and to
 `WED_MapPane::SetResource`, which arms the matching create tool **and switches the map toolbar to it**.
 **The preview has two classes.** `WED_LibraryPreview` draws and keeps angles, sizes and zoom. It knows no Qt and no window, and owns nothing in OpenGL.
-`WED_LibraryPreviewWidget` is the panel: the picture (an `XWinQtCanvas`), the variant button on it, the text below it, and "Select an item in the library" over it while nothing is selected.
+`WED_LibraryPreviewWidget` is the panel: the picture (an `XWinQtCanvas`), the variant button on it, the text below it, and "Select an item in the library" over it while nothing is selected. Both have `Qt::WA_LayoutUsesWidgetRect`: the Mac's style keeps room round a button, hidden or not, and the picture showed at the edges of the text.
 - **Who deletes what:** the window owns both widgets, the library's and this one, and deletes them with its panels, which can be after the document's managers are gone. `~WED_LibraryPanel` calls `Detach`, which deletes the
   `WED_LibraryPreview` (it holds the resource and texture managers) and drops `on_pick`. After that the widget draws only a background. A click or a new
   selection can close the document, so each handler looks at `mPreview` again.

@@ -78,6 +78,8 @@ WED_LibraryPreviewWidget::WED_LibraryPreviewWidget(WED_ResourceMgr * res_mgr, IT
 	mHint->setWordWrap(true);
 	mHint->setAutoFillBackground(true);
 	mHint->setAttribute(Qt::WA_TransparentForMouseEvents);
+	for (QWidget * w : { (QWidget *) mHint, (QWidget *) mVariant })
+		w->setAttribute(Qt::WA_LayoutUsesWidgetRect);	// else the Mac's style keeps room at the edges, even for the hidden button, and the picture shows there
 	QGridLayout * over = new QGridLayout(mCanvas);
 	over->setContentsMargins(0, 0, 0, 0);
 	over->addWidget(mHint, 0, 0);

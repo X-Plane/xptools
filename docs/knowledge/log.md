@@ -240,3 +240,4 @@
 2026-12-28 | fix | Property edits of a draped orthophoto can be undone → wed-entities.md, wed-ui-panes.md, punch list
 2026-12-28 | fix | "Keep old" in the question about a runway's name keeps "4/22" and "18" as they were → wed-entities.md
 2026-12-28 | update | `WED_IsWriting`, `WED_AfterWriting`: writes that ask; `AbortCommand` sends `msg_ArchiveChangedEphemerally` at its end → wed-ui-panes.md, wed-object-model.md, punch list
+2026-12-28 | fix | On the Mac the hidden 3D preview keeps its stored place, and the hint in the library preview covers all of the picture → gui-framework.md, wed-ui-panes.md
