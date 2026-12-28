@@ -2077,7 +2077,7 @@ struct PropertyTable {
 	WED_SignWidget *	Sign(void) const	{ return Popup() ? dynamic_cast<WED_SignWidget *>(Popup()->Content()) : nullptr; }
 	void		TypeSign(const char * text) const		// into the popup
 	{
-		for (; *text; ++text) QTest::keyClick(List()->windowHandle(), *text);
+		for (; *text && List(); ++text) QTest::keyClick(List()->windowHandle(), *text);
 	}
 	QStringList	Ticked(void) const
 	{
@@ -16447,7 +16447,8 @@ private Q_SLOTS:
 			for (int key : { Qt::Key_R, Qt::Key_L, Qt::Key_Y, Qt::Key_B, Qt::Key_Left, Qt::Key_Right, Qt::Key_Up, Qt::Key_Down }) QVERIFY(takes(key, alt));
 			for (int key : { Qt::Key_Left, Qt::Key_Right, Qt::Key_Up, Qt::Key_Down, Qt::Key_Backspace, Qt::Key_Delete }) QVERIFY(takes(key, Qt::NoModifier));
 			QVERIFY(takes(Qt::Key_A, Qt::NoModifier, "a") && takes(Qt::Key_Escape, Qt::NoModifier));
-			QVERIFY(!takes(Qt::Key_F, alt, "f") && !takes(Qt::Key_R, ctrl) && !takes(Qt::Key_R, ctrl | alt) && !takes(Qt::Key_F5, Qt::NoModifier));
+			QCOMPARE(takes(Qt::Key_F, alt, "f"), bool(APL));		// Option types what the key has there
+			QVERIFY(!takes(Qt::Key_R, ctrl) && !takes(Qt::Key_R, ctrl | alt) && !takes(Qt::Key_F5, Qt::NoModifier));
 			QCOMPARE(code(), stored(yellow));
 			t.ListKey(Qt::Key_Escape);
 			QVERIFY(t.IsClosed());
@@ -16474,7 +16475,10 @@ private Q_SLOTS:
 			QTest::mouseMove(popup, begin + QPoint(50, 0));
 			QTest::mouseMove(popup, end);
 			QTest::mouseRelease(popup, Qt::LeftButton, Qt::NoModifier, end);
-			QTest::mouseMove(popup, begin);							// without the button: the selection stays
+			// Without the left button the selection stays
+			QTest::mousePress(popup, Qt::RightButton, Qt::NoModifier, end);
+			QTest::mouseMove(popup, begin);
+			QTest::mouseRelease(popup, Qt::RightButton, Qt::NoModifier, begin);
 			const auto glyph = [&](const char * name, int nth)
 			{
 				QListWidget * list = t.Sign()->findChild<QListWidget *>();
