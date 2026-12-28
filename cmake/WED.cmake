@@ -366,6 +366,8 @@ set (WED_SOURCES
 	src/WEDTCE/WED_TCEMarqueeTool.h
 	src/WEDTCE/WED_TCEVertexTool.cpp
 	src/WEDTCE/WED_TCEVertexTool.h
+	src/WEDTCE/WED_TextureEditor.qt.cpp
+	src/WEDTCE/WED_TextureEditor.qt.h
 	src/WEDProperties/WED_HierarchyModel.qt.cpp
 	src/WEDProperties/WED_HierarchyModel.qt.h
 	src/WEDProperties/WED_HierarchyPanel.qt.cpp

@@ -275,3 +275,5 @@
 2026-12-28 | update | Taxi signs without a UI (`WED_SignModel.h`), and their pictures in the table of properties → wed-ui-panes.md, punch list
 2026-12-28 | update | The second click of a double click: `WED_SecondClick` (was in GUI) also looks where it is; the library's list closes as every box of Qt → wed-ui-panes.md
 2026-12-28 | update | Taxi signs have an editor in Qt (`WED_SignWidget`) in the table of properties → wed-ui-panes.md
+2026-12-28 | update | The texture editor as a Qt widget round the old tools (`WED_TextureEditor`), and what ends a drag in it → wed-map-and-tce.md, index.md
+2026-12-28 | fix | Texture editor: a click with the marquee tool crashed if the first selected object had no readable `.pol`; a tool that is killed while it commits commits once → wed-map-and-tce.md

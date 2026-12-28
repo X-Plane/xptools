@@ -1639,3 +1639,16 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Not from Qt:** the two fields. A text field of Qt can't show pictures with borders that depend on their neighbours. Frame, room and the caret's width and rhythm come from the style and the system.
 - **To try on a Mac and on Windows:** Option and Alt with letters and arrows, "|" and "/" on a keyboard that has them on Option or AltGr, the number pad.
 - **Reverse:** `WED_SignWidget`; the end and the first letter in `WED_PropertyDelegate.qt.cpp`.
+
+## 167. The texture editor in Qt (2026-12-28, part 9, Task 12)
+
+- **Question:** what ends a drag, during which an undo operation is open? What is behind the texture, and what does one see without a texture?
+- **A drag ends** when the editor is hidden, loses the focus (also to a popup), gets blocked by a dialog, sees a move without the button, or by the other tool. What was dragged so far stays, as one step. The rest of it does nothing until the next press.
+- **A second button ends it too,** and does nothing else. In other places it is ignored while the left one is down. Here the operation would stay open during that, and the plan's test wants it closed.
+- **Behind the texture** is the dark grey of WED's panes, as before, also in a light theme: handles, lines and texts are light green and white. The map's own ground is black, so a dark texture would have no edge. The texture itself has the colors of its file.
+- **Without a texture** the editor has the window's color and a hint: "Select a draped orthophoto", or "Can't load the texture of ..." with the resource. The old one was an empty grey.
+- **Several orthophotos:** if the texture of the last one is missing, that of another one shows. The old one showed nothing then.
+- **The view fits the texture** when the panel's size changes, until the user zooms or moves it.
+- **The buttons of the tools** are flat, and only the active one has a frame: in dark mode the color of a pressed button hardly shows. If the panel is too narrow, the option of the tool goes below them.
+- **As before:** a texture is drawn as a square, handles outside 0 to 1 lie on its edge, and a click on a corner sets the texture bounds to 0.
+- **Reverse:** `WED_TextureEditor::Canvas`: `event` and `mousePressEvent` for the drag, `Draw` for the ground and the hint; `mFit` in `WED_TCE`.

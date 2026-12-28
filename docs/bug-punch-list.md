@@ -471,7 +471,7 @@ buffer. The user has to type the name.
 See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md).
 
 ### `AbortCommand` doesn't broadcast `msg_ArchiveChanged`
-It sends only `msg_ArchiveChangedEphemerally`, when all is as before again. The 3-D preview, the map and the hierarchy's tree redraw then. The texture editor, `WED_PropertyTable`
+It sends only `msg_ArchiveChangedEphemerally`, when all is as before again. The 3-D preview, the map, the texture editor and the hierarchy's tree redraw then. `WED_PropertyTable`
 and the document window don't listen to that. They can show stale state only if something made them read the document while the command was open.
 See [wed-object-model.md](knowledge/wed-object-model.md).
 

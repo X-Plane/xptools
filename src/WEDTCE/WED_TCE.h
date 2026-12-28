@@ -57,6 +57,9 @@ public:
 	virtual	int			MouseMove(int x, int y);
 	virtual	int			ScrollWheel(int x, int y, int dist, int axis);
 
+			bool			HasTexture(void) const	{ return mTex != NULL; }	// what the last Draw found
+			const string&	GetMissing(void) const	{ return mMissing; }		// if it found none: the resource that it couldn't load. Empty if no orthophoto is selected
+
 	virtual	int			HandleKeyPress(uint32_t inKey, int inVK, GUI_KeyFlags inFlags);
 
 	virtual	void		ReceiveMessage(
@@ -72,6 +75,9 @@ private:
 		TexRef			mTex;
 		bool			mKillAlpha;
 		bool			mWrap;
+		string			mMissing;
+		Bbox2			mShown;					// what CalcBgknd has zoomed to
+		bool			mFit;					// and the user hasn't changed that
 
 	vector<WED_TCELayer *>			mLayers;
 	WED_TCEToolNew *				mTool;

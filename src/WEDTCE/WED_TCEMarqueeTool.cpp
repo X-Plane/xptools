@@ -270,14 +270,19 @@ void	WED_TCEMarqueeTool::ControlsMoveBy(intptr_t id, const Vector2& delta, Point
 		// find texture who's UVmap we modify here
 		ISelection * sel = WED_GetSelect(GetResolver());
 		DebugAssert(sel != NULL);
-		WED_DrapedOrthophoto * ortho = SAFE_CAST(WED_DrapedOrthophoto,sel->GetNthSelection(0));
-		DebugAssert(ortho != NULL);
-		
 		WED_ResourceMgr * mResMgr = WED_GetResourceMgr(GetResolver());
-		string mRes; ortho->GetResource(mRes);
-
-		const pol_info_t * pol;
-		mResMgr->GetPol(mRes,pol);
+		const pol_info_t * pol = NULL;
+		vector<ISelectable *>	iu;
+		sel->GetSelectionVector(iu);
+		for (auto i : iu)						// the last one that can be read, as WED_TCE does it for the texture
+		{
+			WED_DrapedOrthophoto * ortho = SAFE_CAST(WED_DrapedOrthophoto,i);
+			if (!ortho) continue;
+			string mRes; ortho->GetResource(mRes);
+			const pol_info_t * p;
+			if (mResMgr->GetPol(mRes,p)) pol = p;
+		}
+		if (!pol) return;
 		
 		io_pt +=delta;
 		

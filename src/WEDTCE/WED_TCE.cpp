@@ -46,6 +46,7 @@ WED_TCE::WED_TCE(IResolver * in_resolver) :
 {
 	mKillAlpha=true;
 	mWrap=false;
+	mFit=false;
 	mTex = NULL;
 	mTool = NULL;
 	mIsToolClick = 0;
@@ -72,13 +73,14 @@ void		WED_TCE::SetBounds(int x1, int y1, int x2, int y2)
 {
 	GUI_Pane::SetBounds(x1,y1,x2,y2);
 	SetPixelBounds(x1,y1,x2,y2);
+	if (mFit) ZoomShowArea(mShown.xmin(),mShown.ymin(),mShown.xmax(),mShown.ymax());
 }
 
 void		WED_TCE::SetBounds(int inBounds[4])
 {
 	GUI_Pane::SetBounds(inBounds);
 	SetPixelBounds(inBounds[0],inBounds[1],inBounds[2],inBounds[3]);
-
+	if (mFit) ZoomShowArea(mShown.xmin(),mShown.ymin(),mShown.xmax(),mShown.ymax());
 }
 
 void		WED_TCE::Draw(GUI_GraphState * state)
@@ -212,6 +214,7 @@ void		WED_TCE::MouseDrag(int x, int y, int button)
 	if (button==0 && mIsToolClick && mTex && mTool) mTool->HandleClickDrag(x,y,button, GetModifiersNow());
 	if (button==1)
 	{
+		mFit = false;
 		this->PanPixels(mX, mY, x, y);
 		mX = x;
 		mY = y;
@@ -260,7 +263,10 @@ int			WED_TCE::ScrollWheel(int x, int y, int dist, int axis)
 	}
 
 	if (zoom != 1.0)
+	{
+		mFit = false;
 		this->ZoomAround(zoom, x, y);
+	}
 	Refresh();
 	return 1;
 }
@@ -270,7 +276,7 @@ void		WED_TCE::ReceiveMessage(
 							intptr_t				inMsg,
 							intptr_t				inParam)
 {
-	if(inMsg == msg_ArchiveChanged)	Refresh();
+	if(inMsg == msg_ArchiveChanged || inMsg == msg_ArchiveChangedEphemerally)	Refresh();		// the second also when a command is given up
 }
 
 IGISEntity *	WED_TCE::GetGISBase()
@@ -288,6 +294,7 @@ void WED_TCE::CalcBgknd(void)
 	TexRef old = mTex;
 	ISelection * sel = WED_GetSelect(mResolver);
 	mTex = NULL;
+	mMissing.clear();
 	vector<IGISEntity *> possibles;
 	sel->IterateSelectionOr(Iterate_CollectEntities, &possibles);
 
@@ -306,13 +313,15 @@ void WED_TCE::CalcBgknd(void)
 			ortho->GetResource(vpath);
 			if(rmgr->GetPol(vpath,pol_info))
 			{
-				mTex = tman->LookupTexture(pol_info->base_tex.c_str(),true, pol_info->wrap ? (tex_Wrap|tex_Compress_Ok) : tex_Compress_Ok);
-				if(mTex)
+				TexRef tex = tman->LookupTexture(pol_info->base_tex.c_str(),true, pol_info->wrap ? (tex_Wrap|tex_Compress_Ok) : tex_Compress_Ok);
+				if(tex)				// else keep the one of another orthophoto
 				{
+					mTex=tex;
 					mKillAlpha=pol_info->kill_alpha;
 					mWrap=pol_info->wrap;
 				}
 			}
+			if(!mTex) mMissing = vpath;
 			Bbox2	this_ortho;
 			ortho->GetBounds(gis_UV,this_ortho);
 			needed_area += this_ortho;
@@ -323,6 +332,8 @@ void WED_TCE::CalcBgknd(void)
 		int org_x,org_y;
 		tman->GetTexInfo(mTex,NULL,NULL,NULL,NULL,&org_x,&org_y);
 		SetMapLogicalBounds(mWrap ? -32 : 0, mWrap ? -32 : 0, mWrap ? 32 : 1, mWrap ? 32 : 1);
-		ZoomShowArea(floor(needed_area.xmin()),floor(needed_area.ymin()),ceil(needed_area.xmax()),ceil(needed_area.ymax()));
+		mShown = Bbox2(floor(needed_area.xmin()),floor(needed_area.ymin()),ceil(needed_area.xmax()),ceil(needed_area.ymax()));
+		mFit = true;
+		ZoomShowArea(mShown.xmin(),mShown.ymin(),mShown.xmax(),mShown.ymax());
 	}
 }

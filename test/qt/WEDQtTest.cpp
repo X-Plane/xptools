@@ -106,6 +106,7 @@
 #include "WED_SceneryPackExport.h"
 #include "WED_SearchTable.qt.h"
 #include "WED_TCE.h"
+#include "WED_TextureEditor.qt.h"
 #include "WED_AirportChain.h"
 #include "WED_AirportNode.h"
 #include "WED_AirportSign.h"
@@ -2384,6 +2385,96 @@ struct ExtraLibrary {
 		gPackageMgr->Rescan(true);
 	}
 	~ExtraLibrary()		{ dir.removeRecursively(); gPackageMgr->Rescan(true); }
+};
+
+// The texture editor in a window of its own, with an orthophoto that has a texture, and the vertex tool
+struct TextureWindow {
+	ExtraLibrary			extra;
+	Doc						doc;
+	QWidget					window;
+	QPushButton *			away;
+	WED_TextureEditor *		editor;
+	QOpenGLWidget *			canvas = nullptr;
+	Paints					paints;
+
+	explicit TextureWindow(std::function<Doc(void)> open) :
+		extra({
+			{ "library.txt",	"A\n800\nLIBRARY\n\nEXPORT test/t/photo.pol photo.pol\nEXPORT test/t/lost.pol lost.pol\n" },
+			{ "photo.pol",		"A\n850\nDRAPED_POLYGON\n\nTEXTURE_NOWRAP photo.png\nSCALE 10 10\n#subtex 0 0 0.5 0.5\n" },
+			{ "lost.pol",		"A\n850\nDRAPED_POLYGON\n\nTEXTURE_NOWRAP nowhere.png\nSCALE 10 10\n" } }),
+		doc((WriteTexture(), open())), away(new QPushButton("Away")), editor(new WED_TextureEditor(doc.d->GetArchive(), doc.d))
+	{
+		QVBoxLayout * column = new QVBoxLayout(&window);
+		column->addWidget(away);
+		column->addWidget(editor);
+		canvas = editor->findChild<QOpenGLWidget *>();
+		canvas->installEventFilter(&paints);
+		window.resize(520, 440);
+	}
+	void	WriteTexture(void) const								// isn't square
+	{
+		QImage image(128, 64, QImage::Format_RGB32);
+		image.fill(Color());
+		if (!image.save(extra.dir.filePath("photo.png"))) qFatal("no texture");
+	}
+	static QColor	Color(void)			{ return QColor(200, 80, 40); }
+	static bool		IsPhoto(const QColor& c)	{ return abs(c.red() - 200) + abs(c.green() - 80) + abs(c.blue() - 40) < 20; }		// it can be compressed
+	static string	Photo(const char * name, const char * resource, double low, double high, double lon = -71.02)
+	{
+		Json::Value photo, ring;
+		photo["class"] = "WED_DrapedOrthophoto";
+		photo["props"]["hierarchy.name"] = name;
+		photo["props"]["draped_orthophoto.resource"] = resource;
+		ring["class"] = "WED_Ring";
+		for (int n = 0; n < 4; ++n)
+		{
+			Json::Value p;
+			const bool east = n == 1 || n == 2, north = n > 1;
+			p["class"] = "WED_TextureNode";
+			p["props"]["point.latitude"] = 42.01 + north * 0.01;
+			p["props"]["point.longitude"] = lon + east * 0.01;
+			p["props"]["texture_node.s"] = east ? high : low;
+			p["props"]["texture_node.t"] = north ? high : low;
+			ring["children"].append(p);
+		}
+		photo["children"].append(ring);
+		Json::Value all;
+		all.append(photo);
+		return all.toStyledString();
+	}
+	QToolButton *	Tool(const char * name) const
+	{
+		for (QToolButton * b : editor->findChildren<QToolButton *>()) if (b->text() == name) return b;
+		return nullptr;
+	}
+	QPoint	UV(double s, double t) const								// where the window shows it, if it shows all from 0 to 1
+	{
+		const double side = qMin(canvas->width(), canvas->height());
+		return canvas->mapTo(&window, QPointF(canvas->width() / 2.0 + (s - 0.5) * side, canvas->height() / 2.0 - (t - 0.5) * side)).toPoint();
+	}
+	QColor	At(double s, double t) const
+	{
+		const QImage image = canvas->grabFramebuffer();
+		const QPointF p = canvas->mapFrom(&window, QPointF(UV(s, t))) * canvas->devicePixelRatioF();
+		return image.pixelColor(p.toPoint());
+	}
+	void	Press(const QPoint& at, Qt::MouseButton b = Qt::LeftButton)		{ QTest::mousePress(window.windowHandle(), b, Qt::NoModifier, at); }
+	void	Release(const QPoint& at, Qt::MouseButton b = Qt::LeftButton)	{ QTest::mouseRelease(window.windowHandle(), b, Qt::NoModifier, at); }
+	void	Move(const QPoint& from, const QPoint& to)
+	{
+		for (int n = 1; n <= 4; ++n) QTest::mouseMove(window.windowHandle(), from + (to - from) * n / 4);
+	}
+	void	Drag(const QPoint& from, const QPoint& to, Qt::MouseButton b = Qt::LeftButton)
+	{
+		Press(from, b);
+		Move(from, to);
+		Release(to, b);
+	}
+	QString	Hint(void) const
+	{
+		QLabel * hint = editor->findChild<QLabel *>("hint");
+		return hint->isVisible() ? hint->text() : QString();
+	}
 };
 
 template<class T> static T *	FindEditor(const Doc& doc)		// an open one, in the pane that covers the whole window
@@ -16597,6 +16688,355 @@ private Q_SLOTS:
 		const string now = typed && !changes.isEmpty() ? "{no-entry,@R}ILS5" : "{@R,no-entry}ILS";
 		QCOMPARE(stored(sign), now);
 		QCOMPARE(stored(other), changes == "all" ? now : string("{@Y}C"));
+	}
+
+	#define TEXTURE(t)																										\
+		TextureWindow t([this] { return NewDoc(); });																		\
+		FILL(t.doc);																										\
+		QCOMPARE(AddTo(WED_GetWorld(t.doc.d), TextureWindow::Photo("photo", "test/t/photo.pol", 0.25, 0.75).c_str()), string());	\
+		SelectThings(t.doc, { "photo" });																					\
+		t.window.show();																									\
+		t.window.activateWindow();																							\
+		QVERIFY(QTest::qWaitForWindowActive(&t.window));																	\
+		QTRY_VERIFY(TextureWindow::IsPhoto(t.At(0.5, 0.6)));																\
+		t.Tool("Vertex Tool")->click()
+
+	static double	StoredS(const Doc& doc)			{ return StoredIn(doc.Find("photo"), "texture_node.s").asDouble(); }		// of the first corner
+
+	void textureEditor()
+	{
+		TEXTURE(t);
+		const QColor window_color = t.editor->palette().color(QPalette::Window);
+		QCOMPARE(t.Hint(), QString());
+
+		// Vertex tool
+		QCOMPARE(NewSteps(t.doc, [&] { t.Drag(t.UV(0.25, 0.25), t.UV(0.4, 0.35)); }), QStringList("UVmap Modification"));
+		QVERIFY(!IsCommandOpen());
+		QVERIFY2(abs(StoredS(t.doc) - 0.4) < 0.02, qPrintable(QString::number(StoredS(t.doc))));
+		QVERIFY(abs(StoredIn(t.doc.Find("photo"), "texture_node.t").asDouble() - 0.35) < 0.02);
+		QComboBox * snap = t.editor->findChild<QComboBox *>();
+		QCheckBox * subtexture = t.editor->findChild<QCheckBox *>();
+		QVERIFY(snap->isVisible() && !subtexture->isVisible());
+		QCOMPARE(subtexture->text(), QString("Click selects Subtexture"));
+		QVERIFY(snap->findText("4x4") > 0);
+		QCOMPARE(NewSteps(t.doc, [&] { snap->setCurrentText("4x4"); }), QStringList());
+		t.Drag(t.UV(0.4, 0.35), t.UV(0.45, 0.45));
+		QCOMPARE(StoredS(t.doc), 0.5);
+		t.doc.w->HandleCommand(gui_Undo);
+		t.doc.w->HandleCommand(gui_Undo);
+		QCOMPARE(StoredS(t.doc), 0.25);
+
+		// Marquee tool. The box of the part that is clicked is taken, or with the option off, only what is on the marquee counts
+		t.Tool("Marquee Tool")->click();
+		QVERIFY(!snap->isVisible() && subtexture->isVisible() && subtexture->isChecked());
+		QCOMPARE(NewSteps(t.doc, [&] { t.Drag(t.UV(0.25, 0.25), t.UV(0.1, 0.1)); }), QStringList("UVbounds Modification"));
+		QVERIFY(abs(StoredS(t.doc) - 0.1) < 0.02);
+		t.doc.w->HandleCommand(gui_Undo);
+		QCOMPARE(NewSteps(t.doc, [&] { t.Drag(t.UV(0.1, 0.4), t.UV(0.13, 0.4)); }), QStringList("UVbounds Modification"));
+		QCOMPARE(StoredS(t.doc), 0.0);
+		t.doc.w->HandleCommand(gui_Undo);
+		subtexture->click();
+		QCOMPARE(NewSteps(t.doc, [&] { t.Drag(t.UV(0.1, 0.4), t.UV(0.13, 0.4)); }), QStringList());
+
+		// The view
+		const string before = t.doc.Content();
+		QImage last = t.canvas->grabFramebuffer();
+		QCOMPARE(NewSteps(t.doc, [&]
+		{
+			const QPointF at = t.canvas->rect().center();
+			QWheelEvent wheel(at, t.canvas->mapToGlobal(at), QPoint(), QPoint(0, 2 * QWheelEvent::DefaultDeltasPerStep), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+			QCoreApplication::sendEvent(t.canvas, &wheel);
+		}), QStringList());
+		QImage now = t.canvas->grabFramebuffer();
+		QVERIFY(now != last);
+		last = now;
+		QCOMPARE(NewSteps(t.doc, [&] { t.Drag(t.UV(0.5, 0.5), t.UV(0.7, 0.6), Qt::RightButton); }), QStringList());
+		now = t.canvas->grabFramebuffer();
+		QVERIFY(now != last);
+		QCOMPARE(t.doc.Content(), before);
+
+		// Nothing selected, and gone from WED
+		SelectThings(t.doc, { });
+		QTRY_COMPARE(t.Hint(), QString("Select a draped orthophoto"));
+		QTRY_COMPARE(t.canvas->grabFramebuffer().pixelColor(5, 5), window_color);
+		SelectThings(t.doc, { "photo" });
+		t.away->update();									// with something else to draw, Qt leaves out what is covered
+		QTRY_COMPARE(t.Hint(), QString());
+		t.editor->Detach();
+		QCOMPARE(t.canvas->grabFramebuffer().pixelColor(5, 5), window_color);
+		t.Drag(t.UV(0.25, 0.25), t.UV(0.4, 0.35));
+		t.Tool("Vertex Tool")->click();
+		snap->setCurrentIndex(0);
+		t.editor->EndDrag();
+		SelectThings(t.doc, { });
+	}
+
+	void textureFillsTheEditor()							// also if the first frame comes at another size, until the user looks at something else
+	{
+		TEXTURE(t);
+		for (const QSize size : { QSize(300, 260), QSize(520, 440) })
+		{
+			t.window.resize(size);
+			QTRY_COMPARE(t.window.size(), size);
+			for (const QPointF at : { QPointF(0.02, 0.02), QPointF(0.98, 0.98) }) QTRY_VERIFY(TextureWindow::IsPhoto(t.At(at.x(), at.y())));
+			QVERIFY(!TextureWindow::IsPhoto(t.At(1.03, 0.5)));
+		}
+		t.window.resize(150, 440);
+		QTRY_VERIFY(t.editor->findChild<QComboBox *>()->mapTo(t.editor, QPoint()).y() > t.Tool("Vertex Tool")->geometry().bottom());		// below the tools
+	}
+
+	void textureOfOthers_data()								// what is selected, without a crash and without an open operation
+	{
+		QTest::addColumn<QStringList>("selected");
+		QTest::addColumn<QString>("hint");
+		QTest::newRow("no orthophoto")					<< QStringList("Tower") << "Select a draped orthophoto";
+		QTest::newRow("texture is missing")				<< QStringList("lost") << "Can't load the texture of test/t/lost.pol";
+		QTest::newRow("polygon is missing")				<< QStringList("unknown") << "Can't load the texture of test/t/unknown.pol";
+		QTest::newRow("two")							<< QStringList({ "photo", "second" }) << "";
+		QTest::newRow("another object first")			<< QStringList({ "Tower", "photo" }) << "";
+		QTest::newRow("a missing polygon first")		<< QStringList({ "unknown", "photo" }) << "";
+		QTest::newRow("a missing polygon last")			<< QStringList({ "photo", "unknown" }) << "";
+		QTest::newRow("a missing texture first")		<< QStringList({ "lost", "photo" }) << "";
+		QTest::newRow("outside 0 to 1")					<< QStringList("outside") << "";
+	}
+	void textureOfOthers()
+	{
+		QFETCH(QStringList, selected);
+		QFETCH(QString, hint);
+		TEXTURE(t);
+		for (const string& more : { TextureWindow::Photo("second", "test/t/photo.pol", 0.3, 0.6, -71.04), TextureWindow::Photo("lost", "test/t/lost.pol", 0.2, 0.8, -71.06),
+									TextureWindow::Photo("unknown", "test/t/unknown.pol", 0.2, 0.8, -71.08), TextureWindow::Photo("outside", "test/t/photo.pol", -0.5, 1.5, -71.1) })
+			QCOMPARE(AddTo(WED_GetWorld(t.doc.d), more.c_str()), string());
+		for (const char * tool : { "Vertex Tool", "Marquee Tool" })
+		{
+			t.Tool(tool)->click();
+			SelectThings(t.doc, selected);
+			QTRY_COMPARE(t.Hint(), hint);
+			const QPoint middle = t.UV(0.5, 0.5);
+			const QStringList steps = NewSteps(t.doc, [&]
+			{
+				QTest::mouseClick(t.window.windowHandle(), Qt::LeftButton, Qt::NoModifier, middle);
+				t.Drag(middle, middle + QPoint(40, 30));
+			});
+			QVERIFY(!IsCommandOpen());
+			if (!hint.isEmpty()) QCOMPARE(steps, QStringList());
+		}
+	}
+
+	void textureLostInADrag()								// then the old editor doesn't tell the tool of the release
+	{
+		TEXTURE(t);
+		const QPoint from = t.UV(0.25, 0.25), to = t.UV(0.4, 0.4);
+		t.Press(from);
+		t.Move(from, to);
+		QVERIFY(IsCommandOpen());
+		WED_GetSelect(t.doc.d)->Clear();						// in the operation of the drag
+		t.canvas->grabFramebuffer();
+		QTRY_VERIFY(!t.Hint().isEmpty());
+		t.Release(to);
+		QVERIFY(!IsCommandOpen());
+	}
+
+	void textureDragIsInterrupted_data()
+	{
+		QTest::addColumn<bool>("moved");
+		for (const char * how : { "a command", "a command, and the message hides the editor", "EndDrag", "hide", "move without a button", "window loses the focus", "focus goes to another widget",
+								  "the other tool", "right button", "second press without a release", "a popup opens", "a dialog opens" })
+			QTest::newRow(how) << true;
+		QTest::newRow("a command, not moved") << false;
+		QTest::newRow("EndDrag, not moved") << false;
+	}
+	void textureDragIsInterrupted()							// what was dragged so far is one step, and the rest of the drag does nothing
+	{
+		QFETCH(bool, moved);
+		const QString how = QString(QTest::currentDataTag()).remove(", not moved");
+		if (how == "a popup opens") NEED_POPUPS();
+		TEXTURE(t);
+		const QStringList one = moved ? QStringList("UVmap Modification") : QStringList();
+		const QPoint from = t.UV(0.25, 0.25), to = t.UV(0.4, 0.4);
+		const string before = t.doc.Content();
+		QWidget other;
+		QMenu menu;
+		menu.addAction("Nothing");
+		QDialog dialog;
+		dialog.setModal(true);
+		struct Hider : public GUI_Listener {
+			QWidget *	what;
+			void	ReceiveMessage(GUI_Broadcaster *, intptr_t msg, intptr_t) override		{ if (msg == msg_ArchiveChanged) what->hide(); }
+		} hider;
+		hider.what = t.editor;
+
+		QStringList steps = NewSteps(t.doc, [&]
+		{
+			t.Press(from);
+			if (moved) t.Move(from, to);
+			QVERIFY(IsCommandOpen());
+			if (how == "a command")								t.doc.w->DispatchHandleCommand(wed_ZoomAll);
+			else if (how.startsWith("a command,"))
+			{
+				t.doc.d->GetArchive()->AddListener(&hider);
+				t.doc.w->DispatchHandleCommand(wed_ZoomAll);
+				t.doc.d->GetArchive()->RemoveListener(&hider);
+			}
+			else if (how == "EndDrag")							t.editor->EndDrag();
+			else if (how == "hide")								t.editor->hide();
+			else if (how == "move without a button")
+			{
+				const QPoint at = t.canvas->mapFrom(&t.window, t.UV(0.6, 0.6));
+				QMouseEvent move(QEvent::MouseMove, at, t.canvas->mapToGlobal(at), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+				QCoreApplication::sendEvent(t.canvas, &move);
+			}
+			else if (how == "window loses the focus")
+			{
+				other.show();
+				other.activateWindow();
+				QVERIFY(QTest::qWaitForWindowActive(&other));
+			}
+			else if (how == "focus goes to another widget")		t.away->setFocus();
+			else if (how == "the other tool")					t.Tool("Marquee Tool")->click();
+			else if (how == "right button")						t.Press(to, Qt::RightButton);
+			else if (how == "second press without a release")
+			{
+				const QPoint at = t.canvas->mapFrom(&t.window, t.UV(0.6, 0.05));			// not on a corner
+				QMouseEvent press(QEvent::MouseButtonPress, at, t.canvas->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+				QCoreApplication::sendEvent(t.canvas, &press);
+			}
+			else if (how == "a popup opens")
+			{
+				menu.popup(t.window.mapToGlobal(QPoint(10, 10)));
+				QCOMPARE(QApplication::activePopupWidget(), &menu);
+			}
+			else if (how == "a dialog opens")					dialog.show();
+			QVERIFY(!IsCommandOpen());
+		});
+		if (QTest::currentTestFailed()) return;
+		QCOMPARE(steps, one);
+		menu.hide();
+		dialog.hide();
+		other.hide();
+		const string after = t.doc.Content();
+		QCOMPARE(after != before, moved);
+
+		QCOMPARE(NewSteps(t.doc, [&]							// late, and it may not come at all
+		{
+			t.Move(to, t.UV(0.6, 0.5));
+			if (how == "right button") t.Release(t.UV(0.6, 0.5), Qt::RightButton);
+			t.Release(t.UV(0.6, 0.5));
+		}), QStringList());
+		QVERIFY(!IsCommandOpen());
+		QCOMPARE(t.doc.Content(), after);
+		if (moved)
+		{
+			t.doc.w->HandleCommand(gui_Undo);
+			QCOMPARE(t.doc.Content(), before);
+		}
+
+		t.editor->show();										// and the next drag is as any other
+		t.window.activateWindow();
+		QVERIFY(QTest::qWaitForWindowActive(&t.window));
+		t.Tool("Vertex Tool")->click();
+		QTRY_VERIFY(TextureWindow::IsPhoto(t.At(0.5, 0.6)));
+		QCOMPARE(NewSteps(t.doc, [&] { t.Drag(from, to); }), QStringList("UVmap Modification"));
+		QVERIFY(!IsCommandOpen());
+	}
+
+	void textureIsGoneInADrag()								// the document and the editor's window can go at any time
+	{
+		TEXTURE(t);
+		const QPoint from = t.UV(0.25, 0.25), to = t.UV(0.4, 0.4);
+		for (bool deleted : { false, true })
+		{
+			QCOMPARE(NewSteps(t.doc, [&]
+			{
+				t.Press(from);
+				t.Move(from, to);
+				if (deleted)	delete t.editor;
+				else			t.editor->Detach();
+				QVERIFY(!IsCommandOpen());
+				t.Release(to);
+			}), QStringList("UVmap Modification"));
+			t.doc.w->DispatchHandleCommand(wed_ZoomAll);		// would call a tool that is still registered
+			if (deleted) break;
+			delete t.editor;
+			t.editor = new WED_TextureEditor(t.doc.d->GetArchive(), t.doc.d);
+			t.window.layout()->addWidget(t.editor);
+			t.canvas = t.editor->findChild<QOpenGLWidget *>();
+			t.doc.w->HandleCommand(gui_Undo);
+			QTRY_VERIFY(TextureWindow::IsPhoto(t.At(0.5, 0.6)));
+			t.Tool("Vertex Tool")->click();
+		}
+	}
+
+	void textureDoubleClick()								// its second press is one as any other
+	{
+		TEXTURE(t);
+		const QPoint from = t.UV(0.25, 0.25), to = t.UV(0.4, 0.4);
+		QTest::mouseClick(t.window.windowHandle(), Qt::LeftButton, Qt::NoModifier, from);
+		QCOMPARE(NewSteps(t.doc, [&]
+		{
+			const QPoint at = t.canvas->mapFrom(&t.window, from);
+			QMouseEvent press(QEvent::MouseButtonDblClick, at, t.canvas->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+			QCoreApplication::sendEvent(t.canvas, &press);
+			for (const QPoint& p : { from + (to - from) / 2, to })
+			{
+				const QPoint on = t.canvas->mapFrom(&t.window, p);
+				QMouseEvent move(QEvent::MouseMove, on, t.canvas->mapToGlobal(on), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+				QCoreApplication::sendEvent(t.canvas, &move);
+			}
+			QVERIFY(IsCommandOpen());
+			const QPoint on = t.canvas->mapFrom(&t.window, to);
+			QMouseEvent release(QEvent::MouseButtonRelease, on, t.canvas->mapToGlobal(on), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+			QCoreApplication::sendEvent(t.canvas, &release);
+		}), QStringList("UVmap Modification"));
+		QVERIFY(!IsCommandOpen());
+	}
+
+	void textureHover()										// a handle under the mouse looks different, and the marquee with a key held
+	{
+		TEXTURE(t);
+		const string before = t.doc.Content();
+		QTest::mouseMove(t.window.windowHandle(), t.UV(0.5, 0.4));		// Qt drops a move to where the mouse is already, from the test before
+		QVERIFY(WaitUntilStill({ &t.paints }));
+		auto paints = [&](std::function<void(void)> what)
+		{
+			t.paints.count = 0;
+			what();
+			return QTest::qWaitFor([&] { return t.paints.count > 0; }) && WaitUntilStill({ &t.paints });
+		};
+		QVERIFY(paints([&] { QTest::mouseMove(t.window.windowHandle(), t.UV(0.25, 0.25)); }));
+		t.away->setFocus();									// the keys go there
+		QVERIFY(WaitUntilStill({ &t.paints }));
+		QVERIFY(paints([&] { QTest::keyPress(t.window.windowHandle(), Qt::Key_Control, Qt::ControlModifier); }));
+		QVERIFY(paints([&] { QTest::keyRelease(t.window.windowHandle(), Qt::Key_Control); }));
+		QCOMPARE(t.doc.Content(), before);
+	}
+
+	void textureDragAndMap()
+	{
+		TEXTURE(t);
+		const QPoint from = t.UV(0.25, 0.25), to = t.UV(0.4, 0.4);
+		QCOMPARE(NewSteps(t.doc, [&]
+		{
+			t.Press(from);
+			t.Move(from, to);
+			t.editor->EndDrag();
+			t.Release(to);
+		}), QStringList("UVmap Modification"));
+		SelectThings(t.doc, { "Tower" });
+		ImplOf(t.doc.w)->activateWindow();
+		t.doc.Type("v");
+		t.doc.w->GetMapPane()->ZoomShowSel(2);
+		int b[4];
+		t.doc.w->GetMapPane()->GetMap()->GetBounds(b);
+		const QPoint middle = t.doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+		const string before = t.doc.Content();
+		QCOMPARE(NewSteps(t.doc, [&]
+		{
+			QTest::mousePress(t.doc.Window(), Qt::LeftButton, Qt::NoModifier, middle);
+			for (int n = 1; n <= 4; ++n) QTest::mouseMove(t.doc.Window(), middle + QPoint(10 * n, 5 * n));
+			QTest::mouseRelease(t.doc.Window(), Qt::LeftButton, Qt::NoModifier, middle + QPoint(40, 20));
+		}).size(), 1);
+		QVERIFY(t.doc.Content() != before && !IsCommandOpen());
 	}
 
 	void signPalette()										// all glyphs once, sorted by color, in full rows

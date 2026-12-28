@@ -841,20 +841,21 @@ int			WED_HandleToolBase::HandleToolKeyPress(char inKey, int inVK, GUI_KeyFlags 
 
 void		WED_HandleToolBase::KillOperation(bool mouse_is_down)
 {
-	if (mDragType == drag_Sel)
+	const DragType_t drag = mDragType;
+	mDragType = drag_None;			// first: what hears of the commit can end up in KillOperation again
+	if (drag == drag_Sel)
 	{
 		IOperation * op = SAFE_CAST(IOperation, WED_GetSelect(GetResolver()));
 		if(op) op->AbortOperation();
 		mSelSave.clear();
-	} else if ( mDragType == drag_Links ||
-				mDragType == drag_Handles ||
-				mDragType == drag_Ent ||
-				mDragType == drag_PreEnt )
+	} else if ( drag == drag_Links ||
+				drag == drag_Handles ||
+				drag == drag_Ent ||
+				drag == drag_PreEnt )
 	{
 		mHandles->EndEdit();
 	}
 	GUI_Commander::UnregisterNotifiable(this);
-	mDragType = drag_None;
 }
 
 void		WED_HandleToolBase::GetSelTotalBounds(Bbox2 &bounds)
@@ -1001,19 +1002,20 @@ void		WED_HandleToolBase::DrawStructure			(bool inCurrent, GUI_GraphState * g)
 
 void		WED_HandleToolBase::PreCommandNotification(GUI_Commander * focus_target, int command)
 {
-	if (mDragType == drag_Sel)
+	const DragType_t drag = mDragType;
+	mDragType = drag_None;			// first: what hears of the commit can end up in KillOperation again
+	if (drag == drag_Sel)
 	{
 		IOperation * op = SAFE_CAST(IOperation, WED_GetSelect(GetResolver()));
 		if(op) op->CommitOperation();
 		mSelSave.clear();
-	} else if ( mDragType == drag_Links ||
-				mDragType == drag_Handles ||
-				mDragType == drag_Ent ||
-				mDragType == drag_PreEnt )
+	} else if ( drag == drag_Links ||
+				drag == drag_Handles ||
+				drag == drag_Ent ||
+				drag == drag_PreEnt )
 	{
 		mHandles->EndEdit();
 	}
-	mDragType = drag_None;
 	GUI_Commander::UnregisterNotifiable(this);
 }
 
