@@ -24,6 +24,7 @@
 #define FIRST		"first"				// property of an editor: what SetEditor has put into it, a text or the row in the list
 #define FOR_ALL		"for_all"			// and whether the key or click that ends the edit gives the value to all columns. One of these:
 enum { all_no, all_changed, all_always };	// all_always: also if it is as it was
+#define IS_ENDING	"is_ending"			// and whether the end of the edit is in Qt's queue already. A key that comes now changes nothing any more.
 
 /************************************************************************************************************
  * PICTURES OF LINES
@@ -293,6 +294,7 @@ QWidget *	WED_PropertyDelegate::createEditor(QWidget * parent, const QStyleOptio
 		if (!editor) return;
 		const bool all = save && IsForAll(QGuiApplication::keyboardModifiers());	// now: those of the event that has chosen
 		editor->setProperty(FOR_ALL, int(all ? all_always : all_no));
+		editor->setProperty(IS_ENDING, true);
 		// Later, as the same Return still comes to the editor. On the Mac it would open the next one in the table.
 		QMetaObject::invokeMethod(view, [view, editor, save] { if (editor && !editor->isHidden()) WED_EndCellEdit(view, save); }, Qt::QueuedConnection);
 	});
@@ -332,6 +334,7 @@ bool	WED_PropertyDelegate::eventFilter(QObject * editor, QEvent * e)
 	const int key = e->type() == QEvent::KeyPress ? static_cast<QKeyEvent *>(e)->key() : 0;
 	const bool enter = key == Qt::Key_Return || key == Qt::Key_Enter;
 	if (!enter && key != Qt::Key_Tab && key != Qt::Key_Backtab) return QStyledItemDelegate::eventFilter(editor, e);
+	if (editor->property(IS_ENDING).toBool()) return true;
 	const bool all = IsForAll(static_cast<QKeyEvent *>(e));
 	// Held: Return has ended the edit already, and Qt still has to save it. Ctrl+Tab has done its work too, only a plain Tab walks on.
 	if (static_cast<QKeyEvent *>(e)->isAutoRepeat() && (enter || all)) return true;
@@ -340,6 +343,7 @@ bool	WED_PropertyDelegate::eventFilter(QObject * editor, QEvent * e)
 	QPointer<QObject> alive(editor);
 	const bool done = QStyledItemDelegate::eventFilter(editor, e);
 	if (done && alive) editor->setProperty(FOR_ALL, int(all_no));	// Tab has saved, or this is no number yet, and the edit goes on
+	if (!done && alive && enter) editor->setProperty(IS_ENDING, true);
 	return done || (alive && qobject_cast<QComboBox *>(editor));	// with some desktops Return opens the list, and Qt has just queued the end of the edit
 }
 

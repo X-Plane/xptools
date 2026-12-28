@@ -15527,6 +15527,25 @@ private Q_SLOTS:
 		QVERIFY(heading(sign) == 12.5 && heading(shed) == 12.5);
 		undo();
 
+		// A second key before Qt saves changes nothing: neither who gets the value, nor which cell is open
+		for (int code : { Qt::Key_Return, Qt::Key_Tab })
+			for (bool first : { true, false })						// Ctrl with the first key, or with the second
+			{
+				QCOMPARE(NewSteps(doc, [&]
+				{
+					t.Cell("heading", column(shed));
+					t.Type("12.5");
+					key(QEvent::KeyPress, Qt::Key_Return, first ? ctrl : none, "\r");
+					key(QEvent::KeyPress, code, first ? none : ctrl, code == Qt::Key_Return ? "\r" : "\t");
+					QVERIFY(t.Editor() && heading(shed) == turned);
+					key(QEvent::KeyRelease, code, none, "");
+					QTRY_VERIFY(!t.Editor());
+					QVERIFY(t.Current() == "heading");
+				}), one);
+				QVERIFY(heading(sign) == (first ? 12.5 : straight) && heading(shed) == 12.5);
+				undo();
+			}
+
 		// Something that is no value any more when Qt comes to save it
 		QCOMPARE(NewSteps(doc, [&]
 		{

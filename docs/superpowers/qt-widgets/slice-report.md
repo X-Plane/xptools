@@ -549,7 +549,6 @@ and the action behind a button; reading and checking the stored layout; Restore 
 | `mAutoOpen`: the property pane widens under the mouse | nothing in Qt | with 9, or drop it |
 | `LibraryModel` lists a folder when it is opened; one picture for up to four icons | speed; a cell of Qt has one icon | stays |
 | `Rebuild` keeps open folders, selection and position | the model is filled again | stays |
-| `PackBox::showPopup` | the Mac's popup runs an event loop | with the rule above |
 
 ## Pieces to use again
 

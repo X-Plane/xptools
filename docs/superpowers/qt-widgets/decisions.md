@@ -255,8 +255,8 @@ One entry per open choice, in this form:
 - **Choice:** the defaults. The box keeps the focus after a click on it, so a letter then chooses another library. `PanelBox`, which gave the
   width after a move to another side, is gone.
 - **Reason:** the letters no longer go to the map from the list either. Still own: a click on the title or the margin gives the focus to the
-  list, as it has to end an open edit in WED's own panes; and `PackBox::showPopup`, as a popup runs an event loop inside this call on the Mac, in
-  which no command may run.
+  list, as it has to end an open edit in WED's own panes. (`PackBox::showPopup`, for an event loop of the popup on the Mac, is gone since 2026-12-28:
+  Qt 6.12.1 runs none there.)
 - **Reverse:** `setFocusPolicy` and a `sizeHint` in `WED_LibraryPanel.qt.cpp`.
 
 ## 24. Panels keep their keys (2026-12-25, Task 5d)
@@ -1506,7 +1506,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Alt+Down and F4 close an open list without a choice.** In Qt they pick what is marked, and with the Alt that went to all selected objects.
 - **No animation on Windows:** its styles roll the list out in 150 ms, and keys pressed in that time would change the choice unseen. So this list is there at once.
 - **Not Qt's default:** the wheel over an open box scrolls the table. Qt would change the value without a click.
-- **Not tested on a Mac or on Windows.**
+- **Not tested on a Mac or on Windows.** To try on Windows: Alt+Down and F4 on an open list. It must close, and not open again.
 - **Reverse:** `ChoiceBox`, and `edit` and `Clicked` of `WED_PropertyView`.
 
 ## 154. Tab doesn't ask for a file (2026-12-28, part 9, Task 8)
@@ -1530,4 +1530,6 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Options:** as planned; Tab never writes to all; with Tab only what was changed.
 - **Choice:** the last one, for Shift+Tab too. An untouched value is copied to all by Ctrl or Alt with Return (Enter), or by choosing it again in an open list. A repeat of a held key does nothing with Ctrl or Alt, and none of Return does.
 - **Also:** Ctrl and Alt together don't count. Windows sends AltGr as both, and it is easily still down after an "@".
+- **Not covered, on the Mac:** Option alone types characters there, such as "@" on some keyboards. If it is still down at Return, the value goes to all. Alt+Return is the key of the old WED, so it stays; one undo takes it back.
+- **To try on a Mac:** type "@" with Option in a text with two objects selected, and press Return at once.
 - **Reverse:** `eventFilter` and `IsForAll` in `WED_PropertyDelegate.qt.cpp`.

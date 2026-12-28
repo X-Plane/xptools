@@ -256,3 +256,4 @@
 2026-12-28 | update | Table of properties: letters from an input method, and the keyboard on Wayland while a list is open → wed-ui-panes.md
 2026-12-28 | correction | Apply to all: an untouched value only at Return, held keys, AltGr → wed-ui-panes.md
 2026-12-28 | update | Lists in the table of properties: Alt+Down, F4, a held Return and the animation of Windows; the library panel has no loop round its popup → wed-ui-panes.md, gui-framework.md
+2026-12-28 | update | Apply to all: a second key before Qt saves, and what counts as changed → wed-ui-panes.md
