@@ -16983,19 +16983,35 @@ private Q_SLOTS:
 		TEXTURE(t);
 		QCOMPARE(AddTo(WED_GetWorld(t.doc.d), TextureWindow::Photo("lost", "test/t/lost.pol", 0.2, 0.8, -71.06).c_str()), string());
 		SelectThings(t.doc, { "lost" });
-		auto next = [&]
+		// Which names a driver gives out is its own business: some never use one again. And glIsTexture doesn't know a name that was never bound, as those here.
+		t.canvas->makeCurrent();
+		auto exists = [](GLuint name)
+		{
+			GLboolean resident;
+			while (glGetError() != GL_NO_ERROR) { }
+			glAreTexturesResident(1, &name, &resident);			// an error, if there is no such name
+			return glGetError() == GL_NO_ERROR;
+		};
+		auto count = [&]
 		{
 			t.canvas->grabFramebuffer();
 			t.canvas->makeCurrent();
-			GLuint name = 0;
-			glGenTextures(1, &name);
-			glDeleteTextures(1, &name);
-			return name;
+			GLuint newest = 0;
+			glGenTextures(1, &newest);
+			int all = 0;
+			for (GLuint name = 1; name < newest; ++name) all += exists(name);
+			glDeleteTextures(1, &newest);
+			return all;
 		};
-		next();
-		const GLuint first = next();
-		for (int n = 0; n < 5; ++n) next();
-		QCOMPARE(next(), first);
+		GLuint probe = 0;
+		glGenTextures(1, &probe);
+		const bool before = exists(probe);
+		glDeleteTextures(1, &probe);
+		if (!before || exists(probe)) QSKIP("this driver doesn't tell which names are taken");
+		count();
+		const int first = count();
+		for (int n = 0; n < 5; ++n) t.canvas->grabFramebuffer();
+		QCOMPARE(count(), first);
 	}
 
 	void textureOfOthers_data()								// what is selected, without a crash and without an open operation
