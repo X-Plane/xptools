@@ -90,6 +90,7 @@ xpt_use_qt(QtProbe)
 add_executable(XWinQtTest
 	test/qt/XWinQtTest.cpp
 	test/qt/XWinQtTest.h
+	test/qt/NeedPopups.h
 	test/qt/test_app.cpp
 	test/qt/test_xwin.cpp
 	test/qt/test_xwingl.cpp

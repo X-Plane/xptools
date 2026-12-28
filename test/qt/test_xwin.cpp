@@ -2,6 +2,7 @@
 // possible, so that Qt's own handling of modal windows, shortcuts and focus is part of the test.
 
 #include "XWinQtTest.h"
+#include "NeedPopups.h"
 #include "XQtApp.qt.h"
 #include "XWin.qt.h"
 #include "GUI_Defs.h"
@@ -878,6 +879,7 @@ private Q_SLOTS:
 	void popupEndsGesture()
 	{
 		QFETCH(bool, inside);
+		NEED_POPUPS();
 		TestWin w;
 		QVERIFY(w.Open());
 		QWidget popup(w.mImpl, Qt::Popup);

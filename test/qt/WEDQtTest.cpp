@@ -11,6 +11,7 @@
 #include <curl/curl.h>
 #include "curl_http.h"
 #endif
+#include "NeedPopups.h"
 #include "XQtApp.qt.h"
 #include <QRegularExpression>
 #include <QtTest>
@@ -3073,6 +3074,7 @@ private Q_SLOTS:
 	void nothingIsOpenAfterTheTest()
 	{
 		QFETCH(QString, leave);
+		if (leave == "popups") NEED_POPUPS();
 		QVERIFY(!QApplication::activePopupWidget());
 		QVERIFY(!XWin::IsBusy() && !gApplication->IsDeferring());
 		QCOMPARE(QGuiApplication::mouseButtons(), Qt::MouseButtons(Qt::NoButton));

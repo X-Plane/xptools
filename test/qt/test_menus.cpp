@@ -1,6 +1,7 @@
 // Menu bars and shortcuts (src/UI/XMenuModel.h, src/UI/XQtMenus.qt.cpp), alone and in an XWin, and popup menus (XWin.qt.cpp)
 
 #include "XWinQtTest.h"
+#include "NeedPopups.h"
 #include "XQtApp.qt.h"
 #include "XQtMenus.qt.h"
 #include "XWin.qt.h"
@@ -159,21 +160,6 @@ static QKeySequence	Key(int key, int flags)
 }
 
 static QString	Shortcut(int key, int flags) { return Key(key, flags).toString(QKeySequence::PortableText); }
-
-// On Wayland Qt opens no popup before the program has had real input, and what QTest sends doesn't count.
-static bool	CanOpenPopups(void)
-{
-#if LIN
-	const auto * wayland = qApp->nativeInterface<QNativeInterface::QWaylandApplication>();
-	if (!wayland || wayland->lastInputSeat()) return true;
-	QWidget under_the_mouse;
-	under_the_mouse.showMaximized();
-	return QTest::qWaitFor([&] { return wayland->lastInputSeat() != nullptr; });
-#else
-	return true;
-#endif
-}
-#define NEED_POPUPS() QVERIFY2(CanOpenPopups(), "no real input device in this session; popups can't open (see fake_pointer.c)")
 
 class MenuTests : public QObject {
 	Q_OBJECT
