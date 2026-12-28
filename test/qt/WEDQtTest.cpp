@@ -19467,8 +19467,9 @@ private Q_SLOTS:
 
 		if (ImplOf(doc.w)->isMaximized())			// KWin does that on X11 to a window that fills the screen when it appears
 		{
+			const QSize filled = ImplOf(doc.w)->geometry().size();
 			ImplOf(doc.w)->showNormal();
-			QTest::qWait(300);
+			QTRY_VERIFY(ImplOf(doc.w)->geometry().size() != filled);	// Qt calls it normal at once. Until the system has answered it has the old size, and a resize gets lost.
 		}
 		ImplOf(doc.w)->resize(ImplOf(doc.w)->geometry().size() - QSize(50, 40));
 		QTest::qWait(300);
