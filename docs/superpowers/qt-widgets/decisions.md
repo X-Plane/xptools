@@ -2076,3 +2076,14 @@ Decision 210 adds the file that WED may not replace.
 - **Who notices:** somebody who clicks before the system has maximized the window keeps the panels as they were placed for the smaller one. Restore Frames helps.
 - **The size to compare with** is read after the panels are placed, as wide ones can make the window wider.
 - **Reverse:** `XWin::HadInput`, `had_input` in `XWinQtImpl`, and `mFirstSize` in `WED_DocumentWindow`.
+
+## 262. WED corrects Qt when it loses the focus on Wayland (2026-12-29, focus on Linux)
+
+- **Question:** if the keyboard leaves a window and comes back while Qt is busy, Qt 6.12.1 drops the return: no window is active, though the compositor has given the keyboard to WED. `renameAsks` failed of it under load.
+  It is Qt's mistake, and the test alone could avoid it by answering its message box only once that has the keyboard.
+- **Choice:** both. The test waits for the box, and WED asks Qt's plugin which window has the keyboard each time Qt says that none has.
+- **Why WED too:** it doesn't take a message box. In a run of all tests under load Qt also dropped it around menus of the right mouse button that were closed at once, and for the start window while tests opened and closed documents. Then nothing that a user does in the
+  window brings the focus back, only a change to another one.
+- **Not chosen:** a patch of Qt, as Conan's recipe would then have to be ours.
+- **Who notices:** nobody. On X11, Windows and the Mac nothing changes.
+- **Reverse:** `RepairFocus` in `XQtApp.qt.cpp`, once Qt's `QWaylandDisplay::handleWaylandSync` no longer compares with `focusWindow()`.

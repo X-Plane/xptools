@@ -19,6 +19,8 @@
 #include <QDBusMessage>
 #include <QDBusPendingReply>
 #include <QDBusVariant>
+#include <qpa/qplatformwindow.h>
+#include <qpa/qwindowsysteminterface.h>
 #endif
 #include <QStyleOptionButton>
 #include <QToolTip>
@@ -115,6 +117,16 @@ static void	TakeColorsOfStyle(void)
 		QApplication::setPalette(ours);
 		QToolTip::setPalette(ours);
 	}
+}
+
+// On Wayland Qt 6.12.1 can believe that no window has the keyboard until another one gets it. If the keyboard leaves a window and comes back before Qt has
+// handled the first, Qt drops the second, as that window still has the focus for it (QWaylandDisplay::handleWaylandSync). The compositor sees nothing wrong,
+// so asking for the focus doesn't help. But Qt's plugin does know which window has the keyboard.
+static void	RepairFocus(QWindow * focus)
+{
+	if (focus) return;
+	for (QWindow * w : QGuiApplication::topLevelWindows())
+		if (w->handle() && w->handle()->isActive()) QWindowSystemInterface::handleFocusWindowChanged(w, Qt::ActiveWindowFocusReason);
 }
 
 // Qt's theme with the portal's file dialogs asks the portal both of this when it starts, and waits 25 seconds for a portal that never answers. So ask
@@ -267,6 +279,7 @@ void	XQt_Init(int& argc, char ** argv)
 #if LIN
 	QApplication::setStyle(new XQtStyle("Fusion"));
 	TakeColorsOfStyle();
+	if (QGuiApplication::platformName() == "wayland") QObject::connect(sApp, &QGuiApplication::focusWindowChanged, sApp, RepairFocus);
 #endif
 
 	MakeSharedContext();

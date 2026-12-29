@@ -355,3 +355,4 @@
 2026-12-29 | fix | The delegate draws values that can't be edited in a paler color of the table itself, no longer the model in that of the box round it → wed-ui-panes.md
 2026-12-29 | update | File pickers on Linux are the desktop's own, through its portal; one function for the colours of GNOME and of KDE without any; Qt's own picker if the portal is missing, slow or fails → gui-framework.md, decision 260
 2026-12-29 | fix | A document window waits to be maximized only until the first press, key or command, and compares with its size after the panels are placed → wed-ui-panes.md, decision 261
+2026-12-29 | fix | On Wayland Qt could believe for good that no window has the keyboard, after a window that was open only for a moment; `RepairFocus` corrects it. Tests answer a real box only once it has the keyboard → gui-framework.md, decision 262
