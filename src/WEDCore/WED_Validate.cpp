@@ -247,6 +247,8 @@ static void ValidateOnePointSequence(WED_Thing* who, validation_error_vector& ms
 		if(is_area && nn < 3)
 		{
 			string msg = "Polygon feature '" + string(parent->HumanReadableType()) + "' needs at least three points.";
+			if (fac && !fac->GetType())			// a fence whose file is missing is all right with two
+				msg = "Facade has less than three points, which only a fence may have. WED can't tell whether it is one, as its .fac file can't be read.";
 			msgs.push_back(validation_error_t(msg, err_gis_poly_linear_feature_at_least_three_points, parent,apt));
 		}
 	}

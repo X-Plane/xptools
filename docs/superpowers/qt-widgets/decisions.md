@@ -1887,3 +1887,11 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** Qt on Windows drops `SC_CLOSE` (Alt+F4, the title bar) while a list of a combo box is open. WED catches it during a gesture and during menus, but a list makes nothing busy.
 - **Choice** (by the Linux session): Qt's default. Nothing closes and nothing is lost. After the list is closed, the same works, with one question.
 - **Reverse:** `XWinQtImpl::nativeEvent` in `XWin.qt.cpp`, and the second round of `closeDuringPopup`.
+
+## 219. Facades with two points, if their .fac can't be read (2026-12-29, old bugs in files)
+
+- **Question:** two points are enough for a fence, not for a closed facade, and only the `.fac` says which it is. Without it WED took each for closed and deleted it when the document was opened.
+- **Choice:** opening keeps it. Validate still finds an error, so it isn't exported, and says that the `.fac` can't be read.
+- **Not changed:** `GetTopoMode` still says "area" without the `.fac`, as the export goes by it. The delete key still takes the whole facade if two points are left: the user sees that and can undo it, and a
+  closed facade with two points would be deleted at the next opening with the library.
+- **Reverse:** the line with `GetType` in `WED_NoLongerViable`.

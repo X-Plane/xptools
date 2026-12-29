@@ -10422,6 +10422,110 @@ private Q_SLOTS:
 		QVERIFY(doc.d->Save());
 	}
 
+	// Opening a document may delete what is broken, but never something only because a library or a file isn't there: that can come back.
+	// Each kind has as few points as it can have. All that WED_NoLongerViable looks at is in here.
+	void openedWithoutLibrary_data()
+	{
+		QTest::addColumn<QString>("lines");							// of a DSF, or JSON
+		QTest::addColumn<QByteArray>("fac");
+		QTest::addColumn<QString>("lost");							// what is gone: the library, the files in it, or what is in these
+		const QByteArray fence = "A\n800\nFACADE\n\nRING 0\n", new_fence = "A\n1000\nFACADE\n\nRING 0\n", closed = "A\n800\nFACADE\n\nRING 1\n";
+		const auto ring = [](const QString& begin, int points)
+		{
+			const char * places[] = { "-70.99 41.1", "-70.98 41.1", "-70.98 41.2" };
+			QString all = "BEGIN_POLYGON " + begin + "\nBEGIN_WINDING\n";
+			for (int n = 0; n < points; ++n) all += QString("POLYGON_POINT %1%2\n").arg(places[n], QString(" 0").repeated(begin.right(1).toInt() - 2));
+			return all + "END_WINDING\nEND_POLYGON";
+		};
+		for (const char * lost : { "library", "file", "content" })
+		{
+			QTest::addRow("fence, no %s", lost) << ring("0 10 2", 2) << fence << lost;
+			QTest::addRow("fence with walls, no %s", lost) << ring("0 10 3", 2) << fence << lost;
+			QTest::addRow("fence of the new kind, no %s", lost) << ring("0 10 2", 2) << new_fence << lost;
+		}
+		QTest::newRow("fence with three points") << ring("0 10 2", 3) << fence << "library";
+		QTest::newRow("closed facade") << ring("0 10 2", 3) << closed << "library";
+		for (auto& [name, begin] : { pair("forest", "1 10 2"), pair("forest of lines", "1 266 2"), pair("forest of points", "1 522 2"), pair("polygon", "2 0 2"),
+				pair("orthophoto", "2 65535 4"), pair("autogen", "3 0 2"), pair("line", "4 0 2"), pair("string", "5 1 2"), pair("autogen block", "6 0 2") })
+			QTest::newRow(name) << ring(begin, 2) << fence << "library";
+		QTest::newRow("road") << "BEGIN_SEGMENT 0 0 1 -70.99 41.1 0\nEND_SEGMENT 2 -70.98 41.1 0" << fence << "library";
+		QTest::newRow("objects") << "OBJECT_DEF test/yard.agp\nOBJECT 1 -70.99 41.1 0" << fence << "library";
+		QTest::newRow("terrain") << QString(kTerrain).replace(R"("hill.tif")", R"("hill.tif", "ter_placement.custom_msl": "set_MSL")") << fence << "library";					// its elevations, and the picture below, were never there
+		QTest::newRow("new orthophoto") << kPhoto << fence << "library";
+		QTest::newRow("reference image") << QString(kPhoto).replace("WED_DrapedOrthophoto", "WED_OverlayImage").replace("draped_orthophoto.resource", "overlay_image.file_path") << fence << "library";
+		QTest::newRow("taxi route") << R"([{"class": "WED_TaxiRouteNode", "ref": "a", "props": {"point.latitude": 42.001, "point.longitude": -71.0}},
+			{"class": "WED_TaxiRouteNode", "ref": "b", "props": {"point.latitude": 42.002, "point.longitude": -71.0}},
+			{"class": "WED_TaxiRoute", "sources": ["a", "b"]}])" << fence << "library";
+		QTest::newRow("exclusion polygon") << QString(kTerrain).replace("WED_TerPlacement", "WED_ExclusionPoly").replace(R"(, "ter_placement.Resource": "hill.tif")", "") << fence << "library";
+	}
+	void openedWithoutLibrary()									// saved, opened without it, saved, and opened with it again: nothing is lost
+	{
+		QFETCH(QString, lines);
+		QFETCH(QByteArray, fac);
+		QFETCH(QString, lost);
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		std::initializer_list<pair<const char *, QByteArray> > files = { { "library.txt", "A\n800\nLIBRARY\nEXPORT test/a.fac a.fac\nEXPORT test/a.for a.for\nEXPORT test/a.pol a.pol\n"
+				"EXPORT test/a.ags a.agp\nEXPORT test/a.agb a.agp\nEXPORT test/yard.agp a.agp\nEXPORT test/a.lin a.lin\nEXPORT test/a.str a.str\nEXPORT test/roads.net a.net\nEXPORT test/a/one.obj a.obj\n" },
+			{ "a.fac", fac }, { "a.obj", GOOD_OBJ }, { "a.agp", GOOD_AGP }, { "a.pol", "A\n850\nDRAPED_POLYGON\n\nTEXTURE a.png\nSCALE 10 10\n" }, { "a.net", "A\n800\nROADS\n" },
+			{ "a.for", "A\n800\nFOREST\n\nTEXTURE a.png\nSCALE_X 100\nSCALE_Y 100\nSPACING 10 10\nRANDOM 1 1\nTREE 0 0 50 50 25 100 5 10 0\n" },
+			{ "a.lin", "A\n850\nLINE_PAINT\n\nTEXTURE a.png\nSCALE 1 1\nTEX_WIDTH 64\nS_OFFSET 0 0 32 64\n" }, { "a.str", "A\n850\nLIGHT_STRING\n\nOBJECT 0 0 0 a.obj\n" } };
+		std::unique_ptr<ExtraLibrary> lib(new ExtraLibrary(files));
+		Doc doc = NewDoc();
+		if (lines.startsWith("[")) QCOMPARE(AddTo(WED_GetWorld(doc.d), qPrintable(lines)), string());
+		else QVERIFY(ImportLines(doc, lines.toStdString()));
+		const auto is_fence = [&] { const auto f = FindKind<WED_FacadePlacement>(WED_GetWorld(doc.d)); return f && f->GetTopoMode() == WED_FacadePlacement::topo_Chain; };
+		QCOMPARE(is_fence(), QString(QTest::currentDataTag()).startsWith("fence"));
+		const bool fence_of_two = is_fence() && lines.count("POLYGON_POINT") == 2;
+		const auto saved = [&]											// all lines with objects, the prefs behind them can change
+		{
+			if (!doc.d->Save()) return QStringList();
+			const QString xml = QString::fromUtf8(ReadAll(doc.File()));
+			return xml.mid(xml.indexOf("<objects>"), xml.indexOf("</objects>") - xml.indexOf("<objects>")).split('\n');
+		};
+		const QStringList xml = saved();
+		QVERIFY(xml.size() > 30);
+		CloseAll();
+
+		if (lost == "library") lib.reset();
+		else for (auto& f : files)
+		{
+			if (string(f.first) == "library.txt") continue;
+			QFile file(lib->dir.filePath(f.first));
+			QVERIFY(lost == "file" ? file.remove() : file.open(QIODevice::WriteOnly) && file.write("nothing") == 7);
+		}
+		gPackageMgr->Rescan(true);
+		Open(doc);
+		QVERIFY(doc.d);
+		QVERIFY2(sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
+		// It has to stand all that WED does with it
+		doc.Key(Qt::Key_A, Qt::ControlModifier);
+		doc.w->MenuPicked(wed_ZoomSelection);
+		doc.w->UpdateNow();
+		doc.w->MenuPicked(gui_Undo);								// the selection is saved too
+		if (!lines.startsWith("["))
+			for (int on : { wet_xplane_1000, wet_xplane_1200, wet_gateway })
+			{
+				gExportTarget = WED_Export_Target(on);
+				validation_error_vector problems;
+				WED_ValidateApt(doc.d, nullptr, nullptr, true, validate_only, &problems);
+				const auto count = [&](validate_error_t code, const char * text) { return std::count_if(problems.begin(), problems.end(), [&](const validation_error_t& p) { return p.err_code == code && p.msg.find(text) != string::npos; }); };
+				QCOMPARE(count(err_resource_cannot_be_found, "") > 0, lost != "content");
+				QCOMPARE(int(count(err_gis_poly_linear_feature_at_least_three_points, ".fac file can't be read")), fence_of_two ? 1 : 0);
+				if (fence_of_two && on != wet_gateway) QVERIFY(!WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));		// the exporter would take it for closed
+			}
+		QCOMPARE(saved(), xml);
+		CloseAll();
+
+		lib.reset();
+		lib.reset(new ExtraLibrary(files));
+		sAlerts.clear();
+		Open(doc);
+		QVERIFY(doc.d);
+		QVERIFY2(sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
+		QCOMPARE(is_fence(), QString(QTest::currentDataTag()).startsWith("fence"));
+		QCOMPARE(saved(), xml);
+	}
+
 	void dsfTextInOrder_data()
 	{
 		QTest::addColumn<bool>("binary");

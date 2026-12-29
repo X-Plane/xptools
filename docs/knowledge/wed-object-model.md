@@ -327,7 +327,7 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
   With both files gone, opening makes a new, empty document, and Revert throws. A main file that exists and can't be opened is an
   error, not a new document.
   The root of a new document gets ID 1 explicitly, as reading the backup before has used up some IDs.
-  After load, `WED_Repair` deletes non-viable objects in a "Repair" command and purges undo.
+  After load, `WED_Repair` deletes non-viable objects in a "Repair" command and purges undo. What only lacks its library isn't one of them.
 
 ### Format compatibility rules (non-obvious)
 - There is **no per-object or per-file schema version.** Compatibility comes from these rules:

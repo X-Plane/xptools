@@ -6,13 +6,6 @@ When a bug is fixed, delete its entry and update the article in the same commit.
 
 ## High priority
 
-### DATA LOSS: a fence of two points is deleted at opening if its library is missing
-Seen 2026-12-28: a facade with two points whose `.fac` isn't in the library, saved and opened again, is gone.
-Without the file `WED_FacadePlacement::GetTopoMode` says `topo_Area`, so the ring counts as closed, and `WED_NoLongerViable` (`src/WEDWindows/WED_GroupCommands.cpp`) wants three points of it.
-`WED_Repair` deletes the facade. The user is told of "corrupt contents", but nothing was wrong with it, and the next save makes it final.
-Fix direction: two points are enough for `WED_Repair` if the facade's file isn't found.
-See [wed-entities.md](knowledge/wed-entities.md).
-
 ### macOS: Shift+Cmd+Q logs out when "Make Regular Poly" is disabled
 `src/WEDWindows/WED_Menus.cpp:122` gives this command Shift+Cmd+Q, which is also the system's shortcut for "Log Out...".
 - **Observed**, 2026-12-24, in the system log, once in each of two builds: while a test program sent keys to WED from inside the process,
@@ -262,6 +255,12 @@ command open then: the apt.dat import, the Gateway import, the scenery import an
 file (KSEA and LOWI), where nothing bad came of it. Alerts inside a command are against the
 [design rules](knowledge/wed-design-principles.md#5-errors-return-values-for-apis-asserts-only-for-programmer-errors), as timers and drawing go on meanwhile.
 Fix direction: return whether there were problems, and let the callers tell it after the commit.
+
+### A new terrain object loses its "Elevation Mode" when it is opened again
+Seen 2026-12-29 in `WEDQtTest`: made and saved without touching that property, `earth.wed.xml` has `custom_msl="1"`. When it is opened, the value is gone (-1), and the next save leaves it out and says so.
+The constructor of `WED_TerPlacement` starts with `obj_setMSL`, which belongs to the objects (`ObjElevationType`, written as "1"), not with `ter_setMSL` ("set_MSL"). An export after the opening
+gives the DSF writer the mode -1 (`WED_DSFExport.cpp`, `AddObjectWithMode_f`).
+Fix direction: start with `ter_setMSL`, and read an old "1" as "set_MSL". That needs a look at what such files mean to released WEDs, so it isn't done yet.
 
 ### Saving: what is left
 `WED_Document::Save` puts a complete new file in the place of the old one since 2026-12-29. What is left:
