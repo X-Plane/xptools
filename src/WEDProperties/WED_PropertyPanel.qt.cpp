@@ -113,6 +113,7 @@ WED_PropertyPanel::WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_
 	mWidgets->pages = new QStackedLayout(column);
 	mWidgets->pages->addWidget(table);
 	mWidgets->pages->addWidget(mWidgets->texture);
+	mWidgets->modes->lower();								// for Tab: setFocusProxy starts the box's part of the focus chain at the lowest child, and a QStackedLayout lowers its pages
 	box->setFocusProxy(table);
 	ShowMode(mode);
 

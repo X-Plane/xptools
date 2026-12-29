@@ -20759,6 +20759,9 @@ private Q_SLOTS:
 			const QWidget * shown = p.table, * hidden = p.texture;
 			if (n == tab_Texture) std::swap(shown, hidden);
 			bool had = false;
+			p.mode->setFocus();
+			QTest::keyClick(p.mode, Qt::Key_Tab);					// the first one behind the tabs: the table, or a tool
+			if (!APL) QVERIFY(QApplication::focusWidget() == shown || shown->isAncestorOf(QApplication::focusWidget()));
 			for (int k = 0; k < 16; ++k)
 			{
 				if (k % 8 == 0) p.mode->setFocus();				// the content of the window and the table keep each Tab
