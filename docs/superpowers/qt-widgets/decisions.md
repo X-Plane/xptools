@@ -1899,7 +1899,7 @@ Decision 210 adds the file that WED may not replace.
 ## 220. Break Apart leaves an .agp whole if one of its objects is missing (2026-12-29, old bugs in files)
 
 - **Question:** "Break Apart Agps" replaced the `.agp` by the objects that could be loaded; the others were lost without a word. The user can get them back only with undo, if they notice.
-- **Choice:** such an `.agp` stays, and the alert names it and the missing objects, ten at most. An `.agp` that can't be read is named too, no longer as one with "non-public objects". "Upgrade Jetways" also
-  leaves such an `.agp` alone, without a message.
+- **Choice:** such an `.agp` stays, and the alert names it and the missing objects, ten at most. An `.agp` that can't be read is named too, no longer as one with "non-public objects".
+- **Not changed:** "Upgrade Jetways" still loses such objects. The export for the Gateway does the same upgrade, so a fix changes what is exported (on the punch list).
 - **Other way:** break it up with an object for each missing file. But then the package names objects that the author's X-Plane doesn't have, and Validate would complain about each.
-- **Reverse:** the branches with `missing` in `WED_DoBreakApartAgps`, `WED_DoConvertToJW` and `wed_break_apart_special_agps`.
+- **Reverse:** the branch with `missing` in `WED_DoBreakApartAgps`.

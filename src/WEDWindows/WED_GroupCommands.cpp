@@ -4324,7 +4324,7 @@ int wed_break_apart_special_agps(const vector<WED_AgpPlacement*>& agp_placements
 		{
 			//Break it all up here
 			const agp_t * agp_data;
-			if (rmgr->GetAGP(agp_resource, agp_data) && agp_data->missing.empty())
+			if (rmgr->GetAGP(agp_resource, agp_data))
 			{
 				replace_all_obj_in_agp(agp, agp_data, agp->GetArchive(), out_added_objs);
 				replaced_agps.push_back(agp);
@@ -5324,7 +5324,7 @@ int WED_DoConvertToJW(WED_Airport* apt, int statistics[4])
 		{
 			vector<WED_ObjPlacement*> added_objs;
 			const agp_t* agp_info;
-			if (rmgr->GetAGP(res, agp_info) && agp_info->missing.empty())		// else the missing ones would be lost
+			if (rmgr->GetAGP(res, agp_info))
 			{
 				replace_all_obj_in_agp(o, agp_info, apt->GetArchive(), added_objs);
 				o->SetParent(NULL, 0);

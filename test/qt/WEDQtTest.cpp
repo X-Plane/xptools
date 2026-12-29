@@ -9857,32 +9857,6 @@ private Q_SLOTS:
 		QCOMPARE(objects, 2 * int(agps.size() - left.size()));
 	}
 
-	void upgradeJetwaysWithMissingObject()					// breaks up these .agp files too, but not one that would lose an object
-	{
-		const char * const agp = "lib/airport/Ramp_Equipment/400cm_Jetway_2.agp";
-		const QByteArray library = QByteArray("A\n800\nLIBRARY\nEXPORT lib/test/one.obj one.obj\nEXPORT ") + agp + " two.agp\n";
-		for (const char * second : { "lib/test/one.obj", "lib/test/gone.obj" })
-		{
-			ExtraLibrary lib({ { "library.txt", library }, { "one.obj", SMALL_OBJ },
-				{ "two.agp", QByteArray("A\n1000\nAG_POINT\n\nTEXTURE x.png\nOBJECT lib/test/one.obj\nOBJECT ") + second + "\nTILE 0 0 1 1\nOBJ_DRAPED 0 0 0 0 0 0\nOBJ_DRAPED 1 1 0 1 0 0\n" } });
-			Doc doc = NewDoc();
-			WED_ObjPlacement * o = AddObject(doc, agp);
-			WED_Thing * world = WED_GetWorld(doc.d);
-			world->StartOperation("Test");
-			WED_Airport * apt = WED_Airport::CreateTyped(doc.d->GetArchive());
-			apt->SetParent(world, 0);
-			o->SetParent(apt, 0);
-			WED_DoConvertToJW(apt);
-			vector<WED_ObjPlacement *> all;
-			CollectRecursive(apt, back_inserter(all), WED_ObjPlacement::sClass);
-			const bool whole = all.size() == 1 && all[0] == o;
-			const size_t count = all.size();
-			world->AbortOperation();
-			QCOMPARE(whole, second == string("lib/test/gone.obj"));
-			QCOMPARE(int(count), whole ? 1 : 2);
-		}
-	}
-
 	void rewrittenObject_data()
 	{
 		QTest::addColumn<QString>("user");
