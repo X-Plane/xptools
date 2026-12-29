@@ -805,6 +805,8 @@ on the window that has the menu (both kinds of window pass them to `GUI_Applicat
   on Wayland a dialog without one can vanish behind the window that it blocks.
 - On the Mac, the default button of an alert has the key Return only while the alert has the focus; before that its `keyEquivalent` is
   empty. Qt also gives Escape to a cancel button with another title than "Cancel", which AppKit doesn't.
+- **A button of a native alert has one key.** If Cancel is the default, it has Return, and Escape and Cmd+. do nothing. So `ConfirmMessage` with `cancelIsDefault` uses Qt's
+  own dialog, whose default button takes both (`harmlessDefaultTakesEscape`).
 - `QDialog::reject()` doesn't end a native Mac picker by itself: AppKit's loop also has to be woken up.
 
 ### HiDPI and scaling

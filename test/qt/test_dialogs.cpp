@@ -155,9 +155,9 @@ class DialogTests : public QObject {
 		t->start(50);
 	}
 
-	static void		Key(QWidget * w, int key)
+	static void		Key(QWidget * w, int key, Qt::KeyboardModifiers m = Qt::NoModifier)
 	{
-		QKeyEvent e(QEvent::KeyPress, key, Qt::NoModifier);
+		QKeyEvent e(QEvent::KeyPress, key, m);
 		QApplication::sendEvent(w, &e);
 	}
 
@@ -356,6 +356,41 @@ private Q_SLOTS:
 		OnDialog<QMessageBox>(enter);
 		QCOMPARE(DoSaveDiscardDialog("1", "2"), int(close_Save));
 		QCOMPARE(mShown, 5);
+	}
+
+	void harmlessDefaultTakesEscape_data()
+	{
+		QTest::addColumn<QKeyCombination>("key");
+		QTest::newRow("Return") << QKeyCombination(Qt::Key_Return);
+		QTest::newRow("Escape") << QKeyCombination(Qt::Key_Escape);
+#if APL
+		QTest::newRow("Cmd+.")	<< QKeyCombination(Qt::CTRL, Qt::Key_Period);
+#endif
+		QTest::newRow("Space")	<< QKeyCombination(Qt::Key_Space);
+		QTest::newRow("close box") << QKeyCombination(Qt::Key_unknown);
+	}
+
+	void harmlessDefaultTakesEscape()							// in the dialog that users get, whatever the other tests use
+	{
+		QFETCH(QKeyCombination, key);
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
+		bool native = false;
+		OnDialog<QMessageBox>([&](QMessageBox * box)
+		{
+			native = box->testAttribute(Qt::WA_DontShowOnScreen);
+#if APL
+			if (native) return CancelNative(box);
+#endif
+			if (key.key() == Qt::Key_unknown) return void(box->close());
+			QPointer<QWidget> to = box->focusWidget() ? box->focusWidget() : box;
+			Key(to, key.key(), key.keyboardModifiers());
+			if (key.key() != Qt::Key_Space) return;
+			QKeyEvent release(QEvent::KeyRelease, Qt::Key_Space, Qt::NoModifier);
+			if (to) QApplication::sendEvent(to, &release);
+		});
+		QCOMPARE(ConfirmMessage("m", "Write over it", "Cancel", nullptr, true), 0);
+		QCOMPARE(mShown, 1);
+		QVERIFY2(!native, "a button of the Mac's own dialog can't have both keys");
 	}
 
 	void otherThreadGetsNoDialog()

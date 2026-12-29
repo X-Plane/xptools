@@ -326,3 +326,4 @@
 2026-12-29 | update | `run_wed_tests_here.py` sums up the times of the tests and of `NewDoc`, `Front` and `CloseAll` → gui-framework.md
 2026-12-29 | fix | Menus take their actions out before they go, as Qt leaks the Mac's native items otherwise, and replaced ones give up their roles first; Quit in the Mac's app menu is Qt's own → gui-framework.md, wed-ui-panes.md
 2026-12-29 | fix | The 3D preview deletes its `WED_PreviewLayer`; what the Mac's driver keeps of a closed document window → gui-framework.md
+2026-12-29 | fix | Questions with Cancel as the default (`cancelIsDefault`) are a dialog of Qt also on the Mac, as Escape did nothing in the native one → gui-framework.md

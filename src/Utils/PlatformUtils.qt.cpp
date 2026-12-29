@@ -210,7 +210,8 @@ int		ConfirmMessage(const char * inMsg, const char * proceedBtn, const char * ca
 	if (gPlatformModalHooks) return gPlatformModalHooks->confirm_message(inMsg, proceedBtn, cancelBtn, optionBtn);
 	if (!CanShow()) return 0;
 	QMessageBox box;
-	SetUpBox(box, QMessageBox::Question, "WED", inMsg);
+	if (cancelIsDefault) box.setOption(QMessageBox::Option::DontUseNativeDialog);		// a button of the Mac's has one key: with Return, Escape would do nothing
+	SetUpBox(box, APL && cancelIsDefault ? QMessageBox::Warning : QMessageBox::Question, "WED", inMsg);		// the Mac's question mark can hardly be seen in dark mode
 	QPushButton * proceed = box.addButton(QString::fromUtf8(proceedBtn), QMessageBox::AcceptRole);
 	QPushButton * option = optionBtn ? box.addButton(QString::fromUtf8(optionBtn), QMessageBox::ActionRole) : nullptr;
 	QPushButton * cancel = box.addButton(QString::fromUtf8(cancelBtn), QMessageBox::RejectRole);
