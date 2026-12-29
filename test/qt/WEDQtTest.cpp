@@ -18697,13 +18697,13 @@ private Q_SLOTS:
 		QCOMPARE(look(), before);
 	}
 
-	void textureForgetsWhatWasGivenUp()						// the same for the marquee of the texture editor
+	void textureForgetsWhatWasGivenUp()						// the same for the marquee of the texture editor: a press inside that moves nothing and is given up. Alt still shows the handles to turn it
 	{
 		TEXTURE(t);
 		t.Tool("Marquee Tool")->click();
-		const QImage before = t.canvas->grabFramebuffer();
-		const QPoint at = t.UV(0.25, 0.25);
 		QTest::keyPress(t.window.windowHandle(), Qt::Key_Alt, Qt::AltModifier);
+		const QImage before = t.canvas->grabFramebuffer();
+		const QPoint at = t.UV(0.6, 0.6);
 		t.Press(at);
 		QVERIFY(IsCommandOpen());
 		const QPoint on = t.canvas->mapFrom(&t.window, at);
@@ -18712,9 +18712,11 @@ private Q_SLOTS:
 		t.Press(at, Qt::RightButton);
 		t.Release(at, Qt::RightButton);
 		t.Release(at);
-		QTest::keyRelease(t.window.windowHandle(), Qt::Key_Alt);
 		QVERIFY(!IsCommandOpen());
+		QTest::keyPress(t.window.windowHandle(), Qt::Key_Alt, Qt::AltModifier);		// the clicks have said that it is up
 		QCOMPARE(t.canvas->grabFramebuffer(), before);
+		QTest::keyRelease(t.window.windowHandle(), Qt::Key_Alt);
+		QVERIFY(t.canvas->grabFramebuffer() != before);
 	}
 
 	void toolIsStoppedByItsStep()							// on the map: who hears of the release's step ends all gestures. The step isn't committed twice.
