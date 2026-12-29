@@ -133,7 +133,8 @@ private:
 	enum main_file_t {								// what is in earth.wed.xml, or was if there is none
 		main_good,
 		main_unreadable,							// can be the newest work, so it's never deleted
-		main_cut									// writing over it has failed and left this
+		main_cut,									// writing over it has failed and left this
+		main_other									// it's not the one that we have read or written last. Only LookAtMainFile says so.
 	};
 	void				SetMainFile(main_file_t what);
 	main_file_t			LookAtMainFile(const string& xml, const string& backup);	// what is there now, for this save
@@ -141,8 +142,10 @@ private:
 	// The parts of Save. They return the message for the user, "" if all is well.
 	string				WriteContent(FILE * file, const string& path, string& left_out);
 	string				WriteNewFile(string& path, string& left_out, int& cant_open);	// makes a complete file and its name. cant_open: errno
-	string				PutInPlace(const string& new_file, const string& xml, const string& backup, bool& no_backup, bool& no_right);
-	string				WriteOverMainFile(const string& xml, const char * why, string& left_out, bool& cancelled);		// asks first
+	// other: the name of a file that another program has put there, and that we have kept
+	string				PutInPlace(const string& new_file, const string& xml, const string& backup, bool& no_backup, bool& no_right, string& other);
+	string				WriteOverMainFile(const string& xml, const string& backup, const char * why, string& left_out, bool& cancelled);		// asks first
+	string				LeftFile(const string& backup);			// A sentence about a complete file that a save has left, "" if there is none. backup: if good
 	string				WriteXML(FILE * fi);					// Returns the properties that it had to leave out, a line for each
 	string				ReadXML(const string& fname, bool keep);		// Replaces the content, as one command. Returns the error,
 															// "" if none. After an error, and if !keep, all is as before.
@@ -156,7 +159,7 @@ private:
 	bool				mOnDisk;
 	bool				mPrefsChanged;
 	main_file_t			mMainFile;
-	long long			mMainFileSize;			// Size (-1 if unknown) and time of the file that mMainFile is about, unless main_good. If it has
+	long long			mMainFileSize;			// Size (-1 if unknown) and time of the file that mMainFile is about. If it has
 	time_t				mMainFileTime;			// others now, it's another file, or our cut one of unknown size. See Save.
 
 	bool				mToldNoBackup;			// the user knows that the backup couldn't be renewed
