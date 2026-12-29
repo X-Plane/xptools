@@ -682,7 +682,7 @@ int			GUI_TextTable::CellMouseDown(int cell_bounds[4], int cell_x, int cell_y, i
 			mSelStartX = -1;
 			mSelStartY = -1;
 			mContent->DoDrag(mParent, mouse_x,mouse_y,button,cell_bounds);
-			return 1;		// it was ours: the splitter around us takes a press that nobody wants
+			return 1;
 		}
 
 		return 1;

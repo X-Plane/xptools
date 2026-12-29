@@ -2105,7 +2105,7 @@ Decision 210 adds the file that WED may not replace.
 
 ## 270. What else went with the old property panes (2026-12-29)
 
-- **Not in the plan's list, but only used by what it deletes:** the pictures `splitter_h.png` and `splitter_v.png`, and the interface `GUI_TableSide`.
+- **Not in the plan's list, but only used by what it deletes:** the pictures `splitter_h.png` and `splitter_v.png`, `tce_tools_blank.png` (the empty form of `tce_tools.png`, in no build), the interface `GUI_TableSide`, and `GUI_Packer::PackPaneToRight`.
 - **Left, though nothing calls it now:** `GUI_ScrollerPane::PositionSidePane`. The class goes with the map's frame.
 - **Tests** that compared with the old table have its results as fixed values now. They were compared with it once more before it was deleted.
-- **Reverse:** the commit "The old property panes and splitters are gone".
+- **Reverse:** the commit "The old property panes and splitters are gone", and the one after it.

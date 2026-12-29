@@ -30,7 +30,7 @@
 	#include <GL/gl.h>
 #endif
 
-// The old pane without a window round it
+// WED_TCE without a GUI_Window round it
 class WED_TextureEditor::Editor : public WED_TCE {
 public:
 	Editor(IResolver * resolver, QWidget * canvas) : WED_TCE(resolver), mCanvas(canvas) { }

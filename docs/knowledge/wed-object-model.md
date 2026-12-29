@@ -312,8 +312,8 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
   - the doc prefs aren't in the archive, so they are kept and put back;
   - reading zeroes `mOpCount`, so the document is marked dirty. That also holds if nothing was changed: the disk no longer has what
     is in memory, so closing must ask;
-  - `AbortCommand` only asks for a redraw, but all objects are new ones, so it sends `msg_ArchiveChanged` itself. Without it
-    the hierarchy and the properties keep the IDs of deleted objects.
+  - `AbortCommand` only asks for a redraw, but all objects have moved in memory, so it sends `msg_ArchiveChanged` itself,
+    for whoever keeps pointers to them.
 
   If the main file can't be read or parsed, or is missing while there is a backup, `earth.wed.bak.xml` is read as a trial and undone, then "Open backup" is asked, then it is read again.
   After that the document is marked dirty, as `earth.wed.xml` is still damaged or missing; else Save is disabled, and each opening asks again.

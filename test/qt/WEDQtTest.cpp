@@ -18386,7 +18386,7 @@ private Q_SLOTS:
 		const int bounds[4] = { 50, 50, 650, 850 };
 		TestWindow window(bounds);
 		window.AddPanel("library", "Library", xwin_panel_left, 300, new QWidget);
-		WED_HierarchyPanel panel(&window, doc.w, archive, doc.d);		// one that does only what is timed here. The document's window has six tables more.
+		WED_HierarchyPanel panel(&window, doc.w, archive, doc.d);		// one that does only what is timed here. The document's window has more panels.
 		archive->RemoveListener(&panel);
 		QDockWidget * dock = ImplOf(&window)->findChild<QDockWidget *>("hierarchy");
 		QTreeView * list = dock->findChild<QTreeView *>();
@@ -24612,7 +24612,7 @@ private Q_SLOTS:
 		gPackageMgr->Rescan();
 		const string package = NewPackage();
 		gPackageMgr->Rescan();
-		WED_Document doc(package, bounds);				// without a window: that has the hierarchy and six tables, which are not what is timed here
+		WED_Document doc(package, bounds);				// without a window: that has the hierarchy and a table of its own, which are not what is timed here
 		WED_Archive * archive = doc.GetArchive();
 		WED_Thing * world = WED_GetWorld(&doc);
 		world->StartCommand("Make");
