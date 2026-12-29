@@ -141,8 +141,8 @@ private:
 	// The parts of Save. They return the message for the user, "" if all is well.
 	string				WriteContent(FILE * file, const string& path, string& left_out);
 	string				WriteNewFile(string& path, string& left_out, int& cant_open);	// makes a complete file and its name. cant_open: errno
-	string				PutInPlace(const string& new_file, const string& xml, const string& backup, bool& no_backup);
-	string				WriteOverMainFile(const string& xml, string& left_out, bool& cancelled);		// asks first
+	string				PutInPlace(const string& new_file, const string& xml, const string& backup, bool& no_backup, bool& no_right);
+	string				WriteOverMainFile(const string& xml, const char * why, string& left_out, bool& cancelled);		// asks first
 	string				WriteXML(FILE * fi);					// Returns the properties that it had to leave out, a line for each
 	string				ReadXML(const string& fname, bool keep);		// Replaces the content, as one command. Returns the error,
 															// "" if none. After an error, and if !keep, all is as before.

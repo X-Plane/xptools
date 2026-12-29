@@ -2640,6 +2640,8 @@ struct HeldFile {
 };
 #endif
 
+static const char * const	kNewFile = "earth.wed.new", * const kOldFile = "earth.wed.old";		// only there while WED saves
+
 static bool	RunIcacls(const QStringList& args, QString * said = nullptr)		// permissions on Windows
 {
 	QProcess icacls;
@@ -2675,6 +2677,43 @@ struct NoNewFiles {
 		if (!f.open(QIODevice::WriteOnly)) return true;
 		f.remove();
 		return false;
+	}
+};
+
+// earth.wed.xml can't be replaced, moved or deleted while this exists, but it can be written to. New files can be made.
+struct NoReplacing {
+	QString		folder, main;
+
+	NoReplacing(const QString& f, bool new_ones) : folder(QDir::toNativeSeparators(f)), main(QDir::toNativeSeparators(f + "/earth.wed.xml"))
+	{
+#if IBM
+		RunIcacls({ folder, "/deny", "*S-1-1-0:(DC)" });
+		if (new_ones)	RunIcacls({ folder, "/deny", "*S-1-1-0:(OI)(IO)(DE)" });		// the same for each new file
+		else			RunIcacls({ main, "/deny", "*S-1-1-0:(DE)" });
+#else
+		gFileStepHook = [](const char * what, const char * path)
+			{ return (!strcmp(what, "replace") || !strcmp(what, "rename")) && QString(path).endsWith("earth.wed.xml") ? EPERM : 0; };
+#endif
+	}
+	~NoReplacing()
+	{
+#if IBM
+		RunIcacls({ folder, "/remove:d", "*S-1-1-0" });
+		RunIcacls({ main, "/remove:d", "*S-1-1-0" });
+#else
+		gFileStepHook = nullptr;
+#endif
+	}
+	bool	Works(void) const
+	{
+#if IBM
+		if (MoveFileW((const wchar_t *) main.utf16(), (const wchar_t *) (main + "x").utf16()))
+		{
+			MoveFileW((const wchar_t *) (main + "x").utf16(), (const wchar_t *) main.utf16());
+			return false;
+		}
+#endif
+		return true;
 	}
 };
 
@@ -5150,7 +5189,7 @@ private Q_SLOTS:
 			sWhileSaving = [&] { during = Files(folder); };
 			QVERIFY(!doc.d->Save());
 		}
-		const QString saving = "earth.wed.saving.xml";
+		const QString saving = kNewFile;
 		QVERIFY(during.count(saving));
 		during.erase(saving);
 		QVERIFY(during == before);								// nothing else has been touched yet
@@ -5406,7 +5445,7 @@ private Q_SLOTS:
 	{
 		QFile::setPermissions(path, on ? QFile::Permissions(QFile::ReadOwner) : QFile::ReadOwner | QFile::WriteOwner);
 	}
-	static QStringList	NewFiles(const QString& folder)	{ return QDir(folder).entryList({ "earth.wed.saving*" }, QDir::AllEntries | QDir::Hidden | QDir::System); }
+	static QStringList	NewFiles(const QString& folder)	{ return QDir(folder).entryList({ kNewFile + QString("*"), kOldFile + QString("*") }, QDir::AllEntries | QDir::Hidden | QDir::System); }
 
 	void SaveTwice(Doc& doc)						// so there is a backup
 	{
@@ -5537,6 +5576,7 @@ private Q_SLOTS:
 			vector<map<QString, QByteArray> > during;
 			gFileStepHook = [&](const char * what, const char *) -> int
 			{
+				if (!strcmp(what, "look")) return 0;
 				during.push_back(Files(folder));
 				if (step++ == fail)
 				{
@@ -5601,7 +5641,7 @@ private Q_SLOTS:
 		set<std::tuple<QByteArray, QByteArray, bool> > opened;
 		for (size_t n = 0; n < seen.size(); ++n)
 		{
-			if (!opened.insert({ at(seen[n], main), at(seen[n], bak), seen[n].count("earth.wed.saving.xml") }).second) continue;
+			if (!opened.insert({ at(seen[n], main), at(seen[n], bak), seen[n].count(kNewFile) }).second) continue;
 			const QByteArray when = "dead at step " + QByteArray::number(int(n));
 			const bool by_itself = seen[n].count(main) && at(seen[n], main) != seen_bad;
 			Doc dead;
@@ -5619,7 +5659,7 @@ private Q_SLOTS:
 				QVERIFY2(dead.d->Save(), when);
 				const auto now = Files(place);
 				for (auto& f : seen[n])
-					if (f.first.contains("saving") || (f.first == main && !by_itself))
+					if (f.first == kNewFile || f.first.startsWith(kOldFile) || (f.first == main && !by_itself))
 					{
 						bool kept = false;
 						for (auto& one : now) kept = kept || one.second == f.second;
@@ -5776,10 +5816,15 @@ private Q_SLOTS:
 			QFile f(folder + "/" + name);
 			return Write(f.fileName(), other) && f.open(QIODevice::ReadWrite) && f.setFileTime(QDateTime::currentDateTime().addDays(-days), QFileDevice::FileModificationTime);
 		};
-		QVERIFY(put("earth.wed.saving.xml", 0) && put("earth.wed.saving2.xml", 2) && put("earth.wed.saving3.xml", 0) && put("earth.wed.saving40.xml", 3));
-		QVERIFY(put("earth.wed.savings.xml", 3) && put("earth.wed.saving2.xml.txt", 3) && put("earth.wed.damaged.xml", 3) && QDir().mkdir(folder + "/earth.wed.saving5.xml"));
-		SetReadOnly(folder + "/earth.wed.saving3.xml", true);
-		const QStringList stay { "earth.wed.saving.xml", "earth.wed.saving3.xml", "earth.wed.saving5.xml" , "earth.wed.savings.xml", "earth.wed.saving2.xml.txt" };
+		QVERIFY(put("earth.wed.new", 0) && put("earth.wed.new2", 2) && put("earth.wed.new3", 0) && put("earth.wed.new40", 3));
+		QVERIFY(put("earth.wed.news", 3) && put("earth.wed.new2.txt", 3) && put("earth.wed.damaged.xml", 3) && QDir().mkdir(folder + "/earth.wed.new5"));
+		SetReadOnly(folder + "/earth.wed.new3", true);
+		// An old earth.wed.xml on its way to the backup has the time when it was saved. Another WED can need it now.
+		std::error_code err;
+		QVERIFY(put("earth.wed.damaged7.xml", 3));
+		std::filesystem::create_hard_link((folder + "/earth.wed.damaged7.xml").toStdU16String(), (folder + "/" + kOldFile).toStdU16String(), err);
+		if (err) QVERIFY(put(kOldFile, 3));
+		const QStringList stay { "earth.wed.new", "earth.wed.new3", "earth.wed.new5" , "earth.wed.news", "earth.wed.new2.txt", kOldFile };
 		for (int n = 0; n < 2; ++n)
 		{
 			const QByteArray before = ReadAll(doc.File());
@@ -5788,9 +5833,10 @@ private Q_SLOTS:
 			QVERIFY(ReadAll(Backup(doc.File()).toStdString()) == before && IsComplete(ReadAll(doc.File())) && ReadAll(doc.File()) != other);
 			const QStringList left = NewFiles(folder);
 			QVERIFY2(QSet<QString>(left.begin(), left.end()) == QSet<QString>(stay.begin(), stay.end()), qPrintable(left.join(' ')));
-			QVERIFY(ReadAll((folder + "/earth.wed.saving.xml").toStdString()) == other && QFile::exists(folder + "/earth.wed.damaged.xml"));
+			QVERIFY(ReadAll((folder + "/earth.wed.new").toStdString()) == other && QFile::exists(folder + "/earth.wed.damaged.xml"));
+			QVERIFY(ReadAll((folder + "/" + kOldFile).toStdString()) == other);
 		}
-		SetReadOnly(folder + "/earth.wed.saving3.xml", false);
+		SetReadOnly(folder + "/earth.wed.new3", false);
 
 		const QString main = QString::fromStdString(doc.File()), bak = Backup(doc.File());
 		CloseAll();
@@ -5799,6 +5845,306 @@ private Q_SLOTS:
 		doc.w = nullptr;
 		Open(doc);
 		QVERIFY(doc.d && sQuestions.isEmpty() && !doc.Find("Other") && !doc.Find("Taxi"));
+	}
+
+	void twoDocumentsSave()										// two WEDs with one package. One saves all of it while the other is in the middle.
+	{
+		Doc doc;
+		SAVE_TWICE(doc);
+		const QString folder = Folder(doc), main = folder + "/earth.wed.xml", bak = folder + "/earth.wed.bak.xml";
+		double bounds[4] = { -180, -90, 180, 90 };
+		WED_Document other(doc.name, bounds);
+		{
+			QFile f(main);
+			QVERIFY(f.open(QIODevice::ReadWrite) && f.setFileTime(QDateTime::currentDateTime().addDays(-3), QFileDevice::FileModificationTime));
+		}
+		const QByteArray before = ReadAll(main.toStdString());
+		Change(doc);
+		bool other_saved = false;
+		gFileStepHook = [&](const char * what, const char *) -> int
+		{
+			if (strcmp(what, "replace")) return 0;
+			gFileStepHook = nullptr;
+			other_saved = other.Save();
+			return 0;
+		};
+		const bool saved = doc.d->Save();
+		gFileStepHook = nullptr;
+		QVERIFY(saved && other_saved);
+		QVERIFY2(sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
+		QVERIFY(ReadAll(bak.toStdString()) == before && IsComplete(ReadAll(main.toStdString())) && ReadAll(main.toStdString()) != before);
+		QVERIFY(NewFiles(folder).isEmpty());
+	}
+
+	void stepIsDoneButFails_data()
+	{
+		QTest::addColumn<QString>("step");
+		QTest::addColumn<QString>("onto");
+		QTest::addColumn<bool>("damaged");
+		QTest::addColumn<bool>("known");						// whether the file is known to be the same one afterwards. Not so on FAT.
+		QTest::newRow("replace") << "replace" << "earth.wed.xml" << false << true;
+		QTest::newRow("replace, damaged") << "replace" << "earth.wed.xml" << true << true;
+		QTest::newRow("replace, other number") << "replace" << "earth.wed.xml" << false << false;
+		QTest::newRow("replace, damaged, other number") << "replace" << "earth.wed.xml" << true << false;
+		QTest::newRow("backup") << "replace" << "earth.wed.bak.xml" << false << true;
+		QTest::newRow("missing") << "rename" << "earth.wed.xml" << false << true;
+		QTest::newRow("link") << "link" << kOldFile << false << true;
+		QTest::newRow("link, damaged") << "link" << "earth.wed.damaged.xml" << true << true;
+		if (!IBM) QTest::newRow("unlink") << "unlink" << kNewFile << false << true;		// second half of a rename
+	}
+	void stepIsDoneButFails()									// the answer of a network folder got lost. The file that a step protects must stay.
+	{
+		QFETCH(QString, step);
+		QFETCH(QString, onto);
+		QFETCH(bool, damaged);
+		QFETCH(bool, known);
+		Doc doc;
+		SAVE_TWICE(doc);
+		const QString folder = Folder(doc), main = folder + "/earth.wed.xml", bak = folder + "/earth.wed.bak.xml";
+		if (damaged)
+		{
+			CutFile(doc.File());
+			doc.d->SetDirty();
+			sAnswers = { 1, 1 };
+			doc.d->Revert();									// "Open backup"
+		}
+		const QByteArray before = ReadAll(main.toStdString()), older = ReadAll(bak.toStdString());
+		const bool missing = step == "rename" || step == "unlink";
+		if (missing) QVERIFY(QFile::remove(main));
+		Change(doc);
+		int count = 0;
+		std::error_code err;
+		gFileStepHook = [&](const char * what, const char * path) -> int
+		{
+			if (step != what || QFileInfo(QString::fromUtf8(path)).fileName() != onto || count) return 0;
+			++count;
+			const QString to = QString::fromUtf8(path), from = folder + "/" + (step == "link" ? "earth.wed.xml" : onto == "earth.wed.xml" ? kNewFile : kOldFile);
+			if (step == "link")			std::filesystem::create_hard_link(from.toStdU16String(), to.toStdU16String(), err);
+			else if (step == "unlink")	QFile::remove(to);
+			else if (known)				std::filesystem::rename(from.toStdU16String(), to.toStdU16String(), err);
+			else
+			{
+				const QByteArray all = ReadAll(from.toStdString());
+				if (!QFile::remove(to) || !Write(to, all) || !QFile::remove(from)) count = 100;
+			}
+			return step == "unlink" ? ENOENT : EIO;
+		};
+		const bool saved = doc.d->Save();
+		gFileStepHook = nullptr;
+		if (err) QSKIP("no hard links on this disk");
+		QCOMPARE(count, 1);
+		QCOMPARE(saved, known);
+		QCOMPARE(doc.d->IsDirty(), !known);
+		QCOMPARE(sAlerts.size(), int(!known));
+		const QByteArray now = ReadAll(main.toStdString());
+		QVERIFY(IsComplete(now) && now != before && now != older);
+		const auto files = Files(folder);
+		QVERIFY(ReadAll(bak.toStdString()) == (damaged || missing || !known ? older : before));
+		if (known) QVERIFY2(NewFiles(folder).isEmpty(), qPrintable(NewFiles(folder).join(' ')));
+		bool kept = missing;
+		for (auto& f : files) kept = kept || f.second == before;
+		QVERIFY2(kept, "the file of before is gone");
+		if (damaged) QVERIFY(files.count("earth.wed.damaged.xml") && files.at("earth.wed.damaged.xml") == before);
+		Change(doc);
+		QVERIFY(doc.d->Save() && !doc.d->IsDirty());
+	}
+
+	void fileCantBePutBack_data()
+	{
+		QTest::addColumn<bool>("damaged");
+		QTest::newRow("good file") << false;
+		QTest::newRow("damaged file") << true;
+	}
+	void fileCantBePutBack()									// on a disk that can't replace, so earth.wed.xml is missing after the save has failed
+	{
+		QFETCH(bool, damaged);
+		Doc doc;
+		SAVE_TWICE(doc);
+		const QString folder = Folder(doc), main = folder + "/earth.wed.xml", bak = folder + "/earth.wed.bak.xml";
+		if (damaged)
+		{
+			CutFile(doc.File());
+			doc.d->SetDirty();
+			sAnswers = { 1, 1 };
+			doc.d->Revert();
+			QVERIFY(doc.d->Save());								// so there is a saved state to go back to
+			CutFile(doc.File());
+			doc.d->SetDirty();
+			sAnswers = { 1, 1 };
+			doc.d->Revert();
+			QVERIFY(QFile::remove(folder + "/earth.wed.damaged.xml"));
+		}
+		const QByteArray before = ReadAll(main.toStdString()), last_good = damaged ? ReadAll(bak.toStdString()) : before;
+		Change(doc);
+		gFileStepHook = [&](const char * what, const char * path) -> int
+		{
+			if (!strcmp(what, "replace"))	return IBM ? 50 : EEXIST;
+			if (!strcmp(what, "rename"))	return QString::fromUtf8(path).endsWith("/earth.wed.xml") || QString::fromUtf8(path).endsWith("\\earth.wed.xml") ? EIO : 0;
+			return 0;
+		};
+		const bool saved = doc.d->Save();
+		gFileStepHook = nullptr;
+		QVERIFY(!saved && !QFile::exists(main) && ReadAll(bak.toStdString()) == last_good);
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY2(sAlerts[0].contains(damaged ? "earth.wed.damaged.xml" : "earth.wed.bak.xml"), qPrintable(sAlerts[0]));
+		if (damaged) QVERIFY(ReadAll((folder + "/earth.wed.damaged.xml").toStdString()) == before);
+		doc.w->MenuPicked(gui_Undo);							// to what was in the file. It's missing now.
+		QVERIFY(doc.d->IsDirty());
+		doc.w->MenuPicked(gui_Redo);
+		QVERIFY(doc.d->Save() && !doc.d->IsDirty() && IsComplete(ReadAll(main.toStdString())) && ReadAll(bak.toStdString()) == last_good);
+	}
+
+	void cantLookAtFiles()										// WED can't tell whether a file is there: it takes it for there, and doesn't look for a free name for ever
+	{
+		Doc doc;
+		SAVE_TWICE(doc);
+		const QString folder = Folder(doc), main = folder + "/earth.wed.xml", bak = folder + "/earth.wed.bak.xml";
+		int count = 0;
+		gFileStepHook = [&](const char * what, const char *) { return strcmp(what, "look") ? 0 : (++count, EIO); };
+		for (int n = 0; n < 2; ++n)
+		{
+			const QByteArray before = ReadAll(main.toStdString());
+			Change(doc);
+			QVERIFY(doc.d->Save() && sAlerts.isEmpty());
+			QVERIFY(ReadAll(bak.toStdString()) == before && ReadAll(main.toStdString()) != before && NewFiles(folder).isEmpty());
+		}
+		QVERIFY(count > 0 && count < 50);
+		const QByteArray older = ReadAll(bak.toStdString());
+		QVERIFY(Write(folder + "/" + kOldFile, "mine") && Write(folder + "/" + kNewFile, "mine"));		// names that are taken
+		Change(doc);
+		QVERIFY(doc.d->Save());
+		QVERIFY(ReadAll((folder + "/" + kOldFile).toStdString()) == "mine" && ReadAll((folder + "/" + kNewFile).toStdString()) == "mine");
+		QVERIFY(IsComplete(ReadAll(main.toStdString())) && ReadAll(bak.toStdString()) == older);
+		QCOMPARE(sAlerts.size(), 1);							// no new backup
+	}
+
+	void diskCantSync_data()
+	{
+		QTest::addColumn<int>("error");
+		QTest::addColumn<bool>("saves");
+#if IBM
+		for (int e : { 1, 50, 120 })	QTest::addRow("can't: %d", e) << e << true;
+		for (int e : { 112, 1117 })		QTest::addRow("lost: %d", e) << e << false;
+#else
+		for (int e : { EINVAL, ENOSYS, ENOTSUP })	QTest::addRow("can't: %d", e) << e << true;
+		for (int e : { EIO, ENOSPC })				QTest::addRow("lost: %d", e) << e << false;
+#endif
+	}
+	void diskCantSync()											// that is no reason not to save, but a real error is
+	{
+		QFETCH(int, error);
+		QFETCH(bool, saves);
+		Doc doc;
+		SAVE_TWICE(doc);
+		const auto before = Files(Folder(doc));
+		Change(doc);
+		gFileStepHook = [&](const char * what, const char *) { return strcmp(what, "sync") ? 0 : error; };
+		const bool saved = doc.d->Save();
+		gFileStepHook = nullptr;
+		QCOMPARE(saved, saves);
+		QCOMPARE(sAlerts.size(), int(!saves));
+		if (!saves) QVERIFY2(Files(Folder(doc)) == before && sAlerts[0].contains(QString::number(error)), qPrintable(sAlerts[0]));
+	}
+
+	void longPath_data()
+	{
+		QTest::addColumn<int>("length");
+		for (int n : { 239, 241, 242, 245 }) QTest::addRow("%d", n) << n;		// earth.wed.bak.xml fits up to 241, earth.wed.xml up to 245
+	}
+	void longPath()												// of the package. WED can save wherever earth.wed.xml itself fits.
+	{
+#if !IBM
+		QSKIP("only Windows has such a short limit");
+#else
+		QFETCH(int, length);
+		Doc doc;
+		doc.name = NewPackage();
+		const int rest = QFileInfo(QString::fromStdString(gPackageMgr->ComputePath(doc.name, "earth.wed.xml"))).path().size() - int(doc.name.size());
+		if (length - rest < 1 || length - rest > 200) QSKIP("the folder of the tests is too long or too short");
+		const string name(length - rest, 'x');
+		int package = -1;
+		for (int n = gPackageMgr->CountCustomPackages() - 1; n >= 0; --n)
+		{
+			string one;
+			gPackageMgr->GetNthPackageName(n, one);
+			if (one == doc.name) package = n;
+		}
+		QVERIFY(package >= 0 && gPackageMgr->RenameCustomPackage(package, name));
+		doc.name = name;
+		Open(doc);
+		QVERIFY(doc.d);
+		FILL(doc);
+		QVERIFY(doc.d->Save());
+		QByteArray before;
+		for (int n = 0; n < 3; ++n)
+		{
+			before = ReadAll(doc.File());
+			Change(doc);
+			QVERIFY2(doc.d->Save(), qPrintable(sAlerts.join('|')));
+			QVERIFY(ReadAll(doc.File()) != before && IsComplete(ReadAll(doc.File())) && NewFiles(Folder(doc)).isEmpty());
+			if (length <= 241) QVERIFY(ReadAll(Backup(doc.File()).toStdString()) == before);
+		}
+		QCOMPARE(sAlerts.size(), int(length > 241));				// no backup is possible there, and never was
+		QVERIFY(sQuestions.isEmpty());
+		{														// the first name for the new file is taken
+			QVERIFY(Write(Folder(doc) + "/" + kNewFile, "mine"));
+			sAnswers = { 1 };
+			Change(doc);
+			QVERIFY2(doc.d->Save(), qPrintable(sAlerts.join('|')));
+			QCOMPARE(sQuestions.size(), int(length == 245));
+			QVERIFY(ReadAll((Folder(doc) + "/" + kNewFile).toStdString()) == "mine");
+		}
+#endif
+	}
+
+	void noRightToReplace_data()
+	{
+		QTest::addColumn<QString>("how");
+		for (const char * how : { "Cancel", "write over", "damaged file", "missing file" }) QTest::newRow(how) << how;
+	}
+	void noRightToReplace()									// WED may make files and write over earth.wed.xml, but not delete, move or replace it
+	{
+		QFETCH(QString, how);
+		Doc doc;
+		SAVE_TWICE(doc);
+		const QString folder = Folder(doc), main = folder + "/earth.wed.xml";
+		if (how == "damaged file")
+		{
+			CutFile(doc.File());
+			doc.d->SetDirty();
+			sAnswers = { 1, 1 };
+			doc.d->Revert();									// "Open backup"
+			sQuestions.clear();
+		}
+		if (how == "missing file") QVERIFY(QFile::remove(main));
+		const auto before = Files(folder);
+		{
+			NoReplacing protect(folder, how == "missing file");
+			if (how != "missing file" && !protect.Works()) QSKIP("This user can replace protected files");
+			sConfirmAnswer = how != "Cancel";
+			for (int n = 1; n <= 3; ++n)
+			{
+				Change(doc);
+				const QByteArray old = QFile::exists(main) ? ReadAll(main.toStdString()) : QByteArray();
+				const bool saved = doc.d->Save();
+				QCOMPARE(saved, how == "write over" || how == "missing file");
+				QCOMPARE(doc.d->IsDirty(), !saved);
+				QCOMPARE(sQuestions.size(), how == "damaged file" ? 0 : how == "missing file" ? n - 1 : n);
+				if (!sQuestions.isEmpty()) QVERIFY2(sQuestions.back().contains("earth.wed.xml") && sQuestions.back().contains("without a backup") && !sQuestions.back().contains("other programs"), qPrintable(sQuestions.back()));
+				QCOMPARE(sAlerts.size(), how == "damaged file" ? n : 0);
+				if (saved)	QVERIFY(IsComplete(ReadAll(main.toStdString())) && ReadAll(main.toStdString()) != old);
+				else		QVERIFY(Files(folder) == before);
+				QVERIFY(Files(folder).at("earth.wed.bak.xml") == before.at("earth.wed.bak.xml"));
+				if (how != "missing file") QVERIFY2(NewFiles(folder).isEmpty(), qPrintable(NewFiles(folder).join(' ')));
+				else QVERIFY(NewFiles(folder).size() <= 1);		// WED may not delete what it has made
+			}
+		}
+		const QByteArray last = ReadAll(main.toStdString());
+		sConfirmAnswer = 0;
+		sQuestions.clear();
+		Change(doc);
+		QVERIFY(doc.d->Save() && sQuestions.isEmpty());				// with all rights again
+		QVERIFY(ReadAll(Backup(doc.File()).toStdString()) == (how == "damaged file" ? before.at("earth.wed.bak.xml") : last));
 	}
 
 	void fileIsLink_data()
@@ -5847,6 +6193,16 @@ private Q_SLOTS:
 			QCOMPARE(int(now.size()), 2);
 			QVERIFY(now.count("Earth.wed.xml") && now.at("Earth.wed.xml") != before && now.at("earth.wed.bak.xml") == before);
 		}
+		CutFile(other.toStdString());							// a damaged one must not become the backup, even if the backup has gone
+		const QByteArray bad = ReadAll(other.toStdString());
+		doc.d->SetDirty();
+		sAnswers = { 1, 1 };
+		doc.d->Revert();
+		QVERIFY(QFile::remove(folder + "/earth.wed.bak.xml"));
+		Change(doc);
+		QVERIFY(doc.d->Save());
+		const auto now = Files(folder);
+		QVERIFY(now.count("earth.wed.damaged.xml") && now.at("earth.wed.damaged.xml") == bad && !now.count("earth.wed.bak.xml"));
 	}
 
 	void newFileIsReplaced()									// by another program, while WED writes it: that one must not become earth.wed.xml
@@ -5861,7 +6217,7 @@ private Q_SLOTS:
 		Change(doc);
 		gFileStepHook = [&](const char * what, const char *) -> int
 		{
-			const QString name = folder + "/earth.wed.saving.xml";
+			const QString name = folder + "/" + kNewFile;
 			if (!strcmp(what, "sync") && QFile::remove(name)) Write(name, "<doc");
 			return 0;
 		};
@@ -5998,6 +6354,15 @@ private Q_SLOTS:
 		doc.d->Panic();
 		QVERIFY(IsComplete(ReadAll(name.toStdString())));
 		QVERIFY(Files(folder).at("earth.wed.xml") == before.at("earth.wed.xml"));
+
+		// If it can't be replaced, the new one gets a name that no later save deletes
+		const QByteArray old = ReadAll(name.toStdString());
+		Change(doc);
+		gFileStepHook = [](const char * what, const char *) { return strcmp(what, "replace") ? 0 : IBM ? 5 : EACCES; };
+		doc.d->Panic();
+		gFileStepHook = nullptr;
+		const QByteArray second = ReadAll((folder + "/earth.wed.crash2.xml").toStdString());
+		QVERIFY(IsComplete(second) && second != old && ReadAll(name.toStdString()) == old && NewFiles(folder).isEmpty());
 	}
 
 	void savingWithForeignName()								// of the package

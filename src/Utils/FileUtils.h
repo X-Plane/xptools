@@ -108,10 +108,12 @@ int FILE_read_file_to_string(const string& path, string& content);
 int FILE_rename_file(const char * old_name, const char * new_name);
 
 /* For replacing a user's file without ever leaving half a one: write a new file, FILE_sync, fclose, then FILE_replace_file.
-   All return 0 for success, else last_error. After an error the files are those of before. */
+   All return 0 for success, else last_error. After an error the files are those of before. On a network folder a step can be done and report an
+   error all the same. Then they look whether it's done, and return 0. If they can't tell, the old name is gone after an error: delete nothing then. */
 
-// As FILE_exists, but also true for a link to nothing, and only for exactly this name
-bool FILE_exists_or_link(const char * path);
+// 1: there, also if it's a link to nothing. 0: not there. -1: can't tell. Only for exactly this name.
+int FILE_look(const char * path);
+inline bool FILE_exists_or_link(const char * path) { return FILE_look(path) != 0; }		// "can't tell" counts as there
 bool FILE_is_link(const char * path);
 // Whether this name now belongs to another file than the open one. Never on Windows, where nobody can take the name away.
 bool FILE_is_other(FILE * file, const char * path);
@@ -126,6 +128,10 @@ int FILE_rename_no_replace(const char * old_name, const char * new_name);
 int FILE_replace_file(const char * old_name, const char * new_name);		// new_name is one of both files at any time, and never missing
 // Whether an error of FILE_replace_file says that this disk can't do it at all
 bool FILE_cant_replace(int error);
+// Whether we have the right to replace, move or delete this file, as far as that can be seen before. True if another program holds it.
+bool FILE_may_replace(const char * path);
+// Whether FILE_replace_file or FILE_rename_no_replace failed with this error as we have no right to do that with this file
+bool FILE_is_refused(int error, const char * path);
 
 // A second name for the same file, not for a link or a folder. Many disks can't do it: FAT, some network folders.
 int FILE_hard_link(const char * path, const char * new_name);
@@ -144,6 +150,7 @@ FILE * FILE_open_temp(void);
 int FILE_write_over(FILE * temp, const char * path, bool& started);
 
 // For tests: called with each step of the functions above before it's done. If the result isn't 0, the step isn't done and fails with that error.
+// A hook that does the step itself and then returns an error is a network folder that has lost the answer.
 inline std::function<int (const char * step, const char * path)> gFileStepHook;
 
 // Create in_dir in its parent directory

@@ -265,7 +265,13 @@ Fix direction: return whether there were problems, and let the callers tell it a
 
 ### Saving: what is left
 `WED_Document::Save` puts a complete new file in the place of the old one since 2026-12-29. What is left:
-- In a folder where WED can't make files it writes over `earth.wed.xml` without a backup, after asking. If WED or the computer dies meanwhile, the file is cut off.
+- In a folder where WED can't make files, or if it may not replace `earth.wed.xml`, it writes over the file without a backup, after asking (decisions 207 and 210). If WED or the computer dies
+  meanwhile, the file is cut off.
+- Two WEDs on one package: a version that the second one saves while the first one is just replacing the file (milliseconds) is in no file afterwards.
+- `earth.wed.old` stays for good if WED dies while it replaces the file. Nobody can tell whether another WED still needs it (decision 211).
+- Windows, by reading: a read-only `earth.wed.xml` whose attribute WED may not change can't be saved. Before 2026-12-29 the first two saves there worked, by moving it away.
+- Windows, by reading: `FILE_sync` forgives the errors 1, 50 and 120. A network folder with another number for "can't do that" refuses each save; the alert and the log have the number.
+- Mac, by reading: if an access list denies deleting `earth.wed.xml`, each save leaves an `earth.wed.old` that can't be deleted, before WED asks.
 - **What WED takes for good isn't checked again.** If another program damages or replaces `earth.wed.xml` while the document is open, the next save makes that the backup, and the one after it
   loses the last good version. Also with two WEDs on one package: one's work is gone after the other's second save.
 - If `earth.wed.xml` is damaged and has no backup, and somebody changes it while the document is open, WED takes it for repaired. It becomes the backup, and the second save loses it. The same if the
@@ -276,6 +282,7 @@ Fix direction: return whether there were problems, and let the callers tell it a
 - Windows, by reading: `FILE_get_file_meta_data` can't tell the size of a file above 2 GB. A damaged one of that size that the user has repaired is kept as `.damaged` once more.
 - If another program holds the backup all the time, each save on Windows waits for it for a second.
 - Tried on Windows only, on NTFS and a share of the same PC: no FAT stick, no real network folder. The code for Mac and Linux was only checked by a compiler with stand-ins for the system's headers.
+  Lost answers of a network folder were only tried with a hook.
 
 See [wed-object-model.md → Persistence](knowledge/wed-object-model.md#persistence-earthwedxml).
 

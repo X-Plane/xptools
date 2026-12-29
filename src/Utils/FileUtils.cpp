@@ -357,10 +357,45 @@ static std::filesystem::path	fs_path(const string& path)
 
 static int	file_step(const char * step, const char * path) { return gFileStepHook ? gFileStepHook(step, path) : 0; }
 
-bool FILE_exists_or_link(const char * path)
+int FILE_look(const char * path)
 {
+	if (file_step("look", path)) return -1;
 	std::error_code err;
-	return std::filesystem::exists(std::filesystem::symlink_status(fs_path(path), err));
+	const std::filesystem::file_type type = std::filesystem::symlink_status(fs_path(path), err).type();
+	return type == std::filesystem::file_type::not_found ? 0 : type == std::filesystem::file_type::none ? -1 : 1;
+}
+
+// The numbers of the disk and of the file on it, which stay when it's renamed. second is 0 if they aren't known.
+typedef std::pair<unsigned long long, unsigned long long> file_id_t;
+
+static file_id_t	file_id(const char * path)
+{
+	file_id_t id(0, 0);
+#if IBM
+	const HANDLE file = CreateFileW(convert_str_to_utf16(path).c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+		FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+	if (file == INVALID_HANDLE_VALUE) return id;
+	BY_HANDLE_FILE_INFORMATION info;
+	if (GetFileInformationByHandle(file, &info))
+		id = file_id_t(info.dwVolumeSerialNumber, ((unsigned long long) info.nFileIndexHigh << 32) | info.nFileIndexLow);
+	CloseHandle(file);
+#else
+	struct stat s;
+	if (lstat(path, &s) == 0) id = file_id_t(s.st_dev, s.st_ino);
+#endif
+	return id;
+}
+
+static bool	is_same_file(const char * a, const char * b)
+{
+	const file_id_t id = file_id(a);
+	return id.second != 0 && id == file_id(b);
+}
+
+// Whether a rename that reported an error is done all the same. id: of the file, from before
+static bool	was_moved(const file_id_t& id, const char * old_name, const char * new_name)
+{
+	return id.second != 0 && FILE_look(old_name) == 0 && file_id(new_name) == id;
 }
 
 bool FILE_is_link(const char * path)
@@ -381,18 +416,18 @@ bool FILE_is_other(FILE * file, const char * path)
 
 int FILE_sync(FILE * file)
 {
-	if (int err = file_step("sync", "")) return err;
 	if (fflush(file) != 0) return errno ? errno : EIO;
+	int err = file_step("sync", "");
+	// Some network folders can't do it. That's no error.
 #if IBM
-	if (FlushFileBuffers((HANDLE) _get_osfhandle(_fileno(file)))) return 0;
-	const int err = GetLastError();
-	return err == ERROR_INVALID_FUNCTION || err == ERROR_NOT_SUPPORTED ? 0 : err;		// some network folders
+	if (!err && !FlushFileBuffers((HANDLE) _get_osfhandle(_fileno(file)))) err = GetLastError();
+	return err == ERROR_INVALID_FUNCTION || err == ERROR_NOT_SUPPORTED || err == ERROR_CALL_NOT_IMPLEMENTED ? 0 : err;
 #else
 	#if APL
-	if (fcntl(fileno(file), F_FULLFSYNC) == 0) return 0;		// there fsync leaves it in the memory of the disk
+	if (!err && fcntl(fileno(file), F_FULLFSYNC) == 0) return 0;		// there fsync leaves it in the memory of the disk
 	#endif
-	if (fsync(fileno(file)) == 0) return 0;
-	return errno == EINVAL || errno == ENOSYS || errno == ENOTSUP || errno == EOPNOTSUPP ? 0 : errno;
+	if (!err && fsync(fileno(file)) != 0) err = errno;
+	return err == EINVAL || err == ENOSYS || err == ENOTSUP || err == EOPNOTSUPP ? 0 : err;
 #endif
 }
 
@@ -422,9 +457,8 @@ static int	move_file(const char * old_name, const char * new_name, DWORD flags)
 }
 #endif
 
-int FILE_rename_no_replace(const char * old_name, const char * new_name)
+static int	rename_no_replace(const char * old_name, const char * new_name)
 {
-	if (int err = file_step("rename", new_name)) return err;
 #if IBM
 	return move_file(old_name, new_name, 0);
 #else
@@ -432,12 +466,14 @@ int FILE_rename_no_replace(const char * old_name, const char * new_name)
 	std::error_code err;
 	if (std::filesystem::is_regular_file(std::filesystem::symlink_status(old_name, err)))
 	{
+		const bool was_free = FILE_look(new_name) == 0;
 		std::filesystem::create_hard_link(old_name, new_name, err);
-		if (!err)
+		if (!err || (was_free && is_same_file(old_name, new_name)))
 		{
-			if (unlink(old_name) == 0) return 0;
-			const int res = errno;
-			unlink(new_name);
+			int res = file_step("unlink", old_name);
+			if (!res && unlink(old_name) != 0) res = errno;
+			if (res == ENOENT) res = 0;							// done, but the first answer got lost
+			if (res && is_same_file(old_name, new_name)) unlink(new_name);		// never the last name of the file
 			return res;
 		}
 	}
@@ -447,9 +483,16 @@ int FILE_rename_no_replace(const char * old_name, const char * new_name)
 #endif
 }
 
-int FILE_replace_file(const char * old_name, const char * new_name)
+int FILE_rename_no_replace(const char * old_name, const char * new_name)
 {
-	if (int err = file_step("replace", new_name)) return err;
+	const file_id_t id = file_id(old_name);
+	int err = file_step("rename", new_name);
+	if (!err) err = rename_no_replace(old_name, new_name);
+	return err && was_moved(id, old_name, new_name) ? 0 : err;
+}
+
+static int	replace_file(const char * old_name, const char * new_name)
+{
 #if IBM
 	return move_file(old_name, new_name, MOVEFILE_REPLACE_EXISTING);
 #else
@@ -459,6 +502,40 @@ int FILE_replace_file(const char * old_name, const char * new_name)
 	// If both were names of the same file, rename() does nothing and is content
 	if (FILE_exists_or_link(old_name) && std::filesystem::equivalent(old_name, new_name, ignored)) unlink(old_name);
 	return 0;
+#endif
+}
+
+int FILE_replace_file(const char * old_name, const char * new_name)
+{
+	const file_id_t id = file_id(old_name);
+	int err = file_step("replace", new_name);
+	if (!err) err = replace_file(old_name, new_name);
+	return err && was_moved(id, old_name, new_name) ? 0 : err;
+}
+
+bool FILE_may_replace(const char * path)
+{
+#if IBM
+	const HANDLE file = CreateFileW(convert_str_to_utf16(path).c_str(), DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+		FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+	if (file == INVALID_HANDLE_VALUE) return GetLastError() != ERROR_ACCESS_DENIED;		// a file that is held is a sharing violation
+	CloseHandle(file);
+	return true;
+#else
+	// In a folder with the sticky bit only the owner of the file or of the folder can do that
+	struct stat file, folder;
+	if (lstat(path, &file) != 0 || stat(FILE_get_dir_name(path).c_str(), &folder) != 0 || !(folder.st_mode & S_ISVTX)) return true;
+	const uid_t me = geteuid();
+	return me == 0 || me == file.st_uid || me == folder.st_uid;
+#endif
+}
+
+bool FILE_is_refused(int error, const char * path)
+{
+#if IBM
+	return error == ERROR_ACCESS_DENIED && !FILE_may_replace(path);		// it's also the error for a file that is held
+#else
+	return error == EACCES || error == EPERM;
 #endif
 }
 
@@ -473,11 +550,16 @@ bool FILE_cant_replace(int error)
 
 int FILE_hard_link(const char * path, const char * new_name)
 {
-	if (int err = file_step("link", new_name)) return err;
-	std::error_code err;
-	if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(fs_path(path), err))) return err ? err.value() : -1;
-	std::filesystem::create_hard_link(fs_path(path), fs_path(new_name), err);
-	return err.value();
+	const bool was_free = FILE_look(new_name) == 0;
+	int res = file_step("link", new_name);
+	if (!res)
+	{
+		std::error_code err;
+		if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(fs_path(path), err))) return err ? err.value() : -1;
+		std::filesystem::create_hard_link(fs_path(path), fs_path(new_name), err);
+		res = err.value();
+	}
+	return res && was_free && is_same_file(path, new_name) ? 0 : res;
 }
 
 int FILE_copy_file(const char * path, const char * new_path)

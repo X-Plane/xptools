@@ -114,18 +114,24 @@
 - **`FILE_rename_file` replaces an existing file on POSIX and fails on Windows.** `FILE_rename_no_replace` and `FILE_replace_file` do the same everywhere.
 - What Windows does with a file that is read-only or held by another program (measured on NTFS and over a share):
 
-  | the file is | move it away | replace it (`MoveFileExW`) | hard link to it |
-  |---|---|---|---|
-  | read-only | works | error 5 | works, but the link shares the attribute and can't be deleted either |
-  | held, shares nothing, read, or read and write | 32 | 5 | works |
-  | held, shares delete too | works | 5 | works |
+  | the file is | move it away | replace it (`MoveFileExW`) | hard link to it | open it with DELETE |
+  |---|---|---|---|---|
+  | read-only | works | error 5 | works, but the link shares the attribute and can't be deleted either | works |
+  | held, shares nothing, read, or read and write | 32 | 5 | works | 32 |
+  | held, shares delete too | works | 5 | works | works |
+  | without the right to delete it (file and folder) | 5 | 5 | works, but the link has the same rights and can't be deleted either | 5 |
 
-  So error 5 doesn't mean "no permission". Both functions try for a second on 5, 32 and 33: virus scanners hold a new file for a moment.
+  So error 5 alone doesn't mean "no permission": `FILE_may_replace` opens the file with DELETE access. Ask it before making a link.
+  The functions that move try for a second on 5, 32 and 33: virus scanners hold a new file for a moment.
+- **A step on a network folder can be done and report an error,** as the answer got lost. The functions then look for the same file (number of disk and file) under the new name, and
+  return 0. Where the numbers change with the name (FAT), they return the error, but the old name is gone: then nothing may be deleted.
+- `FILE_look` has three answers. "Can't tell" counts as there for anything that must not replace, but ends a search for a free name, or that would never end.
 - `rename()` between two names of one file does nothing and reports success; `FILE_replace_file` then deletes the old name. `link()` follows symlinks on the Mac, so
   a link is never linked, only copied or moved.
-- Only `fsync` isn't enough on the Mac (`F_FULLFSYNC`). Some network folders can't sync; that is no error.
+- Only `fsync` isn't enough on the Mac (`F_FULLFSYNC`). Some network folders can't sync; that is no error (Windows: 1, 50, 120).
 - `tmpfile()` is binary on Windows, so `FILE_open_temp` sets text mode, or the ends of lines would differ.
-- They return Windows' error numbers on Windows, but `errno` from the functions that use `FILE *`. Only `FILE_cant_replace` looks at the value.
+- They return Windows' error numbers on Windows, but `errno` from the functions that use `FILE *`. Only `FILE_cant_replace` and `FILE_is_refused` look at the value.
+- Paths on Windows end at 259 characters. So names of files that are only there for a moment must not be longer than that of the file itself.
 
 ### Case sensitivity
 
