@@ -317,10 +317,6 @@ When validation is rooted at an airport, `ValidatePointSequencesRecursive` and
 the top-level pass when `wrl` is itself a `WED_Airport`.
 See [wed-validation.md](knowledge/wed-validation.md).
 
-### Files next to the DSFs that can't be written aren't noticed at export
-From source, 2026-12-26, not seen. DSFTool ignores the result of `DSFWriteToFile` in `DSF2Text.cpp`, so it says that it worked, and there is no DSF.
-See [wed-import-export.md](knowledge/wed-import-export.md#an-export-that-gives-up).
-
 ### `has_dsf()` omits some DSF classes on Gateway upload
 `k_dsf_classes` (`WED_GatewayExport.cpp`) leaves out `WED_ExclusionPoly`, `WED_AutogenPlacement`,
 `WED_TerPlacement`, `WED_RoadEdge`. An airport whose only DSF content is one of those uploads no

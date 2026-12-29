@@ -9405,6 +9405,28 @@ private Q_SLOTS:
 #endif
 	}
 
+	void textToDSFThatCannotBeWritten()								// what DSFTool goes by
+	{
+		QTemporaryDir dir;
+		const string text = dir.filePath("in.txt").toStdString(), dsf = dir.filePath("out.dsf").toStdString();
+		QFile in(QString::fromStdString(text));
+		QVERIFY(in.open(QIODevice::WriteOnly) && in.write("A\n800\nDSF2TEXT\n\nPROPERTY sim/west -72\nPROPERTY sim/east -71\nPROPERTY sim/north 43\nPROPERTY sim/south 42\n") > 0);
+		in.close();
+		QVERIFY(Text2DSF(text.c_str(), dsf.c_str()) && ReadAll(dsf).startsWith("XPLNEDSF"));
+		{
+#if IBM
+			LockedBytes locked(QString::fromStdString(dsf), 0);
+			QVERIFY(locked.locked);
+#else
+			FailingDisk full("full", { });
+#endif
+			QVERIFY(!Text2DSF(text.c_str(), dsf.c_str()));
+		}
+		QFile::remove(QString::fromStdString(dsf));
+		QVERIFY(QDir().mkpath(QString::fromStdString(dsf) + "/full"));
+		QVERIFY(!Text2DSF(text.c_str(), dsf.c_str()));
+	}
+
 	// 101 x 101 points from 42 N, 71.05 W, 0.001 degrees apart, all 100 m high. The rows come last, so a file that breaks off still opens.
 	static QByteArray	ElevationTiff(quint32 format = 1)
 	{

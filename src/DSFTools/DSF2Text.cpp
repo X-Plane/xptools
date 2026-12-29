@@ -608,8 +608,13 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 
 	if(!in_cbs)
 	{
-		DSFWriteToFile(inDSF, writer);
+		const bool written = DSFWriteToFile(inDSF, writer);
 		DSFDestroyWriter(writer);
+		if(!written)
+		{
+			fprintf(stdout, "ERROR: cannot write %s\n", inDSF);
+			return false;
+		}
 	}
 	return true;
 }

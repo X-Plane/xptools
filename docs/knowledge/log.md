@@ -322,3 +322,4 @@
 2026-12-29 | fix | The `.obj` of a terrain that can't be written stops the export; `XObj8Write` returns false then → wed-import-export.md, punch list
 2026-12-29 | fix | `doc.kml` or `doc.osm` that can't be written stops the export → wed-import-export.md, decision 223, punch list
 2026-12-29 | fix | An upload stops if `README.txt` or `COPYING` of its pack can't be written → wed-import-export.md, punch list
+2026-12-29 | fix | DSFTool says so and ends with 1 if the disk is full while it writes a DSF → dsf-library-and-dsftool.md, decision 223, punch list
