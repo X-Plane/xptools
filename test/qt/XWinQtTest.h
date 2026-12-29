@@ -42,6 +42,12 @@ int		XWinGLTest(const string& what);
 // Prints the colours and the style that Qt took from the desktop: --print-look
 int		PrintLook(void);						// in test_app.cpp
 
+#if LIN
+// Both programs of test_portal.cpp: --fake-portal <colour scheme> <manner>, which needs no XQt_Init, and --portal-client <mode>
+int		RunFakePortal(int argc, char ** argv);
+int		PortalClient(const string& mode);
+#endif
+
 // The other program in tests with two: XWinQtTest --services-child <mode>
 int		ServicesChild(const string& mode);		// in test_services.cpp
 

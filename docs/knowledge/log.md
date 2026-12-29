@@ -356,3 +356,4 @@
 2026-12-29 | fix | A DSF with line ends or zeros on both sides of its MD5, or signed twice, is read again; the MD5 is only calculated if it decides something → dsf-library-and-dsftool.md, decision 229, punch list
 2026-12-29 | fix | Import Scenery works if the folder "Earth nav data" itself is picked → WED_SceneryImport.cpp
 2026-12-29 | fix | DSFLib: a right MD5 at the end of a file no longer hides a broken last atom; only a second MD5 right behind the first counts → decision 229
+2026-12-29 | update | File pickers on Linux are the desktop's own, through its portal; one function for the colours of GNOME and of KDE without any; Qt's own picker if the portal is missing, slow or fails → gui-framework.md, decision 260
