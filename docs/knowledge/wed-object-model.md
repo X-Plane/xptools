@@ -194,6 +194,11 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
 - **Undo depth.** The stack is capped at `MAX_UNDO_LEVELS` (100), and the oldest entry is
   trimmed at the next `StartCommand`. `GUI_MemoryHog::ReleaseMemory` can drop more under
   memory pressure, and it clears any mark set by `MarkUndo`.
+- **A walk through a list is one step.** `JoinWalk()`, directly after a commit, marks the newest layer as a step of a walk. If the one below is marked too, has the same name, and both hold nothing but
+  the one `WED_Select` (`WED_UndoLayer::GetOnlyChanged` looks at the objects, not at the change mask), the newer one is deleted: the older one has the selection from before the walk. `mOpCount` and `mUndoSinceMark` go back by one.
+  - It never joins across what was saved or a mark (one of the two is 1 after the commit): undo must be able to stop there. Without that, Save, a press and Undo gave a document that counts as saved and isn't. If `mSavedGone` is set, no count is that of a saved document, and it joins.
+  - It does nothing if the commit made no step or anything came after it, also a step of somebody who heard of this one (`mCommitted`, `mEvents`). `Undo` takes the mark from the step that is the newest then, and what undo and redo make has none, so a walk ends there.
+  - Only who asks is joined: keys in the hierarchy, and all in the list of problems. A selection that was built up with ten Ctrl+clicks comes back with one undo.
 - **Undo/Redo during an open command.** `Undo()`/`Redo()` do not check for an open command.
   What keeps the Undo menu or Cmd-Z out of a drag is the GUI layer: `GUI_Window::ClickDown`
   makes the app-root commander defer every command and key until after `MouseUp` has run (see

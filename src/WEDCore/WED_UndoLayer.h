@@ -51,6 +51,10 @@ public:
 		bool	Empty(void) const { return mObjects.empty(); }
 
 		int		GetChangeMask(void) { return mChangeMask; }
+		int		GetOnlyChanged(const char * the_class) const;		// the ID of the object if nothing but one of this class has changed, else 0
+
+		bool	IsWalk(void) const		{ return mIsWalk; }			// see WED_UndoMgr::JoinWalk
+		void	SetWalk(bool is_walk)	{ mIsWalk = is_walk; }
 
 private:
 
@@ -76,6 +80,7 @@ private:
 	int						mLine;
 	int						mChangeMask;
 	WED_FastBufferGroup *	mStorage;
+	bool					mIsWalk;
 
 	// Things we do not allow
 	WED_UndoLayer();

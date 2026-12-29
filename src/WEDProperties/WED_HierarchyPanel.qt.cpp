@@ -58,7 +58,7 @@ using std::vector;
 class HierarchyView : public WED_EditView<QTreeView> {
 public:
 
-	std::function<void(void)>	on_select;		// tells the document. After each gesture of the left button, also one that leaves the tree's own selection as it was. And after a key that has changed it.
+	std::function<void(bool by_key)>	on_select;		// tells the document. After each gesture of the left button, also one that leaves the tree's own selection as it was. And after a key that has changed it.
 	std::function<void(void)>	on_delete;		// what the document has selected. That is what is marked by then.
 
 	using QTreeView::scheduleDelayedItemsLayout;
@@ -69,9 +69,9 @@ public:
 	bool	Waits(void)					{ return (mHeld || mKeyHeld) && (mUntold = true); }		// for the release
 	void	Settle(void)				// Does what the release would do, as that may never come: tells the document. What is marked is what the user sees.
 	{
-		const bool tell = mUntold || (mHeld && mSelects), key = mKeyHeld;
+		const bool tell = mUntold || (mHeld && mSelects), key = mKeyHeld, by_key = key && !mHeld;
 		mHeld = mKeyHeld = mUntold = mSelects = false;
-		if (tell) on_select();
+		if (tell) on_select(by_key);
 		if (key) mKeepOthers = false;
 	}
 
@@ -251,7 +251,7 @@ private:
 	{
 		mKeepOthers = false;
 		Settle();
-		on_select();							// also if a shortcut has told the document already, but kept the others
+		on_select(false);						// also if a shortcut has told the document already, but kept the others
 	}
 	void	DeleteMarked(void)
 	{
@@ -334,7 +334,7 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 	box->setFocusProxy(list);
 	mWidgets->focus.reset(new GUI_QtFocus(parent, box));
 	QPointer<QObject> alive(mWidgets->focus.get());			// the view lives longer than we
-	list->on_select = [this, alive] { if (alive) Select(); };
+	list->on_select = [this, alive](bool by_key) { if (alive) Select(by_key); };
 	list->on_delete = [alive, parent, list]
 	{
 		string name;
@@ -382,7 +382,7 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 	});
 	QObject::connect(list->selectionModel(), &QItemSelectionModel::selectionChanged, mWidgets->focus.get(), [this, list]
 	{
-		if (!mMarking && !list->Waits()) Select();
+		if (!mMarking && !list->Waits()) Select(false);
 	});
 	archive->AddListener(this);
 }
@@ -498,7 +498,7 @@ void	WED_HierarchyPanel::Reveal(void)
 		}
 }
 
-void	WED_HierarchyPanel::Select(void)
+void	WED_HierarchyPanel::Select(bool by_key)
 {
 	const HierarchyView * list = mWidgets->list;
 	const WED_HierarchyModel * model = mWidgets->model;
@@ -520,6 +520,7 @@ void	WED_HierarchyPanel::Select(void)
 		if (ISelectable * t = before.count(id) ? nullptr : thing(id)) s->Insert(t);
 	mSelected = wanted;										// so that the message doesn't scroll
 	op->CommitOperation();
+	if (by_key) mArchive->JoinWalk();
 
 	if (!gModeratorMode || wanted.empty()) return;			// moderator mode: the map follows
 	GUI_Commander * parent = mParent;

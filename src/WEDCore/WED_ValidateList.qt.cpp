@@ -157,6 +157,7 @@ bool	WED_ValidateDialog::SelectObjects(void)
 		sel->Clear();
 		sel->Insert(objects);
 		wrl->CommitOperation();
+		mDoc->GetArchive()->JoinWalk();
 	}
 	return !objects.empty();
 }

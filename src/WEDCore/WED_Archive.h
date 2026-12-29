@@ -86,6 +86,7 @@ public:
 	void			__StartCommand(const string& inName, const char * file, int line);		// pass-throughs
 	void			CommitCommand(void);
 	void			AbortCommand(void);
+	void			JoinWalk(void);					// see WED_UndoMgr
 	bool			IsCommandOpen(void) const;		// no longer when the messages of its end come
 
 	int				NewID(void);
