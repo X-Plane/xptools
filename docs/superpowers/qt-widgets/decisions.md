@@ -2114,16 +2114,17 @@ Decision 210 adds the file that WED may not replace.
 
 - **Question:** each arrow key in the hierarchy, and each row in a list of problems, was a step of its own, and 100 of them pushed all real edits out of undo.
 - **Choice:** in the hierarchy keys that follow each other are one step. A click, a pick on the map, an edit, a command, an undo or a redo ends the walk. One undo gives the selection from before it.
+- **Only a step ends it.** Panning, zooming, or closing and opening the list of problems in between makes none, so the walk goes on after it.
 - **All keys that select count,** also Shift+Down and Ctrl+Space. So a selection that is built up with keys only goes with one undo; one built up with Ctrl+clicks goes click by click.
 - **A walk that ends where it began** stays a step, though undo then shows nothing.
 - **Reverse:** the calls of `JoinWalk`.
 
-## 281. In the list of problems clicks belong to the walk too (2026-12-29, part 9, task 20)
+## 281. In the list of problems too only keys walk (2026-12-29, part 9, task 20)
 
 - **Question:** in the hierarchy each click stays a step. In the list of problems too?
-- **Choice:** no. There one goes through the rows with the mouse as with the keys, and nobody builds up a selection that way.
-- **Cost:** Ctrl+clicks on several rows go with one undo.
-- **Reverse:** `WED_ValidateDialog::SelectObjects` would have to know what made the selection.
+- **Choice of the maintainer:** yes. The arrow keys there and letters in its search are joined. Clicks, Ctrl+clicks, double-clicks and the zoom buttons are a step each, so one wrong click doesn't cost the rows that were clicked before.
+- **Before:** the first version of task 20 joined clicks too.
+- **Reverse:** `by_key` in `WED_ValidateDialog::SelectObjects`.
 
 ## 282. A walk is not joined across a save or a mark, but it is if what was saved is gone (2026-12-29, part 9, task 20)
 

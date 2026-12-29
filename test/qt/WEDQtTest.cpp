@@ -14433,14 +14433,14 @@ private Q_SLOTS:
 		QTRY_VERIFY(search->hasFocus());
 		QTest::keyClicks(search, "wr");
 		QCOMPARE(Selected(doc), string("Hangar Tower"));		// else Delete would hit what isn't highlighted
-		QCOMPARE(CountUndos(doc), undos);						// all in this list is one walk
+		QCOMPARE(CountUndos(doc), undos + 1);
 		QVERIFY(search->hasFocus() && zoom->isEnabled());
 		QTest::keyClicks(search, "ong");
-		QCOMPARE(CountUndos(doc), undos);
+		QCOMPARE(CountUndos(doc), undos + 1);
 		Search(dialog, "off");									// no row is left
 		QVERIFY(!zoom->isEnabled() && !out->isEnabled());
 		QCOMPARE(Selected(doc), string("Hangar Tower"));
-		QCOMPARE(CountUndos(doc), undos);
+		QCOMPARE(CountUndos(doc), undos + 1);
 
 		string name;
 		int check = 0;
@@ -14484,7 +14484,7 @@ private Q_SLOTS:
 		QVERIFY(Selected(doc).empty() && !zoom->isEnabled() && !out->isEnabled());
 		ClickProblem(dialog, "Two are wrong");
 		QCOMPARE(Summary(dialog), gone);
-		QCOMPARE(CountUndos(doc), undos);						// joined with the row before
+		QCOMPARE(CountUndos(doc), undos + 1);
 		ClickProblem(dialog, "Not in an airport", Qt::ControlModifier);
 		QCOMPARE(Summary(dialog), QString("The objects of these rows no longer exist. Validate again."));
 		Search(dialog, "wrong");
@@ -17233,6 +17233,43 @@ private Q_SLOTS:
 		QVERIFY(tree.IsOnly("Taxi"));
 	}
 
+	void clicksInProblemsAreSteps()								// only keys walk
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Towers(5, "T") + "]").c_str()), string());
+		doc.Select("Taxi");
+		validation_error_vector msgs;
+		for (int n = 0; n < 5; ++n) msgs.push_back(validation_error_t("row " + to_string(n), err_truck_custom, doc.Find("T" + to_string(n)), nullptr));
+		WED_ShowValidateList(doc.d, doc.w->GetMapPane(), msgs, validate_only);
+		QPointer<QDialog> dialog = ShownDialog();
+		QVERIFY(dialog && QTest::qWaitForWindowFocused(dialog));
+		QTreeView * list = dialog->findChild<QTreeView *>("list");
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			ClickProblem(dialog, "row 0");
+			ClickProblem(dialog, "row 1", Qt::ControlModifier);
+			QTest::keyClick(list, Qt::Key_Down);
+			QTest::keyClick(list, Qt::Key_Down);
+			QCOMPARE(Selected(doc), string("T3"));
+			ClickProblem(dialog, "row 4");
+		}).size(), 4);
+		for (const char * before : { "T3", "T0 T1", "T0", "Taxi" })
+		{
+			doc.d->GetUndoMgr()->Undo();
+			QCOMPARE(Selected(doc), string(before));
+		}
+
+		// The zoom button selects the row's objects again. No key did that.
+		QTest::keyClick(list, Qt::Key_Up);
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			doc.Select("Taxi");
+			QTest::mouseClick(Button(dialog, "Zoom to Issue"), Qt::LeftButton);
+			QTest::keyClick(list, Qt::Key_Up);
+		}).size(), 3);
+	}
+
 	void walkEnds_data()
 	{
 		QTest::addColumn<int>("steps");							// that what comes between two walks makes
@@ -17424,6 +17461,15 @@ private Q_SLOTS:
 		um->PurgeUndo();
 		archive->JoinWalk();
 		QVERIFY(!um->HasUndo());
+
+		joined("Taxi22");
+		um->ReleaseMemory();									// takes the only step
+		archive->JoinWalk();
+		QVERIFY(!um->HasUndo());
+		joined("Hangar");
+		um->Undo();
+		QCOMPARE(Selected(doc), string("Taxi22"));
+		um->PurgeUndo();
 
 		// Somebody who hears of the step makes one too: that is the newest then, and none of a walk
 		struct Answers : public GUI_Listener {
