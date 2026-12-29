@@ -257,14 +257,28 @@ static FILE *	open_new_file(const string& file_path, string& path)
 	return NULL;
 }
 
+// Whether the end of our XML is missing. Not so if WED can't read the file.
+static bool	is_cut(const string& path)
+{
+	FILE * file = fopen(path.c_str(), "rb");
+	if (!file) return false;
+	char buf[64];
+	if (fseek(file, -(long) sizeof(buf), SEEK_END) != 0) rewind(file);		// it's shorter
+	const string end(buf, fread(buf, 1, sizeof(buf), file));
+	const bool failed = ferror(file) != 0;
+	fclose(file);
+	return !failed && end.find("</doc>") == string::npos;
+}
+
 // New ones that a WED has left when it died. One of today can belong to another WED that is saving now.
+// A complete one stays: it can be the newest work, and LeftFile may have told the user of it, perhaps in another session.
 // Not the old ones: they have the time of the last save, so nobody can tell whether another WED needs one now.
 static void	delete_left_new_files(const string& file_path)
 {
 	for (const string& f : numbered_files(file_path, kNewFile, ""))
 	{
 		struct stat s;
-		if (FILE_get_file_meta_data(f, s) == 0 && s.st_mtime < time(NULL) - 24 * 3600)
+		if (FILE_get_file_meta_data(f, s) == 0 && s.st_mtime < time(NULL) - 24 * 3600 && is_cut(f))
 			FILE_delete_file(f.c_str(), false);
 	}
 }
@@ -346,6 +360,7 @@ WED_Document::main_file_t	WED_Document::LookAtMainFile(const string& xml, const 
 	const bool same = found && now.st_size == mMainFileSize && now.st_mtime == mMainFileTime;
 	if (mMainFile == main_good) return found && !same && mMainFileSize >= 0 ? main_other : main_good;
 	if (same) return mMainFile;
+	if (found && !mOnDisk && mMainFile == main_unreadable) return main_other;		// we have started empty, as there was none
 	return found && !FILE_exists(backup.c_str()) ? main_good : main_unreadable;
 }
 
@@ -695,7 +710,7 @@ string	WED_Document::LeftFile(const string& backup)
 	for (auto& f : files)
 		if (ReadXML(f.second, false).empty())
 			return "\n\nThere is also a complete file '" + FILE_get_file_name(f.second) + "' of a save that was stopped. It can be newer.\n"
-				"To use it, click Cancel and put it in the place of earth.wed.xml yourself. If you go on, WED can delete it after a day.";
+				"To use it, click Cancel and put it in the place of earth.wed.xml yourself. If you go on, WED doesn't use it, but it stays there.";
 	return "";
 }
 

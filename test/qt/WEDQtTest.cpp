@@ -6002,18 +6002,19 @@ private Q_SLOTS:
 #endif
 	}
 
-	void newFilesOfDeadSave()									// they aren't in the way, are never opened, and go when they are old
+	void newFilesOfDeadSave()									// they aren't in the way, are never opened, and go when they are old and incomplete
 	{
 		Doc doc;
 		SAVE_TWICE(doc);
 		const QString folder = Folder(doc);
 		const QByteArray other = ReadAll(doc.File()).replace("\"Tower\"", "\"Other\"");
-		auto put = [&](const char * name, int days)
+		auto put = [&](const char * name, int days, bool cut = false)
 		{
 			QFile f(folder + "/" + name);
-			return Write(f.fileName(), other) && f.open(QIODevice::ReadWrite) && f.setFileTime(QDateTime::currentDateTime().addDays(-days), QFileDevice::FileModificationTime);
+			return Write(f.fileName(), cut ? other.left(other.size() / 2) : other) && f.open(QIODevice::ReadWrite) && f.setFileTime(QDateTime::currentDateTime().addDays(-days), QFileDevice::FileModificationTime);
 		};
-		QVERIFY(put("earth.wed.~wn", 0) && put("earth.wed.~wn2", 2) && put("earth.wed.~wn3", 0) && put("earth.wed.~wn40", 3));
+		QVERIFY(put("earth.wed.~wn", 0) && put("earth.wed.~wn2", 2, true) && put("earth.wed.~wn3", 0, true) && put("earth.wed.~wn40", 3, true));
+		QVERIFY(put("earth.wed.~wn6", 3));
 		QVERIFY(put("earth.wed.~wns", 3) && put("earth.wed.~wn2.txt", 3) && put("earth.wed.damaged.xml", 3) && QDir().mkdir(folder + "/earth.wed.~wn5"));
 		SetReadOnly(folder + "/earth.wed.~wn3", true);
 		// An old earth.wed.xml on its way to the backup has the time when it was saved. Another WED can need it now.
@@ -6021,7 +6022,7 @@ private Q_SLOTS:
 		QVERIFY(put("earth.wed.damaged7.xml", 3));
 		std::filesystem::create_hard_link((folder + "/earth.wed.damaged7.xml").toStdU16String(), (folder + "/" + kOldFile).toStdU16String(), err);
 		if (err) QVERIFY(put(kOldFile, 3));
-		const QStringList stay { "earth.wed.~wn", "earth.wed.~wn3", "earth.wed.~wn5" , "earth.wed.~wns", "earth.wed.~wn2.txt", kOldFile };
+		const QStringList stay { "earth.wed.~wn", "earth.wed.~wn6", "earth.wed.~wn3", "earth.wed.~wn5" , "earth.wed.~wns", "earth.wed.~wn2.txt", kOldFile };
 		for (int n = 0; n < 2; ++n)
 		{
 			const QByteArray before = ReadAll(doc.File());
@@ -6952,6 +6953,89 @@ private Q_SLOTS:
 		sQuestions.clear();
 		Open(doc);
 		QVERIFY(doc.d && sQuestions.isEmpty());
+	}
+
+	void namedFileStays_data()
+	{
+		QTest::addColumn<bool>("main");							// earth.wed.xml is damaged, not missing
+		QTest::addColumn<bool>("backup");
+		QTest::newRow("missing file") << false << true;
+		QTest::newRow("damaged file") << true << true;
+		QTest::newRow("no backup") << false << false;
+	}
+	void namedFileStays()										// if the user goes on without it, however old it is, and also when the package is opened later
+	{
+		QFETCH(bool, main);
+		QFETCH(bool, backup);
+		Doc doc;
+		SAVE_TWICE(doc);
+		const string file = doc.File();
+		const QString folder = Folder(doc), left = folder + "/" + kNewFile, cut = left + "2";
+		CloseAll();
+		doc.d = nullptr;
+		doc.w = nullptr;
+		QVERIFY(QFile::copy(QString::fromStdString(file), left) && QFile::copy(QString::fromStdString(file), cut));
+		const QByteArray content = ReadAll(file);
+		CutFile(cut.toStdString());
+		if (main)		CutFile(file);
+		else			QVERIFY(QFile::remove(QString::fromStdString(file)));
+		if (!backup)	QVERIFY(QFile::remove(Backup(file)));
+		auto set_age = [](const QString& path, int days)
+		{
+			QFile f(path);
+			return f.open(QIODevice::ReadWrite) && f.setFileTime(QDateTime::currentDateTime().addDays(-days), QFileDevice::FileModificationTime);
+		};
+		QVERIFY(set_age(left, 3) && set_age(cut, 3) && (!backup || set_age(Backup(file), 4)));
+		sAnswers = { 1 };
+		Open(doc);												// "Open backup" or "Start empty"
+		QVERIFY(doc.d);
+		QCOMPARE(sQuestions.size(), 1);
+		QVERIFY2(sQuestions[0].contains(QString("'") + kNewFile + "'") && sQuestions[0].contains("it stays there"), qPrintable(sQuestions[0]));
+		for (int n = 0; n < 3; ++n)
+		{
+			if (n == 2)
+			{
+				CloseAll();
+				Open(doc);
+				QVERIFY(doc.d);
+			}
+			doc.d->SetDirty();
+			QVERIFY(doc.d->Save() && sAlerts.isEmpty());
+			QVERIFY2(QFile::exists(left) && ReadAll(left.toStdString()) == content, qPrintable(QString("gone after save %1").arg(n + 1)));
+			QVERIFY(!QFile::exists(cut));						// so there was a cleaning
+		}
+		QCOMPARE(sQuestions.size(), 1);
+	}
+
+	void fileAppearsInNewPackage_data()
+	{
+		QTest::addColumn<bool>("damaged");
+		QTest::newRow("another WED") << false;
+		QTest::newRow("damaged") << true;
+	}
+	void fileAppearsInNewPackage()								// two WEDs begin the same package: the one that saves last keeps the work of the other
+	{
+		QFETCH(bool, damaged);
+		Doc doc = NewDoc();
+		double bounds[4] = { -180, -90, 180, 90 };
+		WED_Document other(doc.name, bounds);
+		QVERIFY(other.Save() && sAlerts.isEmpty());
+		if (damaged) CutFile(doc.File());
+		const QString folder = Folder(doc);
+		const QByteArray theirs = ReadAll(doc.File());
+		FILL(doc);
+		QVERIFY(doc.d->Save());
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY2(sAlerts[0].startsWith("Saved.") && sAlerts[0].contains("earth.wed.other.xml"), qPrintable(sAlerts[0]));
+		sAlerts.clear();
+		for (int n = 0; n < 2; ++n)
+		{
+			QVERIFY(IsComplete(ReadAll(doc.File())) && ReadAll(doc.File()) != theirs);
+			QVERIFY(Files(folder).at("earth.wed.other.xml") == theirs);
+			Change(doc);
+			QVERIFY(doc.d->Save() && sAlerts.isEmpty());
+		}
+		QCOMPARE(int(Files(folder).size()), 3);
 	}
 
 	void crashFileIsComplete()									// it replaces an older one only if it's complete, and shows nothing: a command is open then

@@ -425,7 +425,7 @@ static int	sync_open_file(int file)
 {
 	#if APL
 	if (fcntl(file, F_FULLFSYNC) == 0) return 0;						// there fsync leaves it in the memory of the disk
-	if (errno != ENOTSUP && errno != EINVAL && errno != ENOTTY) return errno;		// a real error, which fsync might not see. Else the disk can't do that.
+	if (errno != ENOTSUP && errno != EINVAL && errno != ENOTTY && errno != ENOSYS) return errno;		// a real error, which fsync might not see. Else the disk can't do that.
 	#endif
 	return fsync(file) == 0 ? 0 : errno;
 }

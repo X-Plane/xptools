@@ -1779,10 +1779,10 @@ Decision 210 adds the file that WED may not replace.
 ## 209. What a save that died leaves behind (2026-12-29, old bugs in files)
 
 - **Question:** `earth.wed.~wn` can be complete and newer than `earth.wed.xml`. Offer it at the next opening?
-- **Choice:** no. WED can't know whether it's complete, and nobody was told that it was saved. It stays for a day and goes after a save that worked. Decision 215 adds that WED names it if `earth.wed.xml` can't be used.
+- **Choice:** no. WED can't know whether it's complete, and nobody was told that it was saved. If it's incomplete, it stays for a day and goes after a save that worked. A complete one stays for good (changed the same day, see decision 215). Decision 215 adds that WED names it if `earth.wed.xml` can't be used.
 - **Why a day:** another WED can be writing it now, on a network folder too, where clocks differ.
 - **Only the new file:** the old one on its way to the backup is never cleaned up, see decision 211.
-- **Reverse:** `delete_left_new_files` in `WED_Document.cpp`.
+- **Reverse:** `delete_left_new_files` and `is_cut` in `WED_Document.cpp`.
 
 ## 210. WED may write to earth.wed.xml, but not replace it (2026-12-29, old bugs in files)
 
@@ -1825,6 +1825,7 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** WED compares size and time with those of its last reading or saving. If they differ, that version becomes `earth.wed.other.xml` (`.other2` and so on), the backup stays, and the alert after the save says so.
   Without a backup it becomes the backup too, as it can be the old one, put there by hand.
 - **Not chosen:** refusing the save, or asking. Nothing is lost this way, so the user can decide later.
+- **Also if WED started empty,** as there was no file, and one appears before the first save: two WEDs that begin the same package.
 - **Told each time it happens,** not only the first time: each file is another version. After the save the file is WED's own again, so the next save is quiet.
 - **Where WED can only write over the file** it can't keep that version. The question says so.
 - **Limits:** the same size within the same second isn't seen. A program that only changes the time gives one needless file.
@@ -1835,4 +1836,7 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** `earth.wed.xml` is missing or damaged, and beside it is a complete `earth.wed.~wn`, `.~wo` or `.unsaved.xml`. It can be newer than the backup, and without a backup WED started empty without a word.
 - **Choice:** the question at the opening names the newest one, if it's not older than the backup and has other content. Without a backup there is a question now, with "Cancel" as the default.
 - **WED doesn't open it itself:** nobody was told that it was saved (decision 209). The user puts it in the place of `earth.wed.xml`.
+- **A complete file is never deleted,** as the question names it. Before, the first save after "Open backup" deleted one that was older than a day. A mark in the document wouldn't do: the next opening has no question,
+  and its save would delete the file. Not chosen: giving it another name, as another WED can be using it.
+- **Cost:** a complete `earth.wed.~wn` also stays if `earth.wed.xml` is good, until the user deletes it. That takes a crash in the milliseconds before it is put in place, or a disk that refused.
 - **Reverse:** `LeftFile` in `WED_Document.cpp`.

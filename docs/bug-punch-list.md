@@ -275,7 +275,9 @@ Fix direction: return whether there were problems, and let the callers tell it a
 - In a folder where WED can't make files, or if it may not replace `earth.wed.xml`, it writes over the file without a backup, after asking (decisions 207, 210 and 213). If WED or the computer dies
   meanwhile, the file can't be read, and the older backup is all there is.
 - Two WEDs on one package: a version that the second one saves while the first one is just replacing the file (milliseconds) is in no file afterwards.
-- `earth.wed.~wo` stays for good if WED dies while it replaces the file. Nobody can tell whether another WED still needs it (decision 211).
+- `earth.wed.~wo` stays for good if WED dies while it replaces the file. Nobody can tell whether another WED still needs it (decision 211). So does a complete `earth.wed.~wn` (decision 215).
+- By reading: if `earth.wed.xml` is a symlink to the backup, `FILE_is_same` doesn't see that they are one file, as it compares the link. In a folder without new files, writing over it after the question can cost both.
+- Mac, by reading: `access(_DELETE_OK)` in `FILE_may_replace` looks at what a symlink points to, not at the link. The question can come needlessly; nothing is lost.
 - Windows, by reading: a read-only `earth.wed.xml` whose attribute WED may not change can't be saved. Before 2026-12-29 the first two saves there worked, by moving it away.
 - Windows, by reading: `FILE_sync` forgives the errors 1, 50 and 120. A network folder with another number for "can't do that" refuses each save; the alert and the log have the number.
 - Another program that changes `earth.wed.xml` while it's open is only seen by its size and time (decision 214). The same size within the same second isn't seen, and that version is lost at the second save.
@@ -283,7 +285,7 @@ Fix direction: return whether there were problems, and let the callers tell it a
   disk goes away during a Revert, just after WED has found the damaged file. Both found by a search over the real code.
 - If `stat` alone fails on a file that is there, `Save` can still take a repaired file for a damaged one or the other way round. Only a network drive that stutters could do that.
 - By reading: if the folder can be seen but its files can't (no permission for the folder, lapsed access to a network drive), the package opens as new and empty (`WED_Document::Revert`).
-  If access comes back, the first save keeps the original as a damaged file or as the backup. In the second case, without a backup, the second save loses it.
+  If access comes back, the first save keeps the original as `earth.wed.other.xml` and says so.
 - Windows, by reading: `FILE_get_file_meta_data` can't tell the size of a file above 2 GB. A damaged one of that size that the user has repaired is kept as `.damaged` once more.
 - If another program holds the backup all the time, each save on Windows waits for it for a second.
 - Tried on Windows only, on NTFS and a share of the same PC: no FAT stick, no real network folder. The code for Mac and Linux was only checked by a compiler with stand-ins for the system's headers.

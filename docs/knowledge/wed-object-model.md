@@ -257,7 +257,7 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
     `earth.wed.damaged.xml`, or `.damaged2` and so on if that is taken, and WED never deletes it. The backup stays. If the file can't
     be moved, nothing is saved. A symlink to nothing counts as unreadable.
   - `main_cut` (writing over it has failed, see below): replaced. The backup stays.
-  - `main_other`: it was `main_good`, but size or time aren't those of the last reading or saving any more. Another WED or program has changed it, for better or worse. It becomes `earth.wed.other.xml`
+  - `main_other`: the document started empty, as there was no file, and one has appeared before the first save (`!mOnDisk`). Or it was `main_good`, but size or time aren't those of the last reading or saving any more. Another WED or program has changed it, for better or worse. It becomes `earth.wed.other.xml`
     (`.other2` and so on), which WED never deletes, and the backup stays. If there is none, the file becomes the backup too. The user hears it after the save. Never stored in `mMainFile`.
   - No file there: the new one is put in without replacing, so never over a file that WED didn't see. If it can't be renamed, it's copied: some folders let WED make files, but not
     rename or delete them.
@@ -269,7 +269,7 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
   - `mMainFile` starts as `main_unreadable` and only becomes `main_good` when the file has been read or written. A `Revert` that finds no files, as the
     disk is away, doesn't change it. `SetMainFile` stores size and time with it. When reading, they are taken before it.
   - **The names `.~wn`, `.~wn2`, `.~wo`, `.~wo2` and so on are always free ones, and none that people give their copies.** Another WED can be using the one that is there. What a dead WED has left is
-    never opened, but if `earth.wed.xml` is missing or damaged, `LeftFile` names the newest complete one in the question. `.~wn` goes a day later, after a save that worked. **`.~wo` is never cleaned up by its time:** it has that of the last save, so it looks old while another WED needs it.
+    never opened, but if `earth.wed.xml` is missing or damaged, `LeftFile` names the newest complete one in the question. An incomplete `.~wn` goes a day later, after a save that worked. **A complete one is never deleted** (`is_cut`): the user can have been told of it, also in an earlier session. **`.~wo` is never cleaned up by its time:** it has that of the last save, so it looks old while another WED needs it.
   - **They are as long as `earth.wed.xml`,** so WED can save wherever that one fits into Windows' 259 characters. Where `earth.wed.bak.xml` doesn't fit there is no backup, and the user hears it once.
   - **A disk that can't replace in one step** (`FILE_cant_replace`): the backup is renewed first, then come two renames. Between those `earth.wed.xml` is missing,
     and the next opening offers the backup, which is the last good file. If the second one fails and the old file can't be put back either, the alert says where it is.
