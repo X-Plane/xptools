@@ -677,6 +677,28 @@ string	WED_Document::ReadXML(const string& fname, bool keep)
 	return result;
 }
 
+string	WED_Document::LeftFile(const string& backup)
+{
+	struct stat s, bak;
+	const bool has_backup = !backup.empty() && FILE_get_file_meta_data(backup, bak) == 0;
+	vector<pair<time_t, string> > files;
+	for (auto& name : { make_pair(kNewFile, ""), make_pair(kOldFile, ""), make_pair(kUnsaved, ".xml") })
+		for (const string& f : numbered_files(mFilePath, name.first, name.second))
+			if (FILE_get_file_meta_data(f, s) == 0 && (!has_backup || s.st_mtime >= bak.st_mtime))
+			{
+				string content, of_backup;
+				if (has_backup && s.st_size == bak.st_size && FILE_read_file_to_string(f, content) == 0 && FILE_read_file_to_string(backup, of_backup) == 0 && content == of_backup)
+					continue;
+				files.push_back(make_pair(s.st_mtime, f));
+			}
+	sort(files.rbegin(), files.rend());									// the newest first
+	for (auto& f : files)
+		if (ReadXML(f.second, false).empty())
+			return "\n\nThere is also a complete file '" + FILE_get_file_name(f.second) + "' of a save that was stopped. It can be newer.\n"
+				"To use it, click Cancel and put it in the place of earth.wed.xml yourself. If you go on, WED can delete it after a day.";
+	return "";
+}
+
 void	WED_Document::Revert(void)
 {
 	if(this->IsDirty())
@@ -709,8 +731,11 @@ void	WED_Document::Revert(void)
 
 		if(missing && !FILE_exists(bak.c_str()))
 		{
+			const string left = LeftFile("");
 			if(!opening || !FILE_exists(FILE_get_dir_name(fname).c_str()))		// someone has moved the files away, or the disk is away
-				WED_ThrowMessage(result.c_str());
+				WED_ThrowMessage((result + left).c_str());
+			if(!left.empty() && ConfirmMessage(("earth.wed.xml is missing, and there is no backup." + left).c_str(), "Start empty", "Cancel", NULL, true) == 0)
+				throw wed_cancelled_exception();
 			start_empty = true;
 		}
 		else
@@ -721,6 +746,7 @@ void	WED_Document::Revert(void)
 
 			// The questions come with no command open and the old content in place, as their event loop draws our window
 			const string bak_result = ReadXML(bak, false);
+			const string left = LeftFile(bak_result.empty() ? bak : "");
 			if(bak_result.empty())
 			{
 				if(missing)
@@ -730,6 +756,7 @@ void	WED_Document::Revert(void)
 							FILE_get_file_name(free_damaged_path(mFilePath)) + ".";
 				if(empty_btn)
 					msg += empty_msg;
+				msg += left;
 				const int answer = ConfirmMessage(msg.c_str(), "Open backup", "Cancel", empty_btn);
 				if(answer == 0)
 					throw wed_cancelled_exception();
@@ -744,13 +771,13 @@ void	WED_Document::Revert(void)
 			}
 			else if(empty_btn)
 			{
-				msg += ", and the backup is damaged: " + bak_result + empty_msg;
-				if(ConfirmMessage(msg.c_str(), empty_btn, "Cancel") == 0)
+				msg += ", and the backup is damaged: " + bak_result + empty_msg + left;
+				if(ConfirmMessage(msg.c_str(), empty_btn, "Cancel", NULL, !left.empty()) == 0)
 					throw wed_cancelled_exception();
 				start_empty = true;
 			}
 			else
-				WED_ThrowPrintf("%s\nAnd the backup XML resulted in error: %s", msg.c_str(), bak_result.c_str());
+				WED_ThrowPrintf("%s\nAnd the backup XML resulted in error: %s%s", msg.c_str(), bak_result.c_str(), left.c_str());
 		}
 	}
 

@@ -6040,8 +6040,10 @@ private Q_SLOTS:
 		QVERIFY(QFile::remove(main) && QFile::remove(bak));
 		doc.d = nullptr;
 		doc.w = nullptr;
-		Open(doc);
-		QVERIFY(doc.d && sQuestions.isEmpty() && !doc.Find("Other") && !doc.Find("Taxi"));
+		sAnswers = { 1 };
+		Open(doc);												// "Start empty"
+		QCOMPARE(sQuestions.size(), 1);							// see leftFileIsNamed
+		QVERIFY(doc.d && !doc.Find("Other") && !doc.Find("Taxi"));
 	}
 
 	void twoDocumentsSave()										// two WEDs with one package. One saves all of it while the other is in the middle.
@@ -6894,6 +6896,64 @@ private Q_SLOTS:
 		QVERIFY(over ? IsComplete(ReadAll(doc.File())) : Files(Folder(doc)) == before);
 		QVERIFY(ReadAll(Backup(doc.File()).toStdString()) == before.at("earth.wed.bak.xml"));
 	}
+
+	void leftFileIsNamed_data()
+	{
+		QTest::addColumn<QString>("left");						// what is there of a save that was stopped
+		QTest::addColumn<bool>("main");							// earth.wed.xml is damaged, not missing
+		QTest::addColumn<QString>("backup");
+		QTest::addColumn<bool>("named");
+		QTest::newRow("new") << kNewFile << false << "good" << true;
+		QTest::newRow("new, damaged file") << kNewFile << true << "good" << true;
+		QTest::newRow("new, no backup") << kNewFile << false << "" << true;
+		QTest::newRow("new, damaged backup") << kNewFile << false << "cut" << true;
+		QTest::newRow("cut") << "cut" << false << "good" << false;
+		QTest::newRow("cut, no backup") << "cut" << false << "" << false;
+		QTest::newRow("the same as the backup") << kOldFile << false << "good" << false;
+		QTest::newRow("older than the backup") << "older" << false << "good" << false;
+		QTest::newRow("copy") << "earth.wed.unsaved.xml" << false << "good" << true;
+	}
+	void leftFileIsNamed()										// if it's complete and can be newer than the backup, but it's never opened or deleted
+	{
+		QFETCH(QString, left);
+		QFETCH(bool, main);
+		QFETCH(QString, backup);
+		QFETCH(bool, named);
+		Doc doc;
+		SAVE_TWICE(doc);
+		const string file = doc.File();
+		const QString folder = Folder(doc), name = left.startsWith("earth") ? left : QString(kNewFile), path = folder + "/" + name;
+		const QByteArray backup_was = ReadAll(Backup(file).toStdString());
+		CloseAll();
+		doc.d = nullptr;
+		doc.w = nullptr;
+		if (left == kOldFile)	QVERIFY(Write(path, backup_was));
+		else					QVERIFY(QFile::copy(QString::fromStdString(file), path));
+		if (left == "cut")		CutFile(path.toStdString());
+		if (left == "older")
+		{
+			QFile f(path);
+			QVERIFY(f.open(QIODevice::ReadWrite) && f.setFileTime(QDateTime::currentDateTime().addDays(-3), QFileDevice::FileModificationTime));
+		}
+		if (main)				CutFile(file);
+		else					QVERIFY(QFile::remove(QString::fromStdString(file)));
+		if (backup == "")		QVERIFY(QFile::remove(Backup(file)));
+		if (backup == "cut")	CutFile(Backup(file).toStdString());
+		const auto before = Files(folder);
+		sConfirmAnswer = 0;
+		Open(doc);												// "Cancel"
+		QCOMPARE(sQuestions.size(), int(named || backup != ""));
+		QCOMPARE(doc.d == nullptr, named || backup != "");
+		if (!sQuestions.isEmpty()) QVERIFY2(sQuestions[0].contains("'" + name + "'") == named, qPrintable(sQuestions[0]));
+		QVERIFY(Files(folder) == before && sAlerts.isEmpty());
+		if (!named) return;
+		if (main) QVERIFY(QFile::remove(QString::fromStdString(file)));		// as the question says
+		QVERIFY(QFile::rename(path, QString::fromStdString(file)));
+		sQuestions.clear();
+		Open(doc);
+		QVERIFY(doc.d && sQuestions.isEmpty());
+	}
+
 	void crashFileIsComplete()									// it replaces an older one only if it's complete, and shows nothing: a command is open then
 	{
 		Doc doc;
