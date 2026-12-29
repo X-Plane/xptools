@@ -222,9 +222,23 @@ static string	free_path(const string& file_path, const char * name, const char *
 static string	free_damaged_path(const string& file_path)	{ return free_path(file_path, ".damaged", ".xml"); }
 
 // Files that are only there while we save: the new one, and an old one on its way to the backup. Never one that is there already: another WED can
-// be using it. Both names are as long as that of the main file: Windows has a limit, and the main file fits.
-static const char * const	kNewFile = ".new";
-static const char * const	kOldFile = ".old";
+// be using it. Both names are as long as that of the main file: Windows has a limit, and the main file fits. And nobody calls a copy of his own so.
+static const char * const	kNewFile = ".~wn";
+static const char * const	kOldFile = ".~wo";
+static const char * const	kUnsaved = ".unsaved";				// with .xml: complete, but it couldn't be put in place. It stays.
+
+// All <file><name><end>, <file><name>2<end> and so on that are there
+static vector<string>	numbered_files(const string& file_path, const string& name, const string& end)
+{
+	const string dir = FILE_get_dir_name(file_path), begin = FILE_get_file_name(file_path) + name;
+	vector<string> files, found;
+	FILE_get_directory(dir, &files, NULL);
+	for (const string& f : files)
+		if (f.size() >= begin.size() + end.size() && f.compare(0, begin.size(), begin) == 0 && f.compare(f.size() - end.size(), end.size(), end) == 0 &&
+				f.substr(begin.size(), f.size() - begin.size() - end.size()).find_first_not_of("0123456789") == string::npos)
+			found.push_back(dir + f);
+	return found;
+}
 
 // NULL: errno says why
 static FILE *	open_new_file(const string& file_path, string& path)
@@ -247,15 +261,11 @@ static FILE *	open_new_file(const string& file_path, string& path)
 // Not the old ones: they have the time of the last save, so nobody can tell whether another WED needs one now.
 static void	delete_left_new_files(const string& file_path)
 {
-	const string dir = FILE_get_dir_name(file_path), begin = FILE_get_file_name(file_path) + kNewFile;
-	vector<string> files;
-	FILE_get_directory(dir, &files, NULL);
-	for (const string& f : files)
+	for (const string& f : numbered_files(file_path, kNewFile, ""))
 	{
 		struct stat s;
-		if (f.compare(0, begin.size(), begin) == 0 && f.find_first_not_of("0123456789", begin.size()) == string::npos &&
-				FILE_get_file_meta_data(dir + f, s) == 0 && s.st_mtime < time(NULL) - 24 * 3600)
-			FILE_delete_file((dir + f).c_str(), false);
+		if (FILE_get_file_meta_data(f, s) == 0 && s.st_mtime < time(NULL) - 24 * 3600)
+			FILE_delete_file(f.c_str(), false);
 	}
 }
 
@@ -490,7 +500,7 @@ bool	WED_Document::Save(void)
 
 	//earth.wed.xml,
 	//earth.wed.bak.xml, the last good state at any time
-	//earth.wed.new, .new2 and so on, earth.wed.old, .old2 and so on: only there while we save
+	//earth.wed.~wn, .~wn2 and so on, earth.wed.~wo, .~wo2 and so on: only there while we save
 	//earth.wed.damaged.xml, a main file that we couldn't read. It stays.
 	//The new file is complete before anything else is touched.
 

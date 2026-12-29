@@ -2838,7 +2838,7 @@ struct HeldFile {
 };
 #endif
 
-static const char * const	kNewFile = "earth.wed.new", * const kOldFile = "earth.wed.old";		// only there while WED saves
+static const char * const	kNewFile = "earth.wed.~wn", * const kOldFile = "earth.wed.~wo";		// only there while WED saves
 
 static bool	RunIcacls(const QStringList& args, QString * said = nullptr)		// permissions on Windows
 {
@@ -6000,21 +6000,21 @@ private Q_SLOTS:
 		Doc doc;
 		SAVE_TWICE(doc);
 		const QString folder = Folder(doc);
-		const QByteArray other = ReadAll(doc.File()).replace("Tower", "Other");
+		const QByteArray other = ReadAll(doc.File()).replace("\"Tower\"", "\"Other\"");
 		auto put = [&](const char * name, int days)
 		{
 			QFile f(folder + "/" + name);
 			return Write(f.fileName(), other) && f.open(QIODevice::ReadWrite) && f.setFileTime(QDateTime::currentDateTime().addDays(-days), QFileDevice::FileModificationTime);
 		};
-		QVERIFY(put("earth.wed.new", 0) && put("earth.wed.new2", 2) && put("earth.wed.new3", 0) && put("earth.wed.new40", 3));
-		QVERIFY(put("earth.wed.news", 3) && put("earth.wed.new2.txt", 3) && put("earth.wed.damaged.xml", 3) && QDir().mkdir(folder + "/earth.wed.new5"));
-		SetReadOnly(folder + "/earth.wed.new3", true);
+		QVERIFY(put("earth.wed.~wn", 0) && put("earth.wed.~wn2", 2) && put("earth.wed.~wn3", 0) && put("earth.wed.~wn40", 3));
+		QVERIFY(put("earth.wed.~wns", 3) && put("earth.wed.~wn2.txt", 3) && put("earth.wed.damaged.xml", 3) && QDir().mkdir(folder + "/earth.wed.~wn5"));
+		SetReadOnly(folder + "/earth.wed.~wn3", true);
 		// An old earth.wed.xml on its way to the backup has the time when it was saved. Another WED can need it now.
 		std::error_code err;
 		QVERIFY(put("earth.wed.damaged7.xml", 3));
 		std::filesystem::create_hard_link((folder + "/earth.wed.damaged7.xml").toStdU16String(), (folder + "/" + kOldFile).toStdU16String(), err);
 		if (err) QVERIFY(put(kOldFile, 3));
-		const QStringList stay { "earth.wed.new", "earth.wed.new3", "earth.wed.new5" , "earth.wed.news", "earth.wed.new2.txt", kOldFile };
+		const QStringList stay { "earth.wed.~wn", "earth.wed.~wn3", "earth.wed.~wn5" , "earth.wed.~wns", "earth.wed.~wn2.txt", kOldFile };
 		for (int n = 0; n < 2; ++n)
 		{
 			const QByteArray before = ReadAll(doc.File());
@@ -6023,10 +6023,10 @@ private Q_SLOTS:
 			QVERIFY(ReadAll(Backup(doc.File()).toStdString()) == before && IsComplete(ReadAll(doc.File())) && ReadAll(doc.File()) != other);
 			const QStringList left = NewFiles(folder);
 			QVERIFY2(QSet<QString>(left.begin(), left.end()) == QSet<QString>(stay.begin(), stay.end()), qPrintable(left.join(' ')));
-			QVERIFY(ReadAll((folder + "/earth.wed.new").toStdString()) == other && QFile::exists(folder + "/earth.wed.damaged.xml"));
+			QVERIFY(ReadAll((folder + "/earth.wed.~wn").toStdString()) == other && QFile::exists(folder + "/earth.wed.damaged.xml"));
 			QVERIFY(ReadAll((folder + "/" + kOldFile).toStdString()) == other);
 		}
-		SetReadOnly(folder + "/earth.wed.new3", false);
+		SetReadOnly(folder + "/earth.wed.~wn3", false);
 
 		const QString main = QString::fromStdString(doc.File()), bak = Backup(doc.File());
 		CloseAll();
@@ -6532,6 +6532,24 @@ private Q_SLOTS:
 		QVERIFY(NewFiles(folder).isEmpty());
 	}
 
+
+	void filesOfTheUserStay()									// also if the names look like those of a program
+	{
+		Doc doc;
+		SAVE_TWICE(doc);
+		const QStringList names { "earth.wed.new", "earth.wed.new2", "earth.wed.old", "earth.wed.old3", "earth.wed.copy", "earth.wed.1", "earth.wed.unsaved.xml", "earth.wed.other.xml" };
+		for (const QString& name : names)
+		{
+			QFile f(Folder(doc) + "/" + name);
+			QVERIFY(Write(f.fileName(), "mine") && f.open(QIODevice::ReadWrite) && f.setFileTime(QDateTime::currentDateTime().addDays(-3), QFileDevice::FileModificationTime));
+		}
+		for (int n = 0; n < 2; ++n)
+		{
+			Change(doc);
+			QVERIFY(doc.d->Save() && sAlerts.isEmpty());
+			for (const QString& name : names) QVERIFY2(ReadAll((Folder(doc) + "/" + name).toStdString()) == "mine", qPrintable(name));
+		}
+	}
 	void crashFileIsComplete()									// it replaces an older one only if it's complete, and shows nothing: a command is open then
 	{
 		Doc doc;
