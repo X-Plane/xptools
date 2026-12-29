@@ -730,15 +730,17 @@ static bool	IsMD5At(const char * inStart, const char * inMD5)			// Whether that 
 	return memcmp(ctx.digest, inMD5, 16) == 0;
 }
 
-static bool	IsFiller(const char * from, const char * to)
+// Whether there is a right MD5: behind the last atom, or at the end of the file, where a tool has signed it again. Only ask if it matters: for small files it would be a quarter of the time.
+static bool	IsSigned(const char * inStart, const char * inAtomsEnd, const char * inStop)
 {
-	return std::all_of(from, to, [](char c) { return c == 0 || c == '\r' || c == '\n'; });
+	const char * last = inStop - sizeof(DSFFooter_t);
+	return last >= inAtomsEnd && (IsMD5At(inStart, inAtomsEnd) || (last != inAtomsEnd && IsMD5At(inStart, last)));
 }
 
-/* Sets the end of the container behind the last whole atom. The MD5 should follow; outIsSigned says whether it does and is right. If not, all files are read that
-   have lost nothing as far as can be seen: with a wrong MD5, a part of one or none, and with zeros or line ends before or behind it. False if an atom is cut off, or
-   if there is something else. */
-static bool	FindEndOfAtoms(const char * inStart, const char * inStop, XAtomContainer& container, bool& outIsSigned)
+/* Sets the end of the container behind the last whole atom. The MD5 should follow, and isn't checked. All other files are read that have lost nothing as far as can be
+   seen: with a right MD5 and anything else, with a part of an MD5 or none, and with zeros or line ends before and behind it. False if an atom is cut off, or if there is
+   something else. */
+static bool	FindEndOfAtoms(const char * inStart, const char * inStop, XAtomContainer& container)
 {
 	container.end = (char *) (inStop - sizeof(DSFFooter_t));
 	if (!container.IsWhole())
@@ -751,24 +753,31 @@ static bool	FindEndOfAtoms(const char * inStart, const char * inStop, XAtomConta
 			atom = next;
 		container.end = atom.end;
 	}
-	const char *	end = container.end;
-	const size_t	rest = inStop - end;
-	outIsSigned = rest >= sizeof(DSFFooter_t) && IsMD5At(inStart, end);
-	if (outIsSigned)
-		return true;
-
-	uint32_t id = 0;
-	if (rest >= sizeof(id))
+	const char *	from = container.end;
+	const char *	to = inStop;
+	bool			is_atom = false;
+	uint32_t		id = 0;
+	if (to - from >= sizeof(id))
 	{
-		memcpy(&id, end, sizeof(id));
+		memcpy(&id, from, sizeof(id));
 		for (uint32_t known : { dsf_MetaDataAtom, dsf_DefinitionsAtom, dsf_GeoDataAtom, dsf_CommandsAtom, dsf_RasterContainerAtom })
 			if (SWAP32(id) == known)
-				return false;
+				is_atom = true;
 	}
-	if (rest > sizeof(DSFFooter_t) && !IsFiller(end + sizeof(DSFFooter_t), inStop) && !IsFiller(end, inStop - sizeof(DSFFooter_t)))
+	if (to - from == sizeof(DSFFooter_t) && !is_atom)
+		return true;
+	if (IsSigned(inStart, from, to))
+		return true;
+	if (is_atom)
+		return false;
+
+	auto is_filler = [](char c) { return c == 0 || c == '\r' || c == '\n'; };
+	while (from < to && is_filler(*from)) ++from;
+	while (from < to && is_filler(to[-1])) --to;
+	if (to - from > sizeof(DSFFooter_t))
 		return false;
 #if DEBUG_MESSAGES
-	printf("DSF WARNING: this file has no right MD5 behind its last atom, but %zd other bytes. It is read all the same.\n", rest);
+	printf("DSF WARNING: this file has no right MD5 behind its last atom, but %zd other bytes. It is read all the same.\n", inStop - container.end);
 #endif
 	return true;
 }
@@ -825,8 +834,7 @@ someday check footer when in sloooow mode
 
 	/* Fetch all atoms. */
 
-	bool is_signed;
-	if (!FindEndOfAtoms(inStart, inStop, dsf_container, is_signed))
+	if (!FindEndOfAtoms(inStart, inStop, dsf_container))
 	{
 #if DEBUG_MESSAGES
 		printf("DSF ERROR: an atom of the file is cut off or has a wrong length.\n");
@@ -950,7 +958,7 @@ someday check footer when in sloooow mode
 	if (has_demn)
 		for (const char * p = demnAtom.GetFirstString(); p != NULL; p = demnAtom.GetNextString(p))
 			++raster_names;
-	if (!is_signed && rasterData.size() < raster_names)		// the atom with the rasters is the last one, and the only one that may be missing
+	if (rasterData.size() < raster_names && !IsSigned(inStart, dsf_container.end, inStop))		// the atom with the rasters is the last one, and the only one that may be missing
 	{
 #if DEBUG_MESSAGES
 		printf("DSF ERROR: the file is cut off, %zd of %zd rasters are missing.\n", raster_names - rasterData.size(), raster_names);

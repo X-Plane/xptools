@@ -12381,13 +12381,14 @@ private Q_SLOTS:
 	void sceneryWithDamagedDSF_data()
 	{
 		QTest::addColumn<QString>("how");
-		for (const char * how : { "at opening", "from another folder", "from its own folder" }) QTest::newRow(how) << how;
+		for (const char * how : { "at opening", "from another folder", "from its own folder", "from its own folder, by name", "from another folder, many" })
+			QTest::newRow(how) << how;
 	}
 	void sceneryWithDamagedDSF()										// the good files are imported, and the user is told of the others, as the next export can be the end of them
 	{
 		QFETCH(QString, how);
 		Doc doc;
-		const bool at_opening = how == "at opening", own = how != "from another folder";
+		const bool at_opening = how == "at opening", own = !how.startsWith("from another folder"), many = how.endsWith("many");
 		if (at_opening) doc.name = NewPackage();
 		else			doc = NewDoc();
 		const string source = own ? doc.name : NewPackage();
@@ -12403,7 +12404,15 @@ private Q_SLOTS:
 			"\n1 10 0 0 XTSU Test 2\n100 30.00 1 0 0.25 0 0 0 09 41.2 -71.0 0 0 1 0 0 0 27 41.2 -70.98 0 0 1 0 0 0\n99\n"));
 		const QByteArray damaged = good.All().chopped(17), other = "XPLNEDSF" + Packed(2) + good.All().mid(12);
 		QVERIFY(write("+40-080/+41-071.dsf", good.All()) && write("+40-080/+41-072.dsf", damaged) && write("+40-080/+41-073.dsf", other));
+		if (many)
+		{
+			for (int n = 74; n < 84; ++n) QVERIFY(write(qPrintable(QString("+40-080/+41-0%1.dsf").arg(n)), damaged));
+			QVERIFY(write("in.txt", "PROPERTY sim/west -71\nPROPERTY sim/east -70\nPROPERTY sim/north 42\nPROPERTY sim/south 41\nPROPERTY sim/overlay 1\nPOLYGON_DEF test/a.for\n"
+				"BEGIN_POLYGON 0 1000 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nPOLYGON_POINT -70.98 41.1\nPOLYGON_POINT -70.98 41.2\nEND_WINDING\nEND_POLYGON\n"));
+			QVERIFY(Text2DSF(folder.filePath("in.txt").toUtf8(), folder.filePath("+40-080/+41-070.dsf").toUtf8()));
+		}
 		gPackageMgr->Rescan();
+		auto cancelled = qScopeGuard([] { sFolderAnswer.clear(); gFileStepHook = nullptr; });
 		if (at_opening)
 		{
 			sAnswers = { 1 };
@@ -12413,7 +12422,15 @@ private Q_SLOTS:
 		{
 			sFolderAnswer = gPackageMgr->ComputePath(source, "");
 			while (!sFolderAnswer.empty() && strchr("/\\", sFolderAnswer.back())) sFolderAnswer.pop_back();
-			auto cancelled = qScopeGuard([] { sFolderAnswer.clear(); });
+			if (how.endsWith("by name"))								// a drive without file numbers, and the picker gives the name in capitals
+			{
+				gFileStepHook = [](const char * step, const char *) { return !strcmp(step, "id"); };
+				const QString real = QString::fromStdString(sFolderAnswer), name = QFileInfo(real).fileName();
+				const QString capitals = real.chopped(name.size()) + name.toUpper();
+				QVERIFY(capitals != real);
+				if (!QFileInfo::exists(capitals)) QVERIFY(QFile::link(real, capitals));		// on Linux
+				sFolderAnswer = capitals.toStdString();
+			}
 			gApplication->MenuPicked(doc.w, wed_ImportScenery);
 		}
 		QVERIFY(doc.d && doc.Find("Test 2"));
@@ -12421,8 +12438,9 @@ private Q_SLOTS:
 		QCOMPARE(sAlerts.size(), 1);
 		QVERIFY2(sAlertsInCommand.isEmpty(), "The message came while a command was open");
 		const QString told = QDir::fromNativeSeparators(sAlerts[0]);
-		QVERIFY2(told.startsWith("2 files could not be imported as a DSF:\n"), qPrintable(told));
-		QVERIFY2(told.count(".dsf (") == 2 && told.contains("/+41-072.dsf (dsf_ErrBadAtom)\n") && told.contains("/+41-073.dsf (dsf_ErrBadVersion)\n"), qPrintable(told));
+		QVERIFY2(told.startsWith(QString("%1 files could not be imported as a DSF:\n").arg(many ? 12 : 2)), qPrintable(told));
+		QCOMPARE(told.contains("\nand 2 more\n\n1 forest has an unknown fill. It was imported as an area.\nWED_Log.txt has the details."), many);
+		QVERIFY2(told.count(".dsf (") == (many ? 10 : 2) && told.contains("/+41-072.dsf (dsf_ErrBadAtom)\n") && told.contains("/+41-073.dsf (dsf_ErrBadVersion)\n"), qPrintable(told));
 		QCOMPARE(told.contains("Exporting this package can replace them."), own);
 		QVERIFY(ReadAll(folder.filePath("+40-080/+41-072.dsf").toStdString()) == damaged);
 	}
@@ -12618,6 +12636,11 @@ private Q_SLOTS:
 		QTest::newRow("zeros before the MD5") << no_md5 + QByteArray(8, 0) + whole.right(16) << int(dsf_ErrOK);
 		QTest::newRow("cut off in the MD5") << whole.chopped(1) << int(dsf_ErrOK);
 		QTest::newRow("cut off after a byte of the MD5") << whole.chopped(15) << int(dsf_ErrOK);
+		for (const char * filler : { "\n", "\r\n\r\n" })
+			QTest::addRow("%d line ends on both sides of the MD5", int(strlen(filler) + 1) / 2) << no_md5 + filler + whole.right(16) + filler << int(dsf_ErrOK);
+		QTest::newRow("zeros on both sides of a wrong MD5") << no_md5 + QByteArray(8, 0) + QByteArray(16, 'x') + QByteArray(100, 0) << int(dsf_ErrOK);
+		const QByteArray changed = no_md5 + QByteArray(16, 'x');
+		QTest::newRow("right MD5 behind a wrong one") << changed + QCryptographicHash::hash(changed, QCryptographicHash::Md5) << int(dsf_ErrOK);		// changed by a tool, and signed again
 		QTest::newRow("other things behind a wrong MD5") << no_md5 + QByteArray(17, 'x') << int(dsf_ErrBadAtom);
 		QTest::newRow("cut off in the last atom") << whole.chopped(17) << int(dsf_ErrBadAtom);
 		RawDSF rastered = good;											// its rasters are the last atom, as in all real files
@@ -12628,6 +12651,7 @@ private Q_SLOTS:
 		QTest::newRow("rasters at the end") << with << int(dsf_ErrOK);
 		QTest::newRow("rasters at the end, no MD5") << with.chopped(16) << int(dsf_ErrOK);
 		QTest::newRow("cut off before the rasters") << with.left(rasters) << int(dsf_ErrBadAtom);			// their names are still there
+		QTest::newRow("names of rasters without them, right MD5") << with.left(rasters) + QCryptographicHash::hash(with.left(rasters), QCryptographicHash::Md5) << int(dsf_ErrOK);
 		for (int bytes : { 1, 4, 7, 8, 16, 17, 40 })
 			QTest::addRow("cut off %d bytes into the rasters", bytes) << with.left(rasters + bytes) << int(dsf_ErrBadAtom);		// 16 bytes looked like a wrong MD5
 		row("atom of no length", dsf_ErrBadAtom, [](RawDSF& d) { d.tail = Atom("WHAT", "", -8); });
@@ -12680,7 +12704,7 @@ private Q_SLOTS:
 			d.pool = runs(65535, 4);
 			d.cmds += (Packed(u8(15), u16(7), u8(255)) + Packed(u16(0), u16(65535)).repeated(128)).repeated(33);
 		});
-		row("pool of 2^28 numbers", dsf_ErrTooLarge, [&](RawDSF& d) { d.pool = runs(1 << 26, 4); });		// and the other pool of 8
+		row("pool of more than 2^28 numbers", dsf_ErrTooLarge, [&](RawDSF& d) { d.pool = runs((1 << 26) + 1, 4); });
 		raster("raster", dsf_ErrOK, 2, 5, 3, 30);
 		raster("raster with too few pixels", dsf_ErrBadAtom, 2, 5, 3, 29);
 		raster("raster of 2^32 pixels", dsf_ErrBadAtom, 1, 65536, 65536, 30);

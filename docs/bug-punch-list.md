@@ -296,7 +296,16 @@ From source, 2026-12-28; all of it is older than the message after an import (`D
 - polygons of a kind WED doesn't know, such as `.bch`: `BeginPolygon` falls through all kinds;
 - a ring without points in a polygon that has others (nothing visible is lost);
 - roads with more than two curve points in a row: `EndSegment` only has a `DebugAssert`, so that side stays without a shape;
-- Import Scenery: things of an airport that the DSF's filter names, but that `apt.dat` doesn't have.
+- Import Scenery: things of an airport that the DSF's filter names, but that `apt.dat` doesn't have;
+- Import Scenery without airports in `apt.dat`, and "try recovering scenery" with more than 10 airports or 10 DSFs: `WED_SceneryImport` returns 0, and nothing is imported.
+
+See [wed-import-export.md](knowledge/wed-import-export.md).
+
+### Two orthophotos can show the same picture
+Seen 2026-12-29, all in `name_orthos` (`src/WEDImportExport/WED_OrthoExport.cpp`):
+- Two polygons of the same name with different images, or with names that differ only in case, share one exported picture. (The same name with the same image is meant to.)
+- Exported as `.png`, "photo" of `photo.png` goes to `photo_crop.png`. If a polygon "photo_crop" of an older image is added later, it gets that name and "photo" moves on. The file is newer than the new image,
+  so it isn't written again, and the new polygon shows the picture of "photo". Nothing in the package tells which image an exported picture was made of, so a fix has to remember that. Deleting the picture helps.
 
 See [wed-import-export.md](knowledge/wed-import-export.md).
 

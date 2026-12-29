@@ -85,7 +85,12 @@ bool WED_SceneryImport(string scn_path, WED_Thing* wrl, bool limited, DSF_LeftOu
         string own("Earth nav data");
         WED_GetLibrarian(wrl->GetArchive()->GetResolver())->LookupPath(own);
         const file_id_t a = FILE_get_id(own.c_str()), b = FILE_get_id(scn_path.c_str());
-        left_out.replaced = a.second || b.second ? a == b : own == scn_path;
+        auto plain = [](string s)               // the file dialog can give other cases of letters and another separator
+        {
+            for (auto& c : s) c = c == '\\' ? '/' : tolower((unsigned char) c);
+            return s;
+        };
+        left_out.replaced = a.second || b.second ? a == b : plain(own) == plain(scn_path);
     }
 
     // now try to match the exclusions with the (exclusion-less) airports we got, by geographic overlap.
