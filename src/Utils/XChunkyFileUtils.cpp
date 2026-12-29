@@ -978,7 +978,7 @@ void	WritePlanarNumericAtomInt(
 							int		interleaved,
 							int32_t *	ioData)
 {
-	WritePlanarNumericAtom(file, numberOfPlanes, planeSize, encodeMode, interleaved, ioData);
+	WritePlanarNumericAtom(file, numberOfPlanes, planeSize, encodeMode, interleaved, (uint32_t *) ioData);		// differences wrap around, as in the decoder
 }
 
 void	WritePlanarNumericAtomFloat(
