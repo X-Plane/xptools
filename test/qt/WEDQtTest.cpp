@@ -18146,7 +18146,7 @@ private Q_SLOTS:
 		for (bool bounds : { false, true })
 			for (bool drag : { false, true }) QTest::addRow("%s, %s", bounds ? "bounds" : "no bounds", drag ? "drag" : "click") << bounds << drag;
 	}
-	void textureWithoutParts()								// "Click selects Subtexture" with a .pol that has none: nothing to select
+	void textureWithoutParts()								// "Click selects Subtexture" with a .pol that has none: a click has nothing to select, and a drag moves all of it
 	{
 		QFETCH(bool, bounds);
 		QFETCH(bool, drag);
@@ -18157,11 +18157,20 @@ private Q_SLOTS:
 		QTRY_VERIFY(TextureWindow::IsPhoto(t.At(0.5, 0.6)));
 		t.doc.d->Save();
 		const string before = t.doc.Content();
-		for (const QPointF at : { QPointF(0.5, 0.6), QPointF(0.1, 0.9) })		// inside the marquee, and not
-			QCOMPARE(NewSteps(t.doc, [&] { t.Drag(t.UV(at.x(), at.y()), t.UV(at.x(), at.y()) + (drag ? QPoint(30, 20) : QPoint())); }), QStringList());
-		QVERIFY(!IsCommandOpen());
+		const QList<QPointF> corners = Corners(t.doc, "plain");
+		for (const QPointF at : { QPointF(0.1, 0.9), QPointF(0.5, 0.6), QPointF(0.5, 0.5) })		// beside the marquee, inside, and its handle in the middle
+		{
+			const bool moves = drag && at.x() == 0.5;
+			t.doc.d->Save();
+			QCOMPARE(NewSteps(t.doc, [&] { t.Drag(t.UV(at.x(), at.y()), t.UV(at.x() + 0.1 * drag, at.y() + 0.05 * drag)); }), moves ? QStringList("UVbounds Modification") : QStringList());
+			QVERIFY(!IsCommandOpen());
+			if (!moves) continue;
+			const QList<QPointF> after = Corners(t.doc, "plain");
+			for (int n = 0; n < 4; ++n) QVERIFY(QLineF(after[n], corners[n] + QPointF(0.1, 0.05)).length() < 0.02);
+			t.doc.w->HandleCommand(gui_Undo);
+		}
 		QCOMPARE(t.doc.Content(), before);
-		QVERIFY(!t.doc.d->IsDirty());
+		QVERIFY(drag || !t.doc.d->IsDirty());
 	}
 
 	void textureHandleClick()								// with the marquee tool, without a move: no step, and nothing to save
@@ -18316,9 +18325,9 @@ private Q_SLOTS:
 				t.Drag(middle, middle + QPoint(40, 30));
 			});
 			QVERIFY(!IsCommandOpen());
-			QStringList expected;									// the click with the marquee takes a subtexture of photo.pol, and then the drag another one. lost.pol comes later in the world, and has none
+			QStringList expected;									// the click with the marquee takes a subtexture of photo.pol, and then the drag another one. lost.pol comes later in the world, and has none: only the drag moves it
 			if (hint.isEmpty() && tool[0] == 'V') expected << "UVmap Modification";
-			if (hint.isEmpty() && tool[0] == 'M' && !selected.contains("lost")) expected = QStringList(2, "UVbounds Modification");
+			if (hint.isEmpty() && tool[0] == 'M') expected = QStringList(selected.contains("lost") ? 1 : 2, "UVbounds Modification");
 			QCOMPARE(steps, expected);
 		}
 	}

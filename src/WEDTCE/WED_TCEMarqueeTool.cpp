@@ -269,9 +269,11 @@ bool	WED_TCEMarqueeTool::PointOnStructure(intptr_t id, const Point2& p) const
 
 void	WED_TCEMarqueeTool::ControlsMoveBy(intptr_t id, const Vector2& delta, Point2& io_pt)
 {
-	Bbox2	new_b;
 	if (!GetTotalBounds()) return;
 	if (!mSnap && delta == Vector2()) return;			// with it, a click selects
+	Bbox2	new_b = mCacheBounds;
+	new_b.p1 += delta;
+	new_b.p2 += delta;
 	
 	mEditMode = tmm_Drag;
 	
@@ -331,14 +333,8 @@ void	WED_TCEMarqueeTool::ControlsMoveBy(intptr_t id, const Vector2& delta, Point
 				}
 			}
 		}
-		else
-			return;                          // there are no subboxes defined at all, so nothing to select
-	}
-	else
-	{
-		new_b = mCacheBounds;
-		new_b.p1 += delta;
-		new_b.p2 += delta;
+		else if (delta == Vector2() || !mCacheBounds.contains(io_pt - delta))
+			return;                          // there are no subboxes defined at all, so a click has nothing to select. A drag that began inside moves all of it, as without mSnap
 	}
 	ApplyRescale(mCacheBounds,new_b);
 }

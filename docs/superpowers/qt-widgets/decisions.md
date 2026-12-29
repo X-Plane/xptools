@@ -1675,9 +1675,9 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 ## 170. "Click selects Subtexture" with a texture that has no parts (2026-12-29, part 9, Task 14)
 
 - **Question:** with a `.pol` without `#subtex`, any click with the marquee tool set the texture bounds to 0 and -1, which mirrors the texture. The option is on by default. What should a click do?
-- **Choice:** nothing, and a drag of the inside does nothing either: no step, and the document isn't marked as changed. The handles and sides of the marquee work as always, and with the option off the inside can be dragged.
+- **Choice:** a click does nothing: no step, and the document isn't marked as changed. A drag of the inside moves the box, as if the option were off, and so does its handle in the middle. The other handles and the sides work as always. First the drag did nothing either, but then there was no sign why; there are no parts that it could mean.
 - **Not chosen:** to take the whole texture, as a click beside all parts does with a `.pol` that has some. There one picks from a list; here it would throw away bounds that somebody has set, with one click.
-- **Reverse:** `WED_TCEMarqueeTool::ControlsMoveBy`, the `return` for no `mSubBoxes`: `new_b = Bbox2(0,0,1,1)`.
+- **Reverse:** `WED_TCEMarqueeTool::ControlsMoveBy`, the `return` for no `mSubBoxes`: `new_b = Bbox2(0,0,1,1)` for the whole texture, or `return` in all cases for no drag.
 
 ## 171. The properties panel (2026-12-29, part 9, Task 14)
 
