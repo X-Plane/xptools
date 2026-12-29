@@ -1537,7 +1537,8 @@ bool	XObj8Write(const char * inFile, const XObj8& outObj, const char * comment)
 			}
 		}
 	}
-	fclose(fi);
-	return true;
+	bool ok = !ferror(fi);
+	if (fclose(fi) != 0) ok = false;
+	return ok;
 }
 

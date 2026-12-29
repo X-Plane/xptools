@@ -319,3 +319,4 @@
 2026-12-29 | fix | Orthophotos exported as `.png` get their picture and `.pol`; before, both were missing without a word → bitmap-texture-and-ddstool.md, wed-import-export.md
 2026-12-29 | fix | A picture of an orthophoto that can't be written stops the export, and what is left of it goes; DDSTool reports such an error → wed-import-export.md, bitmap-texture-and-ddstool.md, decision 223, punch list
 2026-12-29 | fix | A `.pol` that can't be written stops the export, and no part of it stays → wed-import-export.md, punch list
+2026-12-29 | fix | The `.obj` of a terrain that can't be written stops the export; `XObj8Write` returns false then → wed-import-export.md, punch list

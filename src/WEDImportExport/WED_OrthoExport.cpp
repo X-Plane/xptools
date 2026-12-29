@@ -1052,7 +1052,11 @@ int WED_ExportTerrObj(WED_TerPlacement* ter, IResolver* resolver, const string& 
 		char msg[100];
 		snprintf(msg, 99, "Created by WED " WED_VERSION_STRING " for %.8lf %.8lf", ter_box.centroid().x(), ter_box.centroid().y());
 
-		XObj8Write(objAbsPath.c_str(), ter_obj, msg);
+		if (!XObj8Write(objAbsPath.c_str(), ter_obj, msg))
+		{
+			export_info->error = cannot_write(objAbsPath);
+			return -1;
+		}
 		resource = objVPath;
 		rmgr->Purge(resource);
 

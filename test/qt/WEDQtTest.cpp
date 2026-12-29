@@ -9222,7 +9222,7 @@ private Q_SLOTS:
 	{
 		QTest::addColumn<QString>("file");
 		QTest::addColumn<QString>("how");
-		for (const char * file : { "photo.dds", "photo.png" })
+		for (const char * file : { "photo.dds", "photo.png", "photo_Hill.obj" })
 		{
 			QTest::addRow("%s, a folder", file) << file << "folder";		// can't be opened
 			QTest::addRow("%s, breaks off", file) << file << "breaks off";	// can be opened, but not written
