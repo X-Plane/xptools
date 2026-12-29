@@ -19,6 +19,8 @@
 #include <QDBusMessage>
 #include <QDBusPendingReply>
 #include <QDBusVariant>
+#include <qpa/qplatformwindow.h>
+#include <qpa/qwindowsysteminterface.h>
 #endif
 #include <QStyleOptionButton>
 #include <QToolTip>
@@ -61,7 +63,7 @@ static bool	AskToQuit(void)
 }
 
 #if LIN
-// Fusion draws the frame of check boxes and radio buttons in a shade of the window's colour, hard to see in dark mode, and no palette role
+// Fusion, with two changes. It draws the frame of check boxes and radio buttons in a shade of the window's colour, hard to see in dark mode, and no palette role
 // changes only that. A frame with the focus gets the highlight colour, so ask for that one, in a grey.
 class	XQtStyle : public QProxyStyle {
 public:
@@ -93,6 +95,13 @@ public:
 		}
 		QProxyStyle::drawPrimitive(element, option, painter, widget);
 	}
+
+	// Fusion shows the list of a combo box as a menu over the box, with all rows and as high as the screen. But on Wayland Qt can't know that a panel of the desktop takes some
+	// of that, and rows end up outside. So it is an ordinary list below the box, with QComboBox::maxVisibleItems and a scroll bar, as in the styles of Windows.
+	int		styleHint(StyleHint hint, const QStyleOption * option, const QWidget * widget, QStyleHintReturn * data) const override
+	{
+		return hint == SH_ComboBox_Popup ? 0 : QProxyStyle::styleHint(hint, option, widget, data);
+	}
 };
 
 // Some of Qt's colours for the desktop are fixed ones: old light ones if KDE's settings contain none, as when nobody chose a scheme, and Fusion's on other
@@ -115,6 +124,23 @@ static void	TakeColorsOfStyle(void)
 		QApplication::setPalette(ours);
 		QToolTip::setPalette(ours);
 	}
+}
+
+// On Wayland Qt 6.12.1 can have the wrong focus window until another one gets the keyboard. If the keyboard leaves a window and comes back before Qt has
+// handled the first, Qt drops the second, as that window still has the focus for it (QWaylandDisplay::handleWaylandSync). Then no window has the focus, or
+// the one that had the keyboard in between: a popup that is only hidden by now. The compositor sees nothing wrong, so asking for the focus doesn't help. But
+// Qt's plugin does know which window has the keyboard. A child window that is a QWindow of its own would lose the focus to its parent here; WED has none.
+// The other way round it stays wrong: if the keyboard goes to another program before Qt has handled that a window got it, that one keeps the focus for Qt,
+// and popups don't close. That does no harm.
+static void	RepairFocus(QWindow * focus)
+{
+	if (focus && focus->handle() && focus->handle()->isActive()) return;
+	for (QWindow * w : QGuiApplication::topLevelWindows())
+		if (w->isVisible() && w->handle() && w->handle()->isActive())		// a popup just hidden has the keyboard until the compositor takes it
+		{
+			QWindowSystemInterface::handleFocusWindowChanged(w, Qt::ActiveWindowFocusReason);
+			return;
+		}
 }
 
 // Qt's theme with the portal's file dialogs asks the portal both of this when it starts, and waits 25 seconds for a portal that never answers. So ask
@@ -267,6 +293,7 @@ void	XQt_Init(int& argc, char ** argv)
 #if LIN
 	QApplication::setStyle(new XQtStyle("Fusion"));
 	TakeColorsOfStyle();
+	if (QGuiApplication::platformName().startsWith("wayland")) QObject::connect(sApp, &QGuiApplication::focusWindowChanged, sApp, RepairFocus);
 #endif
 
 	MakeSharedContext();

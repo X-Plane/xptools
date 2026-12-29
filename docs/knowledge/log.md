@@ -369,4 +369,11 @@
 2026-12-29 | fix | MCP: a person who closes a window while a job waits in the event loop gets the real dialog, and a queued "discard" stays queued → wed-mcp.md, decision 240
 2026-12-29 | fix | Tab is Qt's own again: panels have no focus proxy, they hand the focus on. What was said about Qt's Tab and floating panels was wrong → gui-framework.md, decision 242
 2026-12-29 | fix | MCP: a package closed in the middle of the tool `mouse` left WED without commands; the close waits now, and each press gets its release → wed-mcp.md, decision 240
+2026-12-29 | update | File pickers on Linux are the desktop's own, through its portal; one function for the colours of GNOME and of KDE without any; Qt's own picker if the portal is missing, slow or fails → gui-framework.md, decision 260
+2026-12-29 | fix | A document window waits to be maximized only until the first press, key or command, and compares with its size after the panels are placed → wed-ui-panes.md, decision 261
+2026-12-29 | fix | On Wayland Qt could believe for good that no window has the keyboard, after a window that was open only for a moment; `RepairFocus` corrects it. Tests answer a real box only once it has the keyboard → gui-framework.md, decision 262
+2026-12-29 | fix | `RepairFocus` also corrects Qt on Wayland when a popup that is only hidden has kept the focus, not only when no window has it → gui-framework.md, decision 262
+2026-12-29 | update | `WEDQtTest --crash` turns core dumps off only where it crashes on purpose; decision 261 says that panels placed too early are stored for later documents
 2026-12-29 | update | `DDSTool --quilt` and `QuiltUtils` are removed → bitmap-texture-and-ddstool.md, utils-platform-and-files.md, decision 244, punch list
+2026-12-29 | fix | WED no longer hangs if the desktop portal answers a file picker before Qt listens for it, as one does that fails at once → gui-framework.md, decision 260
+2026-12-29 | fix | on Linux the lists of combo boxes no longer stick out at the top of the screen: at most 20 rows and a scroll bar, below or above the box → gui-framework.md, wed-ui-panes.md, decision 250

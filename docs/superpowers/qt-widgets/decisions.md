@@ -1722,6 +1722,8 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 ## 174. The hierarchy goes to the right, and one rule for the sizes of all panels (2026-12-29, part 9, Task 17)
 
+**How long a window waits to be maximized is changed by 261.**
+
 - **Question:** how large are the panels in a new document, one from an old WED, and a small or large window?
 - **Place:** the hierarchy is above the properties, as in the old window. This replaces 89. Layouts that are stored now are forgotten once (`layout_version` 5).
 - **The width at the right comes from what is in there, not from the window:** all seven tabs can be read, and the table shows the names and two objects. That is about 480 pixels at a normal text size, also on a screen of 5120.
@@ -2128,9 +2130,46 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** the size is calculated from the points, as when an object is read. So most terrains have cm now, always. On many systems they had mm by chance, which makes no difference for a terrain.
 - **Reverse:** `get_minmax` and `use_metalness` in `WED_ExportTerrObj`.
 
+## 250. Lists of combo boxes are lists, not menus as high as the screen (2026-12-29, user's review)
+
+- **Question:** the list of Line Attributes was cut off at the top of the screen, on KDE with Wayland and a panel. Fusion shows such a list as a menu with all rows, as high as the screen; on Wayland Qt doesn't know about the panel, and KWin moves the list up by the panel's height.
+  Seen again in a virtual KWin with a panel of 60: a list of 1200 began 60 above the screen.
+- **Choice:** `XQtStyle`, WED's style on Linux, answers 0 to `SH_ComboBox_Popup`. So every list is below or above its box, with a scroll bar and `maxVisibleItems` rows. The boxes with long lists, in the properties and of the library's packs, ask for 20 rows instead of Qt's 10.
+- **Why 20:** about 480 high with pictures of lines, so there is room below or above any cell on a screen of 1200 with a panel. On a lower one the list can cover the cell, but stays on the screen.
+- **Windows and the Mac:** they have their own styles, not Fusion. Those of Windows answer 0 already, so there only the 10 rows become 20. The Mac's answers 1 and shows a menu over the box, as each Mac program does, and Qt knows how much room the Dock leaves. That stays.
+- **Not chosen:** a style sheet with `combobox-popup: 0`, as a style sheet changes how the box is drawn; a smaller maximum height for the menu, as its place would still be a guess on Wayland.
+- **`WED_SecondClick` stays:** the second press of a double click now comes beside the list, where Qt closes it, and decision 161 wants it open. On the Mac, and where there is no room, the list still covers the cell.
+- **Who notices:** on Linux lists no longer lie over their box, have a scroll bar instead of arrows, and mark the current choice by its color only, without a check mark.
+- **Reverse:** `XQtStyle::styleHint`, and `setMaxVisibleItems` in `MakeChoices` and `WED_LibraryPanel`.
+
 ## 270. What else went with the old property panes (2026-12-29)
 
 - **Not in the plan's list, but only used by what it deletes:** the pictures `splitter_h.png` and `splitter_v.png`, `tce_tools_blank.png` (the empty form of `tce_tools.png`, in no build), the interface `GUI_TableSide`, and `GUI_Packer::PackPaneToRight`.
 - **Left, though nothing calls it now:** `GUI_ScrollerPane::PositionSidePane`. The class goes with the map's frame.
 - **Tests** that compared with the old table have its results as fixed values now. They were compared with it once more before it was deleted.
 - **Reverse:** the commit "The old property panes and splitters are gone", and the one after it.
+
+## 261. A window stops waiting to be maximized when the user does something (2026-12-29, sizes on Linux)
+
+- **Question:** the panels are placed once more if the system maximizes the window only after it is shown. If it has its maximized size already, but beside a dock, no other size comes, and Qt on Wayland, or on X11 with several screens,
+  doesn't know about the dock. So WED waited for the whole session, and a full screen brought back panels that the user had closed.
+- **Choice:** the waiting ends with the first press of a button or key in the window or its panels, or the first command. Before that nobody can have closed, opened or moved a panel. Only the wheel over the tabs can have changed which one is in front.
+- **Why no timer:** a slow system can take longer than any time that is short enough for a fast user.
+- **Why not compare the layouts:** Qt's layout holds the sizes too, and these change with the window.
+- **Who notices:** somebody who clicks before the system has maximized the window keeps the panels as they were placed for the smaller one. Restore Frames helps.
+  If the maximized size still comes, it changes their sizes, and closing the document stores that as the user's layout. So later documents get it too, until Restore Frames or a change by hand.
+- **The size to compare with** is read after the panels are placed, as wide ones can make the window wider.
+- **Reverse:** `XWin::HadInput`, `had_input` in `XWinQtImpl`, and `mFirstSize` in `WED_DocumentWindow`.
+
+## 262. WED corrects Qt when it loses the focus on Wayland (2026-12-29, focus on Linux)
+
+- **Question:** if the keyboard leaves a window and comes back while Qt is busy, Qt 6.12.1 drops the return, though the compositor has given the keyboard to WED. Then either no window is active, or the one that had the keyboard in between,
+  if that is only hidden and not deleted: the list of a combo box, or a menu that is kept. `renameAsks` failed of the first under load. The second was found by reading; shortcuts of the document don't work then.
+  It is Qt's mistake (QTBUG-152908, which has the same comparison as its cause and a test program for 6.12.1), and the test alone could avoid it by answering its message box only once that has the keyboard.
+- **Choice:** both. The test waits for the box, and WED asks Qt's plugin which window has the keyboard each time the focus changes for Qt. If it is another visible one, or Qt says none, that one gets the focus.
+- **What stays:** the other way round, the keyboard goes to another program before Qt has handled that the document got it. Then Qt believes that the document still has the focus, and popups don't close. That does no harm.
+- **Why WED too:** it doesn't take a message box. In a run of all tests under load Qt also dropped it around menus of the right mouse button that were closed at once, and for the start window while tests opened and closed documents. Then nothing that a user does in the
+  window brings the focus back, only a change to another one.
+- **Not chosen:** a patch of Qt, as Conan's recipe would then have to be ours.
+- **Who notices:** nobody. On X11, Windows and the Mac nothing changes.
+- **Reverse:** `RepairFocus` in `XQtApp.qt.cpp`, once Qt's `QWaylandDisplay::handleWaylandSync` no longer compares with `focusWindow()`.

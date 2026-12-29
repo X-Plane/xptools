@@ -28,7 +28,7 @@
 #include <qpa/qplatformtheme.h>
 
 static const char * kService = "org.freedesktop.portal.Desktop", * kPath = "/org/freedesktop/portal/desktop",
-	* kSettings = "org.freedesktop.portal.Settings", * kAppearance = "org.freedesktop.appearance", * kRequest = "/org/freedesktop/portal/desktop/request/1";
+	* kSettings = "org.freedesktop.portal.Settings", * kAppearance = "org.freedesktop.appearance";
 
 // ---- The portal: XWinQtTest --fake-portal <colour scheme> <normal, silent, slow or old>. The title of a file dialog says what to do with it.
 
@@ -43,7 +43,24 @@ public:
 	uint	scheme = 0;		// 0 none, 1 dark, 2 light
 	QString	manner;
 
-	QString	introspect(const QString&) const override { return QString(); }
+	QStringList	open;		// requests without an answer yet, by their paths
+	int		refuse = 0;		// so many questions for them
+
+	QString	introspect(const QString& path) const override		// the real one lists them too
+	{
+		QString nodes;
+		for (const QString& o : open)
+			if (o.section('/', 0, -2) == path) nodes += "<node name=\"" + o.section('/', -1) + "\"/>";
+		return nodes;
+	}
+
+	void	Answer(QDBusConnection bus, const QString& request, uint code, const QVariantMap& results)
+	{
+		open.removeOne(request);
+		QDBusMessage response = QDBusMessage::createSignal(request, "org.freedesktop.portal.Request", "Response");
+		response << code << results;
+		bus.send(response);
+	}
 
 	bool	handleMessage(const QDBusMessage& m, const QDBusConnection& c) override
 	{
@@ -54,7 +71,12 @@ public:
 			if (manner == "silent") return;
 			QTimer::singleShot(manner == "slow" ? 700 : 0, this, [bus, reply]() mutable { bus.send(reply); });
 		};
-		if (m.member() == "ReadAll")
+		if (m.member() == "Introspect")
+		{
+			if (refuse-- <= 0) return false;		// introspect() does it
+			bus.send(m.createErrorReply(QDBusError::Failed, "as asked"));
+		}
+		else if (m.member() == "ReadAll")
 		{
 			const QMap<QString, QVariantMap> all { { kAppearance, { { "color-scheme", scheme } } } };
 			answer(m.createReply(QVariant::fromValue(all)));
@@ -82,9 +104,14 @@ public:
 				bus.send(m.createErrorReply(QDBusError::Failed, "as asked"));
 				return true;
 			}
-			bus.send(m.createReply(QVariant::fromValue(QDBusObjectPath(kRequest))));
-			const bool late = title == "cancel" || title == "die" || title == "takeover";		// as a user would, or after the time in which a failure is noticed
-			QTimer::singleShot(late ? 900 : 100, this, [bus, title, folder, multiple = options["multiple"].toBool()]() mutable
+			const QString requests = QString(kPath) + "/request/" + m.service().mid(1).replace('.', '_') + '/', request = requests + options["handle_token"].toString();
+			if (title == "refused")	refuse = 1;
+			if (title == "unlisted")	QTimer::singleShot(700, this, [this, request] { open << request; });		// as while the real one still starts its other part
+			else						open << request;
+			bus.send(m.createReply(QVariant::fromValue(QDBusObjectPath(request))));
+			if (title == "other" || title == "refused" || title == "unlisted") QTimer::singleShot(300, this, [this, bus, requests] { Answer(bus, requests + "t", 0, QVariantMap()); });		// as for a link to a help page
+			const bool late = title != "broken" && title != "busy" && title != "empty" && title != "quick";		// as a user would, or after the time in which a failure is noticed. So the picker is open for many ticks
+			QTimer::singleShot(title == "refused" || title == "unlisted" ? 2500 : late ? 900 : title == "busy" ? 0 : title == "quick" ? 300 : 100, this, [this, bus, title, folder, request, multiple = options["multiple"].toBool()]() mutable
 			{
 				if (title == "die") _Exit(0);
 				if (title == "takeover")
@@ -96,9 +123,7 @@ public:
 				for (const char * name : { "a \xC3\xBC%20#.dat", "b.dat" })
 					if (title != "empty" && (uris.isEmpty() || multiple))
 						uris << QString::fromUtf8(QUrl::fromLocalFile(folder + '/' + QString::fromUtf8(name)).toEncoded());
-				QDBusMessage response = QDBusMessage::createSignal(kRequest, "org.freedesktop.portal.Request", "Response");
-				response << (title == "cancel" ? 1u : title == "broken" ? 2u : 0u) << QVariantMap { { "uris", uris } };
-				bus.send(response);
+				Answer(bus, request, title == "cancel" ? 1 : title == "broken" || title == "busy" ? 2 : 0, { { "uris", uris } });
 			});
 		}
 		else
@@ -164,19 +189,13 @@ int	PortalClient(const string& mode)
 	else if (mode == "colors")
 	{
 		PrintColors();
-		struct Changes : QObject {
-			int count = 0;
-			bool eventFilter(QObject * o, QEvent * e) override { count += o == qApp && e->type() == QEvent::ThemeChange; return false; }
-		} changes;
-		qApp->installEventFilter(&changes);
+		const Qt::ColorScheme expected[] = { Qt::ColorScheme(atoi(getenv("PORTAL_TEST_NONE"))), Qt::ColorScheme::Dark, Qt::ColorScheme::Light };
 		for (uint scheme : { 1, 0, 1, 2 })
 		{
-			changes.count = 0;
 			QDBusMessage m = QDBusMessage::createMethodCall(kService, kPath, "org.test", "SetScheme");
 			m << scheme;
 			QDBusConnection::sessionBus().call(m);
-			if (!QTest::qWaitFor([&] { return changes.count > 0; })) printf("no change\n");
-			QTest::qWait(50);		// Qt's theme for KDE tells of a change too
+			if (!QTest::qWaitFor([&] { return QGuiApplication::styleHints()->colorScheme() == expected[scheme]; })) printf("not in time: ");
 			PrintColors();
 		}
 	}
@@ -190,16 +209,22 @@ int	PortalClient(const string& mode)
 			printf("no portal\n");
 
 		QTimer look;
-		QObject::connect(&look, &QTimer::timeout, [&look]
+		int before = -1;				// ticks when Qt's own dialog was first seen open
+		QElapsedTimer open;
+		QObject::connect(&look, &QTimer::timeout, [&]
 		{
 			QFileDialog * d = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
 			if (!d || d->testAttribute(Qt::WA_DontShowOnScreen)) return;
+			if (before < 0) { before = w.ticks; open.start(); }
+			if (w.ticks < before + 3 && open.elapsed() < 5000) return;		// the timer must run while it is open, however late that was
+			if (w.ticks < before + 3) printf("the timer stands still: ");
 			look.stop();
 			printf("own dialog \"%s\" %s\n", qPrintable(d->windowTitle()), d->directory().path().toUtf8().constData());
 			d->reject();
 		});
-		look.start(200);
+		look.start(50);
 
+		if (mode == "busy") QTimer::singleShot(0, [] { QThread::msleep(700); });		// the answer is there before Qt listens for it
 		const string folder = getenv("PORTAL_TEST_FOLDER");
 		char path[1024] = "old";
 		if (mode == "multi")
@@ -231,8 +256,9 @@ class PortalTests : public QObject {
 	QProcess						mBus, mPortal;
 	QProcessEnvironment				mEnv;
 
-	void	Start(int scheme, const char * manner = "normal")
+	void	Start(int scheme, const char * manner = "normal", Qt::ColorScheme none = Qt::ColorScheme::Unknown)		// none: what Qt makes of 0
 	{
+		mEnv.insert("PORTAL_TEST_NONE", QString::number(int(none)));
 		mPortal.setProcessEnvironment(mEnv);
 		mPortal.start(QCoreApplication::applicationFilePath(), { "--fake-portal", QString::number(scheme), manner });
 		while (!mPortal.canReadLine()) QVERIFY(mPortal.waitForReadyRead(10000));
@@ -302,9 +328,13 @@ private Q_SLOTS:
 		QTest::newRow("multi")	<< "OpenFile \"multi\" button=Choose multiple=1 directory=0"	<< QStringList { "got DIR" + a, "got DIR/b.dat" };
 		QTest::newRow("folder")	<< "OpenFile \"folder\" button=Choose multiple=0 directory=1"	<< QStringList { "result 1 DIR" + a };
 		QTest::newRow("save")	<< "SaveFile \"save\" button=Choose multiple=0 directory=0"		<< QStringList { "result 1 DIR" + a };
+		QTest::newRow("quick")	<< "OpenFile \"quick\" button=Choose multiple=0 directory=0"	<< QStringList { "result 1 DIR" + a };
+		// The answer to another request comes first: as it is; the portal then fails to say what is open; or it doesn't have ours in its list yet
+		for (const char * how : { "other", "refused", "unlisted" })
+			QTest::newRow(how)	<< QString("OpenFile \"%1\" button=Choose multiple=0 directory=0").arg(how) << QStringList { "result 1 DIR" + a };
 		QTest::newRow("cancel")	<< "OpenFile \"cancel\" button=Choose multiple=0 directory=0"	<< QStringList { "result 0 " };
-		// Those that don't work, with Qt's own dialog after them: refused, can't be shown, "accepted" without a file, the portal ends, another takes its place
-		for (const char * how : { "fail", "broken", "empty", "die", "takeover" })
+		// Those that don't work, with Qt's own dialog after them: refused, can't be shown, the same while WED is busy, "accepted" without a file, the portal ends, another takes its place
+		for (const char * how : { "fail", "broken", "busy", "empty", "die", "takeover" })
 			QTest::newRow(how)	<< QString("OpenFile \"%1\" button=Choose multiple=0 directory=0").arg(how) << QStringList { QString("own dialog \"%1\" DIR").arg(how), "result 0 " };
 	}
 
@@ -340,7 +370,7 @@ private Q_SLOTS:
 			mEnv.insert("XDG_CURRENT_DESKTOP", "KDE");
 			mEnv.insert("KDE_SESSION_VERSION", "6");
 		}
-		Start(start);
+		Start(start, "normal", kde ? Qt::ColorScheme::Light : Qt::ColorScheme::Unknown);
 		if (QTest::currentTestFailed()) return;
 		const QString dark = "dark #323232", light = "light #efefef", none = kde ? light : "none #efefef";
 		QCOMPARE(Client("colors"), QStringList({ start ? dark : none, dark, none, dark, light }));
@@ -367,11 +397,11 @@ private Q_SLOTS:
 		QVERIFY(file.open(QIODevice::WriteOnly));
 		file.write("[General]\nColorScheme=BreezeDark\n[Colors:Button]\nBackgroundNormal=49,54,59\n[Colors:Window]\nBackgroundNormal=1,2,3\n");
 		file.close();
-		Start(1);
+		Start(1, "normal", Qt::ColorScheme::Dark);
 		if (QTest::currentTestFailed()) return;
 		const QStringList colors = Client(QTest::currentDataTag() == QByteArray("by its name") ? "look" : "colors");
 		QVERIFY(!colors.isEmpty());
-		for (const QString& c : colors) QVERIFY2(c.endsWith("#010203"), qPrintable(colors.join(", ")));
+		for (const QString& c : colors) QVERIFY2((c.endsWith("#010203") && !c.startsWith("not")), qPrintable(colors.join(", ")));
 	}
 
 	void usesOnlyAGoodPortal_data()

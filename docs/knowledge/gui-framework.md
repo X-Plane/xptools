@@ -369,6 +369,9 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   - The style is `XQtStyle`, a `QProxyStyle` round Fusion, set for the whole application in `XQt_Init`. On a dark base it draws the frame of check boxes and
     radio buttons in a grey between base and text, or in the colour of the text if disabled, also in lists, tables and menus. Fusion's own is a shade of the window's colour, which nobody sees there,
     and no palette role changes only that. In light mode, with the focus and with high contrast all is Fusion's. The proxy has no `name()`; its `baseStyle()` has.
+  - `XQtStyle` also answers 0 to `SH_ComboBox_Popup`, for all combo boxes (decision 250). With Fusion's 1 a list has all its rows and is as high as `availableGeometry`. On Wayland that is the whole screen, as no program is told about
+    the desktop's panels, and KWin moves such a list up until it ends above the panel: the first rows are off the screen. With 0 `maxVisibleItems` counts (10, if the box says nothing else), as in the styles of Windows. The Mac's style answers 1, and there Qt knows about the Dock.
+    A `QProxyStyle` without a base, as in the tests, is round plain Fusion and has the old list.
   - D-Bus is a static library, so the programs need no more from the system. Two Qt features are switched off in `conanfile.py`; it says why.
 - **The shared context may have no framebuffer.** On Linux (EGL, Wayland and X11) its offscreen surface has none, so drawing,
   clearing and reading pixels fail with GL error 1286 unless a framebuffer object is bound. Windows does not show this.
@@ -444,6 +447,15 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
 - **On Windows the news of an activation can wait in Qt's queue** while all checks still see the state before it. `QTest::keyClick` on a window runs the event loop after the key, so what the key has opened may
   close again before the test looks. Call `processEvents()` before the checks (`Start::Front`). Nor ask for the focus if
   the window has it: on X11 KWin 6.8 then took it away for good, seen in `headless.sh`; why is not known.
+- **On Wayland Qt 6.12.1 can have the wrong focus window for good** (`QWaylandDisplay::handleWaylandSync`). It compares the window that has the keyboard with `focusWindow()`, but an earlier change can still wait in Qt's queue.
+  If the keyboard leaves a window and comes back before that is handled, Qt drops the return. Then no window is active, if the one in between is gone, or that one is: a popup that is only hidden, such as the list of a combo box or a menu that is kept.
+  It stays so until another window gets the keyboard. Asking for the focus doesn't help, as the compositor gave it long ago. It takes a window, or a menu, that closes before Qt knows that it had the keyboard, on a busy system.
+  `RepairFocus` (`XQtApp.qt.cpp`) corrects both: when the focus window isn't one that has the keyboard for Qt's plugin (`QPlatformWindow::isActive`), it gives the focus to the one that has.
+  The other way round it stays wrong, and does no harm: if the keyboard goes to another program before Qt has handled that a window got it, that window keeps the focus for Qt, and popups don't close.
+  `RepairFocus` only looks at top-level windows. If WED ever gets a child window that is a `QWindow` of its own, that needs a look at Qt's `mActiveSubSurface` too.
+- **So on Wayland a test can't take the focus away for long** with `handleFocusWindowChanged`, neither to no window nor to one that doesn't have the keyboard: the window that has it gets it back an event later (`focusComesBackOnWayland`).
+- **A test that answers a real message box must wait until the box has the keyboard,** as a user does. Else the window behind it keeps the focus for Qt and loses it for a moment only once the box is gone. That ends an
+  edit which has just been opened (`renameAsks`, "Tab, real box").
 
 - **`WEDQtTest` in CI** runs through `test/qt/run_wed_tests_here.py`, so one stuck test costs two minutes and not the tests after it. On the Mac the tests run only there. A test that blocks the main thread also stops its own watchdog, so the script looks from outside: it prints where the program was (only on the Mac: `sample`, or macOS's
   crash report) and starts it again with the other rows of that test and the tests after it. On Linux Wayland runs beside X11 (`.github/scripts/background.sh`), with its own copy of the program and its own folders for temporary files, settings and cache. A later step waits for it and shows its output. `GetApplicationPath` is the folder of the bundle there, so a test that starts the program again uses `ThisProgram`. An alert is AppKit's own: a timer that closes it must call `WakeLoops` too.
@@ -467,6 +479,9 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   - A job object ends all that a part has started, also if the script itself is killed. With `SILENCE=3,6` a stuck test is found after 6 s, to try the script.
   - `std::this_thread::sleep_for` of some microseconds takes one or more milliseconds on Windows. A test that needs short delays has to spin (`fileIsFinishedWhileItIsRead`).
 - **`WEDQtTest` in parts on Linux:** `test/qt/run_wed_tests.py` runs all of it on X11 and Wayland in four to five minutes, side by side, each part on a display of its own that draws in software. For the tests:
+  - The longest test functions are dealt out to the parts first (`longest` in `TakePart`). A new one of more than about 20 seconds belongs in that list.
+  - Tests that count reads of a folder need inotify, and all programs of a user share `fs.inotify.max_user_instances` (often 128). A desktop can hold 80, and each display of `headless.sh` takes more. So these tests run in the part "alone", and if there is none left they say so.
+  - WED crashes on purpose in some tests. Those programs leave no core dump (`CrashWED`).
   - Each document opens with 800 x 500 (`SetDefaultWindow` in `init`), whatever the last test has saved. Without a graphics card the time goes with the size of the windows. A test that needs more room sets it before `NewDoc`.
   - Wait for a condition, not for a time. Fixed waits are only for "nothing happens afterwards".
   - A test that measures how long something takes can't run beside others: name it in `TakePart`. One that uses the clipboard goes into `kUseClipboard`.
@@ -816,6 +831,8 @@ on the window that has the menu (both kinds of window pass them to `GUI_Applicat
 - **On Linux the desktop shows its own file picker, through its portal over D-Bus** (decision 260). Without a portal it is Qt's own dialog.
   - `QFileDialog::exec()` waits for the portal's answer for ever, even if the portal has died, and `reject()` doesn't end it, only the signal `reject` of Qt's
     `QPlatformDialogHelper`. So `ExecFileDialog` watches the owner of the portal's name: another portal can take it over, and then it is never unregistered.
+  - Qt listens for the portal's answer only after the portal has taken the call. One that fails at once has answered by then, so Qt misses it and waits for ever. KDE's does so if its backend is gone, also while WED is idle. `ExecFileDialog`
+    listens from before the call. It then asks the portal which requests are still open, as the answer can be that to another one (a link to a help page), and ends the dialog if ours isn't, twice, a second apart. If the portal can't say, it asks again: an error says nothing about our request.
   - Qt asks for the portal's version at start-up and takes the answer in the event loop, so a picker before that would be Qt's own.
   - If the portal can't show its picker, Qt's own comes instead. The answer is like that to a user who closes the picker (2 for GTK's), so what ends within half a second counts as that.
   - `test_portal.cpp` has a portal of its own, on a D-Bus of its own. All other tests run without a portal (`headless.sh`) or with `AA_DontUseNativeDialogs`.

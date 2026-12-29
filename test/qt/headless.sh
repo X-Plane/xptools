@@ -101,7 +101,7 @@ XDG_RUNTIME_DIR=$d/run XDG_CONFIG_HOME=$d/config XDG_CACHE_HOME=$d/cache KWIN_WA
 	timeout -k 10 "${TIMEOUT:-600}" dbus-run-session --config-file="$d/dbus.conf" -- "${software[@]}" \
 	"${kwin[@]}" --exit-with-session "$d/session.sh" > "$d/kwin" 2>&1 &
 session=$!
-tail -n +1 -f --pid=$session "$d/out" &
+tail ---disable-inotify -n +1 -f --pid=$session "$d/out" &		# all programs of the user share a small number of these, and some tests need one
 wait $session; status=$?
 wait
 

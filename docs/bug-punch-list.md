@@ -450,12 +450,6 @@ See [utils-geometry.md](knowledge/utils-geometry.md#point2-is-lon-lat-in-degrees
 `calc_error` dots against the wrong vector (WED only calls it with both allowed).
 See [utils-geometry.md](knowledge/utils-geometry.md).
 
-### A window that closes right after it has opened can leave Qt without a focus window (Wayland, not explained)
-Seen 2026-12-27 in `WEDQtTest` under heavy load, in 4 of 80 runs of `everyShortcutWithWrongSelection`. KWin gives the keyboard back to the
-document's window (`wl_keyboard.enter` is in the log), but `QGuiApplication::focusWindow()` stays null, so WED gets no keys until the user
-clicks in a window. This is in Qt, below WED, so it isn't the bug that decision 107 of the Qt port has fixed. It needs a window that is destroyed in the moment in which it becomes active, so users will hardly see it. The tests
-wait until a window is active before they close it (`WaitForSystem`).
-
 ### Asking for the focus while the window has it can lose it on X11 (not explained)
 Seen 2026-12-27 in `WEDQtTest`, KWin 6.8.4 with Xwayland: after `activateWindow()` on the start window, which was active, the X server sent
 `FocusOut` and `FocusIn`, and `QGuiApplication::focusWindow()` was null from then on. WED does that too: `WED_ShowDialog` for a

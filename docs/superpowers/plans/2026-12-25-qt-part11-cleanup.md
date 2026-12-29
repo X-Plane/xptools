@@ -181,7 +181,27 @@ One picture link was broken before: `![...][images/updates/current_airport.jpg]`
 
 ---
 
-### Task 6: Full run, review, handover
+### Task 6: Split WEDQtTest.cpp, and make its tests cheaper
+
+Asked for by the maintainer: when the file is split, look too for tests that can be removed or packed together, so that a run takes less time **without losing coverage**.
+
+**Files:** `test/qt/WEDQtTest.cpp` (about 29,000 lines) and new files beside it; `cmake/` where the target is; `test/qt/run_wed_tests.py`, `run_wed_tests_here.py` if they need it; `docs/knowledge/gui-framework.md`, `CLAUDE.md` where they describe the tests.
+
+- [ ] **Step 1: Split, and nothing else.** One file per area (documents and saving; import and export; DSF; Gateway; hierarchy; properties and signs; texture editor; library and preview; validation; panels and windows; keys, menus and commands; MCP), shared helpers in a header. No test changes in this commit. The list of tests with their rows (`-datatags`) is the same before and after; both systems pass. One test can still be named on the command line, and the runner still spreads the tests over its parts.
+- [ ] **Step 2: Measure.** Time per function and per row, from the median of three quiet runs per system: what is setup (a new document, opening a window, waiting) and what is the check itself. The table goes into the report.
+- [ ] **Step 3: A list of candidates,** before anything is changed. For each: what it checks, which test covers the same (function and row, not "covered elsewhere"), and the seconds gained. Kinds:
+  - the same path through the code as another test, or a row that differs in nothing the code looks at: remove;
+  - several tests that each open a document for one short check: one test with one document, where each check still names itself if it fails and doesn't depend on what the one before left behind;
+  - a row for each member of a list where the code treats all alike: a few members in WED, all of them in a test without a window;
+  - fixed waits and long timeouts that a passing test sits out: wait for the event;
+  - the same behaviour tested here and in `XWinQtTest`: keep the cheaper one, unless WED's own code is in between.
+- [ ] **Step 4: Prove that coverage stays.** Line and branch coverage of `src/` (gcov or llvm-cov, build folder of its own) before and after: no line or branch that was covered is lost, or the report names it with the reason. Coverage doesn't show whether a result is still checked, so for each removed or merged test also break the code it guarded (one small change, not committed) and see that a remaining test fails.
+- [ ] **Step 5: Not to be touched for the sake of time:** tests that guard users' files (saving, backups, damaged files, export that breaks off), undo, and tests of a fault that was once there, unless another test demonstrably fails for the same fault. In doubt the test stays.
+- [ ] **Step 6: Full runs** on both systems, and CI on all three. Report: tests, rows, lines and duration, before and after, per system. **Commit** in steps: the split, then one commit per area.
+
+---
+
+### Task 7: Full run, review, handover
 
 **Files:** `docs/superpowers/qt-widgets/{slice-report,decisions}.md`, `docs/superpowers/plans/2026-12-24-qt-widgets.md`, `docs/bug-punch-list.md`
 

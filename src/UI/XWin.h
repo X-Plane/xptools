@@ -85,7 +85,8 @@ public:
 			void			MoveTo(int inX, int inY);
 			void			Resize(int inWidth, int inHeight);			// the client size. The window isn't maximized after it.
 			void			Maximize(void);								// a hidden window: when it is shown
-			bool			WaitsForMaximize(void) const;				// it is to be maximized, but the system hasn't given it the width of the screen yet
+			bool			WaitsForMaximize(void) const;				// it is to be maximized, but the system hasn't given it the width of the screen yet. Stays true if a dock leaves less than that.
+			bool			HadInput(void) const;						// the user has pressed a button or a key in it or in one of its panels, so these can be as he wants them
 			bool			IsFullScreen(void) const;
 			bool			IsMaximized(void) const;					// also while it is minimized, if it was before. Or it has the full screen, as after the green button of a Mac
 			void			ForceRefresh(void);
