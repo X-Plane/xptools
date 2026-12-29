@@ -168,9 +168,6 @@ jobs:
         run: |
           .github/scripts/logged.sh "build" cmake --build "$BUILD_DIR" --config Release --parallel \
             --target ObjView XGrinder DDSTool DSFTool XWinQtTest
-      - name: Test DSFTool and DDSTool on macOS
-        if: ${{ !cancelled() && steps.mac_build.outcome == 'success' }}
-        run: python3 test/tools/test_cannot_write.py "$BUILD_DIR"
       - name: Run QtProbe on macOS
         if: runner.os == 'macOS'
         run: |
@@ -208,6 +205,9 @@ jobs:
             fi
           done
           exit $bad
+      - name: Test DSFTool and DDSTool on macOS
+        if: ${{ !cancelled() && steps.mac_build.outcome == 'success' }}
+        run: python3 test/tools/test_cannot_write.py "$BUILD_DIR"
       # Zipped with ditto, because upload-artifact drops symlinks and execute permissions
       - name: Pack ObjView and XGrinder for macOS
         id: mac_pack
@@ -399,14 +399,24 @@ jobs:
         env: { XDG_RUNTIME_DIR: "${{ runner.temp }}/wayland", WAYLAND_DISPLAY: wl-test, XWINQT_EXPECT_PLATFORM: wayland, LIBGL_ALWAYS_SOFTWARE: 1 }
         run: .github/scripts/run_test.sh XWinQtTest-wayland "$BUILD_DIR/XWinQtTest"
       # The script goes on after a test that doesn't end or crashes. It stops a minute before TIME_LIMIT. On Windows it runs the tests in parts, side by side.
+      # On Linux both systems at the same time, as each takes about 20 minutes. Each has a display of its own. This one also gets its own folders: WED writes its log beside itself.
+      - name: Start WEDQtTest on Wayland
+        id: wedqttest_wayland
+        if: "!cancelled() && steps.wayland.outcome == 'success' && steps.build_wedqttest.outcome == 'success'"
+        env: { XDG_RUNTIME_DIR: "${{ runner.temp }}/wayland", WAYLAND_DISPLAY: wl-test, QT_QPA_PLATFORM: wayland, LIBGL_ALWAYS_SOFTWARE: 1, TIME_LIMIT: 2400, PYTHONUNBUFFERED: 1 }
+        run: |
+          own="$RUNNER_TEMP/wedqttest-wayland"
+          mkdir -p "$own"/{tmp,config,cache}
+          cp "$BUILD_DIR/WEDQtTest" "$own/"
+          export TMPDIR="$own/tmp" XDG_CONFIG_HOME="$own/config" XDG_CACHE_HOME="$own/cache"
+          .github/scripts/background.sh start WEDQtTest-wayland .github/scripts/run_test.sh WEDQtTest-wayland test/qt/run_wed_tests_here.py "$own/WEDQtTest"
       - name: Run WEDQtTest on X11
         if: "!cancelled() && steps.x11.outcome == 'success' && steps.build_wedqttest.outcome == 'success'"
-        env: { DISPLAY: ":77", QT_QPA_PLATFORM: xcb, LIBGL_ALWAYS_SOFTWARE: 1, TIME_LIMIT: 1200, PYTHONUNBUFFERED: 1 }
+        env: { DISPLAY: ":77", QT_QPA_PLATFORM: xcb, LIBGL_ALWAYS_SOFTWARE: 1, TIME_LIMIT: 2400, PYTHONUNBUFFERED: 1 }
         run: .github/scripts/run_test.sh WEDQtTest-x11 test/qt/run_wed_tests_here.py "$BUILD_DIR/WEDQtTest"
-      - name: Run WEDQtTest on Wayland
-        if: "!cancelled() && steps.wayland.outcome == 'success' && steps.build_wedqttest.outcome == 'success'"
-        env: { XDG_RUNTIME_DIR: "${{ runner.temp }}/wayland", WAYLAND_DISPLAY: wl-test, QT_QPA_PLATFORM: wayland, LIBGL_ALWAYS_SOFTWARE: 1, TIME_LIMIT: 1200, PYTHONUNBUFFERED: 1 }
-        run: .github/scripts/run_test.sh WEDQtTest-wayland test/qt/run_wed_tests_here.py "$BUILD_DIR/WEDQtTest"
+      - name: Wait for WEDQtTest on Wayland
+        if: "!cancelled() && steps.wedqttest_wayland.outcome == 'success'"
+        run: .github/scripts/background.sh wait WEDQtTest-wayland
 
       - name: Put Mesa's OpenGL next to the tests on Windows
         id: mesa
