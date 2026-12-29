@@ -1837,7 +1837,13 @@ int	WriteBitmapToDDS_MT(struct ImageInfo& ioImage, int BCtype, const char * file
 	int num_threads = (ioImage.height * ioImage.width >= 256 * 256) ? MAX_WORKER_THREADS : 1;
 
 	int flags = ((BCtype == 1 || BCtype == 4) ? squish::kDxt1 : (BCtype == 2 ? squish::kDxt3 : squish::kDxt5)) | squish::kColourIterativeClusterFit;
-	void* dst_mem = malloc(squish::GetStorageRequirements(ioImage.width, ioImage.height, flags) * 3 / 2);
+	size_t dst_size = squish::GetStorageRequirements(ioImage.width, ioImage.height, flags), mip_size = 0;		// each mipmap has at least one block
+	for (ImageInfo mip(ioImage); AdvanceMipmapStack(&mip); )
+	{
+		dst_size += squish::GetStorageRequirements(mip.width, mip.height, flags);
+		mip_size += mip.width * mip.height * 4;
+	}
+	void* dst_mem = malloc(dst_size);
 	auto dst_ptr = (unsigned char*) dst_mem;
 
 	int start_line = 0;
@@ -1859,12 +1865,12 @@ int	WriteBitmapToDDS_MT(struct ImageInfo& ioImage, int BCtype, const char * file
 	
 	ImageInfo ioMips(ioImage);
 	ImageInfo src(ioMips);
-	AdvanceMipmapStack(&ioMips);
+	bool has_mip = AdvanceMipmapStack(&ioMips);
 	if (mip_filter)
-		ioMips.data = (unsigned char*)malloc(ioImage.width * ioImage.height * 2);
+		ioMips.data = (unsigned char*)malloc(mip_size);
 	auto mip_mem = ioMips.data;
 	int mips = 1;
-	do
+	while (has_mip)
 	{
 		if (mip_filter)
 			copy_mip_with_filter(src, ioMips, mips, mip_filter);
@@ -1875,8 +1881,8 @@ int	WriteBitmapToDDS_MT(struct ImageInfo& ioImage, int BCtype, const char * file
 		src = ioMips;
 		dst_ptr += squish::GetStorageRequirements(ioMips.width, ioMips.height, flags);
 		++mips;
-	} 
-	while (AdvanceMipmapStack(&ioMips));
+		has_mip = AdvanceMipmapStack(&ioMips);
+	}
 	
 	TEX_dds_desc header(ioImage.width, ioImage.height, mips, BCtype);
 	fwrite(&header,sizeof(header), 1, fi);

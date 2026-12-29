@@ -233,11 +233,10 @@ and `WED_Validate` uses it to recognise raw-image resources.
   Band heights are multiples of 4, and each band is a `std::thread` running
   `squish::CompressImage`.
 - Meanwhile the calling thread builds and compresses the mip chain. With a filter it rebuilds
-  each level from the one above into a scratch buffer of `w*h*2` bytes. Without one it assumes
+  each level from the one above into a scratch buffer. Without one it assumes
   the data is already a stack.
-- Output goes into one buffer sized 1.5× the top level. The header is written after the mip count
-  is known. **That is too small if a side is 8 pixels or less** (each mip level takes at least one block): a heap
-  overflow, see the punch list.
+- Output goes into one buffer, as large as all levels together: each takes at least one block of 4x4 pixels, so with a side of 8 pixels or less that is more than
+  1.5 times the top level. (It was 1.5 times until 2026-12-30, a heap overflow.) The header is written after the mip count is known.
 - BC4/5 call `squish::CompressAlphaDxt5`, which is an **internal, unexported-by-intent libsquish
   symbol** declared by hand in `BitmapUtils.cpp`. This depends on the conan `libsquish/1.15`
   build exporting it (static). Upgrading libsquish or building it with hidden visibility breaks
