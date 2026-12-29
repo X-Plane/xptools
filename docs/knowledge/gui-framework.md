@@ -503,7 +503,7 @@ cmake -G Ninja -B build_asan -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$
       -DCMAKE_{C,CXX}_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
 mkdir build_tsan && clang -O1 -g1 -fsanitize=thread -c test/qt/tsan_qt.c -o build_tsan/tsan_qt.o
 cmake -G Ninja -B build_tsan ... the same with -fsanitize=thread, and
-      -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread -Wl,--wrap=pthread_create $PWD/build_tsan/tsan_qt.o"
+      -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread -Wl,--wrap=pthread_create,--wrap=longjmp $PWD/build_tsan/tsan_qt.o"
 
 export ASAN_OPTIONS=detect_leaks=0:log_path=/some/folder/x UBSAN_OPTIONS=print_stacktrace=1:suppressions=$PWD/test/qt/ubsan.supp:log_path=/some/folder/x
 test/qt/run_wed_tests.py --program build_asan/WEDQtTest --jobs 5 --timeout 1800
@@ -517,6 +517,7 @@ TSAN_OPTIONS=suppressions=$PWD/test/qt/tsan.supp:log_path=/some/folder/x SOFTWAR
   threads are started by `QThread::start`, and `test/qt/tsan_qt.c` has ThreadSanitizer ignore what they do. WED runs nothing in them.
   WED's threads, those of the downloads, of the MCP server and of `WriteBitmapToDDS_MT`, are checked in full.
   - It also stands in for `pthread_clockjoin_np`, which ThreadSanitizer doesn't know. Without that a program ends with exit code 66 at the second class of tests, and only the log says why ("CHECK failed").
+  - And it leads `longjmp` past ThreadSanitizer, which ends the program there with a "CHECK failed" too (clang 23 with glibc of Fedora 45; a program of five lines shows it).
   - It finds these threads by the name `QThreadPrivate::start`. If the races inside Qt come back after an update of Qt, look there first.
   - New code of WED that runs in a `QThread` or `QThreadPool` would be ignored too. Then this needs another way: a Qt built with `-sanitize thread`.
 - **Suppressions** (`test/qt/tsan.supp`, `ubsan.supp`) are only for the code of others, each with its reason. A fault of WED is fixed.

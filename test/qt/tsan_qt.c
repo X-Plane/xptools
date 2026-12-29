@@ -1,9 +1,11 @@
 // Linked into builds with ThreadSanitizer on Linux, see "Sanitizers" in docs/knowledge/gui-framework.md. Qt isn't built with ThreadSanitizer, and
-// this keeps that apart from faults of WED. Needs -Wl,--wrap=pthread_create.
+// this keeps that apart from faults of WED. Needs -Wl,--wrap=pthread_create,--wrap=longjmp.
 
 #define _GNU_SOURCE
+#include <dlfcn.h>
 #include <errno.h>
 #include <pthread.h>
+#include <setjmp.h>
 #include <time.h>
 
 // Qt waits for its threads with pthread_clockjoin_np, which clang's ThreadSanitizer (23) doesn't know. It takes each such thread for a leaked one, and
@@ -19,6 +21,15 @@ int	pthread_clockjoin_np(pthread_t thread, void ** result, clockid_t clock, cons
 	if (real.tv_nsec < 0)					{ real.tv_nsec += 1000000000; --real.tv_sec; }
 	else if (real.tv_nsec >= 1000000000)	{ real.tv_nsec -= 1000000000; ++real.tv_sec; }
 	return pthread_timedjoin_np(thread, result, &real);
+}
+
+// With the C library of Fedora 45, clang's ThreadSanitizer (23) finds no jmp_buf and ends each program that calls longjmp ("CHECK failed"), as libpng and libjpeg
+// do for a damaged picture. So this takes the C library's own.
+void	__wrap_longjmp(jmp_buf buf, int value)
+{
+	void (* real)(jmp_buf, int) = (void (*)(jmp_buf, int)) dlsym(RTLD_NEXT, "longjmp");
+	real(buf, value);
+	__builtin_unreachable();
 }
 
 // The threads that Qt starts for itself: events of Wayland and X11, D-Bus, the file dialog, the watchdog of QTest. ThreadSanitizer sees what they read
