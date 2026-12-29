@@ -22,7 +22,7 @@
 - **The walk skips any `IGISEntity` that is not a `WED_Entity`** (`DrawVisFor`/`DrawStrFor` do a `dynamic_cast<WED_Entity*>` and return on failure). Hidden is checked per node with `GetHidden()`. Pruning at a hidden parent is what makes hiding "recursive". Lock accumulates down the structure pass (`what_locked |= IsLocked(ent)`). Hit-testing and handle building use `IsLockedNow`, which calls `GetLockedRecursive()` instead.
 - **A layer's `DrawEntity*` return value means "descend into my children."** Descent only happens for `gis_Composite`, and only when the composite is bigger than `TOO_SMALL_TO_GO_IN` pixels, is a single point, or sits at depth 0. `WED_StructureLayer` returns `false` for polygons and recurses into their rings itself, so the map's filter checks do not run on rings and nodes it draws that way.
 - **Children are visited last-to-first.** Both walks run `for (n = t-1; n >= 0; --n)`, so child 0 (top of the hierarchy list) is drawn last and ends up on top. `WED_PreviewLayer` relies on this: its per-draw counters `mRunwayLayer++`/`mTaxiLayer++` turn visit order into layer order. It then uses `std::sort`, which is not stable, so items with equal layer numbers (everything in `group_Objects`) have no defined order.
-- **Tab filter modes are tied to tab indices.** `WED_MapPane::ReceiveMessage` treats every message not sent by its toolbar as a tab change and passes `inParam` straight to `SetTabFilterMode`. The `tab_*` enum in `WED_MapPane.h` must match the `prop_tabs->AddPane` order in `WED_DocumentWindow`. Adding or reordering a property tab silently breaks the filter modes. The seven `wed_Map*` commands (View→Map Mode) set the same modes; `GetTabFilterMode` says which one the map has. The tab doesn't follow a command.
+- **The mode of the map** (`tab_*` in `WED_MapPane.h`, `SetTabFilterMode`) is changed by the seven `wed_Map*` commands only; `WED_MapPane::ReceiveMessage` takes nothing but the choice of a tool from its toolbar. `kModes` in `WED_PropertyPanel.qt.cpp` has the same order. The tabs of the properties follow the map ([wed-ui-panes.md](wed-ui-panes.md#the-order-of-the-maps-modes-is-an-implicit-enum)).
 
 **Tool palette registration uses parallel arrays**
 
@@ -48,7 +48,7 @@
 
 ### Ownership and wiring
 
-`WED_DocumentWindow` creates `WED_MapPane` and hands it the document's resolver, archive and library adapter. It also creates `WED_TCEPane`, which becomes the "Texture" property tab, and `WED_MapPreviewWindow`, the separate 3D window. `WED_MapPane` owns:
+`WED_DocumentWindow` creates `WED_MapPane` and hands it the document's resolver, archive and library adapter. It also creates `WED_MapPreviewWindow`, the separate 3D window. `WED_MapPane` owns:
 
 - `WED_Map`: the canvas. It is a `GUI_Pane`, a `WED_MapZoomerNew` and a `GUI_ScrollerPaneContent` all at once. It sits inside a `GUI_ScrollerPane`.
 - Every layer and every tool (it deletes them in its destructor).
@@ -134,7 +134,7 @@ The TCE copies the map's structure (pane, canvas, layers, tools, toolbar and inf
 
 ### The texture editor in Qt (`WED_TextureEditor.qt.*`)
 
-Not in WED's window yet; `WED_TCEPane` is. A `WED_TCE` without a parent and without a `GUI_Window`, on an `XWinQtCanvas`, with the same tools.
+What `WED_PropertyPanel` shows in the mode "Texture". `WED_TCEPane`, the old one, is in no window any more. A `WED_TCE` without a parent and without a `GUI_Window`, on an `XWinQtCanvas`, with the same tools.
 
 - **An undo operation is open during a drag, and only then.** The canvas knows which button holds the gesture. Whatever can keep the release from it ends the gesture: `FocusOut` (Qt sends one also when a popup opens), `Hide`, `WindowBlocked`, `WindowDeactivate`, a move without the button, a second press. What was dragged so far is one step. The rest of the drag, also a late release, does nothing. A second button ends the drag too, and does nothing else.
 - **Dispatched commands** end the drag in `WED_HandleToolBase::PreCommandNotification`. `mDragType` is cleared before the commit there, in `KillOperation` and in `HandleClickUp`: the commit's message can hide the editor, which calls `KillOperation` again, and a second commit is an assert. If nothing has moved yet, both abort (`AbortEdit`), as an empty commit is no step but marks the document as changed. That holds for the tools of the map too. A tool that notes in `Controls…By` what kind of edit it is (`mEditMode`, `mInEdit`) forgets that in `EndEdit` and in `AbortEdit`: else a turn with Alt that never moved leaves only two active handles.
@@ -169,7 +169,7 @@ The steps below were checked against the current code but have not been built.
 - **Undo and archive** ([wed-object-model.md](wed-object-model.md)): `WED_Archive::StartCommand/CommitCommand`, `CacheKey()`, and the `msg_ArchiveChanged`/`msg_ArchiveChangedEphemerally` broadcasts. The per-document managers the layers draw from (`WED_ResourceMgr`, `WED_TexMgr`) are in [wed-core-services.md](wed-core-services.md). `WED_ToolUtils` (`WED_GetSelect`, `WED_GetWorld`, `WED_GetCurrentAirport`, `WED_GetCreateHost`, the `Iterate_*` helpers) lives here but is included from WEDEntities, WEDImportExport, WEDWindows, WEDCore and WEDProperties. It is a general resolver-lookup utility, not something specific to the map.
 - **Entity model** ([wed-object-model.md](wed-object-model.md), [wed-entities.md](wed-entities.md)): drawing and hit-testing go only through `IGIS*` (`Cull`, `GetBounds`, `PtWithin`, `PtOnFrame`, `WithinBox`, `Rescale`, `Rotate`). Per-type code in the preview and vertex tool switches on `GetGISSubtype()`/`GetClass()` compared with `sClass` pointers. Entity `Cull` implementations add their own slop, e.g. `WED_ObjPlacement` uses its visible radius.
 - **GUI framework** ([gui-framework.md](gui-framework.md)): `GUI_Pane`, `GUI_ScrollerPane(Content)`, `GUI_ToolBar`, `GUI_GraphState`, `GUI_Commander_Notifiable`, `GUI_Timer`, and GL context sharing between `GUI_Window`s.
-- **UI panes** ([wed-ui-panes.md](wed-ui-panes.md)): `WED_DocumentWindow` hosts all three canvases and forwards keys and menu commands. Tab order in the property tab pane and the commands of View→Map Mode drive `SetTabFilterMode`. The library pane calls `WED_MapPane::SetResource`.
+- **UI panes** ([wed-ui-panes.md](wed-ui-panes.md)): `WED_DocumentWindow` has the map, the 3D window and the panel with the texture editor, and forwards keys and menu commands. The commands of View→Map Mode drive `SetTabFilterMode`; the tabs of the properties send them. The library pane calls `WED_MapPane::SetResource`.
 - **Validation** ([wed-validation.md](wed-validation.md)): uses `layer_group_for_string` and the `group_*` enum from `WED_PreviewLayer.h`, and `WED_ValidateApt` takes the `WED_MapPane *` and passes it on to the list of problems, `WED_ShowValidateList`.
 - **Import/export** ([wed-import-export.md](wed-import-export.md)): the apt.dat and Gateway import dialogs call `WED_MapPane::ZoomShowSel` after an import.
 - **Network and file cache** ([wed-network-and-filecache.md](wed-network-and-filecache.md)): `WED_SlippyMap` fetches through `gFileCache`.

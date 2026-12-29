@@ -26,7 +26,7 @@ Paths are relative to `src/`.
 | WEDMap | 67 | [wed-map-and-tce.md](wed-map-and-tce.md) |
 | WEDTCE | 16 | [wed-map-and-tce.md](wed-map-and-tce.md) |
 | WEDWindows — document window, start window, About, Preferences | 26 | [wed-ui-panes.md](wed-ui-panes.md) · the Qt dialogs in [gui-framework.md](gui-framework.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth) |
-| WEDProperties — property tabs, the new properties panel and its table (`WED_PropertyPanel`, `WED_PropertyModel`, `WED_PropertyDelegate`, Qt), and the hierarchy panel (`WED_Hierarchy*`, Qt) | 18 | [wed-ui-panes.md](wed-ui-panes.md) |
+| WEDProperties — the properties panel and its table (`WED_PropertyPanel`, `WED_PropertyModel`, `WED_PropertyDelegate`, Qt), and the hierarchy panel (`WED_Hierarchy*`, Qt) | 18 | [wed-ui-panes.md](wed-ui-panes.md) |
 | WEDLibrary | 6 | [wed-ui-panes.md](wed-ui-panes.md) |
 | WEDImportExport | 30 | [wed-import-export.md](wed-import-export.md) |
 | WEDFileCache | 6 | [wed-network-and-filecache.md](wed-network-and-filecache.md) |

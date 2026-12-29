@@ -67,7 +67,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 		bool				behind = false;	// added as a tab behind another one
 	};
 	// Raise it when WED gets another panel: stored layouts are then forgotten. In one that doesn't name the panel, Qt gives it any width it likes.
-	enum { layout_version = 3 };
+	enum { layout_version = 4 };
 	void			PanelsChanged(void);					// or the window's size: gives the content its size now, and tells the XWin
 	void			SettlePanels(bool restored = false);	// what is behind another tab gets hidden, and the focus goes to what can be seen
 

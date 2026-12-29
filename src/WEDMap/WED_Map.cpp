@@ -482,9 +482,6 @@ void		WED_Map::MouseUp  (int x, int y, int button)
 
 int	WED_Map::MouseMove(int x, int y)
 {
-	DispatchHandleCommand(wed_autoClosePane); // This displatch in WED_Foumentwindow is fast in discarding the zillions of
-	           // reduandent command we reate here. If it becomes a problem, have DocumentWindow turn this here explicitly on/off.
-
 	Refresh(); // if we had a propper dedicated status bar for the location position text - we wouldn't have to redraw *everything*
 	           // its quite often also causing duplicate redraws - as all functions that change anything Refresh() already.
 	return 1;

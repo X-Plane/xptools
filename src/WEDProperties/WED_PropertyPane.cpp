@@ -109,14 +109,3 @@ WED_PropertyPane::WED_PropertyPane(
 WED_PropertyPane::~WED_PropertyPane()
 {
 }
-
-int		WED_PropertyPane::MouseMove(int x, int y)
-{
-	int b[4];
-	GetBounds(b);
-	if(b[2] - b[0] > 0 && b[2] - b[0] < 100)
-	{
-		DispatchHandleCommand(wed_autoOpenPropPane);
-	}
-	return 1;
-}

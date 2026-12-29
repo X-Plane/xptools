@@ -30,21 +30,17 @@
 #include "WED_UndoMgr.h"
 #include "WED_AptIE.h"
 #include "WED_MapPane.h"
-#include "WED_TCEPane.h"
 #include "WED_LibraryPanel.h"
 #include "WED_HierarchyPanel.h"
 #include "WED_MapPreviewPane.h"
 #include "WED_MapPreviewWindow.h"
 #include "WED_PropertyHelper.h"
-#include "WED_PropertyPane.h"
+#include "WED_PropertyPanel.h"
 #include "WED_Menus.h"
-#include "WED_Colors.h"
 #include "WED_Version.h"
 #include "WED_ToolUtils.h"
-#include "GUI_Splitter.h"
 #include "GUI_Menus.h"
 #include "GUI_Prefs.h"
-#include "GUI_TabPane.h"
 
 #include "WED_ConvertCommands.h"
 #include "WED_DSFImport.h"
@@ -72,12 +68,6 @@
 #include "WED_Server.h"
 #endif
 
-#define MIN_RIGHT_WIDTH 200		// for the properties: with less, their values are cut off
-#define MIN_MAP_WIDTH 100		// with the tool buttons
-#define MIN_CONTENT 300, 200		// both of these, beside the panels
-
-#define ONE_BIG_GRADIENT 0   // define his if wanting a single gradient for map + both sidepanes
-
 namespace
 {
 	template<class T>
@@ -100,7 +90,6 @@ WED_DocumentWindow::WED_DocumentWindow(
 	 		WED_Document *	inDocument) :
 	// Shown only once it has its place and size: a slow window manager would still send others, and they squeeze the panels
 	GUI_Window(inTitle, xwin_style_resizable | (HasStoredSize(inDocument) ? 0 : xwin_style_fullscreen), kDefaultDocSize, inCommander),
-	mAutoOpen(0),
 	mDocument(inDocument)
 {
 	#if LIN
@@ -129,9 +118,6 @@ WED_DocumentWindow::WED_DocumentWindow(
 	 * MAP VIEW
 	****************************************************************************************************************************************************************/
 
-//	int		splitter_b[4];
-	//BEWARE! HORIZONTAL IS VERTICAL AND VERTICAL IS HORIZONTAL!
-	mMainSplitter2 = new GUI_Splitter(gui_Split_Horizontal);
 	packer->SetBkgkndImage("gradient.png");
 
 	/****************************************************************************************************************************************************************
@@ -142,96 +128,7 @@ WED_DocumentWindow::WED_DocumentWindow(
 	mDocument->GetBounds(lb);
 	mMapPane = new WED_MapPane(this, lb, inDocument,inDocument->GetArchive());
 
-	XWin::SetMinContentSize(MIN_CONTENT);
-	mLibraryPanel = new WED_LibraryPanel(this, this, inDocument->GetLibrary(), mDocument->GetResourceMgr(), WED_GetTexMgr(mDocument), mMapPane);
-	mHierarchy = new WED_HierarchyPanel(this, this, inDocument->GetArchive(), inDocument);
-
-	/****************************************************************************************************************************************************************
-	 * DA MAP
-	****************************************************************************************************************************************************************/
-
-	mMainSplitter2->SetParent(packer);
-	mMainSplitter2->Show();
-	mMainSplitter2->SetSticky(1,1,1,1);
-
-	mMapPane->SetParent(mMainSplitter2);
-	mMapPane->Show();
-	mMapPane->SetSticky(1,1,1,1);
-
-	GUI_Pane * top_bar = mMapPane->GetTopBar();
-	top_bar->SetParent(packer);
-	top_bar->Show();
-	packer->PackPane(top_bar, gui_Pack_Top);
-	top_bar->SetSticky(1,0,1,1);
-	packer->PackPane(mMainSplitter2, gui_Pack_Center);
-
-
-	/****************************************************************************************************************************************************************
-	 * PROPERTY-SIDE
-	****************************************************************************************************************************************************************/
-
-	// --------------- Tabs ---------------
-
-	#if ONE_BIG_GRADIENT == 0
-		mMainSplitter2->SetImage2("gradient.png");
-	#endif
-	GUI_TabPane * prop_tabs = new GUI_TabPane(this);
-	prop_tabs->SetParent(mMainSplitter2);
-	prop_tabs->Show();
-	GUI_Pane::GetBounds(splitter_b);
-	prop_tabs->SetBounds(splitter_b);
-	prop_tabs->SetSticky(0,1,1,1);
-	prop_tabs->SetTextColor(WED_Color_RGBA(wed_Tabs_Text));
-	prop_tabs->AddListener(mMapPane);
-
-	// --------------- Selection ---------------
-
-	static const char * sel_t[] = { "Name", "Type", NULL };
-	static		 int	sel_w[] = { 120, 120 };
-
-	WED_PropertyPane * prop_pane1 = new WED_PropertyPane(prop_tabs->GetPaneOwner(), inDocument, sel_t, sel_w,inDocument->GetArchive());
-	prop_tabs->AddPane(prop_pane1, "Selection");
-
-	// --------------- Pavement Tab Mode ---------------
-
-	WED_PropertyPane * prop_pane2 = new WED_PropertyPane(prop_tabs->GetPaneOwner(), inDocument, sel_t, sel_w,inDocument->GetArchive());
-	prop_tabs->AddPane(prop_pane2, "Pavement");
-
-	// --------------- ATC Taxi + Flow ---------------
-
-	WED_PropertyPane * prop_pane3 = new WED_PropertyPane(prop_tabs->GetPaneOwner(), inDocument, sel_t, sel_w,inDocument->GetArchive());
-	prop_tabs->AddPane(prop_pane3, "Taxi+Routes");
-
-	// --------------- Lights and Markings ---------------
-
-	WED_PropertyPane * prop_pane4 = new WED_PropertyPane(prop_tabs->GetPaneOwner(), inDocument, sel_t, sel_w,inDocument->GetArchive());
-	prop_tabs->AddPane(prop_pane4, "Lights+Marking");
-
-	// ---------------- 3D Mode ---------------------
-
-	WED_PropertyPane * prop_pane5 = new WED_PropertyPane(prop_tabs->GetPaneOwner(), inDocument, sel_t, sel_w,inDocument->GetArchive());
-	prop_tabs->AddPane(prop_pane5, "3D+Objects");
-
-	// ---------------- Exclusions ------------------
-
-	WED_PropertyPane * prop_pane6 = new WED_PropertyPane(prop_tabs->GetPaneOwner(), inDocument, sel_t, sel_w,inDocument->GetArchive());
-	prop_tabs->AddPane(prop_pane6, "Exclusion+Boundary");
-
-	// ---------------- TCE -------------
-	mTCEPane = new WED_TCEPane(this, inDocument,inDocument->GetArchive());
-	prop_tabs->AddPane(mTCEPane, "Texture");
-
-	/****************************************************************************************************************************************************************
-	 * MAP PREVIEW WINDOW
-	****************************************************************************************************************************************************************/
-
-	mMapPreviewWindow = new WED_MapPreviewWindow(this, mDocument);
-	mMapPreviewPane = mMapPreviewWindow->MapPreviewPane();
-
-	/****************************************************************************************************************************************************************
-	 * FINAL CLEANUP
-	****************************************************************************************************************************************************************/
-
+	// All this before the first panel: Qt makes them wider and narrower with the window
 	int xy[2];
 	int zw[2];
 	XWin::GetClientSize(zw,zw+1);
@@ -253,16 +150,6 @@ WED_DocumentWindow::WED_DocumentWindow(
 	// The window is only maximized once the event loop runs, so zw isn't its size yet. Without a saved size, leave it that way.
 	if (HasStoredSize(inDocument))
 		SetBoundsSafe(xy[0], xy[1], xy[0] + zw[0], xy[1] + zw[1]);
-	// Not earlier: Qt makes a panel narrower with the window, and it would be stored so. If the layout can't be read, the panel stays as it is.
-	XWin::SetPanelLayout(GUI_GetPrefString("qt","document_panels",""));
-	if (inDocument->ReadIntPref("window/x_loc", INT_MIN, IDocPrefs::pref_type_doc) == INT_MIN)
-		PositionWasNotStored();
-	// Files of older versions have a size without this. Theirs mustn't get it from the document that was saved last.
-	const bool own_size = inDocument->ReadIntPref("window/width", 0, IDocPrefs::pref_type_doc) > 0;
-	if (HasStoredSize(inDocument) &&
-		inDocument->ReadIntPref("window/maximized", 0, own_size ? IDocPrefs::pref_type_doc : IDocPrefs::pref_type_doc | IDocPrefs::pref_type_global))
-		Maximize();
-
 	if (zw[0] <= 0 || zw[1] <= 0) XWin::GetClientSize(zw,zw+1);		// a broken file
 
 	int main_split = inDocument->ReadIntPref("window/main_split",zw[0] / 5);
@@ -282,11 +169,53 @@ WED_DocumentWindow::WED_DocumentWindow(
 	if (split[2] < 0 || split[2] > zw[1]) split[2] = zw[1] / 2;
 	if (split[3] < 0 || split[3] > zw[1]) split[3] = zw[1] / 3;
 	std::copy(split, split + 4, mStoredSplit);
-	mStoredWidth = zw[0];
 	mOldSplitRoom[0] = split[1] - split[0];
-	mOldSplitRoom[1] = zw[1] - split[2];
-	mOldSplitRoom[2] = zw[1] - split[3];
-	PlaceSplitters();
+	mOldSplitRoom[1] = zw[0] - split[1];
+	mOldSplitRoom[2] = zw[1] - split[2];
+	mOldSplitRoom[3] = zw[1] - split[3];
+
+	XWin::SetMinContentSize(200, 200);
+	mLibraryPanel = new WED_LibraryPanel(this, this, inDocument->GetLibrary(), mDocument->GetResourceMgr(), WED_GetTexMgr(mDocument), mMapPane);
+	mHierarchy = new WED_HierarchyPanel(this, this, inDocument->GetArchive(), inDocument);
+
+	/****************************************************************************************************************************************************************
+	 * DA MAP
+	****************************************************************************************************************************************************************/
+
+	mMapPane->SetParent(packer);
+	mMapPane->Show();
+	mMapPane->SetSticky(1,1,1,1);
+
+	GUI_Pane * top_bar = mMapPane->GetTopBar();
+	top_bar->SetParent(packer);
+	top_bar->Show();
+	packer->PackPane(top_bar, gui_Pack_Top);
+	top_bar->SetSticky(1,0,1,1);
+	packer->PackPane(mMapPane, gui_Pack_Center);
+
+	/****************************************************************************************************************************************************************
+	 * MAP PREVIEW WINDOW
+	****************************************************************************************************************************************************************/
+
+	mMapPreviewWindow = new WED_MapPreviewWindow(this, mDocument);
+	mMapPreviewPane = mMapPreviewWindow->MapPreviewPane();
+
+	mProperties = new WED_PropertyPanel(this, this, inDocument->GetArchive(), inDocument, mMapPane->GetTabFilterMode(), zw[0] - split[1], split[2]);
+
+	/****************************************************************************************************************************************************************
+	 * FINAL CLEANUP
+	****************************************************************************************************************************************************************/
+
+	// Not earlier: Qt makes a panel narrower with the window, and it would be stored so. If the layout can't be read, the panel stays as it is.
+	XWin::SetPanelLayout(GUI_GetPrefString("qt","document_panels",""));
+	if (inDocument->ReadIntPref("window/x_loc", INT_MIN, IDocPrefs::pref_type_doc) == INT_MIN)
+		PositionWasNotStored();
+	// Files of older versions have a size without this. Theirs mustn't get it from the document that was saved last.
+	const bool own_size = inDocument->ReadIntPref("window/width", 0, IDocPrefs::pref_type_doc) > 0;
+	if (HasStoredSize(inDocument) &&
+		inDocument->ReadIntPref("window/maximized", 0, own_size ? IDocPrefs::pref_type_doc : IDocPrefs::pref_type_doc | IDocPrefs::pref_type_global))
+		Maximize();
+
 	mMapPane->ZoomShowAll();
 	Show();
 
@@ -321,6 +250,7 @@ WED_DocumentWindow::~WED_DocumentWindow()
 	if (mImpl) GUI_SetPrefString("qt","document_panels",GetPanelLayout().c_str());		// null after XQt_Shutdown
 	delete mLibraryPanel;
 	delete mHierarchy;
+	delete mProperties;
 	delete mMapPreviewWindow;
 }
 
@@ -331,63 +261,10 @@ static int	OldSplit(int stored, int room, int end)
 	return max(0, min(stored, end - (room > 0 ? min(room, 100) : 100)));
 }
 
-int		WED_DocumentWindow::RightWidth(void)
+void	WED_DocumentWindow::EndEdits(bool save)
 {
-	int b[4];
-	GUI_Pane::GetBounds(b);
-	return b[2] - mMainSplitter2->GetSplitPoint();
-}
-
-// If the screen is much too small for the stored window, panes that would take much of it get the same part of the room as they had of
-// the stored window. The user can still resize the small one, so this doesn't depend on its size now, only on the panels.
-int		WED_DocumentWindow::WidthOnScreen(int wanted)
-{
-	if (mOpenedWidth >= mStoredWidth * 3 / 4) return wanted;
-	return max(min(wanted, mRoom * 2 / 5), (int) lround((double) wanted * mRoom / mStoredWidth));
-}
-
-// The width to store so that WidthOnScreen gives this one
-int		WED_DocumentWindow::WantedWidth(int on_screen)
-{
-	if (mOpenedWidth >= mStoredWidth * 3 / 4 || on_screen <= mRoom * 2 / 5) return on_screen;
-	return (int) lround((double) on_screen * mStoredWidth / mRoom);
-}
-
-// Shows the splitters where the user wants them, or as near as the window and its panels leave room for. The map goes first, down to its minimum.
-void	WED_DocumentWindow::PlaceSplitters(void)
-{
-	int b[4], xy[2], zw[2], stored[2];
-	XWin::GetClientSize(zw,zw+1);
-	if (GetBoundsToStore(xy,stored) || mOpenedWidth == 0) mOpenedWidth = zw[0];
-	GUI_Pane::GetBounds(b);
-	mRoom = max(MIN_RIGHT_WIDTH, b[2] + mOpenedWidth - zw[0]);
-	const int most = max(MIN_RIGHT_WIDTH, b[2] - MIN_MAP_WIDTH);
-	mMainSplitter2->AlignContentsAt(b[2] - min(WidthOnScreen(mStoredWidth - mStoredSplit[1]), most));
-	mPlacedRight = RightWidth();
-	mAutoOpen = 0;
-}
-
-// The user wants a splitter where he has moved it to. But if there was no room for the width he wanted and he makes the panes still
-// wider, he wants more than before: so much more in proportion.
-void	WED_DocumentWindow::KeepMovedSplitters(void)
-{
-	const int right = RightWidth();
-	if (right != mPlacedRight)
-	{
-		const int before = WidthOnScreen(mStoredWidth - mStoredSplit[1]);
-		const bool more = !mAutoOpen && right > mPlacedRight && before > mPlacedRight && mPlacedRight > 0;
-		mStoredSplit[1] = mStoredWidth - WantedWidth(more ? (int) lround((double) right * before / mPlacedRight) : right);
-		mAutoOpen = 0;
-	}
-	mPlacedRight = right;
-}
-
-void	WED_DocumentWindow::GLReshaped(int inWidth, int inHeight)
-{
-	const bool opened = mOpenedWidth > 0;		// else there are no splitters yet, or the constructor will place them
-	if (opened) KeepMovedSplitters();
-	GUI_Window::GLReshaped(inWidth, inHeight);
-	if (opened) PlaceSplitters();
+	mHierarchy->EndEdit(save);
+	mProperties->EndEdit(save);
 }
 
 int	WED_DocumentWindow::HandleKeyPress(uint32_t inKey, int inVK, GUI_KeyFlags inFlags)
@@ -400,13 +277,7 @@ int	WED_DocumentWindow::HandleKeyPress(uint32_t inKey, int inVK, GUI_KeyFlags in
 
 int	WED_DocumentWindow::HandleCommand(int command)
 {
-	switch(command) {
-	case wed_autoClosePane:								// come with each move of the mouse
-	case wed_autoOpenPropPane:	break;
-	case gui_Undo:										// the field has nothing of its own to undo or redo, else these don't come here
-	case gui_Redo:				mHierarchy->EndEdit(false);	break;		// saving would empty the redo list
-	default:					mHierarchy->EndEdit(true);
-	}
+	EndEdits(command != gui_Undo && command != gui_Redo);	// the field has nothing of its own to undo or redo, else these don't come here. Saving would empty the redo list.
 
 	WED_UndoMgr * um = mDocument->GetUndoMgr();
 
@@ -420,13 +291,7 @@ int	WED_DocumentWindow::HandleCommand(int command)
 
 	switch(command) {
 	case wed_RestorePanes:
-		{
-			XWin::ShowAllPanels();
-			int zw[2];
-			XWin::GetClientSize(zw,zw+1);
-			mStoredSplit[1] = mStoredWidth - WantedWidth(zw[0] - zw[0] * 2 / 3);
-			PlaceSplitters();
-		}
+		XWin::ShowAllPanels();
 		return 1;
 	case wed_TogglePreviewWindow:
 		if (mMapPreviewWindow->IsVisible())
@@ -439,25 +304,6 @@ int	WED_DocumentWindow::HandleCommand(int command)
 		return 1;
 	case wed_CenterMapOnPreviewCamera:
 		mMapPane->CenterOnPoint(mMapPreviewPane->CameraPositionLL());
-		return 1;
-	case wed_autoOpenPropPane:
-		if (mAutoOpen == 0)
-		{
-			int w,h;
-			XWin::GetBounds(&w, &h);
-			KeepMovedSplitters();
-			mAutoOpen = 1;
-			int aproxTabsWidth = 100 + gFontSize * 28;
-			mMainSplitter2->AlignContentsAt(w - aproxTabsWidth);
-			mPlacedRight = RightWidth();
-		}
-		return 1;
-	case wed_autoClosePane:
-		if (mAutoOpen)
-		{
-			KeepMovedSplitters();
-			PlaceSplitters();
-		}
 		return 1;
 	case gui_Undo:	if (um->HasUndo()) { um->Undo(); return 1; }	break;
 	case gui_Redo:	if (um->HasRedo()) { um->Redo(); return 1; }	break;
@@ -589,7 +435,10 @@ int	WED_DocumentWindow::HandleCommand(int command)
 		}
 		return 1;
 #endif
-	default: return mMapPane->Map_HandleCommand(command);	break;
+	default:
+		if (!mMapPane->Map_HandleCommand(command)) return 0;
+		mProperties->ShowMode(mMapPane->GetTabFilterMode());
+		return 1;
 	}
 	return 0;
 }
@@ -606,8 +455,6 @@ int	WED_DocumentWindow::CanHandleCommand(int command, string& ioName, int& ioChe
 	//------------------------------------------//
 
 	switch(command) {
-	case wed_autoOpenPropPane:
-	case wed_autoClosePane:
 	case wed_RestorePanes:	return 1;
 	case gui_Undo:		if (um->HasUndo())	{ ioName = um->GetUndoName();	return 1; }
 						else				{								return 0; }
@@ -661,7 +508,7 @@ int	WED_DocumentWindow::CanHandleCommand(int command, string& ioName, int& ioChe
 	case wed_MoveLast:	return WED_CanReorder(mDocument, 1,1);
 	case wed_BreakApartAgps: return WED_CanBreakApartAgps(mDocument);
 	case wed_ReplaceVehicleObj:  return WED_CanReplaceVehicleObj(WED_GetCurrentAirport(mDocument));
-	case gui_Save:		return mDocument->IsDirty() || mHierarchy->HasTypedName();
+	case gui_Save:		return mDocument->IsDirty() || mHierarchy->HasTypedName() || mProperties->HasTypedValue();
 	case gui_Revert:	return mDocument->IsDirty() && mDocument->IsOnDisk();
 
 	case gui_SelectAll:		return WED_CanSelectAll(mDocument);
@@ -730,7 +577,7 @@ void	WED_DocumentWindow::ReceiveMessage(
 	if(inMsg == msg_DocumentDestroyed)
 		delete this;
 	else if(inMsg == msg_DocWillClose)
-		mHierarchy->EndEdit(true);
+		EndEdits(true);
 	else if(inMsg == msg_DocWillSave)
 	{
 		IDocPrefs * prefs = reinterpret_cast<IDocPrefs *>(inParam);
@@ -754,20 +601,17 @@ void	WED_DocumentWindow::ReceiveMessage(
 		int xy[2];
 		int zw[2];
 
-		const bool stored_size = GetBoundsToStore(xy,zw);
+		GetBoundsToStore(xy,zw);
 		if (XWin::HasKnownPosition())		// else keep what is stored, for users on other systems
 		{
 			prefs->WriteIntPref("window/x_loc",xy[0]);
 			prefs->WriteIntPref("window/y_loc",xy[1]);
 		}
-		// Where the user wants them, not where there was room for them. In a window of another size they can be further from the
-		// edge than it is wide; opening it again limits them.
-		KeepMovedSplitters();
-		const int split = stored_size ? max(0, mStoredSplit[1]) : max(MIN_MAP_WIDTH, zw[0] - WidthOnScreen(mStoredWidth - mStoredSplit[1]));
+		const int split = OldSplit(mStoredSplit[1], mOldSplitRoom[1], zw[0]);
 		prefs->WriteIntPref("window/main_split",OldSplit(mStoredSplit[0], mOldSplitRoom[0], split));
 		prefs->WriteIntPref("window/main_split2",split);
-		prefs->WriteIntPref("window/prop_split",OldSplit(mStoredSplit[2], mOldSplitRoom[1], zw[1]));
-		prefs->WriteIntPref("window/prev_split",OldSplit(mStoredSplit[3], mOldSplitRoom[2], zw[1]));
+		prefs->WriteIntPref("window/prop_split",OldSplit(mStoredSplit[2], mOldSplitRoom[2], zw[1]));
+		prefs->WriteIntPref("window/prev_split",OldSplit(mStoredSplit[3], mOldSplitRoom[3], zw[1]));
 		prefs->WriteIntPref("window/width",zw[0]);
 		prefs->WriteIntPref("window/height",zw[1]);
 		prefs->WriteIntPref("window/maximized",XWin::IsMaximized());		// always: a 0 must replace an earlier 1
@@ -797,7 +641,7 @@ void	WED_DocumentWindow::ReceiveMessage(
 void	WED_DocumentWindow::PanelButton(void)
 {
 	GUI_Window::PanelButton();
-	mHierarchy->EndEdit(true);
+	EndEdits(true);
 }
 
 bool	WED_DocumentWindow::Closed(void)

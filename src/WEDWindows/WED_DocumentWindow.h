@@ -30,11 +30,10 @@
 class	WED_MapPane;
 class	WED_MapPreviewPane;
 class	WED_MapPreviewWindow;
-class	WED_TCEPane;
 class	WED_Document;
 class	WED_LibraryPanel;
 class	WED_HierarchyPanel;
-class	GUI_Splitter;
+class	WED_PropertyPanel;
 
 class	WED_DocumentWindow : public GUI_Window, public GUI_Listener {
 public:
@@ -55,36 +54,26 @@ public:
 
 	virtual	bool	Closed(void);
 	virtual	void	PanelButton(void);
-	virtual	void	GLReshaped(int inWidth, int inHeight);
 
 	WED_MapPane *	GetMapPane(void) { return mMapPane; }
-	WED_HierarchyPanel *	GetHierarchy(void) { return mHierarchy; }		// for tests
+	WED_HierarchyPanel *	GetHierarchy(void) { return mHierarchy; }		// these two for tests
+	WED_PropertyPanel *		GetProperties(void) { return mProperties; }
 
 private:
 
-	void			PlaceSplitters(void);
-	void			KeepMovedSplitters(void);
-	int				RightWidth(void);
-	int				WidthOnScreen(int wanted);
-	int				WantedWidth(int on_screen);
+	void			EndEdits(bool save);			// in all panels, before anything else is done with the document. Else what is typed is dropped.
 
-	int							mStoredWidth = 0;		// for which the splitters were stored
 	int							mStoredSplit[4];		// library, map, properties, library preview: positions in the window with its panels.
-														// Only the second is used here, and changed by the user or Restore Panes. The others are those of older versions.
-	int							mOldSplitRoom[3];		// between the first and the second, and above the last two, when the document was opened
-	int							mOpenedWidth = 0;		// what the system made of the stored one
-	int							mRoom;					// for map and properties in a window of that width with the panels of now
-	int							mPlacedRight;			// width of the properties as shown, until the user moves the splitter
+														// Older versions have splitters there. The second is also the width of the properties at first.
+	int							mOldSplitRoom[4];		// what each of these left up to the next one or the edge, when the document was opened
 	WED_Document *				mDocument;
 	WED_MapPane *				mMapPane;
 	WED_MapPreviewPane *		mMapPreviewPane;
 	WED_MapPreviewWindow *		mMapPreviewWindow;
-	WED_TCEPane *				mTCEPane;
 
-	GUI_Splitter *				mMainSplitter2;
 	WED_LibraryPanel *			mLibraryPanel;
 	WED_HierarchyPanel *		mHierarchy;
-	int							mAutoOpen;				// if the mouse has made the property panes wider, for now
+	WED_PropertyPanel *			mProperties;
 };
 
 #endif

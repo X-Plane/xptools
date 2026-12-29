@@ -301,10 +301,7 @@ WED_MapPane::WED_MapPane(GUI_Commander * cmdr, double map_bounds[4], IResolver *
 
 	archive->AddListener(mMap);
 
-	// This is a band-aid.  We don't restore the current tab in the tab hierarchy (as of WED 1.5) so we don't get a tab changed message.  Instead we just
-	// are always in the selection tab.  So mostly that means the defaults for things like filters are fine, but for the ATC layer it needs to be off!
-	mATCLayer->ToggleVisible();
-	mBdyLayer->ToggleVisible();
+	SetTabFilterMode(mTabFilterMode);			// the layers for ATC and boundaries are hidden in it. No other mode is stored.
 }
 
 GUI_Pane *	WED_MapPane::GetTopBar(void)
@@ -323,12 +320,6 @@ WED_MapPane::~WED_MapPane()
 	delete mTextTable;
 	delete mInfoAdapter;
 
-}
-
-int		WED_MapPane::MouseMove(int x, int y)
-{
-	DispatchHandleCommand(wed_autoClosePane);
-	return 1;
 }
 
 void WED_MapPane::SetResource(const string& r, int res_type)
@@ -516,10 +507,6 @@ void	WED_MapPane::ReceiveMessage(
 			t = mTools[i];
 		mMap->SetTool(t);
 		mInfoAdapter->SetTool(t);
-	}
-	else
-	{
-		SetTabFilterMode(inParam);
 	}
 }
 

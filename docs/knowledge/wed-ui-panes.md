@@ -62,7 +62,7 @@ empty input.
 `WED_MapPane` is a `GUI_Commander` but does **not** override `HandleCommand`. Its handlers are
 named `Map_HandleCommand` / `Map_CanHandleCommand`, and the only caller is the `default:` branch
 of `WED_DocumentWindow`'s switch. That is why View-menu commands work while the property table
-has focus. The TCE pane's equivalents are never forwarded, so they are dead code (see
+has focus. `WED_TCEPane` has equivalents that nobody calls (see
 [wed-map-and-tce.md](wed-map-and-tce.md#wedtce-where-it-really-differs-from-wedmap)).
 
 ### WED's own text fields take Cut/Copy/Paste/Clear/Select All, but not Undo
@@ -109,14 +109,10 @@ draw lock/eye icons and to show inherited state as `bool_partial`, using `AnyLoc
 `WED_Thing.cpp`. If you rename one, its cell silently becomes a plain checkbox. `WED_HierarchyModel` asks for these two and `"Name"` by name as well. Property names that
 start with `.` are hidden from the Selection tabs (`RecalculateColumns`).
 
-### Tab order in the property tab pane is an implicit enum
-`WED_DocumentWindow` adds the tabs Selection, Pavement, Taxi+Routes, Lights+Marking, 3D+Objects,
-Exclusion+Boundary, Texture. `WED_MapPane` listens to the `GUI_TabPane` and handles **any
-non-toolbar message** as `SetTabFilterMode(inParam)`. That value must line up with the
-`tab_*` enum in `WED_MapPane.h`. Each mode also has a `wed_Map*` command, in View→Map Mode. These change the map
-but not the tab, so ask `GetTabFilterMode` for the mode, never the tabs. All six property
-tabs are identical. The per-tab behavior comes entirely from the map's
-hide and lock filters.
+### The order of the map's modes is an implicit enum
+`tab_*` in `WED_MapPane.h`, `kModes` in `WED_PropertyPanel.qt.cpp` and the `wed_Map*` commands (View→Map Mode) go together. **The map has the mode:** ask
+`WED_MapPane::GetTabFilterMode`, never the tabs. A tab only sends the command, and after each `wed_Map*` command `WED_DocumentWindow::HandleCommand` calls
+`WED_PropertyPanel::ShowMode`. A new place that calls `SetTabFilterMode` by itself has to do that too. What a mode does is all in the map's hide and lock filters.
 
 ### Destruction order: panes outlive the document's managers
 `gui_Close` or the window's close box calls `WED_Document::TryClose` (save prompt), which calls
@@ -126,8 +122,8 @@ dead list, so the async path is effectively cancelled. `~WED_Document` deletes
 message `WED_DocumentWindow::ReceiveMessage` does `delete this`, and `WED_StartWindow` takes it out
 of `sDocs`, so `IsOpen` is false and the package can be renamed again. So every pane is destroyed after the texture, resource, and library managers are gone,
 but while `mArchive` is still alive (it is a member and is destroyed after the dtor body). Pane
-destructors must not touch those managers. `~WED_PropertyPane` and `~WED_PropertyTable` are empty, and `~WED_LibraryPanel` only
-touches its widgets. `GUI_Broadcaster`'s dtor detaches its listeners, so the panel's listener registration on the dead
+destructors must not touch those managers. `~WED_LibraryPanel` only touches its widgets, and `~WED_PropertyPanel` detaches the model
+and the texture editor (test: `closeWithTheTextureShown`). `GUI_Broadcaster`'s dtor detaches its listeners, so the panel's listener registration on the dead
 `WED_LibraryMgr` is safe. Also, the window is gone by the time `HandleCommand(gui_Close)` returns 1. Never touch a
 member after `TryClose()`. `WED_DocumentWindow::Closed()` returns `false` because the close
 happens through the document.
@@ -183,28 +179,25 @@ implementations live in `WED_GroupCommands.cpp`.
 One window per open package. `WED_StartWindow::HandleCommand(wed_OpenPackage)` constructs a
 `WED_Document` and a `WED_DocumentWindow`, with the **app** as commander parent (`GetCmdParent()`
 of the start window, not the start window itself). The pair is tracked in the static `sDocs` so a
-second open just `Show()`s the existing window. The library and its preview (`WED_LibraryPanel`) are two Qt dock panels, one below the other, and the hierarchy (`WED_HierarchyPanel`) is a tab behind the library. All else is in the
-OpenGL area in the middle: a `GUI_Packer` with the map's top bar, and a `GUI_Splitter`. In the code, `gui_Split_Horizontal` means a
-left/right split ("BEWARE! HORIZONTAL IS VERTICAL"). From left to right:
-- `WED_MapPane`
-- property side: a `GUI_TabPane` (6 × `WED_PropertyPane` plus `WED_TCEPane` as the "Texture" tab), over the whole height.
+second open just `Show()`s the existing window. Around the map there are Qt dock panels: at the left the library and its preview (`WED_LibraryPanel`), one below the other, and
+the hierarchy (`WED_HierarchyPanel`), a tab behind the library; at the right the properties (`WED_PropertyPanel`). The OpenGL area in the middle is a `GUI_Packer` with the map's
+top bar and `WED_MapPane`, nothing else.
 
 Cross-wiring happens in the constructor and depends on order. The map is made before the library panel, which
-gets it in its constructor and gives it the selected item. `prop_tabs->AddListener(mMapPane)`
-connects tab changes to the map filter. Each property pane registers its `WED_PropertyTable` as a
-listener on the archive. Splitter positions, window rect, map state, preview-window state,
+gets it in its constructor and gives it the selected item. The window has its size before the first panel is made, as the width of the properties comes from the file, and the preview gets two fifths of the height. The properties
+are made last, and get the map's mode. Each panel is a
+listener on the archive. The old splitters, window rect, map state, preview-window state,
 hierarchy-closed set, and export target round-trip through doc prefs on `msg_DocWillSave` /
 `msg_DocLoaded` (`window/*`, `PropertyPane0/Closed`, `doc/export_target`). `gExportTarget` is a
 **global**, so the export target of whichever document loaded or saved last applies. The window also
 writes `doc/xml_compatibility` and warns on open when the file came from a newer WED.
 A window whose position the system doesn't tell (Wayland, `XWin::HasKnownPosition()`) keeps the stored one when it is
 saved, and a document without a stored size opens maximized. So does one with `window/maximized` 1, which each save writes
-as 0 or 1; a full screen, which the green button of a Mac gives, is stored as 1 too. `window/width` and the splitters are then those of the maximized window, so "restore down" after opening gives a window about as large as the screen. If a file has its own
+as 0 or 1; a full screen, which the green button of a Mac gives, is stored as 1 too. `window/width` is then that of the maximized window, so "restore down" after opening gives a window about as large as the screen. If a file has its own
 `window/width`, the flag is read from the file only: files of older versions have none, and would get that of the document that was saved last. Older versions ignore the flag but
 write it back as it was, so a file made smaller there still opens maximized here. The constructor builds everything in a hidden window and calls `Show()` once
 the window has its size and panel layout. `Maximize` comes after `SetBoundsSafe`, as `XWin::Resize` ends the maximized state. Don't show it earlier: on X11 a slow window manager then still sends an older size, and Qt makes a
-wide panel narrower for good. KWin on X11 maximizes a window that fills the whole screen when it appears; the stored size stays as it is, but a save then stores it as maximized. The splitters are stored in pixels, so they only fit the size that
-was saved with them.
+wide panel narrower for good. KWin on X11 maximizes a window that fills the whole screen when it appears; the stored size stays as it is, but a save then stores it as maximized.
 
 The layout of the dock panels is per user, not per document: Qt's `saveState()` in the global pref `qt/document_panels`, read by the constructor and
 written by the destructor, so the document that closes last decides. Raise `XWinQtImpl::layout_version` in `XWin.qt.h` when WED gets other panels; stored layouts are then forgotten. View > Restore
@@ -213,22 +206,20 @@ Frames (`wed_RestorePanes`) restores the state from when the panels were added.
 `GUI_Window::SetBoundsSafe` puts a window entirely on one screen and shrinks it if necessary, unless it covers two
 (`XWin::LimitToScreen`). That must not reach the file: store
 `GUI_Window::GetBoundsToStore`, not `GetWindowLoc` and `GetBounds`. It returns what `SetBoundsSafe` was given until the user moves or
-resizes the window. A maximized window also keeps its stored size, unless it is wider than that, or on a screen where no part of the window was (test: `maximizedOnTheSecondScreen`, with `SCREENS=2` for `headless.sh`): a file from a larger screen would lose the width of its panes there. On Wayland a window that is made smaller within the first second was made so by the system.
+resizes the window. A maximized window also keeps its stored size, unless it is wider than that, or on a screen where no part of the window was (test: `maximizedOnTheSecondScreen`, with `SCREENS=2` for `headless.sh`): a file from a larger screen would lose its size there. On Wayland a window that is made smaller within the first second was made so by the system.
 
-**Splitters** (`mStoredSplit` in `WED_DocumentWindow`) are positions in the whole client area, with the panels, while the panes live in the smaller
-canvas. So `main_split2` really says how wide the property panes are, with the gap before them: client width minus its value.
-- The window keeps what the user *wants* of `main_split2`. Only loading, a drag (`KeepMovedSplitters`) and Restore Frames change that. What is shown is worked out from it at
-  each change of size (`PlaceSplitters`), so the panes come back when the window grows or a panel closes. Never read the shown position back for the file.
-- With too little room the map gives way first, down to `MIN_MAP_WIDTH`, then the property panes, down to `MIN_RIGHT_WIDTH`. `MIN_CONTENT`
-  (300 x 200, the least size of the content beside the panels) is the sum of both widths, so change it with them.
-- `main_split`, `prop_split` and `prev_split` place nothing any more. They are still written for older versions of WED as they were read, limited so that those show no pane of
-  no size (`OldSplit`). `prop_split` was the one between the hierarchy and the properties.
-- Splitters outside the stored size are replaced by the default ones. Opening and saving alone changes none of these values.
+**Splitters** (`window/main_split`, `main_split2`, `prop_split`, `prev_split`): this version has none, but older versions that open the file do. They are positions in the whole client area.
+- They are written as they were read, limited so that an older version shows no pane of no size (`OldSplit`), and are never those of the panels. Opening and saving alone changes none of
+  them. Those outside the stored size are replaced by the default ones of the older versions.
+- The width of the properties in a file (client width minus `main_split2`) is only a start: it counts as long as the user has no stored layout of the panels. `AddPanel` gets it without
+  the line between panel and content.
+- `mMapPane` can get as small as `SetMinContentSize` says, 200 x 200. What has too little room is left to Qt.
 
-`wed_autoOpenPropPane` / `wed_autoClosePane` are menu-less internal
-commands. `WED_PropertyPane::MouseMove` dispatches them when its side is narrower than 100 px, so the window temporarily widens it.
-The library panel has nothing like it. In moderator mode `WED_HierarchyPanel` dispatches `wed_MapATC` or `wed_MapSelection`, with `wed_ZoomSelection`, after a selection. An arrow key in a
-property table no longer does.
+**Open edits:** `WED_DocumentWindow::EndEdits` ends those of all panels: before each command (dropped at Undo and Redo, else saved), at `msg_DocWillClose`, and after a button of the
+panels (`PanelButton`). A new panel with an editor goes in there. A save that isn't a dispatched command has to call it first.
+
+The mouse sends no commands when it moves. In moderator mode `WED_HierarchyPanel` dispatches `wed_MapATC` or `wed_MapSelection`, with `wed_ZoomSelection`, after a selection. An arrow key in the
+properties does not.
 
 ### Command travel: OS menu → handler
 Command ids are the `GUI_MenuItem_t::cmd` values. `gui_*` ids (`GUI/GUI_Menus.h`) start at 1000,
@@ -277,7 +268,7 @@ The same broadcast reaches `WED_DocumentWindow`, which updates the title's dirty
 and TCE (see [wed-map-and-tce.md](wed-map-and-tce.md)).
 
 ### Property table model (`WED_PropertyTable`)
-Only the property tabs use it. It could also show the hierarchy, and some of that is still in it (`mVertical`, `mDynamicCols` and `mSelOnly` are always 1; its functions
+No window uses it any more, only tests; it goes with `WED_PropertyPane` and the old tabs. It could also show the hierarchy, and some of that is still in it (`mVertical`, `mDynamicCols` and `mSelOnly` are always 1; its functions
 for drag and drop and for opening rows do nothing, `GUI_TextTable` wants them). All of it is to go when the properties are Qt widgets.
 - **One column per
   selected object**, in hierarchy order. `RebuildCache` prunes the walk to "selection and its
@@ -330,7 +321,7 @@ A column for each selected object, a row for each property that one of them has.
 - `bigSelection` in `WEDQtTest` measures it against a plain `QStandardItemModel`.
 
 ### Table of properties (`WED_PropertyDelegate.qt.*`)
-`WED_PropertyView`, a `QTableView` of that model, and `WED_PropertyDelegate` with its editors. `WED_PropertyPanel` shows it; no window of WED has that yet. Everything can be edited; for a file `MakeEditor` returns null, and the view asks for one.
+`WED_PropertyView`, a `QTableView` of that model, and `WED_PropertyDelegate` with its editors. `WED_PropertyPanel` shows it. Everything can be edited; for a file `MakeEditor` returns null, and the view asks for one.
 - **`WED_EditView<View>` is what this table and the tree of the hierarchy share:** a view of Qt whose editors write into the document. It refuses `closeEditor` while `WED_IsWriting()`, saves and closes after that write what ended in the middle of it (`commitData`), scrolls to a cell before a key opens its editor,
   ignores a second mouse button, and makes the release itself that a question has swallowed. Put into it what both need.
 - `MakeEditor`, `SetEditor` and `GetEditor` know no table, only a `WED_PropertyCell`. `SetEditor` notes the text that it has put in, and `GetEditor` is false as long as that is still there. So a field that was only looked at saves nothing: the
@@ -398,11 +389,11 @@ A column for each selected object, a row for each property that one of them has.
 - **Files:** `on_file(at, all)` comes from the event loop, so a dialog can run there, and not if the cell is gone by then. Never by Tab or by a repeated key.
 
 ### Properties panel (`WED_PropertyPanel`)
-The choice of the map mode, and below it the table of properties, or in the mode "Texture" the texture editor. A dock panel `properties` at the right. No window of WED has it yet: the old tabs are still there. It follows `WED_HierarchyPanel` in what it owns and how it goes.
+The choice of the map mode, and below it the table of properties, or in the mode "Texture" the texture editor. A dock panel `properties` at the right. It follows `WED_HierarchyPanel` in what it owns and how it goes.
 - **It fills the table from the event loop, never in a message.** `msg_ArchiveChanged` starts a timer of 0 ms, and `Refill` first ends an open edit, which is a command: inside the message that would be one in another. The value goes to the object that it was typed for, since the model still has that one. The current cell then comes back by ID and name, or by the name alone if the object isn't selected any more, and the table doesn't scroll.
 - While something is being written `Refill` does nothing, and `WED_AfterWriting` starts the timer again. There is no note of what was missed: `WouldChange` compares, so one time too often costs little, and after an exception the next message does it.
 - A panel that can't be seen isn't filled. Its `showEvent` starts the timer. That counts behind another tab too, as `SettlePanels` hides the widget there.
-- **Whoever does something else calls `EndEdit` first,** which also ends a drag in the texture editor. **Undo and Redo with false:** they can change the selection, `Refill` would then save the typed value after them, and Redo would be gone.
+- **Whoever does something else calls `EndEdit` first** (`WED_DocumentWindow::EndEdits`), which also ends a drag in the texture editor. **Undo and Redo with false:** they can change the selection, `Refill` would then save the typed value after them, and Redo would be gone.
 - `msg_ArchiveChangedEphemerally` comes for each change in a command, so it only redraws. It also comes once when a command is given up or committed empty, and then the timer starts. Its parameter doesn't tell the two apart, as `StateChanged()` sends `wed_Change_Any` too; `WED_Archive::IsCommandOpen` does. `Refill` does nothing while a command is open: a selection in a drag can be for a moment only, and a typed value can't be saved in another command. After `msg_ArchiveChanged` the horizontal header is redrawn too: it has the names, and `viewport()->update()` doesn't reach it.
 - **The mode belongs to the map.** A tab sends its command, and is shown before that, so that a `ShowMode` from the map in the command has the last word. If nobody takes the command, the old tab comes back. The wheel over the tabs takes no focus, so the panel ends an open edit itself. `MakeModes` and `SetShownMode` are the only functions that know that the control is a `QTabBar`.
 - **Table and texture editor are pages of a `QStackedLayout`,** so the hidden one draws nothing and Tab doesn't go there. The canvas must be in the panel before `AddPanel`, but hidden is enough: Qt chooses the kind of window by all widgets in it (`q_evaluateRhiConfigRecursive`). If the first OpenGL widget came later, Qt would make the window of a floating panel anew. `StackAll`, which only covers the canvas, drew a frame at each change that nobody saw. `setCurrentWidget` takes the focus along, and so ends an open edit; the panel's focus proxy is the page that shows.
@@ -455,7 +446,7 @@ A `QTreeView` over that model, in a dock panel that is a tab behind the library.
   - `startDrag` is our own for the picture under the mouse only. Nothing in it may live on the stack with the view as its parent while `exec` runs, as the document can close then.
 - **Names** are edited with Qt's own triggers and delegate: double-click, F2 (Return on the Mac), Tab goes on with the next row. `edit` first scrolls to the row, which opens its folders: Qt would open an editor without height in a closed folder, and one types a name unseen. A click on the lock or the eye makes that cell the current one, so `currentChanged` goes back to the name's; else F2 would edit nothing.
   - What is typed becomes a step "Change Name" as soon as the editor loses the focus, also when the user switches to another window. That is Qt's doing. **What moves no focus has to call `EndEdit`**: commands (first in `WED_DocumentWindow::HandleCommand`)
-    and closing (`msg_DocWillClose`). The buttons of the panels do it too (`PanelButton`), else a question comes while Qt hides the tree. Undo and Redo drop the text, as saving it would empty the redo list. `wed_autoClosePane` and `wed_autoOpenPropPane` come when the mouse moves, and end nothing.
+    and closing (`msg_DocWillClose`). The buttons of the panels do it too (`PanelButton`), else a question comes while Qt hides the tree. Undo and Redo drop the text, as saving it would empty the redo list.
   - Save is enabled in a document without changes if a name is typed (`HasTypedName`).
   - **`Rename` can show an alert, and its event loop runs inside `QAbstractItemView::commitData`,** which uses the editor afterwards. A `Fill` or `closeEditor` in there deletes the editor, and WED crashes (tried). So while `WED_IsWriting()`, `EndEdit` does nothing,
     messages are only noted in `mMissed`, and `closeEditor` is overridden to do nothing (in `WED_EditView`): Qt calls it too, as its delegate only queues what Return does. With a click or Ctrl+S right after Return, that call runs in the loop of the alert (tried, crash).
@@ -577,7 +568,7 @@ target). This recipe has not been build-tested.
 - [wed-object-model.md](wed-object-model.md): `WED_UndoMgr` and command nesting, `WED_Select` as persistent state, change-mask bits.
 - [wed-entities.md](wed-entities.md): `IPropertyObject` / `PropertyInfo_t`, `WED_PropertyHelper` (including the `SetUnion` aggregates), and the entity property names the panes bind to (`Locked`/`Hidden`/`Name`, `.`-prefixed hidden props, airport metadata).
 - [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md): `WED_LibraryPreview` decodes `.lin` base textures with `LoadBitmapFromAnyFile` and reads the raw `ImageInfo` bytes for line luminance, so it must assume BGR(A) with row 0 at the bottom. Its `.pol`/`.lin` previews go through `WED_TexMgr::LookupTexture`.
-- [wed-map-and-tce.md](wed-map-and-tce.md): `WED_MapPane` (tab filter modes, `Map_*` commands, create tools armed from the library pane), `WED_TCEPane`, `WED_HandleToolBase::PreCommandNotification`, `WED_Colors`.
+- [wed-map-and-tce.md](wed-map-and-tce.md): `WED_MapPane` (tab filter modes, `Map_*` commands, create tools armed from the library pane), `WED_TextureEditor`, `WED_HandleToolBase::PreCommandNotification`, `WED_Colors`.
 - [wed-import-export.md](wed-import-export.md): the File-menu import and export commands, `WED_MetaDataKeys` ordering, `gExportTarget`.
 - [wed-validation.md](wed-validation.md): `wed_Validate` → `WED_ValidateApt`.
 

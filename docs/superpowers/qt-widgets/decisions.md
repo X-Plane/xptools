@@ -383,7 +383,7 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Reason:** with a size hint Qt gave only 220 of the 300. The height counts for the size that the window has then, and Qt shares it out in proportion later. Repairing would need Qt's
   private format (see 26).
 - **Consequence:** every user's panel layout is forgotten once.
-- **Reverse:** `PREVIEW_HEIGHT` in `WED_LibraryPanel.qt.cpp`, `layout_version` in `XWin.qt.h`.
+- **Reverse:** the height given to `AddPanel` in `WED_LibraryPanel.qt.cpp`, `layout_version` in `XWin.qt.h`.
 
 ## 36. The button of a panel behind another tab brings it to the front (2026-12-25, part 7)
 
@@ -1689,6 +1689,18 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **With nothing selected** the table is empty, without a hint, as in the old tabs.
 - **A number that isn't complete** ("-", or nothing) is dropped without a word when something ends the edit, and the old value is back. That is Qt's way, and there is no value to save.
 - **Reverse:** `setAutoScroll` in `WED_PropertyPanel::Refill`; `CanCopy`; `WED_TextureEditor::minimumSizeHint` for the least width. For another control than tabs: `MakeModes` and `SetShownMode` in `WED_PropertyPanel.qt.cpp`, nothing else knows it.
+
+## 172. The properties panel takes the place of the old tabs (2026-12-29, part 9, Task 15)
+
+- **Question:** what becomes of the stored place of the last splitter, and of what the window did for it?
+- **The width in the file** (`window/main_split2`) is where the panel starts for a user who has no stored layout. After that the layout of the panels counts, for all documents, as for the library and the hierarchy.
+- **Layouts that are stored now are forgotten once** (`layout_version` 4), since the panel isn't in them.
+- **All four splitters are still written for older versions,** as they were read. A wider panel isn't written into them.
+- **Restore Frames** brings the panels back to where they started, with the width from the file.
+- **The side doesn't open by itself any more** when the mouse comes over very narrow properties. The panel has a least width, and can be closed and opened at the strip.
+- **The library preview starts with two fifths of the height,** as it did in effect before: the window now has its size before the panels are made, and 300 pixels were too much of a low one.
+- **An open edit is saved before every command, also of the map,** except Undo and Redo, which drop it. The old table kept some edits open during a command.
+- **Reverse:** `EndEdits`, `OldSplit` and the constructor in `WED_DocumentWindow.cpp`.
 
 ## 200. Which files RASTER_DATA may open (2026-12-28, old bugs in files)
 

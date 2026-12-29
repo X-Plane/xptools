@@ -60,7 +60,7 @@ class	WED_SlippyMap;
 class	WED_NWInfoLayer;
 #endif
 
-// The modes of the map: what it shows and locks. In the order of the tabs in WED_DocumentWindow, which send their number.
+// The modes of the map: what it shows and locks. In the order of kModes in WED_PropertyPanel.qt.cpp.
 enum {
 	tab_Selection,
 	tab_Pavement,
@@ -108,7 +108,6 @@ public:
 			int				Map_HandleCommand(int command) 									;
 			int				Map_CanHandleCommand(int command, string& ioName, int& ioCheck) ;
 			int				GetTabFilterMode(void) const { return mTabFilterMode; }		// tab_*
-	virtual	int				MouseMove(int x, int y);
 
 			void			FromPrefs(IDocPrefs * prefs);
 			void			ToPrefs(IDocPrefs * prefs);

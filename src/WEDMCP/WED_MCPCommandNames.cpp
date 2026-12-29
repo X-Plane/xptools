@@ -191,8 +191,6 @@ static const WED_MCPCommandName kCommands[] = {
 	C(wed_AddMetaDataTransitionAlt)
 	C(wed_AddMetaDataTransitionLevel)
 	C(wed_UpdateMetadata)
-	C(wed_autoOpenPropPane)
-	C(wed_autoClosePane)
 	C(wed_HelpManual)
 	C(wed_HelpScenery)
 	C(wed_OSMFixTheMap)

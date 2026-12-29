@@ -60,7 +60,6 @@ public:
 						GUI_Broadcaster *		archive_broadcaster);
 	virtual	~WED_PropertyPane();
 
-	virtual int		MouseMove(int x, int y);
 private:
 
 	GUI_ScrollerPane *				mScroller;

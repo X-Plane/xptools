@@ -16,7 +16,8 @@ class	XWin;
 // - It makes no undo step by itself: only what the user types, picks or drags is one.
 // - Another selection fills the table from the event loop, never in the message of it. A value that is being typed then goes to the object that it was typed for.
 // - Whoever does something else calls EndEdit first. That is also for Undo and Redo, with false: else the value would be saved after them, and Redo be gone.
-// - Delete it before `window`, `parent` and the managers of the document. The archive must still be there. The widgets can stay longer.
+// - Delete it before `window` and `parent`. The archive must still be there, the other managers of the document can be gone if EndEdit was called before that. The widgets can stay longer.
+// - `width` is with the line between the panel and the content of the window.
 class WED_PropertyPanel : public GUI_Listener {
 public:
 								 WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver, int mode, int width, int height);
