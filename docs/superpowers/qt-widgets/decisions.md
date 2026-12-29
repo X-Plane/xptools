@@ -2154,7 +2154,7 @@ Decision 210 adds the file that WED may not replace.
   in a window of 1750, so even a wide window would have no room. The price: in one of about 1050 the map is only 200 wide after such a drop, and the tabs of the properties are still a little cut.
 - **Not Qt's own means:** a drop looks at the size of the panel and at least widths, never at the size hint. A real least width would stop the user from making the panel narrower, and stored narrow layouts from coming back; and Qt
   would still take the width from the neighbour first.
-- **A private header of Qt,** `qmainwindowlayout_p.h`: only there one can see whether a drag, with the animation at its end, is over, and where a panel ends up that is still moving. Without it, it would be a guess with a timer.
+- **A private header of Qt,** `qmainwindowlayout_p.h`: only there one can see whether a drag, with the animation at its end, is over, and where a panel ends up that is still moving. Perhaps it goes without: when a panel docks, Qt sends `topLevelChanged(false)` right before it forgets the drag, so an event posted there comes after the end. Not tried.
 - **Not changed:** borders that the user drags, stored layouts, Restore Frames, and a panel that is hidden with its button: the neighbour gets its room, and both have their old widths when it is shown again.
 - **Reverse:** `SettleMove`, its call in `XWinQtImpl::event`, and what only it needs.
 
