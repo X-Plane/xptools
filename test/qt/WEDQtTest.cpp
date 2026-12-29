@@ -419,6 +419,28 @@ static void		SayRow(void)
 	if (say) fprintf(stderr, "ROW    : %s\n", row ? row : "");
 }
 
+// How often the helpers ran and how long, since this was last said. For run_wed_tests_here.py, which adds it up. Front is also a part of NewDoc, and counts in both. A row that crashes says nothing.
+struct Spent {
+	struct Sum { int times = 0; double ms = 0; };
+	static inline map<string, Sum>	sums;
+	const char *	what = nullptr;
+	QElapsedTimer	clock;
+
+	explicit Spent(const char * w) : what(w)	{ clock.start(); }
+	~Spent()
+	{
+		Sum& s = sums[what];
+		++s.times;
+		s.ms += clock.nsecsElapsed() / 1e6;
+	}
+	static void	Say(void)
+	{
+		if (qEnvironmentVariableIsSet("WEDQTTEST_SAY_ROWS"))
+			for (auto& [name, s] : sums) fprintf(stderr, "SPENT  : %s %d %.1f\n", name.c_str(), s.times, s.ms);
+		sums.clear();
+	}
+};
+
 static QString	ThisProgram(void)		// also without a QApplication. On the Mac GetApplicationPath is the folder of the bundle.
 {
 	return QString::fromStdString(GetApplicationPath()) + (APL ? "/Contents/MacOS/WEDQtTest" : "");
@@ -3135,6 +3157,7 @@ class RunningWEDTests : public QObject {
 
 	Doc		NewDoc(void)
 	{
+		const Spent spent("NewDoc");
 		Doc doc;
 		gPackageMgr->Rescan();
 		doc.name = NewPackage();
@@ -3160,6 +3183,7 @@ class RunningWEDTests : public QObject {
 	// Only makes sure that the document has the keyboard, and asks for it if need be. So it doesn't show that WED itself has activated the window.
 	void	Front(const Doc& doc)
 	{
+		const Spent spent("Front");
 		XWinQtImpl * im = ImplOf(doc.w);
 		if (im->isMinimized()) im->setWindowState(im->windowState() & ~Qt::WindowMinimized);		// some window managers do that to it with its dialog
 		if (!HasFocus(im)) im->raise();
@@ -3329,6 +3353,7 @@ class RunningWEDTests : public QObject {
 
 	void	CloseAll(void)
 	{
+		const Spent spent("CloseAll");
 		sSaveAnswers.clear();
 		WED_Document::TryCloseAll();
 		QTRY_COMPARE(WED_StartWindow::CountOpenDocuments(), 0);
@@ -3604,6 +3629,7 @@ private Q_SLOTS:
 #if APL
 		const auto drain = qScopeGuard([this] { mPool.reset(); });
 #endif
+		const auto say = qScopeGuard(&Spent::Say);
 		gFileStepHook = nullptr;
 		sWhileWriting = nullptr;
 		// CI shows the longest ones

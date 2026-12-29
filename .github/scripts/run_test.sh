@@ -27,13 +27,15 @@ others() {
 	echo "--- $(lines -c '^SKIP') skipped ---"; lines '^SKIP' | sed 's/^SKIP *: //' | cut -c1-200
 	echo "--- longest tests ---"
 	awk '/^TIME /' "$log" | tr -d '\r' | sort -k3 -n -r | awk 'NR <= 12'
+	local sums=$(lines '^SUM ')
+	[[ ! $sums ]] || printf '%s\n' "--- all rows of a test together, and the helpers ---" "$sums"
 }
 {
 	[[ ! $wrong ]] || echo "$wrong"
 	if [[ $status -ne 0 ]]; then		# first all names, as there may be no room for everything
 		echo "$(lines -c '^PASS') passed, $(lines -c '^FAIL!') failures:"
 		lines '^FAIL!' | sed -E 's/^FAIL! *: (RunningWEDTests::)?//; s/\).*/)/' | cut -c1-100 | uniq | tr '\n' ' ' | fold -s -w 390; echo
-		echo "--- end of the output ---"; tr -d '\r' < "$log" | tail -8
+		echo "--- end of the output ---"; lines -v '^SUM ' | tail -8
 		echo "--- failures ---"
 	fi
 	# A failure with its values and its place, what was open then, and where a test hangs

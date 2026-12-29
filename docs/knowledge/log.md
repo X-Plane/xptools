@@ -323,3 +323,4 @@
 2026-12-29 | fix | WEDQtTest on the Mac: an autorelease pool for each row, as closed windows stayed to the end → gui-framework.md
 2026-12-29 | update | On the Mac a click outside a popup only closes it, now checked; how a full screen begins and ends there → gui-framework.md
 2026-12-29 | fix | Texture editor on the Mac: the check box of a tool no longer takes room from the tools → wed-map-and-tce.md
+2026-12-29 | update | `run_wed_tests_here.py` sums up the times of the tests and of `NewDoc`, `Front` and `CloseAll` → gui-framework.md

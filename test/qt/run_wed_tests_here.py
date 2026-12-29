@@ -5,13 +5,13 @@ usage: run_wed_tests_here.py <program> [tests]
 
 A test that hangs, blocks the main thread or crashes ends only itself: this says where it was and starts the program again with the rows and the
 tests after it. A test in which three rows do that loses its other rows.
-Prints what the program prints, with one FAIL! line for each of these, so run_test.sh can read and count them. TIME_LIMIT is for all together, in seconds. This
+Prints what the program prints except for its SPENT lines, with one FAIL! line for each of these, so run_test.sh can read and count them. TIME_LIMIT is for all together, in seconds. This
 stops a minute earlier, so that run_test.sh doesn't stop it first where there is a timeout.
 
 On Windows the tests run in parts (TakePart in WEDQtTest.cpp), JOBS of PARTS at the same time, each on a desktop of its own that nobody sees. What a part prints
 comes when it is over. All desktops have the same clipboard, so the tests that use it are all in the first part; the user's is overwritten. The part "alone" comes last.
 """
-import concurrent.futures, glob, json, os, queue, re, shutil, signal, subprocess, sys, tempfile, threading, time
+import collections, concurrent.futures, glob, json, os, queue, re, shutil, signal, subprocess, sys, tempfile, threading, time
 
 WINDOWS = sys.platform == "win32"
 if WINDOWS:
@@ -32,6 +32,20 @@ def say(text):
         return
     sys.stdout.write(text + "\n")
     sys.stdout.flush()
+
+class Sums:
+    """Seconds and how often, by name, of all starts of the program and all parts"""
+    def __init__(self):
+        self.all, self.lock = collections.defaultdict(lambda: [0.0, 0]), threading.Lock()
+    def add(self, name, seconds, times):
+        with self.lock:
+            self.all[name][0] += seconds
+            self.all[name][1] += times
+    def show(self, what, count=None):
+        for name, (seconds, times) in sorted(self.all.items(), key=lambda s: -s[1][0])[:count]:
+            say("SUM    : %7.1f s in %4d %s %s" % (seconds, times, what, name))
+
+tests_took, helpers_took = Sums(), Sums()
 
 def frames(names):
     """The innermost first, some in each line, as an annotation cuts a line at 400 characters."""
@@ -142,6 +156,14 @@ def run(program, tests, end):
     threading.Thread(target=read, daemon=True).start()
     entered = set()
     test, row, finished, crashed, failed, told, stopped, looked, last = None, "", False, False, False, False, False, False, time.monotonic()
+    whole, began, rows = "", last, 0
+    def add_up():
+        """What came since the last call belongs to this test, also if it ended the program."""
+        nonlocal began, rows
+        now = time.monotonic()
+        if test:
+            tests_took.add(whole, now - began, rows)
+        began, rows = now, 0
     current = lambda: "%s(%s)" % (test, row) if test else "the start of the program, before the first test,"
     while True:
         try:
@@ -160,14 +182,20 @@ def run(program, tests, end):
             continue
         if line is None:
             break
-        say(line)
         last, looked = time.monotonic(), False
+        m = re.fullmatch(r"SPENT  : (\w+) (\d+) (\d+\.\d+)", line)
+        if m:
+            helpers_took.add(m[1], float(m[3]) / 1000, int(m[2]))
+            continue
+        say(line)
         m = re.match(r"^INFO   : \w+::(\w+)\(.*\) entering", line)
         if m:
-            test, row = m[1], ""
+            add_up()
+            test, row, whole = m[1], "", line[9:].split("(")[0]
             entered.add(test)
         elif line.startswith("ROW    : "):
-            row = line[9:]
+            add_up()
+            row, rows = line[9:], 1
         finished |= line.startswith("********* Finished testing")
         crashed |= line.startswith("CRASHED: ")
         failed |= line.startswith("FAIL!")
@@ -178,6 +206,7 @@ def run(program, tests, end):
     if stopped:
         kill()
     code = p.wait()
+    add_up()
     if finished and not stopped:
         if crashed or code < 0 or code > 255 or code and not failed:
             say("FAIL!  : the program crashed after its last test, exit code %d" % code)
@@ -297,8 +326,12 @@ def main():
     if unknown:
         sys.exit("FAIL!  : no test has the name " + ", ".join(unknown))
     if WINDOWS:
-        return 0 if run_parts(program, all_tests, wanted, end) else 1
-    return 0 if run_all(program, [t for t in all_tests if not wanted or t[1] in wanted], end) else 1
+        good = run_parts(program, all_tests, wanted, end)
+    else:
+        good = run_all(program, [t for t in all_tests if not wanted or t[1] in wanted], end)
+    tests_took.show("rows of", 25)
+    helpers_took.show("calls of")
+    return 0 if good else 1
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
