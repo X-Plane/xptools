@@ -829,6 +829,8 @@ on the window that has the menu (both kinds of window pass them to `GUI_Applicat
 - **On Linux the desktop shows its own file picker, through its portal over D-Bus** (decision 260). Without a portal it is Qt's own dialog.
   - `QFileDialog::exec()` waits for the portal's answer for ever, even if the portal has died, and `reject()` doesn't end it, only the signal `reject` of Qt's
     `QPlatformDialogHelper`. So `ExecFileDialog` watches the owner of the portal's name: another portal can take it over, and then it is never unregistered.
+  - Qt listens for the portal's answer only after the portal has taken the call. One that fails at once has answered by then, and with a busy main thread Qt misses it and waits for ever. `ExecFileDialog`
+    listens from before the call and ends the dialog then.
   - Qt asks for the portal's version at start-up and takes the answer in the event loop, so a picker before that would be Qt's own.
   - If the portal can't show its picker, Qt's own comes instead. The answer is like that to a user who closes the picker (2 for GTK's), so what ends within half a second counts as that.
   - `test_portal.cpp` has a portal of its own, on a D-Bus of its own. All other tests run without a portal (`headless.sh`) or with `AA_DontUseNativeDialogs`.

@@ -83,8 +83,8 @@ public:
 				return true;
 			}
 			bus.send(m.createReply(QVariant::fromValue(QDBusObjectPath(kRequest))));
-			const bool late = title == "cancel" || title == "die" || title == "takeover";		// as a user would, or after the time in which a failure is noticed
-			QTimer::singleShot(late ? 900 : 100, this, [bus, title, folder, multiple = options["multiple"].toBool()]() mutable
+			const bool late = title != "broken" && title != "busy" && title != "empty";		// as a user would, or after the time in which a failure is noticed. So the picker is open for many ticks
+			QTimer::singleShot(late ? 900 : title == "busy" ? 0 : 100, this, [bus, title, folder, multiple = options["multiple"].toBool()]() mutable
 			{
 				if (title == "die") _Exit(0);
 				if (title == "takeover")
@@ -97,7 +97,7 @@ public:
 					if (title != "empty" && (uris.isEmpty() || multiple))
 						uris << QString::fromUtf8(QUrl::fromLocalFile(folder + '/' + QString::fromUtf8(name)).toEncoded());
 				QDBusMessage response = QDBusMessage::createSignal(kRequest, "org.freedesktop.portal.Request", "Response");
-				response << (title == "cancel" ? 1u : title == "broken" ? 2u : 0u) << QVariantMap { { "uris", uris } };
+				response << (title == "cancel" ? 1u : title == "broken" || title == "busy" ? 2u : 0u) << QVariantMap { { "uris", uris } };
 				bus.send(response);
 			});
 		}
@@ -184,16 +184,22 @@ int	PortalClient(const string& mode)
 			printf("no portal\n");
 
 		QTimer look;
-		QObject::connect(&look, &QTimer::timeout, [&look]
+		int before = -1;				// ticks when Qt's own dialog was first seen open
+		QElapsedTimer open;
+		QObject::connect(&look, &QTimer::timeout, [&]
 		{
 			QFileDialog * d = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
 			if (!d || d->testAttribute(Qt::WA_DontShowOnScreen)) return;
+			if (before < 0) { before = w.ticks; open.start(); }
+			if (w.ticks < before + 3 && open.elapsed() < 5000) return;		// the timer must run while it is open, however late that was
+			if (w.ticks < before + 3) printf("the timer stands still: ");
 			look.stop();
 			printf("own dialog \"%s\" %s\n", qPrintable(d->windowTitle()), d->directory().path().toUtf8().constData());
 			d->reject();
 		});
-		look.start(200);
+		look.start(50);
 
+		if (mode == "busy") QTimer::singleShot(0, [] { QThread::msleep(200); });		// the answer is there before Qt listens for it
 		const string folder = getenv("PORTAL_TEST_FOLDER");
 		char path[1024] = "old";
 		if (mode == "multi")
@@ -298,8 +304,8 @@ private Q_SLOTS:
 		QTest::newRow("folder")	<< "OpenFile \"folder\" button=Choose multiple=0 directory=1"	<< QStringList { "result 1 DIR" + a };
 		QTest::newRow("save")	<< "SaveFile \"save\" button=Choose multiple=0 directory=0"		<< QStringList { "result 1 DIR" + a };
 		QTest::newRow("cancel")	<< "OpenFile \"cancel\" button=Choose multiple=0 directory=0"	<< QStringList { "result 0 " };
-		// Those that don't work, with Qt's own dialog after them: refused, can't be shown, "accepted" without a file, the portal ends, another takes its place
-		for (const char * how : { "fail", "broken", "empty", "die", "takeover" })
+		// Those that don't work, with Qt's own dialog after them: refused, can't be shown, the same while WED is busy, "accepted" without a file, the portal ends, another takes its place
+		for (const char * how : { "fail", "broken", "busy", "empty", "die", "takeover" })
 			QTest::newRow(how)	<< QString("OpenFile \"%1\" button=Choose multiple=0 directory=0").arg(how) << QStringList { QString("own dialog \"%1\" DIR").arg(how), "result 0 " };
 	}
 

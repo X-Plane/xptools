@@ -358,3 +358,4 @@
 2026-12-29 | fix | On Wayland Qt could believe for good that no window has the keyboard, after a window that was open only for a moment; `RepairFocus` corrects it. Tests answer a real box only once it has the keyboard → gui-framework.md, decision 262
 2026-12-29 | fix | `RepairFocus` also corrects Qt on Wayland when a popup that is only hidden has kept the focus, not only when no window has it → gui-framework.md, decision 262
 2026-12-29 | update | `WEDQtTest --crash` turns core dumps off only where it crashes on purpose; decision 261 says that panels placed too early are stored for later documents
+2026-12-29 | fix | WED no longer hangs if the desktop portal answers a file picker before Qt listens for it, as one does that fails at once → gui-framework.md, decision 260
