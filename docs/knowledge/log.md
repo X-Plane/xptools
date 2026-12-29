@@ -287,3 +287,5 @@
 2026-12-29 | correction | A choice without a name (-1) no longer crashes Save; what is still open → wed-entities.md, wed-import-export.md, punch list
 2026-12-29 | fix | Save writes a complete new file and then replaces `earth.wed.xml` and the backup, asks before it writes over a file in a read-only folder, and keeps permissions; `Panic` too → wed-object-model.md, wed-core-services.md, utils-platform-and-files.md, punch list
 2026-12-29 | fix | Save asks before it writes over a file that it may not replace, works with long paths, and deletes nothing after a step that may be done all the same; new names `earth.wed.new` and `.old` → wed-object-model.md, utils-platform-and-files.md, decisions 210-212, punch list
+2026-12-29 | fix | Members of a set that this WED doesn't know are told at the first save after reading → wed-entities.md, punch list
+2026-12-29 | fix | Import of a DSF or its text: the log names type, place and line of what is left out, never "nan"; headings beyond 360 and text behind an exclusion zone come in again → wed-import-export.md

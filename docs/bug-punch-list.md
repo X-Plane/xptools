@@ -68,7 +68,7 @@ See [wed-object-model.md](knowledge/wed-object-model.md#format-compatibility-rul
 
 ### A choice that WED has no name for (-1) is still unsafe outside of Save
 From source, 2026-12-29. `Save` leaves such a value out and tells the user (decision 203). What is left:
-- a `WED_PropIntEnumBitfield` with such a member writes -1 (`ENUM_ExportSet`), which reads back as all members, and the user isn't told;
+- a `WED_PropIntEnumBitfield` with such a member writes -1 (`ENUM_ExportSet`), which reads back as all members, and the user is only told after it has been read back;
 - `WED_AirportNode::GetResource`, `WED_TaxiRoute::GetNthProperty` (runway) and `WED_MCPDocJson.cpp` use the NULL of `ENUM_Desc(-1)`.
 No import is known that puts -1 into a bitfield: the XML reader and apt.dat import filter it.
 See [wed-object-model.md](knowledge/wed-object-model.md#format-compatibility-rules-non-obvious).

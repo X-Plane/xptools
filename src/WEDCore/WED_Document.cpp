@@ -474,6 +474,16 @@ string	WED_Document::WriteOverMainFile(const string& xml, const char * why, stri
 	return msg;
 }
 
+// A line for the user, and one for the log
+static string	left_out_line(WED_Thing * t, const char * prop)
+{
+	if (*prop == '.') ++prop;								// hidden in the UI
+	string name;
+	t->GetName(name);
+	LOG_MSG("E/Doc not in the file, no valid value: %s of object %d, %s '%s'\n", prop, t->GetID(), t->HumanReadableType(), name.c_str());
+	return string(t->HumanReadableType()) + " '" + name + "': " + prop + "\n";
+}
+
 bool	WED_Document::Save(void)
 {
 	BroadcastMessage(msg_DocWillSave, reinterpret_cast<uintptr_t>(static_cast<IDocPrefs *>(this)));
@@ -547,9 +557,16 @@ bool	WED_Document::Save(void)
 		DoUserAlert((string("Saved. But WED can't renew the backup '") + bakXML + "'" + (FILE_exists(bakXML.c_str()) ? ", so it's still an older version." : ".") +
 			"\nClose other programs that use it, and check that there is enough room on the disk and that the path isn't too long.").c_str());
 	if (!written_over) mToldNoBackup = no_backup;
-	if (left_out != mLeftOut)								// once, not at each save
+	string not_read;
+	for (auto& n : mNotRead)
+		if (WED_Thing * t = dynamic_cast<WED_Thing *>(mArchive.Fetch(n.first)))
+			not_read += left_out_line(t, n.second);
+	mNotRead.clear();
+	if (left_out != mLeftOut || !not_read.empty())			// once, not at each save
 	{
-		mLeftOut = left_out;
+		if (left_out == mLeftOut) left_out.clear();
+		else mLeftOut = left_out;
+		left_out += not_read;
 		if (!left_out.empty())
 		{
 			const int count = std::count(left_out.begin(), left_out.end(), '\n');
@@ -557,11 +574,16 @@ bool	WED_Document::Save(void)
 			for (int n = 0; n < min(count, 5); ++n) end = left_out.find('\n', end) + 1;
 			DoUserAlert(("Saved. But these settings have no valid value, so they are not in the file:\n" + left_out.substr(0, end) +
 				(count > 5 ? "and " + to_string(count - 5) + " more. WED_Log.txt has all of them.\n" : "") +
-				"When you open the scenery again, they have their default values.").c_str());
+				"When you open the scenery again, they have their default values, or are without that choice.").c_str());
 		}
 	}
 	return true;
 }
+
+struct unnamed_t : public vector<pair<WED_PropertyHelper *, const char *> > {
+	unnamed_t()		{ gUnnamedValues = this; }
+	~unnamed_t()	{ gUnnamedValues = nullptr; }
+};
 
 string	WED_Document::ReadXML(const string& fname, bool keep)
 {
@@ -577,6 +599,7 @@ string	WED_Document::ReadXML(const string& fname, bool keep)
 		mArchive.BroadcastMessage(msg_ArchiveChanged, wed_Change_Any);		// the objects have moved in memory
 	};
 
+	unnamed_t unnamed;
 	string result;
 	mUndo.__StartCommand("Revert from Saved.", __FILE__, __LINE__);
 	try {
@@ -594,7 +617,13 @@ string	WED_Document::ReadXML(const string& fname, bool keep)
 	if (!result.empty())
 		LOG_MSG("E/Doc Error reading XML %s\n", result.c_str());
 	if (keep && result.empty())
+	{
 		mUndo.CommitCommand();
+		mNotRead.clear();
+		for (auto& u : unnamed)
+			if (WED_Thing * t = dynamic_cast<WED_Thing *>(u.first))
+				mNotRead.insert(make_pair(t->GetID(), u.second));
+	}
 	else
 		put_back();
 	return result;
@@ -683,6 +712,7 @@ void	WED_Document::Revert(void)
 		// need.  (Currently only current airprt is set in the key-value lookup.)
 
 		mDocPrefs.clear();
+		mNotRead.clear();
 		mUndo.__StartCommand("Revert from Saved.", __FILE__, __LINE__);
 		mArchive.ClearAll();
 		// Root object anchors all WED things and supports named searches. With its number, as reading the backup has used up some.
@@ -1082,10 +1112,7 @@ bool		WED_Document::ReadPrefInternal(const char * in_key, unsigned type, string 
 
 string		WED_Document::WriteXML(FILE * xml_file)
 {
-	struct unnamed_t : public vector<pair<WED_PropertyHelper *, const char *> > {
-		unnamed_t()		{ gUnnamedValues = this; }
-		~unnamed_t()	{ gUnnamedValues = nullptr; }
-	} unnamed;
+	unnamed_t unnamed;
 
 	//print to file the xml file passed in with the following encoding
 	fprintf(xml_file,"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
@@ -1116,16 +1143,10 @@ string		WED_Document::WriteXML(FILE * xml_file)
 	vector<string> lines;
 	for (auto& u : unnamed)
 	{
-		const char * prop = u.second + (*u.second == '.');		// hidden in the UI
 		if (WED_Thing * t = dynamic_cast<WED_Thing *>(u.first))
-		{
-			string name;
-			t->GetName(name);
-			lines.push_back(string(t->HumanReadableType()) + " '" + name + "': " + prop + "\n");
-			LOG_MSG("E/Doc not in the file, no valid value: %s of object %d, %s '%s'\n", prop, t->GetID(), t->HumanReadableType(), name.c_str());
-		}
+			lines.push_back(left_out_line(t, u.second));
 		else
-			lines.push_back(string(prop) + "\n");
+			lines.push_back(string(u.second + (*u.second == '.')) + "\n");
 	}
 	sort(lines.begin(), lines.end());							// objects are in no fixed order, and Save compares this with the last one
 	string left_out;

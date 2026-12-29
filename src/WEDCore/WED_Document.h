@@ -161,6 +161,7 @@ private:
 
 	bool				mToldNoBackup;			// the user knows that the backup couldn't be renewed
 	string				mLeftOut;				// What the user has been told about: the last one from WriteXML
+	set<pair<int, const char *> >	mNotRead;	// Sets that lost a member while reading, by the object's ID, until the user is told
 
 	WED_Archive			mArchive;
 	WED_UndoMgr			mUndo;

@@ -6472,6 +6472,67 @@ private Q_SLOTS:
 		QCOMPARE(sAlerts.size(), 2);
 	}
 
+	void unknownMembersAreTold()								// of a set in a file of a newer WED. They went without a word.
+	{
+		Doc doc = NewDoc();
+		const string error = AddTo(WED_GetWorld(doc.d), R"([
+			{"class": "WED_ExclusionZone", "props": {"hierarchy.name": "Zone", "excluzions.exclusion": ["Objects", "Facades"]}, "children": [
+				{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.0, "point.longitude": -71.0}},
+				{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.01, "point.longitude": -70.99}}]},
+			{"class": "WED_RampPosition", "props": {"hierarchy.name": "Ramp", "ramp_start.traffic": ["Props"], "point.latitude": 42.005, "point.longitude": -71.0}}])");
+		QVERIFY2(error.empty(), error.c_str());
+		QVERIFY(doc.d->Save() && sAlerts.isEmpty());
+		const QByteArray good = ReadAll(doc.File());
+		QByteArray newer = good;
+		QVERIFY(newer.count("value=\"Facades\"") == 1 && newer.count(" traffic=\"8\"") == 1);
+		newer.replace("value=\"Facades\"", "value=\"Newer kind\"").replace(" traffic=\"8\"", " traffic=\"72\"");
+		auto put = [&](const QByteArray& xml)
+		{
+			QFile f(QString::fromStdString(doc.File()));
+			return f.open(QIODevice::WriteOnly) && f.write(xml) == xml.size();
+		};
+		auto reopen = [&] { CloseAll(); Open(doc); };
+		QVERIFY(put(newer));
+		reopen();
+		QVERIFY(doc.d && !doc.d->IsDirty() && sAlerts.isEmpty());
+		QCOMPARE(ReadAll(doc.File()), newer);							// opening alone loses nothing
+		QVERIFY(doc.d->Save() && doc.d->Save());
+		QCOMPARE(sAlerts.size(), 1);									// once
+		QVERIFY2(sAlerts[0].contains("'Zone': Exclusions\n") && sAlerts[0].contains("'Ramp': Equipment Type\n"), qPrintable(sAlerts[0]));
+		QVERIFY(sAlertsInCommand.isEmpty());
+		const QByteArray saved = ReadAll(doc.File());
+		QVERIFY(saved.contains("value=\"Objects\"") && !saved.contains("Newer kind") && saved.contains(" traffic=\"8\""));
+		reopen();
+		QVERIFY(doc.d && doc.d->Save());
+		QCOMPARE(sAlerts.size(), 1);
+
+		// Not told: what is gone with its object, and what a file had that wasn't taken
+		QVERIFY(put(newer));
+		reopen();
+		QVERIFY(doc.d);
+		for (const char * name : { "Zone", "Ramp" })
+		{
+			WED_Thing * t = doc.Find(name);
+			QVERIFY(t);
+			t->StartCommand("Delete");
+			while (t->CountChildren()) { WED_Thing * c = t->GetNthChild(0); c->SetParent(NULL, 0); c->Delete(); }
+			t->SetParent(NULL, 0);
+			t->Delete();
+			t->CommitCommand();
+		}
+		QVERIFY(doc.d->Save());
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY(put(good));
+		reopen();
+		QVERIFY(put(newer.left(newer.size() - 10)));					// a member is read before the error comes
+		doc.d->SetDirty();
+		sAnswers = { 1, 0 };											// "Revert", and not the backup
+		try { doc.d->Revert(); } catch (...) { }
+		const int alerts = sAlerts.size();
+		QVERIFY(doc.d->Save());
+		QVERIFY2(sAlerts.mid(alerts).filter("Zone").isEmpty(), qPrintable(sAlerts.join("\n")));
+	}
+
 	static QString	Attributes(std::function<void(WED_XMLElement&)> add)	// as they are in the file
 	{
 		const QTemporaryDir dir;
@@ -9701,7 +9762,7 @@ private Q_SLOTS:
 		QTest::newRow("subtype -1") << type.arg(-1) << "" << "1 road";
 		QTest::newRow("height 5000000") << "OBJECT_MSL 0 -70.9 41.1 5000000 0" << "" << "1 object";		// Save wrote 289&.00
 		QTest::newRow("on the edge") << "OBJECT 0 180 -90 360\nOBJECT 0 -180 90 -360\nOBJECT_MSL 0 -70.9 41.1 -430.5 0" << "OBJECT 0 180 -90 360\nOBJECT 0 -180 90 -360\nOBJECT_MSL 0 -70.9 41.1 -430.5 0" << "";
-		QTest::newRow("over the edge") << "OBJECT 0 180.1 0 0\nOBJECT 0 0 -90.1 0\nOBJECT 0 0 0 360.1" << "" << "3 objects";
+		QTest::newRow("over the edge") << "OBJECT 0 180.1 0 0\nOBJECT 0 0 -90.1 0\nOBJECT 0 0 0 1000001" << "" << "3 objects";
 		// Lines with too few or too many numbers
 		QTest::newRow("no numbers") << "OBJECT\nOBJECT_MSL\nOBJECT_AGL" << "" << "3 objects";
 		QTest::newRow("no heading") << "OBJECT 0 -70.99 41.1" << "" << "1 object";
@@ -9719,6 +9780,12 @@ private Q_SLOTS:
 		QTest::newRow("end of a curved road") << "BEGIN_SEGMENT_CURVED 0 0 1 -70.99 41.1 0 -70.99 41.1 0\nEND_SEGMENT_CURVED 2 -70.98 41.1 0 -70.98 41.1 0" << "" << "1 road";		// nothing writes them
 		QTest::newRow("exclusion zone with three numbers") << "PROPERTY sim/exclude_obj -70.99/41.1/-70.98" << "" << "1 exclusion zone";
 		QTest::newRow("exclusion polygon with two points") << "PROPERTY sim/exclude_obj -70.99/41.1/-70.98/41.2/-70.99/41.1/-70.98/41.2" << "" << "1 exclusion zone";
+		const QString zone = "PROPERTY sim/exclude_obj -70.99/41.1/-70.98/41.2", area = zone + "/-70.99/41.1/-70.98/41.1/-70.98/41.2";
+		for (const char * behind : { " x", " comment", "x", "comment", "/", " 5 6" })
+		{
+			QTest::addRow("exclusion zone, then '%s'", behind) << zone + behind << zone << "";
+			QTest::addRow("exclusion polygon, then '%s'", behind) << area + behind << area << "";
+		}
 		QTest::newRow("exclusion zone, then blanks") << "PROPERTY sim/exclude_obj -70.99/41.1/-70.98/41.2        # here" << "PROPERTY sim/exclude_obj -70.99/41.1/-70.98/41.2" << "";
 		// Not our business
 		QTest::newRow("other lines") << "# OBJECT\nHELLO 1\nOBJECTS\nFILTER\nPATCH_VERTEX 1\nBEGIN_PATCH\nBEGIN_PRIMITIVE\nRASTER_DATA\nDIVISIONS\n\nPROPERTY" << "" << "";
@@ -9748,16 +9815,59 @@ private Q_SLOTS:
 		QCOMPARE(left_out.Text(), told.isEmpty() ? string() : "Some items could not be imported: " + told.toStdString() + ".\nWED_Log.txt has the details.");
 	}
 
+	void dsfHeadings_data()
+	{
+		QTest::addColumn<QString>("in");
+		QTest::addColumn<double>("out");
+		for (auto [in, out] : { std::pair("0", 0.0), { "90.5", 90.5 }, { "360", 360.0 }, { "360.5", 0.5 }, { "-90", 270.0 }, { "-360", 0.0 }, { "725", 5.0 }, { "-1000000", 80.0 } }) QTest::newRow(in) << in << out;
+	}
+	void dsfHeadings()
+	{
+		QFETCH(QString, in);
+		QFETCH(double, out);
+		Doc doc = NewDoc();
+		DSF_LeftOut left_out;
+		WED_Thing * group = ImportLines(doc, "OBJECT 0 -70.99 41.1 " + in.toStdString(), false, &left_out);
+		QVERIFY(group);
+		vector<WED_ObjPlacement *> objects;
+		CollectRecursive(group, back_inserter(objects));
+		QCOMPARE(int(objects.size()), 2);
+		QCOMPARE(objects[0]->WED_GISPoint_Heading::GetHeading(), out);
+		QCOMPARE(left_out.Text(), string());
+	}
+
 	void dsfLogHasThePlace_data()
 	{
 		QTest::addColumn<QString>("lines");
 		QTest::addColumn<QString>("line");
 		const QString ring = "BEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nPOLYGON_POINT -70.98 41.1\nPOLYGON_POINT -70.98 41.2\nEND_WINDING\nEND_POLYGON";
-		QTest::newRow("object") << "OBJECT 7 -70.99 41.1 0" << "Object of undefined type 7 skipped at -70.990000 41.100000";
-		QTest::newRow("polygon") << "BEGIN_POLYGON 77 0 2\n" + ring << "Polygon of undefined type 77 skipped at -70.990000 41.100000";
-		QTest::newRow("polygon without points") << "BEGIN_POLYGON 77 0 2\nEND_POLYGON" << "Polygon of undefined type 77 skipped, it has no points";
-		QTest::newRow("textured polygon") << "BEGIN_POLYGON 2 65535 2\n" + ring << "Textured polygon without texture coordinates skipped at -70.990000 41.100000";
-		QTest::newRow("bad number") << "OBJECT 0 -70.99 41.1 1000" << "Object one.obj with a bad number skipped at -70.990000 41.100000";
+		const QString begin = "BEGIN_SEGMENT 0 0 1 -70.99 41.1 0\n", end = "END_SEGMENT 2 -70.98 41.1 0";
+		// The first of these lines is number 15
+		QTest::newRow("object") << "OBJECT 7 -70.99 41.1 0" << "Object of undefined type 7 skipped at -70.990000 41.100000, line 15";
+		QTest::newRow("object, no place") << "OBJECT 7 nan 41.1 0" << "Object of undefined type 7 skipped, line 15";
+		QTest::newRow("polygon") << "BEGIN_POLYGON 77 0 2\n" + ring << "Polygon of undefined type 77 skipped at -70.990000 41.100000, line 15";
+		QTest::newRow("polygon, no place") << "BEGIN_POLYGON 77 0 2\nBEGIN_WINDING\nPOLYGON_POINT nan nan" << "Polygon of undefined type 77 skipped, line 15";
+		QTest::newRow("polygon without points") << "BEGIN_POLYGON 77 0 2\nEND_POLYGON" << "Polygon of undefined type 77 skipped, line 15, it has no points";
+		QTest::newRow("polygon without a ring") << "BEGIN_POLYGON 1 255 2\nEND_POLYGON" << "Polygon a.for skipped, line 15, it has no ring of two points or more";
+		QTest::newRow("textured polygon") << "BEGIN_POLYGON 2 65535 2\n" + ring << "Textured polygon without texture coordinates skipped at -70.990000 41.100000, line 15";
+		QTest::newRow("polygon, bad number") << "BEGIN_POLYGON 1 255 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nPOLYGON_POINT nan 41.1\nPOLYGON_POINT -70.98 41.2\nEND_WINDING\nEND_POLYGON" << "Polygon a.for with a bad number skipped, line 18";
+		QTest::newRow("polygon, bad texture") << "BEGIN_POLYGON 2 65535 4\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1 1e9 0\nEND_WINDING\nEND_POLYGON" << "Polygon a.pol with a bad number skipped at -70.990000 41.100000, line 17";
+		QTest::newRow("polygon, bad line") << "BEGIN_POLYGON 1 255 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99\nEND_WINDING\nEND_POLYGON" << "Polygon a.for with a bad number skipped, line 17";
+		QTest::newRow("ring of one point") << "BEGIN_POLYGON 1 255 2\nBEGIN_WINDING\nPOLYGON_POINT -70.9 41.1\nEND_WINDING\n" + ring << "Ring with only one point skipped at -70.900000 41.100000, polygon a.for, line 15";
+		QTest::newRow("points outside of a ring") << "BEGIN_POLYGON 1 255 2\nPOLYGON_POINT -70.9 41.1\nPOLYGON_POINT -70.9 41.2\n" + ring << "2 points outside of a ring skipped, the first at -70.900000 41.100000, line 16";
+		QTest::newRow("points outside of a polygon") << "BEGIN_POLYGON 1 255 2\n" + ring + "\nPOLYGON_POINT -70.9 41.1\nPOLYGON_POINT nan 41.2" << "2 points outside of a polygon skipped, the first at -70.900000 41.100000, line 22";
+		QTest::newRow("points outside of a road") << begin + end + "\nSHAPE_POINT -70.9 41.1 0\nSHAPE_POINT -70.9 41.2 0" << "2 points outside of a road skipped, the first at -70.900000 41.100000, line 17";
+		QTest::newRow("unknown fill") << "BEGIN_POLYGON 1 1023 2\n" + ring << "Forest a.for with unknown fill mode 3 at -70.990000 41.100000, line 15, becomes an area";
+		QTest::newRow("unknown wall") << "BEGIN_POLYGON 0 9 3\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1 99\nPOLYGON_POINT -70.98 41.1 0\nPOLYGON_POINT -70.98 41.2 0\nEND_WINDING\nEND_POLYGON" << "Facade a.fac with an unknown wall at -70.990000 41.100000, line 15, gets the first one there";
+		QTest::newRow("road") << "BEGIN_SEGMENT 7 0 1 -70.99 41.1 0\n" + end << "Road of undefined type 7 skipped at -70.990000 41.100000, line 15";
+		QTest::newRow("road, bad start") << "BEGIN_SEGMENT 0 0 1 nan 41.1 0\n" + end << "Road test/roads.net with a bad number skipped, line 15";
+		QTest::newRow("road, bad shape point") << begin + "SHAPE_POINT -70.985 nan 0\nSHAPE_POINT nan 41.1 0\n" + end << "Road test/roads.net with a bad number skipped at -70.990000 41.100000, line 16";
+		QTest::newRow("road, bad end") << begin + "END_SEGMENT 2 -70.98 41.1 1e9" << "Road test/roads.net with a bad number skipped at -70.990000 41.100000, line 16";
+		QTest::newRow("road without an end") << "BEGIN_SEGMENT 0 0 1 nan 41.1 0" << "Road test/roads.net without an end skipped, line 15";
+		QTest::newRow("road without its start") << "END_SEGMENT 2 nan 41.1 0" << "Road without its start skipped, line 15";
+		QTest::newRow("exclusion zone") << "\nPROPERTY sim/exclude_fac -70.99/nan/-70.98/41.2" << "Exclusion zone for Facades that can't be right skipped, line 16: -70.99/nan/-70.98/41.2";
+		QTest::newRow("bad number") << "OBJECT 0 -70.99 41.1 1e9" << "Object one.obj with a bad number skipped at -70.990000 41.100000, line 15";
+		QTest::newRow("bad place") << "OBJECT 0 nan nan 0" << "Object one.obj with a bad number skipped, line 15";
 		QTest::newRow("bad line") << "OBJECT 0 -70.99 41.1" << "Line 15 can't be read: OBJECT 0 -70.99 41.1";
 	}
 	void dsfLogHasThePlace()
@@ -9774,8 +9884,10 @@ private Q_SLOTS:
 			gLogFile = log;
 			QVERIFY(ImportLines(doc, lines.toStdString()));
 		}
-		const QString log = QString::fromUtf8(ReadAll(path));
-		QVERIFY2(log.contains("E/DSFi " + line) && log.count("E/DSFi") <= 2, qPrintable(log));
+		const QString log = QString::fromUtf8(ReadAll(path)).remove('\r');
+		QVERIFY2(log.contains("E/DSFi " + line + "\n") && log.count("E/DSFi") <= 2, qPrintable(log));
+		static const QRegularExpression no_place("(at|near|first) \\S*nan");
+		QVERIFY2(!log.contains(no_place), qPrintable(log));
 	}
 
 	void dsfRoadWithCurves()											// before its last side. The end was read before it was there.
