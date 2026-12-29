@@ -80,7 +80,7 @@ A scale of 0 means "store the raw value". Both `DSFTuple::in_range` and the read
   forest with height/MSL". The writer subtracts 10 and uses the ranges height 0..8191.875 and
   MSL −1000..7191.875 (1/8 m steps). WED's elevated-forest export uses this
   (`WED_DSFExport.cpp`). It is only a sign for the writer: the text says 4, for DSF2Text and for an upload.
-  `Text2DSF` gives the sign again for `.for` polygons of depth 4 whose param says single trees (`param >> 8 == 2`), else height and elevation would count as
+  `Text2DSF` gives the sign again for `.for` polygons (in any case of letters) of depth 4 whose param says single trees (`param >> 8 == 2`), else height and elevation would count as
   the handle of a curve, and the trees would move, by 50 m in a test (decision 228). From a pipe it can't, as the definitions may come later.
 - **Depth 4 polygons:** `param == 65535` means UV-mapped (ST) draped polygon. Any other param means bezier
   (control lon/lat in planes 2–3). Depth 8 is a bezier with two UV pairs.

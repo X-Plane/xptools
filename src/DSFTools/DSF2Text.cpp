@@ -558,7 +558,7 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 			else if (!is_pipe && sscanf(ptr, "POLYGON_DEF %[^\r\n]", prop_id) == 1)
 			{
 				const int len = strlen(prop_id);
-				is_forest.push_back(len > 4 && !strcmp(prop_id + len - 4, ".for"));
+				is_forest.push_back(len > 4 && !strcasecmp(prop_id + len - 4, ".for"));
 				cbs.AcceptPolygonDef_f(prop_id, writer);
 			}
 			else if (!is_pipe && sscanf(ptr, "NETWORK_DEF %[^\r\n]", prop_id) == 1)							cbs.AcceptNetworkDef_f(prop_id, writer);

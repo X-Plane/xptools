@@ -50,7 +50,10 @@ public:
 	set<string>	orthoNames;		// where all new orthophotos of the document would go if nothing was in the way, in lower case
 	map<string, string>	orthoPaths;	// from these names, in their own case, to where they do go in this export
 	bool		picturesKnown;
+	const vector<WED_TerPlacement *>&	GetTerrains(IResolver * resolver);	// all that aren't hidden in the document. Collected once.
 private:
+	vector<WED_TerPlacement *>	terrains;
+	bool		terrainsKnown;
 	set<string> previous_dsfs;
 	string		new_dsfs;
 	WED_Document* inDoc;

@@ -1979,7 +1979,7 @@ Decision 210 adds the file that WED may not replace.
 ## 227. A tree without an elevation stops the export (2026-12-29, old bugs in files)
 
 - **Question:** a tree outside of its terrain's elevation file, or in a gap of it, got -32768 m. The DSF writer threw on that in the middle of an export, and the text of an upload said it.
-- **Choice** (by the Linux session): as in decision 224. The export names forest, terrain and file, how many trees and where the first is: "Move these trees, or hide the terrain." No made-up height, and no tree is left out silently.
+- **Choice** (by the Linux session): as in decision 224. The export names forest, terrain and file, how many trees and where the first is: "Move these trees, split the forest, or hide the terrain." No made-up height, and no tree is left out silently.
 - **Before anything is written:** all forests are looked at first, so decision 224 stops there too.
 - **Other signs for a gap:** -9999, NaN and any height that a DSF can't hold for a tree (below -1000 m or above 7191 m) count as none. The writer threw on these too.
 - **Reverse:** `DSF_GetTreeHeights` in `WED_DSFExport.cpp`.

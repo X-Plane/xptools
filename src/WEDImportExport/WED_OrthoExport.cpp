@@ -73,7 +73,7 @@
 
 extern int gOrthoExport;
 
-DSF_export_info_t::DSF_export_info_t(IResolver* resolver) : DockingJetways(true), resourcesAdded(false), allTilesDone(false), picturesKnown(false)
+DSF_export_info_t::DSF_export_info_t(IResolver* resolver) : DockingJetways(true), resourcesAdded(false), allTilesDone(false), picturesKnown(false), terrainsKnown(false)
 
 {
 	orthoImg.data = NULL;
@@ -179,6 +179,14 @@ static bool is_backout_path(const string& p)
 			return true;
 	}
 	return false;
+}
+
+const vector<WED_TerPlacement *>& DSF_export_info_t::GetTerrains(IResolver * resolver)
+{
+	if (!terrainsKnown)
+		CollectRecursive(WED_GetWorld(resolver), back_inserter(terrains), EntityNotHidden, TakeAlways, WED_TerPlacement::sClass);
+	terrainsKnown = true;
+	return terrains;
 }
 
 static string cannot_write(const string& path)
@@ -456,6 +464,11 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 			}
 			else
 				written = WriteBitmapToPNG(&DDSInfo, absPathDDS.c_str(), NULL, 0, 2.2) == 0;
+		}
+		else
+		{
+			export_info->error = msg + "There is not enough memory for its picture of " + to_string(DDSwidth) + " x " + to_string(DDSheight) + " pixels. Close other programs, or split the polygon.";
+			return -1;
 		}
 		if (!written)
 		{

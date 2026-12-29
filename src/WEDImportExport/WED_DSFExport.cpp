@@ -1198,12 +1198,11 @@ struct tree_heights_t {
 };
 
 // The heights for a forest of points from the terrain that it is on. False, with a text for the user, if the terrain has none for its trees.
-static bool	DSF_GetTreeHeights(WED_ForestPlacement * fst, IResolver * resolver, tree_heights_t& heights, string& error)
+static bool	DSF_GetTreeHeights(WED_ForestPlacement * fst, IResolver * resolver, DSF_export_info_t * export_info, tree_heights_t& heights, string& error)
 {
 	Bbox2 bnds;
 	fst->GetBounds(gis_Geo, bnds);
-	vector<WED_TerPlacement*> ters;
-	CollectRecursive(WED_GetWorld(resolver), back_inserter(ters), EntityNotHidden, TakeAlways, WED_TerPlacement::sClass);
+	const vector<WED_TerPlacement*>& ters = export_info->GetTerrains(resolver);
 	auto ter = find_if(ters.begin(), ters.end(), [&](WED_TerPlacement * t) { return t->Cull(bnds); });
 	if (ter == ters.end())
 		return true;
@@ -1248,7 +1247,7 @@ static bool	DSF_GetTreeHeights(WED_ForestPlacement * fst, IResolver * resolver, 
 	{
 		char where[64];
 		snprintf(where, sizeof(where), "%.6f, %.6f", first.y(), first.x());
-		error = cannot + "has no usable height for " + to_string(missing) + " of its trees. The first is at " + where + ". Move these trees, or hide the terrain.";
+		error = cannot + "has no usable height for " + to_string(missing) + " of its trees. The first is at " + where + ". Move these trees, split the forest, or hide the terrain.";
 		return false;
 	}
 	return true;
@@ -1256,15 +1255,16 @@ static bool	DSF_GetTreeHeights(WED_ForestPlacement * fst, IResolver * resolver, 
 #endif
 
 // Before anything is written, whether all forests get their heights
-static bool	DSF_CheckTreeHeights(WED_Thing * base, IResolver * resolver, set<WED_Thing *>& problem_children, string& error)
+static bool	DSF_CheckTreeHeights(WED_Thing * base, IResolver * resolver, DSF_export_info_t * export_info, set<WED_Thing *>& problem_children, string& error)
 {
 #if !GATEWAY_IMPORT_MODE
+	if (export_info->GetTerrains(resolver).empty()) return true;
 	vector<WED_ForestPlacement *> forests;
 	CollectRecursive(base, back_inserter(forests), EntityNotHidden, TakeAlways, WED_ForestPlacement::sClass);
 	for (auto fst : forests)
 	{
 		tree_heights_t heights;
-		if (fst->GetFillMode() == dsf_fill_points && !DSF_GetTreeHeights(fst, resolver, heights, error))
+		if (fst->GetFillMode() == dsf_fill_points && !DSF_GetTreeHeights(fst, resolver, export_info, heights, error))
 		{
 			problem_children.insert(fst);
 			return false;
@@ -1761,7 +1761,7 @@ static int	DSF_ExportTileRecursive(
 						++real_thingies;
 #if !GATEWAY_IMPORT_MODE
 						tree_heights_t heights;
-						if (!DSF_GetTreeHeights(fst, resolver, heights, export_info->error))
+						if (!DSF_GetTreeHeights(fst, resolver, export_info, heights, export_info->error))
 						{
 							problem_children.insert(what);
 							return -1;
@@ -2330,7 +2330,7 @@ int DSF_Export(WED_Thing * base, IResolver * resolver, const string& package, se
 	DSF_export_info_t DSF_export_info(package == own_package ? resolver : nullptr);   // We kept the last loaded orthoimage open, so it does not have to be loaded repeatedly. This gates parallel DSF exports.
 	DSF_export_info.DockingJetways = gExportTarget >= wet_xplane_1200;
 	WED_GetResourceMgr(resolver)->ForgetBadFiles();
-	if (!DSF_CheckTreeHeights(base, resolver, problem_children, error))
+	if (!DSF_CheckTreeHeights(base, resolver, &DSF_export_info, problem_children, error))
 		return -1;
 
 	for (int y = tile_south; y < tile_north; ++y)
@@ -2372,7 +2372,8 @@ int DSF_ExportAirportOverlay(IResolver * resolver, WED_Airport  * apt, const str
 {
 	if(apt->GetHidden())
 		return 1;
-	if(!DSF_CheckTreeHeights(apt, resolver, problem_children, error))
+	DSF_export_info_t DSF_export_info;
+	if(!DSF_CheckTreeHeights(apt, resolver, &DSF_export_info, problem_children, error))
 		return 0;
 	string icao;
 	apt->GetICAO(icao);
@@ -2403,7 +2404,6 @@ int DSF_ExportAirportOverlay(IResolver * resolver, WED_Airport  * apt, const str
 		cbs.AcceptProperty_f("sim/overlay", "1", writer);
 
 		DSF_ResourceTable	rsrc;
-		DSF_export_info_t DSF_export_info;
 		DSF_export_info.DockingJetways = false; // keep jetways as facades. Then no need to mtach up apt.dat jetways and DSF facades at import from GW
 
 		int entities = 0;

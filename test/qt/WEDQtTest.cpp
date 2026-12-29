@@ -9899,7 +9899,7 @@ private Q_SLOTS:
 			string name;
 			if (problems.size() == 1) (*problems.begin())->GetName(name);
 			return name == "Trees" && error.find("'Trees'") != string::npos && error.find("'Hill'") != string::npos && error.find("hill.tif") != string::npos &&
-				error.find(why == "outside" ? "1 of its trees" : "3 of its trees") != string::npos;
+				error.find(why == "outside" ? "1 of its trees" : "3 of its trees") != string::npos && error.find("split the forest") != string::npos;
 		};
 		set<WED_Thing *> problems;
 		string error;
@@ -9974,13 +9974,19 @@ private Q_SLOTS:
 #endif
 	}
 
+	void textToDSFKeepsTreesInPlace_data()
+	{
+		QTest::addColumn<QByteArray>("ending");
+		for (const char * ending : { ".for", ".FOR", ".For" }) QTest::newRow(ending) << QByteArray(ending);
+	}
 	void textToDSFKeepsTreesInPlace()								// height and elevation of a tree aren't the handle of a curve
 	{
+		QFETCH(QByteArray, ending);
 		QTemporaryDir dir;
 		const string text = dir.filePath("in.txt").toStdString(), dsf = dir.filePath("out.dsf").toStdString(), back = dir.filePath("back.txt").toStdString();
 		QFile in(QString::fromStdString(text));
 		QVERIFY(in.open(QIODevice::WriteOnly) && in.write("A\n800\nDSF2TEXT\n\nPROPERTY sim/west -72\nPROPERTY sim/east -71\nPROPERTY sim/north 43\nPROPERTY sim/south 42\n"
-			"POLYGON_DEF lib/test/road.pol\nPOLYGON_DEF lib/test/trees.for\n"
+			"POLYGON_DEF lib/test/road.pol\nPOLYGON_DEF lib/test/trees" + ending + "\n"
 			"BEGIN_POLYGON 1 767 4\nBEGIN_WINDING\nPOLYGON_POINT -71.4 42.4 8 100\nPOLYGON_POINT -71.41 42.41 8 101\nEND_WINDING\nEND_POLYGON\n") > 0);
 		in.close();
 		QVERIFY(Text2DSF(text.c_str(), dsf.c_str()));

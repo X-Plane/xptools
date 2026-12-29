@@ -277,7 +277,7 @@ So don't call `DoUserAlert` for a new failure in there. What is wrong with an ex
   from the last export, if any.
 - A forest of points on a terrain gets its heights from the terrain's elevation file. If that can't be read (decision 224), or has no height for one of the trees that a DSF can hold (decision 227), the export stops and
   names both. `DSF_CheckTreeHeights` looks at all forests before the first file is written. Also if the terrain itself isn't exported:
-  `ters` in `WED_DSFExport.cpp` comes from the whole document, so in an upload the terrain may be outside of the airport.
+  `DSF_export_info_t::GetTerrains` collects them once for each export from the whole document, so in an upload the terrain may be outside of the airport.
 - An upload also stops if `README.txt` or `COPYING` can't be written (`WED_WriteUploadTexts`).
 - `WED_AptExport` returns false if the file can't be written, but true without a file if there is no visible airport.
 - What was written of a picture or `.pol` is deleted then. The next export would take it for a good one: a picture that is newer than the source image, and any `.pol`. An old picture that can't be opened stays.
