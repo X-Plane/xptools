@@ -423,6 +423,7 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
 - **On X11 every click arrives twice if no mouse was connected when WED started** (Qt 6.12.1, Xwayland). Not solved: point 6 in
   `docs/superpowers/poc-qt/reports/task-18-gnome-nvidia.md`.
 - **GNOME refuses to bring an older window to the front** without a fresh click (Wayland). New windows do get the keyboard.
+- On the Mac Apple's OpenGL driver keeps about 11 Metal pipelines, 0.17 MB, for each document window that was opened and closed. WED grows by 0.4 MB with each; `leaks` finds nothing, and what the rest is isn't known.
 - On the Mac an exception in `GLDraw` ends the program: it can't pass through Qt or AppKit.
 - **On Wayland a held key may arrive as press and release at once** if the window accepts text input (`WA_InputMethodEnabled`, set by
   default): Plasma 6.8 then offers accents. `IsKeyPressedNow` is false right away, which broke "period" in the 3D preview. A window that uses held
