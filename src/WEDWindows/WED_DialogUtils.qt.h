@@ -12,6 +12,7 @@
 #include <functional>
 #include "GUI_Listener.h"
 
+class	QComboBox;
 class	WED_Document;
 
 // Shows the one dialog that `open` stands for, in front of the window that the user is in. If it is already open there, it only
@@ -29,6 +30,8 @@ protected:
 };
 
 QWidget *	WED_CloseButton(QDialog * dialog);				// the row with this one button, for the bottom of the dialog
+
+void		WED_KeepChoiceInView(QComboBox * box);				// the current row of its open list, on the Mac
 
 QPixmap		WED_Logo(int height, qreal pixel_scale);		// the globe with the brush, height in logical pixels
 
