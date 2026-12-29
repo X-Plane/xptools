@@ -2113,13 +2113,13 @@ Decision 210 adds the file that WED may not replace.
 
 ## 245. Files for rasters have names that every system allows (2026-12-29, CI run 34)
 
-- **Question:** `DSFTool --dsf2text` put the name of a raster from the DSF into the name of its `.raw` file. On Windows a name with a control character, a `?` or a `:` can't be a file, so the DSF couldn't be converted. A name with `/../` could lead to another folder there. Two rasters of one name wrote the same file, and the first was lost.
+- **Question:** `DSFTool --dsf2text` put the name of a raster from the DSF into the name of its `.raw` file. On Windows a name with a control character, a `?` or a `:` can't be a file, and on macOS one that isn't valid UTF-8, so the DSF couldn't be converted. A name with `/../` could lead to another folder there. Two rasters of one name wrote the same file, and the first was lost.
 - **Choice:** only ASCII letters, digits, space and `_-.()` stay, the rest is `_`. A second file of the same name gets `.2`. The same on all systems. Usual names, such as `elevation`, are as before.
 - **Not changed:** `RASTER_DEF` in the text has the real name, and the way back takes the file from the `RASTER_DATA` line, so nothing is lost.
 - **Reverse:** `RasterFile` in `DSF2Text.cpp`.
 
 ## 246. Terrain objects always have the precision that fits their size (2026-12-29, CI run 34)
 
-- **Question:** two exports of the same terrain gave two different `.obj` files on Windows. How many decimals the points have (cm, or mm for objects of less than 30 m) depended on memory that was never set, and by the same kind of mistake `NORMAL_METALNESS` could have got into the file.
+- **Question:** two exports of the same terrain gave two different `.obj` files on Windows and on macOS. How many decimals the points have (cm, or mm for objects of less than 30 m) depended on memory that was never set, and so did the line `NORMAL_METALNESS`, which a terrain should never have.
 - **Choice:** the size is calculated from the points, as when an object is read. So most terrains have cm now, always. On many systems they had mm by chance, which makes no difference for a terrain.
 - **Reverse:** `get_minmax` and `use_metalness` in `WED_ExportTerrObj`.
