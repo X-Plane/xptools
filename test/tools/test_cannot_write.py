@@ -32,33 +32,11 @@ OBJECT_DEF a.obj
 """ + "OBJECT 0 -71.5 42.5 90\n" * 200
 
 
-def png(side, colour=None):
+def png(side):
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-    rows = b"".join(b"\0" + (colour * side if colour else bytes((x * 7 + y * 13) % 256 for x in range(side * 3))) for y in range(side))
+    rows = b"".join(b"\0" + bytes((x * 7 + y * 13) % 256 for x in range(side * 3)) for y in range(side))
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
-
-
-def pixels(data):
-    """The colours in a PNG with 8 bits per channel."""
-    at, packed = 8, b""
-    while at < len(data):
-        size, kind = struct.unpack(">I4s", data[at:at + 8])
-        if kind == b"IHDR": width, height, _, colour = struct.unpack(">IIBB", data[at + 8:at + 18])
-        if kind == b"IDAT": packed += data[at + 8:at + 8 + size]
-        at += size + 12
-    raw, step = zlib.decompress(packed), {2: 3, 6: 4}[colour]
-    above, found = bytes(width * step), set()
-    for y in range(height):
-        start = y * (width * step + 1)
-        row = bytearray(raw[start + 1:start + 1 + width * step])
-        for x in range(len(row)):
-            a, b, c = row[x - step] if x >= step else 0, above[x], above[x - step] if x >= step else 0
-            paeth = min((a, b, c), key=lambda v: abs(a + b - c - v))
-            row[x] = (row[x] + (0, a, b, (a + b) // 2, paeth)[raw[start]]) % 256
-        found |= {bytes(row[x:x + step]) for x in range(0, len(row), step)}
-        above = row
-    return width, height, found
 
 
 class CannotWrite(unittest.TestCase):
@@ -78,7 +56,6 @@ class CannotWrite(unittest.TestCase):
         self.modes = {
             "dsf2text": ("DSFTool", "--dsf2text", self.dir / "a.dsf", self.out),
             "text2dsf": ("DSFTool", "--text2dsf", self.dir / "a.txt", self.out),
-            "quilt": ("DDSTool", "--quilt", self.dir / "a.png", 72, 72, 16, 4, 1, self.out),
             "info": ("DDSTool", "--info", self.dir / "a.png", self.out),
         }
 
@@ -97,14 +74,11 @@ class CannotWrite(unittest.TestCase):
                 self.assertEqual(code, 0, said)
                 self.assertGreater(self.out.stat().st_size, 0)
 
-    def test_quilt_of_one_colour(self):
-        """Patches of one colour give that colour. Anything else is from outside of the picture."""
-        (self.dir / "a.png").write_bytes(png(64, b"\x20\x80\xe0"))
-        code, said = self.run_tool(*self.modes["quilt"])
-        self.assertEqual(code, 0, said)
-        width, height, found = pixels(self.out.read_bytes())
-        self.assertEqual((width, height), (72, 72))
-        self.assertEqual({colour[:3] for colour in found}, {b"\x20\x80\xe0"})
+    def test_quilt_is_gone(self):
+        code, said = self.run_tool("DDSTool", "--quilt", self.dir / "a.png", 72, 72, 16, 4, 1, self.out)
+        self.assertEqual(code, 1, said)
+        self.assertIn(b"--quilt was removed", said)
+        self.assertFalse(self.out.exists())
 
     def test_one_of_several_is_damaged(self):
         good = self.dir / "a.dsf"

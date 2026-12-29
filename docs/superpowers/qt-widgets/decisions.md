@@ -2006,7 +2006,7 @@ Decision 210 adds the file that WED may not replace.
   Two MD5s are fine if the second one is right for all before it: a tool has changed the file and signed it again. In other places a right MD5 at the end proves nothing, as a file with a broken atom can be signed too.
   Refused: an atom that is cut off, the start of a known atom at the end, and other bytes that no MD5 explains. If the rasters are missing, but their names are there, the file was cut off before its last atom; that is refused too, unless the MD5 is right.
   A file cut off exactly before its rasters, but without their names, looks like a whole one.
-  A file whose last atom has lost its last 1 to 15 bytes is still read: the atom takes the first bytes of the MD5 for its own, and what is left of that looks like an MD5 that was cut off. If the last atom has rasters, the end of the last one is wrong then. Commands at the end are nearly always refused, as the bytes of the MD5 make no sense there.
+  A file whose last atom has lost 1 to 15 bytes, at its end or inside, is still read: the atom takes the first bytes of the MD5 for its own, and what is left of that looks like an MD5 that was cut off. If the last atom has rasters, the last raster is wrong from the gap on. Commands at the end are nearly always refused, as the bytes of the MD5 make no sense there.
 - **Planes of a patch:** a patch that begins with a pool of 7 planes can't use points of a pool with 5. The older reader took planes 6 and 7 from the next point. The other way round works as before.
 - **Reverse:** `CheckCommands`, `ReadPools`, `ReadRasters` and `FindEndOfAtoms` in `DSFLib.cpp`.
 
@@ -2107,12 +2107,13 @@ Decision 210 adds the file that WED may not replace.
 - **What changes for a user:** over a panel there are more places to drop another one: at each edge it goes beside, above or below it, and in the middle it becomes a tab.
 - **Reverse:** `setDockOptions` in `XWin.qt.cpp`.
 
-## 244. `DDSTool --quilt` is repaired, not removed yet (2026-12-29, CI run 34)
+## 244. `DDSTool --quilt` is removed (2026-12-29, CI run 34)
 
-- **Question:** it crashed on the Linux of CI. It took a pixel for an `unsigned long`, 8 bytes on Linux and macOS, and wrote behind the picture. Ben decided on 2026-09-25 to remove it rather than fix it.
-- **Choice:** only the type of a pixel is changed, so that it doesn't write into foreign memory. Removing a mode that the README describes, and that works on Windows, is a change of its own and stays on the punch list.
-- **Not repaired:** the number of trials has no effect, and with a width or height that isn't a multiple of patch minus overlap a strip of the picture is random.
-- **Reverse:** `QuiltUtils.cpp` and `QuiltUtils.h`; to remove it, also `--quilt` in `DDSTool.cpp`, the README and the cases in `test_cannot_write.py`.
+- **Question:** it crashed on the Linux of CI. It took a pixel for an `unsigned long`, 8 bytes on Linux and macOS, and wrote behind the picture. Ben had decided on 2026-09-25 to remove it rather than fix it.
+- **First repaired:** 6008d6979 changed the type of a pixel, so that it worked with usual sizes. With other sizes it still left its memory on all systems, and the number of trials never had an effect.
+- **Then removed,** on the user's word: the mode, `QuiltUtils` and the section in the README. An old command line gets a message that `--quilt` was removed, and exit code 1.
+- **Who notices:** somebody who still uses it. The picture that it makes is an ordinary PNG, so older versions of DDSTool do for that.
+- **Reverse:** revert the commit that removed it; the repaired state is before it.
 
 ## 245. Files for rasters have names that every system allows (2026-12-29, CI run 34)
 

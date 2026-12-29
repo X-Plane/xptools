@@ -23,7 +23,6 @@
 
 #include "version.h"
 #include "BitmapUtils.h"
-#include "QuiltUtils.h"
 #include "FileUtils.h"
 #include "MathUtils.h"
 
@@ -450,8 +449,7 @@ int main(int argc, char * argv[])
 //		printf("          --gamma_22   Ignored. BC1-3 use sRGB/gamma=2.2, BC4-5 linear gamma\n");
 		printf("          --gamma_22   This version of DDSTool always uses sRGB/gamma=2.2\n");
 		printf("\n");
-		printf("Usage: %s --quilt <input_file> <width> <height> <patch size> <overlap> <trials> <output_files>\n",argv[0]);
-		printf("       %s --version\n",argv[0]);
+		printf("Usage: %s --version\n",argv[0]);
 #if WANT_ATI
 		printf("       Compiled with WANT_ATI, supports --png2atc4, --png2atc_raw16, --png2atc_raw24\n");
 #endif
@@ -761,31 +759,8 @@ int main(int argc, char * argv[])
 	}
 	else if (strcmp(argv[1],"--quilt")==0)
 	{
-		ImageInfo src, dst;
-		if(CreateBitmapFromPNG(argv[2], &src, false, GAMMA_SRGB) != 0)
-			return 1;
-
-		int dst_w = atoi(argv[3]);
-		int dst_h = atoi(argv[4]);
-		int splat = atoi(argv[5]);
-		int overlap = atoi(argv[6]);
-		int trials = atoi(argv[7]);
-
-		printf("Will make %d x %d tex, with %d splats (%d overlap, %d trials.)\n", dst_w,dst_h, splat,overlap,trials);
-
-		CreateNewBitmap(dst_w,dst_h, 4, &dst);
-		if(src.channels == 3) ConvertBitmapToAlpha(&src,false);
-
-		make_texture(src, dst, splat, overlap, trials);
-
-		FILE * fi = fopen(argv[8], "wb");			// a file that we can't replace stays
-		if(fi) fclose(fi);
-		if(!fi || WriteBitmapToPNG(&dst, argv[8], NULL, 0, GAMMA_SRGB))
-		{
-			if(fi) FILE_delete_broken(argv[8]);
-			printf("Unable to write PNG file %s\n", argv[8]);
-			return 1;
-		}
+		printf("DDSTool can't quilt textures any more, --quilt was removed\n");
+		return 1;
 	}
 #if PHONE && WANT_ATI
 	else if(strcmp(argv[1],"--png2atc4")==0)

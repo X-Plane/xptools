@@ -10,8 +10,6 @@ set(dds_tool_sources
     src/Utils/unzip.h
     src/Utils/BitmapUtils.cpp
     src/Utils/BitmapUtils.h
-    src/Utils/QuiltUtils.cpp
-    src/Utils/QuiltUtils.h
     src/Utils/FileUtils.cpp
     src/Utils/FileUtils.h
     src/GUI/GUI_Unicode.cpp
