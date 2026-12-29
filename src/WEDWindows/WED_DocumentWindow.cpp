@@ -217,11 +217,9 @@ WED_DocumentWindow::WED_DocumentWindow(
 	Show();
 	XWin::GetClientSize(shown, shown + 1);
 	PlacePanels();									// not earlier, see XWin::SetPanelLayout. Some systems have maximized it by now, the others do that later, see GLReshaped
-	if (shown[0] == hidden[0] && shown[1] == hidden[1] && XWin::WaitsForMaximize())		// if Show() has changed it, that was it: a maximized window can be narrower than the screen, beside a dock
-	{
-		mFirstSize[0] = shown[0];
-		mFirstSize[1] = shown[1];
-	}
+	// If Show() has changed it, that was it: a maximized window can be narrower than the screen, beside a dock
+	if (shown[0] == hidden[0] && shown[1] == hidden[1] && XWin::WaitsForMaximize())
+		XWin::GetClientSize(mFirstSize, mFirstSize + 1);		// not `shown`: panels that need more width than there is make the window wider
 
 	mMapPane->FromPrefs(inDocument);
 	mMapPreviewWindow->FromPrefs(inDocument);
@@ -271,6 +269,7 @@ void	WED_DocumentWindow::PlacePanels(void)
 void	WED_DocumentWindow::GLReshaped(int inWidth, int inHeight)
 {
 	GUI_Window::GLReshaped(inWidth, inHeight);
+	if (XWin::HadInput()) mFirstSize[0] = 0;		// the user can have arranged the panels
 	int now[2];
 	XWin::GetClientSize(now, now + 1);
 	if (!mFirstSize[0] || (now[0] == mFirstSize[0] && now[1] == mFirstSize[1])) return;
@@ -314,6 +313,7 @@ int	WED_DocumentWindow::HandleKeyPress(uint32_t inKey, int inVK, GUI_KeyFlags in
 
 int	WED_DocumentWindow::HandleCommand(int command)
 {
+	mFirstSize[0] = 0;							// see GLReshaped. Not every command comes from a key or the mouse.
 	EndEdits(command != gui_Undo && command != gui_Redo);	// the field has nothing of its own to undo or redo, else these don't come here. Saving would empty the redo list.
 
 	WED_UndoMgr * um = mDocument->GetUndoMgr();
