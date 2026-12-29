@@ -1698,7 +1698,8 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **All four splitters are still written for older versions,** as they were read. A wider panel isn't written into them.
 - **Restore Frames** brings the panels back to where they started, with the width from the file.
 - **The side doesn't open by itself any more** when the mouse comes over very narrow properties. The panel has a least width, and can be closed and opened at the strip.
-- **The library preview starts with two fifths of the height,** as it did in effect before: the window now has its size before the panels are made, and 300 pixels were too much of a low one.
+- **The library preview starts with two fifths of the height,** as it did in effect before: the window now has its size before the panels are made, and 300 pixels were too much of a low one. It is the height at opening that counts, so Restore Frames in a window that was made higher since gives the preview less than before: 198 pixels, not 300, if it opened 500 high.
+- **Open:** a document without a stored size opens maximized, but its panels start from the 1024 x 768 before that. At 1920 the properties are 341 wide. Task 17 has it.
 - **An open edit is saved before every command, also of the map,** except Undo and Redo, which drop it. The old table kept some edits open during a command.
 - **Reverse:** `EndEdits`, `OldSplit` and the constructor in `WED_DocumentWindow.cpp`.
 
