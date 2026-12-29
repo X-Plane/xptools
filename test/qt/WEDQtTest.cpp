@@ -19221,7 +19221,7 @@ private Q_SLOTS:
 				{
 					++empty;
 					QCOMPARE(at.flags(), Qt::NoItemFlags);
-					for (int role : { Qt::DisplayRole, Qt::EditRole, Qt::ToolTipRole, Qt::CheckStateRole, Qt::ForegroundRole }) QVERIFY(!at.data(role).isValid());
+					for (int role : { Qt::DisplayRole, Qt::EditRole, Qt::ToolTipRole, Qt::CheckStateRole }) QVERIFY(!at.data(role).isValid());
 					continue;
 				}
 				QCOMPARE(own.index, cell.index);
@@ -19247,10 +19247,6 @@ private Q_SLOTS:
 		QCOMPARE(model.columnCount(), 4);
 		auto at = [&](WED_Thing * t, const char * name) { return model.Find(t->GetID(), name); };
 		QVERIFY(at(runway, "Name").flags().testFlag(Qt::ItemIsEditable) && !at(route, "Name").flags().testFlag(Qt::ItemIsEditable));
-		QVERIFY(!at(runway, "Name").data(Qt::ForegroundRole).isValid());
-		QColor pale = view.palette().color(QPalette::Text);
-		pale.setAlphaF(0.6f);
-		QCOMPARE(at(route, "Name").data(Qt::ForegroundRole).value<QColor>(), pale);
 		for (auto& [t, title] : { pair(runway, "09/27"), pair(route, "09/27"), pair(sign, "{@R}09-27"), pair(tower, "In0") })
 			QCOMPARE(model.headerData(at(t, "Name").column(), Qt::Horizontal).toString(), QString(title));
 
@@ -19461,7 +19457,7 @@ private Q_SLOTS:
 				for (int row = 0; row < model.rowCount(); ++row)
 				{
 					const QModelIndex at = model.index(row, column);
-					for (int role : { Qt::DisplayRole, Qt::EditRole, Qt::ToolTipRole, Qt::CheckStateRole, Qt::ForegroundRole }) found += at.data(role).isValid();
+					for (int role : { Qt::DisplayRole, Qt::EditRole, Qt::ToolTipRole, Qt::CheckStateRole }) found += at.data(role).isValid();
 					found += at.flags() != Qt::NoItemFlags;
 				}
 			}
@@ -19508,6 +19504,34 @@ private Q_SLOTS:
 		QTRY_VERIFY2((HasFocus(&t.window) && QApplication::activeWindow() == &t.window) || AskForFocus(&t.window), qPrintable(WhoHasFocus()));
 	}
 	#define SHOW(table)	do { Show(table); if (QTest::currentTestFailed()) return; } while (0)
+
+	void paleTextHasColorOfTable()								// the box round it gets its palette later when the desktop changes from light to dark
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		SelectAt(doc, { doc.Find("09/27") });
+		PropertyTable t(doc, QSize(400, 700));
+		SHOW(t);
+		QPalette colors = t.table->palette();
+		for (QPalette::ColorRole role : { QPalette::Base, QPalette::AlternateBase }) colors.setColor(role, Qt::white);
+		colors.setColor(QPalette::Text, Qt::red);
+		t.table->setPalette(colors);
+		t.table->setCurrentIndex(QModelIndex());
+		auto strongest = [&](const char * name)					// how far the text is from white
+		{
+			const QRect cell = t.table->visualRect(t.Find(name)).adjusted(2, 2, -2, -2);
+			const QImage image = t.table->viewport()->grab(cell).toImage();
+			QColor most = Qt::white;
+			for (int y = 0; y < image.height(); ++y)
+				for (int x = 0; x < image.width(); ++x)
+					if (image.pixelColor(x, y).green() < most.green()) most = image.pixelColor(x, y);
+			return most;
+		};
+		const QColor normal = strongest("Name"), pale = strongest("Class");
+		QVERIFY2(normal.red() > 200 && normal.green() < 80, qPrintable(normal.name()));
+		QVERIFY2(pale.red() > 200 && pale.green() > normal.green() + 40 && pale.green() < 180, qPrintable(pale.name()));
+	}
 
 	void openedFieldSavesNothing_data()
 	{

@@ -1,5 +1,6 @@
 #include "WED_PropertyDelegate.qt.h"
 #include "GUI_Resources.h"
+#include "WED_DialogUtils.qt.h"
 #include "WED_EnumSystem.h"
 #include "WED_PropertyModel.qt.h"
 #include "WED_SecondClick.qt.h"
@@ -571,6 +572,8 @@ void	WED_PropertyDelegate::updateEditorGeometry(QWidget * editor, const QStyleOp
 void	WED_PropertyDelegate::initStyleOption(QStyleOptionViewItem * option, const QModelIndex& at) const
 {
 	QStyledItemDelegate::initStyleOption(option, at);
+	WED_PropertyCell cell;
+	if (option->widget && ModelOf(at)->GetCell(at, cell) && !cell.can_edit) option->palette.setColor(QPalette::Text, WED_PaleText(option->widget));
 	if (option->features & QStyleOptionViewItem::HasDecoration) KeepColors(option->icon, at.data(Qt::DecorationRole).value<QPixmap>());
 }
 

@@ -326,8 +326,9 @@ A column for each selected object, a row for each property that one of them has.
   call them once after a change and not in the middle of one. For 10 000 objects each takes less than one of the old tables, and WED rebuilds six of those.
 - **Values are read when Qt asks,** so after a change of a value a redraw is enough, and only cells in view cost anything. Between a change and the next `Fill` an ID can be of something that is gone: its column is empty then.
 - The columns have the order of the tree (`WED_GetSelectionInOrder`), and also things without a row there have one, as the nodes of a taxiway. The rows are those of `WED_PropertyNames`. Names count as they are: "Heading" of a runway and "heading" of an object are two rows.
-- A cell without the property has no flags and no data. Yes/no has a check state and no text; Locked and Hidden are `PartiallyChecked` if only a parent has them. What can't be edited is paler (`WED_PaleText`, as in the tree) and has
-  neither `ItemIsEditable` nor `ItemIsUserCheckable`, but can still be the source for all others.
+- A cell without the property has no flags and no data. Yes/no has a check state and no text; Locked and Hidden are `PartiallyChecked` if only a parent has them. What can't be edited has
+  neither `ItemIsEditable` nor `ItemIsUserCheckable`, but can still be the source for all others. The delegate draws it paler (`WED_PaleText`, as in the tree), from the palette of the table itself: that of the
+  box round it changes later when the desktop goes from light to dark, and nothing would draw the table again then (`paleTextHasColorOfTable`).
 - **`setData`** takes a string for texts and numbers, an int for choices, a `QVariantList` of ints for sets, and a check state with `CheckStateRole` for yes/no. `AllRole` writes to all columns; without a value (an invalid `QVariant`)
   it takes the one that is stored, with all its digits. A number has to be in the C locale and without group separators: a comma is refused, never dropped, so the editor has to make a point of it.
 - It ends in `WED_WriteProperty`, so all that is said there about questions counts here too. It sends no `dataChanged` and touches nothing of the model after the write, as a view may have filled that again by then. The redraw comes with the document's message.
