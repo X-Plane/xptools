@@ -2006,7 +2006,7 @@ Decision 210 adds the file that WED may not replace.
   Two MD5s are fine if the second one is right for all before it: a tool has changed the file and signed it again. In other places a right MD5 at the end proves nothing, as a file with a broken atom can be signed too.
   Refused: an atom that is cut off, the start of a known atom at the end, and other bytes that no MD5 explains. If the rasters are missing, but their names are there, the file was cut off before its last atom; that is refused too, unless the MD5 is right.
   A file cut off exactly before its rasters, but without their names, looks like a whole one.
-  A file whose last atom has lost 1 to 15 bytes, at its end or inside, is still read: the atom takes the first bytes of the MD5 for its own, and what is left of that looks like an MD5 that was cut off. If the last atom has rasters, the last raster is wrong from the gap on. Commands at the end are nearly always refused, as the bytes of the MD5 make no sense there.
+  A file whose last atom has the rasters is still read if 1 to 15 bytes are missing in the data of the last raster, at its end or inside: the atom takes the first bytes of the MD5 for its own, and what is left of that looks like an MD5 that was cut off. That raster is wrong from the gap on. With such a gap in the header of the last raster, or in an earlier raster, the atoms inside don't fit any more and the file is refused (DSFTool ends with 1). Commands at the end are nearly always refused, as the bytes of the MD5 make no sense there.
 - **Planes of a patch:** a patch that begins with a pool of 7 planes can't use points of a pool with 5. The older reader took planes 6 and 7 from the next point. The other way round works as before.
 - **Reverse:** `CheckCommands`, `ReadPools`, `ReadRasters` and `FindEndOfAtoms` in `DSFLib.cpp`.
 
@@ -2032,7 +2032,7 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** an error, and they end with 1. The broken text, `.raw` or picture is deleted. A text is also deleted if only one of its `.raw` files is missing. What couldn't be opened stays as it is.
 - **Not deleted:** a device such as `/dev/full`, a link (the file that it leads to is), and the list of `--info --one_file`, which has the lines of other pictures.
 - **Who notices:** scripts that ran on over such files stop now.
-- **Reverse:** the ends of `DSF2Text` and `DSF2Text_AddRaterData` in `DSF2Text.cpp`, and the two modes in `DDSTool.cpp`.
+- **Reverse:** the ends of `DSF2Text` and `DSF2Text_AddRaterData` in `DSF2Text.cpp`, and `--info` in `DDSTool.cpp` (`--quilt` is gone, decision 244).
 
 ## 233. An exported picture never gets the name of another picture, whatever its extension (2026-12-29, old bugs in files)
 
@@ -2109,10 +2109,10 @@ Decision 210 adds the file that WED may not replace.
 
 ## 244. `DDSTool --quilt` is removed (2026-12-29, CI run 34)
 
-- **Question:** it crashed on the Linux of CI. It took a pixel for an `unsigned long`, 8 bytes on Linux and macOS, and wrote behind the picture. Ben had decided on 2026-09-25 to remove it rather than fix it.
+- **Question:** it crashed on the Linux of CI. It took a pixel for an `unsigned long`, 8 bytes on Linux and macOS, and wrote behind the picture. The maintainers had decided on 2026-09-25 to remove it rather than fix it.
 - **First repaired:** 6008d6979 changed the type of a pixel, so that it worked with usual sizes. With other sizes it still left its memory on all systems, and the number of trials never had an effect.
 - **Then removed,** on the user's word: the mode, `QuiltUtils` and the section in the README. An old command line gets a message that `--quilt` was removed, and exit code 1.
-- **Who notices:** somebody who still uses it. The picture that it makes is an ordinary PNG, so older versions of DDSTool do for that.
+- **Who notices:** somebody who still uses it. With usual sizes a released DDSTool for Windows still does it, or a build of 48eac31b2, the commit before the removal. Not the released ones for Linux and macOS: they write behind the picture.
 - **Reverse:** revert the commit that removed it; the repaired state is before it.
 
 ## 245. Files for rasters have names that every system allows (2026-12-29, CI run 34)
