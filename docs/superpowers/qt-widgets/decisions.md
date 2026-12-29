@@ -2105,12 +2105,13 @@ Decision 210 adds the file that WED may not replace.
 - **What changes for a user:** over a panel there are more places to drop another one: at each edge it goes beside, above or below it, and in the middle it becomes a tab.
 - **Reverse:** `setDockOptions` in `XWin.qt.cpp`.
 
-## 244. `DDSTool --quilt` is repaired, not removed yet (2026-12-29, CI run 34)
+## 244. `DDSTool --quilt` is removed (2026-12-29, CI run 34)
 
-- **Question:** it crashed on the Linux of CI. It took a pixel for an `unsigned long`, 8 bytes on Linux and macOS, and wrote behind the picture. Ben decided on 2026-09-25 to remove it rather than fix it.
-- **Choice:** only the type of a pixel is changed, so that it doesn't write into foreign memory. Removing a mode that the README describes, and that works on Windows, is a change of its own and stays on the punch list.
-- **Not repaired:** the number of trials has no effect, and with a width or height that isn't a multiple of patch minus overlap a strip of the picture is random.
-- **Reverse:** `QuiltUtils.cpp` and `QuiltUtils.h`; to remove it, also `--quilt` in `DDSTool.cpp`, the README and the cases in `test_cannot_write.py`.
+- **Question:** it crashed on the Linux of CI. It took a pixel for an `unsigned long`, 8 bytes on Linux and macOS, and wrote behind the picture. Ben had decided on 2026-09-25 to remove it rather than fix it.
+- **First repaired:** 6008d6979 changed the type of a pixel, so that it worked with usual sizes. With other sizes it still left its memory on all systems, and the number of trials never had an effect.
+- **Then removed,** on the user's word: the mode, `QuiltUtils` and the section in the README. An old command line gets a message that `--quilt` was removed, and exit code 1.
+- **Who notices:** somebody who still uses it. The picture that it makes is an ordinary PNG, so older versions of DDSTool do for that.
+- **Reverse:** revert the commit that removed it; the repaired state is before it.
 
 ## 245. Files for rasters have names that every system allows (2026-12-29, CI run 34)
 

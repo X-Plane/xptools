@@ -1,6 +1,6 @@
 # Bitmap, Texture and DDSTool
 
-> Source: `src/Utils/BitmapUtils.*`, `src/Utils/TexUtils.*`, `src/Utils/QuiltUtils.*`,
+> Source: `src/Utils/BitmapUtils.*`, `src/Utils/TexUtils.*`,
 > `src/Utils/BWImage.*`, GeoTIFF corner code in `src/Utils/GISUtils.cpp`, `src/XPTools/DDSTool.cpp`,
 > `cmake/DDSTool.cmake` · Raw source: [`src/XPTools/README.DDSTool`](../../src/XPTools/README.DDSTool)
 > (user-facing, shipped with releases, so it stays where it is) · Fixtures: `test/img_reading/`,
@@ -55,12 +55,12 @@ image, copy it first. The legacy `WriteBitmapToDDS` swaps back only under `#if !
 
 ### `WriteBitmapToPNG` takes no empty palette
 For libpng 1.6 a palette without colours is an error, and `my_error` says nothing. So `png_set_PLTE` is only called with a palette. Until 2026-12-29 it always was: no PNG
-could be written, and with "Export orthophotos as .dds" off, orthophotos were exported without picture and `.pol`. The same went for `--quilt` of DDSTool.
+could be written, and with "Export orthophotos as .dds" off, orthophotos were exported without picture and `.pol`.
 
 ### A small file is only written by `fclose`
 `fwrite` and `fprintf` fill a buffer, so on a full disk they can all work and `fclose` fails. `WriteBitmapToDDS_MT`, `WriteBitmapToPNG` and `WriteUncompressedToDDS` look at `ferror`
 and `fclose` and return -1; DDSTool then says "Unable to write DDS file" and ends with 1 (decision 223). What was written of the file stays, the caller has to delete it.
-DDSTool does so for `--quilt` and `--info`, but not for the `--png2...` modes. It uses `FILE_delete_broken`, which leaves devices such as `/dev/full` alone.
+DDSTool does so for `--info`, but not for the `--png2...` modes. It uses `FILE_delete_broken`, which leaves devices such as `/dev/full` alone.
 `WriteBitmapToFile` and `WriteBitmapToDDS` still don't look at `fclose`; nothing in WED or DDSTool calls them.
 
 ### Two DDS writers, two numbering schemes
@@ -271,7 +271,7 @@ and `WED_Validate` uses it to recognise raw-image resources.
   `howto_test.txt` is a manual procedure. None of this is run automatically.
 
 ### DDSTool (`src/XPTools/DDSTool.cpp`)
-- It links only `BitmapUtils`, `QuiltUtils`, `FileUtils`, the zip helpers and `GUI_Unicode`
+- It links only `BitmapUtils`, `FileUtils`, the zip helpers and `GUI_Unicode`
   (`cmake/DDSTool.cmake`), and not `TexUtils` or GL.
 - It always builds with `USE_JPEG=1 USE_TIF=1` (enabled on every platform since 8d3aa1967 / 1.4).
   `WED`, `SUPPORT_UNICODE` and `PHONE` are not defined. On Windows that means plain `fopen`, so
@@ -298,17 +298,7 @@ support these only via KTX2").
 `--scale_*`, an image whose sides aren't powers of two is an error. `--scale_half` halves the
 next power of two **up** (so 1000 becomes 512).
 
-**Quilting** (`--quilt`, `QuiltUtils`):
-- Input must be PNG.
-- A pixel is an `unsigned int`. Until 2026-12-29 it was an `unsigned long`, which has 8 bytes on macOS and Linux, so it
-  read and wrote far behind both pictures and crashed, or not, by chance (decision 244).
-- Width and height have to be multiples of patch minus overlap. Only an `assert` says so: in Release the rest at the right and
-  at the top keeps what was in the memory.
-- `splat_for_spot` measures each trial's error against `best` instead of `trial`, so the
-  `trials` argument never improves anything.
-- `make_texture` computes the destination stride with `src.pad`.
-- Treat quilting as unmaintained. **Decision (Ben, 2026-09-25): remove `--quilt` and `QuiltUtils`**
-  — on [the punch list](../bug-punch-list.md). Only the crash was fixed until then.
+`--quilt` and `QuiltUtils` were removed on 2026-12-29 (decision 244). The program says so and ends with 1.
 
 ### Minor pieces
 - `BWImage` is a 1-bit raster rasterizer. It is compiled into WED (`cmake/WED.cmake`), but only

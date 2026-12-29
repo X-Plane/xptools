@@ -559,11 +559,6 @@ See [utils-geometry.md](knowledge/utils-geometry.md#three-different-earth-models
 dark fringes and darker mips. Un-premultiply or use a non-RGBA read path.
 See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md#tiff-loads-come-back-premultiplied-always-4-channel-and-floats-are-rejected).
 
-### Remove DDSTool `--quilt` and `QuiltUtils` (cleanup)
-Its trials loop never improves, and sizes that it can't fill give a picture with random parts; decision
-2026-09-25: remove rather than fix. It doesn't crash on macOS and Linux any more (decision 244), so there is no hurry.
-See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md).
-
 ### `unpaved_runways` layer group maps to the taxiway range
 `layer_group_for_string` / `kGroupNames` (`WED_PreviewLayer`) maps the `.pol`/`.lin` `LAYER_GROUP`
 name `unpaved_runways` onto the unpaved taxiway range instead of `group_UnpavedRunwaysBegin/End`.
