@@ -24795,7 +24795,11 @@ private Q_SLOTS:
 			if (by == "Return" || by == "Tab") QTRY_COMPARE(QApplication::focusWidget(), p->table);
 		}
 		else QCOMPARE(tree.Editor() != nullptr, by == "Tab");
-		if (by == "Tab" && !table) QTRY_VERIFY(tree.Editor() && tree.Editor()->hasFocus());		// once the window is active again
+		if (by == "Tab" && !table)
+		{
+			if (APL || QGuiApplication::platformName() == "wayland") QTRY_VERIFY(tree.Editor() && tree.Editor()->hasFocus());	// once the window is active again
+			else QVERIFY(tree.Editor() && tree.Editor()->hasFocus());
+		}
 		QVERIFY(!XWin::IsBusy());
 		if (by.startsWith("row")) QCOMPARE(Selected(doc), string("Tower"));		// the document knows it too
 		if (by.startsWith("row")) QVERIFY(tree.IsOnly("Tower"));
@@ -27992,7 +27996,8 @@ static int	CrashWED(int argc, char ** argv)
 	static string how;
 	how = argv[2];
 #if LIN
-	prctl(PR_SET_DUMPABLE, 0);		// no core dump of what crashes on purpose. KDE starts a program for each, and that stays
+	if (how == "segfault" || how == "abort" || how == "no display")
+		prctl(PR_SET_DUMPABLE, 0);	// no core dump of what crashes on purpose. KDE starts a program for each, and that stays
 #endif
 	qAddPreRoutine([]
 	{

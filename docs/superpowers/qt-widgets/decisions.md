@@ -2074,6 +2074,7 @@ Decision 210 adds the file that WED may not replace.
 - **Why no timer:** a slow system can take longer than any time that is short enough for a fast user.
 - **Why not compare the layouts:** Qt's layout holds the sizes too, and these change with the window.
 - **Who notices:** somebody who clicks before the system has maximized the window keeps the panels as they were placed for the smaller one. Restore Frames helps.
+  If the maximized size still comes, it changes their sizes, and closing the document stores that as the user's layout. So later documents get it too, until Restore Frames or a change by hand.
 - **The size to compare with** is read after the panels are placed, as wide ones can make the window wider.
 - **Reverse:** `XWin::HadInput`, `had_input` in `XWinQtImpl`, and `mFirstSize` in `WED_DocumentWindow`.
 
