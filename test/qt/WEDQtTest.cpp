@@ -17051,6 +17051,20 @@ private Q_SLOTS:
 		QVERIFY(!t.doc.d->IsDirty());
 	}
 
+	void textureHandleClick()								// with the marquee tool, without a move: no step, and nothing to save
+	{
+		TEXTURE(t);
+		t.Tool("Marquee Tool")->click();
+		QTRY_VERIFY(TextureWindow::IsPhoto(t.At(0.5, 0.6)));
+		t.doc.d->Save();
+		const string before = t.doc.Content();
+		t.editor->findChild<QCheckBox *>()->click();			// else a click inside selects
+		for (const QPointF at : { QPointF(0.25, 0.25), QPointF(0.75, 0.6), QPointF(0.4, 0.6) })		// a corner, a side, inside
+			QCOMPARE(NewSteps(t.doc, [&] { t.Drag(t.UV(at.x(), at.y()), t.UV(at.x(), at.y())); }), QStringList());
+		QCOMPARE(t.doc.Content(), before);
+		QVERIFY(!t.doc.d->IsDirty());
+	}
+
 	void textureDragIsKept_data()
 	{
 		QTest::addColumn<QPointF>("from");
@@ -19562,6 +19576,13 @@ private Q_SLOTS:
 		p.commands.on_command = nullptr;
 		QVERIFY(!p.Field());
 		QCOMPARE(QApplication::focusWidget(), p.table);
+
+		// The map changes the mode by itself
+		QVERIFY(p.Type("09/27", "Width", "50"));
+		QCOMPARE(NewSteps(t.doc, [&] { p.panel->ShowMode(tab_Texture); }), QStringList("Change Width"));
+		QCOMPARE(StoredIn(t.doc.Find("09/27"), "line.width").asDouble(), 50.0);
+		QVERIFY(!p.Field());
+		p.panel->ShowMode(tab_Selection);
 		p.Mode(tab_Texture);
 		QVERIFY(QApplication::focusWidget() == p.texture || p.texture->isAncestorOf(QApplication::focusWidget()));
 		p.Mode(tab_Selection);
@@ -19663,8 +19684,15 @@ private Q_SLOTS:
 		QCOMPARE(looked, 2);
 	}
 
+	void propertyPanelGoesInItsCommand_data()
+	{
+		QTest::addColumn<bool>("takes");
+		QTest::newRow("taken") << true;
+		QTest::newRow("refused") << false;
+	}
 	void propertyPanelGoesInItsCommand()						// the window too
 	{
+		QFETCH(bool, takes);
 		Doc doc = NewDoc();
 		FILL(doc);
 		SelectThings(doc, { "Hangar" });
@@ -19675,6 +19703,7 @@ private Q_SLOTS:
 			delete std::exchange(p.panel, nullptr);
 			delete std::exchange(p.window, nullptr);
 		};
+		p.commands.takes = takes;
 		p.Mode(tab_Pavement);
 		QVERIFY(!p.panel);
 		QTRY_VERIFY(!p.dock);

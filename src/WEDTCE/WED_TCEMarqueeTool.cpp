@@ -271,6 +271,7 @@ void	WED_TCEMarqueeTool::ControlsMoveBy(intptr_t id, const Vector2& delta, Point
 {
 	Bbox2	new_b;
 	if (!GetTotalBounds()) return;
+	if (!mSnap && delta == Vector2()) return;			// with it, a click selects
 	
 	mEditMode = tmm_Drag;
 	
@@ -346,6 +347,7 @@ void	WED_TCEMarqueeTool::ControlsHandlesBy(intptr_t id, int c, const Vector2& de
 {
 	Bbox2	new_b;
 	if (!GetTotalBounds()) return;
+	if (delta == Vector2()) return;			// a click, or the last call of a drag
 
 	if (mEditMode == tmm_None)
 	{
@@ -460,6 +462,7 @@ void	WED_TCEMarqueeTool::ControlsLinksBy	 (intptr_t id, int c, const Vector2& de
 {
 	Bbox2	new_b;
 	if (!GetTotalBounds()) return;
+	if (delta == Vector2()) return;			// a click, or the last call of a drag
 	new_b = mCacheBounds;
 
 	new_b.p1.x_ += (delta.dx * kApplyLinkX1[c]);
