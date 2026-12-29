@@ -2102,3 +2102,10 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** no, that option is all. Stored layouts, Restore Frames, the strip and the room for the map work with it as they are.
 - **What changes for a user:** over a panel there are more places to drop another one: at each edge it goes beside, above or below it, and in the middle it becomes a tab.
 - **Reverse:** `setDockOptions` in `XWin.qt.cpp`.
+
+## 270. What else went with the old property panes (2026-12-29)
+
+- **Not in the plan's list, but only used by what it deletes:** the pictures `splitter_h.png` and `splitter_v.png`, and the interface `GUI_TableSide`.
+- **Left, though nothing calls it now:** `GUI_ScrollerPane::PositionSidePane`. The class goes with the map's frame.
+- **Tests** that compared with the old table have its results as fixed values now. They were compared with it once more before it was deleted.
+- **Reverse:** the commit "The old property panes and splitters are gone".

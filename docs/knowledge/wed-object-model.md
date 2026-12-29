@@ -67,10 +67,9 @@
   tombstone in the map rather than erasing the entry. That fix (WED-1520) stopped
   `ClearAll()` from invalidating its own iterator on Revert. Any loop over `mObjects` must
   skip NULLs.
-- `WED_PropertyTable` caches pointers and drops the cache on
+- A cache of pointers must be dropped on
   `wed_Change_CreateDestroy | wed_Change_Topology`. Pure property edits send only
-  `wed_Change_Properties`, so a cache keyed on pointers stays valid. Any cache you add needs
-  the same mask discipline.
+  `wed_Change_Properties`, so it stays valid then. The Qt models (`WED_PropertyModel`, `WED_HierarchyModel`) keep IDs instead.
 - Example: `WED_DoExportPack` (Gateway target) does `MarkUndo()`, runs the upgrade heuristics, exports, calls `UndoToMark()`, and then selects the
   objects that failed. The heuristics create objects, e.g. vehicle replacements, and the undo deletes those. So it turns `problem_children` into IDs before the undo.
 
@@ -204,7 +203,7 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
 ### Change notification
 - `msg_ArchiveChanged` (param = OR of `wed_Change_*` bits) is broadcast by the archive
   (`GUI_Broadcaster`) on commit, undo and redo. It is **not** sent for empty commands or
-  aborts. Listeners: `WED_Map`, `WED_TCE`, `WED_PropertyTable`, `WED_DocumentWindow` (title
+  aborts. Listeners: `WED_Map`, `WED_TCE`, `WED_PropertyPanel`, `WED_HierarchyPanel`, `WED_DocumentWindow` (title
   dirty mark), `WED_MapPreviewPane`.
 - `msg_ArchiveChangedEphemerally` is sent **synchronously from every
   `WED_UndoLayer::ObjectChanged`**, so it arrives once per `StateChanged` call during a live
@@ -219,7 +218,7 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
     `Properties = 8` are defined in `WED_Thing.h`.
 
   Pass the narrowest bit that is honest. Passing `wed_Change_Properties` when topology really
-  changed leaves `WED_PropertyTable` holding a stale cache.
+  changed leaves the hierarchy with old rows.
 
 ### Dirtiness
 - Document dirtiness is `WED_Archive::mOpCount != 0 || WED_Document::mPrefsChanged`.
@@ -314,7 +313,7 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
   - reading zeroes `mOpCount`, so the document is marked dirty. That also holds if nothing was changed: the disk no longer has what
     is in memory, so closing must ask;
   - `AbortCommand` only asks for a redraw, but all objects are new ones, so it sends `msg_ArchiveChanged` itself. Without it
-    `WED_PropertyTable` draws deleted objects.
+    the hierarchy and the properties keep the IDs of deleted objects.
 
   If the main file can't be read or parsed, or is missing while there is a backup, `earth.wed.bak.xml` is read as a trial and undone, then "Open backup" is asked, then it is read again.
   After that the document is marked dirty, as `earth.wed.xml` is still damaged or missing; else Save is disabled, and each opening asks again.
@@ -386,7 +385,7 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
 - [wed-map-and-tce.md](wed-map-and-tce.md): tools that open commands across click-drag
   gestures (`WED_HandleToolBase` "Change Selection", create tools) and use `CacheKey()`.
 - [wed-ui-panes.md](wed-ui-panes.md): `WED_DocumentWindow` undo/redo menu handling,
-  `WED_PropertyTable` cache invalidation on change masks, `WED_GroupCommands`
+  what the panels do with a change, `WED_GroupCommands`
   (`WED_RecursiveDelete`, `WED_Repair`, `wrap_in_cmd` helpers).
 - [wed-import-export.md](wed-import-export.md): import runs inside one command; Gateway
   export uses `MarkUndo`/`UndoToMark` to undo the upgrade heuristics.

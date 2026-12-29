@@ -481,8 +481,8 @@ buffer. The user has to type the name.
 See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md).
 
 ### `AbortCommand` doesn't broadcast `msg_ArchiveChanged`
-It sends only `msg_ArchiveChangedEphemerally`, when all is as before again. The 3-D preview, the map, the texture editor and the hierarchy's tree redraw then. `WED_PropertyTable`
-and the document window don't listen to that. They can show stale state only if something made them read the document while the command was open.
+It sends only `msg_ArchiveChangedEphemerally`, when all is as before again. The 3-D preview, the map, the texture editor and the hierarchy's tree redraw then, and the properties too. The document window
+doesn't listen to that. It can show stale state only if something made it read the document while the command was open.
 See [wed-object-model.md](knowledge/wed-object-model.md).
 
 ### After a runway is renamed, the document stays changed even if that is undone
@@ -626,8 +626,8 @@ See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwin
 ### Large documents: each redraw of the map walks all objects three times
 Measured with 50 000 objects, 2026-12-27: a click, or anything else that redraws the window, takes about 50 ms, of which 95 % is `WED_Map::Draw`.
 `DrawVisFor` and `DrawStrFor` (`src/WEDMap/WED_Map.cpp`) walk the whole tree for each layer that wants it, so three times, and half of the time is
-`dynamic_cast`. Culling only comes at each object. Selecting all 50 000 rows with Shift+End takes 0.7 to 1 s: about as much for the map with its handles as for the six
-tables of properties, which all look at each property of each selected object (`WED_PropertyTable::RecalculateColumns`), also those behind another tab.
+`dynamic_cast`. Culling only comes at each object. Selecting all 50 000 rows with Shift+End took 0.7 to 1 s: about as much for the map with its handles as for the six
+tables of properties of that time. Now there is one, and it looks at each property of each selected object once (`WED_PropertyModel::Fill`). That hasn't been measured here again.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md).
 
 ### XGrinder: long converter output overflows the message buffer
@@ -724,10 +724,8 @@ nowhere), `src/WEDWindows/WED_GroupCommands.cpp.better` (no build reference), an
 WED target.
 
 ### Wire up the Texture tab's (WEDTCE) keys, commands and view persistence
-`WED_TCEPane::TCE_KeyPress`, `TCE_HandleCommand`, `TCE_CanHandleCommand`, `FromPrefs`, `ToPrefs`
-have no callers, so the 'v'/'e' hot-keys, TCE menu commands and zoom/pan persistence do nothing.
-Forward them from `WED_DocumentWindow` like `Map_KeyPress` / `Map_HandleCommand`, and fix
-`FromPrefs` reading `"tce/top"` where `ToPrefs` writes `"tce/left"`.
+`WED_TextureEditor` has no keys for its tools ('v' and 'e' were planned), no menu commands, and forgets zoom and place when
+the document is closed. The code for that in the old pane was never called, and is gone with it.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#wedtce-where-it-really-differs-from-wedmap).
 
 ### GUI → WED layering violations

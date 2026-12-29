@@ -30,8 +30,8 @@ rule disagree, the rule describes the intent — flag the code, don't copy it.
 Hold **object IDs** (and re-`Fetch`) across anything that can undo, redo or revert. Raw pointers
 are acceptable only for:
 
-- **Caches with correct invalidation semantics**, for performance (e.g. `WED_PropertyTable`,
-  which drops its cache on `wed_Change_CreateDestroy | wed_Change_Topology`).
+- **Caches with correct invalidation semantics**, for performance (it has to be dropped on
+  `wed_Change_CreateDestroy | wed_Change_Topology`).
 - **References to things that aren't `WED_Thing`s** — art/resources, textures, library data.
   (Their own lifetime contract is rule 7.)
 - **Local references where undo cannot happen** — e.g. inside a helper that must run inside an

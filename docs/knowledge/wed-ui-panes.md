@@ -62,11 +62,10 @@ empty input.
 `WED_MapPane` is a `GUI_Commander` but does **not** override `HandleCommand`. Its handlers are
 named `Map_HandleCommand` / `Map_CanHandleCommand`, and the only caller is the `default:` branch
 of `WED_DocumentWindow`'s switch. That is why View-menu commands work while the property table
-has focus. `WED_TCEPane` has equivalents that nobody calls (see
-[wed-map-and-tce.md](wed-map-and-tce.md#wedtce-where-it-really-differs-from-wedmap)).
+has focus. The texture editor has no commands.
 
 ### WED's own text fields take Cut/Copy/Paste/Clear/Select All, but not Undo
-When a `GUI_TextField` has focus (for example, editing a property cell), it handles
+When a `GUI_TextField` has focus (editing one of the map's tool options), it handles
 `gui_Cut/Copy/Paste/Clear/SelectAll` itself. `gui_Undo` falls through to the document window, so
 Cmd/Ctrl-Z during a cell edit undoes the last **document** command. The Edit menu's "Clear" item
 deliberately has no Delete-key shortcut (see the comment in `kEditMenu`). Delete/Backspace is
@@ -87,27 +86,22 @@ with no button down). If you add a UI path that calls `StartOperation`, keep bot
 Qt panel: nothing defers commands there.
 
 ### Property edits are wrapped in undo explicitly, not "automatically"
-`WED_PropertyTable::AcceptEdit` calls `StartCommand("Change <prop_name>")` on the **first object it
-actually writes** and calls `CommitCommand` after the loop, so it produces one undo step for all
-targets. The file picker for `gui_Cell_FileText` runs **before** the command opens, so no modal
-dialog happens inside an open command. Keep it that way. If no target matched, no command is
-started. Selection clicks in the tables use `StartOperation("Change Selection")` in
-`SelectionStart` and `CommitOperation` in `SelectionEnd`. `TabAdvance` uses "Select Next".
-Selection changes are therefore undoable.
+`WED_WriteProperty` calls `StartCommand("Change <prop_name>")` before the first object that it
+writes and commits after the last one, so it produces one undo step for all targets, and none if nothing differs in the end. The file picker of
+`WED_PropertyPanel` runs **before** that, so no modal dialog happens inside an open command. Keep it that way. The one exception is
+the name of a runway, see [below](#reading-and-writing-a-property-without-a-ui-wed_propertyedit). Selection changes are undoable too.
 
 ### Apply-to-all copies the clicked object's whole value
-Holding Option/Alt or Ctrl/Cmd while editing (`GUI_TextTable`: `GetModifiersNow() &
-(gui_OptionAltFlag|gui_ControlFlag)`) sets `apply_all`. `AcceptEdit` then writes to every selected
-`WED_Thing` that has a property **with the same name and the same `prop_kind`**. It never checks
-enum domain. For a non-exclusive `prop_EnumSet`, the popup toggles one value in the **clicked
-cell's** set, and that whole set is then written to all targets. It is not a per-object toggle.
+Alt or Ctrl (Cmd on a Mac) at the end of an edit, and "Copy to All Selected Objects", make `WED_PropertyModel::setData` write with `AllRole`: to every selected
+`WED_Thing` that has a property **with the same name and the same `prop_kind`**, where it may be edited. Nothing checks the
+enum domain before the setter does. For a non-exclusive `prop_EnumSet` the whole set of the **clicked cell** is written to all targets. It is not a per-object toggle.
+The map's tool options (`GUI_TextTable`) have the same keys, but only one object.
 
 ### The property UI binds to property names as strings
-`WED_PropertyTable::GetCellContent` special-cases `"Locked"`/`"Hidden"` to
-draw lock/eye icons and to show inherited state as `bool_partial`, using `AnyLocked` and
-`AnyHidden`. These come from `PROP_Name("Locked", …)` etc. in `WED_Entity.cpp` and
-`WED_Thing.cpp`. If you rename one, its cell silently becomes a plain checkbox. `WED_HierarchyModel` asks for these two and `"Name"` by name as well. Property names that
-start with `.` are hidden from the Selection tabs (`RecalculateColumns`).
+`WED_ReadProperty` treats `"Locked"` and `"Hidden"` apart, to say whether a parent is locked or hidden (`inherited`) and to refuse them for the rings of polygons.
+These names come from `PROP_Name("Locked", …)` etc. in `WED_Entity.cpp` and
+`WED_Thing.cpp`. If you rename one, that is lost without a word. `WED_HierarchyModel` asks for these two and `"Name"` by name as well. Property names that
+start with `.` are hidden from the properties (`WED_PropertyNames`).
 
 ### The order of the map's modes is an implicit enum
 `tab_*` in `WED_MapPane.h`, `kModes` in `WED_PropertyPanel.qt.cpp` and the `wed_Map*` commands (View→Map Mode) go together. **The map has the mode:** ask
@@ -243,7 +237,7 @@ mark and label come from `GUI_Window::MenuQuery` on the same window (the start w
 and Quit go to the app instead. See [gui-framework.md](gui-framework.md#qt-menus-xmenumodelh-xqtmenusqth).
 
 Dispatch starts at the focused leaf of that window's commander chain and walks up: text field →
-`GUI_TextTable` → `WED_PropertyPane` → (tab pane owner →) `WED_DocumentWindow` → `WED_Application`
+`GUI_TextTable` → `WED_DocumentWindow` → `WED_Application`
 → `GUI_Application`. If the root's defer level is above 0, `DispatchHandleCommand` queues the
 command and returns. Otherwise, before the walk, it calls every registered
 `GUI_Commander_Notifiable::PreCommandNotification`. In practice, document commands live in the big switch in
@@ -268,48 +262,21 @@ document window has focus: nothing in the document chain returns 1 for them.
 ### Selection → panes
 Selection is the persistent `WED_Select`. Its mutators call `StateChanged(wed_Change_Selection)`.
 Panes see nothing until `WED_UndoMgr::CommitCommand` broadcasts `msg_ArchiveChanged(change_mask)`
-on the archive. `WED_PropertyTable` ignores `msg_ArchiveChangedEphemerally`, so its cache is stale
-during an open command. It is not told about the change until commit. On `msg_ArchiveChanged`,
-each table:
-- invalidates its cache on `CreateDestroy | Topology`, and also on `Selection` when it is a
-  selection-only table ("Set this to false FIRST, lest we have an explosion due to a stale cache");
-- calls `RecalculateColumns()`. For the Selection panes this calls `GetColCount()` and so rebuilds
-  the cache **eagerly**, even on hidden tabs. That is six rebuilds per document window per commit;
-- broadcasts `GUI_TABLE_CONTENT_RESIZED` so its `GUI_Table` redraws.
+on the archive. What each does with it:
+- `WED_PropertyPanel` looks at the columns and rows from a timer (`refill`), never inside the message. While a command is open, `msg_ArchiveChangedEphemerally` only redraws the values;
+- `WED_HierarchyPanel` looks for new rows on `CreateDestroy | Topology` only, and marks what is selected each time.
 
 The same broadcast reaches `WED_DocumentWindow`, which updates the title's dirty mark, and the map
 and TCE (see [wed-map-and-tce.md](wed-map-and-tce.md)).
 
-### Property table model (`WED_PropertyTable`)
-No window uses it any more, only tests; it goes with `WED_PropertyPane` and the old tabs. It could also show the hierarchy, and some of that is still in it (`mVertical`, `mDynamicCols` and `mSelOnly` are always 1; its functions
-for drag and drop and for opening rows do nothing, `GUI_TextTable` wants them). All of it is to go when the properties are Qt widgets.
-- **One column per
-  selected object**, in hierarchy order. `RebuildCache` prunes the walk to "selection and its
-  ancestors". Rows are the **union of property names** across the selection (`RecalculateColumns`
-  inserts at the front so "Name" ends up on top). A cell whose object lacks that property is
-  `gui_Cell_None`. **There is no value merging across objects.** Heterogeneous selections just show
-  sparse columns, and "edit all" is the modifier-key `apply_all` path described above. Aggregating
-  values inside one object (a chain's lines or lights shown as the union over its nodes) is
-  `WED_PropIntEnumSetUnion` in `WEDCore/WED_PropertyHelper.cpp` (see [wed-entities.md](wed-entities.md)).
-
-- `DoDrag` does nothing, so neither does a press on a value that moves away before the release. `CellMouseDown` still answers 1: the splitter between map and properties takes each press that
-  its panes answer 0 to, wherever it is. So does an empty place in the table with the left button, and all of the table with the right one.
-
-`DoDeleteCell` exists only for airport metadata rows.
-It `static_cast`s `FetchNth(0)` to `WED_Airport` and assumes metadata keys are the last properties.
-Polygon rings (children of `WED_GISPolygon`) always show Locked/Hidden as partial and can never be
-set.
-
 ### Reading and writing a property, without a UI (`WED_PropertyEdit.*`)
-What `WED_PropertyModel` is built on, and later the map's tool options. The hierarchy writes names with it. The rules are those of `WED_PropertyTable`, except:
-- `WED_WriteProperty` writes only where `can_edit` is set: not the world, not Locked or Hidden of a polygon's ring, not the name of a route on a runway. The old one
-  checked that in the cell only, so "apply to all" wrote them, and it set a ring's lock to 0.
+What `WED_PropertyModel` is built on, and later the map's tool options. The hierarchy writes names with it.
+- `WED_WriteProperty` writes only where `can_edit` is set: not the world, not Locked or Hidden of a polygon's ring, not the name of a route on a runway.
 - What has the value already is left alone. Each value is **read back** after the write, as setters round or refuse. If nothing differs from before, the command is
   aborted: an empty commit makes no step but marks the document as changed for good (`mSavedGone`).
 - Numbers are compared exactly. So a length that is typed as it is shown is a step, if the runway isn't exactly that long.
 - Sets: 0 is none and is left out first. So the value of a taxiway with one line on only some of its sides, {0, line}, can be written to others, and gives all their sides that line. One that reads {0, line} itself has the value already and stays as it is, the source too; {line} alone fills all sides.
-  An exclusive property then refuses a set of more than one (a taxiway with different lines), and all refuse a negative value (a line of an unknown kind). The old table never
-  has several to write there: `AcceptEdit` takes only `int_val`, the one line that is highlighted in `WED_Line_Selector`.
+  An exclusive property then refuses a set of more than one (a taxiway with different lines), and all refuse a negative value (a line of an unknown kind).
 - No command may be open: both functions make their own.
 - `WED_PropertyCell` is for the length of one call: `info.units` can point into the object, and the index changes with the properties.
 - **The name of a runway can ask, tell, and end the command that is open** (`WED_Runway::PropEditCallback`), and an alert runs an event loop. So `WED_WriteProperty` keeps IDs and closes
@@ -321,9 +288,12 @@ What `WED_PropertyModel` is built on, and later the map's tool options. The hier
   With `first` a function goes before those that wait already. `WED_EditView` uses that for a value that was refused, as a view that is filled again closes its editor (decision 151).
 
 ### Properties as a Qt model (`WED_PropertyModel.qt.*`)
-A column for each selected object, a row for each property that one of them has. No window uses it yet: the panes still show `WED_PropertyTable`.
+A column for each selected object, a row for each property that one of them has. `WED_PropertyPanel` shows it.
+- **There is no value merging across objects.** Different objects just give columns with empty cells. Aggregating
+  values inside one object (a chain's lines or lights shown as the union over its nodes) is
+  `WED_PropIntEnumSetUnion` in `WEDCore/WED_PropertyHelper.cpp` (see [wed-entities.md](wed-entities.md)).
 - **It keeps IDs and names only.** `Fill` takes them from the document and resets the model if they differ; `WouldChange` says so without doing it. Both look at every property of every selected object, so
-  call them once after a change and not in the middle of one. For 10 000 objects each takes less than one of the old tables, and WED rebuilds six of those.
+  call them once after a change and not in the middle of one.
 - **Values are read when Qt asks,** so after a change of a value a redraw is enough, and only cells in view cost anything. Between a change and the next `Fill` an ID can be of something that is gone: its column is empty then.
 - The columns have the order of the tree (`WED_GetSelectionInOrder`), and also things without a row there have one, as the nodes of a taxiway. The rows are those of `WED_PropertyNames`. Names count as they are: "Heading" of a runway and "heading" of an object are two rows.
 - A cell without the property has no flags and no data. Yes/no has a check state and no text; Locked and Hidden are `PartiallyChecked` if only a parent has them. What can't be edited has
@@ -340,7 +310,7 @@ A column for each selected object, a row for each property that one of them has.
   ignores a second mouse button, and makes the release itself that a question has swallowed. Put into it what both need.
 - `MakeEditor`, `SetEditor` and `GetEditor` know no table, only a `WED_PropertyCell`. `SetEditor` notes the text that it has put in, and `GetEditor` is false as long as that is still there. So a field that was only looked at saves nothing: the
   value has more digits than the text, and a name can have bytes that aren't UTF-8. The same note tells `setEditorData` that the field has its text already, as Qt calls that again at each `dataChanged`.
-- Numbers are typed and read with `WED_NumberLocale` in every language: a point, no separators. The validator makes a point of a comma, and drops spaces round the number. A whole number has the same validator, and what is after its point is cut off when it is saved, as in the old table: with a `QIntValidator` "12.5" would become 125. An empty field stays open at Return, and goes back to the old value when it loses the focus; both are Qt's.
+- Numbers are typed and read with `WED_NumberLocale` in every language: a point, no separators. The validator makes a point of a comma, and drops spaces round the number. A whole number has the same validator, and what is after its point is cut off when it is saved: with a `QIntValidator` "12.5" would become 125. An empty field stays open at Return, and goes back to the old value when it loses the focus; both are Qt's.
 - **`WED_EndCellEdit` ends an edit at once, for the table, the tree and any other view of Qt.** It sends the two signals of the view's delegate, as Qt does. False means that no editor is open or that `WED_IsWriting()`: then the text is still in the editor. `WED_GetCellEditor` finds the editor by the
   current cell, as Qt ends an edit when another cell becomes the current one. Call it before anything that fills a view again: a reset of the model closes the editor without saving.
 - **Apply to all:** Ctrl or Alt with Return, Enter, Tab, Shift+Tab, with a click or Space on a check box, and with a choice from a list. With Tab only what was changed goes to all; an untouched value is copied by Return and Enter alone, else a walk with Ctrl+Tab would overwrite one property after the other (decision 156).
