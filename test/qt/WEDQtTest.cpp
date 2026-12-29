@@ -3091,6 +3091,7 @@ struct RawDSF {
 	QByteArray	nodes = Packed(2, u8(4)) + QByteArray(1, 0) + Packed(0u, ~0u) + QByteArray(1, 0) + Packed(0u, ~0u) + QByteArray(1, 0) + Packed(0u, 0u) + QByteArray(1, 0) + Packed(1u, 2u), node_scales = Scales(3) + Packed(0.0f, 0.0f);
 	QByteArray	cmds = Packed(u8(1), u16(0), u8(3), u8(0), u8(7), u16(3), u8(8), u16(0), u16(4));								// 5 objects
 	int			cmds_more = 0;
+	bool		raster_last = false;
 
 	static QByteArray	Plane(int first)		{ return QByteArray(1, 0) + Packed(u16(first), u16(first + 1), u16(first + 2), u16(first + 3)); }
 	static QByteArray	Scales(int planes)		{ QByteArray all; for (int n = 0; n < planes; ++n) all += Packed(1.0f, n == 0 ? -71.0f : n == 1 ? 41.0f : 0.0f); return all; }
@@ -3098,8 +3099,8 @@ struct RawDSF {
 	{
 		const QByteArray geo = Atom("POOL", pool) + (scales.isNull() ? QByteArray() : Atom("SCAL", scales)) + Atom("PO32", nodes) + Atom("SC32", node_scales);
 		QByteArray all = "XPLNEDSF" + Packed(1) + Atom("HEAD", Atom("PROP", props)) +
-			Atom("DEFN", Atom("TERT", "") + Atom("OBJT", objects) + Atom("POLY", QByteArray("a.fac", 6)) + Atom("NETW", QByteArray("a.net", 6)) + Atom("DEMN", QByteArray("elevation", 10))) +
-			Atom("GEOD", geo) + (raster.isNull() ? QByteArray() : Atom("DEMS", raster)) + tail + Atom("CMDS", cmds, cmds_more);
+			Atom("DEFN", Atom("TERT", "") + Atom("OBJT", objects) + Atom("POLY", QByteArray("a.fac", 6)) + Atom("NETW", QByteArray("a.net", 6)) + Atom("DEMN", raster.isNull() ? QByteArray() : QByteArray("elevation", 10))) +
+			Atom("GEOD", geo) + (raster.isNull() || raster_last ? QByteArray() : Atom("DEMS", raster)) + tail + Atom("CMDS", cmds, cmds_more) + (raster_last ? Atom("DEMS", raster) : QByteArray());
 		return all + QCryptographicHash::hash(all, QCryptographicHash::Md5);
 	}
 };
@@ -12503,17 +12504,30 @@ private Q_SLOTS:
 		row("good", dsf_ErrOK, [](RawDSF&) { });
 		row("a file of 27 bytes", dsf_ErrNoAtoms, [](RawDSF&) { });
 		QTest::newRow("no bytes") << QByteArray("") << int(dsf_ErrNoAtoms);
-		row("last atom too long", dsf_ErrBadAtom, [](RawDSF& d) { d.cmds_more = 1; });
+		row("last atom too long", dsf_ErrBadCommand, [](RawDSF& d) { d.cmds_more = 1; });			// what is left looks like a cut MD5, and its first byte is no command
 		row("last atom of 2 GB", dsf_ErrBadAtom, [](RawDSF& d) { d.cmds_more = 0x7FFF0000; });
 		const QByteArray whole = good.All(), no_md5 = whole.chopped(16);
 		QTest::newRow("no MD5") << no_md5 << int(dsf_ErrOK);
 		QTest::newRow("wrong MD5") << no_md5 + QByteArray(16, 'x') << int(dsf_ErrOK);
 		QTest::newRow("newline behind the MD5") << whole + "\n" << int(dsf_ErrOK);
 		QTest::newRow("zeros behind the MD5") << whole + QByteArray(16, 0) << int(dsf_ErrOK);
-		QTest::newRow("newline behind a wrong MD5") << no_md5 + QByteArray(16, 'x') + "\n" << int(dsf_ErrBadAtom);
-		QTest::newRow("zeros before the MD5") << no_md5 + QByteArray(8, 0) + whole.right(16) << int(dsf_ErrBadAtom);
-		QTest::newRow("cut off in the MD5") << whole.chopped(1) << int(dsf_ErrBadAtom);
+		QTest::newRow("newline behind a wrong MD5") << no_md5 + QByteArray(16, 'x') + "\n" << int(dsf_ErrOK);			// nothing is lost in these
+		QTest::newRow("zeros behind a wrong MD5") << no_md5 + QByteArray(16, 'x') + QByteArray(100, 0) << int(dsf_ErrOK);
+		QTest::newRow("zeros before the MD5") << no_md5 + QByteArray(8, 0) + whole.right(16) << int(dsf_ErrOK);
+		QTest::newRow("cut off in the MD5") << whole.chopped(1) << int(dsf_ErrOK);
+		QTest::newRow("cut off after a byte of the MD5") << whole.chopped(15) << int(dsf_ErrOK);
+		QTest::newRow("other things behind a wrong MD5") << no_md5 + QByteArray(17, 'x') << int(dsf_ErrBadAtom);
 		QTest::newRow("cut off in the last atom") << whole.chopped(17) << int(dsf_ErrBadAtom);
+		RawDSF rastered = good;											// its rasters are the last atom, as in all real files
+		rastered.raster = Atom("DEMI", Packed(u8(1), u8(2), u16(1), 5u, 3u, 1.0f, 0.0f)) + Atom("DEMD", QByteArray(30, 1));
+		rastered.raster_last = true;
+		const QByteArray with = rastered.All(), dems = "SMED";
+		const int rasters = with.indexOf(dems);
+		QTest::newRow("rasters at the end") << with << int(dsf_ErrOK);
+		QTest::newRow("rasters at the end, no MD5") << with.chopped(16) << int(dsf_ErrOK);
+		QTest::newRow("cut off before the rasters") << with.left(rasters) << int(dsf_ErrBadAtom);			// their names are still there
+		for (int bytes : { 1, 4, 7, 8, 16, 17, 40 })
+			QTest::addRow("cut off %d bytes into the rasters", bytes) << with.left(rasters + bytes) << int(dsf_ErrBadAtom);		// 16 bytes looked like a wrong MD5
 		row("atom of no length", dsf_ErrBadAtom, [](RawDSF& d) { d.tail = Atom("WHAT", "", -8); });
 		row("string without an end", dsf_ErrBadAtom, [](RawDSF& d) { d.objects.chop(1); });
 		row("odd number of properties", dsf_ErrBadProperties, [](RawDSF& d) { d.props += QByteArray("a", 2); });
@@ -12549,6 +12563,22 @@ private Q_SLOTS:
 		commands("comment longer than all", dsf_ErrMisformattedCommandAtom, Packed(u8(34), 0x7FFFFFFF));
 		commands("comment back to the start", dsf_ErrMisformattedCommandAtom, Packed(u8(34), -20));			// was read again and again
 		commands("unknown command", dsf_ErrBadCommand, Packed(u8(99)));
+		// Files of some kB or MB that would take minutes and gigabytes
+		auto runs = [](int points, int planes)							// each plane is the same number again and again
+		{
+			QByteArray one(1, 2);
+			for (int left = points; left > 0; left -= 127) one += Packed(u8(0x80 | std::min<int>(left, 127)), u16(1));
+			return Packed(points, u8(planes)) + one.repeated(planes);
+		};
+		auto many = [&](const char * name, int result, int times) { row(name, result, [&](RawDSF& d) { d.pool = runs(65535, 4); d.cmds += Packed(u8(8), u16(0), u16(65535)).repeated(times); }); };
+		many("262 thousand objects", dsf_ErrOK, 4);
+		many("268 million objects", dsf_ErrTooLarge, 4097);
+		row("polygons back and forth", dsf_ErrTooLarge, [&](RawDSF& d)
+		{
+			d.pool = runs(65535, 4);
+			d.cmds += (Packed(u8(15), u16(7), u8(255)) + Packed(u16(0), u16(65535)).repeated(128)).repeated(33);
+		});
+		row("pool of 2^28 numbers", dsf_ErrTooLarge, [&](RawDSF& d) { d.pool = runs(1 << 26, 4); });		// and the other pool of 8
 		raster("raster", dsf_ErrOK, 2, 5, 3, 30);
 		raster("raster with too few pixels", dsf_ErrBadAtom, 2, 5, 3, 29);
 		raster("raster of 2^32 pixels", dsf_ErrBadAtom, 1, 65536, 65536, 30);
@@ -12596,16 +12626,19 @@ private Q_SLOTS:
 		// An archive with one file, not compressed
 		const QByteArray dsf = RawDSF().All(), size = Packed(u8(0xC0), (unsigned short) dsf.size());			// a number of two bytes
 		QVERIFY(dsf.size() < 65536);
-		const QByteArray header = QByteArray("\x01\x04\x06\x00\x01\x09", 6) + size + QByteArray("\x00\x07\x0B\x01\x00\x01\x01\x00\x0C", 9) + size + QByteArray("\x00\x08\x0A\x01", 4) + crc(dsf) +
-			QByteArray("\x00\x00\x05\x01\x11\x05\x00" "a\x00\x00\x00\x00\x00", 13);
-		const QByteArray start = Packed((unsigned long long) dsf.size(), (unsigned long long) header.size()) + crc(header);
-		const QByteArray archive = QByteArray("7z\xBC\xAF\x27\x1C\x00\x04", 8) + crc(start) + start + dsf + header;
+		auto archive_of = [&](const QByteArray& unpacked)
+		{
+			const QByteArray header = QByteArray("\x01\x04\x06\x00\x01\x09", 6) + size + QByteArray("\x00\x07\x0B\x01\x00\x01\x01\x00\x0C", 9) + unpacked + QByteArray("\x00\x08\x0A\x01", 4) + crc(dsf) +
+				QByteArray("\x00\x00\x05\x01\x11\x05\x00" "a\x00\x00\x00\x00\x00", 13);
+			const QByteArray start = Packed((unsigned long long) dsf.size(), (unsigned long long) header.size()) + crc(header);
+			return QByteArray("7z\xBC\xAF\x27\x1C\x00\x04", 8) + crc(start) + start + dsf + header;
+		};
 		const QTemporaryDir dir;
 		string path = dir.filePath("+41-071.dsf").toStdString();
-		for (int damaged = 0; damaged < 2; ++damaged)
+		for (int damaged = 0; damaged < 3; ++damaged)
 		{
-			QByteArray all = archive;
-			if (damaged) all[100] = all[100] ^ 1;
+			QByteArray all = archive_of(damaged == 2 ? Packed(u8(0xF0), 0x40000001u) : size);		// says that 1 GB comes out of it
+			if (damaged == 1) all[100] = all[100] ^ 1;
 			QFile file(QString::fromStdString(path)), text(dir.filePath("out.txt"));
 			QVERIFY(file.open(QIODevice::WriteOnly) && file.write(all) == all.size());
 			file.close();
@@ -12614,7 +12647,7 @@ private Q_SLOTS:
 			wrl->StartOperation("Import");
 			const int result = DSF_Import(path.c_str(), wrl);
 			wrl->AbortOperation();
-			QCOMPARE(QString(dsfErrorMessages[result]), QString(damaged ? "dsf_ErrCouldNotReadFile" : "dsf_ErrOK"));
+			QCOMPARE(QString(dsfErrorMessages[result]), QString(damaged == 2 ? "dsf_ErrTooLarge" : damaged ? "dsf_ErrCouldNotReadFile" : "dsf_ErrOK"));
 			char * in[] = { path.data() };
 			QCOMPARE(DSF2Text(in, 1, text.fileName().toUtf8()), !damaged);
 			QVERIFY(text.open(QIODevice::ReadOnly) && text.readAll().contains("OBJECT_MSL 0") == !damaged);

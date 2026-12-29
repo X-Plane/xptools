@@ -60,7 +60,8 @@ const char *	dsfErrorMessages[] = {
 	"dsf_ErrPoolOutOfRange",
 	"dsf_ErrBadChecksum",
 	"dsf_ErrCanceled",
-	"dsf_ErrBadAtom"
+	"dsf_ErrBadAtom",
+	"dsf_ErrTooLarge"
 };
 
 // Define this to 1 to have the reader print atoms sizes as it reads for diagnostics
@@ -87,6 +88,12 @@ const char *	dsfErrorMessages[] = {
 #else
 	#error BIG or LIL are not defined - what endian are we?
 #endif
+
+// A few kB can stand for any amount of points or memory: ranges can name the same points again and again, and a run stands for 127 numbers. The largest of
+// 7210 real files has 3.6 million points in its commands.
+const unsigned long long	max_points = 1 << 28;		// in all commands
+const unsigned long long	max_numbers = 1 << 28;		// in all pools
+const unsigned long long	max_unpacked = 1 << 30;		// bytes, from a 7z archive
 
 const double recip_65535 = 1.0 / 65535.0;
 const double recip_4294967295 = 1.0 / 4294967295.0;
@@ -125,6 +132,13 @@ double	R_DECODE_SCALED32(
 #define	DECODE_SCALED32_CURRENT(__index)					 			(currentPoolPtr32 +(size_t) (__index) * currentDepth32)
 
 
+#if USE_7Z
+static void *	LimitedAlloc(ISzAllocPtr p, size_t size)		// the header of an archive can be packed too
+{
+	return size > max_unpacked ? nullptr : SzAlloc(p, size);
+}
+#endif
+
 int		DSFReadFile(
 			const char *		inPath,  
 			void * (*			malloc_func)(size_t s), 
@@ -149,8 +163,8 @@ int		DSFReadFile(
 	CSzArEx 	db;
 	SzArEx_Init(&db);
 
-	ISzAlloc allocImp = { SzAlloc, SzFree };           // this is not useing malloc_func and free_func ...
-	ISzAlloc allocTempImp = { SzAllocTemp, SzFreeTemp };
+	ISzAlloc allocImp = { LimitedAlloc, SzFree };           // this is not useing malloc_func and free_func ...
+	ISzAlloc allocTempImp = { LimitedAlloc, SzFree };
 
 	CFileInStream archiveStream;
 	CLookToRead2 lookStream;
@@ -171,11 +185,12 @@ int		DSFReadFile(
 		else
 		{
 			// no need to skip over directory-only entries. New api keeps directories vs files separate. So fileIndex = 0 is always the first real file
-			const SRes extracted = db.NumFiles == 0 ? SZ_ERROR_NO_ARCHIVE : SzArEx_Extract(&db, &lookStream.vt, 0 , &blockIndex, (Byte **) &mem, &mem_size, &mem_offset, &uncomp_size, &allocImp, &allocTempImp);
+			const bool too_large = db.NumFiles != 0 && db.FileToFolder[0] != (UInt32) -1 && SzAr_GetFolderUnpackSize(&db.db, db.FileToFolder[0]) > max_unpacked;
+			const SRes extracted = too_large ? SZ_ERROR_MEM : db.NumFiles == 0 ? SZ_ERROR_NO_ARCHIVE : SzArEx_Extract(&db, &lookStream.vt, 0 , &blockIndex, (Byte **) &mem, &mem_size, &mem_offset, &uncomp_size, &allocImp, &allocTempImp);
 			if (extracted == SZ_OK)
 				result = DSFReadMem(mem + mem_offset, mem + mem_offset + uncomp_size, inCallbacks, inPasses, inRef);
 			else
-				result = extracted == SZ_ERROR_MEM ? dsf_ErrOutOfMemory : dsf_ErrCouldNotReadFile;
+				result = too_large ? dsf_ErrTooLarge : extracted == SZ_ERROR_MEM ? dsf_ErrOutOfMemory : dsf_ErrCouldNotReadFile;
 			ISzAlloc_Free(&allocImp, mem);
 			SzArEx_Free(&db, &allocImp);
 		}
@@ -410,7 +425,7 @@ static bool	AtomsOfID(XAtomContainer& container, uint32_t id, vector<XAtom>& ato
 
 typedef int (XAtomPlanerNumericTable::* DecompressPool_f)(int, int, double *, double *, double, double *);
 
-static int	ReadPools(XAtomContainer& geod, uint32_t pool_id, uint32_t scale_id, DecompressPool_f decompress, size_t number_size, double reduce,
+static int	ReadPools(XAtomContainer& geod, uint32_t pool_id, uint32_t scale_id, DecompressPool_f decompress, size_t number_size, double reduce, unsigned long long& numbers,
 				vector<vector<double> >& data, vector<int>& depths, vector<int>& sizes, vector<vector<double> >& scales, vector<vector<double> >& offsets)
 {
 	vector<XAtom> pools, scale_atoms;
@@ -460,6 +475,14 @@ static int	ReadPools(XAtomContainer& geod, uint32_t pool_id, uint32_t scale_id, 
 			printf("DSF ERROR: %d-bit pool %zd has no scales for all of its planes.\n", (int) number_size * 8, n);
 #endif
 			return dsf_ErrMisformattedScalingAtom;
+		}
+		numbers += (unsigned long long) aSize * pCount;
+		if (numbers > max_numbers)
+		{
+#if DEBUG_MESSAGES
+			printf("DSF ERROR: the pools have more than %llu numbers.\n", max_numbers);
+#endif
+			return dsf_ErrTooLarge;
 		}
 		depths.push_back(pCount);
 		sizes.push_back(aSize);
@@ -526,21 +549,25 @@ static int	CheckCommands(XAtomPackedData cmds, const vector<int>& depths, const 
 	unsigned int	pool = 0xFFFF, junction = 0xFFFFFFFF;
 	int				patch_depth = -1;			// no patch is open
 	int				error = dsf_ErrOK;
+	unsigned long long	used = 0;			// points that the callbacks will get
 
 	// Whether the pool has at least that many planes, and the points from first to before stop
 	auto points = [&](unsigned int from_pool, int planes, unsigned int first, unsigned int stop)
 	{
 		if (from_pool >= depths.size() || depths[from_pool] < planes || (first < stop && stop > (unsigned int) sizes[from_pool]))
 			error = dsf_ErrPoolOutOfRange;
+		if (first < stop) used += stop - first;
 	};
 	auto nodes = [&](unsigned int first, unsigned int stop)
 	{
 		if (pool >= depths32.size() || depths32[pool] < 4 || (first < stop && stop > (unsigned int) sizes32[pool]))
 			error = dsf_ErrPoolOutOfRange;
+		if (first < stop) used += stop - first;
 	};
 	auto node = [&](unsigned int index)			// it can wrap around, see junctionOffset
 	{
 		nodes(0, 0);
+		++used;
 		if (error == dsf_ErrOK && index >= (unsigned int) sizes32[pool])
 			error = dsf_ErrPoolOutOfRange;
 	};
@@ -674,6 +701,8 @@ static int	CheckCommands(XAtomPackedData cmds, const vector<int>& depths, const 
 		}
 		if (cmds.Overrun())						// then the numbers of this command are no real ones
 			error = dsf_ErrMisformattedCommandAtom;
+		if (error == dsf_ErrOK && used > max_points)
+			error = dsf_ErrTooLarge;
 		if (error != dsf_ErrOK)
 		{
 #if DEBUG_MESSAGES
@@ -701,23 +730,47 @@ static bool	IsMD5At(const char * inStart, const char * inMD5)			// Whether that 
 	return memcmp(ctx.digest, inMD5, 16) == 0;
 }
 
-/* Sets the end of the container behind the last atom. The MD5 follows, right or wrong. Some files have none, or more bytes behind it: with those only
-   a right MD5 tells that they aren't damaged. */
-static bool	FindEndOfAtoms(const char * inStart, const char * inStop, XAtomContainer& container)
+static bool	IsFiller(const char * from, const char * to)
+{
+	return std::all_of(from, to, [](char c) { return c == 0 || c == '\r' || c == '\n'; });
+}
+
+/* Sets the end of the container behind the last whole atom. The MD5 should follow; outIsSigned says whether it does and is right. If not, all files are read that
+   have lost nothing as far as can be seen: with a wrong MD5, a part of one or none, and with zeros or line ends before or behind it. False if an atom is cut off, or
+   if there is something else. */
+static bool	FindEndOfAtoms(const char * inStart, const char * inStop, XAtomContainer& container, bool& outIsSigned)
 {
 	container.end = (char *) (inStop - sizeof(DSFFooter_t));
-	if (container.IsWhole())
+	if (!container.IsWhole())
+	{
+		container.end = (char *) inStop;
+		XAtom atom, next;
+		if (!container.GetFirst(atom))
+			return false;
+		while (atom.GetNext(container, next))
+			atom = next;
+		container.end = atom.end;
+	}
+	const char *	end = container.end;
+	const size_t	rest = inStop - end;
+	outIsSigned = rest >= sizeof(DSFFooter_t) && IsMD5At(inStart, end);
+	if (outIsSigned)
 		return true;
-	container.end = (char *) inStop;
-	if (container.IsWhole())
-		return true;
-	XAtom atom, next;
-	if (!container.GetFirst(atom))
+
+	uint32_t id = 0;
+	if (rest >= sizeof(id))
+	{
+		memcpy(&id, end, sizeof(id));
+		for (uint32_t known : { dsf_MetaDataAtom, dsf_DefinitionsAtom, dsf_GeoDataAtom, dsf_CommandsAtom, dsf_RasterContainerAtom })
+			if (SWAP32(id) == known)
+				return false;
+	}
+	if (rest > sizeof(DSFFooter_t) && !IsFiller(end + sizeof(DSFFooter_t), inStop) && !IsFiller(end, inStop - sizeof(DSFFooter_t)))
 		return false;
-	while (atom.GetNext(container, next))
-		atom = next;
-	container.end = atom.end;
-	return inStop - atom.end > sizeof(DSFFooter_t) && IsMD5At(inStart, atom.end);
+#if DEBUG_MESSAGES
+	printf("DSF WARNING: this file has no right MD5 behind its last atom, but %zd other bytes. It is read all the same.\n", rest);
+#endif
+	return true;
 }
 
 int		DSFReadMem(const char * inStart, const char * inStop, DSFCallbacks_t * inCallbacks, const int * inPasses, void * ref)
@@ -772,7 +825,8 @@ someday check footer when in sloooow mode
 
 	/* Fetch all atoms. */
 
-	if (!FindEndOfAtoms(inStart, inStop, dsf_container))
+	bool is_signed;
+	if (!FindEndOfAtoms(inStart, inStop, dsf_container, is_signed))
 	{
 #if DEBUG_MESSAGES
 		printf("DSF ERROR: an atom of the file is cut off or has a wrong length.\n");
@@ -785,7 +839,7 @@ someday check footer when in sloooow mode
 		XAtomContainer	headContainer, 	defnContainer,	geodContainer,	demsContainer;
 		XAtomPackedData					cmdsAtom;
 		XAtomStringTable				propAtom, tertAtom, objtAtom, polyAtom, netwAtom, demnAtom;
-	
+
 	if (!dsf_container.GetNthAtomOfID(dsf_MetaDataAtom, 0, headAtom))
 	{
 #if DEBUG_MESSAGES
@@ -892,6 +946,17 @@ someday check footer when in sloooow mode
 		if (error != dsf_ErrOK)
 			return error;
 	}
+	size_t raster_names = 0;
+	if (has_demn)
+		for (const char * p = demnAtom.GetFirstString(); p != NULL; p = demnAtom.GetNextString(p))
+			++raster_names;
+	if (!is_signed && rasterData.size() < raster_names)		// the atom with the rasters is the last one, and the only one that may be missing
+	{
+#if DEBUG_MESSAGES
+		printf("DSF ERROR: the file is cut off, %zd of %zd rasters are missing.\n", raster_names - rasterData.size(), raster_names);
+#endif
+		return dsf_ErrBadAtom;
+	}
 
 #if PRINT_ATOM_SIZES
 	printf("Geo data is	%d bytes.\n", geodAtom.GetContentLength());
@@ -915,10 +980,11 @@ someday check footer when in sloooow mode
 	vector<vector<double> >			planeOffsets32;	// Per plane offset
 
 
-	int error = ReadPools(geodContainer, def_PointPoolAtom, def_PointScaleAtom, &XAtomPlanerNumericTable::DecompressShortToDoubleInterleaved, sizeof(uint16_t), recip_65535,
+	unsigned long long numbers = 0;
+	int error = ReadPools(geodContainer, def_PointPoolAtom, def_PointScaleAtom, &XAtomPlanerNumericTable::DecompressShortToDoubleInterleaved, sizeof(uint16_t), recip_65535, numbers,
 							planarData, planeDepths, planeSizes, planeScales, planeOffsets);
 	if (error == dsf_ErrOK)
-		error = ReadPools(geodContainer, def_PointPool32Atom, def_PointScale32Atom, &XAtomPlanerNumericTable::DecompressIntToDoubleInterleaved, sizeof(uint32_t), recip_4294967295,
+		error = ReadPools(geodContainer, def_PointPool32Atom, def_PointScale32Atom, &XAtomPlanerNumericTable::DecompressIntToDoubleInterleaved, sizeof(uint32_t), recip_4294967295, numbers,
 							planarData32, planeDepths32, planeSizes32, planeScales32, planeOffsets32);
 	if (error == dsf_ErrOK)
 		error = CheckCommands(cmdsAtom, planeDepths, planeSizes, planeDepths32, planeSizes32);

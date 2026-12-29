@@ -49,7 +49,8 @@ enum {
 	dsf_ErrPoolOutOfRange,				/* A bad DSF point pool was selected.  (Usually a semantically corrupt file.)				*/
 	dsf_ErrBadChecksum,					/* MD5 signature is bad - indicates poorly made DSF?										*/
 	dsf_ErrCanceled,					/* Client code aborted in definitions CB */
-	dsf_ErrBadAtom						/* An atom is cut off, or says that it has more in it than it has.							*/
+	dsf_ErrBadAtom,						/* An atom is cut off, or says that it has more in it than it has.							*/
+	dsf_ErrTooLarge						/* It would take far more time or memory than any real DSF.									*/
 };
 
 /*

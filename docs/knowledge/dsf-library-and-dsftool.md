@@ -116,17 +116,19 @@ also stale: WED uses 32.
 A DSF can come from anybody, so `DSFReadMem` trusts nothing in it (decision 229). A damaged file gives an error code, never an assert, and **nothing of it reaches the callbacks**
 but `PointPoolInfo_f`. The checks, in order:
 
-- `FindEndOfAtoms`: the MD5 follows the last atom, right or wrong. None at all is fine too, and so are more bytes behind a right one (`dsf_ErrBadAtom` otherwise).
+- `FindEndOfAtoms`: the last atom is whole, and what follows is an MD5, a part of one, zeros or line ends. Anything goes behind a right MD5. Without a right one the log gets a warning (`dsf_ErrBadAtom` if an atom is cut off).
+- The limits `max_points`, `max_numbers` and `max_unpacked`: a small file can stand for hours of callbacks or for all memory (`dsf_ErrTooLarge`, decision 234).
 - `XAtomContainer::IsWhole` and `XAtomStringTable::IsWhole`: the atoms fill their container, and strings have an end (`dsf_ErrBadAtom`).
 - `ReadPools`: a pool has the bytes for its points *before* memory is taken (a run stands for at most 127 numbers), and scales for all planes.
-- `ReadRasters`: the data has `width * height * bytes_per_pixel` bytes, and the pixels can be counted with an `int`.
+- `ReadRasters`: the data has `width * height * bytes_per_pixel` bytes, and the pixels can be counted with an `int`. Without a right MD5, each name in `DEMN` needs its raster: `DEMS` is the last atom in real files, so a cut before it is only seen there.
 - `CheckCommands` walks all commands: each is whole, its points are in its pool, and the pool has the planes that callbacks read: objects 3, roads 4 in a 32-bit pool, polygons 2, vertices as many as
   the first pool of the patch. **A new command must be added there too**, as the main loop checks nothing.
 
 What stays for the callbacks: the **numbers of types**, coordinates that are NaN or no place, and more planes than the told depth.
 Planes 4 to 6 of a road are there only if the pool has 7 (`inCurved`).
 
-Test it with `test/dsf/fuzz_reader.py`. It builds the reader alone with the address sanitizer, and with Clang or GCC also the one for undefined behavior, and reads thousands of changed files.
+Test it with `test/dsf/fuzz_reader.py`. It builds the reader alone with the address sanitizer, and with Clang or GCC also the one for undefined behavior, and reads thousands of changed files,
+also by way of `DSFReadFile` and in a 7z archive (`read_dsf fuzzfile`, which mends the archive's checksums). It runs on Windows, Linux and the Mac; where GCC has no sanitizers installed use `CC=clang CXX=clang++`.
 `read_dsf hash` gives a number for all that the callbacks got, to compare two versions over real DSFs: do that after each change here, as the decoded numbers must stay the same to the last bit.
 
 **Never truncate a decoded number.** On arm64 the compiler fuses multiply and add in `DecodeNumericPlaneInterleavedScaled`, so 1 can come as 0.999999999999998.

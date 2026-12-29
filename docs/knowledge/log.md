@@ -341,3 +341,4 @@
 2026-12-29 | fix | `photo.dds` made of `photo.png` keeps its name; in an old `.pol` only the extension is changed → wed-import-export.md, decision 233
 2026-12-29 | fix | names of exported orthophotos: given out at once in a fixed order, also right on drives without file numbers, each folder read once; an old `.pol` is never written again → wed-import-export.md, decision 233
 2026-12-29 | fix | DSFTool and DDSTool: of an output that can't be written the file goes, not the link to it, also if its name has other cases → decision 232
+2026-12-29 | fix | DSFLib: limits for points, numbers and what comes out of a 7z (`dsf_ErrTooLarge`); a DSF with an odd end that has lost nothing is read again, one without its rasters is refused → dsf-library-and-dsftool.md, decisions 229 and 234

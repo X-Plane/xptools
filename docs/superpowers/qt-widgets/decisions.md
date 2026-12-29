@@ -1999,8 +1999,9 @@ Decision 210 adds the file that WED may not replace.
 - **New error code** `dsf_ErrBadAtom`, at the end of the list, for sizes. Existing codes for the rest.
 - **How strict:** what would be read out of bounds, and atoms that don't fill the file. An empty range behind its pool, or a pool that nothing uses, is fine. 17374 real DSFs, with 930 million callbacks, read the same to the last bit, and none is refused.
 - **Not the MD5:** it was never checked, though the documentation said so. Checking it now would refuse files that people have.
-- **Odd ends:** a file without an MD5 is read, and one with more bytes behind it, such as a newline or zeros, if the MD5 is right. The older reader took them too. It also took bytes between the last atom and the MD5,
-  a file cut off in its MD5, and more bytes behind a wrong MD5. Those are refused now, as nothing tells them from a damaged file. A file cut off exactly between two atoms looks like one without an MD5.
+- **Odd ends:** a file that was readable and lost nothing stays readable. If all atoms are whole and only the end is odd, it is read, with one line in the log: no MD5, a wrong one or a part of one, and zeros or line ends before or behind it.
+  Refused: an atom that is cut off, the start of a known atom at the end, and other bytes that no MD5 explains. If the rasters are missing, but their names are there, the file was cut off before its last atom; that is refused too, unless the MD5 is right.
+  A file cut off exactly before its rasters, but without their names, looks like a whole one.
 - **Planes of a patch:** a patch that begins with a pool of 7 planes can't use points of a pool with 5. The older reader took planes 6 and 7 from the next point. The other way round works as before.
 - **Reverse:** `CheckCommands`, `ReadPools`, `ReadRasters` and `FindEndOfAtoms` in `DSFLib.cpp`.
 
@@ -2045,3 +2046,10 @@ Decision 210 adds the file that WED may not replace.
 - **Two polygons "photo" and "photo_crop":** the first goes to `photo_crop_crop`, as the second would show its picture.
   All names are given out at once, sorted, and not in the order of the hierarchy: else two polygons could swap their names, and each would show the other's picture from the last export.
 - **Reverse:** `name_orthos` in `WED_OrthoExport.cpp`.
+
+## 234. A DSF has limits, so that a small file can't take minutes and gigabytes (2026-12-29, old bugs in files)
+
+- **Question:** ranges in the commands can name the same points again and again, a run in a pool stands for 127 numbers, and a 7z can say that anything comes out of it. A file of some kB could keep WED busy for hours, or take all memory.
+- **Choice:** 2^28 points in all commands, 2^28 numbers in all pools, and 1 GB out of a 7z. They are counted before the first callback and before the memory is taken. One new error, `dsf_ErrTooLarge`.
+- **Why these:** the largest of 7210 real files has 3.6 million points in its commands. So the limits are far from real files, and what is under them still ends.
+- **Reverse:** `max_points`, `max_numbers` and `max_unpacked` in `DSFLib.cpp`.
