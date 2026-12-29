@@ -9379,7 +9379,8 @@ private Q_SLOTS:
 			std::atomic<bool> done { false };
 			std::thread writer([&]
 			{
-				std::this_thread::sleep_for(std::chrono::microseconds(200 + n % 97));
+				const auto begin = std::chrono::steady_clock::now();	// no sleep: on Windows that takes one or more ms
+				while (std::chrono::steady_clock::now() - begin < std::chrono::microseconds(200 + n % 97)) { }
 				QFile f(path);
 				while (!f.open(QIODevice::WriteOnly)) { }		// Windows: it is being read
 				f.write(GOOD_OBJ);
@@ -10131,6 +10132,14 @@ private Q_SLOTS:
 		doc.Content();
 		return found;
 	}
+	// The same for a text that many rows compare with: it is imported once
+	const vector<string>&	ThingsInGoodLines(const string& lines)
+	{
+		static map<string, vector<string> > known;
+		vector<string>& found = known[lines];
+		if (found.empty()) found = ThingsInLines(lines);
+		return found;
+	}
 	static void	AddThings(WED_Thing * t, vector<string>& found)
 	{
 		{
@@ -10209,7 +10218,7 @@ private Q_SLOTS:
 	{
 		QFETCH(QString, lines);
 		QFETCH(QString, same);
-		const vector<string> found = ThingsInLines(lines.toStdString()), expect = ThingsInLines(same.toStdString());
+		const vector<string> found = ThingsInLines(lines.toStdString()), expect = ThingsInGoodLines(same.toStdString());
 		QVERIFY(!expect.empty());
 		QCOMPARE(found, expect);
 	}
@@ -10491,7 +10500,7 @@ private Q_SLOTS:
 		QFETCH(QString, lines);
 		QFETCH(QString, same);
 		QFETCH(QString, told);
-		const vector<string> expect = ThingsInLines(same.toStdString());
+		const vector<string> expect = ThingsInGoodLines(same.toStdString());
 		QVERIFY(!expect.empty());
 		Doc doc = NewDoc();
 		DSF_LeftOut left_out;
@@ -10867,7 +10876,7 @@ private Q_SLOTS:
 	void dsfTextRasterNotOpened()
 	{
 		QFETCH(QString, line);
-		const vector<string> expect = ThingsInLines("");
+		const vector<string> expect = ThingsInGoodLines("");
 		QVERIFY(!expect.empty());
 		// A pipe notices who opens it (Windows) or reads from it
 #if IBM
