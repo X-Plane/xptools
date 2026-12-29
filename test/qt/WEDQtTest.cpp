@@ -2072,6 +2072,18 @@ struct CellEditors {
 	WED_PropertyView *		table = nullptr;
 
 	QWindow *	Window(void) const		{ return table->window()->windowHandle(); }
+	// A table that was just filled gets its scroll bars when it lays out its rows, one maybe an event later. A row that was scrolled to before can be under one.
+	[[nodiscard]] bool	LayOut(void) const					// false if the scroll bars never settle
+	{
+		table->visualRect(table->model()->index(0, 0));
+		for (int n = 0; n < 10; ++n)
+		{
+			const QSize was = table->viewport()->size();
+			QTest::qWait(0);
+			if (table->viewport()->size() == was) return true;
+		}
+		return false;
+	}
 	QPoint		At(const QModelIndex& at) const				// in the window. For a check box the box, else the middle of what shows.
 	{
 		table->scrollTo(at);
@@ -2629,6 +2641,7 @@ struct Properties : public CellEditors {
 		QVERIFY(at.isValid());
 		const QVariant tick = at.data(Qt::CheckStateRole);
 		KeepPopup keep;
+		QVERIFY(LayOut());
 		if (!tick.isValid() || (tick.toInt() == Qt::Checked) != value.toBool()) Click(thing, name);
 		if (tick.isValid()) return;
 		const QStringList choices = value.toStringList();
@@ -14430,7 +14443,8 @@ private Q_SLOTS:
 		colors.setColor(QPalette::HighlightedText, QColor(255, 0, 0));
 		view.setPalette(colors);
 		const bool windows = view.style()->inherits("QWindowsVistaStyle");		// has the same names in all rows
-		QCOMPARE(icon(a, 1, QIcon::Selected).pixelColor(8, 10), windows ? colors.color(QPalette::Text) : QColor(255, 0, 0));
+		const QImage selected = icon(a, 1, QIcon::Selected);
+		QCOMPARE(selected.pixelColor((QPointF(8, 10) * selected.devicePixelRatio()).toPoint()), windows ? colors.color(QPalette::Text) : QColor(255, 0, 0));
 		QCOMPARE(icon(a, 1), locked);
 		const bool dark = view.palette().color(QPalette::Text).lightness() > 128;
 		view.setPalette(QPalette(dark ? Qt::white : Qt::black));	// text turns black, or white
@@ -14866,19 +14880,38 @@ private Q_SLOTS:
 			QVERIFY(p.im->isMaximized() && !p.library->isVisible());
 			QTest::qWait(50);
 		}
+		// The widget has the state that was asked for. A Mac takes a while to get there, and tells the window at the end. It can't be asked for the next one before.
+		struct Told : QObject {
+			Qt::WindowStates	now;
+			bool	eventFilter(QObject * o, QEvent * e) override
+			{
+				if (e->type() == QEvent::WindowStateChange && e->spontaneous()) now = static_cast<QWindow *>(o)->windowStates();
+				return false;
+			}
+		} told;
+		told.now = p.im->windowHandle()->windowStates();
+		p.im->windowHandle()->installEventFilter(&told);
+		auto is = [&](Qt::WindowStates s) { return !APL || told.now == s; };
 		if (full)
 		{
 			p.im->showFullScreen();
-			QTRY_VERIFY(p.im->isFullScreen());
+			QTRY_VERIFY(p.im->isFullScreen() && is(Qt::WindowFullScreen));
+			QTest::qWait(300);
+			QVERIFY(!p.library->isVisible());
+		}
+		if (full && APL)									// this only leaves the full screen: the system gives back the window as it was, maximized
+		{
+			p.im->showNormal();
+			QTRY_VERIFY(!p.im->isFullScreen() && !is(Qt::WindowFullScreen));
 			QTest::qWait(300);
 			QVERIFY(!p.library->isVisible());
 		}
 		p.im->showNormal();
-		QTRY_VERIFY(!p.im->isMaximized() && !p.im->isFullScreen());
+		QTRY_VERIFY(!p.im->isMaximized() && !p.im->isFullScreen() && is(Qt::WindowNoState));
 		QTest::qWait(300);
 		QVERIFY(!p.library->isVisible());
 		p.im->showMaximized();
-		QTRY_VERIFY(fills(doc));
+		QTRY_VERIFY(fills(doc) && is(Qt::WindowMaximized));
 		QTest::qWait(300);
 		QVERIFY(!p.library->isVisible());
 	}
@@ -24262,6 +24295,7 @@ private Q_SLOTS:
 			{
 				const bool file = CellOf(doc.Find(who), prop).info.prop_kind == prop_FilePath;
 				if (file) sFolderAnswer = gPackageMgr->ComputePath(doc.name, value.toString().toStdString());
+				if (file && APL) sFolderAnswer = QFileInfo(QString::fromStdString(gPackageMgr->ComputePath(doc.name, ""))).canonicalFilePath().toStdString() + "/" + value.toString().toStdString();
 				auto no_answer = qScopeGuard([] { sFolderAnswer.clear(); });
 				sFolderAsked = 0;
 				Properties p(doc);
@@ -24623,7 +24657,7 @@ private Q_SLOTS:
 			qt_handleMouseEvent(popup, popup->mapFromGlobal(global), global, Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress, Qt::NoModifier, int(PropertyTable::NextTime()));
 			QTRY_VERIFY(!QApplication::activePopupWidget());
 			QTest::qWait(50);
-			if (LIN) QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, middle);		// there Qt keeps the first one: ReplayMousePressOutsidePopup on X11, and without a grab on Wayland
+			if (!IBM) QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, middle);		// there Qt keeps the first one: ReplayMousePressOutsidePopup on X11 and the Mac, and without a grab on Wayland
 			for (int n = 1; n <= 4; ++n)
 			{
 				const QPoint at = middle + QPoint(10 * n, 10 * n);
