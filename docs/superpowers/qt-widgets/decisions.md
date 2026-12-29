@@ -2001,7 +2001,7 @@ Decision 210 adds the file that WED may not replace.
 - **Not the MD5:** it was never checked, though the documentation said so. Checking it now would refuse files that people have.
 - **Odd ends:** a file that was readable and lost nothing stays readable. If all atoms are whole and only the end is odd, it is read, with one line in WED's log: no MD5 or a part of one, and zeros or line ends before and behind it.
   A wrong MD5 is read without a word, as nobody calculates it then: that would take a third more time for small files. DSFTool has no log and never says anything about such ends.
-  A right MD5 at the very end makes up for all other bytes before it, as a tool can have signed a changed file again.
+  Two MD5s are fine if the second one is right for all before it: a tool has changed the file and signed it again. In other places a right MD5 at the end proves nothing, as a file with a broken atom can be signed too.
   Refused: an atom that is cut off, the start of a known atom at the end, and other bytes that no MD5 explains. If the rasters are missing, but their names are there, the file was cut off before its last atom; that is refused too, unless the MD5 is right.
   A file cut off exactly before its rasters, but without their names, looks like a whole one.
 - **Planes of a patch:** a patch that begins with a pool of 7 planes can't use points of a pool with 5. The older reader took planes 6 and 7 from the next point. The other way round works as before.

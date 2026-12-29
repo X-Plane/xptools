@@ -116,8 +116,8 @@ also stale: WED uses 32.
 A DSF can come from anybody, so `DSFReadMem` trusts nothing in it (decision 229). A damaged file gives an error code, never an assert, and **nothing of it reaches the callbacks**
 but `PointPoolInfo_f`. The checks, in order:
 
-- `FindEndOfAtoms`: the last atom is whole, and what follows is an MD5, a part of one, or none, with zeros or line ends on both sides (`dsf_ErrBadAtom` if an atom is cut off). With a right MD5 behind the atoms or at the very end
-  anything goes. It is only calculated if that decides something (`IsSigned`): 16 bytes behind the atoms are taken for one. WED's log gets a warning for other ends.
+- `FindEndOfAtoms`: the last atom is whole, and what follows is an MD5, a part of one, or none, with zeros or line ends on both sides (`dsf_ErrBadAtom` if an atom is cut off). Anything goes behind a right MD5, and two MD5s
+  are fine if the second is right. It is only calculated if that decides something (`IsSigned`): 16 bytes behind the atoms are taken for one. WED's log gets a warning for other ends.
 - The limits `max_points`, `max_numbers` and `max_unpacked`: a small file can stand for hours of callbacks or for all memory (`dsf_ErrTooLarge`, decision 234).
 - `XAtomContainer::IsWhole` and `XAtomStringTable::IsWhole`: the atoms fill their container, and strings have an end (`dsf_ErrBadAtom`).
 - `ReadPools`: a pool has the bytes for its points *before* memory is taken (a run stands for at most 127 numbers), and scales for all planes.

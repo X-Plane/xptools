@@ -730,15 +730,15 @@ static bool	IsMD5At(const char * inStart, const char * inMD5)			// Whether that 
 	return memcmp(ctx.digest, inMD5, 16) == 0;
 }
 
-// Whether there is a right MD5: behind the last atom, or at the end of the file, where a tool has signed it again. Only ask if it matters: for small files it would be a quarter of the time.
+// Whether there is a right MD5: behind the last atom, or behind the old one, if a tool has signed the file again. Anywhere else it proves nothing: a tool can sign a file with a broken atom. Only ask if it matters: for small files it would be a quarter of the time.
 static bool	IsSigned(const char * inStart, const char * inAtomsEnd, const char * inStop)
 {
-	const char * last = inStop - sizeof(DSFFooter_t);
-	return last >= inAtomsEnd && (IsMD5At(inStart, inAtomsEnd) || (last != inAtomsEnd && IsMD5At(inStart, last)));
+	const ptrdiff_t rest = inStop - inAtomsEnd, one = sizeof(DSFFooter_t);
+	return (rest >= one && IsMD5At(inStart, inAtomsEnd)) || (rest == 2 * one && IsMD5At(inStart, inAtomsEnd + one));
 }
 
 /* Sets the end of the container behind the last whole atom. The MD5 should follow, and isn't checked. All other files are read that have lost nothing as far as can be
-   seen: with a right MD5 and anything else, with a part of an MD5 or none, and with zeros or line ends before and behind it. False if an atom is cut off, or if there is
+   seen: with a right MD5 and anything behind it, with two MD5s, with a part of an MD5 or none, and with zeros or line ends before and behind it. False if an atom is cut off, or if there is
    something else. */
 static bool	FindEndOfAtoms(const char * inStart, const char * inStop, XAtomContainer& container)
 {
@@ -764,12 +764,10 @@ static bool	FindEndOfAtoms(const char * inStart, const char * inStop, XAtomConta
 			if (SWAP32(id) == known)
 				is_atom = true;
 	}
-	if (to - from == sizeof(DSFFooter_t) && !is_atom)
+	if (is_atom)									// a broken one, unless this is an MD5 that looks like it
+		return to - from >= sizeof(DSFFooter_t) && IsMD5At(inStart, from);
+	if (to - from == sizeof(DSFFooter_t) || IsSigned(inStart, from, to))
 		return true;
-	if (IsSigned(inStart, from, to))
-		return true;
-	if (is_atom)
-		return false;
 
 	auto is_filler = [](char c) { return c == 0 || c == '\r' || c == '\n'; };
 	while (from < to && is_filler(*from)) ++from;

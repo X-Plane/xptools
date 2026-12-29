@@ -12652,6 +12652,12 @@ private Q_SLOTS:
 		QTest::newRow("rasters at the end") << with << int(dsf_ErrOK);
 		QTest::newRow("rasters at the end, no MD5") << with.chopped(16) << int(dsf_ErrOK);
 		QTest::newRow("cut off before the rasters") << with.left(rasters) << int(dsf_ErrBadAtom);			// their names are still there
+		for (bool all : { false, true })								// the MD5 is right, but it was made after the damage
+		{
+			QByteArray broken = with.left(rasters) + dems + Packed(0x7FFF0000) + (all ? with.mid(rasters + 8).chopped(16) : QByteArray(8, 0));
+			broken += QCryptographicHash::hash(broken, QCryptographicHash::Md5);
+			QTest::newRow(all ? "rasters of 2 GB, right MD5" : "start of rasters, right MD5") << broken << int(dsf_ErrBadAtom);
+		}
 		QTest::newRow("names of rasters without them, right MD5") << with.left(rasters) + QCryptographicHash::hash(with.left(rasters), QCryptographicHash::Md5) << int(dsf_ErrOK);
 		for (int bytes : { 1, 4, 7, 8, 16, 17, 40 })
 			QTest::addRow("cut off %d bytes into the rasters", bytes) << with.left(rasters + bytes) << int(dsf_ErrBadAtom);		// 16 bytes looked like a wrong MD5

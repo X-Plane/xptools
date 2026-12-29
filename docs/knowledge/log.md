@@ -355,3 +355,4 @@
 2026-12-29 | fix | The delegate draws values that can't be edited in a paler color of the table itself, no longer the model in that of the box round it → wed-ui-panes.md
 2026-12-29 | fix | A DSF with line ends or zeros on both sides of its MD5, or signed twice, is read again; the MD5 is only calculated if it decides something → dsf-library-and-dsftool.md, decision 229, punch list
 2026-12-29 | fix | Import Scenery works if the folder "Earth nav data" itself is picked → WED_SceneryImport.cpp
+2026-12-29 | fix | DSFLib: a right MD5 at the end of a file no longer hides a broken last atom; only a second MD5 right behind the first counts → decision 229
