@@ -623,6 +623,9 @@ From source, 2026-12-25, not tried: a screen reader that presses the button of a
 show or hide. It also works while WED is busy. In the hierarchy and the properties nothing is lost: hiding them, or the next command, saves. What is left goes away when the options of the map's tools are Qt widgets.
 See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 
+### Right-to-left languages: a cut picture of lines in the properties loses the wrong end
+`WED_PropertyDelegate.qt.cpp` always keeps the left part. WED has no such language today.
+
 ### Large documents: each redraw of the map walks all objects three times
 Measured with 50 000 objects, 2026-12-27: a click, or anything else that redraws the window, takes about 50 ms, of which 95 % is `WED_Map::Draw`.
 `DrawVisFor` and `DrawStrFor` (`src/WEDMap/WED_Map.cpp`) walk the whole tree for each layer that wants it, so three times, and half of the time is
