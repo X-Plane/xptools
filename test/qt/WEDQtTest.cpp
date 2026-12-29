@@ -18169,6 +18169,8 @@ private Q_SLOTS:
 			for (int n = 0; n < 4; ++n) QVERIFY(QLineF(after[n], corners[n] + QPointF(0.1, 0.05)).length() < 0.02);
 			t.doc.w->HandleCommand(gui_Undo);
 		}
+		if (drag)												// one that began beside it stays without effect also where it crosses the marquee
+			QCOMPARE(NewSteps(t.doc, [&] { t.Drag(t.UV(0.1, 0.5), t.UV(0.9, 0.5)); }), QStringList());
 		QCOMPARE(t.doc.Content(), before);
 		QVERIFY(drag || !t.doc.d->IsDirty());
 	}
@@ -20526,16 +20528,20 @@ private Q_SLOTS:
 
 		// Another selection, and at once a gesture. What it selects for a moment isn't shown, and when it is given up the other one is.
 		WED_Archive * archive = doc.d->GetArchive();
-		SelectThings(doc, { "Hangar", "Tower" });
-		archive->StartCommand("Gesture");
-		WED_GetSelect(doc.d)->Select(doc.Find("Tower"));
-		QTest::qWait(50);
-		QCOMPARE(p.resets, 0);
-		QVERIFY(IsCommandOpen());
-		archive->AbortCommand();
-		QVERIFY(filled(2, 1));
-		doc.w->HandleCommand(gui_Undo);
-		QVERIFY(filled(3, 1));
+		for (bool empty : { false, true })						// or it ends without a change: that is no step, but the refill has to come
+		{
+			SelectThings(doc, { "Hangar", "Tower" });
+			archive->StartCommand("Gesture");
+			if (!empty) WED_GetSelect(doc.d)->Select(doc.Find("Tower"));
+			QTest::qWait(50);
+			QCOMPARE(p.resets, 0);
+			QVERIFY(IsCommandOpen());
+			if (empty)	QCOMPARE(NewSteps(doc, [&] { archive->CommitCommand(); }), QStringList());
+			else		archive->AbortCommand();
+			QVERIFY(filled(2, 1));
+			doc.w->HandleCommand(gui_Undo);
+			QVERIFY(filled(3, 1));
+		}
 
 		// Closed, it waits
 		p.dock->close();

@@ -210,7 +210,8 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
   `WED_UndoLayer::ObjectChanged`**, so it arrives once per `StateChanged` call during a live
   command (drags), and *before* the mutation is applied. Listeners must only schedule a
   redraw (`WED_MapPreviewPane` and `WED_Map` call `Refresh()`, the hierarchy `update()`), not read the model immediately. It is not
-  sent for creates and destroys. The one exception to "before" is the last one of an aborted command (above).
+  sent for creates and destroys. The exceptions to "before" are the last one of an aborted command (above), and the one that a command sends when it is
+  committed empty: no command is open then, so a view that has waited for the end of one does its work.
 - Change bits:
   - `wed_Change_Any = -1` is the default `StateChanged()` argument and sets every bit;
   - `wed_Change_CreateDestroy = 1` is set by the layer itself;

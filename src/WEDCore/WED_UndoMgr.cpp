@@ -102,6 +102,7 @@ void	WED_UndoMgr::CommitCommand(void)
 		mArchive->mSavedGone = true;
 		delete mCommand;
 		mCommand = NULL;
+		mArchive->BroadcastMessage(msg_ArchiveChangedEphemerally, wed_Change_Any);		// for who waits for the end of a command: there is no other message
 		return;
 	}
 	PurgeRedo();

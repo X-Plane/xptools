@@ -97,7 +97,8 @@ WED_TCEMarqueeTool::WED_TCEMarqueeTool(
 				mSnap(this,PROP_Name("Click selects Subtexture", XML_Name("","")), true),
 				mCacheKeyArchive(-1),
 				mEditMode(tmm_None),
-				mApplied(false)
+				mApplied(false),
+				mBeganInside(false)
 {
 	SetCanSelect(0);
 	SetControlProvider(this);
@@ -271,6 +272,7 @@ void	WED_TCEMarqueeTool::ControlsMoveBy(intptr_t id, const Vector2& delta, Point
 {
 	if (!GetTotalBounds()) return;
 	if (!mSnap && delta == Vector2()) return;			// with it, a click selects
+	if (mEditMode == tmm_None) mBeganInside = mCacheBounds.contains(io_pt);		// the first call: io_pt is still where the button went down
 	Bbox2	new_b = mCacheBounds;
 	new_b.p1 += delta;
 	new_b.p2 += delta;
@@ -333,7 +335,7 @@ void	WED_TCEMarqueeTool::ControlsMoveBy(intptr_t id, const Vector2& delta, Point
 				}
 			}
 		}
-		else if (delta == Vector2() || !mCacheBounds.contains(io_pt - delta))
+		else if (delta == Vector2() || !mBeganInside)
 			return;                          // there are no subboxes defined at all, so a click has nothing to select. A drag that began inside moves all of it, as without mSnap
 	}
 	ApplyRescale(mCacheBounds,new_b);

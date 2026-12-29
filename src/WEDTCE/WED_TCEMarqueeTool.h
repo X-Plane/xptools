@@ -84,6 +84,7 @@ private:
 
 	tce_marquee_mode_t	mEditMode;
 	bool				mApplied;			// since BeginEdit, anything was written
+	bool				mBeganInside;		// the drag of a point, valid once mEditMode is set by it
 	Point2				mRotateCtr;
 	Point2				mRotatePt;
 	WED_PropBoolText	mSnap;
