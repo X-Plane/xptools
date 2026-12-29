@@ -127,7 +127,7 @@ release writes the wrong XML names or corrupts memory. The constraints:
 The first `PROP_Name` argument is looked up by string in several places:
 - `FindProperty`. Examples: `WED_ConvertCommands` copies "Heading" / "Texture Heading" between types,
   and `WED_PropertyTable` looks up every cell by its column title.
-- `WED_PropertyTable` treats the rows "Locked", "Hidden" and "Name" apart, and `WED_DocumentWindow` gives its property tabs the first name `"Name"`.
+- `WED_PropertyTable` treats the rows "Locked", "Hidden" and "Name" apart, and `WED_PropertyNames`, which gives the rows of the properties panel, begins with "Name".
 - Virtual items find their host by name:
   - `WED_AirportNode`'s "Line Attributes" / "Light Attributes" (`WED_PropIntEnumSetFilterVal`) filter
     the real set ".Attributes".

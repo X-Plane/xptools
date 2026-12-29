@@ -1988,7 +1988,6 @@ static void	KeyboardTo(QWindow * to)
 	QWindowSystemInterface::handleFocusWindowChanged<QWindowSystemInterface::SynchronousDelivery>(to, Qt::ActiveWindowFocusReason);
 }
 
-// The table of properties in a window of its own, with a field beside it for the focus
 // The cells of a table of properties and their editors, in whatever window it is
 struct CellEditors {
 	WED_PropertyView *		table = nullptr;
@@ -2079,6 +2078,7 @@ struct CellEditors {
 	}
 };
 
+// The table of properties in a window of its own, with a field beside it for the focus
 struct PropertyTable : public CellEditors {
 	Doc						doc;
 	QWidget					window;
@@ -2915,7 +2915,7 @@ class RunningWEDTests : public QObject {
 	static void	SetDefaultWindow(int w, int h)
 	{
 		const pair<const char *, int> prefs[] = { { "x_loc", 100 }, { "y_loc", 100 }, { "width", w }, { "height", h }, { "maximized", 0 },
-			{ "main_split", w / 5 }, { "main_split2", w * 2 / 3 }, { "prop_split", h / 2 }, { "prev_split", h / 3 } };
+			{ "main_split", w ? w / 5 : -1 }, { "main_split2", w ? w * 2 / 3 : -1 }, { "prop_split", h ? h / 2 : -1 }, { "prev_split", h ? h / 3 : -1 } };		// -1: the usual one
 		for (auto& p : prefs) GUI_SetPrefString("doc_prefs", (string("window/") + p.first).c_str(), to_string(p.second).c_str());
 		XQt_MakeSharedCurrent();				// it makes the fonts anew
 		WED_Document::ReadGlobalPrefs();
@@ -3830,7 +3830,7 @@ private Q_SLOTS:
 		pane->ZoomShowSel(2.0);
 		ChooseTool(doc, "Taxiway");
 		Properties(doc).dock->close();						// room for the options
-		QTest::qWait(50);
+		QTRY_VERIFY(!FindOption(doc, "Markings").isNull());
 		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
 		set<WED_Thing *> old;
 		for (int n = 0; n < apt->CountChildren(); ++n) old.insert(apt->GetNthChild(n));
@@ -3966,7 +3966,8 @@ private Q_SLOTS:
 		TestPanel p(doc);
 		Library(doc).Place("closed");							// room for the options
 		Properties(doc).dock->close();
-		QTest::qWait(50);
+		ChooseTool(doc, "Roads");
+		QTRY_VERIFY(!FindOption(doc, "Name").isNull());
 		const string before = doc.Content();
 
 		EditOption(doc);
@@ -4009,9 +4010,8 @@ private Q_SLOTS:
 		FILL(doc);
 		ChooseTool(doc, "Sign");
 		Properties(doc).dock->close();							// room for the options
-		QTest::qWait(50);
+		QTRY_VERIFY(!FindOption(doc, "Text").isNull());
 		const QPoint cell = FindOption(doc, "Text");
-		QVERIFY(!cell.isNull());
 		Click(doc, cell);
 		WED_Sign_Editor * editor = FindEditor<WED_Sign_Editor>(doc);
 		QVERIFY(editor);
@@ -11334,9 +11334,8 @@ private Q_SLOTS:
 			if (option)
 			{
 				Library(docs[n]).Place("closed");			// room for the options
-				QTest::qWait(50);
+				QTRY_VERIFY(!FindOption(docs[n], "Height").isNull());
 				const QPoint cell = FindOption(docs[n], "Height");
-				QVERIFY(!cell.isNull());
 				Click(docs[n], cell);
 			}
 			else Properties(docs[n]).Edit("09/27", title.toStdString());
@@ -21404,6 +21403,8 @@ private Q_SLOTS:
 				QCOMPARE(check, int(n == mode));
 			}
 		};
+		is_only(map->GetTabFilterMode());						// as it opens
+		if (QTest::currentTestFailed()) return;
 		doc.Select("Tower");
 		map->ZoomShowSel(2);									// in the middle of the map
 		QTRY_VERIFY(p.IsRight());
@@ -22786,16 +22787,23 @@ private Q_SLOTS:
 			QTest::qWait(30);
 			QCOMPARE(saved(), stored);
 		}
-		if (stored[2] != "1300") return;
+		if (stored[2] != "1300" && stored[2] != "700") return;
 
-		// In a smaller window each pane still gets 100 pixels, unless it had less
-		const int wide = min(1200, ImplOf(doc.w)->width() - 50);			// a small screen has less room
-		ImplOf(doc.w)->resize(wide, ImplOf(doc.w)->height() - 40);
-		QTRY_COMPARE(ImplOf(doc.w)->width(), wide);
-		QTest::qWait(300);
-		QStringList now = saved();
-		QCOMPARE(now[2], QString::number(wide));
-		for (int n : { 4, 5, 6, 7 }) QCOMPARE(now[n].toInt(), min(stored[n].toInt(), (n < 6 ? wide : now[3].toInt()) - 100));
+		// At another size the right side keeps its width, and what is above the preview and the properties gives way. Each pane still gets 100 pixels, unless it had less
+		const int before = stored[2].toInt();
+		for (int wide : { before == 700 ? 800 : min(1200, ImplOf(doc.w)->width() - 50), 520, before })			// a small screen has less room than 1300
+		{
+			if (wide > ImplOf(doc.w)->screen()->availableGeometry().width() - 50) continue;
+			ImplOf(doc.w)->resize(wide, ImplOf(doc.w)->height());
+			QTest::qWait(300);
+			wide = ImplOf(doc.w)->width();					// the panels can need more
+			const QStringList now = saved();
+			QCOMPARE(now[2], QString::number(wide));
+			const int right = max(100, wide - (before - stored[5].toInt()));
+			QCOMPARE(now[5].toInt(), right);
+			QCOMPARE(now[4].toInt(), min(stored[4].toInt(), right - 100));
+			for (int n : { 6, 7 }) QCOMPARE(now[n].toInt(), min(stored[n].toInt(), now[3].toInt() - 100));
+		}
 	}
 
 	void oldHierarchySplitterStays()						// that of older versions, above the properties. This one has nothing there, so nothing here may change it.
@@ -23091,6 +23099,7 @@ private Q_SLOTS:
 	{
 		QFETCH(int, stored);
 		SetDefaultWindow(stored, stored ? 400 : 0);
+		GUI_SetPrefString("qt", "document_panels", "");
 		Doc doc = NewDoc();
 		FILL(doc);
 		const string file = doc.File();
@@ -23130,6 +23139,11 @@ private Q_SLOTS:
 		WaitUntilOpened(doc);
 		const int panes = right();
 		const QStringList prefs = save();
+		if (!stored)								// what an older version makes of it is as wide as the panel
+		{
+			const int old = prefs[0].toInt() - prefs[2].toInt(), line = qApp->style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent);
+			QVERIFY2(abs(old - panes) <= line, qPrintable(QString("%1 in an older version, %2 here").arg(old).arg(panes)));
+		}
 		for (int n = 0; n < 2; ++n)
 		{
 			reopen();

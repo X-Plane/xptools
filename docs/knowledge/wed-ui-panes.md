@@ -209,11 +209,12 @@ Frames (`wed_RestorePanes`) restores the state from when the panels were added.
 resizes the window. A maximized window also keeps its stored size, unless it is wider than that, or on a screen where no part of the window was (test: `maximizedOnTheSecondScreen`, with `SCREENS=2` for `headless.sh`): a file from a larger screen would lose its size there. On Wayland a window that is made smaller within the first second was made so by the system.
 
 **Splitters** (`window/main_split`, `main_split2`, `prop_split`, `prev_split`): this version has none, but older versions that open the file do. They are positions in the whole client area.
-- They are written as they were read, limited so that an older version shows no pane of no size (`OldSplit`), and are never those of the panels. Opening and saving alone changes none of
-  them. Those outside the stored size are replaced by the default ones of the older versions.
+- They say how large the panes of older versions are, never the panels. `main_split` counts from the left, and `prop_split` and `prev_split` from the bottom, so each is the size of a pane and is written as it was read.
+  `main_split2` also counts from the left, but the pane is at the right of it: what stays is the width of that, so the number changes with the width of the window (test: `oldWindowPrefsStay`). All are limited so that an older
+  version shows no pane of no size (`OldSplit`). Opening and saving at the same size changes none of them. Those outside the stored size are replaced by the default ones of the older versions.
 - The width of the properties in a file (client width minus `main_split2`) is only a start: it counts as long as the user has no stored layout of the panels. `AddPanel` gets it without
   the line between panel and content.
-- `mMapPane` can get as small as `SetMinContentSize` says, 200 x 200. What has too little room is left to Qt.
+- The content, which is the map with the bar of the tools above it, can get as small as `SetMinContentSize` says, 200 x 200. What has too little room is left to Qt.
 
 **Open edits:** `WED_DocumentWindow::EndEdits` ends those of all panels: before each command (dropped at Undo and Redo, else saved), at `msg_DocWillClose`, and after a button of the
 panels (`PanelButton`). A new panel with an editor goes in there. A save that isn't a dispatched command has to call it first.

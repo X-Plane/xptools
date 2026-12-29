@@ -164,11 +164,9 @@ The line above the list shows the version information from the last time X-Plane
 7. Attributes Pane - properties of items selected in the Map / Hierachy pane
 8. Editing Tabs
 
-All panes are user adjustable in size by dragging the dividers in between them. You can reset all panes to a usefull size very similar to [Figure 3](#wedwindow) by clicking on "Restore Frames in the View menu.
+All panes are user adjustable in size by dragging the dividers in between them. The library with its preview, the hierarchy and the properties (labeled 1+2 and 6-8 in [Figure 3](#wedwindow)) are panels: drag one by its title to another side of the window, onto another panel to have both behind tabs, or out of the window.
 
-Additionally the left side panes (labeled 1+2 in [Figure 3](#wedwindow)) and right side panes (labeled 6-8 in [Figure 3](#wedwindow)) can be made to automatically open and close by moving the mouse to the side of the WED Window:
-
-If you set either pane vertical divider so the side panes are fairly narrow (less than 100 pixels wide), but *not* completely closed - move the mouse over that narrow area and the corresponding side pane will expand automatically to a preset, usefull size. Move the mouse back over the center panes (labeled 3-5 in [Figure 3](#wedwindow)) and the side pane will return immediately to its narrow size.
+To get more room for the map, hide a panel with the button in its title or with its button in the strip at the edge of the window. The button in the strip shows it again. "Restore Frames" in the View menu shows all panels again, at the place and with the width that they had at first.
 
 ### The Map Pane ###
 

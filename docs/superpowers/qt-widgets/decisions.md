@@ -1695,7 +1695,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Question:** what becomes of the stored place of the last splitter, and of what the window did for it?
 - **The width in the file** (`window/main_split2`) is where the panel starts for a user who has no stored layout. After that the layout of the panels counts, for all documents, as for the library and the hierarchy.
 - **Layouts that are stored now are forgotten once** (`layout_version` 4), since the panel isn't in them.
-- **All four splitters are still written for older versions,** as they were read. A wider panel isn't written into them.
+- **All four splitters are still written for older versions,** so that their panes keep the size that they had. For three of them that is the number as it was read; `main_split2` is a place from the left, so it moves with the right edge of the window. A wider panel isn't written into them.
 - **Restore Frames** brings the panels back to where they started, with the width from the file.
 - **The side doesn't open by itself any more** when the mouse comes over very narrow properties. The panel has a least width, and can be closed and opened at the strip.
 - **The library preview starts with two fifths of the height,** as it did in effect before: the window now has its size before the panels are made, and 300 pixels were too much of a low one. It is the height at opening that counts, so Restore Frames in a window that was made higher since gives the preview less than before: 198 pixels, not 300, if it opened 500 high.

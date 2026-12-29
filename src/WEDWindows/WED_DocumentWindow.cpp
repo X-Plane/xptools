@@ -607,7 +607,8 @@ void	WED_DocumentWindow::ReceiveMessage(
 			prefs->WriteIntPref("window/x_loc",xy[0]);
 			prefs->WriteIntPref("window/y_loc",xy[1]);
 		}
-		const int split = OldSplit(mStoredSplit[1], mOldSplitRoom[1], zw[0]);
+		// The only one that isn't the size of a pane, as the others count from the left and the bottom. What counts is the width at the right.
+		const int split = max(min(mStoredSplit[1], 100), zw[0] - mOldSplitRoom[1]);
 		prefs->WriteIntPref("window/main_split",OldSplit(mStoredSplit[0], mOldSplitRoom[0], split));
 		prefs->WriteIntPref("window/main_split2",split);
 		prefs->WriteIntPref("window/prop_split",OldSplit(mStoredSplit[2], mOldSplitRoom[2], zw[1]));

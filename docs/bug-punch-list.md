@@ -254,6 +254,12 @@ Only `src/WEDNetwork/RAII_Classes.*` is listed in `cmake/WED.cmake`; the rest (`
 `9ec2a3a96`, 2012) whether dropping it from the build was intentional.
 See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#nothing-in-srcwednetwork-except-raii_classes-is-compiled).
 
+### macOS: a document opened after a full screen may not come up maximized
+From the CI, 2026-12-29; no user has seen it. After a window has left the full screen, Qt's size of the screen's free area stays that of the full screen until the system sends a notification
+about screens (`QCocoaScreen::update`). A new document that is maximized then gets less room than Qt expects, and isn't maximized for Qt. `maximizedComesBack` failed so when it ran behind
+`fullScreenComesBackMaximized`; it only runs before it now, so nothing is fixed. To check: leave a full screen, then open a document that was saved maximized.
+See [gui-framework.md](knowledge/gui-framework.md).
+
 ### Do shipped Mac/Linux builds find CA certificates?
 Conan libcurl uses OpenSSL with `with_ca_bundle=auto` / `with_ca_path=auto`, so the CA path is
 chosen on the build machine and compiled in. Unknown whether release builds work on user
