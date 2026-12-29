@@ -98,8 +98,7 @@ Anything else holding a `WED_Thing*` across a command boundary is a bug.
   **valid until a library-changed message goes out** (`msg_SystemFolderChanged` /
   `msg_SystemFolderUpdated`) — invalidation is the rare case, so callers may cache them between
   those messages but must drop them on the message.
-- This is the contract; today nothing sends the purge (and `GetFac` can invalidate early via
-  vector reallocation) — both on [the punch list](../bug-punch-list.md). See
+- This is the contract; today nothing sends the purge — on [the punch list](../bug-punch-list.md). See
   [wed-core-services.md](wed-core-services.md#wed_resourcemgr-never-gets-its-invalidation-messages).
 
 ## 8. WED is strictly layered on top of GUI

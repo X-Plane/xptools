@@ -784,7 +784,7 @@ string	WED_LibraryPreview::GetInfo(void) const
 		}
 		break;
 	}
-	if (agp && agp->tiles.empty()) return "No preview for this object available";
+	if ((mType == res_Object || mType == res_Autogen) && !o && !agp) return "No preview for this object available";
 	const bool top = mRes == "Library" || mRes == "Local";			// folders that the library manager doesn't know
 	if (mType == res_None && !mRes.empty() && !top) return "This item is no longer in the library";
 	if (mType == res_None ? top : mType == res_Directory && mRess.empty())

@@ -247,6 +247,11 @@ static void ValidateOnePointSequence(WED_Thing* who, validation_error_vector& ms
 		if(is_area && nn < 3)
 		{
 			string msg = "Polygon feature '" + string(parent->HumanReadableType()) + "' needs at least three points.";
+			if (fac)							// a fence whose file is missing is all right with two
+			{
+				msg = "Facade has less than three points, which only a fence may have. ";
+				msg += fac->GetType() ? "Its .fac file isn't one for a fence, or that file has changed." : "WED can't tell whether it is one, as its .fac file can't be read.";
+			}
 			msgs.push_back(validation_error_t(msg, err_gis_poly_linear_feature_at_least_three_points, parent,apt));
 		}
 	}
@@ -600,6 +605,29 @@ static void ValidateOnePolygon(WED_GISPolygon* who, validation_error_vector& msg
 	}
 }
 
+// The file is there, but can WED use what is in it? Only a warning, as X-Plane may read what WED can't.
+static void ValidateResourceFile(WED_Thing * who, const string& res, validation_error_vector& msgs, WED_Airport * parent_apt)
+{
+	const string ext = FILE_get_file_extension(res);
+	WED_ResourceMgr * rmgr = WED_GetResourceMgr(who->GetArchive()->GetResolver());
+	const fac_info_t * fac;
+	const agp_t * agp;
+	string msg;
+	if (who->GetClass() == WED_FacadePlacement::sClass && ext == "fac" && !rmgr->GetFac(res, fac))
+		msg = "'" + res + "' can't be read, its file is damaged.";
+	else if (who->GetClass() == WED_ObjPlacement::sClass && ext == "agp")
+	{
+		if (!rmgr->GetAGP(res, agp))
+			msg = "'" + res + "' can't be read, its file is damaged.";
+		else if (!agp->missing.empty())
+		{
+			msg = "'" + res + "' uses objects that are missing or can't be read: " + *agp->missing.begin();
+			if (agp->missing.size() > 1) msg += " and " + to_string(agp->missing.size() - 1) + " more";
+		}
+	}
+	if (!msg.empty()) msgs.push_back(validation_error_t(msg, warn_resource_damaged, who, parent_apt));
+}
+
 static void ValidateDSFRecursive(WED_Thing * who, WED_LibraryMgr* lib_mgr, validation_error_vector& msgs, WED_Airport * parent_apt)
 {
 	// Don't validate hidden stuff - we won't export it!
@@ -723,6 +751,8 @@ static void ValidateDSFRecursive(WED_Thing * who, WED_LibraryMgr* lib_mgr, valid
 		//		msgs.push_back(validation_error_t(string(who->HumanReadableType()) + "'s resource " + res + " cannot be found.", err_resource_cannot_be_found, who, parent_apt));
         if(!FILE_exists(path.c_str()) && !WED_LibraryMgr::CheckFlattenPolygon(res))
         		msgs.push_back(validation_error_t(string(who->HumanReadableType()) + "'s resource " + res + " cannot be found.", err_resource_cannot_be_found, who, parent_apt));
+		else
+			ValidateResourceFile(who, res, msgs, parent_apt);
 
 		//3. What happen if the user free types a real resource of the wrong type into the box?
 #define EXTENSION_DOES_MATCH(CLASS,EXT) (who->GetClass() == CLASS::sClass && FILE_get_file_extension(res) == EXT) ? true : false;

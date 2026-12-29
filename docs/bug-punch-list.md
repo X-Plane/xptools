@@ -6,13 +6,6 @@ When a bug is fixed, delete its entry and update the article in the same commit.
 
 ## High priority
 
-### DATA LOSS: a fence of two points is deleted at opening if its library is missing
-Seen 2026-12-28: a facade with two points whose `.fac` isn't in the library, saved and opened again, is gone.
-Without the file `WED_FacadePlacement::GetTopoMode` says `topo_Area`, so the ring counts as closed, and `WED_NoLongerViable` (`src/WEDWindows/WED_GroupCommands.cpp`) wants three points of it.
-`WED_Repair` deletes the facade. The user is told of "corrupt contents", but nothing was wrong with it, and the next save makes it final.
-Fix direction: two points are enough for `WED_Repair` if the facade's file isn't found.
-See [wed-entities.md](knowledge/wed-entities.md).
-
 ### macOS: Shift+Cmd+Q logs out when "Make Regular Poly" is disabled
 `src/WEDWindows/WED_Menus.cpp:122` gives this command Shift+Cmd+Q, which is also the system's shortcut for "Log Out...".
 - **Observed**, 2026-12-24, in the system log, once in each of two builds: while a test program sent keys to WED from inside the process,
@@ -263,6 +256,12 @@ file (KSEA and LOWI), where nothing bad came of it. Alerts inside a command are 
 [design rules](knowledge/wed-design-principles.md#5-errors-return-values-for-apis-asserts-only-for-programmer-errors), as timers and drawing go on meanwhile.
 Fix direction: return whether there were problems, and let the callers tell it after the commit.
 
+### A new terrain object loses its "Elevation Mode" when it is opened again
+Seen 2026-12-29 in `WEDQtTest`: made and saved without touching that property, `earth.wed.xml` has `custom_msl="1"`. When it is opened, the value is gone (-1), and the next save leaves it out and says so.
+The constructor of `WED_TerPlacement` starts with `obj_setMSL`, which belongs to the objects (`ObjElevationType`, written as "1"), not with `ter_setMSL` ("set_MSL"). An export after the opening
+gives the DSF writer the mode -1 (`WED_DSFExport.cpp`, `AddObjectWithMode_f`).
+Fix direction: start with `ter_setMSL`, and read an old "1" as "set_MSL". That needs a look at what such files mean to released WEDs, so it isn't done yet.
+
 ### Saving: what is left
 `WED_Document::Save` puts a complete new file in the place of the old one since 2026-12-29. What is left:
 - In a folder where WED can't make files, or if it may not replace `earth.wed.xml`, it writes over the file without a backup, after asking (decisions 207, 210 and 213). If WED or the computer dies
@@ -389,8 +388,8 @@ rename fails, that is ignored, and the package opens under its first name. Found
 Fix: share the checks of `WED_StartWindow::RenamePackage`, and report a failure.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md#start-window-the-list-has-no-memory-of-its-own).
 
-### `GetAGP` caches partial entries; some loaders never cache misses
-`GetAGP` inserts before parsing, so it keeps a partial entry after a failure. Conversely `GetFac/Pol/Lin/Str/For` and
+### Some loaders never cache misses
+`GetFac/Pol/Lin/Str/For` and
 `WED_TexMgr::LookupTexture` don't record misses, so missing assets are re-read from disk every
 frame. `GetDem` remembers size and time of a file it can't read since 2026-12-26,
 `GetObj` and `GetAGP` since 2026-12-27; the others could do the same with a `bad_files_t`.
@@ -410,10 +409,10 @@ Key is the raw path string; `flags` (wrap, mipmap, linear, compress) aren't part
 first loader decides sampling for all users of that texture.
 See [wed-core-services.md](knowledge/wed-core-services.md#wed_texmgr-keys-on-the-path-string-alone-and-ignores-flags).
 
-### `GetFac` facade-variant vector can invalidate handed-out pointers
-`WED_ResourceMgr::GetFac` `push_back`s new variants into a `vector<fac_info_t>`; reallocation
-dangles earlier `fac_info_t*` (including one cached by an `.agp`). Not seen as a crash.
-See [wed-core-services.md](knowledge/wed-core-services.md).
+### Importing an apt.dat drops the path of a custom jetway whose library is missing
+From source (Linux review, 2026-12-29): `WED_FacadePlacement::ImportJetway` sets `rmgr->GetJetwayVpath(apt_data.vpath)`. Without the library that finds no facade for the tunnel, so the name in the file is lost, and the
+user isn't told. Fix: say so in the import's log and alert, and keep the name if there is a place for it.
+See [wed-import-export.md](knowledge/wed-import-export.md).
 
 ### A hierarchy that opens behind another tab may not show the selected row
 Seen 2026-12-29 in a test: the user's layout has the tree behind the library, a document opens, something is selected on the map, and then the tree comes to the front. It scrolled
@@ -593,19 +592,14 @@ damaged, `QMainWindow::restoreState` counts up to it, which can take very long, 
 Way out: delete the line with `document_panels` in the prefs file. Not solved in WED, as it would have to read Qt's private format.
 See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 
-### An `.agp` without tiles can crash WED when it is placed, drawn or validated
-From source, 2026-12-25, not tried: `WED_ResourceMgr::GetAGP` returns true for a file with only a valid header, and then `tiles` is empty.
-These use `tiles.front()` without a check:
-- `src/WEDEntities/WED_ObjPlacement.cpp:122` (viewpoint height) and `:171` (visible distance). The map calls the second one for each object
-  (`Cull` -> `GetVisibleDeg`), so opening a document with such an `.agp` is enough;
-- `src/WEDMap/WED_PreviewLayer.cpp:426` (drawing in the map);
-- `src/WEDCore/WED_Validate.cpp:653` (the `set_AGL` check for the Gateway);
-- `src/WEDWindows/WED_GroupCommands.cpp:4352` (break apart), and `:4262`, also reached from the upgrade of jetways at `:5272`.
+### Break Apart drops the facades of an `.agp` without a word
+From source, 2026-12-29: `replace_all_obj_in_agp` (`src/WEDWindows/WED_GroupCommands.cpp`) makes objects only, from the first tile. Facades (`FAC`, `FAC_WALLS`) and further tiles are gone after "Break Apart", and the alert
+doesn't say so. Missing objects are handled since 2026-12-29 (decision 220).
+`wed_break_apart_special_agps` there is only called in an `#if 0`. Whoever turns that on: it needs the condition of decision 221 too (`agp->missing.empty()`), else it loses objects.
 
-`GetAGP` itself reads damaged files without a check too: `END_CUTS` in a tile without `CUT_H` or `CUT_V` (`front()` of an empty vector), and
-`ANCHOR_PT`, `CROP_POLY` or an `OBJ_` line before the first tile (null `ti`). The library preview does check for tiles.
-Likely fix direction: let `GetAGP` fail for such files, so that no caller needs a check.
-See [wed-ui-panes.md](knowledge/wed-ui-panes.md).
+### All but the last tile of an `.agp` are moved and turned twice
+From source, 2026-12-25: `WED_ResourceMgr::GetAGP` calls `setup_tile` for a finished tile when the next `TILE` begins, and at the end for all tiles again. So the anchor is subtracted twice and `ROTATION`
+applied twice for each but the last one. The map and "Break Apart" use the first tile. Most of X-Plane's `.agp` files have only one. A fix changes what users see, so compare with X-Plane first.
 
 ### Damaged facades and objects can crash the previews
 From source, 2026-12-25, not tried. The files load without a complaint, and drawing them in the map or in the library preview, or describing
@@ -614,6 +608,8 @@ them there, reads from an empty vector:
   called at `:1060`);
 - one with a floor without `ROOF_HEIGHT`, while another floor has one: `bestFloor->roofs` at `:1312` (preview only) and `:1347`;
 - a facade of the old kind whose first wall has no `BOTTOM`, `MIDDLE` or `TOP`: `t_floors.back()` at `:683`, in the text of the preview;
+- a word where a list of numbers belongs (`SPELLING`, `IDX`, `ROOF_HEIGHT`, pins of a scraper): `while (MFS_has_word(&s))` never ends and fills the memory, as `MFS_int` and `MFS_double` stay
+  where they are. `GetAGP` had the same and uses `has_number` since 2026-12-29;
 - an object with `ANIM_rotate_begin` or `ANIM_trans_begin` and no keys: `keyframes.front()` at `src/Obj/ObjDraw.cpp:399` and `:409`.
 
 Likely fix direction: refuse or complete such files where they are loaded (`WED_ResourceMgr::GetFac`, `src/Obj/XObjReadWrite.cpp`).

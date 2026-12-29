@@ -185,6 +185,7 @@
   exponents** (`1e-05` stops at the `e`) and ignores locale. Any file WED reads through `MFS_*`
   (OBJ, apt.dat helpers, library files) must be written in plain `%f` style. Writers that use
   `%g` will produce values the reader gets wrong.
+- `MFS_string_match` never matches a keyword that ends with the file itself: there is no byte to look at, and in a mapped file of n * 4096 bytes reading it is a crash.
 - `MFS_string_match` requires a space/tab after the keyword (or EOL if `eol_ok`), so `TEXTURE`
   doesn't match `TEXTURE_LIT`. At EOF it reads `*s->cur` one byte past `end`.
 - `TextScanner_TokenizeLine` uses function-`static` lookup tables and `AssertPrintf` uses a static

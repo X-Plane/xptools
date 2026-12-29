@@ -1899,3 +1899,47 @@ Decision 210 adds the file that WED may not replace.
 - **Not chosen:** a window station for each part, as its windows are never told to draw. Only the tests without windows side by side: nearly all have one.
 - **Cost:** the tests don't run on the desktop that a user sees. `WEDQtTest.exe` started by hand still does.
 - **Reverse:** `WINDOWS` in `test/qt/run_wed_tests_here.py`, and the step in `build_qt.yml`.
+
+## 218. Alt+F4 while a list is open does nothing on Windows (2026-12-29, tests)
+
+- **Question:** Qt on Windows drops `SC_CLOSE` (Alt+F4, the title bar) while a list of a combo box is open. WED catches it during a gesture and during menus, but a list makes nothing busy.
+- **Choice** (by the Linux session): Qt's default. Nothing closes and nothing is lost. After the list is closed, the same works, with one question.
+- **Reverse:** `XWinQtImpl::nativeEvent` in `XWin.qt.cpp`, and the second round of `closeDuringPopup`.
+
+## 219. Facades with two points, if their .fac can't be read (2026-12-29, old bugs in files)
+
+- **Question:** two points are enough for a fence, not for a closed facade, and only the `.fac` says which it is. Without it WED took each for closed and deleted it when the document was opened.
+- **Choice:** opening keeps it. Validate still finds an error, so it isn't exported, and says that the `.fac` can't be read.
+- **Not changed:** `GetTopoMode` still says "area" without the `.fac`, as the export goes by it. The delete key still takes the whole facade if two points are left: the user sees that and can undo it.
+- **Wider since:** decision 222.
+
+## 220. Break Apart leaves an .agp whole if one of its objects is missing (2026-12-29, old bugs in files)
+
+- **Question:** "Break Apart Agps" replaced the `.agp` by the objects that could be loaded; the others were lost without a word. The user can get them back only with undo, if they notice.
+- **Choice:** such an `.agp` stays, and the alert names it and the missing objects, ten at most. An `.agp` that can't be read is named too, no longer as one with "non-public objects".
+- **"Upgrade Jetways"** does the same: decision 221.
+- **Other way:** break it up with an object for each missing file. But then the package names objects that the author's X-Plane doesn't have, and Validate would complain about each.
+- **Reverse:** the branch with `missing` in `WED_DoBreakApartAgps`.
+
+## 221. Upgrade Jetways leaves an .agp whole if one of its objects is missing (2026-12-29, old bugs in files)
+
+- **Question:** "Upgrade Jetways" and the export for the Gateway replace five jetway `.agp` files of X-Plane by their objects, and the jetways by facades. An object that couldn't be loaded was lost without a word.
+- **Choice** (by the Linux session): what WED can't read, it leaves as it is, for both. So the export for the Gateway now keeps the `.agp` of such a jetway, and it doesn't become a facade. The user isn't told.
+- **What Validate says for the Gateway:** a warning since decision 225, which doesn't stop the export (test `upgradeJetwaysOfAgp`). It only stops one whose own file is missing.
+- **Rare:** X-Plane's own files are complete (read with WED on 2026-12-29: nothing is missing in any of the five), so this needs a damaged installation, or a library that replaces them.
+- **Reverse:** the condition with `missing` in `WED_DoConvertToJW`.
+
+## 222. Opening keeps each facade with two points (2026-12-29, old bugs in files)
+
+- **Question:** decision 219 was only for a `.fac` that can't be read. One that is cut off after its header, or a closed facade that a library has now in place of the fence, counts as closed, so the fence was still deleted.
+- **Choice:** opening doesn't ask the `.fac` at all: two points are enough for each facade.
+- **Cost:** a closed facade that really has only two points also stays, where opening deleted it. Nothing tells the two apart. Validate finds an error, so it isn't exported, and the map draws it.
+- **Not changed:** the delete key goes by the `.fac`, as before.
+- **Reverse:** `!strict` at the facade ring in `WED_NoLongerViable`.
+
+## 225. Validate warns about a .fac or .agp that is there but damaged (2026-12-29, old bugs in files)
+
+- **Question:** Validate looked only whether the file of a facade or an `.agp` is there. The user saw nothing, or a part of it, on the map and wasn't told why.
+- **Choice** (asked for by the Linux session): `warn_resource_damaged`, for each target, if WED can't read the file, or if an `.agp` uses objects that are missing. It names the first of them and how many more.
+- **Why not an error:** WED isn't the measure of what X-Plane can read, and an error would stop exports that worked so far.
+- **Reverse:** `ValidateResourceFile` in `WED_Validate.cpp`.

@@ -88,7 +88,9 @@ static void process_texture_path(const string& path_of_obj, string& path_of_tex)
 	while (path_of_tex.length() > 2 && path_of_tex[0] == '.' && path_of_tex[1] == '.')
 	{
 		path_of_tex.erase(0,2);
-		parent.erase(parent.find_last_of(DIR_CHAR,parent.length()-2));
+		const auto up = parent.length() < 2 ? string::npos : parent.find_last_of(DIR_CHAR,parent.length()-2);
+		if (up == string::npos) break;			// more dots than folders
+		parent.erase(up);
 	}
 	parent += path_of_tex;
 
@@ -134,14 +136,39 @@ void	WED_ResourceMgr::Purge(void)
 
 void	WED_ResourceMgr::Purge(const string& vpath)
 {
+	vector<const XObj8 *> gone;
 	auto i = mObj.find(vpath);
 	if (i != mObj.end())
 	{
-		for (auto j : (*i).second)
-			delete j;
+		gone.swap(i->second);
 		mObj.erase(i);
 	}
 	mBadObj.Clear();
+
+	auto is_gone = [&gone](const XObj8 * o) { return o && find(gone.begin(), gone.end(), o) != gone.end(); };
+	for (auto a = mAGP.begin(); a != mAGP.end(); )		// GetAGP reads them again, as their size comes from the objects too
+	{
+		const bool uses = any_of(a->second.tiles.begin(), a->second.tiles.end(), [&](const agp_t::tile_t& t) {
+			return any_of(t.objs.begin(), t.objs.end(), [&](const agp_t::obj_t& o) { return is_gone(o.obj); }); });
+		if (uses)	a = mAGP.erase(a);
+		else		++a;
+	}
+
+	auto renew = [&](const string& name, const XObj8 *& o)		// also what couldn't be loaded the last time
+	{
+		if (!is_gone(o) && (o || name != vpath)) return;
+		o = nullptr;
+		GetObj(vpath, o);
+	};
+	for (auto& f : mFac)								// in place, as the .agp files and others keep pointers to them
+		for (auto& fac : f.second)
+		{
+			for (size_t n = 0; n < fac.xobjs.size(); ++n)	renew(fac.objs[n], fac.xobjs[n]);
+			for (auto& t : fac.tunnels)						renew(t.obj, t.o);
+		}
+
+	for (auto o : gone)									// last, so that no new object gets the address of one of these
+		delete o;
 }
 
 WED_ResourceMgr::file_state_t::file_state_t(const string& abspath) : path(FILE_case_correct_path(abspath.c_str())), exists(false), size(0)
@@ -353,6 +380,7 @@ bool	WED_ResourceMgr::GetObj(const string& vpath, XObj8 const *& obj, int varian
 			first_needed = i->second.size();
 	}
 
+	if (mLibrary->GetNumVariants(vpath) == 0) return false;		// a folder of the library, which a file can name too
 	DebugAssert(variant < mLibrary->GetNumVariants(vpath));
 
 //printf("GetObj trying to load '%s' V=%d/%d\n", path.c_str(), variant, n_variants);
@@ -783,6 +811,7 @@ bool	WED_ResourceMgr::GetFac(const string& vpath, fac_info_t const *& info, int 
 			first_needed = i->second.size();
 	}
 
+	if (mLibrary->GetNumVariants(vpath) == 0) return false;		// a folder of the library, which a file can name too
 	DebugAssert(variant < mLibrary->GetNumVariants(vpath));
 
 	for(int v = first_needed; v <=  variant; ++v)
@@ -1765,8 +1794,22 @@ void WED_ResourceMgr::setup_tile(agp_t::tile_t * agp, int rotation, const string
 	}
 }
 
+// Not only a word, as MFS_double doesn't move on at something that isn't a number, and a loop that asks for more words would never end.
+static bool	has_number(MFScanner * s)
+{
+	return MFS_has_word(s) && ((*s->cur >= '0' && *s->cur <= '9') || *s->cur == '-' || *s->cur == '+' || *s->cur == '.');
+}
+
+// Drawing one with a single point reads past the end. One that is very large, in meters, fills the memory with walls or takes seconds. That also takes out NaN.
+static bool	can_be_drawn(const agp_t::fac_t& fac)
+{
+	return fac.locs.size() >= 2 && fabs(fac.height) < 1e3 && all_of(fac.locs.begin(), fac.locs.end(), [](const Point2& p) { return fabs(p.x()) < 1e4 && fabs(p.y()) < 1e4; });
+}
+
+// False if the file can't be read, or is so damaged that it has no tile to draw. So all that it returns have at least one.
 bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 {
+	info = nullptr;
 	auto i = mAGP.find(path);
 	if(i != mAGP.end())
 	{
@@ -1807,9 +1850,9 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 		return false;
 	}
 
-	mBadAGP.Works(p);
-	agp_t * agp = &mAGP[path];
-	info = agp;
+	agp_t new_agp;				// kept only if all is read
+	agp_t * agp = &new_agp;
+	const char * fault = nullptr;
 
 	double tex_s = 1.0, tex_t = 1.0;		// these scale from pixels to UV coords
 	double tex_x = 1.0, tex_y = 1.0;		// meters for tex, x & y
@@ -1817,6 +1860,7 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 	double flip_y = l3 == "AG_STRING" ? -1.0 : 1.0;
 	int	 rotation = 0;
 	int	 last_id = -1;
+	const char * const no_tile = "a line that needs a TILE before it";
 	agp->hide_tiles = 0;
 	vector<string>	obj_paths, fac_paths;
 
@@ -1873,7 +1917,10 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 			string p;
 			MFS_string_eol(&s,&p); s.cur -= 3;
 			WED_clean_vpath(p);
-			obj_paths.back() = p;      // use this one instead of the OBJECT X-plane would use.
+			if(!obj_paths.empty())
+				obj_paths.back() = p;      // use this one instead of the OBJECT X-plane would use.
+			else
+				LOG_MSG("E/Agp #object_wed without an OBJECT before it in %s\n",path.c_str());
 		}
 		else if(MFS_string_match(&s,"TILE_ID",false))
 		{
@@ -1929,6 +1976,7 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 		{
 			if (ti)
 			{
+				if (ti->cut_h.empty() || ti->cut_v.empty()) { fault = "END_CUTS without CUT_H and CUT_V"; break; }
 				double s1 = ti->cut_h.front();
 				double t1 = ti->cut_v.front();
 				double s2 = ti->cut_h.back();
@@ -1952,12 +2000,13 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 		}
 		else if(MFS_string_match(&s,"ROTATION",false))
 		{
-			rotation = MFS_int(&s);
+			rotation = MFS_int(&s) % 4;		// do_rotate does one after the other
 		}
 		else if(MFS_string_match(&s,"CROP_POLY",false))
 		{
+			if(!ti) { fault = no_tile; break; }
 			ti->tile.clear();
-			while(MFS_has_word(&s))
+			while(has_number(&s))
 			{
 				double ps = MFS_double(&s);
 				double pt = MFS_double(&s);
@@ -1970,6 +2019,7 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 		else if(MFS_string_match(&s,"OBJ_DRAPED",false) ||
 				MFS_string_match(&s,"OBJ_GRADED",false))
 		{
+			if(!ti) { fault = no_tile; break; }
 			ti->objs.push_back(agp_t::obj_t());
 			ti->objs.back().x = MFS_double(&s) * tex_s * tex_x;
 			ti->objs.back().y = MFS_double(&s) * tex_t * tex_y;
@@ -1990,6 +2040,7 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 		}
 		else if (MFS_string_match(&s, "OBJ_SCRAPER", false))
 		{
+			if(!ti) { fault = no_tile; break; }
 			ti->objs.push_back(agp_t::obj_t());
 			ti->objs.back().x = MFS_double(&s) * tex_s * tex_x;
 			ti->objs.back().y = MFS_double(&s) * tex_t * tex_y;
@@ -2012,6 +2063,7 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 		}
 		else if(MFS_string_match(&s,"OBJ_DELTA",false))
 		{
+			if(!ti) { fault = no_tile; break; }
 			ti->objs.push_back(agp_t::obj_t());
 			ti->objs.back().x = MFS_double(&s) * tex_s * tex_x;
 			ti->objs.back().y = MFS_double(&s) * tex_t * tex_y;
@@ -2032,19 +2084,25 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 		}
 		else if (MFS_string_match(&s, "FAC", false))
 		{
+			if(!ti) { fault = no_tile; break; }
 			ti->facs.push_back(agp_t::fac_t());
 			int fac_idx = MFS_int(&s);
 			if (fac_idx >= 0 && fac_idx < fac_paths.size())
 			{
 				ti->facs.back().name = fac_paths[fac_idx];
 				ti->facs.back().height = MFS_double(&s);
-				while (MFS_has_word(&s))
+				while (has_number(&s))
 				{
 					Point2 p;
 					p.x_ = MFS_double(&s) * tex_s * tex_x;
 					p.y_ = MFS_double(&s) * tex_t * tex_y * flip_y;
 					ti->facs.back().locs.push_back(p);
 					ti->facs.back().walls.push_back(0);
+				}
+				if (!can_be_drawn(ti->facs.back()))
+				{
+					ti->facs.pop_back();
+					LOG_MSG("E/Agp facade with impossible points or height in %s\n",p.c_str());
 				}
 			}
 			else
@@ -2055,19 +2113,26 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 		}
 		else if (MFS_string_match(&s, "FAC_WALLS", false))
 		{
+			if(!ti) { fault = no_tile; break; }
 			ti->facs.push_back(agp_t::fac_t());
 			int fac_idx = MFS_int(&s);
 			if (fac_idx >= 0 && fac_idx < fac_paths.size())
 			{
 				ti->facs.back().name = fac_paths[fac_idx];
 				ti->facs.back().height = MFS_double(&s);
-				while (MFS_has_word(&s))
+				while (has_number(&s))
 				{
 					Point2 p;
 					p.x_ = MFS_double(&s) * tex_s * tex_x;
 					p.y_ = MFS_double(&s) * tex_t * tex_y * flip_y;
 					ti->facs.back().locs.push_back(p);
-					ti->facs.back().walls.push_back(MFS_int(&s));
+					const int wall = MFS_int(&s);				// max can be a macro, and would read twice
+					ti->facs.back().walls.push_back(wall < 0 ? 0 : wall);
+				}
+				if (!can_be_drawn(ti->facs.back()))
+				{
+					ti->facs.pop_back();
+					LOG_MSG("E/Agp facade with impossible points or height in %s\n",p.c_str());
 				}
 			}
 			else
@@ -2078,6 +2143,7 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 		}
 		else if(MFS_string_match(&s,"ANCHOR_PT",false))
 		{
+			if(!ti) { fault = no_tile; break; }
 			ti->anchor_x = MFS_double(&s) * tex_s * tex_x;
 			ti->anchor_y = MFS_double(&s) * tex_t * tex_y;
 		}
@@ -2095,10 +2161,19 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 		else
 			MFS_string_eol(&s,NULL);
 	}
+	MemFile_Close(file);
+	if(!fault && agp->tiles.empty()) fault = "no TILE";
+	if(fault)
+	{
+		LOG_MSG("E/Agp %s in %s\n", fault, p.c_str());
+		mBadAGP.Remember(p, before);
+		return false;
+	}
 	for(auto& t : agp->tiles)
 		setup_tile(&t, rotation, path, agp->missing);
 
-	MemFile_Close(file);
+	mBadAGP.Works(p);
+	info = &(mAGP[path] = std::move(new_agp));
 	return true;
 }
 

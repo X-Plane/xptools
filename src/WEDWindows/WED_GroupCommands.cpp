@@ -480,7 +480,9 @@ static bool WED_NoLongerViable(WED_Thing * t, bool strict)
 			else if (t->GetClass() == WED_FacadeRing::sClass)                           // avoid having to load the facade as much as possible
 			{
 				min_children = 3;
-				if (t->CountChildren() < 3 && !static_cast<WED_FacadeRing*>(t)->IsClosed())
+				// Two are enough for a fence, but only its .fac says that it is one, and that can be missing, damaged or another one now.
+				// So opening the file must not go by it. With the delete key the user sees what goes.
+				if (t->CountChildren() < 3 && (!strict || !static_cast<WED_FacadeRing*>(t)->IsClosed()))
 					min_children = 2;
 			}
 			else if (parent && strict && dynamic_cast<WED_GISPolygon *>(parent))		// Strict rules for delete key require 3 points to a polygon - prevents degenerate holes.
@@ -4337,6 +4339,24 @@ int wed_break_apart_special_agps(const vector<WED_AgpPlacement*>& agp_placements
 	return replaced_agps.size();
 }
 
+// Not all, as an alert with hundreds of lines doesn't fit on the screen
+static string	list_of_files(const string& title, const set<string>& files)
+{
+	if(files.empty()) return string();
+	string list = "\n\n" + title;
+	int n = 0;
+	for(auto& f : files)
+	{
+		if(n++ == 10)
+		{
+			list += "\nand " + to_string(files.size() - 10) + " more";
+			break;
+		}
+		list += "\n" + f;
+	}
+	return list;
+}
+
 void	WED_DoBreakApartAgps(IResolver* resolver)
 {
 	WED_Thing * root 		= WED_GetWorld(resolver);
@@ -4359,6 +4379,8 @@ void	WED_DoBreakApartAgps(IResolver* resolver)
 
 	vector<WED_AgpPlacement*> replaced_agps;
 	vector<WED_ObjPlacement*> added_objs;
+	set<string> unreadable, missing;
+	bool any_private = false;
 
 	for(auto agp : agp_placements)
 	{
@@ -4366,7 +4388,14 @@ void	WED_DoBreakApartAgps(IResolver* resolver)
 		const agp_t * agp_data;
 
 		agp->GetResource(agp_resource);
-		if(rmgr->GetAGP(agp_resource, agp_data))
+		if(!rmgr->GetAGP(agp_resource, agp_data))
+			unreadable.insert(agp_resource);
+		else if(!agp_data->missing.empty())				// these aren't in the tiles, so they would be lost
+		{
+			for(auto& name : agp_data->missing)
+				missing.insert(agp_resource + ": " + name);
+		}
+		else
 		{
 			bool all_obj_public = true;
 			for (auto& agp_obj : agp_data->tiles.front().objs)
@@ -4374,6 +4403,7 @@ void	WED_DoBreakApartAgps(IResolver* resolver)
 				if(lmgr->IsResourceDeprecatedOrPrivate(agp_obj.name))
 				{
 					all_obj_public = false;
+					any_private = true;
 					break;
 				}
 			}
@@ -4391,10 +4421,12 @@ void	WED_DoBreakApartAgps(IResolver* resolver)
 		itr_agp->Delete();
 	}
 
+	const string not_replaced = list_of_files("These objects are missing, so WED didn't break up their .agp files:", missing) +
+								list_of_files("These .agp files are missing or can't be read:", unreadable);
 	if(replaced_agps.size() == 0)
 	{
 		root->AbortOperation();
-		DoUserAlert("No agp's with all public objects found. Nothing replaced."); //IMPORTANT: Do not call DoUserAlert during an operation!!!
+		DoUserAlert(((any_private || not_replaced.empty() ? "No agp's with all public objects found. Nothing replaced." : "Nothing replaced.") + not_replaced).c_str()); //IMPORTANT: Do not call DoUserAlert during an operation!!!
 	}
 	else
 	{
@@ -4404,8 +4436,9 @@ void	WED_DoBreakApartAgps(IResolver* resolver)
 
 		stringstream ss;
 		ss << "Replaced " << replaced_agps.size() << " agp's by " << sel->GetSelectionCount() << " individual objects.";
-		if (replaced_agps.size() < agp_placements.size())
+		if (any_private)
 			ss << "\nSome agp referenced non-public objects and were not broken up.";
+		ss << not_replaced;
 		DoUserAlert(ss.str().c_str());
 	}
 }
@@ -5289,7 +5322,7 @@ int WED_DoConvertToJW(WED_Airport* apt, int statistics[4])
 		{
 			vector<WED_ObjPlacement*> added_objs;
 			const agp_t* agp_info;
-			if (rmgr->GetAGP(res, agp_info))
+			if (rmgr->GetAGP(res, agp_info) && agp_info->missing.empty())		// else the missing ones would be lost
 			{
 				replace_all_obj_in_agp(o, agp_info, apt->GetArchive(), added_objs);
 				o->SetParent(NULL, 0);

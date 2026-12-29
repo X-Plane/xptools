@@ -335,9 +335,10 @@ np−n−2 instead of reversing them, and why `Shuffle` rotates facade wall type
   `HasHot*` deliberately ignores those implicit parts.
 - `WED_TaxiRouteNode` is orphaned, and deleted by `WED_NoLongerViable` / `WED_Repair`, when it has no
   viewers. Other viability rules (`WED_GroupCommands`): a point sequence needs ≥2 points (≥3 inside a
-  polygon under the strict delete-key rule, 4 under an overlay image, 3 for a closed facade ring); a
+  polygon under the strict delete-key rule, 4 under an overlay image, 3 for a closed facade ring, but 2 for each facade ring under the loose rules, as only the `.fac` says whether it is a fence); a
   polygon with no children is dead; an edge with a NULL source is dead. `WED_Repair` applies the loose
-  rules at file load. See [wed-validation.md](wed-validation.md) for the export-time checks.
+  rules at file load. It must never delete something only because a library or a file is missing, damaged or another one now, so no loose rule may ask the library
+  (`openedWithoutLibrary` in `WEDQtTest`, a row for each kind; decisions 219 and 222). See [wed-validation.md](wed-validation.md) for the export-time checks.
 - `ROAD_EDITING` (on in `Obj/XDefs.h`) selects between **two copies** of `REGISTER_LIST_ATC` in
   `WED_AppMain.cpp`. An ATC-side class has to be added to both.
 

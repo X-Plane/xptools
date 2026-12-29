@@ -188,6 +188,7 @@ static const validate_error_name kValidateErrorNames[] = {
 	{ warn_taxi_route_name_unusual, "warn_taxi_route_name_unusual" },
 	{ warn_truckroutes_but_no_starts, "warn_truckroutes_but_no_starts" },
 	{ warn_ramp_start_size_implausible, "warn_ramp_start_size_implausible" },
+	{ warn_resource_damaged, "warn_resource_damaged" },
 	{ warn_runway_matching_cifp_mislocated, "warn_runway_matching_cifp_mislocated" },
 	{ warn_rwy_edge_light_not_matching_center_lights, "warn_rwy_edge_light_not_matching_center_lights" },
 	{ warn_rwy_misaligned_with_name, "warn_rwy_misaligned_with_name" },

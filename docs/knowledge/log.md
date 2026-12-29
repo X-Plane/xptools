@@ -312,3 +312,10 @@
 2026-12-29 | update | MCP: `typing` in the summary of a document, `validate` and `export_apt` says that something typed isn't in the document yet; a refused `export_pack` ends no edit → wed-mcp.md, decision 173
 2026-12-29 | update | The hierarchy is at the right above the properties; panels have a wished width and a share of the height, applied to the window as it is now; a low window doesn't grow for them → wed-ui-panes.md, gui-framework.md, decision 174, manual
 2026-12-29 | fix | The window of a new document gets its panels right after `Show()` and at the first other size; a layout restored into a hidden maximized window crashes Qt at the next one → wed-ui-panes.md, gui-framework.md, decision 174
+2026-12-29 | fix | Opening a document no longer deletes a facade with two points because its `.fac` is missing; a test for each kind → wed-entities.md, wed-object-model.md, decision 219, punch list
+2026-12-29 | fix | Damaged `.agp` files no longer crash or hang WED: `GetAGP` refuses one without a usable tile; folders of the library named as an object → wed-core-services.md, wed-ui-panes.md, punch list
+2026-12-29 | fix | `WED_ResourceMgr::Purge(vpath)` leaves no `.agp` or facade with a pointer to the deleted object → wed-core-services.md
+2026-12-29 | fix | "Break Apart Agps" keeps an `.agp` with a missing object, and names both → wed-core-services.md, decision 220, punch list
+2026-12-29 | fix | "Upgrade Jetways" and the export for the Gateway keep a jetway `.agp` with a missing object → wed-core-services.md, wed-import-export.md, decision 221, punch list
+2026-12-29 | fix | Opening a document keeps a facade with two points also if its `.fac` is cut off, or a closed one now → wed-entities.md, decision 222
+2026-12-29 | fix | Review of the damaged `.agp` files: limits for a facade in one, facades keep their place in the memory, no read past the end of a file, a warning in Validate → wed-core-services.md, wed-validation.md, utils-platform-and-files.md, decisions 221 and 225, punch list

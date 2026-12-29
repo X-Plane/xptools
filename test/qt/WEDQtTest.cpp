@@ -8156,7 +8156,20 @@ private Q_SLOTS:
 			QPointer<QWindow> win = doc.Window();
 			if (way == 0) QWindowSystemInterface::handleCloseEvent<QWindowSystemInterface::SynchronousDelivery>(win);
 #if IBM
-			else PostMessageW((HWND) win->winId(), WM_SYSCOMMAND, SC_CLOSE, 0);
+			else
+			{
+				// Alt+F4 and the title bar. Qt drops it while a list is open, as nobody waits in that: decision 218
+				const string before = doc.Content();
+				PostMessageW((HWND) win->winId(), WM_SYSCOMMAND, SC_CLOSE, 0);
+				QTest::qWait(300);
+				QVERIFY(doc.IsOpen() && p.List());
+				QCOMPARE(sSavePrompts, 0);
+				QCOMPARE(doc.Content(), before);
+				QTest::keyClick(p.List(), Qt::Key_Escape);
+				QTRY_VERIFY(!QApplication::activePopupWidget());
+				QVERIFY(doc.IsOpen());
+				PostMessageW((HWND) win->winId(), WM_SYSCOMMAND, SC_CLOSE, 0);
+			}
 #endif
 			QTRY_VERIFY(!doc.IsOpen());
 			QCOMPARE(sSavePrompts, 1);
@@ -9763,6 +9776,326 @@ private Q_SLOTS:
 		QVERIFY2(text.count("facade lib/one.fac") == 1 && text.count("facade lib/two.fac") == 1, text.constData());
 	}
 
+	#define FENCES	{ "new.fac", "A\n1000\nFACADE\n\nTEXTURE x.png\nRING 0\nFLOOR one\nSEGMENT 0\nMESH 0 0 0 3 3\nVERTEX 0 0 0 1 0 0 0 0\nVERTEX 0 3 0 1 0 0 0 1\nVERTEX 0 0 -2 1 0 0 1 0\nIDX 0 1 2\n" \
+							"WALL 0 1000 0 360 one\nSPELLING 0\nROOF_HEIGHT 3\n" }, \
+						{ "old.fac", "A\n800\nFACADE\n\nTEXTURE x.png\nRING 1\nWALL 0 1000 0 360\nSCALE 10 10\nLEFT 0 0.3\nCENTER 0.3 0.6\nRIGHT 0.6 1\nBOTTOM 0 0.3\nMIDDLE 0.3 0.6\nTOP 0.6 1\nROOF 0.5 0.5\n" }
+	void damagedAgp_data()
+	{
+		QTest::addColumn<QByteArray>("lines");
+		QTest::addColumn<int>("objects");							// and facades in the first tile, or -1 if it can't be used
+		const QByteArray tile = "TILE 0 0 1 1\n", files = "OBJECT one.obj\nFACADE lib/test/new.fac\nFACADE lib/test/old.fac\n";
+		QTest::newRow("nothing") << QByteArray() << -1;
+		QTest::newRow("only its number") << QByteArray("TILE_ID 3\n") << -1;
+		QTest::newRow("only a rotation") << QByteArray("ROTATION 1\n") << -1;
+		QTest::newRow("only files") << files << -1;
+		QTest::newRow("no CUT_H") << QByteArray("SUB_GRID 0 0 1 1\nCUT_V 0\nCUT_V 1\nEND_CUTS\n") << -1;
+		QTest::newRow("no CUT_V") << QByteArray("SUB_GRID 0 0 1 1\nCUT_H 0\nCUT_H 1\nEND_CUTS\n") << -1;
+		for (const char * early : { "ANCHOR_PT 0.5 0.5", "CROP_POLY 0 0 1 0 1 1", "OBJ_DRAPED 0 0 0 0 0 0", "OBJ_GRADED 0 0 0 0 0 0", "OBJ_SCRAPER 0 0 0 0 0 10 1", "OBJ_DELTA 0 0 0 0 0 0 0",
+				"FAC 0 3 0 0 1 0 1 1", "FAC_WALLS 0 3 0 0 0 1 0 0 1 1 0" })
+			QTest::addRow("%s before the tile", early) << files + early + "\n" + tile << -1;
+		QTest::newRow("tile") << tile << 0;
+		QTest::newRow("breaks off after TILE") << QByteArray("TILE") << -1;
+		QTest::newRow("breaks off after TILE, at the end of a page") << QByteArray("PAGE TILE") << -1;
+		QTest::newRow("breaks off in the tile") << QByteArray("TILE 0 0") << 0;
+		QTest::newRow("cuts without an end") << QByteArray("SUB_GRID 0 0 1 1\nCUT_H 0\nCUT_H 1\n") << 0;
+		QTest::newRow("cuts") << QByteArray("SUB_GRID 0 0 1 1\nCUT_H 0\nCUT_H 1\nCUT_V 0\nCUT_V 1\nEND_CUTS\n") << 0;
+		QTest::newRow("objects that aren't there") << files + tile + "OBJ_DRAPED 0 0 0 1 0 0\nOBJ_DRAPED 0 0 0 -1 0 0\nOBJ_SCRAPER 0 0 0 9 0 10 1\nOBJ_DELTA 0 0 0 0 9 0 0\nFAC 2 3 0 0 1 0 1 1\nFAC_WALLS -1 3 0 0 0 1 0 0\nOBJ_DRAPED 0 0 0 0 0 0\n" << 1;
+		QTest::newRow("object for WED before the others") << "#object_wed one.obj\n" + files + tile + "OBJ_DRAPED 0 0 0 0 0 0\n" << 1;
+		QTest::newRow("object for WED") << QByteArray("OBJECT gone.obj\n#object_wed one.obj\n") + tile + "OBJ_DRAPED 0 0 0 0 0 0\n" << 1;
+		QTest::newRow("facades") << files + tile + "FAC 0 3 0 0 1 0 1 1\nFAC 1 3 0 0 1 0 1 1\nFAC_WALLS 0 3 0 0 0 1 0 0 1 1 7\nFAC_WALLS 1 3 0 0 0 1 0 0 1 1 7\n" << 4;
+		QTest::newRow("facades with a wall below 0") << files + tile + "FAC_WALLS 0 3 0 0 -999999 1 0 -999999 1 1 -999999\nFAC_WALLS 1 3 0 0 -999999 1 0 -999999 1 1 -999999\n" << 2;
+		QTest::newRow("facades with too few points") << files + tile + "FAC 0 3\nFAC 1 3\nFAC 0 3 0 0\nFAC 1 3 0 0\nFAC_WALLS 0 3\nFAC_WALLS 1 3 0 0 0\n" << 0;
+		QTest::newRow("facades without an end") << "TEXTURE_SCALE 0 0\n" + files + tile + "FAC 0 3 0 0 1 0 1 1\nFAC 1 3 0 0 1 0 1 1\n" << 0;
+		QTest::newRow("facades as large as can be") << files + tile + "FAC 0 999 0 0 9999 0 9999 9999\nFAC 1 999 0 0 9999 0 9999 9999\n" << 2;
+		QTest::newRow("facades that are too high") << files + tile + "FAC 0 1000003 0 0 1 0 1 1\nFAC 1 1000003 0 0 1 0 1 1\nFAC_WALLS 0 1000 0 0 0 1 0 0\nFAC_WALLS 1 -1000 0 0 0 1 0 0\n" << 0;
+		QTest::newRow("facades that are too long") << files + tile + "FAC 0 3 0 0 10000 0 1 1\nFAC_WALLS 1 3 0 0 0 0 -10000 0\n" << 0;
+		QTest::newRow("folders of the library") << "OBJECT lib/test\nFACADE lib\n" + tile + "OBJ_DRAPED 0 0 0 0 0 0\nFAC 0 3 0 0 1 0 1 1\n" << 0;
+		QTest::newRow("two points") << files + tile + "ANCHOR_PT 0.5 0.5\nFAC 0 3 0 0 1 0\nFAC_WALLS 1 3 0 0 0 1 0 0\n" << 2;
+		QTest::newRow("rotation without an end") << "ROTATION 2000000001\n" + files + tile + "OBJ_DRAPED 0 0 0 0 0 0\n" << 1;
+		QTest::newRow("texture outside of the disk") << "TEXTURE " + QByteArray(1000, '.') + "/x.png\n" + tile << 0;
+		for (const char * words : { "CROP_POLY 0 0 1 0 1 word", "CROP_POLY word", "FAC 0 3 0 0 1 0 1e5 1", "FAC_WALLS 0 3 0 0 0 1 0 0 word", "OBJ_DRAPED one two" })
+			QTest::addRow("%s", words) << files + tile + words + "\n" << -2;
+	}
+	void damagedAgp()										// is missing, or shown without what is damaged, but nothing crashes or hangs
+	{
+		QFETCH(QByteArray, lines);
+		QFETCH(int, objects);
+		if (lines.startsWith("PAGE ")) lines = QByteArray(4096 - QByteArray("A\n1000\nAG_POINT\n\nTEXTURE x.png\nTILE").size(), '\n') + "TILE";	// nothing can be read behind such a file
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		gExportTarget = wet_gateway;
+		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\nEXPORT lib/test/yard.agp yard.agp\nEXPORT lib/test/one.obj one.obj\nEXPORT lib/test/new.fac new.fac\nEXPORT lib/test/old.fac old.fac\n" },
+			{ "yard.agp", "A\n1000\nAG_POINT\n\nTEXTURE x.png\n" + lines }, { "one.obj", LARGE_OBJ }, FENCES });
+		Doc doc = NewDoc();
+		LogCatcher log;
+		for (int n = 0; n < 3; ++n)
+		{
+			const agp_t * agp = nullptr;
+			const bool loads = WED_GetResourceMgr(doc.d)->GetAGP("lib/test/yard.agp", agp);
+			if (objects == -2) QVERIFY(loads && !agp->tiles.empty());
+			else
+			{
+				QCOMPARE(loads, objects >= 0);
+				if (loads) QCOMPARE(int(agp->tiles.front().objs.size() + agp->tiles.front().facs.size()), objects);
+			}
+			if (loads && string(QTest::currentDataTag()) == "facades")
+			{
+				QCOMPARE(int(agp->tiles.front().facs[2].locs.size()), 3);
+				QVERIFY((agp->tiles.front().facs[2].walls == vector<int>{ 0, 0, 7 }));
+			}
+		}
+		const int count = log.Text().count("yard.agp");
+		if (objects == -1) QCOMPARE(count, 1);						// once, not at each redraw
+
+		WED_ObjPlacement * o = AddObject(doc, "lib/test/yard.agp");
+		o->StartCommand("Lift");
+		o->SetCustomMSL(5, true);
+		o->CommitCommand();
+		(void) o->GetTowerViewHgt();
+		doc.Key(Qt::Key_A, Qt::ControlModifier);
+		doc.w->MenuPicked(wed_ZoomSelection);
+		doc.w->GetMapPane()->GetMap()->ZoomShowArea(-0.0001, -0.0001, 0.0001, 0.0001);
+		doc.w->UpdateNow();
+		QTest::qWait(50);
+		validation_error_vector problems;
+		WED_ValidateApt(doc.d, nullptr, nullptr, true, validate_only, &problems);
+		QCOMPARE(log.Text().count("yard.agp"), 0);					// since the last look
+		const agp_t * agp = nullptr;
+		const bool whole = WED_GetResourceMgr(doc.d)->GetAGP("lib/test/yard.agp", agp) && agp->missing.empty();
+		QCOMPARE(int(std::count_if(problems.begin(), problems.end(), [](const validation_error_t& p) { return p.err_code == warn_resource_damaged; })), whole ? 0 : 1);
+		doc.w->MenuPicked(wed_BreakApartAgps);
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY(sAlertsInCommand.isEmpty());
+		Library library(doc);
+		QVERIFY(library.IsThere());
+		library.packs->setCurrentText("All Libraries");
+		library.list->expandAll();
+		library.Pick("yard.agp");
+		QCOMPARE(Preview(doc).Shows(), string("lib/test/yard.agp"));
+		doc.w->UpdateNow();
+		QTest::qWait(100);											// drawn, and described
+	}
+
+	void breakApartWithMissingObjects_data()
+	{
+		QTest::addColumn<QStringList>("agps");
+		QTest::addColumn<QStringList>("left");						// the .agp files that are still there
+		QTest::addColumn<QStringList>("said");
+		QTest::addColumn<QStringList>("notSaid");
+		const QString nothing = "Nothing replaced", many = "and 3 more";
+		QTest::newRow("all there") << QStringList{ "good.agp" } << QStringList{} << QStringList{ "Replaced 1 agp's by 2" } << QStringList{ "missing", "can't be read", "non-public" };
+		QTest::newRow("one missing") << QStringList{ "part.agp" } << QStringList{ "part.agp" } << QStringList{ nothing, "missing", "lib/test/part.agp: lib/test/gone.obj" } << QStringList{ "can't be read", "public" };
+		QTest::newRow("one of two .agp files") << QStringList{ "good.agp", "part.agp", "part.agp" } << QStringList{ "part.agp", "part.agp" }
+			<< QStringList{ "Replaced 1 agp's by 2", "lib/test/part.agp: lib/test/gone.obj" } << QStringList{ "can't be read", "public" };
+		QTest::newRow("damaged") << QStringList{ "good.agp", "bad.agp" } << QStringList{ "bad.agp" } << QStringList{ "Replaced 1 agp's by 2", "can't be read", "lib/test/bad.agp" } << QStringList{ "objects are missing", "public" };
+		QTest::newRow("not in the library") << QStringList{ "none.agp" } << QStringList{ "none.agp" } << QStringList{ nothing, "can't be read", "lib/test/none.agp" } << QStringList{ "public" };
+		QTest::newRow("not public") << QStringList{ "private.agp" } << QStringList{ "private.agp" } << QStringList{ "No agp's with all public objects found. Nothing replaced." } << QStringList{ "missing", "can't be read" };
+		QTest::newRow("many missing") << QStringList{ "empty.agp" } << QStringList{ "empty.agp" } << QStringList{ nothing, "gone10.obj", many } << QStringList{ "gone9.obj" };
+	}
+	void breakApartWithMissingObjects()						// an .agp that would lose objects stays, and the user hears which ones
+	{
+		QFETCH(QStringList, agps);
+		QFETCH(QStringList, left);
+		QFETCH(QStringList, said);
+		QFETCH(QStringList, notSaid);
+		const QByteArray head = "A\n1000\nAG_POINT\n\nTEXTURE x.png\n", tile = "TILE 0 0 1 1\n";
+		QByteArray names, places;
+		for (int n = 0; n < 13; ++n) { names += "OBJECT lib/test/gone" + QByteArray::number(n) + ".obj\n"; places += "OBJ_DRAPED 0 0 0 " + QByteArray::number(n) + " 0 0\n"; }
+		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\nEXPORT lib/test/good.agp good.agp\nEXPORT lib/test/part.agp part.agp\nEXPORT lib/test/bad.agp bad.agp\nEXPORT lib/test/private.agp private.agp\n"
+				"EXPORT lib/test/empty.agp empty.agp\nEXPORT lib/test/one.obj one.obj\nEXPORT lib/test/gone.obj gone.obj\nPRIVATE\nEXPORT lib/test/secret.obj one.obj\n" },
+			{ "good.agp", head + "OBJECT lib/test/one.obj\n" + tile + "OBJ_DRAPED 0 0 0 0 0 0\nOBJ_DRAPED 1 1 0 0 0 0\n" },
+			{ "part.agp", head + "OBJECT lib/test/one.obj\nOBJECT lib/test/gone.obj\n" + tile + "OBJ_DRAPED 0 0 0 0 0 0\nOBJ_DRAPED 1 1 0 1 0 0\n" },
+			{ "bad.agp", head }, { "private.agp", head + "OBJECT lib/test/secret.obj\n" + tile + "OBJ_DRAPED 0 0 0 0 0 0\n" }, { "empty.agp", head + names + tile + places }, { "one.obj", SMALL_OBJ } });
+		Doc doc = NewDoc();
+		for (const QString& a : agps) AddObject(doc, ("lib/test/" + a).toUtf8().constData());
+		doc.Key(Qt::Key_A, Qt::ControlModifier);
+		doc.w->MenuPicked(wed_BreakApartAgps);
+
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY(sAlertsInCommand.isEmpty());
+		for (const QString& s : said)		QVERIFY2(sAlerts[0].contains(s), qPrintable(sAlerts[0]));
+		for (const QString& s : notSaid)	QVERIFY2(!sAlerts[0].contains(s), qPrintable(sAlerts[0]));
+		vector<WED_ObjPlacement *> all;
+		CollectRecursive(WED_GetWorld(doc.d), back_inserter(all), WED_ObjPlacement::sClass);
+		QStringList still;
+		int objects = 0;
+		for (WED_ObjPlacement * o : all)
+		{
+			string res;
+			o->GetResource(res);
+			if (QString::fromStdString(res).endsWith(".agp"))	still << QString::fromStdString(res).section('/', -1);
+			else												++objects;
+		}
+		still.sort();
+		QCOMPARE(still, left);
+		QCOMPARE(objects, 2 * int(agps.size() - left.size()));
+	}
+
+	void upgradeJetwaysOfAgp_data()
+	{
+		QTest::addColumn<bool>("gateway");
+		QTest::addColumn<QString>("agp");
+		for (const char * agp : { "complete", "missing object", "damaged" })
+		{
+			QTest::addRow("menu, %s", agp) << false << agp;
+			QTest::addRow("Gateway, %s", agp) << true << agp;
+		}
+	}
+	void upgradeJetwaysOfAgp()								// becomes a facade and the other objects in it, but only if none of these would be lost
+	{
+#if HAS_GATEWAY
+		QFETCH(bool, gateway);
+		QFETCH(QString, agp);
+		#define EQUIPMENT "lib/airport/Ramp_Equipment/"
+		QByteArray text = "A\n1000\nAG_POINT\n\nTEXTURE x.png\nOBJECT " EQUIPMENT "Jetway_400cm.obj\nOBJECT lib/test/cart.obj\nTILE 0 0 1 1\nOBJ_DRAPED 0 0 0 0 0 0\nOBJ_DRAPED 1 1 0 1 0 0\n";
+		if (agp == "damaged") text.truncate(text.indexOf("TILE"));
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		ExtraLibrary jetways({ { "library.txt", "A\n800\nLIBRARY\n\nEXPORT " EQUIPMENT "400cm_Jetway_2.agp two.agp\nEXPORT " EQUIPMENT "Jetway_400cm.obj one.obj\nEXPORT lib/test/cart.obj cart.obj\n"
+				"EXPORT " EQUIPMENT "Jetways/Jetway_1_solid.fac jetway.fac\n" },
+			{ "two.agp", text }, { "one.obj", SMALL_OBJ }, { agp == "missing object" ? "other.obj" : "cart.obj", SMALL_OBJ }, { "jetway.fac", "A\n800\nFACADE\n\nRING 0\n" } }, "Resources/default scenery/TestJetways");
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		gExportTarget = gateway ? wet_gateway : wet_xplane_1200;
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		// Each with a ramp start where its aircraft would be. The jetway that isn't in an .agp always changes, as without a change the command is given up.
+		QCOMPARE(AddTo(apt, R"([
+			{"class": "WED_ObjPlacement", "props": {"hierarchy.name": "Group", "obj_placement.resource": ")" EQUIPMENT R"(400cm_Jetway_2.agp", "point.latitude": 42.001, "point.longitude": -71.001}},
+			{"class": "WED_RampPosition", "props": {"hierarchy.name": "Ramp 1", "ramp_start.traffic": ["Props"], "point.latitude": 42.001157, "point.longitude": -71.001103}},
+			{"class": "WED_ObjPlacement", "props": {"hierarchy.name": "Single", "obj_placement.resource": ")" EQUIPMENT R"(Jetway_400cm.obj", "point.latitude": 42.001, "point.longitude": -71.003}},
+			{"class": "WED_RampPosition", "props": {"hierarchy.name": "Ramp 2", "ramp_start.traffic": ["Props"], "point.latitude": 42.001157, "point.longitude": -71.003103}}])"), string());
+		const auto count = [&]								// .agp files, jetways and carts
+		{
+			vector<WED_ObjPlacement *> all;
+			CollectRecursive(apt, back_inserter(all), WED_ObjPlacement::sClass);
+			vector<int> n(3);
+			for (WED_ObjPlacement * o : all)
+			{
+				string res;
+				o->GetResource(res);
+				n[0] += res.ends_with(".agp");
+				n[1] += res == EQUIPMENT "Jetway_400cm.obj";
+				n[2] += res == "lib/test/cart.obj";
+			}
+			return n;
+		};
+		const vector<int> before = { 1, 1, 0 };
+		QVERIFY(count() == before);
+		const bool upgraded = agp == "complete";
+		sAlerts.clear();
+		if (!gateway)
+		{
+			doc.w->MenuPicked(wed_UpgradeJetways);
+			QCOMPARE(sAlerts.size(), 1);
+			QVERIFY2(sAlerts[0].contains(upgraded ? "Created 2 JW" : "Created 1 JW"), qPrintable(sAlerts[0]));
+			QVERIFY(count() == (upgraded ? vector<int>{ 0, 0, 1 } : vector<int>{ 1, 0, 0 }));
+			doc.w->MenuPicked(gui_Undo);
+			QVERIFY(count() == before);
+			return;
+		}
+		// Validate warns, but doesn't stop the export.
+		validation_error_vector problems;
+		WED_ValidateApt(doc.d, nullptr, nullptr, true, validate_only, &problems);
+		QStringList damaged;
+		for (auto& p : problems)
+		{
+			QVERIFY2(p.err_code > warnings_start_here, p.msg.c_str());
+			if (p.err_code == warn_resource_damaged) damaged << QString::fromStdString(p.msg);
+		}
+		QCOMPARE(int(damaged.size()), upgraded ? 0 : 1);
+		if (!upgraded) QVERIFY2(damaged[0].contains("400cm_Jetway_2.agp") && damaged[0].contains("lib/test/cart.obj") == (agp == "missing object"), qPrintable(damaged[0]));
+		QVERIFY(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));
+		QVERIFY2(sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
+		QVERIFY(count() == before);							// it changes the document only for the export
+		string dsf = gPackageMgr->ComputePath(doc.name, "") + "Earth nav data" DIR_STR "+40-080" DIR_STR "+42-072.dsf";
+		QTemporaryDir dir;
+		const QString back = dir.filePath("back.txt");
+		char * in[] = { dsf.data() };
+		QVERIFY(DSF2Text(in, 1, back.toUtf8()));
+		const QByteArray exported = ReadAll(back.toStdString());
+		QCOMPARE(exported.contains("OBJECT_DEF " EQUIPMENT "400cm_Jetway_2.agp"), !upgraded);
+		QCOMPARE(exported.contains("OBJECT_DEF lib/test/cart.obj"), upgraded);
+		QVERIFY(!exported.contains("OBJECT_DEF " EQUIPMENT "Jetway_400cm.obj"));
+		QCOMPARE(int(exported.count("BEGIN_POLYGON")), upgraded ? 2 : 1);
+		#undef EQUIPMENT
+#endif
+	}
+
+	void rewrittenObject_data()
+	{
+		QTest::addColumn<QString>("user");
+		QTest::addColumn<QByteArray>("text");
+		QTest::newRow("agp") << "yard.agp" << QByteArray("A\n1000\nAG_POINT\n\nTEXTURE x.png\nOBJECT lib/test/ter.obj\nTILE 0 0 1 1\nOBJ_DRAPED 0 0 0 0 0 0\n");
+		QTest::newRow("facade") << "house.fac" << QByteArray("A\n1000\nFACADE\n\nTEXTURE x.png\nRING 0\nOBJ lib/test/ter.obj\nFLOOR one\nSEGMENT 0\nMESH 0 0 0 3 3\nVERTEX 0 0 0 1 0 0 0 0\nVERTEX 0 3 0 1 0 0 0 1\n"
+			"VERTEX 0 0 -2 1 0 0 1 0\nIDX 0 1 2\nATTACH_DRAPED 0 0 0 -1 0\nWALL 0 1000 0 360 one\nSPELLING 0\n");
+		QTest::newRow("jetway") << "jetway.fac" << QByteArray("A\n1000\nFACADE\n\nTEXTURE x.png\nRING 0\nFLOOR one\nSEGMENT 0\nMESH 0 0 0 3 3\nVERTEX 0 0 0 1 0 0 0 0\nVERTEX 0 3 0 1 0 0 0 1\n"
+			"VERTEX 0 0 -2 1 0 0 1 0\nIDX 0 1 2\nWALL 0 1000 0 360 one\n#cabin 0 0\n#tunnel lib/test/ter.obj 0\nSPELLING 0\n");
+	}
+	void rewrittenObject()									// the export of a terrain does this; what uses the object shows the new one
+	{
+		QFETCH(QString, user);
+		QFETCH(QByteArray, text);
+		const string file = "lib/test/" + user.toStdString(), object = "lib/test/ter.obj";
+		ExtraLibrary lib({ { "library.txt", ("A\n800\nLIBRARY\nEXPORT " + file + " " + user.toStdString() + "\nEXPORT lib/test/ter.obj ter.obj\n").c_str() }, { user.toUtf8().constData(), text }, { "ter.obj", SMALL_OBJ } });
+		Doc doc = NewDoc();
+		WED_ResourceMgr * rmgr = WED_GetResourceMgr(doc.d);
+		auto used = [&]() -> const XObj8 *
+		{
+			const agp_t * agp;
+			const fac_info_t * fac;
+			if (user.endsWith(".agp")) return rmgr->GetAGP(file, agp) && agp->tiles[0].objs.size() ? agp->tiles[0].objs[0].obj : nullptr;
+			if (!rmgr->GetFac(file, fac)) return nullptr;
+			return fac->xobjs.size() ? fac->xobjs[0] : fac->tunnels.size() ? fac->tunnels[0].o : nullptr;
+		};
+		const fac_info_t * before = nullptr;
+		rmgr->GetFac(file, before);
+		const XObj8 * o = used();
+		QVERIFY(o);
+		QCOMPARE(o->xyz_max[0], 4.0f);
+		AddObject(doc, file.c_str());
+
+		for (const char * now : { LARGE_OBJ, "", SMALL_OBJ })			// "" is a file that can't be read
+		{
+			QFile f(QString::fromStdString(gPackageMgr->ComputePath("ExtraLib", "ter.obj")));
+			QVERIFY(f.open(QIODevice::WriteOnly) && f.write(now) >= 0);
+			f.close();
+			rmgr->Purge(object);
+			const XObj8 * fresh = nullptr;
+			const bool loads = rmgr->GetObj(object, fresh);
+			QCOMPARE(loads, *now != 0);
+			QCOMPARE(used(), fresh);
+			if (fresh) QCOMPARE(fresh->xyz_max[0], now == string(LARGE_OBJ) ? 400.0f : 4.0f);
+			const agp_t * agp;
+			if (fresh && rmgr->GetAGP(file, agp)) QVERIFY(fabs(agp->tiles[0].xyz_max[0] - fresh->xyz_max[0]) < 1);	// it stands half a meter to the side
+			const fac_info_t * after = nullptr;
+			rmgr->GetFac(file, after);
+			QCOMPARE(after, before);								// callers may keep it
+			doc.w->UpdateNow();
+			QTest::qWait(20);
+		}
+	}
+
+	void facadesKeepTheirPlace()								// callers keep them, while the library preview loads other variants
+	{
+		const pair<const char *, QByteArray> walls[] = { FENCES };
+		QByteArray exports = "A\n800\nLIBRARY\nEXPORT lib/test/yard.agp yard.agp\n";
+		for (int n = 0; n < 9; ++n) exports += "EXPORT lib/test/wall.fac wall" + QByteArray::number(n) + ".fac\n";
+		ExtraLibrary lib({ { "library.txt", exports }, { "yard.agp", "A\n1000\nAG_POINT\n\nTEXTURE x.png\nFACADE lib/test/wall.fac\nTILE 0 0 1 1\nFAC 0 3 0 0 1 0 1 1\n" } });
+		for (int n = 0; n < 9; ++n)
+		{
+			QFile file(lib.dir.filePath("wall" + QString::number(n) + ".fac"));
+			QVERIFY(file.open(QIODevice::WriteOnly) && file.write(walls[1].second) > 0);
+		}
+		gPackageMgr->Rescan(true);
+		Doc doc = NewDoc();
+		WED_ResourceMgr * rmgr = WED_GetResourceMgr(doc.d);
+		const agp_t * agp;
+		QVERIFY(rmgr->GetAGP("lib/test/yard.agp", agp) && agp->tiles[0].facs.size() == 1);
+		const fac_info_t * first = agp->tiles[0].facs[0].fac, * other = nullptr;
+		for (int n = 0; n < 9; ++n) QVERIFY(rmgr->GetFac("lib/test/wall.fac", other, n));
+		QVERIFY(rmgr->GetFac("lib/test/wall.fac", other));
+		QCOMPARE(first, other);
+	}
+
 	void manyMissingFilesAreAdded()							// WED spreads the looks for them, but leaves none out
 	{
 		const int count = 1000;
@@ -10472,6 +10805,133 @@ private Q_SLOTS:
 		doc.w->UpdateNow();
 		WED_ValidateApt(doc.d, nullptr, nullptr, true);
 		QVERIFY(doc.d->Save());
+	}
+
+	// Opening a document may delete what is broken, but never something only because a library or a file isn't there: that can come back.
+	// Each kind has as few points as it can have. All that WED_NoLongerViable looks at is in here.
+	void openedWithoutLibrary_data()
+	{
+		QTest::addColumn<QString>("lines");							// of a DSF, or JSON
+		QTest::addColumn<QByteArray>("fac");
+		QTest::addColumn<QString>("lost");							// what is gone: the library, the files in it, or what is in these. Or all from RING on in the .fac, or a closed one is there instead.
+		const QByteArray fence = "A\n800\nFACADE\n\nRING 0\n", new_fence = "A\n1000\nFACADE\n\nRING 0\n", closed = "A\n800\nFACADE\n\nRING 1\n";
+		const auto ring = [](const QString& begin, int points)
+		{
+			const char * places[] = { "-70.99 41.1", "-70.98 41.1", "-70.98 41.2" };
+			QString all = "BEGIN_POLYGON " + begin + "\nBEGIN_WINDING\n";
+			for (int n = 0; n < points; ++n) all += QString("POLYGON_POINT %1%2\n").arg(places[n], QString(" 0").repeated(begin.right(1).toInt() - 2));
+			return all + "END_WINDING\nEND_POLYGON";
+		};
+		for (const char * lost : { "library", "file", "content" })
+		{
+			QTest::addRow("fence, no %s", lost) << ring("0 10 2", 2) << fence << lost;
+			QTest::addRow("fence with walls, no %s", lost) << ring("0 10 3", 2) << fence << lost;
+			QTest::addRow("fence of the new kind, no %s", lost) << ring("0 10 2", 2) << new_fence << lost;
+		}
+		for (const char * other : { "cut off", "closed", "closed, new kind" })
+		{
+			QTest::addRow("fence, %s", other) << ring("0 10 2", 2) << fence << other;
+			QTest::addRow("fence with walls, %s", other) << ring("0 10 3", 2) << fence << other;
+			QTest::addRow("fence of the new kind, %s", other) << ring("0 10 2", 2) << new_fence << other;
+		}
+		QTest::newRow("fence with three points") << ring("0 10 2", 3) << fence << "library";
+		QTest::newRow("closed facade") << ring("0 10 2", 3) << closed << "library";
+		for (auto& [name, begin] : { pair("forest", "1 10 2"), pair("forest of lines", "1 266 2"), pair("forest of points", "1 522 2"), pair("polygon", "2 0 2"),
+				pair("orthophoto", "2 65535 4"), pair("autogen", "3 0 2"), pair("line", "4 0 2"), pair("string", "5 1 2"), pair("autogen block", "6 0 2") })
+			QTest::newRow(name) << ring(begin, 2) << fence << "library";
+		QTest::newRow("road") << "BEGIN_SEGMENT 0 0 1 -70.99 41.1 0\nEND_SEGMENT 2 -70.98 41.1 0" << fence << "library";
+		QTest::newRow("objects") << "OBJECT_DEF test/yard.agp\nOBJECT 1 -70.99 41.1 0" << fence << "library";
+		QTest::newRow("terrain") << QString(kTerrain).replace(R"("hill.tif")", R"("hill.tif", "ter_placement.custom_msl": "set_MSL")") << fence << "library";					// its elevations, and the picture below, were never there
+		QTest::newRow("new orthophoto") << kPhoto << fence << "library";
+		QTest::newRow("reference image") << QString(kPhoto).replace("WED_DrapedOrthophoto", "WED_OverlayImage").replace("draped_orthophoto.resource", "overlay_image.file_path") << fence << "library";
+		QTest::newRow("taxi route") << R"([{"class": "WED_TaxiRouteNode", "ref": "a", "props": {"point.latitude": 42.001, "point.longitude": -71.0}},
+			{"class": "WED_TaxiRouteNode", "ref": "b", "props": {"point.latitude": 42.002, "point.longitude": -71.0}},
+			{"class": "WED_TaxiRoute", "sources": ["a", "b"]}])" << fence << "library";
+		QTest::newRow("exclusion polygon") << QString(kTerrain).replace("WED_TerPlacement", "WED_ExclusionPoly").replace(R"(, "ter_placement.Resource": "hill.tif")", "") << fence << "library";
+	}
+	void openedWithoutLibrary()									// saved, opened without it, saved, and opened with it again: nothing is lost
+	{
+		QFETCH(QString, lines);
+		QFETCH(QByteArray, fac);
+		QFETCH(QString, lost);
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		std::initializer_list<pair<const char *, QByteArray> > files = { { "library.txt", "A\n800\nLIBRARY\nEXPORT test/a.fac a.fac\nEXPORT test/a.for a.for\nEXPORT test/a.pol a.pol\n"
+				"EXPORT test/a.ags a.agp\nEXPORT test/a.agb a.agp\nEXPORT test/yard.agp a.agp\nEXPORT test/a.lin a.lin\nEXPORT test/a.str a.str\nEXPORT test/roads.net a.net\nEXPORT test/a/one.obj a.obj\n" },
+			{ "a.fac", fac }, { "a.obj", GOOD_OBJ }, { "a.agp", GOOD_AGP }, { "a.pol", "A\n850\nDRAPED_POLYGON\n\nTEXTURE a.png\nSCALE 10 10\n" }, { "a.net", "A\n800\nROADS\n" },
+			{ "a.for", "A\n800\nFOREST\n\nTEXTURE a.png\nSCALE_X 100\nSCALE_Y 100\nSPACING 10 10\nRANDOM 1 1\nTREE 0 0 50 50 25 100 5 10 0\n" },
+			{ "a.lin", "A\n850\nLINE_PAINT\n\nTEXTURE a.png\nSCALE 1 1\nTEX_WIDTH 64\nS_OFFSET 0 0 32 64\n" }, { "a.str", "A\n850\nLIGHT_STRING\n\nOBJECT 0 0 0 a.obj\n" } };
+		std::unique_ptr<ExtraLibrary> lib(new ExtraLibrary(files));
+		Doc doc = NewDoc();
+		if (lines.startsWith("[")) QCOMPARE(AddTo(WED_GetWorld(doc.d), qPrintable(lines)), string());
+		else QVERIFY(ImportLines(doc, lines.toStdString()));
+		const auto is_fence = [&] { const auto f = FindKind<WED_FacadePlacement>(WED_GetWorld(doc.d)); return f && f->GetTopoMode() == WED_FacadePlacement::topo_Chain; };
+		QCOMPARE(is_fence(), QString(QTest::currentDataTag()).startsWith("fence"));
+		const bool fence_of_two = is_fence() && lines.count("POLYGON_POINT") == 2;
+		const auto saved = [&]											// all lines with objects, the prefs behind them can change
+		{
+			if (!doc.d->Save()) return QStringList();
+			const QString xml = QString::fromUtf8(ReadAll(doc.File()));
+			return xml.mid(xml.indexOf("<objects>"), xml.indexOf("</objects>") - xml.indexOf("<objects>")).split('\n');
+		};
+		const QStringList xml = saved();
+		QVERIFY(xml.size() > 30);
+		CloseAll();
+
+		const bool readable = lost == "cut off" || lost.startsWith("closed");
+		if (lost == "library") lib.reset();
+		else if (readable)
+		{
+			const pair<const char *, QByteArray> walls[] = { FENCES };
+			const QByteArray now = lost == "cut off" ? fac.left(fac.indexOf("RING")) : lost == "closed" ? walls[1].second : QByteArray(walls[0].second).replace("RING 0", "RING 1");
+			QFile file(lib->dir.filePath("a.fac"));
+			QVERIFY(file.open(QIODevice::WriteOnly) && file.write(now) == now.size());
+		}
+		else for (auto& f : files)
+		{
+			if (string(f.first) == "library.txt") continue;
+			QFile file(lib->dir.filePath(f.first));
+			QVERIFY(lost == "file" ? file.remove() : file.open(QIODevice::WriteOnly) && file.write("nothing") == 7);
+		}
+		gPackageMgr->Rescan(true);
+		Open(doc);
+		QVERIFY(doc.d);
+		QVERIFY2(sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
+		// It has to stand all that WED does with it
+		doc.Key(Qt::Key_A, Qt::ControlModifier);
+		doc.w->MenuPicked(wed_ZoomSelection);
+		doc.w->UpdateNow();
+		if (lost == "closed, new kind")
+		{
+			const fac_info_t * info = nullptr;
+			QVERIFY(WED_GetResourceMgr(doc.d)->GetFac("test/a.fac", info));
+			QVERIFY(info->is_ring && info->vert_vbo);				// it was drawn
+		}
+		doc.w->MenuPicked(gui_Undo);								// the selection is saved too
+		if (!lines.startsWith("["))
+			for (int on : { wet_xplane_1000, wet_xplane_1200, wet_gateway })
+			{
+				gExportTarget = WED_Export_Target(on);
+				validation_error_vector problems;
+				WED_ValidateApt(doc.d, nullptr, nullptr, true, validate_only, &problems);
+				const auto count = [&](validate_error_t code, const char * text) { return std::count_if(problems.begin(), problems.end(), [&](const validation_error_t& p) { return p.err_code == code && p.msg.find(text) != string::npos; }); };
+				QCOMPARE(count(err_resource_cannot_be_found, "") > 0, lost != "content" && !readable);
+				if (fence_of_two) QCOMPARE(int(count(err_gis_poly_linear_feature_at_least_three_points, "")), 1);
+				QCOMPARE(int(count(err_gis_poly_linear_feature_at_least_three_points, ".fac file can't be read")), fence_of_two && !readable ? 1 : 0);
+				QCOMPARE(int(count(err_gis_poly_linear_feature_at_least_three_points, "or that file has changed")), fence_of_two && readable ? 1 : 0);
+				if (fence_of_two) QCOMPARE(int(count(warn_resource_damaged, "test/a.fac")), lost == "content" ? 1 : 0);
+				if (fence_of_two && on != wet_gateway) QVERIFY(!WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));		// the exporter would take it for closed
+			}
+		QCOMPARE(saved(), xml);
+		CloseAll();
+
+		lib.reset();
+		lib.reset(new ExtraLibrary(files));
+		sAlerts.clear();
+		Open(doc);
+		QVERIFY(doc.d);
+		QVERIFY2(sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
+		QCOMPARE(is_fence(), QString(QTest::currentDataTag()).startsWith("fence"));
+		QCOMPARE(saved(), xml);
 	}
 
 	void dsfTextInOrder_data()
@@ -23989,6 +24449,11 @@ private Q_SLOTS:
 		{
 			QWindow * popup = CellEditors::List()->windowHandle();		// it has the mouse, and Qt gives the press on
 			const QPoint global = doc.Window()->mapToGlobal(middle);
+#if IBM
+			// Qt asks the system what is at this place. If the window of another program covers the map, the press is gone.
+			SetWindowPos((HWND) doc.Window()->winId(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+			QVERIFY2(QGuiApplication::topLevelAt(global) == doc.Window(), "another window covers the map");
+#endif
 			qt_handleMouseEvent(popup, popup->mapFromGlobal(global), global, Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress, Qt::NoModifier, int(PropertyTable::NextTime()));
 			QTRY_VERIFY(!QApplication::activePopupWidget());
 			QTest::qWait(50);

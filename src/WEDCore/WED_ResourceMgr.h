@@ -206,7 +206,7 @@ struct agp_t {
 		string		name;
 		const XObj8 * obj;              // resolving name is slow - so keep the obj around
 		float		scp_min, scp_max, scp_step; // scp_step nonzero indicates scraper extension
-		obj_t(void) : scp_step(0), scp_min(9999), scp_max(9999), obj(nullptr) { }
+		obj_t(void) : show_lo(0), show_hi(0), scp_step(0), scp_min(9999), scp_max(9999), obj(nullptr) { }
 	};
 	struct fac_t {
 		float		height;
@@ -225,7 +225,7 @@ struct agp_t {
 		float 			anchor_x, anchor_y;
 		int				id;
 		bool			has_scp;
-		tile_t(void) : anchor_x(0), anchor_y(0), has_scp(false) { }
+		tile_t(void) : anchor_x(0), anchor_y(0), id(-1), has_scp(false) { }
 	};
 	string			base_tex;
 	string			mesh_tex;
@@ -305,7 +305,7 @@ private:
 			XObj8 * LoadObj(const string& abspath);
 			void    setup_tile(agp_t::tile_t * agp, int rotation, const string& path, set<string>& missing);
 
-	unordered_map<string,vector<fac_info_t> > mFac;
+	unordered_map<string,deque<fac_info_t> > mFac;			// deque, as callers keep pointers to them while more variants are loaded
 	unordered_map<string,pol_info_t>		mPol;
 	unordered_map<string,lin_info_t>		mLin;
 	unordered_map<string,str_info_t>		mStr;
