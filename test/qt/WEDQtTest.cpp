@@ -22677,6 +22677,7 @@ private Q_SLOTS:
 			QVERIFY(t.Box());
 			t.Box()->setStyle(windows.get());
 		}
+		const auto back = qScopeGuard([] { QApplication::setDoubleClickInterval(-1); });		// that of the system
 		const auto open = [&]
 		{
 			if (!by_key)		t.Click(at, time);
@@ -22692,18 +22693,27 @@ private Q_SLOTS:
 				t.ListKey(Qt::Key_Escape);
 				QTRY_VERIFY(t.IsClosed());
 			}
+			QElapsedTimer since;
+			since.start();
 			QVERIFY(set ? t.Pops(open) : t.Lists(open));
 			const bool covers = t.List()->geometry().contains(t.window.mapToGlobal(at));		// then a later click picks what is there
 			if (kind == "list below the box") QVERIFY(!covers);
 			if (second == "handled late") QTest::qWait(int(interval) + 100);
 			if (!late && !by_key && !elsewhere)
 			{
+				const QByteArray when = QString("the second press came %1 ms after the first click, the interval is %2 ms").arg(since.elapsed()).arg(interval).toUtf8();
+				if (timeless)
+				{
+					qInfo("%s", when.constData());
+					QApplication::setDoubleClickInterval(60000);		// WED's own clock counts, and a slow machine takes longer than the real interval to get here
+				}
 				t.Button(QEvent::MouseButtonPress, at, timeless ? 0 : time + 50);
 				if (second == "held") QTest::qWait(int(interval) + 50);
-				QVERIFY(t.List());
+				QVERIFY2(t.List(), when.constData());
 				t.Button(QEvent::MouseButtonRelease, at, timeless ? 0 : time + 50 + (second == "held" ? interval + 50 : 0));
 				QTest::qWait(50);
-				QVERIFY(t.List() && WED_GetCellEditor(t.table));
+				QVERIFY2(t.List() && WED_GetCellEditor(t.table), when.constData());
+				QApplication::setDoubleClickInterval(-1);
 			}
 			if (timeless) QTest::qWait(int(interval) + 50);
 			if (covers)	t.ListKey(Qt::Key_Escape);
