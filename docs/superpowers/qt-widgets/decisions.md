@@ -1992,6 +1992,26 @@ Decision 210 adds the file that WED may not replace.
   the DSF in the pack itself is made by WED and isn't affected. The same goes for `--text2dsf` from a pipe.
 - **Reverse:** `DSF2Text_BeginPolygon` and `is_forest` in `DSF2Text.cpp`.
 
+## 229. A damaged DSF is refused as a whole (2026-12-29, old bugs in files)
+
+- **Question:** DSFLib trusted all sizes and indices in a binary DSF, so a changed byte could crash WED and DSFTool, or put wrong things into the document. What about the good part of such a file?
+- **Choice:** all is checked before anything of the file is used, and the first error refuses it. WED undid the import after an error anyway, but Import Scenery kept the half.
+- **New error code** `dsf_ErrBadAtom`, at the end of the list, for sizes. Existing codes for the rest.
+- **How strict:** what would be read out of bounds, and atoms that don't fill the file. An empty range behind its pool, or a pool that nothing uses, is fine. 17374 real DSFs, with 930 million callbacks, read the same to the last bit, and none is refused.
+- **Not the MD5:** it was never checked, though the documentation said so. Checking it now would refuse files that people have.
+- **Odd ends:** a file without an MD5 is read, and one with more bytes behind it, such as a newline or zeros, if the MD5 is right. The older reader took them too. It also took bytes between the last atom and the MD5,
+  a file cut off in its MD5, and more bytes behind a wrong MD5. Those are refused now, as nothing tells them from a damaged file. A file cut off exactly between two atoms looks like one without an MD5.
+- **Planes of a patch:** a patch that begins with a pool of 7 planes can't use points of a pool with 5. The older reader took planes 6 and 7 from the next point. The other way round works as before.
+- **Reverse:** `CheckCommands`, `ReadPools`, `ReadRasters` and `FindEndOfAtoms` in `DSFLib.cpp`.
+
+## 230. DSFTool ends with 1 if a DSF can't be read (2026-12-29, old bugs in files)
+
+- **Question:** `--dsf2text` said "Converted" and ended with 0, whatever the reader found.
+- **Choice:** it names file and error on stderr and ends with 1. With several files it goes on with the others, and still ends with 1.
+- **Who notices:** scripts that ran on over such files stop now.
+- **Also:** `HEIGHTS` is no longer random for overlays with draped objects, and node numbers of roads are rounded, not cut off, and right above 2^31.
+- **Reverse:** `DSF2Text` in `DSF2Text.cpp`.
+
 ## 231. Numbers from a DSF are rounded (2026-12-29, old bugs in files)
 
 - **Question:** on Apple silicon a road level of 1 comes out of a binary DSF as 0.99999999999999822, and WED cut it off to 0. Levels 1 to 32 were one too low, and curves of roads became corners.

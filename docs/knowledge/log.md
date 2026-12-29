@@ -335,3 +335,6 @@
 2026-12-29 | fix | `DSFTool --dsf2text`, `DDSTool --quilt` and `--info` end with 1 if they can't write, and delete what is broken → dsf-library-and-dsftool.md, bitmap-texture-and-ddstool.md, decision 232, punch list
 2026-12-29 | fix | an orthophoto's picture never gets the name of another picture, as X-Plane ignores the extension; the disk says which files are the user's; an old `.pol` for the other setting is written again → wed-import-export.md, decision 233
 2026-12-29 | fix | export: terrains for the heights of trees are collected once; own text if there is no memory for an orthophoto's picture; DSFTool knows `.FOR` as a forest → wed-import-export.md, dsf-library-and-dsftool.md
+2026-12-29 | fix | A damaged binary DSF gives an error code and nothing of it is imported; also one in a .7z. The MD5 was never checked, the article said so → dsf-library-and-dsftool.md, utils-platform-and-files.md, decision 229, punch list
+2026-12-29 | fix | DSFTool ends with 1 if a DSF can't be read; its `HEIGHTS` is no longer random → dsf-library-and-dsftool.md, decision 230, punch list
+2026-12-29 | fix | A DSF without an MD5, or with more bytes behind a right one, is read again → dsf-library-and-dsftool.md, decision 229

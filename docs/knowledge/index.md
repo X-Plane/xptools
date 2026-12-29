@@ -135,6 +135,7 @@ Paths are relative to `src/`.
 - DSF polygon-pool first-fit precision loss → [dsf-library-and-dsftool.md](dsf-library-and-dsftool.md#polygon-pools-are-first-fit-so-one-big-polygon-can-wreck-precision-for-later-ones)
 - DSF coordinate depth rules → [dsf-library-and-dsftool.md](dsf-library-and-dsftool.md#coordinate-depth-conventions-callers-must-know)
 - "Could not sink" asserts → [dsf-library-and-dsftool.md](dsf-library-and-dsftool.md#pool-ranges-are-hard-limits-and-going-out-of-range-means-an-assert-not-an-error-code)
+- A damaged DSF: what the reader checks, testing it with sanitizers (`test/dsf/fuzz_reader.py`) → [dsf-library-and-dsftool.md](dsf-library-and-dsftool.md#the-reader-checks-sizes-and-indices-before-the-first-callback)
 - 7z-compressed DSFs → [dsf-library-and-dsftool.md](dsf-library-and-dsftool.md#7z-compressed-dsfs-use_7z-set-in-objxdefsh)
 - DSF2Text text format → [dsf-library-and-dsftool.md](dsf-library-and-dsftool.md#dsftool-and-the-dsf2text-format-srcdsftools)
 - DSF bezier triple notation → [utils-geometry.md](utils-geometry.md#dsf-triple-bezier-notation-collapses-co-located-vertices-on-import)

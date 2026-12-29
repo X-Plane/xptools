@@ -34,27 +34,31 @@ inline uint32_t	SwapValueTyped(uint32_t v) { return (uint32_t) SWAP32(v); }
 inline float	SwapValueTyped(float v	 ) { return (float   ) SWAP32(v); }
 inline double	SwapValueTyped(double v	 ) { return (double  ) SWAP64(v); }
 
+// Both decoders return 0 behind the end of the atom, and are not ok any more.
+
 #pragma mark class FlatDecoder
 
 template <class T>
 class	FlatDecoder {
 public:
 
-	uint8_t * p;
+	uint8_t *	p;
+	uint8_t *	end;
+	bool		ok;
 
-	FlatDecoder(uint8_t * mem) : p(mem)
+	FlatDecoder(uint8_t * mem, uint8_t * inEnd) : p(mem), end(inEnd), ok(true)
 	{
 	}
 
-	T	Peek(void)
-	{
-		T retval = *((T *) p);
-		return retval;
-	}
-	
 	T	Fetch(void)
 	{
-		T retval = *((T *) p);
+		T retval = 0;
+		if ((size_t) (end - p) < sizeof(T))
+		{
+			ok = false;
+			return retval;
+		}
+		memcpy(&retval, p, sizeof(T));
 		p += sizeof(T);
 		return retval;
 	}
@@ -71,43 +75,31 @@ class	RLEDecoder {
 public:
 
 	uint8_t *	p;
+	uint8_t *	end;
+	bool	ok;
 	bool	is_run;
 	bool	is_individual;
 	int		run_length;
 
-	RLEDecoder(uint8_t * mem)
+	RLEDecoder(uint8_t * mem, uint8_t * inEnd)
 	{
 		p = mem;
+		end = inEnd;
+		ok = true;
 		is_run = is_individual = false;
 		run_length = 0;
 	}
 
 	T	Fetch(void)
 	{
-		T	retVal;
-		if (is_run)
+		T	retVal = 0;
+		if (!is_run && !is_individual)
 		{
-			retVal = *((T *) p);
-			if (run_length == 1)
+			if (p >= end || (*p & 0x7F) == 0)
 			{
-				p += sizeof(T);
-				is_run = false;
-			} else
-				--run_length;
-			return retVal;
-		}
-		else if (is_individual)
-		{
-			retVal = *((T *) p);
-			p += sizeof(T);
-			if (run_length == 1)
-				is_individual = false;
-			else
-				--run_length;
-			return retVal;
-		}
-		else
-		{
+				ok = false;
+				return retVal;
+			}
 			uint8_t code = *p++;
 			if (code & 0x80)
 			{
@@ -116,8 +108,20 @@ public:
 				is_individual = true;
 			}
 			run_length = code & 0x7F;
-			return Fetch();
 		}
+		if ((size_t) (end - p) < sizeof(T))
+		{
+			ok = false;
+			return retVal;
+		}
+		memcpy(&retVal, p, sizeof(T));
+		if (is_individual || run_length == 1)
+			p += sizeof(T);
+		if (run_length == 1)
+			is_run = is_individual = false;
+		else
+			--run_length;
+		return retVal;
 	}
 
 	uint8_t *	EndPos(void)
@@ -314,25 +318,29 @@ XSpan::XSpan() :
 }
 
 
+static XAtomHeader_t	GetHeader(const char * atom)
+{
+	XAtomHeader_t	header;
+	memcpy(&header, atom, sizeof(header));		// it can be at an odd address
+	return header;
+}
+
 uint32_t	XAtom::GetID(void)
 {
 	if (begin == NULL) return 0;
-	XAtomHeader_t *	header = (XAtomHeader_t *) begin;
-	return SWAP32(header->id);
+	return SWAP32(GetHeader(begin).id);
 }
 
 uint32_t	XAtom::GetContentLength(void)
 {
 	if (begin == NULL) return 0;
-	XAtomHeader_t *	header = (XAtomHeader_t *) begin;
-	return SWAP32(header->length) - sizeof(XAtomHeader_t);
+	return SWAP32(GetHeader(begin).length) - sizeof(XAtomHeader_t);
 }
 
 uint32_t	XAtom::GetContentLengthWithHeader(void)
 {
 	if (begin == NULL) return 0;
-	XAtomHeader_t *	header = (XAtomHeader_t *) begin;
-	return SWAP32(header->length);
+	return SWAP32(GetHeader(begin).length);
 }
 
 void			XAtom::GetContents(XSpan& outContents)
@@ -341,35 +349,38 @@ void			XAtom::GetContents(XSpan& outContents)
 	outContents.end = end;
 }
 
+// Whether there is a whole atom at this place of the container
+static bool		GetAtomAt(char * at, const XSpan& inContainer, XAtom& outAtom)
+{
+	if (at >= inContainer.end || (size_t) (inContainer.end - at) < sizeof(XAtomHeader_t))
+		return false;
+	const uint32_t length = SWAP32(GetHeader(at).length);
+	if (length < sizeof(XAtomHeader_t) || length > (size_t) (inContainer.end - at))
+		return false;
+	outAtom.begin = at;
+	outAtom.end = at + length;
+	return true;
+}
+
 bool			XAtom::GetNext(const XSpan& inContainer, XAtom& outNext)
 {
-	// Check for end of file and also overruns!
-	if (end >= inContainer.end)
-		return false;
-
-	outNext.begin = end;
-	outNext.end = outNext.begin + sizeof(XAtomHeader_t);
-
-	// Make sure we have a real length...if our length is bogus (or worse
-	// zero) we're hosed, bail now.  We use a special accessor that doesn't
-	// subtract to avoid wrap-around issues.
-	if (outNext.GetContentLengthWithHeader() < sizeof(XAtomHeader_t))
-		return false;
-
-	outNext.end += outNext.GetContentLength();
-	return true;
+	return GetAtomAt(end, inContainer, outNext);
 }
 
 bool	XAtomContainer::GetFirst(XAtom& outAtom)
 {
-	if (begin == end) return false;
 	// I don't have a header - I'm a a span, dude!
-	outAtom.begin = begin;
-	// Set up an 'empty atom'
-	outAtom.end = outAtom.begin + sizeof(XAtomHeader_t);
-	// And fix its length
-	outAtom.end += outAtom.GetContentLength();
-	return true;
+	return GetAtomAt(begin, *this, outAtom);
+}
+
+bool	XAtomContainer::IsWhole(void)
+{
+	XAtom	atom, next;
+	if (!GetFirst(atom))
+		return begin == end;
+	while (atom.GetNext(*this, next))
+		atom = next;
+	return atom.end == end;
 }
 
 int		XAtomContainer::CountAtoms(void)
@@ -442,6 +453,11 @@ bool	XAtomContainer::GetNthAtomOfID(uint32_t inID, int inIndex, XAtom& outAtom)
 	return false;
 }
 
+bool	XAtomStringTable::IsWhole(void)
+{
+	return end - begin == sizeof(XAtomHeader_t) || end[-1] == 0;
+}
+
 const char *	XAtomStringTable::GetFirstString(void)
 {
 	char * str = begin + sizeof(XAtomHeader_t);
@@ -477,7 +493,9 @@ const char *	XAtomStringTable::GetNthString(int inIndex)
 int	XAtomPlanerNumericTable::GetArraySize(void)
 {
 	char *	contents = begin + sizeof(XAtomHeader_t);
-	return SWAP32(*((int *) contents));
+	int size;
+	memcpy(&size, contents, sizeof(size));
+	return SWAP32(size);
 }
 
 int	XAtomPlanerNumericTable::GetPlaneCount(void)
@@ -501,40 +519,45 @@ static int DecodeNumericPlane(
 	{
 		if (inAtomData >= inAtomDataEnd) return plane;
 		uint8_t	encodeMode = *inAtomData++;
+		if (encodeMode > xpna_Mode_RLE_Differenced) return plane;
 		if (encodeMode == xpna_Mode_Raw)
 		{
-			FlatDecoder<T>	decoder(inAtomData);
+			FlatDecoder<T>	decoder(inAtomData, inAtomDataEnd);
 			for (i = 0; i < inPlaneSize; ++i)
 				ioPlane[plane * inPlaneSize + i] = SwapValueTyped(decoder.Fetch());
+			if (!decoder.ok) return plane;
 			inAtomData = decoder.EndPos();
 		}
 		if (encodeMode == xpna_Mode_Differenced)
 			{
-			FlatDecoder<T>	decoder(inAtomData);
+			FlatDecoder<T>	decoder(inAtomData, inAtomDataEnd);
 			last = 0;
 			for (i = 0; i < inPlaneSize; ++i)
 			{
 				ioPlane[plane * inPlaneSize + i] = val = last + SwapValueTyped(decoder.Fetch());
 				last = val;
 			}
+			if (!decoder.ok) return plane;
 			inAtomData = decoder.EndPos();
 		}
 		if (encodeMode == xpna_Mode_RLE)
 		{
-			RLEDecoder<T>	decoder(inAtomData);
+			RLEDecoder<T>	decoder(inAtomData, inAtomDataEnd);
 			for (i = 0; i < inPlaneSize; ++i)
 					ioPlane[plane * inPlaneSize + i] = SwapValueTyped(decoder.Fetch());
+			if (!decoder.ok) return plane;
 			inAtomData = decoder.EndPos();
 			}
 		if (encodeMode == xpna_Mode_RLE_Differenced)
 		{
-			RLEDecoder<T>	decoder(inAtomData);
+			RLEDecoder<T>	decoder(inAtomData, inAtomDataEnd);
 			last = 0;
 			for (i = 0; i < inPlaneSize; ++i)
 			{
 				ioPlane[plane * inPlaneSize + i] = val = last + SwapValueTyped(decoder.Fetch());
 				last = val;
 			}
+			if (!decoder.ok) return plane;
 			inAtomData = decoder.EndPos();
 		}
 	}
@@ -557,40 +580,45 @@ static int DecodeNumericPlaneInterleaved(
 	{
 		if (inAtomData >= inAtomDataEnd) return plane;
 		uint8_t	encodeMode = *inAtomData++;
+		if (encodeMode > xpna_Mode_RLE_Differenced) return plane;
 		if (encodeMode == xpna_Mode_Raw)
 		{
-			FlatDecoder<T>	decoder(inAtomData);
+			FlatDecoder<T>	decoder(inAtomData, inAtomDataEnd);
 			for (i = 0; i < inPlaneSize; ++i)
 				ioPlane[i * inPlaneCount + plane] = SwapValueTyped(decoder.Fetch());
+			if (!decoder.ok) return plane;
 			inAtomData = decoder.EndPos();
 		}
 		if (encodeMode == xpna_Mode_Differenced)
 		{
-			FlatDecoder<T>	decoder(inAtomData);
+			FlatDecoder<T>	decoder(inAtomData, inAtomDataEnd);
 			last = 0;
 			for (i = 0; i < inPlaneSize; ++i)
 			{
 					ioPlane[i * inPlaneCount + plane] = val = last + SwapValueTyped(decoder.Fetch());
 				last = val;
 			}
+			if (!decoder.ok) return plane;
 			inAtomData = decoder.EndPos();
 		}
 		if (encodeMode == xpna_Mode_RLE)
 		{
-			RLEDecoder<T>	decoder(inAtomData);
+			RLEDecoder<T>	decoder(inAtomData, inAtomDataEnd);
 			for (i = 0; i < inPlaneSize; ++i)
 				ioPlane[i * inPlaneCount + plane] = SwapValueTyped(decoder.Fetch());
+			if (!decoder.ok) return plane;
 			inAtomData = decoder.EndPos();
 		}
 		if (encodeMode == xpna_Mode_RLE_Differenced)
 			{
-			RLEDecoder<T>	decoder(inAtomData);
+			RLEDecoder<T>	decoder(inAtomData, inAtomDataEnd);
 			last = 0;
 			for (i = 0; i < inPlaneSize; ++i)
 			{
 				ioPlane[i * inPlaneCount + plane] = val = last + SwapValueTyped(decoder.Fetch());
 				last = val;
 			}
+			if (!decoder.ok) return plane;
 			inAtomData = decoder.EndPos();
 		}
 	}
@@ -618,9 +646,10 @@ static F DecodeNumericPlaneInterleavedScaled(
 		F of = *ioOffsets++;
 		
 		uint8_t	encodeMode = *inAtomData++;
+		if (encodeMode > xpna_Mode_RLE_Differenced) return plane;
 		if (encodeMode == xpna_Mode_Raw)
 		{
-			FlatDecoder<T>	decoder(inAtomData);
+			FlatDecoder<T>	decoder(inAtomData, inAtomDataEnd);
 			if (sc)
 				for (i = 0; i < inPlaneSize; ++i)
 				{
@@ -631,11 +660,12 @@ static F DecodeNumericPlaneInterleavedScaled(
 				{
 					ioPlane[i * inPlaneCount + plane] = SwapValueTyped(decoder.Fetch());
 				}
+			if (!decoder.ok) return plane;
 			inAtomData = decoder.EndPos();
 		}
 		if (encodeMode == xpna_Mode_Differenced)
 		{
-			FlatDecoder<T>	decoder(inAtomData);
+			FlatDecoder<T>	decoder(inAtomData, inAtomDataEnd);
 			last = 0;
 			if (sc)
 				for (i = 0; i < inPlaneSize; ++i)
@@ -649,11 +679,12 @@ static F DecodeNumericPlaneInterleavedScaled(
 					ioPlane[i*inPlaneCount+plane] = val = last + SwapValueTyped(decoder.Fetch());
 					last = val;
 			}
+			if (!decoder.ok) return plane;
 			inAtomData = decoder.EndPos();
 		}
 		if (encodeMode == xpna_Mode_RLE)
 		{
-			RLEDecoder<T>	decoder(inAtomData);
+			RLEDecoder<T>	decoder(inAtomData, inAtomDataEnd);
 			if (sc)			
 				for (i = 0; i < inPlaneSize; ++i)
 				{
@@ -664,11 +695,12 @@ static F DecodeNumericPlaneInterleavedScaled(
 				{
 					ioPlane[i*inPlaneCount+plane] = SwapValueTyped(decoder.Fetch());			
 				}
+			if (!decoder.ok) return plane;
 			inAtomData = decoder.EndPos();
 		}
 		if (encodeMode == xpna_Mode_RLE_Differenced)
 		{
-			RLEDecoder<T>	decoder(inAtomData);
+			RLEDecoder<T>	decoder(inAtomData, inAtomDataEnd);
 			last = 0;
 			if (sc)
 			for (i = 0; i < inPlaneSize; ++i)
@@ -683,6 +715,7 @@ static F DecodeNumericPlaneInterleavedScaled(
 				last = val;
 					
 			}
+			if (!decoder.ok) return plane;
 			inAtomData = decoder.EndPos();
 		}
 	}

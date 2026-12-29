@@ -90,32 +90,17 @@ See [wed-import-export.md](knowledge/wed-import-export.md).
 `sleep_for` in a loop on the main thread. UI freezes.
 See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md).
 
-### DSFLib: 7z extraction failure returns `dsf_ErrOK` and leaks
-`DSFReadFile`'s 7z path (since `be66053ad`) reports success on a failed extract and leaks the
-extracted buffer.
-See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#7z-compressed-dsfs-use_7z-set-in-objxdefsh).
+### Map: a global-scenery DSF with an odd raster or few planes is read out of bounds
+Priority: low, from source, 2026-12-29. DSFLib now makes sure that a DSF has all that it says, but `WED_TerrainLayer` (`src/WEDMap/WED_TerrainLayer.cpp`) expects more:
+- An `elevation` raster of 4-byte integers, or of 3 or 8 bytes a pixel, sets `width` and `height` but leaves `dem` empty. `DrawVisualization` reads `dem[x + y * width]` then. A raster 1 pixel wide or high divides by 0.
+- `AddPatchVertex` reads coordinates 0 to 2, 5 and 6 of each vertex. `BeginPatch` is told how many there are, and a patch can have only 2.
+- A tile that can't be read stays in `mTerrains`, empty, and the user isn't told.
+See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#the-reader-checks-sizes-and-indices-before-the-first-callback).
 
-### DSFLib: a damaged binary DSF crashes the reader
-Priority: medium. WED crashes, or hangs, in Import DSF, Import Scenery and Import Roads, and unsaved work is lost. Not reachable from a Gateway pack, which only has a text.
-`DSFReadFile` (`src/DSF/DSFLib.cpp`) trusts the sizes and indices in the file. Seen 2026-12-28 with a file of 372 bytes: `planarData.back().resize(aSize * pCount)` (`:618`, `:637`) with a size of
-0x7fffffff, and `planeScales[n]` (`:621`, `:641`) for a pool without a `SCAL` atom, an access violation. 31 of 300 random changes of one byte crash `DSFTool --dsf2text`, though it also runs `PointPoolInfo_f` (below).
-By reading only: `DECODE_SCALED_CURRENT` and `DECODE_SCALED32_CURRENT` never check the index against the size of the pool, commands before the first pool is selected use `planeDepths[0xFFFF]`, pools can have
-fewer planes than the callbacks read, atoms can be longer than the file, and `GetNextString` can run past the end of its table.
-Fix: check them all while reading, and return an error. `DSF_Importer` checks only the order of the commands and the types.
-See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#the-reader-trusts-the-file).
-
-### DSFTool: `PointPoolInfo_f` reads out of bounds
-Reads `planeScales[p][3]` on 3-plane draped-object pools — hit on every `--dsf2text` of an overlay
-with draped objects. Its local `is_overlay` flag also means the opposite of its name.
-The `HEIGHTS` line it prints is therefore random. DSF -> text -> DSF of an overlay that mixes draped and MSL objects can
-get 1 m height steps, which lowers MSL objects by up to 0.96 m (seen on synthetic files only). Suggested fix: skip pools
-without a height plane in the loop at `DSFLib.cpp:702`. Then also stop ignoring that line in
-`test/mcp/compare_parity.py` (`Comparison.dsf`).
-See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md).
-
-### DSFLib: polygon command reader tests the constant, not the flag
-`dsf_Cmd_Polygon` reader: `if (dsf_CmdPolys)` should be `if (flags & dsf_CmdPolys)`.
-See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md).
+### DSFTool: the name of a raster in a DSF goes into a path
+From source, 2026-12-29: `DSF2Text_AddRaterData` writes `<outfile>.<name of the raster>.raw`, with the name as it is in the DSF. One with `/../` in it can write a `.raw` file in another folder.
+It should replace `/`, `\` and `:`.
+See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#dsftool-and-the-dsf2text-format-srcdsftools).
 
 ### text2dsf parsing gaps
 Never parses `END_SEGMENT_CURVED`; silently drops vertices whose coordinate count doesn't match the
@@ -312,7 +297,7 @@ From source, 2026-12-28; all of it is older than the message after an import (`D
 - a ring without points in a polygon that has others (nothing visible is lost);
 - roads with more than two curve points in a row: `EndSegment` only has a `DebugAssert`, so that side stays without a shape;
 - Import Scenery: things of an airport that the DSF's filter names, but that `apt.dat` doesn't have;
-- Import Scenery, and opening a package that has only exported files: `WED_SceneryImport` ignores the result of `DSF_Import_Partial`, so a DSF that can't be read is missing or half there. Look at this one first.
+- Import Scenery, and opening a package that has only exported files: `WED_SceneryImport` ignores the result of `DSF_Import_Partial`, so a DSF that can't be read is missing. Look at this one first.
 
 See [wed-import-export.md](knowledge/wed-import-export.md).
 

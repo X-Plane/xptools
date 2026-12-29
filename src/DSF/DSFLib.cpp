@@ -59,7 +59,8 @@ const char *	dsfErrorMessages[] = {
 	"dsf_ErrUserCancel",
 	"dsf_ErrPoolOutOfRange",
 	"dsf_ErrBadChecksum",
-	"dsf_ErrCanceled"
+	"dsf_ErrCanceled",
+	"dsf_ErrBadAtom"
 };
 
 // Define this to 1 to have the reader print atoms sizes as it reads for diagnostics
@@ -117,11 +118,11 @@ double	R_DECODE_SCALED32(
 	return lon_raw;
 }*/
 
-#define	DECODE_SCALED(__index, __pool, __points, __depths) 	((__points[__pool].data())+__index * __depths[__pool])
+#define	DECODE_SCALED(__index, __pool, __points, __depths) 	((__points[__pool].data())+(size_t) (__index) * __depths[__pool])
 
-#define	DECODE_SCALED_CURRENT(__index) 									(currentPoolPtr+__index * currentDepth)
+#define	DECODE_SCALED_CURRENT(__index) 									(currentPoolPtr+(size_t) (__index) * currentDepth)
 
-#define	DECODE_SCALED32_CURRENT(__index)					 			(currentPoolPtr32 +__index * currentDepth32)
+#define	DECODE_SCALED32_CURRENT(__index)					 			(currentPoolPtr32 +(size_t) (__index) * currentDepth32)
 
 
 int		DSFReadFile(
@@ -170,10 +171,12 @@ int		DSFReadFile(
 		else
 		{
 			// no need to skip over directory-only entries. New api keeps directories vs files separate. So fileIndex = 0 is always the first real file
-			if (SzArEx_Extract(&db, &lookStream.vt, 0 , &blockIndex, (Byte **) &mem, &mem_size, &mem_offset, &uncomp_size, &allocImp, &allocTempImp) == 0)
-			{
+			const SRes extracted = db.NumFiles == 0 ? SZ_ERROR_NO_ARCHIVE : SzArEx_Extract(&db, &lookStream.vt, 0 , &blockIndex, (Byte **) &mem, &mem_size, &mem_offset, &uncomp_size, &allocImp, &allocTempImp);
+			if (extracted == SZ_OK)
 				result = DSFReadMem(mem + mem_offset, mem + mem_offset + uncomp_size, inCallbacks, inPasses, inRef);
-			}
+			else
+				result = extracted == SZ_ERROR_MEM ? dsf_ErrOutOfMemory : dsf_ErrCouldNotReadFile;
+			ISzAlloc_Free(&allocImp, mem);
 			SzArEx_Free(&db, &allocImp);
 		}
 		ISzAlloc_Free(&allocImp, lookStream.buf);
@@ -220,6 +223,7 @@ int		DSFCheckSignature(const char * inPath)
 	mem = (char *) malloc(file_size);
 	if (!mem) { result = dsf_ErrOutOfMemory; goto bail; }
 
+	if (file_size < 16) { result = dsf_ErrBadChecksum; goto bail; }
 	if (fread(mem, 1, file_size, fi) != file_size)
 		{ result = dsf_ErrCouldNotReadFile; goto bail; }
 
@@ -392,33 +396,348 @@ static set<int> GetAllPools(XAtomPackedData& cmdsAtom, bool overlay)
 	return ptPools;
 }
 
-int		DSFReadMem(const char * inStart, const char * inStop, DSFCallbacks_t * inCallbacks, const int * inPasses, void * ref)
+static bool	AtomsOfID(XAtomContainer& container, uint32_t id, vector<XAtom>& atoms)		// GetNthAtomOfID for each would take minutes with very many small ones
 {
-	/* MD5 checksum...*/
-	if(inPasses && (inPasses[0] & dsf_CmdSign))
+	XAtom atom, next;
+	for (bool more = container.GetFirst(atom); more; atom = next)
 	{
-		if((inStop - inStart) < 16)
-			return dsf_ErrNoAtoms;
-			
-		MD5_CTX ctx;
-		MD5Init(&ctx);
-		
-		const char *	s = inStart;
-		const char *	d = inStop - 16;
-		
-		while(s < d)
+		if (atom.GetID() == id)
+			atoms.push_back(atom);
+		more = atom.GetNext(container, next);
+	}
+	return !atoms.empty();
+}
+
+typedef int (XAtomPlanerNumericTable::* DecompressPool_f)(int, int, double *, double *, double, double *);
+
+static int	ReadPools(XAtomContainer& geod, uint32_t pool_id, uint32_t scale_id, DecompressPool_f decompress, size_t number_size, double reduce,
+				vector<vector<double> >& data, vector<int>& depths, vector<int>& sizes, vector<vector<double> >& scales, vector<vector<double> >& offsets)
+{
+	vector<XAtom> pools, scale_atoms;
+	AtomsOfID(geod, pool_id, pools);
+	AtomsOfID(geod, scale_id, scale_atoms);
+
+	for (auto& a : scale_atoms)
+	{
+		XAtomPackedData scalAtom;
+		(XAtom&) scalAtom = a;
+		scales.push_back(vector<double>());
+		offsets.push_back(vector<double>());
+		scalAtom.Reset();
+		while (!scalAtom.Done())
 		{
-			int l = d - s;
-			if (l > 1024) l = 1024;
-			MD5Update(&ctx, (unsigned char *) s, l);
-			s += l;
+			scales.back().push_back(scalAtom.ReadFloat32());
+			offsets.back().push_back(scalAtom.ReadFloat32());
 		}
-		MD5Final(&ctx);
-		if(memcmp(ctx.digest, d, 16) != 0) return dsf_ErrBadChecksum;
+		if (scalAtom.Overrun())
+		{
+#if DEBUG_MESSAGES
+			printf("DSF ERROR: We overran a scaling atom for %d-bit pools.\n", (int) number_size * 8);
+#endif
+			return dsf_ErrMisformattedScalingAtom;
+		}
 	}
 
+	for (size_t n = 0; n < pools.size(); ++n)
+	{
+		XAtomPlanerNumericTable poolAtom;
+		(XAtom&) poolAtom = pools[n];
+		const size_t content = poolAtom.GetContentLength();
+		const int aSize = content > sizeof(int) ? poolAtom.GetArraySize() : -1;
+		const int pCount = content > sizeof(int) ? poolAtom.GetPlaneCount() : 0;
+		// Before we ask for memory: each plane has a byte for its encoding, and 127 equal numbers are the most that one byte and one number can stand for
+		const unsigned long long least = pCount * (1 + (aSize + 126ULL) / 127 * (1 + number_size));
+		if (aSize < 0 || content - sizeof(int) - 1 < least || (long long) aSize * pCount > 0x7FFFFFFF)
+		{
+#if DEBUG_MESSAGES
+			printf("DSF ERROR: %d-bit pool %zd can't have %d points with %d planes.\n", (int) number_size * 8, n, aSize, pCount);
+#endif
+			return dsf_ErrBadAtom;
+		}
+		if (n >= scales.size() || scales[n].size() < pCount)
+		{
+#if DEBUG_MESSAGES
+			printf("DSF ERROR: %d-bit pool %zd has no scales for all of its planes.\n", (int) number_size * 8, n);
+#endif
+			return dsf_ErrMisformattedScalingAtom;
+		}
+		depths.push_back(pCount);
+		sizes.push_back(aSize);
+		data.push_back(vector<double>());
+		try {
+			data.back().resize((size_t) aSize * pCount);
+		} catch (const std::bad_alloc&) {
+			return dsf_ErrOutOfMemory;
+		}
+		if ((poolAtom.*decompress)(pCount, aSize, data.back().data(), scales[n].data(), reduce, offsets[n].data()) != pCount)
+		{
+#if DEBUG_MESSAGES
+			printf("DSF ERROR: %d-bit pool %zd is cut off or badly encoded.\n", (int) number_size * 8, n);
+#endif
+			return dsf_ErrBadAtom;
+		}
+	}
+	return dsf_ErrOK;
+}
+
+static int	ReadRasters(XAtomContainer& dems, vector<DSFRasterHeader_t>& headers, vector<char *>& data)
+{
+	vector<XAtom> infos, contents;
+	if (!dems.IsWhole())
+		return dsf_ErrBadAtom;
+	AtomsOfID(dems, dsf_RasterInfoAtom, infos);
+	AtomsOfID(dems, dsf_RasterDataAtom, contents);
+	for (size_t r = 0; r < infos.size() && r < contents.size(); ++r)
+	{
+		XAtomPackedData raster_header;
+		(XAtom&) raster_header = infos[r];
+		DSFRasterHeader_t	h;
+
+		raster_header.Reset();
+		h.version			= raster_header.ReadUInt8  ();
+		h.bytes_per_pixel	= raster_header.ReadUInt8  ();
+		h.flags				= raster_header.ReadUInt16 ();
+		h.width				= raster_header.ReadUInt32 ();
+		h.height			= raster_header.ReadUInt32 ();
+		h.scale				= raster_header.ReadFloat32();
+		h.offset			= raster_header.ReadFloat32();
+
+		// The callbacks count with int, and read all of it
+		const unsigned long long pixels = (unsigned long long) h.width * h.height, bytes = contents[r].GetContentLength();
+		if (raster_header.Overrun() || h.bytes_per_pixel == 0 || pixels > 0x7FFFFFFF || pixels * h.bytes_per_pixel > bytes)
+		{
+#if DEBUG_MESSAGES
+			printf("DSF ERROR: raster %zd can't have %u x %u pixels.\n", r, h.width, h.height);
+#endif
+			return dsf_ErrBadAtom;
+		}
+		XSpan the_data;
+		contents[r].GetContents(the_data);
+		headers.push_back(h);
+		data.push_back(the_data.begin);
+	}
+	return dsf_ErrOK;
+}
+
+/* Walks all commands before any callback gets one, so that the code behind it need not check anything: each command is whole, and each of its points is
+   in its pool and has as many planes as the callbacks read for that kind of command. A new command must also be added here. */
+static int	CheckCommands(XAtomPackedData cmds, const vector<int>& depths, const vector<int>& sizes, const vector<int>& depths32, const vector<int>& sizes32)
+{
+	unsigned int	pool = 0xFFFF, junction = 0xFFFFFFFF;
+	int				patch_depth = -1;			// no patch is open
+	int				error = dsf_ErrOK;
+
+	// Whether the pool has at least that many planes, and the points from first to before stop
+	auto points = [&](unsigned int from_pool, int planes, unsigned int first, unsigned int stop)
+	{
+		if (from_pool >= depths.size() || depths[from_pool] < planes || (first < stop && stop > (unsigned int) sizes[from_pool]))
+			error = dsf_ErrPoolOutOfRange;
+	};
+	auto nodes = [&](unsigned int first, unsigned int stop)
+	{
+		if (pool >= depths32.size() || depths32[pool] < 4 || (first < stop && stop > (unsigned int) sizes32[pool]))
+			error = dsf_ErrPoolOutOfRange;
+	};
+	auto node = [&](unsigned int index)			// it can wrap around, see junctionOffset
+	{
+		nodes(0, 0);
+		if (error == dsf_ErrOK && index >= (unsigned int) sizes32[pool])
+			error = dsf_ErrPoolOutOfRange;
+	};
+	auto vertices = [&](unsigned int from_pool, unsigned int first, unsigned int stop)
+	{
+		if (patch_depth < 0) error = dsf_ErrBadCommand;
+		else points(from_pool, patch_depth, first, stop);
+	};
+
+	cmds.Reset();
+	while (!cmds.Done())
+	{
+		const char * at = cmds.position;
+		unsigned int count, counter, index, index1, index2, len;
+		const unsigned char cmdID = cmds.ReadUInt8();
+		switch (cmdID) {
+		case dsf_Cmd_PoolSelect:
+			pool = cmds.ReadUInt16();
+			if (pool >= depths.size() && pool >= depths32.size()) error = dsf_ErrPoolOutOfRange;
+			break;
+		case dsf_Cmd_JunctionOffsetSelect:	junction = cmds.ReadUInt32();	break;
+		case dsf_Cmd_SetDefinition8:
+		case dsf_Cmd_SetRoadSubtype8:		cmds.Advance(1);				break;
+		case dsf_Cmd_SetDefinition16:		cmds.Advance(2);				break;
+		case dsf_Cmd_SetDefinition32:		cmds.Advance(4);				break;
+
+		case dsf_Cmd_Object:
+			index = cmds.ReadUInt16();
+			points(pool, 3, index, index + 1);
+			break;
+		case dsf_Cmd_ObjectRange:
+			index1 = cmds.ReadUInt16();
+			index2 = cmds.ReadUInt16();
+			points(pool, 3, index1, index2);
+			break;
+
+		case dsf_Cmd_NetworkChain:
+		case dsf_Cmd_NetworkChain32:
+			nodes(0, 0);
+			for (count = cmds.ReadUInt8(); count > 0 && !cmds.Overrun(); --count)
+				node(cmdID == dsf_Cmd_NetworkChain ? junction + cmds.ReadUInt16() : cmds.ReadUInt32());
+			break;
+		case dsf_Cmd_NetworkChainRange:
+			index1 = junction + cmds.ReadUInt16();
+			index2 = junction + cmds.ReadUInt16();
+			nodes(index1, index2);
+			break;
+
+		case dsf_Cmd_Polygon:
+			cmds.Advance(2);
+			points(pool, 2, 0, 0);
+			for (count = cmds.ReadUInt8(); count > 0 && !cmds.Overrun(); --count)
+			{
+				index = cmds.ReadUInt16();
+				points(pool, 2, index, index + 1);
+			}
+			break;
+		case dsf_Cmd_PolygonRange:
+			cmds.Advance(2);
+			index1 = cmds.ReadUInt16();
+			index2 = cmds.ReadUInt16();
+			points(pool, 2, index1, index2);
+			break;
+		case dsf_Cmd_NestedPolygon:
+			cmds.Advance(2);
+			points(pool, 2, 0, 0);
+			for (count = cmds.ReadUInt8(); count > 0; --count)
+				for (counter = cmds.ReadUInt8(); counter > 0 && !cmds.Overrun(); --counter)
+				{
+					index = cmds.ReadUInt16();
+					points(pool, 2, index, index + 1);
+				}
+			break;
+		case dsf_Cmd_NestedPolygonRange:
+			cmds.Advance(2);
+			count = cmds.ReadUInt8();
+			points(pool, 2, 0, 0);
+			for (index1 = cmds.ReadUInt16(); count > 0 && !cmds.Overrun(); --count)
+			{
+				index2 = cmds.ReadUInt16();
+				points(pool, 2, index1, index2);
+				index1 = index2;
+			}
+			break;
+
+		case dsf_Cmd_TerrainPatchFlagsLOD:
+			cmds.Advance(8);
+			// fall through
+		case dsf_Cmd_TerrainPatchFlags:
+			cmds.Advance(1);
+			// fall through
+		case dsf_Cmd_TerrainPatch:
+			points(pool, 2, 0, 0);
+			if (error == dsf_ErrOK) patch_depth = depths[pool];
+			break;
+		case dsf_Cmd_Triangle:
+		case dsf_Cmd_TriangleStrip:
+		case dsf_Cmd_TriangleFan:
+			for (count = cmds.ReadUInt8(); count > 0 && !cmds.Overrun(); --count)
+			{
+				index = cmds.ReadUInt16();
+				vertices(pool, index, index + 1);
+			}
+			break;
+		case dsf_Cmd_TriangleCrossPool:
+		case dsf_Cmd_TriangleStripCrossPool:
+		case dsf_Cmd_TriangleFanCrossPool:
+			for (count = cmds.ReadUInt8(); count > 0 && !cmds.Overrun(); --count)
+			{
+				const unsigned int from_pool = cmds.ReadUInt16();
+				index = cmds.ReadUInt16();
+				vertices(from_pool, index, index + 1);
+			}
+			break;
+		case dsf_Cmd_TriangleRange:
+		case dsf_Cmd_TriangleStripRange:
+		case dsf_Cmd_TriangleFanRange:
+			index1 = cmds.ReadUInt16();
+			index2 = cmds.ReadUInt16();
+			vertices(pool, index1, index2);
+			break;
+
+		case dsf_Cmd_Comment8:
+		case dsf_Cmd_Comment16:
+		case dsf_Cmd_Comment32:
+			len = cmdID == dsf_Cmd_Comment8 ? cmds.ReadUInt8() : cmdID == dsf_Cmd_Comment16 ? cmds.ReadUInt16() : cmds.ReadUInt32();
+			cmds.Advance(len);
+			break;
+		default:
+			error = dsf_ErrBadCommand;
+		}
+		if (cmds.Overrun())						// then the numbers of this command are no real ones
+			error = dsf_ErrMisformattedCommandAtom;
+		if (error != dsf_ErrOK)
+		{
+#if DEBUG_MESSAGES
+			printf("DSF ERROR: %s at command 0x%02X, byte %zd of the commands.\n", dsfErrorMessages[error], cmdID, at - cmds.begin - sizeof(XAtomHeader_t));
+#endif
+			return error;
+		}
+	}
+	return dsf_ErrOK;
+}
+
+static bool	IsMD5At(const char * inStart, const char * inMD5)			// Whether that is the MD5 of all before it
+{
+	MD5_CTX ctx;
+	MD5Init(&ctx);
+
+	const char *	s = inStart;
+	while(s < inMD5)
+	{
+		int l = inMD5 - s > 1024 ? 1024 : inMD5 - s;
+		MD5Update(&ctx, (unsigned char *) s, l);
+		s += l;
+	}
+	MD5Final(&ctx);
+	return memcmp(ctx.digest, inMD5, 16) == 0;
+}
+
+/* Sets the end of the container behind the last atom. The MD5 follows, right or wrong. Some files have none, or more bytes behind it: with those only
+   a right MD5 tells that they aren't damaged. */
+static bool	FindEndOfAtoms(const char * inStart, const char * inStop, XAtomContainer& container)
+{
+	container.end = (char *) (inStop - sizeof(DSFFooter_t));
+	if (container.IsWhole())
+		return true;
+	container.end = (char *) inStop;
+	if (container.IsWhole())
+		return true;
+	XAtom atom, next;
+	if (!container.GetFirst(atom))
+		return false;
+	while (atom.GetNext(container, next))
+		atom = next;
+	container.end = atom.end;
+	return inStop - atom.end > sizeof(DSFFooter_t) && IsMD5At(inStart, atom.end);
+}
+
+int		DSFReadMem(const char * inStart, const char * inStop, DSFCallbacks_t * inCallbacks, const int * inPasses, void * ref)
+{
+	if ((size_t) (inStop - inStart) < sizeof(DSFHeader_t) + sizeof(DSFFooter_t))
+	{
+#if DEBUG_MESSAGES
+		printf("DSF ERROR: this file appears to not be atomic.\n");
+#endif
+		return dsf_ErrNoAtoms;
+	}
+
+	/* MD5 checksum...*/
+	if(inPasses && (inPasses[0] & dsf_CmdSign))
+		if(!IsMD5At(inStart, inStop - 16)) return dsf_ErrBadChecksum;
+
 	/* Do basic file analysis and check all headers and other basic requirements. */
-	const DSFHeader_t * header = (const DSFHeader_t *) inStart;
+	DSFHeader_t the_header;							// from a 7z archive it can be at an odd address
+	memcpy(&the_header, inStart, sizeof(the_header));
+	const DSFHeader_t * header = &the_header;
 //	const DSFFooter_t * footer = (const DSFFooter_t *) (inStop - sizeof(DSFFooter_t));
 #if BENTODO
 someday check footer when in sloooow mode
@@ -426,13 +745,6 @@ someday check footer when in sloooow mode
 	XAtomContainer		dsf_container;
 	dsf_container.begin = (char *) (inStart + sizeof(DSFHeader_t));
 	dsf_container.end = (char *) (inStop - sizeof(DSFFooter_t));
-	if ((inStart - inStop) < (sizeof(DSFHeader_t) + sizeof(DSFFooter_t)))
-	{
-#if DEBUG_MESSAGES
-		printf("DSF ERROR: this file appears to not be atomic.\n");
-#endif
-		return dsf_ErrNoAtoms;
-	}
 	if (dsf_container.begin >= dsf_container.end)
 	{
 #if DEBUG_MESSAGES
@@ -460,12 +772,20 @@ someday check footer when in sloooow mode
 
 	/* Fetch all atoms. */
 
+	if (!FindEndOfAtoms(inStart, inStop, dsf_container))
+	{
+#if DEBUG_MESSAGES
+		printf("DSF ERROR: an atom of the file is cut off or has a wrong length.\n");
+#endif
+		return dsf_ErrBadAtom;
+	}
+
+
 		XAtom			headAtom, 		defnAtom, 		geodAtom,		demsAtom	;
 		XAtomContainer	headContainer, 	defnContainer,	geodContainer,	demsContainer;
-		XAtomPackedData					cmdsAtom, scalAtom;
+		XAtomPackedData					cmdsAtom;
 		XAtomStringTable				propAtom, tertAtom, objtAtom, polyAtom, netwAtom, demnAtom;
-		XAtomPlanerNumericTable			poolAtom;
-
+	
 	if (!dsf_container.GetNthAtomOfID(dsf_MetaDataAtom, 0, headAtom))
 	{
 #if DEBUG_MESSAGES
@@ -498,6 +818,13 @@ someday check footer when in sloooow mode
 	headAtom.GetContents(headContainer);
 	defnAtom.GetContents(defnContainer);
 	geodAtom.GetContents(geodContainer);
+	if (!headContainer.IsWhole() || !defnContainer.IsWhole() || !geodContainer.IsWhole())
+	{
+#if DEBUG_MESSAGES
+		printf("DSF ERROR: an atom in the metadata, definitions or geodata has a wrong length.\n");
+#endif
+		return dsf_ErrBadAtom;
+	}
 
 	if (!headContainer.GetNthAtomOfID(dsf_PropertyAtom, 0, propAtom))
 	{
@@ -536,7 +863,35 @@ someday check footer when in sloooow mode
 	}
 	
 	bool has_demn = defnContainer.GetNthAtomOfID(dsf_RasterNameAtom, 0, demnAtom);
-	
+
+	if (!propAtom.IsWhole() || !tertAtom.IsWhole() || !objtAtom.IsWhole() || !polyAtom.IsWhole() || !netwAtom.IsWhole() || (has_demn && !demnAtom.IsWhole()))
+	{
+#if DEBUG_MESSAGES
+		printf("DSF ERROR: the last string of a table has no end.\n");
+#endif
+		return dsf_ErrBadAtom;
+	}
+
+	int strings = 0;
+	for (const char * p = propAtom.GetFirstString(); p != NULL; p = propAtom.GetNextString(p))
+		++strings;
+	if (strings % 2)
+	{
+#if DEBUG_MESSAGES
+		printf("DSF ERROR: We have an odd number of property strings.\n");
+#endif
+		return dsf_ErrBadProperties;
+	}
+
+	vector<DSFRasterHeader_t>	rasterHeaders;
+	vector<char *>				rasterData;
+	if (dsf_container.GetNthAtomOfID(dsf_RasterContainerAtom, 0, demsAtom))
+	{
+		demsAtom.GetContents(demsContainer);
+		const int error = ReadRasters(demsContainer, rasterHeaders, rasterData);
+		if (error != dsf_ErrOK)
+			return error;
+	}
 
 #if PRINT_ATOM_SIZES
 	printf("Geo data is	%d bytes.\n", geodAtom.GetContentLength());
@@ -545,7 +900,6 @@ someday check footer when in sloooow mode
 
 	/* Read raw geodata. */
 
-	int n;	//,i,p;
 //	vector<vector<unsigned short> >	planarDataRaw;	// Per plane array of shorts
 	vector<vector<double> 		>	planarData;		// Per plane array of doubles
 	vector<int>						planeDepths;	// Per plane plane count
@@ -561,115 +915,41 @@ someday check footer when in sloooow mode
 	vector<vector<double> >			planeOffsets32;	// Per plane offset
 
 
-	n = 0;
-	while (geodContainer.GetNthAtomOfID(def_PointScaleAtom, n++, scalAtom))
-	{
-		planeScales.push_back(vector<double>());
-		planeOffsets.push_back(vector<double>());
-		scalAtom.Reset();
-		while (!scalAtom.Done())
-		{
-			planeScales.back().push_back(scalAtom.ReadFloat32());
-			planeOffsets.back().push_back(scalAtom.ReadFloat32());
-		}
-		if (scalAtom.Overrun())
-		{
-#if DEBUG_MESSAGES
-			printf("DSF ERROR: We overran our 16-bit scaling atom.\n");
-#endif
-			return dsf_ErrMisformattedScalingAtom;
-		}
-	}
+	int error = ReadPools(geodContainer, def_PointPoolAtom, def_PointScaleAtom, &XAtomPlanerNumericTable::DecompressShortToDoubleInterleaved, sizeof(uint16_t), recip_65535,
+							planarData, planeDepths, planeSizes, planeScales, planeOffsets);
+	if (error == dsf_ErrOK)
+		error = ReadPools(geodContainer, def_PointPool32Atom, def_PointScale32Atom, &XAtomPlanerNumericTable::DecompressIntToDoubleInterleaved, sizeof(uint32_t), recip_4294967295,
+							planarData32, planeDepths32, planeSizes32, planeScales32, planeOffsets32);
+	if (error == dsf_ErrOK)
+		error = CheckCommands(cmdsAtom, planeDepths, planeSizes, planeDepths32, planeSizes32);
+	if (error != dsf_ErrOK)
+		return error;
 
-	n = 0;
-	while (geodContainer.GetNthAtomOfID(def_PointScale32Atom, n++, scalAtom))
-	{
-		planeScales32.push_back(vector<double>());
-		planeOffsets32.push_back(vector<double>());
-		scalAtom.Reset();
-		while (!scalAtom.Done())
-		{
-			planeScales32.back().push_back(scalAtom.ReadFloat32());
-			planeOffsets32.back().push_back(scalAtom.ReadFloat32());
-		}
-		if (scalAtom.Overrun())
-		{
-#if DEBUG_MESSAGES
-			printf("DSF ERROR: We overran our 32-bit scaling atom.\n");
-#endif
-			return dsf_ErrMisformattedScalingAtom;
-		}
-	}
-
-
-
-
-	
-	n = 0;
-	while (geodContainer.GetNthAtomOfID(def_PointPoolAtom, n, poolAtom))
-	{
-		int aSize = poolAtom.GetArraySize();
-		int pCount = poolAtom.GetPlaneCount();
-		planeDepths.push_back(pCount);
-		planeSizes.push_back(aSize);
-//		planarDataRaw.push_back(vector<unsigned short>());
-//		planarDataRaw.back().resize(aSize * pCount);
-		planarData.push_back(vector<double>());
-		planarData.back().resize(aSize * pCount);
-//		poolAtom.DecompressShort(pCount, aSize, 1, (short *) &*planarDataRaw.back().begin());
-		poolAtom.DecompressShortToDoubleInterleaved(pCount, aSize, planarData.back().data(),
-					planeScales[n].data(),
-					recip_65535,
-					planeOffsets[n].data());
-		++n;
-	}
-
-	n = 0;
-	while (geodContainer.GetNthAtomOfID(def_PointPool32Atom, n, poolAtom))
-	{
-		int aSize = poolAtom.GetArraySize();
-		int pCount = poolAtom.GetPlaneCount();
-		planeDepths32.push_back(pCount);
-		planeSizes32.push_back(aSize);
-//		planarData32Raw.push_back(vector<unsigned int>());
-//		planarData32Raw.back().resize(aSize * pCount);
-		planarData32.push_back(vector<double>());
-		planarData32.back().resize(aSize * pCount);
-//		poolAtom.DecompressInt(pCount, aSize, 1, (int *) &*planarData32Raw.back().begin());
-
-		poolAtom.DecompressIntToDoubleInterleaved(pCount, aSize, planarData32.back().data(),
-					planeScales32[n].data(),
-					recip_4294967295,
-					planeOffsets32[n].data());
-		++n;
-	}	
-	
 	if (inCallbacks->PointPoolInfo_f)
 	{
 		vector<string> pp_info;
 
 		for (int pool = 0; pool < planeSizes.size(); pool++)
 		{
-			char buf[32];
+			char buf[128];						// a number can have 45 characters
 
-			sprintf(buf, "p=%d s=%5d", planeDepths[pool], planeSizes[pool]);
+			snprintf(buf, sizeof(buf), "p=%d s=%5d", planeDepths[pool], planeSizes[pool]);
 
 			pp_info.push_back(buf);
 			for (int plane = 0; plane < planeDepths[pool]; plane++)
 			{
-				sprintf(buf, "  %.5lf %.5lf", planeScales[pool][plane], planeOffsets[pool][plane]);
+				snprintf(buf, sizeof(buf), "  %.5lf %.5lf", planeScales[pool][plane], planeOffsets[pool][plane]);
 				pp_info.back() += buf;
 			}
 		}
 		int divisions = 2;
 		for (int pool = 0; pool < planeSizes.size(); pool++)
 		{
+			if (planeDepths[pool] < 2)
+				continue;
 			if (1.0 / planeScales[pool][0] > 0.5 + divisions ||
 				1.0 / planeScales[pool][1] > 0.5 + divisions)
-			{
-				divisions = max(1.0 / planeScales[pool][0], 1.0 / planeScales[pool][1]) + 0.5;
-				if (divisions > 32) divisions = 32;
-			}
+				divisions = min(32.0, max(1.0 / planeScales[pool][0], 1.0 / planeScales[pool][1]) + 0.5);		// a scale can be 0
 		}
 
 		bool is_overlay = true;
@@ -701,6 +981,8 @@ someday check footer when in sloooow mode
 
 		for (auto p : ptPools)
 		{
+			if (planeDepths[p] <= (is_overlay ? 2 : 3))		// draped objects have no height
+				continue;
 			double scal = planeScales[p][is_overlay ? 2 : 3];
 			double pmin = planeOffsets[p][is_overlay ? 2 : 3];
 			double pmax = pmin + scal;
@@ -837,34 +1119,10 @@ someday check footer when in sloooow mode
 
 		if(flags & dsf_CmdRaster)
 		{
-			if(dsf_container.GetNthAtomOfID(dsf_RasterContainerAtom, 0, demsAtom))
+			for (size_t r = 0; r < rasterHeaders.size(); ++r)
 			{
-				demsAtom.GetContents(demsContainer);
-				XAtom				raster_data;
-				XSpan				the_data;
-				XAtomPackedData		raster_header;
-				
-				int r = 0;
-				while (demsContainer.GetNthAtomOfID(dsf_RasterInfoAtom, r, raster_header) &&
-					   demsContainer.GetNthAtomOfID(dsf_RasterDataAtom, r, raster_data))
-				{
-					raster_data.GetContents(the_data);
-					DSFRasterHeader_t	h;
-					
-					raster_header.Reset();
-					h.version			= raster_header.ReadUInt8  ();
-					h.bytes_per_pixel	= raster_header.ReadUInt8  ();
-					h.flags				= raster_header.ReadUInt16 ();
-					h.width				= raster_header.ReadUInt32 ();
-					h.height			= raster_header.ReadUInt32 ();
-					h.scale				= raster_header.ReadFloat32();
-					h.offset			= raster_header.ReadFloat32();
-					
-					inCallbacks->AddRasterData_f(&h, the_data.begin, ref);
-					
-					++r;
-				}
-				
+				DSFRasterHeader_t h = rasterHeaders[r];
+				inCallbacks->AddRasterData_f(&h, rasterData[r], ref);
 			}
 		}
 
@@ -897,7 +1155,6 @@ someday check footer when in sloooow mode
 		unsigned short	polyParam;
 
 //		vector<double>	triCoord;
-		int				triCoordDim;
 		unsigned short	pool;
 
 		unsigned char	cmdID = cmdsAtom.ReadUInt8();
@@ -1045,12 +1302,11 @@ someday check footer when in sloooow mode
 //				print_scale(currentPool);
 				inCallbacks->BeginPolygon_f(currentDefinition, polyParam, planeDepths[currentPool], ref);
 				inCallbacks->BeginPolygonWinding_f(ref);
-				triCoordDim = planeDepths[currentPool];
 			}
 			while(count--)
 			{
 				index = cmdsAtom.ReadUInt16();
-				if (dsf_CmdPolys)
+				if (flags & dsf_CmdPolys)
 				{
 					inCallbacks->AddPolygonPoint_f(DECODE_SCALED_CURRENT(index), ref);
 				}
@@ -1071,7 +1327,6 @@ someday check footer when in sloooow mode
 //				print_scale(currentPool);
 				inCallbacks->BeginPolygon_f(currentDefinition, polyParam, planeDepths[currentPool], ref);
 				inCallbacks->BeginPolygonWinding_f(ref);
-				triCoordDim = planeDepths[currentPool];
 				for (index = index1; index < index2; ++index)
 				{
 					inCallbacks->AddPolygonPoint_f(DECODE_SCALED_CURRENT(index), ref);
@@ -1089,7 +1344,6 @@ someday check footer when in sloooow mode
 //				print_scale(currentPool);
 				inCallbacks->BeginPolygon_f(currentDefinition, polyParam, planeDepths[currentPool], ref);
 			}
-			triCoordDim = planeDepths[currentPool];
 			while(count--)
 			{
 				if (flags & dsf_CmdPolys)
@@ -1119,7 +1373,6 @@ someday check footer when in sloooow mode
 //				print_scale(currentPool);
 				inCallbacks->BeginPolygon_f(currentDefinition, polyParam, planeDepths[currentPool], ref);
 			}
-			triCoordDim = planeDepths[currentPool];
 			while(count--)
 			{
 				if (flags & dsf_CmdPolys)
@@ -1178,7 +1431,6 @@ someday check footer when in sloooow mode
 		case dsf_Cmd_Triangle					:
 				if (flags & dsf_CmdPatches)
 			inCallbacks->BeginPrimitive_f(dsf_Tri, ref);
-			triCoordDim = planeDepths[currentPool];
 			count = cmdsAtom.ReadUInt8();
 			for (counter = 0; counter < count; ++counter)
 			{
@@ -1194,7 +1446,6 @@ someday check footer when in sloooow mode
 		case dsf_Cmd_TriangleCrossPool:
 				if (flags & dsf_CmdPatches)
 			inCallbacks->BeginPrimitive_f(dsf_Tri, ref);
-			triCoordDim = planeDepths[currentPool];
 			count = cmdsAtom.ReadUInt8();
 			for (counter = 0; counter < count; ++counter)
 			{
@@ -1219,7 +1470,6 @@ someday check footer when in sloooow mode
 		case dsf_Cmd_TriangleRange				:
 			index1 = cmdsAtom.ReadUInt16();
 			index2 = cmdsAtom.ReadUInt16();
-			triCoordDim = planeDepths[currentPool];
 				if (flags & dsf_CmdPatches)
 				{
 			inCallbacks->BeginPrimitive_f(dsf_Tri, ref);
@@ -1231,7 +1481,6 @@ someday check footer when in sloooow mode
 				}
 			break;
 		case dsf_Cmd_TriangleStrip					:
-			triCoordDim = planeDepths[currentPool];
 				if (flags & dsf_CmdPatches)
 			inCallbacks->BeginPrimitive_f(dsf_TriStrip, ref);
 			count = cmdsAtom.ReadUInt8();
@@ -1249,7 +1498,6 @@ someday check footer when in sloooow mode
 		case dsf_Cmd_TriangleStripCrossPool:
 				if (flags & dsf_CmdPatches)
 			inCallbacks->BeginPrimitive_f(dsf_TriStrip, ref);
-			triCoordDim = planeDepths[currentPool];
 			count = cmdsAtom.ReadUInt8();
 			for (counter = 0; counter < count; ++counter)
 			{
@@ -1274,7 +1522,6 @@ someday check footer when in sloooow mode
 		case dsf_Cmd_TriangleStripRange				:
 			index1 = cmdsAtom.ReadUInt16();
 			index2 = cmdsAtom.ReadUInt16();
-			triCoordDim = planeDepths[currentPool];
 				if (flags & dsf_CmdPatches)
 				{
 			inCallbacks->BeginPrimitive_f(dsf_TriStrip, ref);
@@ -1289,7 +1536,6 @@ someday check footer when in sloooow mode
 				if (flags & dsf_CmdPatches)
 			inCallbacks->BeginPrimitive_f(dsf_TriFan, ref);
 
-			triCoordDim = planeDepths[currentPool];
 			count = cmdsAtom.ReadUInt8();
 			for (counter = 0; counter < count; ++counter)
 			{
@@ -1305,7 +1551,6 @@ someday check footer when in sloooow mode
 		case dsf_Cmd_TriangleFanCrossPool:
 				if (flags & dsf_CmdPatches)
 			inCallbacks->BeginPrimitive_f(dsf_TriFan, ref);
-			triCoordDim = planeDepths[currentPool];
 			count = cmdsAtom.ReadUInt8();
 			
 			for (counter = 0; counter < count; ++counter)
@@ -1333,7 +1578,6 @@ someday check footer when in sloooow mode
 		case dsf_Cmd_TriangleFanRange				:
 			index1 = cmdsAtom.ReadUInt16();
 			index2 = cmdsAtom.ReadUInt16();
-			triCoordDim = planeDepths[currentPool];
 				if (flags & dsf_CmdPatches)
 				{
 			inCallbacks->BeginPrimitive_f(dsf_TriFan, ref);

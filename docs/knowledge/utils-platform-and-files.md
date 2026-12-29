@@ -331,7 +331,7 @@ target, and the change applies to all of them.
   `hpc_to_microseconds`.
 - `ProgressUtils` macros expand to bare `if` statements with no braces, so a following `else`
   binds to them.
-- `XChunkyFileUtils`: `XAtomPackedData::Read*` don't check bounds (call `Overrun()` afterward).
+- `XChunkyFileUtils`: `XAtomPackedData::Read*` return 0 at the end of the atom, and `Overrun()` is true from then on. The decoders of pools fill fewer planes if the data ends or is wrong.
   `StAtomWriter` patches the atom length in its destructor using `int32_t` `ftell`, so its C++
   scope *is* the atom boundary. DSF details are in
   [dsf-library-and-dsftool.md](dsf-library-and-dsftool.md).
