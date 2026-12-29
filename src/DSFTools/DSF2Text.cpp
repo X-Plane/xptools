@@ -28,6 +28,8 @@
 
 #include <list>
 #include <memory>
+#include <set>
+#include <string.h>
 
 using std::list;
 
@@ -49,6 +51,27 @@ static int count_net = 0;
 string			base_name;
 list<string>	dem_names;
 static bool		raster_failed;			// DSF2Text couldn't write one
+static set<string>	raster_files;		// in small letters, as most file systems don't tell the case apart
+
+// The name comes from the DSF and can be anything: a path, or what Windows doesn't allow
+static string RasterFile(const string& raster)
+{
+	string name;
+	for (char c : raster)
+		name += (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || (c && strchr("_-.() ", c)) ? c : '_';
+
+	string unique(name);
+	auto is_new = [&]
+	{
+		string lower(unique);
+		for (char& c : lower)
+			if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+		return raster_files.insert(lower).second;
+	};
+	for (int n = 2; !is_new(); ++n)
+		unique = name + "." + to_string(n);
+	return base_name + "." + unique + ".raw";
+}
 
 
 
@@ -274,10 +297,7 @@ void DSF2Text_AddRaterData(
 
 	if(!base_name.empty() && !dem_names.empty())
 	{
-		string demp(base_name);
-		demp += ".";
-		demp += dem_names.front();
-		demp += ".raw";
+		const string demp = RasterFile(dem_names.front());
 		dem_names.pop_front();
 		FILE * fb = fopen(demp.c_str(),"wb");
 		bool written = false;
@@ -362,6 +382,7 @@ bool DSF2Text(char ** inDSF, int n, const char * inFileName)
 
 	base_name = strcmp(inFileName, "-") ? inFileName : "";
 	dem_names.clear();
+	raster_files.clear();
 	raster_failed = false;
 	
 	#if APL

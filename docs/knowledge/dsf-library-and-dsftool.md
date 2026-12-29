@@ -271,7 +271,8 @@ The patch depth reported to `BeginPatch_f` is the depth of the pool selected whe
   - `HEIGHTS <step> <min>` becomes `elev_min = min` and `elev_max = min + step*65535`. That range applies
     to terrain elevation **and** to MSL/AGL objects.
 - **Raster round trip:** dsf2text writes `<outfile>.<rastername>.raw` next to the text file
-  and puts that path on the `RASTER_DATA` line. When the output is stdout, no raw file is
+  and puts that path on the `RASTER_DATA` line. The raster's name comes from the DSF and can be anything, so the file name has `_` for all but ASCII letters, digits, space
+  and `_-.()`, and `.2` and so on at the end if a file of that name, in any case, was already written for this text (decision 245). `RASTER_DEF` has the name as it is. When the output is stdout, no raw file is
   written and the line has no filename, so text2dsf skips it and the raster is lost.
 - **If the text or a `.raw` can't be written,** `DSF2Text` returns false and deletes the text and the broken `.raw`, as the DSF couldn't be made from it again; DSFTool ends with 1 (decision 232). With several rasters the complete `.raw` files stay.
   `test/tools/test_cannot_write.py` checks the program.

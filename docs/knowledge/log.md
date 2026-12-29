@@ -362,3 +362,6 @@
 2026-12-29 | update | Tab goes through all panels and the map; the table of properties, the map and floating panels hold it up no more → gui-framework.md, wed-ui-panes.md, decision 242
 2026-12-29 | update | Panels can be put beside each other → gui-framework.md, decision 243
 2026-12-29 | fix | `DDSTool --quilt` read and wrote behind its pictures on Linux and macOS (`unsigned long` for a pixel); each case in test_cannot_write.py has a folder of its own → bitmap-texture-and-ddstool.md, decision 244, punch list
+2026-12-29 | fix | `DSFTool --dsf2text`: names of `.raw` files that every system allows, and never the same one twice → dsf-library-and-dsftool.md, decision 245
+2026-12-29 | fix | Terrain objects: the number of decimals, and `NORMAL_METALNESS`, came from memory that was never set → wed-import-export.md, decision 246
+2026-12-29 | fix | Import Scenery takes "Earth nav data" in any case; decision 229 names DSFs with a last atom that lost 1 to 15 bytes

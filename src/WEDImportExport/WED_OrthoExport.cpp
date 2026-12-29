@@ -1118,6 +1118,7 @@ int WED_ExportTerrObj(WED_TerPlacement* ter, IResolver* resolver, const string& 
 						          + pol->base_tex + "'\nBut objects only have access to local textures.";
 			}
 		}
+		ter_obj.use_metalness = 0;
 		ter_obj.glass_blending = 0;
 		float clip_elev = ter->MSLClip() - ter->GetCustomMSL() * (ter->GetMSLType() != 0);
 
@@ -1125,6 +1126,7 @@ int WED_ExportTerrObj(WED_TerPlacement* ter, IResolver* resolver, const string& 
 		// the super-sily proof-of-concept function
 //		poly2obj(ter_obj, area, ll2mtr, ll2uv, ter_dem.value_linear(ter_corners.centroid()));
 		int skirt_idx = mesh2obj(ter_obj, ter_poly, ll2mtr, ll2uv, *ter_dem, ter->GetSamplingFactor(), ter->GetSkirtDepth(), ter_skirt, clip_elev);
+		ter_obj.geo_tri.get_minmax(ter_obj.xyz_min, ter_obj.xyz_max);		// the number of decimals depends on it
 
 		float lod_dist = 30.0 * ceil(LonLatDistMeters(ter_box.p1, ter_box.p2));
 

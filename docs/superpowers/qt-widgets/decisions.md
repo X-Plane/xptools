@@ -2004,6 +2004,7 @@ Decision 210 adds the file that WED may not replace.
   Two MD5s are fine if the second one is right for all before it: a tool has changed the file and signed it again. In other places a right MD5 at the end proves nothing, as a file with a broken atom can be signed too.
   Refused: an atom that is cut off, the start of a known atom at the end, and other bytes that no MD5 explains. If the rasters are missing, but their names are there, the file was cut off before its last atom; that is refused too, unless the MD5 is right.
   A file cut off exactly before its rasters, but without their names, looks like a whole one.
+  A file whose last atom has lost its last 1 to 15 bytes is still read: the atom takes the first bytes of the MD5 for its own, and what is left of that looks like an MD5 that was cut off. If the last atom has rasters, the end of the last one is wrong then. Commands at the end are nearly always refused, as the bytes of the MD5 make no sense there.
 - **Planes of a patch:** a patch that begins with a pool of 7 planes can't use points of a pool with 5. The older reader took planes 6 and 7 from the next point. The other way round works as before.
 - **Reverse:** `CheckCommands`, `ReadPools`, `ReadRasters` and `FindEndOfAtoms` in `DSFLib.cpp`.
 
@@ -2109,3 +2110,16 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** only the type of a pixel is changed, so that it doesn't write into foreign memory. Removing a mode that the README describes, and that works on Windows, is a change of its own and stays on the punch list.
 - **Not repaired:** the number of trials has no effect, and with a width or height that isn't a multiple of patch minus overlap a strip of the picture is random.
 - **Reverse:** `QuiltUtils.cpp` and `QuiltUtils.h`; to remove it, also `--quilt` in `DDSTool.cpp`, the README and the cases in `test_cannot_write.py`.
+
+## 245. Files for rasters have names that every system allows (2026-12-29, CI run 34)
+
+- **Question:** `DSFTool --dsf2text` put the name of a raster from the DSF into the name of its `.raw` file. On Windows a name with a control character, a `?` or a `:` can't be a file, so the DSF couldn't be converted. A name with `/../` could lead to another folder there. Two rasters of one name wrote the same file, and the first was lost.
+- **Choice:** only ASCII letters, digits, space and `_-.()` stay, the rest is `_`. A second file of the same name gets `.2`. The same on all systems. Usual names, such as `elevation`, are as before.
+- **Not changed:** `RASTER_DEF` in the text has the real name, and the way back takes the file from the `RASTER_DATA` line, so nothing is lost.
+- **Reverse:** `RasterFile` in `DSF2Text.cpp`.
+
+## 246. Terrain objects always have the precision that fits their size (2026-12-29, CI run 34)
+
+- **Question:** two exports of the same terrain gave two different `.obj` files on Windows. How many decimals the points have (cm, or mm for objects of less than 30 m) depended on memory that was never set, and by the same kind of mistake `NORMAL_METALNESS` could have got into the file.
+- **Choice:** the size is calculated from the points, as when an object is read. So most terrains have cm now, always. On many systems they had mm by chance, which makes no difference for a terrain.
+- **Reverse:** `get_minmax` and `use_metalness` in `WED_ExportTerrObj`.

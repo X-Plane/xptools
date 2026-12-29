@@ -3198,7 +3198,7 @@ static QByteArray	Atom(const char * id, const QByteArray& content, int more = 0)
 }
 struct RawDSF {
 	using u8 = unsigned char; using u16 = unsigned short; using u32 = unsigned int;
-	QByteArray	props = QByteArray("sim/west\0-71\0sim/east\0-70\0sim/north\00042\0sim/south\00041\0sim/overlay\0001\0", 66), objects = QByteArray("a.obj", 6), raster, tail;
+	QByteArray	props = QByteArray("sim/west\0-71\0sim/east\0-70\0sim/north\00042\0sim/south\00041\0sim/overlay\0001\0", 66), objects = QByteArray("a.obj", 6), raster, raster_names = QByteArray("elevation", 10), tail;
 	QByteArray	pool = Packed(4, u8(4)) + Plane(0) + Plane(100) + Plane(200) + Plane(300), scales = Scales(4);				// 4 points
 	QByteArray	nodes = Packed(2, u8(4)) + QByteArray(1, 0) + Packed(0u, ~0u) + QByteArray(1, 0) + Packed(0u, ~0u) + QByteArray(1, 0) + Packed(0u, 0u) + QByteArray(1, 0) + Packed(1u, 2u), node_scales = Scales(3) + Packed(0.0f, 0.0f);
 	QByteArray	cmds = Packed(u8(1), u16(0), u8(3), u8(0), u8(7), u16(3), u8(8), u16(0), u16(4));								// 5 objects
@@ -3211,7 +3211,7 @@ struct RawDSF {
 	{
 		const QByteArray geo = Atom("POOL", pool) + (scales.isNull() ? QByteArray() : Atom("SCAL", scales)) + Atom("PO32", nodes) + Atom("SC32", node_scales);
 		QByteArray all = "XPLNEDSF" + Packed(1) + Atom("HEAD", Atom("PROP", props)) +
-			Atom("DEFN", Atom("TERT", "") + Atom("OBJT", objects) + Atom("POLY", QByteArray("a.fac", 6)) + Atom("NETW", QByteArray("a.net", 6)) + Atom("DEMN", raster.isNull() ? QByteArray() : QByteArray("elevation", 10))) +
+			Atom("DEFN", Atom("TERT", "") + Atom("OBJT", objects) + Atom("POLY", QByteArray("a.fac", 6)) + Atom("NETW", QByteArray("a.net", 6)) + Atom("DEMN", raster.isNull() ? QByteArray() : raster_names)) +
 			Atom("GEOD", geo) + (raster.isNull() || raster_last ? QByteArray() : Atom("DEMS", raster)) + tail + Atom("CMDS", cmds, cmds_more) + (raster_last ? Atom("DEMS", raster) : QByteArray());
 		return all + QCryptographicHash::hash(all, QCryptographicHash::Md5);
 	}
@@ -9563,7 +9563,64 @@ private Q_SLOTS:
 		QVERIFY(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));
 		QVERIFY2(sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
 		const QByteArray now = ReadAll(path.toStdString());
-		QVERIFY2(now == good, qPrintable(QString("%1 has %2 bytes, not %3").arg(file).arg(now.size()).arg(good.size())));
+		QVERIFY2(now == good, qPrintable(file + ": " + FirstDifference(now, good)));
+#endif
+	}
+
+	static QString FirstDifference(const QByteArray& now, const QByteArray& good)
+	{
+		const QByteArrayList a = now.split('\n'), b = good.split('\n');
+		int n = 0;
+		while (n < a.size() && n < b.size() && a[n] == b[n]) ++n;
+		auto line = [n](const QByteArrayList& all) { return n < all.size() ? QString::fromLatin1(all[n].left(200).toPercentEncoding(" #./")) : QString("the end"); };
+		return QString("%1 bytes in %2 lines, not %3 in %4. Line %5 is '%6', not '%7'").arg(now.size()).arg(a.size()).arg(good.size()).arg(b.size()).arg(n + 1).arg(line(a), line(b));
+	}
+
+	// Leaves the same value everywhere below on the stack, as other functions do by chance
+	Q_NEVER_INLINE static void FillStack(int value)
+	{
+		volatile int old[0x8000];
+		for (volatile int& i : old) i = value;
+	}
+	void terrainObjectIsTheSame_data()
+	{
+		QTest::addColumn<int>("before");
+		QTest::newRow("zeros") << 0;
+		QTest::newRow("numbers") << 0x3F800000;							// 1.0 as a float
+		QTest::newRow("large and small") << 0x7F000000;
+	}
+	void terrainObjectIsTheSame()										// whatever was in the memory before
+	{
+#if HAS_GATEWAY
+		QFETCH(int, before);
+		Doc doc = NewDoc();
+		const QString package = QString::fromStdString(gPackageMgr->ComputePath(doc.name, ""));
+		QFile tif(package + "hill.tif");
+		QVERIFY(tif.open(QIODevice::WriteOnly) && tif.write(ElevationTiff()) > 0);
+		tif.close();
+		QImage picture(64, 64, QImage::Format_RGB32);
+		picture.fill(Qt::darkGreen);
+		QVERIFY(picture.save(package + "photo.png"));
+		WED_Thing * world = WED_GetWorld(doc.d);
+		QCOMPARE(AddTo(world, kPhoto), string());
+		QCOMPARE(AddTo(world, kTerrain), string());
+		WED_TerPlacement * hill = FindKind<WED_TerPlacement>(world);
+		QVERIFY(hill);
+		DSF_export_info_t info(doc.d);
+		string resource;
+		FillStack(before);
+		QCOMPARE(WED_ExportTerrObj(hill, doc.d, package.toStdString(), &info, resource), 0);
+		const QByteArray obj = ReadAll((package + "photo_Hill.obj").toStdString());
+		const QRegularExpression point("^VT( -?\\d+\\.\\d{2}){3}( -?\\d+\\.\\d{4}){5}\r?$");		// 800 m wide, so cm are enough
+		int points = 0;
+		for (const QByteArray& line : obj.split('\n'))
+		{
+			if (!line.startsWith("VT")) continue;
+			++points;
+			QVERIFY2(point.match(QString::fromLatin1(line)).hasMatch(), line);
+		}
+		QVERIFY2(points > 50, qPrintable(QString::number(points)));
+		QVERIFY(!obj.contains("NORMAL_METALNESS") && !obj.contains("BLEND_GLASS"));
 #endif
 	}
 
@@ -12455,7 +12512,7 @@ private Q_SLOTS:
 	void sceneryWithDamagedDSF_data()
 	{
 		QTest::addColumn<QString>("how");
-		for (const char * how : { "at opening", "from another folder", "from its own folder", "from its own folder, by name", "from Earth nav data itself", "from another folder, many" })
+		for (const char * how : { "at opening", "from another folder", "from its own folder", "from its own folder, by name", "from Earth nav data itself", "from Earth nav data itself, in capitals", "from another folder, many" })
 			QTest::newRow(how) << how;
 	}
 	void sceneryWithDamagedDSF()										// the good files are imported, and the user is told of the others, as the next export can be the end of them
@@ -12496,7 +12553,13 @@ private Q_SLOTS:
 		{
 			sFolderAnswer = gPackageMgr->ComputePath(source, "");
 			while (!sFolderAnswer.empty() && strchr("/\\", sFolderAnswer.back())) sFolderAnswer.pop_back();
-			if (how.endsWith("itself")) sFolderAnswer += DIR_STR "Earth nav data";
+			if (how.contains("itself")) sFolderAnswer += DIR_STR "Earth nav data";
+			if (how.endsWith("in capitals"))							// Windows and macOS find it like that too
+			{
+				const QString real = QString::fromStdString(sFolderAnswer), capitals = real.chopped(14) + "EARTH NAV DATA";
+				if (!QFileInfo::exists(capitals)) QVERIFY(QFile::link(real, capitals));		// on Linux
+				sFolderAnswer = capitals.toStdString();
+			}
 			if (how.endsWith("by name"))								// a drive without file numbers, and the picker gives the name in capitals
 			{
 				gFileStepHook = [](const char * step, const char *) { return !strcmp(step, "id"); };
@@ -12862,6 +12925,49 @@ private Q_SLOTS:
 		sAlerts.clear();
 	}
 
+	void rasterNames_data()
+	{
+		QTest::addColumn<QByteArray>("first");
+		QTest::addColumn<QByteArray>("second");
+		QTest::addColumn<QStringList>("files");
+		QTest::newRow("usual") << QByteArray("elevation") << QByteArray("sea_level-2 (a).b") << QStringList{ "elevation", "sea_level-2 (a).b" };
+		QTest::newRow("a path") << QByteArray("../x/elevation") << QByteArray("C:\\x") << QStringList{ ".._x_elevation", "C__x" };
+		QTest::newRow("not for Windows") << QByteArray("elev\x03tion") << QByteArray("a?*\"<>|\xE9") << QStringList{ "elev_tion", "a_______" };
+		QTest::newRow("twice") << QByteArray("elevation") << QByteArray("elevation") << QStringList{ "elevation", "elevation.2" };
+		QTest::newRow("only other case") << QByteArray("elevation") << QByteArray("Elevation") << QStringList{ "elevation", "Elevation.2" };
+		QTest::newRow("the same without what can't be in it") << QByteArray("a/b") << QByteArray("a:b") << QStringList{ "a_b", "a_b.2" };
+	}
+	void rasterNames()													// a DSF can have any, and DSF2Text makes a file for each
+	{
+		QFETCH(QByteArray, first);
+		QFETCH(QByteArray, second);
+		QFETCH(QStringList, files);
+		RawDSF dsf;
+		auto raster = [](char c) { return Atom("DEMI", Packed((unsigned char) 1, (unsigned char) 2, (unsigned short) 1, 5u, 3u, 1.0f, 0.0f)) + Atom("DEMD", QByteArray(30, c)); };
+		dsf.raster = raster(1) + raster(2);
+		dsf.raster_names = first + '\0' + second + '\0';
+		const QTemporaryDir dir;
+		QVERIFY(QDir(dir.path()).mkpath("text"));
+		string path = dir.filePath("in.dsf").toStdString();
+		QFile file(QString::fromStdString(path));
+		QVERIFY(file.open(QIODevice::WriteOnly) && file.write(dsf.All()) > 0);
+		file.close();
+		char * in[] = { path.data() };
+		QVERIFY(DSF2Text(in, 1, dir.filePath("text/out").toUtf8()));
+		QStringList found = QDir(dir.filePath("text")).entryList(QDir::Files);
+		QStringList expected = { "out", "out." + files[0] + ".raw", "out." + files[1] + ".raw" };
+		found.sort();
+		expected.sort();
+		QCOMPARE(found, expected);
+		QCOMPARE(QDir(dir.path()).entryList(QDir::Files), QStringList("in.dsf"));
+		const QByteArray text = ReadAll(dir.filePath("text/out").toStdString());
+		for (int n = 0; n < 2; ++n)
+		{
+			QCOMPARE(ReadAll(dir.filePath("text/out." + files[n] + ".raw").toStdString()), QByteArray(30, char(n + 1)));
+			QVERIFY2(text.contains("RASTER_DEF " + (n ? second : first) + "\n"), text);			// the name itself stays
+			QVERIFY2(text.contains("/out." + files[n].toUtf8() + ".raw\n"), text);
+		}
+	}
 	void changedDSF()													// test/dsf/fuzz_reader.py does this with sanitizers
 	{
 		RawDSF dsf;
@@ -12879,16 +12985,19 @@ private Q_SLOTS:
 		for (int n = 0; n < 1000; ++n)
 		{
 			QByteArray bad = good;
-			bad[random.bounded(bad.size())] = char(random.bounded(256));
+			const int at = random.bounded(int(bad.size())), value = random.bounded(256);
+			bad[at] = char(value);
 			QFile file(QString::fromStdString(path));
 			QVERIFY(file.open(QIODevice::WriteOnly) && file.write(bad) == bad.size());
 			file.close();
 			wrl->StartOperation("Import");
-			const bool imported = DSF_Import(path.c_str(), wrl) == dsf_ErrOK;
+			const int result = DSF_Import(path.c_str(), wrl);
 			wrl->AbortOperation();
 			char * in[] = { path.data() };
-			QCOMPARE(DSF2Text(in, 1, out), imported);
-			errors += !imported;
+			const bool converted = DSF2Text(in, 1, out);
+			QVERIFY2(converted == (result == dsf_ErrOK), qPrintable(QString("Change %1, byte %2 of %3 from %4 to %5: DSF2Text gives %6, the import %7. Around it: %8")
+				.arg(n).arg(at).arg(bad.size()).arg(int(u8(good[at]))).arg(value).arg(converted).arg(dsfErrorMessages[result]).arg(QString::fromLatin1(bad.mid(qMax(0, at - 12), 24).toPercentEncoding()))));
+			errors += result != dsf_ErrOK;
 		}
 		sAlerts.clear();
 		QVERIFY2(errors > 100 && errors < 1000, qPrintable(QString::number(errors)));

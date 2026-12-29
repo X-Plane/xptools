@@ -265,7 +265,8 @@ temporarily rescales UVs inside a `StartOperation("Norm Ortho")` that the DSF ex
 `AbortOperation()`s. Because regeneration is keyed on file dates only, reshaping the polygon
 (new UV crop) with an unchanged source image leaves a stale DDS crop / `.pol` — on [the punch list](../bug-punch-list.md),
 high priority (Ben, 2026-09-25). The
-same file also holds `WED_ExportTerrObj` (terrain OBJ from DEM) and `DSF_export_info_t`.
+same file also holds `WED_ExportTerrObj` (terrain OBJ from DEM) and `DSF_export_info_t`. `XObj8` doesn't initialise its numbers, and `XObj8Write` takes the decimals
+of the points from `xyz_min`/`xyz_max`: whoever makes an object without `XObj8Read` has to set all that is written (decision 246).
 
 **Scenery pack export.** `WED_DoExportPack` → `WED_ExportPackToPath` runs DSFs first, then
 `Earth nav data/apt.dat`, then (normal builds) `doc.kml`/`doc.osm` from `WED_ShapePlacement`s.
