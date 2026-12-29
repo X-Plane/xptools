@@ -61,6 +61,8 @@ public:
 	void		setModelData(QWidget * editor, QAbstractItemModel * model, const QModelIndex& at) const override;
 	void		updateEditorGeometry(QWidget * editor, const QStyleOptionViewItem& option, const QModelIndex& at) const override;
 	bool		editorEvent(QEvent * e, QAbstractItemModel * model, const QStyleOptionViewItem& option, const QModelIndex& at) override;
+	void		paint(QPainter * painter, const QStyleOptionViewItem& option, const QModelIndex& at) const override;		// with an arrow if the cell opens a list
+	QSize		sizeHint(const QStyleOptionViewItem& option, const QModelIndex& at) const override;
 
 protected:
 	bool		eventFilter(QObject * editor, QEvent * e) override;
@@ -148,6 +150,7 @@ public:
 protected:
 	void	changeEvent(QEvent * e) override;
 	void	currentChanged(const QModelIndex& now, const QModelIndex& before) override;
+	void	keyPressEvent(QKeyEvent * e) override;
 	void	mouseDoubleClickEvent(QMouseEvent * e) override;
 	void	mouseReleaseEvent(QMouseEvent * e) override;
 	QItemSelectionModel::SelectionFlags	selectionCommand(const QModelIndex& at, const QEvent * e) const override;

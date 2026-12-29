@@ -88,6 +88,7 @@ QPixmap	WED_LinePicture(const set<int>& lines, int height, qreal scale)
 static bool	IsForAll(Qt::KeyboardModifiers m)	{ return m.testFlag(Qt::ControlModifier) != m.testFlag(Qt::AltModifier); }
 static bool	IsForAll(const QInputEvent * e)		{ return IsForAll(e->modifiers()); }
 static bool	IsTab(const QKeyEvent * e)			{ return e->key() == Qt::Key_Tab || e->key() == Qt::Key_Backtab; }
+static bool	IsAltDown(const QKeyEvent * e)		{ return e->key() == Qt::Key_Down && e->modifiers() & Qt::AltModifier; }		// opens and closes lists, as in a QComboBox
 
 // Alt+Tab is for the desktop, but on X11 an open popup gets all keys, that one too. So it ends an edit as a change of program does, and is never "for all".
 static bool	IsSystemTab(const QKeyEvent * e)	{ return IsTab(e) && e->modifiers().testFlag(Qt::AltModifier) && !e->modifiers().testFlag(Qt::ControlModifier); }
@@ -167,10 +168,11 @@ bool	WED_PopupEditor::eventFilter(QObject * from, QEvent * e)
 			QKeyEvent * press = static_cast<QKeyEvent *>(e);
 			const int key = press->key();
 			const bool enter = key == Qt::Key_Return || key == Qt::Key_Enter;
-			// That one has opened the popup, or has ticked already. A held Ctrl+Tab goes on by one cell only, see the delegate.
-			if (press->isAutoRepeat() && (enter || key == Qt::Key_Space || (IsTab(press) && IsForAll(press)))) return true;
 			// F4 and Alt+Down close a list of Qt too. On a sign the latter is an arrow.
-			if (IsSystemTab(press) || key == Qt::Key_F4 || (key == Qt::Key_Down && press->modifiers() & Qt::AltModifier && qobject_cast<QAbstractItemView *>(mContent)))
+			const bool closes = key == Qt::Key_F4 || (IsAltDown(press) && qobject_cast<QAbstractItemView *>(mContent));
+			// That one has opened the popup, or has ticked already. A held Ctrl+Tab goes on by one cell only, see the delegate.
+			if (press->isAutoRepeat() && (enter || closes || key == Qt::Key_Space || (IsTab(press) && IsForAll(press)))) return true;
+			if (IsSystemTab(press) || closes)
 			{
 				End(true);
 				return true;
@@ -280,13 +282,18 @@ protected:
 	}
 private:
 	// Qt picks what is marked at Return, Alt+Down and F4, already at the ShortcutOverride. But the last two, which also open the list, only close it: that Alt doesn't
-	// mean "for all". So does Alt+Tab. And a Return that is still held is from before the list.
+	// mean "for all". So does Alt+Tab. And a Return, F4 or Alt+Down that is still held is from before the list.
 	// It closes at the key press. If it were gone before, and the window has the keyboard, the press would go to the box, which opens the list again.
 	bool	IsNoChoice(QKeyEvent * e)
 	{
 		const int key = e->key();
-		const bool closes = IsSystemTab(e) || key == Qt::Key_F4 || (key == Qt::Key_Down && e->modifiers() & Qt::AltModifier);
+		const bool opens = key == Qt::Key_F4 || IsAltDown(e), closes = opens || IsSystemTab(e);
 		const bool press = e->type() == QEvent::KeyPress;
+		if (opens && e->isAutoRepeat())
+		{
+			e->accept();
+			return true;
+		}
 		if (!closes && (press || !e->isAutoRepeat() || (key != Qt::Key_Return && key != Qt::Key_Enter))) return false;
 		if (press)
 		{
@@ -541,6 +548,24 @@ static QVariant	ForModel(const PropertyVal_t& val)
 	}
 }
 
+// A key or a click opens a list for this cell
+static bool	HasList(const QModelIndex& at)
+{
+	WED_PropertyCell cell;
+	if (!(at.flags() & Qt::ItemIsEditable) || !ModelOf(at)->GetCell(at, cell)) return false;
+	return cell.info.prop_kind == prop_Enum || cell.info.prop_kind == prop_EnumSet || cell.info.prop_kind == prop_RoadType;
+}
+
+static const QStyle *	StyleOf(const QStyleOptionViewItem& option)		{ return option.widget ? option.widget->style() : QApplication::style(); }
+static int	MarginOf(const QStyleOptionViewItem& option)					// that of the text, as in QCommonStyle
+{
+	return StyleOf(option)->pixelMetric(QStyle::PM_FocusFrameHMargin, &option, option.widget) + 1;
+}
+static int	ArrowSide(const QStyleOptionViewItem& option)
+{
+	return StyleOf(option)->pixelMetric(QStyle::PM_MenuButtonIndicator, &option, option.widget);
+}
+
 QWidget *	WED_PropertyDelegate::createEditor(QWidget * parent, const QStyleOptionViewItem&, const QModelIndex& at) const
 {
 	WED_PropertyCell cell;
@@ -554,7 +579,7 @@ QWidget *	WED_PropertyDelegate::createEditor(QWidget * parent, const QStyleOptio
 		const bool all = save && qobject_cast<QComboBox *>(editor) && IsForAll(QGuiApplication::keyboardModifiers());
 		editor->setProperty(FOR_ALL, int(all ? all_always : all_no));
 		editor->setProperty(IS_ENDING, true);
-		// Later, as the same Return still comes to the editor. On the Mac it would open the next one in the table. And not while something else is being written.
+		// Later, as the same Return still comes to the editor. It would open the list again in the table. And not while something else is being written.
 		QMetaObject::invokeMethod(view, [view, editor, save]
 		{
 			WED_AfterWriting([view, editor, save] { if (editor && !editor->isHidden()) WED_EndCellEdit(view, save); }, true);
@@ -571,7 +596,49 @@ void	WED_PropertyDelegate::updateEditorGeometry(QWidget * editor, const QStyleOp
 void	WED_PropertyDelegate::initStyleOption(QStyleOptionViewItem * option, const QModelIndex& at) const
 {
 	QStyledItemDelegate::initStyleOption(option, at);
-	if (option->features & QStyleOptionViewItem::HasDecoration) KeepColors(option->icon, at.data(Qt::DecorationRole).value<QPixmap>());
+	const bool has_picture = option->features & QStyleOptionViewItem::HasDecoration;
+	QPixmap picture = has_picture ? at.data(Qt::DecorationRole).value<QPixmap>() : QPixmap();
+	if (!option->rect.isEmpty() && HasList(at))
+	{
+		// Ends before the arrow
+		const int margin = MarginOf(*option), room = option->rect.width() - ArrowSide(*option) - 2 * margin;
+		const QRect text = StyleOf(*option)->subElementRect(QStyle::SE_ItemViewItemText, option, option->widget);
+		const int before = option->rect.width() - text.width() + margin;		// what is left of the letters
+		if (has_picture)
+		{
+			const int width = max(1, room - margin);
+			if (option->decorationSize.width() > width)
+			{
+				picture = picture.copy(0, 0, qRound(width * picture.devicePixelRatio()), picture.height());
+				option->decorationSize.setWidth(width);
+				option->icon = QIcon();
+			}
+		}
+		else option->text = option->fontMetrics.elidedText(option->text, option->textElideMode, max(0, room - before));
+	}
+	if (has_picture) KeepColors(option->icon, picture);
+}
+
+void	WED_PropertyDelegate::paint(QPainter * painter, const QStyleOptionViewItem& option, const QModelIndex& at) const
+{
+	QStyledItemDelegate::paint(painter, option, at);
+	if (!HasList(at)) return;
+	const int margin = MarginOf(option), side = ArrowSide(option);
+	QStyleOption arrow(option);
+	arrow.rect = QStyle::alignedRect(option.direction, Qt::AlignRight | Qt::AlignVCenter, QSize(side, side), option.rect.adjusted(margin, 0, -margin, 0));
+	arrow.state &= QStyle::State_Enabled | QStyle::State_Active;
+	const QPalette::ColorGroup group = !(option.state & QStyle::State_Enabled) ? QPalette::Disabled : option.state & QStyle::State_Active ? QPalette::Active : QPalette::Inactive;
+	const QColor color = option.palette.color(group, option.state & QStyle::State_Selected ? QPalette::HighlightedText : QPalette::Text);
+	for (QPalette::ColorRole role : { QPalette::WindowText, QPalette::ButtonText, QPalette::Text }) arrow.palette.setColor(role, color);		// each style takes another one
+	StyleOf(option)->drawPrimitive(QStyle::PE_IndicatorArrowDown, &arrow, painter, option.widget);
+}
+
+QSize	WED_PropertyDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& at) const
+{
+	if (!HasList(at)) return QStyledItemDelegate::sizeHint(option, at);
+	QStyleOptionViewItem whole(option);
+	whole.rect = QRect();								// Qt gives the one of the view here, and the text isn't to be cut for that
+	return QStyledItemDelegate::sizeHint(whole, at) + QSize(ArrowSide(option) + 2 * MarginOf(option), 0);
 }
 
 void	WED_PropertyDelegate::setEditorData(QWidget * editor, const QModelIndex& at) const
@@ -729,7 +796,7 @@ bool	WED_PropertyView::edit(const QModelIndex& at, EditTrigger trigger, QEvent *
 		open_popup();
 		return true;
 	}
-	// On the Mac Return begins an edit too. If it is held, it would open again what it has just ended.
+	// Return begins an edit too, see keyPressEvent. If it is held, it would open again what it has just ended.
 	if (trigger == EditKeyPressed && e && e->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(e)->isAutoRepeat()) return true;
 	WED_PropertyCell cell;
 	ModelOf(at)->GetCell(at, cell);
@@ -750,6 +817,21 @@ bool	WED_PropertyView::edit(const QModelIndex& at, EditTrigger trigger, QEvent *
 	if (QComboBox * box = qobject_cast<QComboBox *>(WED_GetCellEditor(this))) box->showPopup();
 	open_popup();
 	return true;
+}
+
+void	WED_PropertyView::keyPressEvent(QKeyEvent * e)
+{
+	// The keys that open the list of a QComboBox. Qt's views have Space and F2, and Return only on the Mac.
+	const int key = e->key();
+	const bool plain = !(e->modifiers() & ~Qt::KeypadModifier);		// Return with Ctrl or Alt ends an edit "for all"
+	const bool opens = IsAltDown(e) || (plain && (key == Qt::Key_F4 || key == Qt::Key_Return || key == Qt::Key_Enter));
+	if (!opens || WED_GetCellEditor(this) || !HasList(currentIndex()))
+	{
+		WED_EditView::keyPressEvent(e);
+		return;
+	}
+	edit(currentIndex(), EditKeyPressed, e);
+	e->accept();
 }
 
 void	WED_PropertyView::AskForFile(const QModelIndex& at, bool all)

@@ -340,3 +340,4 @@
 2026-12-29 | fix | A DSF without an MD5, or with more bytes behind a right one, is read again → dsf-library-and-dsftool.md, decision 229
 2026-12-29 | fix | A wide library gives way only if the tabs at the right can be read then; the panels are placed a second time only if `Show()` hasn't changed the size of a maximized window → gui-framework.md, wed-ui-panes.md, decision 174
 2026-12-29 | fix | With `--mcp` WED answers only the dialogs that tools cause. The user's are shown, and take no queued answer → wed-mcp.md, decision 240
+2026-12-29 | update | Table of properties: cells that open a list show an arrow, and Return, F4 and Alt+Down open it on all systems → wed-ui-panes.md, decision 241

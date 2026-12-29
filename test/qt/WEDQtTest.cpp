@@ -2116,6 +2116,23 @@ struct Blinking : QProxyStyle {
 	int	styleHint(StyleHint h, const QStyleOption * o, const QWidget * w, QStyleHintReturn * r) const override { return h == SH_Menu_FlashTriggeredItem ? 1 : QProxyStyle::styleHint(h, o, w, r); }
 };
 
+// Notes the arrows and the cells that a view draws
+struct ArrowsAndCells : QProxyStyle {
+	mutable vector<QRect>					arrows;
+	mutable vector<QStyleOptionViewItem>	cells;
+	void	drawPrimitive(PrimitiveElement e, const QStyleOption * o, QPainter * p, const QWidget * w) const override
+	{
+		if (e == PE_IndicatorArrowDown) arrows.push_back(o->rect);
+		QProxyStyle::drawPrimitive(e, o, p, w);
+	}
+	void	drawControl(ControlElement e, const QStyleOption * o, QPainter * p, const QWidget * w) const override
+	{
+		if (e == CE_ItemViewItem)
+			if (const QStyleOptionViewItem * cell = qstyleoption_cast<const QStyleOptionViewItem *>(o)) cells.push_back(*cell);
+		QProxyStyle::drawControl(e, o, p, w);
+	}
+};
+
 // Gives the keyboard to a window, or with null to another program
 static void	KeyboardTo(QWindow * to)
 {
@@ -23234,6 +23251,187 @@ private Q_SLOTS:
 			{"class": "WED_RampPosition", "props": {"hierarchy.name": "Other ramp", "ramp_start.traffic": ["Helicopters"], "point.latitude": 42.005, "point.longitude": -71.001}}])"), string());
 	}
 	#define SETS(doc)	do { WithSets(doc); if (QTest::currentTestFailed()) return; } while (0)
+
+	// One of each kind of list: a choice, a road, a line, and several choices
+	void	WithLists(Doc& doc)								// needs ROADS_LIBRARY
+	{
+		WithSets(doc);
+		if (!QTest::currentTestFailed()) QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ThingsToChoose().c_str()), string());
+	}
+	#define LISTS(doc)	do { WithLists(doc); if (QTest::currentTestFailed()) return; } while (0)
+
+	void arrowsOfLists()									// each cell that opens a list has one, and its value ends before it
+	{
+		ExtraLibrary lib(ROADS_LIBRARY);
+		Doc doc;
+		LISTS(doc);
+		SelectThings(doc, { "09/27", "Road", "Lined", "Zone", "Hangar" });
+		ArrowsAndCells style;
+		PropertyTable t(doc, QSize(900, 400));
+		t.table->setStyle(&style);
+		SHOW(t);
+		set<int> kinds;
+		int cut = 0, pictures = 0;
+		for (int width : { 200, 60 })
+		{
+			for (int column = 0; column < t.model->columnCount(); ++column) t.table->setColumnWidth(column, width);
+			QTest::qWait(20);								// for the scroll bar
+			for (int column = 0; column < t.model->columnCount(); ++column)
+				for (int row = 0; row < t.model->rowCount(); ++row)
+				{
+					const QModelIndex at = t.model->index(row, column);
+					WED_PropertyCell cell;
+					if (!t.model->GetCell(at, cell)) continue;
+					const auto kind = cell.info.prop_kind;
+					const bool list = cell.can_edit && (kind == prop_Enum || kind == prop_EnumSet || kind == prop_RoadType);
+					t.table->scrollTo(at);
+					style.arrows.clear();
+					style.cells.clear();
+					t.table->viewport()->grab();
+					const QRect all = t.table->visualRect(at);
+					vector<QRect> arrows;
+					for (const QRect& arrow : style.arrows)
+						if (all.intersects(arrow)) arrows.push_back(arrow);
+					const string what = t.model->GetName(row) + " of " + std::to_string(column) + ": " + std::to_string(arrows.size()) + (list ? " for a list" : "");
+					QVERIFY2(arrows.size() == (list ? 1u : 0u), what.c_str());
+					if (!list) continue;
+					QVERIFY2(all.contains(arrows[0]) && arrows[0].center().x() > all.right() - 20 && qAbs(arrows[0].center().y() - all.center().y()) <= 1, what.c_str());
+					kinds.insert(kind == prop_EnumSet ? 1000 + cell.info.exclusive : int(kind));
+					const auto drawn = std::find_if(style.cells.begin(), style.cells.end(), [&](const QStyleOptionViewItem& o) { return o.rect == all; });
+					QVERIFY2(drawn != style.cells.end(), what.c_str());
+					const QString full = at.data().toString();
+					const int right = drawn->features & QStyleOptionViewItem::HasDecoration ? style.subElementRect(QStyle::SE_ItemViewItemDecoration, &*drawn, t.table).left() + drawn->decorationSize.width()
+						: style.subElementRect(QStyle::SE_ItemViewItemText, &*drawn, t.table).left() + drawn->fontMetrics.horizontalAdvance(drawn->text);
+					QVERIFY2(right <= arrows[0].left(), what.c_str());
+					QVERIFY2(drawn->text == full || (drawn->text.endsWith(QChar(0x2026)) && full.startsWith(drawn->text.chopped(1))), what.c_str());
+					cut += drawn->text != full;
+					pictures += drawn->features.testFlag(QStyleOptionViewItem::HasDecoration);
+				}
+		}
+		QCOMPARE(kinds, set<int>({ prop_Enum, prop_RoadType, 1000, 1001 }));
+		QVERIFY(cut > 0 && pictures > 0);
+
+		// A column that is made as wide as its texts has room for the arrow too
+		const QModelIndex surface = t.Find("Surface", t.model->Find(doc.Find("09/27")->GetID(), "Surface").column());
+		t.table->resizeColumnToContents(surface.column());
+		t.table->scrollTo(surface);
+		for (int row = 0; row < t.model->rowCount(); ++row)
+		{
+			const QModelIndex at = t.model->index(row, surface.column());
+			t.table->scrollTo(at);
+			style.cells.clear();
+			t.table->viewport()->grab();
+			for (const QStyleOptionViewItem& o : style.cells)
+				if (o.rect == t.table->visualRect(at)) QCOMPARE(o.text, at.data().toString());
+		}
+
+		// The arrow takes no click away
+		t.table->setColumnWidth(surface.column(), 200);
+		t.table->scrollTo(surface);
+		const QRect cell = t.table->visualRect(surface);
+		QVERIFY(t.Lists([&] { QTest::mouseClick(t.window.windowHandle(), Qt::LeftButton, Qt::NoModifier, t.table->viewport()->mapTo(&t.window, QPoint(cell.right() - 8, cell.center().y()))); }));
+		QCOMPARE(t.Current(), string("Surface"));
+		t.ListKey(Qt::Key_Escape);
+		QVERIFY(t.IsClosed());
+	}
+
+	void keysOpenLists_data()
+	{
+		QTest::addColumn<QString>("name");
+		QTest::addColumn<QString>("thing");
+		QTest::addColumn<int>("key");
+		QTest::addColumn<int>("with");
+		QTest::addColumn<QString>("typed");
+		const std::pair<const char *, std::pair<const char *, const char *>> kinds[] = { { "choice", { "Surface", "09/27" } }, { "road", { "Type", "Road" } }, { "line", { "Line Attributes", "Lined" } },
+			{ "several", { "Exclusions", "Zone" } } };
+		struct { const char * name; Qt::Key key; int with; const char * typed; } keys[] = { { "Return", Qt::Key_Return, Qt::NoModifier, "\r" }, { "Enter", Qt::Key_Enter, Qt::KeypadModifier, "\r" },
+			{ "Space", Qt::Key_Space, Qt::NoModifier, " " }, { "F4", Qt::Key_F4, Qt::NoModifier, "" }, { "Alt+Down", Qt::Key_Down, Qt::AltModifier, "" } };
+		for (auto& [kind, what] : kinds)
+			for (auto& k : keys) QTest::addRow("%s, %s", kind, k.name) << what.first << what.second << int(k.key) << k.with << k.typed;
+	}
+	void keysOpenLists()									// on a closed cell, as with a QComboBox
+	{
+		QFETCH(QString, name);
+		QFETCH(QString, thing);
+		QFETCH(int, key);
+		QFETCH(int, with);
+		QFETCH(QString, typed);
+		ExtraLibrary lib(ROADS_LIBRARY);
+		Doc doc;
+		LISTS(doc);
+		SelectThings(doc, { thing });
+		PropertyTable t(doc, QSize(500, 600));
+		SHOW(t);
+		const string prop = name.toStdString();
+		const bool several = name == "Exclusions";
+		const QByteArray text = typed.toUtf8();
+		const Qt::KeyboardModifiers m(with);
+		const auto open = [&]
+		{
+			t.table->setFocus();
+			t.table->setCurrentIndex(t.Find(prop));
+			const auto press = [&] { qt_handleKeyEvent(t.Window(), QEvent::KeyPress, key, m, text.constData()); };
+			const bool opened = t.HasFocus() && (several ? t.Pops(press) : t.Lists(press));
+			if (!opened) return false;
+			t.HeldKey(key, m, text.constData());			// does nothing more
+			const bool stays = several ? t.Pops([] { }) : t.Lists([] { });
+			qt_handleKeyEvent(t.Window(), QEvent::KeyRelease, key, m, text.constData());
+			return stays;
+		};
+		const auto stays_closed = [&]
+		{
+			if (!t.IsClosed()) return false;
+			t.HeldKey(Qt::Key_Return, Qt::NoModifier, "\r");		// the one that has picked
+			QTest::qWait(50);
+			return !t.List() && !WED_GetCellEditor(t.table) && t.HasFocus() && t.Current() == prop;
+		};
+		const PropertyVal_t first = CellOf(doc.Find(thing.toUtf8().constData()), prop).val;
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(open());
+			t.ListKey(Qt::Key_Down);
+			t.ListKey(Qt::Key_Escape);
+			QVERIFY(stays_closed());
+		}), QStringList());
+		QVERIFY(WED_SameValue(CellOf(doc.Find(thing.toUtf8().constData()), prop).val, first));
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(open());
+			const bool last = !several && t.Box()->currentIndex() == t.Box()->count() - 1;
+			t.ListKey(last ? Qt::Key_Up : Qt::Key_Down);
+			if (several) t.ListKey(Qt::Key_Space);
+			t.ListKey(Qt::Key_Return);
+			QVERIFY(stays_closed());
+		}), QStringList(QString("Change " + name)));
+		QVERIFY(!WED_SameValue(CellOf(doc.Find(thing.toUtf8().constData()), prop).val, first));
+	}
+
+	void keysOpenOnlyLists()								// a text begins with F2 and letters as before, and on the Mac with Return
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ThingsToEdit().c_str()), string());
+		SelectThings(doc, { "09/27" });
+		PropertyTable t(doc, QSize(500, 600));
+		SHOW(t);
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			for (const char * name : { "Width", "Name", "Class" })
+				for (int key : { Qt::Key_Return, Qt::Key_F4, Qt::Key_Down })
+				{
+					if (APL && key == Qt::Key_Return) continue;
+					t.table->setCurrentIndex(t.Find(name));
+					t.Key(key, key == Qt::Key_Down ? Qt::AltModifier : Qt::NoModifier);
+					QVERIFY2(!t.List() && !WED_GetCellEditor(t.table), name);
+				}
+			t.table->setCurrentIndex(t.Find("Surface"));
+			for (Qt::KeyboardModifier m : { Qt::ControlModifier, Qt::AltModifier })			// "for all" ends an edit, it begins none
+			{
+				if (!APL) t.Key(Qt::Key_Return, m);
+				QVERIFY(!t.List() && !WED_GetCellEditor(t.table));
+			}
+		}), QStringList());
+	}
 
 	void severalChoices()
 	{

@@ -382,6 +382,8 @@ To delete entities, select them in the hierarchy and press the Backspace or Dele
 
 The attributes pane, numbered 7 in [Figure 3](#wedwindow) and seen in [Figure 6][40], contains a number of editing tabs, which allow for editing of elements based on their type. The first tab, labeled Selection, shows in full detail whatever scenery element is currently selected. Because of this, it changes the properties displayed in order to match the currently selected element.
 
+A property with a small arrow at its right has a list of choices. Click it to open the list, or go there with the arrow keys and press Return, Space, F4 or Alt+Down (Option+Down on a Mac). In the list, the arrow keys and letters mark a choice, Return picks it, and Escape closes the list without a change.
+
 ### The Editing Tabs ###
 
 The tabs numbered 8 [Figure 3](#wedwindow) reduce clutter by selectively limiting the visible entities in the map pane. They also lock the hidden objects so they cannot be moved on the map by mistake when in a tab mode.
