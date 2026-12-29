@@ -379,6 +379,7 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
     code, not tried.
   - Accessibility over AT-SPI. Qt includes it only if the machine that compiles has the headers, so builds would differ. We didn't have it before.
     So screen readers still can't read WED's menus and dialogs on Linux: a known gap.
+- **Changed by decision 260:** the workaround for GNOME, the name `ReplaceOldKDEColors` (now `TakeColorsOfStyle`), and the file dialogs.
 - **A fault in Qt 6.12.1 is worked around:** on GNOME the answer "dark" arrives after Qt has made its colours, and Qt keeps the old ones. `XQt_Init` makes it drop
   them, on each change. No automatic test covers this; checked by hand on GNOME 51, on Wayland and Xwayland, at start-up and while WED runs.
 - **KDE without colours in its settings**, as when nobody ever chose a scheme: Qt has fixed light colours for that, even if the name of the scheme is dark. We take
@@ -396,3 +397,24 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
 - **Not nice in the dark:** the file dialog's arrows are black, on KDE and on GNOME, as their pictures don't change with the colours.
 - **Reverse:** remove the two options in `conanfile.py`, `dbus` and `pkgconf/2.1.0` in `conan/qt.lock`, the `colorSchemeChanged` part in `XQt_Init`, `ReplaceOldKDEColors`, and the test
   `followsTheColoursOfKDE`; then write the notices again. Only light: `setColorScheme(Qt::ColorScheme::Light)` at start-up instead.
+
+## 260. File pickers on Linux are the desktop's own (2026-12-29, asked for by Stefan)
+
+- **Before:** Qt's own file dialog on every desktop, as Qt's themes for KDE and GNOME have none.
+- **Choice:** Qt's theme plugin `xdgdesktopportal`, which was in our Qt package already. File pickers then come from the desktop's portal: KDE's on KDE, GNOME's on GNOME.
+  All else is still that of Qt's theme for the desktop, and widgets are still drawn by Fusion. `XQt_Init` sets `QT_QPA_PLATFORMTHEME` only if the user hasn't, and
+  removes it again, so that programs which WED starts don't get it.
+- **Colours:** at start-up GNOME's light or dark is now right without help. The old workaround for changes, `setColorScheme`, does nothing with this theme. Now one
+  function, `TakeColorsOfStyle`, does it for GNOME and for KDE without colours in its settings. With the latter the portal says light or dark, no longer the name.
+- **A portal that ends while its picker is open**, or loses its name to another: Qt would wait for ever, and WED hang. `ExecFileDialog` ends that.
+- **A portal that can't show its picker** (it refuses, its backend fails, it ends, or it "accepts" without a file): a line in the log, and Qt's own dialog instead. Else "Choose X-Plane
+  folder" would do nothing, without a word. We can't tell this from a user who closes the picker, except by the time: half a second. A failure that takes longer counts as cancelled.
+- **Qt's own dialog from the start**, all else as before:
+  - without a portal, or with one before version 3 of its file chooser, which can't pick folders;
+  - with a portal that doesn't answer within 2 seconds. `XQt_Init` asks first, as Qt itself would wait for 25 seconds at each start;
+  - over `ssh -X` (`SSH_CONNECTION`), where the picker could open on the screen of the other machine;
+  - if the user has set `QT_QPA_PLATFORMTHEME`, as many have for `qt6ct`, `qt5ct` or `gtk3`. Our static Qt has none of those, so it then takes its own theme for the desktop.
+- **Tests:** `test_portal.cpp`, with a portal of its own. KDE's real portal was tried by hand on a virtual display: open, folder and save, the start folder, and each part of the portal
+  killed while the picker is open. A real GNOME still has to be looked at by hand.
+- **Not taken:** Breeze for the widgets. A static Qt can't load the system's, and to build it in needs a good part of KDE's libraries.
+- **Reverse:** the plugin in `cmake/Qt.cmake` and `XQtPlugins.qt.cpp`, the variable and `PortalAnswers` in `XQtApp.qt.cpp`, `ExecFileDialog` and `test_portal.cpp`. `TakeColorsOfStyle` works without the plugin too.

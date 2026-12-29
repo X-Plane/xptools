@@ -23,6 +23,13 @@ void	SetOpenPanelMessage(const char * inPrompt);		// PlatformUtils.mac.mm
 decltype(&CFUserNotificationDisplayAlert)	gDisplayAlert = CFUserNotificationDisplayAlert;		// tests replace it
 #endif
 
+#if LIN
+#include <QDBusConnection>
+#include <QDBusServiceWatcher>
+#include <QElapsedTimer>
+#include <private/qdialog_p.h>
+#endif
+
 static int	sOpen = 0;				// number of dialogs
 
 // No dialog is possible before XQt_Init, after XQt_Shutdown, or on another thread, where an assert may fail.
@@ -39,6 +46,30 @@ static void	AfterDialog(void)
 	if (XWinQtBusy::drawing)	XWinQtBusy::drawing->makeCurrent();
 	else						XQt_MakeSharedCurrent();
 }
+
+#if LIN
+static bool	sPortalFailed = false;		// the last file dialog was the portal's, and it didn't work
+
+// The desktop's own dialog, or Qt's if there is no portal. Qt waits for the portal's answer for ever, even if that portal is gone.
+static int	ExecFileDialog(QDialog& dialog)
+{
+	bool gone = false;
+	QDBusServiceWatcher portal("org.freedesktop.portal.Desktop", QDBusConnection::sessionBus(), QDBusServiceWatcher::WatchForOwnerChange);
+	QObject::connect(&portal, &QDBusServiceWatcher::serviceOwnerChanged, &dialog, [&](const QString&, const QString& old)
+	{
+		QPlatformDialogHelper * helper = static_cast<QDialogPrivate *>(QObjectPrivate::get(&dialog))->platformHelper();
+		if (old.isEmpty() || !helper) return;
+		gone = true;
+		emit helper->reject();		// QDialog's own doesn't end Qt's loop
+	});
+	QElapsedTimer clock;
+	clock.start();
+	const int result = dialog.exec();
+	// If the portal can't show its dialog, the answer is like that to a user who closes it. But no user is that fast.
+	sPortalFailed = result == QDialog::Rejected && dialog.testAttribute(Qt::WA_DontShowOnScreen) && (gone || clock.elapsed() < 500);
+	return result;
+}
+#endif
 
 static int	RunDialog(QDialog& dialog)
 {
@@ -72,6 +103,10 @@ static int	RunDialog(QDialog& dialog)
 			StOpen()	{ ++sOpen; }
 			~StOpen()	{ --sOpen; }
 		} open;
+#if LIN
+		if (qobject_cast<QFileDialog *>(&dialog))	result = ExecFileDialog(dialog);
+		else
+#endif
 		result = dialog.exec();
 	}
 	AfterDialog();
@@ -104,12 +139,8 @@ static void	SetUpBox(QMessageBox& box, QMessageBox::Icon icon, const char * titl
 #endif
 }
 
-static vector<string>	PickFiles(int inType, bool inMulti, const char * inPrompt, const char * inAction, const char * initialPath)
+static bool	SetUpPicker(QFileDialog& dialog, int inType, bool inMulti, const char * inPrompt, const char * inAction, const char * initialPath)
 {
-	vector<string> files;
-	if (!CanShow()) return files;
-
-	QFileDialog dialog;
 	dialog.setWindowTitle(QString::fromUtf8(inPrompt));
 	switch(inType) {
 	case getFile_Open:
@@ -124,21 +155,48 @@ static vector<string>	PickFiles(int inType, bool inMulti, const char * inPrompt,
 		dialog.setOption(QFileDialog::ShowDirsOnly);
 		break;
 	default:
-		return files;
+		return false;
 	}
 	dialog.setLabelText(QFileDialog::Accept, QString::fromUtf8(inAction));
 	if (initialPath && QFileInfo(QString::fromUtf8(initialPath)).isDir())
 		dialog.setDirectory(QString::fromUtf8(initialPath));
+	return true;
+}
+
+static vector<string>	PickFiles(int inType, bool inMulti, const char * inPrompt, const char * inAction, const char * initialPath)
+{
+	vector<string> files;
+	if (!CanShow()) return files;
+
+	QFileDialog dialog;
+	if (!SetUpPicker(dialog, inType, inMulti, inPrompt, inAction, initialPath)) return files;
 
 #if APL
 	// Runs when Qt has made the panel, just before it opens
 	QMetaObject::invokeMethod(&dialog, [inPrompt] { SetOpenPanelMessage(inPrompt); }, Qt::QueuedConnection);
 #endif
 
-	if (RunDialog(dialog) == QDialog::Accepted)
-		for (const QString& f : dialog.selectedFiles())
+	auto run = [&files](QFileDialog& d)
+	{
+		if (RunDialog(d) != QDialog::Accepted) return;
+		for (const QString& f : d.selectedFiles())
 			if (!f.isEmpty())
 				files.push_back(QDir::toNativeSeparators(QDir::cleanPath(f)).toStdString());
+	};
+#if LIN
+	sPortalFailed = false;
+#endif
+	run(dialog);
+#if LIN
+	if (sPortalFailed)
+	{
+		LOG_MSG("W/The desktop portal can't show its file dialog, so Qt's own is used: %s\n", inPrompt);
+		QFileDialog own;			// a new one, as the other can't change any more
+		SetUpPicker(own, inType, inMulti, inPrompt, inAction, initialPath);
+		own.setOption(QFileDialog::DontUseNativeDialog);
+		run(own);
+	}
+#endif
 	return files;
 }
 

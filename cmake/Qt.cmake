@@ -14,11 +14,13 @@ if(LINUX)
 		wayland-decoration-client/libbradient.a
 		xcbglintegrations/libqxcb-egl-integration.a
 		platforminputcontexts/libcomposeplatforminputcontextplugin.a
+		platformthemes/libqxdgdesktopportal.a
 	)
 	set(QT_PLUGIN_TARGETS
 		Qt6::QXcbIntegrationPlugin
 		Qt6::XcbQpaPrivate
 		Qt6::WaylandClient
+		Qt6::DBus
 		wayland::wayland-cursor
 		wayland::wayland-egl
 		egl::egl
@@ -49,8 +51,8 @@ function(xpt_use_qt target)
 		Qt6::Core
 		opengl::opengl
 	)
-	# For private/qkeymapper_p.h. Only headers: the code is in Qt6::Gui.
-	foreach(module QtCore QtGui)
+	# For private/qkeymapper_p.h and private/qdialog_p.h. Only headers: the code is in Qt6::Gui and Qt6::Widgets.
+	foreach(module QtCore QtGui QtWidgets)
 		set(dir "${qt_PACKAGE_FOLDER_${QT_CONFIG}}/include/${module}/${Qt6_VERSION_STRING}")
 		target_include_directories(${target} SYSTEM PRIVATE "${dir}" "${dir}/${module}")
 	endforeach()
@@ -99,6 +101,7 @@ add_executable(XWinQtTest
 	test/qt/test_dialogs.cpp
 	test/qt/test_pixelscale.cpp
 	test/qt/test_services.cpp
+	test/qt/test_portal.cpp
 	test/qt/test_tools.cpp
 	src/GUI/GUI_Clipboard.qt.cpp
 	src/GUI/GUI_Clipboard.h
