@@ -280,7 +280,6 @@ Fix direction: return whether there were problems, and let the callers tell it a
 - Mac, by reading: `access(_DELETE_OK)` in `FILE_may_replace` looks at what a symlink points to, not at the link. The question can come needlessly; nothing is lost.
 - Windows, by reading: a read-only `earth.wed.xml` whose attribute WED may not change can't be saved. Before 2026-12-29 the first two saves there worked, by moving it away.
 - Windows, by reading: `FILE_sync` forgives the errors 1, 50 and 120. A network folder with another number for "can't do that" refuses each save; the alert and the log have the number.
-- Another program that changes `earth.wed.xml` while it's open is only seen by its size and time (decision 214). The same size within the same second isn't seen, and that version is lost at the second save.
 - If `earth.wed.xml` is damaged and has no backup, and somebody changes it while the document is open, WED takes it for repaired. It becomes the backup, and the second save loses it. The same if the
   disk goes away during a Revert, just after WED has found the damaged file. Both found by a search over the real code.
 - If `stat` alone fails on a file that is there, `Save` can still take a repaired file for a damaged one or the other way round. Only a network drive that stutters could do that.

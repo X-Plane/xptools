@@ -145,7 +145,8 @@ private:
 	// other: the name of a file that another program has put there, and that we have kept
 	string				PutInPlace(const string& new_file, const string& xml, const string& backup, bool& no_backup, bool& no_right, string& other);
 	string				WriteOverMainFile(const string& xml, const string& backup, const char * why, string& left_out, bool& cancelled);		// asks first
-	string				LeftFile(const string& backup);			// A sentence about a complete file that a save has left, "" if there is none. backup: if good
+	string				LeftFile(const string& backup, bool question);	// About a complete file that a save has left, "" if there is none. backup: if good.
+															// question: the user can click "Cancel"
 	string				WriteXML(FILE * fi);					// Returns the properties that it had to leave out, a line for each
 	string				ReadXML(const string& fname, bool keep);		// Replaces the content, as one command. Returns the error,
 															// "" if none. After an error, and if !keep, all is as before.
@@ -159,8 +160,8 @@ private:
 	bool				mOnDisk;
 	bool				mPrefsChanged;
 	main_file_t			mMainFile;
-	long long			mMainFileSize;			// Size (-1 if unknown) and time of the file that mMainFile is about. If it has
-	time_t				mMainFileTime;			// others now, it's another file, or our cut one of unknown size. See Save.
+	long long			mMainFileSize;			// Size (-1 if unknown) and checksum (0 if it couldn't be read) of the file that mMainFile is
+	unsigned long long	mMainFileSum;			// about. If it has others now, it's another file, or our cut one of unknown size. See Save.
 
 	bool				mToldNoBackup;			// the user knows that the backup couldn't be renewed
 	string				mLeftOut;				// What the user has been told about: the last one from WriteXML

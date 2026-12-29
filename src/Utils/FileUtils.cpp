@@ -371,6 +371,38 @@ int FILE_look(const char * path)
 	return type == std::filesystem::file_type::not_found ? 0 : type == std::filesystem::file_type::none ? -1 : 1;
 }
 
+bool FILE_checksum(const char * path, long long& size, unsigned long long& sum)
+{
+	size = -1;
+	sum = 0;
+	if (file_step("read", path)) return false;
+	FILE * file = fopen(path, "rb");
+#if IBM
+	for (int n = 0; !file && _doserrno == ERROR_SHARING_VIOLATION && n < 20; ++n)		// for a moment, as in move_file
+	{
+		Sleep(50);
+		file = fopen(path, "rb");
+	}
+#endif
+	if (!file) return false;
+	vector<unsigned char> buf(1 << 16);
+	long long all = 0;
+	unsigned long long hash = 14695981039346656037ULL;				// FNV-1a
+	while (const size_t got = fread(buf.data(), 1, buf.size(), file))
+	{
+		all += got;
+		for (size_t n = 0; n < got; ++n) hash = (hash ^ buf[n]) * 1099511628211ULL;
+	}
+	const bool good = !ferror(file);
+	fclose(file);
+	if (good)
+	{
+		size = all;
+		sum = hash;
+	}
+	return good;
+}
+
 // The numbers of the disk and of the file on it, which stay when it's renamed. second is 0 if they aren't known.
 typedef std::pair<unsigned long long, unsigned long long> file_id_t;
 

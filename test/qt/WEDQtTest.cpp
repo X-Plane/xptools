@@ -5787,7 +5787,7 @@ private Q_SLOTS:
 			QByteArrayList what_next;
 			gFileStepHook = [&](const char * what, const char *) -> int
 			{
-				if (!strcmp(what, "look")) return 0;
+				if (!strcmp(what, "look") || !strcmp(what, "read")) return 0;		// read: see fileThatCantBeReadIsKept
 				during.push_back(Files(folder));
 				what_next << what;
 				if (step++ == fail)
@@ -6873,11 +6873,9 @@ private Q_SLOTS:
 		}
 		if (how == "read-only") SetReadOnly(main, false);
 
+		Change(doc);											// after the fourth change the content is none of before
+		QVERIFY(doc.d->Save() && sAlerts.isEmpty());
 		const QByteArray ours = ReadAll(doc.File());			// and now it's the same for the other WED
-		{
-			QFile f(main);										// same size and same second: WED can't see that
-			QVERIFY(f.open(QIODevice::ReadWrite) && f.setFileTime(QDateTime::currentDateTime().addSecs(-60), QFileDevice::FileModificationTime));
-		}
 		add_group();
 		QVERIFY(other.Save());
 		QCOMPARE(sAlerts.size(), 1);
@@ -6888,6 +6886,92 @@ private Q_SLOTS:
 		doc.d->Revert();										// so it's known here
 		Change(doc);
 		QVERIFY(doc.d->Save() && sAlerts.isEmpty() && !QFile::exists(folder + "/earth.wed.other3.xml"));
+	}
+
+	void onlyContentTellsOfOthers_data()
+	{
+		QTest::addColumn<bool>("content");
+		QTest::addColumn<bool>("opened");						// the last thing WED did with the file was to open it, not to save it
+		for (bool opened : { false, true })
+		{
+			QTest::addRow("another time, %s", opened ? "opened" : "saved") << false << opened;		// a sync program, a network folder with a clock of its own
+			QTest::addRow("same size and time, %s", opened ? "opened" : "saved") << true << opened;
+		}
+	}
+	void onlyContentTellsOfOthers()
+	{
+		QFETCH(bool, content);
+		QFETCH(bool, opened);
+		Doc doc;
+		SAVE_TWICE(doc);
+		if (opened)
+		{
+			CloseAll();
+			Open(doc);
+			QVERIFY(doc.d);
+		}
+		const QString main = QString::fromStdString(doc.File()), folder = Folder(doc);
+		for (int seconds : { 3600, -7200, 0 })
+		{
+			const QByteArray was = ReadAll(doc.File()), bak = Files(folder).at("earth.wed.bak.xml");
+			QByteArray theirs = was;
+			{
+				QFile f(main);
+				QVERIFY(f.open(QIODevice::ReadWrite));
+				const QDateTime time = f.fileTime(QFileDevice::FileModificationTime);
+				if (content)
+				{
+					theirs.replace("name=\"world\"", "name=\"wOrld\"");
+					QVERIFY(theirs != was && theirs.size() == was.size() && f.write(theirs) == theirs.size() && f.flush());
+				}
+				QVERIFY(f.setFileTime(content ? time : time.addSecs(seconds), QFileDevice::FileModificationTime));
+			}
+			Change(doc);
+			QVERIFY(doc.d->Save());
+			const auto now = Files(folder);
+			QCOMPARE(sAlerts.size(), int(content));
+			QCOMPARE(int(now.size()), content ? 3 : 2);
+			QVERIFY(now.at("earth.wed.bak.xml") == (content ? bak : was));
+			if (!content) continue;
+			QVERIFY2(sAlerts[0].startsWith("Saved.") && sAlerts[0].contains("earth.wed.other.xml"), qPrintable(sAlerts[0]));
+			QVERIFY(now.at("earth.wed.other.xml") == theirs);
+			break;
+		}
+	}
+
+	void fileThatCantBeReadIsKept_data()
+	{
+		QTest::addColumn<bool>("links");
+		QTest::addColumn<bool>("replace");
+		for (int can = 0; can < 4; ++can)
+			QTest::addRow("%slinks, %sreplacing", can & 1 ? "" : "no ", can & 2 ? "" : "no ") << bool(can & 1) << bool(can & 2);
+	}
+	void fileThatCantBeReadIsKept()								// so nobody knows whether it's still ours
+	{
+		QFETCH(bool, links);
+		QFETCH(bool, replace);
+		Doc doc;
+		SAVE_TWICE(doc);
+		const QString folder = Folder(doc);
+		const auto before = Files(folder);
+		gFileStepHook = [&](const char * what, const char * path) -> int
+		{
+			if (!strcmp(what, "read") && QByteArray(path).endsWith("earth.wed.xml"))	return EIO;
+			if (!links && !strcmp(what, "link"))										return 1;
+			if (!replace && !strcmp(what, "replace"))									return IBM ? 50 : EEXIST;
+			return 0;
+		};
+		Change(doc);
+		const bool saved = doc.d->Save();
+		gFileStepHook = nullptr;
+		QVERIFY(saved);
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY2(sAlerts[0].startsWith("Saved.") && sAlerts[0].contains("earth.wed.other.xml"), qPrintable(sAlerts[0]));
+		sAlerts.clear();
+		QVERIFY(Files(folder).at("earth.wed.other.xml") == before.at("earth.wed.xml") && Files(folder).at("earth.wed.bak.xml") == before.at("earth.wed.bak.xml"));
+		Change(doc);
+		QVERIFY(doc.d->Save() && sAlerts.isEmpty());			// what WED wrote itself is known all the same
+		QCOMPARE(int(Files(folder).size()), 3);
 	}
 
 	void fileChangedByOthersInFolder_data()
@@ -6972,6 +7056,26 @@ private Q_SLOTS:
 		sQuestions.clear();
 		Open(doc);
 		QVERIFY(doc.d && sQuestions.isEmpty());
+	}
+
+	void leftFileIsNamedWithoutQuestion()						// a damaged file without a backup: there is nothing to choose, so no "Cancel"
+	{
+		Doc doc;
+		SAVE_TWICE(doc);
+		const string file = doc.File();
+		const QString folder = Folder(doc);
+		CloseAll();
+		doc.d = nullptr;
+		doc.w = nullptr;
+		QVERIFY(QFile::copy(QString::fromStdString(file), folder + "/" + kNewFile) && QFile::remove(Backup(file)));
+		CutFile(file);
+		const auto before = Files(folder);
+		Open(doc);
+		QVERIFY(!doc.d && sQuestions.isEmpty() && Files(folder) == before);
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY2(sAlerts[0].contains(QString("'") + kNewFile + "'") && sAlerts[0].contains("To use it, put it in the place of earth.wed.xml yourself.") &&
+			!sAlerts[0].contains("Cancel"), qPrintable(sAlerts[0]));
+		sAlerts.clear();
 	}
 
 	void namedFileStays_data()

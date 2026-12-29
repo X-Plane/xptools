@@ -1822,13 +1822,12 @@ Decision 210 adds the file that WED may not replace.
 ## 214. Another program has changed earth.wed.xml while it's open (2026-12-29, old bugs in files)
 
 - **Question:** another WED, a sync program or an editor puts another version there. The next save made it the backup, and the second one lost it. A damaged one cost the last good backup too.
-- **Choice:** WED compares size and time with those of its last reading or saving. If they differ, that version becomes `earth.wed.other.xml` (`.other2` and so on), the backup stays, and the alert after the save says so.
+- **Choice:** WED compares the content with that of its last reading or saving (size and time until decision 216). If it differs, that version becomes `earth.wed.other.xml` (`.other2` and so on), the backup stays, and the alert after the save says so.
   Without a backup it becomes the backup too, as it can be the old one, put there by hand.
 - **Not chosen:** refusing the save, or asking. Nothing is lost this way, so the user can decide later.
 - **Also if WED started empty,** as there was no file, and one appears before the first save: two WEDs that begin the same package.
 - **Told each time it happens,** not only the first time: each file is another version. After the save the file is WED's own again, so the next save is quiet.
 - **Where WED can only write over the file** it can't keep that version. The question says so.
-- **Limits:** the same size within the same second isn't seen. A program that only changes the time gives one needless file.
 - **Reverse:** `main_other` in `WED_Document.cpp`.
 
 ## 215. A complete file of a save that was stopped is named (2026-12-29, old bugs in files)
@@ -1840,3 +1839,13 @@ Decision 210 adds the file that WED may not replace.
   and its save would delete the file. Not chosen: giving it another name, as another WED can be using it.
 - **Cost:** a complete `earth.wed.~wn` also stays if `earth.wed.xml` is good, until the user deletes it. That takes a crash in the milliseconds before it is put in place, or a disk that refused.
 - **Reverse:** `LeftFile` in `WED_Document.cpp`.
+
+## 216. Only the content tells whether another program has changed earth.wed.xml (2026-12-29, old bugs in files)
+
+- **Question:** decision 214 went by size and time. A sync program, a network folder with a clock of its own or FAT in summer time changes only the time: a false alert and a needless copy at each save. And the same size
+  within the same second wasn't seen.
+- **Choice** (proposed by the Linux session): a checksum of what WED has read or written last, compared with the file before each save. If the size differs already, WED doesn't read the file.
+- **A file that can't be read** counts as another one: it's kept as `earth.wed.other.xml`, and the backup stays. Before, it became the backup without a word.
+- **On Windows** WED waits up to a second for a file that another program holds, as a virus scanner does for a moment.
+- **Cost:** each save reads the file once more, and the new one too. The checksum is only for telling versions apart, not against somebody who makes a fitting file on purpose.
+- **Reverse:** `FILE_checksum` in `FileUtils.cpp`, `LookAtMainFile` in `WED_Document.cpp`.

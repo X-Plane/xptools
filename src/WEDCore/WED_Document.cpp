@@ -83,7 +83,7 @@ WED_Document::WED_Document(
 	mPrefsChanged(false),
 	mMainFile(main_unreadable),				// until it has been read
 	mMainFileSize(-1),
-	mMainFileTime(0),
+	mMainFileSum(0),
 	mToldNoBackup(false),
 	mUndo(&mArchive, this),
 	mArchive(this)
@@ -334,33 +334,35 @@ static string	cant_replace(const string& xml, int err)
 	return kNotSaved + ("WED can't replace '" + xml + "': " + error + ". Close other programs that use it, check the permissions of the file and its folder, then save again.");
 }
 
-static void	size_and_time(const string& path, long long& size, time_t& time)
-{
-	struct stat s;
-	const bool known = FILE_get_file_meta_data((const char *) FILE_case_correct_path(path.c_str()), s) == 0;
-	size = known ? s.st_size : -1;
-	time = known ? s.st_mtime : 0;
-}
-
 void	WED_Document::SetMainFile(main_file_t what)
 {
 	mMainFile = what;
-	size_and_time(mFilePath + ".xml", mMainFileSize, mMainFileTime);
+	const string xml((const char *) FILE_case_correct_path((mFilePath + ".xml").c_str()));
+	struct stat s;
+	if (!FILE_checksum(xml.c_str(), mMainFileSize, mMainFileSum) && FILE_get_file_meta_data(xml, s) == 0)
+		mMainFileSize = s.st_size;
 }
 
 WED_Document::main_file_t	WED_Document::LookAtMainFile(const string& xml, const string& backup)
 {
 	// Is the main file still the one that mMainFile is about? If not, somebody has put another one there, or it's our cut file after all, if the
-	// disk went away before we knew its size and time. We can't tell. So with a backup beside it that one stays, and the file is kept as well.
+	// disk went away before we could read it. We can't tell. So with a backup beside it that one stays, and the file is kept as well.
 	// Without one it can be the backup, put there by hand.
 	// If the last one was good, it's from another WED or program, and good or not. It's kept too, and the backup stays the last one that we know.
+	// Only the content counts: a sync program or a network folder can give our file another time.
 	struct stat now;
 	const bool found = FILE_get_file_meta_data(xml, now) == 0;
 	if (!found && FILE_is_link(xml.c_str())) return main_unreadable;					// a link to nothing, or to a disk that is away
-	const bool same = found && now.st_size == mMainFileSize && now.st_mtime == mMainFileTime;
-	if (mMainFile == main_good) return found && !same && mMainFileSize >= 0 ? main_other : main_good;
-	if (same) return mMainFile;
 	if (found && !mOnDisk && mMainFile == main_unreadable) return main_other;		// we have started empty, as there was none
+	bool same = found ? now.st_size == mMainFileSize : mMainFileSum != 0;
+	if (same && mMainFileSum != 0)													// else it couldn't be read, so the size is all we know
+	{
+		long long size;
+		unsigned long long sum;
+		same = FILE_checksum(xml.c_str(), size, sum) && size == mMainFileSize && sum == mMainFileSum;
+	}
+	if (mMainFile == main_good) return (same && mMainFileSum != 0) || FILE_look(xml.c_str()) == 0 ? main_good : main_other;		// also if it can't be read
+	if (same) return mMainFile;
 	return found && !FILE_exists(backup.c_str()) ? main_good : main_unreadable;
 }
 
@@ -521,10 +523,7 @@ string	WED_Document::WriteOverMainFile(const string& xml, const string& backup, 
 			if (kept) msg += "\nA complete copy is in '" + copy + "'.";
 		}
 		else
-		{
 			msg = write_error(xml, err);
-			if (main_file == mMainFile) SetMainFile(main_file);		// its time can be another one now
-		}
 	}
 	fclose(temp);
 	return msg;
@@ -570,8 +569,11 @@ bool	WED_Document::Save(void)
 	LOG_MSG("\nxml write %.3lf s\n", elapsed.count());
 	t0 = t1;
 
+	long long size = -1;
+	unsigned long long sum = 0;
 	if (msg.empty())
 	{
+		FILE_checksum(new_file.c_str(), size, sum);				// not later: another WED can replace it again at any moment
 		msg = PutInPlace(new_file, xml, bakXML, no_backup, no_right, other);
 		if (!msg.empty()) FILE_delete_file(new_file.c_str(), false);
 	}
@@ -585,6 +587,7 @@ bool	WED_Document::Save(void)
 			msg = WriteOverMainFile(xml, bakXML, no_right ? "WED may not replace or move the file of this scenery." : "WED can't make new files in the folder of this scenery.",
 				left_out, cancelled);
 			written_over = true;
+			if (msg.empty() && !cancelled) FILE_checksum(xml.c_str(), size, sum);
 		}
 	}
 
@@ -594,7 +597,9 @@ bool	WED_Document::Save(void)
 		mArchive.SetSaved();
 		mOnDisk=true;
 		mPrefsChanged=false;
-		SetMainFile(main_good);
+		mMainFile = main_good;
+		mMainFileSize = size;
+		mMainFileSum = sum;
 		if (!written_over)
 		{
 			if (const int err = FILE_sync_folder(FILE_get_dir_name(xml).c_str()))		// the files are good, so that's no reason to say "not saved"
@@ -692,7 +697,7 @@ string	WED_Document::ReadXML(const string& fname, bool keep)
 	return result;
 }
 
-string	WED_Document::LeftFile(const string& backup)
+string	WED_Document::LeftFile(const string& backup, bool question)
 {
 	struct stat s, bak;
 	const bool has_backup = !backup.empty() && FILE_get_file_meta_data(backup, bak) == 0;
@@ -709,8 +714,9 @@ string	WED_Document::LeftFile(const string& backup)
 	sort(files.rbegin(), files.rend());									// the newest first
 	for (auto& f : files)
 		if (ReadXML(f.second, false).empty())
-			return "\n\nThere is also a complete file '" + FILE_get_file_name(f.second) + "' of a save that was stopped. It can be newer.\n"
-				"To use it, click Cancel and put it in the place of earth.wed.xml yourself. If you go on, WED doesn't use it, but it stays there.";
+			return "\n\nThere is also a complete file '" + FILE_get_file_name(f.second) + "' of a save that was stopped. It can be newer.\n" + (question ?
+				"To use it, click Cancel and put it in the place of earth.wed.xml yourself. If you go on, WED doesn't use it, but it stays there." :
+				"To use it, put it in the place of earth.wed.xml yourself.");
 	return "";
 }
 
@@ -728,15 +734,15 @@ void	WED_Document::Revert(void)
 	const bool opening = GetRoot() == NULL;
 	bool from_backup = false, start_empty = false;
 	long long size;
-	time_t time;
-	size_and_time(fname, size, time);						// before reading: what is written while we read is another version
+	unsigned long long sum;
+	FILE_checksum(FILE_case_correct_path(fname.c_str()), size, sum);		// before reading: what is written while we read is another version
 	const string result = ReadXML(fname, true);
 
 	if(result.empty())
 	{
 		mMainFile = main_good;
 		mMainFileSize = size;
-		mMainFileTime = time;
+		mMainFileSum = sum;
 	}
 	else
 	{
@@ -746,8 +752,9 @@ void	WED_Document::Revert(void)
 
 		if(missing && !FILE_exists(bak.c_str()))
 		{
-			const string left = LeftFile("");
-			if(!opening || !FILE_exists(FILE_get_dir_name(fname).c_str()))		// someone has moved the files away, or the disk is away
+			const bool gone = !opening || !FILE_exists(FILE_get_dir_name(fname).c_str());
+			const string left = LeftFile("", !gone);
+			if(gone)		// someone has moved the files away, or the disk is away
 				WED_ThrowMessage((result + left).c_str());
 			if(!left.empty() && ConfirmMessage(("earth.wed.xml is missing, and there is no backup." + left).c_str(), "Start empty", "Cancel", NULL, true) == 0)
 				throw wed_cancelled_exception();
@@ -761,7 +768,7 @@ void	WED_Document::Revert(void)
 
 			// The questions come with no command open and the old content in place, as their event loop draws our window
 			const string bak_result = ReadXML(bak, false);
-			const string left = LeftFile(bak_result.empty() ? bak : "");
+			const string left = LeftFile(bak_result.empty() ? bak : "", bak_result.empty() || empty_btn);
 			if(bak_result.empty())
 			{
 				if(missing)

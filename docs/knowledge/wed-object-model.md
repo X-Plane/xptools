@@ -257,17 +257,18 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
     `earth.wed.damaged.xml`, or `.damaged2` and so on if that is taken, and WED never deletes it. The backup stays. If the file can't
     be moved, nothing is saved. A symlink to nothing counts as unreadable.
   - `main_cut` (writing over it has failed, see below): replaced. The backup stays.
-  - `main_other`: the document started empty, as there was no file, and one has appeared before the first save (`!mOnDisk`). Or it was `main_good`, but size or time aren't those of the last reading or saving any more. Another WED or program has changed it, for better or worse. It becomes `earth.wed.other.xml`
+  - `main_other`: the document started empty, as there was no file, and one has appeared before the first save (`!mOnDisk`). Or it was `main_good`, but the content isn't that of the last reading or saving any more (`FILE_checksum`), or can't be read. Another WED or program has changed it, for better or worse. It becomes `earth.wed.other.xml`
     (`.other2` and so on), which WED never deletes, and the backup stays. If there is none, the file becomes the backup too. The user hears it after the save. Never stored in `mMainFile`.
   - No file there: the new one is put in without replacing, so never over a file that WED didn't see. If it can't be renamed, it's copied: some folders let WED make files, but not
     rename or delete them.
-  - If size or time of a file that isn't `main_good` aren't those that were stored with `mMainFile`, or can't be read, it's another file: repaired by the user, or written by
+  - **Only the content counts, never the time:** a sync program or a network folder can give our own file another one. WED compares size and checksum, and reads the file only if the size is the same. If the file couldn't be read when WED opened it, the size is all there is.
+  - If those of a file that isn't `main_good` aren't what was stored with `mMainFile`, it's another file: repaired by the user, or written by
     another program and still bad. `Save` can't tell. **With a
     backup beside it, it counts as `main_unreadable`,** so both stay. Without one it's `main_good`: the user may have renamed the backup.
     So a file that is repaired in place, with the backup still there, ends as `earth.wed.damaged.xml` after the next save, not as the backup.
   - That is decided anew in each save (`LookAtMainFile`), and a save that fails leaves `mMainFile` alone.
   - `mMainFile` starts as `main_unreadable` and only becomes `main_good` when the file has been read or written. A `Revert` that finds no files, as the
-    disk is away, doesn't change it. `SetMainFile` stores size and time with it. When reading, they are taken before it.
+    disk is away, doesn't change it. Size and checksum are stored with it. When reading, they are taken before it, and when saving from the new file before it is put in place: another WED can replace the file at any moment.
   - **The names `.~wn`, `.~wn2`, `.~wo`, `.~wo2` and so on are always free ones, and none that people give their copies.** Another WED can be using the one that is there. What a dead WED has left is
     never opened, but if `earth.wed.xml` is missing or damaged, `LeftFile` names the newest complete one in the question. An incomplete `.~wn` goes a day later, after a save that worked. **A complete one is never deleted** (`is_cut`): the user can have been told of it, also in an earlier session. **`.~wo` is never cleaned up by its time:** it has that of the last save, so it looks old while another WED needs it.
   - **They are as long as `earth.wed.xml`,** so WED can save wherever that one fits into Windows' 259 characters. Where `earth.wed.bak.xml` doesn't fit there is no backup, and the user hears it once.

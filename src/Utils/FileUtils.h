@@ -146,6 +146,9 @@ void FILE_copy_permissions(const char * from, const char * to);
 // The attribute of Windows, which keeps a file from being replaced. Returns whether it was set. Does nothing on other systems.
 bool FILE_set_read_only(const char * path, bool read_only);
 
+// Size and a checksum of what is in the file, to tell versions of it apart while the program runs. If it can't be read: false, -1 and 0.
+bool FILE_checksum(const char * path, long long& size, unsigned long long& sum);
+
 // A file without a name for text, open for writing as by fopen(.., "w"). fclose deletes it.
 FILE * FILE_open_temp(void);
 // Writes such a file, which has to be XML, over another one, which keeps its links and permissions. For folders where no new file can be made.
