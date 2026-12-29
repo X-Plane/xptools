@@ -9375,6 +9375,36 @@ private Q_SLOTS:
 #endif
 	}
 
+	void uploadTextsThatCannotBeWritten()							// README.txt and COPYING of the pack
+	{
+#if HAS_GATEWAY
+		QTemporaryDir dir;
+		const string folder = dir.path().toStdString() + DIR_STR;
+		GatewayUpload upload = { "tester", "", "Hello" };
+		QCOMPARE(WED_WriteUploadTexts(folder, "Test Airport", "XTST", upload), string());
+		QVERIFY(ReadAll(folder + "README.txt").contains("Hello") && ReadAll(folder + "COPYING").contains("GNU GENERAL PUBLIC LICENSE"));
+		for (const char * name : { "README.txt", "COPYING" })
+		{
+			const QString path = dir.filePath(name);
+			{
+#if IBM
+				LockedBytes locked(path, 0);
+				QVERIFY(locked.locked);
+				QCOMPARE(WED_WriteUploadTexts(folder, "Test Airport", "XTST", upload), folder + name);
+#elif LIN
+				QVERIFY(QFile::remove(path) && QFile::link("/dev/full", path));
+				QCOMPARE(WED_WriteUploadTexts(folder, "Test Airport", "XTST", upload), folder + name);
+				QVERIFY(QFile::remove(path));
+#endif
+			}
+			QFile::remove(path);
+			QVERIFY(QDir().mkpath(path + "/full"));
+			QCOMPARE(WED_WriteUploadTexts(folder, "Test Airport", "XTST", upload), folder + name);
+			QVERIFY(QDir(path).removeRecursively());
+		}
+#endif
+	}
+
 	// 101 x 101 points from 42 N, 71.05 W, 0.001 degrees apart, all 100 m high. The rows come last, so a file that breaks off still opens.
 	static QByteArray	ElevationTiff(quint32 format = 1)
 	{

@@ -221,6 +221,57 @@ static int file_to_uu64(const string& path, string& enc)
 
 const char * const kMayHaveArrived = "The airport may have arrived all the same. Look at the Gateway before you upload it again, or it is there twice.";
 
+string WED_WriteUploadTexts(const string& folder, const string& apt_name, const string& icao, const GatewayUpload& io)
+{
+	const string readme_path = folder + "README.txt", gpl_path = folder + "COPYING";
+	FILE * readme = fopen(readme_path.c_str(),"w");
+	if(!readme) return readme_path;
+	else
+	{
+		fprintf(readme,"-------------------------------------------------------------------------------\n");
+		fprintf(readme, "%s (%s)\n", apt_name.c_str(), icao.c_str());
+		fprintf(readme,"-------------------------------------------------------------------------------\n\n");
+		fprintf(readme,"This scenery pack was downloaded from the X-Plane Scenery Gateway: \n");
+		fprintf(readme,"\n");
+		fprintf(readme,"    http://gateway.x-plane.com/\n");
+		fprintf(readme,"\n");
+		fprintf(readme,"Airport: %s (%s)\n\nUploaded by: %s.\n", apt_name.c_str(), icao.c_str(), io.user.c_str());
+		fprintf(readme,"\n");
+		fprintf(readme,"Authors Comments:\n\n%s\n\n", io.comment.c_str());
+		fprintf(readme,"Installation Instructions:\n");
+		fprintf(readme,"\n");
+		fprintf(readme,"To install this scenery, drag this entire folder into X-Plane's Custom Scenery\n");
+		fprintf(readme,"folder and re-start X-Plane.\n");
+		fprintf(readme,"\n");
+		fprintf(readme,"The scenery packs shared via the X-Plane Scenery Gateway are free software; you\n");
+		fprintf(readme,"can redistribute it and/or modify it under the terms of the GNU General Public\n");
+		fprintf(readme,"License as published by the Free Software Foundation; either version 2 of the\n");
+		fprintf(readme,"License, or (at your option) any later version.  See the included COPYING file\n");
+		fprintf(readme,"for complete terms.\n");
+		const bool ok = !ferror(readme);
+		if(fclose(readme) != 0 || !ok) return readme_path;
+	}
+
+	FILE * gpl = fopen(gpl_path.c_str(),"w");
+	if(!gpl) return gpl_path;
+	else
+	{
+		GUI_Resource gpl_res = GUI_LoadResource("COPYING");
+		if(gpl_res)
+		{
+			const char * b = GUI_GetResourceBegin(gpl_res);
+			const char * e = GUI_GetResourceEnd(gpl_res);
+
+			fwrite(b,1,e-b,gpl);
+
+			GUI_UnloadResource(gpl_res);
+		}
+		const bool ok = !ferror(gpl);
+		if(fclose(gpl) != 0 || !ok) return gpl_path;
+	}
+	return string();
+}
+
 GatewayUploadResult WED_MakeGatewayUpload(WED_Document * doc, WED_Airport * apt, const CSVParser::CSVTable& metadata, GatewayUpload& io, string& error)
 {
 	io.request.clear();
@@ -310,47 +361,9 @@ GatewayUploadResult WED_MakeGatewayUpload(WED_Document * doc, WED_Airport * apt,
 	if(!FILE_exists(pack_apt_path.c_str()))
 		return fail(pack_apt_path);
 
-	FILE * readme = fopen((preview_folder+"README.txt").c_str(),"w");
-	if(readme)
-	{
-		fprintf(readme,"-------------------------------------------------------------------------------\n");
-		fprintf(readme, "%s (%s)\n", apt_name.c_str(), icao.c_str());
-		fprintf(readme,"-------------------------------------------------------------------------------\n\n");
-		fprintf(readme,"This scenery pack was downloaded from the X-Plane Scenery Gateway: \n");
-		fprintf(readme,"\n");
-		fprintf(readme,"    http://gateway.x-plane.com/\n");
-		fprintf(readme,"\n");
-		fprintf(readme,"Airport: %s (%s)\n\nUploaded by: %s.\n", apt_name.c_str(), icao.c_str(), io.user.c_str());
-		fprintf(readme,"\n");
-		fprintf(readme,"Authors Comments:\n\n%s\n\n", io.comment.c_str());
-		fprintf(readme,"Installation Instructions:\n");
-		fprintf(readme,"\n");
-		fprintf(readme,"To install this scenery, drag this entire folder into X-Plane's Custom Scenery\n");
-		fprintf(readme,"folder and re-start X-Plane.\n");
-		fprintf(readme,"\n");
-		fprintf(readme,"The scenery packs shared via the X-Plane Scenery Gateway are free software; you\n");
-		fprintf(readme,"can redistribute it and/or modify it under the terms of the GNU General Public\n");
-		fprintf(readme,"License as published by the Free Software Foundation; either version 2 of the\n");
-		fprintf(readme,"License, or (at your option) any later version.  See the included COPYING file\n");
-		fprintf(readme,"for complete terms.\n");
-		fclose(readme);
-	}
-
-	FILE * gpl = fopen((preview_folder+"COPYING").c_str(),"w");
-	if(gpl)
-	{
-		GUI_Resource gpl_res = GUI_LoadResource("COPYING");
-		if(gpl_res)
-		{
-			const char * b = GUI_GetResourceBegin(gpl_res);
-			const char * e = GUI_GetResourceEnd(gpl_res);
-
-			fwrite(b,1,e-b,gpl);
-
-			GUI_UnloadResource(gpl_res);
-		}
-		fclose(gpl);
-	}
+	const string unwritten = WED_WriteUploadTexts(preview_folder, apt_name, icao, io);
+	if(!unwritten.empty())
+		return fail(unwritten);
 
 	if(FILE_compress_dir(preview_folder, preview_zip, icao + "_Scenery_Pack/") != 0)
 		return fail(preview_zip);
