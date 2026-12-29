@@ -6,13 +6,6 @@ When a bug is fixed, delete its entry and update the article in the same commit.
 
 ## High priority
 
-### A tree outside of the elevations of its terrain stops the export with an assert
-Seen in a test, 2026-12-29. A forest of points gets the heights from the first terrain whose bounds touch its own (`ters` in `src/WEDImportExport/WED_DSFExport.cpp`). `xy_nearest` returns
-`DEM_NO_DATA` (-32768) for a tree outside of the elevation file or in a gap of it, and nobody looks at that. The DSF writer can't take such a height: its `Assert` throws in the middle of the export.
-The `.txt` of an upload gets -32768 as the height. To decide: which height such a tree has, or leave out all heights of this forest.
-In the same place: the text for an upload has 14 numbers for each such tree, but the array has only 4. The other 10 are whatever is in memory behind it (0 in the test). 14 is only a sign for the DSF writer.
-See [wed-import-export.md](knowledge/wed-import-export.md#an-export-that-gives-up).
-
 ### macOS: Shift+Cmd+Q logs out when "Make Regular Poly" is disabled
 `src/WEDWindows/WED_Menus.cpp:122` gives this command Shift+Cmd+Q, which is also the system's shortcut for "Log Out...".
 - **Observed**, 2026-12-24, in the system log, once in each of two builds: while a test program sent keys to WED from inside the process,

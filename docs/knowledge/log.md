@@ -325,3 +325,4 @@
 2026-12-29 | fix | DSFTool says so and ends with 1 if the disk is full while it writes a DSF → dsf-library-and-dsftool.md, decision 223, punch list
 2026-12-29 | fix | A forest on elevations that can't be read stops the export, also if its terrain isn't exported → wed-import-export.md, decision 224; new on the punch list: trees outside of the elevations
 2026-12-29 | fix | The exported part of an orthophoto no longer replaces the user's picture if both names are one file → wed-import-export.md, decision 226
+2026-12-29 | fix | A tree outside of its terrain's elevations, or in a gap, stops the export before anything is written → wed-import-export.md, decision 227, punch list

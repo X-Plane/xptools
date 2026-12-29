@@ -9595,6 +9595,80 @@ private Q_SLOTS:
 		return all;
 	}
 
+	void treesWithoutElevation_data()
+	{
+		QTest::addColumn<QString>("why");
+		QTest::addColumn<QString>("to");
+		for (const char * why : { "outside", "gap", "-9999" })		// -9999 is a usual sign for a gap in such files, and no DSF can hold it
+			for (const char * to : { "package", "airport" }) QTest::addRow("%s, %s", why, to) << why << to;
+	}
+	void treesWithoutElevation()									// the writer of the DSF would throw, and an upload would say -32768 m
+	{
+#if HAS_GATEWAY
+		QFETCH(QString, why);
+		QFETCH(QString, to);
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		gExportTarget = wet_xplane_1200;
+		const string package = gPackageMgr->ComputePath(doc.name, "");
+		QByteArray elevations = ElevationTiff(2);					// signed
+		if (why != "outside")
+		{
+			const qint16 none = why == "gap" ? -32768 : -9999;
+			for (int at = elevations.size() - 101 * 101 * 2; at < elevations.size(); at += 2) memcpy(elevations.data() + at, &none, 2);
+		}
+		QFile tif(QString::fromStdString(package) + "hill.tif");
+		QVERIFY(tif.open(QIODevice::WriteOnly) && tif.write(elevations) == elevations.size());
+		tif.close();
+		QImage picture(64, 64, QImage::Format_RGB32);
+		picture.fill(Qt::darkGreen);
+		QVERIFY(picture.save(QString::fromStdString(package) + "source.bmp"));
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), QByteArray(kPhoto).replace("photo.png", "source.bmp").constData()), string());
+		QCOMPARE(AddTo(apt, why == "outside" ? QByteArray(kTrees).replace("-71.018", "-71.06").constData() : kTrees), string());
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), kTerrain), string());
+		QTemporaryDir dir;
+		const string out = to == "package" ? package : dir.path().toStdString() + DIR_STR;
+		WED_Thing * root = to == "package" ? WED_GetWorld(doc.d) : apt;
+		auto says = [&](const set<WED_Thing *>& problems, const string& error)
+		{
+			string name;
+			if (problems.size() == 1) (*problems.begin())->GetName(name);
+			return name == "Trees" && error.find("'Trees'") != string::npos && error.find("'Hill'") != string::npos && error.find("hill.tif") != string::npos &&
+				error.find(why == "outside" ? "1 of its trees" : "3 of its trees") != string::npos;
+		};
+		set<WED_Thing *> problems;
+		string error;
+		QVERIFY2(!WED_ExportPackToPath(root, doc.d, out, problems, error), "it says that it worked");
+		QVERIFY2(says(problems, error), error.c_str());
+		for (const char * file : { "photo.dds", "photo.pol", "photo_Hill.obj", "Earth nav data/+40-080/+42-072.dsf", "Earth nav data/apt.dat" })
+			QVERIFY2(!QFile::exists(QString::fromStdString(out) + file), file);
+		if (to == "airport")
+		{
+			problems.clear();
+			error.clear();
+			QVERIFY2(!DSF_ExportAirportOverlay(doc.d, apt, out, problems, error), "it says that it worked");		// the other file of an upload
+			QVERIFY2(says(problems, error), error.c_str());
+			QVERIFY(QDir(dir.path()).entryList({ "*.txt" }).isEmpty());
+		}
+		QVERIFY(sAlerts.isEmpty());
+
+		for (int n = 0; n < WED_GetWorld(doc.d)->CountChildren(); ++n)		// what the text says
+			if (auto ter = dynamic_cast<WED_TerPlacement *>(WED_GetWorld(doc.d)->GetNthChild(n)))
+			{
+				ter->StartOperation("Hide");
+				SetHidden(ter);
+				ter->CommitOperation();
+			}
+		problems.clear();
+		error.clear();
+		QVERIFY2(WED_ExportPackToPath(root, doc.d, out, problems, error), error.c_str());
+		QVERIFY(error.empty() && problems.empty());
+#endif
+	}
+
 	void brokenElevations_data()
 	{
 		QTest::addColumn<QString>("file");
