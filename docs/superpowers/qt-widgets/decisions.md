@@ -1712,7 +1712,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **New rows in the hierarchy,** which only something like the MCP server makes while a name is being typed: the name is saved first and the tree filled just after that, as in the properties. The steps are the other change and then "Change Name".
 - **A properties panel that is hidden** ends its open edit. Before, the ticks of a set whose popup was open waited in the hidden cell until the next command.
 - **The MCP server** saves what is typed before it closes a document or exports its package. `validate` and `export_apt` don't, as they are marked read-only: they take the document as it is, and the typed text stays. `close_document` with `if_dirty: "fail"` counts a typed value as a change.
-- **Ctrl+S and Ctrl+Z do nothing while a list, a set or a sign is open.** That is Qt's: it gives shortcuts only to the popup. Nothing is lost: closing the popup saves, and the document asks before it closes. A shortcut that first closes the popup would be code against Qt.
+- **Ctrl+S and Ctrl+Z do nothing while a list, a set or a sign is open,** on Linux and Windows. That is Qt's: it gives shortcuts only to the popup. On the Mac the menu bar may get them (not tried); then the command ends the edit as usual. Nothing is lost: closing the popup saves, and the document asks before it closes. A shortcut that first closes the popup would be code against Qt.
 - **The list of problems, Update Metadata, the two imports and the upload** end no edits themselves any more. The command or the loss of the focus has done it.
 - **Reverse:** `EndAllEdits`, `WED_HierarchyPanel::SaveAndCatchUp`, `hideEvent` in `WED_PropertyPanel.qt.cpp`, and `EndEdits` in `src/WEDMCP`.
 

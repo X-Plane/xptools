@@ -272,6 +272,11 @@ void	WED_DocumentWindow::EndEdits(bool save)
 	mProperties->EndEdit(save);
 }
 
+bool	WED_DocumentWindow::HasTyped(void) const
+{
+	return mHierarchy->HasTypedName() || mProperties->HasTypedValue();
+}
+
 void	WED_DocumentWindow::EndAllEdits(void)
 {
 	const set<WED_DocumentWindow *> windows(sWindows);
@@ -521,7 +526,7 @@ int	WED_DocumentWindow::CanHandleCommand(int command, string& ioName, int& ioChe
 	case wed_MoveLast:	return WED_CanReorder(mDocument, 1,1);
 	case wed_BreakApartAgps: return WED_CanBreakApartAgps(mDocument);
 	case wed_ReplaceVehicleObj:  return WED_CanReplaceVehicleObj(WED_GetCurrentAirport(mDocument));
-	case gui_Save:		return mDocument->IsDirty() || mHierarchy->HasTypedName() || mProperties->HasTypedValue();
+	case gui_Save:		return mDocument->IsDirty() || HasTyped();
 	case gui_Revert:	return mDocument->IsDirty() && mDocument->IsOnDisk();
 
 	case gui_SelectAll:		return WED_CanSelectAll(mDocument);

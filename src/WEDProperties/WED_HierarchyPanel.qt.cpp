@@ -677,12 +677,15 @@ void	WED_HierarchyPanel::ToPrefs(IDocPrefs * prefs)
 
 void	WED_HierarchyPanel::SaveAndCatchUp(void)
 {
-	WED_AfterWriting([this, alive = QPointer<QObject>(mWidgets->focus.get())]
+	QMetaObject::invokeMethod(mWidgets->focus.get(), [this]
 	{
-		if (!alive || !mWidgets->box || mArchive->IsCommandOpen()) return;		// the end of the command comes to ReceiveMessage
-		EndEdit(true);
-		if (alive && mMissed) ReceiveMessage(mArchive, msg_ArchiveChanged, 0);
-	});
+		WED_AfterWriting([this, alive = QPointer<QObject>(mWidgets->focus.get())]
+		{
+			if (!alive || !mWidgets->box || mArchive->IsCommandOpen()) return;		// the end of the command comes to ReceiveMessage
+			EndEdit(true);
+			if (alive && mMissed) ReceiveMessage(mArchive, msg_ArchiveChanged, 0);
+		});
+	}, Qt::QueuedConnection);
 }
 
 void	WED_HierarchyPanel::ReceiveMessage(
@@ -692,8 +695,9 @@ void	WED_HierarchyPanel::ReceiveMessage(
 {
 	if (!mWidgets->box) return;
 	if (inMsg == msg_ArchiveChangedEphemerally) mWidgets->list->viewport()->update();		// for each change in a command, so no more than this. And when it is given up.
-	const bool waited = mMissed && inMsg == msg_ArchiveChangedEphemerally && !mArchive->IsCommandOpen();		// for the end of a command, which was given up
-	if (inMsg != msg_ArchiveChanged && !waited) return;
+	// The command that SaveAndCatchUp waits for was given up. Not now: no command is open in the middle of Undo and Redo either, and then the document is half restored
+	if (mMissed && inMsg == msg_ArchiveChangedEphemerally && !mArchive->IsCommandOpen()) SaveAndCatchUp();
+	if (inMsg != msg_ArchiveChanged) return;
 	if (WED_IsWriting())									// a name of ours, or something in another view
 	{
 		mMissed |= inParam;
@@ -710,7 +714,7 @@ void	WED_HierarchyPanel::ReceiveMessage(
 		if (HasTypedName() && mArchive->Fetch(mWidgets->model->GetID(mWidgets->list->currentIndex())))
 		{
 			mMissed = inParam;								// New rows close the editor. So first the name is saved, but not in this message, as that is a command.
-			QMetaObject::invokeMethod(mWidgets->focus.get(), [this] { SaveAndCatchUp(); }, Qt::QueuedConnection);
+			SaveAndCatchUp();
 			return;
 		}
 		Update(false);

@@ -209,12 +209,12 @@ def test_hierarchy_panel(scratch, library, preview, hierarchy):
     check("the facade is selected", selection() == [facade])
     def typing(letter):
         return not press(edit) and not press(letter) and name() != letter
-    check("validate changes nothing while a name is being typed", typing("v") and call("validate") and name() == "t")
+    check("validate changes nothing while a name is being typed", typing("v") and call("validate")["typing"] and name() == "t" and call("get_state")["documents"][0]["typing"])
     try:
         call("export_pack")
     except ToolError as ex:
         check("only the validation can refuse the export", ex.args[0]["error"] == "validation_failed")
-    check("export_pack saves the name", name() == "v")
+    check("export_pack saves the name", name() == "v" and not call("validate")["typing"])
     check("a tool that adds objects doesn't lose it", pick() and typing("n") and call("inject_fixture", objects=[{"class": "WED_Group", "props": {"hierarchy.name": "New"}}])
           and any(name() == "n" or time.sleep(0.1) for _ in range(50)))
     pick()                                                  # before it is saved, as a selection is a change too

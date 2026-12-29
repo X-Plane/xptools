@@ -140,7 +140,9 @@ static void	validate(WED_MCPCall& call, const Json::Value& args)
 
 	validation_error_vector msgs;
 	validation_result_t res = WED_ValidateApt(doc, NULL, root, true, validate_only, &msgs);
-	call.Reply(validation_json(res, msgs));
+	Json::Value r = validation_json(res, msgs);
+	r["typing"] = win->HasTyped();
+	call.Reply(r);
 }
 
 static void	export_apt(WED_MCPCall& call, const Json::Value& args)
@@ -158,6 +160,7 @@ static void	export_apt(WED_MCPCall& call, const Json::Value& args)
 	validation_error_vector msgs;
 	validation_result_t res = WED_ValidateApt(doc, NULL, root, true, validate_only, &msgs);
 	Json::Value r = validation_json(res, msgs);
+	r["typing"] = win->HasTyped();
 	if (res == validation_errors)
 	{
 		call.Error("validation_failed", "Validation errors - nothing was exported.", r);
@@ -200,9 +203,9 @@ static void	export_pack(WED_MCPCall& call, const Json::Value& args)
 {
 	WED_Document * doc; WED_DocumentWindow * win; string package;
 	if (!WED_MCP_FindDocument(call, args, doc, win, package)) return;
-	win->EndEdits(true);
 	target_override keep_target;
 	if (!apply_target(call, args)) return;
+	win->EndEdits(true);
 
 	string dir = gPackageMgr->ComputePath(package, "");
 	while (!dir.empty() && (dir.back() == '/' || dir.back() == '\\'))

@@ -118,7 +118,7 @@ compiled into every build, Release included.
 - **Documents die asynchronously.** `TryClose` → `AsyncDestroy`, and the document leaves the
   `WED_StartWindow::sDocs` list only on `msg_DocumentDestroyed`, a later loop pass. `close_document` replies only
   once the document is gone.
-- **A user can have typed something without Return.** `close_document` and `export_pack` save that first (`WED_DocumentWindow::EndEdits`), `close_document` before it looks at `if_dirty`. `validate` and `export_apt` are read-only, so they take the document as it is, and the typing goes on. After the tools that change
+- **A user can have typed something without Return.** `close_document` and `export_pack` save that first (`WED_DocumentWindow::EndEdits`), `close_document` before it looks at `if_dirty`. `validate` and `export_apt` are read-only, so they take the document as it is, and the typing goes on. `typing` in their answers, and in each summary of a document (`get_state` has it too), says that something typed isn't in the document yet. After the tools that change
   objects or the selection the panels save it themselves, as a step after that of the tool. A new tool that saves the document or writes its package has to call `EndEdits`, and then isn't read-only.
 - **Opening a package goes through `WED_StartWindow::OpenPackage`**, which keeps the list of open documents
   (`sDocs`, `IsOpen`). Don't construct `WED_Document` / `WED_DocumentWindow` directly.

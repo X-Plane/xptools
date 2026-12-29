@@ -65,6 +65,7 @@ Json::Value	WED_MCP_DocSummary(WED_Document * doc, WED_DocumentWindow * win, con
 	d["package"] = package;
 	d["active"] = win->IsActiveNow();
 	d["dirty"] = doc->IsDirty();
+	d["typing"] = win->HasTyped();
 	WED_UndoMgr * um = doc->GetUndoMgr();
 	vector<string> names;
 	um->GetUndoNames(names);

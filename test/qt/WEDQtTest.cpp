@@ -897,7 +897,14 @@ private Q_SLOTS:
 		table.Show();
 
 		QWindow * win = w.mImpl->windowHandle();
-		auto click = [&](QPoint p, int delay) { QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, p, delay); };
+		// Not QTest::mouseClick, which runs the event loop after each: a move of the real mouse that comes in there makes Qt forget the first click (processMouseEvent),
+		// and under load the system can tell late that the window has come up under it
+		auto click = [&](QPoint p, int delay)
+		{
+			for (bool down : { true, false })
+				qt_handleMouseEvent(win, p, win->mapToGlobal(p), down ? Qt::LeftButton : Qt::NoButton, Qt::LeftButton, down ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease, Qt::NoModifier, QTest::lastMouseTimestamp += max(delay, 1));
+			if (delay < 0) QTest::lastMouseTimestamp += 2 * QApplication::doubleClickInterval();
+		};
 		auto doubles = [&] { int n = cells.doubles; cells.doubles = 0; return n; };
 		const QPoint in(150, 150), slow_in(250, 150);			// the middle of a cell of 100 x 100
 
@@ -6543,8 +6550,9 @@ private Q_SLOTS:
 		Doc doc;
 		SAVE_TWICE(doc);
 	#if LIN
-		// Version 2, then kind, rights and number of each: owner rw, user 65534 rw, group r, at most rw, all others none
-		const uint32_t none = 0xFFFFFFFF, list[] = { 2, 1 | 6 << 16, none, 2 | 6 << 16, 65534, 4 | 4 << 16, none, 0x10 | 6 << 16, none, 0x20, none };
+		// Version 2, then kind, rights and number of each: owner rw, this user once more rw, group r, at most rw, all others none.
+		// Another user's number isn't known inside bwrap (SOFTWARE of headless.sh), and is refused there.
+		const uint32_t none = 0xFFFFFFFF, list[] = { 2, 1 | 6 << 16, none, 2 | 6 << 16, getuid(), 4 | 4 << 16, none, 0x10 | 6 << 16, none, 0x20, none };
 		if (setxattr(doc.File().c_str(), "system.posix_acl_access", list, sizeof(list), 0) != 0) QSKIP("no access lists on this disk");
 		auto look = [&]
 		{
@@ -13201,7 +13209,10 @@ private Q_SLOTS:
 		}
 		gApplication->HandleCommand(gui_Prefs);
 		QVERIFY(ShownDialog());
-		if (open)	QVERIFY(Properties(docs[2]).Field());	// no event yet that tells of the dialog
+		if (open)											// no event yet that tells of the dialog. The Mac and Windows may tell it at once
+		{
+			if (!Properties(docs[2]).Field()) qInfo("the dialog has closed the field already");
+		}
 		else		WaitForSystem(ShownDialog());			// as for a user: then a document becomes active after it, which it needs, see GUI_TextTable::EndAllEdits
 		Paints paints[3];
 		if (!option)
@@ -13224,7 +13235,7 @@ private Q_SLOTS:
 			docs[n].Key(Qt::Key_Return);
 			QVERIFY2(fabs(length(docs[n]) - want[n]) < 0.06, qPrintable(QString("document %1: %2 m, not %3").arg(n).arg(length(docs[n])).arg(want[n])));
 		}
-		if (option) return;									// that isn't in the document
+		if (option) return;									// a pref of the document, so no step
 		if (open) Front(docs[typed]);
 		docs[typed].Key(Qt::Key_Z, Qt::ControlModifier);	// one step, and only in this document
 		want[typed] = before;
@@ -16964,7 +16975,7 @@ private Q_SLOTS:
 	void nameIsKeptWhenRowsChange_data()
 	{
 		QTest::addColumn<QString>("edits");
-		for (const char * how : { "new", "gone", "it goes", "in a gesture", "in a gesture that is kept" }) QTest::newRow(how) << "Hangar";
+		for (const char * how : { "new", "gone", "it goes", "in a gesture", "in a gesture that is kept", "in a gesture, after Escape" }) QTest::newRow(how) << "Hangar";
 		QTest::newRow("new, and the name is refused") << "09/27";
 	}
 	void nameIsKeptWhenRowsChange()							// by something that is no command of the window and takes no focus, as the MCP server does it
@@ -17005,10 +17016,15 @@ private Q_SLOTS:
 				doc.Find("Tower")->SetName("Tower 2");			// makes no rows
 				archive->CommitCommand();
 			}
-			else archive->AbortCommand();
-			QTRY_VERIFY(!tree.Editor());
+			else
+			{
+				if (how.contains("Escape")) doc.Key(Qt::Key_Escape);
+				archive->AbortCommand();
+				QVERIFY(!tree.Rows().contains("New"));			// not in the message: that of Undo comes while things are half restored
+			}
+			QTRY_VERIFY(!tree.Editor() && (how.contains("go") || tree.Rows().contains("New")));
 		});
-		const bool kept = how != "it goes" && !how.contains("refused");
+		const bool kept = how != "it goes" && !how.contains("refused") && !how.contains("Escape");
 		QStringList want("Other");
 		if (how.endsWith("kept"))	want << "Gesture";
 		if (kept)					want << "Change Name";
