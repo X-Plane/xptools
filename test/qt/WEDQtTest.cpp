@@ -27946,11 +27946,16 @@ static QStringList	TestsOf(const QMetaObject& tests)
 	return names;
 }
 
-// Leaves of what would run only every n-th test function, in the same order, always with all of its rows. Those that measure how long
-// something takes are in none of these parts, but in one of their own, "alone". False if WEDQTTEST_PART makes no sense.
+// Leaves of what would run only every n-th test function, in the same order, always with all of its rows. The longest are dealt out first, so that no part
+// gets several. Those that measure how long something takes are in none of these parts, but in one of their own, "alone". False if WEDQTTEST_PART makes no sense.
 static bool	TakePart(bool run[2], QStringList args[2])
 {
 	static const QStringList measure_time = { "bigHierarchy", "bigSelection", "bigTreeDrag", "missingObjectsCostNothingToMeasure" };
+	// Longest first, 111 to 18 seconds, as measured in 12 parts at once on Wayland. For new times: "-o times.xml,junitxml -o -,txt" as arguments of each part
+	static const QStringList longest = { "listEdits", "oldWindowPrefsStay", "dsfBadNumbers", "failedSave", "dsfTextWrongOrder", "setEdits", "renameAsks",
+		"openedWithoutLibrary", "damagedAgp", "everyStepOfSaving", "storedPlaceStays", "everyShortcutWithWrongSelection", "dragFromTheProperties", "backupStaysGood",
+		"numbersAsTyped", "panelsStayInTheSession", "damagedDSF", "revertDamagedFile", "oldSignEditor", "propertyWrites", "everyShortcutWithEmptySelection",
+		"uploadTimeouts", "missingFileIsAdded", "unitChangeEndsOpenEdits" };
 	const QString part = qEnvironmentVariable("WEDQTTEST_PART");
 	if (part.isNull()) return true;
 	const QRegularExpressionMatch numbers = QRegularExpression("^([0-9]{1,3})/([0-9]{1,3})$").match(part);
@@ -27972,9 +27977,16 @@ static bool	TakePart(bool run[2], QStringList args[2])
 			{
 				functions << key;
 				const bool alone = measure_time.contains(function);
+				const int place = longest.indexOf(function);
 				if (alone)												{ if (part == "alone") mine << key; }
 				else if (IBM && kUseClipboard.contains(function))		{ if (which == 1) mine << key; }
-				else if (which && shared++ % of == which - 1)			mine << key;
+				else if (!which)										{ }
+				else if (place >= 0)									// there and back again, so that the first part doesn't get the longest of each round
+				{
+					const int at = place % of;
+					if ((place / of % 2 ? of - 1 - at : at) == which - 1) mine << key;
+				}
+				else if (shared++ % of == which - 1)					mine << key;
 			}
 			if (!mine.contains(key)) continue;
 			options << name;
