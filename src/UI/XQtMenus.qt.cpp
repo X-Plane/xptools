@@ -143,7 +143,10 @@ static void	SetRole(QAction * a, int cmd)
 {
 	if (cmd == gui_About)	a->setMenuRole(QAction::AboutRole);
 	if (cmd == gui_Prefs)	a->setMenuRole(QAction::PreferencesRole);
-	if (cmd == gui_Quit)	a->setMenuRole(QAction::QuitRole);
+#if APL
+	// As long as no action takes it over, Quit in the app menu is never hidden, whatever window goes or is active. It comes as QEvent::Quit.
+	if (cmd == gui_Quit)	a->setVisible(false);
+#endif
 }
 
 static void	SetCheck(QAction * a, bool check)
@@ -221,14 +224,31 @@ static void	AddShortcuts(QMainWindow * window, QObject * owner, const XMenuModel
 			AddShortcuts(window, owner, *e.submenu, handler, taken);
 }
 
+// On the Mac Qt leaks the native items of actions that are still in a menu when it goes. The actions themselves stay: FillMenu needs
+// them as long as their menu.
+class XQtMenuBar : public QMenuBar {
+public:
+	using QMenuBar::QMenuBar;
+	~XQtMenuBar() override
+	{
+		for (QMenu * menu : findChildren<QMenu *>())
+			for (QAction * a : menu->actions())
+				menu->removeAction(a);
+	}
+};
+
 void	XQt_SetMenus(QMainWindow * window, const vector<XMenuModel *>& menus, bool visible, const XQtMenuHandler& handler)
 {
 	// We may have been called by one of the old menus, so they go later. Until then they must not have shortcuts: two
-	// actions with the same one block each other.
+	// actions with the same one block each other. Nor roles: with an old action its item in the Mac's app menu would be hidden,
+	// which is the new one's by then.
 	for (QObject * old : window->findChildren<QObject *>(kOurMenus, Qt::FindDirectChildrenOnly))
 	{
 		for (QAction * a : old->findChildren<QAction *>())
+		{
 			a->setShortcut(QKeySequence());
+			a->setMenuRole(QAction::NoRole);
+		}
 		old->setObjectName(QString());
 		old->deleteLater();
 	}
@@ -242,7 +262,7 @@ void	XQt_SetMenus(QMainWindow * window, const vector<XMenuModel *>& menus, bool 
 	QMenuBar * bar = nullptr;
 	if (visible)
 	{
-		bar = new QMenuBar(window);
+		bar = new XQtMenuBar(window);
 		bar->setObjectName(kOurMenus);
 		for (const XMenuModel * m : menus)
 			FillMenu(bar->addMenu(QString::fromStdString(m->title)), *m, shared, taken);

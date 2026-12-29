@@ -42,7 +42,15 @@ protected:
 		const bool right = strip && mImpl->toolBarArea(strip) == Qt::RightToolBarArea;
 		painter.translate(right ? width() : 0, right ? 0 : height());
 		painter.rotate(right ? 90 : -90);
+#if APL
+		// In a toolbar the Mac's style writes on a pressed button in white, also in light mode
+		const QString name = opt.text;
+		opt.text.clear();
 		painter.drawComplexControl(QStyle::CC_ToolButton, opt);
+		painter.drawItemText(opt.rect, Qt::AlignCenter | Qt::TextHideMnemonic, opt.palette, isEnabled(), name, QPalette::ButtonText);
+#else
+		painter.drawComplexControl(QStyle::CC_ToolButton, opt);
+#endif
 	}
 private:
 	XWinQtImpl *	mImpl;

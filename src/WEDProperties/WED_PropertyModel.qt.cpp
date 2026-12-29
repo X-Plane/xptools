@@ -81,10 +81,9 @@ bool	WED_PropertyModel::GetCell(const QModelIndex& at, WED_PropertyCell& out) co
 
 QVariant	WED_PropertyModel::data(const QModelIndex& at, int role) const
 {
-	if (role != Qt::DisplayRole && role != Qt::DecorationRole && role != Qt::EditRole && role != Qt::ToolTipRole && role != Qt::AccessibleTextRole && role != Qt::CheckStateRole && role != Qt::ForegroundRole) return QVariant();
+	if (role != Qt::DisplayRole && role != Qt::DecorationRole && role != Qt::EditRole && role != Qt::ToolTipRole && role != Qt::AccessibleTextRole && role != Qt::CheckStateRole) return QVariant();
 	WED_PropertyCell cell;
 	if (!GetCell(at, cell)) return QVariant();
-	if (role == Qt::ForegroundRole) return cell.can_edit ? QVariant() : QVariant(WED_PaleText(mView));
 	const bool yes_no = cell.info.prop_kind == prop_Bool;
 	if (role == Qt::CheckStateRole)
 		return yes_no ? QVariant(int(cell.val.int_val ? Qt::Checked : cell.inherited ? Qt::PartiallyChecked : Qt::Unchecked)) : QVariant();

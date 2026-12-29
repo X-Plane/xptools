@@ -17,7 +17,7 @@ class WED_PropertyModel : public QAbstractTableModel {
 public:
 	enum { AllRole = Qt::UserRole };					// setData only: for all columns. An invalid QVariant means the value that is there, also if it can't be edited there.
 
-					WED_PropertyModel(WED_Archive * archive, IResolver * resolver, QWidget * view);	// view: its parent, and for its colors. Is empty until Fill.
+					WED_PropertyModel(WED_Archive * archive, IResolver * resolver, QWidget * view);	// view: its parent, and for the size of pictures. Is empty until Fill.
 
 	bool			WouldChange(void) const;			// Fill would reset it
 	void			Fill(void);							// does nothing if it is as before. Not while WED_IsWriting().

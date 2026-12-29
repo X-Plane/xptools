@@ -423,6 +423,7 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
 - **On X11 every click arrives twice if no mouse was connected when WED started** (Qt 6.12.1, Xwayland). Not solved: point 6 in
   `docs/superpowers/poc-qt/reports/task-18-gnome-nvidia.md`.
 - **GNOME refuses to bring an older window to the front** without a fresh click (Wayland). New windows do get the keyboard.
+- On the Mac Apple's OpenGL driver keeps about 11 Metal pipelines, 0.17 MB, for each document window that was opened and closed. WED grows by 0.4 MB with each; `leaks` finds nothing, and what the rest is isn't known.
 - On the Mac an exception in `GLDraw` ends the program: it can't pass through Qt or AppKit.
 - **On Wayland a held key may arrive as press and release at once** if the window accepts text input (`WA_InputMethodEnabled`, set by
   default): Plasma 6.8 then offers accents. `IsKeyPressedNow` is false right away, which broke "period" in the 3D preview. A window that uses held
@@ -511,6 +512,8 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
   therefore has `SetNoConstraint` and a fixed least size.
 
 **The strips** at the left and right edge are two `QToolBar`s with a turned button per panel, whose action is Qt's own `toggleViewAction`.
+- On the Mac `paintEvent` draws the name itself, in the palette's `ButtonText`. `QMacStyle` writes on a pressed button in a toolbar with the menu's `HighlightedText`, which is white in
+  light mode too, on light grey (`stripCanBeRead`). The faint shadow that it puts behind the text of all buttons there, pressed or not, is gone with that. All else, and all of it on other systems, is drawn by the style.
 - A click ends an open edit first (`XWin::PanelButton`) and is ignored while `XWin::IsBusy()`. Qt's menu of panels, on a right click on
   a panel's title or the menu bar, uses the same action without either.
 - The button takes no focus. If the focus is in the panel that goes, the content gets it; Qt would choose any other widget.
@@ -731,17 +734,25 @@ on the window that has the menu (both kinds of window pass them to `GUI_Applicat
 - **Qt reports a mouse pick and a shortcut in the same way.** It matters for those refused arrows, which go to
   `KeyPressed` only if it was the key. `XQtAction` in `XQtMenus.qt.cpp` notes the shortcut event; the Mac's menu bar should send none, so
   there it asks whether the arrow key is down (not yet tried on a Mac).
-- **All windows share the items of the Mac's app menu**, About, Preferences and Quit. Qt gives them to the menu bar it set up last, also
-  that of a hidden window such as the 3D preview. So `GUI_Application::MenuPicked` handles these three commands itself, whatever window they
-  come from, and its `MenuQuery` refuses Quit while `XWin::IsBusy()`.
+- **All windows share the items of the Mac's app menu**, About and Preferences. Qt gives them to the menu bar it set up last, also
+  that of a hidden window such as the 3D preview. So `GUI_Application::MenuPicked` handles these commands itself, whatever window they
+  come from.
+- **Quit in the Mac's app menu is Qt's own item, and none of our actions may take it over** (`QuitRole`). So it isn't hidden, whatever window goes or is
+  active. AppKit runs it as the Dock's Quit: `QEvent::Quit`, `AskToQuit`. While `XWin::IsBusy()` it waits, unlike Exit on the
+  other systems, which is refused then. The "Exit" of our own menu is invisible there. While a modal window is active it is disabled, as an action of ours would be too: WED's modal dialogs have no menu
+  bar.
 - **An action gets its role only after it is in its menu.** Qt puts an item that has a role from the start straight into the app menu,
   without noting its menu bar (`QCocoaMenu::insertNative`). While a modal window is active, Qt enables only the items of that
-  window's own bar, so Quit would be disabled.
+  window's own bar, so Preferences would be disabled.
 - **Cmd+Q belongs to the app menu.** "Orthogonalize" has it too in WED's table. Qt gives it to
   both, and AppKit then ran Orthogonalize, so `XQt_SetMenus` reserves it. The menu's other keys (Cmd+`,`, Cmd+H, Option+Cmd+H)
   aren't in WED's table; a test fails if one is added.
 - **Remove a window's menu bar before making the next one.** On the Mac `QMainWindow::setMenuBar` detaches the window from whatever
   bar it has when it drops the old one, also from a new one that already has the window as its parent.
+- **Take the actions out of a menu before it is deleted** (`~XQtMenuBar`). Otherwise Qt leaks the native item of each on the Mac, 0.36 MB for
+  each document that was opened and closed. The end of an action with a role also hides its item in the app menu, even if that belongs to
+  another bar by now, so replaced menus give up their roles before the new ones come. After a close Qt shows About and Preferences again if the
+  active window has a menu bar; if it is a dialog or a floating panel, or none is active, they are hidden until one with a bar becomes active.
 - **"Emoji & Symbols" and "Start Dictation" are off on the Mac** (`NSDisabled...MenuItem`, registered in `XQt_Init` and never saved).
   AppKit adds them to the Edit menu again each time Qt sets the menu bar. Ctrl+Cmd+Space belongs to that item, so it does nothing.
 - **No commands while a popup menu, a drag or a dialog runs its loop** (`XWinQtLoop`). On the Mac shortcuts still reach the menu bar
@@ -796,6 +807,8 @@ on the window that has the menu (both kinds of window pass them to `GUI_Applicat
   on Wayland a dialog without one can vanish behind the window that it blocks.
 - On the Mac, the default button of an alert has the key Return only while the alert has the focus; before that its `keyEquivalent` is
   empty. Qt also gives Escape to a cancel button with another title than "Cancel", which AppKit doesn't.
+- **A button of a native alert has one key.** If Cancel is the default, it has Return, and Escape and Cmd+. do nothing. So `ConfirmMessage` with `cancelIsDefault` uses Qt's
+  own dialog, whose default button takes both (`harmlessDefaultTakesEscape`).
 - `QDialog::reject()` doesn't end a native Mac picker by itself: AppKit's loop also has to be woken up.
 
 ### HiDPI and scaling

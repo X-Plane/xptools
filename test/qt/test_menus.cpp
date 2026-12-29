@@ -10,13 +10,16 @@
 #include <QtTest>
 #include <QAbstractEventDispatcher>
 #include <QAction>
+#include <QDialog>
 #include <QMainWindow>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QScreen>
 #if APL
+#include <CoreGraphics/CoreGraphics.h>
 #include <objc/message.h>
+#include <qpa/qplatformmenu.h>
 #endif
 
 enum { cmd_New = GUI_APP_MENUS, cmd_Sub, cmd_Up, cmd_Down, cmd_First };
@@ -667,7 +670,8 @@ private slots:
 		for (int n = 0; n < 5; ++n)
 			QCOMPARE(a[n]->menuRole(), QAction::NoRole);
 		QCOMPARE(a[5]->menuRole(), QAction::PreferencesRole);
-		QCOMPARE(a[6]->menuRole(), QAction::QuitRole);
+		QCOMPARE(a[6]->menuRole(), QAction::NoRole);
+		QCOMPARE(a[6]->isVisible(), !APL);				// Qt has one in the app menu
 		QCOMPARE(a[7]->menuRole(), QAction::AboutRole);
 	}
 
@@ -1156,14 +1160,16 @@ private slots:
 #endif
 
 #if APL
-	void appMenuWorksInModalWindow()
+	void appMenuWorksInModalWindow()			// but for Quit, which AppKit refuses then
 	{
-		Models m;
+		static const GUI_MenuItem_t items[] = { { "&Preferences...", 0, 0, 0, gui_Prefs }, {} };
+		XMenuModel m;
+		XMenu_SetItems(m, items);
 		MenuWin below;
-		below.SetMenuBarModel(m.Bar(), true);
+		below.SetMenuBarModel({ &m }, true);
 		QVERIFY(below.Open());
 		MenuWin modal(xwin_style_visible | xwin_style_modal);
-		modal.SetMenuBarModel(m.Bar(), true);
+		modal.SetMenuBarModel({ &m }, true);
 		QVERIFY(modal.Open());
 		QVERIFY(QGuiApplication::modalWindow() == modal.Window());
 
@@ -1172,9 +1178,116 @@ private slots:
 		id bar = send(send((id) objc_getClass("NSApplication"), "sharedApplication"), "mainMenu");
 		id menu = send(item(bar, 0), "submenu");
 		send(menu, "update");
-		id quit = item(menu, long(send(menu, "numberOfItems")) - 1);
-		QCOMPARE(QString((const char *) send(send(quit, "keyEquivalent"), "UTF8String")), QString("q"));
-		QVERIFY(((bool (*)(id, SEL)) objc_msgSend)(quit, sel_registerName("isEnabled")));
+		id prefs = nil;
+		for (long n = 0; n < long(send(menu, "numberOfItems")); ++n)
+			if (QString((const char *) send(send(item(menu, n), "keyEquivalent"), "UTF8String")) == ",")
+				prefs = item(menu, n);
+		QVERIFY(prefs);
+		QVERIFY(((bool (*)(id, SEL)) objc_msgSend)(prefs, sel_registerName("isEnabled")));
+	}
+
+	void nativeItemsGoWithTheirMenus_data()
+	{
+		QTest::addColumn<QString>("how");
+		for (const char * how : { "rebuild", "rebuild in a pick", "close", "close behind a dialog" })
+			QTest::newRow(how) << how;
+	}
+	void nativeItemsGoWithTheirMenus()			// Qt leaves that to us, see ~XQtMenuBar
+	{
+		QFETCH(QString, how);
+		static const GUI_MenuItem_t app_items[] = {
+			{ "&About WED",		0,	0,					0,	gui_About },
+			{ "&Preferences...",',',	gui_ControlFlag,	0,	gui_Prefs },
+			{ "E&xit",			0,	0,					0,	gui_Quit }, {} };
+		XMenuModel app;
+		XMenu_SetItems(app, app_items);
+		Models m;
+		const vector<XMenuModel *> bar = { &m.file, &app };
+
+		auto send = [](id object, const char * name) { return ((id (*)(id, SEL)) objc_msgSend)(object, sel_registerName(name)); };
+		auto item = [](id menu, long n) { return ((id (*)(id, SEL, long)) objc_msgSend)(menu, sel_registerName("itemAtIndex:"), n); };
+		auto is = [](id object, const char * name) { return ((bool (*)(id, SEL)) objc_msgSend)(object, sel_registerName(name)); };
+		auto main_menu = [&] { return send(send((id) objc_getClass("NSApplication"), "sharedApplication"), "mainMenu"); };
+		auto app_menu = [&]						// the keys of what can be picked there, or the title without one
+		{
+			id menu = send(item(main_menu(), 0), "submenu");
+			send(menu, "update");
+			QStringList l;
+			for (long n = 0; n < long(send(menu, "numberOfItems")); ++n)
+				if (id i = item(menu, n); !is(i, "isHidden") && is(i, "isEnabled") && !is(i, "isSeparatorItem"))
+				{
+					const QString key((const char *) send(send(i, "keyEquivalent"), "UTF8String"));
+					l << (key.isEmpty() ? QString((const char *) send(send(i, "title"), "UTF8String")) : key);
+				}
+			return l;
+		};
+		int quits = 0;
+		XQtCallbacks cb;
+		cb.try_quit = [&] { ++quits; };
+		XQt_SetCallbacks(cb);
+		auto press_cmd_q = [&]					// in an event loop: outside of one AppKit would end the program
+		{
+			QEventLoop loop;
+			QTimer::singleShot(0, &loop, [&]
+			{
+				id q = ((id (*)(id, SEL, const char *)) objc_msgSend)((id) objc_getClass("NSString"), sel_registerName("stringWithUTF8String:"), "q");
+				id e = ((id (*)(id, SEL, unsigned long, CGPoint, unsigned long, double, long, id, id, id, bool, unsigned short)) objc_msgSend)(
+					(id) objc_getClass("NSEvent"), sel_registerName("keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:"),
+					10, CGPoint(), 1 << 20, 0, 0, nil, q, q, false, 12);		// NSEventTypeKeyDown, NSEventModifierFlagCommand, kVK_ANSI_Q
+				((bool (*)(id, SEL, id)) objc_msgSend)(main_menu(), sel_registerName("performKeyEquivalent:"), e);
+			});
+			QTimer::singleShot(100, &loop, &QEventLoop::quit);
+			loop.exec();
+		};
+
+		MenuWin w1;
+		w1.SetMenuBarModel(bar, true);
+		QVERIFY(w1.Open());
+		const QStringList first = app_menu();
+		QVERIFY(first.contains("About XWinQtTest") && first.contains(",") && first.contains("q"));
+		auto w2 = std::make_unique<MenuWin>();
+		w2->SetMenuBarModel(bar, true);
+		QVERIFY(w2->Open());
+
+		QList<QPointer<QPlatformMenuItem>> old;
+		for (QMenu * menu : w2->mImpl->menuBar()->findChildren<QMenu *>())
+			for (QAction * a : menu->actions())
+				old << menu->platformMenu()->menuItemForTag(quintptr(a));
+		QCOMPARE(old.size(), 11);
+		QCOMPARE(old.count(nullptr), 0);
+
+		QDialog dialog;							// without a menu bar, as Preferences
+		if (how == "close behind a dialog")
+		{
+			dialog.show();
+			dialog.activateWindow();
+			QVERIFY(QTest::qWaitForWindowActive(&dialog));
+		}
+		if (how.startsWith("close"))
+			w2.reset();
+		else if (how == "rebuild")
+			w2->SetMenuBarModel(bar, true);
+		else
+		{
+			w2->on_picked = [&] { w2->SetMenuBarModel(bar, true); };
+			const QKeySequence s = Key('N', gui_ControlFlag);
+			QTest::keyClick(w2->Window(), s[0].key(), s[0].keyboardModifiers());
+			QCOMPARE(w2->log.filter("pick").size(), 1);
+		}
+		QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		QCOMPARE(old.count(nullptr), old.size());
+
+		if (w2)
+			QCOMPARE(app_menu(), first);
+		QVERIFY(app_menu().contains("q"));		// also while no window with a menu bar is active
+		press_cmd_q();
+		QCOMPARE(quits, 1);
+		dialog.hide();
+		w1.Window()->requestActivate();
+		QVERIFY(QTest::qWaitForWindowActive(w1.Window()));
+		QCOMPARE(app_menu(), first);
+		press_cmd_q();
+		QCOMPARE(quits, 2);
 	}
 
 	void systemItemsInEditMenuDontPileUp()		// AppKit adds some for typing special characters and dictation

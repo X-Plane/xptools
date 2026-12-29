@@ -153,6 +153,7 @@ WED_MapPreviewPane::WED_MapPreviewPane(GUI_Commander * cmdr, WED_Document * docu
 
 WED_MapPreviewPane::~WED_MapPreviewPane()
 {
+	delete mPreviewLayer;
 }
 
 void WED_MapPreviewPane::SetBounds(int inBounds[4])
