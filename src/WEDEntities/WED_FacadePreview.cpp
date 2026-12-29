@@ -1148,7 +1148,7 @@ void draw_facade(ITexMgr * tman, WED_ResourceMgr * rman, const string& vpath, co
 				{
 					for (const auto& m : t.meshes) // all meshes == maximum LOD detail, all the time.
 					{
-						const GLfloat * vert_ptr = nullptr;
+						size_t vert_offs = 0;		// into the VBO, in bytes
 						if ((first == 1 || first == our_choice.indices.size()) && ppm_for_culling * t.bounds[0] > 5.0)
 						{
 							vbuf.clear();
@@ -1179,13 +1179,13 @@ void draw_facade(ITexMgr * tman, WED_ResourceMgr * rman, const string& vpath, co
 						else
 						{
 							glBindBuffer(GL_ARRAY_BUFFER, info.vert_vbo);
-							vert_ptr = ((GLfloat *) 0) + m.mesh_start;
+							vert_offs = m.mesh_start * sizeof(GLfloat);
 						}
-						glVertexPointer(  3, GL_FLOAT, 8 * sizeof(GLfloat), vert_ptr);		CHECK_GL_ERR
-						glNormalPointer(     GL_FLOAT, 8 * sizeof(GLfloat), vert_ptr + 3);	CHECK_GL_ERR
-						glTexCoordPointer(2, GL_FLOAT, 8 * sizeof(GLfloat), vert_ptr + 6);	CHECK_GL_ERR
+						glVertexPointer(  3, GL_FLOAT, 8 * sizeof(GLfloat), (void *) vert_offs);							CHECK_GL_ERR
+						glNormalPointer(     GL_FLOAT, 8 * sizeof(GLfloat), (void *) (vert_offs + 3 * sizeof(GLfloat)));	CHECK_GL_ERR
+						glTexCoordPointer(2, GL_FLOAT, 8 * sizeof(GLfloat), (void *) (vert_offs + 6 * sizeof(GLfloat)));	CHECK_GL_ERR
 						glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, info.idx_vbo);
-						glDrawElements(GL_TRIANGLES, m.idx_cnt, GL_UNSIGNED_SHORT, ((GLushort *)0) + m.idx_start); CHECK_GL_ERR
+						glDrawElements(GL_TRIANGLES, m.idx_cnt, GL_UNSIGNED_SHORT, (void *) (m.idx_start * sizeof(GLushort))); CHECK_GL_ERR
 					}
 				}
 				first++;

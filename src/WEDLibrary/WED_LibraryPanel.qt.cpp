@@ -90,7 +90,7 @@ void	LibraryModel::List(QStandardItem * folder, const string& path)
 	for (const string& vpath : children)
 	{
 		const string child = path.substr(0, top) + vpath;
-		const char * name = vpath.c_str() + vpath.rfind('/') + 1;
+		const char * name = vpath.c_str() + (vpath.rfind('/') + 1);
 		if (mLibrary->GetResourceType(vpath) == res_Directory)
 		{
 			if (QStandardItem * item = NewFolder(name, child)) folder->appendRow(item);
