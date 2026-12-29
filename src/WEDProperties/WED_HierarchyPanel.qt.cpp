@@ -99,7 +99,8 @@ protected:
 	{
 		QStyledItemDelegate::initStyleOption(option, at);
 		if (at.column() != WED_HierarchyModel::NameColumn || !(option->features & QStyleOptionViewItem::HasDecoration)) return;
-		option->text.clear();										// but it still has one, so the row is as high as the others
+		option->text.clear();
+		option->features &= ~QStyleOptionViewItem::HasDisplay;		// else Qt makes the row two pixels higher than the text
 		option->icon.addPixmap(at.data(Qt::DecorationRole).value<QPixmap>(), QIcon::Selected);		// else Qt mixes the color of the selection into it
 	}
 };

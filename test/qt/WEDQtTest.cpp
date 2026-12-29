@@ -19926,7 +19926,7 @@ private Q_SLOTS:
 			QTRY_VERIFY(!in.List() && tree.Editor());
 			QCOMPARE(tree.Editor()->text(), QString("{@Y"));
 		}), QStringList({ "Change Name", "Change Selection", "Change Name", "Change Selection", "Change Selection" }));
-		QCOMPARE(stored(red), string("{@R}{no-entry}ILS4"));
+		QCOMPARE(stored(red), string("{no-entry,@R}ILS4"));
 		QCOMPARE(stored(yellow), string("{@Y}CAB1234"));
 		doc.Key(Qt::Key_Escape);
 
@@ -19939,7 +19939,7 @@ private Q_SLOTS:
 			QTRY_VERIFY(!WED_GetCellEditor(tree.list));
 			QVERIFY(in.IsClosed() && in.HasFocus());
 			QVERIFY(tree.Rows().contains(typed ? "New0" : "Newer0"));
-			QCOMPARE(stored(red), string(typed ? "{@R}{no-entry}ILS45" : "{@R}{no-entry}ILS4"));
+			QCOMPARE(stored(red), string(typed ? "{no-entry,@R}ILS45" : "{no-entry,@R}ILS4"));
 		}
 		QVERIFY(!XWin::IsBusy());
 	}

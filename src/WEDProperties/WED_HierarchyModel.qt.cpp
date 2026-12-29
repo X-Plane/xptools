@@ -265,7 +265,7 @@ QVariant	WED_HierarchyModel::data(const QModelIndex& at, int role) const
 		thing->GetNthProperty(n, name);
 		if (role == Qt::DecorationRole)
 		{
-			// Qt keeps two pixels between pictures. So the row stays as high as the others, and signs don't touch each other.
+			// Qt makes a row two pixels higher than its picture. So it is as high as the others, and signs don't touch each other.
 			const QPixmap picture = WED_SignPicture(name.string_val, mView->fontMetrics().height() - 2, mView->devicePixelRatioF());
 			return picture.isNull() ? QVariant() : QVariant(picture);
 		}

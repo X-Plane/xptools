@@ -404,7 +404,7 @@ The model of the tree in `WED_HierarchyPanel`, which has replaced the old hierar
   Qt's ranges can go over such rows all the same, so `hasSelection()` and `range.height()` count them; ask `GetIDs`. It is paler, by `ForegroundRole`. `Fill` doesn't look at names, so a hit that is
   renamed stays until the next `Fill`.
 - A thing's name is its property "Name", which for a taxi route on a runway comes from the runway and can't be edited.
-- **A taxi sign** has its picture as `DecorationRole` (`WED_SignPicture`), two pixels less high than the text: Qt adds two to a row that is only as high as its picture, and with uniform heights the first row counts for all. `DisplayRole` is still the code, for `keyboardSearch` and a screen reader; `NameDelegate` leaves it out when it draws. An unreadable or empty code has no picture, and its text shows.
+- **A taxi sign** has its picture as `DecorationRole` (`WED_SignPicture`), two pixels less high than the text: Qt adds two to a row with a picture, and with uniform heights the first row counts for all. `DisplayRole` is still the code, for `keyboardSearch` and a screen reader; `NameDelegate` leaves it out when it draws. An unreadable or empty code has no picture, and its text shows.
 - `setData` does nothing if the text is unchanged. Otherwise a name that isn't UTF-8 would be damaged by opening and closing the editor.
 - It has no `removeRows`, on purpose, in case someone goes back to Qt's `startDrag`: after a drop that asks the model to remove the dragged rows (`QAbstractItemViewPrivate::clearOrRemove`), which WED has moved already.
 - The lock and the eye are drawn (`StateIcon`), in the color of the view's text. Strength is applied to the finished picture: with `QPainter::setOpacity`, overlaps
