@@ -330,7 +330,7 @@ A column for each selected object, a row for each property that one of them has.
 - `bigSelection` in `WEDQtTest` measures it against a plain `QStandardItemModel`.
 
 ### Table of properties (`WED_PropertyDelegate.qt.*`)
-`WED_PropertyView`, a `QTableView` of that model, and `WED_PropertyDelegate` with its editors. No window uses them yet. Everything can be edited; for a file `MakeEditor` returns null, and the view asks for one.
+`WED_PropertyView`, a `QTableView` of that model, and `WED_PropertyDelegate` with its editors. `WED_PropertyPanel` shows it; no window of WED has that yet. Everything can be edited; for a file `MakeEditor` returns null, and the view asks for one.
 - **`WED_EditView<View>` is what this table and the tree of the hierarchy share:** a view of Qt whose editors write into the document. It refuses `closeEditor` while `WED_IsWriting()`, saves and closes after that write what ended in the middle of it (`commitData`), scrolls to a cell before a key opens its editor,
   ignores a second mouse button, and makes the release itself that a question has swallowed. Put into it what both need.
 - `MakeEditor`, `SetEditor` and `GetEditor` know no table, only a `WED_PropertyCell`. `SetEditor` notes the text that it has put in, and `GetEditor` is false as long as that is still there. So a field that was only looked at saves nothing: the
@@ -396,6 +396,19 @@ A column for each selected object, a row for each property that one of them has.
   - `PressKey` says what a key does, on the sign or, for `ShortcutOverride`, on a copy: so exactly the keys that it uses are kept from menus and shortcuts. Alt with R, L, Y or B is only the color, and Alt with an arrow key is an arrow. Ctrl and Alt together (AltGr), or Option on the Mac, type what the key has there. Ctrl types nothing, and there is no copy and paste, as in the old editor. Home, End, Ctrl+A and Shift with a click do what they do in a text field.
   - For a screen reader the widget's description is the code, new at each change, and the palette's items have names with their color (`AccessibleTextRole`).
 - **Files:** `on_file(at, all)` comes from the event loop, so a dialog can run there, and not if the cell is gone by then. Never by Tab or by a repeated key.
+
+### Properties panel (`WED_PropertyPanel`)
+The choice of the map mode, and below it the table of properties, or in the mode "Texture" the texture editor. A dock panel `properties` at the right. No window of WED has it yet: the old tabs are still there. It follows `WED_HierarchyPanel` in what it owns and how it goes.
+- **It fills the table from the event loop, never in a message.** `msg_ArchiveChanged` starts a timer of 0 ms, and `Refill` first ends an open edit, which is a command: inside the message that would be one in another. The value goes to the object that it was typed for, since the model still has that one. The current cell then comes back by ID and name, or by the name alone if the object isn't selected any more, and the table doesn't scroll.
+- While something is being written `Refill` does nothing, and `WED_AfterWriting` starts the timer again. There is no note of what was missed: `WouldChange` compares, so one time too often costs little, and after an exception the next message does it.
+- A panel that can't be seen isn't filled. Its `showEvent` starts the timer. That counts behind another tab too, as `SettlePanels` hides the widget there.
+- **Whoever does something else calls `EndEdit` first,** which also ends a drag in the texture editor. **Undo and Redo with false:** they can change the selection, `Refill` would then save the typed value after them, and Redo would be gone.
+- `msg_ArchiveChangedEphemerally` comes for each change in a command, so it only redraws. After `msg_ArchiveChanged` the horizontal header is redrawn too: it has the names, and `viewport()->update()` doesn't reach it.
+- **The mode belongs to the map.** A tab sends its command, and is shown before that, so that a `ShowMode` from the map in the command has the last word. If nobody takes the command, the old tab comes back. The wheel over the tabs takes no focus, so the panel ends an open edit itself. `MakeModes` and `SetShownMode` are the only functions that know that the control is a `QTabBar`.
+- **Table and texture editor are one over the other** (`QStackedLayout::StackAll`), and the canvas is only covered, never hidden: when the first OpenGL widget appears in a floating panel, Qt can make its window anew. The covered one is disabled, for Tab, and the panel's focus proxy is the other one. Enable the new page before `setCurrentWidget` and disable the old one after it: Qt takes the focus along in between.
+- The texture editor's least width is that of its tools and options, so the panel can't be narrower in any mode.
+- The menu on a cell notes ID and name of the object, as the table can be filled again while it is open. "Copy to All Selected Objects" can't be chosen for what can't be edited, nor for a taxiway with several lines: `WED_WriteProperty` would refuse those without a word. "Remove" is there for metadata keys, for the airport that was clicked.
+- A file: the IDs, for all of them too, are noted before the dialog opens.
 
 ### Hierarchy as a Qt model (`WED_HierarchyModel.qt.*`)
 The model of the tree in `WED_HierarchyPanel`, which has replaced the old hierarchy pane.

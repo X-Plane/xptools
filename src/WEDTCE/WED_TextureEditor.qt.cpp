@@ -251,7 +251,9 @@ WED_TextureEditor::WED_TextureEditor(WED_Archive * archive, IResolver * resolver
 	column->setSizeConstraint(QLayout::SetNoConstraint);
 	column->addLayout(mBar);
 	column->addWidget(mCanvas, 1);
-	setMinimumSize(100, 100);
+	int width = tools->sizeHint().width();
+	for (QWidget * option : mOptions) width = max(width, option->sizeHint().width());
+	setMinimumSize(width + mBar->contentsMargins().left() + mBar->contentsMargins().right(), 100);		// else a narrow panel cuts off their texts
 	setFocusProxy(mCanvas);
 
 	connect(mButtons, &QButtonGroup::idToggled, this, [this](int n, bool on) { if (on) SetTool(n); });

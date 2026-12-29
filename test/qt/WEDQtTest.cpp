@@ -104,6 +104,7 @@
 #include "WED_MarqueeTool.h"
 #include "WED_PropertyDelegate.qt.h"
 #include "WED_PropertyModel.qt.h"
+#include "WED_PropertyPanel.h"
 #include "WED_SceneryPackExport.h"
 #include "WED_SearchTable.qt.h"
 #include "WED_TCE.h"
@@ -1457,6 +1458,7 @@ static std::function<void()>	sWhileAsked;	// called for each question
 static std::function<void()>	sWhileTold;		// and for each alert
 static int			sFolderAsked = 0;			// file pickers
 static string		sFolderAnswer;				// "" = cancelled
+static std::function<void()>	sWhilePicking;	// while one is open
 static QStringList	sFilesAnswer;				// to the picker for several files; empty = cancelled
 
 #if HAS_GATEWAY
@@ -1478,6 +1480,7 @@ static const PlatformModalHooks kHooks = {
 	[](int, const char *, const char *, char * path, int size, const char *)
 	{
 		++sFolderAsked;
+		if (sWhilePicking) sWhilePicking();
 		if (sFolderAnswer.empty()) return 0;
 		snprintf(path, size, "%s", sFolderAnswer.c_str());
 		return 1;
@@ -2497,6 +2500,90 @@ struct TextureWindow {
 	}
 };
 
+// A properties panel in a window of its own. Its parent takes all commands, unless a test says otherwise.
+struct PropertyPanel {
+	struct Commands : public GUI_Commander {
+		Commands(void) : GUI_Commander(nullptr) { }
+		int		HandleCommand(int command) override
+		{
+			all.push_back(command);
+			if (on_command) on_command(command);
+			return takes;
+		}
+		int		CanHandleCommand(int, string&, int&) override	{ return can; }
+		vector<int>							all;
+		std::function<void(int command)>	on_command;
+		int									can = 1, takes = 1;
+	};
+	Doc						doc;
+	Commands				commands;
+	TestWindow *			window;
+	WED_PropertyPanel *		panel;
+	QPointer<QDockWidget>	dock;
+	QTabBar *				mode;
+	WED_PropertyView *		table = nullptr;
+	WED_TextureEditor *		texture = nullptr;
+	WED_PropertyModel *		model;
+	int						resets = 0;
+
+	explicit PropertyPanel(const Doc& d, int width = 400) : doc(d)
+	{
+		const int bounds[4] = { 50, 50, 850, 650 };
+		window = new TestWindow(bounds);
+		panel = new WED_PropertyPanel(window, &commands, d.d->GetArchive(), d.d, width, 0);
+		dock = ImplOf(window)->findChild<QDockWidget *>("properties");
+		mode = dock->findChild<QTabBar *>("mode");
+		for (QWidget * w : dock->findChildren<QWidget *>())
+		{
+			if (!table) table = dynamic_cast<WED_PropertyView *>(w);
+			if (!texture) texture = dynamic_cast<WED_TextureEditor *>(w);
+		}
+		model = static_cast<WED_PropertyModel *>(table->model());
+		QObject::connect(model, &QAbstractItemModel::modelReset, table, [this] { ++resets; });
+	}
+	~PropertyPanel()
+	{
+		delete panel;
+		delete window;
+	}
+	bool		IsRight(void) const								// filled for what is selected now
+	{
+		QWidget view;
+		WED_PropertyModel now(doc.d->GetArchive(), doc.d, &view);
+		now.Fill();
+		if (now.rowCount() != model->rowCount() || now.columnCount() != model->columnCount()) return false;
+		for (int n = 0; n < now.rowCount(); ++n) if (now.GetName(n) != model->GetName(n)) return false;
+		for (int n = 0; n < now.columnCount(); ++n) if (now.GetID(n) != model->GetID(n)) return false;
+		return true;
+	}
+	QModelIndex	Find(const char * thing, const string& name) const	{ return model->Find(doc.Find(thing)->GetID(), name); }
+	QPoint		At(const QModelIndex& cell) const				// in the window that the panel is in
+	{
+		table->scrollTo(cell);
+		return table->viewport()->mapTo(table->window(), table->visualRect(cell).center());
+	}
+	void		Click(const char * thing, const string& name, Qt::KeyboardModifiers m = Qt::NoModifier) const	{ QTest::mouseClick(table->window()->windowHandle(), Qt::LeftButton, m, At(Find(thing, name))); }
+	void		Mode(int n) const
+	{
+		if (mode->rect().contains(mode->tabRect(n)))	QTest::mouseClick(mode->window()->windowHandle(), Qt::LeftButton, Qt::NoModifier, mode->mapTo(mode->window(), mode->tabRect(n).center()));
+		else											mode->setCurrentIndex(n);		// one would have to scroll there
+	}
+	QLineEdit *	Field(void) const			{ return qobject_cast<QLineEdit *>(WED_GetCellEditor(table)); }
+	bool		Type(const char * thing, const string& name, const char * text) const		// opens the field, and leaves it open
+	{
+		Click(thing, name);
+		if (!Field()) return false;
+		Field()->selectAll();
+		for (const char * c = text; *c; ++c) QTest::keyClick(table->window()->windowHandle(), *c);
+		return Field() && Field()->text() == text;
+	}
+	string		Current(void) const			// "thing: property"
+	{
+		const QModelIndex at = table->currentIndex();
+		return at.isValid() ? model->headerData(at.column(), Qt::Horizontal, Qt::DisplayRole).toString().toStdString() + ": " + model->GetName(at.row()) : string();
+	}
+};
+
 template<class T> static T *	FindEditor(const Doc& doc)		// an open one, in the pane that covers the whole window
 {
 	for (int n = 0; n < doc.w->CountChildren(); ++n)
@@ -3215,6 +3302,7 @@ private Q_SLOTS:
 		sAlertsInCommand.clear();
 		sOption.clear();
 		sWhileAsked = nullptr;
+		sWhilePicking = nullptr;
 		sWhileTold = nullptr;
 		sFolderAsked = 0;
 		sFolderAnswer.clear();
@@ -19238,6 +19326,625 @@ private Q_SLOTS:
 		else click("Taxi");
 		QCOMPARE(commands.all, vector<int>({ wed_ZoomSelection }));
 		QTRY_VERIFY(!dock);
+	}
+
+	#define PANEL(p)																													\
+		QTRY_VERIFY2((HasFocus(ImplOf((p).window)) && QApplication::activeWindow() == ImplOf((p).window)) || AskForFocus(ImplOf((p).window)), qPrintable(WhoHasFocus()));	\
+		QVERIFY((p).IsRight())
+
+	// In the airport: 09/27 with its sign and its route, and a second runway
+	void	WithRunways(const Doc& doc)
+	{
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), R"([
+			{"class": "WED_Runway", "props": {"hierarchy.name": "04/22", "line.width": 30.0, "runway.surface": "Asphalt"}, "children": [
+				{"class": "WED_RunwayNode", "props": {"point.latitude": 42.02, "point.longitude": -71.01}},
+				{"class": "WED_RunwayNode", "props": {"point.latitude": 42.03, "point.longitude": -70.99}}]}])"), string());
+	}
+	#define RUNWAYS(doc)	do { WithRunways(doc); if (QTest::currentTestFailed()) return; } while (0)
+
+	void propertyPanelRefills()
+	{
+		Doc doc = NewDoc();
+		RUNWAYS(doc);
+		SelectThings(doc, { "Hangar" });
+		PropertyPanel p(doc);
+		PANEL(p);
+		QCOMPARE(p.model->columnCount(), 1);
+		QTest::qWait(50);										// it has been shown
+		p.resets = 0;
+		auto filled = [&](int columns, int resets)
+		{
+			if (!QTest::qWaitFor([&] { return p.IsRight(); })) return false;
+			QTest::qWait(30);
+			return p.model->columnCount() == columns && std::exchange(p.resets, 0) == resets;
+		};
+		QCOMPARE(NewSteps(doc, [&] { SelectThings(doc, { "Hangar", "09/27", "Tower" }); QCOMPARE(p.resets, 0); }), QStringList("Select"));	// not in the message
+		QVERIFY(filled(3, 1));
+		doc.w->HandleCommand(gui_Undo);
+		QVERIFY(filled(1, 1));
+		doc.w->HandleCommand(gui_Redo);
+		QVERIFY(filled(3, 1));
+		SelectAt(doc, { });
+		QVERIFY(filled(0, 1));
+		doc.w->HandleCommand(gui_Undo);
+		QVERIFY(filled(3, 1));
+		doc.w->HandleCommand(gui_Clear);
+		QVERIFY(filled(0, 1));
+		doc.w->HandleCommand(gui_Undo);
+		QVERIFY(filled(3, 1));
+
+		// Values only: no reset. The header has a name too.
+		auto header = [&] { return p.table->horizontalHeader()->grab().toImage(); };
+		const QImage before = header();
+		QCOMPARE(NewSteps(doc, [&] { WED_WriteProperty({ doc.Find("Hangar") }, "Name", ValueFor(doc.Find("Hangar"), "Name", QString("Shed"))); }), QStringList("Change Name"));
+		QVERIFY(filled(3, 0));
+		Paints paints;
+		p.table->horizontalHeader()->viewport()->installEventFilter(&paints);
+		QVERIFY(header() != before);
+		doc.w->HandleCommand(gui_Undo);
+		paints.count = 0;
+		QTRY_VERIFY(paints.count);
+		QVERIFY(filled(3, 0));
+
+		// Closed, it waits
+		p.dock->close();
+		for (const char * name : { "Tower", "04/22", "09/27" }) { SelectThings(doc, { name }); QTest::qWait(20); }
+		QCOMPARE(p.resets, 0);
+		QCOMPARE(p.model->columnCount(), 3);
+		p.dock->show();
+		QVERIFY(filled(1, 1));
+		QVERIFY(!IsCommandOpen());
+	}
+
+	void propertyPanelKeepsWhatIsTyped_data()
+	{
+		QTest::addColumn<QStringList>("now");					// what is selected then
+		QTest::addColumn<string>("current");
+		QTest::newRow("same kind") << QStringList("04/22") << string("04/22: Width");
+		QTest::newRow("one more") << QStringList({ "04/22", "09/27" }) << string("09/27: Width");
+		QTest::newRow("other kind") << QStringList("Tower") << string();
+		QTest::newRow("nothing") << QStringList() << string();
+	}
+	void propertyPanelKeepsWhatIsTyped()						// for the object that it was typed for, if another one is selected then
+	{
+		QFETCH(QStringList, now);
+		QFETCH(string, current);
+		Doc doc = NewDoc();
+		RUNWAYS(doc);
+		SelectThings(doc, { "09/27" });
+		PropertyPanel p(doc);
+		PANEL(p);
+		const double other = StoredIn(doc.Find("04/22"), "line.width").asDouble();
+		QVERIFY(!p.panel->HasTypedValue());
+		p.Click("09/27", "Width");
+		QVERIFY(p.Field() && !p.panel->HasTypedValue());
+		QVERIFY(p.Type("09/27", "Width", "45.000") && !p.panel->HasTypedValue());		// the same number
+		QVERIFY(p.Type("09/27", "Width", "33"));
+		QTRY_VERIFY(p.Field()->hasFocus());
+		QVERIFY(p.panel->HasTypedValue());
+		QCOMPARE(NewSteps(doc, [&] { SelectThings(doc, now); QVERIFY(p.Field()); QTRY_VERIFY(p.IsRight()); }), QStringList({ "Select", "Change Width" }));
+		QCOMPARE(StoredIn(doc.Find("09/27"), "line.width").asDouble(), 33.0);
+		QCOMPARE(StoredIn(doc.Find("04/22"), "line.width").asDouble(), other);
+		QVERIFY(!p.Field() && !p.panel->HasTypedValue());
+		QCOMPARE(p.Current(), current);
+		QCOMPARE(QApplication::focusWidget(), p.table);
+	}
+
+	void propertyPanelEndEdit()
+	{
+		Doc doc = NewDoc();
+		RUNWAYS(doc);
+		SelectThings(doc, { "09/27" });
+		PropertyPanel p(doc);
+		PANEL(p);
+		auto width = [&] { return StoredIn(doc.Find("09/27"), "line.width").asDouble(); };
+		QVERIFY(p.Type("09/27", "Width", "33"));
+		QCOMPARE(NewSteps(doc, [&] { p.panel->EndEdit(true); QCOMPARE(width(), 33.0); }), QStringList("Change Width"));
+		QVERIFY(!p.Field());
+		QVERIFY(p.Type("09/27", "Width", "20"));
+		QCOMPARE(NewSteps(doc, [&] { p.panel->EndEdit(false); }), QStringList());
+		QCOMPARE(width(), 33.0);
+		QCOMPARE(NewSteps(doc, [&] { p.panel->EndEdit(true); p.panel->EndEdit(false); }), QStringList());
+
+		// As the window does it at Undo: redo is still there
+		QVERIFY(p.Type("09/27", "Width", "20"));
+		p.panel->EndEdit(false);
+		doc.w->HandleCommand(gui_Undo);
+		QTest::qWait(50);
+		QVERIFY(doc.d->GetUndoMgr()->HasRedo());
+		QCOMPARE(width(), 45.0);
+
+		// The object is deleted under the editor
+		QVERIFY(p.Type("09/27", "Width", "20"));
+		QCOMPARE(NewSteps(doc, [&] { doc.w->HandleCommand(gui_Clear); QTRY_VERIFY(p.IsRight()); }).size(), 1);
+		QVERIFY(!p.Field() && !p.model->columnCount() && !p.panel->HasTypedValue());
+
+		// And the panel goes with an open editor
+		doc.w->HandleCommand(gui_Undo);
+		QTRY_VERIFY(p.IsRight());
+		QVERIFY(p.Type("09/27", "Width", "20"));
+		QCOMPARE(NewSteps(doc, [&] { delete std::exchange(p.panel, nullptr); QTest::qWait(50); }), QStringList());
+		QVERIFY(p.dock && !p.model->columnCount());
+		p.Mode(tab_Texture);
+		QVERIFY(p.commands.all.empty());
+	}
+
+	void propertyPanelStaysInPlace()							// with another object of the same kind: the rows in view, and the current one
+	{
+		Doc doc = NewDoc();
+		RUNWAYS(doc);
+		SelectThings(doc, { "09/27" });
+		PropertyPanel p(doc);
+		PANEL(p);
+		ImplOf(p.window)->resize(800, 300);
+		QScrollBar * bar = p.table->verticalScrollBar();
+		QTRY_VERIFY(bar->maximum() > 5);
+		p.table->setCurrentIndex(p.Find("09/27", "Width"));
+		bar->setValue(5);
+		SelectThings(doc, { "04/22" });
+		QTRY_VERIFY(p.IsRight());
+		QTest::qWait(50);
+		QCOMPARE(p.Current(), string("04/22: Width"));
+		QCOMPARE(bar->value(), 5);
+	}
+
+	void propertyPanelModes()
+	{
+		const QStringList short_names = { "Selection", "Pavement", "Taxi", "Lights", "3D", "Exclusion", "Texture" },
+			full_names = { "Selection", "Pavement", "Taxi Routes", "Lights and Markings", "3D Objects", "Exclusions and Boundaries", "Texture" };
+		const vector<int> commands = { wed_MapSelection, wed_MapPavement, wed_MapATC, wed_MapLights, wed_Map3D, wed_MapExclusions, wed_MapTexture };
+		TextureWindow t([this] { return NewDoc(); });			// only for its library. It isn't shown
+		RUNWAYS(t.doc);
+		QCOMPARE(AddTo(WED_GetWorld(t.doc.d), TextureWindow::Photo("photo", "test/t/photo.pol", 0.25, 0.75).c_str()), string());
+		SelectThings(t.doc, { "09/27" });
+		PropertyPanel p(t.doc, 640);
+		PANEL(p);
+		QCOMPARE(p.mode->count(), int(tab_Count));
+		auto shows_texture = [&]								// 0, 1, or -1 if it is half and half
+		{
+			const QPoint middle = p.table->mapTo(p.dock->widget(), p.table->rect().center());
+			const bool texture = p.texture->isEnabled();
+			QWidget * front = p.dock->widget()->childAt(middle);
+			if (texture == p.table->isEnabled() || (front == p.texture || p.texture->isAncestorOf(front)) != texture || p.dock->widget()->focusProxy() != (texture ? static_cast<QWidget *>(p.texture) : p.table)) return -1;
+			return int(texture);
+		};
+		QCOMPARE(shows_texture(), 0);
+		for (int n = tab_Count - 1; n >= 0; --n)
+		{
+			QCOMPARE(p.mode->tabText(n), short_names[n]);
+			QCOMPARE(p.mode->tabToolTip(n), full_names[n]);
+			p.commands.all.clear();
+			p.Mode(n);
+			QCOMPARE(p.commands.all, vector<int>(1, commands[n]));
+			QCOMPARE(p.mode->currentIndex(), n);
+			QCOMPARE(shows_texture(), int(n == tab_Texture));
+		}
+
+		// The map doesn't take it
+		p.Mode(tab_ATC);
+		for (int* refuses : { &p.commands.can, &p.commands.takes })
+		{
+			*refuses = 0;
+			p.Mode(tab_Texture);
+			QCOMPARE(p.mode->currentIndex(), int(tab_ATC));
+			QCOMPARE(shows_texture(), 0);
+			*refuses = 1;
+		}
+		p.commands.on_command = [&](int) { p.panel->ShowMode(tab_Lights); };		// or goes to another one
+		p.Mode(tab_Texture);
+		QCOMPARE(p.mode->currentIndex(), int(tab_Lights));
+		p.commands.on_command = nullptr;
+
+		p.commands.all.clear();
+		for (int n : { tab_Texture, tab_Texture, tab_3D, tab_Selection })
+		{
+			p.panel->ShowMode(n);
+			QCOMPARE(p.mode->currentIndex(), n);
+			QCOMPARE(shows_texture(), int(n == tab_Texture));
+		}
+		QVERIFY(p.commands.all.empty());
+
+		// A value that is typed is saved before the command. A click takes the focus, but the wheel over the tabs doesn't
+		double width = 30;
+		p.commands.on_command = [&](int) { QCOMPARE(StoredIn(t.doc.Find("09/27"), "line.width").asDouble(), width); };
+		for (bool click : { true, false })
+		{
+			width += 3;
+			QVERIFY(p.Type("09/27", "Width", QByteArray::number(width).constData()));
+			QCOMPARE(NewSteps(t.doc, [&]
+			{
+				if (click)	p.Mode(tab_Pavement);
+				else		p.mode->setCurrentIndex(tab_ATC);
+			}), QStringList("Change Width"));
+		}
+		p.commands.on_command = nullptr;
+		QVERIFY(!p.Field());
+		QCOMPARE(QApplication::focusWidget(), p.table);
+		p.Mode(tab_Texture);
+		QVERIFY(QApplication::focusWidget() == p.texture || p.texture->isAncestorOf(QApplication::focusWidget()));
+		p.Mode(tab_Selection);
+		QCOMPARE(QApplication::focusWidget(), p.table);
+	}
+
+	void propertyPanelTexture_data()
+	{
+		QTest::addColumn<bool>("floats");
+		QTest::newRow("docked") << false;
+		QTest::newRow("floating") << true;
+	}
+	void propertyPanelTexture()
+	{
+		QFETCH(bool, floats);
+		TextureWindow t([this] { return NewDoc(); });			// only for its library, and where a point of the texture is
+		RUNWAYS(t.doc);
+		QCOMPARE(AddTo(WED_GetWorld(t.doc.d), TextureWindow::Photo("photo", "test/t/photo.pol", 0.25, 0.75).c_str()), string());
+		SelectThings(t.doc, { "photo" });
+		PropertyPanel p(t.doc);
+		PANEL(p);
+		if (floats)
+		{
+			p.dock->setFloating(true);
+			QTRY_VERIFY(p.dock->isFloating() && p.dock->windowHandle() && p.dock->windowHandle()->isExposed());
+			p.dock->resize(420, 380);
+			QTest::qWait(300);
+		}
+		QOpenGLWidget * canvas = p.texture->findChild<QOpenGLWidget *>();
+		QPointer<QWindow> window = p.dock->window()->windowHandle();
+		int hidden = 0;
+		QObject watch;
+		connect(window, &QWindow::visibleChanged, &watch, [&](bool on) { hidden += !on; });
+		const QRect before = p.dock->geometry();
+		p.Mode(tab_Texture);
+		auto at = [&](double s, double t)						// in the window
+		{
+			const double side = qMin(canvas->width(), canvas->height());
+			return canvas->mapTo(canvas->window(), QPointF(canvas->width() / 2.0 + (s - 0.5) * side, canvas->height() / 2.0 - (t - 0.5) * side)).toPoint();
+		};
+		auto seen = [&](double s, double t)						// as the whole panel looks
+		{
+			const QImage image = p.dock->grab().toImage();
+			return image.pixelColor((QPointF(p.dock->mapFrom(canvas->window(), at(s, t))) * image.devicePixelRatio()).toPoint());
+		};
+		QTRY_VERIFY(TextureWindow::IsPhoto(seen(0.5, 0.6)));
+		QTest::qWait(200);
+		QCOMPARE(p.dock->geometry(), before);
+		QVERIFY(p.dock->isVisible() && p.dock->isFloating() == floats);
+		QVERIFY(window && window == p.dock->window()->windowHandle() && !hidden);
+
+		// Another mode in a drag: the drag is one step, before the command
+		for (bool by_map : { false, true })
+		{
+			p.panel->ShowMode(tab_Texture);
+			QTest::qWait(50);
+			for (QToolButton * b : p.texture->findChildren<QToolButton *>()) if (b->text() == "Vertex Tool") b->click();
+			const QPoint corner = at(StoredS(t.doc), 0.25);
+			QCOMPARE(NewSteps(t.doc, [&]
+			{
+				QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, corner);
+				for (int n = 1; n < 5; ++n) QTest::mouseMove(window, corner + QPoint(4 * n, 0));
+				QVERIFY(IsCommandOpen());
+				p.commands.on_command = [&](int) { QVERIFY(!IsCommandOpen()); };
+				if (by_map)	p.panel->ShowMode(tab_Lights);
+				else		QTest::keyClick(p.mode, Qt::Key_Left);
+				QVERIFY(!IsCommandOpen());
+				QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, corner);
+			}), QStringList("UVmap Modification"));
+			QVERIFY(!p.texture->isEnabled());
+		}
+		p.commands.on_command = nullptr;
+		QTRY_VERIFY(!TextureWindow::IsPhoto(seen(0.5, 0.6)));	// the table covers it
+	}
+
+	void propertyPanelNarrow()									// as narrow as it gets, the option of each texture tool can still be read
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		PropertyPanel p(doc);
+		PANEL(p);
+		ImplOf(p.window)->resizeDocks({ p.dock }, { 10 }, Qt::Horizontal);
+		QTRY_VERIFY(p.dock->width() < 400);
+		QTest::qWait(50);
+		p.panel->ShowMode(tab_Texture);
+		int looked = 0;
+		for (QToolButton * b : p.texture->findChildren<QToolButton *>())
+		{
+			b->click();
+			QTest::qWait(50);
+			QVERIFY2(b->width() >= b->sizeHint().width(), qPrintable(QString("%1 of %2 for %3").arg(b->width()).arg(b->sizeHint().width()).arg(b->text())));
+			for (QWidget * w : p.texture->findChildren<QWidget *>())
+				if ((qobject_cast<QCheckBox *>(w) || qobject_cast<QComboBox *>(w)) && w->isVisible())
+				{
+					QVERIFY2(w->width() >= w->sizeHint().width() && w->mapTo(p.texture, w->rect().bottomRight()).x() < p.texture->width(), qPrintable(QString("%1 of %2").arg(w->width()).arg(w->sizeHint().width())));
+					++looked;
+				}
+		}
+		QCOMPARE(looked, 2);
+	}
+
+	void propertyPanelGoesInItsCommand()						// the window too
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		SelectThings(doc, { "Hangar" });
+		PropertyPanel p(doc);
+		PANEL(p);
+		p.commands.on_command = [&](int)
+		{
+			delete std::exchange(p.panel, nullptr);
+			delete std::exchange(p.window, nullptr);
+		};
+		p.Mode(tab_Pavement);
+		QVERIFY(!p.panel);
+		QTRY_VERIFY(!p.dock);
+	}
+
+	// The entries of the menu on a cell, those that can't be chosen in brackets. Chooses one of them.
+	static QStringList	MenuOn(const PropertyPanel& p, const QModelIndex& cell, const QString& choose = QString())
+	{
+		QStringList all;
+		const QPoint at = p.At(cell);
+		QWindow * window = p.table->window()->windowHandle();
+		WithMenu([&]
+		{
+			for (int n = 1; n >= 0; --n) QTest::mouseMove(window, at - QPoint(n, 0));
+			if (IBM)	QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, at);
+			else		QTest::mousePress(window, Qt::RightButton, Qt::NoModifier, at);
+		}, [&](QMenu * menu)
+		{
+			if (!IBM) QTest::mouseRelease(window, Qt::RightButton, Qt::NoModifier, at);
+			for (QAction * a : menu->actions()) all << (a->isEnabled() ? a->text() : "(" + a->text() + ")");
+			for (QAction * a : menu->actions())
+				if (a->text() == choose)
+				{
+					menu->setActiveAction(a);
+					QTest::keyClick(menu, Qt::Key_Return);
+					return;
+				}
+		});
+		if (!IBM && all.isEmpty()) QTest::mouseRelease(window, Qt::RightButton, Qt::NoModifier, at);
+		return all;
+	}
+	#define COPY	"Copy to All Selected Objects"
+
+	void copyToAll()
+	{
+		Doc doc = NewDoc();
+		RUNWAYS(doc);
+		SelectThings(doc, { "09/27" });
+		PropertyPanel p(doc);
+		PANEL(p);
+		QCOMPARE(MenuOn(p, p.Find("09/27", "Width")), QStringList());	// none with one object
+		SelectThings(doc, { "09/27", "04/22", "Hangar" });
+		QTRY_VERIFY(p.IsRight());
+		auto width = [&](const char * name) { return StoredIn(doc.Find(name), "line.width").asDouble(); };
+		QCOMPARE(NewSteps(doc, [&] { QCOMPARE(MenuOn(p, p.Find("09/27", "Width")), QStringList(COPY)); }), QStringList());
+		QCOMPARE(NewSteps(doc, [&] { MenuOn(p, p.Find("09/27", "Width"), COPY); }), QStringList("Change Width"));
+		QCOMPARE(width("04/22"), 45.0);
+		doc.w->HandleCommand(gui_Undo);
+		QCOMPARE(width("04/22"), 30.0);
+		QCOMPARE(MenuOn(p, p.Find("Hangar", "Width")), QStringList());	// it has none
+
+		// A value that is still being typed in the cell, and in another one
+		QVERIFY(p.Type("09/27", "Width", "33"));
+		QCOMPARE(NewSteps(doc, [&] { MenuOn(p, p.Find("04/22", "Width"), COPY); }), QStringList({ "Change Width", "Change Width" }));
+		QCOMPARE(width("09/27"), 30.0);
+
+		// Not all that opens the menu takes the focus from a field
+		auto menu_key = [&]
+		{
+			const QPoint at = p.table->viewport()->mapFrom(p.table->window(), p.At(p.Find("09/27", "Width")));
+			QContextMenuEvent e(QContextMenuEvent::Keyboard, at, p.table->viewport()->mapToGlobal(at));
+			QCoreApplication::sendEvent(p.table->viewport(), &e);
+		};
+		QVERIFY(p.Type("09/27", "Width", "31"));
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(WithMenu(menu_key, [&](QMenu *) { QCOMPARE(width("09/27"), 31.0); QVERIFY(!p.Field()); })); }), QStringList("Change Width"));
+		doc.w->HandleCommand(gui_Undo);
+
+		// Another selection while the menu is open: the cell is gone, and nothing happens
+		const string before = doc.Content();
+		QVERIFY(WithMenu(menu_key, [&](QMenu * menu)
+		{
+			SelectThings(doc, { "Tower", "Hangar" });
+			QTRY_VERIFY(p.IsRight());
+			menu->setActiveAction(menu->actions()[0]);
+			QTest::keyClick(menu, Qt::Key_Return);
+		}));
+		QCOMPARE(NewSteps(doc, [] { }), QStringList());
+		QCOMPARE(width("04/22"), 30.0);
+		SelectThings(doc, { "09/27", "04/22", "Hangar" });
+		QVERIFY(doc.Content() == before);
+	}
+
+	void copyToAllNotPossible()
+	{
+		Doc doc = NewDoc();
+		RUNWAYS(doc);
+		RouteOnRunway(doc);
+		const int route = IdOf(doc, "WED_TaxiRoute");
+		SelectAt(doc, { dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(route)), doc.Find("Hangar") });
+		PropertyPanel p(doc);
+		PANEL(p);
+		WED_PropertyCell cell;
+		QVERIFY(p.model->GetCell(p.model->Find(route, "Name"), cell) && !cell.can_edit);
+		QCOMPARE(MenuOn(p, p.model->Find(route, "Name")), QStringList("(" COPY ")"));
+		QCOMPARE(MenuOn(p, p.Find("Hangar", "Name")), QStringList(COPY));
+
+		// Several lines: there is no telling which one is meant
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ThingsToEdit().c_str()), string());
+		SelectThings(doc, { "Mixed", "Marked" });
+		QTRY_VERIFY(p.IsRight());
+		QCOMPARE(MenuOn(p, p.Find("Mixed", "Line Attributes")), QStringList("(" COPY ")"));
+		QCOMPARE(MenuOn(p, p.Find("Marked", "Line Attributes")), QStringList(COPY));
+	}
+
+	void removeKey()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), R"([{"class": "WED_Airport", "props": {"hierarchy.name": "Second", "airport.icao": "XTWO"}}])"), string());
+		WED_Thing * apts[] = { WED_GetCurrentAirport(doc.d), doc.Find("Second") };
+		for (WED_Thing * apt : apts)
+		{
+			apt->StartCommand("Metadata");
+			static_cast<WED_Airport *>(apt)->AddMetaDataKey("city", "Delft");
+			static_cast<WED_Airport *>(apt)->AddMetaDataKey("country", "NLD");
+			apt->CommitCommand();
+		}
+		string first;
+		apts[0]->GetName(first);
+		SelectAt(doc, { apts[0], apts[1] });
+		PropertyPanel p(doc);
+		PANEL(p);
+		const string city = "City|Locality";
+		QCOMPARE(MenuOn(p, p.Find("Second", "Name")), QStringList(COPY));
+		QCOMPARE(NewSteps(doc, [&] { QCOMPARE(MenuOn(p, p.Find("Second", city), "Remove City|Locality"), QStringList({ COPY, "Remove City|Locality" })); }), QStringList("Delete Meta Data Key"));
+		WED_PropertyCell cell;
+		QVERIFY(WED_ReadProperty(doc.Find(first), city, cell));
+		QVERIFY(!WED_ReadProperty(doc.Find("Second"), city, cell));
+		QTRY_VERIFY(p.IsRight());
+		SelectAt(doc, { doc.Find(first) });
+		QTRY_VERIFY(p.IsRight());
+		QCOMPARE(NewSteps(doc, [&] { QCOMPARE(MenuOn(p, p.Find(first.c_str(), city), "Remove City|Locality"), QStringList("Remove City|Locality")); }), QStringList("Delete Meta Data Key"));
+		QTRY_VERIFY(p.IsRight());
+		QVERIFY(!p.Find(first.c_str(), city).isValid());
+	}
+
+	static string	ReferenceImage(const char * name)			// JSON. In a function, as moc stumbles over it outside.
+	{
+		string all = R"([{"class": "WED_OverlayImage", "props": {"hierarchy.name": "NAME"}, "children": [{"class": "WED_Ring", "children": [
+			{"class": "WED_TextureNode", "props": {"point.latitude": 42.01, "point.longitude": -71.02}},
+			{"class": "WED_TextureNode", "props": {"point.latitude": 42.01, "point.longitude": -71.01}},
+			{"class": "WED_TextureNode", "props": {"point.latitude": 42.02, "point.longitude": -71.01}},
+			{"class": "WED_TextureNode", "props": {"point.latitude": 42.02, "point.longitude": -71.02}}]}]}])";
+		return all.replace(all.find("NAME"), 4, name);
+	}
+	void fileProperty()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		for (const char * name : { "one", "two" }) QCOMPARE(AddTo(WED_GetWorld(doc.d), ReferenceImage(name).c_str()), string());
+		SelectThings(doc, { "one", "two" });
+		auto stored = [&](const char * name) { return StoredIn(doc.Find(name), "overlay_image.file_path").asString(); };
+		WriteInTable(doc, doc.Find("one"), "File", ValueFor(doc.Find("one"), "File", QString("img/a.png")), false);
+		const string old = stored("one");
+		QVERIFY(!old.empty() && stored("two").empty());
+		doc.w->HandleCommand(gui_Undo);
+		QVERIFY(stored("one").empty());
+
+		PropertyPanel p(doc);
+		PANEL(p);
+		const string file = APL ? QFileInfo(QString::fromStdString(gPackageMgr->ComputePath(doc.name, ""))).canonicalFilePath().toStdString() + "/img/a.png" : gPackageMgr->ComputePath(doc.name, "img/a.png");
+		sFolderAsked = 0;
+		QCOMPARE(NewSteps(doc, [&] { p.Click("one", "File"); QTRY_COMPARE(sFolderAsked, 1); }), QStringList());		// cancelled
+		sFolderAnswer = file;
+		QCOMPARE(NewSteps(doc, [&] { p.Click("one", "File"); QTRY_COMPARE(sFolderAsked, 2); }), QStringList("Change File"));
+		QCOMPARE(stored("one"), old);
+		QVERIFY(stored("two").empty());
+		doc.w->HandleCommand(gui_Undo);
+
+		sWhilePicking = [&]										// another object is selected meanwhile, and the table filled with it
+		{
+			SelectThings(doc, { "Hangar" });
+			QTRY_VERIFY(p.IsRight());
+		};
+		auto hook = qScopeGuard([] { sWhilePicking = nullptr; });
+		for (bool all : { false, true })
+		{
+			SelectThings(doc, { "one", "two" });
+			QTRY_VERIFY(p.IsRight());
+			QCOMPARE(NewSteps(doc, [&] { p.Click("two", "File", all ? Qt::ControlModifier : Qt::NoModifier); QTRY_COMPARE(sFolderAsked, 3 + all); }), QStringList({ "Select", "Change File" }));
+			QCOMPARE(stored("two"), old);
+			QCOMPARE(stored("one"), all ? old : string());
+			doc.w->HandleCommand(gui_Undo);
+			QVERIFY(stored("one").empty() && stored("two").empty());
+		}
+		sWhilePicking = [&] { delete std::exchange(p.panel, nullptr); };
+		SelectThings(doc, { "one", "two" });
+		QTRY_VERIFY(p.IsRight());
+		QCOMPARE(NewSteps(doc, [&] { p.Click("two", "File"); QTRY_COMPARE(sFolderAsked, 5); }), QStringList());
+	}
+
+	void refusedWriteOfOthers()									// it sends no message at its end. The selection has changed just before it.
+	{
+		Doc doc = NewDoc();
+		RUNWAYS(doc);
+		SelectThings(doc, { "09/27" });
+		PropertyPanel p(doc);
+		PANEL(p);
+		QTest::qWait(50);
+		p.resets = 0;
+		sAnswers = { 0 };
+		sWhileAsked = [&] { QTest::qWait(100); QCOMPARE(p.resets, 0); };
+		auto hook = qScopeGuard([] { sWhileAsked = nullptr; });
+		SelectThings(doc, { "Tower" });
+		QVERIFY(!WED_WriteProperty({ doc.Find("09/27") }, "Name", ValueFor(doc.Find("09/27"), "Name", QString("Main"))));
+		QTRY_VERIFY(p.IsRight());
+		QCOMPARE(p.resets, 1);
+	}
+
+	void propertyPanelKeepsTicks()								// of an open popup, as what is typed
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ThingsToEdit().c_str()), string());
+		SelectThings(doc, { "Zone" });
+		PropertyPanel p(doc);
+		PANEL(p);
+		KeepPopup keep;
+		p.Click("Zone", "Exclusions");
+		WED_PopupEditor * popup = dynamic_cast<WED_PopupEditor *>(WED_GetCellEditor(p.table));
+		QVERIFY(popup);
+		QListWidget * list = qobject_cast<QListWidget *>(popup->Content());
+		QVERIFY(list && !p.panel->HasTypedValue());
+		list->findItems("Beaches", Qt::MatchExactly).value(0)->setCheckState(Qt::Checked);
+		QVERIFY(p.panel->HasTypedValue());
+		keep.Stop();
+		QCOMPARE(NewSteps(doc, [&] { SelectThings(doc, { "Hangar" }); QTRY_VERIFY(p.IsRight()); }), QStringList({ "Select", "Change Exclusions" }));
+		QCOMPARE(CellOf(doc.Find("Zone"), "Exclusions").val.set_val.size(), size_t(2));
+		QTRY_VERIFY(!QApplication::activePopupWidget());
+		QTRY_COMPARE(QApplication::focusWidget(), p.table);
+	}
+
+	void writesOfOthers_data()
+	{
+		QTest::addColumn<bool>("own");							// the panel's own editor does it
+		QTest::newRow("another view") << false;
+		QTest::newRow("typed here") << true;
+	}
+	void writesOfOthers()										// a runway's new name asks, and in the loop of the question another object is selected
+	{
+		QFETCH(bool, own);
+		Doc doc = NewDoc();
+		RUNWAYS(doc);
+		SelectThings(doc, { "09/27" });
+		PropertyPanel p(doc);
+		PANEL(p);
+		if (own) QVERIFY(p.Type("09/27", "Name", "Main"));
+		int asked = 0;
+		sAnswers = { 1 };
+		sWhileAsked = [&]
+		{
+			++asked;
+			WED_GetSelect(doc.d)->Select(doc.Find("Tower"));	// in the command that is open
+			doc.d->GetArchive()->BroadcastMessage(msg_ArchiveChanged, wed_Change_Selection);
+			p.resets = 0;
+			QTest::qWait(100);
+			QVERIFY(WED_IsWriting());
+			QCOMPARE(p.resets, 0);
+			p.panel->EndEdit(true);								// nothing ends an edit now
+			QVERIFY(!own || p.Field());
+		};
+		auto hook = qScopeGuard([] { sWhileAsked = nullptr; });
+		if (own)	QTest::keyClick(p.window ? p.table->window()->windowHandle() : nullptr, Qt::Key_Return);
+		else		WED_WriteProperty({ doc.Find("09/27") }, "Name", ValueFor(doc.Find("09/27"), "Name", QString("Main")));
+		QTRY_COMPARE(asked, 1);
+		QTRY_VERIFY(p.IsRight());
+		QCOMPARE(p.resets, 1);
+		QVERIFY(doc.Find("Main") && !IsCommandOpen() && !WED_IsWriting());
+		QCOMPARE(p.Find("Tower", "Name").data().toString(), QString("Tower"));
+		QVERIFY(!p.Field());
 	}
 
 	void libraryFilter()

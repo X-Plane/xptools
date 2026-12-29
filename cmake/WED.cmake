@@ -380,6 +380,8 @@ set (WED_SOURCES
 	src/WEDProperties/WED_PropertyModel.qt.h
 	src/WEDProperties/WED_PropertyPane.cpp
 	src/WEDProperties/WED_PropertyPane.h
+	src/WEDProperties/WED_PropertyPanel.h
+	src/WEDProperties/WED_PropertyPanel.qt.cpp
 	src/WEDProperties/WED_PropertyTable.cpp
 	src/WEDProperties/WED_PropertyTable.h
 	src/WEDProperties/WED_SecondClick.qt.cpp
