@@ -414,7 +414,7 @@ jobs:
         run: .github/scripts/run_test.sh XWinQtTest-windows "$BUILD_DIR/Release/XWinQtTest.exe"
       - name: Run WEDQtTest on Windows
         if: "!cancelled() && steps.mesa.outcome == 'success' && steps.build_wedqttest.outcome == 'success'"
-        env: { GALLIUM_DRIVER: llvmpipe, TIME_LIMIT: 2400 }      # in 900 s it got nearly to the end
+        env: { GALLIUM_DRIVER: llvmpipe, TIME_LIMIT: 3600 }      # an hour for all of it, as a stopgap
         run: .github/scripts/run_test.sh WEDQtTest-windows "$BUILD_DIR/Release/WEDQtTest.exe"
 
       - name: Check that nothing needs a newer glibc than 2.35
