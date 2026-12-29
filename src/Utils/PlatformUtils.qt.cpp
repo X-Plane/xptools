@@ -25,7 +25,12 @@ decltype(&CFUserNotificationDisplayAlert)	gDisplayAlert = CFUserNotificationDisp
 
 #if LIN
 #include <QDBusConnection>
+#include <QDBusError>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
+#include <QTimer>
 #include <QElapsedTimer>
 #include <private/qdialog_p.h>
 #endif
@@ -53,23 +58,52 @@ static bool	sPortalFailed = false;		// the last file dialog was the portal's, an
 // The desktop's own dialog, or Qt's if there is no portal. Qt waits for the portal's answer for ever, even if that portal is gone.
 static int	ExecFileDialog(QDialog& dialog)
 {
-	bool gone = false;
-	QDBusServiceWatcher portal("org.freedesktop.portal.Desktop", QDBusConnection::sessionBus(), QDBusServiceWatcher::WatchForOwnerChange);
-	QObject::connect(&portal, &QDBusServiceWatcher::serviceOwnerChanged, &dialog, [&](const QString&, const QString& old)
+	bool gone = false, missed = false;
+	auto end = [&dialog](bool& why)
 	{
 		QPlatformDialogHelper * helper = static_cast<QDialogPrivate *>(QObjectPrivate::get(&dialog))->platformHelper();
-		if (old.isEmpty() || !helper) return;
-		gone = true;
+		if (!helper || !dialog.isVisible()) return;		// Qt's own dialog, or Qt has the answer already
+		why = true;
 		emit helper->reject();		// QDialog's own doesn't end Qt's loop
+	};
+	QDBusServiceWatcher portal("org.freedesktop.portal.Desktop", QDBusConnection::sessionBus(), QDBusServiceWatcher::WatchForOwnerChange);
+	QObject::connect(&portal, &QDBusServiceWatcher::serviceOwnerChanged, &dialog, [&](const QString&, const QString& old) { if (!old.isEmpty()) end(gone); });
+	// Qt listens for the answer only once it knows that the portal has taken the call. A portal that fails at once has answered by then, and Qt misses it.
+	// So listen from before the call. The answer can also be that to another request, as for a link to a help page. So ask if ours is still open: the portal
+	// lists the requests of each program, and Qt's names for those of file dialogs begin with "qt". Ask twice, as a portal that is still starting its backend doesn't
+	// list ours yet, and again if it can't say.
+	QTimer answered;
+	answered.setSingleShot(true);
+	answered.setInterval(100);
+	QElapsedTimer none;				// since ours wasn't in the list
+	QObject::connect(&answered, &QTimer::timeout, &dialog, [&]
+	{
+		const QString path = "/org/freedesktop/portal/desktop/request/" + QDBusConnection::sessionBus().baseService().mid(1).replace('.', '_');
+		QDBusPendingCallWatcher * requests = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(
+			QDBusMessage::createMethodCall("org.freedesktop.portal.Desktop", path, "org.freedesktop.DBus.Introspectable", "Introspect"), 2000), &answered);
+		QObject::connect(requests, &QDBusPendingCallWatcher::finished, &dialog, [&, requests]
+		{
+			const QDBusPendingReply<QString> list = *requests;
+			const QDBusError::ErrorType error = list.error().type();		// NoError if there is none
+			if (error != QDBusError::NoError && error != QDBusError::UnknownObject && error != QDBusError::UnknownMethod)	answered.start(1000);
+			else if (list.isValid() && list.value().contains("<node name=\"qt"))	none.invalidate();
+			else if (none.isValid() && none.elapsed() > 900)						end(missed);
+			else
+			{
+				if (!none.isValid()) none.start();
+				answered.start(1000);
+			}
+		});
 	});
+	QDBusConnection::sessionBus().connect("org.freedesktop.portal.Desktop", QString(), "org.freedesktop.portal.Request", "Response", &answered, SLOT(start()));
 	QElapsedTimer clock;
 	clock.start();
 	const int result = dialog.exec();
 	const qint64 ms = clock.elapsed();
 	// If the portal can't show its dialog, the answer is like that to a user who closes it. But no user is that fast.
 	const bool rejected = result == QDialog::Rejected && dialog.testAttribute(Qt::WA_DontShowOnScreen);
-	if (rejected) LOG_MSG("I/File dialog of the desktop portal ended without a file after %d ms%s\n", (int) ms, gone ? ", as the portal went away" : "");
-	sPortalFailed = rejected && (gone || ms < 500);
+	if (rejected) LOG_MSG("I/File dialog of the desktop portal ended without a file after %d ms%s\n", (int) ms, gone ? ", as the portal went away" : missed ? ", as Qt has missed the answer" : "");
+	sPortalFailed = rejected && (gone || missed || ms < 500);
 	return result;
 }
 #endif
