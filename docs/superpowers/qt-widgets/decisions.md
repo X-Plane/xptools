@@ -2105,7 +2105,7 @@ Decision 210 adds the file that WED may not replace.
 ## 243. Panels can be put beside each other (2026-12-29, user's review)
 
 - **Question:** two panels at one side could only be below each other, or tabs. Is more than Qt's `AllowNestedDocks` needed?
-- **Choice:** no, that option is all. Stored layouts, Restore Frames, the strip and the room for the map work with it as they are.
+- **Choice:** no, that option is all. Stored layouts, Restore Frames and the strip work with it as they are. The widths after a drop didn't: see decision 251.
 - **What changes for a user:** over a panel there are more places to drop another one: at each edge it goes beside, above or below it, and in the middle it becomes a tab.
 - **Reverse:** `setDockOptions` in `XWin.qt.cpp`.
 
@@ -2141,6 +2141,22 @@ Decision 210 adds the file that WED may not replace.
 - **`WED_SecondClick` stays:** the second press of a double click now comes beside the list, where Qt closes it, and decision 161 wants it open. On the Mac, and where there is no room, the list still covers the cell.
 - **Who notices:** on Linux lists no longer lie over their box, have a scroll bar instead of arrows, and mark the current choice by its color only, without a check mark.
 - **Reverse:** `XQtStyle::styleHint`, and `setMaxVisibleItems` in `MakeChoices` and `WED_LibraryPanel`.
+
+## 251. A panel that moves takes from the map and gives to it, not to its neighbours (2026-12-29, user's review)
+
+- **Question:** Qt gives a panel that is dropped beside another one half of that one's width. The properties then had 179 on a Mac, in a window 2056 wide, with their tabs and values cut. When one of the two leaves, Qt gives its room to
+  the other one, not to the map. The maintainer wants the map to pay in the first case, and to get the room back in the second.
+- **Choice, one rule for both:** when a move begins, WED notes the widths of all panels. When it is over, each panel gets its own again, and the map gives or gets the difference (`NotePanels` and `SettleMove` in `XWinPanels.qt.cpp`).
+  In a column those that were there say how wide it is; as a tab a panel takes the width of the others.
+- **The properties** get at least the width they want when they come beside another panel, or another one beside them (`keeps_width` of `AddPanel`). Let go at the old place they keep what they had, also if it was less.
+- **If there isn't room for all:** first the properties give what they have over that width, then the map down to its least width, then the other panel down to its `minimumSizeHint`, and then the properties.
+- **The least width of the map is that of `SetMinContentSize`, 200.** `LeaveRoomForContent` leaves it half of what both have, but that is for layouts that nobody has asked for. With half, the hierarchy would shrink from 476 to 205
+  in a window of 1750, so even a wide window would have no room. The price: in one of about 1050 the map is only 200 wide after such a drop, and the tabs of the properties are still a little cut.
+- **Not Qt's own means:** a drop looks at the size of the panel and at least widths, never at the size hint. A real least width would stop the user from making the panel narrower, and stored narrow layouts from coming back; and Qt
+  would still take the width from the neighbour first.
+- **A private header of Qt,** `qmainwindowlayout_p.h`: only there one can see whether a drag, with the animation at its end, is over, and where a panel ends up that is still moving. Without it, it would be a guess with a timer.
+- **Not changed:** borders that the user drags, stored layouts, Restore Frames, and a panel that is hidden with its button: the neighbour gets its room, and both have their old widths when it is shown again.
+- **Reverse:** `SettleMove`, its call in `XWinQtImpl::event`, and what only it needs.
 
 ## 270. What else went with the old property panes (2026-12-29)
 

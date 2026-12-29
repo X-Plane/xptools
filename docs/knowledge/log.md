@@ -380,3 +380,4 @@
 2026-12-29 | fix | WED no longer hangs if the desktop portal answers a file picker before Qt listens for it, as one does that fails at once → gui-framework.md, decision 260
 2026-12-29 | fix | on Linux the lists of combo boxes no longer stick out at the top of the screen: at most 20 rows and a scroll bar, below or above the box → gui-framework.md, wed-ui-panes.md, decision 250
 2026-12-29 | fix | A walk with the keys through the hierarchy, or through a list of problems, is one undo step (`WED_UndoMgr::JoinWalk`) → wed-object-model.md, wed-ui-panes.md, wed-validation.md, punch list, decisions 280 to 283
+2026-12-29 | update | A panel that is dropped beside another one, or leaves it, takes its width from the map or gives it back; the properties get the width they want → gui-framework.md, decisions 243 and 251

@@ -360,6 +360,7 @@ bool	XWinQtImpl::event(QEvent * e)
 			}
 		break;
 	case QEvent::LayoutRequest:			// Qt has moved the panels by now, and draws them right after this
+		SettleMove();
 		if (!panels.empty()) SettlePanels();
 		break;
 	case QEvent::Hide:

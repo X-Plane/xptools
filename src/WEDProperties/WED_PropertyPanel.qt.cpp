@@ -131,7 +131,7 @@ WED_PropertyPanel::WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_
 
 	mWidgets->model->Fill();
 	// With the canvas of the texture editor in it, hidden or not. If an OpenGL widget came later, Qt would make the window of a floating panel anew
-	window->AddPanel("properties", "Properties", xwin_panel_right, WantedWidth(), box, share);
+	window->AddPanel("properties", "Properties", xwin_panel_right, WantedWidth(), box, share, nullptr, true);
 	XQt_SetPanelFocus(box, mWidgets->pages->currentWidget());
 	archive->AddListener(this);
 }

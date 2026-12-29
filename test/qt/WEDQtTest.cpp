@@ -2156,6 +2156,46 @@ struct Panels {
 	}
 };
 
+// Moves panels as a user does
+struct Mover {
+	const Panels&	p;
+	void	Mouse(QEvent::Type type, const QPoint& at) const
+	{
+		QWindow * w = p.im->windowHandle();
+		QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(w, at, w->mapToGlobal(at), type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,
+			type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, type);
+		QTest::qWait(20);
+	}
+	void	Drag(const QPoint& from, const QPoint& to) const
+	{
+		Mouse(QEvent::MouseButtonPress, from);
+		for (int n = 1; n <= 10; ++n) Mouse(QEvent::MouseMove, from + (to - from) * n / 10);
+		QTest::qWait(400);								// Qt shows with an animation where it would go
+		Mouse(QEvent::MouseMove, to);
+		Mouse(QEvent::MouseButtonRelease, to);
+		QTest::qWait(400);
+	}
+	QPoint	Title(QDockWidget * dock) const			{ return dock->mapTo(p.im, QPoint(40, 8)); }
+	void	PressButton(QDockWidget * dock) const		// the one in its title
+	{
+		QTest::mouseClick(dock->findChild<QAbstractButton *>("qt_dockwidget_floatbutton"), Qt::LeftButton);
+		QTest::qWait(400);
+	}
+	// At the left or right edge of a panel, or at its lower one. The hierarchy and the properties fill the whole side if the other one is taken out.
+	QPoint	Spot(QDockWidget * dock, QDockWidget * target, const QString& edge) const
+	{
+		QRect at = target->geometry();
+		if ((dock == p.tree && target == p.properties) || (dock == p.properties && target == p.tree)) at |= dock->geometry();
+		if (edge == "below") return QPoint(at.center().x(), p.im->content->geometry().bottom() - 12);
+		return QPoint(edge == "left" ? at.left() + 12 : at.right() - 12, at.center().y());
+	}
+};
+static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
+{
+	const QRect a = left->geometry(), b = right->geometry();
+	return a.right() < b.left() && a.top() <= b.bottom() && b.top() <= a.bottom();
+}
+
 // On the Mac what is picked from a list blinks before QComboBox::hidePopup closes it
 struct Blinking : QProxyStyle {
 	int	styleHint(StyleHint h, const QStyleOption * o, const QWidget * w, QStyleHintReturn * r) const override { return h == SH_Menu_FlashTriggeredItem ? 1 : QProxyStyle::styleHint(h, o, w, r); }
@@ -16523,6 +16563,143 @@ private Q_SLOTS:
 		QTRY_VERIFY2(p.im->isMaximized() && p.im->width() >= p.im->screen()->availableGeometry().width() - 2, qPrintable(p.Places()));
 		QTest::qWait(100);
 		VERIFY_PLACES(p.AllInside() && p.properties->width() == width);
+	}
+
+	void droppedBesideAnother_data()
+	{
+		QTest::addColumn<int>("width");
+		QTest::addColumn<QString>("panel");
+		QTest::addColumn<QString>("target");
+		QTest::addColumn<QString>("edge");
+		for (int width : { 1750, 1050 })
+		{
+			auto row = [&](const char * panel, const char * target, const char * edge) { QTest::addRow("%s, %s of %s, %d", panel, edge, target, width) << width << panel << target << edge; };
+			row("properties", "hierarchy", "left");
+			row("properties", "hierarchy", "right");
+			row("properties", "library", "left");
+			row("properties", "library", "right");
+			row("hierarchy", "properties", "left");
+			row("hierarchy", "properties", "right");
+		}
+	}
+	void droppedBesideAnother()								// the properties get what they need, the other one keeps its width, and the map pays
+	{
+		QFETCH(int, width);
+		QFETCH(QString, panel);
+		QFETCH(QString, target);
+		QFETCH(QString, edge);
+		if (QGuiApplication::platformName() != "xcb") QSKIP("NOT TESTED: elsewhere the system moves the panel, see detachedBesideAnother");
+		NEED_SCREEN(1750, 800);
+		GUI_SetPrefString("qt", "document_panels", "");
+		SetDefaultWindow(width, 700);
+		Doc doc = NewDoc();
+		QTest::qWait(300);
+		QList<int> made;
+		{
+			const Panels p(doc);
+			const Mover user{ p };
+			VERIFY_PLACES(p.AtFirst());
+			QDockWidget * dock = p.im->findChild<QDockWidget *>(panel), * other = p.im->findChild<QDockWidget *>(target);
+			const int all = p.im->width(), before = other->width(), map = p.im->content->width();
+			user.Drag(user.Title(dock), user.Spot(dock, other, edge));
+			VERIFY_PLACES(p.AllInside() && (edge == "left" ? AreBeside(dock, other) : AreBeside(other, dock)));
+			VERIFY_PLACES(p.im->width() == all);
+			const int content = p.im->content->width();
+			if (width == 1750)
+			{
+				VERIFY_PLACES(p.properties->width() >= p.Wanted() && p.TabsInView());
+				VERIFY_PLACES(abs(other->width() - before) <= 1);
+				VERIFY_PLACES(content < map);
+			}
+			else if (target != "library")					// the map goes down to its least width, then the other one to what it can't do without
+			{
+				QDockWidget * gives = dock == p.properties ? other : dock;
+				VERIFY_PLACES(abs(content - p.im->content->minimumWidth()) <= 1 && abs(gives->width() - gives->minimumSizeHint().width()) <= 1);
+				VERIFY_PLACES(p.properties->width() > gives->width() * 3);
+			}
+			else VERIFY_PLACES(abs(content - p.im->content->minimumWidth()) <= 1);
+
+			// The line between them stays where the user puts it
+			QDockWidget * left = edge == "left" ? dock : other, * right = edge == "left" ? other : dock;
+			const int moved = p.properties == left ? -60 : 60, was = p.properties->width();
+			const QPoint line((left->geometry().right() + right->x()) / 2, max(left->y(), right->y()) + 100);
+			user.Drag(line, line + QPoint(moved, 0));
+			VERIFY_PLACES(abs(p.properties->width() - (was - 60)) <= 3);
+			QCoreApplication::postEvent(p.im, new QEvent(QEvent::LayoutRequest));
+			QTest::qWait(50);
+			VERIFY_PLACES(abs(p.properties->width() - (was - 60)) <= 3);
+			for (QDockWidget * d : p.All()) made << d->width();
+		}
+		CloseAll();
+		Open(doc);
+		QTest::qWait(300);
+		QList<int> now;
+		for (QDockWidget * d : Panels(doc).All()) now << d->width();
+		QCOMPARE(now, made);
+	}
+
+	void detachedBesideAnother_data()
+	{
+		QTest::addColumn<QString>("panel");
+		QTest::addColumn<QString>("how");
+		for (const char * panel : { "properties", "hierarchy" })
+			for (const char * how : { "button", "drag off", "other side", "below", "tab", "old place" }) QTest::addRow("%s, %s", panel, how) << panel << how;
+	}
+	void detachedBesideAnother()							// the one that stays keeps its width, and the map gets the room
+	{
+		QFETCH(QString, panel);
+		QFETCH(QString, how);
+		if (how != "button" && QGuiApplication::platformName() != "xcb") QSKIP("NOT TESTED: elsewhere the system moves the panel");
+		NEED_SCREEN(1750, 800);
+		GUI_SetPrefString("qt", "document_panels", "");
+		SetDefaultWindow(1600, 600);
+		Doc doc = NewDoc();
+		const Panels p(doc);
+		const Mover user{ p };
+		QTest::qWait(300);
+		p.im->splitDockWidget(p.tree, p.properties, Qt::Horizontal);
+		p.im->resizeDocks({ p.tree, p.properties }, { 280, 250 }, Qt::Horizontal);		// narrower than the properties want
+		QTest::qWait(50);
+		VERIFY_PLACES(p.AllInside() && AreBeside(p.tree, p.properties) && p.tree->width() == 280 && p.properties->width() == 250);
+		QDockWidget * dock = panel == "properties" ? p.properties : p.tree, * stays = panel == "properties" ? p.tree : p.properties;
+		const int keeps = stays->width(), had = dock->width(), map = p.im->content->width(), library = p.library->width(), all = p.im->width();
+		const int line = p.im->style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent, nullptr, p.im);
+
+		if (how == "button")			user.PressButton(dock);
+		else if (how == "drag off")		user.Drag(user.Title(dock), QPoint(p.im->content->geometry().center().x(), 200));
+		else if (how == "other side")	user.Drag(user.Title(dock), user.Spot(dock, p.preview, "below"));
+		else if (how == "tab")			user.Drag(user.Title(dock), QPoint((p.tree->x() + p.properties->geometry().right()) / 2, stays->geometry().center().y()));
+		else if (how == "below")		user.Drag(user.Title(dock), user.Spot(dock, stays, "below"));
+		else
+		{
+			const QPoint from = user.Title(dock);
+			user.Mouse(QEvent::MouseButtonPress, from);
+			for (int n = 1; n <= 10; ++n) user.Mouse(QEvent::MouseMove, from - QPoint(n * 40, 0));		// out of it, over the map
+			QTest::qWait(400);
+			const QPoint back = panel == "properties" ? QPoint(p.im->content->geometry().right() + 280 + 240, 250) : QPoint(p.im->content->geometry().right() + 14, 250);
+			for (int n = 1; n <= 10; ++n) user.Mouse(QEvent::MouseMove, from - QPoint(400, 0) + (back - from + QPoint(400, 0)) * n / 10);
+			QTest::qWait(400);
+			user.Mouse(QEvent::MouseButtonRelease, back);
+			QTest::qWait(400);
+		}
+		const bool floats = how == "button" || how == "drag off", same = how == "old place";
+		VERIFY_PLACES(dock->isFloating() == floats && p.im->width() == all);
+		VERIFY_PLACES((how == "tab" ? dock : stays)->width() == keeps && p.library->width() == library);
+		VERIFY_PLACES(p.im->content->width() == (same ? map : map + had + line));
+		if (same)					VERIFY_PLACES(AreBeside(p.tree, p.properties) && dock->width() == had);
+		if (how == "other side")	VERIFY_PLACES(dock->x() == p.library->x() && dock->width() == library);
+		if (how == "tab")			QVERIFY(p.im->tabifiedDockWidgets(stays).contains(dock));
+		if (how == "below")			VERIFY_PLACES(dock->x() == stays->x() && dock->width() == keeps);
+		if (!floats) return;
+		if (how == "button")		user.PressButton(dock);
+		else
+		{
+			QTest::mouseClick(dock, Qt::LeftButton, Qt::NoModifier, QPoint(40, 8));		// a real double click begins with it
+			QTest::mouseDClick(dock, Qt::LeftButton, Qt::NoModifier, QPoint(40, 8));
+		}
+		QTest::qWait(400);
+		VERIFY_PLACES(!dock->isFloating() && AreBeside(p.tree, p.properties) && stays->width() == (dock == p.tree ? max(keeps, p.Wanted()) : keeps));
+		VERIFY_PLACES(p.properties->width() == p.Wanted());		// docked beside another one once more, so they get what they need
 	}
 
 	void lowWindowKeepsItsHeight_data()
