@@ -1513,6 +1513,7 @@ private Q_SLOTS:
 #include "WED_ObjPlacement.h"
 #include "WED_RampPosition.h"
 #include "WED_TowerViewpoint.h"
+#include "WED_FastBuffer.h"
 #include "WED_ResourceMgr.h"
 #include "WED_OrthoExport.h"
 #include "WED_PropertyEdit.h"
@@ -11192,6 +11193,25 @@ private Q_SLOTS:
 		memcpy(&slope, &fac->tex_correct_slope, 1);
 		fac->~fac_info_t();
 		QCOMPARE(int(slope), 0);
+	}
+
+	void undoBuffersAreAligned()							// they are in the same memory as what is written to them, of any length
+	{
+		WED_FastBufferGroup group;
+		vector<pair<WED_FastBuffer *, QByteArray> > written;
+		for (int n = 0; n < 500; ++n)
+		{
+			written.push_back({ group.MakeNewBuffer(), QByteArray(1 + n * 7 % 1500, char(n)) });
+			QCOMPARE(reinterpret_cast<uintptr_t>(written.back().first) % alignof(WED_FastBuffer), uintptr_t(0));
+			written.back().first->WriteBulk(written.back().second.constData(), written.back().second.size(), false);
+		}
+		for (auto& [buffer, bytes] : written)
+		{
+			QByteArray read(bytes.size(), 0);
+			buffer->ResetRead();
+			buffer->ReadBulk(read.data(), read.size(), false);
+			QVERIFY(read == bytes);
+		}
 	}
 
 	void manyMissingFilesAreAdded()							// WED spreads the looks for them, but leaves none out
