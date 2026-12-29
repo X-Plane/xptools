@@ -3226,7 +3226,7 @@ class RunningWEDTests : public QObject {
 		tool->GetNthProperty(tool->FindProperty(name), val);
 		return val;
 	}
-	// The middle of an option of the current tool, in the bar above the map. Null if it isn't there.
+	// The middle of an option of the current tool, in the bar above the map. Null if it isn't there, or outside the window.
 	static QPoint	FindOption(const Doc& doc, const string& name)
 	{
 		vector<GUI_Table *> tables;
@@ -3240,7 +3240,8 @@ class RunningWEDTests : public QObject {
 					if (title.text_val != name) continue;
 					int b[4];
 					t->CalcCellBounds(x + 1, 0, b);
-					return doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+					const QPoint middle = doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+					return ImplOf(doc.w)->content->geometry().contains(middle) ? middle : QPoint();
 				}
 		return QPoint();
 	}
@@ -17927,7 +17928,7 @@ private Q_SLOTS:
 			QStringList names;
 			QListWidget * list = t.Sign()->findChild<QListWidget *>();
 			for (int n = 0; n < list->count(); ++n) names << list->item(n)->data(Qt::AccessibleTextRole).toString();
-			for (const char * name : { "Yellow A", "Red A", "Location |", "Black 0", "hazard" }) QCOMPARE(names.count(name), 1);
+			for (const char * name : { "Yellow A", "Red A", "Location separator", "Black 0", "hazard" }) QCOMPARE(names.count(name), 1);
 			names.removeDuplicates();
 			QCOMPARE(int(names.size()), list->count());
 			t.ListKey(Qt::Key_Escape);
@@ -18803,6 +18804,18 @@ private Q_SLOTS:
 		}
 		QCOMPARE(int(right.size()), 9);
 		for (int edge : right) QCOMPARE(edge, right.first());
+
+		auto spoken = [&](parser_glyph_t g, parser_color_t c)	// for a screen reader
+		{
+			for (int n = 0; n < list->count(); ++n)
+				if (list->item(n)->data(Qt::UserRole).toInt() == g && list->item(n)->data(Qt::UserRole + 1).toInt() == c) return list->item(n)->data(Qt::AccessibleTextRole).toString();
+			return QString();
+		};
+		QCOMPARE(spoken(glyph_9, sign_color_black), QString("Black 9"));
+		QCOMPARE(spoken(glyph_dash, sign_color_red), QString("Red hyphen"));
+		QCOMPARE(spoken(glyph_leftup, sign_color_yellow), QString("Yellow arrow up left"));
+		QCOMPARE(spoken(glyph_safety, sign_color_independent), QString("safety area"));
+		QCOMPARE(spoken(glyph_r3, sign_color_yellow), QString("Yellow Roman 3"));
 
 		// A code that can't be read changes nothing. The other one stays to the letter as it was set, also after a change that is taken back, though to_code writes
 		// this sign as {@Y}AB.

@@ -16,6 +16,7 @@
 #include <QRadioButton>
 #include <QStyle>
 #include <QStyleOptionFrame>
+#include <iterator>
 
 #define TILE		32				// height of a sign in taxi_sign.png
 #define INNER_EDGE	4				// what a glyph has at a side for its border, which goes if the next one has the same color
@@ -99,6 +100,12 @@ static const struct { parser_color_t color; Qt::Key key; const char * name; } kC
 	{ sign_color_location,	Qt::Key_L, "Location" },
 	{ sign_color_black,		Qt::Key_B, "Black" },
 };
+
+static const char * const	kWords[] = {						// for a screen reader: what isn't a letter or a digit
+	"hyphen", "dot", "period", "slash", "space", "separator", "comma",
+	"arrow up", "arrow down", "arrow left", "arrow right", "arrow up left", "arrow up right", "arrow down left", "arrow down right",
+	"ILS critical area", "hazard", "no entry", "safety area", "Roman 1", "Roman 2", "Roman 3" };
+static_assert(std::size(kWords) == glyph_r3 - glyph_dash + 1);
 
 static parser_glyph_t	GlyphFor(QChar letter)
 {
@@ -355,8 +362,9 @@ QWidget *	WED_SignWidget::MakePalette(void)
 			item->setSizeHint(QSize(wide * cell, cell));
 			const QString name = QString::fromStdString(parser_name_for_glyph(glyph));
 			item->setToolTip(name);
-			item->setData(Qt::AccessibleTextRole, name);
-			for (auto& c : kColors) if (c.color == color) item->setData(Qt::AccessibleTextRole, QString("%1 %2").arg(c.name, name));
+			const QString spoken = g < glyph_dash ? name : QString(kWords[g - glyph_dash]);
+			item->setData(Qt::AccessibleTextRole, spoken);
+			for (auto& c : kColors) if (c.color == color) item->setData(Qt::AccessibleTextRole, QString("%1 %2").arg(c.name, spoken));
 			item->setData(Qt::UserRole, g);
 			item->setData(Qt::UserRole + 1, int(color));
 			cells += wide;

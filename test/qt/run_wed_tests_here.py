@@ -82,7 +82,8 @@ def stack_of_crash(since):
 def ask(program, *args):
     """The lines that the program answers. It runs no test for this."""
     try:
-        done = subprocess.run([program] + list(args), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=20, check=True)          # less than the minute that is left at the end
+        limit = 20 if "-datatags" in args else 120          # that is asked in the last minute too. --list is the first start of the program, and the Mac checks it then
+        done = subprocess.run([program] + list(args), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=limit, check=True)
         return done.stdout.decode("utf-8", "surrogateescape").splitlines()
     except (OSError, subprocess.SubprocessError) as e:
         say("FAIL!  : the program doesn't answer %s: %s" % (" ".join(args), e))
