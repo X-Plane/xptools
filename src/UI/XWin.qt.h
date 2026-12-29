@@ -96,6 +96,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	bool			ready = false;			// false until the event loop runs, as the XWin may still be under construction
 	bool			showing = false;		// inside ShowWindow
 	bool			exposed = false;		// has been on the screen
+	bool			had_input = false;		// a press or a key came to it or one of its panels, floating ones too
 	const bool		file_drops;
 	const bool		resizable;
 	int				size[2];				// of the content: as last asked for, or as reported by Qt

@@ -16165,6 +16165,97 @@ private Q_SLOTS:
 		QVERIFY(!p.library->isVisible());
 	}
 
+	void waitingEndsWithTheUser_data()
+	{
+		QTest::addColumn<QString>("how");
+		for (const char * how : { "click", "key", "command" }) QTest::newRow(how) << how;
+	}
+	void waitingEndsWithTheUser()							// The stored size is the one that the system gives, but narrower than the screen: beside a dock on Wayland, or on X11 with several screens
+	{
+		QFETCH(QString, how);
+		if (IBM) QSKIP("NOT TESTED: a made-up size reaches no widget here, see panelsStayInTheSession");
+		GUI_SetPrefString("qt", "document_panels", "");
+		SetDefaultWindow(0, 0);
+		Doc doc = NewDoc();
+		QTRY_VERIFY(ImplOf(doc.w)->isMaximized() && ImplOf(doc.w)->width() >= ImplOf(doc.w)->screen()->availableGeometry().width() - 2);
+		QTest::qWait(300);
+		int width, height;
+		doc.w->GetClientSize(&width, &height);
+		QScreen * screen = ImplOf(doc.w)->screen();
+		if (how == "command") Panels(doc).library->close();	// Restore Frames has something to do then
+		doc.d->Save();
+		const string file = doc.File();
+		CloseAll();
+		SetPrefs(file, { { "window/width", to_string(width) }, { "window/height", to_string(height) }, { "window/maximized", "1" } });
+
+		// There is no dock here, so the screen says that it is wider
+		struct Wider {
+			QScreen *	screen;
+			QRect		all = screen->geometry(), room = screen->availableGeometry();
+			Wider(QScreen * s) : screen(s)	{ Tell(100); }
+			~Wider(void)	{ Tell(0); }
+			void	Tell(int more)
+			{
+				QWindowSystemInterface::handleScreenGeometryChange(screen, all.adjusted(0, 0, more, 0), room.adjusted(0, 0, more, 0));
+				QWindowSystemInterface::flushWindowSystemEvents();
+			}
+		} wider(screen);
+		Open(doc);
+		QTest::qWait(300);
+		const Panels p(doc);
+		QVERIFY(p.im->isMaximized());
+		int now[2];
+		doc.w->GetClientSize(now, now + 1);
+		QCOMPARE(QSize(now[0], now[1]), QSize(width, height));
+		QVERIFY(p.im->width() < p.im->screen()->availableGeometry().width() - 2);
+		QCOMPARE(p.library->isVisible(), how != "command");
+
+		if (how == "click")
+		{
+			QToolButton * b = StripButtonOf(p.library);
+			Library::Click(b, b->rect().center());
+		}
+		else if (how == "key")
+		{
+			QTest::keyClick(p.im->windowHandle(), Qt::Key_Shift);
+			p.library->close();
+		}
+		else doc.w->DispatchHandleCommand(wed_RestorePanes);
+		const bool shown = how == "command";
+		QTRY_COMPARE(p.library->isVisible(), shown);
+		QTest::qWait(50);
+		QWindow * w = p.im->windowHandle();
+		const QSize real = w->size();
+		QWindowSystemInterface::handleGeometryChange<QWindowSystemInterface::SynchronousDelivery>(w, QRect(w->position(), real - QSize(300, 200)));
+		QVERIFY(p.im->isMaximized() && p.im->QWidget::size() == real - QSize(300, 200));
+		QTest::qWait(50);
+		QCOMPARE(p.library->isVisible(), shown);
+		QWindowSystemInterface::handleGeometryChange<QWindowSystemInterface::SynchronousDelivery>(w, QRect(w->position(), real));
+	}
+
+	void wideLayoutMaximizedLate()							// The panels need more width than the stored window has, so placing them makes it wider. That isn't the size that the window waits for.
+	{
+		NEED_SCREEN(1750, 800);
+		GUI_SetPrefString("qt", "document_panels", "");
+		Doc doc = NewDoc();
+		OpenStored(doc, 1740, 750, 1160, 375);
+		if (QTest::currentTestFailed()) return;
+		{
+			const Panels p(doc);
+			p.im->splitDockWidget(p.tree, p.properties, Qt::Horizontal);
+			p.im->splitDockWidget(p.library, p.preview, Qt::Horizontal);
+			p.im->resizeDocks({ p.library, p.preview, p.tree, p.properties }, { 150, 150, 300, 350 }, Qt::Horizontal);
+			QTest::qWait(100);
+		}
+		const int width = Panels(doc).properties->width();
+		OpenStored(doc, 300, 750, 200, 375, nullptr, true);
+		if (QTest::currentTestFailed()) return;
+		const Panels p(doc);
+		QTRY_VERIFY(p.im->isMaximized() && p.im->width() >= p.im->screen()->availableGeometry().width() - 2);
+		QTest::qWait(100);
+		VERIFY_PLACES(p.AllInside() && p.properties->width() == width);
+	}
+
 	void lowWindowKeepsItsHeight_data()
 	{
 		QTest::addColumn<int>("height");
