@@ -279,7 +279,7 @@ int main(int argc, char * argv[])
 	REGISTER_LIST_ATC
 	#undef _R
 
-	// Before ShowMessage(""), which may auto-open --package: under MCP that must already be headless.
+	// Before ShowMessage(""), which may auto-open --package: that can ask something, and the server can say "busy" then.
 	if (mcp)
 	{
 		int port = WED_MCP_DEFAULT_PORT;

@@ -29,9 +29,12 @@
 /*
 	WED_MCPHeadless - modal dialogs under automation
 
-	While the MCP server runs, every OS modal (DoUserAlert, ConfirmMessage, DoSaveDiscardDialog, file pickers) is
-	answered without showing anything: an agent driving WED can't click a dialog, and a modal loop would stall the
+	While a tool of the MCP server runs, every OS modal (DoUserAlert, ConfirmMessage, DoSaveDiscardDialog, file pickers)
+	is answered without showing anything: an agent driving WED can't click a dialog, and a modal loop would stall the
 	request that caused it.  Each dialog is recorded in an alert log with the answer it got.
+
+	At all other times the dialogs are shown as in any WED, and take no preset: a person can use the same WED by hand, and
+	would lose work if a "discard" of an agent answered them.  The server installs and removes the hooks for each job.
 
 	Answers come from a FIFO of presets set by the agent, or a conservative default that never destroys work:
 	alerts are OK'd, confirms and save/discard are cancelled, file pickers are cancelled.

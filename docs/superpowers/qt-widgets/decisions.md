@@ -2040,3 +2040,12 @@ Decision 210 adds the file that WED may not replace.
 - **Whose picture it is:** the disk is asked, not the text of the path: `sub/../other.png`, links and other cases of letters are the same file. Reference images are safe too.
 - **Two polygons "photo" and "photo_crop":** the first goes to `photo_crop_crop`, as the second would show its picture.
 - **Reverse:** `is_taken` in `ortho_export_path` and `names_other_type`, both in `WED_OrthoExport.cpp`.
+
+## 240. With the MCP server on, only the dialogs of tools are answered automatically (2026-12-29, user's review)
+
+- **Question:** WED with `--mcp` answered all dialogs, also those of a person at the same WED. Closing a changed package did nothing, and a "discard" that an agent had queued would have lost the changes.
+- **Choice:** a dialog is the tool's while its job is current. All others are shown and take no queued answer. A job goes on for two ticks of the timer (20 ms) after the tool's reply, as some
+  tools cause a dialog only from the event loop.
+- **No switch for runs without a person:** no tool needs one. What can still wait for a person: `--package` with a package that asks something, and failed asserts between two tools. Tools say "busy" then.
+- **Stays:** what a person does just while a tool runs is answered automatically.
+- **Reverse:** call `WED_MCPHeadless_Install` in `WED_MCP_Start` and `WED_MCPHeadless_Remove` in `WED_MCP_Stop`, not for each job in `WED_MCPServer.cpp`.

@@ -37,7 +37,8 @@ class	WED_StartWindow;
 	on the main thread by a GUI_Timer, one job at a time, and only at a safe point - see WED_MCPServer.cpp.  The HTTP
 	thread blocks until the job finishes.
 
-	While the server runs, OS modal dialogs are answered automatically - see WED_MCPHeadless.h.
+	OS modal dialogs that a tool causes are answered automatically, those of a user of the same WED aren't - see
+	WED_MCPHeadless.h.
 */
 
 #define WED_MCP_DEFAULT_PORT 8087

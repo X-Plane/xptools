@@ -16,7 +16,9 @@
 #include <climits>
 #include <cmath>
 #include <cstdarg>
+#include <future>
 #include <limits>
+#include <sstream>
 #include <QRegularExpression>
 #include <QtTest>
 #include <QAbstractItemModelTester>
@@ -1457,6 +1459,8 @@ private Q_SLOTS:
 #include "WED_Group.h"
 #include "WED_GroupCommands.h"
 #include "WED_MCPDocJson.h"
+#include "WED_MCPHeadless.h"
+#include "WED_MCPServer.h"
 #include "WED_MetaDataDefaults.h"
 #include "WED_Menus.h"
 #include "WED_MapPane.h"
@@ -1629,6 +1633,59 @@ static WED_file_cache_response	Loading(float progress)
 {
 	return WED_file_cache_response(progress, "", cache_error_type_none, "", cache_status_downloading);
 }
+
+#if HAS_GATEWAY
+// The MCP server in this WED, and a client for it. While it lives, what no tool has caused shows a real dialog.
+struct MCP {
+	int		port = 0;
+
+	MCP(WED_StartWindow * start)
+	{
+		gPlatformModalHooks = nullptr;
+		for (int n = 0; n < 20 && !port; ++n)
+		{
+			httplib::Server probe;									// for a number that is free: WED must be told one
+			const int wanted = probe.bind_to_any_port("127.0.0.1");
+			probe.stop();
+			if (WED_MCP_Start(wanted, start)) port = wanted;
+		}
+	}
+	~MCP()
+	{
+		WED_MCP_Stop();
+		WED_MCPHeadless_AddAnswers(Json::Value(Json::arrayValue), true);		// none are left for the next one
+		gPlatformModalHooks = &kHooks;
+	}
+	Json::Value	Ask(const char * method, const string& params) const		// events go on meanwhile
+	{
+		std::future<string> answer = std::async(std::launch::async, [this, body = string(R"({"jsonrpc": "2.0", "id": 1, "method": ")") + method + R"(", "params": )" + params + "}"]
+		{
+			httplib::Client client("127.0.0.1", port);
+			client.set_read_timeout(30);
+			httplib::Result res = client.Post("/mcp", body, "application/json");
+			return res ? res->body : string();
+		});
+		if (!QTest::qWaitFor([&] { return answer.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }, 40000)) WED_MCP_Stop();
+		Json::Value json;
+		std::istringstream(answer.get()) >> json;
+		return json["result"];
+	}
+	// The JSON of the result, with the dialogs that WED has answered as "alerts"
+	Json::Value	Call(const string& tool, const string& arguments = "{}") const
+	{
+		Json::Value json;
+		const Json::Value result = Ask("tools/call", R"({"name": ")" + tool + R"(", "arguments": )" + arguments + "}");
+		for (const Json::Value& item : result["content"])
+		{
+			const string text = item["text"].asString();
+			if (text.find("alerts: ") == 0)	std::istringstream(text.substr(8)) >> json["alerts"];
+			else							std::istringstream(text) >> json;
+		}
+		return json;
+	}
+	int		Queued(void) const		{ return Call("get_state")["pending_dialog_answers"].size(); }
+};
+#endif
 
 // From GUI coordinates to those of the QWindow, which has the menu bar too
 static QPoint	FromGUI(XWin * w, int x, int y)
@@ -24407,6 +24464,124 @@ private Q_SLOTS:
 		doc.Type("Shed");
 		doc.Key(Qt::Key_Return);
 		QVERIFY(doc.Find("Shed"));
+	}
+
+	void mcpLeavesDialogsToTheUser_data()
+	{
+		QTest::addColumn<int>("button");
+		QTest::newRow("Save") << int(close_Save);
+		QTest::newRow("Discard") << int(close_Discard);
+		QTest::newRow("Cancel") << int(close_Cancel);
+	}
+	void mcpLeavesDialogsToTheUser()						// with the server on, the user closes a changed document
+	{
+#if HAS_GATEWAY
+		QFETCH(int, button);
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		const auto file = doc.File();								// the document is gone later
+		const string saved = ReadFile(file);
+		WED_WriteProperty({ doc.Find("Tower") }, "Name", ValueFor(doc.Find("Tower"), "Name", "Changed"));
+		QVERIFY(doc.d->IsDirty());
+		MCP mcp(mStart);
+		QVERIFY(mcp.port);
+		QVERIFY(!mcp.Call("set_dialog_answers", R"({"answers": [{"answer": "discard"}, {"kind": "save_discard", "answer": "discard"}]})").isMember("error"));
+
+		const int logged = mcp.Call("get_alerts")["alerts"].size();
+		bool pinged = false;
+		string busy = "not asked";
+		int boxes = 0;
+		QTimer watch;
+		connect(&watch, &QTimer::timeout, [&]
+		{
+			QMessageBox * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if (!box || !box->isVisible() || !box->isWindow()) return;
+			watch.stop();
+			++boxes;
+			if (button == close_Cancel)						// only once, as it takes 10 seconds
+			{
+				pinged = mcp.Ask("ping", "{}").isObject();
+				const Json::Value state = mcp.Call("get_state");
+				busy = state["error"].asString() + (state["message"].asString().find("dialog") == string::npos ? ", without a reason" : "");
+			}
+			for (QAbstractButton * b : box->buttons())
+				if (box->buttonRole(b) == (button == close_Save ? QMessageBox::AcceptRole : button == close_Discard ? QMessageBox::DestructiveRole : QMessageBox::RejectRole)) b->click();
+		});
+		connect(&watch, &QTimer::timeout, WakeLoops);
+		watch.start(50);
+		const bool native = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+		if (APL) QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);		// see renameAsks
+		CloseBox(doc.w);
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, native);
+		QCOMPARE(boxes, 1);
+		if (button == close_Cancel)
+		{
+			QVERIFY(pinged);
+			QCOMPARE(busy, string("busy"));
+			QVERIFY(doc.IsOpen() && doc.d->IsDirty());
+		}
+		else QTRY_VERIFY(!doc.IsOpen());
+		QVERIFY(!saved.empty());
+		QCOMPARE(ReadFile(file).find("Changed") != string::npos, button == close_Save);
+		if (button != close_Save) QVERIFY(ReadFile(file) == saved);
+		QCOMPARE(mcp.Queued(), 2);
+		QCOMPARE(int(mcp.Call("get_alerts")["alerts"].size()), logged);
+#endif
+	}
+
+	void mcpAnswersWhatToolsCause()							// also what they cause only later, from the event loop
+	{
+#if HAS_GATEWAY
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		MCP mcp(mStart);
+		QVERIFY(mcp.port);
+		int boxes = 0;
+		QTimer watch;
+		connect(&watch, &QTimer::timeout, [&]
+		{
+			QMessageBox * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if (!box || !box->isVisible()) return;
+			++boxes;
+			box->escapeButton()->click();
+		});
+		connect(&watch, &QTimer::timeout, WakeLoops);
+		watch.start(20);
+		const auto native = qScopeGuard([had = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs)] { QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, had); });
+		if (APL) QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+
+		// The panel saves what is typed when it gets other objects, which is after the tool. That asks.
+		for (bool other_window : { false, true })
+		{
+			Doc other;
+			EditName(doc, "09/27");
+			doc.Type("Main");
+			Json::Value r;
+			if (other_window)	r = mcp.Call("new_package", R"({"name": "Other of MCP"})");		// the first one is no longer active then, and Qt saves
+			else				r = mcp.Call("set_selection", R"({"ids": [)" + to_string(doc.Find("Tower")->GetID()) + "]}");
+			QVERIFY2(!r.isMember("error"), r.toStyledString().c_str());
+			QCOMPARE(r["alerts"].size(), 1u);
+			QCOMPARE(r["alerts"][0]["kind"].asString(), string("confirm"));
+			QVERIFY(doc.Find("09/27"));
+			QTest::qWait(300);
+			QCOMPARE(boxes, 0);
+		}
+
+		const string close = R"({"name": "gui_Close", "doc": ")" + doc.name + "\"}";
+		Json::Value r = mcp.Call("execute_command", close);
+		QCOMPARE(r["alerts"].size(), 1u);
+		QCOMPARE(r["alerts"][0]["answer"].asString(), string("cancel"));
+		QVERIFY(doc.IsOpen());
+		mcp.Call("set_dialog_answers", R"({"answers": [{"kind": "save_discard", "answer": "discard"}]})");
+		r = mcp.Call("execute_command", close);
+		QCOMPARE(r["alerts"].size(), 1u);
+		QCOMPARE(r["alerts"][0]["answer"].asString(), string("discard"));
+		QTRY_VERIFY(!doc.IsOpen());
+		QCOMPARE(mcp.Queued(), 0);
+		QCOMPARE(boxes, 0);
+#endif
 	}
 
 	void closeWithTree_data()
