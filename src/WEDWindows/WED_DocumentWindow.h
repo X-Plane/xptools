@@ -73,7 +73,7 @@ private:
 	int							mOldSplitRoom[4];		// what each of these left up to the next one or the edge, when the document was opened
 	WED_Document *				mDocument;
 	string						mPlacedPanels;			// their layout before the user changed anything
-	int							mFirstSize[2];			// while the window waits for the system to maximize it; else 0
+	int							mFirstSize[2];			// while the window waits for the system to maximize it, at most until the user does something; else 0
 	WED_MapPane *				mMapPane;
 	WED_MapPreviewPane *		mMapPreviewPane;
 	WED_MapPreviewWindow *		mMapPreviewWindow;

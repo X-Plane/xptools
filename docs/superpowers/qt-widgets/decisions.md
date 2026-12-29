@@ -1722,6 +1722,8 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 ## 174. The hierarchy goes to the right, and one rule for the sizes of all panels (2026-12-29, part 9, Task 17)
 
+**How long a window waits to be maximized is changed by 261.**
+
 - **Question:** how large are the panels in a new document, one from an old WED, and a small or large window?
 - **Place:** the hierarchy is above the properties, as in the old window. This replaces 89. Layouts that are stored now are forgotten once (`layout_version` 5).
 - **The width at the right comes from what is in there, not from the window:** all seven tabs can be read, and the table shows the names and two objects. That is about 480 pixels at a normal text size, also on a screen of 5120.
@@ -2063,3 +2065,14 @@ Decision 210 adds the file that WED may not replace.
 - **Why the export doesn't ask:** it would have to remember the files over saving and opening, in the document or by reading all DSFs again. The message comes when the user learns of the damage.
 - **What the export does there:** it replaces `+xx+yyy.dsf` if the document has something in that tile, and leaves it alone otherwise. It only deletes files that this document has exported itself.
 - **Reverse:** `refused` and `replaced` in `DSF_LeftOut`, `check` in `WED_SceneryImport.cpp`.
+
+## 261. A window stops waiting to be maximized when the user does something (2026-12-29, sizes on Linux)
+
+- **Question:** the panels are placed once more if the system maximizes the window only after it is shown. If it has its maximized size already, but beside a dock, no other size comes, and Qt on Wayland, or on X11 with several screens,
+  doesn't know about the dock. So WED waited for the whole session, and a full screen brought back panels that the user had closed.
+- **Choice:** the waiting ends with the first press of a button or key in the window or its panels, or the first command. Before that nobody can have changed a panel.
+- **Why no timer:** a slow system can take longer than any time that is short enough for a fast user.
+- **Why not compare the layouts:** Qt's layout holds the sizes too, and these change with the window.
+- **Who notices:** somebody who clicks before the system has maximized the window keeps the panels as they were placed for the smaller one. Restore Frames helps.
+- **The size to compare with** is read after the panels are placed, as wide ones can make the window wider.
+- **Reverse:** `XWin::HadInput`, `had_input` in `XWinQtImpl`, and `mFirstSize` in `WED_DocumentWindow`.
