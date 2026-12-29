@@ -255,8 +255,9 @@ regenerating only when the source image is not older than the output. A name is 
 - the file is an image of any new orthophoto or reference image of the document, whatever path or link leads to it (`FILE_get_id`), or
 - there is a picture of that name with **another** of the extensions `.ktx2`, `.dds`, `.png`, `.bmp`. X-Plane drops the extension that a `.pol` or `.obj` names, and takes the first of these four that
   exists, whatever their dates. If textures aren't compressed, which X-Plane 11 can be set to, `.png` comes before `.dds`. So never write a picture beside one of the same name.
+  The polygon's own image is no obstacle if it comes later in that order: `photo.dds` is made of `photo.png`.
 
-It writes a `.pol` **only if none exists**, or if the old one names the same picture with the extension of the other setting. So later decal or other changes do not update an existing `.pol`. It needs the
+It writes a `.pol` **only if none exists**. If the old one names the same picture with the extension of the other setting, `correct_pol` changes only that extension. So later decal or other changes do not update an existing `.pol`. It needs the
 height of the picture for that, so a picture that is up to date but can't be read stops the export. It then
 temporarily rescales UVs inside a `StartOperation("Norm Ortho")` that the DSF exporter later
 `AbortOperation()`s. Because regeneration is keyed on file dates only, reshaping the polygon

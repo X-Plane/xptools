@@ -35,7 +35,6 @@
 #endif
 
 #include "FileUtils.h"
-#include "MemFileUtils.h"
 #include "PlatformUtils.h"
 #include "BitmapUtils.h"
 #include "CompGeomUtils.h"
@@ -242,12 +241,17 @@ static string ortho_export_path(WED_DrapedOrthophoto* orth, IResolver* resolver,
 		}
 		export_info->pictures.erase(file_id_t(0, 0));		// those that are missing
 	}
+	const file_id_t own_image = FILE_get_id((pkg + r).c_str());
 	auto is_taken = [&](const string& file)
 	{
 		if (file + picture_ext() == r || export_info->pictures.count(FILE_get_id((pkg + file + picture_ext()).c_str()))) return true;
 		// X-Plane drops the extension that a .pol or .obj names, and takes the first of these that is there. .png goes before .dds if the user has turned off compressed textures (X-Plane 11).
+		bool after = false;
 		for (const char * ext : { ".ktx2", ".dds", ".png", ".bmp" })
-			if (strcmp(ext, picture_ext()) && FILE_exists((pkg + file + ext).c_str())) return true;
+			if (!strcmp(ext, picture_ext()))
+				after = true;
+			else if (FILE_exists((pkg + file + ext).c_str()) && !(after && own_image.second && FILE_get_id((pkg + file + ext).c_str()) == own_image))	// photo.dds is fine beside the photo.png that it is made of
+				return true;
 		return false;
 	};
 	string path = own;
@@ -258,25 +262,34 @@ static string ortho_export_path(WED_DrapedOrthophoto* orth, IResolver* resolver,
 	return path;
 }
 
-// Whether a .pol names this picture with the extension that the other setting for orthophotos gives it
-static bool names_other_type(const string& pol, const string& picture)
+// If a .pol names this picture with the extension that the other setting for orthophotos gives it, only the extension is changed: the rest can be the user's work.
+// Returns false if that can't be written.
+static bool correct_pol(const string& pol, const string& picture)
 {
-	MFMemFile * file = MemFile_Open(pol.c_str());
-	if (!file) return false;
-	string texture;
-	MFScanner s;
-	MFS_init(&s, file);
-	while (!MFS_done(&s) && texture.empty())
+	const string old_ext = gOrthoExport ? ".png" : ".dds";
+	string text;
+	FILE * fi = fopen(pol.c_str(), "rb");
+	if (!fi) return true;
+	FILE_read_file_to_string(fi, text);
+	fclose(fi);
+
+	for (size_t line = 0, end; line < text.size(); line = end + 1)
 	{
-		if (MFS_string_match(&s, "TEXTURE", false) || MFS_string_match(&s, "TEXTURE_NOWRAP", false))
-			MFS_string_eol(&s, &texture);			// with the spaces in its name
-		else
-			MFS_string_eol(&s, NULL);
+		end = min(text.find_first_of("\r\n", line), text.size());
+		const size_t word = text.find_first_not_of(" \t", line), space = text.find_first_of(" \t", word);
+		if (space >= end) continue;
+		const string command = text.substr(word, space - word);
+		if (command != "TEXTURE" && command != "TEXTURE_NOWRAP") continue;
+		const size_t name = text.find_first_not_of(" \t", space), name_end = text.find_last_not_of(" \t", end - 1) + 1;
+		if (name >= end || strcasecmp(text.substr(name, name_end - name).c_str(), (picture + old_ext).c_str())) return true;
+
+		fi = fopen(pol.c_str(), "r+b");
+		if (!fi) return false;
+		bool written = fseek(fi, name_end - old_ext.size(), SEEK_SET) == 0 && fputs(picture_ext(), fi) >= 0;	// as long as the old one
+		if (fclose(fi) != 0) written = false;
+		return written;
 	}
-	MemFile_Close(file);
-	while (!texture.empty() && isspace((unsigned char) texture.back()))
-		texture.pop_back();
-	return !strcasecmp(texture.c_str(), (picture + (gOrthoExport ? ".png" : ".dds")).c_str());
+	return true;
 }
 
 int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const string& pkg, DSF_export_info_t* export_info, string& r)
@@ -485,7 +498,7 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 		return -1;
 	}
 
-	if(!FILE_exists(absPathPOL.c_str()) || names_other_type(absPathPOL, FILE_get_file_name(relativePath)))
+	if(!FILE_exists(absPathPOL.c_str()))
 	{
 		ImageInfo DDSInfo;
 		if((gOrthoExport ? CreateBitmapFromDDS(absPathDDS.c_str(), &DDSInfo) : CreateBitmapFromPNG(absPathDDS.c_str(), &DDSInfo, false, GAMMA_SRGB)) == 0)
@@ -512,6 +525,11 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 			export_info->error = "The file " + absPathDDS + " cannot be read. Delete it and export again.";
 			return -1;
 		}
+	}
+	else if (!correct_pol(absPathPOL, FILE_get_file_name(relativePath)))
+	{
+		export_info->error = cannot_write(absPathPOL);
+		return -1;
 	}
 
 	orth->StartOperation("Norm Ortho");

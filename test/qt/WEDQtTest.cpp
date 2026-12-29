@@ -123,6 +123,8 @@
 #include "WED_EnumSystem.h"
 #include "WED_Taxiway.h"
 #include "WED_ToolUtils.h"
+#include "ITexMgr.h"
+#include "TexUtils.h"
 #include "WED_Url.h"
 #include "WED_Validate.h"
 #include "WED_VertexTool.h"
@@ -9585,7 +9587,7 @@ private Q_SLOTS:
 	// The picture that X-Plane shows for a .pol: it drops the extension. packed: textures are compressed, which only X-Plane 11 can turn off.
 	static QString	ShownPicture(const QString& package, const QString& pol, bool packed)
 	{
-		const QString texture = QRegularExpression("TEXTURE(_NOWRAP)? (.*?)\\.\\w+\\s*\n").match(ReadAll((package + pol).toStdString())).captured(2);
+		const QString texture = QRegularExpression("TEXTURE(_NOWRAP)? +(.*?)\\.\\w+\\s*\n").match(ReadAll((package + pol).toStdString())).captured(2);
 		for (const char * end : { ".ktx2", packed ? ".dds" : ".png", packed ? ".png" : ".dds", ".bmp" })
 			for (const QString& file : QDir(package).entryList(QDir::Files))
 				if (!file.compare(texture + end, Qt::CaseInsensitive)) return file;
@@ -9639,7 +9641,7 @@ private Q_SLOTS:
 		QMap<QString, QByteArray> old;
 		for (const QString& name : there)
 		{
-			old[name] = name.endsWith(".pol") ? QByteArray("A\n850\nDRAPED_POLYGON\n\nTEXTURE_NOWRAP " + name_of + ".dds\nSCALE 10 10\n") : QByteArray("exported before " + name.toUtf8());
+			old[name] = name.endsWith(".pol") ? QByteArray("A\n850\nDRAPED_POLYGON\n\nTEXTURE_NOWRAP  " + name_of + ".dds\r\nSCALE 10 10\n# mine\n") : QByteArray("exported before " + name.toUtf8());
 			QVERIFY(write(name, old[name]));
 			std::filesystem::last_write_time(std::filesystem::u8path((package + name).toStdString()), std::filesystem::file_time_type::clock::now() - std::chrono::hours(2));
 		}
@@ -9649,6 +9651,7 @@ private Q_SLOTS:
 
 		const QColor colors[] = { Qt::red, Qt::blue, Qt::green, Qt::white, Qt::yellow, Qt::black };
 		QStringList files;
+		int drawn = 0;
 		for (int n = 0; n < 6; ++n)
 		{
 			gOrthoExport = n % 2 == (there.isEmpty() ? 1 : 0) ? 0 : 1;	// a package with an old .dds is exported as .png first
@@ -9662,9 +9665,12 @@ private Q_SLOTS:
 			const QString pol = QRegularExpression("[\\w. ]+\\.pol").match(QString::fromLatin1(ReadAll((package + "Earth nav data/+40-080/+42-072.dsf").toStdString()))).captured();
 			QVERIFY(!pol.isEmpty());
 			const QByteArray text = ReadAll((package + pol).toStdString());
-			QVERIFY2(text.contains(gOrthoExport ? ".dds\n" : ".png\n"), text.constData());
+			QVERIFY2(QRegularExpression(gOrthoExport ? "\\.dds\r?\n" : "\\.png\r?\n").match(text).hasMatch(), text.constData());
+			if (source.startsWith("photo") && gOrthoExport) QCOMPARE(pol, QString("photo.pol"));		// the image of the polygon itself comes after a .dds
+			if (old.contains(pol)) QCOMPARE(text, QByteArray(old[pol]).replace(gOrthoExport ? ".png" : ".dds", gOrthoExport ? ".dds" : ".png"));	// what the user wrote into it stays
 			for (bool packed : { true, false })
 			{
+				if (!packed && source == "photo.png" && gOrthoExport) continue;		// not right in X-Plane 11 without compressed textures, see decision 233
 				const QString shown = ShownPicture(package, pol, packed);
 				const QColor color = ColorOf(package + shown);
 				QVERIFY2(IsColor(color, colors[n]), qPrintable(QString("export %1: %2 shows %3, which is %4").arg(n + 1).arg(pol, shown, color.name())));
@@ -9672,8 +9678,22 @@ private Q_SLOTS:
 			const pol_info_t * info;
 			QVERIFY(WED_GetResourceMgr(doc.d)->GetPol(pol.toStdString(), info));		// WED itself
 			if (!pol.contains(' ')) QVERIFY2(IsColor(ColorOf(QString::fromStdString(info->base_tex)), colors[n]), info->base_tex.c_str());
+			for (QWidget * widget : QApplication::allWidgets())				// and its map, which draws the image as long as the document names it, not the part beside it
+				if (auto canvas = qobject_cast<QOpenGLWidget *>(widget); canvas && canvas->isValid())
+				{
+					canvas->makeCurrent();
+					ITexMgr * textures = WED_GetTexMgr(doc.d);
+					TexRef image = textures->LookupTexture(source.toStdString().c_str(), false, tex_Compress_Ok | tex_Linear);
+					QVERIFY(image);
+					int height = 0;
+					textures->GetTexInfo(image, nullptr, nullptr, nullptr, nullptr, nullptr, &height);
+					QCOMPARE(height, 128);
+					canvas->doneCurrent();
+					++drawn;
+					break;
+				}
 			const QString of_hill = QRegularExpression("TEXTURE\\s+(.*?)\\s*\n").match(ReadAll((package + name_of + "_Hill.obj").toStdString())).captured(1);
-			QVERIFY2(text.contains("TEXTURE_NOWRAP " + of_hill.toUtf8() + "\n"), qPrintable("the terrain shows " + of_hill));
+			QVERIFY2(QRegularExpression("TEXTURE_NOWRAP +" + QRegularExpression::escape(of_hill) + "\r?\n").match(text).hasMatch(), qPrintable("the terrain shows " + of_hill));
 			QVERIFY(ReadAll((package + source).toStdString()) == users);
 			for (const QString& name : there)							// no picture is deleted or replaced beside another one
 				if (!name.endsWith(".pol") && !(gOrthoExport && there.size() == 2)) QVERIFY2(ReadAll((package + name).toStdString()) == old[name], qPrintable(name));
@@ -9681,6 +9701,7 @@ private Q_SLOTS:
 			if (n > 1) QCOMPARE(QDir(package).entryList(QDir::Files), files);		// not one more name each time
 			if (gOrthoExport) for (const QString& name : there) old[name] = ReadAll((package + name).toStdString());
 		}
+		QCOMPARE(drawn, 6);
 #endif
 	}
 
