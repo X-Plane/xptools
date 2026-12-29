@@ -2166,6 +2166,8 @@ struct Mover {
 			type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, type);
 		QTest::qWait(20);
 	}
+	// Until all have their widths. On a busy computer Qt's animation alone can take half a second, and before SettleMove the widths are those of Qt.
+	void	Settle(void) const						{ QTRY_VERIFY_WITH_TIMEOUT(!p.im->moved, 20000); }
 	void	Drag(const QPoint& from, const QPoint& to) const
 	{
 		Mouse(QEvent::MouseButtonPress, from);
@@ -2173,13 +2175,13 @@ struct Mover {
 		QTest::qWait(400);								// Qt shows with an animation where it would go
 		Mouse(QEvent::MouseMove, to);
 		Mouse(QEvent::MouseButtonRelease, to);
-		QTest::qWait(400);
+		Settle();
 	}
 	QPoint	Title(QDockWidget * dock) const			{ return dock->mapTo(p.im, QPoint(40, 8)); }
 	void	PressButton(QDockWidget * dock) const		// the one in its title
 	{
 		QTest::mouseClick(dock->findChild<QAbstractButton *>("qt_dockwidget_floatbutton"), Qt::LeftButton);
-		QTest::qWait(400);
+		Settle();
 	}
 	// At the left or right edge of a panel, or at its lower one. The hierarchy and the properties fill the whole side if the other one is taken out.
 	QPoint	Spot(QDockWidget * dock, QDockWidget * target, const QString& edge) const
@@ -16680,7 +16682,7 @@ private Q_SLOTS:
 			for (int n = 1; n <= 10; ++n) user.Mouse(QEvent::MouseMove, from - QPoint(400, 0) + (back - from + QPoint(400, 0)) * n / 10);
 			QTest::qWait(400);
 			user.Mouse(QEvent::MouseButtonRelease, back);
-			QTest::qWait(400);
+			user.Settle();
 		}
 		const bool floats = how == "button" || how == "drag off", same = how == "old place";
 		VERIFY_PLACES(dock->isFloating() == floats && p.im->width() == all);
@@ -16696,8 +16698,8 @@ private Q_SLOTS:
 		{
 			QTest::mouseClick(dock, Qt::LeftButton, Qt::NoModifier, QPoint(40, 8));		// a real double click begins with it
 			QTest::mouseDClick(dock, Qt::LeftButton, Qt::NoModifier, QPoint(40, 8));
+			user.Settle();
 		}
-		QTest::qWait(400);
 		VERIFY_PLACES(!dock->isFloating() && AreBeside(p.tree, p.properties) && stays->width() == (dock == p.tree ? max(keeps, p.Wanted()) : keeps));
 		VERIFY_PLACES(p.properties->width() == p.Wanted());		// docked beside another one once more, so they get what they need
 	}

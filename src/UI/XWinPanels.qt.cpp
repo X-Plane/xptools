@@ -173,7 +173,7 @@ void	XWinQtImpl::AskToSettle(void)
 // and the map gives or gets the difference.
 void	XWinQtImpl::SettleMove(void)
 {
-	if (!moved || LayoutOf(this)->savedState.isValid()) return;
+	if (!owner || !moved || LayoutOf(this)->savedState.isValid()) return;
 	QDockWidget * const dock = std::exchange(moved, nullptr);
 	QDockAreaLayout& area = LayoutOf(this)->layoutState.dockAreaLayout;
 	auto width_of = [&](Qt::DockWidgetArea side)
