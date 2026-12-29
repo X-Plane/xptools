@@ -305,7 +305,7 @@ private:
 			XObj8 * LoadObj(const string& abspath);
 			void    setup_tile(agp_t::tile_t * agp, int rotation, const string& path, set<string>& missing);
 
-	unordered_map<string,vector<fac_info_t> > mFac;
+	unordered_map<string,deque<fac_info_t> > mFac;			// deque, as callers keep pointers to them while more variants are loaded
 	unordered_map<string,pol_info_t>		mPol;
 	unordered_map<string,lin_info_t>		mLin;
 	unordered_map<string,str_info_t>		mStr;

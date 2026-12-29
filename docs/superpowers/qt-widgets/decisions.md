@@ -1907,8 +1907,8 @@ Decision 210 adds the file that WED may not replace.
 
 - **Question:** "Upgrade Jetways" and the export for the Gateway replace five jetway `.agp` files of X-Plane by their objects, and the jetways by facades. An object that couldn't be loaded was lost without a word.
 - **Choice** (by the Linux session): what WED can't read, it leaves as it is, for both. So the export for the Gateway now keeps the `.agp` of such a jetway, and it doesn't become a facade. The user isn't told.
-- **What Validate says for the Gateway:** nothing. It looks only whether the `.agp` file is there, not what is in it, so it doesn't stop the export (seen in the test `upgradeJetwaysOfAgp`). It only stops one whose own file is missing.
-- **Rare:** X-Plane's own files are complete, so this needs a damaged installation, or a library that replaces them.
+- **What Validate says for the Gateway:** a warning since decision 225, which doesn't stop the export (test `upgradeJetwaysOfAgp`). It only stops one whose own file is missing.
+- **Rare:** X-Plane's own files are complete (read with WED on 2026-12-29: nothing is missing in any of the five), so this needs a damaged installation, or a library that replaces them.
 - **Reverse:** the condition with `missing` in `WED_DoConvertToJW`.
 
 ## 222. Opening keeps each facade with two points (2026-12-29, old bugs in files)
@@ -1918,3 +1918,10 @@ Decision 210 adds the file that WED may not replace.
 - **Cost:** a closed facade that really has only two points also stays, where opening deleted it. Nothing tells the two apart. Validate finds an error, so it isn't exported, and the map draws it.
 - **Not changed:** the delete key goes by the `.fac`, as before.
 - **Reverse:** `!strict` at the facade ring in `WED_NoLongerViable`.
+
+## 225. Validate warns about a .fac or .agp that is there but damaged (2026-12-29, old bugs in files)
+
+- **Question:** Validate looked only whether the file of a facade or an `.agp` is there. The user saw nothing, or a part of it, on the map and wasn't told why.
+- **Choice** (asked for by the Linux session): `warn_resource_damaged`, for each target, if WED can't read the file, or if an `.agp` uses objects that are missing. It names the first of them and how many more.
+- **Why not an error:** WED isn't the measure of what X-Plane can read, and an error would stop exports that worked so far.
+- **Reverse:** `ValidateResourceFile` in `WED_Validate.cpp`.

@@ -380,6 +380,7 @@ bool	WED_ResourceMgr::GetObj(const string& vpath, XObj8 const *& obj, int varian
 			first_needed = i->second.size();
 	}
 
+	if (mLibrary->GetNumVariants(vpath) == 0) return false;		// a folder of the library, which a file can name too
 	DebugAssert(variant < mLibrary->GetNumVariants(vpath));
 
 //printf("GetObj trying to load '%s' V=%d/%d\n", path.c_str(), variant, n_variants);
@@ -810,6 +811,7 @@ bool	WED_ResourceMgr::GetFac(const string& vpath, fac_info_t const *& info, int 
 			first_needed = i->second.size();
 	}
 
+	if (mLibrary->GetNumVariants(vpath) == 0) return false;		// a folder of the library, which a file can name too
 	DebugAssert(variant < mLibrary->GetNumVariants(vpath));
 
 	for(int v = first_needed; v <=  variant; ++v)
@@ -1798,10 +1800,10 @@ static bool	has_number(MFScanner * s)
 	return MFS_has_word(s) && ((*s->cur >= '0' && *s->cur <= '9') || *s->cur == '-' || *s->cur == '+' || *s->cur == '.');
 }
 
-// Drawing one with a single point reads past the end, and one without an end fills the memory with walls. That also takes out NaN.
+// Drawing one with a single point reads past the end. One that is very large, in meters, fills the memory with walls or takes seconds. That also takes out NaN.
 static bool	can_be_drawn(const agp_t::fac_t& fac)
 {
-	return fac.locs.size() >= 2 && all_of(fac.locs.begin(), fac.locs.end(), [](const Point2& p) { return fabs(p.x()) < 1e5 && fabs(p.y()) < 1e5; });
+	return fac.locs.size() >= 2 && fabs(fac.height) < 1e3 && all_of(fac.locs.begin(), fac.locs.end(), [](const Point2& p) { return fabs(p.x()) < 1e4 && fabs(p.y()) < 1e4; });
 }
 
 // False if the file can't be read, or is so damaged that it has no tile to draw. So all that it returns have at least one.
@@ -2100,7 +2102,7 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 				if (!can_be_drawn(ti->facs.back()))
 				{
 					ti->facs.pop_back();
-					LOG_MSG("E/Agp facade with impossible points in %s\n",p.c_str());
+					LOG_MSG("E/Agp facade with impossible points or height in %s\n",p.c_str());
 				}
 			}
 			else
@@ -2130,7 +2132,7 @@ bool	WED_ResourceMgr::GetAGP(const string& path, agp_t const *& info)
 				if (!can_be_drawn(ti->facs.back()))
 				{
 					ti->facs.pop_back();
-					LOG_MSG("E/Agp facade with impossible points in %s\n",p.c_str());
+					LOG_MSG("E/Agp facade with impossible points or height in %s\n",p.c_str());
 				}
 			}
 			else

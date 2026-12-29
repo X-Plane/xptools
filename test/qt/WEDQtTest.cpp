@@ -9713,7 +9713,7 @@ private Q_SLOTS:
 
 	#define FENCES	{ "new.fac", "A\n1000\nFACADE\n\nTEXTURE x.png\nRING 0\nFLOOR one\nSEGMENT 0\nMESH 0 0 0 3 3\nVERTEX 0 0 0 1 0 0 0 0\nVERTEX 0 3 0 1 0 0 0 1\nVERTEX 0 0 -2 1 0 0 1 0\nIDX 0 1 2\n" \
 							"WALL 0 1000 0 360 one\nSPELLING 0\nROOF_HEIGHT 3\n" }, \
-						{ "old.fac", "A\n800\nFACADE\n\nTEXTURE x.png\nRING 1\nWALL 0 1000 0 360\nSCALE 10 10\nLEFT 0 0.5\nRIGHT 0.5 1\nBOTTOM 0 0.5\nTOP 0.5 1\nROOF 0.5 0.5\n" }
+						{ "old.fac", "A\n800\nFACADE\n\nTEXTURE x.png\nRING 1\nWALL 0 1000 0 360\nSCALE 10 10\nLEFT 0 0.3\nCENTER 0.3 0.6\nRIGHT 0.6 1\nBOTTOM 0 0.3\nMIDDLE 0.3 0.6\nTOP 0.6 1\nROOF 0.5 0.5\n" }
 	void damagedAgp_data()
 	{
 		QTest::addColumn<QByteArray>("lines");
@@ -9730,6 +9730,7 @@ private Q_SLOTS:
 			QTest::addRow("%s before the tile", early) << files + early + "\n" + tile << -1;
 		QTest::newRow("tile") << tile << 0;
 		QTest::newRow("breaks off after TILE") << QByteArray("TILE") << -1;
+		QTest::newRow("breaks off after TILE, at the end of a page") << QByteArray("PAGE TILE") << -1;
 		QTest::newRow("breaks off in the tile") << QByteArray("TILE 0 0") << 0;
 		QTest::newRow("cuts without an end") << QByteArray("SUB_GRID 0 0 1 1\nCUT_H 0\nCUT_H 1\n") << 0;
 		QTest::newRow("cuts") << QByteArray("SUB_GRID 0 0 1 1\nCUT_H 0\nCUT_H 1\nCUT_V 0\nCUT_V 1\nEND_CUTS\n") << 0;
@@ -9740,7 +9741,9 @@ private Q_SLOTS:
 		QTest::newRow("facades with a wall below 0") << files + tile + "FAC_WALLS 0 3 0 0 -999999 1 0 -999999 1 1 -999999\nFAC_WALLS 1 3 0 0 -999999 1 0 -999999 1 1 -999999\n" << 2;
 		QTest::newRow("facades with too few points") << files + tile + "FAC 0 3\nFAC 1 3\nFAC 0 3 0 0\nFAC 1 3 0 0\nFAC_WALLS 0 3\nFAC_WALLS 1 3 0 0 0\n" << 0;
 		QTest::newRow("facades without an end") << "TEXTURE_SCALE 0 0\n" + files + tile + "FAC 0 3 0 0 1 0 1 1\nFAC 1 3 0 0 1 0 1 1\n" << 0;
-		QTest::newRow("facades as large as can be") << files + tile + "FAC 0 9999999999 0 0 99999 0 99999 99999\nFAC 1 9999999999 0 0 99999 0 99999 99999\n" << 2;
+		QTest::newRow("facades as large as can be") << files + tile + "FAC 0 999 0 0 9999 0 9999 9999\nFAC 1 999 0 0 9999 0 9999 9999\n" << 2;
+		QTest::newRow("facades that are too high") << files + tile + "FAC 0 1000003 0 0 1 0 1 1\nFAC 1 1000003 0 0 1 0 1 1\nFAC_WALLS 0 1000 0 0 0 1 0 0\nFAC_WALLS 1 -1000 0 0 0 1 0 0\n" << 0;
+		QTest::newRow("facades that are too long") << files + tile + "FAC 0 3 0 0 10000 0 1 1\nFAC_WALLS 1 3 0 0 0 0 -10000 0\n" << 0;
 		QTest::newRow("folders of the library") << "OBJECT lib/test\nFACADE lib\n" + tile + "OBJ_DRAPED 0 0 0 0 0 0\nFAC 0 3 0 0 1 0 1 1\n" << 0;
 		QTest::newRow("two points") << files + tile + "ANCHOR_PT 0.5 0.5\nFAC 0 3 0 0 1 0\nFAC_WALLS 1 3 0 0 0 1 0 0\n" << 2;
 		QTest::newRow("rotation without an end") << "ROTATION 2000000001\n" + files + tile + "OBJ_DRAPED 0 0 0 0 0 0\n" << 1;
@@ -9752,6 +9755,7 @@ private Q_SLOTS:
 	{
 		QFETCH(QByteArray, lines);
 		QFETCH(int, objects);
+		if (lines.startsWith("PAGE ")) lines = QByteArray(4096 - QByteArray("A\n1000\nAG_POINT\n\nTEXTURE x.png\nTILE").size(), '\n') + "TILE";	// nothing can be read behind such a file
 		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
 		gExportTarget = wet_gateway;
 		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\nEXPORT lib/test/yard.agp yard.agp\nEXPORT lib/test/one.obj one.obj\nEXPORT lib/test/new.fac new.fac\nEXPORT lib/test/old.fac old.fac\n" },
@@ -9787,8 +9791,12 @@ private Q_SLOTS:
 		doc.w->GetMapPane()->GetMap()->ZoomShowArea(-0.0001, -0.0001, 0.0001, 0.0001);
 		doc.w->UpdateNow();
 		QTest::qWait(50);
-		WED_ValidateApt(doc.d, nullptr, nullptr, true);
+		validation_error_vector problems;
+		WED_ValidateApt(doc.d, nullptr, nullptr, true, validate_only, &problems);
 		QCOMPARE(log.Text().count("yard.agp"), 0);					// since the last look
+		const agp_t * agp = nullptr;
+		const bool whole = WED_GetResourceMgr(doc.d)->GetAGP("lib/test/yard.agp", agp) && agp->missing.empty();
+		QCOMPARE(int(std::count_if(problems.begin(), problems.end(), [](const validation_error_t& p) { return p.err_code == warn_resource_damaged; })), whole ? 0 : 1);
 		doc.w->MenuPicked(wed_BreakApartAgps);
 		QCOMPARE(sAlerts.size(), 1);
 		QVERIFY(sAlertsInCommand.isEmpty());
@@ -9919,14 +9927,17 @@ private Q_SLOTS:
 			QVERIFY(count() == before);
 			return;
 		}
-		// Validate looks only whether the .agp file is there, not what is in it. So it doesn't stop the export.
+		// Validate warns, but doesn't stop the export.
 		validation_error_vector problems;
 		WED_ValidateApt(doc.d, nullptr, nullptr, true, validate_only, &problems);
+		QStringList damaged;
 		for (auto& p : problems)
 		{
 			QVERIFY2(p.err_code > warnings_start_here, p.msg.c_str());
-			QVERIFY2(p.msg.find("cart.obj") == string::npos && p.msg.find(".agp") == string::npos, p.msg.c_str());
+			if (p.err_code == warn_resource_damaged) damaged << QString::fromStdString(p.msg);
 		}
+		QCOMPARE(int(damaged.size()), upgraded ? 0 : 1);
+		if (!upgraded) QVERIFY2(damaged[0].contains("400cm_Jetway_2.agp") && damaged[0].contains("lib/test/cart.obj") == (agp == "missing object"), qPrintable(damaged[0]));
 		QVERIFY(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));
 		QVERIFY2(sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
 		QVERIFY(count() == before);							// it changes the document only for the export
@@ -9996,6 +10007,28 @@ private Q_SLOTS:
 			doc.w->UpdateNow();
 			QTest::qWait(20);
 		}
+	}
+
+	void facadesKeepTheirPlace()								// callers keep them, while the library preview loads other variants
+	{
+		const pair<const char *, QByteArray> walls[] = { FENCES };
+		QByteArray exports = "A\n800\nLIBRARY\nEXPORT lib/test/yard.agp yard.agp\n";
+		for (int n = 0; n < 9; ++n) exports += "EXPORT lib/test/wall.fac wall" + QByteArray::number(n) + ".fac\n";
+		ExtraLibrary lib({ { "library.txt", exports }, { "yard.agp", "A\n1000\nAG_POINT\n\nTEXTURE x.png\nFACADE lib/test/wall.fac\nTILE 0 0 1 1\nFAC 0 3 0 0 1 0 1 1\n" } });
+		for (int n = 0; n < 9; ++n)
+		{
+			QFile file(lib.dir.filePath("wall" + QString::number(n) + ".fac"));
+			QVERIFY(file.open(QIODevice::WriteOnly) && file.write(walls[1].second) > 0);
+		}
+		gPackageMgr->Rescan(true);
+		Doc doc = NewDoc();
+		WED_ResourceMgr * rmgr = WED_GetResourceMgr(doc.d);
+		const agp_t * agp;
+		QVERIFY(rmgr->GetAGP("lib/test/yard.agp", agp) && agp->tiles[0].facs.size() == 1);
+		const fac_info_t * first = agp->tiles[0].facs[0].fac, * other = nullptr;
+		for (int n = 0; n < 9; ++n) QVERIFY(rmgr->GetFac("lib/test/wall.fac", other, n));
+		QVERIFY(rmgr->GetFac("lib/test/wall.fac", other));
+		QCOMPARE(first, other);
 	}
 
 	void manyMissingFilesAreAdded()							// WED spreads the looks for them, but leaves none out
@@ -10819,6 +10852,8 @@ private Q_SLOTS:
 				QCOMPARE(count(err_resource_cannot_be_found, "") > 0, lost != "content" && !readable);
 				if (fence_of_two) QCOMPARE(int(count(err_gis_poly_linear_feature_at_least_three_points, "")), 1);
 				QCOMPARE(int(count(err_gis_poly_linear_feature_at_least_three_points, ".fac file can't be read")), fence_of_two && !readable ? 1 : 0);
+				QCOMPARE(int(count(err_gis_poly_linear_feature_at_least_three_points, "or that file has changed")), fence_of_two && readable ? 1 : 0);
+				if (fence_of_two) QCOMPARE(int(count(warn_resource_damaged, "test/a.fac")), lost == "content" ? 1 : 0);
 				if (fence_of_two && on != wet_gateway) QVERIFY(!WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));		// the exporter would take it for closed
 			}
 		QCOMPARE(saved(), xml);

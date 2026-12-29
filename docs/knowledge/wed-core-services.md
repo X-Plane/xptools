@@ -42,11 +42,8 @@ UI still point to.
 `Get*()` return `const T*` into `unordered_map` values. Those are node-based, so a rehash leaves
 the pointers valid. Callers (map layers, `agp_t::obj_t::obj`, `agp_t::fac_t::fac`,
 `fac_info_t::xobjs`, `for_info_t::preview`) keep them across frames. Hazards:
-- **Facade variants live in a `vector<fac_info_t>`.** `GetFac(vpath, info, variant)` calls
-  `push_back` to load a missing variant, and a reallocation invalidates every `fac_info_t*`
-  handed out earlier for that vpath, including the one an `.agp` cached in `fac_t::fac`.
-  `WED_LibraryPreview` requests variants greater than 0. Not seen as a crash, but the
-  invalidation is real C++ semantics — on [the punch list](../bug-punch-list.md), low priority (Ben, 2026-09-25).
+- **Facade variants live in a `deque<fac_info_t>`**, not a vector: `GetFac(vpath, info, variant)` loads the variants before it that are missing, and an `.agp` and others keep the
+  `fac_info_t*` of the first one, while `WED_LibraryPreview` asks for more. `XObj8*` variants are pointers, so for them it doesn't matter.
 - Calling `Purge()` would leave all of the above dangling. That is one reason not to wire up the
   message handler naively.
 - `WED_JWFacades` (jetway tunnel → facade map) is built once, lazily, on the first
@@ -71,14 +68,14 @@ A missing facade in an `.agp` isn't looked for again. All on [the punch list](..
 
 ### What `GetAGP` returns has at least one tile
 Its callers use `tiles.front()`. So a file without a tile, with a line for a tile (`ANCHOR_PT`, `CROP_POLY`, `OBJ_...`, `FAC...`) before the first one, or with `END_CUTS` but no cuts is refused, logged once, and shown as
-missing. `mAGP` gets only what was read to its end. What is wrong with a single object or facade costs only that one: a number that doesn't exist, a facade with less than two points or farther than 100 km away
-(`can_be_drawn`: drawing it would read past the end or never end). A wall below 0 counts as 0. Old and new code gave the same for the 640 files of X-Plane 12's library (2026-12-29).
+missing. `mAGP` gets only what was read to its end. What is wrong with a single object or facade costs only that one: a number that doesn't exist, a facade with less than two points, a point farther than 10 km away, or 1000 m high or more
+(`can_be_drawn`: drawing it would read past the end, never end or take seconds at each redraw; the highest in X-Plane's library has 4 m). A wall below 0 counts as 0. Old and new code gave the same for the 640 files of X-Plane 12's library (2026-12-29).
 - An object that can't be loaded isn't in the tiles; only its name is in `missing`. So who replaces an `.agp` by its objects has to look there first, as `WED_DoBreakApartAgps` and `WED_DoConvertToJW` do.
   Validate doesn't: it only looks whether the `.agp` file itself is there.
 - `MFS_int` and `MFS_double` don't move on at a word that isn't a number. So a loop with `MFS_has_word` alone never ends; use `has_number`.
 - On Windows `max` is a macro (from `windows.h`), so `max(0, MFS_int(&s))` reads two numbers.
 - `LOG_MSG` begins with an `if`, so an `else` behind it without braces belongs to that.
-- `WED_LibraryMgr::GetResourcePath` returns nothing for a folder of the library; a damaged file can name one as its object.
+- `WED_LibraryMgr::GetResourcePath` returns nothing for a folder of the library, and `GetNumVariants` 0; a damaged file can name one as its object or facade. `GetObj` and `GetFac` return false for it before they check the variant.
 
 ### `WED_TexMgr` keys on the path string alone and ignores `flags`
 (On [the punch list](../bug-punch-list.md).) The cache key is the `path` exactly as passed. It isn't normalized, and relative and absolute

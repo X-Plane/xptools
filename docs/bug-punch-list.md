@@ -409,10 +409,10 @@ Key is the raw path string; `flags` (wrap, mipmap, linear, compress) aren't part
 first loader decides sampling for all users of that texture.
 See [wed-core-services.md](knowledge/wed-core-services.md#wed_texmgr-keys-on-the-path-string-alone-and-ignores-flags).
 
-### `GetFac` facade-variant vector can invalidate handed-out pointers
-`WED_ResourceMgr::GetFac` `push_back`s new variants into a `vector<fac_info_t>`; reallocation
-dangles earlier `fac_info_t*` (including one cached by an `.agp`). Not seen as a crash.
-See [wed-core-services.md](knowledge/wed-core-services.md).
+### Importing an apt.dat drops the path of a custom jetway whose library is missing
+From source (Linux review, 2026-12-29): `WED_FacadePlacement::ImportJetway` sets `rmgr->GetJetwayVpath(apt_data.vpath)`. Without the library that finds no facade for the tunnel, so the name in the file is lost, and the
+user isn't told. Fix: say so in the import's log and alert, and keep the name if there is a place for it.
+See [wed-import-export.md](knowledge/wed-import-export.md).
 
 ### Walking through the list of problems, or the hierarchy, with the arrow keys fills the undo list
 In the results of a validation each arrow key selects the objects of the next row, and each is an undo step of its own ("Select Invalid"). `WED_UndoMgr` keeps 100 steps, so a walk through a
@@ -589,6 +589,7 @@ See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwin
 ### Break Apart drops the facades of an `.agp` without a word
 From source, 2026-12-29: `replace_all_obj_in_agp` (`src/WEDWindows/WED_GroupCommands.cpp`) makes objects only, from the first tile. Facades (`FAC`, `FAC_WALLS`) and further tiles are gone after "Break Apart", and the alert
 doesn't say so. Missing objects are handled since 2026-12-29 (decision 220).
+`wed_break_apart_special_agps` there is only called in an `#if 0`. Whoever turns that on: it needs the condition of decision 221 too (`agp->missing.empty()`), else it loses objects.
 
 ### All but the last tile of an `.agp` are moved and turned twice
 From source, 2026-12-25: `WED_ResourceMgr::GetAGP` calls `setup_tile` for a finished tile when the next `TILE` begins, and at the end for all tiles again. So the anchor is subtracted twice and `ROTATION`

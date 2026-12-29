@@ -253,6 +253,10 @@ also sets it under `DEV`. After validation, magenta runway, hot-zone, and bounda
 outlines for failing checks are left in `gMeshLines`/`gMeshPolygons` (`WED_Globals`). The
 next validation run clears them.
 
+### A file that is there can still be unusable
+`err_resource_cannot_be_found` looks only whether the file is there. `ValidateResourceFile` then loads a `.fac` or `.agp` and gives `warn_resource_damaged` if WED can't read it, or if an `.agp` uses
+objects that are missing. It is a warning for each target (decision 225): WED reads less than X-Plane does. The other kinds of files aren't looked at. A facade that is missing in an `.agp` is only in the log.
+
 ## Recipe: adding a new check
 
 1. **Pick or add the code** in `validate_error_t`. Put it above `warnings_start_here` for an
