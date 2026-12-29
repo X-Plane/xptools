@@ -9615,6 +9615,7 @@ private Q_SLOTS:
 		QTest::newRow("other name") << "source.bmp" << QStringList();
 		QTest::newRow("png") << "photo.png" << QStringList();			// WED's own name for a polygon with it
 		QTest::newRow("bmp") << "photo.bmp" << QStringList();
+		QTest::newRow("bmp, as .png first") << "photo.bmp" << QStringList({ "photo.pol" });
 		QTest::newRow("exported as .dds") << "source.bmp" << QStringList({ "photo.dds", "photo.pol" });
 		QTest::newRow("exported as both") << "source.bmp" << QStringList({ "photo.dds", "photo.png", "photo.pol" });
 		QTest::newRow("in capitals") << "source.bmp" << QStringList({ "PHOTO.DDS", "photo.pol" });
@@ -9667,6 +9668,7 @@ private Q_SLOTS:
 			QVERIFY(!pol.isEmpty());
 			const QByteArray text = ReadAll((package + pol).toStdString());
 			if (source.startsWith("photo") && gOrthoExport) QCOMPARE(pol, QString("photo.pol"));		// the image of the polygon itself comes after a .dds
+			if (source == "photo.bmp" && !gOrthoExport) QCOMPARE(pol, QString("photo_crop.pol"));		// only then
 			if (old.contains(pol)) QCOMPARE(text, old[pol]);		// it can be the user's work, and its extension doesn't matter
 			for (bool packed : { true, false })
 			{

@@ -2047,11 +2047,13 @@ Decision 210 adds the file that WED may not replace.
   All names are given out at once, sorted, and not in the order of the hierarchy: else two polygons could swap their names, and each would show the other's picture from the last export.
 - **Reverse:** `name_orthos` in `WED_OrthoExport.cpp`.
 
-## 234. A DSF has limits, so that a small file can't take minutes and gigabytes (2026-12-29, old bugs in files)
+## 234. A DSF has limits for its points, its numbers and what comes out of a 7z (2026-12-29, old bugs in files)
 
 - **Question:** ranges in the commands can name the same points again and again, a run in a pool stands for 127 numbers, and a 7z can say that anything comes out of it. A file of some kB could keep WED busy for hours, or take all memory.
 - **Choice:** 2^28 points in all commands, 2^28 numbers in all pools, and 1 GB out of a 7z. They are counted before the first callback and before the memory is taken. One new error, `dsf_ErrTooLarge`.
-- **Why these:** the largest of 7210 real files has 3.6 million points in its commands. So the limits are far from real files, and what is under them still ends.
+- **Why these:** the largest of 7210 real files has 3.6 million points in its commands. So the limits are far from real files.
+- **What still gets through:** a file of 15 kB with 131 million objects is under the limit. The reader alone gets through it in less than a minute, but WED would make an object of each, which takes far longer and more memory than most computers have
+  (estimated from 2 million objects, not tried). A limit that refuses such files would have to be close to the real ones, or WED would need its own limit for an import.
 - **Reverse:** `max_points`, `max_numbers` and `max_unpacked` in `DSFLib.cpp`.
 
 ## 235. A scenery with a damaged DSF is imported without it, and WED says which one (2026-12-29, old bugs in files)
