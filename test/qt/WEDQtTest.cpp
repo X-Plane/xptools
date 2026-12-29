@@ -7384,8 +7384,8 @@ private Q_SLOTS:
 			t->StartCommand("Delete");
 			while (t->CountChildren()) { WED_Thing * c = t->GetNthChild(0); c->SetParent(NULL, 0); c->Delete(); }
 			t->SetParent(NULL, 0);
-			t->Delete();
-			t->CommitCommand();
+			t->Delete();										// it is gone with that
+			WED_GetWorld(doc.d)->CommitCommand();
 		}
 		QVERIFY(doc.d->Save());
 		QCOMPARE(sAlerts.size(), 1);
