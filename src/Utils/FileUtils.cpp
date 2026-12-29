@@ -371,6 +371,12 @@ int FILE_look(const char * path)
 	return type == std::filesystem::file_type::not_found ? 0 : type == std::filesystem::file_type::none ? -1 : 1;
 }
 
+void FILE_delete_broken(const char * path)
+{
+	std::error_code err;
+	if (std::filesystem::is_regular_file(fs_path(path), err)) FILE_delete_file(path, false);
+}
+
 bool FILE_checksum(const char * path, long long& size, unsigned long long& sum)
 {
 	size = -1;

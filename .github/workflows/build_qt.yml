@@ -168,6 +168,9 @@ jobs:
         run: |
           .github/scripts/logged.sh "build" cmake --build "$BUILD_DIR" --config Release --parallel \
             --target ObjView XGrinder DDSTool DSFTool XWinQtTest
+      - name: Test DSFTool and DDSTool on macOS
+        if: ${{ !cancelled() && steps.mac_build.outcome == 'success' }}
+        run: python3 test/tools/test_cannot_write.py "$BUILD_DIR"
       - name: Run QtProbe on macOS
         if: runner.os == 'macOS'
         run: |
@@ -324,6 +327,12 @@ jobs:
         id: build_wedqttest
         if: "!cancelled() && steps.prepare.outcome == 'success'"
         run: .github/scripts/logged.sh "build WEDQtTest" cmake --build "$BUILD_DIR" --config Release --parallel --target WEDQtTest
+
+      - name: Build and test DSFTool and DDSTool
+        if: "!cancelled() && steps.prepare.outcome == 'success'"
+        run: |
+          .github/scripts/logged.sh "build DSFTool and DDSTool" cmake --build "$BUILD_DIR" --config Release --parallel --target DSFTool DDSTool
+          python test/tools/test_cannot_write.py "$BUILD_DIR${{ runner.os == 'Windows' && '/Release' || '' }}"
 
       # The tests need windows that can be activated. Xvfb has no window manager of its own, and weston's headless mode
       # has no mouse or keyboard; KWin's virtual one has both.

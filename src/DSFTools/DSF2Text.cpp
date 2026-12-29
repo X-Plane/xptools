@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include "DSF2Text.h"
 #include "DSFLib.h"
+#include "FileUtils.h"
 #include "../XPTools/version.h"
 
 #include <list>
@@ -46,6 +47,7 @@ static int count_net = 0;
 
 string			base_name;
 list<string>	dem_names;
+static bool		raster_failed;			// DSF2Text couldn't write one
 
 
 
@@ -271,15 +273,23 @@ void DSF2Text_AddRaterData(
 		demp += ".raw";
 		dem_names.pop_front();
 		FILE * fb = fopen(demp.c_str(),"wb");
+		bool written = false;
 		if(fb)
 		{
 			p->print_func(p->ref,"%s\n",demp.c_str());
 			//p->print_func(p->ref,"# Wrote %d bytes to %s.\n", header->bytes_per_pixel * header->width * header->height, p.c_str());
 			fwrite(data,header->bytes_per_pixel * header->width * header->height, 1, fb);
-			fclose(fb);
+			written = !ferror(fb);
+			if(fclose(fb) != 0) written = false;
+			if(!written) FILE_delete_broken(demp.c_str());
 		}
 		else
 			p->print_func(p->ref,"<write error>\n");
+		if(!written)
+		{
+			fprintf(stdout, "ERROR: cannot write %s\n", demp.c_str());
+			raster_failed = true;
+		}
 	}
 }
 
@@ -345,6 +355,7 @@ bool DSF2Text(char ** inDSF, int n, const char * inFileName)
 
 	base_name = strcmp(inFileName, "-") ? inFileName : "";
 	dem_names.clear();
+	raster_failed = false;
 	
 	#if APL
 	fprintf(fi, "A"
@@ -383,8 +394,15 @@ bool DSF2Text(char ** inDSF, int n, const char * inFileName)
 	}
 	offset_ter = offset_obj = offset_pol = offset_net = 0;		// else the text of a later upload would use them too
 
+	bool written = fflush(fi) == 0 && !ferror(fi);
 	if (strcmp(inFileName, "-"))
-		fclose(fi);
+	{
+		if (fclose(fi) != 0) written = false;
+		if (!written) fprintf(stdout, "ERROR: cannot write %s\n", inFileName);
+		if (!written || raster_failed) FILE_delete_broken(inFileName);		// without the raster it isn't the whole DSF
+	}
+	if (!written || raster_failed)
+		return false;
 	return true;
 }
 

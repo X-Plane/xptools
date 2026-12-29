@@ -253,7 +253,6 @@ See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#tls--c
 From source, 2026-12-29, not tried.
 - A forest of points on a terrain is exported without heights if its `.for` can't be read (`GetFor` in `WED_DSFExport.cpp`).
 - A DSF from an earlier export that is out of date but can't be deleted stays, and is forgotten (`~DSF_export_info_t`). So does an old `apt.dat` if there is no airport any more (`WriteAptFile`).
-- DDSTool doesn't look whether `--quilt` could write its picture.
 
 ### The alert about problems in an apt.dat comes while the command is open
 `WED_AptImport` (`src/WEDImportExport/WED_AptIE.cpp`) shows "There were problems during the import" itself, and all its callers have an undo

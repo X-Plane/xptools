@@ -497,9 +497,13 @@ int main(int argc, char * argv[])
 				++p;
 			}
 			fprintf(fi,"\"%s\", %ld, %ld, %hd\n", name, info.width, info.height, info.channels);
-			fclose(fi);
+			bool written = !ferror(fi);
+			if(fclose(fi) != 0) written = false;
+			if(!written && !one_file) FILE_delete_broken(target.c_str());		// else it has the lines of other pictures
+			if(written) return 0;
 		}
-
+		printf("Unable to write file %s\n", target.c_str());
+		return 1;
 	}
 #if PHONE
 	else if(strcmp(argv[1],"--png2pvrtc2")==0 ||
@@ -774,8 +778,14 @@ int main(int argc, char * argv[])
 
 		make_texture(src, dst, splat, overlap, trials);
 
-		WriteBitmapToPNG(&dst, argv[8], NULL, 0, GAMMA_SRGB);
-
+		FILE * fi = fopen(argv[8], "ab");			// a file that we can't open stays
+		if(fi) fclose(fi);
+		if(!fi || WriteBitmapToPNG(&dst, argv[8], NULL, 0, GAMMA_SRGB))
+		{
+			if(fi) FILE_delete_broken(argv[8]);
+			printf("Unable to write PNG file %s\n", argv[8]);
+			return 1;
+		}
 	}
 #if PHONE && WANT_ATI
 	else if(strcmp(argv[1],"--png2atc4")==0)

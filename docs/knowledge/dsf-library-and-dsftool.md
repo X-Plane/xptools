@@ -270,6 +270,8 @@ The patch depth reported to `BeginPatch_f` is the depth of the pool selected whe
 - **Raster round trip:** dsf2text writes `<outfile>.<rastername>.raw` next to the text file
   and puts that path on the `RASTER_DATA` line. When the output is stdout, no raw file is
   written and the line has no filename, so text2dsf skips it and the raster is lost.
+- **If the text or a `.raw` can't be written,** `DSF2Text` returns false and deletes the text and the broken `.raw`, as the DSF couldn't be made from it again; DSFTool ends with 1 (decision 232). With several rasters the complete `.raw` files stay.
+  `test/tools/test_cannot_write.py` checks the program.
 - **`RASTER_DATA` opens a file only for DSFTool.** Its path may have folders, as dsf2text writes such paths itself. The size comes from the text: more than 2^31 - 1 bytes is an error,
   and memory grows only while the file has data. `Text2DSFWithWriter` (WED) leaves the line out, because such a text can come from the Gateway and name any file, device or pipe.
 - `Text2DSFWithWriter(file, cbs, ref, unused)` also hands each line that it has no use for to `unused`, if that is given. WED finds commands with missing or bad numbers that way. DSFTool gives none and still ignores them.

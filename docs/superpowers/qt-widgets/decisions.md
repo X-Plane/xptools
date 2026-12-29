@@ -1998,3 +1998,11 @@ Decision 210 adds the file that WED may not replace.
 - **What else changes:** numbers in a text that make no sense there. A level of 1.5 is 2 now, not 1, and a wall of 39.9 is 40, which doesn't exist, so the node gets the first wall.
 - **Imported before the fix:** a scenery that was imported on such a Mac has the wrong levels in its document. Only a new import brings the right ones.
 - **Reverse:** `lround` and `llround` in `WED_DSFImport.cpp`, `%.0lf` in `DSF2Text.cpp`.
+
+## 232. DSFTool and DDSTool end with 1 in all modes if they can't write (2026-12-29, old bugs in files)
+
+- **Question:** decision 223 left out `DSFTool --dsf2text`, `DDSTool --quilt` and `DDSTool --info`. They said that it worked, and somebody who edits such a text and writes it back loses the rest of the DSF.
+- **Choice:** an error, and they end with 1. The broken text, `.raw` or picture is deleted. A text is also deleted if only one of its `.raw` files is missing. What couldn't be opened stays as it is.
+- **Not deleted:** a device such as `/dev/full`, a link to one, and the list of `--info --one_file`, which has the lines of other pictures.
+- **Who notices:** scripts that ran on over such files stop now.
+- **Reverse:** the ends of `DSF2Text` and `DSF2Text_AddRaterData` in `DSF2Text.cpp`, and the two modes in `DDSTool.cpp`.

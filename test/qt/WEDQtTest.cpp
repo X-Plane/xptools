@@ -9579,6 +9579,66 @@ private Q_SLOTS:
 		QVERIFY(!Text2DSF(text.c_str(), dsf.c_str()));
 	}
 
+	void dsfToTextThatCannotBeWritten_data()
+	{
+		QTest::addColumn<QString>("fault");
+		QTest::newRow("full") << "full";
+		QTest::newRow("full in the middle") << "full in the middle";		// after 2000 bytes, so the .raw breaks off
+		QTest::newRow("only the text") << "only the text";
+		QTest::newRow("a folder") << "a folder";
+		QTest::newRow("a folder for the .raw") << "a folder for the .raw";
+	}
+	void dsfToTextThatCannotBeWritten()								// somebody who edits such a text and writes it back would lose the rest of the DSF
+	{
+		QFETCH(QString, fault);
+		QTemporaryDir dir;
+		const QByteArray data(3000, 'x');
+		QFile raw(dir.filePath("in.raw")), in(dir.filePath("in.txt"));
+		QVERIFY(raw.open(QIODevice::WriteOnly) && raw.write(data) == data.size());
+		raw.close();
+		QVERIFY(in.open(QIODevice::WriteOnly));
+		in.write("PROPERTY sim/west -72\nPROPERTY sim/east -71\nPROPERTY sim/north 43\nPROPERTY sim/south 42\nRASTER_DEF elevation\n"
+			"RASTER_DATA version=1 bpp=1 flags=1 width=60 height=50 scale=1.0 offset=0.0 " + raw.fileName().toUtf8() + "\n");
+		in.close();
+		string dsf = dir.filePath("in.dsf").toStdString();
+		QVERIFY(Text2DSF(in.fileName().toUtf8(), dsf.c_str()));
+		char * from[] = { dsf.data() };
+		const QString text = dir.filePath("out.txt"), out = text + ".elevation.raw";
+		QVERIFY(DSF2Text(from, 1, text.toUtf8()));
+		QVERIFY(ReadAll(text.toStdString()).contains(out.toUtf8()) && ReadAll(out.toStdString()) == data);
+		if (fault.startsWith("a folder"))
+		{
+			const QString path = fault == "a folder" ? text : out;
+			QVERIFY(QFile::remove(path) && QDir().mkpath(path + "/full"));
+			QVERIFY(!DSF2Text(from, 1, text.toUtf8()));
+			QVERIFY(QFile::exists(path + "/full"));
+			if (path == out) QVERIFY(!QFile::exists(text));			// its raster is missing
+			return;
+		}
+		{
+#if IBM
+			LockedBytes locked(fault == "only the text" ? text : out, fault == "full in the middle" ? 2000 : 0);
+			QVERIFY(locked.locked);
+			QVERIFY(!DSF2Text(from, 1, text.toUtf8()));
+#else
+			if (fault == "only the text")
+			{
+				if (!QFile::exists("/dev/full")) QSKIP("Needs /dev/full");
+				QVERIFY(QFile::remove(text) && QFile::link("/dev/full", text));
+				QVERIFY(!DSF2Text(from, 1, text.toUtf8()));
+				QVERIFY(QFileInfo(text).isSymLink());				// a device isn't deleted, nor a link to one
+				QVERIFY(ReadAll(out.toStdString()) == data);
+				return;
+			}
+			FailingDisk full(fault, { });
+			QVERIFY(!DSF2Text(from, 1, text.toUtf8()));
+#endif
+		}
+		QVERIFY(!QFile::exists(text));
+		if (fault != "only the text") QVERIFY(!QFile::exists(out));
+		QVERIFY(DSF2Text(from, 1, text.toUtf8()));					// it works again
+	}
+
 	void forestOnBrokenElevations_data()
 	{
 		QTest::addColumn<QString>("to");

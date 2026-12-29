@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""DSFTool and DDSTool have to end with 1 if they can't write, and may leave nothing that looks like a good file.
+
+usage: test_cannot_write.py <folder with both programs>
+"""
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+
+try:
+    import resource
+    import signal
+except ImportError:             # Windows
+    resource = None
+
+TOOLS = Path(sys.argv.pop(1) if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else "build_Release").resolve()
+END = ".exe" if os.name == "nt" else ""
+TEXT = """I
+800
+DSF2TEXT
+
+PROPERTY sim/west -72
+PROPERTY sim/east -71
+PROPERTY sim/north 43
+PROPERTY sim/south 42
+OBJECT_DEF a.obj
+""" + "OBJECT 0 -71.5 42.5 90\n" * 200
+
+
+def png(side):
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    rows = b"".join(b"\0" + bytes((x * 7 + y * 13) % 256 for x in range(side * 3)) for y in range(side))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
+class CannotWrite(unittest.TestCase):
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.dir = Path(folder.name)
+        self.out = self.dir / "out"
+        (self.dir / "a.txt").write_text(TEXT)
+        (self.dir / "a.png").write_bytes(png(64))
+        self.assertEqual(self.run_tool("DSFTool", "--text2dsf", self.dir / "a.txt", self.dir / "a.dsf")[0], 0)
+        self.modes = {
+            "dsf2text": ("DSFTool", "--dsf2text", self.dir / "a.dsf", self.out),
+            "text2dsf": ("DSFTool", "--text2dsf", self.dir / "a.txt", self.out),
+            "quilt": ("DDSTool", "--quilt", self.dir / "a.png", 64, 64, 16, 4, 1, self.out),
+            "info": ("DDSTool", "--info", self.dir / "a.png", self.out),
+        }
+
+    def run_tool(self, name, *args, limit=None, stdout=subprocess.PIPE):
+        def less():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)       # else it is killed, where a full disk gives an error
+            resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
+        done = subprocess.run([str(TOOLS / (name + END)), *map(str, args)], stdout=stdout, stderr=subprocess.PIPE, timeout=60, preexec_fn=None if limit is None else less)
+        return done.returncode, (done.stdout or b"") + done.stderr
+
+    def test_works(self):
+        for name, args in self.modes.items():
+            with self.subTest(name):
+                code, said = self.run_tool(*args)
+                self.assertEqual(code, 0, said)
+                self.assertGreater(self.out.stat().st_size, 0)
+                self.out.unlink()
+
+    def test_folder_is_missing(self):
+        for name, args in self.modes.items():
+            with self.subTest(name):
+                code, said = self.run_tool(*args[:-1], self.dir / "no" / "out")
+                self.assertEqual(code, 1, said)
+
+    def test_name_of_a_folder(self):
+        self.out.mkdir()
+        for name, args in self.modes.items():
+            with self.subTest(name):
+                code, said = self.run_tool(*args)
+                self.assertEqual(code, 1, said)
+                self.assertTrue(self.out.is_dir())
+
+    @unittest.skipUnless(resource, "Windows has no limit for the size of files")
+    def test_breaks_off(self):
+        for limit in (0, 10, 2000):
+            for name, args in self.modes.items():
+                with self.subTest(name):
+                    if name in ("info", "text2dsf") and limit > 10: continue      # these are shorter
+                    self.out.write_text("old")
+                    code, said = self.run_tool(*args, limit=limit)
+                    self.assertEqual(code, 1, said)
+                    self.assertFalse(self.out.exists(), f"{limit} bytes")
+
+    @unittest.skipUnless(os.path.exists("/dev/full"), "only Linux has /dev/full")
+    def test_full_device(self):
+        self.out.symlink_to("/dev/full")                        # never the device itself: root could delete it
+        for name, args in self.modes.items():
+            with self.subTest(name):
+                if name == "text2dsf": continue                 # it deletes the link, and signs the file by its name
+                code, said = self.run_tool(*args)
+                self.assertEqual(code, 1, said)
+                self.assertTrue(self.out.is_symlink())
+
+    @unittest.skipUnless(os.path.exists("/dev/full"), "only Linux has /dev/full")
+    def test_full_stdout(self):
+        with open("/dev/full", "w") as full:
+            code, said = self.run_tool("DSFTool", "--dsf2text", self.dir / "a.dsf", "-", stdout=full)
+        self.assertEqual(code, 1, said)
+        code, said = self.run_tool("DSFTool", "--dsf2text", self.dir / "a.dsf", "-")
+        self.assertEqual(code, 0)
+        self.assertIn(b"OBJECT_DEF a.obj", said)
+
+    def test_list_of_infos(self):
+        """--one_file adds a line, so the lines of other pictures have to stay"""
+        args = ("DDSTool", "--info", "--one_file", self.dir / "a.png", self.dir / "x")
+        for _ in range(2): self.assertEqual(self.run_tool(*args)[0], 0)
+        info = self.dir / "info.txt"
+        lines = info.read_bytes()
+        self.assertEqual(lines.count(b"a.png"), 2)
+        if not resource: self.skipTest("Windows has no limit for the size of files")
+        code, said = self.run_tool(*args, limit=len(lines))
+        self.assertEqual(code, 1, said)
+        self.assertEqual(info.read_bytes(), lines)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -60,6 +60,7 @@ could be written, and with "Export orthophotos as .dds" off, orthophotos were ex
 ### A small file is only written by `fclose`
 `fwrite` and `fprintf` fill a buffer, so on a full disk they can all work and `fclose` fails. `WriteBitmapToDDS_MT`, `WriteBitmapToPNG` and `WriteUncompressedToDDS` look at `ferror`
 and `fclose` and return -1; DDSTool then says "Unable to write DDS file" and ends with 1 (decision 223). What was written of the file stays, the caller has to delete it.
+DDSTool does so for `--quilt` and `--info`, but not for the `--png2...` modes. It uses `FILE_delete_broken`, which leaves devices such as `/dev/full` alone.
 `WriteBitmapToFile` and `WriteBitmapToDDS` still don't look at `fclose`; nothing in WED or DDSTool calls them.
 
 ### Two DDS writers, two numbering schemes
@@ -276,7 +277,8 @@ and `WED_Validate` uses it to recognise raw-image resources.
   `WED`, `SUPPORT_UNICODE` and `PHONE` are not defined. On Windows that means plain `fopen`, so
   non-ASCII paths may fail.
 - The `PHONE` / `WANT_ATI` / PVR code is dead in shipped builds.
-- `--auto_config` prints the XGrinder menu spec. `--info` appends dimensions to a text file.
+- `--auto_config` prints the XGrinder menu spec. `--info` writes the dimensions to a text file; with `--one_file` it adds a line to `info.txt` in the folder of the output.
+- Each mode ends with 1 if it can't write. `test/tools/test_cannot_write.py <folder with DSFTool and DDSTool>` checks that, on Linux with a full disk too.
 
 **Argument parsing is position-sensitive.** After the mode flag, the order is fixed: optional mip
 flag, then optional `--gamma_22` (ignored), then optional `--scale_*`, then input and output. An
