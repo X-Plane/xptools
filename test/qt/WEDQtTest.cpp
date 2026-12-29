@@ -144,6 +144,9 @@
 #include <memory>
 #include <optional>
 #include <thread>
+#if APL
+#include <private/qcore_mac_p.h>
+#endif
 #include <private/qhighdpiscaling_p.h>
 #include <qpa/qplatformdrag.h>
 #include <qpa/qplatformwindow.h>
@@ -419,6 +422,28 @@ static void		SayRow(void)
 	const char * row = QTest::currentDataTag();
 	if (say) fprintf(stderr, "ROW    : %s\n", row ? row : "");
 }
+
+// How often the helpers ran and how long, since this was last said. For run_wed_tests_here.py, which adds it up. Front is also a part of NewDoc, and counts in both. A row that crashes says nothing.
+struct Spent {
+	struct Sum { int times = 0; double ms = 0; };
+	static inline map<string, Sum>	sums;
+	const char *	what = nullptr;
+	QElapsedTimer	clock;
+
+	explicit Spent(const char * w) : what(w)	{ clock.start(); }
+	~Spent()
+	{
+		Sum& s = sums[what];
+		++s.times;
+		s.ms += clock.nsecsElapsed() / 1e6;
+	}
+	static void	Say(void)
+	{
+		if (qEnvironmentVariableIsSet("WEDQTTEST_SAY_ROWS"))
+			for (auto& [name, s] : sums) fprintf(stderr, "SPENT  : %s %d %.1f\n", name.c_str(), s.times, s.ms);
+		sums.clear();
+	}
+};
 
 static QString	ThisProgram(void)		// also without a QApplication. On the Mac GetApplicationPath is the folder of the bundle.
 {
@@ -2074,6 +2099,18 @@ struct CellEditors {
 	WED_PropertyView *		table = nullptr;
 
 	QWindow *	Window(void) const		{ return table->window()->windowHandle(); }
+	// A table that was just filled gets its scroll bars when it lays out its rows, one maybe an event later. A row that was scrolled to before can be under one.
+	[[nodiscard]] bool	LayOut(void) const					// false if the scroll bars never settle
+	{
+		table->visualRect(table->model()->index(0, 0));
+		for (int n = 0; n < 10; ++n)
+		{
+			const QSize was = table->viewport()->size();
+			QTest::qWait(0);
+			if (table->viewport()->size() == was) return true;
+		}
+		return false;
+	}
 	QPoint		At(const QModelIndex& at) const				// in the window. For a check box the box, else the middle of what shows.
 	{
 		table->scrollTo(at);
@@ -2631,6 +2668,7 @@ struct Properties : public CellEditors {
 		QVERIFY(at.isValid());
 		const QVariant tick = at.data(Qt::CheckStateRole);
 		KeepPopup keep;
+		QVERIFY(LayOut());
 		if (!tick.isValid() || (tick.toInt() == Qt::Checked) != value.toBool()) Click(thing, name);
 		if (tick.isValid()) return;
 		const QStringList choices = value.toStringList();
@@ -3114,6 +3152,9 @@ class RunningWEDTests : public QObject {
 	WED_StartWindow *	mStart = nullptr;
 	set<Path>		mScenery;				// what is in Custom Scenery at the start
 	int				mFailed = 0;
+#if APL
+	std::optional<QMacAutoReleasePool>	mPool;		// for each row. AppKit has one for each event, and all tests run in the same event: closed windows would stay to the end
+#endif
 
 	// The one that RunWED made, wherever WED's own is now: tests change that. Empty if a link would lead out of it.
 	static Path	CustomScenery(void)
@@ -3166,6 +3207,7 @@ class RunningWEDTests : public QObject {
 
 	Doc		NewDoc(void)
 	{
+		const Spent spent("NewDoc");
 		Doc doc;
 		gPackageMgr->Rescan();
 		doc.name = NewPackage();
@@ -3191,6 +3233,7 @@ class RunningWEDTests : public QObject {
 	// Only makes sure that the document has the keyboard, and asks for it if need be. So it doesn't show that WED itself has activated the window.
 	void	Front(const Doc& doc)
 	{
+		const Spent spent("Front");
 		XWinQtImpl * im = ImplOf(doc.w);
 		if (im->isMinimized()) im->setWindowState(im->windowState() & ~Qt::WindowMinimized);		// some window managers do that to it with its dialog
 		if (!HasFocus(im)) im->raise();
@@ -3360,6 +3403,7 @@ class RunningWEDTests : public QObject {
 
 	void	CloseAll(void)
 	{
+		const Spent spent("CloseAll");
 		sSaveAnswers.clear();
 		WED_Document::TryCloseAll();
 		QTRY_COMPARE(WED_StartWindow::CountOpenDocuments(), 0);
@@ -3601,6 +3645,9 @@ private Q_SLOTS:
 	}
 	void init()
 	{
+#if APL
+		mPool.emplace();
+#endif
 		SayRow();
 		CheckClipboard(true);
 		mWatchdog.start(120000);
@@ -3629,6 +3676,10 @@ private Q_SLOTS:
 	}
 	void cleanup()
 	{
+#if APL
+		const auto drain = qScopeGuard([this] { mPool.reset(); });
+#endif
+		const auto say = qScopeGuard(&Spent::Say);
 		gFileStepHook = nullptr;
 		sWhileWriting = nullptr;
 		// CI shows the longest ones
@@ -8236,7 +8287,7 @@ private Q_SLOTS:
 		auto edit = [this](const Doc& doc)
 		{
 			EditName(doc, "Tower");
-			doc.Key(Qt::Key_End);
+			QTest::keySequence(doc.Window(), QKeySequence::MoveToEndOfLine);		// on the Mac that isn't the End key
 			doc.Type("x");
 		};
 		Doc doc = NewDoc();
@@ -14895,7 +14946,7 @@ private Q_SLOTS:
 			want[n] = length(docs[n]);
 			if (option)
 			{
-				Library(docs[n]).Place("closed");			// room for the options
+				RoomForMap(docs[n]);						// only what is at the right: without the library the map moves, maybe not before the click
 				QTRY_VERIFY(!FindOption(docs[n], "Height").isNull());
 				const QPoint cell = FindOption(docs[n], "Height");
 				Click(docs[n], cell);
@@ -14929,7 +14980,7 @@ private Q_SLOTS:
 		for (int n = 2; n >= 0; --n)
 		{
 			Front(docs[n]);
-			docs[n].Key(Qt::Key_Return);
+			if (option) docs[n].Key(Qt::Key_Return);		// in a table it opens the field again on the Mac
 			QVERIFY2(fabs(length(docs[n]) - want[n]) < 0.06, qPrintable(QString("document %1: %2 m, not %3").arg(n).arg(length(docs[n])).arg(want[n])));
 		}
 		if (option) return;									// a pref of the document, so no step
@@ -15593,7 +15644,8 @@ private Q_SLOTS:
 		colors.setColor(QPalette::HighlightedText, QColor(255, 0, 0));
 		view.setPalette(colors);
 		const bool windows = view.style()->inherits("QWindowsVistaStyle");		// has the same names in all rows
-		QCOMPARE(icon(a, 1, QIcon::Selected).pixelColor(8, 10), windows ? colors.color(QPalette::Text) : QColor(255, 0, 0));
+		const QImage selected = icon(a, 1, QIcon::Selected);
+		QCOMPARE(selected.pixelColor((QPointF(8, 10) * selected.devicePixelRatio()).toPoint()), windows ? colors.color(QPalette::Text) : QColor(255, 0, 0));
 		QCOMPARE(icon(a, 1), locked);
 		const bool dark = view.palette().color(QPalette::Text).lightness() > 128;
 		view.setPalette(QPalette(dark ? Qt::white : Qt::black));	// text turns black, or white
@@ -16033,19 +16085,38 @@ private Q_SLOTS:
 			QTest::qWait(50);
 			QWindowSystemInterface::handleGeometryChange<QWindowSystemInterface::SynchronousDelivery>(w, QRect(w->position(), maximize.size));		// the truth: a system says nothing if a normal window is as large
 		}
+		// The widget has the state that was asked for. A Mac takes a while to get there, and tells the window at the end. It can't be asked for the next one before.
+		struct Told : QObject {
+			Qt::WindowStates	now;
+			bool	eventFilter(QObject * o, QEvent * e) override
+			{
+				if (e->type() == QEvent::WindowStateChange && e->spontaneous()) now = static_cast<QWindow *>(o)->windowStates();
+				return false;
+			}
+		} told;
+		told.now = p.im->windowHandle()->windowStates();
+		p.im->windowHandle()->installEventFilter(&told);
+		auto is = [&](Qt::WindowStates s) { return !APL || told.now == s; };
 		if (full)
 		{
 			p.im->showFullScreen();
-			QTRY_VERIFY(p.im->isFullScreen());
+			QTRY_VERIFY(p.im->isFullScreen() && is(Qt::WindowFullScreen));
+			QTest::qWait(300);
+			QVERIFY(!p.library->isVisible());
+		}
+		if (full && APL)									// this only leaves the full screen: the system gives back the window as it was, maximized
+		{
+			p.im->showNormal();
+			QTRY_VERIFY(!p.im->isFullScreen() && !is(Qt::WindowFullScreen));
 			QTest::qWait(300);
 			QVERIFY(!p.library->isVisible());
 		}
 		p.im->showNormal();
-		QTRY_VERIFY(!p.im->isMaximized() && !p.im->isFullScreen());
+		QTRY_VERIFY(!p.im->isMaximized() && !p.im->isFullScreen() && is(Qt::WindowNoState));
 		QTest::qWait(300);
 		QVERIFY(!p.library->isVisible());
 		p.im->showMaximized();
-		QTRY_VERIFY(fills(doc));
+		QTRY_VERIFY(fills(doc) && is(Qt::WindowMaximized));
 		QTest::qWait(300);
 		QVERIFY(!p.library->isVisible());
 	}
@@ -23893,6 +23964,7 @@ private Q_SLOTS:
 			QVERIFY(t.Box());
 			t.Box()->setStyle(windows.get());
 		}
+		const auto back = qScopeGuard([] { QApplication::setDoubleClickInterval(-1); });		// that of the system
 		const auto open = [&]
 		{
 			if (!by_key)		t.Click(at, time);
@@ -23908,18 +23980,27 @@ private Q_SLOTS:
 				t.ListKey(Qt::Key_Escape);
 				QTRY_VERIFY(t.IsClosed());
 			}
+			QElapsedTimer since;
+			since.start();
 			QVERIFY(set ? t.Pops(open) : t.Lists(open));
 			const bool covers = t.List()->geometry().contains(t.window.mapToGlobal(at));		// then a later click picks what is there
 			if (kind == "list below the box") QVERIFY(!covers);
 			if (second == "handled late") QTest::qWait(int(interval) + 100);
 			if (!late && !by_key && !elsewhere)
 			{
+				const QByteArray when = QString("the second press came %1 ms after the first click, the interval is %2 ms").arg(since.elapsed()).arg(interval).toUtf8();
+				if (timeless)
+				{
+					qInfo("%s", when.constData());
+					QApplication::setDoubleClickInterval(60000);		// WED's own clock counts, and a slow machine takes longer than the real interval to get here
+				}
 				t.Button(QEvent::MouseButtonPress, at, timeless ? 0 : time + 50);
 				if (second == "held") QTest::qWait(int(interval) + 50);
-				QVERIFY(t.List());
+				QVERIFY2(t.List(), when.constData());
 				t.Button(QEvent::MouseButtonRelease, at, timeless ? 0 : time + 50 + (second == "held" ? interval + 50 : 0));
 				QTest::qWait(50);
-				QVERIFY(t.List() && WED_GetCellEditor(t.table));
+				QVERIFY2(t.List() && WED_GetCellEditor(t.table), when.constData());
+				QApplication::setDoubleClickInterval(-1);
 			}
 			if (timeless) QTest::qWait(int(interval) + 50);
 			if (covers)	t.ListKey(Qt::Key_Escape);
@@ -25456,6 +25537,7 @@ private Q_SLOTS:
 			{
 				const bool file = CellOf(doc.Find(who), prop).info.prop_kind == prop_FilePath;
 				if (file) sFolderAnswer = gPackageMgr->ComputePath(doc.name, value.toString().toStdString());
+				if (file && APL) sFolderAnswer = QFileInfo(QString::fromStdString(gPackageMgr->ComputePath(doc.name, ""))).canonicalFilePath().toStdString() + "/" + value.toString().toStdString();
 				auto no_answer = qScopeGuard([] { sFolderAnswer.clear(); });
 				sFolderAsked = 0;
 				Properties p(doc);
@@ -25817,7 +25899,7 @@ private Q_SLOTS:
 			qt_handleMouseEvent(popup, popup->mapFromGlobal(global), global, Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress, Qt::NoModifier, int(PropertyTable::NextTime()));
 			QTRY_VERIFY(!QApplication::activePopupWidget());
 			QTest::qWait(50);
-			if (LIN) QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, middle);		// there Qt keeps the first one: ReplayMousePressOutsidePopup on X11, and without a grab on Wayland
+			if (!IBM) QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, middle);		// there Qt keeps the first one: ReplayMousePressOutsidePopup on X11 and the Mac, and without a grab on Wayland
 			for (int n = 1; n <= 4; ++n)
 			{
 				const QPoint at = middle + QPoint(10 * n, 10 * n);

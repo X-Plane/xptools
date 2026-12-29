@@ -310,6 +310,7 @@ QWidget *	WED_TextureEditor::MakeOption(WED_TCEToolNew * tool)
 	{
 		QCheckBox * box = new QCheckBox(name);
 		box->setChecked(val.int_val);
+		box->setAttribute(Qt::WA_LayoutUsesWidgetRect);		// else the Mac's style lets it stick out of the bar, and the layout takes that room from the tools
 		connect(box, &QCheckBox::toggled, this, [set, val](bool on) { set(val, on); });
 		return box;
 	}

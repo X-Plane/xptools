@@ -453,6 +453,10 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   crash report) and starts it again with the other rows of that test and the tests after it. On Linux Wayland runs beside X11 (`.github/scripts/background.sh`), with its own copy of the program and its own folders for temporary files, settings and cache. A later step waits for it and shows its output. `GetApplicationPath` is the folder of the bundle there, so a test that starts the program again uses `ThisProgram`. An alert is AppKit's own: a timer that closes it must call `WakeLoops` too.
   - **Nothing can close such an alert if it opens inside a call of `processEvents`:** Qt's timers and posted events then wait until that call ends (`QCocoaEventDispatcherPrivate::runLoopTimerCallback`), and `keyClick` and
     `qWait` are such calls. WED's own loops are those of `QEventLoop::exec`, where they do run. So such a test sets `Qt::AA_DontUseNativeDialogs` (`renameAsks`).
+  - At the end it prints `SUM    :` lines: the 25 tests that took longest with all their rows, over all starts and parts, and `NewDoc`, `Front` and `CloseAll`. The program tells it the times of these three in `SPENT  :` lines, which it doesn't print; those of a row that crashes are lost. `run_test.sh` shows the sums.
+  - Each row of `RunningWEDTests` has an autorelease pool of its own on the Mac (`mPool`). AppKit drains one for each event, but all tests run in the same event: without it two system windows per document stayed to the end, and each row took longer than the one before. WED itself gives them back.
+  - **`isFullScreen()` is true as soon as it is asked for,** but the Mac takes most of a second to get there, and a request in between can get lost. The `QWindow` gets a spontaneous `WindowStateChange` at the end (`panelsStayInTheSession`).
+    `showNormal()` on a full screen that was maximized before only leaves the full screen: AppKit says for 2 ms that the window isn't zoomed, so Qt doesn't unzoom it (Qt 6.12.1, macOS 27).
   - Its screen has room for only 1024 x 684. `NEED_SCREEN` skips a test that wants more.
   - Its line between two dock areas is one pixel wide, so Qt takes the mouse for it two pixels further on both sides (`QDockAreaLayoutInfo::updateSeparatorWidgets`). A click on the last two columns of a panel moves the line, for a user too.
   - One look of a `QTRY_` takes 32 ms there, so ours go by the clock and not, as Qt's do, by the number of looks. One that fails takes three times its limit.
@@ -747,8 +751,8 @@ on the window that has the menu (both kinds of window pass them to `GUI_Applicat
 - **Hiding a window leaves its popup menu open in Qt**, with the loop still running. `XWinQtImpl` closes it.
 - The content keeps its size when a menu bar appears; the window grows. Qt shows a new menu bar only later unless told to,
   and until then the layout leaves it out, so `XQt_SetMenus` shows it at once.
-- A click outside closes a popup or menu. On Windows it then also counts as a click. On Linux it doesn't reach the
-  window (tried on Wayland and X11). On the Mac it shouldn't either, but that has not been checked.
+- A click outside closes a popup or menu. On Windows it then also counts as a click. On Linux and the Mac it doesn't
+  reach the window (`clickOutsidePopup`; on the Mac `ReplayMousePressOutsidePopup` is false in `qcocoaintegration.mm`).
 - **On Wayland Qt opens no popup or menu before the program has had real input**, and events from QTest don't count. A user can't
   notice, but a headless KWin 6 has no mouse: the tests need `test/qt/fake_pointer.c` there. KWin 5.24, as in CI, has one.
 - **A test opens a menu with a click through the `QWindow`,** not the menu bar's widget. A `QMenu` closes at a press near the place where Qt last knew the mouse when it opened, and a click sent to a widget doesn't
@@ -846,7 +850,7 @@ All three use the same code. What still differs:
 | Popups when another program gets the keyboard | closed by Qt's plugin first, then no window has the focus; `KeyboardTo` in `WEDQtTest` | close because no window has the focus | as Windows |
 | Quit request from the system | `QEvent::Quit` | `commitDataRequest` | `commitDataRequest` (X11) |
 | Alerts, file pickers | AppKit panels, in AppKit's loop | the system's | Qt's own; order of the buttons as on the desktop |
-| Click outside a popup | only closes it (not checked) | also counts as a click | only closes it |
+| Click outside a popup | only closes it | also counts as a click | only closes it |
 | Copy instead of move in a drag | Option | Control | Control |
 | Window position | known. `QMenuBar` makes the system's window of a hidden one, so `MoveTo` tells that its geometry too, or an old one comes back | known | X11: known. Wayland: unknown (`HasKnownPosition()`), the stored one is kept |
 | Size set by the program | (not checked) | (not checked) | X11: KWin maximises a new window that is as large or as wide as the screen, and then refuses each size that the program sets. The widget has the new size at once and gets the old one back up to 0.3 s later. Wayland: see the punch list |

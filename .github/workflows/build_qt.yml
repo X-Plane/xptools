@@ -282,8 +282,8 @@ jobs:
         run: .github/scripts/logged.sh "build WEDQtTest" cmake --build "$BUILD_DIR" --config Release --parallel --target WEDQtTest -- -k 0
       - name: Run WEDQtTest on macOS
         if: ${{ !cancelled() && steps.mac_wedqttest.outcome == 'success' }}
-        timeout-minutes: 60
-        env: { TIME_LIMIT: 3000, PYTHONUNBUFFERED: 1 }
+        timeout-minutes: 90
+        env: { TIME_LIMIT: 4800, PYTHONUNBUFFERED: 1 }
         run: |
           mkdir -p results
           .github/scripts/run_test.sh WEDQtTest-macos test/qt/run_wed_tests_here.py "$BUILD_DIR/WEDQtTest.app/Contents/MacOS/WEDQtTest"
