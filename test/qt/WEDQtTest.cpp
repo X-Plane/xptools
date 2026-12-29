@@ -72,6 +72,7 @@
 #endif
 #if LIN
 #include <sys/inotify.h>
+#include <sys/prctl.h>
 #include <sys/xattr.h>
 #endif
 #if defined(__SANITIZE_ADDRESS__)		// GCC and MSVC
@@ -2480,9 +2481,16 @@ private:
 // How often something has read the list of files in a folder: that is how WED looks for a file in other upper and lower case
 struct FolderReads {
 	int				fd = inotify_init1(IN_NONBLOCK);
+	QByteArray		error;							// why it can't count, else empty
 
-	explicit FolderReads(const QString& folder)		{ inotify_add_watch(fd, qPrintable(folder), IN_OPEN | IN_CLOSE_NOWRITE | IN_ONLYDIR); }	// closing too: of several equal events in a row Linux keeps one
-	~FolderReads()		{ close(fd); }
+	explicit FolderReads(const QString& folder)
+	{
+		if (fd < 0)
+			error = QByteArray("inotify_init1: ") + strerror(errno) + (errno == EMFILE ? ". All programs of the user share fs.inotify.max_user_instances" : "");
+		else if (inotify_add_watch(fd, qPrintable(folder), IN_OPEN | IN_CLOSE_NOWRITE | IN_ONLYDIR) < 0)		// closing too: of several equal events in a row Linux keeps one
+			error = QByteArray("inotify_add_watch: ") + strerror(errno);
+	}
+	~FolderReads()		{ if (fd >= 0) close(fd); }
 	int				Count(void)						// since the last call
 	{
 		alignas(inotify_event) char events[65536];
@@ -10981,6 +10989,7 @@ private Q_SLOTS:
 #if LIN
 		QTest::qWait(1500);
 		FolderReads reads(lib.dir.path());
+		QVERIFY2(reads.error.isEmpty(), reads.error);
 		QCOMPARE(found(), 0);
 		const int looks = reads.Count();
 		QVERIFY2(looks > 0 && looks < count, qPrintable(QString::number(looks)));
@@ -18431,6 +18440,7 @@ private Q_SLOTS:
 		world->CommitCommand();
 		doc.w->GetMapPane()->GetMap()->ZoomShowArea(-0.0001, -0.0001, 0.0001, 0.0001);
 		FolderReads reads(lib.dir.path());
+		QVERIFY2(reads.error.isEmpty(), reads.error);
 		QElapsedTimer clock;
 		clock.start();
 		for (int n = 0; n < 5; ++n)
@@ -27868,6 +27878,9 @@ static int	CrashWED(int argc, char ** argv)
 {
 	static string how;
 	how = argv[2];
+#if LIN
+	prctl(PR_SET_DUMPABLE, 0);		// no core dump of what crashes on purpose. KDE starts a program for each, and that stays
+#endif
 	qAddPreRoutine([]
 	{
 		QTimer * t = new QTimer(qApp);
