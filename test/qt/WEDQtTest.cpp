@@ -18359,7 +18359,6 @@ private Q_SLOTS:
 					doc.Key(key, key == Qt::Key_Tab ? Qt::NoModifier : Qt::ShiftModifier);
 					QWidget * now = im->focusWidget();
 					QVERIFY2(now && !tree.dock->isAncestorOf(now), now ? now->metaObject()->className() : "nowhere");
-					if (now == im->content) lib->setFocus();		// it keeps Tab for WED
 				}
 			lib->setFocus();
 			doc.Key(Qt::Key_Delete);
@@ -24090,8 +24089,7 @@ private Q_SLOTS:
 			QCOMPARE(asks([&] { t.Compose("", "o"); }), one);
 			QCOMPARE(asks([&]										// Tab only comes by
 			{
-				t.table->setCurrentIndex(t.model->index(file.row() - 1, 0));
-				t.Key(Qt::Key_Tab);
+				t.table->setCurrentIndex(file);
 				t.table->edit(file);								// as Qt does it if Tab comes from an editor
 				QVERIFY(t.table->currentIndex() == file && t.HasFocus());
 			}), none);
@@ -24973,6 +24971,84 @@ private Q_SLOTS:
 	}
 	#define RUNWAYS(doc)	do { WithRunways(doc); if (QTest::currentTestFailed()) return; } while (0)
 
+	void tabRing_data()
+	{
+		QTest::addColumn<QString>("how");
+		for (const char * how : { "docked", "texture", "library hidden", "library covered", "properties float", "hierarchy floats", "library floats" }) QTest::newRow(how) << how;
+	}
+	void tabRing()											// Tab and Shift+Tab go through all panels and the map, and are held up by none
+	{
+		QFETCH(QString, how);
+		Doc doc = NewDoc();
+		RUNWAYS(doc);
+		doc.Select("09/27");
+		Front(doc);
+		Properties p(doc);
+		Hierarchy tree(doc);
+		Library lib(doc);
+		QTRY_VERIFY(p.IsRight());
+		XWinQtImpl * im = ImplOf(doc.w);
+		if (how == "texture")			p.Mode(tab_Texture);
+		if (how == "library hidden")	lib.dock->hide();
+		if (how == "library covered")	tree.CoverLibrary();
+		if (how.endsWith(" float") || how.endsWith(" floats"))
+		{
+			QDockWidget * dock = how.startsWith("prop") ? p.dock.data() : how.startsWith("hier") ? tree.dock : lib.dock;
+			dock->setFloating(true);
+			QVERIFY(QTest::qWaitForWindowExposed(dock));
+			Front(doc);
+		}
+		QTest::qWait(100);
+		const std::pair<const char *, QWidget *> all[] = { { "map", im->content }, { "library search", lib.field }, { "libraries", lib.packs }, { "library", lib.list }, { "hierarchy search", tree.search },
+			{ "hierarchy", tree.list }, { "tabs", p.mode }, { "table", p.table } };
+		// From one widget on, until Tab comes there again
+		const auto ring = [&](QWidget * from, bool back)
+		{
+			QStringList names;
+			from->setFocus();
+			for (int n = 0; n < 30; ++n)
+			{
+				QWidget * now = from->window()->focusWidget();
+				if (!now || (n && now == from)) break;
+				QString name = now->metaObject()->className();
+				for (auto& [known, widget] : all) if (now == widget) name = known;
+				if (p.texture->isAncestorOf(now)) name = "texture";
+				if (p.mode->isAncestorOf(now)) name = "tabs";						// it has buttons to scroll if it is narrow
+				if (qobject_cast<QTabBar *>(now) && now->parent() == im) name = "titles";
+				if (names.isEmpty() || names.last() != name) names << name;			// the texture editor has several
+				if (now != QApplication::focusWidget()) names << "without the keyboard";
+				qt_handleKeyEvent(from->window()->windowHandle(), QEvent::KeyPress, back ? Qt::Key_Backtab : Qt::Key_Tab, back ? Qt::ShiftModifier : Qt::NoModifier, "\t");
+			}
+			if (names.size() > 1 && names.last() == names[0]) names.removeLast();	// or was in the middle of several
+			return names;
+		};
+		const auto is_ring = [&](const QStringList& names, QWidget * from)
+		{
+			QCOMPARE(ring(from, false), names);
+			QStringList backwards = names;
+			std::reverse(backwards.begin() + 1, backwards.end());
+			QCOMPARE(ring(from, true), backwards);
+		};
+		if (APL) QSKIP("The system's settings say what Tab goes to");
+		QStringList names, floating;
+		QWidget * float_from = nullptr;
+		for (auto& [name, widget] : all)
+			if (widget->isVisible() && widget->window() == im)	names << name;
+			else if (widget->isVisible())
+			{
+				floating << name;
+				if (!float_from) float_from = widget;
+			}
+		if (how == "texture") names << "texture";
+		if (how == "library covered") names << "titles";							// Qt's, of the panels behind each other
+		QCOMPARE(names.size() + floating.size(), how.startsWith("library ") && how != "library floats" ? 5 + (how == "library covered") : 8);
+		QTRY_VERIFY(HasFocus(im) || AskForFocus(im));
+		is_ring(names, im->content);
+		if (!float_from || QTest::currentTestFailed()) return;
+		QTRY_VERIFY(HasFocus(float_from->window()) || AskForFocus(float_from->window()));
+		is_ring(floating, float_from);
+	}
+
 	void propertyPanelRefills()
 	{
 		Doc doc = NewDoc();
@@ -25240,7 +25316,7 @@ private Q_SLOTS:
 			if (!APL) QVERIFY(QApplication::focusWidget() == shown || shown->isAncestorOf(QApplication::focusWidget()));
 			for (int k = 0; k < 16; ++k)
 			{
-				if (k % 8 == 0) p.mode->setFocus();				// the content of the window and the table keep each Tab
+				if (k % 8 == 0) p.mode->setFocus();				// once forwards, once back
 				QTest::keyClick(QApplication::focusWidget(), k < 8 ? Qt::Key_Tab : Qt::Key_Backtab);
 				const QWidget * now = QApplication::focusWidget();
 				QVERIFY(now && now != hidden && !hidden->isAncestorOf(now));

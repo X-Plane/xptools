@@ -743,6 +743,7 @@ WED_PropertyView::WED_PropertyView(WED_PropertyModel * model)
 	// The selected cell is always the current one: this is how each style shows it. With NoSelection the arrow keys do nothing in the Mac's style.
 	setSelectionMode(SingleSelection);
 	setEditTriggers(EditKeyPressed | AnyKeyPressed);			// and a click, see below
+	setTabKeyNavigation(false);									// Tab leaves the table. In an open editor it still goes on to the next cell
 	setAlternatingRowColors(true);
 	setShowGrid(false);
 	setWordWrap(false);

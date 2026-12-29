@@ -130,6 +130,7 @@ protected:
 	bool			event(QEvent * e) override;
 	void			closeEvent(QCloseEvent * e) override;
 	bool			eventFilter(QObject * object, QEvent * e) override;
+	bool			focusNextPrevChild(bool next) override;		// Tab
 #if IBM
 	bool			nativeEvent(const QByteArray& type, void * message, qintptr * result) override;
 #endif

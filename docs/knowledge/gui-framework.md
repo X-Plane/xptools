@@ -531,6 +531,13 @@ from there to the document window.
   - The dock widget itself stays visible for Qt, and Tab goes to a widget if its focus *proxy* takes Tab. So a covered one has no proxy; else Tab went through it into the hidden list (seen with the
     hierarchy, whose container has its list as proxy).
   - `setRetainSizeWhenHidden` keeps the size of the panel. `AddPanel` sets it, so a widget must not get another size policy later.
+- **Tab goes through all panels and the map, in both directions:** the content, then the panels in the order of `AddPanel`. The preview and the strips take no part. Test: `tabRing` in `WEDQtTest`.
+  - The content gets all keys itself, so Qt never sees its Tab. `XWinQtImpl::SendKey` hands it back to Qt if the XWin has no use for it (`KeyPressed` returns 0), else the map would be a trap.
+  - **A window with panels has its own Tab** (`FocusNextIn`). Qt's, in 6.12.1, also stops at containers with a focus proxy. Each panel has its list as proxy, for clicks, so Tab went to the list at once and past the
+    search field above it; only Shift+Tab got there. Ours leaves out all widgets with a proxy.
+  - **A floating panel goes round in itself, and the main window leaves it out.** Qt's Tab walks through the widgets of all these windows, but the keyboard stays with the window that has it. So the next Tab begins at the
+    same widget again.
+  - On a Mac the system's setting for keyboard navigation says whether Tab goes to more than texts and lists.
 - **A press can come after its release.** Qt moves the focus before it delivers a press. If the widget that loses it opens a modal box (a refused name, say), the press comes when that is closed, and the release never.
   Ask `XQt_IsReleaseLost` at the press; `XWinQtImpl::Press` and `WED_EditView`, the base of the hierarchy and of the table of properties, do, else the map would go on drawing without a button. It knows whether the QWindow got `QEvent::WindowBlocked` since the press arrived there. Qt sends that for
   every modal window, also for the native ones of the system (`WA_DontShowOnScreen` in `QWidgetPrivate::show_sys`).

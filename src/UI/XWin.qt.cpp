@@ -768,6 +768,7 @@ void	XWinQtImpl::SendKey(uint32_t ch, int vk, int flags)
 	if (!owner || owner->KeyPressed(ch, vk, flags, 0) || !owner) return;
 	if (ch == '=')		owner->MouseWheel(mouse[0], mouse[1], 1, 0);
 	else if (ch == '-')	owner->MouseWheel(mouse[0], mouse[1], -1, 0);
+	else if (vk == GUI_VK_TAB && !(flags & (gui_ControlFlag | gui_OptionAltFlag))) focusNextPrevChild(!(flags & gui_ShiftFlag));	// as in QWidget::event
 }
 
 static vector<string>	LocalFiles(const QMimeData * data)

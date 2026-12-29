@@ -2059,3 +2059,14 @@ Decision 210 adds the file that WED may not replace.
 - **Return with Ctrl or Alt** opens no list on Windows and Linux. It means "for all selected objects", at the end of an edit.
 - **A held key** does nothing more once the list is open. With Qt's own combo box a held F4 opens and closes it in turns.
 - **Reverse:** `WED_PropertyDelegate::paint` and what `initStyleOption` cuts, for the arrow; `WED_PropertyView::keyPressEvent` for the keys. Both in `WED_PropertyDelegate.qt.cpp`.
+
+## 242. Tab goes through all panels and the map (2026-12-29, user's review)
+
+- **Question:** Tab went from cell to cell in the properties, and from the last to the first, so one couldn't get back to the hierarchy. The map kept every Tab too, though it has no use for it.
+- **Choice:** without an open field, Tab and Shift+Tab leave the table. The arrows go from cell to cell. In an open field Tab still saves and goes to the next cell, as in the old WED.
+- **The ring:** map, search, list of libraries and tree of the library, search and tree of the hierarchy, mode tabs, table (or texture editor), then the titles of panels that are behind each other, map. Panels that are closed or behind another one are left out.
+- **Tab of our own in a window with panels:** Qt's went past the search fields, as the panels have a focus proxy for clicks. It is Qt's order, without the widgets that have a proxy.
+- **The map takes part:** its tools have keys, and else one would get there only with the mouse. It doesn't show that it has the keyboard; it didn't before either.
+- **A floating panel** has a ring of its own, and Tab in the main window leaves it out, as with any two windows. Qt's own Tab gets stuck there.
+- **On a Mac** the system's setting for keyboard navigation counts. By default Tab goes to texts and lists only.
+- **Reverse:** `setTabKeyNavigation` in `WED_PropertyView`; the last line of `XWinQtImpl::SendKey`; `FocusNextIn` in `XWinPanels.qt.cpp`.

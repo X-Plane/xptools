@@ -384,6 +384,8 @@ The attributes pane, numbered 7 in [Figure 3](#wedwindow) and seen in [Figure 6]
 
 A property with a small arrow at its right has a list of choices. Click it to open the list, or go there with the arrow keys and press Return, Space, F4 or Alt+Down (Option+Down on a Mac). In the list, the arrow keys and letters mark a choice, Return picks it, and Escape closes the list without a change.
 
+The Tab key goes from the properties to the next part of the window, and Shift+Tab goes back. While you are typing a value, Tab goes to the next property instead.
+
 ### The Editing Tabs ###
 
 The tabs numbered 8 [Figure 3](#wedwindow) reduce clutter by selectively limiting the visible entities in the map pane. They also lock the hidden objects so they cannot be moved on the map by mistake when in a tab mode.

@@ -1691,6 +1691,36 @@ private Q_SLOTS:
 		COMPARE_LOG(w.log, { "key #9" });
 	}
 
+	void tabLeavesTheContent()								// if the XWin has no use for it
+	{
+		PanelWin w;
+		w.widget->setFocusPolicy(Qt::StrongFocus);
+		QVERIFY(w.Open());
+		QTRY_COMPARE(QApplication::focusWidget(), w.mImpl->content);
+		const auto tab = [&](Qt::KeyboardModifiers m = Qt::NoModifier) { QTest::keyClick(w.Window(), m & Qt::ShiftModifier ? Qt::Key_Backtab : Qt::Key_Tab, m); };
+		w.key_result = 0;
+		for (Qt::KeyboardModifier m : { Qt::NoModifier, Qt::ShiftModifier })
+		{
+			tab(m);
+			QCOMPARE(QApplication::focusWidget(), w.widget.data());
+			tab(m);
+			QCOMPARE(QApplication::focusWidget(), w.mImpl->content);
+		}
+		QCOMPARE(w.log.count("key #9"), 2);				// it is asked first
+		tab(Qt::ControlModifier);
+		QCOMPARE(QApplication::focusWidget(), w.mImpl->content);
+		w.key_result = 1;
+		tab();
+		QCOMPARE(QApplication::focusWidget(), w.mImpl->content);
+
+		// Alone, it keeps the focus
+		w.key_result = 0;
+		w.Dock()->hide();
+		QCOMPARE(QApplication::focusWidget(), w.mImpl->content);
+		tab();
+		QCOMPARE(QApplication::focusWidget(), w.mImpl->content);
+	}
+
 	void inputMethodCommit()
 	{
 		TestWin w;
@@ -2580,7 +2610,7 @@ private Q_SLOTS:
 			QVERIFY2(!w.InTree(), qPrintable(QString::number(n)));
 			left |= w.mImpl->focusWidget() != w.widget;
 			QTest::keyClick(w.Window(), Qt::Key_A);
-			if (w.mImpl->focusWidget() == w.mImpl->content) w.widget->setFocus();	// it keeps Tab for WED
+			if (w.mImpl->focusWidget() == w.mImpl->content) w.widget->setFocus();	// this one keeps Tab, see key_result
 		}
 		QVERIFY(left);
 		QCOMPARE(w.field->text(), QString());
