@@ -25,6 +25,7 @@ decltype(&CFUserNotificationDisplayAlert)	gDisplayAlert = CFUserNotificationDisp
 
 #if LIN
 #include <QDBusConnection>
+#include <QDBusError>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
@@ -69,10 +70,12 @@ static int	ExecFileDialog(QDialog& dialog)
 	QObject::connect(&portal, &QDBusServiceWatcher::serviceOwnerChanged, &dialog, [&](const QString&, const QString& old) { if (!old.isEmpty()) end(gone); });
 	// Qt listens for the answer only once it knows that the portal has taken the call. A portal that fails at once has answered by then, and Qt misses it.
 	// So listen from before the call. The answer can also be that to another request, as for a link to a help page. So ask if ours is still open: the portal
-	// lists the requests of each program, and Qt's names for those of file dialogs begin with "qt".
+	// lists the requests of each program, and Qt's names for those of file dialogs begin with "qt". Ask twice, as a portal that is still starting its backend doesn't
+	// list ours yet, and again if it can't say.
 	QTimer answered;
 	answered.setSingleShot(true);
 	answered.setInterval(100);
+	QElapsedTimer none;				// since ours wasn't in the list
 	QObject::connect(&answered, &QTimer::timeout, &dialog, [&]
 	{
 		const QString path = "/org/freedesktop/portal/desktop/request/" + QDBusConnection::sessionBus().baseService().mid(1).replace('.', '_');
@@ -81,7 +84,15 @@ static int	ExecFileDialog(QDialog& dialog)
 		QObject::connect(requests, &QDBusPendingCallWatcher::finished, &dialog, [&, requests]
 		{
 			const QDBusPendingReply<QString> list = *requests;
-			if (list.isError() || !list.value().contains("<node name=\"qt")) end(missed);
+			const QDBusError::ErrorType error = list.error().type();		// NoError if there is none
+			if (error != QDBusError::NoError && error != QDBusError::UnknownObject && error != QDBusError::UnknownMethod)	answered.start(1000);
+			else if (list.isValid() && list.value().contains("<node name=\"qt"))	none.invalidate();
+			else if (none.isValid() && none.elapsed() > 900)						end(missed);
+			else
+			{
+				if (!none.isValid()) none.start();
+				answered.start(1000);
+			}
 		});
 	});
 	QDBusConnection::sessionBus().connect("org.freedesktop.portal.Desktop", QString(), "org.freedesktop.portal.Request", "Response", &answered, SLOT(start()));

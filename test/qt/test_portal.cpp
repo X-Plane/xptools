@@ -44,6 +44,7 @@ public:
 	QString	manner;
 
 	QStringList	open;		// requests without an answer yet, by their paths
+	int		refuse = 0;		// so many questions for them
 
 	QString	introspect(const QString& path) const override		// the real one lists them too
 	{
@@ -70,7 +71,12 @@ public:
 			if (manner == "silent") return;
 			QTimer::singleShot(manner == "slow" ? 700 : 0, this, [bus, reply]() mutable { bus.send(reply); });
 		};
-		if (m.member() == "ReadAll")
+		if (m.member() == "Introspect")
+		{
+			if (refuse-- <= 0) return false;		// introspect() does it
+			bus.send(m.createErrorReply(QDBusError::Failed, "as asked"));
+		}
+		else if (m.member() == "ReadAll")
 		{
 			const QMap<QString, QVariantMap> all { { kAppearance, { { "color-scheme", scheme } } } };
 			answer(m.createReply(QVariant::fromValue(all)));
@@ -99,11 +105,13 @@ public:
 				return true;
 			}
 			const QString requests = QString(kPath) + "/request/" + m.service().mid(1).replace('.', '_') + '/', request = requests + options["handle_token"].toString();
-			open << request;
+			if (title == "refused")	refuse = 1;
+			if (title == "unlisted")	QTimer::singleShot(700, this, [this, request] { open << request; });		// as while the real one still starts its other part
+			else						open << request;
 			bus.send(m.createReply(QVariant::fromValue(QDBusObjectPath(request))));
-			if (title == "other") QTimer::singleShot(300, this, [this, bus, requests] { Answer(bus, requests + "t", 0, QVariantMap()); });		// as for a link to a help page
+			if (title == "other" || title == "refused" || title == "unlisted") QTimer::singleShot(300, this, [this, bus, requests] { Answer(bus, requests + "t", 0, QVariantMap()); });		// as for a link to a help page
 			const bool late = title != "broken" && title != "busy" && title != "empty" && title != "quick";		// as a user would, or after the time in which a failure is noticed. So the picker is open for many ticks
-			QTimer::singleShot(late ? 900 : title == "busy" ? 0 : 100, this, [this, bus, title, folder, request, multiple = options["multiple"].toBool()]() mutable
+			QTimer::singleShot(title == "refused" || title == "unlisted" ? 2500 : late ? 900 : title == "busy" ? 0 : title == "quick" ? 300 : 100, this, [this, bus, title, folder, request, multiple = options["multiple"].toBool()]() mutable
 			{
 				if (title == "die") _Exit(0);
 				if (title == "takeover")
@@ -321,7 +329,9 @@ private Q_SLOTS:
 		QTest::newRow("folder")	<< "OpenFile \"folder\" button=Choose multiple=0 directory=1"	<< QStringList { "result 1 DIR" + a };
 		QTest::newRow("save")	<< "SaveFile \"save\" button=Choose multiple=0 directory=0"		<< QStringList { "result 1 DIR" + a };
 		QTest::newRow("quick")	<< "OpenFile \"quick\" button=Choose multiple=0 directory=0"	<< QStringList { "result 1 DIR" + a };
-		QTest::newRow("other")	<< "OpenFile \"other\" button=Choose multiple=0 directory=0"	<< QStringList { "result 1 DIR" + a };		// the answer to another request comes first
+		// The answer to another request comes first: as it is; the portal then fails to say what is open; or it doesn't have ours in its list yet
+		for (const char * how : { "other", "refused", "unlisted" })
+			QTest::newRow(how)	<< QString("OpenFile \"%1\" button=Choose multiple=0 directory=0").arg(how) << QStringList { "result 1 DIR" + a };
 		QTest::newRow("cancel")	<< "OpenFile \"cancel\" button=Choose multiple=0 directory=0"	<< QStringList { "result 0 " };
 		// Those that don't work, with Qt's own dialog after them: refused, can't be shown, the same while WED is busy, "accepted" without a file, the portal ends, another takes its place
 		for (const char * how : { "fail", "broken", "busy", "empty", "die", "takeover" })
