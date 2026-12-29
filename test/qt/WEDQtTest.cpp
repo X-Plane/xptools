@@ -8186,7 +8186,7 @@ private Q_SLOTS:
 		auto edit = [this](const Doc& doc)
 		{
 			EditName(doc, "Tower");
-			doc.Key(Qt::Key_End);
+			QTest::keySequence(doc.Window(), QKeySequence::MoveToEndOfLine);		// on the Mac that isn't the End key
 			doc.Type("x");
 		};
 		Doc doc = NewDoc();
@@ -13720,7 +13720,7 @@ private Q_SLOTS:
 			want[n] = length(docs[n]);
 			if (option)
 			{
-				Library(docs[n]).Place("closed");			// room for the options
+				RoomForMap(docs[n]);						// only what is at the right: without the library the map moves, maybe not before the click
 				QTRY_VERIFY(!FindOption(docs[n], "Height").isNull());
 				const QPoint cell = FindOption(docs[n], "Height");
 				Click(docs[n], cell);
@@ -13754,7 +13754,7 @@ private Q_SLOTS:
 		for (int n = 2; n >= 0; --n)
 		{
 			Front(docs[n]);
-			docs[n].Key(Qt::Key_Return);
+			if (option) docs[n].Key(Qt::Key_Return);		// in a table it opens the field again on the Mac
 			QVERIFY2(fabs(length(docs[n]) - want[n]) < 0.06, qPrintable(QString("document %1: %2 m, not %3").arg(n).arg(length(docs[n])).arg(want[n])));
 		}
 		if (option) return;									// a pref of the document, so no step
