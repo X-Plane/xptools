@@ -82,6 +82,7 @@ ThreadSanitizer reported each result that was read.) Rules that follow from this
 - Don't touch any WED object, `gFileCache`, or GUI from curl callbacks. The worker only touches its own
   `curl_http_get_file`, the destination vector, and `gLogFile`.
 - Don't add locks around the buffer.
+- After a change here run the tests of the downloads with ThreadSanitizer: [gui-framework.md](gui-framework.md#sanitizers).
 
 There are **no callbacks to the main thread**. Every consumer polls.
 

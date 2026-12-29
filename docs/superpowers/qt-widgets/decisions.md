@@ -2218,3 +2218,15 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** walk, edit, undo of the edit, next press: the newest step is that of the walk again, still marked. The plan says that a walk ends at an undo, but only the steps that undo makes have no mark.
 - **Choice:** `Undo` takes the mark away from the step that is the newest after it.
 - **Reverse:** that line in `WED_UndoMgr::Undo`.
+
+## 300. ThreadSanitizer ignores Qt's own threads through a file that is linked in, not through suppressions (2026-12-30, sanitizers)
+
+- **Question:** Qt isn't built with ThreadSanitizer, so each event that one of its threads posts looks like a race: 370 reports from `XWinQtTest`, none of them WED's. The brief asks for a
+  file of suppressions, as narrow as possible.
+- **Choice:** `test/qt/tsan_qt.c`, only in builds with ThreadSanitizer: accesses are ignored in threads that start with `QThreadPrivate::start`, which WED never uses. `tsan.supp` has the three that
+  remain: Qt's `SIGCHLD` handler, the locks of D-Bus, and Mesa's threads.
+- **Why not suppressions alone:** they match any function in the stacks of the two accesses, not where the thread was started (tried: `race:QThread::start` matches nothing). What they could name are
+  functions like `QCoreApplicationPrivate::sendPostedEvents`, and that is below nearly everything WED does in its main thread. They would hide WED's faults.
+- **Hand-overs that go through Qt:** WED has none. No thread of its own calls `postEvent` or a queued signal; downloads and the MCP server are polled by timers.
+- **An instrumented Qt** would make the file needless: a second Qt in Conan with `-sanitize thread` and clang, about as long to build as the first one. Not done.
+- **Reverse:** delete the file, and the linker flags in gui-framework.md.

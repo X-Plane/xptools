@@ -193,6 +193,7 @@ Paths are relative to `src/`.
 - XGrinder and ObjView → [gui-framework.md](gui-framework.md#xgrinder-and-objview-xwintoolsqtcpp)
 - What differs per platform → [gui-framework.md](gui-framework.md#platform-matrix-quick-reference)
 - Test programs `XWinQtTest` (platform layer) and `WEDQtTest` (WED): sources in `test/qt/`, how CI runs them in `.github/workflows/build_qt.yml`; all of `WEDQtTest` side by side with `test/qt/run_wed_tests.py` → [gui-framework.md](gui-framework.md)
+- AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer: how to build and run, what is left out → [gui-framework.md](gui-framework.md#sanitizers)
 - Licence texts of the linked libraries: `scripts/list_linked_licenses.py`, `scripts/write_license_notices.py`, tests in `test/licenses/`
 
 ### Images and textures
