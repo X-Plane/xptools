@@ -1919,6 +1919,16 @@ Decision 210 adds the file that WED may not replace.
 - **Not changed:** the delete key goes by the `.fac`, as before.
 - **Reverse:** `!strict` at the facade ring in `WED_NoLongerViable`.
 
+## 223. A file beside the DSFs that can't be written stops the export (2026-12-29, old bugs in files)
+
+- **Question:** the export said that it worked if it couldn't write the picture or `.pol` of an orthophoto, the `.obj` of a terrain, `doc.kml` or `doc.osm`.
+- **Choice:** it gives up as with a DSF, and names the file: "Could not write the file ...", "The scenery pack is not complete." Also for `doc.kml` and `doc.osm`, which X-Plane doesn't need: the user has
+  shapes in the package to get these files. They are written last, so all others are there by then. `README.txt` and `COPYING` of an upload stop it too.
+- **Broken-off files:** WED deletes the picture and the `.pol`, as the next export would take them for good ones. A terrain's `.obj` and the others stay, as each export writes them again.
+- **DSFTool and DDSTool:** they said that it worked on a full disk. Now they print an error and end with 1, as they did before if the file couldn't be opened. A script that ignored that sees a new error.
+- **Other way:** a warning, and the export goes on. But an upload doesn't show warnings, and a pack without its pictures is of no use.
+- **Reverse:** `cannot_write` in `WED_OrthoExport.cpp` and `WED_SceneryPackExport.cpp`.
+
 ## 225. Validate warns about a .fac or .agp that is there but damaged (2026-12-29, old bugs in files)
 
 - **Question:** Validate looked only whether the file of a facade or an `.agp` is there. The user saw nothing, or a part of it, on the map and wasn't told why.

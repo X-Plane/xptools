@@ -9218,6 +9218,108 @@ private Q_SLOTS:
 #endif
 	}
 
+	void exportThatCannotWrite_data()
+	{
+		QTest::addColumn<QString>("file");
+		QTest::addColumn<QString>("how");
+		for (const char * file : { "photo.dds", "photo.png" })
+		{
+			QTest::addRow("%s, a folder", file) << file << "folder";		// can't be opened
+			QTest::addRow("%s, breaks off", file) << file << "breaks off";	// can be opened, but not written
+		}
+		QTest::addRow("photo.dds, large, breaks off") << "photo.dds" << "breaks off, large";
+	}
+	void exportThatCannotWrite()									// says so, and the next one doesn't take what is left for a good file
+	{
+#if HAS_GATEWAY
+		namespace fs = std::filesystem;
+		QFETCH(QString, file);
+		QFETCH(QString, how);
+		auto target = qScopeGuard([before = gExportTarget, ortho = gOrthoExport] { gExportTarget = before; gOrthoExport = ortho; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		gExportTarget = wet_xplane_1200;
+		gOrthoExport = file != "photo.png";
+		WED_Thing * world = WED_GetWorld(doc.d);
+		const QString package = QString::fromStdString(gPackageMgr->ComputePath(doc.name, "")), path = package + file;
+		QFile tif(package + "hill.tif");
+		QVERIFY(tif.open(QIODevice::WriteOnly) && tif.write(ElevationTiff()) > 0);
+		tif.close();
+		const int side = how.contains("large") ? 512 : 64;
+		QImage picture(side, side, QImage::Format_RGB32);
+		picture.fill(Qt::darkGreen);
+		const QString source = package + "source.bmp";
+		QVERIFY(picture.save(source));
+		QCOMPARE(AddTo(world, QByteArray(kPhoto).replace("photo.png", "source.bmp").constData()), string());
+		QCOMPARE(AddTo(world, kTerrain), string());
+		QCOMPARE(AddTo(world, R"([{"class": "WED_ShapePlacement", "props": {"hierarchy.name": "Shape"}, "children": [
+			{"class": "WED_ShapeNode", "props": {"point.latitude": 42.01, "point.longitude": -71.02}},
+			{"class": "WED_ShapeNode", "props": {"point.latitude": 42.01, "point.longitude": -71.01}}]}])"), string());
+		auto ago = [](const QString& p, int minutes) { fs::last_write_time(fs::u8path(p.toStdString()), fs::file_time_type::clock::now() - std::chrono::minutes(minutes)); };
+		ago(source, 60);
+		QVERIFY(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));
+		QVERIFY2(sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
+		const QByteArray good = ReadAll(path.toStdString());
+		QVERIFY2(!good.isEmpty(), qPrintable(file + " wasn't written"));
+
+		std::optional<NoNewFiles> no_new;
+#if IBM
+		std::optional<LockedBytes> locked;
+#else
+		std::optional<FailingDisk> full;
+#endif
+		if (!how.startsWith("breaks off")) QVERIFY(QFile::remove(path));
+		if (how == "folder")
+		{
+			QVERIFY(QDir().mkpath(path + "/full"));
+			ago(path, 120);											// older than the picture
+		}
+		else if (how == "no new files")
+		{
+			no_new.emplace(package);
+			if (!no_new->Works()) QSKIP("This user can write to protected folders");
+		}
+		else
+		{
+			ago(path, 120);
+#if IBM
+			locked.emplace(path, 0);
+			QVERIFY(locked->locked);
+#else
+			if (file.startsWith("doc"))								// the limit would already stop the DSF
+			{
+				if (!QFile::exists("/dev/full")) QSKIP("Needs /dev/full");
+				QVERIFY(QFile::remove(path) && QFile::link("/dev/full", path));
+			}
+			else full.emplace("full", QStringList());
+#endif
+		}
+		for (int n = 0; n < (how.startsWith("breaks off") ? 1 : 2); ++n)
+		{
+			sAlerts.clear();
+			const bool exported = WED_DoExportPack(doc.d, doc.w->GetMapPane(), true);
+			QVERIFY2(!exported, qPrintable("it says that it worked. Alerts: " + sAlerts.join(" | ")));
+			QCOMPARE(sAlerts.size(), 1);
+			QVERIFY2(sAlerts[0].contains(file) && sAlerts[0].contains("not complete"), qPrintable(sAlerts[0]));
+			QVERIFY(sAlertsInCommand.isEmpty());
+		}
+		no_new.reset();
+#if IBM
+		locked.reset();
+#else
+		full.reset();
+		if (QFileInfo(path).isSymLink()) QVERIFY(QFile::remove(path));
+#endif
+		if (how == "folder") QVERIFY(QDir(path).removeRecursively());
+		sAlerts.clear();
+		QVERIFY(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));
+		QVERIFY2(sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
+		const QByteArray now = ReadAll(path.toStdString());
+		QVERIFY2(now == good, qPrintable(QString("%1 has %2 bytes, not %3").arg(file).arg(now.size()).arg(good.size())));
+#endif
+	}
+
 	void polOfPng()													// without it X-Plane shows no orthophoto
 	{
 #if HAS_GATEWAY

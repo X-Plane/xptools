@@ -179,6 +179,10 @@ static bool is_backout_path(const string& p)
 	return false;
 }
 
+static string cannot_write(const string& path)
+{
+	return "Could not write the file " + path + ", please ensure you have enough space and sufficient permissions";
+}
 
 int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const string& pkg, DSF_export_info_t* export_info, string& r)
 {
@@ -355,6 +359,7 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 				if (DDSheight >= DDSwidth) DDSheight = DDSwidth / 2;
 		}
 
+		bool written = false;
 		if (CreateNewBitmap(DDSwidth, DDSheight, imgInfo.channels, &DDSInfo) == 0)       // create array to hold upsized image
 		{
 			if(UVMwidth == DDSwidth && UVMheight == DDSheight)
@@ -373,10 +378,18 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 				if(DDSInfo.channels == 3)
 					ConvertBitmapToAlpha(&DDSInfo,false);
 				int BCMethod = hasPartialTransparency(&DDSInfo) ? 3 : 1;
-				WriteBitmapToDDS_MT(DDSInfo, BCMethod, absPathDDS.c_str(), mip_filter_box);
+				written = WriteBitmapToDDS_MT(DDSInfo, BCMethod, absPathDDS.c_str(), mip_filter_box) == 0;
 			}
 			else
-				WriteBitmapToPNG(&DDSInfo, absPathDDS.c_str(), NULL, 0, 2.2);
+				written = WriteBitmapToPNG(&DDSInfo, absPathDDS.c_str(), NULL, 0, 2.2) == 0;
+		}
+		if (!written)
+		{
+			// The next export would take a part of the file for a good one, as it is newer than the image. An old file that could not be opened stays.
+			if (FILE_date_cmpr(absPathIMG.c_str(), absPathDDS.c_str()) == dcr_secondIsNew)
+				FILE_delete_file(absPathDDS.c_str(), false);
+			export_info->error = cannot_write(absPathDDS);
+			return -1;
 		}
 	}
 	else if(date_cmpr_res == dcr_error)

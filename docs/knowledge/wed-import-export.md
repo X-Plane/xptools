@@ -268,10 +268,11 @@ same file also holds `WED_ExportTerrObj` (terrain OBJ from DEM) and `DSF_export_
 "The scenery pack is not complete" and the object selected; `WED_MakeGatewayUpload` in its own `error`. Inside of the DSF export the text goes up in `DSF_export_info_t::error`.
 So don't call `DoUserAlert` for a new failure in there. What is wrong with an export that goes on is added to `DSF_export_info_t::warning`; it comes back in `error` too, with 0 or true
 (only a terrain whose orthophoto has its texture elsewhere). An upload ignores it, as the validation for the Gateway refuses local elevation files. `DSF_ExportAirportOverlay` sets `error` when it returns 0.
-- Reasons: an orthophoto or a terrain that can't be made, clamped points, a DSF or `apt.dat` that can't be written. DSFs from before the failure are on disk by then, beside an `apt.dat`, `doc.kml` and `doc.osm`
+- Reasons: an orthophoto or a terrain that can't be made, clamped points, or a file that can't be written (decision 223): a DSF, `apt.dat`, the picture of an orthophoto. DSFs from before the failure are on disk by then, beside an `apt.dat`, `doc.kml` and `doc.osm`
   from the last export, if any.
 - `WED_AptExport` returns false if the file can't be written, but true without a file if there is no visible airport.
-- Pictures, `.pol`, `.obj`, KML and OSM files that can't be written are still not noticed ([punch list](../bug-punch-list.md)).
+- What was written of a picture is deleted then: it would be newer than the source image, so the next export would take it for a good one. An old picture that can't be opened stays.
+- `.pol`, `.obj`, KML and OSM files that can't be written are still not noticed ([punch list](../bug-punch-list.md)).
 - Until 2026-12-26 failures got lost on the way up, and an airport went to the Gateway with a pack without `apt.dat`.
 
 **Gateway upload**: `WED_MakeGatewayUpload` does steps 2 to 6 without a window, `WED_SendToGateway` sends, `WED_ReadUploadAnswer` and `WED_UploadErrorText` read what comes back.
