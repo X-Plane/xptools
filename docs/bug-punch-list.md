@@ -234,6 +234,12 @@ See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#tls--c
 
 ## Low priority
 
+### List of problems: dragging over the rows makes an undo step for each
+
+`src/WEDCore/WED_ValidateList.qt.cpp`. Qt changes the selection at each row that the mouse passes, and each change is a "Select Invalid". The
+hierarchy waits for the release instead (`Settle` in `WED_HierarchyPanel.qt.cpp`). Keys are joined to one step, clicks are one each on purpose.
+Found by reading. → [wed-validation.md](knowledge/wed-validation.md)
+
 ### What an export leaves out without a word
 From source, 2026-12-29, not tried.
 - A forest of points on a terrain is exported without heights if its `.for` can't be read (`GetFor` in `WED_DSFExport.cpp`).
@@ -411,13 +417,6 @@ Seen 2026-12-29 in a test: the user's layout has the tree behind the library, a 
 for the height that it had before the layout was restored, so the row can lie below what is in view. Selecting again corrects it. By default the tree is in view all the time.
 Fix direction: `WED_HierarchyPanel::Reveal` once more when the tree is shown, if something was selected while it was covered.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel).
-
-### Walking through the list of problems, or the hierarchy, with the arrow keys fills the undo list
-In the results of a validation each arrow key selects the objects of the next row, and each is an undo step of its own ("Select Invalid"). `WED_UndoMgr` keeps 100 steps, so a walk through a
-long list pushes the user's real edits out of undo. A search does the same: each letter that hides some of the selected rows is such a step. Found in review, 2026-12-26. 
-In the hierarchy each press of an arrow key, and each letter that jumps to a name, is a "Change Selection"; only a held key is one step (decision 132 of the Qt port). The old pane was worse, there each repeat was one.
-A fix for both: `WED_UndoMgr` joins a step that only changes the selection with the one before it, if that did only that too. Undo then goes back to the selection from before the walk. Best together with part 9 of the Qt port.
-See [wed-validation.md](knowledge/wed-validation.md#the-results-list-stays-open-while-the-user-edits) and [wed-ui-panes.md](knowledge/wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel).
 
 ### Text tables share their double-click state
 The last click in `GUI_TextTable::CellMouseDown` is a function static shared by every text table.

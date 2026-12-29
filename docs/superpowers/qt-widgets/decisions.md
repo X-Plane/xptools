@@ -2173,3 +2173,32 @@ Decision 210 adds the file that WED may not replace.
 - **Not chosen:** a patch of Qt, as Conan's recipe would then have to be ours.
 - **Who notices:** nobody. On X11, Windows and the Mac nothing changes.
 - **Reverse:** `RepairFocus` in `XQtApp.qt.cpp`, once Qt's `QWaylandDisplay::handleWaylandSync` no longer compares with `focusWindow()`.
+
+## 280. A walk through a list is one undo step, and what ends it (2026-12-29, part 9, task 20)
+
+- **Question:** each arrow key in the hierarchy, and each row in a list of problems, was a step of its own, and 100 of them pushed all real edits out of undo.
+- **Choice:** in the hierarchy keys that follow each other are one step. A click, a pick on the map, an edit, a command, an undo or a redo ends the walk. One undo gives the selection from before it.
+- **Only a step ends it.** Panning, zooming, or closing and opening the list of problems in between makes none, so the walk goes on after it.
+- **All keys that select count,** also Shift+Down and Ctrl+Space. So a selection that is built up with keys only goes with one undo; one built up with Ctrl+clicks goes click by click.
+- **A walk that ends where it began** stays a step, though undo then shows nothing.
+- **Reverse:** the calls of `JoinWalk`.
+
+## 281. In the list of problems too only keys walk (2026-12-29, part 9, task 20)
+
+- **Question:** in the hierarchy each click stays a step. In the list of problems too?
+- **Choice of the maintainer:** yes. The arrow keys there and letters in its search are joined. Clicks, Ctrl+clicks, double-clicks and the zoom buttons are a step each, so one wrong click doesn't cost the rows that were clicked before.
+- **Before:** the first version of task 20 joined clicks too.
+- **Reverse:** `by_key` in `WED_ValidateDialog::SelectObjects`.
+
+## 282. A walk is not joined across a save or a mark, but it is if what was saved is gone (2026-12-29, part 9, task 20)
+
+- **Question:** the plan leaves two steps apart if the count of changes since the last save is 1. After Save, Undo and a first press that count is also 1 at some time, though nothing leads back to what was saved. The walk was two steps then.
+- **Choice:** the count is only looked at while undo can still lead to what was saved (`mSavedGone`).
+- **Saved in the middle of a walk, one more press, undo:** the plan's test says that the document counts as changed then. By the plan's own rule, and in fact, it is exactly what was saved then, so it counts as unchanged. The next undo makes it changed. The test looks at each of these.
+- **Reverse:** the condition in `WED_UndoMgr::JoinWalk`.
+
+## 283. An undo ends a walk also for the steps below it (2026-12-29, part 9, task 20)
+
+- **Question:** walk, edit, undo of the edit, next press: the newest step is that of the walk again, still marked. The plan says that a walk ends at an undo, but only the steps that undo makes have no mark.
+- **Choice:** `Undo` takes the mark away from the step that is the newest after it.
+- **Reverse:** that line in `WED_UndoMgr::Undo`.

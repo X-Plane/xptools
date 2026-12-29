@@ -16559,7 +16559,7 @@ private Q_SLOTS:
 		QTest::newRow("at the right") << false;
 		QTest::newRow("as a tab with the library") << true;
 	}
-	void treeSelects()										// each click or key is one step, and tree and document agree
+	void treeSelects()										// each click is one step, and so are keys that follow each other. Tree and document agree.
 	{
 		QFETCH(bool, tab);
 		Doc doc = NewDoc();
@@ -16587,13 +16587,12 @@ private Q_SLOTS:
 		DOES([&] { tree.Click("Tower", 0, Qt::ShiftModifier); }, one, { "Taxi", "Hangar", "Tower" });
 		DOES([&] { tree.Click("Taxi"); }, one, { "Taxi" });
 		DOES([&] { doc.Key(Qt::Key_Down); }, one, { "Hangar" });
-		DOES([&] { doc.Key(Qt::Key_Down, Qt::ShiftModifier); }, one, { "Hangar", "Tower" });
-		DOES([&] { doc.Type("ta"); }, one, { "Taxi" });									// a letter goes to a name
+		DOES([&] { doc.Key(Qt::Key_Down, Qt::ShiftModifier); }, QStringList(), { "Hangar", "Tower" });
+		DOES([&] { doc.Type("to"); }, QStringList(), { "Tower" });							// a letter goes to a name
 		doc.Key(Qt::Key_Z, Qt::ControlModifier);
-		QCOMPARE(tree.Marked(), Hierarchy::Names(doc, { doc.Find("Hangar")->GetID(), doc.Find("Tower")->GetID() }));
-		QCOMPARE(tree.Selected(), tree.Marked());
-		doc.Key(Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
 		QVERIFY(tree.IsOnly("Taxi"));
+		doc.Key(Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+		QVERIFY(tree.IsOnly("Tower"));
 		DOES([&] { QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.BelowRows(50)); }, one, { });
 		DOES([&] { tree.Click("Hangar", 1); tree.Click("Hangar", 2); }, QStringList({ "Change Locked", "Change Hidden" }), { });		// the icons
 		DOES([&] { QVERIFY(WithMenu([&] { tree.Click("Hangar", 0, Qt::NoModifier, Qt::RightButton); })); }, one, { "Hangar" });
@@ -17366,11 +17365,11 @@ private Q_SLOTS:
 			SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
 			QVERIFY(tree.IsOnly("T10"));
 		}), one);
-		QCOMPARE(NewSteps(doc, [&]							// several are added
+		QCOMPARE(NewSteps(doc, [&]							// several are added, in the same walk
 		{
 			HoldKey(doc, Qt::Key_Down, 4, Qt::ShiftModifier);
 			SendKey(doc, QEvent::KeyRelease, Qt::Key_Down, false, Qt::ShiftModifier);
-		}), one);
+		}), QStringList());
 		QCOMPARE(tree.Selected().size(), size_t(6));
 		QCOMPARE(tree.Marked(), tree.Selected());
 
@@ -17380,7 +17379,7 @@ private Q_SLOTS:
 		QVERIFY(tree.IsOnly("T5"));
 		SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
 		tree.list->setFocus();
-		QCOMPARE(NewSteps(doc, [&] { HoldKey(doc, Qt::Key_Down, 4); doc.Key(Qt::Key_Delete); }), QStringList({ "Change Selection", "Clear" }));
+		QCOMPARE(NewSteps(doc, [&] { HoldKey(doc, Qt::Key_Down, 4); doc.Key(Qt::Key_Delete); }), QStringList("Clear"));		// the walk goes on until then
 		QVERIFY(!doc.Find("T10") && doc.Find("T5") && doc.Find("T9") && doc.Find("T11"));
 		SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
 
@@ -17412,6 +17411,345 @@ private Q_SLOTS:
 			QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
 		}), one);
 		QCOMPARE(tree.Selected().size(), size_t(2));
+	}
+
+	// A walk with the keys through the hierarchy or a list of problems
+	void walkIsOneStep()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Towers(20, "T") + "]").c_str()), string());
+		Hierarchy tree(doc);
+		WED_UndoMgr * um = doc.d->GetUndoMgr();
+		const QString one("Change Selection");
+		auto menu = [&](int command)
+		{
+			string name;
+			int check = 0;
+			doc.w->MenuQuery(command, name, check);
+			return QString::fromStdString(name).remove('&');
+		};
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			tree.Click("T5");
+			doc.Key(Qt::Key_Down);
+			doc.Key(Qt::Key_Down);
+			QVERIFY(tree.IsOnly("T7"));
+			doc.Type("h");
+			QVERIFY(tree.IsOnly("Hangar"));
+			doc.Key(Qt::Key_Down, Qt::ShiftModifier);
+		}), QStringList({ one, one }));
+		const set<string> end = tree.Selected();
+		QCOMPARE(Selected(doc), string("Hangar Tower"));
+		QCOMPARE(menu(gui_Undo), "Undo " + one);
+		um->Undo();
+		QVERIFY(tree.IsOnly("T5"));
+		QCOMPARE(menu(gui_Undo), "Undo " + one);				// the click
+		QCOMPARE(menu(gui_Redo), "Redo " + one);
+		um->Redo();
+		QCOMPARE(tree.Selected(), end);
+		QVERIFY(!um->HasRedo());
+
+		// A press that selects nothing new makes no step, and doesn't take the click before it into the walk
+		for (const char * from : { "Hangar", "Tower" })			// the last but one, and the last
+		{
+			tree.Click("T0");
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				tree.Click(from);
+				doc.Key(Qt::Key_Down);
+				doc.Key(Qt::Key_Down);
+				doc.Key(Qt::Key_Up);
+			}), QStringList({ one, one }));
+			QVERIFY(tree.IsOnly("Hangar"));
+			um->Undo();
+			QVERIFY(tree.IsOnly(from));
+			um->Undo();
+			QVERIFY(tree.IsOnly("T0"));
+		}
+
+		validation_error_vector msgs;
+		const char * texts[] = { "a", "ab", "abc", "abcd", "abcde" };
+		for (int n = 0; n < 5; ++n) msgs.push_back(validation_error_t(texts[n], err_truck_custom, doc.Find("T" + to_string(n)), nullptr));
+		WED_ShowValidateList(doc.d, doc.w->GetMapPane(), msgs, validate_only);
+		QPointer<QDialog> dialog = ShownDialog();
+		QVERIFY(dialog && QTest::qWaitForWindowFocused(dialog));
+		QTreeView * list = dialog->findChild<QTreeView *>("list");
+		QCOMPARE(NewSteps(doc, [&] { for (int n = 0; n < 5; ++n) QTest::keyClick(list, Qt::Key_Down); }), QStringList("Select Invalid"));
+		QCOMPARE(Selected(doc), string("T4"));
+		QCOMPARE(um->GetUndoName(), string("&Undo Select Invalid"));
+		um->Undo();
+		QVERIFY(tree.IsOnly("T0"));
+		um->Redo();
+		QVERIFY(tree.IsOnly("T4"));
+
+		list->selectAll();
+		QCOMPARE(Selected(doc), string("T0 T1 T2 T3 T4"));
+		doc.Select("Taxi");
+		QLineEdit * search = dialog->findChild<QLineEdit *>("search");
+		QCOMPARE(NewSteps(doc, [&]								// each letter hides one more
+		{
+			QTest::keyClicks(search, "abc");
+			QCOMPARE(Selected(doc), string("T2 T3 T4"));
+			QTest::keyClicks(search, "de");
+		}), QStringList("Select Invalid"));
+		QCOMPARE(Selected(doc), string("T4"));
+		um->Undo();
+		QVERIFY(tree.IsOnly("Taxi"));
+	}
+
+	void clicksInProblemsAreSteps()								// only keys walk
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Towers(5, "T") + "]").c_str()), string());
+		doc.Select("Taxi");
+		validation_error_vector msgs;
+		for (int n = 0; n < 5; ++n) msgs.push_back(validation_error_t("row " + to_string(n), err_truck_custom, doc.Find("T" + to_string(n)), nullptr));
+		WED_ShowValidateList(doc.d, doc.w->GetMapPane(), msgs, validate_only);
+		QPointer<QDialog> dialog = ShownDialog();
+		QVERIFY(dialog && QTest::qWaitForWindowFocused(dialog));
+		QTreeView * list = dialog->findChild<QTreeView *>("list");
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			ClickProblem(dialog, "row 0");
+			ClickProblem(dialog, "row 1", Qt::ControlModifier);
+			QTest::keyClick(list, Qt::Key_Down);
+			QTest::keyClick(list, Qt::Key_Down);
+			QCOMPARE(Selected(doc), string("T3"));
+			ClickProblem(dialog, "row 4");
+		}).size(), 4);
+		for (const char * before : { "T3", "T0 T1", "T0", "Taxi" })
+		{
+			doc.d->GetUndoMgr()->Undo();
+			QCOMPARE(Selected(doc), string(before));
+		}
+
+		// The zoom button selects the row's objects again. No key did that.
+		QTest::keyClick(list, Qt::Key_Up);
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			doc.Select("Taxi");
+			QTest::mouseClick(Button(dialog, "Zoom to Issue"), Qt::LeftButton);
+			QTest::keyClick(list, Qt::Key_Up);
+		}).size(), 3);
+	}
+
+	void walkEnds_data()
+	{
+		QTest::addColumn<int>("steps");							// that what comes between two walks makes
+		QTest::newRow("rename") << 1;
+		QTest::newRow("click") << 1;
+		QTest::newRow("click with Ctrl") << 1;
+		QTest::newRow("pick on the map") << 1;
+		QTest::newRow("an edit that is undone") << 0;
+		QTest::newRow("undo and redo") << 0;
+	}
+	void walkEnds()
+	{
+		QFETCH(int, steps);
+		const QString what = QTest::currentDataTag();
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Towers(20, "T") + "]").c_str()), string());
+		Hierarchy tree(doc);
+		WED_UndoMgr * um = doc.d->GetUndoMgr();
+		doc.Select("Tower");
+		doc.w->GetMapPane()->ZoomShowSel(2);					// in the middle of the map
+		tree.Click("T4");
+		auto rename = [&]
+		{
+			WED_Thing * t = doc.Find("T15");
+			t->StartCommand("Change Name");
+			t->SetName("Else");
+			t->CommitCommand();
+		};
+		auto walk = [&]
+		{
+			tree.list->setFocus();
+			const set<string> before = tree.Selected();
+			doc.Key(Qt::Key_Up);
+			doc.Key(Qt::Key_Up);
+			doc.Key(Qt::Key_Down);
+			QVERIFY(tree.Selected() != before && tree.Marked() == tree.Selected());
+		};
+		const set<string> first = tree.Selected();
+		set<string> second, third;
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			walk();
+			second = tree.Selected();
+			if (what == "rename")					rename();
+			if (what == "click")					tree.Click("T8");
+			if (what == "click with Ctrl")			tree.Click("T8", 0, Qt::ControlModifier);
+			if (what == "pick on the map")			ClickMap(doc);
+			if (what == "an edit that is undone")	{ rename(); um->Undo(); }
+			if (what == "undo and redo")			{ um->Undo(); um->Redo(); }
+			third = tree.Selected();
+			walk();
+		}).size(), 2 + steps);
+		QCOMPARE(third != second, steps && what != "rename");
+		QCOMPARE(um->GetUndoName(), string("&Undo Change Selection"));
+		um->Undo();
+		QCOMPARE(tree.Selected(), third);
+		if (steps) um->Undo();
+		QCOMPARE(tree.Selected(), second);
+		um->Undo();
+		QCOMPARE(tree.Selected(), first);
+	}
+
+	void walkKeepsTheRest()										// the edits before it, what was saved, and a mark
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Towers(200, "T") + "]").c_str()), string());
+		Hierarchy tree(doc);
+		WED_Archive * archive = doc.d->GetArchive();
+		WED_UndoMgr * um = doc.d->GetUndoMgr();
+		auto rename = [&](const string& from, const string& to, const string& step)
+		{
+			WED_Thing * t = doc.Find(from);
+			t->StartCommand(step);
+			t->SetName(to);
+			t->CommitCommand();
+		};
+		auto press = [&](int times) { while (times--) doc.Key(Qt::Key_Down); };
+		vector<string> names;
+
+		tree.Click("T0");
+		rename("Tower", "Mast", "Edit");
+		press(150);
+		QVERIFY(tree.IsOnly("T150"));
+		um->Undo();
+		QVERIFY(tree.IsOnly("T0"));
+		QCOMPARE(um->GetUndoName(), string("&Undo Edit"));
+		um->Undo();
+		QVERIFY(doc.Find("Tower") && !doc.Find("Mast"));
+
+		// The first press takes away what could be redone
+		QVERIFY(um->HasRedo());
+		press(1);
+		QVERIFY(!um->HasRedo());
+
+		// A full list: it loses one for the walk, not one for each press
+		for (int n = 0; n < 100; ++n) rename(n % 2 ? "Mast" : "Tower", n % 2 ? "Tower" : "Mast", "Edit " + to_string(n));
+		press(20);
+		um->GetUndoNames(names);
+		QCOMPARE(names.size(), size_t(100));
+		QCOMPARE(names[0], string("Change Selection"));
+		QCOMPARE(names[1], string("Edit 99"));
+		QCOMPARE(names[99], string("Edit 1"));
+
+		// Saved in the middle of a walk: the document counts as saved exactly when it is what was saved
+		press(2);
+		doc.d->Save();
+		const set<string> saved = tree.Selected();
+#define SAVED(is)	do { QCOMPARE(archive->IsDirty() == 0, is); QCOMPARE(tree.Selected() == saved, is); } while (0)
+		SAVED(true);
+		press(1);
+		SAVED(false);
+		press(2);
+		SAVED(false);
+		um->Undo();
+		SAVED(true);
+		um->Undo();
+		SAVED(false);
+		um->Redo();
+		SAVED(true);
+		um->Redo();
+		SAVED(false);
+#undef SAVED
+		// What was saved is gone: no count is that of a saved document, so nothing has to be kept apart
+		um->PurgeUndo();
+		tree.Click("T10");
+		rename("Taxi", "Way", "Edit");
+		doc.d->Save();
+		um->Undo();
+		QCOMPARE(NewSteps(doc, [&] { press(4); }), QStringList("Change Selection"));
+		while (um->HasUndo())
+		{
+			QVERIFY(archive->IsDirty());
+			um->Undo();
+		}
+
+		// A mark in the middle of a walk
+		tree.Click("T20");
+		press(2);
+		const string content = doc.Content();
+		const set<string> marked = tree.Selected();
+		const int undos = CountUndos(doc);
+		um->MarkUndo();
+		press(3);
+		QCOMPARE(CountUndos(doc), undos + 1);
+		QVERIFY(!um->UndoToMark());
+		QCOMPARE(tree.Selected(), marked);
+		QCOMPARE(doc.Content(), content);
+		QCOMPARE(CountUndos(doc), undos);
+	}
+
+	void joinWalkRefuses()										// what isn't a step of a walk directly after another one
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		WED_Archive * archive = doc.d->GetArchive();
+		WED_UndoMgr * um = doc.d->GetUndoMgr();
+		ISelection * sel = WED_GetSelect(doc.d);
+		auto select = [&](const char * what, const char * step = "Walk", bool rename = false)
+		{
+			WED_Thing * t = doc.Find(what);
+			t->StartOperation(step);
+			sel->Select(t);
+			if (rename) t->SetName(string(what) + "2");
+			t->CommitOperation();
+		};
+		auto joined = [&](const char * what, const char * step = "Walk", bool rename = false) { select(what, step, rename); archive->JoinWalk(); };
+		doc.Select("Tower");
+		QCOMPARE(NewSteps(doc, [&] { joined("Taxi"); joined("Hangar"); joined("Tower"); }), QStringList("Walk"));
+		QCOMPARE(NewSteps(doc, [&] { joined("Taxi", "Other"); joined("Hangar", "Other"); }), QStringList("Other"));
+		QCOMPARE(NewSteps(doc, [&] { select("Taxi", "Other"); joined("Hangar", "Other"); }).size(), 2);		// the first isn't of a walk
+		QCOMPARE(NewSteps(doc, [&] { joined("Taxi", "Other", true); joined("Hangar", "Other"); }).size(), 2);	// it does more than select
+		QCOMPARE(NewSteps(doc, [&] { joined("Taxi2", "Other", true); joined("Hangar", "Other"); joined("Tower", "Other"); }).size(), 2);
+		um->Undo();
+		QCOMPARE(Selected(doc), string("Taxi22"));
+
+		// An empty command, or an undo: nothing was made that could be marked
+		select("Hangar");
+		doc.Find("Tower")->StartCommand("Nothing");
+		doc.Find("Tower")->CommitCommand();
+		archive->JoinWalk();
+		QCOMPARE(NewSteps(doc, [&] { joined("Tower"); }), QStringList("Walk"));
+		select("Hangar");
+		select("Tower");
+		um->Undo();
+		archive->JoinWalk();
+		QCOMPARE(NewSteps(doc, [&] { joined("Tower"); }), QStringList("Walk"));
+		um->PurgeUndo();
+		archive->JoinWalk();
+		QVERIFY(!um->HasUndo());
+
+		joined("Taxi22");
+		um->ReleaseMemory();									// takes the only step
+		archive->JoinWalk();
+		QVERIFY(!um->HasUndo());
+		joined("Hangar");
+		um->Undo();
+		QCOMPARE(Selected(doc), string("Taxi22"));
+		um->PurgeUndo();
+
+		// Somebody who hears of the step makes one too: that is the newest then, and none of a walk
+		struct Answers : public GUI_Listener {
+			std::function<void(void)>	f;
+			void	ReceiveMessage(GUI_Broadcaster *, intptr_t msg, intptr_t) override
+			{
+				if (msg == msg_ArchiveChanged && f) std::exchange(f, nullptr)();
+			}
+		} answers;
+		archive->AddListener(&answers);
+		answers.f = [&] { select("Taxi22"); };
+		joined("Hangar");
+		QCOMPARE(CountUndos(doc), 2);
+		joined("Tower");
+		QCOMPARE(CountUndos(doc), 3);
 	}
 
 	void treeDropLine()										// is where a drop goes, and nowhere if it would be refused

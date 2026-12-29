@@ -26,7 +26,7 @@ public:
 	bool				IsFor(WED_Document * doc, WED_MapPane * map) const		{ return doc == mDoc && map == mMap; }
 
 private:
-	bool				SelectObjects(void);		// of the selected rows. False if nothing is left of them.
+	bool				SelectObjects(bool by_key);	// of the selected rows. False if nothing is left of them. What keys select one after the other is one undo step.
 	void				ShowState(bool gone);		// gone: nothing is left of the selected rows
 	void				ZoomTo(double scale);
 
@@ -69,13 +69,13 @@ WED_ValidateDialog::WED_ValidateDialog(QWidget * parent, WED_Document * doc, WED
 		QObject::connect(mZooms[1], &QPushButton::clicked, this, [this] { ZoomTo(mZoom * 1.4); });
 		mTable->chosen = [this] { ZoomTo(1.05); };
 	}
-	mTable->changed = [this](bool)							// after a search too: else Delete could hit objects of a row that is hidden now
+	mTable->changed = [this](bool by_search)						// after a search too: else Delete could hit objects of a row that is hidden now
 	{
 		mZoom = 1.05;
-		SelectObjects();
+		SelectObjects(by_search || mTable->IsInKey());
 	};
 	// The row can be selected already while the document's selection is another by now, or its objects are back after an undo.
-	QObject::connect(mTable->List(), &QTreeView::clicked, this, [this] { SelectObjects(); });
+	QObject::connect(mTable->List(), &QTreeView::clicked, this, [this] { SelectObjects(false); });
 }
 
 void	WED_ValidateDialog::Fill(const validation_error_vector& msgs, validation_purpose_t why)
@@ -134,7 +134,7 @@ void	WED_ValidateDialog::ShowState(bool gone)
 	}
 }
 
-bool	WED_ValidateDialog::SelectObjects(void)
+bool	WED_ValidateDialog::SelectObjects(bool by_key)
 {
 	if (mTable->Selected().empty())							// the document's selection stays
 	{
@@ -157,13 +157,14 @@ bool	WED_ValidateDialog::SelectObjects(void)
 		sel->Clear();
 		sel->Insert(objects);
 		wrl->CommitOperation();
+		if (by_key) mDoc->GetArchive()->JoinWalk();
 	}
 	return !objects.empty();
 }
 
 void	WED_ValidateDialog::ZoomTo(double scale)
 {
-	if (!SelectObjects()) return;							// else it would show what the user has selected himself
+	if (!SelectObjects(false)) return;						// else it would show what the user has selected himself
 	mZoom = scale;
 	mMap->ZoomShowSel(mZoom);
 }

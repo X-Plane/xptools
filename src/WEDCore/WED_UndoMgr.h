@@ -55,6 +55,9 @@ public:
 	void	__StartCommand(const string& inName, const char * inFile, int inLine);
 	void	CommitCommand(void);
 	void	AbortCommand(void);
+	// Directly after a commit: that step was one of a walk through a list. If the one before it was too, has the same name, and both only change the selection, they become one:
+	// undo goes back to the selection from before the walk. Does nothing if the commit made no step, or if anything came after it.
+	void	JoinWalk(void);
 
 	bool	HasUndo(void) const;
 	bool	HasRedo(void) const;
@@ -84,6 +87,9 @@ private:
 	LayerList		mRedo;
 
 	int				mUndoSinceMark;
+
+	int				mEvents;				// counts all that changes the lists or begins to
+	int				mCommitted;				// what mEvents was after the last commit that made a step, if nothing came after it while that was told
 
 	WED_UndoLayer *				mCommand;
 	WED_Archive *				mArchive;

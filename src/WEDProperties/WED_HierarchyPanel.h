@@ -50,7 +50,7 @@ private:
 	void			OpenFolders(void);				// the view from mClosed; all while searching
 	void			MarkSelected(void);				// mSelected in the tree
 	void			Reveal(void);					// scrolls to a selected row if none can be seen
-	void			Select(void);					// the document gets the selection of the tree. The window can be gone after it, and we too.
+	void			Select(bool by_key);			// the document gets the selection of the tree. The window can be gone after it, and we too. What keys select one after the other is one undo step.
 
 	void			Rename(int id, const string& name);		// can show an alert
 	void			SaveAndCatchUp(void);			// from the event loop: the name that is being typed, and then the tree gets what is in mMissed
