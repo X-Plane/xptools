@@ -287,6 +287,8 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
   the property items through `WantsAttribute`/`WantsElement`. Extra non-property data goes out
   through `AddExtraXML` and comes back through an overridden `StartElement`
   (pattern: `WED_KeyObjects`).
+- **A read error** (`ferror`) in `WED_XMLReader::ReadFile` is a load failure like bad XML. It needs an error text of its own: expat knows
+  nothing of it, and an empty one would commit half a document. `feof` never becomes true then, so until 2026-12-28 WED hung.
 - **A repeated ID** in a file is a load failure (`WED_Archive::StartElement`). WED can't write one, as it saves from a map by ID, and no
   released WED could open one: the undo layer asserts on it. A merge by hand or another program can make such a file.
 - **Load failure.** `WED_Document::ReadXML` reads a file into the live archive, inside a command. If that fails it puts everything
@@ -319,9 +321,16 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
   - An unknown `class=` is a hard load failure.
   - Enums are stored as their **description string** (`ENUM_Desc`) and read back with
     `ENUM_LookupDesc`, so renumbering enums is safe but renaming a description string turns the
-    value into `-1` in old files. Writing a `-1` enum later hands NULL to `add_attr_c_str`.
-    That is only caught by `DebugAssert`, so a release build would construct `std::string`
-    from NULL. [Needs Runtime]
+    value into `-1` in old files. So does a value of a newer WED. When saving, `ToXML` leaves
+    such a value out: the attribute, or the whole element of a set's member, as reading one without
+    `value` fails. Reading then gives the constructor's default. It is collected in
+    `gUnnamedValues`, and `Save` names object and property to the user, once until the list changes.
+    A bitfield with such a member still writes -1, which reads as all members.
+  - A number that is not finite (NaN, infinity) is left out and told in the same way (`WED_PropDoubleText::ToXML`, decision 204):
+    the reader knows only digits and one point, no `nan` and no exponent. All other numbers can be written.
+  - The fast division in `WED_XMLElement::add_attr_double` is right only below 81920, so larger numbers go through `snprintf`. Until
+    2026-12-29 100000 was saved as 18080, and 5000000 as `289&.00`, which made the file unreadable. Don't change what is written for
+    smaller ones: `decimalsAreAsBefore` compares it with the old code. `add_attr_int` crashed on -2^31 and wrote `/` for a last 9 in some numbers above 2^30.
   - Renaming a property's XML element or attribute name silently resets it to the default in
     every old file.
   - Several properties share one sub-element through `add_or_find_sub_element` (for example

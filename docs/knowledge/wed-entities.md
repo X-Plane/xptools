@@ -27,10 +27,10 @@ element/attribute pair per property. What each piece of a declaration does:
 
 Handling unknown enum text on load:
 - For `WED_PropIntEnumSet` it is ignored on purpose (see the comment in `StartElement`).
-- For a single `WED_PropIntEnum`, `WantsAttribute` stores **-1**. `ENUM_Desc(-1)` returns NULL, and the
-  next save passes that NULL into `add_attr_c_str` → `str_escape(const string&)`. `FIX_EMPTY` is 0,
-  so nothing guards it. A file from a newer WED that uses a new enum value can therefore crash an
-  older WED when it saves. On [the punch list](../bug-punch-list.md), high priority (Ben, 2026-09-25).
+- For a single `WED_PropIntEnum`, `WantsAttribute` stores **-1**. `ENUM_Desc(-1)` returns NULL.
+  Since 2026-12-28 the next save leaves the value out and tells the user, so the newer WED's value is lost
+  (decision 203). Released WEDs up to then pass the NULL into `add_attr_c_str` and can crash when they save, so a
+  new enum value still needs a higher `doc/xml_compatibility`. Other uses of -1 are on [the punch list](../bug-punch-list.md).
 
 **Changing a property's type while keeping files readable.** Follow `a52ca602f`. `has_msl` in
 `WED_ObjPlacement` went from `WED_PropBoolText` to `WED_PropIntEnum`, and the new enums were given the

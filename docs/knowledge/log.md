@@ -272,6 +272,9 @@
 2026-12-28 | update | A popup ends a gesture from the event loop, not inside its show → gui-framework.md
 2026-12-28 | fix | A maximized window from a larger screen keeps its stored size, and a full screen is stored as maximized → wed-ui-panes.md
 2026-12-28 | update | A new `<pref>` needs no higher `doc/xml_compatibility` → wed-object-model.md
+2026-12-28 | fix | Import of a DSF or its text: commands in a wrong order are skipped, and `RASTER_DATA` opens a file only for DSFTool → wed-import-export.md, dsf-library-and-dsftool.md, punch list
+2026-12-28 | fix | Import of a DSF or its text: unknown forest fill modes and facade walls no longer crash Save, and the user hears what was left out → wed-import-export.md, dsf-library-and-dsftool.md, punch list
+2026-12-28 | fix | Import of a DSF or its text: rings with one point are left out, and the message counts each fault once, with forests and facades apart. Validate doesn't crash on a ring without points → wed-import-export.md, wed-validation.md, punch list
 2026-12-28 | update | Taxi signs without a UI (`WED_SignModel.h`), and their pictures in the table of properties → wed-ui-panes.md, punch list
 2026-12-28 | update | The second click of a double click: `WED_SecondClick` (was in GUI) also looks where it is; the library's list closes as every box of Qt → wed-ui-panes.md
 2026-12-28 | update | Taxi signs have an editor in Qt (`WED_SignWidget`) in the table of properties → wed-ui-panes.md
@@ -286,3 +289,10 @@
 2026-12-29 | fix | Who gets the keys while a list is open: X11 and Windows give them to the list, the Mac doesn't; when the Mac sends a `ShortcutOverride` → wed-ui-panes.md, gui-framework.md
 2026-12-29 | fix | Texture editor: a click with the marquee mirrored the texture if the `.pol` has no `#subtex`; a drag of the inside with the vertex tool was lost at the next change of a property. All handle tools: `AbortEdit` forgets the kind of the edit, and `HandleClickUp` clears `mDragType` before the commit → wed-map-and-tce.md
 2026-12-29 | update | `WED_PropertyPanel`: the table of properties, the texture editor and the modes of the map in one panel; no window has it yet → wed-ui-panes.md, index.md
+2026-12-28 | fix | A read error while `earth.wed.xml` is opened ends as "can't be read", where WED hung → wed-object-model.md
+2026-12-28 | fix | A choice without a name (-1) is left out of `earth.wed.xml` and the user is told, where Save crashed → wed-object-model.md
+2026-12-29 | fix | Numbers of 81920 and more were saved wrong in `earth.wed.xml`, some so that it couldn't be opened; NaN and infinity are left out and told → wed-object-model.md
+2026-12-29 | fix | Import of a DSF or its text: items with numbers that can't be right, and lines of the text that can't be read, are left out and counted; no empty groups stay behind → wed-import-export.md, dsf-library-and-dsftool.md, punch list
+2026-12-29 | fix | Import of a DSF: a road with a curve before its last side read past the end of its list of nodes → wed-import-export.md
+2026-12-29 | fix | Import of a DSF or its text: a road with a subtype beyond 255 is left out and counted → wed-import-export.md
+2026-12-29 | correction | A choice without a name (-1) no longer crashes Save; what is still open → wed-entities.md, wed-import-export.md, punch list

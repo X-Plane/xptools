@@ -1689,3 +1689,54 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **With nothing selected** the table is empty, without a hint, as in the old tabs.
 - **A number that isn't complete** ("-", or nothing) is dropped without a word when something ends the edit, and the old value is back. That is Qt's way, and there is no value to save.
 - **Reverse:** `setAutoScroll` in `WED_PropertyPanel::Refill`; `CanCopy`; the least width in the constructor of `WED_TextureEditor`. For another control than tabs: `MakeModes` and `SetShownMode` in `WED_PropertyPanel.qt.cpp`, nothing else knows it.
+
+## 200. Which files RASTER_DATA may open (2026-12-28, old bugs in files)
+
+- **Question:** `RASTER_DATA` in the text of a DSF names a file, and a text from the Gateway could name any on the disk. The punch list wanted no file for WED, and for DSFTool only names without a folder.
+- **Choice:** none for WED. DSFTool opens every path, as before, but checks the size.
+- **Reason:** WED throws the data away. DSFTool itself writes paths with folders, so `--text2dsf` could no longer read what `--dsf2text` wrote. There the user picks the text himself.
+- **Cost:** a pack or a text whose raster file is missing now comes in, where the import failed before. DSFTool refuses more than 2^31 - 1 bytes; before, such a size wrapped round.
+- **Reverse:** `in_cbs` at `RASTER_DATA` in `DSF2Text.cpp`.
+
+## 201. Unknown forest fill modes and facade walls in a DSF (2026-12-28, old bugs in files)
+
+- **Question:** a DSF can have a fill mode above 2 or a wall above 39. WED has no name for them, and crashed at the next save. Leave the item out, or give it another value?
+- **Choice:** it stays, with the first choice: a forest becomes an area, and the wall at that point the first wall. The user is told how many forests and how many facades there were, apart from what was left out.
+- **Reason:** the shape and all the rest are fine, and a well-formed DSF can have such a wall too. Leaving out a facade for one of its walls loses more.
+- **Cost:** the number is lost, and the next export writes 0. To keep it would need a change of `earth.wed.xml`.
+- **Reverse:** `ENUM_Import` in `BeginPolygon` and `EndPolygonWinding` of `WED_DSFImport.cpp`.
+
+## 202. Rings with only one point in a DSF (2026-12-28, old bugs in files)
+
+- **Question:** 60 of 7152 real DSFs have a polygon or a line with only one point, or with all points of a curve at one place. Older versions made an empty ring of the second kind, and Validate crashed on it. Keep it with one node?
+- **Choice:** leave the ring out, and the whole item if it has no other. The user is told how many. Also for a forest of points, where one tree would make sense.
+- **Reason:** validation refuses such a ring in every kind of item, and `WED_Repair` deletes it when the document is opened again, with an alert about corrupt contents.
+- **Cost:** a forest with a single tree is lost at the import, not only at the next opening.
+- **Reverse:** the two calls of `LogLostRing` in `WED_DSFImport.cpp`. The second is for autogen, whose rings can come in pieces of one point.
+
+## 203. Saving a choice that WED has no name for (2026-12-28, old bugs in files)
+
+- **Question:** a file of a newer WED can have a value that this one doesn't know. In memory it's -1, and Save crashed on it.
+- **Choice** (by the Linux session, which coordinates): leave the value out, and name the object and the property, once until something changes. Refusing would keep the user from saving all other work.
+- **Compatibility:** reading a file without the attribute gives the constructor's default, in every version. No new content, so `doc/xml_compatibility` stays. Known values are written as before.
+- **Also:** the old table of properties crashed when it drew such a value. It shows nothing now.
+- **Cost:** the value of the newer WED is lost. The message says so before the scenery is closed.
+- **Reverse:** `ToXML` of `WED_PropIntEnum` and `WED_PropIntEnumSet`.
+
+## 204. Saving a number that is not finite (2026-12-29, old bugs in files)
+
+- **Question:** NaN and infinity can get into a document from an import. WED saved them as 40960. What should be in the file?
+- **Choice:** as in 203: the value is left out, and the user hears which object and property that was. The message now says "no valid value" for both.
+- **Compatibility:** reading gives the constructor's default, in every version. No new content, so `doc/xml_compatibility` stays. Numbers below 81920 are written byte for byte as before, larger ones were wrong.
+- **Not done:** a file that already has a wrong number stays as it is. What the number was is lost.
+- **Reverse:** `ToXML` of `WED_PropDoubleText`.
+
+## 205. Numbers in a DSF that can't be right (2026-12-29, old bugs in files)
+
+- **Question:** a DSF or its text can have NaN, 1e300 or a height of 5000000 m, and a text can have a command without its numbers. What becomes of the object, road, polygon or exclusion zone?
+- **Choice:** the whole item is left out and counted once: "Some items could not be imported: 2 objects, 1 road." The log has the line of the text or the place.
+- **Limits:** the earth for places, and twice that for handles; 360 degrees either way for headings, 32768 for levels, 32 bits for nodes, 0 to 255 for subtypes of roads. A DSF can hold no more than that, and exporting a larger subtype ended in an assert.
+  Heights have no limit there: 100 km either way. Texture coordinates may be outside of 0 to 1: 65535 either way.
+- **Reason:** a polygon without one of its corners, or a road without a curve, looks right at a glance and isn't. The text says which line to correct.
+- **Cost:** a forest with 200 points goes for one bad point. Before, a line that couldn't be read cost only that point, without a word. A facade's bad wall is still no reason to leave it out (201).
+- **Reverse:** `IsPlace` and the functions behind it, and `UnusedLine`, in `WED_DSFImport.cpp`.

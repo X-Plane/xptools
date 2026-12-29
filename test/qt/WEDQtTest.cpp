@@ -13,6 +13,9 @@
 #endif
 #include "NeedPopups.h"
 #include "XQtApp.qt.h"
+#include <climits>
+#include <cmath>
+#include <limits>
 #include <QRegularExpression>
 #include <QtTest>
 #include <QAbstractItemModelTester>
@@ -60,6 +63,7 @@
 #include <cxxabi.h>
 #include <execinfo.h>
 #include <signal.h>
+#include <fcntl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -105,6 +109,7 @@
 #include "WED_PropertyDelegate.qt.h"
 #include "WED_PropertyModel.qt.h"
 #include "WED_PropertyPanel.h"
+#include "WED_SceneryImport.h"
 #include "WED_SceneryPackExport.h"
 #include "WED_SearchTable.qt.h"
 #include "WED_TCE.h"
@@ -112,6 +117,7 @@
 #include "WED_AirportChain.h"
 #include "WED_AirportNode.h"
 #include "WED_AirportSign.h"
+#include "WED_EnumSystem.h"
 #include "WED_Taxiway.h"
 #include "WED_ToolUtils.h"
 #include "WED_Url.h"
@@ -1402,7 +1408,17 @@ private Q_SLOTS:
 #include "IGIS.h"
 #include "WED_Airport.h"
 #include "WED_DocumentWindow.h"
+#include "DSF2Text.h"
+#include "DSFLib.h"
+#include "WED_DSFImport.h"
+#include "WED_DrapedOrthophoto.h"
 #include "WED_ExclusionZone.h"
+#include "WED_FacadeNode.h"
+#include "WED_FacadePlacement.h"
+#include "WED_ForestPlacement.h"
+#include "WED_TextureBezierNode.h"
+#include "WED_TextureNode.h"
+#include "WED_RoadEdge.h"
 #include "WED_GatewayExport.h"
 #include "WED_LibraryPreviewWidget.qt.h"
 #include "WED_GatewayImport.h"
@@ -1427,6 +1443,8 @@ private Q_SLOTS:
 #include "WED_ToolUtils.h"
 #include "WED_UndoMgr.h"
 #include "WED_Version.h"
+#include "WED_XMLWriter.h"
+#include "WED_HierarchyUtils.h"
 #include "unzip.h"
 
 // The table of a property pane is private, but it is the only way to know what is in which cell.
@@ -2789,6 +2807,23 @@ struct FailingDisk {
 };
 #endif
 
+#if IBM
+// As long as this exists, no other handle can read or write the bytes from there on. WED's reads and writes fail then, though it can open the file.
+struct LockedBytes {
+	HANDLE		file;
+	OVERLAPPED	from = { };
+	bool		locked;
+
+	LockedBytes(const QString& path, DWORD first) :
+		file(CreateFileW((const wchar_t *) path.utf16(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr))
+	{
+		from.Offset = first;
+		locked = LockFileEx(file, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1 << 30, 0, &from);
+	}
+	~LockedBytes()		{ CloseHandle(file); }
+};
+#endif
+
 #define NEED_SCREEN(w, h) \
 	do { const QSize has = QGuiApplication::primaryScreen()->availableGeometry().size(); \
 		 if (has.width() < w || has.height() < h) \
@@ -3591,7 +3626,7 @@ private Q_SLOTS:
 		QCOMPARE(get("airports", answer), 0);
 		Json::Value root;
 		QVERIFY(Json::Reader().parse(answer, root));
-		QCOMPARE(root["airports"].size(), Json::ArrayIndex(41015));
+		QCOMPARE(root["airports"].size(), Json::ArrayIndex(41016));
 		QCOMPARE(root["airports"][7]["AirportCode"].asString(), string("X00007"));
 		QCOMPARE(sGateway->Requests().back(), string("GET /airports"));
 
@@ -5413,6 +5448,262 @@ private Q_SLOTS:
 #endif
 	}
 
+	void readErrorWhileOpening_data()
+	{
+		QTest::addColumn<int>("first");							// byte that can't be read
+		QTest::addColumn<bool>("revert");						// or open the package
+		for (bool revert : { true, false })
+		{
+			QTest::addRow("%s, at once", revert ? "Revert" : "Open") << 0 << revert;
+			if (IBM) QTest::addRow("%s, in the middle", revert ? "Revert" : "Open") << 6000 << revert;
+		}
+	}
+	void readErrorWhileOpening()								// the file opens, but reading fails: "can't be read", and never half of a document
+	{
+		QFETCH(int, first);
+		QFETCH(bool, revert);
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		const QString name = QString::fromStdString(doc.File());
+		const QByteArray saved = ReadAll(doc.File());
+		QVERIFY(saved.size() > first + 100);
+		if (revert) doc.Select("Tower");						// Revert needs a change
+		else
+		{
+			CloseAll();
+			doc.d = nullptr;
+			doc.w = nullptr;
+		}
+		const string before = revert ? doc.Content() : "";
+		sAnswers = { 1 };
+		{
+#if IBM
+			LockedBytes lock(name, first);
+			QVERIFY(lock.locked);
+#else
+			QVERIFY(QFile::remove(name) && QDir().mkdir(name));	// a folder can be opened there, and not read
+#endif
+			if (revert)	doc.w->MenuPicked(gui_Revert);
+			else		Open(doc);
+			QCOMPARE(sAlerts.size(), 1);
+			QVERIFY2(sAlerts[0].contains("read"), qPrintable(sAlerts[0]));
+			QCOMPARE(doc.d != nullptr, revert);
+			if (revert) QVERIFY(doc.Content() == before && doc.d->IsDirty());
+		}
+		if (IBM) QVERIFY(ReadAll(name.toStdString()) == saved);
+		if (!revert) return;
+		QVERIFY(doc.d->Save());
+		QVERIFY(QFileInfo(name).isFile());
+		const QString kept = QFileInfo(name).path() + "/earth.wed.damaged.xml";
+		QVERIFY(IBM ? ReadAll(kept.toStdString()) == saved : QFileInfo(kept).isDir());
+	}
+
+	void unknownChoiceIsLeftOut()								// a value of a newer WED. No name of ours can be written for it, and -1 made Save crash.
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		const QByteArray good = ReadAll(doc.File());
+		const string name = doc.File();
+		auto put = [&](const QByteArray& xml)
+		{
+			QFile f(QString::fromStdString(name));
+			QVERIFY(f.open(QIODevice::WriteOnly) && f.write(xml) == xml.size());
+		};
+		auto surface_of = [](const WED_Taxiway * t)
+		{
+			PropertyVal_t val;
+			t->GetNthProperty(t->FindProperty("Surface"), val);
+			return val.int_val;
+		};
+		const QRegularExpression surface(" surface=\"[^\"]*\"");
+		QString newer = QString::fromUtf8(good);
+		QCOMPARE(newer.count(surface), 1);
+		const QString without = QString(newer).remove(surface);
+		put(newer.replace(surface, " surface=\"Moon dust\"").toUtf8());
+		doc.d->SetDirty();
+		sAnswers = { 1 };
+		doc.d->Revert();
+		WED_Taxiway * taxi = dynamic_cast<WED_Taxiway *>(doc.Find("Taxi"));
+		QVERIFY(taxi && sAlerts.isEmpty());
+		QCOMPARE(surface_of(taxi), -1);
+		doc.Select("Taxi");										// so its properties are shown
+		WaitForFrame(doc);
+
+		QVERIFY(doc.d->Save());
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY2(sAlerts[0].contains("'Taxi': Surface"), qPrintable(sAlerts[0]));
+		QVERIFY(sAlertsInCommand.isEmpty());
+		auto lines = [](const QString& xml)						// of the objects without what changes with the selection. Their order isn't fixed.
+		{
+			QStringList all = xml.split('\n').filter(QRegularExpression("taxiway|runway|facade|point|hierarchy|marking"));
+			all.sort();
+			return all;
+		};
+		QCOMPARE(lines(QString::fromUtf8(ReadAll(name))), lines(without));
+		doc.Select("Hangar");
+		QVERIFY(doc.d->Save());
+		QCOMPARE(sAlerts.size(), 1);							// the user knows
+
+		// A member of a set, which only an import could bring in
+		WED_AirportNode * node = dynamic_cast<WED_AirportNode *>(doc.Find("Taxi")->GetNthChild(0)->GetNthChild(0));
+		QVERIFY(node);
+		node->StartCommand("Lines");
+		node->SetAttributes({ -1, line_SolidYellow });
+		node->CommitCommand();
+		QVERIFY(doc.d->Save());
+		QCOMPARE(sAlerts.size(), 2);
+		QVERIFY2(sAlerts[1].contains("Attributes") && sAlerts[1].contains("'Taxi': Surface"), qPrintable(sAlerts[1]));
+		QVERIFY(!ReadAll(name).contains("<marking/>"));
+
+		doc.d->SetDirty();
+		sAnswers = { 1 };
+		doc.d->Revert();
+		taxi = dynamic_cast<WED_Taxiway *>(doc.Find("Taxi"));
+		QVERIFY(taxi && ENUM_Domain(surface_of(taxi)) == Surface_Type);
+		node = dynamic_cast<WED_AirportNode *>(taxi->GetNthChild(0)->GetNthChild(0));
+		set<int> lines_now;
+		node->GetAttributes(lines_now);
+		QVERIFY(lines_now == set<int>{ line_SolidYellow });
+		QVERIFY(doc.d->Save());
+		QCOMPARE(sAlerts.size(), 2);
+	}
+
+	static QString	Attributes(std::function<void(WED_XMLElement&)> add)	// as they are in the file
+	{
+		const QTemporaryDir dir;
+		const string path = dir.filePath("x.xml").toStdString();
+		if (FILE * f = fopen(path.c_str(), "w"))
+		{
+			{ WED_XMLElement e("x", 0, f); add(e); }
+			fclose(f);
+		}
+		return QString::fromUtf8(ReadAll(path)).trimmed();
+	}
+	void wholeNumbersInTheFile_data()
+	{
+		QTest::addColumn<int>("number");
+		for (int n : { 0, 1, -1, 9, 10, 99, -100, 81920, 1073741819, 1073741829, 1999999999, 2147483639, INT_MAX, -INT_MAX, INT_MIN }) QTest::addRow("%d", n) << n;		// INT_MIN never ended
+	}
+	void wholeNumbersInTheFile()
+	{
+		QFETCH(int, number);
+		QCOMPARE(Attributes([&](WED_XMLElement& e) { e.add_attr_int("n", number); }), QString("<x n=\"%1\"/>").arg(number));
+	}
+
+	// What WED wrote before 2026-12-28, for less than 81920
+	static string	OldDecimals(double value, int dec)
+	{
+		if (value == 0.0) return "0.0";
+		string whole, part;
+		const bool negative = value < 0;
+		if (negative) value = -value;
+		double add(0.5);
+		for (int i = 0; i < dec; ++i) add *= 0.1;
+		value += dec == 9 ? 0.0000000005 : add;
+		int ivalue = value;
+		value -= ivalue;
+		whole = std::to_string(ivalue);
+		while (dec--)
+		{
+			value *= 10.0;
+			const int digit = value;
+			value -= digit;
+			part += '0' + digit;
+		}
+		return (negative ? "-" : "") + whole + (part.empty() ? "" : "." + part);
+	}
+	void decimalsAreAsBefore()									// byte for byte
+	{
+		vector<double> values = { 0.0, 1e-12, -1e-12, 0.05, 0.5, 0.999999, 9.9999999999, 81919.0, 81919.4, 81919.499999, -81919.4 };
+		for (int n = 0; n < 82000; ++n) values.push_back(n * 0.99899 * (n & 1 ? 1 : -1));
+		for (int n = 0; n < 40000; ++n) values.push_back((n - 20000) * 0.0090000123);		// degrees
+		QStringList wrong;
+		QString expect = "<x";
+		const QString found = Attributes([&](WED_XMLElement& e)
+		{
+			for (int dec = 0; dec < 10; ++dec)
+				for (double v : values)
+				{
+					e.add_attr_double("n", v, dec);
+					expect += " n=\"" + QString::fromStdString(OldDecimals(v, dec)) + "\"";
+				}
+		});
+		const QStringList a = found.split(' '), b = (expect + "/>").split(' ');
+		QCOMPARE(a.size(), b.size());
+		for (int n = 0; n < a.size(); ++n) if (a[n] != b[n]) wrong << a[n] + " " + b[n];
+		QVERIFY2(wrong.isEmpty(), qPrintable(wrong.mid(0, 5).join(", ")));
+	}
+	void largeDecimals_data()
+	{
+		QTest::addColumn<double>("number");
+		QTest::addColumn<int>("decimals");
+		QTest::addColumn<QString>("text");						// empty: any that reads back as the same
+		QTest::newRow("last of the old way") << 81919.75 << 2 << "81919.75";
+		QTest::newRow("rounded up") << 81919.9999 << 2 << "81920.00";
+		QTest::newRow("first of the new way") << 81920.0 << 9 << "81920.000000000";
+		QTest::newRow("no decimals") << -100000.4 << 0 << "-100000";
+		QTest::newRow("100000") << 100000.0 << 3 << "100000.000";
+		QTest::newRow("5000000") << 5000000.0 << 2 << "5000000.00";
+		QTest::newRow("more than an int holds") << -4294967297.25 << 2 << "-4294967297.25";
+		QTest::newRow("1e300") << 1e300 << 9 << "";
+		QTest::newRow("-1e300") << -1e300 << 2 << "";
+	}
+	void largeDecimals()
+	{
+		QFETCH(double, number);
+		QFETCH(int, decimals);
+		QFETCH(QString, text);
+		const QString found = Attributes([&](WED_XMLElement& e) { e.add_attr_double("n", number, decimals); }).section('"', 1, 1);
+		if (!text.isEmpty()) QCOMPARE(found, text);
+		QVERIFY(QRegularExpression("^-?[0-9]+(\\.[0-9]+)?$").match(found).hasMatch());
+		QVERIFY2(fabs(found.toDouble() / number - 1) < 1e-4, qPrintable(found));
+	}
+
+	void oddNumbersAreSaved()									// 100000 became 18080, 5000000 something that no XML reader takes
+	{
+		Doc doc = NewDoc();
+		QVERIFY(ImportLines(doc, "OBJECT_MSL 0 -70.9 41.1 5 90"));
+		vector<WED_ObjPlacement *> objects;
+		CollectRecursive(WED_GetWorld(doc.d), back_inserter(objects));
+		QCOMPARE(int(objects.size()), 2);
+		auto set = [&](double msl, double heading)
+		{
+			objects[0]->StartOperation("Numbers");
+			objects[0]->SetName("Odd");
+			objects[0]->SetCustomMSL(msl, false);
+			objects[0]->SetHeading(heading);
+			objects[0]->CommitOperation();
+		};
+		for (double msl : { 100000.0, -5000000.0, 1e300 })
+		{
+			set(msl, 90);
+			QVERIFY(doc.d->Save() && doc.d->Save());
+			QVERIFY(sAlerts.isEmpty());
+			CloseAll();
+			Open(doc);
+			QVERIFY(doc.d && sAlerts.isEmpty());
+			objects = { dynamic_cast<WED_ObjPlacement *>(doc.Find("Odd")) };
+			QVERIFY(objects[0]);
+			QVERIFY2(fabs(objects[0]->GetCustomMSL() / msl - 1) < 1e-9, qPrintable(QString::number(objects[0]->GetCustomMSL())));
+		}
+		// No text can stand for these. They are left out, and the user hears of it once.
+		set(std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity());
+		QVERIFY(doc.d->Save() && doc.d->Save());
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY2(sAlerts[0].contains("'Odd': Elevation") && sAlerts[0].contains("'Odd': heading"), qPrintable(sAlerts[0]));
+		QVERIFY(sAlertsInCommand.isEmpty());
+		CloseAll();
+		Open(doc);
+		QVERIFY(doc.d);
+		QCOMPARE(sAlerts.size(), 1);
+		objects = { dynamic_cast<WED_ObjPlacement *>(doc.Find("Odd")) };
+		QVERIFY(objects[0]);
+		QCOMPARE(objects[0]->WED_GISPoint_Heading::GetHeading(), 0.0);
+		QCOMPARE(objects[0]->GetCustomMSL(), 0.0);
+	}
+
 	void openingWhileTheDiskIsAway()							// that isn't a new package: WED would write an empty one over it
 	{
 		Doc doc = NewDoc();
@@ -6481,7 +6772,7 @@ private Q_SLOTS:
 		vector<GatewayAirport> airports;
 		get("airports", answer);
 		QVERIFY2(WED_ReadGatewayAirports(answer, airports, error), error.c_str());
-		QCOMPARE(airports.size(), size_t(41015));
+		QCOMPARE(airports.size(), size_t(41016));
 		auto airport = [&](const char * id)
 		{
 			for (const GatewayAirport& a : airports) if (a.icao == id) return a;
@@ -7970,7 +8261,7 @@ private Q_SLOTS:
 	{
 		QTest::addColumn<int>("none");
 		for (const char * how : { "no airport", "no apt.dat", "no zip", "gzip", "empty zip", "../evil.txt", "a/b.txt", "a\\b.txt", "C:evil.txt", "../X", "no ID", "line break in the ID", "NUL in a name", "long name", "no .dat",
-				"damaged", "cut off", "too large", "bad DSF", "no raster file", "short raster file", "no temporary folder", "full disk" }) QTest::newRow(how);
+				"damaged", "cut off", "too large", "bad DSF", "no temporary folder", "full disk" }) QTest::newRow(how);
 	}
 	void gatewayPackImportFails()
 	{
@@ -8010,12 +8301,6 @@ private Q_SLOTS:
 			zip.replace(QByteArray(13, 'z'), QByteArray("XGWA.txt\0../z", 13));
 			expect = "bad name";
 			QVERIFY(zip.contains(QByteArray("XGWA.txt\0../z", 13)));
-		}
-		if (how == "no raster file" || how == "short raster file")
-		{
-			const QString raster = sScratch + (how == "no raster file" ? "/missing" : "/downloads/mine.txt");
-			files["XGWA.txt"] += "RASTER_DATA version=1 bpp=1 flags=0 width=100 height=100 scale=1 offset=0 " + QDir::toNativeSeparators(raster).toStdString() + "\n";
-			zip = FakeGateway::Zip({ { "XGWA.dat", files["XGWA.dat"] }, { "XGWA.txt", files["XGWA.txt"] } });
 		}
 		if (how == "no temporary folder")	expect = "Could not create a temporary folder";
 		if (how == "full disk")				// see below
@@ -8147,6 +8432,814 @@ private Q_SLOTS:
 		QVERIFY2(ImportPacks(doc, { MakePack("XGWA", 95001, FakeGateway::Zip(files)) }, false, error), error.c_str());
 		QVERIFY(kinds() == plain);										// it is left out, the rest is there
 #endif
+	}
+
+	// Imports these lines, with an object behind them that must still come in. Null after a failure.
+	WED_Thing *	ImportLines(const Doc& doc, const string& lines, bool binary = false, DSF_LeftOut * left_out = nullptr)
+	{
+		const QTemporaryDir dir;
+		const string txt = dir.filePath("in.txt").toStdString(), dsf = dir.filePath("in.dsf").toStdString();
+		const string all = "PROPERTY sim/west -71\nPROPERTY sim/east -70\nPROPERTY sim/north 42\nPROPERTY sim/south 41\nPROPERTY sim/overlay 1\n"
+			"OBJECT_DEF test/a/one.obj\nNETWORK_DEF test/roads.net\n"
+			"POLYGON_DEF test/a.fac\nPOLYGON_DEF test/a.for\nPOLYGON_DEF test/a.pol\nPOLYGON_DEF test/a.ags\nPOLYGON_DEF test/a.lin\nPOLYGON_DEF test/a.str\nPOLYGON_DEF test/a.agb\n" +
+			lines + "\nOBJECT 0 -70.995 41.002 90\n";
+		QFile file(QString::fromStdString(txt));
+		if (!file.open(QIODevice::WriteOnly) || file.write(all.c_str()) != qint64(all.size())) return nullptr;
+		file.close();
+		if (binary && !Text2DSF(txt.c_str(), dsf.c_str())) return nullptr;
+		WED_Thing * wrl = WED_GetWorld(doc.d);
+		wrl->StartOperation("Import DSF");
+		WED_Group * group = WED_Group::CreateTyped(wrl->GetArchive());
+		group->SetName("import");
+		group->SetParent(wrl, wrl->CountChildren());
+		const int result = binary ? DSF_Import(dsf.c_str(), group, left_out) : WED_ImportText(txt.c_str(), group, left_out);
+		wrl->CommitOperation();
+		return result == dsf_ErrOK ? group : nullptr;
+	}
+	// All things in them, with their places, walls and so on; empty after a failure
+	vector<string>	ThingsInLines(const string& lines, bool binary = false)
+	{
+		Doc doc = NewDoc();
+		vector<string> found;
+		if (WED_Thing * group = ImportLines(doc, lines, binary)) AddThings(group, found);
+		doc.Content();
+		return found;
+	}
+	static void	AddThings(WED_Thing * t, vector<string>& found)
+	{
+		{
+			string name;
+			t->GetName(name);
+			QString all = QString("%1 '%2'").arg(t->GetClass()).arg(QString::fromStdString(name));
+			auto add = [&](const char * what, const Point2& p) { all += QString::asprintf(" %s %.3f %.3f", what, p.x(), p.y()); };
+			Point2 p;
+			if (IGISPoint * point = dynamic_cast<IGISPoint *>(t))
+			{
+				point->GetLocation(gis_Geo, p);
+				add("at", p);
+				if (t->GetClass() == WED_TextureNode::sClass || t->GetClass() == WED_TextureBezierNode::sClass) point->GetLocation(gis_UV, p), add("uv", p);
+			}
+			if (IGISPoint_Bezier * bezier = dynamic_cast<IGISPoint_Bezier *>(t))
+			{
+				if (bezier->GetControlHandleLo(gis_Geo, p)) add("lo", p);
+				if (bezier->GetControlHandleHi(gis_Geo, p)) add("hi", p);
+			}
+			if (WED_FacadeNode * node = dynamic_cast<WED_FacadeNode *>(t)) all += QString(" wall %1").arg(node->GetWallType());
+			if (WED_FacadePlacement * facade = dynamic_cast<WED_FacadePlacement *>(t)) all += QString(" height %1%2").arg(facade->GetHeight()).arg(facade->HasCustomWalls() ? " walls" : "");
+			if (WED_RoadEdge * road = dynamic_cast<WED_RoadEdge *>(t))
+			{
+				all += QString(" type %1 levels %2 %3").arg(road->GetSubtype()).arg(road->GetStartLayer()).arg(road->GetEndLayer());
+				Bezier2 side;
+				for (int n : { 0, road->GetNumSides() - 1 })
+					if (road->GetSide(gis_Geo, n, side)) add(n ? "end" : "start", n ? side.c2 : side.c1);
+			}
+			if (WED_ForestPlacement * forest = dynamic_cast<WED_ForestPlacement *>(t)) all += QString(" fill %1 density %2").arg(forest->GetFillMode()).arg(forest->GetDensity(), 0, 'f', 2);
+			found.push_back(all.toStdString());
+		}
+		Bbox2 box;
+		if (IGISEntity * e = dynamic_cast<IGISEntity *>(t)) e->GetBounds(gis_Geo, box);		// it crashes for a polygon without a ring
+		for (int n = 0; n < t->CountChildren(); ++n) AddThings(t->GetNthChild(n), found);
+	}
+
+	void dsfTextWrongOrder_data()
+	{
+		QTest::addColumn<QString>("lines");
+		QTest::addColumn<QString>("same");								// a text in order that gives the same
+		const QString road = "BEGIN_SEGMENT 0 0 1 -70.99 41.1 0\nEND_SEGMENT 2 -70.98 41.1 0\n", points = "POLYGON_POINT -70.99 41.1\nPOLYGON_POINT -70.98 41.1\nPOLYGON_POINT -70.98 41.2\n",
+			ring = "BEGIN_WINDING\n" + points + "END_WINDING\n";
+		QTest::newRow("end of a road") << "END_SEGMENT 2 -70.98 41.1 0" << "";
+		QTest::newRow("shape point, end of a road") << "SHAPE_POINT -70.99 41.1 0\nEND_SEGMENT 2 -70.98 41.1 0" << "";
+		QTest::newRow("road with two ends") << road + "END_SEGMENT 3 -70.97 41.1 0" << road;
+		QTest::newRow("shape point after a road") << road + "SHAPE_POINT -70.97 41.1 0\n" + road << road + road;
+		QTest::newRow("road without an end") << "BEGIN_SEGMENT 0 0 5 -70.95 41.1 0\n" + road << road;
+		QTest::newRow("ring") << ring << "";
+		QTest::newRow("points") << points << "";
+		QTest::newRow("end of a ring") << "END_WINDING" << "";
+		QTest::newRow("end of a polygon") << "END_POLYGON" << "";
+		QTest::newRow("no numbers per point") << "BEGIN_POLYGON 0 0 0\n" + ring + "END_POLYGON" << "";
+		QTest::newRow("too few numbers for a texture") << "BEGIN_POLYGON 2 65535 2\n" + ring + "END_POLYGON" << "";
+		const char * names[] = { "facade", "forest", "polygon", "autogen", "line", "string", "autogen block" };
+		for (int type = 0; type < 7; ++type)
+		{
+			const QString begin = QString("BEGIN_POLYGON %1 1 2\n").arg(type), curved = QString("BEGIN_POLYGON %1 1 4\n").arg(type), good = begin + ring + "END_POLYGON\n";
+			QTest::addRow("%s without a ring", names[type]) << begin + "END_POLYGON" << "";
+			QTest::addRow("%s with an empty ring", names[type]) << begin + "BEGIN_WINDING\nEND_WINDING\nEND_POLYGON" << "";
+			QTest::addRow("%s with an empty ring of curves", names[type]) << curved + "BEGIN_WINDING\nEND_WINDING\nEND_POLYGON" << "";
+			QTest::addRow("%s with an empty second ring", names[type]) << begin + ring + "BEGIN_WINDING\nEND_WINDING\nEND_POLYGON" << good;
+			const QString one = "BEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nEND_WINDING\n", at = "POLYGON_POINT -70.99 41.1 -70.99 41.1\n";
+			QTest::addRow("%s with one point", names[type]) << begin + one + "END_POLYGON" << "";
+			QTest::addRow("%s with a second ring of one point", names[type]) << begin + ring + one + "END_POLYGON" << good;
+			QTest::addRow("%s with a first ring of one point", names[type]) << begin + one + ring + "END_POLYGON" << good;
+			if (type != 1 && type != 3 && type != 6)					// these have no curves
+				QTest::addRow("%s of curves with all points at one place", names[type]) << curved + "BEGIN_WINDING\n" + at + at + at + "END_WINDING\nEND_POLYGON" << "";
+			QTest::addRow("%s, then ends", names[type]) << good + "END_WINDING\nEND_POLYGON" << good;
+			QTest::addRow("%s, then a ring", names[type]) << good + ring << good;
+			QTest::addRow("%s, then points", names[type]) << good + points + "END_WINDING" << good;
+			QTest::addRow("%s without its end", names[type]) << begin + ring + good << good + good;
+			QTest::addRow("%s without any end", names[type]) << begin + "BEGIN_WINDING\n" + points << good;
+		}
+	}
+	void dsfTextWrongOrder()
+	{
+		QFETCH(QString, lines);
+		QFETCH(QString, same);
+		const vector<string> found = ThingsInLines(lines.toStdString()), expect = ThingsInLines(same.toStdString());
+		QVERIFY(!expect.empty());
+		QCOMPARE(found, expect);
+	}
+	// Older versions of WED have imported such rings, and saved them. WED_Repair takes them out when the document is opened.
+	void ringsWithoutPoints_data()
+	{
+		QTest::addColumn<QString>("begin");
+		QTest::addColumn<int>("points");
+		const char * names[] = { "facade", "forest", "polygon", "autogen", "line", "string", "autogen block" };
+		for (int points : { 0, 1 })
+		{
+			for (int type = 0; type < 7; ++type) QTest::addRow("%s, %d", names[type], points) << QString("%1 1 2").arg(type) << points;
+			QTest::addRow("facade with walls, %d", points) << "0 1 3" << points;
+			QTest::addRow("forest of lines, %d", points) << "1 256 2" << points;
+			QTest::addRow("forest of points, %d", points) << "1 512 2" << points;
+			QTest::addRow("orthophoto, %d", points) << "2 65535 4" << points;
+		}
+	}
+	void ringsWithoutPoints()											// validated, saved, opened, drawn, validated, saved
+	{
+		QFETCH(QString, begin);
+		QFETCH(int, points);
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		const int depth = begin.right(1).toInt();
+		const QString more = QString(" 0").repeated(depth - 2) + "\n";
+		Doc doc = NewDoc();
+		WED_Thing * in = ImportLines(doc, ("BEGIN_POLYGON " + begin + "\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1" + more + "POLYGON_POINT -70.98 41.1" + more + "POLYGON_POINT -70.98 41.2" + more + "END_WINDING\nEND_POLYGON").toStdString());
+		QVERIFY(in);
+		auto ring_in = [](WED_Thing * t) { return dynamic_cast<WED_Thing *>(FindKind<WED_GISChain>(t)); };
+		WED_Thing * ring = ring_in(in);
+		QVERIFY(ring && ring->CountChildren() == 3);
+		ring->StartOperation("Delete points");
+		while (ring->CountChildren() > points)
+		{
+			WED_Thing * node = ring->GetNthChild(ring->CountChildren() - 1);
+			node->SetParent(nullptr, 0);
+			node->Delete();
+		}
+		ring->CommitOperation();
+		for (int on : { wet_xplane_1200, wet_gateway })
+		{
+			gExportTarget = WED_Export_Target(on);
+			validation_error_vector problems;
+			WED_ValidateApt(doc.d, nullptr, nullptr, true, validate_only, &problems);
+			QVERIFY(std::any_of(problems.begin(), problems.end(), [&](const validation_error_t& p) { return p.err_code == err_gis_poly_linear_feature_at_least_two_points && p.bad_objects == vector<WED_Thing *>{ ring }; }));
+		}
+		QVERIFY(doc.d->Save());
+		CloseAll();
+		sAlerts.clear();
+		Open(doc);
+		QVERIFY(doc.d && doc.Find("import"));
+		QVERIFY(!FindKind<WED_GISChain>(WED_GetWorld(doc.d)) && !FindKind<WED_GISPolygon>(WED_GetWorld(doc.d)) && FindKind<WED_ObjPlacement>(WED_GetWorld(doc.d)));
+		QVERIFY(sAlerts.size() == 1 && sAlerts[0].contains("corrupt contents"));
+		doc.w->GetMapPane()->GetMap()->ZoomShowArea(-71, 41, -70.9, 41.3);
+		doc.w->UpdateNow();
+		WED_ValidateApt(doc.d, nullptr, nullptr, true);
+		QVERIFY(doc.d->Save());
+	}
+
+	void dsfTextInOrder_data()
+	{
+		QTest::addColumn<bool>("binary");
+		QTest::newRow("text") << false;
+		QTest::newRow("binary") << true;
+	}
+	void dsfTextInOrder()												// a good file comes in as it did before 2026-12-28
+	{
+		QFETCH(bool, binary);
+		const string lines =
+			"BEGIN_POLYGON 0 12 2\nBEGIN_WINDING\nPOLYGON_POINT -70.9 41.1\nPOLYGON_POINT -70.8 41.1\nPOLYGON_POINT -70.8 41.2\nEND_WINDING\nEND_POLYGON\n"
+			"BEGIN_POLYGON 0 13 3\nBEGIN_WINDING\nPOLYGON_POINT -70.9 41.1 5\nPOLYGON_POINT -70.8 41.1 0\nPOLYGON_POINT -70.8 41.2 39\nEND_WINDING\nEND_POLYGON\n"
+			"BEGIN_POLYGON 0 14 5\nBEGIN_WINDING\nPOLYGON_POINT -70.9 41.1 1 -70.9 41.1\nPOLYGON_POINT -70.8 41.1 2 -70.8 41.15\nPOLYGON_POINT -70.8 41.2 3 -70.8 41.2\nEND_WINDING\nEND_POLYGON\n"
+			"BEGIN_POLYGON 1 255 2\nBEGIN_WINDING\nPOLYGON_POINT -70.7 41.1\nPOLYGON_POINT -70.6 41.1\nPOLYGON_POINT -70.6 41.2\nEND_WINDING\n"
+				"BEGIN_WINDING\nPOLYGON_POINT -70.63 41.12\nPOLYGON_POINT -70.62 41.13\nPOLYGON_POINT -70.62 41.12\nEND_WINDING\nEND_POLYGON\n"
+			"BEGIN_POLYGON 1 256 2\nBEGIN_WINDING\nPOLYGON_POINT -70.7 41.1\nPOLYGON_POINT -70.6 41.1\nEND_WINDING\nEND_POLYGON\n"
+			"BEGIN_POLYGON 1 639 2\nBEGIN_WINDING\nPOLYGON_POINT -70.7 41.1\nPOLYGON_POINT -70.6 41.1\nEND_WINDING\nEND_POLYGON\n"
+			"BEGIN_POLYGON 2 90 4\nBEGIN_WINDING\nPOLYGON_POINT -70.5 41.1 -70.5 41.1\nPOLYGON_POINT -70.4 41.1 -70.4 41.15\nPOLYGON_POINT -70.4 41.2 -70.4 41.2\nEND_WINDING\nEND_POLYGON\n"
+			"BEGIN_POLYGON 2 65535 4\nBEGIN_WINDING\nPOLYGON_POINT -70.5 41.1 0 0\nPOLYGON_POINT -70.4 41.1 1 0\nPOLYGON_POINT -70.4 41.2 1 1\nPOLYGON_POINT -70.5 41.2 0 1\nEND_WINDING\nEND_POLYGON\n"
+			"BEGIN_POLYGON 3 1025 2\nBEGIN_WINDING\nPOLYGON_POINT -70.3 41.1\nPOLYGON_POINT -70.2 41.1\nEND_WINDING\nBEGIN_WINDING\nPOLYGON_POINT -70.2 41.1\nPOLYGON_POINT -70.2 41.2\nPOLYGON_POINT -70.3 41.1\nEND_WINDING\nEND_POLYGON\n"
+			"BEGIN_POLYGON 4 1 2\nBEGIN_WINDING\nPOLYGON_POINT -70.3 41.3\nPOLYGON_POINT -70.2 41.3\nPOLYGON_POINT -70.2 41.4\nEND_WINDING\nEND_POLYGON\n"
+			"BEGIN_POLYGON 5 7 4\nBEGIN_WINDING\nPOLYGON_POINT -70.3 41.5 -70.3 41.5\nPOLYGON_POINT -70.2 41.5 -70.2 41.55\nPOLYGON_POINT -70.2 41.6 -70.2 41.6\nEND_WINDING\nEND_POLYGON\n"
+			"BEGIN_SEGMENT 0 1 1 -70.9 41.5 0\nSHAPE_POINT -70.8 41.5 0\nSHAPE_POINT -70.7 41.55 1\nEND_SEGMENT 2 -70.6 41.5 0\nBEGIN_SEGMENT 0 1 2 -70.6 41.5 0\nEND_SEGMENT 3 -70.5 41.5 1\n";
+		const vector<string> expect = {
+			"WED_Group 'import'",
+			"WED_Group 'Facades'",
+			"WED_FacadePlacement 'a.fac' height 12",
+			"WED_FacadeRing 'Ring'",
+			"WED_FacadeNode 'Point 0/0' at -70.900 41.100 wall 0",
+			"WED_FacadeNode 'Point 0/1' at -70.800 41.100 wall 0",
+			"WED_FacadeNode 'Point 0/2' at -70.800 41.200 wall 0",
+			"WED_FacadePlacement 'a.fac' height 13 walls",
+			"WED_FacadeRing 'Ring'",
+			"WED_FacadeNode 'Point 0/0' at -70.900 41.100 wall 5",
+			"WED_FacadeNode 'Point 0/1' at -70.800 41.100 wall 0",
+			"WED_FacadeNode 'Point 0/2' at -70.800 41.200 wall 39",
+			"WED_FacadePlacement 'a.fac' height 14 walls",
+			"WED_FacadeRing 'Ring'",
+			"WED_FacadeNode 'Point 0/0' at -70.900 41.100 wall 1",
+			"WED_FacadeNode 'Point 0/1' at -70.800 41.100 lo -70.800 41.050 hi -70.800 41.150 wall 2",
+			"WED_FacadeNode 'Point 0/2' at -70.800 41.200 wall 3",
+			"WED_Group 'Forests'",
+			"WED_ForestPlacement 'a.for' fill 0 density 1.00",
+			"WED_ForestRing 'Ring'",
+			"WED_SimpleBoundaryNode 'Point 0/0' at -70.700 41.100",
+			"WED_SimpleBoundaryNode 'Point 0/1' at -70.600 41.100",
+			"WED_SimpleBoundaryNode 'Point 0/2' at -70.600 41.200",
+			"WED_ForestRing 'Ring'",
+			"WED_SimpleBoundaryNode 'Point 0/0' at -70.630 41.120",
+			"WED_SimpleBoundaryNode 'Point 0/1' at -70.620 41.130",
+			"WED_SimpleBoundaryNode 'Point 0/2' at -70.620 41.120",
+			"WED_ForestPlacement 'a.for' fill 1 density 0.00",
+			"WED_ForestRing 'Ring'",
+			"WED_SimpleBoundaryNode 'Point 0/0' at -70.700 41.100",
+			"WED_SimpleBoundaryNode 'Point 0/1' at -70.600 41.100",
+			"WED_ForestPlacement 'a.for' fill 2 density 0.50",
+			"WED_ForestRing 'Ring'",
+			"WED_SimpleBoundaryNode 'Point 0/0' at -70.700 41.100",
+			"WED_SimpleBoundaryNode 'Point 0/1' at -70.600 41.100",
+			"WED_Group 'Lines'",
+			"WED_LinePlacement 'a.lin'",
+			"WED_SimpleBoundaryNode 'Point 0/0' at -70.300 41.300",
+			"WED_SimpleBoundaryNode 'Point 0/1' at -70.200 41.300",
+			"WED_SimpleBoundaryNode 'Point 0/2' at -70.200 41.400",
+			"WED_Group 'Strings'",
+			"WED_StringPlacement 'a.str'",
+			"WED_SimpleBezierBoundaryNode 'Point 0/0' at -70.300 41.500",
+			"WED_SimpleBezierBoundaryNode 'Point 0/1' at -70.200 41.500 lo -70.200 41.450 hi -70.200 41.550",
+			"WED_SimpleBezierBoundaryNode 'Point 0/2' at -70.200 41.600",
+			"WED_Group 'Autogen'",
+			"WED_AutogenPlacement 'a.ags'",
+			"WED_Ring 'Ring'",
+			"WED_AutogenNode 'Point 0/0' at -70.300 41.100",
+			"WED_AutogenNode 'Point 0/0' at -70.200 41.100",
+			"WED_AutogenNode 'Point 0/1' at -70.200 41.200",
+			"WED_Group 'Orthophotos'",
+			"WED_DrapedOrthophoto 'a.pol'",
+			"WED_Ring 'Ring'",
+			"WED_TextureNode 'Point 0/0' at -70.500 41.100 uv 0.000 0.000",
+			"WED_TextureNode 'Point 0/1' at -70.400 41.100 uv 1.000 0.000",
+			"WED_TextureNode 'Point 0/2' at -70.400 41.200 uv 1.000 1.000",
+			"WED_TextureNode 'Point 0/3' at -70.500 41.200 uv 0.000 1.000",
+			"WED_Group 'Draped Polygons'",
+			"WED_PolygonPlacement 'a.pol'",
+			"WED_Ring 'Ring'",
+			"WED_SimpleBezierBoundaryNode 'Point 0/0' at -70.500 41.100",
+			"WED_SimpleBezierBoundaryNode 'Point 0/1' at -70.400 41.100 lo -70.400 41.050 hi -70.400 41.150",
+			"WED_SimpleBezierBoundaryNode 'Point 0/2' at -70.400 41.200",
+			"WED_Group 'Roads'",
+			"WED_RoadNode '1' at -70.900 41.500",
+			"WED_RoadNode '2' at -70.600 41.500",
+			"WED_RoadEdge 'unnamed entity' type 1 levels 0 0 end -70.667 41.533",
+			"WED_SimpleBezierBoundaryNode 'shape point' at -70.800 41.500 hi -70.733 41.533",
+			"WED_RoadNode '3' at -70.500 41.500",
+			"WED_RoadEdge 'unnamed entity' type 1 levels 0 1",
+			"WED_Group 'Objects'",
+			"WED_ObjPlacement 'one.obj' at -70.995 41.002",
+		};
+		vector<string> found = ThingsInLines(lines, binary), sorted = expect;
+		if (binary)														// it has another order
+		{
+			std::sort(found.begin(), found.end());
+			std::sort(sorted.begin(), sorted.end());
+		}
+		if (found != sorted) for (auto& thing : found) printf("\t\t\t\"%s\",\n", thing.c_str());
+		QCOMPARE(found, sorted);
+	}
+
+	void dsfUnknownNumbers_data()										// they had no name in the file, and Save crashed. Known ones stay.
+	{
+		QTest::addColumn<QString>("lines");
+		QTest::addColumn<int>("number");
+		const QString points = "POLYGON_POINT -70.99 41.1%1\nPOLYGON_POINT -70.98 41.1%1\nPOLYGON_POINT -70.98 41.2%1\nEND_WINDING\nEND_POLYGON";
+		for (auto& [param, fill] : { pair(255, 0), pair(511, 1), pair(767, 2), pair(768, 0), pair(1000, 0), pair(65535, 0) })
+			QTest::addRow("forest %d", param) << QString("BEGIN_POLYGON 1 %1 2\nBEGIN_WINDING\n").arg(param) + points.arg("") << fill;
+		for (auto& [text, wall] : { pair("0", 0), pair("39", 39), pair("39.9", 39), pair("-0.5", 0), pair("40", 0), pair("-1", 0), pair("-5", 0), pair("2000000000", 0), pair("1e300", 0), pair("-1e300", 0), pair("nan", 0) })
+		{
+			QTest::addRow("wall %s", text) << "BEGIN_POLYGON 0 10 3\nBEGIN_WINDING\n" + points.arg(QString(" ") + text) << wall;
+			QTest::addRow("wall %s, curves", text) << "BEGIN_POLYGON 0 10 5\nBEGIN_WINDING\n" + points.arg(QString(" ") + text + " -70.95 41.15") << wall;
+		}
+	}
+	void dsfUnknownNumbers()
+	{
+		QFETCH(QString, lines);
+		QFETCH(int, number);
+		Doc doc = NewDoc();
+		WED_Thing * in = ImportLines(doc, lines.toStdString());
+		QVERIFY(in);
+		WED_ForestPlacement * forest = FindKind<WED_ForestPlacement>(in);
+		WED_FacadePlacement * facade = FindKind<WED_FacadePlacement>(in);
+		QVERIFY(!forest != !facade);
+		if (forest) QCOMPARE(forest->GetFillMode(), number);
+		if (facade)
+		{
+			QVERIFY(facade->HasCustomWalls());
+			QCOMPARE(facade->GetNthChild(0)->CountChildren(), 3);
+			for (int n = 0; n < 3; ++n) QCOMPARE(dynamic_cast<WED_FacadeNode *>(facade->GetNthChild(0)->GetNthChild(n))->GetWallType(), number);
+		}
+		QVERIFY(doc.d->Save());
+		QFile file(QString::fromStdString(doc.File()));
+		QVERIFY(file.open(QIODevice::ReadOnly));
+		QVERIFY(file.readAll().trimmed().endsWith("</doc>"));
+	}
+
+	void dsfBadNumbers_data()											// the item is left out and counted once, the rest comes in
+	{
+		QTest::addColumn<QString>("lines");
+		QTest::addColumn<QString>("same");								// a text that gives the same
+		QTest::addColumn<QString>("told");
+		const QString ring = "BEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nPOLYGON_POINT -70.98 41.1\nPOLYGON_POINT -70.98 41.2\nEND_WINDING\n";
+		struct { const char * name; QString lines; const char * good; const char * told; } kinds[] = {
+			{ "object, longitude", "OBJECT 0 %1 41.1 90", "-70.99", "1 object" },
+			{ "object, latitude", "OBJECT 0 -70.99 %1 90", "41.1", "1 object" },
+			{ "object, heading", "OBJECT 0 -70.99 41.1 %1", "90", "1 object" },
+			{ "object, MSL", "OBJECT_MSL 0 -70.99 41.1 %1 90", "5", "1 object" },
+			{ "object, AGL", "OBJECT_AGL 0 -70.99 41.1 %1 90", "5", "1 object" },
+			{ "forest, longitude", "BEGIN_POLYGON 1 255 2\n" + ring + "BEGIN_WINDING\nPOLYGON_POINT %1 41.1\nPOLYGON_POINT -70.98 41.1\nPOLYGON_POINT -70.98 41.2\nEND_WINDING\nEND_POLYGON", "-70.99", "1 polygon" },
+			{ "facade, latitude", "BEGIN_POLYGON 0 10 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nPOLYGON_POINT -70.98 %1\nPOLYGON_POINT -70.98 41.2\nEND_WINDING\nEND_POLYGON", "41.1", "1 polygon" },
+			{ "facade, handle", "BEGIN_POLYGON 0 10 5\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1 1 -70.99 41.1\nPOLYGON_POINT -70.98 41.1 1 %1 41.12\nPOLYGON_POINT -70.98 41.2 1 -70.98 41.2\nEND_WINDING\nEND_POLYGON", "-70.97", "1 polygon" },
+			{ "line, last point", "BEGIN_POLYGON 4 0 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nPOLYGON_POINT -70.98 41.1\nPOLYGON_POINT -70.98 %1\nEND_WINDING\nEND_POLYGON", "41.2", "1 polygon" },
+			{ "string, handle", "BEGIN_POLYGON 5 5 4\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1 -70.99 %1\nPOLYGON_POINT -70.98 41.1 -70.98 41.1\nEND_WINDING\nEND_POLYGON", "41.12", "1 polygon" },
+			{ "autogen, second piece", "BEGIN_POLYGON 3 768 2\n" + ring + "BEGIN_WINDING\nPOLYGON_POINT -70.98 41.2\nPOLYGON_POINT %1 41.1\nEND_WINDING\nEND_POLYGON", "-70.99", "1 polygon" },
+			{ "polygon, handle", "BEGIN_POLYGON 2 90 4\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1 -70.99 41.1\nPOLYGON_POINT -70.98 41.1 -70.97 %1\nPOLYGON_POINT -70.98 41.2 -70.98 41.2\nEND_WINDING\nEND_POLYGON", "41.12", "1 polygon" },
+			{ "texture", "BEGIN_POLYGON 2 65535 4\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1 0 0\nPOLYGON_POINT -70.98 41.1 %1 0\nPOLYGON_POINT -70.98 41.2 1 1\nPOLYGON_POINT -70.99 41.2 0 1\nEND_WINDING\nEND_POLYGON", "1", "1 polygon" },
+			{ "texture, handle", "BEGIN_POLYGON 2 65535 8\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1 -70.99 41.1 0 0 0 0\nPOLYGON_POINT -70.98 41.1 -70.98 41.1 1 0 1 %1\nPOLYGON_POINT -70.98 41.2 -70.98 41.2 1 1 1 1\nPOLYGON_POINT -70.99 41.2 -70.99 41.2 0 1 0 1\nEND_WINDING\nEND_POLYGON", "0", "1 polygon" },
+			{ "road, longitude", "BEGIN_SEGMENT 0 0 1 %1 41.1 0\nEND_SEGMENT 2 -70.98 41.1 0", "-70.99", "1 road" },
+			{ "road, shape point", "BEGIN_SEGMENT 0 0 1 -70.99 41.1 0\nSHAPE_POINT -70.985 %1 0\nEND_SEGMENT 2 -70.98 41.1 0", "41.1", "1 road" },
+			{ "road, shape point's level", "BEGIN_SEGMENT 0 0 1 -70.99 41.1 0\nSHAPE_POINT -70.985 41.11 %1\nEND_SEGMENT 2 -70.98 41.1 0", "0", "1 road" },
+			{ "road, end", "BEGIN_SEGMENT 0 0 1 -70.99 41.1 0\nEND_SEGMENT 2 -70.98 %1 0", "41.1", "1 road" },
+			{ "road, first level", "BEGIN_SEGMENT 0 0 1 -70.99 41.1 %1\nEND_SEGMENT 2 -70.98 41.1 0", "3", "1 road" },
+			{ "road, last level", "BEGIN_SEGMENT 0 0 1 -70.99 41.1 0\nEND_SEGMENT 2 -70.98 41.1 %1", "-2", "1 road" },
+			{ "road, first node", "BEGIN_SEGMENT 0 0 %1 -70.99 41.1 0\nEND_SEGMENT 2 -70.98 41.1 0", "4294967295", "1 road" },
+			{ "road, last node", "BEGIN_SEGMENT 0 0 1 -70.99 41.1 0\nEND_SEGMENT %1 -70.98 41.1 0", "2", "1 road" },
+			{ "exclusion zone", "PROPERTY sim/exclude_obj -70.99/%1/-70.98/41.2", "41.1", "1 exclusion zone" },
+			{ "exclusion polygon", "PROPERTY sim/exclude_obj -70.99/41.1/-70.98/41.2/-70.99/41.1/%1/41.1/-70.98/41.2", "-70.98", "1 exclusion zone" },
+		};
+		for (auto& k : kinds)
+		{
+			QTest::addRow("%s, good", k.name) << k.lines.arg(k.good) << k.lines.arg(k.good) + "\n" << "";
+			for (const char * bad : { "nan", "inf", "1e10", "-1e300", "abc" }) QTest::addRow("%s %s", k.name, bad) << k.lines.arg(bad) << "" << k.told;
+		}
+		const QString begin = "BEGIN_SEGMENT 0 0 1 -70.99 41.1 0\n", end = "END_SEGMENT 2 -70.98 41.1 0\n", type = "BEGIN_SEGMENT 0 %1 1 -70.99 41.1 0\n" + end;
+		QTest::newRow("subtype 0") << type.arg(0) << type.arg(0) << "";
+		QTest::newRow("subtype 255") << type.arg(255) << type.arg(255) << "";
+		QTest::newRow("subtype 256") << type.arg(256) << "" << "1 road";						// the export to a DSF hit an assert
+		QTest::newRow("subtype -2^31") << type.arg("-2147483648") << "" << "1 road";			// Save never ended
+		QTest::newRow("subtype -1") << type.arg(-1) << "" << "1 road";
+		QTest::newRow("height 5000000") << "OBJECT_MSL 0 -70.9 41.1 5000000 0" << "" << "1 object";		// Save wrote 289&.00
+		QTest::newRow("on the edge") << "OBJECT 0 180 -90 360\nOBJECT 0 -180 90 -360\nOBJECT_MSL 0 -70.9 41.1 -430.5 0" << "OBJECT 0 180 -90 360\nOBJECT 0 -180 90 -360\nOBJECT_MSL 0 -70.9 41.1 -430.5 0" << "";
+		QTest::newRow("over the edge") << "OBJECT 0 180.1 0 0\nOBJECT 0 0 -90.1 0\nOBJECT 0 0 0 360.1" << "" << "3 objects";
+		// Lines with too few or too many numbers
+		QTest::newRow("no numbers") << "OBJECT\nOBJECT_MSL\nOBJECT_AGL" << "" << "3 objects";
+		QTest::newRow("no heading") << "OBJECT 0 -70.99 41.1" << "" << "1 object";
+		QTest::newRow("no type") << "OBJECT_MSL x -70.99 41.1 5 90" << "" << "1 object";
+		QTest::newRow("begin of a polygon") << "BEGIN_POLYGON 1 x 2\n" + ring + "END_POLYGON" << "" << "1 polygon";
+		QTest::newRow("only the begin of a polygon") << "BEGIN_POLYGON" << "" << "1 polygon";
+		QTest::newRow("point with one number") << "BEGIN_POLYGON 1 255 2\n" + ring + "BEGIN_WINDING\nPOLYGON_POINT -70.99\nEND_WINDING\nEND_POLYGON" << "" << "1 polygon";
+		QTest::newRow("points with too many numbers") << "BEGIN_POLYGON 0 9 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1 3\nPOLYGON_POINT -70.98 41.1 3\nPOLYGON_POINT -70.98 41.2 3\nEND_WINDING\nEND_POLYGON" << "" << "1 polygon";
+		QTest::newRow("points outside") << "BEGIN_POLYGON 1 255 2\n" + ring + "END_POLYGON\nPOLYGON_POINT x\nSHAPE_POINT" << "BEGIN_POLYGON 1 255 2\n" + ring + "END_POLYGON" << "2 points";
+		QTest::newRow("begin of a road") << "BEGIN_SEGMENT 0 0 1 -70.99 41.1\n" + end << "" << "1 road";
+		QTest::newRow("end of a road") << begin + "END_SEGMENT 2" << "" << "1 road";
+		QTest::newRow("end of a road, then another") << begin + "END_SEGMENT\n" + begin + end << begin + end << "1 road";
+		QTest::newRow("shape point") << begin + "SHAPE_POINT -70.985\n" + end << "" << "1 road";
+		QTest::newRow("three faults in a road") << "BEGIN_SEGMENT 0 0 nan nan 41.1 0\nSHAPE_POINT -70.985\nEND_SEGMENT" << "" << "1 road";
+		QTest::newRow("end of a curved road") << "BEGIN_SEGMENT_CURVED 0 0 1 -70.99 41.1 0 -70.99 41.1 0\nEND_SEGMENT_CURVED 2 -70.98 41.1 0 -70.98 41.1 0" << "" << "1 road";		// nothing writes them
+		QTest::newRow("exclusion zone with three numbers") << "PROPERTY sim/exclude_obj -70.99/41.1/-70.98" << "" << "1 exclusion zone";
+		QTest::newRow("exclusion polygon with two points") << "PROPERTY sim/exclude_obj -70.99/41.1/-70.98/41.2/-70.99/41.1/-70.98/41.2" << "" << "1 exclusion zone";
+		QTest::newRow("exclusion zone, then blanks") << "PROPERTY sim/exclude_obj -70.99/41.1/-70.98/41.2        # here" << "PROPERTY sim/exclude_obj -70.99/41.1/-70.98/41.2" << "";
+		// Not our business
+		QTest::newRow("other lines") << "# OBJECT\nHELLO 1\nOBJECTS\nFILTER\nPATCH_VERTEX 1\nBEGIN_PATCH\nBEGIN_PRIMITIVE\nRASTER_DATA\nDIVISIONS\n\nPROPERTY" << "" << "";
+	}
+	void dsfBadNumbers()												// what comes in can be saved and opened again
+	{
+		QFETCH(QString, lines);
+		QFETCH(QString, same);
+		QFETCH(QString, told);
+		const vector<string> expect = ThingsInLines(same.toStdString());
+		QVERIFY(!expect.empty());
+		Doc doc = NewDoc();
+		DSF_LeftOut left_out;
+		WED_Thing * in = ImportLines(doc, lines.toStdString(), false, &left_out);
+		QVERIFY(in);
+		vector<string> found, again;
+		AddThings(in, found);
+		QVERIFY(doc.d->Save() && doc.d->Save());						// twice, so the backup has it too
+		QVERIFY(sAlerts.isEmpty());
+		CloseAll();
+		Open(doc);
+		QVERIFY(doc.d && sAlerts.isEmpty());
+		QVERIFY(in = doc.Find("import"));
+		AddThings(in, again);
+		QCOMPARE(again, found);
+		QCOMPARE(found, expect);
+		QCOMPARE(left_out.Text(), told.isEmpty() ? string() : "Some items could not be imported: " + told.toStdString() + ".\nWED_Log.txt has the details.");
+	}
+
+	void dsfLogHasThePlace_data()
+	{
+		QTest::addColumn<QString>("lines");
+		QTest::addColumn<QString>("line");
+		const QString ring = "BEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nPOLYGON_POINT -70.98 41.1\nPOLYGON_POINT -70.98 41.2\nEND_WINDING\nEND_POLYGON";
+		QTest::newRow("object") << "OBJECT 7 -70.99 41.1 0" << "Object of undefined type 7 skipped at -70.990000 41.100000";
+		QTest::newRow("polygon") << "BEGIN_POLYGON 77 0 2\n" + ring << "Polygon of undefined type 77 skipped at -70.990000 41.100000";
+		QTest::newRow("polygon without points") << "BEGIN_POLYGON 77 0 2\nEND_POLYGON" << "Polygon of undefined type 77 skipped, it has no points";
+		QTest::newRow("textured polygon") << "BEGIN_POLYGON 2 65535 2\n" + ring << "Textured polygon without texture coordinates skipped at -70.990000 41.100000";
+		QTest::newRow("bad number") << "OBJECT 0 -70.99 41.1 1000" << "Object one.obj with a bad number skipped at -70.990000 41.100000";
+		QTest::newRow("bad line") << "OBJECT 0 -70.99 41.1" << "Line 15 can't be read: OBJECT 0 -70.99 41.1";
+	}
+	void dsfLogHasThePlace()
+	{
+		QFETCH(QString, lines);
+		QFETCH(QString, line);
+		const QTemporaryDir dir;
+		const string path = dir.filePath("log.txt").toStdString();
+		Doc doc = NewDoc();
+		{
+			FILE * log = fopen(path.c_str(), "w");
+			QVERIFY(log);
+			auto back = qScopeGuard([before = gLogFile, log] { gLogFile = before; fclose(log); });
+			gLogFile = log;
+			QVERIFY(ImportLines(doc, lines.toStdString()));
+		}
+		const QString log = QString::fromUtf8(ReadAll(path));
+		QVERIFY2(log.contains("E/DSFi " + line) && log.count("E/DSFi") <= 2, qPrintable(log));
+	}
+
+	void dsfRoadWithCurves()											// before its last side. The end was read before it was there.
+	{
+		const vector<string> found = ThingsInLines("BEGIN_SEGMENT 0 3 1 -70.9 41.5 1\nSHAPE_POINT -70.85 41.55 1\nSHAPE_POINT -70.8 41.5 0\nSHAPE_POINT -70.77 41.45 1\nSHAPE_POINT -70.73 41.45 1\nSHAPE_POINT -70.7 41.5 0\nEND_SEGMENT 2 -70.6 41.5 2");
+		QCOMPARE(found, vector<string>({
+			"WED_Group 'import'",
+			"WED_Group 'Roads'",
+			"WED_RoadNode '1' at -70.900 41.500",
+			"WED_RoadNode '2' at -70.600 41.500",
+			"WED_RoadEdge 'unnamed entity' type 3 levels 1 2 start -70.867 41.533",
+			"WED_SimpleBezierBoundaryNode 'shape point' at -70.800 41.500 lo -70.833 41.533 hi -70.770 41.450",
+			"WED_SimpleBezierBoundaryNode 'shape point' at -70.700 41.500 lo -70.730 41.450",
+			"WED_Group 'Objects'",
+			"WED_ObjPlacement 'one.obj' at -70.995 41.002",
+		}));
+	}
+
+	void dsfShortNames()												// GetObj looks at the third character from the end
+	{
+		Doc doc = NewDoc();
+		WED_Thing * in = ImportLines(doc, "OBJECT_DEF o\nOBJECT_DEF ob\nOBJECT 1 -70.99 41.1 0\nOBJECT 2 -70.98 41.1 0");
+		QVERIFY(in);
+		vector<WED_ObjPlacement *> objects;
+		CollectRecursive(in, back_inserter(objects));
+		QCOMPARE(int(objects.size()), 3);
+		const XObj8 * obj = nullptr;
+		for (const char * name : { "", "o", "ob", "obj" }) QVERIFY(!WED_GetResourceMgr(doc.d)->GetObj(name, obj));
+		doc.w->GetMapPane()->GetMap()->ZoomShowArea(-71, 41, -70.9, 41.3);
+		doc.w->UpdateNow();
+		QVERIFY(doc.d->Save());
+	}
+
+	void dsfDoubledPointsTakeTheFirst()									// if points at the same place have different walls or texture coordinates
+	{
+		Doc doc = NewDoc();
+		WED_Thing * in = ImportLines(doc, "BEGIN_POLYGON 0 10 5\nBEGIN_WINDING\n"
+			"POLYGON_POINT -70.9 41.1 1 -70.9 41.1\nPOLYGON_POINT -70.9 41.1 4 -70.9 41.1\nPOLYGON_POINT -70.8 41.1 2 -70.75 41.1\nPOLYGON_POINT -70.8 41.1 5 -70.8 41.1\nPOLYGON_POINT -70.8 41.1 6 -70.8 41.15\nPOLYGON_POINT -70.8 41.2 3 -70.8 41.2\n"
+			"END_WINDING\nEND_POLYGON\n"
+			"BEGIN_POLYGON 2 65535 8\nBEGIN_WINDING\n"
+			"POLYGON_POINT -70.7 41.1 -70.7 41.1 0 0 0 0\nPOLYGON_POINT -70.6 41.1 -70.6 41.1 1 0 1 0\nPOLYGON_POINT -70.6 41.1 -70.6 41.1 2 0 1 0\nPOLYGON_POINT -70.6 41.2 -70.6 41.2 1 1 1 1\nPOLYGON_POINT -70.7 41.2 -70.7 41.2 0 1 0 1\n"
+			"END_WINDING\nEND_POLYGON");
+		QVERIFY(in);
+		WED_FacadePlacement * facade = FindKind<WED_FacadePlacement>(in);
+		QVERIFY(facade && facade->GetNthChild(0)->CountChildren() == 3);
+		vector<int> walls;
+		for (int n = 0; n < 3; ++n) walls.push_back(dynamic_cast<WED_FacadeNode *>(facade->GetNthChild(0)->GetNthChild(n))->GetWallType());
+		QCOMPARE(walls, vector<int>({ 1, 2, 3 }));
+		WED_DrapedOrthophoto * ortho = FindKind<WED_DrapedOrthophoto>(in);
+		QVERIFY(ortho && ortho->GetNthChild(0)->CountChildren() == 4);
+		Bbox2 used;														// of the texture. Its corners get their coordinates from this.
+		ortho->GetSubTexture(used);
+		QCOMPARE(QString("%1 %2 %3 %4").arg(used.xmin()).arg(used.ymin()).arg(used.xmax()).arg(used.ymax()), QString("0 0 1 1"));
+	}
+
+	// Two points of a polygon with curves can be at the same place, and different ones can have the same wall or texture coordinates.
+	// Walls and texture coordinates stay with their points. Until 2026-12-28 they went by their own values, see "Before".
+	void dsfTextDoubledWalls()
+	{
+		Doc doc = NewDoc();
+		WED_Thing * in = ImportLines(doc, "BEGIN_POLYGON 0 10 5\nBEGIN_WINDING\n"
+			"POLYGON_POINT -70.9 41.1 1 -70.9 41.1\nPOLYGON_POINT -70.9 41.1 1 -70.9 41.1\nPOLYGON_POINT -70.8 41.1 2 -70.75 41.1\nPOLYGON_POINT -70.8 41.1 2 -70.8 41.1\nPOLYGON_POINT -70.8 41.1 2 -70.8 41.15\nPOLYGON_POINT -70.8 41.2 3 -70.8 41.2\n"
+			"END_WINDING\nEND_POLYGON");
+		QVERIFY(in);
+		WED_FacadePlacement * facade = FindKind<WED_FacadePlacement>(in);
+		QVERIFY(facade && facade->GetNthChild(0)->CountChildren() == 3);
+		vector<int> walls;
+		for (int n = 0; n < 3; ++n) walls.push_back(dynamic_cast<WED_FacadeNode *>(facade->GetNthChild(0)->GetNthChild(n))->GetWallType());
+		QCOMPARE(walls, vector<int>({ 1, 2, 3 }));						// Before: 1, 1, 2
+		const auto split = dynamic_cast<IGISPoint_Bezier *>(facade->GetNthChild(0)->GetNthChild(1));	// it had three lines
+		Point2 lo, hi;
+		QVERIFY(split->IsSplit() && split->GetControlHandleLo(gis_Geo, lo) && split->GetControlHandleHi(gis_Geo, hi));
+		QVERIFY(fabs(lo.x() + 70.85) < 1e-9 && fabs(lo.y() - 41.1) < 1e-9 && fabs(hi.x() + 70.8) < 1e-9 && fabs(hi.y() - 41.15) < 1e-9);
+	}
+
+	void dsfTextDoubledTextures()
+	{
+		Doc doc = NewDoc();
+		WED_Thing * in = ImportLines(doc, "BEGIN_POLYGON 2 65535 8\nBEGIN_WINDING\n"
+			"POLYGON_POINT -70.9 41.1 -70.9 41.1 0 0 0 0\nPOLYGON_POINT -70.8 41.1 -70.8 41.1 1 0 1 0\nPOLYGON_POINT -70.8 41.2 -70.8 41.2 1 0 1 0\nPOLYGON_POINT -70.9 41.2 -70.9 41.2 0 1 0 1\n"
+			"END_WINDING\nEND_POLYGON");
+		QVERIFY(in);
+		WED_DrapedOrthophoto * ortho = FindKind<WED_DrapedOrthophoto>(in);
+		QVERIFY(ortho && ortho->GetNthChild(0)->CountChildren() == 4);
+		QStringList at;
+		for (int n = 0; n < 4; ++n)
+		{
+			Point2 p;
+			dynamic_cast<IGISPoint *>(ortho->GetNthChild(0)->GetNthChild(n))->GetLocation(gis_UV, p);
+			at << QString("%1 %2").arg(p.x(), 0, 'g', 17).arg(p.y(), 0, 'g', 17);
+		}
+		Bbox2 used;														// of the texture
+		ortho->GetSubTexture(used);
+		at << QString("%1 %2 %3 %4").arg(used.xmin(), 0, 'g', 17).arg(used.ymin(), 0, 'g', 17).arg(used.xmax(), 0, 'g', 17).arg(used.ymax(), 0, 'g', 17);
+		// WED_DrapedOrthophoto::Redrape spreads what all of them cover over the four corners
+		QCOMPARE(at.join(", "), QString("0 0, 1 0, 1 1, 0 1, 0 0 1 1"));
+	}
+
+	void dsfRoadFromShapePoint()										// in a binary DSF: its first point has no number of a node
+	{
+		const QTemporaryDir dir;
+		const string txt = dir.filePath("in.txt").toStdString(), dsf = dir.filePath("in.dsf").toStdString();
+		QFile file(QString::fromStdString(txt));
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write("PROPERTY sim/west -71\nPROPERTY sim/east -70\nPROPERTY sim/north 42\nPROPERTY sim/south 41\nPROPERTY sim/overlay 1\nNETWORK_DEF test/roads.net\n"
+			"BEGIN_SEGMENT 0 0 0 -70.9 41.1 0\nEND_SEGMENT 2 -70.8 41.1 0\n");
+		file.close();
+		QVERIFY(Text2DSF(txt.c_str(), dsf.c_str()));
+		Doc doc = NewDoc();
+		WED_Thing * wrl = WED_GetWorld(doc.d);
+		wrl->StartOperation("Import DSF");
+		const int result = DSF_Import(dsf.c_str(), wrl);
+		wrl->CommitOperation();
+		QCOMPARE(result, int(dsf_ErrOK));
+		QVERIFY(!FindKind<WED_RoadEdge>(wrl));
+	}
+
+	void dsfLeftOutIsTold_data()
+	{
+		QTest::addColumn<QString>("lines");
+		QTest::addColumn<QString>("told");								// empty: nothing
+		const QString points = "POLYGON_POINT -70.99 41.1\nPOLYGON_POINT -70.98 41.1\nPOLYGON_POINT -70.98 41.2\n", ring = "BEGIN_WINDING\n" + points + "END_WINDING\n",
+			good = "BEGIN_POLYGON 1 255 2\n" + ring + "END_POLYGON\nBEGIN_SEGMENT 0 0 1 -70.99 41 0\nSHAPE_POINT -70.985 41 0\nEND_SEGMENT 2 -70.98 41 0\n";
+		auto left_out = [](const char * what) { return QString("Some items could not be imported: %1.\n").arg(what); };
+		const QString one_forest = "1 forest has an unknown fill. It was imported as an area.\n", one_facade = "1 facade has unknown walls. They were set to Wall 1.\n",
+			forest = "BEGIN_POLYGON 1 1000 2\n" + ring + "END_POLYGON\n", one = "BEGIN_WINDING\nPOLYGON_POINT -70.99 41.1 40\nEND_WINDING\n",
+			facade = "BEGIN_POLYGON 0 9 3\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1 40\nPOLYGON_POINT -70.98 41.1 3\nPOLYGON_POINT -70.98 41.2 -1\nEND_WINDING\nEND_POLYGON\n";
+		QTest::newRow("nothing") << good << "";
+		QTest::newRow("raster") << good + "RASTER_DEF elevation\nRASTER_DATA version=1 bpp=2 flags=1 width=10 height=10 scale=1.0 offset=0.0 nowhere.raw" << "";
+		QTest::newRow("object") << good + "OBJECT 7 -70.99 41.1 0" << left_out("1 object");
+		QTest::newRow("roads") << good + "END_SEGMENT 2 -70.98 41 0\nBEGIN_SEGMENT 5 0 1 -70.99 41 0\nEND_SEGMENT 2 -70.98 41 0\nBEGIN_SEGMENT 0 0 1 -70.99 41 0\nBEGIN_SEGMENT 0 0 1 -70.99 41 0" << left_out("4 roads");
+		QTest::newRow("polygons") << "BEGIN_POLYGON 77 0 2\n" + ring + "END_POLYGON\nBEGIN_POLYGON 1 0 2\nEND_POLYGON\nBEGIN_POLYGON 2 65535 2\n" + ring + "END_POLYGON\n" + good << left_out("3 polygons");
+		QTest::newRow("points") << good + points + "SHAPE_POINT -70.98 41 0" << left_out("4 points");
+		QTest::newRow("points between rings") << "BEGIN_POLYGON 1 255 2\n" + ring + "POLYGON_POINT -70.98 41.2\nEND_POLYGON" << left_out("1 point");
+		QTest::newRow("a polygon without its end stays") << "BEGIN_POLYGON 1 255 2\n" + ring + good << "";
+		QTest::newRow("one fault: the start of a road") << good + "SHAPE_POINT -70.99 41 0\nSHAPE_POINT -70.985 41 0\nEND_SEGMENT 2 -70.98 41 0" << left_out("1 road");
+		QTest::newRow("shape points, then a road") << "SHAPE_POINT -70.98 41 0\n" + good + "END_SEGMENT 2 -70.98 41 0" << left_out("1 road, 1 point");
+		QTest::newRow("one fault: the start of a ring") << "BEGIN_POLYGON 1 255 2\n" + points + "END_WINDING\nEND_POLYGON\n" + good << left_out("1 polygon");
+		QTest::newRow("rings of one point") << "BEGIN_POLYGON 0 9 3\n" + one + "END_POLYGON\nBEGIN_POLYGON 1 1000 2\n" + QString("BEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nEND_WINDING\nEND_POLYGON\n") << left_out("2 polygons");
+		QTest::newRow("holes of one point") << "BEGIN_POLYGON 2 0 2\n" + ring + QString("BEGIN_WINDING\nPOLYGON_POINT -70.985 41.11\nEND_WINDING\n").repeated(2) + "END_POLYGON" << left_out("2 rings");
+		QTest::newRow("autogen in pieces, one of one point") << "BEGIN_POLYGON 3 768 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nEND_WINDING\n" + ring + "END_POLYGON" << "";	// some real files have it
+		QTest::newRow("autogen, one point elsewhere") << "BEGIN_POLYGON 3 768 2\n" + ring + "BEGIN_WINDING\nPOLYGON_POINT -70.985 41.11\nEND_WINDING\nEND_POLYGON" << left_out("1 ring");
+		QTest::newRow("autogen of one point") << "BEGIN_POLYGON 3 768 2\nBEGIN_WINDING\nPOLYGON_POINT -70.985 41.11\nEND_WINDING\nEND_POLYGON" << left_out("1 polygon");
+		QTest::newRow("one tree") << "BEGIN_POLYGON 1 767 2\nBEGIN_WINDING\nPOLYGON_POINT -70.985 41.11\nEND_WINDING\nEND_POLYGON" << left_out("1 polygon");		// WED_Repair would take it out later
+		QTest::newRow("forest") << forest << one_forest;
+		QTest::newRow("forests") << forest + forest << "2 forests have an unknown fill. They were imported as areas.\n";
+		QTest::newRow("walls") << facade << one_facade;
+		QTest::newRow("facades") << facade + facade + facade << "3 facades have unknown walls. They were set to Wall 1.\n";
+		QTest::newRow("walls, a forest and an object") << facade + forest + "OBJECT 7 -70.99 41.1 0" << left_out("1 object") + one_forest + one_facade;
+	}
+	void dsfLeftOutIsTold()												// once for all files, after the command
+	{
+		QFETCH(QString, lines);
+		QFETCH(QString, told);
+		const QTemporaryDir dir;
+		auto files = qScopeGuard([] { sFilesAnswer.clear(); });
+		for (const char * name : { "a.txt", "b.txt" })
+		{
+			QFile file(dir.filePath(name));
+			QVERIFY(file.open(QIODevice::WriteOnly));
+			file.write("PROPERTY sim/west -71\nPROPERTY sim/east -70\nPROPERTY sim/north 42\nPROPERTY sim/south 41\nPROPERTY sim/overlay 1\nOBJECT_DEF test/a/one.obj\nNETWORK_DEF test/roads.net\n"
+				"POLYGON_DEF test/a.fac\nPOLYGON_DEF test/a.for\nPOLYGON_DEF test/a.pol\nPOLYGON_DEF test/a.agb\n");
+			if (*name == 'a') file.write(lines.toUtf8() + "\n");
+			sFilesAnswer << file.fileName();
+		}
+		Doc doc = NewDoc();
+		QCOMPARE(NewSteps(doc, [&] { WED_DoImportDSF(doc.d); }), QStringList("Import DSF"));
+		QCOMPARE(sAlerts, told.isEmpty() ? QStringList() : QStringList(told + "WED_Log.txt has the details."));
+		QCOMPARE(sAlertsInCommand, QStringList());
+	}
+
+	void sceneryLeftOutIsToldOnce()										// each DSF is read once for each airport and once more
+	{
+		const QTemporaryDir dir;
+		QVERIFY(QDir(dir.path()).mkpath("Earth nav data/+40-080"));
+		QFile apt(dir.filePath("Earth nav data/apt.dat")), txt(dir.filePath("in.txt"));
+		QVERIFY(apt.open(QIODevice::WriteOnly) && txt.open(QIODevice::WriteOnly));
+		const char * ends[] = { "100 45.00 1 0 0.25 0 2 0 09 41.10000000 -070.90000000 0 0 1 0 0 0 27 41.10000000 -070.88000000 0 0 1 0 0 0\n\n",
+			"100 45.00 1 0 0.25 0 2 0 09 41.50000000 -070.50000000 0 0 1 0 0 0 27 41.50000000 -070.48000000 0 0 1 0 0 0\n\n" };
+		apt.write(QByteArray("I\n1100 Version\n\n1 100 0 0 XTSA A Field\n") + ends[0] + "1 100 0 0 XTSB B Field\n" + ends[1] + "99\n");
+		txt.write("PROPERTY sim/west -71\nPROPERTY sim/east -70\nPROPERTY sim/north 42\nPROPERTY sim/south 41\nPROPERTY sim/overlay 1\nPROPERTY sim/filter/aptid XTSA\nPROPERTY sim/filter/aptid XTSB\nPROPERTY sim/exclude_obj -70.99/nan/-70.98/41.2\nPOLYGON_DEF test/a.for\n");
+		for (int filter : { 0, 1, -1 })
+			txt.write("FILTER " + QByteArray::number(filter) + "\nBEGIN_POLYGON 0 1000 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nPOLYGON_POINT -70.98 41.1\nPOLYGON_POINT -70.98 41.2\nEND_WINDING\nEND_POLYGON\n");
+		apt.close();
+		txt.close();
+		QVERIFY(Text2DSF(txt.fileName().toUtf8(), dir.filePath("Earth nav data/+40-080/+41-071.dsf").toUtf8()));
+		Doc doc = NewDoc();
+		auto folder = qScopeGuard([] { sFolderAnswer.clear(); });
+		sFolderAnswer = dir.path().toStdString() + "/";
+		WED_DoImportScenery(doc.d);
+		QCOMPARE(Airports(doc), QStringList({ "XTSA", "XTSB" }));
+		QCOMPARE(sAlerts, QStringList("Some items could not be imported: 1 exclusion zone.\n3 forests have an unknown fill. They were imported as areas.\nWED_Log.txt has the details."));
+		QCOMPARE(sAlertsInCommand, QStringList());
+	}
+
+	void importAtOpeningLeftOut()										// a package that has only exported files
+	{
+		Doc doc;
+		doc.name = NewPackage();
+		const QDir folder(QString::fromStdString(gPackageMgr->ComputePath(doc.name, "Earth nav data")));
+		QVERIFY(folder.mkpath("+40-080"));
+		QFile apt(folder.filePath("apt.dat")), txt(folder.filePath("in.txt"));
+		QVERIFY(apt.open(QIODevice::WriteOnly) && txt.open(QIODevice::WriteOnly));
+		apt.write("I\n1200 Generated by a test\n\n1 10 0 0 XTST Test\n100 30.00 1 0 0.25 0 0 0 09 41.1 -71.0 0 0 1 0 0 0 27 41.1 -70.98 0 0 1 0 0 0\n99\n");
+		txt.write("PROPERTY sim/west -71\nPROPERTY sim/east -70\nPROPERTY sim/north 42\nPROPERTY sim/south 41\nPROPERTY sim/overlay 1\nPOLYGON_DEF test/a.for\n"
+			"BEGIN_POLYGON 0 1000 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nPOLYGON_POINT -70.98 41.1\nPOLYGON_POINT -70.98 41.2\nEND_WINDING\nEND_POLYGON\n");
+		apt.close();
+		txt.close();
+		QVERIFY(Text2DSF(txt.fileName().toUtf8(), folder.filePath("+40-080/+41-071.dsf").toUtf8()));
+		gPackageMgr->Rescan();
+		sAnswers = { 1 };
+		Open(doc);
+		QVERIFY(doc.d && FindKind<WED_ForestPlacement>(WED_GetWorld(doc.d)));
+		QCOMPARE(sAlerts, QStringList("1 forest has an unknown fill. It was imported as an area.\nWED_Log.txt has the details."));
+	}
+
+	void importRoadsLeftOut_data()
+	{
+		QTest::addColumn<QString>("lines");
+		QTest::addColumn<QString>("told");
+		const QString good = "BEGIN_SEGMENT 0 0 1 -70.9 41.1 0\nEND_SEGMENT 2 -70.8 41.1 0\n", bad = "BEGIN_SEGMENT 7 0 1 %1 41.1 0\nEND_SEGMENT 2 %2 41.1 0\n", stray = "BEGIN_SEGMENT 0 0 0 %1 41.1 0\nEND_SEGMENT 2 %2 41.1 0\n";
+		QTest::newRow("nothing") << good << "";
+		QTest::newRow("undefined type") << good + bad.arg("-70.9", "-70.8") << "Some items could not be imported: 1 road.\nWED_Log.txt has the details.";
+		QTest::newRow("undefined type, not in the zone") << good + bad.arg("-70.3", "-70.2") << "";
+		QTest::newRow("no start") << good + stray.arg("-70.9", "-70.8") << "Some items could not be imported: 1 road.\nWED_Log.txt has the details.";		// see dsfRoadFromShapePoint
+		QTest::newRow("no start, not in the zone") << good + stray.arg("-70.3", "-70.2") << "";
+		QTest::newRow("polygon of undefined type") << good + "BEGIN_POLYGON 7 1 2\nBEGIN_WINDING\nPOLYGON_POINT -70.9 41.1\nPOLYGON_POINT -70.8 41.1\nEND_WINDING\nEND_POLYGON\n" << "";
+	}
+	void importRoadsLeftOut()											// from the X-Plane folder, in the selected exclusion zone
+	{
+		QFETCH(QString, lines);
+		QFETCH(QString, told);
+		OtherFolder other;
+		const QDir folder(other.dir.filePath("Global Scenery/X-Plane 12 Global Scenery/Earth nav data"));
+		QVERIFY(folder.mkpath("+40-080"));
+		QFile txt(folder.filePath("in.txt"));
+		QVERIFY(txt.open(QIODevice::WriteOnly));
+		txt.write("PROPERTY sim/west -71\nPROPERTY sim/east -70\nPROPERTY sim/north 42\nPROPERTY sim/south 41\nNETWORK_DEF test/roads.net\n" + lines.toUtf8());
+		txt.close();
+		QVERIFY(Text2DSF(txt.fileName().toUtf8(), folder.filePath("+40-080/+41-071.dsf").toUtf8()));
+		QVERIFY(gPackageMgr->SetXPlaneFolder(other.dir.path().toStdString()));
+		Doc doc = NewDoc();
+		QVERIFY(ImportLines(doc, "PROPERTY sim/exclude_net -70.95/41.05/-70.75/41.15"));
+		WED_ExclusionZone * zone = FindKind<WED_ExclusionZone>(WED_GetWorld(doc.d));
+		QVERIFY(zone);
+		string name;
+		zone->GetName(name);
+		doc.Select(name);
+		QVERIFY(WED_CanImportRoads(doc.d));
+		QCOMPARE(NewSteps(doc, [&] { WED_DoImportRoads(doc.d); }), QStringList("Import Roads"));
+		QVERIFY(FindKind<WED_RoadEdge>(WED_GetWorld(doc.d)));
+		QCOMPARE(sAlerts, told.isEmpty() ? QStringList() : QStringList(told));
+		QCOMPARE(sAlertsInCommand, QStringList());
+	}
+
+	void gatewayPackLeftOut()
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		Doc doc = NewDoc();
+		map<string, string> a = FakeGateway::PackFiles("XGWA", 41), b = FakeGateway::PackFiles("XGWB", 42);
+		a["XGWA.txt"] += "OBJECT 9 -70.99 41 0\n";
+		b["XGWB.txt"] += "OBJECT 9 -70.99 42 0\nEND_SEGMENT 2 -70.98 42 0\n";
+		set<int> groups;
+		string error;
+		DSF_LeftOut left_out;
+		QVERIFY(WED_ImportGatewayPacks(doc.d, { MakePack("XGWA", 95001, FakeGateway::Zip(a)), MakePack("XGWB", 95002, FakeGateway::Zip(b)) }, false, Metadata(), groups, error, nullptr, &left_out));
+		QCOMPARE(left_out.Text(), string("Some items could not be imported: 2 objects, 1 road.\nWED_Log.txt has the details."));
+		QVERIFY(sAlerts.isEmpty());										// the dialog shows it
+#endif
+	}
+
+	void dsfTextRasterNotOpened_data()									// WED has no use for the file that the text names
+	{
+		QTest::addColumn<QString>("line");
+		QTest::newRow("no such file") << "RASTER_DATA version=1 bpp=2 flags=1 width=10 height=10 scale=1.0 offset=0.0 nowhere.raw";
+		QTest::newRow("a lot of memory") << "RASTER_DATA version=1 bpp=1 flags=1 width=46340 height=46340 scale=1.0 offset=0.0 nowhere.raw";
+		QTest::newRow("more than an int holds") << "RASTER_DATA version=1 bpp=255 flags=1 width=4294967295 height=4294967295 scale=1.0 offset=0.0 nowhere.raw";
+		QTest::newRow("a pipe") << "RASTER_DATA version=1 bpp=1 flags=1 width=2 height=2 scale=1.0 offset=0.0 %1";
+	}
+	void dsfTextRasterNotOpened()
+	{
+		QFETCH(QString, line);
+		const vector<string> expect = ThingsInLines("");
+		QVERIFY(!expect.empty());
+		// A pipe notices who opens it (Windows) or reads from it
+#if IBM
+		const QString path = QString("\\\\.\\pipe\\wed_test_%1").arg(QCoreApplication::applicationPid());
+		HANDLE pipe = CreateNamedPipeW((const wchar_t *) path.utf16(), PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE | PIPE_WAIT, 1, 0, 0, 0, nullptr);
+		QVERIFY(pipe != INVALID_HANDLE_VALUE);
+		std::atomic<bool> opened = false;
+		std::thread waits([&] { ConnectNamedPipe(pipe, nullptr); opened = true; DisconnectNamedPipe(pipe); });		// the reader gets an error then
+		const vector<string> found = ThingsInLines("RASTER_DEF elevation\n" + (line.contains("%1") ? line.arg(path) : line).toStdString());
+		const bool was_opened = opened;
+		if (!was_opened) if (FILE * file = fopen(path.toUtf8(), "rb")) fclose(file);		// so that the thread ends
+		waits.join();
+		CloseHandle(pipe);
+		QVERIFY(opened);
+#else
+		const QTemporaryDir dir;
+		const QString path = dir.filePath("pipe");
+		QCOMPARE(mkfifo(path.toUtf8(), 0600), 0);
+		const int pipe = open(path.toUtf8(), O_RDWR | O_NONBLOCK);
+		QVERIFY(pipe >= 0 && write(pipe, "12345678", 8) == 8);
+		const vector<string> found = ThingsInLines("RASTER_DEF elevation\n" + (line.contains("%1") ? line.arg(path) : line).toStdString());
+		char left[16];
+		const bool was_opened = read(pipe, left, sizeof(left)) != 8;
+		close(pipe);
+#endif
+		QVERIFY(!was_opened);
+		QCOMPARE(found, expect);
+	}
+
+	void gatewayPackWithRaster()										// its file isn't in the pack, and nobody misses it
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		map<string, string> files = FakeGateway::PackFiles("XGWA", 41);
+		vector<string> found[2];
+		for (auto& things : found)
+		{
+			Doc doc = NewDoc();
+			string error;
+			QVERIFY2(ImportPacks(doc, { MakePack("XGWA", 95001, FakeGateway::Zip(files)) }, false, error), error.c_str());
+			AddThings(WED_GetWorld(doc.d), things);
+			string& txt = files["XGWA.txt"];
+			txt.insert(txt.find("OBJECT 0"), "RASTER_DEF elevation\nRASTER_DATA version=1 bpp=2 flags=1 width=10 height=10 scale=1.0 offset=0.0 XGWA.txt.elevation.raw\n");
+		}
+		QVERIFY(std::any_of(found[0].begin(), found[0].end(), [](const string& thing) { return thing.find("WED_ObjPlacement") == 0; }));
+		QCOMPARE(found[1], found[0]);
+		QVERIFY(sAlerts.isEmpty());
+#endif
+	}
+
+	void dsfToolRaster_data()											// DSFTool does, wherever it is
+	{
+		QTest::addColumn<QString>("size");
+		QTest::addColumn<int>("bytes");									// in the file, -1 without one
+		QTest::addColumn<bool>("works");
+		const QString normal = "bpp=2 flags=1 width=30 height=20";
+		QTest::newRow("fits") << normal << 1200 << true;
+		QTest::newRow("longer file") << normal << 1300 << true;
+		QTest::newRow("shorter file") << normal << 1199 << false;
+		QTest::newRow("no file") << normal << -1 << false;
+		QTest::newRow("2^32 bytes") << "bpp=1 flags=1 width=65536 height=65536" << 1200 << false;		// 0 as an int
+		QTest::newRow("2^32 + 1200 bytes") << "bpp=4 flags=1 width=4 height=268435531" << 1200 << false;
+		QTest::newRow("2^64 bytes") << "bpp=4 flags=1 width=2147483648 height=2147483648" << 1200 << false;
+	}
+	void dsfToolRaster()
+	{
+		QFETCH(QString, size);
+		QFETCH(int, bytes);
+		QFETCH(bool, works);
+		const QTemporaryDir dir;
+		QVERIFY(QDir(dir.path()).mkpath("sub/folder"));
+		QByteArray data;
+		for (int n = 0; n < bytes; ++n) data += char(n * 7 + n / 256);
+		QFile raw(dir.filePath("sub/folder/a b.raw")), file(dir.filePath("in.txt"));
+		if (bytes >= 0) QVERIFY(raw.open(QIODevice::WriteOnly) && raw.write(data) == bytes);
+		raw.close();
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write("PROPERTY sim/west -71\nPROPERTY sim/east -70\nPROPERTY sim/north 42\nPROPERTY sim/south 41\nRASTER_DEF elevation\nRASTER_DATA version=1 " + size.toUtf8() +
+			" scale=1.0 offset=0.0 " + raw.fileName().toUtf8() + "\n");
+		file.close();
+		string dsf = dir.filePath("out.dsf").toStdString();
+		QCOMPARE(Text2DSF(file.fileName().toUtf8(), dsf.c_str()), works);
+		if (!works) return;
+		char * in[] = { dsf.data() };
+		const QString back = dir.filePath("sub/back.txt");
+		QVERIFY(DSF2Text(in, 1, back.toUtf8()));
+		QFile again(back + ".elevation.raw");
+		QVERIFY(again.open(QIODevice::ReadOnly));
+		QVERIFY(again.readAll() == data.left(1200));
 	}
 
 	void gatewayPackLeavesPackageAlone_data()							// whatever the names in the pack and those of the user's files are
@@ -8504,6 +9597,26 @@ private Q_SLOTS:
 		QCOMPARE(dynamic_cast<WED_Airport *>(WED_GetWorld(doc.d)->GetNthChild(0))->GetSceneryID(), 95001);
 		QCOMPARE(dynamic_cast<WED_Airport *>(WED_GetWorld(doc.d)->GetNthChild(1))->GetSceneryID(), 95750);
 		QVERIFY(sAlerts.isEmpty());
+#endif
+	}
+
+	void gatewayImportLeftOut()												// the user hears of it when the dialog has gone
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		Doc doc = NewDoc();
+		QPointer<QDialog> dialog = ImportFromGateway(doc);
+		QVERIFY(dialog);
+		Choose(dialog, { "XGWA", "XGWP" });
+		bool gone = false;
+		auto hook = qScopeGuard([] { sWhileTold = nullptr; });
+		sWhileTold = [&] { QTest::qWait(100); gone = !dialog || !dialog->isVisible(); };		// as a real alert runs an event loop
+		QTest::mouseClick(Button(dialog, "Import Recommended"), Qt::LeftButton);
+		QTRY_VERIFY2(!dialog, qPrintable(Text(dialog)));
+		QCOMPARE(Airports(doc), QStringList({ "XGWA", "XGWP" }));
+		QCOMPARE(sAlerts, QStringList("Some items could not be imported: 1 object.\nWED_Log.txt has the details."));
+		QCOMPARE(sAlertsInCommand, QStringList());
+		QVERIFY(gone);
 #endif
 	}
 

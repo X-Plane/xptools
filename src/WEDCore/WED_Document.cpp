@@ -47,6 +47,7 @@
 #include "WED_LibraryMgr.h"
 #include "WED_ResourceMgr.h"
 #include "WED_SceneryImport.h"
+#include "WED_DSFImport.h"
 #include "WED_GroupCommands.h"
 #include "WED_Version.h"
 
@@ -125,10 +126,12 @@ WED_Document::WED_Document(
 			string scn_path = gPackageMgr->ComputePath(package, "Earth nav data");
 
 			mUndo.__StartCommand("Revert from Saved.", __FILE__, __LINE__);
-			if (WED_SceneryImport(scn_path, WED_GetWorld(this), true))
+			DSF_LeftOut left_out;
+			if (WED_SceneryImport(scn_path, WED_GetWorld(this), true, left_out))
 			{
 				mUndo.CommitCommand();
 				SetDirty();							// nothing of this is in a file of ours yet
+				WED_TellLeftOut(left_out);
 			}
             else
 				mUndo.AbortCommand();
@@ -272,7 +275,7 @@ bool	WED_Document::Save(void)
 	//Create an xml file by opening the file located on the hard drive (windows)
 	//open a file for writing creating/nukeing if neccessary
 
-	string msg;
+	string msg, left_out;
 	const bool in_the_way = had_file && main_file == main_unreadable && !has_moved;
 	// "wx": never over a file that we didn't see
 	FILE * xml_file = in_the_way ? NULL : fopen(xml.c_str(), had_file && !has_moved ? "w" : "wx");
@@ -284,7 +287,7 @@ bool	WED_Document::Save(void)
 		msg = "Can not open '" + xml + "' for writing.";
 	else
 	{
-		WriteXML(xml_file);
+		left_out = WriteXML(xml_file);
 		const bool write_failed = ferror(xml_file) != 0;		// fclose only tells about the last piece
 		if (fclose(xml_file) != 0 || write_failed)
 			msg = "Error while writing '" + xml + "'.";
@@ -337,6 +340,19 @@ bool	WED_Document::Save(void)
 	BroadcastMessage(msg_DocSaveDone, 0);
 	if (!msg.empty())
 		DoUserAlert(msg.c_str());
+	else if (left_out != mLeftOut)							// once, not at each save
+	{
+		mLeftOut = left_out;
+		if (!left_out.empty())
+		{
+			const int count = std::count(left_out.begin(), left_out.end(), '\n');
+			size_t end = 0;
+			for (int n = 0; n < min(count, 5); ++n) end = left_out.find('\n', end) + 1;
+			DoUserAlert(("Saved. But these settings have no valid value, so they are not in the file:\n" + left_out.substr(0, end) +
+				(count > 5 ? "and " + to_string(count - 5) + " more. WED_Log.txt has all of them.\n" : "") +
+				"When you open the scenery again, they have their default values.").c_str());
+		}
+	}
 	return msg.empty();
 }
 
@@ -850,8 +866,13 @@ bool		WED_Document::ReadPrefInternal(const char * in_key, unsigned type, string 
 	return found;
 }
 
-void		WED_Document::WriteXML(FILE * xml_file)
+string		WED_Document::WriteXML(FILE * xml_file)
 {
+	struct unnamed_t : public vector<pair<WED_PropertyHelper *, const char *> > {
+		unnamed_t()		{ gUnnamedValues = this; }
+		~unnamed_t()	{ gUnnamedValues = nullptr; }
+	} unnamed;
+
 	//print to file the xml file passed in with the following encoding
 	fprintf(xml_file,"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
 	fprintf(xml_file,"<!-- written by WED " WED_VERSION_STRING " -->\n");
@@ -877,6 +898,25 @@ void		WED_Document::WriteXML(FILE * xml_file)
 			pref->add_attr_stl_str("value",p->second);
 		}
 	}
+
+	vector<string> lines;
+	for (auto& u : unnamed)
+	{
+		const char * prop = u.second + (*u.second == '.');		// hidden in the UI
+		if (WED_Thing * t = dynamic_cast<WED_Thing *>(u.first))
+		{
+			string name;
+			t->GetName(name);
+			lines.push_back(string(t->HumanReadableType()) + " '" + name + "': " + prop + "\n");
+			LOG_MSG("E/Doc not in the file, no valid value: %s of object %d, %s '%s'\n", prop, t->GetID(), t->HumanReadableType(), name.c_str());
+		}
+		else
+			lines.push_back(string(prop) + "\n");
+	}
+	sort(lines.begin(), lines.end());							// objects are in no fixed order, and Save compares this with the last one
+	string left_out;
+	for (const string& l : lines) left_out += l;
+	return left_out;
 }
 
 

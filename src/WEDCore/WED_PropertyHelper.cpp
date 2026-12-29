@@ -32,6 +32,13 @@
 #include "MathUtils.h"
 #include "XESConstants.h"
 #include <algorithm>
+#include <cmath>
+
+static string	DescOrNothing(int value)
+{
+	const char * desc = ENUM_Desc(value);
+	return desc ? desc : "";
+}
 
 template<typename T>
 inline void CallEditCallback(WED_PropertyHelper* P, T& value, const T& v) 
@@ -399,7 +406,10 @@ void 		WED_PropDoubleText::WriteTo(IOWriter * writer)
 void		WED_PropDoubleText::ToXML(WED_XMLElement * parent)
 {
 	WED_XMLElement * xml = parent->add_or_find_sub_element(GetXmlName());
-	xml->add_attr_double(GetXmlAttrName(),value,mDecimals);
+	if (std::isfinite(value))
+		xml->add_attr_double(GetXmlAttrName(),value,mDecimals);
+	else if (gUnnamedValues)
+		gUnnamedValues->push_back(make_pair(GetParent(), GetWedName()));
 }
 
 bool		WED_PropDoubleText::WantsAttribute(const char * ele, const char * att_name, const char * att_value)
@@ -683,7 +693,7 @@ void		WED_PropIntEnum::GetPropertyDict(PropertyDict_t& dict)
 
 void		WED_PropIntEnum::GetPropertyDictItem(int e, string& item)
 {
-	item = ENUM_Desc(e);
+	item = DescOrNothing(e);
 }
 
 void		WED_PropIntEnum::GetProperty(PropertyVal_t& val) const
@@ -719,7 +729,10 @@ void		WED_PropIntEnum::ToXML(WED_XMLElement * parent)
 	const char *p = GetXmlName();
 	WED_XMLElement * xml = parent->add_or_find_sub_element(p);
 	p += strlen(p)+1;
-	xml->add_attr_c_str(p,ENUM_Desc(value));
+	if (const char * desc = ENUM_Desc(value))
+		xml->add_attr_c_str(p,desc);
+	else if (gUnnamedValues)
+		gUnnamedValues->push_back(make_pair(GetParent(), GetWedName()));
 }
 
 bool		WED_PropIntEnum::WantsAttribute(const char * ele, const char * att_name, const char * att_value)
@@ -758,7 +771,7 @@ void		WED_PropIntEnumSet::GetPropertyDict(PropertyDict_t& dict)
 
 void		WED_PropIntEnumSet::GetPropertyDictItem(int e, string& item)
 {
-	item = ENUM_Desc(e);
+	item = DescOrNothing(e);
 }
 
 void		WED_PropIntEnumSet::GetProperty(PropertyVal_t& val) const
@@ -808,8 +821,13 @@ void		WED_PropIntEnumSet::ToXML(WED_XMLElement * parent)
 	auto p = GetXmlAttrName();
 	for(set<int>::iterator i = value.begin(); i != value.end(); ++i)
 	{
-		WED_XMLElement * ele = xml->add_sub_element(p);
-		ele->add_attr_c_str("value",ENUM_Desc(*i));
+		if (const char * desc = ENUM_Desc(*i))
+		{
+			WED_XMLElement * ele = xml->add_sub_element(p);
+			ele->add_attr_c_str("value",desc);
+		}
+		else if (gUnnamedValues)								// no element without a value: reading that fails
+			gUnnamedValues->push_back(make_pair(GetParent(), GetWedName()));
 	}
 }
 
@@ -876,7 +894,7 @@ void		WED_PropIntEnumBitfield::GetPropertyDict(PropertyDict_t& dict)
 
 void		WED_PropIntEnumBitfield::GetPropertyDictItem(int e, string& item)
 {
-	item = ENUM_Desc(e);
+	item = DescOrNothing(e);
 }
 
 void		WED_PropIntEnumBitfield::GetProperty(PropertyVal_t& val) const
@@ -1055,7 +1073,7 @@ void		WED_PropIntEnumSetUnion::GetPropertyDict(PropertyDict_t& dict)
 
 void		WED_PropIntEnumSetUnion::GetPropertyDictItem(int e, string& item)
 {
-	item = ENUM_Desc(e);
+	item = DescOrNothing(e);
 }
 
 void		WED_PropIntEnumSetUnion::GetProperty(PropertyVal_t& val) const

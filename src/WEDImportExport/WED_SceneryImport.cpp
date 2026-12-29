@@ -42,7 +42,7 @@
 #include <sstream>
 #include <iostream>
 
-bool WED_SceneryImport(string scn_path, WED_Thing* wrl, bool limited)
+bool WED_SceneryImport(string scn_path, WED_Thing* wrl, bool limited, DSF_LeftOut& left_out)
 {
     vector<WED_Airport*> apts;
 
@@ -68,10 +68,10 @@ bool WED_SceneryImport(string scn_path, WED_Thing* wrl, bool limited)
         vector<string> icao_list;
         icao_list.push_back(id);
         for (auto& d : dsf)
-            DSF_Import_Partial(d.c_str(), a, dsf_filter_all - dsf_filter_exclusion, all_bounds, icao_list);
+            DSF_Import_Partial(d.c_str(), a, dsf_filter_all - dsf_filter_exclusion, all_bounds, icao_list, &left_out);
     }
     for (auto& d : dsf)
-        DSF_Import_Partial(d.c_str(), wrl, "");
+        DSF_Import_Partial(d.c_str(), wrl, "", &left_out);
 
     // now try to match the exclusions with the (exclusion-less) airports we got, by geographic overlap.
     // This may leave some at the world level, despite being part of a nearby airport or associate with the wrong 
@@ -124,8 +124,12 @@ void WED_DoImportScenery(IResolver * resolver)
     {
         WED_Thing * wrl = WED_GetWorld(resolver);
         wrl->StartOperation("Import Scenery");
-        if (WED_SceneryImport(dir, wrl, false))
+        DSF_LeftOut left_out;
+        if (WED_SceneryImport(dir, wrl, false, left_out))
+        {
             wrl->CommitOperation();
+            WED_TellLeftOut(left_out);
+        }
         else
             wrl->AbortOperation();
     }
@@ -250,7 +254,7 @@ void	WED_DoImportExtracts(IResolver * resolver)
                         if (nam_dsf.compare(nam_dsf.length() - 4, 4, ".txt") == 0 &&
                             nam_dsf.compare(0, nam_dsf.length() - 4, nam_apt, 0, nam_apt.length() - 4) == 0)
                             {
-                                WED_ImportText((dir + nam_dsf).c_str(), this_apt.front());
+                                WED_ImportText((dir + nam_dsf).c_str(), this_apt.front());		// what it leaves out is only in the log
                                 break;
                             }
                     }

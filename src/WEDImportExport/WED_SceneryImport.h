@@ -26,10 +26,11 @@
 
 class	IResolver;
 class	WED_Thing;
+struct	DSF_LeftOut;
 
 void WED_DoImportScenery(IResolver * resolver);
 
-bool WED_SceneryImport(string scn_path, WED_Thing* wrl, bool limited);
+bool WED_SceneryImport(string scn_path, WED_Thing* wrl, bool limited, DSF_LeftOut& left_out);
 
 #if GATEWAY_IMPORT_FEATURES
 void	WED_DoImportExtracts(IResolver * resolver);

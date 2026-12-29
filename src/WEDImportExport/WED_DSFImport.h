@@ -39,8 +39,20 @@ void	WED_DoImportDSF(IResolver * resolver);
 int		WED_CanImportRoads(IResolver * resolver);
 void	WED_DoImportRoads(IResolver * resolver);
 
-int 	DSF_Import(const char * file, WED_Thing * base);
-int 	WED_ImportText(const char * path, WED_Thing * base);
+// What an import couldn't take from the file, each fault once. The functions add to it, so one can count for several files. The log has the details.
+struct DSF_LeftOut {
+	int		objects = 0, roads = 0, polygons = 0;	// Lines and strings are polygons in a DSF
+	int		rings = 0;				// of polygons that have others
+	int		points = 0;				// outside of a road or a ring
+	int		zones = 0;				// exclusion zones
+	int		forests = 0, facades = 0;	// Imported, but with a fill mode or walls that WED doesn't know. They are an area and have the first wall now.
+	string	Text(void) const;		// for the user, empty if there is nothing to tell
+};
+// Shows that text, if there is one. Only call it when no command is open.
+void	WED_TellLeftOut(const DSF_LeftOut& left_out);
+
+int 	DSF_Import(const char * file, WED_Thing * base, DSF_LeftOut * left_out = nullptr);
+int 	WED_ImportText(const char * path, WED_Thing * base, DSF_LeftOut * left_out = nullptr);
 
 
 enum dsf_filter_category {
@@ -76,9 +88,9 @@ struct Bbox2p {
 };
 
 /* Returns true if successful, false if not. */
-int		DSF_Import_Partial(const char* path, WED_Thing* base, const string& ICAO);
+int		DSF_Import_Partial(const char* path, WED_Thing* base, const string& ICAO, DSF_LeftOut * left_out = nullptr);
 int		DSF_Import_Partial(const char* path, WED_Thing* base, int inCatFilter,
-							const vector<Bbox2p> & inBounds = vector<Bbox2p>(), const vector<string>& inAptFilter = vector<string>());
+							const vector<Bbox2p> & inBounds = vector<Bbox2p>(), const vector<string>& inAptFilter = vector<string>(), DSF_LeftOut * left_out = nullptr);
 
 void	DSF_find_global(const Bbox2& bb, set<string>& dsf_paths);
 

@@ -19,6 +19,13 @@ Cause, confirmed from source: the text is only in the cell's text field until `G
 doesn't know about it. Fix: end the open edit with saving (`KillEditing(true)`) before Save, Close and Quit.
 See [gui-framework.md](knowledge/gui-framework.md#table-editing-lifetime-gui_table--gui_texttable).
 
+### DATA LOSS: a fence of two points is deleted at opening if its library is missing
+Seen 2026-12-28: a facade with two points whose `.fac` isn't in the library, saved and opened again, is gone.
+Without the file `WED_FacadePlacement::GetTopoMode` says `topo_Area`, so the ring counts as closed, and `WED_NoLongerViable` (`src/WEDWindows/WED_GroupCommands.cpp`) wants three points of it.
+`WED_Repair` deletes the facade. The user is told of "corrupt contents", but nothing was wrong with it, and the next save makes it final.
+Fix direction: two points are enough for `WED_Repair` if the facade's file isn't found.
+See [wed-entities.md](knowledge/wed-entities.md).
+
 ### macOS: Shift+Cmd+Q logs out when "Make Regular Poly" is disabled
 `src/WEDWindows/WED_Menus.cpp:122` gives this command Shift+Cmd+Q, which is also the system's shortcut for "Log Out...".
 - **Observed**, 2026-12-24, in the system log, once in each of two builds: while a test program sent keys to WED from inside the process,
@@ -59,12 +66,12 @@ WED. Also consider moving the version check ahead of / into the load-failure pat
 class reports "file is from a newer WED" instead of "Create obj failed."
 See [wed-object-model.md](knowledge/wed-object-model.md#format-compatibility-rules-non-obvious).
 
-### Older WED crashes saving a newer file's unknown enum values
-`ENUM_LookupDesc` yields -1 for an unknown description on load; on save `ENUM_Desc(-1)` returns
-NULL into `add_attr_c_str` (only a `DebugAssert` guards it), so release builds construct
-`std::string` from NULL. Fix: preserve the original description string, or skip the attribute.
-Confirmed from source 2026-09-25. Pairs with the `xml_compatibility` audit above.
-See [wed-entities.md](knowledge/wed-entities.md#what-is-persisted-and-so-must-never-change).
+### A choice that WED has no name for (-1) is still unsafe outside of Save
+From source, 2026-12-29. `Save` leaves such a value out and tells the user (decision 203). What is left:
+- a `WED_PropIntEnumBitfield` with such a member writes -1 (`ENUM_ExportSet`), which reads back as all members, and the user isn't told;
+- `WED_AirportNode::GetResource`, `WED_TaxiRoute::GetNthProperty` (runway) and `WED_MCPDocJson.cpp` use the NULL of `ENUM_Desc(-1)`.
+No import is known that puts -1 into a bitfield: the XML reader and apt.dat import filter it.
+See [wed-object-model.md](knowledge/wed-object-model.md#format-compatibility-rules-non-obvious).
 
 ### `README.dsf2text` (shipped to users) is wrong in four places
 `src/DSFTools/README.dsf2text`, confirmed against the code 2026-09-25:
@@ -108,6 +115,15 @@ See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md).
 extracted buffer.
 See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#7z-compressed-dsfs-use_7z-set-in-objxdefsh).
 
+### DSFLib: a damaged binary DSF crashes the reader
+Priority: medium. WED crashes, or hangs, in Import DSF, Import Scenery and Import Roads, and unsaved work is lost. Not reachable from a Gateway pack, which only has a text.
+`DSFReadFile` (`src/DSF/DSFLib.cpp`) trusts the sizes and indices in the file. Seen 2026-12-28 with a file of 372 bytes: `planarData.back().resize(aSize * pCount)` (`:618`, `:637`) with a size of
+0x7fffffff, and `planeScales[n]` (`:621`, `:641`) for a pool without a `SCAL` atom, an access violation. 31 of 300 random changes of one byte crash `DSFTool --dsf2text`, though it also runs `PointPoolInfo_f` (below).
+By reading only: `DECODE_SCALED_CURRENT` and `DECODE_SCALED32_CURRENT` never check the index against the size of the pool, commands before the first pool is selected use `planeDepths[0xFFFF]`, pools can have
+fewer planes than the callbacks read, atoms can be longer than the file, and `GetNextString` can run past the end of its table.
+Fix: check them all while reading, and return an error. `DSF_Importer` checks only the order of the commands and the types.
+See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#the-reader-trusts-the-file).
+
 ### DSFTool: `PointPoolInfo_f` reads out of bounds
 Reads `planeScales[p][3]` on 3-plane draped-object pools — hit on every `--dsf2text` of an overlay
 with draped objects. Its local `is_overlay` flag also means the opposite of its name.
@@ -123,21 +139,10 @@ See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md).
 
 ### text2dsf parsing gaps
 Never parses `END_SEGMENT_CURVED`; silently drops vertices whose coordinate count doesn't match the
-declared depth.
+declared depth. `BEGIN_POLYGON` without a number of coordinates, which the readme allows, keeps the count of the polygon before.
+In DSFTool, commands in a wrong order (a point without a `BEGIN_WINDING`, `END_SEGMENT` alone) go to DSFLib's writer, which crashes on them. WED's import skips them.
+WED's import tells about lines with missing or bad numbers, DSFTool doesn't. A definition without a name is ignored by both, so later objects or polygons get the wrong one. A parameter of `BEGIN_POLYGON` above 65535 loses its upper bits.
 See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#dsftool-and-the-dsf2text-format-srcdsftools).
-
-### text2dsf and a text import open any file that the text names
-`RASTER_DATA` in `src/DSFTools/DSF2Text.cpp:551` opens the path at its end as it is, for example one outside the package, and first asks for as much memory as the text says:
-`bytes_per_pixel * width * height` as an `int`, which can overflow, and the result of `malloc` isn't checked. WED's import throws the data away, and nothing is sent, but a text from
-the Gateway is read with the same code: it can make WED open a device or a pipe (and wait) or crash. Found by reading, 2026-12-26.
-Fix: don't open the file for WED, whose `AddRasterData` does nothing. For DSFTool take only names without a folder in front, and check the size against the file's.
-See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#dsftool-and-the-dsf2text-format-srcdsftools).
-
-### A DSF or a text with its commands in a wrong order can crash the import
-`WED_DSFImport.cpp` skips types without a definition, but counts on the order of the rest: `END_SEGMENT` without a `BEGIN_SEGMENT` (`accum_road[0]`), a ring without points in a
-polygon with curves (`pts.front()`), an autogen polygon without a ring (`GetNthChild(0)`). The same code reads packs of the Gateway. Found by reading, 2026-12-26.
-Fix: skip such an item, as for a type without a definition.
-See [wed-import-export.md](knowledge/wed-import-export.md).
 
 ### Writing a compressed DDS overflows its buffer if a side is 8 pixels or less
 Priority: medium. An existing .dds is lost when DDSTool crashes on an image with a side of 8 pixels or less: the output
@@ -305,6 +310,16 @@ See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#polygon-po
 `BezierPointSeqFromTriple` merges runs of co-located consecutive points into one node on DSF
 import. apt.dat import got a guard for this (WED-787, `022c6412e`); DSF import should mirror it.
 See [utils-geometry.md](knowledge/utils-geometry.md#dsf-triple-bezier-notation-collapses-co-located-vertices-on-import).
+
+### DSF import still leaves some things out without telling
+From source, 2026-12-28; all of it is older than the message after an import (`DSF_LeftOut`, `src/WEDImportExport/WED_DSFImport.cpp`), and none has a line of its own in the log:
+- polygons of a kind WED doesn't know, such as `.bch`: `BeginPolygon` falls through all kinds;
+- a ring without points in a polygon that has others (nothing visible is lost);
+- roads with more than two curve points in a row: `EndSegment` only has a `DebugAssert`, so that side stays without a shape;
+- Import Scenery: things of an airport that the DSF's filter names, but that `apt.dat` doesn't have;
+- Import Scenery, and opening a package that has only exported files: `WED_SceneryImport` ignores the result of `DSF_Import_Partial`, so a DSF that can't be read is missing or half there. Look at this one first.
+
+See [wed-import-export.md](knowledge/wed-import-export.md).
 
 ### Gateway-path validation runs point-sequence and DSF checks twice
 When validation is rooted at an airport, `ValidatePointSequencesRecursive` and

@@ -189,6 +189,9 @@ private:
 		airport("XGWZ", 95600, approved(95600), Pack(95600, "XGWZ", Zip({ { "XGWZ.dat", "I\n1100 Version\n\n99\n" } })));
 		airport("XGWK", 95650, approved(95650), Pack(95650, "XGWK", Zip({ { "XGWK.dat", "Dear reader,\nthis is no apt.dat.\n" } })));
 		airport("XGWJ", 95700, approved(95700), "<html>Sorry</html>");
+		auto damaged = PackFiles("XGWP", 48);
+		damaged["XGWP.txt"] += "OBJECT 9 -70.99 48 0\n";						// there is only number 0
+		airport("XGWP", 95960, approved(95960), Pack(95960, "XGWP", Zip(damaged)));
 		airport("XGWH", 95800, like_a(95800), pack(95800, "XGWH", 44));
 		airport("XGWI", 95900, like_a(95900), pack(95900, "XGWI", 45));
 	}

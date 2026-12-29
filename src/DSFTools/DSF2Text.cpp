@@ -405,7 +405,33 @@ static char * strip_and_clean(char * raw)
 }
 
 
-static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, DSFCallbacks_t * in_cbs, void * in_writer)
+// The size comes from the text, so memory grows only as far as the file really goes. A longer file is fine.
+static bool read_raster(const char * path, size_t size, vector<char>& data)
+{
+	FILE * fi = fopen(path, "rb");
+	if (!fi)
+	{
+		fprintf(stdout, "ERROR: could not open file %s\n", path);
+		return false;
+	}
+	while(data.size() < size)
+	{
+		size_t have = data.size();
+		size_t more = min(size - have, max(have, (size_t) 1 << 20));
+		data.resize(have + more);
+		if(fread(&data[have], 1, more, fi) != more)
+		{
+			fprintf(stdout, "ERROR: could not read %zu bytes from file %s\n", size, path);
+			fclose(fi);
+			return false;
+		}
+	}
+	fclose(fi);
+	return true;
+}
+
+
+static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, DSFCallbacks_t * in_cbs, void * in_writer, DSF2Text_UnusedLine_f in_unused)
 {
 	bool is_pipe = strcmp(inFileName, "-") == 0;
 	FILE * fi = (!is_pipe) ? fopen(inFileName, "r") : stdin;
@@ -417,6 +443,7 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 	double hgt_scale = 1.0, hgt_offs = 0.0;
 
 	DSFRasterHeader_t	rheader;
+	list<vector<char> >	rasters;			// the writer only keeps pointers to them, until the DSF is written
 
 	char	buf[4096];
 	char	prop_id[4096];
@@ -509,8 +536,10 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 	}
 	
 
+	int line = 0;
 	do 
 	{
+		++line;
 		char * ptr = strip_and_clean(buf);
 			 if (sscanf(ptr, "PATCH_VERTEX %lf %lf %lf %lf %lf %lf %lf %lf %lf %lf", &coords[0], &coords[1], &coords[2], &coords[3], &coords[4], &coords[5], &coords[6], &coords[7], &coords[8], &coords[9]) == depth)		cbs.AddPatchVertex_f(coords, writer);
 		else if (sscanf(ptr, "OBJECT %d %lf %lf %lf", &ptype, &coords[0],&coords[1],&coords[2]) == 4)		cbs.AddObjectWithMode_f(ptype, coords, obj_ModeDraped, writer);
@@ -548,28 +577,22 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 		else if (sscanf(ptr,"RASTER_DATA version=%hhu bpp=%hhu flags=%hu width=%u height=%u scale=%f offset=%f %[^\r\n]",
 							&rheader.version,&rheader.bytes_per_pixel,&rheader.flags,&rheader.width,&rheader.height,&rheader.scale,&rheader.offset,prop_id) == 8)
 		{
-			int ds = rheader.bytes_per_pixel * rheader.width * rheader.height;
-			char * data = (char *) malloc(ds);
-			FILE * sf = fopen(prop_id,"rb");
-			if(sf)
+			if(!in_cbs)			// else the text can come from anybody, and must not make us open a file
 			{
-				if(fread(data,1,ds,sf) == ds)
+				unsigned long long pixels = (unsigned long long) rheader.width * rheader.height;
+				if(rheader.bytes_per_pixel > 0 && pixels > 0x7FFFFFFF / rheader.bytes_per_pixel)
 				{
-					cbs.AddRasterData_f(&rheader,data,writer);
-				} 
-				else
-				{
-					fprintf(stdout, "ERROR: could not write %d bytes to file %s\n", ds, prop_id);
-					fclose(sf);
+					fprintf(stdout, "ERROR: the raster %s is too large for a DSF\n", prop_id);
 					return false;
 				}
-				fclose(sf);
-			} else {
-				fprintf(stdout, "ERROR: could not open file %s\n", prop_id);
-				return false;
+				rasters.push_back(vector<char>());
+				if(!read_raster(prop_id, pixels * rheader.bytes_per_pixel, rasters.back()))
+					return false;
+				cbs.AddRasterData_f(&rheader,rasters.back().data(),writer);
 			}
-
 		}
+		else if(in_unused) in_unused(line, ptr, writer);
+		if(depth < 2) depth = 99;		// from a BEGIN_ line. With 0 any line at all would be a PATCH_VERTEX.
 	}
 	while(fgets(buf, sizeof(buf), fi));
 
@@ -581,13 +604,13 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 	return true;
 }
 
-bool Text2DSFWithWriter(const char * inFileName, DSFCallbacks_t * cbs, void * writer)
+bool Text2DSFWithWriter(const char * inFileName, DSFCallbacks_t * cbs, void * writer, DSF2Text_UnusedLine_f unused)
 {
-	return Text2DSFWithWriterAny(inFileName, NULL, cbs, writer);
+	return Text2DSFWithWriterAny(inFileName, NULL, cbs, writer, unused);
 
 }
 bool Text2DSF(const char * inFileName, const char * inDSF)
 {
-	return Text2DSFWithWriterAny(inFileName, inDSF, NULL, NULL);
+	return Text2DSFWithWriterAny(inFileName, inDSF, NULL, NULL, NULL);
 
 }

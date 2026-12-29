@@ -65,6 +65,11 @@ string	WED_XMLReader::ReadFile(const char * filename, bool * exists)
 	{
 		void* const buf = XML_GetBuffer(parser, 4 * 1024);
 		int len = fread(buf, 1, 4 * 1024, fi);
+		if(ferror(fi))										// feof() never becomes true then, and expat knows of no error
+		{
+			err = string("Unable to read all of file:") + string(filename);
+			break;
+		}
 		if(XML_ParseBuffer(parser, len, feof(fi)) == XML_STATUS_ERROR)
 		{
 			LOG_MSG("E/XML %s At: %d,%d\n", err.c_str(), (int) XML_GetCurrentLineNumber(parser), (int) XML_GetCurrentColumnNumber(parser));

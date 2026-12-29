@@ -1,4 +1,5 @@
 #include "WED_GatewayImport.h"
+#include "WED_DSFImport.h"
 
 #if HAS_GATEWAY
 
@@ -357,10 +358,12 @@ void	WED_GatewayImportDialog::Import(void)
 	string error;
 	set<int> groups;
 	int bad_pack = -1;
-	if (WED_ImportGatewayPacks(mDoc, mPacks, drop, mMetadata, groups, error, &bad_pack))
+	DSF_LeftOut left_out;
+	if (WED_ImportGatewayPacks(mDoc, mPacks, drop, mMetadata, groups, error, &bad_pack, &left_out))
 	{
 		mDone(groups);
 		accept();
+		WED_TellLeftOut(left_out);
 		return;
 	}
 	if (bad_pack >= 0) FILE_delete_file(mPackFiles[bad_pack].c_str(), false);		// see ReadAnswer
