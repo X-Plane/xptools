@@ -205,7 +205,7 @@ void	DoUserAlert(const char * inMsg)
 	RunDialog(box);
 }
 
-int		ConfirmMessage(const char * inMsg, const char * proceedBtn, const char * cancelBtn, const char * optionBtn)
+int		ConfirmMessage(const char * inMsg, const char * proceedBtn, const char * cancelBtn, const char * optionBtn, bool cancelIsDefault)
 {
 	if (gPlatformModalHooks) return gPlatformModalHooks->confirm_message(inMsg, proceedBtn, cancelBtn, optionBtn);
 	if (!CanShow()) return 0;
@@ -214,7 +214,7 @@ int		ConfirmMessage(const char * inMsg, const char * proceedBtn, const char * ca
 	QPushButton * proceed = box.addButton(QString::fromUtf8(proceedBtn), QMessageBox::AcceptRole);
 	QPushButton * option = optionBtn ? box.addButton(QString::fromUtf8(optionBtn), QMessageBox::ActionRole) : nullptr;
 	QPushButton * cancel = box.addButton(QString::fromUtf8(cancelBtn), QMessageBox::RejectRole);
-	box.setDefaultButton(proceed);
+	box.setDefaultButton(cancelIsDefault ? cancel : proceed);
 	box.setEscapeButton(cancel);
 	RunDialog(box);
 
