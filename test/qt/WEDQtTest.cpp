@@ -22787,25 +22787,6 @@ private Q_SLOTS:
 		QCOMPARE(atoi(Attribute(xml, "window/height").c_str()), client[1]);
 	}
 
-	void fullScreenComesBackMaximized()				// the green button of a Mac gives a full screen
-	{
-		SetDefaultWindow(700, 400);
-		Doc doc = NewDoc();
-		FILL(doc);
-		const string file = doc.File();
-		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
-		ImplOf(doc.w)->showFullScreen();
-		QTRY_VERIFY(ImplOf(doc.w)->isFullScreen() && ImplOf(doc.w)->width() >= ImplOf(doc.w)->screen()->geometry().width() - 2);
-		doc.d->Save();
-		ImplOf(doc.w)->showNormal();				// a Mac needs time to leave it
-		QTRY_VERIFY(!ImplOf(doc.w)->isFullScreen());
-		CloseAll();
-		QCOMPARE(Attribute(ReadFile(file), "window/maximized"), string("1"));
-		Open(doc);
-		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
-		QTRY_VERIFY(ImplOf(doc.w)->isMaximized() && !ImplOf(doc.w)->isFullScreen());
-	}
-
 	void maximizedComesBack_data()
 	{
 		QTest::addColumn<int>("stored");			// width before the user maximizes it, 0: a new document, which opens so
@@ -22824,7 +22805,7 @@ private Q_SLOTS:
 			XWinQtImpl * im = ImplOf(doc.w);
 			return im->isMaximized() && im->width() >= im->screen()->availableGeometry().width() - 2 && im->size[0] == im->content->width();
 		};
-		auto where = [&]								// a new document isn't maximized on the Mac of CI, for a reason that isn't known yet
+		auto where = [&]								// failed for a new document on the Mac of CI, see fullScreenComesBackMaximized
 		{
 			const XWinQtImpl * im = ImplOf(doc.w);
 			QString all;
@@ -22903,6 +22884,29 @@ private Q_SLOTS:
 		QTest::qWait(300);
 		QVERIFY(!ImplOf(doc.w)->isMaximized());
 		QCOMPARE(ImplOf(doc.w)->width(), 700);
+	}
+
+	// The green button of a Mac gives a full screen. Behind maximizedComesBack, as it was the first one to fail behind this on the Mac of CI: Qt gave room for 744 rows then, as in the full
+	// screen, but the window got the 684 beside the Dock and wasn't maximized for Qt. That one follows from the other is only a guess, so this says what room there is at the end.
+	void fullScreenComesBackMaximized()
+	{
+		SetDefaultWindow(700, 400);
+		Doc doc = NewDoc();
+		FILL(doc);
+		const string file = doc.File();
+		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+		ImplOf(doc.w)->showFullScreen();
+		QTRY_VERIFY(ImplOf(doc.w)->isFullScreen() && ImplOf(doc.w)->width() >= ImplOf(doc.w)->screen()->geometry().width() - 2);
+		doc.d->Save();
+		ImplOf(doc.w)->showNormal();				// a Mac needs time to leave it
+		QTRY_VERIFY(!ImplOf(doc.w)->isFullScreen());
+		CloseAll();
+		QCOMPARE(Attribute(ReadFile(file), "window/maximized"), string("1"));
+		Open(doc);
+		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+		QTRY_VERIFY(ImplOf(doc.w)->isMaximized() && !ImplOf(doc.w)->isFullScreen());
+		const QSize room = QGuiApplication::primaryScreen()->availableGeometry().size();
+		fprintf(stderr, "SCREEN : after the full screen room for %d x %d\n", room.width(), room.height());
 	}
 
 	void missingPositionIsStoredAsShown()		// not as another document left it
