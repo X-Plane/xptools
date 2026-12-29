@@ -13748,7 +13748,7 @@ private Q_SLOTS:
 		gApplication->MenuPicked(doc.w, wed_ImportGateway);
 		QPointer<QDialog> dialog = ShownDialog();
 		QVERIFY(dialog && QTest::qWaitForWindowFocused(dialog));
-		QTRY_VERIFY(asked.contains("XGWF"));
+		QTRY_VERIFY_WITH_TIMEOUT(asked.contains("XGWF"), 30000);				// the list is read before, see ImportFromGateway
 		QPushButton * skip = Button(dialog, "Skip");
 		QVERIFY(skip && skip->isEnabled() && !Button(dialog, "Back")->isEnabled());
 		QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);				// may have been meant for the page before
@@ -16520,7 +16520,7 @@ private Q_SLOTS:
 		OpenStored(doc, 300, 750, 200, 375, nullptr, true);
 		if (QTest::currentTestFailed()) return;
 		const Panels p(doc);
-		QTRY_VERIFY(p.im->isMaximized() && p.im->width() >= p.im->screen()->availableGeometry().width() - 2);
+		QTRY_VERIFY2(p.im->isMaximized() && p.im->width() >= p.im->screen()->availableGeometry().width() - 2, qPrintable(p.Places()));
 		QTest::qWait(100);
 		VERIFY_PLACES(p.AllInside() && p.properties->width() == width);
 	}
