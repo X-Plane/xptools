@@ -1943,3 +1943,13 @@ Decision 210 adds the file that WED may not replace.
 - **Choice** (asked for by the Linux session): `warn_resource_damaged`, for each target, if WED can't read the file, or if an `.agp` uses objects that are missing. It names the first of them and how many more.
 - **Why not an error:** WED isn't the measure of what X-Plane can read, and an error would stop exports that worked so far.
 - **Reverse:** `ValidateResourceFile` in `WED_Validate.cpp`.
+
+## 226. The picture of an orthophoto never replaces one of the user (2026-12-29, old bugs in files)
+
+- **Question:** an export writes `<polygon name>.png` or `.dds` beside the source image. With "Photo" and `photo.png` that is one file on Windows and the Mac, so the part for the polygon replaced the
+  user's picture. If the names were the same to the letter, the export stopped: "Change polygon name."
+- **Choice** (by the Linux session): WED asks the disk whether both are the same file, and then writes `Photo_crop.png` and `Photo_crop.pol`. Also for the same name to the letter, so that message is gone.
+- **Also:** the image of any other orthophoto in the document is safe in the same way: "other" made of `photo.png` replaced an older `other.png` that a second polygon uses.
+- **The .pol gets the name too:** the export never replaces a `.pol`, so an old `Photo.pol` would go on showing the whole picture.
+- **Not covered:** pictures in the package that no orthophoto of the document uses. WED can't tell them from what it exported before.
+- **Reverse:** the loop in `ortho_export_path` in `WED_OrthoExport.cpp`.

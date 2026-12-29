@@ -9380,6 +9380,74 @@ private Q_SLOTS:
 #endif
 	}
 
+	void cropKeepsThePictures_data()
+	{
+		QTest::addColumn<QString>("name");							// of the polygon with photo.png
+		QTest::newRow("differs in case") << "Photo";				// one file with photo.png on Windows and the Mac
+		QTest::newRow("same name") << "photo";
+		QTest::newRow("picture of another polygon") << "other";
+	}
+	void cropKeepsThePictures()										// the .png of an orthophoto must not replace a picture of the user
+	{
+#if HAS_GATEWAY
+		QFETCH(QString, name);
+		auto target = qScopeGuard([before = gExportTarget, ortho = gOrthoExport] { gExportTarget = before; gOrthoExport = ortho; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		gExportTarget = wet_xplane_1200;
+		gOrthoExport = 0;
+		const QString package = QString::fromStdString(gPackageMgr->ComputePath(doc.name, ""));
+		QMap<QString, QByteArray> pictures;
+		for (const char * file : { "photo.png", "other.png" })
+		{
+			QImage picture(64, 128, QImage::Format_RGB32);
+			picture.fill(*file == 'p' ? Qt::darkGreen : Qt::blue);
+			QVERIFY(picture.save(package + file));
+			std::filesystem::last_write_time(std::filesystem::u8path((package + file).toStdString()), std::filesystem::file_time_type::clock::now() - std::chrono::hours(*file == 'p' ? 1 : 2));
+			pictures[file] = ReadAll((package + file).toStdString());
+		}
+		QFile tif(package + "hill.tif");
+		QVERIFY(tif.open(QIODevice::WriteOnly) && tif.write(ElevationTiff()) > 0);
+		tif.close();
+		WED_Thing * world = WED_GetWorld(doc.d);
+		const QByteArray half = QByteArray(kPhoto).replace("\"texture_node.t\": 1", "\"texture_node.t\": 0.5");
+		QCOMPARE(AddTo(world, QByteArray(half).replace("\"photo\"", '"' + name.toUtf8() + '"').constData()), string());
+		if (name == "other")
+			QCOMPARE(AddTo(world, QByteArray(half).replace("photo.png", "other.png").replace("\"photo\"", "\"second\"").replace("42.0", "42.05").constData()), string());
+		QCOMPARE(AddTo(world, kTerrain), string());
+		QStringList before;
+		for (int n = 0; n < 2; ++n)
+		{
+			sAlerts.clear();
+			QVERIFY2(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true), qPrintable(sAlerts.join('|')));
+			QVERIFY2(sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
+			for (const QString& file : pictures.keys())
+				QVERIFY2(ReadAll((package + file).toStdString()) == pictures[file], qPrintable(file + " was replaced"));
+			const QStringList pols = QDir(package).entryList({ "*.pol" });
+			QCOMPARE(pols.size(), name == "other" ? 2 : 1);
+			QStringList textures;
+			for (const QString& pol : pols)
+			{
+				const auto texture = QRegularExpression("TEXTURE_NOWRAP (.*?)\\s*\n").match(ReadAll((package + pol).toStdString())).captured(1);
+				textures += texture;
+				for (const QString& file : pictures.keys())
+					QVERIFY2(!FILE_is_same((package + texture).toStdString().c_str(), (package + file).toStdString().c_str()), qPrintable(pol + " shows all of " + file));
+				QCOMPARE(QImage(package + texture).size(), QSize(64, 64));
+				QVERIFY2(ReadAll((package + "Earth nav data/+40-080/+42-072.dsf").toStdString()).contains(pol.toUtf8()), qPrintable(pol));
+			}
+			const QStringList objects = QDir(package).entryList({ "*_Hill.obj" });
+			QCOMPARE(objects.size(), 1);
+			const auto of_hill = QRegularExpression("TEXTURE\\s+(.*?)\\s*\n").match(ReadAll((package + objects[0]).toStdString())).captured(1);
+			QVERIFY2(textures.contains(of_hill), qPrintable("the terrain shows " + of_hill));
+			QCOMPARE(QImage(package + of_hill).pixelColor(5, 5), QColor(Qt::darkGreen));
+			const QStringList now = QDir(package).entryList(QDir::Files);
+			if (n) QCOMPARE(now, before);							// the names don't change from one export to the next
+			before = now;
+		}
+#endif
+	}
+
 	void uploadTextsThatCannotBeWritten()							// README.txt and COPYING of the pack
 	{
 #if HAS_GATEWAY
