@@ -13062,7 +13062,7 @@ private Q_SLOTS:
 		QVERIFY(QDir(dir.path()).mkpath("again"));
 		in[0] = back.data();
 		QVERIFY(DSF2Text(in, 1, dir.filePath("again/out").toUtf8()));
-		const QByteArray again = ReadAll(dir.filePath("again/out").toStdString());
+		const QByteArray again = ReadAll(dir.filePath("again/out").toStdString()).replace("\r\n", "\n");
 		QVERIFY2(again.contains("RASTER_DEF " + first + "\nRASTER_DEF " + second + "\n"), again);
 		for (int n = 0; n < 2; ++n)
 			QCOMPARE(ReadAll(dir.filePath("again/out." + files[n] + ".raw").toStdString()), QByteArray(30, char(n + 1)));
@@ -24244,7 +24244,8 @@ private Q_SLOTS:
 			QVERIFY(view->verticalScrollBar()->isVisible());
 			if (list.height() < (screen.height() - at.height()) / 2 - 40) QVERIFY2(!list.intersects(at.adjusted(0, 1, 0, -1)), where.constData());
 		}
-		if (QGuiApplication::platformName() != "wayland") QVERIFY2(screen.contains(list), where.constData());
+		const QRect all = QGuiApplication::primaryScreen()->geometry();		// on Windows a list may cover the taskbar, as menus do there: UseFullScreenForPopupMenu
+		if (QGuiApplication::platformName() != "wayland") QVERIFY2((IBM ? all : screen).contains(list), where.constData());
 		QVERIFY(whole(shown) && shown == 1);
 
 		// With the keyboard
