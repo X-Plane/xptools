@@ -61,7 +61,7 @@ class Program:
         self.job = CreateJobObject(None, None)
         limits = JOB_LIMITS(flags=KILL_ON_JOB_CLOSE)
         SetInformationJobObject(self.job, EXTENDED_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits))
-        info, started = STARTUPINFO(cb=ctypes.sizeof(STARTUPINFO), desktop=desktop.name, flags=STARTF_USESTDHANDLES), PROCESS_INFORMATION()
+        info, started = STARTUPINFO(cb=ctypes.sizeof(STARTUPINFO), desktop=desktop.name if desktop else None, flags=STARTF_USESTDHANDLES), PROCESS_INFORMATION()
         block = ctypes.create_unicode_buffer("".join("%s=%s\0" % v for v in sorted(env.items(), key=lambda v: v[0].upper())) + "\0")
         command = ctypes.create_unicode_buffer(subprocess.list2cmdline(args))
         read, write = os.pipe()

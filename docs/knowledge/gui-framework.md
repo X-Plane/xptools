@@ -449,7 +449,7 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   close again before the test looks. Call `processEvents()` before the checks (`Start::Front`). Nor ask for the focus if
   the window has it: on X11 KWin 6.8 then took it away for good, seen in `headless.sh`; why is not known.
 
-- **`WEDQtTest` in CI** runs through `test/qt/run_wed_tests_here.py` on the Mac and on Linux, so one stuck test costs two minutes and not the tests after it. On Windows the script can't run yet: it stops the program with `killpg`. On the Mac the tests run only there. A test that blocks the main thread also stops its own watchdog, so the script looks from outside: it prints where the program was (only on the Mac: `sample`, or macOS's
+- **`WEDQtTest` in CI** runs through `test/qt/run_wed_tests_here.py`, so one stuck test costs two minutes and not the tests after it. On the Mac the tests run only there. A test that blocks the main thread also stops its own watchdog, so the script looks from outside: it prints where the program was (only on the Mac: `sample`, or macOS's
   crash report) and starts it again with the other rows of that test and the tests after it. `GetApplicationPath` is the folder of the bundle there, so a test that starts the program again uses `ThisProgram`. An alert is AppKit's own: a timer that closes it must call `WakeLoops` too.
   - **Nothing can close such an alert if it opens inside a call of `processEvents`:** Qt's timers and posted events then wait until that call ends (`QCocoaEventDispatcherPrivate::runLoopTimerCallback`), and `keyClick` and
     `qWait` are such calls. WED's own loops are those of `QEventLoop::exec`, where they do run. So such a test sets `Qt::AA_DontUseNativeDialogs` (`renameAsks`).
@@ -460,10 +460,16 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
     what draws a given row (`QRegion::contains(QRect)` is also true for a part of it). `stillWindowDrawsNothing` says who asks for the frames if something does draw for ever (`FrameTrace`).
   - A condition with side effects must not stand in a `QTRY_`: it is evaluated once more after it was true. `(count = 0, qWait(50), !count)` was true there in the loop and false after it. This holds on all systems.
   - A key in Qt's queue is never a shortcut there: Qt looks for shortcuts before it queues the key. End doesn't move the caret in a `QLineEdit`. A combo box closes its popup only after it has flashed the row.
-- **`WEDQtTest` in parts:** `test/qt/run_wed_tests.py` runs all of it on X11 and Wayland in four to five minutes, side by side, each part on a display of its own that draws in software. For the tests:
+- **`WEDQtTest` on Windows, in parts:** `python test/qt/run_wed_tests_here.py vs_build/Release/WEDQtTest.exe`, by hand as in CI. `JOBS` parts run at the same time (default: one for each core), `PARTS` in all (four times as many), "alone" last. What a part prints comes when it is over.
+  - Each part has a desktop of its own (`CreateDesktop`, `test/qt/windows_desktop.py`), with its own focus, active window and mouse messages. Nobody sees it, and it takes nothing from the user but the clipboard.
+  - **All desktops share one clipboard.** So `TakePart` gives the tests that use it to the first part: name such a test in `kUseClipboard`. One that changes the clipboard without that fails, one that only pastes isn't noticed.
+    A window station of its own would have another clipboard, but windows on it never get a paint, and only administrators can make more than one.
+  - A job object ends all that a part has started, also if the script itself is killed. With `SILENCE=3,6` a stuck test is found after 6 s, to try the script.
+  - `std::this_thread::sleep_for` of some microseconds takes one or more milliseconds on Windows. A test that needs short delays has to spin (`fileIsFinishedWhileItIsRead`).
+- **`WEDQtTest` in parts on Linux:** `test/qt/run_wed_tests.py` runs all of it on X11 and Wayland in four to five minutes, side by side, each part on a display of its own that draws in software. For the tests:
   - Each document opens with 800 x 500 (`SetDefaultWindow` in `init`), whatever the last test has saved. Without a graphics card the time goes with the size of the windows. A test that needs more room sets it before `NewDoc`.
   - Wait for a condition, not for a time. Fixed waits are only for "nothing happens afterwards".
-  - A test that measures how long something takes can't run beside others: name it in `TakePart`.
+  - A test that measures how long something takes can't run beside others: name it in `TakePart`. One that uses the clipboard goes into `kUseClipboard`.
   - `LIBGL_ALWAYS_SOFTWARE=1` doesn't keep KWin off the graphics card, only `SOFTWARE=1` of `headless.sh` does.
 
 ### Qt panels (`XWinPanels.qt.cpp`, `XWinPanelStrip.qt.cpp`, `GUI_QtFocus.qt.h`)

@@ -110,6 +110,7 @@ Conan profile.
 The programs use Qt, which is linked statically. On macOS and Windows Conan downloads it ready-made. Linux compiles it the first time,
 which takes long, and so does Windows for Debug. `WEDQtTest`, WED's own tests, is not in the default build.
 On Linux, `test/qt/run_wed_tests.py` runs all of them on X11 and Wayland, without touching your screen. It needs KWin 6, Xwayland, `bwrap` and `gdbus`.
+On Windows, `python test/qt/run_wed_tests_here.py vs_build/Release/WEDQtTest.exe` runs them side by side on hidden desktops. It overwrites the clipboard.
 
 On a Linux PC with 24 threads (Ubuntu 26.10, GCC 15.3, CMake 4.3.4) and an empty Conan cache, `BUILD_TYPES=Release ./cmake.sh` took 17 minutes, 5 of
 them for Qt, and building all tools just over 1 minute. Conan builds the many small libraries one after the other, mostly on one core. Its

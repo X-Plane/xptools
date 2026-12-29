@@ -1873,3 +1873,11 @@ Decision 210 adds the file that WED may not replace.
 - **On Windows** WED waits up to a second for a file that another program holds, as a virus scanner does for a moment.
 - **Cost:** each save reads the file once more, and the new one too. The checksum is only for telling versions apart, not against somebody who makes a fitting file on purpose.
 - **Reverse:** `FILE_checksum` in `FileUtils.cpp`, `LookAtMainFile` in `WED_Document.cpp`.
+
+## 217. WEDQtTest on Windows runs in parts on hidden desktops (2026-12-29, tests)
+
+- **Question:** the tests took over 40 minutes in CI on Windows, one after the other. Side by side they would take the focus and the mouse from each other, as Windows shows one desktop.
+- **Choice:** a desktop of its own for each part (`CreateDesktop`). The tests that use the clipboard, which all desktops share, are in one part.
+- **Not chosen:** a window station for each part, as its windows are never told to draw. Only the tests without windows side by side: nearly all have one.
+- **Cost:** the tests don't run on the desktop that a user sees. `WEDQtTest.exe` started by hand still does.
+- **Reverse:** `WINDOWS` in `test/qt/run_wed_tests_here.py`, and the step in `build_qt.yml`.

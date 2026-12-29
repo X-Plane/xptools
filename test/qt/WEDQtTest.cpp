@@ -401,8 +401,10 @@ static void		CheckClipboard(bool begins)
 	if (begins) before = GetClipboardSequenceNumber();
 	DWORD owner = 0;
 	GetWindowThreadProcessId(GetClipboardOwner(), &owner);
-	if (!begins && owner == GetCurrentProcessId() && GetClipboardSequenceNumber() != before && !kUseClipboard.contains(QTest::currentTestFunction()))
+	const bool may = kUseClipboard.contains(QTest::currentTestFunction());
+	if (!begins && owner == GetCurrentProcessId() && GetClipboardSequenceNumber() != before && !may)
 		QFAIL("uses the clipboard, so name it in kUseClipboard");
+	if (!begins && may) QGuiApplication::clipboard()->clear();		// Qt hands out the data only when another program asks, perhaps in a later test
 #endif
 }
 
@@ -6390,6 +6392,7 @@ private Q_SLOTS:
 			sConfirmAnswer = how != "Cancel";
 			for (int n = 1; n <= 3; ++n)
 			{
+				if (n == 2 && !protect.Works()) QSKIP("This user can replace protected files");		// a missing file is there now
 				Change(doc);
 				const QByteArray old = QFile::exists(main) ? ReadAll(main.toStdString()) : QByteArray();
 				const bool saved = doc.d->Save();
@@ -9498,7 +9501,8 @@ private Q_SLOTS:
 		const QString path = lib.dir.filePath("shed.obj");
 		QElapsedTimer clock;
 		clock.start();
-		for (int n = 0; n < 3000 && clock.elapsed() < 20000; ++n)
+		int n = 0;
+		for (; n < 3000 && clock.elapsed() < 20000; ++n)
 		{
 			WED_GetResourceMgr(doc.d)->Purge();
 			while (QFile::exists(path) && !QFile::remove(path)) { }
@@ -9517,6 +9521,7 @@ private Q_SLOTS:
 			writer.join();
 			QVERIFY2(Reads(doc, "lib/test/shed.obj"), qPrintable(QString("lost in round %1").arg(n)));
 		}
+		QVERIFY2(n >= 500, qPrintable(QString("only %1 rounds, that says nothing").arg(n)));
 	}
 
 	void fileOpensOnlyWhileItIsRead()						// a virus scanner or a copy program has held it until then, and it keeps its size and time

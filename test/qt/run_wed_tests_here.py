@@ -16,9 +16,6 @@ import concurrent.futures, glob, json, os, queue, re, shutil, signal, subprocess
 WINDOWS = sys.platform == "win32"
 if WINDOWS:
     import windows_desktop
-    from windows_desktop import one_starts
-else:
-    one_starts = threading.Lock()
 
 LOOK, STOP = [int(s) for s in os.environ.get("SILENCE", "105,135").split(",")]      # seconds without a line. The program's own limit is 120, and it says more.
 RESTARTS = 15
@@ -26,6 +23,7 @@ OPTIONS = ["-v1"]               # says which test begins. Behind the tests: the 
 if sys.platform == "darwin":
     OPTIONS.append("-nocrashhandler")       # Qt's own calls lldb, which may ask for a password. macOS writes a report anyway.
 
+interrupted = threading.Event()     # Ctrl+C, for the threads of the parts
 here = threading.local()        # for the thread of a part: its desktop, and what it has said
 
 def say(text):
@@ -98,14 +96,14 @@ def ask(program, *args, part=None):
     """The lines that the program answers. It runs no test for this."""
     try:
         limit = 20 if "-datatags" in args else 120          # that is asked in the last minute too, so less than that. --list is the first start of the program, and the Mac checks it then
-        with one_starts:
-            p = subprocess.Popen([program] + list(args), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, env=dict(os.environ, **({"WEDQTTEST_PART": part} if part else {})))
-        try:
-            answer = p.communicate(timeout=limit)[0]
-        finally:
-            p.kill()
-        if p.returncode:
-            raise subprocess.CalledProcessError(p.returncode, args)
+        p, kill = start([program] + list(args), part)
+        timer = threading.Timer(limit, kill)
+        timer.start()
+        answer = p.stdout.read()
+        code = p.wait()
+        timer.cancel()
+        if code:
+            raise subprocess.CalledProcessError(code, args)
         return answer.decode("utf-8", "surrogateescape").splitlines()
     except (OSError, subprocess.SubprocessError) as e:
         say("FAIL!  : the program doesn't answer %s: %s" % (" ".join(args), e))
@@ -113,12 +111,16 @@ def ask(program, *args, part=None):
 
 def tests_of(program, part=None):
     """As [class, name]"""
-    return [line.split("::") for line in ask(program, "--list", part=part) if "::" in line]
+    return [line.split("::") for line in ask(program, "--list", part=part) if re.fullmatch(r"\w+::\w+", line)]
 
-def start(args):
+def start(args, part=None):
+    """The program and what ends it with all that it has started. part: only for --list, as else the names say what runs."""
     env = dict(os.environ, WEDQTTEST_SAY_ROWS="1")
+    env.pop("WEDQTTEST_PART", None)
+    if part:
+        env["WEDQTTEST_PART"] = part
     if WINDOWS:
-        p = windows_desktop.Program(args, env, here.desktop)
+        p = windows_desktop.Program(args, env, getattr(here, "desktop", None))
         return p, p.kill
     p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, preexec_fn=os.setpgrp, env=env)
     def kill():
@@ -138,6 +140,7 @@ def run(program, tests, end):
             lines.put(line.decode("utf-8", "surrogateescape").rstrip("\r\n"))
         lines.put(None)
     threading.Thread(target=read, daemon=True).start()
+    entered = set()
     test, row, finished, crashed, failed, told, stopped, looked, last = None, "", False, False, False, False, False, False, time.monotonic()
     current = lambda: "%s(%s)" % (test, row) if test else "the start of the program, before the first test,"
     while True:
@@ -151,7 +154,7 @@ def run(program, tests, end):
                 say("HANG: %s has said nothing for %d s.%s" % (current(), silent, " The main thread:" if can_look else ""))
                 if can_look:
                     look(stack_of_running)
-            if silent > STOP or time.monotonic() > end:
+            if silent > STOP or time.monotonic() > end or interrupted.is_set():
                 stopped = True
                 break
             continue
@@ -162,24 +165,31 @@ def run(program, tests, end):
         m = re.match(r"^INFO   : \w+::(\w+)\(.*\) entering", line)
         if m:
             test, row = m[1], ""
+            entered.add(test)
         elif line.startswith("ROW    : "):
             row = line[9:]
         finished |= line.startswith("********* Finished testing")
         crashed |= line.startswith("CRASHED: ")
         failed |= line.startswith("FAIL!")
         told |= line.startswith("FAIL!") and " takes longer than " in line      # the program's own limit, which ends it
-        if time.monotonic() > end:
+        if time.monotonic() > end or interrupted.is_set():
             stopped = True
             break
     if stopped:
         kill()
     code = p.wait()
     if finished and not stopped:
-        if crashed or code < 0 or code and not failed:
+        if crashed or code < 0 or code > 255 or code and not failed:
             say("FAIL!  : the program crashed after its last test, exit code %d" % code)
             look(stack_of_crash, since)
+        missing = [t for t in tests if t.split(":")[0] not in entered]
+        if missing:
+            say("FAIL!  : NOT RUN, and the program doesn't say so: " + ", ".join(missing))
+            code = code or 1
         return None, code
-    if time.monotonic() > end:
+    if interrupted.is_set():
+        say("FAIL!  : interrupted in %s" % current())
+    elif time.monotonic() > end:
         say("FAIL!  : the time limit has come in %s" % current())
     elif stopped:
         say("FAIL!  : %s %s" % (current(), "is over, but the program doesn't end" if finished else "blocks the main thread"))
@@ -222,7 +232,7 @@ def run_all(program, all_tests, end):
                 if rows:
                     say("FAIL!  : NOT RUN: %d more rows of %s()" % (len(rows), test))
                 todo = todo[len(rows):]
-            if todo and (time.monotonic() > end or starts > RESTARTS):
+            if todo and (time.monotonic() > end or starts > RESTARTS or interrupted.is_set()):
                 say("FAIL!  : NOT RUN: %s and what is after it, %d in all" % (todo[0], len(todo)))
                 break
     return not bad
@@ -232,10 +242,17 @@ def run_part(program, name, tests, end):
     began, here.said, good = time.monotonic(), [], False
     try:
         here.desktop = windows_desktop.Desktop("WEDQtTest-" + name)
-        with tempfile.TemporaryDirectory(prefix="WEDQtTest-", dir=os.path.dirname(program), ignore_cleanup_errors=True) as folder:       # WED writes its log beside itself
+        folder = tempfile.mkdtemp(prefix="WEDQtTest-", dir=os.path.dirname(program))        # WED writes its log beside itself
+        try:
             for f in [program] + glob.glob(os.path.join(glob.escape(os.path.dirname(program)), "*.dll")):
                 os.link(f, os.path.join(folder, os.path.basename(f)))
             good = run_all(os.path.join(folder, os.path.basename(program)), tests, end)
+        finally:
+            for _ in range(50):                                     # a program that was killed is still there for a moment
+                shutil.rmtree(folder, ignore_errors=True)
+                if not os.path.exists(folder):
+                    break
+                time.sleep(0.1)
         here.desktop.close()
     except Exception as e:
         say("FAIL!  : part %s: %r" % (name, e))
@@ -256,10 +273,18 @@ def run_parts(program, all_tests, wanted, end):
     if sorted(t for p in parts.values() for t in p) != sorted(t for t in all_tests if not wanted or t[1] in wanted):
         say("FAIL!  : the parts together don't have each test once")
         return False
-    with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-        good = list(pool.map(lambda n: run_part(program, n.replace("/", "of"), parts[n], end), [n for n in names[:-1] if parts[n]]))
-    with concurrent.futures.ThreadPoolExecutor(1) as pool:
-        good += pool.map(lambda n: run_part(program, n, parts[n], end), [n for n in names[-1:] if parts[n]])
+    good = []
+    for at_once, some in ((jobs, names[:-1]), (1, names[-1:])):
+        with concurrent.futures.ThreadPoolExecutor(at_once) as pool:
+            done = [pool.submit(run_part, program, n.replace("/", "of"), parts[n], end) for n in some if parts[n]]
+            try:
+                while concurrent.futures.wait(done, timeout=1).not_done:        # without a limit Windows doesn't let Ctrl+C through
+                    pass
+            except KeyboardInterrupt:
+                interrupted.set()
+                pool.shutdown(cancel_futures=True)
+                return False
+            good += [d.result() for d in done]
     return all(good)
 
 def main():
