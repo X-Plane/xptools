@@ -9665,9 +9665,8 @@ private Q_SLOTS:
 			const QString pol = QRegularExpression("[\\w. ]+\\.pol").match(QString::fromLatin1(ReadAll((package + "Earth nav data/+40-080/+42-072.dsf").toStdString()))).captured();
 			QVERIFY(!pol.isEmpty());
 			const QByteArray text = ReadAll((package + pol).toStdString());
-			QVERIFY2(QRegularExpression(gOrthoExport ? "\\.dds\r?\n" : "\\.png\r?\n").match(text).hasMatch(), text.constData());
 			if (source.startsWith("photo") && gOrthoExport) QCOMPARE(pol, QString("photo.pol"));		// the image of the polygon itself comes after a .dds
-			if (old.contains(pol)) QCOMPARE(text, QByteArray(old[pol]).replace(gOrthoExport ? ".png" : ".dds", gOrthoExport ? ".dds" : ".png"));	// what the user wrote into it stays
+			if (old.contains(pol)) QCOMPARE(text, old[pol]);		// it can be the user's work, and its extension doesn't matter
 			for (bool packed : { true, false })
 			{
 				if (!packed && source == "photo.png" && gOrthoExport) continue;		// not right in X-Plane 11 without compressed textures, see decision 233
@@ -9693,7 +9692,7 @@ private Q_SLOTS:
 					break;
 				}
 			const QString of_hill = QRegularExpression("TEXTURE\\s+(.*?)\\s*\n").match(ReadAll((package + name_of + "_Hill.obj").toStdString())).captured(1);
-			QVERIFY2(QRegularExpression("TEXTURE_NOWRAP +" + QRegularExpression::escape(of_hill) + "\r?\n").match(text).hasMatch(), qPrintable("the terrain shows " + of_hill));
+			QVERIFY2(of_hill.endsWith(gOrthoExport ? ".dds" : ".png") && text.contains(' ' + of_hill.chopped(3).toUtf8()), qPrintable("the terrain shows " + of_hill));
 			QVERIFY(ReadAll((package + source).toStdString()) == users);
 			for (const QString& name : there)							// no picture is deleted or replaced beside another one
 				if (!name.endsWith(".pol") && !(gOrthoExport && there.size() == 2)) QVERIFY2(ReadAll((package + name).toStdString()) == old[name], qPrintable(name));
@@ -9702,6 +9701,83 @@ private Q_SLOTS:
 			if (gOrthoExport) for (const QString& name : there) old[name] = ReadAll((package + name).toStdString());
 		}
 		QCOMPARE(drawn, 6);
+#endif
+	}
+
+	// Which .pol each polygon of a DSF shows, by its first point
+	static QMap<QString, QString>	PolsOf(const QString& package)
+	{
+		string dsf = (package + "Earth nav data/+40-080/+42-072.dsf").toStdString();
+		char * in[] = { dsf.data() };
+		const QTemporaryDir dir;
+		QMap<QString, QString> all;
+		if (!DSF2Text(in, 1, dir.filePath("out.txt").toUtf8())) return all;
+		QStringList defs;
+		QString now;
+		for (const QString& line : QString::fromUtf8(ReadAll(dir.filePath("out.txt").toStdString())).split('\n'))
+			if (line.startsWith("POLYGON_DEF ")) defs += line.mid(12).trimmed();
+			else if (line.startsWith("BEGIN_POLYGON ")) now = defs.value(line.split(' ')[1].toInt());
+			else if (line.startsWith("POLYGON_POINT ") && !now.isEmpty()) all[line.split(' ')[2].left(6)] = std::exchange(now, QString());
+		return all;
+	}
+
+	void namesOfPicturesStay()										// whatever the order of the polygons. The pictures aren't written again, so with other names each would show the wrong one.
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget, ortho = gOrthoExport] { gExportTarget = before; gOrthoExport = ortho; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		gExportTarget = wet_xplane_1200;
+		gOrthoExport = 0;
+		const QString package = QString::fromStdString(gPackageMgr->ComputePath(doc.name, ""));
+		WED_Thing * world = WED_GetWorld(doc.d);
+		for (const char * name : { "photo", "photo_crop" })
+		{
+			QImage picture(64, 64, QImage::Format_RGB32);
+			picture.fill(strlen(name) == 5 ? Qt::red : Qt::blue);
+			QVERIFY(picture.save(package + name + ".png"));
+			QCOMPARE(AddTo(world, QByteArray(kPhoto).replace("photo.png", QByteArray(name) + ".png").replace("\"photo\"", '"' + QByteArray(name) + '"').replace("42.0", strlen(name) == 5 ? "42.0" : "42.05").constData()), string());
+		}
+		QVERIFY(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));
+		const auto pols = PolsOf(package);
+		QCOMPARE(pols.size(), 2);
+		QVERIFY(pols.first() != pols.last());
+		world->StartOperation("Order");
+		world->GetNthChild(1)->SetParent(world, 0);
+		world->CommitOperation();
+		QVERIFY(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));
+		QCOMPARE(PolsOf(package), pols);
+		QVERIFY2(sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
+#endif
+	}
+
+	void picturesOnADriveWithoutFileNumbers()						// some network drives. Each export took the picture of the last one for the user's, and made one more.
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget, ortho = gOrthoExport] { gExportTarget = before; gOrthoExport = ortho; gFileStepHook = nullptr; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		gExportTarget = wet_xplane_1200;
+		gOrthoExport = 0;
+		gFileStepHook = [](const char * step, const char *) { return !strcmp(step, "id"); };
+		const QString package = QString::fromStdString(gPackageMgr->ComputePath(doc.name, ""));
+		QImage picture(64, 64, QImage::Format_RGB32);
+		picture.fill(Qt::red);
+		QVERIFY(picture.save(package + "source.bmp") && picture.save(package + "other.png"));
+		const QByteArray other = ReadAll((package + "other.png").toStdString());
+		std::filesystem::last_write_time(std::filesystem::u8path((package + "other.png").toStdString()), std::filesystem::file_time_type::clock::now() - std::chrono::hours(2));
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), QByteArray(kPhoto).replace("photo.png", "source.bmp").constData()), string());
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), QByteArray(kPhoto).replace("photo.png", "source.bmp").replace("\"photo\"", "\"other\"").replace("42.0", "42.05").constData()), string());
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), QByteArray(kPhoto).replace("photo.png", "other.png").replace("\"photo\"", "\"third\"").replace("42.0", "42.1").constData()), string());
+		for (int n = 0; n < 3; ++n)
+		{
+			sAlerts.clear();
+			QVERIFY2(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true) && sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
+			QCOMPARE(QDir(package).entryList({ "*.png", "*.pol" }), QStringList({ "other.png", "other_crop.png", "other_crop.pol", "photo.png", "photo.pol", "third.png", "third.pol" }));
+			QVERIFY(ReadAll((package + "other.png").toStdString()) == other);
+		}
 #endif
 	}
 

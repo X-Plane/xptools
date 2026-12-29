@@ -437,7 +437,9 @@ bool FILE_is_same(const char * a, const char * b)
 
 file_id_t FILE_get_id(const char * path)
 {
-	return file_id(FILE_case_correct_path(path), true);
+	file_id_t id = file_id(FILE_case_correct_path(path), true);
+	if (id.second && file_step("id", path)) id.second = 0;		// what a drive without such numbers gives
+	return id;
 }
 
 // Whether a rename that reported an error is done all the same. id: of the file, from before

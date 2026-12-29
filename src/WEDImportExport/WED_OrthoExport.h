@@ -46,10 +46,7 @@ public:
 	string		warning;       // what is wrong with an export that goes on; empty if nothing is. It names the first of noPicture.
 	set<WED_Thing *>	noPicture;	// terrains whose orthophoto has its texture outside of the package
 	set<WED_Thing *>	outOfTile;	// lost their shape, as they have points too far outside their tile
-	set<pair<unsigned long long, unsigned long long> >	pictures;	// FILE_get_id of the images of all orthophotos and reference images of the document, which no export may replace
-	set<string>	orthoNames;		// where all new orthophotos of the document would go if nothing was in the way, in lower case
-	map<string, string>	orthoPaths;	// from these names, in their own case, to where they do go in this export
-	bool		picturesKnown;
+	map<string, string>	orthoPaths;	// for each new orthophoto of the document: where it would go if nothing was in the way, and where it goes. Empty until the first one is exported.
 	const vector<WED_TerPlacement *>&	GetTerrains(IResolver * resolver);	// all that aren't hidden in the document. Collected once.
 private:
 	vector<WED_TerPlacement *>	terrains;

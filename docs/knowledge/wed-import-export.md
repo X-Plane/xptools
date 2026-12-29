@@ -250,14 +250,16 @@ from `sim/require_*` properties (`GetShowForObjID`/`GetShowForFacID`).
 Orthophoto export (`WED_ExportOrtho`) runs in the middle of DSF export for any
 `WED_DrapedOrthophoto` whose resource is still an image (`IsNew()`). It cuts the UV-bounded part
 of the source image into `<dir>/<polygon name>.dds` (or `.png` when `gOrthoExport` is 0),
-or `<polygon name>_crop` if that name is taken (`ortho_export_path`, decisions 226 and 233; the `.pol` and a terrain's `.obj` use it too),
+or `<polygon name>_crop` if that name is taken (`name_orthos`, decisions 226 and 233; the `.pol` and a terrain's `.obj` use it too),
 regenerating only when the source image is not older than the output. A name is taken if
-- the file is an image of any new orthophoto or reference image of the document, whatever path or link leads to it (`FILE_get_id`), or
+- the file is an image of any new orthophoto or reference image of the document, whatever path or link leads to it (`FILE_get_id`; by name on a drive without file numbers), or
 - there is a picture of that name with **another** of the extensions `.ktx2`, `.dds`, `.png`, `.bmp`. X-Plane drops the extension that a `.pol` or `.obj` names, and takes the first of these four that
   exists, whatever their dates. If textures aren't compressed, which X-Plane 11 can be set to, `.png` comes before `.dds`. So never write a picture beside one of the same name.
-  The polygon's own image is no obstacle if it comes later in that order: `photo.dds` is made of `photo.png`.
+  Only the polygon's own `.png` or `.bmp` is no obstacle for a `.dds`: `photo.dds` is made of `photo.png`.
 
-It writes a `.pol` **only if none exists**. If the old one names the same picture with the extension of the other setting, `correct_pol` changes only that extension. So later decal or other changes do not update an existing `.pol`. It needs the
+All names are given out at the first orthophoto of an export, sorted. If they depended on the hierarchy, two polygons could swap theirs, and the pictures wouldn't be written again.
+
+It writes a `.pol` **only if none exists**. Its extension may be that of the other setting, which doesn't matter. So later decal or other changes do not update an existing `.pol`. It needs the
 height of the picture for that, so a picture that is up to date but can't be read stops the export. It then
 temporarily rescales UVs inside a `StartOperation("Norm Ortho")` that the DSF exporter later
 `AbortOperation()`s. Because regeneration is keyed on file dates only, reshaping the polygon

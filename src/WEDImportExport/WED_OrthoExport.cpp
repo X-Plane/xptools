@@ -63,6 +63,7 @@
 
 #include "tesselator.h"
 #include <time.h>
+#include <algorithm>
 #include <sstream>
 #include <iostream>
 
@@ -72,7 +73,7 @@
 
 extern int gOrthoExport;
 
-DSF_export_info_t::DSF_export_info_t(IResolver* resolver) : DockingJetways(true), resourcesAdded(false), allTilesDone(false), picturesKnown(false), terrainsKnown(false)
+DSF_export_info_t::DSF_export_info_t(IResolver* resolver) : DockingJetways(true), resourcesAdded(false), allTilesDone(false), terrainsKnown(false)
 
 {
 	orthoImg.data = NULL;
@@ -195,101 +196,117 @@ static string cannot_write(const string& path)
 
 static const char * picture_ext()		{ return gOrthoExport ? ".dds" : ".png"; }
 
-// Where the picture and the .pol of a new orthophoto go in the package, without the extension. r: its image
-static string ortho_export_path(WED_DrapedOrthophoto* orth, IResolver* resolver, const string& pkg, DSF_export_info_t* export_info, const string& r)
+// Where the picture and the .pol of a new orthophoto go in the package if nothing is in the way, without the extension
+static string own_path(WED_DrapedOrthophoto* orth, const string& image)
 {
 	// can't use the image name any more to determine the .pol/.dds names, as the same image could be used for multiple Orthos.
 	// So we assume the 'Name" contains the image name plus some suffix to make it unique
-	auto own_path = [](WED_DrapedOrthophoto* o, const string& image)
-	{
-		string name;
-		o->GetName(name);
-		string p(FILE_get_dir_name(image) + FILE_get_file_name_wo_extensions(name));
-		if (p.compare(0, 3, "DEV") == 0 && (p[3] == '/' || p[3] == '\\') )  // source img is in DEV folder (LR convention for non-installer source art)
-			p.erase(0, 4);
-		return p;
-	};
-	auto lower = [](string s)
-	{
-		for (auto& c : s) c = tolower((unsigned char) c);
-		return s;
-	};
-	const string own = own_path(orth, r);
-	auto known = export_info->orthoPaths.find(own);
-	if (known != export_info->orthoPaths.end()) return known->second;
+	string name;
+	orth->GetName(name);
+	string path(FILE_get_dir_name(image) + FILE_get_file_name_wo_extensions(name));
 
-	if (!export_info->picturesKnown)
-	{
-		export_info->picturesKnown = true;
-		auto add = [&](const string& image) { export_info->pictures.insert(FILE_get_id((pkg + image).c_str())); };
-		string image;
-		vector<WED_DrapedOrthophoto*> orthos;
-		CollectRecursive(WED_GetWorld(resolver), back_inserter(orthos), TakeAlways, TakeAlways, WED_DrapedOrthophoto::sClass);
-		for (auto o : orthos)
-			if (o->IsNew())
-			{
-				o->GetResource(image);
-				add(image);
-				export_info->orthoNames.insert(lower(own_path(o, image)));
-			}
-		vector<WED_OverlayImage*> references;
-		CollectRecursive(WED_GetWorld(resolver), back_inserter(references), TakeAlways, TakeAlways, WED_OverlayImage::sClass);
-		for (auto o : references)
-		{
-			o->GetImage(image);
-			add(image);
-		}
-		export_info->pictures.erase(file_id_t(0, 0));		// those that are missing
-	}
-	const file_id_t own_image = FILE_get_id((pkg + r).c_str());
-	auto is_taken = [&](const string& file)
-	{
-		if (file + picture_ext() == r || export_info->pictures.count(FILE_get_id((pkg + file + picture_ext()).c_str()))) return true;
-		// X-Plane drops the extension that a .pol or .obj names, and takes the first of these that is there. .png goes before .dds if the user has turned off compressed textures (X-Plane 11).
-		bool after = false;
-		for (const char * ext : { ".ktx2", ".dds", ".png", ".bmp" })
-			if (!strcmp(ext, picture_ext()))
-				after = true;
-			else if (FILE_exists((pkg + file + ext).c_str()) && !(after && own_image.second && FILE_get_id((pkg + file + ext).c_str()) == own_image))	// photo.dds is fine beside the photo.png that it is made of
-				return true;
-		return false;
-	};
-	string path = own;
-	while (is_taken(path) || (path != own && export_info->orthoNames.count(lower(path))))
-		path += "_crop";
-	export_info->orthoNames.insert(lower(path));		// a polygon with another name goes elsewhere
-	export_info->orthoPaths[own] = path;
+	if (path.compare(0, 3, "DEV") == 0 && (path[3] == '/' || path[3] == '\\') )  // source img is in DEV folder (LR convention for non-installer source art)
+		path.erase(0, 4);
 	return path;
 }
 
-// If a .pol names this picture with the extension that the other setting for orthophotos gives it, only the extension is changed: the rest can be the user's work.
-// Returns false if that can't be written.
-static bool correct_pol(const string& pol, const string& picture)
+static string lower(string s)
 {
-	const string old_ext = gOrthoExport ? ".png" : ".dds";
-	string text;
-	FILE * fi = fopen(pol.c_str(), "rb");
-	if (!fi) return true;
-	FILE_read_file_to_string(fi, text);
-	fclose(fi);
+	for (auto& c : s)
+		c = c == '\\' ? '/' : tolower((unsigned char) c);
+	return s;
+}
 
-	for (size_t line = 0, end; line < text.size(); line = end + 1)
+// Pictures of the user, whatever path or link leads to them. By their names on a drive that has no numbers for its files.
+struct picture_set {
+	set<file_id_t>	ids;
+	set<string>		names;
+
+	void	insert(const string& pkg, const string& image)
 	{
-		end = min(text.find_first_of("\r\n", line), text.size());
-		const size_t word = text.find_first_not_of(" \t", line), space = text.find_first_of(" \t", word);
-		if (space >= end) continue;
-		const string command = text.substr(word, space - word);
-		if (command != "TEXTURE" && command != "TEXTURE_NOWRAP") continue;
-		const size_t name = text.find_first_not_of(" \t", space), name_end = text.find_last_not_of(" \t", end - 1) + 1;
-		if (name >= end || strcasecmp(text.substr(name, name_end - name).c_str(), (picture + old_ext).c_str())) return true;
-
-		fi = fopen(pol.c_str(), "r+b");
-		if (!fi) return false;
-		bool written = fseek(fi, name_end - old_ext.size(), SEEK_SET) == 0 && fputs(picture_ext(), fi) >= 0;	// as long as the old one
-		if (fclose(fi) != 0) written = false;
-		return written;
+		const file_id_t id = FILE_get_id((pkg + image).c_str());
+		if (id.second) ids.insert(id);
+		names.insert(lower(image));
 	}
-	return true;
+	bool	has(const string& pkg, const string& file) const
+	{
+		const file_id_t id = FILE_get_id((pkg + file).c_str());
+		return id.second ? ids.count(id) : names.count(lower(file));
+	}
+};
+
+// Finds a name for each new orthophoto of the document, in the order of their own names: if it depended on the hierarchy, two could swap names, and each would show
+// the other's picture from the last export. out_paths: from own_path to where they go.
+static void name_orthos(IResolver* resolver, const string& pkg, map<string, string>& out_paths)
+{
+	picture_set					users;		// images of the document, which no export may replace
+	map<string, picture_set>	sources;	// those of the orthophotos with this own_path
+	set<string>					used;
+	string						image;
+
+	vector<WED_DrapedOrthophoto*> orthos;
+	CollectRecursive(WED_GetWorld(resolver), back_inserter(orthos), TakeAlways, TakeAlways, WED_DrapedOrthophoto::sClass);
+	for (auto o : orthos)
+		if (o->IsNew())
+		{
+			o->GetResource(image);
+			const string own = own_path(o, image);
+			users.insert(pkg, image);
+			sources[own].insert(pkg, image);
+			used.insert(lower(own));
+		}
+	vector<WED_OverlayImage*> references;
+	CollectRecursive(WED_GetWorld(resolver), back_inserter(references), TakeAlways, TakeAlways, WED_OverlayImage::sClass);
+	for (auto o : references)
+	{
+		o->GetImage(image);
+		users.insert(pkg, image);
+	}
+
+	map<string, set<string> > folders;		// FILE_exists reads the whole folder for each file that isn't there
+	auto exists = [&](const string& file)
+	{
+		const string dir = FILE_get_dir_name(file), name = FILE_get_file_name(file);
+		auto f = folders.find(dir);
+		if (f == folders.end())
+		{
+			vector<string> all;
+			const FILE_case_correct_path real((pkg + dir).c_str());
+			FILE_get_directory((const char *) real, &all, &all);
+			f = folders.emplace(dir, set<string>()).first;
+			for (auto& a : all) f->second.insert(lower(a));
+		}
+		return f->second.count(lower(name)) || (std::any_of(name.begin(), name.end(), [](char c) { return c & 0x80; }) && FILE_exists((pkg + file).c_str()));
+	};
+	for (auto& s : sources)
+	{
+		auto is_taken = [&](const string& path)
+		{
+			if (exists(path + picture_ext()) && users.has(pkg, path + picture_ext())) return true;
+			// X-Plane drops the extension that a .pol or .obj names, and takes the first of these that is there. So a .dds is fine beside the .png or .bmp that it is made of.
+			// (Not in X-Plane 11 if the user has turned off compressed textures: then .png goes before .dds.)
+			for (string ext : { ".ktx2", ".dds", ".png", ".bmp" })
+				if (ext != picture_ext() && exists(path + ext) && !(gOrthoExport && (ext == ".png" || ext == ".bmp") && s.second.has(pkg, path + ext)))
+					return true;
+			return false;
+		};
+		string path = s.first;
+		while (is_taken(path) || (path != s.first && used.count(lower(path))))
+			path += "_crop";
+		used.insert(lower(path));
+		out_paths[s.first] = path;
+	}
+}
+
+// The same for one orthophoto. r: its image
+static string ortho_export_path(WED_DrapedOrthophoto* orth, IResolver* resolver, const string& pkg, DSF_export_info_t* export_info, const string& r)
+{
+	if (export_info->orthoPaths.empty())
+		name_orthos(resolver, pkg, export_info->orthoPaths);
+	const string own = own_path(orth, r);
+	auto p = export_info->orthoPaths.find(own);
+	DebugAssert(p != export_info->orthoPaths.end());
+	return p == export_info->orthoPaths.end() ? own : p->second;
 }
 
 int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const string& pkg, DSF_export_info_t* export_info, string& r)
@@ -525,11 +542,6 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 			export_info->error = "The file " + absPathDDS + " cannot be read. Delete it and export again.";
 			return -1;
 		}
-	}
-	else if (!correct_pol(absPathPOL, FILE_get_file_name(relativePath)))
-	{
-		export_info->error = cannot_write(absPathPOL);
-		return -1;
 	}
 
 	orth->StartOperation("Norm Ortho");
