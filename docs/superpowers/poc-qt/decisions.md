@@ -407,7 +407,7 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
 - **Colours:** at start-up GNOME's light or dark is now right without help. The old workaround for changes, `setColorScheme`, does nothing with this theme. Now one
   function, `TakeColorsOfStyle`, does it for GNOME and for KDE without colours in its settings. With the latter the portal says light or dark, no longer the name.
 - **A portal that ends while its picker is open**, or loses its name to another: Qt would wait for ever, and WED hang. `ExecFileDialog` ends that.
-- **A portal that answers before Qt listens,** as one that fails at once, while WED is busy: the same, and Qt's own dialog comes.
+- **A portal that answers before Qt listens,** as KDE's does if its backend is gone: the same, and Qt's own dialog comes. WED asks the portal if its request is still open, as the answer can be that to another one.
 - **A portal that can't show its picker** (it refuses, its backend fails, it ends, or it "accepts" without a file): a line in the log, and Qt's own dialog instead. Else "Choose X-Plane
   folder" would do nothing, without a word. We can't tell this from a user who closes the picker, except by the time: half a second. A failure that takes longer counts as cancelled.
 - **Qt's own dialog from the start**, all else as before:
