@@ -114,7 +114,9 @@ def test_library_panel(scratch):
     check("the canvas is in its place in the full image, and not black", off < 1 and len(set(canvas)) > 10)
 
     # From the top, the strip has a button for the library, the preview, and the hierarchy, which is a tab behind the library
-    before, buttons = width(), find_strip(scratch, "left")
+    opened, buttons = width(), find_strip(scratch, "left")
+    before = width()                                                    # Restore Frames, in there, gives the properties the width from the file, not that of the user's layout
+    print("the canvas was %d wide, and is %d after Restore Frames" % (opened, before))
     check("the strip has three buttons", len(buttons) == 3)
     for b in buttons: click(*b)                                         # with the library gone, the hierarchy is in front
     check("clicks on the strip hide all panels", width() > before + 100)
