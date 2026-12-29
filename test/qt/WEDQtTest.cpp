@@ -11749,7 +11749,7 @@ private Q_SLOTS:
 		};
 		const vector<string> found = ThingsInLines(text(true).toStdString()), expect = ThingsInLines(text(false).toStdString());
 		QVERIFY(!expect.empty());
-		for (size_t n = 0; n < std::min(found.size(), expect.size()); ++n) QCOMPARE(found[n], expect[n]);
+		for (size_t n = 0; n < qMin(found.size(), expect.size()); ++n) QCOMPARE(found[n], expect[n]);
 		QCOMPARE(found.size(), expect.size());
 	}
 	void dsfToolFusedNumbers()											// the numbers of nodes in the text of DSFTool
