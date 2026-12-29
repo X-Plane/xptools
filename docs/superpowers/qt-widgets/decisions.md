@@ -2073,7 +2073,8 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** a dialog is the tool's while its job is current. All others are shown and take no queued answer. A job goes on for two ticks of the timer (20 ms) after the tool's reply, as some
   tools cause a dialog only from the event loop.
 - **No switch for runs without a person:** no tool needs one. What can still wait for a person: `--package` with a package that asks something, and failed asserts between two tools. Tools say "busy" then.
-- **Stays:** what a person does just while a tool runs is answered automatically.
+- **Save or discard is the exception:** it is answered only while code of the tool is on the stack. While a job waits in the event loop, a person who closes a changed package gets the dialog, and a queued "discard" stays queued.
+- **Stays:** other questions that a person causes just while a job is current are answered automatically.
 - **Reverse:** call `WED_MCPHeadless_Install` in `WED_MCP_Start` and `WED_MCPHeadless_Remove` in `WED_MCP_Stop`, not for each job in `WED_MCPServer.cpp`.
 
 ## 241. Lists in the properties can be seen, and opened with the keyboard (2026-12-29, user's review)
@@ -2091,11 +2092,11 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** Tab went from cell to cell in the properties, and from the last to the first, so one couldn't get back to the hierarchy. The map kept every Tab too, though it has no use for it.
 - **Choice:** without an open field, Tab and Shift+Tab leave the table. The arrows go from cell to cell. In an open field Tab still saves and goes to the next cell, as in the old WED.
 - **The ring:** map, search, list of libraries and tree of the library, search and tree of the hierarchy, mode tabs, table (or texture editor), then the titles of panels that are behind each other, map. Panels that are closed or behind another one are left out.
-- **Tab of our own in a window with panels:** Qt's went past the search fields, as the panels have a focus proxy for clicks. It is Qt's order, without the widgets that have a proxy.
+- **It is Qt's own Tab.** It went past the search fields, as the panels had a focus proxy, so that a click on a title goes to the list. Now the panel hands the focus on when it gets it (`XWinQtDock::focusInEvent`).
 - **The map takes part:** its tools have keys, and else one would get there only with the mouse. It doesn't show that it has the keyboard; it didn't before either.
-- **A floating panel** has a ring of its own, and Tab in the main window leaves it out, as with any two windows. Qt's own Tab gets stuck there.
+- **A floating panel** has a ring of its own, and Tab in the main window leaves it out, as with any two windows. Qt does that by itself.
 - **On a Mac** the system's setting for keyboard navigation counts. By default Tab goes to texts and lists only.
-- **Reverse:** `setTabKeyNavigation` in `WED_PropertyView`; the last line of `XWinQtImpl::SendKey`; `FocusNextIn` in `XWinPanels.qt.cpp`.
+- **Reverse:** `setTabKeyNavigation` in `WED_PropertyView`; `LeaveContent` in `XWinQtImpl::SendKey`.
 
 ## 243. Panels can be put beside each other (2026-12-29, user's review)
 

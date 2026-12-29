@@ -232,8 +232,8 @@ WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_Li
 	column->addWidget(mWidgets->packs);
 	column->addWidget(list);
 
-	box->setFocusProxy(list);
 	window->AddPanel("library", "Library", xwin_panel_left, PANEL_WIDTH, box);
+	XQt_SetPanelFocus(box, list);
 	mWidgets->focus.reset(new GUI_QtFocus(parent, box));
 
 	WED_LibraryPreviewWidget * preview = mWidgets->preview = new WED_LibraryPreviewWidget(res_mgr, tex_mgr);

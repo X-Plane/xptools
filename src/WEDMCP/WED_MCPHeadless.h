@@ -35,12 +35,15 @@
 
 	At all other times the dialogs are shown as in any WED, and take no preset: a person can use the same WED by hand, and
 	would lose work if a "discard" of an agent answered them.  The server installs and removes the hooks for each job.
+	The question to save or discard is answered only while code of the tool itself is on the stack.  All tools that close
+	something ask it there, so what comes from the event loop during a job is a person who closes a window.
 
 	Answers come from a FIFO of presets set by the agent, or a conservative default that never destroys work:
 	alerts are OK'd, confirms and save/discard are cancelled, file pickers are cancelled.
 */
 
-void	WED_MCPHeadless_Install(void);
+// in_tool: code of the tool is on the stack, its handler or a continuation. False: its job goes on, but the event loop runs.
+void	WED_MCPHeadless_Install(bool in_tool);
 void	WED_MCPHeadless_Remove(void);
 
 // Sequence number that the next recorded dialog will get.

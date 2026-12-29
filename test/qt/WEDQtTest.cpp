@@ -25139,6 +25139,57 @@ private Q_SLOTS:
 #endif
 	}
 
+	void mcpLeavesClosingToTheUser_data()
+	{
+		QTest::addColumn<QString>("how");
+		for (const char * how : { "close box", "Ctrl+W", "Exit" }) QTest::newRow(how) << how;
+	}
+	void mcpLeavesClosingToTheUser()						// while a job is current, but WED is in its event loop
+	{
+#if HAS_GATEWAY
+		QFETCH(QString, how);
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		WED_WriteProperty({ doc.Find("Tower") }, "Name", ValueFor(doc.Find("Tower"), "Name", "Changed"));
+		Front(doc);
+		MCP mcp(mStart);
+		QVERIFY(mcp.port);
+		QVERIFY(!mcp.Call("set_dialog_answers", R"({"answers": [{"kind": "save_discard", "answer": "discard"}]})").isMember("error"));
+
+		int boxes = 0;
+		bool closed = false;
+		QTimer watch, close;
+		connect(&watch, &QTimer::timeout, [&]
+		{
+			QMessageBox * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if (!box || !box->isVisible()) return;
+			++boxes;
+			box->escapeButton()->click();
+		});
+		connect(&watch, &QTimer::timeout, WakeLoops);
+		watch.start(20);
+		const auto native = qScopeGuard([had = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs)] { QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, had); });
+		if (APL) QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+		connect(&close, &QTimer::timeout, [&]
+		{
+			if (closed || !gPlatformModalHooks) return;			// the tool has replied, and its result isn't delivered yet
+			closed = true;
+			close.stop();
+			if (how == "close box")		CloseBox(doc.w);
+			else if (how == "Ctrl+W")	doc.Key(Qt::Key_W, Qt::ControlModifier);
+			else						doc.w->DispatchHandleCommand(gui_Quit);		// it has no key: Ctrl+Q is Orthogonalize
+		});
+		close.start(1);
+		const Json::Value r = mcp.Call("get_state");
+		QVERIFY(closed);
+		QTRY_COMPARE(boxes, 1);
+		QVERIFY(doc.IsOpen() && doc.d->IsDirty());
+		QVERIFY2(!r.isMember("error") && !r.isMember("alerts"), r.toStyledString().c_str());
+		QCOMPARE(mcp.Queued(), 1);
+#endif
+	}
+
 	void mcpAnswersWhatToolsCause()							// also what they cause only later, from the event loop
 	{
 #if HAS_GATEWAY
@@ -25182,6 +25233,11 @@ private Q_SLOTS:
 		Json::Value r = mcp.Call("execute_command", close);
 		QCOMPARE(r["alerts"].size(), 1u);
 		QCOMPARE(r["alerts"][0]["answer"].asString(), string("cancel"));
+		QVERIFY(doc.IsOpen());
+		Front(doc);
+		Hierarchy(doc).Click("Tower");						// a shortcut in a panel is Qt's
+		r = mcp.Call("key", R"({"key": "w", "modifiers": ["ctrl"], "doc": ")" + doc.name + "\"}");
+		QVERIFY2(r["alerts"].size() == 1, r.toStyledString().c_str());
 		QVERIFY(doc.IsOpen());
 		mcp.Call("set_dialog_answers", R"({"answers": [{"kind": "save_discard", "answer": "discard"}]})");
 		r = mcp.Call("execute_command", close);
@@ -25642,7 +25698,7 @@ private Q_SLOTS:
 			const QPoint middle = p.table->mapTo(p.dock->widget(), p.table->rect().center());
 			const bool texture = p.texture->isVisible();
 			QWidget * front = p.dock->widget()->childAt(middle);
-			if (texture == p.table->isVisible() || (front == p.texture || p.texture->isAncestorOf(front)) != texture || p.dock->widget()->focusProxy() != (texture ? static_cast<QWidget *>(p.texture) : p.table)) return -1;
+			if (texture == p.table->isVisible() || (front == p.texture || p.texture->isAncestorOf(front)) != texture) return -1;
 			return int(texture);
 		};
 		QCOMPARE(shows_texture(), 0);
@@ -25654,6 +25710,8 @@ private Q_SLOTS:
 			p.Mode(n);
 			QCOMPARE(p.commands.all, vector<int>(1, commands[n]));
 			QCOMPARE(p.mode->currentIndex(), n);
+			p.dock->setFocus();								// as a click on its title does
+			QVERIFY(QApplication::focusWidget() == (n == tab_Texture ? p.texture->focusProxy() : p.table));
 			QCOMPARE(shows_texture(), int(n == tab_Texture));
 		}
 
@@ -27143,6 +27201,10 @@ private Q_SLOTS:
 
 		im->content->setFocus();
 		QCOMPARE(key(GUI_KEY_DELETE, GUI_VK_DELETE), int(xwin_key_no_panel));
+		QCOMPARE(key(GUI_KEY_TAB, GUI_VK_TAB), int(xwin_key_no_panel));		// the tool asks WED first
+		QVERIFY(im->focusWidget() == im->content && !doc.w->LeaveContent(GUI_VK_TAB, gui_ControlFlag) && !doc.w->LeaveContent(GUI_VK_M, 0));
+		QVERIFY(doc.w->LeaveContent(GUI_VK_TAB, 0));
+		QVERIFY(im->focusWidget() != im->content);
 
 		// The widget goes away with the press
 		TestPanel p(doc);

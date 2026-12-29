@@ -286,7 +286,7 @@ int		ConfirmMessage(const char * inMsg, const char * proceedBtn, const char * ca
 
 int DoSaveDiscardDialog(const char * inMessage1, const char * inMessage2)
 {
-	if (gPlatformModalHooks) return gPlatformModalHooks->save_discard(inMessage1, inMessage2);
+	if (gPlatformModalHooks && gPlatformModalHooks->save_discard) return gPlatformModalHooks->save_discard(inMessage1, inMessage2);
 	if (!CanShow()) return close_Cancel;
 	QMessageBox box;
 #if APL

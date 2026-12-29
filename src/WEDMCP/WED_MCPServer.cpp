@@ -116,6 +116,8 @@ private:
 	bool	IsSafePoint(void) const;
 	void	SnapshotCacheKeys(vector<long long>& keys) const;
 	void	DeliverResult(void);
+	void	EnterTool(void)		{ mInHandler = true;	WED_MCPHeadless_Install(true); }
+	void	LeaveTool(void)		{ mInHandler = false;	WED_MCPHeadless_Install(false); }
 
 	httplib::Server				mHTTP;
 	std::thread					mListenThread;
@@ -518,11 +520,11 @@ void	WED_MCPServer::TimerFired(void)
 	{
 		vector<std::function<bool()> > run;
 		run.swap(mContinuations);
-		mInHandler = true;
+		EnterTool();
 		for(int n = 0; n < run.size(); ++n)
 			if (!run[n]())
 				mContinuations.push_back(run[n]);
-		mInHandler = false;
+		LeaveTool();
 	}
 
 	if (mCurrent)
@@ -558,15 +560,14 @@ void	WED_MCPServer::TimerFired(void)
 		return;
 
 	mCurrent = job;
-	WED_MCPHeadless_Install();
 	job->alert_seq = WED_MCPHeadless_NextSeq();
 	if (job->tool->read_only)
 		SnapshotCacheKeys(job->cache_keys);
 
 	WED_MCPCall call(job);
-	mInHandler = true;
+	EnterTool();
 	job->tool->handler(call, job->args);
-	mInHandler = false;
+	LeaveTool();
 	GUI_Timer::Start(TIMER_INTERVAL);
 }
 

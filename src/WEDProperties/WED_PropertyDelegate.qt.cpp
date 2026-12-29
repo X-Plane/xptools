@@ -553,7 +553,7 @@ static QVariant	ForModel(const PropertyVal_t& val)
 static bool	HasList(const QModelIndex& at)
 {
 	WED_PropertyCell cell;
-	if (!(at.flags() & Qt::ItemIsEditable) || !ModelOf(at)->GetCell(at, cell)) return false;
+	if (!ModelOf(at)->GetCell(at, cell) || !cell.can_edit) return false;
 	return cell.info.prop_kind == prop_Enum || cell.info.prop_kind == prop_EnumSet || cell.info.prop_kind == prop_RoadType;
 }
 

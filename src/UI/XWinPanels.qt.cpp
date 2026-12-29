@@ -18,35 +18,22 @@
 #include <QOpenGLWidget>
 #include <QPixmap>
 #include <QPointer>
-#include <QStyleHints>
 #include <QTabBar>
 #include <QToolBar>
 #include <QToolButton>
 #include <QWindow>
 
-// Tab for a window with panels, else as Qt's own. That one
-// - also stops at a container with a focus proxy. Our panels have one, for clicks: their list. So Tab would go to the list at once, past the search field above it.
-// - goes through the widgets of floating panels too, but the keyboard stays with the window that has it. So the next Tab would begin at the same widget again.
-static bool	FocusNextIn(QWidget * window, bool next)
-{
-	const int policy = QGuiApplication::styleHints()->tabFocusBehavior() == Qt::TabFocusAllControls ? Qt::TabFocus : Qt::StrongFocus;		// as Qt
-	QWidget * from = window->focusWidget() ? window->focusWidget() : window;
-	for (QWidget * w = from; (w = next ? w->nextInFocusChain() : w->previousInFocusChain()) != from; )
-		if (w->window() == window && (w->focusPolicy() & policy) == policy && !w->focusProxy() && w->isVisibleTo(window) && w->isEnabled())
-		{
-			w->setFocus(next ? Qt::TabFocusReason : Qt::BacktabFocusReason);
-			return true;
-		}
-	return false;
-}
-
 // On Wayland, Qt moves a panel with a drag, so a nested event loop runs inside one of these events. Elsewhere this does no harm.
 class XWinQtDock : public QDockWidget {
 public:
 	XWinQtDock(XWinQtImpl * im) : QDockWidget(im), mImpl(im) { }
+
+	QPointer<QWidget>	takes_focus;		// when we get it. Not a focus proxy of Qt: Tab would stop there too, and miss what is before this one
 protected:
 	bool	event(QEvent * e) override
 	{
+		// A floating panel that is active for the first time. Qt would choose the first widget for Tab.
+		if (e->type() == QEvent::WindowActivate && QApplication::activeWindow() == this && !focusWidget() && takes_focus) takes_focus->setFocus(Qt::ActiveWindowFocusReason);
 		if (e->type() != QEvent::MouseMove || !(static_cast<QMouseEvent *>(e)->buttons() & Qt::LeftButton))
 			return QDockWidget::event(e);
 		XWinQtKeep keep(mImpl);			// also keeps us, a child
@@ -63,14 +50,14 @@ protected:
 		}
 		return result;
 	}
-	bool	focusNextPrevChild(bool next) override		{ return isWindow() ? FocusNextIn(this, next) : QDockWidget::focusNextPrevChild(next); }
+	void	focusInEvent(QFocusEvent * e) override		{ if (takes_focus) takes_focus->setFocus(e->reason()); }
 private:
 	XWinQtImpl *	mImpl;
 };
 
-bool	XWinQtImpl::focusNextPrevChild(bool next)
+void	XQt_SetPanelFocus(QWidget * panel, QWidget * takes)
 {
-	return panels.empty() ? QMainWindow::focusNextPrevChild(next) : FocusNextIn(this, next);
+	if (XWinQtDock * dock = dynamic_cast<XWinQtDock *>(panel->parentWidget())) dock->takes_focus = takes;
 }
 
 XWinQtImpl *	XQt_WindowAround(QWidget * widget)
@@ -115,11 +102,7 @@ void	XWinQtImpl::SettlePanels(bool restored)
 	XWinQtKeep keep(this);
 	if (!owner) return;
 	for (const Panel& p : panels)
-		if (!IsCovered(p.dock))
-		{
-			p.dock->widget()->setVisible(true);			// first, as only then it can take the focus
-			p.dock->setFocusProxy(p.dock->widget());
-		}
+		if (!IsCovered(p.dock)) p.dock->widget()->setVisible(true);		// first, as only then it can take the focus
 
 	QWidget * focus = focusWidget();
 	QTabBar * bar = qobject_cast<QTabBar *>(focus);
@@ -129,17 +112,13 @@ void	XWinQtImpl::SettlePanels(bool restored)
 		{
 			next = content;
 			for (QDockWidget * dock : tabifiedDockWidgets(p.dock))
-				if (!dock->isHidden() && !IsCovered(dock)) next = dock;
+				if (!dock->isHidden() && !IsCovered(dock)) next = static_cast<XWinQtDock *>(dock)->takes_focus;
 		}
 	if (next) next->setFocus();
 	if (!owner) return;
 
 	for (const Panel& p : panels)
-		if (IsCovered(p.dock))
-		{
-			p.dock->widget()->setVisible(false);
-			p.dock->setFocusProxy(nullptr);				// it stays visible for Qt, so Tab would go through it to a list or field in there
-		}
+		if (IsCovered(p.dock)) p.dock->widget()->setVisible(false);
 }
 
 void	XWin::AddPanel(const char * id, const char * title, int side, int width, QWidget * widget, double share, const char * behind)
@@ -151,13 +130,13 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 		if (behind && p.dock->objectName() == QString::fromUtf8(behind)) front = p.dock;
 	DebugAssert(!behind || front);
 	const Qt::DockWidgetArea area = front ? im->dockWidgetArea(front) : side == xwin_panel_left ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea;
-	QDockWidget * dock = new XWinQtDock(im);
+	XWinQtDock * dock = new XWinQtDock(im);
 	dock->setObjectName(QString::fromUtf8(id));		// the layout knows it by this
 	dock->setWindowTitle(QString::fromUtf8(title));
 	dock->setWidget(widget);
 	// A click on what takes no focus itself, the title too, gives it to the panel. So it also ends an edit in WED's own panes.
 	dock->setFocusPolicy(Qt::ClickFocus);
-	dock->setFocusProxy(widget);
+	dock->takes_focus = widget;
 	QSizePolicy policy = widget->sizePolicy();
 	policy.setRetainSizeWhenHidden(true);			// SettlePanels hides it, and the panel must not change its size with that
 	widget->setSizePolicy(policy);
@@ -373,6 +352,9 @@ bool	XWin::MousePanel(const vector<pair<int, int> >& points, int button, int fla
 	for (size_t n = 1; n < points.size(); ++n)
 		send(QEvent::MouseMove, points[n], pressed);
 	send(QEvent::MouseButtonRelease, points.back(), Qt::NoButton);
+	// In a window that isn't active, a panel hears only later that it has got the focus
+	if (XWinQtDock * dock = dynamic_cast<XWinQtDock *>(im->focusWidget()))
+		if (dock->takes_focus) dock->takes_focus->setFocus(Qt::MouseFocusReason);
 	return true;
 }
 
@@ -422,6 +404,11 @@ int		XWin::KeyPanel(uint32_t key, int vk, int flags)
 	else
 		XQtKeyTracker::Get().Clear();
 	return down.isAccepted() ? xwin_key_used : xwin_key_unused;
+}
+
+bool	XWin::LeaveContent(int vk, int flags)
+{
+	return mImpl->LeaveContent(vk, flags);
 }
 
 void	XWin::FocusContent(void)

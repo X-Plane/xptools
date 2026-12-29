@@ -124,7 +124,7 @@ struct PlatformModalHooks {
 	char *	(* get_multi_file_path)(const char * inPrompt, const char * inAction, const char * initialPath);
 	void	(* user_alert)(const char * inMsg);
 	int		(* confirm_message)(const char * inMsg, const char * proceedBtn, const char * cancelBtn, const char * optionBtn);
-	int		(* save_discard)(const char * inMessage1, const char * inMessage2);
+	int		(* save_discard)(const char * inMessage1, const char * inMessage2);			// null: the dialog is shown
 };
 
 inline const PlatformModalHooks * gPlatformModalHooks = nullptr;

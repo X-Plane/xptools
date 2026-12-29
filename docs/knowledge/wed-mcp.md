@@ -51,7 +51,10 @@ compiled into every build, Release included.
 - **The hooks are there only while a job is current:** from the start of its tool until the result is delivered, continuations included. A person can use the
   same WED by hand, and sees all other dialogs as in any WED. They take no answer that an agent has queued: a "discard" would lose the person's work.
   - While such a dialog is open, tools get `busy` after 10 s, and `ping` answers.
-  - What a person does in the short time while a job is current is still answered automatically.
+  - **The question to save or discard is answered only while code of the tool is on the stack,** its handler or a continuation. All tools that close something ask it there. A job is also current while WED is in its event loop,
+    at least 20 ms after each reply, and a person can close a window just then: that shows the dialog, and the answer stays queued. So a new tool must not leave a close to the event loop.
+  - Other questions that a person causes in that time are still answered automatically.
+  - A person can also close the document that a tool still works on. A continuation has to look whether it is open (`is_open` in `WED_MCPToolsMap.cpp`).
   - If a tool opens a window that asks something later, after a click of the user, that is the user's.
   - A new tool that causes something more than two ticks later has to stay current until then: `WED_MCP_RunLater`.
 - **Nobody answers what WED asks between jobs.** Two cases can block a run without a person: `--package` with a package that asks something (a backup, a
@@ -68,8 +71,8 @@ compiled into every build, Release included.
   `earth.wed.bak.xml` and no `earth.wed.xml` asks "Open backup" (proceed), "Start empty" (option) or cancel first. For its import
   queue "Start empty", then "Yes". Without an answer it doesn't open, and the message of `open_failed` has the question. The questions and answers are in the tool result.
 - **WED's own non-OS dialog windows are not intercepted.** That covers the imports, the metadata update,
-  the results of a validation and the Gateway dialogs, all of them Qt dialogs. Tools must avoid code paths that open them: nothing answers them, though
-  the alerts, questions and file pickers that they open are answered. The results of a validation
+  the results of a validation and the Gateway dialogs, all of them Qt dialogs. Tools must avoid code paths that open them: nothing answers them. The
+  alerts, questions and file pickers that they open are answered only if that is while a job is current; after a click of a person they are the person's. The results of a validation
   (`execute_command` with `wed_Validate` or an export) are modeless and block nothing.
 
 ### Undo discipline
@@ -194,6 +197,7 @@ compiled into every build, Release included.
     Nothing in WED asks it. Use the modifiers of the event.
   - `not_possible`, and nothing is typed: a letter with `alt`, as it can open a menu, and then the server would be `busy` until somebody closes it, and with `ctrl` it is AltGr, which types; the box with the libraries; an open popup or modal dialog.
   - The reply comes one server tick later, as Qt saves a typed name from the event loop. If the key has closed the document, only `handled` is in it.
+  - `tab` on the map goes on to the panels, as a real one does if no tool has a use for it.
   - `handled` is false if no widget has accepted the key. A text field never accepts `return`, although that saves the name.
 - **Mouse gestures go through `GUI_Window::SynthMouse`**, which calls the real `ClickDown/Drag/Up/Move` with client
   coordinates, so `BeginDefer`/`EndDefer`, mouse capture and tool dispatch behave exactly as for real events.
