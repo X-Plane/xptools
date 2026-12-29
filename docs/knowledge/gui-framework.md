@@ -483,7 +483,7 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   - `std::this_thread::sleep_for` of some microseconds takes one or more milliseconds on Windows. A test that needs short delays has to spin (`fileIsFinishedWhileItIsRead`).
 - **`WEDQtTest` in parts on Linux:** `test/qt/run_wed_tests.py` runs all of it on X11 and Wayland in four to five minutes, side by side, each part on a display of its own that draws in software. For the tests:
   - The longest test functions are dealt out to the parts first (`longest` in `TakePart`). A new one of more than about 20 seconds belongs in that list.
-  - Tests that count reads of a folder need inotify, and all programs of a user share `fs.inotify.max_user_instances` (often 128). With a full desktop they fail and say so.
+  - Tests that count reads of a folder need inotify, and all programs of a user share `fs.inotify.max_user_instances` (often 128). A desktop can hold 80, and each display of `headless.sh` takes more. So these tests run in the part "alone", and if there is none left they say so.
   - WED crashes on purpose in some tests. Those programs leave no core dump (`CrashWED`).
   - Each document opens with 800 x 500 (`SetDefaultWindow` in `init`), whatever the last test has saved. Without a graphics card the time goes with the size of the windows. A test that needs more room sets it before `NewDoc`.
   - Wait for a condition, not for a time. Fixed waits are only for "nothing happens afterwards".

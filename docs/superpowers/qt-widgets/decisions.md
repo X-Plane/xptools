@@ -2070,7 +2070,7 @@ Decision 210 adds the file that WED may not replace.
 
 - **Question:** the panels are placed once more if the system maximizes the window only after it is shown. If it has its maximized size already, but beside a dock, no other size comes, and Qt on Wayland, or on X11 with several screens,
   doesn't know about the dock. So WED waited for the whole session, and a full screen brought back panels that the user had closed.
-- **Choice:** the waiting ends with the first press of a button or key in the window or its panels, or the first command. Before that nobody can have changed a panel.
+- **Choice:** the waiting ends with the first press of a button or key in the window or its panels, or the first command. Before that nobody can have closed, opened or moved a panel. Only the wheel over the tabs can have changed which one is in front.
 - **Why no timer:** a slow system can take longer than any time that is short enough for a fast user.
 - **Why not compare the layouts:** Qt's layout holds the sizes too, and these change with the window.
 - **Who notices:** somebody who clicks before the system has maximized the window keeps the panels as they were placed for the smaller one. Restore Frames helps.

@@ -279,7 +279,7 @@ void	XQt_Init(int& argc, char ** argv)
 #if LIN
 	QApplication::setStyle(new XQtStyle("Fusion"));
 	TakeColorsOfStyle();
-	if (QGuiApplication::platformName() == "wayland") QObject::connect(sApp, &QGuiApplication::focusWindowChanged, sApp, RepairFocus);
+	if (QGuiApplication::platformName().startsWith("wayland")) QObject::connect(sApp, &QGuiApplication::focusWindowChanged, sApp, RepairFocus);
 #endif
 
 	MakeSharedContext();

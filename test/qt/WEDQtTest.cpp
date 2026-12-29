@@ -28062,10 +28062,11 @@ static QStringList	TestsOf(const QMetaObject& tests)
 }
 
 // Leaves of what would run only every n-th test function, in the same order, always with all of its rows. The longest are dealt out first, so that no part
-// gets several. Those that measure how long something takes are in none of these parts, but in one of their own, "alone". False if WEDQTTEST_PART makes no sense.
+// gets several. Those that measure how long something takes, or need inotify, are in none of these parts, but in one of their own, "alone". False if WEDQTTEST_PART makes no sense.
 static bool	TakePart(bool run[2], QStringList args[2])
 {
-	static const QStringList measure_time = { "bigHierarchy", "bigSelection", "bigTreeDrag", "missingObjectsCostNothingToMeasure" };
+	static const QStringList run_alone = { "bigHierarchy", "bigSelection", "bigTreeDrag", "missingObjectsCostNothingToMeasure",
+		"manyMissingFilesAreAdded", "missingObjectIsLookedForOnce" };		// these two need inotify (FolderReads), and many displays at once can use up what the user may have
 	// Longest first, 111 to 18 seconds, as measured in 12 parts at once on Wayland. For new times: "-o times.xml,junitxml -o -,txt" as arguments of each part
 	static const QStringList longest = { "listEdits", "oldWindowPrefsStay", "dsfBadNumbers", "failedSave", "dsfTextWrongOrder", "setEdits", "renameAsks",
 		"openedWithoutLibrary", "damagedAgp", "everyStepOfSaving", "storedPlaceStays", "everyShortcutWithWrongSelection", "dragFromTheProperties", "backupStaysGood",
@@ -28091,7 +28092,7 @@ static bool	TakePart(bool run[2], QStringList args[2])
 			if (!functions.contains(key))
 			{
 				functions << key;
-				const bool alone = measure_time.contains(function);
+				const bool alone = run_alone.contains(function);
 				const int place = longest.indexOf(function);
 				if (alone)												{ if (part == "alone") mine << key; }
 				else if (IBM && kUseClipboard.contains(function))		{ if (which == 1) mine << key; }
