@@ -1283,7 +1283,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Options:** build it again; leave it to the Selection tab, which still does it.
 - **Choice:** the tab. The tree shows a sign's text as it is stored, without its picture, and it can't be edited there. Ctrl or Alt with Return or Tab no longer gives the name to all selected objects.
 - **Reason:** a sign needs its own editor, which is still an old one. It comes back with the properties in part 9, as a Qt widget.
-- **Reverse:** a delegate in `HierarchyView`.
+- **Reverse:** a delegate in `HierarchyView`. For signs that was done, see 290.
 
 ## 127. The search in the hierarchy finds only what has a row (2026-12-28, part 8)
 
@@ -2159,3 +2159,12 @@ Decision 210 adds the file that WED may not replace.
 - **Not chosen:** a patch of Qt, as Conan's recipe would then have to be ours.
 - **Who notices:** nobody. On X11, Windows and the Mac nothing changes.
 - **Reverse:** `RepairFocus` in `XQtApp.qt.cpp`, once Qt's `QWaylandDisplay::handleWaylandSync` no longer compares with `focusWindow()`.
+
+## 290. Taxi signs in the hierarchy: what opens and ends their editor (2026-12-29, part 9, Task 19)
+
+- **Question:** the row of a sign shows its picture, and has the sign editor of the table of properties (126). When does it open, and what does Tab do?
+- **It opens as each name in the tree does:** double click, or F2 (Return on the Mac). In the table one click is enough; here that selects.
+- **Tab goes on with the next row, and opens its editor,** a text field or the popup of a sign, whichever comes. Tab in the popup saves first. The tree did so with names already, and the table does it from an open field (242). Before, the walk stopped at a sign.
+- **Not chosen:** to stop at a sign or to go past it. Somebody who names one row after the other would have to begin again, or miss one.
+- **Ctrl or Alt** with Return or Tab saves this sign only. "For all selected objects" stays in the table (126).
+- **Reverse:** `NameDelegate` and `HierarchyView::edit` in `WED_HierarchyPanel.qt.cpp`.

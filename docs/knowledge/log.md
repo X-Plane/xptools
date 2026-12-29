@@ -375,3 +375,4 @@
 2026-12-29 | update | `WEDQtTest --crash` turns core dumps off only where it crashes on purpose; decision 261 says that panels placed too early are stored for later documents
 2026-12-29 | update | `DDSTool --quilt` and `QuiltUtils` are removed → bitmap-texture-and-ddstool.md, utils-platform-and-files.md, decision 244, punch list
 2026-12-29 | fix | WED no longer hangs if the desktop portal answers a file picker before Qt listens for it, as one does that fails at once → gui-framework.md, decision 260
+2026-12-29 | update | Taxi signs have their picture and their editor in the hierarchy → wed-ui-panes.md, decision 290
