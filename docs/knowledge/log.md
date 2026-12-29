@@ -313,3 +313,4 @@
 2026-12-29 | fix | Damaged `.agp` files no longer crash or hang WED: `GetAGP` refuses one without a usable tile; folders of the library named as an object → wed-core-services.md, wed-ui-panes.md, punch list
 2026-12-29 | fix | `WED_ResourceMgr::Purge(vpath)` leaves no `.agp` or facade with a pointer to the deleted object → wed-core-services.md
 2026-12-29 | fix | "Break Apart Agps" keeps an `.agp` with a missing object, and names both → wed-core-services.md, decision 220, punch list
+2026-12-29 | fix | "Upgrade Jetways" and the export for the Gateway keep a jetway `.agp` with a missing object → wed-core-services.md, wed-import-export.md, decision 221, punch list

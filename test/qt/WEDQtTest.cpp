@@ -9857,6 +9857,93 @@ private Q_SLOTS:
 		QCOMPARE(objects, 2 * int(agps.size() - left.size()));
 	}
 
+	void upgradeJetwaysOfAgp_data()
+	{
+		QTest::addColumn<bool>("gateway");
+		QTest::addColumn<QString>("agp");
+		for (const char * agp : { "complete", "missing object", "damaged" })
+		{
+			QTest::addRow("menu, %s", agp) << false << agp;
+			QTest::addRow("Gateway, %s", agp) << true << agp;
+		}
+	}
+	void upgradeJetwaysOfAgp()								// becomes a facade and the other objects in it, but only if none of these would be lost
+	{
+#if HAS_GATEWAY
+		QFETCH(bool, gateway);
+		QFETCH(QString, agp);
+		#define EQUIPMENT "lib/airport/Ramp_Equipment/"
+		QByteArray text = "A\n1000\nAG_POINT\n\nTEXTURE x.png\nOBJECT " EQUIPMENT "Jetway_400cm.obj\nOBJECT lib/test/cart.obj\nTILE 0 0 1 1\nOBJ_DRAPED 0 0 0 0 0 0\nOBJ_DRAPED 1 1 0 1 0 0\n";
+		if (agp == "damaged") text.truncate(text.indexOf("TILE"));
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		ExtraLibrary jetways({ { "library.txt", "A\n800\nLIBRARY\n\nEXPORT " EQUIPMENT "400cm_Jetway_2.agp two.agp\nEXPORT " EQUIPMENT "Jetway_400cm.obj one.obj\nEXPORT lib/test/cart.obj cart.obj\n"
+				"EXPORT " EQUIPMENT "Jetways/Jetway_1_solid.fac jetway.fac\n" },
+			{ "two.agp", text }, { "one.obj", SMALL_OBJ }, { agp == "missing object" ? "other.obj" : "cart.obj", SMALL_OBJ }, { "jetway.fac", "A\n800\nFACADE\n\nRING 0\n" } }, "Resources/default scenery/TestJetways");
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		gExportTarget = gateway ? wet_gateway : wet_xplane_1200;
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		// Each with a ramp start where its aircraft would be. The jetway that isn't in an .agp always changes, as without a change the command is given up.
+		QCOMPARE(AddTo(apt, R"([
+			{"class": "WED_ObjPlacement", "props": {"hierarchy.name": "Group", "obj_placement.resource": ")" EQUIPMENT R"(400cm_Jetway_2.agp", "point.latitude": 42.001, "point.longitude": -71.001}},
+			{"class": "WED_RampPosition", "props": {"hierarchy.name": "Ramp 1", "ramp_start.traffic": ["Props"], "point.latitude": 42.001157, "point.longitude": -71.001103}},
+			{"class": "WED_ObjPlacement", "props": {"hierarchy.name": "Single", "obj_placement.resource": ")" EQUIPMENT R"(Jetway_400cm.obj", "point.latitude": 42.001, "point.longitude": -71.003}},
+			{"class": "WED_RampPosition", "props": {"hierarchy.name": "Ramp 2", "ramp_start.traffic": ["Props"], "point.latitude": 42.001157, "point.longitude": -71.003103}}])"), string());
+		const auto count = [&]								// .agp files, jetways and carts
+		{
+			vector<WED_ObjPlacement *> all;
+			CollectRecursive(apt, back_inserter(all), WED_ObjPlacement::sClass);
+			vector<int> n(3);
+			for (WED_ObjPlacement * o : all)
+			{
+				string res;
+				o->GetResource(res);
+				n[0] += res.ends_with(".agp");
+				n[1] += res == EQUIPMENT "Jetway_400cm.obj";
+				n[2] += res == "lib/test/cart.obj";
+			}
+			return n;
+		};
+		const vector<int> before = { 1, 1, 0 };
+		QVERIFY(count() == before);
+		const bool upgraded = agp == "complete";
+		sAlerts.clear();
+		if (!gateway)
+		{
+			doc.w->MenuPicked(wed_UpgradeJetways);
+			QCOMPARE(sAlerts.size(), 1);
+			QVERIFY2(sAlerts[0].contains(upgraded ? "Created 2 JW" : "Created 1 JW"), qPrintable(sAlerts[0]));
+			QVERIFY(count() == (upgraded ? vector<int>{ 0, 0, 1 } : vector<int>{ 1, 0, 0 }));
+			doc.w->MenuPicked(gui_Undo);
+			QVERIFY(count() == before);
+			return;
+		}
+		// Validate looks only whether the .agp file is there, not what is in it. So it doesn't stop the export.
+		validation_error_vector problems;
+		WED_ValidateApt(doc.d, nullptr, nullptr, true, validate_only, &problems);
+		for (auto& p : problems)
+		{
+			QVERIFY2(p.err_code > warnings_start_here, p.msg.c_str());
+			QVERIFY2(p.msg.find("cart.obj") == string::npos && p.msg.find(".agp") == string::npos, p.msg.c_str());
+		}
+		QVERIFY(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));
+		QVERIFY2(sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
+		QVERIFY(count() == before);							// it changes the document only for the export
+		string dsf = gPackageMgr->ComputePath(doc.name, "") + "Earth nav data" DIR_STR "+40-080" DIR_STR "+42-072.dsf";
+		QTemporaryDir dir;
+		const QString back = dir.filePath("back.txt");
+		char * in[] = { dsf.data() };
+		QVERIFY(DSF2Text(in, 1, back.toUtf8()));
+		const QByteArray exported = ReadAll(back.toStdString());
+		QCOMPARE(exported.contains("OBJECT_DEF " EQUIPMENT "400cm_Jetway_2.agp"), !upgraded);
+		QCOMPARE(exported.contains("OBJECT_DEF lib/test/cart.obj"), upgraded);
+		QVERIFY(!exported.contains("OBJECT_DEF " EQUIPMENT "Jetway_400cm.obj"));
+		QCOMPARE(int(exported.count("BEGIN_POLYGON")), upgraded ? 2 : 1);
+		#undef EQUIPMENT
+#endif
+	}
+
 	void rewrittenObject_data()
 	{
 		QTest::addColumn<QString>("user");

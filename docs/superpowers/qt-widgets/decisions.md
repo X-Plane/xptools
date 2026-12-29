@@ -1900,6 +1900,14 @@ Decision 210 adds the file that WED may not replace.
 
 - **Question:** "Break Apart Agps" replaced the `.agp` by the objects that could be loaded; the others were lost without a word. The user can get them back only with undo, if they notice.
 - **Choice:** such an `.agp` stays, and the alert names it and the missing objects, ten at most. An `.agp` that can't be read is named too, no longer as one with "non-public objects".
-- **Not changed:** "Upgrade Jetways" still loses such objects. The export for the Gateway does the same upgrade, so a fix changes what is exported (on the punch list).
+- **"Upgrade Jetways"** does the same: decision 221.
 - **Other way:** break it up with an object for each missing file. But then the package names objects that the author's X-Plane doesn't have, and Validate would complain about each.
 - **Reverse:** the branch with `missing` in `WED_DoBreakApartAgps`.
+
+## 221. Upgrade Jetways leaves an .agp whole if one of its objects is missing (2026-12-29, old bugs in files)
+
+- **Question:** "Upgrade Jetways" and the export for the Gateway replace five jetway `.agp` files of X-Plane by their objects, and the jetways by facades. An object that couldn't be loaded was lost without a word.
+- **Choice** (by the Linux session): what WED can't read, it leaves as it is, for both. So the export for the Gateway now keeps the `.agp` of such a jetway, and it doesn't become a facade. The user isn't told.
+- **What Validate says for the Gateway:** nothing. It looks only whether the `.agp` file is there, not what is in it, so it doesn't stop the export (seen in the test `upgradeJetwaysOfAgp`). It only stops one whose own file is missing.
+- **Rare:** X-Plane's own files are complete, so this needs a damaged installation, or a library that replaces them.
+- **Reverse:** the condition with `missing` in `WED_DoConvertToJW`.

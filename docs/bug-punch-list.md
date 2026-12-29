@@ -590,11 +590,6 @@ See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwin
 From source, 2026-12-29: `replace_all_obj_in_agp` (`src/WEDWindows/WED_GroupCommands.cpp`) makes objects only, from the first tile. Facades (`FAC`, `FAC_WALLS`) and further tiles are gone after "Break Apart", and the alert
 doesn't say so. Missing objects are handled since 2026-12-29 (decision 220).
 
-### Upgrade Jetways, and the export for the Gateway, lose the missing objects of a jetway `.agp`
-Tried 2026-12-29: `WED_DoConvertToJW` replaces the five jetway `.agp` files of X-Plane by their objects. One that can't be loaded isn't in the tiles, so it is lost without a word. X-Plane's own files are complete, so
-this needs a damaged installation or a library that replaces them. Likely fix: skip an `.agp` whose `missing` isn't empty. But `DoHueristicAnalysisAndAutoUpgrade` calls it too, so then the export keeps the
-`.agp`, and its jetway doesn't become a facade. To be decided.
-
 ### All but the last tile of an `.agp` are moved and turned twice
 From source, 2026-12-25: `WED_ResourceMgr::GetAGP` calls `setup_tile` for a finished tile when the next `TILE` begins, and at the end for all tiles again. So the anchor is subtracted twice and `ROTATION`
 applied twice for each but the last one. The map and "Break Apart" use the first tile. Most of X-Plane's `.agp` files have only one. A fix changes what users see, so compare with X-Plane first.

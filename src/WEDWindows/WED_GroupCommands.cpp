@@ -5324,7 +5324,7 @@ int WED_DoConvertToJW(WED_Airport* apt, int statistics[4])
 		{
 			vector<WED_ObjPlacement*> added_objs;
 			const agp_t* agp_info;
-			if (rmgr->GetAGP(res, agp_info))
+			if (rmgr->GetAGP(res, agp_info) && agp_info->missing.empty())		// else the missing ones would be lost
 			{
 				replace_all_obj_in_agp(o, agp_info, apt->GetArchive(), added_objs);
 				o->SetParent(NULL, 0);

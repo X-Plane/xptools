@@ -73,7 +73,8 @@ A missing facade in an `.agp` isn't looked for again. All on [the punch list](..
 Its callers use `tiles.front()`. So a file without a tile, with a line for a tile (`ANCHOR_PT`, `CROP_POLY`, `OBJ_...`, `FAC...`) before the first one, or with `END_CUTS` but no cuts is refused, logged once, and shown as
 missing. `mAGP` gets only what was read to its end. What is wrong with a single object or facade costs only that one: a number that doesn't exist, a facade with less than two points or farther than 100 km away
 (`can_be_drawn`: drawing it would read past the end or never end). A wall below 0 counts as 0. Old and new code gave the same for the 640 files of X-Plane 12's library (2026-12-29).
-- An object that can't be loaded isn't in the tiles; only its name is in `missing`. So who replaces an `.agp` by its objects has to look there first, as `WED_DoBreakApartAgps` does. `WED_DoConvertToJW` doesn't yet.
+- An object that can't be loaded isn't in the tiles; only its name is in `missing`. So who replaces an `.agp` by its objects has to look there first, as `WED_DoBreakApartAgps` and `WED_DoConvertToJW` do.
+  Validate doesn't: it only looks whether the `.agp` file itself is there.
 - `MFS_int` and `MFS_double` don't move on at a word that isn't a number. So a loop with `MFS_has_word` alone never ends; use `has_number`.
 - On Windows `max` is a macro (from `windows.h`), so `max(0, MFS_int(&s))` reads two numbers.
 - `LOG_MSG` begins with an `if`, so an `else` behind it without braces belongs to that.

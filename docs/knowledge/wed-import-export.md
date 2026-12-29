@@ -208,7 +208,7 @@ heuristics that run in a normal build are:
 - `wed_upgrade_ramps`, seeded by airport location so the output is repeatable (its `rand()&1`
   half-split erased airlines until 51ce190ca)
 - leading-zero runway names removed inside the FAA box
-- `WED_DoConvertToJW`
+- `WED_DoConvertToJW`; a jetway `.agp` that can't be read, or has an object that can't, stays an `.agp` in the export (decision 221)
 
 Everything after `#if GATEWAY_IMPORT_MODE` runs only in LR's bulk Global Airports build: grass
 mowing, trees to forests, AG_ forests to 3D, the XP12 reset (delete terrain polys, grunges,
