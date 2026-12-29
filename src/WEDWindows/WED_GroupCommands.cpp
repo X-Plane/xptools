@@ -480,11 +480,9 @@ static bool WED_NoLongerViable(WED_Thing * t, bool strict)
 			else if (t->GetClass() == WED_FacadeRing::sClass)                           // avoid having to load the facade as much as possible
 			{
 				min_children = 3;
-				if (t->CountChildren() < 3 && !static_cast<WED_FacadeRing*>(t)->IsClosed())
-					min_children = 2;
-				// Without its .fac nobody knows whether it's a fence, so opening the file must not delete it. With the delete key the user sees what goes.
-				auto fac = dynamic_cast<WED_FacadePlacement *>(parent);
-				if (!strict && fac && !fac->GetType())
+				// Two are enough for a fence, but only its .fac says that it is one, and that can be missing, damaged or another one now.
+				// So opening the file must not go by it. With the delete key the user sees what goes.
+				if (t->CountChildren() < 3 && (!strict || !static_cast<WED_FacadeRing*>(t)->IsClosed()))
 					min_children = 2;
 			}
 			else if (parent && strict && dynamic_cast<WED_GISPolygon *>(parent))		// Strict rules for delete key require 3 points to a polygon - prevents degenerate holes.

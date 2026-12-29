@@ -1892,9 +1892,8 @@ Decision 210 adds the file that WED may not replace.
 
 - **Question:** two points are enough for a fence, not for a closed facade, and only the `.fac` says which it is. Without it WED took each for closed and deleted it when the document was opened.
 - **Choice:** opening keeps it. Validate still finds an error, so it isn't exported, and says that the `.fac` can't be read.
-- **Not changed:** `GetTopoMode` still says "area" without the `.fac`, as the export goes by it. The delete key still takes the whole facade if two points are left: the user sees that and can undo it, and a
-  closed facade with two points would be deleted at the next opening with the library.
-- **Reverse:** the line with `GetType` in `WED_NoLongerViable`.
+- **Not changed:** `GetTopoMode` still says "area" without the `.fac`, as the export goes by it. The delete key still takes the whole facade if two points are left: the user sees that and can undo it.
+- **Wider since:** decision 222.
 
 ## 220. Break Apart leaves an .agp whole if one of its objects is missing (2026-12-29, old bugs in files)
 
@@ -1911,3 +1910,11 @@ Decision 210 adds the file that WED may not replace.
 - **What Validate says for the Gateway:** nothing. It looks only whether the `.agp` file is there, not what is in it, so it doesn't stop the export (seen in the test `upgradeJetwaysOfAgp`). It only stops one whose own file is missing.
 - **Rare:** X-Plane's own files are complete, so this needs a damaged installation, or a library that replaces them.
 - **Reverse:** the condition with `missing` in `WED_DoConvertToJW`.
+
+## 222. Opening keeps each facade with two points (2026-12-29, old bugs in files)
+
+- **Question:** decision 219 was only for a `.fac` that can't be read. One that is cut off after its header, or a closed facade that a library has now in place of the fence, counts as closed, so the fence was still deleted.
+- **Choice:** opening doesn't ask the `.fac` at all: two points are enough for each facade.
+- **Cost:** a closed facade that really has only two points also stays, where opening deleted it. Nothing tells the two apart. Validate finds an error, so it isn't exported, and the map draws it.
+- **Not changed:** the delete key goes by the `.fac`, as before.
+- **Reverse:** `!strict` at the facade ring in `WED_NoLongerViable`.

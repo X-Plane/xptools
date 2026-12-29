@@ -314,3 +314,4 @@
 2026-12-29 | fix | `WED_ResourceMgr::Purge(vpath)` leaves no `.agp` or facade with a pointer to the deleted object → wed-core-services.md
 2026-12-29 | fix | "Break Apart Agps" keeps an `.agp` with a missing object, and names both → wed-core-services.md, decision 220, punch list
 2026-12-29 | fix | "Upgrade Jetways" and the export for the Gateway keep a jetway `.agp` with a missing object → wed-core-services.md, wed-import-export.md, decision 221, punch list
+2026-12-29 | fix | Opening a document keeps a facade with two points also if its `.fac` is cut off, or a closed one now → wed-entities.md, decision 222

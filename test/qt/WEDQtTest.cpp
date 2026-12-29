@@ -10715,7 +10715,7 @@ private Q_SLOTS:
 	{
 		QTest::addColumn<QString>("lines");							// of a DSF, or JSON
 		QTest::addColumn<QByteArray>("fac");
-		QTest::addColumn<QString>("lost");							// what is gone: the library, the files in it, or what is in these
+		QTest::addColumn<QString>("lost");							// what is gone: the library, the files in it, or what is in these. Or all from RING on in the .fac, or a closed one is there instead.
 		const QByteArray fence = "A\n800\nFACADE\n\nRING 0\n", new_fence = "A\n1000\nFACADE\n\nRING 0\n", closed = "A\n800\nFACADE\n\nRING 1\n";
 		const auto ring = [](const QString& begin, int points)
 		{
@@ -10729,6 +10729,12 @@ private Q_SLOTS:
 			QTest::addRow("fence, no %s", lost) << ring("0 10 2", 2) << fence << lost;
 			QTest::addRow("fence with walls, no %s", lost) << ring("0 10 3", 2) << fence << lost;
 			QTest::addRow("fence of the new kind, no %s", lost) << ring("0 10 2", 2) << new_fence << lost;
+		}
+		for (const char * other : { "cut off", "closed", "closed, new kind" })
+		{
+			QTest::addRow("fence, %s", other) << ring("0 10 2", 2) << fence << other;
+			QTest::addRow("fence with walls, %s", other) << ring("0 10 3", 2) << fence << other;
+			QTest::addRow("fence of the new kind, %s", other) << ring("0 10 2", 2) << new_fence << other;
 		}
 		QTest::newRow("fence with three points") << ring("0 10 2", 3) << fence << "library";
 		QTest::newRow("closed facade") << ring("0 10 2", 3) << closed << "library";
@@ -10773,7 +10779,15 @@ private Q_SLOTS:
 		QVERIFY(xml.size() > 30);
 		CloseAll();
 
+		const bool readable = lost == "cut off" || lost.startsWith("closed");
 		if (lost == "library") lib.reset();
+		else if (readable)
+		{
+			const pair<const char *, QByteArray> walls[] = { FENCES };
+			const QByteArray now = lost == "cut off" ? fac.left(fac.indexOf("RING")) : lost == "closed" ? walls[1].second : QByteArray(walls[0].second).replace("RING 0", "RING 1");
+			QFile file(lib->dir.filePath("a.fac"));
+			QVERIFY(file.open(QIODevice::WriteOnly) && file.write(now) == now.size());
+		}
 		else for (auto& f : files)
 		{
 			if (string(f.first) == "library.txt") continue;
@@ -10788,6 +10802,12 @@ private Q_SLOTS:
 		doc.Key(Qt::Key_A, Qt::ControlModifier);
 		doc.w->MenuPicked(wed_ZoomSelection);
 		doc.w->UpdateNow();
+		if (lost == "closed, new kind")
+		{
+			const fac_info_t * info = nullptr;
+			QVERIFY(WED_GetResourceMgr(doc.d)->GetFac("test/a.fac", info));
+			QVERIFY(info->is_ring && info->vert_vbo);				// it was drawn
+		}
 		doc.w->MenuPicked(gui_Undo);								// the selection is saved too
 		if (!lines.startsWith("["))
 			for (int on : { wet_xplane_1000, wet_xplane_1200, wet_gateway })
@@ -10796,8 +10816,9 @@ private Q_SLOTS:
 				validation_error_vector problems;
 				WED_ValidateApt(doc.d, nullptr, nullptr, true, validate_only, &problems);
 				const auto count = [&](validate_error_t code, const char * text) { return std::count_if(problems.begin(), problems.end(), [&](const validation_error_t& p) { return p.err_code == code && p.msg.find(text) != string::npos; }); };
-				QCOMPARE(count(err_resource_cannot_be_found, "") > 0, lost != "content");
-				QCOMPARE(int(count(err_gis_poly_linear_feature_at_least_three_points, ".fac file can't be read")), fence_of_two ? 1 : 0);
+				QCOMPARE(count(err_resource_cannot_be_found, "") > 0, lost != "content" && !readable);
+				if (fence_of_two) QCOMPARE(int(count(err_gis_poly_linear_feature_at_least_three_points, "")), 1);
+				QCOMPARE(int(count(err_gis_poly_linear_feature_at_least_three_points, ".fac file can't be read")), fence_of_two && !readable ? 1 : 0);
 				if (fence_of_two && on != wet_gateway) QVERIFY(!WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));		// the exporter would take it for closed
 			}
 		QCOMPARE(saved(), xml);
