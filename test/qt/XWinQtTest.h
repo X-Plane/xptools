@@ -43,7 +43,7 @@ int		XWinGLTest(const string& what);
 int		PrintLook(void);						// in test_app.cpp
 
 #if LIN
-// Both programs of test_portal.cpp: --fake-portal <colour scheme>, which needs no XQt_Init, and --portal-client <mode>
+// Both programs of test_portal.cpp: --fake-portal <colour scheme> <manner>, which needs no XQt_Init, and --portal-client <mode>
 int		RunFakePortal(int argc, char ** argv);
 int		PortalClient(const string& mode);
 #endif

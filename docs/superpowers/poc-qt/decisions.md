@@ -406,12 +406,15 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
   removes it again, so that programs which WED starts don't get it.
 - **Colours:** at start-up GNOME's light or dark is now right without help. The old workaround for changes, `setColorScheme`, does nothing with this theme. Now one
   function, `TakeColorsOfStyle`, does it for GNOME and for KDE without colours in its settings. With the latter the portal says light or dark, no longer the name.
-- **Our own loop for the picker** (`ExecFileDialog`): with Qt's, WED would hang if the portal died while its picker is open. Now that counts as cancelled.
-- **No portal:** Qt's own dialog, as before. **A portal that refuses:** counts as cancelled, as Qt then shows nothing.
-- **A portal that takes calls but never answers delays the start by 25 seconds**, as Qt waits for its light or dark there (measured with one of ours; without a portal there is no
-  delay). New with this theme. Way out for a user: any other value for `QT_QPA_PLATFORMTHEME`, such as `kde` or `gnome`, which also brings Qt's own dialog back.
-- **Not covered:** a portal older than version 3 of its file chooser can't pick folders. Ubuntu 22.04's is newer.
+- **A portal that ends while its picker is open**, or loses its name to another: Qt would wait for ever, and WED hang. `ExecFileDialog` ends that.
+- **A portal that can't show its picker** (it refuses, its backend fails, it ends, or it "accepts" without a file): a line in the log, and Qt's own dialog instead. Else "Choose X-Plane
+  folder" would do nothing, without a word. We can't tell this from a user who closes the picker, except by the time: half a second. A failure that takes longer counts as cancelled.
+- **Qt's own dialog from the start**, all else as before:
+  - without a portal, or with one before version 3 of its file chooser, which can't pick folders;
+  - with a portal that doesn't answer within 2 seconds. `XQt_Init` asks first, as Qt itself would wait for 25 seconds at each start;
+  - over `ssh -X` (`SSH_CONNECTION`), where the picker could open on the screen of the other machine;
+  - if the user has set `QT_QPA_PLATFORMTHEME`, as many have for `qt6ct`, `qt5ct` or `gtk3`. Our static Qt has none of those, so it then takes its own theme for the desktop.
 - **Tests:** `test_portal.cpp`, with a portal of its own. KDE's real portal was tried by hand on a virtual display: open, folder and save, the start folder, and each part of the portal
   killed while the picker is open. A real GNOME still has to be looked at by hand.
 - **Not taken:** Breeze for the widgets. A static Qt can't load the system's, and to build it in needs a good part of KDE's libraries.
-- **Reverse:** the plugin in `cmake/Qt.cmake` and `XQtPlugins.qt.cpp`, the variable in `XQt_Init`, `ExecFileDialog` and `test_portal.cpp`. `TakeColorsOfStyle` works without the plugin too.
+- **Reverse:** the plugin in `cmake/Qt.cmake` and `XQtPlugins.qt.cpp`, the variable and `PortalAnswers` in `XQtApp.qt.cpp`, `ExecFileDialog` and `test_portal.cpp`. `TakeColorsOfStyle` works without the plugin too.

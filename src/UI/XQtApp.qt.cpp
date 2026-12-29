@@ -14,6 +14,12 @@
 #include <QProxyStyle>
 #include <QSessionManager>
 #include <QStyleHints>
+#if LIN
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingReply>
+#include <QDBusVariant>
+#endif
 #include <QStyleOptionButton>
 #include <QToolTip>
 #include <locale.h>
@@ -89,23 +95,53 @@ public:
 	}
 };
 
-// Qt has the right colours only if KDE's settings contain some. If not, as when nobody chose a scheme, it takes old light ones. On other desktops it
-// keeps those from the start when light and dark change (Qt 6.12). Take the style's then: they are always for the present scheme.
+// Some of Qt's colours for the desktop are fixed ones: old light ones if KDE's settings contain none, as when nobody chose a scheme, and Fusion's on other
+// desktops, which stay as they were at the start when light and dark change (Qt 6.12). Take the style's then: they are always for the present scheme.
 static void	TakeColorsOfStyle(void)
 {
-	static const bool kde = qgetenv("XDG_CURRENT_DESKTOP") == "KDE" && qEnvironmentVariableIsSet("KDE_SESSION_VERSION");		// as Qt decides
 	static bool replaced = false;
 	if (replaced)	QApplication::setPalette(QPalette());		// back to Qt's choice, to see what that is now
-	const QPalette now = QApplication::palette(), old(QColor(223, 220, 217), QColor(214, 210, 208));	// as in qkdetheme.cpp
-	replaced = true;
-	for (QPalette::ColorRole role : { QPalette::Button, QPalette::Window, QPalette::Text })
-		if (kde && now.color(role) != old.color(role)) replaced = false;
+	const QPalette now = QApplication::palette();
+	const struct { QColor button, window, text; } fixed[] = {
+		{ QColor(223, 220, 217), QColor(214, 210, 208), Qt::black },			// qkdetheme.cpp
+		{ QColor(239, 239, 239), QColor(239, 239, 239), Qt::black },			// qt_fusionPalette, light and dark
+		{ QColor(50, 50, 50), QColor(50, 50, 50), QColor(240, 240, 240) } };
+	replaced = false;
+	for (auto& f : fixed)
+		replaced |= now.color(QPalette::Button) == f.button && now.color(QPalette::Window) == f.window && now.color(QPalette::Text) == f.text;
 	if (replaced)
 	{
 		const QPalette ours = QApplication::style()->standardPalette();
 		QApplication::setPalette(ours);
 		QToolTip::setPalette(ours);
 	}
+}
+
+// Qt's theme with the portal's file dialogs asks the portal both of this when it starts, and waits 25 seconds for a portal that never answers. So ask
+// first, with less patience. Before version 3 the portal can't pick folders.
+static bool	PortalAnswers(void)
+{
+	const QString name = "XQt_portal";
+	bool good = false;
+	{
+		QDBusConnection bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, name);
+		auto ask = [&bus](const char * interface, const char * method, const QVariantList& args)
+		{
+			QDBusMessage m = QDBusMessage::createMethodCall("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", interface, method);
+			m.setArguments(args);
+			return bus.asyncCall(m, 2000);		// both at the same time
+		};
+		if (bus.isConnected())
+		{
+			QDBusPendingReply<QDBusVariant> version = ask("org.freedesktop.DBus.Properties", "Get", { "org.freedesktop.portal.FileChooser", "version" });
+			QDBusPendingCall settings = ask("org.freedesktop.portal.Settings", "ReadAll", { QStringList("org.freedesktop.appearance") });
+			version.waitForFinished();
+			settings.waitForFinished();
+			good = version.isValid() && version.value().variant().toUInt() >= 3 && !settings.isError();
+		}
+	}
+	QDBusConnection::disconnectFromBus(name);
+	return good;
 }
 #endif
 
@@ -188,7 +224,8 @@ void	XQt_Init(int& argc, char ** argv)
 	if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))			qputenv("QT_QPA_PLATFORM", "wayland;xcb");
 	if (!qEnvironmentVariableIsSet("QT_XCB_GL_INTEGRATION"))	qputenv("QT_XCB_GL_INTEGRATION", "xcb_egl");
 	// The desktop's own file dialogs, through its portal. All else in this theme is that of Qt's theme for the desktop.
-	const bool portal = !qEnvironmentVariableIsSet("QT_QPA_PLATFORMTHEME");
+	// Not over ssh -X, where the dialog could open on the screen of the other machine.
+	const bool portal = !qEnvironmentVariableIsSet("QT_QPA_PLATFORMTHEME") && !qEnvironmentVariableIsSet("SSH_CONNECTION") && PortalAnswers();
 	if (portal)													qputenv("QT_QPA_PLATFORMTHEME", "xdgdesktopportal");
 #endif
 
@@ -235,6 +272,9 @@ void	XQt_Init(int& argc, char ** argv)
 	MakeSharedContext();
 
 	LOG_MSG("I/Qt %s on %s\n", qVersion(), qPrintable(QGuiApplication::platformName()));
+#if LIN
+	LOG_MSG("I/Qt file dialogs: %s\n", portal ? "the desktop portal's" : "Qt's own, or those of QT_QPA_PLATFORMTHEME");
+#endif
 	if (sContext)
 	{
 		LOG_MSG("I/Qt OpenGL %s, %s, %s profile%s\n", (const char *) glGetString(GL_VERSION), (const char *) glGetString(GL_RENDERER),

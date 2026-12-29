@@ -367,9 +367,11 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   `-style` or `QT_STYLE_OVERRIDE` say. The static Qt also has the plain Windows style.
   - Qt chooses KDE's theme only with `XDG_CURRENT_DESKTOP=KDE` and `KDE_SESSION_VERSION`. Without a session bus WED starts with the same colours,
     prints a warning and doesn't follow changes.
-  - Qt's theme is `xdgdesktopportal`, which `XQt_Init` sets with `QT_QPA_PLATFORMTHEME` unless the user has set it. It wraps Qt's theme for the desktop, and adds
+  - Qt's theme is `xdgdesktopportal`, which `XQt_Init` sets with `QT_QPA_PLATFORMTHEME`, unless the user has set that, over `ssh -X`, or if the portal doesn't answer within 2 seconds
+    (`PortalAnswers`; Qt itself would wait for 25). It wraps Qt's theme for the desktop, and adds
     the portal's file dialogs and its light, dark and contrast, already at start-up.
-  - `QGnomeTheme` keeps its first palette when light and dark change (Qt 6.12). `TakeColorsOfStyle` takes Fusion's on each change, on all desktops but KDE.
+  - `QGnomeTheme` keeps its first palette when light and dark change (Qt 6.12). `TakeColorsOfStyle` takes Fusion's on each change. It looks at the palette and not at the
+    name of the desktop, as there are several ways to Qt's KDE theme, whose colours must stay.
     **`QStyleHints::setColorScheme` can't be used to make Qt drop the old one:** the portal's theme doesn't pass that on to the theme inside it.
   - KDE's settings contain no colours if nobody ever chose a scheme. Qt then has fixed light ones, even if the name of the scheme is dark.
     `TakeColorsOfStyle` recognises them and takes Fusion's.
@@ -796,10 +798,10 @@ on the window that has the menu (both kinds of window pass them to `GUI_Applicat
   empty. Qt also gives Escape to a cancel button with another title than "Cancel", which AppKit doesn't.
 - `QDialog::reject()` doesn't end a native Mac picker by itself: AppKit's loop also has to be woken up.
 - **On Linux the desktop shows its own file picker, through its portal over D-Bus** (decision 260). Without a portal it is Qt's own dialog.
-  - `QFileDialog::exec()` waits for the portal's answer for ever, even if the portal has died, and `reject()` doesn't end it. So `ExecFileDialog` has a loop of
-    its own and watches the portal.
+  - `QFileDialog::exec()` waits for the portal's answer for ever, even if the portal has died, and `reject()` doesn't end it, only the signal `reject` of Qt's
+    `QPlatformDialogHelper`. So `ExecFileDialog` watches the owner of the portal's name: another portal can take it over, and then it is never unregistered.
   - Qt asks for the portal's version at start-up and takes the answer in the event loop, so a picker before that would be Qt's own.
-  - If the portal refuses to open a picker, that counts as cancelled.
+  - If the portal can't show its picker, Qt's own comes instead. The answer is like that to a user who closes the picker (2 for GTK's), so what ends within half a second counts as that.
   - `test_portal.cpp` has a portal of its own, on a D-Bus of its own. All other tests run without a portal (`headless.sh`) or with `AA_DontUseNativeDialogs`.
 
 ### HiDPI and scaling

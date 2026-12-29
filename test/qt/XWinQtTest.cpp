@@ -86,7 +86,7 @@ int main(int argc, char ** argv)
 	setvbuf(stdout, nullptr, _IONBF, 0);		// else what LOG_MSG wrote last is lost when a test that hangs is killed
 	qputenv("QT_FORCE_STDERR_LOGGING", "1");	// else a Windows run without a console, as from ctest, shows no results
 #if LIN
-	if (argc == 3 && !strcmp(argv[1], "--fake-portal")) return RunFakePortal(argc, argv);
+	if (argc == 4 && !strcmp(argv[1], "--fake-portal")) return RunFakePortal(argc, argv);
 #endif
 	XQt_Init(argc, argv);
 #if LIN

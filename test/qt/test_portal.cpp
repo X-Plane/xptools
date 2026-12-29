@@ -17,20 +17,31 @@
 #include <QDBusObjectPath>
 #include <QDBusVariant>
 #include <QDBusVirtualObject>
+#include <QFileDialog>
 #include <QPalette>
 #include <QProcess>
 #include <QStyleHints>
 #include <QTemporaryDir>
 #include <QUrl>
+#include <private/qguiapplication_p.h>
+#include <qpa/qplatformdialoghelper.h>
+#include <qpa/qplatformtheme.h>
 
 static const char * kService = "org.freedesktop.portal.Desktop", * kPath = "/org/freedesktop/portal/desktop",
 	* kSettings = "org.freedesktop.portal.Settings", * kAppearance = "org.freedesktop.appearance", * kRequest = "/org/freedesktop/portal/desktop/request/1";
 
-// ---- The portal: XWinQtTest --fake-portal <colour scheme>. The title of a file dialog says what to do with it.
+// ---- The portal: XWinQtTest --fake-portal <colour scheme> <normal, silent, slow or old>. The title of a file dialog says what to do with it.
+
+static bool	Own(QDBusConnection bus)		// takes the name, also from another
+{
+	const auto reply = bus.interface()->registerService(kService, QDBusConnectionInterface::ReplaceExistingService, QDBusConnectionInterface::AllowReplacement);
+	return reply.isValid() && reply.value() == QDBusConnectionInterface::ServiceRegistered;
+}
 
 class FakePortal : public QDBusVirtualObject {
 public:
 	uint	scheme = 0;		// 0 none, 1 dark, 2 light
+	QString	manner;
 
 	QString	introspect(const QString&) const override { return QString(); }
 
@@ -38,13 +49,18 @@ public:
 	{
 		QDBusConnection bus(c);
 		const QVariantList args = m.arguments();
+		auto answer = [this, &bus](const QDBusMessage& reply)
+		{
+			if (manner == "silent") return;
+			QTimer::singleShot(manner == "slow" ? 700 : 0, this, [bus, reply]() mutable { bus.send(reply); });
+		};
 		if (m.member() == "ReadAll")
 		{
 			const QMap<QString, QVariantMap> all { { kAppearance, { { "color-scheme", scheme } } } };
-			bus.send(m.createReply(QVariant::fromValue(all)));
+			answer(m.createReply(QVariant::fromValue(all)));
 		}
 		else if (m.member() == "Get")
-			bus.send(m.createReply(QVariant::fromValue(QDBusVariant(4u))));
+			answer(m.createReply(QVariant::fromValue(QDBusVariant(manner == "old" ? 2u : 4u))));
 		else if (m.member() == "SetScheme")
 		{
 			scheme = args[0].toUInt();
@@ -67,15 +83,21 @@ public:
 				return true;
 			}
 			bus.send(m.createReply(QVariant::fromValue(QDBusObjectPath(kRequest))));
-			QTimer::singleShot(300, this, [bus, title, folder, multiple = options["multiple"].toBool()]() mutable
+			const bool late = title == "cancel" || title == "die" || title == "takeover";		// as a user would, or after the time in which a failure is noticed
+			QTimer::singleShot(late ? 900 : 100, this, [bus, title, folder, multiple = options["multiple"].toBool()]() mutable
 			{
 				if (title == "die") _Exit(0);
+				if (title == "takeover")
+				{
+					Own(QDBusConnection::connectToBus(QDBusConnection::SessionBus, "another"));
+					return;
+				}
 				QStringList uris;
 				for (const char * name : { "a \xC3\xBC%20#.dat", "b.dat" })
-					if (uris.isEmpty() || multiple)
+					if (title != "empty" && (uris.isEmpty() || multiple))
 						uris << QString::fromUtf8(QUrl::fromLocalFile(folder + '/' + QString::fromUtf8(name)).toEncoded());
 				QDBusMessage response = QDBusMessage::createSignal(kRequest, "org.freedesktop.portal.Request", "Response");
-				response << (title == "cancel" ? 1u : 0u) << QVariantMap { { "uris", uris } };
+				response << (title == "cancel" ? 1u : title == "broken" ? 2u : 0u) << QVariantMap { { "uris", uris } };
 				bus.send(response);
 			});
 		}
@@ -91,8 +113,9 @@ int	RunFakePortal(int argc, char ** argv)
 	qDBusRegisterMetaType<QMap<QString, QVariantMap>>();
 	FakePortal portal;
 	portal.scheme = atoi(argv[2]);
+	portal.manner = argv[3];
 	QDBusConnection bus = QDBusConnection::sessionBus();
-	if (!bus.registerVirtualObject(kPath, &portal, QDBusConnection::SubPath) || !bus.registerService(kService)) return 1;
+	if (!bus.registerVirtualObject(kPath, &portal, QDBusConnection::SubPath) || !Own(bus)) return 1;
 	printf("ready\n");
 	return app.exec();
 }
@@ -132,17 +155,28 @@ static void	PrintColors(void)
 
 int	PortalClient(const string& mode)
 {
-	if (mode == "variable")
-		printf("theme=%s\n", qgetenv("QT_QPA_PLATFORMTHEME").constData());
+	const QPlatformTheme * theme = QGuiApplicationPrivate::platformTheme();
+	const bool native = theme->usePlatformNativeDialog(QPlatformTheme::FileDialog);
+	if (mode == "theme")
+		printf("%s, variable=%s\n", native ? "portal" : "own", qgetenv("QT_QPA_PLATFORMTHEME").constData());
+	else if (mode == "look")
+		PrintColors();
 	else if (mode == "colors")
 	{
 		PrintColors();
+		struct Changes : QObject {
+			int count = 0;
+			bool eventFilter(QObject * o, QEvent * e) override { count += o == qApp && e->type() == QEvent::ThemeChange; return false; }
+		} changes;
+		qApp->installEventFilter(&changes);
 		for (uint scheme : { 1, 0, 1, 2 })
 		{
+			changes.count = 0;
 			QDBusMessage m = QDBusMessage::createMethodCall(kService, kPath, "org.test", "SetScheme");
 			m << scheme;
 			QDBusConnection::sessionBus().call(m);
-			QTest::qWait(300);
+			if (!QTest::qWaitFor([&] { return changes.count > 0; })) printf("no change\n");
+			QTest::qWait(50);		// Qt's theme for KDE tells of a change too
 			PrintColors();
 		}
 	}
@@ -151,7 +185,20 @@ int	PortalClient(const string& mode)
 		ParentWin w;
 		w.SetTimerInterval(0.02);
 		if (!QTest::qWaitForWindowActive(QApplication::topLevelWidgets().value(0))) printf("the window is not active\n");
-		QTest::qWait(300);			// Qt asks for the version of the portal when it starts, and takes the answer in the event loop
+		// Qt asks for the version of the portal when it starts, and takes the answer in the event loop
+		if (!native || !QTest::qWaitFor([&] { return std::unique_ptr<QPlatformDialogHelper>(theme->createPlatformDialogHelper(QPlatformTheme::FileDialog)) != nullptr; }))
+			printf("no portal\n");
+
+		QTimer look;
+		QObject::connect(&look, &QTimer::timeout, [&look]
+		{
+			QFileDialog * d = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+			if (!d || d->testAttribute(Qt::WA_DontShowOnScreen)) return;
+			look.stop();
+			printf("own dialog \"%s\" %s\n", qPrintable(d->windowTitle()), d->directory().path().toUtf8().constData());
+			d->reject();
+		});
+		look.start(200);
 
 		const string folder = getenv("PORTAL_TEST_FOLDER");
 		char path[1024] = "old";
@@ -167,7 +214,7 @@ int	PortalClient(const string& mode)
 			const int result = GetFilePathFromUser(type, mode.c_str(), "Choose", 0, path, sizeof(path), folder.c_str());
 			printf("result %d %s\n", result, path);
 		}
-		printf("timer %s, busy %d\n", w.ticks > 5 || mode == "fail" ? "ran" : "stood still", XWin::IsBusy());
+		printf("timer %s, busy %d\n", w.ticks > 2 ? "ran" : "stood still", XWin::IsBusy());
 		w.SetTimerInterval(0);
 	}
 	fflush(stdout);
@@ -184,11 +231,10 @@ class PortalTests : public QObject {
 	QProcess						mBus, mPortal;
 	QProcessEnvironment				mEnv;
 
-	void	Start(const char * desktop, int scheme)
+	void	Start(int scheme, const char * manner = "normal")
 	{
-		mEnv.insert("XDG_CURRENT_DESKTOP", desktop);
 		mPortal.setProcessEnvironment(mEnv);
-		mPortal.start(QCoreApplication::applicationFilePath(), { "--fake-portal", QString::number(scheme) });
+		mPortal.start(QCoreApplication::applicationFilePath(), { "--fake-portal", QString::number(scheme), manner });
 		while (!mPortal.canReadLine()) QVERIFY(mPortal.waitForReadyRead(10000));
 		QCOMPARE(mPortal.readLine(), "ready\n");
 	}
@@ -207,7 +253,7 @@ class PortalTests : public QObject {
 			return { "hangs" };
 		}
 		QStringList lines = QString::fromUtf8(p.readAllStandardOutput()).split('\n', Qt::SkipEmptyParts);
-		lines.removeIf([](const QString& s) { return s.startsWith("I/") || s.startsWith("W/The desktop portal has ended"); });
+		lines.removeIf([](const QString& s) { return s.startsWith("I/") || s.startsWith("W/The desktop portal"); });
 		return lines;
 	}
 
@@ -236,7 +282,8 @@ private Q_SLOTS:
 		mEnv.insert("XDG_CONFIG_HOME", mDir->path());
 		mEnv.insert("XDG_CONFIG_DIRS", mDir->path());
 		mEnv.insert("PORTAL_TEST_FOLDER", mDir->path());
-		for (const char * name : { "QT_QPA_PLATFORMTHEME", "QT_STYLE_OVERRIDE", "KDE_SESSION_VERSION" }) mEnv.remove(name);
+		for (const char * name : { "QT_QPA_PLATFORMTHEME", "QT_STYLE_OVERRIDE", "KDE_SESSION_VERSION", "KDE_FULL_SESSION", "SSH_CONNECTION" }) mEnv.remove(name);
+		mEnv.insert("XDG_CURRENT_DESKTOP", "GNOME");
 	}
 
 	void cleanup()
@@ -256,15 +303,16 @@ private Q_SLOTS:
 		QTest::newRow("folder")	<< "OpenFile \"folder\" button=Choose multiple=0 directory=1"	<< QStringList { "result 1 DIR" + a };
 		QTest::newRow("save")	<< "SaveFile \"save\" button=Choose multiple=0 directory=0"		<< QStringList { "result 1 DIR" + a };
 		QTest::newRow("cancel")	<< "OpenFile \"cancel\" button=Choose multiple=0 directory=0"	<< QStringList { "result 0 " };
-		QTest::newRow("fail")	<< "OpenFile \"fail\" button=Choose multiple=0 directory=0"		<< QStringList { "result 0 " };
-		QTest::newRow("die")	<< "OpenFile \"die\" button=Choose multiple=0 directory=0"		<< QStringList { "result 0 " };
+		// Those that don't work, with Qt's own dialog after them: refused, can't be shown, "accepted" without a file, the portal ends, another takes its place
+		for (const char * how : { "fail", "broken", "empty", "die", "takeover" })
+			QTest::newRow(how)	<< QString("OpenFile \"%1\" button=Choose multiple=0 directory=0").arg(how) << QStringList { QString("own dialog \"%1\" DIR").arg(how), "result 0 " };
 	}
 
 	void picks()
 	{
 		QFETCH(QString, asked);
 		QFETCH(QStringList, got);
-		Start("GNOME", 0);
+		Start(0);
 		if (QTest::currentTestFailed()) return;
 		const QStringList lines = Client(QTest::currentDataTag());
 		got.replaceInStrings("DIR", mDir->path());
@@ -287,18 +335,70 @@ private Q_SLOTS:
 	{
 		QFETCH(bool, kde);
 		QFETCH(int, start);
-		if (kde) mEnv.insert("KDE_SESSION_VERSION", "6");
-		Start(kde ? "KDE" : "GNOME", start);
+		if (kde)
+		{
+			mEnv.insert("XDG_CURRENT_DESKTOP", "KDE");
+			mEnv.insert("KDE_SESSION_VERSION", "6");
+		}
+		Start(start);
 		if (QTest::currentTestFailed()) return;
 		const QString dark = "dark #323232", light = "light #efefef", none = kde ? light : "none #efefef";
 		QCOMPARE(Client("colors"), QStringList({ start ? dark : none, dark, none, dark, light }));
 	}
 
-	void variableIsNotInherited()
+	// However Qt comes to its KDE theme
+	void keepsTheColoursOfKDE_data()
 	{
-		QCOMPARE(Client("variable"), QStringList("theme="));
-		mEnv.insert("QT_QPA_PLATFORMTHEME", "mine");
-		QCOMPARE(Client("variable"), QStringList("theme=mine"));
+		QTest::addColumn<QStringList>("env");
+		QTest::newRow("Plasma")			<< QStringList { "XDG_CURRENT_DESKTOP=KDE" };
+		QTest::newRow("full session")	<< QStringList { "XDG_CURRENT_DESKTOP=", "KDE_FULL_SESSION=true" };
+		QTest::newRow("lower case")		<< QStringList { "XDG_CURRENT_DESKTOP=kde" };
+		QTest::newRow("by its name")	<< QStringList { "QT_QPA_PLATFORMTHEME=kde" };
+	}
+
+	void keepsTheColoursOfKDE()
+	{
+		QFETCH(QStringList, env);
+		mEnv.insert("KDE_SESSION_VERSION", "6");
+		for (const QString& e : env)
+			if (e.endsWith('='))	mEnv.remove(e.section('=', 0, 0));
+			else					mEnv.insert(e.section('=', 0, 0), e.section('=', 1));
+		QFile file(mDir->filePath("kdeglobals"));
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write("[General]\nColorScheme=BreezeDark\n[Colors:Button]\nBackgroundNormal=49,54,59\n[Colors:Window]\nBackgroundNormal=1,2,3\n");
+		file.close();
+		Start(1);
+		if (QTest::currentTestFailed()) return;
+		const QStringList colors = Client(QTest::currentDataTag() == QByteArray("by its name") ? "look" : "colors");
+		QVERIFY(!colors.isEmpty());
+		for (const QString& c : colors) QVERIFY2(c.endsWith("#010203"), qPrintable(colors.join(", ")));
+	}
+
+	void usesOnlyAGoodPortal_data()
+	{
+		QTest::addColumn<QString>("manner");
+		QTest::addColumn<QString>("variable");
+		QTest::addColumn<QString>("theme");
+		QTest::newRow("normal")			<< "normal"	<< ""							<< "portal, variable=";		// not for the programs that we start
+		QTest::newRow("slow")			<< "slow"	<< ""							<< "portal, variable=";
+		QTest::newRow("silent")			<< "silent"	<< ""							<< "own, variable=";
+		QTest::newRow("no folders")		<< "old"	<< ""							<< "own, variable=";
+		QTest::newRow("none")			<< ""		<< ""							<< "own, variable=";
+		QTest::newRow("ssh")			<< "normal"	<< "SSH_CONNECTION=1"			<< "own, variable=";
+		QTest::newRow("the user's")		<< "normal"	<< "QT_QPA_PLATFORMTHEME=mine"	<< "own, variable=mine";
+	}
+
+	void usesOnlyAGoodPortal()
+	{
+		QFETCH(QString, manner);
+		QFETCH(QString, variable);
+		if (!manner.isEmpty()) Start(0, manner.toUtf8());
+		if (QTest::currentTestFailed()) return;
+		if (!variable.isEmpty()) mEnv.insert(variable.section('=', 0, 0), variable.section('=', 1));
+		QElapsedTimer clock;
+		clock.start();
+		QTEST(Client("theme").join("|"), "theme");
+		QVERIFY2(clock.elapsed() < 15000, qPrintable(QString::number(clock.elapsed())));		// Qt itself would wait for 25 s
 	}
 };
 
