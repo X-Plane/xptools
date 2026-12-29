@@ -338,3 +338,4 @@
 2026-12-29 | fix | A damaged binary DSF gives an error code and nothing of it is imported; also one in a .7z. The MD5 was never checked, the article said so → dsf-library-and-dsftool.md, utils-platform-and-files.md, decision 229, punch list
 2026-12-29 | fix | DSFTool ends with 1 if a DSF can't be read; its `HEIGHTS` is no longer random → dsf-library-and-dsftool.md, decision 230, punch list
 2026-12-29 | fix | A DSF without an MD5, or with more bytes behind a right one, is read again → dsf-library-and-dsftool.md, decision 229
+2026-12-29 | fix | A wide library gives way only if the tabs at the right can be read then; the panels are placed a second time only if `Show()` hasn't changed the size of a maximized window → gui-framework.md, wed-ui-panes.md, decision 174

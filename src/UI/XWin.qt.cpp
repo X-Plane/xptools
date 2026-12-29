@@ -1063,7 +1063,9 @@ void	XWin::Resize(int inWidth, int inHeight)
 
 void	XWin::Maximize(void)			{ mImpl->setWindowState(mImpl->windowState() | Qt::WindowMaximized); }
 bool	XWin::IsFullScreen(void) const	{ return mImpl->isFullScreen(); }
-bool	XWin::WaitsForMaximize(void) const	{ return mImpl->isMaximized() && !mImpl->isFullScreen() && mImpl->width() < mImpl->screen()->availableGeometry().width() - 2; }
+// Not on the Mac: QCocoaWindow::setVisible zooms a window before it is on the screen, so it has its size by then, even if that is narrower than the screen.
+// There the size of a full screen comes while the window is still maximized for Qt, so nobody may take that for the answer.
+bool	XWin::WaitsForMaximize(void) const	{ return !APL && mImpl->isMaximized() && !mImpl->isFullScreen() && mImpl->width() < mImpl->screen()->availableGeometry().width() - 2; }
 bool	XWin::IsMaximized(void) const	{ return mImpl->isMaximized() || mImpl->isFullScreen(); }
 
 void	XWin::GetBounds(int * outX, int * outY)

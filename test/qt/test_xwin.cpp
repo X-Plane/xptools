@@ -2757,12 +2757,13 @@ private Q_SLOTS:
 		PanelWin w;
 		w.AddPanel("props", "Properties", xwin_panel_right, 150, new QWidget);		// at the other side, so it doesn't count
 		w.AddPanel("second", "Second", xwin_panel_left, 200, new QWidget, 0.2);
+		w.Resize(900, 500);			// not the size when they were added: it is a part of what there is now. Fits on a small screen too. Not later: a slow Wayland then gives it back the size that it opened with
 		QVERIFY(w.Open());
-		w.Resize(900, 950);			// not the size when they were added: it is a part of what there is now
 		w.ShowAllPanels();
 		for (int n = 0; n < 2; ++n)
 		{
-			QTRY_VERIFY(abs(w.Dock("second")->height() - 190) <= 4);		// Qt shares out the line between the two
+			QTRY_VERIFY2(abs(w.Dock("second")->height() - 100) <= 4,		// Qt shares out the line between the two
+				qPrintable(QString("%1 of %2 x %3").arg(w.Dock("second")->height()).arg(w.Client().width()).arg(w.Client().height())));
 			QVERIFY(w.Dock("second")->y() > w.Dock()->y());
 			w.mImpl->resizeDocks({ w.Dock("second") }, { 200 }, Qt::Vertical);
 			if (floating) w.Dock("second")->setFloating(true);
@@ -2900,21 +2901,22 @@ private Q_SLOTS:
 		QTest::addColumn<QString>("where");
 		QTest::addColumn<int>("least");
 		QTest::addColumn<int>("library");					// the user has made it so wide; 150 at first
-		QTest::addColumn<int>("gets");						// about, with 1130 for all three. 0: nothing changes
+		QTest::addColumn<int>("gets");						// of 900 for all three. 0: nothing changes
 		QTest::addColumn<int>("library_gets");
-		QTest::newRow("wide") << 700 << "right" << 0 << 150 << 392 << 150;
-		QTest::newRow("beside each other") << 700 << "beside" << 0 << 150 << 392 << 150;
-		QTest::newRow("behind each other") << 700 << "tabs" << 0 << 150 << 392 << 150;
-		QTest::newRow("wide, needs less") << 700 << "right" << 300 << 150 << 392 << 150;
-		QTest::newRow("wide, needs more") << 700 << "right" << 450 << 150 << 450 << 150;
-		QTest::newRow("wide, needs more, beside") << 700 << "beside" << 450 << 150 << 450 << 150;
-		QTest::newRow("wide, needs more than half") << 700 << "right" << 600 << 150 << 392 << 150;
-		QTest::newRow("wide library") << 600 << "right" << 450 << 350 << 450 << 230;		// it gives what is missing
-		QTest::newRow("wide library, needs less") << 600 << "right" << 300 << 350 << 312 << 350;
-		QTest::newRow("narrow") << 300 << "right" << 450 << 150 << 0 << 150;
-		QTest::newRow("moved") << 700 << "left" << 450 << 150 << 0 << 0;
-		QTest::newRow("floating") << 700 << "floating" << 450 << 150 << 0 << 150;
-		QTest::newRow("closed") << 700 << "closed" << 450 << 150 << 0 << 150;
+		QTest::newRow("wide") << 550 << "right" << 0 << 150 << 300 << 150;
+		QTest::newRow("beside each other") << 525 << "beside" << 0 << 150 << 300 << 150;
+		QTest::newRow("behind each other") << 550 << "tabs" << 0 << 150 << 300 << 150;
+		QTest::newRow("wide, needs less") << 550 << "right" << 250 << 150 << 300 << 150;
+		QTest::newRow("wide, needs more") << 550 << "right" << 360 << 150 << 360 << 150;
+		QTest::newRow("wide, needs more, beside") << 525 << "beside" << 360 << 150 << 360 << 150;
+		QTest::newRow("wide, needs more than half") << 550 << "right" << 500 << 150 << 300 << 150;
+		QTest::newRow("wide library") << 500 << "right" << 360 << 250 << 360 << 180;		// it gives what is missing
+		QTest::newRow("wide library, needs less") << 500 << "right" << 240 << 250 << 260 << 250;
+		QTest::newRow("wide library, for nothing") << 500 << "right" << 500 << 250 << 260 << 250;		// all that it has over 150 isn't enough
+		QTest::newRow("narrow") << 250 << "right" << 360 << 150 << 0 << 150;
+		QTest::newRow("moved") << 550 << "left" << 360 << 150 << 0 << 0;
+		QTest::newRow("floating") << 550 << "floating" << 360 << 150 << 0 << 150;
+		QTest::newRow("closed") << 550 << "closed" << 360 << 150 << 0 << 150;
 	}
 	void roomForContent()
 	{
@@ -2924,19 +2926,16 @@ private Q_SLOTS:
 		QFETCH(int, library);
 		QFETCH(int, gets);
 		QFETCH(int, library_gets);
-		struct Win : public TestWin { Win() : TestWin(kStyle, 1, 1200, 600) { } } w;
+		struct Win : public TestWin { Win() : TestWin(kStyle, 1, 960, 600) { } } w;
 		XWinQtImpl * im = w.mImpl;
 		w.SetMinContentSize(100, 100);
 		w.AddPanel("lib", "Library", xwin_panel_left, 150, new QWidget);
 		w.AddPanel("a", "A", xwin_panel_right, wide, new QWidget);
 		w.AddPanel("b", "B", xwin_panel_right, wide, new QWidget, 0.5);
 		QDockWidget * lib = im->findChild<QDockWidget *>("lib"), * a = im->findChild<QDockWidget *>("a"), * b = im->findChild<QDockWidget *>("b");
+		w.Resize(im->width() + 900 - lib->width() - im->content->width() - b->width(), 600);		// the strips and lines are as wide as the system likes. Before it opens, see panelHeight
 		QVERIFY(w.Open());
-		if (where == "beside")
-		{
-			im->splitDockWidget(a, b, Qt::Horizontal);
-			im->resizeDocks({ a, b }, { 200, 500 }, Qt::Horizontal);
-		}
+		if (where == "beside")		im->splitDockWidget(a, b, Qt::Horizontal);
 		if (where == "tabs")		im->tabifyDockWidget(a, b);
 		if (where == "left")		{ im->addDockWidget(Qt::LeftDockWidgetArea, a); im->addDockWidget(Qt::LeftDockWidgetArea, b); }
 		for (QDockWidget * dock : { a, b })
@@ -2944,18 +2943,24 @@ private Q_SLOTS:
 			if (where == "floating")	dock->setFloating(true);
 			if (where == "closed")		dock->close();
 		}
-		if (library != 150) im->resizeDocks({ lib, b }, { library, wide }, Qt::Horizontal);
 		QTest::qWait(50);
-		const int content = w.mImpl->content->width(), left = lib->width(), line = im->style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent, nullptr, im);
+		const int line = im->style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent, nullptr, im);
 		auto right = [&] { return where == "beside" ? a->width() + line + b->width() : b->width(); };
-		const int all = left + content + right();
-		if (gets) QVERIFY2(right() > content && (library == 150 || left > 300), qPrintable(QString("%1, %2, %3").arg(left).arg(content).arg(right())));
-		w.LeaveRoomForContent(xwin_panel_right, least);
-		const QByteArray now = QString("%1, %2, %3 of %4").arg(lib->width()).arg(im->content->width()).arg(right()).arg(all).toUtf8();
-		QVERIFY2(abs(lib->width() - (library_gets ? library_gets : left)) <= 15, now);
 		if (gets)
 		{
-			QVERIFY2(abs(right() - gets) <= 15, now);
+			if (where == "beside")	im->resizeDocks({ lib, a, b }, { library, wide * 2 / 7, wide * 5 / 7 }, Qt::Horizontal);
+			else					im->resizeDocks({ lib, b }, { library, wide }, Qt::Horizontal);
+			QTest::qWait(50);
+		}
+		const int content = w.mImpl->content->width(), left = lib->width();
+		const int all = left + content + right();
+		if (gets) QVERIFY2(all == 900 && right() > content && abs(left - library) <= 2, qPrintable(QString("%1, %2, %3").arg(left).arg(content).arg(right())));
+		w.LeaveRoomForContent(xwin_panel_right, least);
+		const QByteArray now = QString("%1, %2, %3 of %4").arg(lib->width()).arg(im->content->width()).arg(right()).arg(all).toUtf8();
+		QVERIFY2(abs(lib->width() - (library_gets ? library_gets : left)) <= 3, now);
+		if (gets)
+		{
+			QVERIFY2(abs(right() - gets) <= 3, now);
 			QCOMPARE(lib->width() + right() + im->content->width(), all);
 			if (where == "beside") QVERIFY(abs(b->width() * 2 - a->width() * 5) <= 10);
 		}
@@ -2984,7 +2989,7 @@ private Q_SLOTS:
 		QCOMPARE(w.Client(), QSize(800, 400));
 		w.Dock("b")->setFloating(true);
 		QTest::qWait(50);
-		QVERIFY(w.Dock("b")->minimumHeight() > 250);
+		QVERIFY(w.Dock("b")->minimumHeight() >= 250);				// and the title, if Qt draws it. Docked it is 0
 		w.ShowAllPanels();
 		QTest::qWait(50);
 		QCOMPARE(w.Client(), QSize(800, 400));

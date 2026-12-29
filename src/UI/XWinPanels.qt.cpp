@@ -216,7 +216,8 @@ void	XWin::LeaveRoomForContent(int side, int least)
 	const int width = sides[0].all.width(), other = sides[1].all.width();
 	int both = width + im->content->width();
 	if (width * 2 <= both) return;
-	const int gives = max(0, min(2 * least - both, other - sides[1].first));
+	int gives = max(0, min(2 * least - both, other - sides[1].first));
+	if (both + gives < 2 * least) gives = 0;				// not enough even so
 	both += gives;
 	const int gets[2] = { least * 2 <= both ? max(least, both * 2 / 5) : both * 2 / 5, other - gives };
 	QList<QDockWidget *> docks;
