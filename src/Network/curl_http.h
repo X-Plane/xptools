@@ -8,6 +8,7 @@
 
 #if HAS_GATEWAY
 
+#include <atomic>
 #if !IBM
 #include <pthread.h>
 #endif
@@ -77,10 +78,10 @@ public:
 
 private:
 
-		volatile	int			m_progress;		// Out of 100
-		volatile	int			m_status;
-		volatile	int			m_halt;
-		volatile	int			m_errcode;
+		std::atomic<int>		m_progress;		// Out of 100
+		std::atomic<int>		m_status;		// Set last by the thread: once it isn't in_progress, all it has written can be read, and it writes no more
+		std::atomic<int>		m_halt;
+		int						m_errcode;
 		
 		#if IBM
 		HANDLE					m_thread;

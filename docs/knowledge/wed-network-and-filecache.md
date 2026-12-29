@@ -69,20 +69,19 @@ when its document closes (`WED_GatewayExportDialog` is a `WED_DocDialog`). After
 goes away, `XQt_Run` returns with the documents open, and they are deleted only in `~GUI_Application`. So a guard declared before `app` closes
 the log, after all of that. New code that downloads goes through `gFileCache` or an owner that is gone with the application. Tests: `quitDuringDownload`, `lostDisplayDuringUpload`.
 
-### Cross-thread handoff is `volatile int`, not atomics
+### Cross-thread handoff goes through one atomic, `m_status`
 
-`curl_http.cpp` defines its own `atomic_load` and `atomic_store` as plain volatile reads and writes. The
-worker fills `m_dl_buffer`, `swap`s it into the caller's destination vector, sets `m_errcode`, and **then**
-stores `m_status`. The main thread's `is_done()` is the only synchronization. That works on x86 in practice,
-but on ARM (Apple Silicon) nothing formally orders those writes (the comment explaining the ordering is cut
-off mid-sentence). Rules that follow from this:
+The worker fills `m_dl_buffer`, `swap`s it into the caller's destination vector, sets `m_errcode`, and stores `m_status` **last**, a
+`std::atomic<int>`. The main thread's `is_done()` is the only synchronization. (Until 2026-12-30 it was a `volatile int`, which orders nothing on ARM;
+ThreadSanitizer reported each result that was read.) Rules that follow from this:
 - **Don't read the destination buffer, `get_error()`, or `get_error_data()` until `is_done()` returns true.**
   The getters `DebugAssert` on status. `get_error_data()` *swaps* out the buffer, so it works only once.
-- `get_progress()` can be read at any time and races by design. That's why the `DebugAssert` comparing
+- **The worker writes nothing of ours after `m_status`,** except to the log.
+- `get_progress()` can be read at any time and is only a snapshot. That's why the `DebugAssert` comparing
   progress snapshots in `WED_FileCache::request_file` is commented out (see "Tyler says").
 - Don't touch any WED object, `gFileCache`, or GUI from curl callbacks. The worker only touches its own
   `curl_http_get_file`, the destination vector, and `gLogFile`.
-- If you modernize this, switch to `std::atomic<int>` with release/acquire. Don't add locks around the buffer.
+- Don't add locks around the buffer.
 
 There are **no callbacks to the main thread**. Every consumer polls.
 
