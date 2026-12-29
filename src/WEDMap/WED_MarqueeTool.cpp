@@ -138,6 +138,12 @@ void	WED_MarqueeTool::EndEdit(void)
 	mEditMode=mm_None;
 }
 
+void	WED_MarqueeTool::AbortEdit(void)
+{
+	WED_HandleToolBase::AbortEdit();
+	mEditMode=mm_None;
+}
+
 int		WED_MarqueeTool::CountEntities(void) const
 {
 	ISelection * sel = WED_GetSelect(GetResolver());

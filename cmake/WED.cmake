@@ -366,6 +366,8 @@ set (WED_SOURCES
 	src/WEDTCE/WED_TCEMarqueeTool.h
 	src/WEDTCE/WED_TCEVertexTool.cpp
 	src/WEDTCE/WED_TCEVertexTool.h
+	src/WEDTCE/WED_TextureEditor.qt.cpp
+	src/WEDTCE/WED_TextureEditor.qt.h
 	src/WEDProperties/WED_HierarchyModel.qt.cpp
 	src/WEDProperties/WED_HierarchyModel.qt.h
 	src/WEDProperties/WED_HierarchyPanel.qt.cpp
@@ -378,6 +380,8 @@ set (WED_SOURCES
 	src/WEDProperties/WED_PropertyModel.qt.h
 	src/WEDProperties/WED_PropertyPane.cpp
 	src/WEDProperties/WED_PropertyPane.h
+	src/WEDProperties/WED_PropertyPanel.h
+	src/WEDProperties/WED_PropertyPanel.qt.cpp
 	src/WEDProperties/WED_PropertyTable.cpp
 	src/WEDProperties/WED_PropertyTable.h
 	src/WEDProperties/WED_SecondClick.qt.cpp

@@ -834,6 +834,9 @@ All three use the same code. What still differs:
 |---|---|---|---|
 | Menu bar | one for all windows, at the top of the screen; app menu with About, Preferences, Quit | in each window | in each window, also if the desktop has a global one |
 | Shortcuts | `gui_ControlFlag` is Command | go by key, see `XQt_Shortcut` | go by character |
+| Up and Down in a text field of Qt | caret to the start or the end | nothing, the key goes on to the parent | as Windows |
+| `ShortcutOverride` before a key press | sent by Qt's plugin, except for modifier keys, and keys during a composition. So not for `QWindowSystemInterface::handleKeyEvent` in a test: use `qt_handleKeyEvent` | sent by QtGui | sent by QtGui |
+| Popups when another program gets the keyboard | closed by Qt's plugin first, then no window has the focus; `KeyboardTo` in `WEDQtTest` | close because no window has the focus | as Windows |
 | Quit request from the system | `QEvent::Quit` | `commitDataRequest` | `commitDataRequest` (X11) |
 | Alerts, file pickers | AppKit panels, in AppKit's loop | the system's | Qt's own; order of the buttons as on the desktop |
 | Click outside a popup | only closes it (not checked) | also counts as a click | only closes it |

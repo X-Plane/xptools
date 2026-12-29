@@ -214,6 +214,13 @@ See [wed-entities.md](knowledge/wed-entities.md#gis-classes-and-the-child-struct
 leaves it open and the next `StartCommand` asserts.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#handles-icontrolhandles-and-wed_handletoolbase).
 
+### A click on the map marks the document as changed
+A click on the empty map commits "Change Selection" also if nothing was selected before (`drag_Sel` in `WED_HandleToolBase::HandleClickUp`). An empty commit
+is no step for Undo, but `WED_Archive` counts it, so WED asks to save when the document is closed. A click on a handle without a move does the same,
+except with the vertex and the marquee tool of the texture editor. A press that ends before the release aborts since 2026-12-28 (`AbortEdit`).
+Fix, planned for part 10 of the Qt port: abort if the selection is the same as before. With handles: `WED_VertexTool` snaps a point at a click without a move, so decide first whether that stays.
+See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#handles-icontrolhandles-and-wed_handletoolbase).
+
 ### `WED_SlippyMap` leaks tile textures
 Never deletes GL textures for tiles.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md).
@@ -393,7 +400,7 @@ See [wed-ui-panes.md](knowledge/wed-ui-panes.md#start-window-the-list-has-no-mem
 ### `GetAGP` caches partial entries; some loaders never cache misses
 `GetAGP` inserts before parsing, so it keeps a partial entry after a failure. Conversely `GetFac/Pol/Lin/Str/For` and
 `WED_TexMgr::LookupTexture` don't record misses, so missing assets are re-read from disk every
-frame (and `LookupTexture` leaks a GL texture name per failure). `GetDem` remembers size and time of a file it can't read since 2026-12-26,
+frame. `GetDem` remembers size and time of a file it can't read since 2026-12-26,
 `GetObj` and `GetAGP` since 2026-12-27; the others could do the same with a `bad_files_t`.
 An `.agp` gets a missing object once its file is there (`agp_t::missing`), but not a missing facade: until `GetFac` remembers what it can't read, asking for it
 would read the disk at each redraw, and log each time.
@@ -485,7 +492,7 @@ buffer. The user has to type the name.
 See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md).
 
 ### `AbortCommand` doesn't broadcast `msg_ArchiveChanged`
-It sends only `msg_ArchiveChangedEphemerally`, when all is as before again. The 3-D preview, the map and the hierarchy's tree redraw then. The texture editor, `WED_PropertyTable`
+It sends only `msg_ArchiveChangedEphemerally`, when all is as before again. The 3-D preview, the map, the texture editor and the hierarchy's tree redraw then. `WED_PropertyTable`
 and the document window don't listen to that. They can show stale state only if something made them read the document while the command was open.
 See [wed-object-model.md](knowledge/wed-object-model.md).
 

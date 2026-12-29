@@ -50,6 +50,7 @@ public:
 	// CONTROL HANDLE INTERFACE:
 	virtual		void	BeginEdit(void);
 	virtual		void	EndEdit(void);
+	virtual		void	AbortEdit(void);
 
 	virtual		int				CountEntities(void) const;
 	virtual		intptr_t		GetNthEntityID(int n) const;
@@ -82,6 +83,7 @@ private:
 				void	ApplyRotate(const Point2& ctr, double angle);
 
 	tce_marquee_mode_t	mEditMode;
+	bool				mApplied;			// since BeginEdit, anything was written
 	Point2				mRotateCtr;
 	Point2				mRotatePt;
 	WED_PropBoolText	mSnap;

@@ -96,7 +96,8 @@ WED_TCEMarqueeTool::WED_TCEMarqueeTool(
 				WED_HandleToolBase(tool_name, host, zoomer, resolver),
 				mSnap(this,PROP_Name("Click selects Subtexture", XML_Name("","")), true),
 				mCacheKeyArchive(-1),
-				mEditMode(tmm_None)
+				mEditMode(tmm_None),
+				mApplied(false)
 {
 	SetCanSelect(0);
 	SetControlProvider(this);
@@ -113,6 +114,7 @@ void	WED_TCEMarqueeTool::BeginEdit(void)
 	DebugAssert(sel != NULL && op != NULL);
 	op->StartOperation("UVbounds Modification");
 	mEditMode=tmm_None;
+	mApplied = false;
 }
 
 void	WED_TCEMarqueeTool::EndEdit(void)
@@ -120,7 +122,14 @@ void	WED_TCEMarqueeTool::EndEdit(void)
 	ISelection * sel = WED_GetSelect(GetResolver());
 	IOperation * op = dynamic_cast<IOperation *>(sel);
 	DebugAssert(sel != NULL && op != NULL);
-	op->CommitOperation();
+	if (mApplied)	op->CommitOperation();
+	else			op->AbortOperation();		// an empty step would still mark the document as changed
+	mEditMode=tmm_None;
+}
+
+void	WED_TCEMarqueeTool::AbortEdit(void)
+{
+	WED_HandleToolBase::AbortEdit();
 	mEditMode=tmm_None;
 }
 
@@ -262,6 +271,7 @@ void	WED_TCEMarqueeTool::ControlsMoveBy(intptr_t id, const Vector2& delta, Point
 {
 	Bbox2	new_b;
 	if (!GetTotalBounds()) return;
+	if (!mSnap && delta == Vector2()) return;			// with it, a click selects
 	
 	mEditMode = tmm_Drag;
 	
@@ -270,14 +280,19 @@ void	WED_TCEMarqueeTool::ControlsMoveBy(intptr_t id, const Vector2& delta, Point
 		// find texture who's UVmap we modify here
 		ISelection * sel = WED_GetSelect(GetResolver());
 		DebugAssert(sel != NULL);
-		WED_DrapedOrthophoto * ortho = SAFE_CAST(WED_DrapedOrthophoto,sel->GetNthSelection(0));
-		DebugAssert(ortho != NULL);
-		
 		WED_ResourceMgr * mResMgr = WED_GetResourceMgr(GetResolver());
-		string mRes; ortho->GetResource(mRes);
-
-		const pol_info_t * pol;
-		mResMgr->GetPol(mRes,pol);
+		const pol_info_t * pol = NULL;
+		vector<ISelectable *>	iu;
+		sel->GetSelectionVector(iu);
+		for (auto i : iu)						// the last one that can be read, as WED_TCE does it for the texture
+		{
+			WED_DrapedOrthophoto * ortho = SAFE_CAST(WED_DrapedOrthophoto,i);
+			if (!ortho) continue;
+			string mRes; ortho->GetResource(mRes);
+			const pol_info_t * p;
+			if (mResMgr->GetPol(mRes,p)) pol = p;
+		}
+		if (!pol) return;
 		
 		io_pt +=delta;
 		
@@ -317,7 +332,7 @@ void	WED_TCEMarqueeTool::ControlsMoveBy(intptr_t id, const Vector2& delta, Point
 			}
 		}
 		else
-			new_b = Bbox2();                 // there are no subboxes defined at all
+			return;                          // there are no subboxes defined at all, so nothing to select
 	}
 	else
 	{
@@ -332,6 +347,7 @@ void	WED_TCEMarqueeTool::ControlsHandlesBy(intptr_t id, int c, const Vector2& de
 {
 	Bbox2	new_b;
 	if (!GetTotalBounds()) return;
+	if (delta == Vector2()) return;			// a click, or the last call of a drag
 
 	if (mEditMode == tmm_None)
 	{
@@ -446,6 +462,7 @@ void	WED_TCEMarqueeTool::ControlsLinksBy	 (intptr_t id, int c, const Vector2& de
 {
 	Bbox2	new_b;
 	if (!GetTotalBounds()) return;
+	if (delta == Vector2()) return;			// a click, or the last call of a drag
 	new_b = mCacheBounds;
 
 	new_b.p1.x_ += (delta.dx * kApplyLinkX1[c]);
@@ -498,6 +515,7 @@ bool	WED_TCEMarqueeTool::GetTotalBounds(void) const
 
 void	WED_TCEMarqueeTool::ApplyRescale(const Bbox2& old_bounds, const Bbox2& new_bounds)
 {
+	mApplied = true;
 	ISelection * sel = WED_GetSelect(GetResolver());
 	DebugAssert(sel != NULL);
 
@@ -528,6 +546,7 @@ void	WED_TCEMarqueeTool::ApplyRescale(const Bbox2& old_bounds, const Bbox2& new_
 
 void	WED_TCEMarqueeTool::ApplyRotate(const Point2& ctr, double angle)
 {
+	mApplied = true;
 	ISelection * sel = WED_GetSelect(GetResolver());
 	DebugAssert(sel != NULL);
 

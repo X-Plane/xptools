@@ -18,7 +18,8 @@ WED_TCEVertexTool::WED_TCEVertexTool(
 							WED_MapZoomerNew *		zoomer,
 							IResolver *				resolver) :
 	WED_HandleToolBase(tool_name, host, zoomer, resolver),
-	mGrid(this,PROP_Name("Snap To Grid", XML_Name("","")), TCE_GridSnap, tce_Grid_None)	
+	mGrid(this,PROP_Name("Snap To Grid", XML_Name("","")), TCE_GridSnap, tce_Grid_None),
+	mMoved(false)
 {
 	SetCanSelect(0);
 	SetDrawAlways(1);
@@ -35,6 +36,7 @@ void		WED_TCEVertexTool::BeginEdit(void)
 	IOperation * op = dynamic_cast<IOperation *>(sel);
 	DebugAssert(sel != NULL && op != NULL);
 	op->StartOperation("UVmap Modification");
+	mMoved = false;
 }
 
 void		WED_TCEVertexTool::EndEdit(void)
@@ -42,7 +44,8 @@ void		WED_TCEVertexTool::EndEdit(void)
 	ISelection * sel = WED_GetSelect(GetResolver());
 	IOperation * op = dynamic_cast<IOperation *>(sel);
 	DebugAssert(sel != NULL && op != NULL);
-	op->CommitOperation();
+	if (mMoved)	op->CommitOperation();
+	else		op->AbortOperation();		// an empty step would still mark the document as changed
 }
 
 int			WED_TCEVertexTool::CountEntities(void) const
@@ -243,14 +246,9 @@ bool		WED_TCEVertexTool::PointOnStructure(intptr_t id, const Point2& p) const
 
 static void updateUVbounds(IGISEntity * who)
 {
-	WED_Thing * node = dynamic_cast <WED_Thing *> (who);
-	node = node->GetParent();
-	WED_DrapedOrthophoto * ortho = SAFE_CAST(WED_DrapedOrthophoto,node);
-	if (!ortho)
-	{
-		if (node) node = node->GetParent();
+	WED_DrapedOrthophoto * ortho = NULL;			// a point, a ring, or the whole orthophoto was moved
+	for (WED_Thing * node = dynamic_cast <WED_Thing *> (who); node && !ortho; node = node->GetParent())
 		ortho = SAFE_CAST(WED_DrapedOrthophoto,node);
-	}
 	if (ortho)
 	{
 		Bbox2 new_b;
@@ -264,6 +262,8 @@ static void updateUVbounds(IGISEntity * who)
 
 void		WED_TCEVertexTool::ControlsMoveBy(intptr_t id, const Vector2& delta, Point2& io_handle)
 {
+	if (delta.dx == 0.0 && delta.dy == 0.0) return;		// a click: the release comes as a last drag
+	mMoved = true;
 	IGISEntity * who = reinterpret_cast<IGISEntity *>(id);
 	io_handle += delta;
 	Bbox2	old_b(0,0,1,1);
@@ -278,6 +278,8 @@ void		WED_TCEVertexTool::ControlsMoveBy(intptr_t id, const Vector2& delta, Point
 
 void		WED_TCEVertexTool::ControlsHandlesBy(intptr_t id, int c, const Vector2& delta, Point2& io_pt)
 {
+	if (delta.dx == 0.0 && delta.dy == 0.0) return;
+	mMoved = true;
 	IGISEntity * who = reinterpret_cast<IGISEntity *>(id);
 	IGISPoint * pt;
 	IGISPoint_Bezier * pt_bt;
@@ -336,6 +338,8 @@ void		WED_TCEVertexTool::ControlsHandlesBy(intptr_t id, int c, const Vector2& de
 
 void		WED_TCEVertexTool::ControlsLinksBy	 (intptr_t id, int c, const Vector2& delta, Point2& io_pt)
 {
+	if (delta.dx == 0.0 && delta.dy == 0.0) return;
+	mMoved = true;
 	IGISEntity * who = reinterpret_cast<IGISEntity *>(id);
 	IGISPointSequence * s;
 	switch(who->GetGISClass()) {

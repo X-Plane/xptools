@@ -1630,10 +1630,12 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 ## 166. The editor for taxi signs (2026-12-28, part 9, Task 11)
 
 - **Question:** the plan has front and back to type in, the keys of the old editor, and a palette. Which color do typed letters get, how is the palette arranged, and what does a key do that opens the editor?
-- **The color** is on four buttons that show it, with their key (Alt+Y, R, L, B) as a tool tip. The old editor only had a colored caret, and those keys were nowhere to be read. Alt+R changes the color and types nothing; the old one also typed an R.
+- **The color** is on four radio buttons that show it, with their key (Alt+Y, R, L, B) as a tool tip. At first they were flat tool buttons, but the one under the mouse looked like the chosen one. The old editor only had a colored caret, and those keys were nowhere to be read. Alt+R changes the color and types nothing; the old one also typed an R.
 - **The palette** has 18 columns, sorted by color: yellow and red three rows each, location two, and one with the separator, the black digits and what has no color. So all rows are full. The old one had rows from 4 to 28 glyphs.
 - **The caret starts at the end of the front,** not before the first glyph, so that one can go on writing, in the color that is there. A letter that opens the editor is typed there. In a text field such a letter replaces everything, as Qt marks it all; a sign is too much work for that.
-  A letter that an input method hands over finished only opens the editor, as with a text field.
+  So is a letter that an input method hands over, and in a text field too, where Qt would drop one that wasn't composed first.
+- **Home, End, Ctrl+A and Shift with a click** work as in a text field, as it looks like one. The old editor had none of them.
+- **Only with the mouse,** as before: hazard, safety, critical, no-entry, and the I, II and III. No key has them.
 - **What ends it** is as with several choices (160): all but Escape save, also a click elsewhere and F4. Alt+Down doesn't end it, it is an arrow.
 - **Nothing is written if the sign says the same** as at first, even if WED would spell its code differently. "For all" with Return then copies the code as it is in the file.
 - **No copy and paste of codes:** the old editor had none.
@@ -1641,6 +1643,54 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Not from Qt:** the two fields. A text field of Qt can't show pictures with borders that depend on their neighbours. Frame, room and the caret's width and rhythm come from the style and the system.
 - **To try on a Mac and on Windows:** Option and Alt with letters and arrows, "|" and "/" on a keyboard that has them on Option or AltGr, the number pad.
 - **Reverse:** `WED_SignWidget`; the end and the first letter in `WED_PropertyDelegate.qt.cpp`.
+
+## 167. The texture editor in Qt (2026-12-28, part 9, Task 12)
+
+- **Question:** what ends a drag, during which an undo operation is open? What is behind the texture, and what does one see without a texture?
+- **A drag ends** when the editor is hidden, loses the focus (also to a popup), gets blocked by a dialog, sees a move without the button, or by the other tool. What was dragged so far stays, as one step. The rest of it does nothing until the next press.
+- **A second button ends it too,** and does nothing else. In other places it is ignored while the left one is down. Here the operation would stay open during that, and the plan's test wants it closed.
+- **Behind the texture** is the dark grey of WED's panes, as before, also in a light theme: handles, lines and texts are light green and white. The map's own ground is black, so a dark texture would have no edge. The texture itself has the colors of its file.
+- **Without a texture** the editor has the window's color and a hint: "Select a draped orthophoto", or "Can't load the texture of ..." with the resource. The old one was an empty grey.
+- **Several orthophotos:** if the texture of the last one is missing, that of another one shows. The old one showed nothing then.
+- **The view fits the texture** when the panel's size changes, until the user zooms or moves it.
+- **The buttons of the tools** are flat, and only the active one has a frame: in dark mode the color of a pressed button hardly shows. If the panel is too narrow, the option of the tool goes below them.
+- **As before:** a texture is drawn as a square, and handles outside 0 to 1 lie on its edge. A click on a corner no longer changes anything (169).
+- **Reverse:** `WED_TextureEditor::Canvas`: `event` and `mousePressEvent` for the drag, `Draw` for the ground and the hint; `mFit` in `WED_TCE`.
+
+## 168. Lists and fields of the property table on a Mac (2026-12-28, part 9)
+
+- **Question:** the first run of the table on a Mac had 28 failures. What there is WED's own, and what is the Mac's way?
+- **F4, Alt+Down and Alt+Tab on an open list** close it at the key press and not at the `ShortcutOverride`, on every system. Before, the Mac's style let the entry blink for 82 ms, as if it had been picked, and where the window keeps the keyboard the press would have opened the list again. That can only be so on the Mac and perhaps with some Wayland compositors, by Qt's source, and nobody has seen it. Still no choice (153).
+- **Alt+Tab ends the edit also** if a key had changed the closed box before its list was opened: that value is saved, for one object. So it was before.
+- **The library's list stays as Qt has it.** F4 and Alt+Down close it. It would open again only where the window gets the press and the list doesn't blink; seen on no system.
+- **Up and Down in a text field** move the caret to the start or the end of the text on the Mac, and the edit goes on. On Windows and Linux they save and go to the next cell. That is Qt's default and what each text field on a Mac does. Nothing is lost: Return, Tab, a click, PageUp and PageDown save as elsewhere.
+- **Reverse:** `ChoiceBox::IsNoChoice` in `WED_PropertyDelegate.qt.cpp`.
+
+## 169. A press that moves nothing in the texture editor (2026-12-28, part 9, Task 12)
+
+- **Question:** a click on a corner with the vertex tool, without a move, set the texture bounds to 0. If they didn't begin at 0, two of the four corners lost their place in the texture as well. What should a click do?
+- **Nothing:** no step, no change, and the document isn't marked as changed. A drag still sets the bounds to 0, since it ends the automatic draping, but it moves only what is dragged.
+- **Lost by that:** with "Snap To Grid", a mere click snapped a corner to the grid. Now it takes a drag, of a pixel at least.
+- **A press that is ended before it moved anything,** by a command, another tool or a lost release, is taken back instead of committed, also on the map. There a normal click on a handle, and one on the empty map, still mark the document as changed ([punch list](../../bug-punch-list.md)).
+- **Reverse:** the first line of the three `Controls...By` in `WED_TCEVertexTool.cpp`, and `mMoved` there and in `WED_HandleToolBase`. The change of `WED_DrapedOrthophoto::SetSubTexture` must stay.
+
+## 170. "Click selects Subtexture" with a texture that has no parts (2026-12-29, part 9, Task 14)
+
+- **Question:** with a `.pol` without `#subtex`, any click with the marquee tool set the texture bounds to 0 and -1, which mirrors the texture. The option is on by default. What should a click do?
+- **Choice:** nothing, and a drag of the inside does nothing either: no step, and the document isn't marked as changed. The handles and sides of the marquee work as always, and with the option off the inside can be dragged.
+- **Not chosen:** to take the whole texture, as a click beside all parts does with a `.pol` that has some. There one picks from a list; here it would throw away bounds that somebody has set, with one click.
+- **Reverse:** `WED_TCEMarqueeTool::ControlsMoveBy`, the `return` for no `mSubBoxes`: `new_b = Bbox2(0,0,1,1)`.
+
+## 171. The properties panel (2026-12-29, part 9, Task 14)
+
+- **Question:** what does the panel do where the plan leaves it open?
+- **The rows in view stay** when another object is selected, also if the current cell is above or below them. One compares the same rows of one object after the other. Typing or F2 scrolls to the cell. If the new object doesn't have the property, no cell is the current one.
+- **"Copy to All Selected Objects" is grey** for a value that can't be edited, and for a taxiway with several lines. With one object the entry isn't there, and a menu without entries doesn't open.
+- **The panel is at least as wide as the tools and options of the texture editor,** about 190 pixels at a normal text size, in every mode. Else "Click selects Subtexture" is cut off.
+- **The mouse wheel over the tabs changes the mode,** except on the Mac, as Qt does it with all tabs. A trackpad scrolls the tabs instead.
+- **With nothing selected** the table is empty, without a hint, as in the old tabs.
+- **A number that isn't complete** ("-", or nothing) is dropped without a word when something ends the edit, and the old value is back. That is Qt's way, and there is no value to save.
+- **Reverse:** `setAutoScroll` in `WED_PropertyPanel::Refill`; `CanCopy`; the least width in the constructor of `WED_TextureEditor`. For another control than tabs: `MakeModes` and `SetShownMode` in `WED_PropertyPanel.qt.cpp`, nothing else knows it.
 
 ## 200. Which files RASTER_DATA may open (2026-12-28, old bugs in files)
 

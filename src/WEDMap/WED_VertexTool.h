@@ -47,6 +47,7 @@ public:
 	// CONTROL HANDLE INTERFACE:
 	virtual		void	BeginEdit(void);
 	virtual		void	EndEdit(void);
+	virtual		void	AbortEdit(void);
 
 	virtual		int		CountEntities(void) const;
 	virtual		intptr_t	GetNthEntityID(int n) const;
@@ -91,6 +92,8 @@ private:
 			void		AddEntityRecursive(IGISEntity * e, const Bbox2& bounds) const;
 			void		AddSnapPointRecursive(IGISEntity * e, const Bbox2& bounds, ISelection * sel) const;
 			bool		SnapMovePoint(const Point2& ideal_track_pt, Point2& io_thing_pt, IGISEntity * who);
+
+			void		ForgetEdit(void);
 
 		int						mInEdit;
 		int						mIsRotate;

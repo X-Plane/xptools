@@ -60,6 +60,7 @@ public:
 
 	virtual		void	BeginEdit(void);
 	virtual		void	EndEdit(void);
+	virtual		void	AbortEdit(void) { }			// BeginEdit opens no operation
 	virtual		int		CountEntities(void) const;
 	virtual		intptr_t	GetNthEntityID(int n) const;
 	virtual		int		CountControlHandles(intptr_t id						  ) const;

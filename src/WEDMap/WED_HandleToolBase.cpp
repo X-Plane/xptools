@@ -136,7 +136,8 @@ WED_HandleToolBase::WED_HandleToolBase(
 	mHandles(NULL),
 	mDragType(drag_None),
 	mCanSelect(1),
-	mDrawAlways(0)
+	mDrawAlways(0),
+	mMoved(false)
 {
 
 }
@@ -168,6 +169,7 @@ int			WED_HandleToolBase::HandleClickDown			(int inX, int inY, int inButton, GUI
 	mDragY = inY;
 	mSelX = inX;
 	mSelY = inY;
+	mMoved = false;
 
 	Point2	click_pt(inX, inY);
 
@@ -695,6 +697,7 @@ void		WED_HandleToolBase::HandleClickDrag			(int inX, int inY, int inButton, GUI
 			Point2	op(GetZoomer()->PixelToLL(Point2(mDragX, mDragY)));
 			Point2	np(GetZoomer()->PixelToLL(Point2(   inX, inY   )));
 			Vector2 delta(op,np);
+			if (inX != mDragX || inY != mDragY) mMoved = true;
 			mDragX = inX; mDragY = inY;
 			switch(mDragType) {
 			case drag_Handles:				mHandles->ControlsHandlesBy(mHandleEntity,	mHandleIndex,	delta, mTrackPoint);	break;
@@ -787,7 +790,9 @@ void		WED_HandleToolBase::HandleClickUp			(int inX, int inY, int inButton, GUI_K
 	if (inButton > 0) return;
 
 	this->HandleClickDrag(inX, inY, inButton, modifiers);
-	if (mDragType == drag_Move)
+	const DragType_t drag = mDragType;
+	mDragType = drag_None;			// first: what hears of the commit can end up in KillOperation
+	if (drag == drag_Move)
 	{
 		ISelection * sel = WED_GetSelect(GetResolver());
 		IOperation * op = SAFE_CAST(IOperation, sel);
@@ -806,32 +811,31 @@ void		WED_HandleToolBase::HandleClickUp			(int inX, int inY, int inButton, GUI_K
 		}
 		mSelManip.clear();
 	}
-	else if (mDragType == drag_PreMove || mDragType == drag_PreEnt)
+	else if (drag == drag_PreMove || drag == drag_PreEnt)
 	{
 		IOperation * op = SAFE_CAST(IOperation, WED_GetSelect(GetResolver()));
 		if(op) op->AbortOperation();
 		mSelManip.clear();
 	}
-	else if (mDragType == drag_Sel)
+	else if (drag == drag_Sel)
 	{
 		ClearAnchor1();
 		ClearAnchor2();
 		IOperation * op = SAFE_CAST(IOperation, WED_GetSelect(GetResolver()));
 		if(op) op->CommitOperation();
 		mSelSave.clear();
-	} else if ( mDragType == drag_Links ||
-				mDragType == drag_Handles ||
-				mDragType == drag_Ent)
+	} else if ( drag == drag_Links ||
+				drag == drag_Handles ||
+				drag == drag_Ent)
 	{
 		mHandles->EndEdit();
 		mHandleIndex = -1;
-	} else if ( mDragType == drag_Create )
+	} else if ( drag == drag_Create )
 		this->CreationUp(
 					GetZoomer()->PixelToLL(Point2(mDragX, mDragY)),
 					GetZoomer()->PixelToLL(Point2(inX, inY)));
 
 	GUI_Commander::UnregisterNotifiable(this);
-	mDragType = drag_None;
 }
 
 int			WED_HandleToolBase::HandleToolKeyPress(char inKey, int inVK, GUI_KeyFlags inFlags)
@@ -839,22 +843,35 @@ int			WED_HandleToolBase::HandleToolKeyPress(char inKey, int inVK, GUI_KeyFlags 
 	return 0;
 }
 
+void		WED_HandleToolBase::AbortEdit(void)
+{
+	IOperation * op = SAFE_CAST(IOperation, WED_GetSelect(GetResolver()));
+	if(op) op->AbortOperation();
+}
+
+void		WED_HandleToolBase::CloseEdit(void)
+{
+	if (mMoved)	mHandles->EndEdit();
+	else		AbortEdit();			// an empty commit is no step, but marks the document as changed
+}
+
 void		WED_HandleToolBase::KillOperation(bool mouse_is_down)
 {
-	if (mDragType == drag_Sel)
+	const DragType_t drag = mDragType;
+	mDragType = drag_None;			// first: what hears of the commit can end up in KillOperation again
+	if (drag == drag_Sel)
 	{
 		IOperation * op = SAFE_CAST(IOperation, WED_GetSelect(GetResolver()));
 		if(op) op->AbortOperation();
 		mSelSave.clear();
-	} else if ( mDragType == drag_Links ||
-				mDragType == drag_Handles ||
-				mDragType == drag_Ent ||
-				mDragType == drag_PreEnt )
+	} else if ( drag == drag_Links ||
+				drag == drag_Handles ||
+				drag == drag_Ent ||
+				drag == drag_PreEnt )
 	{
-		mHandles->EndEdit();
+		CloseEdit();
 	}
 	GUI_Commander::UnregisterNotifiable(this);
-	mDragType = drag_None;
 }
 
 void		WED_HandleToolBase::GetSelTotalBounds(Bbox2 &bounds)
@@ -1001,19 +1018,20 @@ void		WED_HandleToolBase::DrawStructure			(bool inCurrent, GUI_GraphState * g)
 
 void		WED_HandleToolBase::PreCommandNotification(GUI_Commander * focus_target, int command)
 {
-	if (mDragType == drag_Sel)
+	const DragType_t drag = mDragType;
+	mDragType = drag_None;			// first: what hears of the commit can end up in KillOperation again
+	if (drag == drag_Sel)
 	{
 		IOperation * op = SAFE_CAST(IOperation, WED_GetSelect(GetResolver()));
 		if(op) op->CommitOperation();
 		mSelSave.clear();
-	} else if ( mDragType == drag_Links ||
-				mDragType == drag_Handles ||
-				mDragType == drag_Ent ||
-				mDragType == drag_PreEnt )
+	} else if ( drag == drag_Links ||
+				drag == drag_Handles ||
+				drag == drag_Ent ||
+				drag == drag_PreEnt )
 	{
-		mHandles->EndEdit();
+		CloseEdit();
 	}
-	mDragType = drag_None;
 	GUI_Commander::UnregisterNotifiable(this);
 }
 

@@ -5,7 +5,7 @@ usage: run_wed_tests_here.py <program> [tests]
 
 A test that hangs, blocks the main thread or crashes ends only itself: this says where it was and starts the program again with the rows and the
 tests after it. A test in which three rows do that loses its other rows.
-Prints what the program prints, with a FAIL! line for each of these, so run_test.sh can read it. TIME_LIMIT is for all together, in seconds. This
+Prints what the program prints, with one FAIL! line for each of these, so run_test.sh can read and count them. TIME_LIMIT is for all together, in seconds. This
 stops a minute earlier, so that run_test.sh doesn't stop it first where there is a timeout.
 """
 import glob, json, os, queue, re, shutil, signal, subprocess, sys, tempfile, threading, time
@@ -39,9 +39,7 @@ def look(at, *args):
         say("HANG: can't look where it was: %r" % e)
 
 def stack_of_running():
-    """Of the newest process of the program, as WED runs in one of its own. Only the Mac has sample."""
-    if not shutil.which("sample"):
-        return
+    """Of the newest process of the program, as WED runs in one of its own. With sample, which only the Mac has."""
     pid = subprocess.run(["pgrep", "-n", "-x", "WEDQtTest"], capture_output=True, text=True).stdout.strip()
     out = tempfile.mktemp()
     for sudo in ([], ["sudo", "-n"]):
@@ -84,7 +82,7 @@ def stack_of_crash(since):
 def ask(program, *args):
     """The lines that the program answers. It runs no test for this."""
     try:
-        done = subprocess.run([program] + list(args), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=120, check=True)
+        done = subprocess.run([program] + list(args), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=20, check=True)          # less than the minute that is left at the end
         return done.stdout.decode("utf-8", "surrogateescape").splitlines()
     except (OSError, subprocess.SubprocessError) as e:
         say("FAIL!  : the program doesn't answer %s: %s" % (" ".join(args), e))
@@ -101,7 +99,7 @@ def run(program, tests, end):
             lines.put(line.decode("utf-8", "surrogateescape").rstrip("\r\n"))
         lines.put(None)
     threading.Thread(target=read, daemon=True).start()
-    test, row, finished, crashed, failed, stopped, looked, last = None, "", False, False, False, False, False, time.monotonic()
+    test, row, finished, crashed, failed, told, stopped, looked, last = None, "", False, False, False, False, False, False, time.monotonic()
     current = lambda: "%s(%s)" % (test, row) if test else "the start of the program, before the first test,"
     while True:
         try:
@@ -110,8 +108,10 @@ def run(program, tests, end):
             silent = time.monotonic() - last
             if silent > LOOK and not looked:
                 looked = True
-                say("HANG: %s has said nothing for %d s. The main thread:" % (current(), silent))
-                look(stack_of_running)
+                can_look = shutil.which("sample")
+                say("HANG: %s has said nothing for %d s.%s" % (current(), silent, " The main thread:" if can_look else ""))
+                if can_look:
+                    look(stack_of_running)
             if silent > STOP or time.monotonic() > end:
                 stopped = True
                 break
@@ -128,6 +128,7 @@ def run(program, tests, end):
         finished |= line.startswith("********* Finished testing")
         crashed |= line.startswith("CRASHED: ")
         failed |= line.startswith("FAIL!")
+        told |= line.startswith("FAIL!") and " takes longer than " in line      # the program's own limit, which ends it
         if time.monotonic() > end:
             stopped = True
             break
@@ -147,8 +148,9 @@ def run(program, tests, end):
     elif stopped:
         say("FAIL!  : %s %s" % (current(), "is over, but the program doesn't end" if finished else "blocks the main thread"))
     else:
-        say("FAIL!  : %s ended the program, exit code %d" % (current(), code))
-        look(stack_of_crash, since)
+        say("%s%s ended the program, exit code %d" % ("HANG: " if told else "FAIL!  : ", current(), code))
+        if not told:
+            look(stack_of_crash, since)
     return (test, row), code or 1
 
 def rows_after(program, tests, test, row):

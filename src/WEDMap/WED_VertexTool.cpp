@@ -120,6 +120,17 @@ void	WED_VertexTool::EndEdit(void)
 	IOperation * op = dynamic_cast<IOperation *>(sel);
 	DebugAssert(sel != NULL && op != NULL);
 	op->CommitOperation();
+	ForgetEdit();
+}
+
+void	WED_VertexTool::AbortEdit(void)
+{
+	WED_HandleToolBase::AbortEdit();
+	ForgetEdit();
+}
+
+void	WED_VertexTool::ForgetEdit(void)
+{
 	mInEdit = 0;
 	mIsRotate = 0;
 	mIsSymetric = 0;

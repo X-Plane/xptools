@@ -24,6 +24,7 @@ public:
 protected:
 	bool	event(QEvent * e) override;
 	void	keyPressEvent(QKeyEvent * e) override;
+	void	inputMethodEvent(QInputMethodEvent * e) override;		// the letter that has opened the editor. After that this asks for no input method.
 	void	focusInEvent(QFocusEvent * e) override;
 	void	focusOutEvent(QFocusEvent * e) override;
 	void	timerEvent(QTimerEvent * e) override;

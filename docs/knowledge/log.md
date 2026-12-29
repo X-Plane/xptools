@@ -278,6 +278,17 @@
 2026-12-28 | update | Taxi signs without a UI (`WED_SignModel.h`), and their pictures in the table of properties → wed-ui-panes.md, punch list
 2026-12-28 | update | The second click of a double click: `WED_SecondClick` (was in GUI) also looks where it is; the library's list closes as every box of Qt → wed-ui-panes.md
 2026-12-28 | update | Taxi signs have an editor in Qt (`WED_SignWidget`) in the table of properties → wed-ui-panes.md
+2026-12-28 | update | The texture editor as a Qt widget round the old tools (`WED_TextureEditor`), and what ends a drag in it → wed-map-and-tce.md, index.md
+2026-12-28 | fix | Texture editor: a click with the marquee tool crashed if the first selected object had no readable `.pol`; a tool that is killed while it commits commits once → wed-map-and-tce.md
+2026-12-28 | fix | Lists in the table of properties: F4, Alt+Down and Alt+Tab close at the key press, not at the `ShortcutOverride` → wed-ui-panes.md
+2026-12-28 | update | What a Mac does with Up and Down in a field, with the `ShortcutOverride`, and with popups when the keyboard goes → wed-ui-panes.md, gui-framework.md
+2026-12-28 | fix | A press that moved nothing is aborted, not committed, if a command or `KillOperation` ends it, in all tools with handles → wed-map-and-tce.md
+2026-12-28 | fix | `WED_TexMgr::LoadTexture` gives the texture name back if it fails → wed-core-services.md
+2026-12-28 | fix | Vertex tool of the texture editor: a click or a drag destroyed the UVs of the other corners if the texture bounds didn't begin at 0, as `SetSubTexture` draped once for each side → wed-map-and-tce.md
+2026-12-29 | update | Sign editor: radio buttons for the colors, Home, End, Ctrl+A and Shift with a click, a screen reader; a finished letter of an input method is typed; why Qt warns at `commitData` → wed-ui-panes.md
+2026-12-29 | fix | Who gets the keys while a list is open: X11 and Windows give them to the list, the Mac doesn't; when the Mac sends a `ShortcutOverride` → wed-ui-panes.md, gui-framework.md
+2026-12-29 | fix | Texture editor: a click with the marquee mirrored the texture if the `.pol` has no `#subtex`; a drag of the inside with the vertex tool was lost at the next change of a property. All handle tools: `AbortEdit` forgets the kind of the edit, and `HandleClickUp` clears `mDragType` before the commit → wed-map-and-tce.md
+2026-12-29 | update | `WED_PropertyPanel`: the table of properties, the texture editor and the modes of the map in one panel; no window has it yet → wed-ui-panes.md, index.md
 2026-12-28 | fix | A read error while `earth.wed.xml` is opened ends as "can't be read", where WED hung → wed-object-model.md
 2026-12-28 | fix | A choice without a name (-1) is left out of `earth.wed.xml` and the user is told, where Save crashed → wed-object-model.md
 2026-12-29 | fix | Numbers of 81920 and more were saved wrong in `earth.wed.xml`, some so that it couldn't be opened; NaN and infinity are left out and told → wed-object-model.md

@@ -94,10 +94,14 @@ void  WED_DrapedOrthophoto::GetSubTexture(Bbox2& b)
 
 void  WED_DrapedOrthophoto::SetSubTexture(const Bbox2& b)
 {
-	top    = b.p2.y();
-	bottom = b.p1.y();
-	right  = b.p2.x();
-	left   = b.p1.x();
+	if (top.value == b.p2.y() && bottom.value == b.p1.y() && right.value == b.p2.x() && left.value == b.p1.x()) return;
+	// All four at once: each assignment would drape anew, with a box that is half the old one
+	StateChanged(wed_Change_Properties);
+	top.value    = b.p2.y();
+	bottom.value = b.p1.y();
+	right.value  = b.p2.x();
+	left.value   = b.p1.x();
+	Redrape(0);
 }
 
 // This function recalculates the UV map, stretching the texture to fully cover the polygon.
