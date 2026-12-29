@@ -1974,6 +1974,7 @@ Decision 210 adds the file that WED may not replace.
 - **The .pol gets the name too:** the export never replaces a `.pol`, so an old `Photo.pol` would go on showing the whole picture.
 - **Not covered:** pictures in the package that no orthophoto of the document uses. WED can't tell them from what it exported before.
 - **Reverse:** the loop in `ortho_export_path` in `WED_OrthoExport.cpp`.
+- **Continued:** decision 233.
 
 ## 227. A tree without an elevation stops the export (2026-12-29, old bugs in files)
 
@@ -2006,3 +2007,16 @@ Decision 210 adds the file that WED may not replace.
 - **Not deleted:** a device such as `/dev/full`, a link to one, and the list of `--info --one_file`, which has the lines of other pictures.
 - **Who notices:** scripts that ran on over such files stop now.
 - **Reverse:** the ends of `DSF2Text` and `DSF2Text_AddRaterData` in `DSF2Text.cpp`, and the two modes in `DDSTool.cpp`.
+
+## 233. An exported picture never gets the name of another picture, whatever its extension (2026-12-29, old bugs in files)
+
+- **Question:** X-Plane drops the extension of a texture's name and takes `.ktx2`, `.dds`, `.png`, `.bmp` in this order, and `.png` before `.dds` if textures aren't compressed (X-Plane 11). So after an
+  export with "Export orthophotos as .dds" and one without, the old `.dds` showed. And `photo.dds`, made of a part of the user's `photo.png`, could show the whole `photo.png`.
+- **Choice:** if a picture of the same name with another of these extensions is there, the export goes to `<name>_crop`, and `.pol` and `.obj` name that. No picture is ever deleted.
+- **Who notices:** a polygon with the name of its `.png` or `.bmp`, exported as `.dds`, which is the default. It was `photo.dds` and `photo.pol`, and is `photo_crop.dds` and `photo_crop.pol` now. The old two
+  files stay in the package and nothing uses them. With a `.tif` or `.jpg` the names stay as they were. After a change of the setting the new pictures are called `_crop` too; changing it again adds no more names.
+- **A .bmp too:** X-Plane takes it last, so `photo.dds` beside `photo.bmp` would show. The rule has no exception for it, so that it stays one rule.
+- **An old .pol** is written again if it names the picture of its polygon with the extension of the other setting. What the user changed in it is lost then.
+- **Whose picture it is:** the disk is asked, not the text of the path: `sub/../other.png`, links and other cases of letters are the same file. Reference images are safe too.
+- **Two polygons "photo" and "photo_crop":** the first goes to `photo_crop_crop`, as the second would show its picture.
+- **Reverse:** `is_taken` in `ortho_export_path` and `names_other_type`, both in `WED_OrthoExport.cpp`.

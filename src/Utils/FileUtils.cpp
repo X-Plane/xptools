@@ -409,15 +409,13 @@ bool FILE_checksum(const char * path, long long& size, unsigned long long& sum)
 	return good;
 }
 
-// The numbers of the disk and of the file on it, which stay when it's renamed. second is 0 if they aren't known.
-typedef std::pair<unsigned long long, unsigned long long> file_id_t;
-
-static file_id_t	file_id(const char * path)
+// They stay when the file is renamed
+static file_id_t	file_id(const char * path, bool through_links = false)
 {
 	file_id_t id(0, 0);
 #if IBM
 	const HANDLE file = CreateFileW(convert_str_to_utf16(path).c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
-		FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+		FILE_FLAG_BACKUP_SEMANTICS | (through_links ? 0 : FILE_FLAG_OPEN_REPARSE_POINT), NULL);
 	if (file == INVALID_HANDLE_VALUE) return id;
 	BY_HANDLE_FILE_INFORMATION info;
 	if (GetFileInformationByHandle(file, &info))
@@ -425,7 +423,7 @@ static file_id_t	file_id(const char * path)
 	CloseHandle(file);
 #else
 	struct stat s;
-	if (lstat(path, &s) == 0) id = file_id_t(s.st_dev, s.st_ino);
+	if ((through_links ? stat(path, &s) : lstat(path, &s)) == 0) id = file_id_t(s.st_dev, s.st_ino);
 #endif
 	return id;
 }
@@ -434,6 +432,11 @@ bool FILE_is_same(const char * a, const char * b)
 {
 	const file_id_t id = file_id(a);
 	return id.second != 0 && id == file_id(b);
+}
+
+file_id_t FILE_get_id(const char * path)
+{
+	return file_id(FILE_case_correct_path(path), true);
 }
 
 // Whether a rename that reported an error is done all the same. id: of the file, from before

@@ -35,6 +35,7 @@
 #endif
 
 #include "FileUtils.h"
+#include "MemFileUtils.h"
 #include "PlatformUtils.h"
 #include "BitmapUtils.h"
 #include "CompGeomUtils.h"
@@ -48,6 +49,7 @@
 
 #include "WED_Version.h"
 #include "WED_DrapedOrthophoto.h"
+#include "WED_OverlayImage.h"
 #include "WED_TerPlacement.h"
 #include "WED_ObjPlacement.h"
 #include "WED_GISUtils.h"
@@ -61,7 +63,6 @@
 #include "DEMDefs.h"
 
 #include "tesselator.h"
-#include <filesystem>
 #include <time.h>
 #include <sstream>
 #include <iostream>
@@ -72,7 +73,7 @@
 
 extern int gOrthoExport;
 
-DSF_export_info_t::DSF_export_info_t(IResolver* resolver) : DockingJetways(true), resourcesAdded(false), allTilesDone(false)
+DSF_export_info_t::DSF_export_info_t(IResolver* resolver) : DockingJetways(true), resourcesAdded(false), allTilesDone(false), picturesKnown(false)
 
 {
 	orthoImg.data = NULL;
@@ -185,50 +186,89 @@ static string cannot_write(const string& path)
 	return "Could not write the file " + path + ", please ensure you have enough space and sufficient permissions";
 }
 
-static bool is_same_file(const string& a, const string& b)		// also through a link, as writing goes through it too
-{
-	std::error_code err;
-	return std::filesystem::equivalent(std::filesystem::u8path(a), std::filesystem::u8path(b), err);
-}
+static const char * picture_ext()		{ return gOrthoExport ? ".dds" : ".png"; }
 
 // Where the picture and the .pol of a new orthophoto go in the package, without the extension. r: its image
 static string ortho_export_path(WED_DrapedOrthophoto* orth, IResolver* resolver, const string& pkg, DSF_export_info_t* export_info, const string& r)
 {
 	// can't use the image name any more to determine the .pol/.dds names, as the same image could be used for multiple Orthos.
 	// So we assume the 'Name" contains the image name plus some suffix to make it unique
-	string name;
-	orth->GetName(name);
-	string path(FILE_get_dir_name(r) + FILE_get_file_name_wo_extensions(name));
-
-	if (path.compare(0, 3, "DEV") == 0 && (path[3] == '/' || path[3] == '\\') )  // source img is in DEV folder (LR convention for non-installer source art)
-		path.erase(0, 4);
-
+	auto own_path = [](WED_DrapedOrthophoto* o, const string& image)
+	{
+		string name;
+		o->GetName(name);
+		string p(FILE_get_dir_name(image) + FILE_get_file_name_wo_extensions(name));
+		if (p.compare(0, 3, "DEV") == 0 && (p[3] == '/' || p[3] == '\\') )  // source img is in DEV folder (LR convention for non-installer source art)
+			p.erase(0, 4);
+		return p;
+	};
 	auto lower = [](string s)
 	{
-		for (auto& c : s)
-			c = c == '\\' ? '/' : tolower((unsigned char) c);
+		for (auto& c : s) c = tolower((unsigned char) c);
 		return s;
 	};
-	if (export_info->pictures.empty())
+	const string own = own_path(orth, r);
+	auto known = export_info->orthoPaths.find(own);
+	if (known != export_info->orthoPaths.end()) return known->second;
+
+	if (!export_info->picturesKnown)
 	{
-		vector<WED_DrapedOrthophoto*> all;
-		CollectRecursive(WED_GetWorld(resolver), back_inserter(all), TakeAlways, TakeAlways, WED_DrapedOrthophoto::sClass);
-		for (auto o : all)
+		export_info->picturesKnown = true;
+		auto add = [&](const string& image) { export_info->pictures.insert(FILE_get_id((pkg + image).c_str())); };
+		string image;
+		vector<WED_DrapedOrthophoto*> orthos;
+		CollectRecursive(WED_GetWorld(resolver), back_inserter(orthos), TakeAlways, TakeAlways, WED_DrapedOrthophoto::sClass);
+		for (auto o : orthos)
 			if (o->IsNew())
 			{
-				string image;
 				o->GetResource(image);
-				export_info->pictures.insert(lower(image));
+				add(image);
+				export_info->orthoNames.insert(lower(own_path(o, image)));
 			}
+		vector<WED_OverlayImage*> references;
+		CollectRecursive(WED_GetWorld(resolver), back_inserter(references), TakeAlways, TakeAlways, WED_OverlayImage::sClass);
+		for (auto o : references)
+		{
+			o->GetImage(image);
+			add(image);
+		}
+		export_info->pictures.erase(file_id_t(0, 0));		// those that are missing
 	}
-	// Upper and lower case can be the same file or not, only the disk knows
-	auto is_picture = [&](const string& file)
+	auto is_taken = [&](const string& file)
 	{
-		return file == r || is_same_file(pkg + file, pkg + r) || (export_info->pictures.count(lower(file)) && FILE_exists((pkg + file).c_str()));
+		if (file + picture_ext() == r || export_info->pictures.count(FILE_get_id((pkg + file + picture_ext()).c_str()))) return true;
+		// X-Plane drops the extension that a .pol or .obj names, and takes the first of these that is there. .png goes before .dds if the user has turned off compressed textures (X-Plane 11).
+		for (const char * ext : { ".ktx2", ".dds", ".png", ".bmp" })
+			if (strcmp(ext, picture_ext()) && FILE_exists((pkg + file + ext).c_str())) return true;
+		return false;
 	};
-	while (is_picture(path + (gOrthoExport ? ".dds" : ".png")))
+	string path = own;
+	while (is_taken(path) || (path != own && export_info->orthoNames.count(lower(path))))
 		path += "_crop";
+	export_info->orthoNames.insert(lower(path));		// a polygon with another name goes elsewhere
+	export_info->orthoPaths[own] = path;
 	return path;
+}
+
+// Whether a .pol names this picture with the extension that the other setting for orthophotos gives it
+static bool names_other_type(const string& pol, const string& picture)
+{
+	MFMemFile * file = MemFile_Open(pol.c_str());
+	if (!file) return false;
+	string texture;
+	MFScanner s;
+	MFS_init(&s, file);
+	while (!MFS_done(&s) && texture.empty())
+	{
+		if (MFS_string_match(&s, "TEXTURE", false) || MFS_string_match(&s, "TEXTURE_NOWRAP", false))
+			MFS_string_eol(&s, &texture);			// with the spaces in its name
+		else
+			MFS_string_eol(&s, NULL);
+	}
+	MemFile_Close(file);
+	while (!texture.empty() && isspace((unsigned char) texture.back()))
+		texture.pop_back();
+	return !strcasecmp(texture.c_str(), (picture + (gOrthoExport ? ".png" : ".dds")).c_str());
 }
 
 int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const string& pkg, DSF_export_info_t* export_info, string& r)
@@ -237,7 +277,7 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 	orth->GetName(msg);
 
 	string relativePath = ortho_export_path(orth, resolver, pkg, export_info, r);
-	string relativePathDDS = relativePath + ( gOrthoExport ? ".dds" : ".png");
+	string relativePathDDS = relativePath + picture_ext();
 	string relativePathPOL = relativePath + ".pol";
 
 	msg = string("The polygon '") + msg + "' cannot be converted to an orthophoto: ";
@@ -432,7 +472,7 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 		return -1;
 	}
 
-	if(!FILE_exists(absPathPOL.c_str()))
+	if(!FILE_exists(absPathPOL.c_str()) || names_other_type(absPathPOL, FILE_get_file_name(relativePath)))
 	{
 		ImageInfo DDSInfo;
 		if((gOrthoExport ? CreateBitmapFromDDS(absPathDDS.c_str(), &DDSInfo) : CreateBitmapFromPNG(absPathDDS.c_str(), &DDSInfo, false, GAMMA_SRGB)) == 0)
@@ -1019,7 +1059,7 @@ int WED_ExportTerrObj(WED_TerPlacement* ter, IResolver* resolver, const string& 
 		XObjCmd8 cmd;
 		if (ortho->IsNew())
 		{
-			ter_obj.texture = FILE_get_file_name(ortho_export_path(ortho, resolver, pkg, export_info, orthoResource)) + (gOrthoExport ? ".dds" : ".png");
+			ter_obj.texture = FILE_get_file_name(ortho_export_path(ortho, resolver, pkg, export_info, orthoResource)) + picture_ext();
 			ter_obj.decal_lib = ortho->GetDecal();
 		}
 		else

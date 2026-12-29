@@ -333,3 +333,4 @@
 2026-12-29 | fix | Trees with heights have 4 numbers in the text of an upload, not 14, and DSFTool keeps them in place → dsf-library-and-dsftool.md, decision 228
 2026-12-29 | fix | Road levels, node IDs and walls from a DSF are rounded: on Apple silicon levels 1 to 32 were one too low → wed-import-export.md, dsf-library-and-dsftool.md, decision 231
 2026-12-29 | fix | `DSFTool --dsf2text`, `DDSTool --quilt` and `--info` end with 1 if they can't write, and delete what is broken → dsf-library-and-dsftool.md, bitmap-texture-and-ddstool.md, decision 232, punch list
+2026-12-29 | fix | an orthophoto's picture never gets the name of another picture, as X-Plane ignores the extension; the disk says which files are the user's; an old `.pol` for the other setting is written again → wed-import-export.md, decision 233

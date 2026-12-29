@@ -550,7 +550,7 @@ You may want to group all your overlay orthophotos if you are using more than on
 
 Finally, to make sure that your overlay images don't hide other parts of the runway, select the group containing all overlay images, open the Edit menu again, and select **Move Last**. 
 
-WED will check the last modification date of the referenced image file every time the scenery pack is exported. If the original image is newer than the .dds created from it (e.g. because it was edited with an external photo editor), WED will re-create the .dds files as needed. If the corresponding .pol files are edited after initial creation by WED they will never be overwritten either, so as to preserve any manual edits applied to them.
+WED will check the last modification date of the referenced image file every time the scenery pack is exported. If the original image is newer than the .dds created from it (e.g. because it was edited with an external photo editor), WED will re-create the .dds files as needed. If the corresponding .pol files are edited after initial creation by WED they will never be overwritten either, so as to preserve any manual edits applied to them. The exception is a .pol for a picture of the other type, after "Export orthophotos as .dds" was changed: it is written again. If a picture of the same name but with another extension is already in the package, WED adds "_crop" to the names of its own files, because X-Plane doesn't look at the extension.
 
 ### Adding and Modifying Runways or Sealanes ###
 

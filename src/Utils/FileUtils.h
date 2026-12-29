@@ -25,6 +25,7 @@
 #define FILEUTILS_H
 
 #include <sys/stat.h>
+#include <utility>
 
 class	FILE_case_correct_path {
 public: 
@@ -120,6 +121,10 @@ inline bool FILE_exists_or_link(const char * path) { return FILE_look(path) != 0
 bool FILE_is_link(const char * path);
 // Whether both are names of the same file. False if that can't be told.
 bool FILE_is_same(const char * a, const char * b);
+// The numbers of the disk and of the file on it: the same for all names of a file. second is 0 if there is none, or if it can't be told.
+typedef std::pair<unsigned long long, unsigned long long> file_id_t;
+// Of the file that fopen would open: through links, and also if upper and lower case differ.
+file_id_t FILE_get_id(const char * path);
 // Whether this name now belongs to another file than the open one. Never on Windows, where nobody can take the name away.
 bool FILE_is_other(FILE * file, const char * path);
 

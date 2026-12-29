@@ -9462,14 +9462,25 @@ private Q_SLOTS:
 	void cropKeepsThePictures_data()
 	{
 		QTest::addColumn<QString>("name");							// of the polygon with photo.png
-		QTest::newRow("differs in case") << "Photo";				// one file with photo.png on Windows and the Mac
-		QTest::newRow("same name") << "photo";
-		QTest::newRow("picture of another polygon") << "other";
+		QTest::addColumn<QString>("file");							// another picture
+		QTest::addColumn<QString>("used_as");						// what a second polygon says to use it, or a reference image
+		QTest::newRow("differs in case") << "Photo" << "other.png" << "";		// one file with photo.png on Windows and the Mac
+		QTest::newRow("same name") << "photo" << "other.png" << "";
+		QTest::newRow("picture of another polygon") << "other" << "other.png" << "other.png";
+		QTest::newRow("another polygon is called so") << "photo" << "other.png" << "other.png";		// photo_crop
+		QTest::newRow("in other case") << "Other" << "other.png" << "other.png";
+		QTest::newRow("with a folder and back") << "other" << "other.png" << "sub/../other.png";
+		QTest::newRow("through a link") << "other" << "other.png" << "alias.png";
+		QTest::newRow("other case of a letter with an accent") << QString::fromUtf8("\xC3\xA9lan") << QString::fromUtf8("\xC3\x89lan.png") << QString::fromUtf8("\xC3\x89lan.png");		// one file on Windows and the Mac
+		QTest::newRow("reference image") << "other" << "other.png" << "reference";
 	}
 	void cropKeepsThePictures()										// the .png of an orthophoto must not replace a picture of the user
 	{
 #if HAS_GATEWAY
 		QFETCH(QString, name);
+		QFETCH(QString, file);
+		QFETCH(QString, used_as);
+		const bool second = !used_as.isEmpty() && used_as != "reference";
 		auto target = qScopeGuard([before = gExportTarget, ortho = gOrthoExport] { gExportTarget = before; gOrthoExport = ortho; });
 		ExtraLibrary lib(X_PLANES_LIBRARY);
 		Doc doc = NewDoc();
@@ -9478,13 +9489,21 @@ private Q_SLOTS:
 		gOrthoExport = 0;
 		const QString package = QString::fromStdString(gPackageMgr->ComputePath(doc.name, ""));
 		QMap<QString, QByteArray> pictures;
-		for (const char * file : { "photo.png", "other.png" })
+		QVERIFY(QDir(package).mkpath("sub"));
+		for (const QString& to : { QString("photo.png"), file })
 		{
+			const bool photo = to == "photo.png";
 			QImage picture(64, 128, QImage::Format_RGB32);
-			picture.fill(*file == 'p' ? Qt::darkGreen : Qt::blue);
-			QVERIFY(picture.save(package + file));
-			std::filesystem::last_write_time(std::filesystem::u8path((package + file).toStdString()), std::filesystem::file_time_type::clock::now() - std::chrono::hours(*file == 'p' ? 1 : 2));
-			pictures[file] = ReadAll((package + file).toStdString());
+			picture.fill(photo ? Qt::darkGreen : Qt::blue);
+			QVERIFY(picture.save(package + to));
+			std::filesystem::last_write_time(std::filesystem::u8path((package + to).toStdString()), std::filesystem::file_time_type::clock::now() - std::chrono::hours(photo ? 1 : 2));
+			pictures[to] = ReadAll((package + to).toStdString());
+		}
+		if (used_as == "alias.png")
+		{
+			std::error_code err;
+			std::filesystem::create_symlink(std::filesystem::u8path(file.toStdString()), std::filesystem::u8path((package + used_as).toStdString()), err);
+			if (err) QSKIP("This user can't make links");			// Windows wants a right for it
 		}
 		QFile tif(package + "hill.tif");
 		QVERIFY(tif.open(QIODevice::WriteOnly) && tif.write(ElevationTiff()) > 0);
@@ -9492,8 +9511,10 @@ private Q_SLOTS:
 		WED_Thing * world = WED_GetWorld(doc.d);
 		const QByteArray half = QByteArray(kPhoto).replace("\"texture_node.t\": 1", "\"texture_node.t\": 0.5");
 		QCOMPARE(AddTo(world, QByteArray(half).replace("\"photo\"", '"' + name.toUtf8() + '"').constData()), string());
-		if (name == "other")
-			QCOMPARE(AddTo(world, QByteArray(half).replace("photo.png", "other.png").replace("\"photo\"", "\"second\"").replace("42.0", "42.05").constData()), string());
+		if (second)
+			QCOMPARE(AddTo(world, QByteArray(half).replace("photo.png", used_as.toUtf8()).replace("\"photo\"", name == "photo" ? "\"photo_crop\"" : "\"second\"").replace("42.0", "42.05").constData()), string());
+		if (used_as == "reference")
+			QCOMPARE(AddTo(world, QByteArray(kPhoto).replace("WED_DrapedOrthophoto", "WED_OverlayImage").replace("draped_orthophoto.resource", "overlay_image.file_path").replace("photo.png", file.toUtf8()).constData()), string());
 		QCOMPARE(AddTo(world, kTerrain), string());
 		QStringList before;
 		for (int n = 0; n < 2; ++n)
@@ -9501,17 +9522,17 @@ private Q_SLOTS:
 			sAlerts.clear();
 			QVERIFY2(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true), qPrintable(sAlerts.join('|')));
 			QVERIFY2(sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
-			for (const QString& file : pictures.keys())
-				QVERIFY2(ReadAll((package + file).toStdString()) == pictures[file], qPrintable(file + " was replaced"));
+			for (const QString& picture : pictures.keys())
+				QVERIFY2(ReadAll((package + picture).toStdString()) == pictures[picture], qPrintable(picture + " was replaced"));
 			const QStringList pols = QDir(package).entryList({ "*.pol" });
-			QCOMPARE(pols.size(), name == "other" ? 2 : 1);
+			QCOMPARE(pols.size(), second ? 2 : 1);
 			QStringList textures;
 			for (const QString& pol : pols)
 			{
 				const auto texture = QRegularExpression("TEXTURE_NOWRAP (.*?)\\s*\n").match(ReadAll((package + pol).toStdString())).captured(1);
 				textures += texture;
-				for (const QString& file : pictures.keys())
-					QVERIFY2(!FILE_is_same((package + texture).toStdString().c_str(), (package + file).toStdString().c_str()), qPrintable(pol + " shows all of " + file));
+				for (const QString& picture : pictures.keys())
+					QVERIFY2(!FILE_is_same((package + texture).toStdString().c_str(), (package + picture).toStdString().c_str()), qPrintable(pol + " shows all of " + picture));
 				QCOMPARE(QImage(package + texture).size(), QSize(64, 64));
 				QVERIFY2(ReadAll((package + "Earth nav data/+40-080/+42-072.dsf").toStdString()).contains(pol.toUtf8()), qPrintable(pol));
 			}
@@ -9523,6 +9544,108 @@ private Q_SLOTS:
 			const QStringList now = QDir(package).entryList(QDir::Files);
 			if (n) QCOMPARE(now, before);							// the names don't change from one export to the next
 			before = now;
+		}
+#endif
+	}
+
+	// The picture that X-Plane shows for a .pol: it drops the extension. packed: textures are compressed, which only X-Plane 11 can turn off.
+	static QString	ShownPicture(const QString& package, const QString& pol, bool packed)
+	{
+		const QString texture = QRegularExpression("TEXTURE(_NOWRAP)? (.*?)\\.\\w+\\s*\n").match(ReadAll((package + pol).toStdString())).captured(2);
+		for (const char * end : { ".ktx2", packed ? ".dds" : ".png", packed ? ".png" : ".dds", ".bmp" })
+			for (const QString& file : QDir(package).entryList(QDir::Files))
+				if (!file.compare(texture + end, Qt::CaseInsensitive)) return file;
+		return "";
+	}
+	static QColor	ColorOf(const QString& picture)					// of its upper part
+	{
+		ImageInfo image;
+		if (LoadBitmapFromAnyFile(picture.toStdString().c_str(), &image)) return QColor();
+		const unsigned char * p = image.data + image.height * 3 / 4 * (image.width * image.channels + image.pad) + image.width / 2 * image.channels;
+		const QColor color(p[2], p[1], p[0]);
+		DestroyBitmap(&image);
+		return color;
+	}
+	static bool		IsColor(const QColor& a, const QColor& b)		// a .dds isn't exact
+	{
+		return a.isValid() && abs(a.red() - b.red()) + abs(a.green() - b.green()) + abs(a.blue() - b.blue()) < 30;
+	}
+
+	void newPictureShows_data()
+	{
+		QTest::addColumn<QString>("source");
+		QTest::addColumn<QStringList>("there");							// from before the first export
+		QTest::newRow("other name") << "source.bmp" << QStringList();
+		QTest::newRow("png") << "photo.png" << QStringList();			// WED's own name for a polygon with it
+		QTest::newRow("bmp") << "photo.bmp" << QStringList();
+		QTest::newRow("exported as .dds") << "source.bmp" << QStringList({ "photo.dds", "photo.pol" });
+		QTest::newRow("exported as both") << "source.bmp" << QStringList({ "photo.dds", "photo.png", "photo.pol" });
+		QTest::newRow("in capitals") << "source.bmp" << QStringList({ "PHOTO.DDS", "photo.pol" });
+		QTest::newRow(".ktx2") << "source.bmp" << QStringList({ "photo.ktx2" });
+		QTest::newRow("the .dds is gone") << "source.bmp" << QStringList({ "photo.pol" });
+		QTest::newRow("name with a space") << "source.bmp" << QStringList({ "my photo.pol" });
+	}
+	void newPictureShows()												// after each export, in X-Plane, whatever the last one wrote
+	{
+#if HAS_GATEWAY
+		QFETCH(QString, source);
+		QFETCH(QStringList, there);
+		const QByteArray name_of = there.contains("my photo.pol") ? "my photo" : "photo";
+		auto target = qScopeGuard([before = gExportTarget, ortho = gOrthoExport] { gExportTarget = before; gOrthoExport = ortho; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		gExportTarget = wet_xplane_1200;
+		const QString package = QString::fromStdString(gPackageMgr->ComputePath(doc.name, ""));
+		auto write = [&](const QString& name, const QByteArray& data)
+		{
+			QFile file(package + name);
+			return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+		};
+		QMap<QString, QByteArray> old;
+		for (const QString& name : there)
+		{
+			old[name] = name.endsWith(".pol") ? QByteArray("A\n850\nDRAPED_POLYGON\n\nTEXTURE_NOWRAP " + name_of + ".dds\nSCALE 10 10\n") : QByteArray("exported before " + name.toUtf8());
+			QVERIFY(write(name, old[name]));
+			std::filesystem::last_write_time(std::filesystem::u8path((package + name).toStdString()), std::filesystem::file_time_type::clock::now() - std::chrono::hours(2));
+		}
+		QVERIFY(write("hill.tif", ElevationTiff()));
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), QByteArray(kPhoto).replace("photo.png", source.toUtf8()).replace("\"photo\"", '"' + name_of + '"').replace("\"texture_node.t\": 1", "\"texture_node.t\": 0.5").constData()), string());
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), kTerrain), string());
+
+		const QColor colors[] = { Qt::red, Qt::blue, Qt::green, Qt::white, Qt::yellow, Qt::black };
+		QStringList files;
+		for (int n = 0; n < 6; ++n)
+		{
+			gOrthoExport = n % 2 == (there.isEmpty() ? 1 : 0) ? 0 : 1;	// a package with an old .dds is exported as .png first
+			QImage picture(64, 128, QImage::Format_RGB32);
+			picture.fill(colors[n]);
+			for (int x = 0; x < 64; ++x) for (int y = 0; y < 64; ++y) picture.setPixelColor(x, y, Qt::gray);		// the upper half, which the polygon doesn't use
+			QVERIFY(picture.save(package + source));
+			const QByteArray users = ReadAll((package + source).toStdString());
+			sAlerts.clear();
+			QVERIFY2(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true) && sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
+			const QString pol = QRegularExpression("[\\w. ]+\\.pol").match(QString::fromLatin1(ReadAll((package + "Earth nav data/+40-080/+42-072.dsf").toStdString()))).captured();
+			QVERIFY(!pol.isEmpty());
+			const QByteArray text = ReadAll((package + pol).toStdString());
+			QVERIFY2(text.contains(gOrthoExport ? ".dds\n" : ".png\n"), text.constData());
+			for (bool packed : { true, false })
+			{
+				const QString shown = ShownPicture(package, pol, packed);
+				const QColor color = ColorOf(package + shown);
+				QVERIFY2(IsColor(color, colors[n]), qPrintable(QString("export %1: %2 shows %3, which is %4").arg(n + 1).arg(pol, shown, color.name())));
+			}
+			const pol_info_t * info;
+			QVERIFY(WED_GetResourceMgr(doc.d)->GetPol(pol.toStdString(), info));		// WED itself
+			if (!pol.contains(' ')) QVERIFY2(IsColor(ColorOf(QString::fromStdString(info->base_tex)), colors[n]), info->base_tex.c_str());
+			const QString of_hill = QRegularExpression("TEXTURE\\s+(.*?)\\s*\n").match(ReadAll((package + name_of + "_Hill.obj").toStdString())).captured(1);
+			QVERIFY2(text.contains("TEXTURE_NOWRAP " + of_hill.toUtf8() + "\n"), qPrintable("the terrain shows " + of_hill));
+			QVERIFY(ReadAll((package + source).toStdString()) == users);
+			for (const QString& name : there)							// no picture is deleted or replaced beside another one
+				if (!name.endsWith(".pol") && !(gOrthoExport && there.size() == 2)) QVERIFY2(ReadAll((package + name).toStdString()) == old[name], qPrintable(name));
+			if (n == 1) files = QDir(package).entryList(QDir::Files);
+			if (n > 1) QCOMPARE(QDir(package).entryList(QDir::Files), files);		// not one more name each time
+			if (gOrthoExport) for (const QString& name : there) old[name] = ReadAll((package + name).toStdString());
 		}
 #endif
 	}
