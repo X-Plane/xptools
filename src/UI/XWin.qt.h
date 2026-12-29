@@ -64,11 +64,15 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	struct Panel {
 		QDockWidget *		dock;
 		QAction *			button;			// in the strip of the side where it was docked last
-		bool				behind = false;	// added as a tab behind another one
+		int					width;			// what it gets in the first layout
+		double				share;			// of the height at its side there. 0: what the others leave
+		bool				behind;			// added as a tab behind another one, whose size counts
 	};
 	// Raise it when WED gets another panel: stored layouts are then forgotten. In one that doesn't name the panel, Qt gives it any width it likes.
-	enum { layout_version = 4 };
+	enum { layout_version = 5 };
 	void			PanelsChanged(void);					// or the window's size: gives the content its size now, and tells the XWin
+	void			PlacePanels(void);						// as they were added, with sizes for the window as it is now
+	void			SizePanels(void);						// only the sizes. All are docked where they were added
 	void			SettlePanels(bool restored = false);	// what is behind another tab gets hidden, and the focus goes to what can be seen
 
 	// XWinPanelStrip.qt.cpp
@@ -96,7 +100,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	const bool		resizable;
 	int				size[2];				// of the content: as last asked for, or as reported by Qt
 	vector<Panel>	panels;
-	QByteArray		first_layout;			// saveState() with all panels where they were added
+	QByteArray		first_layout;			// saveState() with all panels where they were added. For their places, not their sizes
 	QToolBar *		strips[2] = { nullptr, nullptr };		// left and right, if there are panels
 	int				sent_size[2] = { -1, -1 };
 	int				last_active = 0;		// the highest is the window that was active last, 0 = never

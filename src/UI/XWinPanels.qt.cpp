@@ -119,7 +119,7 @@ void	XWinQtImpl::SettlePanels(bool restored)
 		}
 }
 
-void	XWin::AddPanel(const char * id, const char * title, int side, int width, QWidget * widget, int height, const char * behind)
+void	XWin::AddPanel(const char * id, const char * title, int side, int width, QWidget * widget, double share, const char * behind)
 {
 	XWinQtImpl * im = mImpl;
 	XWinQtKeep keep(im);				// the windows become active and inactive in here, and the XWin hears that
@@ -128,10 +128,6 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 		if (behind && p.dock->objectName() == QString::fromUtf8(behind)) front = p.dock;
 	DebugAssert(!behind || front);
 	const Qt::DockWidgetArea area = front ? im->dockWidgetArea(front) : side == xwin_panel_left ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea;
-	QDockWidget * above = nullptr;		// the last one at this side. One that was added behind another has no height of its own.
-	for (const XWinQtImpl::Panel& p : im->panels)
-		if (!p.behind && im->dockWidgetArea(p.dock) == area) above = p.dock;
-	const int room = above ? above->height() : 0;
 	QDockWidget * dock = new XWinQtDock(im);
 	dock->setObjectName(QString::fromUtf8(id));		// the layout knows it by this
 	dock->setWindowTitle(QString::fromUtf8(title));
@@ -142,6 +138,14 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 	QSizePolicy policy = widget->sizePolicy();
 	policy.setRetainSizeWhenHidden(true);			// SettlePanels hides it, and the panel must not change its size with that
 	widget->setSizePolicy(policy);
+	// Docked, it can get less than its least size if there is no more, see SetMinContentSize. Else it would lie on the next panel, or end outside of the window.
+	auto constrain = [dock](bool floating)
+	{
+		dock->layout()->setSizeConstraint(floating ? QLayout::SetMinimumSize : QLayout::SetNoConstraint);
+		if (!floating) dock->setMinimumSize(0, 0);		// that was set for it
+	};
+	QObject::connect(dock, &QDockWidget::topLevelChanged, dock, constrain);
+	constrain(false);
 	im->addDockWidget(area, dock);
 	dock->show();						// now, as a hidden one gets no room
 	if (front)
@@ -149,16 +153,12 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 		im->tabifyDockWidget(front, dock);
 		front->raise();
 	}
-	else
-	{
-		im->resizeDocks({ dock }, { width }, Qt::Horizontal);
-		if (above && height) im->resizeDocks({ above, dock }, { max(1, room - height), height }, Qt::Vertical);		// for dock alone it gets less
-	}
 	if (im->panels.empty())
 		QObject::connect(im, &QMainWindow::tabifiedDockWidgetActivated, im, [im] { im->SettlePanels(); });		// now, before the next key
 	// For what comes without a LayoutRequest to the window, see event()
 	QObject::connect(dock, &QDockWidget::visibilityChanged, im, [im] { im->SettlePanels(); }, Qt::QueuedConnection);
-	im->panels.push_back({ dock, im->AddPanelButton(dock), front != nullptr });
+	im->panels.push_back({ dock, im->AddPanelButton(dock), width ? width : dock->sizeHint().width(), share, front != nullptr });
+	im->SizePanels();
 	im->PanelsChanged();
 	im->first_layout = im->saveState(XWinQtImpl::layout_version);
 }
@@ -166,19 +166,63 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 void	XWin::SetMinContentSize(int width, int height)
 {
 	mImpl->content->setMinimumSize(width, height);
+	mImpl->setMinimumHeight(height + mImpl->BarHeight(mImpl->width()));		// else Qt takes that of all panels together, and makes the window higher
 }
 
-static void	RestoreFirstLayout(XWinQtImpl * im)
+void	XWinQtImpl::SizePanels(void)
 {
-	// Qt gives a panel that was closed another size if the window has another one by now. The second time none is closed any more.
-	for (int n = 0; n < 2; ++n) im->restoreState(im->first_layout, XWinQtImpl::layout_version);
+	for (Qt::DockWidgetArea area : { Qt::LeftDockWidgetArea, Qt::RightDockWidgetArea })
+	{
+		QList<QDockWidget *> docks;
+		QList<int> heights;
+		int width = 0, others = 0;
+		double rest = 1;
+		for (const Panel& p : panels)
+			if (!p.behind && dockWidgetArea(p.dock) == area)
+			{
+				docks << p.dock;
+				width = max(width, p.width);
+				rest -= p.share;
+				others += !p.share;
+			}
+		for (const Panel& p : panels)
+			if (docks.contains(p.dock)) heights << max(1, int((p.share ? p.share : rest / others) * content->height()));
+		resizeDocks(docks, QList<int>(docks.size(), width), Qt::Horizontal);
+		resizeDocks(docks, heights, Qt::Vertical);
+	}
+}
+
+void	XWinQtImpl::PlacePanels(void)
+{
+	restoreState(first_layout, layout_version);
+	SizePanels();
+}
+
+void	XWin::LeaveRoomForContent(int side)
+{
+	XWinQtImpl * im = mImpl;
+	XWinQtKeep keep(im);
+	QList<QDockWidget *> docks;
+	QRect all;
+	for (const XWinQtImpl::Panel& p : im->panels)
+		if (!p.dock->isHidden() && !p.dock->isFloating() && !IsCovered(p.dock) && im->dockWidgetArea(p.dock) == (side == xwin_panel_left ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea))
+		{
+			docks << p.dock;
+			all |= p.dock->geometry();
+		}
+	const int width = all.width(), room = im->content->width();
+	if (width <= room) return;
+	QList<int> widths;
+	for (const QDockWidget * dock : docks) widths << dock->width() * ((width + room) * 2 / 5) / width;		// they can also be beside each other
+	im->resizeDocks(docks, widths, Qt::Horizontal);
+	im->PanelsChanged();
 }
 
 void	XWin::ShowAllPanels(void)
 {
 	XWinQtImpl * im = mImpl;			// an editor that loses the focus saves, and this XWin may be gone then
 	XWinQtKeep keep(im);
-	RestoreFirstLayout(im);
+	im->PlacePanels();
 	im->PanelsChanged();
 	im->SettlePanels(true);
 }
@@ -197,7 +241,7 @@ bool	XWin::SetPanelLayout(const string& layout)
 	bool complete = true;
 	for (const XWinQtImpl::Panel& p : im->panels)	complete &= im->dockWidgetArea(p.dock) != Qt::NoDockWidgetArea;
 	for (QToolBar * strip : im->strips)				complete &= !strip || im->toolBarArea(strip) != Qt::NoToolBarArea;
-	if (!complete) RestoreFirstLayout(im);
+	if (!complete) im->PlacePanels();
 	im->PanelsChanged();
 	im->SettlePanels(true);
 	return complete;

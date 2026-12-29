@@ -27,7 +27,7 @@ class	XWin;
 // - Delete it before `window` and `parent`. The archive must still be there. The widgets can stay longer.
 class WED_HierarchyPanel : public GUI_Listener {
 public:
-								 WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver);
+								 WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver, int width);		// see XWin::AddPanel. The properties can make it wider
 	virtual						~WED_HierarchyPanel();
 
 	void			FromPrefs(IDocPrefs * prefs);			// opens all folders that aren't in there

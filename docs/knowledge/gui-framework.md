@@ -475,7 +475,7 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
 ### Qt panels (`XWinPanels.qt.cpp`, `XWinPanelStrip.qt.cpp`, `GUI_QtFocus.qt.h`)
 
 A window that draws with OpenGL can have `QDockWidget`s round its content (`XWin::AddPanel`). Today only document windows have some: the
-library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)) and the hierarchy ([wed-ui-panes.md](wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel)).
+library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)), the hierarchy ([wed-ui-panes.md](wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel)) and the properties.
 
 **Two sizes.** Without panels they are the same, so a mistake shows only in windows that have some.
 
@@ -492,15 +492,15 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
 **Layout.** `GetPanelLayout` is Qt's `saveState` with `XWinQtImpl::layout_version`, which also has the strips. The `id` of a panel is its name in there.
 - **Raise `layout_version` (`XWin.qt.h`) when WED gets another panel**, or an old layout is taken and the new panel gets the width that Qt likes.
 - Qt takes data that is cut off between two of its parts and then forgets panels; `SetPanelLayout` notices and restores the first layout.
-- That one and `ShowAllPanels` use `RestoreFirstLayout`: the state from after the last `AddPanel`, **twice**. A panel that was closed gets a wrong height the first time if the window has changed
-  its size since. `ShowAllPanels` straight after `SetPanelLayout` with damaged data, without the event loop in between, once left a width wrong in a test. 3000 damaged layouts
-  later didn't show it again. A command comes from the event loop anyway.
-- With `behind`, a panel starts as a tab behind another one (the hierarchy, behind the library). The tab is made before `PanelsChanged`, so that the first layout, which Restore Frames uses, has the right heights.
-- `AddPanel` takes a height for a panel that goes below another at the same side. Without one a widget with no size hint, such as a `QOpenGLWidget`, gets only its
-  least height, and Restore Frames goes back to that too. The height counts for the size that the window has at the call; later Qt shares out the height in
-  proportion, so the panel gets more in a large window.
-- With `behind`, the id of another panel, the new one becomes a tab with that one, which stays in front. It goes where the other one is, and side, width and height
-  don't count. Restore Frames brings back the tab too, and which one is in front.
+- **One rule for sizes, `XWinQtImpl::SizePanels`.** Each panel has the width and the share of the height that it was added with. The widest one counts for its side; who has no share gets what the
+  others leave. Without a width it is the size hint of the panel. `AddPanel` and `PlacePanels` (used by `ShowAllPanels`, and for a layout that can't be read) apply it to the window as it is then, so
+  Restore Frames fits a window that has another size by now. `first_layout`, Qt's state after the last `AddPanel`, only says where the panels are.
+- `LeaveRoomForContent` is for a small window: if the panels at one side are wider than the content, they get 2/5 of what both have. Call it after `Show()`; before that a stored layout has no sizes.
+  It doesn't cap a side that is narrower, so a layout of the user in a window that is large enough stays.
+- With `behind`, the id of another panel, the new one becomes a tab with that one, which stays in front. It goes where the other one is, and side, width and share
+  don't count. Restore Frames brings back the tab too, and which one is in front. WED has none that starts so today.
+- **The window doesn't grow for its panels.** Qt would make it as high as their least heights together: three below each other made a window of 400 rows 482 high, and that was stored as the user's.
+  `SetMinContentSize` sets a least height for the window, which Qt then takes instead. A docked panel has `SetNoConstraint` in its layout, else it keeps its least height and lies on the next one; a floating one has its least size.
 - A panel's least size comes from its widget. If the widget has a layout with a wrapping label, the least height changes with the text, and Qt moves the panels. The preview
   therefore has `SetNoConstraint` and a fixed least size.
 

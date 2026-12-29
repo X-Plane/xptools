@@ -198,7 +198,7 @@ class TabWin : public PanelWin {
 public:
 	TabWin(bool with_tree = true)
 	{
-		AddPanel("preview", "Preview", xwin_panel_left, 200, new QWidget, 150);
+		AddPanel("preview", "Preview", xwin_panel_left, 200, new QWidget, 0.25);
 		if (!with_tree) return;
 		QWidget * box = new QWidget;
 		(new QVBoxLayout(box))->addWidget(field = new Field);
@@ -2692,14 +2692,14 @@ private Q_SLOTS:
 		{
 			PanelWin w;
 			if (with_tree) w.AddPanel("tree", "Tree", xwin_panel_left, 200, new QWidget, 0, "lib");
-			w.AddPanel("more", "More", xwin_panel_left, 200, new QWidget, 150);
+			w.AddPanel("more", "More", xwin_panel_left, 200, new QWidget, 0.25);
 			QVERIFY(w.Open());
 			QVERIFY(w.Dock("more")->y() > w.Dock()->geometry().bottom());
 			height[with_tree] = w.Dock("more")->height();
 		}
 		QVERIFY2(abs(height[0] - 150) <= 10 && abs(height[1] - 150) <= 10, qPrintable(QString("%1 %2").arg(height[0]).arg(height[1])));
 		TabWin w;											// and with a panel below them already
-		w.AddPanel("more", "More", xwin_panel_left, 200, new QWidget, 120);
+		w.AddPanel("more", "More", xwin_panel_left, 200, new QWidget, 0.2);
 		QVERIFY(w.Open());
 		QVERIFY(w.Dock("more")->y() > w.Dock("preview")->geometry().bottom());
 		QVERIFY2(abs(w.Dock("more")->height() - 120) <= 10, qPrintable(QString::number(w.Dock("more")->height())));
@@ -2756,13 +2756,13 @@ private Q_SLOTS:
 		QFETCH(bool, closed);
 		PanelWin w;
 		w.AddPanel("props", "Properties", xwin_panel_right, 150, new QWidget);		// at the other side, so it doesn't count
-		w.AddPanel("second", "Second", xwin_panel_left, 200, new QWidget, 120);
+		w.AddPanel("second", "Second", xwin_panel_left, 200, new QWidget, 0.2);
 		QVERIFY(w.Open());
-		w.Resize(900, 950);			// not the size of the first layout
+		w.Resize(900, 950);			// not the size when they were added: it is a part of what there is now
 		w.ShowAllPanels();
 		for (int n = 0; n < 2; ++n)
 		{
-			QTRY_VERIFY(abs(w.Dock("second")->height() - 120) <= 4);		// Qt shares out the line between the two
+			QTRY_VERIFY(abs(w.Dock("second")->height() - 190) <= 4);		// Qt shares out the line between the two
 			QVERIFY(w.Dock("second")->y() > w.Dock()->y());
 			w.mImpl->resizeDocks({ w.Dock("second") }, { 200 }, Qt::Vertical);
 			if (floating) w.Dock("second")->setFloating(true);
@@ -2892,6 +2892,91 @@ private Q_SLOTS:
 		w.mImpl->content->setFocus();
 		QTest::mouseClick(w.Window(), Qt::LeftButton, Qt::NoModifier, w.Dock("props")->mapTo(w.mImpl, QPoint(40, 8)));
 		QTRY_VERIFY(field->hasFocus());											// a click on the title
+	}
+
+	void roomForContent_data()
+	{
+		QTest::addColumn<int>("wide");						// what is at the right
+		QTest::addColumn<QString>("where");
+		QTest::addColumn<bool>("less");						// it gets less
+		QTest::newRow("wide") << 700 << "right" << true;
+		QTest::newRow("beside each other") << 700 << "beside" << true;
+		QTest::newRow("behind each other") << 700 << "tabs" << true;
+		QTest::newRow("narrow") << 300 << "right" << false;
+		QTest::newRow("moved") << 700 << "left" << false;
+		QTest::newRow("floating") << 700 << "floating" << false;
+		QTest::newRow("closed") << 700 << "closed" << false;
+	}
+	void roomForContent()
+	{
+		QFETCH(int, wide);
+		QFETCH(QString, where);
+		QFETCH(bool, less);
+		struct Win : public TestWin { Win() : TestWin(kStyle, 1, 1200, 600) { } } w;
+		XWinQtImpl * im = w.mImpl;
+		w.SetMinContentSize(100, 100);
+		w.AddPanel("lib", "Library", xwin_panel_left, 150, new QWidget);
+		w.AddPanel("a", "A", xwin_panel_right, wide, new QWidget);
+		w.AddPanel("b", "B", xwin_panel_right, wide, new QWidget, 0.5);
+		QDockWidget * lib = im->findChild<QDockWidget *>("lib"), * a = im->findChild<QDockWidget *>("a"), * b = im->findChild<QDockWidget *>("b");
+		QVERIFY(w.Open());
+		if (where == "beside")
+		{
+			im->splitDockWidget(a, b, Qt::Horizontal);
+			im->resizeDocks({ a, b }, { 200, 500 }, Qt::Horizontal);
+		}
+		if (where == "tabs")		im->tabifyDockWidget(a, b);
+		if (where == "left")		{ im->addDockWidget(Qt::LeftDockWidgetArea, a); im->addDockWidget(Qt::LeftDockWidgetArea, b); }
+		for (QDockWidget * dock : { a, b })
+		{
+			if (where == "floating")	dock->setFloating(true);
+			if (where == "closed")		dock->close();
+		}
+		QTest::qWait(50);
+		const int content = w.mImpl->content->width(), left = lib->width(), line = im->style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent, nullptr, im);
+		auto right = [&] { return where == "beside" ? a->width() + line + b->width() : b->width(); };
+		const int before = right();
+		if (less) QVERIFY(before > content);
+		w.LeaveRoomForContent(xwin_panel_right);
+		QCOMPARE(lib->width(), left);
+		if (less)
+		{
+			QVERIFY2(abs(right() - (before + content) * 2 / 5) <= 2 * line, qPrintable(QString("%1 of %2").arg(right()).arg(before + content)));
+			QCOMPARE(right() + im->content->width(), before + content);
+			if (where == "beside") QVERIFY(abs(b->width() * 2 - a->width() * 5) <= 10);
+		}
+		else QCOMPARE(im->content->width(), content);
+		int width, height;
+		w.GetBounds(&width, &height);
+		QCOMPARE(width, im->content->width());				// the XWin knows it
+	}
+
+	void panelsKeepTheHeight()								// of the window, also if together they want more
+	{
+		PanelWin w;
+		w.SetMinContentSize(200, 200);
+		w.Resize(800, 400);
+		for (const char * id : { "a", "b" })
+		{
+			QWidget * high = new QWidget;
+			high->setMinimumHeight(250);
+			w.AddPanel(id, id, xwin_panel_right, 200, high);
+		}
+		QVERIFY(w.Open());
+		QTest::qWait(50);
+		QCOMPARE(w.Client(), QSize(800, 400));
+		w.mImpl->addDockWidget(Qt::RightDockWidgetArea, w.Dock());		// as the user does it
+		QTest::qWait(50);
+		QCOMPARE(w.Client(), QSize(800, 400));
+		w.Dock("b")->setFloating(true);
+		QTest::qWait(50);
+		QVERIFY(w.Dock("b")->minimumHeight() > 250);
+		w.ShowAllPanels();
+		QTest::qWait(50);
+		QCOMPARE(w.Client(), QSize(800, 400));
+		for (const char * id : { "a", "b" }) QVERIFY2(w.Dock(id)->geometry().bottom() < w.mImpl->height() && w.Dock(id)->height() > 50, QTest::toString(w.Dock(id)->geometry()));
+		w.Resize(800, 100);
+		QTRY_COMPARE(w.Client(), QSize(800, 200));
 	}
 
 	void stripCantBeHidden()

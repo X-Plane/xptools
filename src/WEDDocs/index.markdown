@@ -166,7 +166,7 @@ The line above the list shows the version information from the last time X-Plane
 
 All panes are user adjustable in size by dragging the dividers in between them. The library with its preview, the hierarchy and the properties (labeled 1+2 and 6-8 in [Figure 3](#wedwindow)) are panels: drag one by its title to another side of the window, onto another panel to have both behind tabs, or out of the window.
 
-To get more room for the map, hide a panel with the button in its title or with its button in the strip at the edge of the window. The button in the strip shows it again. "Restore Frames" in the View menu shows all panels again, at the place and with the width that they had at first.
+To get more room for the map, hide a panel with the button in its title or with its button in the strip at the edge of the window. The button in the strip shows it again. "Restore Frames" in the View menu shows all panels again, at the place where they were at first and with sizes for the window as it is now.
 
 ### The Map Pane ###
 

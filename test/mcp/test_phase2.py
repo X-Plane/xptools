@@ -67,20 +67,22 @@ def beside(scratch, side):
     return [r[:left * 3] if side == "left" else r[right * 3:] for r in rows[top:bottom]]
 
 def find_strip(scratch, side):
-    """The strip at this side: where to click for each of its buttons, from the top. All panels are shown before, between and after."""
+    """The strip at this side: where to click for each of its buttons, from the top. The panels are as before after it, but for one that a tab covers."""
     p = call("capture_screenshot", region="full", path=os.path.join(scratch, "full.png"))
     canvas_top, canvas_bottom, wide = p["canvas_rect"][1], p["canvas_rect"][3], p["window_size"][0]
+    place = lambda x: x if side == "left" else wide - 1 - x
     def look(x, y):
-        call("execute_command", name="wed_RestorePanes")
-        click(x if side == "left" else wide - 1 - x, y)
-        return beside(scratch, side)
+        """Of the strip alone after a click there: the panels beside it look different for other reasons too, such as the focus."""
+        click(place(x), y)
+        rows = [row[place(x) * 3:place(x) * 3 + 3] for row in pixels(scratch, "full")[0][canvas_top:canvas_bottom]]
+        click(place(x), y)                                              # back
+        return rows
     x = next((x for x in range(3, 40, 4) if look(x, canvas_top + 15) != look(x, canvas_bottom - 20)), None)     # no button is that far down
     looks, buttons = [look(x or 3, canvas_bottom - 20)], []
     for y in range(canvas_top + 5, canvas_bottom - 20, 24) if x else []:
         now = look(x, y)
         if now not in looks:                                            # else it is the button before, or none
-            buttons.append((x if side == "left" else wide - 1 - x, y)); looks.append(now)
-    call("execute_command", name="wed_RestorePanes")
+            buttons.append((place(x), y)); looks.append(now)
     return buttons
 
 def settle():
@@ -113,17 +115,18 @@ def test_library_panel(scratch):
     print("mean difference between the two images of the canvas: %.3f of 255" % off)      # other rounding on scaled screens
     check("the canvas is in its place in the full image, and not black", off < 1 and len(set(canvas)) > 10)
 
-    # From the top, the strip has a button for the library, the preview, and the hierarchy, which is a tab behind the library
-    opened, buttons = width(), find_strip(scratch, "left")
-    before = width()                                                    # Restore Frames, in there, gives the properties the width from the file, not that of the user's layout
-    print("the canvas was %d wide, and is %d after Restore Frames" % (opened, before))
-    check("the strip has three buttons", len(buttons) == 3)
-    for b in buttons: click(*b)                                         # with the library gone, the hierarchy is in front
-    check("clicks on the strip hide all panels", width() > before + 100)
-    strip = pixels(scratch, "full")[1]["canvas_rect"][0]                # all that is left of the canvas now
-    for b in buttons: click(*b)
-    check("and show them again", width() == before)
-    call("execute_command", name="wed_RestorePanes")                    # the library is in front again
+    # From the top: the library and its preview, and at the right the hierarchy and the properties
+    before, strips = width(), {side: find_strip(scratch, side) for side in ("left", "right")}
+    check("each strip has two buttons", [len(b) for b in strips.values()] == [2, 2])
+    check("the panels are as before", width() == before)
+    for side, buttons in strips.items():
+        for b in buttons: click(*b)
+        check("clicks on the strip hide the panels at the " + side, width() > before + 100)
+        if side == "left": strip = pixels(scratch, "full")[1]["canvas_rect"][0]     # all that is left of the canvas now
+        for b in buttons[:1]: click(*b)                                 # as with both, it finds the strip with one of them closed
+        check("the strip with a closed panel has the same buttons", find_strip(scratch, side) == buttons)
+        for b in buttons[1:]: click(*b)
+        check("and show them again", width() == before)
 
     # Down the middle of the panel: the menu bar (none on the Mac), title, search field, the box with the libraries, "Local"
     refused = [y for y in range(top + 140) if y % 3 == 0 and click(left // 2, y) == "not_possible"]
@@ -158,41 +161,40 @@ def test_library_panel(scratch):
     check("a drag in the preview turns the object", y and drag(y) and beside(scratch, "left") != before)
     check("a right click in the preview works", y and click(left // 2, y, button=1) != "not_possible")
 
-    if len(buttons) == 3:
-        test_hierarchy_panel(scratch, *buttons)
+    if [len(b) for b in strips.values()] == [2, 2]:
+        test_hierarchy_panel(scratch, strips["left"][0])
     call("close_document", if_dirty="discard")
 
-    if len(buttons) == 3 and call("get_state")["platform"] != "mac":    # should work there too, not tried
+    if call("get_state")["platform"] != "mac":    # should work there too, not tried
         call("open_package", name="Panel")
         settle()
         click(left // 2, refused[-1] + 40)
         check("a menu's shortcut in a panel can close the document", not press("w", modifiers=["ctrl"]) and not call("get_state")["documents"])
 
-def test_hierarchy_panel(scratch, library, preview, hierarchy):
-    """The keys go to the panel that was clicked last. The arguments are the buttons of the strip. All panels are shown."""
+def test_hierarchy_panel(scratch, library):
+    """The keys go to the panel that was clicked last. library is its button in the strip. All panels are shown."""
     tool = lambda: [t["name"] for t in call("list_tools")["tools"] if t["current"]][0]
     selection = lambda: call("dump_document", max_depth=0)["selection"]
     facades = lambda: children(cls="WED_FacadePlacement")
     name = lambda: facades()[0]["props"]["hierarchy.name"]
     edit = "return" if call("get_state")["platform"] == "mac" else "f2"
-    left, top, right, bottom = pixels(scratch, "full")[1]["canvas_rect"]
+    (left, top, right, bottom), wide = [pixels(scratch, "full")[1][k] for k in ("canvas_rect", "width")]
+    middle = (right + wide) // 2                            # of the hierarchy
     map_rect = call("get_viewport")["map_rect"]
     click_map = lambda: click(left + map_rect[0] + 20, top + map_rect[1] + 20)
     facade = facades()[0]["id"]
     def pick():
         for y in range(top, bottom, 9):
-            click(left // 2, y)
+            click(middle, y)
             if selection() == [facade]:
                 return True
 
-    before = call("get_viewport")["window_size"]
-    click(*hierarchy)
-    check("the hierarchy comes to the front, and the canvas keeps its size", call("get_viewport")["window_size"] == before)
     check("a click in the hierarchy selects the facade", pick())
     check("keys rename it, and a click on the map saves that", not press(edit) and not press("q") and name() != "q" and not click_map() and name() == "q")
     pick()
     check("so does a click on the library's button", not press(edit) and not press("w") and not press("z") and name() == "q" and not click(*library) and name() == "wz")
-    check("return saves it too", not click(*hierarchy) and pick() and not press(edit) and not press("t") and not press("return") and name() == "t")
+    click(*library)                                         # it was hidden with that
+    check("return saves it too", pick() and not press(edit) and not press("t") and not press("return") and name() == "t")
 
     call("set_tool", name="Vertex")
     pick()
@@ -226,8 +228,8 @@ def test_hierarchy_panel(scratch, library, preview, hierarchy):
         check("close_document counts what is typed as a change", ex.args[0]["error"] == "dirty" and name() == "c")
     pick()
     before = call("dump_document")
-    click(*library)
-    check("delete does nothing if the library covers the hierarchy", not press("delete") and call("dump_document") == before)
+    click(left // 2, top + 200)                             # in the list of the library
+    check("delete does nothing if the library has the keys", not press("delete") and call("dump_document") == before)
 
 def main(wed):
     proc, scratch = launch(wed)

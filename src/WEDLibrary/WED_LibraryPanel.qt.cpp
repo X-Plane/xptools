@@ -238,9 +238,7 @@ WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_Li
 
 	WED_LibraryPreviewWidget * preview = mWidgets->preview = new WED_LibraryPreviewWidget(res_mgr, tex_mgr);
 	preview->on_pick = [this](const string& vpath) { Picked(vpath); };
-	int width, height;
-	window->GetClientSize(&width, &height);
-	window->AddPanel("library_preview", "Library Preview", xwin_panel_left, PANEL_WIDTH, preview, height * 2 / 5);		// a low window needs room for the lists above it too
+	window->AddPanel("library_preview", "Library Preview", xwin_panel_left, PANEL_WIDTH, preview, 0.4);		// a low window needs room for the lists above it too
 	mWidgets->preview_focus.reset(new GUI_QtFocus(parent, preview));
 
 	ListPacks();

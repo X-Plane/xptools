@@ -952,6 +952,8 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 ## 89. The hierarchy is a tab behind the library, and stored panel layouts start over (2026-12-27, part 8, Task 3)
 
+**The place is changed by 174.**
+
 - **Question:** where does the new panel go, and what happens to layouts that users have stored?
 - **Choice:** a tab behind the library, so the map loses no room. `layout_version` goes to 3: a layout from before is forgotten.
 - **Reason:** Qt puts a panel that a stored layout doesn't name in a row of its own. With a real layout from before, the tree was 62 high.
@@ -1694,6 +1696,8 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 ## 172. The properties panel takes the place of the old tabs (2026-12-29, part 9, Task 15)
 
+**The sizes and Restore Frames are changed by 174.**
+
 - **Question:** what becomes of the stored place of the last splitter, and of what the window did for it?
 - **The width in the file** (`window/main_split2`) is where the panel starts for a user who has no stored layout. After that the layout of the panels counts, for all documents, as for the library and the hierarchy.
 - **Layouts that are stored now are forgotten once** (`layout_version` 4), since the panel isn't in them.
@@ -1715,6 +1719,20 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Ctrl+S and Ctrl+Z do nothing while a list, a set or a sign is open,** on Linux and Windows. That is Qt's: it gives shortcuts only to the popup. On the Mac the menu bar may get them (not tried); then the command ends the edit as usual. Nothing is lost: closing the popup saves, and the document asks before it closes. A shortcut that first closes the popup would be code against Qt.
 - **The list of problems, Update Metadata, the two imports and the upload** end no edits themselves any more. The command or the loss of the focus has done it.
 - **Reverse:** `EndAllEdits`, `WED_HierarchyPanel::SaveAndCatchUp`, `hideEvent` in `WED_PropertyPanel.qt.cpp`, and `EndEdits` in `src/WEDMCP`.
+
+## 174. The hierarchy goes to the right, and one rule for the sizes of all panels (2026-12-29, part 9, Task 17)
+
+- **Question:** how large are the panels in a new document, one from an old WED, and a small or large window?
+- **Place:** the hierarchy is above the properties, as in the old window. This replaces 89. Layouts that are stored now are forgotten once (`layout_version` 5).
+- **The width at the right comes from what is in there, not from the window:** all seven tabs can be read, and the table shows the names and two objects. That is about 480 pixels at a normal text size, also on a screen of 5120.
+  The columns of the table start with 18 characters instead of 20, so that this fits at 1366 too.
+- **A file from an old WED can make it wider, not narrower.** Its number was for tabs that could do with less: 342 in our example, where the last tabs need arrows. Its share of the height counts as it is.
+- **Small windows:** if the right side is wider than the map, it gets 2/5 of both. At 1366 the map has 514 and the tabs can still be read. At 1024 it is 2/5, and the last tabs need the arrows. A user's layout from a larger window is limited in the same way.
+- **A new document** gets its sizes when the system has maximized its window. Before, they were for the 1024 x 768 that it is made with.
+- **Restore Frames** gives the sizes for the window as it is now. This replaces what 172 says about it and about the preview, which has two fifths of the height again.
+- **Panels that need more height than there is get less** and are cut off. Before, the window grew, and the file kept that as its height.
+- **What an old version sees:** the four splitters as they were. A file without them gets the old defaults, and for the right side the width that the panel wants.
+- **Reverse:** `WED_PropertyPanel::WantedWidth`, the `max` in its constructor, `XWinQtImpl::SizePanels`, `XWin::LeaveRoomForContent`; the place is the side in `WED_HierarchyPanel.qt.cpp`.
 
 ## 200. Which files RASTER_DATA may open (2026-12-28, old bugs in files)
 

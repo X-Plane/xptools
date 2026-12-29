@@ -47,7 +47,6 @@
 
 using std::vector;
 
-#define PANEL_WIDTH		300		// that of the library
 #define CLOSED_PREF		"PropertyPane0/Closed"		// the name from when it was a property pane
 
 /************************************************************************************************************
@@ -304,7 +303,7 @@ static set<int>	SelectedIn(IResolver * resolver)
 	return ids;
 }
 
-WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver) :
+WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver, int width) :
 	mParent(parent), mArchive(archive), mResolver(resolver), mWidgets(new Widgets), mSelected(SelectedIn(resolver)), mMarking(false), mCanDropKey(-1), mMissed(0)
 {
 	QWidget * box = mWidgets->box = new QWidget;
@@ -347,7 +346,7 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 	mWidgets->model->on_rename = [this, alive](int id, const string& name) { if (alive) Rename(id, name); };
 	mWidgets->model->can_drop = [this, alive](int row, int parent) { return alive && CanDrop(row, parent); };
 	mWidgets->model->on_drop = [this, alive](int row, int parent) { return alive && Drop(row, parent); };
-	window->AddPanel("hierarchy", "Hierarchy", xwin_panel_left, PANEL_WIDTH, box, 0, "library");
+	window->AddPanel("hierarchy", "Hierarchy", xwin_panel_right, width, box);
 
 	Update(false);
 	MarkSelected();

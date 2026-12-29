@@ -415,6 +415,12 @@ See [wed-core-services.md](knowledge/wed-core-services.md#wed_texmgr-keys-on-the
 dangles earlier `fac_info_t*` (including one cached by an `.agp`). Not seen as a crash.
 See [wed-core-services.md](knowledge/wed-core-services.md).
 
+### A hierarchy that opens behind another tab may not show the selected row
+Seen 2026-12-29 in a test: the user's layout has the tree behind the library, a document opens, something is selected on the map, and then the tree comes to the front. It scrolled
+for the height that it had before the layout was restored, so the row can lie below what is in view. Selecting again corrects it. By default the tree is in view all the time.
+Fix direction: `WED_HierarchyPanel::Reveal` once more when the tree is shown, if something was selected while it was covered.
+See [wed-ui-panes.md](knowledge/wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel).
+
 ### Walking through the list of problems, or the hierarchy, with the arrow keys fills the undo list
 In the results of a validation each arrow key selects the objects of the next row, and each is an undo step of its own ("Select Invalid"). `WED_UndoMgr` keeps 100 steps, so a walk through a
 long list pushes the user's real edits out of undo. A search does the same: each letter that hides some of the selected rows is such a step. Found in review, 2026-12-26. 

@@ -17,12 +17,13 @@ class	XWin;
 // - Another selection fills the table from the event loop, never in the message of it. A value that is being typed then goes to the object that it was typed for.
 // - Whoever does something else calls EndEdit first. That is also for Undo and Redo, with false: else the value would be saved after them, and Redo be gone.
 // - Delete it before `window` and `parent`. The archive must still be there, the other managers of the document can be gone if EndEdit was called before that. The widgets can stay longer.
-// - `width` is with the line between the panel and the content of the window.
+// - `width` and `share`: see XWin::AddPanel. It gets at least WantedWidth, where the window has the room.
 class WED_PropertyPanel : public GUI_Listener {
 public:
-								 WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver, int mode, int width, int height);
+								 WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver, int mode, int width, double share);
 	virtual						~WED_PropertyPanel();
 
+	int				WantedWidth(void) const;				// all modes can be read, and the table has room for the names and two objects
 	void			EndEdit(bool save);						// save: a value that is being typed becomes a command of its own. Else it is dropped. A drag in the texture editor ends in both cases, as one step
 	bool			HasTypedValue(void) const;				// an editor is open, and has another value than the object
 	void			ShowMode(int mode);						// tab_* of WED_MapPane.h. Only shows it: the map has it already

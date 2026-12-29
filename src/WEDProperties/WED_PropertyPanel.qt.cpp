@@ -21,7 +21,6 @@
 #include <QPointer>
 #include <QSignalBlocker>
 #include <QStackedLayout>
-#include <QStyle>
 #include <QTabBar>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -100,7 +99,7 @@ struct WED_PropertyPanel::Widgets {
 	std::unique_ptr<GUI_QtFocus>	focus;
 };
 
-WED_PropertyPanel::WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver, int mode, int width, int height) :
+WED_PropertyPanel::WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver, int mode, int width, double share) :
 	mParent(parent), mArchive(archive), mResolver(resolver), mWidgets(new Widgets), mMode(tab_Selection)
 {
 	PropertyBox * box = new PropertyBox;
@@ -134,7 +133,7 @@ WED_PropertyPanel::WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_
 
 	mWidgets->model->Fill();
 	// With the canvas of the texture editor in it, hidden or not. If an OpenGL widget came later, Qt would make the window of a floating panel anew
-	window->AddPanel("properties", "Properties", xwin_panel_right, width - box->style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent), box, height);
+	window->AddPanel("properties", "Properties", xwin_panel_right, max(width, WantedWidth()), box, share);
 	archive->AddListener(this);
 }
 
@@ -148,6 +147,11 @@ WED_PropertyPanel::~WED_PropertyPanel()
 		mWidgets->texture->Detach();
 	}
 	delete mWidgets;
+}
+
+int		WED_PropertyPanel::WantedWidth(void) const
+{
+	return mWidgets->box ? mWidgets->box->sizeHint().width() : 0;
 }
 
 void	WED_PropertyPanel::EndEdit(bool save)

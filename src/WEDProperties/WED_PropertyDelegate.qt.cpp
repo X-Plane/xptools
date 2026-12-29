@@ -17,6 +17,7 @@
 #include <QLocale>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QScrollBar>
 #include <QPixmapCache>
 #include <QPointer>
 #include <QScreen>
@@ -759,7 +760,12 @@ void	WED_PropertyView::AskForFile(const QModelIndex& at, bool all)
 void	WED_PropertyView::SetSizes(void)
 {
 	verticalHeader()->setDefaultSectionSize(fontMetrics().height() + 8);
-	horizontalHeader()->setDefaultSectionSize(fontMetrics().averageCharWidth() * 20);
+	horizontalHeader()->setDefaultSectionSize(fontMetrics().averageCharWidth() * 18);
+}
+
+QSize	WED_PropertyView::sizeHint(void) const
+{
+	return QSize(3 * horizontalHeader()->defaultSectionSize() + verticalScrollBar()->sizeHint().width() + 2 * frameWidth(), WED_EditView::sizeHint().height());
 }
 
 void	WED_PropertyView::changeEvent(QEvent * e)

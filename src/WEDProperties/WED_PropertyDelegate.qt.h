@@ -143,6 +143,7 @@ public:
 	// Also opens the list of a choice, if a key or a click has begun the edit. Tab only goes to the box. A popup opens always. A file has no editor, see on_file.
 	using WED_EditView<QTableView>::edit;
 	bool	edit(const QModelIndex& at, EditTrigger trigger, QEvent * e) override;
+	QSize	sizeHint(void) const override;						// room for the names and two objects
 
 protected:
 	void	changeEvent(QEvent * e) override;

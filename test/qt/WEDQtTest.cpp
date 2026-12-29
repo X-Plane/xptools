@@ -1864,11 +1864,13 @@ struct Library {
 	bool		ClickStrip(void) const
 	{
 		QToolButton * b = StripButton();
-		if (b) Click(b, b->rect().center());
-		return b;
+		// In the strip of another side it lies on the first one there until Qt has placed it
+		if (!b || !QTest::qWaitFor([b] { return b->window()->childAt(b->mapTo(b->window(), b->rect().center())) == b; })) return false;
+		Click(b, b->rect().center());
+		return true;
 	}
 	Qt::DockWidgetArea	Side(void) const	{ return static_cast<QMainWindow *>(dock->parentWidget())->dockWidgetArea(dock); }
-	// With the preview, which else still takes the room, and the hierarchy, a tab behind the library. If the library floats, both are closed: of two floating windows the wrong one can be active.
+	// With the preview, which else still takes the room, and the hierarchy, as a tab behind the library: at the right else four would lie below each other. If the library floats, both are closed: of two floating windows the wrong one can be active.
 	void		Place(const QString& where) const
 	{
 		QMainWindow * w = static_cast<QMainWindow *>(dock->parentWidget());
@@ -1891,6 +1893,7 @@ struct Library {
 		{
 			w->tabifyDockWidget(dock, hierarchy);
 			dock->raise();
+			QTRY_VERIFY(!hierarchy->widget()->isVisible());	// Qt places both later
 		}
 	}
 };
@@ -1938,6 +1941,12 @@ struct Hierarchy {
 		search = dock->findChild<QLineEdit *>();
 		list = dock->findChild<QTreeView *>();
 		model = static_cast<WED_HierarchyModel *>(list->model());
+	}
+	void		CoverLibrary(void) const			// puts it there, as a tab in front
+	{
+		static_cast<QMainWindow *>(dock->parentWidget())->tabifyDockWidget(ImplOf(doc.w)->findChild<QDockWidget *>("library"), dock);
+		ToFront(dock);
+		QTest::qWait(50);
 	}
 	QModelIndex	Row(const string& name, int column = 0) const	{ return model->Find(doc.Find(name)->GetID(), column); }
 	QStringList	Rows(void) const					// that aren't in a closed folder
@@ -2000,6 +2009,44 @@ struct Hierarchy {
 	}
 	set<string>	Marked(void) const	{ return Names(doc, model->GetIDs(list->selectionModel()->selection())); }		// in the tree
 	bool		IsOnly(const string& name) const	{ return Marked() == Names(doc, { doc.Find(name)->GetID() }) && Selected() == Marked(); }
+};
+
+// The panels as they are at first
+struct Panels {
+	XWinQtImpl *	im;
+	QDockWidget *	library, * preview, * tree, * properties;
+	explicit Panels(const Doc& doc) : im(ImplOf(doc.w)), library(im->findChild<QDockWidget *>("library")), preview(im->findChild<QDockWidget *>("library_preview")),
+		tree(im->findChild<QDockWidget *>("hierarchy")), properties(im->findChild<QDockWidget *>("properties"))	{ }
+	QList<QDockWidget *>	All(void) const		{ return { library, preview, tree, properties }; }
+	QString		Places(void) const
+	{
+		QString all = QString("content %1").arg(QTest::toString(im->content->geometry()));
+		for (QDockWidget * d : All()) all += QString(", %1 %2%3").arg(d->objectName(), QTest::toString(d->geometry()), d->isVisible() ? "" : " hidden");
+		return all;
+	}
+	int			Wanted(void) const	{ return properties->widget()->sizeHint().width(); }
+	bool		IsWide(int stored) const					// the right side: as it needs or as stored, or 2/5 if that is more than the map has
+	{
+		const int wished = max(stored, Wanted()), both = im->content->width() + properties->width();
+		return abs(properties->width() - (wished * 2 <= both ? wished : both * 2 / 5)) <= 1;
+	}
+	bool		AllInside(void) const						// and none lies on another one
+	{
+		for (QDockWidget * d : All())
+		{
+			if (!d->isVisible() || d->isFloating() || !im->rect().contains(d->geometry()) || d->geometry().intersects(im->content->geometry())) return false;
+			for (QDockWidget * other : All()) if (other != d && other->geometry().intersects(d->geometry())) return false;
+		}
+		return im->rect().contains(im->content->geometry());
+	}
+	bool		AtFirst(double share = 0.5) const			// the library and its preview at the left, the hierarchy and the properties at the right
+	{
+		const int all = im->content->height();
+		return AllInside() && im->dockWidgetArea(library) == Qt::LeftDockWidgetArea && im->dockWidgetArea(tree) == Qt::RightDockWidgetArea &&
+			preview->y() > library->geometry().bottom() && properties->y() > tree->geometry().bottom() && preview->x() == library->x() && properties->x() == tree->x() &&
+			preview->width() == library->width() && properties->width() == tree->width() &&
+			abs(preview->height() - all * 0.4) <= 10 && abs(properties->height() - all * share) <= 10;
+	}
 };
 
 // On the Mac what is picked from a list blinks before QComboBox::hidePopup closes it
@@ -2547,6 +2594,7 @@ struct Properties : public CellEditors {
 	QLineEdit *	Field(void) const			{ return qobject_cast<QLineEdit *>(WED_GetCellEditor(table)); }
 	bool		Type(const char * thing, const string& name, const char * text) const		// opens the field, and leaves it open
 	{
+		QTest::qWait(10);									// a table that was just filled has the places of its rows only then
 		Click(thing, name);
 		if (!Field()) return false;
 		Field()->selectAll();
@@ -2563,6 +2611,7 @@ struct Properties : public CellEditors {
 	{
 		QTRY_VERIFY(IsRight());
 		QVERIFY(Find(thing, name).isValid());
+		QTest::qWait(10);									// see Type
 		Click(thing, name);
 		QVERIFY(Field());
 		Field()->selectAll();
@@ -3002,6 +3051,8 @@ struct SaveHook : public WED_Group {
 		 if (has.width() < w || has.height() < h) \
 			QSKIP(qPrintable(QString("NOT TESTED: the screen has room for %1 x %2, this needs %3 x %4").arg(has.width()).arg(has.height()).arg(w).arg(h))); } while (0)
 
+#define VERIFY_PLACES(ok)	QVERIFY2(ok, qPrintable(Panels(doc).Places()))
+
 class RunningWEDTests : public QObject {
 	Q_OBJECT
 
@@ -3377,6 +3428,10 @@ class RunningWEDTests : public QObject {
 		Properties(doc).Edit(what, "Name");
 	}
 
+	static void	RoomForMap(const Doc& doc)						// and for the options of a tool above it
+	{
+		for (const char * id : { "hierarchy", "properties" }) ImplOf(doc.w)->findChild<QDockWidget *>(id)->close();
+	}
 	static void	ChooseTool(const Doc& doc, const string& name)
 	{
 		WED_MapPane * pane = doc.w->GetMapPane();
@@ -3973,7 +4028,7 @@ private Q_SLOTS:
 		WED_MapPane * pane = doc.w->GetMapPane();
 		pane->ZoomShowSel(2.0);
 		ChooseTool(doc, "Taxiway");
-		Properties(doc).dock->close();						// room for the options
+		RoomForMap(doc);
 		QTRY_VERIFY(!FindOption(doc, "Markings").isNull());
 		WED_Thing * apt = WED_GetCurrentAirport(doc.d);
 		set<WED_Thing *> old;
@@ -4153,7 +4208,7 @@ private Q_SLOTS:
 		Doc doc = NewDoc();
 		FILL(doc);
 		ChooseTool(doc, "Sign");
-		Properties(doc).dock->close();							// room for the options
+		RoomForMap(doc);
 		QTRY_VERIFY(!FindOption(doc, "Text").isNull());
 		const QPoint cell = FindOption(doc, "Text");
 		Click(doc, cell);
@@ -4207,7 +4262,9 @@ private Q_SLOTS:
 
 	void textFieldKeepsItsKeys()
 	{
+		SetDefaultWindow(1000, 640);
 		Doc doc = NewDoc();
+		RoomForMap(doc);
 		FILL(doc);
 		TestPanel p(doc);
 		doc.Select("Hangar");
@@ -13509,8 +13566,9 @@ private Q_SLOTS:
 		string library = "A\n800\nLIBRARY\n\n";
 		for (char c = 'a'; c <= 'q'; ++c) library += string("EXPORT test/c/") + c + ".obj " + c + ".obj\n";
 		ExtraLibrary extra({ { "library.txt", library.c_str() } });
-		SetDefaultWindow(1000, 640);						// room for all tiles
+		SetDefaultWindow(1000, 640);
 		Doc doc = NewDoc();
+		RoomForMap(doc);
 		Library lib(doc);
 		QVERIFY(lib.IsThere());
 		lib.packs->setCurrentText("All Libraries");
@@ -13518,6 +13576,7 @@ private Q_SLOTS:
 		lib.Pick("c");
 		Preview preview(doc);
 		const int width = 300, height = 220;
+		ImplOf(doc.w)->resizeDocks({ preview.dock }, { width }, Qt::Horizontal);		// the window has made it narrower for those at the right, and doesn't make it wider again
 		preview.view->setFixedSize(width, height);
 		QTRY_COMPARE(preview.view->size(), QSize(width, height));
 		// It has its size before the panel is as wide, and then the panel cuts it off
@@ -13618,7 +13677,7 @@ private Q_SLOTS:
 	{
 		QFETCH(QString, stored);
 		GUI_SetPrefString("qt", "document_panels", stored.toUtf8());
-		SetDefaultWindow(1200, 760);						// so high that the preview gets all it wants
+		SetDefaultWindow(1200, 760);
 		Doc doc = NewDoc();
 		Library lib(doc);
 		Preview preview(doc);
@@ -13628,7 +13687,7 @@ private Q_SLOTS:
 		QVERIFY(lib.dock->isVisible() && preview.dock->isVisible());		// before Restore Frames: what the user sees first
 		QVERIFY(preview.dock->y() > lib.dock->geometry().bottom());
 		QCOMPARE(preview.dock->width(), lib.dock->width());
-		QVERIFY2(preview.dock->height() >= 250, qPrintable(QString::number(preview.dock->height())));
+		QVERIFY2(abs(preview.dock->height() - im->content->height() * 2 / 5) <= 10, qPrintable(QString::number(preview.dock->height())));
 		const QSize room = im->screen()->availableGeometry().size() - QSize(50, 100), large = QSize(1400, 900).boundedTo(room);
 		for (QSize size : { large, QSize(700, 400), large })
 		{
@@ -13644,7 +13703,7 @@ private Q_SLOTS:
 			QCOMPARE(b[0], 0);
 			QVERIFY(b[2] >= 80);
 		}
-		QVERIFY(abs(preview.dock->height() - 300) <= 10);
+		QVERIFY(abs(preview.dock->height() - im->content->height() * 2 / 5) <= 10);
 	}
 
 	void previewSmallPanel()								// the text leaves room for the picture, and lies below it
@@ -14028,53 +14087,222 @@ private Q_SLOTS:
 		QVERIFY(asked.empty() && dropped.empty());
 	}
 
-	void hierarchyPanelPlace_data()
+	void	OpenStored(Doc& doc, int width, int height, int split2, int prop_split, const char * layout = nullptr)		// null: that of the last window
 	{
-		QTest::addColumn<QString>("stored");
-		QTest::newRow("new") << "";
-		QTest::newRow("layout from before the hierarchy had a panel") << "AAAA/wAAAAL9AAAAAQAAAAAAAAEsAAADhPwCAAAAAvsAAAAOAGwAaQBiAHIAYQByAHkBAAAAFwAAAbEAAACeAP////sAAAAeAGwAaQBiAHIAYQByAHkAXwBwAHIAZQB2AGkAZQB3AQAAAc4AAAHNAAAAeAD///8AAAQmAAADhAAAAAQAAAAEAAAACAAAAAj8AAAAAgAAAAAAAAABAAAAFABzAHQAcgBpAHAAXwBsAGUAZgB0AwAAAAD/////AAAAAAAAAAAAAAABAAAAAQAAABYAcwB0AHIAaQBwAF8AcgBpAGcAaAB0AgAAAAD/////AAAAAAAAAAA=";
+		doc.d->Save();
+		const string file = doc.File();
+		CloseAll();
+		if (layout) GUI_SetPrefString("qt", "document_panels", layout);
+		SetPrefs(file, { { "window/x_loc", "20" }, { "window/y_loc", APL ? to_string(height + 40) : "20" }, { "window/width", to_string(width) }, { "window/height", to_string(height) }, { "window/maximized", "0" },
+						 { "window/main_split", "204" }, { "window/main_split2", to_string(split2) }, { "window/prop_split", to_string(prop_split) }, { "window/prev_split", "133" } });
+		Open(doc);
+		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
+		QTest::qWait(300);
 	}
-	void hierarchyPanelPlace()								// a tab behind the library. Neither the map nor the preview gives any room for it.
+	void rightPanels_data()
 	{
-		QFETCH(QString, stored);
-		GUI_SetPrefString("qt", "document_panels", stored.toUtf8());
+		QTest::addColumn<QString>("layout");
+		QTest::addColumn<QSize>("size");
+		QTest::addColumn<int>("split2");
+		QTest::addColumn<int>("prop_split");
+		QTest::newRow("as wide as stored") << "" << QSize(1750, 950) << 1100 << 475;
+		QTest::newRow("low properties") << "" << QSize(1750, 950) << 1100 << 300;
+		QTest::newRow("at least as wide as they need") << "" << QSize(1750, 950) << 1400 << 475;
+		QTest::newRow("layout from before the hierarchy had a panel") << "AAAA/wAAAAL9AAAAAQAAAAAAAAEsAAADhPwCAAAAAvsAAAAOAGwAaQBiAHIAYQByAHkBAAAAFwAAAbEAAACeAP////sAAAAeAGwAaQBiAHIAYQByAHkAXwBwAHIAZQB2AGkAZQB3AQAAAc4AAAHNAAAAeAD///8AAAQmAAADhAAAAAQAAAAEAAAACAAAAAj8AAAAAgAAAAAAAAABAAAAFABzAHQAcgBpAHAAXwBsAGUAZgB0AwAAAAD/////AAAAAAAAAAAAAAABAAAAAQAAABYAcwB0AHIAaQBwAF8AcgBpAGcAaAB0AgAAAAD/////AAAAAAAAAAA=" << QSize(1750, 950) << 1400 << 475;
+		QTest::newRow("small") << "" << QSize(1000, 600) << 700 << 300;
+		QTest::newRow("small, low properties") << "" << QSize(1000, 600) << 700 << 230;
+	}
+	void rightPanels()										// of a document from an old WED
+	{
+		QFETCH(QString, layout);
+		QFETCH(QSize, size);
+		NEED_SCREEN(size.width(), size.height() + 50);
+		QFETCH(int, split2);
+		QFETCH(int, prop_split);
 		Doc doc = NewDoc();
-		XWinQtImpl * im = ImplOf(doc.w);
-		NEED_SCREEN(1450, 900);
-		QDockWidget * library = im->findChild<QDockWidget *>("library"), * preview = im->findChild<QDockWidget *>("library_preview"), * tree = im->findChild<QDockWidget *>("hierarchy");
-		QVERIFY(library && preview && tree);
-		QTest::qWait(300);
-		QVERIFY(library->widget()->isVisible() && !tree->widget()->isVisible());
-		QCOMPARE(im->tabifiedDockWidgets(library), QList<QDockWidget *>{ tree });
-		QVERIFY(preview->y() > library->geometry().bottom());
-		const int opened = preview->height();
-		QVERIFY2(abs(opened - im->size[1] * 2 / 5) <= 30, qPrintable(QString::number(opened)));
-		doc.w->Resize(1400, 800);
-		doc.w->ShowAllPanels();
-		QTest::qWait(300);
-		QVERIFY2(abs(preview->height() - opened) <= 30, qPrintable(QString::number(preview->height())));		// as it was at first
-		const int width = im->content->width();
-		tree->close();
-		QTest::qWait(100);
-		QCOMPARE(im->content->width(), width);
-		QToolButton * b = StripButtonOf(tree);
-		QVERIFY(b);
-		Library::Click(b, b->rect().center());				// opens it, and brings it to the front
-		QTRY_VERIFY(tree->widget()->isVisible() && !library->widget()->isVisible());
-		QCOMPARE(im->content->width(), width);
-		doc.w->DispatchHandleCommand(wed_RestorePanes);
-		QTRY_VERIFY(library->widget()->isVisible() && !tree->widget()->isVisible());
-		QCOMPARE(im->content->width(), width);
-		Library::Click(b, b->rect().center());
-		QTRY_VERIFY(tree->widget()->isVisible());
-		QVERIFY(tree->widget()->rect().width() == library->widget()->width());
+		OpenStored(doc, size.width(), size.height(), split2, prop_split, layout.toUtf8());
+		if (QTest::currentTestFailed()) return;
+		const Panels p(doc);
+		const double share = double(prop_split) / size.height();
+		VERIFY_PLACES(p.AtFirst(share));
+		const int left = p.library->width();
+		VERIFY_PLACES((left == 300 || size.width() < 1100) && p.IsWide(size.width() - split2));
+		const QString first = p.Places();
+		for (QDockWidget * dock : p.All())
+		{
+			dock->close();
+			QTest::qWait(50);
+			QToolButton * b = StripButtonOf(dock);
+			QVERIFY(b);
+			Library::Click(b, b->rect().center());			// opens it
+			QTRY_VERIFY(dock->isVisible());
+			VERIFY_PLACES(p.AllInside() && p.library->width() == left);
+			for (const char * how : { "closed", "floating", "moved" })
+			{
+				if (!strcmp(how, "closed"))		dock->close();
+				if (!strcmp(how, "floating"))	dock->setFloating(true);
+				if (!strcmp(how, "moved"))		p.im->addDockWidget(Qt::BottomDockWidgetArea, dock);
+				QTest::qWait(50);
+				doc.w->DispatchHandleCommand(wed_RestorePanes);
+				QTRY_COMPARE(p.Places(), first);
+			}
+		}
 	}
 
+	void rightPanelsOnSmallScreen_data()
+	{
+		QTest::addColumn<int>("width");
+		QTest::addColumn<int>("height");
+		QTest::addColumn<int>("split2");					// 1700: from a window of 2560
+		QTest::addColumn<int>("made");						// the layout is one of the user, from a window of this width. 0: none
+		QTest::addColumn<int>("content");					// at least so wide
+		QTest::addColumn<bool>("table");					// has five rows
+		QTest::newRow("1366") << 1366 << 768 << 1700 << 0 << 500 << true;
+		QTest::newRow("1366, the user's layout") << 1366 << 768 << 1700 << 1750 << 500 << true;
+		QTest::newRow("1366, wide") << 1366 << 768 << 600 << 0 << 590 << true;
+		QTest::newRow("1024") << 1024 << 640 << 1700 << 0 << 380 << true;
+		QTest::newRow("1024, the user's layout") << 1024 << 640 << 1700 << 1750 << 380 << true;
+		QTest::newRow("800") << 800 << 550 << 1700 << 0 << 240 << false;
+		QTest::newRow("800, the user's layout") << 800 << 550 << 1700 << 1020 << 240 << false;
+	}
+	void rightPanelsOnSmallScreen()							// The map keeps the most. The window is only made as if the screen had that size.
+	{
+		QFETCH(int, width);
+		QFETCH(int, height);
+		QFETCH(int, split2);
+		QFETCH(int, made);
+		QFETCH(int, content);
+		QFETCH(bool, table);
+		NEED_SCREEN(max(width, made), height);
+		GUI_SetPrefString("qt", "document_panels", "");
+		Doc doc = NewDoc();
+		FILL(doc);
+		if (made)
+		{
+			OpenStored(doc, made, height, made * 2 / 3, height / 2);
+			if (QTest::currentTestFailed()) return;
+			const Panels p(doc);
+			p.im->resizeDocks({ p.properties }, { made - 600 }, Qt::Horizontal);
+			QTRY_COMPARE(p.properties->width(), made - 600);
+		}
+		OpenStored(doc, width, height, split2, height / 2);
+		if (QTest::currentTestFailed()) return;
+		const Panels p(doc);
+		auto fits = [&] { return p.AllInside() && p.im->QWidget::width() == width && p.im->content->width() >= content; };
+		VERIFY_PLACES(fits());
+		doc.Select("Hangar");
+		QTest::qWait(50);
+		const QTableView * view = Properties(doc).table;
+		if (table) QVERIFY2(view->viewport()->height() >= 5 * view->rowHeight(0), qPrintable(p.Places()));
+		doc.w->DispatchHandleCommand(wed_RestorePanes);
+		QTest::qWait(50);
+		VERIFY_PLACES(fits() && p.AtFirst());
+		const int left = p.library->width(), right = p.properties->width();
+		const int larger = min(1700, p.im->screen()->availableGeometry().width() - 10);
+		if (larger < width) return;
+		doc.w->Resize(larger, height);
+		QTRY_COMPARE(p.im->QWidget::width(), larger);
+		QTest::qWait(100);
+		VERIFY_PLACES(p.AllInside() && p.library->width() == left && p.properties->width() == right);
+	}
+
+	void newDocumentPanels_data()
+	{
+		QTest::addColumn<bool>("user");
+		QTest::newRow("first start") << false;
+		QTest::newRow("the user's layout") << true;
+	}
+	void newDocumentPanels()								// the panels are made before the system maximizes the window. What counts is its size after that.
+	{
+		QFETCH(bool, user);
+		if (user) NEED_SCREEN(1366, 640);					// else its panel has no room to be wider
+		SetDefaultWindow(0, 0);
+		GUI_SetPrefString("qt", "document_panels", "");
+		int preview = 0, properties = 0;
+		Doc doc;
+		if (user)
+		{
+			doc = NewDoc();
+			QTRY_VERIFY(ImplOf(doc.w)->isMaximized() && ImplOf(doc.w)->width() >= ImplOf(doc.w)->screen()->availableGeometry().width() - 2);
+			QTest::qWait(300);
+			const Panels p(doc);
+			p.tree->close();
+			p.im->resizeDocks({ p.properties }, { p.Wanted() + 40 }, Qt::Horizontal);
+			p.im->resizeDocks({ p.library, p.preview }, { 400, p.im->content->height() - 400 }, Qt::Vertical);
+			QTest::qWait(100);
+			preview = p.preview->height();
+			properties = p.properties->width();
+			QCOMPARE(properties, p.Wanted() + 40);
+			CloseAll();
+			SetDefaultWindow(0, 0);
+		}
+		doc = NewDoc();
+		const Panels p(doc);
+		QTRY_VERIFY(p.im->isMaximized() && p.im->width() >= p.im->screen()->availableGeometry().width() - 2);
+		QTest::qWait(300);
+		if (user)
+		{
+			VERIFY_PLACES(!p.tree->isVisible() && p.properties->width() == properties && abs(p.preview->height() - preview) <= 2);
+			doc.w->DispatchHandleCommand(wed_RestorePanes);
+			QTest::qWait(50);
+		}
+		auto good = [&]
+		{
+			const QTabBar * tabs = Properties(doc).mode;
+			if (p.im->width() >= 1366)
+				for (int n = 0; n < tabs->count(); ++n) if (!tabs->rect().contains(tabs->tabRect(n))) return false;
+			return tabs->count() == 7 && p.AtFirst() && p.IsWide(0);
+		};
+		VERIFY_PLACES(good());
+		doc.w->Resize(1000, 560);							// Restore Frames is for the window as it is now
+		QTRY_VERIFY(!p.im->isMaximized() && p.im->QWidget::width() == 1000);
+		QTest::qWait(100);
+		doc.w->DispatchHandleCommand(wed_RestorePanes);
+		QTest::qWait(50);
+		VERIFY_PLACES(p.AtFirst() && p.IsWide(0));
+	}
+
+	void lowWindowKeepsItsHeight_data()
+	{
+		QTest::addColumn<int>("height");
+		for (int h : { 400, 500 }) QTest::addRow("%d", h) << h;
+	}
+	void lowWindowKeepsItsHeight()							// also if the panels in one column need more
+	{
+		QFETCH(int, height);
+		SetDefaultWindow(1000, height);
+		GUI_SetPrefString("qt", "document_panels", "");
+		Doc doc = NewDoc();
+		const Panels p(doc);
+		auto same = [&] { doc.d->Save(); return p.im->size[1] == height && Attribute(ReadFile(doc.File()), "window/height") == to_string(height); };
+		QTest::qWait(300);
+		VERIFY_PLACES(p.AtFirst() && same());
+		p.im->addDockWidget(Qt::RightDockWidgetArea, p.preview);
+		QTest::qWait(100);
+		VERIFY_PLACES(p.AllInside() && same());
+		p.im->addDockWidget(Qt::RightDockWidgetArea, p.library);
+		QTest::qWait(100);
+		VERIFY_PLACES(same());								// for four Qt forgets the lines between them, and the last one ends 2 pixels too low
+		CloseAll();
+		Open(doc);
+		QTest::qWait(300);
+		const Panels again(doc);
+		VERIFY_PLACES(again.im->size[1] == height);
+	}
+
+	void treeSelects_data()
+	{
+		QTest::addColumn<bool>("tab");
+		QTest::newRow("at the right") << false;
+		QTest::newRow("as a tab with the library") << true;
+	}
 	void treeSelects()										// each click or key is one step, and tree and document agree
 	{
+		QFETCH(bool, tab);
 		Doc doc = NewDoc();
 		FILL(doc);
 		Hierarchy tree(doc);
+		if (tab) tree.CoverLibrary();
 		QCOMPARE(tree.Rows().mid(1), QStringList({ "Taxi", "Hangar", "Tower" }));
 		const QStringList one("Change Selection");
 		auto does = [&](std::function<void(void)> what, const QStringList& steps, const vector<string>& names)
@@ -14148,7 +14376,7 @@ private Q_SLOTS:
 		for (Qt::KeyboardModifiers m : { Qt::KeyboardModifiers(Qt::NoModifier), Qt::KeyboardModifiers(Qt::ControlModifier) })
 		{
 			tree.Click("Taxi");
-			const QPoint end(x, tree.At("Hangar").y());
+			const QPoint end(from.x(), tree.At("Hangar").y());
 			const QStringList made = NewSteps(doc, [&]
 			{
 				QTest::mousePress(doc.Window(), Qt::LeftButton, m, from);
@@ -15753,6 +15981,7 @@ private Q_SLOTS:
 		tree.list->expandAll();
 
 		// While the library covers it, or the panel is closed, it waits
+		tree.CoverLibrary();
 		for (bool closed : { false, true })
 		{
 			bar->setValue(0);
@@ -15772,7 +16001,7 @@ private Q_SLOTS:
 		QTest::qWait(100);
 		QCOMPARE(bar->value(), 0);
 
-		Doc other = NewDoc();								// whose tree nobody has seen yet
+		Doc other = NewDoc();								// whose tree nobody has touched yet
 		FILL(other);
 		QCOMPARE(AddTo(WED_GetCurrentAirport(other.d), ("[" + Towers(200, "T") + "]").c_str()), string());
 		other.Select("T120");
@@ -16159,11 +16388,9 @@ private Q_SLOTS:
 		const int bounds[4] = { 50, 50, 650, 850 };
 		TestWindow window(bounds);
 		window.AddPanel("library", "Library", xwin_panel_left, 300, new QWidget);
-		WED_HierarchyPanel panel(&window, doc.w, archive, doc.d);		// one that does only what is timed here. The document's window has six tables more.
+		WED_HierarchyPanel panel(&window, doc.w, archive, doc.d, 300);		// one that does only what is timed here. The document's window has six tables more.
 		archive->RemoveListener(&panel);
 		QDockWidget * dock = ImplOf(&window)->findChild<QDockWidget *>("hierarchy");
-		QTRY_VERIFY(!dock->widget()->isVisible());			// the library covers it
-		ToFront(dock);
 		QTreeView * list = dock->findChild<QTreeView *>();
 		QLineEdit * search = dock->findChild<QLineEdit *>();
 		WED_HierarchyModel * model = static_cast<WED_HierarchyModel *>(list->model());
@@ -16392,6 +16619,7 @@ private Q_SLOTS:
 		Doc doc = NewDoc();
 		FILL(doc);
 		Hierarchy tree(doc);
+		tree.CoverLibrary();
 		tree.Click("Hangar");
 		QTRY_VERIFY(tree.list->hasFocus());
 		XWinQtImpl * im = ImplOf(doc.w);
@@ -16429,6 +16657,7 @@ private Q_SLOTS:
 		Doc doc = NewDoc();
 		FILL(doc);
 		Hierarchy tree(doc);
+		tree.CoverLibrary();
 		tree.Edit("Hangar");
 		doc.Type("Shed");
 		QCOMPARE(NewSteps(doc, [&] { ImplOf(doc.w)->findChild<QDockWidget *>("library")->raise(); }), QStringList("Change Name"));
@@ -16461,6 +16690,7 @@ private Q_SLOTS:
 		w->addDockWidget(Qt::RightDockWidgetArea, library);
 		w->tabifyDockWidget(p.dock, library);
 		library->raise();
+		(void) QTest::qWaitFor([&] { return !p.dock->widget()->isVisible(); });		// Qt places both later
 		return library;
 	}
 	static void	ClickMap(const Doc& doc)
@@ -16612,6 +16842,7 @@ private Q_SLOTS:
 		QCOMPARE(made.value(0), change[0]);
 		QCOMPARE(made.count(change[0]), 1);
 		QVERIFY(doc.Find("T2") && !tree.Editor() && ImplOf(doc.w)->content->hasFocus());
+		tree.CoverLibrary();
 		tree.Edit("T2");
 		QCOMPARE(steps([&] { doc.Type("T3"); ClickTab(ImplOf(doc.w)->findChild<QDockWidget *>("library")); }), change);
 		QVERIFY(doc.Find("T3"));
@@ -16705,12 +16936,7 @@ private Q_SLOTS:
 #endif
 		}
 		Hierarchy tree(doc);
-		if (what == "library")									// else it is behind the tree
-		{
-			QDockWidget * lib = im->findChild<QDockWidget *>("library");
-			im->addDockWidget(Qt::RightDockWidgetArea, lib);
-			QTRY_VERIFY(lib->widget()->isVisible() && tree.list->isVisible());
-		}
+		if (what == "library strip" && !table) tree.CoverLibrary();
 		const string file = doc.File();
 		optional<Properties> p;
 		if (table)
@@ -22374,7 +22600,11 @@ private Q_SLOTS:
 			}
 			EditName(doc, "09/27");
 		}
-		else		tree.Edit("09/27");
+		else
+		{
+			if (by.contains("library")) tree.CoverLibrary();
+			tree.Edit("09/27");
+		}
 		doc.Type("Main");
 		QPointer<QLineEdit> editor(table ? p->Field() : tree.Editor());
 		const QPointer<QDockWidget> dock(table ? p->dock.data() : tree.dock);
@@ -22680,10 +22910,8 @@ private Q_SLOTS:
 		const int bounds[4] = { 50, 50, 650, 850 };
 		TestWindow * window = new TestWindow(bounds);
 		window->AddPanel("library", "Library", xwin_panel_left, 300, new QWidget);
-		WED_HierarchyPanel * panel = new WED_HierarchyPanel(window, &commands, doc.d->GetArchive(), doc.d);
+		WED_HierarchyPanel * panel = new WED_HierarchyPanel(window, &commands, doc.d->GetArchive(), doc.d, 300);
 		QPointer<QDockWidget> dock = ImplOf(window)->findChild<QDockWidget *>("hierarchy");
-		QTRY_VERIFY(!dock->widget()->isVisible());			// the library covers it
-		ToFront(dock);
 		QTreeView * list = dock->findChild<QTreeView *>();
 		WED_HierarchyModel * model = static_cast<WED_HierarchyModel *>(list->model());
 		auto click = [&](const char * name) { Library::Click(list->viewport(), list->visualRect(model->Find(doc.Find(name)->GetID())).center()); };
@@ -24968,7 +25196,6 @@ private Q_SLOTS:
 
 		// What the user does with the panels isn't for older versions
 		WaitUntilOpened(doc);
-		if (stored[3] == "400") return;						// three panels below each other don't fit there, and Qt makes the window higher
 		doc.w->ShowAllPanels();
 		for (const char * where : { "closed", "back", "floating", "back", "right", "bottom", "back" })
 		{
@@ -24976,6 +25203,20 @@ private Q_SLOTS:
 			else						lib.Place(where);
 			QTest::qWait(30);
 			QCOMPARE(saved(), stored);
+		}
+		for (const char * id : { "library_preview", "hierarchy", "properties" })
+		{
+			QDockWidget * dock = ImplOf(doc.w)->findChild<QDockWidget *>(id);
+			for (const char * how : { "closed", "floating", "moved", "wider" })
+			{
+				if (!strcmp(how, "closed"))		dock->close();
+				if (!strcmp(how, "floating"))	dock->setFloating(true);
+				if (!strcmp(how, "moved"))		ImplOf(doc.w)->addDockWidget(Qt::LeftDockWidgetArea, dock);
+				if (!strcmp(how, "wider"))		ImplOf(doc.w)->resizeDocks({ dock }, { dock->width() + 30 }, Qt::Horizontal);		// as with its separator
+				QTest::qWait(30);
+				QCOMPARE(saved(), stored);
+				doc.w->ShowAllPanels();
+			}
 		}
 		if (stored[2] != "1300" && stored[2] != "700") return;
 
@@ -24996,7 +25237,37 @@ private Q_SLOTS:
 		}
 	}
 
-	void oldHierarchySplitterStays()						// that of older versions, above the properties. This one has nothing there, so nothing here may change it.
+	void uselessSplittersAreReplaced_data()
+	{
+		QTest::addColumn<QStringList>("splits");
+		QTest::newRow("none") << QStringList({ "-1", "-1", "-1", "-1" });
+		QTest::newRow("outside") << QStringList({ "3000", "5000", "4000", "4000" });
+	}
+	void uselessSplittersAreReplaced()						// by ones that leave 100 pixels for each pane of an older version
+	{
+		QFETCH(QStringList, splits);
+		Doc doc = NewDoc();
+		const string file = doc.File();
+		for (int width : { 1000, 700 })
+		{
+			doc.d->Save();
+			CloseAll();
+			map<string, string> prefs = { { "window/width", to_string(width) }, { "window/height", "400" } };
+			const char * keys[] = { "window/main_split", "window/main_split2", "window/prop_split", "window/prev_split" };
+			for (int n = 0; n < 4; ++n) prefs[keys[n]] = splits[n].toStdString();
+			SetPrefs(file, prefs);
+			Open(doc);
+			QTest::qWait(100);
+			doc.d->Save();
+			int now[4];
+			for (int n = 0; n < 4; ++n) now[n] = atoi(Attribute(ReadFile(file), keys[n]).c_str());
+			const string all = to_string(now[0]) + " " + to_string(now[1]) + " " + to_string(now[2]) + " " + to_string(now[3]);
+			QVERIFY2(now[0] >= 100 && now[1] - now[0] >= 100 && width - now[1] >= 100, all.c_str());
+			for (int n : { 2, 3 }) QVERIFY2(now[n] >= 100 && 400 - now[n] >= 100, all.c_str());
+		}
+	}
+
+	void oldHierarchySplitterStays()						// that of older versions, between the hierarchy and the properties. It gives the height at first, and nothing here changes it.
 	{
 		NEED_SCREEN(1300, 900);
 		Doc doc = NewDoc();
@@ -25142,12 +25413,6 @@ private Q_SLOTS:
 			for (const char * k : keys) now << QString::fromStdString(Attribute(xml, k));
 			return now;
 		};
-		if (place[5].toInt() > w)					// of no use, so replaced
-		{
-			place[4] = QString::number(w / 5);
-			place[5] = QString::number(w * 2 / 3);
-			place[6] = QString::number(h / 2);
-		}
 		string before;
 		for (int n = 0; n < 4; ++n)
 		{
@@ -25179,6 +25444,12 @@ private Q_SLOTS:
 			}
 			const QWidget * table = Properties(doc).table;
 			QVERIFY2(table->isVisible() && table->width() >= 60 && table->height() >= 50, qPrintable(QString("the properties are %1x%2").arg(table->width()).arg(table->height())));
+			if (place[5].toInt() > w)				// of no use, so replaced by what the panel gets, with 100 for the map
+			{
+				place[5] = QString::number(max(200, w - Panels(doc).Wanted()));
+				place[4] = QString::number(min(w / 5, place[5].toInt() - 100));
+				place[6] = QString::number(h / 2);
+			}
 			doc.Select("Taxi");
 			doc.d->Save();
 			CloseAll();

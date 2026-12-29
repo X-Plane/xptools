@@ -93,7 +93,8 @@ WED_DocumentWindow::WED_DocumentWindow(
 	 		WED_Document *	inDocument) :
 	// Shown only once it has its place and size: a slow window manager would still send others, and they squeeze the panels
 	GUI_Window(inTitle, xwin_style_resizable | (HasStoredSize(inDocument) ? 0 : xwin_style_fullscreen), kDefaultDocSize, inCommander),
-	mDocument(inDocument)
+	mDocument(inDocument),
+	mFirstSize { 0, 0 }
 {
 	#if LIN
 	//XWin::mMenuOffset = 20;
@@ -155,23 +156,15 @@ WED_DocumentWindow::WED_DocumentWindow(
 		SetBoundsSafe(xy[0], xy[1], xy[0] + zw[0], xy[1] + zw[1]);
 	if (zw[0] <= 0 || zw[1] <= 0) XWin::GetClientSize(zw,zw+1);		// a broken file
 
-	int main_split = inDocument->ReadIntPref("window/main_split",zw[0] / 5);
-	int main_split2 = inDocument->ReadIntPref("window/main_split2",zw[0] * 2 / 3);
-	int prop_split = inDocument->ReadIntPref("window/prop_split",zw[1] / 2);
-	int prev_split = inDocument->ReadIntPref("window/prev_split",zw[1] / 3);
-
-
-	int split[4] = { main_split, main_split2, prop_split, prev_split };
-	// Splitters outside the window, for example inherited from a document with a larger one, would hide panes.
-	if (split[1] < 0 || split[1] > zw[0])
+	int * split = mStoredSplit;
+	const char * splits[4] = { "window/main_split", "window/main_split2", "window/prop_split", "window/prev_split" };
+	for (int n = 0; n < 4; ++n)
 	{
-		split[0] = zw[0] / 5;
-		split[1] = zw[0] * 2 / 3;
+		split[n] = inDocument->ReadIntPref(splits[n], -1);
+		// Those outside the window, for example inherited from a document with a larger one, say nothing. No matter if the first is beyond the second, see OldSplit.
+		if (split[n] < 0 || split[n] > zw[n / 2]) split[n] = -1;
 	}
-	if (split[0] < 0 || split[0] > zw[0]) split[0] = zw[0] / 5;		// no matter if it is beyond split[1], see OldSplit
-	if (split[2] < 0 || split[2] > zw[1]) split[2] = zw[1] / 2;
-	if (split[3] < 0 || split[3] > zw[1]) split[3] = zw[1] / 3;
-	std::copy(split, split + 4, mStoredSplit);
+	if (split[1] < 0) split[0] = -1;
 	mOldSplitRoom[0] = split[1] - split[0];
 	mOldSplitRoom[1] = zw[0] - split[1];
 	mOldSplitRoom[2] = zw[1] - split[2];
@@ -179,7 +172,8 @@ WED_DocumentWindow::WED_DocumentWindow(
 
 	XWin::SetMinContentSize(200, 200);
 	mLibraryPanel = new WED_LibraryPanel(this, this, inDocument->GetLibrary(), mDocument->GetResourceMgr(), WED_GetTexMgr(mDocument), mMapPane);
-	mHierarchy = new WED_HierarchyPanel(this, this, inDocument->GetArchive(), inDocument);
+	const int right = split[1] < 0 ? 0 : zw[0] - split[1];
+	mHierarchy = new WED_HierarchyPanel(this, this, inDocument->GetArchive(), inDocument, right);
 
 	/****************************************************************************************************************************************************************
 	 * DA MAP
@@ -203,7 +197,7 @@ WED_DocumentWindow::WED_DocumentWindow(
 	mMapPreviewWindow = new WED_MapPreviewWindow(this, mDocument);
 	mMapPreviewPane = mMapPreviewWindow->MapPreviewPane();
 
-	mProperties = new WED_PropertyPanel(this, this, inDocument->GetArchive(), inDocument, mMapPane->GetTabFilterMode(), zw[0] - split[1], split[2]);
+	mProperties = new WED_PropertyPanel(this, this, inDocument->GetArchive(), inDocument, mMapPane->GetTabFilterMode(), right, split[2] < 0 ? 0.5 : double(split[2]) / zw[1]);
 	sWindows.insert(this);
 
 	/****************************************************************************************************************************************************************
@@ -222,7 +216,8 @@ WED_DocumentWindow::WED_DocumentWindow(
 
 	mMapPane->ZoomShowAll();
 	Show();
-
+	XWin::LeaveRoomForContent(xwin_panel_right);
+	if (!HasStoredSize(inDocument)) XWin::GetClientSize(mFirstSize, mFirstSize + 1);
 
 	mMapPane->FromPrefs(inDocument);
 	mMapPreviewWindow->FromPrefs(inDocument);
@@ -257,6 +252,22 @@ WED_DocumentWindow::~WED_DocumentWindow()
 	delete mHierarchy;
 	delete mProperties;
 	delete mMapPreviewWindow;
+}
+
+void	WED_DocumentWindow::PlacePanels(void)
+{
+	if (!XWin::SetPanelLayout(GUI_GetPrefString("qt","document_panels",""))) XWin::ShowAllPanels();
+	XWin::LeaveRoomForContent(xwin_panel_right);
+}
+
+void	WED_DocumentWindow::GLReshaped(int inWidth, int inHeight)
+{
+	GUI_Window::GLReshaped(inWidth, inHeight);
+	int now[2];
+	XWin::GetClientSize(now, now + 1);
+	if (!mFirstSize[0] || !XWin::IsMaximized() || (now[0] == mFirstSize[0] && now[1] == mFirstSize[1])) return;
+	mFirstSize[0] = 0;
+	PlacePanels();									// Qt has made them for the size before that
 }
 
 // What to store for a splitter that only older versions have. They would show a pane of no size if it were beyond `end`: the next
@@ -310,6 +321,7 @@ int	WED_DocumentWindow::HandleCommand(int command)
 	switch(command) {
 	case wed_RestorePanes:
 		XWin::ShowAllPanels();
+		XWin::LeaveRoomForContent(xwin_panel_right);
 		return 1;
 	case wed_TogglePreviewWindow:
 		if (mMapPreviewWindow->IsVisible())
@@ -626,11 +638,13 @@ void	WED_DocumentWindow::ReceiveMessage(
 			prefs->WriteIntPref("window/y_loc",xy[1]);
 		}
 		// The only one that isn't the size of a pane, as the others count from the left and the bottom. What counts is the width at the right.
-		const int split = max(min(mStoredSplit[1], 100), zw[0] - mOldSplitRoom[1]);
-		prefs->WriteIntPref("window/main_split",OldSplit(mStoredSplit[0], mOldSplitRoom[0], split));
+		const int split = mStoredSplit[1] < 0 ? max(200, zw[0] - mProperties->WantedWidth()) : max(min(mStoredSplit[1], 100), zw[0] - mOldSplitRoom[1]);
+		const int usual[4] = { zw[0] / 5, 0, zw[1] / 2, zw[1] / 3 };
+		auto old = [&](int n, int end) { return mStoredSplit[n] < 0 ? OldSplit(usual[n], 0, end) : OldSplit(mStoredSplit[n], mOldSplitRoom[n], end); };
+		prefs->WriteIntPref("window/main_split",old(0, split));
 		prefs->WriteIntPref("window/main_split2",split);
-		prefs->WriteIntPref("window/prop_split",OldSplit(mStoredSplit[2], mOldSplitRoom[2], zw[1]));
-		prefs->WriteIntPref("window/prev_split",OldSplit(mStoredSplit[3], mOldSplitRoom[3], zw[1]));
+		prefs->WriteIntPref("window/prop_split",old(2, zw[1]));
+		prefs->WriteIntPref("window/prev_split",old(3, zw[1]));
 		prefs->WriteIntPref("window/width",zw[0]);
 		prefs->WriteIntPref("window/height",zw[1]);
 		prefs->WriteIntPref("window/maximized",XWin::IsMaximized());		// always: a 0 must replace an earlier 1

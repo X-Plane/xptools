@@ -163,11 +163,16 @@ public:
 			// them with buttons at the left and right edge of the window.
 			// The window keeps its size and the content gets what is left, as Resized tells. id names the panel in the layout.
 			// If the panel gets the focus as a whole, it goes to the focus proxy of widget.
-			// height is for a panel that goes below the last one at this side; 0: as Qt likes.
-			// behind: the id of a panel. This one becomes a tab with it, and that one stays in front. Side, width and height don't count then.
-			void			AddPanel(const char * id, const char * title, int side, int width, QWidget * widget, int height = 0, const char * behind = nullptr);	// the window owns widget
-			void			SetMinContentSize(int width, int height);	// else a wide panel, or the layout of a larger window, may leave nothing of it
-			void			ShowAllPanels(void);						// back to the first layout, closed panels too
+			// width 0: as wide as the widget likes. The widest one counts for all at this side. A new one goes below the last one there.
+			// share: its part of the height at this side; 0: what the others leave.
+			// behind: the id of a panel. This one becomes a tab with it, and that one stays in front. Side, width and share don't count then.
+			void			AddPanel(const char * id, const char * title, int side, int width, QWidget * widget, double share = 0, const char * behind = nullptr);	// the window owns widget
+			// Else a wide panel, or the layout of a larger window, may leave nothing of it. If panels below each other need more height than the window has, they
+			// get less than that. The window doesn't grow for them.
+			void			SetMinContentSize(int width, int height);
+			void			ShowAllPanels(void);						// back to where they were added, closed ones too, with sizes for the window as it is now
+			// Only in a window that is shown, as panels have no sizes before that. If those docked at this side are wider than the content, they get 2/5 of what both have.
+			void			LeaveRoomForContent(int side);
 			string			GetPanelLayout(void) const;
 			bool			SetPanelLayout(const string& layout);		// false if it can't be read. The panels are all there then.
 

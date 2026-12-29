@@ -179,13 +179,13 @@ implementations live in `WED_GroupCommands.cpp`.
 One window per open package. `WED_StartWindow::HandleCommand(wed_OpenPackage)` constructs a
 `WED_Document` and a `WED_DocumentWindow`, with the **app** as commander parent (`GetCmdParent()`
 of the start window, not the start window itself). The pair is tracked in the static `sDocs` so a
-second open just `Show()`s the existing window. Around the map there are Qt dock panels: at the left the library and its preview (`WED_LibraryPanel`), one below the other, and
-the hierarchy (`WED_HierarchyPanel`), a tab behind the library; at the right the properties (`WED_PropertyPanel`). The OpenGL area in the middle is a `GUI_Packer` with the map's
+second open just `Show()`s the existing window. Around the map there are Qt dock panels: at the left the library and its preview (`WED_LibraryPanel`), one below the other;
+at the right the hierarchy (`WED_HierarchyPanel`) and below it the properties (`WED_PropertyPanel`). The OpenGL area in the middle is a `GUI_Packer` with the map's
 top bar and `WED_MapPane`, nothing else.
 
 Cross-wiring happens in the constructor and depends on order. The map is made before the library panel, which
-gets it in its constructor and gives it the selected item. The window has its size before the first panel is made, as the width of the properties comes from the file, and the preview gets two fifths of the height. The properties
-are made last, and get the map's mode. Each panel is a
+gets it in its constructor and gives it the selected item. The properties
+are made last, below the hierarchy, and get the map's mode. Each panel is a
 listener on the archive. The old splitters, window rect, map state, preview-window state,
 hierarchy-closed set, and export target round-trip through doc prefs on `msg_DocWillSave` /
 `msg_DocLoaded` (`window/*`, `PropertyPane0/Closed`, `doc/export_target`). `gExportTarget` is a
@@ -201,7 +201,13 @@ wide panel narrower for good. KWin on X11 maximizes a window that fills the whol
 
 The layout of the dock panels is per user, not per document: Qt's `saveState()` in the global pref `qt/document_panels`, read by the constructor and
 written by the destructor, so the document that closes last decides. Raise `XWinQtImpl::layout_version` in `XWin.qt.h` when WED gets other panels; stored layouts are then forgotten. View > Restore
-Frames (`wed_RestorePanes`) restores the state from when the panels were added.
+Frames (`wed_RestorePanes`) puts them back where they were added, with sizes for the window as it is now.
+
+**Sizes of the panels at first** (`XWin::AddPanel`, see [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth)):
+- The right side is as wide as `WED_PropertyPanel::WantedWidth`: all seven tabs can be read, and the table has room for the names and two objects (`WED_PropertyView::sizeHint`). Never a part of the window: a third of 5120 is no use. If a file says more
+  (client width minus `main_split2`), it gets that. The properties get the share of the height that `prop_split` has in the file, else half. The preview gets two fifths of its side.
+- In a small window `LeaveRoomForContent` limits the right side to 2/5 of what it and the map have, after `Show()`, after Restore Frames, and when a new document's window gets its real size.
+- **A new document's window is made at 1024 x 768, and the system maximizes it after `Show()`.** So `GLReshaped` places the panels once more at the first size that is another one (`mFirstSize`), from the user's layout if there is one. Anything else that depends on the window's size has to wait for that too.
 
 `GUI_Window::SetBoundsSafe` puts a window entirely on one screen and shrinks it if necessary, unless it covers two
 (`XWin::LimitToScreen`). That must not reach the file: store
@@ -209,11 +215,10 @@ Frames (`wed_RestorePanes`) restores the state from when the panels were added.
 resizes the window. A maximized window also keeps its stored size, unless it is wider than that, or on a screen where no part of the window was (test: `maximizedOnTheSecondScreen`, with `SCREENS=2` for `headless.sh`): a file from a larger screen would lose its size there. On Wayland a window that is made smaller within the first second was made so by the system.
 
 **Splitters** (`window/main_split`, `main_split2`, `prop_split`, `prev_split`): this version has none, but older versions that open the file do. They are positions in the whole client area.
-- They say how large the panes of older versions are, never the panels. `main_split` counts from the left, and `prop_split` and `prev_split` from the bottom, so each is the size of a pane and is written as it was read.
+- They say how large the panes of older versions are. Only at first are two of them also for the panels at the right, see above; what the user does with those isn't written back. `main_split` counts from the left, and `prop_split` and `prev_split` from the bottom, so each is the size of a pane and is written as it was read.
   `main_split2` also counts from the left, but the pane is at the right of it: what stays is the width of that, so the number changes with the width of the window (test: `oldWindowPrefsStay`). All are limited so that an older
-  version shows no pane of no size (`OldSplit`). Opening and saving at the same size changes none of them. Those outside the stored size are replaced by the default ones of the older versions.
-- The width of the properties in a file (client width minus `main_split2`) is only a start: it counts as long as the user has no stored layout of the panels. `AddPanel` gets it without
-  the line between panel and content.
+  version shows no pane of no size (`OldSplit`). Opening and saving at the same size changes none of them. Those outside the stored size count as not stored (`mStoredSplit` is -1). A save then
+  writes the default ones of the older versions, and for `main_split2` the width that the panel wants, not the smaller one that a small window gives it (test: `uselessSplittersAreReplaced`).
 - The content, which is the map with the bar of the tools above it, can get as small as `SetMinContentSize` says, 200 x 200. What has too little room is left to Qt.
 
 **Open edits:** `WED_DocumentWindow::EndEdits` ends those of all panels: before each command (dropped at Undo and Redo, else saved), at `msg_DocWillClose`, and after a button of the
@@ -426,7 +431,7 @@ The model of the tree in `WED_HierarchyPanel`, which has replaced the old hierar
 - After `Detach` none of its functions (`on_rename`, `can_drop`, `on_drop`) is called any more. They are not cleared, as one of them can be the reason for the `Detach` and still be running.
 
 ### Hierarchy panel (`WED_HierarchyPanel`)
-A `QTreeView` over that model, in a dock panel that is a tab behind the library. `FromPrefs` and `ToPrefs` read and write the closed folders, as `PropertyPane0/Closed` (the name is from the old pane). `Close` adds to them, for the groups of a Gateway import; it works inside the command that makes them, and after it.
+A `QTreeView` over that model, in a dock panel above the properties. `FromPrefs` and `ToPrefs` read and write the closed folders, as `PropertyPane0/Closed` (the name is from the old pane). `Close` adds to them, for the groups of a Gateway import; it works inside the command that makes them, and after it.
 - **The document's selection is the truth.** The tree's own is a copy, by `MarkSelected`; `mMarking` keeps that from coming back as a gesture. `Select` goes the other way: one step "Change Selection" per
   click, key or drawn selection, and none if nothing changes. That is at the release of the left button or the key: Qt selects at the press and again while the mouse draws or the key repeats, which would be many steps (`Waits`, `mHeld`, `mKeyHeld`). `CommitOperation` sends `msg_ArchiveChanged` before it returns, so `ReceiveMessage` runs inside `Select`; `mSelected` is set before, else the tree would scroll.
 - **Large selections:** `MarkSelected` calls `QItemSelectionModel::reset()` before it selects. Without it Qt needs 5 to 14 s for every second one of 50 000 rows, with it 15 ms. `reset` sends no signal, so it repaints itself. Read a selection
@@ -477,7 +482,7 @@ A `QTreeView` over that model, in a dock panel that is a tab behind the library.
 - `Reveal` scrolls only if no selected row is in view, and never opens a folder. `QTreeView::scrollTo` and `setCurrentIndex` with auto scroll do open them, so ask `CanScrollTo` first. It works for a covered tree too.
 - **Who deletes what:** the window deletes `WED_HierarchyPanel` in its destructor. The document's managers are gone then, but the archive still lives (see [Destruction order](#destruction-order-panes-outlive-the-documents-managers)). The Qt widgets (`box`, with view and model) belong to the dock panel and live a little longer, so `~WED_HierarchyPanel` calls `Detach` on the
   model. It then has no rows and asks nobody. If Qt has deleted the widgets first, `box` is null (`QPointer`).
-- Behind the library the tree is hidden: `raise()` its panel before you give it the focus.
+- If the user has put it behind another tab, the tree is hidden: `raise()` its panel before you give it the focus.
 - `Select` can end with the window gone (moderator mode runs commands), so look at `XWinQtImpl::owner` before you touch a member after that. The view lives longer than the panel; its `on_select` checks a `QPointer`.
 
 ### Cell editors (sign editor, line and road selectors)
