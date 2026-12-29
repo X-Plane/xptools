@@ -458,7 +458,9 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   - Each row of `RunningWEDTests` has an autorelease pool of its own on the Mac (`mPool`). AppKit drains one for each event, but all tests run in the same event: without it two system windows per document stayed to the end, and each row took longer than the one before. WED itself gives them back.
   - **`isFullScreen()` is true as soon as it is asked for,** but the Mac takes most of a second to get there, and a request in between can get lost. The `QWindow` gets a spontaneous `WindowStateChange` at the end (`panelsStayInTheSession`).
     `showNormal()` on a full screen that was maximized before only leaves the full screen: AppKit says for 2 ms that the window isn't zoomed, so Qt doesn't unzoom it (Qt 6.12.1, macOS 27).
-  - Its screen has room for only 1024 x 684. `NEED_SCREEN` skips a test that wants more.
+    A window whose normal size fills the screen's room stays zoomed for AppKit: after `showNormal()` the widget says it isn't maximized, but nothing changes on the screen and no event comes. On a small screen
+    a new document is such a window (`kDefaultDocSize`), so `panelsStayInTheSession` sets a smaller size, on all systems. Saved like that, it opens as large as before.
+  - Its screen has room for only 1024 x 686, or 684 after a full screen. `NEED_SCREEN` skips a test that wants more.
   - Its line between two dock areas is one pixel wide, so Qt takes the mouse for it two pixels further on both sides (`QDockAreaLayoutInfo::updateSeparatorWidgets`). A click on the last two columns of a panel moves the line, for a user too.
   - One look of a `QTRY_` takes 32 ms there, so ours go by the clock and not, as Qt's do, by the number of looks. One that fails takes three times its limit.
   - **A repaint can come late there, but it ends** (probably a scroll bar that fades: it waits 450 ms and then draws its strip a few times). So a test that says "this was drawn" first waits with `WaitUntilStill` and checks its result, as a count from before says nothing. For a list, `Paints::all_of` counts only
@@ -508,6 +510,7 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
   don't count. Restore Frames brings back the tab too, and which one is in front. WED has none that starts so today.
 - **The window doesn't grow for its panels.** Qt would make it as high as their least heights together: three below each other made a window of 400 rows 482 high, and that was stored as the user's.
   `SetMinContentSize` sets a least height for the window, which Qt then takes instead. A docked panel has `SetNoConstraint` in its layout, else it keeps its least height and lies on the next one; a floating one has its least size.
+  If docked panels in a column want more than there is, the last can end a pixel or two below the window: `qGeomCalc` loses those that it takes from the lines between them. For two equal panels that is one if they lack an odd number of pixels, on every system. In `panelsKeepTheHeight` at a height of 400 that is so only with the Mac's line, as its one pixel is odd.
 - A panel's least size comes from its widget. If the widget has a layout with a wrapping label, the least height changes with the text, and Qt moves the panels. The preview
   therefore has `SetNoConstraint` and a fixed least size.
 

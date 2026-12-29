@@ -153,6 +153,7 @@
 #include <qpa/qwindowsysteminterface.h>
 
 extern FILE * gLogFile;
+extern int kDefaultDocSize[4];
 
 // Qt's own looks every 50 ms, and nearly every test waits like this several times. The time limits stay, but by the clock: Qt counts its looks,
 // and on the Mac one of 5 ms takes 32, so two waits that fail would reach the watchdog.
@@ -16038,6 +16039,10 @@ private Q_SLOTS:
 		if (IBM && early) QSKIP("NOT TESTED: here QWindow::geometry() is what Windows says, so a made-up size reaches no widget, and the real one is no news for Qt then");
 		GUI_SetPrefString("qt", "document_panels", "");
 		auto fills = [](const Doc& doc) { const XWinQtImpl * im = ImplOf(doc.w); return im->isMaximized() && im->width() >= im->screen()->availableGeometry().width() - 2; };
+		// Smaller than any screen: a Mac doesn't tell a window that fills its room anyway that it isn't maximized any more, as for AppKit it still is
+		const auto back = qScopeGuard([width = kDefaultDocSize[2], height = kDefaultDocSize[3]] { kDefaultDocSize[2] = width; kDefaultDocSize[3] = height; });
+		kDefaultDocSize[2] = 800;
+		kDefaultDocSize[3] = 500;
 		SetDefaultWindow(0, 0);
 		Doc doc = NewDoc();
 		QTRY_VERIFY(fills(doc));

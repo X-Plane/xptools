@@ -353,3 +353,4 @@
 2026-12-29 | fix | Questions with Cancel as the default (`cancelIsDefault`) are a dialog of Qt also on the Mac, as Escape did nothing in the native one → gui-framework.md
 2026-12-29 | fix | The names on the strips of panels can be read in light mode on the Mac → gui-framework.md
 2026-12-29 | fix | The delegate draws values that can't be edited in a paler color of the table itself, no longer the model in that of the box round it → wed-ui-panes.md
+2026-12-29 | update | A Mac window whose normal size fills the screen stays zoomed without an event, and Qt loses a pixel of panels that are squeezed in one column → gui-framework.md

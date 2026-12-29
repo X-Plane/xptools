@@ -3015,8 +3015,10 @@ private Q_SLOTS:
 	void panelsKeepTheHeight()								// of the window, also if together they want more
 	{
 		PanelWin w;
+		// Even, what the panels lack in height: Qt takes half of it from each, but forgets the odd pixel, as it gives that to the line between them (qGeomCalc)
+		const QSize size(800, 400 + w.mImpl->style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent, nullptr, w.mImpl) % 2);
 		w.SetMinContentSize(200, 200);
-		w.Resize(800, 400);
+		w.Resize(size.width(), size.height());
 		for (const char * id : { "a", "b" })
 		{
 			QWidget * high = new QWidget;
@@ -3025,16 +3027,16 @@ private Q_SLOTS:
 		}
 		QVERIFY(w.Open());
 		QTest::qWait(50);
-		QCOMPARE(w.Client(), QSize(800, 400));
+		QCOMPARE(w.Client(), size);
 		w.mImpl->addDockWidget(Qt::RightDockWidgetArea, w.Dock());		// as the user does it
 		QTest::qWait(50);
-		QCOMPARE(w.Client(), QSize(800, 400));
+		QCOMPARE(w.Client(), size);
 		w.Dock("b")->setFloating(true);
 		QTest::qWait(50);
 		QVERIFY(w.Dock("b")->minimumHeight() >= 250);				// and the title, if Qt draws it. Docked it is 0
 		w.ShowAllPanels();
 		QTest::qWait(50);
-		QCOMPARE(w.Client(), QSize(800, 400));
+		QCOMPARE(w.Client(), size);
 		for (const char * id : { "a", "b" }) QVERIFY2(w.Dock(id)->geometry().bottom() < w.mImpl->height() && w.Dock(id)->height() > 50, QTest::toString(w.Dock(id)->geometry()));
 		w.Resize(800, 100);
 		QTRY_COMPARE(w.Client(), QSize(800, 200));
