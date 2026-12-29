@@ -164,19 +164,13 @@ int	PortalClient(const string& mode)
 	else if (mode == "colors")
 	{
 		PrintColors();
-		struct Changes : QObject {
-			int count = 0;
-			bool eventFilter(QObject * o, QEvent * e) override { count += o == qApp && e->type() == QEvent::ThemeChange; return false; }
-		} changes;
-		qApp->installEventFilter(&changes);
+		const Qt::ColorScheme expected[] = { Qt::ColorScheme(atoi(getenv("PORTAL_TEST_NONE"))), Qt::ColorScheme::Dark, Qt::ColorScheme::Light };
 		for (uint scheme : { 1, 0, 1, 2 })
 		{
-			changes.count = 0;
 			QDBusMessage m = QDBusMessage::createMethodCall(kService, kPath, "org.test", "SetScheme");
 			m << scheme;
 			QDBusConnection::sessionBus().call(m);
-			if (!QTest::qWaitFor([&] { return changes.count > 0; })) printf("no change\n");
-			QTest::qWait(50);		// Qt's theme for KDE tells of a change too
+			if (!QTest::qWaitFor([&] { return QGuiApplication::styleHints()->colorScheme() == expected[scheme]; })) printf("not in time: ");
 			PrintColors();
 		}
 	}
@@ -231,8 +225,9 @@ class PortalTests : public QObject {
 	QProcess						mBus, mPortal;
 	QProcessEnvironment				mEnv;
 
-	void	Start(int scheme, const char * manner = "normal")
+	void	Start(int scheme, const char * manner = "normal", Qt::ColorScheme none = Qt::ColorScheme::Unknown)		// none: what Qt makes of 0
 	{
+		mEnv.insert("PORTAL_TEST_NONE", QString::number(int(none)));
 		mPortal.setProcessEnvironment(mEnv);
 		mPortal.start(QCoreApplication::applicationFilePath(), { "--fake-portal", QString::number(scheme), manner });
 		while (!mPortal.canReadLine()) QVERIFY(mPortal.waitForReadyRead(10000));
@@ -340,7 +335,7 @@ private Q_SLOTS:
 			mEnv.insert("XDG_CURRENT_DESKTOP", "KDE");
 			mEnv.insert("KDE_SESSION_VERSION", "6");
 		}
-		Start(start);
+		Start(start, "normal", kde ? Qt::ColorScheme::Light : Qt::ColorScheme::Unknown);
 		if (QTest::currentTestFailed()) return;
 		const QString dark = "dark #323232", light = "light #efefef", none = kde ? light : "none #efefef";
 		QCOMPARE(Client("colors"), QStringList({ start ? dark : none, dark, none, dark, light }));
@@ -367,11 +362,11 @@ private Q_SLOTS:
 		QVERIFY(file.open(QIODevice::WriteOnly));
 		file.write("[General]\nColorScheme=BreezeDark\n[Colors:Button]\nBackgroundNormal=49,54,59\n[Colors:Window]\nBackgroundNormal=1,2,3\n");
 		file.close();
-		Start(1);
+		Start(1, "normal", Qt::ColorScheme::Dark);
 		if (QTest::currentTestFailed()) return;
 		const QStringList colors = Client(QTest::currentDataTag() == QByteArray("by its name") ? "look" : "colors");
 		QVERIFY(!colors.isEmpty());
-		for (const QString& c : colors) QVERIFY2(c.endsWith("#010203"), qPrintable(colors.join(", ")));
+		for (const QString& c : colors) QVERIFY2((c.endsWith("#010203") && !c.startsWith("not")), qPrintable(colors.join(", ")));
 	}
 
 	void usesOnlyAGoodPortal_data()

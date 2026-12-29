@@ -65,8 +65,11 @@ static int	ExecFileDialog(QDialog& dialog)
 	QElapsedTimer clock;
 	clock.start();
 	const int result = dialog.exec();
+	const qint64 ms = clock.elapsed();
 	// If the portal can't show its dialog, the answer is like that to a user who closes it. But no user is that fast.
-	sPortalFailed = result == QDialog::Rejected && dialog.testAttribute(Qt::WA_DontShowOnScreen) && (gone || clock.elapsed() < 500);
+	const bool rejected = result == QDialog::Rejected && dialog.testAttribute(Qt::WA_DontShowOnScreen);
+	if (rejected) LOG_MSG("I/File dialog of the desktop portal ended without a file after %d ms%s\n", (int) ms, gone ? ", as the portal went away" : "");
+	sPortalFailed = rejected && (gone || ms < 500);
 	return result;
 }
 #endif
