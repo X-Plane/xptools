@@ -528,8 +528,8 @@ Library selection is **not** document state and is **not** undoable.
 - A drag changes nothing in the document. So commands may run in the middle of one, and `XWin::IsBusy()` is false.
 - `GetItemAt` gives the picture of a folder that was clicked, on release, if the mouse moved less than Qt's distance for a drag. `on_pick` then marks its row.
 - Least sizes: 50 for the picture's height, 100 x 100 for the panel. 50 is at most half of 100, or the text can lie on the picture.
-- `mRes` can be empty or name a file that can't be loaded, so look at what the `Get...` functions of `WED_ResourceMgr` return. `GetAGP` and `GetRoad` also return true for a
-  file with only a valid header, so check `tiles` and `vroad_types` for being empty. The top rows "Library" and "Local" have the type `res_None` but a name; they say that there is no preview, as
+- `mRes` can be empty or name a file that can't be loaded, so look at what the `Get...` functions of `WED_ResourceMgr` return. `GetRoad` also returns true for a
+  file with only a valid header, so check `vroad_types` for being empty. The top rows "Library" and "Local" have the type `res_None` but a name; they say that there is no preview, as
   a folder without pictures does. Any other name with `res_None` is an item that a change of the library took away, and the text says so.
 - The text is put together when the item or the view changes, so a switch between feet and metres shows only after the next selection or drag.
 - Clicking a `.pol` calls `WED_ResourceMgr::SetPolUV`, which sets the sub-texture UV box the polygon tool will use. That is shared resource-manager state, not undoable.

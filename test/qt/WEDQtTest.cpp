@@ -9711,6 +9711,97 @@ private Q_SLOTS:
 		QVERIFY2(text.count("facade lib/one.fac") == 1 && text.count("facade lib/two.fac") == 1, text.constData());
 	}
 
+	#define FENCES	{ "new.fac", "A\n1000\nFACADE\n\nTEXTURE x.png\nRING 0\nFLOOR one\nSEGMENT 0\nMESH 0 0 0 3 3\nVERTEX 0 0 0 1 0 0 0 0\nVERTEX 0 3 0 1 0 0 0 1\nVERTEX 0 0 -2 1 0 0 1 0\nIDX 0 1 2\n" \
+							"WALL 0 1000 0 360 one\nSPELLING 0\nROOF_HEIGHT 3\n" }, \
+						{ "old.fac", "A\n800\nFACADE\n\nTEXTURE x.png\nRING 1\nWALL 0 1000 0 360\nSCALE 10 10\nLEFT 0 0.5\nRIGHT 0.5 1\nBOTTOM 0 0.5\nTOP 0.5 1\nROOF 0.5 0.5\n" }
+	void damagedAgp_data()
+	{
+		QTest::addColumn<QByteArray>("lines");
+		QTest::addColumn<int>("objects");							// and facades in the first tile, or -1 if it can't be used
+		const QByteArray tile = "TILE 0 0 1 1\n", files = "OBJECT one.obj\nFACADE lib/test/new.fac\nFACADE lib/test/old.fac\n";
+		QTest::newRow("nothing") << QByteArray() << -1;
+		QTest::newRow("only its number") << QByteArray("TILE_ID 3\n") << -1;
+		QTest::newRow("only a rotation") << QByteArray("ROTATION 1\n") << -1;
+		QTest::newRow("only files") << files << -1;
+		QTest::newRow("no CUT_H") << QByteArray("SUB_GRID 0 0 1 1\nCUT_V 0\nCUT_V 1\nEND_CUTS\n") << -1;
+		QTest::newRow("no CUT_V") << QByteArray("SUB_GRID 0 0 1 1\nCUT_H 0\nCUT_H 1\nEND_CUTS\n") << -1;
+		for (const char * early : { "ANCHOR_PT 0.5 0.5", "CROP_POLY 0 0 1 0 1 1", "OBJ_DRAPED 0 0 0 0 0 0", "OBJ_GRADED 0 0 0 0 0 0", "OBJ_SCRAPER 0 0 0 0 0 10 1", "OBJ_DELTA 0 0 0 0 0 0 0",
+				"FAC 0 3 0 0 1 0 1 1", "FAC_WALLS 0 3 0 0 0 1 0 0 1 1 0" })
+			QTest::addRow("%s before the tile", early) << files + early + "\n" + tile << -1;
+		QTest::newRow("tile") << tile << 0;
+		QTest::newRow("breaks off after TILE") << QByteArray("TILE") << -1;
+		QTest::newRow("breaks off in the tile") << QByteArray("TILE 0 0") << 0;
+		QTest::newRow("cuts without an end") << QByteArray("SUB_GRID 0 0 1 1\nCUT_H 0\nCUT_H 1\n") << 0;
+		QTest::newRow("cuts") << QByteArray("SUB_GRID 0 0 1 1\nCUT_H 0\nCUT_H 1\nCUT_V 0\nCUT_V 1\nEND_CUTS\n") << 0;
+		QTest::newRow("objects that aren't there") << files + tile + "OBJ_DRAPED 0 0 0 1 0 0\nOBJ_DRAPED 0 0 0 -1 0 0\nOBJ_SCRAPER 0 0 0 9 0 10 1\nOBJ_DELTA 0 0 0 0 9 0 0\nFAC 2 3 0 0 1 0 1 1\nFAC_WALLS -1 3 0 0 0 1 0 0\nOBJ_DRAPED 0 0 0 0 0 0\n" << 1;
+		QTest::newRow("object for WED before the others") << "#object_wed one.obj\n" + files + tile + "OBJ_DRAPED 0 0 0 0 0 0\n" << 1;
+		QTest::newRow("object for WED") << QByteArray("OBJECT gone.obj\n#object_wed one.obj\n") + tile + "OBJ_DRAPED 0 0 0 0 0 0\n" << 1;
+		QTest::newRow("facades") << files + tile + "FAC 0 3 0 0 1 0 1 1\nFAC 1 3 0 0 1 0 1 1\nFAC_WALLS 0 3 0 0 0 1 0 0 1 1 7\nFAC_WALLS 1 3 0 0 0 1 0 0 1 1 7\n" << 4;
+		QTest::newRow("facades with a wall below 0") << files + tile + "FAC_WALLS 0 3 0 0 -999999 1 0 -999999 1 1 -999999\nFAC_WALLS 1 3 0 0 -999999 1 0 -999999 1 1 -999999\n" << 2;
+		QTest::newRow("facades with too few points") << files + tile + "FAC 0 3\nFAC 1 3\nFAC 0 3 0 0\nFAC 1 3 0 0\nFAC_WALLS 0 3\nFAC_WALLS 1 3 0 0 0\n" << 0;
+		QTest::newRow("facades without an end") << "TEXTURE_SCALE 0 0\n" + files + tile + "FAC 0 3 0 0 1 0 1 1\nFAC 1 3 0 0 1 0 1 1\n" << 0;
+		QTest::newRow("facades as large as can be") << files + tile + "FAC 0 9999999999 0 0 99999 0 99999 99999\nFAC 1 9999999999 0 0 99999 0 99999 99999\n" << 2;
+		QTest::newRow("folders of the library") << "OBJECT lib/test\nFACADE lib\n" + tile + "OBJ_DRAPED 0 0 0 0 0 0\nFAC 0 3 0 0 1 0 1 1\n" << 0;
+		QTest::newRow("two points") << files + tile + "ANCHOR_PT 0.5 0.5\nFAC 0 3 0 0 1 0\nFAC_WALLS 1 3 0 0 0 1 0 0\n" << 2;
+		QTest::newRow("rotation without an end") << "ROTATION 2000000001\n" + files + tile + "OBJ_DRAPED 0 0 0 0 0 0\n" << 1;
+		QTest::newRow("texture outside of the disk") << "TEXTURE " + QByteArray(1000, '.') + "/x.png\n" + tile << 0;
+		for (const char * words : { "CROP_POLY 0 0 1 0 1 word", "CROP_POLY word", "FAC 0 3 0 0 1 0 1e5 1", "FAC_WALLS 0 3 0 0 0 1 0 0 word", "OBJ_DRAPED one two" })
+			QTest::addRow("%s", words) << files + tile + words + "\n" << -2;
+	}
+	void damagedAgp()										// is missing, or shown without what is damaged, but nothing crashes or hangs
+	{
+		QFETCH(QByteArray, lines);
+		QFETCH(int, objects);
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		gExportTarget = wet_gateway;
+		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\nEXPORT lib/test/yard.agp yard.agp\nEXPORT lib/test/one.obj one.obj\nEXPORT lib/test/new.fac new.fac\nEXPORT lib/test/old.fac old.fac\n" },
+			{ "yard.agp", "A\n1000\nAG_POINT\n\nTEXTURE x.png\n" + lines }, { "one.obj", LARGE_OBJ }, FENCES });
+		Doc doc = NewDoc();
+		LogCatcher log;
+		for (int n = 0; n < 3; ++n)
+		{
+			const agp_t * agp = nullptr;
+			const bool loads = WED_GetResourceMgr(doc.d)->GetAGP("lib/test/yard.agp", agp);
+			if (objects == -2) QVERIFY(loads && !agp->tiles.empty());
+			else
+			{
+				QCOMPARE(loads, objects >= 0);
+				if (loads) QCOMPARE(int(agp->tiles.front().objs.size() + agp->tiles.front().facs.size()), objects);
+			}
+			if (loads && string(QTest::currentDataTag()) == "facades")
+			{
+				QCOMPARE(int(agp->tiles.front().facs[2].locs.size()), 3);
+				QVERIFY((agp->tiles.front().facs[2].walls == vector<int>{ 0, 0, 7 }));
+			}
+		}
+		const int count = log.Text().count("yard.agp");
+		if (objects == -1) QCOMPARE(count, 1);						// once, not at each redraw
+
+		WED_ObjPlacement * o = AddObject(doc, "lib/test/yard.agp");
+		o->StartCommand("Lift");
+		o->SetCustomMSL(5, true);
+		o->CommitCommand();
+		(void) o->GetTowerViewHgt();
+		doc.Key(Qt::Key_A, Qt::ControlModifier);
+		doc.w->MenuPicked(wed_ZoomSelection);
+		doc.w->GetMapPane()->GetMap()->ZoomShowArea(-0.0001, -0.0001, 0.0001, 0.0001);
+		doc.w->UpdateNow();
+		QTest::qWait(50);
+		WED_ValidateApt(doc.d, nullptr, nullptr, true);
+		QCOMPARE(log.Text().count("yard.agp"), 0);					// since the last look
+		doc.w->MenuPicked(wed_BreakApartAgps);
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY(sAlertsInCommand.isEmpty());
+		Library library(doc);
+		QVERIFY(library.IsThere());
+		library.packs->setCurrentText("All Libraries");
+		library.list->expandAll();
+		library.Pick("yard.agp");
+		QCOMPARE(Preview(doc).Shows(), string("lib/test/yard.agp"));
+		doc.w->UpdateNow();
+		QTest::qWait(100);											// drawn, and described
+	}
+
 	void manyMissingFilesAreAdded()							// WED spreads the looks for them, but leaves none out
 	{
 		const int count = 1000;

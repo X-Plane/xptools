@@ -388,8 +388,8 @@ rename fails, that is ignored, and the package opens under its first name. Found
 Fix: share the checks of `WED_StartWindow::RenamePackage`, and report a failure.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md#start-window-the-list-has-no-memory-of-its-own).
 
-### `GetAGP` caches partial entries; some loaders never cache misses
-`GetAGP` inserts before parsing, so it keeps a partial entry after a failure. Conversely `GetFac/Pol/Lin/Str/For` and
+### Some loaders never cache misses
+`GetFac/Pol/Lin/Str/For` and
 `WED_TexMgr::LookupTexture` don't record misses, so missing assets are re-read from disk every
 frame. `GetDem` remembers size and time of a file it can't read since 2026-12-26,
 `GetObj` and `GetAGP` since 2026-12-27; the others could do the same with a `bad_files_t`.
@@ -586,19 +586,9 @@ damaged, `QMainWindow::restoreState` counts up to it, which can take very long, 
 Way out: delete the line with `document_panels` in the prefs file. Not solved in WED, as it would have to read Qt's private format.
 See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 
-### An `.agp` without tiles can crash WED when it is placed, drawn or validated
-From source, 2026-12-25, not tried: `WED_ResourceMgr::GetAGP` returns true for a file with only a valid header, and then `tiles` is empty.
-These use `tiles.front()` without a check:
-- `src/WEDEntities/WED_ObjPlacement.cpp:122` (viewpoint height) and `:171` (visible distance). The map calls the second one for each object
-  (`Cull` -> `GetVisibleDeg`), so opening a document with such an `.agp` is enough;
-- `src/WEDMap/WED_PreviewLayer.cpp:426` (drawing in the map);
-- `src/WEDCore/WED_Validate.cpp:653` (the `set_AGL` check for the Gateway);
-- `src/WEDWindows/WED_GroupCommands.cpp:4352` (break apart), and `:4262`, also reached from the upgrade of jetways at `:5272`.
-
-`GetAGP` itself reads damaged files without a check too: `END_CUTS` in a tile without `CUT_H` or `CUT_V` (`front()` of an empty vector), and
-`ANCHOR_PT`, `CROP_POLY` or an `OBJ_` line before the first tile (null `ti`). The library preview does check for tiles.
-Likely fix direction: let `GetAGP` fail for such files, so that no caller needs a check.
-See [wed-ui-panes.md](knowledge/wed-ui-panes.md).
+### All but the last tile of an `.agp` are moved and turned twice
+From source, 2026-12-25: `WED_ResourceMgr::GetAGP` calls `setup_tile` for a finished tile when the next `TILE` begins, and at the end for all tiles again. So the anchor is subtracted twice and `ROTATION`
+applied twice for each but the last one. The map and "Break Apart" use the first tile. Most of X-Plane's `.agp` files have only one. A fix changes what users see, so compare with X-Plane first.
 
 ### Damaged facades and objects can crash the previews
 From source, 2026-12-25, not tried. The files load without a complaint, and drawing them in the map or in the library preview, or describing
@@ -607,6 +597,8 @@ them there, reads from an empty vector:
   called at `:1060`);
 - one with a floor without `ROOF_HEIGHT`, while another floor has one: `bestFloor->roofs` at `:1312` (preview only) and `:1347`;
 - a facade of the old kind whose first wall has no `BOTTOM`, `MIDDLE` or `TOP`: `t_floors.back()` at `:683`, in the text of the preview;
+- a word where a list of numbers belongs (`SPELLING`, `IDX`, `ROOF_HEIGHT`, pins of a scraper): `while (MFS_has_word(&s))` never ends and fills the memory, as `MFS_int` and `MFS_double` stay
+  where they are. `GetAGP` had the same and uses `has_number` since 2026-12-29;
 - an object with `ANIM_rotate_begin` or `ANIM_trans_begin` and no keys: `keyframes.front()` at `src/Obj/ObjDraw.cpp:399` and `:409`.
 
 Likely fix direction: refuse or complete such files where they are loaded (`WED_ResourceMgr::GetFac`, `src/Obj/XObjReadWrite.cpp`).

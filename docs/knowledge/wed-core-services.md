@@ -66,8 +66,16 @@ fast. Whether it can be opened is asked before and after the read, as a virus sc
 `WED_ObjPlacement` measures its object only once, for culling, and keeps for which resource that was, as an edit in the property pane and undo don't call `SetResource`. While a file is missing (`visibleIsGuess`) it measures again whenever
 `WED_ResourceMgr::CountFinds` has changed: a missing file has come, a file could be read that couldn't before, or the library was scanned again. Not at each redraw: the map asks that also for objects that it then finds too small to draw. A *broken* file that is repaired
 counts only once something asks for it, so an object that is too small on the map until then keeps its guess of 10 m until one zooms in.
-A missing facade in an `.agp` isn't looked for again. `GetAGP` inserts into
-`mAGP` before parsing, so a parse error part-way through leaves a partial entry cached. All on [the punch list](../bug-punch-list.md).
+A missing facade in an `.agp` isn't looked for again. All on [the punch list](../bug-punch-list.md).
+
+### What `GetAGP` returns has at least one tile
+Its callers use `tiles.front()`. So a file without a tile, with a line for a tile (`ANCHOR_PT`, `CROP_POLY`, `OBJ_...`, `FAC...`) before the first one, or with `END_CUTS` but no cuts is refused, logged once, and shown as
+missing. `mAGP` gets only what was read to its end. What is wrong with a single object or facade costs only that one: a number that doesn't exist, a facade with less than two points or farther than 100 km away
+(`can_be_drawn`: drawing it would read past the end or never end). A wall below 0 counts as 0. Old and new code gave the same for the 640 files of X-Plane 12's library (2026-12-29).
+- `MFS_int` and `MFS_double` don't move on at a word that isn't a number. So a loop with `MFS_has_word` alone never ends; use `has_number`.
+- On Windows `max` is a macro (from `windows.h`), so `max(0, MFS_int(&s))` reads two numbers.
+- `LOG_MSG` begins with an `if`, so an `else` behind it without braces belongs to that.
+- `WED_LibraryMgr::GetResourcePath` returns nothing for a folder of the library; a damaged file can name one as its object.
 
 ### `WED_TexMgr` keys on the path string alone and ignores `flags`
 (On [the punch list](../bug-punch-list.md).) The cache key is the `path` exactly as passed. It isn't normalized, and relative and absolute

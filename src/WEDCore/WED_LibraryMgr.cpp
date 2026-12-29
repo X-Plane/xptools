@@ -214,6 +214,7 @@ string		WED_LibraryMgr::GetResourcePath(const string& r, int variant)
 	auto me = res_table.find(r);
 	if (me==res_table.end() || r != me->first)  // this prevents the case-insensitive compare (needed for desired sort order in libmgr list)
 		return string();                        // to deliver a match if the cases mis-match - which is X-Plane behavior
+	if (me->second.real_paths.empty()) return string();		// a folder of the library, which a damaged file can name too
 	DebugAssert(variant < me->second.real_paths.size());
 	return me->second.real_paths[variant];
 }
