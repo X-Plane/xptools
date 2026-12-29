@@ -7,7 +7,6 @@ on:
     branches:
       - "poc/qt"
       - "feat/qt_widgets"
-      - "feat/qt_widgets_windows"
   workflow_dispatch:
 
 permissions:
@@ -29,7 +28,6 @@ jobs:
   # The exact source of the Qt that the programs contain, for whoever gets the builds from here
   qt-source:
     name: Qt source
-    if: github.ref_name != 'feat/qt_widgets_windows'
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout repo
@@ -50,9 +48,11 @@ jobs:
       fail-fast: false
       matrix:
         # Same images as build_wed.yml: conan-center's Qt packages are built with their compilers.
-        include: ${{ fromJSON(github.ref_name == 'feat/qt_widgets_windows'
-          && '[{"os":"windows-2022","profile":"qt-windows"}]'
-          || '[{"os":"windows-2022","profile":"qt-windows"},{"os":"macos-15","profile":"qt-macos"},{"os":"ubuntu-22.04","profile":"qt-linux"}]') }}
+        os: [windows-2022, macos-15, ubuntu-22.04]
+        include:
+          - { os: windows-2022, profile: qt-windows }
+          - { os: macos-15,     profile: qt-macos }
+          - { os: ubuntu-22.04, profile: qt-linux }
     runs-on: ${{ matrix.os }}
     env:
       BUILD_DIR: ${{ matrix.os == 'windows-2022' && 'vs_build' || 'build_Release' }}
