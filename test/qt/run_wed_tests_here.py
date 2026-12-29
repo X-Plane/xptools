@@ -231,10 +231,17 @@ def run_part(program, name, tests, end):
     began, here.said, good = time.monotonic(), [], False
     try:
         here.desktop = windows_desktop.Desktop("WEDQtTest-" + name)
-        with tempfile.TemporaryDirectory(prefix="WEDQtTest-", dir=os.path.dirname(program), ignore_cleanup_errors=True) as folder:       # WED writes its log beside itself
+        folder = tempfile.mkdtemp(prefix="WEDQtTest-", dir=os.path.dirname(program))        # WED writes its log beside itself
+        try:
             for f in [program] + glob.glob(os.path.join(glob.escape(os.path.dirname(program)), "*.dll")):
                 os.link(f, os.path.join(folder, os.path.basename(f)))
             good = run_all(os.path.join(folder, os.path.basename(program)), tests, end)
+        finally:
+            for _ in range(50):                                     # a program that was killed is still there for a moment
+                shutil.rmtree(folder, ignore_errors=True)
+                if not os.path.exists(folder):
+                    break
+                time.sleep(0.1)
         here.desktop.close()
     except Exception as e:
         say("FAIL!  : part %s: %r" % (name, e))
