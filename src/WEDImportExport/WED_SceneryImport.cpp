@@ -133,7 +133,8 @@ void WED_DoImportScenery(IResolver * resolver)
 
     string dir(tmp);
 
-	if (dir.find("Earth nav data") != dir.size() - sizeof("Earth nav data"))
+	const string nav("Earth nav data");			// the user can pick that folder, or the one of the scenery
+	if (dir.size() < nav.size() || dir.compare(dir.size() - nav.size(), nav.size(), nav) != 0)
 	{
         dir += DIR_STR "Earth nav data";
         if (!FILE_exists(dir.c_str()))

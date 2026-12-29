@@ -12381,7 +12381,7 @@ private Q_SLOTS:
 	void sceneryWithDamagedDSF_data()
 	{
 		QTest::addColumn<QString>("how");
-		for (const char * how : { "at opening", "from another folder", "from its own folder", "from its own folder, by name", "from another folder, many" })
+		for (const char * how : { "at opening", "from another folder", "from its own folder", "from its own folder, by name", "from Earth nav data itself", "from another folder, many" })
 			QTest::newRow(how) << how;
 	}
 	void sceneryWithDamagedDSF()										// the good files are imported, and the user is told of the others, as the next export can be the end of them
@@ -12422,6 +12422,7 @@ private Q_SLOTS:
 		{
 			sFolderAnswer = gPackageMgr->ComputePath(source, "");
 			while (!sFolderAnswer.empty() && strchr("/\\", sFolderAnswer.back())) sFolderAnswer.pop_back();
+			if (how.endsWith("itself")) sFolderAnswer += DIR_STR "Earth nav data";
 			if (how.endsWith("by name"))								// a drive without file numbers, and the picker gives the name in capitals
 			{
 				gFileStepHook = [](const char * step, const char *) { return !strcmp(step, "id"); };
