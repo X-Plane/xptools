@@ -28,7 +28,7 @@
 #include <qpa/qplatformtheme.h>
 
 static const char * kService = "org.freedesktop.portal.Desktop", * kPath = "/org/freedesktop/portal/desktop",
-	* kSettings = "org.freedesktop.portal.Settings", * kAppearance = "org.freedesktop.appearance", * kRequest = "/org/freedesktop/portal/desktop/request/1";
+	* kSettings = "org.freedesktop.portal.Settings", * kAppearance = "org.freedesktop.appearance";
 
 // ---- The portal: XWinQtTest --fake-portal <colour scheme> <normal, silent, slow or old>. The title of a file dialog says what to do with it.
 
@@ -43,7 +43,23 @@ public:
 	uint	scheme = 0;		// 0 none, 1 dark, 2 light
 	QString	manner;
 
-	QString	introspect(const QString&) const override { return QString(); }
+	QStringList	open;		// requests without an answer yet, by their paths
+
+	QString	introspect(const QString& path) const override		// the real one lists them too
+	{
+		QString nodes;
+		for (const QString& o : open)
+			if (o.section('/', 0, -2) == path) nodes += "<node name=\"" + o.section('/', -1) + "\"/>";
+		return nodes;
+	}
+
+	void	Answer(QDBusConnection bus, const QString& request, uint code, const QVariantMap& results)
+	{
+		open.removeOne(request);
+		QDBusMessage response = QDBusMessage::createSignal(request, "org.freedesktop.portal.Request", "Response");
+		response << code << results;
+		bus.send(response);
+	}
 
 	bool	handleMessage(const QDBusMessage& m, const QDBusConnection& c) override
 	{
@@ -82,9 +98,12 @@ public:
 				bus.send(m.createErrorReply(QDBusError::Failed, "as asked"));
 				return true;
 			}
-			bus.send(m.createReply(QVariant::fromValue(QDBusObjectPath(kRequest))));
-			const bool late = title != "broken" && title != "busy" && title != "empty";		// as a user would, or after the time in which a failure is noticed. So the picker is open for many ticks
-			QTimer::singleShot(late ? 900 : title == "busy" ? 0 : 100, this, [bus, title, folder, multiple = options["multiple"].toBool()]() mutable
+			const QString requests = QString(kPath) + "/request/" + m.service().mid(1).replace('.', '_') + '/', request = requests + options["handle_token"].toString();
+			open << request;
+			bus.send(m.createReply(QVariant::fromValue(QDBusObjectPath(request))));
+			if (title == "other") QTimer::singleShot(300, this, [this, bus, requests] { Answer(bus, requests + "t", 0, QVariantMap()); });		// as for a link to a help page
+			const bool late = title != "broken" && title != "busy" && title != "empty" && title != "quick";		// as a user would, or after the time in which a failure is noticed. So the picker is open for many ticks
+			QTimer::singleShot(late ? 900 : title == "busy" ? 0 : 100, this, [this, bus, title, folder, request, multiple = options["multiple"].toBool()]() mutable
 			{
 				if (title == "die") _Exit(0);
 				if (title == "takeover")
@@ -96,9 +115,7 @@ public:
 				for (const char * name : { "a \xC3\xBC%20#.dat", "b.dat" })
 					if (title != "empty" && (uris.isEmpty() || multiple))
 						uris << QString::fromUtf8(QUrl::fromLocalFile(folder + '/' + QString::fromUtf8(name)).toEncoded());
-				QDBusMessage response = QDBusMessage::createSignal(kRequest, "org.freedesktop.portal.Request", "Response");
-				response << (title == "cancel" ? 1u : title == "broken" || title == "busy" ? 2u : 0u) << QVariantMap { { "uris", uris } };
-				bus.send(response);
+				Answer(bus, request, title == "cancel" ? 1 : title == "broken" || title == "busy" ? 2 : 0, { { "uris", uris } });
 			});
 		}
 		else
@@ -199,7 +216,7 @@ int	PortalClient(const string& mode)
 		});
 		look.start(50);
 
-		if (mode == "busy") QTimer::singleShot(0, [] { QThread::msleep(200); });		// the answer is there before Qt listens for it
+		if (mode == "busy") QTimer::singleShot(0, [] { QThread::msleep(700); });		// the answer is there before Qt listens for it
 		const string folder = getenv("PORTAL_TEST_FOLDER");
 		char path[1024] = "old";
 		if (mode == "multi")
@@ -303,6 +320,8 @@ private Q_SLOTS:
 		QTest::newRow("multi")	<< "OpenFile \"multi\" button=Choose multiple=1 directory=0"	<< QStringList { "got DIR" + a, "got DIR/b.dat" };
 		QTest::newRow("folder")	<< "OpenFile \"folder\" button=Choose multiple=0 directory=1"	<< QStringList { "result 1 DIR" + a };
 		QTest::newRow("save")	<< "SaveFile \"save\" button=Choose multiple=0 directory=0"		<< QStringList { "result 1 DIR" + a };
+		QTest::newRow("quick")	<< "OpenFile \"quick\" button=Choose multiple=0 directory=0"	<< QStringList { "result 1 DIR" + a };
+		QTest::newRow("other")	<< "OpenFile \"other\" button=Choose multiple=0 directory=0"	<< QStringList { "result 1 DIR" + a };		// the answer to another request comes first
 		QTest::newRow("cancel")	<< "OpenFile \"cancel\" button=Choose multiple=0 directory=0"	<< QStringList { "result 0 " };
 		// Those that don't work, with Qt's own dialog after them: refused, can't be shown, the same while WED is busy, "accepted" without a file, the portal ends, another takes its place
 		for (const char * how : { "fail", "broken", "busy", "empty", "die", "takeover" })

@@ -25,6 +25,9 @@ decltype(&CFUserNotificationDisplayAlert)	gDisplayAlert = CFUserNotificationDisp
 
 #if LIN
 #include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
 #include <QTimer>
 #include <QElapsedTimer>
@@ -58,18 +61,29 @@ static int	ExecFileDialog(QDialog& dialog)
 	auto end = [&dialog](bool& why)
 	{
 		QPlatformDialogHelper * helper = static_cast<QDialogPrivate *>(QObjectPrivate::get(&dialog))->platformHelper();
-		if (!helper) return;
+		if (!helper || !dialog.isVisible()) return;		// Qt's own dialog, or Qt has the answer already
 		why = true;
 		emit helper->reject();		// QDialog's own doesn't end Qt's loop
 	};
 	QDBusServiceWatcher portal("org.freedesktop.portal.Desktop", QDBusConnection::sessionBus(), QDBusServiceWatcher::WatchForOwnerChange);
 	QObject::connect(&portal, &QDBusServiceWatcher::serviceOwnerChanged, &dialog, [&](const QString&, const QString& old) { if (!old.isEmpty()) end(gone); });
 	// Qt listens for the answer only once it knows that the portal has taken the call. A portal that fails at once has answered by then, and Qt misses it.
-	// So listen from before the call. If Qt has got the answer too, the dialog is gone before the timer fires.
+	// So listen from before the call. The answer can also be that to another request, as for a link to a help page. So ask if ours is still open: the portal
+	// lists the requests of each program, and Qt's names for those of file dialogs begin with "qt".
 	QTimer answered;
 	answered.setSingleShot(true);
 	answered.setInterval(100);
-	QObject::connect(&answered, &QTimer::timeout, &dialog, [&] { end(missed); });
+	QObject::connect(&answered, &QTimer::timeout, &dialog, [&]
+	{
+		const QString path = "/org/freedesktop/portal/desktop/request/" + QDBusConnection::sessionBus().baseService().mid(1).replace('.', '_');
+		QDBusPendingCallWatcher * requests = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(
+			QDBusMessage::createMethodCall("org.freedesktop.portal.Desktop", path, "org.freedesktop.DBus.Introspectable", "Introspect"), 2000), &answered);
+		QObject::connect(requests, &QDBusPendingCallWatcher::finished, &dialog, [&, requests]
+		{
+			const QDBusPendingReply<QString> list = *requests;
+			if (list.isError() || !list.value().contains("<node name=\"qt")) end(missed);
+		});
+	});
 	QDBusConnection::sessionBus().connect("org.freedesktop.portal.Desktop", QString(), "org.freedesktop.portal.Request", "Response", &answered, SLOT(start()));
 	QElapsedTimer clock;
 	clock.start();
