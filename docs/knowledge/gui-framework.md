@@ -461,6 +461,10 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
     A window whose normal size fills the screen's room stays zoomed for AppKit: after `showNormal()` the widget says it isn't maximized, but nothing changes on the screen and no event comes. On a small screen
     a new document is such a window (`kDefaultDocSize`), so `panelsStayInTheSession` sets a smaller size, on all systems. Saved like that, it opens as large as before.
   - Its screen has room for only 1024 x 686, or 684 after a full screen. `NEED_SCREEN` skips a test that wants more.
+  - **What is connected to a Mac decides where its scroll bars are:** beside the view with a mouse, over it with only a trackpad (`NSScroller.preferredScrollerStyle`). Those over it show after the view has scrolled, and take the clicks
+    on the last row and at the right edge until they have faded. Then Qt hides them (`QScrollbarStyleAnimation`), and each cell can be clicked (`barsFadeFromLastRow`). If the pointer moves onto such a bar while it shows, the bar stays until the
+    pointer leaves it. AppKit's own does that too. A test clicks right after `scrollTo`, so it aims at the part that is free (`Uncovered`).
+    `WEDQTTEST_BARS=over` or `beside` gives `RunningWEDTests`, not `WEDTests`, either kind, whatever is connected and without a change to the settings. Run both after a change to a list.
   - Its line between two dock areas is one pixel wide, so Qt takes the mouse for it two pixels further on both sides (`QDockAreaLayoutInfo::updateSeparatorWidgets`). A click on the last two columns of a panel moves the line, for a user too.
   - One look of a `QTRY_` takes 32 ms there, so ours go by the clock and not, as Qt's do, by the number of looks. One that fails takes three times its limit.
   - **A repaint can come late there, but it ends** (probably a scroll bar that fades: it waits 450 ms and then draws its strip a few times). So a test that says "this was drawn" first waits with `WaitUntilStill` and checks its result, as a count from before says nothing. For a list, `Paints::all_of` counts only

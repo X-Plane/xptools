@@ -3,6 +3,7 @@
 // With WEDQTTEST_TIMES=1 bigHierarchy also prints how long the whole window takes for 50000 objects.
 // With --list it prints the names of all tests, or of the part's, for run_wed_tests_here.py, which goes on after one that hangs or crashes.
 // With WEDQTTEST_PART=2/3 it runs the second of three parts, see TakePart. run_wed_tests.py and, on Windows, run_wed_tests_here.py run all parts, side by side.
+// On the Mac WEDQTTEST_BARS=over gives RunningWEDTests the scroll bars of a trackpad, and =beside those of a mouse, whatever is connected.
 // A test that measures how long something takes can't run beside others: name it in TakePart. One that uses the clipboard: in kUseClipboard.
 
 // HAS_GATEWAY comes from XDefs.h, which moc doesn't read: with #if round a whole test, moc leaves it out and it never runs. Put it inside.
@@ -370,6 +371,22 @@ static QModelIndex	Row(QWidget * dialog, const QString& text, int column = 0)	//
 	for (int row = 0; row < rows->rowCount(); ++row)
 		if (rows->index(row, column).data().toString() == text) return rows->index(row, column);
 	return QModelIndex();
+}
+
+// The part of it that a click reaches. With only a trackpad the Mac's scroll bars lie over the view after it has scrolled, and take the clicks there until they have faded.
+static QRect	Uncovered(const QAbstractItemView * view, const QRect& in)
+{
+	QRect free = view->viewport()->rect();
+	for (const QScrollBar * bar : { view->horizontalScrollBar(), view->verticalScrollBar() })
+	{
+		if (!bar->isVisible()) continue;
+		const QPoint at = view->viewport()->mapFromGlobal(bar->mapToGlobal(QPoint(0, 0)));
+		if (bar->orientation() == Qt::Horizontal)	free.setBottom(min(free.bottom(), at.y() - 1));
+		else										free.setRight(min(free.right(), at.x() - 1));
+	}
+	if (!(in & free).isEmpty()) return in & free;
+	QTest::qFail("nothing of it is in view and beside the scroll bars, so a click would go elsewhere", __FILE__, __LINE__);
+	return QRect(-1000, -1000, 1, 1);
 }
 
 static void	ClickRow(QWidget * dialog, const QString& text, Qt::KeyboardModifiers m = Qt::NoModifier, int column = 0)
@@ -1989,7 +2006,7 @@ struct Hierarchy {
 	QPoint		At(const string& name, int column = 0) const		// in the window
 	{
 		list->scrollTo(Row(name, column));
-		return list->viewport()->mapTo(ImplOf(doc.w), list->visualRect(Row(name, column)).center());
+		return list->viewport()->mapTo(ImplOf(doc.w), Uncovered(list, list->visualRect(Row(name, column))).center());
 	}
 	void		Click(const string& name, int column = 0, Qt::KeyboardModifiers m = Qt::NoModifier, Qt::MouseButton button = Qt::LeftButton) const
 	{
@@ -2010,7 +2027,7 @@ struct Hierarchy {
 	void		Edit(int id) const					// selects it too
 	{
 		list->scrollTo(model->Find(id));
-		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, list->viewport()->mapTo(ImplOf(doc.w), list->visualRect(model->Find(id)).center()));
+		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, list->viewport()->mapTo(ImplOf(doc.w), Uncovered(list, list->visualRect(model->Find(id))).center()));
 		QTest::keyClick(doc.Window(), APL ? Qt::Key_Return : Qt::Key_F2);
 		QVERIFY(Editor());
 	}
@@ -2119,9 +2136,9 @@ struct CellEditors {
 		cell.initFrom(table);
 		cell.widget = table;
 		cell.rect = table->visualRect(at);
-		if (!at.data(Qt::CheckStateRole).isValid()) return table->viewport()->mapTo(table->window(), (cell.rect & table->viewport()->rect()).center());
+		if (!at.data(Qt::CheckStateRole).isValid()) return table->viewport()->mapTo(table->window(), Uncovered(table, cell.rect).center());
 		cell.features |= QStyleOptionViewItem::HasCheckIndicator;
-		return table->viewport()->mapTo(table->window(), table->style()->subElementRect(QStyle::SE_ItemViewItemCheckIndicator, &cell, table).center());
+		return table->viewport()->mapTo(table->window(), Uncovered(table, table->style()->subElementRect(QStyle::SE_ItemViewItemCheckIndicator, &cell, table)).center());
 	}
 
 	// The box of a choice, and its list, which is a popup
@@ -2169,7 +2186,7 @@ struct CellEditors {
 	{
 		QListWidget * list = Ticks();
 		list->scrollToItem(TickItem(name));
-		const QRect row = list->visualItemRect(TickItem(name));
+		const QRect row = Uncovered(list, list->visualItemRect(TickItem(name)));
 		return list->viewport()->mapTo(List(), QPoint(box ? row.left() + 10 : row.right() - 5, row.center().y()));
 	}
 	void		Tick(const char * name, bool box = false, Qt::KeyboardModifiers m = Qt::NoModifier) const	{ QTest::mouseClick(List()->windowHandle(), Qt::LeftButton, m, TickAt(name, box)); }
@@ -17842,6 +17859,45 @@ private Q_SLOTS:
 		return all;
 	}
 
+	void barsFadeFromLastRow()								// on a Mac without a mouse: what they have covered can be clicked then
+	{
+		Doc doc = NewDoc();
+		WithRunways(doc);
+		if (QTest::currentTestFailed()) return;
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Towers(100, "T") + "]").c_str()), string());
+		doc.Select("09/27");
+		Hierarchy tree(doc);
+		const Properties p(doc);
+		QTRY_VERIFY(p.IsRight());
+		QStyleOptionSlider option;
+		if (!p.table->style()->styleHint(QStyle::SH_ScrollBar_Transient, &option, p.table->verticalScrollBar())) QSKIP("NOT TESTED: here the scroll bars are beside the views, see WEDQTTEST_BARS");
+		XWinQtImpl * im = ImplOf(doc.w);
+		auto covered = [&](const QAbstractItemView * view, const QPoint& at) { return qobject_cast<QScrollBar *>(im->childAt(view->viewport()->mapTo(im, at))) != nullptr; };
+		auto faded = [&](const QAbstractItemView * view) { return !view->verticalScrollBar()->isVisible() && !view->horizontalScrollBar()->isVisible(); };
+		auto click = [&](const QAbstractItemView * view, const QPoint& at) { QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, view->viewport()->mapTo(im, at)); };
+		QTest::mouseMove(doc.Window(), QPoint(im->width() / 2, im->height() / 2));		// under the pointer they don't fade
+
+		const QModelIndex width = p.Find("09/27", "Width");
+		p.table->scrollToTop();
+		p.table->scrollTo(width);
+		const QRect row = p.table->visualRect(width) & p.table->viewport()->rect();
+		const QPoint low(row.left() + 20, row.bottom() - 2);
+		QTRY_VERIFY(covered(p.table, low));
+		QTRY_VERIFY(faded(p.table));
+		click(p.table, low);
+		QVERIFY(p.Field());
+		doc.Key(Qt::Key_Escape);
+
+		const QModelIndex eye = tree.Row("T90", WED_HierarchyModel::HideColumn);
+		tree.list->scrollToTop();
+		tree.list->scrollTo(eye);
+		const QPoint right(tree.list->visualRect(eye).right() - 2, tree.list->visualRect(eye).center().y());
+		QTRY_VERIFY(covered(tree.list, right));
+		QTRY_VERIFY(faded(tree.list));
+		QCOMPARE(NewSteps(doc, [&] { click(tree.list, right); }), QStringList("Change Hidden"));
+		QVERIFY(IsSet(doc.Find("T90"), "Hidden"));
+	}
+
 	void treeFollowsMap()									// marks what is selected there, and scrolls if none of it can be seen
 	{
 		Doc doc = NewDoc();
@@ -27808,7 +27864,7 @@ static void	WriteTestLibrary(const QDir& dir)
 static int	RunWED(int argc, char ** argv)
 {
 	for (int n = 0; n < argc; ++n)
-		if (!strcmp(argv[n], "-AppleLocale")) ++n;
+		if (!strcmp(argv[n], "-AppleLocale") || !strcmp(argv[n], "-AppleShowScrollBars")) ++n;
 		else if (strcmp(argv[n], "--wed")) sTestArgs << QString::fromLocal8Bit(argv[n]);
 	QTemporaryDir scratch;
 	scratch.setAutoRemove(!sKeep);
@@ -28034,6 +28090,12 @@ int main(int argc, char ** argv)
 		fprintf(stderr, "FAIL!  : WEDQTTEST_PART is neither like 1/3 nor \"alone\"\n");
 		return 1;
 	}
+	const QByteArray bars = qgetenv("WEDQTTEST_BARS");
+	if (!bars.isEmpty() && bars != "over" && bars != "beside")
+	{
+		fprintf(stderr, "FAIL!  : WEDQTTEST_BARS is neither \"over\" nor \"beside\"\n");
+		return 1;
+	}
 	int failed = 0;
 	if (run[0])
 	{
@@ -28051,6 +28113,7 @@ int main(int argc, char ** argv)
 		args[1][0] = "--wed";
 #if APL
 		args[1] = QStringList { "-AppleLocale", "de_DE" } + args[1];		// AppKit reads this, and Qt asks it. LC_ALL counts only for C.
+		if (!bars.isEmpty()) args[1] = QStringList { "-AppleShowScrollBars", bars == "over" ? "WhenScrolling" : "Always" } + args[1];
 #endif
 		const int result = QProcess::execute(ThisProgram(), args[1]);
 		if (result < 0) fprintf(stderr, "CRASHED: the process with WED\n");		// run_wed_tests_here.py reads this
