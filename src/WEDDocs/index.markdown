@@ -1121,11 +1121,15 @@ Initial scenery load time is also increased notably by the navaid or terrain lay
 
 ### Recovering from a Crash ###
 
-In the event that WED crashes, users can easily recover their work from a back up file that is automatically generated after every save. If the file "earth.wed.xml" is damaged or missing, WED says so when you open the scenery package. Click "Open backup" to go on from the last saved version before the crash. When you save, WED keeps the damaged file as "earth.wed.damaged.xml," or "earth.wed.damaged2.xml" and so on if there is one already. You can delete it once you are sure that nothing in it is missing from your scenery.
+In the event that WED crashes, users can easily recover their work from a back up file that is automatically generated at every save. WED replaces "earth.wed.xml" only once the new version is completely written, so a crash while saving leaves you the version of before. If the file "earth.wed.xml" is damaged or missing, WED says so when you open the scenery package. Click "Open backup" to go on from the last saved version before the crash. When you save, WED keeps the damaged file as "earth.wed.damaged.xml," or "earth.wed.damaged2.xml" and so on if there is one already. You can delete it once you are sure that nothing in it is missing from your scenery.
 
 If WED opens the package without a question but you want to go back to the version before the last save, do it by hand. Close the package in WED. In the Custom Scenery folder, navigate to the folder for the scenery. Inside the folder will be two .xml files: "earth.wed.bak.xml" and "earth.wed.xml." Move the file "earth.wed.xml" to another place, then rename the other file to "earth.wed.xml."
 
 If "earth.wed.xml" is missing and you don't want the backup, click "Start empty." The package then opens as a new one, and if it contains exported scenery, WED offers to import that. The backup is replaced the second time you save.
+
+If WED says that it can't make new files in the folder of your scenery, that folder is read-only. WED can then only write over "earth.wed.xml," without a backup, and a crash or a power failure at that moment costs you the file. Better click "Cancel," allow writing to the folder, and save again. Your work stays open in WED meanwhile.
+
+A file "earth.wed.saving.xml" is left if WED or the computer stopped while saving. WED doesn't use it, and deletes it after a day.
 
 ### Troubleshooting and How to File a Bug Report ###
 

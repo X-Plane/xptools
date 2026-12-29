@@ -61,7 +61,7 @@ int FILE_case_correct(char * buf);
 	delete_file                 | rm 1 file or folder                           | No                  | 0, last_error
 	delete_dir_recursive        | rm folder and subcontents                     | Yes                 | 0, last_error
 	read_file_to_string         | read a (non-binary) file to a string          | N/A                 | 0, last_error
-	rename_file                 | rename 1 file                                 | N/A                 | 0, last_error
+	rename_file                 | rename 1 file. POSIX replaces new_name, Windows fails | N/A         | 0, last_error
 	compress_dir                | zip compress folder, save zip to disk         | No                  | 0, not zero (see zlib)
 	get_directory               | get dir's content's paths*                    | No                  | num files found?**, -1 or last_error
 	get_directory_recursive     | get dir and sub dir's files and folders       | No                  | num files found?**, -1 or last_error 
@@ -106,6 +106,45 @@ int FILE_read_file_to_string(const string& path, string& content);
 
 // Returns 0 for success, else last_error
 int FILE_rename_file(const char * old_name, const char * new_name);
+
+/* For replacing a user's file without ever leaving half a one: write a new file, FILE_sync, fclose, then FILE_replace_file.
+   All return 0 for success, else last_error. After an error the files are those of before. */
+
+// As FILE_exists, but also true for a link to nothing, and only for exactly this name
+bool FILE_exists_or_link(const char * path);
+bool FILE_is_link(const char * path);
+// Whether this name now belongs to another file than the open one. Never on Windows, where nobody can take the name away.
+bool FILE_is_other(FILE * file, const char * path);
+
+// Everything written so far is on the disk after it, not only in the system's memory. Slow.
+int FILE_sync(FILE * file);
+// The same for new names in a folder. Does nothing on Windows, where the functions below wait for that.
+void FILE_sync_folder(const char * path);
+
+// On Windows both try for a second if another program holds a file: virus scanners and sync programs do that for a moment.
+int FILE_rename_no_replace(const char * old_name, const char * new_name);
+int FILE_replace_file(const char * old_name, const char * new_name);		// new_name is one of both files at any time, and never missing
+// Whether an error of FILE_replace_file says that this disk can't do it at all
+bool FILE_cant_replace(int error);
+
+// A second name for the same file, not for a link or a folder. Many disks can't do it: FAT, some network folders.
+int FILE_hard_link(const char * path, const char * new_name);
+// Only to a new file. It has the permissions of the first one, and is on the disk.
+int FILE_copy_file(const char * path, const char * new_path);
+
+// Mac and Linux: mode, group, and owner if we may. Windows: the file's own access list, if it has one. What can't be copied is left as it is.
+void FILE_copy_permissions(const char * from, const char * to);
+// The attribute of Windows, which keeps a file from being replaced. Returns whether it was set. Does nothing on other systems.
+bool FILE_set_read_only(const char * path, bool read_only);
+
+// A file without a name for text, open for writing as by fopen(.., "w"). fclose deletes it.
+FILE * FILE_open_temp(void);
+// Writes such a file over another one, which keeps its links and permissions. For folders where no new file can be made.
+// If it fails with started set, the other file is damaged.
+int FILE_write_over(FILE * temp, const char * path, bool& started);
+
+// For tests: called with each step of the functions above before it's done. If the result isn't 0, the step isn't done and fails with that error.
+inline std::function<int (const char * step, const char * path)> gFileStepHook;
 
 // Create in_dir in its parent directory
 // Returns 0 for success, else last_error

@@ -177,10 +177,10 @@ forms get persisted) are in [wed-entities.md](wed-entities.md#enum-system-invari
   value returns the old entry instead of asserting.
 - Binary undo (`ReadFrom`/`WriteTo`) stores the raw int.
 
-### The order of renames in `Save` matters
-`earth.wed.bak.xml` must hold the last good file at any time. Details are under "Save" in
+### The order of steps in `Save` matters
+`earth.wed.xml` and `earth.wed.bak.xml` must both be complete files at any time. Details are under "Save" in
 [wed-object-model.md](wed-object-model.md#persistence-earthwedxml). `Panic()` (the undo system
-blew up) writes `earth.wed.crash.xml`.
+blew up) writes `earth.wed.crash.xml`, and must not show anything.
 
 ### `TryClose` deletes the document synchronously
 `TryClose` calls `AsyncDestroy()` and then immediately `delete this`, because async destruction

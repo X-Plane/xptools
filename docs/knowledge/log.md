@@ -285,3 +285,4 @@
 2026-12-29 | fix | Import of a DSF: a road with a curve before its last side read past the end of its list of nodes → wed-import-export.md
 2026-12-29 | fix | Import of a DSF or its text: a road with a subtype beyond 255 is left out and counted → wed-import-export.md
 2026-12-29 | correction | A choice without a name (-1) no longer crashes Save; what is still open → wed-entities.md, wed-import-export.md, punch list
+2026-12-29 | fix | Save writes a complete new file and then replaces `earth.wed.xml` and the backup, asks before it writes over a file in a read-only folder, and keeps permissions; `Panic` too → wed-object-model.md, wed-core-services.md, utils-platform-and-files.md, punch list

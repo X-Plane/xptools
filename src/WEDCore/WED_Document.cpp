@@ -84,6 +84,7 @@ WED_Document::WED_Document(
 	mMainFile(main_unreadable),				// until it has been read
 	mMainFileSize(-1),
 	mMainFileTime(0),
+	mToldNoBackup(false),
 	mUndo(&mArchive, this),
 	mArchive(this)
 {
@@ -211,9 +212,83 @@ WED_NWLinkAdapter *	WED_Document::GetNWLink(void)
 static string	free_damaged_path(const string& file_path)
 {
 	string path = file_path + ".damaged.xml";
-	for (int n = 2; FILE_exists(path.c_str()); ++n)
+	for (int n = 2; FILE_exists_or_link(path.c_str()); ++n)
 		path = file_path + ".damaged" + to_string(n) + ".xml";
 	return path;
+}
+
+// Files that are only there while we save: the new one, and the old one on its way to the backup. Never one that is there already: another WED can
+// be writing it.
+static string	saving_path(const string& file_path, int n)
+{
+	return file_path + ".saving" + (n > 1 ? to_string(n) : "") + ".xml";
+}
+
+static string	free_saving_path(const string& file_path)
+{
+	int n = 1;
+	while (FILE_exists_or_link(saving_path(file_path, n).c_str())) ++n;
+	return saving_path(file_path, n);
+}
+
+// NULL: errno says why
+static FILE *	open_new_file(const string& file_path, string& path)
+{
+	int err = EEXIST;
+	for (int n = 1, refused = 0; n < 1000 && refused < 3; ++n)
+	{
+		path = saving_path(file_path, n);
+		if (FILE_exists_or_link(path.c_str())) continue;
+		if (FILE * file = fopen(path.c_str(), "wx")) return file;
+		err = errno;
+		if (err == EACCES)	++refused;							// Windows also says so of a name whose file is just being deleted
+		else if (err != EEXIST) break;
+	}
+	errno = err;
+	return NULL;
+}
+
+// Those that a WED has left when it died. A new one can belong to another WED that is saving now.
+static void	delete_old_saving_files(const string& file_path)
+{
+	const string dir = FILE_get_dir_name(file_path), begin = FILE_get_file_name(file_path) + ".saving", end = ".xml";
+	vector<string> files;
+	FILE_get_directory(dir, &files, NULL);
+	for (const string& f : files)
+	{
+		if (f.size() < begin.size() + end.size() || f.compare(0, begin.size(), begin) != 0 || f.compare(f.size() - end.size(), end.size(), end) != 0) continue;
+		const string number = f.substr(begin.size(), f.size() - begin.size() - end.size());
+		struct stat s;
+		if (number.find_first_not_of("0123456789") == string::npos && FILE_get_file_meta_data(dir + f, s) == 0 && s.st_mtime < time(NULL) - 24 * 3600)
+			FILE_delete_file((dir + f).c_str(), false);
+	}
+}
+
+// Puts the new backup in the place of the older one
+static int	renew_backup(const string& file_path, const string& from, const string& backup)
+{
+	const bool read_only = FILE_set_read_only(backup.c_str(), false);
+	int err = FILE_replace_file(from.c_str(), backup.c_str());
+	if (FILE_cant_replace(err))
+	{
+		const string older = free_saving_path(file_path);
+		err = FILE_rename_no_replace(backup.c_str(), older.c_str());
+		if (err == 0)
+		{
+			err = FILE_rename_no_replace(from.c_str(), backup.c_str());
+			if (err == 0)	FILE_delete_file(older.c_str(), false);
+			else			FILE_rename_no_replace(older.c_str(), backup.c_str());
+		}
+	}
+	if (err != 0 && read_only) FILE_set_read_only(backup.c_str(), true);
+	return err;
+}
+
+static const char * const	kNotSaved = "Nothing was saved, but your work is still open in WED.\n";
+
+static string	write_error(const string& path)
+{
+	return kNotSaved + ("Error while writing '" + path + "'. Check that there is enough room on the disk, then save again.");
 }
 
 void	WED_Document::SetMainFile(main_file_t what)
@@ -225,122 +300,227 @@ void	WED_Document::SetMainFile(main_file_t what)
 	mMainFileTime = known ? s.st_mtime : 0;
 }
 
+WED_Document::main_file_t	WED_Document::LookAtMainFile(const string& xml, const string& backup)
+{
+	// Is the main file still the one that mMainFile is about? If not, somebody has put another one there, or it's our cut file after all, if the
+	// disk went away before we knew its size and time. We can't tell. So with a backup beside it that one stays, and the file is kept as well.
+	// Without one it can be the backup, put there by hand.
+	struct stat now;
+	const bool found = FILE_get_file_meta_data(xml, now) == 0;
+	if (!found && FILE_is_link(xml.c_str())) return main_unreadable;					// a link to nothing, or to a disk that is away
+	if (mMainFile == main_good || (found && now.st_size == mMainFileSize && now.st_mtime == mMainFileTime)) return mMainFile;
+	return found && !FILE_exists(backup.c_str()) ? main_good : main_unreadable;
+}
+
+string	WED_Document::WriteContent(FILE * file, const string& path, string& left_out)
+{
+	string error;
+	try {
+		left_out = WriteXML(file);
+	} catch (const std::exception& e) {
+		error = e.what();
+	} catch (...) {
+		error = "unknown";
+	}
+	if (!error.empty())
+	{
+		LOG_MSG("E/Doc can't write the content: %s\n", error.c_str());
+		return kNotSaved + ("There was an error in WED: " + error);
+	}
+	return ferror(file) || fflush(file) != 0 ? write_error(path) : "";
+}
+
+string	WED_Document::WriteNewFile(string& path, string& left_out, int& cant_open)
+{
+	FILE * file = open_new_file(mFilePath, path);
+	cant_open = file ? 0 : errno;
+	if (!file)
+		return kNotSaved + ("WED can't make a new file in '" + FILE_get_dir_name(path) + "': " + strerror(cant_open) + ".");
+
+	if (mMainFile == main_good)										// before there is anything to read in it
+		FILE_copy_permissions(FILE_case_correct_path((mFilePath + ".xml").c_str()), path.c_str());
+	string msg = WriteContent(file, path, left_out);
+	if (msg.empty() && FILE_sync(file) != 0) msg = write_error(path);
+	if (FILE_is_other(file, path.c_str()))						// then it isn't ours, so it stays
+	{
+		fclose(file);
+		return kNotSaved + ("Another program has changed '" + path + "' while WED wrote it. Save again.");
+	}
+	if (fclose(file) != 0 && msg.empty()) msg = write_error(path);	// some network folders only say it now
+	if (!msg.empty()) FILE_delete_file(path.c_str(), false);
+	return msg;
+}
+
+string	WED_Document::PutInPlace(const string& new_file, const string& xml, const string& backup, bool& no_backup)
+{
+	const string in_use = string(kNotSaved) + "WED can't replace '" + xml + "'. Close other programs that use it, then save again.";
+
+	if (!FILE_exists_or_link(xml.c_str()))							// if there is one now, WED hasn't seen it
+		return FILE_rename_no_replace(new_file.c_str(), xml.c_str()) == 0 ? "" : in_use;
+
+	const main_file_t main_file = LookAtMainFile(xml, backup);
+	const bool good = main_file == main_good;
+
+	// The old file gets a second name, so that it's still there when the new one has taken its place
+	string kept;
+	if (main_file == main_unreadable)
+	{
+		kept = free_damaged_path(mFilePath);
+		if (FILE_hard_link(xml.c_str(), kept.c_str()) != 0) kept.clear();
+	}
+	if (good)
+	{
+		kept = free_saving_path(mFilePath);
+		if (FILE_hard_link(xml.c_str(), kept.c_str()) != 0 && FILE_copy_file(xml.c_str(), kept.c_str()) != 0) kept.clear();
+	}
+
+	const bool read_only = FILE_set_read_only(xml.c_str(), false);
+	const bool in_one_step = main_file != main_unreadable || !kept.empty();
+	int err = in_one_step ? FILE_replace_file(new_file.c_str(), xml.c_str()) : 0;
+	if (!in_one_step || (FILE_cant_replace(err) && (!good || !kept.empty())))
+	{
+		// There is no main file for a moment. So the backup must be the last good one before that.
+		if (main_file == main_unreadable && !kept.empty()) FILE_delete_file(kept.c_str(), false);
+		string aside = main_file == main_unreadable ? free_damaged_path(mFilePath) : free_saving_path(mFilePath);
+		if (good)
+		{
+			err = FILE_exists_or_link(backup.c_str()) ? renew_backup(mFilePath, kept, backup) : FILE_rename_no_replace(kept.c_str(), backup.c_str());
+			if (err == 0)	kept.clear();
+			else			aside.clear();
+		}
+		else
+			kept.clear();
+		if (!aside.empty() && (err = FILE_rename_no_replace(xml.c_str(), aside.c_str())) == 0)
+		{
+			err = FILE_rename_no_replace(new_file.c_str(), xml.c_str());
+			if (err != 0 && FILE_rename_no_replace(aside.c_str(), xml.c_str()) != 0)
+				return in_use + (good ? "\nThe last good state is in '" + backup : "\nThe file of before is now '" + aside) + "'.";
+			if (err == 0 && main_file != main_unreadable) FILE_delete_file(aside.c_str(), false);
+		}
+		if (err == 0)
+		{
+			if (good && read_only) FILE_set_read_only(xml.c_str(), true);
+			return "";
+		}
+	}
+	if (err != 0)
+	{
+		LOG_MSG("E/Doc can't replace %s, error %d\n", xml.c_str(), err);
+		if (!kept.empty()) FILE_delete_file(kept.c_str(), false);
+		if (read_only) FILE_set_read_only(xml.c_str(), true);
+		return main_file == main_unreadable ? string(kNotSaved) + "WED can't read '" + xml + "' and can't move it. Close other programs that use it, "
+				"check that the folder isn't read-only, or move the file away yourself. Then save again." : in_use;
+	}
+
+	// From here on the save has worked
+	if (good)
+	{
+		if (read_only) FILE_set_read_only(xml.c_str(), true);
+		no_backup = kept.empty() || renew_backup(mFilePath, kept, backup) != 0;
+		if (no_backup && !kept.empty()) FILE_delete_file(kept.c_str(), false);
+	}
+	return "";
+}
+
+string	WED_Document::WriteOverMainFile(const string& xml, string& left_out, bool& cancelled)
+{
+	if (ConfirmMessage(("WED can't make new files in the folder of this scenery. It can only write over '" + xml + "', without a backup.\n"
+			"If WED or the computer crashes while that is written, the file is lost.\n\nWrite over it?").c_str(), "Write over it", "Cancel", NULL, true) != 1)
+	{
+		cancelled = true;
+		return "";
+	}
+	// All of it goes into another file first, so an error in WED or a full disk is seen before anything is lost
+	FILE * temp = FILE_open_temp();
+	if (!temp)
+		return string(kNotSaved) + "WED can't make a temporary file.";
+	string msg = WriteContent(temp, "a temporary file", left_out);
+	bool started = false;
+	if (msg.empty() && FILE_write_over(temp, xml.c_str(), started) != 0)
+	{
+		if (started)
+		{
+			SetDirty();												// no undo leads back to what is in the file now
+			SetMainFile(main_cut);
+			msg = "'" + xml + "' is damaged now, as there was an error while writing it. But your work is still open in WED.\n"
+				"Don't close it. Check that there is enough room on the disk and that the folder isn't read-only, then save again.";
+		}
+		else
+			msg = write_error(xml);
+	}
+	fclose(temp);
+	return msg;
+}
+
 bool	WED_Document::Save(void)
 {
 	BroadcastMessage(msg_DocWillSave, reinterpret_cast<uintptr_t>(static_cast<IDocPrefs *>(this)));
 
 	//earth.wed.xml,
 	//earth.wed.bak.xml, the last good state at any time
-	//earth.wed.bak.bak.xml, the backup of before, only there while we save
+	//earth.wed.saving.xml, .saving2 and so on: only there while we save
 	//earth.wed.damaged.xml, a main file that we couldn't read. It stays.
-	//A save that fails puts back what it has moved.
+	//The new file is complete before anything else is touched.
 
-	const string xml(mFilePath + ".xml"), bakXML(mFilePath + ".bak.xml"), tempBakBak(mFilePath + ".bak.bak.xml");
+	// On Linux a file with other upper and lower case is found too. So all has to go by its real name.
+	const string xml((const char *) FILE_case_correct_path((mFilePath + ".xml").c_str())), bakXML((const char *) FILE_case_correct_path((mFilePath + ".bak.xml").c_str()));
 
 	auto t0 = std::chrono::high_resolution_clock::now();
 
-	// Is the main file still the one that mMainFile is about? If not, somebody has put another one there, or it's our cut file after all, if the
-	// disk went away before we knew its size and time. We can't tell. So with a backup beside it that one stays, and the file is kept as well.
-	// Without one it can be the backup, put there by hand.
-	main_file_t main_file = mMainFile;							// of this save only: one that puts the files back changes nothing for the next
-	struct stat now;
-	const bool found = FILE_get_file_meta_data(xml, now) == 0;
-	if (main_file != main_good && !(found && now.st_size == mMainFileSize && now.st_mtime == mMainFileTime))
-		main_file = found && !FILE_exists(bakXML.c_str()) ? main_good : main_unreadable;
-
-	// On Windows FILE_rename_file fails if the new name is taken, so nothing here relies on replacing a file.
-	FILE_delete_file(tempBakBak.c_str(), false);				// from a WED that ended while saving
-	if (main_file == main_cut)
-		FILE_delete_file(xml.c_str(), false);
-	const bool had_file = FILE_exists(xml.c_str());
-	const string moved_to = main_file == main_unreadable ? free_damaged_path(mFilePath) : bakXML;
-	bool has_moved = false, has_old_backup = false;
-	if (had_file && main_file != main_cut)
-	{
-		if (main_file == main_good)
-			has_old_backup = FILE_rename_file(bakXML.c_str(), tempBakBak.c_str()) == 0;
-		has_moved = FILE_rename_file(xml.c_str(), moved_to.c_str()) == 0;
-		if (!has_moved && has_old_backup)						// then the old backup stays the backup
-		{
-			FILE_rename_file(tempBakBak.c_str(), bakXML.c_str());
-			has_old_backup = false;
-		}
-	}
+	string new_file, left_out;
+	int cant_open = 0;
+	bool no_backup = false, cancelled = false, written_over = false;
+	string msg = WriteNewFile(new_file, left_out, cant_open);
 
 	auto t1 = std::chrono::high_resolution_clock::now();
 	chrono::duration<double> elapsed = t1 - t0;
-	LOG_MSG("\nrename b4 save %.3lf s\n", elapsed.count());
+	LOG_MSG("\nxml write %.3lf s\n", elapsed.count());
 	t0 = t1;
 
-	//Create an xml file by opening the file located on the hard drive (windows)
-	//open a file for writing creating/nukeing if neccessary
-
-	string msg, left_out;
-	const bool in_the_way = had_file && main_file == main_unreadable && !has_moved;
-	// "wx": never over a file that we didn't see
-	FILE * xml_file = in_the_way ? NULL : fopen(xml.c_str(), had_file && !has_moved ? "w" : "wx");
-
-	if(in_the_way)
-		msg = "Nothing was saved, but your work is still open in WED.\nWED can't read '" + xml + "' and can't move it. Close other programs that use it, "
-				"check that the folder isn't read-only, or move the file away yourself. Then save again.";
-	else if(xml_file == NULL)
-		msg = "Can not open '" + xml + "' for writing.";
-	else
+	if (msg.empty())
 	{
-		left_out = WriteXML(xml_file);
-		const bool write_failed = ferror(xml_file) != 0;		// fclose only tells about the last piece
-		if (fclose(xml_file) != 0 || write_failed)
-			msg = "Error while writing '" + xml + "'.";
+		msg = PutInPlace(new_file, xml, bakXML, no_backup);
+		if (!msg.empty()) FILE_delete_file(new_file.c_str(), false);
 	}
-
-	t1 = std::chrono::high_resolution_clock::now();
-	elapsed = t1 - t0;
-	LOG_MSG("xml write %.3lf s\n", elapsed.count());
-	t0 = t1;
-
-	if(!msg.empty())
+	else if ((cant_open == EACCES || cant_open == EPERM || cant_open == EROFS) && FILE_exists(xml.c_str()) && LookAtMainFile(xml, bakXML) != main_unreadable)
 	{
-		// Put back the files that we have moved, and only those: an older backup must not become the main file.
-		bool file_is_back = true;
-		if (has_moved)
+		if (FILE * file = fopen(xml.c_str(), "r+b"))				// only to see if we may
 		{
-			file_is_back = FILE_rename_file(moved_to.c_str(), xml.c_str()) == 0;
-			if (!file_is_back)									// on Windows the new file is in the way
-			{
-				FILE_delete_file(xml.c_str(), false);
-				file_is_back = FILE_rename_file(moved_to.c_str(), xml.c_str()) == 0;
-			}
-			if (file_is_back && has_old_backup)
-				FILE_rename_file(tempBakBak.c_str(), bakXML.c_str());
-		}
-		else if (xml_file)										// there was none, or we have written over it
-			file_is_back = !had_file && FILE_delete_file(xml.c_str(), false) == 0;
-		if (!file_is_back)
-		{
-			SetDirty();											// no undo leads back to what is in the file now
-			if (has_moved)
-				msg += (main_file == main_good ? "\nThe last good state is in '" : "\nThe damaged file of before is now '") + moved_to + "'.";
-			SetMainFile(main_cut);
+			fclose(file);
+			msg = WriteOverMainFile(xml, left_out, cancelled);
+			written_over = true;
 		}
 	}
-	else
+
+	const bool saved = msg.empty() && !cancelled;
+	if (saved)
 	{
-		// This is the save-was-okay case.
 		mArchive.SetSaved();
 		mOnDisk=true;
 		mPrefsChanged=false;
 		mMainFile=main_good;
-		if (has_old_backup)
-			FILE_delete_file(tempBakBak.c_str(), false);
+		if (!written_over)
+		{
+			FILE_sync_folder(FILE_get_dir_name(xml).c_str());
+			FILE_delete_file((mFilePath + ".bak.bak.xml").c_str(), false);		// from an older WED that ended while saving
+			delete_old_saving_files(mFilePath);
+		}
 	}
 	t1 = std::chrono::high_resolution_clock::now();
 	elapsed = t1 - t0;
-	LOG_MSG("delete aft save %.3lf s\n", elapsed.count());
+	LOG_MSG("put in place %.3lf s\n", elapsed.count());
 
 	BroadcastMessage(msg_DocSaveDone, 0);
 	if (!msg.empty())
 		DoUserAlert(msg.c_str());
-	else if (left_out != mLeftOut)							// once, not at each save
+	if (!saved)
+		return false;
+
+	if (no_backup && !mToldNoBackup)						// once, until there is a new one again
+		DoUserAlert((string("Saved. But WED can't renew the backup '") + bakXML + "'" + (FILE_exists(bakXML.c_str()) ? ", so it's still an older version." : ".") +
+			"\nClose other programs that use it, and check that there is enough room on the disk.").c_str());
+	if (!written_over) mToldNoBackup = no_backup;
+	if (left_out != mLeftOut)								// once, not at each save
 	{
 		mLeftOut = left_out;
 		if (!left_out.empty())
@@ -353,7 +533,7 @@ bool	WED_Document::Save(void)
 				"When you open the scenery again, they have their default values.").c_str());
 		}
 	}
-	return msg.empty();
+	return true;
 }
 
 string	WED_Document::ReadXML(const string& fname, bool keep)
@@ -835,15 +1015,20 @@ void WED_Document::Panic(void)
 {
 	// Panic case: means undo system blew up.  Try to save off the current project with a special "crash" extension - if we get lucky,
 	// we save the user's work.
-	string xml = mFilePath;
-	xml += ".crash.xml";
-
-	FILE * xml_file = fopen(xml.c_str(),"w");
-	if(xml_file)
+	// Nothing may be shown: a command is open, and each event loop could start the next one.
+	const string xml = mFilePath + ".crash.xml";
+	string new_file, left_out;
+	int cant_open = 0;
+	const string msg = WriteNewFile(new_file, left_out, cant_open);
+	if (!msg.empty())
 	{
-		WriteXML(xml_file);
-		fclose(xml_file);
+		LOG_MSG("E/Doc no crash file: %s\n", msg.c_str());
+		return;
 	}
+	int err = FILE_replace_file(new_file.c_str(), xml.c_str());
+	if (FILE_cant_replace(err) && FILE_delete_file(xml.c_str(), false) == 0)
+		err = FILE_rename_no_replace(new_file.c_str(), xml.c_str());
+	LOG_MSG("E/Doc the document is in %s\n", err == 0 ? xml.c_str() : new_file.c_str());
 }
 
 bool		WED_Document::ReadPrefInternal(const char * in_key, unsigned type, string &out_value) const

@@ -598,6 +598,8 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 
 ## 60. A save that fails puts the files back, with the older backup too (2026-12-25, part 6, Task 0a)
 
+Changed 2026-12-29: decisions 206 and 207. Files that WED couldn't read, and files repaired by hand, are still handled as here.
+
 - **Question:** after a failed save, which files should be on the disk?
 - **Options:** move only the new backup back to `earth.wed.xml`; also keep the older backup until the save has worked; write to a temp file and swap.
 - **Choice:** the second. The older backup is `earth.wed.bak.bak.xml` meanwhile, as in the code that was switched off here.
@@ -1690,3 +1692,37 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reason:** a polygon without one of its corners, or a road without a curve, looks right at a glance and isn't. The text says which line to correct.
 - **Cost:** a forest with 200 points goes for one bad point. Before, a line that couldn't be read cost only that point, without a word. A facade's bad wall is still no reason to leave it out (201).
 - **Reverse:** `IsPlace` and the functions behind it, and `UnusedLine`, in `WED_DSFImport.cpp`.
+
+## 206. Saving writes a new file and puts it in place (2026-12-29, old bugs in files)
+
+- **Question:** how should `earth.wed.xml` be replaced, so that a crash, a full disk or another program never costs a version? This replaces decision 60.
+- **Choice:** the new file is written completely as `earth.wed.saving.xml`; the old one gets a second name; the new one replaces it in one step; then the second name replaces the backup.
+- **Reason:** both files are complete at each moment, so nothing has to be put back after an error. Moving the old files away first leaves gaps, and in one of them two versions could be lost.
+- **Disks without links** (FAT) get a copy instead, which needs room for a fourth file for a moment. If there is none, WED saves without a new backup and says so. **Disks that can't replace in one step:** the backup first, then two renames.
+- **The file held by another program:** WED tries for a second, then refuses and names it. Before, WED wrote over it if the other program allowed that, without a backup.
+- **Not renewed backup:** saved all the same, and the user hears it once until it works again. Refusing would keep them from saving.
+- **Cost:** each save waits until the disk has the file. 61 MB took 0.61 s, before 0.57 s, on an SSD. A backup that is held all the time costs a second per save.
+- **Reverse:** `PutInPlace` in `WED_Document.cpp`.
+
+## 207. A folder where WED can't make files (2026-12-29, old bugs in files)
+
+- **Question:** the folder is read-only and `earth.wed.xml` isn't. WED wrote over the file, without a word and without a backup. Refuse, ask, or go on?
+- **Choice** (by the Linux session, which coordinates): ask. "Cancel" is the default button, and the text says that a crash while writing costs the file. Without a user (MCP server) it's "Cancel".
+- **Also:** everything is written to a temporary file first, so an error in WED or a full disk for that one is seen before the file is touched. After Cancel there is no second message.
+- **Cost:** the question comes at each save there.
+- **Reverse:** `WriteOverMainFile` in `WED_Document.cpp`.
+
+## 208. The new file has the permissions of the old one (2026-12-29, old bugs in files)
+
+- **Question:** the new file had the folder's usual permissions before. Keep those of `earth.wed.xml`?
+- **Choice** (the first part by the Linux session): yes. Mac and Linux: mode, group, and owner if WED may; if the group can't be kept, it gets no more than everybody. Windows: an access list of the file's own, and the read-only attribute.
+- **Read-only:** WED has always saved over such a file, as only the folder's permissions count for that. Now the file stays read-only. The backup isn't, on Windows, or an older WED couldn't replace it.
+- **Not after "Open backup":** the damaged file can be one without permission to read.
+- **Reverse:** `FILE_copy_permissions` and `FILE_set_read_only` in `WED_Document.cpp`.
+
+## 209. What a save that died leaves behind (2026-12-29, old bugs in files)
+
+- **Question:** `earth.wed.saving.xml` can be complete and newer than `earth.wed.xml`. Offer it at the next opening?
+- **Choice:** no. WED can't know whether it's complete, and nobody was told that it was saved. It stays for a day and goes after a save that worked.
+- **Why a day:** another WED can be writing it now, on a network folder too, where clocks differ.
+- **Reverse:** `delete_old_saving_files` in `WED_Document.cpp`.

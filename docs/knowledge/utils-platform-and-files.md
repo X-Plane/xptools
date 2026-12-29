@@ -108,6 +108,25 @@
   only. `PlatformUtils.mac.mm` has no definition, so calling it breaks the macOS link. Nothing in
   scope calls it yet.
 
+### Replacing a user's file
+`FileUtils.h` has a set of functions for that: a new file, `FILE_sync`, `fclose`, `FILE_replace_file`. `WED_Document::Save` is the model
+(see [wed-object-model.md](wed-object-model.md#persistence-earthwedxml)); `gFileStepHook` lets a test see or fail each step.
+- **`FILE_rename_file` replaces an existing file on POSIX and fails on Windows.** `FILE_rename_no_replace` and `FILE_replace_file` do the same everywhere.
+- What Windows does with a file that is read-only or held by another program (measured on NTFS and over a share):
+
+  | the file is | move it away | replace it (`MoveFileExW`) | hard link to it |
+  |---|---|---|---|
+  | read-only | works | error 5 | works, but the link shares the attribute and can't be deleted either |
+  | held, shares nothing, read, or read and write | 32 | 5 | works |
+  | held, shares delete too | works | 5 | works |
+
+  So error 5 doesn't mean "no permission". Both functions try for a second on 5, 32 and 33: virus scanners hold a new file for a moment.
+- `rename()` between two names of one file does nothing and reports success; `FILE_replace_file` then deletes the old name. `link()` follows symlinks on the Mac, so
+  a link is never linked, only copied or moved.
+- Only `fsync` isn't enough on the Mac (`F_FULLFSYNC`). Some network folders can't sync; that is no error.
+- `tmpfile()` is binary on Windows, so `FILE_open_temp` sets text mode, or the ends of lines would differ.
+- They return Windows' error numbers on Windows, but `errno` from the functions that use `FILE *`. Only `FILE_cant_replace` looks at the value.
+
 ### Case sensitivity
 
 - On **both Linux and macOS**, XDefs redirects `fopen` to `x_fopen`, which runs
@@ -312,7 +331,7 @@ target, and the change applies to all of them.
 - **Design rules** ([wed-design-principles.md](wed-design-principles.md)): the stated rules for new code and reviews that this subsystem's conventions should follow — command ownership, pointer vs ID, class vs interface casts, error handling, layering, per-doc prefs, platform reference.
 - [wed-core-services.md](wed-core-services.md): `WED_ResourceMgr` (OBJ loading/post-processing,
   MemFile users), `WED_LibraryMgr` (vpath/rpath, `MF_IterateDirectory`), `WED_PackageMgr`
-  (`MF_GetFileType`), `WED_Document` save/backup (`rename`, `fopen`), `WED_Assert`, `WED_AppMain`
+  (`MF_GetFileType`), `WED_Document` save/backup (see "Replacing a user's file"), `WED_Assert`, `WED_AppMain`
   startup order and log file.
 - [wed-network-and-filecache.md](wed-network-and-filecache.md): `WED_FileCache::init` uses
   `GetCacheFolder`/`FILE_make_dir_exist`/`FILE_get_directory_recursive`. The metadata CSV is read

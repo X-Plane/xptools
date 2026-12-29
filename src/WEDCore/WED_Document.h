@@ -116,7 +116,8 @@ public:
 	bool				TryClose(void);
 
 	//Saves the file, returns true if successful, false if not.
-	//If not, the user has been told, and the files are those of before. Unless they couldn't be moved: then earth.wed.xml can be cut off.
+	//If not, the user has been told or has cancelled, and the files are those of before. Unless the user let us write over earth.wed.xml in a folder
+	//where we can't make files, and that failed: then it's cut off.
 	bool				Save(void);
 	void				Revert(void);						// Throws if the file can't be read (wed_cancelled_exception: it was the user who
 															// didn't want the backup). The document then stays as it was.
@@ -132,9 +133,16 @@ private:
 	enum main_file_t {								// what is in earth.wed.xml, or was if there is none
 		main_good,
 		main_unreadable,							// can be the newest work, so it's never deleted
-		main_cut									// a save has failed and left this
+		main_cut									// writing over it has failed and left this
 	};
 	void				SetMainFile(main_file_t what);
+	main_file_t			LookAtMainFile(const string& xml, const string& backup);	// what is there now, for this save
+
+	// The parts of Save. They return the message for the user, "" if all is well.
+	string				WriteContent(FILE * file, const string& path, string& left_out);
+	string				WriteNewFile(string& path, string& left_out, int& cant_open);	// makes a complete file and its name. cant_open: errno
+	string				PutInPlace(const string& new_file, const string& xml, const string& backup, bool& no_backup);
+	string				WriteOverMainFile(const string& xml, string& left_out, bool& cancelled);		// asks first
 	string				WriteXML(FILE * fi);					// Returns the properties that it had to leave out, a line for each
 	string				ReadXML(const string& fname, bool keep);		// Replaces the content, as one command. Returns the error,
 															// "" if none. After an error, and if !keep, all is as before.
@@ -151,6 +159,7 @@ private:
 	long long			mMainFileSize;			// Size (-1 if unknown) and time of the file that mMainFile is about, unless main_good. If it has
 	time_t				mMainFileTime;			// others now, it's another file, or our cut one of unknown size. See Save.
 
+	bool				mToldNoBackup;			// the user knows that the backup couldn't be renewed
 	string				mLeftOut;				// What the user has been told about: the last one from WriteXML
 
 	WED_Archive			mArchive;

@@ -205,6 +205,7 @@ Paths are relative to `src/`.
 ### Platform, files, networking
 - Forced include `XDefs.h` and build flags → [utils-platform-and-files.md](utils-platform-and-files.md#build-flags-and-the-forced-include)
 - UTF-8 paths on Windows → [utils-platform-and-files.md](utils-platform-and-files.md#paths-and-unicode-the-classic-bug-source)
+- Replacing a user's file without ever leaving half a one, what Windows does with held and read-only files → [utils-platform-and-files.md](utils-platform-and-files.md#replacing-a-users-file)
 - Case-insensitive lookup on Linux/macOS → [utils-platform-and-files.md](utils-platform-and-files.md#case-sensitivity)
 - Memory-mapped file lifetime → [utils-platform-and-files.md](utils-platform-and-files.md#memfileutils-mapping-lifetime-termination)
 - Asserts in DEV vs release → [utils-platform-and-files.md](utils-platform-and-files.md#asserts-what-they-compile-to)
