@@ -350,8 +350,12 @@ private Q_SLOTS:
 		OnDialog<QMessageBox>(enter);
 		QCOMPARE(ConfirmMessage("m", "West", "East", "All"), 1);
 		OnDialog<QMessageBox>(enter);
+		QCOMPARE(ConfirmMessage("m", "Write over it", "Cancel", nullptr, true), 0);		// where it must not go by mistake
+		OnDialog<QMessageBox>([](QMessageBox * box) { Click(box, "Write over it"); });
+		QCOMPARE(ConfirmMessage("m", "Write over it", "Cancel", nullptr, true), 1);
+		OnDialog<QMessageBox>(enter);
 		QCOMPARE(DoSaveDiscardDialog("1", "2"), int(close_Save));
-		QCOMPARE(mShown, 3);
+		QCOMPARE(mShown, 5);
 	}
 
 	void otherThreadGetsNoDialog()

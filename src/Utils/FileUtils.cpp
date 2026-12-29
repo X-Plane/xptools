@@ -30,7 +30,14 @@
 #include <filesystem>
 #if LIN || APL
 #include <dirent.h>
+#include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
+#endif
+#if LIN
+#include <sys/xattr.h>
+#elif APL
+#include <copyfile.h>
 #endif
 
 #include "zip.h"
@@ -38,6 +45,8 @@
 #if IBM
 #include "GUI_Unicode.h"
 #include <io.h>
+#include <fcntl.h>
+#include <aclapi.h>
 
 char * mkdtemp(char *dirname)
 {
@@ -343,6 +352,475 @@ int FILE_rename_file(const char * old_name, const char * new_name)
 	return 0;
 }
 
+static std::filesystem::path	fs_path(const string& path)
+{
+#if IBM
+	return std::filesystem::path(convert_str_to_utf16(path));
+#else
+	return std::filesystem::path(path);
+#endif
+}
+
+static int	file_step(const char * step, const char * path) { return gFileStepHook ? gFileStepHook(step, path) : 0; }
+
+int FILE_look(const char * path)
+{
+	if (file_step("look", path)) return -1;
+	std::error_code err;
+	const std::filesystem::file_type type = std::filesystem::symlink_status(fs_path(path), err).type();
+	return type == std::filesystem::file_type::not_found ? 0 : type == std::filesystem::file_type::none ? -1 : 1;
+}
+
+bool FILE_checksum(const char * path, long long& size, unsigned long long& sum)
+{
+	size = -1;
+	sum = 0;
+	if (file_step("read", path)) return false;
+	FILE * file = fopen(path, "rb");
+#if IBM
+	for (int n = 0; !file && _doserrno == ERROR_SHARING_VIOLATION && n < 20; ++n)		// for a moment, as in move_file
+	{
+		Sleep(50);
+		file = fopen(path, "rb");
+	}
+#endif
+	if (!file) return false;
+	vector<unsigned char> buf(1 << 16);
+	long long all = 0;
+	unsigned long long hash = 14695981039346656037ULL;				// FNV-1a
+	while (const size_t got = fread(buf.data(), 1, buf.size(), file))
+	{
+		all += got;
+		for (size_t n = 0; n < got; ++n) hash = (hash ^ buf[n]) * 1099511628211ULL;
+	}
+	const bool good = !ferror(file);
+	fclose(file);
+	if (good)
+	{
+		size = all;
+		sum = hash;
+	}
+	return good;
+}
+
+// The numbers of the disk and of the file on it, which stay when it's renamed. second is 0 if they aren't known.
+typedef std::pair<unsigned long long, unsigned long long> file_id_t;
+
+static file_id_t	file_id(const char * path)
+{
+	file_id_t id(0, 0);
+#if IBM
+	const HANDLE file = CreateFileW(convert_str_to_utf16(path).c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+		FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+	if (file == INVALID_HANDLE_VALUE) return id;
+	BY_HANDLE_FILE_INFORMATION info;
+	if (GetFileInformationByHandle(file, &info))
+		id = file_id_t(info.dwVolumeSerialNumber, ((unsigned long long) info.nFileIndexHigh << 32) | info.nFileIndexLow);
+	CloseHandle(file);
+#else
+	struct stat s;
+	if (lstat(path, &s) == 0) id = file_id_t(s.st_dev, s.st_ino);
+#endif
+	return id;
+}
+
+bool FILE_is_same(const char * a, const char * b)
+{
+	const file_id_t id = file_id(a);
+	return id.second != 0 && id == file_id(b);
+}
+
+// Whether a rename that reported an error is done all the same. id: of the file, from before
+static bool	was_moved(const file_id_t& id, const char * old_name, const char * new_name)
+{
+	return id.second != 0 && FILE_look(old_name) == 0 && file_id(new_name) == id;
+}
+
+bool FILE_is_link(const char * path)
+{
+	std::error_code err;
+	return std::filesystem::is_symlink(std::filesystem::symlink_status(fs_path(path), err));
+}
+
+bool FILE_is_other(FILE * file, const char * path)
+{
+#if IBM
+	return false;
+#else
+	struct stat a, b;
+	return fstat(fileno(file), &a) == 0 && lstat(path, &b) == 0 && (a.st_dev != b.st_dev || a.st_ino != b.st_ino);
+#endif
+}
+
+#if !IBM
+static int	sync_open_file(int file)
+{
+	#if APL
+	if (fcntl(file, F_FULLFSYNC) == 0) return 0;						// there fsync leaves it in the memory of the disk
+	if (errno != ENOTSUP && errno != EINVAL && errno != ENOTTY && errno != ENOSYS) return errno;		// a real error, which fsync might not see. Else the disk can't do that.
+	#endif
+	return fsync(file) == 0 ? 0 : errno;
+}
+#endif
+
+// Some network folders can't do it. That's no error.
+static int	sync_error(int err)
+{
+#if IBM
+	return err == ERROR_INVALID_FUNCTION || err == ERROR_NOT_SUPPORTED || err == ERROR_CALL_NOT_IMPLEMENTED ? 0 : err;
+#else
+	return err == EINVAL || err == ENOSYS || err == ENOTSUP || err == EOPNOTSUPP ? 0 : err;
+#endif
+}
+
+int FILE_sync(FILE * file)
+{
+	if (fflush(file) != 0) return errno ? errno : EIO;
+	int err = file_step("sync", "");
+#if IBM
+	if (!err && !FlushFileBuffers((HANDLE) _get_osfhandle(_fileno(file)))) err = GetLastError();
+#else
+	if (!err) err = sync_open_file(fileno(file));
+#endif
+	return sync_error(err);
+}
+
+int FILE_sync_folder(const char * path)
+{
+	int err = file_step("sync folder", path);
+#if !IBM
+	if (err) return err;
+	const int folder = open(path, O_RDONLY);
+	if (folder < 0) return errno;
+	err = sync_error(sync_open_file(folder));
+	close(folder);
+#endif
+	return err;
+}
+
+#if IBM
+static int	move_file(const char * old_name, const char * new_name, DWORD flags)
+{
+	const string_utf16 from = convert_str_to_utf16(old_name), to = convert_str_to_utf16(new_name);
+	int err = 0;
+	for (int n = 0; n < 20; ++n)
+	{
+		if (n) Sleep(50);
+		if (MoveFileExW(from.c_str(), to.c_str(), flags | MOVEFILE_WRITE_THROUGH)) return 0;
+		err = GetLastError();
+		if (err != ERROR_ACCESS_DENIED && err != ERROR_SHARING_VIOLATION && err != ERROR_LOCK_VIOLATION) break;
+	}
+	return err;
+}
+#endif
+
+static int	rename_no_replace(const char * old_name, const char * new_name)
+{
+#if IBM
+	return move_file(old_name, new_name, 0);
+#else
+	// rename() replaces, so first a second name. link() follows links on the Mac, and folders can't have one.
+	std::error_code err;
+	if (std::filesystem::is_regular_file(std::filesystem::symlink_status(old_name, err)))
+	{
+		const bool was_free = FILE_look(new_name) == 0;
+		std::filesystem::create_hard_link(old_name, new_name, err);
+		if (!err || (was_free && FILE_is_same(old_name, new_name)))
+		{
+			int res = file_step("unlink", old_name);
+			if (!res && unlink(old_name) != 0) res = errno;
+			if (res == ENOENT) res = 0;							// done, but the first answer got lost
+			if (res && FILE_is_same(old_name, new_name)) unlink(new_name);		// never the last name of the file
+			return res;
+		}
+	}
+	if (FILE_exists_or_link(new_name)) return EEXIST;
+	std::filesystem::rename(old_name, new_name, err);
+	return err.value();
+#endif
+}
+
+int FILE_rename_no_replace(const char * old_name, const char * new_name)
+{
+	const file_id_t id = file_id(old_name);
+	int err = file_step("rename", new_name);
+	if (!err) err = rename_no_replace(old_name, new_name);
+	return err && was_moved(id, old_name, new_name) ? 0 : err;
+}
+
+static int	replace_file(const char * old_name, const char * new_name)
+{
+#if IBM
+	return move_file(old_name, new_name, MOVEFILE_REPLACE_EXISTING);
+#else
+	std::error_code err, ignored;
+	std::filesystem::rename(old_name, new_name, err);
+	if (err) return err.value();
+	// If both were names of the same file, rename() does nothing and is content
+	if (FILE_exists_or_link(old_name) && std::filesystem::equivalent(old_name, new_name, ignored)) unlink(old_name);
+	return 0;
+#endif
+}
+
+int FILE_replace_file(const char * old_name, const char * new_name)
+{
+	const file_id_t id = file_id(old_name);
+	int err = file_step("replace", new_name);
+	if (!err) err = replace_file(old_name, new_name);
+	return err && was_moved(id, old_name, new_name) ? 0 : err;
+}
+
+bool FILE_may_replace(const char * path)
+{
+#if IBM
+	const HANDLE file = CreateFileW(convert_str_to_utf16(path).c_str(), DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+		FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+	if (file == INVALID_HANDLE_VALUE) return GetLastError() != ERROR_ACCESS_DENIED;		// a file that is held is a sharing violation
+	CloseHandle(file);
+	return true;
+#else
+	#if APL
+	if (access(path, _DELETE_OK) != 0 && (errno == EACCES || errno == EPERM)) return false;		// also knows the access lists of the file and the folder
+	#endif
+	// In a folder with the sticky bit only the owner of the file or of the folder can do that. No test tries this, as it needs a file of another user:
+	// noRightToReplace in WEDQtTest fails the steps after it with a hook.
+	struct stat file, folder;
+	if (lstat(path, &file) != 0 || stat(FILE_get_dir_name(path).c_str(), &folder) != 0 || !(folder.st_mode & S_ISVTX)) return true;
+	const uid_t me = geteuid();
+	return me == 0 || me == file.st_uid || me == folder.st_uid;
+#endif
+}
+
+bool FILE_is_refused(int error, const char * path)
+{
+#if IBM
+	return error == ERROR_ACCESS_DENIED && !FILE_may_replace(path);		// it's also the error for a file that is held
+#else
+	return error == EACCES || error == EPERM;
+#endif
+}
+
+bool FILE_cant_replace(int error)
+{
+#if IBM
+	return error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS || error == ERROR_NOT_SUPPORTED || error == ERROR_INVALID_FUNCTION;
+#else
+	return error == EEXIST || error == ENOSYS || error == ENOTSUP || error == EOPNOTSUPP;
+#endif
+}
+
+int FILE_hard_link(const char * path, const char * new_name)
+{
+	const bool was_free = FILE_look(new_name) == 0;
+	int res = file_step("link", new_name);
+	if (!res)
+	{
+		std::error_code err;
+		if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(fs_path(path), err))) return err ? err.value() : -1;
+		std::filesystem::create_hard_link(fs_path(path), fs_path(new_name), err);
+		res = err.value();
+	}
+	return res && was_free && FILE_is_same(path, new_name) ? 0 : res;
+}
+
+// From where the file is now to a new one. permissions: a file to take them from, or NULL
+static int	copy_open_file(FILE * from, const char * new_path, const char * permissions)
+{
+	FILE * to = fopen(new_path, "wbx");
+	if (!to) return errno;
+	if (permissions) FILE_copy_permissions(permissions, new_path);
+	vector<char> buf(1 << 16);
+	int err = 0;
+	while (const size_t got = fread(buf.data(), 1, buf.size(), from))
+		if (fwrite(buf.data(), 1, got, to) != got)
+		{
+			err = errno ? errno : EIO;
+			break;
+		}
+	if (ferror(from) && !err) err = EIO;
+	if (!err) err = FILE_sync(to);
+	if (fclose(to) != 0 && !err) err = errno ? errno : EIO;
+	if (err) FILE_delete_file(new_path, false);
+	return err;
+}
+
+int FILE_copy_file(const char * path, const char * new_path)
+{
+	if (int err = file_step("copy", new_path)) return err;
+	FILE * from = fopen(path, "rb");
+	if (!from) return errno;
+	const int err = copy_open_file(from, new_path, path);
+	fclose(from);
+	return err;
+}
+
+#if LIN
+// The list of a file with names of users or groups in it: a version (32 bits), then kind, rights (16 bits each) and number (32) for each entry.
+static vector<uint16_t>	access_list(const char * path)
+{
+	vector<uint16_t> list(1 << 15);									// Linux allows no more
+	const ssize_t size = getxattr(path, "system.posix_acl_access", list.data(), list.size() * 2);
+	list.resize(size > 0 ? size / 2 : 0);
+	return list;
+}
+
+// The file has another group than the one that the list is from. That one gets no more than everybody.
+static void	limit_group(vector<uint16_t>& list)
+{
+	uint16_t * group = NULL, everybody = 0;
+	for (size_t n = 2; n + 4 <= list.size(); n += 4)
+	{
+		if (list[n] == 0x04) group = &list[n + 1];					// ACL_GROUP_OBJ
+		if (list[n] == 0x20) everybody = list[n + 1];				// ACL_OTHER
+	}
+	if (group) *group &= everybody;
+}
+#endif
+
+void FILE_copy_permissions(const char * from, const char * to)
+{
+#if IBM
+	const string_utf16 to_path = convert_str_to_utf16(to);
+	PACL list = NULL;
+	PSECURITY_DESCRIPTOR all = NULL;
+	if (GetNamedSecurityInfoW(convert_str_to_utf16(from).c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &list, NULL, &all) != ERROR_SUCCESS) return;
+	SECURITY_DESCRIPTOR_CONTROL control = 0;
+	DWORD revision;
+	GetSecurityDescriptorControl(all, &control, &revision);
+	const bool is_protected = control & SE_DACL_PROTECTED;
+	bool own = is_protected;									// else all of it is from the folder, and the new file has that already
+	void * entry;
+	for (DWORD n = 0; list && !own && n < list->AceCount; ++n)
+		own = GetAce(list, n, &entry) && !(static_cast<ACE_HEADER *>(entry)->AceFlags & INHERITED_ACE);
+	if (list && own)
+		SetNamedSecurityInfoW(const_cast<wchar_t *>(to_path.c_str()), SE_FILE_OBJECT,
+			DACL_SECURITY_INFORMATION | (is_protected ? PROTECTED_DACL_SECURITY_INFORMATION : UNPROTECTED_DACL_SECURITY_INFORMATION), NULL, NULL, list, NULL);
+	LocalFree(all);
+#else
+	struct stat s;
+	if (stat(from, &s) != 0) return;
+	mode_t mode = s.st_mode & 0777;
+	const mode_t less = (mode & 0707) | ((mode & 07) << 3);		// the group gets no more than everybody
+	const bool other_group = chown(to, s.st_uid, s.st_gid) != 0 && chown(to, (uid_t) -1, s.st_gid) != 0;
+	if (other_group) mode = less;
+	#if LIN
+	vector<uint16_t> list = access_list(from);
+	if (!list.empty()) mode = less;								// with a list, these bits are the most that any group or named user can have
+	else removexattr(to, "system.posix_acl_access");			// one that the folder gives to new files
+	#elif APL
+	copyfile(from, to, NULL, COPYFILE_ACL | COPYFILE_XATTR);	// before chmod, as it has to open the file for writing
+	#endif
+	if (chmod(to, mode) != 0) return;
+	#if LIN
+	if (other_group) limit_group(list);
+	if (!list.empty()) setxattr(to, "system.posix_acl_access", list.data(), list.size() * 2, 0);		// also sets the mode
+	#endif
+#endif
+}
+
+bool FILE_set_read_only(const char * path, bool read_only)
+{
+#if IBM
+	const string_utf16 name = convert_str_to_utf16(path);
+	const DWORD attr = GetFileAttributesW(name.c_str());
+	if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_DIRECTORY)) return false;
+	const bool was = attr & FILE_ATTRIBUTE_READONLY;
+	if (was != read_only) SetFileAttributesW(name.c_str(), attr ^ FILE_ATTRIBUTE_READONLY);
+	return was;
+#else
+	return false;
+#endif
+}
+
+FILE * FILE_open_temp(void)
+{
+	FILE * temp = tmpfile();
+#if IBM
+	if (temp) _setmode(_fileno(temp), _O_TEXT);					// it's binary
+#endif
+	return temp;
+}
+
+// To its start, with the ends of lines as they are in it
+static void	rewind_temp(FILE * temp)
+{
+	rewind(temp);
+#if IBM
+	_setmode(_fileno(temp), _O_BINARY);
+#endif
+}
+
+int FILE_write_over(FILE * temp, const char * path, bool& started)
+{
+	started = false;
+	if (fflush(temp) != 0 || ferror(temp)) return EIO;
+	rewind_temp(temp);
+	vector<char> buf(1 << 16);
+	size_t got = fread(buf.data(), 1, buf.size(), temp);
+	if (got == 0 || buf[0] != '<') return EIO;
+	FILE * to = fopen(path, "r+b");
+	if (!to) return errno;
+	const int old_first = fgetc(to);
+
+	auto write = [&](long at, const char * what, size_t size)			// at: -1 to go on
+	{
+		if (at >= 0 && fseek(to, at, SEEK_SET) != 0) return errno ? errno : EIO;
+		return fwrite(what, 1, size, to) == size && fflush(to) == 0 ? 0 : errno ? errno : EIO;
+	};
+
+	// New bytes with old ones behind them can be valid XML. So there's a 0 byte in the first place until all the rest is on the disk.
+	int err = file_step("write over", path);
+	if (!err)
+	{
+		started = true;
+		err = write(0, "", 1);
+		if (!err) err = FILE_sync(to);
+		if (err && old_first != EOF)									// nothing else has changed yet
+		{
+			const char first = old_first;
+			started = write(0, &first, 1) != 0;
+			FILE_sync(to);
+		}
+	}
+	long long size = 0;
+	for (bool first = true; !err && got > 0; first = false)
+	{
+		err = file_step("write over", path);
+		if (!err) err = first ? write(1, &buf[1], got - 1) : write(-1, buf.data(), got);
+		size += got;
+		if (!err) got = fread(buf.data(), 1, buf.size(), temp);
+	}
+	if (ferror(temp) && !err) err = EIO;
+	if (!err) err = file_step("write over", path);
+#if IBM
+	if (!err && _chsize_s(_fileno(to), size) != 0) err = EIO;
+#else
+	if (!err && ftruncate(fileno(to), size) != 0) err = errno;
+#endif
+	if (!err) err = FILE_sync(to);
+	if (!err) err = file_step("write over", path);
+	if (!err) err = write(0, "<", 1);
+	if (!err) err = FILE_sync(to);
+	if (fclose(to) != 0 && !err) err = errno ? errno : EIO;
+	return err;
+}
+
+int FILE_copy_temp(FILE * temp, const char * new_path, const char * permissions)
+{
+	if (int err = file_step("copy", new_path)) return err;
+	rewind_temp(temp);
+	return copy_open_file(temp, new_path, permissions);
+}
+
+string FILE_temp_folder(void)
+{
+	std::error_code err;
+	const std::filesystem::path folder = std::filesystem::temp_directory_path(err);
+	if (err) return "";
+	const std::u8string name = (folder / "").u8string();
+	return string(name.begin(), name.end());
+}
+
 int FILE_get_directory(const string& path, vector<string> * out_files, vector<string> * out_dirs)
 {
 #if IBM
@@ -554,11 +1032,7 @@ int FILE_delete_dir_recursive(const string& path)
 	string name(path);
 	while(name.size() > 1 && (name.back() == '/' || name.back() == DIR_CHAR))		// else a link would be the folder that it points to
 		name.pop_back();
-#if IBM
-	const std::filesystem::path dir(convert_str_to_utf16(name));
-#else
-	const std::filesystem::path dir(name);
-#endif
+	const std::filesystem::path dir = fs_path(name);
 	std::error_code err;
 	const std::filesystem::file_status what = std::filesystem::symlink_status(dir, err);
 	if(!std::filesystem::is_directory(what) && !std::filesystem::is_symlink(what))

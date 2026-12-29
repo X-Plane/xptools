@@ -55,7 +55,7 @@ See [wed-object-model.md](knowledge/wed-object-model.md#format-compatibility-rul
 
 ### A choice that WED has no name for (-1) is still unsafe outside of Save
 From source, 2026-12-29. `Save` leaves such a value out and tells the user (decision 203). What is left:
-- a `WED_PropIntEnumBitfield` with such a member writes -1 (`ENUM_ExportSet`), which reads back as all members, and the user isn't told;
+- a `WED_PropIntEnumBitfield` with such a member writes -1 (`ENUM_ExportSet`), which reads back as all members, and the user is only told after it has been read back;
 - `WED_AirportNode::GetResource`, `WED_TaxiRoute::GetNthProperty` (runway) and `WED_MCPDocJson.cpp` use the NULL of `ENUM_Desc(-1)`.
 No import is known that puts -1 into a bitfield: the XML reader and apt.dat import filter it.
 See [wed-object-model.md](knowledge/wed-object-model.md#format-compatibility-rules-non-obvious).
@@ -263,27 +263,25 @@ file (KSEA and LOWI), where nothing bad came of it. Alerts inside a command are 
 [design rules](knowledge/wed-design-principles.md#5-errors-return-values-for-apis-asserts-only-for-programmer-errors), as timers and drawing go on meanwhile.
 Fix direction: return whether there were problems, and let the callers tell it after the commit.
 
-### Saving isn't atomic, and has no backup in a read-only folder
-`WED_Document::Save` puts the files back after a failure since 2026-12-25. What is left:
-- It writes `earth.wed.xml` itself. If WED or the computer dies meanwhile, the file is cut off or missing. The next opening offers the backup.
-- If the folder is read-only and `earth.wed.xml` isn't, WED writes over it without a backup. A disk that is full then costs the file on the disk, though not the open document.
-- Not tried on Windows: the renames there now go through `FILE_rename_file` onto free names.
-- Windows, by reading: if `earth.wed.xml` has the read-only attribute, it keeps it as `.bak` and `.bak.bak`, and `DeleteFileW` refuses that one. As the name stays taken, later saves write over the main file without
-  a backup, and nobody is told.
-- Linux, by reading: a file `Earth.wed.xml` is found by `fopen` and `FILE_exists`, but not by the renames. So it's written over without a backup.
-- Windows, by reading: the same if another program holds `.bak` or `.bak.bak`, a virus scanner for example. Nothing can be moved onto a name that is taken.
-- If `earth.wed.xml` is damaged and has no backup, and somebody changes it while the document is open, WED takes it for repaired. It becomes the backup, and the second save deletes it. The same if the disk goes away
-  during a Revert, just after WED has found the damaged file. Both found by a search over the real code.
-- If `stat` or `FILE_exists` alone fails on a file that is there, and the rename right after it works, `Save` can still take the backup for missing after a failed save, or replace an older `earth.wed.damaged.xml`.
-  Only a network drive that stutters could do that. Same search.
+### Saving: what is left
+`WED_Document::Save` puts a complete new file in the place of the old one since 2026-12-29. What is left:
+- In a folder where WED can't make files, or if it may not replace `earth.wed.xml`, it writes over the file without a backup, after asking (decisions 207, 210 and 213). If WED or the computer dies
+  meanwhile, the file can't be read, and the older backup is all there is.
+- Two WEDs on one package: a version that the second one saves while the first one is just replacing the file (milliseconds) is in no file afterwards.
+- `earth.wed.~wo` stays for good if WED dies while it replaces the file. Nobody can tell whether another WED still needs it (decision 211). So does a complete `earth.wed.~wn` (decision 215).
+- By reading: if `earth.wed.xml` is a symlink to the backup, `FILE_is_same` doesn't see that they are one file, as it compares the link. In a folder without new files, writing over it after the question can cost both.
+- Mac, by reading: `access(_DELETE_OK)` in `FILE_may_replace` looks at what a symlink points to, not at the link. The question can come needlessly; nothing is lost.
+- Windows, by reading: a read-only `earth.wed.xml` whose attribute WED may not change can't be saved. Before 2026-12-29 the first two saves there worked, by moving it away.
+- Windows, by reading: `FILE_sync` forgives the errors 1, 50 and 120. A network folder with another number for "can't do that" refuses each save; the alert and the log have the number.
+- If `earth.wed.xml` is damaged and has no backup, and somebody changes it while the document is open, WED takes it for repaired. It becomes the backup, and the second save loses it. The same if the
+  disk goes away during a Revert, just after WED has found the damaged file. Both found by a search over the real code.
+- If `stat` alone fails on a file that is there, `Save` can still take a repaired file for a damaged one or the other way round. Only a network drive that stutters could do that.
 - By reading: if the folder can be seen but its files can't (no permission for the folder, lapsed access to a network drive), the package opens as new and empty (`WED_Document::Revert`).
-  If access comes back and there is no backup, the second save deletes the original. "Else the disk is away, and that is an error" in the article doesn't cover this.
-- By reading: if another program damages `earth.wed.xml` while WED counts it as good, Save makes the damaged file the backup. If WED then dies while writing, the last good file is only in
-  `earth.wed.bak.bak.xml`, which WED never offers.
-- Linux, by reading: with the file `Earth.wed.xml`, each save after a failed one is refused until the file is moved away, as the alert says. If `earth.wed.xml` is a symlink to nothing, WED can't save to it.
-- `WED_Document::Panic` doesn't notice write errors, so `earth.wed.crash.xml` can be cut off without a word.
-
-Direction: write to a temp file, then swap (`MoveFileExW(MOVEFILE_REPLACE_EXISTING)`). That needs a way for the read-only folder.
+  If access comes back, the first save keeps the original as `earth.wed.other.xml` and says so.
+- Windows, by reading: `FILE_get_file_meta_data` can't tell the size of a file above 2 GB. A damaged one of that size that the user has repaired is kept as `.damaged` once more.
+- If another program holds the backup all the time, each save on Windows waits for it for a second.
+- Tried on Windows only, on NTFS and a share of the same PC: no FAT stick, no real network folder. The code for Mac and Linux was only checked by a compiler with stand-ins for the system's headers.
+  Lost answers of a network folder were only tried with a hook. Access lists (Linux, Mac), `F_FULLFSYNC` and `_DELETE_OK` (Mac) have never run. A folder with the sticky bit has no test, as that needs a second user.
 
 See [wed-object-model.md → Persistence](knowledge/wed-object-model.md#persistence-earthwedxml).
 

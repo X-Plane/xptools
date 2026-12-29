@@ -97,10 +97,10 @@ char *	GetMultiFilePathFromUser(
  */
 void	DoUserAlert(const char * inMsg);
 
-/* Dialog box with a message and 2 or 3 user definable buttons. Proceed button is default.
+/* Dialog box with a message and 2 or 3 user definable buttons. Proceed button is default, unless cancelIsDefault.
  * Returns 1 to proceed, 2 on the optional button and 0 if the user cancels.
  */
-int ConfirmMessage(const char * inMsg, const char * proceedBtn, const char * cancelBtn, const char* optionBtn = nullptr);
+int ConfirmMessage(const char * inMsg, const char * proceedBtn, const char * cancelBtn, const char* optionBtn = nullptr, bool cancelIsDefault = false);
 
 
 /* Dialog box with messages and 3 fixed buttons: Save, Discard, Cancel.

@@ -26,7 +26,8 @@ element/attribute pair per property. What each piece of a declaration does:
 | Declaration order | No (binary undo only) | Sets property-pane order and binary undo stream order. Undo buffers never reach disk, so reordering is safe for files. |
 
 Handling unknown enum text on load:
-- For `WED_PropIntEnumSet` it is ignored on purpose (see the comment in `StartElement`).
+- For `WED_PropIntEnumSet` it is ignored on purpose (see the comment in `StartElement`), and so are unknown bits of a `WED_PropIntEnumBitfield`.
+  `WED_Document::ReadXML` notes both through `gUnnamedValues`, and the next save tells the user that they are gone.
 - For a single `WED_PropIntEnum`, `WantsAttribute` stores **-1**. `ENUM_Desc(-1)` returns NULL.
   Since 2026-12-28 the next save leaves the value out and tells the user, so the newer WED's value is lost
   (decision 203). Released WEDs up to then pass the NULL into `add_attr_c_str` and can crash when they save, so a

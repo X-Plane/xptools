@@ -6,7 +6,7 @@ usage: test_phase1.py <path to the WED executable>
 
 Runs WED against a throwaway X-Plane folder and prefs file, so your own setup is never touched.
 """
-import json, os, sys
+import json, os, shutil, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wed_mcp import call, launch, quit, ToolError
 
@@ -87,6 +87,16 @@ def main(wed):
     check("reopened document matches saved state (file precision)",
           call("dump_document", ids=False, file_precision=True)["root"] == saved)
     call("close_document")
+
+    xml = os.path.join(scratch, "xp", "Custom Scenery", "MCP E2E", "earth.wed.xml")
+    shutil.copy(xml, xml.replace(".xml", ".bak.xml"))
+    os.rename(xml, xml + "-away")
+    try:
+        call("open_package", name="MCP E2E"); check("a question answered with cancel is named", False)
+    except ToolError as e:
+        check("a question answered with cancel is named",
+              e.args[0]["error"] == "open_failed" and "earth.wed.xml is missing" in e.args[0]["message"] and "cancel" in e.args[0]["message"])
+    os.rename(xml + "-away", xml)
 
     check("WED exits on gui_Quit", quit(proc))
     check("test prefs were written (not the user's)", os.path.exists(os.path.join(scratch, "test.prefs")))

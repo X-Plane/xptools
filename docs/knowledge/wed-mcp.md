@@ -55,7 +55,7 @@ compiled into every build, Release included.
 - **An answer goes to the next question of its kind,** whatever that asks. The role ("proceed", "option") fits any question, the
   label only its own; another label counts as cancel. So for the import of exported files queue "Yes", not "proceed": a package with
   `earth.wed.bak.xml` and no `earth.wed.xml` asks "Open backup" (proceed), "Start empty" (option) or cancel first. For its import
-  queue "Start empty", then "Yes". Without an answer it doesn't open. The questions and answers are in the tool result.
+  queue "Start empty", then "Yes". Without an answer it doesn't open, and the message of `open_failed` has the question. The questions and answers are in the tool result.
 - **The hooks install only after the server starts.** Asserts that fire earlier, such as the DEV command-table check,
   still show a real modal.
 - **WED's own non-OS dialog windows are not intercepted.** That covers the imports, the metadata update,

@@ -598,6 +598,8 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 
 ## 60. A save that fails puts the files back, with the older backup too (2026-12-25, part 6, Task 0a)
 
+Changed 2026-12-29: decisions 206 and 207. Files that WED couldn't read, and files repaired by hand, are still handled as here.
+
 - **Question:** after a failed save, which files should be on the disk?
 - **Options:** move only the new backup back to `earth.wed.xml`; also keep the older backup until the save has worked; write to a temp file and swap.
 - **Choice:** the second. The older backup is `earth.wed.bak.bak.xml` meanwhile, as in the code that was switched off here.
@@ -1744,8 +1746,9 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Choice** (by the Linux session, which coordinates): leave the value out, and name the object and the property, once until something changes. Refusing would keep the user from saving all other work.
 - **Compatibility:** reading a file without the attribute gives the constructor's default, in every version. No new content, so `doc/xml_compatibility` stays. Known values are written as before.
 - **Also:** the old table of properties crashed when it drew such a value. It shows nothing now.
+- **Sets** (2026-12-29): a member that this WED doesn't know is dropped while reading, also from a bitfield. WED notes it, and the first save after that names the object and the property.
 - **Cost:** the value of the newer WED is lost. The message says so before the scenery is closed.
-- **Reverse:** `ToXML` of `WED_PropIntEnum` and `WED_PropIntEnumSet`.
+- **Reverse:** `ToXML` of `WED_PropIntEnum` and `WED_PropIntEnumSet`; for sets `mNotRead` in `WED_Document`.
 
 ## 204. Saving a number that is not finite (2026-12-29, old bugs in files)
 
@@ -1759,8 +1762,114 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 - **Question:** a DSF or its text can have NaN, 1e300 or a height of 5000000 m, and a text can have a command without its numbers. What becomes of the object, road, polygon or exclusion zone?
 - **Choice:** the whole item is left out and counted once: "Some items could not be imported: 2 objects, 1 road." The log has the line of the text or the place.
-- **Limits:** the earth for places, and twice that for handles; 360 degrees either way for headings, 32768 for levels, 32 bits for nodes, 0 to 255 for subtypes of roads. A DSF can hold no more than that, and exporting a larger subtype ended in an assert.
-  Heights have no limit there: 100 km either way. Texture coordinates may be outside of 0 to 1: 65535 either way.
+- **Limits:** the earth for places, and twice that for handles; 32768 for levels, 32 bits for nodes, 0 to 255 for subtypes of roads. A DSF can hold no more than that, and exporting a larger subtype ended in an assert.
+  Heights have no limit there: 100 km either way. Headings come in up to a million degrees either way, as they did no harm before: from 0 to 360 as they are, others as the same direction in that range. Texture coordinates may be outside of 0 to 1: 65535 either way.
 - **Reason:** a polygon without one of its corners, or a road without a curve, looks right at a glance and isn't. The text says which line to correct.
+- **Exclusion zones:** text behind the numbers is ignored, as before. Only after a "/" there must be another point.
 - **Cost:** a forest with 200 points goes for one bad point. Before, a line that couldn't be read cost only that point, without a word. A facade's bad wall is still no reason to leave it out (201).
 - **Reverse:** `IsPlace` and the functions behind it, and `UnusedLine`, in `WED_DSFImport.cpp`.
+
+## 206. Saving writes a new file and puts it in place (2026-12-29, old bugs in files)
+
+- **Question:** how should `earth.wed.xml` be replaced, so that a crash, a full disk or another program never costs a version? This replaces decision 60.
+- **Choice:** the new file is written completely as `earth.wed.~wn`; the old one gets a second name, `earth.wed.~wo`; the new one replaces it in one step; then the second name replaces the backup.
+- **Reason:** both files are complete at each moment, so nothing has to be put back after an error. Moving the old files away first leaves gaps, and in one of them two versions could be lost.
+- **Disks without links** (FAT) get a copy instead, which needs room for a fourth file for a moment. If there is none, WED saves without a new backup and says so. **Disks that can't replace in one step:** the backup first, then two renames.
+- **The file held by another program:** WED tries for a second, then refuses and names it. Before, WED wrote over it if the other program allowed that, without a backup.
+- **Not renewed backup:** saved all the same, and the user hears it once until it works again. Refusing would keep them from saving.
+- **Cost:** each save waits until the disk has the file. 61 MB took 0.61 s, before 0.57 s, on an SSD. A backup that is held all the time costs a second per save.
+- **Reverse:** `PutInPlace` in `WED_Document.cpp`.
+
+## 207. A folder where WED can't make files (2026-12-29, old bugs in files)
+
+Decision 210 adds the file that WED may not replace.
+
+- **Question:** the folder is read-only and `earth.wed.xml` isn't. WED wrote over the file, without a word and without a backup. Refuse, ask, or go on?
+- **Choice** (by the Linux session, which coordinates): ask. "Cancel" is the default button, and the text says that a crash while writing costs the file. Without a user (MCP server) it's "Cancel".
+- **Also:** everything is written to a temporary file first, so an error in WED or a full disk for that one is seen before the file is touched. After Cancel there is no second message.
+- **Cost:** the question comes at each save there.
+- **Reverse:** `WriteOverMainFile` in `WED_Document.cpp`.
+
+## 208. The new file has the permissions of the old one (2026-12-29, old bugs in files)
+
+- **Question:** the new file had the folder's usual permissions before. Keep those of `earth.wed.xml`?
+- **Choice** (the first part by the Linux session): yes. Mac and Linux: mode, group, and owner if WED may; if the group can't be kept, it gets no more than everybody. Windows: an access list of the file's own, and the read-only attribute.
+- **Read-only:** WED has always saved over such a file, as only the folder's permissions count for that. Now the file stays read-only. The backup isn't, on Windows, or an older WED couldn't replace it.
+- **Access lists** (added for the Linux session's review): copied on Linux and the Mac too, there with the extended attributes. If the list or the group can't be kept, the group gets no more than everybody.
+  Before, a list with a named user gave that user's rights to the whole group.
+- **Not after "Open backup":** the damaged file can be one without permission to read.
+- **Reverse:** `FILE_copy_permissions` and `FILE_set_read_only` in `WED_Document.cpp`.
+
+## 209. What a save that died leaves behind (2026-12-29, old bugs in files)
+
+- **Question:** `earth.wed.~wn` can be complete and newer than `earth.wed.xml`. Offer it at the next opening?
+- **Choice:** no. WED can't know whether it's complete, and nobody was told that it was saved. If it's incomplete, it stays for a day and goes after a save that worked. A complete one stays for good (changed the same day, see decision 215). Decision 215 adds that WED names it if `earth.wed.xml` can't be used.
+- **Why a day:** another WED can be writing it now, on a network folder too, where clocks differ.
+- **Only the new file:** the old one on its way to the backup is never cleaned up, see decision 211.
+- **Reverse:** `delete_left_new_files` and `is_cut` in `WED_Document.cpp`.
+
+## 210. WED may write to earth.wed.xml, but not replace it (2026-12-29, old bugs in files)
+
+- **Question:** the folder takes new files, but `earth.wed.xml` may not be deleted or moved: permissions on Windows, a folder with the sticky bit on Linux. WED wrote over it before, without a word and
+  without a backup. The first version of decision 206 refused each save, and left two files each time.
+- **Choice:** the question of decision 207, with a text of its own. WED finds out before it makes any file. A file that another program holds is still refused: writing over it can harm both.
+- **If there is no `earth.wed.xml` and the new file can't be renamed,** it's copied to the name. Nothing is there that could be lost. The new file can be left behind.
+- **Cost:** the question comes at each save there. The MCP server can't save there, as it answers "Cancel".
+- **Reverse:** `no_right` in `WED_Document::Save`, `FILE_may_replace` in `FileUtils.cpp`.
+
+## 211. Names of the files that are only there while WED saves (2026-12-29, old bugs in files)
+
+- **Question:** `earth.wed.saving.xml` was longer than `earth.wed.xml`, so WED couldn't save in folders with long names on Windows. And the old file had the same name on its way to the backup. It keeps the time of the save
+  before, so another WED could take it for left over and delete it.
+- **Choice:** `earth.wed.~wn` and `earth.wed.~wo`, both as long as `earth.wed.xml`. Only `.~wn` is cleaned up after a day.
+- **Not `.new` and `.old`,** as it was for some hours: people give copies such names, and the cleaning deleted a user's own `earth.wed.new`. What unreleased builds have left under those names stays.
+- **Cost:** if WED dies in the milliseconds between the steps, `earth.wed.~wo` stays until the user deletes it. In folders of 242 to 245 characters there is no backup, as before, but the user hears it now.
+- **Not chosen:** paths with `\\?\` have no such limit, but the rest of WED couldn't open the backup then.
+- **Reverse:** `kNewFile` and `kOldFile` in `WED_Document.cpp`.
+
+## 212. A step of saving that reports an error but is done (2026-12-29, old bugs in files)
+
+- **Question:** the answer of a network folder can get lost. WED then deleted the second name of the old file, which was the only one left.
+- **Choice:** after an error WED looks whether the same file has the new name now. If so, the step has worked. If it can't tell, it deletes nothing, says that nothing was saved, and the document stays changed.
+- **Cost:** in the second case the new version may be in place all the same, and a file `earth.wed.~wo` or `earth.wed.damaged.xml` is left.
+- **Reverse:** `was_moved` in `FileUtils.cpp`, `FILE_look` in `PutInPlace`.
+
+## 213. Writing over earth.wed.xml makes it invalid until it's complete (2026-12-29, old bugs in files)
+
+- **Question:** decisions 207 and 210 let WED write over the file. A crash in between left new bytes with old ones behind them. That is often valid XML, and opened as good without a word, with half of the old names.
+- **Choice:** first a 0 byte in the place of the first `<`, then the rest, then that `<`, each on the disk before the next. So the file is either complete, or WED can't read it and offers the backup.
+- **If writing fails,** the complete new version goes into `earth.wed.unsaved.xml`, beside the file or else in the system's folder for temporary files, and the alert says where. WED never deletes or replaces that one.
+- **If the backup is the same file** (two names for one, on a disk with links), WED doesn't offer to write over it: that would cost both.
+- **Cost:** three waits for the disk instead of one.
+- **Reverse:** `FILE_write_over` in `FileUtils.cpp`, `WriteOverMainFile` in `WED_Document.cpp`.
+
+## 214. Another program has changed earth.wed.xml while it's open (2026-12-29, old bugs in files)
+
+- **Question:** another WED, a sync program or an editor puts another version there. The next save made it the backup, and the second one lost it. A damaged one cost the last good backup too.
+- **Choice:** WED compares the content with that of its last reading or saving (size and time until decision 216). If it differs, that version becomes `earth.wed.other.xml` (`.other2` and so on), the backup stays, and the alert after the save says so.
+  Without a backup it becomes the backup too, as it can be the old one, put there by hand.
+- **Not chosen:** refusing the save, or asking. Nothing is lost this way, so the user can decide later.
+- **Also if WED started empty,** as there was no file, and one appears before the first save: two WEDs that begin the same package.
+- **Told each time it happens,** not only the first time: each file is another version. After the save the file is WED's own again, so the next save is quiet.
+- **Where WED can only write over the file** it can't keep that version. The question says so.
+- **Reverse:** `main_other` in `WED_Document.cpp`.
+
+## 215. A complete file of a save that was stopped is named (2026-12-29, old bugs in files)
+
+- **Question:** `earth.wed.xml` is missing or damaged, and beside it is a complete `earth.wed.~wn`, `.~wo` or `.unsaved.xml`. It can be newer than the backup, and without a backup WED started empty without a word.
+- **Choice:** the question at the opening names the newest one, if it's not older than the backup and has other content. Without a backup there is a question now, with "Cancel" as the default.
+- **WED doesn't open it itself:** nobody was told that it was saved (decision 209). The user puts it in the place of `earth.wed.xml`.
+- **A complete file is never deleted,** as the question names it. Before, the first save after "Open backup" deleted one that was older than a day. A mark in the document wouldn't do: the next opening has no question,
+  and its save would delete the file. Not chosen: giving it another name, as another WED can be using it.
+- **Cost:** a complete `earth.wed.~wn` also stays if `earth.wed.xml` is good, until the user deletes it. That takes a crash in the milliseconds before it is put in place, or a disk that refused.
+- **Reverse:** `LeftFile` in `WED_Document.cpp`.
+
+## 216. Only the content tells whether another program has changed earth.wed.xml (2026-12-29, old bugs in files)
+
+- **Question:** decision 214 went by size and time. A sync program, a network folder with a clock of its own or FAT in summer time changes only the time: a false alert and a needless copy at each save. And the same size
+  within the same second wasn't seen.
+- **Choice** (proposed by the Linux session): a checksum of what WED has read or written last, compared with the file before each save. If the size differs already, WED doesn't read the file.
+- **A file that can't be read** counts as another one: it's kept as `earth.wed.other.xml`, and the backup stays. Before, it became the backup without a word.
+- **On Windows** WED waits up to a second for a file that another program holds, as a virus scanner does for a moment.
+- **Cost:** each save reads the file once more, and the new one too. The checksum is only for telling versions apart, not against somebody who makes a fitting file on purpose.
+- **Reverse:** `FILE_checksum` in `FileUtils.cpp`, `LookAtMainFile` in `WED_Document.cpp`.

@@ -61,7 +61,7 @@ int FILE_case_correct(char * buf);
 	delete_file                 | rm 1 file or folder                           | No                  | 0, last_error
 	delete_dir_recursive        | rm folder and subcontents                     | Yes                 | 0, last_error
 	read_file_to_string         | read a (non-binary) file to a string          | N/A                 | 0, last_error
-	rename_file                 | rename 1 file                                 | N/A                 | 0, last_error
+	rename_file                 | rename 1 file. POSIX replaces new_name, Windows fails | N/A         | 0, last_error
 	compress_dir                | zip compress folder, save zip to disk         | No                  | 0, not zero (see zlib)
 	get_directory               | get dir's content's paths*                    | No                  | num files found?**, -1 or last_error
 	get_directory_recursive     | get dir and sub dir's files and folders       | No                  | num files found?**, -1 or last_error 
@@ -106,6 +106,62 @@ int FILE_read_file_to_string(const string& path, string& content);
 
 // Returns 0 for success, else last_error
 int FILE_rename_file(const char * old_name, const char * new_name);
+
+/* For replacing a user's file without ever leaving half a one: write a new file, FILE_sync, fclose, then FILE_replace_file.
+   All return 0 for success, else last_error. After an error the files are those of before. On a network folder a step can be done and report an
+   error all the same. Then they look whether it's done, and return 0. If they can't tell, the old name is gone after an error: delete nothing then. */
+
+// 1: there, also if it's a link to nothing. 0: not there. -1: can't tell. Only for exactly this name.
+int FILE_look(const char * path);
+inline bool FILE_exists_or_link(const char * path) { return FILE_look(path) != 0; }		// "can't tell" counts as there
+bool FILE_is_link(const char * path);
+// Whether both are names of the same file. False if that can't be told.
+bool FILE_is_same(const char * a, const char * b);
+// Whether this name now belongs to another file than the open one. Never on Windows, where nobody can take the name away.
+bool FILE_is_other(FILE * file, const char * path);
+
+// Everything written so far is on the disk after it, not only in the system's memory. Slow.
+int FILE_sync(FILE * file);
+// The same for new names in a folder. Does nothing on Windows, where the functions below wait for that.
+int FILE_sync_folder(const char * path);
+
+// On Windows both try for a second if another program holds a file: virus scanners and sync programs do that for a moment.
+int FILE_rename_no_replace(const char * old_name, const char * new_name);
+int FILE_replace_file(const char * old_name, const char * new_name);		// new_name is one of both files at any time, and never missing
+// Whether an error of FILE_replace_file says that this disk can't do it at all
+bool FILE_cant_replace(int error);
+// Whether we have the right to replace, move or delete this file, as far as that can be seen before. True if another program holds it.
+bool FILE_may_replace(const char * path);
+// Whether FILE_replace_file or FILE_rename_no_replace failed with this error as we have no right to do that with this file
+bool FILE_is_refused(int error, const char * path);
+
+// A second name for the same file, not for a link or a folder. Many disks can't do it: FAT, some network folders.
+int FILE_hard_link(const char * path, const char * new_name);
+// Only to a new file. It has the permissions of the first one, and is on the disk.
+int FILE_copy_file(const char * path, const char * new_path);
+
+// Mac and Linux: mode, access list, group, and owner if we may; on the Mac the extended attributes too. Windows: the file's own access list, if it has one.
+// What can't be copied is left as it is, but then the group gets no more than everybody.
+void FILE_copy_permissions(const char * from, const char * to);
+// The attribute of Windows, which keeps a file from being replaced. Returns whether it was set. Does nothing on other systems.
+bool FILE_set_read_only(const char * path, bool read_only);
+
+// Size and a checksum of what is in the file, to tell versions of it apart while the program runs. If it can't be read: false, -1 and 0.
+bool FILE_checksum(const char * path, long long& size, unsigned long long& sum);
+
+// A file without a name for text, open for writing as by fopen(.., "w"). fclose deletes it.
+FILE * FILE_open_temp(void);
+// Writes such a file, which has to be XML, over another one, which keeps its links and permissions. For folders where no new file can be made.
+// Until all of it is there, the other file begins with a 0 byte, so nothing reads it as XML. If it fails with started set, it stays so.
+int FILE_write_over(FILE * temp, const char * path, bool& started);
+// To a new file, as FILE_copy_file. permissions: a file to take them from, or NULL
+int FILE_copy_temp(FILE * temp, const char * new_path, const char * permissions);
+// Of the system, with a separator at the end. "" if there is none.
+string FILE_temp_folder(void);
+
+// For tests: called with each step of the functions above before it's done. If the result isn't 0, the step isn't done and fails with that error.
+// A hook that does the step itself and then returns an error is a network folder that has lost the answer.
+inline std::function<int (const char * step, const char * path)> gFileStepHook;
 
 // Create in_dir in its parent directory
 // Returns 0 for success, else last_error

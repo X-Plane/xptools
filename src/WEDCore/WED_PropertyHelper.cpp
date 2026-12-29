@@ -859,10 +859,12 @@ void		WED_PropIntEnumSet::StartElement(
 		else
 		{
 			int i = ENUM_LookupDesc(domain,v);
-			// If asked to add enum of unknown name to set, just ignore it silently.
+			// If asked to add enum of unknown name to set, just ignore it. Save tells the user.
 			// If we were to add "-1" to the set instead, the set would become un-modifyable and 'save file' would bomb.
 			if (i >= 0)
 				value.insert(i);
+			else if (gUnnamedValues)
+				gUnnamedValues->push_back(make_pair(GetParent(), GetWedName()));
 		}
 	}
 }
@@ -953,6 +955,8 @@ bool		WED_PropIntEnumBitfield::WantsAttribute(const char * ele, const char * att
 	{
 		int bf = atoi(att_value);
 		ENUM_ImportSet(domain, bf, value);
+		if ((bf & ~ENUM_ExportSet(value)) && gUnnamedValues)
+			gUnnamedValues->push_back(make_pair(GetParent(), GetWedName()));
 		return true;
 	}
 	return false;

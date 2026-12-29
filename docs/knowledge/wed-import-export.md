@@ -341,15 +341,15 @@ The import knows no panes: it gives back the IDs of the groups it has made, and 
   Until 2026-12-28 they went by their own values: walls came to the wrong points, and texture coordinates were read past the end of their list.
 - **A number that `ENUM_Import` doesn't know must not get into an entity.** It becomes -1, which `Save` leaves out of `earth.wed.xml` and tells the user (decision 203), so the value is lost. Until 2026-12-28 `Save` crashed on it. A forest with an unknown fill
   mode becomes an area, and a facade's node with a wall of 40 or more gets the first wall (decision 201).
-- **An item with a number that can't be right is left out whole** (decision 205): objects, roads, polygons and exclusion zones. That is NaN, a place that isn't on the earth, a heading beyond 360, a height beyond 100 km,
+- **An item with a number that can't be right is left out whole** (decision 205): objects, roads, polygons and exclusion zones. That is NaN, a place that isn't on the earth, a heading beyond a million degrees (others are reduced to 0 to 360), a height beyond 100 km,
   a texture coordinate beyond 65535, a level or node that a DSF can't hold, a road's subtype beyond 255: `dsf_Cmd_SetRoadSubtype8` is the only command for it, and DSFLib's writer asserts above that. The checks are written so that NaN fails them (`InRange`). A wall is the exception, see above.
-- **A line of the text with a known command, but missing or bad numbers,** comes to `DSF_Importer::UnusedLine`. It calls the function for that command with NaN, so the item is left out and counted like any other.
+- **A line of the text with a known command, but missing or bad numbers,** comes to `DSF_Importer::UnusedLine`. It counts an object directly. For roads and polygons it calls the function for that command with NaN, so the whole item is left out and counted like any other.
   Not told: lines of base meshes, `FILTER`, and definitions without a name, which shift the numbers of those behind them.
 - **A road gets both ends before its first side.** `SetSideBezier` calls `WED_GISEdge::RebuildCache`, which reads both sources; the second was added with the last side until 2026-12-29, so it read past the end of the list for each road with an earlier curve.
 - **Groups such as "Facades" that the import has made,** and in which nothing is left, are deleted in `EndFile`.
 - **`LOG_MSG` is an `if` without braces,** so an `else` behind it belongs to it.
 - **What is left out is counted** in a `DSF_LeftOut`, apart from forests and facades that came in with another fill or wall, and `WED_TellLeftOut` shows it once for all files, after the command is committed; the Gateway's dialog does it after it has closed. New code that skips something
-  has to count it (`CountLeftOut`) and log it, with its place. One fault counts once: what is wrong inside a polygon is only counted in `EndPolygon`, if the polygon stays (`CountFaults`), and shape points
+  has to count it (`CountLeftOut`) and log it, with its type and with `Where`: that gives the place, unless the place is what is wrong, and the line of a text (`DSF_Importer::line`, set by `Text2DSFWithWriter`; 0 for a binary DSF). One fault counts once: what is wrong inside a polygon is only counted in `EndPolygon`, if the polygon stays (`CountFaults`), and shape points
   not at all if an end of a road follows. Import Roads doesn't count what is outside of its zones, nor polygons of an undefined type. What the filter for airports hides isn't counted, as `WED_SceneryImport` reads each DSF once per airport. Rasters are only logged.
 - It reads the zip with minizip and not `FileSet_Open`: that also takes tarballs, returns null for a file it can't unpack, ignores checksums, and asks for as much memory as the zip says.
 

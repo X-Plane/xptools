@@ -177,9 +177,15 @@ static void	open_package(WED_MCPCall& call, const Json::Value& args)
 	}
 
 	gPackageMgr->Rescan();
+	const int since = WED_MCPHeadless_NextSeq();
 	if (!WED_MCP_GetStartWindow()->OpenPackage(name))
 	{
-		call.Error("open_failed", "Could not open package '" + name + "'. It may not exist in Custom Scenery (see list_packages), or failed to load (see alerts).");
+		const Json::Value alerts = WED_MCPHeadless_GetAlerts(since);
+		if (!alerts.empty() && alerts[alerts.size()-1]["kind"] == "confirm" && alerts[alerts.size()-1]["answer"] == "cancel")
+			call.Error("open_failed", "Package '" + name + "' was not opened, as this question was answered with \"cancel\": " +
+				alerts[alerts.size()-1]["text"].asString() + "\nTo answer it otherwise, call set_dialog_answers first.");
+		else
+			call.Error("open_failed", "Could not open package '" + name + "'. It may not exist in Custom Scenery (see list_packages), or failed to load (see alerts).");
 		return;
 	}
 
