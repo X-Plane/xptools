@@ -1671,3 +1671,10 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Lost by that:** with "Snap To Grid", a mere click snapped a corner to the grid. Now it takes a drag, of a pixel at least.
 - **A press that is ended before it moved anything,** by a command, another tool or a lost release, is taken back instead of committed, also on the map. There a normal click on a handle, and one on the empty map, still mark the document as changed ([punch list](../../bug-punch-list.md)).
 - **Reverse:** the first line of the three `Controls...By` in `WED_TCEVertexTool.cpp`, and `mMoved` there and in `WED_HandleToolBase`. The change of `WED_DrapedOrthophoto::SetSubTexture` must stay.
+
+## 170. "Click selects Subtexture" with a texture that has no parts (2026-12-29, part 9, Task 14)
+
+- **Question:** with a `.pol` without `#subtex`, any click with the marquee tool set the texture bounds to 0 and -1, which mirrors the texture. The option is on by default. What should a click do?
+- **Choice:** nothing, and a drag of the inside does nothing either: no step, and the document isn't marked as changed. The handles and sides of the marquee work as always, and with the option off the inside can be dragged.
+- **Not chosen:** to take the whole texture, as a click beside all parts does with a `.pol` that has some. There one picks from a list; here it would throw away bounds that somebody has set, with one click.
+- **Reverse:** `WED_TCEMarqueeTool::ControlsMoveBy`, the `return` for no `mSubBoxes`: `new_b = Bbox2(0,0,1,1)`.

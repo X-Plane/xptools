@@ -246,14 +246,9 @@ bool		WED_TCEVertexTool::PointOnStructure(intptr_t id, const Point2& p) const
 
 static void updateUVbounds(IGISEntity * who)
 {
-	WED_Thing * node = dynamic_cast <WED_Thing *> (who);
-	node = node->GetParent();
-	WED_DrapedOrthophoto * ortho = SAFE_CAST(WED_DrapedOrthophoto,node);
-	if (!ortho)
-	{
-		if (node) node = node->GetParent();
+	WED_DrapedOrthophoto * ortho = NULL;			// a point, a ring, or the whole orthophoto was moved
+	for (WED_Thing * node = dynamic_cast <WED_Thing *> (who); node && !ortho; node = node->GetParent())
 		ortho = SAFE_CAST(WED_DrapedOrthophoto,node);
-	}
 	if (ortho)
 	{
 		Bbox2 new_b;

@@ -96,7 +96,8 @@ WED_TCEMarqueeTool::WED_TCEMarqueeTool(
 				WED_HandleToolBase(tool_name, host, zoomer, resolver),
 				mSnap(this,PROP_Name("Click selects Subtexture", XML_Name("","")), true),
 				mCacheKeyArchive(-1),
-				mEditMode(tmm_None)
+				mEditMode(tmm_None),
+				mApplied(false)
 {
 	SetCanSelect(0);
 	SetControlProvider(this);
@@ -113,6 +114,7 @@ void	WED_TCEMarqueeTool::BeginEdit(void)
 	DebugAssert(sel != NULL && op != NULL);
 	op->StartOperation("UVbounds Modification");
 	mEditMode=tmm_None;
+	mApplied = false;
 }
 
 void	WED_TCEMarqueeTool::EndEdit(void)
@@ -120,7 +122,14 @@ void	WED_TCEMarqueeTool::EndEdit(void)
 	ISelection * sel = WED_GetSelect(GetResolver());
 	IOperation * op = dynamic_cast<IOperation *>(sel);
 	DebugAssert(sel != NULL && op != NULL);
-	op->CommitOperation();
+	if (mApplied)	op->CommitOperation();
+	else			op->AbortOperation();		// an empty step would still mark the document as changed
+	mEditMode=tmm_None;
+}
+
+void	WED_TCEMarqueeTool::AbortEdit(void)
+{
+	WED_HandleToolBase::AbortEdit();
 	mEditMode=tmm_None;
 }
 
@@ -322,7 +331,7 @@ void	WED_TCEMarqueeTool::ControlsMoveBy(intptr_t id, const Vector2& delta, Point
 			}
 		}
 		else
-			new_b = Bbox2();                 // there are no subboxes defined at all
+			return;                          // there are no subboxes defined at all, so nothing to select
 	}
 	else
 	{
@@ -503,6 +512,7 @@ bool	WED_TCEMarqueeTool::GetTotalBounds(void) const
 
 void	WED_TCEMarqueeTool::ApplyRescale(const Bbox2& old_bounds, const Bbox2& new_bounds)
 {
+	mApplied = true;
 	ISelection * sel = WED_GetSelect(GetResolver());
 	DebugAssert(sel != NULL);
 
@@ -533,6 +543,7 @@ void	WED_TCEMarqueeTool::ApplyRescale(const Bbox2& old_bounds, const Bbox2& new_
 
 void	WED_TCEMarqueeTool::ApplyRotate(const Point2& ctr, double angle)
 {
+	mApplied = true;
 	ISelection * sel = WED_GetSelect(GetResolver());
 	DebugAssert(sel != NULL);
 

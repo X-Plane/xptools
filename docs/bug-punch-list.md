@@ -212,7 +212,7 @@ See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#handles-icontrolhandles-an
 ### A click on the map marks the document as changed
 A click on the empty map commits "Change Selection" also if nothing was selected before (`drag_Sel` in `WED_HandleToolBase::HandleClickUp`). An empty commit
 is no step for Undo, but `WED_Archive` counts it, so WED asks to save when the document is closed. A click on a handle without a move does the same,
-except with the vertex tool of the texture editor. A press that ends before the release aborts since 2026-12-28 (`AbortEdit`).
+except with the vertex and the marquee tool of the texture editor. A press that ends before the release aborts since 2026-12-28 (`AbortEdit`).
 Fix, planned for part 10 of the Qt port: abort if the selection is the same as before. With handles: `WED_VertexTool` snaps a point at a click without a move, so decide first whether that stays.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#handles-icontrolhandles-and-wed_handletoolbase).
 

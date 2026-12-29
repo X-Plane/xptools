@@ -284,3 +284,4 @@
 2026-12-28 | fix | Vertex tool of the texture editor: a click or a drag destroyed the UVs of the other corners if the texture bounds didn't begin at 0, as `SetSubTexture` draped once for each side → wed-map-and-tce.md
 2026-12-29 | update | Sign editor: radio buttons for the colors, Home, End, Ctrl+A and Shift with a click, a screen reader; a finished letter of an input method is typed; why Qt warns at `commitData` → wed-ui-panes.md
 2026-12-29 | fix | Who gets the keys while a list is open: X11 and Windows give them to the list, the Mac doesn't; when the Mac sends a `ShortcutOverride` → wed-ui-panes.md, gui-framework.md
+2026-12-29 | fix | Texture editor: a click with the marquee mirrored the texture if the `.pol` has no `#subtex`; a drag of the inside with the vertex tool was lost at the next change of a property. All handle tools: `AbortEdit` forgets the kind of the edit, and `HandleClickUp` clears `mDragType` before the commit → wed-map-and-tce.md

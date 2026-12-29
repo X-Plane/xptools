@@ -790,7 +790,9 @@ void		WED_HandleToolBase::HandleClickUp			(int inX, int inY, int inButton, GUI_K
 	if (inButton > 0) return;
 
 	this->HandleClickDrag(inX, inY, inButton, modifiers);
-	if (mDragType == drag_Move)
+	const DragType_t drag = mDragType;
+	mDragType = drag_None;			// first: what hears of the commit can end up in KillOperation
+	if (drag == drag_Move)
 	{
 		ISelection * sel = WED_GetSelect(GetResolver());
 		IOperation * op = SAFE_CAST(IOperation, sel);
@@ -809,32 +811,31 @@ void		WED_HandleToolBase::HandleClickUp			(int inX, int inY, int inButton, GUI_K
 		}
 		mSelManip.clear();
 	}
-	else if (mDragType == drag_PreMove || mDragType == drag_PreEnt)
+	else if (drag == drag_PreMove || drag == drag_PreEnt)
 	{
 		IOperation * op = SAFE_CAST(IOperation, WED_GetSelect(GetResolver()));
 		if(op) op->AbortOperation();
 		mSelManip.clear();
 	}
-	else if (mDragType == drag_Sel)
+	else if (drag == drag_Sel)
 	{
 		ClearAnchor1();
 		ClearAnchor2();
 		IOperation * op = SAFE_CAST(IOperation, WED_GetSelect(GetResolver()));
 		if(op) op->CommitOperation();
 		mSelSave.clear();
-	} else if ( mDragType == drag_Links ||
-				mDragType == drag_Handles ||
-				mDragType == drag_Ent)
+	} else if ( drag == drag_Links ||
+				drag == drag_Handles ||
+				drag == drag_Ent)
 	{
 		mHandles->EndEdit();
 		mHandleIndex = -1;
-	} else if ( mDragType == drag_Create )
+	} else if ( drag == drag_Create )
 		this->CreationUp(
 					GetZoomer()->PixelToLL(Point2(mDragX, mDragY)),
 					GetZoomer()->PixelToLL(Point2(inX, inY)));
 
 	GUI_Commander::UnregisterNotifiable(this);
-	mDragType = drag_None;
 }
 
 int			WED_HandleToolBase::HandleToolKeyPress(char inKey, int inVK, GUI_KeyFlags inFlags)

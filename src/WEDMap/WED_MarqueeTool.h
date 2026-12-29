@@ -51,6 +51,7 @@ public:
 	// CONTROL HANDLE INTERFACE:
 	virtual		void	BeginEdit(void);
 	virtual		void	EndEdit(void);
+	virtual		void	AbortEdit(void);
 
 	virtual		int				CountEntities(void) const;
 	virtual		intptr_t		GetNthEntityID(int n) const;

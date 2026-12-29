@@ -101,6 +101,7 @@
 #include "WED_Map.h"
 #include "WED_MapPreviewPane.h"
 #include "WED_MapPreviewWindow.h"
+#include "WED_MarqueeTool.h"
 #include "WED_PropertyDelegate.qt.h"
 #include "WED_PropertyModel.qt.h"
 #include "WED_SceneryPackExport.h"
@@ -2415,8 +2416,9 @@ struct TextureWindow {
 
 	explicit TextureWindow(std::function<Doc(void)> open) :
 		extra({
-			{ "library.txt",	"A\n800\nLIBRARY\n\nEXPORT test/t/photo.pol photo.pol\nEXPORT test/t/lost.pol lost.pol\n" },
+			{ "library.txt",	"A\n800\nLIBRARY\n\nEXPORT test/t/photo.pol photo.pol\nEXPORT test/t/lost.pol lost.pol\nEXPORT test/t/plain.pol plain.pol\n" },
 			{ "photo.pol",		"A\n850\nDRAPED_POLYGON\n\nTEXTURE_NOWRAP photo.png\nSCALE 10 10\n#subtex 0 0 0.5 0.5\n" },
+			{ "plain.pol",		"A\n850\nDRAPED_POLYGON\n\nTEXTURE_NOWRAP photo.png\nSCALE 10 10\n" },
 			{ "lost.pol",		"A\n850\nDRAPED_POLYGON\n\nTEXTURE_NOWRAP nowhere.png\nSCALE 10 10\n" } }),
 		doc((WriteTexture(), open())), away(new QPushButton("Away")), editor(new WED_TextureEditor(doc.d->GetArchive(), doc.d))
 	{
@@ -16936,6 +16938,55 @@ private Q_SLOTS:
 		QCOMPARE(t.doc.Content(), before);
 	}
 
+	void textureWithoutParts_data()
+	{
+		QTest::addColumn<bool>("bounds");
+		QTest::addColumn<bool>("drag");
+		for (bool bounds : { false, true })
+			for (bool drag : { false, true }) QTest::addRow("%s, %s", bounds ? "bounds" : "no bounds", drag ? "drag" : "click") << bounds << drag;
+	}
+	void textureWithoutParts()								// "Click selects Subtexture" with a .pol that has none: nothing to select
+	{
+		QFETCH(bool, bounds);
+		QFETCH(bool, drag);
+		TEXTURE(t);
+		QCOMPARE(AddTo(WED_GetWorld(t.doc.d), TextureWindow::Photo("plain", "test/t/plain.pol", 0.25, 0.75, -71.04, bounds).c_str()), string());
+		SelectThings(t.doc, { "plain" });
+		t.Tool("Marquee Tool")->click();
+		QTRY_VERIFY(TextureWindow::IsPhoto(t.At(0.5, 0.6)));
+		t.doc.d->Save();
+		const string before = t.doc.Content();
+		for (const QPointF at : { QPointF(0.5, 0.6), QPointF(0.1, 0.9) })		// inside the marquee, and not
+			QCOMPARE(NewSteps(t.doc, [&] { t.Drag(t.UV(at.x(), at.y()), t.UV(at.x(), at.y()) + (drag ? QPoint(30, 20) : QPoint())); }), QStringList());
+		QVERIFY(!IsCommandOpen());
+		QCOMPARE(t.doc.Content(), before);
+		QVERIFY(!t.doc.d->IsDirty());
+	}
+
+	void textureDragIsKept_data()
+	{
+		QTest::addColumn<QPointF>("from");
+		QTest::addColumn<QList<int>>("moved");
+		QTest::newRow("corner") << QPointF(0.25, 0.25) << QList<int>({ 0 });
+		QTest::newRow("side") << QPointF(0.6, 0.75) << QList<int>({ 2, 3 });
+		QTest::newRow("inside") << QPointF(0.6, 0.6) << QList<int>({ 0, 1, 2, 3 });
+	}
+	void textureDragIsKept()								// when a property changes, if the texture had bounds and was draped automatically
+	{
+		QFETCH(QPointF, from);
+		QFETCH(QList<int>, moved);
+		TEXTURE(t);
+		QCOMPARE(AddTo(WED_GetWorld(t.doc.d), TextureWindow::Photo("draped", "test/t/photo.pol", 0.25, 0.75, -71.04, true).c_str()), string());
+		SelectThings(t.doc, { "draped" });
+		t.canvas->grabFramebuffer();
+		const QList<QPointF> before = Corners(t.doc, "draped");
+		QCOMPARE(NewSteps(t.doc, [&] { t.Drag(t.UV(from.x(), from.y()), t.UV(from.x() + 0.1, from.y() + 0.1)); }), QStringList("UVmap Modification"));
+		const QList<QPointF> after = Corners(t.doc, "draped");
+		for (int n = 0; n < 4; ++n) QVERIFY(QLineF(after[n], before[n] + (moved.contains(n) ? QPointF(0.1, 0.1) : QPointF())).length() < 0.02);
+		WED_SetProperty(t.doc.Find("draped"), "Locked", 1);
+		QCOMPARE(Corners(t.doc, "draped"), after);
+	}
+
 	void textureFillsTheEditor()							// also if the first frame comes at another size, until the user looks at something else
 	{
 		TEXTURE(t);
@@ -17050,9 +17101,9 @@ private Q_SLOTS:
 				t.Drag(middle, middle + QPoint(40, 30));
 			});
 			QVERIFY(!IsCommandOpen());
-			QStringList expected;									// the click with the marquee takes a subtexture of photo.pol. The one that is missing comes later in the world, and has none
+			QStringList expected;									// the click with the marquee takes a subtexture of photo.pol, and then the drag another one. lost.pol comes later in the world, and has none
 			if (hint.isEmpty() && tool[0] == 'V') expected << "UVmap Modification";
-			if (hint.isEmpty() && tool[0] == 'M') expected = QStringList(selected.contains("lost") ? 1 : 2, "UVbounds Modification");
+			if (hint.isEmpty() && tool[0] == 'M' && !selected.contains("lost")) expected = QStringList(2, "UVbounds Modification");
 			QCOMPARE(steps, expected);
 		}
 	}
@@ -17366,6 +17417,111 @@ private Q_SLOTS:
 			QVERIFY(!IsCommandOpen());
 			QVERIFY(!doc.d->IsDirty());
 		}
+	}
+
+	void toolForgetsWhatWasGivenUp_data()
+	{
+		QTest::addColumn<bool>("marquee");
+		QTest::newRow("vertex") << false;
+		QTest::newRow("marquee") << true;
+	}
+	void toolForgetsWhatWasGivenUp()						// on the map: a turn with Alt that ends without a move. The handles are as before.
+	{
+		QFETCH(bool, marquee);
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		SelectThings(doc, { "09/27" });
+		doc.w->GetMapPane()->ZoomShowSel(2);
+		WED_Map * map = doc.w->GetMapPane()->GetMap();
+		std::unique_ptr<WED_HandleToolBase> tool;
+		if (marquee)	tool.reset(new WED_MarqueeTool("Marquee", map, map, doc.d));
+		else			tool.reset(new WED_VertexTool("Vertex", map, map, doc.d, 0));
+		MapFilter_t none;
+		tool->SetFilter(&none, &none);
+		IControlHandles * handles = dynamic_cast<IControlHandles *>(tool.get());
+		auto look = [&]
+		{
+			QStringList all;
+			for (int e = 0; e < handles->CountEntities(); ++e)
+				for (int n = 0; n < handles->CountControlHandles(handles->GetNthEntityID(e)); ++n)
+				{
+					bool active = true;
+					HandleType_t type = handle_None;
+					Point2 at;
+					handles->GetNthControlHandle(handles->GetNthEntityID(e), n, &active, &type, &at, nullptr, nullptr);
+					all << QString("%1 %2 %3 %4").arg(active).arg(type).arg(at.x(), 0, 'f', 6).arg(at.y(), 0, 'f', 6);
+				}
+			return all;
+		};
+		const QStringList before = look();
+		Point2 corner;
+		bool active;
+		HandleType_t type;
+		handles->GetNthControlHandle(handles->GetNthEntityID(0), 0, &active, &type, &corner, nullptr, nullptr);
+		const Point2 at = map->LLToPixel(corner);
+		QTest::keyPress(doc.Window(), Qt::Key_Alt, Qt::AltModifier);
+		QVERIFY(look() != before);
+		QVERIFY(tool->HandleClickDown(at.x(), at.y(), 0, 0));
+		tool->HandleClickDrag(at.x(), at.y(), 0, 0);
+		tool->KillOperation(true);
+		QTest::keyRelease(doc.Window(), Qt::Key_Alt);
+		QVERIFY(!IsCommandOpen());
+		QCOMPARE(look(), before);
+	}
+
+	void textureForgetsWhatWasGivenUp()						// the same for the marquee of the texture editor
+	{
+		TEXTURE(t);
+		t.Tool("Marquee Tool")->click();
+		const QImage before = t.canvas->grabFramebuffer();
+		const QPoint at = t.UV(0.25, 0.25);
+		QTest::keyPress(t.window.windowHandle(), Qt::Key_Alt, Qt::AltModifier);
+		t.Press(at);
+		QVERIFY(IsCommandOpen());
+		const QPoint on = t.canvas->mapFrom(&t.window, at);
+		QMouseEvent move(QEvent::MouseMove, on, t.canvas->mapToGlobal(on), Qt::NoButton, Qt::LeftButton, Qt::AltModifier);
+		QCoreApplication::sendEvent(t.canvas, &move);
+		t.Press(at, Qt::RightButton);
+		t.Release(at, Qt::RightButton);
+		t.Release(at);
+		QTest::keyRelease(t.window.windowHandle(), Qt::Key_Alt);
+		QVERIFY(!IsCommandOpen());
+		QCOMPARE(t.canvas->grabFramebuffer(), before);
+	}
+
+	void toolIsStoppedByItsStep()							// on the map: who hears of the release's step ends all gestures. The step isn't committed twice.
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		SelectThings(doc, { "09/27" });
+		doc.w->GetMapPane()->ZoomShowSel(2);
+		WED_Map * map = doc.w->GetMapPane()->GetMap();
+		WED_VertexTool tool("Vertex", map, map, doc.d, 0);
+		MapFilter_t none;
+		tool.SetFilter(&none, &none);
+		Point2 corner;
+		bool active;
+		HandleType_t type;
+		tool.GetNthControlHandle(tool.GetNthEntityID(0), 0, &active, &type, &corner, nullptr, nullptr);
+		const Point2 at = map->LLToPixel(corner);
+		struct Stopper : public GUI_Listener {
+			WED_VertexTool *	tool;
+			int					heard = 0;
+			void	ReceiveMessage(GUI_Broadcaster *, intptr_t msg, intptr_t) override		{ if (msg == msg_ArchiveChanged && ++heard < 5) tool->KillOperation(true); }
+		} stopper;
+		stopper.tool = &tool;
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(tool.HandleClickDown(at.x(), at.y(), 0, 0));
+			tool.HandleClickDrag(at.x() + 20, at.y() + 10, 0, 0);
+			doc.d->GetArchive()->AddListener(&stopper);
+			tool.HandleClickUp(at.x() + 20, at.y() + 10, 0, 0);
+			doc.d->GetArchive()->RemoveListener(&stopper);
+		}), QStringList("Vertex Modification"));
+		QCOMPARE(stopper.heard, 1);
+		QVERIFY(!IsCommandOpen());
 	}
 
 	void textureDragAndMap()
