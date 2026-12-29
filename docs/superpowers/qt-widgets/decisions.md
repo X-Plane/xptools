@@ -2063,3 +2063,14 @@ Decision 210 adds the file that WED may not replace.
 - **Why the export doesn't ask:** it would have to remember the files over saving and opening, in the document or by reading all DSFs again. The message comes when the user learns of the damage.
 - **What the export does there:** it replaces `+xx+yyy.dsf` if the document has something in that tile, and leaves it alone otherwise. It only deletes files that this document has exported itself.
 - **Reverse:** `refused` and `replaced` in `DSF_LeftOut`, `check` in `WED_SceneryImport.cpp`.
+
+## 262. WED corrects Qt when it loses the focus on Wayland (2026-12-29, focus on Linux)
+
+- **Question:** if the keyboard leaves a window and comes back while Qt is busy, Qt 6.12.1 drops the return: no window is active, though the compositor has given the keyboard to WED. `renameAsks` failed of it under load.
+  It is Qt's mistake, and the test alone could avoid it by answering its message box only once that has the keyboard.
+- **Choice:** both. The test waits for the box, and WED asks Qt's plugin which window has the keyboard each time Qt says that none has.
+- **Why WED too:** it doesn't take a message box. In a run of all tests under load Qt also dropped it around menus of the right mouse button that were closed at once, and for the start window while tests opened and closed documents. Then nothing that a user does in the
+  window brings the focus back, only a change to another one.
+- **Not chosen:** a patch of Qt, as Conan's recipe would then have to be ours.
+- **Who notices:** nobody. On X11, Windows and the Mac nothing changes.
+- **Reverse:** `RepairFocus` in `XQtApp.qt.cpp`, once Qt's `QWaylandDisplay::handleWaylandSync` no longer compares with `focusWindow()`.

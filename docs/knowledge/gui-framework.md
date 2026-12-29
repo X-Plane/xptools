@@ -453,6 +453,12 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
 - **On Windows the news of an activation can wait in Qt's queue** while all checks still see the state before it. `QTest::keyClick` on a window runs the event loop after the key, so what the key has opened may
   close again before the test looks. Call `processEvents()` before the checks (`Start::Front`). Nor ask for the focus if
   the window has it: on X11 KWin 6.8 then took it away for good, seen in `headless.sh`; why is not known.
+- **On Wayland Qt 6.12.1 can lose the focus for good** (`QWaylandDisplay::handleWaylandSync`). It compares the window that has the keyboard with `focusWindow()`, but a change to "none" can still wait in Qt's queue.
+  If the keyboard leaves a window and comes back before that is handled, Qt drops the return, and then no window is active until another one gets the keyboard. Asking for the focus doesn't help, as the compositor
+  gave it long ago. It takes a window, or a menu, that closes before Qt knows that it had the keyboard, on a busy system. `RepairFocus` (`XQtApp.qt.cpp`) corrects it: when no window has the focus it asks Qt's plugin (`QPlatformWindow::isActive`).
+  So there a test that says with `handleFocusWindowChanged(nullptr)` that the keyboard is gone gets it back an event later (`focusComesBackOnWayland`).
+- **A test that answers a real message box must wait until the box has the keyboard,** as a user does. Else the window behind it keeps the focus for Qt and loses it for a moment only once the box is gone. That ends an
+  edit which has just been opened (`renameAsks`, "Tab, real box").
 
 - **`WEDQtTest` in CI** runs through `test/qt/run_wed_tests_here.py`, so one stuck test costs two minutes and not the tests after it. On the Mac the tests run only there. A test that blocks the main thread also stops its own watchdog, so the script looks from outside: it prints where the program was (only on the Mac: `sample`, or macOS's
   crash report) and starts it again with the other rows of that test and the tests after it. On Linux Wayland runs beside X11 (`.github/scripts/background.sh`), with its own copy of the program and its own folders for temporary files, settings and cache. A later step waits for it and shows its output. `GetApplicationPath` is the folder of the bundle there, so a test that starts the program again uses `ThisProgram`. An alert is AppKit's own: a timer that closes it must call `WakeLoops` too.

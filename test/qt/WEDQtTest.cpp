@@ -3276,7 +3276,7 @@ class RunningWEDTests : public QObject {
 	}
 
 	// Most systems activate a new window, but some time after it is there. If that comes only once the test has hidden or deleted it again, none is
-	// active. On Wayland it can stay so for Qt although KWin has given the focus back.
+	// active. On Wayland it stayed so for Qt although KWin had given the focus back, until RepairFocus in XQtApp.qt.cpp.
 	static void	WaitForSystem(QWidget * window)
 	{
 		(void) QTest::qWaitFor([&] { return HasFocus(window); }, 1000);			// not all systems do
@@ -4698,6 +4698,16 @@ private Q_SLOTS:
 			QWindowSystemInterface::handleFocusWindowChanged<QWindowSystemInterface::SynchronousDelivery>(now);
 		QVERIFY(HasFocus(ImplOf(doc.w)));
 		QVERIFY(doc.w->IsFocusedChain() && !mStart->IsFocusedChain());		// else keys go to the start window
+	}
+
+	void focusComesBackOnWayland()							// see RepairFocus in XQtApp.qt.cpp
+	{
+		if (QGuiApplication::platformName() != "wayland") QSKIP("Only there does Qt lose track of the focus");
+		Doc doc = NewDoc();
+		// What is left if the keyboard was away for a moment and Qt has dropped its return
+		QWindowSystemInterface::handleFocusWindowChanged<QWindowSystemInterface::SynchronousDelivery>(nullptr, Qt::ActiveWindowFocusReason);
+		QTRY_VERIFY2(HasFocus(ImplOf(doc.w)), qPrintable(WhoHasFocus()));
+		QVERIFY(QApplication::activeWindow() == ImplOf(doc.w) && doc.w->IsFocusedChain());
 	}
 
 	void newAndOpenButtons()
@@ -24582,6 +24592,9 @@ private Q_SLOTS:
 		{
 			QMessageBox * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
 			if (!box || !box->isVisible()) return;
+			// A user answers a box that has the keyboard. If it closes before that, the document keeps the focus for Qt and loses it only afterwards, for a moment:
+			// that ends the edit which Tab has just opened.
+			if (QGuiApplication::platformName() == "wayland" && !HasFocus(box)) return;
 			watch.stop();
 			if (box->text().contains("illegal"))
 			{
@@ -24670,9 +24683,7 @@ private Q_SLOTS:
 			if (by == "Return" || by == "Tab") QTRY_COMPARE(QApplication::focusWidget(), p->table);
 		}
 		else QCOMPARE(tree.Editor() != nullptr, by == "Tab");
-		if (table) { }
-		else if (by == "Tab" && APL) QTRY_VERIFY(tree.Editor() && tree.Editor()->hasFocus());	// once the window is active again
-		if (by == "Tab" && !table) QVERIFY(tree.Editor() && tree.Editor()->hasFocus());
+		if (by == "Tab" && !table) QTRY_VERIFY(tree.Editor() && tree.Editor()->hasFocus());		// once the window is active again
 		QVERIFY(!XWin::IsBusy());
 		if (by.startsWith("row")) QCOMPARE(Selected(doc), string("Tower"));		// the document knows it too
 		if (by.startsWith("row")) QVERIFY(tree.IsOnly("Tower"));
