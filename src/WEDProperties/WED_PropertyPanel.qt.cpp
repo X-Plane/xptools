@@ -99,7 +99,7 @@ struct WED_PropertyPanel::Widgets {
 	std::unique_ptr<GUI_QtFocus>	focus;
 };
 
-WED_PropertyPanel::WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver, int mode, int width, double share) :
+WED_PropertyPanel::WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver, int mode, double share) :
 	mParent(parent), mArchive(archive), mResolver(resolver), mWidgets(new Widgets), mMode(tab_Selection)
 {
 	PropertyBox * box = new PropertyBox;
@@ -133,7 +133,7 @@ WED_PropertyPanel::WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_
 
 	mWidgets->model->Fill();
 	// With the canvas of the texture editor in it, hidden or not. If an OpenGL widget came later, Qt would make the window of a floating panel anew
-	window->AddPanel("properties", "Properties", xwin_panel_right, max(width, WantedWidth()), box, share);
+	window->AddPanel("properties", "Properties", xwin_panel_right, WantedWidth(), box, share);
 	archive->AddListener(this);
 }
 

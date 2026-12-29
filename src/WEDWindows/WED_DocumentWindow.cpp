@@ -172,8 +172,7 @@ WED_DocumentWindow::WED_DocumentWindow(
 
 	XWin::SetMinContentSize(200, 200);
 	mLibraryPanel = new WED_LibraryPanel(this, this, inDocument->GetLibrary(), mDocument->GetResourceMgr(), WED_GetTexMgr(mDocument), mMapPane);
-	const int right = split[1] < 0 ? 0 : zw[0] - split[1];
-	mHierarchy = new WED_HierarchyPanel(this, this, inDocument->GetArchive(), inDocument, right);
+	mHierarchy = new WED_HierarchyPanel(this, this, inDocument->GetArchive(), inDocument);
 
 	/****************************************************************************************************************************************************************
 	 * DA MAP
@@ -197,16 +196,13 @@ WED_DocumentWindow::WED_DocumentWindow(
 	mMapPreviewWindow = new WED_MapPreviewWindow(this, mDocument);
 	mMapPreviewPane = mMapPreviewWindow->MapPreviewPane();
 
-	mProperties = new WED_PropertyPanel(this, this, inDocument->GetArchive(), inDocument, mMapPane->GetTabFilterMode(), right, split[2] < 0 ? 0.5 : double(split[2]) / zw[1]);
+	mProperties = new WED_PropertyPanel(this, this, inDocument->GetArchive(), inDocument, mMapPane->GetTabFilterMode(), split[2] < 0 ? 0.5 : double(split[2]) / zw[1]);
 	sWindows.insert(this);
 
 	/****************************************************************************************************************************************************************
 	 * FINAL CLEANUP
 	****************************************************************************************************************************************************************/
 
-	// Not earlier: Qt makes a panel narrower with the window, and it would be stored so. If the layout can't be read, the panel stays as it is.
-	// The window of a new document is maximized already, and gets it after Show(), see XWin::SetPanelLayout.
-	if (HasStoredSize(inDocument)) XWin::SetPanelLayout(GUI_GetPrefString("qt","document_panels",""));
 	if (inDocument->ReadIntPref("window/x_loc", INT_MIN, IDocPrefs::pref_type_doc) == INT_MIN)
 		PositionWasNotStored();
 	// Files of older versions have a size without this. Theirs mustn't get it from the document that was saved last.
@@ -217,12 +213,8 @@ WED_DocumentWindow::WED_DocumentWindow(
 
 	mMapPane->ZoomShowAll();
 	Show();
-	if (HasStoredSize(inDocument)) XWin::LeaveRoomForContent(xwin_panel_right);
-	else
-	{
-		PlacePanels();								// some systems have maximized it by now, the others do that later, see GLReshaped
-		XWin::GetClientSize(mFirstSize, mFirstSize + 1);
-	}
+	PlacePanels();									// not earlier, see XWin::SetPanelLayout. Some systems have maximized it by now, the others do that later, see GLReshaped
+	if (XWin::WaitsForMaximize()) XWin::GetClientSize(mFirstSize, mFirstSize + 1);
 
 	mMapPane->FromPrefs(inDocument);
 	mMapPreviewWindow->FromPrefs(inDocument);
@@ -252,7 +244,8 @@ WED_DocumentWindow::WED_DocumentWindow(
 WED_DocumentWindow::~WED_DocumentWindow()
 {
 	sWindows.erase(this);
-	if (mImpl) GUI_SetPrefString("qt","document_panels",GetPanelLayout().c_str());		// null after XQt_Shutdown
+	// Only what the user has changed: what a small window makes of the panels is nothing for the next one. mImpl is null after XQt_Shutdown.
+	if (mImpl && GetPanelLayout() != mPlacedPanels) GUI_SetPrefString("qt","document_panels",GetPanelLayout().c_str());
 	delete mLibraryPanel;
 	delete mHierarchy;
 	delete mProperties;
@@ -261,8 +254,11 @@ WED_DocumentWindow::~WED_DocumentWindow()
 
 void	WED_DocumentWindow::PlacePanels(void)
 {
-	if (!XWin::SetPanelLayout(GUI_GetPrefString("qt","document_panels",""))) XWin::ShowAllPanels();
-	XWin::LeaveRoomForContent(xwin_panel_right);
+	const string layout = GUI_GetPrefString("qt","document_panels","");
+	if (!XWin::SetPanelLayout(layout)) XWin::ShowAllPanels();
+	if (GetPanelLayout() != layout)					// else it fits as the user has made it
+		XWin::LeaveRoomForContent(xwin_panel_right, mProperties->WantedWidth());
+	mPlacedPanels = GetPanelLayout();
 }
 
 void	WED_DocumentWindow::GLReshaped(int inWidth, int inHeight)
@@ -272,7 +268,7 @@ void	WED_DocumentWindow::GLReshaped(int inWidth, int inHeight)
 	XWin::GetClientSize(now, now + 1);
 	if (!mFirstSize[0] || (now[0] == mFirstSize[0] && now[1] == mFirstSize[1])) return;
 	mFirstSize[0] = 0;
-	if (XWin::IsMaximized()) PlacePanels();			// Qt has made them for the size before that. Else the user has made it smaller, and the panels are as he wants them.
+	if (XWin::IsMaximized() && !XWin::IsFullScreen()) PlacePanels();		// else the user was faster, and the panels are as he wants them
 }
 
 // What to store for a splitter that only older versions have. They would show a pane of no size if it were beyond `end`: the next
@@ -326,7 +322,7 @@ int	WED_DocumentWindow::HandleCommand(int command)
 	switch(command) {
 	case wed_RestorePanes:
 		XWin::ShowAllPanels();
-		XWin::LeaveRoomForContent(xwin_panel_right);
+		XWin::LeaveRoomForContent(xwin_panel_right, mProperties->WantedWidth());
 		return 1;
 	case wed_TogglePreviewWindow:
 		if (mMapPreviewWindow->IsVisible())

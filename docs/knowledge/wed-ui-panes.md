@@ -196,19 +196,20 @@ saved, and a document without a stored size opens maximized. So does one with `w
 as 0 or 1; a full screen, which the green button of a Mac gives, is stored as 1 too. `window/width` is then that of the maximized window, so "restore down" after opening gives a window about as large as the screen. If a file has its own
 `window/width`, the flag is read from the file only: files of older versions have none, and would get that of the document that was saved last. Older versions ignore the flag but
 write it back as it was, so a file made smaller there still opens maximized here. The constructor builds everything in a hidden window and calls `Show()` once
-the window has its size and panel layout. `Maximize` comes after `SetBoundsSafe`, as `XWin::Resize` ends the maximized state. Don't show it earlier: on X11 a slow window manager then still sends an older size, and Qt makes a
+the window has its size. The panels get theirs right after that. `Maximize` comes after `SetBoundsSafe`, as `XWin::Resize` ends the maximized state. Don't show it earlier: on X11 a slow window manager then still sends an older size, and Qt makes a
 wide panel narrower for good. KWin on X11 maximizes a window that fills the whole screen when it appears; the stored size stays as it is, but a save then stores it as maximized.
 
 The layout of the dock panels is per user, not per document: Qt's `saveState()` in the global pref `qt/document_panels`, read by the constructor and
-written by the destructor, so the document that closes last decides. Raise `XWinQtImpl::layout_version` in `XWin.qt.h` when WED gets other panels; stored layouts are then forgotten. View > Restore
+written by the destructor if it has changed, so of those the document that closes last decides. Raise `XWinQtImpl::layout_version` in `XWin.qt.h` when WED gets other panels; stored layouts are then forgotten. View > Restore
 Frames (`wed_RestorePanes`) puts them back where they were added, with sizes for the window as it is now.
 
 **Sizes of the panels at first** (`XWin::AddPanel`, see [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth)):
-- The right side is as wide as `WED_PropertyPanel::WantedWidth`: all seven tabs can be read, and the table has room for the names and two objects (`WED_PropertyView::sizeHint`). Never a part of the window: a third of 5120 is no use. If a file says more
-  (client width minus `main_split2`), it gets that. The properties get the share of the height that `prop_split` has in the file, else half. The preview gets two fifths of its side.
-- In a small window `LeaveRoomForContent` limits the right side to 2/5 of what it and the map have, after `Show()`, after Restore Frames, and when a new document's window gets its real size.
-- **A new document's window is made at 1024 x 768, and the system maximizes it after `Show()`.** Linux does that later, from the event loop; a system may also do it inside of `Show()` (simulated, not seen). So the panels are placed right after `Show()`, and by
-  `GLReshaped` once more at the first size that is another one (`mFirstSize`), from the user's layout if there is one. Anything else that depends on the window's size has to wait for that too.
+- The right side is as wide as `WED_PropertyPanel::WantedWidth`: all seven tabs can be read, and the table has room for the names and two objects (`WED_PropertyView::sizeHint`). Never a part of the window: a third of 5120 is no use. So `main_split2` has no say.
+  The properties get the share of the height that `prop_split` has in the file, else half. The preview gets two fifths of its side.
+- `WED_DocumentWindow::PlacePanels` places them, from the user's layout if there is one. If that doesn't come back exactly as it was stored (`saveState` holds the sizes), the window is another one, and `LeaveRoomForContent` limits a right side that is wider than the map (test: `userLayoutComesBack`). Restore Frames does the same without the user's layout.
+- **When: after `Show()`, and once more if the system maximizes the window only then.** Linux does that from the event loop; the Mac does it inside of `Show()` (read in Qt's source, simulated, not tried). `XWin::WaitsForMaximize` tells which it is, by the width of the screen. If it waits,
+  `GLReshaped` places the panels at the first other size (`mFirstSize`), and never again: a later size, such as a full screen, comes when the user has arranged them (tests: `maximizedPanels`, `panelsStayInTheSession`). Anything else that depends on the window's size has to wait for that too.
+- **The destructor stores the layout only if it differs from what was placed** (`mPlacedPanels`): what a small window makes of the panels is nothing for the next document.
 
 `GUI_Window::SetBoundsSafe` puts a window entirely on one screen and shrinks it if necessary, unless it covers two
 (`XWin::LimitToScreen`). That must not reach the file: store
@@ -216,7 +217,7 @@ Frames (`wed_RestorePanes`) puts them back where they were added, with sizes for
 resizes the window. A maximized window also keeps its stored size, unless it is wider than that, or on a screen where no part of the window was (test: `maximizedOnTheSecondScreen`, with `SCREENS=2` for `headless.sh`): a file from a larger screen would lose its size there. On Wayland a window that is made smaller within the first second was made so by the system.
 
 **Splitters** (`window/main_split`, `main_split2`, `prop_split`, `prev_split`): this version has none, but older versions that open the file do. They are positions in the whole client area.
-- They say how large the panes of older versions are. Only at first are two of them also for the panels at the right, see above; what the user does with those isn't written back. `main_split` counts from the left, and `prop_split` and `prev_split` from the bottom, so each is the size of a pane and is written as it was read.
+- They say how large the panes of older versions are. Only `prop_split` is also for a panel of this one, at first, see above; what the user does with that isn't written back. `main_split` counts from the left, and `prop_split` and `prev_split` from the bottom, so each is the size of a pane and is written as it was read.
   `main_split2` also counts from the left, but the pane is at the right of it: what stays is the width of that, so the number changes with the width of the window (test: `oldWindowPrefsStay`). All are limited so that an older
   version shows no pane of no size (`OldSplit`). Opening and saving at the same size changes none of them. Those outside the stored size count as not stored (`mStoredSplit` is -1). A save then
   writes the default ones of the older versions, and for `main_split2` the width that the panel wants, not the smaller one that a small window gives it (test: `uselessSplittersAreReplaced`).

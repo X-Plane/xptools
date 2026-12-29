@@ -2898,20 +2898,32 @@ private Q_SLOTS:
 	{
 		QTest::addColumn<int>("wide");						// what is at the right
 		QTest::addColumn<QString>("where");
-		QTest::addColumn<bool>("less");						// it gets less
-		QTest::newRow("wide") << 700 << "right" << true;
-		QTest::newRow("beside each other") << 700 << "beside" << true;
-		QTest::newRow("behind each other") << 700 << "tabs" << true;
-		QTest::newRow("narrow") << 300 << "right" << false;
-		QTest::newRow("moved") << 700 << "left" << false;
-		QTest::newRow("floating") << 700 << "floating" << false;
-		QTest::newRow("closed") << 700 << "closed" << false;
+		QTest::addColumn<int>("least");
+		QTest::addColumn<int>("library");					// the user has made it so wide; 150 at first
+		QTest::addColumn<int>("gets");						// about, with 1130 for all three. 0: nothing changes
+		QTest::addColumn<int>("library_gets");
+		QTest::newRow("wide") << 700 << "right" << 0 << 150 << 392 << 150;
+		QTest::newRow("beside each other") << 700 << "beside" << 0 << 150 << 392 << 150;
+		QTest::newRow("behind each other") << 700 << "tabs" << 0 << 150 << 392 << 150;
+		QTest::newRow("wide, needs less") << 700 << "right" << 300 << 150 << 392 << 150;
+		QTest::newRow("wide, needs more") << 700 << "right" << 450 << 150 << 450 << 150;
+		QTest::newRow("wide, needs more, beside") << 700 << "beside" << 450 << 150 << 450 << 150;
+		QTest::newRow("wide, needs more than half") << 700 << "right" << 600 << 150 << 392 << 150;
+		QTest::newRow("wide library") << 600 << "right" << 450 << 350 << 450 << 230;		// it gives what is missing
+		QTest::newRow("wide library, needs less") << 600 << "right" << 300 << 350 << 312 << 350;
+		QTest::newRow("narrow") << 300 << "right" << 450 << 150 << 0 << 150;
+		QTest::newRow("moved") << 700 << "left" << 450 << 150 << 0 << 0;
+		QTest::newRow("floating") << 700 << "floating" << 450 << 150 << 0 << 150;
+		QTest::newRow("closed") << 700 << "closed" << 450 << 150 << 0 << 150;
 	}
 	void roomForContent()
 	{
 		QFETCH(int, wide);
 		QFETCH(QString, where);
-		QFETCH(bool, less);
+		QFETCH(int, least);
+		QFETCH(int, library);
+		QFETCH(int, gets);
+		QFETCH(int, library_gets);
 		struct Win : public TestWin { Win() : TestWin(kStyle, 1, 1200, 600) { } } w;
 		XWinQtImpl * im = w.mImpl;
 		w.SetMinContentSize(100, 100);
@@ -2932,17 +2944,19 @@ private Q_SLOTS:
 			if (where == "floating")	dock->setFloating(true);
 			if (where == "closed")		dock->close();
 		}
+		if (library != 150) im->resizeDocks({ lib, b }, { library, wide }, Qt::Horizontal);
 		QTest::qWait(50);
 		const int content = w.mImpl->content->width(), left = lib->width(), line = im->style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent, nullptr, im);
 		auto right = [&] { return where == "beside" ? a->width() + line + b->width() : b->width(); };
-		const int before = right();
-		if (less) QVERIFY(before > content);
-		w.LeaveRoomForContent(xwin_panel_right);
-		QCOMPARE(lib->width(), left);
-		if (less)
+		const int all = left + content + right();
+		if (gets) QVERIFY2(right() > content && (library == 150 || left > 300), qPrintable(QString("%1, %2, %3").arg(left).arg(content).arg(right())));
+		w.LeaveRoomForContent(xwin_panel_right, least);
+		const QByteArray now = QString("%1, %2, %3 of %4").arg(lib->width()).arg(im->content->width()).arg(right()).arg(all).toUtf8();
+		QVERIFY2(abs(lib->width() - (library_gets ? library_gets : left)) <= 15, now);
+		if (gets)
 		{
-			QVERIFY2(abs(right() - (before + content) * 2 / 5) <= 2 * line, qPrintable(QString("%1 of %2").arg(right()).arg(before + content)));
-			QCOMPARE(right() + im->content->width(), before + content);
+			QVERIFY2(abs(right() - gets) <= 15, now);
+			QCOMPARE(lib->width() + right() + im->content->width(), all);
 			if (where == "beside") QVERIFY(abs(b->width() * 2 - a->width() * 5) <= 10);
 		}
 		else QCOMPARE(im->content->width(), content);

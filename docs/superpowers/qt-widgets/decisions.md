@@ -1726,13 +1726,16 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Place:** the hierarchy is above the properties, as in the old window. This replaces 89. Layouts that are stored now are forgotten once (`layout_version` 5).
 - **The width at the right comes from what is in there, not from the window:** all seven tabs can be read, and the table shows the names and two objects. That is about 480 pixels at a normal text size, also on a screen of 5120.
   The columns of the table start with 18 characters instead of 20, so that this fits at 1366 too.
-- **A file from an old WED can make it wider, not narrower.** Its number was for tabs that could do with less: 342 in our example, where the last tabs need arrows. Its share of the height counts as it is.
-- **Small windows:** if the right side is wider than the map, it gets 2/5 of both. At 1366 the map has 514 and the tabs can still be read. At 1024 it is 2/5, and the last tabs need the arrows. A user's layout from a larger window is limited in the same way.
-- **A new document** gets its sizes when the system has maximized its window. Before, they were for the 1024 x 768 that it is made with.
+- **The width in a file from an old WED has no say.** That was a third of its window, without anybody having chosen it: 853 at 2560, 1700 at 5120. It is still read and written for older versions. Its share of the height counts as it is.
+- **A layout that the user has made wins,** as it is, if the window still has the size for it. Else the next rule counts for it too.
+- **Small windows:** if the right side is wider than the map, it gets 2/5 of both, or what its content needs if that is more but no more than half. So all tabs can be read at 1366, whatever the document and the layout come from; the map has 514 there in a new
+  document. If a library that the user has made wider is in the way, it gives what is missing, down to its first width. At 1024 half isn't enough: 2/5, and the last tabs need the arrows.
+- **Every document** gets its sizes for the window that it really has: after it is shown, and once more if the system maximizes it only then. Never after that, so a full screen changes nothing that the user has arranged.
+- **The layout is stored only if it isn't the one that was placed.** Else a document that was only looked at in a small window would make the panels narrow for all others. If the user also changes something there, or the size of the window, it is stored as it is; Restore Frames helps.
 - **Restore Frames** gives the sizes for the window as it is now. This replaces what 172 says about it and about the preview, which has two fifths of the height again.
 - **Panels that need more height than there is get less** and are cut off. Before, the window grew, and the file kept that as its height.
 - **What an old version sees:** the four splitters as they were. A file without them gets the old defaults, and for the right side the width that the panel wants.
-- **Reverse:** `WED_PropertyPanel::WantedWidth`, the `max` in its constructor, `XWinQtImpl::SizePanels`, `XWin::LeaveRoomForContent`; for windows that grow, `setMinimumHeight` in `XWin::SetMinContentSize` and `constrain` in `XWin::AddPanel`; the place is the side in `WED_HierarchyPanel.qt.cpp`.
+- **Reverse:** `WED_PropertyPanel::WantedWidth`, `XWinQtImpl::SizePanels`, `XWin::LeaveRoomForContent`, `XWin::WaitsForMaximize`, `mPlacedPanels` and `mFirstSize` in `WED_DocumentWindow`; for windows that grow, `setMinimumHeight` in `XWin::SetMinContentSize` and `constrain` in `XWin::AddPanel`; the place is the side in `WED_HierarchyPanel.qt.cpp`.
 
 ## 200. Which files RASTER_DATA may open (2026-12-28, old bugs in files)
 

@@ -84,6 +84,8 @@ public:
 			void			MoveTo(int inX, int inY);
 			void			Resize(int inWidth, int inHeight);			// the client size. The window isn't maximized after it.
 			void			Maximize(void);								// a hidden window: when it is shown
+			bool			WaitsForMaximize(void) const;				// it is to be maximized, but the system hasn't given it the width of the screen yet
+			bool			IsFullScreen(void) const;
 			bool			IsMaximized(void) const;					// also while it is minimized, if it was before. Or it has the full screen, as after the green button of a Mac
 			void			ForceRefresh(void);
 			void			UpdateNow(void);
@@ -171,8 +173,9 @@ public:
 			// get less than that. The window doesn't grow for them.
 			void			SetMinContentSize(int width, int height);
 			void			ShowAllPanels(void);						// back to where they were added, closed ones too, with sizes for the window as it is now
-			// Only in a window that is shown, as panels have no sizes before that. If those docked at this side are wider than the content, they get 2/5 of what both have.
-			void			LeaveRoomForContent(int side);
+			// Only in a window that is shown, as panels have no sizes before that. If those docked at this side are wider than the content, they get 2/5 of what both have,
+			// or `least` if that is more, but not more than half. For that the other side gives what it has more than at first.
+			void			LeaveRoomForContent(int side, int least);
 			string			GetPanelLayout(void) const;
 			// False if it can't be read. The panels are all there then. Not for a maximized window that is still hidden: Qt can keep a copy of the layout then, and crashes at the next one.
 			bool			SetPanelLayout(const string& layout);

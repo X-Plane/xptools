@@ -17,10 +17,10 @@ class	XWin;
 // - Another selection fills the table from the event loop, never in the message of it. A value that is being typed then goes to the object that it was typed for.
 // - Whoever does something else calls EndEdit first. That is also for Undo and Redo, with false: else the value would be saved after them, and Redo be gone.
 // - Delete it before `window` and `parent`. The archive must still be there, the other managers of the document can be gone if EndEdit was called before that. The widgets can stay longer.
-// - `width` and `share`: see XWin::AddPanel. It gets at least WantedWidth, where the window has the room.
+// - `share`: see XWin::AddPanel. Its width at first is WantedWidth.
 class WED_PropertyPanel : public GUI_Listener {
 public:
-								 WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver, int mode, int width, double share);
+								 WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver, int mode, double share);
 	virtual						~WED_PropertyPanel();
 
 	int				WantedWidth(void) const;				// all modes can be read, and the table has room for the names and two objects

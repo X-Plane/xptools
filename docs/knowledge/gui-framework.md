@@ -495,10 +495,10 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
 - **One rule for sizes, `XWinQtImpl::SizePanels`.** Each panel has the width and the share of the height that it was added with. The widest one counts for its side; who has no share gets what the
   others leave. Without a width it is the size hint of the panel. `AddPanel` and `PlacePanels` (used by `ShowAllPanels`, and for a layout that can't be read) apply it to the window as it is then, so
   Restore Frames fits a window that has another size by now. `first_layout`, Qt's state after the last `AddPanel`, only says where the panels are.
-- `LeaveRoomForContent` is for a small window: if the panels at one side are wider than the content, they get 2/5 of what both have. Call it after `Show()`; before that a stored layout has no sizes.
+- `LeaveRoomForContent` is for a small window: if the panels at one side are wider than the content, they get 2/5 of what both have, or what they need at least if that is more but no more than half. The other side gives what is missing for that, down to its first width. Call it after `Show()`; before that a stored layout has no sizes.
   It doesn't cap a side that is narrower, so a layout of the user in a window that is large enough stays.
 - **Don't restore a layout into a maximized window that is still hidden.** If it doesn't fit there, Qt keeps a copy for when the window is larger (`QMainWindowLayout::restoredState`, seen in 6.12.1). The next `restoreState`
-  deletes the items in that copy, and Qt crashes when it lays out the window. So the window of a new document gets its layout after `Show()`. One with a stored size does so before, as `Maximize` comes later there.
+  deletes the items in that copy, and Qt crashes when it lays out the window. So WED places the panels after `Show()`.
 - With `behind`, the id of another panel, the new one becomes a tab with that one, which stays in front. It goes where the other one is, and side, width and share
   don't count. Restore Frames brings back the tab too, and which one is in front. WED has none that starts so today.
 - **The window doesn't grow for its panels.** Qt would make it as high as their least heights together: three below each other made a window of 400 rows 482 high, and that was stored as the user's.

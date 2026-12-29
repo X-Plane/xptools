@@ -69,10 +69,11 @@ private:
 	void			PlacePanels(void);				// as the user left them, else as they are at first. In both cases with room for the map
 
 	int							mStoredSplit[4];		// library, map, properties, library preview: positions in the window with its panels, or -1 if none is stored.
-														// Older versions have splitters there. The second and third also say how large the panels at the right are at first.
+														// Older versions have splitters there. The third also says how high the properties are at first.
 	int							mOldSplitRoom[4];		// what each of these left up to the next one or the edge, when the document was opened
-	int							mFirstSize[2];			// of a new document's window, until the system has maximized it; else 0
 	WED_Document *				mDocument;
+	string						mPlacedPanels;			// their layout before the user changed anything
+	int							mFirstSize[2];			// while the window waits for the system to maximize it; else 0
 	WED_MapPane *				mMapPane;
 	WED_MapPreviewPane *		mMapPreviewPane;
 	WED_MapPreviewWindow *		mMapPreviewWindow;

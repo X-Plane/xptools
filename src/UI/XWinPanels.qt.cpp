@@ -192,28 +192,41 @@ void	XWinQtImpl::SizePanels(void)
 	}
 }
 
-void	XWinQtImpl::PlacePanels(void)
+void	XWinQtImpl::ShowAsAtFirst(void)
 {
 	restoreState(first_layout, layout_version);
 	SizePanels();
 }
 
-void	XWin::LeaveRoomForContent(int side)
+void	XWin::LeaveRoomForContent(int side, int least)
 {
 	XWinQtImpl * im = mImpl;
 	XWinQtKeep keep(im);
-	QList<QDockWidget *> docks;
-	QRect all;
+	struct Side { QList<QDockWidget *> docks; QRect all; int first = 0; } sides[2];
 	for (const XWinQtImpl::Panel& p : im->panels)
-		if (!p.dock->isHidden() && !p.dock->isFloating() && !IsCovered(p.dock) && im->dockWidgetArea(p.dock) == (side == xwin_panel_left ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea))
-		{
-			docks << p.dock;
-			all |= p.dock->geometry();
-		}
-	const int width = all.width(), room = im->content->width();
-	if (width <= room) return;
+		if (!p.dock->isHidden() && !p.dock->isFloating() && !IsCovered(p.dock))
+			for (int s : { xwin_panel_left, xwin_panel_right })
+				if (im->dockWidgetArea(p.dock) == (s == xwin_panel_left ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea))
+				{
+					Side& to = sides[s != side];
+					to.docks << p.dock;
+					to.all |= p.dock->geometry();
+					to.first = max(to.first, p.width);
+				}
+	const int width = sides[0].all.width(), other = sides[1].all.width();
+	int both = width + im->content->width();
+	if (width * 2 <= both) return;
+	const int gives = max(0, min(2 * least - both, other - sides[1].first));
+	both += gives;
+	const int gets[2] = { least * 2 <= both ? max(least, both * 2 / 5) : both * 2 / 5, other - gives };
+	QList<QDockWidget *> docks;
 	QList<int> widths;
-	for (const QDockWidget * dock : docks) widths << dock->width() * ((width + room) * 2 / 5) / width;		// they can also be beside each other
+	for (int s = 0; s < 2; ++s)
+		for (QDockWidget * dock : sides[s].docks)
+		{
+			docks << dock;
+			widths << dock->width() * gets[s] / sides[s].all.width();		// they can also be beside each other
+		}
 	im->resizeDocks(docks, widths, Qt::Horizontal);
 	im->PanelsChanged();
 }
@@ -222,7 +235,7 @@ void	XWin::ShowAllPanels(void)
 {
 	XWinQtImpl * im = mImpl;			// an editor that loses the focus saves, and this XWin may be gone then
 	XWinQtKeep keep(im);
-	im->PlacePanels();
+	im->ShowAsAtFirst();
 	im->PanelsChanged();
 	im->SettlePanels(true);
 }
@@ -241,7 +254,7 @@ bool	XWin::SetPanelLayout(const string& layout)
 	bool complete = true;
 	for (const XWinQtImpl::Panel& p : im->panels)	complete &= im->dockWidgetArea(p.dock) != Qt::NoDockWidgetArea;
 	for (QToolBar * strip : im->strips)				complete &= !strip || im->toolBarArea(strip) != Qt::NoToolBarArea;
-	if (!complete) im->PlacePanels();
+	if (!complete) im->ShowAsAtFirst();
 	im->PanelsChanged();
 	im->SettlePanels(true);
 	return complete;

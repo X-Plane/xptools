@@ -2025,11 +2025,13 @@ struct Panels {
 		return all;
 	}
 	int			Wanted(void) const	{ return properties->widget()->sizeHint().width(); }
-	bool		IsWide(int stored) const					// the right side: as it needs or as stored, or 2/5 if that is more than the map has
+	bool		TabsInView(void) const						// all seven, without the arrows
 	{
-		const int wished = max(stored, Wanted()), both = im->content->width() + properties->width();
-		return abs(properties->width() - (wished * 2 <= both ? wished : both * 2 / 5)) <= 1;
+		const QTabBar * tabs = properties->widget()->findChild<QTabBar *>("mode");
+		for (int n = 0; n < tabs->count(); ++n) if (!tabs->rect().contains(tabs->tabRect(n))) return false;
+		return tabs->count() == 7 && tabs->width() >= tabs->sizeHint().width();
 	}
+	bool		IsWanted(void) const	{ return TabsInView() && abs(properties->width() - Wanted()) <= 1; }		// as wide as what is in there needs, and no wider
 	bool		AllInside(void) const						// and none lies on another one
 	{
 		for (QDockWidget * d : All())
@@ -2695,12 +2697,12 @@ struct PropertyPanel : public Properties {
 	WED_PropertyPanel *		panel;
 	int						resets = 0;
 
-	explicit PropertyPanel(const Doc& d, int width = 400, int start = tab_Selection)
+	explicit PropertyPanel(const Doc& d, int start = tab_Selection)
 	{
 		doc = d;
 		const int bounds[4] = { 50, 50, 850, 650 };
 		window = new TestWindow(bounds);
-		panel = new WED_PropertyPanel(window, &commands, d.d->GetArchive(), d.d, start, width, 0);
+		panel = new WED_PropertyPanel(window, &commands, d.d->GetArchive(), d.d, start, 0);
 		In(ImplOf(window)->findChild<QDockWidget *>("properties"));
 		QObject::connect(model, &QAbstractItemModel::modelReset, table, [this] { ++resets; });
 	}
@@ -14550,13 +14552,13 @@ private Q_SLOTS:
 		QVERIFY(asked.empty() && dropped.empty());
 	}
 
-	void	OpenStored(Doc& doc, int width, int height, int split2, int prop_split, const char * layout = nullptr)		// null: that of the last window
+	void	OpenStored(Doc& doc, int width, int height, int split2, int prop_split, const char * layout = nullptr, bool maximized = false)		// layout null: that of the last window
 	{
 		doc.d->Save();
 		const string file = doc.File();
 		CloseAll();
 		if (layout) GUI_SetPrefString("qt", "document_panels", layout);
-		SetPrefs(file, { { "window/x_loc", "20" }, { "window/y_loc", APL ? to_string(height + 40) : "20" }, { "window/width", to_string(width) }, { "window/height", to_string(height) }, { "window/maximized", "0" },
+		SetPrefs(file, { { "window/x_loc", "20" }, { "window/y_loc", APL ? to_string(height + 40) : "20" }, { "window/width", to_string(width) }, { "window/height", to_string(height) }, { "window/maximized", maximized ? "1" : "0" },
 						 { "window/main_split", "204" }, { "window/main_split2", to_string(split2) }, { "window/prop_split", to_string(prop_split) }, { "window/prev_split", "133" } });
 		Open(doc);
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
@@ -14568,9 +14570,9 @@ private Q_SLOTS:
 		QTest::addColumn<QSize>("size");
 		QTest::addColumn<int>("split2");
 		QTest::addColumn<int>("prop_split");
-		QTest::newRow("as wide as stored") << "" << QSize(1750, 950) << 1100 << 475;
+		QTest::newRow("wide in the file") << "" << QSize(1750, 950) << 1100 << 475;
 		QTest::newRow("low properties") << "" << QSize(1750, 950) << 1100 << 300;
-		QTest::newRow("at least as wide as they need") << "" << QSize(1750, 950) << 1400 << 475;
+		QTest::newRow("narrow in the file") << "" << QSize(1750, 950) << 1400 << 475;
 		QTest::newRow("layout from before the hierarchy had a panel") << "AAAA/wAAAAL9AAAAAQAAAAAAAAEsAAADhPwCAAAAAvsAAAAOAGwAaQBiAHIAYQByAHkBAAAAFwAAAbEAAACeAP////sAAAAeAGwAaQBiAHIAYQByAHkAXwBwAHIAZQB2AGkAZQB3AQAAAc4AAAHNAAAAeAD///8AAAQmAAADhAAAAAQAAAAEAAAACAAAAAj8AAAAAgAAAAAAAAABAAAAFABzAHQAcgBpAHAAXwBsAGUAZgB0AwAAAAD/////AAAAAAAAAAAAAAABAAAAAQAAABYAcwB0AHIAaQBwAF8AcgBpAGcAaAB0AgAAAAD/////AAAAAAAAAAA=" << QSize(1750, 950) << 1400 << 475;
 		QTest::newRow("small") << "" << QSize(1000, 600) << 700 << 300;
 		QTest::newRow("small, low properties") << "" << QSize(1000, 600) << 700 << 230;
@@ -14589,7 +14591,8 @@ private Q_SLOTS:
 		const double share = double(prop_split) / size.height();
 		VERIFY_PLACES(p.AtFirst(share));
 		const int left = p.library->width();
-		VERIFY_PLACES((left == 300 || size.width() < 1100) && p.IsWide(size.width() - split2));
+		if (size.width() > 1100)	VERIFY_PLACES(left == 300 && p.IsWanted() && p.im->content->width() >= 850);
+		else						VERIFY_PLACES(p.im->content->width() >= 350 && p.properties->width() >= 230);
 		const QString first = p.Places();
 		for (QDockWidget * dock : p.All())
 		{
@@ -14616,25 +14619,30 @@ private Q_SLOTS:
 	{
 		QTest::addColumn<int>("width");
 		QTest::addColumn<int>("height");
-		QTest::addColumn<int>("split2");					// 1700: from a window of 2560
+		QTest::addColumn<int>("stored");					// the width in the file; the screen may have less
 		QTest::addColumn<int>("made");						// the layout is one of the user, from a window of this width. 0: none
+		QTest::addColumn<int>("library");					// so wide the user has made it, and the right side takes all but 200 of the rest
 		QTest::addColumn<int>("content");					// at least so wide
+		QTest::addColumn<bool>("tabs");						// all can be read
 		QTest::addColumn<bool>("table");					// has five rows
-		QTest::newRow("1366") << 1366 << 768 << 1700 << 0 << 500 << true;
-		QTest::newRow("1366, the user's layout") << 1366 << 768 << 1700 << 1750 << 500 << true;
-		QTest::newRow("1366, wide") << 1366 << 768 << 600 << 0 << 590 << true;
-		QTest::newRow("1024") << 1024 << 640 << 1700 << 0 << 380 << true;
-		QTest::newRow("1024, the user's layout") << 1024 << 640 << 1700 << 1750 << 380 << true;
-		QTest::newRow("800") << 800 << 550 << 1700 << 0 << 240 << false;
-		QTest::newRow("800, the user's layout") << 800 << 550 << 1700 << 1020 << 240 << false;
+		QTest::newRow("1366") << 1366 << 768 << 1366 << 0 << 0 << 500 << true << true;
+		QTest::newRow("1366, a file from 2560") << 1366 << 768 << 2560 << 0 << 0 << 500 << true << true;
+		QTest::newRow("1366, the user's layout") << 1366 << 768 << 1366 << 1750 << 300 << 470 << true << true;
+		QTest::newRow("1366, the user's layout, wide library") << 1366 << 768 << 1366 << 1750 << 700 << 470 << true << true;
+		QTest::newRow("1024") << 1024 << 640 << 1024 << 0 << 0 << 380 << false << true;
+		QTest::newRow("1024, the user's layout") << 1024 << 640 << 1024 << 1750 << 300 << 380 << false << true;
+		QTest::newRow("800") << 800 << 550 << 800 << 0 << 0 << 240 << false << false;
+		QTest::newRow("800, the user's layout") << 800 << 550 << 800 << 1020 << 300 << 240 << false << false;
 	}
 	void rightPanelsOnSmallScreen()							// The map keeps the most. The window is only made as if the screen had that size.
 	{
 		QFETCH(int, width);
 		QFETCH(int, height);
-		QFETCH(int, split2);
+		QFETCH(int, stored);
 		QFETCH(int, made);
+		QFETCH(int, library);
 		QFETCH(int, content);
+		QFETCH(bool, tabs);
 		QFETCH(bool, table);
 		NEED_SCREEN(max(width, made), height);
 		GUI_SetPrefString("qt", "document_panels", "");
@@ -14645,13 +14653,15 @@ private Q_SLOTS:
 			OpenStored(doc, made, height, made * 2 / 3, height / 2);
 			if (QTest::currentTestFailed()) return;
 			const Panels p(doc);
-			p.im->resizeDocks({ p.properties }, { made - 600 }, Qt::Horizontal);
-			QTRY_COMPARE(p.properties->width(), made - 600);
+			p.im->resizeDocks({ p.library }, { library }, Qt::Horizontal);
+			p.im->resizeDocks({ p.properties }, { made - 300 - library }, Qt::Horizontal);
+			QTRY_VERIFY(p.library->width() == library && p.properties->width() == made - 300 - library);
 		}
-		OpenStored(doc, width, height, split2, height / 2);
+		OpenStored(doc, stored, height, stored * 2 / 3, height / 2);
 		if (QTest::currentTestFailed()) return;
 		const Panels p(doc);
-		auto fits = [&] { return p.AllInside() && p.im->QWidget::width() == width && p.im->content->width() >= content; };
+		if (stored > width) width = p.im->QWidget::width();	// what the screen has room for. With WIDE=1366 for headless.sh it is that.
+		auto fits = [&] { return p.AllInside() && p.im->QWidget::width() == width && p.im->content->width() >= content && (!tabs || p.TabsInView()); };
 		VERIFY_PLACES(fits());
 		doc.Select("Hangar");
 		QTest::qWait(50);
@@ -14709,23 +14719,154 @@ private Q_SLOTS:
 			doc.w->DispatchHandleCommand(wed_RestorePanes);
 			QTest::qWait(50);
 		}
-		auto good = [&]
-		{
-			const QTabBar * tabs = Properties(doc).mode;
-			if (p.im->width() >= 1366)
-				for (int n = 0; n < tabs->count(); ++n) if (!tabs->rect().contains(tabs->tabRect(n))) return false;
-			return tabs->count() == 7 && p.AtFirst() && p.IsWide(0);
-		};
-		VERIFY_PLACES(good());
+		if (p.im->width() >= 1366)	VERIFY_PLACES(p.AtFirst() && p.IsWanted());
+		else						VERIFY_PLACES(p.AtFirst() && p.im->content->width() >= 380);
 		doc.w->Resize(1000, 560);							// Restore Frames is for the window as it is now
 		QTRY_VERIFY(!p.im->isMaximized() && p.im->QWidget::width() == 1000);
 		QTest::qWait(100);
 		doc.w->DispatchHandleCommand(wed_RestorePanes);
 		QTest::qWait(50);
-		VERIFY_PLACES(p.AtFirst() && p.IsWide(0));
-		p.library->close();
-		p.im->showMaximized();								// that is no new document any more
+		VERIFY_PLACES(p.AtFirst() && p.im->content->width() >= 350);
+	}
+
+	void maximizedPanels_data()
+	{
+		QTest::addColumn<int>("stored");
+		QTest::addColumn<int>("right");						// the user has made it so wide. 0: he hasn't
+		QTest::newRow("smaller") << 1280 << 0;
+		QTest::newRow("smaller, the user's layout") << 1280 << 600;
+		QTest::newRow("larger") << 2560 << 0;
+		QTest::newRow("larger, the user's layout") << 2560 << 600;
+	}
+	void maximizedPanels()									// of a document that was stored as maximized, on another screen. What counts is the size that it gets here.
+	{
+		QFETCH(int, stored);
+		QFETCH(int, right);
+		NEED_SCREEN(1750, 800);
+		GUI_SetPrefString("qt", "document_panels", "");
+		Doc doc = NewDoc();
+		if (right)
+		{
+			OpenStored(doc, 1740, 750, 1160, 375);
+			if (QTest::currentTestFailed()) return;
+			const Panels p(doc);
+			p.im->resizeDocks({ p.properties }, { right }, Qt::Horizontal);
+			QTRY_COMPARE(p.properties->width(), right);
+		}
+		OpenStored(doc, stored, 750, stored * 2 / 3, 375, nullptr, true);
+		if (QTest::currentTestFailed()) return;
+		const Panels p(doc);
 		QTRY_VERIFY(p.im->isMaximized() && p.im->width() >= p.im->screen()->availableGeometry().width() - 2);
+		QTest::qWait(100);
+		if (right)	VERIFY_PLACES(p.AllInside() && p.properties->width() == right);
+		else		VERIFY_PLACES(p.AtFirst() && p.IsWanted());
+	}
+
+	void userLayoutComesBack_data()
+	{
+		QTest::addColumn<QString>("panel");
+		for (const char * p : { "library", "properties" }) QTest::newRow(p) << p;
+	}
+	void userLayoutComesBack()								// in the same window as it was, also if it leaves little for the map or the tabs
+	{
+		QFETCH(QString, panel);
+		GUI_SetPrefString("qt", "document_panels", "");
+		SetDefaultWindow(1000, 560);
+		Doc doc = NewDoc();
+		QTest::qWait(300);
+		{
+			const Panels p(doc);
+			p.im->resizeDocks({ panel == "library" ? p.library : p.properties }, { 550 }, Qt::Horizontal);
+			QTest::qWait(100);
+		}
+		const QString made = Panels(doc).Places();
+		QVERIFY2(Panels(doc).im->content->width() < 250, qPrintable(made));
+		doc.d->Save();
+		for (int n = 0; n < 2; ++n)
+		{
+			CloseAll();
+			Open(doc);
+			QTest::qWait(300);
+			QCOMPARE(Panels(doc).Places(), made);
+		}
+	}
+
+	void panelsStayInTheSession_data()
+	{
+		QTest::addColumn<int>("stored");					// 0: a new document
+		QTest::addColumn<bool>("early");
+		QTest::addColumn<bool>("full");
+		for (int stored : { 0, 900 })
+			for (bool early : { false, true })
+				for (bool full : { false, true })
+					QTest::addRow("%s%s%s", stored ? "stored" : "new", early ? ", maximized inside of Show()" : "", full ? ", full screen" : "") << stored << early << full;
+	}
+	void panelsStayInTheSession()							// The window can get other sizes later. That is no reason to put the panels back where they were at the opening.
+	{
+		QFETCH(int, stored);
+		QFETCH(bool, early);
+		QFETCH(bool, full);
+		GUI_SetPrefString("qt", "document_panels", "");
+		auto fills = [](const Doc& doc) { const XWinQtImpl * im = ImplOf(doc.w); return im->isMaximized() && im->width() >= im->screen()->availableGeometry().width() - 2; };
+		SetDefaultWindow(0, 0);
+		Doc doc = NewDoc();
+		QTRY_VERIFY(fills(doc));
+		QTest::qWait(300);
+		// As the Mac does it, and Windows may: the size comes before Show() returns
+		struct Early : QObject {
+			QSize	size;
+			int		sent = 0;
+			bool	eventFilter(QObject * o, QEvent * e) override
+			{
+				QWindow * w = qobject_cast<QWindow *>(o);
+				if (e->type() != QEvent::Show || !w || !w->isTopLevel() || !w->windowStates().testFlag(Qt::WindowMaximized)) return false;
+				++sent;
+				QWindowSystemInterface::handleGeometryChange<QWindowSystemInterface::SynchronousDelivery>(w, QRect(w->position(), size));
+				return false;
+			}
+		} maximize;
+		maximize.size = ImplOf(doc.w)->QWidget::size();
+		if (stored)
+		{
+			doc.d->Save();
+			const string file = doc.File();
+			CloseAll();
+			SetPrefs(file, { { "window/width", to_string(stored) }, { "window/height", "500" }, { "window/prop_split", "250" }, { "window/maximized", "1" } });
+		}
+		else CloseAll();
+		GUI_SetPrefString("qt", "document_panels", "");
+		SetDefaultWindow(0, 0);
+		if (early) qApp->installEventFilter(&maximize);
+		if (stored)	Open(doc);
+		else		doc = NewDoc();
+		qApp->removeEventFilter(&maximize);
+		QCOMPARE(maximize.sent, early ? 1 : 0);
+		QTRY_VERIFY(fills(doc));
+		QTest::qWait(300);
+		const Panels p(doc);
+		VERIFY_PLACES(p.AtFirst());
+		p.library->close();
+		QTest::qWait(50);
+		if (early)											// the Mac and Windows tell another size before they say that the window isn't maximized any more
+		{
+			QWindow * w = p.im->windowHandle();
+			QWindowSystemInterface::handleGeometryChange<QWindowSystemInterface::SynchronousDelivery>(w, QRect(w->position(), maximize.size - QSize(300, 200)));
+			QVERIFY(p.im->isMaximized() && !p.library->isVisible());
+			QTest::qWait(50);
+		}
+		if (full)
+		{
+			p.im->showFullScreen();
+			QTRY_VERIFY(p.im->isFullScreen());
+			QTest::qWait(300);
+			QVERIFY(!p.library->isVisible());
+		}
+		p.im->showNormal();
+		QTRY_VERIFY(!p.im->isMaximized() && !p.im->isFullScreen());
+		QTest::qWait(300);
+		QVERIFY(!p.library->isVisible());
+		p.im->showMaximized();
+		QTRY_VERIFY(fills(doc));
 		QTest::qWait(300);
 		QVERIFY(!p.library->isVisible());
 	}
@@ -16856,7 +16997,7 @@ private Q_SLOTS:
 		const int bounds[4] = { 50, 50, 650, 850 };
 		TestWindow window(bounds);
 		window.AddPanel("library", "Library", xwin_panel_left, 300, new QWidget);
-		WED_HierarchyPanel panel(&window, doc.w, archive, doc.d, 300);		// one that does only what is timed here. The document's window has six tables more.
+		WED_HierarchyPanel panel(&window, doc.w, archive, doc.d);		// one that does only what is timed here. The document's window has six tables more.
 		archive->RemoveListener(&panel);
 		QDockWidget * dock = ImplOf(&window)->findChild<QDockWidget *>("hierarchy");
 		QTreeView * list = dock->findChild<QTreeView *>();
@@ -23378,7 +23519,7 @@ private Q_SLOTS:
 		const int bounds[4] = { 50, 50, 650, 850 };
 		TestWindow * window = new TestWindow(bounds);
 		window->AddPanel("library", "Library", xwin_panel_left, 300, new QWidget);
-		WED_HierarchyPanel * panel = new WED_HierarchyPanel(window, &commands, doc.d->GetArchive(), doc.d, 300);
+		WED_HierarchyPanel * panel = new WED_HierarchyPanel(window, &commands, doc.d->GetArchive(), doc.d);
 		QPointer<QDockWidget> dock = ImplOf(window)->findChild<QDockWidget *>("hierarchy");
 		QTreeView * list = dock->findChild<QTreeView *>();
 		WED_HierarchyModel * model = static_cast<WED_HierarchyModel *>(list->model());
@@ -23738,7 +23879,7 @@ private Q_SLOTS:
 		QFETCH(int, mode);
 		Doc doc = NewDoc();
 		FILL(doc);
-		PropertyPanel p(doc, 400, mode);
+		PropertyPanel p(doc, mode);
 		PANEL(p);
 		QCOMPARE(p.mode->currentIndex(), mode);
 		QCOMPARE(p.texture->isVisible(), mode == tab_Texture);
@@ -25588,8 +25729,9 @@ private Q_SLOTS:
 
 	void libraryLayoutOfLargerWindow()
 	{
-		const int width = min(1500, QGuiApplication::primaryScreen()->availableGeometry().width() - 50), panel = min(900, width - 350);
+		const int width = min(1500, QGuiApplication::primaryScreen()->availableGeometry().width() - 50), panel = min(700, width - 650);
 		QVERIFY(panel > 300);
+		GUI_SetPrefString("qt", "document_panels", "");
 		Doc doc = NewDoc();
 		FILL(doc);
 		const string file = doc.File();
@@ -26077,7 +26219,7 @@ private Q_SLOTS:
 		{
 			const int old = prefs[0].toInt() - prefs[2].toInt(), line = qApp->style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent);
 			QVERIFY2(abs(old - Panels(doc).Wanted()) <= line, qPrintable(QString("%1 in an older version, %2 here").arg(old).arg(panes)));
-			VERIFY_PLACES(Panels(doc).IsWide(0));
+			if (ImplOf(doc.w)->width() >= 1366) VERIFY_PLACES(Panels(doc).IsWanted());
 		}
 		for (int n = 0; n < 2; ++n)
 		{
