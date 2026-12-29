@@ -46,6 +46,8 @@ struct DSF_LeftOut {
 	int		points = 0;				// outside of a road or a ring
 	int		zones = 0;				// exclusion zones
 	int		forests = 0, facades = 0;	// Imported, but with a fill mode or walls that WED doesn't know. They are an area and have the first wall now.
+	map<string, int>	refused;	// DSFs that couldn't be read at all, with the error of DSFLib. Only WED_SceneryImport fills this: the others stop at the first one.
+	bool	replaced = false;		// the refused ones are where the next export writes
 	string	Text(void) const;		// for the user, empty if there is nothing to tell
 };
 // Shows that text, if there is one. Only call it when no command is open.

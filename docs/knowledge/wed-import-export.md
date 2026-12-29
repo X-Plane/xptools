@@ -365,7 +365,7 @@ The import knows no panes: it gives back the IDs of the groups it has made, and 
 - **`LOG_MSG` is an `if` without braces,** so an `else` behind it belongs to it.
 - **What is left out is counted** in a `DSF_LeftOut`, apart from forests and facades that came in with another fill or wall, and `WED_TellLeftOut` shows it once for all files, after the command is committed; the Gateway's dialog does it after it has closed. New code that skips something
   has to count it (`CountLeftOut`) and log it, with its type and with `Where`: that gives the place, unless the place is what is wrong, and the line of a text (`DSF_Importer::line`, set by `Text2DSFWithWriter`; 0 for a binary DSF). One fault counts once: what is wrong inside a polygon is only counted in `EndPolygon`, if the polygon stays (`CountFaults`), and shape points
-  not at all if an end of a road follows. Import Roads doesn't count what is outside of its zones, nor polygons of an undefined type. What the filter for airports hides isn't counted, as `WED_SceneryImport` reads each DSF once per airport. Rasters are only logged.
+  not at all if an end of a road follows. Import Roads doesn't count what is outside of its zones, nor polygons of an undefined type. What the filter for airports hides isn't counted, as `WED_SceneryImport` reads each DSF once per airport. A DSF that it can't read is only left out, and named in the message (`DSF_LeftOut::refused`, decision 235). Rasters are only logged.
 - It reads the zip with minizip and not `FileSet_Open`: that also takes tarballs, returns null for a file it can't unpack, ignores checksums, and asks for as much memory as the zip says.
 
 `WED_DoImportExtracts` (GATEWAY_IMPORT_FEATURES) is LR's bulk loader for Global Airports. It

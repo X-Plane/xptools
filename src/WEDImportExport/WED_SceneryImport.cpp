@@ -32,12 +32,15 @@
 #include "WED_AptIE.h"
 #include "AptIO.h"
 #include "WED_DSFImport.h"
+#include "DSFLib.h"
 #include "WED_MetadataUpdate.h"
 
 #include "WED_Airport.h"
 #include "WED_ExclusionZone.h"
 #include "WED_Group.h"
 #include "WED_Thing.h"
+#include "WED_Archive.h"
+#include "ILibrarian.h"
 
 #include <sstream>
 #include <iostream>
@@ -45,6 +48,10 @@
 bool WED_SceneryImport(string scn_path, WED_Thing* wrl, bool limited, DSF_LeftOut& left_out)
 {
     vector<WED_Airport*> apts;
+    auto check = [&](const string& path, int result)        // each DSF is read several times
+    {
+        if (result != dsf_ErrOK) left_out.refused[path] = result;
+    };
 
     WED_ImportOneAptFile(scn_path + DIR_STR + "apt.dat", wrl, &apts);
 
@@ -68,10 +75,18 @@ bool WED_SceneryImport(string scn_path, WED_Thing* wrl, bool limited, DSF_LeftOu
         vector<string> icao_list;
         icao_list.push_back(id);
         for (auto& d : dsf)
-            DSF_Import_Partial(d.c_str(), a, dsf_filter_all - dsf_filter_exclusion, all_bounds, icao_list, &left_out);
+            check(d, DSF_Import_Partial(d.c_str(), a, dsf_filter_all - dsf_filter_exclusion, all_bounds, icao_list, &left_out));
     }
     for (auto& d : dsf)
-        DSF_Import_Partial(d.c_str(), wrl, "", &left_out);
+        check(d, DSF_Import_Partial(d.c_str(), wrl, "", &left_out));
+
+    if (!left_out.refused.empty())
+    {
+        string own("Earth nav data");
+        WED_GetLibrarian(wrl->GetArchive()->GetResolver())->LookupPath(own);
+        const file_id_t a = FILE_get_id(own.c_str()), b = FILE_get_id(scn_path.c_str());
+        left_out.replaced = a.second || b.second ? a == b : own == scn_path;
+    }
 
     // now try to match the exclusions with the (exclusion-less) airports we got, by geographic overlap.
     // This may leave some at the world level, despite being part of a nearby airport or associate with the wrong 

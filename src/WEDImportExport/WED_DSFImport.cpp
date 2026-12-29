@@ -1575,7 +1575,22 @@ string DSF_LeftOut::Text(void) const
 		text += (facades == 1 ? "1 facade has" : to_string(facades) + " facades have") + " unknown walls. They were set to Wall 1.\n";
 	if(!text.empty())
 		text += "WED_Log.txt has the details.";
-	return text;
+	if(refused.empty()) return text;
+
+	string files = refused.size() == 1 ? "This file could not be imported as a DSF:\n" : to_string(refused.size()) + " files could not be imported as a DSF:\n";
+	int listed = 0;
+	for(auto& f : refused)
+	{
+		if(++listed > 10)
+		{
+			files += "and " + to_string(refused.size() - 10) + " more\n";
+			break;
+		}
+		files += f.first + " (" + dsfErrorMessages[f.second] + ")\n";
+	}
+	if(replaced)
+		files += string("\nExporting this package can replace ") + (refused.size() == 1 ? "it. If you still need it, copy it" : "them. If you still need them, copy them") + " to another folder first.\n";
+	return files + (text.empty() ? "" : "\n") + text;
 }
 
 void WED_TellLeftOut(const DSF_LeftOut& left_out)

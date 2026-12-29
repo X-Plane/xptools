@@ -2053,3 +2053,11 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** 2^28 points in all commands, 2^28 numbers in all pools, and 1 GB out of a 7z. They are counted before the first callback and before the memory is taken. One new error, `dsf_ErrTooLarge`.
 - **Why these:** the largest of 7210 real files has 3.6 million points in its commands. So the limits are far from real files, and what is under them still ends.
 - **Reverse:** `max_points`, `max_numbers` and `max_unpacked` in `DSFLib.cpp`.
+
+## 235. A scenery with a damaged DSF is imported without it, and WED says which one (2026-12-29, old bugs in files)
+
+- **Question:** Import Scenery and "try recovering scenery" ignored the error of a DSF. Its things were missing, and the next export wrote a new DSF in its place, perhaps over the only copy.
+- **Choice:** all good files are imported. One message at the end names each refused file once, with its error. If they are in the folder of this package, it says that an export can replace them and that they should be copied first.
+- **Why the export doesn't ask:** it would have to remember the files over saving and opening, in the document or by reading all DSFs again. The message comes when the user learns of the damage.
+- **What the export does there:** it replaces `+xx+yyy.dsf` if the document has something in that tile, and leaves it alone otherwise. It only deletes files that this document has exported itself.
+- **Reverse:** `refused` and `replaced` in `DSF_LeftOut`, `check` in `WED_SceneryImport.cpp`.

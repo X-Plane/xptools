@@ -296,8 +296,7 @@ From source, 2026-12-28; all of it is older than the message after an import (`D
 - polygons of a kind WED doesn't know, such as `.bch`: `BeginPolygon` falls through all kinds;
 - a ring without points in a polygon that has others (nothing visible is lost);
 - roads with more than two curve points in a row: `EndSegment` only has a `DebugAssert`, so that side stays without a shape;
-- Import Scenery: things of an airport that the DSF's filter names, but that `apt.dat` doesn't have;
-- Import Scenery, and opening a package that has only exported files: `WED_SceneryImport` ignores the result of `DSF_Import_Partial`, so a DSF that can't be read is missing. Look at this one first.
+- Import Scenery: things of an airport that the DSF's filter names, but that `apt.dat` doesn't have.
 
 See [wed-import-export.md](knowledge/wed-import-export.md).
 
