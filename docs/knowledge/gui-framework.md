@@ -369,6 +369,9 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   - The style is `XQtStyle`, a `QProxyStyle` round Fusion, set for the whole application in `XQt_Init`. On a dark base it draws the frame of check boxes and
     radio buttons in a grey between base and text, or in the colour of the text if disabled, also in lists, tables and menus. Fusion's own is a shade of the window's colour, which nobody sees there,
     and no palette role changes only that. In light mode, with the focus and with high contrast all is Fusion's. The proxy has no `name()`; its `baseStyle()` has.
+  - `XQtStyle` also answers 0 to `SH_ComboBox_Popup`, for all combo boxes (decision 250). With Fusion's 1 a list has all its rows and is as high as `availableGeometry`. On Wayland that is the whole screen, as no program is told about
+    the desktop's panels, and KWin moves such a list up until it ends above the panel: the first rows are off the screen. With 0 `maxVisibleItems` counts (10, if the box says nothing else), as in the styles of Windows. The Mac's style answers 1, and there Qt knows about the Dock.
+    A `QProxyStyle` without a base, as in the tests, is round plain Fusion and has the old list.
   - D-Bus is a static library, so the programs need no more from the system. Two Qt features are switched off in `conanfile.py`; it says why.
 - **The shared context may have no framebuffer.** On Linux (EGL, Wayland and X11) its offscreen surface has none, so drawing,
   clearing and reading pixels fail with GL error 1286 unless a framebuffer object is bound. Windows does not show this.

@@ -2128,6 +2128,18 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** the size is calculated from the points, as when an object is read. So most terrains have cm now, always. On many systems they had mm by chance, which makes no difference for a terrain.
 - **Reverse:** `get_minmax` and `use_metalness` in `WED_ExportTerrObj`.
 
+## 250. Lists of combo boxes are lists, not menus as high as the screen (2026-12-29, user's review)
+
+- **Question:** the list of Line Attributes was cut off at the top of the screen, on KDE with Wayland and a panel. Fusion shows such a list as a menu with all rows, as high as the screen; on Wayland Qt doesn't know about the panel, and KWin moves the list up by the panel's height.
+  Seen again in a virtual KWin with a panel of 60: a list of 1200 began 60 above the screen.
+- **Choice:** `XQtStyle`, WED's style on Linux, answers 0 to `SH_ComboBox_Popup`. So every list is below or above its box, with a scroll bar and `maxVisibleItems` rows. The boxes with long lists, in the properties and of the library's packs, ask for 20 rows instead of Qt's 10.
+- **Why 20:** about 480 high with pictures of lines, so there is room below or above any cell on a screen of 1200 with a panel. On a lower one the list can cover the cell, but stays on the screen.
+- **Windows and the Mac:** they have their own styles, not Fusion. Those of Windows answer 0 already, so there only the 10 rows become 20. The Mac's answers 1 and shows a menu over the box, as each Mac program does, and Qt knows how much room the Dock leaves. That stays.
+- **Not chosen:** a style sheet with `combobox-popup: 0`, as a style sheet changes how the box is drawn; a smaller maximum height for the menu, as its place would still be a guess on Wayland.
+- **`WED_SecondClick` stays:** the second press of a double click now comes beside the list, where Qt closes it, and decision 161 wants it open. On the Mac, and where there is no room, the list still covers the cell.
+- **Who notices:** on Linux lists no longer lie over their box, have a scroll bar instead of arrows, and mark the current choice by its color only, without a check mark.
+- **Reverse:** `XQtStyle::styleHint`, and `setMaxVisibleItems` in `MakeChoices` and `WED_LibraryPanel`.
+
 ## 270. What else went with the old property panes (2026-12-29)
 
 - **Not in the plan's list, but only used by what it deletes:** the pictures `splitter_h.png` and `splitter_v.png`, `tce_tools_blank.png` (the empty form of `tce_tools.png`, in no build), the interface `GUI_TableSide`, and `GUI_Packer::PackPaneToRight`.

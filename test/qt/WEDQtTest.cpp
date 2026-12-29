@@ -23600,6 +23600,141 @@ private Q_SLOTS:
 		QCOMPARE(t.Find(name, mixed).data().toString(), QString("None"));
 	}
 
+	void longListsFit_data()
+	{
+		QTest::addColumn<QString>("window");
+		QTest::addColumn<QString>("cell");
+		for (const char * window : { "maximized", "small" })
+			for (const char * cell : { "high", "middle", "low" }) QTest::addRow("%s, %s", window, cell) << window << cell;
+	}
+	// With X-Plane's library there are more lines than the screen has room for. On Wayland no program knows how much of the screen a panel of the desktop takes, so the
+	// list must be a good deal lower than the screen. What isn't there can be reached.
+	void longListsFit()
+	{
+		QFETCH(QString, window);
+		QFETCH(QString, cell);
+		ExtraLibrary lib(ROADS_LIBRARY);
+		Doc doc;
+		CHOICES(doc);
+		SelectThings(doc, { "Lined" });
+		const string name = "Line Attributes";
+		PropertyTable t(doc, QSize(500, 400));
+		QVBoxLayout * column = static_cast<QVBoxLayout *>(t.window.layout());
+		t.table->setFixedHeight(110);
+		if (cell != "high") column->insertStretch(1);
+		if (cell != "low") column->addStretch();
+		const QRect screen = QGuiApplication::primaryScreen()->availableGeometry();
+		if (window == "maximized")	t.window.setWindowState(Qt::WindowMaximized);
+		else						t.window.move(screen.left() + 50, cell == "high" ? screen.top() + 40 : cell == "low" ? screen.bottom() - 420 : screen.center().y() - 200);
+		SHOW(t);
+		if (window == "maximized") QTRY_VERIFY(t.window.height() > screen.height() * 3 / 4);
+		QVERIFY(t.LayOut());
+
+		int shown = 0;												// the row that the box shows when its list opens
+		const auto whole = [&](int row)
+		{
+			QAbstractItemView * view = t.Box()->view();
+			const QRect r = view->visualRect(view->model()->index(row, 0));
+			return r.isValid() && r.top() >= 0 && r.bottom() < view->viewport()->height();
+		};
+		const auto opens = [&]										// not with Lists, which scrolls to the current row
+		{
+			KeepPopup keep;
+			t.table->setCurrentIndex(t.Find(name));
+			t.table->edit(t.Find(name));							// only the box, as Tab does it
+			if (!t.Box()) return false;
+			for (int n = 0; n < 100; ++n) t.Box()->insertItem(t.Box()->count() - 1, QString("Another line %1").arg(n), -2);		// new kinds of lines would stay for the other tests
+			t.Cell(name);
+			if (!PopupStays([&] { return t.Box() && t.Box()->view()->window() == t.List(); })) return false;
+			shown = t.Box()->currentIndex();
+			return true;
+		};
+		QVERIFY(opens());
+		QAbstractItemView * view = t.Box()->view();
+		const int count = t.Box()->count();
+		const QRect list = t.List()->geometry(), at(t.table->viewport()->mapToGlobal(t.table->visualRect(t.Find(name)).topLeft()), t.table->visualRect(t.Find(name)).size());
+		const QByteArray where = QString("%1 rows of %2 in a list at %3, %4, %5 x %6; the cell is at %7, the screen has %8").arg(view->viewport()->height() / view->visualRect(view->currentIndex()).height()).arg(count)
+			.arg(list.x()).arg(list.y()).arg(list.width()).arg(list.height()).arg(at.y()).arg(screen.height()).toUtf8();
+		qInfo("%s", where.constData());
+		QVERIFY2(count * view->visualRect(view->currentIndex()).height() > screen.height(), where.constData());
+		if (!APL)													// there the list covers the cell, as each menu of a button, and Qt knows about the Dock
+		{
+			QVERIFY2(list.height() <= screen.height() * 85 / 100, where.constData());
+			QVERIFY(view->verticalScrollBar()->isVisible());
+			if (list.height() < (screen.height() - at.height()) / 2 - 40) QVERIFY2(!list.intersects(at.adjusted(0, 1, 0, -1)), where.constData());
+		}
+		if (QGuiApplication::platformName() != "wayland") QVERIFY2(screen.contains(list), where.constData());
+		QVERIFY(whole(shown) && shown == 1);
+
+		// With the keyboard
+		const auto current = [&] { return view->currentIndex().row(); };
+		t.ListKey(Qt::Key_Home);
+		QVERIFY(current() == 0 && whole(0));
+		t.ListKey(Qt::Key_Down);
+		QCOMPARE(current(), 1);
+		t.ListKey(Qt::Key_PageDown);
+		const int page = current();
+		QVERIFY(page > 5 && page < count - 1 && whole(page));
+		t.ListKey(Qt::Key_PageUp);
+		QVERIFY(current() < page && whole(current()));
+		QTest::keyClick(t.List()->windowHandle(), 'n');
+		QCOMPARE(view->currentIndex().data().toString(), QString("None"));
+		t.ListKey(Qt::Key_End);
+		QVERIFY(current() == count - 1 && whole(count - 1));
+		t.ListKey(Qt::Key_Return);
+		QVERIFY(t.IsClosed());
+		QCOMPARE(CellOf(doc.Find("Lined"), name).val.set_val.size(), size_t(1));
+
+		// Now the last one is chosen, and is there as soon as the list opens. The wheel goes to the first one and back.
+		QVERIFY(opens());
+		view = t.Box()->view();
+		QVERIFY(shown == count - 1 && whole(shown));
+		const auto turn = [&](int by, int to)
+		{
+			for (int n = 0; n < count && !whole(to); ++n)
+				QTest::wheelEvent(t.List()->windowHandle(), view->viewport()->mapTo(t.List(), view->viewport()->rect().center()), QPoint(0, by * QWheelEvent::DefaultDeltasPerStep));
+			return whole(to);
+		};
+		QVERIFY(!whole(0) && turn(1, 0) && !whole(count - 1) && turn(-1, count - 1));
+		QCOMPARE(t.Box()->currentIndex(), count - 1);				// the wheel only scrolls
+		QVERIFY(WED_EndCellEdit(t.table, false) && t.IsClosed());
+	}
+
+	void shortListsShowAll()										// with no scroll bar, and each name whole, also if the box is narrower
+	{
+		ExtraLibrary lib(ROADS_LIBRARY);
+		ExtraLibrary named({ { "library.txt", "A\n800\nLIBRARY\n\nEXPORT lib/test/named.lin line.lin\n" }, { "line.lin", "A\n850\nLINE_PAINT\n" } }, "Custom Scenery/A library with a name that is a good deal wider than the panel, as many are");
+		Doc doc;
+		CHOICES(doc);
+		const auto shows_all = [](QComboBox * box)
+		{
+			QAbstractItemView * view = box->view();
+			const QModelIndex last = view->model()->index(box->count() - 1, 0);
+			return !view->verticalScrollBar()->isVisible() && view->visualRect(view->model()->index(0, 0)).top() >= 0 && view->visualRect(last).bottom() < view->viewport()->height();
+		};
+		const auto whole_names = [](QComboBox * box) { return box->view()->viewport()->width() >= box->view()->sizeHintForColumn(0); };
+		for (auto& [thing, name] : { std::pair<const char *, const char *>("09/27", "Surface"), { "09/27", "Approach Lights 1" }, { "Road", "Type" } })
+		{
+			SelectThings(doc, { thing });
+			PropertyTable t(doc, QSize(300, 300));
+			SHOW(t);
+			QVERIFY(t.Lists([&] { t.Cell(name); }));
+			if (string(name) == "Surface")	QVERIFY(t.Box()->count() > 20);			// has a scroll bar, which hides no part of the names
+			else							QVERIFY2(shows_all(t.Box()), name);
+			QVERIFY2(whole_names(t.Box()), name);
+			t.ListKey(Qt::Key_Escape);
+			QVERIFY(t.IsClosed());
+		}
+		Library panel(doc);
+		QVERIFY(panel.IsThere());
+		QVERIFY(panel.packs->findText(named.dir.dirName()) >= 0);
+		panel.packs->showPopup();
+		const bool all = shows_all(panel.packs), whole = whole_names(panel.packs);
+		panel.packs->hidePopup();
+		QVERIFY(all);
+		QVERIFY(whole);
+	}
+
 	void listEdits_data()
 	{
 		QTest::addColumn<QString>("name");
