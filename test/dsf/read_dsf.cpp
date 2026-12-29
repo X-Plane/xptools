@@ -1,6 +1,7 @@
 // Reads binary DSFs with DSFLib, as DSFTool and WED do, for a build with sanitizers. fuzz_reader.py builds and runs it.
 //   read_dsf hash <list>             for each file named in <list>: result, and a hash of all that the callbacks get, to compare two versions of DSFLib
 //   read_dsf fuzz <file> <from> <to> changes the file in a way that only depends on the number, and reads it. Says each number before it starts.
+//   read_dsf fuzzfile <file> <from> <to> <scratch>  the same by way of a file, which can be a 7z archive. The checksums of its headers are made right again.
 //   read_dsf one <file> <number> <out>   writes that changed file
 #include "DSFLib.h"
 #include "AssertUtils.h"
@@ -14,6 +15,11 @@
 #endif
 
 FILE * gLogFile = nullptr;
+
+#if !IBM
+#undef fopen
+FILE * x_fopen(const char * path, const char * mode)	{ return fopen(path, mode); }		// XDefs.h makes this of each fopen. The real one is in FileUtils.cpp, which needs half of the rest.
+#endif
 
 struct Reader {
 	unsigned long long	hash = 14695981039346656037ULL, info = 14695981039346656037ULL;
@@ -137,6 +143,40 @@ static void	change(vector<char>& all, unsigned int number)
 	}
 }
 
+static void	mend_7z(vector<char>& all)						// else each change would only try the checksums
+{
+	if (all.size() < 32 || memcmp(all.data(), "7z\xBC\xAF\x27\x1C", 6)) return;
+	auto crc = [&](size_t from, size_t to)
+	{
+		unsigned int sum = ~0u;
+		for (; from < to; ++from)
+		{
+			sum ^= (unsigned char) all[from];
+			for (int bit = 0; bit < 8; ++bit) sum = sum >> 1 ^ (sum & 1 ? 0xEDB88320 : 0);
+		}
+		return ~sum;
+	};
+	unsigned long long offset, size;
+	memcpy(&offset, &all[12], 8);
+	memcpy(&size, &all[20], 8);
+	unsigned int sum;
+	if (offset <= all.size() - 32 && size <= all.size() - 32 - offset)
+	{
+		sum = crc(32 + offset, 32 + offset + size);
+		memcpy(&all[28], &sum, 4);
+	}
+	sum = crc(12, 32);
+	memcpy(&all[8], &sum, 4);
+}
+
+static bool	save(const char * path, const vector<char>& all)
+{
+	FILE * f = fopen(path, "wb");
+	if (!f) return false;
+	const bool written = fwrite(all.data(), 1, all.size(), f) == all.size();
+	return fclose(f) == 0 && written;
+}
+
 static int	read(const vector<char>& all, bool with_info, Reader& r)
 {
 	char * mem = (char *) malloc(all.size());			// of exactly this size, for the address sanitizer
@@ -182,13 +222,13 @@ int main(int argc, char * argv[])
 		return 0;
 	}
 	vector<char> file;
-	if (argc != 5 || !load(argv[2], file)) return 1;
+	const bool by_file = argc == 6 && !strcmp(argv[1], "fuzzfile");
+	if ((argc != 5 && !by_file) || !load(argv[2], file)) return 1;
 	if (!strcmp(argv[1], "one"))
 	{
 		change(file, atoi(argv[3]));
-		FILE * f = fopen(argv[4], "wb");
-		if (!f || fwrite(file.data(), 1, file.size(), f) != file.size()) return 1;
-		return fclose(f) ? 1 : 0;
+		mend_7z(file);
+		return save(argv[4], file) ? 0 : 1;
 	}
 	int counts[64] = { };
 	for (int n = atoi(argv[3]); n < atoi(argv[4]); ++n)
@@ -197,7 +237,16 @@ int main(int argc, char * argv[])
 		vector<char> now = file;
 		change(now, n);
 		Reader r;
-		const int result = read(now, n & 1, r);
+		int result;
+		if (by_file)
+		{
+			mend_7z(now);
+			if (!save(argv[5], now)) return 1;
+			DSFCallbacks_t cb = callbacks(n & 1);
+			result = DSFReadFile(argv[5], malloc, free, &cb, NULL, &r);
+		}
+		else
+			result = read(now, n & 1, r);
 		if (result < 0 || result > 63) return 1;
 		++counts[result];
 	}

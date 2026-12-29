@@ -2,10 +2,11 @@
 
   fuzz_reader.py [--src SRC] [--build DIR] [--count N] [--plain] [file.dsf ...]
 
-Without files it makes one with each command that a DSF can have, and one with little in it.
+Without files it makes one with each command that a DSF can have, one with little in it, and the first one as a 7z archive.
+A .7z, or a DSF that is one, is read by way of a file. So is each other file once more, for a tenth of the changes.
 --plain builds without sanitizers, for "read_dsf hash". --src: another src folder, to compare. Ends with 1 if a file was read wrong.
 MSVC has the address sanitizer only (run it from any shell, it finds Visual Studio). Clang and GCC have both."""
-import argparse, os, struct, subprocess, sys, tempfile
+import argparse, lzma, os, struct, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = sys.platform == "win32"
@@ -78,12 +79,24 @@ def all_commands():
     raster = [(struct.pack("<BBHIIff", 1, 2, 5, 9, 7, 1, 0), bytes(9 * 7 * 2)), (struct.pack("<BBHIIff", 1, 4, 4, 3, 5, 1, 0), bytes(60))]
     return dsf(c, pools, pools32, raster)
 
+def archive(data):
+    """A 7z archive with this one file, packed with LZMA"""
+    from zlib import crc32
+    number = lambda n: b"\xff" + struct.pack("<Q", n)
+    filters = [{"id": lzma.FILTER_LZMA1, "dict_size": 1 << 16, "lc": 3, "lp": 0, "pb": 2}]
+    packed = lzma.compress(data, lzma.FORMAT_RAW, filters=filters)
+    header = b"\1\4" + b"\6" + number(0) + b"\1\x09" + number(len(packed)) + b"\0"                             # where the packed bytes are
+    header += b"\7\x0b\1\0" + b"\1\x23\3\1\1\5" + b"\x5d" + struct.pack("<I", 1 << 16) + b"\x0c" + number(len(data)) + b"\0"      # LZMA
+    header += b"\x08\x0a\1" + struct.pack("<I", crc32(data)) + b"\0\0" + b"\5\1\x11\5\0a\0\0\0" + b"\0\0"                      # one file, "a"
+    start = struct.pack("<QQI", len(packed), len(header), crc32(header))
+    return b"7z\xbc\xaf\x27\x1c\0\4" + struct.pack("<I", crc32(start)) + start + packed + header
+
 def build(src, folder, plain):
     os.makedirs(folder, exist_ok=True)
     exe = os.path.join(folder, "read_dsf.exe" if WINDOWS else "read_dsf")
-    lzma = [os.path.join(src, "lzma19", "C", f + ".c") for f in "7zArcIn 7zAlloc 7zBuf 7zCrc 7zCrcOpt 7zDec 7zFile 7zStream Bcj2 Bra Bra86 BraIA64 CpuArch Delta LzmaDec Lzma2Dec".split()]
+    packer = [os.path.join(src, "lzma19", "C", f + ".c") for f in "7zArcIn 7zAlloc 7zBuf 7zCrc 7zCrcOpt 7zDec 7zFile 7zStream Bcj2 Bra Bra86 BraIA64 CpuArch Delta LzmaDec Lzma2Dec".split()]
     files = [os.path.join(HERE, "read_dsf.cpp"), os.path.join(src, "DSF", "DSFLib.cpp"), os.path.join(src, "Utils", "XChunkyFileUtils.cpp"), os.path.join(src, "Utils", "AssertUtils.cpp"),
-             os.path.join(src, "Utils", "md5.c")] + lzma
+             os.path.join(src, "Utils", "md5.c")] + packer
     include = [os.path.join(src, d) for d in ("DSF", "Utils", os.path.join("lzma19", "C"))]
     header = os.path.join(src, "Obj", "XDefs.h")
     if WINDOWS:
@@ -103,22 +116,24 @@ def build(src, folder, plain):
         return exe
     mac = sys.platform == "darwin"
     options = ["-g", "-O1", "-w", "-DIBM=0", "-DAPL=%d" % mac, "-DLIN=%d" % (not mac), "-DDEV=0", "-DBIG=0", "-DLIL=1", "-include", header]
-    if not plain: options += ["-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]
     options += ["-I" + d for d in include]
+    # The 7z code is not ours, and reads numbers at odd addresses
+    sanitize = lambda f: [] if plain else ["-fsanitize=address"] if f in packer else ["-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]
     objects = []
     for f in files:
         objects.append(os.path.join(folder, os.path.basename(f) + ".o"))
         cpp = f.endswith(".cpp")
-        subprocess.run([os.environ.get("CXX" if cpp else "CC", "c++" if cpp else "cc")] + (["-std=c++17"] if cpp else []) + options + ["-c", f, "-o", objects[-1]], check=True)
+        subprocess.run([os.environ.get("CXX" if cpp else "CC", "c++" if cpp else "cc")] + (["-std=c++17"] if cpp else []) + options + sanitize(f) + ["-c", f, "-o", objects[-1]], check=True)
     subprocess.run([os.environ.get("CXX", "c++")] + options[:1] + ([] if plain else ["-fsanitize=address,undefined"]) + objects + ["-o", exe], check=True)
     return exe
 
-def fuzz(exe, path, count):
+def fuzz(exe, path, count, scratch=None):
     """How many changed files were read wrong. The program ends at the first, so it starts again behind it."""
     at, wrong = 0, []
+    mode, more = ("fuzzfile", [scratch]) if scratch else ("fuzz", [])
     while at < count:
         try:
-            done = subprocess.run([exe, "fuzz", path, str(at), str(count)], capture_output=True, text=True, errors="replace", timeout=300 + (count - at) // 10)
+            done = subprocess.run([exe, mode, path, str(at), str(count)] + more, capture_output=True, text=True, errors="replace", timeout=300 + (count - at) // 10)
             text, bad, ended = done.stderr, done.returncode != 0, hex(done.returncode & 0xFFFFFFFF)
         except subprocess.TimeoutExpired as e:
             text, bad, ended = (e.stderr or b"").decode(errors="replace"), True, "a timeout"
@@ -146,7 +161,7 @@ def main():
     if a.plain: return 0
     files = a.files
     if not files:
-        for name, data in ("all_commands.dsf", all_commands()), ("little.dsf", dsf(b"", [])):
+        for name, data in ("all_commands.dsf", all_commands()), ("little.dsf", dsf(b"", [])), ("packed.dsf", archive(all_commands())):
             files.append(os.path.join(a.build, name))
             with open(files[-1], "wb") as f: f.write(data)
     with open(os.path.join(a.build, "list.txt"), "w", encoding="utf-8") as f: f.write("\n".join(files))
@@ -155,10 +170,13 @@ def main():
     print("as they are:", good.stderr[:3000])
     if good.returncode or any(not l.startswith("0 ") for l in good.stderr.splitlines() if l.strip()): bad += 1
     for f in files:
-        wrong = fuzz(exe, f, a.count)
-        bad += len(wrong)
-        print("%d of %d changed files read wrong: %s" % (len(wrong), a.count, f))
-        for w in wrong[:12]: print("   ", *w)
+        with open(f, "rb") as file: packed = file.read(2) == b"7z"
+        for by_file in ([True] if packed else [False, True]):
+            count = a.count // 10 if by_file and not packed else a.count
+            wrong = fuzz(exe, f, count, os.path.join(a.build, "changed.dsf") if by_file else None)
+            bad += len(wrong)
+            print("%d of %d changed files read wrong: %s%s" % (len(wrong), count, f, " (by way of a file)" if by_file else ""))
+            for w in wrong[:12]: print("   ", *w)
     return 1 if bad else 0
 
 if __name__ == "__main__":
