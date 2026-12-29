@@ -597,6 +597,7 @@ The metadata update, `WED_MetadataDialog.qt.cpp`, the apt.dat import, `WED_AptIm
 - **Application-modal and shown with `show()`**, except for the results of a validation (`setModal(true)`; window-modal would be a sheet on the Mac). The MCP server can still change the document or run another
   command: keep object IDs and `Fetch` them again, and expect that the object is gone.
 - **Open edits need no care here:** the command that opens it has saved them (`WED_DocumentWindow::HandleCommand`), and so has the loss of the focus when the user goes to it.
+  That is so for the panels. The options of the map's tools are still a `GUI_TextTable`: there `GUI_QtFocus` and `GUI_Window::PanelButton` end the edit, and for the unit of length `EndAllEdits`.
 - **Call `setDefault` on a button only when it is in the dialog's layout.** Before that it finds no dialog, and Qt makes another button the default one when it shows the dialog.
 - **Tab in a `QDialogButtonBox` goes round in the order on the screen,** which depends on the desktop, and the box sets that again after each `addButton` and each change of the style. The order of adding only
   decides where Tab comes in. If Cancel must be last, call `setTabOrder` after the box is in the dialog's layout, as both Gateway dialogs do. Before that it doesn't last. Test all four layouts, with a style

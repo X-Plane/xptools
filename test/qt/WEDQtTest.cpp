@@ -14960,7 +14960,7 @@ private Q_SLOTS:
 	{
 		QTest::addColumn<bool>("sign");
 		for (bool sign : { false, true })
-			for (const char * what : { "command", "Undo", "strip", "X", "tab in front", "close box", "quit", "other window" }) QTest::addRow("%s, %s", sign ? "sign" : "set", what) << sign;
+			for (const char * what : { "Save", "Duplicate", "Undo", "strip", "X", "tab in front", "close box", "quit", "other window" }) QTest::addRow("%s, %s", sign ? "sign" : "set", what) << sign;
 	}
 	void ticksAreKept()										// of an open popup, as what is typed. The popup isn't in the panel, so what hides or ends that doesn't end it by itself.
 	{
@@ -14974,6 +14974,7 @@ private Q_SLOTS:
 		const char * thing = sign ? "{@L}A" : "Zone";
 		const string prop = sign ? "Name" : "Exclusions", file = doc.File();
 		const int id = doc.Find(thing)->GetID();
+		doc.Select("Tower");
 		doc.Select(thing);
 		Front(doc);
 		Properties p(doc);
@@ -14999,7 +15000,8 @@ private Q_SLOTS:
 		if (closes) sSaveAnswers = { close_Save };
 		auto does = [&]
 		{
-			if (what == "command")			doc.w->HandleCommand(wed_RestorePanes);
+			if (what == "Save")				doc.w->HandleCommand(gui_Save);
+			if (what == "Duplicate")		doc.w->HandleCommand(gui_Duplicate);
 			if (what == "Undo")				doc.w->HandleCommand(gui_Undo);
 			if (what == "strip")			StripButtonOf(p.dock)->click();
 			if (what == "X")				p.dock->close();
@@ -15017,10 +15019,20 @@ private Q_SLOTS:
 			QVERIFY(xml.find(sign ? "A5" : "Beaches") != string::npos);
 			return;
 		}
-		QCOMPARE(NewSteps(doc, does), what == "Undo" ? QStringList() : change);
+		const QStringList steps = NewSteps(doc, does);
+		if (what == "Duplicate")	QVERIFY(steps.size() == 2 && steps[0] == change[0]);
+		else						QCOMPARE(steps, what == "Undo" ? QStringList() : change);
+		if (what == "Undo")			QCOMPARE(Selected(doc), string("Tower"));		// not the ticks, saved and undone
+		if (what == "Save")			QVERIFY(!doc.d->IsDirty() && ReadFile(file).find(sign ? "A5" : "Beaches") != string::npos);
 		QTRY_VERIFY(!p.List() && !WED_GetCellEditor(p.table));
 		WED_Thing * t = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(id));
-		if (what != "Undo") QVERIFY(JsonOf(t) != before);
+		QCOMPARE(JsonOf(t) == before, what == "Undo");
+		if (what == "Duplicate")
+		{
+			WED_Thing * copy = SAFE_CAST(WED_Thing, WED_GetSelect(doc.d)->GetNthSelection(0));
+			const WED_PropertyCell mine = CellOf(t, prop.c_str()), its = CellOf(copy, prop.c_str());
+			QVERIFY(copy != t && mine.val.set_val == its.val.set_val && mine.val.string_val == its.val.string_val);
+		}
 		QVERIFY(!XWin::IsBusy());
 	}
 
@@ -15098,7 +15110,7 @@ private Q_SLOTS:
 	void nameIsKeptWhenRowsChange_data()
 	{
 		QTest::addColumn<QString>("edits");
-		for (const char * how : { "new", "gone", "it goes", "in a gesture" }) QTest::newRow(how) << "Hangar";
+		for (const char * how : { "new", "gone", "it goes", "in a gesture", "in a gesture that is kept" }) QTest::newRow(how) << "Hangar";
 		QTest::newRow("new, and the name is refused") << "09/27";
 	}
 	void nameIsKeptWhenRowsChange()							// by something that is no command of the window and takes no focus, as the MCP server does it
@@ -15130,17 +15142,26 @@ private Q_SLOTS:
 				group->SetParent(WED_GetWorld(doc.d), 0);
 			}
 			archive->CommitCommand();
-			if (how != "in a gesture") return;
+			if (!how.startsWith("in a gesture")) return;
 			archive->StartCommand("Gesture");					// before the tree has saved the name
 			QTest::qWait(50);
 			QVERIFY(tree.Editor() && archive->IsCommandOpen());
-			archive->AbortCommand();
+			if (how.endsWith("kept"))
+			{
+				doc.Find("Tower")->SetName("Tower 2");			// makes no rows
+				archive->CommitCommand();
+			}
+			else archive->AbortCommand();
+			QTRY_VERIFY(!tree.Editor());
 		});
 		const bool kept = how != "it goes" && !how.contains("refused");
-		QCOMPARE(steps, kept ? QStringList({ "Other", "Change Name" }) : QStringList("Other"));
+		QStringList want("Other");
+		if (how.endsWith("kept"))	want << "Gesture";
+		if (kept)					want << "Change Name";
+		QCOMPARE(steps, want);
 		QVERIFY(!tree.Editor());
 		QCOMPARE(doc.Find("Typed") != nullptr, kept);
-		QCOMPARE(tree.Rows().contains("Tower"), how != "gone");
+		QCOMPARE(tree.Rows().contains(how.endsWith("kept") ? "Tower 2" : "Tower"), how != "gone");
 		QCOMPARE(tree.Rows().contains("New"), !how.contains("go"));
 		QCOMPARE(tree.Rows().contains("Typed"), kept);
 		QCOMPARE(QApplication::focusWidget(), tree.list);
@@ -15211,8 +15232,8 @@ private Q_SLOTS:
 		QVERIFY(doc.Find("Shed"));
 	}
 
-	void undoUnderTableEditor_data()		{ undoUnderEditor_data(); }
-	void undoUnderTableEditor()								// as undoUnderEditor, but by the command: what is typed in the table is dropped
+	void undoDropsTypedValue_data()		{ undoUnderEditor_data(); }
+	void undoDropsTypedValue()								// as undoUnderEditor, but by the command: what is typed in the table is dropped
 	{
 		QFETCH(bool, redo);
 		Doc doc = NewDoc();
