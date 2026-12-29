@@ -9802,6 +9802,60 @@ private Q_SLOTS:
 		QTest::qWait(100);											// drawn, and described
 	}
 
+	void rewrittenObject_data()
+	{
+		QTest::addColumn<QString>("user");
+		QTest::addColumn<QByteArray>("text");
+		QTest::newRow("agp") << "yard.agp" << QByteArray("A\n1000\nAG_POINT\n\nTEXTURE x.png\nOBJECT lib/test/ter.obj\nTILE 0 0 1 1\nOBJ_DRAPED 0 0 0 0 0 0\n");
+		QTest::newRow("facade") << "house.fac" << QByteArray("A\n1000\nFACADE\n\nTEXTURE x.png\nRING 0\nOBJ lib/test/ter.obj\nFLOOR one\nSEGMENT 0\nMESH 0 0 0 3 3\nVERTEX 0 0 0 1 0 0 0 0\nVERTEX 0 3 0 1 0 0 0 1\n"
+			"VERTEX 0 0 -2 1 0 0 1 0\nIDX 0 1 2\nATTACH_DRAPED 0 0 0 -1 0\nWALL 0 1000 0 360 one\nSPELLING 0\n");
+		QTest::newRow("jetway") << "jetway.fac" << QByteArray("A\n1000\nFACADE\n\nTEXTURE x.png\nRING 0\nFLOOR one\nSEGMENT 0\nMESH 0 0 0 3 3\nVERTEX 0 0 0 1 0 0 0 0\nVERTEX 0 3 0 1 0 0 0 1\n"
+			"VERTEX 0 0 -2 1 0 0 1 0\nIDX 0 1 2\nWALL 0 1000 0 360 one\n#cabin 0 0\n#tunnel lib/test/ter.obj 0\nSPELLING 0\n");
+	}
+	void rewrittenObject()									// the export of a terrain does this; what uses the object shows the new one
+	{
+		QFETCH(QString, user);
+		QFETCH(QByteArray, text);
+		const string file = "lib/test/" + user.toStdString(), object = "lib/test/ter.obj";
+		ExtraLibrary lib({ { "library.txt", ("A\n800\nLIBRARY\nEXPORT " + file + " " + user.toStdString() + "\nEXPORT lib/test/ter.obj ter.obj\n").c_str() }, { user.toUtf8().constData(), text }, { "ter.obj", SMALL_OBJ } });
+		Doc doc = NewDoc();
+		WED_ResourceMgr * rmgr = WED_GetResourceMgr(doc.d);
+		auto used = [&]() -> const XObj8 *
+		{
+			const agp_t * agp;
+			const fac_info_t * fac;
+			if (user.endsWith(".agp")) return rmgr->GetAGP(file, agp) && agp->tiles[0].objs.size() ? agp->tiles[0].objs[0].obj : nullptr;
+			if (!rmgr->GetFac(file, fac)) return nullptr;
+			return fac->xobjs.size() ? fac->xobjs[0] : fac->tunnels.size() ? fac->tunnels[0].o : nullptr;
+		};
+		const fac_info_t * before = nullptr;
+		rmgr->GetFac(file, before);
+		const XObj8 * o = used();
+		QVERIFY(o);
+		QCOMPARE(o->xyz_max[0], 4.0f);
+		AddObject(doc, file.c_str());
+
+		for (const char * now : { LARGE_OBJ, "", SMALL_OBJ })			// "" is a file that can't be read
+		{
+			QFile f(QString::fromStdString(gPackageMgr->ComputePath("ExtraLib", "ter.obj")));
+			QVERIFY(f.open(QIODevice::WriteOnly) && f.write(now) >= 0);
+			f.close();
+			rmgr->Purge(object);
+			const XObj8 * fresh = nullptr;
+			const bool loads = rmgr->GetObj(object, fresh);
+			QCOMPARE(loads, *now != 0);
+			QCOMPARE(used(), fresh);
+			if (fresh) QCOMPARE(fresh->xyz_max[0], now == string(LARGE_OBJ) ? 400.0f : 4.0f);
+			const agp_t * agp;
+			if (fresh && rmgr->GetAGP(file, agp)) QVERIFY(fabs(agp->tiles[0].xyz_max[0] - fresh->xyz_max[0]) < 1);	// it stands half a meter to the side
+			const fac_info_t * after = nullptr;
+			rmgr->GetFac(file, after);
+			QCOMPARE(after, before);								// callers may keep it
+			doc.w->UpdateNow();
+			QTest::qWait(20);
+		}
+	}
+
 	void manyMissingFilesAreAdded()							// WED spreads the looks for them, but leaves none out
 	{
 		const int count = 1000;

@@ -136,14 +136,39 @@ void	WED_ResourceMgr::Purge(void)
 
 void	WED_ResourceMgr::Purge(const string& vpath)
 {
+	vector<const XObj8 *> gone;
 	auto i = mObj.find(vpath);
 	if (i != mObj.end())
 	{
-		for (auto j : (*i).second)
-			delete j;
+		gone.swap(i->second);
 		mObj.erase(i);
 	}
 	mBadObj.Clear();
+
+	auto is_gone = [&gone](const XObj8 * o) { return o && find(gone.begin(), gone.end(), o) != gone.end(); };
+	for (auto a = mAGP.begin(); a != mAGP.end(); )		// GetAGP reads them again, as their size comes from the objects too
+	{
+		const bool uses = any_of(a->second.tiles.begin(), a->second.tiles.end(), [&](const agp_t::tile_t& t) {
+			return any_of(t.objs.begin(), t.objs.end(), [&](const agp_t::obj_t& o) { return is_gone(o.obj); }); });
+		if (uses)	a = mAGP.erase(a);
+		else		++a;
+	}
+
+	auto renew = [&](const string& name, const XObj8 *& o)		// also what couldn't be loaded the last time
+	{
+		if (!is_gone(o) && (o || name != vpath)) return;
+		o = nullptr;
+		GetObj(vpath, o);
+	};
+	for (auto& f : mFac)								// in place, as the .agp files and others keep pointers to them
+		for (auto& fac : f.second)
+		{
+			for (size_t n = 0; n < fac.xobjs.size(); ++n)	renew(fac.objs[n], fac.xobjs[n]);
+			for (auto& t : fac.tunnels)						renew(t.obj, t.o);
+		}
+
+	for (auto o : gone)									// last, so that no new object gets the address of one of these
+		delete o;
 }
 
 WED_ResourceMgr::file_state_t::file_state_t(const string& abspath) : path(FILE_case_correct_path(abspath.c_str())), exists(false), size(0)

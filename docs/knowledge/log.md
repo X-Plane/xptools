@@ -311,3 +311,4 @@
 2026-12-29 | update | `WEDQtTest` on Windows runs in parts, each on a hidden desktop, through `run_wed_tests_here.py`; tests that use the clipboard are named in `kUseClipboard` → gui-framework.md, decision 217
 2026-12-29 | fix | Opening a document no longer deletes a facade with two points because its `.fac` is missing; a test for each kind → wed-entities.md, wed-object-model.md, decision 219, punch list
 2026-12-29 | fix | Damaged `.agp` files no longer crash or hang WED: `GetAGP` refuses one without a usable tile; folders of the library named as an object → wed-core-services.md, wed-ui-panes.md, punch list
+2026-12-29 | fix | `WED_ResourceMgr::Purge(vpath)` leaves no `.agp` or facade with a pointer to the deleted object → wed-core-services.md

@@ -32,7 +32,8 @@ problem described below.
 not `WED_Document`). That handler is dead code, and it has been since the class was added. So
 after a package rescan, or even after changing the X-Plane folder, cached `.obj/.fac/.for/.pol/
 .lin/.str/.agp` data stays until the document closes. The only targeted invalidation is
-`Purge(vpath)`, which clears **objects only** (`mObj`). `WED_OrthoExport` calls it after rewriting
+`Purge(vpath)`, which clears **objects only** (`mObj`). It drops each `.agp` that uses the object, and gives facades (`xobjs`, `tunnels`) the new one in place. An object that an `.agp` or facade names
+by a path relative to itself is cached a second time, under its absolute path, and stays the old one. `WED_OrthoExport` calls it after rewriting
 an `.obj`. A re-written `.pol` is not purged from `mPol`. Before you "fix" this by registering
 the listener, read the next entry: a global `Purge()` frees objects that other caches and the
 UI still point to.
