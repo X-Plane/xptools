@@ -162,9 +162,17 @@ static const PlatformModalHooks	kHooks = {
 	hook_save_discard
 };
 
-void	WED_MCPHeadless_Install(void)
+static const PlatformModalHooks	kHooksBetween = {
+	hook_get_file_path,
+	hook_get_multi_file_path,
+	hook_user_alert,
+	hook_confirm_message,
+	nullptr
+};
+
+void	WED_MCPHeadless_Install(bool in_tool)
 {
-	gPlatformModalHooks = &kHooks;
+	gPlatformModalHooks = in_tool ? &kHooks : &kHooksBetween;
 }
 
 void	WED_MCPHeadless_Remove(void)

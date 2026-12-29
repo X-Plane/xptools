@@ -160,6 +160,19 @@ static void	make_image(int w, int h, const vector<unsigned char>& rgba_bottom_up
 	}
 }
 
+// For what a tool does later: the user can have closed the document since. Then this answers the call.
+static bool	is_open(WED_MCPCall& call, WED_Document * doc)
+{
+	for(int n = 0; n < WED_StartWindow::CountOpenDocuments(); ++n)
+	{
+		WED_Document * d; WED_DocumentWindow * w; string p;
+		WED_StartWindow::GetNthOpenDocument(n, d, w, p);
+		if (d == doc) return true;
+	}
+	call.Error("closed", "The document was closed meanwhile.");
+	return false;
+}
+
 static void	capture_screenshot(WED_MCPCall& call, const Json::Value& args)
 {
 	string window = args.get("window", "document").asString();
@@ -172,9 +185,10 @@ static void	capture_screenshot(WED_MCPCall& call, const Json::Value& args)
 	GUI_Window * target = nullptr;				// null for the start window, which has no canvas
 	XWin * grab = WED_MCP_GetStartWindow();
 	GUI_Pane * crop = nullptr;
+	WED_Document * doc = nullptr;
 	if (window != "start")
 	{
-		WED_Document * doc; WED_DocumentWindow * win; string package;
+		WED_DocumentWindow * win; string package;
 		if (!WED_MCP_FindDocument(call, args, doc, win, package)) return;
 		grab = target = win;
 		if (region == "map")
@@ -229,7 +243,8 @@ static void	capture_screenshot(WED_MCPCall& call, const Json::Value& args)
 	if (crop)
 		crop->GetBounds(crop_rect);
 	bool has_crop = crop != nullptr;
-	WED_MCP_RunLater([c, st, deadline, max_width, path, has_crop, crop_rect, target, info]() mutable {
+	WED_MCP_RunLater([c, st, deadline, max_width, path, has_crop, crop_rect, doc, target, info]() mutable {
+		if (doc && !is_open(c, doc)) return true;
 		if (!st->done)
 		{
 			if (now_seconds() < deadline) return false;
@@ -558,6 +573,7 @@ static void	mouse(WED_MCPCall& call, const Json::Value& args)
 			WED_MCPCall c(call);
 			const int events = (int) full.size() + 1;
 			WED_MCP_RunLater([c, win, doc, package, events]() mutable {
+				if (!is_open(c, doc)) return true;
 				Json::Value r = WED_MCP_DocSummary(doc, win, package);
 				r["events"] = events;
 				c.Reply(r);
@@ -599,6 +615,11 @@ static void	mouse(WED_MCPCall& call, const Json::Value& args)
 	WED_MCPCall c(call);
 	std::shared_ptr<int> next = std::make_shared<int>(0);
 	WED_MCP_RunLater([c, script, next, win, doc, package, button, flags]() mutable {
+		if (!is_open(c, doc))
+		{
+			GUI_Pane::SetModifiersOverride(false);
+			return true;
+		}
 		const synth_step& s = script[(*next)++];
 		GUI_Pane::SetModifiersOverride(true, flags);
 		win->SynthMouse(s.kind, s.x, s.y, button);
