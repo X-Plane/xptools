@@ -2123,3 +2123,10 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** two exports of the same terrain gave two different `.obj` files on Windows and on macOS. How many decimals the points have (cm, or mm for objects of less than 30 m) depended on memory that was never set, and so did the line `NORMAL_METALNESS`, which a terrain should never have.
 - **Choice:** the size is calculated from the points, as when an object is read. So most terrains have cm now, always. On many systems they had mm by chance, which makes no difference for a terrain.
 - **Reverse:** `get_minmax` and `use_metalness` in `WED_ExportTerrObj`.
+
+## 270. What else went with the old property panes (2026-12-29)
+
+- **Not in the plan's list, but only used by what it deletes:** the pictures `splitter_h.png` and `splitter_v.png`, `tce_tools_blank.png` (the empty form of `tce_tools.png`, in no build), the interface `GUI_TableSide`, and `GUI_Packer::PackPaneToRight`.
+- **Left, though nothing calls it now:** `GUI_ScrollerPane::PositionSidePane`. The class goes with the map's frame.
+- **Tests** that compared with the old table have its results as fixed values now. They were compared with it once more before it was deleted.
+- **Reverse:** the commit "The old property panes and splitters are gone", and the one after it.

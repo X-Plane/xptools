@@ -154,10 +154,9 @@ import dialog" case in the comment, and it's handled.
   row count (`GUI_Messages.h`).
 - `GUI_Table::SetBounds` → `ScrollV` → `mGeometry->GetCellTop(GetRowCount()-1)`. Call
   `SetGeometry` before the first `SetBounds`, and a geometry must return 0 from
-  `GetCellTop(-1)` for empty tables. `GUI_SimpleTableGeometry` happens to.
+  `GetCellTop(-1)` for empty tables.
 - Row 0 is the **bottom** row, because Y is up. Providers whose first row is at the top
-  flip the index. The property tabs don't: their columns are the objects, and `RecalculateColumns` inserts each new
-  name at the front of `mColNames`, so "Name", the first one, is the top row.
+  flip the index.
 - Double-click detection in `GUI_TextTable::CellMouseDown` uses **function-static** last-click
   state shared by every text table: the last cell. `IsDoubleClickNow()` decides (next item).
 
@@ -190,13 +189,6 @@ the window that got it.
   along the packing axis, and sets no stickies. Set sticky flags yourself. Any
   `GUI_Packer::SetBounds` resets `mPackArea` to the full bounds, so packing after a resize
   starts over.
-- `GUI_Splitter` uses only its first two children. The gap between them is the handle, and its
-  width comes from the **image resource size** (`splitter_h.png` for vertical splits,
-  `splitter_v.png` for horizontal, divided by 2). `GUI_Splitter::MouseDown` returns 1 for
-  **any** click that reaches it. A child that declines a click (returns 0) starts a splitter
-  drag.
-- `GUI_Splitter::GetSplitPoint` returns the inner edge of child 0, which is what `AlignContentsAt(split)` takes. The gap comes
-  after it.
 - Hit-testing is inclusive on all four edges, so abutting siblings overlap by one pixel. Mouse,
   wheel, cursor, and tooltip dispatch walk children **last-to-first**: the last child added is
   on top, matching draw order. `FindByPoint`, used for drag-enter/over/drop, walks
@@ -319,14 +311,13 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   - `GUI_TableGeometry` for rows, columns, and extents, in a zero-origin y-up space.
   - `GUI_TableContent` for draw and mouse per cell, with cell bounds passed in window
     coordinates.
-- `GUI_Side` follows the table's scroll by listening to it. Its titles come from a `GUI_TextTableHeaderProvider`; there is no header above a table any more.
 - `GUI_TextTable` is a `GUI_TableContent`, **not** a pane. It is also a commander and a
   broadcaster, and it asks a `GUI_TextTableProvider` for `GUI_CellContent` structs. Cell types
   in `GUI_CellContentType` include WED-specific ones (`gui_Cell_TaxiText`,
   `gui_Cell_RoadType`, `gui_Cell_LineEnumSet`).
-- WED's property views implement the provider in `WED_PropertyTable`; see
-  [wed-ui-panes.md](wed-ui-panes.md). The broadcast messages (`GUI_TABLE_*`,
-  `GUI_SCROLL_CONTENT_SIZE_CHANGED`) are how content, table, scroller and side stay in
+- Only the map's tool options use all this now: `WED_ToolInfoAdapter` is both the geometry and the provider. The properties are a `QTableView`, see
+  [wed-ui-panes.md](wed-ui-panes.md#table-of-properties-wed_propertydelegateqt). The broadcast messages (`GUI_TABLE_*`,
+  `GUI_SCROLL_CONTENT_SIZE_CHANGED`) are how content, table and scroller stay in
   sync. The table is not a "two-column" widget, whatever the old doc said.
 
 ### Resources, prefs, timers
@@ -854,7 +845,7 @@ on the window that has the menu (both kinds of window pass them to `GUI_Applicat
   size**: hinting rounds them to whole pixels, so advances measured at 2x and halved would change the layout.
 - GL limits line widths (16 on Apple's Metal-based GL), so the widest WED lines (9 and 10) come out thinner than twice as
   wide at 2x.
-- The only user-facing knob is the font-size preference. Images, splitter widths, and table row
+- The only user-facing knob is the font-size preference. Images and table row
   heights are fixed in logical pixels.
 - `XWin::GetRetinaBounds` is only for the log.
 
@@ -912,8 +903,7 @@ affects every tool.
 
 - **Design rules** ([wed-design-principles.md](wed-design-principles.md)): the stated rules for new code and reviews that this subsystem's conventions should follow — command ownership, pointer vs ID, class vs interface casts, error handling, layering, per-doc prefs, platform reference.
 - [wed-ui-panes.md](wed-ui-panes.md): WED windows, the document-window layout
-  (dock panel, splitters/packer/stickies), the library and hierarchy panels, property tables (`WED_PropertyTable` as the
-  `GUI_TextTableProvider`).
+  (dock panels, packer/stickies), and the library, hierarchy and properties panels.
 - [wed-map-and-tce.md](wed-map-and-tce.md): map panes. Mouse capture, command deferral, and
   `PreCommandNotification` matter most for `WED_HandleToolBase` drags.
 - [wed-core-services.md](wed-core-services.md): `WED_Application` (`GUI_Application`

@@ -167,12 +167,6 @@ struct	GUI_CellContent {
 #endif
 };
 
-struct GUI_HeaderContent {
-	string					title;
-
-	int						can_resize;
-};
-
 typedef	map<int, pair<string, bool> >	GUI_EnumDictionary;	// For each enum: what it is, can we pick it?
 
 class	GUI_TextTableProvider {
@@ -279,15 +273,6 @@ public:
 											GUI_DragOperation			allowed,
 											GUI_DragOperation			recommended)=0;
 
-
-};
-
-class	GUI_TextTableHeaderProvider {
-public:
-
-	virtual	void	GetHeaderContent(
-						int							cell_x,
-						GUI_HeaderContent&			the_content)=0;
 
 };
 
@@ -420,41 +405,6 @@ private:
 
 	string					mImage;
 	int						mAlternate;
-
-};
-
-
-
-class	GUI_TextTableSide : public GUI_TableSide, public GUI_Broadcaster {
-public:
-						 GUI_TextTableSide();
-	virtual				~GUI_TextTableSide();
-
-			void		SetProvider(GUI_TextTableHeaderProvider * content);
-			void		SetGeometry(GUI_TableGeometry * geometry);
-
-			void		SetImage(const char * image);
-			void		SetColors(
-							float		grid_lines[4],
-							float		text[4]);
-
-	virtual	void		SideDraw	 (int cell_bounds[4], int cell_y, GUI_GraphState * inState);
-	virtual	int			SideMouseDown(int cell_bounds[4], int cell_y, int mouse_x, int mouse_y, int button, GUI_KeyFlags flags, int& want_lock);
-	virtual	void		SideMouseDrag(int cell_bounds[4], int cell_y, int mouse_x, int mouse_y, int button									   );
-	virtual	void		SideMouseUp  (int cell_bounds[4], int cell_y, int mouse_x, int mouse_y, int button									   );
-	virtual	int			SideGetCursor(int cell_bounds[4], int cell_y, int mouse_x, int mouse_y												   );
-	virtual	int			SideGetHelpTip(int cell_bounds[4], int cell_y, int mouse_x, int mouse_y, string& tip								   );
-
-private:
-	GUI_TextTableHeaderProvider *	mContent;
-	GUI_TableGeometry *				mGeometry;
-	int								mCellResize;
-	int								mLastY;
-
-	string							mImage;
-
-	float					mColorGridlines[4];
-	float					mColorText[4];
 
 };
 

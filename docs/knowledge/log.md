@@ -365,3 +365,4 @@
 2026-12-29 | fix | `DSFTool --dsf2text`: names of `.raw` files that every system allows, and never the same one twice → dsf-library-and-dsftool.md, decision 245
 2026-12-29 | fix | Terrain objects: the number of decimals, and `NORMAL_METALNESS`, came from memory that was never set → wed-import-export.md, decision 246
 2026-12-29 | fix | Import Scenery takes "Earth nav data" in any case; decision 229 names DSFs with a last atom that lost 1 to 15 bytes
+2026-12-29 | update | The old property panes, tabs, splitters and the texture pane are deleted; what the articles said about them is gone, or is now about `WED_PropertyEdit`, `WED_PropertyModel` and the panels. Counts of files in the index → gui-framework.md, wed-ui-panes.md, wed-entities.md, wed-object-model.md, wed-map-and-tce.md, wed-design-principles.md, punch list, decision 270
