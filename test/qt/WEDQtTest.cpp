@@ -15836,6 +15836,8 @@ private Q_SLOTS:
 		if (QTest::currentTestFailed()) return;
 		const Panels p(doc);
 		if (stored > width) width = p.im->QWidget::width();	// what the screen has room for. With WIDE=1366 for headless.sh it is that.
+		// The user's own library may stay wider than the map. That then has as much as the right side, which needs less with a narrow font.
+		if (library > 300) content = min(content, p.Wanted() - 1);
 		auto fits = [&] { return p.AllInside() && p.im->QWidget::width() == width && p.im->content->width() >= content && (!tabs || p.TabsInView()); };
 		VERIFY_PLACES(fits());
 		doc.Select("Hangar");
@@ -15981,6 +15983,7 @@ private Q_SLOTS:
 		QFETCH(int, stored);
 		QFETCH(bool, early);
 		QFETCH(bool, full);
+		if (IBM && early) QSKIP("NOT TESTED: here QWindow::geometry() is what Windows says, so a made-up size reaches no widget, and the real one is no news for Qt then");
 		GUI_SetPrefString("qt", "document_panels", "");
 		auto fills = [](const Doc& doc) { const XWinQtImpl * im = ImplOf(doc.w); return im->isMaximized() && im->width() >= im->screen()->availableGeometry().width() - 2; };
 		SetDefaultWindow(0, 0);
@@ -16028,6 +16031,7 @@ private Q_SLOTS:
 			QWindowSystemInterface::handleGeometryChange<QWindowSystemInterface::SynchronousDelivery>(w, QRect(w->position(), maximize.size - QSize(300, 200)));
 			QVERIFY(p.im->isMaximized() && !p.library->isVisible());
 			QTest::qWait(50);
+			QWindowSystemInterface::handleGeometryChange<QWindowSystemInterface::SynchronousDelivery>(w, QRect(w->position(), maximize.size));		// the truth: a system says nothing if a normal window is as large
 		}
 		if (full)
 		{
@@ -16042,6 +16046,41 @@ private Q_SLOTS:
 		QVERIFY(!p.library->isVisible());
 		p.im->showMaximized();
 		QTRY_VERIFY(fills(doc));
+		QTest::qWait(300);
+		QVERIFY(!p.library->isVisible());
+	}
+
+	void maximizedBesideADock()								// inside of Show(), but not as wide as the screen, so nothing is to come any more
+	{
+		if (IBM) QSKIP("NOT TESTED: a made-up size reaches no widget here, see panelsStayInTheSession");
+		GUI_SetPrefString("qt", "document_panels", "");
+		SetDefaultWindow(0, 0);
+		struct Dock : QObject {
+			int		sent = 0;
+			bool	eventFilter(QObject * o, QEvent * e) override
+			{
+				QWindow * w = qobject_cast<QWindow *>(o);
+				if (e->type() != QEvent::Show || !w || !w->isTopLevel() || !w->windowStates().testFlag(Qt::WindowMaximized)) return false;
+				++sent;
+				QWindowSystemInterface::handleGeometryChange<QWindowSystemInterface::SynchronousDelivery>(w, QRect(w->position(), w->screen()->availableSize() - QSize(100, 50)));
+				return false;
+			}
+		} dock;
+		Doc doc;
+		gPackageMgr->Rescan();
+		doc.name = NewPackage();
+		gPackageMgr->Rescan();
+		qApp->installEventFilter(&dock);
+		mStart->OpenPackage(doc.name);						// not Open, which waits for the system
+		qApp->removeEventFilter(&dock);
+		QCOMPARE(dock.sent, 1);
+		string package;
+		QCOMPARE(WED_StartWindow::CountOpenDocuments(), 1);
+		WED_StartWindow::GetNthOpenDocument(0, doc.d, doc.w, package);
+		const Panels p(doc);
+		VERIFY_PLACES(p.AtFirst());
+		p.library->close();
+		QTRY_VERIFY(p.im->isMaximized() && p.im->QWidget::width() >= p.im->screen()->availableGeometry().width() - 2);		// the next size, here from the real system
 		QTest::qWait(300);
 		QVERIFY(!p.library->isVisible());
 	}
@@ -18481,7 +18520,9 @@ private Q_SLOTS:
 	{
 		int b[4];
 		doc.w->GetMapPane()->GetMap()->GetBounds(b);
-		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2));
+		const QPoint at = doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+		QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);		// not mouseClick: on Windows Qt posts a press that has closed a popup to the map, and that has to come before the release
+		QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
 	}
 
 	void panelMapPanel()									// the focus goes back and forth, and each drag is one step
@@ -26858,8 +26899,8 @@ private Q_SLOTS:
 			doc.w->DispatchHandleCommand(wed_RestorePanes);
 			QVERIFY(second.dock->isVisible() && !second.dock->isFloating());
 			QCOMPARE(second.Side(), Qt::LeftDockWidgetArea);
-			QCOMPARE(second.dock->width(), left);
-			QCOMPARE(properties->width(), right);
+			QVERIFY2(second.dock->width() == left && properties->width() == right,
+				qPrintable(QString("%1: library %2, properties %3 before; %4").arg(where).arg(left).arg(right).arg(Panels(doc).Places())));
 		}
 
 		// One that can't be read

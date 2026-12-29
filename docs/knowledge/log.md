@@ -343,3 +343,4 @@
 2026-12-29 | fix | DSFTool and DDSTool: of an output that can't be written the file goes, not the link to it, also if its name has other cases → decision 232
 2026-12-29 | fix | DSFLib: limits for points, numbers and what comes out of a 7z (`dsf_ErrTooLarge`); a DSF with an odd end that has lost nothing is read again, one without its rasters is refused → dsf-library-and-dsftool.md, decisions 229 and 234
 2026-12-29 | fix | Import Scenery and the recovery of an exported package tell which DSFs couldn't be read, and that an export can replace them → wed-import-export.md, decision 235, punch list
+2026-12-29 | fix | A wide library gives way only if the tabs at the right can be read then; the panels are placed a second time only if `Show()` hasn't changed the size of a maximized window → gui-framework.md, wed-ui-panes.md, decision 174

@@ -212,9 +212,16 @@ WED_DocumentWindow::WED_DocumentWindow(
 		Maximize();
 
 	mMapPane->ZoomShowAll();
+	int hidden[2], shown[2];
+	XWin::GetClientSize(hidden, hidden + 1);
 	Show();
+	XWin::GetClientSize(shown, shown + 1);
 	PlacePanels();									// not earlier, see XWin::SetPanelLayout. Some systems have maximized it by now, the others do that later, see GLReshaped
-	if (XWin::WaitsForMaximize()) XWin::GetClientSize(mFirstSize, mFirstSize + 1);
+	if (shown[0] == hidden[0] && shown[1] == hidden[1] && XWin::WaitsForMaximize())		// if Show() has changed it, that was it: a maximized window can be narrower than the screen, beside a dock
+	{
+		mFirstSize[0] = shown[0];
+		mFirstSize[1] = shown[1];
+	}
 
 	mMapPane->FromPrefs(inDocument);
 	mMapPreviewWindow->FromPrefs(inDocument);

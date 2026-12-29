@@ -450,7 +450,7 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   the window has it: on X11 KWin 6.8 then took it away for good, seen in `headless.sh`; why is not known.
 
 - **`WEDQtTest` in CI** runs through `test/qt/run_wed_tests_here.py`, so one stuck test costs two minutes and not the tests after it. On the Mac the tests run only there. A test that blocks the main thread also stops its own watchdog, so the script looks from outside: it prints where the program was (only on the Mac: `sample`, or macOS's
-  crash report) and starts it again with the other rows of that test and the tests after it. `GetApplicationPath` is the folder of the bundle there, so a test that starts the program again uses `ThisProgram`. An alert is AppKit's own: a timer that closes it must call `WakeLoops` too.
+  crash report) and starts it again with the other rows of that test and the tests after it. On Linux Wayland runs beside X11 (`.github/scripts/background.sh`), with its own copy of the program and its own folders for temporary files, settings and cache. A later step waits for it and shows its output. `GetApplicationPath` is the folder of the bundle there, so a test that starts the program again uses `ThisProgram`. An alert is AppKit's own: a timer that closes it must call `WakeLoops` too.
   - **Nothing can close such an alert if it opens inside a call of `processEvents`:** Qt's timers and posted events then wait until that call ends (`QCocoaEventDispatcherPrivate::runLoopTimerCallback`), and `keyClick` and
     `qWait` are such calls. WED's own loops are those of `QEventLoop::exec`, where they do run. So such a test sets `Qt::AA_DontUseNativeDialogs` (`renameAsks`).
   - Its screen has room for only 1024 x 684. `NEED_SCREEN` skips a test that wants more.
@@ -493,9 +493,9 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
 - **Raise `layout_version` (`XWin.qt.h`) when WED gets another panel**, or an old layout is taken and the new panel gets the width that Qt likes.
 - Qt takes data that is cut off between two of its parts and then forgets panels; `SetPanelLayout` notices and restores the first layout.
 - **One rule for sizes, `XWinQtImpl::SizePanels`.** Each panel has the width and the share of the height that it was added with. The widest one counts for its side; who has no share gets what the
-  others leave. Without a width it is the size hint of the panel. `AddPanel` and `PlacePanels` (used by `ShowAllPanels`, and for a layout that can't be read) apply it to the window as it is then, so
+  others leave. Without a width it is the size hint of the panel. `AddPanel` and `ShowAsAtFirst` (used by `ShowAllPanels`, and for a layout that can't be read) apply it to the window as it is then, so
   Restore Frames fits a window that has another size by now. `first_layout`, Qt's state after the last `AddPanel`, only says where the panels are.
-- `LeaveRoomForContent` is for a small window: if the panels at one side are wider than the content, they get 2/5 of what both have, or what they need at least if that is more but no more than half. The other side gives what is missing for that, down to its first width. Call it after `Show()`; before that a stored layout has no sizes.
+- `LeaveRoomForContent` is for a small window: if the panels at one side are wider than the content, they get 2/5 of what both have, or what they need at least if that is more but no more than half. The other side gives what is missing for that, down to its first width, or nothing if that isn't enough. Call it after `Show()`; before that a stored layout has no sizes.
   It doesn't cap a side that is narrower, so a layout of the user in a window that is large enough stays.
 - **Don't restore a layout into a maximized window that is still hidden.** If it doesn't fit there, Qt keeps a copy for when the window is larger (`QMainWindowLayout::restoredState`, seen in 6.12.1). The next `restoreState`
   deletes the items in that copy, and Qt crashes when it lays out the window. So WED places the panels after `Show()`.
