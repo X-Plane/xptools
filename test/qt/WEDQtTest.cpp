@@ -11183,6 +11183,17 @@ private Q_SLOTS:
 		QCOMPARE(first, other);
 	}
 
+	void facadeStartsWithoutGarbage()						// a wall that says nothing about a slope got one, or not, at random
+	{
+		alignas(fac_info_t) unsigned char memory[sizeof(fac_info_t)];
+		for (volatile unsigned char& c : memory) c = 0xFF;
+		fac_info_t * fac = new (memory) fac_info_t;
+		unsigned char slope;
+		memcpy(&slope, &fac->tex_correct_slope, 1);
+		fac->~fac_info_t();
+		QCOMPARE(int(slope), 0);
+	}
+
 	void manyMissingFilesAreAdded()							// WED spreads the looks for them, but leaves none out
 	{
 		const int count = 1000;
