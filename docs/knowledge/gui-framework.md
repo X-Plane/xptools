@@ -731,17 +731,25 @@ on the window that has the menu (both kinds of window pass them to `GUI_Applicat
 - **Qt reports a mouse pick and a shortcut in the same way.** It matters for those refused arrows, which go to
   `KeyPressed` only if it was the key. `XQtAction` in `XQtMenus.qt.cpp` notes the shortcut event; the Mac's menu bar should send none, so
   there it asks whether the arrow key is down (not yet tried on a Mac).
-- **All windows share the items of the Mac's app menu**, About, Preferences and Quit. Qt gives them to the menu bar it set up last, also
-  that of a hidden window such as the 3D preview. So `GUI_Application::MenuPicked` handles these three commands itself, whatever window they
-  come from, and its `MenuQuery` refuses Quit while `XWin::IsBusy()`.
+- **All windows share the items of the Mac's app menu**, About and Preferences. Qt gives them to the menu bar it set up last, also
+  that of a hidden window such as the 3D preview. So `GUI_Application::MenuPicked` handles these commands itself, whatever window they
+  come from.
+- **Quit in the Mac's app menu is Qt's own item, and none of our actions may take it over** (`QuitRole`). So it isn't hidden, whatever window goes or is
+  active. AppKit runs it as the Dock's Quit: `QEvent::Quit`, `AskToQuit`. While `XWin::IsBusy()` it waits, unlike Exit on the
+  other systems, which is refused then. The "Exit" of our own menu is invisible there. While a modal window is active it is disabled, as an action of ours would be too: WED's modal dialogs have no menu
+  bar.
 - **An action gets its role only after it is in its menu.** Qt puts an item that has a role from the start straight into the app menu,
   without noting its menu bar (`QCocoaMenu::insertNative`). While a modal window is active, Qt enables only the items of that
-  window's own bar, so Quit would be disabled.
+  window's own bar, so Preferences would be disabled.
 - **Cmd+Q belongs to the app menu.** "Orthogonalize" has it too in WED's table. Qt gives it to
   both, and AppKit then ran Orthogonalize, so `XQt_SetMenus` reserves it. The menu's other keys (Cmd+`,`, Cmd+H, Option+Cmd+H)
   aren't in WED's table; a test fails if one is added.
 - **Remove a window's menu bar before making the next one.** On the Mac `QMainWindow::setMenuBar` detaches the window from whatever
   bar it has when it drops the old one, also from a new one that already has the window as its parent.
+- **Take the actions out of a menu before it is deleted** (`~XQtMenuBar`). Otherwise Qt leaks the native item of each on the Mac, 0.36 MB for
+  each document that was opened and closed. The end of an action with a role also hides its item in the app menu, even if that belongs to
+  another bar by now, so replaced menus give up their roles before the new ones come. After a close Qt shows About and Preferences again if the
+  active window has a menu bar; if it is a dialog or a floating panel, or none is active, they are hidden until one with a bar becomes active.
 - **"Emoji & Symbols" and "Start Dictation" are off on the Mac** (`NSDisabled...MenuItem`, registered in `XQt_Init` and never saved).
   AppKit adds them to the Edit menu again each time Qt sets the menu bar. Ctrl+Cmd+Space belongs to that item, so it does nothing.
 - **No commands while a popup menu, a drag or a dialog runs its loop** (`XWinQtLoop`). On the Mac shortcuts still reach the menu bar

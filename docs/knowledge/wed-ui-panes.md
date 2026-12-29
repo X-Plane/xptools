@@ -257,7 +257,7 @@ the app, not an ancestor. So New/Open/Change X-System are grey whenever a
 document window has focus: nothing in the document chain returns 1 for them.
 
 ### Per-platform menu differences
-- **App menu.** On Mac, Qt moves About, Preferences and Quit to the app menu. `kAppMenu[]` in `WED_Menus.cpp` is unused. The rows for
+- **App menu.** On Mac, Qt moves About and Preferences to the app menu. Quit there is Qt's own, and the one in WED's menu is hidden. `kAppMenu[]` in `WED_Menus.cpp` is unused. The rows for
   them at the end of File and Help are placed after all submenu anchors, so indices stay the same across platforms.
 - **Shortcuts.** `gui_ControlFlag` maps to Cmd on Mac and Ctrl elsewhere. On Windows they go by key and so depend on the keyboard layout.
 - **Label syntax.** `&` marks a mnemonic. A leading `;` means disabled (`IsDisabledString`).
