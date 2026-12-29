@@ -205,7 +205,8 @@ WED_DocumentWindow::WED_DocumentWindow(
 	****************************************************************************************************************************************************************/
 
 	// Not earlier: Qt makes a panel narrower with the window, and it would be stored so. If the layout can't be read, the panel stays as it is.
-	XWin::SetPanelLayout(GUI_GetPrefString("qt","document_panels",""));
+	// The window of a new document is maximized already, and gets it after Show(), see XWin::SetPanelLayout.
+	if (HasStoredSize(inDocument)) XWin::SetPanelLayout(GUI_GetPrefString("qt","document_panels",""));
 	if (inDocument->ReadIntPref("window/x_loc", INT_MIN, IDocPrefs::pref_type_doc) == INT_MIN)
 		PositionWasNotStored();
 	// Files of older versions have a size without this. Theirs mustn't get it from the document that was saved last.
@@ -216,8 +217,12 @@ WED_DocumentWindow::WED_DocumentWindow(
 
 	mMapPane->ZoomShowAll();
 	Show();
-	XWin::LeaveRoomForContent(xwin_panel_right);
-	if (!HasStoredSize(inDocument)) XWin::GetClientSize(mFirstSize, mFirstSize + 1);
+	if (HasStoredSize(inDocument)) XWin::LeaveRoomForContent(xwin_panel_right);
+	else
+	{
+		PlacePanels();								// some systems have maximized it by now, the others do that later, see GLReshaped
+		XWin::GetClientSize(mFirstSize, mFirstSize + 1);
+	}
 
 	mMapPane->FromPrefs(inDocument);
 	mMapPreviewWindow->FromPrefs(inDocument);
@@ -265,9 +270,9 @@ void	WED_DocumentWindow::GLReshaped(int inWidth, int inHeight)
 	GUI_Window::GLReshaped(inWidth, inHeight);
 	int now[2];
 	XWin::GetClientSize(now, now + 1);
-	if (!mFirstSize[0] || !XWin::IsMaximized() || (now[0] == mFirstSize[0] && now[1] == mFirstSize[1])) return;
+	if (!mFirstSize[0] || (now[0] == mFirstSize[0] && now[1] == mFirstSize[1])) return;
 	mFirstSize[0] = 0;
-	PlacePanels();									// Qt has made them for the size before that
+	if (XWin::IsMaximized()) PlacePanels();			// Qt has made them for the size before that. Else the user has made it smaller, and the panels are as he wants them.
 }
 
 // What to store for a splitter that only older versions have. They would show a pane of no size if it were beyond `end`: the next

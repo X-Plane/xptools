@@ -311,3 +311,4 @@
 2026-12-29 | update | `WEDQtTest` on Windows runs in parts, each on a hidden desktop, through `run_wed_tests_here.py`; tests that use the clipboard are named in `kUseClipboard` → gui-framework.md, decision 217
 2026-12-29 | update | MCP: `typing` in the summary of a document, `validate` and `export_apt` says that something typed isn't in the document yet; a refused `export_pack` ends no edit → wed-mcp.md, decision 173
 2026-12-29 | update | The hierarchy is at the right above the properties; panels have a wished width and a share of the height, applied to the window as it is now; a low window doesn't grow for them → wed-ui-panes.md, gui-framework.md, decision 174, manual
+2026-12-29 | fix | The window of a new document gets its panels right after `Show()` and at the first other size; a layout restored into a hidden maximized window crashes Qt at the next one → wed-ui-panes.md, gui-framework.md, decision 174

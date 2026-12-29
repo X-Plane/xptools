@@ -174,7 +174,8 @@ public:
 			// Only in a window that is shown, as panels have no sizes before that. If those docked at this side are wider than the content, they get 2/5 of what both have.
 			void			LeaveRoomForContent(int side);
 			string			GetPanelLayout(void) const;
-			bool			SetPanelLayout(const string& layout);		// false if it can't be read. The panels are all there then.
+			// False if it can't be read. The panels are all there then. Not for a maximized window that is still hidden: Qt can keep a copy of the layout then, and crashes at the next one.
+			bool			SetPanelLayout(const string& layout);
 
 			// Runs a popup menu at (x, y) and returns the index of the item, or -1 if it was dismissed. current is the item to
 			// put under (x, y), on the Mac only; -1 for none. As after any callback, check that this window still exists.

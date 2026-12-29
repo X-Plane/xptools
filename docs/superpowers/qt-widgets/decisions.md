@@ -1732,7 +1732,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Restore Frames** gives the sizes for the window as it is now. This replaces what 172 says about it and about the preview, which has two fifths of the height again.
 - **Panels that need more height than there is get less** and are cut off. Before, the window grew, and the file kept that as its height.
 - **What an old version sees:** the four splitters as they were. A file without them gets the old defaults, and for the right side the width that the panel wants.
-- **Reverse:** `WED_PropertyPanel::WantedWidth`, the `max` in its constructor, `XWinQtImpl::SizePanels`, `XWin::LeaveRoomForContent`; the place is the side in `WED_HierarchyPanel.qt.cpp`.
+- **Reverse:** `WED_PropertyPanel::WantedWidth`, the `max` in its constructor, `XWinQtImpl::SizePanels`, `XWin::LeaveRoomForContent`; for windows that grow, `setMinimumHeight` in `XWin::SetMinContentSize` and `constrain` in `XWin::AddPanel`; the place is the side in `WED_HierarchyPanel.qt.cpp`.
 
 ## 200. Which files RASTER_DATA may open (2026-12-28, old bugs in files)
 

@@ -14260,6 +14260,11 @@ private Q_SLOTS:
 		doc.w->DispatchHandleCommand(wed_RestorePanes);
 		QTest::qWait(50);
 		VERIFY_PLACES(p.AtFirst() && p.IsWide(0));
+		p.library->close();
+		p.im->showMaximized();								// that is no new document any more
+		QTRY_VERIFY(p.im->isMaximized() && p.im->width() >= p.im->screen()->availableGeometry().width() - 2);
+		QTest::qWait(300);
+		QVERIFY(!p.library->isVisible());
 	}
 
 	void lowWindowKeepsItsHeight_data()
@@ -25600,10 +25605,11 @@ private Q_SLOTS:
 		WaitUntilOpened(doc);
 		const int panes = right();
 		const QStringList prefs = save();
-		if (!stored)								// what an older version makes of it is as wide as the panel
+		if (!stored)								// what an older version makes of it is as wide as the panel wants to be. On a small screen it is narrower
 		{
 			const int old = prefs[0].toInt() - prefs[2].toInt(), line = qApp->style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent);
-			QVERIFY2(abs(old - panes) <= line, qPrintable(QString("%1 in an older version, %2 here").arg(old).arg(panes)));
+			QVERIFY2(abs(old - Panels(doc).Wanted()) <= line, qPrintable(QString("%1 in an older version, %2 here").arg(old).arg(panes)));
+			VERIFY_PLACES(Panels(doc).IsWide(0));
 		}
 		for (int n = 0; n < 2; ++n)
 		{

@@ -207,7 +207,8 @@ Frames (`wed_RestorePanes`) puts them back where they were added, with sizes for
 - The right side is as wide as `WED_PropertyPanel::WantedWidth`: all seven tabs can be read, and the table has room for the names and two objects (`WED_PropertyView::sizeHint`). Never a part of the window: a third of 5120 is no use. If a file says more
   (client width minus `main_split2`), it gets that. The properties get the share of the height that `prop_split` has in the file, else half. The preview gets two fifths of its side.
 - In a small window `LeaveRoomForContent` limits the right side to 2/5 of what it and the map have, after `Show()`, after Restore Frames, and when a new document's window gets its real size.
-- **A new document's window is made at 1024 x 768, and the system maximizes it after `Show()`.** So `GLReshaped` places the panels once more at the first size that is another one (`mFirstSize`), from the user's layout if there is one. Anything else that depends on the window's size has to wait for that too.
+- **A new document's window is made at 1024 x 768, and the system maximizes it after `Show()`.** Linux does that later, from the event loop; a system may also do it inside of `Show()` (simulated, not seen). So the panels are placed right after `Show()`, and by
+  `GLReshaped` once more at the first size that is another one (`mFirstSize`), from the user's layout if there is one. Anything else that depends on the window's size has to wait for that too.
 
 `GUI_Window::SetBoundsSafe` puts a window entirely on one screen and shrinks it if necessary, unless it covers two
 (`XWin::LimitToScreen`). That must not reach the file: store

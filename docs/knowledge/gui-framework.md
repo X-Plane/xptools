@@ -497,6 +497,8 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
   Restore Frames fits a window that has another size by now. `first_layout`, Qt's state after the last `AddPanel`, only says where the panels are.
 - `LeaveRoomForContent` is for a small window: if the panels at one side are wider than the content, they get 2/5 of what both have. Call it after `Show()`; before that a stored layout has no sizes.
   It doesn't cap a side that is narrower, so a layout of the user in a window that is large enough stays.
+- **Don't restore a layout into a maximized window that is still hidden.** If it doesn't fit there, Qt keeps a copy for when the window is larger (`QMainWindowLayout::restoredState`, seen in 6.12.1). The next `restoreState`
+  deletes the items in that copy, and Qt crashes when it lays out the window. So the window of a new document gets its layout after `Show()`. One with a stored size does so before, as `Maximize` comes later there.
 - With `behind`, the id of another panel, the new one becomes a tab with that one, which stays in front. It goes where the other one is, and side, width and share
   don't count. Restore Frames brings back the tab too, and which one is in front. WED has none that starts so today.
 - **The window doesn't grow for its panels.** Qt would make it as high as their least heights together: three below each other made a window of 400 rows 482 high, and that was stored as the user's.
