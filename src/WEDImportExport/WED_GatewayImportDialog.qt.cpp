@@ -4,7 +4,6 @@
 #if HAS_GATEWAY
 
 #include "FileUtils.h"
-#include "GUI_TextTable.h"
 #include "PlatformUtils.h"
 #include "WED_DialogUtils.qt.h"
 #include "WED_Download.qt.h"
@@ -437,7 +436,6 @@ void	WED_GatewayImportDialog::UpdateNext(void)
 
 void	WED_DoImportFromGateway(WED_Document * doc, std::function<void(const set<int>&)> done)
 {
-	GUI_TextTable::EndOpenEdits();								// the import changes the selection, which throws away the text that is typed there
 	static QPointer<QDialog> sOpen;
 	delete sOpen;												// see WED_ShowAptImport
 	WED_ShowDialog(sOpen, [=](QWidget * parent) { return new WED_GatewayImportDialog(parent, doc, done); });

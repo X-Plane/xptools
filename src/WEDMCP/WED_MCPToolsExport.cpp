@@ -133,6 +133,7 @@ static void	validate(WED_MCPCall& call, const Json::Value& args)
 {
 	WED_Document * doc; WED_DocumentWindow * win; string package;
 	if (!WED_MCP_FindDocument(call, args, doc, win, package)) return;
+	win->EndEdits(true);
 	target_override keep_target;
 	if (!apply_target(call, args)) return;
 	WED_Thing * root = find_root(call, doc, args);
@@ -147,6 +148,7 @@ static void	export_apt(WED_MCPCall& call, const Json::Value& args)
 {
 	WED_Document * doc; WED_DocumentWindow * win; string package;
 	if (!WED_MCP_FindDocument(call, args, doc, win, package)) return;
+	win->EndEdits(true);
 	string path;
 	if (!WED_MCP_GetString(call, args, "path", path)) return;
 	target_override keep_target;
@@ -200,6 +202,7 @@ static void	export_pack(WED_MCPCall& call, const Json::Value& args)
 {
 	WED_Document * doc; WED_DocumentWindow * win; string package;
 	if (!WED_MCP_FindDocument(call, args, doc, win, package)) return;
+	win->EndEdits(true);
 	target_override keep_target;
 	if (!apply_target(call, args)) return;
 

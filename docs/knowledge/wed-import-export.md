@@ -352,7 +352,6 @@ The import knows no panes: it gives back the IDs of the groups it has made, and 
   has to count it (`CountLeftOut`) and log it, with its place. One fault counts once: what is wrong inside a polygon is only counted in `EndPolygon`, if the polygon stays (`CountFaults`), and shape points
   not at all if an end of a road follows. Import Roads doesn't count what is outside of its zones, nor polygons of an undefined type. What the filter for airports hides isn't counted, as `WED_SceneryImport` reads each DSF once per airport. Rasters are only logged.
 - It reads the zip with minizip and not `FileSet_Open`: that also takes tarballs, returns null for a file it can't unpack, ignores checksums, and asks for as much memory as the zip says.
-- The caller has to save text that is typed in a table first (`GUI_TextTable::EndOpenEdits`), as the import changes the selection.
 
 `WED_DoImportExtracts` (GATEWAY_IMPORT_FEATURES) is LR's bulk loader for Global Airports. It
 buckets airports into latitude groups because a flat list of about 40,000 airports made per-tile

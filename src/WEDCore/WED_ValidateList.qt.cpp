@@ -1,6 +1,4 @@
 #include "WED_ValidateList.h"
-#include "GUI_TextTable.h"
-#include "GUI_Window.h"
 #include "ISelection.h"
 #include "WED_Airport.h"
 #include "WED_DialogUtils.qt.h"
@@ -143,18 +141,6 @@ bool	WED_ValidateDialog::SelectObjects(void)
 		ShowState(false);
 		return false;
 	}
-
-	// The new selection makes new rows in the table of properties, which would throw away the text that is typed there. EndOpenEdits looks
-	// only at the window that has the focus of WED's own panes, and that can be another document's.
-	if (mMap)
-	{
-		GUI_Commander * window = mMap;
-		while (window && !dynamic_cast<GUI_Window *>(window)) window = window->GetCmdParent();
-		if (window) window->FocusChain(1);
-	}
-	QPointer<QDialog> alive(this);
-	GUI_TextTable::EndOpenEdits();							// it can show an alert
-	if (!alive) return false;
 
 	set<ISelectable *> objects, selected;
 	for (int row : mTable->Selected())

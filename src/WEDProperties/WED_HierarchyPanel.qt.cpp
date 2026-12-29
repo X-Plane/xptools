@@ -675,6 +675,16 @@ void	WED_HierarchyPanel::ToPrefs(IDocPrefs * prefs)
 	prefs->WriteIntSetPref(CLOSED_PREF, closed);
 }
 
+void	WED_HierarchyPanel::SaveAndCatchUp(void)
+{
+	WED_AfterWriting([this, alive = QPointer<QObject>(mWidgets->focus.get())]
+	{
+		if (!alive || !mWidgets->box || mArchive->IsCommandOpen()) return;		// the end of the command comes to ReceiveMessage
+		EndEdit(true);
+		if (alive && mMissed) ReceiveMessage(mArchive, msg_ArchiveChanged, 0);
+	});
+}
+
 void	WED_HierarchyPanel::ReceiveMessage(
 							GUI_Broadcaster *		inSrc,
 							intptr_t    			inMsg,
@@ -682,7 +692,8 @@ void	WED_HierarchyPanel::ReceiveMessage(
 {
 	if (!mWidgets->box) return;
 	if (inMsg == msg_ArchiveChangedEphemerally) mWidgets->list->viewport()->update();		// for each change in a command, so no more than this. And when it is given up.
-	if (inMsg != msg_ArchiveChanged) return;
+	const bool waited = mMissed && inMsg == msg_ArchiveChangedEphemerally && !mArchive->IsCommandOpen();		// for the end of a command, which was given up
+	if (inMsg != msg_ArchiveChanged && !waited) return;
 	if (WED_IsWriting())									// a name of ours, or something in another view
 	{
 		mMissed |= inParam;
@@ -694,7 +705,16 @@ void	WED_HierarchyPanel::ReceiveMessage(
 		return;
 	}
 	inParam |= std::exchange(mMissed, 0);					// also if an exception has ended the write
-	if (inParam & (wed_Change_CreateDestroy | wed_Change_Topology)) Update(false);
+	if (inParam & (wed_Change_CreateDestroy | wed_Change_Topology))
+	{
+		if (HasTypedName() && mArchive->Fetch(mWidgets->model->GetID(mWidgets->list->currentIndex())))
+		{
+			mMissed = inParam;								// New rows close the editor. So first the name is saved, but not in this message, as that is a command.
+			QMetaObject::invokeMethod(mWidgets->focus.get(), [this] { SaveAndCatchUp(); }, Qt::QueuedConnection);
+			return;
+		}
+		Update(false);
+	}
 	const set<int> selected = SelectedIn(mResolver);
 	const bool changed = selected != mSelected;
 	mSelected = selected;

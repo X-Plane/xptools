@@ -139,8 +139,8 @@ import dialog" case in the comment, and it's handled.
   `TrapNotify` on trapped panes, **before** normal dispatch. `GUI_Table::TrapNotify` commits the
   edit (`KillEditing(true)` → `AcceptEdit` → an undoable model change) if the click is outside
   the table. So clicking elsewhere commits the edit before the clicked widget sees the click.
-  Something that changes how the text in an open edit is read, as the length unit does, must call `GUI_TextTable::EndAllEdits` **before** the change, or
-  "45" typed as meters is saved as 45 feet. It does this for all windows; the last one with an edit then has the application's focus until another becomes active.
+  Something that changes how the text in an open edit is read, as the length unit does, must call `WED_DocumentWindow::EndAllEdits` **before** the change, or
+  "45" typed as meters is saved as 45 feet. For these tables that calls `GUI_TextTable::EndAllEdits`, which does it in all windows; the last one with an edit then has the application's focus until another becomes active.
   A click in a Qt panel doesn't come through here; there `GUI_TextTable::EndOpenEdits` does it, see [Qt panels](#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
   Nothing removes a pane from `mTrap` except its own `TrapNotify` returning 0. Deleting a table
   while it is trapped leaves a dangling pointer for the next click. (On [the punch list](../bug-punch-list.md).)
@@ -596,9 +596,7 @@ The metadata update, `WED_MetadataDialog.qt.cpp`, the apt.dat import, `WED_AptIm
   go on. It is safe because a document can't close while an alert or question is open, so no function of the dialog is on the stack then.
 - **Application-modal and shown with `show()`**, except for the results of a validation (`setModal(true)`; window-modal would be a sheet on the Mac). The MCP server can still change the document or run another
   command: keep object IDs and `Fetch` them again, and expect that the object is gone.
-- **End open edits before it opens** (`GUI_TextTable::EndOpenEdits`) if it changes the document or the selection: new rows in the property table throw away what is typed there.
-  A modeless one does it at each change instead, and first calls `FocusChain(1)` of its document's window, see
-  [wed-validation.md](wed-validation.md#the-results-list-stays-open-while-the-user-edits).
+- **Open edits need no care here:** the command that opens it has saved them (`WED_DocumentWindow::HandleCommand`), and so has the loss of the focus when the user goes to it.
 - **Call `setDefault` on a button only when it is in the dialog's layout.** Before that it finds no dialog, and Qt makes another button the default one when it shows the dialog.
 - **Tab in a `QDialogButtonBox` goes round in the order on the screen,** which depends on the desktop, and the box sets that again after each `addButton` and each change of the style. The order of adding only
   decides where Tab comes in. If Cancel must be last, call `setTabOrder` after the box is in the dialog's layout, as both Gateway dialogs do. Before that it doesn't last. Test all four layouts, with a style

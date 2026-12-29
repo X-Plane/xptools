@@ -41,6 +41,7 @@
 #include "WED_ToolUtils.h"
 #include "GUI_Menus.h"
 #include "GUI_Prefs.h"
+#include "GUI_TextTable.h"
 
 #include "WED_ConvertCommands.h"
 #include "WED_DSFImport.h"
@@ -76,6 +77,8 @@ namespace
 		return T::CreateTyped(parent);
 	}
 }
+
+static set<WED_DocumentWindow *>	sWindows;		// that have all their panels
 
 int kDefaultDocSize[4] = { 0, 0, 1024, 768 };
 
@@ -201,6 +204,7 @@ WED_DocumentWindow::WED_DocumentWindow(
 	mMapPreviewPane = mMapPreviewWindow->MapPreviewPane();
 
 	mProperties = new WED_PropertyPanel(this, this, inDocument->GetArchive(), inDocument, mMapPane->GetTabFilterMode(), zw[0] - split[1], split[2]);
+	sWindows.insert(this);
 
 	/****************************************************************************************************************************************************************
 	 * FINAL CLEANUP
@@ -247,6 +251,7 @@ WED_DocumentWindow::WED_DocumentWindow(
 
 WED_DocumentWindow::~WED_DocumentWindow()
 {
+	sWindows.erase(this);
 	if (mImpl) GUI_SetPrefString("qt","document_panels",GetPanelLayout().c_str());		// null after XQt_Shutdown
 	delete mLibraryPanel;
 	delete mHierarchy;
@@ -265,6 +270,14 @@ void	WED_DocumentWindow::EndEdits(bool save)
 {
 	mHierarchy->EndEdit(save);
 	mProperties->EndEdit(save);
+}
+
+void	WED_DocumentWindow::EndAllEdits(void)
+{
+	const set<WED_DocumentWindow *> windows(sWindows);
+	for (WED_DocumentWindow * w : windows)
+		if (sWindows.count(w)) w->EndEdits(true);			// can ask something, and a window can be gone after that
+	GUI_TextTable::EndAllEdits();
 }
 
 int	WED_DocumentWindow::HandleKeyPress(uint32_t inKey, int inVK, GUI_KeyFlags inFlags)

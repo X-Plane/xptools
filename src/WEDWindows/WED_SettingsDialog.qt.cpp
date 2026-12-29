@@ -1,10 +1,11 @@
 #include "WED_SettingsDialog.h"
 #include "WED_DialogUtils.qt.h"
+#include "WED_DocumentWindow.h"
 #include "WED_Globals.h"
 #include "GUI_Fonts.h"
-#include "GUI_TextTable.h"
 #include "XQtApp.qt.h"
 
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QCheckBox>
 #include <QFormLayout>
@@ -17,10 +18,11 @@
 
 // Each setting applies at once. WED_Document::WriteGlobalPrefs stores them when WED ends.
 
-static void	RedrawAll(void)					// what WED draws itself, in all windows
+static void	RedrawAll(void)					// what WED draws itself, in all windows, and the tables, as they ask for their values when they draw
 {
 	for (QWidget * w : QApplication::allWidgets())
-		if (QOpenGLWidget * gl = qobject_cast<QOpenGLWidget *>(w)) gl->update();
+		if (QOpenGLWidget * gl = qobject_cast<QOpenGLWidget *>(w))				gl->update();
+		else if (QAbstractItemView * view = qobject_cast<QAbstractItemView *>(w))	view->viewport()->update();
 }
 
 // Two buttons in a widget of their own, as Qt lets only one button per parent be on
@@ -33,7 +35,7 @@ static QWidget *	MakeChoice(int& setting, const char * name0, const char * text0
 	(setting ? button1 : button0)->setChecked(true);
 	QObject::connect(button1, &QRadioButton::toggled, button1, [&setting](bool on)
 	{
-		if (&setting == &gIsFeet) GUI_TextTable::EndAllEdits();		// first, as the text in there is in the old unit
+		if (&setting == &gIsFeet) WED_DocumentWindow::EndAllEdits();		// first, as the text in there is in the old unit
 		setting = on;
 		RedrawAll();
 	});

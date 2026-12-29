@@ -59,7 +59,6 @@
 #include "AptIO.h"
 #include "WED_AptIE.h"
 #include "GUI_Application.h"
-#include "GUI_TextTable.h"
 #include "WED_Document.h"
 #include "WED_EnumSystem.h"
 #include "WED_HierarchyUtils.h"
@@ -1104,8 +1103,6 @@ int		WED_CanImportApt(IResolver * resolver)
 
 void	WED_DoImportApt(WED_Document * resolver, WED_Archive * archive, WED_MapPane * pane)
 {
-	GUI_TextTable::EndOpenEdits();			// the new selection makes new rows in the table, which would throw away the text that is typed there
-
 	vector<string>	fnames;
 		
 	char * path = GetMultiFilePathFromUser("Import apt.dat...", "Import", FILE_DIALOG_IMPORT_APTDAT,

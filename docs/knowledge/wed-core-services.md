@@ -257,9 +257,9 @@ the custom list. Confirmed bug (Ben, 2026-09-25) — on [the punch list](../bug-
   in `WED_Document.cpp` but declared in `WED_Globals.h`. `gModeratorMode` is **not persisted**
   and resets every launch.
 - **Preferences writes straight into these globals, at each change,** and there is no OK. They reach the file only when WED ends. After a change of units, coordinates or font size
-  `RedrawAll` in `WED_SettingsDialog.qt.cpp` draws every OpenGL widget again. Not included: sizes that a window took from the font when it was made (tabs), and the text below the
+  `RedrawAll` in `WED_SettingsDialog.qt.cpp` draws every OpenGL widget and every view of a model again. Not included: sizes that a window took from the font when it was made (tabs), and the text below the
   library preview. A new tile URL counts for a map only when Custom is chosen again, as `WED_SlippyMap::SetMode` copies it.
-- `gIsFeet` also decides how typed lengths are read, so all open edits end before it changes (`GUI_TextTable::EndAllEdits`).
+- `gIsFeet` also decides how typed lengths are read, so all open edits end before it changes (`WED_DocumentWindow::EndAllEdits`).
 - `gExportTarget` (defined in `WED_Globals.cpp`) is **one process-wide value**, but it is stored
   per document as the int pref `doc/export_target`, loaded by `WED_DocumentWindow` and written in
   that doc's `msg_DocWillSave`. With two docs open, whichever loaded last sets it, and saving

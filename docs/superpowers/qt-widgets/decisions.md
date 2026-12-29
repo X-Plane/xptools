@@ -1703,6 +1703,17 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **An open edit is saved before every command, also of the map,** except Undo and Redo, which drop it. The old table kept some edits open during a command.
 - **Reverse:** `EndEdits`, `OldSplit` and the constructor in `WED_DocumentWindow.cpp`.
 
+## 173. Typed values that aren't lost (2026-12-29, part 9, Task 16)
+
+- **Question:** what saves a typed value where no command comes and nothing takes the focus?
+- **The unit of length:** `WED_DocumentWindow::EndAllEdits` saves in all documents before it changes, so "30" is 30 of the unit that was shown when it was typed.
+- **New rows in the hierarchy,** which only something like the MCP server makes while a name is being typed: the name is saved first and the tree filled just after that, as in the properties. The steps are the other change and then "Change Name".
+- **A properties panel that is hidden** ends its open edit. Before, the ticks of a set whose popup was open waited in the hidden cell until the next command.
+- **The MCP server** saves what is typed before it closes, validates or exports a document. Its `if_dirty: "fail"` counts a typed value as a change.
+- **Ctrl+S and Ctrl+Z do nothing while a list, a set or a sign is open.** That is Qt's: it gives shortcuts only to the popup. Nothing is lost: closing the popup saves, and the document asks before it closes. A shortcut that first closes the popup would be code against Qt.
+- **The list of problems, Update Metadata, the two imports and the upload** end no edits themselves any more. The command or the loss of the focus has done it.
+- **Reverse:** `EndAllEdits`, `WED_HierarchyPanel::SaveAndCatchUp`, `hideEvent` in `WED_PropertyPanel.qt.cpp`, and `EndEdits` in `src/WEDMCP`.
+
 ## 200. Which files RASTER_DATA may open (2026-12-28, old bugs in files)
 
 - **Question:** `RASTER_DATA` in the text of a DSF names a file, and a text from the Gateway could name any on the disk. The punch list wanted no file for WED, and for DSFTool only names without a folder.

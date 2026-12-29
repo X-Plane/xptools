@@ -86,8 +86,7 @@ size, sorting, search and scroll position, and selects no row), closes it if the
   says so in the line above the list. Undo brings the objects back with the same ID, so a click on the row finds them again.
 - **`changed` isn't enough to follow the user:** a click on the row that is already selected doesn't change the list's selection, while the document's can be another by now. So
   `QTreeView::clicked` selects the objects too. After a normal click both come, and the second finds nothing to do.
-- **A click saves a text that is being typed in the property table first,** as the new selection would throw it away. `EndOpenEdits` alone isn't enough: the focus of WED's
-  panes can be in another document's window, so the document's window gets it back with `FocusChain(1)`.
+- A text that is being typed in a panel is saved when the list takes the focus, so before a click in it changes the selection (test: `validateClickKeepsTypedText`).
 - While the list is the active window, keys such as Ctrl+Z and Delete don't reach the document. Its menu does, except on the Mac.
 - A selection that changes nothing makes no undo step.
 

@@ -53,6 +53,7 @@ private:
 	void			Select(void);					// the document gets the selection of the tree. The window can be gone after it, and we too.
 
 	void			Rename(int id, const string& name);		// can show an alert
+	void			SaveAndCatchUp(void);			// the name that is being typed, and then the tree gets what is in mMissed
 	void			Toggle(int id, int column, bool all);	// the lock or the eye. all: whatever is selected gets what this one gets.
 	pair<WED_Thing *, int>	DropTarget(int row, int parent) const;		// the new parent and the position in it, for a row of the tree as in QAbstractItemModel::dropMimeData. Null if it is gone, or if nothing may be dropped there.
 	bool			CanDrop(int row, int parent);
@@ -69,6 +70,7 @@ private:
 	std::map<int, bool>			mCanDrop;			// whether the selection can go into this folder, as Qt asks at each move of the mouse and it takes 100 ms with 10000 taxiways
 	long long					mCanDropKey;		// the archive's CacheKey that those answers are for
 	intptr_t					mMissed;			// what has changed while something was being written (WED_IsWriting). The tree can't be filled then: that deletes the editor, which Qt still uses.
+													// Or before a typed name is saved, see SaveAndCatchUp.
 };
 
 #endif /* WED_HierarchyPanel_H */

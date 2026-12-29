@@ -3,7 +3,6 @@
 #if HAS_GATEWAY
 
 #include "GUI_Help.h"
-#include "GUI_TextTable.h"
 #include "PlatformUtils.h"
 #include "WED_Airport.h"
 #include "WED_DialogUtils.qt.h"
@@ -327,7 +326,6 @@ void	WED_DoExportToGateway(WED_Document * doc)
 		sOpen->activateWindow();
 		return;
 	}
-	GUI_TextTable::EndOpenEdits();								// new metadata makes new rows in the table, which throws away the text that is typed there
 	WED_Airport * apt = SAFE_CAST(WED_Airport, WED_HasSingleSelectionOfType(doc, WED_Airport::sClass));
 	if (!apt)
 	{

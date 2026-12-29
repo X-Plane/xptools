@@ -11285,6 +11285,8 @@ private Q_SLOTS:
 			QTest::addRow("%s, to feet", title) << title << true;
 			QTest::addRow("%s, to meters", title) << title << false;
 		}
+		QTest::newRow("Width, still open, to feet") << "Width" << true;
+		QTest::newRow("Width, still open, to meters") << "Width" << false;
 		QTest::newRow("option of a tool, to feet") << "" << true;		// the height of a facade
 		QTest::newRow("option of a tool, to meters") << "" << false;
 	}
@@ -11292,10 +11294,11 @@ private Q_SLOTS:
 	{
 		QFETCH(QString, title);
 		QFETCH(bool, to_feet);
-		const bool option = title.isEmpty();
+		const bool option = title.isEmpty(), open = QByteArray(QTest::currentDataTag()).contains("still open");
+		const int typed = open ? 2 : 0;						// in which document
 		KeepSettings keep;
 		gIsFeet = !to_feet;
-		Doc docs[3] = { NewDoc(), NewDoc(), NewDoc() };		// typed; nothing typed; nothing typed, and in front
+		Doc docs[3] = { NewDoc(), NewDoc(), NewDoc() };		// the last one is in front. In the others Qt has saved what was typed when they lost the keyboard
 		auto length = [&](const Doc& d)						// in meters
 		{
 			PropertyVal_t v;
@@ -11340,13 +11343,26 @@ private Q_SLOTS:
 			}
 			else Properties(docs[n]).Edit("09/27", title.toStdString());
 			if (QTest::currentTestFailed()) return;
-			if (n == 0) { docs[n].Type("30"); before = want[n]; want[n] = to_feet ? 30 : 30 * 0.3048; }
+			if (n == typed) { docs[n].Type("30"); before = want[n]; want[n] = to_feet ? 30 : 30 * 0.3048; }
 		}
 		gApplication->HandleCommand(gui_Prefs);
 		QVERIFY(ShownDialog());
-		WaitForSystem(ShownDialog());						// as for a user: then a document becomes active after it, which it needs, see GUI_TextTable::EndAllEdits
+		if (open)	QVERIFY(Properties(docs[2]).Field());	// no event yet that tells of the dialog
+		else		WaitForSystem(ShownDialog());			// as for a user: then a document becomes active after it, which it needs, see GUI_TextTable::EndAllEdits
+		Paints paints[3];
+		if (!option)
+			for (int n = 0; n < 3; ++n) Properties(docs[n]).table->viewport()->installEventFilter(&paints[n]);
+		if (!open && !option) QVERIFY(WaitUntilStill({ &paints[0], &paints[1], &paints[2] }));
 		ShownDialog()->findChild<QRadioButton *>(to_feet ? "feet" : "meters")->click();
 		QCOMPARE(gIsFeet, int(to_feet));
+		if (!option)
+			for (int n = 0; n < 3; ++n)
+			{
+				const Properties p(docs[n]);
+				QVERIFY(!p.Field());
+				QVERIFY(p.Find("09/27", title.toStdString()).data().toString().endsWith(to_feet ? "ft" : "m"));
+				if (docs[n].Window()->isExposed()) QTRY_VERIFY2(paints[n].count, qPrintable(QString("document %1").arg(n)));
+			}
 		ShownDialog()->close();
 		for (int n = 2; n >= 0; --n)
 		{
@@ -11355,8 +11371,9 @@ private Q_SLOTS:
 			QVERIFY2(fabs(length(docs[n]) - want[n]) < 0.06, qPrintable(QString("document %1: %2 m, not %3").arg(n).arg(length(docs[n])).arg(want[n])));
 		}
 		if (option) return;									// that isn't in the document
-		docs[0].Key(Qt::Key_Z, Qt::ControlModifier);		// one step, and only in this document
-		want[0] = before;
+		if (open) Front(docs[typed]);
+		docs[typed].Key(Qt::Key_Z, Qt::ControlModifier);	// one step, and only in this document
+		want[typed] = before;
 		for (int n = 0; n < 3; ++n)
 			QVERIFY2(fabs(length(docs[n]) - want[n]) < 0.06, qPrintable(QString("document %1 after undo: %2 m, not %3").arg(n).arg(length(docs[n])).arg(want[n])));
 	}
@@ -14778,15 +14795,27 @@ private Q_SLOTS:
 #endif
 		for (const char * what : { "Duplicate", "strip", "library strip", "library", "search", "panel's X", "Restore Frames", "problems", "metadata", "upload", "import apt.dat", "import from the Gateway" }) QTest::newRow(what) << false << "";
 	}
-	void typedNameIsKept()									// without Return
+	void typedNameIsKept()		{ TypedIsKept(false); }
+	void typedValueIsKept_data()
+	{
+		typedNameIsKept_data();
+		for (const char * what : { "map", "tree", "mode", "tab in front", "floating, Ctrl+S", "floating, map" }) QTest::newRow(what) << false << (QString(what).endsWith("Ctrl+S") ? "saved" : "");
+		QTest::newRow("close box, illegal name") << true << "saved and closed";		// of a runway: that asks, and then comes the question about saving
+	}
+	void typedValueIsKept()		{ TypedIsKept(true); }
+	void	TypedIsKept(bool table)							// without Return
 	{
 		QFETCH(bool, saved_before);
 		QFETCH(QString, then);
-		const QString what = QTest::currentDataTag();
+		QString what = QTest::currentDataTag();
+		auto unit = qScopeGuard([before = gIsFeet] { gIsFeet = before; });
+		gIsFeet = 0;
 		Doc doc = NewDoc();
 		FILL(doc);
+		if (table) WithRunways(doc);
+		if (QTest::currentTestFailed()) return;
 		XWinQtImpl * im = ImplOf(doc.w);
-		string name = "Taxi";
+		string name = table ? "09/27" : "Taxi", prop = table && !what.endsWith("illegal name") ? "Width" : "Name";
 		QTemporaryDir dir;
 		QPointer<QDialog> problems;
 		if (what == "problems")
@@ -14799,6 +14828,7 @@ private Q_SLOTS:
 		if (what == "metadata" || what == "upload" || what == "import from the Gateway")
 		{
 #if HAS_GATEWAY
+			prop = "Name";									// an airport has no width
 			SELECT_AIRPORT(doc, "XTST");
 			WED_Thing * apt = WED_GetCurrentAirport(doc.d);
 			name = "Airfield";								// more than one thing has the name from before
@@ -14817,20 +14847,61 @@ private Q_SLOTS:
 			QTRY_VERIFY(lib->widget()->isVisible() && tree.list->isVisible());
 		}
 		const string file = doc.File();
-		tree.Edit(name);
+		optional<Properties> p;
+		if (table)
+		{
+			doc.Select(name);
+			p.emplace(doc);
+			if (what == "tab in front")
+			{
+				CoverWithLibrary(*p);
+				ToFront(p->dock);
+			}
+			if (what.startsWith("floating, "))
+			{
+				p->dock->setFloating(true);
+				QTRY_VERIFY(p->dock->isFloating() && p->dock->windowHandle() && p->dock->windowHandle()->isExposed());
+				p->dock->resize(400, 400);
+				QTest::qWait(300);
+				p->dock->activateWindow();
+				QTRY_COMPARE(QApplication::activeWindow(), p->dock.data());
+			}
+			p->Edit(name.c_str(), prop);
+		}
+		else tree.Edit(name);
+		if (QTest::currentTestFailed()) return;
+		QWindow * window = table ? p->Window() : doc.Window();
+		QDockWidget * dock = table ? p->dock.data() : tree.dock;
+		auto editor = [&] { return table ? p->Field() : tree.Editor(); };
 		if (saved_before)
 		{
 			doc.Key(Qt::Key_Escape);
 			doc.d->Save();									// with the row that is selected now
 			doc.Key(APL ? Qt::Key_Return : Qt::Key_F2);
 		}
-		doc.Type("Typed");
-		QVERIFY(tree.Editor() && !doc.Find("Typed"));
+		const string typed = prop == "Width" ? "33" : "Typed", in_xml = prop == "Width" ? "width=\"33." : "\"Typed\"";
+		std::function<int(WED_Thing *)> count = [&](WED_Thing * in)		// things with what was typed
+		{
+			WED_PropertyCell cell;
+			int n = WED_ReadProperty(in, prop, cell) && (prop == "Width" ? cell.val.double_val == 33.0 : cell.val.string_val == typed);
+			for (int k = 0; k < in->CountChildren(); ++k) n += count(in->GetNthChild(k));
+			return n;
+		};
+		QVERIFY(editor());
+		for (char c : typed) QTest::keyClick(window, c);
+		QVERIFY(editor() && editor()->text().toStdString() == typed && !count(doc.d->GetRoot()));
 		if (saved_before) QVERIFY(!doc.d->IsDirty());
+		if (what.startsWith("floating, ")) what.remove("floating, ");
+		if (what.endsWith("illegal name")) sAnswers = { 1 };
 
+		const QString step = QString::fromStdString("Change " + prop);
 		QStringList made;
-		auto does = [&](std::function<void(void)> f) { made = then.contains("closed") ? (f(), QStringList("Change Name")) : NewSteps(doc, f); };
-		if (what.startsWith("Ctrl+S"))		does([&] { doc.Key(Qt::Key_S, Qt::ControlModifier); });
+		auto does = [&](std::function<void(void)> f) { made = then.contains("closed") ? (f(), QStringList(step)) : NewSteps(doc, f); };
+		if (what == "map")					does([&] { if (window != doc.Window()) Front(doc); ClickMap(doc); });		// from a floating panel: a system activates the window first
+		if (what == "tree")					does([&] { tree.Click("Tower"); });
+		if (what == "mode")					does([&] { doc.w->DispatchHandleCommand(wed_MapPavement); });
+		if (what == "tab in front")			does([&] { ClickTab(im->findChild<QDockWidget *>("library")); });
+		if (what.startsWith("Ctrl+S"))		does([&] { QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier); });
 		if (what.startsWith("close box"))
 		{
 			sSaveAnswers = { what.endsWith("cancelled") ? close_Cancel : what.endsWith("discarded") ? close_Discard : close_Save };
@@ -14855,11 +14926,11 @@ private Q_SLOTS:
 			does([&] { QVERIFY(WED_Document::TryCloseAll()); });
 		}
 		if (what == "Duplicate")			does([&] { doc.Key(Qt::Key_D, Qt::ControlModifier | Qt::ShiftModifier); });
-		if (what == "strip")				does([&] { QToolButton * b = StripButtonOf(tree.dock); Library::Click(b, b->rect().center()); });
+		if (what == "strip")				does([&] { QToolButton * b = StripButtonOf(dock); Library::Click(b, b->rect().center()); });
 		if (what == "library strip")		does([&] { QToolButton * b = StripButtonOf(im->findChild<QDockWidget *>("library")); Library::Click(b, b->rect().center()); });
 		if (what == "library")				does([&] { Library lib(doc); Library::Click(lib.list->viewport(), QPoint(50, 5)); });
 		if (what == "search")				does([&] { Library::Click(tree.search, tree.search->rect().center()); });
-		if (what == "panel's X")			does([&] { tree.dock->close(); });
+		if (what == "panel's X")			does([&] { dock->close(); });
 		if (what == "Restore Frames")		does([&] { doc.w->DispatchHandleCommand(wed_RestorePanes); });
 		if (what == "problems")				does([&] { problems->activateWindow(); QVERIFY(QTest::qWaitForWindowFocused(problems)); ClickProblem(problems, "Two are wrong"); });
 		// These only open their dialog here
@@ -14869,37 +14940,237 @@ private Q_SLOTS:
 		if (what == "import from the Gateway")	does([&] { gApplication->MenuPicked(doc.w, wed_ImportGateway); });
 		if (QTest::currentTestFailed()) return;
 
-		QCOMPARE(made.value(0), QString("Change Name"));
-		QCOMPARE(made.count("Change Name"), 1);
+		QCOMPARE(made.value(0), step);
+		QCOMPARE(made.count(step), 1);
+		QCOMPARE(sQuestions.size(), int(what.endsWith("illegal name")));
 		QCOMPARE(sSavePrompts, what.startsWith("close box") || what == "quit" ? 1 : 0);
 		if (then.contains("closed"))	QTRY_VERIFY(!doc.IsOpen());
 		else
 		{
-			QVERIFY(doc.Find("Typed") && !doc.Find(name));
-			QVERIFY(!tree.Editor());
+			QCOMPARE(count(doc.d->GetRoot()), what == "Duplicate" ? 2 : 1);
+			QVERIFY(!editor());
 		}
-		const bool in_file = ReadFile(file).find("\"Typed\"") != string::npos;
+		const bool in_file = ReadFile(file).find(in_xml) != string::npos;
 		if (then.contains("saved")) QVERIFY(in_file && (then.contains("closed") || !doc.d->IsDirty()));
 		if (what.endsWith("discarded")) QVERIFY(!in_file);
 		if (what == "problems") QCOMPARE(Selected(doc), string("Hangar Tower"));
-		if (what == "Duplicate") QCOMPARE(tree.Rows().count("Typed"), 2);
 	}
 
+	void ticksAreKept_data()
+	{
+		QTest::addColumn<bool>("sign");
+		for (bool sign : { false, true })
+			for (const char * what : { "command", "Undo", "strip", "X", "tab in front", "close box", "quit", "other window" }) QTest::addRow("%s, %s", sign ? "sign" : "set", what) << sign;
+	}
+	void ticksAreKept()										// of an open popup, as what is typed. The popup isn't in the panel, so what hides or ends that doesn't end it by itself.
+	{
+		QFETCH(bool, sign);
+		const QByteArray what = QByteArray(QTest::currentDataTag()).mid(sign ? 6 : 5);
+		NEED_POPUPS();
+		Doc other = NewDoc(), doc;
+		WithSets(doc);
+		if (QTest::currentTestFailed()) return;
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), SIGNS), string());
+		const char * thing = sign ? "{@L}A" : "Zone";
+		const string prop = sign ? "Name" : "Exclusions", file = doc.File();
+		const int id = doc.Find(thing)->GetID();
+		doc.Select(thing);
+		Front(doc);
+		Properties p(doc);
+		if (what == "tab in front")
+		{
+			CoverWithLibrary(p);
+			ToFront(p.dock);
+		}
+		QTRY_VERIFY(p.IsRight());
+		doc.d->Save();
+		const QByteArray before = JsonOf(doc.Find(thing));
+		KeepPopup keep;
+		QVERIFY(p.Pops([&] { p.Click(thing, prop); }));
+		if (sign)	p.TypeSign("5");
+		else		p.Tick("Beaches");
+		QVERIFY(p.List() && JsonOf(doc.Find(thing)) == before);
+		string name;
+		int check = 0;
+		QVERIFY(doc.w->DispatchCanHandleCommand(gui_Save, name, check));
+		keep.Stop();
+		const bool closes = what == "close box" || what == "quit";
+		const QStringList change(QString::fromStdString("Change " + prop));
+		if (closes) sSaveAnswers = { close_Save };
+		auto does = [&]
+		{
+			if (what == "command")			doc.w->HandleCommand(wed_RestorePanes);
+			if (what == "Undo")				doc.w->HandleCommand(gui_Undo);
+			if (what == "strip")			StripButtonOf(p.dock)->click();
+			if (what == "X")				p.dock->close();
+			if (what == "tab in front")		ImplOf(doc.w)->findChild<QDockWidget *>("library")->raise();
+			if (what == "close box")		CloseBox(doc.w);
+			if (what == "quit")				QVERIFY(WED_Document::TryCloseAll());
+			if (what == "other window")		{ KeyboardTo(nullptr); KeyboardTo(other.Window()); }		// on X11 none can become active below a popup
+		};
+		if (closes)
+		{
+			does();
+			QTRY_VERIFY(!doc.IsOpen());
+			QCOMPARE(sSavePrompts, 1);
+			const string xml = ReadFile(file);
+			QVERIFY(xml.find(sign ? "A5" : "Beaches") != string::npos);
+			return;
+		}
+		QCOMPARE(NewSteps(doc, does), what == "Undo" ? QStringList() : change);
+		QTRY_VERIFY(!p.List() && !WED_GetCellEditor(p.table));
+		WED_Thing * t = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(id));
+		if (what != "Undo") QVERIFY(JsonOf(t) != before);
+		QVERIFY(!XWin::IsBusy());
+	}
+
+	void shortcutUnderPopup_data()
+	{
+		QTest::addColumn<QString>("editor");
+		QTest::addColumn<bool>("undo");
+		QTest::addColumn<bool>("to_window");					// as the Mac sends keys, and a Wayland compositor may
+		for (const char * e : { "list", "set", "sign" })
+			for (bool undo : { false, true })
+				for (bool to_window : { false, true }) QTest::addRow("%s, %s%s", e, undo ? "Ctrl+Z" : "Ctrl+S", to_window ? ", to the window" : "") << e << undo << to_window;
+	}
+	void shortcutUnderPopup()								// Either it does what it does with an open field, or nothing
+	{
+		QFETCH(QString, editor);
+		QFETCH(bool, undo);
+		QFETCH(bool, to_window);
+		NEED_POPUPS();
+		Doc doc;
+		WithSets(doc);
+		if (QTest::currentTestFailed()) return;
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), SIGNS), string());
+		const char * thing = editor == "list" ? "Taxi" : editor == "set" ? "Zone" : "{@L}A";
+		const string prop = editor == "list" ? "Surface" : editor == "set" ? "Exclusions" : "Name";
+		doc.Select("Tower");
+		doc.Select(thing);
+		Front(doc);
+		Properties p(doc);
+		QTRY_VERIFY(p.IsRight());
+		doc.d->Save();
+		const QByteArray before = JsonOf(doc.Find(thing));
+		const int id = doc.Find(thing)->GetID();
+		KeepPopup keep;
+		auto open = [&] { p.Click(thing, prop); };
+		if (editor == "list")
+		{
+			QVERIFY(p.Lists(open));
+			p.Box()->view()->setCurrentIndex(p.Box()->model()->index(3, 0));		// marked, but not chosen
+		}
+		else QVERIFY(p.Pops(open));
+		if (editor == "set")	p.Tick("Beaches");
+		if (editor == "sign")	p.TypeSign("5");
+		QVERIFY(p.List());
+		const QStringList steps = NewSteps(doc, [&]
+		{
+			const int key = undo ? Qt::Key_Z : Qt::Key_S;
+			QWindow * to = to_window ? p.Window() : p.List()->windowHandle();
+			qt_handleKeyEvent(to, QEvent::KeyPress, key, Qt::ControlModifier, undo ? "\x1a" : "\x13");
+			qt_handleKeyEvent(p.Window(), QEvent::KeyRelease, key, Qt::ControlModifier);
+		});
+		const bool came = !WED_GetCellEditor(p.table);
+		qInfo("%s: the command %s", qPrintable(QGuiApplication::platformName()), came ? "comes" : "doesn't come");
+		WED_Thing * t = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(id));
+		if (!came || undo || editor == "list") QVERIFY(JsonOf(t) == before);
+		else
+		{
+			QCOMPARE(steps, QStringList(QString::fromStdString("Change " + prop)));
+			QVERIFY(JsonOf(t) != before && !doc.d->IsDirty());
+		}
+		if (came && undo)
+		{
+			QCOMPARE(Selected(doc), string("Tower"));
+			QVERIFY(doc.d->GetUndoMgr()->HasRedo());
+		}
+		if (!came)
+		{
+			QVERIFY(steps.isEmpty() && Selected(doc) != "Tower" && !doc.d->IsDirty());
+			keep.Stop();
+			doc.w->HandleCommand(gui_Undo);
+		}
+		QTRY_VERIFY(!p.List());
+		QVERIFY(!XWin::IsBusy());
+	}
+
+	void nameIsKeptWhenRowsChange_data()
+	{
+		QTest::addColumn<QString>("edits");
+		for (const char * how : { "new", "gone", "it goes", "in a gesture" }) QTest::newRow(how) << "Hangar";
+		QTest::newRow("new, and the name is refused") << "09/27";
+	}
+	void nameIsKeptWhenRowsChange()							// by something that is no command of the window and takes no focus, as the MCP server does it
+	{
+		QFETCH(QString, edits);
+		const QByteArray how = QTest::currentDataTag(), name = edits.toLatin1();
+		Doc doc = NewDoc();
+		WithRunways(doc);
+		if (QTest::currentTestFailed()) return;
+		Hierarchy tree(doc);
+		tree.Edit(name.constData());
+		doc.Type("Typed");
+		WED_Archive * archive = doc.d->GetArchive();
+		sAnswers = { 0 };
+		const QStringList steps = NewSteps(doc, [&]
+		{
+			archive->StartCommand("Other");
+			if (how.contains("go"))
+			{
+				WED_Thing * t = doc.Find(how == "gone" ? "Tower" : "Hangar");
+				WED_GetSelect(doc.d)->Clear();
+				t->SetParent(nullptr, 0);
+				t->Delete();
+			}
+			else
+			{
+				WED_Group * group = WED_Group::CreateTyped(archive);
+				group->SetName("New");
+				group->SetParent(WED_GetWorld(doc.d), 0);
+			}
+			archive->CommitCommand();
+			if (how != "in a gesture") return;
+			archive->StartCommand("Gesture");					// before the tree has saved the name
+			QTest::qWait(50);
+			QVERIFY(tree.Editor() && archive->IsCommandOpen());
+			archive->AbortCommand();
+		});
+		const bool kept = how != "it goes" && !how.contains("refused");
+		QCOMPARE(steps, kept ? QStringList({ "Other", "Change Name" }) : QStringList("Other"));
+		QVERIFY(!tree.Editor());
+		QCOMPARE(doc.Find("Typed") != nullptr, kept);
+		QCOMPARE(tree.Rows().contains("Tower"), how != "gone");
+		QCOMPARE(tree.Rows().contains("New"), !how.contains("go"));
+		QCOMPARE(tree.Rows().contains("Typed"), kept);
+		QCOMPARE(QApplication::focusWidget(), tree.list);
+	}
+
+	void redoUnderEditor_data()
+	{
+		QTest::addColumn<bool>("table");
+		QTest::newRow("tree") << false;
+		QTest::newRow("table") << true;
+	}
 	void redoUnderEditor()									// saving what is typed would empty the redo list
 	{
+		QFETCH(bool, table);
 		Doc doc = NewDoc();
 		FILL(doc);
 		Hierarchy tree(doc);
-		tree.Edit("Hangar");
+		Properties p(doc);
+		auto editor = [&] { return table ? p.Field() : tree.Editor(); };
+		if (table)	EditName(doc, "Hangar");
+		else		tree.Edit("Hangar");
 		doc.Type("Shed");
 		doc.Key(Qt::Key_Return);
 		doc.w->DispatchHandleCommand(gui_Undo);
 		QVERIFY(doc.Find("Hangar"));
 		doc.Key(APL ? Qt::Key_Return : Qt::Key_F2);
-		QVERIFY(tree.Editor() && tree.Editor()->text() == "Hangar");
+		QVERIFY(editor() && editor()->text() == "Hangar");
 		doc.Type("Other");
 		doc.w->DispatchHandleCommand(gui_Redo);
-		QVERIFY(!tree.Editor());
+		QVERIFY(!editor());
 		QTest::qWait(50);
 		QVERIFY(doc.Find("Shed") && !doc.Find("Hangar") && !doc.Find("Other"));
 	}
@@ -14938,6 +15209,34 @@ private Q_SLOTS:
 		doc.Type("Shed");
 		doc.Key(Qt::Key_Return);
 		QVERIFY(doc.Find("Shed"));
+	}
+
+	void undoUnderTableEditor_data()		{ undoUnderEditor_data(); }
+	void undoUnderTableEditor()								// as undoUnderEditor, but by the command: what is typed in the table is dropped
+	{
+		QFETCH(bool, redo);
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), R"([{"class": "WED_Group", "props": {"hierarchy.name": "New"}}])"), string());
+		if (redo)
+		{
+			doc.Select("New");
+			doc.w->HandleCommand(gui_Clear);
+			doc.w->HandleCommand(gui_Undo);
+		}
+		else doc.Select("New");
+		Properties p(doc);
+		p.Edit("New", "Name");
+		if (QTest::currentTestFailed()) return;
+		doc.Type("Typed");
+		for (int n = 0; n < (redo ? 1 : 2); ++n) QCOMPARE(doc.w->HandleCommand(redo ? gui_Redo : gui_Undo), 1);		// without one it's the selection first
+		QVERIFY(!p.Field());
+		QTRY_VERIFY(p.IsRight());
+		QTest::qWait(50);
+		QVERIFY(!doc.Find("New") && !doc.Find("Typed"));
+		QVERIFY(redo ? doc.d->GetUndoMgr()->HasUndo() : doc.d->GetUndoMgr()->HasRedo());
+		doc.w->HandleCommand(redo ? gui_Undo : gui_Redo);
+		QVERIFY(doc.Find("New") && !doc.Find("Typed"));
 	}
 
 	void selectionUnderEditor()								// something else selects, without a command of the window

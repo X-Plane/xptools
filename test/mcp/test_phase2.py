@@ -207,6 +207,19 @@ def test_hierarchy_panel(scratch, library, preview, hierarchy):
     check("undo brings it back", name() == "t")
     pick()
     check("the facade is selected", selection() == [facade])
+    def typing(letter):
+        return not press(edit) and not press(letter) and name() != letter
+    check("validate saves a name that is being typed", typing("v") and call("validate") and name() == "v")
+    check("a tool that adds objects doesn't lose it", pick() and typing("n") and call("inject_fixture", objects=[{"class": "WED_Group", "props": {"hierarchy.name": "New"}}])
+          and any(name() == "n" or time.sleep(0.1) for _ in range(50)))
+    pick()                                                  # before it is saved, as a selection is a change too
+    call("execute_command", name="gui_Save")
+    check("typing isn't a change yet", typing("c") and not call("get_state")["documents"][0]["dirty"])
+    try:
+        call("close_document", if_dirty="fail"); check("close_document counts what is typed as a change", False)
+    except ToolError as ex:
+        check("close_document counts what is typed as a change", ex.args[0]["error"] == "dirty" and name() == "c")
+    pick()
     before = call("dump_document")
     click(*library)
     check("delete does nothing if the library covers the hierarchy", not press("delete") and call("dump_document") == before)

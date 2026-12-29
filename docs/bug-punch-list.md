@@ -6,19 +6,6 @@ When a bug is fixed, delete its entry and update the article in the same commit.
 
 ## High priority
 
-### DATA LOSS: text typed in a table cell without Enter isn't saved
-Observed 2026-12-24 on Windows (each case once per build):
-1. Select an object in the hierarchy, click its Name in the Selection tab, select all and type a new name. Don't press Enter.
-2. Press Ctrl+S. The file gets the old name, while the cell still shows the new one.
-3. Press Alt+F4. WED closes without asking, and the new name is gone.
-
-Closing with Alt+F4 or File > Exit instead of step 2 does ask, but "Save" writes the old name too.
-Cause, confirmed from source: the text is only in the cell's text field until `GUI_TextTable::TerminateEdit`
-(`src/GUI/GUI_TextTable.cpp:1273`) hands it to the document. Neither `case gui_Save`
-(`src/WEDWindows/WED_DocumentWindow.cpp:456`) nor `WED_DocumentWindow::Closed` (`:732`) ends the edit first, and `IsDirty`
-doesn't know about it. Fix: end the open edit with saving (`KillEditing(true)`) before Save, Close and Quit.
-See [gui-framework.md](knowledge/gui-framework.md#table-editing-lifetime-gui_table--gui_texttable).
-
 ### DATA LOSS: a fence of two points is deleted at opening if its library is missing
 Seen 2026-12-28: a facade with two points whose `.fac` isn't in the library, saved and opened again, is gone.
 Without the file `WED_FacadePlacement::GetTopoMode` says `topo_Area`, so the ring counts as closed, and `WED_NoLongerViable` (`src/WEDWindows/WED_GroupCommands.cpp`) wants three points of it.
@@ -641,7 +628,7 @@ See [gui-framework.md](knowledge/gui-framework.md#hidpi-and-scaling).
 ### Accessibility tools: pressing a strip button leaves an open edit open
 From source, 2026-12-25, not tried: a screen reader that presses the button of a panel triggers its action without `nextCheckState`
 (`src/UI/XWinPanelStrip.qt.cpp`), so `XWin::PanelButton` isn't called, and an open cell edit in WED's own panes stays open. The panel does
-show or hide. It also works while WED is busy. Goes away when the properties are Qt widgets.
+show or hide. It also works while WED is busy. In the hierarchy and the properties nothing is lost: hiding them, or the next command, saves. What is left goes away when the options of the map's tools are Qt widgets.
 See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 
 ### Large documents: each redraw of the map walks all objects three times

@@ -75,12 +75,17 @@ static void	SetShownMode(QWidget * modes, int mode)			// without a call of on_ch
 
 class PropertyBox : public QWidget {
 public:
-	std::function<void(void)>	on_show;
+	std::function<void(void)>	on_visible;				// or not any more
 protected:
 	void	showEvent(QShowEvent * e) override
 	{
 		QWidget::showEvent(e);
-		if (on_show) on_show();
+		if (on_visible) on_visible();
+	}
+	void	hideEvent(QHideEvent * e) override
+	{
+		QWidget::hideEvent(e);
+		if (on_visible) on_visible();
 	}
 };
 
@@ -119,7 +124,7 @@ WED_PropertyPanel::WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_
 	ShowMode(mode);
 
 	QPointer<QObject> alive(focus);							// the widgets live longer than we
-	box->on_show = [this, alive] { if (alive) mWidgets->refill.start(); };		// not now: it can end an edit, and Qt is in the middle of a layout
+	box->on_visible = [this, alive] { if (alive) mWidgets->refill.start(); };		// not now: it can end an edit, and Qt is in the middle of a layout
 	table->on_file = [this, alive](const QModelIndex& at, bool all) { if (alive) PickFile(at, all); };
 	table->setContextMenuPolicy(Qt::CustomContextMenu);
 	QObject::connect(table, &QWidget::customContextMenuRequested, focus, [this](const QPoint& where) { ShowMenu(where); });
@@ -194,7 +199,7 @@ void	WED_PropertyPanel::ChooseMode(int mode)
 
 void	WED_PropertyPanel::Refill(void)
 {
-	if (!mWidgets->box || !mWidgets->box->isVisible()) return;		// comes again when it is shown. Behind another tab it is hidden too
+	if (!mWidgets->box) return;
 	if (WED_IsWriting())									// Qt still uses the editor, and what it writes can change all this again
 	{
 		WED_AfterWriting([refill = QPointer<QTimer>(&mWidgets->refill)] { if (refill) refill->start(); });
@@ -203,12 +208,13 @@ void	WED_PropertyPanel::Refill(void)
 	if (mArchive->IsCommandOpen()) return;					// a drag on the map: its selection can be for a moment only, and what is typed can't be saved in it. Its end starts the timer again
 	WED_PropertyModel * model = mWidgets->model;
 	WED_PropertyView * table = mWidgets->table;
-	if (!model->WouldChange()) return;
+	const bool visible = mWidgets->box->isVisible();		// Comes again when it is shown. Behind another tab it is hidden too
+	if (visible && !model->WouldChange()) return;
 
 	const XWinQtKeep keep(XQt_WindowAround(mWidgets->box));
 	QPointer<QObject> alive(mWidgets->focus.get());
-	WED_EndCellEdit(table, true);							// goes to the object that it was typed for, as the model still has that one. The focus goes to the table
-	if (!alive) return;
+	WED_EndCellEdit(table, true);							// goes to the object that it was typed for, as the model still has that one. The focus goes to the table. Hidden, it can still have an editor whose popup was open: that loses no focus
+	if (!alive || !visible) return;
 	const QModelIndex current = table->currentIndex();
 	const int id = current.isValid() ? model->GetID(current.column()) : 0;
 	const string name = current.isValid() ? model->GetName(current.row()) : string();

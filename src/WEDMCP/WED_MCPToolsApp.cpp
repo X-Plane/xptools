@@ -260,6 +260,7 @@ static void	close_document(WED_MCPCall& call, const Json::Value& args)
 	if (!WED_MCP_FindDocument(call, args, doc, win, package)) return;
 
 	string if_dirty = args.get("if_dirty", "fail").asString();
+	win->EndEdits(true);			// before IsDirty, as what is typed makes it so
 	if (doc->IsDirty())
 	{
 		if (if_dirty == "fail")

@@ -118,6 +118,8 @@ compiled into every build, Release included.
 - **Documents die asynchronously.** `TryClose` → `AsyncDestroy`, and the document leaves the
   `WED_StartWindow::sDocs` list only on `msg_DocumentDestroyed`, a later loop pass. `close_document` replies only
   once the document is gone.
+- **A user can have typed something without Return.** `close_document`, `validate` and the exports save that first (`WED_DocumentWindow::EndEdits`), before `close_document` looks at `if_dirty`. After the tools that change
+  objects or the selection the panels save it themselves, as a step after that of the tool. A new tool that saves or writes files has to call `EndEdits`.
 - **Opening a package goes through `WED_StartWindow::OpenPackage`**, which keeps the list of open documents
   (`sDocs`, `IsOpen`). Don't construct `WED_Document` / `WED_DocumentWindow` directly.
   It first ends an open rename, and fails if that name is refused.

@@ -55,13 +55,14 @@ public:
 	virtual	bool	Closed(void);
 	virtual	void	PanelButton(void);
 
+	void			EndEdits(bool save);			// in all its panels, before anything else is done with the document: what is typed becomes a command, or is dropped. HandleCommand does it itself.
+	static void		EndAllEdits(void);				// saves in all documents, also in the options of the map's tools
+
 	WED_MapPane *	GetMapPane(void) { return mMapPane; }
 	WED_HierarchyPanel *	GetHierarchy(void) { return mHierarchy; }		// these two for tests
 	WED_PropertyPanel *		GetProperties(void) { return mProperties; }
 
 private:
-
-	void			EndEdits(bool save);			// in all panels, before anything else is done with the document. Else what is typed is dropped.
 
 	int							mStoredSplit[4];		// library, map, properties, library preview: positions in the window with its panels.
 														// Older versions have splitters there. The second is also the width of the properties at first.
