@@ -318,7 +318,7 @@ the top-level pass when `wrl` is itself a `WED_Airport`.
 See [wed-validation.md](knowledge/wed-validation.md).
 
 ### Files next to the DSFs that can't be written aren't noticed at export
-From source, 2026-12-26, not seen. `WED_ExportOrtho` ignores the result of `WritePol`, `WED_ExportTerrObj` that of `XObj8Write`, and
+From source, 2026-12-26, not seen. `WED_ExportTerrObj` ignores the result of `XObj8Write`, and
 `WED_ExportPackToPath` writes `doc.kml` and `doc.osm` without a check. On a full disk the export says that it worked. The same goes for `README.txt` and `COPYING` in an upload, but there the zip fails too.
 DSFTool ignores the result of `DSFWriteToFile` in `DSF2Text.cpp`, so it says that it worked, and there is no DSF.
 See [wed-import-export.md](knowledge/wed-import-export.md#an-export-that-gives-up).

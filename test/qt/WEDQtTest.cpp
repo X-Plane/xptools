@@ -9228,6 +9228,7 @@ private Q_SLOTS:
 			QTest::addRow("%s, breaks off", file) << file << "breaks off";	// can be opened, but not written
 		}
 		QTest::addRow("photo.dds, large, breaks off") << "photo.dds" << "breaks off, large";
+		QTest::addRow("photo.pol, no new files") << "photo.pol" << "no new files";
 	}
 	void exportThatCannotWrite()									// says so, and the next one doesn't take what is left for a good file
 	{
@@ -9317,6 +9318,26 @@ private Q_SLOTS:
 		QVERIFY2(sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
 		const QByteArray now = ReadAll(path.toStdString());
 		QVERIFY2(now == good, qPrintable(QString("%1 has %2 bytes, not %3").arg(file).arg(now.size()).arg(good.size())));
+#endif
+	}
+
+	void polThatBreaksOff()											// would stay for good, as the export only writes one if there is none
+	{
+#if HAS_GATEWAY
+		Doc doc = NewDoc();
+		const QString path = QString::fromStdString(gPackageMgr->ComputePath(doc.name, "photo.pol"));
+		pol_info_t info = { "photo.dds", "", tile_info(), 100, 100, false, false, "beaches", 1, 42, -71, 100, 64 };
+		QVERIFY(WED_GetResourceMgr(doc.d)->WritePol(path.toStdString(), info));
+		QVERIFY(ReadAll(path.toStdString()).contains("photo.dds"));
+		{
+#if IBM
+			LockedBytes locked(path, 0);
+#else
+			FailingDisk full("full", { });
+#endif
+			QVERIFY(!WED_GetResourceMgr(doc.d)->WritePol(path.toStdString(), info));
+		}
+		QVERIFY(!QFile::exists(path));
 #endif
 	}
 

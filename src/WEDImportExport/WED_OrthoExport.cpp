@@ -412,8 +412,13 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 				false, false,
 				/*LAYER_GROUP*/ "beaches", +1,
 				/*LOAD_CENTER*/ (float) center.y(), (float) center.x(), (float) LonLatDistMeters(b.p1,b.p2), intmax2(DDSInfo.height,DDSInfo.width) };
-			WED_GetResourceMgr(resolver)->WritePol(absPathPOL, out_info);
+			const bool written = WED_GetResourceMgr(resolver)->WritePol(absPathPOL, out_info);
 			DestroyBitmap(&DDSInfo);
+			if (!written)
+			{
+				export_info->error = cannot_write(absPathPOL);
+				return -1;
+			}
 		}
 		else
 		{
