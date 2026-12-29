@@ -12959,7 +12959,7 @@ private Q_SLOTS:
 		expected.sort();
 		QCOMPARE(found, expected);
 		QCOMPARE(QDir(dir.path()).entryList(QDir::Files), QStringList("in.dsf"));
-		const QByteArray text = ReadAll(dir.filePath("text/out").toStdString());
+		const QByteArray text = ReadAll(dir.filePath("text/out").toStdString()).replace("\r\n", "\n");		// it is a text file, so Windows writes both
 		for (int n = 0; n < 2; ++n)
 		{
 			QCOMPARE(ReadAll(dir.filePath("text/out." + files[n] + ".raw").toStdString()), QByteArray(30, char(n + 1)));
@@ -13139,9 +13139,12 @@ private Q_SLOTS:
 	{
 		gApplication->MenuPicked(doc.w, wed_ImportGateway);
 		QPointer<QDialog> dialog = ShownDialog();
-		if (!dialog || !dialog->isModal() || !QTest::qWaitForWindowFocused(dialog)) return nullptr;		// "Active" is true while its parent is
+		if (!dialog || !dialog->isModal()) return nullptr;
+		// First the list: reading it can block the main thread for longer than the wait for the focus lasts, and what the system has sent is still unread then.
+		if (!QTest::qWaitFor([&] { return dialog && Shown(dialog) == "airports"; }, 30000)) return nullptr;
+		if (!QTest::qWaitForWindowFocused(dialog)) return nullptr;		// "Active" is true while its parent is
 		AllowSingleClicks(dialog);
-		return QTest::qWaitFor([&] { return dialog && Shown(dialog) == "airports"; }, 30000) ? dialog.data() : nullptr;
+		return dialog;
 	}
 	static void	Choose(QDialog * dialog, const QStringList& ids)		// with a search for all of them
 	{
