@@ -716,6 +716,7 @@ static void	key(WED_MCPCall& call, const Json::Value& args)
 	// Down event only: no platform sends key-ups through KeyPressed.
 	int handled = win->DispatchKeyPress(k, vk, flags | gui_DownFlag);
 	GUI_Pane::SetModifiersOverride(false);
+	if (!handled) handled = win->LeaveContent(vk, flags);
 
 	Json::Value r = WED_MCP_DocSummary(doc, win, package);
 	r["handled"] = handled != 0;

@@ -25602,7 +25602,7 @@ private Q_SLOTS:
 			const QPoint middle = p.table->mapTo(p.dock->widget(), p.table->rect().center());
 			const bool texture = p.texture->isVisible();
 			QWidget * front = p.dock->widget()->childAt(middle);
-			if (texture == p.table->isVisible() || (front == p.texture || p.texture->isAncestorOf(front)) != texture || p.dock->widget()->focusProxy() != (texture ? static_cast<QWidget *>(p.texture) : p.table)) return -1;
+			if (texture == p.table->isVisible() || (front == p.texture || p.texture->isAncestorOf(front)) != texture) return -1;
 			return int(texture);
 		};
 		QCOMPARE(shows_texture(), 0);
@@ -25614,6 +25614,8 @@ private Q_SLOTS:
 			p.Mode(n);
 			QCOMPARE(p.commands.all, vector<int>(1, commands[n]));
 			QCOMPARE(p.mode->currentIndex(), n);
+			p.dock->setFocus();								// as a click on its title does
+			QVERIFY(QApplication::focusWidget() == (n == tab_Texture ? p.texture->focusProxy() : p.table));
 			QCOMPARE(shows_texture(), int(n == tab_Texture));
 		}
 
@@ -27107,6 +27109,10 @@ private Q_SLOTS:
 
 		im->content->setFocus();
 		QCOMPARE(key(GUI_KEY_DELETE, GUI_VK_DELETE), int(xwin_key_no_panel));
+		QCOMPARE(key(GUI_KEY_TAB, GUI_VK_TAB), int(xwin_key_no_panel));		// the tool asks WED first
+		QVERIFY(im->focusWidget() == im->content && !doc.w->LeaveContent(GUI_VK_TAB, gui_ControlFlag) && !doc.w->LeaveContent(GUI_VK_M, 0));
+		QVERIFY(doc.w->LeaveContent(GUI_VK_TAB, 0));
+		QVERIFY(im->focusWidget() != im->content);
 
 		// The widget goes away with the press
 		TestPanel p(doc);

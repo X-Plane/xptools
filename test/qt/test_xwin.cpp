@@ -204,8 +204,8 @@ public:
 		if (!with_tree) return;
 		QWidget * box = new QWidget;
 		(new QVBoxLayout(box))->addWidget(field = new Field);
-		box->setFocusProxy(field);						// as WED's panels
 		AddPanel("tree", "Tree", xwin_panel_right, 300, box, 0, "lib");		// side and width don't count
+		XQt_SetPanelFocus(box, field);
 	}
 	struct Field : public QLineEdit {
 		std::function<void()>	on_leave;
@@ -1691,6 +1691,59 @@ private Q_SLOTS:
 		w.log.clear();
 		QTest::keyClick(w.Window(), Qt::Key_Tab);	// Qt would move its own focus
 		COMPARE_LOG(w.log, { "key #9" });
+	}
+
+	void titleGivesFocusToTheList()						// and Tab still finds the field above it. Qt's Tab goes past that if the panel has a focus proxy
+	{
+		PanelWin w;
+		QWidget * box = new QWidget, * list = new QWidget;
+		QLineEdit * search = new QLineEdit;
+		QVBoxLayout * column = new QVBoxLayout(box);
+		column->setContentsMargins(10, 10, 10, 10);
+		column->addWidget(search);
+		column->addWidget(list, 1);
+		list->setFocusPolicy(Qt::StrongFocus);
+		w.AddPanel("tree", "Tree", xwin_panel_right, 200, box);
+		XQt_SetPanelFocus(box, list);
+		w.key_result = 0;
+		QVERIFY(w.Open());
+		QWidget * content = w.mImpl->content;
+		QTRY_COMPARE(QApplication::focusWidget(), content);
+		QDockWidget * dock = w.Dock("tree");
+		for (const QPoint& at : { QPoint(40, 8), box->mapTo(dock, QPoint(3, box->height() / 2)) })
+		{
+			content->setFocus();
+			QTest::mouseClick(w.Window(), Qt::LeftButton, Qt::NoModifier, dock->mapTo(w.mImpl, at));
+			QCOMPARE(QApplication::focusWidget(), list);
+		}
+		if (!APL)											// there the system says what Tab goes to
+			for (bool back : { false, true })
+			{
+				content->setFocus();
+				for (QWidget * next : back ? QList<QWidget *>{ list, search, content } : QList<QWidget *>{ search, list, content })
+				{
+					QTest::keyClick(w.Window(), back ? Qt::Key_Backtab : Qt::Key_Tab, back ? Qt::ShiftModifier : Qt::NoModifier);
+					QCOMPARE(QApplication::focusWidget(), next);
+				}
+			}
+
+		// Not active: Qt tells nobody of the focus
+		{
+			TestWin other;
+			QVERIFY(other.Open());
+			QTRY_VERIFY(QApplication::activeWindow() == other.mImpl);
+			const QPoint at = dock->mapTo(w.mImpl, QPoint(40, 8));
+			QVERIFY(w.MousePanel({ { at.x(), at.y() } }, 0, 0));
+			QCOMPARE(w.mImpl->focusWidget(), list);
+		}
+
+		// A floating panel that gets the keyboard for the first time
+		content->setFocus();
+		dock->setFloating(true);
+		QVERIFY(QTest::qWaitForWindowExposed(dock));
+		dock->activateWindow();
+		QTRY_COMPARE(QApplication::activeWindow(), dock);
+		QTRY_COMPARE(QApplication::focusWidget(), list);
 	}
 
 	void tabLeavesTheContent()								// if the XWin has no use for it

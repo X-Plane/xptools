@@ -58,6 +58,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	void			Begin(void);							// starts the callbacks
 	void			SendSize(void);
 	void			SendKey(uint32_t ch, int vk, int flags);
+	bool			LeaveContent(int vk, int flags);	// Tab, once the XWin had no use for it
 	void			RequestClose(void);
 
 	// XWinPanels.qt.cpp
@@ -130,7 +131,6 @@ protected:
 	bool			event(QEvent * e) override;
 	void			closeEvent(QCloseEvent * e) override;
 	bool			eventFilter(QObject * object, QEvent * e) override;
-	bool			focusNextPrevChild(bool next) override;		// Tab
 #if IBM
 	bool			nativeEvent(const QByteArray& type, void * message, qintptr * result) override;
 #endif
@@ -147,6 +147,10 @@ private:
 
 // The window of an XWin that a widget is in, also if the widget's panel floats. Null if there is none.
 XWinQtImpl *	XQt_WindowAround(QWidget * widget);
+
+// What gets the focus at a click on the panel's title or on an empty place in it. `panel` is what AddPanel got, and takes it itself if this isn't called.
+// Don't use a focus proxy for that: Tab stops at a widget that has one, and then misses the search field above the list.
+void			XQt_SetPanelFocus(QWidget * panel, QWidget * takes);
 
 // For a press that has just reached the widget: true if its release won't come. Qt moves the focus before it delivers a press. If that ends an edit which shows
 // a modal dialog, the user has let go meanwhile, and neither Qt nor the widget hears of that.

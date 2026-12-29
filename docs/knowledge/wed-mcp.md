@@ -197,6 +197,7 @@ compiled into every build, Release included.
     Nothing in WED asks it. Use the modifiers of the event.
   - `not_possible`, and nothing is typed: a letter with `alt`, as it can open a menu, and then the server would be `busy` until somebody closes it, and with `ctrl` it is AltGr, which types; the box with the libraries; an open popup or modal dialog.
   - The reply comes one server tick later, as Qt saves a typed name from the event loop. If the key has closed the document, only `handled` is in it.
+  - `tab` on the map goes on to the panels, as a real one does if no tool has a use for it.
   - `handled` is false if no widget has accepted the key. A text field never accepts `return`, although that saves the name.
 - **Mouse gestures go through `GUI_Window::SynthMouse`**, which calls the real `ClickDown/Drag/Up/Move` with client
   coordinates, so `BeginDefer`/`EndDefer`, mouse capture and tool dispatch behave exactly as for real events.

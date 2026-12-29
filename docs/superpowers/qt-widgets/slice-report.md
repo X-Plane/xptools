@@ -558,7 +558,7 @@ and the action behind a button; reading and checking the stored layout; Restore 
 | Strip | Comes with `AddPanel`. Order is that of the calls. See 36 for tabs |
 | `XWinQtCanvas` | Base of each new OpenGL widget, with `GUI_GraphState::BeginFrame` first in its `Draw`. `XQt_WheelDelta` for its wheel. The rules are in gui-framework.md |
 | `GUI_QtFocus` | One per panel, parent is the document window, delete it before that. Connect signals with it as context, so they end with WED's side. Only `QLineEdit` gets text commands; extend it for other editors |
-| Click that takes no focus | It ends no edit. `AddPanel` sends a click on the title to the panel's widget; give that a focus proxy if it is a container, as the library does |
+| Click that takes no focus | It ends no edit. `AddPanel` sends a click on the title to the panel's widget; if it is a container, name what takes it with `XQt_SetPanelFocus`, as the library does |
 | Shortcuts | Qt panels don't hold back menu shortcuts while a mouse button is down, and `XWin::IsBusy()` is false there. Keep no undo operation open between press and release. A menu item with a plain letter would act from panels: `EveryShortcut` fails then |
 | Tree and model | Look at `LibraryModel`: only roles and `data()`, no delegate. `setUniformRowHeights`, a stretched first column. Guard with `QScopedValueRollback` when the program selects |
 | Calls into WED from a signal | They can close the window. Hold an `XWinQtKeep(XQt_WindowAround(widget))`, and touch nothing of WED afterwards without a check |

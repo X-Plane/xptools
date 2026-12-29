@@ -511,7 +511,8 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
 - With `behind`, the id of another panel, the new one becomes a tab with that one, which stays in front. It goes where the other one is, and side, width and share
   don't count. Restore Frames brings back the tab too, and which one is in front. WED has none that starts so today.
 - **Panels can also be put beside each other** (`AllowNestedDocks`). Qt looks at that option only where a panel is dropped; layouts with such panels it can store and restore without it.
-  Restore Frames puts them below each other again, and `LeaveRoomForContent` shares the width among them. Test: `panelsBesideEachOther`.
+  Restore Frames puts them below each other again, and `LeaveRoomForContent` shares the width among them, in the proportion that they have (test: `roomForContent`). What it is
+  told as the least width is for the whole side. WED gives what the properties need alone, so in a small window with the hierarchy beside them their tabs are cut. Test of the rest: `panelsBesideEachOther`.
 - **The window doesn't grow for its panels.** Qt would make it as high as their least heights together: three below each other made a window of 400 rows 482 high, and that was stored as the user's.
   `SetMinContentSize` sets a least height for the window, which Qt then takes instead. A docked panel has `SetNoConstraint` in its layout, else it keeps its least height and lies on the next one; a floating one has its least size.
 - A panel's least size comes from its widget. If the widget has a layout with a wrapping label, the least height changes with the text, and Qt moves the panels. The preview
@@ -541,15 +542,12 @@ from there to the document window.
     `visibilityChanged` is only for the rest: alone it comes after Qt has drawn, and the next panel was empty for one picture. When a tab in front closes, Qt gives the focus to
     its tab bar, which then goes too; the content gets it then.
   - **Not straight from `visibilityChanged`:** Qt sends that in the middle of its layout. Hiding the widget there makes an open editor save, and if that closes the document, WED crashes (tried).
-  - The dock widget itself stays visible for Qt, and Tab goes to a widget if its focus *proxy* takes Tab. So a covered one has no proxy; else Tab went through it into the hidden list (seen with the
-    hierarchy, whose container has its list as proxy).
   - `setRetainSizeWhenHidden` keeps the size of the panel. `AddPanel` sets it, so a widget must not get another size policy later.
 - **Tab goes through all panels and the map, in both directions:** the content, then the panels in the order of `AddPanel`. The preview and the strips take no part. Test: `tabRing` in `WEDQtTest`.
   - The content gets all keys itself, so Qt never sees its Tab. `XWinQtImpl::SendKey` hands it back to Qt if the XWin has no use for it (`KeyPressed` returns 0), else the map would be a trap.
-  - **A window with panels has its own Tab** (`FocusNextIn`). Qt's, in 6.12.1, also stops at containers with a focus proxy. Each panel has its list as proxy, for clicks, so Tab went to the list at once and past the
-    search field above it; only Shift+Tab got there. Ours leaves out all widgets with a proxy.
-  - **A floating panel goes round in itself, and the main window leaves it out.** Qt's Tab walks through the widgets of all these windows, but the keyboard stays with the window that has it. So the next Tab begins at the
-    same widget again.
+  - **No focus proxy on a panel or on the container of its widgets.** Qt's Tab stops at a widget with a proxy and goes to the proxy: past the search field above a list, and into the hidden list of a covered panel. (Seen in Qt 6.12.1.
+    One whose proxy takes only clicks, as in the preview and the texture editor, does no harm.) Say with `XQt_SetPanelFocus` what gets the focus instead.
+  - A floating panel is a window of its own for Tab, with a ring of its own.
   - On a Mac the system's setting for keyboard navigation says whether Tab goes to more than texts and lists.
 - **A press can come after its release.** Qt moves the focus before it delivers a press. If the widget that loses it opens a modal box (a refused name, say), the press comes when that is closed, and the release never.
   Ask `XQt_IsReleaseLost` at the press; `XWinQtImpl::Press` and `WED_EditView`, the base of the hierarchy and of the table of properties, do, else the map would go on drawing without a button. It knows whether the QWindow got `QEvent::WindowBlocked` since the press arrived there. Qt sends that for
@@ -557,8 +555,9 @@ from there to the document window.
   `QGuiApplication::mouseButtons()` doesn't do: on Linux Qt hears of the release and drops it, but the Mac and Windows send nothing to a blocked window.
   One case is open on the Mac, reasoned and not tried: a click in *another* window than the one with the editor. The window change ends the edit, so the box comes before the press reaches Qt, and `XQt_IsReleaseLost` says no.
 - **A click that moves no Qt focus ends no edit.** Bare containers and a panel's title take none by themselves. A scroll bar gives it to its list, as Qt
-  looks up through the parents for a widget that takes it. So `AddPanel` gives the dock widget `Qt::ClickFocus`, with the panel's widget as focus proxy. If
-  that is only a container, give it a focus proxy too, as `WED_LibraryPanel` does with its list.
+  looks up through the parents for a widget that takes it. So `AddPanel` gives the dock widget `Qt::ClickFocus`, and that hands the focus on in its `focusInEvent`, to the panel's widget or
+  what `XQt_SetPanelFocus` has named, as the list in `WED_LibraryPanel`. Qt sends no `FocusIn` in a window that isn't active, so code that gives a panel the focus should give it to that widget.
+  A floating panel that is active for the first time does the same, else Qt would take the first widget for Tab.
 - Cut, Copy, Paste, Clear and Select All go to a focused `QLineEdit`, always. Undo and Redo from the menu go to it as long as it has something to
   undo, then to the document. The key Ctrl+Z never gets that far, as `QLineEdit` keeps it (by Qt's source also on the Mac, not tried). Other text widgets need an extension here.
   On Linux `QLineEdit` also keeps Ctrl+U (deletes the text) and Ctrl+E (end of the line), which are menu shortcuts of WED.
