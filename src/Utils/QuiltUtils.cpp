@@ -46,13 +46,13 @@ void	quilt_images(
 	assert(lhs.width==res.width);
 	assert(lhs.height==res.height);
 
-	const unsigned long * s1 = (const unsigned long *) lhs.data;
-	const unsigned long * s2 = (const unsigned long *) rhs.data;
-	unsigned long * d  = (unsigned long *) res.data;
+	const unsigned int * s1 = (const unsigned int *) lhs.data;
+	const unsigned int * s2 = (const unsigned int *) rhs.data;
+	unsigned int * d  = (unsigned int *) res.data;
 
 	vector<int> l, b, r, t;
 
-	calc_four_cuts<unsigned long, unsigned long>(
+	calc_four_cuts<unsigned int, unsigned long>(
 						s1, 1, lhs.width + lhs.pad / 4,
 						s2, 1, rhs.width + rhs.pad / 4,
 						lhs.width, lhs.height,
@@ -64,7 +64,7 @@ void	quilt_images(
 					l,b,r,t);
 
 
-	copy_cut_edges<unsigned long>(
+	copy_cut_edges<unsigned int>(
 									s1, 1, lhs.width + lhs.pad / 4,
 									s2, 1, rhs.width + rhs.pad / 4,
 									d, 1, res.width + res.pad / 4,
@@ -73,7 +73,7 @@ void	quilt_images(
 
 }
 
-const unsigned long *	grab_patch(const unsigned long * base, int dx, int dy, int w, int h, int tile_size)
+const unsigned int *	grab_patch(const unsigned int * base, int dx, int dy, int w, int h, int tile_size)
 {
 	int xo = random() % (w - tile_size);
 	int yo = random() % (h - tile_size);
@@ -81,22 +81,22 @@ const unsigned long *	grab_patch(const unsigned long * base, int dx, int dy, int
 }
 
 void	splat_for_spot(
-				const unsigned long *	image_src, int sdx, int sdy, int src_w, int src_h,
-					  unsigned long *	image_dst, int ddx, int ddy,			// dest pre-offset location
+				const unsigned int *	image_src, int sdx, int sdy, int src_w, int src_h,
+					  unsigned int *	image_dst, int ddx, int ddy,			// dest pre-offset location
 					  int splat_s,												// size o splat
 					  int l, int b, int r, int t,								// amount of overlap
 					  int trials)
 {
-	const unsigned long * best = grab_patch(image_src,sdx,sdy, src_w, src_h, splat_s);
-	unsigned long best_e = calc_overlay_error<unsigned long, unsigned long>(
+	const unsigned int * best = grab_patch(image_src,sdx,sdy, src_w, src_h, splat_s);
+	unsigned long best_e = calc_overlay_error<unsigned int, unsigned long>(
 									image_dst, ddx, ddy,
 									best, sdx, sdy,
 									splat_s, splat_s,
 									l, b, r, t);
 	while(trials > 0 && best_e > 0)
 	{
-		const unsigned long * trial = grab_patch(image_src,sdx,sdy, src_w, src_h, splat_s);
-		unsigned long trial_e = calc_overlay_error<unsigned long, unsigned long>(
+		const unsigned int * trial = grab_patch(image_src,sdx,sdy, src_w, src_h, splat_s);
+		unsigned long trial_e = calc_overlay_error<unsigned int, unsigned long>(
 									image_dst, ddx, ddy,
 									best, sdx, sdy,
 									splat_s, splat_s,
@@ -112,14 +112,14 @@ void	splat_for_spot(
 
 	vector<int> cl, cb, cr, ct;
 
-	calc_four_cuts<unsigned long, unsigned long>(
+	calc_four_cuts<unsigned int, unsigned long>(
 						image_dst, ddx,ddy,
 						best, sdx, sdy,
 						splat_s, splat_s,
 						l, b, r, t,
 						cl, cb, cr, ct);
 
-	copy_cut_edges<unsigned long>(
+	copy_cut_edges<unsigned int>(
 						image_dst, ddx,ddy,
 						best, sdx, sdy,
 						image_dst, ddx,ddy,
@@ -143,8 +143,8 @@ void	make_texture(
 	int sdy = src.width + src.pad / 4;
 	int ddy = dst.width + src.pad / 4;
 
-	const unsigned long * srcp = (const unsigned long *) src.data;
-		  unsigned long * dstp = (      unsigned long *) dst.data;
+	const unsigned int * srcp = (const unsigned int *) src.data;
+		  unsigned int * dstp = (      unsigned int *) dst.data;
 
 	int scoot = tile_size - overlap;
 

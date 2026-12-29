@@ -361,3 +361,4 @@
 2026-12-29 | update | Table of properties: cells that open a list show an arrow, and Return, F4 and Alt+Down open it on all systems → wed-ui-panes.md, decision 241
 2026-12-29 | update | Tab goes through all panels and the map; the table of properties, the map and floating panels hold it up no more → gui-framework.md, wed-ui-panes.md, decision 242
 2026-12-29 | update | Panels can be put beside each other → gui-framework.md, decision 243
+2026-12-29 | fix | `DDSTool --quilt` read and wrote behind its pictures on Linux and macOS (`unsigned long` for a pixel); each case in test_cannot_write.py has a folder of its own → bitmap-texture-and-ddstool.md, decision 244, punch list

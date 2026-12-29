@@ -45,7 +45,7 @@ inline void 	offset_cuts(vector<int>& cuts, int d)
 		*i += d;
 }
 
-inline unsigned long error_func(const unsigned long * c1, const unsigned long * c2)
+inline unsigned long error_func(const unsigned int * c1, const unsigned int * c2)
 {
 	int r1 = (*c1 & 0xFF000000) >> 24 ;
 	int g1 = (*c1 & 0x00FF0000) >> 16 ;
@@ -63,7 +63,7 @@ inline unsigned long error_func(const unsigned long * c1, const unsigned long * 
 	(a1 - a2) * (a1 - a2);
 }
 
-inline unsigned long blend_func(const unsigned long * c1, const unsigned long * c2)
+inline unsigned int blend_func(const unsigned int * c1, const unsigned int * c2)
 {
 #if 0
 	return 0xFF0000FF;					// Just return a solid color...makes it easy to see the cut.

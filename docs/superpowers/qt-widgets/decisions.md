@@ -2102,3 +2102,10 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** no, that option is all. Stored layouts, Restore Frames, the strip and the room for the map work with it as they are.
 - **What changes for a user:** over a panel there are more places to drop another one: at each edge it goes beside, above or below it, and in the middle it becomes a tab.
 - **Reverse:** `setDockOptions` in `XWin.qt.cpp`.
+
+## 244. `DDSTool --quilt` is repaired, not removed yet (2026-12-29, CI run 34)
+
+- **Question:** it crashed on the Linux of CI. It took a pixel for an `unsigned long`, 8 bytes on Linux and macOS, and wrote behind the picture. Ben decided on 2026-09-25 to remove it rather than fix it.
+- **Choice:** only the type of a pixel is changed, so that it doesn't write into foreign memory. Removing a mode that the README describes, and that works on Windows, is a change of its own and stays on the punch list.
+- **Not repaired:** the number of trials has no effect, and with a width or height that isn't a multiple of patch minus overlap a strip of the picture is random.
+- **Reverse:** `QuiltUtils.cpp` and `QuiltUtils.h`; to remove it, also `--quilt` in `DDSTool.cpp`, the README and the cases in `test_cannot_write.py`.

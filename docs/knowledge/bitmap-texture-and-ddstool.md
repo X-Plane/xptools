@@ -300,14 +300,15 @@ next power of two **up** (so 1000 becomes 512).
 
 **Quilting** (`--quilt`, `QuiltUtils`):
 - Input must be PNG.
-- `QuiltUtils` treats each RGBA pixel as an **`unsigned long`**. That is 4 bytes on Windows but
-  8 bytes on 64-bit macOS and Linux, so it strides two pixels at a time and runs past the
-  buffers there [Needs Runtime].
+- A pixel is an `unsigned int`. Until 2026-12-29 it was an `unsigned long`, which has 8 bytes on macOS and Linux, so it
+  read and wrote far behind both pictures and crashed, or not, by chance (decision 244).
+- Width and height have to be multiples of patch minus overlap. Only an `assert` says so: in Release the rest at the right and
+  at the top keeps what was in the memory.
 - `splat_for_spot` measures each trial's error against `best` instead of `trial`, so the
   `trials` argument never improves anything.
 - `make_texture` computes the destination stride with `src.pad`.
 - Treat quilting as unmaintained. **Decision (Ben, 2026-09-25): remove `--quilt` and `QuiltUtils`**
-  — on [the punch list](../bug-punch-list.md); don't fix it.
+  — on [the punch list](../bug-punch-list.md). Only the crash was fixed until then.
 
 ### Minor pieces
 - `BWImage` is a 1-bit raster rasterizer. It is compiled into WED (`cmake/WED.cmake`), but only
