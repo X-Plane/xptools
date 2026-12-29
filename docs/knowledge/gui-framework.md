@@ -512,6 +512,8 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
   therefore has `SetNoConstraint` and a fixed least size.
 
 **The strips** at the left and right edge are two `QToolBar`s with a turned button per panel, whose action is Qt's own `toggleViewAction`.
+- On the Mac `paintEvent` draws the name itself, in the palette's `ButtonText`. `QMacStyle` writes on a pressed button in a toolbar with the menu's `HighlightedText`, which is white in
+  light mode too, on light grey (`stripCanBeRead`). The faint shadow that it puts behind the text of all buttons there, pressed or not, is gone with that. All else, and all of it on other systems, is drawn by the style.
 - A click ends an open edit first (`XWin::PanelButton`) and is ignored while `XWin::IsBusy()`. Qt's menu of panels, on a right click on
   a panel's title or the menu bar, uses the same action without either.
 - The button takes no focus. If the focus is in the panel that goes, the content gets it; Qt would choose any other widget.

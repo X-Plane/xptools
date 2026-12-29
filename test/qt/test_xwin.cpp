@@ -39,6 +39,8 @@
 #include <QToolTip>
 #include <QVBoxLayout>
 #include <QWindow>
+#include <algorithm>
+#include <map>
 #include <stdlib.h>
 #include <utility>
 
@@ -2412,6 +2414,46 @@ private Q_SLOTS:
 			QCOMPARE(now, look(fresh, buttons[n]));
 			QCOMPARE(look(floats, buttons[n]), now);
 		}
+	}
+
+	void stripCanBeRead_data()
+	{
+		QTest::addColumn<bool>("dark");
+		QTest::addColumn<bool>("pressed");
+		for (bool dark : { false, true })
+			for (bool pressed : { false, true })
+				QTest::addRow("%s, %s", dark ? "dark" : "light", pressed ? "pressed" : "not pressed") << dark << pressed;
+	}
+	void stripCanBeRead()
+	{
+#if !APL
+		QSKIP("only on the Mac is the name not drawn by the style");
+#endif
+		QFETCH(bool, dark);
+		QFETCH(bool, pressed);
+		struct Asked { ~Asked() { QGuiApplication::styleHints()->unsetColorScheme(); } } asked;
+		QGuiApplication::styleHints()->setColorScheme(dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
+		PanelWin w;
+		QVERIFY(w.Open());
+		if (!pressed) w.ClickButton();
+		QTRY_VERIFY(w.Button() && w.Button()->isChecked() == pressed);
+		QTest::mouseMove(w.Window(), QPoint(400, 300));
+		QTest::qWait(50);
+		const QImage image = w.Button()->grab().toImage();
+		const int edge = qRound(5 * image.devicePixelRatio());		// the corners are round
+		std::map<int, int> count;
+		for (int y = edge; y < image.height() - edge; ++y)
+			for (int x = edge; x < image.width() - edge; ++x) ++count[qGray(image.pixel(x, y))];
+		const int back = std::max_element(count.begin(), count.end(), [](auto& a, auto& b) { return a.second < b.second; })->first;
+		int good = 0, bad = 0;
+		for (auto& [grey, n] : count)
+		{
+			const int stronger = dark ? grey - back : back - grey;
+			if (stronger > 80) good += n;
+			if (stronger < -15) bad += n;
+		}
+		QVERIFY2(dark ? back < 100 : back > 180, QTest::toString(back));
+		QVERIFY2(good > 20 && bad == 0, qPrintable(QString("%1 pixels of the name can be seen on %2, %3 are on the wrong side").arg(good).arg(back).arg(bad)));
 	}
 
 	void panelBehindAnother()
