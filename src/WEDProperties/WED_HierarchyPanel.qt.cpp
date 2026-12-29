@@ -38,6 +38,7 @@
 #include <QScopedValueRollback>
 #include <QScrollBar>
 #include <QStyle>
+#include <QStyledItemDelegate>
 #include <QTreeView>
 #include <QVBoxLayout>
 #include <functional>
@@ -53,6 +54,56 @@ using std::vector;
  * VIEW
  ************************************************************************************************************/
 
+// Qt's own, except that a taxi sign has its picture in place of the code, which stays the text of its row for the search by letters, and the editor that the
+// table of properties has for it. The keys that end an edit are Qt's: "for all" is only in the table.
+class NameDelegate : public QStyledItemDelegate {
+public:
+	using QStyledItemDelegate::QStyledItemDelegate;
+
+	static bool	GetSign(const QModelIndex& at, WED_PropertyCell& out)		// false for all else
+	{
+		return static_cast<const WED_HierarchyModel *>(at.model())->GetName(at, out) && out.info.prop_kind == prop_TaxiSign;
+	}
+	QWidget *	createEditor(QWidget * parent, const QStyleOptionViewItem& option, const QModelIndex& at) const override
+	{
+		WED_PropertyCell cell;
+		if (!GetSign(at, cell)) return QStyledItemDelegate::createEditor(parent, option, at);
+		QAbstractItemView * view = qobject_cast<QAbstractItemView *>(parent->parentWidget());		// we get its viewport
+		return WED_PropertyDelegate::MakeEditor(parent, static_cast<const WED_HierarchyModel *>(at.model())->GetThing(at), cell, [view](bool save)
+		{
+			WED_AfterWriting([view, editor = QPointer<QWidget>(WED_GetCellEditor(view)), save] { if (editor && !editor->isHidden()) WED_EndCellEdit(view, save); }, true);
+		});
+	}
+	void		setEditorData(QWidget * editor, const QModelIndex& at) const override
+	{
+		WED_PropertyCell cell;
+		if (GetSign(at, cell))	WED_PropertyDelegate::SetEditor(editor, static_cast<const WED_HierarchyModel *>(at.model())->GetThing(at), cell);
+		else					QStyledItemDelegate::setEditorData(editor, at);
+	}
+	void		setModelData(QWidget * editor, QAbstractItemModel * model, const QModelIndex& at) const override
+	{
+		WED_PropertyCell cell;
+		PropertyVal_t typed;
+		if (!GetSign(at, cell))										QStyledItemDelegate::setModelData(editor, model, at);
+		else if (WED_PropertyDelegate::GetEditor(editor, cell, typed))	model->setData(at, QString::fromStdString(typed.string_val));
+	}
+	void		updateEditorGeometry(QWidget * editor, const QStyleOptionViewItem& option, const QModelIndex& at) const override
+	{
+		WED_PropertyCell cell;
+		if (GetSign(at, cell))	editor->setGeometry(option.rect);			// over the picture, not beside it
+		else					QStyledItemDelegate::updateEditorGeometry(editor, option, at);
+	}
+
+protected:
+	void		initStyleOption(QStyleOptionViewItem * option, const QModelIndex& at) const override
+	{
+		QStyledItemDelegate::initStyleOption(option, at);
+		if (at.column() != WED_HierarchyModel::NameColumn || !(option->features & QStyleOptionViewItem::HasDecoration)) return;
+		option->text.clear();										// but it still has one, so the row is as high as the others
+		option->icon.addPixmap(at.data(Qt::DecorationRole).value<QPixmap>(), QIcon::Selected);		// else Qt mixes the color of the selection into it
+	}
+};
+
 // Qt's tree, except that a click on the lock or the eye selects nothing, and that the document hears of a selection only when the left button or the key goes
 // up: Qt selects at the press, and again with each move and each repeat.
 class HierarchyView : public WED_EditView<QTreeView> {
@@ -62,6 +113,16 @@ public:
 	std::function<void(void)>	on_delete;		// what the document has selected. That is what is marked by then.
 
 	using QTreeView::scheduleDelayedItemsLayout;
+
+	using WED_EditView<QTreeView>::edit;
+	bool	edit(const QModelIndex& at, EditTrigger trigger, QEvent * e) override		// opens the popup of a sign too, however the edit begins, also at Tab from the row before
+	{
+		// Return on the Mac. If it is held, it would open again what it has just ended.
+		if (trigger == EditKeyPressed && e && e->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(e)->isAutoRepeat()) return true;
+		if (!WED_EditView::edit(at, trigger, e)) return false;
+		if (WED_PopupEditor * popup = dynamic_cast<WED_PopupEditor *>(indexWidget(at))) popup->Open();
+		return true;
+	}
 
 	bool	DropsBelowRow(void) const	{ return dropIndicatorPosition() == BelowItem; }	// while the model is asked about a drop: at the lower edge of a row
 	bool	KeepsOthers(void) const		{ return mKeepOthers; }							// what is selected but can't be marked stays so
@@ -105,6 +166,7 @@ protected:
 		if (IsSecondButton(e)) return;
 		Begin(e);
 		WED_EditView::mouseDoubleClickEvent(e);
+		if (WED_PopupEditor * popup = dynamic_cast<WED_PopupEditor *>(WED_GetCellEditor(this))) popup->Clicked(e->globalPosition(), e->timestamp());		// a third click does nothing
 	}
 	void	mouseMoveEvent(QMouseEvent * e) override
 	{
@@ -314,6 +376,7 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 	HierarchyView * list = mWidgets->list = new HierarchyView;
 	mWidgets->model = new WED_HierarchyModel(archive, resolver, list);
 	list->setModel(mWidgets->model);
+	list->setItemDelegate(new NameDelegate(list));
 	list->setHeaderHidden(true);
 	list->setUniformRowHeights(true);
 	list->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -411,7 +474,7 @@ void	WED_HierarchyPanel::Update(bool new_search)
 	int first = model->GetID(list->indexAt(QPoint(0, 0))), current = model->GetID(list->currentIndex());
 	const int place = list->verticalScrollBar()->value();
 	const QWidget * editor = WED_GetCellEditor(list);
-	const bool editing = editor && editor->hasFocus();		// not so after a click elsewhere, which ends the edit
+	const bool editing = editor && editor->window()->focusWidget() == editor;		// not so after a click elsewhere, which ends the edit. A popup has the focus itself, but for the window it is still here.
 	vector<int> nearest;									// if the current one is gone: what comes after it, then what is before it, then the same for its parent. As Qt does it.
 	if (!mArchive->Fetch(current))
 		for (QModelIndex at = list->currentIndex(); at.isValid(); at = at.parent())
@@ -538,12 +601,12 @@ void	WED_HierarchyPanel::Select(void)
 void	WED_HierarchyPanel::Rename(int id, const string& name)
 {
 	WED_Thing * thing = dynamic_cast<WED_Thing *>(mArchive->Fetch(id));
-	if (!thing) return;
+	const char * property = WED_HierarchyModel::PropertyOf(WED_HierarchyModel::NameColumn);
+	WED_PropertyCell cell;
+	if (!thing || !WED_ReadProperty(thing, property, cell)) return;
 	XWinQtKeep keep(XQt_WindowAround(mWidgets->box));
-	PropertyVal_t val;
-	val.prop_kind = prop_String;
-	val.string_val = name;
-	WED_WriteProperty({ thing }, WED_HierarchyModel::PropertyOf(WED_HierarchyModel::NameColumn), val);
+	cell.val.string_val = name;								// has the kind already: a text, or a sign
+	WED_WriteProperty({ thing }, property, cell.val);
 }
 
 void	WED_HierarchyPanel::Toggle(int id, int column, bool all)
@@ -649,8 +712,14 @@ void	WED_HierarchyPanel::EndEdit(bool save)
 
 bool	WED_HierarchyPanel::HasTypedName(void) const
 {
-	const QLineEdit * editor = mWidgets->box ? qobject_cast<QLineEdit *>(WED_GetCellEditor(mWidgets->list)) : nullptr;
-	return editor && editor->text() != mWidgets->list->currentIndex().data(Qt::EditRole).toString();
+	const QWidget * editor = mWidgets->box ? WED_GetCellEditor(mWidgets->list) : nullptr;
+	if (!editor) return false;
+	const QModelIndex at = mWidgets->list->currentIndex();
+	WED_PropertyCell cell;
+	PropertyVal_t typed;
+	if (NameDelegate::GetSign(at, cell)) return WED_PropertyDelegate::GetEditor(editor, cell, typed);
+	const QLineEdit * field = qobject_cast<const QLineEdit *>(editor);
+	return field && field->text() != at.data(Qt::EditRole).toString();
 }
 
 void	WED_HierarchyPanel::FromPrefs(IDocPrefs * prefs)
