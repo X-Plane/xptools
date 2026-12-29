@@ -140,6 +140,9 @@
 #include <memory>
 #include <optional>
 #include <thread>
+#if APL
+#include <private/qcore_mac_p.h>
+#endif
 #include <private/qhighdpiscaling_p.h>
 #include <qpa/qplatformdrag.h>
 #include <qpa/qplatformwindow.h>
@@ -3064,6 +3067,9 @@ class RunningWEDTests : public QObject {
 	WED_StartWindow *	mStart = nullptr;
 	set<Path>		mScenery;				// what is in Custom Scenery at the start
 	int				mFailed = 0;
+#if APL
+	std::optional<QMacAutoReleasePool>	mPool;		// for each row. AppKit has one for each event, and all tests run in the same event: closed windows would stay to the end
+#endif
 
 	// The one that RunWED made, wherever WED's own is now: tests change that. Empty if a link would lead out of it.
 	static Path	CustomScenery(void)
@@ -3551,6 +3557,9 @@ private Q_SLOTS:
 	}
 	void init()
 	{
+#if APL
+		mPool.emplace();
+#endif
 		SayRow();
 		CheckClipboard(true);
 		mWatchdog.start(120000);
@@ -3579,6 +3588,9 @@ private Q_SLOTS:
 	}
 	void cleanup()
 	{
+#if APL
+		const auto drain = qScopeGuard([this] { mPool.reset(); });
+#endif
 		gFileStepHook = nullptr;
 		sWhileWriting = nullptr;
 		// CI shows the longest ones
