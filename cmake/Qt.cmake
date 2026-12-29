@@ -14,11 +14,13 @@ if(LINUX)
 		wayland-decoration-client/libbradient.a
 		xcbglintegrations/libqxcb-egl-integration.a
 		platforminputcontexts/libcomposeplatforminputcontextplugin.a
+		platformthemes/libqxdgdesktopportal.a
 	)
 	set(QT_PLUGIN_TARGETS
 		Qt6::QXcbIntegrationPlugin
 		Qt6::XcbQpaPrivate
 		Qt6::WaylandClient
+		Qt6::DBus
 		wayland::wayland-cursor
 		wayland::wayland-egl
 		egl::egl
@@ -99,6 +101,7 @@ add_executable(XWinQtTest
 	test/qt/test_dialogs.cpp
 	test/qt/test_pixelscale.cpp
 	test/qt/test_services.cpp
+	test/qt/test_portal.cpp
 	test/qt/test_tools.cpp
 	src/GUI/GUI_Clipboard.qt.cpp
 	src/GUI/GUI_Clipboard.h

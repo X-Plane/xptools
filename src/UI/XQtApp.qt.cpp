@@ -89,16 +89,17 @@ public:
 	}
 };
 
-// If KDE's settings contain no colours, as when nobody chose a scheme, Qt takes old light ones, even if the name of the scheme is dark.
-// Take those of the style then: they follow the name.
-static void	ReplaceOldKDEColors(void)
+// Qt has the right colours only if KDE's settings contain some. If not, as when nobody chose a scheme, it takes old light ones. On other desktops it
+// keeps those from the start when light and dark change (Qt 6.12). Take the style's then: they are always for the present scheme.
+static void	TakeColorsOfStyle(void)
 {
+	static const bool kde = qgetenv("XDG_CURRENT_DESKTOP") == "KDE" && qEnvironmentVariableIsSet("KDE_SESSION_VERSION");		// as Qt decides
 	static bool replaced = false;
 	if (replaced)	QApplication::setPalette(QPalette());		// back to Qt's choice, to see what that is now
 	const QPalette now = QApplication::palette(), old(QColor(223, 220, 217), QColor(214, 210, 208));	// as in qkdetheme.cpp
 	replaced = true;
 	for (QPalette::ColorRole role : { QPalette::Button, QPalette::Window, QPalette::Text })
-		if (now.color(role) != old.color(role)) replaced = false;
+		if (kde && now.color(role) != old.color(role)) replaced = false;
 	if (replaced)
 	{
 		const QPalette ours = QApplication::style()->standardPalette();
@@ -144,7 +145,7 @@ protected:
 			return true;
 #if LIN
 		case QEvent::ThemeChange:
-			ReplaceOldKDEColors();
+			TakeColorsOfStyle();
 			return QApplication::event(e);
 #endif
 		default:
@@ -186,6 +187,9 @@ void	XQt_Init(int& argc, char ** argv)
 	if (!qEnvironmentVariableIsSet("FONTCONFIG_PATH"))			qputenv("FONTCONFIG_PATH", "/etc/fonts");
 	if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))			qputenv("QT_QPA_PLATFORM", "wayland;xcb");
 	if (!qEnvironmentVariableIsSet("QT_XCB_GL_INTEGRATION"))	qputenv("QT_XCB_GL_INTEGRATION", "xcb_egl");
+	// The desktop's own file dialogs, through its portal. All else in this theme is that of Qt's theme for the desktop.
+	const bool portal = !qEnvironmentVariableIsSet("QT_QPA_PLATFORMTHEME");
+	if (portal)													qputenv("QT_QPA_PLATFORMTHEME", "xdgdesktopportal");
 #endif
 
 #if APL
@@ -215,6 +219,9 @@ void	XQt_Init(int& argc, char ** argv)
 	QSurfaceFormat::setDefaultFormat(format);
 
 	sApp = new XQtApplication(argc, argv);
+#if LIN
+	if (portal)	qunsetenv("QT_QPA_PLATFORMTHEME");		// not for the programs that we start
+#endif
 	setlocale(LC_ALL, "C");			// Qt sets the user's; we read and write numbers with C functions
 	QApplication::setQuitOnLastWindowClosed(false);
 	// Windows rolls the list of a combo box out in 150 ms. Until then it is no popup: a key goes to the box, and a click to what is behind the list
@@ -222,14 +229,7 @@ void	XQt_Init(int& argc, char ** argv)
 	XQtKeyTracker::Get();			// from now on it must see every key press
 #if LIN
 	QApplication::setStyle(new XQtStyle("Fusion"));
-	ReplaceOldKDEColors();
-	// On GNOME the desktop says "dark" only after Qt has made its colours, and Qt 6.12 keeps those. Asking for a scheme drops them,
-	// but not asking for Unknown, which is what GNOME's normal setting gives.
-	QStyleHints * hints = QGuiApplication::styleHints();
-	QObject::connect(hints, &QStyleHints::colorSchemeChanged, hints, [hints](Qt::ColorScheme scheme) {
-		hints->setColorScheme(scheme == Qt::ColorScheme::Dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
-		hints->unsetColorScheme();
-	});
+	TakeColorsOfStyle();
 #endif
 
 	MakeSharedContext();

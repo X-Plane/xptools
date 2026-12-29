@@ -23,6 +23,12 @@ void	SetOpenPanelMessage(const char * inPrompt);		// PlatformUtils.mac.mm
 decltype(&CFUserNotificationDisplayAlert)	gDisplayAlert = CFUserNotificationDisplayAlert;		// tests replace it
 #endif
 
+#if LIN
+#include <QDBusConnection>
+#include <QDBusServiceWatcher>
+#include <QEventLoop>
+#endif
+
 static int	sOpen = 0;				// number of dialogs
 
 // No dialog is possible before XQt_Init, after XQt_Shutdown, or on another thread, where an assert may fail.
@@ -39,6 +45,27 @@ static void	AfterDialog(void)
 	if (XWinQtBusy::drawing)	XWinQtBusy::drawing->makeCurrent();
 	else						XQt_MakeSharedCurrent();
 }
+
+#if LIN
+// The desktop's own dialog, or Qt's if there is no portal. In exec() Qt waits for the portal's answer for ever, even if the portal is gone,
+// and reject() doesn't end that.
+static int	ExecFileDialog(QDialog& dialog)
+{
+	QEventLoop loop;
+	QObject::connect(&dialog, &QDialog::finished, &loop, &QEventLoop::quit);
+	QDBusServiceWatcher portal("org.freedesktop.portal.Desktop", QDBusConnection::sessionBus(), QDBusServiceWatcher::WatchForUnregistration);
+	QObject::connect(&portal, &QDBusServiceWatcher::serviceUnregistered, &dialog, [&dialog]
+	{
+		if (!dialog.testAttribute(Qt::WA_DontShowOnScreen)) return;		// Qt's own
+		LOG_MSG("W/The desktop portal has ended, and its file dialog counts as cancelled\n");
+		dialog.reject();
+	});
+	dialog.setModal(true);
+	dialog.show();
+	if (dialog.isVisible()) loop.exec(QEventLoop::DialogExec);
+	return dialog.result();
+}
+#endif
 
 static int	RunDialog(QDialog& dialog)
 {
@@ -72,6 +99,10 @@ static int	RunDialog(QDialog& dialog)
 			StOpen()	{ ++sOpen; }
 			~StOpen()	{ --sOpen; }
 		} open;
+#if LIN
+		if (qobject_cast<QFileDialog *>(&dialog))	result = ExecFileDialog(dialog);
+		else
+#endif
 		result = dialog.exec();
 	}
 	AfterDialog();

@@ -320,3 +320,4 @@
 2026-12-29 | fix | Opening a document keeps a facade with two points also if its `.fac` is cut off, or a closed one now → wed-entities.md, decision 222
 2026-12-29 | fix | Review of the damaged `.agp` files: limits for a facade in one, facades keep their place in the memory, no read past the end of a file, a warning in Validate → wed-core-services.md, wed-validation.md, utils-platform-and-files.md, decisions 221 and 225, punch list
 2026-12-29 | fix | Panels: the width in the file has no say, all documents get their sizes for the window that they really have and only at the opening, tabs can be read at 1366 with every layout, only a changed layout is stored → wed-ui-panes.md, gui-framework.md, decision 174
+2026-12-29 | update | File pickers on Linux are the desktop's own, through its portal; one function for the colours of GNOME and of KDE without any; a portal that dies cancels the picker → gui-framework.md, decision 260

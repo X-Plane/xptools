@@ -367,10 +367,12 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   `-style` or `QT_STYLE_OVERRIDE` say. The static Qt also has the plain Windows style.
   - Qt chooses KDE's theme only with `XDG_CURRENT_DESKTOP=KDE` and `KDE_SESSION_VERSION`. Without a session bus WED starts with the same colours,
     prints a warning and doesn't follow changes.
-  - The portal answers after Qt 6.12 has made its palette, and `QGnomeTheme` never makes a new one. `XQt_Init` forces it, with
-    `setColorScheme` and `unsetColorScheme`. GNOME's normal setting arrives as `Unknown`, and asking for that does nothing, so ask for `Light`.
+  - Qt's theme is `xdgdesktopportal`, which `XQt_Init` sets with `QT_QPA_PLATFORMTHEME` unless the user has set it. It wraps Qt's theme for the desktop, and adds
+    the portal's file dialogs and its light, dark and contrast, already at start-up.
+  - `QGnomeTheme` keeps its first palette when light and dark change (Qt 6.12). `TakeColorsOfStyle` takes Fusion's on each change, on all desktops but KDE.
+    **`QStyleHints::setColorScheme` can't be used to make Qt drop the old one:** the portal's theme doesn't pass that on to the theme inside it.
   - KDE's settings contain no colours if nobody ever chose a scheme. Qt then has fixed light ones, even if the name of the scheme is dark.
-    `ReplaceOldKDEColors` recognises them and takes Fusion's.
+    `TakeColorsOfStyle` recognises them and takes Fusion's.
   - The style is `XQtStyle`, a `QProxyStyle` round Fusion, set for the whole application in `XQt_Init`. On a dark base it draws the frame of check boxes and
     radio buttons in a grey between base and text, or in the colour of the text if disabled, also in lists, tables and menus. Fusion's own is a shade of the window's colour, which nobody sees there,
     and no palette role changes only that. In light mode, with the focus and with high contrast all is Fusion's. The proxy has no `name()`; its `baseStyle()` has.
@@ -793,6 +795,12 @@ on the window that has the menu (both kinds of window pass them to `GUI_Applicat
 - On the Mac, the default button of an alert has the key Return only while the alert has the focus; before that its `keyEquivalent` is
   empty. Qt also gives Escape to a cancel button with another title than "Cancel", which AppKit doesn't.
 - `QDialog::reject()` doesn't end a native Mac picker by itself: AppKit's loop also has to be woken up.
+- **On Linux the desktop shows its own file picker, through its portal over D-Bus** (decision 260). Without a portal it is Qt's own dialog.
+  - `QFileDialog::exec()` waits for the portal's answer for ever, even if the portal has died, and `reject()` doesn't end it. So `ExecFileDialog` has a loop of
+    its own and watches the portal.
+  - Qt asks for the portal's version at start-up and takes the answer in the event loop, so a picker before that would be Qt's own.
+  - If the portal refuses to open a picker, that counts as cancelled.
+  - `test_portal.cpp` has a portal of its own, on a D-Bus of its own. All other tests run without a portal (`headless.sh`) or with `AA_DontUseNativeDialogs`.
 
 ### HiDPI and scaling
 
@@ -845,7 +853,7 @@ All three use the same code. What still differs:
 | `ShortcutOverride` before a key press | sent by Qt's plugin, except for modifier keys, and keys during a composition. So not for `QWindowSystemInterface::handleKeyEvent` in a test: use `qt_handleKeyEvent` | sent by QtGui | sent by QtGui |
 | Popups when another program gets the keyboard | closed by Qt's plugin first, then no window has the focus; `KeyboardTo` in `WEDQtTest` | close because no window has the focus | as Windows |
 | Quit request from the system | `QEvent::Quit` | `commitDataRequest` | `commitDataRequest` (X11) |
-| Alerts, file pickers | AppKit panels, in AppKit's loop | the system's | Qt's own; order of the buttons as on the desktop |
+| Alerts, file pickers | AppKit panels, in AppKit's loop | the system's | alerts are Qt's own, with the desktop's order of the buttons; file pickers are the desktop's, through its portal |
 | Click outside a popup | only closes it (not checked) | also counts as a click | only closes it |
 | Copy instead of move in a drag | Option | Control | Control |
 | Window position | known. `QMenuBar` makes the system's window of a hidden one, so `MoveTo` tells that its geometry too, or an old one comes back | known | X11: known. Wayland: unknown (`HasKnownPosition()`), the stored one is kept |

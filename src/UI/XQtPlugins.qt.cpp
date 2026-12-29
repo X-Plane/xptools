@@ -18,6 +18,7 @@
 	Q_IMPORT_PLUGIN(QXcbIntegrationPlugin)
 	Q_IMPORT_PLUGIN(QXcbEglIntegrationPlugin)		// never the GLX one: GL goes through EGL on both platforms
 	Q_IMPORT_PLUGIN(QComposePlatformInputContextPlugin)
+	Q_IMPORT_PLUGIN(QXdgDesktopPortalThemePlugin)		// the desktop's own file dialogs; XQt_Init chooses it
 #elif APL
 	Q_IMPORT_PLUGIN(QCocoaIntegrationPlugin)
 	Q_IMPORT_PLUGIN(QMacStylePlugin)

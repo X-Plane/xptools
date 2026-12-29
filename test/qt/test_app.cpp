@@ -108,6 +108,7 @@ private Q_SLOTS:
 		env.insert("XDG_CURRENT_DESKTOP", "KDE");
 		env.insert("KDE_SESSION_VERSION", "6");
 		env.remove("QT_QPA_PLATFORMTHEME");
+		env.insert("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent");		// else the portal of whoever runs this says light or dark
 		env.remove("QT_STYLE_OVERRIDE");
 		p.setProcessEnvironment(env);
 		p.setProcessChannelMode(QProcess::ForwardedErrorChannel);
