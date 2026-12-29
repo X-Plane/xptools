@@ -251,9 +251,6 @@ WED_TextureEditor::WED_TextureEditor(WED_Archive * archive, IResolver * resolver
 	column->setSizeConstraint(QLayout::SetNoConstraint);
 	column->addLayout(mBar);
 	column->addWidget(mCanvas, 1);
-	int width = tools->sizeHint().width();
-	for (QWidget * option : mOptions) width = max(width, option->sizeHint().width());
-	setMinimumSize(width + mBar->contentsMargins().left() + mBar->contentsMargins().right(), 100);		// else a narrow panel cuts off their texts
 	setFocusProxy(mCanvas);
 
 	connect(mButtons, &QButtonGroup::idToggled, this, [this](int n, bool on) { if (on) SetTool(n); });
@@ -342,6 +339,13 @@ void	WED_TextureEditor::ArrangeBar(void)					// the option goes below the tools 
 	for (int n = 0; n < mBar->count(); ++n)
 		if (!mBar->itemAt(n)->isEmpty()) needed += mBar->itemAt(n)->sizeHint().width() + (needed ? mBar->spacing() : 0);
 	mBar->setDirection(needed + m.left() + m.right() <= width() ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+}
+
+QSize	WED_TextureEditor::minimumSizeHint(void) const		// else a narrow panel cuts off the texts of the tools and their options
+{
+	int width = mBar->itemAt(0)->sizeHint().width();
+	for (const QWidget * option : mOptions) width = max(width, option->sizeHint().width());
+	return QSize(width + mBar->contentsMargins().left() + mBar->contentsMargins().right(), 100);
 }
 
 void	WED_TextureEditor::resizeEvent(QResizeEvent * e)

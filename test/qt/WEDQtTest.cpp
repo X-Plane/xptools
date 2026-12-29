@@ -2544,11 +2544,11 @@ struct PropertyPanel {
 	WED_PropertyModel *		model;
 	int						resets = 0;
 
-	explicit PropertyPanel(const Doc& d, int width = 400) : doc(d)
+	explicit PropertyPanel(const Doc& d, int width = 400, int start = tab_Selection) : doc(d)
 	{
 		const int bounds[4] = { 50, 50, 850, 650 };
 		window = new TestWindow(bounds);
-		panel = new WED_PropertyPanel(window, &commands, d.d->GetArchive(), d.d, width, 0);
+		panel = new WED_PropertyPanel(window, &commands, d.d->GetArchive(), d.d, start, width, 0);
 		dock = ImplOf(window)->findChild<QDockWidget *>("properties");
 		mode = dock->findChild<QTabBar *>("mode");
 		for (QWidget * w : dock->findChildren<QWidget *>())
@@ -20524,6 +20524,19 @@ private Q_SLOTS:
 		QTRY_VERIFY(paints.count);
 		QVERIFY(filled(3, 0));
 
+		// Another selection, and at once a gesture. What it selects for a moment isn't shown, and when it is given up the other one is.
+		WED_Archive * archive = doc.d->GetArchive();
+		SelectThings(doc, { "Hangar", "Tower" });
+		archive->StartCommand("Gesture");
+		WED_GetSelect(doc.d)->Select(doc.Find("Tower"));
+		QTest::qWait(50);
+		QCOMPARE(p.resets, 0);
+		QVERIFY(IsCommandOpen());
+		archive->AbortCommand();
+		QVERIFY(filled(2, 1));
+		doc.w->HandleCommand(gui_Undo);
+		QVERIFY(filled(3, 1));
+
 		// Closed, it waits
 		p.dock->close();
 		for (const char * name : { "Tower", "04/22", "09/27" }) { SelectThings(doc, { name }); QTest::qWait(20); }
@@ -20641,9 +20654,9 @@ private Q_SLOTS:
 		auto shows_texture = [&]								// 0, 1, or -1 if it is half and half
 		{
 			const QPoint middle = p.table->mapTo(p.dock->widget(), p.table->rect().center());
-			const bool texture = p.texture->isEnabled();
+			const bool texture = p.texture->isVisible();
 			QWidget * front = p.dock->widget()->childAt(middle);
-			if (texture == p.table->isEnabled() || (front == p.texture || p.texture->isAncestorOf(front)) != texture || p.dock->widget()->focusProxy() != (texture ? static_cast<QWidget *>(p.texture) : p.table)) return -1;
+			if (texture == p.table->isVisible() || (front == p.texture || p.texture->isAncestorOf(front)) != texture || p.dock->widget()->focusProxy() != (texture ? static_cast<QWidget *>(p.texture) : p.table)) return -1;
 			return int(texture);
 		};
 		QCOMPARE(shows_texture(), 0);
@@ -20691,9 +20704,17 @@ private Q_SLOTS:
 			QVERIFY(p.Type("09/27", "Width", QByteArray::number(width).constData()));
 			QCOMPARE(NewSteps(t.doc, [&]
 			{
-				if (click)	p.Mode(tab_Pavement);
-				else		p.mode->setCurrentIndex(tab_ATC);
+				if (click)		p.Mode(tab_Pavement);
+				else if (APL)	p.mode->setCurrentIndex(tab_ATC);		// its style has no wheel over tabs
+				else
+				{
+					const QPointingDevice mouse("mouse", 1, QInputDevice::DeviceType::Mouse, QPointingDevice::PointerType::Generic, QInputDevice::Capability::Scroll, 1, 3);		// with a touchpad they scroll instead
+					const QPointF at = p.mode->tabRect(tab_Pavement).center();
+					QWheelEvent wheel(at, p.mode->mapToGlobal(at), QPoint(), QPoint(0, -QWheelEvent::DefaultDeltasPerStep), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false, Qt::MouseEventNotSynthesized, &mouse);
+					QApplication::sendEvent(p.mode, &wheel);
+				}
 			}), QStringList("Change Width"));
+			QCOMPARE(p.mode->currentIndex(), int(click ? tab_Pavement : tab_ATC));
 		}
 		p.commands.on_command = nullptr;
 		QVERIFY(!p.Field());
@@ -20709,6 +20730,71 @@ private Q_SLOTS:
 		QVERIFY(QApplication::focusWidget() == p.texture || p.texture->isAncestorOf(QApplication::focusWidget()));
 		p.Mode(tab_Selection);
 		QCOMPARE(QApplication::focusWidget(), p.table);
+
+		// Tab goes to the one that shows only
+		for (int n : { tab_Selection, tab_Texture })
+		{
+			p.panel->ShowMode(n);
+			const QWidget * shown = p.table, * hidden = p.texture;
+			if (n == tab_Texture) std::swap(shown, hidden);
+			bool had = false;
+			for (int k = 0; k < 16; ++k)
+			{
+				if (k % 8 == 0) p.mode->setFocus();				// the content of the window and the table keep each Tab
+				QTest::keyClick(QApplication::focusWidget(), k < 8 ? Qt::Key_Tab : Qt::Key_Backtab);
+				const QWidget * now = QApplication::focusWidget();
+				QVERIFY(now && now != hidden && !hidden->isAncestorOf(now));
+				had |= now == shown || shown->isAncestorOf(now);
+			}
+			if (!APL) QVERIFY(had);								// on the Mac, Tab goes to texts and lists only, unless its settings say otherwise
+		}
+	}
+
+	void propertyPanelHidesTexture()							// in the other modes the texture editor draws nothing at a change
+	{
+		TextureWindow t([this] { return NewDoc(); });			// only for its library
+		QCOMPARE(AddTo(WED_GetWorld(t.doc.d), TextureWindow::Photo("photo", "test/t/photo.pol", 0.25, 0.75).c_str()), string());
+		SelectThings(t.doc, { "photo" });
+		PropertyPanel p(t.doc);
+		PANEL(p);
+		QOpenGLWidget * canvas = p.texture->findChild<QOpenGLWidget *>();
+		for (bool was_seen : { false, true })
+		{
+			if (was_seen) p.Mode(tab_Texture);
+			p.Mode(tab_ATC);
+			QTest::qWait(100);
+			Paints paints, table;
+			canvas->installEventFilter(&paints);
+			p.table->viewport()->installEventFilter(&table);
+			for (int n = 0; n < 10; ++n)
+			{
+				WED_WriteProperty({ t.doc.Find("photo") }, "Texture Heading", ValueFor(t.doc.Find("photo"), "Texture Heading", 10.0 + n + 20 * was_seen));
+				QTest::qWait(20);
+			}
+			QVERIFY(table.count);
+			QCOMPARE(paints.count, 0);
+		}
+	}
+
+	void propertyPanelStartsInAMode_data()
+	{
+		QTest::addColumn<int>("mode");
+		QTest::newRow("Taxi") << int(tab_ATC);
+		QTest::newRow("Texture") << int(tab_Texture);
+	}
+	void propertyPanelStartsInAMode()							// the map can have another one than the first when the panel is made
+	{
+		QFETCH(int, mode);
+		Doc doc = NewDoc();
+		FILL(doc);
+		PropertyPanel p(doc, 400, mode);
+		PANEL(p);
+		QCOMPARE(p.mode->currentIndex(), mode);
+		QCOMPARE(p.texture->isVisible(), mode == tab_Texture);
+		QCOMPARE(p.table->isVisible(), mode != tab_Texture);
+		QVERIFY(p.commands.all.empty());
+		p.panel->ShowMode(tab_Lights);
+		QVERIFY(p.table->isVisible() && !p.texture->isVisible());
 	}
 
 	void propertyPanelTexture_data()
@@ -20774,14 +20860,21 @@ private Q_SLOTS:
 				QVERIFY(!IsCommandOpen());
 				QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, corner);
 			}), QStringList("UVmap Modification"));
-			QVERIFY(!p.texture->isEnabled());
+			QVERIFY(!p.texture->isVisible());
 		}
 		p.commands.on_command = nullptr;
 		QTRY_VERIFY(!TextureWindow::IsPhoto(seen(0.5, 0.6)));	// the table covers it
 	}
 
+	void propertyPanelNarrow_data()
+	{
+		QTest::addColumn<bool>("larger");
+		QTest::newRow("as it is") << false;
+		QTest::newRow("larger text") << true;
+	}
 	void propertyPanelNarrow()									// as narrow as it gets, the option of each texture tool can still be read
 	{
+		QFETCH(bool, larger);
 		Doc doc = NewDoc();
 		FILL(doc);
 		PropertyPanel p(doc);
@@ -20789,6 +20882,15 @@ private Q_SLOTS:
 		ImplOf(p.window)->resizeDocks({ p.dock }, { 10 }, Qt::Horizontal);
 		QTRY_VERIFY(p.dock->width() < 400);
 		QTest::qWait(50);
+		if (larger)												// text, while it is as narrow as that
+		{
+			const int before = p.dock->width();
+			QFont font = p.dock->font();
+			font.setPointSizeF(font.pointSizeF() * 1.5);
+			p.dock->setFont(font);
+			QTRY_VERIFY(p.dock->width() > before);
+			QTest::qWait(50);
+		}
 		p.panel->ShowMode(tab_Texture);
 		int looked = 0;
 		for (QToolButton * b : p.texture->findChildren<QToolButton *>())
@@ -20928,6 +21030,13 @@ private Q_SLOTS:
 		QTRY_VERIFY(p.IsRight());
 		QCOMPARE(MenuOn(p, p.Find("Mixed", "Line Attributes")), QStringList("(" COPY ")"));
 		QCOMPARE(MenuOn(p, p.Find("Marked", "Line Attributes")), QStringList(COPY));
+
+		// Nothing that WED has a name for
+		SelectThings(doc, { "Line", "Hangar" });
+		QTRY_VERIFY(p.IsRight());
+		QVERIFY(p.model->GetCell(p.Find("Line", "= Airport Line"), cell) && cell.can_edit);
+		QCOMPARE(cell.val.set_val, set<int>({ -1 }));
+		QCOMPARE(MenuOn(p, p.Find("Line", "= Airport Line")), QStringList("(" COPY ")"));
 	}
 
 	void removeKey()

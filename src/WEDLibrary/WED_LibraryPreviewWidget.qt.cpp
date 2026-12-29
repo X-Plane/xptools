@@ -10,7 +10,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-// The picture. Never hidden, as Qt can make a floating panel's window anew when its first OpenGL widget appears. A label covers it instead.
+// The picture. Without an item a label covers it
 class WED_LibraryPreviewWidget::Canvas : public XWinQtCanvas {
 public:
 	Canvas(WED_LibraryPreviewWidget * panel) : mPanel(panel)

@@ -23,6 +23,7 @@ public:
 
 	void			EndDrag(void);						// closes the operation: what was dragged so far is one step. Nothing if there is no drag
 	void			Detach(void);						// from WED. Draws nothing from then on. Also from a message of a drag's own step
+	QSize			minimumSizeHint(void) const override;
 
 protected:
 

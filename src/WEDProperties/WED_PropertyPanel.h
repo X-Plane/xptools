@@ -19,7 +19,7 @@ class	XWin;
 // - Delete it before `window`, `parent` and the managers of the document. The archive must still be there. The widgets can stay longer.
 class WED_PropertyPanel : public GUI_Listener {
 public:
-								 WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver, int width, int height);
+								 WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver, int mode, int width, int height);
 	virtual						~WED_PropertyPanel();
 
 	void			EndEdit(bool save);						// save: a value that is being typed becomes a command of its own. Else it is dropped. A drag in the texture editor ends in both cases, as one step

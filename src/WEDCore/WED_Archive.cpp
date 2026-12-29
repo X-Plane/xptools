@@ -176,6 +176,11 @@ void			WED_Archive::AbortCommand(void)
 	mUndoMgr->AbortCommand();
 }
 
+bool			WED_Archive::IsCommandOpen(void) const
+{
+	return mUndoMgr != NULL && mUndoMgr->IsCommandOpen();
+}
+
 int	WED_Archive::NewID(void)
 {
 	return mID++;

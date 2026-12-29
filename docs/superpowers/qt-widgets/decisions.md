@@ -1683,12 +1683,12 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 - **Question:** what does the panel do where the plan leaves it open?
 - **The rows in view stay** when another object is selected, also if the current cell is above or below them. One compares the same rows of one object after the other. Typing or F2 scrolls to the cell. If the new object doesn't have the property, no cell is the current one.
-- **"Copy to All Selected Objects" is grey** for a value that can't be edited, and for a taxiway with several lines. With one object the entry isn't there, and a menu without entries doesn't open.
+- **"Copy to All Selected Objects" is grey** for a value that can't be edited, for a taxiway with several lines, and for a line that WED has no name for. With one object the entry isn't there, and a menu without entries doesn't open.
 - **The panel is at least as wide as the tools and options of the texture editor,** about 190 pixels at a normal text size, in every mode. Else "Click selects Subtexture" is cut off.
 - **The mouse wheel over the tabs changes the mode,** except on the Mac, as Qt does it with all tabs. A trackpad scrolls the tabs instead.
 - **With nothing selected** the table is empty, without a hint, as in the old tabs.
 - **A number that isn't complete** ("-", or nothing) is dropped without a word when something ends the edit, and the old value is back. That is Qt's way, and there is no value to save.
-- **Reverse:** `setAutoScroll` in `WED_PropertyPanel::Refill`; `CanCopy`; the least width in the constructor of `WED_TextureEditor`. For another control than tabs: `MakeModes` and `SetShownMode` in `WED_PropertyPanel.qt.cpp`, nothing else knows it.
+- **Reverse:** `setAutoScroll` in `WED_PropertyPanel::Refill`; `CanCopy`; `WED_TextureEditor::minimumSizeHint` for the least width. For another control than tabs: `MakeModes` and `SetShownMode` in `WED_PropertyPanel.qt.cpp`, nothing else knows it.
 
 ## 200. Which files RASTER_DATA may open (2026-12-28, old bugs in files)
 

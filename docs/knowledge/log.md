@@ -296,3 +296,4 @@
 2026-12-29 | fix | Import of a DSF: a road with a curve before its last side read past the end of its list of nodes → wed-import-export.md
 2026-12-29 | fix | Import of a DSF or its text: a road with a subtype beyond 255 is left out and counted → wed-import-export.md
 2026-12-29 | correction | A choice without a name (-1) no longer crashes Save; what is still open → wed-entities.md, wed-import-export.md, punch list
+2026-12-29 | correction | Properties panel: the texture editor is hidden in the other modes, not only covered, and draws nothing there; how the panel knows that a command was given up (`WED_Archive::IsCommandOpen`). Marquee tool: without `#subtex` a drag of the inside moves the box → wed-ui-panes.md, wed-map-and-tce.md

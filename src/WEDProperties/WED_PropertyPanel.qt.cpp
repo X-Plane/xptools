@@ -94,7 +94,7 @@ struct WED_PropertyPanel::Widgets {
 	std::unique_ptr<GUI_QtFocus>	focus;
 };
 
-WED_PropertyPanel::WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver, int width, int height) :
+WED_PropertyPanel::WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_Archive * archive, IResolver * resolver, int mode, int width, int height) :
 	mParent(parent), mArchive(archive), mResolver(resolver), mWidgets(new Widgets), mMode(tab_Selection)
 {
 	PropertyBox * box = new PropertyBox;
@@ -105,19 +105,16 @@ WED_PropertyPanel::WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_
 	mWidgets->model = new WED_PropertyModel(archive, resolver, box);
 	WED_PropertyView * table = mWidgets->table = new WED_PropertyView(mWidgets->model);
 	mWidgets->texture = new WED_TextureEditor(archive, resolver);
-	mWidgets->texture->setAutoFillBackground(true);			// the table is below it
-	mWidgets->texture->setEnabled(false);
 
 	QVBoxLayout * column = new QVBoxLayout(box);
 	column->setContentsMargins(4, 4, 4, 4);
 	column->setSpacing(4);
 	column->addWidget(mWidgets->modes);
-	// The canvas of the texture editor is never hidden, only covered: when the first OpenGL widget appears in a floating panel, Qt can make the panel's window anew
 	mWidgets->pages = new QStackedLayout(column);
-	mWidgets->pages->setStackingMode(QStackedLayout::StackAll);
 	mWidgets->pages->addWidget(table);
 	mWidgets->pages->addWidget(mWidgets->texture);
 	box->setFocusProxy(table);
+	ShowMode(mode);
 
 	QPointer<QObject> alive(focus);							// the widgets live longer than we
 	box->on_show = [this, alive] { if (alive) mWidgets->refill.start(); };		// not now: it can end an edit, and Qt is in the middle of a layout
@@ -129,6 +126,7 @@ WED_PropertyPanel::WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_
 	QObject::connect(&mWidgets->refill, &QTimer::timeout, focus, [this] { Refill(); });
 
 	mWidgets->model->Fill();
+	// With the canvas of the texture editor in it, hidden or not. If an OpenGL widget came later, Qt would make the window of a floating panel anew
 	window->AddPanel("properties", "Properties", xwin_panel_right, width, box, height);
 	archive->AddListener(this);
 }
@@ -171,11 +169,10 @@ void	WED_PropertyPanel::ShowMode(int mode)
 	QPointer<QObject> alive(mWidgets->focus.get());
 	if (before) mWidgets->texture->EndDrag();
 	if (!alive) return;
-	QWidget * pages[2] = { mWidgets->table, mWidgets->texture };
-	pages[texture]->setEnabled(true);
-	mWidgets->pages->setCurrentWidget(pages[texture]);		// takes the focus along
-	pages[!texture]->setEnabled(false);						// Tab and the mouse don't go there
-	mWidgets->box->setFocusProxy(pages[texture]);
+	QWidget * page = mWidgets->table;
+	if (texture) page = mWidgets->texture;
+	mWidgets->pages->setCurrentWidget(page);				// takes the focus along, and that saves what is typed
+	if (alive) mWidgets->box->setFocusProxy(page);
 }
 
 void	WED_PropertyPanel::ChooseMode(int mode)
@@ -201,6 +198,7 @@ void	WED_PropertyPanel::Refill(void)
 		WED_AfterWriting([refill = QPointer<QTimer>(&mWidgets->refill)] { if (refill) refill->start(); });
 		return;
 	}
+	if (mArchive->IsCommandOpen()) return;					// a drag on the map: its selection can be for a moment only, and what is typed can't be saved in it. Its end starts the timer again
 	WED_PropertyModel * model = mWidgets->model;
 	WED_PropertyView * table = mWidgets->table;
 	if (!model->WouldChange()) return;
@@ -250,9 +248,10 @@ void	WED_PropertyPanel::PickFile(const QModelIndex& at, bool all)
 
 static bool	CanCopy(const WED_PropertyCell& cell)
 {
+	if (!cell.can_edit || cell.info.prop_kind != prop_EnumSet) return cell.can_edit;
 	set<int> values = cell.val.set_val;
 	values.erase(0);
-	return cell.can_edit && !(cell.info.prop_kind == prop_EnumSet && cell.info.exclusive && values.size() > 1);		// WED_WriteProperty takes none with several
+	return !(cell.info.exclusive && values.size() > 1) && (values.empty() || *values.begin() > 0);		// WED_WriteProperty takes none with several, or without a name
 }
 
 void	WED_PropertyPanel::ShowMenu(const QPoint& where)
@@ -299,8 +298,8 @@ void	WED_PropertyPanel::ReceiveMessage(
 							intptr_t				inParam)
 {
 	if (!mWidgets->box || (inMsg != msg_ArchiveChanged && inMsg != msg_ArchiveChangedEphemerally)) return;
-	mWidgets->table->viewport()->update();					// the second one comes for each change in a command, so no more than this
-	if (inMsg != msg_ArchiveChanged) return;
+	mWidgets->table->viewport()->update();
+	if (mArchive->IsCommandOpen()) return;					// this comes for each change in it. And once more when it is given up, but then it isn't open
 	mWidgets->table->horizontalHeader()->viewport()->update();		// the names
 	mWidgets->refill.start();
 }
