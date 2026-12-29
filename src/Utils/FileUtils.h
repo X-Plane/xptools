@@ -115,6 +115,8 @@ int FILE_rename_file(const char * old_name, const char * new_name);
 int FILE_look(const char * path);
 inline bool FILE_exists_or_link(const char * path) { return FILE_look(path) != 0; }		// "can't tell" counts as there
 bool FILE_is_link(const char * path);
+// Whether both are names of the same file. False if that can't be told.
+bool FILE_is_same(const char * a, const char * b);
 // Whether this name now belongs to another file than the open one. Never on Windows, where nobody can take the name away.
 bool FILE_is_other(FILE * file, const char * path);
 
@@ -146,9 +148,13 @@ bool FILE_set_read_only(const char * path, bool read_only);
 
 // A file without a name for text, open for writing as by fopen(.., "w"). fclose deletes it.
 FILE * FILE_open_temp(void);
-// Writes such a file over another one, which keeps its links and permissions. For folders where no new file can be made.
-// If it fails with started set, the other file is damaged.
+// Writes such a file, which has to be XML, over another one, which keeps its links and permissions. For folders where no new file can be made.
+// Until all of it is there, the other file begins with a 0 byte, so nothing reads it as XML. If it fails with started set, it stays so.
 int FILE_write_over(FILE * temp, const char * path, bool& started);
+// To a new file, as FILE_copy_file. permissions: a file to take them from, or NULL
+int FILE_copy_temp(FILE * temp, const char * new_path, const char * permissions);
+// Of the system, with a separator at the end. "" if there is none.
+string FILE_temp_folder(void);
 
 // For tests: called with each step of the functions above before it's done. If the result isn't 0, the step isn't done and fails with that error.
 // A hook that does the step itself and then returns an error is a network folder that has lost the answer.

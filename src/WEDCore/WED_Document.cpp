@@ -492,11 +492,24 @@ string	WED_Document::WriteOverMainFile(const string& xml, const string& backup, 
 		{
 			SetDirty();												// no undo leads back to what is in the file now
 			SetMainFile(main_cut);
-			msg = "'" + xml + "' is damaged now, as there was an error while writing it. But your work is still open in WED.\n"
+			msg = "'" + xml + "' is damaged now, as there was an error (" + to_string(err) + ") while writing it. But your work is still open in WED.\n"
 				"Don't close it. Check that there is enough room on the disk and that the folder isn't read-only, then save again.";
+			// All of it is in the temporary file. That goes away now, so it gets a name, beside the damaged file if that's possible.
+			string copy = free_path(mFilePath, kUnsaved, ".xml");
+			bool kept = FILE_copy_temp(temp, copy.c_str(), NULL) == 0;
+			if (!kept)
+			{
+				copy = free_path(FILE_temp_folder() + mPackage, kUnsaved, ".xml");
+				kept = FILE_copy_temp(temp, copy.c_str(), xml.c_str()) == 0;		// others can look into that folder
+			}
+			LOG_MSG("E/Doc %s %s\n", kept ? "a complete copy is in" : "can't make the copy", copy.c_str());
+			if (kept) msg += "\nA complete copy is in '" + copy + "'.";
 		}
 		else
+		{
 			msg = write_error(xml, err);
+			if (main_file == mMainFile) SetMainFile(main_file);		// its time can be another one now
+		}
 	}
 	fclose(temp);
 	return msg;
@@ -548,7 +561,8 @@ bool	WED_Document::Save(void)
 		if (!msg.empty()) FILE_delete_file(new_file.c_str(), false);
 	}
 	const bool no_new_files = cant_open == EACCES || cant_open == EPERM || cant_open == EROFS || cant_open == ENOENT;		// ENOENT: the path is too long
-	if ((no_new_files || no_right) && FILE_exists(xml.c_str()) && LookAtMainFile(xml, bakXML) != main_unreadable)
+	if ((no_new_files || no_right) && FILE_exists(xml.c_str()) && LookAtMainFile(xml, bakXML) != main_unreadable &&
+			!FILE_is_same(xml.c_str(), bakXML.c_str()))				// if the backup is the same file, writing over it can cost both
 	{
 		if (FILE * file = fopen(xml.c_str(), "r+b"))				// only to see if we may
 		{

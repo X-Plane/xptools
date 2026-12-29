@@ -392,7 +392,7 @@ static file_id_t	file_id(const char * path)
 	return id;
 }
 
-static bool	is_same_file(const char * a, const char * b)
+bool FILE_is_same(const char * a, const char * b)
 {
 	const file_id_t id = file_id(a);
 	return id.second != 0 && id == file_id(b);
@@ -493,12 +493,12 @@ static int	rename_no_replace(const char * old_name, const char * new_name)
 	{
 		const bool was_free = FILE_look(new_name) == 0;
 		std::filesystem::create_hard_link(old_name, new_name, err);
-		if (!err || (was_free && is_same_file(old_name, new_name)))
+		if (!err || (was_free && FILE_is_same(old_name, new_name)))
 		{
 			int res = file_step("unlink", old_name);
 			if (!res && unlink(old_name) != 0) res = errno;
 			if (res == ENOENT) res = 0;							// done, but the first answer got lost
-			if (res && is_same_file(old_name, new_name)) unlink(new_name);		// never the last name of the file
+			if (res && FILE_is_same(old_name, new_name)) unlink(new_name);		// never the last name of the file
 			return res;
 		}
 	}
@@ -588,7 +588,7 @@ int FILE_hard_link(const char * path, const char * new_name)
 		std::filesystem::create_hard_link(fs_path(path), fs_path(new_name), err);
 		res = err.value();
 	}
-	return res && was_free && is_same_file(path, new_name) ? 0 : res;
+	return res && was_free && FILE_is_same(path, new_name) ? 0 : res;
 }
 
 // From where the file is now to a new one. permissions: a file to take them from, or NULL
@@ -709,37 +709,84 @@ FILE * FILE_open_temp(void)
 	return temp;
 }
 
+// To its start, with the ends of lines as they are in it
+static void	rewind_temp(FILE * temp)
+{
+	rewind(temp);
+#if IBM
+	_setmode(_fileno(temp), _O_BINARY);
+#endif
+}
+
 int FILE_write_over(FILE * temp, const char * path, bool& started)
 {
 	started = false;
 	if (fflush(temp) != 0 || ferror(temp)) return EIO;
-	rewind(temp);
-#if IBM
-	_setmode(_fileno(temp), _O_BINARY);							// the ends of lines are in it already
-#endif
+	rewind_temp(temp);
+	vector<char> buf(1 << 16);
+	size_t got = fread(buf.data(), 1, buf.size(), temp);
+	if (got == 0 || buf[0] != '<') return EIO;
 	FILE * to = fopen(path, "r+b");
 	if (!to) return errno;
-	vector<char> buf(1 << 16);
-	long long size = 0;
-	int err = 0;
-	while (const size_t got = fread(buf.data(), 1, buf.size(), temp))
+	const int old_first = fgetc(to);
+
+	auto write = [&](long at, const char * what, size_t size)			// at: -1 to go on
+	{
+		if (at >= 0 && fseek(to, at, SEEK_SET) != 0) return errno ? errno : EIO;
+		return fwrite(what, 1, size, to) == size && fflush(to) == 0 ? 0 : errno ? errno : EIO;
+	};
+
+	// New bytes with old ones behind them can be valid XML. So there's a 0 byte in the first place until all the rest is on the disk.
+	int err = file_step("write over", path);
+	if (!err)
 	{
 		started = true;
-		if (fwrite(buf.data(), 1, got, to) != got) err = errno ? errno : EIO;
-		if (!err) err = file_step("write over", path);
-		if (err) break;
+		err = write(0, "", 1);
+		if (!err) err = FILE_sync(to);
+		if (err && old_first != EOF)									// nothing else has changed yet
+		{
+			const char first = old_first;
+			started = write(0, &first, 1) != 0;
+			FILE_sync(to);
+		}
+	}
+	long long size = 0;
+	for (bool first = true; !err && got > 0; first = false)
+	{
+		err = file_step("write over", path);
+		if (!err) err = first ? write(1, &buf[1], got - 1) : write(-1, buf.data(), got);
 		size += got;
+		if (!err) got = fread(buf.data(), 1, buf.size(), temp);
 	}
 	if (ferror(temp) && !err) err = EIO;
-	if (fflush(to) != 0 && !err) err = errno ? errno : EIO;
+	if (!err) err = file_step("write over", path);
 #if IBM
 	if (!err && _chsize_s(_fileno(to), size) != 0) err = EIO;
 #else
 	if (!err && ftruncate(fileno(to), size) != 0) err = errno;
 #endif
 	if (!err) err = FILE_sync(to);
+	if (!err) err = file_step("write over", path);
+	if (!err) err = write(0, "<", 1);
+	if (!err) err = FILE_sync(to);
 	if (fclose(to) != 0 && !err) err = errno ? errno : EIO;
 	return err;
+}
+
+int FILE_copy_temp(FILE * temp, const char * new_path, const char * permissions)
+{
+	if (int err = file_step("copy", new_path)) return err;
+	rewind_temp(temp);
+	return copy_open_file(temp, new_path, permissions);
+}
+
+string FILE_temp_folder(void)
+{
+	std::error_code err;
+	const std::filesystem::path folder = std::filesystem::temp_directory_path(err);
+	if (err) return "";
+	const std::u8string name = (folder / "").u8string();
+	return string(name.begin(), name.end());
 }
 
 int FILE_get_directory(const string& path, vector<string> * out_files, vector<string> * out_dirs)

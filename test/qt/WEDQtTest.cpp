@@ -6519,7 +6519,7 @@ private Q_SLOTS:
 	void noNewFilesInFolder_data()
 	{
 		QTest::addColumn<QString>("how");
-		for (const char * how : { "Cancel", "write over", "error before", "error while writing", "read-only file", "damaged file" }) QTest::newRow(how) << how;
+		for (const char * how : { "Cancel", "write over", "error before", "error at once", "error while writing", "read-only file", "damaged file" }) QTest::newRow(how) << how;
 	}
 	void noNewFilesInFolder()									// then WED can only write over the file, and only if the user says so
 	{
@@ -6548,7 +6548,9 @@ private Q_SLOTS:
 			if (!protect.Works()) QSKIP("This user can write to protected folders");
 			sConfirmAnswer = how != "Cancel";
 			if (how == "error before")			sWhileWriting = [] { throw std::runtime_error("from a test"); };
-			if (how == "error while writing")	gFileStepHook = [](const char * what, const char *) { return strcmp(what, "write over") ? 0 : EIO; };
+			int count = 0;
+			if (how == "error at once" || how == "error while writing")
+				gFileStepHook = [&](const char * what, const char *) { return !strcmp(what, "write over") && ++count >= (how == "error at once" ? 1 : 3) ? EIO : 0; };
 			saved = doc.d->Save();
 			sWhileWriting = nullptr;
 			gFileStepHook = nullptr;
@@ -6583,6 +6585,162 @@ private Q_SLOTS:
 		QVERIFY(NewFiles(folder).isEmpty());
 	}
 
+	// WED dies there: what is in the folder goes into another package, and that is opened, with the backup if WED offers it
+	Doc OpenCopy(const map<QString, QByteArray>& files)
+	{
+		Doc copy;
+		copy.name = NewPackage();
+		const QString place = QFileInfo(QString::fromStdString(gPackageMgr->ComputePath(copy.name, "earth.wed.xml"))).path();
+		for (auto& f : files) if (!Write(place + "/" + f.first, f.second)) return copy;
+		sQuestions.clear();
+		sAnswers = { 1 };
+		Open(copy);
+		return copy;
+	}
+
+	void deadWhileWritingOver()								// what is left is never taken for a good file, also if both versions have the same length
+	{
+		Doc doc = NewDoc();
+		WED_Thing * world = WED_GetWorld(doc.d);
+		vector<int> ids;
+		auto name_all = [&](const char * begin)				// more than WED writes in one go
+		{
+			world->StartCommand("Names");
+			for (int n = 0; n < 1500; ++n)
+			{
+				if (int(ids.size()) == n)
+				{
+					WED_Group * g = WED_Group::CreateTyped(doc.d->GetArchive());
+					g->SetParent(world, n);
+					ids.push_back(g->GetID());
+				}
+				static_cast<WED_Group *>(doc.d->GetArchive()->Fetch(ids[n]))->SetName(begin + to_string(10000 + n));
+			}
+			world->CommitCommand();
+		};
+		name_all("First");
+		QVERIFY(doc.d->Save());
+		const string first = doc.Content();
+		name_all("Other");
+		QVERIFY(doc.d->Save());
+		const string second = doc.Content();
+		name_all("Third");
+		const string third = doc.Content();
+		const QString folder = Folder(doc), main = "earth.wed.xml";
+		const auto before = Files(folder);
+		vector<map<QString, QByteArray> > seen;
+		{
+			NoNewFiles protect(folder);
+			if (!protect.Works()) QSKIP("This user can write to protected folders");
+			sConfirmAnswer = 1;
+			gFileStepHook = [&](const char * what, const char *)
+			{
+				if (!strcmp(what, "write over") || !strcmp(what, "sync")) seen.push_back(Files(folder));
+				return 0;
+			};
+			const bool saved = doc.d->Save();
+			gFileStepHook = nullptr;
+			sConfirmAnswer = 0;
+			QVERIFY(saved);
+		}
+		const QByteArray now = ReadAll(doc.File());
+		QVERIFY(IsComplete(now) && now.size() == before.at(main).size() && now != before.at(main));
+		seen.push_back(Files(folder));
+		int cut = 0;
+		set<QByteArray> opened;
+		for (size_t n = 0; n < seen.size(); ++n)
+		{
+			if (!opened.insert(seen[n].at(main)).second) continue;
+			const QByteArray when = "dead at step " + QByteArray::number(int(n));
+			const Doc dead = OpenCopy(seen[n]);
+			const bool is_old = seen[n].at(main) == before.at(main), is_new = seen[n].at(main) == now;
+			QVERIFY2(dead.d && sQuestions.size() == int(!is_old && !is_new), when);
+			QVERIFY2(dead.Content() == (is_old ? second : is_new ? third : first), when);
+			cut += !is_old && !is_new;
+			CloseAll();
+		}
+		QVERIFY(cut >= 3);
+	}
+
+	void copyIsKeptIfWritingOverFails_data()
+	{
+		QTest::addColumn<bool>("new_files");					// WED can make some in the folder of the scenery
+		QTest::newRow("beside the file") << true;
+		QTest::newRow("in another folder") << false;
+	}
+	void copyIsKeptIfWritingOverFails()						// earth.wed.xml is damaged then, and all of the new version is in a file that the alert names
+	{
+		QFETCH(bool, new_files);
+		Doc doc;
+		SAVE_TWICE(doc);
+		doc.d->Revert();										// the file has fewer decimals
+		const QString folder = Folder(doc);
+		std::optional<NoNewFiles> no_files;
+		std::optional<NoReplacing> no_replacing;
+		if (new_files)	no_replacing.emplace(folder, false);
+		else			no_files.emplace(folder);
+		if (new_files ? !no_replacing->Works() : !no_files->Works()) QSKIP("This user can write to protected folders");
+		Change(doc);
+		const string content = doc.Content();
+		sConfirmAnswer = 1;
+		QStringList names;
+		for (int n = 0; n < 2; ++n)
+		{
+			int count = 0;
+			const auto others = gFileStepHook;					// of NoReplacing
+			gFileStepHook = [&](const char * what, const char * path)
+			{
+				if (!strcmp(what, "write over") && ++count == 3) return EIO;
+				return others ? others(what, path) : 0;
+			};
+			const bool saved = doc.d->Save();
+			gFileStepHook = others;
+			QVERIFY(!saved && doc.d->IsDirty());
+			QCOMPARE(sAlerts.size(), n + 1);
+			const QRegularExpressionMatch name = QRegularExpression("copy is in '([^']*\\.unsaved[^']*)'").match(sAlerts.back());
+			QVERIFY2(sAlerts.back().contains("damaged") && name.hasMatch(), qPrintable(sAlerts.back()));
+			names << name.captured(1);
+			QCOMPARE(QFileInfo(names.back()).absolutePath() == QFileInfo(folder).absoluteFilePath(), new_files);
+		}
+		QVERIFY(names[0] != names[1]);							// none is replaced
+		sConfirmAnswer = 0;
+		for (const QString& name : names)
+		{
+			const QByteArray copy = ReadAll(name.toStdString());
+			if (!new_files) QVERIFY(QFile::remove(name));
+			QVERIFY(IsComplete(copy));
+			const Doc opened = OpenCopy({ { "earth.wed.xml", copy } });
+			QVERIFY(opened.d && sQuestions.isEmpty() && opened.Content() == content);
+			opened.d->TryClose();
+		}
+		no_files.reset();
+		no_replacing.reset();
+		QVERIFY(doc.d->Save() && IsComplete(ReadAll(doc.File())));
+		if (new_files) QVERIFY(QFile::exists(names[0]) && QFile::exists(names[1]));
+	}
+
+	void backupIsTheSameFile()									// as earth.wed.xml: then writing over it would cost both
+	{
+		Doc doc;
+		SAVE_TWICE(doc);
+		const QString folder = Folder(doc);
+		std::error_code err;
+		QVERIFY(QFile::remove(Backup(doc.File())));
+		std::filesystem::create_hard_link(QString::fromStdString(doc.File()).toStdU16String(), Backup(doc.File()).toStdU16String(), err);
+		if (err) QSKIP("no hard links on this disk");
+		const auto before = Files(folder);
+		Change(doc);
+		{
+			NoNewFiles protect(folder);
+			if (!protect.Works()) QSKIP("This user can write to protected folders");
+			sConfirmAnswer = 1;
+			QVERIFY(!doc.d->Save());
+			sConfirmAnswer = 0;
+		}
+		QVERIFY(Files(folder) == before && sQuestions.isEmpty() && doc.d->IsDirty());
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY(doc.d->Save() && ReadAll(Backup(doc.File()).toStdString()) == before.at("earth.wed.xml"));
+	}
 
 	void errorIsTold()											// and other programs aren't blamed for all
 	{
