@@ -32,6 +32,7 @@ using std::list;
 
 // ToDo: make this thread safe ...
 
+static int sDSF2TEXT_PatchDepth;
 static int sDSF2TEXT_CoordDepth;
 
 static int offset_ter = 0;
@@ -105,7 +106,7 @@ void DSF2Text_BeginPatch(
 	void *			inRef)
 {
 	print_funcs_s * p = (print_funcs_s *) inRef;
-	sDSF2TEXT_CoordDepth = inCoordDepth;
+	sDSF2TEXT_PatchDepth = inCoordDepth;
 	p->print_func(p->ref, "BEGIN_PATCH %d %lf %lf %d %d\n", inTerrainType + offset_ter, inNearLOD, inFarLOD, inFlags, inCoordDepth);
 }
 
@@ -123,7 +124,7 @@ void DSF2Text_AddPatchVertex(
 {
 	print_funcs_s * p = (print_funcs_s *) inRef;
 	p->print_func(p->ref, "PATCH_VERTEX");
-	for (int n = 0; n < sDSF2TEXT_CoordDepth; ++n)
+	for (int n = 0; n < sDSF2TEXT_PatchDepth; ++n)
 		p->print_func(p->ref, " %.9lf", inCoordinates[n]);
 	p->print_func(p->ref, "\n");
 }
@@ -164,6 +165,12 @@ void DSF2Text_AddObjectWithMode(
 	}
 }
 
+// With a scale decoding can give numbers a bit too small or too large, so these must be rounded
+static unsigned int NodeNumber(double decoded)
+{
+	return decoded > 0.0 && decoded < 4294967295.0 ? (unsigned int) (decoded + 0.5) : decoded > 0.0 ? 0xFFFFFFFF : 0;
+}
+
 void DSF2Text_BeginSegment(
 	unsigned int	inNetworkType,
 	unsigned int	inNetworkSubtype,
@@ -173,10 +180,10 @@ void DSF2Text_BeginSegment(
 {
 	print_funcs_s * p = (print_funcs_s *) inRef;
 	if (!inCurved)
-		p->print_func(p->ref, "BEGIN_SEGMENT %d %d %d %.9lf %.9lf %.9lf\n", inNetworkType + offset_net, inNetworkSubtype, (int) inCoordinates[3],
+		p->print_func(p->ref, "BEGIN_SEGMENT %d %d %u %.9lf %.9lf %.9lf\n", inNetworkType + offset_net, inNetworkSubtype, NodeNumber(inCoordinates[3]),
 															inCoordinates[0],inCoordinates[1],inCoordinates[2]);
 	else
-		p->print_func(p->ref, "BEGIN_SEGMENT_CURVED %d %d %d %.9lf %.9lf %.9lf %.9lf %.9lf %.9lf\n", inNetworkType, inNetworkSubtype, (int) inCoordinates[3],
+		p->print_func(p->ref, "BEGIN_SEGMENT_CURVED %d %d %u %.9lf %.9lf %.9lf %.9lf %.9lf %.9lf\n", inNetworkType, inNetworkSubtype, NodeNumber(inCoordinates[3]),
 															inCoordinates[0],inCoordinates[1],inCoordinates[2],
 															inCoordinates[4],inCoordinates[5],inCoordinates[6]);
 }
@@ -201,9 +208,9 @@ void DSF2Text_EndSegment(
 {
 	print_funcs_s * p = (print_funcs_s *) inRef;
 	if (!inCurved)
-		p->print_func(p->ref, "END_SEGMENT %d %.9lf %.9lf %.9lf\n", (int) inCoordinates[3], inCoordinates[0],inCoordinates[1],inCoordinates[2]);
+		p->print_func(p->ref, "END_SEGMENT %u %.9lf %.9lf %.9lf\n", NodeNumber(inCoordinates[3]), inCoordinates[0],inCoordinates[1],inCoordinates[2]);
 	else
-		p->print_func(p->ref, "END_SEGMENT_CURVED %d %.9lf %.9lf %.9lf %.9lf %.9lf %.9lf\n",(int) inCoordinates[3], inCoordinates[0],inCoordinates[1],inCoordinates[2],
+		p->print_func(p->ref, "END_SEGMENT_CURVED %u %.9lf %.9lf %.9lf %.9lf %.9lf %.9lf\n",NodeNumber(inCoordinates[3]), inCoordinates[0],inCoordinates[1],inCoordinates[2],
 															inCoordinates[4],inCoordinates[5],inCoordinates[6]);
 }
 
@@ -360,14 +367,18 @@ bool DSF2Text(char ** inDSF, int n, const char * inFileName)
 	pf.print_func = (int (*)(void *,const char *,...)) fprintf;
 	pf.ref = fi;
 
+	bool ok = true;
 	while(n--)
 	{
 		fprintf(fi,"# file: %s\n\n",*inDSF);
 		int result = DSFReadFile(*inDSF, malloc, free, &cbs, NULL, &pf);
 
 		fprintf(fi, "# Result code: %d\n", result);
-		if(result == dsf_ErrNoAtoms || result == dsf_ErrBadCookie || result == dsf_ErrBadVersion)
-			fprintf(stderr,"The DFS could not be read.\n");
+		if(result != dsf_ErrOK)
+		{
+			fprintf(stderr, "ERROR: %s could not be read: %s\n", *inDSF, dsfErrorMessages[result]);
+			ok = false;
+		}
 
 		printf("File %s had %d ter, %d obj, %d pol, %d net.\n", *inDSF,
 			count_ter, count_obj,count_pol,count_net);
@@ -385,7 +396,7 @@ bool DSF2Text(char ** inDSF, int n, const char * inFileName)
 
 	if (strcmp(inFileName, "-"))
 		fclose(fi);
-	return true;
+	return ok;
 }
 
 static char * strip_and_clean(char * raw)

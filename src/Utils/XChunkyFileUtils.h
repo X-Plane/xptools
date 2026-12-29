@@ -25,6 +25,7 @@
 
 #include <stdio.h>
 #include <stdint.h>
+#include <string.h>
 
 #if BIG
 	#if APL
@@ -92,7 +93,7 @@ struct	XAtom : public XSpan {
 	uint32_t	GetContentLengthWithHeader(void);
 	void		GetContents(XSpan& outContents);
 
-	bool		GetNext(const XSpan& inContainer, XAtom& outNext);
+	bool		GetNext(const XSpan& inContainer, XAtom& outNext);		// false also if the next one doesn't fit into the container
 
 };
 
@@ -105,6 +106,7 @@ struct	XAtom : public XSpan {
 struct	XAtomContainer : public XSpan {
 
 	bool	GetFirst(XAtom& outAtom);
+	bool	IsWhole(void);					// Whether it has nothing but atoms, and all of the last one
 
 	int		CountAtoms(void);
 	int 	CountAtomsOfID(uint32_t inID);
@@ -120,6 +122,7 @@ struct	XAtomContainer : public XSpan {
  */
 struct	XAtomStringTable : public XAtom {
 
+	bool			IsWhole(void);			// Whether the last string has an end. Without it the others read past the atom.
 	const char *	GetFirstString(void);
 	const char *	GetNextString(const char * inString);
 	const char *	GetNthString(int inIndex);
@@ -191,18 +194,31 @@ struct	XAtomPackedData : public XAtom {
 	bool	Done(void)			{ return position >= end;					}
 	bool	Overrun(void)		{ return position > end;					}
 
-	uint8_t				ReadUInt8 (void)	{ uint8_t	v = *((uint8_t *	) position); position += sizeof(v); return v; 		  }
-	int8_t				ReadSInt8 (void)	{ int8_t 	v = *((int8_t *		) position); position += sizeof(v);	return v; 		  }
-	uint16_t			ReadUInt16(void)	{ uint16_t	v = *((uint16_t *	) position); position += sizeof(v);	return SWAP16(v); }
-	int16_t				ReadSInt16(void)	{ int16_t 	v = *((int16_t *	) position); position += sizeof(v);	return SWAP16(v); }
-	uint32_t			ReadUInt32(void)	{ uint32_t  v = *((uint32_t *	) position); position += sizeof(v);	return SWAP32(v); }
-	int32_t				ReadSInt32(void)	{ int32_t 	v = *((int32_t *	) position); position += sizeof(v);	return SWAP32(v); }
-	float				ReadFloat32(void)	{ float 	v = *((float *		) position); *((int32_t *	) &v) = SWAP32(*((int32_t *) &v));	position += sizeof(v);	return v; }
-	double				ReadFloat64(void) 	{ double 	v = *((double *		) position); *((int64_t *	) &v) = SWAP64(*((int64_t *) &v));	position += sizeof(v);	return v; }
+	// These return 0 if the atom has not that many bytes left. Then it is overrun, and done.
+	uint8_t				ReadUInt8 (void)	{ return Read<uint8_t >(); }
+	int8_t				ReadSInt8 (void)	{ return Read<int8_t  >(); }
+	uint16_t			ReadUInt16(void)	{ uint16_t v = Read<uint16_t>(); return SWAP16(v); }
+	int16_t				ReadSInt16(void)	{ int16_t  v = Read<int16_t >(); return SWAP16(v); }
+	uint32_t			ReadUInt32(void)	{ uint32_t v = Read<uint32_t>(); return SWAP32(v); }
+	int32_t				ReadSInt32(void)	{ int32_t  v = Read<int32_t >(); return SWAP32(v); }
+	float				ReadFloat32(void)	{ uint32_t i = ReadUInt32(); float v; memcpy(&v, &i, sizeof(v)); return v; }
+	double				ReadFloat64(void) 	{ uint64_t i = Read<uint64_t>(); i = SWAP64(i); double v; memcpy(&v, &i, sizeof(v)); return v; }
 
-	void				Advance(int bytes)	{ position += bytes; }
+	void				Advance(size_t bytes)	{ if (Has(bytes)) position += bytes; else position = end + 1; }
+	bool				Has(size_t bytes)		{ return position <= end && (size_t) (end - position) >= bytes; }
 
 	char *		position;
+
+private:
+	template <class T>
+	T					Read(void)
+	{
+		T v = 0;
+		if (Has(sizeof(v)))
+			memcpy(&v, position, sizeof(v));		// it can be at an odd address
+		Advance(sizeof(v));
+		return v;
+	}
 
 };
 

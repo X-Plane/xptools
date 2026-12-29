@@ -1969,3 +1969,20 @@ Decision 210 adds the file that WED may not replace.
 - **DSFTool:** it took height and elevation for the handle of a curve and moved the trees, by 50 m in the test. Now it knows single trees of a `.for`. An older DSFTool dropped the trees of an upload's text and will move them now;
   the DSF in the pack itself is made by WED and isn't affected. The same goes for `--text2dsf` from a pipe.
 - **Reverse:** `DSF2Text_BeginPolygon` and `is_forest` in `DSF2Text.cpp`.
+
+## 229. A damaged DSF is refused as a whole (2026-12-29, old bugs in files)
+
+- **Question:** DSFLib trusted all sizes and indices in a binary DSF, so a changed byte could crash WED and DSFTool, or put wrong things into the document. What about the good part of such a file?
+- **Choice:** all is checked before anything of the file is used, and the first error refuses it. WED undid the import after an error anyway, but Import Scenery kept the half.
+- **New error code** `dsf_ErrBadAtom`, at the end of the list, for sizes. Existing codes for the rest.
+- **How strict:** only what would be read out of bounds. An empty range behind its pool, or a pool that nothing uses, is fine. 17374 real DSFs, with 930 million callbacks, read the same to the last bit, and none is refused.
+- **Not the MD5:** it was never checked, though the documentation said so. Checking it now would refuse files that people have.
+- **Reverse:** `CheckCommands`, `ReadPools` and `ReadRasters` in `DSFLib.cpp`.
+
+## 230. DSFTool ends with 1 if a DSF can't be read (2026-12-29, old bugs in files)
+
+- **Question:** `--dsf2text` said "Converted" and ended with 0, whatever the reader found.
+- **Choice:** it names file and error on stderr and ends with 1. With several files it goes on with the others, and still ends with 1.
+- **Who notices:** scripts that ran on over such files stop now.
+- **Also:** `HEIGHTS` is no longer random for overlays with draped objects, and node numbers of roads are rounded, not cut off, and right above 2^31.
+- **Reverse:** `DSF2Text` in `DSF2Text.cpp`.

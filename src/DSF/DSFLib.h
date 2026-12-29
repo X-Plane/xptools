@@ -48,7 +48,8 @@ enum {
 	dsf_ErrUserCancel,					/* The NextPass_f callback returned false to cancel reading the next pass.					*/
 	dsf_ErrPoolOutOfRange,				/* A bad DSF point pool was selected.  (Usually a semantically corrupt file.)				*/
 	dsf_ErrBadChecksum,					/* MD5 signature is bad - indicates poorly made DSF?										*/
-	dsf_ErrCanceled						/* Client code aborted in definitions CB */
+	dsf_ErrCanceled,					/* Client code aborted in definitions CB */
+	dsf_ErrBadAtom						/* An atom is cut off, or says that it has more in it than it has.							*/
 };
 
 /*
@@ -226,6 +227,10 @@ struct	DSFCallbacks_t {
  * your nextPass routine to go to the next pass.  The last
  * int in the array should be 0 to indicate the end of
  * the array.
+ *
+ * The file can hold anything: all sizes and indices in it are checked before the first callback other than
+ * PointPoolInfo_f, so a damaged file leads to an error code and to no part of its contents. What isn't checked is
+ * the numbers of the definitions, and the values of the coordinates.
  *
  * These functions return an error code.  See DSFLib.cpp for
  * #defines to control debug diagnostic output.

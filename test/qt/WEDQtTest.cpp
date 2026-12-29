@@ -43,6 +43,7 @@
 #include <QStyleFactory>
 #include <QStyleHints>
 #include <QPushButton>
+#include <QRandomGenerator>
 #include <QRadioButton>
 #include <QScrollBar>
 #include <QShortcut>
@@ -2995,6 +2996,39 @@ struct SaveHook : public WED_Group {
 	do { const QSize has = QGuiApplication::primaryScreen()->availableGeometry().size(); \
 		 if (has.width() < w || has.height() < h) \
 			QSKIP(qPrintable(QString("NOT TESTED: the screen has room for %1 x %2, this needs %3 x %4").arg(has.width()).arg(has.height()).arg(w).arg(h))); } while (0)
+
+// A binary DSF of its parts, so that each can be wrong. Numbers are little-endian, as on all platforms of WED.
+template <class... T> static QByteArray Packed(T... numbers)
+{
+	QByteArray all;
+	(all.append((const char *) &numbers, sizeof(numbers)), ...);
+	return all;
+}
+static QByteArray	Atom(const char * id, const QByteArray& content, int more = 0)		// more: how much its length is wrong
+{
+	QByteArray name(id);
+	std::reverse(name.begin(), name.end());
+	return name + Packed(int(content.size() + 8 + more)) + content;
+}
+struct RawDSF {
+	using u8 = unsigned char; using u16 = unsigned short; using u32 = unsigned int;
+	QByteArray	props = QByteArray("sim/west\0-71\0sim/east\0-70\0sim/north\00042\0sim/south\00041\0sim/overlay\0001\0", 66), objects = QByteArray("a.obj", 6), raster, tail;
+	QByteArray	pool = Packed(4, u8(4)) + Plane(0) + Plane(100) + Plane(200) + Plane(300), scales = Scales(4);				// 4 points
+	QByteArray	nodes = Packed(2, u8(4)) + QByteArray(1, 0) + Packed(0u, ~0u) + QByteArray(1, 0) + Packed(0u, ~0u) + QByteArray(1, 0) + Packed(0u, 0u) + QByteArray(1, 0) + Packed(1u, 2u), node_scales = Scales(3) + Packed(0.0f, 0.0f);
+	QByteArray	cmds = Packed(u8(1), u16(0), u8(3), u8(0), u8(7), u16(3), u8(8), u16(0), u16(4));								// 5 objects
+	int			cmds_more = 0;
+
+	static QByteArray	Plane(int first)		{ return QByteArray(1, 0) + Packed(u16(first), u16(first + 1), u16(first + 2), u16(first + 3)); }
+	static QByteArray	Scales(int planes)		{ QByteArray all; for (int n = 0; n < planes; ++n) all += Packed(1.0f, n == 0 ? -71.0f : n == 1 ? 41.0f : 0.0f); return all; }
+	QByteArray	All(void) const
+	{
+		const QByteArray geo = Atom("POOL", pool) + (scales.isNull() ? QByteArray() : Atom("SCAL", scales)) + Atom("PO32", nodes) + Atom("SC32", node_scales);
+		QByteArray all = "XPLNEDSF" + Packed(1) + Atom("HEAD", Atom("PROP", props)) +
+			Atom("DEFN", Atom("TERT", "") + Atom("OBJT", objects) + Atom("POLY", QByteArray("a.fac", 6)) + Atom("NETW", QByteArray("a.net", 6)) + Atom("DEMN", QByteArray("elevation", 10))) +
+			Atom("GEOD", geo) + (raster.isNull() ? QByteArray() : Atom("DEMS", raster)) + tail + Atom("CMDS", cmds, cmds_more);
+		return all + QCryptographicHash::hash(all, QCryptographicHash::Md5);
+	}
+};
 
 class RunningWEDTests : public QObject {
 	Q_OBJECT
@@ -12037,6 +12071,234 @@ private Q_SLOTS:
 		QFile again(back + ".elevation.raw");
 		QVERIFY(again.open(QIODevice::ReadOnly));
 		QVERIFY(again.readAll() == data.left(1200));
+	}
+
+	void damagedDSF_data()
+	{
+		using u8 = unsigned char; using u16 = unsigned short; using u32 = unsigned int;
+		QTest::addColumn<QByteArray>("dsf");
+		QTest::addColumn<int>("result");
+		RawDSF good;
+		auto row = [&](const char * name, int result, std::function<void(RawDSF&)> change)
+		{
+			RawDSF dsf = good;
+			change(dsf);
+			QTest::newRow(name) << dsf.All() << result;
+		};
+		auto commands = [&](const char * name, int result, const QByteArray& more) { row(name, result, [&](RawDSF& d) { d.cmds += more; }); };
+		auto raster = [&](const char * name, int result, u8 bpp, u32 width, u32 height, int bytes)
+			{ row(name, result, [&](RawDSF& d) { d.raster = Atom("DEMI", Packed(u8(1), bpp, u16(1), width, height, 1.0f, 0.0f)) + Atom("DEMD", QByteArray(bytes, 1)); }); };
+		const QByteArray road = Packed(u8(1), u16(0), u8(6), u8(1), u8(2), u32(0));
+
+		row("good", dsf_ErrOK, [](RawDSF&) { });
+		row("a file of 27 bytes", dsf_ErrNoAtoms, [](RawDSF&) { });
+		QTest::newRow("no bytes") << QByteArray("") << int(dsf_ErrNoAtoms);
+		row("last atom too long", dsf_ErrBadAtom, [](RawDSF& d) { d.cmds_more = 1; });
+		row("last atom of 2 GB", dsf_ErrBadAtom, [](RawDSF& d) { d.cmds_more = 0x7FFF0000; });
+		row("atom of no length", dsf_ErrBadAtom, [](RawDSF& d) { d.tail = Atom("WHAT", "", -8); });
+		row("string without an end", dsf_ErrBadAtom, [](RawDSF& d) { d.objects.chop(1); });
+		row("odd number of properties", dsf_ErrBadProperties, [](RawDSF& d) { d.props += QByteArray("a", 2); });
+		row("pool of 2^31 - 1 points", dsf_ErrBadAtom, [](RawDSF& d) { d.pool.replace(0, 4, Packed(0x7FFFFFFF)); });
+		row("pool of -1 points", dsf_ErrBadAtom, [](RawDSF& d) { d.pool.replace(0, 4, Packed(-1)); });
+		row("pool with a point too many", dsf_ErrBadAtom, [](RawDSF& d) { d.pool.replace(0, 4, Packed(5)); });
+		row("empty pool atom", dsf_ErrBadAtom, [](RawDSF& d) { d.pool.clear(); });
+		row("pool with a run of length 0", dsf_ErrBadAtom, [](RawDSF& d) { d.pool.replace(5, 9, QByteArray("\2\0\0\0\0\0\0\0\0", 9)); });
+		row("pool with a run past its end", dsf_ErrBadAtom, [](RawDSF& d) { d.pool.replace(5 + 27, 9, QByteArray("\2\4\0\0\0\0\0", 7)); });
+		row("pool with unknown encoding", dsf_ErrBadAtom, [](RawDSF& d) { d.pool[5] = 4; });
+		row("no scales", dsf_ErrMisformattedScalingAtom, [](RawDSF& d) { d.scales = QByteArray(); });
+		row("scales for 3 of 4 planes", dsf_ErrMisformattedScalingAtom, [](RawDSF& d) { d.scales = RawDSF::Scales(3); });
+		row("half a scale", dsf_ErrMisformattedScalingAtom, [](RawDSF& d) { d.scales.append(4, 0); });
+		row("pool of 5 planes with 4", dsf_ErrBadAtom, [](RawDSF& d) { d.pool[4] = 5; d.scales = RawDSF::Scales(5); });
+		row("no pool selected", dsf_ErrPoolOutOfRange, [](RawDSF& d) { d.cmds.remove(0, 3); });
+		commands("no such pool", dsf_ErrPoolOutOfRange, Packed(u8(1), u16(1)));
+		commands("object behind the pool", dsf_ErrPoolOutOfRange, Packed(u8(7), u16(4)));
+		commands("objects behind the pool", dsf_ErrPoolOutOfRange, Packed(u8(8), u16(3), u16(5)));
+		commands("no objects from behind the pool", dsf_ErrOK, Packed(u8(8), u16(9), u16(9)));
+		row("objects without a heading", dsf_ErrPoolOutOfRange, [](RawDSF& d) { d.pool = Packed(4, u8(2)) + RawDSF::Plane(0) + RawDSF::Plane(9); });
+		commands("road", dsf_ErrOK, road + Packed(u8(10), u16(0), u16(2)));
+		commands("road behind the pool", dsf_ErrPoolOutOfRange, road + Packed(u8(10), u16(0), u16(3)));
+		commands("node behind the pool", dsf_ErrPoolOutOfRange, road + Packed(u8(9), u8(2), u16(0), u16(2)));
+		commands("node 2^32 - 1", dsf_ErrPoolOutOfRange, road + Packed(u8(11), u8(1), ~0u));
+		row("nodes of 5 planes, no curve", dsf_ErrOK, [&](RawDSF& d) { d.nodes[4] = 5; d.nodes += QByteArray(9, 0); d.node_scales += Packed(1.0f, 0.0f); d.cmds += road + Packed(u8(10), u16(0), u16(2)); });
+		commands("polygon", dsf_ErrOK, Packed(u8(12), u16(7), u8(3), u16(1), u16(2), u16(3)));
+		commands("polygon behind the pool", dsf_ErrPoolOutOfRange, Packed(u8(12), u16(7), u8(3), u16(1), u16(2), u16(4)));
+		commands("polygons behind the pool", dsf_ErrPoolOutOfRange, Packed(u8(15), u16(7), u8(2), u16(0), u16(2), u16(5)));
+		commands("triangle", dsf_ErrOK, Packed(u8(16), u8(23), u8(3), u16(1), u16(2), u16(3)));
+		commands("triangle without a patch", dsf_ErrBadCommand, Packed(u8(23), u8(3), u16(1), u16(2), u16(3)));
+		commands("triangle of another pool", dsf_ErrPoolOutOfRange, Packed(u8(16), u8(24), u8(3), u16(0), u16(1), u16(0), u16(2), u16(1), u16(3)));
+		commands("command cut off", dsf_ErrMisformattedCommandAtom, Packed(u8(7), u8(0)));
+		commands("comment longer than all", dsf_ErrMisformattedCommandAtom, Packed(u8(34), 0x7FFFFFFF));
+		commands("comment back to the start", dsf_ErrMisformattedCommandAtom, Packed(u8(34), -20));			// was read again and again
+		commands("unknown command", dsf_ErrBadCommand, Packed(u8(99)));
+		raster("raster", dsf_ErrOK, 2, 5, 3, 30);
+		raster("raster with too few pixels", dsf_ErrBadAtom, 2, 5, 3, 29);
+		raster("raster of 2^32 pixels", dsf_ErrBadAtom, 1, 65536, 65536, 30);
+		raster("raster with pixels of no size", dsf_ErrBadAtom, 0, 5, 3, 30);
+	}
+	void damagedDSF()
+	{
+		QFETCH(QByteArray, dsf);
+		QFETCH(int, result);
+		if (!strcmp(QTest::currentDataTag(), "a file of 27 bytes")) dsf.truncate(27);
+		const QTemporaryDir dir;
+		QFile file(dir.filePath("+41-071.dsf"));
+		QVERIFY(file.open(QIODevice::WriteOnly) && file.write(dsf) == dsf.size());
+		file.close();
+		string path = file.fileName().toStdString();
+		Doc doc = NewDoc();
+		WED_Thing * wrl = WED_GetWorld(doc.d);
+		const int before = wrl->CountChildren();
+		wrl->StartOperation("Import");
+		const int import = DSF_Import(path.c_str(), wrl);
+		const int things = wrl->CountChildren() - before;
+		wrl->AbortOperation();
+		sAlerts.clear();
+		QCOMPARE(QString(dsfErrorMessages[import]), QString(dsfErrorMessages[result]));
+		QCOMPARE(things > 0, result == dsf_ErrOK);						// nothing of a damaged one, not the good part
+		char * in[] = { path.data() };
+		QCOMPARE(DSF2Text(in, 1, dir.filePath("out.txt").toUtf8()), result == dsf_ErrOK);
+		QFile text(dir.filePath("out.txt"));
+		QVERIFY(text.open(QIODevice::ReadOnly) && text.readAll().contains("OBJECT_MSL 0") == (result == dsf_ErrOK));
+	}
+
+	void dsfIn7z()														// a damaged one was read as an empty DSF, without a word
+	{
+		using u8 = unsigned char; using u32 = unsigned int;
+		auto crc = [](const QByteArray& all)
+		{
+			u32 sum = ~0u;
+			for (u8 byte : all)
+			{
+				sum ^= byte;
+				for (int bit = 0; bit < 8; ++bit) sum = sum >> 1 ^ (sum & 1 ? 0xEDB88320 : 0);
+			}
+			return Packed(~sum);
+		};
+		// An archive with one file, not compressed
+		const QByteArray dsf = RawDSF().All(), size = Packed(u8(0xC0), (unsigned short) dsf.size());			// a number of two bytes
+		QVERIFY(dsf.size() < 65536);
+		const QByteArray header = QByteArray("\x01\x04\x06\x00\x01\x09", 6) + size + QByteArray("\x00\x07\x0B\x01\x00\x01\x01\x00\x0C", 9) + size + QByteArray("\x00\x08\x0A\x01", 4) + crc(dsf) +
+			QByteArray("\x00\x00\x05\x01\x11\x05\x00" "a\x00\x00\x00\x00\x00", 13);
+		const QByteArray start = Packed((unsigned long long) dsf.size(), (unsigned long long) header.size()) + crc(header);
+		const QByteArray archive = QByteArray("7z\xBC\xAF\x27\x1C\x00\x04", 8) + crc(start) + start + dsf + header;
+		const QTemporaryDir dir;
+		string path = dir.filePath("+41-071.dsf").toStdString();
+		for (int damaged = 0; damaged < 2; ++damaged)
+		{
+			QByteArray all = archive;
+			if (damaged) all[100] = all[100] ^ 1;
+			QFile file(QString::fromStdString(path)), text(dir.filePath("out.txt"));
+			QVERIFY(file.open(QIODevice::WriteOnly) && file.write(all) == all.size());
+			file.close();
+			Doc doc = NewDoc();
+			WED_Thing * wrl = WED_GetWorld(doc.d);
+			wrl->StartOperation("Import");
+			const int result = DSF_Import(path.c_str(), wrl);
+			wrl->AbortOperation();
+			QCOMPARE(QString(dsfErrorMessages[result]), QString(damaged ? "dsf_ErrCouldNotReadFile" : "dsf_ErrOK"));
+			char * in[] = { path.data() };
+			QCOMPARE(DSF2Text(in, 1, text.fileName().toUtf8()), !damaged);
+			QVERIFY(text.open(QIODevice::ReadOnly) && text.readAll().contains("OBJECT_MSL 0") == !damaged);
+		}
+		sAlerts.clear();
+	}
+
+	void changedDSF()													// test/dsf/fuzz_reader.py does this with sanitizers
+	{
+		RawDSF dsf;
+		using u8 = unsigned char; using u16 = unsigned short;
+		dsf.cmds += Packed(u8(6), u8(1), u8(2), 0u, u8(10), u16(0), u16(2), u8(13), u16(7), u16(0), u16(3));		// a road and a facade
+		dsf.raster = Atom("DEMI", Packed((unsigned char) 1, (unsigned char) 2, (unsigned short) 1, 5u, 3u, 1.0f, 0.0f)) + Atom("DEMD", QByteArray(30, 1));
+		const QByteArray good = dsf.All();
+		const QTemporaryDir dir;
+		string path = dir.filePath("+41-071.dsf").toStdString();
+		const QByteArray out = dir.filePath("out.txt").toUtf8();
+		Doc doc = NewDoc();
+		WED_Thing * wrl = WED_GetWorld(doc.d);
+		QRandomGenerator random(1);
+		int errors = 0;
+		for (int n = 0; n < 1000; ++n)
+		{
+			QByteArray bad = good;
+			bad[random.bounded(bad.size())] = char(random.bounded(256));
+			QFile file(QString::fromStdString(path));
+			QVERIFY(file.open(QIODevice::WriteOnly) && file.write(bad) == bad.size());
+			file.close();
+			wrl->StartOperation("Import");
+			const bool imported = DSF_Import(path.c_str(), wrl) == dsf_ErrOK;
+			wrl->AbortOperation();
+			char * in[] = { path.data() };
+			QCOMPARE(DSF2Text(in, 1, out), imported);
+			errors += !imported;
+		}
+		sAlerts.clear();
+		QVERIFY2(errors > 100 && errors < 1000, qPrintable(QString::number(errors)));
+	}
+
+	void dsfHeightsOfDrapedObjects()									// DSFTool guesses HEIGHTS from the pools of objects. Draped ones have no height.
+	{
+		using u8 = unsigned char; using u16 = unsigned short;
+		RawDSF dsf;
+		dsf.pool = Packed(4, u8(3)) + RawDSF::Plane(0) + RawDSF::Plane(100) + RawDSF::Plane(200);
+		dsf.scales = RawDSF::Scales(3);
+		const QTemporaryDir dir;
+		QStringList heights;
+		for (int n = 0; n < 2; ++n)
+		{
+			QByteArray all = dsf.All();
+			if (n)														// and a pool of objects with one, from 100 m to 1123 m
+			{
+				RawDSF both;
+				both.scales.replace(24, 8, Packed(1023.0f, 100.0f));
+				const QByteArray more = Atom("POOL", both.pool) + Atom("SCAL", both.scales);
+				const int geod = all.indexOf(QByteArray("DOEG"));
+				int size;
+				memcpy(&size, all.constData() + geod + 4, 4);
+				all.insert(geod + size, more);
+				all.replace(geod + 4, 4, Packed(int(size + more.size())));
+				const int cmds = all.indexOf(QByteArray("SDMC"));
+				memcpy(&size, all.constData() + cmds + 4, 4);
+				const QByteArray command = Packed(u8(1), u16(1), u8(7), u16(0));
+				all.insert(cmds + size, command);
+				all.replace(cmds + 4, 4, Packed(int(size + command.size())));
+			}
+			QFile file(dir.filePath("in.dsf")), text(dir.filePath("out.txt"));
+			QVERIFY(file.open(QIODevice::WriteOnly) && file.write(all) == all.size());
+			file.close();
+			string path = file.fileName().toStdString();
+			char * in[] = { path.data() };
+			QVERIFY(DSF2Text(in, 1, text.fileName().toUtf8()));
+			QVERIFY(text.open(QIODevice::ReadOnly));
+			for (const QByteArray& line : text.readAll().split('\n')) if (line.startsWith("HEIGHTS")) heights += QString(line).section(' ', 0, 2);
+		}
+		QCOMPARE(heights, QStringList({ "HEIGHTS 0.50000 0.0", "HEIGHTS 0.03125 0.0" }));
+	}
+
+	void dsfRoadNodesToText()											// the numbers of nodes come out of the decoding a bit too small or too large
+	{
+		const QTemporaryDir dir;
+		QByteArray text = "PROPERTY sim/west -71\nPROPERTY sim/east -70\nPROPERTY sim/north 42\nPROPERTY sim/south 41\nPROPERTY sim/overlay 1\nNETWORK_DEF a.net\n";
+		QStringList nodes, found;
+		for (unsigned int n : { 1u, 2u, 3u, 1000u, 65535u, 16777217u, 2147483649u, 4000000001u })
+		{
+			nodes += { QString::number(n), QString::number(n + 1) };
+			text += QString("BEGIN_SEGMENT 0 40 %1 -70.5 41.%2 0\nEND_SEGMENT %3 -70.4 41.%2 0\n").arg(n).arg(nodes.size() + 10).arg(n + 1).toUtf8();
+		}
+		QFile file(dir.filePath("in.txt")), back(dir.filePath("out.txt"));
+		QVERIFY(file.open(QIODevice::WriteOnly) && file.write(text) == text.size());
+		file.close();
+		string dsf = dir.filePath("a.dsf").toStdString();
+		QVERIFY(Text2DSF(file.fileName().toUtf8(), dsf.c_str()));
+		char * in[] = { dsf.data() };
+		QVERIFY(DSF2Text(in, 1, back.fileName().toUtf8()));
+		QVERIFY(back.open(QIODevice::ReadOnly));
+		for (const QByteArray& line : back.readAll().split('\n'))
+			if (line.startsWith("BEGIN_SEGMENT")) found += QString(line).section(' ', 3, 3);
+			else if (line.startsWith("END_SEGMENT")) found += QString(line).section(' ', 1, 1);
+		auto by_number = [](const QString& a, const QString& b) { return a.toLongLong() < b.toLongLong(); };
+		std::sort(nodes.begin(), nodes.end(), by_number);
+		std::sort(found.begin(), found.end(), by_number);
+		QCOMPARE(found, nodes);
 	}
 
 	void gatewayPackLeavesPackageAlone_data()							// whatever the names in the pack and those of the user's files are

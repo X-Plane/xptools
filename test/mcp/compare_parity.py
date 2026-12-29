@@ -19,7 +19,6 @@ MAX_SCALE_RATIO = 1.3       # between the degrees per pixel of both results; win
 APT_ROUNDING = 1.1e-8       # apt.dat has 8 decimals
 DSF_ROUNDING = 1.0e-6       # DSF coordinates are 16-bit fractions of a 1/32 degree, read back as 32-bit floats
 
-HEIGHTS = re.compile(r"^HEIGHTS \S+ \S+  # max encodeable \S+$")        # see Comparison.dsf
 
 def read(folder, name):
     with open(os.path.join(folder, name), encoding="utf-8") as f:
@@ -135,18 +134,8 @@ class Comparison:
 
     # ---- apt.dat and dsf.txt
 
-    def dsf(self):
-        # The values on DSFTool's HEIGHTS line are random when draped objects are present: DSFLib reads past the end of
-        # their pools' planes to guess them.  Remove this when that is fixed: "DSFTool: `PointPoolInfo_f` reads out of
-        # bounds" in docs/bug-punch-list.md.  The .dsf itself is not affected.
-        def without_heights(lines):
-            return [HEIGHTS.sub("HEIGHTS (values ignored)", l) for l in lines]
-        a, b = ([l for l in read(r.folder, "dsf.txt").splitlines() if HEIGHTS.match(l)] for r in (self.ref, self.new))
-        print("dsf.txt, for information only: %s -> %s" % (show(a), show(b)))
-        self.text("dsf.txt", DSF_ROUNDING, without_heights)
-
-    def text(self, name, rounding, prepare=lambda lines: lines):
-        a, b = (prepare(read(r.folder, name).splitlines()) for r in (self.ref, self.new))
+    def text(self, name, rounding):
+        a, b = (read(r.folder, name).splitlines() for r in (self.ref, self.new))
         mouse, fixed = positions(self.ref.state("reopen"))
         if len(a) != len(b):
             self.count += 1
@@ -197,7 +186,7 @@ class Comparison:
         self.steps()
         self.xml()
         self.text("apt.dat", APT_ROUNDING)
-        self.dsf()
+        self.text("dsf.txt", DSF_ROUNDING)
         a, b = (flat(json.loads(read(r.folder, "validation.json"))) for r in (self.ref, self.new))
         for k in list(a) + [k for k in b if k not in a]:
             if a.get(k) != b.get(k):
@@ -377,7 +366,7 @@ def self_test(folder):
 
     heights = r"(?m)^HEIGHTS .*\n"
     cases += [
-        ("dsf.txt, other HEIGHTS values", replace("dsf.txt", heights, "HEIGHTS 1.00000 32767.0  # max encodeable 98302.00000\n"), 0, "32767.0"),
+        ("dsf.txt, other HEIGHTS values", replace("dsf.txt", heights, "HEIGHTS 1.00000 32767.0  # max encodeable 98302.00000\n"), 1, "32767.0"),
         ("dsf.txt, no HEIGHTS line", replace("dsf.txt", heights, ""), 1, "-HEIGHTS"),
         ("dsf.txt, a comment instead of the HEIGHTS line", replace("dsf.txt", heights, "# HEIGHTS\n"), 1, "dsf.txt line"),
         ("dsf.txt, other DIVISIONS", replace("dsf.txt", "DIVISIONS 32", "DIVISIONS 16"), 1, "DIVISIONS 16"),

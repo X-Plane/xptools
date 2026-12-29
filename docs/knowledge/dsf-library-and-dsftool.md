@@ -107,10 +107,24 @@ caller (WED export, Text2DSF), uses **(West, South, East, North, ElevMin, ElevMa
 divisions)**. Trust the .cpp. The header comment "WorldEditor currently uses 8 divisions" is
 also stale: WED uses 32.
 
-### The reader trusts the file
+### The reader checks sizes and indices before the first callback
 
-`DSFReadFile` checks no size of a pool, no index of a point and no length of an atom, so a damaged binary DSF crashes it ([punch list](../bug-punch-list.md)). It doesn't check the numbers of types either;
-callbacks have to do that.
+A DSF can come from anybody, so `DSFReadMem` trusts nothing in it (decision 229). A damaged file gives an error code, never an assert, and **nothing of it reaches the callbacks**
+but `PointPoolInfo_f`. The checks, in order:
+
+- `XAtomContainer::IsWhole` and `XAtomStringTable::IsWhole`: the atoms fill their container, and strings have an end (`dsf_ErrBadAtom`).
+- `ReadPools`: a pool has the bytes for its points *before* memory is taken (a run stands for at most 127 numbers), and scales for all planes.
+- `ReadRasters`: the data has `width * height * bytes_per_pixel` bytes, and the pixels can be counted with an `int`.
+- `CheckCommands` walks all commands: each is whole, its points are in its pool, and the pool has the planes that callbacks read: objects 3, roads 4 in a 32-bit pool, polygons 2, vertices as many as
+  the first pool of the patch. **A new command must be added there too**, as the main loop checks nothing.
+
+What stays for the callbacks: the **numbers of types**, coordinates that are NaN or no place, and more planes than the told depth.
+Planes 4 to 6 of a road are there only if the pool has 7 (`inCurved`).
+
+Test it with `test/dsf/fuzz_reader.py`. It builds the reader alone with the address sanitizer, and with Clang or GCC also the one for undefined behavior, and reads thousands of changed files.
+`read_dsf hash` gives a number for all that the callbacks got, to compare two versions over real DSFs: do that after each change here, as the decoded numbers must stay the same to the last bit.
+
+**Never truncate a decoded number.** On arm64 the compiler fuses multiply and add in `DecodeNumericPlaneInterleavedScaled`, so 1 can come as 0.999999999999998.
 
 ### Raster data ownership differs between read and write
 
@@ -122,9 +136,9 @@ callbacks have to do that.
 - Raster names (`DEMN`) and raster atoms (`DEMS`) are matched by index. The reader tolerates a missing
   `DEMN` atom; the other definition atoms are mandatory.
 
-### The command-length table is duplicated three times in DSFLib
+### The command-length table is there four times in DSFLib
 
-Command sizes are hand-coded in: the main loop of `DSFReadMem`, `GetAllPools` (the
+Command sizes are hand-coded in: the main loop of `DSFReadMem`, `CheckCommands` (above), `GetAllPools` (the
 DIVISIONS/HEIGHTS estimator, which silently stops at an unknown command), and
 `analyze_cmd_mem_use` in `DSFLibWrite.cpp` (stats only). A wrong fall-through in
 `GetAllPools` crashed dsf2text on files with more than 255 object defs (`9c1a06c7b`, 2026). The
@@ -133,23 +147,16 @@ DIVISIONS/HEIGHTS estimator, which silently stops at an unknown command), and
 ### 7z-compressed DSFs (`USE_7Z`, set in `Obj/XDefs.h`)
 
 `DSFReadFile` first tries to open the file as a 7z archive using `src/lzma19` and extracts
-entry 0. If `SzArEx_Open` fails, it falls back to reading the file raw. Known defects in this path:
+entry 0. If `SzArEx_Open` fails, it falls back to reading the file raw. If the archive opens but is damaged, the result is `dsf_ErrCouldNotReadFile`.
 
-- If the archive opens but **`SzArEx_Extract` fails, it returns `dsf_ErrOK` without
-  reading anything**. `be66053ad` introduced this (the earlier code returned `dsf_ErrCouldNotReadFile`).
-- The extracted buffer is never freed (it comes from lzma's `allocImp`, not from `malloc_func`),
-  so every compressed read leaks it. The earlier code freed it with the wrong allocator
-  ("illicit free", `be66053ad`).
 - Only `DSFReadFile` decompresses. `DSFReadMem` and `DSFCheckSignature` expect a raw DSF.
   The writer never compresses.
 
-### MD5 is verified on the default read
+### MD5 is not checked on the default read
 
-`dsf_CmdAll` (0xFF) includes `dsf_CmdSign`. So `inPasses == NULL`, which is what all current
-callers pass, means the footer MD5 is checked and a mismatch returns `dsf_ErrBadChecksum`.
-Only `inPasses[0]` is checked for the sign flag. The writer appends the MD5 in
-`DSFSignMD5` by re-opening the finished file. Any byte edit after that makes the file
-unreadable.
+`dsf_CmdAll` (0xFF) includes `dsf_CmdSign`, but the check runs only if the caller gives `inPasses`, and all current callers pass NULL. So a DSF with a wrong MD5 is read. Starting to check it
+would refuse files that people have. Only `inPasses[0]` is looked at for the sign flag. `DSFCheckSignature` checks a file on demand.
+The writer appends the MD5 in `DSFSignMD5` by re-opening the finished file.
 
 ### Primitive limits and the tri-stripper
 
@@ -162,20 +169,11 @@ unreadable.
 - Patches are **not** sorted. `PatchSpec::operator<` exists but nothing calls it. Objects,
   polygons and chains are sorted, with the filter as the primary key.
 
-### Reader bugs worth knowing before you trust DSFLib on third-party files
+### Odd code worth knowing
 
-- `dsf_Cmd_Polygon` (the non-range form) tests `if (dsf_CmdPolys)` (a constant) instead of
-  `flags & ...`, so on a pass without polygons it still calls `AddPolygonPoint_f`. DSFLib's
-  writer never emits this command. Other tools might.
 - `PointPoolInfo_f` estimation: the local `is_overlay` has the **opposite** meaning (it is
-  true for base meshes). For overlays it reads plane `[3]` of every pool used by object
-  commands, and draped-object pools have only 3 planes, so that read is out of bounds. This affects DSFTool
-  `--dsf2text` on any overlay with draped objects. The garbage leaks into the
-  auto-generated `HEIGHTS` line, which can then vary from run to run on the same file (seen on Windows; on
-  [the punch list](../bug-punch-list.md)). The `.dsf` that was read is not affected. The
-  `test/dsftool_elevations` fixture contains only MSL objects, so it doesn't exercise this.
-- The length sanity check `(inStart - inStop) < ...` in `DSFReadMem` can never fire (it
-  compares a negative ptrdiff against size_t).
+  true for base meshes). Pools without a plane for the height, those of draped objects, don't count for `HEIGHTS`. Until 2026-12-29 it read past their end, so
+  texts from an older DSFTool have random values there if the overlay has draped objects.
 - `Assert("!Out of bounds sink.")` in `WriteToFile` has the `!` inside the string, so it never fires.
 
 ### The object writer looks broken but works: don't "optimize" it carelessly
@@ -238,11 +236,12 @@ The patch depth reported to `BeginPatch_f` is the depth of the pool selected whe
 - `DSFToolCmdLine.cpp`: `--dsf2text in1.dsf [in2.dsf ...] out.txt` (the last argument is the output, and
   `-` means stdout, in which case messages go to stderr), `--text2dsf in.txt out.dsf` (`-` means stdin), plus
   `--version` and `--auto_config` (for XGrinder). Single-dash forms are accepted.
-- **DSF2Text keeps state in file-level globals** (`sDSF2TEXT_CoordDepth`, `offset_*`/`count_*`,
+- **DSF2Text keeps state in file-level globals** (`sDSF2TEXT_CoordDepth`, `sDSF2TEXT_PatchDepth`, `offset_*`/`count_*`,
   `base_name`, `dem_names`) and is not reentrant. WED links the same file (gateway airport
   export writes DSF text through `DSF2Text_CreateWriterCallbacks`), so those counters carry
   across calls within one WED session. `AcceptRasterDef` increments `count_net` (a bug that
   affects the merge offsets).
+- **A DSF that can't be read** is an error on stderr, and DSFTool ends with 1, also if other files of the call were fine. Their text is written. Before 2026-12-29 it said "Converted" and ended with 0.
 - **Merging:** each additional input file offsets its definition indices by the running counts.
   `BEGIN_SEGMENT_CURVED` doesn't apply `offset_net`.
 - **dsf2text auto-emits `DIVISIONS` and `HEIGHTS`** from `PointPoolInfo_f`. `GuessGoodHeights`
