@@ -1895,3 +1895,11 @@ Decision 210 adds the file that WED may not replace.
 - **Not changed:** `GetTopoMode` still says "area" without the `.fac`, as the export goes by it. The delete key still takes the whole facade if two points are left: the user sees that and can undo it, and a
   closed facade with two points would be deleted at the next opening with the library.
 - **Reverse:** the line with `GetType` in `WED_NoLongerViable`.
+
+## 220. Break Apart leaves an .agp whole if one of its objects is missing (2026-12-29, old bugs in files)
+
+- **Question:** "Break Apart Agps" replaced the `.agp` by the objects that could be loaded; the others were lost without a word. The user can get them back only with undo, if they notice.
+- **Choice:** such an `.agp` stays, and the alert names it and the missing objects, ten at most. An `.agp` that can't be read is named too, no longer as one with "non-public objects". "Upgrade Jetways" also
+  leaves such an `.agp` alone, without a message.
+- **Other way:** break it up with an object for each missing file. But then the package names objects that the author's X-Plane doesn't have, and Validate would complain about each.
+- **Reverse:** the branches with `missing` in `WED_DoBreakApartAgps`, `WED_DoConvertToJW` and `wed_break_apart_special_agps`.

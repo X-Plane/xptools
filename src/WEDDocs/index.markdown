@@ -1201,7 +1201,7 @@ To file a bug report, please visit the [Airport Scenery Gateway][75] and create 
 | Crop Unselected           | Deletes every unselected element from the WED project.  Parents and children of the selected elements in the hierarchy are kept. |
 | Convert to | Convert taxiways, draped polygons, airport line markings or lines into another type of entity of this list. |
 | Move First, Move Up, Move Down, Move Last | Change the ordering of the selected object in the hierarchy pane (e.g., selecting move first will cause the selected element to be highest in whatever group it is in).  |
-| Break Apart APG's        | Break apart .agp groups into individual objects, if all .obj referenced are public. |
+| Break Apart APG's        | Break apart .agp groups into individual objects, if all .obj referenced are public and none is missing. |
 
 ### The View Menu ###
 

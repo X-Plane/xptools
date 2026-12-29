@@ -9802,6 +9802,87 @@ private Q_SLOTS:
 		QTest::qWait(100);											// drawn, and described
 	}
 
+	void breakApartWithMissingObjects_data()
+	{
+		QTest::addColumn<QStringList>("agps");
+		QTest::addColumn<QStringList>("left");						// the .agp files that are still there
+		QTest::addColumn<QStringList>("said");
+		QTest::addColumn<QStringList>("notSaid");
+		const QString nothing = "Nothing replaced", many = "and 3 more";
+		QTest::newRow("all there") << QStringList{ "good.agp" } << QStringList{} << QStringList{ "Replaced 1 agp's by 2" } << QStringList{ "missing", "can't be read", "non-public" };
+		QTest::newRow("one missing") << QStringList{ "part.agp" } << QStringList{ "part.agp" } << QStringList{ nothing, "missing", "lib/test/part.agp: lib/test/gone.obj" } << QStringList{ "can't be read", "public" };
+		QTest::newRow("one of two .agp files") << QStringList{ "good.agp", "part.agp", "part.agp" } << QStringList{ "part.agp", "part.agp" }
+			<< QStringList{ "Replaced 1 agp's by 2", "lib/test/part.agp: lib/test/gone.obj" } << QStringList{ "can't be read", "public" };
+		QTest::newRow("damaged") << QStringList{ "good.agp", "bad.agp" } << QStringList{ "bad.agp" } << QStringList{ "Replaced 1 agp's by 2", "can't be read", "lib/test/bad.agp" } << QStringList{ "objects are missing", "public" };
+		QTest::newRow("not in the library") << QStringList{ "none.agp" } << QStringList{ "none.agp" } << QStringList{ nothing, "can't be read", "lib/test/none.agp" } << QStringList{ "public" };
+		QTest::newRow("not public") << QStringList{ "private.agp" } << QStringList{ "private.agp" } << QStringList{ "No agp's with all public objects found. Nothing replaced." } << QStringList{ "missing", "can't be read" };
+		QTest::newRow("many missing") << QStringList{ "empty.agp" } << QStringList{ "empty.agp" } << QStringList{ nothing, "gone10.obj", many } << QStringList{ "gone9.obj" };
+	}
+	void breakApartWithMissingObjects()						// an .agp that would lose objects stays, and the user hears which ones
+	{
+		QFETCH(QStringList, agps);
+		QFETCH(QStringList, left);
+		QFETCH(QStringList, said);
+		QFETCH(QStringList, notSaid);
+		const QByteArray head = "A\n1000\nAG_POINT\n\nTEXTURE x.png\n", tile = "TILE 0 0 1 1\n";
+		QByteArray names, places;
+		for (int n = 0; n < 13; ++n) { names += "OBJECT lib/test/gone" + QByteArray::number(n) + ".obj\n"; places += "OBJ_DRAPED 0 0 0 " + QByteArray::number(n) + " 0 0\n"; }
+		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\nEXPORT lib/test/good.agp good.agp\nEXPORT lib/test/part.agp part.agp\nEXPORT lib/test/bad.agp bad.agp\nEXPORT lib/test/private.agp private.agp\n"
+				"EXPORT lib/test/empty.agp empty.agp\nEXPORT lib/test/one.obj one.obj\nEXPORT lib/test/gone.obj gone.obj\nPRIVATE\nEXPORT lib/test/secret.obj one.obj\n" },
+			{ "good.agp", head + "OBJECT lib/test/one.obj\n" + tile + "OBJ_DRAPED 0 0 0 0 0 0\nOBJ_DRAPED 1 1 0 0 0 0\n" },
+			{ "part.agp", head + "OBJECT lib/test/one.obj\nOBJECT lib/test/gone.obj\n" + tile + "OBJ_DRAPED 0 0 0 0 0 0\nOBJ_DRAPED 1 1 0 1 0 0\n" },
+			{ "bad.agp", head }, { "private.agp", head + "OBJECT lib/test/secret.obj\n" + tile + "OBJ_DRAPED 0 0 0 0 0 0\n" }, { "empty.agp", head + names + tile + places }, { "one.obj", SMALL_OBJ } });
+		Doc doc = NewDoc();
+		for (const QString& a : agps) AddObject(doc, ("lib/test/" + a).toUtf8().constData());
+		doc.Key(Qt::Key_A, Qt::ControlModifier);
+		doc.w->MenuPicked(wed_BreakApartAgps);
+
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY(sAlertsInCommand.isEmpty());
+		for (const QString& s : said)		QVERIFY2(sAlerts[0].contains(s), qPrintable(sAlerts[0]));
+		for (const QString& s : notSaid)	QVERIFY2(!sAlerts[0].contains(s), qPrintable(sAlerts[0]));
+		vector<WED_ObjPlacement *> all;
+		CollectRecursive(WED_GetWorld(doc.d), back_inserter(all), WED_ObjPlacement::sClass);
+		QStringList still;
+		int objects = 0;
+		for (WED_ObjPlacement * o : all)
+		{
+			string res;
+			o->GetResource(res);
+			if (QString::fromStdString(res).endsWith(".agp"))	still << QString::fromStdString(res).section('/', -1);
+			else												++objects;
+		}
+		still.sort();
+		QCOMPARE(still, left);
+		QCOMPARE(objects, 2 * int(agps.size() - left.size()));
+	}
+
+	void upgradeJetwaysWithMissingObject()					// breaks up these .agp files too, but not one that would lose an object
+	{
+		const char * const agp = "lib/airport/Ramp_Equipment/400cm_Jetway_2.agp";
+		const QByteArray library = QByteArray("A\n800\nLIBRARY\nEXPORT lib/test/one.obj one.obj\nEXPORT ") + agp + " two.agp\n";
+		for (const char * second : { "lib/test/one.obj", "lib/test/gone.obj" })
+		{
+			ExtraLibrary lib({ { "library.txt", library }, { "one.obj", SMALL_OBJ },
+				{ "two.agp", QByteArray("A\n1000\nAG_POINT\n\nTEXTURE x.png\nOBJECT lib/test/one.obj\nOBJECT ") + second + "\nTILE 0 0 1 1\nOBJ_DRAPED 0 0 0 0 0 0\nOBJ_DRAPED 1 1 0 1 0 0\n" } });
+			Doc doc = NewDoc();
+			WED_ObjPlacement * o = AddObject(doc, agp);
+			WED_Thing * world = WED_GetWorld(doc.d);
+			world->StartOperation("Test");
+			WED_Airport * apt = WED_Airport::CreateTyped(doc.d->GetArchive());
+			apt->SetParent(world, 0);
+			o->SetParent(apt, 0);
+			WED_DoConvertToJW(apt);
+			vector<WED_ObjPlacement *> all;
+			CollectRecursive(apt, back_inserter(all), WED_ObjPlacement::sClass);
+			const bool whole = all.size() == 1 && all[0] == o;
+			const size_t count = all.size();
+			world->AbortOperation();
+			QCOMPARE(whole, second == string("lib/test/gone.obj"));
+			QCOMPARE(int(count), whole ? 1 : 2);
+		}
+	}
+
 	void rewrittenObject_data()
 	{
 		QTest::addColumn<QString>("user");
