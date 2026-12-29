@@ -346,7 +346,7 @@ public:
 
 		bool good = sscanf(ex, "%lf/%lf/%lf/%lf%n", &b.p1.x_, &b.p1.y_, &b.p2.x_, &b.p2.y_, &pos) == 4;
 
-		while (good && pos < strlen(ex) - 3)
+		while (good && pos < strlen(ex) - 3 && ex[pos + strspn(ex + pos, " \t")])		// blanks can follow, before a comment
 		{
 			double c[2];
 			ex += pos + 1;
@@ -1462,7 +1462,8 @@ public:
 			return;
 		LOG_MSG("E/DSFi Line %d can't be read: %.200s\n", number, line);
 
-		if(object)			AddObjectWithMode(0, c, obj_ModeDraped, inRef);
+		DSF_Importer * me = (DSF_Importer *) inRef;
+		if(object)			me->CountLeftOut(me->left_out.objects);
 		else if(begin)		BeginSegment(0, 0, c, false, inRef);
 		else if(shape)		AddSegmentShapePoint(c, false, inRef);
 		else if(end)		EndSegment(c, false, inRef);
@@ -1470,7 +1471,7 @@ public:
 		else
 		{
 			BeginPolygon(UINT_MAX, 0, 2, inRef);			// no such type, so its points are skipped
-			((DSF_Importer *) inRef)->skipped.clear();		// that is logged above
+			me->skipped.clear();							// that is logged above
 		}
 	}
 

@@ -13,6 +13,9 @@
 #endif
 #include "NeedPopups.h"
 #include "XQtApp.qt.h"
+#include <climits>
+#include <cmath>
+#include <limits>
 #include <QRegularExpression>
 #include <QtTest>
 #include <QAbstractItemModelTester>
@@ -8615,6 +8618,7 @@ private Q_SLOTS:
 		QTest::newRow("end of a curved road") << "BEGIN_SEGMENT_CURVED 0 0 1 -70.99 41.1 0 -70.99 41.1 0\nEND_SEGMENT_CURVED 2 -70.98 41.1 0 -70.98 41.1 0" << "" << "1 road";		// nothing writes them
 		QTest::newRow("exclusion zone with three numbers") << "PROPERTY sim/exclude_obj -70.99/41.1/-70.98" << "" << "1 exclusion zone";
 		QTest::newRow("exclusion polygon with two points") << "PROPERTY sim/exclude_obj -70.99/41.1/-70.98/41.2/-70.99/41.1/-70.98/41.2" << "" << "1 exclusion zone";
+		QTest::newRow("exclusion zone, then blanks") << "PROPERTY sim/exclude_obj -70.99/41.1/-70.98/41.2        # here" << "PROPERTY sim/exclude_obj -70.99/41.1/-70.98/41.2" << "";
 		// Not our business
 		QTest::newRow("other lines") << "# OBJECT\nHELLO 1\nOBJECTS\nFILTER\nPATCH_VERTEX 1\nBEGIN_PATCH\nBEGIN_PRIMITIVE\nRASTER_DATA\nDIVISIONS\n\nPROPERTY" << "" << "";
 	}
@@ -8711,7 +8715,7 @@ private Q_SLOTS:
 			"POLYGON_POINT -70.9 41.1 1 -70.9 41.1\nPOLYGON_POINT -70.9 41.1 4 -70.9 41.1\nPOLYGON_POINT -70.8 41.1 2 -70.75 41.1\nPOLYGON_POINT -70.8 41.1 5 -70.8 41.1\nPOLYGON_POINT -70.8 41.1 6 -70.8 41.15\nPOLYGON_POINT -70.8 41.2 3 -70.8 41.2\n"
 			"END_WINDING\nEND_POLYGON\n"
 			"BEGIN_POLYGON 2 65535 8\nBEGIN_WINDING\n"
-			"POLYGON_POINT -70.7 41.1 -70.7 41.1 0 0 0 0\nPOLYGON_POINT -70.6 41.1 -70.6 41.1 1 0 1 0\nPOLYGON_POINT -70.6 41.1 -70.6 41.1 0.5 0.25 0.5 0.25\nPOLYGON_POINT -70.6 41.2 -70.6 41.2 1 1 1 1\nPOLYGON_POINT -70.7 41.2 -70.7 41.2 0 1 0 1\n"
+			"POLYGON_POINT -70.7 41.1 -70.7 41.1 0 0 0 0\nPOLYGON_POINT -70.6 41.1 -70.6 41.1 1 0 1 0\nPOLYGON_POINT -70.6 41.1 -70.6 41.1 2 0 1 0\nPOLYGON_POINT -70.6 41.2 -70.6 41.2 1 1 1 1\nPOLYGON_POINT -70.7 41.2 -70.7 41.2 0 1 0 1\n"
 			"END_WINDING\nEND_POLYGON");
 		QVERIFY(in);
 		WED_FacadePlacement * facade = FindKind<WED_FacadePlacement>(in);
@@ -8721,9 +8725,9 @@ private Q_SLOTS:
 		QCOMPARE(walls, vector<int>({ 1, 2, 3 }));
 		WED_DrapedOrthophoto * ortho = FindKind<WED_DrapedOrthophoto>(in);
 		QVERIFY(ortho && ortho->GetNthChild(0)->CountChildren() == 4);
-		Point2 uv;
-		dynamic_cast<IGISPoint *>(ortho->GetNthChild(0)->GetNthChild(1))->GetLocation(gis_UV, uv);
-		QCOMPARE(QString("%1 %2").arg(uv.x()).arg(uv.y()), QString("1 0"));
+		Bbox2 used;														// of the texture. Its corners get their coordinates from this.
+		ortho->GetSubTexture(used);
+		QCOMPARE(QString("%1 %2 %3 %4").arg(used.xmin()).arg(used.ymin()).arg(used.xmax()).arg(used.ymax()), QString("0 0 1 1"));
 	}
 
 	// Two points of a polygon with curves can be at the same place, and different ones can have the same wall or texture coordinates.

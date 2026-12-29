@@ -31,7 +31,7 @@ struct	DSFCallbacks_t;
 // unused: gets each line that led to no callback while the commands were read, with its number. That is one with missing or bad numbers, but also
 // any other: empty, unknown, or used before, such as PROPERTY and the definitions.
 typedef void (* DSF2Text_UnusedLine_f)(int number, const char * line, void * writer);
-bool Text2DSFWithWriter(const char * inFileName, DSFCallbacks_t * cbs, void * writer, DSF2Text_UnusedLine_f unused = NULL);
+bool Text2DSFWithWriter(const char * inFileName, DSFCallbacks_t * cbs, void * writer, DSF2Text_UnusedLine_f unused = nullptr);
 
 // Complete translation - text to binary.
 bool Text2DSF(const char * inFileName, const char * inDSF);
