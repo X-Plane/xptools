@@ -501,6 +501,8 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
   deletes the items in that copy, and Qt crashes when it lays out the window. So WED places the panels after `Show()`.
 - With `behind`, the id of another panel, the new one becomes a tab with that one, which stays in front. It goes where the other one is, and side, width and share
   don't count. Restore Frames brings back the tab too, and which one is in front. WED has none that starts so today.
+- **Panels can also be put beside each other** (`AllowNestedDocks`). Qt looks at that option only where a panel is dropped; layouts with such panels it can store and restore without it.
+  Restore Frames puts them below each other again, and `LeaveRoomForContent` shares the width among them. Test: `panelsBesideEachOther`.
 - **The window doesn't grow for its panels.** Qt would make it as high as their least heights together: three below each other made a window of 400 rows 482 high, and that was stored as the user's.
   `SetMinContentSize` sets a least height for the window, which Qt then takes instead. A docked panel has `SetNoConstraint` in its layout, else it keeps its least height and lies on the next one; a floating one has its least size.
 - A panel's least size comes from its widget. If the widget has a layout with a wrapping label, the least height changes with the text, and Qt moves the panels. The preview

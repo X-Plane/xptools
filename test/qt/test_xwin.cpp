@@ -2116,6 +2116,65 @@ private Q_SLOTS:
 		QCOMPARE(next.Client(), QSize(800, 600));
 	}
 
+	void panelsBesideEachOther()							// the user can put one there, it stays in a stored layout, and Restore Frames puts it back
+	{
+		struct Win : public TestWin {
+			bool fits = false;
+			Win(const string& layout = string()) : TestWin(kStyle, 1, 960, 600)
+			{
+				SetMinContentSize(100, 100);
+				AddPanel("lib", "Library", xwin_panel_left, 150, new QWidget);
+				AddPanel("a", "A", xwin_panel_right, 300, new QWidget);
+				AddPanel("b", "B", xwin_panel_right, 300, new QWidget, 0.5);
+				if (!layout.empty()) fits = SetPanelLayout(layout);
+			}
+			QDockWidget *	Dock(const char * id)	{ return mImpl->findChild<QDockWidget *>(id); }
+			bool	Beside(void)		{ return Dock("a")->y() == Dock("b")->y() && Dock("a")->height() == Dock("b")->height() && Dock("b")->x() > Dock("a")->geometry().right(); }
+			bool	Below(void)			{ return Dock("a")->x() == Dock("b")->x() && Dock("b")->y() > Dock("a")->geometry().bottom(); }
+			void	Mouse(QEvent::Type type, const QPoint& at)
+			{
+				QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(Window(), at, Window()->mapToGlobal(at),
+					type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, type);
+				QTest::qWait(20);
+			}
+		} w;
+		QVERIFY(w.Open());
+		QVERIFY(w.Below());
+		XWinQtImpl * im = w.mImpl;
+		if (QGuiApplication::platformName() == "xcb")		// elsewhere the system moves the panel, or Qt doesn't dock it in one drag
+		{
+			const QPoint from = w.Dock("b")->mapTo(im, QPoint(40, 8)), to(w.Dock("a")->geometry().right() - 12, (w.Dock("a")->y() + w.Dock("b")->geometry().bottom()) / 2);		// "a" is as high as both during the drag
+			w.Mouse(QEvent::MouseButtonPress, from);
+			for (int n = 1; n <= 10; ++n) w.Mouse(QEvent::MouseMove, from + (to - from) * n / 10);
+			w.Mouse(QEvent::MouseButtonRelease, to);
+		}
+		else im->splitDockWidget(w.Dock("a"), w.Dock("b"), Qt::Horizontal);
+		QTRY_VERIFY(!w.Dock("b")->isFloating() && w.Beside());
+		im->resizeDocks({ w.Dock("a"), w.Dock("b") }, { 200, 250 }, Qt::Horizontal);
+		QTest::qWait(50);
+		const string layout = w.GetPanelLayout();
+		const QRect a = w.Dock("a")->geometry(), b = w.Dock("b")->geometry();
+
+		w.Dock("a")->close();								// and back, as with its button in the strip
+		QTest::qWait(20);
+		w.Dock("a")->show();
+		QTRY_VERIFY(w.Beside());
+		w.ShowAllPanels();
+		QTRY_VERIFY(w.Below());
+		QVERIFY(abs(w.Dock("a")->width() - 300) <= 1 && abs(w.Dock("a")->height() - w.Dock("b")->height()) <= 5);
+		QVERIFY(w.SetPanelLayout(layout));
+		QCOMPARE(w.Dock("a")->geometry(), a);
+		QCOMPARE(w.Dock("b")->geometry(), b);
+		w.SetVisible(false);
+
+		Win next(layout);
+		QVERIFY(next.fits);
+		QVERIFY(next.Open());
+		QTRY_VERIFY(next.Beside());
+		QCOMPARE(next.Dock("a")->width(), a.width());
+		QCOMPARE(next.Dock("b")->width(), b.width());
+	}
+
 	void layoutReturnsInNewWindow_data()
 	{
 		QTest::addColumn<bool>("floating");

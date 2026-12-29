@@ -161,6 +161,7 @@ XWinQtImpl::XWinQtImpl(XWin * inOwner, int default_dnd, const char * title, int 
 
 	connect(&timer, &QTimer::timeout, this, [this] { XWinQtKeep keep(this); if (owner && ready) owner->Timer(); });
 
+	setDockOptions(dockOptions() | QMainWindow::AllowNestedDocks);		// panels can be dropped beside each other too
 	SetContent(new XWinQtPlain);
 	SetSize(width, height);
 	if (attributes & xwin_style_modal)

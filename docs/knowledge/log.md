@@ -342,3 +342,4 @@
 2026-12-29 | fix | With `--mcp` WED answers only the dialogs that tools cause. The user's are shown, and take no queued answer → wed-mcp.md, decision 240
 2026-12-29 | update | Table of properties: cells that open a list show an arrow, and Return, F4 and Alt+Down open it on all systems → wed-ui-panes.md, decision 241
 2026-12-29 | update | Tab goes through all panels and the map; the table of properties, the map and floating panels hold it up no more → gui-framework.md, wed-ui-panes.md, decision 242
+2026-12-29 | update | Panels can be put beside each other → gui-framework.md, decision 243

@@ -2070,3 +2070,10 @@ Decision 210 adds the file that WED may not replace.
 - **A floating panel** has a ring of its own, and Tab in the main window leaves it out, as with any two windows. Qt's own Tab gets stuck there.
 - **On a Mac** the system's setting for keyboard navigation counts. By default Tab goes to texts and lists only.
 - **Reverse:** `setTabKeyNavigation` in `WED_PropertyView`; the last line of `XWinQtImpl::SendKey`; `FocusNextIn` in `XWinPanels.qt.cpp`.
+
+## 243. Panels can be put beside each other (2026-12-29, user's review)
+
+- **Question:** two panels at one side could only be below each other, or tabs. Is more than Qt's `AllowNestedDocks` needed?
+- **Choice:** no, that option is all. Stored layouts, Restore Frames, the strip and the room for the map work with it as they are.
+- **What changes for a user:** over a panel there are more places to drop another one: at each edge it goes beside, above or below it, and in the middle it becomes a tab.
+- **Reverse:** `setDockOptions` in `XWin.qt.cpp`.
