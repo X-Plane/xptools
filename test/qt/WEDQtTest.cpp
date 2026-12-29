@@ -9669,6 +9669,71 @@ private Q_SLOTS:
 #endif
 	}
 
+	void uploadTextOfTreesWithHeights()								// has the four numbers of each tree, and WED reads them back
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		gExportTarget = wet_xplane_1200;
+		QFile tif(QString::fromStdString(gPackageMgr->ComputePath(doc.name, "hill.tif")));
+		QVERIFY(tif.open(QIODevice::WriteOnly) && tif.write(ElevationTiff()) > 0);
+		tif.close();
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		QCOMPARE(AddTo(apt, kTrees), string());
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), kTerrain), string());
+		QTemporaryDir dir;
+		set<WED_Thing *> problems;
+		string error, icao;
+		QVERIFY2(DSF_ExportAirportOverlay(doc.d, apt, dir.path().toStdString() + DIR_STR, problems, error), error.c_str());
+		apt->GetICAO(icao);
+		const QString path = dir.filePath(QString::fromStdString(icao) + ".txt");
+		QStringList points;
+		int depth = 0;
+		for (const QString& line : QString::fromUtf8(ReadAll(path.toStdString())).split('\n', Qt::SkipEmptyParts))
+			if (line.startsWith("BEGIN_POLYGON ")) depth = line.trimmed().section(' ', 3).toInt();
+			else if (line.startsWith("POLYGON_POINT ")) points += line.trimmed();
+		QCOMPARE(points, QStringList({ "POLYGON_POINT -71.018000000 42.012000000 8.000000000 100.000000000", "POLYGON_POINT -71.012000000 42.012000000 8.000000000 100.000000000",
+			"POLYGON_POINT -71.012000000 42.018000000 8.000000000 100.000000000" }));
+		QCOMPARE(depth, 4);											// the same number as in the text of a binary DSF with such trees
+
+		WED_GetWorld(doc.d)->StartOperation("Import");
+		WED_Group * group = WED_Group::CreateTyped(doc.d->GetArchive());
+		group->SetParent(WED_GetWorld(doc.d), 0);
+		DSF_LeftOut left_out;
+		const int result = WED_ImportText(path.toStdString().c_str(), group, &left_out);
+		vector<WED_ForestPlacement *> forests;
+		CollectRecursive(group, back_inserter(forests), WED_ForestPlacement::sClass);
+		const int trees = forests.size() == 1 ? forests[0]->GetOuterRing()->GetNumPoints() : -1;
+		WED_GetWorld(doc.d)->AbortOperation();
+		QCOMPARE(result, int(dsf_ErrOK));
+		QCOMPARE(trees, 3);
+#endif
+	}
+
+	void textToDSFKeepsTreesInPlace()								// height and elevation of a tree aren't the handle of a curve
+	{
+		QTemporaryDir dir;
+		const string text = dir.filePath("in.txt").toStdString(), dsf = dir.filePath("out.dsf").toStdString(), back = dir.filePath("back.txt").toStdString();
+		QFile in(QString::fromStdString(text));
+		QVERIFY(in.open(QIODevice::WriteOnly) && in.write("A\n800\nDSF2TEXT\n\nPROPERTY sim/west -72\nPROPERTY sim/east -71\nPROPERTY sim/north 43\nPROPERTY sim/south 42\n"
+			"POLYGON_DEF lib/test/road.pol\nPOLYGON_DEF lib/test/trees.for\n"
+			"BEGIN_POLYGON 1 767 4\nBEGIN_WINDING\nPOLYGON_POINT -71.4 42.4 8 100\nPOLYGON_POINT -71.41 42.41 8 101\nEND_WINDING\nEND_POLYGON\n") > 0);
+		in.close();
+		QVERIFY(Text2DSF(text.c_str(), dsf.c_str()));
+		char * file = const_cast<char *>(dsf.c_str());
+		QVERIFY(DSF2Text(&file, 1, back.c_str()));
+		vector<double> numbers;
+		for (const QString& line : QString::fromUtf8(ReadAll(back)).split('\n', Qt::SkipEmptyParts))
+			if (line.startsWith("POLYGON_POINT "))
+				for (const QString& number : line.trimmed().split(' ').mid(1)) numbers.push_back(number.toDouble());
+		QCOMPARE(numbers.size(), size_t(8));
+		const double want[8] = { -71.4, 42.4, 8, 100, -71.41, 42.41, 8, 101 };
+		for (int n = 0; n < 8; ++n)
+			QVERIFY2(fabs(numbers[n] - want[n]) < (n % 4 < 2 ? 1e-5 : 0.13), qPrintable(QString("%1 instead of %2").arg(numbers[n], 0, 'f', 6).arg(want[n])));
+	}
+
 	void brokenElevations_data()
 	{
 		QTest::addColumn<QString>("file");

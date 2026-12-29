@@ -1961,3 +1961,11 @@ Decision 210 adds the file that WED may not replace.
 - **Before anything is written:** all forests are looked at first, so decision 224 stops there too.
 - **Other signs for a gap:** -9999, NaN and any height that a DSF can't hold for a tree (below -1000 m or above 7191 m) count as none. The writer threw on these too.
 - **Reverse:** `DSF_GetTreeHeights` in `WED_DSFExport.cpp`.
+
+## 228. The text of an upload has four numbers for a tree with a height (2026-12-29, old bugs in files)
+
+- **Question:** `BEGIN_POLYGON` said 14, and each point had 14 numbers, ten of them from the memory behind the array. 14 is only a sign for DSFLib's writer. WED and DSFTool dropped all these points when they read the text.
+- **Choice:** the text says 4 and has 4 numbers, as DSFTool writes them for a binary DSF with such trees. WED, also an older one, reads them back.
+- **DSFTool:** it took height and elevation for the handle of a curve and moved the trees, by 50 m in the test. Now it knows single trees of a `.for`. An older DSFTool dropped the trees of an upload's text and will move them now;
+  the DSF in the pack itself is made by WED and isn't affected. The same goes for `--text2dsf` from a pipe.
+- **Reverse:** `DSF2Text_BeginPolygon` and `is_forest` in `DSF2Text.cpp`.
