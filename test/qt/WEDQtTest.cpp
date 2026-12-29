@@ -1710,7 +1710,14 @@ struct MCP {
 			httplib::Result res = client.Post("/mcp", body, "application/json");
 			return res ? res->body : string();
 		});
-		if (!QTest::qWaitFor([&] { return answer.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }, 40000)) WED_MCP_Stop();
+		// Not qWaitFor: on the Mac Qt can lose its timers in processEvents(), and a dialog that opens from there would have none
+		const QDeadlineTimer limit(40000);
+		QEventLoop loop;
+		QTimer check;
+		QObject::connect(&check, &QTimer::timeout, [&] { if (limit.hasExpired() || answer.wait_for(std::chrono::seconds(0)) == std::future_status::ready) loop.quit(); });
+		check.start(5);
+		loop.exec();
+		if (answer.wait_for(std::chrono::seconds(0)) != std::future_status::ready) WED_MCP_Stop();
 		Json::Value json;
 		std::istringstream(answer.get()) >> json;
 		return json["result"];
@@ -24218,6 +24225,7 @@ private Q_SLOTS:
 			const QRect r = view->visualRect(view->model()->index(row, 0));
 			return r.isValid() && r.top() >= 0 && r.bottom() < view->viewport()->height();
 		};
+		const auto seen = [&](int row) { return APL ? QTest::qWaitFor([&] { return whole(row); }) : whole(row); };		// there arrows come and go at the ends, and WED scrolls after that
 		const auto opens = [&]										// not with Lists, which scrolls to the current row
 		{
 			KeepPopup keep;
@@ -24255,13 +24263,13 @@ private Q_SLOTS:
 		QCOMPARE(current(), 1);
 		t.ListKey(Qt::Key_PageDown);
 		const int page = current();
-		QVERIFY(page > 5 && page < count - 1 && whole(page));
+		QVERIFY(page > 5 && page < count - 1 && seen(page));
 		t.ListKey(Qt::Key_PageUp);
-		QVERIFY(current() < page && whole(current()));
+		QVERIFY(current() < page && seen(current()));
 		QTest::keyClick(t.List()->windowHandle(), 'n');
 		QCOMPARE(view->currentIndex().data().toString(), QString("None"));
 		t.ListKey(Qt::Key_End);
-		QVERIFY(current() == count - 1 && whole(count - 1));
+		QVERIFY(current() == count - 1 && seen(count - 1));
 		t.ListKey(Qt::Key_Return);
 		QVERIFY(t.IsClosed());
 		QCOMPARE(CellOf(doc.Find("Lined"), name).val.set_val.size(), size_t(1));
@@ -24269,7 +24277,7 @@ private Q_SLOTS:
 		// Now the last one is chosen, and is there as soon as the list opens. The wheel goes to the first one and back.
 		QVERIFY(opens());
 		view = t.Box()->view();
-		QVERIFY(shown == count - 1 && whole(shown));
+		QVERIFY(shown == count - 1 && seen(shown));
 		const auto turn = [&](int by, int to)
 		{
 			for (int n = 0; n < count && !whole(to); ++n)
@@ -24278,6 +24286,24 @@ private Q_SLOTS:
 		};
 		QVERIFY(!whole(0) && turn(1, 0) && !whole(count - 1) && turn(-1, count - 1));
 		QCOMPARE(t.Box()->currentIndex(), count - 1);				// the wheel only scrolls
+		if (APL && window == "small" && cell == "middle")			// it has no scroll bar, but an arrow at each end. They need some seconds.
+		{
+			const auto hover = [&](bool up)
+			{
+				for (QWidget * w : t.List()->findChildren<QWidget *>(Qt::FindDirectChildrenOnly))
+					if (w->isVisible() && w->inherits("QComboBoxPrivateScroller") && (w->y() < view->y()) == up)
+					{
+						QEnterEvent enter(QPointF(5, 5), w->mapTo(t.List(), QPointF(5, 5)), w->mapToGlobal(QPointF(5, 5)));
+						QApplication::sendEvent(w, &enter);
+						return true;
+					}
+				return false;
+			};
+			QVERIFY(hover(true));
+			QTRY_VERIFY_WITH_TIMEOUT(whole(0), 20000);
+			QVERIFY(hover(false));
+			QTRY_VERIFY_WITH_TIMEOUT(whole(count - 1), 20000);
+		}
 		QVERIFY(WED_EndCellEdit(t.table, false) && t.IsClosed());
 	}
 
