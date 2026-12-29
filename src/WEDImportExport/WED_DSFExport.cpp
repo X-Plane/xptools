@@ -1189,6 +1189,91 @@ static const char * get_exclusion_text(int i)
 }
 
 
+#if !GATEWAY_IMPORT_MODE
+struct tree_heights_t {
+	const dem_info_t *	dem = nullptr;		// null: the trees stand on X-Plane's ground
+	double				msl = 0.0;			// to add to it
+	double				height = 0.0;		// of each tree
+	double				at(const Point2& p) const { return dem->xy_nearest(p.x(), p.y()) + msl; }
+};
+
+// The heights for a forest of points from the terrain that it is on. False, with a text for the user, if the terrain has none for its trees.
+static bool	DSF_GetTreeHeights(WED_ForestPlacement * fst, IResolver * resolver, tree_heights_t& heights, string& error)
+{
+	Bbox2 bnds;
+	fst->GetBounds(gis_Geo, bnds);
+	vector<WED_TerPlacement*> ters;
+	CollectRecursive(WED_GetWorld(resolver), back_inserter(ters), EntityNotHidden, TakeAlways, WED_TerPlacement::sClass);
+	auto ter = find_if(ters.begin(), ters.end(), [&](WED_TerPlacement * t) { return t->Cull(bnds); });
+	if (ter == ters.end())
+		return true;
+
+	string fst_name, ter_name, dem_file, r;
+	fst->GetName(fst_name);
+	(*ter)->GetName(ter_name);
+	(*ter)->GetResource(dem_file);
+	const string cannot = "The forest '" + fst_name + "' cannot be exported: it gets its heights from the terrain '" + ter_name + "', and the elevation file '" + dem_file + "' ";
+	const dem_info_t * dem;
+	if (!WED_GetResourceMgr(resolver)->GetDem(dem_file, dem))
+	{
+		error = cannot + "cannot be read. Repair the file, or hide the terrain.";
+		return false;
+	}
+	const for_info_t * fst_info;
+	fst->GetResource(r);
+	if (!WED_GetResourceMgr(resolver)->GetFor(r, fst_info))
+		return true;
+	heights.dem = dem;
+	heights.height = 0.8 * fst_info->max_height;       // random (min_height, max_height);
+	if ((*ter)->GetMSLType() == obj_ModeMSL)
+		heights.msl = (*ter)->GetCustomMSL();
+
+	int missing = 0;
+	Point2 first;
+	for (int h = -1; h < fst->GetNumHoles(); ++h)
+	{
+		IGISPointSequence * seq = (h == -1) ? fst->GetOuterRing() : fst->GetNthHole(h);
+		for (int n = 0; n < seq->GetNumPoints(); ++n)
+		{
+			Point2 p;
+			seq->GetNthPoint(n)->GetLocation(gis_Geo, p);
+			const double msl = heights.at(p);
+			// What a DSF can hold for a tree, see DSFFileWriterImp::EndPolygon. Other signs for a gap than DEM_NO_DATA, such as -9999 or NaN, are outside of it too.
+			if (dem->xy_nearest(p.x(), p.y()) != DEM_NO_DATA && msl >= -1000.0 && msl <= 65535.0 / 8.0 - 1000.0)
+				continue;
+			if (!missing++) first = p;
+		}
+	}
+	if (missing)
+	{
+		char where[64];
+		snprintf(where, sizeof(where), "%.6f, %.6f", first.y(), first.x());
+		error = cannot + "has no usable height for " + to_string(missing) + " of its trees. The first is at " + where + ". Move these trees, or hide the terrain.";
+		return false;
+	}
+	return true;
+}
+#endif
+
+// Before anything is written, whether all forests get their heights
+static bool	DSF_CheckTreeHeights(WED_Thing * base, IResolver * resolver, set<WED_Thing *>& problem_children, string& error)
+{
+#if !GATEWAY_IMPORT_MODE
+	vector<WED_ForestPlacement *> forests;
+	CollectRecursive(base, back_inserter(forests), EntityNotHidden, TakeAlways, WED_ForestPlacement::sClass);
+	for (auto fst : forests)
+	{
+		tree_heights_t heights;
+		if (fst->GetFillMode() == dsf_fill_points && !DSF_GetTreeHeights(fst, resolver, heights, error))
+		{
+			problem_children.insert(fst);
+			return false;
+		}
+	}
+#endif
+	return true;
+}
+
 //Returns -1 for abort, or n where n > 0 for the number of
 static int	DSF_ExportTileRecursive(
 						WED_Thing *					what,
@@ -1675,31 +1760,13 @@ static int	DSF_ExportTileRecursive(
 					{
 						++real_thingies;
 #if !GATEWAY_IMPORT_MODE
-						bool elevated = false;
-						// get DEM
-						Bbox2 bnds;
-						double ter_msl = 0;
-						fst->GetBounds(gis_Geo, bnds);
-						vector<WED_TerPlacement*> ters;
-						CollectRecursive(WED_GetWorld(resolver), back_inserter(ters), EntityNotHidden, TakeAlways, WED_TerPlacement::sClass);
-
-						const dem_info_t* dem_info = nullptr;
-						for(auto t : ters)
-							if (t->Cull(bnds))
-							{
-								string dem_file;
-								t->GetResource(dem_file);
-								if (!(!WED_GetResourceMgr(resolver)->GetDem(dem_file, dem_info)))
-									elevated = true;
-								if (t->GetMSLType() == obj_ModeMSL)
-									ter_msl = t->GetCustomMSL();
-								break;
-							}
-						// get height ranges
-						const for_info_t * fst_info = nullptr;
-						if (!WED_GetResourceMgr(resolver)->GetFor(r, fst_info))
-							elevated = false;
-						if(elevated)
+						tree_heights_t heights;
+						if (!DSF_GetTreeHeights(fst, resolver, heights, export_info->error))
+						{
+							problem_children.insert(what);
+							return -1;
+						}
+						if(heights.dem)
 						{
 							cbs->BeginPolygon_f(idx, param, 4 + 10, writer);   // really means 4 data planes, but signals PointPool scaling needs to suit forests with height, msl
 							cbs->BeginPolygonWinding_f(writer);
@@ -1708,8 +1775,8 @@ static int	DSF_ExportTileRecursive(
 							{
 								c[0] = p.x();
 								c[1] = p.y();
-								c[2] = 0.8 * fst_info->max_height;       // random (min_height, max_height);
-								c[3] = dem_info->xy_nearest(p.x(), p.y()) + ter_msl;
+								c[2] = heights.height;
+								c[3] = heights.at(p);
 
 								cbs->AddPolygonPoint_f(c, writer);
 							}
@@ -2263,6 +2330,8 @@ int DSF_Export(WED_Thing * base, IResolver * resolver, const string& package, se
 	DSF_export_info_t DSF_export_info(package == own_package ? resolver : nullptr);   // We kept the last loaded orthoimage open, so it does not have to be loaded repeatedly. This gates parallel DSF exports.
 	DSF_export_info.DockingJetways = gExportTarget >= wet_xplane_1200;
 	WED_GetResourceMgr(resolver)->ForgetBadFiles();
+	if (!DSF_CheckTreeHeights(base, resolver, problem_children, error))
+		return -1;
 
 	for (int y = tile_south; y < tile_north; ++y)
 	{
@@ -2303,6 +2372,8 @@ int DSF_ExportAirportOverlay(IResolver * resolver, WED_Airport  * apt, const str
 {
 	if(apt->GetHidden())
 		return 1;
+	if(!DSF_CheckTreeHeights(apt, resolver, problem_children, error))
+		return 0;
 	string icao;
 	apt->GetICAO(icao);
 	string dsf_path = package + icao + ".txt";

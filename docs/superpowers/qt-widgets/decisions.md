@@ -1940,9 +1940,53 @@ Decision 210 adds the file that WED may not replace.
 - **Not changed:** the delete key goes by the `.fac`, as before.
 - **Reverse:** `!strict` at the facade ring in `WED_NoLongerViable`.
 
+## 223. A file beside the DSFs that can't be written stops the export (2026-12-29, old bugs in files)
+
+- **Question:** the export said that it worked if it couldn't write the picture or `.pol` of an orthophoto, the `.obj` of a terrain, `doc.kml` or `doc.osm`.
+- **Choice:** it gives up as with a DSF, and names the file: "Could not write the file ...", "The scenery pack is not complete." Also for `doc.kml` and `doc.osm`, which X-Plane doesn't need: the user has
+  shapes in the package to get these files. They are written last, so all others are there by then. `README.txt` and `COPYING` of an upload stop it too.
+- **Broken-off files:** WED deletes the picture and the `.pol`, as the next export would take them for good ones. A terrain's `.obj` and the others stay, as each export writes them again.
+- **DSFTool and DDSTool:** they said that it worked on a full disk. Now they print an error and end with 1, as they did before if the file couldn't be opened. A script that ignored that sees a new error.
+- **Other way:** a warning, and the export goes on. But an upload doesn't show warnings, and a pack without its pictures is of no use.
+- **Reverse:** `cannot_write` in `WED_OrthoExport.cpp` and `WED_SceneryPackExport.cpp`.
+
+## 224. A forest on elevations that can't be read stops the export (2026-12-29, old bugs in files)
+
+- **Question:** a forest of single trees on a terrain gets its heights from the terrain's elevation file. If WED couldn't read that, it exported the trees without heights and said nothing. With the
+  terrain in the same export this stopped it anyway. But an airport is uploaded alone, while its trees may stand on a terrain outside of it.
+- **Choice:** the export gives up, selects the forest, and names forest, terrain and file: "Repair the file, or hide the terrain." With a hidden terrain the trees stand on X-Plane's ground, as before.
+- **Other way:** a warning. But an upload doesn't show warnings, so nobody would know.
+- **Reverse:** the branch with `GetDem` in `WED_DSFExport.cpp`.
+
 ## 225. Validate warns about a .fac or .agp that is there but damaged (2026-12-29, old bugs in files)
 
 - **Question:** Validate looked only whether the file of a facade or an `.agp` is there. The user saw nothing, or a part of it, on the map and wasn't told why.
 - **Choice** (asked for by the Linux session): `warn_resource_damaged`, for each target, if WED can't read the file, or if an `.agp` uses objects that are missing. It names the first of them and how many more.
 - **Why not an error:** WED isn't the measure of what X-Plane can read, and an error would stop exports that worked so far.
 - **Reverse:** `ValidateResourceFile` in `WED_Validate.cpp`.
+
+## 226. The picture of an orthophoto never replaces one of the user (2026-12-29, old bugs in files)
+
+- **Question:** an export writes `<polygon name>.png` or `.dds` beside the source image. With "Photo" and `photo.png` that is one file on Windows and the Mac, so the part for the polygon replaced the
+  user's picture. If the names were the same to the letter, the export stopped: "Change polygon name."
+- **Choice** (by the Linux session): WED asks the disk whether both are the same file, and then writes `Photo_crop.png` and `Photo_crop.pol`. Also for the same name to the letter, so that message is gone.
+- **Also:** the image of any other orthophoto in the document is safe in the same way: "other" made of `photo.png` replaced an older `other.png` that a second polygon uses.
+- **The .pol gets the name too:** the export never replaces a `.pol`, so an old `Photo.pol` would go on showing the whole picture.
+- **Not covered:** pictures in the package that no orthophoto of the document uses. WED can't tell them from what it exported before.
+- **Reverse:** the loop in `ortho_export_path` in `WED_OrthoExport.cpp`.
+
+## 227. A tree without an elevation stops the export (2026-12-29, old bugs in files)
+
+- **Question:** a tree outside of its terrain's elevation file, or in a gap of it, got -32768 m. The DSF writer threw on that in the middle of an export, and the text of an upload said it.
+- **Choice** (by the Linux session): as in decision 224. The export names forest, terrain and file, how many trees and where the first is: "Move these trees, or hide the terrain." No made-up height, and no tree is left out silently.
+- **Before anything is written:** all forests are looked at first, so decision 224 stops there too.
+- **Other signs for a gap:** -9999, NaN and any height that a DSF can't hold for a tree (below -1000 m or above 7191 m) count as none. The writer threw on these too.
+- **Reverse:** `DSF_GetTreeHeights` in `WED_DSFExport.cpp`.
+
+## 228. The text of an upload has four numbers for a tree with a height (2026-12-29, old bugs in files)
+
+- **Question:** `BEGIN_POLYGON` said 14, and each point had 14 numbers, ten of them from the memory behind the array. 14 is only a sign for DSFLib's writer. WED and DSFTool dropped all these points when they read the text.
+- **Choice:** the text says 4 and has 4 numbers, as DSFTool writes them for a binary DSF with such trees. WED, also an older one, reads them back.
+- **DSFTool:** it took height and elevation for the handle of a curve and moved the trees, by 50 m in the test. Now it knows single trees of a `.for`. An older DSFTool dropped the trees of an upload's text and will move them now;
+  the DSF in the pack itself is made by WED and isn't affected. The same goes for `--text2dsf` from a pipe.
+- **Reverse:** `DSF2Text_BeginPolygon` and `is_forest` in `DSF2Text.cpp`.

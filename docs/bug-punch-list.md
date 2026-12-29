@@ -249,6 +249,12 @@ See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#tls--c
 
 ## Low priority
 
+### What an export leaves out without a word
+From source, 2026-12-29, not tried.
+- A forest of points on a terrain is exported without heights if its `.for` can't be read (`GetFor` in `WED_DSFExport.cpp`).
+- A DSF from an earlier export that is out of date but can't be deleted stays, and is forgotten (`~DSF_export_info_t`). So does an old `apt.dat` if there is no airport any more (`WriteAptFile`).
+- DDSTool doesn't look whether `--quilt` could write its picture.
+
 ### The alert about problems in an apt.dat comes while the command is open
 `WED_AptImport` (`src/WEDImportExport/WED_AptIE.cpp`) shows "There were problems during the import" itself, and all its callers have an undo
 command open then: the apt.dat import, the Gateway import, the scenery import and opening a package. From source; seen on 2026-12-26 with a real
@@ -316,12 +322,6 @@ When validation is rooted at an airport, `ValidatePointSequencesRecursive` and
 `ValidateDSFRecursive` run on it twice, duplicating messages in `validation_report.txt`. Fix: skip
 the top-level pass when `wrl` is itself a `WED_Airport`.
 See [wed-validation.md](knowledge/wed-validation.md).
-
-### Files next to the DSFs that can't be written aren't noticed at export
-From source, 2026-12-26, not seen. `WED_ExportOrtho` ignores the results of `WriteBitmapToDDS_MT`, `WriteBitmapToPNG` and `WritePol`, `WED_ExportTerrObj` that of `XObj8Write`, and
-`WED_ExportPackToPath` writes `doc.kml` and `doc.osm` without a check. On a full disk the export says that it worked. The same goes for `README.txt` and `COPYING` in an upload, but there the zip fails too.
-DSFTool ignores the result of `DSFWriteToFile` in `DSF2Text.cpp`, so it says that it worked, and there is no DSF.
-See [wed-import-export.md](knowledge/wed-import-export.md#an-export-that-gives-up).
 
 ### `has_dsf()` omits some DSF classes on Gateway upload
 `k_dsf_classes` (`WED_GatewayExport.cpp`) leaves out `WED_ExclusionPoly`, `WED_AutogenPlacement`,

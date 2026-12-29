@@ -1274,7 +1274,8 @@ int		WriteBitmapToPNG(const struct ImageInfo * inImage, const char * inFilePath,
 	FILE *		file = NULL;
 	png_structp	png_ptr = NULL;
 	png_infop	info_ptr = NULL;
-	char **		rows = NULL;
+	char ** volatile rows = NULL;		// an error while writing jumps back to setjmp
+	bool		ok;
 
 	file = fopen(inFilePath, "wb");
 	if (!file) goto bail;
@@ -1300,7 +1301,8 @@ int		WriteBitmapToPNG(const struct ImageInfo * inImage, const char * inFilePath,
 
 	png_set_bgr(png_ptr);
 
-	png_set_PLTE(png_ptr, info_ptr, (png_colorp) inPalette, inPaletteLen);
+	if(inPalette)						// for libpng an empty one is an error
+		png_set_PLTE(png_ptr, info_ptr, (png_colorp) inPalette, inPaletteLen);
 
     png_set_IHDR(png_ptr, info_ptr, inImage->width, inImage->height, 8,
     	(inImage->channels == 1) ? (inPalette ? PNG_COLOR_TYPE_PALETTE : PNG_COLOR_TYPE_GRAY) :
@@ -1324,11 +1326,12 @@ int		WriteBitmapToPNG(const struct ImageInfo * inImage, const char * inFilePath,
 
 	png_write_end(png_ptr, info_ptr);
 
-    fclose(file);
+	ok = !ferror(file);
+	if(fclose(file) != 0) ok = false;	// a small file is only written here
 	file = NULL;
 	png_destroy_write_struct(&png_ptr, &info_ptr);
 
-	return 0;
+	return ok ? 0 : -1;
 
 bail:
 
@@ -1886,8 +1889,9 @@ int	WriteBitmapToDDS_MT(struct ImageInfo& ioImage, int BCtype, const char * file
 	if (mip_filter)
 		free(mip_mem);
 
-	fclose(fi);
-	return 0;
+	bool ok = !ferror(fi);
+	if (fclose(fi) != 0) ok = false;
+	return ok ? 0 : -1;
 }
 
 // Uncomp: write L, LA, BGR or BGRA, origin depends on phone or desktop - see below.
@@ -1940,9 +1944,9 @@ int	WriteUncompressedToDDS(struct ImageInfo& ioImage, const char * file_name, in
 	#endif
 
 	} while (AdvanceMipmapStack(&im));
-	fclose(fi);
-	return 0;
-	// close file
+	bool ok = !ferror(fi);
+	if (fclose(fi) != 0) ok = false;
+	return ok ? 0 : -1;
 }
 
 int		CreateBitmapFromDDS(const char * inFilePath, struct ImageInfo * outImageInfo)

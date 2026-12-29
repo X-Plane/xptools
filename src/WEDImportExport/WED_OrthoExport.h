@@ -46,6 +46,7 @@ public:
 	string		warning;       // what is wrong with an export that goes on; empty if nothing is. It names the first of noPicture.
 	set<WED_Thing *>	noPicture;	// terrains whose orthophoto has its texture outside of the package
 	set<WED_Thing *>	outOfTile;	// lost their shape, as they have points too far outside their tile
+	set<string>	pictures;      // in lower case: images of all orthophotos of the document, which no export may replace. Empty until the first one is exported.
 private:
 	set<string> previous_dsfs;
 	string		new_dsfs;

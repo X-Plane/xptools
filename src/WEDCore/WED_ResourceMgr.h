@@ -284,7 +284,7 @@ public:
 			bool	GetFor(const string& path, for_info_t const *& info);
 			bool	GetAllInDir(const string& vdir, vector<pair<string, int> >& vpaths);
 
-			void	WritePol(const string& abspath, const pol_info_t& out_info); // side note: shouldn't this be in_info?
+			bool	WritePol(const string& abspath, const pol_info_t& out_info); // false if it can't be written; then there is no file. Side note: shouldn't this be in_info?
 			bool	GetObj(const string& path, XObj8 const *& obj, int variant = 0);
 			bool	GetObjRelative(const string& obj_path, const string& parent_path, XObj8 const *& obj);
 			bool	GetAGP(const string& path, agp_t const *& info);

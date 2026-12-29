@@ -224,6 +224,7 @@ void DSF2Text_BeginPolygon(
 	int				inDepth,
 	void *			inRef)
 {
+	if (inDepth > 10) inDepth -= 10;		// a sign for DSFLib's writer that these are trees with heights
 	sDSF2TEXT_CoordDepth = inDepth;
 	print_funcs_s * p = (print_funcs_s *) inRef;
 	p->print_func(p->ref, "BEGIN_POLYGON %d %d %d\n", inPolygonType + offset_pol, inParam, inDepth);
@@ -380,6 +381,7 @@ bool DSF2Text(char ** inDSF, int n, const char * inFileName)
 		
 		count_ter = count_obj = count_pol = count_net = 0;
 	}
+	offset_ter = offset_obj = offset_pol = offset_net = 0;		// else the text of a later upload would use them too
 
 	if (strcmp(inFileName, "-"))
 		fclose(fi);
@@ -522,6 +524,7 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 	}
 
 	int		ptype, subtype, flags, depth = 99, param, filter;
+	vector<bool>	is_forest;				// for each POLYGON_DEF
 	double	lod_near, lod_far;
 
 	double	coords[10];
@@ -534,7 +537,12 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 			char * ptr = strip_and_clean(buf);
 				 if (!is_pipe && sscanf(ptr, "TERRAIN_DEF %[^\r\n]", prop_id) == 1)							cbs.AcceptTerrainDef_f(prop_id, writer);
 			else if (!is_pipe && sscanf(ptr, "OBJECT_DEF %[^\r\n]", prop_id) == 1)							cbs.AcceptObjectDef_f(prop_id, writer);
-			else if (!is_pipe && sscanf(ptr, "POLYGON_DEF %[^\r\n]", prop_id) == 1)							cbs.AcceptPolygonDef_f(prop_id, writer);
+			else if (!is_pipe && sscanf(ptr, "POLYGON_DEF %[^\r\n]", prop_id) == 1)
+			{
+				const int len = strlen(prop_id);
+				is_forest.push_back(len > 4 && !strcmp(prop_id + len - 4, ".for"));
+				cbs.AcceptPolygonDef_f(prop_id, writer);
+			}
 			else if (!is_pipe && sscanf(ptr, "NETWORK_DEF %[^\r\n]", prop_id) == 1)							cbs.AcceptNetworkDef_f(prop_id, writer);
 			else if (!is_pipe && sscanf(ptr, "RASTER_DEF %[^\r\n]", prop_id) == 1)							cbs.AcceptRasterDef_f(prop_id, writer);
 
@@ -568,7 +576,12 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 		else if (sscanf(ptr, "POLYGON_POINT %lf %lf %lf %lf %lf %lf %lf %lf", &coords[0], &coords[1], &coords[2], &coords[3], &coords[4], &coords[5], &coords[6], &coords[7])==depth)			cbs.AddPolygonPoint_f(coords, writer);
 		else if (!strncmp(ptr, "BEGIN_WINDING", strlen("BEGIN_WINDING")))					cbs.BeginPolygonWinding_f(writer);
 		else if (!strncmp(ptr, "END_WINDING", strlen("END_WINDING")))						cbs.EndPolygonWinding_f(writer);
-		else if (sscanf(ptr,"BEGIN_POLYGON %d %d %d", &ptype, &param, &depth)==3)			cbs.BeginPolygon_f(ptype, param, depth, writer);
+		else if (sscanf(ptr,"BEGIN_POLYGON %d %d %d", &ptype, &param, &depth)==3)
+		{
+			// Single trees with height and elevation. DSFLib's writer would take these for the handle of a curve, and move the trees.
+			const bool trees = !in_cbs && depth == 4 && param >> 8 == 2 && ptype >= 0 && ptype < is_forest.size() && is_forest[ptype];
+			cbs.BeginPolygon_f(ptype, param, trees ? 4 + 10 : depth, writer);
+		}
 		else if (sscanf(ptr,"BEGIN_POLYGON %d %d %d", &ptype, &param, &depth)==2)			cbs.BeginPolygon_f(ptype, param, 2, 	writer);
 		else if (!strncmp(ptr, "END_POLYGON", strlen("END_POLYGON")))						cbs.EndPolygon_f(writer);
 
@@ -608,8 +621,13 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 
 	if(!in_cbs)
 	{
-		DSFWriteToFile(inDSF, writer);
+		const bool written = DSFWriteToFile(inDSF, writer);
 		DSFDestroyWriter(writer);
+		if(!written)
+		{
+			fprintf(stdout, "ERROR: cannot write %s\n", inDSF);
+			return false;
+		}
 	}
 	return true;
 }

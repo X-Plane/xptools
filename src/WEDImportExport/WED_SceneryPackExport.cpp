@@ -87,7 +87,8 @@ static string escape(const string& str)
 	return result;
 }
 
-static void KmlExport(WED_Thing* root, const string& file)
+// Both return false if the file can't be written. Without shapes there is none.
+static bool KmlExport(WED_Thing* root, const string& file)
 {
 	vector<WED_ShapePlacement*> shapes;
 	CollectRecursive(root, back_inserter(shapes));
@@ -132,12 +133,15 @@ static void KmlExport(WED_Thing* root, const string& file)
 			}
 			fprintf(fo, "</Document>\n"
 			            "</kml>\n");
-			fclose(fo);
+			const bool ok = !ferror(fo);
+			return fclose(fo) == 0 && ok;
 		}
+		return false;
 	}
+	return true;
 }
 
-static void OsmExport(WED_Thing* root, const string& file)
+static bool OsmExport(WED_Thing* root, const string& file)
 {
 	vector<WED_ShapePlacement*> shapes;
 	CollectRecursive(root, back_inserter(shapes));
@@ -188,9 +192,12 @@ static void OsmExport(WED_Thing* root, const string& file)
 				fprintf(fo,			"  </way>\n");
 			}
 			fprintf(fo,				"</osm>\n");
-			fclose(fo);
+			const bool ok = !ferror(fo);
+			return fclose(fo) == 0 && ok;
 		}
+		return false;
 	}
+	return true;
 }
 
 
@@ -205,17 +212,21 @@ bool	WED_ExportPackToPath(WED_Thing * root, IResolver * resolver, const string& 
 	string	apt_dir = in_path + "Earth nav data";
 
 	FILE_make_dir_exist(apt_dir.c_str());
-	if (!WED_AptExport(root, apt.c_str()))
+	auto cannot_write = [&](const string& path)
 	{
-		error = "Could not write the file " + apt + ", please ensure you have enough space and sufficient permissions";
+		error = "Could not write the file " + path + ", please ensure you have enough space and sufficient permissions";
 		return false;
-	}
+	};
+	if (!WED_AptExport(root, apt.c_str()))
+		return cannot_write(apt);
 
 #if !GATEWAY_IMPORT_MODE
 	string kml = in_path + "doc.kml";
-	KmlExport(root, kml);
+	if (!KmlExport(root, kml))
+		return cannot_write(kml);
 	string osm = in_path + "doc.osm";
-	OsmExport(root, osm);
+	if (!OsmExport(root, osm))
+		return cannot_write(osm);
 #endif
 	return true;
 }

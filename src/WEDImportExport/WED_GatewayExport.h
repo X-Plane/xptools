@@ -53,6 +53,7 @@ enum GatewayUploadResult { upload_ready, upload_cancelled, upload_failed };		// 
 // Fills in missing metadata from the table of WED_ReadMetadataCSV as an undo step of its own, asks the user about warnings, and packs the airport. No command may be open.
 // The export target is as before afterwards, except when cancelled: then it stays on the Gateway, so that Validate shows the same problems.
 GatewayUploadResult	WED_MakeGatewayUpload(WED_Document * doc, WED_Airport * apt, const CSVParser::CSVTable& metadata, GatewayUpload& io, string& error);
+string	WED_WriteUploadTexts(const string& folder, const string& apt_name, const string& icao, const GatewayUpload& io);		// README.txt and COPYING. Returns the path of the one that can't be written, else nothing.
 int		WED_ReadUploadAnswer(const vector<char>& answer, string& error);		// the new scenery ID, or -1: then it may have arrived all the same
 extern const char * const kMayHaveArrived;
 // Both texts contain it if the airport may have arrived all the same. This one takes the server's text out of curl, so call it once.

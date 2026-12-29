@@ -320,3 +320,14 @@
 2026-12-29 | fix | Opening a document keeps a facade with two points also if its `.fac` is cut off, or a closed one now → wed-entities.md, decision 222
 2026-12-29 | fix | Review of the damaged `.agp` files: limits for a facade in one, facades keep their place in the memory, no read past the end of a file, a warning in Validate → wed-core-services.md, wed-validation.md, utils-platform-and-files.md, decisions 221 and 225, punch list
 2026-12-29 | fix | Panels: the width in the file has no say, all documents get their sizes for the window that they really have and only at the opening, tabs can be read at 1366 with every layout, only a changed layout is stored → wed-ui-panes.md, gui-framework.md, decision 174
+2026-12-29 | fix | Orthophotos exported as `.png` get their picture and `.pol`; before, both were missing without a word → bitmap-texture-and-ddstool.md, wed-import-export.md
+2026-12-29 | fix | A picture of an orthophoto that can't be written stops the export, and what is left of it goes; DDSTool reports such an error → wed-import-export.md, bitmap-texture-and-ddstool.md, decision 223, punch list
+2026-12-29 | fix | A `.pol` that can't be written stops the export, and no part of it stays → wed-import-export.md, punch list
+2026-12-29 | fix | The `.obj` of a terrain that can't be written stops the export; `XObj8Write` returns false then → wed-import-export.md, punch list
+2026-12-29 | fix | `doc.kml` or `doc.osm` that can't be written stops the export → wed-import-export.md, decision 223, punch list
+2026-12-29 | fix | An upload stops if `README.txt` or `COPYING` of its pack can't be written → wed-import-export.md, punch list
+2026-12-29 | fix | DSFTool says so and ends with 1 if the disk is full while it writes a DSF → dsf-library-and-dsftool.md, decision 223, punch list
+2026-12-29 | fix | A forest on elevations that can't be read stops the export, also if its terrain isn't exported → wed-import-export.md, decision 224; new on the punch list: trees outside of the elevations
+2026-12-29 | fix | The exported part of an orthophoto no longer replaces the user's picture if both names are one file → wed-import-export.md, decision 226
+2026-12-29 | fix | A tree outside of its terrain's elevations, or in a gap, stops the export before anything is written → wed-import-export.md, decision 227, punch list
+2026-12-29 | fix | Trees with heights have 4 numbers in the text of an upload, not 14, and DSFTool keeps them in place → dsf-library-and-dsftool.md, decision 228

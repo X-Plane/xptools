@@ -61,6 +61,7 @@
 #include "DEMDefs.h"
 
 #include "tesselator.h"
+#include <filesystem>
 #include <time.h>
 #include <sstream>
 #include <iostream>
@@ -179,20 +180,63 @@ static bool is_backout_path(const string& p)
 	return false;
 }
 
+static string cannot_write(const string& path)
+{
+	return "Could not write the file " + path + ", please ensure you have enough space and sufficient permissions";
+}
+
+static bool is_same_file(const string& a, const string& b)		// also through a link, as writing goes through it too
+{
+	std::error_code err;
+	return std::filesystem::equivalent(std::filesystem::u8path(a), std::filesystem::u8path(b), err);
+}
+
+// Where the picture and the .pol of a new orthophoto go in the package, without the extension. r: its image
+static string ortho_export_path(WED_DrapedOrthophoto* orth, IResolver* resolver, const string& pkg, DSF_export_info_t* export_info, const string& r)
+{
+	// can't use the image name any more to determine the .pol/.dds names, as the same image could be used for multiple Orthos.
+	// So we assume the 'Name" contains the image name plus some suffix to make it unique
+	string name;
+	orth->GetName(name);
+	string path(FILE_get_dir_name(r) + FILE_get_file_name_wo_extensions(name));
+
+	if (path.compare(0, 3, "DEV") == 0 && (path[3] == '/' || path[3] == '\\') )  // source img is in DEV folder (LR convention for non-installer source art)
+		path.erase(0, 4);
+
+	auto lower = [](string s)
+	{
+		for (auto& c : s)
+			c = c == '\\' ? '/' : tolower((unsigned char) c);
+		return s;
+	};
+	if (export_info->pictures.empty())
+	{
+		vector<WED_DrapedOrthophoto*> all;
+		CollectRecursive(WED_GetWorld(resolver), back_inserter(all), TakeAlways, TakeAlways, WED_DrapedOrthophoto::sClass);
+		for (auto o : all)
+			if (o->IsNew())
+			{
+				string image;
+				o->GetResource(image);
+				export_info->pictures.insert(lower(image));
+			}
+	}
+	// Upper and lower case can be the same file or not, only the disk knows
+	auto is_picture = [&](const string& file)
+	{
+		return file == r || is_same_file(pkg + file, pkg + r) || (export_info->pictures.count(lower(file)) && FILE_exists((pkg + file).c_str()));
+	};
+	while (is_picture(path + (gOrthoExport ? ".dds" : ".png")))
+		path += "_crop";
+	return path;
+}
 
 int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const string& pkg, DSF_export_info_t* export_info, string& r)
 {
 	string msg;
 	orth->GetName(msg);
 
-	// can't use the image name any more to determine the .pol/.dds names, as the same image could be used for multiple Orthos.
-	// So we assume the 'Name" contains the image name plus some suffix to make it unique
-
-	string relativePath(FILE_get_dir_name(r) + FILE_get_file_name_wo_extensions(msg));
-
-	if (relativePath.compare(0, 3, "DEV") == 0 && (relativePath[3] == '/' || relativePath[3] == '\\') )  // source img is in DEV folder (LR convention for non-installer source art)
-		relativePath.erase(0, 4);
-
+	string relativePath = ortho_export_path(orth, resolver, pkg, export_info, r);
 	string relativePathDDS = relativePath + ( gOrthoExport ? ".dds" : ".png");
 	string relativePathPOL = relativePath + ".pol";
 
@@ -208,12 +252,6 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 	string absPathDDS = pkg + relativePathDDS;
 	string absPathPOL = pkg + relativePathPOL;
 	FILE_make_dir_exist(FILE_get_dir_name(absPathDDS).c_str()); // if using the dev folder, non-DEV equivalent folder may not yet exist
-
-	if(absPathDDS == absPathIMG)
-	{
-		export_info->error = msg + "Output DDS file would overwrite source file, aborting DSF Export. Change polygon name.";
-		return -1;
-	}
 
 	Bbox2 UVbounds; orth->GetBounds(gis_UV, UVbounds);
 	Bbox2 UVbounds_used(0,0,1,1);                            // we may end up not using all of the texture
@@ -355,6 +393,7 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 				if (DDSheight >= DDSwidth) DDSheight = DDSwidth / 2;
 		}
 
+		bool written = false;
 		if (CreateNewBitmap(DDSwidth, DDSheight, imgInfo.channels, &DDSInfo) == 0)       // create array to hold upsized image
 		{
 			if(UVMwidth == DDSwidth && UVMheight == DDSheight)
@@ -373,10 +412,18 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 				if(DDSInfo.channels == 3)
 					ConvertBitmapToAlpha(&DDSInfo,false);
 				int BCMethod = hasPartialTransparency(&DDSInfo) ? 3 : 1;
-				WriteBitmapToDDS_MT(DDSInfo, BCMethod, absPathDDS.c_str(), mip_filter_box);
+				written = WriteBitmapToDDS_MT(DDSInfo, BCMethod, absPathDDS.c_str(), mip_filter_box) == 0;
 			}
 			else
-				WriteBitmapToPNG(&DDSInfo, absPathDDS.c_str(), NULL, 0, 2.2);
+				written = WriteBitmapToPNG(&DDSInfo, absPathDDS.c_str(), NULL, 0, 2.2) == 0;
+		}
+		if (!written)
+		{
+			// The next export would take a part of the file for a good one, as it is newer than the image. An old file that could not be opened stays.
+			if (FILE_date_cmpr(absPathIMG.c_str(), absPathDDS.c_str()) == dcr_secondIsNew)
+				FILE_delete_file(absPathDDS.c_str(), false);
+			export_info->error = cannot_write(absPathDDS);
+			return -1;
 		}
 	}
 	else if(date_cmpr_res == dcr_error)
@@ -388,7 +435,7 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 	if(!FILE_exists(absPathPOL.c_str()))
 	{
 		ImageInfo DDSInfo;
-		if(CreateBitmapFromDDS(absPathDDS.c_str(), &DDSInfo) == 0)
+		if((gOrthoExport ? CreateBitmapFromDDS(absPathDDS.c_str(), &DDSInfo) : CreateBitmapFromPNG(absPathDDS.c_str(), &DDSInfo, false, GAMMA_SRGB)) == 0)
 		{
 			Bbox2 b;
 			orth->GetBounds(gis_Geo, b);
@@ -399,8 +446,18 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 				false, false,
 				/*LAYER_GROUP*/ "beaches", +1,
 				/*LOAD_CENTER*/ (float) center.y(), (float) center.x(), (float) LonLatDistMeters(b.p1,b.p2), intmax2(DDSInfo.height,DDSInfo.width) };
-			WED_GetResourceMgr(resolver)->WritePol(absPathPOL, out_info);
+			const bool written = WED_GetResourceMgr(resolver)->WritePol(absPathPOL, out_info);
 			DestroyBitmap(&DDSInfo);
+			if (!written)
+			{
+				export_info->error = cannot_write(absPathPOL);
+				return -1;
+			}
+		}
+		else
+		{
+			export_info->error = "The file " + absPathDDS + " cannot be read. Delete it and export again.";
+			return -1;
 		}
 	}
 
@@ -962,7 +1019,7 @@ int WED_ExportTerrObj(WED_TerPlacement* ter, IResolver* resolver, const string& 
 		XObjCmd8 cmd;
 		if (ortho->IsNew())
 		{
-			ter_obj.texture = FILE_get_file_name_wo_extensions(orthoName) + (gOrthoExport ? ".dds" : ".png");
+			ter_obj.texture = FILE_get_file_name(ortho_export_path(ortho, resolver, pkg, export_info, orthoResource)) + (gOrthoExport ? ".dds" : ".png");
 			ter_obj.decal_lib = ortho->GetDecal();
 		}
 		else
@@ -1029,7 +1086,11 @@ int WED_ExportTerrObj(WED_TerPlacement* ter, IResolver* resolver, const string& 
 		char msg[100];
 		snprintf(msg, 99, "Created by WED " WED_VERSION_STRING " for %.8lf %.8lf", ter_box.centroid().x(), ter_box.centroid().y());
 
-		XObj8Write(objAbsPath.c_str(), ter_obj, msg);
+		if (!XObj8Write(objAbsPath.c_str(), ter_obj, msg))
+		{
+			export_info->error = cannot_write(objAbsPath);
+			return -1;
+		}
 		resource = objVPath;
 		rmgr->Purge(resource);
 

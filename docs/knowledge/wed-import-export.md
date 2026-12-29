@@ -250,8 +250,10 @@ from `sim/require_*` properties (`GetShowForObjID`/`GetShowForFacID`).
 Orthophoto export (`WED_ExportOrtho`) runs in the middle of DSF export for any
 `WED_DrapedOrthophoto` whose resource is still an image (`IsNew()`). It cuts the UV-bounded part
 of the source image into `<dir>/<polygon name>.dds` (or `.png` when `gOrthoExport` is 0),
+or `<polygon name>_crop` if that file is the source image itself or that of another orthophoto (`ortho_export_path`, decision 226; the `.pol` and a terrain's `.obj` use it too),
 regenerating only when the source image is not older than the output. It writes a `.pol`
-**only if none exists**, so later decal or other changes do not update an existing `.pol`. It then
+**only if none exists**, so later decal or other changes do not update an existing `.pol`. It needs the
+height of the picture for that, so a picture that is up to date but can't be read stops the export. It then
 temporarily rescales UVs inside a `StartOperation("Norm Ortho")` that the DSF exporter later
 `AbortOperation()`s. Because regeneration is keyed on file dates only, reshaping the polygon
 (new UV crop) with an unchanged source image leaves a stale DDS crop / `.pol` — on [the punch list](../bug-punch-list.md),
@@ -267,10 +269,14 @@ same file also holds `WED_ExportTerrObj` (terrain OBJ from DEM) and `DSF_export_
 "The scenery pack is not complete" and the object selected; `WED_MakeGatewayUpload` in its own `error`. Inside of the DSF export the text goes up in `DSF_export_info_t::error`.
 So don't call `DoUserAlert` for a new failure in there. What is wrong with an export that goes on is added to `DSF_export_info_t::warning`; it comes back in `error` too, with 0 or true
 (only a terrain whose orthophoto has its texture elsewhere). An upload ignores it, as the validation for the Gateway refuses local elevation files. `DSF_ExportAirportOverlay` sets `error` when it returns 0.
-- Reasons: an orthophoto or a terrain that can't be made, clamped points, a DSF or `apt.dat` that can't be written. DSFs from before the failure are on disk by then, beside an `apt.dat`, `doc.kml` and `doc.osm`
+- Reasons: an orthophoto or a terrain that can't be made, clamped points, or a file that can't be written (decision 223): a DSF, `apt.dat`, the picture and `.pol` of an orthophoto, the `.obj` of a terrain, `doc.kml`, `doc.osm`. DSFs from before the failure are on disk by then, beside an `apt.dat`, `doc.kml` and `doc.osm`
   from the last export, if any.
+- A forest of points on a terrain gets its heights from the terrain's elevation file. If that can't be read (decision 224), or has no height for one of the trees that a DSF can hold (decision 227), the export stops and
+  names both. `DSF_CheckTreeHeights` looks at all forests before the first file is written. Also if the terrain itself isn't exported:
+  `ters` in `WED_DSFExport.cpp` comes from the whole document, so in an upload the terrain may be outside of the airport.
+- An upload also stops if `README.txt` or `COPYING` can't be written (`WED_WriteUploadTexts`).
 - `WED_AptExport` returns false if the file can't be written, but true without a file if there is no visible airport.
-- Pictures, `.pol`, `.obj`, KML and OSM files that can't be written are still not noticed ([punch list](../bug-punch-list.md)).
+- What was written of a picture or `.pol` is deleted then. The next export would take it for a good one: a picture that is newer than the source image, and any `.pol`. An old picture that can't be opened stays.
 - Until 2026-12-26 failures got lost on the way up, and an airport went to the Gateway with a pack without `apt.dat`.
 
 **Gateway upload**: `WED_MakeGatewayUpload` does steps 2 to 6 without a window, `WED_SendToGateway` sends, `WED_ReadUploadAnswer` and `WED_UploadErrorText` read what comes back.
