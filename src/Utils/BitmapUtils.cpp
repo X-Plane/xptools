@@ -1300,7 +1300,8 @@ int		WriteBitmapToPNG(const struct ImageInfo * inImage, const char * inFilePath,
 
 	png_set_bgr(png_ptr);
 
-	png_set_PLTE(png_ptr, info_ptr, (png_colorp) inPalette, inPaletteLen);
+	if(inPalette)						// for libpng an empty one is an error
+		png_set_PLTE(png_ptr, info_ptr, (png_colorp) inPalette, inPaletteLen);
 
     png_set_IHDR(png_ptr, info_ptr, inImage->width, inImage->height, 8,
     	(inImage->channels == 1) ? (inPalette ? PNG_COLOR_TYPE_PALETTE : PNG_COLOR_TYPE_GRAY) :

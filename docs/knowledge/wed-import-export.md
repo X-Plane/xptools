@@ -251,7 +251,8 @@ Orthophoto export (`WED_ExportOrtho`) runs in the middle of DSF export for any
 `WED_DrapedOrthophoto` whose resource is still an image (`IsNew()`). It cuts the UV-bounded part
 of the source image into `<dir>/<polygon name>.dds` (or `.png` when `gOrthoExport` is 0),
 regenerating only when the source image is not older than the output. It writes a `.pol`
-**only if none exists**, so later decal or other changes do not update an existing `.pol`. It then
+**only if none exists**, so later decal or other changes do not update an existing `.pol`. It needs the
+height of the picture for that, so a picture that is up to date but can't be read stops the export. It then
 temporarily rescales UVs inside a `StartOperation("Norm Ortho")` that the DSF exporter later
 `AbortOperation()`s. Because regeneration is keyed on file dates only, reshaping the polygon
 (new UV crop) with an unchanged source image leaves a stale DDS crop / `.pol` — on [the punch list](../bug-punch-list.md),

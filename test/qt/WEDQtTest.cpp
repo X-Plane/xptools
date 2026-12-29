@@ -1431,6 +1431,7 @@ private Q_SLOTS:
 #include "WED_DSFImport.h"
 #include "WED_DrapedOrthophoto.h"
 #include "WED_ExclusionZone.h"
+#include "WED_TerPlacement.h"
 #include "WED_FacadeNode.h"
 #include "WED_FacadePlacement.h"
 #include "WED_ForestPlacement.h"
@@ -9214,6 +9215,40 @@ private Q_SLOTS:
 			QCOMPARE(last(), QStringList({ "+40-080/+42-072.dsf", next }));
 			QVERIFY(ReadAll((nav + "apt.dat").toStdString()).contains("XTST"));
 		}
+#endif
+	}
+
+	void polOfPng()													// without it X-Plane shows no orthophoto
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget, ortho = gOrthoExport] { gExportTarget = before; gOrthoExport = ortho; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		gExportTarget = wet_xplane_1200;
+		gOrthoExport = 0;
+		const string package = gPackageMgr->ComputePath(doc.name, "");
+		QImage picture(64, 128, QImage::Format_RGB32);
+		picture.fill(Qt::darkGreen);
+		for (int x = 0; x < 64; ++x) for (int y = 0; y < 30; ++y) picture.setPixelColor(x, y, Qt::red);
+		QVERIFY(picture.save(QString::fromStdString(package) + "source.bmp"));
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), QByteArray(kPhoto).replace("photo.png", "source.bmp").constData()), string());
+		QVERIFY(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));
+		const QImage written(QString::fromStdString(package) + "photo.png");
+		QCOMPARE(written.size(), picture.size());
+		QVERIFY(written.pixelColor(20, 10) == QColor(Qt::red) && written.pixelColor(20, 100) == QColor(Qt::darkGreen));
+		const QByteArray pol = ReadAll(package + "photo.pol");
+		QVERIFY2(pol.contains("TEXTURE_NOWRAP photo.png") && QRegularExpression("LOAD_CENTER .* 128\\s").match(pol).hasMatch(), pol.isEmpty() ? "there is no .pol" : pol.constData());
+
+		// One that can't be read. It isn't older than its source, so it isn't written again.
+		QVERIFY(QFile::remove(QString::fromStdString(package) + "photo.pol"));
+		QFile png(QString::fromStdString(package) + "photo.png");
+		QVERIFY(png.open(QIODevice::WriteOnly) && png.write("no picture") > 0);
+		png.close();
+		std::filesystem::last_write_time(std::filesystem::u8path(package + "photo.png"), std::filesystem::file_time_type::clock::now() + std::chrono::hours(1));
+		QVERIFY(!WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY2(sAlerts[0].contains("photo.png") && sAlerts[0].contains("not complete"), qPrintable(sAlerts[0]));
 #endif
 	}
 

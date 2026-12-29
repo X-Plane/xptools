@@ -388,7 +388,7 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 	if(!FILE_exists(absPathPOL.c_str()))
 	{
 		ImageInfo DDSInfo;
-		if(CreateBitmapFromDDS(absPathDDS.c_str(), &DDSInfo) == 0)
+		if((gOrthoExport ? CreateBitmapFromDDS(absPathDDS.c_str(), &DDSInfo) : CreateBitmapFromPNG(absPathDDS.c_str(), &DDSInfo, false, GAMMA_SRGB)) == 0)
 		{
 			Bbox2 b;
 			orth->GetBounds(gis_Geo, b);
@@ -401,6 +401,11 @@ int WED_ExportOrtho(WED_DrapedOrthophoto* orth, IResolver* resolver, const strin
 				/*LOAD_CENTER*/ (float) center.y(), (float) center.x(), (float) LonLatDistMeters(b.p1,b.p2), intmax2(DDSInfo.height,DDSInfo.width) };
 			WED_GetResourceMgr(resolver)->WritePol(absPathPOL, out_info);
 			DestroyBitmap(&DDSInfo);
+		}
+		else
+		{
+			export_info->error = "The file " + absPathDDS + " cannot be read. Delete it and export again.";
+			return -1;
 		}
 	}
 

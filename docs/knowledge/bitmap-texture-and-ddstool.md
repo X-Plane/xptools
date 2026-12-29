@@ -53,6 +53,10 @@ RGBA with the top row first, and nothing swaps it back. Both current callers (DD
 image, copy it first. The legacy `WriteBitmapToDDS` swaps back only under `#if !WED`. It asserts
 `channels == 4` and assumes `pad == 0`.
 
+### `WriteBitmapToPNG` takes no empty palette
+For libpng 1.6 a palette without colours is an error, and `my_error` says nothing. So `png_set_PLTE` is only called with a palette. Until 2026-12-29 it always was: no PNG
+could be written, and with "Export orthophotos as .dds" off, orthophotos were exported without picture and `.pol`. The same went for `--quilt` of DDSTool.
+
 ### Two DDS writers, two numbering schemes
 - `WriteBitmapToDDS(img, dxt, ...)` takes `dxt` = 1, 3 or 5 (the DXT number). Nothing in
   WED or DDSTool calls it any more.

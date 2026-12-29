@@ -316,3 +316,4 @@
 2026-12-29 | fix | "Upgrade Jetways" and the export for the Gateway keep a jetway `.agp` with a missing object → wed-core-services.md, wed-import-export.md, decision 221, punch list
 2026-12-29 | fix | Opening a document keeps a facade with two points also if its `.fac` is cut off, or a closed one now → wed-entities.md, decision 222
 2026-12-29 | fix | Review of the damaged `.agp` files: limits for a facade in one, facades keep their place in the memory, no read past the end of a file, a warning in Validate → wed-core-services.md, wed-validation.md, utils-platform-and-files.md, decisions 221 and 225, punch list
+2026-12-29 | fix | Orthophotos exported as `.png` get their picture and `.pol`; before, both were missing without a word → bitmap-texture-and-ddstool.md, wed-import-export.md
