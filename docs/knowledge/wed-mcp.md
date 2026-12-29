@@ -24,6 +24,9 @@ compiled into every build, Release included.
   lock, so a job never runs after the agent has been told it didn't. Once a job starts it runs to completion.
 - **Async tools** (e.g. `close_document`, which waits for `AsyncDestroy`) finish later through `WED_MCP_RunLater`.
   That runs a continuation on each server tick. The job stays "current" and holds the queue until it replies.
+- **A job goes on for two ticks after the tool's reply** (`SETTLE_TICKS`), and only then the agent gets the result. WED does
+  some things only from the event loop, such as saving a typed value when the selection changes, or opening the file picker of a
+  property, and they can ask something. That is the tool's question too. So each call takes about 20 ms longer than its tool.
 
 ### Transport and lifecycle
 
@@ -31,8 +34,8 @@ compiled into every build, Release included.
   kernel then load-balances requests between the two processes. That produced impossible test results
   ("shutting_down" from a WED that wasn't quitting). `WED_MCPServer::Start` replaces the socket options:
   `SO_REUSEADDR` on POSIX, `SO_EXCLUSIVEADDRUSE` on Windows.
-- **If the bind fails, WED exits with code 2**, logs to stderr, and writes no prefs. It shows no alert, because the
-  hooks aren't installed yet and a modal would hang a script.
+- **If the bind fails, WED exits with code 2**, logs to stderr, and writes no prefs. It shows no alert, because no
+  tool is running that could answer it, and a modal would hang a script.
 - **Origin check.** Any request whose `Origin` header isn't localhost gets 403. That blocks DNS rebinding from
   browser pages. The server sends no CORS headers. X-Plane's MCP sends `*` and doesn't check Origin; don't copy that.
 - **Protocol.** Streamable HTTP with plain JSON responses: no SSE, no sessions.
@@ -40,11 +43,19 @@ compiled into every build, Release included.
   - `initialize` echoes the client's version if it is one we accept.
   - All server state is main-thread only, except the tool table, which is immutable after construction.
 
-### Modals are answered automatically (`WED_MCPHeadless`)
+### Modals are answered automatically, but only those of tools (`WED_MCPHeadless`)
 
 - `gPlatformModalHooks` (`Utils/PlatformUtils.h`) redirects `DoUserAlert`, `ConfirmMessage`, `DoSaveDiscardDialog` and
   both file pickers. Each dialog is logged and reported in the tool result as an extra
   `alerts: [...]` text item.
+- **The hooks are there only while a job is current:** from the start of its tool until the result is delivered, continuations included. A person can use the
+  same WED by hand, and sees all other dialogs as in any WED. They take no answer that an agent has queued: a "discard" would lose the person's work.
+  - While such a dialog is open, tools get `busy` after 10 s, and `ping` answers.
+  - What a person does in the short time while a job is current is still answered automatically.
+  - If a tool opens a window that asks something later, after a click of the user, that is the user's.
+  - A new tool that causes something more than two ticks later has to stay current until then: `WED_MCP_RunLater`.
+- **Nobody answers what WED asks between jobs.** Two cases can block a run without a person: `--package` with a package that asks something (a backup, a
+  newer version), so use `open_package`; and an assert that fails in a timer or while WED draws.
 - **Defaults never destroy work:**
   - alert → OK
   - confirm → cancel
@@ -56,8 +67,6 @@ compiled into every build, Release included.
   label only its own; another label counts as cancel. So for the import of exported files queue "Yes", not "proceed": a package with
   `earth.wed.bak.xml` and no `earth.wed.xml` asks "Open backup" (proceed), "Start empty" (option) or cancel first. For its import
   queue "Start empty", then "Yes". Without an answer it doesn't open, and the message of `open_failed` has the question. The questions and answers are in the tool result.
-- **The hooks install only after the server starts.** Asserts that fire earlier, such as the DEV command-table check,
-  still show a real modal.
 - **WED's own non-OS dialog windows are not intercepted.** That covers the imports, the metadata update,
   the results of a validation and the Gateway dialogs, all of them Qt dialogs. Tools must avoid code paths that open them: nothing answers them, though
   the alerts, questions and file pickers that they open are answered. The results of a validation

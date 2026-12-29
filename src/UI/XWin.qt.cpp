@@ -161,6 +161,7 @@ XWinQtImpl::XWinQtImpl(XWin * inOwner, int default_dnd, const char * title, int 
 
 	connect(&timer, &QTimer::timeout, this, [this] { XWinQtKeep keep(this); if (owner && ready) owner->Timer(); });
 
+	setDockOptions(dockOptions() | QMainWindow::AllowNestedDocks);		// panels can be dropped beside each other too
 	SetContent(new XWinQtPlain);
 	SetSize(width, height);
 	if (attributes & xwin_style_modal)
@@ -768,6 +769,7 @@ void	XWinQtImpl::SendKey(uint32_t ch, int vk, int flags)
 	if (!owner || owner->KeyPressed(ch, vk, flags, 0) || !owner) return;
 	if (ch == '=')		owner->MouseWheel(mouse[0], mouse[1], 1, 0);
 	else if (ch == '-')	owner->MouseWheel(mouse[0], mouse[1], -1, 0);
+	else if (vk == GUI_VK_TAB && !(flags & (gui_ControlFlag | gui_OptionAltFlag))) focusNextPrevChild(!(flags & gui_ShiftFlag));	// as in QWidget::event
 }
 
 static vector<string>	LocalFiles(const QMimeData * data)

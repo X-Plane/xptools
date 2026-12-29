@@ -18,10 +18,27 @@
 #include <QOpenGLWidget>
 #include <QPixmap>
 #include <QPointer>
+#include <QStyleHints>
 #include <QTabBar>
 #include <QToolBar>
 #include <QToolButton>
 #include <QWindow>
+
+// Tab for a window with panels, else as Qt's own. That one
+// - also stops at a container with a focus proxy. Our panels have one, for clicks: their list. So Tab would go to the list at once, past the search field above it.
+// - goes through the widgets of floating panels too, but the keyboard stays with the window that has it. So the next Tab would begin at the same widget again.
+static bool	FocusNextIn(QWidget * window, bool next)
+{
+	const int policy = QGuiApplication::styleHints()->tabFocusBehavior() == Qt::TabFocusAllControls ? Qt::TabFocus : Qt::StrongFocus;		// as Qt
+	QWidget * from = window->focusWidget() ? window->focusWidget() : window;
+	for (QWidget * w = from; (w = next ? w->nextInFocusChain() : w->previousInFocusChain()) != from; )
+		if (w->window() == window && (w->focusPolicy() & policy) == policy && !w->focusProxy() && w->isVisibleTo(window) && w->isEnabled())
+		{
+			w->setFocus(next ? Qt::TabFocusReason : Qt::BacktabFocusReason);
+			return true;
+		}
+	return false;
+}
 
 // On Wayland, Qt moves a panel with a drag, so a nested event loop runs inside one of these events. Elsewhere this does no harm.
 class XWinQtDock : public QDockWidget {
@@ -46,9 +63,15 @@ protected:
 		}
 		return result;
 	}
+	bool	focusNextPrevChild(bool next) override		{ return isWindow() ? FocusNextIn(this, next) : QDockWidget::focusNextPrevChild(next); }
 private:
 	XWinQtImpl *	mImpl;
 };
+
+bool	XWinQtImpl::focusNextPrevChild(bool next)
+{
+	return panels.empty() ? QMainWindow::focusNextPrevChild(next) : FocusNextIn(this, next);
+}
 
 XWinQtImpl *	XQt_WindowAround(QWidget * widget)
 {

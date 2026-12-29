@@ -357,3 +357,7 @@
 2026-12-29 | fix | Import Scenery works if the folder "Earth nav data" itself is picked → WED_SceneryImport.cpp
 2026-12-29 | fix | DSFLib: a right MD5 at the end of a file no longer hides a broken last atom; only a second MD5 right behind the first counts → decision 229
 2026-12-29 | update | File pickers on Linux are the desktop's own, through its portal; one function for the colours of GNOME and of KDE without any; Qt's own picker if the portal is missing, slow or fails → gui-framework.md, decision 260
+2026-12-29 | fix | With `--mcp` WED answers only the dialogs that tools cause. The user's are shown, and take no queued answer → wed-mcp.md, decision 240
+2026-12-29 | update | Table of properties: cells that open a list show an arrow, and Return, F4 and Alt+Down open it on all systems → wed-ui-panes.md, decision 241
+2026-12-29 | update | Tab goes through all panels and the map; the table of properties, the map and floating panels hold it up no more → gui-framework.md, wed-ui-panes.md, decision 242
+2026-12-29 | update | Panels can be put beside each other → gui-framework.md, decision 243

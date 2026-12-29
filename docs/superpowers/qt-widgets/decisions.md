@@ -2065,3 +2065,40 @@ Decision 210 adds the file that WED may not replace.
 - **Why the export doesn't ask:** it would have to remember the files over saving and opening, in the document or by reading all DSFs again. The message comes when the user learns of the damage.
 - **What the export does there:** it replaces `+xx+yyy.dsf` if the document has something in that tile, and leaves it alone otherwise. It only deletes files that this document has exported itself.
 - **Reverse:** `refused` and `replaced` in `DSF_LeftOut`, `check` in `WED_SceneryImport.cpp`.
+
+## 240. With the MCP server on, only the dialogs of tools are answered automatically (2026-12-29, user's review)
+
+- **Question:** WED with `--mcp` answered all dialogs, also those of a person at the same WED. Closing a changed package did nothing, and a "discard" that an agent had queued would have lost the changes.
+- **Choice:** a dialog is the tool's while its job is current. All others are shown and take no queued answer. A job goes on for two ticks of the timer (20 ms) after the tool's reply, as some
+  tools cause a dialog only from the event loop.
+- **No switch for runs without a person:** no tool needs one. What can still wait for a person: `--package` with a package that asks something, and failed asserts between two tools. Tools say "busy" then.
+- **Stays:** what a person does just while a tool runs is answered automatically.
+- **Reverse:** call `WED_MCPHeadless_Install` in `WED_MCP_Start` and `WED_MCPHeadless_Remove` in `WED_MCP_Stop`, not for each job in `WED_MCPServer.cpp`.
+
+## 241. Lists in the properties can be seen, and opened with the keyboard (2026-12-29, user's review)
+
+- **Question:** nothing showed which cells open a list, and Return, F4 and Alt+Down did nothing on Windows and Linux.
+- **The arrow** is the style's own, at the right of each cell that opens a list, always. The value is cut before it. The old WED had an arrow at the same cells. Taxi signs have none, as before: they open an editor, not a list.
+- **The keys** are those of a combo box: Return, Enter, Space, F4 and Alt+Down, on all systems. F2 and letters as before (153).
+- **Only for lists:** on a text or a number Return still begins an edit only on the Mac. That is Qt's default for all its tables, and not WED's choice.
+- **Return with Ctrl or Alt** opens no list on Windows and Linux. It means "for all selected objects", at the end of an edit.
+- **A held key** does nothing more once the list is open. With Qt's own combo box a held F4 opens and closes it in turns.
+- **Reverse:** `WED_PropertyDelegate::paint` and what `initStyleOption` cuts, for the arrow; `WED_PropertyView::keyPressEvent` for the keys. Both in `WED_PropertyDelegate.qt.cpp`.
+
+## 242. Tab goes through all panels and the map (2026-12-29, user's review)
+
+- **Question:** Tab went from cell to cell in the properties, and from the last to the first, so one couldn't get back to the hierarchy. The map kept every Tab too, though it has no use for it.
+- **Choice:** without an open field, Tab and Shift+Tab leave the table. The arrows go from cell to cell. In an open field Tab still saves and goes to the next cell, as in the old WED.
+- **The ring:** map, search, list of libraries and tree of the library, search and tree of the hierarchy, mode tabs, table (or texture editor), then the titles of panels that are behind each other, map. Panels that are closed or behind another one are left out.
+- **Tab of our own in a window with panels:** Qt's went past the search fields, as the panels have a focus proxy for clicks. It is Qt's order, without the widgets that have a proxy.
+- **The map takes part:** its tools have keys, and else one would get there only with the mouse. It doesn't show that it has the keyboard; it didn't before either.
+- **A floating panel** has a ring of its own, and Tab in the main window leaves it out, as with any two windows. Qt's own Tab gets stuck there.
+- **On a Mac** the system's setting for keyboard navigation counts. By default Tab goes to texts and lists only.
+- **Reverse:** `setTabKeyNavigation` in `WED_PropertyView`; the last line of `XWinQtImpl::SendKey`; `FocusNextIn` in `XWinPanels.qt.cpp`.
+
+## 243. Panels can be put beside each other (2026-12-29, user's review)
+
+- **Question:** two panels at one side could only be below each other, or tabs. Is more than Qt's `AllowNestedDocks` needed?
+- **Choice:** no, that option is all. Stored layouts, Restore Frames, the strip and the room for the map work with it as they are.
+- **What changes for a user:** over a panel there are more places to drop another one: at each edge it goes beside, above or below it, and in the middle it becomes a tab.
+- **Reverse:** `setDockOptions` in `XWin.qt.cpp`.

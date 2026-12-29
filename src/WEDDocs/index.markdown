@@ -164,7 +164,7 @@ The line above the list shows the version information from the last time X-Plane
 7. Attributes Pane - properties of items selected in the Map / Hierachy pane
 8. Editing Tabs
 
-All panes are user adjustable in size by dragging the dividers in between them. The library with its preview, the hierarchy and the properties (labeled 1+2 and 6-8 in [Figure 3](#wedwindow)) are panels: drag one by its title to another side of the window, onto another panel to have both behind tabs, or out of the window.
+All panes are user adjustable in size by dragging the dividers in between them. The library with its preview, the hierarchy and the properties (labeled 1+2 and 6-8 in [Figure 3](#wedwindow)) are panels: drag one by its title to another side of the window, onto another panel to have both behind tabs, to an edge of another panel to have it beside, above or below that one, or out of the window.
 
 To get more room for the map, hide a panel with the button in its title or with its button in the strip at the edge of the window. The button in the strip shows it again. "Restore Frames" in the View menu shows all panels again, at the place where they were at first and with sizes for the window as it is now.
 
@@ -381,6 +381,10 @@ To delete entities, select them in the hierarchy and press the Backspace or Dele
 <p class="cap"><strong>Figure 6</strong>: The editing tabs and attributes pane in WED</p>
 
 The attributes pane, numbered 7 in [Figure 3](#wedwindow) and seen in [Figure 6][40], contains a number of editing tabs, which allow for editing of elements based on their type. The first tab, labeled Selection, shows in full detail whatever scenery element is currently selected. Because of this, it changes the properties displayed in order to match the currently selected element.
+
+A property with a small arrow at its right has a list of choices. Click it to open the list, or go there with the arrow keys and press Return, Space, F4 or Alt+Down (Option+Down on a Mac). In the list, the arrow keys and letters mark a choice, Return picks it, and Escape closes the list without a change.
+
+The Tab key goes from the properties to the next part of the window, and Shift+Tab goes back. While you are typing a value, Tab goes to the next property instead.
 
 ### The Editing Tabs ###
 

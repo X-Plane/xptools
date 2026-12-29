@@ -16,7 +16,9 @@
 #include <climits>
 #include <cmath>
 #include <cstdarg>
+#include <future>
 #include <limits>
+#include <sstream>
 #include <QRegularExpression>
 #include <QtTest>
 #include <QAbstractItemModelTester>
@@ -1484,6 +1486,8 @@ private Q_SLOTS:
 #include "WED_Group.h"
 #include "WED_GroupCommands.h"
 #include "WED_MCPDocJson.h"
+#include "WED_MCPHeadless.h"
+#include "WED_MCPServer.h"
 #include "WED_MetaDataDefaults.h"
 #include "WED_Menus.h"
 #include "WED_MapPane.h"
@@ -1656,6 +1660,59 @@ static WED_file_cache_response	Loading(float progress)
 {
 	return WED_file_cache_response(progress, "", cache_error_type_none, "", cache_status_downloading);
 }
+
+#if HAS_GATEWAY
+// The MCP server in this WED, and a client for it. While it lives, what no tool has caused shows a real dialog.
+struct MCP {
+	int		port = 0;
+
+	MCP(WED_StartWindow * start)
+	{
+		gPlatformModalHooks = nullptr;
+		for (int n = 0; n < 20 && !port; ++n)
+		{
+			httplib::Server probe;									// for a number that is free: WED must be told one
+			const int wanted = probe.bind_to_any_port("127.0.0.1");
+			probe.stop();
+			if (WED_MCP_Start(wanted, start)) port = wanted;
+		}
+	}
+	~MCP()
+	{
+		WED_MCP_Stop();
+		WED_MCPHeadless_AddAnswers(Json::Value(Json::arrayValue), true);		// none are left for the next one
+		gPlatformModalHooks = &kHooks;
+	}
+	Json::Value	Ask(const char * method, const string& params) const		// events go on meanwhile
+	{
+		std::future<string> answer = std::async(std::launch::async, [this, body = string(R"({"jsonrpc": "2.0", "id": 1, "method": ")") + method + R"(", "params": )" + params + "}"]
+		{
+			httplib::Client client("127.0.0.1", port);
+			client.set_read_timeout(30);
+			httplib::Result res = client.Post("/mcp", body, "application/json");
+			return res ? res->body : string();
+		});
+		if (!QTest::qWaitFor([&] { return answer.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }, 40000)) WED_MCP_Stop();
+		Json::Value json;
+		std::istringstream(answer.get()) >> json;
+		return json["result"];
+	}
+	// The JSON of the result, with the dialogs that WED has answered as "alerts"
+	Json::Value	Call(const string& tool, const string& arguments = "{}") const
+	{
+		Json::Value json;
+		const Json::Value result = Ask("tools/call", R"({"name": ")" + tool + R"(", "arguments": )" + arguments + "}");
+		for (const Json::Value& item : result["content"])
+		{
+			const string text = item["text"].asString();
+			if (text.find("alerts: ") == 0)	std::istringstream(text.substr(8)) >> json["alerts"];
+			else							std::istringstream(text) >> json;
+		}
+		return json;
+	}
+	int		Queued(void) const		{ return Call("get_state")["pending_dialog_answers"].size(); }
+};
+#endif
 
 // From GUI coordinates to those of the QWindow, which has the menu bar too
 static QPoint	FromGUI(XWin * w, int x, int y)
@@ -2084,6 +2141,23 @@ struct Panels {
 // On the Mac what is picked from a list blinks before QComboBox::hidePopup closes it
 struct Blinking : QProxyStyle {
 	int	styleHint(StyleHint h, const QStyleOption * o, const QWidget * w, QStyleHintReturn * r) const override { return h == SH_Menu_FlashTriggeredItem ? 1 : QProxyStyle::styleHint(h, o, w, r); }
+};
+
+// Notes the arrows and the cells that a view draws
+struct ArrowsAndCells : QProxyStyle {
+	mutable vector<QRect>					arrows;
+	mutable vector<QStyleOptionViewItem>	cells;
+	void	drawPrimitive(PrimitiveElement e, const QStyleOption * o, QPainter * p, const QWidget * w) const override
+	{
+		if (e == PE_IndicatorArrowDown) arrows.push_back(o->rect);
+		QProxyStyle::drawPrimitive(e, o, p, w);
+	}
+	void	drawControl(ControlElement e, const QStyleOption * o, QPainter * p, const QWidget * w) const override
+	{
+		if (e == CE_ItemViewItem)
+			if (const QStyleOptionViewItem * cell = qstyleoption_cast<const QStyleOptionViewItem *>(o)) cells.push_back(*cell);
+		QProxyStyle::drawControl(e, o, p, w);
+	}
 };
 
 // Gives the keyboard to a window, or with null to another program
@@ -18568,7 +18642,6 @@ private Q_SLOTS:
 					doc.Key(key, key == Qt::Key_Tab ? Qt::NoModifier : Qt::ShiftModifier);
 					QWidget * now = im->focusWidget();
 					QVERIFY2(now && !tree.dock->isAncestorOf(now), now ? now->metaObject()->className() : "nowhere");
-					if (now == im->content) lib->setFocus();		// it keeps Tab for WED
 				}
 			lib->setFocus();
 			doc.Key(Qt::Key_Delete);
@@ -23485,6 +23558,187 @@ private Q_SLOTS:
 	}
 	#define SETS(doc)	do { WithSets(doc); if (QTest::currentTestFailed()) return; } while (0)
 
+	// One of each kind of list: a choice, a road, a line, and several choices
+	void	WithLists(Doc& doc)								// needs ROADS_LIBRARY
+	{
+		WithSets(doc);
+		if (!QTest::currentTestFailed()) QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ThingsToChoose().c_str()), string());
+	}
+	#define LISTS(doc)	do { WithLists(doc); if (QTest::currentTestFailed()) return; } while (0)
+
+	void arrowsOfLists()									// each cell that opens a list has one, and its value ends before it
+	{
+		ExtraLibrary lib(ROADS_LIBRARY);
+		Doc doc;
+		LISTS(doc);
+		SelectThings(doc, { "09/27", "Road", "Lined", "Zone", "Hangar" });
+		ArrowsAndCells style;
+		PropertyTable t(doc, QSize(900, 400));
+		t.table->setStyle(&style);
+		SHOW(t);
+		set<int> kinds;
+		int cut = 0, pictures = 0;
+		for (int width : { 200, 60 })
+		{
+			for (int column = 0; column < t.model->columnCount(); ++column) t.table->setColumnWidth(column, width);
+			QTest::qWait(20);								// for the scroll bar
+			for (int column = 0; column < t.model->columnCount(); ++column)
+				for (int row = 0; row < t.model->rowCount(); ++row)
+				{
+					const QModelIndex at = t.model->index(row, column);
+					WED_PropertyCell cell;
+					if (!t.model->GetCell(at, cell)) continue;
+					const auto kind = cell.info.prop_kind;
+					const bool list = cell.can_edit && (kind == prop_Enum || kind == prop_EnumSet || kind == prop_RoadType);
+					t.table->scrollTo(at);
+					style.arrows.clear();
+					style.cells.clear();
+					t.table->viewport()->grab();
+					const QRect all = t.table->visualRect(at);
+					vector<QRect> arrows;
+					for (const QRect& arrow : style.arrows)
+						if (all.intersects(arrow)) arrows.push_back(arrow);
+					const string what = t.model->GetName(row) + " of " + std::to_string(column) + ": " + std::to_string(arrows.size()) + (list ? " for a list" : "");
+					QVERIFY2(arrows.size() == (list ? 1u : 0u), what.c_str());
+					if (!list) continue;
+					QVERIFY2(all.contains(arrows[0]) && arrows[0].center().x() > all.right() - 20 && qAbs(arrows[0].center().y() - all.center().y()) <= 1, what.c_str());
+					kinds.insert(kind == prop_EnumSet ? 1000 + cell.info.exclusive : int(kind));
+					const auto drawn = std::find_if(style.cells.begin(), style.cells.end(), [&](const QStyleOptionViewItem& o) { return o.rect == all; });
+					QVERIFY2(drawn != style.cells.end(), what.c_str());
+					const QString full = at.data().toString();
+					const int right = drawn->features & QStyleOptionViewItem::HasDecoration ? style.subElementRect(QStyle::SE_ItemViewItemDecoration, &*drawn, t.table).left() + drawn->decorationSize.width()
+						: style.subElementRect(QStyle::SE_ItemViewItemText, &*drawn, t.table).left() + drawn->fontMetrics.horizontalAdvance(drawn->text);
+					QVERIFY2(right <= arrows[0].left(), what.c_str());
+					QVERIFY2(drawn->text == full || (drawn->text.endsWith(QChar(0x2026)) && full.startsWith(drawn->text.chopped(1))), what.c_str());
+					cut += drawn->text != full;
+					pictures += drawn->features.testFlag(QStyleOptionViewItem::HasDecoration);
+				}
+		}
+		QCOMPARE(kinds, set<int>({ prop_Enum, prop_RoadType, 1000, 1001 }));
+		QVERIFY(cut > 0 && pictures > 0);
+
+		// A column that is made as wide as its texts has room for the arrow too
+		const QModelIndex surface = t.Find("Surface", t.model->Find(doc.Find("09/27")->GetID(), "Surface").column());
+		t.table->resizeColumnToContents(surface.column());
+		t.table->scrollTo(surface);
+		for (int row = 0; row < t.model->rowCount(); ++row)
+		{
+			const QModelIndex at = t.model->index(row, surface.column());
+			t.table->scrollTo(at);
+			style.cells.clear();
+			t.table->viewport()->grab();
+			for (const QStyleOptionViewItem& o : style.cells)
+				if (o.rect == t.table->visualRect(at)) QCOMPARE(o.text, at.data().toString());
+		}
+
+		// The arrow takes no click away
+		t.table->setColumnWidth(surface.column(), 200);
+		t.table->scrollTo(surface);
+		const QRect cell = t.table->visualRect(surface);
+		QVERIFY(t.Lists([&] { QTest::mouseClick(t.window.windowHandle(), Qt::LeftButton, Qt::NoModifier, t.table->viewport()->mapTo(&t.window, QPoint(cell.right() - 8, cell.center().y()))); }));
+		QCOMPARE(t.Current(), string("Surface"));
+		t.ListKey(Qt::Key_Escape);
+		QVERIFY(t.IsClosed());
+	}
+
+	void keysOpenLists_data()
+	{
+		QTest::addColumn<QString>("name");
+		QTest::addColumn<QString>("thing");
+		QTest::addColumn<int>("key");
+		QTest::addColumn<int>("with");
+		QTest::addColumn<QString>("typed");
+		const std::pair<const char *, std::pair<const char *, const char *>> kinds[] = { { "choice", { "Surface", "09/27" } }, { "road", { "Type", "Road" } }, { "line", { "Line Attributes", "Lined" } },
+			{ "several", { "Exclusions", "Zone" } } };
+		struct { const char * name; Qt::Key key; int with; const char * typed; } keys[] = { { "Return", Qt::Key_Return, Qt::NoModifier, "\r" }, { "Enter", Qt::Key_Enter, Qt::KeypadModifier, "\r" },
+			{ "Space", Qt::Key_Space, Qt::NoModifier, " " }, { "F4", Qt::Key_F4, Qt::NoModifier, "" }, { "Alt+Down", Qt::Key_Down, Qt::AltModifier, "" } };
+		for (auto& [kind, what] : kinds)
+			for (auto& k : keys) QTest::addRow("%s, %s", kind, k.name) << what.first << what.second << int(k.key) << k.with << k.typed;
+	}
+	void keysOpenLists()									// on a closed cell, as with a QComboBox
+	{
+		QFETCH(QString, name);
+		QFETCH(QString, thing);
+		QFETCH(int, key);
+		QFETCH(int, with);
+		QFETCH(QString, typed);
+		ExtraLibrary lib(ROADS_LIBRARY);
+		Doc doc;
+		LISTS(doc);
+		SelectThings(doc, { thing });
+		PropertyTable t(doc, QSize(500, 600));
+		SHOW(t);
+		const string prop = name.toStdString();
+		const bool several = name == "Exclusions";
+		const QByteArray text = typed.toUtf8();
+		const Qt::KeyboardModifiers m(with);
+		const auto open = [&]
+		{
+			t.table->setFocus();
+			t.table->setCurrentIndex(t.Find(prop));
+			const auto press = [&] { qt_handleKeyEvent(t.Window(), QEvent::KeyPress, key, m, text.constData()); };
+			const bool opened = t.HasFocus() && (several ? t.Pops(press) : t.Lists(press));
+			if (!opened) return false;
+			t.HeldKey(key, m, text.constData());			// does nothing more
+			const bool stays = several ? t.Pops([] { }) : t.Lists([] { });
+			qt_handleKeyEvent(t.Window(), QEvent::KeyRelease, key, m, text.constData());
+			return stays;
+		};
+		const auto stays_closed = [&]
+		{
+			if (!t.IsClosed()) return false;
+			t.HeldKey(Qt::Key_Return, Qt::NoModifier, "\r");		// the one that has picked
+			QTest::qWait(50);
+			return !t.List() && !WED_GetCellEditor(t.table) && t.HasFocus() && t.Current() == prop;
+		};
+		const PropertyVal_t first = CellOf(doc.Find(thing.toUtf8().constData()), prop).val;
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(open());
+			t.ListKey(Qt::Key_Down);
+			t.ListKey(Qt::Key_Escape);
+			QVERIFY(stays_closed());
+		}), QStringList());
+		QVERIFY(WED_SameValue(CellOf(doc.Find(thing.toUtf8().constData()), prop).val, first));
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(open());
+			const bool last = !several && t.Box()->currentIndex() == t.Box()->count() - 1;
+			t.ListKey(last ? Qt::Key_Up : Qt::Key_Down);
+			if (several) t.ListKey(Qt::Key_Space);
+			t.ListKey(Qt::Key_Return);
+			QVERIFY(stays_closed());
+		}), QStringList(QString("Change " + name)));
+		QVERIFY(!WED_SameValue(CellOf(doc.Find(thing.toUtf8().constData()), prop).val, first));
+	}
+
+	void keysOpenOnlyLists()								// a text begins with F2 and letters as before, and on the Mac with Return
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ThingsToEdit().c_str()), string());
+		SelectThings(doc, { "09/27" });
+		PropertyTable t(doc, QSize(500, 600));
+		SHOW(t);
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			for (const char * name : { "Width", "Name", "Class" })
+				for (int key : { Qt::Key_Return, Qt::Key_F4, Qt::Key_Down })
+				{
+					if (APL && key == Qt::Key_Return) continue;
+					t.table->setCurrentIndex(t.Find(name));
+					t.Key(key, key == Qt::Key_Down ? Qt::AltModifier : Qt::NoModifier);
+					QVERIFY2(!t.List() && !WED_GetCellEditor(t.table), name);
+				}
+			t.table->setCurrentIndex(t.Find("Surface"));
+			for (Qt::KeyboardModifier m : { Qt::ControlModifier, Qt::AltModifier })			// "for all" ends an edit, it begins none
+			{
+				if (!APL) t.Key(Qt::Key_Return, m);
+				QVERIFY(!t.List() && !WED_GetCellEditor(t.table));
+			}
+		}), QStringList());
+	}
+
 	void severalChoices()
 	{
 		Doc doc;
@@ -24152,8 +24406,7 @@ private Q_SLOTS:
 			QCOMPARE(asks([&] { t.Compose("", "o"); }), one);
 			QCOMPARE(asks([&]										// Tab only comes by
 			{
-				t.table->setCurrentIndex(t.model->index(file.row() - 1, 0));
-				t.Key(Qt::Key_Tab);
+				t.table->setCurrentIndex(file);
 				t.table->edit(file);								// as Qt does it if Tab comes from an editor
 				QVERIFY(t.table->currentIndex() == file && t.HasFocus());
 			}), none);
@@ -24726,6 +24979,124 @@ private Q_SLOTS:
 		QVERIFY(doc.Find("Shed"));
 	}
 
+	void mcpLeavesDialogsToTheUser_data()
+	{
+		QTest::addColumn<int>("button");
+		QTest::newRow("Save") << int(close_Save);
+		QTest::newRow("Discard") << int(close_Discard);
+		QTest::newRow("Cancel") << int(close_Cancel);
+	}
+	void mcpLeavesDialogsToTheUser()						// with the server on, the user closes a changed document
+	{
+#if HAS_GATEWAY
+		QFETCH(int, button);
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		const auto file = doc.File();								// the document is gone later
+		const string saved = ReadFile(file);
+		WED_WriteProperty({ doc.Find("Tower") }, "Name", ValueFor(doc.Find("Tower"), "Name", "Changed"));
+		QVERIFY(doc.d->IsDirty());
+		MCP mcp(mStart);
+		QVERIFY(mcp.port);
+		QVERIFY(!mcp.Call("set_dialog_answers", R"({"answers": [{"answer": "discard"}, {"kind": "save_discard", "answer": "discard"}]})").isMember("error"));
+
+		const int logged = mcp.Call("get_alerts")["alerts"].size();
+		bool pinged = false;
+		string busy = "not asked";
+		int boxes = 0;
+		QTimer watch;
+		connect(&watch, &QTimer::timeout, [&]
+		{
+			QMessageBox * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if (!box || !box->isVisible() || !box->isWindow()) return;
+			watch.stop();
+			++boxes;
+			if (button == close_Cancel)						// only once, as it takes 10 seconds
+			{
+				pinged = mcp.Ask("ping", "{}").isObject();
+				const Json::Value state = mcp.Call("get_state");
+				busy = state["error"].asString() + (state["message"].asString().find("dialog") == string::npos ? ", without a reason" : "");
+			}
+			for (QAbstractButton * b : box->buttons())
+				if (box->buttonRole(b) == (button == close_Save ? QMessageBox::AcceptRole : button == close_Discard ? QMessageBox::DestructiveRole : QMessageBox::RejectRole)) b->click();
+		});
+		connect(&watch, &QTimer::timeout, WakeLoops);
+		watch.start(50);
+		const bool native = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+		if (APL) QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);		// see renameAsks
+		CloseBox(doc.w);
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, native);
+		QCOMPARE(boxes, 1);
+		if (button == close_Cancel)
+		{
+			QVERIFY(pinged);
+			QCOMPARE(busy, string("busy"));
+			QVERIFY(doc.IsOpen() && doc.d->IsDirty());
+		}
+		else QTRY_VERIFY(!doc.IsOpen());
+		QVERIFY(!saved.empty());
+		QCOMPARE(ReadFile(file).find("Changed") != string::npos, button == close_Save);
+		if (button != close_Save) QVERIFY(ReadFile(file) == saved);
+		QCOMPARE(mcp.Queued(), 2);
+		QCOMPARE(int(mcp.Call("get_alerts")["alerts"].size()), logged);
+#endif
+	}
+
+	void mcpAnswersWhatToolsCause()							// also what they cause only later, from the event loop
+	{
+#if HAS_GATEWAY
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		MCP mcp(mStart);
+		QVERIFY(mcp.port);
+		int boxes = 0;
+		QTimer watch;
+		connect(&watch, &QTimer::timeout, [&]
+		{
+			QMessageBox * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if (!box || !box->isVisible()) return;
+			++boxes;
+			box->escapeButton()->click();
+		});
+		connect(&watch, &QTimer::timeout, WakeLoops);
+		watch.start(20);
+		const auto native = qScopeGuard([had = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs)] { QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, had); });
+		if (APL) QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+
+		// The panel saves what is typed when it gets other objects, which is after the tool. That asks.
+		for (bool other_window : { false, true })
+		{
+			Doc other;
+			EditName(doc, "09/27");
+			doc.Type("Main");
+			Json::Value r;
+			if (other_window)	r = mcp.Call("new_package", R"({"name": "Other of MCP"})");		// the first one is no longer active then, and Qt saves
+			else				r = mcp.Call("set_selection", R"({"ids": [)" + to_string(doc.Find("Tower")->GetID()) + "]}");
+			QVERIFY2(!r.isMember("error"), r.toStyledString().c_str());
+			QCOMPARE(r["alerts"].size(), 1u);
+			QCOMPARE(r["alerts"][0]["kind"].asString(), string("confirm"));
+			QVERIFY(doc.Find("09/27"));
+			QTest::qWait(300);
+			QCOMPARE(boxes, 0);
+		}
+
+		const string close = R"({"name": "gui_Close", "doc": ")" + doc.name + "\"}";
+		Json::Value r = mcp.Call("execute_command", close);
+		QCOMPARE(r["alerts"].size(), 1u);
+		QCOMPARE(r["alerts"][0]["answer"].asString(), string("cancel"));
+		QVERIFY(doc.IsOpen());
+		mcp.Call("set_dialog_answers", R"({"answers": [{"kind": "save_discard", "answer": "discard"}]})");
+		r = mcp.Call("execute_command", close);
+		QCOMPARE(r["alerts"].size(), 1u);
+		QCOMPARE(r["alerts"][0]["answer"].asString(), string("discard"));
+		QTRY_VERIFY(!doc.IsOpen());
+		QCOMPARE(mcp.Queued(), 0);
+		QCOMPARE(boxes, 0);
+#endif
+	}
+
 	void closeWithTree_data()
 	{
 		QTest::addColumn<bool>("floating");
@@ -24916,6 +25287,84 @@ private Q_SLOTS:
 				{"class": "WED_RunwayNode", "props": {"point.latitude": 42.03, "point.longitude": -70.99}}]}])"), string());
 	}
 	#define RUNWAYS(doc)	do { WithRunways(doc); if (QTest::currentTestFailed()) return; } while (0)
+
+	void tabRing_data()
+	{
+		QTest::addColumn<QString>("how");
+		for (const char * how : { "docked", "texture", "library hidden", "library covered", "properties float", "hierarchy floats", "library floats" }) QTest::newRow(how) << how;
+	}
+	void tabRing()											// Tab and Shift+Tab go through all panels and the map, and are held up by none
+	{
+		QFETCH(QString, how);
+		Doc doc = NewDoc();
+		RUNWAYS(doc);
+		doc.Select("09/27");
+		Front(doc);
+		Properties p(doc);
+		Hierarchy tree(doc);
+		Library lib(doc);
+		QTRY_VERIFY(p.IsRight());
+		XWinQtImpl * im = ImplOf(doc.w);
+		if (how == "texture")			p.Mode(tab_Texture);
+		if (how == "library hidden")	lib.dock->hide();
+		if (how == "library covered")	tree.CoverLibrary();
+		if (how.endsWith(" float") || how.endsWith(" floats"))
+		{
+			QDockWidget * dock = how.startsWith("prop") ? p.dock.data() : how.startsWith("hier") ? tree.dock : lib.dock;
+			dock->setFloating(true);
+			QVERIFY(QTest::qWaitForWindowExposed(dock));
+			Front(doc);
+		}
+		QTest::qWait(100);
+		const std::pair<const char *, QWidget *> all[] = { { "map", im->content }, { "library search", lib.field }, { "libraries", lib.packs }, { "library", lib.list }, { "hierarchy search", tree.search },
+			{ "hierarchy", tree.list }, { "tabs", p.mode }, { "table", p.table } };
+		// From one widget on, until Tab comes there again
+		const auto ring = [&](QWidget * from, bool back)
+		{
+			QStringList names;
+			from->setFocus();
+			for (int n = 0; n < 30; ++n)
+			{
+				QWidget * now = from->window()->focusWidget();
+				if (!now || (n && now == from)) break;
+				QString name = now->metaObject()->className();
+				for (auto& [known, widget] : all) if (now == widget) name = known;
+				if (p.texture->isAncestorOf(now)) name = "texture";
+				if (p.mode->isAncestorOf(now)) name = "tabs";						// it has buttons to scroll if it is narrow
+				if (qobject_cast<QTabBar *>(now) && now->parent() == im) name = "titles";
+				if (names.isEmpty() || names.last() != name) names << name;			// the texture editor has several
+				if (now != QApplication::focusWidget()) names << "without the keyboard";
+				qt_handleKeyEvent(from->window()->windowHandle(), QEvent::KeyPress, back ? Qt::Key_Backtab : Qt::Key_Tab, back ? Qt::ShiftModifier : Qt::NoModifier, "\t");
+			}
+			if (names.size() > 1 && names.last() == names[0]) names.removeLast();	// or was in the middle of several
+			return names;
+		};
+		const auto is_ring = [&](const QStringList& names, QWidget * from)
+		{
+			QCOMPARE(ring(from, false), names);
+			QStringList backwards = names;
+			std::reverse(backwards.begin() + 1, backwards.end());
+			QCOMPARE(ring(from, true), backwards);
+		};
+		if (APL) QSKIP("The system's settings say what Tab goes to");
+		QStringList names, floating;
+		QWidget * float_from = nullptr;
+		for (auto& [name, widget] : all)
+			if (widget->isVisible() && widget->window() == im)	names << name;
+			else if (widget->isVisible())
+			{
+				floating << name;
+				if (!float_from) float_from = widget;
+			}
+		if (how == "texture") names << "texture";
+		if (how == "library covered") names << "titles";							// Qt's, of the panels behind each other
+		QCOMPARE(names.size() + floating.size(), how.startsWith("library ") && how != "library floats" ? 5 + (how == "library covered") : 8);
+		QTRY_VERIFY(HasFocus(im) || AskForFocus(im));
+		is_ring(names, im->content);
+		if (!float_from || QTest::currentTestFailed()) return;
+		QTRY_VERIFY(HasFocus(float_from->window()) || AskForFocus(float_from->window()));
+		is_ring(floating, float_from);
+	}
 
 	void propertyPanelRefills()
 	{
@@ -25184,7 +25633,7 @@ private Q_SLOTS:
 			if (!APL) QVERIFY(QApplication::focusWidget() == shown || shown->isAncestorOf(QApplication::focusWidget()));
 			for (int k = 0; k < 16; ++k)
 			{
-				if (k % 8 == 0) p.mode->setFocus();				// the content of the window and the table keep each Tab
+				if (k % 8 == 0) p.mode->setFocus();				// once forwards, once back
 				QTest::keyClick(QApplication::focusWidget(), k < 8 ? Qt::Key_Tab : Qt::Key_Backtab);
 				const QWidget * now = QApplication::focusWidget();
 				QVERIFY(now && now != hidden && !hidden->isAncestorOf(now));
