@@ -112,6 +112,7 @@ also stale: WED uses 32.
 A DSF can come from anybody, so `DSFReadMem` trusts nothing in it (decision 229). A damaged file gives an error code, never an assert, and **nothing of it reaches the callbacks**
 but `PointPoolInfo_f`. The checks, in order:
 
+- `FindEndOfAtoms`: the MD5 follows the last atom, right or wrong. None at all is fine too, and so are more bytes behind a right one (`dsf_ErrBadAtom` otherwise).
 - `XAtomContainer::IsWhole` and `XAtomStringTable::IsWhole`: the atoms fill their container, and strings have an end (`dsf_ErrBadAtom`).
 - `ReadPools`: a pool has the bytes for its points *before* memory is taken (a run stands for at most 127 numbers), and scales for all planes.
 - `ReadRasters`: the data has `width * height * bytes_per_pixel` bytes, and the pixels can be counted with an `int`.

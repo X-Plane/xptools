@@ -685,6 +685,41 @@ static int	CheckCommands(XAtomPackedData cmds, const vector<int>& depths, const 
 	return dsf_ErrOK;
 }
 
+static bool	IsMD5At(const char * inStart, const char * inMD5)			// Whether that is the MD5 of all before it
+{
+	MD5_CTX ctx;
+	MD5Init(&ctx);
+
+	const char *	s = inStart;
+	while(s < inMD5)
+	{
+		int l = inMD5 - s > 1024 ? 1024 : inMD5 - s;
+		MD5Update(&ctx, (unsigned char *) s, l);
+		s += l;
+	}
+	MD5Final(&ctx);
+	return memcmp(ctx.digest, inMD5, 16) == 0;
+}
+
+/* Sets the end of the container behind the last atom. The MD5 follows, right or wrong. Some files have none, or more bytes behind it: with those only
+   a right MD5 tells that they aren't damaged. */
+static bool	FindEndOfAtoms(const char * inStart, const char * inStop, XAtomContainer& container)
+{
+	container.end = (char *) (inStop - sizeof(DSFFooter_t));
+	if (container.IsWhole())
+		return true;
+	container.end = (char *) inStop;
+	if (container.IsWhole())
+		return true;
+	XAtom atom, next;
+	if (!container.GetFirst(atom))
+		return false;
+	while (atom.GetNext(container, next))
+		atom = next;
+	container.end = atom.end;
+	return inStop - atom.end > sizeof(DSFFooter_t) && IsMD5At(inStart, atom.end);
+}
+
 int		DSFReadMem(const char * inStart, const char * inStop, DSFCallbacks_t * inCallbacks, const int * inPasses, void * ref)
 {
 	if ((size_t) (inStop - inStart) < sizeof(DSFHeader_t) + sizeof(DSFFooter_t))
@@ -697,23 +732,7 @@ int		DSFReadMem(const char * inStart, const char * inStop, DSFCallbacks_t * inCa
 
 	/* MD5 checksum...*/
 	if(inPasses && (inPasses[0] & dsf_CmdSign))
-	{
-		MD5_CTX ctx;
-		MD5Init(&ctx);
-		
-		const char *	s = inStart;
-		const char *	d = inStop - 16;
-		
-		while(s < d)
-		{
-			int l = d - s;
-			if (l > 1024) l = 1024;
-			MD5Update(&ctx, (unsigned char *) s, l);
-			s += l;
-		}
-		MD5Final(&ctx);
-		if(memcmp(ctx.digest, d, 16) != 0) return dsf_ErrBadChecksum;
-	}
+		if(!IsMD5At(inStart, inStop - 16)) return dsf_ErrBadChecksum;
 
 	/* Do basic file analysis and check all headers and other basic requirements. */
 	DSFHeader_t the_header;							// from a 7z archive it can be at an odd address
@@ -753,7 +772,7 @@ someday check footer when in sloooow mode
 
 	/* Fetch all atoms. */
 
-	if (!dsf_container.IsWhole())
+	if (!FindEndOfAtoms(inStart, inStop, dsf_container))
 	{
 #if DEBUG_MESSAGES
 		printf("DSF ERROR: an atom of the file is cut off or has a wrong length.\n");

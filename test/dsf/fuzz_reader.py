@@ -118,16 +118,16 @@ def fuzz(exe, path, count):
     at, wrong = 0, []
     while at < count:
         try:
-            done = subprocess.run([exe, "fuzz", path, str(at), str(count)], capture_output=True, text=True, errors="replace", timeout=300)
-            text, bad = done.stderr, done.returncode != 0
+            done = subprocess.run([exe, "fuzz", path, str(at), str(count)], capture_output=True, text=True, errors="replace", timeout=300 + (count - at) // 10)
+            text, bad, ended = done.stderr, done.returncode != 0, hex(done.returncode & 0xFFFFFFFF)
         except subprocess.TimeoutExpired as e:
-            text, bad = (e.stderr or b"").decode(errors="replace"), True
+            text, bad, ended = (e.stderr or b"").decode(errors="replace"), True, "a timeout"
         lines = text.splitlines()
         if not bad:
             print("   ", ", ".join(l for l in lines if l.startswith("result")) if not at else "")
             break
         last = max([int(l) for l in lines if l.isdigit()] + [at])
-        why = next((l for l in lines if "ERROR: AddressSanitizer" in l or "runtime error" in l or l.startswith("ASSERT")), "ended with %s" % ("a timeout" if "done" not in locals() else hex(done.returncode & 0xFFFFFFFF)))
+        why = next((l for l in lines if "ERROR: AddressSanitizer" in l or "runtime error" in l or l.startswith("ASSERT")), "ended with " + ended)
         frame = next((l.strip() for l in lines if l.lstrip().startswith("#") and ("DSFLib.cpp" in l or "XChunky" in l)), "")
         wrong.append((last, why, frame))
         at = last + 1

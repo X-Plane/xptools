@@ -12095,6 +12095,15 @@ private Q_SLOTS:
 		QTest::newRow("no bytes") << QByteArray("") << int(dsf_ErrNoAtoms);
 		row("last atom too long", dsf_ErrBadAtom, [](RawDSF& d) { d.cmds_more = 1; });
 		row("last atom of 2 GB", dsf_ErrBadAtom, [](RawDSF& d) { d.cmds_more = 0x7FFF0000; });
+		const QByteArray whole = good.All(), no_md5 = whole.chopped(16);
+		QTest::newRow("no MD5") << no_md5 << int(dsf_ErrOK);
+		QTest::newRow("wrong MD5") << no_md5 + QByteArray(16, 'x') << int(dsf_ErrOK);
+		QTest::newRow("newline behind the MD5") << whole + "\n" << int(dsf_ErrOK);
+		QTest::newRow("zeros behind the MD5") << whole + QByteArray(16, 0) << int(dsf_ErrOK);
+		QTest::newRow("newline behind a wrong MD5") << no_md5 + QByteArray(16, 'x') + "\n" << int(dsf_ErrBadAtom);
+		QTest::newRow("zeros before the MD5") << no_md5 + QByteArray(8, 0) + whole.right(16) << int(dsf_ErrBadAtom);
+		QTest::newRow("cut off in the MD5") << whole.chopped(1) << int(dsf_ErrBadAtom);
+		QTest::newRow("cut off in the last atom") << whole.chopped(17) << int(dsf_ErrBadAtom);
 		row("atom of no length", dsf_ErrBadAtom, [](RawDSF& d) { d.tail = Atom("WHAT", "", -8); });
 		row("string without an end", dsf_ErrBadAtom, [](RawDSF& d) { d.objects.chop(1); });
 		row("odd number of properties", dsf_ErrBadProperties, [](RawDSF& d) { d.props += QByteArray("a", 2); });

@@ -329,3 +329,4 @@
 2026-12-29 | fix | Trees with heights have 4 numbers in the text of an upload, not 14, and DSFTool keeps them in place → dsf-library-and-dsftool.md, decision 228
 2026-12-29 | fix | A damaged binary DSF gives an error code and nothing of it is imported; also one in a .7z. The MD5 was never checked, the article said so → dsf-library-and-dsftool.md, utils-platform-and-files.md, decision 229, punch list
 2026-12-29 | fix | DSFTool ends with 1 if a DSF can't be read; its `HEIGHTS` is no longer random → dsf-library-and-dsftool.md, decision 230, punch list
+2026-12-29 | fix | A DSF without an MD5, or with more bytes behind a right one, is read again → dsf-library-and-dsftool.md, decision 229

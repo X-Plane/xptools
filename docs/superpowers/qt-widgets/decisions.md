@@ -1975,9 +1975,12 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** DSFLib trusted all sizes and indices in a binary DSF, so a changed byte could crash WED and DSFTool, or put wrong things into the document. What about the good part of such a file?
 - **Choice:** all is checked before anything of the file is used, and the first error refuses it. WED undid the import after an error anyway, but Import Scenery kept the half.
 - **New error code** `dsf_ErrBadAtom`, at the end of the list, for sizes. Existing codes for the rest.
-- **How strict:** only what would be read out of bounds. An empty range behind its pool, or a pool that nothing uses, is fine. 17374 real DSFs, with 930 million callbacks, read the same to the last bit, and none is refused.
+- **How strict:** what would be read out of bounds, and atoms that don't fill the file. An empty range behind its pool, or a pool that nothing uses, is fine. 17374 real DSFs, with 930 million callbacks, read the same to the last bit, and none is refused.
 - **Not the MD5:** it was never checked, though the documentation said so. Checking it now would refuse files that people have.
-- **Reverse:** `CheckCommands`, `ReadPools` and `ReadRasters` in `DSFLib.cpp`.
+- **Odd ends:** a file without an MD5 is read, and one with more bytes behind it, such as a newline or zeros, if the MD5 is right. The older reader took them too. It also took bytes between the last atom and the MD5,
+  a file cut off in its MD5, and more bytes behind a wrong MD5. Those are refused now, as nothing tells them from a damaged file. A file cut off exactly between two atoms looks like one without an MD5.
+- **Planes of a patch:** a patch that begins with a pool of 7 planes can't use points of a pool with 5. The older reader took planes 6 and 7 from the next point. The other way round works as before.
+- **Reverse:** `CheckCommands`, `ReadPools`, `ReadRasters` and `FindEndOfAtoms` in `DSFLib.cpp`.
 
 ## 230. DSFTool ends with 1 if a DSF can't be read (2026-12-29, old bugs in files)
 
