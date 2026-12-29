@@ -24,6 +24,7 @@
 #define XWIN_H
 
 #include <stdint.h>
+#include <memory>
 
 typedef void * xmenu;
 struct XWinQtImpl;			// XWin.qt.h. No Qt headers here: their macros and names must stay out of the rest of WED.
@@ -144,6 +145,9 @@ public:
 	static	int				CountPresses(void);				// ClickDowns so far, in all windows and with the present one
 
 	static	bool			IsBusy(void);					// a gesture callback or nested loop is on the stack, in any window
+			// Busy as long as this exists, so closes and quits wait: for a gesture that isn't made with the real mouse.
+			// Don't let go of it while a native panel is open: see XWin.qt.h.
+	static	std::shared_ptr<void>	HoldBusy(void);
 	static	bool			IsDialogActive(void);			// a QDialog is the active window. Its texts, not the document, are what the user edits.
 	static	bool			IsKeyDown(int vk);				// GUI_VK_*
 	static	int				LiveModifiers(void);			// gui_*Flag

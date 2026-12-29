@@ -2074,7 +2074,9 @@ Decision 210 adds the file that WED may not replace.
   tools cause a dialog only from the event loop.
 - **No switch for runs without a person:** no tool needs one. What can still wait for a person: `--package` with a package that asks something, and failed asserts between two tools. Tools say "busy" then.
 - **Save or discard is the exception:** it is answered only while code of the tool is on the stack. While a job waits in the event loop, a person who closes a changed package gets the dialog, and a queued "discard" stays queued.
-- **Stays:** other questions that a person causes just while a job is current are answered automatically.
+- **A gesture of the agent's mouse** isn't interrupted: a person's close waits until its release, as with the real mouse.
+- **Stays:** other questions that a person causes just while a job is current are answered automatically. A screenshot can wait 5 s, and an agent that calls tool after tool has a job current much of the time. Two cases to know:
+  if the person saves just then and it fails, the alert is only in the agent's result, though the package stays marked as changed; and a "confirm" that an agent has queued can answer the person's Revert.
 - **Reverse:** call `WED_MCPHeadless_Install` in `WED_MCP_Start` and `WED_MCPHeadless_Remove` in `WED_MCP_Stop`, not for each job in `WED_MCPServer.cpp`.
 
 ## 241. Lists in the properties can be seen, and opened with the keyboard (2026-12-29, user's review)

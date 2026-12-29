@@ -55,6 +55,7 @@ compiled into every build, Release included.
     at least 20 ms after each reply, and a person can close a window just then: that shows the dialog, and the answer stays queued. So a new tool must not leave a close to the event loop.
   - Other questions that a person causes in that time are still answered automatically.
   - A person can also close the document that a tool still works on. A continuation has to look whether it is open (`is_open` in `WED_MCPToolsMap.cpp`).
+    Not in a gesture of the tool `mouse`: from its press to its release a close waits, as with the real mouse (`XWin::HoldBusy`).
   - If a tool opens a window that asks something later, after a click of the user, that is the user's.
   - A new tool that causes something more than two ticks later has to stay current until then: `WED_MCP_RunLater`.
 - **Nobody answers what WED asks between jobs.** Two cases can block a run without a person: `--package` with a package that asks something (a backup, a
@@ -81,8 +82,8 @@ compiled into every build, Release included.
   - Tools that edit directly (`inject_fixture`, `set_properties`, `set_selection`) open `"MCP: ..."` themselves and
     abort on any error, so a failed call changes nothing.
   - `execute_command` lets the menu handler own its command.
-  - `FinishJob` checks after every tool that no command was left open. It also checks that tools marked `read_only`
-    didn't change `WED_Archive::CacheKey()`. Both are DEV asserts plus `E/MCP` log lines.
+  - `FinishJob` checks after every tool that no command was left open. And right after the handler of a tool marked `read_only`
+    WED checks that no `WED_Archive::CacheKey()` has changed. Not later: while a tool waits, a person can edit or close a document. Both are DEV asserts plus `E/MCP` log lines.
 - **`WED_Runway::PropEditCallback` splits the command.** When a runway rename changes the runway enum, it calls
   `CommitCommand` and then `StartCommand("Smart Runway Rename")` in the middle of the caller's command.
   - What you see: `set_properties` renaming a runway can leave two undo steps.
@@ -204,6 +205,8 @@ compiled into every build, Release included.
   - Qt doesn't see these clicks, so a synthetic press first gives the canvas Qt's focus (`XWin::FocusContent`). Without that, the focus stays in a
     panel that was clicked before, the next click there moves nothing, and an edit in WED's panes stays open.
   - The tool sends **one event per server tick** and holds the job queue until the up.
+  - **Each press needs its release, however the tool ends** (`synth_gesture` releases in its destructor). `ClickDown` calls `BeginDefer`, and until `ClickUp` all commands of all packages, Save too, only wait in a queue.
+    Those that a person has given meanwhile run at the release. A Ctrl+W among them asks the person, not the agent's queued answers.
   - A drag is interpolated (`steps`), because tools react to motion.
   - While a synthetic gesture is under way, `GUI_Window::GetMouseLocNow` returns the synthetic position.
 - **Modifiers:** every map tool reads them through `GUI_Pane::GetModifiersNow`, which `SetModifiersOverride`

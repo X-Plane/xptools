@@ -603,6 +603,11 @@ bool	XWin::IsBusy(void)
 	return sBusy || GestureWindow();
 }
 
+std::shared_ptr<void>	XWin::HoldBusy(void)
+{
+	return std::make_shared<XWinQtBusy>();
+}
+
 bool	XWin::IsDialogActive(void)
 {
 	return qobject_cast<QDialog *>(QApplication::activeWindow());

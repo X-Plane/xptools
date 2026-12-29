@@ -25200,6 +25200,116 @@ private Q_SLOTS:
 #endif
 	}
 
+	void mcpGestureIsNotInterrupted_data()
+	{
+		QTest::addColumn<QString>("how");
+		QTest::addColumn<bool>("changed");
+		for (const char * how : { "close box", "Ctrl+W", "server stops" })
+			for (bool changed : { false, true }) QTest::addRow("%s, %s", how, changed ? "changed" : "clean") << how << changed;
+	}
+	void mcpGestureIsNotInterrupted()						// between the press and the release of the agent's mouse. Until that is there, all commands of WED only wait
+	{
+#if HAS_GATEWAY
+		QFETCH(QString, how);
+		QFETCH(bool, changed);
+		Doc other = NewDoc();
+		FILL(other);
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		if (changed) WED_WriteProperty({ doc.Find("Tower") }, "Name", ValueFor(doc.Find("Tower"), "Name", "Changed"));
+		QCOMPARE(doc.d->IsDirty(), changed);
+		Front(doc);
+		LogCatcher log;
+		Json::Value r;
+		int boxes = 0, after = 0;
+		bool done = false, dragging = false;
+		{
+			MCP mcp(mStart);
+			QVERIFY(mcp.port);
+			mcp.Call("set_dialog_answers", R"({"answers": [{"kind": "save_discard", "answer": "cancel"}]})");
+			QTimer watch, act;
+			connect(&watch, &QTimer::timeout, [&]
+			{
+				QMessageBox * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+				if (!box || !box->isVisible()) return;
+				if (!boxes++) after = !doc.d->GetUndoMgr()->IsCommandOpen();
+				for (QAbstractButton * b : box->buttons())
+					if (box->buttonRole(b) == QMessageBox::DestructiveRole) b->click();
+			});
+			connect(&watch, &QTimer::timeout, WakeLoops);
+			watch.start(20);
+			const auto native = qScopeGuard([had = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs)] { QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, had); });
+			if (APL) QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+			connect(&act, &QTimer::timeout, [&]
+			{
+				if (done || !gApplication->IsDeferring()) return;
+				done = true;
+				act.stop();
+				if (how == "close box")		CloseBox(doc.w);
+				else if (how == "Ctrl+W")	doc.Key(Qt::Key_W, Qt::ControlModifier);
+				else						WED_MCP_Stop();
+				dragging = doc.IsOpen() && gApplication->IsDeferring();
+			});
+			act.start(1);
+			r = mcp.Call("mouse", R"({"action": "drag", "steps": 30, "points": [{"x": 200, "y": 200}, {"x": 260, "y": 240}, {"x": 220, "y": 260}], "doc": ")" + doc.name + "\"}");
+			QVERIFY(done);
+			QCOMPARE(dragging, how != "server stops");
+			if (how != "server stops")
+			{
+				QVERIFY2(!r.isMember("error"), r.toStyledString().c_str());
+				QCOMPARE(r["events"].asInt(), 62);
+				QTRY_VERIFY(!doc.IsOpen());
+				QVERIFY(boxes == after && (boxes || !changed));		// only the user is asked, and after the gesture
+				QCOMPARE(mcp.Queued(), 1);
+			}
+			else QVERIFY(doc.IsOpen() && !boxes);
+		}
+		QVERIFY(!gApplication->IsDeferring() && !XWin::IsBusy());
+		QVERIFY(!log.Text().contains("E/MCP"));
+		Front(other);
+		SelectThings(other, { "Tower" });
+		QVERIFY(NewSteps(other, [&] { other.w->DispatchHandleCommand(gui_Clear); }).size() == 1 && !other.Find("Tower"));
+#endif
+	}
+
+	void mcpSaysThatItWasClosed_data()
+	{
+		QTest::addColumn<string>("tool");
+		QTest::addColumn<string>("arguments");
+		QTest::newRow("mouse") << string("mouse") << string(R"("action": "drag", "points": [{"x": 200, "y": 200}, {"x": 260, "y": 240}])");
+		QTest::newRow("screenshot") << string("capture_screenshot") << string(R"("window": "document")");
+	}
+	void mcpSaysThatItWasClosed()							// before the first event, or before the picture is there
+	{
+#if HAS_GATEWAY
+		QFETCH(string, tool);
+		QFETCH(string, arguments);
+		Doc other = NewDoc();
+		Doc doc = NewDoc();
+		doc.d->Save();
+		Front(doc);
+		LogCatcher log;
+		MCP mcp(mStart);
+		QVERIFY(mcp.port);
+		bool closed = false;
+		QTimer act;
+		connect(&act, &QTimer::timeout, [&]
+		{
+			if (closed || !gPlatformModalHooks) return;			// the tool has begun
+			closed = true;
+			act.stop();
+			CloseBox(doc.w);
+		});
+		act.start(0);
+		const Json::Value r = mcp.Call(tool, "{" + arguments + R"(, "doc": ")" + doc.name + "\"}");
+		QVERIFY(closed && !doc.IsOpen());
+		QCOMPARE(r["error"].asString(), string("closed"));
+		QVERIFY(!mcp.Call("get_state").isMember("error"));
+		QVERIFY2(!log.Text().contains("E/MCP"), log.Text());
+#endif
+	}
+
 	void mcpAnswersWhatToolsCause()							// also what they cause only later, from the event loop
 	{
 #if HAS_GATEWAY
