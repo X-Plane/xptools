@@ -1127,9 +1127,11 @@ If WED opens the package without a question but you want to go back to the versi
 
 If "earth.wed.xml" is missing and you don't want the backup, click "Start empty." The package then opens as a new one, and if it contains exported scenery, WED offers to import that. The backup is replaced the second time you save.
 
-If WED says that it can't make new files in the folder of your scenery, that folder is read-only. WED can then only write over "earth.wed.xml," without a backup, and a crash or a power failure at that moment costs you the file. Better click "Cancel," allow writing to the folder, and save again. Your work stays open in WED meanwhile. The same goes if WED says that it may not replace or move the file: then you don't have all permissions for the file or its folder.
+If WED says that it can't make new files in the folder of your scenery, that folder is read-only. WED can then only write over "earth.wed.xml," without a backup, and a crash or a power failure at that moment costs you the file. Better click "Cancel," allow writing to the folder, and save again. Your work stays open in WED meanwhile. The same goes if WED says that it may not replace or move the file: then you don't have all permissions for the file or its folder. If an error stops WED while it writes over the file, it keeps your work in a file "earth.wed.unsaved.xml," and tells you where that is.
 
-A file "earth.wed.new" is left if WED or the computer stopped while saving. WED doesn't use it, and deletes it after a day. A file "earth.wed.old" can be left in the same way. It's an older version of "earth.wed.xml," and you can delete it once your scenery opens well.
+A file "earth.wed.~wn" is left if WED or the computer stopped while saving. WED doesn't open it, and deletes it after a day. A file "earth.wed.~wo" can be left in the same way. It's an older version of "earth.wed.xml," and you can delete it once your scenery opens well. If "earth.wed.xml" is missing or damaged and such a file is complete, WED tells you its name. It can be newer than the backup. To use it, click "Cancel," move a damaged "earth.wed.xml" to another place, rename the file to "earth.wed.xml," and open the package again.
+
+If another program changes "earth.wed.xml" while you have the scenery open, WED keeps that version as "earth.wed.other.xml" when you save, and tells you. This happens if the same scenery is open in a second WED, or if a program that syncs folders between computers has put another version there. Check whether you need something of it, then delete it.
 
 ### Troubleshooting and How to File a Bug Report ###
 

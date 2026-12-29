@@ -128,7 +128,10 @@
 - `FILE_look` has three answers. "Can't tell" counts as there for anything that must not replace, but ends a search for a free name, or that would never end.
 - `rename()` between two names of one file does nothing and reports success; `FILE_replace_file` then deletes the old name. `link()` follows symlinks on the Mac, so
   a link is never linked, only copied or moved.
-- Only `fsync` isn't enough on the Mac (`F_FULLFSYNC`). Some network folders can't sync; that is no error (Windows: 1, 50, 120).
+- **`FILE_write_over` is the only one that changes a file in place,** for folders where nothing else works. The file begins with a 0 byte until all of it is on the disk, as new bytes before old ones can be valid XML.
+- `FILE_copy_permissions` copies POSIX access lists too (`system.posix_acl_access`; on the Mac `copyfile`, with the extended attributes). With a list, the group bits of the mode are the most that any named user can have, so
+  `chmod` alone would give that to the whole group. On the Mac a list can forbid deleting, and the new file gets that too, so `FILE_may_replace` asks for it first (`_DELETE_OK`).
+- Only `fsync` isn't enough on the Mac (`F_FULLFSYNC`; `fsync` only follows if the disk can't do that, not after a real error). Some network folders can't sync; that is no error (Windows: 1, 50, 120).
 - `tmpfile()` is binary on Windows, so `FILE_open_temp` sets text mode, or the ends of lines would differ.
 - They return Windows' error numbers on Windows, but `errno` from the functions that use `FILE *`. Only `FILE_cant_replace` and `FILE_is_refused` look at the value.
 - Paths on Windows end at 259 characters. So names of files that are only there for a moment must not be longer than that of the file itself.

@@ -247,9 +247,9 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
 - **Only XML.** SQLite persistence was removed entirely (the `wed_nuke_sqlite` merge). The
   only leftovers are the stale "via sqlite" line in the `WED_Persistent.h` comment and a
   `struct sqlite3;` forward declaration in `WED_EnumSystem.h`.
-- **Save.** `WED_Document::Save` writes all of it into a new file, `earth.wed.new`, and touches nothing else until that one is complete and on
+- **Save.** `WED_Document::Save` writes all of it into a new file, `earth.wed.~wn`, and touches nothing else until that one is complete and on
   the disk (`ferror`, `FILE_sync`, `fclose`). An exception from `WriteXML` ends there too. Then `PutInPlace` looks at what is in `earth.wed.xml` now, by `mMainFile`:
-  - `main_good`: it gets a second name, `earth.wed.old` (a hard link, or a copy if the disk has no links or it's a symlink), then the new file replaces it in one step, then the
+  - `main_good`: it gets a second name, `earth.wed.~wo` (a hard link, or a copy if the disk has no links or it's a symlink), then the new file replaces it in one step, then the
     second name replaces `earth.wed.bak.xml`. **So both are complete at any moment, and `earth.wed.xml` is never missing.** There is nothing to put back: after an
     error the new files are deleted, and the folder is as before. Exceptions: the new file is gone too, so WED can't tell whether it has replaced the old one; or WED may not delete it.
     Then the files stay, and `SetDirty` keeps the document changed if `earth.wed.xml` can be another one now.
@@ -257,28 +257,32 @@ The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The nam
     `earth.wed.damaged.xml`, or `.damaged2` and so on if that is taken, and WED never deletes it. The backup stays. If the file can't
     be moved, nothing is saved. A symlink to nothing counts as unreadable.
   - `main_cut` (writing over it has failed, see below): replaced. The backup stays.
+  - `main_other`: it was `main_good`, but size or time aren't those of the last reading or saving any more. Another WED or program has changed it, for better or worse. It becomes `earth.wed.other.xml`
+    (`.other2` and so on), which WED never deletes, and the backup stays. If there is none, the file becomes the backup too. The user hears it after the save. Never stored in `mMainFile`.
   - No file there: the new one is put in without replacing, so never over a file that WED didn't see. If it can't be renamed, it's copied: some folders let WED make files, but not
     rename or delete them.
-  - If size or time of the file aren't those that were stored with `mMainFile`, or can't be read, it's another file: repaired by the user, or written by
+  - If size or time of a file that isn't `main_good` aren't those that were stored with `mMainFile`, or can't be read, it's another file: repaired by the user, or written by
     another program and still bad. `Save` can't tell. **With a
     backup beside it, it counts as `main_unreadable`,** so both stay. Without one it's `main_good`: the user may have renamed the backup.
     So a file that is repaired in place, with the backup still there, ends as `earth.wed.damaged.xml` after the next save, not as the backup.
   - That is decided anew in each save (`LookAtMainFile`), and a save that fails leaves `mMainFile` alone.
   - `mMainFile` starts as `main_unreadable` and only becomes `main_good` when the file has been read or written. A `Revert` that finds no files, as the
-    disk is away, doesn't change it. `main_good` itself isn't checked again: a file that another program has damaged since becomes the backup.
-  - **The names `.new`, `.new2`, `.old`, `.old2` and so on are always free ones.** Another WED can be using the one that is there. What a dead WED has left is
-    never opened. `.new` goes a day later, after a save that worked. **`.old` is never cleaned up by its time:** it has that of the last save, so it looks old while another WED needs it.
+    disk is away, doesn't change it. `SetMainFile` stores size and time with it. When reading, they are taken before it.
+  - **The names `.~wn`, `.~wn2`, `.~wo`, `.~wo2` and so on are always free ones, and none that people give their copies.** Another WED can be using the one that is there. What a dead WED has left is
+    never opened, but if `earth.wed.xml` is missing or damaged, `LeftFile` names the newest complete one in the question. `.~wn` goes a day later, after a save that worked. **`.~wo` is never cleaned up by its time:** it has that of the last save, so it looks old while another WED needs it.
   - **They are as long as `earth.wed.xml`,** so WED can save wherever that one fits into Windows' 259 characters. Where `earth.wed.bak.xml` doesn't fit there is no backup, and the user hears it once.
   - **A disk that can't replace in one step** (`FILE_cant_replace`): the backup is renewed first, then come two renames. Between those `earth.wed.xml` is missing,
     and the next opening offers the backup, which is the last good file. If the second one fails and the old file can't be put back either, the alert says where it is.
   - **If the backup can't be renewed,** as another program holds it, the save counts and the older backup stays. The user hears it once (`mToldNoBackup`), until it works again.
   - If another program holds `earth.wed.xml` on Windows, WED tries for a second and then refuses. It never writes over it then. That is another case than a missing right (next but one).
-  - The new file gets the permissions of the old one (`FILE_copy_permissions`), and on Windows its read-only attribute. Other attributes, ACLs of POSIX and extended
-    attributes aren't copied. A symlink becomes a normal file; what it points to stays.
+  - The new file gets the permissions of the old one (`FILE_copy_permissions`), and on Windows its read-only attribute. ACLs go with it, on the Mac extended
+    attributes too, other attributes don't. A symlink becomes a normal file; what it points to stays.
   - **A folder in which WED can't make files, or a file that WED may not replace or move** (`FILE_may_replace`, asked before anything is made), if `earth.wed.xml` is writable
     (`WriteOverMainFile`): only here WED writes over the file, without a backup, and
     only if the user says so. "Cancel" is the default, and what the MCP server answers. All goes into a temporary file first, so an error in WED or a full disk for that
     one costs nothing. If the writing itself fails, the file is `main_cut`, and `SetDirty` keeps the document changed whatever is undone.
+    Until it's complete the file begins with a 0 byte, so it's never read as good. The complete version is kept as `earth.wed.unsaved.xml`, or in the system's temporary folder. If the backup is
+    the same file as `earth.wed.xml`, WED doesn't offer this.
   - After a failure the document stays changed, and `TryClose` returns false, so closing and quitting stop.
   - `earth.wed.bak.bak.xml` is from an older WED that died while saving. WED never offers it, and deletes it after a save that worked.
   - At the end comes `msg_DocSaveDone`, also after a failure. The window's title is set from `IsDirty` then.
