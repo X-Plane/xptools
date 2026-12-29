@@ -173,10 +173,10 @@ void DSF2Text_BeginSegment(
 {
 	print_funcs_s * p = (print_funcs_s *) inRef;
 	if (!inCurved)
-		p->print_func(p->ref, "BEGIN_SEGMENT %d %d %d %.9lf %.9lf %.9lf\n", inNetworkType + offset_net, inNetworkSubtype, (int) inCoordinates[3],
+		p->print_func(p->ref, "BEGIN_SEGMENT %d %d %.0lf %.9lf %.9lf %.9lf\n", inNetworkType + offset_net, inNetworkSubtype, inCoordinates[3],
 															inCoordinates[0],inCoordinates[1],inCoordinates[2]);
 	else
-		p->print_func(p->ref, "BEGIN_SEGMENT_CURVED %d %d %d %.9lf %.9lf %.9lf %.9lf %.9lf %.9lf\n", inNetworkType, inNetworkSubtype, (int) inCoordinates[3],
+		p->print_func(p->ref, "BEGIN_SEGMENT_CURVED %d %d %.0lf %.9lf %.9lf %.9lf %.9lf %.9lf %.9lf\n", inNetworkType, inNetworkSubtype, inCoordinates[3],
 															inCoordinates[0],inCoordinates[1],inCoordinates[2],
 															inCoordinates[4],inCoordinates[5],inCoordinates[6]);
 }
@@ -201,9 +201,9 @@ void DSF2Text_EndSegment(
 {
 	print_funcs_s * p = (print_funcs_s *) inRef;
 	if (!inCurved)
-		p->print_func(p->ref, "END_SEGMENT %d %.9lf %.9lf %.9lf\n", (int) inCoordinates[3], inCoordinates[0],inCoordinates[1],inCoordinates[2]);
+		p->print_func(p->ref, "END_SEGMENT %.0lf %.9lf %.9lf %.9lf\n", inCoordinates[3], inCoordinates[0],inCoordinates[1],inCoordinates[2]);
 	else
-		p->print_func(p->ref, "END_SEGMENT_CURVED %d %.9lf %.9lf %.9lf %.9lf %.9lf %.9lf\n",(int) inCoordinates[3], inCoordinates[0],inCoordinates[1],inCoordinates[2],
+		p->print_func(p->ref, "END_SEGMENT_CURVED %.0lf %.9lf %.9lf %.9lf %.9lf %.9lf %.9lf\n",inCoordinates[3], inCoordinates[0],inCoordinates[1],inCoordinates[2],
 															inCoordinates[4],inCoordinates[5],inCoordinates[6]);
 }
 

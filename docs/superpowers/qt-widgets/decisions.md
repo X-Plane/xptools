@@ -1990,3 +1990,11 @@ Decision 210 adds the file that WED may not replace.
 - **DSFTool:** it took height and elevation for the handle of a curve and moved the trees, by 50 m in the test. Now it knows single trees of a `.for`. An older DSFTool dropped the trees of an upload's text and will move them now;
   the DSF in the pack itself is made by WED and isn't affected. The same goes for `--text2dsf` from a pipe.
 - **Reverse:** `DSF2Text_BeginPolygon` and `is_forest` in `DSF2Text.cpp`.
+
+## 231. Numbers from a DSF are rounded (2026-12-29, old bugs in files)
+
+- **Question:** on Apple silicon a road level of 1 comes out of a binary DSF as 0.99999999999999822, and WED cut it off to 0. Levels 1 to 32 were one too low, and curves of roads became corners.
+- **Choice:** round to the nearest, on all systems: road levels, node IDs, facade walls, and node IDs in the text of DSFTool. No compiler flag: it would hide the cut and cost speed.
+- **What else changes:** numbers in a text that make no sense there. A level of 1.5 is 2 now, not 1, and a wall of 39.9 is 40, which doesn't exist, so the node gets the first wall.
+- **Imported before the fix:** a scenery that was imported on such a Mac has the wrong levels in its document. Only a new import brings the right ones.
+- **Reverse:** `lround` and `llround` in `WED_DSFImport.cpp`, `%.0lf` in `DSF2Text.cpp`.

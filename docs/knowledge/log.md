@@ -331,3 +331,4 @@
 2026-12-29 | fix | The exported part of an orthophoto no longer replaces the user's picture if both names are one file → wed-import-export.md, decision 226
 2026-12-29 | fix | A tree outside of its terrain's elevations, or in a gap, stops the export before anything is written → wed-import-export.md, decision 227, punch list
 2026-12-29 | fix | Trees with heights have 4 numbers in the text of an upload, not 14, and DSFTool keeps them in place → dsf-library-and-dsftool.md, decision 228
+2026-12-29 | fix | Road levels, node IDs and walls from a DSF are rounded: on Apple silicon levels 1 to 32 were one too low → wed-import-export.md, dsf-library-and-dsftool.md, decision 231

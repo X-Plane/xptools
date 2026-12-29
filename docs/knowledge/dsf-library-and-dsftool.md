@@ -27,6 +27,10 @@ At 1/8° (DSFTool default `DIVISIONS 8`) it is about 21 cm. For a 1°-wide pool 
 Object headings are about 0.0055° per quantum. Roads use the 32-bit pool, so their precision
 never matters.
 
+**A whole number with a scale isn't always read back as a whole one:** the reader calculates `raw * scale * (1 / max) + offset`, and Apple's clang joins the last two steps on arm64 (`fmadd`), so a road
+level of 1 is 0.99999999999999822 there. Levels 1 to 32 came out below, and WED cut them off to one less until 2026-12-29 (decision 231). So round (`lround`, or `llround` for node IDs, as `long` has
+32 bits with MSVC), never cast, and never compare such a value with `==`. DSFLib writes node IDs and walls without a scale, but other programs may use one.
+
 [Needs Runtime] Because the writer truncates and DSF2Text prints 9 decimals, a
 DSF→text→DSF round trip can plausibly move a coordinate down one quantum: a printed value
 slightly below the exact decoded value re-encodes to q−1. `GuessGoodHeights` mentions

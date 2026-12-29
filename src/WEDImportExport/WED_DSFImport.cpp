@@ -63,6 +63,7 @@
 #endif
 
 #include <climits>
+#include <cmath>
 #include <limits>
 #include <sstream>
 
@@ -611,7 +612,8 @@ public:
 			bad_road = true;
 			bad_line = line;
 		}
-		accum_road.push_back(make_pair(Point2(c[0], c[1]), IsLevel(c[2]) ? int(c[2]) : 0));
+		// Rounded, as all whole numbers from a DSF: a level of 1 can be decoded as 0.99999999999999822
+		accum_road.push_back(make_pair(Point2(c[0], c[1]), IsLevel(c[2]) ? int(lround(c[2])) : 0));
 	}
 
 	static void	BeginSegment(
@@ -629,7 +631,7 @@ public:
 			me->CountRoadPoints();
 			me->bad_road = !IsRoadEnd(inCoordinates) || inNetworkSubtype > 255;	// a DSF has 8 bits for it, and its writer asserts above that
 			me->road_line = me->bad_line = me->line;
-			me->road_start_ID = me->bad_road ? 0 : (unsigned int) inCoordinates[3];
+			me->road_start_ID = me->bad_road ? 0 : (unsigned int) llround(inCoordinates[3]);
 			me->accum_road_type = make_pair(inNetworkType, inNetworkSubtype);
 			me->AddRoadPoint(inCoordinates);
 		}
@@ -716,7 +718,7 @@ public:
 		else
 			road_start = sn->second;
 
-		unsigned int inEndNodeID = inCoordinates[3];
+		unsigned int inEndNodeID = llround(inCoordinates[3]);
 		road_node_map_t::iterator en = me->road_nodes.find(make_pair(me->accum_road_type.first, inEndNodeID));
 		WED_RoadNode * road_end;
 		if(en == me->road_nodes.end())
@@ -730,12 +732,12 @@ public:
 		else
 			road_end = en->second;
 
-		me->accum_road.push_back(make_pair(Point2(inCoordinates[0], inCoordinates[1]), int(inCoordinates[2])));
+		me->accum_road.push_back(make_pair(Point2(inCoordinates[0], inCoordinates[1]), int(lround(inCoordinates[2]))));
 
 		DebugAssert(me->accum_road.size() > 1);
 
 		int start_level = me->accum_road[0].second;
-		int end_level = inCoordinates[2];
+		int end_level = lround(inCoordinates[2]);
 		int curr_level = start_level;
 		me->accum_road.front().second = 0;
 		me->accum_road.back().second = 0;
@@ -994,7 +996,7 @@ public:
 
 	static int	WallFromDSF(double wall)		// -1 for all that no int can hold, also for NaN
 	{
-		return wall > -1.0 && wall < 65536.0 ? (int) wall : -1;
+		return wall > -0.5 && wall < 65535.5 ? int(lround(wall)) : -1;
 	}
 
 	void LogSkipped(const double * at)			// at: its first point, NULL if there was none

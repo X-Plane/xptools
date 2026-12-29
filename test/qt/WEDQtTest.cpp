@@ -15,6 +15,7 @@
 #include "XQtApp.qt.h"
 #include <climits>
 #include <cmath>
+#include <cstdarg>
 #include <limits>
 #include <QRegularExpression>
 #include <QtTest>
@@ -2949,6 +2950,17 @@ struct HeldFile {
 	}
 };
 #endif
+
+static int	AddText(void * text, const char * format, ...)		// for print_funcs_s
+{
+	char line[1000];
+	va_list args;
+	va_start(args, format);
+	const int size = vsnprintf(line, sizeof(line), format, args);
+	va_end(args);
+	*(string *) text += line;
+	return size;
+}
 
 static const char * const	kNewFile = "earth.wed.~wn", * const kOldFile = "earth.wed.~wo";		// only there while WED saves
 
@@ -11527,6 +11539,48 @@ private Q_SLOTS:
 		QCOMPARE(found, sorted);
 	}
 
+	// A level of 1 comes out of a binary DSF as 0.99999999999999822 if the processor multiplies and adds in one step, as a Mac's does
+	static double	FusedLevel(int level)	{ return std::fma((level + 32768) * 65537.0 * 65535.0, 1.0 / 4294967295.0, -32768.0); }
+	void dsfFusedNumbers()
+	{
+		QVERIFY(FusedLevel(1) < 1);
+		auto text = [](bool fused)
+		{
+			auto level = [&](int l) { return QString::number(fused ? FusedLevel(l) : l, 'g', 17); };
+			const auto below = [&](int n) { return QString::number(fused ? std::nextafter(n, 0) : n, 'g', 17); };
+			QString lines;
+			int node = 1;
+			for (int l : { -32768, -100, -2, -1, 0, 1, 2, 3, 7, 32, 33, 100, 32766, 32767 })
+			{
+				lines += QString("BEGIN_SEGMENT 0 1 %1 -70.9 41.5 %2\nSHAPE_POINT -70.8 41.5 %3\nSHAPE_POINT -70.7 41.55 %4\n").arg(below(node), level(l), level(0), level(1));
+				lines += QString("END_SEGMENT %1 -70.6 41.5 %2\n").arg(below(node + 1), level(l));
+				node += 2;
+			}
+			return lines + "BEGIN_POLYGON 0 13 3\nBEGIN_WINDING\nPOLYGON_POINT -70.9 41.1 " + below(5) + "\nPOLYGON_POINT -70.8 41.1 " + below(1) + "\nPOLYGON_POINT -70.8 41.2 " + below(39) + "\nEND_WINDING\nEND_POLYGON\n";
+		};
+		const vector<string> found = ThingsInLines(text(true).toStdString()), expect = ThingsInLines(text(false).toStdString());
+		QVERIFY(!expect.empty());
+		for (size_t n = 0; n < std::min(found.size(), expect.size()); ++n) QCOMPARE(found[n], expect[n]);
+		QCOMPARE(found.size(), expect.size());
+	}
+	void dsfToolFusedNumbers()											// the numbers of nodes in the text of DSFTool
+	{
+		string text;
+		print_funcs_s to = { AddText, &text };
+		DSFCallbacks_t cbs;
+		DSF2Text_CreateWriterCallbacks(&cbs);
+		double from[] = { -70.9, 41.5, FusedLevel(1), std::nextafter(7.0, 0), -70.8, 41.5, FusedLevel(1) }, end[] = { -70.8, 41.5, FusedLevel(2), 4294967295.0, -70.8, 41.5, FusedLevel(1) };
+		for (bool curved : { false, true })
+		{
+			cbs.BeginSegment_f(0, 1, from, curved, &to);
+			cbs.EndSegment_f(end, curved, &to);
+		}
+		const string plain = "BEGIN_SEGMENT 0 1 7 -70.900000000 41.500000000 1.000000000\nEND_SEGMENT 4294967295 -70.800000000 41.500000000 2.000000000\n",
+			curve = "BEGIN_SEGMENT_CURVED 0 1 7 -70.900000000 41.500000000 1.000000000 -70.800000000 41.500000000 1.000000000\n"
+				"END_SEGMENT_CURVED 4294967295 -70.800000000 41.500000000 2.000000000 -70.800000000 41.500000000 1.000000000\n";
+		QCOMPARE(text, plain + curve);
+	}
+
 	void dsfUnknownNumbers_data()										// they had no name in the file, and Save crashed. Known ones stay.
 	{
 		QTest::addColumn<QString>("lines");
@@ -11534,7 +11588,7 @@ private Q_SLOTS:
 		const QString points = "POLYGON_POINT -70.99 41.1%1\nPOLYGON_POINT -70.98 41.1%1\nPOLYGON_POINT -70.98 41.2%1\nEND_WINDING\nEND_POLYGON";
 		for (auto& [param, fill] : { pair(255, 0), pair(511, 1), pair(767, 2), pair(768, 0), pair(1000, 0), pair(65535, 0) })
 			QTest::addRow("forest %d", param) << QString("BEGIN_POLYGON 1 %1 2\nBEGIN_WINDING\n").arg(param) + points.arg("") << fill;
-		for (auto& [text, wall] : { pair("0", 0), pair("39", 39), pair("39.9", 39), pair("-0.5", 0), pair("40", 0), pair("-1", 0), pair("-5", 0), pair("2000000000", 0), pair("1e300", 0), pair("-1e300", 0), pair("nan", 0) })
+		for (auto& [text, wall] : { pair("0", 0), pair("39", 39), pair("38.9", 39), pair("39.9", 0), pair("-0.4", 0), pair("40", 0), pair("-1", 0), pair("-5", 0), pair("2000000000", 0), pair("1e300", 0), pair("-1e300", 0), pair("nan", 0) })
 		{
 			QTest::addRow("wall %s", text) << "BEGIN_POLYGON 0 10 3\nBEGIN_WINDING\n" + points.arg(QString(" ") + text) << wall;
 			QTest::addRow("wall %s, curves", text) << "BEGIN_POLYGON 0 10 5\nBEGIN_WINDING\n" + points.arg(QString(" ") + text + " -70.95 41.15") << wall;
