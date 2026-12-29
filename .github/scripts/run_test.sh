@@ -39,7 +39,7 @@ others() {
 		echo "--- failures ---"
 	fi
 	# A failure with its values and its place, what was open then, and where a test hangs
-	tr -d '\r' < "$log" | awk '/^(FAIL!|QFATAL|XPASS|HANG:|STATE )/ { print; more = 3; next } more > 0 && (/^   / || /failure location$/) { print; --more; next } { more = 0 }' |
+	tr -d '\r' < "$log" | awk '/^(FAIL!|QFATAL|XPASS|CRASHED:|HANG:|STATE )/ { print; more = 3; next } more > 0 && (/^   / || /failure location$/) { print; --more; next } { more = 0 }' |
 		cut -c1-1200 | fold -w 390
 	if [[ $status -eq 0 ]]; then echo "$(lines -c '^PASS') passed"; others; fi
 } | "$here/annotate.sh" $level "$1 (exit $status$([[ $status -ne 124 ]] || echo ': the time limit'))"
