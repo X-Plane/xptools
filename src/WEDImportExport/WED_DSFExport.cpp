@@ -1689,8 +1689,17 @@ static int	DSF_ExportTileRecursive(
 							{
 								string dem_file;
 								t->GetResource(dem_file);
-								if (!(!WED_GetResourceMgr(resolver)->GetDem(dem_file, dem_info)))
-									elevated = true;
+								if (!WED_GetResourceMgr(resolver)->GetDem(dem_file, dem_info))
+								{
+									string fst_name, ter_name;
+									fst->GetName(fst_name);
+									t->GetName(ter_name);
+									export_info->error = "The forest '" + fst_name + "' cannot be exported: it gets its heights from the terrain '" + ter_name +
+										"', and the elevation file '" + dem_file + "' cannot be read. Repair the file, or hide the terrain.";
+									problem_children.insert(what);
+									return -1;
+								}
+								elevated = true;
 								if (t->GetMSLType() == obj_ModeMSL)
 									ter_msl = t->GetCustomMSL();
 								break;

@@ -1929,6 +1929,14 @@ Decision 210 adds the file that WED may not replace.
 - **Other way:** a warning, and the export goes on. But an upload doesn't show warnings, and a pack without its pictures is of no use.
 - **Reverse:** `cannot_write` in `WED_OrthoExport.cpp` and `WED_SceneryPackExport.cpp`.
 
+## 224. A forest on elevations that can't be read stops the export (2026-12-29, old bugs in files)
+
+- **Question:** a forest of single trees on a terrain gets its heights from the terrain's elevation file. If WED couldn't read that, it exported the trees without heights and said nothing. With the
+  terrain in the same export this stopped it anyway. But an airport is uploaded alone, while its trees may stand on a terrain outside of it.
+- **Choice:** the export gives up, selects the forest, and names forest, terrain and file: "Repair the file, or hide the terrain." With a hidden terrain the trees stand on X-Plane's ground, as before.
+- **Other way:** a warning. But an upload doesn't show warnings, so nobody would know.
+- **Reverse:** the branch with `GetDem` in `WED_DSFExport.cpp`.
+
 ## 225. Validate warns about a .fac or .agp that is there but damaged (2026-12-29, old bugs in files)
 
 - **Question:** Validate looked only whether the file of a facade or an `.agp` is there. The user saw nothing, or a part of it, on the map and wasn't told why.

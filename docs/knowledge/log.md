@@ -323,3 +323,4 @@
 2026-12-29 | fix | `doc.kml` or `doc.osm` that can't be written stops the export → wed-import-export.md, decision 223, punch list
 2026-12-29 | fix | An upload stops if `README.txt` or `COPYING` of its pack can't be written → wed-import-export.md, punch list
 2026-12-29 | fix | DSFTool says so and ends with 1 if the disk is full while it writes a DSF → dsf-library-and-dsftool.md, decision 223, punch list
+2026-12-29 | fix | A forest on elevations that can't be read stops the export, also if its terrain isn't exported → wed-import-export.md, decision 224; new on the punch list: trees outside of the elevations

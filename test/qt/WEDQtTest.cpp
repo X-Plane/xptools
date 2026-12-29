@@ -8818,6 +8818,11 @@ private Q_SLOTS:
 		{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@Y}C", "point.latitude": 42.011, "point.longitude": -71.001}},
 		{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@R,no-entry}ILS", "point.latitude": 42.012, "point.longitude": -71.001}},
 		{"class": "WED_AirportSign", "props": {"hierarchy.name": "not a sign", "point.latitude": 42.013, "point.longitude": -71.001}}])";
+	static constexpr const char * kTrees = R"([{"class": "WED_ForestPlacement", "props": {"hierarchy.name": "Trees", "forest_placement.resource": "lib/test/trees.for", "forest_placement.closed": "Points"}, "children": [
+				{"class": "WED_ForestRing", "children": [
+					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.012, "point.longitude": -71.018}},
+					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.012, "point.longitude": -71.012}},
+					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.018, "point.longitude": -71.012}}]}]}])";
 	static constexpr const char * kTerrain = R"([{"class": "WED_TerPlacement", "props": {"hierarchy.name": "Hill", "ter_placement.Resource": "hill.tif"}, "children": [
 				{"class": "WED_Ring", "children": [
 					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.01, "point.longitude": -71.02}},
@@ -9079,11 +9084,11 @@ private Q_SLOTS:
 #endif
 	}
 
-	static void	SetHidden(WED_Entity * e)						// in a command
+	static void	SetHidden(WED_Entity * e, bool hide = true)		// in a command
 	{
 		PropertyVal_t on;
 		on.prop_kind = prop_Bool;
-		on.int_val = 1;
+		on.int_val = hide;
 		e->SetNthProperty(e->FindProperty("Hidden"), on);
 	}
 	void hiddenAirport()											// the validation skips it, and the exports leave it out
@@ -9427,6 +9432,68 @@ private Q_SLOTS:
 		QVERIFY(!Text2DSF(text.c_str(), dsf.c_str()));
 	}
 
+	void forestOnBrokenElevations_data()
+	{
+		QTest::addColumn<QString>("to");
+		QTest::newRow("package") << "package";
+		QTest::newRow("only the airport") << "airport";				// as an upload does it. The terrain isn't part of it, so nobody else misses the elevations.
+	}
+	void forestOnBrokenElevations()									// the trees would lose their heights
+	{
+#if HAS_GATEWAY
+		QFETCH(QString, to);
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		gExportTarget = wet_xplane_1200;
+		const string package = gPackageMgr->ComputePath(doc.name, "");
+		auto elevations = [&](const QByteArray& data)
+		{
+			QFile tif(QString::fromStdString(package) + "hill.tif");
+			return tif.open(QIODevice::WriteOnly) && tif.write(data) == data.size();
+		};
+		QVERIFY(elevations("no elevations"));
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		QCOMPARE(AddTo(apt, kTrees), string());
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), kTerrain), string());
+		QTemporaryDir dir;
+		const string out = to == "package" ? package : dir.path().toStdString() + DIR_STR;
+		WED_Thing * root = to == "package" ? WED_GetWorld(doc.d) : apt;
+		set<WED_Thing *> problems;
+		string error;
+		QVERIFY2(!WED_ExportPackToPath(root, doc.d, out, problems, error), "it says that it worked");
+		QVERIFY2(error.find("'Trees'") != string::npos && error.find("'Hill'") != string::npos && error.find("hill.tif") != string::npos, error.c_str());
+		QCOMPARE(problems.size(), size_t(1));
+		string name;
+		(*problems.begin())->GetName(name);
+		QCOMPARE(name, string("Trees"));
+		QVERIFY(sAlerts.isEmpty());
+		error.clear();
+		if (to == "airport")
+		{
+			QVERIFY(!DSF_ExportAirportOverlay(doc.d, apt, out, problems, error));		// the other file of an upload
+			QVERIFY2(error.find("'Trees'") != string::npos, error.c_str());
+		}
+
+		auto hide = [&](bool on)									// what the text says
+		{
+			for (int n = 0; n < WED_GetWorld(doc.d)->CountChildren(); ++n)
+				if (auto ter = dynamic_cast<WED_TerPlacement *>(WED_GetWorld(doc.d)->GetNthChild(n)))
+				{
+					ter->StartOperation("Hide");
+					SetHidden(ter, on);
+					ter->CommitOperation();
+				}
+		};
+		hide(true);
+		problems.clear();
+		error.clear();
+		QVERIFY2(WED_ExportPackToPath(root, doc.d, out, problems, error), error.c_str());
+		QVERIFY(error.empty() && problems.empty());
+#endif
+	}
+
 	// 101 x 101 points from 42 N, 71.05 W, 0.001 degrees apart, all 100 m high. The rows come last, so a file that breaks off still opens.
 	static QByteArray	ElevationTiff(quint32 format = 1)
 	{
@@ -9493,11 +9560,7 @@ private Q_SLOTS:
 		QVERIFY(picture.save(package + "photo.png"));
 		QCOMPARE(AddTo(world, kPhoto), string());
 		if (before == "forest")
-			QCOMPARE(AddTo(world, R"([{"class": "WED_ForestPlacement", "props": {"hierarchy.name": "Trees", "forest_placement.resource": "lib/test/trees.for", "forest_placement.closed": "Points"}, "children": [
-				{"class": "WED_ForestRing", "children": [
-					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.012, "point.longitude": -71.018}},
-					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.012, "point.longitude": -71.012}},
-					{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.018, "point.longitude": -71.012}}]}]}])"), string());
+			QCOMPARE(AddTo(world, kTrees), string());
 		QCOMPARE(AddTo(world, kTerrain), string());
 		if (before == "map")
 		{

@@ -270,6 +270,8 @@ So don't call `DoUserAlert` for a new failure in there. What is wrong with an ex
 (only a terrain whose orthophoto has its texture elsewhere). An upload ignores it, as the validation for the Gateway refuses local elevation files. `DSF_ExportAirportOverlay` sets `error` when it returns 0.
 - Reasons: an orthophoto or a terrain that can't be made, clamped points, or a file that can't be written (decision 223): a DSF, `apt.dat`, the picture and `.pol` of an orthophoto, the `.obj` of a terrain, `doc.kml`, `doc.osm`. DSFs from before the failure are on disk by then, beside an `apt.dat`, `doc.kml` and `doc.osm`
   from the last export, if any.
+- A forest of points on a terrain gets its heights from the terrain's elevation file. If that can't be read, the export stops and names both (decision 224), also if the terrain itself isn't exported:
+  `ters` in `WED_DSFExport.cpp` comes from the whole document, so in an upload the terrain may be outside of the airport.
 - An upload also stops if `README.txt` or `COPYING` can't be written (`WED_WriteUploadTexts`).
 - `WED_AptExport` returns false if the file can't be written, but true without a file if there is no visible airport.
 - What was written of a picture or `.pol` is deleted then. The next export would take it for a good one: a picture that is newer than the source image, and any `.pol`. An old picture that can't be opened stays.
