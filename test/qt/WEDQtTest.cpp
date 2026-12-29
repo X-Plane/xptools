@@ -70,6 +70,7 @@
 #endif
 #if LIN
 #include <sys/inotify.h>
+#include <sys/xattr.h>
 #endif
 #if defined(__SANITIZE_ADDRESS__)		// GCC and MSVC
 #define WITH_ASAN 1
@@ -5764,10 +5765,12 @@ private Q_SLOTS:
 			int step = 0;
 			failed = false;
 			vector<map<QString, QByteArray> > during;
+			QByteArrayList what_next;
 			gFileStepHook = [&](const char * what, const char *) -> int
 			{
 				if (!strcmp(what, "look")) return 0;
 				during.push_back(Files(folder));
+				what_next << what;
 				if (step++ == fail)
 				{
 					failed = true;
@@ -5781,6 +5784,7 @@ private Q_SLOTS:
 			gFileStepHook = nullptr;
 			const auto now = Files(folder);
 			during.push_back(now);
+			what_next << "";
 			if (fail < 0)
 			{
 				steps = step;
@@ -5792,10 +5796,13 @@ private Q_SLOTS:
 				seen_new = content;
 				failed = true;
 			}
-			for (const auto& f : during)
+			for (size_t n = 0; n < during.size(); ++n)
 			{
+				const auto& f = during[n];
+				// "unlink" is the second half of a rename on Mac and Linux: the new file is in its place then, but goes away again if that fails
+				const bool is_new = what_next[int(n)] == "unlink" && f.count(kNewFile) && at(f, main) == f.at(kNewFile);
 				if (f.count(main) && f.at(main) != bad)
-					QVERIFY2(IsComplete(f.at(main)) && (f.at(main) == last_good || !before.count(main) || f.at(main) == at(now, main)), when);
+					QVERIFY2(IsComplete(f.at(main)) && (f.at(main) == last_good || !before.count(main) || f.at(main) == at(now, main) || is_new), when);
 				else
 					QVERIFY2(f.count(bak) && f.at(bak) == last_good, when);
 				if (f.count(bak)) QVERIFY2(IsComplete(f.at(bak)), when);
@@ -6465,6 +6472,49 @@ private Q_SLOTS:
 		}
 	}
 
+	void accessListIsKept()									// of earth.wed.xml, over several saves, with a note of another program on the Mac
+	{
+#if IBM
+		QSKIP("see permissionsAreKept");
+#else
+		Doc doc;
+		SAVE_TWICE(doc);
+	#if LIN
+		// Version 2, then kind, rights and number of each: owner rw, user 65534 rw, group r, at most rw, all others none
+		const uint32_t none = 0xFFFFFFFF, list[] = { 2, 1 | 6 << 16, none, 2 | 6 << 16, 65534, 4 | 4 << 16, none, 0x10 | 6 << 16, none, 0x20, none };
+		if (setxattr(doc.File().c_str(), "system.posix_acl_access", list, sizeof(list), 0) != 0) QSKIP("no access lists on this disk");
+		auto look = [&]
+		{
+			QByteArray all(1000, 0);
+			const ssize_t size = getxattr(doc.File().c_str(), "system.posix_acl_access", all.data(), all.size());
+			return all.left(size > 0 ? int(size) : 0);
+		};
+	#else
+		auto run = [&](const char * program, QStringList args)
+		{
+			QProcess p;
+			p.start(program, args << QString::fromStdString(doc.File()));
+			return p.waitForFinished(10000) && p.exitCode() == 0 ? p.readAllStandardOutput() : QByteArray();
+		};
+		run("/bin/chmod", { "+a", "everyone allow execute" });
+		run("/usr/bin/xattr", { "-w", "org.example.note", "hello" });
+		auto look = [&]
+		{
+			const QByteArray acl = run("/bin/ls", { "-le" });
+			return acl.contains("everyone allow execute") ? "everyone allow execute " + run("/usr/bin/xattr", { "-p", "org.example.note" }) : QByteArray();
+		};
+	#endif
+		const QByteArray before = look();
+		QVERIFY(!before.isEmpty());
+		for (int n = 0; n < 3; ++n)
+		{
+			Change(doc);
+			QVERIFY(doc.d->Save() && sAlerts.isEmpty());
+			QCOMPARE(look(), before);
+		}
+#endif
+	}
+
 	void noNewFilesInFolder_data()
 	{
 		QTest::addColumn<QString>("how");
@@ -6532,6 +6582,19 @@ private Q_SLOTS:
 		QVERIFY(NewFiles(folder).isEmpty());
 	}
 
+
+	void folderCantSync()										// the files are good, so that is only logged
+	{
+		Doc doc;
+		SAVE_TWICE(doc);
+		Change(doc);
+		LogCatcher log;
+		gFileStepHook = [](const char * what, const char *) { return strcmp(what, "sync folder") ? 0 : 1117; };
+		const bool saved = doc.d->Save();
+		gFileStepHook = nullptr;
+		QVERIFY(saved && sAlerts.isEmpty());
+		QVERIFY2(log.Text().contains("error 1117"), "not in the log");
+	}
 
 	void filesOfTheUserStay()									// also if the names look like those of a program
 	{

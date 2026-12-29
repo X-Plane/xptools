@@ -32,6 +32,12 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
+#endif
+#if LIN
+#include <sys/xattr.h>
+#elif APL
+#include <copyfile.h>
 #endif
 
 #include "zip.h"
@@ -414,31 +420,50 @@ bool FILE_is_other(FILE * file, const char * path)
 #endif
 }
 
-int FILE_sync(FILE * file)
+#if !IBM
+static int	sync_open_file(int file)
 {
-	if (fflush(file) != 0) return errno ? errno : EIO;
-	int err = file_step("sync", "");
-	// Some network folders can't do it. That's no error.
+	#if APL
+	if (fcntl(file, F_FULLFSYNC) == 0) return 0;						// there fsync leaves it in the memory of the disk
+	if (errno != ENOTSUP && errno != EINVAL && errno != ENOTTY) return errno;		// a real error, which fsync might not see. Else the disk can't do that.
+	#endif
+	return fsync(file) == 0 ? 0 : errno;
+}
+#endif
+
+// Some network folders can't do it. That's no error.
+static int	sync_error(int err)
+{
 #if IBM
-	if (!err && !FlushFileBuffers((HANDLE) _get_osfhandle(_fileno(file)))) err = GetLastError();
 	return err == ERROR_INVALID_FUNCTION || err == ERROR_NOT_SUPPORTED || err == ERROR_CALL_NOT_IMPLEMENTED ? 0 : err;
 #else
-	#if APL
-	if (!err && fcntl(fileno(file), F_FULLFSYNC) == 0) return 0;		// there fsync leaves it in the memory of the disk
-	#endif
-	if (!err && fsync(fileno(file)) != 0) err = errno;
 	return err == EINVAL || err == ENOSYS || err == ENOTSUP || err == EOPNOTSUPP ? 0 : err;
 #endif
 }
 
-void FILE_sync_folder(const char * path)
+int FILE_sync(FILE * file)
 {
+	if (fflush(file) != 0) return errno ? errno : EIO;
+	int err = file_step("sync", "");
+#if IBM
+	if (!err && !FlushFileBuffers((HANDLE) _get_osfhandle(_fileno(file)))) err = GetLastError();
+#else
+	if (!err) err = sync_open_file(fileno(file));
+#endif
+	return sync_error(err);
+}
+
+int FILE_sync_folder(const char * path)
+{
+	int err = file_step("sync folder", path);
 #if !IBM
+	if (err) return err;
 	const int folder = open(path, O_RDONLY);
-	if (folder < 0) return;
-	fsync(folder);
+	if (folder < 0) return errno;
+	err = sync_error(sync_open_file(folder));
 	close(folder);
 #endif
+	return err;
 }
 
 #if IBM
@@ -522,7 +547,11 @@ bool FILE_may_replace(const char * path)
 	CloseHandle(file);
 	return true;
 #else
-	// In a folder with the sticky bit only the owner of the file or of the folder can do that
+	#if APL
+	if (access(path, _DELETE_OK) != 0 && (errno == EACCES || errno == EPERM)) return false;		// also knows the access lists of the file and the folder
+	#endif
+	// In a folder with the sticky bit only the owner of the file or of the folder can do that. No test tries this, as it needs a file of another user:
+	// noRightToReplace in WEDQtTest fails the steps after it with a hook.
 	struct stat file, folder;
 	if (lstat(path, &file) != 0 || stat(FILE_get_dir_name(path).c_str(), &folder) != 0 || !(folder.st_mode & S_ISVTX)) return true;
 	const uid_t me = geteuid();
@@ -562,19 +591,12 @@ int FILE_hard_link(const char * path, const char * new_name)
 	return res && was_free && is_same_file(path, new_name) ? 0 : res;
 }
 
-int FILE_copy_file(const char * path, const char * new_path)
+// From where the file is now to a new one. permissions: a file to take them from, or NULL
+static int	copy_open_file(FILE * from, const char * new_path, const char * permissions)
 {
-	if (int err = file_step("copy", new_path)) return err;
-	FILE * from = fopen(path, "rb");
-	if (!from) return errno;
 	FILE * to = fopen(new_path, "wbx");
-	if (!to)
-	{
-		const int err = errno;
-		fclose(from);
-		return err;
-	}
-	FILE_copy_permissions(path, new_path);
+	if (!to) return errno;
+	if (permissions) FILE_copy_permissions(permissions, new_path);
 	vector<char> buf(1 << 16);
 	int err = 0;
 	while (const size_t got = fread(buf.data(), 1, buf.size(), from))
@@ -586,10 +608,42 @@ int FILE_copy_file(const char * path, const char * new_path)
 	if (ferror(from) && !err) err = EIO;
 	if (!err) err = FILE_sync(to);
 	if (fclose(to) != 0 && !err) err = errno ? errno : EIO;
-	fclose(from);
 	if (err) FILE_delete_file(new_path, false);
 	return err;
 }
+
+int FILE_copy_file(const char * path, const char * new_path)
+{
+	if (int err = file_step("copy", new_path)) return err;
+	FILE * from = fopen(path, "rb");
+	if (!from) return errno;
+	const int err = copy_open_file(from, new_path, path);
+	fclose(from);
+	return err;
+}
+
+#if LIN
+// The list of a file with names of users or groups in it: a version (32 bits), then kind, rights (16 bits each) and number (32) for each entry.
+static vector<uint16_t>	access_list(const char * path)
+{
+	vector<uint16_t> list(1 << 15);									// Linux allows no more
+	const ssize_t size = getxattr(path, "system.posix_acl_access", list.data(), list.size() * 2);
+	list.resize(size > 0 ? size / 2 : 0);
+	return list;
+}
+
+// The file has another group than the one that the list is from. That one gets no more than everybody.
+static void	limit_group(vector<uint16_t>& list)
+{
+	uint16_t * group = NULL, everybody = 0;
+	for (size_t n = 2; n + 4 <= list.size(); n += 4)
+	{
+		if (list[n] == 0x04) group = &list[n + 1];					// ACL_GROUP_OBJ
+		if (list[n] == 0x20) everybody = list[n + 1];				// ACL_OTHER
+	}
+	if (group) *group &= everybody;
+}
+#endif
 
 void FILE_copy_permissions(const char * from, const char * to)
 {
@@ -614,9 +668,21 @@ void FILE_copy_permissions(const char * from, const char * to)
 	struct stat s;
 	if (stat(from, &s) != 0) return;
 	mode_t mode = s.st_mode & 0777;
-	if (chown(to, s.st_uid, s.st_gid) != 0 && chown(to, (uid_t) -1, s.st_gid) != 0)
-		mode = (mode & 0707) | ((mode & 07) << 3);				// it has another group now, which gets no more than everybody
+	const mode_t less = (mode & 0707) | ((mode & 07) << 3);		// the group gets no more than everybody
+	const bool other_group = chown(to, s.st_uid, s.st_gid) != 0 && chown(to, (uid_t) -1, s.st_gid) != 0;
+	if (other_group) mode = less;
+	#if LIN
+	vector<uint16_t> list = access_list(from);
+	if (!list.empty()) mode = less;								// with a list, these bits are the most that any group or named user can have
+	else removexattr(to, "system.posix_acl_access");			// one that the folder gives to new files
+	#elif APL
+	copyfile(from, to, NULL, COPYFILE_ACL | COPYFILE_XATTR);	// before chmod, as it has to open the file for writing
+	#endif
 	if (chmod(to, mode) != 0) return;
+	#if LIN
+	if (other_group) limit_group(list);
+	if (!list.empty()) setxattr(to, "system.posix_acl_access", list.data(), list.size() * 2, 0);		// also sets the mode
+	#endif
 #endif
 }
 

@@ -121,7 +121,7 @@ bool FILE_is_other(FILE * file, const char * path);
 // Everything written so far is on the disk after it, not only in the system's memory. Slow.
 int FILE_sync(FILE * file);
 // The same for new names in a folder. Does nothing on Windows, where the functions below wait for that.
-void FILE_sync_folder(const char * path);
+int FILE_sync_folder(const char * path);
 
 // On Windows both try for a second if another program holds a file: virus scanners and sync programs do that for a moment.
 int FILE_rename_no_replace(const char * old_name, const char * new_name);
@@ -138,7 +138,8 @@ int FILE_hard_link(const char * path, const char * new_name);
 // Only to a new file. It has the permissions of the first one, and is on the disk.
 int FILE_copy_file(const char * path, const char * new_path);
 
-// Mac and Linux: mode, group, and owner if we may. Windows: the file's own access list, if it has one. What can't be copied is left as it is.
+// Mac and Linux: mode, access list, group, and owner if we may; on the Mac the extended attributes too. Windows: the file's own access list, if it has one.
+// What can't be copied is left as it is, but then the group gets no more than everybody.
 void FILE_copy_permissions(const char * from, const char * to);
 // The attribute of Windows, which keeps a file from being replaced. Returns whether it was set. Does nothing on other systems.
 bool FILE_set_read_only(const char * path, bool read_only);

@@ -548,7 +548,8 @@ bool	WED_Document::Save(void)
 		mMainFile=main_good;
 		if (!written_over)
 		{
-			FILE_sync_folder(FILE_get_dir_name(xml).c_str());
+			if (const int err = FILE_sync_folder(FILE_get_dir_name(xml).c_str()))		// the files are good, so that's no reason to say "not saved"
+				LOG_MSG("E/Doc can't sync the folder of %s, error %d\n", xml.c_str(), err);
 			FILE_delete_file((mFilePath + ".bak.bak.xml").c_str(), false);		// from an older WED that ended while saving
 			delete_left_new_files(mFilePath);
 		}
