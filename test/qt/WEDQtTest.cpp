@@ -12966,6 +12966,16 @@ private Q_SLOTS:
 			QVERIFY2(text.contains("RASTER_DEF " + (n ? second : first) + "\n"), text);			// the name itself stays
 			QVERIFY2(text.contains("/out." + files[n].toUtf8() + ".raw\n"), text);
 		}
+
+		string back = dir.filePath("back.dsf").toStdString();			// and both come back from the text
+		QVERIFY(Text2DSF(dir.filePath("text/out").toUtf8(), back.c_str()));
+		QVERIFY(QDir(dir.path()).mkpath("again"));
+		in[0] = back.data();
+		QVERIFY(DSF2Text(in, 1, dir.filePath("again/out").toUtf8()));
+		const QByteArray again = ReadAll(dir.filePath("again/out").toStdString());
+		QVERIFY2(again.contains("RASTER_DEF " + first + "\nRASTER_DEF " + second + "\n"), again);
+		for (int n = 0; n < 2; ++n)
+			QCOMPARE(ReadAll(dir.filePath("again/out." + files[n] + ".raw").toStdString()), QByteArray(30, char(n + 1)));
 	}
 	void changedDSF()													// test/dsf/fuzz_reader.py does this with sanitizers
 	{

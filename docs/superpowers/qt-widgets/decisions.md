@@ -2004,7 +2004,7 @@ Decision 210 adds the file that WED may not replace.
   Two MD5s are fine if the second one is right for all before it: a tool has changed the file and signed it again. In other places a right MD5 at the end proves nothing, as a file with a broken atom can be signed too.
   Refused: an atom that is cut off, the start of a known atom at the end, and other bytes that no MD5 explains. If the rasters are missing, but their names are there, the file was cut off before its last atom; that is refused too, unless the MD5 is right.
   A file cut off exactly before its rasters, but without their names, looks like a whole one.
-  A file whose last atom has lost its last 1 to 15 bytes is still read: the atom takes the first bytes of the MD5 for its own, and what is left of that looks like an MD5 that was cut off. If the last atom has rasters, the end of the last one is wrong then. Commands at the end are nearly always refused, as the bytes of the MD5 make no sense there.
+  A file whose last atom has lost 1 to 15 bytes, at its end or inside, is still read: the atom takes the first bytes of the MD5 for its own, and what is left of that looks like an MD5 that was cut off. If the last atom has rasters, the last raster is wrong from the gap on. Commands at the end are nearly always refused, as the bytes of the MD5 make no sense there.
 - **Planes of a patch:** a patch that begins with a pool of 7 planes can't use points of a pool with 5. The older reader took planes 6 and 7 from the next point. The other way round works as before.
 - **Reverse:** `CheckCommands`, `ReadPools`, `ReadRasters` and `FindEndOfAtoms` in `DSFLib.cpp`.
 
