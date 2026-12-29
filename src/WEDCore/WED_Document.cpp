@@ -427,6 +427,7 @@ string	WED_Document::PutInPlace(const string& new_file, const string& xml, const
 			return in_use + (kept.empty() ? "" : "\nThe file of before is also in '" + kept + "'.");
 		}
 		if (!kept.empty()) FILE_delete_file(kept.c_str(), false);
+		if (FILE_look(xml.c_str()) != 1) SetDirty();				// it was moved away after all, so no undo leads back to it
 		if (read_only) FILE_set_read_only(xml.c_str(), true);
 		no_right = FILE_is_refused(err, xml.c_str()) || FILE_is_refused(err, new_file.c_str());
 		return main_file == main_unreadable ? cant_move_unreadable(xml) : in_use;

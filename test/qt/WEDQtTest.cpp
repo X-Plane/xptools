@@ -5952,12 +5952,15 @@ private Q_SLOTS:
 	void fileCantBePutBack_data()
 	{
 		QTest::addColumn<bool>("damaged");
-		QTest::newRow("good file") << false;
-		QTest::newRow("damaged file") << true;
+		QTest::addColumn<bool>("moved");						// it was moved away, but that reported an error
+		QTest::newRow("good file") << false << false;
+		QTest::newRow("damaged file") << true << false;
+		QTest::newRow("good file, lost answer") << false << true;
 	}
 	void fileCantBePutBack()									// on a disk that can't replace, so earth.wed.xml is missing after the save has failed
 	{
 		QFETCH(bool, damaged);
+		QFETCH(bool, moved);
 		Doc doc;
 		SAVE_TWICE(doc);
 		const QString folder = Folder(doc), main = folder + "/earth.wed.xml", bak = folder + "/earth.wed.bak.xml";
@@ -5979,6 +5982,12 @@ private Q_SLOTS:
 		gFileStepHook = [&](const char * what, const char * path) -> int
 		{
 			if (!strcmp(what, "replace"))	return IBM ? 50 : EEXIST;
+			if (moved && !strcmp(what, "rename") && QString::fromUtf8(path).endsWith(kOldFile))
+			{
+				Write(QString::fromUtf8(path), before);			// another number, as on FAT
+				QFile::remove(main);
+				return EIO;
+			}
 			if (!strcmp(what, "rename"))	return QString::fromUtf8(path).endsWith("/earth.wed.xml") || QString::fromUtf8(path).endsWith("\\earth.wed.xml") ? EIO : 0;
 			return 0;
 		};
@@ -5986,7 +5995,7 @@ private Q_SLOTS:
 		gFileStepHook = nullptr;
 		QVERIFY(!saved && !QFile::exists(main) && ReadAll(bak.toStdString()) == last_good);
 		QCOMPARE(sAlerts.size(), 1);
-		QVERIFY2(sAlerts[0].contains(damaged ? "earth.wed.damaged.xml" : "earth.wed.bak.xml"), qPrintable(sAlerts[0]));
+		if (!moved) QVERIFY2(sAlerts[0].contains(damaged ? "earth.wed.damaged.xml" : "earth.wed.bak.xml"), qPrintable(sAlerts[0]));
 		if (damaged) QVERIFY(ReadAll((folder + "/earth.wed.damaged.xml").toStdString()) == before);
 		doc.w->MenuPicked(gui_Undo);							// to what was in the file. It's missing now.
 		QVERIFY(doc.d->IsDirty());
