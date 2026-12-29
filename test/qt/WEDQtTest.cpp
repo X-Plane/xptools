@@ -10867,14 +10867,17 @@ private Q_SLOTS:
 		const auto is_fence = [&] { const auto f = FindKind<WED_FacadePlacement>(WED_GetWorld(doc.d)); return f && f->GetTopoMode() == WED_FacadePlacement::topo_Chain; };
 		QCOMPARE(is_fence(), QString(QTest::currentDataTag()).startsWith("fence"));
 		const bool fence_of_two = is_fence() && lines.count("POLYGON_POINT") == 2;
-		const auto saved = [&]											// all lines with objects, the prefs behind them can change
+		const auto saved = [&]											// all lines of each object. The prefs behind them can change, and the order of the objects is that of a hash map.
 		{
 			if (!doc.d->Save()) return QStringList();
 			const QString xml = QString::fromUtf8(ReadAll(doc.File()));
-			return xml.mid(xml.indexOf("<objects>"), xml.indexOf("</objects>") - xml.indexOf("<objects>")).split('\n');
+			QStringList objects = xml.mid(xml.indexOf("<objects>"), xml.indexOf("</objects>") - xml.indexOf("<objects>")).split("<object ");
+			for (QString& o : objects) o = o.trimmed();
+			objects.sort();
+			return objects;
 		};
 		const QStringList xml = saved();
-		QVERIFY(xml.size() > 30);
+		QVERIFY(xml.join('\n').count('\n') > 30 && xml.size() > 5);
 		CloseAll();
 
 		const bool readable = lost == "cut off" || lost.startsWith("closed");
