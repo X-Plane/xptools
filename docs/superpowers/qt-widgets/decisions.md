@@ -1881,3 +1881,9 @@ Decision 210 adds the file that WED may not replace.
 - **Not chosen:** a window station for each part, as its windows are never told to draw. Only the tests without windows side by side: nearly all have one.
 - **Cost:** the tests don't run on the desktop that a user sees. `WEDQtTest.exe` started by hand still does.
 - **Reverse:** `WINDOWS` in `test/qt/run_wed_tests_here.py`, and the step in `build_qt.yml`.
+
+## 218. Alt+F4 while a list is open does nothing on Windows (2026-12-29, tests)
+
+- **Question:** Qt on Windows drops `SC_CLOSE` (Alt+F4, the title bar) while a list of a combo box is open. WED catches it during a gesture and during menus, but a list makes nothing busy.
+- **Choice** (by the Linux session): Qt's default. Nothing closes and nothing is lost. After the list is closed, the same works, with one question.
+- **Reverse:** `XWinQtImpl::nativeEvent` in `XWin.qt.cpp`, and the second round of `closeDuringPopup`.

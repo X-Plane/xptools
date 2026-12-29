@@ -94,7 +94,7 @@ The convention in WED: override `Closed()`, destroy yourself (`AsyncDestroy()`),
 
 - A close that comes while `XWin::IsBusy()` (a gesture, a popup, a drag, a dialog) waits for the end of that, and so does a quit.
   While `Closed()` runs, for example with a save question open, further requests do nothing.
-- Qt on Windows drops an `SC_CLOSE` during a gesture or popup. `XWinQtImpl::nativeEvent` catches it, so that it isn't lost. A menu that nobody waits in (`XWinQtImpl::popup`, the hierarchy's) makes nothing busy: then the window closes at once.
+- Qt on Windows drops an `SC_CLOSE` during a gesture or popup. `XWinQtImpl::nativeEvent` catches it, so that it isn't lost. A menu that nobody waits in (`XWinQtImpl::popup`, the hierarchy's) makes nothing busy: then the window closes at once. While a list of a combo box is open Qt's default stays: that `SC_CLOSE` does nothing, and the next one after the list is closed works (decision 218).
 
 ### `GUI_Destroyable` batch hazard
 

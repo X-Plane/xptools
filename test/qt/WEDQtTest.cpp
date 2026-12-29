@@ -8091,7 +8091,20 @@ private Q_SLOTS:
 			QPointer<QWindow> win = doc.Window();
 			if (way == 0) QWindowSystemInterface::handleCloseEvent<QWindowSystemInterface::SynchronousDelivery>(win);
 #if IBM
-			else PostMessageW((HWND) win->winId(), WM_SYSCOMMAND, SC_CLOSE, 0);
+			else
+			{
+				// Alt+F4 and the title bar. Qt drops it while a list is open, as nobody waits in that: decision 218
+				const string before = doc.Content();
+				PostMessageW((HWND) win->winId(), WM_SYSCOMMAND, SC_CLOSE, 0);
+				QTest::qWait(300);
+				QVERIFY(doc.IsOpen() && p.List());
+				QCOMPARE(sSavePrompts, 0);
+				QCOMPARE(doc.Content(), before);
+				QTest::keyClick(p.List(), Qt::Key_Escape);
+				QTRY_VERIFY(!QApplication::activePopupWidget());
+				QVERIFY(doc.IsOpen());
+				PostMessageW((HWND) win->winId(), WM_SYSCOMMAND, SC_CLOSE, 0);
+			}
 #endif
 			QTRY_VERIFY(!doc.IsOpen());
 			QCOMPARE(sSavePrompts, 1);
