@@ -453,10 +453,13 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
 - **On Windows the news of an activation can wait in Qt's queue** while all checks still see the state before it. `QTest::keyClick` on a window runs the event loop after the key, so what the key has opened may
   close again before the test looks. Call `processEvents()` before the checks (`Start::Front`). Nor ask for the focus if
   the window has it: on X11 KWin 6.8 then took it away for good, seen in `headless.sh`; why is not known.
-- **On Wayland Qt 6.12.1 can lose the focus for good** (`QWaylandDisplay::handleWaylandSync`). It compares the window that has the keyboard with `focusWindow()`, but a change to "none" can still wait in Qt's queue.
-  If the keyboard leaves a window and comes back before that is handled, Qt drops the return, and then no window is active until another one gets the keyboard. Asking for the focus doesn't help, as the compositor
-  gave it long ago. It takes a window, or a menu, that closes before Qt knows that it had the keyboard, on a busy system. `RepairFocus` (`XQtApp.qt.cpp`) corrects it: when no window has the focus it asks Qt's plugin (`QPlatformWindow::isActive`).
-  So there a test that says with `handleFocusWindowChanged(nullptr)` that the keyboard is gone gets it back an event later (`focusComesBackOnWayland`).
+- **On Wayland Qt 6.12.1 can have the wrong focus window for good** (`QWaylandDisplay::handleWaylandSync`). It compares the window that has the keyboard with `focusWindow()`, but an earlier change can still wait in Qt's queue.
+  If the keyboard leaves a window and comes back before that is handled, Qt drops the return. Then no window is active, if the one in between is gone, or that one is: a popup that is only hidden, such as the list of a combo box or a menu that is kept.
+  It stays so until another window gets the keyboard. Asking for the focus doesn't help, as the compositor gave it long ago. It takes a window, or a menu, that closes before Qt knows that it had the keyboard, on a busy system.
+  `RepairFocus` (`XQtApp.qt.cpp`) corrects both: when the focus window isn't one that has the keyboard for Qt's plugin (`QPlatformWindow::isActive`), it gives the focus to the one that has.
+  The other way round it stays wrong, and does no harm: if the keyboard goes to another program before Qt has handled that a window got it, that window keeps the focus for Qt, and popups don't close.
+  `RepairFocus` only looks at top-level windows. If WED ever gets a child window that is a `QWindow` of its own, that needs a look at Qt's `mActiveSubSurface` too.
+- **So on Wayland a test can't take the focus away for long** with `handleFocusWindowChanged`, neither to no window nor to one that doesn't have the keyboard: the window that has it gets it back an event later (`focusComesBackOnWayland`).
 - **A test that answers a real message box must wait until the box has the keyboard,** as a user does. Else the window behind it keeps the focus for Qt and loses it for a moment only once the box is gone. That ends an
   edit which has just been opened (`renameAsks`, "Tab, real box").
 

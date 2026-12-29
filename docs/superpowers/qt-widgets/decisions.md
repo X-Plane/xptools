@@ -2079,9 +2079,11 @@ Decision 210 adds the file that WED may not replace.
 
 ## 262. WED corrects Qt when it loses the focus on Wayland (2026-12-29, focus on Linux)
 
-- **Question:** if the keyboard leaves a window and comes back while Qt is busy, Qt 6.12.1 drops the return: no window is active, though the compositor has given the keyboard to WED. `renameAsks` failed of it under load.
-  It is Qt's mistake, and the test alone could avoid it by answering its message box only once that has the keyboard.
-- **Choice:** both. The test waits for the box, and WED asks Qt's plugin which window has the keyboard each time Qt says that none has.
+- **Question:** if the keyboard leaves a window and comes back while Qt is busy, Qt 6.12.1 drops the return, though the compositor has given the keyboard to WED. Then either no window is active, or the one that had the keyboard in between,
+  if that is only hidden and not deleted: the list of a combo box, or a menu that is kept. `renameAsks` failed of the first under load. The second was found by reading; shortcuts of the document don't work then.
+  It is Qt's mistake (QTBUG-152908, which has the same comparison as its cause and a test program for 6.12.1), and the test alone could avoid it by answering its message box only once that has the keyboard.
+- **Choice:** both. The test waits for the box, and WED asks Qt's plugin which window has the keyboard each time the focus changes for Qt. If it is another visible one, or Qt says none, that one gets the focus.
+- **What stays:** the other way round, the keyboard goes to another program before Qt has handled that the document got it. Then Qt believes that the document still has the focus, and popups don't close. That does no harm.
 - **Why WED too:** it doesn't take a message box. In a run of all tests under load Qt also dropped it around menus of the right mouse button that were closed at once, and for the start window while tests opened and closed documents. Then nothing that a user does in the
   window brings the focus back, only a change to another one.
 - **Not chosen:** a patch of Qt, as Conan's recipe would then have to be ours.

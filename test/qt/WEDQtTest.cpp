@@ -4708,12 +4708,23 @@ private Q_SLOTS:
 		QVERIFY(doc.w->IsFocusedChain() && !mStart->IsFocusedChain());		// else keys go to the start window
 	}
 
+	void focusComesBackOnWayland_data()
+	{
+		QTest::addColumn<QString>("wrong");
+		for (const char * wrong : { "none", "other window", "hidden popup" }) QTest::newRow(wrong) << wrong;
+	}
 	void focusComesBackOnWayland()							// see RepairFocus in XQtApp.qt.cpp
 	{
+		QFETCH(QString, wrong);
 		if (QGuiApplication::platformName() != "wayland") QSKIP("Only there does Qt lose track of the focus");
 		Doc doc = NewDoc();
+		QTRY_VERIFY2(HasFocus(ImplOf(doc.w)) && ImplOf(doc.w)->windowHandle()->handle()->isActive(), qPrintable(WhoHasFocus()));
+		QMenu popup;
+		popup.winId();										// makes the QWindow
+		QWindow * to = wrong == "none" ? nullptr : wrong == "other window" ? ImplOf(mStart)->windowHandle() : popup.windowHandle();
+		QVERIFY(wrong == "none" || (to && to->handle() && !to->handle()->isActive()));
 		// What is left if the keyboard was away for a moment and Qt has dropped its return
-		QWindowSystemInterface::handleFocusWindowChanged<QWindowSystemInterface::SynchronousDelivery>(nullptr, Qt::ActiveWindowFocusReason);
+		QWindowSystemInterface::handleFocusWindowChanged<QWindowSystemInterface::SynchronousDelivery>(to, Qt::ActiveWindowFocusReason);
 		QTRY_VERIFY2(HasFocus(ImplOf(doc.w)), qPrintable(WhoHasFocus()));
 		QVERIFY(QApplication::activeWindow() == ImplOf(doc.w) && doc.w->IsFocusedChain());
 	}
