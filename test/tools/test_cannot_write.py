@@ -106,6 +106,21 @@ class CannotWrite(unittest.TestCase):
                 self.assertEqual(code, 1, said)
                 self.assertTrue(self.out.is_symlink())
 
+    @unittest.skipUnless(resource, "Windows has no limit for the size of files")
+    def test_other_name(self):
+        """The file that was written has to go, not the link to it. On Linux OUT is opened for out."""
+        for how in ("link", "case"):
+            for name, args in self.modes.items():
+                if name == "text2dsf": continue                 # it deletes the link and writes to a file of its own
+                with self.subTest(name, how=how):
+                    real = self.dir / ("real" if how == "link" else "OUT")
+                    real.write_text("old")
+                    if how == "link": self.out.symlink_to(real)
+                    code, said = self.run_tool(*args, limit=10)
+                    self.assertEqual(code, 1, said)
+                    self.assertFalse(real.exists())
+                    self.out.unlink(missing_ok=True)
+
     @unittest.skipUnless(os.path.exists("/dev/full"), "only Linux has /dev/full")
     def test_full_stdout(self):
         with open("/dev/full", "w") as full:

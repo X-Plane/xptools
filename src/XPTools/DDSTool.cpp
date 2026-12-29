@@ -778,7 +778,7 @@ int main(int argc, char * argv[])
 
 		make_texture(src, dst, splat, overlap, trials);
 
-		FILE * fi = fopen(argv[8], "ab");			// a file that we can't open stays
+		FILE * fi = fopen(argv[8], "wb");			// a file that we can't replace stays
 		if(fi) fclose(fi);
 		if(!fi || WriteBitmapToPNG(&dst, argv[8], NULL, 0, GAMMA_SRGB))
 		{

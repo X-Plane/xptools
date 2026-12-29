@@ -2024,7 +2024,7 @@ Decision 210 adds the file that WED may not replace.
 
 - **Question:** decision 223 left out `DSFTool --dsf2text`, `DDSTool --quilt` and `DDSTool --info`. They said that it worked, and somebody who edits such a text and writes it back loses the rest of the DSF.
 - **Choice:** an error, and they end with 1. The broken text, `.raw` or picture is deleted. A text is also deleted if only one of its `.raw` files is missing. What couldn't be opened stays as it is.
-- **Not deleted:** a device such as `/dev/full`, a link to one, and the list of `--info --one_file`, which has the lines of other pictures.
+- **Not deleted:** a device such as `/dev/full`, a link (the file that it leads to is), and the list of `--info --one_file`, which has the lines of other pictures.
 - **Who notices:** scripts that ran on over such files stop now.
 - **Reverse:** the ends of `DSF2Text` and `DSF2Text_AddRaterData` in `DSF2Text.cpp`, and the two modes in `DDSTool.cpp`.
 

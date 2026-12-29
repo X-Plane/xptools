@@ -97,7 +97,7 @@ string FILE_get_file_name_wo_extensions(const string& path);
 // Returns 0 for success, else last_error
 int FILE_delete_file(const char * nuke_path, bool is_dir);
 
-// What is left of a file that we have opened, but couldn't write. Leaves a device such as /dev/full alone, and links to one.
+// What is left of a file that we have opened, but couldn't write. Leaves devices such as /dev/full alone, and links.
 void FILE_delete_broken(const char * path);
 
 // Path should end in a /. Links are removed, not what they point to.

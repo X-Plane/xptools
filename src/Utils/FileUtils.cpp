@@ -374,7 +374,8 @@ int FILE_look(const char * path)
 void FILE_delete_broken(const char * path)
 {
 	std::error_code err;
-	if (std::filesystem::is_regular_file(fs_path(path), err)) FILE_delete_file(path, false);
+	const std::filesystem::path real = std::filesystem::canonical(fs_path((const char *) FILE_case_correct_path(path)), err);		// as fopen found it. A link stays.
+	if (!err && std::filesystem::is_regular_file(real, err)) std::filesystem::remove(real, err);
 }
 
 bool FILE_checksum(const char * path, long long& size, unsigned long long& sum)
