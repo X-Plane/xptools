@@ -23740,6 +23740,11 @@ private Q_SLOTS:
 		{
 			QWindow * popup = CellEditors::List()->windowHandle();		// it has the mouse, and Qt gives the press on
 			const QPoint global = doc.Window()->mapToGlobal(middle);
+#if IBM
+			// Qt asks the system what is at this place. If the window of another program covers the map, the press is gone.
+			SetWindowPos((HWND) doc.Window()->winId(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+			QVERIFY2(QGuiApplication::topLevelAt(global) == doc.Window(), "another window covers the map");
+#endif
 			qt_handleMouseEvent(popup, popup->mapFromGlobal(global), global, Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress, Qt::NoModifier, int(PropertyTable::NextTime()));
 			QTRY_VERIFY(!QApplication::activePopupWidget());
 			QTest::qWait(50);
