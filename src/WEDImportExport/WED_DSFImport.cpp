@@ -593,7 +593,7 @@ public:
 		{
 			me->DropOpenRoad();
 			me->CountRoadPoints();
-			me->bad_road = !IsRoadEnd(inCoordinates) || inNetworkSubtype > INT_MAX;
+			me->bad_road = !IsRoadEnd(inCoordinates) || inNetworkSubtype > 255;	// a DSF has 8 bits for it, and its writer asserts above that
 			me->road_start_ID = me->bad_road ? 0 : (unsigned int) inCoordinates[3];
 			me->accum_road_type = make_pair(inNetworkType, inNetworkSubtype);
 			me->AddRoadPoint(inCoordinates);

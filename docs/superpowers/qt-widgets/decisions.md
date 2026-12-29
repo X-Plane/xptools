@@ -1667,7 +1667,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 ## 203. Saving a choice that WED has no name for (2026-12-28, old bugs in files)
 
 - **Question:** a file of a newer WED can have a value that this one doesn't know. In memory it's -1, and Save crashed on it.
-- **Choice** (by the user of the Linux session): leave the value out, and name the object and the property, once until something changes. Refusing would keep them from saving all other work.
+- **Choice** (by the Linux session, which coordinates): leave the value out, and name the object and the property, once until something changes. Refusing would keep the user from saving all other work.
 - **Compatibility:** reading a file without the attribute gives the constructor's default, in every version. No new content, so `doc/xml_compatibility` stays. Known values are written as before.
 - **Also:** the old table of properties crashed when it drew such a value. It shows nothing now.
 - **Cost:** the value of the newer WED is lost. The message says so before the scenery is closed.
@@ -1685,7 +1685,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 - **Question:** a DSF or its text can have NaN, 1e300 or a height of 5000000 m, and a text can have a command without its numbers. What becomes of the object, road, polygon or exclusion zone?
 - **Choice:** the whole item is left out and counted once: "Some items could not be imported: 2 objects, 1 road." The log has the line of the text or the place.
-- **Limits:** the earth for places, and twice that for handles; 360 degrees either way for headings, 32768 for levels, 32 bits for nodes, 31 bits for subtypes. A DSF can hold no more than that, but a subtype of 32 bits.
+- **Limits:** the earth for places, and twice that for handles; 360 degrees either way for headings, 32768 for levels, 32 bits for nodes, 0 to 255 for subtypes of roads. A DSF can hold no more than that, and exporting a larger subtype ended in an assert.
   Heights have no limit there: 100 km either way. Texture coordinates may be outside of 0 to 1: 65535 either way.
 - **Reason:** a polygon without one of its corners, or a road without a curve, looks right at a glance and isn't. The text says which line to correct.
 - **Cost:** a forest with 200 points goes for one bad point. Before, a line that couldn't be read cost only that point, without a word. A facade's bad wall is still no reason to leave it out (201).

@@ -66,12 +66,12 @@ WED. Also consider moving the version check ahead of / into the load-failure pat
 class reports "file is from a newer WED" instead of "Create obj failed."
 See [wed-object-model.md](knowledge/wed-object-model.md#format-compatibility-rules-non-obvious).
 
-### Older WED crashes saving a newer file's unknown enum values
-`ENUM_LookupDesc` yields -1 for an unknown description on load; on save `ENUM_Desc(-1)` returns
-NULL into `add_attr_c_str` (only a `DebugAssert` guards it), so release builds construct
-`std::string` from NULL. Fix: preserve the original description string, or skip the attribute.
-Confirmed from source 2026-09-25. Pairs with the `xml_compatibility` audit above.
-See [wed-entities.md](knowledge/wed-entities.md#what-is-persisted-and-so-must-never-change).
+### A choice that WED has no name for (-1) is still unsafe outside of Save
+From source, 2026-12-29. `Save` leaves such a value out and tells the user (decision 203). What is left:
+- a `WED_PropIntEnumBitfield` with such a member writes -1 (`ENUM_ExportSet`), which reads back as all members, and the user isn't told;
+- `WED_AirportNode::GetResource`, `WED_TaxiRoute::GetNthProperty` (runway) and `WED_MCPDocJson.cpp` use the NULL of `ENUM_Desc(-1)`.
+No import is known that puts -1 into a bitfield: the XML reader and apt.dat import filter it.
+See [wed-object-model.md](knowledge/wed-object-model.md#format-compatibility-rules-non-obvious).
 
 ### `README.dsf2text` (shipped to users) is wrong in four places
 `src/DSFTools/README.dsf2text`, confirmed against the code 2026-09-25:

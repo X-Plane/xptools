@@ -8595,7 +8595,9 @@ private Q_SLOTS:
 			for (const char * bad : { "nan", "inf", "1e10", "-1e300", "abc" }) QTest::addRow("%s %s", k.name, bad) << k.lines.arg(bad) << "" << k.told;
 		}
 		const QString begin = "BEGIN_SEGMENT 0 0 1 -70.99 41.1 0\n", end = "END_SEGMENT 2 -70.98 41.1 0\n", type = "BEGIN_SEGMENT 0 %1 1 -70.99 41.1 0\n" + end;
-		QTest::newRow("subtype") << type.arg(65000) << type.arg(65000) << "";
+		QTest::newRow("subtype 0") << type.arg(0) << type.arg(0) << "";
+		QTest::newRow("subtype 255") << type.arg(255) << type.arg(255) << "";
+		QTest::newRow("subtype 256") << type.arg(256) << "" << "1 road";						// the export to a DSF hit an assert
 		QTest::newRow("subtype -2^31") << type.arg("-2147483648") << "" << "1 road";			// Save never ended
 		QTest::newRow("subtype -1") << type.arg(-1) << "" << "1 road";
 		QTest::newRow("height 5000000") << "OBJECT_MSL 0 -70.9 41.1 5000000 0" << "" << "1 object";		// Save wrote 289&.00
