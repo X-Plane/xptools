@@ -97,7 +97,14 @@ cat file.txt | ./DSFTool -text2dsf - output.dsf
 Piping is not available for DSF output files.  When converting to a binary
 file, status messages are sent to stdout and error messages to stderr.  When
 converting to text, all messages are sent to stderr so that piped output is
-strictly the DSF contents.  The result code indicates a successful conversion.
+strictly the DSF contents.
+
+The result code is 0 if the conversion was successful, and 1 if anything went
+wrong. If one of several DSF files can't be read, a message names it, and the
+result code is 1, but the output has the text of the others, and a line
+"# Result code:" with the error for that one. A damaged DSF is not converted in
+part. If the text or one of its .raw files can't be written, for example because
+the disk is full, the broken text file is deleted.
 
 See below to merge two DSF files.
 

@@ -69,7 +69,7 @@ int main(int argc, char * argv[])
 			if (DSF2Text(argv+n, argc - n - 1, f2))
 				fprintf(err_fi,"Converted %s to %s\n",argv[n], f2);
 			else
-				{ fprintf(err_fi,"ERROR: Error convertiong %s to %s\n", argv[n], f2); exit(1); }
+				{ fprintf(err_fi,"ERROR: Error converting %s to %s\n", argc - n > 2 ? "one or more files" : argv[n], f2); exit(1); }		// DSF2Text has named them
 		}
 
 		if (!strcmp(argv[n], "-text2dsf") ||
@@ -86,7 +86,7 @@ int main(int argc, char * argv[])
 			if (Text2DSF(f1, f2))
 				printf("Converted %s to %s\n",f1, f2);
 			else
-				{ fprintf(err_fi, "ERROR: Error convertiong %s to %s\n", f1, f2); exit(1); }
+				{ fprintf(err_fi, "ERROR: Error converting %s to %s\n", f1, f2); exit(1); }
 		}
 		if (!strcmp(argv[n], "--version"))
 		{

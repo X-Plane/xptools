@@ -71,6 +71,17 @@ class CannotWrite(unittest.TestCase):
                 self.assertGreater(self.out.stat().st_size, 0)
                 self.out.unlink()
 
+    def test_one_of_several_is_damaged(self):
+        good = self.dir / "a.dsf"
+        bad = self.dir / "bad.dsf"
+        bad.write_bytes(good.read_bytes()[:-17])
+        code, said = self.run_tool("DSFTool", "--dsf2text", good, bad, self.out)
+        self.assertEqual(code, 1, said)
+        errors = [line for line in said.splitlines() if line.startswith(b"ERROR")]
+        self.assertTrue(any(b"bad.dsf" in line for line in errors), said)
+        self.assertFalse(any(b"a.dsf" in line.replace(b"bad.dsf", b"") for line in errors), said)
+        self.assertEqual(self.out.read_text().count("OBJECT "), 200)
+
     def test_folder_is_missing(self):
         for name, args in self.modes.items():
             with self.subTest(name):
