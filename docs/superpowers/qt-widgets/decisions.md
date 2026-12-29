@@ -1722,6 +1722,8 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 ## 174. The hierarchy goes to the right, and one rule for the sizes of all panels (2026-12-29, part 9, Task 17)
 
+**How long a window waits to be maximized is changed by 261.**
+
 - **Question:** how large are the panels in a new document, one from an old WED, and a small or large window?
 - **Place:** the hierarchy is above the properties, as in the old window. This replaces 89. Layouts that are stored now are forgotten once (`layout_version` 5).
 - **The width at the right comes from what is in there, not from the window:** all seven tabs can be read, and the table shows the names and two objects. That is about 480 pixels at a normal text size, also on a screen of 5120.
@@ -1999,9 +2001,12 @@ Decision 210 adds the file that WED may not replace.
 - **New error code** `dsf_ErrBadAtom`, at the end of the list, for sizes. Existing codes for the rest.
 - **How strict:** what would be read out of bounds, and atoms that don't fill the file. An empty range behind its pool, or a pool that nothing uses, is fine. 17374 real DSFs, with 930 million callbacks, read the same to the last bit, and none is refused.
 - **Not the MD5:** it was never checked, though the documentation said so. Checking it now would refuse files that people have.
-- **Odd ends:** a file that was readable and lost nothing stays readable. If all atoms are whole and only the end is odd, it is read, with one line in the log: no MD5, a wrong one or a part of one, and zeros or line ends before or behind it.
+- **Odd ends:** a file that was readable and lost nothing stays readable. If all atoms are whole and only the end is odd, it is read, with one line in WED's log: no MD5 or a part of one, and zeros or line ends before and behind it.
+  A wrong MD5 is read without a word, as nobody calculates it then: that would take a third more time for small files. DSFTool has no log and never says anything about such ends.
+  Two MD5s are fine if the second one is right for all before it: a tool has changed the file and signed it again. In other places a right MD5 at the end proves nothing, as a file with a broken atom can be signed too.
   Refused: an atom that is cut off, the start of a known atom at the end, and other bytes that no MD5 explains. If the rasters are missing, but their names are there, the file was cut off before its last atom; that is refused too, unless the MD5 is right.
   A file cut off exactly before its rasters, but without their names, looks like a whole one.
+  A file whose last atom has the rasters is still read if 1 to 15 bytes are missing in the data of the last raster, at its end or inside: the atom takes the first bytes of the MD5 for its own, and what is left of that looks like an MD5 that was cut off. That raster is wrong from the gap on. With such a gap in the header of the last raster, or in an earlier raster, the atoms inside don't fit any more and the file is refused (DSFTool ends with 1). Commands at the end are nearly always refused, as the bytes of the MD5 make no sense there.
 - **Planes of a patch:** a patch that begins with a pool of 7 planes can't use points of a pool with 5. The older reader took planes 6 and 7 from the next point. The other way round works as before.
 - **Reverse:** `CheckCommands`, `ReadPools`, `ReadRasters` and `FindEndOfAtoms` in `DSFLib.cpp`.
 
@@ -2027,7 +2032,7 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** an error, and they end with 1. The broken text, `.raw` or picture is deleted. A text is also deleted if only one of its `.raw` files is missing. What couldn't be opened stays as it is.
 - **Not deleted:** a device such as `/dev/full`, a link (the file that it leads to is), and the list of `--info --one_file`, which has the lines of other pictures.
 - **Who notices:** scripts that ran on over such files stop now.
-- **Reverse:** the ends of `DSF2Text` and `DSF2Text_AddRaterData` in `DSF2Text.cpp`, and the two modes in `DDSTool.cpp`.
+- **Reverse:** the ends of `DSF2Text` and `DSF2Text_AddRaterData` in `DSF2Text.cpp`, and `--info` in `DDSTool.cpp` (`--quilt` is gone, decision 244).
 
 ## 233. An exported picture never gets the name of another picture, whatever its extension (2026-12-29, old bugs in files)
 
@@ -2063,3 +2068,94 @@ Decision 210 adds the file that WED may not replace.
 - **Why the export doesn't ask:** it would have to remember the files over saving and opening, in the document or by reading all DSFs again. The message comes when the user learns of the damage.
 - **What the export does there:** it replaces `+xx+yyy.dsf` if the document has something in that tile, and leaves it alone otherwise. It only deletes files that this document has exported itself.
 - **Reverse:** `refused` and `replaced` in `DSF_LeftOut`, `check` in `WED_SceneryImport.cpp`.
+
+## 240. With the MCP server on, only the dialogs of tools are answered automatically (2026-12-29, user's review)
+
+- **Question:** WED with `--mcp` answered all dialogs, also those of a person at the same WED. Closing a changed package did nothing, and a "discard" that an agent had queued would have lost the changes.
+- **Choice:** a dialog is the tool's while its job is current. All others are shown and take no queued answer. A job goes on for two ticks of the timer (20 ms) after the tool's reply, as some
+  tools cause a dialog only from the event loop.
+- **No switch for runs without a person:** no tool needs one. What can still wait for a person: `--package` with a package that asks something, and failed asserts between two tools. Tools say "busy" then.
+- **Save or discard is the exception:** it is answered only while code of the tool is on the stack. While a job waits in the event loop, a person who closes a changed package gets the dialog, and a queued "discard" stays queued.
+- **Stays:** other questions that a person causes just while a job is current are answered automatically.
+- **Reverse:** call `WED_MCPHeadless_Install` in `WED_MCP_Start` and `WED_MCPHeadless_Remove` in `WED_MCP_Stop`, not for each job in `WED_MCPServer.cpp`.
+
+## 241. Lists in the properties can be seen, and opened with the keyboard (2026-12-29, user's review)
+
+- **Question:** nothing showed which cells open a list, and Return, F4 and Alt+Down did nothing on Windows and Linux.
+- **The arrow** is the style's own, at the right of each cell that opens a list, always. The value is cut before it. The old WED had an arrow at the same cells. Taxi signs have none, as before: they open an editor, not a list.
+- **The keys** are those of a combo box: Return, Enter, Space, F4 and Alt+Down, on all systems. F2 and letters as before (153).
+- **Only for lists:** on a text or a number Return still begins an edit only on the Mac. That is Qt's default for all its tables, and not WED's choice.
+- **Return with Ctrl or Alt** opens no list on Windows and Linux. It means "for all selected objects", at the end of an edit.
+- **A held key** does nothing more once the list is open. With Qt's own combo box a held F4 opens and closes it in turns.
+- **Reverse:** `WED_PropertyDelegate::paint` and what `initStyleOption` cuts, for the arrow; `WED_PropertyView::keyPressEvent` for the keys. Both in `WED_PropertyDelegate.qt.cpp`.
+
+## 242. Tab goes through all panels and the map (2026-12-29, user's review)
+
+- **Question:** Tab went from cell to cell in the properties, and from the last to the first, so one couldn't get back to the hierarchy. The map kept every Tab too, though it has no use for it.
+- **Choice:** without an open field, Tab and Shift+Tab leave the table. The arrows go from cell to cell. In an open field Tab still saves and goes to the next cell, as in the old WED.
+- **The ring:** map, search, list of libraries and tree of the library, search and tree of the hierarchy, mode tabs, table (or texture editor), then the titles of panels that are behind each other, map. Panels that are closed or behind another one are left out.
+- **It is Qt's own Tab.** It went past the search fields, as the panels had a focus proxy, so that a click on a title goes to the list. Now the panel hands the focus on when it gets it (`XWinQtDock::focusInEvent`).
+- **The map takes part:** its tools have keys, and else one would get there only with the mouse. It doesn't show that it has the keyboard; it didn't before either.
+- **A floating panel** has a ring of its own, and Tab in the main window leaves it out, as with any two windows. Qt does that by itself.
+- **On a Mac** the system's setting for keyboard navigation counts. By default Tab goes to texts and lists only.
+- **Reverse:** `setTabKeyNavigation` in `WED_PropertyView`; `LeaveContent` in `XWinQtImpl::SendKey`.
+
+## 243. Panels can be put beside each other (2026-12-29, user's review)
+
+- **Question:** two panels at one side could only be below each other, or tabs. Is more than Qt's `AllowNestedDocks` needed?
+- **Choice:** no, that option is all. Stored layouts, Restore Frames, the strip and the room for the map work with it as they are.
+- **What changes for a user:** over a panel there are more places to drop another one: at each edge it goes beside, above or below it, and in the middle it becomes a tab.
+- **Reverse:** `setDockOptions` in `XWin.qt.cpp`.
+
+## 244. `DDSTool --quilt` is removed (2026-12-29, CI run 34)
+
+- **Question:** it crashed on the Linux of CI. It took a pixel for an `unsigned long`, 8 bytes on Linux and macOS, and wrote behind the picture. The maintainers had decided on 2026-09-25 to remove it rather than fix it.
+- **First repaired:** 6008d6979 changed the type of a pixel, so that it worked with usual sizes. With other sizes it still left its memory on all systems, and the number of trials never had an effect.
+- **Then removed,** on the user's word: the mode, `QuiltUtils` and the section in the README. An old command line gets a message that `--quilt` was removed, and exit code 1.
+- **Who notices:** somebody who still uses it. With usual sizes a released DDSTool for Windows still does it, or a build of 48eac31b2, the commit before the removal. Not the released ones for Linux and macOS: they write behind the picture.
+- **Reverse:** revert the commit that removed it; the repaired state is before it.
+
+## 245. Files for rasters have names that every system allows (2026-12-29, CI run 34)
+
+- **Question:** `DSFTool --dsf2text` put the name of a raster from the DSF into the name of its `.raw` file. On Windows a name with a control character, a `?` or a `:` can't be a file, and on macOS one that isn't valid UTF-8, so the DSF couldn't be converted. A name with `/../` could lead to another folder there. Two rasters of one name wrote the same file, and the first was lost.
+- **Choice:** only ASCII letters, digits, space and `_-.()` stay, the rest is `_`. A second file of the same name gets `.2`. The same on all systems. Usual names, such as `elevation`, are as before.
+- **Not changed:** `RASTER_DEF` in the text has the real name, and the way back takes the file from the `RASTER_DATA` line, so nothing is lost.
+- **Reverse:** `RasterFile` in `DSF2Text.cpp`.
+
+## 246. Terrain objects always have the precision that fits their size (2026-12-29, CI run 34)
+
+- **Question:** two exports of the same terrain gave two different `.obj` files on Windows and on macOS. How many decimals the points have (cm, or mm for objects of less than 30 m) depended on memory that was never set, and so did the line `NORMAL_METALNESS`, which a terrain should never have.
+- **Choice:** the size is calculated from the points, as when an object is read. So most terrains have cm now, always. On many systems they had mm by chance, which makes no difference for a terrain.
+- **Reverse:** `get_minmax` and `use_metalness` in `WED_ExportTerrObj`.
+
+## 270. What else went with the old property panes (2026-12-29)
+
+- **Not in the plan's list, but only used by what it deletes:** the pictures `splitter_h.png` and `splitter_v.png`, `tce_tools_blank.png` (the empty form of `tce_tools.png`, in no build), the interface `GUI_TableSide`, and `GUI_Packer::PackPaneToRight`.
+- **Left, though nothing calls it now:** `GUI_ScrollerPane::PositionSidePane`. The class goes with the map's frame.
+- **Tests** that compared with the old table have its results as fixed values now. They were compared with it once more before it was deleted.
+- **Reverse:** the commit "The old property panes and splitters are gone", and the one after it.
+
+## 261. A window stops waiting to be maximized when the user does something (2026-12-29, sizes on Linux)
+
+- **Question:** the panels are placed once more if the system maximizes the window only after it is shown. If it has its maximized size already, but beside a dock, no other size comes, and Qt on Wayland, or on X11 with several screens,
+  doesn't know about the dock. So WED waited for the whole session, and a full screen brought back panels that the user had closed.
+- **Choice:** the waiting ends with the first press of a button or key in the window or its panels, or the first command. Before that nobody can have closed, opened or moved a panel. Only the wheel over the tabs can have changed which one is in front.
+- **Why no timer:** a slow system can take longer than any time that is short enough for a fast user.
+- **Why not compare the layouts:** Qt's layout holds the sizes too, and these change with the window.
+- **Who notices:** somebody who clicks before the system has maximized the window keeps the panels as they were placed for the smaller one. Restore Frames helps.
+  If the maximized size still comes, it changes their sizes, and closing the document stores that as the user's layout. So later documents get it too, until Restore Frames or a change by hand.
+- **The size to compare with** is read after the panels are placed, as wide ones can make the window wider.
+- **Reverse:** `XWin::HadInput`, `had_input` in `XWinQtImpl`, and `mFirstSize` in `WED_DocumentWindow`.
+
+## 262. WED corrects Qt when it loses the focus on Wayland (2026-12-29, focus on Linux)
+
+- **Question:** if the keyboard leaves a window and comes back while Qt is busy, Qt 6.12.1 drops the return, though the compositor has given the keyboard to WED. Then either no window is active, or the one that had the keyboard in between,
+  if that is only hidden and not deleted: the list of a combo box, or a menu that is kept. `renameAsks` failed of the first under load. The second was found by reading; shortcuts of the document don't work then.
+  It is Qt's mistake (QTBUG-152908, which has the same comparison as its cause and a test program for 6.12.1), and the test alone could avoid it by answering its message box only once that has the keyboard.
+- **Choice:** both. The test waits for the box, and WED asks Qt's plugin which window has the keyboard each time the focus changes for Qt. If it is another visible one, or Qt says none, that one gets the focus.
+- **What stays:** the other way round, the keyboard goes to another program before Qt has handled that the document got it. Then Qt believes that the document still has the focus, and popups don't close. That does no harm.
+- **Why WED too:** it doesn't take a message box. In a run of all tests under load Qt also dropped it around menus of the right mouse button that were closed at once, and for the start window while tests opened and closed documents. Then nothing that a user does in the
+  window brings the focus back, only a change to another one.
+- **Not chosen:** a patch of Qt, as Conan's recipe would then have to be ours.
+- **Who notices:** nobody. On X11, Windows and the Mac nothing changes.
+- **Reverse:** `RepairFocus` in `XQtApp.qt.cpp`, once Qt's `QWaylandDisplay::handleWaylandSync` no longer compares with `focusWindow()`.

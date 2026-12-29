@@ -59,9 +59,9 @@ callers (`WED_SceneryPackExport` "Gateway upgrade heuristics", `WED_MetaDataDefa
 a command. Metadata changes made there are not reliably undoable. The property-pane path
 (`WED_Airport::SetNthProperty`) does it correctly. Confirmed bug (Ben, 2026-09-25) — on [the punch list](../bug-punch-list.md), high priority.
 
-The `change_kind` you pass matters too. `WED_PropertyTable` only rebuilds on
+The `change_kind` you pass matters too. `WED_HierarchyPanel` only looks for new rows on
 `wed_Change_CreateDestroy | wed_Change_Topology`, so a structural change reported as
-`wed_Change_Properties` leaves panes stale. With no argument, `StateChanged()` means `wed_Change_Any`.
+`wed_Change_Properties` leaves the tree stale. With no argument, `StateChanged()` means `wed_Change_Any`.
 
 ### Non-property state needs five hand-written hooks
 
@@ -111,8 +111,8 @@ release writes the wrong XML names or corrupts memory. The constraints:
   domain shift every later constant by one**. The same happens with a repeated domain name. There are
   no duplicates today; keep it that way.
 - Domains take enum slots too. Index 0 is the domain `Airport_Type`, so **0 is never a valid enum
-  member**. UI and union code rely on this: `WED_PropertyTable` treats `int_val 0` on an exclusive set
-  as "none", and `WED_PropIntEnumSetUnion::GetProperty` inserts 0 to mean "some child has none".
+  member**. UI and union code rely on this: `WED_PropertyChoices` gives 0 as "None" for an exclusive set, `WED_WriteProperty`
+  leaves it out, and `WED_PropIntEnumSetUnion::GetProperty` inserts 0 to mean "some child has none".
 - In-memory enum ints move whenever entries are inserted. Only descriptions (XML) and export values
   (bitfields, apt.dat) are stable. Never write raw enum ints anywhere except the undo stream.
 - Not every enum comes from `WED_Enums.h`. The library scan adds `LinearFeature` entries for
@@ -127,8 +127,8 @@ release writes the wrong XML names or corrupts memory. The constraints:
 
 The first `PROP_Name` argument is looked up by string in several places:
 - `FindProperty`. Examples: `WED_ConvertCommands` copies "Heading" / "Texture Heading" between types,
-  and `WED_PropertyTable` looks up every cell by its column title.
-- `WED_PropertyTable` treats the rows "Locked", "Hidden" and "Name" apart, and `WED_PropertyNames`, which gives the rows of the properties panel, begins with "Name".
+  and `WED_ReadProperty` finds what is in a cell of the properties by the name of its row.
+- `WED_ReadProperty` treats "Locked" and "Hidden" apart, and `WED_PropertyNames`, which gives the rows of the properties panel, begins with "Name".
 - Virtual items find their host by name:
   - `WED_AirportNode`'s "Line Attributes" / "Light Attributes" (`WED_PropIntEnumSetFilterVal`) filter
     the real set ".Attributes".
@@ -136,7 +136,7 @@ The first `PROP_Name` argument is looked up by string in several places:
     items that union the child property **with the same name**.
   - The editable taxiway line markings therefore depend on three classes spelling "Line Attributes"
     identically. Taxiway → chain → node is a union of a union.
-- A WED name starting with `.` is hidden from the pane (`WED_PropertyTable::RecalculateColumns`,
+- A WED name starting with `.` is hidden from the pane (`WED_PropertyNames`,
   `WED_ToolInfoAdapter`). `GetNthPropertyInfo` overrides use `prop_name = "."` to hide a property
   conditionally (`WED_TruckParkingLocation`, `WED_ObjPlacement`, `WED_TaxiRoute` for trucks). Call the base first, then set the name: `CopyFrom`
   takes hidden properties too if `can_edit` is set, and `PropertyInfo_t` starts with 0 there. `FindProperty` still finds a hidden property by
@@ -217,9 +217,9 @@ is implemented by map tools, not entities (see [wed-map-and-tce.md](wed-map-and-
 
 ### The four consumers of a property declaration
 
-1. **Property pane**: `IPropertyObject`, implemented by `WED_PropertyHelper`. `WED_PropertyTable`
+1. **Property pane**: `IPropertyObject`, implemented by `WED_PropertyHelper`. `WED_WriteProperty`
    wraps each edit in `StartCommand("Change <name>")`, so `PropEditCallback` always runs inside a
-   command when the edit comes from the UI. `WED_PropertyEdit.h` does the same by name, without a UI: see
+   command when the edit comes from the UI. See
    [wed-ui-panes.md](wed-ui-panes.md#reading-and-writing-a-property-without-a-ui-wed_propertyedit).
 2. **XML**: `WED_Thing::ToXML` → `PropsToXML` → per-item `ToXML`. Load goes through
    `StartElement` → `WantsElement` / `WantsAttribute`. Attribute matching starts at item 1 because item
@@ -411,7 +411,7 @@ Checked against `104a4b2cf` / `beaa5771a` (custom service truck on `WED_TruckPar
   rules sit alongside it.
 - [wed-map-and-tce.md](wed-map-and-tce.md): tools implement `IControlHandles` over `IGIS*`. Create
   tools decide child classes. Layers switch on `GetGISClass` / `GetGISSubtype`.
-- [wed-ui-panes.md](wed-ui-panes.md): `WED_PropertyTable` / `WED_PropertyPane` consume
+- [wed-ui-panes.md](wed-ui-panes.md): `WED_PropertyEdit` and `WED_PropertyModel` consume
   `IPropertyObject` by WED name.
 - [wed-import-export.md](wed-import-export.md): `WED_AptIE` (hierarchy walk), DSF import/export, and
   entity `Import` / `Export` methods.

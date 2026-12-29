@@ -331,7 +331,6 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 	column->addWidget(mWidgets->search);
 	column->addWidget(list);
 
-	box->setFocusProxy(list);
 	mWidgets->focus.reset(new GUI_QtFocus(parent, box));
 	QPointer<QObject> alive(mWidgets->focus.get());			// the view lives longer than we
 	list->on_select = [this, alive] { if (alive) Select(); };
@@ -347,6 +346,7 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 	mWidgets->model->can_drop = [this, alive](int row, int parent) { return alive && CanDrop(row, parent); };
 	mWidgets->model->on_drop = [this, alive](int row, int parent) { return alive && Drop(row, parent); };
 	window->AddPanel("hierarchy", "Hierarchy", xwin_panel_right, 0, box);
+	XQt_SetPanelFocus(box, list);
 
 	Update(false);
 	MarkSelected();

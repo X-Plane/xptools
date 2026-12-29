@@ -62,11 +62,10 @@ empty input.
 `WED_MapPane` is a `GUI_Commander` but does **not** override `HandleCommand`. Its handlers are
 named `Map_HandleCommand` / `Map_CanHandleCommand`, and the only caller is the `default:` branch
 of `WED_DocumentWindow`'s switch. That is why View-menu commands work while the property table
-has focus. `WED_TCEPane` has equivalents that nobody calls (see
-[wed-map-and-tce.md](wed-map-and-tce.md#wedtce-where-it-really-differs-from-wedmap)).
+has focus. The texture editor has no commands.
 
 ### WED's own text fields take Cut/Copy/Paste/Clear/Select All, but not Undo
-When a `GUI_TextField` has focus (for example, editing a property cell), it handles
+When a `GUI_TextField` has focus (editing one of the map's tool options), it handles
 `gui_Cut/Copy/Paste/Clear/SelectAll` itself. `gui_Undo` falls through to the document window, so
 Cmd/Ctrl-Z during a cell edit undoes the last **document** command. The Edit menu's "Clear" item
 deliberately has no Delete-key shortcut (see the comment in `kEditMenu`). Delete/Backspace is
@@ -87,27 +86,22 @@ with no button down). If you add a UI path that calls `StartOperation`, keep bot
 Qt panel: nothing defers commands there.
 
 ### Property edits are wrapped in undo explicitly, not "automatically"
-`WED_PropertyTable::AcceptEdit` calls `StartCommand("Change <prop_name>")` on the **first object it
-actually writes** and calls `CommitCommand` after the loop, so it produces one undo step for all
-targets. The file picker for `gui_Cell_FileText` runs **before** the command opens, so no modal
-dialog happens inside an open command. Keep it that way. If no target matched, no command is
-started. Selection clicks in the tables use `StartOperation("Change Selection")` in
-`SelectionStart` and `CommitOperation` in `SelectionEnd`. `TabAdvance` uses "Select Next".
-Selection changes are therefore undoable.
+`WED_WriteProperty` calls `StartCommand("Change <prop_name>")` before the first object that it
+writes and commits after the last one, so it produces one undo step for all targets, and none if nothing differs in the end. The file picker of
+`WED_PropertyPanel` runs **before** that, so no modal dialog happens inside an open command. Keep it that way. The one exception is
+the name of a runway, see [below](#reading-and-writing-a-property-without-a-ui-wed_propertyedit). Selection changes are undoable too.
 
 ### Apply-to-all copies the clicked object's whole value
-Holding Option/Alt or Ctrl/Cmd while editing (`GUI_TextTable`: `GetModifiersNow() &
-(gui_OptionAltFlag|gui_ControlFlag)`) sets `apply_all`. `AcceptEdit` then writes to every selected
-`WED_Thing` that has a property **with the same name and the same `prop_kind`**. It never checks
-enum domain. For a non-exclusive `prop_EnumSet`, the popup toggles one value in the **clicked
-cell's** set, and that whole set is then written to all targets. It is not a per-object toggle.
+Alt or Ctrl (Cmd on a Mac) at the end of an edit, and "Copy to All Selected Objects", make `WED_PropertyModel::setData` write with `AllRole`: to every selected
+`WED_Thing` that has a property **with the same name and the same `prop_kind`**, where it may be edited. Nothing checks the
+enum domain before the setter does. For a non-exclusive `prop_EnumSet` the whole set of the **clicked cell** is written to all targets. It is not a per-object toggle.
+The map's tool options (`GUI_TextTable`) have the same keys, but only one object.
 
 ### The property UI binds to property names as strings
-`WED_PropertyTable::GetCellContent` special-cases `"Locked"`/`"Hidden"` to
-draw lock/eye icons and to show inherited state as `bool_partial`, using `AnyLocked` and
-`AnyHidden`. These come from `PROP_Name("Locked", …)` etc. in `WED_Entity.cpp` and
-`WED_Thing.cpp`. If you rename one, its cell silently becomes a plain checkbox. `WED_HierarchyModel` asks for these two and `"Name"` by name as well. Property names that
-start with `.` are hidden from the Selection tabs (`RecalculateColumns`).
+`WED_ReadProperty` treats `"Locked"` and `"Hidden"` apart, to say whether a parent is locked or hidden (`inherited`) and to refuse them for the rings of polygons.
+These names come from `PROP_Name("Locked", …)` etc. in `WED_Entity.cpp` and
+`WED_Thing.cpp`. If you rename one, that is lost without a word. `WED_HierarchyModel` asks for these two and `"Name"` by name as well. Property names that
+start with `.` are hidden from the properties (`WED_PropertyNames`).
 
 ### The order of the map's modes is an implicit enum
 `tab_*` in `WED_MapPane.h`, `kModes` in `WED_PropertyPanel.qt.cpp` and the `wed_Map*` commands (View→Map Mode) go together. **The map has the mode:** ask
@@ -208,7 +202,9 @@ Frames (`wed_RestorePanes`) puts them back where they were added, with sizes for
   The properties get the share of the height that `prop_split` has in the file, else half. The preview gets two fifths of its side.
 - `WED_DocumentWindow::PlacePanels` places them, from the user's layout if there is one. If that doesn't come back exactly as it was stored (`saveState` holds the sizes), the window is another one, and `LeaveRoomForContent` limits a right side that is wider than the map (test: `userLayoutComesBack`). Restore Frames does the same without the user's layout.
 - **When: after `Show()`, and once more if the system maximizes the window only then.** Linux does that from the event loop; the Mac does it inside of `Show()` (read in Qt's source, simulated, not tried). If `Show()` has changed the size, that was it, also if the window is narrower than the screen, beside a dock (test: `maximizedBesideADock`). Else `XWin::WaitsForMaximize` tells whether more is to come, by the width of the screen. On the Mac it never is: the size is always there after `Show()`, also if it is the same as before, and that of a full screen comes while Qt still says maximized. If it waits,
-  `GLReshaped` places the panels at the first other size (`mFirstSize`), and never again: a later size, such as a full screen, comes when the user has arranged them (tests: `maximizedPanels`, `panelsStayInTheSession`). Anything else that depends on the window's size has to wait for that too.
+  `GLReshaped` places the panels at the first other size (`mFirstSize`), and never again: a later size, such as a full screen, comes when the user has arranged them (tests: `maximizedPanels`, `panelsStayInTheSession`).
+  **The waiting also ends with the first press, key or command** (`XWin::HadInput`, `HandleCommand`), as no other size may ever come: beside a dock on Wayland, or on X11 with several screens, Qt doesn't know the room that is left, and a window stored with its maximized size gets no news (test: `waitingEndsWithTheUser`).
+  `mFirstSize` is read after `PlacePanels`, which makes the window wider if the panels need more than it has; X11 reports that before the maximized size (test: `wideLayoutMaximizedLate`). Anything else that depends on the window's size has to wait for that too.
 - **The destructor stores the layout only if it differs from what was placed** (`mPlacedPanels`): what a small window makes of the panels is nothing for the next document.
 
 `GUI_Window::SetBoundsSafe` puts a window entirely on one screen and shrinks it if necessary, unless it covers two
@@ -243,7 +239,7 @@ mark and label come from `GUI_Window::MenuQuery` on the same window (the start w
 and Quit go to the app instead. See [gui-framework.md](gui-framework.md#qt-menus-xmenumodelh-xqtmenusqth).
 
 Dispatch starts at the focused leaf of that window's commander chain and walks up: text field →
-`GUI_TextTable` → `WED_PropertyPane` → (tab pane owner →) `WED_DocumentWindow` → `WED_Application`
+`GUI_TextTable` → `WED_DocumentWindow` → `WED_Application`
 → `GUI_Application`. If the root's defer level is above 0, `DispatchHandleCommand` queues the
 command and returns. Otherwise, before the walk, it calls every registered
 `GUI_Commander_Notifiable::PreCommandNotification`. In practice, document commands live in the big switch in
@@ -268,48 +264,21 @@ document window has focus: nothing in the document chain returns 1 for them.
 ### Selection → panes
 Selection is the persistent `WED_Select`. Its mutators call `StateChanged(wed_Change_Selection)`.
 Panes see nothing until `WED_UndoMgr::CommitCommand` broadcasts `msg_ArchiveChanged(change_mask)`
-on the archive. `WED_PropertyTable` ignores `msg_ArchiveChangedEphemerally`, so its cache is stale
-during an open command. It is not told about the change until commit. On `msg_ArchiveChanged`,
-each table:
-- invalidates its cache on `CreateDestroy | Topology`, and also on `Selection` when it is a
-  selection-only table ("Set this to false FIRST, lest we have an explosion due to a stale cache");
-- calls `RecalculateColumns()`. For the Selection panes this calls `GetColCount()` and so rebuilds
-  the cache **eagerly**, even on hidden tabs. That is six rebuilds per document window per commit;
-- broadcasts `GUI_TABLE_CONTENT_RESIZED` so its `GUI_Table` redraws.
+on the archive. What each does with it:
+- `WED_PropertyPanel` looks at the columns and rows from a timer (`refill`), never inside the message. While a command is open, `msg_ArchiveChangedEphemerally` only redraws the values;
+- `WED_HierarchyPanel` looks for new rows on `CreateDestroy | Topology` only, and marks what is selected each time.
 
 The same broadcast reaches `WED_DocumentWindow`, which updates the title's dirty mark, and the map
 and TCE (see [wed-map-and-tce.md](wed-map-and-tce.md)).
 
-### Property table model (`WED_PropertyTable`)
-No window uses it any more, only tests; it goes with `WED_PropertyPane` and the old tabs. It could also show the hierarchy, and some of that is still in it (`mVertical`, `mDynamicCols` and `mSelOnly` are always 1; its functions
-for drag and drop and for opening rows do nothing, `GUI_TextTable` wants them). All of it is to go when the properties are Qt widgets.
-- **One column per
-  selected object**, in hierarchy order. `RebuildCache` prunes the walk to "selection and its
-  ancestors". Rows are the **union of property names** across the selection (`RecalculateColumns`
-  inserts at the front so "Name" ends up on top). A cell whose object lacks that property is
-  `gui_Cell_None`. **There is no value merging across objects.** Heterogeneous selections just show
-  sparse columns, and "edit all" is the modifier-key `apply_all` path described above. Aggregating
-  values inside one object (a chain's lines or lights shown as the union over its nodes) is
-  `WED_PropIntEnumSetUnion` in `WEDCore/WED_PropertyHelper.cpp` (see [wed-entities.md](wed-entities.md)).
-
-- `DoDrag` does nothing, so neither does a press on a value that moves away before the release. `CellMouseDown` still answers 1: the splitter between map and properties takes each press that
-  its panes answer 0 to, wherever it is. So does an empty place in the table with the left button, and all of the table with the right one.
-
-`DoDeleteCell` exists only for airport metadata rows.
-It `static_cast`s `FetchNth(0)` to `WED_Airport` and assumes metadata keys are the last properties.
-Polygon rings (children of `WED_GISPolygon`) always show Locked/Hidden as partial and can never be
-set.
-
 ### Reading and writing a property, without a UI (`WED_PropertyEdit.*`)
-What `WED_PropertyModel` is built on, and later the map's tool options. The hierarchy writes names with it. The rules are those of `WED_PropertyTable`, except:
-- `WED_WriteProperty` writes only where `can_edit` is set: not the world, not Locked or Hidden of a polygon's ring, not the name of a route on a runway. The old one
-  checked that in the cell only, so "apply to all" wrote them, and it set a ring's lock to 0.
+What `WED_PropertyModel` is built on, and later the map's tool options. The hierarchy writes names with it.
+- `WED_WriteProperty` writes only where `can_edit` is set: not the world, not Locked or Hidden of a polygon's ring, not the name of a route on a runway.
 - What has the value already is left alone. Each value is **read back** after the write, as setters round or refuse. If nothing differs from before, the command is
   aborted: an empty commit makes no step but marks the document as changed for good (`mSavedGone`).
 - Numbers are compared exactly. So a length that is typed as it is shown is a step, if the runway isn't exactly that long.
 - Sets: 0 is none and is left out first. So the value of a taxiway with one line on only some of its sides, {0, line}, can be written to others, and gives all their sides that line. One that reads {0, line} itself has the value already and stays as it is, the source too; {line} alone fills all sides.
-  An exclusive property then refuses a set of more than one (a taxiway with different lines), and all refuse a negative value (a line of an unknown kind). The old table never
-  has several to write there: `AcceptEdit` takes only `int_val`, the one line that is highlighted in `WED_Line_Selector`.
+  An exclusive property then refuses a set of more than one (a taxiway with different lines), and all refuse a negative value (a line of an unknown kind).
 - No command may be open: both functions make their own.
 - `WED_PropertyCell` is for the length of one call: `info.units` can point into the object, and the index changes with the properties.
 - **The name of a runway can ask, tell, and end the command that is open** (`WED_Runway::PropEditCallback`), and an alert runs an event loop. So `WED_WriteProperty` keeps IDs and closes
@@ -321,9 +290,12 @@ What `WED_PropertyModel` is built on, and later the map's tool options. The hier
   With `first` a function goes before those that wait already. `WED_EditView` uses that for a value that was refused, as a view that is filled again closes its editor (decision 151).
 
 ### Properties as a Qt model (`WED_PropertyModel.qt.*`)
-A column for each selected object, a row for each property that one of them has. No window uses it yet: the panes still show `WED_PropertyTable`.
+A column for each selected object, a row for each property that one of them has. `WED_PropertyPanel` shows it.
+- **There is no value merging across objects.** Different objects just give columns with empty cells. Aggregating
+  values inside one object (a chain's lines or lights shown as the union over its nodes) is
+  `WED_PropIntEnumSetUnion` in `WEDCore/WED_PropertyHelper.cpp` (see [wed-entities.md](wed-entities.md)).
 - **It keeps IDs and names only.** `Fill` takes them from the document and resets the model if they differ; `WouldChange` says so without doing it. Both look at every property of every selected object, so
-  call them once after a change and not in the middle of one. For 10 000 objects each takes less than one of the old tables, and WED rebuilds six of those.
+  call them once after a change and not in the middle of one.
 - **Values are read when Qt asks,** so after a change of a value a redraw is enough, and only cells in view cost anything. Between a change and the next `Fill` an ID can be of something that is gone: its column is empty then.
 - The columns have the order of the tree (`WED_GetSelectionInOrder`), and also things without a row there have one, as the nodes of a taxiway. The rows are those of `WED_PropertyNames`. Names count as they are: "Heading" of a runway and "heading" of an object are two rows.
 - A cell without the property has no flags and no data. Yes/no has a check state and no text; Locked and Hidden are `PartiallyChecked` if only a parent has them. What can't be edited has
@@ -340,7 +312,7 @@ A column for each selected object, a row for each property that one of them has.
   ignores a second mouse button, and makes the release itself that a question has swallowed. Put into it what both need.
 - `MakeEditor`, `SetEditor` and `GetEditor` know no table, only a `WED_PropertyCell`. `SetEditor` notes the text that it has put in, and `GetEditor` is false as long as that is still there. So a field that was only looked at saves nothing: the
   value has more digits than the text, and a name can have bytes that aren't UTF-8. The same note tells `setEditorData` that the field has its text already, as Qt calls that again at each `dataChanged`.
-- Numbers are typed and read with `WED_NumberLocale` in every language: a point, no separators. The validator makes a point of a comma, and drops spaces round the number. A whole number has the same validator, and what is after its point is cut off when it is saved, as in the old table: with a `QIntValidator` "12.5" would become 125. An empty field stays open at Return, and goes back to the old value when it loses the focus; both are Qt's.
+- Numbers are typed and read with `WED_NumberLocale` in every language: a point, no separators. The validator makes a point of a comma, and drops spaces round the number. A whole number has the same validator, and what is after its point is cut off when it is saved: with a `QIntValidator` "12.5" would become 125. An empty field stays open at Return, and goes back to the old value when it loses the focus; both are Qt's.
 - **`WED_EndCellEdit` ends an edit at once, for the table, the tree and any other view of Qt.** It sends the two signals of the view's delegate, as Qt does. False means that no editor is open or that `WED_IsWriting()`: then the text is still in the editor. `WED_GetCellEditor` finds the editor by the
   current cell, as Qt ends an edit when another cell becomes the current one. Call it before anything that fills a view again: a reset of the model closes the editor without saving.
 - **Apply to all:** Ctrl or Alt with Return, Enter, Tab, Shift+Tab, with a click or Space on a check box, and with a choice from a list. With Tab only what was changed goes to all; an untouched value is copied by Return and Enter alone, else a walk with Ctrl+Tab would overwrite one property after the other (decision 156).
@@ -349,6 +321,7 @@ A column for each selected object, a row for each property that one of them has.
   "Changed" compares the texts: who types again what is there and presses Ctrl+Tab writes nothing, to nobody.
   Repeats of a held key do nothing, except for Tab without Ctrl or Alt. Ctrl and Alt together don't count, as that is AltGr on Windows. What is no value any more is never written, and is not the same as "untouched" (`IsUntouched`). The delegate notes it on the editor when the key comes (`FOR_ALL`), as Qt saves only from the event loop at Return. If the key doesn't end the edit (an empty number), the note goes, else a later click elsewhere would write to all. An untouched field gives the
   stored value with all its digits. From a Return, or a choice from a list, until Qt saves, `IS_ENDING` is set and further Returns and Tabs are dropped: they would change who gets the value. If something else is being written at that time, the end waits for it (`WED_AfterWriting`), so it isn't lost and the editor doesn't stay deaf.
+- **Tab leaves the table** if no editor is open (`setTabKeyNavigation(false)`), as it leaves the hierarchy; the arrows go from cell to cell. In an open editor Tab saves and goes to the next cell: that comes from Qt's delegate, not from the view.
 - **Up, Down, PageUp and PageDown in a field** go to the table, and its `currentChanged` saves and closes. Qt doesn't ask for a valid text there (`tryFixup`), so an incomplete number is dropped. At Tab and Return the field stays open with it.
   Not Up and Down on the Mac: there Qt moves the caret to the start or the end of the text (`MacKeyboardScheme` in `QWidgetLineControl`), as every text field does, and the edit goes on (decision 168).
 - For a check box Qt's `editorEvent` writes into `AllColumns`, which stands in for the model, so that it stays one step.
@@ -357,8 +330,13 @@ A column for each selected object, a row for each property that one of them has.
 - Every editor fills its cell (`updateEditorGeometry`). Qt's would only take the place of the text, which the style of Windows 11 moves 6 pixels to the right in a table (decision 162).
 - A click opens the editor through `clicked`, not through an edit trigger, so a press that moves away opens nothing. The view also makes the clicked cell the current one there: at a check box Qt doesn't. Both clicks of a double click change a check box, as in the tree; Qt's would only take the first.
 - A letter on a cell that can't be edited jumps to the next value in the column that begins with it, which is Qt's keyboard search.
-- **Choices are a `QComboBox` (`ChoiceBox`).** A click, F2, Space or a letter opens its list at once, Tab only goes to the box. Qt's `activated` also comes for arrow keys on the closed box, so only one that follows an open list ends the edit (`mListed`). Qt has no signal for a list that is closed without a choice;
-  the box takes that from the `Hide` of the list's window, which comes before `activated`, so it is looked at from the event loop. The end of the edit is queued too: at Return Qt picks at the `ShortcutOverride`, and the key press still comes, to the box or else to the table, where it would open the next editor on the Mac.
+- **Each cell that opens a list shows the style's arrow** (`HasList`: a choice, a road, a line and several choices that can be edited), drawn over the finished cell with `PE_IndicatorArrowDown`, in the color of the cell's text.
+  It is as wide as that of a button with a menu (`PM_MenuButtonIndicator`), and only a picture: clicks go to the cell. `initStyleOption` cuts the value, or the picture of lines, before the arrow, and `sizeHint` makes room for it.
+  Each style takes the arrow's color from another role of the palette, so all three are set. Test: `arrowsOfLists`.
+- **Keys that open a list on a closed cell:** Return, Enter, Space, F4 and Alt+Down, as in a `QComboBox`, on all systems (`WED_PropertyView::keyPressEvent`; Qt's views only have Space and F2, and Return on the Mac). F2 and letters do too.
+  Cells without a list keep Qt's keys. Return with Ctrl or Alt opens nothing, except on the Mac: "for all" is said when an edit ends. A key that is still held doesn't close the list again. Test: `keysOpenLists`.
+- **Choices are a `QComboBox` (`ChoiceBox`).** A click or one of these keys opens its list at once, Tab only goes to the box. Qt's `activated` also comes for arrow keys on the closed box, so only one that follows an open list ends the edit (`mListed`). Qt has no signal for a list that is closed without a choice;
+  the box takes that from the `Hide` of the list's window, which comes before `activated`, so it is looked at from the event loop. The end of the edit is queued too: at Return Qt picks at the `ShortcutOverride`, and the key press still comes, to the box or else to the table, where it would open the list again.
 - The event of `edit(AnyKeyPressed)` can be a `QInputMethodEvent`, not only a key. A choice, a sign and a file begin with the finished letter, a text field already with the one that is being composed.
   Qt passes the letter on to the editor only if it was composed in it. One that comes finished at once, as from a list of emojis or a keyboard on the screen, would only open the editor, so `WED_PropertyView::edit` sends that one on, to a field and to a sign.
 - **"commitData called with an editor that does not belong to this view" is harmless.** At Return, Qt's delegate queues the end of the edit. If something else ends it first, Qt finds no editor any more, warns, and writes nothing. For a user that takes a WED that was busy, with Return and a click waiting:
@@ -366,7 +344,7 @@ A column for each selected object, a row for each property that one of them has.
 - `WED_EndCellEdit` hides the list's window itself. `hidePopup` lets the entry blink first on the Mac (`SH_Menu_FlashTriggeredItem`), and the list would outlive its box.
 - **On Wayland the keyboard can go to each open list and come back, both some time later.** KWin 6.8 does that. KWin 5.24 often leaves it with the window: Qt gives the keys to the open popup all the same, so the list works (tried with real keys and clicks). If the list is closed while the window is without it, Qt doesn't give the box its focus back, so `QAbstractItemView::closeEditor` gives none to the view, and the next widget gets it. `WED_EditView::closeEditor` sets it first.
   What comes late looks like a change of window, and ends the edit that is open by then. So a test waits until the compositor has answered (`PopupStays`), not until the list has the keyboard, and afterwards until the window has it (`HasFocus`). Qt does the same as we (`manuallyFixFocus` in `qabstractitemdelegate.cpp`), but only when its delegate closes an editor that loses the focus.
-- **Alt+Down and F4 close an open list without a choice.** Qt would pick what is marked in it, and `keyboardModifiers()` then has the Alt, so it went to all columns. The box filters the list's `ShortcutOverride` before Qt does, where it also drops a repeat of Return: on the Mac a held Return opens the list and would pick at once.
+- **Alt+Down and F4 close an open list without a choice.** Qt would pick what is marked in it, and `keyboardModifiers()` then has the Alt, so it went to all columns. The box filters the list's `ShortcutOverride` before Qt does, where it also drops repeats of Return, F4 and Alt+Down: they have opened the list, and would pick at once or close it.
   **At the `ShortcutOverride` it only accepts these keys, and closes at the key press,** as `WED_PopupEditor` does. On X11 and Windows an open popup gets all keys (`grabForPopup` in `qapplication.cpp`, `setKeyboardGrabEnabled` of the plugins). The Mac's plugin can't do that, and a Wayland compositor may leave the keyboard with the window too, so there the press can go to the window. If the list were gone by then, the box would get it and open
   the list again; a plain `QComboBox` does just that. By Qt's source, that is: on X11 and in KWin the press goes to the list (tried with real keys), and nobody has seen a list open again on any system. It hides the list's window itself, not with `hidePopup` (see above). Alt+Tab is then sent on to the box, so the delegate ends the edit also if a key had changed the closed box before. Tests: `listEdits`, the rows "to the window" and "blinks" (`Blinking`, the Mac's style hint).
 - The list is there at once, as `XQt_Init` turns off `UI_AnimateCombo` for all boxes: see [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
@@ -387,7 +365,7 @@ A column for each selected object, a row for each property that one of them has.
   - `on_end` comes from the event loop. **It can't tell what ended the edit, so it never means "for all":** `keyboardModifiers()` would have the Alt of Alt+Tab, or the Ctrl of a click.
   - The popup keeps a press on its own cell and closes at the release. If it closed at the press, the table would get the release, take it for a click, and open it again.
   - On Wayland a program doesn't know where its window is. `_q_waylandPopupAnchorRect` and its likes tell the compositor where the cell is, and it puts the popup below or above. These are properties of Qt's Wayland plugin that aren't documented: look at `createPositioner` in `qwaylandxdgshell.cpp` at each new Qt. Without them the popup covers the cell at the lower edge of the screen, nothing worse.
-  - A repeat of a held Return, Space or Ctrl+Tab is dropped in the popup, before that closes. The delegate would drop it too, but then the next cell would have an editor without its popup.
+  - A repeat of a held Return, Space, F4, Alt+Down or Ctrl+Tab is dropped in the popup, before that closes. The delegate would drop it too, but then the next cell would have an editor without its popup.
   - What can't get as small as the room below or above the cell covers it, and stays on the screen.
   - What has begun the edit goes on to the content, if it is a letter: `WED_PropertyView::edit` passes it on for signs only. Alt+Down closes only a list (`QAbstractItemView`), as it is an arrow on a sign.
   - **A content with fields of its own:** only the frame and the content are filtered. So let the content itself have the focus and the keys, as `WED_SignWidget` does. A `QLineEdit` lets Return and Escape through by itself. Tab goes round inside the popup as soon as two widgets in it take the focus, so it never ends the edit.
@@ -411,7 +389,7 @@ The choice of the map mode, and below it the table of properties, or in the mode
 - **Whoever does something else calls `EndEdit` first** (`WED_DocumentWindow::EndEdits`), which also ends a drag in the texture editor. **Undo and Redo with false:** they can change the selection, `Refill` would then save the typed value after them, and Redo would be gone.
 - `msg_ArchiveChangedEphemerally` comes for each change in a command, so it only redraws. It also comes once when a command is given up or committed empty, and then the timer starts. Its parameter doesn't tell the two apart, as `StateChanged()` sends `wed_Change_Any` too; `WED_Archive::IsCommandOpen` does. `Refill` does nothing while a command is open: a selection in a drag can be for a moment only, and a typed value can't be saved in another command. After `msg_ArchiveChanged` the horizontal header is redrawn too: it has the names, and `viewport()->update()` doesn't reach it.
 - **The mode belongs to the map.** A tab sends its command, and is shown before that, so that a `ShowMode` from the map in the command has the last word. If nobody takes the command, the old tab comes back. The wheel over the tabs takes no focus, so the panel ends an open edit itself. `MakeModes` and `SetShownMode` are the only functions that know that the control is a `QTabBar`.
-- **Table and texture editor are pages of a `QStackedLayout`,** so the hidden one draws nothing and Tab doesn't go there. The canvas must be in the panel before `AddPanel`, but hidden is enough: Qt chooses the kind of window by all widgets in it (`q_evaluateRhiConfigRecursive`). If the first OpenGL widget came later, Qt would make the window of a floating panel anew. `StackAll`, which only covers the canvas, drew a frame at each change that nobody saw. `setCurrentWidget` takes the focus along, and so ends an open edit; the panel's focus proxy is the page that shows.
+- **Table and texture editor are pages of a `QStackedLayout`,** so the hidden one draws nothing and Tab doesn't go there. The canvas must be in the panel before `AddPanel`, but hidden is enough: Qt chooses the kind of window by all widgets in it (`q_evaluateRhiConfigRecursive`). If the first OpenGL widget came later, Qt would make the window of a floating panel anew. `StackAll`, which only covers the canvas, drew a frame at each change that nobody saw. `setCurrentWidget` takes the focus along, and so ends an open edit; the page that shows is also what the panel gives the focus to (`XQt_SetPanelFocus`).
 - The texture editor's least width is that of its tools and options (`minimumSizeHint`, so it follows the font), and the panel can't be narrower in any mode.
 - The menu on a cell notes ID and name of the object, as the table can be filled again while it is open. "Copy to All Selected Objects" can't be chosen for what can't be edited, nor for a taxiway with several lines or a line that WED has no name for (-1): `WED_WriteProperty` would refuse those without a word. "Remove" is there for metadata keys, for the airport that was clicked.
 - A file: the IDs, for all of them too, are noted before the dialog opens.

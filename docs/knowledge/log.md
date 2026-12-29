@@ -355,3 +355,25 @@
 2026-12-29 | fix | The delegate draws values that can't be edited in a paler color of the table itself, no longer the model in that of the box round it → wed-ui-panes.md
 2026-12-29 | update | A Mac window whose normal size fills the screen stays zoomed without an event, and Qt loses a pixel of panels that are squeezed in one column → gui-framework.md
 2026-12-29 | update | `WEDQtTest` holds with the Mac's scroll bars of a trackpad too, and `WEDQTTEST_BARS` chooses them → gui-framework.md
+2026-12-29 | fix | A DSF with line ends or zeros on both sides of its MD5, or signed twice, is read again; the MD5 is only calculated if it decides something → dsf-library-and-dsftool.md, decision 229, punch list
+2026-12-29 | fix | Import Scenery works if the folder "Earth nav data" itself is picked → WED_SceneryImport.cpp
+2026-12-29 | fix | DSFLib: a right MD5 at the end of a file no longer hides a broken last atom; only a second MD5 right behind the first counts → decision 229
+2026-12-29 | update | File pickers on Linux are the desktop's own, through its portal; one function for the colours of GNOME and of KDE without any; Qt's own picker if the portal is missing, slow or fails → gui-framework.md, decision 260
+2026-12-29 | fix | With `--mcp` WED answers only the dialogs that tools cause. The user's are shown, and take no queued answer → wed-mcp.md, decision 240
+2026-12-29 | update | Table of properties: cells that open a list show an arrow, and Return, F4 and Alt+Down open it on all systems → wed-ui-panes.md, decision 241
+2026-12-29 | update | Tab goes through all panels and the map; the table of properties, the map and floating panels hold it up no more → gui-framework.md, wed-ui-panes.md, decision 242
+2026-12-29 | update | Panels can be put beside each other → gui-framework.md, decision 243
+2026-12-29 | fix | `DDSTool --quilt` read and wrote behind its pictures on Linux and macOS (`unsigned long` for a pixel); each case in test_cannot_write.py has a folder of its own → bitmap-texture-and-ddstool.md, decision 244, punch list
+2026-12-29 | fix | `DSFTool --dsf2text`: names of `.raw` files that every system allows, and never the same one twice → dsf-library-and-dsftool.md, decision 245
+2026-12-29 | fix | Terrain objects: the number of decimals, and `NORMAL_METALNESS`, came from memory that was never set → wed-import-export.md, decision 246
+2026-12-29 | fix | Import Scenery takes "Earth nav data" in any case; decision 229 names DSFs with a last atom that lost 1 to 15 bytes
+2026-12-29 | update | The old property panes, tabs, splitters and the texture pane are deleted; what the articles said about them is gone, or is now about `WED_PropertyEdit`, `WED_PropertyModel` and the panels. Counts of files in the index → gui-framework.md, wed-ui-panes.md, wed-entities.md, wed-object-model.md, wed-map-and-tce.md, wed-design-principles.md, punch list, decision 270
+2026-12-29 | fix | MCP: a person who closes a window while a job waits in the event loop gets the real dialog, and a queued "discard" stays queued → wed-mcp.md, decision 240
+2026-12-29 | fix | Tab is Qt's own again: panels have no focus proxy, they hand the focus on. What was said about Qt's Tab and floating panels was wrong → gui-framework.md, decision 242
+2026-12-29 | update | File pickers on Linux are the desktop's own, through its portal; one function for the colours of GNOME and of KDE without any; Qt's own picker if the portal is missing, slow or fails → gui-framework.md, decision 260
+2026-12-29 | fix | A document window waits to be maximized only until the first press, key or command, and compares with its size after the panels are placed → wed-ui-panes.md, decision 261
+2026-12-29 | fix | On Wayland Qt could believe for good that no window has the keyboard, after a window that was open only for a moment; `RepairFocus` corrects it. Tests answer a real box only once it has the keyboard → gui-framework.md, decision 262
+2026-12-29 | fix | `RepairFocus` also corrects Qt on Wayland when a popup that is only hidden has kept the focus, not only when no window has it → gui-framework.md, decision 262
+2026-12-29 | update | `WEDQtTest --crash` turns core dumps off only where it crashes on purpose; decision 261 says that panels placed too early are stored for later documents
+2026-12-29 | update | `DDSTool --quilt` and `QuiltUtils` are removed → bitmap-texture-and-ddstool.md, utils-platform-and-files.md, decision 244, punch list
+2026-12-29 | fix | WED no longer hangs if the desktop portal answers a file picker before Qt listens for it, as one does that fails at once → gui-framework.md, decision 260

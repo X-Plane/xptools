@@ -163,6 +163,8 @@ static void	open_package(WED_MCPCall& call, const Json::Value& args)
 		return;
 	}
 
+	WED_DocumentWindow::EndAllEdits();		// else Qt does it when another window takes the keyboard, maybe after this tool
+
 	WED_Document * d; WED_DocumentWindow * w; string p;
 	for(int n = 0; n < WED_StartWindow::CountOpenDocuments(); ++n)
 	{
@@ -213,6 +215,7 @@ static void	new_package(WED_MCPCall& call, const Json::Value& args)
 		return;
 	}
 
+	WED_DocumentWindow::EndAllEdits();		// see open_package
 	gPackageMgr->Rescan();
 	if (!name.empty())
 	{
@@ -500,12 +503,12 @@ void	WED_MCP_RegisterAppTools(vector<WED_MCPTool>& tools)
 		false, false, execute_command });
 
 	tools.push_back({ "get_alerts",
-		"The log of OS dialogs WED raised and how each was auto-answered, oldest first.",
+		"The log of OS dialogs that tools have caused and how each was auto-answered, oldest first.",
 		R"({"type":"object","properties":{"since":{"type":"integer","description":"Only alerts with seq >= since."}},"additionalProperties":false})",
 		true, false, get_alerts });
 
 	tools.push_back({ "set_dialog_answers",
-		"Queue answers for the next dialogs WED raises, used in order, each once. Without a preset, alerts are OK'd and every other "
+		"Queue answers for the next dialogs that tools cause, used in order, each once. Those of a person at the same WED take none. Without a preset, alerts are OK'd and every other "
 		"dialog is cancelled. kind: alert | confirm | save_discard | file | any. answer: for confirm 'proceed', 'option' or 'cancel' "
 		"(or the button label); for save_discard 'save', 'discard' or 'cancel'. For file pickers give path (or paths).",
 		R"({"type":"object","properties":{"answers":{"type":"array","items":{"type":"object","properties":{)"

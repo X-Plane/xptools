@@ -55,11 +55,16 @@
 
 	A job that can't start within JOB_START_TIMEOUT is cancelled and the agent gets "busy" - it never runs late, after
 	the agent has given up on it.  Once started a job always runs to the end.
+
+	A job goes on after the tool has replied, for SETTLE_TICKS: WED does some things only from the event loop, such as
+	saving what is typed when the selection changes, and those can ask something too.  The agent gets the reply after that.
+	While a job goes on, dialogs are answered automatically.  At all other times they are the user's.
 */
 
 #define JOB_START_TIMEOUT	10		// seconds a job may wait for a safe point
 #define JOB_RUN_TIMEOUT		300		// seconds we wait for a started job before giving the agent a timeout
 #define TIMER_INTERVAL		0.01f
+#define SETTLE_TICKS		2		// one for what the tool has queued, one for what that has queued
 
 static const char * kProtocolVersions[] = { "2025-11-25", "2025-06-18", "2025-03-26", nullptr };
 
@@ -67,9 +72,9 @@ static const char * kInstructions =
 	"This server drives WorldEditor (WED), X-Plane's airport and scenery editor, for automated testing. "
 	"Start with get_state. Objects are addressed by numeric ID; IDs are only stable within one WED session. "
 	"Every tool that changes a document does so as a single undoable command, so gui_Undo (execute_command) reverts it. "
-	"OS dialogs are never shown: they are answered automatically and reported in each result's 'alerts' - "
-	"use set_dialog_answers beforehand to choose the answers. If a tool returns error 'busy', WED is in the middle of "
-	"something (mouse down, command open): wait and retry with the same arguments.";
+	"Alerts, questions and file pickers that a tool causes are not shown: they are answered automatically and reported in its result's "
+	"'alerts' - use set_dialog_answers beforehand to choose the answers. If a tool returns error 'busy', WED is in the middle of "
+	"something (mouse down, command open, or a dialog that waits for the user): wait and retry with the same arguments.";
 
 enum { job_pending, job_running, job_done, job_cancelled };
 
@@ -83,6 +88,7 @@ struct	WED_MCPJob {
 	Json::Value					result;			// MCP CallToolResult
 
 	// Main-thread only
+	bool						replied = false;	// result is there, but the agent doesn't have it yet
 	int							alert_seq = 0;
 	vector<long long>			cache_keys;		// per open document, for the read-only check
 };
@@ -109,6 +115,9 @@ private:
 	Json::Value	CallTool(const Json::Value& params, const Json::Value& id);
 	bool	IsSafePoint(void) const;
 	void	SnapshotCacheKeys(vector<long long>& keys) const;
+	void	DeliverResult(void);
+	void	EnterTool(void)		{ mInHandler = true;	WED_MCPHeadless_Install(true); }
+	void	LeaveTool(void)		{ mInHandler = false;	WED_MCPHeadless_Install(false); }
 
 	httplib::Server				mHTTP;
 	std::thread					mListenThread;
@@ -123,6 +132,7 @@ private:
 	job_ptr						mCurrent;		// main thread only
 	vector<std::function<bool()> >	mContinuations;	// main thread only
 	bool						mInHandler = false;
+	int							mSettle = 0;	// ticks until the result is delivered
 };
 
 static WED_MCPServer *	sServer = nullptr;
@@ -336,11 +346,9 @@ void	WED_MCPServer::Stop(void)
 	}
 	if (mCurrent)
 	{
-		std::lock_guard<std::mutex> jl(mCurrent->lock);
-		mCurrent->result = error_result("shutting_down", "WED is quitting.");
-		mCurrent->state = job_done;
-		mCurrent->cv.notify_all();
-		mCurrent.reset();
+		if (!mCurrent->replied)
+			mCurrent->result = error_result("shutting_down", "WED is quitting.");
+		DeliverResult();
 	}
 
 	mHTTP.stop();
@@ -463,7 +471,7 @@ Json::Value	WED_MCPServer::CallTool(const Json::Value& params, const Json::Value
 		// Still pending: withdraw it so it can never run after we've told the agent it didn't.
 		job->state = job_cancelled;
 		return rpc_result(id, error_result("busy",
-			"WED did not reach a safe point to run this tool (a mouse button is down, an edit is in progress, or another request is running). "
+			"WED did not reach a safe point to run this tool (a mouse button is down, an edit is in progress, a dialog or menu waits for the user, or another request is running). "
 			"Nothing was changed. Wait and retry with the same arguments."));
 	}
 	if (job->state == job_cancelled)
@@ -507,19 +515,26 @@ void	WED_MCPServer::TimerFired(void)
 	if (mInHandler)
 		return;
 
+	const bool settling = mCurrent && mCurrent->replied;
 	if (!mContinuations.empty())
 	{
 		vector<std::function<bool()> > run;
 		run.swap(mContinuations);
-		mInHandler = true;
+		EnterTool();
 		for(int n = 0; n < run.size(); ++n)
 			if (!run[n]())
 				mContinuations.push_back(run[n]);
-		mInHandler = false;
+		LeaveTool();
 	}
 
 	if (mCurrent)
+	{
+		if (settling && --mSettle <= 0)
+			DeliverResult();
+		else
+			GUI_Timer::Start(TIMER_INTERVAL);		// anew: after a slow step it would be due at once, before timers that the step has started
 		return;
+	}
 
 	job_ptr job;
 	{
@@ -550,25 +565,14 @@ void	WED_MCPServer::TimerFired(void)
 		SnapshotCacheKeys(job->cache_keys);
 
 	WED_MCPCall call(job);
-	mInHandler = true;
+	EnterTool();
 	job->tool->handler(call, job->args);
-	mInHandler = false;
+	LeaveTool();
+	GUI_Timer::Start(TIMER_INTERVAL);
 }
 
-void	WED_MCPServer::FinishJob(WED_MCPJob * job, const Json::Value& in_result)
+void	WED_MCPServer::FinishJob(WED_MCPJob * job, const Json::Value& result)
 {
-	Json::Value result(in_result);
-
-	// Report every dialog that was auto-answered while this tool ran.
-	Json::Value alerts = WED_MCPHeadless_GetAlerts(job->alert_seq);
-	if (alerts.size() > 0)
-	{
-		Json::Value item;
-		item["type"] = "text";
-		item["text"] = "alerts: " + to_json(alerts);
-		result["content"].append(item);
-	}
-
 	// Postconditions - these are WED bugs, not agent errors.
 	for(int n = 0; n < WED_StartWindow::CountOpenDocuments(); ++n)
 	{
@@ -591,12 +595,31 @@ void	WED_MCPServer::FinishJob(WED_MCPJob * job, const Json::Value& in_result)
 		}
 	}
 
-	std::lock_guard<std::mutex> jl(job->lock);
 	job->result = result;
-	job->state = job_done;
-	job->cv.notify_all();
-	if (mCurrent.get() == job)
-		mCurrent.reset();
+	job->replied = true;
+	mSettle = SETTLE_TICKS;
+}
+
+void	WED_MCPServer::DeliverResult(void)
+{
+	WED_MCPHeadless_Remove();
+
+	// Report every dialog that was auto-answered while this tool ran.
+	Json::Value alerts = WED_MCPHeadless_GetAlerts(mCurrent->alert_seq);
+	if (alerts.size() > 0)
+	{
+		Json::Value item;
+		item["type"] = "text";
+		item["text"] = "alerts: " + to_json(alerts);
+		mCurrent->result["content"].append(item);
+	}
+
+	{
+		std::lock_guard<std::mutex> jl(mCurrent->lock);
+		mCurrent->state = job_done;
+		mCurrent->cv.notify_all();
+	}
+	mCurrent.reset();
 }
 
 #pragma mark -
@@ -631,8 +654,7 @@ void	WED_MCPCall::Error(const string& code, const string& msg, const Json::Value
 
 bool	WED_MCPCall::IsDone(void) const
 {
-	std::lock_guard<std::mutex> jl(mJob->lock);
-	return mJob->state == job_done;
+	return mJob->replied;
 }
 
 #pragma mark -
@@ -652,7 +674,6 @@ bool	WED_MCP_Start(int port, WED_StartWindow * start_window)
 		fprintf(stderr, "%s\n", msg.c_str());
 		return false;
 	}
-	WED_MCPHeadless_Install();
 	return true;
 }
 
@@ -660,7 +681,6 @@ void	WED_MCP_Stop(void)
 {
 	if (!sServer)
 		return;
-	WED_MCPHeadless_Remove();
 	sServer->Stop();
 	delete sServer;
 	sServer = nullptr;

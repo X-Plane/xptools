@@ -42,6 +42,10 @@ def png(side):
 class CannotWrite(unittest.TestCase):
 
     def setUp(self):
+        self.new_folder()
+
+    def new_folder(self):
+        """Each case has one of its own, so what a failed one leaves can't make the next one fail."""
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.dir = Path(folder.name)
@@ -52,7 +56,6 @@ class CannotWrite(unittest.TestCase):
         self.modes = {
             "dsf2text": ("DSFTool", "--dsf2text", self.dir / "a.dsf", self.out),
             "text2dsf": ("DSFTool", "--text2dsf", self.dir / "a.txt", self.out),
-            "quilt": ("DDSTool", "--quilt", self.dir / "a.png", 64, 64, 16, 4, 1, self.out),
             "info": ("DDSTool", "--info", self.dir / "a.png", self.out),
         }
 
@@ -64,12 +67,18 @@ class CannotWrite(unittest.TestCase):
         return done.returncode, (done.stdout or b"") + done.stderr
 
     def test_works(self):
-        for name, args in self.modes.items():
+        for name in self.modes:
             with self.subTest(name):
-                code, said = self.run_tool(*args)
+                self.new_folder()
+                code, said = self.run_tool(*self.modes[name])
                 self.assertEqual(code, 0, said)
                 self.assertGreater(self.out.stat().st_size, 0)
-                self.out.unlink()
+
+    def test_quilt_is_gone(self):
+        code, said = self.run_tool("DDSTool", "--quilt", self.dir / "a.png", 72, 72, 16, 4, 1, self.out)
+        self.assertEqual(code, 1, said)
+        self.assertIn(b"--quilt was removed", said)
+        self.assertFalse(self.out.exists())
 
     def test_one_of_several_is_damaged(self):
         good = self.dir / "a.dsf"
@@ -83,37 +92,41 @@ class CannotWrite(unittest.TestCase):
         self.assertEqual(self.out.read_text().count("OBJECT "), 200)
 
     def test_folder_is_missing(self):
-        for name, args in self.modes.items():
+        for name in self.modes:
             with self.subTest(name):
-                code, said = self.run_tool(*args[:-1], self.dir / "no" / "out")
+                self.new_folder()
+                code, said = self.run_tool(*self.modes[name][:-1], self.dir / "no" / "out")
                 self.assertEqual(code, 1, said)
 
     def test_name_of_a_folder(self):
-        self.out.mkdir()
-        for name, args in self.modes.items():
+        for name in self.modes:
             with self.subTest(name):
-                code, said = self.run_tool(*args)
+                self.new_folder()
+                self.out.mkdir()
+                code, said = self.run_tool(*self.modes[name])
                 self.assertEqual(code, 1, said)
                 self.assertTrue(self.out.is_dir())
 
     @unittest.skipUnless(resource, "Windows has no limit for the size of files")
     def test_breaks_off(self):
         for limit in (0, 10, 2000):
-            for name, args in self.modes.items():
-                with self.subTest(name):
-                    if name in ("info", "text2dsf") and limit > 10: continue      # these are shorter
+            for name in self.modes:
+                if name in ("info", "text2dsf") and limit > 10: continue        # these are shorter
+                with self.subTest(name, limit=limit):
+                    self.new_folder()
                     self.out.write_text("old")
-                    code, said = self.run_tool(*args, limit=limit)
+                    code, said = self.run_tool(*self.modes[name], limit=limit)
                     self.assertEqual(code, 1, said)
                     self.assertFalse(self.out.exists(), f"{limit} bytes")
 
     @unittest.skipUnless(os.path.exists("/dev/full"), "only Linux has /dev/full")
     def test_full_device(self):
-        self.out.symlink_to("/dev/full")                        # never the device itself: root could delete it
-        for name, args in self.modes.items():
+        for name in self.modes:
+            if name == "text2dsf": continue                     # it deletes the link, and signs the file by its name
             with self.subTest(name):
-                if name == "text2dsf": continue                 # it deletes the link, and signs the file by its name
-                code, said = self.run_tool(*args)
+                self.new_folder()
+                self.out.symlink_to("/dev/full")                # never the device itself: root could delete it
+                code, said = self.run_tool(*self.modes[name])
                 self.assertEqual(code, 1, said)
                 self.assertTrue(self.out.is_symlink())
 
@@ -121,16 +134,16 @@ class CannotWrite(unittest.TestCase):
     def test_other_name(self):
         """The file that was written has to go, not the link to it. On Linux OUT is opened for out."""
         for how in ("link", "case"):
-            for name, args in self.modes.items():
+            for name in self.modes:
                 if name == "text2dsf": continue                 # it deletes the link and writes to a file of its own
                 with self.subTest(name, how=how):
+                    self.new_folder()
                     real = self.dir / ("real" if how == "link" else "OUT")
                     real.write_text("old")
                     if how == "link": self.out.symlink_to(real)
-                    code, said = self.run_tool(*args, limit=10)
+                    code, said = self.run_tool(*self.modes[name], limit=10)
                     self.assertEqual(code, 1, said)
                     self.assertFalse(real.exists())
-                    self.out.unlink(missing_ok=True)
 
     @unittest.skipUnless(os.path.exists("/dev/full"), "only Linux has /dev/full")
     def test_full_stdout(self):

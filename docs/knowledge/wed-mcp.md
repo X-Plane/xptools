@@ -24,6 +24,9 @@ compiled into every build, Release included.
   lock, so a job never runs after the agent has been told it didn't. Once a job starts it runs to completion.
 - **Async tools** (e.g. `close_document`, which waits for `AsyncDestroy`) finish later through `WED_MCP_RunLater`.
   That runs a continuation on each server tick. The job stays "current" and holds the queue until it replies.
+- **A job goes on for two ticks after the tool's reply** (`SETTLE_TICKS`), and only then the agent gets the result. WED does
+  some things only from the event loop, such as saving a typed value when the selection changes, or opening the file picker of a
+  property, and they can ask something. That is the tool's question too. So each call takes about 20 ms longer than its tool.
 
 ### Transport and lifecycle
 
@@ -31,8 +34,8 @@ compiled into every build, Release included.
   kernel then load-balances requests between the two processes. That produced impossible test results
   ("shutting_down" from a WED that wasn't quitting). `WED_MCPServer::Start` replaces the socket options:
   `SO_REUSEADDR` on POSIX, `SO_EXCLUSIVEADDRUSE` on Windows.
-- **If the bind fails, WED exits with code 2**, logs to stderr, and writes no prefs. It shows no alert, because the
-  hooks aren't installed yet and a modal would hang a script.
+- **If the bind fails, WED exits with code 2**, logs to stderr, and writes no prefs. It shows no alert, because no
+  tool is running that could answer it, and a modal would hang a script.
 - **Origin check.** Any request whose `Origin` header isn't localhost gets 403. That blocks DNS rebinding from
   browser pages. The server sends no CORS headers. X-Plane's MCP sends `*` and doesn't check Origin; don't copy that.
 - **Protocol.** Streamable HTTP with plain JSON responses: no SSE, no sessions.
@@ -40,11 +43,22 @@ compiled into every build, Release included.
   - `initialize` echoes the client's version if it is one we accept.
   - All server state is main-thread only, except the tool table, which is immutable after construction.
 
-### Modals are answered automatically (`WED_MCPHeadless`)
+### Modals are answered automatically, but only those of tools (`WED_MCPHeadless`)
 
 - `gPlatformModalHooks` (`Utils/PlatformUtils.h`) redirects `DoUserAlert`, `ConfirmMessage`, `DoSaveDiscardDialog` and
   both file pickers. Each dialog is logged and reported in the tool result as an extra
   `alerts: [...]` text item.
+- **The hooks are there only while a job is current:** from the start of its tool until the result is delivered, continuations included. A person can use the
+  same WED by hand, and sees all other dialogs as in any WED. They take no answer that an agent has queued: a "discard" would lose the person's work.
+  - While such a dialog is open, tools get `busy` after 10 s, and `ping` answers.
+  - **The question to save or discard is answered only while code of the tool is on the stack,** its handler or a continuation. All tools that close something ask it there. A job is also current while WED is in its event loop,
+    at least 20 ms after each reply, and a person can close a window just then: that shows the dialog, and the answer stays queued. So a new tool must not leave a close to the event loop.
+  - Other questions that a person causes in that time are still answered automatically.
+  - A person can also close the document that a tool still works on. A continuation has to look whether it is open (`is_open` in `WED_MCPToolsMap.cpp`).
+  - If a tool opens a window that asks something later, after a click of the user, that is the user's.
+  - A new tool that causes something more than two ticks later has to stay current until then: `WED_MCP_RunLater`.
+- **Nobody answers what WED asks between jobs.** Two cases can block a run without a person: `--package` with a package that asks something (a backup, a
+  newer version), so use `open_package`; and an assert that fails in a timer or while WED draws.
 - **Defaults never destroy work:**
   - alert → OK
   - confirm → cancel
@@ -56,11 +70,9 @@ compiled into every build, Release included.
   label only its own; another label counts as cancel. So for the import of exported files queue "Yes", not "proceed": a package with
   `earth.wed.bak.xml` and no `earth.wed.xml` asks "Open backup" (proceed), "Start empty" (option) or cancel first. For its import
   queue "Start empty", then "Yes". Without an answer it doesn't open, and the message of `open_failed` has the question. The questions and answers are in the tool result.
-- **The hooks install only after the server starts.** Asserts that fire earlier, such as the DEV command-table check,
-  still show a real modal.
 - **WED's own non-OS dialog windows are not intercepted.** That covers the imports, the metadata update,
-  the results of a validation and the Gateway dialogs, all of them Qt dialogs. Tools must avoid code paths that open them: nothing answers them, though
-  the alerts, questions and file pickers that they open are answered. The results of a validation
+  the results of a validation and the Gateway dialogs, all of them Qt dialogs. Tools must avoid code paths that open them: nothing answers them. The
+  alerts, questions and file pickers that they open are answered only if that is while a job is current; after a click of a person they are the person's. The results of a validation
   (`execute_command` with `wed_Validate` or an export) are modeless and block nothing.
 
 ### Undo discipline
@@ -185,6 +197,7 @@ compiled into every build, Release included.
     Nothing in WED asks it. Use the modifiers of the event.
   - `not_possible`, and nothing is typed: a letter with `alt`, as it can open a menu, and then the server would be `busy` until somebody closes it, and with `ctrl` it is AltGr, which types; the box with the libraries; an open popup or modal dialog.
   - The reply comes one server tick later, as Qt saves a typed name from the event loop. If the key has closed the document, only `handled` is in it.
+  - `tab` on the map goes on to the panels, as a real one does if no tool has a use for it.
   - `handled` is false if no widget has accepted the key. A text field never accepts `return`, although that saves the name.
 - **Mouse gestures go through `GUI_Window::SynthMouse`**, which calls the real `ClickDown/Drag/Up/Move` with client
   coordinates, so `BeginDefer`/`EndDefer`, mouse capture and tool dispatch behave exactly as for real events.

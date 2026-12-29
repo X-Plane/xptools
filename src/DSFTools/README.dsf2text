@@ -276,7 +276,11 @@ RASTER_DATA version=<version> bbp=<bpp> flags=<flags> width=<wdith> height=<hegi
 
 	This indicates a raster layer; the properties must be in this order and
 	match the DSF raster layer info atom.  The filename is the name of a binary
-	file that contains the raw data to include (or is output).
+	file that contains the raw data to include (or is output).  DSFTool makes that
+	name from the name of the text file and the one in RASTER_DEF, with an
+	underscore for characters that not every system allows in a file name.  If
+	that name is already taken by another raster, also if only upper and lower
+	case differ, ".2", ".3" and so on comes before ".raw".
 
 FILTER <index>
 

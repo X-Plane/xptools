@@ -374,8 +374,14 @@ int FILE_look(const char * path)
 void FILE_delete_broken(const char * path)
 {
 	std::error_code err;
-	const std::filesystem::path real = std::filesystem::canonical(fs_path((const char *) FILE_case_correct_path(path)), err);		// as fopen found it. A link stays.
-	if (!err && std::filesystem::is_regular_file(real, err)) std::filesystem::remove(real, err);
+	const std::filesystem::path opened = fs_path((const char *) FILE_case_correct_path(path));		// by fopen
+	std::filesystem::path real = std::filesystem::canonical(opened, err);							// a link stays
+	if (err)															// Windows can't tell it on some RAM disks and network drives
+	{
+		if (std::filesystem::is_symlink(opened, err)) return;
+		real = opened;
+	}
+	if (std::filesystem::is_regular_file(real, err)) std::filesystem::remove(real, err);
 }
 
 bool FILE_checksum(const char * path, long long& size, unsigned long long& sum)

@@ -296,7 +296,16 @@ From source, 2026-12-28; all of it is older than the message after an import (`D
 - polygons of a kind WED doesn't know, such as `.bch`: `BeginPolygon` falls through all kinds;
 - a ring without points in a polygon that has others (nothing visible is lost);
 - roads with more than two curve points in a row: `EndSegment` only has a `DebugAssert`, so that side stays without a shape;
-- Import Scenery: things of an airport that the DSF's filter names, but that `apt.dat` doesn't have.
+- Import Scenery: things of an airport that the DSF's filter names, but that `apt.dat` doesn't have;
+- Import Scenery without airports in `apt.dat`, and "try recovering scenery" with more than 10 airports or 10 DSFs: `WED_SceneryImport` returns 0, and nothing is imported.
+
+See [wed-import-export.md](knowledge/wed-import-export.md).
+
+### Two orthophotos can show the same picture
+Seen 2026-12-29, all in `name_orthos` (`src/WEDImportExport/WED_OrthoExport.cpp`):
+- Two polygons of the same name with different images, or with names that differ only in case, share one exported picture. (The same name with the same image is meant to.)
+- Exported as `.png`, "photo" of `photo.png` goes to `photo_crop.png`. If a polygon "photo_crop" of an older image is added later, it gets that name and "photo" moves on. The file is newer than the new image,
+  so it isn't written again, and the new polygon shows the picture of "photo". Nothing in the package tells which image an exported picture was made of, so a fix has to remember that. Deleting the picture helps.
 
 See [wed-import-export.md](knowledge/wed-import-export.md).
 
@@ -441,12 +450,6 @@ See [utils-geometry.md](knowledge/utils-geometry.md#point2-is-lon-lat-in-degrees
 `calc_error` dots against the wrong vector (WED only calls it with both allowed).
 See [utils-geometry.md](knowledge/utils-geometry.md).
 
-### A window that closes right after it has opened can leave Qt without a focus window (Wayland, not explained)
-Seen 2026-12-27 in `WEDQtTest` under heavy load, in 4 of 80 runs of `everyShortcutWithWrongSelection`. KWin gives the keyboard back to the
-document's window (`wl_keyboard.enter` is in the log), but `QGuiApplication::focusWindow()` stays null, so WED gets no keys until the user
-clicks in a window. This is in Qt, below WED, so it isn't the bug that decision 107 of the Qt port has fixed. It needs a window that is destroyed in the moment in which it becomes active, so users will hardly see it. The tests
-wait until a window is active before they close it (`WaitForSystem`).
-
 ### Asking for the focus while the window has it can lose it on X11 (not explained)
 Seen 2026-12-27 in `WEDQtTest`, KWin 6.8.4 with Xwayland: after `activateWindow()` on the start window, which was active, the X server sent
 `FocusOut` and `FocusIn`, and `QGuiApplication::focusWindow()` was null from then on. WED does that too: `WED_ShowDialog` for a
@@ -472,8 +475,8 @@ buffer. The user has to type the name.
 See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md).
 
 ### `AbortCommand` doesn't broadcast `msg_ArchiveChanged`
-It sends only `msg_ArchiveChangedEphemerally`, when all is as before again. The 3-D preview, the map, the texture editor and the hierarchy's tree redraw then. `WED_PropertyTable`
-and the document window don't listen to that. They can show stale state only if something made them read the document while the command was open.
+It sends only `msg_ArchiveChangedEphemerally`, when all is as before again. The 3-D preview, the map, the texture editor and the hierarchy's tree redraw then, and the properties too. The document window
+doesn't listen to that. It can show stale state only if something made it read the document while the command was open.
 See [wed-object-model.md](knowledge/wed-object-model.md).
 
 ### After a runway is renamed, the document stays changed even if that is undone
@@ -550,11 +553,6 @@ See [utils-geometry.md](knowledge/utils-geometry.md#three-different-earth-models
 dark fringes and darker mips. Un-premultiply or use a non-RGBA read path.
 See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md#tiff-loads-come-back-premultiplied-always-4-channel-and-floats-are-rejected).
 
-### Remove DDSTool `--quilt` and `QuiltUtils` (cleanup)
-Broken on 64-bit macOS/Linux (`unsigned long` pixels) and its trials loop never improves; decision
-2026-09-25: remove rather than fix.
-See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md).
-
 ### `unpaved_runways` layer group maps to the taxiway range
 `layer_group_for_string` / `kGroupNames` (`WED_PreviewLayer`) maps the `.pol`/`.lin` `LAYER_GROUP`
 name `unpaved_runways` onto the unpaved taxiway range instead of `group_UnpavedRunwaysBegin/End`.
@@ -614,11 +612,14 @@ From source, 2026-12-25, not tried: a screen reader that presses the button of a
 show or hide. It also works while WED is busy. In the hierarchy and the properties nothing is lost: hiding them, or the next command, saves. What is left goes away when the options of the map's tools are Qt widgets.
 See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 
+### Right-to-left languages: a cut picture of lines in the properties loses the wrong end
+`WED_PropertyDelegate.qt.cpp` always keeps the left part. WED has no such language today.
+
 ### Large documents: each redraw of the map walks all objects three times
 Measured with 50 000 objects, 2026-12-27: a click, or anything else that redraws the window, takes about 50 ms, of which 95 % is `WED_Map::Draw`.
 `DrawVisFor` and `DrawStrFor` (`src/WEDMap/WED_Map.cpp`) walk the whole tree for each layer that wants it, so three times, and half of the time is
-`dynamic_cast`. Culling only comes at each object. Selecting all 50 000 rows with Shift+End takes 0.7 to 1 s: about as much for the map with its handles as for the six
-tables of properties, which all look at each property of each selected object (`WED_PropertyTable::RecalculateColumns`), also those behind another tab.
+`dynamic_cast`. Culling only comes at each object. Selecting all 50 000 rows with Shift+End took 0.7 to 1 s: about as much for the map with its handles as for the six
+tables of properties of that time. Now there is one, and it looks at each property of each selected object once (`WED_PropertyModel::Fill`). That hasn't been measured here again.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md).
 
 ### XGrinder: long converter output overflows the message buffer
@@ -715,10 +716,8 @@ nowhere), `src/WEDWindows/WED_GroupCommands.cpp.better` (no build reference), an
 WED target.
 
 ### Wire up the Texture tab's (WEDTCE) keys, commands and view persistence
-`WED_TCEPane::TCE_KeyPress`, `TCE_HandleCommand`, `TCE_CanHandleCommand`, `FromPrefs`, `ToPrefs`
-have no callers, so the 'v'/'e' hot-keys, TCE menu commands and zoom/pan persistence do nothing.
-Forward them from `WED_DocumentWindow` like `Map_KeyPress` / `Map_HandleCommand`, and fix
-`FromPrefs` reading `"tce/top"` where `ToPrefs` writes `"tce/left"`.
+`WED_TextureEditor` has no keys for its tools ('v' and 'e' were planned), no menu commands, and forgets zoom and place when
+the document is closed. The code for that in the old pane was never called, and is gone with it.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#wedtce-where-it-really-differs-from-wedmap).
 
 ### GUI → WED layering violations

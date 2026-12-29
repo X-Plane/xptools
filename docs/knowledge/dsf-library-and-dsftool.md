@@ -116,7 +116,8 @@ also stale: WED uses 32.
 A DSF can come from anybody, so `DSFReadMem` trusts nothing in it (decision 229). A damaged file gives an error code, never an assert, and **nothing of it reaches the callbacks**
 but `PointPoolInfo_f`. The checks, in order:
 
-- `FindEndOfAtoms`: the last atom is whole, and what follows is an MD5, a part of one, zeros or line ends. Anything goes behind a right MD5. Without a right one the log gets a warning (`dsf_ErrBadAtom` if an atom is cut off).
+- `FindEndOfAtoms`: the last atom is whole, and what follows is an MD5, a part of one, or none, with zeros or line ends on both sides (`dsf_ErrBadAtom` if an atom is cut off). Anything goes behind a right MD5, and two MD5s
+  are fine if the second is right. It is only calculated if that decides something (`IsSigned`): 16 bytes behind the atoms are taken for one. WED's log gets a warning for other ends.
 - The limits `max_points`, `max_numbers` and `max_unpacked`: a small file can stand for hours of callbacks or for all memory (`dsf_ErrTooLarge`, decision 234).
 - `XAtomContainer::IsWhole` and `XAtomStringTable::IsWhole`: the atoms fill their container, and strings have an end (`dsf_ErrBadAtom`).
 - `ReadPools`: a pool has the bytes for its points *before* memory is taken (a run stands for at most 127 numbers), and scales for all planes.
@@ -270,7 +271,8 @@ The patch depth reported to `BeginPatch_f` is the depth of the pool selected whe
   - `HEIGHTS <step> <min>` becomes `elev_min = min` and `elev_max = min + step*65535`. That range applies
     to terrain elevation **and** to MSL/AGL objects.
 - **Raster round trip:** dsf2text writes `<outfile>.<rastername>.raw` next to the text file
-  and puts that path on the `RASTER_DATA` line. When the output is stdout, no raw file is
+  and puts that path on the `RASTER_DATA` line. The raster's name comes from the DSF and can be anything, so the file name has `_` for all but ASCII letters, digits, space
+  and `_-.()`, and `.2` and so on at the end if a file of that name, in any case, was already written for this text (decision 245). `RASTER_DEF` has the name as it is. When the output is stdout, no raw file is
   written and the line has no filename, so text2dsf skips it and the raster is lost.
 - **If the text or a `.raw` can't be written,** `DSF2Text` returns false and deletes the text and the broken `.raw`, as the DSF couldn't be made from it again; DSFTool ends with 1 (decision 232). With several rasters the complete `.raw` files stay.
   `test/tools/test_cannot_write.py` checks the program.

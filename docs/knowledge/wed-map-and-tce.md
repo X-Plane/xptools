@@ -134,7 +134,7 @@ The TCE copies the map's structure (pane, canvas, layers, tools, toolbar and inf
 
 ### The texture editor in Qt (`WED_TextureEditor.qt.*`)
 
-What `WED_PropertyPanel` shows in the mode "Texture". `WED_TCEPane`, the old one, is in no window any more. A `WED_TCE` without a parent and without a `GUI_Window`, on an `XWinQtCanvas`, with the same tools.
+What `WED_PropertyPanel` shows in the mode "Texture". A `WED_TCE` without a parent and without a `GUI_Window`, on an `XWinQtCanvas`, with the same tools.
 
 - **An undo operation is open during a drag, and only then.** The canvas knows which button holds the gesture. Whatever can keep the release from it ends the gesture: `FocusOut` (Qt sends one also when a popup opens), `Hide`, `WindowBlocked`, `WindowDeactivate`, a move without the button, a second press. What was dragged so far is one step. The rest of the drag, also a late release, does nothing. A second button ends the drag too, and does nothing else.
 - **Dispatched commands** end the drag in `WED_HandleToolBase::PreCommandNotification`. `mDragType` is cleared before the commit there, in `KillOperation` and in `HandleClickUp`: the commit's message can hide the editor, which calls `KillOperation` again, and a second commit is an assert. If nothing has moved yet, both abort (`AbortEdit`), as an empty commit is no step but marks the document as changed. That holds for the tools of the map too. A tool that notes in `Controls…By` what kind of edit it is (`mEditMode`, `mInEdit`) forgets that in `EndEdit` and in `AbortEdit`: else a turn with Alt that never moved leaves only two active handles.
@@ -144,7 +144,7 @@ What `WED_PropertyPanel` shows in the mode "Texture". `WED_TCEPane`, the old one
 - **The option of a tool that is a check box has `WA_LayoutUsesWidgetRect`.** The Mac's style lets a check box stick out of its place in a layout, and `QBoxLayout` then takes that room from the tools, which `minimumSizeHint` and `ArrangeBar` don't know: with larger text a tool was 5 pixels too narrow (`propertyPanelNarrow`).
 - **The ground is the grey of WED's panes** (`gradient.png`), also in a light theme, since handles, lines and texts are made for a dark one. Without a texture it is the window's color, with a hint. The hint is a label over the canvas; `Draw` changes it with a queued call, as it can run in the middle of a layout. The label has no background of its own: an opaque widget over a canvas can keep its `paintEvent` from coming if something else in the window is drawn too, and then `Draw` never finds the new texture.
 
-- **Dead wiring.** `WED_TCEPane::TCE_KeyPress`, `TCE_HandleCommand`, `TCE_CanHandleCommand`, `FromPrefs` and `ToPrefs` have no callers anywhere, so the 'v'/'e' hot-keys, TCE menu commands and view persistence do nothing. To make one work, forward it from `WED_DocumentWindow` the way `Map_KeyPress`/`Map_HandleCommand` are forwarded. `FromPrefs` also reads `"tce/top"` for the west edge, where `ToPrefs` writes `"tce/left"`. Decision (Ben, 2026-09-25): wire these up — on [the punch list](../bug-punch-list.md), low priority.
+- **What is missing.** Its tools have no keys, there are no menu commands for it, and zoom and place aren't stored. Decision (Ben, 2026-09-25): add these — on [the punch list](../bug-punch-list.md), low priority.
 
 ## Recipe: add a map tool
 

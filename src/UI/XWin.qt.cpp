@@ -117,6 +117,17 @@ public:
 			if (t == QEvent::Show && static_cast<QWindow *>(object)->type() == Qt::Popup)
 				QMetaObject::invokeMethod(qApp, &XWinQtImpl::LoseAnyGrab, Qt::QueuedConnection);	// not a tool tip. Not at once: commands that waited for it would run inside show
 		}
+		if (object->isWidgetType())
+			switch(e->type()) {
+			case QEvent::MouseButtonPress:
+			case QEvent::MouseButtonDblClick:
+			case QEvent::ShortcutOverride:			// a key that is a shortcut comes only as this
+			case QEvent::KeyPress:
+				if (XWinQtImpl * im = XQt_WindowAround(static_cast<QWidget *>(object))) im->had_input = true;
+				break;
+			default:
+				break;
+			}
 		if (object != qApp) return false;
 		if (e->type() == QEvent::ApplicationStateChange)
 		{
@@ -161,6 +172,7 @@ XWinQtImpl::XWinQtImpl(XWin * inOwner, int default_dnd, const char * title, int 
 
 	connect(&timer, &QTimer::timeout, this, [this] { XWinQtKeep keep(this); if (owner && ready) owner->Timer(); });
 
+	setDockOptions(dockOptions() | QMainWindow::AllowNestedDocks);		// panels can be dropped beside each other too
 	SetContent(new XWinQtPlain);
 	SetSize(width, height);
 	if (attributes & xwin_style_modal)
@@ -768,6 +780,12 @@ void	XWinQtImpl::SendKey(uint32_t ch, int vk, int flags)
 	if (!owner || owner->KeyPressed(ch, vk, flags, 0) || !owner) return;
 	if (ch == '=')		owner->MouseWheel(mouse[0], mouse[1], 1, 0);
 	else if (ch == '-')	owner->MouseWheel(mouse[0], mouse[1], -1, 0);
+	else				LeaveContent(vk, flags);
+}
+
+bool	XWinQtImpl::LeaveContent(int vk, int flags)
+{
+	return vk == GUI_VK_TAB && !(flags & (gui_ControlFlag | gui_OptionAltFlag)) && focusNextPrevChild(!(flags & gui_ShiftFlag));		// as in QWidget::event
 }
 
 static vector<string>	LocalFiles(const QMimeData * data)
@@ -1066,6 +1084,7 @@ bool	XWin::IsFullScreen(void) const	{ return mImpl->isFullScreen(); }
 // Not on the Mac: QCocoaWindow::setVisible zooms a window before it is on the screen, so it has its size by then, even if that is narrower than the screen.
 // There the size of a full screen comes while the window is still maximized for Qt, so nobody may take that for the answer.
 bool	XWin::WaitsForMaximize(void) const	{ return !APL && mImpl->isMaximized() && !mImpl->isFullScreen() && mImpl->width() < mImpl->screen()->availableGeometry().width() - 2; }
+bool	XWin::HadInput(void) const		{ return mImpl->had_input; }
 bool	XWin::IsMaximized(void) const	{ return mImpl->isMaximized() || mImpl->isFullScreen(); }
 
 void	XWin::GetBounds(int * outX, int * outY)

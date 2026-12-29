@@ -118,8 +118,6 @@ WED_PropertyPanel::WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_
 	mWidgets->pages = new QStackedLayout(column);
 	mWidgets->pages->addWidget(table);
 	mWidgets->pages->addWidget(mWidgets->texture);
-	mWidgets->modes->lower();								// for Tab: setFocusProxy starts the box's part of the focus chain at the lowest child, and a QStackedLayout lowers its pages
-	box->setFocusProxy(table);
 	ShowMode(mode);
 
 	QPointer<QObject> alive(focus);							// the widgets live longer than we
@@ -134,6 +132,7 @@ WED_PropertyPanel::WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_
 	mWidgets->model->Fill();
 	// With the canvas of the texture editor in it, hidden or not. If an OpenGL widget came later, Qt would make the window of a floating panel anew
 	window->AddPanel("properties", "Properties", xwin_panel_right, WantedWidth(), box, share);
+	XQt_SetPanelFocus(box, mWidgets->pages->currentWidget());
 	archive->AddListener(this);
 }
 
@@ -183,7 +182,7 @@ void	WED_PropertyPanel::ShowMode(int mode)
 	QWidget * page = mWidgets->table;
 	if (texture) page = mWidgets->texture;
 	mWidgets->pages->setCurrentWidget(page);				// takes the focus along, and that saves what is typed
-	if (alive) mWidgets->box->setFocusProxy(page);
+	if (alive) XQt_SetPanelFocus(mWidgets->box, page);
 }
 
 void	WED_PropertyPanel::ChooseMode(int mode)

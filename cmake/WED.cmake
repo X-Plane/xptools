@@ -356,8 +356,6 @@ set (WED_SOURCES
 	src/WEDCore/WED_TCEDebugLayer.h
 	src/WEDTCE/WED_TCELayer.cpp
 	src/WEDTCE/WED_TCELayer.h
-	src/WEDTCE/WED_TCEPane.cpp
-	src/WEDTCE/WED_TCEPane.h
 	src/WEDTCE/WED_TCEToolAdapter.cpp
 	src/WEDTCE/WED_TCEToolAdapter.h
 	src/WEDTCE/WED_TCEToolNew.cpp
@@ -378,12 +376,8 @@ set (WED_SOURCES
 	src/WEDProperties/WED_PropertyEdit.h
 	src/WEDProperties/WED_PropertyModel.qt.cpp
 	src/WEDProperties/WED_PropertyModel.qt.h
-	src/WEDProperties/WED_PropertyPane.cpp
-	src/WEDProperties/WED_PropertyPane.h
 	src/WEDProperties/WED_PropertyPanel.h
 	src/WEDProperties/WED_PropertyPanel.qt.cpp
-	src/WEDProperties/WED_PropertyTable.cpp
-	src/WEDProperties/WED_PropertyTable.h
 	src/WEDProperties/WED_SecondClick.qt.cpp
 	src/WEDProperties/WED_SecondClick.qt.h
 	src/WEDWindows/WED_AboutDialog.h
@@ -418,8 +412,6 @@ set (WED_SOURCES
 	src/GUI/GUI_Broadcaster.h
 	src/GUI/GUI_Button.cpp
 	src/GUI/GUI_Button.h
-	src/GUI/GUI_ChangeView.cpp
-	src/GUI/GUI_ChangeView.h
 	src/GUI/GUI_Commander.cpp
 	src/GUI/GUI_Commander.h
 	src/GUI/GUI_Control.cpp
@@ -452,18 +444,10 @@ set (WED_SOURCES
 	src/GUI/GUI_ScrollerPane.h
 	src/GUI/GUI_SimpleScroller.cpp
 	src/GUI/GUI_SimpleScroller.h
-	src/GUI/GUI_SimpleTableGeometry.cpp
-	src/GUI/GUI_SimpleTableGeometry.h
 	src/GUI/GUI_QtFocus.qt.cpp
 	src/GUI/GUI_QtFocus.qt.h
-	src/GUI/GUI_Splitter.cpp
-	src/GUI/GUI_Splitter.h
-	src/GUI/GUI_TabControl.cpp
-	src/GUI/GUI_TabControl.h
 	src/GUI/GUI_Table.cpp
 	src/GUI/GUI_Table.h
-	src/GUI/GUI_TabPane.cpp
-	src/GUI/GUI_TabPane.h
 	src/GUI/GUI_TextField.cpp
 	src/GUI/GUI_TextField.h
 	src/GUI/GUI_TextTable.cpp
@@ -605,9 +589,6 @@ set(WED_RESOURCE_FILES
 	# ${CMAKE_SOURCE_DIR}/src/WEDResources/pushbutton.png
 	# ${CMAKE_SOURCE_DIR}/src/WEDResources/checkbutton.png
 	# ${CMAKE_SOURCE_DIR}/src/WEDResources/radiobutton.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/tabs.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/splitter_h.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/splitter_v.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/scrollbar_h.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/scrollbar_v.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/scroll_btn_h.png
@@ -619,7 +600,6 @@ set(WED_RESOURCE_FILES
 	${CMAKE_SOURCE_DIR}/src/WEDResources/ui_measurements.txt
 	${CMAKE_SOURCE_DIR}/src/WEDResources/map_tools.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tilt_tool.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/tce_tools.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/startup_bkgnd.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/handles/handle_vertexsharp.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/handles/handle_cross.png
@@ -653,7 +633,6 @@ set(WED_RESOURCE_FILES
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/gradient.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/gradient_light.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/disclose.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/sider.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/property_bar.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/arrows.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/delete.png

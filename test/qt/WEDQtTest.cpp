@@ -17,7 +17,9 @@
 #include <climits>
 #include <cmath>
 #include <cstdarg>
+#include <future>
 #include <limits>
+#include <sstream>
 #include <QRegularExpression>
 #include <QtTest>
 #include <QAbstractItemModelTester>
@@ -73,6 +75,7 @@
 #endif
 #if LIN
 #include <sys/inotify.h>
+#include <sys/prctl.h>
 #include <sys/xattr.h>
 #endif
 #if defined(__SANITIZE_ADDRESS__)		// GCC and MSVC
@@ -1502,6 +1505,8 @@ private Q_SLOTS:
 #include "WED_Group.h"
 #include "WED_GroupCommands.h"
 #include "WED_MCPDocJson.h"
+#include "WED_MCPHeadless.h"
+#include "WED_MCPServer.h"
 #include "WED_MetaDataDefaults.h"
 #include "WED_Menus.h"
 #include "WED_MapPane.h"
@@ -1511,7 +1516,6 @@ private Q_SLOTS:
 #include "WED_ResourceMgr.h"
 #include "WED_OrthoExport.h"
 #include "WED_PropertyEdit.h"
-#include "WED_PropertyTable.h"
 #include "WED_Thing.h"
 #include "WED_ToolUtils.h"
 #include "WED_UndoMgr.h"
@@ -1520,7 +1524,7 @@ private Q_SLOTS:
 #include "WED_HierarchyUtils.h"
 #include "unzip.h"
 
-// The table of a property pane is private, but it is the only way to know what is in which cell.
+// What gives a table its rows is private, but it is the only way to know what is in which cell.
 GUI_TableGeometry *	GeometryOf(GUI_Table& table);
 template<GUI_TableGeometry * GUI_Table::* M> struct Expose {
 	friend GUI_TableGeometry *	GeometryOf(GUI_Table& table)	{ return table.*M; }
@@ -1674,6 +1678,59 @@ static WED_file_cache_response	Loading(float progress)
 {
 	return WED_file_cache_response(progress, "", cache_error_type_none, "", cache_status_downloading);
 }
+
+#if HAS_GATEWAY
+// The MCP server in this WED, and a client for it. While it lives, what no tool has caused shows a real dialog.
+struct MCP {
+	int		port = 0;
+
+	MCP(WED_StartWindow * start)
+	{
+		gPlatformModalHooks = nullptr;
+		for (int n = 0; n < 20 && !port; ++n)
+		{
+			httplib::Server probe;									// for a number that is free: WED must be told one
+			const int wanted = probe.bind_to_any_port("127.0.0.1");
+			probe.stop();
+			if (WED_MCP_Start(wanted, start)) port = wanted;
+		}
+	}
+	~MCP()
+	{
+		WED_MCP_Stop();
+		WED_MCPHeadless_AddAnswers(Json::Value(Json::arrayValue), true);		// none are left for the next one
+		gPlatformModalHooks = &kHooks;
+	}
+	Json::Value	Ask(const char * method, const string& params) const		// events go on meanwhile
+	{
+		std::future<string> answer = std::async(std::launch::async, [this, body = string(R"({"jsonrpc": "2.0", "id": 1, "method": ")") + method + R"(", "params": )" + params + "}"]
+		{
+			httplib::Client client("127.0.0.1", port);
+			client.set_read_timeout(30);
+			httplib::Result res = client.Post("/mcp", body, "application/json");
+			return res ? res->body : string();
+		});
+		if (!QTest::qWaitFor([&] { return answer.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }, 40000)) WED_MCP_Stop();
+		Json::Value json;
+		std::istringstream(answer.get()) >> json;
+		return json["result"];
+	}
+	// The JSON of the result, with the dialogs that WED has answered as "alerts"
+	Json::Value	Call(const string& tool, const string& arguments = "{}") const
+	{
+		Json::Value json;
+		const Json::Value result = Ask("tools/call", R"({"name": ")" + tool + R"(", "arguments": )" + arguments + "}");
+		for (const Json::Value& item : result["content"])
+		{
+			const string text = item["text"].asString();
+			if (text.find("alerts: ") == 0)	std::istringstream(text.substr(8)) >> json["alerts"];
+			else							std::istringstream(text) >> json;
+		}
+		return json;
+	}
+	int		Queued(void) const		{ return Call("get_state")["pending_dialog_answers"].size(); }
+};
+#endif
 
 // From GUI coordinates to those of the QWindow, which has the menu bar too
 static QPoint	FromGUI(XWin * w, int x, int y)
@@ -2104,6 +2161,23 @@ struct Blinking : QProxyStyle {
 	int	styleHint(StyleHint h, const QStyleOption * o, const QWidget * w, QStyleHintReturn * r) const override { return h == SH_Menu_FlashTriggeredItem ? 1 : QProxyStyle::styleHint(h, o, w, r); }
 };
 
+// Notes the arrows and the cells that a view draws
+struct ArrowsAndCells : QProxyStyle {
+	mutable vector<QRect>					arrows;
+	mutable vector<QStyleOptionViewItem>	cells;
+	void	drawPrimitive(PrimitiveElement e, const QStyleOption * o, QPainter * p, const QWidget * w) const override
+	{
+		if (e == PE_IndicatorArrowDown) arrows.push_back(o->rect);
+		QProxyStyle::drawPrimitive(e, o, p, w);
+	}
+	void	drawControl(ControlElement e, const QStyleOption * o, QPainter * p, const QWidget * w) const override
+	{
+		if (e == CE_ItemViewItem)
+			if (const QStyleOptionViewItem * cell = qstyleoption_cast<const QStyleOptionViewItem *>(o)) cells.push_back(*cell);
+		QProxyStyle::drawControl(e, o, p, w);
+	}
+};
+
 // Gives the keyboard to a window, or with null to another program
 static void	KeyboardTo(QWindow * to)
 {
@@ -2498,9 +2572,16 @@ private:
 // How often something has read the list of files in a folder: that is how WED looks for a file in other upper and lower case
 struct FolderReads {
 	int				fd = inotify_init1(IN_NONBLOCK);
+	QByteArray		error;							// why it can't count, else empty
 
-	explicit FolderReads(const QString& folder)		{ inotify_add_watch(fd, qPrintable(folder), IN_OPEN | IN_CLOSE_NOWRITE | IN_ONLYDIR); }	// closing too: of several equal events in a row Linux keeps one
-	~FolderReads()		{ close(fd); }
+	explicit FolderReads(const QString& folder)
+	{
+		if (fd < 0)
+			error = QByteArray("inotify_init1: ") + strerror(errno) + (errno == EMFILE ? ". All programs of the user share fs.inotify.max_user_instances" : "");
+		else if (inotify_add_watch(fd, qPrintable(folder), IN_OPEN | IN_CLOSE_NOWRITE | IN_ONLYDIR) < 0)		// closing too: of several equal events in a row Linux keeps one
+			error = QByteArray("inotify_add_watch: ") + strerror(errno);
+	}
+	~FolderReads()		{ if (fd >= 0) close(fd); }
 	int				Count(void)						// since the last call
 	{
 		alignas(inotify_event) char events[65536];
@@ -3142,7 +3223,7 @@ static QByteArray	Atom(const char * id, const QByteArray& content, int more = 0)
 }
 struct RawDSF {
 	using u8 = unsigned char; using u16 = unsigned short; using u32 = unsigned int;
-	QByteArray	props = QByteArray("sim/west\0-71\0sim/east\0-70\0sim/north\00042\0sim/south\00041\0sim/overlay\0001\0", 66), objects = QByteArray("a.obj", 6), raster, tail;
+	QByteArray	props = QByteArray("sim/west\0-71\0sim/east\0-70\0sim/north\00042\0sim/south\00041\0sim/overlay\0001\0", 66), objects = QByteArray("a.obj", 6), raster, raster_names = QByteArray("elevation", 10), tail;
 	QByteArray	pool = Packed(4, u8(4)) + Plane(0) + Plane(100) + Plane(200) + Plane(300), scales = Scales(4);				// 4 points
 	QByteArray	nodes = Packed(2, u8(4)) + QByteArray(1, 0) + Packed(0u, ~0u) + QByteArray(1, 0) + Packed(0u, ~0u) + QByteArray(1, 0) + Packed(0u, 0u) + QByteArray(1, 0) + Packed(1u, 2u), node_scales = Scales(3) + Packed(0.0f, 0.0f);
 	QByteArray	cmds = Packed(u8(1), u16(0), u8(3), u8(0), u8(7), u16(3), u8(8), u16(0), u16(4));								// 5 objects
@@ -3155,7 +3236,7 @@ struct RawDSF {
 	{
 		const QByteArray geo = Atom("POOL", pool) + (scales.isNull() ? QByteArray() : Atom("SCAL", scales)) + Atom("PO32", nodes) + Atom("SC32", node_scales);
 		QByteArray all = "XPLNEDSF" + Packed(1) + Atom("HEAD", Atom("PROP", props)) +
-			Atom("DEFN", Atom("TERT", "") + Atom("OBJT", objects) + Atom("POLY", QByteArray("a.fac", 6)) + Atom("NETW", QByteArray("a.net", 6)) + Atom("DEMN", raster.isNull() ? QByteArray() : QByteArray("elevation", 10))) +
+			Atom("DEFN", Atom("TERT", "") + Atom("OBJT", objects) + Atom("POLY", QByteArray("a.fac", 6)) + Atom("NETW", QByteArray("a.net", 6)) + Atom("DEMN", raster.isNull() ? QByteArray() : raster_names)) +
 			Atom("GEOD", geo) + (raster.isNull() || raster_last ? QByteArray() : Atom("DEMS", raster)) + tail + Atom("CMDS", cmds, cmds_more) + (raster_last ? Atom("DEMS", raster) : QByteArray());
 		return all + QCryptographicHash::hash(all, QCryptographicHash::Md5);
 	}
@@ -3294,7 +3375,7 @@ class RunningWEDTests : public QObject {
 	}
 
 	// Most systems activate a new window, but some time after it is there. If that comes only once the test has hidden or deleted it again, none is
-	// active. On Wayland it can stay so for Qt although KWin has given the focus back.
+	// active. On Wayland it stayed so for Qt although KWin had given the focus back, until RepairFocus in XQtApp.qt.cpp.
 	static void	WaitForSystem(QWidget * window)
 	{
 		(void) QTest::qWaitFor([&] { return HasFocus(window); }, 1000);			// not all systems do
@@ -4716,6 +4797,27 @@ private Q_SLOTS:
 			QWindowSystemInterface::handleFocusWindowChanged<QWindowSystemInterface::SynchronousDelivery>(now);
 		QVERIFY(HasFocus(ImplOf(doc.w)));
 		QVERIFY(doc.w->IsFocusedChain() && !mStart->IsFocusedChain());		// else keys go to the start window
+	}
+
+	void focusComesBackOnWayland_data()
+	{
+		QTest::addColumn<QString>("wrong");
+		for (const char * wrong : { "none", "other window", "hidden popup" }) QTest::newRow(wrong) << wrong;
+	}
+	void focusComesBackOnWayland()							// see RepairFocus in XQtApp.qt.cpp
+	{
+		QFETCH(QString, wrong);
+		if (QGuiApplication::platformName() != "wayland") QSKIP("Only there does Qt lose track of the focus");
+		Doc doc = NewDoc();
+		QTRY_VERIFY2(HasFocus(ImplOf(doc.w)) && ImplOf(doc.w)->windowHandle()->handle()->isActive(), qPrintable(WhoHasFocus()));
+		QMenu popup;
+		popup.winId();										// makes the QWindow
+		QWindow * to = wrong == "none" ? nullptr : wrong == "other window" ? ImplOf(mStart)->windowHandle() : popup.windowHandle();
+		QVERIFY(wrong == "none" || (to && to->handle() && !to->handle()->isActive()));
+		// What is left if the keyboard was away for a moment and Qt has dropped its return
+		QWindowSystemInterface::handleFocusWindowChanged<QWindowSystemInterface::SynchronousDelivery>(to, Qt::ActiveWindowFocusReason);
+		QTRY_VERIFY2(HasFocus(ImplOf(doc.w)), qPrintable(WhoHasFocus()));
+		QVERIFY(QApplication::activeWindow() == ImplOf(doc.w) && doc.w->IsFocusedChain());
 	}
 
 	void newAndOpenButtons()
@@ -9507,7 +9609,64 @@ private Q_SLOTS:
 		QVERIFY(WED_DoExportPack(doc.d, doc.w->GetMapPane(), true));
 		QVERIFY2(sAlerts.isEmpty(), qPrintable(sAlerts.join('|')));
 		const QByteArray now = ReadAll(path.toStdString());
-		QVERIFY2(now == good, qPrintable(QString("%1 has %2 bytes, not %3").arg(file).arg(now.size()).arg(good.size())));
+		QVERIFY2(now == good, qPrintable(file + ": " + FirstDifference(now, good)));
+#endif
+	}
+
+	static QString FirstDifference(const QByteArray& now, const QByteArray& good)
+	{
+		const QByteArrayList a = now.split('\n'), b = good.split('\n');
+		int n = 0;
+		while (n < a.size() && n < b.size() && a[n] == b[n]) ++n;
+		auto line = [n](const QByteArrayList& all) { return n < all.size() ? QString::fromLatin1(all[n].left(200).toPercentEncoding(" #./")) : QString("the end"); };
+		return QString("%1 bytes in %2 lines, not %3 in %4. Line %5 is '%6', not '%7'").arg(now.size()).arg(a.size()).arg(good.size()).arg(b.size()).arg(n + 1).arg(line(a), line(b));
+	}
+
+	// Leaves the same value everywhere below on the stack, as other functions do by chance
+	Q_NEVER_INLINE static void FillStack(int value)
+	{
+		volatile int old[0x8000];
+		for (volatile int& i : old) i = value;
+	}
+	void terrainObjectIsTheSame_data()
+	{
+		QTest::addColumn<int>("before");
+		QTest::newRow("zeros") << 0;
+		QTest::newRow("numbers") << 0x3F800000;							// 1.0 as a float
+		QTest::newRow("large and small") << 0x7F000000;
+	}
+	void terrainObjectIsTheSame()										// whatever was in the memory before
+	{
+#if HAS_GATEWAY
+		QFETCH(int, before);
+		Doc doc = NewDoc();
+		const QString package = QString::fromStdString(gPackageMgr->ComputePath(doc.name, ""));
+		QFile tif(package + "hill.tif");
+		QVERIFY(tif.open(QIODevice::WriteOnly) && tif.write(ElevationTiff()) > 0);
+		tif.close();
+		QImage picture(64, 64, QImage::Format_RGB32);
+		picture.fill(Qt::darkGreen);
+		QVERIFY(picture.save(package + "photo.png"));
+		WED_Thing * world = WED_GetWorld(doc.d);
+		QCOMPARE(AddTo(world, kPhoto), string());
+		QCOMPARE(AddTo(world, kTerrain), string());
+		WED_TerPlacement * hill = FindKind<WED_TerPlacement>(world);
+		QVERIFY(hill);
+		DSF_export_info_t info(doc.d);
+		string resource;
+		FillStack(before);
+		QCOMPARE(WED_ExportTerrObj(hill, doc.d, package.toStdString(), &info, resource), 0);
+		const QByteArray obj = ReadAll((package + "photo_Hill.obj").toStdString());
+		const QRegularExpression point("^VT( -?\\d+\\.\\d{2}){3}( -?\\d+\\.\\d{4}){5}\r?$");		// 800 m wide, so cm are enough
+		int points = 0;
+		for (const QByteArray& line : obj.split('\n'))
+		{
+			if (!line.startsWith("VT")) continue;
+			++points;
+			QVERIFY2(point.match(QString::fromLatin1(line)).hasMatch(), line);
+		}
+		QVERIFY2(points > 50, qPrintable(QString::number(points)));
+		QVERIFY(!obj.contains("NORMAL_METALNESS") && !obj.contains("BLEND_GLASS"));
 #endif
 	}
 
@@ -10999,6 +11158,7 @@ private Q_SLOTS:
 #if LIN
 		QTest::qWait(1500);
 		FolderReads reads(lib.dir.path());
+		QVERIFY2(reads.error.isEmpty(), reads.error);
 		QCOMPARE(found(), 0);
 		const int looks = reads.Count();
 		QVERIFY2(looks > 0 && looks < count, qPrintable(QString::number(looks)));
@@ -12399,13 +12559,14 @@ private Q_SLOTS:
 	void sceneryWithDamagedDSF_data()
 	{
 		QTest::addColumn<QString>("how");
-		for (const char * how : { "at opening", "from another folder", "from its own folder" }) QTest::newRow(how) << how;
+		for (const char * how : { "at opening", "from another folder", "from its own folder", "from its own folder, by name", "from Earth nav data itself", "from Earth nav data itself, in capitals", "from another folder, many" })
+			QTest::newRow(how) << how;
 	}
 	void sceneryWithDamagedDSF()										// the good files are imported, and the user is told of the others, as the next export can be the end of them
 	{
 		QFETCH(QString, how);
 		Doc doc;
-		const bool at_opening = how == "at opening", own = how != "from another folder";
+		const bool at_opening = how == "at opening", own = !how.startsWith("from another folder"), many = how.endsWith("many");
 		if (at_opening) doc.name = NewPackage();
 		else			doc = NewDoc();
 		const string source = own ? doc.name : NewPackage();
@@ -12421,7 +12582,15 @@ private Q_SLOTS:
 			"\n1 10 0 0 XTSU Test 2\n100 30.00 1 0 0.25 0 0 0 09 41.2 -71.0 0 0 1 0 0 0 27 41.2 -70.98 0 0 1 0 0 0\n99\n"));
 		const QByteArray damaged = good.All().chopped(17), other = "XPLNEDSF" + Packed(2) + good.All().mid(12);
 		QVERIFY(write("+40-080/+41-071.dsf", good.All()) && write("+40-080/+41-072.dsf", damaged) && write("+40-080/+41-073.dsf", other));
+		if (many)
+		{
+			for (int n = 74; n < 84; ++n) QVERIFY(write(qPrintable(QString("+40-080/+41-0%1.dsf").arg(n)), damaged));
+			QVERIFY(write("in.txt", "PROPERTY sim/west -71\nPROPERTY sim/east -70\nPROPERTY sim/north 42\nPROPERTY sim/south 41\nPROPERTY sim/overlay 1\nPOLYGON_DEF test/a.for\n"
+				"BEGIN_POLYGON 0 1000 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nPOLYGON_POINT -70.98 41.1\nPOLYGON_POINT -70.98 41.2\nEND_WINDING\nEND_POLYGON\n"));
+			QVERIFY(Text2DSF(folder.filePath("in.txt").toUtf8(), folder.filePath("+40-080/+41-070.dsf").toUtf8()));
+		}
 		gPackageMgr->Rescan();
+		auto cancelled = qScopeGuard([] { sFolderAnswer.clear(); gFileStepHook = nullptr; });
 		if (at_opening)
 		{
 			sAnswers = { 1 };
@@ -12431,7 +12600,22 @@ private Q_SLOTS:
 		{
 			sFolderAnswer = gPackageMgr->ComputePath(source, "");
 			while (!sFolderAnswer.empty() && strchr("/\\", sFolderAnswer.back())) sFolderAnswer.pop_back();
-			auto cancelled = qScopeGuard([] { sFolderAnswer.clear(); });
+			if (how.contains("itself")) sFolderAnswer += DIR_STR "Earth nav data";
+			if (how.endsWith("in capitals"))							// Windows and macOS find it like that too
+			{
+				const QString real = QString::fromStdString(sFolderAnswer), capitals = real.chopped(14) + "EARTH NAV DATA";
+				if (!QFileInfo::exists(capitals)) QVERIFY(QFile::link(real, capitals));		// on Linux
+				sFolderAnswer = capitals.toStdString();
+			}
+			if (how.endsWith("by name"))								// a drive without file numbers, and the picker gives the name in capitals
+			{
+				gFileStepHook = [](const char * step, const char *) { return !strcmp(step, "id"); };
+				const QString real = QString::fromStdString(sFolderAnswer), name = QFileInfo(real).fileName();
+				const QString capitals = real.chopped(name.size()) + name.toUpper();
+				QVERIFY(capitals != real);
+				if (!QFileInfo::exists(capitals)) QVERIFY(QFile::link(real, capitals));		// on Linux
+				sFolderAnswer = capitals.toStdString();
+			}
 			gApplication->MenuPicked(doc.w, wed_ImportScenery);
 		}
 		QVERIFY(doc.d && doc.Find("Test 2"));
@@ -12439,8 +12623,9 @@ private Q_SLOTS:
 		QCOMPARE(sAlerts.size(), 1);
 		QVERIFY2(sAlertsInCommand.isEmpty(), "The message came while a command was open");
 		const QString told = QDir::fromNativeSeparators(sAlerts[0]);
-		QVERIFY2(told.startsWith("2 files could not be imported as a DSF:\n"), qPrintable(told));
-		QVERIFY2(told.count(".dsf (") == 2 && told.contains("/+41-072.dsf (dsf_ErrBadAtom)\n") && told.contains("/+41-073.dsf (dsf_ErrBadVersion)\n"), qPrintable(told));
+		QVERIFY2(told.startsWith(QString("%1 files could not be imported as a DSF:\n").arg(many ? 12 : 2)), qPrintable(told));
+		QCOMPARE(told.contains("\nand 2 more\n\n1 forest has an unknown fill. It was imported as an area.\nWED_Log.txt has the details."), many);
+		QVERIFY2(told.count(".dsf (") == (many ? 10 : 2) && told.contains("/+41-072.dsf (dsf_ErrBadAtom)\n") && told.contains("/+41-073.dsf (dsf_ErrBadVersion)\n"), qPrintable(told));
 		QCOMPARE(told.contains("Exporting this package can replace them."), own);
 		QVERIFY(ReadAll(folder.filePath("+40-080/+41-072.dsf").toStdString()) == damaged);
 	}
@@ -12636,6 +12821,11 @@ private Q_SLOTS:
 		QTest::newRow("zeros before the MD5") << no_md5 + QByteArray(8, 0) + whole.right(16) << int(dsf_ErrOK);
 		QTest::newRow("cut off in the MD5") << whole.chopped(1) << int(dsf_ErrOK);
 		QTest::newRow("cut off after a byte of the MD5") << whole.chopped(15) << int(dsf_ErrOK);
+		for (const char * filler : { "\n", "\r\n\r\n" })
+			QTest::addRow("%d line ends on both sides of the MD5", int(strlen(filler) + 1) / 2) << no_md5 + filler + whole.right(16) + filler << int(dsf_ErrOK);
+		QTest::newRow("zeros on both sides of a wrong MD5") << no_md5 + QByteArray(8, 0) + QByteArray(16, 'x') + QByteArray(100, 0) << int(dsf_ErrOK);
+		const QByteArray changed = no_md5 + QByteArray(16, 'x');
+		QTest::newRow("right MD5 behind a wrong one") << changed + QCryptographicHash::hash(changed, QCryptographicHash::Md5) << int(dsf_ErrOK);		// changed by a tool, and signed again
 		QTest::newRow("other things behind a wrong MD5") << no_md5 + QByteArray(17, 'x') << int(dsf_ErrBadAtom);
 		QTest::newRow("cut off in the last atom") << whole.chopped(17) << int(dsf_ErrBadAtom);
 		RawDSF rastered = good;											// its rasters are the last atom, as in all real files
@@ -12646,6 +12836,13 @@ private Q_SLOTS:
 		QTest::newRow("rasters at the end") << with << int(dsf_ErrOK);
 		QTest::newRow("rasters at the end, no MD5") << with.chopped(16) << int(dsf_ErrOK);
 		QTest::newRow("cut off before the rasters") << with.left(rasters) << int(dsf_ErrBadAtom);			// their names are still there
+		for (bool all : { false, true })								// the MD5 is right, but it was made after the damage
+		{
+			QByteArray broken = with.left(rasters) + dems + Packed(0x7FFF0000) + (all ? with.mid(rasters + 8).chopped(16) : QByteArray(8, 0));
+			broken += QCryptographicHash::hash(broken, QCryptographicHash::Md5);
+			QTest::newRow(all ? "rasters of 2 GB, right MD5" : "start of rasters, right MD5") << broken << int(dsf_ErrBadAtom);
+		}
+		QTest::newRow("names of rasters without them, right MD5") << with.left(rasters) + QCryptographicHash::hash(with.left(rasters), QCryptographicHash::Md5) << int(dsf_ErrOK);
 		for (int bytes : { 1, 4, 7, 8, 16, 17, 40 })
 			QTest::addRow("cut off %d bytes into the rasters", bytes) << with.left(rasters + bytes) << int(dsf_ErrBadAtom);		// 16 bytes looked like a wrong MD5
 		row("atom of no length", dsf_ErrBadAtom, [](RawDSF& d) { d.tail = Atom("WHAT", "", -8); });
@@ -12698,7 +12895,7 @@ private Q_SLOTS:
 			d.pool = runs(65535, 4);
 			d.cmds += (Packed(u8(15), u16(7), u8(255)) + Packed(u16(0), u16(65535)).repeated(128)).repeated(33);
 		});
-		row("pool of 2^28 numbers", dsf_ErrTooLarge, [&](RawDSF& d) { d.pool = runs(1 << 26, 4); });		// and the other pool of 8
+		row("pool of more than 2^28 numbers", dsf_ErrTooLarge, [&](RawDSF& d) { d.pool = runs((1 << 26) + 1, 4); });
 		raster("raster", dsf_ErrOK, 2, 5, 3, 30);
 		raster("raster with too few pixels", dsf_ErrBadAtom, 2, 5, 3, 29);
 		raster("raster of 2^32 pixels", dsf_ErrBadAtom, 1, 65536, 65536, 30);
@@ -12775,6 +12972,59 @@ private Q_SLOTS:
 		sAlerts.clear();
 	}
 
+	void rasterNames_data()
+	{
+		QTest::addColumn<QByteArray>("first");
+		QTest::addColumn<QByteArray>("second");
+		QTest::addColumn<QStringList>("files");
+		QTest::newRow("usual") << QByteArray("elevation") << QByteArray("sea_level-2 (a).b") << QStringList{ "elevation", "sea_level-2 (a).b" };
+		QTest::newRow("a path") << QByteArray("../x/elevation") << QByteArray("C:\\x") << QStringList{ ".._x_elevation", "C__x" };
+		QTest::newRow("not for Windows") << QByteArray("elev\x03tion") << QByteArray("a?*\"<>|\xE9") << QStringList{ "elev_tion", "a_______" };
+		QTest::newRow("twice") << QByteArray("elevation") << QByteArray("elevation") << QStringList{ "elevation", "elevation.2" };
+		QTest::newRow("only other case") << QByteArray("elevation") << QByteArray("Elevation") << QStringList{ "elevation", "Elevation.2" };
+		QTest::newRow("the same without what can't be in it") << QByteArray("a/b") << QByteArray("a:b") << QStringList{ "a_b", "a_b.2" };
+	}
+	void rasterNames()													// a DSF can have any, and DSF2Text makes a file for each
+	{
+		QFETCH(QByteArray, first);
+		QFETCH(QByteArray, second);
+		QFETCH(QStringList, files);
+		RawDSF dsf;
+		auto raster = [](char c) { return Atom("DEMI", Packed((unsigned char) 1, (unsigned char) 2, (unsigned short) 1, 5u, 3u, 1.0f, 0.0f)) + Atom("DEMD", QByteArray(30, c)); };
+		dsf.raster = raster(1) + raster(2);
+		dsf.raster_names = first + '\0' + second + '\0';
+		const QTemporaryDir dir;
+		QVERIFY(QDir(dir.path()).mkpath("text"));
+		string path = dir.filePath("in.dsf").toStdString();
+		QFile file(QString::fromStdString(path));
+		QVERIFY(file.open(QIODevice::WriteOnly) && file.write(dsf.All()) > 0);
+		file.close();
+		char * in[] = { path.data() };
+		QVERIFY(DSF2Text(in, 1, dir.filePath("text/out").toUtf8()));
+		QStringList found = QDir(dir.filePath("text")).entryList(QDir::Files);
+		QStringList expected = { "out", "out." + files[0] + ".raw", "out." + files[1] + ".raw" };
+		found.sort();
+		expected.sort();
+		QCOMPARE(found, expected);
+		QCOMPARE(QDir(dir.path()).entryList(QDir::Files), QStringList("in.dsf"));
+		const QByteArray text = ReadAll(dir.filePath("text/out").toStdString());
+		for (int n = 0; n < 2; ++n)
+		{
+			QCOMPARE(ReadAll(dir.filePath("text/out." + files[n] + ".raw").toStdString()), QByteArray(30, char(n + 1)));
+			QVERIFY2(text.contains("RASTER_DEF " + (n ? second : first) + "\n"), text);			// the name itself stays
+			QVERIFY2(text.contains("/out." + files[n].toUtf8() + ".raw\n"), text);
+		}
+
+		string back = dir.filePath("back.dsf").toStdString();			// and both come back from the text
+		QVERIFY(Text2DSF(dir.filePath("text/out").toUtf8(), back.c_str()));
+		QVERIFY(QDir(dir.path()).mkpath("again"));
+		in[0] = back.data();
+		QVERIFY(DSF2Text(in, 1, dir.filePath("again/out").toUtf8()));
+		const QByteArray again = ReadAll(dir.filePath("again/out").toStdString());
+		QVERIFY2(again.contains("RASTER_DEF " + first + "\nRASTER_DEF " + second + "\n"), again);
+		for (int n = 0; n < 2; ++n)
+			QCOMPARE(ReadAll(dir.filePath("again/out." + files[n] + ".raw").toStdString()), QByteArray(30, char(n + 1)));
+	}
 	void changedDSF()													// test/dsf/fuzz_reader.py does this with sanitizers
 	{
 		RawDSF dsf;
@@ -12792,16 +13042,19 @@ private Q_SLOTS:
 		for (int n = 0; n < 1000; ++n)
 		{
 			QByteArray bad = good;
-			bad[random.bounded(bad.size())] = char(random.bounded(256));
+			const int at = random.bounded(int(bad.size())), value = random.bounded(256);
+			bad[at] = char(value);
 			QFile file(QString::fromStdString(path));
 			QVERIFY(file.open(QIODevice::WriteOnly) && file.write(bad) == bad.size());
 			file.close();
 			wrl->StartOperation("Import");
-			const bool imported = DSF_Import(path.c_str(), wrl) == dsf_ErrOK;
+			const int result = DSF_Import(path.c_str(), wrl);
 			wrl->AbortOperation();
 			char * in[] = { path.data() };
-			QCOMPARE(DSF2Text(in, 1, out), imported);
-			errors += !imported;
+			const bool converted = DSF2Text(in, 1, out);
+			QVERIFY2(converted == (result == dsf_ErrOK), qPrintable(QString("Change %1, byte %2 of %3 from %4 to %5: DSF2Text gives %6, the import %7. Around it: %8")
+				.arg(n).arg(at).arg(bad.size()).arg(int(u8(good[at]))).arg(value).arg(converted).arg(dsfErrorMessages[result]).arg(QString::fromLatin1(bad.mid(qMax(0, at - 12), 24).toPercentEncoding()))));
+			errors += result != dsf_ErrOK;
 		}
 		sAlerts.clear();
 		QVERIFY2(errors > 100 && errors < 1000, qPrintable(QString::number(errors)));
@@ -16178,6 +16431,97 @@ private Q_SLOTS:
 		QVERIFY(!p.library->isVisible());
 	}
 
+	void waitingEndsWithTheUser_data()
+	{
+		QTest::addColumn<QString>("how");
+		for (const char * how : { "click", "key", "command" }) QTest::newRow(how) << how;
+	}
+	void waitingEndsWithTheUser()							// The stored size is the one that the system gives, but narrower than the screen: beside a dock on Wayland, or on X11 with several screens
+	{
+		QFETCH(QString, how);
+		if (IBM) QSKIP("NOT TESTED: a made-up size reaches no widget here, see panelsStayInTheSession");
+		GUI_SetPrefString("qt", "document_panels", "");
+		SetDefaultWindow(0, 0);
+		Doc doc = NewDoc();
+		QTRY_VERIFY(ImplOf(doc.w)->isMaximized() && ImplOf(doc.w)->width() >= ImplOf(doc.w)->screen()->availableGeometry().width() - 2);
+		QTest::qWait(300);
+		int width, height;
+		doc.w->GetClientSize(&width, &height);
+		QScreen * screen = ImplOf(doc.w)->screen();
+		if (how == "command") Panels(doc).library->close();	// Restore Frames has something to do then
+		doc.d->Save();
+		const string file = doc.File();
+		CloseAll();
+		SetPrefs(file, { { "window/width", to_string(width) }, { "window/height", to_string(height) }, { "window/maximized", "1" } });
+
+		// There is no dock here, so the screen says that it is wider
+		struct Wider {
+			QScreen *	screen;
+			QRect		all = screen->geometry(), room = screen->availableGeometry();
+			Wider(QScreen * s) : screen(s)	{ Tell(100); }
+			~Wider(void)	{ Tell(0); }
+			void	Tell(int more)
+			{
+				QWindowSystemInterface::handleScreenGeometryChange(screen, all.adjusted(0, 0, more, 0), room.adjusted(0, 0, more, 0));
+				QWindowSystemInterface::flushWindowSystemEvents();
+			}
+		} wider(screen);
+		Open(doc);
+		QTest::qWait(300);
+		const Panels p(doc);
+		QVERIFY(p.im->isMaximized());
+		int now[2];
+		doc.w->GetClientSize(now, now + 1);
+		QCOMPARE(QSize(now[0], now[1]), QSize(width, height));
+		QVERIFY(p.im->width() < p.im->screen()->availableGeometry().width() - 2);
+		QCOMPARE(p.library->isVisible(), how != "command");
+
+		if (how == "click")
+		{
+			QToolButton * b = StripButtonOf(p.library);
+			Library::Click(b, b->rect().center());
+		}
+		else if (how == "key")
+		{
+			QTest::keyClick(p.im->windowHandle(), Qt::Key_Shift);
+			p.library->close();
+		}
+		else doc.w->DispatchHandleCommand(wed_RestorePanes);
+		const bool shown = how == "command";
+		QTRY_COMPARE(p.library->isVisible(), shown);
+		QTest::qWait(50);
+		QWindow * w = p.im->windowHandle();
+		const QSize real = w->size();
+		QWindowSystemInterface::handleGeometryChange<QWindowSystemInterface::SynchronousDelivery>(w, QRect(w->position(), real - QSize(300, 200)));
+		QVERIFY(p.im->isMaximized() && p.im->QWidget::size() == real - QSize(300, 200));
+		QTest::qWait(50);
+		QCOMPARE(p.library->isVisible(), shown);
+		QWindowSystemInterface::handleGeometryChange<QWindowSystemInterface::SynchronousDelivery>(w, QRect(w->position(), real));
+	}
+
+	void wideLayoutMaximizedLate()							// The panels need more width than the stored window has, so placing them makes it wider. That isn't the size that the window waits for.
+	{
+		NEED_SCREEN(1750, 800);
+		GUI_SetPrefString("qt", "document_panels", "");
+		Doc doc = NewDoc();
+		OpenStored(doc, 1740, 750, 1160, 375);
+		if (QTest::currentTestFailed()) return;
+		{
+			const Panels p(doc);
+			p.im->splitDockWidget(p.tree, p.properties, Qt::Horizontal);
+			p.im->splitDockWidget(p.library, p.preview, Qt::Horizontal);
+			p.im->resizeDocks({ p.library, p.preview, p.tree, p.properties }, { 150, 150, 300, 350 }, Qt::Horizontal);
+			QTest::qWait(100);
+		}
+		const int width = Panels(doc).properties->width();
+		OpenStored(doc, 300, 750, 200, 375, nullptr, true);
+		if (QTest::currentTestFailed()) return;
+		const Panels p(doc);
+		QTRY_VERIFY(p.im->isMaximized() && p.im->width() >= p.im->screen()->availableGeometry().width() - 2);
+		QTest::qWait(100);
+		VERIFY_PLACES(p.AllInside() && p.properties->width() == width);
+	}
+
 	void lowWindowKeepsItsHeight_data()
 	{
 		QTest::addColumn<int>("height");
@@ -18343,7 +18687,7 @@ private Q_SLOTS:
 		const int bounds[4] = { 50, 50, 650, 850 };
 		TestWindow window(bounds);
 		window.AddPanel("library", "Library", xwin_panel_left, 300, new QWidget);
-		WED_HierarchyPanel panel(&window, doc.w, archive, doc.d);		// one that does only what is timed here. The document's window has six tables more.
+		WED_HierarchyPanel panel(&window, doc.w, archive, doc.d);		// one that does only what is timed here. The document's window has more panels.
 		archive->RemoveListener(&panel);
 		QDockWidget * dock = ImplOf(&window)->findChild<QDockWidget *>("hierarchy");
 		QTreeView * list = dock->findChild<QTreeView *>();
@@ -18492,6 +18836,7 @@ private Q_SLOTS:
 		world->CommitCommand();
 		doc.w->GetMapPane()->GetMap()->ZoomShowArea(-0.0001, -0.0001, 0.0001, 0.0001);
 		FolderReads reads(lib.dir.path());
+		QVERIFY2(reads.error.isEmpty(), reads.error);
 		QElapsedTimer clock;
 		clock.start();
 		for (int n = 0; n < 5; ++n)
@@ -18598,7 +18943,6 @@ private Q_SLOTS:
 					doc.Key(key, key == Qt::Key_Tab ? Qt::NoModifier : Qt::ShiftModifier);
 					QWidget * now = im->focusWidget();
 					QVERIFY2(now && !tree.dock->isAncestorOf(now), now ? now->metaObject()->className() : "nowhere");
-					if (now == im->content) lib->setFocus();		// it keeps Tab for WED
 				}
 			lib->setFocus();
 			doc.Key(Qt::Key_Delete);
@@ -19454,7 +19798,7 @@ private Q_SLOTS:
 		QTest::addColumn<QString>("to");
 		QTest::addColumn<int>("answer");
 		QTest::addColumn<bool>("used");							// a route and a sign refer to it
-		QTest::addColumn<QStringList>("steps");					// These three as in the old table, but there "Keep old" was a step
+		QTest::addColumn<QStringList>("steps");					// These three as in the old WED, but there "Keep old" was a step
 		QTest::addColumn<QStringList>("alerts");
 		QTest::addColumn<QStringList>("questions");
 		QTest::addColumn<QStringList>("names");					// of the runway, the route and the sign
@@ -19551,20 +19895,18 @@ private Q_SLOTS:
 		sWhileAsked = [&] { writing.push_back(WED_IsWriting()); };
 		auto hook = qScopeGuard([] { sWhileAsked = nullptr; });
 
-		for (const char * to : { "10/28", "Main" })				// the same as the old table
+		struct { const char * to; QStringList steps, changes; } renames[] = {		// what the old WED wrote
+			{ "10/28", { "Change Name", "Smart Runway Rename" }, { "09/27: hierarchy.name = \"10/28\"", "09/27: hierarchy.name = \"10/28\"", "09/27: taxi_route.runway = \"10/28\"", "{@R}09-27: hierarchy.name = \"{@R}10-28\"" } },
+			{ "Main", { "Change Name" }, { "09/27: hierarchy.name = \"Main\"" } } };
+		for (const auto& rename : renames)
 		{
 			sAnswers = { 1 };
-			QStringList old_steps = NewSteps(doc, [&] { WriteInTable(doc, doc.Find("09/27"), "Name", name(to), false); });
-			const QByteArray old = JsonOf(WED_GetWorld(doc.d));
-			undo(old_steps.size());
-			QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
-			sAnswers = { 1 };
 			writing.clear();
-			QCOMPARE(NewSteps(doc, [&] { QVERIFY(WED_WriteProperty({ doc.Find("09/27") }, "Name", name(to))); }), old_steps);
-			QCOMPARE(JsonOf(WED_GetWorld(doc.d)), old);
+			QCOMPARE(NewSteps(doc, [&] { QVERIFY(WED_WriteProperty({ doc.Find("09/27") }, "Name", name(rename.to))); }), rename.steps);
+			QCOMPARE(Changes(before, JsonOf(WED_GetWorld(doc.d))), rename.changes);
 			QVERIFY(!WED_IsWriting() && !doc.d->GetUndoMgr()->IsCommandOpen());
-			QVERIFY(writing == vector<bool>(string(to) == "Main" ? 1 : 0, true));
-			undo(old_steps.size());
+			QVERIFY(writing == vector<bool>(string(rename.to) == "Main" ? 1 : 0, true));
+			undo(rename.steps.size());
 			QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
 		}
 
@@ -19927,6 +20269,41 @@ private Q_SLOTS:
 		return QByteArray::fromStdString(WED_MCP_DumpTree(thing, options, names).toStyledString());
 	}
 
+	static QString	ShortJson(const Json::Value& v)
+	{
+		if (v.isDouble()) return QString::number(v.asDouble(), 'g', 10);	// the last digits of a sine depend on the system
+		return QString::fromStdString(Json::FastWriter().write(v)).trimmed();
+	}
+	// All that differs between two texts of JsonOf, as "<object>: <key> = <new value>". What has no name is "<its parent> [<number>]".
+	static QStringList	Changes(const QByteArray& before, const QByteArray& after)
+	{
+		QStringList all;
+		std::function<void(const Json::Value&, const Json::Value&, const QString&)> look = [&](const Json::Value& a, const Json::Value& b, const QString& at)
+		{
+			std::set<string> keys;
+			for (const Json::Value * v : { &a, &b })
+				for (const string& key : v->getMemberNames()) keys.insert(key);
+			for (const string& key : keys)
+			{
+				const Json::Value &from = a[key], &to = b[key];
+				if (from == to) continue;
+				if (key == "children" && from.size() == to.size())
+					for (Json::ArrayIndex n = 0; n < from.size(); ++n)
+					{
+						const QString name = QString::fromStdString(from[n]["props"]["hierarchy.name"].asString());
+						look(from[n], to[n], name.isEmpty() || name == "unnamed entity" ? at + QString(" [%1]").arg(n) : name);
+					}
+				else if (from.isObject() && to.isObject())	look(from, to, at);
+				else										all << at + ": " + QString::fromStdString(key) + " = " + ShortJson(to);
+			}
+		};
+		Json::Value a, b;
+		Json::Reader().parse(before.toStdString(), a);
+		Json::Reader().parse(after.toStdString(), b);
+		look(a, b, "World");
+		return all;
+	}
+
 	void hiddenPropertiesAreDuplicated()						// a value that isn't shown now still counts when the user goes back to the other kind
 	{
 		Doc doc = NewDoc();
@@ -20062,44 +20439,6 @@ private Q_SLOTS:
 		else									val.int_val = v.toInt();
 		return val;
 	}
-	// In the old table, for one or all of what is selected, as GUI_TextTable does it
-	static void	WriteInTable(const Doc& doc, WED_Thing * t, const string& name, const PropertyVal_t& val, bool all)
-	{
-		const char * names[] = { "Name", nullptr };
-		int widths[] = { 100 };
-		WED_PropertyTable table(doc.d, names, widths, 1, 1, 1);
-		const string thing = WED_PropertyText(t, CellOf(t, "Name"), false);
-		for (int y = 0; y < table.GetRowCount(); ++y)
-		{
-			GUI_HeaderContent title;
-			table.GetHeaderContent(y, title);
-			if (title.title != name) continue;
-			for (int x = 0; x < table.GetColCount(); ++x)
-			{
-				GUI_CellContent c;
-				for (int row = 0; row < table.GetRowCount(); ++row)
-				{
-					table.GetHeaderContent(row, title);
-					if (title.title == "Name") table.GetCellContent(x, row, c);
-				}
-				if (c.text_val != thing) continue;
-				table.GetCellContent(x, y, c);
-				c.int_val = val.int_val;
-				c.double_val = val.double_val;
-				c.int_set_val = val.set_val;
-				c.text_val = val.string_val;
-				if (c.content_type == gui_Cell_FileText)		// it asks for one, and stores where that is from the package on
-				{
-					sFolderAnswer = gPackageMgr->ComputePath(doc.name, val.string_val);
-					if (APL) sFolderAnswer = QFileInfo(QString::fromStdString(gPackageMgr->ComputePath(doc.name, ""))).canonicalFilePath().toStdString() + "/" + val.string_val;
-				}
-				table.AcceptEdit(x, y, c, all);
-				sFolderAnswer.clear();
-				return;
-			}
-		}
-		QFAIL("no such cell");
-	}
 	static void	SelectAt(const Doc& doc, const vector<WED_Thing *>& things)
 	{
 		WED_GetWorld(doc.d)->StartOperation("Select");
@@ -20168,7 +20507,7 @@ private Q_SLOTS:
 	#define LINES_LIBRARY	{ { "library.txt", "A\n800\nLIBRARY\n\nEXPORT lib/airport/lines/1_solid_yellow.lin line.lin\nEXPORT lib/test/roads.net roads.net\n" }, { "line.lin", "A\n850\nLINE_PAINT\n" }, \
 							  { "roads.net", "A\n800\nROADS\n\nROAD_TYPE 7 10 20 0 1 1 1\n#VROAD local\nROAD_DRAPED 0 3 0 0\nROAD_DRAPE_CHOICE 0 7\n#VROAD primary\nROAD_DRAPED 0 5 0 0\nROAD_DRAPE_CHOICE 0 7\n" } }, \
 							"Resources/default scenery/TestDefault"
-	void propertyWrites()									// the same as the old table, for each kind
+	void propertyWrites()									// for each kind, and nothing else changes
 	{
 		QFETCH(QString, thing);
 		QFETCH(QString, name);
@@ -20180,46 +20519,43 @@ private Q_SLOTS:
 		ExtraLibrary lib(LINES_LIBRARY);
 		auto unit = qScopeGuard([before = gIsFeet] { gIsFeet = before; });
 		gIsFeet = feet;
-		Doc docs[2];
-		int ids[2];
-		PropertyVal_t vals[2];
-		QByteArray before[2], after[2];
-		QStringList steps[2];
-		for (int n = 0; n < 2; ++n)
-		{
-			docs[n] = NewDoc();
-			FILL(docs[n]);
-			WED_Airport * apt = WED_GetCurrentAirport(docs[n].d);
-			QCOMPARE(AddTo(apt, ThingsToEdit().c_str()), string());
-			QCOMPARE(AddTo(WED_GetWorld(docs[n].d), kTerrain), string());
-			apt->StartCommand("Name");
-			apt->SetName("Test");
-			apt->AddMetaDataKey("city", "Leiden");
-			apt->CommitCommand();
-			SelectThings(docs[n], { thing });
-			WED_Thing * t = docs[n].Find(thing.toStdString());
-			ids[n] = t->GetID();
-			vals[n] = ValueFor(t, name.toStdString(), value);
-			QVERIFY(vals[n].prop_kind != -1);
-			before[n] = JsonOf(WED_GetWorld(docs[n].d));
-			steps[n] = NewSteps(docs[n], [&]
-			{
-				if (n)	QVERIFY(WED_WriteProperty({ t }, name.toStdString(), vals[n]));
-				else	WriteInTable(docs[n], t, name.toStdString(), vals[n], false);
-			});
-			if (QTest::currentTestFailed()) return;
-			after[n] = JsonOf(WED_GetWorld(docs[n].d));
-			QVERIFY(after[n] != before[n]);
-			t = dynamic_cast<WED_Thing *>(docs[n].d->GetArchive()->Fetch(ids[n]));
-			if (!key.isEmpty()) QVERIFY2(IsStored(t, key, stored), StoredIn(t, key.toStdString()).toStyledString().c_str());
-			QCOMPARE(QString::fromStdString(WED_PropertyText(t, CellOf(t, name.toStdString()), true)), text);
-			docs[n].w->HandleCommand(gui_Undo);
-			QCOMPARE(JsonOf(WED_GetWorld(docs[n].d)), before[n]);
-		}
-		QCOMPARE(steps[1], QStringList("Change " + name));
-		QCOMPARE(steps[1], steps[0]);
-		QCOMPARE(before[1], before[0]);
-		QCOMPARE(after[1], after[0]);
+		const Doc doc = NewDoc();
+		FILL(doc);
+		WED_Airport * apt = WED_GetCurrentAirport(doc.d);
+		QCOMPARE(AddTo(apt, ThingsToEdit().c_str()), string());
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), kTerrain), string());
+		apt->StartCommand("Name");
+		apt->SetName("Test");
+		apt->AddMetaDataKey("city", "Leiden");
+		apt->CommitCommand();
+		SelectThings(doc, { thing });
+		WED_Thing * t = doc.Find(thing.toStdString());
+		const int id = t->GetID();
+		const PropertyVal_t val = ValueFor(t, name.toStdString(), value);
+		QVERIFY(val.prop_kind != -1);
+		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(WED_WriteProperty({ t }, name.toStdString(), val)); }), QStringList("Change " + name));
+
+		// What the old WED wrote. Most kinds change one value of the object itself.
+		const QMap<QString, QStringList> others = {
+			{ "length",		{ "09/27 [0]: point.longitude = -71.00907759", "09/27 [1]: point.longitude = -70.99092241" } },
+			{ "metadata",	{ "Test: city = \"Delft\"" } },
+			{ "line",		ForNodes("Taxi", 4, "markings.marking = [\"Solid Yellow\"]") },
+			{ "no line",	{ "Marked [0] [0]: markings.marking = [\"Taxiway Centerline Lights (Green)\"]" } } };
+		Json::Value wanted;
+		Json::Reader().parse("[" + stored.toStdString() + "]", wanted);
+		QCOMPARE(Changes(before, JsonOf(WED_GetWorld(doc.d))), others.value(QTest::currentDataTag(), { thing + ": " + key + " = " + ShortJson(wanted[0]) }));
+		t = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(id));
+		if (!key.isEmpty()) QVERIFY2(IsStored(t, key, stored), StoredIn(t, key.toStdString()).toStyledString().c_str());
+		QCOMPARE(QString::fromStdString(WED_PropertyText(t, CellOf(t, name.toStdString()), true)), text);
+		doc.w->HandleCommand(gui_Undo);
+		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
+	}
+	static QStringList	ForNodes(const QString& taxiway, int count, const QString& change)		// of its outer ring, as in Changes
+	{
+		QStringList all;
+		for (int n = 0; n < count; ++n) all << taxiway + QString(" [0] [%1]: ").arg(n) + change;
+		return all;
 	}
 
 	void propertyWritesToAll_data()
@@ -20229,14 +20565,22 @@ private Q_SLOTS:
 		QTest::addColumn<QVariant>("value");
 		QTest::addColumn<QString>("key");
 		QTest::addColumn<QStringList>("stored");				// for each of them
-		QTest::newRow("text, not for a sign")	<< QStringList({ "Hangar", "Apron", "{@L}A" }) << "Name" << QVariant(QString("Same")) << "hierarchy.name" << QStringList({ "\"Same\"", "\"Same\"", "\"{@L}A\"" });
-		QTest::newRow("number, one has none")	<< QStringList({ "Apron", "09/27", "Tower" }) << "Heading" << QVariant(30.0) << "polygon_placement.heading" << QStringList({ "30.0", "null", "null" });
-		QTest::newRow("choice, one has none")	<< QStringList({ "09/27", "Marked", "Hangar" }) << "Surface" << QVariant(QStringList("Concrete")) << "runway.surface" << QStringList({ "\"Concrete\"", "null", "null" });
+		QTest::addColumn<QStringList>("changes");				// all of them, as the old WED made them
+		const QString line = "markings.marking = [\"Double Solid Yellow\"]";
+		QTest::newRow("text, not for a sign")	<< QStringList({ "Hangar", "Apron", "{@L}A" }) << "Name" << QVariant(QString("Same")) << "hierarchy.name" << QStringList({ "\"Same\"", "\"Same\"", "\"{@L}A\"" })
+												<< QStringList({ "Apron: hierarchy.name = \"Same\"", "Hangar: hierarchy.name = \"Same\"" });
+		QTest::newRow("number, one has none")	<< QStringList({ "Apron", "09/27", "Tower" }) << "Heading" << QVariant(30.0) << "polygon_placement.heading" << QStringList({ "30.0", "null", "null" })
+												<< QStringList({ "09/27 [0]: point.latitude = 42.00356519", "09/27 [0]: point.longitude = -71.005", "09/27 [1]: point.latitude = 42.01643481", "09/27 [1]: point.longitude = -70.995", "Apron: polygon_placement.heading = 30" });
+		QTest::newRow("choice, one has none")	<< QStringList({ "09/27", "Marked", "Hangar" }) << "Surface" << QVariant(QStringList("Concrete")) << "runway.surface" << QStringList({ "\"Concrete\"", "null", "null" })
+												<< QStringList({ "09/27: runway.surface = \"Concrete\"", "Marked: taxiway.surface = \"Concrete\"" });
 		QTest::newRow("line")					<< QStringList({ "Taxi", "Marked", "Hangar" }) << "Line Attributes" << QVariant(QStringList("Double Solid Yellow")) << "markings.marking"
-												<< QStringList({ R"(["Double Solid Yellow"])", R"JSON(["Double Solid Yellow", "Taxiway Centerline Lights (Green)"])JSON", "null" });
+												<< QStringList({ R"(["Double Solid Yellow"])", R"JSON(["Double Solid Yellow", "Taxiway Centerline Lights (Green)"])JSON", "null" })
+												<< QStringList("Marked [0] [0]: markings.marking = [\"Double Solid Yellow\",\"Taxiway Centerline Lights (Green)\"]") + ForNodes("Marked", 3, line).mid(1) + ForNodes("Taxi", 4, line);
 		QTest::newRow("line, two there")		<< QStringList({ "Mixed", "Taxi" }) << "Line Attributes" << QVariant(QStringList("Double Solid Yellow")) << "markings.marking"
-												<< QStringList({ R"(["Double Solid Yellow"])", R"(["Double Solid Yellow"])" });
-		QTest::newRow("Locked")					<< QStringList({ "Hangar", "09/27", "Tower" }) << "Locked" << QVariant(true) << "hierarchy.locked" << QStringList({ "true", "true", "true" });
+												<< QStringList({ R"(["Double Solid Yellow"])", R"(["Double Solid Yellow"])" })
+												<< ForNodes("Mixed", 3, line) + ForNodes("Taxi", 4, line);
+		QTest::newRow("Locked")					<< QStringList({ "Hangar", "09/27", "Tower" }) << "Locked" << QVariant(true) << "hierarchy.locked" << QStringList({ "true", "true", "true" })
+												<< QStringList({ "09/27: hierarchy.locked = true", "Hangar: hierarchy.locked = true", "Tower: hierarchy.locked = true" });
 	}
 	void propertyWritesToAll()
 	{
@@ -20245,34 +20589,22 @@ private Q_SLOTS:
 		QFETCH(QVariant, value);
 		QFETCH(QString, key);
 		QFETCH(QStringList, stored);
-		QByteArray after[2];
-		QStringList steps[2];
-		for (int n = 0; n < 2; ++n)
-		{
-			Doc doc = NewDoc();
-			FILL(doc);
-			QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ThingsToEdit().c_str()), string());
-			SelectThings(doc, things);
-			vector<WED_Thing *> all;
-			for (const QString& thing : things) all.push_back(doc.Find(thing.toStdString()));
-			const QByteArray before = JsonOf(WED_GetWorld(doc.d));
-			const PropertyVal_t val = ValueFor(all[0], name.toStdString(), value);
-			QVERIFY(val.prop_kind != -1);
-			steps[n] = NewSteps(doc, [&]
-			{
-				if (n)	QVERIFY(WED_WriteProperty(all, name.toStdString(), val));
-				else	WriteInTable(doc, all[0], name.toStdString(), val, true);
-			});
-			if (QTest::currentTestFailed()) return;
-			after[n] = JsonOf(WED_GetWorld(doc.d));
-			for (int i = 0; i < things.size(); ++i) QVERIFY2(IsStored(all[i], key, stored[i].toUtf8()), qPrintable(things[i]));
-			if (name == "Heading") QCOMPARE(WED_PropertyText(all[1], CellOf(all[1], "Heading"), false), string("30.00"));		// the runway stores only its ends
-			doc.w->HandleCommand(gui_Undo);
-			QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
-		}
-		QCOMPARE(steps[1], QStringList("Change " + name));
-		QCOMPARE(steps[1], steps[0]);
-		QCOMPARE(after[1], after[0]);
+		QFETCH(QStringList, changes);
+		const Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ThingsToEdit().c_str()), string());
+		SelectThings(doc, things);
+		vector<WED_Thing *> all;
+		for (const QString& thing : things) all.push_back(doc.Find(thing.toStdString()));
+		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
+		const PropertyVal_t val = ValueFor(all[0], name.toStdString(), value);
+		QVERIFY(val.prop_kind != -1);
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(WED_WriteProperty(all, name.toStdString(), val)); }), QStringList("Change " + name));
+		QCOMPARE(Changes(before, JsonOf(WED_GetWorld(doc.d))), changes);
+		for (int i = 0; i < things.size(); ++i) QVERIFY2(IsStored(all[i], key, stored[i].toUtf8()), qPrintable(things[i]));
+		if (name == "Heading") QCOMPARE(WED_PropertyText(all[1], CellOf(all[1], "Heading"), false), string("30.00"));		// the runway stores only its ends
+		doc.w->HandleCommand(gui_Undo);
+		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
 	}
 
 	static void	AllIn(WED_Thing * in, vector<WED_Thing *>& all)
@@ -23515,6 +23847,187 @@ private Q_SLOTS:
 	}
 	#define SETS(doc)	do { WithSets(doc); if (QTest::currentTestFailed()) return; } while (0)
 
+	// One of each kind of list: a choice, a road, a line, and several choices
+	void	WithLists(Doc& doc)								// needs ROADS_LIBRARY
+	{
+		WithSets(doc);
+		if (!QTest::currentTestFailed()) QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ThingsToChoose().c_str()), string());
+	}
+	#define LISTS(doc)	do { WithLists(doc); if (QTest::currentTestFailed()) return; } while (0)
+
+	void arrowsOfLists()									// each cell that opens a list has one, and its value ends before it
+	{
+		ExtraLibrary lib(ROADS_LIBRARY);
+		Doc doc;
+		LISTS(doc);
+		SelectThings(doc, { "09/27", "Road", "Lined", "Zone", "Hangar" });
+		ArrowsAndCells style;
+		PropertyTable t(doc, QSize(900, 400));
+		t.table->setStyle(&style);
+		SHOW(t);
+		set<int> kinds;
+		int cut = 0, pictures = 0;
+		for (int width : { 200, 60 })
+		{
+			for (int column = 0; column < t.model->columnCount(); ++column) t.table->setColumnWidth(column, width);
+			QTest::qWait(20);								// for the scroll bar
+			for (int column = 0; column < t.model->columnCount(); ++column)
+				for (int row = 0; row < t.model->rowCount(); ++row)
+				{
+					const QModelIndex at = t.model->index(row, column);
+					WED_PropertyCell cell;
+					if (!t.model->GetCell(at, cell)) continue;
+					const auto kind = cell.info.prop_kind;
+					const bool list = cell.can_edit && (kind == prop_Enum || kind == prop_EnumSet || kind == prop_RoadType);
+					t.table->scrollTo(at);
+					style.arrows.clear();
+					style.cells.clear();
+					t.table->viewport()->grab();
+					const QRect all = t.table->visualRect(at);
+					vector<QRect> arrows;
+					for (const QRect& arrow : style.arrows)
+						if (all.intersects(arrow)) arrows.push_back(arrow);
+					const string what = t.model->GetName(row) + " of " + std::to_string(column) + ": " + std::to_string(arrows.size()) + (list ? " for a list" : "");
+					QVERIFY2(arrows.size() == (list ? 1u : 0u), what.c_str());
+					if (!list) continue;
+					QVERIFY2(all.contains(arrows[0]) && arrows[0].center().x() > all.right() - 20 && qAbs(arrows[0].center().y() - all.center().y()) <= 1, what.c_str());
+					kinds.insert(kind == prop_EnumSet ? 1000 + cell.info.exclusive : int(kind));
+					const auto drawn = std::find_if(style.cells.begin(), style.cells.end(), [&](const QStyleOptionViewItem& o) { return o.rect == all; });
+					QVERIFY2(drawn != style.cells.end(), what.c_str());
+					const QString full = at.data().toString();
+					const int right = drawn->features & QStyleOptionViewItem::HasDecoration ? style.subElementRect(QStyle::SE_ItemViewItemDecoration, &*drawn, t.table).left() + drawn->decorationSize.width()
+						: style.subElementRect(QStyle::SE_ItemViewItemText, &*drawn, t.table).left() + drawn->fontMetrics.horizontalAdvance(drawn->text);
+					QVERIFY2(right <= arrows[0].left(), what.c_str());
+					QVERIFY2(drawn->text == full || (drawn->text.endsWith(QChar(0x2026)) && full.startsWith(drawn->text.chopped(1))), what.c_str());
+					cut += drawn->text != full;
+					pictures += drawn->features.testFlag(QStyleOptionViewItem::HasDecoration);
+				}
+		}
+		QCOMPARE(kinds, set<int>({ prop_Enum, prop_RoadType, 1000, 1001 }));
+		QVERIFY(cut > 0 && pictures > 0);
+
+		// A column that is made as wide as its texts has room for the arrow too
+		const QModelIndex surface = t.Find("Surface", t.model->Find(doc.Find("09/27")->GetID(), "Surface").column());
+		t.table->resizeColumnToContents(surface.column());
+		t.table->scrollTo(surface);
+		for (int row = 0; row < t.model->rowCount(); ++row)
+		{
+			const QModelIndex at = t.model->index(row, surface.column());
+			t.table->scrollTo(at);
+			style.cells.clear();
+			t.table->viewport()->grab();
+			for (const QStyleOptionViewItem& o : style.cells)
+				if (o.rect == t.table->visualRect(at)) QCOMPARE(o.text, at.data().toString());
+		}
+
+		// The arrow takes no click away
+		t.table->setColumnWidth(surface.column(), 200);
+		t.table->scrollTo(surface);
+		const QRect cell = t.table->visualRect(surface);
+		QVERIFY(t.Lists([&] { QTest::mouseClick(t.window.windowHandle(), Qt::LeftButton, Qt::NoModifier, t.table->viewport()->mapTo(&t.window, QPoint(cell.right() - 8, cell.center().y()))); }));
+		QCOMPARE(t.Current(), string("Surface"));
+		t.ListKey(Qt::Key_Escape);
+		QVERIFY(t.IsClosed());
+	}
+
+	void keysOpenLists_data()
+	{
+		QTest::addColumn<QString>("name");
+		QTest::addColumn<QString>("thing");
+		QTest::addColumn<int>("key");
+		QTest::addColumn<int>("with");
+		QTest::addColumn<QString>("typed");
+		const std::pair<const char *, std::pair<const char *, const char *>> kinds[] = { { "choice", { "Surface", "09/27" } }, { "road", { "Type", "Road" } }, { "line", { "Line Attributes", "Lined" } },
+			{ "several", { "Exclusions", "Zone" } } };
+		struct { const char * name; Qt::Key key; int with; const char * typed; } keys[] = { { "Return", Qt::Key_Return, Qt::NoModifier, "\r" }, { "Enter", Qt::Key_Enter, Qt::KeypadModifier, "\r" },
+			{ "Space", Qt::Key_Space, Qt::NoModifier, " " }, { "F4", Qt::Key_F4, Qt::NoModifier, "" }, { "Alt+Down", Qt::Key_Down, Qt::AltModifier, "" } };
+		for (auto& [kind, what] : kinds)
+			for (auto& k : keys) QTest::addRow("%s, %s", kind, k.name) << what.first << what.second << int(k.key) << k.with << k.typed;
+	}
+	void keysOpenLists()									// on a closed cell, as with a QComboBox
+	{
+		QFETCH(QString, name);
+		QFETCH(QString, thing);
+		QFETCH(int, key);
+		QFETCH(int, with);
+		QFETCH(QString, typed);
+		ExtraLibrary lib(ROADS_LIBRARY);
+		Doc doc;
+		LISTS(doc);
+		SelectThings(doc, { thing });
+		PropertyTable t(doc, QSize(500, 600));
+		SHOW(t);
+		const string prop = name.toStdString();
+		const bool several = name == "Exclusions";
+		const QByteArray text = typed.toUtf8();
+		const Qt::KeyboardModifiers m(with);
+		const auto open = [&]
+		{
+			t.table->setFocus();
+			t.table->setCurrentIndex(t.Find(prop));
+			const auto press = [&] { qt_handleKeyEvent(t.Window(), QEvent::KeyPress, key, m, text.constData()); };
+			const bool opened = t.HasFocus() && (several ? t.Pops(press) : t.Lists(press));
+			if (!opened) return false;
+			t.HeldKey(key, m, text.constData());			// does nothing more
+			const bool stays = several ? t.Pops([] { }) : t.Lists([] { });
+			qt_handleKeyEvent(t.Window(), QEvent::KeyRelease, key, m, text.constData());
+			return stays;
+		};
+		const auto stays_closed = [&]
+		{
+			if (!t.IsClosed()) return false;
+			t.HeldKey(Qt::Key_Return, Qt::NoModifier, "\r");		// the one that has picked
+			QTest::qWait(50);
+			return !t.List() && !WED_GetCellEditor(t.table) && t.HasFocus() && t.Current() == prop;
+		};
+		const PropertyVal_t first = CellOf(doc.Find(thing.toUtf8().constData()), prop).val;
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(open());
+			t.ListKey(Qt::Key_Down);
+			t.ListKey(Qt::Key_Escape);
+			QVERIFY(stays_closed());
+		}), QStringList());
+		QVERIFY(WED_SameValue(CellOf(doc.Find(thing.toUtf8().constData()), prop).val, first));
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(open());
+			const bool last = !several && t.Box()->currentIndex() == t.Box()->count() - 1;
+			t.ListKey(last ? Qt::Key_Up : Qt::Key_Down);
+			if (several) t.ListKey(Qt::Key_Space);
+			t.ListKey(Qt::Key_Return);
+			QVERIFY(stays_closed());
+		}), QStringList(QString("Change " + name)));
+		QVERIFY(!WED_SameValue(CellOf(doc.Find(thing.toUtf8().constData()), prop).val, first));
+	}
+
+	void keysOpenOnlyLists()								// a text begins with F2 and letters as before, and on the Mac with Return
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ThingsToEdit().c_str()), string());
+		SelectThings(doc, { "09/27" });
+		PropertyTable t(doc, QSize(500, 600));
+		SHOW(t);
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			for (const char * name : { "Width", "Name", "Class" })
+				for (int key : { Qt::Key_Return, Qt::Key_F4, Qt::Key_Down })
+				{
+					if (APL && key == Qt::Key_Return) continue;
+					t.table->setCurrentIndex(t.Find(name));
+					t.Key(key, key == Qt::Key_Down ? Qt::AltModifier : Qt::NoModifier);
+					QVERIFY2(!t.List() && !WED_GetCellEditor(t.table), name);
+				}
+			t.table->setCurrentIndex(t.Find("Surface"));
+			for (Qt::KeyboardModifier m : { Qt::ControlModifier, Qt::AltModifier })			// "for all" ends an edit, it begins none
+			{
+				if (!APL) t.Key(Qt::Key_Return, m);
+				QVERIFY(!t.List() && !WED_GetCellEditor(t.table));
+			}
+		}), QStringList());
+	}
+
 	void severalChoices()
 	{
 		Doc doc;
@@ -24182,8 +24695,7 @@ private Q_SLOTS:
 			QCOMPARE(asks([&] { t.Compose("", "o"); }), one);
 			QCOMPARE(asks([&]										// Tab only comes by
 			{
-				t.table->setCurrentIndex(t.model->index(file.row() - 1, 0));
-				t.Key(Qt::Key_Tab);
+				t.table->setCurrentIndex(file);
 				t.table->edit(file);								// as Qt does it if Tab comes from an editor
 				QVERIFY(t.table->currentIndex() == file && t.HasFocus());
 			}), none);
@@ -24402,7 +24914,7 @@ private Q_SLOTS:
 		gPackageMgr->Rescan();
 		const string package = NewPackage();
 		gPackageMgr->Rescan();
-		WED_Document doc(package, bounds);				// without a window: that has the hierarchy and six tables, which are not what is timed here
+		WED_Document doc(package, bounds);				// without a window: that has the hierarchy and a table of its own, which are not what is timed here
 		WED_Archive * archive = doc.GetArchive();
 		WED_Thing * world = WED_GetWorld(&doc);
 		world->StartCommand("Make");
@@ -24458,17 +24970,17 @@ private Q_SLOTS:
 		QVERIFY2(timing.Slow().isEmpty(), qPrintable(timing.Slow().join(", ")));
 	}
 
-	void hiddenPropertyInTheTable()							// the old one
+	void hiddenPropertyInTheTable()							// "all" leaves out what has the property, but hides it now
 	{
 		Doc doc = NewDoc();
 		FILL(doc);
 		QCOMPARE(AddTo(WED_GetWorld(doc.d), kPhoto), string());
 		QCOMPARE(AddTo(WED_GetWorld(doc.d), QByteArray(kPhoto).replace("photo.png", "photo.pol").replace("\"photo\"", "\"draped\", \"draped_orthophoto.decal\": \"lib/test/old.dcl\"").constData()), string());
 		SelectThings(doc, { "photo", "draped" });
-		PropertyVal_t val;
-		val.prop_kind = prop_String;
-		val.string_val = "lib/test/grass.dcl";
-		WriteInTable(doc, doc.Find("photo"), "Decal", val, true);
+		QWidget view;
+		WED_PropertyModel model(doc.d->GetArchive(), doc.d, &view);
+		model.Fill();
+		QVERIFY(model.setData(model.Find(doc.Find("photo")->GetID(), "Decal"), "lib/test/grass.dcl", WED_PropertyModel::AllRole));
 		QVERIFY(IsStored(doc.Find("photo"), "draped_orthophoto.decal", "\"lib/test/grass.dcl\""));
 		QVERIFY(IsStored(doc.Find("draped"), "draped_orthophoto.decal", "\"lib/test/old.dcl\""));		// it hides its own
 	}
@@ -24643,6 +25155,9 @@ private Q_SLOTS:
 		{
 			QMessageBox * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
 			if (!box || !box->isVisible()) return;
+			// A user answers a box that has the keyboard. If it closes before that, the document keeps the focus for Qt and loses it only afterwards, for a moment:
+			// that ends the edit which Tab has just opened.
+			if (QGuiApplication::platformName() == "wayland" && !HasFocus(box)) return;
 			watch.stop();
 			if (box->text().contains("illegal"))
 			{
@@ -24731,9 +25246,11 @@ private Q_SLOTS:
 			if (by == "Return" || by == "Tab") QTRY_COMPARE(QApplication::focusWidget(), p->table);
 		}
 		else QCOMPARE(tree.Editor() != nullptr, by == "Tab");
-		if (table) { }
-		else if (by == "Tab" && APL) QTRY_VERIFY(tree.Editor() && tree.Editor()->hasFocus());	// once the window is active again
-		if (by == "Tab" && !table) QVERIFY(tree.Editor() && tree.Editor()->hasFocus());
+		if (by == "Tab" && !table)
+		{
+			if (APL || QGuiApplication::platformName() == "wayland") QTRY_VERIFY(tree.Editor() && tree.Editor()->hasFocus());	// once the window is active again
+			else QVERIFY(tree.Editor() && tree.Editor()->hasFocus());
+		}
 		QVERIFY(!XWin::IsBusy());
 		if (by.startsWith("row")) QCOMPARE(Selected(doc), string("Tower"));		// the document knows it too
 		if (by.startsWith("row")) QVERIFY(tree.IsOnly("Tower"));
@@ -24754,6 +25271,180 @@ private Q_SLOTS:
 		doc.Type("Shed");
 		doc.Key(Qt::Key_Return);
 		QVERIFY(doc.Find("Shed"));
+	}
+
+	void mcpLeavesDialogsToTheUser_data()
+	{
+		QTest::addColumn<int>("button");
+		QTest::newRow("Save") << int(close_Save);
+		QTest::newRow("Discard") << int(close_Discard);
+		QTest::newRow("Cancel") << int(close_Cancel);
+	}
+	void mcpLeavesDialogsToTheUser()						// with the server on, the user closes a changed document
+	{
+#if HAS_GATEWAY
+		QFETCH(int, button);
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		const auto file = doc.File();								// the document is gone later
+		const string saved = ReadFile(file);
+		WED_WriteProperty({ doc.Find("Tower") }, "Name", ValueFor(doc.Find("Tower"), "Name", "Changed"));
+		QVERIFY(doc.d->IsDirty());
+		MCP mcp(mStart);
+		QVERIFY(mcp.port);
+		QVERIFY(!mcp.Call("set_dialog_answers", R"({"answers": [{"answer": "discard"}, {"kind": "save_discard", "answer": "discard"}]})").isMember("error"));
+
+		const int logged = mcp.Call("get_alerts")["alerts"].size();
+		bool pinged = false;
+		string busy = "not asked";
+		int boxes = 0;
+		QTimer watch;
+		connect(&watch, &QTimer::timeout, [&]
+		{
+			QMessageBox * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if (!box || !box->isVisible() || !box->isWindow()) return;
+			watch.stop();
+			++boxes;
+			if (button == close_Cancel)						// only once, as it takes 10 seconds
+			{
+				pinged = mcp.Ask("ping", "{}").isObject();
+				const Json::Value state = mcp.Call("get_state");
+				busy = state["error"].asString() + (state["message"].asString().find("dialog") == string::npos ? ", without a reason" : "");
+			}
+			for (QAbstractButton * b : box->buttons())
+				if (box->buttonRole(b) == (button == close_Save ? QMessageBox::AcceptRole : button == close_Discard ? QMessageBox::DestructiveRole : QMessageBox::RejectRole)) b->click();
+		});
+		connect(&watch, &QTimer::timeout, WakeLoops);
+		watch.start(50);
+		const bool native = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+		if (APL) QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);		// see renameAsks
+		CloseBox(doc.w);
+		QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, native);
+		QCOMPARE(boxes, 1);
+		if (button == close_Cancel)
+		{
+			QVERIFY(pinged);
+			QCOMPARE(busy, string("busy"));
+			QVERIFY(doc.IsOpen() && doc.d->IsDirty());
+		}
+		else QTRY_VERIFY(!doc.IsOpen());
+		QVERIFY(!saved.empty());
+		QCOMPARE(ReadFile(file).find("Changed") != string::npos, button == close_Save);
+		if (button != close_Save) QVERIFY(ReadFile(file) == saved);
+		QCOMPARE(mcp.Queued(), 2);
+		QCOMPARE(int(mcp.Call("get_alerts")["alerts"].size()), logged);
+#endif
+	}
+
+	void mcpLeavesClosingToTheUser_data()
+	{
+		QTest::addColumn<QString>("how");
+		for (const char * how : { "close box", "Ctrl+W", "Exit" }) QTest::newRow(how) << how;
+	}
+	void mcpLeavesClosingToTheUser()						// while a job is current, but WED is in its event loop
+	{
+#if HAS_GATEWAY
+		QFETCH(QString, how);
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		WED_WriteProperty({ doc.Find("Tower") }, "Name", ValueFor(doc.Find("Tower"), "Name", "Changed"));
+		Front(doc);
+		MCP mcp(mStart);
+		QVERIFY(mcp.port);
+		QVERIFY(!mcp.Call("set_dialog_answers", R"({"answers": [{"kind": "save_discard", "answer": "discard"}]})").isMember("error"));
+
+		int boxes = 0;
+		bool closed = false;
+		QTimer watch, close;
+		connect(&watch, &QTimer::timeout, [&]
+		{
+			QMessageBox * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if (!box || !box->isVisible()) return;
+			++boxes;
+			box->escapeButton()->click();
+		});
+		connect(&watch, &QTimer::timeout, WakeLoops);
+		watch.start(20);
+		const auto native = qScopeGuard([had = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs)] { QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, had); });
+		if (APL) QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+		connect(&close, &QTimer::timeout, [&]
+		{
+			if (closed || !gPlatformModalHooks) return;			// the tool has replied, and its result isn't delivered yet
+			closed = true;
+			close.stop();
+			if (how == "close box")		CloseBox(doc.w);
+			else if (how == "Ctrl+W")	doc.Key(Qt::Key_W, Qt::ControlModifier);
+			else						doc.w->DispatchHandleCommand(gui_Quit);		// it has no key: Ctrl+Q is Orthogonalize
+		});
+		close.start(1);
+		const Json::Value r = mcp.Call("get_state");
+		QVERIFY(closed);
+		QTRY_COMPARE(boxes, 1);
+		QVERIFY(doc.IsOpen() && doc.d->IsDirty());
+		QVERIFY2(!r.isMember("error") && !r.isMember("alerts"), r.toStyledString().c_str());
+		QCOMPARE(mcp.Queued(), 1);
+#endif
+	}
+
+	void mcpAnswersWhatToolsCause()							// also what they cause only later, from the event loop
+	{
+#if HAS_GATEWAY
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
+		MCP mcp(mStart);
+		QVERIFY(mcp.port);
+		int boxes = 0;
+		QTimer watch;
+		connect(&watch, &QTimer::timeout, [&]
+		{
+			QMessageBox * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if (!box || !box->isVisible()) return;
+			++boxes;
+			box->escapeButton()->click();
+		});
+		connect(&watch, &QTimer::timeout, WakeLoops);
+		watch.start(20);
+		const auto native = qScopeGuard([had = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs)] { QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, had); });
+		if (APL) QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+
+		// The panel saves what is typed when it gets other objects, which is after the tool. That asks.
+		for (bool other_window : { false, true })
+		{
+			Doc other;
+			EditName(doc, "09/27");
+			doc.Type("Main");
+			Json::Value r;
+			if (other_window)	r = mcp.Call("new_package", R"({"name": "Other of MCP"})");		// the first one is no longer active then, and Qt saves
+			else				r = mcp.Call("set_selection", R"({"ids": [)" + to_string(doc.Find("Tower")->GetID()) + "]}");
+			QVERIFY2(!r.isMember("error"), r.toStyledString().c_str());
+			QCOMPARE(r["alerts"].size(), 1u);
+			QCOMPARE(r["alerts"][0]["kind"].asString(), string("confirm"));
+			QVERIFY(doc.Find("09/27"));
+			QTest::qWait(300);
+			QCOMPARE(boxes, 0);
+		}
+
+		const string close = R"({"name": "gui_Close", "doc": ")" + doc.name + "\"}";
+		Json::Value r = mcp.Call("execute_command", close);
+		QCOMPARE(r["alerts"].size(), 1u);
+		QCOMPARE(r["alerts"][0]["answer"].asString(), string("cancel"));
+		QVERIFY(doc.IsOpen());
+		Front(doc);
+		Hierarchy(doc).Click("Tower");						// a shortcut in a panel is Qt's
+		r = mcp.Call("key", R"({"key": "w", "modifiers": ["ctrl"], "doc": ")" + doc.name + "\"}");
+		QVERIFY2(r["alerts"].size() == 1, r.toStyledString().c_str());
+		QVERIFY(doc.IsOpen());
+		mcp.Call("set_dialog_answers", R"({"answers": [{"kind": "save_discard", "answer": "discard"}]})");
+		r = mcp.Call("execute_command", close);
+		QCOMPARE(r["alerts"].size(), 1u);
+		QCOMPARE(r["alerts"][0]["answer"].asString(), string("discard"));
+		QTRY_VERIFY(!doc.IsOpen());
+		QCOMPARE(mcp.Queued(), 0);
+		QCOMPARE(boxes, 0);
+#endif
 	}
 
 	void closeWithTree_data()
@@ -24947,6 +25638,84 @@ private Q_SLOTS:
 	}
 	#define RUNWAYS(doc)	do { WithRunways(doc); if (QTest::currentTestFailed()) return; } while (0)
 
+	void tabRing_data()
+	{
+		QTest::addColumn<QString>("how");
+		for (const char * how : { "docked", "texture", "library hidden", "library covered", "properties float", "hierarchy floats", "library floats" }) QTest::newRow(how) << how;
+	}
+	void tabRing()											// Tab and Shift+Tab go through all panels and the map, and are held up by none
+	{
+		QFETCH(QString, how);
+		Doc doc = NewDoc();
+		RUNWAYS(doc);
+		doc.Select("09/27");
+		Front(doc);
+		Properties p(doc);
+		Hierarchy tree(doc);
+		Library lib(doc);
+		QTRY_VERIFY(p.IsRight());
+		XWinQtImpl * im = ImplOf(doc.w);
+		if (how == "texture")			p.Mode(tab_Texture);
+		if (how == "library hidden")	lib.dock->hide();
+		if (how == "library covered")	tree.CoverLibrary();
+		if (how.endsWith(" float") || how.endsWith(" floats"))
+		{
+			QDockWidget * dock = how.startsWith("prop") ? p.dock.data() : how.startsWith("hier") ? tree.dock : lib.dock;
+			dock->setFloating(true);
+			QVERIFY(QTest::qWaitForWindowExposed(dock));
+			Front(doc);
+		}
+		QTest::qWait(100);
+		const std::pair<const char *, QWidget *> all[] = { { "map", im->content }, { "library search", lib.field }, { "libraries", lib.packs }, { "library", lib.list }, { "hierarchy search", tree.search },
+			{ "hierarchy", tree.list }, { "tabs", p.mode }, { "table", p.table } };
+		// From one widget on, until Tab comes there again
+		const auto ring = [&](QWidget * from, bool back)
+		{
+			QStringList names;
+			from->setFocus();
+			for (int n = 0; n < 30; ++n)
+			{
+				QWidget * now = from->window()->focusWidget();
+				if (!now || (n && now == from)) break;
+				QString name = now->metaObject()->className();
+				for (auto& [known, widget] : all) if (now == widget) name = known;
+				if (p.texture->isAncestorOf(now)) name = "texture";
+				if (p.mode->isAncestorOf(now)) name = "tabs";						// it has buttons to scroll if it is narrow
+				if (qobject_cast<QTabBar *>(now) && now->parent() == im) name = "titles";
+				if (names.isEmpty() || names.last() != name) names << name;			// the texture editor has several
+				if (now != QApplication::focusWidget()) names << "without the keyboard";
+				qt_handleKeyEvent(from->window()->windowHandle(), QEvent::KeyPress, back ? Qt::Key_Backtab : Qt::Key_Tab, back ? Qt::ShiftModifier : Qt::NoModifier, "\t");
+			}
+			if (names.size() > 1 && names.last() == names[0]) names.removeLast();	// or was in the middle of several
+			return names;
+		};
+		const auto is_ring = [&](const QStringList& names, QWidget * from)
+		{
+			QCOMPARE(ring(from, false), names);
+			QStringList backwards = names;
+			std::reverse(backwards.begin() + 1, backwards.end());
+			QCOMPARE(ring(from, true), backwards);
+		};
+		if (APL) QSKIP("The system's settings say what Tab goes to");
+		QStringList names, floating;
+		QWidget * float_from = nullptr;
+		for (auto& [name, widget] : all)
+			if (widget->isVisible() && widget->window() == im)	names << name;
+			else if (widget->isVisible())
+			{
+				floating << name;
+				if (!float_from) float_from = widget;
+			}
+		if (how == "texture") names << "texture";
+		if (how == "library covered") names << "titles";							// Qt's, of the panels behind each other
+		QCOMPARE(names.size() + floating.size(), how.startsWith("library ") && how != "library floats" ? 5 + (how == "library covered") : 8);
+		QTRY_VERIFY(HasFocus(im) || AskForFocus(im));
+		is_ring(names, im->content);
+		if (!float_from || QTest::currentTestFailed()) return;
+		QTRY_VERIFY(HasFocus(float_from->window()) || AskForFocus(float_from->window()));
+		is_ring(floating, float_from);
+	}
+
 	void propertyPanelRefills()
 	{
 		Doc doc = NewDoc();
@@ -25127,7 +25896,7 @@ private Q_SLOTS:
 			const QPoint middle = p.table->mapTo(p.dock->widget(), p.table->rect().center());
 			const bool texture = p.texture->isVisible();
 			QWidget * front = p.dock->widget()->childAt(middle);
-			if (texture == p.table->isVisible() || (front == p.texture || p.texture->isAncestorOf(front)) != texture || p.dock->widget()->focusProxy() != (texture ? static_cast<QWidget *>(p.texture) : p.table)) return -1;
+			if (texture == p.table->isVisible() || (front == p.texture || p.texture->isAncestorOf(front)) != texture) return -1;
 			return int(texture);
 		};
 		QCOMPARE(shows_texture(), 0);
@@ -25139,6 +25908,8 @@ private Q_SLOTS:
 			p.Mode(n);
 			QCOMPARE(p.commands.all, vector<int>(1, commands[n]));
 			QCOMPARE(p.mode->currentIndex(), n);
+			p.dock->setFocus();								// as a click on its title does
+			QVERIFY(QApplication::focusWidget() == (n == tab_Texture ? p.texture->focusProxy() : p.table));
 			QCOMPARE(shows_texture(), int(n == tab_Texture));
 		}
 
@@ -25214,7 +25985,7 @@ private Q_SLOTS:
 			if (!APL) QVERIFY(QApplication::focusWidget() == shown || shown->isAncestorOf(QApplication::focusWidget()));
 			for (int k = 0; k < 16; ++k)
 			{
-				if (k % 8 == 0) p.mode->setFocus();				// the content of the window and the table keep each Tab
+				if (k % 8 == 0) p.mode->setFocus();				// once forwards, once back
 				QTest::keyClick(QApplication::focusWidget(), k < 8 ? Qt::Key_Tab : Qt::Key_Backtab);
 				const QWidget * now = QApplication::focusWidget();
 				QVERIFY(now && now != hidden && !hidden->isAncestorOf(now));
@@ -26103,11 +26874,7 @@ private Q_SLOTS:
 		for (const char * name : { "one", "two" }) QCOMPARE(AddTo(WED_GetWorld(doc.d), ReferenceImage(name).c_str()), string());
 		SelectThings(doc, { "one", "two" });
 		auto stored = [&](const char * name) { return StoredIn(doc.Find(name), "overlay_image.file_path").asString(); };
-		WriteInTable(doc, doc.Find("one"), "File", ValueFor(doc.Find("one"), "File", QString("img/a.png")), false);
-		const string old = stored("one");
-		QVERIFY(!old.empty() && stored("two").empty());
-		doc.w->HandleCommand(gui_Undo);
-		QVERIFY(stored("one").empty());
+		const string old = "img/a.png";							// what the old WED wrote: from the package on
 
 		PropertyPanel p(doc);
 		PANEL(p);
@@ -26632,6 +27399,10 @@ private Q_SLOTS:
 
 		im->content->setFocus();
 		QCOMPARE(key(GUI_KEY_DELETE, GUI_VK_DELETE), int(xwin_key_no_panel));
+		QCOMPARE(key(GUI_KEY_TAB, GUI_VK_TAB), int(xwin_key_no_panel));		// the tool asks WED first
+		QVERIFY(im->focusWidget() == im->content && !doc.w->LeaveContent(GUI_VK_TAB, gui_ControlFlag) && !doc.w->LeaveContent(GUI_VK_M, 0));
+		QVERIFY(doc.w->LeaveContent(GUI_VK_TAB, 0));
+		QVERIFY(im->focusWidget() != im->content);
 
 		// The widget goes away with the press
 		TestPanel p(doc);
@@ -27929,6 +28700,10 @@ static int	CrashWED(int argc, char ** argv)
 {
 	static string how;
 	how = argv[2];
+#if LIN
+	if (how == "segfault" || how == "abort" || how == "no display")
+		prctl(PR_SET_DUMPABLE, 0);	// no core dump of what crashes on purpose. KDE starts a program for each, and that stays
+#endif
 	qAddPreRoutine([]
 	{
 		QTimer * t = new QTimer(qApp);
@@ -28007,11 +28782,17 @@ static QStringList	TestsOf(const QMetaObject& tests)
 	return names;
 }
 
-// Leaves of what would run only every n-th test function, in the same order, always with all of its rows. Those that measure how long
-// something takes are in none of these parts, but in one of their own, "alone". False if WEDQTTEST_PART makes no sense.
+// Leaves of what would run only every n-th test function, in the same order, always with all of its rows. The longest are dealt out first, so that no part
+// gets several. Those that measure how long something takes, or need inotify, are in none of these parts, but in one of their own, "alone". False if WEDQTTEST_PART makes no sense.
 static bool	TakePart(bool run[2], QStringList args[2])
 {
-	static const QStringList measure_time = { "bigHierarchy", "bigSelection", "bigTreeDrag", "missingObjectsCostNothingToMeasure" };
+	static const QStringList run_alone = { "bigHierarchy", "bigSelection", "bigTreeDrag", "missingObjectsCostNothingToMeasure",
+		"manyMissingFilesAreAdded", "missingObjectIsLookedForOnce" };		// these two need inotify (FolderReads), and many displays at once can use up what the user may have
+	// Longest first, 111 to 18 seconds, as measured in 12 parts at once on Wayland. For new times: "-o times.xml,junitxml -o -,txt" as arguments of each part
+	static const QStringList longest = { "listEdits", "oldWindowPrefsStay", "dsfBadNumbers", "failedSave", "dsfTextWrongOrder", "setEdits", "renameAsks",
+		"openedWithoutLibrary", "damagedAgp", "everyStepOfSaving", "storedPlaceStays", "everyShortcutWithWrongSelection", "dragFromTheProperties", "backupStaysGood",
+		"numbersAsTyped", "panelsStayInTheSession", "damagedDSF", "revertDamagedFile", "oldSignEditor", "propertyWrites", "everyShortcutWithEmptySelection",
+		"uploadTimeouts", "missingFileIsAdded", "unitChangeEndsOpenEdits" };
 	const QString part = qEnvironmentVariable("WEDQTTEST_PART");
 	if (part.isNull()) return true;
 	const QRegularExpressionMatch numbers = QRegularExpression("^([0-9]{1,3})/([0-9]{1,3})$").match(part);
@@ -28032,10 +28813,17 @@ static bool	TakePart(bool run[2], QStringList args[2])
 			if (!functions.contains(key))
 			{
 				functions << key;
-				const bool alone = measure_time.contains(function);
+				const bool alone = run_alone.contains(function);
+				const int place = longest.indexOf(function);
 				if (alone)												{ if (part == "alone") mine << key; }
 				else if (IBM && kUseClipboard.contains(function))		{ if (which == 1) mine << key; }
-				else if (which && shared++ % of == which - 1)			mine << key;
+				else if (!which)										{ }
+				else if (place >= 0)									// there and back again, so that the first part doesn't get the longest of each round
+				{
+					const int at = place % of;
+					if ((place / of % 2 ? of - 1 - at : at) == which - 1) mine << key;
+				}
+				else if (shared++ % of == which - 1)					mine << key;
 			}
 			if (!mine.contains(key)) continue;
 			options << name;

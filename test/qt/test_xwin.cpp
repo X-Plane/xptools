@@ -204,8 +204,8 @@ public:
 		if (!with_tree) return;
 		QWidget * box = new QWidget;
 		(new QVBoxLayout(box))->addWidget(field = new Field);
-		box->setFocusProxy(field);						// as WED's panels
 		AddPanel("tree", "Tree", xwin_panel_right, 300, box, 0, "lib");		// side and width don't count
+		XQt_SetPanelFocus(box, field);
 	}
 	struct Field : public QLineEdit {
 		std::function<void()>	on_leave;
@@ -1693,6 +1693,89 @@ private Q_SLOTS:
 		COMPARE_LOG(w.log, { "key #9" });
 	}
 
+	void titleGivesFocusToTheList()						// and Tab still finds the field above it. Qt's Tab goes past that if the panel has a focus proxy
+	{
+		PanelWin w;
+		QWidget * box = new QWidget, * list = new QWidget;
+		QLineEdit * search = new QLineEdit;
+		QVBoxLayout * column = new QVBoxLayout(box);
+		column->setContentsMargins(10, 10, 10, 10);
+		column->addWidget(search);
+		column->addWidget(list, 1);
+		list->setFocusPolicy(Qt::StrongFocus);
+		w.AddPanel("tree", "Tree", xwin_panel_right, 200, box);
+		XQt_SetPanelFocus(box, list);
+		w.key_result = 0;
+		QVERIFY(w.Open());
+		QWidget * content = w.mImpl->content;
+		QTRY_COMPARE(QApplication::focusWidget(), content);
+		QDockWidget * dock = w.Dock("tree");
+		for (const QPoint& at : { QPoint(40, 8), box->mapTo(dock, QPoint(3, box->height() / 2)) })
+		{
+			content->setFocus();
+			QTest::mouseClick(w.Window(), Qt::LeftButton, Qt::NoModifier, dock->mapTo(w.mImpl, at));
+			QCOMPARE(QApplication::focusWidget(), list);
+		}
+		if (!APL)											// there the system says what Tab goes to
+			for (bool back : { false, true })
+			{
+				content->setFocus();
+				for (QWidget * next : back ? QList<QWidget *>{ list, search, content } : QList<QWidget *>{ search, list, content })
+				{
+					QTest::keyClick(w.Window(), back ? Qt::Key_Backtab : Qt::Key_Tab, back ? Qt::ShiftModifier : Qt::NoModifier);
+					QCOMPARE(QApplication::focusWidget(), next);
+				}
+			}
+
+		// Not active: Qt tells nobody of the focus
+		{
+			TestWin other;
+			QVERIFY(other.Open());
+			QTRY_VERIFY(QApplication::activeWindow() == other.mImpl);
+			const QPoint at = dock->mapTo(w.mImpl, QPoint(40, 8));
+			QVERIFY(w.MousePanel({ { at.x(), at.y() } }, 0, 0));
+			QCOMPARE(w.mImpl->focusWidget(), list);
+		}
+
+		// A floating panel that gets the keyboard for the first time
+		content->setFocus();
+		dock->setFloating(true);
+		QVERIFY(QTest::qWaitForWindowExposed(dock));
+		dock->activateWindow();
+		QTRY_COMPARE(QApplication::activeWindow(), dock);
+		QTRY_COMPARE(QApplication::focusWidget(), list);
+	}
+
+	void tabLeavesTheContent()								// if the XWin has no use for it
+	{
+		PanelWin w;
+		w.widget->setFocusPolicy(Qt::StrongFocus);
+		QVERIFY(w.Open());
+		QTRY_COMPARE(QApplication::focusWidget(), w.mImpl->content);
+		const auto tab = [&](Qt::KeyboardModifiers m = Qt::NoModifier) { QTest::keyClick(w.Window(), m & Qt::ShiftModifier ? Qt::Key_Backtab : Qt::Key_Tab, m); };
+		w.key_result = 0;
+		for (Qt::KeyboardModifier m : { Qt::NoModifier, Qt::ShiftModifier })
+		{
+			tab(m);
+			QCOMPARE(QApplication::focusWidget(), w.widget.data());
+			tab(m);
+			QCOMPARE(QApplication::focusWidget(), w.mImpl->content);
+		}
+		QCOMPARE(w.log.count("key #9"), 2);				// it is asked first
+		tab(Qt::ControlModifier);
+		QCOMPARE(QApplication::focusWidget(), w.mImpl->content);
+		w.key_result = 1;
+		tab();
+		QCOMPARE(QApplication::focusWidget(), w.mImpl->content);
+
+		// Alone, it keeps the focus
+		w.key_result = 0;
+		w.Dock()->hide();
+		QCOMPARE(QApplication::focusWidget(), w.mImpl->content);
+		tab();
+		QCOMPARE(QApplication::focusWidget(), w.mImpl->content);
+	}
+
 	void inputMethodCommit()
 	{
 		TestWin w;
@@ -2086,6 +2169,65 @@ private Q_SLOTS:
 		QCOMPARE(next.Side(), Qt::RightDockWidgetArea);
 		QCOMPARE(next.Dock()->width(), 250);
 		QCOMPARE(next.Client(), QSize(800, 600));
+	}
+
+	void panelsBesideEachOther()							// the user can put one there, it stays in a stored layout, and Restore Frames puts it back
+	{
+		struct Win : public TestWin {
+			bool fits = false;
+			Win(const string& layout = string()) : TestWin(kStyle, 1, 960, 600)
+			{
+				SetMinContentSize(100, 100);
+				AddPanel("lib", "Library", xwin_panel_left, 150, new QWidget);
+				AddPanel("a", "A", xwin_panel_right, 300, new QWidget);
+				AddPanel("b", "B", xwin_panel_right, 300, new QWidget, 0.5);
+				if (!layout.empty()) fits = SetPanelLayout(layout);
+			}
+			QDockWidget *	Dock(const char * id)	{ return mImpl->findChild<QDockWidget *>(id); }
+			bool	Beside(void)		{ return Dock("a")->y() == Dock("b")->y() && Dock("a")->height() == Dock("b")->height() && Dock("b")->x() > Dock("a")->geometry().right(); }
+			bool	Below(void)			{ return Dock("a")->x() == Dock("b")->x() && Dock("b")->y() > Dock("a")->geometry().bottom(); }
+			void	Mouse(QEvent::Type type, const QPoint& at)
+			{
+				QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(Window(), at, Window()->mapToGlobal(at),
+					type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, type);
+				QTest::qWait(20);
+			}
+		} w;
+		QVERIFY(w.Open());
+		QVERIFY(w.Below());
+		XWinQtImpl * im = w.mImpl;
+		if (QGuiApplication::platformName() == "xcb")		// elsewhere the system moves the panel, or Qt doesn't dock it in one drag
+		{
+			const QPoint from = w.Dock("b")->mapTo(im, QPoint(40, 8)), to(w.Dock("a")->geometry().right() - 12, (w.Dock("a")->y() + w.Dock("b")->geometry().bottom()) / 2);		// "a" is as high as both during the drag
+			w.Mouse(QEvent::MouseButtonPress, from);
+			for (int n = 1; n <= 10; ++n) w.Mouse(QEvent::MouseMove, from + (to - from) * n / 10);
+			w.Mouse(QEvent::MouseButtonRelease, to);
+		}
+		else im->splitDockWidget(w.Dock("a"), w.Dock("b"), Qt::Horizontal);
+		QTRY_VERIFY(!w.Dock("b")->isFloating() && w.Beside());
+		im->resizeDocks({ w.Dock("a"), w.Dock("b") }, { 200, 250 }, Qt::Horizontal);
+		QTest::qWait(50);
+		const string layout = w.GetPanelLayout();
+		const QRect a = w.Dock("a")->geometry(), b = w.Dock("b")->geometry();
+
+		w.Dock("a")->close();								// and back, as with its button in the strip
+		QTest::qWait(20);
+		w.Dock("a")->show();
+		QTRY_VERIFY(w.Beside());
+		w.ShowAllPanels();
+		QTRY_VERIFY(w.Below());
+		QVERIFY(abs(w.Dock("a")->width() - 300) <= 1 && abs(w.Dock("a")->height() - w.Dock("b")->height()) <= 5);
+		QVERIFY(w.SetPanelLayout(layout));
+		QCOMPARE(w.Dock("a")->geometry(), a);
+		QCOMPARE(w.Dock("b")->geometry(), b);
+		w.SetVisible(false);
+
+		Win next(layout);
+		QVERIFY(next.fits);
+		QVERIFY(next.Open());
+		QTRY_VERIFY(next.Beside());
+		QCOMPARE(next.Dock("a")->width(), a.width());
+		QCOMPARE(next.Dock("b")->width(), b.width());
 	}
 
 	void layoutReturnsInNewWindow_data()
@@ -2622,7 +2764,7 @@ private Q_SLOTS:
 			QVERIFY2(!w.InTree(), qPrintable(QString::number(n)));
 			left |= w.mImpl->focusWidget() != w.widget;
 			QTest::keyClick(w.Window(), Qt::Key_A);
-			if (w.mImpl->focusWidget() == w.mImpl->content) w.widget->setFocus();	// it keeps Tab for WED
+			if (w.mImpl->focusWidget() == w.mImpl->content) w.widget->setFocus();	// this one keeps Tab, see key_result
 		}
 		QVERIFY(left);
 		QCOMPARE(w.field->text(), QString());
