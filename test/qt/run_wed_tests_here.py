@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs WEDQtTest on the display that is there, for CI on the Mac and on Linux. By hand on Linux use run_wed_tests.py, which has displays of its own.
+"""Runs WEDQtTest on the display that is there, for CI and on Windows. By hand on Linux use run_wed_tests.py, which has displays of its own.
 
 usage: run_wed_tests_here.py <program> [tests]
 
@@ -7,8 +7,18 @@ A test that hangs, blocks the main thread or crashes ends only itself: this says
 tests after it. A test in which three rows do that loses its other rows.
 Prints what the program prints, with one FAIL! line for each of these, so run_test.sh can read and count them. TIME_LIMIT is for all together, in seconds. This
 stops a minute earlier, so that run_test.sh doesn't stop it first where there is a timeout.
+
+On Windows the tests run in parts (TakePart in WEDQtTest.cpp), JOBS of PARTS at the same time, each on a desktop of its own that nobody sees. What a part prints
+comes when it is over. All desktops have the same clipboard, so the tests that use it are all in the first part; the user's is overwritten. The part "alone" comes last.
 """
-import glob, json, os, queue, re, shutil, signal, subprocess, sys, tempfile, threading, time
+import concurrent.futures, glob, json, os, queue, re, shutil, signal, subprocess, sys, tempfile, threading, time
+
+WINDOWS = sys.platform == "win32"
+if WINDOWS:
+    import windows_desktop
+    from windows_desktop import one_starts
+else:
+    one_starts = threading.Lock()
 
 LOOK, STOP = [int(s) for s in os.environ.get("SILENCE", "105,135").split(",")]      # seconds without a line. The program's own limit is 120, and it says more.
 RESTARTS = 15
@@ -16,7 +26,12 @@ OPTIONS = ["-v1"]               # says which test begins. Behind the tests: the 
 if sys.platform == "darwin":
     OPTIONS.append("-nocrashhandler")       # Qt's own calls lldb, which may ask for a password. macOS writes a report anyway.
 
+here = threading.local()        # for the thread of a part: its desktop, and what it has said
+
 def say(text):
+    if hasattr(here, "said"):
+        here.said.append(text)
+        return
     sys.stdout.write(text + "\n")
     sys.stdout.flush()
 
@@ -79,20 +94,43 @@ def stack_of_crash(since):
     say("HANG: %s %s" % (report.get("exception"), report.get("asi", "")))
     frames([f.get("symbol", "?") for f in report["threads"][report["faultingThread"]]["frames"]])
 
-def ask(program, *args):
+def ask(program, *args, part=None):
     """The lines that the program answers. It runs no test for this."""
     try:
-        done = subprocess.run([program] + list(args), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=20, check=True)          # less than the minute that is left at the end
-        return done.stdout.decode("utf-8", "surrogateescape").splitlines()
+        with one_starts:
+            p = subprocess.Popen([program] + list(args), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, env=dict(os.environ, **({"WEDQTTEST_PART": part} if part else {})))
+        try:
+            answer = p.communicate(timeout=20)[0]                   # less than the minute that is left at the end
+        finally:
+            p.kill()
+        if p.returncode:
+            raise subprocess.CalledProcessError(p.returncode, args)
+        return answer.decode("utf-8", "surrogateescape").splitlines()
     except (OSError, subprocess.SubprocessError) as e:
         say("FAIL!  : the program doesn't answer %s: %s" % (" ".join(args), e))
         return []
 
+def tests_of(program, part=None):
+    """As [class, name]"""
+    return [line.split("::") for line in ask(program, "--list", part=part) if "::" in line]
+
+def start(args):
+    env = dict(os.environ, WEDQTTEST_SAY_ROWS="1")
+    if WINDOWS:
+        p = windows_desktop.Program(args, env, here.desktop)
+        return p, p.kill
+    p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, preexec_fn=os.setpgrp, env=env)
+    def kill():
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    return p, kill
+
 def run(program, tests, end):
     """Returns the test and the row that ended the program, None if it came to its end, and its exit code."""
     since = time.time()
-    p = subprocess.Popen([program] + tests + OPTIONS, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, preexec_fn=os.setpgrp,
-                         env=dict(os.environ, WEDQTTEST_SAY_ROWS="1"))
+    p, kill = start([program] + tests + OPTIONS)
     lines = queue.Queue()
     def read():
         for line in p.stdout:
@@ -133,10 +171,7 @@ def run(program, tests, end):
             stopped = True
             break
     if stopped:
-        try:
-            os.killpg(p.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+        kill()
     code = p.wait()
     if finished and not stopped:
         if crashed or code < 0 or code and not failed:
@@ -159,18 +194,11 @@ def rows_after(program, tests, test, row):
     rows = [line[len(start):] for line in ask(program, test, "-datatags") if line.startswith(start)]
     return ["%s:%s" % (test, r) for r in rows[rows.index(row) + 1:]] if row in rows else None
 
-def main():
-    program, wanted = os.path.abspath(sys.argv[1]), sys.argv[2:]
-    end = time.monotonic() + float(os.environ.get("TIME_LIMIT", 3000)) - 60
-    all_tests = [line.split("::") for line in ask(program, "--list")]
-    if not all_tests:
-        return 1
-    unknown = [t for t in wanted if t not in [name for _, name in all_tests]]
-    if unknown:
-        sys.exit("FAIL!  : no test has the name " + ", ".join(unknown))
+def run_all(program, all_tests, end):
+    """These tests, as [class, name], and whether all is well."""
     bad, starts = False, 0
     for tests in ("WEDTests", "RunningWEDTests"):                   # in processes of their own
-        todo = [name for c, name in all_tests if c == tests and (not wanted or name in wanted)]
+        todo = [name for c, name in all_tests if c == tests]
         ended_by = []
         while todo:
             starts += 1
@@ -196,7 +224,55 @@ def main():
             if todo and (time.monotonic() > end or starts > RESTARTS):
                 say("FAIL!  : NOT RUN: %s and what is after it, %d in all" % (todo[0], len(todo)))
                 break
-    return 1 if bad else 0
+    return not bad
+
+def run_part(program, name, tests, end):
+    """In a thread of its own. Returns whether all is well, and prints what the part has said."""
+    began, here.said, good = time.monotonic(), [], False
+    try:
+        here.desktop = windows_desktop.Desktop("WEDQtTest-" + name)
+        with tempfile.TemporaryDirectory(prefix="WEDQtTest-", dir=os.path.dirname(program), ignore_cleanup_errors=True) as folder:       # WED writes its log beside itself
+            for f in [program] + glob.glob(os.path.join(glob.escape(os.path.dirname(program)), "*.dll")):
+                os.link(f, os.path.join(folder, os.path.basename(f)))
+            good = run_all(os.path.join(folder, os.path.basename(program)), tests, end)
+        here.desktop.close()
+    except Exception as e:
+        say("FAIL!  : part %s: %r" % (name, e))
+        good = False
+    with printing:
+        said = here.__dict__.pop("said")
+        say("\n".join(said + ["PART   : %s with %d tests took %d s%s" % (name, len(tests), time.monotonic() - began, "" if good else ", and not all is well")]))
+    return good
+
+printing = threading.Lock()
+
+def run_parts(program, all_tests, wanted, end):
+    jobs = int(os.environ.get("JOBS", os.cpu_count() or 1))
+    count = int(os.environ.get("PARTS", 4 * jobs))                  # more than run at the same time, so that none of the places is empty for long at the end
+    os.environ.setdefault("LP_NUM_THREADS", "0")                    # else Mesa starts a thread for each core in each program
+    names = ["%d/%d" % (n, count) for n in range(1, count + 1)] + ["alone"]
+    parts = {n: [t for t in tests_of(program, part=n) if not wanted or t[1] in wanted] for n in names}
+    if sorted(t for p in parts.values() for t in p) != sorted(t for t in all_tests if not wanted or t[1] in wanted):
+        say("FAIL!  : the parts together don't have each test once")
+        return False
+    with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+        good = list(pool.map(lambda n: run_part(program, n.replace("/", "of"), parts[n], end), [n for n in names[:-1] if parts[n]]))
+    with concurrent.futures.ThreadPoolExecutor(1) as pool:
+        good += pool.map(lambda n: run_part(program, n, parts[n], end), [n for n in names[-1:] if parts[n]])
+    return all(good)
+
+def main():
+    program, wanted = os.path.abspath(sys.argv[1]), sys.argv[2:]
+    end = time.monotonic() + float(os.environ.get("TIME_LIMIT", 3000)) - 60
+    all_tests = tests_of(program)
+    if not all_tests:
+        return 1
+    unknown = [t for t in wanted if t not in [name for _, name in all_tests]]
+    if unknown:
+        sys.exit("FAIL!  : no test has the name " + ", ".join(unknown))
+    if WINDOWS:
+        return 0 if run_parts(program, all_tests, wanted, end) else 1
+    return 0 if run_all(program, [t for t in all_tests if not wanted or t[1] in wanted], end) else 1
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:

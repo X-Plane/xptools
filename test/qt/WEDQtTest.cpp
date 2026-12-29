@@ -1,9 +1,9 @@
 // Tests on Qt that need all of WED, as src/GUI can't be built without it. WEDTests has windows of its own; RunningWEDTests
 // runs inside WED itself, started by its own main. The program does the first, then starts itself with --wed for the second.
 // With WEDQTTEST_TIMES=1 bigHierarchy also prints how long the whole window takes for 50000 objects.
-// With --list it prints the names of all tests, for run_wed_tests_here.py, which goes on after one that hangs or crashes.
-// With WEDQTTEST_PART=2/3 it runs the second of three parts, see TakePart. run_wed_tests.py runs all parts, side by side.
-// A test that measures how long something takes can't run beside others: name it in TakePart.
+// With --list it prints the names of all tests, or of the part's, for run_wed_tests_here.py, which goes on after one that hangs or crashes.
+// With WEDQTTEST_PART=2/3 it runs the second of three parts, see TakePart. run_wed_tests.py and, on Windows, run_wed_tests_here.py run all parts, side by side.
+// A test that measures how long something takes can't run beside others: name it in TakePart. One that uses the clipboard: in kUseClipboard.
 
 // HAS_GATEWAY comes from XDefs.h, which moc doesn't read: with #if round a whole test, moc leaves it out and it never runs. Put it inside.
 #if HAS_GATEWAY
@@ -390,6 +390,22 @@ static QPushButton *	Button(QWidget * dialog, const QString& text)
 	return nullptr;
 }
 
+// All that change or read the clipboard. On Windows the parts have desktops of their own, but one clipboard, so TakePart gives all of these to the first part.
+static const QStringList kUseClipboard = { "aboutText", "editMenuInRename", "everyShortcutWithEmptySelection", "everyShortcutWithWrongSelection", "numbersAsTyped", "textFieldGetsEditCommands", "treeDeletes" };
+
+// Fails a test that has changed it and isn't named there. Paste alone isn't seen.
+static void		CheckClipboard(bool begins)
+{
+#if IBM
+	static DWORD before;
+	if (begins) before = GetClipboardSequenceNumber();
+	DWORD owner = 0;
+	GetWindowThreadProcessId(GetClipboardOwner(), &owner);
+	if (!begins && owner == GetCurrentProcessId() && GetClipboardSequenceNumber() != before && !kUseClipboard.contains(QTest::currentTestFunction()))
+		QFAIL("uses the clipboard, so name it in kUseClipboard");
+#endif
+}
+
 // QTest says which test begins, but not which row. For run_wed_tests_here.py.
 static void		SayRow(void)
 {
@@ -422,11 +438,12 @@ class WEDTests : public QObject {
 
 private Q_SLOTS:
 
-	void init()	{ SayRow(); }
+	void init()	{ SayRow(); CheckClipboard(true); }
 	void cleanup()
 	{
 		GUI_SetPixelScale(1);
 		QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		CheckClipboard(false);
 	}
 
 	void stateResetEachFrame()
@@ -3439,6 +3456,7 @@ private Q_SLOTS:
 	void init()
 	{
 		SayRow();
+		CheckClipboard(true);
 		mWatchdog.start(120000);
 		SetDefaultWindow(800, 500);
 		sSavePrompts = 0;
@@ -3490,6 +3508,7 @@ private Q_SLOTS:
 		DeleteNewScenery();
 		GUI_SetPrefString("qt", "document_panels", "");
 		QTRY_COMPARE(Windows(), vector<XWinQtImpl *>{ ImplOf(mStart) });
+		CheckClipboard(false);
 	}
 
 	void nothingIsOpenAfterTheTest_data()						// each one looks at what cleanup has left of the one before
@@ -24853,7 +24872,9 @@ static bool	TakePart(bool run[2], QStringList args[2])
 			{
 				functions << key;
 				const bool alone = measure_time.contains(function);
-				if (part == "alone" ? alone : !alone && shared++ % of == which - 1) mine << key;
+				if (alone)												{ if (part == "alone") mine << key; }
+				else if (IBM && kUseClipboard.contains(function))		{ if (which == 1) mine << key; }
+				else if (which && shared++ % of == which - 1)			mine << key;
 			}
 			if (!mine.contains(key)) continue;
 			options << name;
@@ -24882,8 +24903,14 @@ int main(int argc, char ** argv)
 		return CrashWED(argc, argv);
 	if (argc == 2 && !strcmp(argv[1], "--list"))
 	{
-		for (const QMetaObject * tests : { &WEDTests::staticMetaObject, &RunningWEDTests::staticMetaObject })
-			for (const QString& name : TestsOf(*tests)) printf("%s::%s\n", tests->className(), qPrintable(name));
+		bool run[2] = { true, true };
+		QStringList args[2] = { { argv[0] }, { argv[0] } };
+		if (!TakePart(run, args)) return 1;
+		for (int c = 0; c < 2; ++c)
+		{
+			const QMetaObject& tests = c ? RunningWEDTests::staticMetaObject : WEDTests::staticMetaObject;
+			if (run[c]) for (const QString& name : args[c].size() > 1 ? args[c].mid(1) : TestsOf(tests)) printf("%s::%s\n", tests.className(), qPrintable(name));
+		}
 		return 0;
 	}
 

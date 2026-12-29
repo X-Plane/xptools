@@ -389,7 +389,7 @@ jobs:
         if: "!cancelled() && steps.wayland.outcome == 'success' && steps.build_xwinqttest.outcome == 'success'"
         env: { XDG_RUNTIME_DIR: "${{ runner.temp }}/wayland", WAYLAND_DISPLAY: wl-test, XWINQT_EXPECT_PLATFORM: wayland, LIBGL_ALWAYS_SOFTWARE: 1 }
         run: .github/scripts/run_test.sh XWinQtTest-wayland "$BUILD_DIR/XWinQtTest"
-      # The script goes on after a test that doesn't end or crashes. It stops a minute before TIME_LIMIT.
+      # The script goes on after a test that doesn't end or crashes. It stops a minute before TIME_LIMIT. On Windows it runs the tests in parts, side by side.
       - name: Run WEDQtTest on X11
         if: "!cancelled() && steps.x11.outcome == 'success' && steps.build_wedqttest.outcome == 'success'"
         env: { DISPLAY: ":77", QT_QPA_PLATFORM: xcb, LIBGL_ALWAYS_SOFTWARE: 1, TIME_LIMIT: 1200, PYTHONUNBUFFERED: 1 }
@@ -414,8 +414,8 @@ jobs:
         run: .github/scripts/run_test.sh XWinQtTest-windows "$BUILD_DIR/Release/XWinQtTest.exe"
       - name: Run WEDQtTest on Windows
         if: "!cancelled() && steps.mesa.outcome == 'success' && steps.build_wedqttest.outcome == 'success'"
-        env: { GALLIUM_DRIVER: llvmpipe, TIME_LIMIT: 3600 }      # an hour for all of it, as a stopgap
-        run: .github/scripts/run_test.sh WEDQtTest-windows "$BUILD_DIR/Release/WEDQtTest.exe"
+        env: { GALLIUM_DRIVER: llvmpipe, TIME_LIMIT: 1800, PYTHONUNBUFFERED: 1 }
+        run: .github/scripts/run_test.sh WEDQtTest-windows python test/qt/run_wed_tests_here.py "$BUILD_DIR/Release/WEDQtTest.exe"
 
       - name: Check that nothing needs a newer glibc than 2.35
         if: runner.os == 'Linux' && !cancelled() && steps.prepare.outcome == 'success'
