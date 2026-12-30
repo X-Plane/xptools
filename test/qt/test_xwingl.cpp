@@ -279,12 +279,14 @@ private Q_SLOTS:
 		mWatchdog.stop();
 		GUI_SetPixelScale(1);
 		QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-		QVERIFY(QTest::qWaitFor([]
+		const bool all_gone = QTest::qWaitFor([]
 		{
 			for (QWidget * w : QApplication::topLevelWidgets())
 				if (dynamic_cast<XWinQtImpl *>(w)) return false;
 			return true;
-		}));
+		});
+		XWinQtImpl::DeleteAll();				// else the tests after this one fail too
+		QVERIFY(all_gone);
 		XQt_MakeSharedCurrent();
 		QCOMPARE(glGetError(), GLenum(GL_NO_ERROR));
 	}

@@ -438,6 +438,9 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
 - **Tests that can hang use `WatchForHangs`** (`test/qt/XWinQtTest.h`), as a nested loop that never ends would stop all tests. It prints the windows, the focus and the stack, and runs the functions after it in a
   new process, on the Mac and Linux in place of the old one. The other rows of the function that hung are not run, and it says so. Give the timer `HANG_TIME`: a `QTRY_` that fails needs 15 s or more, and a shorter watchdog calls that a hang.
 
+- **Don't wait a fixed time for `Resized` after a panel was closed or shown.** Qt lays out in one round of posted events, and `ContentResized` sends the size in the next. `QTest::qWait(50)` ends after the
+  first round if that took 50 ms, as on a busy machine. If the panel is back by then, the XWin hears nothing, as its size is the one it knows. Wait for `sent_size` instead (`panelGoesWithTheWindow`).
+
 - **For Qt a floating panel is active too while its document is** (`QWidget::isActiveWindow` for a `Qt::Tool` window), so `QTest::qWaitForWindowActive` returns at once for it. The other way round only where Qt asks the system
   (`QPlatformWindow::isActive`): on Wayland and Windows the document counts as active while its panel has the focus, on X11 and the Mac it doesn't. To know who gets the keys, compare `QGuiApplication::focusWindow()` (`HasFocus` in `test/qt/WEDQtTest.cpp`). The system also answers late: a window that a test shows can
   become active only after the test has gone on, and if it is hidden again by then, no window may be active at all.

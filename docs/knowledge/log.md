@@ -385,3 +385,4 @@
 2026-12-30 | update | How to build and run with sanitizers; `test/qt/tsan_qt.c`, `tsan.supp`, `ubsan.supp` → gui-framework.md, decision 300
 2026-12-30 | fix | Downloads hand over with `std::atomic`, not `volatile` → wed-network-and-filecache.md
 2026-12-30 | fix | A compressed DDS with a side of 8 pixels or less no longer overflows its buffer → bitmap-texture-and-ddstool.md, punch list
+2026-12-30 | update | Tests: a fixed wait can end before `Resized` comes after a panel was closed; a window that a test leaves behind fails only that test → gui-framework.md
