@@ -152,6 +152,7 @@
 #include <private/qcore_mac_p.h>
 #endif
 #include <private/qhighdpiscaling_p.h>
+#include <private/qmainwindowlayout_p.h>
 #include <qpa/qplatformdrag.h>
 #include <qpa/qplatformwindow.h>
 #include <qpa/qwindowsysteminterface.h>
@@ -2183,6 +2184,28 @@ struct Mover {
 		QTest::qWait(400);								// Qt shows with an animation where it would go
 		Mouse(QEvent::MouseMove, to);
 		Mouse(QEvent::MouseButtonRelease, to);
+		Settle();
+	}
+	// The same without the mouse, for all systems: what QDockWidget has Qt's layout do in a drag
+	void	Move(QDockWidget * dock, const QPoint& to) const
+	{
+		QMainWindowLayout * layout = static_cast<QMainWindowLayout *>(p.im->layout());
+		p.im->NotePanels();
+		QLayoutItem * item = layout->unplug(dock, QDockWidgetPrivate::DragScope::Widget);
+		layout->hover(item, p.im->mapToGlobal(to));
+		QVERIFY(layout->plug(item));
+		QTRY_VERIFY_WITH_TIMEOUT(!layout->savedState.isValid(), 20000);		// the animation
+		p.im->AskToSettle();
+		Settle();
+	}
+	void	DoubleClick(QDockWidget * dock) const		// on its title. If it floats, that can be the system's
+	{
+		if (dock->isFloating())
+		{
+			QMouseEvent e(QEvent::NonClientAreaMouseButtonDblClick, QPointF(40, -8), dock->mapToGlobal(QPointF(40, -8)), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+			QCoreApplication::sendEvent(dock, &e);
+		}
+		else QTest::mouseDClick(dock, Qt::LeftButton, Qt::NoModifier, QPoint(40, 8));
 		Settle();
 	}
 	QPoint	Title(QDockWidget * dock) const			{ return dock->mapTo(p.im, QPoint(40, 8)); }
@@ -16779,6 +16802,92 @@ private Q_SLOTS:
 		}
 		VERIFY_PLACES(!dock->isFloating() && AreBeside(p.tree, p.properties) && stays->width() == (dock == p.tree ? max(keeps, p.Wanted()) : keeps));
 		VERIFY_PLACES(p.properties->width() == p.Wanted());		// docked beside another one once more, so they get what they need
+	}
+
+	void droppedBelowAnother_data()
+	{
+		QTest::addColumn<QString>("panel");
+		QTest::addColumn<QString>("target");
+		QTest::addRow("properties, hierarchy") << "properties" << "hierarchy";
+		QTest::addRow("hierarchy, properties") << "hierarchy" << "properties";
+		QTest::addRow("properties, library_preview") << "properties" << "library_preview";
+	}
+	void droppedBelowAnother()								// one that was as high as the window shares the height of the one above it, and no other panel gives any
+	{
+		QFETCH(QString, panel);
+		QFETCH(QString, target);
+		NEED_SCREEN(1750, 800);
+		GUI_SetPrefString("qt", "document_panels", "");
+		SetDefaultWindow(1600, 750);
+		Doc doc = NewDoc();
+		const Panels p(doc);
+		const Mover user{ p };
+		QTRY_VERIFY2(p.AtFirst(), qPrintable(p.Places()));
+		QDockWidget * dock = p.im->findChild<QDockWidget *>(panel), * other = p.im->findChild<QDockWidget *>(target), * column = dock == p.tree ? p.properties : p.tree;
+		const int all = p.im->content->height(), map = p.im->content->width(), wide = dock->width();
+		const int library = p.library->height() - 40;
+		p.im->resizeDocks({ p.library, p.preview }, { library, p.preview->height() + 40 }, Qt::Vertical);		// by the user
+		QTRY_COMPARE(p.library->height(), library);
+
+		user.Move(dock, user.Spot(dock, column, "left"));
+		VERIFY_PLACES(p.AllInside() && AreBeside(dock, column) && dock->height() == all && p.im->content->width() < map);
+		const int had = other->height();
+		user.Move(dock, user.Spot(dock, other, "below"));
+		VERIFY_PLACES(p.AllInside() && dock->x() == other->x() && dock->y() > other->geometry().bottom() && p.library->height() == library);
+		const double share = other == p.preview ? 0.5 / 0.9 : 0.5;		// of what the two were added with
+		VERIFY_PLACES(abs(dock->height() - had * share) <= 5 && abs(other->height() - had * (1 - share)) <= 5);
+		if (other != p.preview) VERIFY_PLACES(p.im->content->width() == map && dock->width() == wide);
+
+		// Dragged off, it has the size that it had there
+		const QSize docked = dock->size();
+		p.im->NotePanels();
+		QMainWindowLayout * layout = static_cast<QMainWindowLayout *>(p.im->layout());
+		QLayoutItem * item = layout->unplug(dock, QDockWidgetPrivate::DragScope::Widget);
+		layout->hover(item, p.im->mapToGlobal(p.im->content->geometry().center()));
+		layout->restore(QInternal::ClearSavedState);
+		p.im->AskToSettle();
+		user.Settle();
+		VERIFY_PLACES(dock->isFloating() && dock->width() == docked.width() && abs(dock->height() - docked.height()) <= 40);		// the system's title is outside of it
+	}
+
+	void dockedIntoTabs_data()
+	{
+		QTest::addColumn<QString>("how");
+		for (const char * how : { "double click", "button", "drop", "stored layout", "Restore Frames" }) QTest::newRow(how) << how;
+	}
+	void dockedIntoTabs()									// a panel that the user docks is in front of the others, a layout has its own one in front
+	{
+		QFETCH(QString, how);
+		GUI_SetPrefString("qt", "document_panels", "");
+		Doc doc = NewDoc();
+		const Panels p(doc);
+		const Mover user{ p };
+		auto in_front = [&](QDockWidget * dock) { return dock->widget()->isVisible() && p.im->tabifiedDockWidgets(p.tree).contains(p.properties) && !(dock == p.tree ? p.properties : p.tree)->widget()->isVisible(); };
+		p.im->tabifyDockWidget(p.tree, p.properties);
+		p.tree->raise();
+		QTRY_VERIFY(in_front(p.tree));
+		const string layout = doc.w->GetPanelLayout();
+		p.im->first_layout = p.im->saveState(XWinQtImpl::layout_version);
+		p.properties->raise();
+		QTRY_VERIFY(in_front(p.properties));
+		const int first = p.properties->width();
+		p.im->resizeDocks({ p.properties }, { first + 40 }, Qt::Horizontal);		// more than they want
+		QTRY_VERIFY(p.properties->width() > first);
+		const int width = p.properties->width(), map = p.im->content->width();
+
+		if (how == "button")	user.PressButton(p.properties);
+		else					user.DoubleClick(p.properties);
+		QVERIFY(p.properties->isFloating() && p.tree->widget()->isVisible());
+		const bool restored = how == "stored layout" || how == "Restore Frames";
+		if (how == "button")				user.PressButton(p.properties);
+		else if (how == "double click")		user.DoubleClick(p.properties);
+		else if (how == "drop")				user.Move(p.properties, p.tree->geometry().center());
+		else if (how == "stored layout")	QVERIFY(doc.w->SetPanelLayout(layout));
+		else								doc.w->DispatchHandleCommand(wed_RestorePanes);
+		QTRY_VERIFY(!p.properties->isFloating() && in_front(restored ? p.tree : p.properties));
+		QTest::qWait(50);									// nothing that comes later changes it
+		QVERIFY(in_front(restored ? p.tree : p.properties));
+		if (!restored) VERIFY_PLACES(p.properties->width() == width && p.im->content->width() == map);
 	}
 
 	void lowWindowKeepsItsHeight_data()

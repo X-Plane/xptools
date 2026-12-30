@@ -2252,3 +2252,21 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** the press comes a tick after the tool has begun. What if a person has opened a dialog or menu in between?
 - **Choice:** wait as long as something is busy, and after 10 seconds give up with `busy`, as for a tool that can't start. Without that limit the gesture would run at some later time, when the agent has long been told that it timed out.
 - **Reverse:** `limit` in `mouse` in `WED_MCPToolsMap.cpp`.
+
+## 330. A panel that the user docks into tabs is the front one (2026-12-31, hands-on check on the Mac)
+
+- **Question:** the properties are a tab with the hierarchy. A double click on their title makes them float, and a second one docks them again, but behind the hierarchy, as if they were gone. Only a drop brought them to the front: there Qt does it itself.
+- **Choice:** whoever docks a panel wants to see it, so it comes to the front each time, also after a double click or its button.
+- **Not for layouts:** a stored layout and Restore Frames bring back the tab that was in front. They forget the move first (`SettlePanels(true)`).
+- **Reverse:** the `raise()` in `SettleMove`.
+
+## 331. A panel that comes into a column and is too high for it shares the height of the one next to it (2026-12-31, hands-on check on the Mac)
+
+- **Question:** the properties are put beside the hierarchy and then below it again. Their table was then 101 high instead of 570. Why, and how high should they be?
+- **Cause, in Qt:** at a drop a panel gets the height that it had. If the others can't give that much, and beside another panel it was as high as the window, it gets its least height instead (`QDockAreaLayoutInfo::insertGap`),
+  and all others give the same for it. Dragged off from there, the window is as small: Qt gives it the docked size.
+- **Choice:** in that case only, the panel shares the height of the one next to it, in the proportion that both were added with. So hierarchy and properties are as in a new window. All others in the column keep their heights. `ShareHeight`, called by `SettleMove`.
+- **Between two panels** the higher one gives. If the new one was as low before, the user wanted it so, and it stays.
+- **Not chosen:** the height from before it left. That would have to be noted for longer than one move, as it has been beside the other one since then.
+- **If the one next to it is low,** both are: the properties below the preview get 5/9 of its height.
+- **Reverse:** `ShareHeight` and its two uses in `SettleMove`.

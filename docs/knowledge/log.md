@@ -389,3 +389,5 @@
 2026-12-30 | fix | A file whose world, selection or choices are missing or renamed counts as damaged, and `set_properties` refuses to rename them; an agent's gesture waits for a person's dialog → wed-object-model.md, wed-mcp.md, decisions 320 and 321
 2026-12-30 | update | For an agent a cell or row that would open a list, a sign editor or a file dialog opens nothing (`XWin::IsSynthetic`); the properties and the texture editor in phase 2 → wed-mcp.md
 2026-12-30 | update | Tests: a fixed wait can end before `Resized` comes after a panel was closed; a window that a test leaves behind fails only that test → gui-framework.md
+2026-12-31 | fix | A panel that is docked into tabs by a double click or its button comes to the front, as after a drop → gui-framework.md, decision 330
+2026-12-31 | fix | A panel dropped into a column where its height doesn't fit shares that of the one next to it, instead of Qt's least height → gui-framework.md, decision 331
