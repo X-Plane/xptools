@@ -5,6 +5,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMouseEvent>
+#include <QScopedValueRollback>
 #include <QShortcut>
 #include <QSortFilterProxyModel>
 #include <QStandardItemModel>
@@ -68,6 +69,7 @@ public:
 	SearchList(QLineEdit * search) : mSearch(search) { }
 
 	bool	plain = false;				// the double-click: doubleClicked comes for each button and with any key held
+	bool	in_key = false;				// one is being handled right now
 
 	void	keyboardSearch(const QString& text) override			// Qt would select the next row that begins with it
 	{
@@ -77,6 +79,11 @@ public:
 	}
 
 protected:
+	void	keyPressEvent(QKeyEvent * e) override
+	{
+		QScopedValueRollback now(in_key, true);
+		QTreeView::keyPressEvent(e);
+	}
 	void	mouseDoubleClickEvent(QMouseEvent * e) override
 	{
 		plain = e->button() == Qt::LeftButton && e->modifiers() == Qt::NoModifier;
@@ -185,6 +192,11 @@ void	WED_SearchTable::Select(const vector<int>& rows)
 	if (rows.empty()) return;
 	mList->selectionModel()->setCurrentIndex(mFilter->mapFromSource(mRows->index(rows[0], 0)), QItemSelectionModel::NoUpdate);
 	mList->scrollTo(mList->currentIndex());
+}
+
+bool	WED_SearchTable::IsInKey(void) const
+{
+	return static_cast<SearchList *>(mList)->in_key;
 }
 
 void	WED_SearchTable::Mark(const vector<int>& rows)

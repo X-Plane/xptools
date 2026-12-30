@@ -29,6 +29,7 @@
 
 #include "WED_MCPTools.h"
 #include "WED_MCPDocJson.h"
+#include "WED_MCPHeadless.h"
 #include "WED_Document.h"
 #include "WED_DocumentWindow.h"
 #include "WED_StartWindow.h"
@@ -36,6 +37,7 @@
 #include "WED_Map.h"
 #include "WED_MapToolNew.h"
 #include "WED_Thing.h"
+#include "GUI_Application.h"
 #include "GUI_Window.h"
 #include "GUI_Defs.h"
 #include "IGIS.h"
@@ -160,8 +162,8 @@ static void	make_image(int w, int h, const vector<unsigned char>& rgba_bottom_up
 	}
 }
 
-// For what a tool does later: the user can have closed the document since. Then this answers the call.
-static bool	is_open(WED_MCPCall& call, WED_Document * doc)
+// For what a tool does later: the user can have closed the document since. The second one then answers the call.
+static bool	is_open(WED_Document * doc)
 {
 	for(int n = 0; n < WED_StartWindow::CountOpenDocuments(); ++n)
 	{
@@ -169,6 +171,12 @@ static bool	is_open(WED_MCPCall& call, WED_Document * doc)
 		WED_StartWindow::GetNthOpenDocument(n, d, w, p);
 		if (d == doc) return true;
 	}
+	return false;
+}
+
+static bool	is_open(WED_MCPCall& call, WED_Document * doc)
+{
+	if (is_open(doc)) return true;
 	call.Error("closed", "The document was closed meanwhile.");
 	return false;
 }
@@ -461,6 +469,39 @@ struct	synth_step {
 	int x, y;		// window GL coordinates
 };
 
+// A gesture that goes on over several server ticks. However it ends, the button gets released: after a press all commands of WED wait for that.
+struct	synth_gesture {
+	WED_Document *			doc;
+	WED_DocumentWindow *	win;
+	int						button;
+	GUI_KeyFlags			flags;
+	synth_step				last = { GUI_Window::synth_up, 0, 0 };
+	std::shared_ptr<void>	busy;		// From the press to the release a close waits, as with the real mouse. No native panel can be open at its end: dialogs of others are answered while a job is current
+
+	synth_gesture(WED_Document * d, WED_DocumentWindow * w, int b, GUI_KeyFlags f) : doc(d), win(w), button(b), flags(f) { }
+	synth_gesture(const synth_gesture&) = delete;
+	~synth_gesture()
+	{
+		if (busy)
+		{
+			if (is_open(doc))	Send({ GUI_Window::synth_up, last.x, last.y });
+			else				gApplication->EndDefer();
+		}
+		GUI_Pane::SetModifiersOverride(false);
+	}
+	void	Send(const synth_step& s)
+	{
+		last = s;
+		GUI_Pane::SetModifiersOverride(true, flags);
+		if (s.kind == GUI_Window::synth_down)	busy = XWin::HoldBusy();
+		if (s.kind != GUI_Window::synth_up)		{ win->SynthMouse(s.kind, s.x, s.y, button); return; }
+		// This also runs the commands that the user has given meanwhile. If one closes the document, it's the user who gets asked.
+		WED_MCPHeadless_Install(false);
+		win->SynthMouse(s.kind, s.x, s.y, button);
+		busy.reset();
+	}
+};
+
 static bool	parse_modifiers(WED_MCPCall& call, const Json::Value& args, GUI_KeyFlags& flags)
 {
 	flags = 0;
@@ -611,22 +652,16 @@ static void	mouse(WED_MCPCall& call, const Json::Value& args)
 	// One event per server tick, so each one is fully handled (and the map redraws) before the next - and the job
 	// holds the queue for the whole gesture, so nothing else runs mid-drag.
 	win->FocusChain(1);
-	GUI_Pane::SetModifiersOverride(true, flags);
 	WED_MCPCall c(call);
-	std::shared_ptr<int> next = std::make_shared<int>(0);
-	WED_MCP_RunLater([c, script, next, win, doc, package, button, flags]() mutable {
-		if (!is_open(c, doc))
-		{
-			GUI_Pane::SetModifiersOverride(false);
-			return true;
-		}
-		const synth_step& s = script[(*next)++];
-		GUI_Pane::SetModifiersOverride(true, flags);
-		win->SynthMouse(s.kind, s.x, s.y, button);
-		if (*next < script.size())
+	std::shared_ptr<synth_gesture> gesture = std::make_shared<synth_gesture>(doc, win, button, flags);
+	WED_MCP_RunLater([c, script, next = 0, gesture, win, doc, package]() mutable {
+		if (!is_open(c, doc)) return true;
+		gesture->Send(script[next++]);
+		if (next < script.size())
 			return false;
-		GUI_Pane::SetModifiersOverride(false);
-		Json::Value r = WED_MCP_DocSummary(doc, win, package);
+		gesture.reset();
+		Json::Value r;
+		if (is_open(doc)) r = WED_MCP_DocSummary(doc, win, package);		// else the user had pressed Ctrl+W, and the release has run that
 		r["events"] = (int) script.size();
 		c.Reply(r);
 		return true;

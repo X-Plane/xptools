@@ -5,6 +5,7 @@
 #include "GUI_Defs.h"
 #include "AssertUtils.h"
 
+#include <QAbstractButton>
 #include <QAbstractEventDispatcher>
 #include <QAction>
 #include <QApplication>
@@ -22,6 +23,9 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QWindow>
+#include <algorithm>
+#include <utility>
+#include <private/qmainwindowlayout_p.h>
 
 // On Wayland, Qt moves a panel with a drag, so a nested event loop runs inside one of these events. Elsewhere this does no harm.
 class XWinQtDock : public QDockWidget {
@@ -32,10 +36,17 @@ public:
 protected:
 	bool	event(QEvent * e) override
 	{
+		if (e->type() == QEvent::MouseButtonPress || e->type() == QEvent::NonClientAreaMouseButtonPress) mImpl->NotePanels();		// a drag can begin
 		// A floating panel that is active for the first time. Qt would choose the first widget for Tab.
 		if (e->type() == QEvent::WindowActivate && QApplication::activeWindow() == this && !focusWidget() && takes_focus) takes_focus->setFocus(Qt::ActiveWindowFocusReason);
 		if (e->type() != QEvent::MouseMove || !(static_cast<QMouseEvent *>(e)->buttons() & Qt::LeftButton))
-			return QDockWidget::event(e);
+		{
+			if (!e->isInputEvent()) return QDockWidget::event(e);
+			XWinQtKeep keep(mImpl);
+			bool result = QDockWidget::event(e);
+			mImpl->AskToSettle();		// a drag that ends outside of the window makes no LayoutRequest
+			return result;
+		}
 		XWinQtKeep keep(mImpl);			// also keeps us, a child
 		XWinQtLoop running;
 		bool looped = false;
@@ -47,6 +58,7 @@ protected:
 			XQtKeyTracker::Get().Clear();					// Qt keeps its keys to itself
 			// Qt then grabs the mouse as if the drag only began, and the next click, wherever it is, would do no more than end that
 			if (QGuiApplication::platformName().startsWith("wayland")) releaseMouse();
+			mImpl->AskToSettle();
 		}
 		return result;
 	}
@@ -100,6 +112,7 @@ static bool	IsCovered(const QDockWidget * dock)
 void	XWinQtImpl::SettlePanels(bool restored)
 {
 	XWinQtKeep keep(this);
+	if (restored) moved = nullptr;			// all has the size that was stored
 	if (!owner) return;
 	for (const Panel& p : panels)
 		if (!IsCovered(p.dock)) p.dock->widget()->setVisible(true);		// first, as only then it can take the focus
@@ -121,7 +134,151 @@ void	XWinQtImpl::SettlePanels(bool restored)
 		if (IsCovered(p.dock)) p.dock->widget()->setVisible(false);
 }
 
-void	XWin::AddPanel(const char * id, const char * title, int side, int width, QWidget * widget, double share, const char * behind)
+// Qt's own layout. While a panel is dragged, and until it has arrived, it keeps a copy of the state from before, and sets no sizes.
+static QMainWindowLayout *	LayoutOf(XWinQtImpl * im)
+{
+	return static_cast<QMainWindowLayout *>(im->layout());
+}
+
+// Where a docked panel ends up, also if it is still on its way there. Empty for one behind another tab.
+static QRect	PlaceOf(XWinQtImpl * im, QDockWidget * dock)
+{
+	const QMainWindowLayoutState& state = LayoutOf(im)->layoutState;
+	const QList<int> path = state.indexOf(dock);
+	return dock->isHidden() || dock->isFloating() || path.isEmpty() ? QRect() : state.itemRect(path);
+}
+
+static bool	ShareColumn(const QRect& a, const QRect& b)		{ return a.left() <= b.right() && b.left() <= a.right(); }
+static bool	AreBeside(const QRect& a, const QRect& b)		{ return !ShareColumn(a, b) && a.top() <= b.bottom() && b.top() <= a.bottom(); }
+
+void	XWinQtImpl::NotePanels(void)
+{
+	if (LayoutOf(this)->savedState.isValid()) return;		// in a drag
+	for (Panel& p : panels)
+	{
+		QRect at = PlaceOf(this, p.dock);
+		for (QDockWidget * tab : tabifiedDockWidgets(p.dock))
+			if (at.isEmpty()) at = PlaceOf(this, tab);
+		p.area_before = at.isEmpty() ? Qt::NoDockWidgetArea : dockWidgetArea(p.dock);
+		if (!at.isEmpty()) p.before = at;					// else it keeps the last one it had
+	}
+}
+
+void	XWinQtImpl::AskToSettle(void)
+{
+	if (moved) QCoreApplication::postEvent(this, new QEvent(QEvent::LayoutRequest));
+}
+
+// Qt gives a panel that is dropped beside another one half of that one's width, and what a panel leaves to the one beside it. Here all panels keep their widths
+// and the map gives or gets the difference.
+void	XWinQtImpl::SettleMove(void)
+{
+	if (!owner || !moved || LayoutOf(this)->savedState.isValid()) return;
+	QDockWidget * const dock = std::exchange(moved, nullptr);
+	QDockAreaLayout& area = LayoutOf(this)->layoutState.dockAreaLayout;
+	auto width_of = [&](Qt::DockWidgetArea side)
+	{
+		const QDockAreaLayoutInfo& info = area.docks[side == Qt::LeftDockWidgetArea ? QInternal::LeftDock : QInternal::RightDock];
+		return info.isEmpty() ? 0 : info.rect.width();
+	};
+	const int all = width_of(Qt::LeftDockWidgetArea) + area.centralWidgetRect.width() + width_of(Qt::RightDockWidgetArea);
+	const bool at_left = !dock->isFloating() && dockWidgetArea(dock) == Qt::LeftDockWidgetArea;
+	const Qt::DockWidgetArea sides[2] = { at_left ? Qt::RightDockWidgetArea : Qt::LeftDockWidgetArea, at_left ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea };	// its own one last: it gets what the other leaves
+	for (Qt::DockWidgetArea side : sides)
+	{
+		struct Place { const Panel * p; QRect at; int width; };
+		vector<Place> places;
+		int arrived = -1;
+		for (const Panel& p : panels)
+		{
+			const QRect at = dockWidgetArea(p.dock) == side ? PlaceOf(this, p.dock) : QRect();
+			if (at.isEmpty()) continue;
+			int width = p.before.isValid() ? p.before.width() : at.width();
+			bool tab = false;
+			for (const Panel& other : panels)				// as a tab it takes the width of those that were there
+				if (p.dock == dock && !other.dock->isHidden() && tabifiedDockWidgets(dock).contains(other.dock))
+				{
+					tab = true;
+					if (other.before.isValid()) width = other.before.width();
+				}
+			if (p.dock == dock && !tab) arrived = int(places.size());
+			places.push_back({ &p, at, width });
+		}
+
+		bool beside = false;
+		if (arrived >= 0)
+			for (size_t n = 0; n < places.size(); ++n)
+			{
+				Place& a = places[arrived], & b = places[n];
+				if (!AreBeside(a.at, b.at)) continue;
+				beside = true;
+				if (a.p->area_before == side && b.p->area_before == side && AreBeside(a.p->before, b.p->before)) continue;		// they were before, so these widths are the user's
+				for (Place * place : { &a, &b })
+					if (place->p->keeps_width) place->width = max(place->width, place->p->width);
+			}
+
+		// What lies above or below several columns follows them
+		auto spans = [&](const Place& place)
+		{
+			for (const Place& a : places)
+				for (const Place& b : places)
+					if (ShareColumn(place.at, a.at) && ShareColumn(place.at, b.at) && !ShareColumn(a.at, b.at)) return true;
+			return false;
+		};
+		// One width for each column. Who was there says it, not who arrives.
+		vector<Place> columns;
+		for (size_t n = 0; n < places.size(); ++n)
+		{
+			Place column = places[n];
+			if (spans(column)) continue;
+			bool others = false;
+			for (size_t a = 0; a < places.size(); ++a)
+			{
+				if (a == n || int(a) == arrived || !ShareColumn(places[a].at, column.at) || spans(places[a])) continue;
+				column.width = others || int(n) != arrived ? min(column.width, places[a].width) : places[a].width;
+				others = true;
+			}
+			if (int(n) == arrived && !others && !beside) continue;		// alone at its side: as Qt has it
+			columns.push_back(column);
+		}
+
+		if (beside)
+		{
+			// The map gives down to its least width, then the others, and at last the one that keeps its width
+			int over = content->minimumWidth() + width_of(sides[0]) - all - area.sep;
+			vector<Place *> row;
+			for (Place& c : columns)
+				if (c.p->dock == dock || AreBeside(c.at, places[arrived].at))
+				{
+					bool counted = false;
+					for (const Place * r : row) counted |= ShareColumn(r->at, c.at);
+					if (!counted) over += c.width + area.sep;
+					row.push_back(&c);
+				}
+			for (int pass = 0; pass < 3; ++pass)			// 0: what the one that keeps its width has more than it needs
+				for (Place * c : row)
+				{
+					if (over <= 0 || c->p->keeps_width != (pass != 1)) continue;
+					const int least = pass ? c->p->dock->minimumSizeHint().width() : c->p->width;
+					const int gives = max(0, min(over, c->width - least));
+					for (Place * r : row)
+						if (r != c && ShareColumn(r->at, c->at)) r->width -= gives;
+					c->width -= gives;
+					over -= gives;
+				}
+		}
+
+		// Qt adds up a row at each of its panels, and the last one says how wide the side is
+		std::stable_partition(columns.begin(), columns.end(), [&](const Place& c) { return arrived < 0 || (c.p->dock != dock && !AreBeside(c.at, places[arrived].at)); });
+		QList<QDockWidget *> docks;
+		QList<int> widths;
+		for (const Place& c : columns) { docks << c.p->dock; widths << max(1, c.width); }
+		resizeDocks(docks, widths, Qt::Horizontal);
+	}
+	PanelsChanged();
+}
+
+void	XWin::AddPanel(const char * id, const char * title, int side, int width, QWidget * widget, double share, const char * behind, bool keeps_width)
 {
 	XWinQtImpl * im = mImpl;
 	XWinQtKeep keep(im);				// the windows become active and inactive in here, and the XWin hears that
@@ -148,6 +305,14 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 	};
 	QObject::connect(dock, &QDockWidget::topLevelChanged, dock, constrain);
 	constrain(false);
+	QObject::connect(dock, &QDockWidget::topLevelChanged, im, [im, dock](bool floating)
+	{
+		if (floating) im->NotePanels();		// still as they were. In a drag they were noted at the press
+		im->moved = dock;
+		im->AskToSettle();
+	});
+	if (QAbstractButton * button = dock->findChild<QAbstractButton *>("qt_dockwidget_floatbutton"))
+		QObject::connect(button, &QAbstractButton::pressed, im, [im] { im->NotePanels(); });
 	im->addDockWidget(area, dock);
 	dock->show();						// now, as a hidden one gets no room
 	if (front)
@@ -159,7 +324,7 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 		QObject::connect(im, &QMainWindow::tabifiedDockWidgetActivated, im, [im] { im->SettlePanels(); });		// now, before the next key
 	// For what comes without a LayoutRequest to the window, see event()
 	QObject::connect(dock, &QDockWidget::visibilityChanged, im, [im] { im->SettlePanels(); }, Qt::QueuedConnection);
-	im->panels.push_back({ dock, im->AddPanelButton(dock), width ? width : dock->sizeHint().width(), share, front != nullptr });
+	im->panels.push_back({ dock, im->AddPanelButton(dock), width ? width : dock->sizeHint().width(), share, front != nullptr, keeps_width });
 	im->SizePanels();
 	im->PanelsChanged();
 	im->first_layout = im->saveState(XWinQtImpl::layout_version);

@@ -286,17 +286,17 @@ void	ObjDraw8(const XObj8& obj, float dist, ObjDrawFuncs10_t * funcs, void * ref
 					// const_cast<vector<int>&>(obj.indices).clear();   // dont free idx, yet. line drawing code still needs these in RAM
 					// const_cast<vector<int>&>(obj.indices).shrink_to_fit();
 					}
-					const char * vert_ptr = nullptr;                        // offset into VBO
+					const size_t vert_ptr = 0;                              // offset into VBO
 #else  // XOBJ8_USE_VBO
-					const char * vert_ptr = (const char *) obj.geo_tri.get(0);             // position in RAM
+					const size_t vert_ptr = (size_t) obj.geo_tri.get(0);                   // position in RAM
 #endif
-					glVertexPointer			(3, VBO_VEC_FMT,           VBO_STRIDE, vert_ptr                 );	CHECK_GL_ERR
+					glVertexPointer			(3, VBO_VEC_FMT,           VBO_STRIDE, (void *) vert_ptr                   );	CHECK_GL_ERR
 			#if VBO_10b_NRML
-					glNormalPointer			(	GL_INT_2_10_10_10_REV, VBO_STRIDE, vert_ptr + VBO_OFFS1 + 2 );	CHECK_GL_ERR
+					glNormalPointer			(	GL_INT_2_10_10_10_REV, VBO_STRIDE, (void *) (vert_ptr + VBO_OFFS1 + 2) );	CHECK_GL_ERR
 			#else		                                               // yes - we're leaving 2 bytes unused and go for aligned loads instead
-					glNormalPointer			(	VBO_VEC_FMT,           VBO_STRIDE, vert_ptr + VBO_OFFS1     );	CHECK_GL_ERR
+					glNormalPointer			(	VBO_VEC_FMT,           VBO_STRIDE, (void *) (vert_ptr + VBO_OFFS1)     );	CHECK_GL_ERR
 			#endif
-					funcs->TexCoordPointer_f(2, VBO_ST_FMT,			   VBO_STRIDE, vert_ptr + VBO_OFFS2, ref);	CHECK_GL_ERR
+					funcs->TexCoordPointer_f(2, VBO_ST_FMT,			   VBO_STRIDE, (void *) (vert_ptr + VBO_OFFS2), ref);	CHECK_GL_ERR
 
 //                  thats how it can be done with normalized ints for the st coordinates, but needs writing & loading shaders
 //					glVertexAttribPointer(0, 2, GL_SHORT,              GL_FALSE, VBO_STRIDE, vert_ptr             );

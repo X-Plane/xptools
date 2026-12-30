@@ -176,6 +176,12 @@ void			WED_Archive::AbortCommand(void)
 	mUndoMgr->AbortCommand();
 }
 
+void			WED_Archive::JoinWalk(void)
+{
+	DebugAssert(mUndoMgr != NULL);
+	mUndoMgr->JoinWalk();
+}
+
 bool			WED_Archive::IsCommandOpen(void) const
 {
 	return mUndoMgr != NULL && mUndoMgr->IsCommandOpen();

@@ -31,7 +31,7 @@
 // NOTE: we could store no turd for created objs
 
 WED_UndoLayer::WED_UndoLayer(WED_Archive * inArchive, const string& inName, const char * inFile, int inLine) :
-	mArchive(inArchive), mName(inName), mChangeMask(0), mFile(inFile), mLine(inLine)
+	mArchive(inArchive), mName(inName), mChangeMask(0), mFile(inFile), mLine(inLine), mIsWalk(false)
 {
 	mStorage = new WED_FastBufferGroup;
 }
@@ -136,6 +136,13 @@ void	WED_UndoLayer::ObjectDestroyed(WED_Persistent * inObject)
 		mObjects.insert(ObjInfoMap::value_type(inObject->GetID(), info));
 	}
 
+}
+
+int		WED_UndoLayer::GetOnlyChanged(const char * the_class) const
+{
+	if (mObjects.size() != 1) return 0;
+	const ObjInfo& only = mObjects.begin()->second;
+	return only.op == op_Changed && strcmp(only.the_class, the_class) == 0 ? only.id : 0;
 }
 
 void	WED_UndoLayer::Execute(void)

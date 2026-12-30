@@ -19,19 +19,13 @@
 #endif
 #include <errno.h>
 
-int atomic_load(volatile int * a) { return *a; }
-void atomic_store(volatile int * a, int v) { *a = v; }
-
-
-
-
-static volatile int s_stall_seconds = 30, s_answer_seconds = 180, s_connect_seconds = 60;
+static std::atomic<int> s_stall_seconds = 30, s_answer_seconds = 180, s_connect_seconds = 60;
 
 void	curl_http_get_file::set_timeouts(int stall_seconds, int answer_seconds, int connect_seconds)
 {
-	atomic_store(&s_stall_seconds, stall_seconds);
-	atomic_store(&s_answer_seconds, answer_seconds);
-	atomic_store(&s_connect_seconds, connect_seconds);
+	s_stall_seconds = stall_seconds;
+	s_answer_seconds = answer_seconds;
+	s_connect_seconds = connect_seconds;
 }
 
 void	UTL_http_encode_url(string& io_url)
@@ -129,7 +123,7 @@ curl_http_get_file::curl_http_get_file(
 				
 curl_http_get_file::~curl_http_get_file()
 {
-	atomic_store(&m_halt,1);
+	m_halt = 1;
 
 	#if IBM
 	WaitForSingleObject(m_thread,INFINITE);
@@ -147,13 +141,13 @@ float		curl_http_get_file::get_progress(void)
 
 bool	curl_http_get_file::is_done(void)
 {
-	return atomic_load(&m_status) != in_progress;
+	return m_status != in_progress;
 }
 
 bool	curl_http_get_file::is_ok(void)
 {
 	DebugAssert(m_status != in_progress);
-	return atomic_load(&m_status) == done_OK;
+	return m_status == done_OK;
 }
 
 bool	curl_http_get_file::is_net_fail(void)
@@ -226,7 +220,7 @@ int			curl_http_get_file::progress_cb(void* ptr, double TotalToDownload, double 
 {
 	curl_http_get_file * me = (curl_http_get_file *) ptr;
 
-	if(atomic_load(&me->m_halt))
+	if(me->m_halt)
 		return 1;
 
 	time_t now = time(NULL);
@@ -240,7 +234,7 @@ int			curl_http_get_file::progress_cb(void* ptr, double TotalToDownload, double 
 		me->m_last_ul_amount = NowUploaded;
 		me->m_last_data_time = now;
 	}
-	else if(now - me->m_last_data_time > atomic_load(all_sent ? &s_answer_seconds : &s_stall_seconds))
+	else if(now - me->m_last_data_time > (all_sent ? s_answer_seconds : s_stall_seconds))
 	{
 		return 1;
 	}
@@ -304,7 +298,7 @@ curl_http_get_file::thread_proc(void * param)
 	curl_easy_setopt(curl, CURLOPT_VERBOSE, 1);
 #endif	
 //	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 0);
-	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, (long) atomic_load(&s_connect_seconds));	// curl doesn't call progress_cb while it connects
+	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, (long) s_connect_seconds);	// curl doesn't call progress_cb while it connects
 
 	if(!me->m_post.empty())
 		curl_easy_setopt(curl, CURLOPT_POSTFIELDS, me->m_post.c_str());
@@ -318,7 +312,7 @@ curl_http_get_file::thread_proc(void * param)
 		curl_easy_setopt(curl, CURLOPT_READFUNCTION, read_cb);
 		curl_easy_setopt(curl, CURLOPT_READDATA, param);
 		curl_easy_setopt(curl, CURLOPT_INFILESIZE, me->m_put.size());
-		curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, (long) atomic_load(&s_stall_seconds));
+		curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, (long) s_stall_seconds);
 	}
 	
 	CURLcode res = curl_easy_perform(curl);
@@ -329,7 +323,8 @@ curl_http_get_file::thread_proc(void * param)
 #endif
 	
 	// A note on thread safety: we need to ensure that writes to memory of our error code or data go out BEFORE
-	// we flip the bit to say we are done.  So we use
+	// we flip the bit to say we are done.  So m_status is atomic, and nothing of ours is written after it.
+
 	// A bit of a hack: if the callback kills us, just call it a time-out - it either means the host thread lost 
 	// patience or we timed out.
 	if(res == CURLE_ABORTED_BY_CALLBACK)
@@ -338,7 +333,7 @@ curl_http_get_file::thread_proc(void * param)
 	if(res != CURLE_OK)
 	{
 		me->m_errcode = res;
-		atomic_store(&me->m_status, done_error);
+		me->m_status = done_error;
 	}
 	else
 	{
@@ -353,14 +348,14 @@ curl_http_get_file::thread_proc(void * param)
 			DebugAssert(http_code != 0);
 			
 			me->m_errcode = http_code;
-			atomic_store(&me->m_status, done_error);
+			me->m_status = done_error;
 		}
 		else
 		{
 			if(me->m_dest_buffer)
 			{
 				me->m_dest_buffer->swap(me->m_dl_buffer);
-				atomic_store(&me->m_status, done_OK);
+				me->m_status = done_OK;
 			}
 			else
 			{
@@ -378,7 +373,7 @@ curl_http_get_file::thread_proc(void * param)
 					}
 					fclose(fi);
 				}
-				atomic_store(&me->m_status, me->m_errcode == 0 ? done_OK : done_error);
+				me->m_status = me->m_errcode == 0 ? done_OK : done_error;
 			
 			}
 		}

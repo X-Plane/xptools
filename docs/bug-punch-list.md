@@ -109,18 +109,6 @@ In DSFTool, commands in a wrong order (a point without a `BEGIN_WINDING`, `END_S
 WED's import tells about lines with missing or bad numbers, DSFTool doesn't. A definition without a name is ignored by both, so later objects or polygons get the wrong one. A parameter of `BEGIN_POLYGON` above 65535 loses its upper bits.
 See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#dsftool-and-the-dsf2text-format-srcdsftools).
 
-### Writing a compressed DDS overflows its buffer if a side is 8 pixels or less
-Priority: medium. An existing .dds is lost when DDSTool crashes on an image with a side of 8 pixels or less: the output
-file is emptied first (`:1823`).
-`WriteBitmapToDDS_MT` (`src/Utils/BitmapUtils.cpp:1837`) allocates 1.5 times the size of the top level, but every smaller
-mip level needs at least one whole 4x4 block. 8x8 as DXT1 needs 56 bytes and gets 48. The mip loop (`:1869`) writes past the
-end. DDSTool then crashes always or sometimes (signal 11, in XGrinder "error code 11"), for example with 4x4, 8x8, 16x8,
-4x1024 and 1024x4, with DXT1, 3 and 5; from 16 pixels per side it is fine. The source image
-isn't touched. Reproduced on macOS 2026-12-24, also with builds from before the Qt port; since aad8d7aa4 (2022). WED's orthophoto export calls the same function with sides from 4 to 2048 (`WED_OrthoExport.cpp:373`), so
-a very small or narrow orthophoto tile could end WED (from source, not tried). Fix: add up
-`squish::GetStorageRequirements` over all levels, and write to a temporary file.
-See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md#dds-writing-writebitmaptodds_mt).
-
 ### DDSTool `--pre_mips` with `--png2dxt*` reads past the buffer
 Since `fc875f39f` this path no longer calls `MakeMipmapStackFromImage`; `WriteBitmapToDDS_MT`
 with a null filter walks off the end.
@@ -233,6 +221,12 @@ Linux distro and a clean macOS install.
 See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#tls--certificates).
 
 ## Low priority
+
+### List of problems: dragging over the rows makes an undo step for each
+
+`src/WEDCore/WED_ValidateList.qt.cpp`. Qt changes the selection at each row that the mouse passes, and each change is a "Select Invalid". The
+hierarchy waits for the release instead (`Settle` in `WED_HierarchyPanel.qt.cpp`). Keys are joined to one step, clicks are one each on purpose.
+Found by reading. → [wed-validation.md](knowledge/wed-validation.md)
 
 ### What an export leaves out without a word
 From source, 2026-12-29, not tried.
@@ -411,13 +405,6 @@ Seen 2026-12-29 in a test: the user's layout has the tree behind the library, a 
 for the height that it had before the layout was restored, so the row can lie below what is in view. Selecting again corrects it. By default the tree is in view all the time.
 Fix direction: `WED_HierarchyPanel::Reveal` once more when the tree is shown, if something was selected while it was covered.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel).
-
-### Walking through the list of problems, or the hierarchy, with the arrow keys fills the undo list
-In the results of a validation each arrow key selects the objects of the next row, and each is an undo step of its own ("Select Invalid"). `WED_UndoMgr` keeps 100 steps, so a walk through a
-long list pushes the user's real edits out of undo. A search does the same: each letter that hides some of the selected rows is such a step. Found in review, 2026-12-26. 
-In the hierarchy each press of an arrow key, and each letter that jumps to a name, is a "Change Selection"; only a held key is one step (decision 132 of the Qt port). The old pane was worse, there each repeat was one.
-A fix for both: `WED_UndoMgr` joins a step that only changes the selection with the one before it, if that did only that too. Undo then goes back to the selection from before the walk. Best together with part 9 of the Qt port.
-See [wed-validation.md](knowledge/wed-validation.md#the-results-list-stays-open-while-the-user-edits) and [wed-ui-panes.md](knowledge/wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel).
 
 ### Text tables share their double-click state
 The last click in `GUI_TextTable::CellMouseDown` is a function static shared by every text table.

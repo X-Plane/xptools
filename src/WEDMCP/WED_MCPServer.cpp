@@ -39,6 +39,7 @@
 
 #include <condition_variable>
 #include <deque>
+#include <map>
 #include <mutex>
 
 /*
@@ -90,7 +91,6 @@ struct	WED_MCPJob {
 	// Main-thread only
 	bool						replied = false;	// result is there, but the agent doesn't have it yet
 	int							alert_seq = 0;
-	vector<long long>			cache_keys;		// per open document, for the read-only check
 };
 
 typedef std::shared_ptr<WED_MCPJob>	job_ptr;
@@ -114,7 +114,7 @@ private:
 	void	HandlePost(const httplib::Request& req, httplib::Response& res);
 	Json::Value	CallTool(const Json::Value& params, const Json::Value& id);
 	bool	IsSafePoint(void) const;
-	void	SnapshotCacheKeys(vector<long long>& keys) const;
+	std::map<WED_Document *, long long>	CacheKeys(void) const;		// of the open documents
 	void	DeliverResult(void);
 	void	EnterTool(void)		{ mInHandler = true;	WED_MCPHeadless_Install(true); }
 	void	LeaveTool(void)		{ mInHandler = false;	WED_MCPHeadless_Install(false); }
@@ -344,6 +344,7 @@ void	WED_MCPServer::Stop(void)
 		}
 		mQueue.clear();
 	}
+	mContinuations.clear();			// a gesture releases its button
 	if (mCurrent)
 	{
 		if (!mCurrent->replied)
@@ -499,15 +500,16 @@ bool	WED_MCPServer::IsSafePoint(void) const
 	return true;
 }
 
-void	WED_MCPServer::SnapshotCacheKeys(vector<long long>& keys) const
+std::map<WED_Document *, long long>	WED_MCPServer::CacheKeys(void) const
 {
-	keys.clear();
+	std::map<WED_Document *, long long> keys;
 	for(int n = 0; n < WED_StartWindow::CountOpenDocuments(); ++n)
 	{
 		WED_Document * d; WED_DocumentWindow * w; string p;
 		WED_StartWindow::GetNthOpenDocument(n, d, w, p);
-		keys.push_back(d->GetArchive()->CacheKey());
+		keys[d] = d->GetArchive()->CacheKey();
 	}
+	return keys;
 }
 
 void	WED_MCPServer::TimerFired(void)
@@ -561,13 +563,21 @@ void	WED_MCPServer::TimerFired(void)
 
 	mCurrent = job;
 	job->alert_seq = WED_MCPHeadless_NextSeq();
-	if (job->tool->read_only)
-		SnapshotCacheKeys(job->cache_keys);
+	std::map<WED_Document *, long long> before;
+	if (job->tool->read_only) before = CacheKeys();
 
 	WED_MCPCall call(job);
 	EnterTool();
 	job->tool->handler(call, job->args);
 	LeaveTool();
+	// A WED bug, not an agent error. Not after what the tool does later: a person can edit or close a document while it waits.
+	if (job->tool->read_only)
+		for (auto& [doc, key] : CacheKeys())
+			if (before.count(doc) && before[doc] != key)
+			{
+				LOG_MSG("E/MCP read-only tool %s changed a document\n", job->tool->name);
+				DebugAssert(!"MCP read-only tool changed a document");
+			}
 	GUI_Timer::Start(TIMER_INTERVAL);
 }
 
@@ -578,20 +588,10 @@ void	WED_MCPServer::FinishJob(WED_MCPJob * job, const Json::Value& result)
 	{
 		WED_Document * d; WED_DocumentWindow * w; string p;
 		WED_StartWindow::GetNthOpenDocument(n, d, w, p);
-		if (d->GetUndoMgr()->IsCommandOpen())
+		if (d->GetUndoMgr()->IsCommandOpen() && !XWin::IsBusy())		// else a person drags something, while the tool has waited
 		{
 			LOG_MSG("E/MCP tool %s left an undo command open in %s\n", job->tool->name, p.c_str());
 			DebugAssert(!"MCP tool left an undo command open");
-		}
-	}
-	if (job->tool->read_only)
-	{
-		vector<long long> keys;
-		SnapshotCacheKeys(keys);
-		if (keys != job->cache_keys)
-		{
-			LOG_MSG("E/MCP read-only tool %s changed a document\n", job->tool->name);
-			DebugAssert(!"MCP read-only tool changed a document");
 		}
 	}
 

@@ -3,6 +3,7 @@
 // With WEDQTTEST_TIMES=1 bigHierarchy also prints how long the whole window takes for 50000 objects.
 // With --list it prints the names of all tests, or of the part's, for run_wed_tests_here.py, which goes on after one that hangs or crashes.
 // With WEDQTTEST_PART=2/3 it runs the second of three parts, see TakePart. run_wed_tests.py and, on Windows, run_wed_tests_here.py run all parts, side by side.
+// On the Mac WEDQTTEST_BARS=over gives RunningWEDTests the scroll bars of a trackpad, and =beside those of a mouse, whatever is connected.
 // A test that measures how long something takes can't run beside others: name it in TakePart. One that uses the clipboard: in kUseClipboard.
 
 // HAS_GATEWAY comes from XDefs.h, which moc doesn't read: with #if round a whole test, moc leaves it out and it never runs. Put it inside.
@@ -156,6 +157,7 @@
 #include <qpa/qwindowsysteminterface.h>
 
 extern FILE * gLogFile;
+extern int kDefaultDocSize[4];
 
 // Qt's own looks every 50 ms, and nearly every test waits like this several times. The time limits stay, but by the clock: Qt counts its looks,
 // and on the Mac one of 5 ms takes 32, so two waits that fail would reach the watchdog.
@@ -372,6 +374,22 @@ static QModelIndex	Row(QWidget * dialog, const QString& text, int column = 0)	//
 	for (int row = 0; row < rows->rowCount(); ++row)
 		if (rows->index(row, column).data().toString() == text) return rows->index(row, column);
 	return QModelIndex();
+}
+
+// The part of it that a click reaches. With only a trackpad the Mac's scroll bars lie over the view after it has scrolled, and take the clicks there until they have faded.
+static QRect	Uncovered(const QAbstractItemView * view, const QRect& in)
+{
+	QRect free = view->viewport()->rect();
+	for (const QScrollBar * bar : { view->horizontalScrollBar(), view->verticalScrollBar() })
+	{
+		if (!bar->isVisible()) continue;
+		const QPoint at = view->viewport()->mapFromGlobal(bar->mapToGlobal(QPoint(0, 0)));
+		if (bar->orientation() == Qt::Horizontal)	free.setBottom(min(free.bottom(), at.y() - 1));
+		else										free.setRight(min(free.right(), at.x() - 1));
+	}
+	if (!(in & free).isEmpty()) return in & free;
+	QTest::qFail("nothing of it is in view and beside the scroll bars, so a click would go elsewhere", __FILE__, __LINE__);
+	return QRect(-1000, -1000, 1, 1);
 }
 
 static void	ClickRow(QWidget * dialog, const QString& text, Qt::KeyboardModifiers m = Qt::NoModifier, int column = 0)
@@ -1495,6 +1513,7 @@ private Q_SLOTS:
 #include "WED_ObjPlacement.h"
 #include "WED_RampPosition.h"
 #include "WED_TowerViewpoint.h"
+#include "WED_FastBuffer.h"
 #include "WED_ResourceMgr.h"
 #include "WED_OrthoExport.h"
 #include "WED_PropertyEdit.h"
@@ -1692,7 +1711,14 @@ struct MCP {
 			httplib::Result res = client.Post("/mcp", body, "application/json");
 			return res ? res->body : string();
 		});
-		if (!QTest::qWaitFor([&] { return answer.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }, 40000)) WED_MCP_Stop();
+		// Not qWaitFor: on the Mac Qt can lose its timers in processEvents(), and a dialog that opens from there would have none
+		const QDeadlineTimer limit(40000);
+		QEventLoop loop;
+		QTimer check;
+		QObject::connect(&check, &QTimer::timeout, [&] { if (limit.hasExpired() || answer.wait_for(std::chrono::seconds(0)) == std::future_status::ready) loop.quit(); });
+		check.start(5);
+		loop.exec();
+		if (answer.wait_for(std::chrono::seconds(0)) != std::future_status::ready) WED_MCP_Stop();
 		Json::Value json;
 		std::istringstream(answer.get()) >> json;
 		return json["result"];
@@ -2045,7 +2071,7 @@ struct Hierarchy {
 	QPoint		At(const string& name, int column = 0) const		// in the window
 	{
 		list->scrollTo(Row(name, column));
-		return list->viewport()->mapTo(ImplOf(doc.w), list->visualRect(Row(name, column)).center());
+		return list->viewport()->mapTo(ImplOf(doc.w), Uncovered(list, list->visualRect(Row(name, column))).center());
 	}
 	void		Click(const string& name, int column = 0, Qt::KeyboardModifiers m = Qt::NoModifier, Qt::MouseButton button = Qt::LeftButton) const
 	{
@@ -2066,7 +2092,7 @@ struct Hierarchy {
 	void		Edit(int id) const					// selects it too
 	{
 		list->scrollTo(model->Find(id));
-		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, list->viewport()->mapTo(ImplOf(doc.w), list->visualRect(model->Find(id)).center()));
+		QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, list->viewport()->mapTo(ImplOf(doc.w), Uncovered(list, list->visualRect(model->Find(id))).center()));
 		QTest::keyClick(doc.Window(), APL ? Qt::Key_Return : Qt::Key_F2);
 		QVERIFY(Editor());
 	}
@@ -2138,6 +2164,48 @@ struct Panels {
 	}
 };
 
+// Moves panels as a user does
+struct Mover {
+	const Panels&	p;
+	void	Mouse(QEvent::Type type, const QPoint& at) const
+	{
+		QWindow * w = p.im->windowHandle();
+		QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(w, at, w->mapToGlobal(at), type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,
+			type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, type);
+		QTest::qWait(20);
+	}
+	// Until all have their widths. On a busy computer Qt's animation alone can take half a second, and before SettleMove the widths are those of Qt.
+	void	Settle(void) const						{ QTRY_VERIFY_WITH_TIMEOUT(!p.im->moved, 20000); }
+	void	Drag(const QPoint& from, const QPoint& to) const
+	{
+		Mouse(QEvent::MouseButtonPress, from);
+		for (int n = 1; n <= 10; ++n) Mouse(QEvent::MouseMove, from + (to - from) * n / 10);
+		QTest::qWait(400);								// Qt shows with an animation where it would go
+		Mouse(QEvent::MouseMove, to);
+		Mouse(QEvent::MouseButtonRelease, to);
+		Settle();
+	}
+	QPoint	Title(QDockWidget * dock) const			{ return dock->mapTo(p.im, QPoint(40, 8)); }
+	void	PressButton(QDockWidget * dock) const		// the one in its title
+	{
+		QTest::mouseClick(dock->findChild<QAbstractButton *>("qt_dockwidget_floatbutton"), Qt::LeftButton);
+		Settle();
+	}
+	// At the left or right edge of a panel, or at its lower one. The hierarchy and the properties fill the whole side if the other one is taken out.
+	QPoint	Spot(QDockWidget * dock, QDockWidget * target, const QString& edge) const
+	{
+		QRect at = target->geometry();
+		if ((dock == p.tree && target == p.properties) || (dock == p.properties && target == p.tree)) at |= dock->geometry();
+		if (edge == "below") return QPoint(at.center().x(), p.im->content->geometry().bottom() - 12);
+		return QPoint(edge == "left" ? at.left() + 12 : at.right() - 12, at.center().y());
+	}
+};
+static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
+{
+	const QRect a = left->geometry(), b = right->geometry();
+	return a.right() < b.left() && a.top() <= b.bottom() && b.top() <= a.bottom();
+}
+
 // On the Mac what is picked from a list blinks before QComboBox::hidePopup closes it
 struct Blinking : QProxyStyle {
 	int	styleHint(StyleHint h, const QStyleOption * o, const QWidget * w, QStyleHintReturn * r) const override { return h == SH_Menu_FlashTriggeredItem ? 1 : QProxyStyle::styleHint(h, o, w, r); }
@@ -2192,9 +2260,9 @@ template<class View> struct EditorsIn {
 		cell.initFrom(table);
 		cell.widget = table;
 		cell.rect = table->visualRect(at);
-		if (!at.data(Qt::CheckStateRole).isValid()) return table->viewport()->mapTo(table->window(), (cell.rect & table->viewport()->rect()).center());
+		if (!at.data(Qt::CheckStateRole).isValid()) return table->viewport()->mapTo(table->window(), Uncovered(table, cell.rect).center());
 		cell.features |= QStyleOptionViewItem::HasCheckIndicator;
-		return table->viewport()->mapTo(table->window(), table->style()->subElementRect(QStyle::SE_ItemViewItemCheckIndicator, &cell, table).center());
+		return table->viewport()->mapTo(table->window(), Uncovered(table, table->style()->subElementRect(QStyle::SE_ItemViewItemCheckIndicator, &cell, table)).center());
 	}
 
 	// The box of a choice, and its list, which is a popup
@@ -2242,7 +2310,7 @@ template<class View> struct EditorsIn {
 	{
 		QListWidget * list = Ticks();
 		list->scrollToItem(TickItem(name));
-		const QRect row = list->visualItemRect(TickItem(name));
+		const QRect row = Uncovered(list, list->visualItemRect(TickItem(name)));
 		return list->viewport()->mapTo(List(), QPoint(box ? row.left() + 10 : row.right() - 5, row.center().y()));
 	}
 	void		Tick(const char * name, bool box = false, Qt::KeyboardModifiers m = Qt::NoModifier) const	{ QTest::mouseClick(List()->windowHandle(), Qt::LeftButton, m, TickAt(name, box)); }
@@ -11124,6 +11192,36 @@ private Q_SLOTS:
 		QCOMPARE(first, other);
 	}
 
+	void facadeStartsWithoutGarbage()						// a wall that says nothing about a slope got one, or not, at random
+	{
+		alignas(fac_info_t) unsigned char memory[sizeof(fac_info_t)];
+		for (volatile unsigned char& c : memory) c = 0xFF;
+		fac_info_t * fac = new (memory) fac_info_t;
+		unsigned char slope;
+		memcpy(&slope, &fac->tex_correct_slope, 1);
+		fac->~fac_info_t();
+		QCOMPARE(int(slope), 0);
+	}
+
+	void undoBuffersAreAligned()							// they are in the same memory as what is written to them, of any length
+	{
+		WED_FastBufferGroup group;
+		vector<pair<WED_FastBuffer *, QByteArray> > written;
+		for (int n = 0; n < 500; ++n)
+		{
+			written.push_back({ group.MakeNewBuffer(), QByteArray(1 + n * 7 % 1500, char(n)) });
+			QCOMPARE(reinterpret_cast<uintptr_t>(written.back().first) % alignof(WED_FastBuffer), uintptr_t(0));
+			written.back().first->WriteBulk(written.back().second.constData(), written.back().second.size(), false);
+		}
+		for (auto& [buffer, bytes] : written)
+		{
+			QByteArray read(bytes.size(), 0);
+			buffer->ResetRead();
+			buffer->ReadBulk(read.data(), read.size(), false);
+			QVERIFY(read == bytes);
+		}
+	}
+
 	void manyMissingFilesAreAdded()							// WED spreads the looks for them, but leaves none out
 	{
 		const int count = 1000;
@@ -12990,7 +13088,7 @@ private Q_SLOTS:
 		expected.sort();
 		QCOMPARE(found, expected);
 		QCOMPARE(QDir(dir.path()).entryList(QDir::Files), QStringList("in.dsf"));
-		const QByteArray text = ReadAll(dir.filePath("text/out").toStdString());
+		const QByteArray text = ReadAll(dir.filePath("text/out").toStdString()).replace("\r\n", "\n");		// it is a text file, so Windows writes both
 		for (int n = 0; n < 2; ++n)
 		{
 			QCOMPARE(ReadAll(dir.filePath("text/out." + files[n] + ".raw").toStdString()), QByteArray(30, char(n + 1)));
@@ -13003,7 +13101,7 @@ private Q_SLOTS:
 		QVERIFY(QDir(dir.path()).mkpath("again"));
 		in[0] = back.data();
 		QVERIFY(DSF2Text(in, 1, dir.filePath("again/out").toUtf8()));
-		const QByteArray again = ReadAll(dir.filePath("again/out").toStdString());
+		const QByteArray again = ReadAll(dir.filePath("again/out").toStdString()).replace("\r\n", "\n");
 		QVERIFY2(again.contains("RASTER_DEF " + first + "\nRASTER_DEF " + second + "\n"), again);
 		for (int n = 0; n < 2; ++n)
 			QCOMPARE(ReadAll(dir.filePath("again/out." + files[n] + ".raw").toStdString()), QByteArray(30, char(n + 1)));
@@ -13170,9 +13268,12 @@ private Q_SLOTS:
 	{
 		gApplication->MenuPicked(doc.w, wed_ImportGateway);
 		QPointer<QDialog> dialog = ShownDialog();
-		if (!dialog || !dialog->isModal() || !QTest::qWaitForWindowFocused(dialog)) return nullptr;		// "Active" is true while its parent is
+		if (!dialog || !dialog->isModal()) return nullptr;
+		// First the list: reading it can block the main thread for longer than the wait for the focus lasts, and what the system has sent is still unread then.
+		if (!QTest::qWaitFor([&] { return dialog && Shown(dialog) == "airports"; }, 30000)) return nullptr;
+		if (!QTest::qWaitForWindowFocused(dialog)) return nullptr;		// "Active" is true while its parent is
 		AllowSingleClicks(dialog);
-		return QTest::qWaitFor([&] { return dialog && Shown(dialog) == "airports"; }, 30000) ? dialog.data() : nullptr;
+		return dialog;
 	}
 	static void	Choose(QDialog * dialog, const QStringList& ids)		// with a search for all of them
 	{
@@ -13728,7 +13829,7 @@ private Q_SLOTS:
 		gApplication->MenuPicked(doc.w, wed_ImportGateway);
 		QPointer<QDialog> dialog = ShownDialog();
 		QVERIFY(dialog && QTest::qWaitForWindowFocused(dialog));
-		QTRY_VERIFY(asked.contains("XGWF"));
+		QTRY_VERIFY_WITH_TIMEOUT(asked.contains("XGWF"), 30000);				// the list is read before, see ImportFromGateway
 		QPushButton * skip = Button(dialog, "Skip");
 		QVERIFY(skip && skip->isEnabled() && !Button(dialog, "Back")->isEnabled());
 		QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);				// may have been meant for the page before
@@ -16292,6 +16393,10 @@ private Q_SLOTS:
 		if (IBM && early) QSKIP("NOT TESTED: here QWindow::geometry() is what Windows says, so a made-up size reaches no widget, and the real one is no news for Qt then");
 		GUI_SetPrefString("qt", "document_panels", "");
 		auto fills = [](const Doc& doc) { const XWinQtImpl * im = ImplOf(doc.w); return im->isMaximized() && im->width() >= im->screen()->availableGeometry().width() - 2; };
+		// Smaller than any screen: a Mac doesn't tell a window that fills its room anyway that it isn't maximized any more, as for AppKit it still is
+		const auto back = qScopeGuard([width = kDefaultDocSize[2], height = kDefaultDocSize[3]] { kDefaultDocSize[2] = width; kDefaultDocSize[3] = height; });
+		kDefaultDocSize[2] = 800;
+		kDefaultDocSize[3] = 500;
 		SetDefaultWindow(0, 0);
 		Doc doc = NewDoc();
 		QTRY_VERIFY(fills(doc));
@@ -16496,9 +16601,146 @@ private Q_SLOTS:
 		OpenStored(doc, 300, 750, 200, 375, nullptr, true);
 		if (QTest::currentTestFailed()) return;
 		const Panels p(doc);
-		QTRY_VERIFY(p.im->isMaximized() && p.im->width() >= p.im->screen()->availableGeometry().width() - 2);
+		QTRY_VERIFY2(p.im->isMaximized() && p.im->width() >= p.im->screen()->availableGeometry().width() - 2, qPrintable(p.Places()));
 		QTest::qWait(100);
 		VERIFY_PLACES(p.AllInside() && p.properties->width() == width);
+	}
+
+	void droppedBesideAnother_data()
+	{
+		QTest::addColumn<int>("width");
+		QTest::addColumn<QString>("panel");
+		QTest::addColumn<QString>("target");
+		QTest::addColumn<QString>("edge");
+		for (int width : { 1750, 1050 })
+		{
+			auto row = [&](const char * panel, const char * target, const char * edge) { QTest::addRow("%s, %s of %s, %d", panel, edge, target, width) << width << panel << target << edge; };
+			row("properties", "hierarchy", "left");
+			row("properties", "hierarchy", "right");
+			row("properties", "library", "left");
+			row("properties", "library", "right");
+			row("hierarchy", "properties", "left");
+			row("hierarchy", "properties", "right");
+		}
+	}
+	void droppedBesideAnother()								// the properties get what they need, the other one keeps its width, and the map pays
+	{
+		QFETCH(int, width);
+		QFETCH(QString, panel);
+		QFETCH(QString, target);
+		QFETCH(QString, edge);
+		if (QGuiApplication::platformName() != "xcb") QSKIP("NOT TESTED: elsewhere the system moves the panel, see detachedBesideAnother");
+		NEED_SCREEN(1750, 800);
+		GUI_SetPrefString("qt", "document_panels", "");
+		SetDefaultWindow(width, 700);
+		Doc doc = NewDoc();
+		QTest::qWait(300);
+		QList<int> made;
+		{
+			const Panels p(doc);
+			const Mover user{ p };
+			VERIFY_PLACES(p.AtFirst());
+			QDockWidget * dock = p.im->findChild<QDockWidget *>(panel), * other = p.im->findChild<QDockWidget *>(target);
+			const int all = p.im->width(), before = other->width(), map = p.im->content->width();
+			user.Drag(user.Title(dock), user.Spot(dock, other, edge));
+			VERIFY_PLACES(p.AllInside() && (edge == "left" ? AreBeside(dock, other) : AreBeside(other, dock)));
+			VERIFY_PLACES(p.im->width() == all);
+			const int content = p.im->content->width();
+			if (width == 1750)
+			{
+				VERIFY_PLACES(p.properties->width() >= p.Wanted() && p.TabsInView());
+				VERIFY_PLACES(abs(other->width() - before) <= 1);
+				VERIFY_PLACES(content < map);
+			}
+			else if (target != "library")					// the map goes down to its least width, then the other one to what it can't do without
+			{
+				QDockWidget * gives = dock == p.properties ? other : dock;
+				VERIFY_PLACES(abs(content - p.im->content->minimumWidth()) <= 1 && abs(gives->width() - gives->minimumSizeHint().width()) <= 1);
+				VERIFY_PLACES(p.properties->width() > gives->width() * 3);
+			}
+			else VERIFY_PLACES(abs(content - p.im->content->minimumWidth()) <= 1);
+
+			// The line between them stays where the user puts it
+			QDockWidget * left = edge == "left" ? dock : other, * right = edge == "left" ? other : dock;
+			const int moved = p.properties == left ? -60 : 60, was = p.properties->width();
+			const QPoint line((left->geometry().right() + right->x()) / 2, max(left->y(), right->y()) + 100);
+			user.Drag(line, line + QPoint(moved, 0));
+			VERIFY_PLACES(abs(p.properties->width() - (was - 60)) <= 3);
+			QCoreApplication::postEvent(p.im, new QEvent(QEvent::LayoutRequest));
+			QTest::qWait(50);
+			VERIFY_PLACES(abs(p.properties->width() - (was - 60)) <= 3);
+			for (QDockWidget * d : p.All()) made << d->width();
+		}
+		CloseAll();
+		Open(doc);
+		QTest::qWait(300);
+		QList<int> now;
+		for (QDockWidget * d : Panels(doc).All()) now << d->width();
+		QCOMPARE(now, made);
+	}
+
+	void detachedBesideAnother_data()
+	{
+		QTest::addColumn<QString>("panel");
+		QTest::addColumn<QString>("how");
+		for (const char * panel : { "properties", "hierarchy" })
+			for (const char * how : { "button", "drag off", "other side", "below", "tab", "old place" }) QTest::addRow("%s, %s", panel, how) << panel << how;
+	}
+	void detachedBesideAnother()							// the one that stays keeps its width, and the map gets the room
+	{
+		QFETCH(QString, panel);
+		QFETCH(QString, how);
+		if (how != "button" && QGuiApplication::platformName() != "xcb") QSKIP("NOT TESTED: elsewhere the system moves the panel");
+		NEED_SCREEN(1750, 800);
+		GUI_SetPrefString("qt", "document_panels", "");
+		SetDefaultWindow(1600, 600);
+		Doc doc = NewDoc();
+		const Panels p(doc);
+		const Mover user{ p };
+		QTest::qWait(300);
+		p.im->splitDockWidget(p.tree, p.properties, Qt::Horizontal);
+		p.im->resizeDocks({ p.tree, p.properties }, { 280, 250 }, Qt::Horizontal);		// narrower than the properties want
+		QTest::qWait(50);
+		VERIFY_PLACES(p.AllInside() && AreBeside(p.tree, p.properties) && p.tree->width() == 280 && p.properties->width() == 250);
+		QDockWidget * dock = panel == "properties" ? p.properties : p.tree, * stays = panel == "properties" ? p.tree : p.properties;
+		const int keeps = stays->width(), had = dock->width(), map = p.im->content->width(), library = p.library->width(), all = p.im->width();
+		const int line = p.im->style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent, nullptr, p.im);
+
+		if (how == "button")			user.PressButton(dock);
+		else if (how == "drag off")		user.Drag(user.Title(dock), QPoint(p.im->content->geometry().center().x(), 200));
+		else if (how == "other side")	user.Drag(user.Title(dock), user.Spot(dock, p.preview, "below"));
+		else if (how == "tab")			user.Drag(user.Title(dock), QPoint((p.tree->x() + p.properties->geometry().right()) / 2, stays->geometry().center().y()));
+		else if (how == "below")		user.Drag(user.Title(dock), user.Spot(dock, stays, "below"));
+		else
+		{
+			const QPoint from = user.Title(dock);
+			user.Mouse(QEvent::MouseButtonPress, from);
+			for (int n = 1; n <= 10; ++n) user.Mouse(QEvent::MouseMove, from - QPoint(n * 40, 0));		// out of it, over the map
+			QTest::qWait(400);
+			const QPoint back = panel == "properties" ? QPoint(p.im->content->geometry().right() + 280 + 240, 250) : QPoint(p.im->content->geometry().right() + 14, 250);
+			for (int n = 1; n <= 10; ++n) user.Mouse(QEvent::MouseMove, from - QPoint(400, 0) + (back - from + QPoint(400, 0)) * n / 10);
+			QTest::qWait(400);
+			user.Mouse(QEvent::MouseButtonRelease, back);
+			user.Settle();
+		}
+		const bool floats = how == "button" || how == "drag off", same = how == "old place";
+		VERIFY_PLACES(dock->isFloating() == floats && p.im->width() == all);
+		VERIFY_PLACES((how == "tab" ? dock : stays)->width() == keeps && p.library->width() == library);
+		VERIFY_PLACES(p.im->content->width() == (same ? map : map + had + line));
+		if (same)					VERIFY_PLACES(AreBeside(p.tree, p.properties) && dock->width() == had);
+		if (how == "other side")	VERIFY_PLACES(dock->x() == p.library->x() && dock->width() == library);
+		if (how == "tab")			QVERIFY(p.im->tabifiedDockWidgets(stays).contains(dock));
+		if (how == "below")			VERIFY_PLACES(dock->x() == stays->x() && dock->width() == keeps);
+		if (!floats) return;
+		if (how == "button")		user.PressButton(dock);
+		else
+		{
+			QTest::mouseClick(dock, Qt::LeftButton, Qt::NoModifier, QPoint(40, 8));		// a real double click begins with it
+			QTest::mouseDClick(dock, Qt::LeftButton, Qt::NoModifier, QPoint(40, 8));
+			user.Settle();
+		}
+		VERIFY_PLACES(!dock->isFloating() && AreBeside(p.tree, p.properties) && stays->width() == (dock == p.tree ? max(keeps, p.Wanted()) : keeps));
+		VERIFY_PLACES(p.properties->width() == p.Wanted());		// docked beside another one once more, so they get what they need
 	}
 
 	void lowWindowKeepsItsHeight_data()
@@ -16535,7 +16777,7 @@ private Q_SLOTS:
 		QTest::newRow("at the right") << false;
 		QTest::newRow("as a tab with the library") << true;
 	}
-	void treeSelects()										// each click or key is one step, and tree and document agree
+	void treeSelects()										// each click is one step, and so are keys that follow each other. Tree and document agree.
 	{
 		QFETCH(bool, tab);
 		Doc doc = NewDoc();
@@ -16563,13 +16805,12 @@ private Q_SLOTS:
 		DOES([&] { tree.Click("Tower", 0, Qt::ShiftModifier); }, one, { "Taxi", "Hangar", "Tower" });
 		DOES([&] { tree.Click("Taxi"); }, one, { "Taxi" });
 		DOES([&] { doc.Key(Qt::Key_Down); }, one, { "Hangar" });
-		DOES([&] { doc.Key(Qt::Key_Down, Qt::ShiftModifier); }, one, { "Hangar", "Tower" });
-		DOES([&] { doc.Type("ta"); }, one, { "Taxi" });									// a letter goes to a name
+		DOES([&] { doc.Key(Qt::Key_Down, Qt::ShiftModifier); }, QStringList(), { "Hangar", "Tower" });
+		DOES([&] { doc.Type("to"); }, QStringList(), { "Tower" });							// a letter goes to a name
 		doc.Key(Qt::Key_Z, Qt::ControlModifier);
-		QCOMPARE(tree.Marked(), Hierarchy::Names(doc, { doc.Find("Hangar")->GetID(), doc.Find("Tower")->GetID() }));
-		QCOMPARE(tree.Selected(), tree.Marked());
-		doc.Key(Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
 		QVERIFY(tree.IsOnly("Taxi"));
+		doc.Key(Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+		QVERIFY(tree.IsOnly("Tower"));
 		DOES([&] { QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, tree.BelowRows(50)); }, one, { });
 		DOES([&] { tree.Click("Hangar", 1); tree.Click("Hangar", 2); }, QStringList({ "Change Locked", "Change Hidden" }), { });		// the icons
 		DOES([&] { QVERIFY(WithMenu([&] { tree.Click("Hangar", 0, Qt::NoModifier, Qt::RightButton); })); }, one, { "Hangar" });
@@ -17342,11 +17583,11 @@ private Q_SLOTS:
 			SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
 			QVERIFY(tree.IsOnly("T10"));
 		}), one);
-		QCOMPARE(NewSteps(doc, [&]							// several are added
+		QCOMPARE(NewSteps(doc, [&]							// several are added, in the same walk
 		{
 			HoldKey(doc, Qt::Key_Down, 4, Qt::ShiftModifier);
 			SendKey(doc, QEvent::KeyRelease, Qt::Key_Down, false, Qt::ShiftModifier);
-		}), one);
+		}), QStringList());
 		QCOMPARE(tree.Selected().size(), size_t(6));
 		QCOMPARE(tree.Marked(), tree.Selected());
 
@@ -17356,7 +17597,7 @@ private Q_SLOTS:
 		QVERIFY(tree.IsOnly("T5"));
 		SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
 		tree.list->setFocus();
-		QCOMPARE(NewSteps(doc, [&] { HoldKey(doc, Qt::Key_Down, 4); doc.Key(Qt::Key_Delete); }), QStringList({ "Change Selection", "Clear" }));
+		QCOMPARE(NewSteps(doc, [&] { HoldKey(doc, Qt::Key_Down, 4); doc.Key(Qt::Key_Delete); }), QStringList("Clear"));		// the walk goes on until then
 		QVERIFY(!doc.Find("T10") && doc.Find("T5") && doc.Find("T9") && doc.Find("T11"));
 		SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
 
@@ -17388,6 +17629,345 @@ private Q_SLOTS:
 			QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
 		}), one);
 		QCOMPARE(tree.Selected().size(), size_t(2));
+	}
+
+	// A walk with the keys through the hierarchy or a list of problems
+	void walkIsOneStep()
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Towers(20, "T") + "]").c_str()), string());
+		Hierarchy tree(doc);
+		WED_UndoMgr * um = doc.d->GetUndoMgr();
+		const QString one("Change Selection");
+		auto menu = [&](int command)
+		{
+			string name;
+			int check = 0;
+			doc.w->MenuQuery(command, name, check);
+			return QString::fromStdString(name).remove('&');
+		};
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			tree.Click("T5");
+			doc.Key(Qt::Key_Down);
+			doc.Key(Qt::Key_Down);
+			QVERIFY(tree.IsOnly("T7"));
+			doc.Type("h");
+			QVERIFY(tree.IsOnly("Hangar"));
+			doc.Key(Qt::Key_Down, Qt::ShiftModifier);
+		}), QStringList({ one, one }));
+		const set<string> end = tree.Selected();
+		QCOMPARE(Selected(doc), string("Hangar Tower"));
+		QCOMPARE(menu(gui_Undo), "Undo " + one);
+		um->Undo();
+		QVERIFY(tree.IsOnly("T5"));
+		QCOMPARE(menu(gui_Undo), "Undo " + one);				// the click
+		QCOMPARE(menu(gui_Redo), "Redo " + one);
+		um->Redo();
+		QCOMPARE(tree.Selected(), end);
+		QVERIFY(!um->HasRedo());
+
+		// A press that selects nothing new makes no step, and doesn't take the click before it into the walk
+		for (const char * from : { "Hangar", "Tower" })			// the last but one, and the last
+		{
+			tree.Click("T0");
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				tree.Click(from);
+				doc.Key(Qt::Key_Down);
+				doc.Key(Qt::Key_Down);
+				doc.Key(Qt::Key_Up);
+			}), QStringList({ one, one }));
+			QVERIFY(tree.IsOnly("Hangar"));
+			um->Undo();
+			QVERIFY(tree.IsOnly(from));
+			um->Undo();
+			QVERIFY(tree.IsOnly("T0"));
+		}
+
+		validation_error_vector msgs;
+		const char * texts[] = { "a", "ab", "abc", "abcd", "abcde" };
+		for (int n = 0; n < 5; ++n) msgs.push_back(validation_error_t(texts[n], err_truck_custom, doc.Find("T" + to_string(n)), nullptr));
+		WED_ShowValidateList(doc.d, doc.w->GetMapPane(), msgs, validate_only);
+		QPointer<QDialog> dialog = ShownDialog();
+		QVERIFY(dialog && QTest::qWaitForWindowFocused(dialog));
+		QTreeView * list = dialog->findChild<QTreeView *>("list");
+		QCOMPARE(NewSteps(doc, [&] { for (int n = 0; n < 5; ++n) QTest::keyClick(list, Qt::Key_Down); }), QStringList("Select Invalid"));
+		QCOMPARE(Selected(doc), string("T4"));
+		QCOMPARE(um->GetUndoName(), string("&Undo Select Invalid"));
+		um->Undo();
+		QVERIFY(tree.IsOnly("T0"));
+		um->Redo();
+		QVERIFY(tree.IsOnly("T4"));
+
+		list->selectAll();
+		QCOMPARE(Selected(doc), string("T0 T1 T2 T3 T4"));
+		doc.Select("Taxi");
+		QLineEdit * search = dialog->findChild<QLineEdit *>("search");
+		QCOMPARE(NewSteps(doc, [&]								// each letter hides one more
+		{
+			QTest::keyClicks(search, "abc");
+			QCOMPARE(Selected(doc), string("T2 T3 T4"));
+			QTest::keyClicks(search, "de");
+		}), QStringList("Select Invalid"));
+		QCOMPARE(Selected(doc), string("T4"));
+		um->Undo();
+		QVERIFY(tree.IsOnly("Taxi"));
+	}
+
+	void clicksInProblemsAreSteps()								// only keys walk
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Towers(5, "T") + "]").c_str()), string());
+		doc.Select("Taxi");
+		validation_error_vector msgs;
+		for (int n = 0; n < 5; ++n) msgs.push_back(validation_error_t("row " + to_string(n), err_truck_custom, doc.Find("T" + to_string(n)), nullptr));
+		WED_ShowValidateList(doc.d, doc.w->GetMapPane(), msgs, validate_only);
+		QPointer<QDialog> dialog = ShownDialog();
+		QVERIFY(dialog && QTest::qWaitForWindowFocused(dialog));
+		QTreeView * list = dialog->findChild<QTreeView *>("list");
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			ClickProblem(dialog, "row 0");
+			ClickProblem(dialog, "row 1", Qt::ControlModifier);
+			QTest::keyClick(list, Qt::Key_Down);
+			QTest::keyClick(list, Qt::Key_Down);
+			QCOMPARE(Selected(doc), string("T3"));
+			ClickProblem(dialog, "row 4");
+		}).size(), 4);
+		for (const char * before : { "T3", "T0 T1", "T0", "Taxi" })
+		{
+			doc.d->GetUndoMgr()->Undo();
+			QCOMPARE(Selected(doc), string(before));
+		}
+
+		// The zoom button selects the row's objects again. No key did that.
+		QTest::keyClick(list, Qt::Key_Up);
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			doc.Select("Taxi");
+			QTest::mouseClick(Button(dialog, "Zoom to Issue"), Qt::LeftButton);
+			QTest::keyClick(list, Qt::Key_Up);
+		}).size(), 3);
+	}
+
+	void walkEnds_data()
+	{
+		QTest::addColumn<int>("steps");							// that what comes between two walks makes
+		QTest::newRow("rename") << 1;
+		QTest::newRow("click") << 1;
+		QTest::newRow("click with Ctrl") << 1;
+		QTest::newRow("pick on the map") << 1;
+		QTest::newRow("an edit that is undone") << 0;
+		QTest::newRow("undo and redo") << 0;
+	}
+	void walkEnds()
+	{
+		QFETCH(int, steps);
+		const QString what = QTest::currentDataTag();
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Towers(20, "T") + "]").c_str()), string());
+		Hierarchy tree(doc);
+		WED_UndoMgr * um = doc.d->GetUndoMgr();
+		doc.Select("Tower");
+		doc.w->GetMapPane()->ZoomShowSel(2);					// in the middle of the map
+		tree.Click("T4");
+		auto rename = [&]
+		{
+			WED_Thing * t = doc.Find("T15");
+			t->StartCommand("Change Name");
+			t->SetName("Else");
+			t->CommitCommand();
+		};
+		auto walk = [&]
+		{
+			tree.list->setFocus();
+			const set<string> before = tree.Selected();
+			doc.Key(Qt::Key_Up);
+			doc.Key(Qt::Key_Up);
+			doc.Key(Qt::Key_Down);
+			QVERIFY(tree.Selected() != before && tree.Marked() == tree.Selected());
+		};
+		const set<string> first = tree.Selected();
+		set<string> second, third;
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			walk();
+			second = tree.Selected();
+			if (what == "rename")					rename();
+			if (what == "click")					tree.Click("T8");
+			if (what == "click with Ctrl")			tree.Click("T8", 0, Qt::ControlModifier);
+			if (what == "pick on the map")			ClickMap(doc);
+			if (what == "an edit that is undone")	{ rename(); um->Undo(); }
+			if (what == "undo and redo")			{ um->Undo(); um->Redo(); }
+			third = tree.Selected();
+			walk();
+		}).size(), 2 + steps);
+		QCOMPARE(third != second, steps && what != "rename");
+		QCOMPARE(um->GetUndoName(), string("&Undo Change Selection"));
+		um->Undo();
+		QCOMPARE(tree.Selected(), third);
+		if (steps) um->Undo();
+		QCOMPARE(tree.Selected(), second);
+		um->Undo();
+		QCOMPARE(tree.Selected(), first);
+	}
+
+	void walkKeepsTheRest()										// the edits before it, what was saved, and a mark
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Towers(200, "T") + "]").c_str()), string());
+		Hierarchy tree(doc);
+		WED_Archive * archive = doc.d->GetArchive();
+		WED_UndoMgr * um = doc.d->GetUndoMgr();
+		auto rename = [&](const string& from, const string& to, const string& step)
+		{
+			WED_Thing * t = doc.Find(from);
+			t->StartCommand(step);
+			t->SetName(to);
+			t->CommitCommand();
+		};
+		auto press = [&](int times) { while (times--) doc.Key(Qt::Key_Down); };
+		vector<string> names;
+
+		tree.Click("T0");
+		rename("Tower", "Mast", "Edit");
+		press(150);
+		QVERIFY(tree.IsOnly("T150"));
+		um->Undo();
+		QVERIFY(tree.IsOnly("T0"));
+		QCOMPARE(um->GetUndoName(), string("&Undo Edit"));
+		um->Undo();
+		QVERIFY(doc.Find("Tower") && !doc.Find("Mast"));
+
+		// The first press takes away what could be redone
+		QVERIFY(um->HasRedo());
+		press(1);
+		QVERIFY(!um->HasRedo());
+
+		// A full list: it loses one for the walk, not one for each press
+		for (int n = 0; n < 100; ++n) rename(n % 2 ? "Mast" : "Tower", n % 2 ? "Tower" : "Mast", "Edit " + to_string(n));
+		press(20);
+		um->GetUndoNames(names);
+		QCOMPARE(names.size(), size_t(100));
+		QCOMPARE(names[0], string("Change Selection"));
+		QCOMPARE(names[1], string("Edit 99"));
+		QCOMPARE(names[99], string("Edit 1"));
+
+		// Saved in the middle of a walk: the document counts as saved exactly when it is what was saved
+		press(2);
+		doc.d->Save();
+		const set<string> saved = tree.Selected();
+#define SAVED(is)	do { QCOMPARE(archive->IsDirty() == 0, is); QCOMPARE(tree.Selected() == saved, is); } while (0)
+		SAVED(true);
+		press(1);
+		SAVED(false);
+		press(2);
+		SAVED(false);
+		um->Undo();
+		SAVED(true);
+		um->Undo();
+		SAVED(false);
+		um->Redo();
+		SAVED(true);
+		um->Redo();
+		SAVED(false);
+#undef SAVED
+		// What was saved is gone: no count is that of a saved document, so nothing has to be kept apart
+		um->PurgeUndo();
+		tree.Click("T10");
+		rename("Taxi", "Way", "Edit");
+		doc.d->Save();
+		um->Undo();
+		QCOMPARE(NewSteps(doc, [&] { press(4); }), QStringList("Change Selection"));
+		while (um->HasUndo())
+		{
+			QVERIFY(archive->IsDirty());
+			um->Undo();
+		}
+
+		// A mark in the middle of a walk
+		tree.Click("T20");
+		press(2);
+		const string content = doc.Content();
+		const set<string> marked = tree.Selected();
+		const int undos = CountUndos(doc);
+		um->MarkUndo();
+		press(3);
+		QCOMPARE(CountUndos(doc), undos + 1);
+		QVERIFY(!um->UndoToMark());
+		QCOMPARE(tree.Selected(), marked);
+		QCOMPARE(doc.Content(), content);
+		QCOMPARE(CountUndos(doc), undos);
+	}
+
+	void joinWalkRefuses()										// what isn't a step of a walk directly after another one
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		WED_Archive * archive = doc.d->GetArchive();
+		WED_UndoMgr * um = doc.d->GetUndoMgr();
+		ISelection * sel = WED_GetSelect(doc.d);
+		auto select = [&](const char * what, const char * step = "Walk", bool rename = false)
+		{
+			WED_Thing * t = doc.Find(what);
+			t->StartOperation(step);
+			sel->Select(t);
+			if (rename) t->SetName(string(what) + "2");
+			t->CommitOperation();
+		};
+		auto joined = [&](const char * what, const char * step = "Walk", bool rename = false) { select(what, step, rename); archive->JoinWalk(); };
+		doc.Select("Tower");
+		QCOMPARE(NewSteps(doc, [&] { joined("Taxi"); joined("Hangar"); joined("Tower"); }), QStringList("Walk"));
+		QCOMPARE(NewSteps(doc, [&] { joined("Taxi", "Other"); joined("Hangar", "Other"); }), QStringList("Other"));
+		QCOMPARE(NewSteps(doc, [&] { select("Taxi", "Other"); joined("Hangar", "Other"); }).size(), 2);		// the first isn't of a walk
+		QCOMPARE(NewSteps(doc, [&] { joined("Taxi", "Other", true); joined("Hangar", "Other"); }).size(), 2);	// it does more than select
+		QCOMPARE(NewSteps(doc, [&] { joined("Taxi2", "Other", true); joined("Hangar", "Other"); joined("Tower", "Other"); }).size(), 2);
+		um->Undo();
+		QCOMPARE(Selected(doc), string("Taxi22"));
+
+		// An empty command, or an undo: nothing was made that could be marked
+		select("Hangar");
+		doc.Find("Tower")->StartCommand("Nothing");
+		doc.Find("Tower")->CommitCommand();
+		archive->JoinWalk();
+		QCOMPARE(NewSteps(doc, [&] { joined("Tower"); }), QStringList("Walk"));
+		select("Hangar");
+		select("Tower");
+		um->Undo();
+		archive->JoinWalk();
+		QCOMPARE(NewSteps(doc, [&] { joined("Tower"); }), QStringList("Walk"));
+		um->PurgeUndo();
+		archive->JoinWalk();
+		QVERIFY(!um->HasUndo());
+
+		joined("Taxi22");
+		um->ReleaseMemory();									// takes the only step
+		archive->JoinWalk();
+		QVERIFY(!um->HasUndo());
+		joined("Hangar");
+		um->Undo();
+		QCOMPARE(Selected(doc), string("Taxi22"));
+		um->PurgeUndo();
+
+		// Somebody who hears of the step makes one too: that is the newest then, and none of a walk
+		struct Answers : public GUI_Listener {
+			std::function<void(void)>	f;
+			void	ReceiveMessage(GUI_Broadcaster *, intptr_t msg, intptr_t) override
+			{
+				if (msg == msg_ArchiveChanged && f) std::exchange(f, nullptr)();
+			}
+		} answers;
+		archive->AddListener(&answers);
+		answers.f = [&] { select("Taxi22"); };
+		joined("Hangar");
+		QCOMPARE(CountUndos(doc), 2);
+		joined("Tower");
+		QCOMPARE(CountUndos(doc), 3);
 	}
 
 	void treeDropLine()										// is where a drop goes, and nowhere if it would be refused
@@ -18180,6 +18760,45 @@ private Q_SLOTS:
 		for (int n = 0; n < count; ++n)
 			all += string(n ? "," : "") + "{\"class\": \"WED_TowerViewpoint\", \"props\": {\"hierarchy.name\": \"" + name + to_string(n) + "\", \"point.latitude\": 42.0, \"point.longitude\": -71.0}}";
 		return all;
+	}
+
+	void barsFadeFromLastRow()								// on a Mac without a mouse: what they have covered can be clicked then
+	{
+		Doc doc = NewDoc();
+		WithRunways(doc);
+		if (QTest::currentTestFailed()) return;
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Towers(100, "T") + "]").c_str()), string());
+		doc.Select("09/27");
+		Hierarchy tree(doc);
+		const Properties p(doc);
+		QTRY_VERIFY(p.IsRight());
+		QStyleOptionSlider option;
+		if (!p.table->style()->styleHint(QStyle::SH_ScrollBar_Transient, &option, p.table->verticalScrollBar())) QSKIP("NOT TESTED: here the scroll bars are beside the views, see WEDQTTEST_BARS");
+		XWinQtImpl * im = ImplOf(doc.w);
+		auto covered = [&](const QAbstractItemView * view, const QPoint& at) { return qobject_cast<QScrollBar *>(im->childAt(view->viewport()->mapTo(im, at))) != nullptr; };
+		auto faded = [&](const QAbstractItemView * view) { return !view->verticalScrollBar()->isVisible() && !view->horizontalScrollBar()->isVisible(); };
+		auto click = [&](const QAbstractItemView * view, const QPoint& at) { QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, view->viewport()->mapTo(im, at)); };
+		QTest::mouseMove(doc.Window(), QPoint(im->width() / 2, im->height() / 2));		// under the pointer they don't fade
+
+		const QModelIndex width = p.Find("09/27", "Width");
+		p.table->scrollToTop();
+		p.table->scrollTo(width);
+		const QRect row = p.table->visualRect(width) & p.table->viewport()->rect();
+		const QPoint low(row.left() + 20, row.bottom() - 2);
+		QTRY_VERIFY(covered(p.table, low));
+		QTRY_VERIFY(faded(p.table));
+		click(p.table, low);
+		QVERIFY(p.Field());
+		doc.Key(Qt::Key_Escape);
+
+		const QModelIndex eye = tree.Row("T90", WED_HierarchyModel::HideColumn);
+		tree.list->scrollToTop();
+		tree.list->scrollTo(eye);
+		const QPoint right(tree.list->visualRect(eye).right() - 2, tree.list->visualRect(eye).center().y());
+		QTRY_VERIFY(covered(tree.list, right));
+		QTRY_VERIFY(faded(tree.list));
+		QCOMPARE(NewSteps(doc, [&] { click(tree.list, right); }), QStringList("Change Hidden"));
+		QVERIFY(IsSet(doc.Find("T90"), "Hidden"));
 	}
 
 	void treeFollowsMap()									// marks what is selected there, and scrolls if none of it can be seen
@@ -23813,6 +24432,161 @@ private Q_SLOTS:
 		QCOMPARE(t.Find(name, mixed).data().toString(), QString("None"));
 	}
 
+	void longListsFit_data()
+	{
+		QTest::addColumn<QString>("window");
+		QTest::addColumn<QString>("cell");
+		for (const char * window : { "maximized", "small" })
+			for (const char * cell : { "high", "middle", "low" }) QTest::addRow("%s, %s", window, cell) << window << cell;
+	}
+	// With X-Plane's library there are more lines than the screen has room for. On Wayland no program knows how much of the screen a panel of the desktop takes, so the
+	// list must be a good deal lower than the screen. What isn't there can be reached.
+	void longListsFit()
+	{
+		QFETCH(QString, window);
+		QFETCH(QString, cell);
+		ExtraLibrary lib(ROADS_LIBRARY);
+		Doc doc;
+		CHOICES(doc);
+		SelectThings(doc, { "Lined" });
+		const string name = "Line Attributes";
+		PropertyTable t(doc, QSize(500, 400));
+		QVBoxLayout * column = static_cast<QVBoxLayout *>(t.window.layout());
+		t.table->setFixedHeight(110);
+		if (cell != "high") column->insertStretch(1);
+		if (cell != "low") column->addStretch();
+		const QRect screen = QGuiApplication::primaryScreen()->availableGeometry();
+		if (window == "maximized")	t.window.setWindowState(Qt::WindowMaximized);
+		else						t.window.move(screen.left() + 50, cell == "high" ? screen.top() + 40 : cell == "low" ? screen.bottom() - 420 : screen.center().y() - 200);
+		SHOW(t);
+		if (window == "maximized") QTRY_VERIFY(t.window.height() > screen.height() * 3 / 4);
+		QVERIFY(t.LayOut());
+
+		int shown = 0;												// the row that the box shows when its list opens
+		const auto whole = [&](int row)
+		{
+			QAbstractItemView * view = t.Box()->view();
+			const QRect r = view->visualRect(view->model()->index(row, 0));
+			return r.isValid() && r.top() >= 0 && r.bottom() < view->viewport()->height();
+		};
+		const auto seen = [&](int row) { return APL ? QTest::qWaitFor([&] { return whole(row); }) : whole(row); };		// there arrows come and go at the ends, and WED scrolls after that
+		const auto opens = [&]										// not with Lists, which scrolls to the current row
+		{
+			KeepPopup keep;
+			t.table->setCurrentIndex(t.Find(name));
+			t.table->edit(t.Find(name));							// only the box, as Tab does it
+			if (!t.Box()) return false;
+			for (int n = 0; n < 100; ++n) t.Box()->insertItem(t.Box()->count() - 1, QString("Another line %1").arg(n), -2);		// new kinds of lines would stay for the other tests
+			t.Cell(name);
+			if (!PopupStays([&] { return t.Box() && t.Box()->view()->window() == t.List(); })) return false;
+			shown = t.Box()->currentIndex();
+			return true;
+		};
+		QVERIFY(opens());
+		QAbstractItemView * view = t.Box()->view();
+		const int count = t.Box()->count();
+		const QRect list = t.List()->geometry(), at(t.table->viewport()->mapToGlobal(t.table->visualRect(t.Find(name)).topLeft()), t.table->visualRect(t.Find(name)).size());
+		const QByteArray where = QString("%1 rows of %2 in a list at %3, %4, %5 x %6; the cell is at %7, the screen has %8").arg(view->viewport()->height() / view->visualRect(view->currentIndex()).height()).arg(count)
+			.arg(list.x()).arg(list.y()).arg(list.width()).arg(list.height()).arg(at.y()).arg(screen.height()).toUtf8();
+		qInfo("%s", where.constData());
+		QVERIFY2(count * view->visualRect(view->currentIndex()).height() > screen.height(), where.constData());
+		if (!APL)													// there the list covers the cell, as each menu of a button, and Qt knows about the Dock
+		{
+			QVERIFY2(list.height() <= screen.height() * 85 / 100, where.constData());
+			QVERIFY(view->verticalScrollBar()->isVisible());
+			if (list.height() < (screen.height() - at.height()) / 2 - 40) QVERIFY2(!list.intersects(at.adjusted(0, 1, 0, -1)), where.constData());
+		}
+		const QRect all = QGuiApplication::primaryScreen()->geometry();		// on Windows a list may cover the taskbar, as menus do there: UseFullScreenForPopupMenu
+		if (QGuiApplication::platformName() != "wayland") QVERIFY2((IBM ? all : screen).contains(list), where.constData());
+		QVERIFY(whole(shown) && shown == 1);
+
+		// With the keyboard
+		const auto current = [&] { return view->currentIndex().row(); };
+		t.ListKey(Qt::Key_Home);
+		QVERIFY(current() == 0 && whole(0));
+		t.ListKey(Qt::Key_Down);
+		QCOMPARE(current(), 1);
+		t.ListKey(Qt::Key_PageDown);
+		const int page = current();
+		QVERIFY(page > 5 && page < count - 1 && seen(page));
+		t.ListKey(Qt::Key_PageUp);
+		QVERIFY(current() < page && seen(current()));
+		QTest::keyClick(t.List()->windowHandle(), 'n');
+		QCOMPARE(view->currentIndex().data().toString(), QString("None"));
+		t.ListKey(Qt::Key_End);
+		QVERIFY(current() == count - 1 && seen(count - 1));
+		t.ListKey(Qt::Key_Return);
+		QVERIFY(t.IsClosed());
+		QCOMPARE(CellOf(doc.Find("Lined"), name).val.set_val.size(), size_t(1));
+
+		// Now the last one is chosen, and is there as soon as the list opens. The wheel goes to the first one and back.
+		QVERIFY(opens());
+		view = t.Box()->view();
+		QVERIFY(shown == count - 1 && seen(shown));
+		const auto turn = [&](int by, int to)
+		{
+			for (int n = 0; n < count && !whole(to); ++n)
+				QTest::wheelEvent(t.List()->windowHandle(), view->viewport()->mapTo(t.List(), view->viewport()->rect().center()), QPoint(0, by * QWheelEvent::DefaultDeltasPerStep));
+			return whole(to);
+		};
+		QVERIFY(!whole(0) && turn(1, 0) && !whole(count - 1) && turn(-1, count - 1));
+		QCOMPARE(t.Box()->currentIndex(), count - 1);				// the wheel only scrolls
+		if (APL && window == "small" && cell == "middle")			// it has no scroll bar, but an arrow at each end. They need some seconds.
+		{
+			const auto hover = [&](bool up)
+			{
+				for (QWidget * w : t.List()->findChildren<QWidget *>(Qt::FindDirectChildrenOnly))
+					if (w->isVisible() && w->inherits("QComboBoxPrivateScroller") && (w->y() < view->y()) == up)
+					{
+						QEnterEvent enter(QPointF(5, 5), w->mapTo(t.List(), QPointF(5, 5)), w->mapToGlobal(QPointF(5, 5)));
+						QApplication::sendEvent(w, &enter);
+						return true;
+					}
+				return false;
+			};
+			QVERIFY(hover(true));
+			QTRY_VERIFY_WITH_TIMEOUT(whole(0), 20000);
+			QVERIFY(hover(false));
+			QTRY_VERIFY_WITH_TIMEOUT(whole(count - 1), 20000);
+		}
+		QVERIFY(WED_EndCellEdit(t.table, false) && t.IsClosed());
+	}
+
+	void shortListsShowAll()										// with no scroll bar, and each name whole, also if the box is narrower
+	{
+		ExtraLibrary lib(ROADS_LIBRARY);
+		ExtraLibrary named({ { "library.txt", "A\n800\nLIBRARY\n\nEXPORT lib/test/named.lin line.lin\n" }, { "line.lin", "A\n850\nLINE_PAINT\n" } }, "Custom Scenery/A library with a name that is a good deal wider than the panel, as many are");
+		Doc doc;
+		CHOICES(doc);
+		const auto shows_all = [](QComboBox * box)
+		{
+			QAbstractItemView * view = box->view();
+			const QModelIndex last = view->model()->index(box->count() - 1, 0);
+			return !view->verticalScrollBar()->isVisible() && view->visualRect(view->model()->index(0, 0)).top() >= 0 && view->visualRect(last).bottom() < view->viewport()->height();
+		};
+		const auto whole_names = [](QComboBox * box) { return box->view()->viewport()->width() >= box->view()->sizeHintForColumn(0); };
+		for (auto& [thing, name] : { std::pair<const char *, const char *>("09/27", "Surface"), { "09/27", "Approach Lights 1" }, { "Road", "Type" } })
+		{
+			SelectThings(doc, { thing });
+			PropertyTable t(doc, QSize(300, 300));
+			SHOW(t);
+			QVERIFY(t.Lists([&] { t.Cell(name); }));
+			if (string(name) == "Surface")	QVERIFY(t.Box()->count() > 20);			// has a scroll bar, which hides no part of the names
+			else							QVERIFY2(shows_all(t.Box()), name);
+			QVERIFY2(whole_names(t.Box()), name);
+			t.ListKey(Qt::Key_Escape);
+			QVERIFY(t.IsClosed());
+		}
+		Library panel(doc);
+		QVERIFY(panel.IsThere());
+		QVERIFY(panel.packs->findText(named.dir.dirName()) >= 0);
+		panel.packs->showPopup();
+		const bool all = shows_all(panel.packs), whole = whole_names(panel.packs);
+		panel.packs->hidePopup();
+		QVERIFY(all);
+		QVERIFY(whole);
+	}
+
 	void listEdits_data()
 	{
 		QTest::addColumn<QString>("name");
@@ -25537,6 +26311,116 @@ private Q_SLOTS:
 		QVERIFY(doc.IsOpen() && doc.d->IsDirty());
 		QVERIFY2(!r.isMember("error") && !r.isMember("alerts"), r.toStyledString().c_str());
 		QCOMPARE(mcp.Queued(), 1);
+#endif
+	}
+
+	void mcpGestureIsNotInterrupted_data()
+	{
+		QTest::addColumn<QString>("how");
+		QTest::addColumn<bool>("changed");
+		for (const char * how : { "close box", "Ctrl+W", "server stops" })
+			for (bool changed : { false, true }) QTest::addRow("%s, %s", how, changed ? "changed" : "clean") << how << changed;
+	}
+	void mcpGestureIsNotInterrupted()						// between the press and the release of the agent's mouse. Until that is there, all commands of WED only wait
+	{
+#if HAS_GATEWAY
+		QFETCH(QString, how);
+		QFETCH(bool, changed);
+		Doc other = NewDoc();
+		FILL(other);
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		if (changed) WED_WriteProperty({ doc.Find("Tower") }, "Name", ValueFor(doc.Find("Tower"), "Name", "Changed"));
+		QCOMPARE(doc.d->IsDirty(), changed);
+		Front(doc);
+		LogCatcher log;
+		Json::Value r;
+		int boxes = 0, after = 0;
+		bool done = false, dragging = false;
+		{
+			MCP mcp(mStart);
+			QVERIFY(mcp.port);
+			mcp.Call("set_dialog_answers", R"({"answers": [{"kind": "save_discard", "answer": "cancel"}]})");
+			QTimer watch, act;
+			connect(&watch, &QTimer::timeout, [&]
+			{
+				QMessageBox * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+				if (!box || !box->isVisible()) return;
+				if (!boxes++) after = !doc.d->GetUndoMgr()->IsCommandOpen();
+				for (QAbstractButton * b : box->buttons())
+					if (box->buttonRole(b) == QMessageBox::DestructiveRole) b->click();
+			});
+			connect(&watch, &QTimer::timeout, WakeLoops);
+			watch.start(20);
+			const auto native = qScopeGuard([had = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs)] { QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, had); });
+			if (APL) QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+			connect(&act, &QTimer::timeout, [&]
+			{
+				if (done || !gApplication->IsDeferring()) return;
+				done = true;
+				act.stop();
+				if (how == "close box")		CloseBox(doc.w);
+				else if (how == "Ctrl+W")	doc.Key(Qt::Key_W, Qt::ControlModifier);
+				else						WED_MCP_Stop();
+				dragging = doc.IsOpen() && gApplication->IsDeferring();
+			});
+			act.start(1);
+			r = mcp.Call("mouse", R"({"action": "drag", "steps": 30, "points": [{"x": 200, "y": 200}, {"x": 260, "y": 240}, {"x": 220, "y": 260}], "doc": ")" + doc.name + "\"}");
+			QVERIFY(done);
+			QCOMPARE(dragging, how != "server stops");
+			if (how != "server stops")
+			{
+				QVERIFY2(!r.isMember("error"), r.toStyledString().c_str());
+				QCOMPARE(r["events"].asInt(), 62);
+				QTRY_VERIFY(!doc.IsOpen());
+				QVERIFY(boxes == after && (boxes || !changed));		// only the user is asked, and after the gesture
+				QCOMPARE(mcp.Queued(), 1);
+			}
+			else QVERIFY(doc.IsOpen() && !boxes);
+		}
+		QVERIFY(!gApplication->IsDeferring() && !XWin::IsBusy());
+		QVERIFY(!log.Text().contains("E/MCP"));
+		Front(other);
+		SelectThings(other, { "Tower" });
+		QVERIFY(NewSteps(other, [&] { other.w->DispatchHandleCommand(gui_Clear); }).size() == 1 && !other.Find("Tower"));
+#endif
+	}
+
+	void mcpSaysThatItWasClosed_data()
+	{
+		QTest::addColumn<string>("tool");
+		QTest::addColumn<string>("arguments");
+		QTest::newRow("mouse") << string("mouse") << string(R"("action": "drag", "points": [{"x": 200, "y": 200}, {"x": 260, "y": 240}])");
+		QTest::newRow("screenshot") << string("capture_screenshot") << string(R"("window": "document")");
+	}
+	void mcpSaysThatItWasClosed()							// before the first event, or before the picture is there
+	{
+#if HAS_GATEWAY
+		QFETCH(string, tool);
+		QFETCH(string, arguments);
+		Doc other = NewDoc();
+		Doc doc = NewDoc();
+		doc.d->Save();
+		Front(doc);
+		LogCatcher log;
+		MCP mcp(mStart);
+		QVERIFY(mcp.port);
+		bool closed = false;
+		QTimer act;
+		connect(&act, &QTimer::timeout, [&]
+		{
+			if (closed || !gPlatformModalHooks) return;			// the tool has begun
+			closed = true;
+			act.stop();
+			CloseBox(doc.w);
+		});
+		act.start(0);
+		const Json::Value r = mcp.Call(tool, "{" + arguments + R"(, "doc": ")" + doc.name + "\"}");
+		QVERIFY(closed && !doc.IsOpen());
+		QCOMPARE(r["error"].asString(), string("closed"));
+		QVERIFY(!mcp.Call("get_state").isMember("error"));
+		QVERIFY2(!log.Text().contains("E/MCP"), log.Text());
 #endif
 	}
 
@@ -28787,7 +29671,7 @@ static void	WriteTestLibrary(const QDir& dir)
 static int	RunWED(int argc, char ** argv)
 {
 	for (int n = 0; n < argc; ++n)
-		if (!strcmp(argv[n], "-AppleLocale")) ++n;
+		if (!strcmp(argv[n], "-AppleLocale") || !strcmp(argv[n], "-AppleShowScrollBars")) ++n;
 		else if (strcmp(argv[n], "--wed")) sTestArgs << QString::fromLocal8Bit(argv[n]);
 	QTemporaryDir scratch;
 	scratch.setAutoRemove(!sKeep);
@@ -29030,6 +29914,12 @@ int main(int argc, char ** argv)
 		fprintf(stderr, "FAIL!  : WEDQTTEST_PART is neither like 1/3 nor \"alone\"\n");
 		return 1;
 	}
+	const QByteArray bars = qgetenv("WEDQTTEST_BARS");
+	if (!bars.isEmpty() && bars != "over" && bars != "beside")
+	{
+		fprintf(stderr, "FAIL!  : WEDQTTEST_BARS is neither \"over\" nor \"beside\"\n");
+		return 1;
+	}
 	int failed = 0;
 	if (run[0])
 	{
@@ -29047,6 +29937,7 @@ int main(int argc, char ** argv)
 		args[1][0] = "--wed";
 #if APL
 		args[1] = QStringList { "-AppleLocale", "de_DE" } + args[1];		// AppKit reads this, and Qt asks it. LC_ALL counts only for C.
+		if (!bars.isEmpty()) args[1] = QStringList { "-AppleShowScrollBars", bars == "over" ? "WhenScrolling" : "Always" } + args[1];
 #endif
 		const int result = QProcess::execute(ThisProgram(), args[1]);
 		if (result < 0) fprintf(stderr, "CRASHED: the process with WED\n");		// run_wed_tests_here.py reads this

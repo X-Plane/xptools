@@ -369,6 +369,10 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   - The style is `XQtStyle`, a `QProxyStyle` round Fusion, set for the whole application in `XQt_Init`. On a dark base it draws the frame of check boxes and
     radio buttons in a grey between base and text, or in the colour of the text if disabled, also in lists, tables and menus. Fusion's own is a shade of the window's colour, which nobody sees there,
     and no palette role changes only that. In light mode, with the focus and with high contrast all is Fusion's. The proxy has no `name()`; its `baseStyle()` has.
+  - `XQtStyle` also answers 0 to `SH_ComboBox_Popup`, for all combo boxes (decision 250). With Fusion's 1 a list has all its rows and is as high as `availableGeometry`. On Wayland that is the whole screen, as no program is told about
+    the desktop's panels, and KWin moves such a list up until it ends above the panel: the first rows are off the screen. With 0 `maxVisibleItems` counts (10, if the box says nothing else), as in the styles of Windows. The Mac's style answers 1, and there Qt knows about the Dock.
+    A list with more rows than the screen has room for has arrows at its ends there, and no scroll bar. Qt scrolls to the current row before they appear and take their room, which hid the chosen row as the list opened, or after Page Down (6.12). `WED_KeepChoiceInView` scrolls once more after that: call it for each combo box that can have a long list.
+    A `QProxyStyle` without a base, as in the tests, is round plain Fusion and has the old list.
   - D-Bus is a static library, so the programs need no more from the system. Two Qt features are switched off in `conanfile.py`; it says why.
 - **The shared context may have no framebuffer.** On Linux (EGL, Wayland and X11) its offscreen surface has none, so drawing,
   clearing and reading pixels fail with GL error 1286 unless a framebuffer object is bound. Windows does not show this.
@@ -462,11 +466,18 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   - Each row of `RunningWEDTests` has an autorelease pool of its own on the Mac (`mPool`). AppKit drains one for each event, but all tests run in the same event: without it two system windows per document stayed to the end, and each row took longer than the one before. WED itself gives them back.
   - **`isFullScreen()` is true as soon as it is asked for,** but the Mac takes most of a second to get there, and a request in between can get lost. The `QWindow` gets a spontaneous `WindowStateChange` at the end (`panelsStayInTheSession`).
     `showNormal()` on a full screen that was maximized before only leaves the full screen: AppKit says for 2 ms that the window isn't zoomed, so Qt doesn't unzoom it (Qt 6.12.1, macOS 27).
-  - Its screen has room for only 1024 x 684. `NEED_SCREEN` skips a test that wants more.
+    A window whose normal size fills the screen's room stays zoomed for AppKit: after `showNormal()` the widget says it isn't maximized, but nothing changes on the screen and no event comes. On a small screen
+    a new document is such a window (`kDefaultDocSize`), so `panelsStayInTheSession` sets a smaller size, on all systems. Saved like that, it opens as large as before.
+  - Its screen has room for only 1024 x 686, or 684 after a full screen. `NEED_SCREEN` skips a test that wants more.
+  - **What is connected to a Mac decides where its scroll bars are:** beside the view with a mouse, over it with only a trackpad (`NSScroller.preferredScrollerStyle`). Those over it show after the view has scrolled, and take the clicks
+    on the last row and at the right edge until they have faded. Then Qt hides them (`QScrollbarStyleAnimation`), and each cell can be clicked (`barsFadeFromLastRow`). If the pointer moves onto such a bar while it shows, the bar stays until the
+    pointer leaves it. AppKit's own does that too. A test clicks right after `scrollTo`, so it aims at the part that is free (`Uncovered`).
+    `WEDQTTEST_BARS=over` or `beside` gives `RunningWEDTests`, not `WEDTests`, either kind, whatever is connected and without a change to the settings. Run both after a change to a list.
   - Its line between two dock areas is one pixel wide, so Qt takes the mouse for it two pixels further on both sides (`QDockAreaLayoutInfo::updateSeparatorWidgets`). A click on the last two columns of a panel moves the line, for a user too.
   - One look of a `QTRY_` takes 32 ms there, so ours go by the clock and not, as Qt's do, by the number of looks. One that fails takes three times its limit.
   - **A repaint can come late there, but it ends** (probably a scroll bar that fades: it waits 450 ms and then draws its strip a few times). So a test that says "this was drawn" first waits with `WaitUntilStill` and checks its result, as a count from before says nothing. For a list, `Paints::all_of` counts only
     what draws a given row (`QRegion::contains(QRect)` is also true for a part of it). `stillWindowDrawsNothing` says who asks for the frames if something does draw for ever (`FrameTrace`).
+  - **In `processEvents()`, so also in `qWaitFor`, Qt's Mac can lose its timers:** one that is due there is put off until that call handles timers, and a dialog that opens before that, from a posted event, runs without any (6.12). A test whose timer answers the dialog hangs. Wait in a `QEventLoop`, as `MCP::Ask` does. WED itself opens its dialogs from real loops.
   - A condition with side effects must not stand in a `QTRY_`: it is evaluated once more after it was true. `(count = 0, qWait(50), !count)` was true there in the loop and false after it. This holds on all systems.
   - A key in Qt's queue is never a shortcut there: Qt looks for shortcuts before it queues the key. End doesn't move the caret in a `QLineEdit`. A combo box closes its popup only after it has flashed the row.
 - **`WEDQtTest` on Windows, in parts:** `python test/qt/run_wed_tests_here.py vs_build/Release/WEDQtTest.exe`, by hand as in CI. `JOBS` parts run at the same time (default: one for each core), `PARTS` in all (four times as many), "alone" last. What a part prints comes when it is over.
@@ -483,6 +494,37 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   - Wait for a condition, not for a time. Fixed waits are only for "nothing happens afterwards".
   - A test that measures how long something takes can't run beside others: name it in `TakePart`. One that uses the clipboard goes into `kUseClipboard`.
   - `LIBGL_ALWAYS_SOFTWARE=1` doesn't keep KWin off the graphics card, only `SOFTWARE=1` of `headless.sh` does.
+
+### Sanitizers
+
+On Linux both test programs, WED and the tools run with clang's sanitizers, in build folders of their own. Qt and the other libraries stay as Conan made them, without.
+
+```
+cmake -G Ninja -B build_asan -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$PWD/build_Release/build/Release/generators/conan_toolchain.cmake \
+      -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_{C,CXX}_FLAGS_RELEASE="-O1 -g1 -DNDEBUG" \
+      -DCMAKE_{C,CXX}_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+mkdir build_tsan && clang -O1 -g1 -fsanitize=thread -c test/qt/tsan_qt.c -o build_tsan/tsan_qt.o
+cmake -G Ninja -B build_tsan ... the same with -fsanitize=thread, and
+      -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread -Wl,--wrap=pthread_create,--wrap=longjmp $PWD/build_tsan/tsan_qt.o"
+
+export ASAN_OPTIONS=detect_leaks=0:log_path=/some/folder/x UBSAN_OPTIONS=print_stacktrace=1:suppressions=$PWD/test/qt/ubsan.supp:log_path=/some/folder/x
+test/qt/run_wed_tests.py --program build_asan/WEDQtTest --jobs 5 --timeout 1800
+TSAN_OPTIONS=allocator_may_return_null=1:suppressions=$PWD/test/qt/tsan.supp:log_path=/some/folder/x SOFTWARE=1 test/qt/headless.sh x11 build_tsan/WEDQtTest nameOfTheTest
+```
+
+- **Clean means:** no file in that folder. A report doesn't make a test fail, except with ThreadSanitizer in a test that starts WED or itself: it exits with 66 then.
+- Without `allocator_may_return_null` ThreadSanitizer ends the program in `elevationsWithoutMemory`, and the tests after it don't run.
+- Set `TSAN_OPTIONS` without `UBSAN_OPTIONS`: ThreadSanitizer's runtime reads both.
+- All of `WEDQtTest` takes half an hour with AddressSanitizer, and about 3 GB for each job. With ThreadSanitizer 40 minutes with 6 jobs; give it `--timeout 3000`. A few tests that measure time or wait for a fixed time can fail only because all is slower.
+- **Qt and ThreadSanitizer.** It doesn't see the atomics and futexes of a library that isn't built with it, so each event from another thread looks like a race. All of Qt's own
+  threads are started by `QThread::start`, and `test/qt/tsan_qt.c` has ThreadSanitizer ignore what they do. WED runs nothing in them.
+  WED's threads, those of the downloads, of the MCP server and of `WriteBitmapToDDS_MT`, are checked in full.
+  - It also stands in for `pthread_clockjoin_np`, which ThreadSanitizer doesn't know. Without that a program ends with exit code 66 at the second class of tests, and only the log says why ("CHECK failed").
+  - And it leads `longjmp` past ThreadSanitizer, which ends the program there with a "CHECK failed" too (clang 23 with glibc of Fedora 45; a program of five lines shows it).
+  - It finds these threads by the name `QThreadPrivate::start`. If the races inside Qt come back after an update of Qt, look there first.
+  - New code of WED that runs in a `QThread` or `QThreadPool` would be ignored too. Then this needs another way: a Qt built with `-sanitize thread`.
+- **Suppressions** (`test/qt/tsan.supp`, `ubsan.supp`) are only for the code of others and one helper of the tests (`FailingDisk`), each with its reason. A fault of WED is fixed.
+- `dlopen` with `RTLD_DEEPBIND` ends a program that has AddressSanitizer.
 
 ### Qt panels (`XWinPanels.qt.cpp`, `XWinPanelStrip.qt.cpp`, `GUI_QtFocus.qt.h`)
 
@@ -515,9 +557,18 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
   don't count. Restore Frames brings back the tab too, and which one is in front. WED has none that starts so today.
 - **Panels can also be put beside each other** (`AllowNestedDocks`). Qt looks at that option only where a panel is dropped; layouts with such panels it can store and restore without it.
   Restore Frames puts them below each other again, and `LeaveRoomForContent` shares the width among them, in the proportion that they have (test: `roomForContent`). What it is
-  told as the least width is for the whole side. WED gives what the properties need alone, so in a small window with the hierarchy beside them their tabs are cut. Test of the rest: `panelsBesideEachOther`.
+  told as the least width is for the whole side. WED gives what the properties need alone, so if a stored layout has the hierarchy beside them and the window is small, their tabs are cut. Test of the rest: `panelsBesideEachOther`.
+- **If a panel moves, the map gives or gets the width** (`NotePanels`, `SettleMove`, decision 251). By itself Qt halves the panel where another one is dropped, and gives what a panel leaves to its neighbour.
+  - The widths are noted at the press on a title or its button, as a drag that has begun changes them; at `topLevelChanged(true)` for code that calls `setFloating`. They are given back at the next `LayoutRequest` after `topLevelChanged`.
+  - While `QMainWindowLayout::savedState` is valid, a drag or the animation at its end goes on, and Qt ignores `resizeDocks`. After a drag that ends outside of the window Qt sends no `LayoutRequest`, so `XWinQtDock::event` posts one.
+  - During the animation `geometry()` of a panel isn't where it ends up. `QMainWindowLayoutState::itemRect` says that.
+  - `resizeDocks` adds up a row at each of its panels, and the last one in the list says how wide the side is.
+  - `restoreState` also sends `topLevelChanged`; `SettlePanels(true)` forgets it, so stored layouts come back as they were.
+  - A panel that its button in the strip hides is left to Qt: the neighbour gets the room, and showing it again gives both their widths back.
+  - Tests: `droppedBesideAnother` and `detachedBesideAnother` in `WEDQtTest`. Real drags only on X11.
 - **The window doesn't grow for its panels.** Qt would make it as high as their least heights together: three below each other made a window of 400 rows 482 high, and that was stored as the user's.
   `SetMinContentSize` sets a least height for the window, which Qt then takes instead. A docked panel has `SetNoConstraint` in its layout, else it keeps its least height and lies on the next one; a floating one has its least size.
+  If docked panels in a column want more than there is, the last can end a pixel or two below the window: `qGeomCalc` loses those that it takes from the lines between them. For two equal panels that is one if they lack an odd number of pixels, on every system. In `panelsKeepTheHeight` at a height of 400 that is so only with the Mac's line, as its one pixel is odd.
 - A panel's least size comes from its widget. If the widget has a layout with a wrapping label, the least height changes with the text, and Qt moves the panels. The preview
   therefore has `SetNoConstraint` and a fixed least size.
 

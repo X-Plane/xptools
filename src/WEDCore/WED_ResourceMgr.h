@@ -94,7 +94,7 @@ struct	pol_info_t {
 struct fac_info_t : public REN_FacadeLOD_t {
 
 	fac_info_t() : idx_vbo(0), vert_vbo(0) { is_new = false ; is_ring = true; doubled = two_sided = false;  
-						min_floors = 1; max_floors  = 999; has_roof = false; noroofmesh = nowallmesh = false;  style_code = -1; }
+						min_floors = 1; max_floors  = 999; has_roof = false; noroofmesh = nowallmesh = false; tex_correct_slope = false; style_code = -1; }
 
 	bool			is_new;       // set if version 1000, aka type 2
 	string		wall_tex;

@@ -63,7 +63,7 @@ static bool	AskToQuit(void)
 }
 
 #if LIN
-// Fusion draws the frame of check boxes and radio buttons in a shade of the window's colour, hard to see in dark mode, and no palette role
+// Fusion, with two changes. It draws the frame of check boxes and radio buttons in a shade of the window's colour, hard to see in dark mode, and no palette role
 // changes only that. A frame with the focus gets the highlight colour, so ask for that one, in a grey.
 class	XQtStyle : public QProxyStyle {
 public:
@@ -94,6 +94,13 @@ public:
 			}
 		}
 		QProxyStyle::drawPrimitive(element, option, painter, widget);
+	}
+
+	// Fusion shows the list of a combo box as a menu over the box, with all rows and as high as the screen. But on Wayland Qt can't know that a panel of the desktop takes some
+	// of that, and rows end up outside. So it is an ordinary list below the box, with QComboBox::maxVisibleItems and a scroll bar, as in the styles of Windows.
+	int		styleHint(StyleHint hint, const QStyleOption * option, const QWidget * widget, QStyleHintReturn * data) const override
+	{
+		return hint == SH_ComboBox_Popup ? 0 : QProxyStyle::styleHint(hint, option, widget, data);
 	}
 };
 

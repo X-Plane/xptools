@@ -25,6 +25,7 @@ public:
 
 	vector<int>				Selected(void) const;							// rows of Rows(), ascending, whatever the order on the screen
 	void					Select(const vector<int>& rows);				// clears the search first
+	bool					IsInKey(void) const;							// for `changed`: a key that was pressed in the list has done it
 
 	std::function<void(bool by_search)>	changed;		// the selection. by_search: only because the search hid rows. Can be empty.
 	std::function<void(void)>			chosen;			// a double-click on a selected row, with the left button and no key held. Can be empty.

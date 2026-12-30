@@ -1,4 +1,5 @@
 #include "WED_LibraryPanel.h"
+#include "WED_DialogUtils.qt.h"
 #include "WED_LibraryMgr.h"
 #include "WED_LibraryPreviewWidget.qt.h"
 #include "WED_MapPane.h"
@@ -90,7 +91,7 @@ void	LibraryModel::List(QStandardItem * folder, const string& path)
 	for (const string& vpath : children)
 	{
 		const string child = path.substr(0, top) + vpath;
-		const char * name = vpath.c_str() + vpath.rfind('/') + 1;
+		const char * name = vpath.c_str() + (vpath.rfind('/') + 1);
 		if (mLibrary->GetResourceType(vpath) == res_Directory)
 		{
 			if (QStandardItem * item = NewFolder(name, child)) folder->appendRow(item);
@@ -212,6 +213,8 @@ WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_Li
 	mWidgets->packs->setToolTip("Filter Libraries");
 	mWidgets->packs->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);		// else a long name makes the panel wider
 	mWidgets->packs->setMinimumContentsLength(8);
+	mWidgets->packs->setMaxVisibleItems(20);
+	WED_KeepChoiceInView(mWidgets->packs);
 
 	QTreeView * list = mWidgets->list = new QTreeView;
 	mWidgets->model = new LibraryModel(mgr, list);
@@ -334,6 +337,7 @@ void	WED_LibraryPanel::ListPacks(void)
 			gPackageMgr->GetNthPackageName(n, name);
 			packs->addItem(QString::fromStdString(name), n);
 		}
+	packs->view()->setMinimumWidth(packs->view()->sizeHintForColumn(0) + packs->style()->pixelMetric(QStyle::PM_ScrollBarExtent));		// else the list is as narrow as the box
 	const int found = packs->findText(chosen);
 	packs->setCurrentIndex(found >= 0 ? found : packs->findData(pack_Default));
 }

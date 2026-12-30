@@ -329,7 +329,9 @@ static QWidget *	MakeChoices(QWidget * parent, const IPropertyObject * t, const 
 		if (!choice.second) static_cast<QStandardItemModel *>(box->model())->item(box->count() - 1)->setEnabled(false);
 	}
 	if (cell.info.prop_kind == prop_RoadType) box->model()->sort(0);			// they come by their numbers
-	// Where the list isn't a menu, as on Windows, it is only as wide as the cell
+	// Where the list isn't a menu, so not on the Mac, it has 10 rows and is only as wide as the cell
+	box->setMaxVisibleItems(20);
+	WED_KeepChoiceInView(box);
 	box->view()->setMinimumWidth(box->view()->sizeHintForColumn(0) + box->style()->pixelMetric(QStyle::PM_ScrollBarExtent));
 	return box;
 }
@@ -783,7 +785,7 @@ void	WED_PropertyView::Clicked(const QModelIndex& at)
 	if (WED_PopupEditor * popup = dynamic_cast<WED_PopupEditor *>(indexWidget(at))) popup->Clicked(mReleasedAt, mReleasedTime);
 	if (QComboBox * box = qobject_cast<QComboBox *>(WED_GetCellEditor(this)))
 	{
-		// As if the click had been on the box. With showPopup the second click of a double click would pick what is under the mouse.
+		// As if the click had been on the box, so WED_SecondClick knows of it. With showPopup the second click of a double click would close the list, or pick from it if it covers the cell.
 		QMouseEvent press(QEvent::MouseButtonPress, box->mapFromGlobal(mReleasedAt), mReleasedAt, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
 		press.setTimestamp(mReleasedTime);
 		QCoreApplication::sendEvent(box, &press);

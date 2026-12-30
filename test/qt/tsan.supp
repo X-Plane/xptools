@@ -1,0 +1,15 @@
+# For ThreadSanitizer, see "Sanitizers" in docs/knowledge/gui-framework.md. Only for libraries that aren't built with it: it doesn't see the atomics and
+# futexes with which they order what their threads do. Never a function of WED, only a helper of its tests. What Qt's threads do is ignored by tsan_qt.c.
+
+# QProcess: the handler of SIGCHLD writes to the pipe that the start of the process has made, and atomics say when it may
+race:reapChildProcesses
+
+# Mesa's threads that draw. This would also hide a race on memory of WED that Mesa reads, such as a texture changed during its upload; WED has no thread that does so
+race:libgallium
+
+# D-Bus takes the locks of a connection and of its list in both orders
+deadlock:_dbus_platform_rmutex_lock
+
+# Tests that look at the disk in the middle of a save, in the handler of a signal (FailingDisk in WEDQtTest.cpp). The write itself raises that, in the same
+# thread, so nothing else is interrupted
+signal:FailingDisk::FailingDisk

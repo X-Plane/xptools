@@ -24,9 +24,13 @@
 #include "WED_UndoMgr.h"
 #include "WED_Archive.h"
 #include "WED_UndoLayer.h"
+#include "WED_Select.h"
 #include "AssertUtils.h"
 #include "WED_Messages.h"
 #include "PlatformUtils.h"
+
+#include <iterator>
+
 // UNDO STACK ORDER IS:
 
 // CHRONOLOGICAL FROM BEGIN TO END
@@ -39,7 +43,7 @@
 										// the whole thing 10x - that is barely 200MB of undo buffer. No need to keep track of its size for now.
 
 WED_UndoMgr::WED_UndoMgr(WED_Archive * inArchive, WED_UndoFatalErrorHandler * panic_handler) 
-	: mCommand(NULL), mArchive(inArchive), mPanicHandler(panic_handler), mUndoSinceMark(-1)
+	: mCommand(NULL), mArchive(inArchive), mPanicHandler(panic_handler), mUndoSinceMark(-1), mEvents(0), mCommitted(-1)
 {
 }
 
@@ -66,6 +70,7 @@ static const char * trim_file(const char * p)
 
 void	WED_UndoMgr::__StartCommand(const string& inName, const char * file, int line)
 {
+	++mEvents;
 	while(mUndo.size() > MAX_UNDO_LEVELS)
 	{
 		delete mUndo.front();
@@ -109,8 +114,30 @@ void	WED_UndoMgr::CommitCommand(void)
 	mUndo.push_back(mCommand);
 	int change_mask = mCommand->GetChangeMask();
 	mCommand = NULL;
+	const int now = ++mEvents;
 	mArchive->BroadcastMessage(msg_ArchiveChanged,change_mask);
 	if (mUndoSinceMark >= 0)  mUndoSinceMark++;
+	mCommitted = now;						// a listener can have made a step of its own: then this isn't mEvents any more
+}
+
+void	WED_UndoMgr::JoinWalk(void)
+{
+	if (mCommitted != mEvents || mUndo.empty()) return;
+	WED_UndoLayer * newest = mUndo.back();
+	newest->SetWalk(true);
+
+	if (mUndo.size() < 2) return;
+	const WED_UndoLayer * before = *std::prev(mUndo.end(), 2);
+	const int selection = newest->GetOnlyChanged(WED_Select::sClass);
+	if (!before->IsWalk() || !selection || before->GetOnlyChanged(WED_Select::sClass) != selection || before->GetName() != newest->GetName()) return;
+
+	// What was between the two is what was saved, or what UndoToMark goes back to. Undo must be able to stop there.
+	if ((mArchive->mOpCount == 1 && !mArchive->mSavedGone) || mUndoSinceMark == 1) return;
+
+	mUndo.pop_back();						// the one before has the selection from before the walk
+	delete newest;
+	mArchive->mOpCount--;
+	if (mUndoSinceMark > 0) mUndoSinceMark--;
 }
 
 void	WED_UndoMgr::AbortCommand(void)
@@ -190,6 +217,7 @@ void	WED_UndoMgr::GetRedoNames(vector<string>& out_names) const
 
 void	WED_UndoMgr::Undo(void)
 {
+	++mEvents;
 	DebugAssert(!mUndo.empty());
 	WED_UndoLayer * undo = mUndo.back();
 	WED_UndoLayer * redo = new WED_UndoLayer(mArchive, undo->GetName(), undo->GetFile(), undo->GetLine());
@@ -200,6 +228,7 @@ void	WED_UndoMgr::Undo(void)
 	mRedo.push_front(redo);
 	delete undo;
 	mUndo.pop_back();
+	if (!mUndo.empty()) mUndo.back()->SetWalk(false);		// a walk ends here
 	mArchive->mOpCount--;
 	mArchive->mCacheKey++;
 	mArchive->BroadcastMessage(msg_ArchiveChanged,change_mask);
@@ -208,6 +237,7 @@ void	WED_UndoMgr::Undo(void)
 
 void	WED_UndoMgr::Redo(void)
 {
+	++mEvents;
 	DebugAssert(!mRedo.empty());
 	WED_UndoLayer * redo = mRedo.front();
 	WED_UndoLayer * undo = new WED_UndoLayer(mArchive, redo->GetName(), redo->GetFile(), redo->GetLine());
@@ -226,6 +256,7 @@ void	WED_UndoMgr::Redo(void)
 
 void	WED_UndoMgr::PurgeUndo(void)
 {
+	++mEvents;
 	for (LayerList::iterator l = mUndo.begin(); l != mUndo.end(); ++l)
 		delete *l;
 	mUndo.clear();

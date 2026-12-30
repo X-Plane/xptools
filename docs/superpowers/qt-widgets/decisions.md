@@ -2076,7 +2076,9 @@ Decision 210 adds the file that WED may not replace.
   tools cause a dialog only from the event loop.
 - **No switch for runs without a person:** no tool needs one. What can still wait for a person: `--package` with a package that asks something, and failed asserts between two tools. Tools say "busy" then.
 - **Save or discard is the exception:** it is answered only while code of the tool is on the stack. While a job waits in the event loop, a person who closes a changed package gets the dialog, and a queued "discard" stays queued.
-- **Stays:** other questions that a person causes just while a job is current are answered automatically.
+- **A gesture of the agent's mouse** isn't interrupted: a person's close waits until its release, as with the real mouse.
+- **Stays:** other questions that a person causes just while a job is current are answered automatically. A screenshot can wait 5 s, and an agent that calls tool after tool has a job current much of the time. Two cases to know:
+  if the person saves just then and it fails, the alert is only in the agent's result, though the package stays marked as changed; and a "confirm" that an agent has queued can answer the person's Revert.
 - **Reverse:** call `WED_MCPHeadless_Install` in `WED_MCP_Start` and `WED_MCPHeadless_Remove` in `WED_MCP_Stop`, not for each job in `WED_MCPServer.cpp`.
 
 ## 241. Lists in the properties can be seen, and opened with the keyboard (2026-12-29, user's review)
@@ -2103,7 +2105,7 @@ Decision 210 adds the file that WED may not replace.
 ## 243. Panels can be put beside each other (2026-12-29, user's review)
 
 - **Question:** two panels at one side could only be below each other, or tabs. Is more than Qt's `AllowNestedDocks` needed?
-- **Choice:** no, that option is all. Stored layouts, Restore Frames, the strip and the room for the map work with it as they are.
+- **Choice:** no, that option is all. Stored layouts, Restore Frames and the strip work with it as they are. The widths after a drop didn't: see decision 251.
 - **What changes for a user:** over a panel there are more places to drop another one: at each edge it goes beside, above or below it, and in the middle it becomes a tab.
 - **Reverse:** `setDockOptions` in `XWin.qt.cpp`.
 
@@ -2127,6 +2129,34 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** two exports of the same terrain gave two different `.obj` files on Windows and on macOS. How many decimals the points have (cm, or mm for objects of less than 30 m) depended on memory that was never set, and so did the line `NORMAL_METALNESS`, which a terrain should never have.
 - **Choice:** the size is calculated from the points, as when an object is read. So most terrains have cm now, always. On many systems they had mm by chance, which makes no difference for a terrain.
 - **Reverse:** `get_minmax` and `use_metalness` in `WED_ExportTerrObj`.
+
+## 250. Lists of combo boxes are lists, not menus as high as the screen (2026-12-29, user's review)
+
+- **Question:** the list of Line Attributes was cut off at the top of the screen, on KDE with Wayland and a panel. Fusion shows such a list as a menu with all rows, as high as the screen; on Wayland Qt doesn't know about the panel, and KWin moves the list up by the panel's height.
+  Seen again in a virtual KWin with a panel of 60: a list of 1200 began 60 above the screen.
+- **Choice:** `XQtStyle`, WED's style on Linux, answers 0 to `SH_ComboBox_Popup`. So every list is below or above its box, with a scroll bar and `maxVisibleItems` rows. The boxes with long lists, in the properties and of the library's packs, ask for 20 rows instead of Qt's 10.
+- **Why 20:** about 480 high with pictures of lines, so there is room below or above any cell on a screen of 1200 with a panel. On a lower one the list can cover the cell, but stays on the screen.
+- **Windows and the Mac:** they have their own styles, not Fusion. Those of Windows answer 0 already, so there only the 10 rows become 20. The Mac's answers 1 and shows a menu over the box, as each Mac program does, and Qt knows how much room the Dock leaves. That stays.
+- **Not chosen:** a style sheet with `combobox-popup: 0`, as a style sheet changes how the box is drawn; a smaller maximum height for the menu, as its place would still be a guess on Wayland.
+- **`WED_SecondClick` stays:** the second press of a double click now comes beside the list, where Qt closes it, and decision 161 wants it open. On the Mac, and where there is no room, the list still covers the cell.
+- **Who notices:** on Linux lists no longer lie over their box, have a scroll bar instead of arrows, and mark the current choice by its color only, without a check mark.
+- **Reverse:** `XQtStyle::styleHint`, and `setMaxVisibleItems` in `MakeChoices` and `WED_LibraryPanel`.
+
+## 251. A panel that moves takes from the map and gives to it, not to its neighbours (2026-12-29, user's review)
+
+- **Question:** Qt gives a panel that is dropped beside another one half of that one's width. The properties then had 179 on a Mac, in a window 2056 wide, with their tabs and values cut. When one of the two leaves, Qt gives its room to
+  the other one, not to the map. The maintainer wants the map to pay in the first case, and to get the room back in the second.
+- **Choice, one rule for both:** when a move begins, WED notes the widths of all panels. When it is over, each panel gets its own again, and the map gives or gets the difference (`NotePanels` and `SettleMove` in `XWinPanels.qt.cpp`).
+  In a column those that were there say how wide it is; as a tab a panel takes the width of the others.
+- **The properties** get at least the width they want when they come beside another panel, or another one beside them (`keeps_width` of `AddPanel`). Let go at the old place they keep what they had, also if it was less.
+- **If there isn't room for all:** first the properties give what they have over that width, then the map down to its least width, then the other panel down to its `minimumSizeHint`, and then the properties.
+- **The least width of the map is that of `SetMinContentSize`, 200.** `LeaveRoomForContent` leaves it half of what both have, but that is for layouts that nobody has asked for. With half, the hierarchy would shrink from 476 to 205
+  in a window of 1750, so even a wide window would have no room. The price: in one of about 1050 the map is only 200 wide after such a drop, and the tabs of the properties are still a little cut.
+- **Not Qt's own means:** a drop looks at the size of the panel and at least widths, never at the size hint. A real least width would stop the user from making the panel narrower, and stored narrow layouts from coming back; and Qt
+  would still take the width from the neighbour first.
+- **A private header of Qt,** `qmainwindowlayout_p.h`: only there one can see whether a drag, with the animation at its end, is over, and where a panel ends up that is still moving. Perhaps it goes without: when a panel docks, Qt sends `topLevelChanged(false)` right before it forgets the drag, so an event posted there comes after the end. Not tried.
+- **Not changed:** borders that the user drags, stored layouts, Restore Frames, and a panel that is hidden with its button: the neighbour gets its room, and both have their old widths when it is shown again.
+- **Reverse:** `SettleMove`, its call in `XWinQtImpl::event`, and what only it needs.
 
 ## 270. What else went with the old property panes (2026-12-29)
 
@@ -2159,6 +2189,47 @@ Decision 210 adds the file that WED may not replace.
 - **Not chosen:** a patch of Qt, as Conan's recipe would then have to be ours.
 - **Who notices:** nobody. On X11, Windows and the Mac nothing changes.
 - **Reverse:** `RepairFocus` in `XQtApp.qt.cpp`, once Qt's `QWaylandDisplay::handleWaylandSync` no longer compares with `focusWindow()`.
+
+## 280. A walk through a list is one undo step, and what ends it (2026-12-29, part 9, task 20)
+
+- **Question:** each arrow key in the hierarchy, and each row in a list of problems, was a step of its own, and 100 of them pushed all real edits out of undo.
+- **Choice:** in the hierarchy keys that follow each other are one step. A click, a pick on the map, an edit, a command, an undo or a redo ends the walk. One undo gives the selection from before it.
+- **Only a step ends it.** Panning, zooming, or closing and opening the list of problems in between makes none, so the walk goes on after it.
+- **All keys that select count,** also Shift+Down and Ctrl+Space. So a selection that is built up with keys only goes with one undo; one built up with Ctrl+clicks goes click by click.
+- **A walk that ends where it began** stays a step, though undo then shows nothing.
+- **Reverse:** the calls of `JoinWalk`.
+
+## 281. In the list of problems too only keys walk (2026-12-29, part 9, task 20)
+
+- **Question:** in the hierarchy each click stays a step. In the list of problems too?
+- **Choice of the maintainer:** yes. The arrow keys there and letters in its search are joined. Clicks, Ctrl+clicks, double-clicks and the zoom buttons are a step each, so one wrong click doesn't cost the rows that were clicked before.
+- **Before:** the first version of task 20 joined clicks too.
+- **Reverse:** `by_key` in `WED_ValidateDialog::SelectObjects`.
+
+## 282. A walk is not joined across a save or a mark, but it is if what was saved is gone (2026-12-29, part 9, task 20)
+
+- **Question:** the plan leaves two steps apart if the count of changes since the last save is 1. After Save, Undo and a first press that count is also 1 at some time, though nothing leads back to what was saved. The walk was two steps then.
+- **Choice:** the count is only looked at while undo can still lead to what was saved (`mSavedGone`).
+- **Saved in the middle of a walk, one more press, undo:** the plan's test says that the document counts as changed then. By the plan's own rule, and in fact, it is exactly what was saved then, so it counts as unchanged. The next undo makes it changed. The test looks at each of these.
+- **Reverse:** the condition in `WED_UndoMgr::JoinWalk`.
+
+## 283. An undo ends a walk also for the steps below it (2026-12-29, part 9, task 20)
+
+- **Question:** walk, edit, undo of the edit, next press: the newest step is that of the walk again, still marked. The plan says that a walk ends at an undo, but only the steps that undo makes have no mark.
+- **Choice:** `Undo` takes the mark away from the step that is the newest after it.
+- **Reverse:** that line in `WED_UndoMgr::Undo`.
+
+## 300. ThreadSanitizer ignores Qt's own threads through a file that is linked in, not through suppressions (2026-12-30, sanitizers)
+
+- **Question:** Qt isn't built with ThreadSanitizer, so each event that one of its threads posts looks like a race: 370 reports from `XWinQtTest`, none of them WED's. The brief asks for a
+  file of suppressions, as narrow as possible.
+- **Choice:** `test/qt/tsan_qt.c`, only in builds with ThreadSanitizer: accesses are ignored in threads that start with `QThreadPrivate::start`, which WED never uses. `tsan.supp` has the four that
+  remain: Qt's `SIGCHLD` handler, the locks of D-Bus, Mesa's threads, and `FailingDisk`, a helper of the tests.
+- **Why not suppressions alone:** they match any function in the stacks of the two accesses, not where the thread was started (tried: `race:QThread::start` matches nothing). What they could name are
+  functions like `QCoreApplicationPrivate::sendPostedEvents`, and that is below nearly everything WED does in its main thread. They would hide WED's faults.
+- **Hand-overs that go through Qt:** WED has none. No thread of its own calls `postEvent` or a queued signal; downloads and the MCP server are polled by timers.
+- **An instrumented Qt** would make the file needless: a second Qt in Conan with `-sanitize thread` and clang, about as long to build as the first one. Not done.
+- **Reverse:** delete the file, and the linker flags in gui-framework.md.
 
 ## 290. Taxi signs in the hierarchy: what opens and ends their editor (2026-12-29, part 9, Task 19)
 

@@ -24,6 +24,7 @@
 #define XWIN_H
 
 #include <stdint.h>
+#include <memory>
 
 typedef void * xmenu;
 struct XWinQtImpl;			// XWin.qt.h. No Qt headers here: their macros and names must stay out of the rest of WED.
@@ -145,6 +146,9 @@ public:
 	static	int				CountPresses(void);				// ClickDowns so far, in all windows and with the present one
 
 	static	bool			IsBusy(void);					// a gesture callback or nested loop is on the stack, in any window
+			// Busy as long as this exists, so closes and quits wait: for a gesture that isn't made with the real mouse.
+			// Don't let go of it while a native panel is open: see XWin.qt.h.
+	static	std::shared_ptr<void>	HoldBusy(void);
 	static	bool			IsDialogActive(void);			// a QDialog is the active window. Its texts, not the document, are what the user edits.
 	static	bool			IsKeyDown(int vk);				// GUI_VK_*
 	static	int				LiveModifiers(void);			// gui_*Flag
@@ -169,7 +173,9 @@ public:
 			// width 0: as wide as the widget likes. The widest one counts for all at this side. A new one goes below the last one there.
 			// share: its part of the height at this side; 0: what the others leave.
 			// behind: the id of a panel. This one becomes a tab with it, and that one stays in front. Side, width and share don't count then.
-			void			AddPanel(const char * id, const char * title, int side, int width, QWidget * widget, double share = 0, const char * behind = nullptr);	// the window owns widget
+			// keeps_width: if the user puts it beside another panel, or another one beside it, it gets at least `width`, as far as there is room.
+			// If a panel moves, those that stay keep their widths, and the content gives or gets the difference.
+			void			AddPanel(const char * id, const char * title, int side, int width, QWidget * widget, double share = 0, const char * behind = nullptr, bool keeps_width = false);	// the window owns widget
 			// Else a wide panel, or the layout of a larger window, may leave nothing of it. If panels below each other need more height than the window has, they
 			// get less than that. The window doesn't grow for them.
 			void			SetMinContentSize(int width, int height);

@@ -1766,7 +1766,7 @@ void 	DSFFileWriterImp::BeginSegment(
 	REF(inRef)->chainSpecs.back().subType = inNetworkSubtype;
 	REF(inRef)->chainSpecs.back().curved = inCurved;
 	REF(inRef)->chainSpecs.back().contiguous = false;
-	REF(inRef)->chainSpecs.back().startNode = inCoordinates[3];
+	REF(inRef)->chainSpecs.back().startNode = (long long) inCoordinates[3];		// up to 32 bits, more than an int takes from a double
 	DSFTuple	tuple(inCoordinates, inCurved ? 7 : 4);
 	REF(inRef)->chainSpecs.back().path.push_back(tuple);
 	REF(inRef)->accum_chain = &REF(inRef)->chainSpecs.back();
@@ -1791,7 +1791,7 @@ void 	DSFFileWriterImp::EndSegment(
 	Assert(!inCurved);
 	DSFTuple	tuple(inCoordinates, inCurved ? 7 : 4);
 	REF(inRef)->accum_chain->path.push_back(tuple);
-	REF(inRef)->accum_chain->endNode = inCoordinates[3];
+	REF(inRef)->accum_chain->endNode = (long long) inCoordinates[3];
 }
 
 void 	DSFFileWriterImp::BeginPolygon(

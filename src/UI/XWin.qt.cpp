@@ -360,6 +360,7 @@ bool	XWinQtImpl::event(QEvent * e)
 			}
 		break;
 	case QEvent::LayoutRequest:			// Qt has moved the panels by now, and draws them right after this
+		SettleMove();
 		if (!panels.empty()) SettlePanels();
 		break;
 	case QEvent::Hide:
@@ -612,6 +613,11 @@ void	XWin::SendClickDown(int x, int y, int button, bool is_double)
 bool	XWin::IsBusy(void)
 {
 	return sBusy || GestureWindow();
+}
+
+std::shared_ptr<void>	XWin::HoldBusy(void)
+{
+	return std::make_shared<XWinQtBusy>();
 }
 
 bool	XWin::IsDialogActive(void)
