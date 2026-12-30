@@ -1006,8 +1006,8 @@ void draw_facade(ITexMgr * tman, WED_ResourceMgr * rman, const string& vpath, co
 							vert.push_back(m.xyz[3 * ind + 1]);
 							vert.push_back(m.xyz[3 * ind + 2]);
 							vert.push_back(m.nml[3 * ind]);
-							vert.push_back(m.nml[3 * ind] + 1);
-							vert.push_back(m.nml[3 * ind] + 2);
+							vert.push_back(m.nml[3 * ind + 1]);
+							vert.push_back(m.nml[3 * ind + 2]);
 							vert.push_back(m.uv[2 * ind]);
 							vert.push_back(m.uv[2 * ind + 1]);
 						}
@@ -1165,8 +1165,8 @@ void draw_facade(ITexMgr * tman, WED_ResourceMgr * rman, const string& vpath, co
 								vbuf.push_back(m.xyz[3 * ind + 1]);
 								vbuf.push_back(y);
 								vbuf.push_back(m.nml[3 * ind]);
-								vbuf.push_back(m.nml[3 * ind] + 1);
-								vbuf.push_back(m.nml[3 * ind] + 2);
+								vbuf.push_back(m.nml[3 * ind + 1]);
+								vbuf.push_back(m.nml[3 * ind + 2]);
 								vbuf.push_back(m.uv[2 * ind]);
 								vbuf.push_back(m.uv[2 * ind + 1]);
 							}
