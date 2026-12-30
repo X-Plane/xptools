@@ -28555,7 +28555,56 @@ private Q_SLOTS:
 		QCOMPARE(NewSteps(doc, [&] { QVERIFY(click(p.Find("09/27", "Hidden"))); }), QStringList("Change Hidden"));
 		QVERIFY(IsSet(doc.Find("09/27"), "Hidden"));
 
+		// Tab goes on from a text to the next cell, which can be one with a list
+		for (int row = 1; row < p.model->rowCount(); ++row)
+		{
+			const QModelIndex at = p.model->index(row, 0), before = p.model->index(row - 1, 0);
+			WED_PropertyCell cell, text;
+			if (!p.model->GetCell(at, cell) || !p.model->GetCell(before, text) || !cell.can_edit || cell.info.prop_kind != prop_Enum || !text.can_edit || text.info.prop_kind != prop_Double) continue;
+			QVERIFY(click(before));
+			QVERIFY(p.Field());
+			key(GUI_KEY_TAB, GUI_VK_TAB);
+			QTRY_VERIFY(!p.Field());
+			QVERIFY(!QApplication::activePopupWidget() && !WED_GetCellEditor(p.table));
+			++tried["Tab"];
+		}
+		QVERIFY(tried["Tab"]);
+
+		// The same for a sign in the hierarchy, with a name in the row before it
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), R"([
+			{"class": "WED_Group", "props": {"hierarchy.name": "Before"}},
+			{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@Y}C", "point.latitude": 42.002, "point.longitude": -71.001}}])"), string());
+		Hierarchy tree(doc);
+		QTRY_VERIFY(tree.model->HasRow(id("{@Y}C")));
+		const int edit = APL ? GUI_VK_RETURN : GUI_VK_F2, edit_key = APL ? GUI_KEY_RETURN : 0;
+		const auto click_row = [&](int thing)
+		{
+			const QModelIndex row = tree.model->Find(thing);
+			tree.list->scrollTo(row);
+			const QPoint q = tree.list->viewport()->mapTo(ImplOf(doc.w), tree.list->visualRect(row).center());
+			return doc.w->MousePanel({ { q.x(), q.y() } }, 0, 0);
+		};
+		const auto closed = [&] { return !QApplication::activePopupWidget() && !WED_GetCellEditor(tree.list); };
+		const int sign = id("{@Y}C"), group = id("Before");
+		QVERIFY(click_row(sign));
+		for (int n = 0; n < 2; ++n)
+		{
+			QCOMPARE(key(edit_key, edit), int(xwin_key_unused));
+			QVERIFY(closed());
+		}
+		QVERIFY(click_row(sign) && click_row(sign));
+		QTest::qWait(QApplication::doubleClickInterval() + 50);
+		QVERIFY(closed());
+		QVERIFY(click_row(group));
+		key(edit_key, edit);
+		QVERIFY(tree.Editor());								// a name has a field
+		key('x', 'X');
+		key(GUI_KEY_TAB, GUI_VK_TAB);
+		QTRY_VERIFY(closed());
+		QVERIFY(doc.Find("x") && doc.Find("{@Y}C"));
+
 		// A person's click after all that opens the list as ever
+		show({ id("09/27") });
 		QVERIFY(p.Lists([&] { p.Click("09/27", "Surface"); }));
 		p.ListKey(Qt::Key_Escape);
 		p.table->on_file = on_file;

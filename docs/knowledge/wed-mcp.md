@@ -194,7 +194,7 @@ compiled into every build, Release included.
   - A floating panel can't be clicked. `wed_RestorePanes` docks it again.
   - Two clicks never make a double-click there: Qt decides that before the point where these events start.
 - **`key` goes where a real key would go** (`XWin::KeyPanel`): to the Qt widget in a panel that has the window's focus, else to WED's own pane, the map. So after a click in a panel "m" doesn't pick the Marquee tool any more, until a click on the canvas.
-  - The hierarchy has all of its keys: arrows, letters that jump to a name, `delete`, `f2` (`return` on the Mac) for a name.
+  - The hierarchy has all of its keys: arrows, letters that jump to a name, `delete`, `f2` (`return` on the Mac) for a name. Not for that of a taxi sign, whose editor is a popup: use `set_properties` (`HierarchyView::edit`).
   - **Shortcuts of the menus work there too,** as Qt looks for them before it sends a key on: `ctrl` and "z" is Undo. Not on the canvas. `execute_command` works everywhere.
     By Qt's source they work on the Mac too (`correctActionContext` in `qshortcut_widgets.cpp`); not tried.
     Qt runs the shortcut of the **active** window, whichever document `doc` names. So a key with `ctrl` is refused if the document isn't the active window (a floating panel of it counts too),

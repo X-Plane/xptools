@@ -118,6 +118,8 @@ public:
 	using WED_EditView<QTreeView>::edit;
 	bool	edit(const QModelIndex& at, EditTrigger trigger, QEvent * e) override		// opens the popup of a sign too, however the edit begins, also at Tab from the row before
 	{
+		WED_PropertyCell cell;
+		if (XWin::IsSynthetic() && NameDelegate::GetSign(at, cell)) return false;		// an agent that clicks or types gets no popup
 		// Return on the Mac. If it is held, it would open again what it has just ended.
 		if (trigger == EditKeyPressed && e && e->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(e)->isAutoRepeat()) return true;
 		if (!WED_EditView::edit(at, trigger, e)) return false;
