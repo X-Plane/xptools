@@ -331,6 +331,7 @@ static QWidget *	MakeChoices(QWidget * parent, const IPropertyObject * t, const 
 	if (cell.info.prop_kind == prop_RoadType) box->model()->sort(0);			// they come by their numbers
 	// Where the list isn't a menu, so not on the Mac, it has 10 rows and is only as wide as the cell
 	box->setMaxVisibleItems(20);
+	WED_KeepChoiceInView(box);
 	box->view()->setMinimumWidth(box->view()->sizeHintForColumn(0) + box->style()->pixelMetric(QStyle::PM_ScrollBarExtent));
 	return box;
 }
