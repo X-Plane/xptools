@@ -568,8 +568,9 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
   - `resizeDocks` adds up a row at each of its panels, and the last one in the list says how wide the side is.
   - `restoreState` also sends `topLevelChanged`; `SettlePanels(true)` forgets it, so stored layouts come back as they were.
   - `setFloating(false)`, which a double click on the title and its button call, docks a panel behind the tab that is in front. Only a drop raises it. So `SettleMove` does (decision 330, test: `dockedIntoTabs`).
+  - Heights are Qt's, but for one case: a panel that is higher than the others in the column can give gets its least height at the drop (`insertGap`), so from beside another one always. `ShareHeight` then divides what the one next to it had (decision 331).
   - A panel that its button in the strip hides is left to Qt: the neighbour gets the room, and showing it again gives both their widths back.
-  - Tests: `droppedBesideAnother` and `detachedBesideAnother` in `WEDQtTest`. Real drags only on X11.
+  - Tests: `droppedBesideAnother` and `detachedBesideAnother` in `WEDQtTest`. Real drags only on X11. `droppedBelowAnother` and `dockedIntoTabs` run everywhere: `Mover::Move` calls `unplug`, `hover` and `plug` of Qt's layout, as a drag does.
 - **The window doesn't grow for its panels.** Qt would make it as high as their least heights together: three below each other made a window of 400 rows 482 high, and that was stored as the user's.
   `SetMinContentSize` sets a least height for the window, which Qt then takes instead. A docked panel has `SetNoConstraint` in its layout, else it keeps its least height and lies on the next one; a floating one has its least size.
   If docked panels in a column want more than there is, the last can end a pixel or two below the window: `qGeomCalc` loses those that it takes from the lines between them. For two equal panels that is one if they lack an odd number of pixels, on every system. In `panelsKeepTheHeight` at a height of 400 that is so only with the Mac's line, as its one pixel is odd.

@@ -170,6 +170,43 @@ void	XWinQtImpl::AskToSettle(void)
 	if (moved) QCoreApplication::postEvent(this, new QEvent(QEvent::LayoutRequest));
 }
 
+// Qt gives a panel that is dropped above or below others the height that it had, but if that doesn't fit, as after it was beside them, only its least one, and
+// all others give the same for it. Then it shares the height of one next to it, as they were added, and the others keep theirs.
+static void	ShareHeight(XWinQtImpl * im, QDockWidget * dock, QList<QDockWidget *>& docks, QList<int>& heights)
+{
+	const int line = LayoutOf(im)->layoutState.dockAreaLayout.sep;
+	const QRect at = PlaceOf(im, dock);
+	if (at.isEmpty() || !im->tabifiedDockWidgets(dock).isEmpty() || at.height() > dock->minimumSizeHint().height() + 2 * line) return;
+	const Qt::DockWidgetArea side = im->dockWidgetArea(dock);
+	const XWinQtImpl::Panel * arrived = nullptr, * next = nullptr;
+	QList<QRect> column;
+	int next_height = 0, both = at.height();			// what it and the one next to it have, once the others have theirs again
+	for (const XWinQtImpl::Panel& p : im->panels)
+	{
+		if (p.dock == dock) arrived = &p;
+		const QRect r = im->dockWidgetArea(p.dock) == side ? PlaceOf(im, p.dock) : QRect();
+		if (p.dock == dock || r.isEmpty() || !ShareColumn(r, at)) continue;
+		if (std::any_of(column.begin(), column.end(), [&](const QRect& c) { return AreBeside(c, r); })) continue;		// one of a row is enough
+		const int height = p.area_before == side ? p.before.height() : r.height();
+		column << r;
+		docks << p.dock;
+		heights << height;
+		both += r.height() - height;
+		if ((abs(r.top() - at.bottom()) <= line + 1 || abs(at.top() - r.bottom()) <= line + 1) && height > next_height)
+		{
+			next = &p;
+			next_height = height;
+		}
+	}
+	both += next_height;
+	if (!next || at.height() == arrived->before.height()) { docks.clear(); return; }	// the least height can also be the user's
+	const double a = arrived->share, b = next->share;
+	const int gets = max(1, int(both * (a && b ? a / (a + b) : a ? a : b ? 1 - b : 0.5)));
+	heights[docks.indexOf(next->dock)] = max(1, both - gets);
+	docks << dock;
+	heights << gets;
+}
+
 // Qt gives a panel that is dropped beside another one half of that one's width, and what a panel leaves to the one beside it. Here all panels keep their widths
 // and the map gives or gets the difference.
 void	XWinQtImpl::SettleMove(void)
@@ -177,6 +214,9 @@ void	XWinQtImpl::SettleMove(void)
 	if (!owner || !moved || LayoutOf(this)->savedState.isValid()) return;
 	QDockWidget * const dock = std::exchange(moved, nullptr);
 	if (!dock->isFloating()) dock->raise();			// docked by its title or button, Qt has it behind the tab that is in front
+	QList<QDockWidget *> column;
+	QList<int> heights;
+	if (!dock->isFloating()) ShareHeight(this, dock, column, heights);
 	QDockAreaLayout& area = LayoutOf(this)->layoutState.dockAreaLayout;
 	auto width_of = [&](Qt::DockWidgetArea side)
 	{
@@ -277,6 +317,7 @@ void	XWinQtImpl::SettleMove(void)
 		for (const Place& c : columns) { docks << c.p->dock; widths << max(1, c.width); }
 		resizeDocks(docks, widths, Qt::Horizontal);
 	}
+	if (!column.isEmpty()) resizeDocks(column, heights, Qt::Vertical);
 	PanelsChanged();
 }
 

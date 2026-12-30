@@ -16804,6 +16804,52 @@ private Q_SLOTS:
 		VERIFY_PLACES(p.properties->width() == p.Wanted());		// docked beside another one once more, so they get what they need
 	}
 
+	void droppedBelowAnother_data()
+	{
+		QTest::addColumn<QString>("panel");
+		QTest::addColumn<QString>("target");
+		QTest::addRow("properties, hierarchy") << "properties" << "hierarchy";
+		QTest::addRow("hierarchy, properties") << "hierarchy" << "properties";
+		QTest::addRow("properties, library_preview") << "properties" << "library_preview";
+	}
+	void droppedBelowAnother()								// one that was as high as the window shares the height of the one above it, and no other panel gives any
+	{
+		QFETCH(QString, panel);
+		QFETCH(QString, target);
+		NEED_SCREEN(1750, 800);
+		GUI_SetPrefString("qt", "document_panels", "");
+		SetDefaultWindow(1600, 750);
+		Doc doc = NewDoc();
+		const Panels p(doc);
+		const Mover user{ p };
+		QTRY_VERIFY2(p.AtFirst(), qPrintable(p.Places()));
+		QDockWidget * dock = p.im->findChild<QDockWidget *>(panel), * other = p.im->findChild<QDockWidget *>(target), * column = dock == p.tree ? p.properties : p.tree;
+		const int all = p.im->content->height(), map = p.im->content->width(), wide = dock->width();
+		const int library = p.library->height() - 40;
+		p.im->resizeDocks({ p.library, p.preview }, { library, p.preview->height() + 40 }, Qt::Vertical);		// by the user
+		QTRY_COMPARE(p.library->height(), library);
+
+		user.Move(dock, user.Spot(dock, column, "left"));
+		VERIFY_PLACES(p.AllInside() && AreBeside(dock, column) && dock->height() == all && p.im->content->width() < map);
+		const int had = other->height();
+		user.Move(dock, user.Spot(dock, other, "below"));
+		VERIFY_PLACES(p.AllInside() && dock->x() == other->x() && dock->y() > other->geometry().bottom() && p.library->height() == library);
+		const double share = other == p.preview ? 0.5 / 0.9 : 0.5;		// of what the two were added with
+		VERIFY_PLACES(abs(dock->height() - had * share) <= 5 && abs(other->height() - had * (1 - share)) <= 5);
+		if (other != p.preview) VERIFY_PLACES(p.im->content->width() == map && dock->width() == wide);
+
+		// Dragged off, it has the size that it had there
+		const QSize docked = dock->size();
+		p.im->NotePanels();
+		QMainWindowLayout * layout = static_cast<QMainWindowLayout *>(p.im->layout());
+		QLayoutItem * item = layout->unplug(dock, QDockWidgetPrivate::DragScope::Widget);
+		layout->hover(item, p.im->mapToGlobal(p.im->content->geometry().center()));
+		layout->restore(QInternal::ClearSavedState);
+		p.im->AskToSettle();
+		user.Settle();
+		VERIFY_PLACES(dock->isFloating() && dock->width() == docked.width() && abs(dock->height() - docked.height()) <= 40);		// the system's title is outside of it
+	}
+
 	void dockedIntoTabs_data()
 	{
 		QTest::addColumn<QString>("how");

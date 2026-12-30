@@ -2259,3 +2259,14 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** whoever docks a panel wants to see it, so it comes to the front each time, also after a double click or its button.
 - **Not for layouts:** a stored layout and Restore Frames bring back the tab that was in front. They forget the move first (`SettlePanels(true)`).
 - **Reverse:** the `raise()` in `SettleMove`.
+
+## 331. A panel that comes into a column and is too high for it shares the height of the one next to it (2026-12-31, hands-on check on the Mac)
+
+- **Question:** the properties are put beside the hierarchy and then below it again. Their table was then 101 high instead of 570. Why, and how high should they be?
+- **Cause, in Qt:** at a drop a panel gets the height that it had. If the others can't give that much, and beside another panel it was as high as the window, it gets its least height instead (`QDockAreaLayoutInfo::insertGap`),
+  and all others give the same for it. Dragged off from there, the window is as small: Qt gives it the docked size.
+- **Choice:** in that case only, the panel shares the height of the one next to it, in the proportion that both were added with. So hierarchy and properties are as in a new window. All others in the column keep their heights. `ShareHeight`, called by `SettleMove`.
+- **Between two panels** the higher one gives. If the new one was as low before, the user wanted it so, and it stays.
+- **Not chosen:** the height from before it left. That would have to be noted for longer than one move, as it has been beside the other one since then.
+- **If the one next to it is low,** both are: the properties below the preview get 5/9 of its height.
+- **Reverse:** `ShareHeight` and its two uses in `SettleMove`.
