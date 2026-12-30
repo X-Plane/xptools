@@ -28257,6 +28257,97 @@ private Q_SLOTS:
 		QVERIFY(!QApplication::activePopupWidget());
 	}
 
+	// An agent's click or key in a cell opens a text field, but no popup and no dialog: on the Mac the list of a box runs an event loop inside the click
+	void syntheticClickOpensNoPopup()
+	{
+		ExtraLibrary lib(ROADS_LIBRARY);
+		Doc doc;
+		CHOICES(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), R"([
+			{"class": "WED_AirportSign", "props": {"hierarchy.name": "{@L}B", "point.latitude": 42.001, "point.longitude": -71.001}},
+			{"class": "WED_ExclusionZone", "props": {"hierarchy.name": "Closed", "excluzions.exclusion": ["Facades"]}, "children": [
+				{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.0, "point.longitude": -71.02}},
+				{"class": "WED_SimpleBoundaryNode", "props": {"point.latitude": 42.01, "point.longitude": -71.01}}]}])"), string());
+		QCOMPARE(AddTo(WED_GetWorld(doc.d), kTerrain), string());
+		Properties p(doc);
+		Front(doc);
+		const auto click = [&](const QModelIndex& at) { const QPoint q = p.At(at); return doc.w->MousePanel({ { q.x(), q.y() } }, 0, 0); };
+		const auto key = [&](int code, int vk) { return doc.w->KeyPanel(code, vk, 0); };
+		const auto show = [&](const set<int>& ids)
+		{
+			WED_Archive * archive = doc.d->GetArchive();
+			archive->StartCommand("Select");
+			WED_GetSelect(doc.d)->Clear();
+			for (int id : ids) WED_GetSelect(doc.d)->Insert(archive->Fetch(id));
+			archive->CommitCommand();
+			QTRY_VERIFY(p.IsRight());
+			QVERIFY(p.LayOut());
+		};
+		const auto id = [&](const char * name) { return doc.Find(name)->GetID(); };
+
+		map<string, int> tried;
+		bool asks = false;
+		const auto on_file = p.table->on_file;
+		p.table->on_file = [&](const QModelIndex&, bool) { asks = true; };
+		for (int thing : { id("09/27"), id("Lane"), id("{@L}B"), id("Closed"), id("Hill"), doc.Find("Lined")->GetNthChild(0)->GetNthChild(0)->GetID() })
+		{
+			show({ thing });
+			if (QTest::currentTestFailed()) return;
+			for (int row = 0; row < p.model->rowCount(); ++row)
+			{
+				const QModelIndex at = p.model->index(row, 0);
+				WED_PropertyCell cell;
+				if (!p.model->GetCell(at, cell) || !cell.can_edit || at.data(Qt::CheckStateRole).isValid()) continue;
+				const int kind = cell.info.prop_kind;
+				if (kind == prop_String || kind == prop_Int || kind == prop_Double) continue;
+				const QByteArray what = p.model->GetName(row).c_str();
+				++tried[kind == prop_FilePath ? "file" : kind == prop_TaxiSign ? "sign" : kind == prop_EnumSet ? (cell.info.domain == LinearFeature ? "line" : "set") : kind == prop_RoadType ? "road" : "choice"];
+				const QStringList made = NewSteps(doc, [&]
+				{
+					QVERIFY2(click(at), what);
+					QVERIFY2(!QApplication::activePopupWidget() && !WED_GetCellEditor(p.table), what);
+					QCOMPARE(p.table->currentIndex(), at);
+					QVERIFY(p.table->hasFocus());
+					for (auto k : { make_pair(0, GUI_VK_F2), make_pair(int(GUI_KEY_RETURN), GUI_VK_RETURN), make_pair(int('a'), GUI_VK_A), make_pair(int(' '), GUI_VK_SPACE) })
+					{
+						QVERIFY2(key(k.first, k.second) != xwin_key_refused, what);
+						QVERIFY2(!QApplication::activePopupWidget() && !WED_GetCellEditor(p.table), what);
+						QVERIFY2(p.table->currentIndex() == at, what);		// the next letter would open the field of another property
+					}
+					QTest::qWait(10);
+				});
+				QVERIFY2(made.isEmpty() && !QApplication::activePopupWidget() && !WED_GetCellEditor(p.table) && !asks, what);
+			}
+		}
+		for (const char * kind : { "file", "sign", "line", "set", "road", "choice" }) QVERIFY2(tried[kind], kind);
+
+		// Text and numbers have a field, and a box is just clicked
+		show({ id("09/27") });
+		QVERIFY(click(p.Find("09/27", "Width")));
+		QVERIFY(p.Field() && p.Field()->hasFocus());
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			p.Field()->selectAll();
+			key('3', '3');
+			key('3', '3');
+			key(GUI_KEY_RETURN, GUI_VK_RETURN);
+			QTRY_VERIFY(!p.Field());
+		}), QStringList("Change Width"));
+		QCOMPARE(CellOf(doc.Find("09/27"), "Width").val.double_val, 33.0);
+		p.table->setCurrentIndex(p.Find("09/27", "Width"));
+		key(APL ? GUI_KEY_RETURN : 0, APL ? GUI_VK_RETURN : GUI_VK_F2);
+		QVERIFY(p.Field());
+		key(GUI_KEY_ESCAPE, GUI_VK_ESCAPE);
+		QTRY_VERIFY(!p.Field());
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(click(p.Find("09/27", "Hidden"))); }), QStringList("Change Hidden"));
+		QVERIFY(IsSet(doc.Find("09/27"), "Hidden"));
+
+		// A person's click after all that opens the list as ever
+		QVERIFY(p.Lists([&] { p.Click("09/27", "Surface"); }));
+		p.ListKey(Qt::Key_Escape);
+		p.table->on_file = on_file;
+	}
+
 	// The keys of the MCP server
 	void keyPanel()
 	{

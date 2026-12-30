@@ -812,8 +812,9 @@ void	WED_MCP_RegisterMapTools(vector<WED_MCPTool>& tools)
 		"(start, ..., end) or move (hover). Points are {lat, lon} on the map (must be visible - see set_viewport) or {x, y} in "
 		"window pixels, top-left origin, as in capture_screenshot. The current map tool handles map clicks and owns any undo "
 		"step. Modifiers: shift, ctrl (= cmd on Mac), alt. With space 'full', {x, y} are pixels of region 'full', and single left "
-		"clicks also work on the panels around the canvas, such as the library and the hierarchy, and move the keyboard there (see key). In the picture of the library preview, drags and the "
-		"right button work too: left turns the object, right changes its size.",
+		"clicks also work on the panels around the canvas, such as the library, the hierarchy and the properties, and move the keyboard there (see key). In the picture of the library preview, drags and the "
+		"right button work too: left turns the object, right changes its size. They also work in the texture editor. In the table of properties a click opens the field of a text or number and changes a "
+		"check box. A choice, a set of choices, a line, a road, a sign or a file opens nothing: use set_properties for these. For the tabs above the table there are the commands wed_MapSelection, wed_MapTexture and so on.",
 		R"({"type":"object","properties":{"doc":{"type":"string","description":"Package name; default: the active or only document."},)"
 		R"("action":{"type":"string","enum":["click","drag","move"]},"points":{"type":"array","items":{"type":"object"}},)"
 		R"("button":{"type":"integer","description":"0 left (default), 1 right."},)"
@@ -825,7 +826,7 @@ void	WED_MCP_RegisterMapTools(vector<WED_MCPTool>& tools)
 	tools.push_back({ "key",
 		"Synthetic key press in a document window, as if typed with that window in front: goes to the focused field or panel, else to the "
 		"map (tool shortcuts, Return to finish a shape, Escape, Delete...). A panel has the focus after a click in it, until one on the canvas. "
-		"In the hierarchy, f2 (return on the Mac) renames and delete deletes. In a panel, menu shortcuts work too if the document is the active window; "
+		"In the hierarchy, f2 (return on the Mac) renames and delete deletes. In the table of properties f2 (return on the Mac) or typing opens the field of a text or number, but nothing that has a list, a sign or a file. In a panel, menu shortcuts work too if the document is the active window; "
 		"one can close the document. alt and a letter is refused there. 'handled' is false for return in a text field, although that saves the text. Key: a letter or digit, or a name (return, escape, "
 		"tab, backspace, delete, arrows, space, home, end, pageup, pagedown, f2).",
 		R"({"type":"object","properties":{"doc":{"type":"string","description":"Package name; default: the active or only document."},)"

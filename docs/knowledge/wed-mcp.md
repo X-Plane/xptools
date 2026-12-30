@@ -185,12 +185,15 @@ compiled into every build, Release included.
     a move, or a point with `lat`/`lon`, together with a point outside the canvas; the menu bar; the box with the libraries; a `QToolButton` with a menu;
     any click outside the canvas while a popup or a dialog that blocks the window is open. A popup or a drag runs its own event loop on some
     systems, and the call would hang in it, or run WED's code inside. **A new kind of widget in a panel that opens a popup must be added to `OpensPopup` in `XWinPanels.qt.cpp`,**
-    which holds for `mouse` and `key`.
+    which holds for `mouse` and `key`. **A table or tree whose cells open one has to ask `XWin::IsSynthetic()`,** as no widget is there before the click.
+  - **In the table of properties** a click or key opens the field of a text or number, and a click changes a check box. A choice, a set, a line, a road, a sign or a file opens nothing
+    (`IsForPeople` in `WED_PropertyDelegate.qt.cpp`): the cell becomes the current one, and `handled` is false for a letter there. Use `set_properties` for these. A sign whose code can't be read is a text.
+  - The tabs above the table can be clicked. One that is out of view has a command: `wed_MapSelection`, `wed_MapPavement`, `wed_MapATC`, `wed_MapLights`, `wed_Map3D`, `wed_MapExclusions`, `wed_MapTexture`.
+  - **The texture editor takes drags** as the picture of the library preview does. Its boxes with a list are refused.
   - So neither a drag in the hierarchy nor its context menu is possible. To move objects there, use `wed_MoveFirst`, `wed_MovePrev`, `wed_MoveNext` and `wed_MoveLast`.
   - A floating panel can't be clicked. `wed_RestorePanes` docks it again.
   - Two clicks never make a double-click there: Qt decides that before the point where these events start.
-- **`key` goes where a real key would go** (`XWin::KeyPanel`): to the Qt widget in a panel that has the window's focus, else to WED's own panes, which are the map and, until they are
-  a panel, the properties. So after a click in a panel "m" doesn't pick the Marquee tool any more, until a click on the canvas.
+- **`key` goes where a real key would go** (`XWin::KeyPanel`): to the Qt widget in a panel that has the window's focus, else to WED's own pane, the map. So after a click in a panel "m" doesn't pick the Marquee tool any more, until a click on the canvas.
   - The hierarchy has all of its keys: arrows, letters that jump to a name, `delete`, `f2` (`return` on the Mac) for a name.
   - **Shortcuts of the menus work there too,** as Qt looks for them before it sends a key on: `ctrl` and "z" is Undo. Not on the canvas. `execute_command` works everywhere.
     By Qt's source they work on the Mac too (`correctActionContext` in `qshortcut_widgets.cpp`); not tried.

@@ -6,6 +6,7 @@
 #include "WED_SecondClick.qt.h"
 #include "WED_SignWidget.qt.h"
 #include "WED_Thing.h"
+#include "XWin.h"
 
 #include <QApplication>
 #include <QComboBox>
@@ -766,16 +767,31 @@ WED_PropertyView::WED_PropertyView(WED_PropertyModel * model)
 	connect(this, &QTableView::clicked, this, &WED_PropertyView::Clicked);
 }
 
+static bool	HasField(const WED_PropertyCell& cell)			// a line of text to edit, no popup and no dialog
+{
+	switch (cell.info.prop_kind) {
+	case prop_String: case prop_Int: case prop_Double:	return true;
+	case prop_TaxiSign:									return !IsReadableSign(cell);
+	default:											return false;
+	}
+}
+
 static bool	IsFile(const QModelIndex& at)
 {
 	WED_PropertyCell cell;
 	return ModelOf(at)->GetCell(at, cell) && cell.info.prop_kind == prop_FilePath;
 }
 
+static bool	IsForPeople(const QModelIndex& at)				// an agent that clicks or types gets no popup and no dialog
+{
+	WED_PropertyCell cell;
+	return XWin::IsSynthetic() && at.flags() & Qt::ItemIsEditable && ModelOf(at)->GetCell(at, cell) && !HasField(cell);
+}
+
 void	WED_PropertyView::Clicked(const QModelIndex& at)
 {
 	if (at.isValid()) setCurrentIndex(at);						// a click on a check box is over for Qt before it does that, and Space would change another one
-	if (!(at.flags() & Qt::ItemIsEditable)) return;
+	if (!(at.flags() & Qt::ItemIsEditable) || IsForPeople(at)) return;
 	if (IsFile(at))
 	{
 		AskForFile(at, mReleasedForAll);
@@ -795,6 +811,7 @@ void	WED_PropertyView::Clicked(const QModelIndex& at)
 bool	WED_PropertyView::edit(const QModelIndex& at, EditTrigger trigger, QEvent * e)
 {
 	const bool key = (trigger == EditKeyPressed || trigger == AnyKeyPressed) && editTriggers() & trigger && at.flags() & Qt::ItemIsEditable;
+	if (IsForPeople(at)) return trigger == AnyKeyPressed;		// else Qt looks for a value with that letter, and the next one would open the field of another property
 	auto open_popup = [&] { if (WED_PopupEditor * popup = dynamic_cast<WED_PopupEditor *>(indexWidget(at))) popup->Open(); };
 	if (!key)
 	{
@@ -807,7 +824,7 @@ bool	WED_PropertyView::edit(const QModelIndex& at, EditTrigger trigger, QEvent *
 	WED_PropertyCell cell;
 	ModelOf(at)->GetCell(at, cell);
 	const bool sign = IsReadableSign(cell);
-	const bool text = !sign && (cell.info.prop_kind == prop_String || cell.info.prop_kind == prop_Int || cell.info.prop_kind == prop_Double || cell.info.prop_kind == prop_TaxiSign);
+	const bool text = HasField(cell);
 	// It can also be from an input method. A field has to show a letter that is still being composed, the others wait for it.
 	if (!text && e && e->type() == QEvent::InputMethod && static_cast<QInputMethodEvent *>(e)->commitString().isEmpty()) return false;
 	if (cell.info.prop_kind == prop_FilePath)

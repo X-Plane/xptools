@@ -202,6 +202,7 @@ public:
 			// no_panel: the content has it, so nothing was sent. refused: a popup or dialog is open, or it could open one, or
 			// it is a key with gui_ControlFlag and this window isn't active, as Qt would run the shortcut of the window that is.
 			int				KeyPanel(uint32_t key, int vk, int flags);
+	static	bool			IsSynthetic(void);				// inside MousePanel or KeyPanel: open no popup and no dialog now, as it could run an event loop in there
 			bool			LeaveContent(int vk, int flags);	// Tab on the content, if the XWin has no use for it. True if the focus went on
 			void			FocusContent(void);				// as a click on it does. Before a ClickDown that doesn't come from Qt.
 

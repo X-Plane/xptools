@@ -163,6 +163,7 @@ def test_library_panel(scratch):
 
     if [len(b) for b in strips.values()] == [2, 2]:
         test_hierarchy_panel(scratch, strips["left"][0])
+        test_properties_panel(scratch)
     call("close_document", if_dirty="discard")
 
     if call("get_state")["platform"] != "mac":    # should work there too, not tried
@@ -230,6 +231,54 @@ def test_hierarchy_panel(scratch, library):
     before = call("dump_document")
     click(left // 2, top + 200)                             # in the list of the library
     check("delete does nothing if the library has the keys", not press("delete") and call("dump_document") == before)
+
+PHOTO = {"class": "WED_DrapedOrthophoto", "props": {"hierarchy.name": "Photo", "draped_orthophoto.resource": "art/parity.pol"}, "children": [
+    {"class": "WED_Ring", "children": [{"class": "WED_TextureNode", "props": {"point.latitude": 42.01 + t / 100, "point.longitude": -71.02 + s / 100,
+        "texture_node.s": s, "texture_node.t": t}} for s, t in ((0.25, 0.25), (0.75, 0.25), (0.75, 0.75), (0.25, 0.75))]}]}
+
+def test_properties_panel(scratch):
+    """At the right, below the hierarchy. All panels are shown."""
+    (left, top, right, bottom), wide = [pixels(scratch, "full")[1][k] for k in ("canvas_rect", "width")]
+    x = right + (wide - right) * 6 // 10                    # of the values
+    undo = lambda: call("get_state")["documents"][0]["undo"]
+    runway = children(cls="WED_Runway")[0]["id"]
+    width = lambda: children(cls="WED_Runway")[0]["props"]["line.width"]
+    call("set_selection", ids=[runway])
+    before, steps = call("dump_document", ids=False), undo()
+    def set_width():
+        for y in range((top + bottom) // 2, bottom, 10):
+            if click(x, y) or press("3") or press("3") or press("return"):
+                return False
+            if width() == 33:
+                return True
+            for _ in range(5):                              # that was something else
+                if call("dump_document", ids=False) == before: break
+                call("execute_command", name="gui_Undo")
+    check("a click in the properties and keys set the width of the runway", set_width())
+    now = undo()
+    check("that is one step", now[0] == "Change Width" and now[1:] == steps[:len(now) - 1])
+    call("execute_command", name="gui_Undo")
+    check("undo takes it back", call("dump_document", ids=False) == before)
+
+    looks = []
+    for mode in ("Texture", "Lights", "Selection"):
+        call("execute_command", name="wed_Map" + mode)
+        settle()
+        looks.append(pixels(scratch, "map")[0])
+        check("WED lives in the mode " + mode, len(call("get_state")["documents"]) == 1)
+    check("the map looks different in each mode", looks[0] != looks[1] != looks[2] != looks[0])
+
+    photo = call("inject_fixture", objects=[PHOTO])["ids"][0]
+    call("execute_command", name="wed_MapTexture")
+    settle()
+    points = lambda: [(p["props"]["texture_node.s"], p["props"]["texture_node.t"]) for p in call("dump_document", root_id=photo)["root"]["children"][0]["children"]]
+    was = points()
+    x = (right + wide - 32) // 2                            # without the strip
+    picture = [y for y in range((top + bottom) // 2, bottom, 10) if not refusal("drag", {"x": x, "y": y}, {"x": x, "y": y})]     # nothing else there takes a drag
+    y = (picture[0] + picture[-1]) // 2 if picture else 0   # the texture is in the middle, and so is this part of it
+    check("a drag in the texture editor changes the UVs", picture and points() == was and not refusal("drag", {"x": x, "y": y}, {"x": x + 12, "y": y - 12}) and points() != was)
+    check("it is one step", call("execute_command", name="gui_Undo") and points() == was)
+    call("execute_command", name="wed_MapSelection")
 
 def main(wed):
     proc, scratch = launch(wed)

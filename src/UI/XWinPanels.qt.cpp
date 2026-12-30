@@ -19,6 +19,7 @@
 #include <QOpenGLWidget>
 #include <QPixmap>
 #include <QPointer>
+#include <QScopedValueRollback>
 #include <QTabBar>
 #include <QToolBar>
 #include <QToolButton>
@@ -491,6 +492,13 @@ static bool	OpensPopup(const QWidget * widget)
 	return false;
 }
 
+static bool	sSynthetic = false;
+
+bool	XWin::IsSynthetic(void)
+{
+	return sSynthetic;
+}
+
 // Qt's window gets the events, as from the system. So Qt finds the widget, moves the focus and keeps track of the button by itself.
 bool	XWin::MousePanel(const vector<pair<int, int> >& points, int button, int flags)
 {
@@ -501,6 +509,7 @@ bool	XWin::MousePanel(const vector<pair<int, int> >& points, int button, int fla
 	// Elsewhere a drag can start a drag and drop, and the right button opens a menu. Both can run an event loop in here.
 	if ((points.size() > 1 || button) && (first == im->content || !qobject_cast<QOpenGLWidget *>(first))) return false;
 	if (OpensPopup(first)) return false;
+	QScopedValueRollback<bool> now(sSynthetic, true);
 
 	const Qt::KeyboardModifiers modifiers = QtModifiers(flags);
 	const Qt::MouseButton pressed = button ? Qt::RightButton : Qt::LeftButton;
@@ -559,6 +568,7 @@ int		XWin::KeyPanel(uint32_t key, int vk, int flags)
 	if (code == Qt::Key_Tab && flags & gui_ShiftFlag) code = Qt::Key_Backtab;
 	if (!code) return xwin_key_unused;
 
+	QScopedValueRollback<bool> now(sSynthetic, true);
 	QKeyEvent down(QEvent::KeyPress, code, QtModifiers(flags), text);
 	QCoreApplication::sendEvent(target, &down);
 	if (target)
