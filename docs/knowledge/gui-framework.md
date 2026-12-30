@@ -507,12 +507,13 @@ cmake -G Ninja -B build_tsan ... the same with -fsanitize=thread, and
 
 export ASAN_OPTIONS=detect_leaks=0:log_path=/some/folder/x UBSAN_OPTIONS=print_stacktrace=1:suppressions=$PWD/test/qt/ubsan.supp:log_path=/some/folder/x
 test/qt/run_wed_tests.py --program build_asan/WEDQtTest --jobs 5 --timeout 1800
-TSAN_OPTIONS=suppressions=$PWD/test/qt/tsan.supp:log_path=/some/folder/x SOFTWARE=1 test/qt/headless.sh x11 build_tsan/WEDQtTest nameOfTheTest
+TSAN_OPTIONS=allocator_may_return_null=1:suppressions=$PWD/test/qt/tsan.supp:log_path=/some/folder/x SOFTWARE=1 test/qt/headless.sh x11 build_tsan/WEDQtTest nameOfTheTest
 ```
 
 - **Clean means:** no file in that folder. A report doesn't make a test fail, except with ThreadSanitizer in a test that starts WED or itself: it exits with 66 then.
+- Without `allocator_may_return_null` ThreadSanitizer ends the program in `elevationsWithoutMemory`, and the tests after it don't run.
 - Set `TSAN_OPTIONS` without `UBSAN_OPTIONS`: ThreadSanitizer's runtime reads both.
-- All of `WEDQtTest` takes half an hour with AddressSanitizer, and about 3 GB for each job. A few tests that measure time or wait for a fixed time can fail only because all is slower.
+- All of `WEDQtTest` takes half an hour with AddressSanitizer, and about 3 GB for each job. With ThreadSanitizer 40 minutes with 6 jobs; give it `--timeout 3000`. A few tests that measure time or wait for a fixed time can fail only because all is slower.
 - **Qt and ThreadSanitizer.** It doesn't see the atomics and futexes of a library that isn't built with it, so each event from another thread looks like a race. All of Qt's own
   threads are started by `QThread::start`, and `test/qt/tsan_qt.c` has ThreadSanitizer ignore what they do. WED runs nothing in them.
   WED's threads, those of the downloads, of the MCP server and of `WriteBitmapToDDS_MT`, are checked in full.
