@@ -16043,7 +16043,7 @@ private Q_SLOTS:
 		auto row = [&](const char * name) { return model.Find(doc.Find(name)->GetID()); };
 
 		QVERIFY(row("A").flags() & Qt::ItemIsEditable);
-		QVERIFY(row("{@L}A").flags() & Qt::ItemIsEditable);		// needs the sign editor
+		QVERIFY(row("{@L}A").flags() & Qt::ItemIsEditable);		// in the sign editor
 		QCOMPARE(row("{@L}A").data().toString(), QString("{@L}A"));
 		WED_Thing * route = doc.Find("A");
 		const int runway = route->FindProperty("Runway");
