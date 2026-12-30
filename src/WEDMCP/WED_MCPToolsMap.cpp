@@ -43,6 +43,7 @@
 #include "IGIS.h"
 
 #include <png.h>
+#include <chrono>
 
 #define CAPTURE_TIMEOUT		5.0		// seconds to wait for the window to draw
 #define DEFAULT_MAX_WIDTH	1280	// screenshots are big in tokens; agents can ask for more
@@ -654,8 +655,16 @@ static void	mouse(WED_MCPCall& call, const Json::Value& args)
 	win->FocusChain(1);
 	WED_MCPCall c(call);
 	std::shared_ptr<synth_gesture> gesture = std::make_shared<synth_gesture>(doc, win, button, flags);
-	WED_MCP_RunLater([c, script, next = 0, gesture, win, doc, package]() mutable {
+	const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+	WED_MCP_RunLater([c, script, next = 0, gesture, win, doc, package, limit]() mutable {
 		if (!is_open(c, doc)) return true;
+		// Since the tool has begun, a person can have opened a menu or closed something that now asks to be saved. The gesture must not go on under that.
+		if (!next && XWin::IsBusy())
+		{
+			if (std::chrono::steady_clock::now() < limit) return false;
+			c.Error("busy", "A menu or dialog waits for the user, or the user drags something. Nothing was clicked. Wait and retry with the same arguments.");
+			return true;
+		}
 		gesture->Send(script[next++]);
 		if (next < script.size())
 			return false;

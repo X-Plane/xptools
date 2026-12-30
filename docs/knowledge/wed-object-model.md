@@ -169,6 +169,7 @@ using `IDirectory::Directory_Find` (a linear scan of child names) and `IArray::A
 `WED_KeyObjects` overrides `Directory_Find` so that "choices.airport" maps a key to an ID.
 The `WED_Get*` helpers in `WEDMap/WED_ToolUtils.cpp` wrap these lookups. The names
 "selection", "choices" and "world" on the root's children are therefore **load-bearing**.
+A file that lacks one of them, or has another name for it, counts as damaged (`WED_Document::ReadXML`), so WED offers the backup.
 
 ### Undo machinery
 - **Commit sequence.** `WED_Archive::__StartCommand` → `WED_UndoMgr::__StartCommand` creates a

@@ -37,6 +37,7 @@
 #include "WED_Group.h"
 #include "WED_Airport.h"
 #include "WED_KeyObjects.h"
+#include "ISelection.h"
 #include "WED_Select.h"
 #include "WED_Root.h"
 #include "WED_Messages.h"
@@ -677,6 +678,13 @@ string	WED_Document::ReadXML(const string& fname, bool keep)
 		mArchive.ClearAll();
 		LOG_MSG("I/Doc reading XML from %s\n", fname.c_str());
 		result = reader.ReadFile(fname.c_str(), NULL);
+		// All of WED finds these by their names, and nothing works without them
+		if (result.empty())
+		{
+			if (!dynamic_cast<WED_Entity *>(Resolver_Find("world")))			result = "There is no 'world' in it.";
+			else if (!dynamic_cast<ISelection *>(Resolver_Find("selection")))	result = "There is no 'selection' in it.";
+			else if (!dynamic_cast<WED_KeyObjects *>(Resolver_Find("choices")))	result = "There is no 'choices' in it.";
+		}
 	} catch(...) {
 		// don't bail out of the load loop without aborting the command - otherwise undo mgr goes ape.
 		put_back();

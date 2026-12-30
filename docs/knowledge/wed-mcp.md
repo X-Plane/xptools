@@ -56,6 +56,7 @@ compiled into every build, Release included.
   - Other questions that a person causes in that time are still answered automatically.
   - A person can also close the document that a tool still works on. A continuation has to look whether it is open (`is_open` in `WED_MCPToolsMap.cpp`).
     Not in a gesture of the tool `mouse`: from its press to its release a close waits, as with the real mouse (`XWin::HoldBusy`).
+    The press comes one tick after the tool's handler. If a menu, a drag or a dialog of the person has begun by then, the gesture waits for its end, and after 10 s gives up with `busy`.
   - If a tool opens a window that asks something later, after a click of the user, that is the user's.
   - A new tool that causes something more than two ticks later has to stay current until then: `WED_MCP_RunLater`.
 - **Nobody answers what WED asks between jobs.** Two cases can block a run without a person: `--package` with a package that asks something (a backup, a
@@ -110,6 +111,7 @@ compiled into every build, Release included.
   - `WED_Airport` meta_data and `WED_AirportChain` closed are both dumped and injectable.
   - `WED_KeyObjects` choices are private and not dumped.
   - `WED_Root`, `WED_Select` and `WED_KeyObjects` can't be injected.
+- **The root and its children ("world", "selection", "choices") keep their names:** `set_properties` refuses another one with `not_possible`, as WED finds them by it.
 - **Save + reopen is not bit-exact for doubles.** `WED_PropDoubleText::WantsAttribute` has a hand-rolled fast parser
   that can be one ulp off (-70.99 → -70.99000000000001). Use `dump_document file_precision:true`, which rounds to the
   item's persisted `decimals`, to compare across a save.

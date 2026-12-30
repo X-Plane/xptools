@@ -5232,6 +5232,44 @@ private Q_SLOTS:
 		QCOMPARE(sQuestions.size(), backup ? 2 : 0);
 	}
 
+	void fileWithoutWorld_data()
+	{
+		QTest::addColumn<QByteArray>("name");
+		QTest::newRow("world") << QByteArray("world");
+		QTest::newRow("selection") << QByteArray("selection");
+		QTest::newRow("choices") << QByteArray("choices");
+	}
+	void fileWithoutWorld()									// or whose world has another name: it's damaged, as nothing works without them
+	{
+		QFETCH(QByteArray, name);
+		Doc bad = NewDoc();
+		FILL(bad);
+		bad.d->Save();
+		bad.d->Revert();									// the file has fewer decimals
+		const string content = bad.Content(), file = bad.File(), a = bad.name;
+		CloseAll();
+		const QByteArray good = ReadAll(file), renamed = QByteArray(good).replace("name=\"" + name + "\"", "name=\"Earth\"");
+		QVERIFY(renamed != good);
+		{
+			QFile f(QString::fromStdString(file));
+			QVERIFY(f.open(QIODevice::WriteOnly) && f.write(renamed) == renamed.size());
+		}
+		QVERIFY(!mStart->OpenPackage(a));
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY2(sAlerts[0].contains("'" + name + "'"), qPrintable(sAlerts[0]));
+		QVERIFY(ReadAll(file) == renamed);
+
+		{
+			QFile f(Backup(file));
+			QVERIFY(f.open(QIODevice::WriteOnly) && f.write(good) == good.size());
+		}
+		sAnswers = { 1 };									// "Open backup"
+		QVERIFY(mStart->OpenPackage(a));
+		QCOMPARE(sQuestions.size(), 1);
+		Open(bad);
+		QVERIFY(bad.d && bad.Content() == content);
+	}
+
 	void revertDamagedFile_data()
 	{
 		QTest::addColumn<QString>("backup");
@@ -26171,6 +26209,84 @@ private Q_SLOTS:
 		Front(other);
 		SelectThings(other, { "Tower" });
 		QVERIFY(NewSteps(other, [&] { other.w->DispatchHandleCommand(gui_Clear); }).size() == 1 && !other.Find("Tower"));
+#endif
+	}
+
+	void mcpGestureWaitsForTheUser_data()
+	{
+		QTest::addColumn<bool>("answers");
+		QTest::newRow("answered") << true;
+		QTest::newRow("not answered") << false;
+	}
+	void mcpGestureWaitsForTheUser()						// who has closed a changed document between the tool's begin and the press
+	{
+#if HAS_GATEWAY
+		QFETCH(bool, answers);
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		WED_WriteProperty({ doc.Find("Tower") }, "Name", ValueFor(doc.Find("Tower"), "Name", "Changed"));
+		Front(doc);
+		MCP mcp(mStart);
+		QVERIFY(mcp.port);
+		int boxes = 0;
+		bool closed = false, pressed = false;
+		QElapsedTimer open;
+		QTimer watch, act;
+		connect(&watch, &QTimer::timeout, [&]
+		{
+			QMessageBox * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if (!box || !box->isVisible()) return;
+			if (!boxes++) open.start();
+			pressed |= gApplication->IsDeferring();
+			if (open.elapsed() > (answers ? 300 : 12000)) box->escapeButton()->click();
+		});
+		connect(&watch, &QTimer::timeout, WakeLoops);
+		watch.start(20);
+		const auto native = qScopeGuard([had = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs)] { QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, had); });
+		if (APL) QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+		connect(&act, &QTimer::timeout, [&]
+		{
+			if (closed || !gPlatformModalHooks) return;			// the tool has begun
+			closed = true;
+			act.stop();
+			QVERIFY(!gApplication->IsDeferring());
+			CloseBox(doc.w);
+		});
+		act.start(0);
+		const Json::Value r = mcp.Call("mouse", R"({"action": "drag", "points": [{"x": 200, "y": 200}, {"x": 260, "y": 240}], "doc": ")" + doc.name + "\"}");
+		QVERIFY(closed && boxes > 1 && doc.IsOpen());
+		QVERIFY(!pressed);
+		if (answers)	QVERIFY2(!r.isMember("error") && r["events"].asInt() == 6, r.toStyledString().c_str());
+		else			QCOMPARE(r["error"].asString(), string("busy"));
+		QTRY_VERIFY(!XWin::IsBusy() && !gApplication->IsDeferring());
+		QVERIFY(!mcp.Call("get_state").isMember("error"));
+#endif
+	}
+
+	void mcpKeepsTheWorldsName()							// WED finds the world, the selection and the choices by their names
+	{
+#if HAS_GATEWAY
+		Doc doc = NewDoc();
+		FILL(doc);
+		Front(doc);
+		MCP mcp(mStart);
+		QVERIFY(mcp.port);
+		const string content = doc.Content();
+		WED_Thing * root = static_cast<WED_Thing *>(WED_GetWorld(doc.d)->GetParent());
+		QCOMPARE(root->CountChildren(), 3);
+		for (int n = 0; n < 3; ++n)
+		{
+			string name;
+			root->GetNthChild(n)->GetName(name);
+			const string start = "{\"id\": " + to_string(root->GetNthChild(n)->GetID()) + ", \"props\": {\"hierarchy.name\": \"";
+			const Json::Value r = mcp.Call("set_properties", start + "Earth\"}}");
+			QCOMPARE(r["error"].asString(), string("not_possible"));
+			QTest::qWait(50);								// WED draws
+			QVERIFY(WED_GetWorld(doc.d) && WED_GetSelect(doc.d));
+			QVERIFY(!mcp.Call("set_properties", start + name + "\"}}").isMember("error"));		// as in a dump that comes back
+		}
+		QVERIFY(doc.Content() == content);
 #endif
 	}
 

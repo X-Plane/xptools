@@ -177,8 +177,18 @@ static void	set_properties(WED_MCPCall& call, const Json::Value& args)
 
 	WED_MCPError err;
 	WED_Archive * archive = doc->GetArchive();
+	string old_name, name;
+	t->GetName(old_name);
 	archive->StartCommand("MCP: Set Properties");
-	if (!WED_MCP_SetProperties(t, args["props"], err))
+	bool ok = WED_MCP_SetProperties(t, args["props"], err);
+	t->GetName(name);
+	if (ok && name != old_name && (!t->GetParent() || !t->GetParent()->GetParent()))
+	{
+		ok = false;
+		err.code = "not_possible";
+		err.message = "WED finds '" + old_name + "' by its name, so it can't have another one";
+	}
+	if (!ok)
 	{
 		archive->AbortCommand();
 		call.Error(err.code, err.message + " - nothing was changed.", err.extra);

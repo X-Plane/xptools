@@ -2230,3 +2230,16 @@ Decision 210 adds the file that WED may not replace.
 - **Hand-overs that go through Qt:** WED has none. No thread of its own calls `postEvent` or a queued signal; downloads and the MCP server are polled by timers.
 - **An instrumented Qt** would make the file needless: a second Qt in Conan with `-sanitize thread` and clang, about as long to build as the first one. Not done.
 - **Reverse:** delete the file, and the linker flags in gui-framework.md.
+
+## 320. A file without "world", "selection" or "choices" counts as damaged (2026-12-30, part 9, task 21)
+
+- **Question:** renaming the world with `set_properties` crashed WED. Can a user or a file get there too? A user can't: neither the table nor the hierarchy lets the world's name be edited. A file can, if somebody edited it by hand: WED crashed while it opened it.
+- **Choice:** `set_properties` refuses it, for the root and all of its children. `ReadXML` treats such a file as any other damaged one, so WED offers the backup and leaves the file alone.
+- **Not chosen:** to look for the world by its class. Then the file would open, but older WEDs would still crash on what we save.
+- **Reverse:** the three lines after `ReadFile` in `WED_Document::ReadXML`.
+
+## 321. A gesture of an agent waits up to 10 seconds for a person's dialog (2026-12-30, part 9, task 21)
+
+- **Question:** the press comes a tick after the tool has begun. What if a person has opened a dialog or menu in between?
+- **Choice:** wait as long as something is busy, and after 10 seconds give up with `busy`, as for a tool that can't start. Without that limit the gesture would run at some later time, when the agent has long been told that it timed out.
+- **Reverse:** `limit` in `mouse` in `WED_MCPToolsMap.cpp`.
