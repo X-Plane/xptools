@@ -193,6 +193,7 @@ Paths are relative to `src/`.
 - XGrinder and ObjView → [gui-framework.md](gui-framework.md#xgrinder-and-objview-xwintoolsqtcpp)
 - What differs per platform → [gui-framework.md](gui-framework.md#platform-matrix-quick-reference)
 - Test programs `XWinQtTest` (platform layer) and `WEDQtTest` (WED): sources in `test/qt/`, how CI runs them in `.github/workflows/build_qt.yml`; all of `WEDQtTest` side by side with `test/qt/run_wed_tests.py` → [gui-framework.md](gui-framework.md)
+- AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer: how to build and run, what is left out → [gui-framework.md](gui-framework.md#sanitizers)
 - Licence texts of the linked libraries: `scripts/list_linked_licenses.py`, `scripts/write_license_notices.py`, tests in `test/licenses/`
 
 ### Images and textures
@@ -213,7 +214,7 @@ Paths are relative to `src/`.
 - Asserts in DEV vs release → [utils-platform-and-files.md](utils-platform-and-files.md#asserts-what-they-compile-to)
 - Which target compiles which Utils file → [utils-platform-and-files.md](utils-platform-and-files.md#which-target-actually-compiles-what)
 - Network worker threads → [wed-network-and-filecache.md](wed-network-and-filecache.md#every-curl_http_get_file-is-its-own-os-thread-and-destroying-it-blocks)
-- Cross-thread handoff (`volatile`, not atomics) → [wed-network-and-filecache.md](wed-network-and-filecache.md#cross-thread-handoff-is-volatile-int-not-atomics)
+- Cross-thread handoff (one atomic) → [wed-network-and-filecache.md](wed-network-and-filecache.md#cross-thread-handoff-goes-through-one-atomic-m_status)
 - Download cache, cool-down → [wed-network-and-filecache.md](wed-network-and-filecache.md#cache-identity-is-folder_prefix--url-basename)
 - HTTP timeouts → [wed-network-and-filecache.md](wed-network-and-filecache.md#timeouts-30-s-without-progress-180-s-for-the-answer-to-an-upload-and-no-total-limit)
 - TLS / certificates → [wed-network-and-filecache.md](wed-network-and-filecache.md#tls--certificates)

@@ -1,0 +1,8 @@
+# For UndefinedBehaviorSanitizer, see "Sanitizers" in docs/knowledge/gui-framework.md. Only for the code of others.
+
+# libtess2 calls EdgeLeq, which takes a TESStesselator* and two ActiveRegion*, as a function that takes three void*. Undefined in C, but the call is the
+# same on every system that WED runs on, and it is so in the original.
+function:dict.c
+
+# 7-Zip reads numbers from any address where it knows that the CPU can (MY_CPU_LE_UNALIGN in CpuArch.h)
+alignment:7zArcIn.c

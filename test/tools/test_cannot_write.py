@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """DSFTool and DDSTool have to end with 1 if they can't write, and may leave nothing that looks like a good file.
+Also: DDSTool writes small pictures too.
 
 usage: test_cannot_write.py <folder with both programs>
 """
@@ -32,11 +33,11 @@ OBJECT_DEF a.obj
 """ + "OBJECT 0 -71.5 42.5 90\n" * 200
 
 
-def png(side):
+def png(side, height=None):
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-    rows = b"".join(b"\0" + bytes((x * 7 + y * 13) % 256 for x in range(side * 3)) for y in range(side))
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+    rows = b"".join(b"\0" + bytes((x * 7 + y * 13) % 256 for x in range(side * 3)) for y in range(height or side))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, height or side, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
 
 class CannotWrite(unittest.TestCase):
@@ -73,6 +74,20 @@ class CannotWrite(unittest.TestCase):
                 code, said = self.run_tool(*self.modes[name])
                 self.assertEqual(code, 0, said)
                 self.assertGreater(self.out.stat().st_size, 0)
+
+    def test_small_dds(self):       # each mipmap needs a block of 4 x 4 pixels: more than half of the picture for all of them together
+        for width, height in (1, 1), (4, 4), (8, 8), (64, 1), (1, 64), (2048, 4), (4, 2048), (512, 512):
+            (self.dir / "small.png").write_bytes(png(width, height))
+            for kind, block in ("--png2dxt1", 8), ("--png2dxt3", 16), ("--png2dxt5", 16):
+                with self.subTest(size=(width, height), kind=kind):
+                    code, said = self.run_tool("DDSTool", kind, "--std_mips", "--gamma_22", "--scale_none", self.dir / "small.png", self.out)
+                    self.assertEqual(code, 0, said)
+                    size, w, h = 128, width, height
+                    while True:
+                        size += (w + 3) // 4 * ((h + 3) // 4) * block
+                        if w == h == 1: break
+                        w, h = max(w // 2, 1), max(h // 2, 1)
+                    self.assertEqual(self.out.stat().st_size, size)
 
     def test_quilt_is_gone(self):
         code, said = self.run_tool("DDSTool", "--quilt", self.dir / "a.png", 72, 72, 16, 4, 1, self.out)

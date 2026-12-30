@@ -22,6 +22,8 @@
  */
 
 #include "WED_Buffer.h"
+#include <algorithm>
+#include <cstddef>
 #include "AssertUtils.h"
 
 #define	WED_BUFFER_ALLOC_SIZE	1024
@@ -164,6 +166,11 @@ void	WED_Buffer::WriteInternal(const char * p, unsigned long l)
 
 void *	WED_Buffer::AllocContiguous(int len)
 {
+	// The caller makes an object there, and what was written before can end anywhere. The first byte of a block is aligned.
+	static_assert(offsetof(Storage, data) % alignof(std::max_align_t) == 0);
+	if (mWriteIterator)
+		mWriteIterator->size = min(mWriteIterator->capacity, (int) ((mWriteIterator->size + alignof(std::max_align_t) - 1) / alignof(std::max_align_t) * alignof(std::max_align_t)));
+
 	// How much capacity do we already have?
 	unsigned long a = mStorage == NULL ? 0 : mWriteIterator->capacity - mWriteIterator->size;
 	if (a >= len)

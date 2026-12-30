@@ -38,7 +38,7 @@
 	steep.  Reads and writes are split across buffers.
 
 	AllocContiguous gives us a ptr to a block of memory in the buffer that is guaranteed not
-	split; the buffer may waste some space to do this.  The pointer is stable for the life
+	split, and aligned for any type; the buffer may waste some space to do this.  The pointer is stable for the life
 	of the buffer.
 
 */
