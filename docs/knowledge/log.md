@@ -385,4 +385,5 @@
 2026-12-30 | update | How to build and run with sanitizers; `test/qt/tsan_qt.c`, `tsan.supp`, `ubsan.supp` → gui-framework.md, decision 300
 2026-12-30 | fix | Downloads hand over with `std::atomic`, not `volatile` → wed-network-and-filecache.md
 2026-12-30 | fix | A compressed DDS with a side of 8 pixels or less no longer overflows its buffer → bitmap-texture-and-ddstool.md, punch list
+2026-12-29 | update | Taxi signs have their picture and their editor in the hierarchy → wed-ui-panes.md, decision 290
 2026-12-30 | fix | A file whose world, selection or choices are missing or renamed counts as damaged, and `set_properties` refuses to rename them; an agent's gesture waits for a person's dialog → wed-object-model.md, wed-mcp.md, decisions 320 and 321

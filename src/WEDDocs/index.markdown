@@ -412,7 +412,7 @@ The taxi sign editor is "what you see is what you get" (WYSIWYG).
 
 ![taxi sign editor](images/intro/taxi_sign_editor.png)
 
-Signs in the hierarchy are shown as a rendered preview of what the sign will look like. When you click on the line, you open the editor with two "text" fields where signs can be directly typed, and a palette where signs can be added by clicking. If the raw definition code is showing, this indicates the taxi sign fails to meet the syntax rules as outlined on page 13 of the [apt.dat specification](http://developer.x-plane.com/wp-content/uploads/2017/01/XP-APT850-Spec.pdf). The fastest fix may be to clear the existing sign text completely and create new text with the WYSIWYG editor.
+Signs in the hierarchy are shown as a rendered preview of what the sign will look like. When you double-click on the line, you open the editor with two "text" fields where signs can be directly typed, and a palette where signs can be added by clicking. If the raw definition code is showing, this indicates the taxi sign fails to meet the syntax rules as outlined on page 13 of the [apt.dat specification](http://developer.x-plane.com/wp-content/uploads/2017/01/XP-APT850-Spec.pdf). The fastest fix may be to clear the existing sign text completely and create new text with the WYSIWYG editor.
 
 ### Preferences ###
 
@@ -649,7 +649,7 @@ If you are importing an airport from an earlier version of WED, use the "Upgrade
 
 A runway or taxi sign is simply a [directional point entity][90], which means it is placed and rotated just like other directional point entities. To place a new sign, select the taxi sign tool from the toolbar, then click in the map pane wherever the sign should be located. The new sign is represented as a rectangular icon with an arrow emerging from one side to indicate its heading---the front of the sign is the side with the arrow emerging from it. Note that you can rotate the sign as you create it by clicking and dragging, or you can change its heading later using the vertex tool.
 
-Once the sign is positioned, click on the line in the hierarchy to open the sign editor and change the Name parameter to specify what the sign actually says. You can type directly on the line or click on individual icons in the editor. With the sign editor, you cannot create an invalid sign--the editor knows the syntax rules. If you see pure text, the sign is already invalid and you will need to delete the offending part or redo it. (Use the Validate option to point out sign syntax errors.)
+Once the sign is positioned, double-click on the line in the hierarchy to open the sign editor and change the Name parameter to specify what the sign actually says. You can type directly on the line or click on individual icons in the editor. With the sign editor, you cannot create an invalid sign--the editor knows the syntax rules. If you see pure text, the sign is already invalid and you will need to delete the offending part or redo it. (Use the Validate option to point out sign syntax errors.)
 
 ![taxi sign editor](images/intro/taxi_sign_editor.png)
 

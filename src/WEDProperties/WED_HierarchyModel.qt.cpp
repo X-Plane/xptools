@@ -3,7 +3,7 @@
 #include "WED_AirportSign.h"
 #include "WED_Archive.h"
 #include "WED_DialogUtils.qt.h"
-#include "WED_PropertyEdit.h"
+#include "WED_SignWidget.qt.h"
 #include "WED_ToolUtils.h"
 
 #include <QMimeData>
@@ -183,6 +183,12 @@ WED_Thing *	WED_HierarchyModel::GetThing(const QModelIndex& at) const
 	return at.isValid() && mArchive ? dynamic_cast<WED_Thing *>(mArchive->Fetch(GetID(at))) : nullptr;
 }
 
+bool	WED_HierarchyModel::GetName(const QModelIndex& at, WED_PropertyCell& out) const
+{
+	WED_Thing * thing = GetThing(at);
+	return thing && WED_ReadProperty(thing, PropertyOf(NameColumn), out);
+}
+
 QModelIndex	WED_HierarchyModel::Find(int id, int column) const
 {
 	const Row * r = id == mWorld ? nullptr : GetRow(id);
@@ -247,7 +253,7 @@ QVariant	WED_HierarchyModel::data(const QModelIndex& at, int role) const
 	const bool is_name = at.column() == NameColumn;
 	if (is_name && role == Qt::ForegroundRole && at.isValid() && !CanSelect(GetID(at)))		// only there to show where a hit is
 		return WED_PaleText(mView);
-	if (role != Qt::ToolTipRole && (is_name ? role != Qt::DisplayRole && role != Qt::EditRole : role != Qt::DecorationRole)) return QVariant();
+	if (role != Qt::ToolTipRole && role != Qt::DecorationRole && !(is_name && (role == Qt::DisplayRole || role == Qt::EditRole))) return QVariant();
 	WED_Thing * thing = GetThing(at);
 	if (!thing) return QVariant();
 	if (is_name)
@@ -255,7 +261,14 @@ QVariant	WED_HierarchyModel::data(const QModelIndex& at, int role) const
 		const int n = NameProperty(thing);
 		if (n == -1) return QVariant();
 		PropertyVal_t name;									// not GetName: that of a taxi route on a runway is the runway's
+		if (role == Qt::DecorationRole && thing->GetClass() != WED_AirportSign::sClass) return QVariant();
 		thing->GetNthProperty(n, name);
+		if (role == Qt::DecorationRole)
+		{
+			// Qt makes a row two pixels higher than its picture. So it is as high as the others, and signs don't touch each other.
+			const QPixmap picture = WED_SignPicture(name.string_val, mView->fontMetrics().height() - 2, mView->devicePixelRatioF());
+			return picture.isNull() ? QVariant() : QVariant(picture);
+		}
 		return QString::fromStdString(name.string_val);
 	}
 	const bool lock = at.column() == LockColumn;
@@ -288,7 +301,7 @@ Qt::ItemFlags	WED_HierarchyModel::flags(const QModelIndex& at) const
 	if (r->hit) f |= Qt::ItemIsSelectable | Qt::ItemIsDragEnabled;
 	if (at.column() != NameColumn) return f;			// Qt asks for all selected rows at each mouse move of a drag
 	WED_Thing * thing = GetThing(at);
-	if (!thing || thing->GetClass() == WED_AirportSign::sClass) return f;		// a sign needs its own editor
+	if (!thing) return f;
 	const int n = NameProperty(thing);
 	if (n == -1) return f;
 	PropertyInfo_t info;

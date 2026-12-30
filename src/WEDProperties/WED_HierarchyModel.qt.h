@@ -1,6 +1,7 @@
 #ifndef WED_HierarchyModel_H
 #define WED_HierarchyModel_H
 
+#include "WED_PropertyEdit.h"
 #include <QAbstractItemModel>
 #include <QIcon>
 #include <QItemSelection>
@@ -31,6 +32,8 @@ public:
 	static const char *	PropertyOf(int column);			// that the column shows
 
 	int				GetID(const QModelIndex& at) const	{ return at.isValid() ? int(at.internalId()) : mWorld; }	// the world's for an invalid one, 0 without a document
+	WED_Thing *		GetThing(const QModelIndex& at) const;	// null if it is gone
+	bool			GetName(const QModelIndex& at, WED_PropertyCell& out) const;	// false if it is gone or has none
 	QModelIndex		Find(int id, int column = NameColumn) const;	// invalid if it has no row, and for the world
 	bool			HasRow(int id) const				{ return id != mWorld && GetRow(id); }		// not for the world
 	bool			IsFolder(int id) const				{ const Row * r = GetRow(id); return r && r->folder; }
@@ -71,7 +74,6 @@ private:
 	typedef std::unordered_map<int, Row>	RowMap;
 
 	const Row *		GetRow(int id) const				{ auto i = mRows.find(id); return i == mRows.end() ? nullptr : &i->second; }
-	WED_Thing *		GetThing(const QModelIndex& at) const;	// null if it is gone
 	bool			Collect(WED_Thing * thing, int parent, int row, RowMap& rows) const;	// false if the search finds nothing in it
 	QIcon			GetIcon(int column, int state) const;
 
