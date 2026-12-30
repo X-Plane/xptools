@@ -25,6 +25,7 @@ int	pthread_clockjoin_np(pthread_t thread, void ** result, clockid_t clock, cons
 
 // With the C library of Fedora 45, clang's ThreadSanitizer (23) finds no jmp_buf and ends each program that calls longjmp ("CHECK failed"), as libpng and libjpeg
 // do for a damaged picture. So this takes the C library's own.
+// ThreadSanitizer isn't told what was skipped, so the stacks in later reports of that thread may name functions that have ended.
 void	__wrap_longjmp(jmp_buf buf, int value)
 {
 	void (* real)(jmp_buf, int) = (void (*)(jmp_buf, int)) dlsym(RTLD_NEXT, "longjmp");

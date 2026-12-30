@@ -2223,8 +2223,8 @@ Decision 210 adds the file that WED may not replace.
 
 - **Question:** Qt isn't built with ThreadSanitizer, so each event that one of its threads posts looks like a race: 370 reports from `XWinQtTest`, none of them WED's. The brief asks for a
   file of suppressions, as narrow as possible.
-- **Choice:** `test/qt/tsan_qt.c`, only in builds with ThreadSanitizer: accesses are ignored in threads that start with `QThreadPrivate::start`, which WED never uses. `tsan.supp` has the three that
-  remain: Qt's `SIGCHLD` handler, the locks of D-Bus, and Mesa's threads.
+- **Choice:** `test/qt/tsan_qt.c`, only in builds with ThreadSanitizer: accesses are ignored in threads that start with `QThreadPrivate::start`, which WED never uses. `tsan.supp` has the four that
+  remain: Qt's `SIGCHLD` handler, the locks of D-Bus, Mesa's threads, and `FailingDisk`, a helper of the tests.
 - **Why not suppressions alone:** they match any function in the stacks of the two accesses, not where the thread was started (tried: `race:QThread::start` matches nothing). What they could name are
   functions like `QCoreApplicationPrivate::sendPostedEvents`, and that is below nearly everything WED does in its main thread. They would hide WED's faults.
 - **Hand-overs that go through Qt:** WED has none. No thread of its own calls `postEvent` or a queued signal; downloads and the MCP server are polled by timers.

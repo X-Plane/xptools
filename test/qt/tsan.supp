@@ -4,7 +4,7 @@
 # QProcess: the handler of SIGCHLD writes to the pipe that the start of the process has made, and atomics say when it may
 race:reapChildProcesses
 
-# Mesa's threads that draw
+# Mesa's threads that draw. This would also hide a race on memory of WED that Mesa reads, such as a texture changed during its upload; WED has no thread that does so
 race:libgallium
 
 # D-Bus takes the locks of a connection and of its list in both orders

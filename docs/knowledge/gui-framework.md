@@ -523,7 +523,7 @@ TSAN_OPTIONS=allocator_may_return_null=1:suppressions=$PWD/test/qt/tsan.supp:log
   - And it leads `longjmp` past ThreadSanitizer, which ends the program there with a "CHECK failed" too (clang 23 with glibc of Fedora 45; a program of five lines shows it).
   - It finds these threads by the name `QThreadPrivate::start`. If the races inside Qt come back after an update of Qt, look there first.
   - New code of WED that runs in a `QThread` or `QThreadPool` would be ignored too. Then this needs another way: a Qt built with `-sanitize thread`.
-- **Suppressions** (`test/qt/tsan.supp`, `ubsan.supp`) are only for the code of others, each with its reason. A fault of WED is fixed.
+- **Suppressions** (`test/qt/tsan.supp`, `ubsan.supp`) are only for the code of others and one helper of the tests (`FailingDisk`), each with its reason. A fault of WED is fixed.
 - `dlopen` with `RTLD_DEEPBIND` ends a program that has AddressSanitizer.
 
 ### Qt panels (`XWinPanels.qt.cpp`, `XWinPanelStrip.qt.cpp`, `GUI_QtFocus.qt.h`)
