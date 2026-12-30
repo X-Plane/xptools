@@ -152,6 +152,7 @@
 #include <private/qcore_mac_p.h>
 #endif
 #include <private/qhighdpiscaling_p.h>
+#include <private/qmainwindowlayout_p.h>
 #include <qpa/qplatformdrag.h>
 #include <qpa/qplatformwindow.h>
 #include <qpa/qwindowsysteminterface.h>
@@ -2183,6 +2184,28 @@ struct Mover {
 		QTest::qWait(400);								// Qt shows with an animation where it would go
 		Mouse(QEvent::MouseMove, to);
 		Mouse(QEvent::MouseButtonRelease, to);
+		Settle();
+	}
+	// The same without the mouse, for all systems: what QDockWidget has Qt's layout do in a drag
+	void	Move(QDockWidget * dock, const QPoint& to) const
+	{
+		QMainWindowLayout * layout = static_cast<QMainWindowLayout *>(p.im->layout());
+		p.im->NotePanels();
+		QLayoutItem * item = layout->unplug(dock, QDockWidgetPrivate::DragScope::Widget);
+		layout->hover(item, p.im->mapToGlobal(to));
+		QVERIFY(layout->plug(item));
+		QTRY_VERIFY_WITH_TIMEOUT(!layout->savedState.isValid(), 20000);		// the animation
+		p.im->AskToSettle();
+		Settle();
+	}
+	void	DoubleClick(QDockWidget * dock) const		// on its title. If it floats, that can be the system's
+	{
+		if (dock->isFloating())
+		{
+			QMouseEvent e(QEvent::NonClientAreaMouseButtonDblClick, QPointF(40, -8), dock->mapToGlobal(QPointF(40, -8)), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+			QCoreApplication::sendEvent(dock, &e);
+		}
+		else QTest::mouseDClick(dock, Qt::LeftButton, Qt::NoModifier, QPoint(40, 8));
 		Settle();
 	}
 	QPoint	Title(QDockWidget * dock) const			{ return dock->mapTo(p.im, QPoint(40, 8)); }
@@ -16779,6 +16802,46 @@ private Q_SLOTS:
 		}
 		VERIFY_PLACES(!dock->isFloating() && AreBeside(p.tree, p.properties) && stays->width() == (dock == p.tree ? max(keeps, p.Wanted()) : keeps));
 		VERIFY_PLACES(p.properties->width() == p.Wanted());		// docked beside another one once more, so they get what they need
+	}
+
+	void dockedIntoTabs_data()
+	{
+		QTest::addColumn<QString>("how");
+		for (const char * how : { "double click", "button", "drop", "stored layout", "Restore Frames" }) QTest::newRow(how) << how;
+	}
+	void dockedIntoTabs()									// a panel that the user docks is in front of the others, a layout has its own one in front
+	{
+		QFETCH(QString, how);
+		GUI_SetPrefString("qt", "document_panels", "");
+		Doc doc = NewDoc();
+		const Panels p(doc);
+		const Mover user{ p };
+		auto in_front = [&](QDockWidget * dock) { return dock->widget()->isVisible() && p.im->tabifiedDockWidgets(p.tree).contains(p.properties) && !(dock == p.tree ? p.properties : p.tree)->widget()->isVisible(); };
+		p.im->tabifyDockWidget(p.tree, p.properties);
+		p.tree->raise();
+		QTRY_VERIFY(in_front(p.tree));
+		const string layout = doc.w->GetPanelLayout();
+		p.im->first_layout = p.im->saveState(XWinQtImpl::layout_version);
+		p.properties->raise();
+		QTRY_VERIFY(in_front(p.properties));
+		const int first = p.properties->width();
+		p.im->resizeDocks({ p.properties }, { first + 40 }, Qt::Horizontal);		// more than they want
+		QTRY_VERIFY(p.properties->width() > first);
+		const int width = p.properties->width(), map = p.im->content->width();
+
+		if (how == "button")	user.PressButton(p.properties);
+		else					user.DoubleClick(p.properties);
+		QVERIFY(p.properties->isFloating() && p.tree->widget()->isVisible());
+		const bool restored = how == "stored layout" || how == "Restore Frames";
+		if (how == "button")				user.PressButton(p.properties);
+		else if (how == "double click")		user.DoubleClick(p.properties);
+		else if (how == "drop")				user.Move(p.properties, p.tree->geometry().center());
+		else if (how == "stored layout")	QVERIFY(doc.w->SetPanelLayout(layout));
+		else								doc.w->DispatchHandleCommand(wed_RestorePanes);
+		QTRY_VERIFY(!p.properties->isFloating() && in_front(restored ? p.tree : p.properties));
+		QTest::qWait(50);									// nothing that comes later changes it
+		QVERIFY(in_front(restored ? p.tree : p.properties));
+		if (!restored) VERIFY_PLACES(p.properties->width() == width && p.im->content->width() == map);
 	}
 
 	void lowWindowKeepsItsHeight_data()

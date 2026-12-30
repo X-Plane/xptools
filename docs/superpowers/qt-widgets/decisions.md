@@ -2252,3 +2252,10 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** the press comes a tick after the tool has begun. What if a person has opened a dialog or menu in between?
 - **Choice:** wait as long as something is busy, and after 10 seconds give up with `busy`, as for a tool that can't start. Without that limit the gesture would run at some later time, when the agent has long been told that it timed out.
 - **Reverse:** `limit` in `mouse` in `WED_MCPToolsMap.cpp`.
+
+## 330. A panel that the user docks into tabs is the front one (2026-12-31, hands-on check on the Mac)
+
+- **Question:** the properties are a tab with the hierarchy. A double click on their title makes them float, and a second one docks them again, but behind the hierarchy, as if they were gone. Only a drop brought them to the front: there Qt does it itself.
+- **Choice:** whoever docks a panel wants to see it, so it comes to the front each time, also after a double click or its button.
+- **Not for layouts:** a stored layout and Restore Frames bring back the tab that was in front. They forget the move first (`SettlePanels(true)`).
+- **Reverse:** the `raise()` in `SettleMove`.

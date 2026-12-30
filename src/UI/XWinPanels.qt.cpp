@@ -176,6 +176,7 @@ void	XWinQtImpl::SettleMove(void)
 {
 	if (!owner || !moved || LayoutOf(this)->savedState.isValid()) return;
 	QDockWidget * const dock = std::exchange(moved, nullptr);
+	if (!dock->isFloating()) dock->raise();			// docked by its title or button, Qt has it behind the tab that is in front
 	QDockAreaLayout& area = LayoutOf(this)->layoutState.dockAreaLayout;
 	auto width_of = [&](Qt::DockWidgetArea side)
 	{

@@ -567,6 +567,7 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
   - During the animation `geometry()` of a panel isn't where it ends up. `QMainWindowLayoutState::itemRect` says that.
   - `resizeDocks` adds up a row at each of its panels, and the last one in the list says how wide the side is.
   - `restoreState` also sends `topLevelChanged`; `SettlePanels(true)` forgets it, so stored layouts come back as they were.
+  - `setFloating(false)`, which a double click on the title and its button call, docks a panel behind the tab that is in front. Only a drop raises it. So `SettleMove` does (decision 330, test: `dockedIntoTabs`).
   - A panel that its button in the strip hides is left to Qt: the neighbour gets the room, and showing it again gives both their widths back.
   - Tests: `droppedBesideAnother` and `detachedBesideAnother` in `WEDQtTest`. Real drags only on X11.
 - **The window doesn't grow for its panels.** Qt would make it as high as their least heights together: three below each other made a window of 400 rows 482 high, and that was stored as the user's.
