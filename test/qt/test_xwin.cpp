@@ -336,12 +336,14 @@ private Q_SLOTS:
 		XQt_SetCallbacks(XQtCallbacks());
 		QVERIFY(!XWin::IsBusy());
 		QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-		QVERIFY(QTest::qWaitFor([]
+		const bool all_gone = QTest::qWaitFor([]
 		{
 			for (QWidget * w : QApplication::topLevelWidgets())
 				if (dynamic_cast<XWinQtImpl *>(w)) return false;
 			return true;
-		}));
+		});
+		XWinQtImpl::DeleteAll();				// else the tests after this one fail too
+		QVERIFY(all_gone);
 	}
 
 	//-------------------------------------------------------------------------------------------------- construction and size
@@ -3270,8 +3272,12 @@ private Q_SLOTS:
 			QVERIFY(QTest::qWaitForWindowExposed(g->Window()));
 			QTRY_VERIFY(g->mImpl->ready);
 			string layout = g->GetPanelLayout();
-			if (n > 0) g->Dock()->close();
-			QTest::qWait(50);
+			if (n > 0)
+			{
+				const int before = g->mImpl->sent_size[0];
+				g->Dock()->close();
+				QTRY_VERIFY(g->mImpl->sent_size[0] != before);		// if the panel is back before that, the size is the old one, and nobody calls Resized
+			}
 			widget = g->widget;
 			g->on = true;
 			switch(n) {

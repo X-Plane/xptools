@@ -388,3 +388,4 @@
 2026-12-29 | update | Taxi signs have their picture and their editor in the hierarchy → wed-ui-panes.md, decision 290
 2026-12-30 | fix | A file whose world, selection or choices are missing or renamed counts as damaged, and `set_properties` refuses to rename them; an agent's gesture waits for a person's dialog → wed-object-model.md, wed-mcp.md, decisions 320 and 321
 2026-12-30 | update | For an agent a cell or row that would open a list, a sign editor or a file dialog opens nothing (`XWin::IsSynthetic`); the properties and the texture editor in phase 2 → wed-mcp.md
+2026-12-30 | update | Tests: a fixed wait can end before `Resized` comes after a panel was closed; a window that a test leaves behind fails only that test → gui-framework.md
