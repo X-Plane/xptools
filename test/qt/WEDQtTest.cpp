@@ -26946,7 +26946,7 @@ private Q_SLOTS:
 	// It has a frame then, and Qt gives it the width that it had at the side
 	void floatingPropertiesShowAllTabs()
 	{
-		NEED_SCREEN(1400, 650);								// in a narrow window the panel leaves room for the map, and floats as narrow
+		NEED_SCREEN(1400, 650);								// in a narrow window Qt makes the panel narrower than its tabs, and it floats as narrow
 		SetDefaultWindow(1400, 800);
 		Doc doc = NewDoc();
 		FILL(doc);
@@ -28257,6 +28257,7 @@ private Q_SLOTS:
 		doc.d->Save();
 		if (changed) WED_WriteProperty({ doc.Find("Tower") }, "Name", ValueFor(doc.Find("Tower"), "Name", "Changed"));
 		QCOMPARE(doc.d->IsDirty(), changed);
+		RoomForMap(doc);
 		Front(doc);
 		LogCatcher log;
 		Json::Value r;
@@ -28330,6 +28331,7 @@ private Q_SLOTS:
 		WED_Thing * tower = doc.Find("Tower");
 		WED_WriteProperty({ tower }, "Name", ValueFor(tower, "Name", "Changed"));
 		SelectThings(doc, { });
+		RoomForMap(doc);
 		Front(doc);
 		WED_Map * map = doc.w->GetMapPane()->GetMap();
 		Point2 place;
@@ -28440,6 +28442,7 @@ private Q_SLOTS:
 		Doc other = NewDoc();
 		Doc doc = NewDoc();
 		doc.d->Save();
+		RoomForMap(doc);
 		Front(doc);
 		LogCatcher log;
 		MCP mcp(mStart);
@@ -30900,9 +30903,10 @@ private Q_SLOTS:
 	void libraryKeepsUnusedKeys()					// only shortcuts of the menus go to the document
 	{
 		QFETCH(QString, place);
-		SetDefaultWindow(1000, 640);						// room for the map beside the panels
+		SetDefaultWindow(1000, 640);
 		Doc doc = NewDoc();
 		FILL(doc);
+		RoomForMap(doc);									// for a shape, beside the library
 		Library lib(doc);
 		QVERIFY(lib.IsThere());
 		doc.Select("Hangar");
