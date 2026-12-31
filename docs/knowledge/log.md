@@ -449,3 +449,4 @@
 2026-12-31 | update | `GUI_Window::RequestCapture` and `GUI_AverageToLogical` are gone, only tests used them; those take `XWin::GrabWindow` now → wed-mcp.md
 2026-12-31 | fix | Texts that still spoke of the old toolbar, tables and text fields; `mapWithoutScroller` looks at the first frame on the screen again → wed-map-and-tce.md, gui-framework.md, punch list
 2026-12-31 | fix | The alerts about an apt.dat with problems, or one that can't be read, come after the import's command, not inside it → wed-import-export.md, decision 440, punch list
+2026-12-31 | fix | A click on the map that leaves the selection as it was no longer marks the document as changed → wed-map-and-tce.md, decision 441, punch list

@@ -2496,3 +2496,10 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **Choice:** one alert after the commit, or after the abort if nothing was imported. The text is the same as before and names no airport; `WED_Log.txt` has the details of all.
 - **Not chosen:** the reason that an `apt.dat` can't be read in the text of the Gateway's dialog. It names a temporary file, and the dialog says already that the pack has no airport.
 - **Reverse:** the return values of `WED_AptImport` and `WED_ImportOneAptFile`.
+
+## 441. A click that leaves the selection as it was is no change (2026-12-31, leftovers)
+
+- **Question:** one click on the empty map of an unchanged document made WED ask to save when it was closed. The WED from before the port does the same (tried with MCP: `dirty` is true after the click, with an empty undo list).
+- **Choice:** the tool aborts its command if the selection is the same as at the press. A click on the only selected object, or a box round just what is selected, made a step "Change Selection" that did nothing; now it makes none.
+- **Unchanged:** a click that does change the selection is a step, and the document asks to save. So is what an empty command means to `WED_Archive`. A click on a handle without a move is still on the punch list.
+- **Reverse:** `WED_HandleToolBase::CloseSelection`.

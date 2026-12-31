@@ -97,7 +97,7 @@ Only button 0 goes to layers and tools; button 1 pans and the wheel zooms by 1.2
 3. `PointOnStructure` (`drag_PreEnt`, which needs `DRAG_START_DIST` of travel before it moves).
 4. `CreationDown` (`drag_Create`).
 5. A click on an already-selected entity, which starts a move (`drag_PreMove`).
-6. Otherwise a click or marquee selection (`drag_Sel`).
+6. Otherwise a click or marquee selection (`drag_Sel`). If the selection at the end is the one from before the press (`mSelBefore`), `CloseSelection` aborts: an empty commit is no step, but marks the document as changed.
 
 Ctrl-click on single-point handles is ignored so that Ctrl can toggle selection instead. Single-click selection collects every candidate, then keeps one by a fixed priority: airport boundary, then the nearest point, then forests/facades/exclusion polys, then lines, then textured and draped polygons, then runways, then other polygons, then exclusion boxes. Subclasses shape the result through `TraverseEntity` (skip, atomic, container, or atomic-or-container). While a drag is active the tool registers as a `GUI_Commander_Notifiable` (unregistering on mouse-up and in `KillOperation`). A menu command or key pressed mid-drag is normally deferred by the GUI until after mouse-up, so `PreCommandNotification` closing the gesture is a backstop for commands that bypass the defer.
 

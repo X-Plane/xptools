@@ -30173,6 +30173,49 @@ private Q_SLOTS:
 			{"class": "WED_TextureNode", "props": {"point.latitude": 42.02, "point.longitude": -71.02}}]}]}])";
 		return all.replace(all.find("NAME"), 4, name);
 	}
+	void clickWithoutChange_data()
+	{
+		QTest::addColumn<QString>("selected");
+		QTest::addColumn<QString>("clicked");					// at the middle of it; "": where nothing is
+		QTest::addColumn<int>("drag");
+		QTest::addColumn<bool>("changes");
+		QTest::newRow("nothing there, nothing selected") << "" << "" << 0 << false;
+		QTest::newRow("a box round nothing") << "" << "" << 30 << false;
+		QTest::newRow("what is selected already") << "Taxi" << "Taxi" << 0 << false;
+		QTest::newRow("nothing there, something selected") << "Tower" << "" << 0 << true;
+		QTest::newRow("something else") << "Taxi" << "Tower" << 0 << true;
+	}
+	void clickWithoutChange()								// on the map: no step, and closing doesn't ask to save
+	{
+		QFETCH(QString, selected);
+		QFETCH(QString, clicked);
+		QFETCH(int, drag);
+		QFETCH(bool, changes);
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.Select(clicked.isEmpty() ? "Tower" : clicked.toStdString());
+		doc.w->GetMapPane()->ZoomShowSel(2);				// in the middle of the map now
+		doc.w->DispatchHandleCommand(gui_SelectNone);
+		if (!selected.isEmpty()) doc.Select(selected.toStdString());
+		doc.d->Save();
+		QVERIFY(!doc.d->IsDirty());
+		const string before = doc.Content();
+		int b[4];
+		doc.w->GetMapPane()->GetMap()->GetBounds(b);
+		const QPoint at = clicked.isEmpty() ? doc.At(b[0] + (b[2] - b[0]) / 4, b[1] + (b[3] - b[1]) / 4) : doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+		const QStringList made = NewSteps(doc, [&]
+		{
+			QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+			if (drag) QTest::mouseMove(doc.Window(), at + QPoint(drag, drag));
+			QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at + QPoint(drag, drag));
+		});
+		QCOMPARE(made, changes ? QStringList("Change Selection") : QStringList());
+		QVERIFY(doc.Content() == before);
+		QCOMPARE(doc.d->IsDirty(), changes);
+		QVERIFY(doc.d->TryClose());
+		QCOMPARE(sSavePrompts, int(changes));
+	}
+
 	void propertiesFollowSelection()						// from wherever it comes, and that makes no step of its own
 	{
 		Doc doc = NewDoc();

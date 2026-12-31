@@ -160,11 +160,10 @@ See [wed-entities.md](knowledge/wed-entities.md#gis-classes-and-the-child-struct
 leaves it open and the next `StartCommand` asserts.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#handles-icontrolhandles-and-wed_handletoolbase).
 
-### A click on the map marks the document as changed
-A click on the empty map commits "Change Selection" also if nothing was selected before (`drag_Sel` in `WED_HandleToolBase::HandleClickUp`). An empty commit
-is no step for Undo, but `WED_Archive` counts it, so WED asks to save when the document is closed. A click on a handle without a move does the same,
-except with the vertex and the marquee tool of the texture editor. A press that ends before the release aborts since 2026-12-28 (`AbortEdit`).
-Fix, planned for part 10 of the Qt port: abort if the selection is the same as before. With handles: `WED_VertexTool` snaps a point at a click without a move, so decide first whether that stays.
+### A click on a handle of the map marks the document as changed
+A click on a handle without a move commits an empty command (`EndEdit` in `WED_HandleToolBase::HandleClickUp`). That is no step for Undo, but `WED_Archive` counts it, so WED asks to
+save when the document is closed. The vertex and the marquee tool of the texture editor don't do it. A click that leaves the selection as it was aborts since 2026-12-31.
+Fix direction: `CloseEdit` there too. But `WED_VertexTool` snaps a point at a click without a move, so decide first whether that stays.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#handles-icontrolhandles-and-wed_handletoolbase).
 
 ### `WED_SlippyMap` leaks tile textures
