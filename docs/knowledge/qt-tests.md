@@ -1,8 +1,9 @@
-# Tests of the GUI (`test/qt`) and Sanitizers
+# Qt Tests and Sanitizers (`test/qt`)
 
 > Source: `test/qt/`, `.github/workflows/build_qt.yml`, `.github/scripts/`
 
-What is tested: [gui-framework.md](gui-framework.md), [qt-window-layer.md](qt-window-layer.md).
+Two programs: `XWinQtTest` tests the window layer ([qt-window-layer.md](qt-window-layer.md)), `WEDQtTest` WED itself, which isn't in the default build. Both open windows, move the mouse
+pointer and use the clipboard. What they test is in the articles, by the names of the tests; for panes, commands and focus that is [gui-framework.md](gui-framework.md).
 
 ## Things That Will Bite You
 
@@ -15,10 +16,10 @@ What is tested: [gui-framework.md](gui-framework.md), [qt-window-layer.md](qt-wi
 - **On Windows the news of an activation can wait in Qt's queue** while all checks still see the state before it. `QTest::keyClick` on a window runs the event loop after the key, so what the key has opened may
   close again before the test looks. Call `processEvents()` before the checks (`Start::Front`). Nor ask for the focus if
   the window has it: on X11 KWin 6.8 then took it away for good, seen in `headless.sh`; why is not known.
-- **So on Wayland a test can't take the focus away for long** with `handleFocusWindowChanged`, neither to no window nor to one that doesn't have the keyboard: the window that has it gets it back an event later (`focusComesBackOnWayland`).
+- **On Wayland a test can't take the focus away for long** with `handleFocusWindowChanged`, neither to no window nor to one that doesn't have the keyboard: the window that has it gets it back an event later, by [`RepairFocus`](qt-window-layer.md#qt-opengl-windows-xwinglqtcpp) (`focusComesBackOnWayland`).
 - **A test that answers a real message box must wait until the box has the keyboard,** as a user does. Else the window behind it keeps the focus for Qt and loses it for a moment only once the box is gone. That ends an
   edit which has just been opened (`renameAsks`, "Tab, real box").
-- **In tests wait with `QTest::qWaitForWindowFocused`, not `qWaitForWindowActive`,** before looking at the focus. For Qt a dialog is active as soon as its parent is, so the latter returns at once.
+- **For a dialog wait with `QTest::qWaitForWindowFocused`, not `qWaitForWindowActive`,** before looking at the focus. For Qt a dialog is active as soon as its parent is, so the latter returns at once.
   **Wait first for what blocks the main thread, then for the focus.** `qWaitForWindowFocused` gives up after 5 s by the clock. If the dialog reads something long in that time (the Gateway's list of airports, on a busy machine),
   the wait fails as the block ends, with the news of the focus still unread. See `ImportFromGateway` in `WEDQtTest`.
   On Wayland Qt never says that a window is minimized; `!windowHandle()->isExposed()` tells it a moment later, and can change back once while a frame is still under way. KWin 5.24 doesn't tell it at all.
@@ -103,8 +104,11 @@ TSAN_OPTIONS=allocator_may_return_null=1:suppressions=$PWD/test/qt/tsan.supp:log
   - It finds these threads by the name `QThreadPrivate::start`. If the races inside Qt come back after an update of Qt, look there first.
   - New code of WED that runs in a `QThread` or `QThreadPool` would be ignored too. Then this needs another way: a Qt built with `-sanitize thread`.
 - **Suppressions** (`test/qt/tsan.supp`, `ubsan.supp`) are only for the code of others and one helper of the tests (`FailingDisk`), each with its reason. A fault of WED is fixed.
-- `dlopen` with `RTLD_DEEPBIND` ends a program that has AddressSanitizer.
+- `dlopen` with `RTLD_DEEPBIND` ends a program that has AddressSanitizer, so `GUI_Resources.cpp` must not get that flag back.
 
 ## Connections to Other Systems
 
 - [gui-framework.md](gui-framework.md), [qt-window-layer.md](qt-window-layer.md): the rules that these tests check.
+- [wed-ui-panes.md](wed-ui-panes.md), [wed-map-and-tce.md](wed-map-and-tce.md): name the tests of `WEDQtTest` for each panel and tool.
+- [wed-network-and-filecache.md](wed-network-and-filecache.md): run its tests with ThreadSanitizer after a change to the threads.
+- [wed-mcp.md](wed-mcp.md): the other way to test WED, from outside (`test/mcp/`).

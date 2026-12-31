@@ -1,13 +1,13 @@
-# GUI Framework (GUI / UI)
+# GUI Framework (`src/GUI`)
 
-> Source: `src/GUI/`, `src/UI/` (XWin platform layer)
+> Source: `src/GUI/`, without its Qt files
 
-WED's own toolkit: a pane tree drawn with immediate-mode OpenGL on top of a thin
-window layer (`XWin` / `XWinGL`), which is Qt 6 on all three systems (files `*.qt.cpp`, `*.qt.h`). Qt headers stay out of `XWin.h`,
-`XWinGL.h` and every `GUI_*.h`. Up to December 2026 that layer was Cocoa, Win32 and FLTK, and WED drew its tables, text fields, scrollbars and buttons itself. All controls are Qt widgets now: panes are only the map, the 3D preview and the texture editor. Only WED links the `GUI_*` classes. Everything else that shows up in `cmake/*.cmake`
-takes a small slice (see [Who Uses What](#who-uses-what)).
+What WED draws itself with OpenGL, the map, the 3D preview and the texture editor, are panes (`GUI_Pane`). This article is about them, about commands and
+keyboard focus (`GUI_Commander`), messages, fonts, resources and prefs. Two others belong to it:
+- [qt-window-layer.md](qt-window-layer.md): the windows under the panes (`XWin`, `XWinGL`), which are Qt 6 on all three systems, and all that is Qt: panels, menus, keys, dialogs, HiDPI.
+- [qt-tests.md](qt-tests.md): the test programs, and the sanitizers.
 
-What is Qt's own is in [qt-window-layer.md](qt-window-layer.md), and the tests are in [qt-tests.md](qt-tests.md).
+All controls are Qt widgets. Up to December 2026 WED drew its tables, text fields, scrollbars and buttons itself, on Cocoa, Win32 and FLTK: that explains many an older commit.
 
 ## Things That Will Bite You
 
@@ -17,8 +17,7 @@ What is Qt's own is in [qt-window-layer.md](qt-window-layer.md), and the tests a
   parent and deletes every child. It first sets each child's `mParent = NULL`, so a child's
   destructor can't `Refresh()` or walk up any more.
 - **Commander tree** (`GUI_Commander::mCmdParent/mCmdChildren`). This is keyboard and command
-  focus, and it is a **separate tree from the pane tree**. The predecessor doc called it
-  "routing along the pane chain", which is wrong. It owns nothing. `~GUI_Commander` just
+  focus, and it is a **separate tree from the pane tree**. It owns nothing. `~GUI_Commander` just
   NULLs its children's `mCmdParent`, so they become orphan roots.
 - **Window list** (`static set<GUI_Window*> sWindows` in `GUI_Window.cpp`, plus a separate `sWindows` of `XWinQtImpl` in
   `XWin.qt.cpp`).
@@ -41,7 +40,7 @@ it never reach the app.
   windows. If you bypass the XWin rule, you trip the assert.
 - **Every `ClickDown` gets exactly one `ClickUp`**, and only after `ClickDown` or `ClickDrag` has returned, also if the
   release never arrives (popup, drag, another program, a window that is hidden or blocked). `XWinQtImpl::Finish` is the only place
-  that calls it. For any popup of Qt, also one that opens by itself, `XWinQtAppFilter` ends the gesture after its `Show`, as Qt gives the release to the popup. It does so from the event loop, as commands that waited for the end run then. The native backends each had a fragile "fake up" of their own; don't add one.
+  that calls it. For any popup of Qt, also one that opens by itself, `XWinQtAppFilter` ends the gesture after its `Show`, as Qt gives the release to the popup. It does so from the event loop, as commands that waited for the end run then. Don't add a "fake up" of your own.
 - `ClickUp` calls `SetTimerInterval(0.0)`, which kills the window's single `XWin` timer on
   every mouse-up. Don't use `XWin::SetTimerInterval` for your own purposes in a `GUI_Window`.
   Use a `GUI_Timer`.
@@ -78,7 +77,7 @@ Each of these calls runs a **nested event loop** before it returns:
 "Async" destruction means "later on the main thread", not "after the current handler returns". The `GUI_Destroyable` reaper
 does wait while `XWin::IsBusy()`; a timer of your own that deletes an `XWin` or a pane must do the same.
 
-The comment at the top of `XWin.qt.h` has the rules for code that runs such a loop (`XWinQtKeep`, `XWinQtBusy`, `XWinQtLoop`,
+The comment above `XWinQtImpl` in [`XWin.qt.h`](../../src/UI/XWin.qt.h) has the rules for code that runs such a loop (`XWinQtKeep`, `XWinQtBusy`, `XWinQtLoop`,
 `LoseGrab`). Read it before you add one.
 
 ### Closing a window
@@ -110,7 +109,7 @@ import dialog" case in the comment, and it's handled.
   The membership check reads `this->mListeners`.
 - Listener order is `set<GUI_Listener*>` order, which is heap-address order. It's effectively
   random. Never rely on one listener being notified before another.
-- Message IDs are bare `intptr_t`. GUI has none of its own any more; WED's start at `GUI_APP_MESSAGES` (2000, `GUI_Messages.h`).
+- Message IDs are bare `intptr_t`. GUI has none of its own; WED's start at `GUI_APP_MESSAGES` (2000, `GUI_Messages.h`).
 
 ### Focus side effects
 
@@ -142,16 +141,10 @@ the window that got it.
 
 ### Layout traps
 
-- **Sticky edges are fractions, not flags.** In `GUI_Pane::ParentResized`, each edge moves
-  by `sticky·Δ(own side) + (1−sticky)·Δ(opposite side)`. 1 means "follow my side", 0 means
-  "follow the opposite side", and 0.5 means "follow the center". WED uses 0.5 for centered
-  buttons and half-height panes. The in-code comment "We no-op on NO bits" is **false**: sticky
-  `(0,*,0,*)` swaps which parent edges the left and right follow, and the pane collapses on
-  resize. Results are truncated to `int` on every resize, so fractional stickies can drift by a
-  pixel over many resizes.
-- Hit-testing is inclusive on all four edges, so abutting siblings overlap by one pixel. Mouse,
-  and wheel dispatch walk children **last-to-first**: the last child added is
-  on top, matching draw order.
+- **Sticky edges are fractions, not flags** (`GUI_Pane::ParentResized`): 1 means "follow my side", 0 "follow the opposite side". Both panes of WED that set them
+  have 1 for all four. The in-code comment "We no-op on NO bits" is **false**: with `(0,*,0,*)` the pane collapses on resize.
+- No pane of WED has a sibling today. If one gets some: hit-testing includes all four edges, so neighbours overlap by one pixel, and the mouse goes through the
+  children **last-to-first**, so the last one added is on top, as in drawing.
 
 ### OpenGL state is barely managed
 
@@ -171,6 +164,7 @@ the window that got it.
   `GL_BACK`, when it isn't 0.
   It can also be one pixel smaller than `GUI_ToDevice` says (450 at 1.13), so limit what you read.
 - The scissor box also clips what is drawn or blitted into your own framebuffer, still in the window's coordinates.
+- `glScissor`, `glViewport`, `glOrtho` and `glLineWidth` have replacements that know the scale of the screen, see [HiDPI](qt-window-layer.md#hidpi-and-scaling).
 - Fixed-function, compatibility-profile GL throughout (`glBegin`, `GL_LIGHTING`, `GL_FOG`,
   `glActiveTexture` for 4 units).
 - One context per window. All share their textures and buffers with one context that `XQt_Init` makes and that belongs to no window
@@ -185,11 +179,8 @@ the window that got it.
 
 ### The `&*str.end()` pattern is UB and crashes MSVC debug builds
 
-Many GUI text APIs take `(const char* begin, const char* end)`. The old idiom
-`&*s.begin(), &*s.end()` dereferences an end iterator. `1a90750cd` replaced it with
-`s.data(), s.data()+s.size()`.
-Use `data()`/`data()+size()` and keep all text
-measurement UTF-8-aware (`UTF8_next`, `UTF8_decode` from `GUI_Unicode.h`).
+For `GUI_MeasureRange` and `GUI_FontDrawScaled`, which take begin and end, use `s.data(), s.data()+s.size()` (`1a90750cd`). Text is UTF-8: step through it with
+`UTF8_next` and `UTF8_decode` (`GUI_Unicode.h`).
 
 ## Architecture
 
@@ -267,8 +258,8 @@ affects every tool.
 - [wed-mcp.md](wed-mcp.md): uses a `GUI_Timer` as its main-thread queue, `GUI_Commander::IsDeferring` for its safe point, and the modal hooks in `Utils/PlatformUtils.h`.
 
 - **Design rules** ([wed-design-principles.md](wed-design-principles.md)): the stated rules for new code and reviews that this subsystem's conventions should follow — command ownership, pointer vs ID, class vs interface casts, error handling, layering, per-doc prefs, platform reference.
-- [wed-ui-panes.md](wed-ui-panes.md): WED windows, the document-window layout
-  (dock panels), and the library, hierarchy and properties panels.
+- [qt-window-layer.md](qt-window-layer.md): the windows, and what of Qt reaches panes and commanders. [qt-tests.md](qt-tests.md): how both are tested.
+- [wed-ui-panes.md](wed-ui-panes.md): WED's windows, how menu commands get to their handlers.
 - [wed-map-and-tce.md](wed-map-and-tce.md): map panes. Mouse capture, command deferral, and
   `PreCommandNotification` matter most for `WED_HandleToolBase` drags.
 - [wed-core-services.md](wed-core-services.md): `WED_Application` (`GUI_Application`
@@ -276,12 +267,6 @@ affects every tool.
 - [wed-object-model.md](wed-object-model.md): model-change broadcasts arrive as
   `GUI_Broadcaster` messages, and the
   undo manager is a `GUI_MemoryHog`.
-- [wed-import-export.md](wed-import-export.md): the import and upload dialogs, which are
-  modal `WED_DocDialog`s.
-- [wed-network-and-filecache.md](wed-network-and-filecache.md): downloads never call back, so
-  timers that poll drive them all.
-- [wed-validation.md](wed-validation.md): the list of problems is a modeless
-  `WED_DocDialog`; export proceeds before the user has seen it.
 - [utils-platform-and-files.md](utils-platform-and-files.md): `PlatformUtils`
   and the forced-include `XDefs.h` platform macros (`APL`/`IBM`/`LIN`).
 - [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md): `BitmapUtils`/`TexUtils`,

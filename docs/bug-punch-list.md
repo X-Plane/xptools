@@ -26,7 +26,7 @@ No scenery is harmed, but every user can get it by saving a package before zoomi
 Cause: when the map shows more than half of the world (`mMapSize` above `THR_WAGNER`), `WED_MapZoomerNew::PixelToLL` divides the longitude by `wagner_proj_mult`, which is 0.5 at the poles.
 `GetMapVisibleBounds` takes the widest of the corners and the middles of the sides, so it reports twice the real width. `WED_MapPane::ToPrefs` saves that, and `FromPrefs` shows it with `ZoomShowArea`.
 Fix: store what `ZoomShowArea` needs to show the same view again (the middles of the left and right side), or limit it to the world's bounds. Files that have such a view already need the limit when they are read.
-Priority: not data loss, but fix it with the map's frame in part 10 of the Qt port at the latest.
+Priority: not data loss, but it was to be fixed with the map's frame in the Qt port, and wasn't: needs a new priority.
 
 ### Airport metadata edits bypass undo
 `WED_Airport::AddMetaDataKey` / `EditMetaDataKey` (`src/WEDEntities/WED_Airport.cpp`) —
@@ -199,7 +199,7 @@ See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#nothin
 From the CI, 2026-12-29; no user has seen it. After a window has left the full screen, Qt's size of the screen's free area stays that of the full screen until the system sends a notification
 about screens (`QCocoaScreen::update`). A new document that is maximized then gets less room than Qt expects, and isn't maximized for Qt. `maximizedComesBack` failed so when it ran behind
 `fullScreenComesBackMaximized`; it only runs before it now, so nothing is fixed. To check: leave a full screen, then open a document that was saved maximized.
-See [gui-framework.md](knowledge/gui-framework.md).
+See [qt-tests.md](knowledge/qt-tests.md#running-wedqttest).
 
 ### Do shipped Mac/Linux builds find CA certificates?
 Conan libcurl uses OpenSSL with `with_ca_bundle=auto` / `with_ca_path=auto`, so the CA path is
@@ -581,7 +581,7 @@ See [qt-window-layer.md](knowledge/qt-window-layer.md#modeless-qt-dialogs-wed_sh
 Measured with 50 000 objects, 2026-12-27: a click, or anything else that redraws the window, takes about 50 ms, of which 95 % is `WED_Map::Draw`.
 `DrawVisFor` and `DrawStrFor` (`src/WEDMap/WED_Map.cpp`) walk the whole tree for each layer that wants it, so three times, and half of the time is
 `dynamic_cast`. Culling only comes at each object. With Los Angeles from the Gateway (72 251 objects, 2026-12-31) selecting 22 386 of them takes
-0.43 to 0.50 s of CPU, all with the map, and 0.64 to 0.75 s in the WED with six tables.
+0.43 to 0.50 s of CPU, all with the map, and 0.64 to 0.75 s in the WED before the port to Qt.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md).
 
 ### XGrinder: long converter output overflows the message buffer
@@ -621,7 +621,7 @@ name if there are no airports, so "Replace" deletes the chosen file. WED_AptIE s
 Priority: low.
 
 ### The visible map area and the 3D camera change a little at each open and save
-`WED_MapPane::ToPrefs` writes the visible bounds (`src/WEDMap/WED_MapPane.cpp:616`), and `FromPrefs` (`:545`) gives them to
+`WED_MapPane::ToPrefs` writes the visible bounds (`src/WEDMap/WED_MapPane.cpp`), and `FromPrefs` gives them to
 `ZoomShowArea`, which doesn't give back exactly the same area. Observed on Linux, 2026-12-24, over 4 cycles of
 open, save and close with nothing touched: `map/east` went from 7.215559 to 7.215555. The place of the 3D preview's camera
 (`WED_MapPreviewPane::FromPrefs` / `ToPrefs`) was seen to change in the same way. No scenery is changed, but each save makes a

@@ -273,6 +273,6 @@ body, which verbose mode doesn't log. `UTL_http_encode_url` encodes only spaces.
 - [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md): what happens to a cached tile after it is
   on disk. `WED_SlippyMap` decodes it as PNG with gamma 0 (raw bytes), falls back to JPEG, and tints the
   pixels in place assuming `pad == 0` and bottom-up BGR rows.
-- [gui-framework.md](gui-framework.md): the timers that poll: `WED_Download` for the cache, `WED_GatewayExportDialog` for its upload.
+- [qt-window-layer.md](qt-window-layer.md): the timers that poll: `WED_Download` for the cache, `WED_GatewayExportDialog` for its upload.
 - [utils-platform-and-files.md](utils-platform-and-files.md): `GetCacheFolder()` per platform, and
   `FILE_get_directory_recursive` path building, which the cache's path matching depends on.

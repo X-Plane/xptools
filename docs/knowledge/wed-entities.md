@@ -23,7 +23,7 @@ element/attribute pair per property. What each piece of a declaration does:
 | `decimals` argument of `WED_PropDoubleText` | Yes, as the XML precision | `ToXML` calls `add_attr_double(…, mDecimals)`, so it controls saved precision, not only display. Commits `d148a9c65` (polygon heading) and `fe3e95943` (tower height) raised it to stop data being rounded on save. |
 | Constructor default value | Indirectly | Used for any file that lacks the attribute, meaning every file written before the property existed. |
 | WED name (1st arg of `PROP_Name`) | No | But it is an in-memory API. See "WED names are keys" below. |
-| Declaration order | No (binary undo only) | Sets property-pane order and binary undo stream order. Undo buffers never reach disk, so reordering is safe for files. |
+| Declaration order | No (binary undo only) | Sets the order in the properties and binary undo stream order. Undo buffers never reach disk, so reordering is safe for files. |
 
 Handling unknown enum text on load:
 - For `WED_PropIntEnumSet` it is ignored on purpose (see the comment in `StartElement`), and so are unknown bits of a `WED_PropIntEnumBitfield`.
@@ -56,7 +56,7 @@ data, and undo quietly restores the wrong state.
 
 Live example: `WED_Airport::AddMetaDataKey` / `EditMetaDataKey` never call `StateChanged`, and several
 callers (`WED_SceneryPackExport` "Gateway upgrade heuristics", `WED_MetaDataDefaults`) call them inside
-a command. Metadata changes made there are not reliably undoable. The property-pane path
+a command. Metadata changes made there are not reliably undoable. The way through the properties
 (`WED_Airport::SetNthProperty`) does it correctly. Confirmed bug (Ben, 2026-09-25) — on [the punch list](../bug-punch-list.md), high priority.
 
 The `change_kind` you pass matters too. `WED_HierarchyPanel` only looks for new rows on
@@ -65,7 +65,7 @@ The `change_kind` you pass matters too. `WED_HierarchyPanel` only looks for new 
 
 ### Non-property state needs five hand-written hooks
 
-Any member that is not a `WED_Prop*` gets nothing for free: no undo, save, clone or pane. Examples are
+Any member that is not a `WED_Prop*` gets nothing for free: no undo, save, clone or row in the properties. Examples are
 `WED_AirportChain::closed`, `WED_Airport::meta_data_vec_map`, `WED_Select::mSelected` and
 `WED_KeyObjects::choices`. Each of these classes implements all of:
 1. `ReadFrom` / `WriteTo` (undo), chaining to the base first.
@@ -80,8 +80,8 @@ whenever the value fits one.
 
 `WED_PropertyItem`'s constructor appends itself to the parent's `mItems`. C++ runs member constructors
 in *header declaration* order, whatever order the initializer list uses. `WED_TaxiRoute` initializes
-`width` last but declares it fourth, so "Size" appears before "Departures". The header decides pane
-order and the binary undo layout.
+`width` last but declares it fourth, so "Size" appears before "Departures". The header decides the order in the
+properties and the binary undo layout.
 
 ### `PROP_Name` bit-packing limits fail silently in release builds
 
@@ -136,15 +136,15 @@ The first `PROP_Name` argument is looked up by string in several places:
     items that union the child property **with the same name**.
   - The editable taxiway line markings therefore depend on three classes spelling "Line Attributes"
     identically. Taxiway → chain → node is a union of a union.
-- A WED name starting with `.` is hidden from the pane (`WED_PropertyNames`,
+- A WED name starting with `.` is hidden from the properties (`WED_PropertyNames`,
   `WED_ToolOption`). `GetNthPropertyInfo` overrides use `prop_name = "."` to hide a property
   conditionally (`WED_TruckParkingLocation`, `WED_ObjPlacement`, `WED_TaxiRoute` for trucks). Call the base first, then set the name: `CopyFrom`
   takes hidden properties too if `can_edit` is set, and `PropertyInfo_t` starts with 0 there. `FindProperty` still finds a hidden property by
   its real name, so look at the name in the info. `hiddenPropertiesAreDuplicated` in `WEDQtTest`.
 - `PropertyInfo_t` and `PropertyVal_t` have initial values, with -1 as the kind, as several getters set only some members (metadata keys set no
   kind in the value).
-- Columns are unioned by name across the selection. Two classes whose properties share a WED name
-  share a column, even when the types differ.
+- In the table of properties each selected object has a column and each name a row (`WED_PropertyModel`). Two classes whose properties share a WED name
+  share a row, even when the types differ.
 
 ### Property indices are not member indices
 
@@ -217,7 +217,7 @@ is implemented by map tools, not entities (see [wed-map-and-tce.md](wed-map-and-
 
 ### The four consumers of a property declaration
 
-1. **Property pane**: `IPropertyObject`, implemented by `WED_PropertyHelper`. `WED_WriteProperty`
+1. **Properties**: `IPropertyObject`, implemented by `WED_PropertyHelper`. `WED_WriteProperty`
    wraps each edit in `StartCommand("Change <name>")`, so `PropEditCallback` always runs inside a
    command when the edit comes from the UI. See
    [wed-ui-panes.md](wed-ui-panes.md#reading-and-writing-a-property-without-a-ui-wed_propertyedit).
@@ -229,7 +229,7 @@ is implemented by map tools, not entities (see [wed-map-and-tce.md](wed-map-and-
 4. **Clone**: `CopyFrom` by index, as above.
 
 Virtual items (`WED_PropIntEnumSetFilter`, `…FilterVal`, `…Union`) have empty
-`ReadFrom/WriteTo/ToXML`. They only change the pane and must use `XML_Name("","")`. `…Filter` ranges
+`ReadFrom/WriteTo/ToXML`. They only change the properties panel and must use `XML_Name("","")`. `…Filter` ranges
 over enum *ints*, while `…FilterVal` ranges over **export values**: lines are 1–99 and lights 101–199 in
 `LinearFeature`.
 
@@ -353,7 +353,7 @@ makerules, xcode) were deleted in `86bb9a0a6`. Today the build lives only in `cm
 1. **Header** (`src/WEDEntities/WED_Foo.h`): derive from the matching `WED_GIS*` base. Put
    `DECLARE_PERSISTENT(WED_Foo)` in the class and implement `HumanReadableType()` (pure virtual in
    `WED_Thing`). Also implement the base's pure virtuals: `IsClosed()` / `IsJustPoints()` for a chain,
-   `IsInteriorFilled()` for a polygon. Declare property members in the order the pane should show them.
+   `IsInteriorFilled()` for a polygon. Declare property members in the order the properties should show them.
 2. **Source**: `DEFINE_PERSISTENT(WED_Foo)`, plus `TRIVIAL_COPY(WED_Foo, Base)`, or a real `CopyFrom`
    if there is non-property state. Then the constructor `(WED_Archive*, int) : Base(a,i),
    prop(this, PROP_Name("UI Name", XML_Name("foo","attr")), default…)` and an empty destructor.
@@ -367,7 +367,7 @@ makerules, xcode) were deleted in `86bb9a0a6`. Today the build lives only in `cm
 6. **Creation**:
    - Add a `create_*` mode to `WED_CreatePolygonTool` or `WED_CreatePointTool`, choosing the ring and
      node classes there; that is where child-class invariants actually come from.
-   - Add a `mTools` slot in `WED_MapPane`, with its icon in `WEDResources/map_tools.png` ([recipe](wed-map-and-tce.md#recipe-add-a-map-tool)).
+   - Add a `mTools` slot in `WED_MapPane`, with its icon in `WEDResources/map_tools.png` and its key in `kToolKeys` ([recipe](wed-map-and-tce.md#recipe-add-a-map-tool)).
    - Optionally add a "Convert To" entry: a `wed_ConvertToFoo` enum in `WED_Menus.h`, the item in
      `WED_Menus.cpp`, a case in `WED_DocumentWindow::HandleCommand` / `CanHandleCommand`, and logic in
      `WED_ConvertCommands.cpp`.
@@ -384,7 +384,7 @@ makerules, xcode) were deleted in `86bb9a0a6`. Today the build lives only in `cm
 Checked against `104a4b2cf` / `beaa5771a` (custom service truck on `WED_TruckParkingLocation`, 2022),
 `d148a9c65` (precision change), `a52ca602f` (type change) and `7688cd055` (flag-gated boundary type).
 
-1. Declare `WED_PropXxx foo;` in the header at the position it should take in the pane.
+1. Declare `WED_PropXxx foo;` in the header at the position it should take in the properties.
 2. Initialize it in the constructor with `PROP_Name("≤30-char UI name", XML_Name("elem","attr"))`.
    Reuse the class's existing element (`"truck_parking_spot"`) with a **new** attribute name. Pick the
    default with care: every existing file loads with it.

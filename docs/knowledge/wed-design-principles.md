@@ -108,6 +108,7 @@ Anything else holding a `WED_Thing*` across a command boundary is a bug.
   reject it in review.
 - WED-specific widgets (things built on GUI that know about WED) belong on the WED side of the
   line. That boundary is messy today.
+- Controls are Qt widgets. `UI/` and `GUI/` know nothing of WED; a widget that does is in one of the `WED*` directories.
 
 ## 9. Per-document prefs are authoritative; globals only seed new documents
 

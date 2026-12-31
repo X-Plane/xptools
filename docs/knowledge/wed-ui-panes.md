@@ -1,4 +1,4 @@
-# WED Application UI: Windows, Menus, Property & Library Panes
+# WED Application UI: Windows, Menus, Panels (Properties, Hierarchy, Library)
 
 > Source: `src/WEDWindows/`, `src/WEDProperties/`, `src/WEDLibrary/` (plus the glue in
 > `WEDCore/WED_Application.cpp`, `WEDCore/WED_AppMain.cpp`, and the menu plumbing in
@@ -59,7 +59,7 @@ the time a deferred command replays, the state may have changed. Follow the patt
 empty input.
 
 ### Map-pane commands work because the document window forwards them
-`WED_MapPane` is a `GUI_Commander` but does **not** override `HandleCommand`. Its handlers are
+`WED_MapPane` is neither a pane nor a `GUI_Commander`, only a listener. Its handlers are
 named `Map_HandleCommand` / `Map_CanHandleCommand`, and the only caller is the `default:` branch
 of `WED_DocumentWindow`'s switch. That is why View-menu commands work while the property table
 has focus. The texture editor has no commands.
@@ -255,9 +255,9 @@ document window has focus: nothing in the document chain returns 1 for them.
   The `Ben says` comment in `WED_Menus.cpp` is about an earlier Qt version. WED never rebuilds menus after `WED_MakeMenus`. Dynamic text
   is done only through `ioName`.
 
-### Selection → panes
+### Selection → panels
 Selection is the persistent `WED_Select`. Its mutators call `StateChanged(wed_Change_Selection)`.
-Panes see nothing until `WED_UndoMgr::CommitCommand` broadcasts `msg_ArchiveChanged(change_mask)`
+Panels see nothing until `WED_UndoMgr::CommitCommand` broadcasts `msg_ArchiveChanged(change_mask)`
 on the archive. What each does with it:
 - `WED_PropertyPanel` looks at the columns and rows from a timer (`refill`), never inside the message. While a command is open, `msg_ArchiveChangedEphemerally` only redraws the values;
 - `WED_HierarchyPanel` looks for new rows on `CreateDestroy | Topology` only, and marks what is selected each time.
@@ -267,11 +267,11 @@ and TCE (see [wed-map-and-tce.md](wed-map-and-tce.md)).
 
 ### The properties in three layers
 1. `WED_PropertyEdit`: what a value is, how it reads and how it is written, as plain functions without Qt. Anything may use it; the hierarchy does.
-2. `WED_PropertyModel` (a table of IDs and names, which reads values when Qt asks) and `WED_PropertyDelegate` (the editors). `MakeEditor`, `SetEditor` and `GetEditor` need no table, so the hierarchy uses them for signs, and the options of the map's tools can.
+2. `WED_PropertyModel` (a table of IDs and names, which reads values when Qt asks) and `WED_PropertyDelegate` (the editors). `MakeEditor`, `SetEditor` and `GetEditor` need no table, so the hierarchy uses them for signs, and the options of the map's tools for all.
 3. `WED_PropertyPanel`: the tabs, the table, the texture editor, and when the table is filled. Only the document window uses it.
 
 ### Reading and writing a property, without a UI (`WED_PropertyEdit.*`)
-What `WED_PropertyModel` is built on, and later the map's tool options. The hierarchy writes names with it.
+What `WED_PropertyModel` is built on. The hierarchy writes names with it. The options of the map's tools don't: they are no data of the document, and make no command.
 - `WED_WriteProperty` writes only where `can_edit` is set: not the world, not Locked or Hidden of a polygon's ring, not the name of a route on a runway.
 - What has the value already is left alone. Each value is **read back** after the write, as setters round or refuse. If nothing differs from before, the command is
   aborted: an empty commit makes no step but marks the document as changed for good (`mSavedGone`).
@@ -356,7 +356,7 @@ A column for each selected object, a row for each property that one of them has.
 - After a click the view passes a press on to the box in place of `showPopup`: only then does Qt know that the release or the second click of a double click isn't a choice.
 - A double click closes list and popup again, as with every box of Qt, and picks nothing (test: `lines`). An open popup gets all of the mouse, so a test must send the second press there (`PropertyTable::DoubleClick`); `QTest::mouseDClick` sends all to the window behind it.
 - A taxiway whose sides have several lines, or a line on only some ({0, line}), has none chosen (index -1), and the box shows them as its placeholder. So each line can be picked for all sides.
-- **Pictures of lines:** the model has them as `DecorationRole` and then no `DisplayRole`; the text is still the tool tip, what `EditRole` gives, and the `AccessibleTextRole` for a screen reader. `WED_LinePicture` draws the 19 x 19 pictures of the old table on a grey plate (decision 152) and is null for "None" and for a line without a picture, which is then shown as text.
+- **Pictures of lines:** the model has them as `DecorationRole` and then no `DisplayRole`; the text is still the tool tip, what `EditRole` gives, and the `AccessibleTextRole` for a screen reader. `WED_LinePicture` draws them, 19 x 19, on a grey plate (decision 152) and is null for "None" and for a line without a picture, which is then shown as text.
   `KeepColors` gives the icon a second picture for marked rows, as Qt would tint it.
   In the style of Windows 10 the frame of the current cell has its left side in the picture (`QWindowsVistaStyle::subElementRect`), a dotted line through it. We leave that (decision 322).
 - **Pictures of taxi signs** (`WED_SignPicture`, decision 165) come the same way: front, a gap, back, as high as the text. It is null for a code that the parser refuses and for an empty sign, and the text is shown then. A sign that is wider than its column is cut off at the edge, as Qt neither shrinks a decoration nor
@@ -379,7 +379,7 @@ A column for each selected object, a row for each property that one of them has.
   - **`GetCode` gives the code to the letter as it was set, as long as the sign says the same,** as `from_code` and `to_code` alone can write it differently. `IsChanged` compares with what `to_code` made of the first one, so a letter and Backspace is no change.
   - Only the widget itself takes the focus. Its parts don't: the two fields (`Side`, a frame of the style with the sign, selection and caret in it), four `QRadioButton`s with the color for what is typed, and the palette, a `QListWidget` in icon mode. Flat `QToolButton`s won't do for the colors: the one under the mouse looked as if it were the chosen one. The palette has 18 columns because its
     glyphs, in the order of `parser_glyph_t` and by color, then fill nine rows with no gap (`signPalette` fails if a new glyph changes that).
-  - `PressKey` says what a key does, on the sign or, for `ShortcutOverride`, on a copy: so exactly the keys that it uses are kept from menus and shortcuts. Alt with R, L, Y or B is only the color, and Alt with an arrow key is an arrow. Ctrl and Alt together (AltGr), or Option on the Mac, type what the key has there. Ctrl types nothing, and there is no copy and paste, as in the old editor. Home, End, Ctrl+A and Shift with a click do what they do in a text field.
+  - `PressKey` says what a key does, on the sign or, for `ShortcutOverride`, on a copy: so exactly the keys that it uses are kept from menus and shortcuts. Alt with R, L, Y or B is only the color, and Alt with an arrow key is an arrow. Ctrl and Alt together (AltGr), or Option on the Mac, type what the key has there. Ctrl types nothing, and there is no copy and paste. Home, End, Ctrl+A and Shift with a click do what they do in a text field.
   - For a screen reader the widget's description is the code, new at each change, and the palette's items have names with their color (`AccessibleTextRole`).
 - **Files:** `on_file(at, all)` comes from the event loop, so a dialog can run there, and not if the cell is gone by then. Never by Tab or by a repeated key.
 
@@ -399,7 +399,7 @@ The choice of the map mode, and below it the table of properties, or in the mode
 - A file: the IDs, for all of them too, are noted before the dialog opens.
 
 ### Hierarchy as a Qt model (`WED_HierarchyModel.qt.*`)
-The model of the tree in `WED_HierarchyPanel`, which has replaced the old hierarchy pane.
+The model of the tree in `WED_HierarchyPanel`.
 - **A snapshot of IDs**, made by `Fill`, because WED changes its tree first and sends `msg_ArchiveChanged` after the command. `Fill` compares it with the
   last one and resets the model only if they differ, so the view loses open folders and selection only then. Names, icons and flags are asked from the
   document each time. In between, an ID can be of something that is gone; its row is then empty.
@@ -417,7 +417,7 @@ The model of the tree in `WED_HierarchyPanel`, which has replaced the old hierar
 - After `Detach` none of its functions (`on_rename`, `can_drop`, `on_drop`) is called any more. They are not cleared, as one of them can be the reason for the `Detach` and still be running.
 
 ### Hierarchy panel (`WED_HierarchyPanel`)
-A `QTreeView` over that model, in a dock panel above the properties. `FromPrefs` and `ToPrefs` read and write the closed folders, as `PropertyPane0/Closed` (the name is from the old pane). `Close` adds to them, for the groups of a Gateway import; it works inside the command that makes them, and after it.
+A `QTreeView` over that model, in a dock panel above the properties. `FromPrefs` and `ToPrefs` read and write the closed folders, as `PropertyPane0/Closed` (the name is that of an older pane). `Close` adds to them, for the groups of a Gateway import; it works inside the command that makes them, and after it.
 - **The document's selection is the truth.** The tree's own is a copy, by `MarkSelected`; `mMarking` keeps that from coming back as a gesture. `Select` goes the other way: one step "Change Selection" per
   click, key or drawn selection, and none if nothing changes. With the mouse that is at the release of the left button: Qt selects at the press and again while it draws, which would be many steps (`Waits`, `mHeld`). A key tells the document at once, also each repeat. `CommitOperation` sends `msg_ArchiveChanged` before it returns, so `ReceiveMessage` runs inside `Select`; `mSelected` is set before, else the tree would scroll.
   Presses and repeats of keys that follow each other are one step: after a selection by a key `Select` calls [`WED_Archive::JoinWalk`](wed-object-model.md#undo-machinery). Not for the mouse, nor for the row that Tab goes to after a rename, and not when nothing was selected anew, as that would mark an older step.
@@ -520,8 +520,8 @@ Library selection is **not** document state and is **not** undoable.
 - The text is put together when the item or the view changes, so a switch between feet and metres shows only after the next selection or drag.
 - Clicking a `.pol` calls `WED_ResourceMgr::SetPolUV`, which sets the sub-texture UV box the polygon tool will use. That is shared resource-manager state, not undoable.
 
-`WED_Colors` (the `wed_Table_*`, `wed_TextField_*`, `wed_Tabs_Text` tokens the panes use) is in
-`WEDMap/`, not here.
+`WED_Colors`, the colors of the map, is in `WEDMap/`. No code uses its `wed_Table_*`, `wed_TextField_*` and `wed_Tabs_Text`, but each token stands for a place in
+`colors.png`: don't delete one from the middle.
 
 ## Recipe: add a new menu command
 
@@ -558,12 +558,13 @@ target). This recipe has not been build-tested.
 ## Connections to Other Systems
 
 - [wed-mcp.md](wed-mcp.md): the MCP server runs menu commands by name through the same focus chain (`FocusChain()` on the document window, then `gApplication->DispatchHandleCommand`).
-- [gui-framework.md](gui-framework.md): dock panels, strip and `GUI_QtFocus`, `GUI_Commander` (focus chain, defer), `GUI_Application`/`GUI_Window` menu plumbing, `GUI_Broadcaster` lifetime semantics.
+- [qt-window-layer.md](qt-window-layer.md): dock panels, strip and `GUI_QtFocus`, menus, `WED_DocDialog`. Its tests: [qt-tests.md](qt-tests.md).
+- [gui-framework.md](gui-framework.md): `GUI_Commander` (focus chain, defer), `GUI_Application`/`GUI_Window` menu plumbing, `GUI_Broadcaster` lifetime semantics.
 - [wed-core-services.md](wed-core-services.md): `WED_Document` lifetime (`TryClose`, prefs messages), `msg_*` ids, `WED_PackageMgr`, `WED_LibraryMgr`, `WED_ResourceMgr`.
 - [wed-object-model.md](wed-object-model.md): `WED_UndoMgr` and command nesting, `WED_Select` as persistent state, change-mask bits.
-- [wed-entities.md](wed-entities.md): `IPropertyObject` / `PropertyInfo_t`, `WED_PropertyHelper` (including the `SetUnion` aggregates), and the entity property names the panes bind to (`Locked`/`Hidden`/`Name`, `.`-prefixed hidden props, airport metadata).
+- [wed-entities.md](wed-entities.md): `IPropertyObject` / `PropertyInfo_t`, `WED_PropertyHelper` (including the `SetUnion` aggregates), and the entity property names the panels bind to (`Locked`/`Hidden`/`Name`, `.`-prefixed hidden props, airport metadata).
 - [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md): `WED_LibraryPreview` decodes `.lin` base textures with `LoadBitmapFromAnyFile` and reads the raw `ImageInfo` bytes for line luminance, so it must assume BGR(A) with row 0 at the bottom. Its `.pol`/`.lin` previews go through `WED_TexMgr::LookupTexture`.
-- [wed-map-and-tce.md](wed-map-and-tce.md): `WED_MapPane` (tab filter modes, `Map_*` commands, create tools armed from the library pane), `WED_TextureEditor`, `WED_HandleToolBase::PreCommandNotification`, `WED_Colors`.
+- [wed-map-and-tce.md](wed-map-and-tce.md): `WED_MapPane` (tab filter modes, `Map_*` commands, create tools armed from the library panel), `WED_TextureEditor`, `WED_HandleToolBase::PreCommandNotification`, `WED_Colors`.
 - [wed-import-export.md](wed-import-export.md): the File-menu import and export commands, `WED_MetaDataKeys` ordering, `gExportTarget`.
 - [wed-validation.md](wed-validation.md): `wed_Validate` → `WED_ValidateApt`.
 

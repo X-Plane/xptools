@@ -353,6 +353,7 @@ target, and the change applies to all of them.
 - [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md): `BitmapUtils`/`TexUtils` use
   `EndianUtils` and `fopen`. DDSTool shares `FileUtils`/`AssertUtils` with no Unicode wrapper.
 - [wed-map-and-tce.md](wed-map-and-tce.md): `ObjDraw` and VBO lifetime for previews.
+- [qt-window-layer.md](qt-window-layer.md): the alerts and file pickers of `PlatformUtils.qt.cpp`.
 - [gui-framework.md](gui-framework.md): `GUI_Unicode` (the UTF-8 ↔ UTF-16 converters all of
   this relies on), `GUI_Application` (owns `CmdLine args`), `GUI_Prefs`/`GUI_Resources` (MemFile
   users, the `CRLF` quirk).

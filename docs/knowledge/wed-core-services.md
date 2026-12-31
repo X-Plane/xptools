@@ -61,7 +61,7 @@ no grid of a file with contents that it can't read, only the file's size and tim
 doesn't slow down the map, and a repaired one works at once. A file that is there but can't be opened, that has no place on Earth, or that doesn't fit into the memory, is tried again each time (`retry`): that can go away without a new size or time, and it fails
 fast. Whether it can be opened is asked before and after the read, as a virus scanner can let go of it in between. Each failure is logged once, until the file changes or the next export. `DSF_Export` starts with `ForgetBadFiles`, so each export reads all of them, and the objects, once more: a copy can keep the old time. An `.agp` without some of its objects is kept, with their names in
 `agp_t::missing`. Each `GetAGP` asks for them, as cheaply as for a missing `.obj`, and reads the file again once one is there. **So the `agp_t *` from an earlier call can be gone after a later one for the same path:** don't keep it. (Nobody does.)
-`WED_ObjPlacement` measures its object only once, for culling, and keeps for which resource that was, as an edit in the property pane and undo don't call `SetResource`. While a file is missing (`visibleIsGuess`) it measures again whenever
+`WED_ObjPlacement` measures its object only once, for culling, and keeps for which resource that was, as an edit in the properties and undo don't call `SetResource`. While a file is missing (`visibleIsGuess`) it measures again whenever
 `WED_ResourceMgr::CountFinds` has changed: a missing file has come, a file could be read that couldn't before, or the library was scanned again. Not at each redraw: the map asks that also for objects that it then finds too small to draw. A *broken* file that is repaired
 counts only once something asks for it, so an object that is too small on the map until then keeps its guess of 10 m until one zooms in.
 A missing facade in an `.agp` isn't looked for again. All on [the punch list](../bug-punch-list.md).
@@ -254,8 +254,8 @@ the custom list. Confirmed bug (Ben, 2026-09-25) — on [the punch list](../bug-
   don't inherit "unusual" settings. `ReadDoublePref` and `ReadStringPref` have no such filter.
   Int-set prefs are doc-only. `doc/xml_compatibility` is never written globally, because WED
   2.0–2.2 would read it and give false warnings.
-- Writing a pref does **not** mark the doc dirty. Panes write their state from their
-  `msg_DocWillSave` handler (in `WED_DocumentWindow::ReceiveMessage`). `SetDirty()` sets
+- Writing a pref does **not** mark the doc dirty. The window, the map and the hierarchy write their state at
+  `msg_DocWillSave` (`WED_DocumentWindow::ReceiveMessage`). `SetDirty()` sets
   `mPrefsChanged` explicitly (the export-target menu uses it).
 - `msg_DocWillSave` and `msg_DocLoaded` carry `reinterpret_cast<uintptr_t>(static_cast<IDocPrefs*>(doc))`.
   A receiver must cast it back to **`IDocPrefs*`**, never to `WED_Document*`: the class has
@@ -265,7 +265,7 @@ the custom list. Confirmed bug (Ben, 2026-09-25) — on [the punch list](../bug-
   in `WED_Document.cpp` but declared in `WED_Globals.h`. `gModeratorMode` is **not persisted**
   and resets every launch.
 - **Preferences writes straight into these globals, at each change,** and there is no OK. They reach the file only when WED ends. After a change of units, coordinates or font size
-  `RedrawAll` in `WED_SettingsDialog.qt.cpp` draws every OpenGL widget and every view of a model again. Not included: sizes that a window took from the font when it was made (tabs), and the text below the
+  `RedrawAll` in `WED_SettingsDialog.qt.cpp` draws every OpenGL widget and every view of a model again. Not included: the text below the
   library preview. A new tile URL counts for a map only when Custom is chosen again, as `WED_SlippyMap::SetMode` copies it.
 - `gIsFeet` also decides how typed lengths are read, so all open edits end before it changes (`WED_DocumentWindow::EndAllEdits`).
 - `gExportTarget` (defined in `WED_Globals.cpp`) is **one process-wide value**, but it is stored
@@ -306,7 +306,7 @@ It also reads the X-Plane version from the start of `<xsystem>/Log.txt`
 | `msg_SystemFolderChanged` / `msg_SystemFolderUpdated` | `WED_PackageMgr` | every `WED_LibraryMgr` (full `Rescan`), `WED_StartWindow` (fills its list). **Not** the ResourceMgr, TexMgr or map layers |
 | `msg_LibraryChanged` | `WED_LibraryMgr::Rescan` (end) | only `WED_LibraryPanel` |
 | `msg_DocWillClose` (before `TryClose` asks whether there are changes; the document can stay open) | `WED_Document` | `WED_DocumentWindow` (saves a name that is being typed) |
-| `msg_DocLoaded`, `msg_DocWillSave` | `WED_Document` | `WED_DocumentWindow` (pane prefs, export target) |
+| `msg_DocLoaded`, `msg_DocWillSave` | `WED_Document` | `WED_DocumentWindow` (state of window, map and hierarchy, export target) |
 | `msg_DocSaveDone` | `WED_Document::Save` (end, also if it failed) | `WED_DocumentWindow` (title) |
 | `msg_DocumentDestroyed` | `~WED_Document` | `WED_DocumentWindow` (deletes itself), `WED_StartWindow`, and every dialog that keeps the document or its objects: imports, validation, Gateway export, metadata update |
 

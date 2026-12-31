@@ -1,17 +1,27 @@
-# Qt Window Layer (`src/UI`, files `*.qt.cpp`)
+# Qt Window Layer (`src/UI`, `*.qt.cpp`)
 
 > Source: `src/UI/`, the Qt files of `src/GUI/` (`GUI_QtFocus`, `GUI_Timer`, `GUI_Clipboard`), `src/Utils/PlatformUtils.qt.cpp`, `src/WEDWindows/` (`WED_DialogUtils`, `WED_SearchTable`)
 
-Panes, focus and commands above this layer: [gui-framework.md](gui-framework.md). How it is tested: [qt-tests.md](qt-tests.md).
+`XWin` and `XWinGL` are the windows of WED, ObjView and XGrinder. Behind each is an `XWinQtImpl`, a `QMainWindow`. Qt headers are only in `*.qt.h` and `*.qt.cpp`.
+WED has no AUTOMOC, so no `Q_OBJECT`: connect to lambdas, with a context object that goes with WED's side.
+
+Not in here:
+- panes, `GUI_Commander`, capture of the mouse, commands that wait for the end of a gesture: [gui-framework.md](gui-framework.md);
+- test programs and sanitizers: [qt-tests.md](qt-tests.md);
+- WED's own widgets: models, delegates and popup editors of the properties, the hierarchy and the library in [wed-ui-panes.md](wed-ui-panes.md#the-properties-in-three-layers), the map's
+  tools and their options in [wed-map-and-tce.md](wed-map-and-tce.md#widgets-round-the-map-wed_mapframe).
 
 ## Things That Will Bite You
+
+**First read the comment above `XWinQtImpl` in [`XWin.qt.h`](../../src/UI/XWin.qt.h)** if your code calls WED from Qt, runs an event loop, takes a mouse button or opens a menu or dialog.
+It has the rules for `XWinQtKeep`, `XWinQtBusy`, `XWinQtLoop` and `LoseGrab`. An `XWin` can be deleted inside each of its own callbacks.
 
 ### Qt start-up (`XQtApp.qt.h`)
 
 - **Qt changes the current GL context behind your back.** After a `QOpenGLWidget` has shown a frame (`frameSwapped`),
   another context than the shared one is current, and after the last such widget is deleted, none is (seen on Linux and
   Windows). WED uses GL outside of drawing, so call `XQt_MakeSharedCurrent()` after the deletion; after a frame it is
-  only a precaution, as the prototype also worked without. Never remember what is current; ask Qt.
+  only a precaution. Never remember what is current; ask Qt.
 - **`XQt_Quit` must not use `QCoreApplication::quit()`**: that sends `QEvent::Quit`, which is how the Dock asks the app to
   quit. Nor may it call `exit()` before the main loop runs: Qt forgets it at `exec()`, but until then ends every
   nested event loop at once.
@@ -86,7 +96,6 @@ Panes, focus and commands above this layer: [gui-framework.md](gui-framework.md)
   it only in the frame after that. So `XWinQtCanvas::event` asks for two more frames after each show. Tests can only count them (`previewIsDrawnInNewWindow`):
   `grabFramebuffer` was right all the time, and `QScreen::grabWindow` gives a black picture on Xwayland.
 - Qt may change the `glPixelStorei` alignment between frames, so `paintGL` sets both back to 1 before each `Draw`.
-- `SetPixelScaleForTest` gives the window a real framebuffer of that scale.
 - For the wheel use `XQt_WheelDelta` (`XWin.qt.h`), not `angleDelta`: on the Mac a trackpad says more in `pixelDelta`. The map and the preview do.
 - **On Wayland the first frame after a change of size still has the old size.** Qt resizes the EGL surface only after making it
   current, and Mesa has taken the buffer by then. Where Qt draws the title bar (GNOME, weston), a new window's first frame has no room for it. So
@@ -100,18 +109,15 @@ Panes, focus and commands above this layer: [gui-framework.md](gui-framework.md)
   `docs/superpowers/poc-qt/reports/task-18-gnome-nvidia.md`.
 - **GNOME refuses to bring an older window to the front** without a fresh click (Wayland). New windows do get the keyboard.
 - On the Mac Apple's OpenGL driver keeps about 11 Metal pipelines, 0.17 MB, for each document window that was opened and closed. WED grows by 0.4 MB with each; `leaks` finds nothing, and what the rest is isn't known.
-- On the Mac an exception in `GLDraw` ends the program: it can't pass through Qt or AppKit.
 - **On Wayland a held key may arrive as press and release at once** if the window accepts text input (`WA_InputMethodEnabled`, set by
   default): Plasma 6.8 then offers accents. `IsKeyPressedNow` is false right away, which broke "period" in the 3D preview. A window that uses held
   keys and has no text returns false from `XWin::HasTextInput`; it then has no input method.
 - **Two clicks that arrive at the same moment don't open a table cell.** A test that sends them without a pause, or a
   compositor that stalls, looks like a lost double-click.
-
 - **On Wayland `ShowWindow` makes a new surface each time** (`RenewSurface`). Qt makes the first one, with the size of that moment, as soon as an OpenGL widget comes into the window. Mesa's first picture
   keeps that size, though the system has asked for another one meanwhile. KWin 5.24 (Ubuntu 22.04) believes the picture: a new document window was "maximized" at 1024 x 768 in the corner of the screen,
   and after `XWin::Resize` a maximised window got its old size back. Newer KWins don't. When a surface goes, Qt sends a close event to each window that has it as its transient parent,
   so floating panels must be taken off for that moment.
-
 - **For Qt a floating panel is active too while its document is** (`QWidget::isActiveWindow` for a `Qt::Tool` window), so `QTest::qWaitForWindowActive` returns at once for it. The other way round only where Qt asks the system
   (`QPlatformWindow::isActive`): on Wayland and Windows the document counts as active while its panel has the focus, on X11 and the Mac it doesn't. To know who gets the keys, compare `QGuiApplication::focusWindow()` (`HasFocus` in `test/qt/WEDQtTest.cpp`). The system also answers late: a window that a test shows can
   become active only after the test has gone on, and if it is hidden again by then, no window may be active at all.
@@ -217,6 +223,7 @@ from there to the document window.
   - **A new widget in a panel must ignore an Escape that it has no use for,** as Qt's do (`QLineEdit`, `QComboBox`, item views), else the way back ends there. And it must accept the one that it uses.
   - A `QLineEdit` with a clear button counts as a search: the first Escape clears its text.
   - **A held Escape does one thing only** (decision 379): the dock and the content (`XWinQtImpl::KeyEvent`) ignore its repeats. Else holding it would close an editor, go to the map and drop a half-drawn shape there.
+    The content ignores those of Return and Enter too: a tool's option gives the keyboard back at the press, and the repeats would finish that shape. Test: `heldReturnGoesToTheMap`.
   - From a floating panel the document's window is activated too, after its content has the focus. If the system refuses that, the content has the keyboard as soon as the user goes there. On X11 Qt asks with the time of the last real event, and the server ignores a request
     that is older than the last change of the focus. A synthetic key has no time, so a test calls `TellTimeOnX11` first (`test/qt/ActiveWindow.h`), and waits with `IsActiveForAll` until the window manager has followed.
 - **A press can come after its release.** Qt moves the focus before it delivers a press. If the widget that loses it opens a modal box (a refused name, say), the press comes when that is closed, and the release never.
@@ -247,7 +254,7 @@ end even if `hidePopup` was called meanwhile. So `XQt_Init` turns `UI_AnimateCom
 
 - **A change between light and dark:** Qt sends `ThemeChange` to windows only, and a `QDockWidget` takes new icons for its title only at `StyleChange`. The Windows 11 style draws these icons
   with a font, in the colour of the text at that time, so a docked panel kept black buttons on black. `XWinQtImpl::event` sends its docked panels a `StyleChange` (decision 158, `titleButtonsFollowTheme`). The strips
-  follow by themselves, and the map's tool icons have the same colours in both.
+  and the map's tool icons follow by themselves.
 - Use `XQt_WindowAround(widget)`, not `widget->window()`: that is the dock widget if the panel floats.
 - A floating panel is a window of its own and gets active instead of the document's. On X11 it stays on the screen when its window is only
   hidden; `~XWin` hides it.
@@ -255,14 +262,13 @@ end even if `hidePopup` was called meanwhile. So `XQt_Init` turns `UI_AnimateCom
   window for good, so `XWinQtImpl::ShowWindow` hides it and shows it again after the window.
   **Never hide and show a window again at once on X11:** if it had only just appeared, KWin lets go of it. It is off the screen for good, while Qt (`isVisible`, `isExposed`) and the X server
   both take it as shown, so no test of Qt sees it. So `ShowWindow` leaves the panel alone there; it belongs to its window anyway. With a real document it was missing 17 of 18 times.
-- Qt headers only in `*.qt.h` and `*.qt.cpp`. WED has no AUTOMOC, so no `Q_OBJECT`: connect to lambdas, with a context object that goes with WED's side.
 
 ### Qt timers, clipboard and drags (`GUI_Timer.qt.cpp`, `GUI_Clipboard.qt.cpp`, `XWin.qt.cpp`)
 
 - A `GUI_Timer` may be deleted inside its own `TimerFired`. `Start(0)` repeats, and the first call comes after the interval.
 - **The `GUI_Destroyable` reaper waits while `XWin::IsBusy()`**, so nothing is deleted under a gesture or a nested loop. It then
   tries every 0.05 s.
-- Private clip types are `application/x-wed-` plus the name in lower case. No code in WED uses the clipboard functions now, only their tests do.
+- Private clip types are `application/x-wed-` plus the name in lower case. Only tests use these clipboard functions.
 - **Panes take no drags,** and the content of a window with `default_dnd = 0` refuses each. The main window must get the one that moves a panel, see
   [Qt panels](#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth). With `default_dnd = 1` (ObjView, XGrinder) it takes files: `DragEnter`, `DragOver`, `DragLeave`, `ReceiveFiles`.
 - Qt keeps the mouse and key events of our own drag to itself. After it, end the gesture yourself (never by
@@ -495,7 +501,7 @@ and `GetClientSize` and `Resized` tell that size.
 ### Modality is "modeless code flow"
 
 The `xwin_style_modal` constructor returns immediately. The window is `Qt::ApplicationModal`: Qt blocks the input of the others, but
-no loop runs, so the code after the constructor goes on at once. WED has no such window any more, only the test programs do.
+no loop runs, so the code after the constructor goes on at once. WED has no such window, only the test programs do.
 WED's import and export dialogs are `QDialog`s and work the same way: application-modal, but shown with `show()`, and written as callbacks, not as linear
 "wait for answer" code. See [Dialogs about one document](#dialogs-about-one-document-wed_docdialog-wed_download).
 
@@ -556,10 +562,18 @@ All three use the same code. What still differs:
 | Size set by the program | (not checked) | (not checked) | X11: KWin maximises a new window that is as large or as wide as the screen, and then refuses each size that the program sets. The widget has the new size at once and gets the old one back up to 0.3 s later. Wayland: see the punch list |
 | Clipboard | – | `\r\n` in foreign text becomes `\n` | Wayland: only with the focus |
 | OpenGL | the system's, without GLEW | GLEW | GLEW; EGL on both Wayland and X11 |
-| Exception in `GLDraw` | ends the program | passes through Qt | passes through Qt |
+| Exception in `GLDraw` | ends the program, as it can't pass through Qt or AppKit | passes through Qt | passes through Qt |
 | How Qt gets there | prebuilt by conan-center, needs macOS 14.4 | prebuilt for Release; Debug is compiled | compiled from source with EGL, Wayland and D-Bus |
 
 ## Connections to Other Systems
 
-- [gui-framework.md](gui-framework.md): `GUI_Window` and `GUI_Application`, which sit on this layer.
+- [gui-framework.md](gui-framework.md): `GUI_Window` and `GUI_Application`, which sit on this layer. [Who Uses What](gui-framework.md#who-uses-what): a change to `XWin` also affects ObjView and XGrinder.
 - [qt-tests.md](qt-tests.md): the test programs for this layer and for WED.
+- [wed-ui-panes.md](wed-ui-panes.md): the document window with its panels, the start window, the menus.
+- [wed-map-and-tce.md](wed-map-and-tce.md): `WED_MapFrame` uses `AddContentTools` and `AddTopBar`, `WED_TextureEditor` an `XWinQtCanvas`.
+- [wed-import-export.md](wed-import-export.md): the import and upload dialogs, which are modal `WED_DocDialog`s.
+- [wed-validation.md](wed-validation.md): the list of problems is a modeless `WED_DocDialog`; export proceeds before the user has seen it.
+- [wed-network-and-filecache.md](wed-network-and-filecache.md): downloads never call back, so timers that poll drive them all.
+- [wed-mcp.md](wed-mcp.md): its clicks and keys reach the panels through `XWin::MousePanel` and `KeyPanel`.
+- [utils-platform-and-files.md](utils-platform-and-files.md): what else is in `PlatformUtils`.
+- [wed-design-principles.md](wed-design-principles.md): Mac and Windows together say what is right, never Linux.
