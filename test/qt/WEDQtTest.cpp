@@ -11631,6 +11631,45 @@ private Q_SLOTS:
 		QCOMPARE(QString::fromStdString(doc.d->ReadStringPref("export/last", "", IDocPrefs::pref_type_doc)), own ? tile : others.join(' '));
 	}
 
+	void exportDeletesOnlyItsOwnDSFs()							// the names come from earth.wed.xml, which can be from anybody
+	{
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		Doc doc = NewDoc();
+		FILL(doc);
+		gExportTarget = wet_latest_xplane;
+		string package;
+		doc.d->LookupPath(package);
+		const QString nav = QString::fromStdString(package) + "Earth nav data/", tile = "+40-080/+42-071.dsf";
+		const QTemporaryDir other;
+		auto write = [](const QString& path)
+		{
+			QFile file(path);
+			return QDir().mkpath(QFileInfo(path).path()) && file.open(QIODevice::WriteOnly) && file.write("exported before") > 0;
+		};
+		const QStringList old { "+50+000/+51+000.dsf", "-60-180/-51-171.dsf" };
+		QStringList stays { "../../" + QFileInfo(other.path()).fileName() + "/earth.wed.xml", "../notes.txt", "../+50+000/+51+000.dsf", "+50+000/../../b.dsf", "+50+000/readme.txt",
+			"+50+000/+51+000.dsf.txt", "apt.txt", other.filePath("absolute.dsf") };
+#if !IBM
+		QVERIFY(QDir().mkpath(nav) && QFile::link(other.path(), nav + "+70+000"));
+		stays << "+70+000/+71+000.dsf";
+#endif
+		QStringList files;
+		for (const QString& f : old) files << nav + f;
+		for (const QString& f : stays) files << (QDir::isAbsolutePath(f) ? f : nav + f);
+		for (const QString& f : files) QVERIFY2(write(f), qPrintable(f));
+		doc.d->WriteStringPref("export/last", (stays + old).join(' ').toStdString(), IDocPrefs::pref_type_doc);
+
+		set<WED_Thing *> problems;
+		string error;
+		QVERIFY2(WED_ExportPackToPath(WED_GetCurrentAirport(doc.d), doc.d, package, problems, error), error.c_str());
+		QVERIFY(sAlerts.isEmpty() && problems.empty());
+		QVERIFY(QFile::exists(nav + tile));
+		for (qsizetype n = 0; n < files.size(); ++n) QVERIFY2(QFile::exists(files[n]) == (n >= old.size()), qPrintable(files[n]));
+		QCOMPARE(QString::fromStdString(doc.d->ReadStringPref("export/last", "", IDocPrefs::pref_type_doc)), tile);
+		QFile::remove(QDir::cleanPath(nav + stays[0]));
+		QDir().rmdir(QFileInfo(QDir::cleanPath(nav + stays[0])).path());
+	}
+
 	void gatewayPackImport_data()
 	{
 		QTest::addColumn<bool>("drop");

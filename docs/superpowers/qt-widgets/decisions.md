@@ -2290,3 +2290,11 @@ Decision 210 adds the file that WED may not replace.
 - **A layout from before this change** with the hierarchy or the properties at the bottom shows their button at the left once, as no name means left. Only builds of this branch have written such ones.
 - **An older build of this branch** can't read a text with such a name, and starts with the first layout. No released WED has panels.
 - **Reverse:** the loops in `XWin::GetPanelLayout` and `XWin::SetPanelLayout`.
+
+## 355. An export deletes only what looks like its own DSF (2026-12-31, part 9)
+
+- **Question:** `export/last` is in `earth.wed.xml` and names the files that the next export deletes. A package from somebody else could name any file of the user.
+- **Choice:** only names of the form that WED writes, `+40-080/+42-071.dsf`, count. The others are forgotten without a word.
+- **Links:** if `Earth nav data` or the folder in it is a symlink, nothing in it is deleted, as it can lead out of the package. On Windows this sees symlinks, not junctions.
+- **Cost:** who has linked these folders on purpose keeps old DSFs there. So does a document that WED on Windows saved before 2.7, as its names have backslashes.
+- **Reverse:** `DSF_export_info_t` in `WED_OrthoExport.cpp`.

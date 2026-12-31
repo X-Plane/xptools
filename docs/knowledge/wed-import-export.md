@@ -130,6 +130,8 @@ Lat/lon is `% 012.8lf`. In `GATEWAY_IMPORT_MODE` builds only, it is `%.7lf` (`LL
   (`allTilesDone`), also by an `Assert` that throws, it deletes nothing, and `export/last` names those DSFs too. Only an export into the package itself does this: `DSF_Export` compares its path with
   `LookupPath("")` as text, and leaves files and pref alone for any other folder, such as the temporary one of
   the Gateway upload. (Until 2026-12-26 an upload deleted the DSFs of the user's other airports.)
+  The document can come from anybody, so only names of the form `+40-080/+42-071.dsf` are taken from the pref, and nothing is deleted if `Earth nav data` or the folder in it is a symlink (decision 355). Until 2026-12-31
+  a name such as `../../X/earth.wed.xml` deleted that file.
 - **Parameter encodings that the importer must mirror**:
   - Draped polygon heading: `encode_heading` → `whole_deg + 360*(int)(128*frac)`, which gives
     1/128° resolution. Flatten polygons (`WED_LibraryMgr::CheckFlattenPolygon`) take the raw heading

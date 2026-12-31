@@ -64,6 +64,8 @@
 #include "tesselator.h"
 #include <time.h>
 #include <algorithm>
+#include <filesystem>
+#include <regex>
 #include <sstream>
 #include <iostream>
 
@@ -85,8 +87,10 @@ DSF_export_info_t::DSF_export_info_t(IResolver* resolver) : DockingJetways(true)
 
 		stringstream prev_ss(prev_dsf);
 		string tmp;
+		const std::regex dsf_name("[+-]\\d{2}[+-]\\d{3}/[+-]\\d{2}[+-]\\d{3}\\.dsf");		// what mark_written() gets. The document can be from anybody, and we delete these.
 		while(getline(prev_ss, tmp, ' '))
-			previous_dsfs.insert(tmp);
+			if (std::regex_match(tmp, dsf_name))
+				previous_dsfs.insert(tmp);
 	}
 	else
 		inDoc = nullptr;
@@ -104,9 +108,17 @@ DSF_export_info_t::~DSF_export_info_t(void)
 	{
 		string path = "Earth nav data" DIR_STR;
 		inDoc->LookupPath(path);
+		auto is_link = [](const string& p)
+		{
+			std::error_code err;
+			return std::filesystem::is_symlink(std::filesystem::path(std::u8string(p.begin(), p.end())), err);
+		};
 		for (auto& d : previous_dsfs)
 			if (allTilesDone)
-				FILE_delete_file((path + d).c_str(), false);
+			{
+				if (!is_link(path.substr(0, path.size() - 1)) && !is_link(path + d.substr(0, d.find('/'))))		// else it's in another folder, not in the package
+					FILE_delete_file((path + d).c_str(), false);
+			}
 			else
 				new_dsfs += (new_dsfs.empty() ? "" : " ") + d;
 
