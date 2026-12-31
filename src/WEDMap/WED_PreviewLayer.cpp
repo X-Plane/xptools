@@ -45,6 +45,7 @@
 #include "WED_UIDefs.h"
 #include "WED_DrawUtils.h"
 #include "WED_EnumSystem.h"
+#include "GUI_Pane.h"
 #include "WED_MapZoomerNew.h"
 #include "WED_ToolUtils.h"
 #include "WED_SignModel.h"

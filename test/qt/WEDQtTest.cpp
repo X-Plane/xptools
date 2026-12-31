@@ -26330,10 +26330,10 @@ private Q_SLOTS:
 		QTRY_VERIFY(t.editor->findChild<QComboBox *>()->mapTo(t.editor, QPoint()).y() > t.Tool("Vertex Tool")->geometry().bottom());		// below the tools
 	}
 
-	void textureStaysWhereItWasScrolled()					// with the scroll bars of the old pane. Then a new size doesn't show the whole texture again
+	void textureStaysWhereItWasMoved()						// with the wheel or the right button. Then a new size doesn't show the whole texture again
 	{
 		TEXTURE(t);
-		for (bool sideways : { false, true })
+		for (bool wheel : { false, true })
 		{
 			WED_TCE tce(t.doc.d);
 			tce.SetBounds(0, 0, 200, 200);
@@ -26352,7 +26352,13 @@ private Q_SLOTS:
 			const double all = width();
 			tce.SetBounds(0, 0, 200, 200);
 			QVERIFY(abs(width() - all) < all * 0.1);			// fits
-			if (sideways) tce.ScrollH(0.1f); else tce.ScrollV(0.1f);
+			if (wheel) tce.ScrollWheel(100, 100, 1, 0);
+			else
+			{
+				tce.MouseDown(100, 100, 1);
+				tce.MouseDrag(120, 100, 1);
+				tce.MouseUp(120, 100, 1);
+			}
 			tce.SetBounds(0, 0, 100, 100);
 			QVERIFY(width() < all * 0.6);						// has the scale it had
 		}

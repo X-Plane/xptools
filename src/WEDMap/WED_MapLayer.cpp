@@ -31,6 +31,7 @@
 #include "WED_Group.h"
 #include "WED_Entity.h"
 
+#include "GUI_Pane.h"
 #include "WED_MapZoomerNew.h"
 
 WED_MapLayer::WED_MapLayer(GUI_Pane * h, WED_MapZoomerNew * z, IResolver * i) :

@@ -76,7 +76,6 @@
 
 
 #include "WED_MapZoomerNew.h"
-#include "GUI_Messages.h"
 #include "XESConstants.h"
 
 #include "CompGeomDefs3.h"
@@ -316,8 +315,6 @@ void	WED_MapZoomerNew::SetPixelBounds(
 	mCenterX = 0.5 * (inLeft + inRight);
 	mCenterY = 0.5 * (inBottom + inTop);
 	mMapSize = (mPixels[2] - mPixels[0]) * mScale.Pix2DegLat() / 360.0;
-
-	BroadcastMessage(GUI_SCROLL_CONTENT_SIZE_CHANGED,0);
 }
 
 void	WED_MapZoomerNew::SetPixelCenter(double x, double y)
@@ -345,8 +342,6 @@ void	WED_MapZoomerNew::SetMapLogicalBounds(
 	mCenterCOS = mLatCenterCOS;
 
 	mScale.set(mScale.ppm(), mLatCenter);
-
-	BroadcastMessage(GUI_SCROLL_CONTENT_SIZE_CHANGED,0);
 }
 
 
@@ -419,8 +414,6 @@ void	WED_MapZoomerNew::ZoomShowArea(
 	double scale_for_horz = required_width_logical / pix_avail_width * cosr(mLatCenter);
 	mScale.set(MTR_TO_DEG_LAT / max(scale_for_vert,scale_for_horz), mLatCenter);
 	RecalcAspectRatio();
-
-	BroadcastMessage(GUI_SCROLL_CONTENT_SIZE_CHANGED,0);
 }
 
 
@@ -442,8 +435,6 @@ void	WED_MapZoomerNew::PanPixels(
 	mLonCenter -= delta_lon;
 
 	RecalcAspectRatio();
-
-	BroadcastMessage(GUI_SCROLL_CONTENT_SIZE_CHANGED,0);
 }
 
 void	WED_MapZoomerNew::ZoomAround(
@@ -463,46 +454,7 @@ void	WED_MapZoomerNew::ZoomAround(
 		mLatCenter -= new_pos.y() - old_pos.y();
 
 		RecalcAspectRatio();
-
-		BroadcastMessage(GUI_SCROLL_CONTENT_SIZE_CHANGED, 0);
 	}
-}
-
-void	WED_MapZoomerNew::GetScrollBounds(float outTotalBounds[4], float outVisibleBounds[4])
-{
-	double vbounds[4];
-	GetMapVisibleBounds(vbounds[0],vbounds[1],vbounds[2],vbounds[3]);
-
-	for (int n = 0; n < 4; ++n)
-	{
-		outTotalBounds[n] = mLogicalBounds[n];
-		outVisibleBounds[n] = vbounds[n];
-	}
-}
-
-void	WED_MapZoomerNew::ScrollH(float xOffset)
-{
-	++mCacheKey;
-
-	float log[4], vis[4];
-	GetScrollBounds(log, vis);
-
-	float now = vis[0] - log[0];
-	xOffset -= now;
-	mLonCenter += xOffset;// * mPixel2DegLat / mLonCenterCOS);
-}
-
-void	WED_MapZoomerNew::ScrollV(float yOffset)
-{
-	++mCacheKey;
-
-	float log[4], vis[4];
-	GetScrollBounds(log, vis);
-
-	float now = vis[1] - log[1];
-	yOffset -= now;
-	mLatCenter += (yOffset);// * mPixel2DegLat);
-	RecalcAspectRatio();
 }
 
 void	WED_MapZoomerNew::RecalcAspectRatio(void)

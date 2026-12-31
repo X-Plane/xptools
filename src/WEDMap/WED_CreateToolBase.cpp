@@ -22,6 +22,7 @@
  */
 
 #include "WED_CreateToolBase.h"
+#include "GUI_Pane.h"
 #include "WED_MapZoomerNew.h"
 #include "GUI_GraphState.h"
 #include "WED_ToolUtils.h"

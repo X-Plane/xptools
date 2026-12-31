@@ -23,6 +23,7 @@
 #if WITHNWLINK
 
 #include "WED_NWInfoLayer.h"
+#include "GUI_Pane.h"
 #include "WED_MapZoomerNew.h"
 #include "WED_Server.h"
 #include "WED_Messages.h"
