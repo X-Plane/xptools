@@ -13,19 +13,19 @@
 
 ## Source Map
 
-Paths are relative to `src/`.
+Paths are relative to `src/`. "Files" counts the `.c`, `.cpp`, `.h` and `.mm` files, with those in subdirectories.
 
 ### WED application
 
 | Directory | Files | Article |
 |---|---|---|
-| WEDCore — archive, undo, XML I/O, document | 62 | [wed-object-model.md](wed-object-model.md) |
+| WEDCore — archive, undo, XML I/O, document | 61 | [wed-object-model.md](wed-object-model.md) |
 | WEDCore — app lifecycle, packages, library, resources, textures, prefs, enums | | [wed-core-services.md](wed-core-services.md) |
 | WEDCore — validation (`WED_Validate*`) | | [wed-validation.md](wed-validation.md) |
 | WEDEntities | 134 | [wed-entities.md](wed-entities.md) · base classes `WED_Thing`/`WED_Entity` in [wed-object-model.md](wed-object-model.md) |
 | WEDMap | 67 | [wed-map-and-tce.md](wed-map-and-tce.md) |
 | WEDTCE | 14 | [wed-map-and-tce.md](wed-map-and-tce.md) |
-| WEDWindows — document window, start window, About, Preferences | 23 | [wed-ui-panes.md](wed-ui-panes.md) · the Qt dialogs in [qt-window-layer.md](qt-window-layer.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth) |
+| WEDWindows — document window, start window, About, Preferences, editor of taxi signs (`WED_SignModel`, `WED_SignWidget`), what dialogs share (`WED_DialogUtils`, `WED_SearchTable`) | 23 | [wed-ui-panes.md](wed-ui-panes.md) · the Qt dialogs in [qt-window-layer.md](qt-window-layer.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth) |
 | WEDProperties — the properties panel and its table (`WED_PropertyPanel`, `WED_PropertyModel`, `WED_PropertyDelegate`, Qt), and the hierarchy panel (`WED_Hierarchy*`, Qt) | 12 | [wed-ui-panes.md](wed-ui-panes.md) |
 | WEDLibrary | 6 | [wed-ui-panes.md](wed-ui-panes.md) |
 | WEDImportExport | 30 | [wed-import-export.md](wed-import-export.md) |
@@ -35,16 +35,17 @@ Paths are relative to `src/`.
 | WEDResources (art, no code) | 0 | — |
 | WEDDocs (user manual source) | 0 | — not developer docs |
 | *(cross-cutting)* design rules | | [wed-design-principles.md](wed-design-principles.md) |
+| *(not in `src/`)* `test/qt/`: test programs, sanitizers | | [qt-tests.md](qt-tests.md) |
 
 ### Shared libraries
 
 | Directory | Files | Article |
 |---|---|---|
 | Interfaces | 13 | [wed-entities.md](wed-entities.md) (IGIS, IPropertyObject, …) · [wed-object-model.md](wed-object-model.md) (IResolver, IOperation) · [wed-core-services.md](wed-core-services.md) (ILibrarian, ITexMgr, IDocPrefs) |
-| GUI | 41 | [gui-framework.md](gui-framework.md) |
-| UI (XWin window layer, on Qt) | 22 | [gui-framework.md](gui-framework.md) |
-| Utils — geometry, GIS math, libtess2 | 61 | [utils-geometry.md](utils-geometry.md) |
-| Utils — platform, files, asserts, zip | | [utils-platform-and-files.md](utils-platform-and-files.md) |
+| GUI — panes, commands, fonts, resources, prefs | 41 | [gui-framework.md](gui-framework.md) · its Qt files (`GUI_QtFocus`, `GUI_Timer`, `GUI_Clipboard`) in [qt-window-layer.md](qt-window-layer.md) |
+| UI (XWin window layer, on Qt) | 22 | [qt-window-layer.md](qt-window-layer.md) |
+| Utils — geometry, GIS math, libtess2 | 60 | [utils-geometry.md](utils-geometry.md) |
+| Utils — platform, files, asserts, zip | | [utils-platform-and-files.md](utils-platform-and-files.md) · alerts and file pickers in [qt-window-layer.md](qt-window-layer.md#qt-dialogs-utilsplatformutilsqtcpp) |
 | Utils — bitmaps, textures, DDS | | [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md) |
 | Obj (OBJ8 read/write) | 9 | [utils-platform-and-files.md](utils-platform-and-files.md) |
 | DSF (DSFLib) | 14 | [dsf-library-and-dsftool.md](dsf-library-and-dsftool.md) |
@@ -165,7 +166,7 @@ Paths are relative to `src/`.
 - Properties of the selection as a Qt model, what `setData` takes, `AllRole` → [wed-ui-panes.md](wed-ui-panes.md#properties-as-a-qt-model-wed_propertymodelqt)
 - Several objects in the properties → [wed-ui-panes.md](wed-ui-panes.md#properties-as-a-qt-model-wed_propertymodelqt)
 - Table of properties: its editors, and what it shares with the hierarchy (`WED_EditView`) → [wed-ui-panes.md](wed-ui-panes.md#table-of-properties-wed_propertydelegateqt)
-- Properties panel: when it is filled, map modes, texture editor under the table, `EndEdit` → [wed-ui-panes.md](wed-ui-panes.md#properties-panel-wed_propertypanel)
+- Properties panel: when it is filled, map modes, texture editor in place of the table, `EndEdit` → [wed-ui-panes.md](wed-ui-panes.md#properties-panel-wed_propertypanel)
 - Taxi signs without a UI (`WED_SignModel.h`: code, widths, edits) → [wed-ui-panes.md](wed-ui-panes.md#taxi-signs-without-a-ui-wed_signmodelh); their pictures and their editor (`WED_SignPicture`, `WED_SignWidget`) → [wed-ui-panes.md](wed-ui-panes.md#table-of-properties-wed_propertydelegateqt)
 - Hierarchy as a Qt model: snapshot of IDs, search, lock and eye icons → [wed-ui-panes.md](wed-ui-panes.md#hierarchy-as-a-qt-model-wed_hierarchymodelqt)
 - Hierarchy panel: selection in both directions, what has no row, open folders and place after a change → [wed-ui-panes.md](wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel)
@@ -180,20 +181,23 @@ Paths are relative to `src/`.
 - HiDPI, logical vs device pixels, `GUI_PixelScale` → [qt-window-layer.md](qt-window-layer.md#hidpi-and-scaling)
 
 ### Qt window layer (files `*.qt.cpp`)
+- Rules for code that calls WED from Qt, runs an event loop or takes a mouse button → the comment above `XWinQtImpl` in [`XWin.qt.h`](../../src/UI/XWin.qt.h)
 - Which Qt a Debug build uses → [utils-platform-and-files.md](utils-platform-and-files.md#build-flags-and-the-forced-include) · `Building.md`
 - Start-up, quitting, the shared GL context → [qt-window-layer.md](qt-window-layer.md#qt-start-up-xqtappqth)
 - Dock panels, the strip, tools beside the content and the top bar, their layout and `XWinQtImpl::layout_version`, `XWinQtCanvas`, client size against canvas size, `GUI_QtFocus`, keys in panels → [qt-window-layer.md](qt-window-layer.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth)
 - OpenGL windows, frames, event loops inside `GLDraw` → [qt-window-layer.md](qt-window-layer.md#qt-opengl-windows-xwinglqtcpp)
 - Windows made of Qt widgets (`XWin::SetWidget`) → [qt-window-layer.md](qt-window-layer.md#windows-made-of-qt-widgets-xwinsetwidget)
 - About, Preferences and other modeless `QDialog`s, commands under them → [qt-window-layer.md](qt-window-layer.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth)
-- Dialogs about one document, downloads in them, lists that sort and search → [qt-window-layer.md](qt-window-layer.md#dialogs-about-one-document-wed_docdialog-wed_download)
+- Lists that sort and search (`WED_SearchTable`) → [qt-window-layer.md](qt-window-layer.md#lists-that-sort-and-search-wed_searchtable-in-wed_searchtableqth)
+- Dialogs about one document, downloads in them → [qt-window-layer.md](qt-window-layer.md#dialogs-about-one-document-wed_docdialog-wed_download)
 - Timers, clipboard, drag and drop → [qt-window-layer.md](qt-window-layer.md#qt-timers-clipboard-and-drags-gui_timerqtcpp-gui_clipboardqtcpp-xwinqtcpp)
 - Keyboard mapping, live modifiers → [qt-window-layer.md](qt-window-layer.md#qt-keyboard-xqtkeysqth)
 - Menus and shortcuts, the Mac's app menu, popups → [qt-window-layer.md](qt-window-layer.md#qt-menus-xmenumodelh-xqtmenusqth)
 - File pickers and alerts → [qt-window-layer.md](qt-window-layer.md#qt-dialogs-utilsplatformutilsqtcpp)
 - XGrinder and ObjView → [qt-window-layer.md](qt-window-layer.md#xgrinder-and-objview-xwintoolsqtcpp)
 - What differs per platform → [qt-window-layer.md](qt-window-layer.md#platform-matrix-quick-reference)
-- Test programs `XWinQtTest` (platform layer) and `WEDQtTest` (WED): sources in `test/qt/`, how CI runs them in `.github/workflows/build_qt.yml`; all of `WEDQtTest` side by side with `test/qt/run_wed_tests.py` → [gui-framework.md](gui-framework.md)
+- Test programs `XWinQtTest` (platform layer) and `WEDQtTest` (WED): sources in `test/qt/`, how CI runs them in `.github/workflows/build_qt.yml`; all of `WEDQtTest` side by side with `test/qt/run_wed_tests.py` → [qt-tests.md](qt-tests.md#running-wedqttest)
+- Traps when one writes a test: focus, popups, drags, waiting → [qt-tests.md](qt-tests.md#writing-a-test)
 - AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer: how to build and run, what is left out → [qt-tests.md](qt-tests.md#sanitizers)
 - Licence texts of the linked libraries: `scripts/list_linked_licenses.py`, `scripts/write_license_notices.py`, tests in `test/licenses/`
 

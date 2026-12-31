@@ -479,7 +479,7 @@ A search field, a `QTreeView` and the number of selected rows, while searching a
 - Keys that `XQt_MapKey` doesn't know come through with virtual key 0. Key-ups are never sent: most of WED ignores the up flag, so they would act twice.
 - On the Mac a drag that **another program** takes returns `Qt::IgnoreAction`. Never make the drag *source* act on the result. In WED's
   own drags the drop target does the move itself (`WED_HierarchyPanel`).
-- Qt on Windows drops an `SC_CLOSE` during a gesture or popup. `XWinQtImpl::nativeEvent` catches it, so that it isn't lost. A menu that nobody waits in (`XWinQtImpl::popup`, the hierarchy's) makes nothing busy: then the window closes at once. While a list of a combo box is open Qt's default stays: that `SC_CLOSE` does nothing, and the next one after the list is closed works (decision 218).
+- Qt on Windows drops an `SC_CLOSE` during a gesture or popup, when [a close should only wait](gui-framework.md#closing-a-window). `XWinQtImpl::nativeEvent` catches it, so that it isn't lost. A menu that nobody waits in (`XWinQtImpl::popup`, the hierarchy's) makes nothing busy: then the window closes at once. While a list of a combo box is open Qt's default stays: that `SC_CLOSE` does nothing, and the next one after the list is closed works (decision 218).
 
 ## Architecture
 
@@ -500,10 +500,8 @@ and `GetClientSize` and `Resized` tell that size.
 
 ### Modality is "modeless code flow"
 
-The `xwin_style_modal` constructor returns immediately. The window is `Qt::ApplicationModal`: Qt blocks the input of the others, but
-no loop runs, so the code after the constructor goes on at once. WED has no such window, only the test programs do.
-WED's import and export dialogs are `QDialog`s and work the same way: application-modal, but shown with `show()`, and written as callbacks, not as linear
-"wait for answer" code. See [Dialogs about one document](#dialogs-about-one-document-wed_docdialog-wed_download).
+WED's import and export dialogs are application-modal, but shown with `show()`: Qt blocks the other windows, no loop runs, and the code after it goes on at once. So they are
+written as callbacks, not as linear "wait for answer" code. An `XWin` with `xwin_style_modal` works the same way; only the test programs have such windows. See [Dialogs about one document](#dialogs-about-one-document-wed_docdialog-wed_download).
 
 ### HiDPI and scaling
 
@@ -571,8 +569,7 @@ All three use the same code. What still differs:
 - [qt-tests.md](qt-tests.md): the test programs for this layer and for WED.
 - [wed-ui-panes.md](wed-ui-panes.md): the document window with its panels, the start window, the menus.
 - [wed-map-and-tce.md](wed-map-and-tce.md): `WED_MapFrame` uses `AddContentTools` and `AddTopBar`, `WED_TextureEditor` an `XWinQtCanvas`.
-- [wed-import-export.md](wed-import-export.md): the import and upload dialogs, which are modal `WED_DocDialog`s.
-- [wed-validation.md](wed-validation.md): the list of problems is a modeless `WED_DocDialog`; export proceeds before the user has seen it.
+- [wed-import-export.md](wed-import-export.md): its dialogs are modal `WED_DocDialog`s. [wed-validation.md](wed-validation.md): its list of problems is a modeless one; export proceeds before the user has seen it.
 - [wed-network-and-filecache.md](wed-network-and-filecache.md): downloads never call back, so timers that poll drive them all.
 - [wed-mcp.md](wed-mcp.md): its clicks and keys reach the panels through `XWin::MousePanel` and `KeyPanel`.
 - [utils-platform-and-files.md](utils-platform-and-files.md): what else is in `PlatformUtils`.

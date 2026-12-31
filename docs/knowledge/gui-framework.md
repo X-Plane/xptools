@@ -90,7 +90,8 @@ The convention in WED: override `Closed()`, destroy yourself (`AsyncDestroy()`),
 `WED_DocumentWindow::Closed` calls `TryClose()` and returns false.
 
 - A close that comes while `XWin::IsBusy()` (a gesture, a popup, a drag, a dialog) waits for the end of that, and so does a quit.
-  While `Closed()` runs, for example with a save question open, further requests do nothing.
+  While `Closed()` runs, for example with a save question open, further requests do nothing. What Windows adds: the last point of
+  [Platform input differences](qt-window-layer.md#platform-input-differences).
 
 ### `GUI_Destroyable` batch hazard
 
@@ -191,10 +192,11 @@ WED_* windows/panes
   GUI_Window  : XWinGL, GUI_Pane, GUI_Commander   (src/GUI)
     XWinGL    : XWin                              (src/UI, *.qt.cpp)
       XWin    : owns an XWinQtImpl, a QMainWindow whose central widget is the content (XWinGL: a QOpenGLWidget)
-  WED_StartWindow : XWin, GUI_Commander         (its content is a tree of Qt widgets, see SetWidget)
+  WED_StartWindow : XWin, GUI_Commander         (its content is a tree of Qt widgets)
 GUI_Application : GUI_Commander   — owns the run loop, menus, gApplication singleton
 ```
 
+- What a window without panes has to do itself: [Windows made of Qt widgets](qt-window-layer.md#windows-made-of-qt-widgets-xwinsetwidget).
 - `XWin` turns Qt events into virtual callbacks: `ClickDown/Up/Drag/Move`, `MouseWheel`,
   `KeyPressed`, `Timer`, `Closed`, `Activate`, `Resized`. Mouse coordinates arrive
   client-relative with y down.

@@ -30,20 +30,24 @@ pointer and use the clipboard. What they test is in the articles, by the names o
   notice, but a headless KWin 6 has no mouse: the tests need `test/qt/fake_pointer.c` there. KWin 5.24, as in CI, has one.
 - **A test opens a menu with a click through the `QWindow`,** not the menu bar's widget. A `QMenu` closes at a press near the place where Qt last knew the mouse when it opened, and a click sent to a widget doesn't
   change that place.
+- A condition with side effects must not stand in a `QTRY_`: it is evaluated once more after it was true. `(count = 0, qWait(50), !count)` was true in the loop on the Mac and false after it.
 
 ### Running `WEDQtTest`
 
 - **`WEDQtTest` in CI** runs through `test/qt/run_wed_tests_here.py`, so one stuck test costs two minutes and not the tests after it. On the Mac the tests run only there. A test that blocks the main thread also stops its own watchdog, so the script looks from outside: it prints where the program was (only on the Mac: `sample`, or macOS's
-  crash report) and starts it again with the other rows of that test and the tests after it. On Linux Wayland runs beside X11 (`.github/scripts/background.sh`), with its own copy of the program and its own folders for temporary files, settings and cache. A later step waits for it and shows its output. `GetApplicationPath` is the folder of the bundle there, so a test that starts the program again uses `ThisProgram`. An alert is AppKit's own: a timer that closes it must call `WakeLoops` too.
+  crash report) and starts it again with the other rows of that test and the tests after it. On Linux Wayland runs beside X11 (`.github/scripts/background.sh`), with its own copy of the program and its own folders for temporary files, settings and cache. A later step waits for it and shows its output.
+  - At the end it prints `SUM    :` lines: the 25 tests that took longest with all their rows, over all starts and parts, and `NewDoc`, `Front` and `CloseAll`. The program tells it the times of these three in `SPENT  :` lines, which it doesn't print; those of a row that crashes are lost. `run_test.sh` shows the sums.
+- **On the Mac,** in CI or not:
+  - `GetApplicationPath` is the folder of the bundle, so a test that starts the program again uses `ThisProgram`.
+  - An alert is AppKit's own: a timer that closes it must call `WakeLoops` too.
   - **Nothing can close such an alert if it opens inside a call of `processEvents`:** Qt's timers and posted events then wait until that call ends (`QCocoaEventDispatcherPrivate::runLoopTimerCallback`), and `keyClick` and
     `qWait` are such calls. WED's own loops are those of `QEventLoop::exec`, where they do run. So such a test sets `Qt::AA_DontUseNativeDialogs` (`renameAsks`).
-  - At the end it prints `SUM    :` lines: the 25 tests that took longest with all their rows, over all starts and parts, and `NewDoc`, `Front` and `CloseAll`. The program tells it the times of these three in `SPENT  :` lines, which it doesn't print; those of a row that crashes are lost. `run_test.sh` shows the sums.
   - Each row of `RunningWEDTests` has an autorelease pool of its own on the Mac (`mPool`). AppKit drains one for each event, but all tests run in the same event: without it two system windows per document stayed to the end, and each row took longer than the one before. WED itself gives them back.
   - **`isFullScreen()` is true as soon as it is asked for,** but the Mac takes most of a second to get there, and a request in between can get lost. The `QWindow` gets a spontaneous `WindowStateChange` at the end (`panelsStayInTheSession`).
     `showNormal()` on a full screen that was maximized before only leaves the full screen: AppKit says for 2 ms that the window isn't zoomed, so Qt doesn't unzoom it (Qt 6.12.1, macOS 27).
     A window whose normal size fills the screen's room stays zoomed for AppKit: after `showNormal()` the widget says it isn't maximized, but nothing changes on the screen and no event comes. On a small screen
     a new document is such a window (`kDefaultDocSize`), so `panelsStayInTheSession` sets a smaller size, on all systems. Saved like that, it opens as large as before.
-  - Its screen has room for only 1024 x 686, or 684 after a full screen. `NEED_SCREEN` skips a test that wants more.
+  - The screen in CI has room for only 1024 x 686, or 684 after a full screen. `NEED_SCREEN` skips a test that wants more.
   - **What is connected to a Mac decides where its scroll bars are:** beside the view with a mouse, over it with only a trackpad (`NSScroller.preferredScrollerStyle`). Those over it show after the view has scrolled, and take the clicks
     on the last row and at the right edge until they have faded. Then Qt hides them (`QScrollbarStyleAnimation`), and each cell can be clicked (`barsFadeFromLastRow`). Qt's empty widget round the bar (`qt_scrollarea_vcontainer`) goes only with the next posted events, so a test asks `childAt`, not the bar. If the pointer moves onto such a bar while it shows, the bar stays until the
     pointer leaves it. AppKit's own does that too. A test clicks right after `scrollTo`, so it aims at the part that is free (`Uncovered`).
@@ -53,7 +57,6 @@ pointer and use the clipboard. What they test is in the articles, by the names o
   - **A repaint can come late there, but it ends** (probably a scroll bar that fades: it waits 450 ms and then draws its strip a few times). So a test that says "this was drawn" first waits with `WaitUntilStill` and checks its result, as a count from before says nothing. For a list, `Paints::all_of` counts only
     what draws a given row (`QRegion::contains(QRect)` is also true for a part of it). `stillWindowDrawsNothing` says who asks for the frames if something does draw for ever (`FrameTrace`).
   - **In `processEvents()`, so also in `qWaitFor`, Qt's Mac can lose its timers:** one that is due there is put off until that call handles timers, and a dialog that opens before that, from a posted event, runs without any (6.12). A test whose timer answers the dialog hangs. Wait in a `QEventLoop`, as `MCP::Ask` does. WED itself opens its dialogs from real loops.
-  - A condition with side effects must not stand in a `QTRY_`: it is evaluated once more after it was true. `(count = 0, qWait(50), !count)` was true there in the loop and false after it. This holds on all systems.
   - A key in Qt's queue is never a shortcut there: Qt looks for shortcuts before it queues the key. End doesn't move the caret in a `QLineEdit`. A combo box closes its popup only after it has flashed the row.
 - **`WEDQtTest` on Windows, in parts:** `python test/qt/run_wed_tests_here.py vs_build/Release/WEDQtTest.exe`, by hand as in CI. `JOBS` parts run at the same time (default: one for each core), `PARTS` in all (four times as many), "alone" last. What a part prints comes when it is over.
   - Each part has a desktop of its own (`CreateDesktop`, `test/qt/windows_desktop.py`), with its own focus, active window and mouse messages. Nobody sees it, and it takes nothing from the user but the clipboard.

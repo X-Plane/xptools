@@ -1,4 +1,4 @@
-# For UndefinedBehaviorSanitizer, see "Sanitizers" in docs/knowledge/gui-framework.md. Only for the code of others.
+# For UndefinedBehaviorSanitizer, see "Sanitizers" in docs/knowledge/qt-tests.md. Only for the code of others.
 
 # libtess2 calls EdgeLeq, which takes a TESStesselator* and two ActiveRegion*, as a function that takes three void*. Undefined in C, but the call is the
 # same on every system that WED runs on, and it is so in the original.
