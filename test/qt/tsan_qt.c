@@ -1,4 +1,4 @@
-// Linked into builds with ThreadSanitizer on Linux, see "Sanitizers" in docs/knowledge/gui-framework.md. Qt isn't built with ThreadSanitizer, and
+// Linked into builds with ThreadSanitizer on Linux, see "Sanitizers" in docs/knowledge/qt-tests.md. Qt isn't built with ThreadSanitizer, and
 // this keeps that apart from faults of WED. Needs -Wl,--wrap=pthread_create,--wrap=longjmp.
 
 #define _GNU_SOURCE

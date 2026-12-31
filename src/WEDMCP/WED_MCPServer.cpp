@@ -41,6 +41,7 @@
 #include <deque>
 #include <map>
 #include <mutex>
+#include <set>
 
 /*
 	THE MAIN-THREAD HANDOFF AND THE SAFE POINT
@@ -114,6 +115,8 @@ private:
 	void	HandlePost(const httplib::Request& req, httplib::Response& res);
 	Json::Value	CallTool(const Json::Value& params, const Json::Value& id);
 	bool	IsSafePoint(void) const;
+	void	RunTool(const std::function<void()>& part);
+	std::set<WED_Document *>	OpenCommands(void) const;			// the documents that have one
 	std::map<WED_Document *, long long>	CacheKeys(void) const;		// of the open documents
 	void	DeliverResult(void);
 	void	EnterTool(void)		{ mInHandler = true;	WED_MCPHeadless_Install(true); }
@@ -131,6 +134,7 @@ private:
 
 	job_ptr						mCurrent;		// main thread only
 	vector<std::function<bool()> >	mContinuations;	// main thread only
+	vector<std::function<bool()> >	mRunning;		// those of this tick
 	bool						mInHandler = false;
 	int							mSettle = 0;	// ticks until the result is delivered
 };
@@ -187,21 +191,11 @@ static Json::Value	rpc_error(const Json::Value& id, int code, const string& msg)
 	return r;
 }
 
-// Browsers send Origin on cross-site requests; a page on another site that resolves to 127.0.0.1 (DNS rebinding)
-// still carries its own origin, so allowing only localhost origins blocks it.  Non-browser clients send no Origin.
+// Browsers send Origin with every POST, whatever page it comes from: one of this computer, or one whose name now leads to 127.0.0.1 (DNS rebinding).
+// Clients that aren't browsers send none.  So no web page can use the server, and Host needs no check.
 static bool	origin_ok(const httplib::Request& req)
 {
-	if (!req.has_header("Origin"))
-		return true;
-	string o = req.get_header_value("Origin");
-	const char * ok[] = { "http://localhost", "http://127.0.0.1", "http://[::1]", nullptr };
-	for(const char ** p = ok; *p; ++p)
-	{
-		size_t n = strlen(*p);
-		if (o.compare(0, n, *p) == 0 && (o.size() == n || o[n] == ':'))
-			return true;
-	}
-	return false;
+	return !req.has_header("Origin");
 }
 
 // Minimal JSON Schema check - enough for our flat tool schemas: object args, known properties only, required
@@ -422,7 +416,7 @@ void	WED_MCPServer::HandlePost(const httplib::Request& req, httplib::Response& r
 			tool["name"] = mTools[t].name;
 			tool["description"] = mTools[t].description;
 			tool["inputSchema"] = mSchemas[t];
-			tool["annotations"]["readOnlyHint"] = mTools[t].read_only;
+			tool["annotations"]["readOnlyHint"] = mTools[t].read_only && !mTools[t].destructive;
 			tool["annotations"]["destructiveHint"] = mTools[t].destructive;
 			tool["annotations"]["openWorldHint"] = false;
 			r["tools"].append(tool);
@@ -490,14 +484,49 @@ bool	WED_MCPServer::IsSafePoint(void) const
 		return false;
 	if (gApplication->IsDeferring())
 		return false;
+	return OpenCommands().empty();
+}
+
+std::set<WED_Document *>	WED_MCPServer::OpenCommands(void) const
+{
+	std::set<WED_Document *> docs;
 	for(int n = 0; n < WED_StartWindow::CountOpenDocuments(); ++n)
 	{
 		WED_Document * d; WED_DocumentWindow * w; string p;
 		WED_StartWindow::GetNthOpenDocument(n, d, w, p);
 		if (d->GetUndoMgr()->IsCommandOpen())
-			return false;
+			docs.insert(d);
 	}
-	return true;
+	return docs;
+}
+
+// Runs the handler of the current tool, or what it does later.  jsoncpp throws if a value has another type than the tool asks for.  That is the agent's mistake,
+// so it gets an error and WED goes on.  Nothing else is caught: after a failed assert WED ends, as after one in a menu command.
+void	WED_MCPServer::RunTool(const std::function<void()>& part)
+{
+	const std::set<WED_Document *> before = OpenCommands();		// a person can have begun a drag while the tool waited
+	bool failed = false;
+	string why;
+	EnterTool();
+	try
+	{
+		part();
+	}
+	catch (const Json::Exception& e)
+	{
+		failed = true;
+		why = e.what();
+	}
+	if (failed)
+	{
+		mRunning.clear();			// first: a gesture releases its button, and that ends its command
+		mContinuations.clear();
+		for (WED_Document * d : OpenCommands())
+			if (!before.count(d))
+				d->GetArchive()->AbortCommand();
+		FinishJob(mCurrent.get(), error_result("invalid_argument", "A value in the arguments has the wrong type or is too large: " + why));
+	}
+	LeaveTool();
 }
 
 std::map<WED_Document *, long long>	WED_MCPServer::CacheKeys(void) const
@@ -520,13 +549,13 @@ void	WED_MCPServer::TimerFired(void)
 	const bool settling = mCurrent && mCurrent->replied;
 	if (!mContinuations.empty())
 	{
-		vector<std::function<bool()> > run;
-		run.swap(mContinuations);
-		EnterTool();
-		for(int n = 0; n < run.size(); ++n)
-			if (!run[n]())
-				mContinuations.push_back(run[n]);
-		LeaveTool();
+		mRunning.swap(mContinuations);
+		RunTool([this]() {
+			for(int n = 0; n < mRunning.size(); ++n)
+				if (!mRunning[n]())
+					mContinuations.push_back(mRunning[n]);
+		});
+		mRunning.clear();
 	}
 
 	if (mCurrent)
@@ -567,9 +596,7 @@ void	WED_MCPServer::TimerFired(void)
 	if (job->tool->read_only) before = CacheKeys();
 
 	WED_MCPCall call(job);
-	EnterTool();
-	job->tool->handler(call, job->args);
-	LeaveTool();
+	RunTool([&]() { job->tool->handler(call, job->args); });
 	// A WED bug, not an agent error. Not after what the tool does later: a person can edit or close a document while it waits.
 	if (job->tool->read_only)
 		for (auto& [doc, key] : CacheKeys())

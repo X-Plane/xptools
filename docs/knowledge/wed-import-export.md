@@ -52,7 +52,7 @@
   heading and name only, with **no 1301 row**) when a ramp is type `misc` *and* equipment is
   `all`, when equipment is empty, or when the target is below 1000. That drops size, operation
   type and airlines. Otherwise it writes 1300, plus 1301 when the version is 1050 or later.
-  **Deliberate (Ben, 2026-09-25)** — legacy compatibility; don't "modernize" it to 1300.
+  **Deliberate (maintainer, 2026-09-25)** — legacy compatibility; don't "modernize" it to 1300.
   Airline codes are lowercased on export (`WED_RampPosition::CorrectAirlinesString`).
 - **`WED_RampPosition::Import` bug:** on an illegal width it assigns `ramp_type = width_E`
   instead of `width`, so the width stays -1.
@@ -64,7 +64,7 @@
   a "Jetways" group (from `ImportJetway`). Gateway uploads avoid this by passing
   `DockingJetways=false` to both `WED_AptExport` and `DSF_ExportAirportOverlay` (commit 48cb98d20).
 - **Jetway style codes are the facade's `#cabin <n>` value**, read by `WED_ResourceMgr` into
-  `fac_info_t::style_code` and written verbatim into row 1500. X-Plane's codes (confirmed by Ben,
+  `fac_info_t::style_code` and written verbatim into row 1500. X-Plane's codes (confirmed by the maintainer,
   2026-09-25): 0 = light_solid (`1s`, `Jetway_1_solid.fac`), 1 = light_glass (`1g`), 2 = dark_solid
   (`2s`), 3 = dark_glass (`2g`). The hard-coded fallback table in `WED_FacadePlacement::ImportJetway`
   (used when the row has no vpath) is **wrong for every code** (0→1_glass, 1→1_solid, 2→2_glass,
@@ -115,7 +115,7 @@ Lat/lon is `% 012.8lf`. In `GATEWAY_IMPORT_MODE` builds only, it is `%.7lf` (`LL
 - **A point is clamped whenever it falls outside `safe_bounds`** (`gentle_crop` sets
   `g_dropped_pts`), so the shape is wrong, and the export [gives up](#an-export-that-gives-up) after the last tile. On 10.21+ that takes
   a facade with a node or a curve handle more than 0.25° outside its tile; the validation doesn't look at handles, so even an airport that the Gateway accepts can have
-  one (`kFacadeOutOfTile` in `WEDQtTest.cpp`). Below 1021 each curve that crosses the edge of a tile can do it.
+  one (`kFacadeOutOfTile` in `WEDQtTest.h`). Below 1021 each curve that crosses the edge of a tile can do it.
 - **Non-object/facade primitives are emitted only in the `show_level == 6` pass.**
   `DSF_ExportTile` walks the tree six times (show levels 6 down to 1). Objects and facades match
   on their own show level. Everything else sits inside `if(show_level == 6)`. A new primitive type
@@ -146,7 +146,7 @@ Lat/lon is `% 012.8lf`. In `GATEWAY_IMPORT_MODE` builds only, it is `%.7lf` (`LL
     **`WED_DSFImport` does not decode the 10000+ form**: it calls `SetSpacing(inParam)` raw, so a
     re-imported fractional string has spacing ≥ 10000 m. The preview (`WED_PreviewLayer`) uses
     `< wet_xplane_1200` for integer spacing while export uses `> wet_xplane_1200`, so they
-    disagree at exactly 12.00. Both on [the punch list](../bug-punch-list.md), high priority (Ben, 2026-09-25).
+    disagree at exactly 12.00. Both on [the punch list](../bug-punch-list.md), high priority (maintainer, 2026-09-25).
 - **Object MSL is clamped** to [-500, 10000] m (XPD-15378).
 
 ### DSF import quirks
@@ -169,7 +169,7 @@ Lat/lon is `% 012.8lf`. In `GATEWAY_IMPORT_MODE` builds only, it is `%.7lf` (`LL
   `WED_GatewayExport.cpp` lists obj, facade, forest, exclusion zone, ortho, line, string and
   polygon. It leaves out `WED_ExclusionPoly`, `WED_AutogenPlacement`, `WED_TerPlacement` and
   `WED_RoadEdge`. An airport whose only DSF content is one of those uploads **no DSF**, yet it
-  still advertises the `ROADS_TAG` feature. A bug (Ben, 2026-09-25) — on [the punch list](../bug-punch-list.md), low priority. `k_3d_classes` (which drives the "3D"/"2D" type and
+  still advertises the `ROADS_TAG` feature. A bug (maintainer, 2026-09-25) — on [the punch list](../bug-punch-list.md), low priority. `k_3d_classes` (which drives the "3D"/"2D" type and
   the `gui_label`) is obj, facade, forest and string.
 - **Only known metadata keys reach the Gateway JSON.** `additionalMetadata` iterates
   `wed_AddMetaDataBegin+1 … End`. Unknown 1302 keys still go into the uploaded apt.dat, but not
@@ -266,7 +266,7 @@ height of the picture for that, so a picture that is up to date but can't be rea
 temporarily rescales UVs inside a `StartOperation("Norm Ortho")` that the DSF exporter later
 `AbortOperation()`s. Because regeneration is keyed on file dates only, reshaping the polygon
 (new UV crop) with an unchanged source image leaves a stale DDS crop / `.pol` — on [the punch list](../bug-punch-list.md),
-high priority (Ben, 2026-09-25). The
+high priority (maintainer, 2026-09-25). The
 same file also holds `WED_ExportTerrObj` (terrain OBJ from DEM) and `DSF_export_info_t`. `XObj8` doesn't initialise its numbers, and `XObj8Write` takes the decimals
 of the points from `xyz_min`/`xyz_max`: whoever makes an object without `XObj8Read` has to set all that is written (decision 246).
 
@@ -322,7 +322,7 @@ Other JSON fields: `additionalMetadata`, `aptName`, `artistComments`, `clientVer
 - **One press of "Upload" sends at most once.** `mBusy` is set from the press until the result is known: all buttons are disabled then, and `reject` does nothing, so Esc and the close box don't
   either. The command for a second document only raises the dialog. What still ends an upload is the end of its document.
 - The user name, the password and the comment live in statics until WED ends. They are never saved or logged.
-- To test it: an airport without errors for the Gateway needs a boundary, a country with its iso3166 code and objects from X-Plane's own library (`GatewayReady` in `WEDQtTest.cpp`).
+- To test it: an airport without errors for the Gateway needs a boundary, a country with its iso3166 code and objects from X-Plane's own library (`GatewayReady` in `WEDQtTest.h`).
 
 **Gateway import** (`WED_GatewayImportDialog.qt.cpp`): metadata CSV → `<api>/airports` → one airport: `<api>/airport/<ID>`, the versions, several: straight on → `<api>/scenery/<id>` for each →
 import. A `QStackedWidget` with three pages: a `WED_Download`, the airports and the versions. There is no phase number: each step ends by starting the next download or shows a page.
@@ -358,7 +358,7 @@ The import knows no panes: it gives back the IDs of the groups it has made, and 
 - **A number that `ENUM_Import` doesn't know must not get into an entity.** It becomes -1, which `Save` leaves out of `earth.wed.xml` and tells the user (decision 203), so the value is lost. Until 2026-12-28 `Save` crashed on it. A forest with an unknown fill
   mode becomes an area, and a facade's node with a wall of 40 or more gets the first wall (decision 201).
 - **Levels, node IDs and walls are rounded, never cut off** (decision 231): on Apple silicon a level of 1 comes out of a binary DSF as 0.99999999999999822. Cut off, bridges were one level too low, and curves
-  became corners, as their control points are known by level 1. `dsfFusedNumbers` in `WEDQtTest.cpp` calculates such values on every system.
+  became corners, as their control points are known by level 1. `dsfFusedNumbers` in `WEDQtTest_dsf.cpp` calculates such values on every system.
 - **An item with a number that can't be right is left out whole** (decision 205): objects, roads, polygons and exclusion zones. That is NaN, a place that isn't on the earth, a heading beyond a million degrees (others are reduced to 0 to 360), a height beyond 100 km,
   a texture coordinate beyond 65535, a level or node that a DSF can't hold, a road's subtype beyond 255: `dsf_Cmd_SetRoadSubtype8` is the only command for it, and DSFLib's writer asserts above that. The checks are written so that NaN fails them (`InRange`). A wall is the exception, see above.
 - **A line of the text with a known command, but missing or bad numbers,** comes to `DSF_Importer::UnusedLine`, which logs it. The log has no line numbers or places of what is left out. It counts an object directly. For roads and polygons it calls the function for that command with NaN, so the whole item is left out and counted like any other.
@@ -393,7 +393,7 @@ WED instances can export in parallel.
 - [utils-platform-and-files.md](utils-platform-and-files.md) — the Windows `mkdtemp` shim for
   the temporary folder of an upload, `FILE_compress_dir`,
   `XObj8Write` for terrain OBJs, and `FILE_find_dsfs`.
-- [gui-framework.md](gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download) — the rules for the dialogs of the imports, the upload and the metadata update.
+- [qt-window-layer.md](qt-window-layer.md#dialogs-about-one-document-wed_docdialog-wed_download) — the rules for the dialogs of the imports, the upload and the metadata update.
 - [wed-map-and-tce.md](wed-map-and-tce.md) — `WED_AptImportDialog` holds
   the `WED_MapPane*` and calls `ZoomShowSel()` after importing. After a Gateway import `WED_DocumentWindow` does.
 - [wed-network-and-filecache.md](wed-network-and-filecache.md) — `gFileCache` domains used for the

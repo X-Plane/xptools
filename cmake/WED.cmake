@@ -809,7 +809,23 @@ endif()
 # Tests that need all of WED: the same program with another main
 get_target_property(WED_TEST_SOURCES WED SOURCES)
 list(REMOVE_ITEM WED_TEST_SOURCES src/WEDCore/WED_AppMain.cpp)
-add_executable(WEDQtTest EXCLUDE_FROM_ALL test/qt/WEDQtTest.cpp ${WED_TEST_SOURCES})
+add_executable(WEDQtTest EXCLUDE_FROM_ALL
+	test/qt/WEDQtTest.cpp
+	test/qt/WEDQtTest.h
+	test/qt/WEDQtTest_documents.cpp
+	test/qt/WEDQtTest_dsf.cpp
+	test/qt/WEDQtTest_gateway.cpp
+	test/qt/WEDQtTest_hierarchy.cpp
+	test/qt/WEDQtTest_import_export.cpp
+	test/qt/WEDQtTest_library.cpp
+	test/qt/WEDQtTest_map.cpp
+	test/qt/WEDQtTest_mcp.cpp
+	test/qt/WEDQtTest_menus.cpp
+	test/qt/WEDQtTest_panels.cpp
+	test/qt/WEDQtTest_properties.cpp
+	test/qt/WEDQtTest_textures.cpp
+	test/qt/WEDQtTest_validation.cpp
+	${WED_TEST_SOURCES})
 foreach(prop COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_LIBRARIES LINK_OPTIONS)
 	get_target_property(value WED ${prop})
 	if(value)

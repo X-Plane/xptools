@@ -2628,3 +2628,34 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **Question:** X-Plane's road files name such a type "local/wet" or "hwy_4/city/wet". The old selector showed "<no sidewalk>" for the last part, the new list showed the raw name. Which?
 - **Choice:** the explanation, in the list, in the table and in the option of the road tool: "local <no sidewalk>", "hwy_4/city <no sidewalk>". Only the text: the document keeps the number of the type.
 - **Reverse:** `RoadLabel` in `WED_PropertyEdit.cpp`.
+
+## 460. The MCP server serves no request with an `Origin` (2026-12-31, part 11, repairs from review C)
+
+- **Question:** a web page from a server on this computer could use the MCP server. Ask for `Content-Type: application/json`, which a page can't send without asking first, or refuse each request with an `Origin`?
+- **Choice:** refuse each `Origin`. It is less code than before, and it also stops a page with DNS rebinding, which may send any `Content-Type`. Browsers send `Origin` with every POST, and GET and DELETE do nothing here.
+  Claude Code 2.1.358 and `wed_mcp.py` send none (looked at with a server that prints the headers). A check of `Host` would add nothing.
+- **Cost:** a client that runs in a browser gets 403.
+- **Reverse:** `origin_ok` in `WED_MCPServer.cpp`.
+
+## 461. The MCP server catches only what jsoncpp throws (2026-12-31, part 11, repairs from review C)
+
+- **Question:** a value of a wrong type in an argument ended WED. Catch that, or every `std::exception`?
+- **Choice:** only `Json::Exception`. A failed assert throws a `std::exception` too. After one nobody knows what state the document is in, and WED ends then in a menu command too.
+- **Reverse:** the `catch` in `WED_MCPServer::RunTool`.
+
+## 462. Tools that can write a file are never announced as read-only (2026-12-31, part 11, repairs from review C)
+
+- **Question:** `dump_document` and `capture_screenshot` write a file only with a `path`. MCP has one hint for a tool, none for a call.
+- **Choice:** not read-only, and destructive, as `export_apt`: a client that lets read-only tools run without asking would else let them replace any file. So a client can ask for each screenshot, too.
+  `validate` stays read-only. It writes only its report, always at the same place in the package.
+- **Reverse:** the two flags in `WED_MCP_RegisterDocTools` and `WED_MCP_RegisterMapTools`. Without the question for each picture: a tool of its own for writing the file.
+
+## 463. WEDQtTest.cpp is split by area, its two classes stay whole (2026-12-31, part 11, task 6, step 1)
+
+- **Question:** a class of tests for each file, or the two classes that there are, with the code of their tests in several files?
+- **Choice:** the two classes. Tests of one area are not together in the order of a run, and that order matters (`test-costs.md`, part A). `WEDQtTest.h` declares all tests in that order, and `WEDQtTest_*.cpp` have their code. So the
+  names, the order, the parts of `TakePart` and the runners stay as they were, and `init` and `cleanup` are there once.
+- **The price:** a new test needs a line in `WEDQtTest.h`, and a change there builds all files with tests anew. A change in a test builds only its own file.
+- The code in the new files is indented by one tab, as it was in the class: the lines are the same, so `git diff --color-moved` shows what has moved, and `git blame --minimal -C -C` finds who wrote them. Without `--minimal` git gives up, as the old file is too long.
+- Helpers of one area are in its file, all others in `WEDQtTest.h`. What was `static` is `inline` there, so that all files share one `sAlerts`.
+- **Reverse:** the commit.

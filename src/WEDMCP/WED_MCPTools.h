@@ -67,8 +67,8 @@ struct	WED_MCPTool {
 	const char *	name;
 	const char *	description;
 	const char *	input_schema;	// JSON Schema, as JSON text
-	bool			read_only;		// read-only tools must not touch any document - DEV builds check this
-	bool			destructive;	// may discard or overwrite user data (close without saving, overwrite files)
+	bool			read_only;		// must not touch any document - DEV builds check this. Clients are told so only if it isn't destructive either
+	bool			destructive;	// may discard or overwrite user data (close without saving, overwrite the file at a path)
 	WED_MCPHandler	handler;
 };
 
@@ -95,5 +95,8 @@ bool	WED_MCP_ContainsNoCase(const string& haystack, const string& needle);
 // Argument helpers.  They send an invalid_argument error on call and return false if the value is missing or of the wrong type.
 bool	WED_MCP_GetString(WED_MCPCall& call, const Json::Value& args, const char * key, string& out, bool required = true);
 bool	WED_MCP_GetInt(WED_MCPCall& call, const Json::Value& args, const char * key, int& out, bool required = true);
+
+// Write the file at the "path" of a tool.  Sends a write_failed error on call and returns false if not all of it could be written.
+bool	WED_MCP_WriteFile(WED_MCPCall& call, const string& path, const void * data, size_t size);
 
 #endif /* WED_MCPTools_H */

@@ -20,29 +20,29 @@
 2026-09-25 | compile | Utils geometry + libtess2 → utils-geometry.md
 2026-09-25 | compile | Utils platform/files + Obj → utils-platform-and-files.md
 2026-09-25 | lint | Cross-article reconciliation: bidirectional links, overlapping-topic contradictions
-2026-09-25 | triage | Ben interview: Save/.bak logic confirmed real bug (punch list, high); Gateway-upload stale-DSF deletion → needs runtime verification (punch list)
-2026-09-25 | triage | Ben interview round 2 (answered 'verify'; verified from source): Revert bare throw; and metadata-CSV null deref → punch list high; ImportSpecificVersion NULL g and pack-export dangling problem_children → punch list low
-2026-09-25 | triage | Ben interview round 3: CIFP-skip on download failure = accepted policy; post-validation Gateway heuristics = by design; DSF export precedence bug + iso3166 table errors → punch list low
-2026-09-25 | triage | Ben interview round 4: metadata AddMetaDataKey/EditMetaDataKey missing StateChanged → punch list high
-2026-09-25 | triage | Ben: xml_compatibility policy = bump on every format change (code-review item); audit since 2.5 → punch list high
-2026-09-25 | triage | Ben round 5: unknown-enum save crash → high; block XP-folder change with docs open, DSF polygon-pool best-fit, DSF import zero-length sides → punch list (low)
-2026-09-25 | triage | Ben: keep WEDNetwork; cmake omission may be an oversight — check with author (punch list, needs verification)
-2026-09-25 | triage | Ben: XP12 treats all DDS as sRGB, ignores DDSCAPS_COMPLEX gamma hint — not a bug
-2026-09-25 | triage | Ben: no stale cache fallback (policy); upload stall timeout → low; README.dsf2text fixes → high; CA certs unknown → verify
-2026-09-25 | triage | Ben: validation dup checks, lost 'Cancel Export' label, non-gating results dialog, has_dsf() omissions → punch list (low)
-2026-09-25 | triage | Ben: jetway style codes 0 light_solid,1 light_glass,2 dark_solid,3 dark_glass; ImportJetway fallback table wrong → punch list high
-2026-09-25 | triage | Ben: string-spacing import decode + ortho stale regen → punch list high; legacy row 15 for misc/all ramps is deliberate
-2026-09-25 | triage | Ben: ResourceMgr purge = bug; EXPORT break = bug; Rescan self-compare, GetDem/miss caching, TexMgr flags key, GetFac realloc → punch list low
-2026-09-25 | triage | Ben: splitter creep → high; Mac close box, clock(), mTrap, Mac timers, Windows DPI → low; Linux GL context reuse safe (start window permanent)
-2026-09-25 | triage | Ben bulk round: main-thread waits, 4 DSFLib/DSFTool bugs, 7 image/DDS bugs → high; truncated-cache, slippy stall, cooling hang, Kpix → low
-2026-09-25 | triage | Ben bulk round 2: 10 high (Polygon2cleaner, is_near, 7z non-ASCII, Linux mmap, GISEdge OOB, handle-tool open op, SlippyMap leak, prefs atoi, runway-marking break, import-prompt loop), 6 low
-2026-09-25 | triage | Ben: Revert undoable = intended; Upgrade Art/EdgePavement = planned; AbortCommand redraw, preview commander → punch list low. Checked XP source: ATC flows first-match in file order; control textures bottom-row OK, index formula wrong → punch list
-2026-09-25 | triage | Ben: move all earth math to WGS84 (punch list); antimeridian unsupported; TIFF premultiplied = bug; remove --quilt
-2026-09-25 | triage | Ben: NPOT preview padding intended; unpaved_runways group, library filter mismatch → punch list; TryClose AsyncDestroy leftover → cleanup
-2026-09-25 | triage | Ben: modal-in-command mechanism confirmed; DSF fixtures → automate; delete CarbonMemMap.h, MemIStreamBuf.h, WED_GroupCommands.cpp.better, WED_TerraserverLayer; keep ObjUtils.cpp in WED
-2026-09-25 | triage | Ben: wire up WEDTCE dead handlers → punch list low
-2026-09-25 | ingest | raw/ben-design-principles-2026-09-25.md (Ben's answers on 10 design questions) → wed-design-principles.md; back-links added; principle violations (export-target leak, GUI→WED includes, WED_GIS* casts) → punch list
-2026-09-29 | compile | WEDMCP (new MCP server, Phases 0-1) → wed-mcp.md; back-links in wed-object-model, wed-ui-panes (menu-command recipe step), gui-framework (timer self-delete, NSApp stop from timer); wed-design-principles rule 1 gains "all mutations incl. selection are undoable" (Ben)
+2026-09-25 | triage | Maintainer interview: Save/.bak logic confirmed real bug (punch list, high); Gateway-upload stale-DSF deletion → needs runtime verification (punch list)
+2026-09-25 | triage | Maintainer interview round 2 (answered 'verify'; verified from source): Revert bare throw; and metadata-CSV null deref → punch list high; ImportSpecificVersion NULL g and pack-export dangling problem_children → punch list low
+2026-09-25 | triage | Maintainer interview round 3: CIFP-skip on download failure = accepted policy; post-validation Gateway heuristics = by design; DSF export precedence bug + iso3166 table errors → punch list low
+2026-09-25 | triage | Maintainer interview round 4: metadata AddMetaDataKey/EditMetaDataKey missing StateChanged → punch list high
+2026-09-25 | triage | Maintainer: xml_compatibility policy = bump on every format change (code-review item); audit since 2.5 → punch list high
+2026-09-25 | triage | Maintainer round 5: unknown-enum save crash → high; block XP-folder change with docs open, DSF polygon-pool best-fit, DSF import zero-length sides → punch list (low)
+2026-09-25 | triage | Maintainer: keep WEDNetwork; cmake omission may be an oversight — check with author (punch list, needs verification)
+2026-09-25 | triage | Maintainer: XP12 treats all DDS as sRGB, ignores DDSCAPS_COMPLEX gamma hint — not a bug
+2026-09-25 | triage | Maintainer: no stale cache fallback (policy); upload stall timeout → low; README.dsf2text fixes → high; CA certs unknown → verify
+2026-09-25 | triage | Maintainer: validation dup checks, lost 'Cancel Export' label, non-gating results dialog, has_dsf() omissions → punch list (low)
+2026-09-25 | triage | Maintainer: jetway style codes 0 light_solid,1 light_glass,2 dark_solid,3 dark_glass; ImportJetway fallback table wrong → punch list high
+2026-09-25 | triage | Maintainer: string-spacing import decode + ortho stale regen → punch list high; legacy row 15 for misc/all ramps is deliberate
+2026-09-25 | triage | Maintainer: ResourceMgr purge = bug; EXPORT break = bug; Rescan self-compare, GetDem/miss caching, TexMgr flags key, GetFac realloc → punch list low
+2026-09-25 | triage | Maintainer: splitter creep → high; Mac close box, clock(), mTrap, Mac timers, Windows DPI → low; Linux GL context reuse safe (start window permanent)
+2026-09-25 | triage | Maintainer bulk round: main-thread waits, 4 DSFLib/DSFTool bugs, 7 image/DDS bugs → high; truncated-cache, slippy stall, cooling hang, Kpix → low
+2026-09-25 | triage | Maintainer bulk round 2: 10 high (Polygon2cleaner, is_near, 7z non-ASCII, Linux mmap, GISEdge OOB, handle-tool open op, SlippyMap leak, prefs atoi, runway-marking break, import-prompt loop), 6 low
+2026-09-25 | triage | Maintainer: Revert undoable = intended; Upgrade Art/EdgePavement = planned; AbortCommand redraw, preview commander → punch list low. Checked XP source: ATC flows first-match in file order; control textures bottom-row OK, index formula wrong → punch list
+2026-09-25 | triage | Maintainer: move all earth math to WGS84 (punch list); antimeridian unsupported; TIFF premultiplied = bug; remove --quilt
+2026-09-25 | triage | Maintainer: NPOT preview padding intended; unpaved_runways group, library filter mismatch → punch list; TryClose AsyncDestroy leftover → cleanup
+2026-09-25 | triage | Maintainer: modal-in-command mechanism confirmed; DSF fixtures → automate; delete CarbonMemMap.h, MemIStreamBuf.h, WED_GroupCommands.cpp.better, WED_TerraserverLayer; keep ObjUtils.cpp in WED
+2026-09-25 | triage | Maintainer: wire up WEDTCE dead handlers → punch list low
+2026-09-25 | ingest | raw/ben-design-principles-2026-09-25.md (the maintainer's answers on 10 design questions) → wed-design-principles.md; back-links added; principle violations (export-target leak, GUI→WED includes, WED_GIS* casts) → punch list
+2026-09-29 | compile | WEDMCP (new MCP server, Phases 0-1) → wed-mcp.md; back-links in wed-object-model, wed-ui-panes (menu-command recipe step), gui-framework (timer self-delete, NSApp stop from timer); wed-design-principles rule 1 gains "all mutations incl. selection are undoable" (the maintainer)
 2026-09-29 | fix | WED_Document ctor apt.dat-scan off-by-one (started at CountCustomPackages, skipped 0) found via MCP tests with an empty X-System folder; stop_app() posts a wake event so Quit works from timers
 2026-09-29 | update | wed-mcp.md: Phase 2 (screenshots, viewport, map tools, synthetic mouse/key) - coordinate systems, capture-before-swap, key down flag, create-tool emit, clock() double-click; back-link from wed-map-and-tce
 2026-09-29 | update | wed-mcp.md: Phase 3 (validate, export_apt, export_pack); wed-validation.md recipe step for MCP code names; fixed WED_ValidateApt fclose(NULL) → removed from punch list
@@ -466,3 +466,6 @@
 2026-12-31 | fix | A tool may run no event loop when it gets a value: the note on `WED_ToolOption` said that it can → wed-map-and-tce.md
 2026-12-31 | fix | The view of the map stays the same with save, close and open, at every zoom; one of the whole world doubled its width each time. Prefs of older versions that are wider than the world show the world → wed-map-and-tce.md, decision 450, punch list
 2026-12-31 | fix | Repairs from the last review of the window layer and the panels: `DrawMenuBar`, `SwapBuffer` and `GetDesktop` are gone (the articles on the GUI still name the first two), variables set for Qt are taken back after the start, "wet" roads say "<no sidewalk>" (decision 470); what to look at when Qt is updated → `Building.md`
+2026-12-31 | fix | MCP server: a value of a wrong type in an argument is an error and doesn't end WED any more; no request with an `Origin` is served; a full disk is seen when a file is closed; tools that can replace a file aren't announced as read-only. Two repaired bugs left the punch list → wed-mcp.md, decisions 460 to 462
+2026-12-31 | update | gui-framework.md is split in three: panes, commands and drawing stay, the window layer on Qt is in qt-window-layer.md, tests and sanitizers in qt-tests.md. What the articles still said about WED's own controls is corrected → these three, index.md, wed-ui-panes.md, wed-map-and-tce.md, wed-entities.md, wed-core-services.md, wed-mcp.md, wed-design-principles.md, `src/README.txt`, punch list
+2026-12-31 | update | `WEDQtTest.cpp` is split by area: the code of the tests in `WEDQtTest_*.cpp`, helpers and the two classes, whose order is the order of a run, in `WEDQtTest.h` → decision 463
