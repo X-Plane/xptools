@@ -2430,7 +2430,8 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 
 - **Question:** Escape in a panel gives the keyboard to the map while the key is still down. Its repeats would then reach the map's tool, and drop a shape that is half drawn.
 - **Choice:** the panel and the map ignore repeats of Escape. No tool has a use for them, as the first press already drops all.
-- **Reverse:** the line with `Key_Escape` in `XWinQtImpl::KeyEvent`, and `isAutoRepeat` in `XWinQtDock::keyPressEvent`.
+- **Return and Enter too,** on the map: from an option of a tool their repeats finished the shape, and Undo doesn't bring back a half-drawn one.
+- **Reverse:** the condition with `Key_Escape` in `XWinQtImpl::KeyEvent`, and `isAutoRepeat` in `XWinQtDock::keyPressEvent`.
 
 ## 380. What isn't a number in the prefs of a tool counts as before (2026-12-31, part 10, task 7)
 

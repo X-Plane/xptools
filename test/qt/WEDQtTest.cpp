@@ -29580,6 +29580,43 @@ private Q_SLOTS:
 		QCOMPARE(tool(), string("Runway"));
 	}
 
+	void heldReturnGoesToTheMap_data()
+	{
+		QTest::addColumn<int>("key");
+		QTest::newRow("Return") << int(Qt::Key_Return);
+		QTest::newRow("Enter") << int(Qt::Key_Enter);
+	}
+	void heldReturnGoesToTheMap()							// from an option of the tool, with a shape that isn't finished
+	{
+		QFETCH(int, key);
+		SetDefaultWindow(1400, 800);
+		DefaultOptions defaults;
+		Doc doc = NewDoc();
+		FILL(doc);
+		ChooseTool(doc, "Taxiway");
+		if (QTest::currentTestFailed()) return;
+		WED_MapPane * pane = doc.w->GetMapPane();
+		const auto points = [&] { return dynamic_cast<IControlHandles *>(pane->GetNthTool(pane->GetCurrentTool()))->CountControlHandles(0) / 3; };
+		const QPoint c = ContentRect(ImplOf(doc.w)).center();
+		for (QPoint p : { c, c + QPoint(80, 0), c + QPoint(80, 60) }) QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, p);
+		QCOMPARE(points(), 3);
+		EditOption(doc, "Heading");
+		if (QTest::currentTestFailed()) return;
+		doc.Type("42");
+		const string before = doc.Content();
+		const auto press = [&](bool repeats) { qt_handleKeyEvent(doc.Window(), QEvent::KeyPress, Qt::Key(key), Qt::NoModifier, "\r", repeats); };
+		press(false);
+		QCOMPARE(OptionOf(doc, "Heading").double_val, 42.0);
+		QTRY_VERIFY(ImplOf(doc.w)->content->hasFocus());
+		for (int n = 0; n < 3; ++n) press(true);
+		QCOMPARE(points(), 3);
+		QVERIFY(doc.Content() == before);
+		QTest::keyRelease(doc.Window(), Qt::Key(key));
+		doc.Key(key);
+		QCOMPARE(points(), 0);
+		QVERIFY(doc.Content() != before);
+	}
+
 	void propertyPanelRefills()
 	{
 		Doc doc = NewDoc();
