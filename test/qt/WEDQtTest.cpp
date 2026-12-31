@@ -25735,6 +25735,20 @@ private Q_SLOTS:
 		}
 	}
 
+	void besideTheWorldIsGrey()								// also in a light theme, as the map's texts are white
+	{
+		Doc doc = NewDoc();
+		doc.w->HandleCommand(wed_ZoomWorld);
+		QOpenGLWidget * canvas = qobject_cast<QOpenGLWidget *>(ImplOf(doc.w)->content);
+		QVERIFY(canvas);
+		const QImage image = canvas->grabFramebuffer();
+		for (int y : { image.height() / 6, image.height() * 5 / 6 })		// the map is higher than the world there
+		{
+			const QColor c = image.pixelColor(image.width() / 2, y);
+			QVERIFY2(c.lightness() > 20 && c.lightness() < 130, qPrintable(QString("row %1 of %2: %3").arg(y).arg(image.height()).arg(c.name())));
+		}
+	}
+
 	void mapWithoutScroller_data()
 	{
 		QTest::addColumn<bool>("airport");

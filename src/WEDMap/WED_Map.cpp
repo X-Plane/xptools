@@ -29,6 +29,7 @@
 #include "WED_Globals.h"
 #include "WED_Airport.h"
 #include "GUI_GraphState.h"
+#include "GUI_DrawUtils.h"
 #include "WED_Colors.h"
 #include "GUI_Fonts.h"
 #include "WED_Menus.h"
@@ -120,6 +121,10 @@ void		WED_Map::Draw(GUI_GraphState * state)
 	int b[4];
 	GetBounds(b);
 	GetMapVisibleBounds(b_geo.p1.x_,b_geo.p1.y_,b_geo.p2.x_,b_geo.p2.y_);
+
+	int tile[4] = { 0, 0, 1, 1 };
+	glColor4f(1, 1, 1, 1);
+	GUI_DrawStretched(state, "gradient.png", b, tile);		// what is beside the world. The texts on the map are white.
 
 	ISelection * sel = GetSel();
 	IGISEntity * base = GetGISBase();
