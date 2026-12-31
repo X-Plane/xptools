@@ -701,11 +701,6 @@ the document is closed. The code for that in the old pane (`tce/*` in the prefs)
 something else or closing the document: with the panel in a larger place it stays as small as it was. A "fit" command would do.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#wedtce-where-it-really-differs-from-wedmap).
 
-### GUI → WED layering violations
-`GUI/GUI_TextTable.cpp` includes `WED_UIDefs.h`, `WED_ToolUtils.h`, `WED_Sign_Editor.h`,
-`WED_Line_Selector.h`, `WED_Road_Selector.h`. Nothing in WED uses that class any more. Goes away with it.
-See [wed-design-principles.md](knowledge/wed-design-principles.md#8-wed-is-strictly-layered-on-top-of-gui).
-
 ### Airport > Align Airports can never be chosen
 `WED_DocumentWindow::HandleCommand` calls `WED_AlignAirports` (`src/WEDWindows/WED_GroupCommands.cpp`), but `CanHandleCommand` has no case for `wed_AlignApt`, so the item is always grey, as in the old WED. To be decided:
 turn it on, for whom, or take the item and its function away. "Upgrade Art" and "Add Pavement Edges" in the same menu are always grey too, but have no code behind them.

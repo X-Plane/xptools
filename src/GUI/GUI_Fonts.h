@@ -62,28 +62,9 @@ float	GUI_MeasureRange(
 				int 							inFontID,
 				const char *					inCharStart,
 				const char *					inCharEnd);
-int		GUI_FitForward(
-				int 							inFontID,
-				const char *					inCharStart,
-				const char *					inCharEnd,
-				float							inSpace);
-
-int		GUI_FitReverse(
-				int 							inFontID,
-				const char *					inCharStart,
-				const char *					inCharEnd,
-				float							inSpace);
-
 float	GUI_GetLineHeight(int inFontID);
-float	GUI_GetLineDescent(int inFontID);
-float	GUI_GetLineAscent(int inFontID);
 
 float	GUI_GetFontSize(int inFontID);
 void 	GUI_SetFontSizes(float sizePix);
-
-void	GUI_TruncateText(
-				string&							ioText,
-				int								inFontID,
-				float							inSpace);
 
 #endif

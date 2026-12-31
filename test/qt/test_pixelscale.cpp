@@ -218,12 +218,6 @@ private Q_SLOTS:
 			QCOMPARE(GetInt(GL_LINE_STIPPLE_REPEAT), f);
 			QCOMPARE(GetInt(GL_LINE_STIPPLE_PATTERN), 0x24FF);
 		}
-
-		vector<unsigned char> device(4 * 3 * 2), logical;
-		for (size_t i = 0; i < device.size(); ++i)
-			device[i] = (unsigned char) (i * 10);
-		GUI_AverageToLogical(device, 3, 2, logical);
-		QCOMPARE(logical, device);
 	}
 
 	void sizesGrowWithTheScale()
@@ -242,25 +236,6 @@ private Q_SLOTS:
 		GUI_SetPixelScale(0.5f);
 		GUI_LineStipple(1, 0xF0F0);
 		QCOMPARE(GetInt(GL_LINE_STIPPLE_REPEAT), 1);
-	}
-
-	void captureIsAveragedDown()
-	{
-		for (float s : { 0.5f, 1.25f, 1.5f, 1.75f, 2.0f, 3.0f })
-		{
-			GUI_SetPixelScale(s);
-			vector<unsigned char> device((size_t) GUI_ToDevice(401) * GUI_ToDevice(300) * 4, 77), logical;
-			GUI_AverageToLogical(device, 401, 300, logical);
-			QVERIFY(logical == vector<unsigned char>(401 * 300 * 4, 77));
-		}
-
-		GUI_SetPixelScale(2.0f);
-		vector<unsigned char> device = {
-			0,0,0,255,		100,0,0,255,	8,8,8,8,	8,8,8,8,
-			100,0,0,255,	200,40,0,255,	8,8,8,8,	9,9,9,9 };
-		vector<unsigned char> logical;
-		GUI_AverageToLogical(device, 2, 1, logical);
-		QCOMPARE(logical, (vector<unsigned char>{ 100,10,0,255, 8,8,8,8 }));
 	}
 };
 

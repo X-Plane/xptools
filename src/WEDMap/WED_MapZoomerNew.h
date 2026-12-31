@@ -23,7 +23,6 @@
 #ifndef WED_MAPZOOMERNEW_H
 #define WED_MAPZOOMERNEW_H
 
-#include "GUI_ScrollerPane.h"
 #include "CompGeomDefs2.h"
 
 /*
@@ -47,7 +46,7 @@
 
 #include "WED_Camera.h"
 
-class	WED_MapZoomerNew : public GUI_ScrollerPaneContent {
+class	WED_MapZoomerNew {
 public:
 					 WED_MapZoomerNew(WED_Camera * c = nullptr);
 	virtual			~WED_MapZoomerNew();
@@ -114,19 +113,6 @@ public:
 							double	zoomFactor,
 							double	centerXPixel,
 							double	centerYPixel);
-			void	ScrollReveal(
-							double	inLon,
-							double	inLat);
-			void	ScrollReveal(
-							double	inWest,
-							double	inSouth,
-							double	inEast,
-							double	inNorth);
-
-
-	virtual	void	GetScrollBounds(float outTotalBounds[4], float outVisibleBounds[4]);
-	virtual	void	ScrollH(float xOffset);
-	virtual	void	ScrollV(float yOffset);
 
 			// Note that unlike the corresponding WED_Camera methods, these take lat/lon coordinates.
 			double	PixelSize(const Bbox2& bboxLL) const;

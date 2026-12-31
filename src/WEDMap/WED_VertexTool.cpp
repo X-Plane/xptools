@@ -39,6 +39,7 @@
 #include "WED_DrapedOrthophoto.h"
 #include "WED_RoadEdge.h"
 #include "WED_Runway.h"
+#include "GUI_Pane.h"
 #include "WED_MapZoomerNew.h"
 #include "GISUtils.h"
 #include "MathUtils.h"

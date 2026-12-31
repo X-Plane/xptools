@@ -26,6 +26,7 @@
 
 #include <sstream>
 
+#include "GUI_Pane.h"
 #include "WED_MapZoomerNew.h"
 #include "WED_Url.h"
 #include "WED_Globals.h"

@@ -25,6 +25,7 @@
 #include "ISelection.h"
 #include "IResolver.h"
 #include "WED_ToolUtils.h"
+#include "GUI_Pane.h"
 #include "WED_MapZoomerNew.h"
 #include "WED_DrapedOrthophoto.h"
 #include "WED_Airport.h"

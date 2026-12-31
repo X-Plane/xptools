@@ -98,11 +98,6 @@ public:
 	enum { synth_down, synth_drag, synth_up, synth_move };
 			void			SynthMouse(int kind, int x, int y, int button);
 
-	// Automation (screen capture): the next time the window draws, read back the frame and call cb with its size
-	// and RGBA pixels, rows bottom-up.  Forces a redraw.  If the window never draws (hidden), cb is never called.
-	typedef std::function<void(int w, int h, const vector<unsigned char>& rgba)>	CaptureFunc;
-			void			RequestCapture(CaptureFunc cb);
-
 private:
 
 	bool			mSynthMouse = false;
@@ -110,7 +105,6 @@ private:
 	int				mSynthMouseY = 0;
 	int				mSynthDown[3] = { 0 };		// x, y and button of the last synthetic press
 	double			mSynthDownTime = -9.9e9;	// long ago if the next one can't make a double-click
-	CaptureFunc		mCapture;
 
 	friend class GUI_Application;
 	static	void	UpdateMenuBars(void);	// The menus of the application have changed

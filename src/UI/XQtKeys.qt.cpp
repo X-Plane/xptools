@@ -220,7 +220,7 @@ vector<XKey>	XQt_MapKey(const QKeyEvent& e)
 	case GUI_VK_RIGHT:		ch = GUI_KEY_RIGHT;		break;
 	case GUI_VK_DOWN:		ch = GUI_KEY_DOWN;		break;
 	case GUI_VK_DECIMAL:	ch = GUI_KEY_DECIMAL;	break;
-	// What the Mac sends. GUI_TextField goes by the GUI_VK, but only if there is a character.
+	// What the Mac sends
 	case GUI_VK_HOME:		ch = 1;					break;
 	case GUI_VK_END:		ch = 4;					break;
 	default:
