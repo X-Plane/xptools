@@ -26037,6 +26037,74 @@ private Q_SLOTS:
 		}
 	}
 
+	void viewStaysTheSame_data()
+	{
+		QTest::addColumn<QSize>("window");
+		QTest::newRow("wide") << QSize(1400, 600);
+		QTest::newRow("high") << QSize(800, 900);
+	}
+	void viewStaysTheSame()									// after save, close and open, and for new packages
+	{
+		QFETCH(QSize, window);
+		SetDefaultWindow(window.width(), window.height());
+		struct View { double lon, lat, ppm; };
+		const auto view = [](const Doc& doc)
+		{
+			WED_Map * map = doc.w->GetMapPane()->GetMap();
+			double l, b, r, t;
+			map->GetPixelBounds(l, b, r, t);
+			return View{ map->XPixelToLon((l + r) / 2), map->YPixelToLat((b + t) / 2), map->GetPPM() };
+		};
+		const auto same = [](const View& a, const View& b)			// the file has 6 decimals
+		{
+			const bool is = fabs(a.lon - b.lon) < 1.1e-6 && fabs(a.lat - b.lat) < 1.1e-6 && fabs(a.ppm / b.ppm - 1) < 0.003;
+			if (!is) qWarning("%f %f %g, not %f %f %g", b.lon, b.lat, b.ppm, a.lon, a.lat, a.ppm);
+			return is;
+		};
+		Doc doc = NewDoc();
+		WED_MapPane * pane = doc.w->GetMapPane();
+		WED_Map * map = pane->GetMap();
+		pane->ZoomShowAll();
+		const View world = view(doc);
+
+		struct { double lon, lat, zoom; } places[] = { { 0, 0, 1 }, { 60, 40, 1 }, { -170, 0, 1.2 }, { 10, 50, 1.7 }, { 10, 50, 3 }, { 100, -89, 1.5 }, { 100, 89, 100 },
+			{ 179.9, 0.001, 1000 }, { -71, 42, 5000 }, { 10, 78, 200000 }, { -71, 0, 200000 } };		// the last show about 100 m
+		for (auto& p : places)
+		{
+			map->ZoomShowArea(p.lon - 180 / p.zoom, p.lat - 90 / p.zoom, p.lon + 180 / p.zoom, p.lat + 90 / p.zoom);
+			const View before = view(doc);
+			for (int n = 0; n < 10; ++n)
+			{
+				pane->ToPrefs(doc.d);
+				map->ZoomShowArea(1, 1, 2, 2);
+				pane->FromPrefs(doc.d);
+			}
+			QVERIFY2(same(before, view(doc)), qPrintable(QString("%1 %2, zoom %3").arg(p.lon).arg(p.lat).arg(p.zoom)));
+			pane->CenterOnPoint(Point2(20, 30));
+			QVERIFY(same({ 20, 30, before.ppm }, view(doc)));
+		}
+
+		pane->ZoomShowAll();
+		for (int n = 0; n < 2; ++n)
+		{
+			doc.d->Save();
+			CloseAll();
+			Open(doc);
+			QVERIFY(same(world, view(doc)));
+		}
+		const string file = doc.File();
+		CloseAll();
+		Doc other;
+		other.name = NewPackage();
+		gPackageMgr->Rescan();
+		Open(other);
+		QVERIFY(same(world, view(other)));
+		CloseAll();
+		SetPrefs(file, { { "map/west", "-1435" }, { "map/east", "1435" }, { "map/south", "-90" }, { "map/north", "90" } });		// from an older WED
+		Open(doc);
+		QVERIFY(same(world, view(doc)));
+	}
+
 	void cornerButtonsTilt()
 	{
 		SetDefaultWindow(1000, 700);

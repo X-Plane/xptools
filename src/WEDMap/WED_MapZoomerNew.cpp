@@ -373,6 +373,21 @@ void	WED_MapZoomerNew::GetMapVisibleBounds(
 	outNorth = fltmax3(coords[2].y(), coords[3].y(), coords[4].y());
 }
 
+void	WED_MapZoomerNew::GetShownArea(
+					double&	outWest,
+					double&	outSouth,
+					double&	outEast,
+					double&	outNorth)
+{
+	// ZoomShowArea takes the larger of two scales. The height has to give the one that mScale.set() got, so without its corrections for the ellipsoid.
+	// The width always gives a smaller one: N_GRS80 is more than the mean radius, and mCenterCOS is at least the cosine of the middle.
+	const double half_height = 0.5 * (mPixels[3] - mPixels[1]) * MTR_TO_DEG_LAT / mScale.ppm();
+	outWest = XPixelToLon(mPixels[0]);
+	outSouth = mLatCenter - half_height;
+	outEast = XPixelToLon(mPixels[2]);
+	outNorth = mLatCenter + half_height;
+}
+
 void	WED_MapZoomerNew::GetMapLogicalBounds(
 					double&	outWest,
 					double&	outSouth,
