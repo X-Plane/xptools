@@ -559,17 +559,11 @@ set(WED_RESOURCE_FILES
 	# ${CMAKE_SOURCE_DIR}/src/WEDResources/pushbutton.png
 	# ${CMAKE_SOURCE_DIR}/src/WEDResources/checkbutton.png
 	# ${CMAKE_SOURCE_DIR}/src/WEDResources/radiobutton.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/scrollbar_h.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/scrollbar_v.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/scroll_btn_h.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/scroll_btn_v.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/scrollbar_corner.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/COPYING
 	${CMAKE_SOURCE_DIR}/src/WEDResources/colors.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/taxi_sign.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/ui_measurements.txt
 	${CMAKE_SOURCE_DIR}/src/WEDResources/map_tools.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/tilt_tool.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/startup_bkgnd.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/handles/handle_vertexsharp.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/handles/handle_cross.png
@@ -597,15 +591,8 @@ set(WED_RESOURCE_FILES
 	${CMAKE_SOURCE_DIR}/src/WEDResources/icons/nav_vor.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/icons/nav_mark.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/icons/nav_gs.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/eye.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/lock.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/check.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/gradient.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/gradient_light.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/disclose.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/property_bar.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/arrows.png
-	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/delete.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/seasons.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/variants.png
 	${CMAKE_SOURCE_DIR}/src/WEDResources/tables/regions.png
