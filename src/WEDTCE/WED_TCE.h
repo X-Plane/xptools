@@ -56,8 +56,6 @@ public:
 	virtual	void		MouseUp  (int x, int y, int button);
 	virtual	int			MouseMove(int x, int y);
 	virtual	int			ScrollWheel(int x, int y, int dist, int axis);
-	virtual	void		ScrollH(float xOffset);
-	virtual	void		ScrollV(float yOffset);
 
 			bool			HasTexture(void) const	{ return mTex != NULL; }	// what the last Draw found
 			const string&	GetMissing(void) const	{ return mMissing; }		// if it found none: the resource that it couldn't load. Empty if no orthophoto is selected

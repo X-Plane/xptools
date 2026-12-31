@@ -101,7 +101,6 @@ public:
 	int					cur_row_max;		// tallest bitmap jammed in the current row
 	float				line_height;		// total distance from one baseline to the next
 	float				line_descent;		// distance from the baseline to the bottom of all drawing
-	float				line_ascent;		// distance from the baseline to the top of all drawing
 
 	OGL_char_map		char_map;
 	unsigned char *		image_mem;
@@ -224,7 +223,6 @@ void TT_font_info::clear(const string& inPath, float inSize, float inScale)
 
 	line_height = (float) inSize * (float) face->height / (float) face->units_per_EM;
 	line_descent = (float) inSize * (float) -face->descender / (float) face->units_per_EM;
-	line_ascent = (float) inSize * (float) face->ascender / (float) face->units_per_EM;
 
 }
 
@@ -432,84 +430,10 @@ float GUI_MeasureRange(int inFontID, const char * inStart, const char * inEnd)
 	return str_width;
 }
 
-int GUI_FitForward(int inFontID, const char* inStart, const char* inEnd,float width)
-{
-	if(inStart == inEnd) return 0;
-	TT_font_info * f = TT_establish_font(inFontID);
-	float so_far = 0.0;
-	const UTF8 * p = (const UTF8 *) inStart;
-	const UTF8 * e = (const UTF8 *) inEnd;
-	while(p < e)
-	{
-		UTF32 c = UTF8_decode(p);
-		so_far += f->require_char(c,1.0f);
-		if(so_far > width)
-			break;
-		p=UTF8_next(p, (const UTF8 *)inEnd);
-	}
-	return (const char *) p - inStart;
-}
-
-int GUI_FitReverse(int inFontID, const char* inStart, const char* inEnd,float width)
-{
-	if(inStart == inEnd) return 0;
-	TT_font_info * f = TT_establish_font(inFontID);
-	float so_far = 0.0;
-	const UTF8 * s = (const UTF8 *) inStart;
-	const UTF8 * e = (const UTF8 *) inEnd;
-	if(s== e) return 0;
-	--e;
-	e = UTF8_align(e);
-	int ct = 0;
-	while(e >= s)
-	{
-		UTF32 c = UTF8_decode(e);
-		so_far += f->require_char(c,1.0f);
-		if(so_far > width)
-			break;
-		e = UTF8_prev(e);
-		++ct;
-	}
-	return ct;
-}
-
 float	GUI_GetLineHeight(int inFontID)
 {
 	TT_font_info * f = TT_establish_font(inFontID);
 	return f->line_height;
-}
-
-float	GUI_GetLineDescent(int inFontID)
-{
-	TT_font_info * f = TT_establish_font(inFontID);
-	return f->line_descent;
-}
-
-float	GUI_GetLineAscent(int inFontID)
-{
-	TT_font_info * f = TT_establish_font(inFontID);
-	return f->line_ascent;
-}
-
-void	GUI_TruncateText(
-			string& ioText,
-			int								inFontID,
-			float							inSpace
-		)
-{
-	if (ioText.empty()) return;
-
-	int chars = GUI_FitForward(inFontID, ioText.data(), ioText.data() + ioText.size(), inSpace);
-	if (chars == ioText.length()) return;
-	if (chars < 0) { ioText.clear(); return; }
-	if (chars > 2)
-		ioText.erase(chars + 1);   // dont cut too much, three dots are narrower than two letters
-	else
-		ioText.erase(chars);
-	if (ioText.length() > 0)	ioText[ioText.length() - 1] = '.';
-	if (ioText.length() > 1)	ioText[ioText.length() - 2] = '.';
-	if (ioText.length() > 2)	ioText[ioText.length() - 3] = '.';
-
 }
 
 void	GUI_FontDraw(

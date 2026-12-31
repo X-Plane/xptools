@@ -53,7 +53,7 @@
 
 `WED_DocumentWindow` creates `WED_MapPane` and hands it the document's resolver, archive and library adapter. It also creates `WED_MapPreviewWindow`, the separate 3D window. `WED_MapPane` owns:
 
-- `WED_Map`: the canvas. It is a `GUI_Pane` and a `WED_MapZoomerNew` at once (and still a `GUI_ScrollerPaneContent`, which nobody uses). It is the only pane in the document window and always fills it, so the window deletes it with its panes, after `WED_MapPane`.
+- `WED_Map`: the canvas. It is a `GUI_Pane` and a `WED_MapZoomerNew` at once. It is the only pane in the document window and always fills it, so the window deletes it with its panes, after `WED_MapPane`.
   - It needs its size before the first zoom, as a zoom divides by it: a new pane is 0, 0, 0, 0. `SetPixelBounds` ignores a size without width or height. Test: `mapWithoutScroller`.
 - Every layer and every tool (it deletes them in its destructor).
 - `WED_MapFrame`: the Qt widgets round the map, see [below](#widgets-round-the-map-wed_mapframe). `SetCurrentTool` is the one way to change the tool, for buttons, letters, the library and the MCP server. For the tool that is current already it drops what that had begun (`KillOperation`), as a click on its button should.

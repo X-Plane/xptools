@@ -41,7 +41,4 @@ void	GUI_LineWidth(float w);
 void	GUI_PointSize(float s);
 void	GUI_LineStipple(int factor, unsigned short pattern);
 
-// Averages an RGBA image of GUI_ToDevice(w) x GUI_ToDevice(h) pixels down to w x h.
-void	GUI_AverageToLogical(const vector<unsigned char>& inDevice, int w, int h, vector<unsigned char>& outLogical);
-
 #endif /* GUI_PIXELSCALE_H */

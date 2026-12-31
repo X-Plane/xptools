@@ -701,11 +701,6 @@ the document is closed. The code for that in the old pane (`tce/*` in the prefs)
 something else or closing the document: with the panel in a larger place it stays as small as it was. A "fit" command would do.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#wedtce-where-it-really-differs-from-wedmap).
 
-### GUI → WED layering violations
-`GUI/GUI_TextTable.cpp` includes `WED_UIDefs.h`, `WED_ToolUtils.h`, `WED_Sign_Editor.h`,
-`WED_Line_Selector.h`, `WED_Road_Selector.h`. Nothing in WED uses that class any more. Goes away with it.
-See [wed-design-principles.md](knowledge/wed-design-principles.md#8-wed-is-strictly-layered-on-top-of-gui).
-
 ### Reverse and Rotate work twice if a polygon and its ring are both selected
 `IterateDoReverse` and `IterateDoRotate` (`src/WEDWindows/WED_GroupCommands.cpp`) run for each selected object, and a polygon passes them on to its rings. So Reverse then does nothing, and Rotate goes two steps.
 Nothing is lost, and it can be undone. Found by reading, 2026-12-25. Fix: skip objects with a selected ancestor (`Iterate_HasSelectedParent`).

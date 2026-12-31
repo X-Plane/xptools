@@ -271,18 +271,6 @@ int			WED_TCE::ScrollWheel(int x, int y, int dist, int axis)
 	return 1;
 }
 
-void		WED_TCE::ScrollH(float xOffset)
-{
-	mFit = false;
-	WED_MapZoomerNew::ScrollH(xOffset);
-}
-
-void		WED_TCE::ScrollV(float yOffset)
-{
-	mFit = false;
-	WED_MapZoomerNew::ScrollV(yOffset);
-}
-
 void		WED_TCE::ReceiveMessage(
 							GUI_Broadcaster *		inSrc,
 							intptr_t				inMsg,

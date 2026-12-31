@@ -114,7 +114,6 @@ Installer			Discontinued early installer code
 Interfaces			Abstract Interfaces for WED
 MeshTool			MeshTool
 Network				Networking Utils
-OGLE				OpenGL text Editor - text editing middleware
 Obj				OBJlib (OBJ read/write code)
 ObjEdit				Discontinued OBJ texturing utility
 OneOffs				Misc Command-line tools

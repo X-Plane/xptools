@@ -58,8 +58,6 @@ int	GUI_GetTextureResource(
 			int					flags,
 			GUI_TexPosition_t *	out_metrics);	// can be null
 
-int		GUI_GetImageResourceWidth(const char * in_resource);
-int		GUI_GetImageResourceHeight(const char * in_resource);
 int		GUI_GetImageResourceSize(const char * in_resource, int dims[2]);
 
 

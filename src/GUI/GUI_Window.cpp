@@ -294,52 +294,6 @@ void			GUI_Window::GLDraw(void)
 	InternalDraw(&mState);
 	glDisable(GL_SCISSOR_TEST);
 	if (mDrawnAt == std::chrono::steady_clock::time_point()) mDrawnAt = std::chrono::steady_clock::now();
-
-	if (mCapture)
-	{
-		// Read the back buffer before the platform code swaps it.
-		CaptureFunc cb;
-		cb.swap(mCapture);
-		const int dw = GUI_ToDevice(w);
-		const int dh = GUI_ToDevice(h);
-		vector<unsigned char> rgba((size_t) dw * dh * 4);
-		GLint fbo = 0;
-		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
-		glReadBuffer(fbo ? GL_COLOR_ATTACHMENT0 : GL_BACK);
-		glPixelStorei(GL_PACK_ALIGNMENT, 1);
-		int rw = dw, rh = dh;
-		if (fbo)
-		{
-			// Qt may have rounded its size to one pixel less than GUI_ToDevice.
-			GLint tex = 0;
-			glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &tex);
-			mState.BindTex(tex, 0);
-			glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &rw);
-			glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &rh);
-			mState.BindTex(0, 0);
-			rw = max(1, min(rw, dw));
-			rh = max(1, min(rh, dh));
-		}
-		glPixelStorei(GL_PACK_ROW_LENGTH, dw);
-		glReadPixels(0, 0, rw, rh, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
-		glPixelStorei(GL_PACK_ROW_LENGTH, 0);
-		for (int y = 0; y < dh; ++y)		// what is missing gets the colour of the edge
-			for (int x = (y < rh ? rw : 0); x < dw; ++x)
-				memcpy(&rgba[((size_t) y * dw + x) * 4], &rgba[((size_t) min(y, rh - 1) * dw + min(x, rw - 1)) * 4], 4);
-		if (dw != w || dh != h)
-		{
-			vector<unsigned char> device;
-			device.swap(rgba);
-			GUI_AverageToLogical(device, w, h, rgba);
-		}
-		cb(w, h, rgba);
-	}
-}
-
-void		GUI_Window::RequestCapture(CaptureFunc cb)
-{
-	mCapture = cb;
-	Refresh();
 }
 
 void		GUI_Window::SynthMouse(int kind, int x, int y, int button)

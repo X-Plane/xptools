@@ -64,10 +64,8 @@ named `Map_HandleCommand` / `Map_CanHandleCommand`, and the only caller is the `
 of `WED_DocumentWindow`'s switch. That is why View-menu commands work while the property table
 has focus. The texture editor has no commands.
 
-### WED's own text fields take Cut/Copy/Paste/Clear/Select All, but not Undo
-When a `GUI_TextField` has focus (editing one of the map's tool options), it handles
-`gui_Cut/Copy/Paste/Clear/SelectAll` itself. `gui_Undo` falls through to the document window, so
-Cmd/Ctrl-Z during a cell edit undoes the last **document** command. The Edit menu's "Clear" item
+### Delete is a key of the document window, not a shortcut
+The Edit menu's "Clear" item
 deliberately has no Delete-key shortcut (see the comment in `kEditMenu`). Delete/Backspace is
 caught in `WED_DocumentWindow::HandleKeyPress` instead, after `Map_KeyPress` gets first try, and
 re-dispatched as `gui_Clear` so that `PreCommandNotification` hooks still run. That is only for keys that WED's OpenGL area gets: with
@@ -235,8 +233,7 @@ On all platforms a pick or shortcut arrives as `GUI_Window::MenuPicked` and goes
 mark and label come from `GUI_Window::MenuQuery` on the same window (the start window has its own, and both ask `GUI_Application::MenuQuery`), when a menu opens and again before a command runs. About, Preferences
 and Quit go to the app instead. See [gui-framework.md](gui-framework.md#qt-menus-xmenumodelh-xqtmenusqth).
 
-Dispatch starts at the focused leaf of that window's commander chain and walks up: text field →
-`GUI_TextTable` → `WED_DocumentWindow` → `WED_Application`
+Dispatch starts at the focused leaf of that window's commander chain and walks up: `GUI_QtFocus` or the map → `WED_DocumentWindow` → `WED_Application`
 → `GUI_Application`. If the root's defer level is above 0, `DispatchHandleCommand` queues the
 command and returns. Otherwise, before the walk, it calls every registered
 `GUI_Commander_Notifiable::PreCommandNotification`. In practice, document commands live in the big switch in
@@ -478,19 +475,8 @@ A `QTreeView` over that model, in a dock panel above the properties. `FromPrefs`
 - If the user has put it behind another tab, the tree is hidden: `raise()` its panel before you give it the focus.
 - `Select` can end with the window gone (moderator mode runs commands), so look at `XWinQtImpl::owner` before you touch a member after that. The view lives longer than the panel; its `on_select` checks a `QPointer`.
 
-### Cell editors (sign editor, line and road selectors)
-`GUI_TextTable::CreateEdit` (in the **GUI** layer) directly constructs `WED_Sign_Editor`
-(`gui_Cell_TaxiText`), `WED_Road_Selector` (`gui_Cell_RoadType`), and, under `#if WED`,
-`WED_Line_Selector` (`gui_Cell_LineEnumSet`). All are `GUI_EditorInsert` subclasses. This is a
-layering inversion: `GUI/` depends on `WEDWindows/`, so the GUI text table can't be linked without
-them. Only the WED target builds `GUI_TextTable.cpp`. Each editor is parented to a full-window
-`GUI_MouseCatcher`, so clicking outside ends the edit. When `SetData` returns false, the code falls
-back to a plain `GUI_TextField`. That happens when `WED_Sign_Parser` rejects the sign code, or when
-the current value is missing from the line dictionary. So a malformed sign string is edited as raw
-text. Results come back through `GetData` → `AcceptEdit`. Enum and enum-set cells without a custom
-editor use `PopupMenuDynamic`.
-
-**Signs without a UI are in `WED_SignModel.h`:** `sign_data` (code to glyphs and back, widths, hit tests) and `sign_edit` (an edit: side, selection, colour, and where a separator may go). The map, `WED_DoMowGrass` and the old editor use them; new code should too, and not `WED_Sign_Editor.h`.
+### Taxi signs without a UI (`WED_SignModel.h`)
+`WED_SignModel.h` has `sign_data` (code to glyphs and back, widths, hit tests) and `sign_edit` (an edit: side, selection, colour, and where a separator may go). The map, `WED_DoMowGrass`, `WED_SignPicture` and `WED_SignWidget` use them.
 - `from_code` followed by `to_code` can write a sign differently: `{@R,no-entry}` becomes `{no-entry,@R}`, and separators at an end, in pairs or at a change of colour go without an error. So only write a code back if the user has changed something.
 - `from_code` leaves the sign as it was if it returns false. `sign_edit::Insert` doesn't look if the colour is legal for the glyph (`parser_is_color_legal`), and it lets two separators stand side by side.
 
@@ -572,7 +558,7 @@ target). This recipe has not been build-tested.
 ## Connections to Other Systems
 
 - [wed-mcp.md](wed-mcp.md): the MCP server runs menu commands by name through the same focus chain (`FocusChain(1)` on the document window, then `gApplication->DispatchHandleCommand`).
-- [gui-framework.md](gui-framework.md): dock panels, strip and `GUI_QtFocus`, `GUI_Commander` (focus chain, defer), `GUI_Application`/`GUI_Window` menu plumbing, `GUI_TextTable`, `GUI_Broadcaster` lifetime semantics.
+- [gui-framework.md](gui-framework.md): dock panels, strip and `GUI_QtFocus`, `GUI_Commander` (focus chain, defer), `GUI_Application`/`GUI_Window` menu plumbing, `GUI_Broadcaster` lifetime semantics.
 - [wed-core-services.md](wed-core-services.md): `WED_Document` lifetime (`TryClose`, prefs messages), `msg_*` ids, `WED_PackageMgr`, `WED_LibraryMgr`, `WED_ResourceMgr`.
 - [wed-object-model.md](wed-object-model.md): `WED_UndoMgr` and command nesting, `WED_Select` as persistent state, change-mask bits.
 - [wed-entities.md](wed-entities.md): `IPropertyObject` / `PropertyInfo_t`, `WED_PropertyHelper` (including the `SetUnion` aggregates), and the entity property names the panes bind to (`Locked`/`Hidden`/`Name`, `.`-prefixed hidden props, airport metadata).
