@@ -176,7 +176,6 @@ protected:
 		if (IsSecondButton(e)) return;
 		Begin(e);
 		WED_EditView::mouseDoubleClickEvent(e);
-		if (WED_PopupEditor * popup = dynamic_cast<WED_PopupEditor *>(WED_GetCellEditor(this))) popup->Clicked(e->globalPosition(), e->timestamp());		// a third click does nothing
 	}
 	void	mouseMoveEvent(QMouseEvent * e) override
 	{

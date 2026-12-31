@@ -654,7 +654,7 @@ and the action behind a button; reading and checking the stored layout; Restore 
 | `OldSplit` | older versions read those two prefs | when the maintainer decides so |
 | `WED_EditView`: applies to all, holds back Qt while a question is open, repeats a lost release | Qt saves at Return from the event loop, and WED's writes can ask | no |
 | `WED_PopupEditor`, `WED_SignWidget` | an editor of Qt has the size of its cell; no widget of Qt edits signs | no |
-| `ChoiceBox`: when a list opens, and that it stays after a double click | a box in a table opens only at a second click in Qt | when one accepts that |
+| `ChoiceBox`: when a list opens | a box in a table opens only at a second click in Qt | when one accepts that |
 | `LibraryModel` lists a folder when it is opened; one picture for up to four icons | speed; a cell of Qt has one icon | stays |
 | `Rebuild` keeps open folders, selection and position | the model is filled again | stays |
 

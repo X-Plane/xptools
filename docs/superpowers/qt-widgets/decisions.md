@@ -1594,8 +1594,9 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **To try on Windows and a Mac:** a click on the cell while its popup is open, a double click on the cell, and Alt+Tab with something ticked.
 - **Reverse:** `WED_PopupEditor`, `TickList` and `MakeTicks` in `WED_PropertyDelegate.qt.cpp`.
 
-## 161. The second press of a double click doesn't close a list (2026-12-28, fixes for Windows)
+## 161. Taken back: the second press of a double click doesn't close a list (2026-12-28, fixes for Windows)
 
+- **Taken back on 2026-12-31:** WED's combo boxes behave as those of Qt, and need no code for it (`WED_SecondClick`, 110 lines). The second click closes the list or the popup again. It picks nothing, also where the list covers the cell: Qt's box ignores a release that comes soon after the press that has opened it.
 - **Question:** with the styles of Windows a list opens below its cell. The second press of a double click is then beside the list, and Qt closes it, so list and box were gone again at once. Elsewhere the list can cover the cell, and stays.
 - **Options:** open the list only after the double click time; ask the style to put the list over the cell; drop that press.
 - **Choice:** the last one: a press on the box within the double click time after the click that opened the list does nothing, nor does its release. A later one closes the list, as in every combo box.
@@ -2150,7 +2151,7 @@ Decision 210 adds the file that WED may not replace.
 - **Why 20:** about 480 high with pictures of lines, so there is room below or above any cell on a screen of 1200 with a panel. On a lower one the list can cover the cell, but stays on the screen.
 - **Windows and the Mac:** they have their own styles, not Fusion. Those of Windows answer 0 already, so there only the 10 rows become 20. The Mac's answers 1 and shows a menu over the box, as each Mac program does, and Qt knows how much room the Dock leaves. That stays.
 - **Not chosen:** a style sheet with `combobox-popup: 0`, as a style sheet changes how the box is drawn; a smaller maximum height for the menu, as its place would still be a guess on Wayland.
-- **`WED_SecondClick` stays:** the second press of a double click now comes beside the list, where Qt closes it, and decision 161 wants it open. On the Mac, and where there is no room, the list still covers the cell.
+- **A double click** closes the list again, as its second press comes beside it (161). On the Mac, and where there is no room, the list still covers the cell.
 - **Who notices:** on Linux lists no longer lie over their box, have a scroll bar instead of arrows, and mark the current choice by its color only, without a check mark.
 - **Reverse:** `XQtStyle::styleHint`, and `setMaxVisibleItems` in `MakeChoices` and `WED_LibraryPanel`.
 

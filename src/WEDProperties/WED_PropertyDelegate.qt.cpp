@@ -2,7 +2,6 @@
 #include "WED_DialogUtils.qt.h"
 #include "WED_EnumSystem.h"
 #include "WED_PropertyModel.qt.h"
-#include "WED_SecondClick.qt.h"
 #include "WED_SignWidget.qt.h"
 #include "WED_Thing.h"
 #include "XWin.h"
@@ -50,7 +49,7 @@ static bool	IsSystemTab(const QKeyEvent * e)	{ return IsTab(e) && e->modifiers()
  * EDITOR IN A POPUP
  ************************************************************************************************************/
 
-WED_PopupEditor::WED_PopupEditor(QWidget * parent, QWidget * content) : QWidget(parent), mFrame(new QFrame(this, Qt::Popup)), mContent(content), mSecondClick(new WED_SecondClick(this, mFrame))
+WED_PopupEditor::WED_PopupEditor(QWidget * parent, QWidget * content) : QWidget(parent), mFrame(new QFrame(this, Qt::Popup)), mContent(content)
 {
 	// The frame is a child of this, so for Qt the focus stays within the editor when the popup gets it
 	setFocusPolicy(Qt::StrongFocus);
@@ -99,11 +98,6 @@ void	WED_PopupEditor::End(bool save)
 	Close();
 	mEnding = true;
 	QMetaObject::invokeMethod(this, [this, save] { if (std::exchange(mEnding, false) && on_end) on_end(save); }, Qt::QueuedConnection);
-}
-
-void	WED_PopupEditor::Clicked(const QPointF& at, quint64 time)
-{
-	mSecondClick->Clicked(at, time);
 }
 
 bool	WED_PopupEditor::eventFilter(QObject * from, QEvent * e)
@@ -211,7 +205,6 @@ public:
 	{
 		view()->window()->installEventFilter(this);				// Qt has no signal for a list that is closed
 		view()->installEventFilter(this);						// before Qt's own filter
-		new WED_SecondClick(this, view()->window());
 		connect(this, &QComboBox::activated, this, [this]
 		{
 			if (!std::exchange(mListed, false)) return;			// a key, with the list closed
@@ -773,12 +766,10 @@ void	WED_PropertyView::Clicked(const QModelIndex& at)
 		return;
 	}
 	edit(at);
-	if (WED_PopupEditor * popup = dynamic_cast<WED_PopupEditor *>(indexWidget(at))) popup->Clicked(mReleasedAt, mReleasedTime);
 	if (QComboBox * box = qobject_cast<QComboBox *>(WED_GetCellEditor(this)))
 	{
-		// As if the click had been on the box, so WED_SecondClick knows of it. With showPopup the second click of a double click would close the list, or pick from it if it covers the cell.
+		// As if the click had been on the box. After showPopup the second click of a double click would pick from the list if that covers the cell.
 		QMouseEvent press(QEvent::MouseButtonPress, box->mapFromGlobal(mReleasedAt), mReleasedAt, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
-		press.setTimestamp(mReleasedTime);
 		QCoreApplication::sendEvent(box, &press);
 	}
 }
@@ -879,7 +870,6 @@ void	WED_PropertyView::mouseDoubleClickEvent(QMouseEvent * e)
 void	WED_PropertyView::mouseReleaseEvent(QMouseEvent * e)
 {
 	mReleasedAt = e->globalPosition();
-	mReleasedTime = e->timestamp();
 	mReleasedForAll = IsForAll(e);
 	WED_EditView::mouseReleaseEvent(e);
 }

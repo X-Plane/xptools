@@ -22994,7 +22994,7 @@ private Q_SLOTS:
 
 		// Each way in opens the list and changes nothing, nor does each way out without a choice
 		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
-		for (const char * in : { "click", "double click", "F2", "letter", "Space" })
+		for (const char * in : { "click", "F2", "letter", "Space" })
 			for (const char * out : { "Escape", "outside", "Return" })
 			{
 				const QByteArray what = QByteArray(in) + ", " + out;
@@ -23002,11 +23002,10 @@ private Q_SLOTS:
 				{
 					t.At("Surface", runway);						// scrolls
 					t.table->setFocus();
-					if (!QByteArray(in).endsWith("click")) t.table->setCurrentIndex(t.Find("Surface", runway));
+					if (in != string("click")) t.table->setCurrentIndex(t.Find("Surface", runway));
 					QVERIFY2(t.Lists([&]
 					{
 						if (in == string("click"))				t.Cell("Surface", runway);
-						else if (in == string("double click"))	t.DoubleClick("Surface", runway);
 						else if (in == string("F2"))			t.Key(APL ? Qt::Key_Return : Qt::Key_F2);
 						else if (in == string("letter"))		t.Key(Qt::Key_C);
 						else									t.Key(Qt::Key_Space);
@@ -25057,22 +25056,25 @@ private Q_SLOTS:
 		// Several lines, or one on only some sides: none of them is the chosen one, and a look changes nothing. A double click takes none by accident.
 		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
 		for (int c : { mixed, marked })
-			for (bool twice : { false, true })
-				QCOMPARE(NewSteps(doc, [&]
-				{
-					QVERIFY(t.Lists([&]
-					{
-						if (twice)	t.DoubleClick(name, c);
-						else		t.Cell(name, c);
-					}));
-					QCOMPARE(t.Box()->currentIndex(), -1);
-					QCOMPARE(t.Box()->placeholderText(), QString(c == mixed ? "Solid Yellow, Broken Yellow" : "Solid Yellow"));
-					QCOMPARE(t.Box()->geometry(), t.table->visualRect(t.Find(name, c)));
-					QCOMPARE(t.Box()->itemText(0), QString("None"));
-					QVERIFY(t.Box()->itemIcon(0).isNull() && !t.Box()->itemIcon(1).isNull());
-					t.ListKey(Qt::Key_Escape);
-					QVERIFY(t.IsClosed());
-				}), none);
+		{
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				QVERIFY(t.Lists([&] { t.Cell(name, c); }));
+				QCOMPARE(t.Box()->currentIndex(), -1);
+				QCOMPARE(t.Box()->placeholderText(), QString(c == mixed ? "Solid Yellow, Broken Yellow" : "Solid Yellow"));
+				QCOMPARE(t.Box()->geometry(), t.table->visualRect(t.Find(name, c)));
+				QCOMPARE(t.Box()->itemText(0), QString("None"));
+				QVERIFY(t.Box()->itemIcon(0).isNull() && !t.Box()->itemIcon(1).isNull());
+				t.ListKey(Qt::Key_Escape);
+				QVERIFY(t.IsClosed());
+			}), none);
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				t.DoubleClick(name, c);
+				if (t.List()) t.ListKey(Qt::Key_Escape);		// as on the Mac, where it covers the cell
+				QVERIFY(t.IsClosed());
+			}), none);
+		}
 		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
 
 		// The line that some sides have already goes to all
@@ -25663,7 +25665,7 @@ private Q_SLOTS:
 
 		// Each way in opens it, ticks nothing, and the key that did it does nothing more while it is held. The first row is the current one.
 		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
-		for (const char * in : { "click", "double click", "F2", "letter", "Space", "Tab", "input method" })
+		for (const char * in : { "click", "F2", "letter", "Space", "Tab", "input method" })
 		{
 			const QString how = in;
 			QCOMPARE(NewSteps(doc, [&]
@@ -25678,7 +25680,6 @@ private Q_SLOTS:
 				QVERIFY2(t.Pops([&]
 				{
 					if (how == "click")					t.Cell(name);
-					else if (how == "double click")		t.DoubleClick(name);
 					else if (how == "Tab")				t.table->setCurrentIndex(t.Find(name)), t.table->edit(t.Find(name));		// as Qt does it for Tab
 					else if (how == "input method")		t.Compose("", "d");
 					else								key(QEvent::KeyPress, code, typed);
@@ -26164,87 +26165,6 @@ private Q_SLOTS:
 			popup->show();
 			QTRY_COMPARE(QGuiApplication::focusWindow(), window.windowHandle());
 		}
-	}
-
-	void popupStaysAtDoubleClick_data()
-	{
-		QTest::addColumn<QString>("kind");
-		QTest::addColumn<QString>("second");
-		for (const char * kind : { "list of the style", "list below the box", "set" })
-			for (const char * second : { "held", "handled late", "pressed late", "opened by a key", "no times", "elsewhere" }) QTest::addRow("%s, %s", kind, second) << kind << second;
-	}
-	// The second press of a double click comes to the popup that the first click has opened, as with a real mouse. It does nothing, but a later click closes the popup.
-	// What counts is when the user pressed: a slow machine handles that press much later.
-	void popupStaysAtDoubleClick()
-	{
-		QFETCH(QString, kind);
-		QFETCH(QString, second);
-		Doc doc;
-		SETS(doc);
-		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
-		const bool set = kind == "set", by_key = second.startsWith("opened"), late = second == "pressed late", timeless = second == "no times", elsewhere = second == "elsewhere";
-		const string name = set ? "Exclusions" : "Surface";
-		SelectThings(doc, { set ? "Zone" : "09/27" });
-		std::unique_ptr<QStyle> windows(QStyleFactory::create("Windows"));		// has the list below the box on all systems
-		QVERIFY(windows);
-		PropertyTable t(doc, QSize(600, 600));
-		SHOW(t);
-		const QPoint at = t.At(name);
-		const ulong interval = QApplication::doubleClickInterval(), time = timeless ? 0 : t.NextTime();
-		t.table->setCurrentIndex(t.Find(name));
-		t.table->setFocus();
-		if (kind == "list below the box")
-		{
-			t.table->edit(t.Find(name));
-			QVERIFY(t.Box());
-			t.Box()->setStyle(windows.get());
-		}
-		const auto back = qScopeGuard([] { QApplication::setDoubleClickInterval(-1); });		// that of the system
-		const auto open = [&]
-		{
-			if (!by_key)		t.Click(at, time);
-			else if (t.Box())	t.Box()->showPopup();
-			else				t.Key(APL ? Qt::Key_Return : Qt::Key_F2);
-		};
-		QCOMPARE(NewSteps(doc, [&]
-		{
-			if (by_key && !t.Box())								// before it a click that isn't meant
-			{
-				const auto click = [&] { t.Click(at, time); };
-				QVERIFY(set ? t.Pops(click) : t.Lists(click));
-				t.ListKey(Qt::Key_Escape);
-				QTRY_VERIFY(t.IsClosed());
-			}
-			QElapsedTimer since;
-			since.start();
-			QVERIFY(set ? t.Pops(open) : t.Lists(open));
-			const bool covers = t.List()->geometry().contains(t.window.mapToGlobal(at));		// then a later click picks what is there
-			if (kind == "list below the box") QVERIFY(!covers);
-			if (second == "handled late") QTest::qWait(int(interval) + 100);
-			if (!late && !by_key && !elsewhere)
-			{
-				const QByteArray when = QString("the second press came %1 ms after the first click, the interval is %2 ms").arg(since.elapsed()).arg(interval).toUtf8();
-				if (timeless)
-				{
-					qInfo("%s", when.constData());
-					QApplication::setDoubleClickInterval(60000);		// WED's own clock counts, and a slow machine takes longer than the real interval to get here
-				}
-				t.Button(QEvent::MouseButtonPress, at, timeless ? 0 : time + 50);
-				if (second == "held") QTest::qWait(int(interval) + 50);
-				QVERIFY2(t.List(), when.constData());
-				t.Button(QEvent::MouseButtonRelease, at, timeless ? 0 : time + 50 + (second == "held" ? interval + 50 : 0));
-				QTest::qWait(50);
-				QVERIFY2(t.List() && WED_GetCellEditor(t.table), when.constData());
-				QApplication::setDoubleClickInterval(-1);
-			}
-			if (timeless) QTest::qWait(int(interval) + 50);
-			if (covers)	t.ListKey(Qt::Key_Escape);
-			else		t.Click(elsewhere ? at + QPoint(QGuiApplication::styleHints()->mouseDoubleClickDistance() + 1, 0) : at, timeless ? 0 : by_key || elsewhere ? time + 100 : time + 2 * interval + 100);
-			QVERIFY(t.IsClosed());
-			QTest::qWait(50);
-			QVERIFY(t.IsClosed());								// and isn't opened again by that click
-		}), QStringList());
-		QTest::lastMouseTimestamp = int(t.NextTime());
 	}
 
 	// Windows rolls lists out in 150 ms, and a key or a click would go elsewhere in that time. In Qt's plain style of Windows, as on Linux only that has it.
