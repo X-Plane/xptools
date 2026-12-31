@@ -73,7 +73,7 @@ WED_ToolOption::WED_ToolOption(QWidget * parent, IPropertyObject * tool, int ind
 		mLabel->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
 		row->addWidget(mLabel);
 		const bool popup = mInfo.prop_kind == prop_TaxiSign || (mInfo.prop_kind == prop_EnumSet && !mInfo.exclusive);		// have no editor here yet
-		if (!popup) mControl = WED_PropertyDelegate::MakeEditor(this, tool, cell, [this](bool) { if (!mClosing) LeaveLater(); });
+		if (!popup) mControl = WED_PropertyDelegate::MakeEditor(this, tool, cell, [this](bool picked) { if (picked) LeaveLater(); });		// not after a click outside of the list: that can be on another field
 		mList = qobject_cast<QComboBox *>(mControl);
 		mField = qobject_cast<QLineEdit *>(mControl);
 		if (!mControl) mControl = mButton = new QToolButton(this);
@@ -83,6 +83,7 @@ WED_ToolOption::WED_ToolOption(QWidget * parent, IPropertyObject * tool, int ind
 	mControl->installEventFilter(this);
 	if (mList)
 	{
+		mList->view()->installEventFilter(this);			// has the keys while the list is open
 		mList->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
 		// Not activated: that comes only from the mouse and keys, not from a screen reader. This one comes just before it.
 		connect(mList, &QComboBox::currentIndexChanged, this, &WED_ToolOption::Save);
@@ -234,10 +235,7 @@ void	WED_ToolOption::EndEdit(bool save)
 
 void	WED_ToolOption::CloseList(void)
 {
-	if (!mList || !mList->view()->isVisible()) return;
-	mClosing = true;
-	mList->view()->window()->hide();						// as in WED_EndCellEdit. The box tells of it from the event loop, before this:
-	QMetaObject::invokeMethod(this, [this] { mClosing = false; }, Qt::QueuedConnection);
+	if (mList) mList->view()->window()->hide();				// as in WED_EndCellEdit
 }
 
 /************************************************************************************************************
@@ -276,6 +274,11 @@ void	WED_ToolOption::keyPressEvent(QKeyEvent * e)
 
 bool	WED_ToolOption::eventFilter(QObject * control, QEvent * e)
 {
+	if (control != mControl)								// the open list. Qt closes it at Escape.
+	{
+		if (e->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(e)->matches(QKeySequence::Cancel)) LeaveLater();
+		return false;
+	}
 	switch (e->type()) {
 	case QEvent::MouseButtonRelease:
 		mByMouse = true;

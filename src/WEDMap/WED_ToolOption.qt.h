@@ -59,7 +59,6 @@ private:
 	QString				mShown;					// in the field, before anything was typed
 	bool				mBusy = false;			// a value is on its way, to the tool or from it
 	bool				mByMouse = false;		// the click on the check box
-	bool				mClosing = false;		// the list, and not by the user
 	bool				mLeaving = false;		// on_leave is in the queue
 };
 

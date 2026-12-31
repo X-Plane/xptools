@@ -23981,6 +23981,23 @@ private Q_SLOTS:
 		QCOMPARE(o.Box()->currentText(), QString("Transparent, with a long name"));
 	}
 
+	void optionListClosedByAClick()							// outside of it. What was clicked keeps the keyboard.
+	{
+		NEED_POPUPS();
+		OptionWindow o("Surface");
+		o.option->on_leave = [&] { ++o.leaves; o.window.setFocus(); };		// as if the window were the map
+		OPTION(o);
+		o.Box()->setFocus();
+		QVERIFY(o.Opens());
+		o.Click(o.away);
+		QVERIFY(o.IsBack());
+		if (!o.away->hasFocus()) o.Click(o.away);				// on X11 and the Mac the first click only closes the list
+		QTest::qWait(50);
+		QCOMPARE(o.leaves, 0);
+		QVERIFY(o.away->hasFocus());
+		QVERIFY(o.tool.writes == 0 && o.changes == 0);
+	}
+
 	void optionShowsWhatIsNotInTheList()					// and doesn't write another value for it
 	{
 		StOptions tool;
