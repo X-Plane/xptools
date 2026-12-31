@@ -17458,6 +17458,7 @@ private Q_SLOTS:
 		QFETCH(double, height);
 		QFETCH(QString, setup);
 		QFETCH(QString, expected);
+		SetDefaultWindow(1000, 800);							// all rows and empty space below them
 		Doc doc = NewDoc();
 		FILL(doc);
 		QCOMPARE(AddShed(doc), string());
