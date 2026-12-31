@@ -2328,3 +2328,9 @@ Decision 210 adds the file that WED may not replace.
 - **Not chosen:** to close it. That would lose the ticks, or write them at a moment that the user didn't choose.
 - **Whoever changes the tool on purpose** calls `EndEdit(true)` first, as for a field.
 - **Reverse:** compare the choices in `Sync`, and call `EndEdit`.
+
+## 374. What is ticked in a popup counts if its option is hidden (2026-12-31, part 10, task 4)
+
+- **Question:** the option, or a row of a tool bar with it, can be hidden while the popup is open, for example when another tool is chosen. The popup closes then. What about the ticks?
+- **Choice:** they are written, from the event loop, as Qt saves a text field that is hidden. If the option is deleted right away, or disabled, nothing is written.
+- **Reverse:** `EndTyping(false)` in `WED_ToolOption::hideEvent`.

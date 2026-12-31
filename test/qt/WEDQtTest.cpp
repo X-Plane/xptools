@@ -24019,7 +24019,13 @@ private:
 		static void	Tick(int row)
 		{
 			QListWidget * list = In<QListWidget>();
-			QTest::mouseClick(List()->windowHandle(), Qt::LeftButton, Qt::NoModifier, list->viewport()->mapTo(List(), list->visualItemRect(list->item(row)).center()));
+			QStyleOptionViewItem item;
+			item.initFrom(list);
+			item.widget = list;
+			item.rect = list->visualItemRect(list->item(row));
+			item.features |= QStyleOptionViewItem::HasCheckIndicator;
+			const QPoint box = list->style()->subElementRect(QStyle::SE_ItemViewItemCheckIndicator, &item, list).center();	// a click on the text needn't tick
+			QTest::mouseClick(List()->windowHandle(), Qt::LeftButton, Qt::NoModifier, list->viewport()->mapTo(List(), box));
 		}
 		[[nodiscard]] bool	IsBack(void) const	// the keyboard, after a list
 		{

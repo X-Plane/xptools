@@ -263,7 +263,7 @@ void	WED_ToolOption::CloseList(void)
 
 void	WED_ToolOption::OpenPopup(void)
 {
-	if (mPopup || XWin::IsSynthetic() || !CanRead()) return;
+	if (mPopup || mBusy || XWin::IsSynthetic() || !CanRead()) return;
 	WED_PropertyCell cell;
 	Read(cell);
 	QWidget * editor = WED_PropertyDelegate::MakeEditor(mButton, mTool, cell, [this](bool save) { EndTyping(save); });		// a click elsewhere, for example. That can be on another field, so it doesn't leave.
