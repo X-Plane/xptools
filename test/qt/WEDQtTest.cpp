@@ -33301,8 +33301,26 @@ static bool	TakePart(bool run[2], QStringList args[2])
 	return true;
 }
 
+#if APL && !WITH_ASAN
+// In place of QTest's own, see run_wed_tests_here.py, which reads this. macOS writes a report for some crashes only.
+static void	SayWhereItCrashed(int signal)
+{
+	::signal(signal, SIG_DFL);			// it crashes again when we return
+	alarm(10);							// if this hangs
+	static const char head[] = "CRASHED: here\n";
+	write(STDERR_FILENO, head, sizeof(head) - 1);
+	void * frames[70] = { };
+	backtrace_symbols_fd(frames, backtrace(frames, 70), STDERR_FILENO);
+}
+#endif
+
 int main(int argc, char ** argv)
 {
+#if APL && !WITH_ASAN
+	for (int n = 1; n < argc; ++n)
+		if (!strcmp(argv[n], "-nocrashhandler"))
+			for (int s : { SIGSEGV, SIGBUS, SIGILL, SIGTRAP, SIGFPE, SIGABRT }) signal(s, SayWhereItCrashed);
+#endif
 	if (const QTemporaryDir dir; !dir.isValid())	// else the tests, and WED in them, would write into the current folder
 	{
 		fprintf(stderr, "FAIL!  : no temporary folder: %s\n", qPrintable(dir.errorString()));

@@ -21,7 +21,7 @@ LOOK, STOP = [int(s) for s in os.environ.get("SILENCE", "105,135").split(",")]  
 RESTARTS = 15
 OPTIONS = ["-v1"]               # says which test begins. Behind the tests: the program takes a word behind an option for its value.
 if sys.platform == "darwin":
-    OPTIONS.append("-nocrashhandler")       # Qt's own calls lldb, which may ask for a password. macOS writes a report anyway.
+    OPTIONS.append("-nocrashhandler")       # Qt's own calls lldb, which may ask for a password. The program says itself where it was.
 
 interrupted = threading.Event()     # Ctrl+C, for the threads of the parts
 here = threading.local()        # for the thread of a part: its desktop, and what it has said
@@ -89,9 +89,12 @@ def stack_of_running():
         found.append(m[2])
     frames(found[::-1])
 
-def stack_of_crash(since):
-    """From the report that macOS writes, a moment later."""
+def stack_of_crash(since, said):
+    """What the program has said itself, else from the report that macOS writes for some crashes, a moment later."""
     if sys.platform != "darwin":
+        return
+    if said:
+        frames(subprocess.run(["c++filt"], input="\n".join(said), capture_output=True, text=True, timeout=60).stdout.splitlines())
         return
     for _ in range(20):
         new = [f for f in glob.glob(os.path.expanduser("~/Library/Logs/DiagnosticReports/WEDQtTest*.ips")) if os.path.getmtime(f) >= since]
@@ -154,7 +157,7 @@ def run(program, tests, end):
             lines.put(line.decode("utf-8", "surrogateescape").rstrip("\r\n"))
         lines.put(None)
     threading.Thread(target=read, daemon=True).start()
-    entered = set()
+    entered, crashed_at = set(), []
     test, row, finished, crashed, failed, told, stopped, looked, last = None, "", False, False, False, False, False, False, time.monotonic()
     whole, began, rows = "", last, 0
     def add_up():
@@ -198,6 +201,9 @@ def run(program, tests, end):
             row, rows = line[9:], 1
         finished |= line.startswith("********* Finished testing")
         crashed |= line.startswith("CRASHED: ")
+        m = re.match(r"\d+ +\S+ +0x[0-9a-f]+ (.*) \+ \d+$", line)
+        if m and crashed:
+            crashed_at.append(m[1])
         failed |= line.startswith("FAIL!")
         told |= line.startswith("FAIL!") and " takes longer than " in line      # the program's own limit, which ends it
         if time.monotonic() > end or interrupted.is_set():
@@ -210,7 +216,7 @@ def run(program, tests, end):
     if finished and not stopped:
         if crashed or code < 0 or code > 255 or code and not failed:
             say("FAIL!  : the program crashed after its last test, exit code %d" % code)
-            look(stack_of_crash, since)
+            look(stack_of_crash, since, crashed_at)
         missing = [t for t in tests if t.split(":")[0] not in entered]
         if missing:
             say("FAIL!  : NOT RUN, and the program doesn't say so: " + ", ".join(missing))
@@ -225,7 +231,7 @@ def run(program, tests, end):
     else:
         say("%s%s ended the program, exit code %d" % ("HANG: " if told else "FAIL!  : ", current(), code))
         if not told:
-            look(stack_of_crash, since)
+            look(stack_of_crash, since, crashed_at)
     return (test, row), code or 1
 
 def rows_after(program, tests, test, row):
