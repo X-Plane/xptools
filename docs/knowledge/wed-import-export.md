@@ -234,7 +234,7 @@ pack export, and `GATEWAY_IMPORT_MODE` builds skip it.
 (`XESCore/AptDefs.h`), and `WriteAptFile`/`WriteAptFileProcs` (`XESCore/AptIO.cpp`) formats it
 for a version from `get_apt_export_version()`. Import runs the other way:
 `ReadAptFile` → `CheckATCRouting` → `ConvertForward` (upgrades legacy row-10 pavements) →
-`WED_AptImport`. `WED_AptImport` creates the airport, then fixed buckets ("Runways", "Taxiways",
+`WED_AptImport`. It and `WED_ImportOneAptFile` run inside a command, so they show nothing themselves: they return what to tell the user, and who owns the command tells it after the commit or abort. `WED_AptImport` creates the airport, then fixed buckets ("Runways", "Taxiways",
 "Ramp Starts", …), then entities via `Import()`, then the taxi graph. Linear features go
 through `ImportLinearPath`/`ExportLinearPath`. apt.dat cannot express a split bezier, so a split
 node is written as 2–3 co-located rows (curve / segment / curve), and the importer collapses them

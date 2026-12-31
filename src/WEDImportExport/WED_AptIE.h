@@ -34,7 +34,8 @@ class	WED_MapPane;
 class	WED_Airport;
 class	WED_TaxiRoute;
 
-void	WED_AptImport(
+// Returns what to tell the user once no command is open, or nothing.
+string	WED_AptImport(
 				WED_Archive *			archive,
 				WED_Thing *				container,
 				const string&			file_path,		// For logging errors
@@ -63,7 +64,8 @@ int		WED_CanImportApt(IResolver * resolver);
 void	WED_DoImportApt(WED_Document * resolver, WED_Archive * archive, WED_MapPane * pane);
 
 // Given a WED_thing, put airports at file path into it - must be called inside an undo operation!
-void	WED_ImportOneAptFile(
+// Returns the same as WED_AptImport.
+string	WED_ImportOneAptFile(
 				const string&			in_path,
 				WED_Thing *				in_parent,
 				vector<WED_Airport *> *	out_apts = nullptr);

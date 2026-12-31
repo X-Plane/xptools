@@ -8704,6 +8704,58 @@ private Q_SLOTS:
 		QVERIFY(sAlerts.isEmpty() && sQuestions.isEmpty());
 	}
 
+	void aptProblemsAreToldAfterTheImport_data()
+	{
+		QTest::addColumn<bool>("readable");
+		for (const char * from : { "apt.dat", "scenery", "gateway" }) QTest::newRow(from) << true;
+		for (const char * from : { "scenery, no apt.dat", "gateway, no apt.dat" }) QTest::newRow(from) << false;
+	}
+	void aptProblemsAreToldAfterTheImport()								// an alert runs an event loop, and no command may be open then
+	{
+		QFETCH(bool, readable);
+		const QString from = QTest::currentDataTag();
+		if (!HAS_GATEWAY && from.startsWith("gateway")) QSKIP("needs the Gateway");
+		const QByteArray text = readable ? "I\n1100 Version\n\n1 100 0 0 XPRB Problem\n100 45.00 99 0 0.25 0 2 0 09 41.00000000 -071.00000000 0 0 1 0 0 0 27 41.00000000 -070.98000000 0 0 1 0 0 0\n\n99\n" :
+			"Dear reader,\nthis is no apt.dat.\n";
+		QTemporaryDir dir;
+		QDir nav(dir.path());
+		QVERIFY(nav.mkpath("Earth nav data") && nav.cd("Earth nav data"));
+		QFile file(nav.filePath("apt.dat"));
+		QVERIFY(file.open(QIODevice::WriteOnly) && file.write(text) == text.size());
+		file.close();
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; sFolderAnswer.clear(); });
+		Doc doc = NewDoc();
+		const QStringList made = NewSteps(doc, [&]
+		{
+			if (from == "apt.dat")
+			{
+				sFilesAnswer << file.fileName();
+				QPointer<QDialog> dialog = ImportApt(doc);
+				QVERIFY(dialog);
+				ClickRow(dialog, "XPRB");
+				QTest::mouseClick(Button(dialog, "Import"), Qt::LeftButton);
+				QTRY_VERIFY(!dialog);
+			}
+			else if (from.startsWith("scenery"))
+			{
+				sFolderAnswer = dir.path().toStdString();
+				gApplication->MenuPicked(doc.w, wed_ImportScenery);
+			}
+#if HAS_GATEWAY
+			else
+			{
+				string error;
+				QCOMPARE(ImportPacks(doc, { MakePack("XPRB", 95001, FakeGateway::Zip({ { "XPRB.dat", text.toStdString() } })) }, false, error), readable);
+			}
+#endif
+		});
+		QCOMPARE(made.size(), readable ? 1 : 0);
+		QCOMPARE(Airports(doc), readable ? QStringList("XPRB") : QStringList());
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY2(sAlerts[0].contains(readable ? "There were problems during the import" : "Unable to read apt.dat"), qPrintable(sAlerts[0]));
+		QCOMPARE(sAlertsInCommand, QStringList());
+	}
+
 	void aptImportKeepsTypedText()										// the new selection makes new rows in the table of properties
 	{
 		QTemporaryDir dir;

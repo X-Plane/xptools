@@ -2489,3 +2489,10 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
   the rows "margin", "title" and "preview's title" on both systems. In `WEDQtTest` nothing else did.
 - **For the other side:** the typed text stays in its field with the keyboard, and `typedOptionIsUsed` passes without it, so a click into the map, a command or another tool enters it. If that is enough, it can go.
 - **Reverse:** take `dock->setFocusPolicy(Qt::ClickFocus)` out of `XWin::AddPanel`, `focusInEvent` out of `XWinQtDock` and the last lines out of `XWin::MousePanel`; commit f7a01e28d has all of it, with the tests but for those three rows.
+
+## 440. Problems in an apt.dat are told once for each import (2026-12-31, leftovers)
+
+- **Question:** the alert came inside the open command, once for each file. After the command there is one place for it. What if several packs of the Gateway have problems?
+- **Choice:** one alert after the commit, or after the abort if nothing was imported. The text is the same as before and names no airport; `WED_Log.txt` has the details of all.
+- **Not chosen:** the reason that an `apt.dat` can't be read in the text of the Gateway's dialog. It names a temporary file, and the dialog says already that the pack has no airport.
+- **Reverse:** the return values of `WED_AptImport` and `WED_ImportOneAptFile`.

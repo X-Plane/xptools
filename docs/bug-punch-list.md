@@ -231,13 +231,6 @@ From source, 2026-12-29, not tried.
 - A forest of points on a terrain is exported without heights if its `.for` can't be read (`GetFor` in `WED_DSFExport.cpp`).
 - A DSF from an earlier export that is out of date but can't be deleted stays, and is forgotten (`~DSF_export_info_t`). So does an old `apt.dat` if there is no airport any more (`WriteAptFile`).
 
-### The alert about problems in an apt.dat comes while the command is open
-`WED_AptImport` (`src/WEDImportExport/WED_AptIE.cpp`) shows "There were problems during the import" itself, and all its callers have an undo
-command open then: the apt.dat import, the Gateway import, the scenery import and opening a package. From source; seen on 2026-12-26 with a real
-file (KSEA and LOWI), where nothing bad came of it. Alerts inside a command are against the
-[design rules](knowledge/wed-design-principles.md#5-errors-return-values-for-apis-asserts-only-for-programmer-errors), as timers and drawing go on meanwhile.
-Fix direction: return whether there were problems, and let the callers tell it after the commit.
-
 ### A new terrain object loses its "Elevation Mode" when it is opened again
 Seen 2026-12-29 in `WEDQtTest`: made and saved without touching that property, `earth.wed.xml` has `custom_msl="1"`. When it is opened, the value is gone (-1), and the next save leaves it out and says so.
 The constructor of `WED_TerPlacement` starts with `obj_setMSL`, which belongs to the objects (`ObjElevationType`, written as "1"), not with `ter_setMSL` ("set_MSL"). An export after the opening
