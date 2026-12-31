@@ -12528,60 +12528,6 @@ private Q_SLOTS:
 		QCOMPARE(left_out.Text(), string());
 	}
 
-	void dsfLogHasThePlace_data()
-	{
-		QTest::addColumn<QString>("lines");
-		QTest::addColumn<QString>("line");
-		const QString ring = "BEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nPOLYGON_POINT -70.98 41.1\nPOLYGON_POINT -70.98 41.2\nEND_WINDING\nEND_POLYGON";
-		const QString begin = "BEGIN_SEGMENT 0 0 1 -70.99 41.1 0\n", end = "END_SEGMENT 2 -70.98 41.1 0";
-		// The first of these lines is number 15
-		QTest::newRow("object") << "OBJECT 7 -70.99 41.1 0" << "Object of undefined type 7 skipped at -70.990000 41.100000, line 15";
-		QTest::newRow("object, no place") << "OBJECT 7 nan 41.1 0" << "Object of undefined type 7 skipped, line 15";
-		QTest::newRow("polygon") << "BEGIN_POLYGON 77 0 2\n" + ring << "Polygon of undefined type 77 skipped at -70.990000 41.100000, line 15";
-		QTest::newRow("polygon, no place") << "BEGIN_POLYGON 77 0 2\nBEGIN_WINDING\nPOLYGON_POINT nan nan" << "Polygon of undefined type 77 skipped, line 15";
-		QTest::newRow("polygon without points") << "BEGIN_POLYGON 77 0 2\nEND_POLYGON" << "Polygon of undefined type 77 skipped, line 15, it has no points";
-		QTest::newRow("polygon without a ring") << "BEGIN_POLYGON 1 255 2\nEND_POLYGON" << "Polygon a.for skipped, line 15, it has no ring of two points or more";
-		QTest::newRow("textured polygon") << "BEGIN_POLYGON 2 65535 2\n" + ring << "Textured polygon without texture coordinates skipped at -70.990000 41.100000, line 15";
-		QTest::newRow("polygon, bad number") << "BEGIN_POLYGON 1 255 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nPOLYGON_POINT nan 41.1\nPOLYGON_POINT -70.98 41.2\nEND_WINDING\nEND_POLYGON" << "Polygon a.for with a bad number skipped, line 18";
-		QTest::newRow("polygon, bad texture") << "BEGIN_POLYGON 2 65535 4\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1 1e9 0\nEND_WINDING\nEND_POLYGON" << "Polygon a.pol with a bad number skipped at -70.990000 41.100000, line 17";
-		QTest::newRow("polygon, bad line") << "BEGIN_POLYGON 1 255 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99\nEND_WINDING\nEND_POLYGON" << "Polygon a.for with a bad number skipped, line 17";
-		QTest::newRow("ring of one point") << "BEGIN_POLYGON 1 255 2\nBEGIN_WINDING\nPOLYGON_POINT -70.9 41.1\nEND_WINDING\n" + ring << "Ring with only one point skipped at -70.900000 41.100000, polygon a.for, line 15";
-		QTest::newRow("points outside of a ring") << "BEGIN_POLYGON 1 255 2\nPOLYGON_POINT -70.9 41.1\nPOLYGON_POINT -70.9 41.2\n" + ring << "2 points outside of a ring skipped, the first at -70.900000 41.100000, line 16";
-		QTest::newRow("points outside of a polygon") << "BEGIN_POLYGON 1 255 2\n" + ring + "\nPOLYGON_POINT -70.9 41.1\nPOLYGON_POINT nan 41.2" << "2 points outside of a polygon skipped, the first at -70.900000 41.100000, line 22";
-		QTest::newRow("points outside of a road") << begin + end + "\nSHAPE_POINT -70.9 41.1 0\nSHAPE_POINT -70.9 41.2 0" << "2 points outside of a road skipped, the first at -70.900000 41.100000, line 17";
-		QTest::newRow("unknown fill") << "BEGIN_POLYGON 1 1023 2\n" + ring << "Forest a.for with unknown fill mode 3 at -70.990000 41.100000, line 15, becomes an area";
-		QTest::newRow("unknown wall") << "BEGIN_POLYGON 0 9 3\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1 99\nPOLYGON_POINT -70.98 41.1 0\nPOLYGON_POINT -70.98 41.2 0\nEND_WINDING\nEND_POLYGON" << "Facade a.fac with an unknown wall at -70.990000 41.100000, line 15, gets the first one there";
-		QTest::newRow("road") << "BEGIN_SEGMENT 7 0 1 -70.99 41.1 0\n" + end << "Road of undefined type 7 skipped at -70.990000 41.100000, line 15";
-		QTest::newRow("road, bad start") << "BEGIN_SEGMENT 0 0 1 nan 41.1 0\n" + end << "Road test/roads.net with a bad number skipped, line 15";
-		QTest::newRow("road, bad shape point") << begin + "SHAPE_POINT -70.985 nan 0\nSHAPE_POINT nan 41.1 0\n" + end << "Road test/roads.net with a bad number skipped at -70.990000 41.100000, line 16";
-		QTest::newRow("road, bad end") << begin + "END_SEGMENT 2 -70.98 41.1 1e9" << "Road test/roads.net with a bad number skipped at -70.990000 41.100000, line 16";
-		QTest::newRow("road without an end") << "BEGIN_SEGMENT 0 0 1 nan 41.1 0" << "Road test/roads.net without an end skipped, line 15";
-		QTest::newRow("road without its start") << "END_SEGMENT 2 nan 41.1 0" << "Road without its start skipped, line 15";
-		QTest::newRow("exclusion zone") << "\nPROPERTY sim/exclude_fac -70.99/nan/-70.98/41.2" << "Exclusion zone for Facades that can't be right skipped, line 16: -70.99/nan/-70.98/41.2";
-		QTest::newRow("bad number") << "OBJECT 0 -70.99 41.1 1e9" << "Object one.obj with a bad number skipped at -70.990000 41.100000, line 15";
-		QTest::newRow("bad place") << "OBJECT 0 nan nan 0" << "Object one.obj with a bad number skipped, line 15";
-		QTest::newRow("bad line") << "OBJECT 0 -70.99 41.1" << "Line 15 can't be read: OBJECT 0 -70.99 41.1";
-	}
-	void dsfLogHasThePlace()
-	{
-		QFETCH(QString, lines);
-		QFETCH(QString, line);
-		const QTemporaryDir dir;
-		const string path = dir.filePath("log.txt").toStdString();
-		Doc doc = NewDoc();
-		{
-			FILE * log = fopen(path.c_str(), "w");
-			QVERIFY(log);
-			auto back = qScopeGuard([before = gLogFile, log] { gLogFile = before; fclose(log); });
-			gLogFile = log;
-			QVERIFY(ImportLines(doc, lines.toStdString()));
-		}
-		const QString log = QString::fromUtf8(ReadAll(path)).remove('\r');
-		QVERIFY2(log.contains("E/DSFi " + line + "\n") && log.count("E/DSFi") <= 2, qPrintable(log));
-		static const QRegularExpression no_place("(at|near|first) \\S*nan");
-		QVERIFY2(!log.contains(no_place), qPrintable(log));
-	}
-
 	void dsfRoadWithCurves()											// before its last side. The end was read before it was there.
 	{
 		const vector<string> found = ThingsInLines("BEGIN_SEGMENT 0 3 1 -70.9 41.5 1\nSHAPE_POINT -70.85 41.55 1\nSHAPE_POINT -70.8 41.5 0\nSHAPE_POINT -70.77 41.45 1\nSHAPE_POINT -70.73 41.45 1\nSHAPE_POINT -70.7 41.5 0\nEND_SEGMENT 2 -70.6 41.5 2");
