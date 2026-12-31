@@ -532,12 +532,6 @@ QWidget *	WED_PropertyDelegate::createEditor(QWidget * parent, const QStyleOptio
 	});
 }
 
-void	WED_PropertyDelegate::updateEditorGeometry(QWidget * editor, const QStyleOptionViewItem& option, const QModelIndex&) const
-{
-	// The whole cell. Qt would leave the picture of a line beside the editor, and in the style of Windows 11 a gap on the left.
-	editor->setGeometry(option.rect);
-}
-
 void	WED_PropertyDelegate::initStyleOption(QStyleOptionViewItem * option, const QModelIndex& at) const
 {
 	QStyledItemDelegate::initStyleOption(option, at);

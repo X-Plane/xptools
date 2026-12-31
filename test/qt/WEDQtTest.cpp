@@ -22318,7 +22318,6 @@ private Q_SLOTS:
 			if (letter)	t.Type("5");
 			else		t.Key(f2);
 			QVERIFY(t.Editor() && t.Editor()->hasFocus() && in_view());
-			QCOMPARE(t.Editor()->geometry(), t.table->visualRect(t.table->currentIndex()));
 			QCOMPARE(t.Editor()->text(), letter ? QString("5") : t.Find("Width", 1).data(Qt::EditRole).toString());
 			t.Key(Qt::Key_Escape);
 			QVERIFY(!t.Editor() && t.table->hasFocus());
@@ -22908,7 +22907,6 @@ private Q_SLOTS:
 						else									t.Key(Qt::Key_Space);
 					}), what);
 					QCOMPARE(t.Box()->currentText(), QString("Asphalt"));
-					QCOMPARE(t.Box()->geometry(), t.table->visualRect(t.Find("Surface", runway)));
 					if (out == string("outside"))	QTest::mouseClick(w, Qt::LeftButton, Qt::NoModifier, outside);
 					else							t.ListKey(out == string("Return") ? Qt::Key_Return : Qt::Key_Escape);
 					QVERIFY2(t.IsClosed(), what);
@@ -23330,7 +23328,6 @@ private Q_SLOTS:
 		{
 			QVERIFY(open(yellow));
 			QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(t.Sign()));
-			QCOMPARE(t.Popup()->geometry(), t.table->visualRect(t.Find("Name", column(yellow))));
 			t.TypeSign("a");										// at the end, in the color of what is there
 			t.TypeSign("b");
 			QCOMPARE(code(), string("{@Y}CAB"));
@@ -24956,7 +24953,6 @@ private Q_SLOTS:
 				QVERIFY(t.Lists([&] { t.Cell(name, c); }));
 				QCOMPARE(t.Box()->currentIndex(), -1);
 				QCOMPARE(t.Box()->placeholderText(), QString(c == mixed ? "Solid Yellow, Broken Yellow" : "Solid Yellow"));
-				QCOMPARE(t.Box()->geometry(), t.table->visualRect(t.Find(name, c)));
 				QCOMPARE(t.Box()->itemText(0), QString("None"));
 				QVERIFY(t.Box()->itemIcon(0).isNull() && !t.Box()->itemIcon(1).isNull());
 				t.ListKey(Qt::Key_Escape);
@@ -25584,7 +25580,6 @@ private Q_SLOTS:
 				if (is_key) key(QEvent::KeyRelease, code, typed);
 				QCOMPARE(t.Ticked(), first);
 				if (how != "letter") QCOMPARE(t.Ticks()->currentRow(), 0);
-				QCOMPARE(t.Popup()->geometry(), t.table->visualRect(t.Find(name)));
 				QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(t.Ticks()));
 				t.ListKey(Qt::Key_Escape);
 				QVERIFY2(t.IsClosed() && t.HasFocus(), in);

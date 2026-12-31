@@ -1612,8 +1612,9 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Changed again (part 9, Task 11):** not for the library's box. A plain `QComboBox` closes at a quick second click by design, and nothing is lost there. And the second press has to be near the first one, as for a double click of Qt.
 - **Reverse:** `WED_SecondClick`.
 
-## 162. An open field fills its cell in the property table (2026-12-28, fixes for Windows)
+## 162. Taken back: an open field fills its cell in the property table (2026-12-28, fixes for Windows)
 
+- **Taken back on 2026-12-31:** where an editor begins in its cell is Qt's. In the style of Windows 11 a field begins 6 pixels further right. A box for lines is beside the pictures of the lines that are there, down to its arrow alone if they fill the cell; its list is as before. The tree still lays the editor of a sign over the picture.
 - **Question:** Qt puts a field where the text of the cell is. The style of Windows 11 moves that 6 pixels to the right in a table, to have room for its mark of the current row. So the field began there, with the mark on its left, but the boxes for choices fill the cell.
 - **Options:** leave it, and let the test ask the style; fill the cell.
 - **Choice:** fill the cell, for all editors.
