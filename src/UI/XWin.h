@@ -185,6 +185,7 @@ public:
 			void			SetMinContentSize(int width, int height);
 			void			ShowAllPanels(void);						// back to where they were added, closed ones too, with sizes for the window as it is now
 			string			GetPanelLayout(void) const;
+			bool			HasUserLayout(void) const;					// the user has changed the panels since the window was shown. Not: they got other sizes with the window
 			// False if it can't be read. The panels are all there then. Call it before the window is shown, but after Maximize: only then Qt gives back the widths once the system has maximized it.
 			bool			SetPanelLayout(const string& layout);
 

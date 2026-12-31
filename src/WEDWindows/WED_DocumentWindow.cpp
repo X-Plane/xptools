@@ -214,7 +214,6 @@ WED_DocumentWindow::WED_DocumentWindow(
 
 	mMapPane->ZoomShowAll();
 	Show();
-	mPlacedPanels = GetPanelLayout();
 
 	mMapPane->FromPrefs(inDocument);
 	mMapPreviewWindow->FromPrefs(inDocument);
@@ -245,7 +244,7 @@ WED_DocumentWindow::~WED_DocumentWindow()
 {
 	sWindows.erase(this);
 	// Not what a small window has made of them: that is nothing for the next one. mImpl is null after XQt_Shutdown.
-	if (mImpl && GetPanelLayout() != mPlacedPanels) GUI_SetPrefString("qt","document_panels",GetPanelLayout().c_str());
+	if (mImpl && HasUserLayout()) GUI_SetPrefString("qt","document_panels",GetPanelLayout().c_str());
 	delete mLibraryPanel;
 	delete mHierarchy;
 	delete mProperties;

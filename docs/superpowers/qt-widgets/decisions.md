@@ -1750,7 +1750,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
   The columns of the table start with 18 characters instead of 20, so that this fits at 1366 too.
 - **The width in a file from an old WED has no say.** That was a third of its window, without anybody having chosen it: 853 at 2560, 1700 at 5120. It is still read and written for older versions. Its share of the height counts as it is.
 - **A layout that the user has made wins,** as it is, if the window still has the size for it. Else Qt divides the room (360).
-- **The layout is stored only if it isn't the one that the window had when it was shown.** Else a document that was only looked at in a small window would make the panels narrow for all others. If the user also changes something there, or the size of the window, it is stored as it is; Restore Frames helps.
+- **The layout is stored only if the user has changed the panels.** Else a document that was only looked at in a small window would make the panels narrow for all others. Other widths that they got with the size of the window don't count (360). If the user also changes something there, it is stored as it is; Restore Frames helps.
 - **Restore Frames** gives the sizes for the window as it is now. This replaces what 172 says about it and about the preview, which has two fifths of the height again.
 - **Panels that need more height than there is get less** and are cut off. Before, the window grew, and the file kept that as its height.
 - **What an old version sees:** the four splitters as they were. A file without them gets the old defaults, and for the right side the width that the panel wants.
@@ -2431,9 +2431,10 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
   - A new document's window is 1280 wide before it is maximized, not 1024. At 1024 the panels were 14 points too narrow each and stayed so: Qt thinks that they fit, as it doesn't count the strips at the edges yet.
 - **What stays, and what was seen without it:**
   - `XWinQtImpl::RestoreLayout`: a second `restoreState` while Qt has its copy crashed (Restore Frames right after the opening).
-  - `mPlacedPanels`: after a document in a window of 800 the next one, maximized, had 174 for the library and 350 for the properties, instead of 300 and 476.
+  - The layout is stored only if the user has changed it (`XWin::HasUserLayout`): after a document in a window of 800 the next one, maximized, had 174 for the library and 350 for the properties, instead of 300 and 476.
   - The event in `XWinQtImpl::ShowWindow` (Windows): in the simulation the maximized window was 598 x 773.
 - **Seen:** a new document looks as before: the map has 514 with its tools at 1366, 1068 at 1920, and all tabs can be read. A layout of the user with 400 and 700 beside the map comes back at 1920. At 1366 it leaves the map its least width, 200 with the tools; before it was 476.
   Dragging the edge or Restore Frames helps.
-- **On a very slow system** the window can get its size later than the 150 ms that Qt keeps the layout. Wide panels of the user are then narrower, for a new document about as much as they need more than 1280, and that is stored. Seen only in a test with 10 busy processes.
+- **On a very slow system** the window can get its size later than the 150 ms that Qt keeps the layout. Wide panels of the user are then narrower, for a new document about as much as they need more than 1280. That isn't stored, so the next document can have them again. Seen only in a test with 10 busy processes.
+- **What the user has changed** is found by comparing: if the layout just before the window gets another size is the one that it was shown with, the one just after it takes its place. So it doesn't matter when the system maximizes the window. On Linux that is after `Show()`, and at first each new document stored what its screen had made of the panels: a library of 600 was 345 after a look at 1366. Not chosen: a time after the opening in which all counts as the system's, as `GUI_Window` has it for the size of the window. It could lose a quick change of the user, or store one of a slow system.
 - **Reverse:** the commit. `SetPanelLayout` would have to come after `Show()` again.
