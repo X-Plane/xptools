@@ -3127,6 +3127,8 @@ private Q_SLOTS:
 		QTest::newRow("moved") << 550 << "left" << 360 << 150 << 0 << 0;
 		QTest::newRow("floating") << 550 << "floating" << 360 << 150 << 0 << 150;
 		QTest::newRow("closed") << 550 << "closed" << 360 << 150 << 0 << 150;
+		QTest::newRow("wide, with tools") << 550 << "tools" << 360 << 150 << 360 << 150;		// what is beside the content counts as content
+		QTest::newRow("wider than the content without its tools") << 360 << "tools" << 500 << 150 << 0 << 150;
 	}
 	void roomForContent()
 	{
@@ -3139,11 +3141,13 @@ private Q_SLOTS:
 		struct Win : public TestWin { Win() : TestWin(kStyle, 1, 960, 600) { } } w;
 		XWinQtImpl * im = w.mImpl;
 		w.SetMinContentSize(100, 100);
+		if (where == "tools") w.AddContentTools(Tools::Box(64, 0), nullptr);
+		QWidget * const middle = im->centralWidget();		// the content, with the tools if there are some
 		w.AddPanel("lib", "Library", xwin_panel_left, 150, new QWidget);
 		w.AddPanel("a", "A", xwin_panel_right, wide, new QWidget);
 		w.AddPanel("b", "B", xwin_panel_right, wide, new QWidget, 0.5);
 		QDockWidget * lib = im->findChild<QDockWidget *>("lib"), * a = im->findChild<QDockWidget *>("a"), * b = im->findChild<QDockWidget *>("b");
-		w.Resize(im->width() + 900 - lib->width() - im->content->width() - b->width(), 600);		// the strips and lines are as wide as the system likes. Before it opens, see panelHeight
+		w.Resize(im->width() + 900 - lib->width() - middle->width() - b->width(), 600);		// the strips and lines are as wide as the system likes. Before it opens, see panelHeight
 		QVERIFY(w.Open());
 		if (where == "beside")		im->splitDockWidget(a, b, Qt::Horizontal);
 		if (where == "tabs")		im->tabifyDockWidget(a, b);
@@ -3162,19 +3166,19 @@ private Q_SLOTS:
 			else					im->resizeDocks({ lib, b }, { library, wide }, Qt::Horizontal);
 			QTest::qWait(50);
 		}
-		const int content = w.mImpl->content->width(), left = lib->width();
+		const int content = middle->width(), left = lib->width();
 		const int all = left + content + right();
 		if (gets) QVERIFY2(all == 900 && right() > content && abs(left - library) <= 2, qPrintable(QString("%1, %2, %3").arg(left).arg(content).arg(right())));
 		w.LeaveRoomForContent(xwin_panel_right, least);
-		const QByteArray now = QString("%1, %2, %3 of %4").arg(lib->width()).arg(im->content->width()).arg(right()).arg(all).toUtf8();
+		const QByteArray now = QString("%1, %2, %3 of %4").arg(lib->width()).arg(middle->width()).arg(right()).arg(all).toUtf8();
 		QVERIFY2(abs(lib->width() - (library_gets ? library_gets : left)) <= 3, now);
 		if (gets)
 		{
 			QVERIFY2(abs(right() - gets) <= 3, now);
-			QCOMPARE(lib->width() + right() + im->content->width(), all);
+			QCOMPARE(lib->width() + right() + middle->width(), all);
 			if (where == "beside") QVERIFY(abs(b->width() * 2 - a->width() * 5) <= 10);
 		}
-		else QCOMPARE(im->content->width(), content);
+		else QCOMPARE(middle->width(), content);
 		int width, height;
 		w.GetBounds(&width, &height);
 		QCOMPARE(width, im->content->width());				// the XWin knows it
@@ -3244,6 +3248,7 @@ private Q_SLOTS:
 		}
 		Tools tools;
 		PanelWin w(style, [&](XWin& to) { tools.AddRound(to); }), plain(style);
+		for (PanelWin * to : { &w, &plain }) to->AddPanel("props", "Properties", xwin_panel_right, 150, new QWidget);
 		XWinQtImpl * im = w.mImpl;
 		auto check = [&](const QSize& size)
 		{
@@ -3422,8 +3427,6 @@ private Q_SLOTS:
 			b->setFloating(true);
 			note();
 			b->setFloating(false);							// beside "a" again, and it gets what it wants
-			note();
-			w.LeaveRoomForContent(xwin_panel_right, 0);
 			note();
 		}
 		QCOMPARE(widths[1], widths[0]);

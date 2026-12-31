@@ -2277,3 +2277,9 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** menu bar, top bar and 200 for the map. The tools get the height that the map has. If they asked for theirs, the window could not be made low any more, or Qt would let the middle end below its lower edge. In a window that low the last tools are cut off.
 - **A stored layout with the bar elsewhere than at the top** counts as damaged, as the user can't move it there: all is then as in a new window.
 - **Reverse:** `XWinQtImpl::SetLeastHeight`, and the line for `top_bar` in `XWin::SetPanelLayout`.
+
+## 341. In a small window the panels are measured against the map with its tools (2026-12-31, part 10, task 1)
+
+- **Question:** `LeaveRoomForContent` makes the panels at one side narrower if they are wider than the map. The tool buttons were drawn in the map's area, and will be 64 points of widgets beside it. Do they count?
+- **Choice:** yes, so the panels keep the widths that they have today. Without them, hierarchy and properties at 1366 points would get 370 instead of the 476 that the properties need (seen with a widget of 64 in WED's window), and the tabs of the properties would be cut.
+- **Reverse:** `centralWidget()` in `XWin::LeaveRoomForContent`; `content` there counts the map alone.

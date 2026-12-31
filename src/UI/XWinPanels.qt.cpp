@@ -97,7 +97,7 @@ void	XWinQtImpl::PanelsChanged(void)
 	// Else Qt does it later, and for a hidden window only when it is shown
 	layout()->invalidate();
 	layout()->activate();
-	if (QLayout * tools = centralWidget()->layout()) tools->setGeometry(centralWidget()->rect());
+	if (centralWidget() != content) centralWidget()->layout()->setGeometry(centralWidget()->rect());
 	size[0] = content->width();
 	size[1] = content->height();
 	if (ready) SendSize();
@@ -475,7 +475,7 @@ void	XWin::LeaveRoomForContent(int side, int least)
 					to.first = max(to.first, p.width);
 				}
 	const int width = sides[0].all.width(), other = sides[1].all.width();
-	int both = width + im->content->width();
+	int both = width + im->centralWidget()->width();		// the tools too: they are part of the map
 	if (width * 2 <= both) return;
 	int gives = max(0, min(2 * least - both, other - sides[1].first));
 	if (both + gives < 2 * least) gives = 0;				// not enough even so

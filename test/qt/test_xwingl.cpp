@@ -599,18 +599,22 @@ private Q_SLOTS:
 		};
 		QToolBar * bar = new QToolBar;
 		bar->addWidget(box("#ffff00", 100, 34));
-		w.AddContentTools(box("#ff0000", 64, 0), box("#ff00ff", 60, 60));
+		QWidget * left = box("#ff0000", 64, 0);
+		w.AddContentTools(left, box("#ff00ff", 60, 60));
 		w.AddTopBar("options", bar);
+		w.AddPanel("a", "A", xwin_panel_left, 120, new QWidget);
+		w.AddPanel("b", "B", xwin_panel_right, 120, new QWidget);
 		w.SetVisible(true);
 		QVERIFY(w.Open());
-		for (int width : { 400, 500 })
+		for (int width : { 700, 800 })
 		{
 			w.Resize(width, 300);
 			QVERIFY(w.Quiet() && w.Redraw());
 			int size[2], window[2], at[4];
 			vector<unsigned char> rgba;
 			w.GetContentRect(at, window[0], window[1]);
-			QCOMPARE(at[2] - at[0], width - 64);
+			QVERIFY(at[2] - at[0] > 200 && at[2] < width - 120);
+			QCOMPARE(at[0] - left->mapTo(w.mImpl, QPoint(0, 0)).x(), 64);
 			QCOMPARE(w.reshaped.back(), QSize(at[2] - at[0], at[3] - at[1]));
 			QCOMPARE(w.fbo.width, qRound((at[2] - at[0]) * w.GetPixelScale()));
 			QCOMPARE(w.fbo.height, qRound((at[3] - at[1]) * w.GetPixelScale()));

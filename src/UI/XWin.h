@@ -188,7 +188,7 @@ public:
 			// get less than that. The window doesn't grow for them.
 			void			SetMinContentSize(int width, int height);
 			void			ShowAllPanels(void);						// back to where they were added, closed ones too, with sizes for the window as it is now
-			// Only in a window that is shown, as panels have no sizes before that. If those docked at this side are wider than the content, they get 2/5 of what both have,
+			// Only in a window that is shown, as panels have no sizes before that. If those docked at this side are wider than the content with its tools, they get 2/5 of what both have,
 			// or `least` if that is more, but not more than half. For that the other side gives what it has more than at first.
 			void			LeaveRoomForContent(int side, int least);
 			string			GetPanelLayout(void) const;
