@@ -36,7 +36,7 @@ GUI_ClipType	GUI_GetTextClipType(void)
 	return 0;
 }
 
-string	GUI_GetClipTypeMime(GUI_ClipType ct)
+static string	GUI_GetClipTypeMime(GUI_ClipType ct)	// "" if there is no such clip type
 {
 	return ct >= 0 && ct < Mimes().size() ? Mimes()[ct] : string();
 }
@@ -84,45 +84,5 @@ bool	GUI_Clipboard_SetData(int type_count, GUI_ClipType inTypes[], int sizes[], 
 		else										d->setData(QString::fromStdString(GUI_GetClipTypeMime(inTypes[n])), QByteArray(ptr, sizes[n]));
 	}
 	QGuiApplication::clipboard()->setMimeData(d);		// which owns it now
-	return true;
-}
-
-bool	GUI_GetTextFromClipboard(string& outText)
-{
-	string text = XQt_GetMime(Clipboard(), kTextMime);
-	if (text.empty()) return false;
-	outText = text;
-	return true;
-}
-
-bool	GUI_SetTextToClipboard(const string& inText)
-{
-	GUI_ClipType text = GUI_GetTextClipType();
-	const void * ptr = inText.data();
-	int sz = inText.size();
-	return GUI_Clipboard_SetData(1, &text, &sz, &ptr);
-}
-
-//---------------------------------------------------------------------------------------------------------
-// DRAG & DROP
-//---------------------------------------------------------------------------------------------------------
-
-bool	GUI_DragData_Adapter::NthItemHasClipType(int n, GUI_ClipType ct)
-{
-	string mime = GUI_GetClipTypeMime(ct);
-	return n == 0 && !mime.empty() && mData.Has(mime);
-}
-
-int		GUI_DragData_Adapter::GetNthItemSize(int n, GUI_ClipType ct)
-{
-	return NthItemHasClipType(n, ct) ? mData.Get(GUI_GetClipTypeMime(ct)).size() : 0;
-}
-
-bool	GUI_DragData_Adapter::GetNthItemData(int n, GUI_ClipType ct, int size, void * ptr)
-{
-	if (!NthItemHasClipType(n, ct)) return false;
-	vector<char> data = mData.Get(GUI_GetClipTypeMime(ct));
-	if (data.size() != size) return false;
-	copy(data.begin(), data.end(), (char *) ptr);
 	return true;
 }

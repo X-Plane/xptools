@@ -2590,3 +2590,21 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **The active colors, always.** The Mac's inactive `Highlight` has a contrast of only 1.1 (dark) and 1.2 to 1.3 (light) to the button beside it. The active one has 1.3 and 1.4 to 1.5, and is blue among gray. The window's title shows already whether it is active.
 - **Not chosen:** a style sheet or a button that draws itself, to fill the whole button.
 - **Reverse:** the commit. In `ToolIcon::pixmap` only `ButtonText` is left then.
+
+## 420. The map shows the cursor of the window (2026-12-31, part 11, task 1)
+
+- **Question:** at each move of the mouse, WED gave the map and the 3D preview the arrow as a cursor of their own. That came from the code for the cursors of splitters, which are Qt's now.
+- **Choice:** it goes with that code. A widget without a cursor shows that of its window, as Qt does by itself: the arrow, and at the edge of a panel for a moment perhaps still that of the splitter.
+- **Reverse:** `content->setCursor(Qt::ArrowCursor)` in `XWinQtImpl::SetContent`.
+
+## 421. No timer repeats a drag in the map while the mouse is still (2026-12-31, part 11, task 1)
+
+- **Question:** `GUI_Window::Timer` scrolled lists during a drag and drop. It could also repeat `MouseDrag` for a held button, but nothing had started it for that for a long time: that line was a comment. Keep that half?
+- **Choice:** no. Nobody starts a timer of a `GUI_Window` any more.
+- **Reverse:** commit "Panes and XWin's callbacks take no drags any more" has the function. A map that scrolls by itself at its edge would need it.
+
+## 422. Nobody can refuse to lose WED's own focus (2026-12-31, part 11, task 1)
+
+- **Question:** `AcceptLoseFocus` and `AcceptFocusChain` go, as nothing overrides them. `LoseFocus` and `FocusChain` had a parameter only to pass them by. Keep it?
+- **Choice:** it goes too, or it would look as if it did something. A branch that still calls `FocusChain(1)` doesn't compile after a merge: write `FocusChain()`.
+- **Reverse:** `GUI_Commander.h` and its callers.

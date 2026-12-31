@@ -424,7 +424,7 @@ Seen 2026-12-27 in `WEDQtTest`, KWin 6.8.4 with Xwayland: after `activateWindow(
 dialog that is in front already, and `XWinQtImpl::ShowWindow`, which calls `activateWindow()` without a condition. Not tried on a real X11 desktop. The tests ask only if the window doesn't have the focus.
 
 ### A document that closes takes WED's focus from the one in front
-`~GUI_Commander` calls `LoseFocus(1)` also if it isn't in the focus chain, which clears `mCmdFocus` of the application. The window in front then gets no
+`~GUI_Commander` calls `LoseFocus()` also if it isn't in the focus chain, which clears `mCmdFocus` of the application. The window in front then gets no
 keys and no shortcuts until it becomes active again. Seen 2026-12-27 in `quitCancelled`, where no real question opens. Users are safe today: after the
 question whether to save, or a click on the close box of the other window, the system activates the window that stays.
 
@@ -672,13 +672,14 @@ baseline first).
 See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md).
 
 ### Files without a user, to be decided (cleanup)
-None of these had a user in this repo before the port to Qt either (searched in all targets and for all platforms, 2026-12-31). The sources of RenderFarm and MeshTool aren't in it, so they weren't searched.
+But for `GUI_Clipboard`, none of these had a user in this repo before the port to Qt either (searched in all targets and for all platforms, 2026-12-31). The sources of RenderFarm and MeshTool aren't in it, so they weren't searched.
 - **Compiled into WED, called by nobody:** `WED_UIMeasurements.{h,cpp}` (`src/WEDMap/`) with its resource `ui_measurements.txt`, and
   `BWImage.{h,cpp}` with `PolyRasterUtils.h` (`src/Utils/`), which only `BWImage` includes.
+- **Only its own tests use it, since the old text fields are gone:** `GUI_Clipboard.{h,qt.cpp}` (`src/GUI/`). WED calls `GUI_InitClipboard`, which does nothing.
 - **Compiled into WED on Mac and Windows only, called by nobody:** `src/Network/` `PCSBSocketUDP.h`, `PCSBSocketUDP.lin.cpp`, `PCSBSocketUDP.win.cpp`.
 - **Pictures in every WED that no code names:** `line_ILSCriticalCenterW.png`, `line_BILSCriticalCenterW.png` (`src/WEDResources/line_types/`).
 - **Pictures that are only in the repo:** `checkbutton.png`, `pushbutton.png`, `radiobutton.png` and `handles/handle_arrowhead_lg.png`, each in a comment of `cmake/WED.cmake`.
-  Art sources: `map_tools.psd`, `map_tools_blank.png`, `map_tools2_blank.png`.
+  Art sources: `map_tools.psd`, still with the right half that `map_tools.png` had for the old toolbar, `map_tools_blank.png`, `map_tools2_blank.png`.
 - **Headers that nothing includes:** `src/Utils/` `QuadTree.h`, `RTree2.h`, `UTL_interval.h`, `douglas_peuker.h`, and `XCull.h` with `XCull_inline.h`, which only include each other;
   `src/ObjEdit/` `OE_Globals.h`, `OE_Msgs.h`.
 - **In no target:** `src/DSF/DSFLib_TestGen.cpp`, `src/DSF/dsflib_013005.zip`, `src/ObjEdit/TASKLIST`, `src/WEDResources/` `rfui.rc` and `WED_Info.plist` (`cmake/Info.plist.in` is used),

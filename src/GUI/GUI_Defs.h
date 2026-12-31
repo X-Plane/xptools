@@ -183,16 +183,6 @@ typedef int GUI_KeyFlags;
 #define GUI_VK_NUMPAD_EQ    ((const char)0xBD)
 
 /***************************************************************************
- * CURSORS
- ***************************************************************************/
-enum {
-	gui_Cursor_None = 0,
-	gui_Cursor_Arrow,
-	gui_Cursor_Resize_H,
-	gui_Cursor_Resize_V
-};
-
-/***************************************************************************
  * MENU DEFINES
  ***************************************************************************/
 struct XMenuModel;					// XMenuModel.h
@@ -213,17 +203,6 @@ struct	GUI_MenuItem_t {
 // GUI clipboard type.  Declared here to avoid having to grab GUI_Clipboard.h all
 // over the place.
 typedef	int	GUI_ClipType;
-
-#define gui_ClipType_Invalid -1
-
-// Drag & Drop Operation Enums.
-// These defines the kind of drag & drop gestures we support - copy, or move.  See GUI_Pane for how they are used.
-enum {
-	gui_Drag_None	=	0,
-	gui_Drag_Move	=	1,
-	gui_Drag_Copy	=	2,
-};
-typedef int GUI_DragOperation;
 
 #endif
 

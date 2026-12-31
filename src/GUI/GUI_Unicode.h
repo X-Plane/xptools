@@ -74,9 +74,6 @@ string       convert_utf16_to_str(const string_utf16& str_utf16);
 inline		 UTF8 *		UTF8_align(		 UTF8 * string);
 inline const UTF8 *		UTF8_align(const UTF8 * string);
 
-inline		 UTF8 *		UTF8_prev(		 UTF8 * string);
-inline const UTF8 *		UTF8_prev(const UTF8 * string);
-
 inline		 UTF8 *		UTF8_next(		 UTF8 * string);
 inline const UTF8 *		UTF8_next(const UTF8 * string);
 inline		 UTF8 *		UTF8_next(		 UTF8 * string, UTF8 * stop);
@@ -118,25 +115,6 @@ inline UTF8 *	UTF8_align(		 UTF8 * string)
 
 inline const UTF8 *	UTF8_align(const UTF8 * string)
 {
-	while((*string & 0xC0) == 0x80)
-		--string;
-	return string;
-}
-
-// Prev.  Align, back up, then back up beyond lead chars.
-inline UTF8 *	UTF8_prev(		 UTF8 * string)
-{
-	string = UTF8_align(string);
-	--string;
-	while((*string & 0xC0) == 0x80)
-		--string;
-	return string;
-}
-
-inline const UTF8 *	UTF8_prev(const UTF8 * string)
-{
-	string = UTF8_align(string);
-	--string;
 	while((*string & 0xC0) == 0x80)
 		--string;
 	return string;

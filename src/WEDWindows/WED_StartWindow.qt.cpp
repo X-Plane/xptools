@@ -229,7 +229,7 @@ WED_StartWindow::WED_StartWindow(GUI_Commander * cmder) :
 
 	Fill();
 	gPackageMgr->AddListener(this);
-	FocusChain(1);
+	FocusChain();
 	sStart = this;
 }
 
@@ -446,7 +446,7 @@ bool	WED_StartWindow::Closed(void)
 
 void	WED_StartWindow::Activate(void)
 {
-	FocusChain(1);
+	FocusChain();
 	gPackageMgr->Rescan();
 	ShowPage();						// Rescan doesn't report a folder that is gone
 }

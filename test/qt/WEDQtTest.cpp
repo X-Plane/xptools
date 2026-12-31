@@ -14,6 +14,7 @@
 #endif
 #include "ActiveWindow.h"
 #include "NeedPopups.h"
+#include "NestedLoop.h"
 #include "XQtApp.qt.h"
 #include <climits>
 #include <cmath>
@@ -297,34 +298,6 @@ public:
 	}
 };
 
-class DropPane : public ColorPane {
-public:
-	DropPane(GUI_Pane * parent, int l, int b, int r, int t) : ColorPane(parent, l, b, r, t, 0, 0, 0) { }
-
-	QStringList			log;
-	GUI_DragOperation	answer = gui_Drag_Move;
-
-	void	Log(const char * what, int x, int y, GUI_DragData * drag, GUI_DragOperation recommended)
-	{
-		bool sel = drag->CountItems() == 1 && drag->NthItemHasClipType(0, GUI_RegisterPrivateClipType("WED_Selection"));
-		QString line = QString("%1 %2,%3 %4 %5").arg(what).arg(x).arg(y).arg(sel ? "selection" : "foreign").arg(recommended);
-		if (log.isEmpty() || log.last() != line) log << line;
-	}
-	GUI_DragOperation	DragEnter(int x, int y, GUI_DragData * d, GUI_DragOperation, GUI_DragOperation r) override { Log("enter", x, y, d, r); return answer; }
-	GUI_DragOperation	DragOver (int x, int y, GUI_DragData * d, GUI_DragOperation, GUI_DragOperation r) override { Log("over", x, y, d, r); return answer; }
-	GUI_DragOperation	Drop     (int x, int y, GUI_DragData * d, GUI_DragOperation, GUI_DragOperation r) override { Log("drop", x, y, d, r); return gui_Drag_Move; }
-	void				DragLeave(void) override					{ log << "leave"; }
-	void				DragScroll(int x, int y) override			{ ++scrolls; scroll_at = QPoint(x, y); }
-	int					GetHelpTip(int x, int y, int b[4], string& tip) override
-	{
-		GetBounds(b);
-		tip = "a tip";
-		return 1;
-	}
-	int		scrolls = 0;
-	QPoint	scroll_at;
-};
-
 // In a dialog with a WED_SearchTable
 static void	Search(QWidget * dialog, const QString& text)		{ dialog->findChild<QLineEdit *>("search")->setText(text); }
 
@@ -533,8 +506,6 @@ private Q_SLOTS:
 	{
 		QString bad;							// all scales, to compare them
 		TestWindow w;
-		float green[4] = { 0, 1, 0, 1 };		// what is seen where a pane isn't drawn
-		w.SetClearSpecs(true, false, green);
 		ColorPane left(&w, 0, 0, 133, 300, 255, 0, 0), right(&w, 133, 0, 400, 300, 0, 0, 255);
 		for (float s : { 0.0f, 1.25f, 1.5f, 2.0f })		// 0: the real one
 		{
@@ -696,16 +667,13 @@ private Q_SLOTS:
 		static const GUI_MenuItem_t more_menu[] = {
 			{ "Sub",	'U',	gui_ControlFlag,	0,	cmd_Sub },
 			{ NULL,		0,		0,					0,	0 } };
-		static const GUI_MenuItem_t other_menu[] = {
-			{ "Sub",	'T',	gui_ControlFlag,	0,	cmd_Sub },
-			{ NULL,		0,		0,					0,	0 } };
 
 		// The start window exists before the menus do
 		CommandWindow w;
 		QVERIFY(QTest::qWaitForWindowActive(w.mImpl->windowHandle()));
 		QVERIFY(!w.Bar());
 		GUI_Menu edit = gApplication->CreateMenu("&Edit", edit_menu, gApplication->GetMenuBar(), 0);
-		GUI_Menu more = gApplication->CreateMenu("More", more_menu, edit, 2);
+		gApplication->CreateMenu("More", more_menu, edit, 2);
 		QVERIFY(w.Bar());
 		QTRY_COMPARE(w.mImpl->content->size(), QSize(400, 300));
 		QMenu * menu = w.Bar()->actions()[0]->menu();
@@ -738,26 +706,6 @@ private Q_SLOTS:
 			QCOMPARE(w.log, QStringList(QString("command %1").arg(gui_Save)));
 		}
 
-		// Popup menus don't touch the menu bar
-		QPointer<QMenuBar> bar = w.Bar();
-		for (int want : { 3, -1 })
-		{
-			QTimer t;
-			KeepPopup keep;
-			connect(&t, &QTimer::timeout, &t, [&]
-			{
-				QMenu * popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-				if (!popup) return;
-				t.stop();
-				keep.Stop();
-				if (want < 0)	QTest::keyClick(popup, Qt::Key_Escape);
-				else			popup->setActiveAction(popup->actions()[want]), QTest::keyClick(popup, Qt::Key_Return);
-			});
-			t.start(50);
-			QCOMPARE(w.PopupMenuDynamic(edit_menu, 100, 200, 0, 0), want);
-		}
-		QCOMPARE(w.Bar(), bar.data());
-
 		// Dialogs have no menu bar, except on the Mac, but the shortcuts work
 		{
 			CommandWindow dialog(xwin_style_modal);
@@ -767,15 +715,6 @@ private Q_SLOTS:
 			dialog.Type('S');
 			QCOMPARE(dialog.log.size(), 1);
 		}
-		QVERIFY(QTest::qWaitForWindowActive(w.mImpl->windowHandle()));
-		QTRY_VERIFY(w.mImpl->isActiveWindow());				// or the window gets no shortcuts
-
-		gApplication->RebuildMenu(more, other_menu);
-		w.log.clear();
-		w.Type('U');
-		QCOMPARE(w.log, QStringList());
-		w.Type('T');
-		QCOMPARE(w.log.size(), 1);
 
 		QEvent quit(QEvent::Quit);
 		QCoreApplication::sendEvent(qApp, &quit);
@@ -834,45 +773,6 @@ private Q_SLOTS:
 		};
 		QVERIFY(test(map, map));
 		QVERIFY(test(tce, tce));
-	}
-
-	void dragsReachPanes()
-	{
-		TestWindow w;
-		QVERIFY(QTest::qWaitForWindowExposed(w.mImpl->windowHandle()));
-		QVERIFY(QTest::qWaitFor([&] { return w.mImpl->ready; }));
-		QTest::qWait(300);			// the system may first send the size from before the menu bar was added
-		const int height = w.mImpl->content->height();
-		if (height != 300)
-			qWarning("the content is %d high instead of 300, the menu bar %d", height, w.mImpl->content->y());
-		DropPane left(&w, 0, 0, 200, 300), right(&w, 200, 0, 400, 300);
-		left.answer = gui_Drag_None;
-		QMimeData data;
-		data.setData("application/x-wed-wed_selection", "12345678");
-		QWindow * win = w.mImpl->windowHandle();
-		auto native = [&](QPoint p) { return QHighDpi::toNativeLocalPosition(w.mImpl->content->mapTo(w.mImpl, p), win); };	// below the menu bar, if any
-		auto send = [&](const QMimeData * d, QPoint p, Qt::DropActions ops)
-		{
-			return QWindowSystemInterface::handleDrag(win, d, native(p), ops, Qt::LeftButton, Qt::NoModifier).isAccepted();
-		};
-		QVERIFY(!send(&data, QPoint(100, 50), Qt::MoveAction));
-		QVERIFY(send(&data, QPoint(300, 50), Qt::MoveAction));
-		QTRY_VERIFY(right.scrolls >= 3);					// the mouse is still
-		QCOMPARE(right.scroll_at, QPoint(300, height - 50));
-		QVERIFY(QWindowSystemInterface::handleDrop(win, &data, native(QPoint(310, 60)), Qt::MoveAction, Qt::NoButton,
-												   Qt::NoModifier).isAccepted());
-		QCOMPARE(left.log.join(" | "), QString("enter 100,%1 foreign 1 | over 100,%1 foreign 1 | leave").arg(height - 50));
-		QCOMPARE(right.log.join(" | "), QString("enter 300,%1 foreign 1 | drop 310,%2 foreign 1 | leave").arg(height - 50).arg(height - 60));
-		int n = right.scrolls;
-		QTest::qWait(200);
-		QCOMPARE(right.scrolls, n);
-
-		right.log.clear();
-		QMimeData text;
-		text.setText("x");
-		QVERIFY(!send(&text, QPoint(300, 50), Qt::CopyAction));		// only move is on offer from the pane
-		send(nullptr, QPoint(), Qt::IgnoreAction);
-		QCOMPARE(right.log.join(" | "), QString("enter 300,%1 foreign 2 | over 300,%1 foreign 2 | leave").arg(height - 50));
 	}
 
 	void crashIsReported_data()
@@ -942,19 +842,6 @@ private Q_SLOTS:
 		string name;
 		int check = 0;
 		QVERIFY(!w.MenuQuery(gui_Save, name, check));
-	}
-
-	void helpTipBoundsAreFlipped()
-	{
-		TestWindow w;
-		DropPane pane(&w, 10, 20, 110, 60);
-		int b[4];
-		string tip;
-		XWin * x = &w;
-		QVERIFY(!x->CalcHelpTip(50, 50, b, tip));			// y down
-		QVERIFY(x->CalcHelpTip(50, 260, b, tip));
-		QCOMPARE(tip, string("a tip"));
-		QCOMPARE(vector<int>(b, b + 4), (vector<int>{ 10, 240, 110, 280 }));
 	}
 
 	void searchTable()
@@ -2925,11 +2812,11 @@ struct FieldWindow : public XWin, public GUI_Commander {
 		if (!alone) (new QVBoxLayout(all = new QWidget))->addWidget(field);
 		SetWidget(all);
 		focus = new GUI_QtFocus(this, all);
-		FocusChain(1);
+		FocusChain();
 	}
 	~FieldWindow()						{ delete focus; }
 	bool	Closed(void) override		{ return false; }
-	void	Activate(void) override	{ FocusChain(1); }
+	void	Activate(void) override	{ FocusChain(); }
 	int		AcceptTakeFocus(void) override	{ return 1; }
 	XWinQtImpl *	Impl(void) const	{ return mImpl; }
 };
@@ -4253,10 +4140,9 @@ private Q_SLOTS:
 			});
 			connect(&t, &QTimer::timeout, WakeLoops);
 			t.start(50);
-			GUI_MenuItem_t items[] = { { "One", 0, 0, 0, 0 }, { NULL, 0, 0, 0, 0 } };
 			presses.doubles = 0;
 			before = XWin::CountPresses();
-			doc.w->PopupMenuDynamic(items, 100, 100, 0, 0);
+			RunMenu(ImplOf(doc.w), { "One" });
 			QVERIFY(pressed);
 			QCoreApplication::processEvents();
 		}
@@ -4401,12 +4287,10 @@ private Q_SLOTS:
 		p.Click(p.field);
 		doc.Type("ab");
 		p.field->selectAll();
-		GUI_SetTextToClipboard("old");
+		QGuiApplication::clipboard()->setText("old");
 		QVERIFY(doc.w->MenuQuery(gui_Copy, name, check));
 		doc.w->MenuPicked(gui_Copy);
-		string text;
-		QVERIFY(GUI_GetTextFromClipboard(text));
-		QCOMPARE(text, string("ab"));
+		QCOMPARE(QGuiApplication::clipboard()->text(), QString("ab"));
 		doc.w->MenuPicked(gui_Clear);
 		QCOMPARE(p.field->text(), QString());
 		QVERIFY(doc.Find("Taxi"));
@@ -15273,8 +15157,9 @@ private Q_SLOTS:
 		};
 		QVERIFY(drawn([&] { d->findChild<QRadioButton *>("feet")->click(); }));
 		QVERIFY(drawn([&] { d->findChild<QRadioButton *>("dms")->click(); }));
+		const float height = GUI_GetLineHeight(font_UI_Basic);
 		QVERIFY(drawn([&] { d->findChild<QSpinBox *>("font_size")->setValue(16); }));
-		QCOMPARE(GUI_GetFontSize(font_UI_Basic), 16.0f);
+		QVERIFY(GUI_GetLineHeight(font_UI_Basic) > height);
 		d->findChild<QCheckBox *>("ortho_dds")->click();
 		d->findChild<QCheckBox *>("moderator")->click();
 		QLineEdit * url = d->findChild<QLineEdit *>("tile_url");

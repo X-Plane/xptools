@@ -19,7 +19,7 @@ void	GUI_QtFocus::FocusMoved(QWidget * now)
 	if (!im) return;
 	if (now == im->content && now != mPanel)		// in a window of Qt widgets, mPanel can be all of it
 	{
-		if (IsFocused()) LoseFocus(1);
+		if (IsFocused()) LoseFocus();
 		return;
 	}
 	if (now != mPanel && !mPanel->isAncestorOf(now)) return;
@@ -27,7 +27,7 @@ void	GUI_QtFocus::FocusMoved(QWidget * now)
 	mFocus = now;
 	// A floating panel becomes active itself, not our window, so the application's focus can still be in another window.
 	// That one keeps its own focus for when it is active again.
-	if (GetCmdParent()) GetCmdParent()->FocusChain(1);
+	if (GetCmdParent()) GetCmdParent()->FocusChain();
 	TakeFocus();
 }
 

@@ -45,10 +45,9 @@ GUI_Commander::~GUI_Commander()
 	if (mCmdParent != NULL)
 	{
 		// Note: we must lose focus by asking each parent ... each parent might kick to the next one up.  So..
-		// use LoseFocus, which already does this.  Passign force by-passes the "u sure u wnat to lose" check which
-		// is critical because: 1. we can't abord now - we are in the dtor and 2. we don't want a virtual function call,
-		// our vtable is bad at this point.
-		this->LoseFocus(1);
+		// use LoseFocus, which already does this.  It must not make a virtual function call on us, our vtable is bad
+		// at this point.
+		this->LoseFocus();
 
 		mCmdParent->mCmdChildren.erase(find(mCmdParent->mCmdChildren.begin(),mCmdParent->mCmdChildren.end(), this));
 	}
@@ -86,28 +85,19 @@ void			GUI_Commander::EndDefer(void)
 
 int				GUI_Commander::TakeFocus(void)
 {
-	GUI_Commander * root = this->GetRootForCommander();
-	GUI_Commander *	loser = root->GetFocusForCommander();
-	if (loser == NULL || loser->AcceptLoseFocus(0))
+	if (mCmdParent) mCmdParent->FocusChain();
+	if (this->AcceptTakeFocus())
 	{
-		if (!mCmdParent || mCmdParent->FocusChain(0))
-		{
-			if (this->AcceptTakeFocus())
-			{
-				this->mCmdFocus = NULL;
-				if (mCmdParent)
-					mCmdParent->mCmdFocus = this;
-				return 1;
-			}
-		}
+		this->mCmdFocus = NULL;
+		if (mCmdParent)
+			mCmdParent->mCmdFocus = this;
+		return 1;
 	}
 	return 0;
 }
 
-int				GUI_Commander::LoseFocus(int inForce)
+int				GUI_Commander::LoseFocus(void)
 {
-	if (!inForce && !this->AcceptLoseFocus(inForce)) return 0;
-
 	GUI_Commander *	new_focus = this->mCmdParent;
 	while (new_focus != NULL)
 	{
@@ -140,21 +130,16 @@ GUI_Commander *	GUI_Commander::GetFocusForCommander(void)
 	return who;
 }
 
-int				GUI_Commander::FocusChain(int inForce)
+void			GUI_Commander::FocusChain(void)
 {
 	// Root is always in focus.
-	if (mCmdParent == NULL) return 1;
+	if (mCmdParent == NULL) return;
 
 	// We have real work to do - point our parents at us!
-	if (mCmdParent->mCmdFocus != this)
-	{
-		if (!inForce) if (!this->AcceptFocusChain()) return 0;
-		mCmdParent->mCmdFocus = this;
-	}
+	mCmdParent->mCmdFocus = this;
 
 	// Finally recurse
-	if (mCmdParent) return mCmdParent->FocusChain(inForce);
-	return 1;
+	mCmdParent->FocusChain();
 }
 
 

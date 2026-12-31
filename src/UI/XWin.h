@@ -32,17 +32,6 @@ struct XMenuModel;			// XMenuModel.h
 class QToolBar;
 class QWidget;
 
-struct XDragItem { string mime; vector<char> data; };		// the same thing in another format per item
-
-// What is being dragged over a window. Valid only during the callback that gets it. Text ("text/plain") is UTF-8.
-class XDragData {
-public:
-	virtual					~XDragData() {}
-	virtual bool			Has(const string& mime) const = 0;
-	virtual vector<char>	Get(const string& mime) const = 0;
-	virtual vector<string>	Files() const = 0;
-};
-
 #define	BUTTON_DIM 16
 
 enum {
@@ -103,8 +92,6 @@ public:
 #endif
 			void			GetDesktop(int bounds[4]);  // absolute maximum size - encompassing all moniors or displays
 
-			int				TrackPopupCommands(xmenu in_menu, int mouse_x, int mouse_y, int button, int current);
-
 	// Callbacks
 	virtual	void			Timer(void) { }
 	virtual	bool			Closed(void)=0;		// return false to stop
@@ -134,10 +121,6 @@ public:
 	static	void			CheckMenuItem(xmenu menu, int item, bool inCheck);
 	static	void			EnableMenuItem(xmenu menu, int item, bool inEnable);
 
-			// Only for use inside ClickDown or ClickDrag. Waits until the mouse has moved far enough away from (x, y) to be
-			// a drag (true), or until release, Escape or loss of focus (false). False at once if there was no real click.
-			bool			TrackDragClick(int x, int y, int button);
-
 			bool			IsDoubleClick(void) const;		// only inside ClickDown: this press makes a double-click
 			void			SendClickDown(int x, int y, int button, bool is_double);	// calls ClickDown
 
@@ -153,7 +136,6 @@ public:
 			bool			HasKnownPosition(void) const;	// false on Wayland: GetWindowLoc means nothing there
 			// Changes a place for MoveTo and Resize so that the window is entirely on one screen, unless it covers more than one.
 			void			LimitToScreen(int& x, int& y, int& width, int& height) const;
-			void			SetCursorShape(int cursor);		// gui_Cursor_*
 			// For windows made of Qt widgets: replaces the content by widget, which gets all input itself, so none of the callbacks for mouse,
 			// keys, drags and drawing are called. Resized, Activate, Closed, Timer and the menus are as ever. The window owns widget.
 			// The first field gets the focus.
@@ -190,10 +172,6 @@ public:
 			// False if it can't be read. The panels are all there then. Call it before the window is shown, but after Maximize: only then Qt gives back the widths once the system has maximized it.
 			bool			SetPanelLayout(const string& layout);
 
-			// Runs a popup menu at (x, y) and returns the index of the item, or -1 if it was dismissed. current is the item to
-			// put under (x, y), on the Mac only; -1 for none. As after any callback, check that this window still exists.
-			int				TrackPopupModel(const XMenuModel& menu, int x, int y, int current);
-
 			// For automation. Points and pictures are of the whole window here, with its menu bar and docked panels: y down from its
 			// top left corner, in window points on every screen.
 			void			GetContentRect(int bounds[4], int& w, int& h);			// left, top, right, bottom; and the size of the window
@@ -219,22 +197,6 @@ public:
 	virtual bool			WantsRefusedArrows(void) { return false; }
 	// False if keys only move things here. Input methods then leave them alone; Plasma's takes a held key to offer accents.
 	virtual bool			HasTextInput(void) { return true; }
-
-	// Asked when the mouse rests. Return 1 to show msg until the mouse leaves bounds (left, top, right, bottom).
-	virtual int				CalcHelpTip(int x, int y, int bounds[4], string& msg) { return 0; }
-
-	// Only for use inside ClickDown or ClickDrag. Drags the items until they are dropped or the user cancels, and returns what
-	// was done with them: one gui_Drag_* or gui_Drag_None. ClickUp follows once the ClickDown or ClickDrag has returned.
-	// Operations here and below use the gui_Drag_* bits.
-			int				StartDrag(const vector<XDragItem>& items, int allowed_ops);
-
-	// Drags over a window with default_dnd = 0, also those from other programs. Return the one operation that a drop at (x, y) would
-	// carry out or, for DataDrop, that it did. A drop that has done a whole move itself may call it gui_Drag_Copy, as in GUI_Pane.h.
-	// Always enter first, and then either leave or drop, not both. Another WED's private types are not in the data.
-	virtual int				DataDragEnter(const XDragData& d, int x, int y, int allowed) { return 0; }
-	virtual int				DataDragOver (const XDragData& d, int x, int y, int allowed) { return 0; }
-	virtual void			DataDragLeave(void) { }
-	virtual int				DataDrop     (const XDragData& d, int x, int y, int allowed) { return 0; }
 
 			XWinQtImpl *	mImpl;
 

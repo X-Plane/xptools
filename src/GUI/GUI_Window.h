@@ -36,8 +36,6 @@ public:
 							GUI_Window(const char * inTitle, int inAttributes, const int inBounds[4],GUI_Commander * inCommander);
 	virtual					~GUI_Window();
 
-			void			SetClearSpecs(bool inDoClearColor, bool inDoClearDepth, float inClearColor[4]);
-
 							// Sets window bounds, moved and limited to a screen if necessary.
 			void			SetBoundsSafe(int x1, int y1, int x2, int y2);
 							// Position and size to store. What SetBoundsSafe was given, as long as the user hasn't changed it.
@@ -49,9 +47,6 @@ public:
 
 	// From GUI_Pane
 	virtual void			Refresh(void);
-	virtual	void			PopupMenu(GUI_Menu menu, int x, int y, int button);
-	virtual	int				PopupMenuDynamic(const GUI_MenuItem_t items[], int x, int y, int button, int current);
-	virtual bool			IsDragClick(int x, int y, int button);								// Returns true if the click is a drag, false if it is just a mouse release.
 
 	virtual void			Show(void);
 	virtual void			Hide(void);
@@ -68,7 +63,6 @@ public:
 	virtual	int				AcceptTakeFocus(void) 	{ return 1; }			// Because we START dispatching from here, do not refuse focus up to the app - we MUST be focused if active!
 
 	// From XWinGL
-	virtual	void			Timer(void);
 	virtual	bool			Closed(void) { return true; }
 	virtual	bool			MenuQuery(int cmd, string& ioName, int& ioCheck);
 	virtual	void			MenuPicked(int cmd);
@@ -116,20 +110,8 @@ private:
 	int				mLimit[2];				// width and height as SetBoundsSafe set them
 	std::chrono::steady_clock::time_point	mDrawnAt;	// the first time
 
-	virtual int					CalcHelpTip(int x, int y, int bounds[4], string& msg);
-	virtual int					DataDragEnter(const XDragData& d, int x, int y, int allowed);
-	virtual int					DataDragOver (const XDragData& d, int x, int y, int allowed);
-	virtual void				DataDragLeave(void);
-	virtual int					DataDrop     (const XDragData& d, int x, int y, int allowed);
-
 	GUI_GraphState	mState;
-	float			mClearColorRGBA[4];
-	bool			mClearDepth;
-	bool			mClearColor;
 	GUI_Pane *		mMouseFocusPane[BUTTON_DIM];
-	int				mInDrag;
-	int				mLastDragX;
-	int				mLastDragY;
 };
 
 #endif

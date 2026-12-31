@@ -69,12 +69,10 @@ Between `ClickDown` and `ClickUp`, the app-root commander has `mDeferLevel > 0`:
 ### Handlers can re-enter the event loop, and timers fire inside them
 
 Each of these calls runs a **nested event loop** before it returns:
-- `IsDragClick` (`XWin::TrackDragClick`).
-- `PopupMenu` / `PopupMenuDynamic` (`XWin::TrackPopupModel`).
-- `XWin::StartDrag` (`QDrag::exec`). Only the tests call it now; the panels have Qt's own drags.
+- Qt's own drags in the panels (`QTreeView::startDrag`), and the user moving a panel.
 - Alerts and file pickers (`RunDialog` in `PlatformUtils.qt.cpp`). On the Mac those are AppKit's own loop.
 
-`GUI_Timer`s fire in all of them, so **a timer callback can run inside your `MouseDown` while it waits in `IsDragClick`**.
+`GUI_Timer`s fire in all of them, so **a timer callback can run inside your `MouseDown` while it shows an alert**.
 "Async" destruction means "later on the main thread", not "after the current handler returns". The `GUI_Destroyable` reaper
 does wait while `XWin::IsBusy()`; a timer of your own that deletes an `XWin` or a pane must do the same.
 
@@ -115,15 +113,15 @@ import dialog" case in the comment, and it's handled.
 
 ### Focus side effects
 
-- `~GUI_Commander` calls `LoseFocus(1)`. That sets the parent's `mCmdFocus = NULL`
+- `~GUI_Commander` calls `LoseFocus()`. That sets the parent's `mCmdFocus = NULL`
   **whether or not this commander was the one focused**, and keeps walking up while parents
   refuse focus. Destroying an unfocused child can therefore steal focus from its focused
   sibling.
-- The `GUI_Window` constructor calls `FocusChain(1)`. Its own comment says "BEN SEZ: this is
+- The `GUI_Window` constructor calls `FocusChain()`. Its own comment says "BEN SEZ: this is
   probably a bad idea". Any window you create, even hidden, becomes the app's key and command
   target until another window's `Activate` re-chains focus. Nothing tells a window that it isn't active
   any more, so focus stays with the last active one.
-- `FocusChain` moves focus **without** calling `AcceptLoseFocus` on the old holder. `AcceptTakeFocus` is also a *query* that
+- Nobody is asked before losing the focus, neither by `TakeFocus` nor by `FocusChain`. `AcceptTakeFocus` is also a *query* that
   `LoseFocus` calls on each parent in turn. Side effects in it run more often than you'd think.
 
 ### Double-clicks come from Qt; `GetTimeNow` is a monotonic wall clock
@@ -151,9 +149,8 @@ the window that got it.
   resize. Results are truncated to `int` on every resize, so fractional stickies can drift by a
   pixel over many resizes.
 - Hit-testing is inclusive on all four edges, so abutting siblings overlap by one pixel. Mouse,
-  wheel, cursor, and tooltip dispatch walk children **last-to-first**: the last child added is
-  on top, matching draw order. `FindByPoint`, used for drag-enter/over/drop, walks
-  **first-to-last**. For overlapping siblings, drops go to the bottom one.
+  and wheel dispatch walk children **last-to-first**: the last child added is
+  on top, matching draw order.
 
 ### OpenGL state is barely managed
 
@@ -201,7 +198,7 @@ measurement UTF-8-aware (`UTF8_next`, `UTF8_decode` from `GUI_Unicode.h`).
   arrives as button 1 (right). In Qt's terms Command is `ControlModifier` and Control is `MetaModifier`.
 - `GetModifiersNow` is the live state, not that of the event being handled (contrary to the `GUI_Pane.h` comment).
 - Keys that `XQt_MapKey` doesn't know come through with virtual key 0. Key-ups are never sent: most of WED ignores the up flag, so they would act twice.
-- On the Mac a drag that **another program** takes returns `gui_Drag_None`. Never make the drag *source* act on the result. In WED's
+- On the Mac a drag that **another program** takes returns `Qt::IgnoreAction`. Never make the drag *source* act on the result. In WED's
   own drags the drop target does the move itself (`WED_HierarchyPanel`).
 
 ## Architecture
@@ -228,7 +225,7 @@ GUI_Application : GUI_Commander   — owns the run loop, menus, gApplication sin
 - Commands work the same way: menu pick → `DispatchHandleCommand` → focused commander →
   parents → app (`gui_Quit` etc. in `GUI_Menus.h`; apps start at `GUI_APP_MENUS`).
 - `GUI_Window` also answers the parent-delegated pane services: `Refresh` → `ForceRefresh`
-  (always asynchronous), `PopupMenu*`, `IsDragClick`, `GetMouseLocNow`,
+  (always asynchronous), `GetMouseLocNow`,
   `IsKeyPressedNow`.
 
 ### Refresh and drawing
@@ -608,7 +605,7 @@ end even if `hidePopup` was called meanwhile. So `XQt_Init` turns `UI_AnimateCom
 An `XWin` whose content is a tree of Qt widgets, without panes and OpenGL. `WED_StartWindow` is the only one. Closing, quitting, activation, timers and
 menus work as in any `XWin`; the callbacks for mouse, keys, drags and drawing are never called. What `GUI_Window` does for its windows is missing, so the class has to do it:
 - **Call `SetWidget` in the constructor.** The first field gets the focus: from Qt when the window becomes active, and from `SetWidget` if it already is, as on the Mac for a window that is visible from the start.
-- **Be a `GUI_Commander` and call `FocusChain(1)`** in the constructor and in `Activate()`. Without it commands go to the window that was active before.
+- **Be a `GUI_Commander` and call `FocusChain()`** in the constructor and in `Activate()`. Without it commands go to the window that was active before.
 - Take the menu bar with `SetMenuBarModel(gApplication->GetMenus(), true)`. `UpdateMenuBars` reaches only `GUI_Window`s.
 - Pass `MenuQuery` and `MenuPicked` on to those of `GUI_Application`, which know the commands of the app.
 - Make a `GUI_QtFocus` for the widget, so that the Edit menu works in its text fields. Delete it in the destructor and use it as the context of all connections: Qt deletes the
@@ -687,24 +684,15 @@ A search field, a `QTreeView` and the number of selected rows, while searching a
 - A `GUI_Timer` may be deleted inside its own `TimerFired`. `Start(0)` repeats, and the first call comes after the interval.
 - **The `GUI_Destroyable` reaper waits while `XWin::IsBusy()`**, so nothing is deleted under a gesture or a nested loop. It then
   tries every 0.05 s.
-- Private clip types are `application/x-wed-` plus the name in lower case. The adapter has one item.
-- **In a drag these types are hidden unless it began in this window** (`QDropEvent::source()`). The old hierarchy moved *its own*
-  selection when it saw one of them, so a drag from a second WED or from another document moved the wrong objects. No pane of WED drags such data any more: the new
-  hierarchy uses Qt's `InternalMove`, which refuses other views by itself. The clipboard doesn't hide them.
-- **A drop may answer `gui_Drag_Copy` when only a move is allowed**, meaning "moved, nothing left to delete"
-  (`GUI_Pane.h`). No pane does since the hierarchy is made of Qt widgets. `DataDrag` makes that `Qt::TargetMoveAction`. For enter and move only allowed answers count.
-- **A refused `DragEnter` gets no moves and no drop from Qt**, and WED refuses per pane. So `DataDrag` always accepts the enter,
-  and the move that Qt sends right after it carries the real answer.
-- **`GUI_Window::Timer` scrolls during a drag, but must not call `UpdateNow`**: Qt paints during drags, and see
-  the rule about native panels in `XWin.qt.h`.
-- Qt keeps the mouse and key events of our own drag to itself. After `exec`, `StartDrag` ends the gesture itself (never by
-  `mouseButtons()`, which is wrong on Wayland and Windows) and clears the key tracker.
+- Private clip types are `application/x-wed-` plus the name in lower case. No code in WED uses the clipboard functions now, only their tests do.
+- **Panes take no drags,** and the content of a window with `default_dnd = 0` refuses each. The main window must get the one that moves a panel, see
+  [Qt panels](#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth). With `default_dnd = 1` (ObjView, XGrinder) it takes files: `DragEnter`, `DragOver`, `DragLeave`, `ReceiveFiles`.
+- Qt keeps the mouse and key events of our own drag to itself. After it, end the gesture yourself (never by
+  `mouseButtons()`, which is wrong on Wayland and Windows) and clear the key tracker, as `startDrag` in `WED_HierarchyPanel.qt.cpp` does.
 - **Dropped files are taken only if the sender offers a copy.** If it offers only a move, Qt turns our `CopyAction` into a move, and the
   sender may delete files that we only opened.
-- `TargetMoveAction` reaches only a sender in this program or on Windows. On X11 and Wayland another program hears a plain move, so a
-  pane that takes foreign drags must not answer with a move that it did itself.
 - On X11 under KWin's Xwayland, Escape doesn't cancel a drag: KWin keeps that key (others arrive), and the release then drops.
-- QTest can start a real drag only on X11. `test/qt/drag_real_input.py` does it on Wayland, and says how to do it by hand elsewhere. With `--commands` it is the mouse of
+- QTest can start a real drag only on X11. On Wayland `test/qt/drag_real_input.py` is the mouse of
   `treeDragsWithARealMouse` in WEDQtTest, which needs KWin 6 (`headless.sh wayland`) and is skipped elsewhere, as in CI.
 - **A drop on Wayland only counts if the compositor has the target's answer (`accept`) when the button goes up**, else it cancels the drag. The answer needs a round trip, so on a busy system a very quick
   drag moves nothing. WED can't change that. A test must wait for the drag to arrive and then for a round trip (`WaitForCompositor` in WEDQtTest) before it sends the release. A pause isn't enough: KWin can take the
@@ -911,8 +899,6 @@ All three use the same code. What still differs:
 From `cmake/*.cmake`:
 - **WED** is the only target that compiles the panes, `GUI_Application`
   and `GUI_Window`. On Linux it links `egl::egl`.
-  `cmake/WED.cmake` lists `src/GUI/mmenu` as an include directory, but that directory doesn't
-  exist. It's a stale entry.
 - **ObjView** and **XGrinder** use the `src/UI` layer directly (`XWin`, `XWinGL` for ObjView,
   `XGUIApp` / `XGrinderApp`) with its simple index-based `HandleMenuCmd` menus
   (`XWinTools.qt.cpp`). They also compile `GUI_Unicode.cpp`, and ObjView compiles `GUI_PixelScale.cpp`.

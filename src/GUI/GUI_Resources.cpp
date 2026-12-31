@@ -417,7 +417,3 @@ int	GUI_GetImageResourceSize(const char * in_resource, int bounds[2])
 	return 0;
 
 }
-
-
-float	GUI_Rescale_S(float s, GUI_TexPosition_t * metrics);
-float	GUI_Rescale_T(float t, GUI_TexPosition_t * metrics);
