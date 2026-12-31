@@ -27,7 +27,8 @@ void	XWinQtCanvas::paintGL(void)
 	} drawing(this);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);	// Qt may change these between frames
 	glPixelStorei(GL_PACK_ALIGNMENT, 1);
-	Draw();
+	if (mInResize)	DrawNothing();
+	else			Draw();
 
 	// Clearing and blending can lower alpha, and Wayland compositors may then show what is behind the window.
 	makeCurrent();							// Draw may have left another context or framebuffer
@@ -44,6 +45,15 @@ void	XWinQtCanvas::DrawNothing(void)
 	const QColor c = palette().color(QPalette::Window);
 	glClearColor(c.redF(), c.greenF(), c.blueF(), 1);
 	glClear(GL_COLOR_BUFFER_BIT);
+}
+
+// Qt draws at once in here, inside its layout code, and before an XWin knows its new size. Wait for the next real frame.
+void	XWinQtCanvas::resizeEvent(QResizeEvent * e)
+{
+	mInResize = true;
+	QOpenGLWidget::resizeEvent(e);
+	mInResize = false;
+	update();
 }
 
 bool	XWinQtCanvas::event(QEvent * e)
@@ -71,21 +81,12 @@ protected:
 	{
 		XWinQtImpl * im = static_cast<XWinQtImpl *>(window());
 		XWinQtKeep keep(im);
-		if (im->owner && im->ready && !in_resize)
+		if (im->owner && im->ready)
 		{
 			static_cast<XWinGL *>(im->owner)->GLDraw();
 			return;
 		}
 		DrawNothing();
-	}
-
-	// Qt draws at once in here, inside its layout code and before the XWin knows its new size. Wait for the next real frame.
-	void	resizeEvent(QResizeEvent * e) override
-	{
-		in_resize = true;
-		QOpenGLWidget::resizeEvent(e);
-		in_resize = false;
-		update();
 	}
 
 	int		metric(PaintDeviceMetric m) const override
@@ -100,10 +101,6 @@ protected:
 			}
 		return QOpenGLWidget::metric(m);
 	}
-
-private:
-
-	bool	in_resize = false;
 };
 
 static XWinQtGL *	Content(XWinQtImpl * im) { return static_cast<XWinQtGL *>(im->content); }

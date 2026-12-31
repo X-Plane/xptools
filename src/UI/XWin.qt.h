@@ -72,8 +72,10 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 		QRect				before = QRect();	// where NotePanels saw it last
 		Qt::DockWidgetArea	area_before = Qt::NoDockWidgetArea;	// at the last NotePanels. None if it wasn't docked
 	};
-	// Raise it when WED gets another panel: stored layouts are then forgotten. In one that doesn't name the panel, Qt gives it any width it likes.
-	enum { layout_version = 5 };
+	// Raise it when WED gets another panel or bar: stored layouts are then forgotten. In one that doesn't name the panel, Qt gives it any width it likes.
+	enum { layout_version = 6 };
+	bool			HasMoreThanContent(void) const;			// below the menu bar: panels, tools or a bar
+	void			SetLeastHeight(void);					// of the window, from that of the content
 	void			PanelsChanged(void);					// or the window's size: gives the content its size now, and tells the XWin
 	void			ShowAsAtFirst(void);					// as they were added, with sizes for the window as it is now
 	void			SizePanels(void);						// only the sizes. All are docked where they were added
@@ -83,8 +85,11 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	void			SettlePanels(bool restored = false);	// what is behind another tab gets hidden, and the focus goes to what can be seen
 
 	// XWinPanelStrip.qt.cpp
+	void			AddFixedBar(const char * id, Qt::ToolBarArea area, QToolBar * bar);		// one that the user can't move or hide
 	QAction *		AddPanelButton(QDockWidget * dock);			// for a new one
 	void			PlaceButton(const Panel& p);				// in the strip at the side of the panel
+	void			PutButton(const Panel& p, bool right);
+	bool			IsAtSide(const Panel& p) const;				// at the left or right, not at the top or bottom
 
 	void			Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton, bool is_double, bool release_lost, quint64 time);
 	void			Move(const QPoint& where);
@@ -98,7 +103,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 
 	XWin *			owner;
 	int				kept = 0;				// number of XWinQtKeep
-	QWidget *		content = nullptr;
+	QWidget *		content = nullptr;		// the central widget, or in that, with what AddContentTools got
 	bool			has_widget = false;		// content is from SetWidget
 	bool			ready = false;			// false until the event loop runs, as the XWin may still be under construction
 	bool			showing = false;		// inside ShowWindow
@@ -111,6 +116,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	QDockWidget *	moved = nullptr;		// docked or detached since the last SettleMove
 	QByteArray		first_layout;			// saveState() with all panels where they were added. For their places, not their sizes
 	QToolBar *		strips[2] = { nullptr, nullptr };		// left and right, if there are panels
+	QToolBar *		top_bar = nullptr;
 	int				sent_size[2] = { -1, -1 };
 	int				last_active = 0;		// the highest is the window that was active last, 0 = never
 	int				mouse[2] = { 0, 0 };	// last known position in the content, y down

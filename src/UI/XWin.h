@@ -29,6 +29,7 @@
 typedef void * xmenu;
 struct XWinQtImpl;			// XWin.qt.h. No Qt headers here: their macros and names must stay out of the rest of WED.
 struct XMenuModel;			// XMenuModel.h
+class QToolBar;
 class QWidget;
 
 struct XDragItem { string mime; vector<char> data; };		// the same thing in another format per item
@@ -93,8 +94,8 @@ public:
 			void			UpdateNow(void);
 			void			SetTimerInterval(double seconds);
 
-			void			GetBounds(int * outX, int * outY);			// Of the content. "Matched" to Resize if there are no panels
-			void			GetClientSize(int * w, int * h);			// Under the menu bar, with the docked panels. "Matched" to Resize
+			void			GetBounds(int * outX, int * outY);			// Of the content. "Matched" to Resize if there is nothing round it
+			void			GetClientSize(int * w, int * h);			// Under the menu bar, with the docked panels and all else round the content. "Matched" to Resize
 			void			GetWindowLoc(int * outX, int * outY);		// "Matched" to MoveTo
 			void			GetMouseLoc(int * outX, int * outY);
 			void			SetVisible(bool visible);
@@ -166,6 +167,13 @@ public:
 			// visible = false gives the window only the shortcuts.
 			void			SetMenuBarModel(const vector<XMenuModel *>& menus, bool visible);
 
+			// Widgets round the content, for windows that draw with OpenGL. The window owns them. Call both before AddPanel, once.
+			// left: beside the content, as high as it, as wide as it wants. corner: over the content's top right corner. Either can be null.
+			void			AddContentTools(QWidget * left, QWidget * corner);
+			// A bar across the whole window, above panels and content. The user can't move or hide it. id names it in the layout. Fill it before, so that the least
+			// height of the window counts it.
+			void			AddTopBar(const char * id, QToolBar * bar);
+
 			// Panels round the content, for windows that draw with OpenGL. The user can move, float and close them, and show and hide
 			// them with buttons at the left and right edge of the window.
 			// The window keeps its size and the content gets what is left, as Resized tells. id names the panel in the layout.
@@ -180,7 +188,7 @@ public:
 			// get less than that. The window doesn't grow for them.
 			void			SetMinContentSize(int width, int height);
 			void			ShowAllPanels(void);						// back to where they were added, closed ones too, with sizes for the window as it is now
-			// Only in a window that is shown, as panels have no sizes before that. If those docked at this side are wider than the content, they get 2/5 of what both have,
+			// Only in a window that is shown, as panels have no sizes before that. If those docked at this side are wider than the content with its tools, they get 2/5 of what both have,
 			// or `least` if that is more, but not more than half. For that the other side gives what it has more than at first.
 			void			LeaveRoomForContent(int side, int least);
 			string			GetPanelLayout(void) const;

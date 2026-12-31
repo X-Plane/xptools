@@ -1,4 +1,4 @@
-// The panels of an XWin: QDockWidgets round the content, their layout, and the size of the window with them.
+// What an XWin has round its content: panels, which are QDockWidgets, tools and a bar. Their layout, and the size of the window with them.
 
 #include "XWin.qt.h"
 #include "XQtKeys.qt.h"
@@ -11,6 +11,7 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDockWidget>
+#include <QGridLayout>
 #include <QImage>
 #include <QKeyEvent>
 #include <QLayout>
@@ -96,9 +97,65 @@ void	XWinQtImpl::PanelsChanged(void)
 	// Else Qt does it later, and for a hidden window only when it is shown
 	layout()->invalidate();
 	layout()->activate();
+	if (centralWidget() != content) centralWidget()->layout()->setGeometry(centralWidget()->rect());
 	size[0] = content->width();
 	size[1] = content->height();
 	if (ready) SendSize();
+}
+
+bool	XWinQtImpl::HasMoreThanContent(void) const
+{
+	return !panels.empty() || top_bar || centralWidget() != content;
+}
+
+void	XWinQtImpl::SetLeastHeight(void)
+{
+	const int least = content->minimumHeight();
+	centralWidget()->setMinimumHeight(least);			// else what is beside the content could ask for more, and lie on what is below it
+	setMinimumHeight(least + BarHeight(width()) + (top_bar ? top_bar->sizeHint().height() : 0));		// else Qt takes that of all panels together, and makes the window higher
+}
+
+void	XWin::AddContentTools(QWidget * left, QWidget * corner)
+{
+	XWinQtImpl * im = mImpl;
+	XWinQtKeep keep(im);
+	DebugAssert(im->centralWidget() == im->content);
+	const bool had_focus = im->focusWidget() == im->content;
+	QWidget * box = new QWidget;
+	QGridLayout * grid = new QGridLayout(box);
+	grid->setContentsMargins(0, 0, 0, 0);
+	grid->setSpacing(0);
+	grid->setColumnStretch(1, 1);
+	im->takeCentralWidget();							// else setCentralWidget deletes it
+	grid->addWidget(im->content, 0, 1);
+	if (left)
+	{
+		QSizePolicy policy = left->sizePolicy();
+		policy.setHorizontalPolicy(QSizePolicy::Fixed);	// else a wide panel leaves it only its least width, and that isn't what it wants
+		left->setSizePolicy(policy);
+		grid->addWidget(left, 0, 0);
+	}
+	if (corner)
+	{
+		grid->addWidget(corner, 0, 1, Qt::AlignTop | Qt::AlignRight);
+		corner->raise();
+	}
+	im->setCentralWidget(box);
+	box->show();										// now, as a hidden one gets no room
+	if (had_focus) im->content->setFocus();
+	if (im->content->minimumHeight()) im->SetLeastHeight();
+	im->PanelsChanged();
+}
+
+void	XWin::AddTopBar(const char * id, QToolBar * bar)
+{
+	XWinQtImpl * im = mImpl;
+	XWinQtKeep keep(im);
+	DebugAssert(!im->top_bar && im->panels.empty());	// first_layout has to name it
+	im->AddFixedBar(id, Qt::TopToolBarArea, im->top_bar = bar);
+	bar->show();
+	if (im->content->minimumHeight()) im->SetLeastHeight();
+	im->PanelsChanged();
 }
 
 // Another tab is in front of it. Qt moves it out of sight then, and that is also how Qt itself knows it. (A floating one can really be there.)
@@ -286,8 +343,8 @@ void	XWinQtImpl::SettleMove(void)
 
 		if (beside)
 		{
-			// The map gives down to its least width, then the others, and at last the one that keeps its width
-			int over = content->minimumWidth() + width_of(sides[0]) - all - area.sep;
+			// The map gives down to its least width, with the tools beside it, then the others, and at last the one that keeps its width
+			int over = area.centralWidgetItem->minimumSize().width() + width_of(sides[0]) - all - area.sep;
 			vector<Place *> row;
 			for (Place& c : columns)
 				if (c.p->dock == dock || AreBeside(c.at, places[arrived].at))
@@ -376,7 +433,7 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 void	XWin::SetMinContentSize(int width, int height)
 {
 	mImpl->content->setMinimumSize(width, height);
-	mImpl->setMinimumHeight(height + mImpl->BarHeight(mImpl->width()));		// else Qt takes that of all panels together, and makes the window higher
+	mImpl->SetLeastHeight();
 }
 
 void	XWinQtImpl::SizePanels(void)
@@ -424,7 +481,7 @@ void	XWin::LeaveRoomForContent(int side, int least)
 					to.first = max(to.first, p.width);
 				}
 	const int width = sides[0].all.width(), other = sides[1].all.width();
-	int both = width + im->content->width();
+	int both = width + im->centralWidget()->width();		// the tools too: they are part of the map
 	if (width * 2 <= both) return;
 	int gives = max(0, min(2 * least - both, other - sides[1].first));
 	if (both + gives < 2 * least) gives = 0;				// not enough even so
@@ -451,20 +508,28 @@ void	XWin::ShowAllPanels(void)
 	im->SettlePanels(true);
 }
 
+// Qt's state, and what it doesn't know: "|id" for each panel at the top or bottom that has its button at the right
 string	XWin::GetPanelLayout(void) const
 {
-	return mImpl->saveState(XWinQtImpl::layout_version).toBase64().toStdString();
+	string layout = mImpl->saveState(XWinQtImpl::layout_version).toBase64().toStdString();
+	for (const XWinQtImpl::Panel& p : mImpl->panels)
+		if (!mImpl->IsAtSide(p) && mImpl->strips[1]->actions().contains(p.button)) layout += "|" + p.dock->objectName().toStdString();
+	return layout;
 }
 
 bool	XWin::SetPanelLayout(const string& layout)
 {
 	XWinQtImpl * im = mImpl;
 	XWinQtKeep keep(im);
-	if (!im->restoreState(QByteArray::fromBase64(QByteArray::fromStdString(layout), QByteArray::AbortOnBase64DecodingErrors), XWinQtImpl::layout_version)) return false;
-	// Qt also takes data that ends too early, if that is between two of its parts. It then forgets the panels or strips.
+	const QStringList parts = QString::fromStdString(layout).split('|');
+	if (!im->restoreState(QByteArray::fromBase64(parts[0].toLatin1(), QByteArray::AbortOnBase64DecodingErrors), XWinQtImpl::layout_version)) return false;
+	for (const XWinQtImpl::Panel& p : im->panels)
+		if (!im->IsAtSide(p)) im->PutButton(p, parts.indexOf(p.dock->objectName(), 1) > 0);
+	// Qt also takes data that ends too early, if that is between two of its parts. It then forgets the panels or bars.
 	bool complete = true;
 	for (const XWinQtImpl::Panel& p : im->panels)	complete &= im->dockWidgetArea(p.dock) != Qt::NoDockWidgetArea;
 	for (QToolBar * strip : im->strips)				complete &= !strip || im->toolBarArea(strip) != Qt::NoToolBarArea;
+	if (im->top_bar)								complete &= im->toolBarArea(im->top_bar) == Qt::TopToolBarArea;
 	if (!complete) im->ShowAsAtFirst();
 	im->PanelsChanged();
 	im->SettlePanels(true);
@@ -474,7 +539,7 @@ bool	XWin::SetPanelLayout(const string& layout)
 void	XWin::GetClientSize(int * w, int * h)
 {
 	int width = mImpl->size[0], height = mImpl->size[1];
-	if (!mImpl->panels.empty())
+	if (mImpl->HasMoreThanContent())
 	{
 		width = mImpl->width();
 		height = mImpl->height() - mImpl->BarHeight(width);
@@ -489,7 +554,7 @@ void	XWin::GetClientSize(int * w, int * h)
 
 void	XWin::GetContentRect(int bounds[4], int& w, int& h)
 {
-	const QRect r = mImpl->content->geometry();
+	const QRect r(mImpl->content->mapTo(mImpl, QPoint(0, 0)), mImpl->content->size());
 	bounds[0] = r.x();
 	bounds[1] = r.y();
 	bounds[2] = r.x() + r.width();

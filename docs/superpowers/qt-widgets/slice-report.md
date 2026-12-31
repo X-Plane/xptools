@@ -622,8 +622,7 @@ moderator mode, where a click in the tree changes map and tab together; the syst
 
 ### The other parts
 
-- **10, map frame:** a click is slow in large documents because the map walks all objects three times for each redraw; that is 95 % of its time ([punch list](../../bug-punch-list.md)). Tools as `QAction`s could give the letters back in every panel, except where one types. The guard against drawing inside Qt's layout code (`resizeEvent`) is only in `XWinQtGL`: if
-  the map gets an `XWinQtCanvas` of its own, it needs it too. With more than two panels on one side, `AddPanel` shares out the height only between the new one and the last one. **From part 9:** the options of the map's tools can use `WED_PropertyDelegate::MakeEditor`. Then `GUI_TextTable`, `GUI_TextField`, `WED_Sign_Editor`, `WED_Line_Selector`, `WED_Road_Selector`, `EndOpenEdits`, `GUI_TextTable::EndAllEdits` and the bridge in `GUI_QtFocus::FocusMoved` go.
+- **10, map frame:** a click is slow in large documents because the map walks all objects three times for each redraw; that is 95 % of its time ([punch list](../../bug-punch-list.md)). Tools as `QAction`s could give the letters back in every panel, except where one types. **From part 9:** the options of the map's tools can use `WED_PropertyDelegate::MakeEditor`. Then `GUI_TextTable`, `GUI_TextField`, `WED_Sign_Editor`, `WED_Line_Selector`, `WED_Road_Selector`, `EndOpenEdits`, `GUI_TextTable::EndAllEdits` and the bridge in `GUI_QtFocus::FocusMoved` go.
 - **11, cleanup:** also the user manual (its chapter "The Editing Tabs" with its pictures, and that Ctrl or Alt gives a value to all selected objects, which it never said; its chapter on the hierarchy pane with figure 5, "click twice" to rename, what is "beneath" the hierarchy, the search with points, and all pictures of the window), and a split of `gui-framework.md`, which has more than 700 lines.
 
 Tasks of their own, outside the parts:
@@ -697,8 +696,16 @@ Left open after the final review, by the part that takes them:
 
 - **Part 7:** all done: closing inside a selection (`closeInSelection`), a damaged layout with a hidden window (`damagedLayoutInNewWindow`), tabs (36). Only the offsets in the next point are left.
 - **Part 8:** all done: phase 2 finds the strip and the panels by clicks, at either side (`find_strip`), and the focus after an alert is in decision 119.
+<<<<<<< HEAD
 - **Part 9:** the pane widths went with the splitters. As before: some sets can't be empty (Equipment Type of a ramp, Traffic Type and Operations of a runway use), and who unticks everything gets the old value back without a hint. The test `oldHierarchySplitterStays` still waits a fixed time in four places.
 - **Part 10:** a panel docked at the bottom doesn't keep its side across sessions.
+=======
+- **Part 9:**
+  - users can notice: a window opened below 3/4 of its stored width keeps small panes when it grows, and on a small screen the saved widths depend on whether the
+    panel is shown (`WidthOnScreen` and `WantedWidth` in `WED_DocumentWindow.cpp`); the width of the properties snaps back;
+  - users can notice: some sets can't be empty (Equipment Type of a ramp, Traffic Type and Operations of a runway use). Who unticks everything gets the old value back without a hint, as in the old WED;
+  - `oldHierarchySplitterStays` waits a fixed time in four places; the name `mMainSplitter2`, as there is no first one any more.
+>>>>>>> 0ca6ce3c9
 - **When the branch is merged:** remove `feat/qt_widgets` from `.github/workflows/build_qt.yml`.
 
 In the [punch list](../../bug-punch-list.md): Qt loops

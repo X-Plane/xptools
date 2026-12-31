@@ -391,6 +391,7 @@
 2026-12-30 | update | Tests: a fixed wait can end before `Resized` comes after a panel was closed; a window that a test leaves behind fails only that test → gui-framework.md
 2026-12-31 | fix | A panel that is docked into tabs by a double click or its button comes to the front, as after a drop → gui-framework.md, decision 330
 2026-12-31 | fix | A panel dropped into a column where its height doesn't fit shares that of the one next to it, instead of Qt's least height → gui-framework.md, decision 331
+2026-12-31 | update | A window can have widgets beside and over its content and a bar at the top (`AddContentTools`, `AddTopBar`); `content` then isn't the central widget → gui-framework.md, decision 340
 2026-12-31 | update | `SOFTWARE=1` of `headless.sh` needs `/dev/udmabuf`, which only the active session of the seat or the group `kvm` can open → gui-framework.md
 2026-12-31 | update | Tests: wait first for what blocks the main thread, then for the focus; `gatewayImportModeratorSkips` does so too now → gui-framework.md
 2026-12-31 | fix | Windows: a document stored as maximized with a small size opened as small as its panels need; the frame of the current cell went through the picture of a sign or line in the style of Windows 10 → wed-ui-panes.md, decision 322
@@ -399,3 +400,6 @@
 2026-12-31 | fix | The properties are wide enough for all tabs when they float too, and a popup with two choices has no empty room below them → wed-ui-panes.md, decision 329
 2026-12-31 | fix | `dump_document` ended WED if a choice had no name (-1), as from a newer version or a terrain object that was opened again; it is `null` now → wed-mcp.md
 2026-12-31 | update | Part 9 is done: the three layers of the properties → wed-ui-panes.md; why commands aren't deferred during a drag in the texture editor, no "fit" after a zoom → wed-map-and-tce.md
+2026-12-31 | update | `XQtStyle`: text fields have a frame that can be seen in dark mode, and combo boxes end a long text in an ellipsis → gui-framework.md
+2026-12-31 | fix | The widget beside the content keeps its width beside a wide panel (`AddContentTools`, horizontal policy `Fixed`) → gui-framework.md
+2026-12-31 | fix | A panel at the bottom keeps the side of its button in the next window; no OpenGL widget calls WED's drawing inside Qt's layout code any more (`XWinQtCanvas::resizeEvent`) → gui-framework.md, decision 345

@@ -369,6 +369,9 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   - The style is `XQtStyle`, a `QProxyStyle` round Fusion, set for the whole application in `XQt_Init`. On a dark base it draws the frame of check boxes and
     radio buttons in a grey between base and text, or in the colour of the text if disabled, also in lists, tables and menus. Fusion's own is a shade of the window's colour, which nobody sees there,
     and no palette role changes only that. In light mode, with the focus and with high contrast all is Fusion's. The proxy has no `name()`; its `baseStyle()` has.
+  - On a dark base `XQtStyle` also draws the frame of a `QLineEdit` without the focus itself: 3 parts base, 2 parts text (`PE_FrameLineEdit`). An editable combo box gets the same.
+    With the focus, in light mode and with high contrast it is Fusion's. A `QSpinBox` and a `QPlainTextEdit` don't use `PE_FrameLineEdit`: their frames are still Fusion's, hardly visible in the dark.
+  - A combo box narrower than its text ends it in "…" (`CE_ComboBoxLabel`); Fusion only cuts it off. An editable one scrolls its text, as any field.
   - `XQtStyle` also answers 0 to `SH_ComboBox_Popup`, for all combo boxes (decision 250). With Fusion's 1 a list has all its rows and is as high as `availableGeometry`. On Wayland that is the whole screen, as no program is told about
     the desktop's panels, and KWin moves such a list up until it ends above the panel: the first rows are off the screen. With 0 `maxVisibleItems` counts (10, if the box says nothing else), as in the styles of Windows. The Mac's style answers 1, and there Qt knows about the Dock.
     A list with more rows than the screen has room for has arrows at its ends there, and no scroll bar. Qt scrolls to the current row before they appear and take their room, which hid the chosen row as the list opened, or after Page Down (6.12). `WED_KeepChoiceInView` scrolls once more after that: call it for each combo box that can have a long list.
@@ -384,7 +387,7 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
 
 - `GLDraw` runs only from Qt's `paintGL`. `ForceRefresh` and `Update` just ask for a frame, and `SwapBuffer` does nothing.
 - **Qt also paints inside a resize**, in its layout code and before the `XWin` knows its new size. That frame is only
-  cleared, and a real one follows. The same goes for frames before the window is ready.
+  cleared, and a real one follows (`XWinQtCanvas::resizeEvent`, so for each OpenGL widget; test: `noDrawingInLayoutCode`). An `XWinGL` also only clears those before the window is ready.
 - A window has no context of its own until it is shown. `SetGLContext` uses the shared one until then, so constructors can
   load textures.
 - Qt drops the current context at the very end of `~QWidget`, after `destroyed` was sent. So `XWinQtLast`, the first base
@@ -402,8 +405,8 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   - it draws again after a change of scale, and twice after each show (see below);
   - `DrawNothing` fills it with the background of a window, for a `Draw` without anything to show.
 
-  Start the frame with `GUI_GraphState::BeginFrame(w, h, scale)`, as nothing of the last one can be relied on. `Draw` also runs inside `resizeEvent`, in Qt's layout
-  code, so start no event loop in it and change no layout, not even the text of a label.
+  Start the frame with `GUI_GraphState::BeginFrame(w, h, scale)`, as nothing of the last one can be relied on. `Draw` never runs inside `resizeEvent`, but
+  while Qt paints, so change no layout in it, not even the text of a label. An event loop in it, as of an alert, needs what is said above and in `XWin.qt.h`.
 - **A dragged panel gets another system window, and its OpenGL widget was black after that (X11).** With shared contexts Qt drops the widget's texture
   (`WindowAboutToChangeInternal`), but asks for no new frame. It makes the texture in the next paint event, and as it collects the textures of a frame before it sends those events, it shows
   it only in the frame after that. So `XWinQtCanvas::event` asks for two more frames after each show. Tests can only count them (`previewIsDrawnInNewWindow`):
@@ -537,11 +540,19 @@ TSAN_OPTIONS=allocator_may_return_null=1:suppressions=$PWD/test/qt/tsan.supp:log
 A window that draws with OpenGL can have `QDockWidget`s round its content (`XWin::AddPanel`). Today only document windows have some: the
 library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)), the hierarchy ([wed-ui-panes.md](wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel)) and the properties.
 
+**Widgets that are no panels** (nothing in WED uses them yet): `XWin::AddContentTools` puts one beside the content and one over its top right corner, `XWin::AddTopBar` a `QToolBar` across the whole window. Call them before `AddPanel`.
+- The central widget is then a box with a grid, and `XWinQtImpl::content` is in it. `content` is still the OpenGL widget, everywhere. **`content->geometry()` is its place in that box, not in the window**: take `mapTo` or `XWin::GetContentRect`.
+- Sums of widths with the panels count the tools: what the middle needs at least is `centralWidgetItem->minimumSize()` of Qt's layout, not `content->minimumWidth()` (test: `panelsMoveBesideTools`).
+- The widget beside the content always has the width of its size hint, also beside a wide panel: `AddContentTools` makes its horizontal policy `Fixed`, so don't give it another one later. If the hint changes, the widget must
+  call `updateGeometry` (test: `toolsKeepTheirWidth`).
+- The least height of the window is that of the content, the menu bar and the top bar (`SetLeastHeight`). The widget beside the content is as high as that and asks for no height itself, so it gets cut in a low window.
+- Tests: `contentTools`, `cornerIsOnTop`, `topBar`, `panelsStillTakeRoom`, `leastHeightWithTools`, and `grabWithTools` for the picture.
+
 **Two sizes.** Without panels they are the same, so a mistake shows only in windows that have some.
 
 | | What it is | Who gives it |
 |---|---|---|
-| Client size | all below the menu bar, with docked panels and strips. Doesn't change when a panel is docked, closed or floated | `XWin::GetClientSize`, `Resize`, `SetBoundsSafe`, `GetBoundsToStore`, `window/width` and `window/height` in the file |
+| Client size | all below the menu bar, with docked panels, strips, tools and the top bar. Doesn't change when a panel is docked, closed or floated | `XWin::GetClientSize`, `Resize`, `SetBoundsSafe`, `GetBoundsToStore`, `window/width` and `window/height` in the file |
 | Content or canvas | the OpenGL area, what is left. All panes, mouse coordinates and the MCP server's `canvas` are in it | `XWin::GetBounds`, `Resized`, `GLReshaped`, the bounds of the window as a `GUI_Pane` |
 
 - After `Resize` and `AddPanel` the content has its new size at once (`PanelsChanged` makes Qt lay out now). When the user or the strip changes a
@@ -550,12 +561,13 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
   a minimum size (`XWin::SetMinContentSize`), or a wide panel leaves nothing of it.
 
 **Layout.** `GetPanelLayout` is Qt's `saveState` with `XWinQtImpl::layout_version`, which also has the strips. The `id` of a panel is its name in there.
-- **Raise `layout_version` (`XWin.qt.h`) when WED gets another panel**, or an old layout is taken and the new panel gets the width that Qt likes.
+- For Qt a panel at the bottom or top has no left or right, but its button is in one of the strips. So `|id` follows Qt's part for each such panel with its button at the right (decision 345, test: `panelAtTheBottomStays`). An id must have no `|`.
+- **Raise `layout_version` (`XWin.qt.h`) when WED gets another panel or bar**, or an old layout is taken and the new panel gets the width that Qt likes.
 - Qt takes data that is cut off between two of its parts and then forgets panels; `SetPanelLayout` notices and restores the first layout.
 - **One rule for sizes, `XWinQtImpl::SizePanels`.** Each panel has the width and the share of the height that it was added with. The widest one counts for its side; who has no share gets what the
   others leave. Without a width it is the size hint of the panel. `AddPanel` and `ShowAsAtFirst` (used by `ShowAllPanels`, and for a layout that can't be read) apply it to the window as it is then, so
   Restore Frames fits a window that has another size by now. `first_layout`, Qt's state after the last `AddPanel`, only says where the panels are.
-- `LeaveRoomForContent` is for a small window: if the panels at one side are wider than the content, they get 2/5 of what both have, or what they need at least if that is more but no more than half. The other side gives what is missing for that, down to its first width, or nothing if that isn't enough. Call it after `Show()`; before that a stored layout has no sizes.
+- `LeaveRoomForContent` is for a small window: if the panels at one side are wider than the content with the tools beside it (decision 341), they get 2/5 of what both have, or what they need at least if that is more but no more than half. The other side gives what is missing for that, down to its first width, or nothing if that isn't enough. Call it after `Show()`; before that a stored layout has no sizes.
   It doesn't cap a side that is narrower, so a layout of the user in a window that is large enough stays.
 - **Don't restore a layout into a maximized window that is still hidden.** If it doesn't fit there, Qt keeps a copy for when the window is larger (`QMainWindowLayout::restoredState`, seen in 6.12.1). The next `restoreState`
   deletes the items in that copy, and Qt crashes when it lays out the window. So WED places the panels after `Show()`.

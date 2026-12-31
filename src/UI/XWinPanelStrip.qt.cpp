@@ -57,19 +57,21 @@ private:
 	QDockWidget *	mDock;
 };
 
+void	XWinQtImpl::AddFixedBar(const char * id, Qt::ToolBarArea area, QToolBar * bar)
+{
+	bar->setObjectName(QString::fromUtf8(id));			// saveState() wants one
+	bar->setMovable(false);
+	bar->setFloatable(false);
+	bar->toggleViewAction()->setVisible(false);			// not in the menu that QMainWindow makes
+	bar->setContextMenuPolicy(Qt::PreventContextMenu);	// a panel hidden with that menu would not end an edit
+	addToolBar(area, bar);
+}
+
 QAction *	XWinQtImpl::AddPanelButton(QDockWidget * dock)
 {
 	if (!strips[0])
 		for (int right = 0; right < 2; ++right)
-		{
-			QToolBar * strip = strips[right] = new QToolBar(this);
-			strip->setObjectName(right ? "strip_right" : "strip_left");		// saveState() wants one
-			strip->setMovable(false);
-			strip->setFloatable(false);
-			strip->toggleViewAction()->setVisible(false);					// not in the menu that QMainWindow makes
-			strip->setContextMenuPolicy(Qt::PreventContextMenu);			// a panel hidden with that menu would not end an edit
-			addToolBar(right ? Qt::RightToolBarArea : Qt::LeftToolBarArea, strip);
-		}
+			AddFixedBar(right ? "strip_right" : "strip_left", right ? Qt::RightToolBarArea : Qt::LeftToolBarArea, strips[right] = new QToolBar(this));
 	QAction * action = dock->toggleViewAction();
 	auto tip = [dock, action](bool shown) { action->setToolTip((shown ? "Hide " : "Show ") + dock->windowTitle()); };
 	tip(action->isChecked());
@@ -81,18 +83,22 @@ QAction *	XWinQtImpl::AddPanelButton(QDockWidget * dock)
 	return p.button;
 }
 
+bool	XWinQtImpl::IsAtSide(const Panel& p) const
+{
+	const Qt::DockWidgetArea area = dockWidgetArea(p.dock);		// of a closed or floating one: where it was
+	return area == Qt::LeftDockWidgetArea || area == Qt::RightDockWidgetArea;
+}
+
+void	XWinQtImpl::PutButton(const Panel& p, bool right)
+{
+	if (strips[right]->actions().contains(p.button)) return;
+	strips[!right]->removeAction(p.button);
+	strips[right]->addAction(p.button);
+}
+
 void	XWinQtImpl::PlaceButton(const Panel& p)
 {
-	const Qt::DockWidgetArea side = dockWidgetArea(p.dock);		// of a closed or floating one: where it was
-	if (side == Qt::LeftDockWidgetArea || side == Qt::RightDockWidgetArea)		// else it stays where it is
-	{
-		const bool right = side == Qt::RightDockWidgetArea;
-		if (!strips[right]->actions().contains(p.button))
-		{
-			strips[!right]->removeAction(p.button);
-			strips[right]->addAction(p.button);
-		}
-	}
+	if (IsAtSide(p)) PutButton(p, dockWidgetArea(p.dock) == Qt::RightDockWidgetArea);		// else it stays where it is
 	for (QToolBar * strip : strips)
 		strip->setVisible(!strip->actions().isEmpty());
 }

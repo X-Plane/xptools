@@ -193,7 +193,7 @@ write it back as it was, so a file made smaller there still opens maximized here
 the window has its size. The panels get theirs right after that. `Maximize` comes after `SetBoundsSafe`, as `XWin::Resize` ends the maximized state. Don't show it earlier: on X11 a slow window manager then still sends an older size, and Qt makes a
 wide panel narrower for good. KWin on X11 maximizes a window that fills the whole screen when it appears; the stored size stays as it is, but a save then stores it as maximized.
 
-The layout of the dock panels is per user, not per document: Qt's `saveState()` in the global pref `qt/document_panels`, read by the constructor and
+The layout of the dock panels is per user, not per document: `XWin::GetPanelLayout()` in the global pref `qt/document_panels`, read by the constructor and
 written by the destructor if it has changed, so of those the document that closes last decides. Raise `XWinQtImpl::layout_version` in `XWin.qt.h` when WED gets other panels; stored layouts are then forgotten. View > Restore
 Frames (`wed_RestorePanes`) puts them back where they were added, with sizes for the window as it is now.
 
