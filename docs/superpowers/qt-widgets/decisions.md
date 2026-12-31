@@ -2503,3 +2503,11 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **Choice:** the tool aborts its command if the selection is the same as at the press. A click on the only selected object, or a box round just what is selected, made a step "Change Selection" that did nothing; now it makes none.
 - **Unchanged:** a click that does change the selection is a step, and the document asks to save. So is what an empty command means to `WED_Archive`. A click on a handle without a move is still on the punch list.
 - **Reverse:** `WED_HandleToolBase::CloseSelection`.
+
+## 442. Letters in the menus that were there twice (2026-12-31, leftovers)
+
+- **Question:** Alt+F, P only marked one of "Preferences..." and "Import Orthophoto...". A test over all menus found four more pairs. Which item of a pair keeps its letter?
+- **Choice:** the one that has no other free letter, or the more usual one. New: File, Import Or**t**hophoto; Edit, **A**lign and Ort**h**ogonalize; View, Sl**i**ppy Map and **3**D Preview Window. Kept: Preferences P, Move Last L, Crop Unselected O (all its letters are taken),
+  Show Line Markings L, Toggle World Map W.
+- **The Mac** shows no such letters, so nothing changes there.
+- **Reverse:** the `&` in `WED_Menus.cpp`; `menuLettersAreUnique` says which are free.

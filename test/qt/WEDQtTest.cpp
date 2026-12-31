@@ -4426,6 +4426,37 @@ private Q_SLOTS:
 		QCOMPARE(WED_GetSelect(doc.d)->GetSelectionCount(), 0);
 	}
 
+	void menuLettersAreUnique()								// Alt+F, P only marks one of two items with a P
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.Select("Tower");
+		int seen = 0;
+		QStringList doubles;
+		std::function<void(const QList<QAction *>&, const QString&)> look = [&](const QList<QAction *>& actions, const QString& menu)
+		{
+			map<QChar, QString> letters;
+			for (QAction * a : actions)
+			{
+				const QString text = a->text(), plain = QString(text).remove("&&");		// not QKeySequence::mnemonic, which finds none on the Mac
+				if (const qsizetype at = plain.indexOf('&'); at >= 0 && at + 1 < plain.size())
+				{
+					++seen;
+					QString& first = letters[plain[at + 1].toUpper()];
+					if (!first.isEmpty()) doubles << menu + ": " + first + ", " + text;
+					first = text;
+				}
+				if (!a->menu()) continue;
+				emit a->menu()->aboutToShow();				// gives them their names
+				look(a->menu()->actions(), text);
+				emit a->menu()->aboutToHide();
+			}
+		};
+		look(qobject_cast<QMenuBar *>(ImplOf(doc.w)->menuWidget())->actions(), "bar");
+		QVERIFY(seen > 80);
+		QCOMPARE(doubles, QStringList());
+	}
+
 	void undoFromMenuGoesToFieldFirst()
 	{
 		Doc doc = NewDoc();
