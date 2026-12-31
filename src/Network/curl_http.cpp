@@ -17,7 +17,6 @@
 #if !IBM
 #include <pthread.h>
 #endif
-#include <errno.h>
 
 static std::atomic<int> s_stall_seconds = 30, s_answer_seconds = 180, s_connect_seconds = 60;
 
@@ -35,33 +34,6 @@ void	UTL_http_encode_url(string& io_url)
 		io_url.replace(p,1,"%20");
 }
 
-
-curl_http_get_file::curl_http_get_file(
-							const string&			inURL,
-							const string&			outDestFile) :
-	m_progress(-1),
-	m_status(in_progress),
-	m_halt(0),
-	m_dest_path(outDestFile),
-	m_url(inURL),
-	m_dest_buffer(NULL),
-	m_errcode(0),
-	m_last_dl_amount(0.0)
-{
-	UTL_http_encode_url(m_url);
-
-	DebugAssert(inURL.size() > 7);
-	DebugAssert(
-		strncmp(inURL.c_str(),"http://",7) == 0 ||
-		strncmp(inURL.c_str(),"https://",8) == 0);
-	
-	#if IBM
-	m_thread = CreateThread(NULL,0,thread_proc,this,0,NULL);
-	#else
-	pthread_create(&m_thread, NULL, thread_proc, this);
-	#endif
-
-}
 
 curl_http_get_file::curl_http_get_file(
 							const string&			inURL,
@@ -352,30 +324,8 @@ curl_http_get_file::thread_proc(void * param)
 		}
 		else
 		{
-			if(me->m_dest_buffer)
-			{
-				me->m_dest_buffer->swap(me->m_dl_buffer);
-				me->m_status = done_OK;
-			}
-			else
-			{
-				FILE * fi = fopen(me->m_dest_path.c_str(),"wb");
-				if(fi == NULL)
-				{
-					me->m_errcode = errno;
-				} 
-				else
-				{
-					size_t ws = fwrite(&me->m_dl_buffer[0], 0, me->m_dl_buffer.size(), fi);
-					if(ws != me->m_dl_buffer.size())
-					{
-						me->m_errcode = ferror(fi);
-					}
-					fclose(fi);
-				}
-				me->m_status = me->m_errcode == 0 ? done_OK : done_error;
-			
-			}
+			me->m_dest_buffer->swap(me->m_dl_buffer);
+			me->m_status = done_OK;
 		}
 	}
 

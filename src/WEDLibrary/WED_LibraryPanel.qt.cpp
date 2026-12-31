@@ -16,6 +16,7 @@
 #include <QLineEdit>
 #include <QPainter>
 #include <QScopedValueRollback>
+#include <QScreen>
 #include <QStandardItemModel>
 #include <QTreeView>
 #include <QVBoxLayout>
@@ -337,7 +338,8 @@ void	WED_LibraryPanel::ListPacks(void)
 			gPackageMgr->GetNthPackageName(n, name);
 			packs->addItem(QString::fromStdString(name), n);
 		}
-	packs->view()->setMinimumWidth(packs->view()->sizeHintForColumn(0) + packs->style()->pixelMetric(QStyle::PM_ScrollBarExtent));		// else the list is as narrow as the box
+	const int wanted = packs->view()->sizeHintForColumn(0) + packs->style()->pixelMetric(QStyle::PM_ScrollBarExtent);
+	packs->view()->setMinimumWidth(qMin(wanted, packs->screen()->availableGeometry().width()));		// else the list is as narrow as the box
 	const int found = packs->findText(chosen);
 	packs->setCurrentIndex(found >= 0 ? found : packs->findData(pack_Default));
 }

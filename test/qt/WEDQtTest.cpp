@@ -33,6 +33,7 @@
 #include <QDialogButtonBox>
 #include <QDirIterator>
 #include <QDockWidget>
+#include <QDrag>
 #include <QHeaderView>
 #include <QKeySequence>
 #include <QLabel>
@@ -389,8 +390,10 @@ static QRect	Uncovered(const QAbstractItemView * view, const QRect& in)
 		if (bar->orientation() == Qt::Horizontal)	free.setBottom(min(free.bottom(), at.y() - 1));
 		else										free.setRight(min(free.right(), at.x() - 1));
 	}
-	if (!(in & free).isEmpty()) return in & free;
-	QTest::qFail("nothing of it is in view and beside the scroll bars, so a click would go elsewhere", __FILE__, __LINE__);
+	// Without bars over the view a row has to be in view as WED has scrolled to it, not only a bit of it
+	const bool scrolled = free != view->viewport()->rect() || (free.top() <= in.center().y() && in.center().y() <= free.bottom());
+	if (scrolled && !(in & free).isEmpty()) return in & free;
+	QTest::qFail("too little of it is in view and beside the scroll bars, so a click would go elsewhere", __FILE__, __LINE__);
 	return QRect(-1000, -1000, 1, 1);
 }
 
@@ -16875,6 +16878,42 @@ private Q_SLOTS:
 		VERIFY_PLACES(p.properties->width() == p.Wanted());		// docked beside another one once more, so they get what they need
 	}
 
+	void movesKeepWhatChangedBetween_data()
+	{
+		QTest::addColumn<QString>("what");
+		for (const char * what : { "border", "window", "tabs" }) QTest::newRow(what) << what;
+	}
+	void movesKeepWhatChangedBetween()						// The widths are noted when a move begins. What the user changes while a panel floats counts at the next one. And one that was a tab takes nothing with it.
+	{
+		QFETCH(QString, what);
+		NEED_SCREEN(1750, 800);
+		GUI_SetPrefString("qt", "document_panels", "");
+		SetDefaultWindow(1700, 600);
+		Doc doc = NewDoc();
+		const Panels p(doc);
+		const Mover user{ p };
+		QTest::qWait(300);
+		if (what == "tabs")		p.im->tabifyDockWidget(p.tree, p.properties);
+		else					p.im->splitDockWidget(p.tree, p.properties, Qt::Horizontal);
+		QTest::qWait(50);
+		const int map = p.im->content->width(), wide = p.tree->width(), library = p.library->width();
+		user.PressButton(p.properties);
+		VERIFY_PLACES(p.properties->isFloating() && p.tree->width() == wide && p.library->width() == library);
+		if (what == "tabs")
+		{
+			VERIFY_PLACES(p.im->content->width() == map);
+			return;
+		}
+		if (what == "border")	p.im->resizeDocks({ p.tree, p.library }, { wide + 60, library + 30 }, Qt::Horizontal);
+		else					doc.w->Resize(p.im->QWidget::width() - 100, p.im->QWidget::height());
+		QTest::qWait(100);
+		const int tree = p.tree->width(), left = p.library->width(), all = p.im->width();
+		if (what == "border") VERIFY_PLACES(tree == wide + 60 && left == library + 30);
+		user.PressButton(p.properties);
+		VERIFY_PLACES(!p.properties->isFloating() && AreBeside(p.tree, p.properties) && p.AllInside());
+		VERIFY_PLACES(p.tree->width() == tree && p.library->width() == left && p.properties->width() >= p.Wanted() && p.im->width() == all);
+	}
+
 	void droppedBelowAnother_data()
 	{
 		QTest::addColumn<QString>("panel");
@@ -18515,6 +18554,21 @@ private Q_SLOTS:
 		QCOMPARE(tree.Marked(), tree.Selected());			// Qt draws a selection there, as always
 	}
 
+	void dragShowsTheSign()									// not its code
+	{
+		NEED_DRAGS();
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), SIGNS), string());
+		Hierarchy tree(doc);
+		const QPixmap sign = tree.Row("{@Y}C").data(Qt::DecorationRole).value<QPixmap>();
+		QVERIFY(!sign.isNull());
+		QPixmap shown;
+		DRAG(doc.Window(), tree.At("{@Y}C"), tree.At("Tower"), Qt::NoModifier, true, [&] { if (const QDrag * drag = tree.list->findChild<QDrag *>()) shown = drag->pixmap(); });
+		QVERIFY(!shown.isNull());
+		if (sign.devicePixelRatio() == qRound(sign.devicePixelRatio())) QCOMPARE(NotInCell(shown, sign), QString());
+	}
+
 	void dropMovesWhatIsMarked()							// and nothing that is selected but has no row, also if Ctrl was down
 	{
 		NEED_DRAGS();
@@ -19504,9 +19558,19 @@ private Q_SLOTS:
 			group->SetParent(world, g);
 			for (int n = 0; n < count / groups + (g < count % groups); ++n)
 			{
-				WED_ObjPlacement * o = WED_ObjPlacement::CreateTyped(archive);
-				o->SetName("Object " + to_string(objects.size()));
-				o->SetResource("lib/test/shed.obj");
+				WED_Thing * o;
+				if (objects.size() % 5000 == 3)				// a few signs, one of them in view
+				{
+					o = WED_AirportSign::CreateTyped(archive);
+					o->SetName("{@Y}O" + to_string(objects.size()));		// an O, as the searches below want one in each name
+				}
+				else
+				{
+					WED_ObjPlacement * shed = WED_ObjPlacement::CreateTyped(archive);
+					shed->SetName("Object " + to_string(objects.size()));
+					shed->SetResource("lib/test/shed.obj");
+					o = shed;
+				}
 				o->SetParent(group, n);
 				objects.push_back(o->GetID());
 			}
@@ -20590,7 +20654,7 @@ private Q_SLOTS:
 		const QModelIndex route = tree.model->Find(IdOf(doc, "WED_TaxiRoute"));
 		QCOMPARE(route.data().toString(), QString("09/27"));
 		tree.list->scrollTo(route);
-		const QPoint at = tree.list->viewport()->mapTo(ImplOf(doc.w), tree.list->visualRect(route).center());
+		const QPoint at = tree.list->viewport()->mapTo(ImplOf(doc.w), Uncovered(tree.list, tree.list->visualRect(route)).center());
 		QCOMPARE(NewSteps(doc, [&] { QTest::mouseDClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, at); }), QStringList("Change Selection"));
 		QVERIFY(!WED_GetCellEditor(tree.list));
 		doc.Key(APL ? Qt::Key_Return : Qt::Key_F2);
@@ -20610,7 +20674,7 @@ private Q_SLOTS:
 		const auto at = [&](int id)
 		{
 			tree.list->scrollTo(row(id));
-			return tree.list->viewport()->mapTo(ImplOf(doc.w), tree.list->visualRect(row(id)).center());
+			return tree.list->viewport()->mapTo(ImplOf(doc.w), Uncovered(tree.list, tree.list->visualRect(row(id))).center());
 		};
 		const auto stored = [&](int id) { return CellOf(dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(id)), "Name").val.string_val; };
 		const auto code = [&] { return in.Sign() ? in.Sign()->GetCode() : string("closed"); };
@@ -20777,6 +20841,49 @@ private Q_SLOTS:
 			QVERIFY(in.IsClosed() && in.HasFocus());
 			QVERIFY(tree.Rows().contains(typed ? "New0" : "Newer0"));
 			QCOMPARE(stored(red), string(typed ? "{no-entry,@R}ILS45" : "{no-entry,@R}ILS4"));
+		}
+
+		// So does a new search, also if the sign isn't in it. The click into the field ends the edit.
+		QVERIFY(open(red));
+		in.TypeSign("6");
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			const QPoint to = tree.search->mapTo(ImplOf(doc.w), tree.search->rect().center());
+			for (int n = 0; n < 2 && !tree.search->hasFocus(); ++n)	// the first one can go into closing the popup
+			{
+				QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, to);
+				QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, to);
+				QTest::qWait(50);
+			}
+			QVERIFY(tree.search->hasFocus());
+			doc.Type("tower");
+			QTRY_VERIFY(in.IsClosed() && !WED_GetCellEditor(tree.list));
+		}), change);
+		QCOMPARE(stored(red), string("{no-entry,@R}ILS456"));
+		QVERIFY(!row(red).isValid() && tree.Rows().contains("Tower"));
+		tree.search->clear();
+
+		// A click on the triangle of a folder or on a lock. Of the airport, as that row isn't under the popup.
+		for (bool lock : { false, true })
+		{
+			QVERIFY(open(red));
+			in.TypeSign(lock ? "8" : "7");
+			const QRect cell = tree.list->visualRect(tree.model->index(0, WED_HierarchyModel::LockColumn));
+			const QPoint to = lock ? tree.list->viewport()->mapTo(ImplOf(doc.w), Uncovered(tree.list, cell).center()) : TriangleOfAirport(tree);
+			const QStringList did = NewSteps(doc, [&]
+			{
+				QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, to);
+				QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, to);
+				QTRY_VERIFY(in.IsClosed() && !WED_GetCellEditor(tree.list));
+				QTest::qWait(50);
+			});
+			QCOMPARE(did.mid(0, 1), change);
+			if (LIN)											// here that click only closes the popup. Windows sends it on.
+			{
+				QCOMPARE(did, change);
+				QVERIFY(!IsSet(WED_GetCurrentAirport(doc.d), "Locked") && tree.list->isExpanded(tree.model->index(0, 0)));
+			}
+			QCOMPARE(stored(red), string(lock ? "{no-entry,@R}ILS45678" : "{no-entry,@R}ILS4567"));
 		}
 		QVERIFY(!XWin::IsBusy());
 	}
@@ -25571,14 +25678,24 @@ private Q_SLOTS:
 		for (auto& [to, below] : places)
 		{
 			t.window.move(to);
-			QTest::qWait(100);
-			QVERIFY(t.Pops([&]
+			QRect popup, cell;
+			for (int n = 0; ; ++n)								// again if the system has moved the window only after the popup was placed
 			{
-				t.table->setFocus();
-				t.table->setCurrentIndex(t.Find("Exclusions"));
-				t.table->edit(t.Find("Exclusions"));
-			}));
-			const QRect popup = t.List()->frameGeometry(), cell(t.Popup()->mapToGlobal(QPoint()), t.Popup()->size());
+				QTest::qWait(100);
+				const QPoint was = t.window.mapToGlobal(QPoint());
+				QVERIFY(t.Pops([&]
+				{
+					t.table->setFocus();
+					t.table->setCurrentIndex(t.Find("Exclusions"));
+					t.table->edit(t.Find("Exclusions"));
+				}));
+				popup = t.List()->frameGeometry();
+				cell = QRect(t.Popup()->mapToGlobal(QPoint()), t.Popup()->size());
+				if (t.window.mapToGlobal(QPoint()) == was) break;
+				QVERIFY2(n < 20, "the window never stays where it is");
+				t.ListKey(Qt::Key_Escape);
+				QVERIFY(t.IsClosed());
+			}
 			QVERIFY2(screen.contains(popup), qPrintable(QString("%1,%2 %3 x %4").arg(popup.x()).arg(popup.y()).arg(popup.width()).arg(popup.height())));
 			if (below)	QCOMPARE(popup.top(), cell.bottom() + 1);
 			else		QCOMPARE(popup.bottom(), cell.top() - 1);
@@ -25589,14 +25706,21 @@ private Q_SLOTS:
 
 		// With room for it neither below the cell nor above it
 		t.window.move(screen.center() - QPoint(150, 150));
-		QTest::qWait(100);
 		QWidget * tall = new QWidget;
 		tall->setMinimumSize(100, screen.height() * 3 / 4);
 		WED_PopupEditor popup(t.table->viewport(), tall);
-		popup.show();
-		popup.Open();
-		const QRect all = tall->window()->geometry();
-		popup.Close();
+		QRect all;
+		for (int n = 0; ; ++n)
+		{
+			QTest::qWait(100);
+			const QPoint was = t.window.mapToGlobal(QPoint());
+			popup.show();
+			popup.Open();
+			all = tall->window()->geometry();
+			popup.Close();
+			if (t.window.mapToGlobal(QPoint()) == was) break;
+			QVERIFY2(n < 20, "the window never stays where it is");
+		}
 		QVERIFY2(screen.contains(all), qPrintable(QString("%1,%2 %3 x %4").arg(all.x()).arg(all.y()).arg(all.width()).arg(all.height())));
 	}
 
@@ -28801,7 +28925,7 @@ private Q_SLOTS:
 		{
 			const QModelIndex row = tree.model->Find(thing);
 			tree.list->scrollTo(row);
-			const QPoint q = tree.list->viewport()->mapTo(ImplOf(doc.w), tree.list->visualRect(row).center());
+			const QPoint q = tree.list->viewport()->mapTo(ImplOf(doc.w), Uncovered(tree.list, tree.list->visualRect(row)).center());
 			return doc.w->MousePanel({ { q.x(), q.y() } }, 0, 0);
 		};
 		const auto closed = [&] { return !QApplication::activePopupWidget() && !WED_GetCellEditor(tree.list); };
@@ -29313,6 +29437,20 @@ private Q_SLOTS:
 		gPackageMgr->Rescan(true);
 		QVERIFY(lib.packs->findText("AAA") >= 0);
 		QCOMPARE(lib.packs->currentText(), QString("TestLib"));
+		{
+			const QFont font = lib.packs->font();
+			const int width = lib.packs->view()->minimumWidth();
+			QFont large = font;
+			large.setPixelSize(lib.packs->screen()->availableGeometry().width() / 8);		// as names that are too long for the screen
+			lib.packs->setFont(large);								// some styles measure with the font of the box, others with that of the list
+			lib.packs->view()->setFont(large);
+			gPackageMgr->Rescan(true);
+			QCOMPARE(lib.packs->view()->minimumWidth(), lib.packs->screen()->availableGeometry().width());
+			lib.packs->setFont(font);
+			lib.packs->view()->setFont(font);
+			gPackageMgr->Rescan(true);
+			QCOMPARE(lib.packs->view()->minimumWidth(), width);
+		}
 		QCOMPARE(lib.Rows(), rows);
 		lib.packs->setCurrentText("AAA");
 		QVERIFY(QDir(dir.filePath("AAA")).removeRecursively());
@@ -30410,6 +30548,7 @@ int main(int argc, char ** argv)
 		fprintf(stderr, "FAIL!  : WEDQTTEST_BARS is neither \"over\" nor \"beside\"\n");
 		return 1;
 	}
+	if (!bars.isEmpty() && !APL) fprintf(stderr, "INFO   : WEDQTTEST_BARS does nothing here, only on the Mac\n");
 	int failed = 0;
 	if (run[0])
 	{

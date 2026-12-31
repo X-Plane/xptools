@@ -277,7 +277,7 @@ and `WED_Validate` uses it to recognise raw-image resources.
   non-ASCII paths may fail.
 - The `PHONE` / `WANT_ATI` / PVR code is dead in shipped builds.
 - `--auto_config` prints the XGrinder menu spec. `--info` writes the dimensions to a text file; with `--one_file` it adds a line to `info.txt` in the folder of the output.
-- Each mode ends with 1 if it can't write. `test/tools/test_cannot_write.py <folder with DSFTool and DDSTool>` checks that, on Linux with a full disk too.
+- Each mode ends with 1 if it can't write. `test/tools/test_cannot_write.py <folder with DSFTool and DDSTool>` checks that, on Linux with a full disk too. It also looks at the colors in each mipmap.
 
 **Argument parsing is position-sensitive.** After the mode flag, the order is fixed: optional mip
 flag, then optional `--gamma_22` (ignored), then optional `--scale_*`, then input and output. An

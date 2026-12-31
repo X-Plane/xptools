@@ -1838,10 +1838,12 @@ int	WriteBitmapToDDS_MT(struct ImageInfo& ioImage, int BCtype, const char * file
 
 	int flags = ((BCtype == 1 || BCtype == 4) ? squish::kDxt1 : (BCtype == 2 ? squish::kDxt3 : squish::kDxt5)) | squish::kColourIterativeClusterFit;
 	size_t dst_size = squish::GetStorageRequirements(ioImage.width, ioImage.height, flags), mip_size = 0;		// each mipmap has at least one block
-	for (ImageInfo mip(ioImage); AdvanceMipmapStack(&mip); )
+	for (auto width = ioImage.width, height = ioImage.height; width > 1 || height > 1; )		// as AdvanceMipmapStack, but that also moves a pointer, here past the end of the picture
 	{
-		dst_size += squish::GetStorageRequirements(mip.width, mip.height, flags);
-		mip_size += mip.width * mip.height * 4;
+		if (width > 1) width >>= 1;
+		if (height > 1) height >>= 1;
+		dst_size += squish::GetStorageRequirements(width, height, flags);
+		mip_size += width * height * 4;
 	}
 	void* dst_mem = malloc(dst_size);
 	auto dst_ptr = (unsigned char*) dst_mem;

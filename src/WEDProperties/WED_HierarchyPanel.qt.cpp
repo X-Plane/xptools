@@ -233,12 +233,14 @@ protected:
 		im->popup = menu;
 		menu->popup(e->globalPos());
 	}
-	QPixmap	DragPicture(void)				// the name of what is dragged, or how many
+	QPixmap	DragPicture(void)				// the name of what is dragged, the picture of a sign, or how many
 	{
 		const set<int> marked = Marked();
-		const QString text = marked.size() == 1 ? Model()->Find(*marked.begin()).data().toString() : QString("%1 objects").arg(marked.size());
+		const QModelIndex one = marked.size() == 1 ? Model()->Find(*marked.begin()) : QModelIndex();
+		const QString text = one.isValid() ? one.data().toString() : QString("%1 objects").arg(marked.size());
 		QLabel label(fontMetrics().elidedText(text, Qt::ElideRight, viewport()->width() / 2), this);
 		label.setTextFormat(Qt::PlainText);
+		if (const QPixmap sign = one.data(Qt::DecorationRole).value<QPixmap>(); !sign.isNull()) label.setPixmap(sign);
 		label.setMargin(3);
 		label.setAutoFillBackground(true);
 		label.setBackgroundRole(QPalette::Highlight);
