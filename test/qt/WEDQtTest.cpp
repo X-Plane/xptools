@@ -13926,8 +13926,9 @@ private Q_SLOTS:
 		};
 		gApplication->MenuPicked(doc.w, wed_ImportGateway);
 		QPointer<QDialog> dialog = ShownDialog();
-		QVERIFY(dialog && QTest::qWaitForWindowFocused(dialog));
+		QVERIFY(dialog);
 		QTRY_VERIFY_WITH_TIMEOUT(asked.contains("XGWF"), 30000);				// the list is read before, see ImportFromGateway
+		QVERIFY(dialog && QTest::qWaitForWindowFocused(dialog));
 		QPushButton * skip = Button(dialog, "Skip");
 		QVERIFY(skip && skip->isEnabled() && !Button(dialog, "Back")->isEnabled());
 		QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);				// may have been meant for the page before
