@@ -370,7 +370,9 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
     radio buttons in a grey between base and text, or in the colour of the text if disabled, also in lists, tables and menus. Fusion's own is a shade of the window's colour, which nobody sees there,
     and no palette role changes only that. In light mode, with the focus and with high contrast all is Fusion's. The proxy has no `name()`; its `baseStyle()` has.
   - On a dark base `XQtStyle` also draws the frame of a `QLineEdit` without the focus itself: 3 parts base, 2 parts text (`PE_FrameLineEdit`). An editable combo box gets the same.
-    With the focus, in light mode and with high contrast it is Fusion's. A `QSpinBox` and a `QPlainTextEdit` don't use `PE_FrameLineEdit`: their frames are still Fusion's, hardly visible in the dark.
+    With the focus, in light mode and with high contrast it is Fusion's. A `QSpinBox` (`CC_SpinBox`) has the same frame, drawn over Fusion's, as that is part of one cached picture.
+    So has `QPlainTextEdit`, with square corners. (WED has no `QTextEdit`.) Its frame is a `PE_Frame`, as that of tables, trees, lists and scroll areas, which stay Fusion's: only the class of the widget tells them apart.
+    Fusion has no highlight for a `PE_Frame` with the focus, so a text area keeps this frame while one types in it.
   - A combo box narrower than its text ends it in "…" (`CE_ComboBoxLabel`); Fusion only cuts it off. An editable one scrolls its text, as any field.
   - `XQtStyle` also answers 0 to `SH_ComboBox_Popup`, for all combo boxes (decision 250). With Fusion's 1 a list has all its rows and is as high as `availableGeometry`. On Wayland that is the whole screen, as no program is told about
     the desktop's panels, and KWin moves such a list up until it ends above the panel: the first rows are off the screen. With 0 `maxVisibleItems` counts (10, if the box says nothing else), as in the styles of Windows. The Mac's style answers 1, and there Qt knows about the Dock.

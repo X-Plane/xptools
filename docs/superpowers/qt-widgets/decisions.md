@@ -2290,3 +2290,25 @@ Decision 210 adds the file that WED may not replace.
 - **A layout from before this change** with the hierarchy or the properties at the bottom shows their button at the left once, as no name means left. Only builds of this branch have written such ones.
 - **An older build of this branch** can't read a text with such a name, and starts with the first layout. No released WED has panels.
 - **Reverse:** the loops in `XWin::GetPanelLayout` and `XWin::SetPanelLayout`.
+
+- **Question:** the properties are put beside the hierarchy and then below it again. Their table was then 101 high instead of 570. Why, and how high should they be?
+- **Cause, in Qt:** at a drop a panel gets the height that it had. If the others can't give that much, and beside another panel it was as high as the window, it gets its least height instead (`QDockAreaLayoutInfo::insertGap`),
+  and all others give the same for it. Dragged off from there, the window is as small: Qt gives it the docked size.
+- **Choice:** in that case only, the panel shares the height of the one next to it, in the proportion that both were added with. So hierarchy and properties are as in a new window. All others in the column keep their heights. `ShareHeight`, called by `SettleMove`.
+- **Between two panels** the higher one gives. If the new one was as low before, the user wanted it so, and it stays.
+- **Not chosen:** the height from before it left. That would have to be noted for longer than one move, as it has been beside the other one since then.
+- **If the one next to it is low,** both are: the properties below the preview get 5/9 of its height.
+- **Reverse:** `ShareHeight` and its two uses in `SettleMove`.
+
+## 370. The list of a tool option writes whenever its choice changes, not only at `activated` (2026-12-31, part 10, task 3)
+
+- **Question:** the plan writes at `QComboBox::activated`. That comes only from the mouse and keys, not if code sets the choice, as `textureEditor` does, which has to pass unchanged.
+- **Choice:** `currentIndexChanged`. For the user it is the same moment: Qt sends it just before `activated`. While the option itself fills the box, it writes nothing.
+- **Reverse:** the `connect` for `mList` in `WED_ToolOption`'s constructor.
+
+## 371. A tool's list closes if its entries change while it is open (2026-12-31, part 10, task 3)
+
+- **Question:** the runways of a taxi route can change while their list is open: another airport, or an agent's edit. What then?
+- **Choice:** the list closes without a choice, and has the new entries when it is opened again. The keyboard stays with the box.
+- **Not chosen:** to change the rows under the mouse, as a click would then pick another runway than the one that was read; or to wait until the user has chosen, as that one may be gone.
+- **Reverse:** `CloseList()` in `WED_ToolOption::Show`.

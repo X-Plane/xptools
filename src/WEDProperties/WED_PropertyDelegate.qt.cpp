@@ -268,7 +268,12 @@ public:
 		});
 	}
 protected:
-	void	wheelEvent(QWheelEvent * e) override	{ e->ignore(); }		// is for the table. Qt would change the value.
+	void	wheelEvent(QWheelEvent * e) override
+	{
+		const bool cell = parentWidget() && qobject_cast<QAbstractItemView *>(parentWidget()->parentWidget());
+		if (cell)	e->ignore();								// is for the table. Qt would change the value.
+		else		QComboBox::wheelEvent(e);
+	}
 	bool	eventFilter(QObject * list, QEvent * e) override
 	{
 		if (list == view()) return (e->type() == QEvent::ShortcutOverride || e->type() == QEvent::KeyPress) && IsNoChoice(static_cast<QKeyEvent *>(e));
@@ -310,9 +315,9 @@ private:
 	bool							mListed = false;			// the list is open, and nothing was picked from it yet
 };
 
-static QWidget *	MakeChoices(QWidget * parent, const IPropertyObject * t, const WED_PropertyCell& cell, std::function<void(bool save)> done)
+void	WED_PropertyDelegate::SetChoices(QComboBox * box, const IPropertyObject * t, const WED_PropertyCell& cell)
 {
-	ChoiceBox * box = new ChoiceBox(parent, std::move(done));
+	box->clear();
 	const int height = box->fontMetrics().height() + 4;
 	const bool lines = cell.info.prop_kind == prop_EnumSet && cell.info.domain == LinearFeature;
 	if (lines) box->setIconSize(QSize(height, height));
@@ -330,10 +335,16 @@ static QWidget *	MakeChoices(QWidget * parent, const IPropertyObject * t, const 
 		if (!choice.second) static_cast<QStandardItemModel *>(box->model())->item(box->count() - 1)->setEnabled(false);
 	}
 	if (cell.info.prop_kind == prop_RoadType) box->model()->sort(0);			// they come by their numbers
-	// Where the list isn't a menu, so not on the Mac, it has 10 rows and is only as wide as the cell
-	box->setMaxVisibleItems(20);
-	WED_KeepChoiceInView(box);
+	// Where the list isn't a menu, so not on the Mac, it is only as wide as the box
 	box->view()->setMinimumWidth(box->view()->sizeHintForColumn(0) + box->style()->pixelMetric(QStyle::PM_ScrollBarExtent));
+}
+
+static QWidget *	MakeChoices(QWidget * parent, const IPropertyObject * t, const WED_PropertyCell& cell, std::function<void(bool save)> done)
+{
+	ChoiceBox * box = new ChoiceBox(parent, std::move(done));
+	box->setMaxVisibleItems(20);								// Qt has 10
+	WED_KeepChoiceInView(box);
+	WED_PropertyDelegate::SetChoices(box, t, cell);
 	return box;
 }
 
@@ -477,7 +488,7 @@ void	WED_PropertyDelegate::SetEditor(QWidget * editor, const IPropertyObject * t
 		// Several lines, or one on only some sides ({0, a}): none is the chosen one, so each can be picked for all sides
 		if (const set<int>& all = cell.val.set_val; cell.info.prop_kind == prop_EnumSet) value = all.empty() ? 0 : all.size() == 1 ? *all.begin() : -1;
 		box->setCurrentIndex(box->findData(value));
-		box->setPlaceholderText(text);							// is shown for what isn't in the list
+		box->setPlaceholderText(text.isEmpty() ? QString(" ") : text);	// is shown for what isn't in the list. Without one Qt chooses the first row
 		box->setProperty(FIRST, box->currentIndex());
 		return;
 	}

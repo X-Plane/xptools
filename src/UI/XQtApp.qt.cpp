@@ -12,6 +12,7 @@
 #include <QOpenGLFunctions>
 #include <QPainter>
 #include <QPixmap>
+#include <QPlainTextEdit>
 #include <QProxyStyle>
 #include <QSessionManager>
 #include <QStyleHints>
@@ -25,7 +26,7 @@
 #endif
 #include <QStyleOptionButton>
 #include <QStyleOptionComboBox>
-#include <QStyleOptionFrame>
+#include <QStyleOptionSpinBox>
 #include <QToolTip>
 #include <locale.h>
 #if APL
@@ -66,22 +67,20 @@ static bool	AskToQuit(void)
 }
 
 #if LIN
-// Fusion, with changes. It draws the frames of check boxes, radio buttons and text fields in a shade of the window's colour, hard to see in dark mode, and no
-// palette role changes only that.
+// Fusion, with changes. It draws the frames of check boxes, radio buttons, text fields, spin boxes and text areas in a shade of the window's colour, hard to
+// see in dark mode, and no palette role changes only that.
 class	XQtStyle : public QProxyStyle {
 public:
 	using QProxyStyle::QProxyStyle;
 
 	void	drawPrimitive(PrimitiveElement element, const QStyleOption * option, QPainter * painter, const QWidget * widget) const override
 	{
-		// With high contrast Fusion takes the colour of the text, which is better still
-		const bool high_contrast = QGuiApplication::styleHints()->accessibility()->contrastPreference() == Qt::ContrastPreference::HighContrast;
 		if (element == PE_IndicatorCheckBox || element == PE_IndicatorRadioButton)		// lists and menus draw theirs with these too
 		{
 			// A frame with the focus gets the highlight colour, so ask for that one, in a grey
 			const QStyleOptionButton * button = qstyleoption_cast<const QStyleOptionButton *>(option);
 			const State focus = State_HasFocus | State_KeyboardFocusChange;
-			if (button && (button->state & focus) != focus && !high_contrast)
+			if (button && (button->state & focus) != focus && !HighContrast())
 			{
 				const QColor base = button->palette.color(QPalette::Base), text = button->palette.color(QPalette::Text);
 				if (base.lightness() < text.lightness())
@@ -97,27 +96,24 @@ public:
 				}
 			}
 		}
-		else if (element == PE_FrameLineEdit && !high_contrast)
+		else if (element == PE_FrameLineEdit)
 		{
-			// Not in the way above: a field with the focus has a second, softer line
-			const QStyleOptionFrame * field = qstyleoption_cast<const QStyleOptionFrame *>(option);
-			if (field && !(field->state & State_HasFocus))
-			{
-				const QColor base = field->palette.color(QPalette::Base), text = field->palette.color(QPalette::Text);
-				if (base.lightness() < text.lightness())
-				{
-					painter->save();
-					painter->setRenderHint(QPainter::Antialiasing);
-					painter->translate(0.5, 0.5);
-					painter->setPen(QColor((3 * base.red() + 2 * text.red()) / 5, (3 * base.green() + 2 * text.green()) / 5, (3 * base.blue() + 2 * text.blue()) / 5));
-					painter->setBrush(Qt::NoBrush);
-					painter->drawRoundedRect(field->rect.adjusted(0, 0, -1, -1), 2, 2);
-					painter->restore();
-					return;
-				}
-			}
+			if (!(option->state & State_HasFocus) && DrawFrame(option, painter, option->rect, 2)) return;
+		}
+		// All frames come here, those of tables, lists and scroll areas too. Fusion has no highlight for the focus here, so a text area keeps ours.
+		else if (element == PE_Frame && qobject_cast<const QPlainTextEdit *>(widget))
+		{
+			if (DrawFrame(option, painter, option->rect, 0)) return;
 		}
 		QProxyStyle::drawPrimitive(element, option, painter, widget);
+	}
+
+	// Fusion draws a spin box in one go, so ours goes over its frame
+	void	drawComplexControl(ComplexControl control, const QStyleOptionComplex * option, QPainter * painter, const QWidget * widget) const override
+	{
+		QProxyStyle::drawComplexControl(control, option, painter, widget);
+		const QStyleOptionSpinBox * box = control == CC_SpinBox ? qstyleoption_cast<const QStyleOptionSpinBox *>(option) : nullptr;
+		if (box && box->frame && !(box->state & State_HasFocus))	DrawFrame(box, painter, box->rect.adjusted(0, 1, 0, -1), 2);
 	}
 
 	// Fusion cuts a text off where the room ends. So give it one that fits.
@@ -141,6 +137,28 @@ public:
 	int		styleHint(StyleHint hint, const QStyleOption * option, const QWidget * widget, QStyleHintReturn * data) const override
 	{
 		return hint == SH_ComboBox_Popup ? 0 : QProxyStyle::styleHint(hint, option, widget, data);
+	}
+
+private:
+	// With high contrast Fusion takes the colour of the text, which is better still
+	static bool	HighContrast(void)
+	{
+		return QGuiApplication::styleHints()->accessibility()->contrastPreference() == Qt::ContrastPreference::HighContrast;
+	}
+
+	// The frame of a field on a dark base. False if Fusion's is to be seen. So it is for fields and spin boxes with the focus: it has the highlight then.
+	static bool	DrawFrame(const QStyleOption * field, QPainter * painter, const QRect& frame, int radius)
+	{
+		const QColor base = field->palette.color(QPalette::Base), text = field->palette.color(QPalette::Text);
+		if (base.lightness() >= text.lightness() || HighContrast()) return false;
+		painter->save();
+		painter->setRenderHint(QPainter::Antialiasing);
+		painter->translate(0.5, 0.5);
+		painter->setPen(QColor((3 * base.red() + 2 * text.red()) / 5, (3 * base.green() + 2 * text.green()) / 5, (3 * base.blue() + 2 * text.blue()) / 5));
+		painter->setBrush(Qt::NoBrush);
+		painter->drawRoundedRect(frame.adjusted(0, 0, -1, -1), radius, radius);
+		painter->restore();
+		return true;
 	}
 };
 

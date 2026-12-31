@@ -11,6 +11,7 @@
 #include <functional>
 
 class	WED_PropertyModel;
+class	QComboBox;
 class	QFrame;
 class	WED_SecondClick;
 
@@ -51,6 +52,7 @@ public:
 	// Null for a kind that has no editor. done(save): the edit can end, as the user has chosen from a list, or closed it. It is called in the event of
 	// the key or button that did it. A text field never calls it, as Qt's delegate sees its keys.
 	static QWidget *	MakeEditor(QWidget * parent, const IPropertyObject * t, const WED_PropertyCell& cell, std::function<void(bool save)> done);
+	static void			SetChoices(QComboBox * box, const IPropertyObject * t, const WED_PropertyCell& cell);	// fills the list of such an editor again. SetEditor has to follow
 	static void			SetEditor(QWidget * editor, const IPropertyObject * t, const WED_PropertyCell& cell);
 	static bool			GetEditor(const QWidget * editor, const WED_PropertyCell& cell, PropertyVal_t& out);	// false if it is as SetEditor left it, or no value
 

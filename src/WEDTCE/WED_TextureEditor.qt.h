@@ -35,7 +35,6 @@ private:
 	class	Editor;
 
 	void			SetTool(int n);
-	QWidget *		MakeOption(WED_TCEToolNew * tool);
 	void			ArrangeBar(void);
 
 	std::shared_ptr<Editor>							mTCE;		// null after Detach, and there are no tools then
