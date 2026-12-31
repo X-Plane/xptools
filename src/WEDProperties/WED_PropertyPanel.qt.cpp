@@ -21,6 +21,7 @@
 #include <QPointer>
 #include <QSignalBlocker>
 #include <QStackedLayout>
+#include <QStyle>
 #include <QTabBar>
 #include <QTimer>
 #include <QVBoxLayout>
