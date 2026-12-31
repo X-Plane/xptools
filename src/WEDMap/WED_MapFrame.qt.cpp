@@ -5,10 +5,13 @@
 #include "XWin.qt.h"
 
 #include <QAction>
+#include <QActionGroup>
+#include <QApplication>
 #include <QButtonGroup>
 #include <QComboBox>
 #include <QGridLayout>
 #include <QIconEngine>
+#include <QLineEdit>
 #include <QPainter>
 #include <QScrollArea>
 #include <QStyle>
@@ -63,7 +66,29 @@ static QImage	LoadShapes(void)	// of all tools
 class Strut : public QWidget {
 public:
 	Strut(void)									{ setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred); }
-	QSize	sizeHint(void) const override		{ return QSize(0, QComboBox().sizeHint().height()); }
+	QSize	sizeHint(void) const override		{ return QSize(0, max(QComboBox().sizeHint().height(), QLineEdit().sizeHint().height())); }
+};
+
+// Qt closes the row behind ">>" when the mouse has left the bar, at once or after a popup. While the keyboard is in the bar that has to wait, or what is typed on goes to the map.
+class OptionsBar : public QToolBar {
+public:
+	OptionsBar(void)
+	{
+		connect(qApp, &QApplication::focusChanged, this, [this](QWidget * old)
+		{
+			if (isAncestorOf(old)) QMetaObject::invokeMethod(this, [this]		// later, as closing hides widgets
+			{
+				QEvent leave(QEvent::Leave);
+				if (!underMouse()) QCoreApplication::sendEvent(this, &leave);
+			}, Qt::QueuedConnection);
+		});
+	}
+protected:
+	bool	event(QEvent * e) override
+	{
+		const bool closes = e->type() == QEvent::Leave || e->type() == QEvent::Timer;
+		return closes && isAncestorOf(window()->focusWidget()) ? QWidget::event(e) : QToolBar::event(e);
+	}
 };
 
 struct WED_MapFrame::Widgets {
@@ -90,7 +115,7 @@ struct WED_MapFrame::Widgets {
 WED_MapFrame::WED_MapFrame(XWin * window, GUI_Commander * parent, const vector<Tool>& tools) :
 	mWindow(window), mWidgets(new Widgets), mTools(tools), mTool(-1)
 {
-	QToolBar * bar = mWidgets->bar = new QToolBar;
+	QToolBar * bar = mWidgets->bar = new OptionsBar;
 	bar->addWidget(new Strut);
 	window->AddTopBar("tool_options", bar);
 	mWidgets->focus.reset(new GUI_QtFocus(parent, bar));
@@ -142,25 +167,24 @@ WED_MapFrame::WED_MapFrame(XWin * window, GUI_Commander * parent, const vector<T
 	cross->setSpacing(0);
 	const struct { Qt::ArrowType arrow; const char * name; int row, column; float x, y; } tilts[] = {
 		{ Qt::UpArrow, "Tilt up", 0, 1, 0, 0.6f }, { Qt::LeftArrow, "Tilt left", 1, 0, -0.6f, 0 }, { Qt::RightArrow, "Tilt right", 1, 2, 0.6f, 0 }, { Qt::DownArrow, "Tilt down", 2, 1, 0, -0.6f } };
-	QList<QToolButton *> all;
+	QActionGroup * directions = new QActionGroup(corner);
+	directions->setExclusionPolicy(QActionGroup::ExclusionPolicy::ExclusiveOptional);
 	for (auto& tilt : tilts)
 	{
+		QAction * action = directions->addAction(tilt.name);
+		action->setCheckable(true);
 		QToolButton * button = new QToolButton;
+		button->setDefaultAction(action);
 		button->setArrowType(tilt.arrow);
-		button->setText(tilt.name);
-		button->setCheckable(true);
 		button->setFocusPolicy(Qt::NoFocus);
 		cross->addWidget(button, tilt.row, tilt.column);
-		all << button;
-	}
-	for (int n = 0; n < all.size(); ++n)
-		QObject::connect(all[n], &QToolButton::clicked, here, [this, all, n, x = tilts[n].x, y = tilts[n].y](bool on)
+		QObject::connect(action, &QAction::triggered, here, [this, x = tilt.x, y = tilt.y](bool on)
 		{
 			XWinQtKeep keep(XQt_WindowAround(mWidgets->bar));
-			for (QToolButton * other : all) if (other != all[n]) other->setChecked(false);		// a QButtonGroup would not let the last one go
 			const std::function<void(float, float)> tilted = on_tilt;
 			if (tilted) tilted(on ? x : 0, on ? y : 0);
 		});
+	}
 	window->AddContentTools(area, corner);
 }
 
@@ -240,4 +264,7 @@ void	WED_MapFrame::Rebuild(void)
 		}
 		++at;
 	}
+	// Qt has put the new ones last for the Tab key. The control is the last one in an option's layout.
+	const auto control = [](const Widgets::Option& o) { return o.widget->layout()->itemAt(o.widget->layout()->count() - 1)->widget(); };
+	for (size_t n = 1; n < options.size(); ++n) QWidget::setTabOrder(control(options[n - 1]), control(options[n]));
 }

@@ -24694,6 +24694,101 @@ private Q_SLOTS:
 		QTRY_COMPARE(f.Options().size(), 9);
 	}
 
+	void typeBehindMore_data()
+	{
+		QTest::addColumn<bool>("list");
+		QTest::newRow("the mouse goes") << false;
+		QTest::newRow("a list was open") << true;
+	}
+	void typeBehindMore()										// Qt closes the row of ">>" when the mouse goes. Not while something is typed there, or the rest of it would go to the map
+	{
+		QFETCH(bool, list);
+		if (list) NEED_POPUPS();
+		FrameWindow f({}, 600, 400);
+		FRAME(f);
+		f.ten.all[f.ten.Add(prop_Int, "Behind")].val.int_val = 0;
+		f.Show(0);
+		QLineEdit * field = f.Option("Behind")->findChild<QLineEdit *>();
+		QComboBox * box = f.Option("Shoulder")->findChild<QComboBox *>();
+		QVERIFY(!field->isVisible() && !box->isVisible());
+		struct Keys : QObject {
+			int		count = 0;
+			bool	eventFilter(QObject *, QEvent * e) override	{ count += e->type() == QEvent::KeyPress; return false; }
+		} map_keys;
+		f.im->content->installEventFilter(&map_keys);
+		const auto move = [&](QWidget * to) { QTest::mouseMove(f.im->windowHandle(), to->mapTo(f.im, to->rect().center() + QPoint(0, to == f.im->content ? 100 : 0))); };
+
+		move(f.More());
+		f.Click(f.More());
+		QTRY_VERIFY(field->isVisible() && box->isVisible());
+		QTest::qWait(400);										// it rolls out
+		if (list)												// Qt then looks every 500 ms if it is still open
+		{
+			KeepPopup keep;
+			f.Click(box);
+			QVERIFY(PopupStays([] { return QApplication::activePopupWidget(); }));
+			QEvent leave(QEvent::Leave);
+			QCoreApplication::sendEvent(f.Bar(), &leave);
+			keep.Stop();
+			box->hidePopup();
+			field->setFocus();									// at once: the system's own mouse is elsewhere, and the row would close
+			QTRY_VERIFY(HasFocus(f.im));
+		}
+		else
+		{
+			move(field);
+			f.Click(field);
+		}
+		QTRY_VERIFY(field->hasFocus());
+		field->selectAll();
+		QTest::keyClick(f.im->windowHandle(), '4');
+		move(f.im->content);
+		QVERIFY(!f.Bar()->underMouse());
+		QTest::qWait(700);
+		QTest::keyClick(f.im->windowHandle(), '2');
+		QCOMPARE(map_keys.count, 0);
+		QVERIFY(field->isVisible() && field->hasFocus());
+		QCOMPARE(field->text(), QString("42"));
+		QCOMPARE(f.ten.writes, 0);
+		QTest::keyClick(f.im->windowHandle(), Qt::Key_Return);
+		QCOMPARE(f.ten.all.back().val.int_val, 42);
+		QVERIFY(f.HasMapFocus());
+		QTRY_VERIFY(!field->isVisible());						// closed now, as the mouse is gone
+		QCOMPARE(map_keys.count, 0);
+	}
+
+	void tabThroughOptions()									// in the order that one sees, also if some have come back in the middle
+	{
+		FrameWindow f({}, 1500, 400);
+		FRAME(f);
+		f.Show(0);
+		const auto show = [&](bool shown)
+		{
+			for (const char * name : { "Center", "Slop", "Height" })
+				for (auto& o : f.ten.all)
+					if (o.info.prop_name == (shown ? "." + string(name) : string(name))) o.info.prop_name = shown ? name : "." + string(name);
+			f.frame->Sync();
+			QTest::qWait(20);
+		};
+		show(false);
+		QCOMPARE(f.Options().size(), 7);
+		show(true);
+		QCOMPARE(f.Options().size(), 10);
+		QVERIFY(!f.More()->isVisible());
+		const auto name = [&]
+		{
+			for (WED_ToolOption * o : f.Options())
+				if (o->isAncestorOf(f.im->focusWidget())) return o->findChild<QLabel *>() ? o->findChild<QLabel *>()->text() : o->findChild<QCheckBox *>()->text();
+			return QString("none");
+		};
+		QStringList there, back;
+		f.Option("Center")->findChild<QCheckBox *>()->setFocus();
+		for (int n = 0; n < 10; ++n) { there << name(); if (n < 9) QTest::keyClick(f.im->windowHandle(), Qt::Key_Tab); }
+		QCOMPARE(there.join(','), QString("Center,Surface,Markings,Slop,Height (m),Resource,Departure,Text,Shoulder,Last"));
+		for (int n = 0; n < 10; ++n) { back.prepend(name()); if (n < 9) QTest::keyClick(f.im->windowHandle(), Qt::Key_Backtab, Qt::ShiftModifier); }
+		QCOMPARE(back, there);
+	}
+
 #if LIN
 	void moreOptionsInTheDark()									// Qt's ">>" is a dark picture, so XQtStyle draws it in the color of the text
 	{
@@ -24706,7 +24801,7 @@ private Q_SLOTS:
 		FrameWindow f({}, 600, 400);
 		FRAME(f);
 		f.Show(0);
-		QVERIFY(f.More()->isVisible());
+		QTRY_VERIFY(f.More()->isVisible());
 		const QImage seen = f.More()->grab().toImage();
 		int bright = 0;
 		for (int y = 0; y < seen.height(); ++y)
@@ -24879,6 +24974,7 @@ private Q_SLOTS:
 			QCOMPARE(int(f.tilted.size()), n + 1);
 			QVERIFY(f.tilted.back() == all[n].second);
 			for (int m = 0; m < 4; ++m) QCOMPARE(buttons[m]->isChecked(), m == n);
+			QVERIFY(buttons[n]->toolTip().startsWith("Tilt "));
 		}
 		QVERIFY(buttons[0]->y() < buttons[2]->y() && buttons[1]->x() < buttons[3]->x());
 		f.Click(buttons[3]);

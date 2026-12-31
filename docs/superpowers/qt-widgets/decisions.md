@@ -2336,3 +2336,10 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** the plan lets them grow with the font, from 24 to 36 points, and the arrows of the tilt buttons too.
 - **Choice:** `PM_ToolBarIconSize`, 24 points here, and Qt's arrows. With text twice as large they are small beside it, but as easy to read as before, and more tools fit into a low window.
 - **Reverse:** `setIconSize` in `WED_MapFrame`'s constructor, and an event filter for `FontChange`.
+
+## 377. The row behind ">>" stays open while the keyboard is in the options bar (2026-12-31, part 10, task 5)
+
+- **Question:** Qt closes the row when the mouse leaves the bar. With a half-typed name in it the next letters would go to the map and choose tools, and Backspace would delete the selected objects.
+- **Choice:** it stays open until the keyboard goes elsewhere, for example with Return, Escape or a click on the map. That also holds with the keyboard in an option of the first row: there is one simple rule for the bar.
+- **Left to Qt:** a click on ">>" closes the row, also while something is typed in it. The value is written then.
+- **Reverse:** `OptionsBar` in `WED_MapFrame.qt.cpp`, a `QToolBar` instead.
