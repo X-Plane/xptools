@@ -391,3 +391,4 @@
 2026-12-30 | update | Tests: a fixed wait can end before `Resized` comes after a panel was closed; a window that a test leaves behind fails only that test → gui-framework.md
 2026-12-31 | fix | A panel that is docked into tabs by a double click or its button comes to the front, as after a drop → gui-framework.md, decision 330
 2026-12-31 | fix | A panel dropped into a column where its height doesn't fit shares that of the one next to it, instead of Qt's least height → gui-framework.md, decision 331
+2026-12-31 | update | `SOFTWARE=1` of `headless.sh` needs `/dev/udmabuf`, which only the active session of the seat or the group `kvm` can open → gui-framework.md

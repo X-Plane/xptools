@@ -497,6 +497,9 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   - Wait for a condition, not for a time. Fixed waits are only for "nothing happens afterwards".
   - A test that measures how long something takes can't run beside others: name it in `TakePart`. One that uses the clipboard goes into `kUseClipboard`.
   - `LIBGL_ALWAYS_SOFTWARE=1` doesn't keep KWin off the graphics card, only `SOFTWARE=1` of `headless.sh` does.
+  - **KWin (seen with 6.8.4) draws in software only if it can open `/dev/udmabuf` for reading and writing.** Without it, and with the card hidden, it has no device at all: "Compositing is not active", and it logs nothing useful.
+    udev gives the device to the group `kvm`, and logind to the user whose session is the *active* one on the seat. When a login screen or another user takes the screen, which also happened with an RDP connection, `SOFTWARE=1` stops working
+    in the session behind it. Look with `getfacl /dev/udmabuf` and `loginctl show-seat seat0 -p ActiveSession`. Being in the group `kvm` makes it independent of the session.
 
 ### Sanitizers
 
