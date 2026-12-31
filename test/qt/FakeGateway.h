@@ -234,6 +234,8 @@ private:
 			res.set_content(Airports(), "application/json");
 		else if (get && req.path == "/file")
 			res.set_content(string(1000, 'x'), "application/octet-stream");
+		else if (get && req.path == "/huge")		// says so, but ends after a few bytes
+			res.set_content_provider(20000000000000, "application/octet-stream", [](size_t at, size_t, httplib::DataSink& sink) { return at == 0 && sink.write("not much", 8); });
 		else if (get && req.path.compare(0, 8, "/status/") == 0)
 		{
 			res.status = atoi(req.path.c_str() + 8);

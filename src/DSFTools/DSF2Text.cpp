@@ -483,7 +483,7 @@ static bool read_raster(const char * path, size_t size, vector<char>& data)
 }
 
 
-static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, DSFCallbacks_t * in_cbs, void * in_writer, DSF2Text_UnusedLine_f in_unused, int * out_line)
+static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, DSFCallbacks_t * in_cbs, void * in_writer, DSF2Text_UnusedLine_f in_unused)
 {
 	bool is_pipe = strcmp(inFileName, "-") == 0;
 	FILE * fi = (!is_pipe) ? fopen(inFileName, "r") : stdin;
@@ -507,20 +507,14 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 	int props_got = 0;
 
 	vector<pair<string, string> >		properties;
-	vector<int>							property_lines;
-	int		line = 0;
 
 	printf("Scanning for dimension properties...\n");
 
 	while (fgets(buf, sizeof(buf), fi))
 	{
-		++line;
 		char * ptr = strip_and_clean(buf);
 		if (sscanf(ptr, "PROPERTY %s %[^\r\n]", prop_id, prop_value) == 2)
-		{
 			properties.push_back(pair<string, string>(prop_id, prop_value));
-			property_lines.push_back(line);
-		}
 		if (sscanf(ptr, "PROPERTY sim/west %f", &west) == 1) ++props_got;
 		if (sscanf(ptr, "PROPERTY sim/east %f", &east) == 1) ++props_got;
 		if (sscanf(ptr, "PROPERTY sim/north %f", &north) == 1) ++props_got;
@@ -569,7 +563,6 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 
 	for (int p = 0; p < properties.size(); ++p)
 	{
-		if (out_line) *out_line = property_lines[p];
 		cbs.AcceptProperty_f(properties[p].first.c_str(), properties[p].second.c_str(), writer);
 	}
 
@@ -603,11 +596,8 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 	}
 	
 
-	line = 0;
 	do 
 	{
-		++line;
-		if (out_line) *out_line = line;
 		char * ptr = strip_and_clean(buf);
 			 if (sscanf(ptr, "PATCH_VERTEX %lf %lf %lf %lf %lf %lf %lf %lf %lf %lf", &coords[0], &coords[1], &coords[2], &coords[3], &coords[4], &coords[5], &coords[6], &coords[7], &coords[8], &coords[9]) == depth)		cbs.AddPatchVertex_f(coords, writer);
 		else if (sscanf(ptr, "OBJECT %d %lf %lf %lf", &ptype, &coords[0],&coords[1],&coords[2]) == 4)		cbs.AddObjectWithMode_f(ptype, coords, obj_ModeDraped, writer);
@@ -664,7 +654,7 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 				cbs.AddRasterData_f(&rheader,rasters.back().data(),writer);
 			}
 		}
-		else if(in_unused) in_unused(line, ptr, writer);
+		else if(in_unused) in_unused(ptr, writer);
 		if(depth < 2) depth = 99;		// from a BEGIN_ line. With 0 any line at all would be a PATCH_VERTEX.
 	}
 	while(fgets(buf, sizeof(buf), fi));
@@ -682,13 +672,13 @@ static bool Text2DSFWithWriterAny(const char * inFileName, const char * inDSF, D
 	return true;
 }
 
-bool Text2DSFWithWriter(const char * inFileName, DSFCallbacks_t * cbs, void * writer, DSF2Text_UnusedLine_f unused, int * line)
+bool Text2DSFWithWriter(const char * inFileName, DSFCallbacks_t * cbs, void * writer, DSF2Text_UnusedLine_f unused)
 {
-	return Text2DSFWithWriterAny(inFileName, NULL, cbs, writer, unused, line);
+	return Text2DSFWithWriterAny(inFileName, NULL, cbs, writer, unused);
 
 }
 bool Text2DSF(const char * inFileName, const char * inDSF)
 {
-	return Text2DSFWithWriterAny(inFileName, inDSF, NULL, NULL, NULL, NULL);
+	return Text2DSFWithWriterAny(inFileName, inDSF, NULL, NULL, NULL);
 
 }

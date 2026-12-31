@@ -109,6 +109,11 @@ works only because the server answers 200. HTTP codes and `CURLcode`s share `m_e
 separate them with `err <= CURL_LAST`. In curl 8.15 `CURL_LAST` is 102, so codes 100–102 would be
 misclassified, which is harmless today.
 
+### The announced size is only for the progress
+
+`Content-Length` can be any number, so nothing is reserved for it: until 2026-12-31 `progress_cb` did, and a wrong one ended WED with `bad_alloc` in the curl thread. The buffer grows with what really comes.
+If memory runs out all the same, `write_cb` returns 0 and curl reports `CURLE_WRITE_ERROR`. An answer shorter than announced is `CURLE_PARTIAL_FILE`. Test: `downloadWithWrongSize`.
+
 ### Timeouts: 30 s without progress, 180 s for the answer to an upload, and no total limit
 
 - `progress_cb` aborts if neither the received nor the sent bytes have grown for 30 s. `CURLOPT_TIMEOUT` is commented out,

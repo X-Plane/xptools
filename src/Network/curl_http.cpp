@@ -178,11 +178,12 @@ size_t		curl_http_get_file::write_cb(void *contents, size_t size, size_t nmemb, 
 	size_t bytes = nmemb * size;
 	char * char_data = (char *) contents;
 
-	// This is a relatively inefficeint way to realloc our vector - the STL vector will typically
-	// use log growht (e.g. double the vector each time).  But our progress function will also 
-	// reserve capacity.  Typically this gets hit once because the start of the data comes in the same
-	// burst as the end of headers, so CURL asks us to save this first, THEN issues a prog report.
-	me->m_dl_buffer.insert(me->m_dl_buffer.end(), char_data, char_data + bytes);
+	// The vector doubles its capacity when it is full. We don't reserve what the server announces, as that can be any number.
+	try {
+		me->m_dl_buffer.insert(me->m_dl_buffer.end(), char_data, char_data + bytes);
+	} catch (const std::exception&) {		// no memory. It must not get into curl's code, or out of this thread.
+		return 0;							// curl then ends with CURLE_WRITE_ERROR
+	}
 	me->m_last_data_time = time(NULL);
 	
 	return bytes;
@@ -212,11 +213,6 @@ int			curl_http_get_file::progress_cb(void* ptr, double TotalToDownload, double 
 	}
 	if(TotalToDownload > 0.0)
 	{
-		// If we have a total, reserve AT LEAST that much to avoid thrashing vector needlessly.
-		size_t bytes = TotalToDownload;
-		if(me->m_dl_buffer.capacity() < bytes)
-			me->m_dl_buffer.reserve(bytes);
-	
 		double prog = NowDownloaded * 100.0 / TotalToDownload;
 		int intp = prog;
 		me->m_progress = intp;

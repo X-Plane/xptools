@@ -1784,10 +1784,10 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 ## 205. Numbers in a DSF that can't be right (2026-12-29, old bugs in files)
 
 - **Question:** a DSF or its text can have NaN, 1e300 or a height of 5000000 m, and a text can have a command without its numbers. What becomes of the object, road, polygon or exclusion zone?
-- **Choice:** the whole item is left out and counted once: "Some items could not be imported: 2 objects, 1 road." The log has the line of the text or the place.
+- **Choice:** the whole item is left out and counted once: "Some items could not be imported: 2 objects, 1 road." The log has the name of each, and the lines of a text that can't be read. (Until 2026-12-31 also line numbers and places.)
 - **Limits:** the earth for places, and twice that for handles; 32768 for levels, 32 bits for nodes, 0 to 255 for subtypes of roads. A DSF can hold no more than that, and exporting a larger subtype ended in an assert.
   Heights have no limit there: 100 km either way. Headings come in up to a million degrees either way, as they did no harm before: from 0 to 360 as they are, others as the same direction in that range. Texture coordinates may be outside of 0 to 1: 65535 either way.
-- **Reason:** a polygon without one of its corners, or a road without a curve, looks right at a glance and isn't. The text says which line to correct.
+- **Reason:** a polygon without one of its corners, or a road without a curve, looks right at a glance and isn't.
 - **Exclusion zones:** text behind the numbers is ignored, as before. Only after a "/" there must be another point.
 - **Cost:** a forest with 200 points goes for one bad point. Before, a line that couldn't be read cost only that point, without a word. A facade's bad wall is still no reason to leave it out (201).
 - **Reverse:** `IsPlace` and the functions behind it, and `UnusedLine`, in `WED_DSFImport.cpp`.
@@ -1818,8 +1818,9 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** the new file had the folder's usual permissions before. Keep those of `earth.wed.xml`?
 - **Choice** (the first part by the Linux session): yes. Mac and Linux: mode, group, and owner if WED may; if the group can't be kept, it gets no more than everybody. Windows: an access list of the file's own, and the read-only attribute.
 - **Read-only:** WED has always saved over such a file, as only the folder's permissions count for that. Now the file stays read-only. The backup isn't, on Windows, or an older WED couldn't replace it.
-- **Access lists** (added for the Linux session's review): copied on Linux and the Mac too, there with the extended attributes. If the list or the group can't be kept, the group gets no more than everybody.
-  Before, a list with a named user gave that user's rights to the whole group.
+- **Access lists** (added for the Linux session's review): copied on the Mac too, with the extended attributes. If the group can't be kept, it gets no more than everybody.
+  Not on Linux (changed 2026-12-31, as hardly anybody has them and it took 30 lines): there the group gets no more than everybody if the old file has a list, or a named user's rights would go to the whole group.
+  If the folder has a list for new files, that one only counts if the old file has a list too. Else it's taken away, or more people could read the file than before.
 - **Not after "Open backup":** the damaged file can be one without permission to read.
 - **Reverse:** `FILE_copy_permissions` and `FILE_set_read_only` in `WED_Document.cpp`.
 
@@ -2015,7 +2016,7 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** `--dsf2text` said "Converted" and ended with 0, whatever the reader found.
 - **Choice:** it names file and error on stderr and ends with 1. With several files it goes on with the others, and still ends with 1.
 - **Who notices:** scripts that ran on over such files stop now.
-- **Also:** `HEIGHTS` is no longer random for overlays with draped objects, and node numbers of roads are rounded, not cut off, and right above 2^31.
+- **Also:** `HEIGHTS` is no longer random for overlays with draped objects: if only those have pools, it's the finest step, 1/32 m, which reaches from 0 to 2048 m (changed 2026-12-31; it was 0.5 m, so objects that somebody adds to the text got coarse heights). And node numbers of roads are rounded, not cut off, and right above 2^31.
 - **Reverse:** `DSF2Text` in `DSF2Text.cpp`.
 
 ## 231. Numbers from a DSF are rounded (2026-12-29, old bugs in files)
@@ -2312,3 +2313,18 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** the list closes without a choice, and has the new entries when it is opened again. The keyboard stays with the box.
 - **Not chosen:** to change the rows under the mouse, as a click would then pick another runway than the one that was read; or to wait until the user has chosen, as that one may be gone.
 - **Reverse:** `CloseList()` in `WED_ToolOption::Show`.
+
+## 355. An export deletes only what looks like its own DSF (2026-12-31, part 9)
+
+- **Question:** `export/last` is in `earth.wed.xml` and names the files that the next export deletes. A package from somebody else could name any file of the user.
+- **Choice:** only names of the form that WED writes, `+40-080/+42-071.dsf`, count. The others are forgotten without a word.
+- **Backslashes:** WED 2.5.2 on Windows wrote `+40-080\+42-071.dsf`. They become `/` first, so such an old DSF is still deleted, and one that is written again stays.
+- **Links:** if `Earth nav data` or the folder in it is a symlink, nothing in it is deleted, as it can lead out of the package. On Windows this sees symlinks, not junctions.
+- **Cost:** who has linked these folders on purpose keeps old DSFs there.
+- **Reverse:** `DSF_export_info_t` in `WED_OrthoExport.cpp`.
+
+## 356. A CMYK JPEG isn't loaded (2026-12-31, part 9)
+
+- **Question:** JPEGs with four colours wrote past a buffer. Refuse or convert them?
+- **Choice:** refuse, as any other picture that WED can't read. Adding one as an orthophoto says so. libjpeg doesn't convert them to RGB, and programs disagree whether the values are inverted.
+- **Reverse:** `read_jpeg` in `BitmapUtils.cpp`.

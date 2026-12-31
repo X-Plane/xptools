@@ -30,6 +30,7 @@
 #include "squish.h"
 
 #include <errno.h>
+#include <limits.h>
 #include <thread>
 #include <png.h>
 #include <zlib.h>
@@ -174,13 +175,31 @@ extern "C" {
 #endif
 
 
+// What a file says of its size can be wrong. So it has to fit to its length, and is counted in 64 bits.
+
+// From here to the end of the file, -1 on an error
+static long long	bytes_left(FILE * fi)
+{
+	const long at = ftell(fi);
+	if (at < 0 || fseek(fi, 0, SEEK_END) != 0) return -1;
+	const long end = ftell(fi);
+	return end < 0 || fseek(fi, at, SEEK_SET) != 0 ? -1 : (long long) end - at;
+}
+
+// 0 for a picture without pixels, or with more than the code here can count: it has them in an int
+static int	image_bytes(long long bytes_per_row, long long height)
+{
+	return bytes_per_row > 0 && height > 0 && bytes_per_row <= INT_MAX / height ? int(bytes_per_row * height) : 0;
+}
+
 // BMP is always BGR, and alwys lower-left origin.  Since this is what we want in memory
 // (E.g. DIB conventions) we can just load.
 int		CreateBitmapFromFile(const char * inFilePath, struct ImageInfo * outImageInfo)
 {
 		struct	BMPHeader		header;
 		struct	BMPImageDesc	imageDesc;
-		long					pad;
+		long long				row;
+		int						bytes;
 		int 					err = 0;
 		FILE *					fi = NULL;
 
@@ -212,27 +231,26 @@ int		CreateBitmapFromFile(const char * inFilePath, struct ImageInfo * outImageIn
 		(imageDesc.imageHeight <= 0))
 		goto bail;
 
-	if ((header.fileSize - header.dataOffset) < (imageDesc.imageWidth * imageDesc.imageHeight * 3))
+	row = (imageDesc.imageWidth * 3LL + 3) & ~3LL;
+	bytes = image_bytes(row, imageDesc.imageHeight);
+	if (bytes == 0 || bytes_left(fi) < bytes)
 		goto bail;
-
-	pad = (imageDesc.imageWidth * 3 + 3) & ~3;
-	pad -= imageDesc.imageWidth * 3;
 
 	outImageInfo->width = imageDesc.imageWidth;
 	outImageInfo->height = imageDesc.imageHeight;
-	outImageInfo->pad = pad;
+	outImageInfo->pad = row - imageDesc.imageWidth * 3LL;
 
 	/* Now we can allocate an image buffer. */
 
 	outImageInfo->channels = 3;
-	outImageInfo->data = (unsigned char *) malloc(imageDesc.imageWidth * imageDesc.imageHeight * outImageInfo->channels + imageDesc.imageHeight * pad);
+	outImageInfo->data = (unsigned char *) malloc(bytes);
 	if (outImageInfo->data == NULL)
 		goto bail;
 
 	/*  We can pretty much just read the bytes in; we know that we're 24 bit so there is no
 		color table, and 24 bit BMP files cannot be compressed. */
 
-	if (fread(outImageInfo->data, imageDesc.imageWidth * imageDesc.imageHeight * outImageInfo->channels + imageDesc.imageHeight * pad, 1, fi) != 1)
+	if (fread(outImageInfo->data, bytes, 1, fi) != 1)
 		goto bail;
 
 	fclose(fi);
@@ -934,6 +952,7 @@ METHODDEF(boolean) mem_fill_input_buffer (j_decompress_ptr cinfo)
 METHODDEF(void) mem_skip_input_data (j_decompress_ptr cinfo, long num_bytes)
 {
 	mem_src_ptr src = (mem_src_ptr) cinfo->src;
+	if (num_bytes > 0 && (size_t) num_bytes > src->pub.bytes_in_buffer) ERREXIT(cinfo, JERR_INPUT_EMPTY);
 	src->pub.next_input_byte += (size_t) num_bytes;
 	src->pub.bytes_in_buffer -= (size_t) num_bytes;
 }
@@ -984,6 +1003,47 @@ jpeg_throw_error (setjmp_err_mgr * err)
 
 
 // JPEG is 0,0 = upper left and lib gives us RGB.  So we need to red-blue swap and vertically flip to get DIB BOTTOM_LEFT origins.
+static void	read_jpeg(j_decompress_ptr cinfo, struct ImageInfo * outImageInfo)
+{
+	jpeg_read_header(cinfo, TRUE);
+
+	jpeg_start_decompress(cinfo);
+
+	outImageInfo->width = cinfo->output_width;
+	outImageInfo->height = cinfo->output_height;
+	outImageInfo->pad = 0;
+	outImageInfo->channels = 3;
+	const int bytes = image_bytes((long long) cinfo->output_width * outImageInfo->channels, cinfo->output_height);
+	if (bytes == 0 || (cinfo->output_components != 1 && cinfo->output_components != 3))		// CMYK has 4, and libjpeg can't make RGB of it
+		ERREXIT(cinfo, JERR_CONVERSION_NOTIMPL);
+	outImageInfo->data = (unsigned char *) malloc(bytes);
+	if (outImageInfo->data == NULL)
+		ERREXIT1(cinfo, JERR_OUT_OF_MEMORY, 0);
+
+	int linesize = outImageInfo->width * outImageInfo->channels;
+	int linecount = outImageInfo->height;
+
+	unsigned char * p = outImageInfo->data + (linecount - 1) * linesize;
+	while (linecount--)
+	{
+		if (jpeg_read_scanlines (cinfo, &p, 1) == 0)     // painfully slow with 4:2:2 subsampled or progressive scanned jpeg's
+			break;                                        // as every line is calculated several times, see jpeglib header
+
+		for (int n = cinfo->output_width - 1; n >= 0; --n)
+		{
+			if (cinfo->output_components == 1)
+				p[n*3+2] = p[n*3+1] = p[n*3] = p[n];
+			else
+				swap(p[n*3+2],p[n*3]);
+		}
+		p -= linesize;
+	}
+
+	jpeg_finish_decompress(cinfo);
+
+	jpeg_destroy_decompress(cinfo);
+}
+
 int		CreateBitmapFromJPEG(const char * inFilePath, struct ImageInfo * outImageInfo)
 {
 	// We bail immediately if the file is no good.  This prevents us from
@@ -1008,38 +1068,7 @@ int		CreateBitmapFromJPEG(const char * inFilePath, struct ImageInfo * outImageIn
 
 		jpeg_stdio_src(&cinfo, fi);
 
-		jpeg_read_header(&cinfo, TRUE);
-
-		jpeg_start_decompress(&cinfo);
-
-		outImageInfo->width = cinfo.output_width;
-		outImageInfo->height = cinfo.output_height;
-		outImageInfo->pad = 0;
-		outImageInfo->channels = 3;
-		outImageInfo->data = (unsigned char *) malloc(outImageInfo->width * outImageInfo->height * outImageInfo->channels);
-
-		int linesize = outImageInfo->width * outImageInfo->channels;
-		int linecount = outImageInfo->height;
-
-		unsigned char * p = outImageInfo->data + (linecount - 1) * linesize;
-		while (linecount--)
-		{
-			if (jpeg_read_scanlines (&cinfo, &p, 1) == 0)     // painfully slow with 4:2:2 subsampled or progressive scanned jpeg's
-				break;                                        // as every line is calculated several times, see jpeglib header
-
-			for (int n = cinfo.output_width - 1; n >= 0; --n)
-			{
-				if (cinfo.output_components == 1)
-					p[n*3+2] = p[n*3+1] = p[n*3] = p[n];
-				else
-					swap(p[n*3+2],p[n*3]);
-			}
-			p -= linesize;
-		}
-
-		jpeg_finish_decompress(&cinfo);
-
-		jpeg_destroy_decompress(&cinfo);
+		read_jpeg(&cinfo, outImageInfo);
 		fclose(fi);
 		return 0;
 	} catch (...) {
@@ -1078,37 +1107,7 @@ int		CreateBitmapFromJPEGData(void * inBytes, int inLength, struct ImageInfo * o
 		src.pub.bytes_in_buffer = inLength; /* forces fill_input_buffer on first read */
 		src.pub.next_input_byte = (JOCTET *) inBytes; /* until buffer loaded */
 
-		jpeg_read_header(&cinfo, TRUE);
-
-		jpeg_start_decompress(&cinfo);
-
-		outImageInfo->width = cinfo.output_width;
-		outImageInfo->height = cinfo.output_height;
-		outImageInfo->pad = 0;
-		outImageInfo->channels = 3;
-		outImageInfo->data = (unsigned char *) malloc(outImageInfo->width * outImageInfo->height * outImageInfo->channels);
-
-		int linesize = outImageInfo->width * outImageInfo->channels;
-		int linecount = outImageInfo->height;
-		unsigned char * p = outImageInfo->data + (linecount - 1) * linesize;
-		while (linecount--)
-		{
-			if (jpeg_read_scanlines (&cinfo, &p, 1) == 0)
-				break;
-
-			for (int n = cinfo.output_width - 1; n >= 0; --n)
-			{
-				if (cinfo.output_components == 1)
-					p[n*3+2] = p[n*3+1] = p[n*3] = p[n];
-				else
-					swap(p[n*3+2],p[n*3]);
-			}
-			p -= linesize;
-		}
-
-		jpeg_finish_decompress(&cinfo);
-
-		jpeg_destroy_decompress(&cinfo);
+		read_jpeg(&cinfo, outImageInfo);
 		return 0;
 	} catch (...) {
 		// If we get an exception, cinfo is already cleaned up; just bail.
@@ -1183,7 +1182,7 @@ int		CreateBitmapFromPNGData(const void * inStart, int inLength, struct ImageInf
 	png_current_pos = (const char *) inStart;
 	png_end_pos = (const char *) inStart + inLength;
 
-	if (png_sig_cmp((unsigned char *) png_current_pos,0,8)) goto bail;
+	if (inLength < 8 || png_sig_cmp((unsigned char *) png_current_pos,0,8)) goto bail;
 
 	png_set_interlace_handling(pngPtr);
 
@@ -1219,26 +1218,14 @@ int		CreateBitmapFromPNGData(const void * inStart, int inLength, struct ImageInf
 	if(										 bit_depth<  8)						png_set_packing	  (pngPtr);
 	if(            color_type==PNG_COLOR_TYPE_GRAY		  )if (!leaveIndexed)	png_set_gray_to_rgb (pngPtr);
 	if(            color_type==PNG_COLOR_TYPE_GRAY_ALPHA  )if (!leaveIndexed)	png_set_gray_to_rgb (pngPtr);
-	switch(color_type) {
-	case PNG_COLOR_TYPE_GRAY:		outImageInfo->channels = leaveIndexed ? 1 : 3;		break;
-	case PNG_COLOR_TYPE_GRAY_ALPHA:	outImageInfo->channels = leaveIndexed ? 2 : 4;		break;
-	case PNG_COLOR_TYPE_PALETTE:	outImageInfo->channels = leaveIndexed ? 1 : 3;		break;
-	case PNG_COLOR_TYPE_RGB:		outImageInfo->channels = 					3;		break;
-	case PNG_COLOR_TYPE_RGBA:		outImageInfo->channels = 					4;		break;
-	default: goto bail;
-	}
-
-	// Some pngs have PNG_INFO_tRNS as a transparent index color...since we set "expansion" on this,
-	// we need to update our channel count; lib png is going to write rgba data.
-	if(!leaveIndexed && png_get_valid(pngPtr,infoPtr,PNG_INFO_tRNS) && outImageInfo->channels == 3)
-		outImageInfo->channels = 4;
 
 	// Since we use "BGR" conventions ask PNG to just swap red-blue for us.
 	png_set_bgr(pngPtr);
 	png_read_update_info(pngPtr,infoPtr);
+	outImageInfo->channels = png_get_channels(pngPtr,infoPtr);		// what libpng writes after all of the above, also for a png with a transparent color
 
 	outImageInfo->pad = 0;
-	outImageInfo->data = (unsigned char *) malloc(outImageInfo->width * outImageInfo->height * outImageInfo->channels);
+	outImageInfo->data = (unsigned char *) malloc((size_t) width * height * outImageInfo->channels);
 	if (!outImageInfo->data) goto bail;
 
 	rows=(char**)malloc(height*sizeof(char*));
@@ -1247,7 +1234,7 @@ int		CreateBitmapFromPNGData(const void * inStart, int inLength, struct ImageInf
 	// Set our rows to reverse order to flip the image.
 	for(int i=0;i<height;i++)
 	{
-		rows[i]=(char*)outImageInfo->data     +((outImageInfo->height-1-i)*(outImageInfo->width)*(outImageInfo->channels));
+		rows[i]=(char*)outImageInfo->data     +((size_t) (height-1-i)*width*outImageInfo->channels);
 	}
 
 	png_read_image(pngPtr,(png_byte**)rows);										// Now we just tell pnglib to read in the data.  When done our row ptrs will be filled in.
@@ -1371,17 +1358,16 @@ int		CreateBitmapFromTIF(const char * inFilePath, struct ImageInfo * outImageInf
 	size_t npixels;
 	uint32* raster;
 
-	
+	w = h = 0;
 	TIFFGetField(tif, TIFFTAG_IMAGEWIDTH, &w);
 	TIFFGetField(tif, TIFFTAG_IMAGELENGTH, &h);
 	TIFFGetField(tif, TIFFTAG_SAMPLESPERPIXEL, &cc);
 
-	npixels = w * h;
-	raster = (uint32*) _TIFFmalloc(npixels * sizeof (uint32));
+	npixels = (size_t) w * h;
+	raster = npixels > INT_MAX ? NULL : (uint32*) _TIFFmalloc(npixels * sizeof (uint32));		// they are counted in an int below
 	if (raster != NULL) {
-	    if (TIFFReadRGBAImage(tif, w, h, raster, 0)) {
+	    if (TIFFReadRGBAImage(tif, w, h, raster, 0) && (outImageInfo->data = (unsigned char *) malloc(npixels * 4)) != NULL) {
 
-			outImageInfo->data = (unsigned char *) malloc(npixels * 4);
 			outImageInfo->width = w;
 			outImageInfo->height = h;
 			outImageInfo->channels = 4;
@@ -1992,8 +1978,10 @@ int		CreateBitmapFromDDS(const char * inFilePath, struct ImageInfo * outImageInf
 		outImageInfo->channels = (header.ddpfPixelFormat.dwFlags & DDPF_ALPHAPIXELS) ? 4 : 3;
 		outImageInfo->width = header.dwWidth;
 		outImageInfo->height = header.dwHeight;
-		outImageInfo->pad = (header.dwLinearSize == 0) ? 0 : (header.dwLinearSize - outImageInfo->width * outImageInfo->channels);
-		int im_len = (outImageInfo->width * outImageInfo->channels + outImageInfo->pad) * outImageInfo->height;
+		const long long pixels = (long long) header.dwWidth * outImageInfo->channels, row = header.dwLinearSize == 0 ? pixels : header.dwLinearSize;
+		outImageInfo->pad = row - pixels;
+		int im_len = image_bytes(row, header.dwHeight);
+		if(pixels == 0 || row < pixels || im_len == 0 || bytes_left(fi) < im_len) goto bail;
 		outImageInfo->data = (unsigned char *) malloc(im_len);
 		if(outImageInfo->data==NULL) goto bail;
 
@@ -2017,11 +2005,11 @@ int		CreateBitmapFromDDS(const char * inFilePath, struct ImageInfo * outImageInf
 		outImageInfo->width = header.dwWidth;
 		outImageInfo->height = header.dwHeight;
 		outImageInfo->pad = 0;
-		int im_len = (outImageInfo->width * outImageInfo->channels + outImageInfo->pad) * outImageInfo->height;
+		int im_len = image_bytes((long long) header.dwWidth * outImageInfo->channels, header.dwHeight);
+		const long long im_raw = (header.dwWidth + 3LL) / 4 * ((header.dwHeight + 3LL) / 4) * (sflags == squish::kDxt1 ? 8 : 16);
+		if(im_len == 0 || bytes_left(fi) < im_raw) goto bail;
 		outImageInfo->data = (unsigned char *) malloc(im_len);
 		if(outImageInfo->data==NULL) goto bail;
-		int im_raw = squish::GetStorageRequirements(header.dwWidth,header.dwHeight, sflags);
-
 		raw = (unsigned char *) malloc(im_raw);
 		if(raw==NULL) goto bail;
 		if(fread(raw, 1, im_raw, fi) != im_raw) goto bail;

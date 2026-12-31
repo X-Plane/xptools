@@ -280,6 +280,8 @@ void	WED_MakeOrthos(IResolver * inResolver, WED_MapZoomerNew * zoomer)
 							x0 = x1; x1 += largest_pow2(kpix_x-x1, KPIXELS);
 						}
 					}
+					else
+						DoUserAlert(("WED can't use the image '" + img_path + "'. It may be damaged, or of a kind that WED can't read, such as a JPEG with CMYK colors.").c_str());
 					// we left rng0 untouched, so all Rescale() can refer to the unmodified original
 					for(int i = 0; i < 4; ++i)
 						rng0->GetNthChild(i)->Delete();

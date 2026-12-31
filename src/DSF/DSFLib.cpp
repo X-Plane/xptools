@@ -1063,6 +1063,8 @@ someday check footer when in sloooow mode
 			if (pmax > max_all_pools) max_all_pools = pmax;
 			if (scal < min_rng_all_pools) min_rng_all_pools = scal;
 		}
+		if (min_all_pools > max_all_pools)				// no heights at all: the finest step, from 0
+			min_all_pools = max_all_pools = min_rng_all_pools = 0.0;
 		//		pp_info.push_back(string("# pp_min=" + to_string(min_all_pools) + " pp_max" + to_string(max_all_pools)));
 		//		pp_info.push_back(string("# rn_min=" + to_string(min_rng_all_pools)));
 

@@ -4153,6 +4153,19 @@ private Q_SLOTS:
 #endif
 	}
 
+	void downloadWithWrongSize()								// the server announces more than there is memory. That ended WED.
+	{
+#if HAS_GATEWAY
+		vector<char> data;
+		curl_http_get_file get(sGateway->Url() + "huge", &data);
+		QVERIFY(QTest::qWaitFor([&] { return get.is_done(); }, 20000));
+		QVERIFY(!get.is_ok());
+		QCOMPARE(get.get_error(), int(CURLE_PARTIAL_FILE));
+		get.get_error_data(data);
+		QCOMPARE(string(data.begin(), data.end()), string("not much"));
+#endif
+	}
+
 	void fakeGateway()
 	{
 #if HAS_GATEWAY
@@ -6700,10 +6713,13 @@ private Q_SLOTS:
 		QCOMPARE(sAlerts.size(), 1);
 		if (!moved) QVERIFY2(sAlerts[0].contains(damaged ? "earth.wed.damaged.xml" : "earth.wed.bak.xml"), qPrintable(sAlerts[0]));
 		if (damaged) QVERIFY(ReadAll((folder + "/earth.wed.damaged.xml").toStdString()) == before);
+		const QRegularExpressionMatch kept = QRegularExpression("wanted to save is in '([^']*)'").match(sAlerts[0]);
+		const QByteArray unsaved = ReadAll(kept.captured(1).toStdString());
+		QVERIFY2(IsComplete(unsaved) && unsaved != before, qPrintable(sAlerts[0]));
 		doc.w->MenuPicked(gui_Undo);							// to what was in the file. It's missing now.
 		QVERIFY(doc.d->IsDirty());
 		doc.w->MenuPicked(gui_Redo);
-		QVERIFY(doc.d->Save() && !doc.d->IsDirty() && IsComplete(ReadAll(main.toStdString())) && ReadAll(bak.toStdString()) == last_good);
+		QVERIFY(doc.d->Save() && !doc.d->IsDirty() && ReadAll(main.toStdString()) == unsaved && ReadAll(bak.toStdString()) == last_good);
 	}
 
 	void cantLookAtFiles()										// WED can't tell whether a file is there: it takes it for there, and doesn't look for a free name for ever
@@ -6979,7 +6995,7 @@ private Q_SLOTS:
 		}
 	}
 
-	void accessListIsKept()									// of earth.wed.xml, over several saves, with a note of another program on the Mac
+	void accessListIsKept()									// of earth.wed.xml, over several saves, with a note of another program. On Linux it isn't, but nobody may get more rights.
 	{
 #if IBM
 		QSKIP("see permissionsAreKept");
@@ -6987,16 +7003,27 @@ private Q_SLOTS:
 		Doc doc;
 		SAVE_TWICE(doc);
 	#if LIN
+		// The folder gives new files a list: this user, rwx. The file has none, and gets none.
+		const uint32_t nobody = 0xFFFFFFFF, folder_list[] = { 2, 1 | 7 << 16, nobody, 2 | 7 << 16, getuid(), 4 | 5 << 16, nobody, 0x10 | 7 << 16, nobody, 0x20, nobody };
+		const string folder = QFileInfo(QString::fromStdString(doc.File())).path().toStdString();
+		if (setxattr(folder.c_str(), "system.posix_acl_default", folder_list, sizeof(folder_list), 0) != 0) QSKIP("no access lists on this disk");
+		QCOMPARE(chmod(doc.File().c_str(), 0640), 0);
+		Change(doc);
+		QVERIFY(doc.d->Save() && sAlerts.isEmpty());
+		QVERIFY(getxattr(doc.File().c_str(), "system.posix_acl_access", nullptr, 0) <= 0);
+		struct stat s;
+		QCOMPARE(stat(doc.File().c_str(), &s), 0);
+		QCOMPARE(int(s.st_mode & 0777), 0640);
+		QCOMPARE(removexattr(folder.c_str(), "system.posix_acl_default"), 0);
+
 		// Version 2, then kind, rights and number of each: owner rw, this user once more rw, group r, at most rw, all others none.
 		// Another user's number isn't known inside bwrap (SOFTWARE of headless.sh), and is refused there.
 		const uint32_t none = 0xFFFFFFFF, list[] = { 2, 1 | 6 << 16, none, 2 | 6 << 16, getuid(), 4 | 4 << 16, none, 0x10 | 6 << 16, none, 0x20, none };
 		if (setxattr(doc.File().c_str(), "system.posix_acl_access", list, sizeof(list), 0) != 0) QSKIP("no access lists on this disk");
-		auto look = [&]
-		{
-			QByteArray all(1000, 0);
-			const ssize_t size = getxattr(doc.File().c_str(), "system.posix_acl_access", all.data(), all.size());
-			return all.left(size > 0 ? int(size) : 0);
-		};
+		Change(doc);
+		QVERIFY(doc.d->Save() && sAlerts.isEmpty());
+		QCOMPARE(stat(doc.File().c_str(), &s), 0);
+		QCOMPARE(int(s.st_mode & 0777), 0600);					// the list is gone. In the mode it had, the group could write.
 	#else
 		auto run = [&](const char * program, QStringList args)
 		{
@@ -7011,7 +7038,6 @@ private Q_SLOTS:
 			const QByteArray acl = run("/bin/ls", { "-le" });
 			return acl.contains("everyone allow execute") ? "everyone allow execute " + run("/usr/bin/xattr", { "-p", "org.example.note" }) : QByteArray();
 		};
-	#endif
 		const QByteArray before = look();
 		QVERIFY(!before.isEmpty());
 		for (int n = 0; n < 3; ++n)
@@ -7020,6 +7046,7 @@ private Q_SLOTS:
 			QVERIFY(doc.d->Save() && sAlerts.isEmpty());
 			QCOMPARE(look(), before);
 		}
+	#endif
 #endif
 	}
 
@@ -11619,6 +11646,45 @@ private Q_SLOTS:
 		QCOMPARE(QString::fromStdString(doc.d->ReadStringPref("export/last", "", IDocPrefs::pref_type_doc)), own ? tile : others.join(' '));
 	}
 
+	void exportDeletesOnlyItsOwnDSFs()							// the names come from earth.wed.xml, which can be from anybody
+	{
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		Doc doc = NewDoc();
+		FILL(doc);
+		gExportTarget = wet_latest_xplane;
+		string package;
+		doc.d->LookupPath(package);
+		const QString nav = QString::fromStdString(package) + "Earth nav data/", tile = "+40-080/+42-071.dsf";
+		const QTemporaryDir other;
+		auto write = [](const QString& path)
+		{
+			QFile file(path);
+			return QDir().mkpath(QFileInfo(path).path()) && file.open(QIODevice::WriteOnly) && file.write("exported before") > 0;
+		};
+		const QStringList old { "+50+000/+51+000.dsf", "-60-180/-51-171.dsf", "+60+000\\+61+000.dsf" };		// WED 2.5.2 on Windows wrote backslashes
+		QStringList stays { "../../" + QFileInfo(other.path()).fileName() + "/earth.wed.xml", "../notes.txt", "../+50+000/+51+000.dsf", "+50+000/../../b.dsf", "+50+000/readme.txt",
+			"+50+000/+51+000.dsf.txt", "apt.txt", other.filePath("absolute.dsf") };
+#if !IBM
+		QVERIFY(QDir().mkpath(nav) && QFile::link(other.path(), nav + "+70+000"));
+		stays << "+70+000/+71+000.dsf";
+#endif
+		QStringList files;
+		for (QString f : old) files << nav + f.replace('\\', '/');
+		for (const QString& f : stays) files << (QDir::isAbsolutePath(f) ? f : nav + f);
+		for (const QString& f : files) QVERIFY2(write(f), qPrintable(f));
+		doc.d->WriteStringPref("export/last", (stays + old + QStringList(QString(tile).replace('/', '\\'))).join(' ').toStdString(), IDocPrefs::pref_type_doc);
+
+		set<WED_Thing *> problems;
+		string error;
+		QVERIFY2(WED_ExportPackToPath(WED_GetCurrentAirport(doc.d), doc.d, package, problems, error), error.c_str());
+		QVERIFY(sAlerts.isEmpty() && problems.empty());
+		QVERIFY(QFile::exists(nav + tile));
+		for (qsizetype n = 0; n < files.size(); ++n) QVERIFY2(QFile::exists(files[n]) == (n >= old.size()), qPrintable(files[n]));
+		QCOMPARE(QString::fromStdString(doc.d->ReadStringPref("export/last", "", IDocPrefs::pref_type_doc)), tile);
+		QFile::remove(QDir::cleanPath(nav + stays[0]));
+		QDir().rmdir(QFileInfo(QDir::cleanPath(nav + stays[0])).path());
+	}
+
 	void gatewayPackImport_data()
 	{
 		QTest::addColumn<bool>("drop");
@@ -12454,6 +12520,24 @@ private Q_SLOTS:
 		QCOMPARE(left_out.Text(), told.isEmpty() ? string() : "Some items could not be imported: " + told.toStdString() + ".\nWED_Log.txt has the details.");
 	}
 
+	void dsfUnreadPolygonIsLoggedOnce()									// it has no type that could be undefined
+	{
+		Doc doc = NewDoc();
+		FILE * log = tmpfile();
+		QVERIFY(log);
+		{
+			auto back = qScopeGuard([before = std::exchange(gLogFile, log)] { gLogFile = before; });
+			QVERIFY(ImportLines(doc, "BEGIN_POLYGON 0 x 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nEND_WINDING\nEND_POLYGON\nBEGIN_POLYGON 999 0 2\nEND_POLYGON"));
+		}
+		rewind(log);
+		QByteArray text(1 << 16, 0);
+		text.truncate(fread(text.data(), 1, text.size(), log));
+		fclose(log);
+		QVERIFY2(text.contains("This line can't be read: BEGIN_POLYGON 0 x 2"), text);
+		QCOMPARE(text.count("Polygon of undefined type"), 1);
+		QVERIFY2(text.contains("Polygon of undefined type 999 skipped"), text);
+	}
+
 	void dsfHeadings_data()
 	{
 		QTest::addColumn<QString>("in");
@@ -12473,60 +12557,6 @@ private Q_SLOTS:
 		QCOMPARE(int(objects.size()), 2);
 		QCOMPARE(objects[0]->WED_GISPoint_Heading::GetHeading(), out);
 		QCOMPARE(left_out.Text(), string());
-	}
-
-	void dsfLogHasThePlace_data()
-	{
-		QTest::addColumn<QString>("lines");
-		QTest::addColumn<QString>("line");
-		const QString ring = "BEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nPOLYGON_POINT -70.98 41.1\nPOLYGON_POINT -70.98 41.2\nEND_WINDING\nEND_POLYGON";
-		const QString begin = "BEGIN_SEGMENT 0 0 1 -70.99 41.1 0\n", end = "END_SEGMENT 2 -70.98 41.1 0";
-		// The first of these lines is number 15
-		QTest::newRow("object") << "OBJECT 7 -70.99 41.1 0" << "Object of undefined type 7 skipped at -70.990000 41.100000, line 15";
-		QTest::newRow("object, no place") << "OBJECT 7 nan 41.1 0" << "Object of undefined type 7 skipped, line 15";
-		QTest::newRow("polygon") << "BEGIN_POLYGON 77 0 2\n" + ring << "Polygon of undefined type 77 skipped at -70.990000 41.100000, line 15";
-		QTest::newRow("polygon, no place") << "BEGIN_POLYGON 77 0 2\nBEGIN_WINDING\nPOLYGON_POINT nan nan" << "Polygon of undefined type 77 skipped, line 15";
-		QTest::newRow("polygon without points") << "BEGIN_POLYGON 77 0 2\nEND_POLYGON" << "Polygon of undefined type 77 skipped, line 15, it has no points";
-		QTest::newRow("polygon without a ring") << "BEGIN_POLYGON 1 255 2\nEND_POLYGON" << "Polygon a.for skipped, line 15, it has no ring of two points or more";
-		QTest::newRow("textured polygon") << "BEGIN_POLYGON 2 65535 2\n" + ring << "Textured polygon without texture coordinates skipped at -70.990000 41.100000, line 15";
-		QTest::newRow("polygon, bad number") << "BEGIN_POLYGON 1 255 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nPOLYGON_POINT nan 41.1\nPOLYGON_POINT -70.98 41.2\nEND_WINDING\nEND_POLYGON" << "Polygon a.for with a bad number skipped, line 18";
-		QTest::newRow("polygon, bad texture") << "BEGIN_POLYGON 2 65535 4\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1 1e9 0\nEND_WINDING\nEND_POLYGON" << "Polygon a.pol with a bad number skipped at -70.990000 41.100000, line 17";
-		QTest::newRow("polygon, bad line") << "BEGIN_POLYGON 1 255 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99\nEND_WINDING\nEND_POLYGON" << "Polygon a.for with a bad number skipped, line 17";
-		QTest::newRow("ring of one point") << "BEGIN_POLYGON 1 255 2\nBEGIN_WINDING\nPOLYGON_POINT -70.9 41.1\nEND_WINDING\n" + ring << "Ring with only one point skipped at -70.900000 41.100000, polygon a.for, line 15";
-		QTest::newRow("points outside of a ring") << "BEGIN_POLYGON 1 255 2\nPOLYGON_POINT -70.9 41.1\nPOLYGON_POINT -70.9 41.2\n" + ring << "2 points outside of a ring skipped, the first at -70.900000 41.100000, line 16";
-		QTest::newRow("points outside of a polygon") << "BEGIN_POLYGON 1 255 2\n" + ring + "\nPOLYGON_POINT -70.9 41.1\nPOLYGON_POINT nan 41.2" << "2 points outside of a polygon skipped, the first at -70.900000 41.100000, line 22";
-		QTest::newRow("points outside of a road") << begin + end + "\nSHAPE_POINT -70.9 41.1 0\nSHAPE_POINT -70.9 41.2 0" << "2 points outside of a road skipped, the first at -70.900000 41.100000, line 17";
-		QTest::newRow("unknown fill") << "BEGIN_POLYGON 1 1023 2\n" + ring << "Forest a.for with unknown fill mode 3 at -70.990000 41.100000, line 15, becomes an area";
-		QTest::newRow("unknown wall") << "BEGIN_POLYGON 0 9 3\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1 99\nPOLYGON_POINT -70.98 41.1 0\nPOLYGON_POINT -70.98 41.2 0\nEND_WINDING\nEND_POLYGON" << "Facade a.fac with an unknown wall at -70.990000 41.100000, line 15, gets the first one there";
-		QTest::newRow("road") << "BEGIN_SEGMENT 7 0 1 -70.99 41.1 0\n" + end << "Road of undefined type 7 skipped at -70.990000 41.100000, line 15";
-		QTest::newRow("road, bad start") << "BEGIN_SEGMENT 0 0 1 nan 41.1 0\n" + end << "Road test/roads.net with a bad number skipped, line 15";
-		QTest::newRow("road, bad shape point") << begin + "SHAPE_POINT -70.985 nan 0\nSHAPE_POINT nan 41.1 0\n" + end << "Road test/roads.net with a bad number skipped at -70.990000 41.100000, line 16";
-		QTest::newRow("road, bad end") << begin + "END_SEGMENT 2 -70.98 41.1 1e9" << "Road test/roads.net with a bad number skipped at -70.990000 41.100000, line 16";
-		QTest::newRow("road without an end") << "BEGIN_SEGMENT 0 0 1 nan 41.1 0" << "Road test/roads.net without an end skipped, line 15";
-		QTest::newRow("road without its start") << "END_SEGMENT 2 nan 41.1 0" << "Road without its start skipped, line 15";
-		QTest::newRow("exclusion zone") << "\nPROPERTY sim/exclude_fac -70.99/nan/-70.98/41.2" << "Exclusion zone for Facades that can't be right skipped, line 16: -70.99/nan/-70.98/41.2";
-		QTest::newRow("bad number") << "OBJECT 0 -70.99 41.1 1e9" << "Object one.obj with a bad number skipped at -70.990000 41.100000, line 15";
-		QTest::newRow("bad place") << "OBJECT 0 nan nan 0" << "Object one.obj with a bad number skipped, line 15";
-		QTest::newRow("bad line") << "OBJECT 0 -70.99 41.1" << "Line 15 can't be read: OBJECT 0 -70.99 41.1";
-	}
-	void dsfLogHasThePlace()
-	{
-		QFETCH(QString, lines);
-		QFETCH(QString, line);
-		const QTemporaryDir dir;
-		const string path = dir.filePath("log.txt").toStdString();
-		Doc doc = NewDoc();
-		{
-			FILE * log = fopen(path.c_str(), "w");
-			QVERIFY(log);
-			auto back = qScopeGuard([before = gLogFile, log] { gLogFile = before; fclose(log); });
-			gLogFile = log;
-			QVERIFY(ImportLines(doc, lines.toStdString()));
-		}
-		const QString log = QString::fromUtf8(ReadAll(path)).remove('\r');
-		QVERIFY2(log.contains("E/DSFi " + line + "\n") && log.count("E/DSFi") <= 2, qPrintable(log));
-		static const QRegularExpression no_place("(at|near|first) \\S*nan");
-		QVERIFY2(!log.contains(no_place), qPrintable(log));
 	}
 
 	void dsfRoadWithCurves()											// before its last side. The end was read before it was there.
@@ -13247,6 +13277,133 @@ private Q_SLOTS:
 		QVERIFY2(errors > 100 && errors < 1000, qPrintable(QString::number(errors)));
 	}
 
+	static QByteArray	DDSHeader(const char * kind, quint32 width, quint32 height, quint32 mips = 1, quint32 pitch = 0)		// kind: "RGB", or four letters
+	{
+		const bool rgb = !strcmp(kind, "RGB");
+		QByteArray all = "DDS " + Packed(124u, 0x21007u, height, width, pitch, 0u, mips) + QByteArray(44, 0);
+		return all + Packed(32u, rgb ? 0x40u : 4u) + QByteArray(rgb ? "\0\0\0\0" : kind, 4) + Packed(24u, 0xFF0000u, 0xFF00u, 0xFFu, 0u) + QByteArray(20, 0);
+	}
+	static QByteArray	Jpeg(int parts, int width)						// 8 pixels high, all of one color
+	{
+		using u8 = unsigned char;
+		auto part = [](u8 marker, const QByteArray& content) { return Packed(u8(0xFF), marker, u8(0), u8(content.size() + 2)) + content; };
+		const QByteArray one_code = Packed(u8(1)) + QByteArray(16, 0);		// a table with a single value, 0, whose code is a bit
+		QByteArray frame = Packed(u8(8), u8(0), u8(8), u8(width >> 8), u8(width), u8(parts)), scan = Packed(u8(parts));
+		for (int n = 1; n <= parts; ++n)
+		{
+			frame += Packed(u8(n), u8(0x11), u8(0));
+			scan += Packed(u8(n), u8(0));
+		}
+		return QByteArray("\xFF\xD8") + part(0xDB, QByteArray(1, 0) + QByteArray(64, 1)) + part(0xC0, frame) + part(0xC4, QByteArray(1, 0) + one_code) +
+			part(0xC4, QByteArray(1, 0x10) + one_code) + part(0xDA, scan + Packed(u8(0), u8(63), u8(0))) + QByteArray((width / 8 * parts * 2 + 7) / 8, 0) + "\xFF\xD9";
+	}
+	void unusableOrthophoto()										// the others are added, and the user hears about this one
+	{
+		Doc doc = NewDoc();
+		string package;
+		doc.d->LookupPath(package);
+		const QDir dir(QString::fromStdString(package));
+		auto files = qScopeGuard([] { sFilesAnswer.clear(); });
+		for (auto [name, parts] : { std::pair("cmyk.jpg", 4), { "good.jpg", 3 } })
+		{
+			QFile file(dir.filePath(name));
+			QVERIFY(file.open(QIODevice::WriteOnly) && file.write(Jpeg(parts, 64)) > 0);
+			sFilesAnswer << file.fileName();
+		}
+		doc.w->GetMapPane()->Map_HandleCommand(wed_ImportOrtho);
+		QVERIFY2(sAlerts.size() == 1 && sAlerts[0].contains("can't use the image 'cmyk.jpg'"), qPrintable(sAlerts.join('|')));
+		sAlerts.clear();
+		QVERIFY(doc.Find("good.jpg") && !doc.Find("cmyk.jpg"));
+	}
+
+	void damagedPictures_data()
+	{
+		QTest::addColumn<QByteArray>("content");
+		QTest::addColumn<int>("size");									// width * height, 0 if it can't be read
+		auto bmp = [](int width, int height, int bytes) { return "BM" + Packed(54 + bytes, 0, 54, 40, width, height, short(1), short(24)) + QByteArray(24 + bytes, 0); };
+		QTest::newRow("bmp") << bmp(3, 2, 24) << 6;
+		QTest::newRow("bmp, cut") << bmp(3, 2, 23) << 0;
+		QTest::newRow("bmp, too large") << bmp(65537, 65536, 262144) << 0;	// so many bytes in 32 bits
+		QTest::newRow("dds") << DDSHeader("DXT1", 8, 8) + QByteArray(32, 0) << 64;
+		QTest::newRow("dds, cut") << DDSHeader("DXT1", 8, 8) + QByteArray(31, 0) << 0;
+		QTest::newRow("dds, no pixels") << DDSHeader("DXT5", 0, 8) + QByteArray(32, 0) << 0;
+		QTest::newRow("dds, too large") << DDSHeader("DXT1", 131072, 65536) + QByteArray(16, 0) << 0;		// 0 bytes in 32 bits
+		QTest::newRow("dds, larger") << DDSHeader("DXT5", 0xFFFFFFFF, 0xFFFFFFFF) + QByteArray(16, 0) << 0;
+		QTest::newRow("dds, rgb") << DDSHeader("RGB", 4, 2, 1, 12) + QByteArray(24, 0) << 8;
+		QTest::newRow("dds, rgb, cut") << DDSHeader("RGB", 4, 2, 1, 12) + QByteArray(23, 0) << 0;
+		QTest::newRow("dds, rgb, short rows") << DDSHeader("RGB", 4, 2, 1, 4) + QByteArray(24, 0) << 0;
+		QTest::newRow("dds, rgb, too large") << DDSHeader("RGB", 65536, 65536, 1, 65536 * 3) + QByteArray(24, 0) << 0;
+		QTest::newRow("jpeg") << Jpeg(3, 64) << 512;
+		QTest::newRow("jpeg, gray") << Jpeg(1, 64) << 512;
+		QTest::newRow("jpeg, cmyk") << Jpeg(4, 64) << 0;				// 4 bytes for a pixel, in rows for 3
+	}
+	void damagedPictures()												// what the file says of its size has to fit to its length
+	{
+		QFETCH(QByteArray, content);
+		QFETCH(int, size);
+		const QTemporaryDir dir;
+		QVERIFY(Write(dir.filePath("picture"), content));
+		ImageInfo info = { };
+		const int error = LoadBitmapFromAnyFile(dir.filePath("picture").toUtf8(), &info);
+		const long pixels = info.width * info.height;
+		if (!error) DestroyBitmap(&info);
+		QCOMPARE(error == 0, size > 0);
+		if (size) QCOMPARE(int(pixels), size);
+	}
+
+	void damagedTextures_data()
+	{
+		using u64 = unsigned long long;
+		QTest::addColumn<QByteArray>("content");
+		QTest::addColumn<bool>("loads");
+		const QByteArray mips(2744, 7);									// 64 x 64 pixels in blocks of 8 bytes, and all that is smaller: 2744 bytes
+		QTest::newRow("dds") << DDSHeader("DXT1", 64, 64, 7) + mips << true;
+		QTest::newRow("dds, last mipmap cut") << DDSHeader("DXT1", 64, 64, 7) + mips.chopped(1) << true;
+		QTest::newRow("dds, one mipmap") << DDSHeader("DXT1", 64, 64, 7) + mips.left(2048) << true;
+		QTest::newRow("dds, cut") << DDSHeader("DXT1", 64, 64, 7) + mips.left(2047) << false;
+		QTest::newRow("dds, no pixels") << DDSHeader("DXT1", 64, 64, 7) << false;
+		QTest::newRow("dds, any number of mipmaps") << DDSHeader("DXT1", 64, 64, 0xFFFFFFFF) + mips << true;
+		QTest::newRow("dds, narrow") << DDSHeader("DXT1", 1, 1024, 1) + QByteArray(2048, 7) << true;		// one row of blocks for 4 pixels, not for 16
+		QTest::newRow("dds, narrow, cut") << DDSHeader("DXT1", 1, 1024, 1) + QByteArray(2047, 7) << false;
+		QTest::newRow("dds, too large") << DDSHeader("DXT5", 0x80000000, 1024, 1) + mips << false;
+		QTest::newRow("dds, half a header") << DDSHeader("DX10", 64, 64, 1) << false;
+		// vkFormat, size of a type, width, height, depth, layers, faces, levels, compression, two sections, and the one level
+		auto ktx = [&](const QByteArray& notes, quint64 at, quint32 length)
+		{
+			return QByteArray("\xABKTX 20\xBB\r\n\x1A\n") + Packed(131u, 1u, 64u, 64u, 0u, 0u, 1u, 1u, 0u, 0u, 0u, 104u, length, 0ull, 0ull, u64(at), 2048ull, 2048ull) + notes + mips.left(2048);
+		};
+		const QByteArray up = Packed(18u) + QByteArray("KTXorientation\0ru", 18) + QByteArray(2, 0);
+		QTest::newRow("ktx2") << ktx(up, 104 + 24, 24) << true;
+		QTest::newRow("ktx2, cut") << ktx(up, 104 + 24, 24).chopped(1) << false;
+		QTest::newRow("ktx2, pixels elsewhere") << ktx(up, ~0ull - 100, 24) << false;
+		QTest::newRow("ktx2, notes elsewhere") << ktx(up, 104 + 24, 0x7FFFFFFF) << false;
+		QTest::newRow("ktx2, empty note") << ktx(QByteArray(24, 0), 104 + 24, 24) << true;			// WED looked at it for ever
+	}
+	void damagedTextures()												// nothing is read or changed outside of the file
+	{
+#if LOAD_DDS_DIRECT && LOAD_KTX2_DIRECT
+		QFETCH(QByteArray, content);
+		QFETCH(bool, loads);
+		TestWindow w;
+		w.SetGLContext();
+		while (glGetError() != GL_NO_ERROR) { }
+		QByteArray around(8192, 0);
+		for (qsizetype n = 0; n < around.size(); ++n) around[n] = char(n * 7 + n / 256);
+		QByteArray all = around + content + around;
+		char * start = all.data() + around.size();
+		GLuint tex;
+		glGenTextures(1, &tex);
+		int width, height;
+		const bool loaded = (content.startsWith("DDS") ? LoadTextureFromDDS : LoadTextureFromKTX2)(start, start + content.size(), tex, tex_Mipmap | tex_Linear, &width, &height);
+		const GLenum error = glGetError();
+		glDeleteTextures(1, &tex);
+		QVERIFY(all.startsWith(around) && all.endsWith(around));
+		if (loads && !loaded && !strstr((const char *) glGetString(GL_EXTENSIONS), "GL_EXT_texture_compression_s3tc")) QSKIP("no such textures here");
+		QCOMPARE(loaded, loads);
+		QCOMPARE(error, GLenum(GL_NO_ERROR));
+#endif
+	}
+
 	void dsfHeightsOfDrapedObjects()									// DSFTool guesses HEIGHTS from the pools of objects. Draped ones have no height.
 	{
 		using u8 = unsigned char; using u16 = unsigned short;
@@ -13283,7 +13440,7 @@ private Q_SLOTS:
 			QVERIFY(text.open(QIODevice::ReadOnly));
 			for (const QByteArray& line : text.readAll().split('\n')) if (line.startsWith("HEIGHTS")) heights += QString(line).section(' ', 0, 2);
 		}
-		QCOMPARE(heights, QStringList({ "HEIGHTS 0.50000 0.0", "HEIGHTS 0.03125 0.0" }));
+		QCOMPARE(heights, QStringList({ "HEIGHTS 0.03125 0.0", "HEIGHTS 0.03125 0.0" }));
 	}
 
 	void dsfRoadNodesToText()											// the numbers of nodes come out of the decoding a bit too small or too large

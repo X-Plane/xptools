@@ -28,11 +28,10 @@ struct	DSFCallbacks_t;
 
 // Scan a text file, shovel it into a writer. RASTER_DATA is left out, as it names another file to read.
 // Commands arrive in the order of the text, whatever that is.
-// unused: gets each line that led to no callback while the commands were read, with its number. That is one with missing or bad numbers, but also
+// unused: gets each line that led to no callback while the commands were read. That is one with missing or bad numbers, but also
 // any other: empty, unknown, or used before, such as PROPERTY and the definitions.
-typedef void (* DSF2Text_UnusedLine_f)(int number, const char * line, void * writer);
-// line: gets the number of the line that a callback comes from, for properties and commands
-bool Text2DSFWithWriter(const char * inFileName, DSFCallbacks_t * cbs, void * writer, DSF2Text_UnusedLine_f unused = nullptr, int * line = nullptr);
+typedef void (* DSF2Text_UnusedLine_f)(const char * line, void * writer);
+bool Text2DSFWithWriter(const char * inFileName, DSFCallbacks_t * cbs, void * writer, DSF2Text_UnusedLine_f unused = nullptr);
 
 // Complete translation - text to binary.
 bool Text2DSF(const char * inFileName, const char * inDSF);

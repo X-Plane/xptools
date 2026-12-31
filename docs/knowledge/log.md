@@ -407,3 +407,12 @@
 2026-12-31 | fix | `WED_ToolOption`: a click outside of an open list doesn't call `on_leave`, so the field that was clicked keeps the keyboard → wed-map-and-tce.md
 2026-12-31 | update | `WED_ToolOption`: Return in a list opened with the mouse can reach the map if the window keeps the keyboard → wed-map-and-tce.md, bug-punch-list.md
 2026-12-31 | update | `XQtStyle`: a text area keeps its frame in dark mode while it has the focus → gui-framework.md
+2026-12-31 | fix | DSFTool gives the finest step for `HEIGHTS` if an overlay has only draped objects → dsf-library-and-dsftool.md, decision 230
+2026-12-31 | fix | A wrong `Content-Length` no longer ends WED: nothing is reserved for the announced size → wed-network-and-filecache.md
+2026-12-31 | fix | An export deletes only DSFs with names as WED writes them, and never through a symlinked folder → wed-import-export.md, decision 355
+2026-12-31 | fix | Damaged DDS, KTX2, BMP, PNG and TIFF, and CMYK JPEG, can no longer make WED read or write past a buffer → bitmap-texture-and-ddstool.md, decision 356
+2026-12-31 | fix | Save: if neither the new nor the old file can be put in place, the new one stays too, and the alert names it → wed-object-model.md
+2026-12-31 | update | Save doesn't copy Linux' access lists any more; the group gets no more than everybody then, and a list that the folder gives to new files only counts if the old file has one too → utils-platform-and-files.md, decision 208
+2026-12-31 | update | The log of an import has no line numbers and places any more; the counts for the user stay → wed-import-export.md, decision 205
+2026-12-31 | fix | An export also finds the old DSFs that WED 2.5.2 on Windows noted with backslashes → wed-import-export.md, decision 355
+2026-12-31 | fix | A picture that can't be used as an orthophoto gets a message → bitmap-texture-and-ddstool.md, decision 356
