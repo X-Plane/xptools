@@ -67,11 +67,6 @@ GUI_Menu		GUI_Application::GetMenuBar(void)
 	return &mMenuBar;
 }
 
-GUI_Menu		GUI_Application::GetPopupContainer(void)
-{
-	return NULL;
-}
-
 GUI_Menu	GUI_Application::CreateMenu(const char * inTitle, const GUI_MenuItem_t items[], GUI_Menu parent, int parentItem)
 {
 	GUI_Menu new_menu = new XMenuModel;
@@ -79,11 +74,6 @@ GUI_Menu	GUI_Application::CreateMenu(const char * inTitle, const GUI_MenuItem_t 
 	mMenus.insert(new_menu);
 	XMenu_SetItems(*new_menu, items);
 
-	if (parent == GetPopupContainer())
-	{
-		mPopups.insert(new_menu);
-		return new_menu;
-	}
 	if (parent == GetMenuBar())
 		mBarMenus.push_back(new_menu);
 	else
@@ -93,13 +83,6 @@ GUI_Menu	GUI_Application::CreateMenu(const char * inTitle, const GUI_MenuItem_t 
 	}
 	GUI_Window::UpdateMenuBars();
 	return new_menu;
-}
-
-void	GUI_Application::RebuildMenu(GUI_Menu menu, const GUI_MenuItem_t items[])
-{
-	XMenu_SetItems(*menu, items);
-	if (!mPopups.count(menu))
-		GUI_Window::UpdateMenuBars();
 }
 
 // On the Mac all windows share the items for these, so they can come from a window that is hidden or that isn't active.

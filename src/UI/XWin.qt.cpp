@@ -556,42 +556,6 @@ void	XWin::SetMenuBarModel(const vector<XMenuModel *>& menus, bool visible)
 		im->SetSize(width, height);
 }
 
-int		XWin::TrackPopupModel(const XMenuModel& model, int x, int y, int current)
-{
-	XWinQtImpl * im = mImpl;
-	XWinQtKeep keep(im);
-	if (XWinQtLoop::IsRunning()) return -1;
-	int result = -1;
-	{
-		XWinQtLoop running;
-		QMenu menu(im);
-		QList<QAction *> items;			// the index counts separators
-		for (const XMenuEntry& e : model.items)
-		{
-			QAction * a = e.separator ? menu.addSeparator() : menu.addAction(QString::fromStdString(e.label));
-			a->setCheckable(e.checked);
-			a->setChecked(e.checked);
-			a->setEnabled(!e.disabled);
-			items.append(a);
-		}
-		QAction * at = nullptr;
-#if APL									// as natively: the current item over the click, and a click outside does nothing else
-		if (!items.empty()) at = items.at(current >= 0 && current < items.size() ? current : 0);
-		menu.setAttribute(Qt::WA_NoMouseReplay);
-#endif
-		im->popup = &menu;
-		result = items.indexOf(menu.exec(im->content->mapToGlobal(QPoint(x, y)), at));
-		im->popup = nullptr;
-	}
-	im->LoseGrab();						// the popup got the release
-	return im->owner ? result : -1;
-}
-
-int		XWin::TrackPopupCommands(xmenu in_menu, int mouse_x, int mouse_y, int, int current)
-{
-	return TrackPopupModel(*static_cast<XMenuModel *>(in_menu), mouse_x, mouse_y, current);
-}
-
 bool	XWin::IsDoubleClick(void) const
 {
 	return mImpl->double_click;

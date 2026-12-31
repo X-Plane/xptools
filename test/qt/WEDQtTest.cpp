@@ -14,6 +14,7 @@
 #endif
 #include "ActiveWindow.h"
 #include "NeedPopups.h"
+#include "NestedLoop.h"
 #include "XQtApp.qt.h"
 #include <climits>
 #include <cmath>
@@ -697,16 +698,13 @@ private Q_SLOTS:
 		static const GUI_MenuItem_t more_menu[] = {
 			{ "Sub",	'U',	gui_ControlFlag,	0,	cmd_Sub },
 			{ NULL,		0,		0,					0,	0 } };
-		static const GUI_MenuItem_t other_menu[] = {
-			{ "Sub",	'T',	gui_ControlFlag,	0,	cmd_Sub },
-			{ NULL,		0,		0,					0,	0 } };
 
 		// The start window exists before the menus do
 		CommandWindow w;
 		QVERIFY(QTest::qWaitForWindowActive(w.mImpl->windowHandle()));
 		QVERIFY(!w.Bar());
 		GUI_Menu edit = gApplication->CreateMenu("&Edit", edit_menu, gApplication->GetMenuBar(), 0);
-		GUI_Menu more = gApplication->CreateMenu("More", more_menu, edit, 2);
+		gApplication->CreateMenu("More", more_menu, edit, 2);
 		QVERIFY(w.Bar());
 		QTRY_COMPARE(w.mImpl->content->size(), QSize(400, 300));
 		QMenu * menu = w.Bar()->actions()[0]->menu();
@@ -739,26 +737,6 @@ private Q_SLOTS:
 			QCOMPARE(w.log, QStringList(QString("command %1").arg(gui_Save)));
 		}
 
-		// Popup menus don't touch the menu bar
-		QPointer<QMenuBar> bar = w.Bar();
-		for (int want : { 3, -1 })
-		{
-			QTimer t;
-			KeepPopup keep;
-			connect(&t, &QTimer::timeout, &t, [&]
-			{
-				QMenu * popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-				if (!popup) return;
-				t.stop();
-				keep.Stop();
-				if (want < 0)	QTest::keyClick(popup, Qt::Key_Escape);
-				else			popup->setActiveAction(popup->actions()[want]), QTest::keyClick(popup, Qt::Key_Return);
-			});
-			t.start(50);
-			QCOMPARE(w.PopupMenuDynamic(edit_menu, 100, 200, 0, 0), want);
-		}
-		QCOMPARE(w.Bar(), bar.data());
-
 		// Dialogs have no menu bar, except on the Mac, but the shortcuts work
 		{
 			CommandWindow dialog(xwin_style_modal);
@@ -768,15 +746,6 @@ private Q_SLOTS:
 			dialog.Type('S');
 			QCOMPARE(dialog.log.size(), 1);
 		}
-		QVERIFY(QTest::qWaitForWindowActive(w.mImpl->windowHandle()));
-		QTRY_VERIFY(w.mImpl->isActiveWindow());				// or the window gets no shortcuts
-
-		gApplication->RebuildMenu(more, other_menu);
-		w.log.clear();
-		w.Type('U');
-		QCOMPARE(w.log, QStringList());
-		w.Type('T');
-		QCOMPARE(w.log.size(), 1);
 
 		QEvent quit(QEvent::Quit);
 		QCoreApplication::sendEvent(qApp, &quit);
@@ -4206,10 +4175,9 @@ private Q_SLOTS:
 			});
 			connect(&t, &QTimer::timeout, WakeLoops);
 			t.start(50);
-			GUI_MenuItem_t items[] = { { "One", 0, 0, 0, 0 }, { NULL, 0, 0, 0, 0 } };
 			presses.doubles = 0;
 			before = XWin::CountPresses();
-			doc.w->PopupMenuDynamic(items, 100, 100, 0, 0);
+			RunMenu(ImplOf(doc.w), { "One" });
 			QVERIFY(pressed);
 			QCoreApplication::processEvents();
 		}

@@ -2,6 +2,7 @@
 
 #include "XWinQtTest.h"
 #include "NeedPopups.h"
+#include "NestedLoop.h"
 #include "XQtApp.qt.h"
 #include "XQtMenus.qt.h"
 #include "XWin.qt.h"
@@ -891,15 +892,6 @@ public:
 
 static QString	Pick(int cmd) { return QString("pick %1").arg(cmd); }
 
-static const GUI_MenuItem_t	kPopup[] = {
-{	"One",			0,	0,	0,	0 },
-{	"-",			0,	0,	0,	0 },
-{	"Two",			0,	0,	1,	0 },
-{	";Off",			0,	0,	0,	0 },
-{	"A/B && C",		0,	0,	0,	0 },
-{	NULL,			0,	0,	0,	0 },
-};
-
 // The functions of QTest call processEvents() without an XWinQtBusy, which all of our own nested loops have. If that happens after
 // a loop was told to end, it takes the wake-up, and the loop sleeps on.
 static void	WakeLoops(void) { QAbstractEventDispatcher::instance()->interrupt(); }
@@ -934,12 +926,7 @@ class XWinMenuTests : public QObject {
 	}
 	void	Later(std::function<void()> f, int ms = 1) { QTimer::singleShot(ms, mTimers, [f] { f(); WakeLoops(); }); }
 
-	static int	Popup(XWin& w, int current = -1)
-	{
-		XMenuModel m;
-		XMenu_SetItems(m, kPopup);
-		return w.TrackPopupModel(m, 100, 100, current);
-	}
+	static int	Popup(MenuWin& w)		{ return RunMenu(w.mImpl, { "One", "Two", "Three" }); }
 	static void	ClickItem(QMenu * menu, int n)
 	{
 		QTest::qWait(QApplication::doubleClickInterval() + 50);		// Qt takes a quick second click for the first one
@@ -1371,82 +1358,7 @@ private slots:
 		QCOMPARE(w.TakeLog(), Pick(cmd_New));
 	}
 
-	// Popup menus
-
-	void popupReturnsIndex_data()
-	{
-		QTest::addColumn<QString>("how");
-		QTest::addColumn<int>("result");
-		QTest::newRow("pick") << "pick" << 4;
-		QTest::newRow("disabled item, then pick") << "disabled" << 2;
-		QTest::newRow("keyboard") << "keyboard" << 0;
-		QTest::newRow("click away") << "away" << -1;
-		QTest::newRow("Escape") << "escape" << -1;
-		QTest::newRow("release while it is open") << "release" << 2;
-	}
-	void popupReturnsIndex()
-	{
-		QFETCH(QString, how);
-		QFETCH(int, result);
-		MenuWin w;
-		QVERIFY(w.Open());
-		int got = -2;
-		QStringList log_in_popup;
-		w.on_down = [&]
-		{
-			w.on_down = nullptr;
-			InPopup([&](QMenu * menu)
-			{
-				QCOMPARE(menu->actions().size(), 5);
-				QVERIFY(menu->actions()[1]->isSeparator());
-				QVERIFY(menu->actions()[2]->isChecked() && !menu->actions()[0]->isCheckable());
-				QVERIFY(!menu->actions()[3]->isEnabled());
-				QVERIFY(XWin::IsBusy());
-				if (how == "release")		w.Release();
-				if (how == "disabled")		{ ClickItem(menu, 3); QVERIFY(menu->isVisible()); }
-				log_in_popup = w.log;
-				if (how == "keyboard")		{ QTest::keyClick(menu, Qt::Key_Down); QTest::keyClick(menu, Qt::Key_Return); }
-				else if (how == "escape")	Escape(menu);
-				else if (how == "away")		QTest::mousePress(w.Window(), Qt::LeftButton, Qt::NoModifier, w.At(20, 20));
-				else						ClickItem(menu, result);
-			});
-			got = Popup(w, 2);
-		};
-		w.Press();
-		QCOMPARE(got, result);
-		QCOMPARE(log_in_popup, QStringList("down"));		// no ClickUp before ClickDown has returned
-		QCOMPARE(w.log, (QStringList{ "down", "up" }));
-		w.Release();
-		QTest::qWait(50);
-		// Except on the Mac, the click that closed the popup also does what it would do without it, as natively
-		if (how == "away")	QCOMPARE(w.log.count("down"), w.log.count("up"));
-		else				QCOMPARE(w.log, (QStringList{ "down", "up" }));
-
-		// and the next click is a normal one
-		w.log.clear();
-		w.Press();
-		w.Release();
-		QCOMPARE(w.log, (QStringList{ "down", "up" }));
-	}
-
-	void popupWithoutClick()				// from a key
-	{
-		MenuWin w;
-		QVERIFY(w.Open());
-		InPopup([&](QMenu * menu) { ClickItem(menu, 2); });
-		QCOMPARE(Popup(w), 2);
-		QCOMPARE(w.TakeLog(), QString(""));
-	}
-
-	void popupInPopupIsRefused()
-	{
-		MenuWin w;
-		QVERIFY(w.Open());
-		int second = -2;
-		InPopup([&](QMenu * menu) { second = Popup(w); Escape(menu); });
-		QCOMPARE(Popup(w), -1);
-		QCOMPARE(second, -1);
-	}
+	// Popup menus and other nested loops
 
 	// The Mac sends shortcuts to the menu bar even while a popup is open. Triggering the action is what it does then.
 	void noCommandsInNestedLoops_data()

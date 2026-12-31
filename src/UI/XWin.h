@@ -103,8 +103,6 @@ public:
 #endif
 			void			GetDesktop(int bounds[4]);  // absolute maximum size - encompassing all moniors or displays
 
-			int				TrackPopupCommands(xmenu in_menu, int mouse_x, int mouse_y, int button, int current);
-
 	// Callbacks
 	virtual	void			Timer(void) { }
 	virtual	bool			Closed(void)=0;		// return false to stop
@@ -189,10 +187,6 @@ public:
 			bool			HasUserLayout(void) const;					// the user has changed the panels since the window was shown. Not: they got other sizes with the window
 			// False if it can't be read. The panels are all there then. Call it before the window is shown, but after Maximize: only then Qt gives back the widths once the system has maximized it.
 			bool			SetPanelLayout(const string& layout);
-
-			// Runs a popup menu at (x, y) and returns the index of the item, or -1 if it was dismissed. current is the item to
-			// put under (x, y), on the Mac only; -1 for none. As after any callback, check that this window still exists.
-			int				TrackPopupModel(const XMenuModel& menu, int x, int y, int current);
 
 			// For automation. Points and pictures are of the whole window here, with its menu bar and docked panels: y down from its
 			// top left corner, in window points on every screen.

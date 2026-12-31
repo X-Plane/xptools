@@ -488,18 +488,6 @@ void		GUI_Pane::Refresh(void)
 	if (mParent != NULL) mParent->Refresh();
 }
 
-void		GUI_Pane::PopupMenu(GUI_Menu menu, int x, int y, int button)
-{
-	if (mParent) mParent->PopupMenu(menu, x, y, button);
-}
-
-int		GUI_Pane::PopupMenuDynamic(const GUI_MenuItem_t items[], int x, int y, int button, int current)
-{
-	return (mParent) ? mParent->PopupMenuDynamic(items, x, y, button, current) : -1;
-}
-
-
-
 /*
 // Ben sez: big gotcha - it's really dangerous to let TakeFocus and LoseFocus call each
 // other -- the potential for infinite loops is, well, infinite!  So our strategy is:

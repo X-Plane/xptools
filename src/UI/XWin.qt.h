@@ -137,7 +137,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	bool			drag_inside = false;		// the XWin was told that a drag has entered, and not yet that it left or dropped
 	QEventLoop *	drag_click = nullptr;		// TrackDragClick waits in it
 	QPoint			drag_start;
-	QPointer<QMenu>	popup;					// TrackPopupModel waits in it, or it is the hierarchy's context menu, which nobody waits in
+	QPointer<QMenu>	popup;					// a context menu of a panel, so that it closes with the window. Nobody waits in it
 
 protected:
 

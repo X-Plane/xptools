@@ -49,8 +49,6 @@ public:
 
 	// From GUI_Pane
 	virtual void			Refresh(void);
-	virtual	void			PopupMenu(GUI_Menu menu, int x, int y, int button);
-	virtual	int				PopupMenuDynamic(const GUI_MenuItem_t items[], int x, int y, int button, int current);
 	virtual bool			IsDragClick(int x, int y, int button);								// Returns true if the click is a drag, false if it is just a mouse release.
 
 	virtual void			Show(void);

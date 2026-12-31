@@ -10,7 +10,7 @@ struct XMenuModel;
 
 struct XMenuEntry {
 	string			label;					// UTF-8. & marks the letter to press, && is a real &
-	int				cmd = 0;				// 0 = none: separators, items with a submenu, and items of popup menus
+	int				cmd = 0;				// 0 = none: separators and items with a submenu
 	int				key = 0;				// GUI_KEY_* or a character, 0 = no shortcut
 	int				flags = 0;				// gui_*Flag for the key
 	bool			checked = false;

@@ -436,25 +436,6 @@ bool		GUI_Window::IsKeyPressedNow(int virtualKey)
 	return XWin::IsKeyDown(virtualKey);
 }
 
-void		GUI_Window::PopupMenu(GUI_Menu menu, int x, int y, int button)
-{
-	TrackPopupCommands((xmenu) menu,OGL2Client_X(x, mWindow),OGL2Client_Y(y,mWindow),button, -1);
-}
-
-int		GUI_Window::PopupMenuDynamic(const GUI_MenuItem_t items[], int x, int y, int button, int current)
-{
-	static GUI_Menu popup_temp = NULL;
-
-	DebugAssert(gApplication);
-
-	if  (popup_temp)  gApplication->RebuildMenu(popup_temp, items);
-	else popup_temp = gApplication->CreateMenu("popup temp", items, gApplication->GetPopupContainer(),0);
-
-	int ret = TrackPopupCommands((xmenu) popup_temp,OGL2Client_X(x,mWindow), OGL2Client_Y(y,mWindow), button, current);
-	return ret;
-}
-
-
 bool				GUI_Window::IsDragClick(int x, int y, int button)
 {
 	return TrackDragClick(OGL2Client_X(x, mWindow), OGL2Client_Y(y, mWindow), button);

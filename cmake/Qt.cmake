@@ -94,6 +94,7 @@ add_executable(XWinQtTest
 	test/qt/XWinQtTest.h
 	test/qt/ActiveWindow.h
 	test/qt/NeedPopups.h
+	test/qt/NestedLoop.h
 	test/qt/test_app.cpp
 	test/qt/test_xwin.cpp
 	test/qt/test_xwingl.cpp
