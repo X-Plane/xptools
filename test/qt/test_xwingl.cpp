@@ -471,8 +471,6 @@ private Q_SLOTS:
 		QTRY_COMPARE(w.draws, 1);
 		QTest::qWait(100);
 		QCOMPARE(w.draws, 1);
-		w.SwapBuffer();
-		QCOMPARE(w.draws, 1);
 	}
 
 	void updateNowDraws()

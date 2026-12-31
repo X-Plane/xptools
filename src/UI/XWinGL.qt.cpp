@@ -132,10 +132,6 @@ void	XWinGL::SetGLContext(void)
 		XQt_MakeSharedCurrent();
 }
 
-void	XWinGL::SwapBuffer(void)
-{
-}
-
 float	XWinGL::GetPixelScale(void) const
 {
 	return Content(mImpl)->devicePixelRatioF();

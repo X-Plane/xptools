@@ -901,17 +901,6 @@ float	XWin::GetRetinaBounds(int fbuf[4])
 }
 #endif
 
-void	XWin::GetDesktop(int bounds[4])
-{
-	QRect all;
-	for (QScreen * s : QGuiApplication::screens())
-		all |= s->geometry();
-	bounds[0] = all.x();
-	bounds[1] = all.y();
-	bounds[2] = all.x() + all.width();
-	bounds[3] = all.y() + all.height();
-}
-
 void	XWin::ForceRefresh(void)
 {
 	mImpl->content->update();			// later, from the event loop

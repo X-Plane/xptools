@@ -24,10 +24,6 @@ xmenu	XWin::GetMenuBar(void)
 	return static_cast<QWidget *>(mImpl->menuBar());		// makes one if there is none
 }
 
-void	XWin::DrawMenuBar(void)
-{
-}
-
 xmenu	XWin::CreateMenu(xmenu parent, int item, const char * inTitle)
 {
 	QMenu * menu = new QMenu(QString::fromUtf8(inTitle), Widget(parent));
