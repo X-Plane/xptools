@@ -40,8 +40,7 @@ void	WED_DeleteProperty(WED_Thing * t, const string& name);						// a metadata k
 // editor and reset no model then: Qt still uses the editor after it.
 bool	WED_IsWriting(void);
 // Runs `then` once, when no write is on the stack any more: at once if there is none. For a view that got a message in the middle of one,
-// also of one that another view has begun. A write need not end with a message, so don't wait for that. If the write ends with an exception, `then`
-// never runs: keep what you have missed for your next message.
+// also of one that another view has begun. A write need not end with a message, so don't wait for that.
 // first: before those that are waiting already. For what a user has typed, as others fill views again, and that closes their editors.
 // Of two with it the later one runs first. That doesn't happen now: only the editor that had the focus asks for it, and there is one.
 void	WED_AfterWriting(std::function<void(void)> then, bool first = false);

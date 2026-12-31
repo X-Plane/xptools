@@ -725,14 +725,14 @@ void	WED_HierarchyPanel::ReceiveMessage(
 	if (WED_IsWriting())									// a name of ours, or something in another view
 	{
 		mMissed |= inParam;
-		// For each message, as an exception drops these, and mMissed stays. The first one that runs does it all.
+		// One for each message. The first one that runs does it all.
 		WED_AfterWriting([this, alive = QPointer<QObject>(mWidgets->focus.get())]
 		{
 			if (alive && mMissed) ReceiveMessage(mArchive, msg_ArchiveChanged, 0);
 		});
 		return;
 	}
-	inParam |= std::exchange(mMissed, 0);					// also if an exception has ended the write
+	inParam |= std::exchange(mMissed, 0);
 	if (inParam & (wed_Change_CreateDestroy | wed_Change_Topology))
 	{
 		if (HasTypedName() && mArchive->Fetch(mWidgets->model->GetID(mWidgets->list->currentIndex())))

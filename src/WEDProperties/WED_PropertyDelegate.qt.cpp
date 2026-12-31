@@ -405,8 +405,8 @@ void	WED_PropertyDelegate::SetEditor(QWidget * editor, const IPropertyObject * t
 	}
 	if (WED_SignWidget * sign = SignOf(editor))
 	{
-		// False if the code can't be read, and then the sign stays as it was. Not here, as MakeEditor gives this editor only for a code that can be. For part 10:
-		// don't set an editor to another value than the one it was made for.
+		// False if the code can't be read, and then the sign stays as it was. Not here, as MakeEditor gives this editor only for a code that can be.
+		// Don't set an editor to another value than the one it was made for.
 		sign->SetCode(cell.val.string_val);
 		editor->setProperty(FIRST, true);						// it knows itself what it was
 		return;
