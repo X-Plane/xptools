@@ -78,7 +78,7 @@ void	WED_PopupEditor::Open(void)
 	mFrame->setGeometry(QRect(QPoint(x, y), size));
 	// On Wayland nobody knows where the window is, and the compositor finds the place: below this, else above it. Other systems don't look at these.
 	mFrame->winId();
-	mFrame->windowHandle()->setProperty("_q_waylandPopupAnchorRect", QRect(mapTo(window(), QPoint()), this->size()));
+	mFrame->windowHandle()->setProperty("_q_waylandPopupAnchorRect", QRect(mapTo(window(), QPoint()), this->size().expandedTo(QSize(1, 1))));		// an empty one ends WED
 	mFrame->windowHandle()->setProperty("_q_waylandPopupAnchor", QVariant::fromValue(Qt::Edges(Qt::BottomEdge | Qt::LeftEdge)));
 	mFrame->windowHandle()->setProperty("_q_waylandPopupConstraintAdjustment", 1u | 2u | 8u);		// slide_x, slide_y, flip_y of xdg_positioner
 	mOpen = true;
@@ -530,6 +530,13 @@ QWidget *	WED_PropertyDelegate::createEditor(QWidget * parent, const QStyleOptio
 			WED_AfterWriting([view, editor, save] { if (editor && !editor->isHidden()) WED_EndCellEdit(view, save); }, true);
 		}, Qt::QueuedConnection);
 	});
+}
+
+void	WED_PropertyDelegate::updateEditorGeometry(QWidget * editor, const QStyleOptionViewItem& option, const QModelIndex&) const
+{
+	// The whole cell. Qt would put the editor beside the picture of a sign or line, without any width if that fills the cell, and in the style of Windows 11 leave
+	// a gap on the left.
+	editor->setGeometry(option.rect);
 }
 
 void	WED_PropertyDelegate::initStyleOption(QStyleOptionViewItem * option, const QModelIndex& at) const
