@@ -406,3 +406,4 @@
 2026-12-31 | fix | A wrong `Content-Length` no longer ends WED: nothing is reserved for the announced size → wed-network-and-filecache.md
 2026-12-31 | fix | An export deletes only DSFs with names as WED writes them, and never through a symlinked folder → wed-import-export.md, decision 355
 2026-12-31 | fix | Damaged DDS, KTX2, BMP, PNG and TIFF, and CMYK JPEG, can no longer make WED read or write past a buffer → bitmap-texture-and-ddstool.md, decision 356
+2026-12-31 | fix | Save: if neither the new nor the old file can be put in place, the new one stays too, and the alert names it → wed-object-model.md

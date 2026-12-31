@@ -575,8 +575,12 @@ bool	WED_Document::Save(void)
 	if (msg.empty())
 	{
 		FILE_checksum(new_file.c_str(), size, sum);				// not later: another WED can replace it again at any moment
+		const bool had_file = FILE_exists_or_link(xml.c_str());
 		msg = PutInPlace(new_file, xml, bakXML, no_backup, no_right, other);
-		if (!msg.empty()) FILE_delete_file(new_file.c_str(), false);
+		if (!msg.empty() && had_file && FILE_look(xml.c_str()) == 0 && FILE_look(new_file.c_str()) == 1)		// it was moved away and can't be put back
+			msg += "\nWhat you wanted to save is in '" + new_file + "'.";
+		else if (!msg.empty())
+			FILE_delete_file(new_file.c_str(), false);
 	}
 	const bool no_new_files = cant_open == EACCES || cant_open == EPERM || cant_open == EROFS || cant_open == ENOENT;		// ENOENT: the path is too long
 	if ((no_new_files || no_right) && FILE_exists(xml.c_str()) && LookAtMainFile(xml, bakXML) != main_unreadable &&

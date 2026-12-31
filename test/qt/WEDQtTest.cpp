@@ -6712,10 +6712,13 @@ private Q_SLOTS:
 		QCOMPARE(sAlerts.size(), 1);
 		if (!moved) QVERIFY2(sAlerts[0].contains(damaged ? "earth.wed.damaged.xml" : "earth.wed.bak.xml"), qPrintable(sAlerts[0]));
 		if (damaged) QVERIFY(ReadAll((folder + "/earth.wed.damaged.xml").toStdString()) == before);
+		const QRegularExpressionMatch kept = QRegularExpression("wanted to save is in '([^']*)'").match(sAlerts[0]);
+		const QByteArray unsaved = ReadAll(kept.captured(1).toStdString());
+		QVERIFY2(IsComplete(unsaved) && unsaved != before, qPrintable(sAlerts[0]));
 		doc.w->MenuPicked(gui_Undo);							// to what was in the file. It's missing now.
 		QVERIFY(doc.d->IsDirty());
 		doc.w->MenuPicked(gui_Redo);
-		QVERIFY(doc.d->Save() && !doc.d->IsDirty() && IsComplete(ReadAll(main.toStdString())) && ReadAll(bak.toStdString()) == last_good);
+		QVERIFY(doc.d->Save() && !doc.d->IsDirty() && ReadAll(main.toStdString()) == unsaved && ReadAll(bak.toStdString()) == last_good);
 	}
 
 	void cantLookAtFiles()										// WED can't tell whether a file is there: it takes it for there, and doesn't look for a free name for ever
