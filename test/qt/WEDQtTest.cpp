@@ -3780,10 +3780,25 @@ class RunningWEDTests : public QObject {
 		const QWidget * control = ControlOf(doc, name);
 		return control && control->isVisible() ? control->mapTo(ImplOf(doc.w), control->rect().center()) : QPoint();
 	}
+	// As a user would, if it is behind ">>" in a narrow window or on a small screen
+	void	ShowOption(const Doc& doc, const string& name)
+	{
+		const QToolButton * more = ImplOf(doc.w)->findChild<QToolBar *>("tool_options")->findChild<QToolButton *>("qt_toolbar_ext_button");
+		const auto seen = [&] { return !FindOption(doc, name).isNull(); };
+		if (QTest::qWaitFor(seen, 1000)) return;
+		QTRY_VERIFY(seen() || more->isVisible());
+		if (seen()) return;
+		const int room = ImplOf(doc.w)->width(), all = ImplOf(doc.w)->findChild<QToolBar *>("tool_options")->sizeHint().width();
+		QVERIFY2(room < all && room < 1400, qPrintable(QString("\"%1\" is behind \">>\", but the window is %2 wide and the options %3").arg(QString::fromStdString(name)).arg(room).arg(all)));
+		ClickOn(doc, more);
+		QTRY_VERIFY(seen());
+		QTest::qWait(400);										// it rolls out
+	}
 	// With the keyboard in a field of the current tool, and all of its text selected
 	void	EditOption(const Doc& doc, const string& name)
 	{
-		QTRY_VERIFY(!FindOption(doc, name).isNull());
+		ShowOption(doc, name);
+		if (QTest::currentTestFailed()) return;
 		Click(doc, FindOption(doc, name));
 		doc.Key(Qt::Key_A, Qt::ControlModifier);
 	}
@@ -25744,7 +25759,8 @@ private Q_SLOTS:
 
 		// With a popup open
 		ChooseTool(doc, "Taxi Routes");
-		QTRY_VERIFY(!FindOption(doc, "Departure").isNull());
+		ShowOption(doc, "Departure");
+		QVERIFY(!FindOption(doc, "Departure").isNull());
 		{
 			KeepPopup open;
 			ClickOn(doc, ControlOf(doc, "Departure"));
