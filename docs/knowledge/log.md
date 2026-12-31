@@ -410,3 +410,4 @@
 2026-12-31 | fix | `WED_ToolOption`: a click outside of an open list doesn't call `on_leave`, so the field that was clicked keeps the keyboard → wed-map-and-tce.md
 2026-12-31 | update | `WED_ToolOption`: Return in a list opened with the mouse can reach the map if the window keeps the keyboard → wed-map-and-tce.md, bug-punch-list.md
 2026-12-31 | update | `XQtStyle`: a text area keeps its frame in dark mode while it has the focus → gui-framework.md
+2026-12-31 | update | Hierarchy and properties do without much that only improved on Qt: double clicks on lists, the picture of a drag, waiting for the release of a key, ticks beside the box, frames in pictures, long lists on the Mac, the bar of the texture editor, About, second buttons, places of editors → wed-ui-panes.md, gui-framework.md, wed-map-and-tce.md, decisions 57, 113, 132, 161, 162, 322
