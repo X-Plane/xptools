@@ -444,3 +444,4 @@
 2026-12-31 | update | The map gets the mouse between the tilt buttons; what screenshots do with a minimized window; how the map gets its first tool → wed-map-and-tce.md, wed-mcp.md
 2026-12-31 | fix | `WED_MapFrame`: on the Mac the options bar got higher with some tools if the text was enlarged, as `Strut` asked only a combo box and a text field; when Qt disables ">>" → wed-map-and-tce.md
 2026-12-31 | update | `Strut` in `WED_MapFrame` asks plain widgets; Qt's widget round a faded scroll bar takes clicks until the next posted events → wed-map-and-tce.md, gui-framework.md
+2026-12-31 | update | Why `Front` in `WEDQtTest` is slow on Wayland: Qt sleeps before each frame until KWin has taken the last one; it now draws one frame less → gui-framework.md, `docs/superpowers/qt-widgets/test-costs.md`

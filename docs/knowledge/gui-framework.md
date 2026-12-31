@@ -500,6 +500,8 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   - WED crashes on purpose in some tests. Those programs leave no core dump (`CrashWED`).
   - Each document opens with 800 x 500 (`SetDefaultWindow` in `init`), whatever the last test has saved. Without a graphics card the time goes with the size of the windows. A test that needs more room sets it before `NewDoc`.
   - Wait for a condition, not for a time. Fixed waits are only for "nothing happens afterwards".
+  - On Wayland each frame can cost a test 1/60 s: before Qt gives the system a picture of a window with OpenGL, it sleeps until KWin has taken the last one (`QWaylandWindow::waitForFrameSync`, called in `swapBuffers`). A new document draws
+    three or four in a row, so most of the 46 ms of `Front` were this sleep, and none was KWin's answer to the request for the focus. Don't force a frame that the test doesn't need. A user loses at most a frame when a window becomes active.
   - A test that measures how long something takes can't run beside others: name it in `TakePart`. One that uses the clipboard goes into `kUseClipboard`.
   - `LIBGL_ALWAYS_SOFTWARE=1` doesn't keep KWin off the graphics card, only `SOFTWARE=1` of `headless.sh` does.
   - **KWin (seen with 6.8.4) draws in software only if it can open `/dev/udmabuf` for reading and writing.** Without it, and with the card hidden, it has no device at all: "Compositing is not active", and it logs nothing useful.

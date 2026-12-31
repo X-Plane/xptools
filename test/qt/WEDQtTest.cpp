@@ -3447,11 +3447,15 @@ class RunningWEDTests : public QObject {
 		const Spent spent("Front");
 		XWinQtImpl * im = ImplOf(doc.w);
 		if (im->isMinimized()) im->setWindowState(im->windowState() & ~Qt::WindowMinimized);		// some window managers do that to it with its dialog
+		const bool wayland = QGuiApplication::platformName() == "wayland";
+		Paints paints;
+		im->content->installEventFilter(&paints);
 		if (!HasFocus(im)) im->raise();
-		if (QGuiApplication::platformName() == "wayland") WaitForCompositor();	// under load KWin can say nothing for 13 s when the first windows open
+		if (wayland) WaitForCompositor();								// under load KWin can say nothing for 13 s when the first windows open
 		QTRY_VERIFY2(HasFocus(im) || AskForFocus(im), qPrintable(WhoHasFocus()));
 		QTRY_VERIFY(im->ready && (QApplication::activeWindow() == im || AskForFocus(im)));		// a floating panel can become active after it
-		WaitForFrame(doc);
+		// On Wayland Qt sleeps before each frame until KWin has shown the last one, 1/60 s. A window that has just opened has drawn by now, so one more would only cost that.
+		if (!wayland || !paints.count || DrawnAt(*doc.w) == std::chrono::steady_clock::time_point()) WaitForFrame(doc);
 		QTRY_VERIFY(QApplication::activeWindow() == im || AskForFocus(im));		// on X11 KWin can carry out late what Qt has asked for a dialog that opened just before
 		QVERIFY(doc.w->IsFocusedChain());								// WED's own focus, which the keys follow
 	}
