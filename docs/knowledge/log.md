@@ -416,3 +416,4 @@
 2026-12-31 | update | The log of an import has no line numbers and places any more; the counts for the user stay → wed-import-export.md, decision 205
 2026-12-31 | fix | An export also finds the old DSFs that WED 2.5.2 on Windows noted with backslashes → wed-import-export.md, decision 355
 2026-12-31 | fix | A picture that can't be used as an orthophoto gets a message → bitmap-texture-and-ddstool.md, decision 356
+2026-12-31 | update | Qt alone decides how wide the panels are in a small window; the layout is restored once, before the window is shown → gui-framework.md, wed-ui-panes.md, decision 360

@@ -257,8 +257,8 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 	QObject::connect(dock, &QDockWidget::visibilityChanged, im, [im] { im->SettlePanels(); }, Qt::QueuedConnection);
 	im->panels.push_back({ dock, im->AddPanelButton(dock), width ? width : dock->sizeHint().width(), share, front != nullptr, keeps_width });
 	im->SizePanels();
+	im->first_layout = im->saveState(XWinQtImpl::layout_version);		// before a small window makes them narrower
 	im->PanelsChanged();
-	im->first_layout = im->saveState(XWinQtImpl::layout_version);
 }
 
 void	XWin::SetMinContentSize(int width, int height)
@@ -290,44 +290,19 @@ void	XWinQtImpl::SizePanels(void)
 	}
 }
 
-void	XWinQtImpl::ShowAsAtFirst(void)
+// If a hidden window is to be maximized and is too small for its layout, Qt keeps a copy for when it is larger. restoreState deletes what the copy points to,
+// so Qt would crash with it later. This is the only public call that has Qt forget the copy. A panel without a place changes nothing else.
+bool	XWinQtImpl::RestoreLayout(const QByteArray& layout)
 {
-	restoreState(first_layout, layout_version);
-	SizePanels();
+	QDockWidget none;
+	splitDockWidget(&none, &none, Qt::Horizontal);
+	return restoreState(layout, layout_version);
 }
 
-void	XWin::LeaveRoomForContent(int side, int least)
+void	XWinQtImpl::ShowAsAtFirst(void)
 {
-	XWinQtImpl * im = mImpl;
-	XWinQtKeep keep(im);
-	struct Side { QList<QDockWidget *> docks; QRect all; int first = 0; } sides[2];
-	for (const XWinQtImpl::Panel& p : im->panels)
-		if (!p.dock->isHidden() && !p.dock->isFloating() && !IsCovered(p.dock))
-			for (int s : { xwin_panel_left, xwin_panel_right })
-				if (im->dockWidgetArea(p.dock) == (s == xwin_panel_left ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea))
-				{
-					Side& to = sides[s != side];
-					to.docks << p.dock;
-					to.all |= p.dock->geometry();
-					to.first = max(to.first, p.width);
-				}
-	const int width = sides[0].all.width(), other = sides[1].all.width();
-	int both = width + im->centralWidget()->width();		// the tools too: they are part of the map
-	if (width * 2 <= both) return;
-	int gives = max(0, min(2 * least - both, other - sides[1].first));
-	if (both + gives < 2 * least) gives = 0;				// not enough even so
-	both += gives;
-	const int gets[2] = { least * 2 <= both ? max(least, both * 2 / 5) : both * 2 / 5, other - gives };
-	QList<QDockWidget *> docks;
-	QList<int> widths;
-	for (int s = 0; s < 2; ++s)
-		for (QDockWidget * dock : sides[s].docks)
-		{
-			docks << dock;
-			widths << dock->width() * gets[s] / sides[s].all.width();		// they can also be beside each other
-		}
-	im->resizeDocks(docks, widths, Qt::Horizontal);
-	im->PanelsChanged();
+	RestoreLayout(first_layout);
+	SizePanels();
 }
 
 void	XWin::ShowAllPanels(void)
@@ -353,7 +328,7 @@ bool	XWin::SetPanelLayout(const string& layout)
 	XWinQtImpl * im = mImpl;
 	XWinQtKeep keep(im);
 	const QStringList parts = QString::fromStdString(layout).split('|');
-	if (!im->restoreState(QByteArray::fromBase64(parts[0].toLatin1(), QByteArray::AbortOnBase64DecodingErrors), XWinQtImpl::layout_version)) return false;
+	if (!im->RestoreLayout(QByteArray::fromBase64(parts[0].toLatin1(), QByteArray::AbortOnBase64DecodingErrors))) return false;
 	for (const XWinQtImpl::Panel& p : im->panels)
 		if (!im->IsAtSide(p)) im->PutButton(p, parts.indexOf(p.dock->objectName(), 1) > 0);
 	// Qt also takes data that ends too early, if that is between two of its parts. It then forgets the panels or bars.

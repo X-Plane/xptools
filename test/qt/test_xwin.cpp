@@ -3192,83 +3192,47 @@ private Q_SLOTS:
 		QTRY_VERIFY(field->hasFocus());											// a click on the title
 	}
 
-	void roomForContent_data()
+	void layoutOfLargerWindow_data()
 	{
-		QTest::addColumn<int>("wide");						// what is at the right
-		QTest::addColumn<QString>("where");
-		QTest::addColumn<int>("least");
-		QTest::addColumn<int>("library");					// the user has made it so wide; 150 at first
-		QTest::addColumn<int>("gets");						// of 900 for all three. 0: nothing changes
-		QTest::addColumn<int>("library_gets");
-		QTest::newRow("wide") << 550 << "right" << 0 << 150 << 300 << 150;
-		QTest::newRow("beside each other") << 525 << "beside" << 0 << 150 << 300 << 150;
-		QTest::newRow("behind each other") << 550 << "tabs" << 0 << 150 << 300 << 150;
-		QTest::newRow("wide, needs less") << 550 << "right" << 250 << 150 << 300 << 150;
-		QTest::newRow("wide, needs more") << 550 << "right" << 360 << 150 << 360 << 150;
-		QTest::newRow("wide, needs more, beside") << 525 << "beside" << 360 << 150 << 360 << 150;
-		QTest::newRow("wide, needs more than half") << 550 << "right" << 500 << 150 << 300 << 150;
-		QTest::newRow("wide library") << 500 << "right" << 360 << 250 << 360 << 180;		// it gives what is missing
-		QTest::newRow("wide library, needs less") << 500 << "right" << 240 << 250 << 260 << 250;
-		QTest::newRow("wide library, for nothing") << 500 << "right" << 500 << 250 << 260 << 250;		// all that it has over 150 isn't enough
-		QTest::newRow("narrow") << 250 << "right" << 360 << 150 << 0 << 150;
-		QTest::newRow("moved") << 550 << "left" << 360 << 150 << 0 << 0;
-		QTest::newRow("floating") << 550 << "floating" << 360 << 150 << 0 << 150;
-		QTest::newRow("closed") << 550 << "closed" << 360 << 150 << 0 << 150;
-		QTest::newRow("wide, with tools") << 550 << "tools" << 360 << 150 << 360 << 150;		// what is beside the content counts as content
-		QTest::newRow("wider than the content without its tools") << 360 << "tools" << 500 << 150 << 0 << 150;
+		QTest::addColumn<QString>("then");
+		for (const char * then : { "opened", "restored", "stored again", "damaged" }) QTest::newRow(then) << then;
 	}
-	void roomForContent()
+	void layoutOfLargerWindow()								// in a window that is still hidden and too small for it, but is to be maximized: Qt keeps a copy, and the next restoreState deletes what that points to
 	{
-		QFETCH(int, wide);
-		QFETCH(QString, where);
-		QFETCH(int, least);
-		QFETCH(int, library);
-		QFETCH(int, gets);
-		QFETCH(int, library_gets);
-		struct Win : public TestWin { Win() : TestWin(kStyle, 1, 960, 600) { } } w;
-		XWinQtImpl * im = w.mImpl;
-		w.SetMinContentSize(100, 100);
-		if (where == "tools") w.AddContentTools(Tools::Box(64, 0), nullptr);
-		QWidget * const middle = im->centralWidget();		// the content, with the tools if there are some
-		w.AddPanel("lib", "Library", xwin_panel_left, 150, new QWidget);
-		w.AddPanel("a", "A", xwin_panel_right, wide, new QWidget);
-		w.AddPanel("b", "B", xwin_panel_right, wide, new QWidget, 0.5);
-		QDockWidget * lib = im->findChild<QDockWidget *>("lib"), * a = im->findChild<QDockWidget *>("a"), * b = im->findChild<QDockWidget *>("b");
-		w.Resize(im->width() + 900 - lib->width() - middle->width() - b->width(), 600);		// the strips and lines are as wide as the system likes. Before it opens, see panelHeight
+		QFETCH(QString, then);
+		const int room = QGuiApplication::primaryScreen()->availableGeometry().width();
+		string layout;
+		{
+			PanelWin w;
+			QVERIFY(w.Open());
+			w.mImpl->resizeDocks({ w.Dock() }, { 500 }, Qt::Horizontal);
+			QTRY_COMPARE(w.Dock()->width(), 500);
+			layout = w.GetPanelLayout();
+		}
+		PanelWin w(xwin_style_resizable);
+		w.SetMinContentSize(200, 200);
+		w.Resize(400, 300);
+		w.Maximize();
+		QVERIFY(w.SetPanelLayout(layout));
+		if (then == "damaged")								// any part of it
+		{
+			const QByteArray all = QByteArray::fromStdString(layout);
+			for (int size = 0; size < all.size(); size += 8)
+			{
+				w.SetPanelLayout(all.first(size).toStdString());
+				QVERIFY(w.SetPanelLayout(layout));
+			}
+		}
+		w.SetVisible(true);
+		if (then == "restored")		w.ShowAllPanels();		// Qt still has the copy, unless the window has got its size already
+		if (then == "stored again")	QVERIFY(w.SetPanelLayout(layout));
 		QVERIFY(w.Open());
-		if (where == "beside")		im->splitDockWidget(a, b, Qt::Horizontal);
-		if (where == "tabs")		im->tabifyDockWidget(a, b);
-		if (where == "left")		{ im->addDockWidget(Qt::LeftDockWidgetArea, a); im->addDockWidget(Qt::LeftDockWidgetArea, b); }
-		for (QDockWidget * dock : { a, b })
-		{
-			if (where == "floating")	dock->setFloating(true);
-			if (where == "closed")		dock->close();
-		}
-		QTest::qWait(50);
-		const int line = im->style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent, nullptr, im);
-		auto right = [&] { return where == "beside" ? a->width() + line + b->width() : b->width(); };
-		if (gets)
-		{
-			if (where == "beside")	im->resizeDocks({ lib, a, b }, { library, wide * 2 / 7, wide * 5 / 7 }, Qt::Horizontal);
-			else					im->resizeDocks({ lib, b }, { library, wide }, Qt::Horizontal);
-			QTest::qWait(50);
-		}
-		const int content = middle->width(), left = lib->width();
-		const int all = left + content + right();
-		if (gets) QVERIFY2(all == 900 && right() > content && abs(left - library) <= 2, qPrintable(QString("%1, %2, %3").arg(left).arg(content).arg(right())));
-		w.LeaveRoomForContent(xwin_panel_right, least);
-		const QByteArray now = QString("%1, %2, %3 of %4").arg(lib->width()).arg(middle->width()).arg(right()).arg(all).toUtf8();
-		QVERIFY2(abs(lib->width() - (library_gets ? library_gets : left)) <= 3, now);
-		if (gets)
-		{
-			QVERIFY2(abs(right() - gets) <= 3, now);
-			QCOMPARE(lib->width() + right() + middle->width(), all);
-			if (where == "beside") QVERIFY(abs(b->width() * 2 - a->width() * 5) <= 10);
-		}
-		else QCOMPARE(middle->width(), content);
-		int width, height;
-		w.GetBounds(&width, &height);
-		QCOMPARE(width, im->content->width());				// the XWin knows it
+		QTRY_VERIFY(w.mImpl->isMaximized() && w.mImpl->width() >= room - 2);
+		QTest::qWait(300);
+		QVERIFY(w.Dock()->isVisible());
+		QCOMPARE(w.Side(), Qt::LeftDockWidgetArea);
+		QCOMPARE(w.Bounds(), w.mImpl->content->size());
+		QVERIFY(w.mImpl->rect().contains(w.Dock()->geometry()) && w.Bounds().width() >= 200);		// not the width of the panel: Qt drops the copy after 150 ms, and a busy system can take longer
 	}
 
 	void panelsKeepTheHeight()								// of the window, also if together they want more
