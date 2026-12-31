@@ -256,6 +256,11 @@ To go back to the normal Qt, run `git checkout conan/qt.lock` and step 6.
 * Stored panel layouts: a crash with a hidden window that is to be maximized. `XWinQtImpl::RestoreLayout` in `src/UI/XWinPanels.qt.cpp`
 * The second row of a toolbar: a crash when a widget in it is deleted, and widgets that stay hidden. `Widgets::Remove` and `OptionsBar` in `WED_MapFrame.qt.cpp`
 * An OpenGL panel stays black after it was dragged. `mRedraw` in `src/UI/XWinGL.qt.cpp`
+* Windows: a static Qt has the system's DLLs in an order that ends the process too early. `/DELAYLOAD:UIAutomationCore.dll` in `cmake/Qt.cmake`
+
+**Variables that `XQt_Init` sets on Linux,** unless the user has: `QT_QPA_PLATFORM` (Wayland first), `QT_XCB_GL_INTEGRATION` (EGL, as GLEW is built for that), `QT_QPA_PLATFORMTHEME` (file dialogs of the portal)
+and `FONTCONFIG_PATH` (Conan's fontconfig looks in the wrong folder). It takes the first three back after it has made the first OpenGL context, so that programs that WED starts don't get them. That is right as long as Qt reads
+each only once and before that: see `qguiapplication.cpp` and `QXcbConnection::glIntegration`.
 
 **The version by name:** `README.md`, `src/WEDCore/README.WorldEditor`, the licence texts (`scripts/write_license_notices.py`), and above in
 [Building WED with a modified Qt](#building-wed-with-a-modified-qt). The oldest macOS follows from the ready-made Qt: `MIN_MACOS` in `CMakeLists.txt` and

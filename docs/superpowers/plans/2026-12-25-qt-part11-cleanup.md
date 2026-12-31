@@ -223,7 +223,7 @@ Only Linux was available and nothing was pushed, so the acceptance "full test ru
 
 **At the merge.**
 
-- **`build_qt.yml` starts for `master`** instead of `feat/qt_widgets`, and no longer for `poc/qt`. Otherwise nothing builds or tests `master` by itself: `build_wed.yml` starts only for release branches and runs no tests, and the code for Windows and macOS depends on this CI.
+- **`build_qt.yml` starts for `master`** instead of `feat/qt_widgets`. Otherwise nothing builds or tests `master` by itself: `build_wed.yml` starts only for release branches and runs no tests, and the code for Windows and macOS depends on this CI.
 - **`docs/superpowers` can't simply be deleted.** The first plan says to remove it before the branch goes to `master`. But the articles in `docs/knowledge`, `docs/bug-punch-list.md` and two comments in `WEDQtTest.cpp` refer to "decision N" or to its paths, in about 180 lines, and `log.md` most of all. Find them with `grep -rnE 'docs/superpowers|[Dd]ecisions? [0-9]+' docs/knowledge docs/bug-punch-list.md test src`. Two ways:
   1. Put the reasons that are still needed into the articles and the punch list, take the references out, and delete the folder. More work, and nothing is left that only this port explains.
   2. Keep the two `decisions.md`, here or next to the articles, and delete plans, specs and reports. The numbers stay valid; paths need a change if the files move. The two logs count on their own, so a number can be in both: say which one is meant.

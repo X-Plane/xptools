@@ -576,7 +576,7 @@ With the tool for taxi routes chosen, each command there also costs 6 to 8 ms fo
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md).
 
 ### ObjView and XGrinder have no release build that works
-`.github/workflows/build_xptools.yml`, for branches `xpt_*_release`, uses `msvc\XPTools.sln`, `SceneryTools.xcodeproj`, a Makefile and the submodule `libs`. None of them is in the repo, and they weren't
+`.github/workflows/build_xptools.yml`, for branches `xpt_*_release`, uses `msvc\XPTools.sln`, `SceneryTools.xcodeproj`, a Makefile and the submodule `libs`. None of them is in the repo (`.gitmodules` still names `libs`), and they weren't
 before the port to Qt either. `scripts/bundle.sh` looks for the programs in `msvc`, `build/Release` and `build/Linux/release_opt`, which the CMake build doesn't make. So nothing builds these two for users since they use Qt.
 From source, 2026-12-31. Fix: build them in the way of `build_wed.yml`, or delete both files. Then also:
 - the zip needs `src/WEDResources/LICENSES-ThirdParty.txt`, which only `bundle.sh` puts in;
