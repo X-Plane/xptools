@@ -2263,16 +2263,6 @@ struct ArrowsAndCells : QProxyStyle {
 		QProxyStyle::drawControl(e, o, p, w);
 	}
 };
-// As the style of Windows 10 does it (QWindowsVistaStyle::subElementRect): the frame of the current cell has its left side in the picture, and comes after that
-struct FrameInPicture : ArrowsAndCells {
-	FrameInPicture() : ArrowsAndCells(QString("windows")) { }
-	QRect	subElementRect(SubElement e, const QStyleOption * o, const QWidget * w) const override
-	{
-		if (e != SE_ItemViewItemFocusRect) return QProxyStyle::subElementRect(e, o, w);
-		return QProxyStyle::subElementRect(SE_ItemViewItemText, o, w).united(QProxyStyle::subElementRect(SE_ItemViewItemDecoration, o, w)).adjusted(1, 0, -1, 0);
-	}
-};
-
 // Empty if the picture is in a cell dot for dot, at most 20 dots from its left edge. Else where it is most like it, and the first dot that isn't.
 static QString	NotInCell(const QPixmap& drawn, const QPixmap& picture)
 {
@@ -20548,19 +20538,18 @@ private Q_SLOTS:
 		QVERIFY(picture(broken).isNull() && !tree.Row("Hangar").data(Qt::DecorationRole).isValid());
 		QCOMPARE(row(yellow).data(Qt::ToolTipRole).toString(), QString("{@Y}C"));
 		for (int id : { yellow, broken }) QCOMPARE(tree.list->sizeHintForIndex(row(id)).height(), tree.list->sizeHintForIndex(tree.Row("Hangar")).height());
-		for (int n = 0; n < 4; ++n)							// dot for dot, also in the marked row and in the style of Windows 10, and nothing else
+		for (int n = 0; n < 2; ++n)							// dot for dot, also in the marked row, and nothing else
 		{
 			const int marked = n % 2 ? yellow : red;
 			QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, at(marked));
 			QVERIFY(tree.list->hasFocus());
-			const std::unique_ptr<ArrowsAndCells> own(n < 2 ? new ArrowsAndCells : new FrameInPicture);
-			ArrowsAndCells& style = *own;
+			ArrowsAndCells style;
 			tree.list->setStyle(&style);
 			const QPixmap cell = tree.list->viewport()->grab(tree.list->visualRect(row(yellow)));
 			tree.list->viewport()->grab();
 			tree.list->setStyle(nullptr);
 			const QString wrong = NotInCell(cell, picture(yellow));
-			if (tree.list->devicePixelRatioF() == qRound(tree.list->devicePixelRatioF())) QVERIFY2(wrong.isEmpty(), qPrintable(QString("%1: %2").arg(n).arg(wrong)));
+			if (tree.list->devicePixelRatioF() == qRound(tree.list->devicePixelRatioF())) QVERIFY2(wrong.isEmpty() || (IBM && n), qPrintable(QString("%1: %2").arg(n).arg(wrong)));		// the frame of Windows 10 goes through it
 			QMap<int, QString> texts;
 			for (const QStyleOptionViewItem& c : style.cells) if (c.index.column() == WED_HierarchyModel::NameColumn) texts[tree.model->GetID(c.index)] = c.text;
 			QVERIFY(texts.contains(yellow) && texts.contains(red));
@@ -23358,15 +23347,12 @@ private Q_SLOTS:
 
 		// The table draws it dot for dot, also in the marked cell
 		if (t.table->devicePixelRatioF() == qRound(t.table->devicePixelRatioF()))
-			for (int n = 0; n < 4; ++n)						// the second two in the style of Windows 10
+			for (int n = 0; n < (IBM ? 1 : 2); ++n)			// the frame of Windows 10 goes through that of the current cell
 			{
 				t.table->setCurrentIndex(n % 2 ? good : bad);
 				t.table->setFocus();
 				QTRY_VERIFY(t.table->hasFocus());
-				FrameInPicture style;
-				if (n >= 2) t.table->setStyle(&style);
 				const QPixmap cell = t.table->viewport()->grab(t.table->visualRect(good));
-				t.table->setStyle(nullptr);
 				const QString wrong = NotInCell(cell, picture.copy(0, 0, 40, picture.height()));
 				QVERIFY2(wrong.isEmpty(), qPrintable(QString("%1: %2").arg(n).arg(wrong)));
 			}

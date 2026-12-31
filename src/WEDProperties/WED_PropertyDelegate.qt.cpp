@@ -567,21 +567,9 @@ void	WED_PropertyDelegate::initStyleOption(QStyleOptionViewItem * option, const 
 	if (has_picture) KeepColors(option->icon, picture);
 }
 
-void	WED_PictureOverFrame(QPainter * painter, const QStyleOptionViewItem& drawn)
-{
-	if (!(drawn.features & QStyleOptionViewItem::HasDecoration)) return;
-	drawn.icon.paint(painter, StyleOf(drawn)->subElementRect(QStyle::SE_ItemViewItemDecoration, &drawn, drawn.widget), drawn.decorationAlignment);
-}
-
 void	WED_PropertyDelegate::paint(QPainter * painter, const QStyleOptionViewItem& option, const QModelIndex& at) const
 {
 	QStyledItemDelegate::paint(painter, option, at);
-	if (option.state & QStyle::State_HasFocus)
-	{
-		QStyleOptionViewItem drawn(option);
-		initStyleOption(&drawn, at);
-		WED_PictureOverFrame(painter, drawn);
-	}
 	if (!HasList(at)) return;
 	const int margin = MarginOf(option), side = ArrowSide(option);
 	QStyleOption arrow(option);

@@ -2265,8 +2265,9 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** wait as long as something is busy, and after 10 seconds give up with `busy`, as for a tool that can't start. Without that limit the gesture would run at some later time, when the agent has long been told that it timed out.
 - **Reverse:** `limit` in `mouse` in `WED_MCPToolsMap.cpp`.
 
-## 322. The picture of a sign or line covers the frame of the current cell (2026-12-31, part 9, minors)
+## 322. Taken back: the picture of a sign or line covers the frame of the current cell (2026-12-31, part 9, minors)
 
+- **Taken back on 2026-12-31:** in the style of Windows 10 the dotted frame of the current cell goes through the left edge of the picture. A test had found it, no user, and it does no harm.
 - **Question:** in the style of Windows 10 the dotted frame of the current cell has its left side in the picture, as Qt takes picture and text together for it. All other styles put it beside the picture.
 - **Choice:** the delegates draw the picture once more over it. The rest of the frame stays.
 - **Not chosen:** no frame for these cells. After Ctrl and an arrow it is all that shows where the keyboard is. A margin in the picture would move all signs, in every style.
