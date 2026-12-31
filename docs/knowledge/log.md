@@ -449,3 +449,4 @@
 2026-12-31 | update | `GUI_Window::RequestCapture` and `GUI_AverageToLogical` are gone, only tests used them; those take `XWin::GrabWindow` now → wed-mcp.md
 2026-12-31 | fix | Texts that still spoke of the old toolbar, tables and text fields; `mapWithoutScroller` looks at the first frame on the screen again → wed-map-and-tce.md, gui-framework.md, punch list
 2026-12-31 | update | Part 10 of the Qt port is done: where the pictures of the tools come from and the recipe for a tool; a doubled sentence about `mouse` is gone → wed-map-and-tce.md, wed-entities.md, wed-mcp.md, decisions 430 to 438, `docs/superpowers/qt-widgets/slice-report.md`
+2026-12-31 | fix | `CreateBitmapFromDDS` checks the size of the picture before it counts the compressed bytes, which overflowed with the largest sizes; the file was refused before too. The article is right as it is → bitmap-texture-and-ddstool.md

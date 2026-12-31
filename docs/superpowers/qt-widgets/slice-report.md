@@ -641,7 +641,7 @@ The sanitizers had one report, on both systems, in a check of damaged DDS files 
 **Lines** in `src/`, without tests: the commits of this part add 1497 and remove 10128. Everything since its first commit, with the last fixes of part 9 and the unused files that went at the same time (5423 lines), adds 1826 and removes 16270.
 
 **By eye,** beside the WED from before the port, with X-Plane's real library and a real airport, on virtual displays: the start window; a new package zoomed out to the world, moved, and close up; an empty document; an airport
-opened, selected, with nothing selected, closed and opened again; two documents; a window of 300 x 200, 1024, 1366 and 1920; each of the 29 tools with its options; six tools in the middle of a shape; a taxiway, runway, facade and ramp start made with changed options; the library with nothing, an object, a facade and a folder selected;
+opened, selected, with nothing selected, closed and opened again; two documents; a window of 300 x 200, 1024, 1366, 1750 and 1920; each of the 29 tools with its options; six tools in the middle of a shape; a taxiway, runway, facade and ramp start made with changed options; the library with nothing, an object, a facade and a folder selected;
 each mode of the map; the 3D preview window; lists, sets and the second row of the options. Light and dark, at scale 1 and 2, on Wayland, and part of it on X11. No fault of the map frame was found. One was found before this check: the grey beside the world had gone with the old toolbar (0f47b50b4).
 
 **The width of the map,** in pixels:
@@ -649,6 +649,7 @@ each mode of the map; the 3D preview window; lists, sets and the second row of t
 | Window | Old | New |
 |---|---|---|
 | 1920, a new document | 1285 | 998 |
+| 1750, an airport | 1103 | 828 |
 | 1024, an airport | 378 | 200 |
 
 **What users notice:**
@@ -669,7 +670,7 @@ each mode of the map; the 3D preview window; lists, sets and the second row of t
 6. The pictures of the tools are smaller.
 7. Departure, Arrival, ILS, Equipment Type and the exclusions are small buttons with "None" on them and no arrow, so it isn't plain that they open a list.
 8. The button for the text of a sign is tiny.
-9. The tilt buttons are hard to see on a white map in light mode (may change), and in a narrow map they cover the end of the airport's name.
+9. The tilt buttons are hard to see on a white map in light mode (may change), and in a narrow map they cover the end of the airport's name; there the scale also runs into the credit of OpenStreetMap.
 10. The panels begin 34 pixels lower, and the rows of the properties are higher, so fewer fit.
 11. In a very low window a tool that was picked by its letter can be out of view.
 12. The user's layout of the panels is reset once.
@@ -684,7 +685,7 @@ each mode of the map; the 3D preview window; lists, sets and the second row of t
 - `WED_LibraryPreview` never was an heir of the zoomer, so only three classes changed when it lost its scrollbars.
 
 **For part 11:** what has no user any more, or only tests.
-- `GUI_Pane` and `GUI_Window`: `PopupMenu`, `PopupMenuDynamic`, `TrapFocus`, `TrapNotify`, `IsDragClick`, `GetHelpTip`, `GetCursor` with `gui_Cursor_*`, `DragScroll` and all drag and drop of panes with its timer, `FindByPoint`, `FindByID`, `SetID`, `GetSticky`, `DrawWireFrame`, `IsEnabled`, `IsEnabledNow`, `SetClearSpecs`.
+- `GUI_Pane` and `GUI_Window`: `PopupMenu`, `PopupMenuDynamic`, `TrapFocus`, `TrapNotify`, `IsDragClick`, `GetHelpTip`, `GetCursor` with `gui_Cursor_*`, `DragScroll` and all drag and drop of panes with its timer, `FindByPoint`, `FindByID`, `SetID`, `GetSticky`, `DrawWireFrame`, `IsEnabled`, `SetClearSpecs`. `IsEnabledNow` is used in `GUI_Pane` alone.
 - `XWin`: `TrackPopupCommands`, `TrackPopupModel`, `StartDrag`, `TrackDragClick`, `SetCursorShape`, once those of `GUI_Window` are gone.
 - `GUI_Commander`: `AcceptLoseFocus` and `AcceptFocusChain`, which nobody overrides with anything.
 - Others: `GUI_GetTextFromClipboard`, `GUI_SetTextToClipboard`, `GUI_DrawCentered` with `GUI_PositionRect`, `GUI_GetFontSize`, `GUI_Rescale_S`, `GUI_Rescale_T`, `UTF8_align`, `UTF8_prev`, `WED_MapZoomerNew::PixelToLLv`, and the include folder `src/GUI/mmenu` in `cmake/WED.cmake`, which doesn't exist.
@@ -713,7 +714,8 @@ and the action behind a button; reading and checking the stored layout; Restore 
 | `GUI_QtFocus::FocusMoved`: Qt's focus and WED's chain of commanders | menus ask that chain for who takes a command | when the menus have `QAction`s for widgets |
 | `GUI_QtFocus`: Cut, Copy, Paste, Clear, Select All, Undo, Redo for a text field | the Edit menu sends WED's commands | when the Edit menu has `QAction`s for widgets |
 | `AddPanel` gives a panel's title and margin a focus, and `XQt_SetPanelFocus` names the list for it | the arrows work in the list after a click on the title, in a floating panel that becomes active, and when a panel comes to the front | if one accepts that such a click leaves the keyboard where it was |
-| `PanelsChanged`, `BarHeight`, `GetClientSize`, `XQt_WindowAround` | the map needs its size before its first zoom, files need the old numbers | when the map is a canvas of its own |
+| `PanelsChanged`, `BarHeight`, `GetClientSize` | the map needs its size before its first zoom, files need the old numbers | when the map is a canvas of its own |
+| `XQt_WindowAround` | the panels keep their window alive with it while the document hears of a change | no |
 | the check for a layout that is cut off in `SetPanelLayout` | Qt accepts it and forgets panels | if Qt fixes it |
 | `XWinQtImpl::ShowWindow` shows floating panels after the window | Qt shows them too early for Wayland. Not on X11, where that took them off the screen (129) | if Qt fixes it |
 | `XWinQtDock::event` | on Wayland a drag runs an event loop inside, and WED allows no commands there. It also lets go of the mouse, which Qt grabs again after the drag | the first if WED no longer needs that rule, the second if Qt fixes it |
