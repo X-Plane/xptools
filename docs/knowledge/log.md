@@ -397,12 +397,29 @@
 2026-12-31 | fix | Windows: a document stored as maximized with a small size opened as small as its panels need; the frame of the current cell went through the picture of a sign or line in the style of Windows 10 → wed-ui-panes.md, decision 322
 2026-12-31 | fix | MCP: a gesture that has waited for a person clicks where the map is then; `set_selection` and `inject_fixture` take only what is in the world; `return` on a choice isn't `handled`; a sign that can't be read is a text in the hierarchy too → wed-mcp.md, decision 320
 2026-12-31 | fix | The list of packs is never wider than the screen; a dragged taxi sign shows its picture; the unused `curl_http_get_file` that wrote an empty file is gone → wed-ui-panes.md
+2026-12-31 | fix | The properties are wide enough for all tabs when they float too, and a popup with two choices has no empty room below them → wed-ui-panes.md, decision 329
+2026-12-31 | fix | `dump_document` ended WED if a choice had no name (-1), as from a newer version or a terrain object that was opened again; it is `null` now → wed-mcp.md
+2026-12-31 | update | Part 9 is done: the three layers of the properties → wed-ui-panes.md; why commands aren't deferred during a drag in the texture editor, no "fit" after a zoom → wed-map-and-tce.md
 2026-12-31 | update | `XQtStyle`: text fields have a frame that can be seen in dark mode, and combo boxes end a long text in an ellipsis → gui-framework.md
+2026-12-31 | fix | The widget beside the content keeps its width beside a wide panel (`AddContentTools`, horizontal policy `Fixed`) → gui-framework.md
+2026-12-31 | fix | A panel at the bottom keeps the side of its button in the next window; no OpenGL widget calls WED's drawing inside Qt's layout code any more (`XWinQtCanvas::resizeEvent`) → gui-framework.md, decision 345
+2026-12-31 | fix | The library's list has a current row when it gets the focus from the Tab key with nothing selected, as Qt does it → wed-ui-panes.md
+2026-12-31 | update | What a panel leaves goes to its neighbour, and heights after a drop are Qt's again; only properties beside another panel still get their width from the map → gui-framework.md, decisions 251 and 331
 2026-12-31 | update | `WED_ToolOption`: one property of a tool as a check box, list or field, first used by the texture editor → wed-map-and-tce.md, wed-ui-panes.md, index.md, decisions 370 and 371
 2026-12-31 | update | `XQtStyle`: spin boxes and text areas have the frame of the text fields in dark mode → gui-framework.md
 2026-12-31 | fix | `WED_ToolOption`: a click outside of an open list doesn't call `on_leave`, so the field that was clicked keeps the keyboard → wed-map-and-tce.md
 2026-12-31 | update | `WED_ToolOption`: Return in a list opened with the mouse can reach the map if the window keeps the keyboard → wed-map-and-tce.md, bug-punch-list.md
 2026-12-31 | update | `XQtStyle`: a text area keeps its frame in dark mode while it has the focus → gui-framework.md
+2026-12-31 | fix | DSFTool gives the finest step for `HEIGHTS` if an overlay has only draped objects → dsf-library-and-dsftool.md, decision 230
+2026-12-31 | fix | A wrong `Content-Length` no longer ends WED: nothing is reserved for the announced size → wed-network-and-filecache.md
+2026-12-31 | fix | An export deletes only DSFs with names as WED writes them, and never through a symlinked folder → wed-import-export.md, decision 355
+2026-12-31 | fix | Damaged DDS, KTX2, BMP, PNG and TIFF, and CMYK JPEG, can no longer make WED read or write past a buffer → bitmap-texture-and-ddstool.md, decision 356
+2026-12-31 | fix | Save: if neither the new nor the old file can be put in place, the new one stays too, and the alert names it → wed-object-model.md
+2026-12-31 | update | Save doesn't copy Linux' access lists any more; the group gets no more than everybody then, and a list that the folder gives to new files only counts if the old file has one too → utils-platform-and-files.md, decision 208
+2026-12-31 | update | The log of an import has no line numbers and places any more; the counts for the user stay → wed-import-export.md, decision 205
+2026-12-31 | fix | An export also finds the old DSFs that WED 2.5.2 on Windows noted with backslashes → wed-import-export.md, decision 355
+2026-12-31 | fix | A picture that can't be used as an orthophoto gets a message → bitmap-texture-and-ddstool.md, decision 356
+2026-12-31 | update | Hierarchy and properties do without much that only improved on Qt: double clicks on lists, the picture of a drag, waiting for the release of a key, ticks beside the box, frames in pictures, long lists on the Mac, the bar of the texture editor, About, second buttons, places of editors → wed-ui-panes.md, gui-framework.md, wed-map-and-tce.md, decisions 57, 113, 132, 161, 162, 322
 2026-12-31 | update | `WED_ToolOption`: sets of several choices and signs have a button that opens the editor of the table in a popup → wed-map-and-tce.md, decisions 372 and 373
 2026-12-31 | fix | Preferences: a number that is being typed in a `WED_ToolOption` is written in its old unit before the unit changes, and label and value follow → wed-map-and-tce.md
 2026-12-31 | fix | The widget beside the content keeps its width beside a wide panel (`AddContentTools`, horizontal policy `Fixed`) → gui-framework.md
@@ -412,3 +429,6 @@
 2026-12-31 | update | `WED_MapFrame`: tool grid, options bar and tilt buttons as Qt widgets, not in the window yet; `XQtStyle` draws the ">>" of a tool bar in the color of the text → wed-map-and-tce.md, gui-framework.md, decisions 375 and 376
 2026-12-31 | fix | `WED_MapFrame`: the row behind ">>" stays open while the keyboard is in the bar, the Tab key follows the order of the options, and the tilt buttons have tool tips → wed-map-and-tce.md, decision 377
 2026-12-31 | fix | Options of the map's tools keep decimals and units in the prefs, and hidden ones aren't stored → wed-map-and-tce.md, decision 380; its entry in the punch list is gone
+2026-12-31 | update | Hierarchy and properties do without much that only improved on Qt: double clicks on lists, the picture of a drag, waiting for the release of a key, ticks beside the box, frames in pictures, long lists on the Mac, the bar of the texture editor, About, second buttons → wed-ui-panes.md, gui-framework.md, wed-map-and-tce.md, decisions 57, 113, 132, 161, 322
+2026-12-31 | fix | `WED_PopupEditor`: never an empty anchor for its popup, as Wayland ends WED for that; editors of the table fill their cell → wed-ui-panes.md, decision 162
+2026-12-31 | fix | Closing a document or Restore Frames during the drag of a panel crashed in Qt; on the Mac a floating panel dragged to the bottom of a column stayed floating and left a gap → gui-framework.md, decision 346

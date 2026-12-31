@@ -26,6 +26,9 @@
 #include <QWindow>
 #include <algorithm>
 #include <utility>
+#if APL
+#include <CoreGraphics/CoreGraphics.h>
+#endif
 
 // On Wayland, Qt moves a panel with a drag, so a nested event loop runs inside one of these events. Elsewhere this does no harm.
 class XWinQtDock : public QDockWidget {
@@ -38,6 +41,7 @@ protected:
 	{
 		// A floating panel that is active for the first time. Qt would choose the first widget for Tab.
 		if (e->type() == QEvent::WindowActivate && QApplication::activeWindow() == this && !focusWidget() && takes_focus) takes_focus->setFocus(Qt::ActiveWindowFocusReason);
+		if (e->type() == QEvent::NonClientAreaMouseButtonPress) mTitleHeld = true;
 		if (e->type() != QEvent::MouseMove || !(static_cast<QMouseEvent *>(e)->buttons() & Qt::LeftButton))
 		{
 			if (!e->isInputEvent()) return QDockWidget::event(e);
@@ -58,9 +62,27 @@ protected:
 		}
 		return result;
 	}
+#if APL
+	// The Mac holds a window back at the edges of the screen, so the button can go up beside the title that it went down on. Qt doesn't tell us then, and
+	// the drag would never end (6.12.1, QNSWindow's sendEvent).
+	bool	nativeEvent(const QByteArray& type, void * message, qintptr * result) override
+	{
+		if (mTitleHeld && !CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState, kCGMouseButtonLeft))
+		{
+			mTitleHeld = false;
+			QMetaObject::invokeMethod(this, [this]
+			{
+				QMouseEvent up(QEvent::NonClientAreaMouseButtonRelease, QPointF(), QCursor::pos(), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+				QCoreApplication::sendEvent(this, &up);
+			}, Qt::QueuedConnection);
+		}
+		return QDockWidget::nativeEvent(type, message, result);
+	}
+#endif
 	void	focusInEvent(QFocusEvent * e) override		{ if (takes_focus) takes_focus->setFocus(e->reason()); }
 private:
 	XWinQtImpl *	mImpl;
+	bool			mTitleHeld = false;		// that of the system, of a floating one
 };
 
 void	XQt_SetPanelFocus(QWidget * panel, QWidget * takes)
@@ -184,6 +206,17 @@ void	XWinQtImpl::SettlePanels(bool restored)
 
 	for (const Panel& p : panels)
 		if (IsCovered(p.dock)) p.dock->widget()->setVisible(false);
+}
+
+// During a drag Qt's layout has the panel twice, and deletes it twice if the window goes or gets another layout. QDockWidget ends a drag when it is told to close.
+void	XWinQtImpl::EndPanelDrags(void)
+{
+	for (const Panel& p : panels)
+		if (p.dock->isFloating())
+		{
+			QCloseEvent e;
+			QCoreApplication::sendEvent(p.dock, &e);
+		}
 }
 
 // The user has docked a panel. Beside another one Qt gives it half of that one's width. If the properties then have less than they want, they get that,
@@ -334,6 +367,7 @@ void	XWin::ShowAllPanels(void)
 {
 	XWinQtImpl * im = mImpl;			// an editor that loses the focus saves, and this XWin may be gone then
 	XWinQtKeep keep(im);
+	im->EndPanelDrags();
 	im->ShowAsAtFirst();
 	im->PanelsChanged();
 	im->SettlePanels(true);
@@ -353,6 +387,7 @@ bool	XWin::SetPanelLayout(const string& layout)
 	XWinQtImpl * im = mImpl;
 	XWinQtKeep keep(im);
 	const QStringList parts = QString::fromStdString(layout).split('|');
+	im->EndPanelDrags();
 	if (!im->restoreState(QByteArray::fromBase64(parts[0].toLatin1(), QByteArray::AbortOnBase64DecodingErrors), XWinQtImpl::layout_version)) return false;
 	for (const XWinQtImpl::Panel& p : im->panels)
 		if (!im->IsAtSide(p)) im->PutButton(p, parts.indexOf(p.dock->objectName(), 1) > 0);

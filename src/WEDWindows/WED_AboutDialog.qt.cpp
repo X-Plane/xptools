@@ -2,7 +2,6 @@
 #include "WED_DialogUtils.qt.h"
 #include "WED_Version.h"
 
-#include <QKeyEvent>
 #include <QLabel>
 #include <QVBoxLayout>
 #include <QtCore/qtcoreversion.h>
@@ -32,30 +31,6 @@ static const char * kText =
 	"Mathias Roedel, Martin Boehme, Michael Minnhaar, Tyler Young, Ted Greene, "
 	"and everyone else who has contributed to WorldEditor's development.</p>";
 
-class AboutText : public QLabel {
-public:
-	using QLabel::QLabel;
-protected:
-	// On the Mac the menu bar takes Cmd+C, unless the widget with the focus wants it. A QLabel can copy, but doesn't say so.
-	bool	event(QEvent * e) override
-	{
-		if (e->type() == QEvent::ShortcutOverride && static_cast<QKeyEvent *>(e)->matches(QKeySequence::Copy))
-		{
-			e->accept();
-			return true;
-		}
-		return QLabel::event(e);
-	}
-	void	changeEvent(QEvent * e) override
-	{
-		QLabel::changeEvent(e);
-		if (e->type() != QEvent::PaletteChange || text().isEmpty()) return;
-		const QString same = text();			// Qt gives links their color when it reads the text
-		setText(QString());
-		setText(same);
-	}
-};
-
 static QDialog *	MakeAbout(QWidget * parent)
 {
 	QDialog * dialog = new QDialog(parent);
@@ -64,7 +39,7 @@ static QDialog *	MakeAbout(QWidget * parent)
 	QLabel * logo = new QLabel;
 	logo->setPixmap(WED_Logo(128, parent->devicePixelRatioF()));
 
-	QLabel * text = new AboutText(kText);
+	QLabel * text = new QLabel(kText);
 	text->setObjectName("text");
 	text->setTextFormat(Qt::RichText);
 	text->setWordWrap(true);

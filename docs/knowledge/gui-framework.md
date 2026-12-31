@@ -377,7 +377,7 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   - The ">>" of a `QToolBar` is a dark picture of Qt's in light and dark, so `XQtStyle` draws it in `ButtonText` (`CE_ToolButtonLabel`). The one of a menu bar without room is still dark. The styles of Windows 11 and the Mac have pictures of their own, not looked at in the dark. Test: `moreOptionsInTheDark`.
   - `XQtStyle` also answers 0 to `SH_ComboBox_Popup`, for all combo boxes (decision 250). With Fusion's 1 a list has all its rows and is as high as `availableGeometry`. On Wayland that is the whole screen, as no program is told about
     the desktop's panels, and KWin moves such a list up until it ends above the panel: the first rows are off the screen. With 0 `maxVisibleItems` counts (10, if the box says nothing else), as in the styles of Windows. The Mac's style answers 1, and there Qt knows about the Dock.
-    A list with more rows than the screen has room for has arrows at its ends there, and no scroll bar. Qt scrolls to the current row before they appear and take their room, which hid the chosen row as the list opened, or after Page Down (6.12). `WED_KeepChoiceInView` scrolls once more after that: call it for each combo box that can have a long list.
+    A list with more rows than the screen has room for has arrows at its ends there, and no scroll bar. Qt scrolls to the current row before they appear and take their room, so they can cover the chosen row as the list opens, or after Page Down (6.12). That is Qt's, and we leave it.
     A `QProxyStyle` without a base, as in the tests, is round plain Fusion and has the old list.
   - D-Bus is a static library, so the programs need no more from the system. Two Qt features are switched off in `conanfile.py`; it says why.
 - **The shared context may have no framebuffer.** On Linux (EGL, Wayland and X11) its offscreen surface has none, so drawing,
@@ -580,6 +580,10 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
   told as the least width is for the whole side. WED gives what the properties need alone, so if a stored layout has the hierarchy beside them and the window is small, their tabs are cut. Test of the rest: `panelsBesideEachOther`.
 - **Widths and heights after a move are Qt's**, but for one case (`SettleMove`, decision 251): Qt halves the panel where another one is dropped. If a panel with `keeps_width`, so the properties, then has less than it wants, it gets that, the other one its old width,
   and the map pays. When a panel leaves, its neighbour gets the room.
+  - **During a drag Qt's layout has the panel twice**, as itself and as the gap that it shows. If the window is deleted then, or gets another layout, Qt deletes the item twice and crashes (6.12.1, a plain
+    `QMainWindow` too). So `XWinQtImpl::EndPanelDrags` comes before both; do the same before any new `restoreState` that can come during a drag. It sends the floating panels a `QCloseEvent`, at which `QDockWidget` ends its drag. Test: `closedInADrag`.
+  - **On the Mac the title of a floating panel is the system's, and Qt misses the release if the pointer isn't on it any more.** A window that is dragged down falls behind the pointer from where its lower edge reaches that of the screen (seen; it seems to be the system's resistance at edges), so a panel dragged to the bottom of a column is above
+    the pointer. The panel then kept floating, with a gap in the column, until the next click on its title. `XWinQtDock::nativeEvent` ends the drag (test: `dragEndsBesideTheTitle`, decision 346).
   - `topLevelChanged(false)` comes while Qt still has the state of the drag, and then it ignores `resizeDocks`. So `SettleMove` is a queued call from there.
   - `restoreState` also sends `topLevelChanged`; `SettlePanels(true)` forgets it, so stored layouts come back as they were.
   - `setFloating(false)`, which a double click on the title and its button call, docks a panel behind the tab that is in front. Only a drop raises it. So `SettleMove` does (decision 330, test: `dockedIntoTabs`).
@@ -682,8 +686,8 @@ About and Preferences: a `QDialog` with `show()`, never `exec()`, so no event lo
   preview window is only hidden when it is closed, so a dialog opened from there stays.
 - It is deleted when it closes, so hold it in a `QPointer`, and take the settings from the globals each time it is made.
 - **Don't wait for `editingFinished` to take a value:** Qt doesn't send it when Esc closes the dialog. Take each `textChanged`.
-- A `QLabel` with links doesn't follow a change between light and dark, as Qt puts the color into the text when it reads it. Set the text again on `PaletteChange`. A `QLabel` whose text
-  can be selected also doesn't claim Copy, so on the Mac the menu bar would take Cmd+C (by Qt's source). `AboutText` has both.
+- A `QLabel` with links doesn't follow a change between light and dark, as Qt puts the color into the text when it reads it: the links in About keep it until it is opened again (decision 57). A `QLabel` whose text
+  can be selected also doesn't claim Copy, so on the Mac the menu bar takes Cmd+C (by Qt's source).
 - `XWin::IsDialogActive()` tells that such a dialog is active. **On the Mac only,** `GUI_Application::MenuQuery` then refuses all but About, Preferences and Quit, as `Edit > Cut` in the menu bar
   would cut the document's objects. Elsewhere the menu bar is in the document's window, and a click there means the document; on Wayland the dialog is still the active window at
   that moment, so the guard would grey the whole menu.

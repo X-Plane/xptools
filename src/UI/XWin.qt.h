@@ -77,6 +77,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	void			PanelsChanged(void);					// or the window's size: gives the content its size now, and tells the XWin
 	void			ShowAsAtFirst(void);					// as they were added, with sizes for the window as it is now
 	void			SizePanels(void);						// only the sizes. All are docked where they were added
+	void			EndPanelDrags(void);					// the panels stay where they are
 	void			SettleMove(void);						// after the user has docked one
 	void			SettlePanels(bool restored = false);	// what is behind another tab gets hidden, and the focus goes to what can be seen
 

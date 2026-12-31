@@ -1,15 +1,14 @@
 #include "WED_PropertyDelegate.qt.h"
-#include "GUI_Resources.h"
 #include "WED_DialogUtils.qt.h"
 #include "WED_EnumSystem.h"
 #include "WED_PropertyModel.qt.h"
-#include "WED_SecondClick.qt.h"
 #include "WED_SignWidget.qt.h"
 #include "WED_Thing.h"
 #include "XWin.h"
 
 #include <QApplication>
 #include <QComboBox>
+#include <QContextMenuEvent>
 #include <QFrame>
 #include <QHeaderView>
 #include <QInputMethodEvent>
@@ -20,7 +19,6 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
-#include <QPixmapCache>
 #include <QPointer>
 #include <QScreen>
 #include <QStandardItemModel>
@@ -38,54 +36,6 @@
 enum { all_no, all_changed, all_always };	// all_always: also if it is as it was
 #define IS_ENDING	"is_ending"			// and whether the end of the edit is in Qt's queue already. A key that comes now changes nothing any more.
 
-/************************************************************************************************************
- * PICTURES OF LINES
- ************************************************************************************************************/
-
-// The color of pavement, in every theme: the lines are white, yellow and black, and one of them can't be seen on any background of a list
-static const QColor	kPavement(112, 112, 112);
-
-static QPixmap	OneLine(int line, int side)
-{
-	const QString key = QString("WED_LinePicture %1 %2").arg(line).arg(side);
-	QPixmap picture;
-	if (line < 0 || QPixmapCache::find(key, &picture)) return picture;
-	GUI_Resource res = GUI_LoadResource((string(ENUM_Name(line)) + ".png").c_str());
-	if (!res) return picture;
-	QImage dots;
-	dots.loadFromData(reinterpret_cast<const uchar *>(GUI_GetResourceBegin(res)), int(GUI_GetResourceEnd(res) - GUI_GetResourceBegin(res)));
-	GUI_UnloadResource(res);
-	if (dots.isNull()) return picture;
-	// They have 19 x 19 pixels. First each one gets some whole ones, else the edges of the lines are blurred.
-	const int times = (side + dots.width() - 1) / dots.width();
-	dots = dots.scaled(dots.size() * times).scaled(side, side, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-	picture = QPixmap(side, side);
-	picture.fill(kPavement);
-	QPainter(&picture).drawImage((side - dots.width()) / 2, (side - dots.height()) / 2, dots);
-	QPixmapCache::insert(key, picture);
-	return picture;
-}
-
-QPixmap	WED_LinePicture(const set<int>& lines, int height, qreal scale)
-{
-	vector<QPixmap> each;
-	const int side = qRound(height * scale), step = side + side / 6;
-	for (int line : lines)
-	{
-		if (line == 0) continue;								// some sides have none
-		each.push_back(OneLine(line, side));
-		if (each.back().isNull()) return QPixmap();
-	}
-	if (each.empty()) return QPixmap();
-	QPixmap all(step * (int(each.size()) - 1) + side, side);
-	all.fill(Qt::transparent);
-	QPainter painter(&all);
-	for (size_t n = 0; n < each.size(); ++n) painter.drawPixmap(step * int(n), 0, each[n]);
-	painter.end();
-	all.setDevicePixelRatio(scale);
-	return all;
-}
-
 // Not with both: that is AltGr on Windows, and the last letter may have needed it
 static bool	IsForAll(Qt::KeyboardModifiers m)	{ return m.testFlag(Qt::ControlModifier) != m.testFlag(Qt::AltModifier); }
 static bool	IsForAll(const QInputEvent * e)		{ return IsForAll(e->modifiers()); }
@@ -99,7 +49,7 @@ static bool	IsSystemTab(const QKeyEvent * e)	{ return IsTab(e) && e->modifiers()
  * EDITOR IN A POPUP
  ************************************************************************************************************/
 
-WED_PopupEditor::WED_PopupEditor(QWidget * parent, QWidget * content) : QWidget(parent), mFrame(new QFrame(this, Qt::Popup)), mContent(content), mSecondClick(new WED_SecondClick(this, mFrame))
+WED_PopupEditor::WED_PopupEditor(QWidget * parent, QWidget * content) : QWidget(parent), mFrame(new QFrame(this, Qt::Popup)), mContent(content)
 {
 	// The frame is a child of this, so for Qt the focus stays within the editor when the popup gets it
 	setFocusPolicy(Qt::StrongFocus);
@@ -128,7 +78,7 @@ void	WED_PopupEditor::Open(void)
 	mFrame->setGeometry(QRect(QPoint(x, y), size));
 	// On Wayland nobody knows where the window is, and the compositor finds the place: below this, else above it. Other systems don't look at these.
 	mFrame->winId();
-	mFrame->windowHandle()->setProperty("_q_waylandPopupAnchorRect", QRect(mapTo(window(), QPoint()), this->size()));
+	mFrame->windowHandle()->setProperty("_q_waylandPopupAnchorRect", QRect(mapTo(window(), QPoint()), this->size().expandedTo(QSize(1, 1))));		// an empty one ends WED
 	mFrame->windowHandle()->setProperty("_q_waylandPopupAnchor", QVariant::fromValue(Qt::Edges(Qt::BottomEdge | Qt::LeftEdge)));
 	mFrame->windowHandle()->setProperty("_q_waylandPopupConstraintAdjustment", 1u | 2u | 8u);		// slide_x, slide_y, flip_y of xdg_positioner
 	mOpen = true;
@@ -148,11 +98,6 @@ void	WED_PopupEditor::End(bool save)
 	Close();
 	mEnding = true;
 	QMetaObject::invokeMethod(this, [this, save] { if (std::exchange(mEnding, false) && on_end) on_end(save); }, Qt::QueuedConnection);
-}
-
-void	WED_PopupEditor::Clicked(const QPointF& at, quint64 time)
-{
-	mSecondClick->Clicked(at, time);
 }
 
 bool	WED_PopupEditor::eventFilter(QObject * from, QEvent * e)
@@ -260,7 +205,6 @@ public:
 	{
 		view()->window()->installEventFilter(this);				// Qt has no signal for a list that is closed
 		view()->installEventFilter(this);						// before Qt's own filter
-		new WED_SecondClick(this, view()->window());
 		connect(this, &QComboBox::activated, this, [this]
 		{
 			if (!std::exchange(mListed, false)) return;			// a key, with the list closed
@@ -343,34 +287,20 @@ static QWidget *	MakeChoices(QWidget * parent, const IPropertyObject * t, const 
 {
 	ChoiceBox * box = new ChoiceBox(parent, std::move(done));
 	box->setMaxVisibleItems(20);								// Qt has 10
-	WED_KeepChoiceInView(box);
 	WED_PropertyDelegate::SetChoices(box, t, cell);
 	return box;
 }
 
-// Several choices. A click anywhere in a row ticks it, as in a menu, and each click of a double click does.
-class TickDelegate : public QStyledItemDelegate {
-public:
-	using QStyledItemDelegate::QStyledItemDelegate;
-	bool	editorEvent(QEvent * e, QAbstractItemModel * model, const QStyleOptionViewItem& option, const QModelIndex& at) override
-	{
-		if (e->type() != QEvent::MouseButtonRelease) return QStyledItemDelegate::editorEvent(e, model, option, at);
-		if (static_cast<QMouseEvent *>(e)->button() != Qt::LeftButton || !(at.flags() & Qt::ItemIsEnabled)) return false;
-		return model->setData(at, at.data(Qt::CheckStateRole).toInt() == Qt::Checked ? Qt::Unchecked : Qt::Checked, Qt::CheckStateRole);
-	}
-};
-
+// Several choices
 class TickList : public QListWidget {
 public:
 	TickList()
 	{
-		setItemDelegate(new TickDelegate(this));
 		setFrameShape(NoFrame);
 		setSizeAdjustPolicy(AdjustToContents);
 		setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 	}
-protected:
-	void	mouseDoubleClickEvent(QMouseEvent * e) override		{ mousePressEvent(e); }
+	QSize	minimumSizeHint(void) const override	{ return QListWidget::minimumSizeHint().boundedTo(sizeHint()); }	// Qt's is about four rows high, also for two
 };
 
 static QListWidget *	TicksOf(const QWidget * editor)			// null for the other editors
@@ -604,7 +534,8 @@ QWidget *	WED_PropertyDelegate::createEditor(QWidget * parent, const QStyleOptio
 
 void	WED_PropertyDelegate::updateEditorGeometry(QWidget * editor, const QStyleOptionViewItem& option, const QModelIndex&) const
 {
-	// The whole cell. Qt would leave the picture of a line beside the editor, and in the style of Windows 11 a gap on the left.
+	// The whole cell. Qt would put the editor beside the picture of a sign or line, without any width if that fills the cell, and in the style of Windows 11 leave
+	// a gap on the left.
 	editor->setGeometry(option.rect);
 }
 
@@ -636,21 +567,9 @@ void	WED_PropertyDelegate::initStyleOption(QStyleOptionViewItem * option, const 
 	if (has_picture) KeepColors(option->icon, picture);
 }
 
-void	WED_PictureOverFrame(QPainter * painter, const QStyleOptionViewItem& drawn)
-{
-	if (!(drawn.features & QStyleOptionViewItem::HasDecoration)) return;
-	drawn.icon.paint(painter, StyleOf(drawn)->subElementRect(QStyle::SE_ItemViewItemDecoration, &drawn, drawn.widget), drawn.decorationAlignment);
-}
-
 void	WED_PropertyDelegate::paint(QPainter * painter, const QStyleOptionViewItem& option, const QModelIndex& at) const
 {
 	QStyledItemDelegate::paint(painter, option, at);
-	if (option.state & QStyle::State_HasFocus)
-	{
-		QStyleOptionViewItem drawn(option);
-		initStyleOption(&drawn, at);
-		WED_PictureOverFrame(painter, drawn);
-	}
 	if (!HasList(at)) return;
 	const int margin = MarginOf(option), side = ArrowSide(option);
 	QStyleOption arrow(option);
@@ -821,12 +740,10 @@ void	WED_PropertyView::Clicked(const QModelIndex& at)
 		return;
 	}
 	edit(at);
-	if (WED_PopupEditor * popup = dynamic_cast<WED_PopupEditor *>(indexWidget(at))) popup->Clicked(mReleasedAt, mReleasedTime);
 	if (QComboBox * box = qobject_cast<QComboBox *>(WED_GetCellEditor(this)))
 	{
-		// As if the click had been on the box, so WED_SecondClick knows of it. With showPopup the second click of a double click would close the list, or pick from it if it covers the cell.
+		// As if the click had been on the box. After showPopup the second click of a double click would pick from the list if that covers the cell.
 		QMouseEvent press(QEvent::MouseButtonPress, box->mapFromGlobal(mReleasedAt), mReleasedAt, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
-		press.setTimestamp(mReleasedTime);
 		QCoreApplication::sendEvent(box, &press);
 	}
 }
@@ -901,6 +818,16 @@ void	WED_PropertyView::changeEvent(QEvent * e)
 	if (e->type() == QEvent::FontChange) SetSizes();
 }
 
+void	WED_PropertyView::contextMenuEvent(QContextMenuEvent * e)
+{
+	if (!on_menu) return;
+	// The Menu key is for the current cell. Its event has a place that is off by the headers, as Qt sends it to the table and not to the viewport.
+	const bool key = e->reason() == QContextMenuEvent::Keyboard;
+	const QModelIndex at = key ? currentIndex() : indexAt(e->pos());
+	if (key) scrollTo(at);
+	on_menu(at, key ? viewport()->mapToGlobal(visualRect(at).center()) : e->globalPos());
+}
+
 void	WED_PropertyView::currentChanged(const QModelIndex& now, const QModelIndex& before)
 {
 	WED_EditView::currentChanged(now, before);
@@ -917,7 +844,6 @@ void	WED_PropertyView::mouseDoubleClickEvent(QMouseEvent * e)
 void	WED_PropertyView::mouseReleaseEvent(QMouseEvent * e)
 {
 	mReleasedAt = e->globalPosition();
-	mReleasedTime = e->timestamp();
 	mReleasedForAll = IsForAll(e);
 	WED_EditView::mouseReleaseEvent(e);
 }

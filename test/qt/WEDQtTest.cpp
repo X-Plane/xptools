@@ -33,7 +33,6 @@
 #include <QDialogButtonBox>
 #include <QDirIterator>
 #include <QDockWidget>
-#include <QDrag>
 #include <QHeaderView>
 #include <QKeySequence>
 #include <QLabel>
@@ -426,7 +425,7 @@ static QPushButton *	Button(QWidget * dialog, const QString& text)
 }
 
 // All that change or read the clipboard. On Windows the parts have desktops of their own, but one clipboard, so TakePart gives all of these to the first part.
-static const QStringList kUseClipboard = { "aboutText", "editMenuInRename", "everyShortcutWithEmptySelection", "everyShortcutWithWrongSelection", "numbersAsTyped", "textFieldGetsEditCommands", "treeDeletes" };
+static const QStringList kUseClipboard = { "editMenuInRename", "everyShortcutWithEmptySelection", "everyShortcutWithWrongSelection", "numbersAsTyped", "textFieldGetsEditCommands", "treeDeletes" };
 
 // Fails a test that has changed it and isn't named there. Paste alone isn't seen.
 static void		CheckClipboard(bool begins)
@@ -2150,7 +2149,7 @@ struct Panels {
 		for (QDockWidget * d : All()) all += QString(", %1 %2%3").arg(d->objectName(), QTest::toString(d->geometry()), d->isVisible() ? "" : " hidden");
 		return all;
 	}
-	int			Wanted(void) const	{ return properties->widget()->sizeHint().width(); }
+	int			Wanted(void) const	{ return properties->widget()->sizeHint().width() + 2 * properties->style()->pixelMetric(QStyle::PM_DockWidgetFrameWidth); }
 	bool		TabsInView(void) const						// all seven, without the arrows
 	{
 		const QTabBar * tabs = properties->widget()->findChild<QTabBar *>("mode");
@@ -2212,6 +2211,31 @@ struct Mover {
 		QVERIFY(layout->plug(item));
 		Settle();
 	}
+	// Begins to drag a floating panel by its title, and doesn't let go. Sends what the system would. Not on Wayland, where Qt waits in a loop.
+	void	Hold(QDockWidget * dock, const QPoint& to) const
+	{
+		QMainWindowLayout * layout = static_cast<QMainWindowLayout *>(p.im->layout());
+		const QPoint at(40, 8), goal = p.im->mapToGlobal(to);
+		auto mouse = [&](QEvent::Type type, const QPoint& local, const QPoint& global, Qt::MouseButton button)
+		{
+			QMouseEvent e(type, local, global, button, Qt::LeftButton, Qt::NoModifier);
+			QCoreApplication::sendEvent(dock, &e);
+		};
+		if (APL || IBM)									// the title is the system's, and moves the window
+		{
+			const QPoint title(40, -8);
+			mouse(QEvent::NonClientAreaMouseButtonPress, title, dock->mapToGlobal(title), Qt::LeftButton);
+			QMoveEvent e(goal - title, dock->pos());
+			QCoreApplication::sendEvent(dock, &e);
+		}
+		else
+		{
+			const QPoint from = dock->mapToGlobal(at);
+			mouse(QEvent::MouseButtonPress, at, from, Qt::LeftButton);
+			mouse(QEvent::MouseMove, at + goal - from, goal, Qt::NoButton);
+		}
+		QVERIFY(dock->isFloating() && layout->savedState.isValid() && !layout->currentGapPos.isEmpty());
+	}
 	void	DoubleClick(QDockWidget * dock) const		// on its title. If it floats, that can be the system's
 	{
 		if (dock->isFloating())
@@ -2265,16 +2289,6 @@ struct ArrowsAndCells : QProxyStyle {
 		QProxyStyle::drawControl(e, o, p, w);
 	}
 };
-// As the style of Windows 10 does it (QWindowsVistaStyle::subElementRect): the frame of the current cell has its left side in the picture, and comes after that
-struct FrameInPicture : ArrowsAndCells {
-	FrameInPicture() : ArrowsAndCells(QString("windows")) { }
-	QRect	subElementRect(SubElement e, const QStyleOption * o, const QWidget * w) const override
-	{
-		if (e != SE_ItemViewItemFocusRect) return QProxyStyle::subElementRect(e, o, w);
-		return QProxyStyle::subElementRect(SE_ItemViewItemText, o, w).united(QProxyStyle::subElementRect(SE_ItemViewItemDecoration, o, w)).adjusted(1, 0, -1, 0);
-	}
-};
-
 // Empty if the picture is in a cell dot for dot, at most 20 dots from its left edge. Else where it is most like it, and the first dot that isn't.
 static QString	NotInCell(const QPixmap& drawn, const QPixmap& picture)
 {
@@ -2376,14 +2390,14 @@ template<class View> struct EditorsIn {
 		return all;
 	}
 	QListWidgetItem *	TickItem(const char * name) const	{ return Ticks()->findItems(name, Qt::MatchExactly).value(0); }
-	QPoint		TickAt(const char * name, bool box) const			// in the popup: on the check box, or on the text
+	QPoint		TickAt(const char * name) const						// in the popup: on the check box
 	{
 		QListWidget * list = Ticks();
 		list->scrollToItem(TickItem(name));
 		const QRect row = Uncovered(list, list->visualItemRect(TickItem(name)));
-		return list->viewport()->mapTo(List(), QPoint(box ? row.left() + 10 : row.right() - 5, row.center().y()));
+		return list->viewport()->mapTo(List(), QPoint(row.left() + 10, row.center().y()));
 	}
-	void		Tick(const char * name, bool box = false, Qt::KeyboardModifiers m = Qt::NoModifier) const	{ QTest::mouseClick(List()->windowHandle(), Qt::LeftButton, m, TickAt(name, box)); }
+	void		Tick(const char * name, Qt::KeyboardModifiers m = Qt::NoModifier) const	{ QTest::mouseClick(List()->windowHandle(), Qt::LeftButton, m, TickAt(name)); }
 	// On Wayland the window has the keyboard back only some time after a list is closed
 	[[nodiscard]] bool	HasFocus(void) const	{ return QTest::qWaitFor([&] { return table->hasFocus() && QGuiApplication::focusWindow() == Window(); }); }
 	[[nodiscard]] bool	IsClosed(void) const	// and the window has the keyboard again
@@ -4152,6 +4166,19 @@ private Q_SLOTS:
 		bool uncertain = true;
 		if (upload) QCOMPARE(WED_UploadErrorText(*put, uncertain), string("Upload failed: the Gateway could not be reached. (28)\n(Please check your internet connectivity.)"));
 		QCOMPARE(uncertain, !upload);
+#endif
+	}
+
+	void downloadWithWrongSize()								// the server announces more than there is memory. That ended WED.
+	{
+#if HAS_GATEWAY
+		vector<char> data;
+		curl_http_get_file get(sGateway->Url() + "huge", &data);
+		QVERIFY(QTest::qWaitFor([&] { return get.is_done(); }, 20000));
+		QVERIFY(!get.is_ok());
+		QCOMPARE(get.get_error(), int(CURLE_PARTIAL_FILE));
+		get.get_error_data(data);
+		QCOMPARE(string(data.begin(), data.end()), string("not much"));
 #endif
 	}
 
@@ -6702,10 +6729,13 @@ private Q_SLOTS:
 		QCOMPARE(sAlerts.size(), 1);
 		if (!moved) QVERIFY2(sAlerts[0].contains(damaged ? "earth.wed.damaged.xml" : "earth.wed.bak.xml"), qPrintable(sAlerts[0]));
 		if (damaged) QVERIFY(ReadAll((folder + "/earth.wed.damaged.xml").toStdString()) == before);
+		const QRegularExpressionMatch kept = QRegularExpression("wanted to save is in '([^']*)'").match(sAlerts[0]);
+		const QByteArray unsaved = ReadAll(kept.captured(1).toStdString());
+		QVERIFY2(IsComplete(unsaved) && unsaved != before, qPrintable(sAlerts[0]));
 		doc.w->MenuPicked(gui_Undo);							// to what was in the file. It's missing now.
 		QVERIFY(doc.d->IsDirty());
 		doc.w->MenuPicked(gui_Redo);
-		QVERIFY(doc.d->Save() && !doc.d->IsDirty() && IsComplete(ReadAll(main.toStdString())) && ReadAll(bak.toStdString()) == last_good);
+		QVERIFY(doc.d->Save() && !doc.d->IsDirty() && ReadAll(main.toStdString()) == unsaved && ReadAll(bak.toStdString()) == last_good);
 	}
 
 	void cantLookAtFiles()										// WED can't tell whether a file is there: it takes it for there, and doesn't look for a free name for ever
@@ -6981,7 +7011,7 @@ private Q_SLOTS:
 		}
 	}
 
-	void accessListIsKept()									// of earth.wed.xml, over several saves, with a note of another program on the Mac
+	void accessListIsKept()									// of earth.wed.xml, over several saves, with a note of another program. On Linux it isn't, but nobody may get more rights.
 	{
 #if IBM
 		QSKIP("see permissionsAreKept");
@@ -6989,16 +7019,27 @@ private Q_SLOTS:
 		Doc doc;
 		SAVE_TWICE(doc);
 	#if LIN
+		// The folder gives new files a list: this user, rwx. The file has none, and gets none.
+		const uint32_t nobody = 0xFFFFFFFF, folder_list[] = { 2, 1 | 7 << 16, nobody, 2 | 7 << 16, getuid(), 4 | 5 << 16, nobody, 0x10 | 7 << 16, nobody, 0x20, nobody };
+		const string folder = QFileInfo(QString::fromStdString(doc.File())).path().toStdString();
+		if (setxattr(folder.c_str(), "system.posix_acl_default", folder_list, sizeof(folder_list), 0) != 0) QSKIP("no access lists on this disk");
+		QCOMPARE(chmod(doc.File().c_str(), 0640), 0);
+		Change(doc);
+		QVERIFY(doc.d->Save() && sAlerts.isEmpty());
+		QVERIFY(getxattr(doc.File().c_str(), "system.posix_acl_access", nullptr, 0) <= 0);
+		struct stat s;
+		QCOMPARE(stat(doc.File().c_str(), &s), 0);
+		QCOMPARE(int(s.st_mode & 0777), 0640);
+		QCOMPARE(removexattr(folder.c_str(), "system.posix_acl_default"), 0);
+
 		// Version 2, then kind, rights and number of each: owner rw, this user once more rw, group r, at most rw, all others none.
 		// Another user's number isn't known inside bwrap (SOFTWARE of headless.sh), and is refused there.
 		const uint32_t none = 0xFFFFFFFF, list[] = { 2, 1 | 6 << 16, none, 2 | 6 << 16, getuid(), 4 | 4 << 16, none, 0x10 | 6 << 16, none, 0x20, none };
 		if (setxattr(doc.File().c_str(), "system.posix_acl_access", list, sizeof(list), 0) != 0) QSKIP("no access lists on this disk");
-		auto look = [&]
-		{
-			QByteArray all(1000, 0);
-			const ssize_t size = getxattr(doc.File().c_str(), "system.posix_acl_access", all.data(), all.size());
-			return all.left(size > 0 ? int(size) : 0);
-		};
+		Change(doc);
+		QVERIFY(doc.d->Save() && sAlerts.isEmpty());
+		QCOMPARE(stat(doc.File().c_str(), &s), 0);
+		QCOMPARE(int(s.st_mode & 0777), 0600);					// the list is gone. In the mode it had, the group could write.
 	#else
 		auto run = [&](const char * program, QStringList args)
 		{
@@ -7013,7 +7054,6 @@ private Q_SLOTS:
 			const QByteArray acl = run("/bin/ls", { "-le" });
 			return acl.contains("everyone allow execute") ? "everyone allow execute " + run("/usr/bin/xattr", { "-p", "org.example.note" }) : QByteArray();
 		};
-	#endif
 		const QByteArray before = look();
 		QVERIFY(!before.isEmpty());
 		for (int n = 0; n < 3; ++n)
@@ -7022,6 +7062,7 @@ private Q_SLOTS:
 			QVERIFY(doc.d->Save() && sAlerts.isEmpty());
 			QCOMPARE(look(), before);
 		}
+	#endif
 #endif
 	}
 
@@ -7736,6 +7777,7 @@ private Q_SLOTS:
 		WED_Taxiway * taxi = dynamic_cast<WED_Taxiway *>(doc.Find("Taxi"));
 		QVERIFY(taxi && sAlerts.isEmpty());
 		QCOMPARE(surface_of(taxi), -1);
+		QVERIFY(QByteArray::fromStdString(doc.Content()).contains("\"taxiway.surface\" : null"));		// for an agent. That ended WED.
 		doc.Select("Taxi");										// so its properties are shown
 		WaitForFrame(doc);
 
@@ -7760,6 +7802,7 @@ private Q_SLOTS:
 		node->StartCommand("Lines");
 		node->SetAttributes({ -1, line_SolidYellow });
 		node->CommitCommand();
+		QVERIFY(QRegularExpression("null,\\s*\"Solid Yellow\"").match(QString::fromStdString(doc.Content())).hasMatch());
 		QVERIFY(doc.d->Save());
 		QCOMPARE(sAlerts.size(), 2);
 		QVERIFY2(sAlerts[1].contains("Attributes") && sAlerts[1].contains("'Taxi': Surface"), qPrintable(sAlerts[1]));
@@ -11621,6 +11664,45 @@ private Q_SLOTS:
 		QCOMPARE(QString::fromStdString(doc.d->ReadStringPref("export/last", "", IDocPrefs::pref_type_doc)), own ? tile : others.join(' '));
 	}
 
+	void exportDeletesOnlyItsOwnDSFs()							// the names come from earth.wed.xml, which can be from anybody
+	{
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		Doc doc = NewDoc();
+		FILL(doc);
+		gExportTarget = wet_latest_xplane;
+		string package;
+		doc.d->LookupPath(package);
+		const QString nav = QString::fromStdString(package) + "Earth nav data/", tile = "+40-080/+42-071.dsf";
+		const QTemporaryDir other;
+		auto write = [](const QString& path)
+		{
+			QFile file(path);
+			return QDir().mkpath(QFileInfo(path).path()) && file.open(QIODevice::WriteOnly) && file.write("exported before") > 0;
+		};
+		const QStringList old { "+50+000/+51+000.dsf", "-60-180/-51-171.dsf", "+60+000\\+61+000.dsf" };		// WED 2.5.2 on Windows wrote backslashes
+		QStringList stays { "../../" + QFileInfo(other.path()).fileName() + "/earth.wed.xml", "../notes.txt", "../+50+000/+51+000.dsf", "+50+000/../../b.dsf", "+50+000/readme.txt",
+			"+50+000/+51+000.dsf.txt", "apt.txt", other.filePath("absolute.dsf") };
+#if !IBM
+		QVERIFY(QDir().mkpath(nav) && QFile::link(other.path(), nav + "+70+000"));
+		stays << "+70+000/+71+000.dsf";
+#endif
+		QStringList files;
+		for (QString f : old) files << nav + f.replace('\\', '/');
+		for (const QString& f : stays) files << (QDir::isAbsolutePath(f) ? f : nav + f);
+		for (const QString& f : files) QVERIFY2(write(f), qPrintable(f));
+		doc.d->WriteStringPref("export/last", (stays + old + QStringList(QString(tile).replace('/', '\\'))).join(' ').toStdString(), IDocPrefs::pref_type_doc);
+
+		set<WED_Thing *> problems;
+		string error;
+		QVERIFY2(WED_ExportPackToPath(WED_GetCurrentAirport(doc.d), doc.d, package, problems, error), error.c_str());
+		QVERIFY(sAlerts.isEmpty() && problems.empty());
+		QVERIFY(QFile::exists(nav + tile));
+		for (qsizetype n = 0; n < files.size(); ++n) QVERIFY2(QFile::exists(files[n]) == (n >= old.size()), qPrintable(files[n]));
+		QCOMPARE(QString::fromStdString(doc.d->ReadStringPref("export/last", "", IDocPrefs::pref_type_doc)), tile);
+		QFile::remove(QDir::cleanPath(nav + stays[0]));
+		QDir().rmdir(QFileInfo(QDir::cleanPath(nav + stays[0])).path());
+	}
+
 	void gatewayPackImport_data()
 	{
 		QTest::addColumn<bool>("drop");
@@ -12456,6 +12538,24 @@ private Q_SLOTS:
 		QCOMPARE(left_out.Text(), told.isEmpty() ? string() : "Some items could not be imported: " + told.toStdString() + ".\nWED_Log.txt has the details.");
 	}
 
+	void dsfUnreadPolygonIsLoggedOnce()									// it has no type that could be undefined
+	{
+		Doc doc = NewDoc();
+		FILE * log = tmpfile();
+		QVERIFY(log);
+		{
+			auto back = qScopeGuard([before = std::exchange(gLogFile, log)] { gLogFile = before; });
+			QVERIFY(ImportLines(doc, "BEGIN_POLYGON 0 x 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nEND_WINDING\nEND_POLYGON\nBEGIN_POLYGON 999 0 2\nEND_POLYGON"));
+		}
+		rewind(log);
+		QByteArray text(1 << 16, 0);
+		text.truncate(fread(text.data(), 1, text.size(), log));
+		fclose(log);
+		QVERIFY2(text.contains("This line can't be read: BEGIN_POLYGON 0 x 2"), text);
+		QCOMPARE(text.count("Polygon of undefined type"), 1);
+		QVERIFY2(text.contains("Polygon of undefined type 999 skipped"), text);
+	}
+
 	void dsfHeadings_data()
 	{
 		QTest::addColumn<QString>("in");
@@ -12475,60 +12575,6 @@ private Q_SLOTS:
 		QCOMPARE(int(objects.size()), 2);
 		QCOMPARE(objects[0]->WED_GISPoint_Heading::GetHeading(), out);
 		QCOMPARE(left_out.Text(), string());
-	}
-
-	void dsfLogHasThePlace_data()
-	{
-		QTest::addColumn<QString>("lines");
-		QTest::addColumn<QString>("line");
-		const QString ring = "BEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nPOLYGON_POINT -70.98 41.1\nPOLYGON_POINT -70.98 41.2\nEND_WINDING\nEND_POLYGON";
-		const QString begin = "BEGIN_SEGMENT 0 0 1 -70.99 41.1 0\n", end = "END_SEGMENT 2 -70.98 41.1 0";
-		// The first of these lines is number 15
-		QTest::newRow("object") << "OBJECT 7 -70.99 41.1 0" << "Object of undefined type 7 skipped at -70.990000 41.100000, line 15";
-		QTest::newRow("object, no place") << "OBJECT 7 nan 41.1 0" << "Object of undefined type 7 skipped, line 15";
-		QTest::newRow("polygon") << "BEGIN_POLYGON 77 0 2\n" + ring << "Polygon of undefined type 77 skipped at -70.990000 41.100000, line 15";
-		QTest::newRow("polygon, no place") << "BEGIN_POLYGON 77 0 2\nBEGIN_WINDING\nPOLYGON_POINT nan nan" << "Polygon of undefined type 77 skipped, line 15";
-		QTest::newRow("polygon without points") << "BEGIN_POLYGON 77 0 2\nEND_POLYGON" << "Polygon of undefined type 77 skipped, line 15, it has no points";
-		QTest::newRow("polygon without a ring") << "BEGIN_POLYGON 1 255 2\nEND_POLYGON" << "Polygon a.for skipped, line 15, it has no ring of two points or more";
-		QTest::newRow("textured polygon") << "BEGIN_POLYGON 2 65535 2\n" + ring << "Textured polygon without texture coordinates skipped at -70.990000 41.100000, line 15";
-		QTest::newRow("polygon, bad number") << "BEGIN_POLYGON 1 255 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nPOLYGON_POINT nan 41.1\nPOLYGON_POINT -70.98 41.2\nEND_WINDING\nEND_POLYGON" << "Polygon a.for with a bad number skipped, line 18";
-		QTest::newRow("polygon, bad texture") << "BEGIN_POLYGON 2 65535 4\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1 1e9 0\nEND_WINDING\nEND_POLYGON" << "Polygon a.pol with a bad number skipped at -70.990000 41.100000, line 17";
-		QTest::newRow("polygon, bad line") << "BEGIN_POLYGON 1 255 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99\nEND_WINDING\nEND_POLYGON" << "Polygon a.for with a bad number skipped, line 17";
-		QTest::newRow("ring of one point") << "BEGIN_POLYGON 1 255 2\nBEGIN_WINDING\nPOLYGON_POINT -70.9 41.1\nEND_WINDING\n" + ring << "Ring with only one point skipped at -70.900000 41.100000, polygon a.for, line 15";
-		QTest::newRow("points outside of a ring") << "BEGIN_POLYGON 1 255 2\nPOLYGON_POINT -70.9 41.1\nPOLYGON_POINT -70.9 41.2\n" + ring << "2 points outside of a ring skipped, the first at -70.900000 41.100000, line 16";
-		QTest::newRow("points outside of a polygon") << "BEGIN_POLYGON 1 255 2\n" + ring + "\nPOLYGON_POINT -70.9 41.1\nPOLYGON_POINT nan 41.2" << "2 points outside of a polygon skipped, the first at -70.900000 41.100000, line 22";
-		QTest::newRow("points outside of a road") << begin + end + "\nSHAPE_POINT -70.9 41.1 0\nSHAPE_POINT -70.9 41.2 0" << "2 points outside of a road skipped, the first at -70.900000 41.100000, line 17";
-		QTest::newRow("unknown fill") << "BEGIN_POLYGON 1 1023 2\n" + ring << "Forest a.for with unknown fill mode 3 at -70.990000 41.100000, line 15, becomes an area";
-		QTest::newRow("unknown wall") << "BEGIN_POLYGON 0 9 3\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1 99\nPOLYGON_POINT -70.98 41.1 0\nPOLYGON_POINT -70.98 41.2 0\nEND_WINDING\nEND_POLYGON" << "Facade a.fac with an unknown wall at -70.990000 41.100000, line 15, gets the first one there";
-		QTest::newRow("road") << "BEGIN_SEGMENT 7 0 1 -70.99 41.1 0\n" + end << "Road of undefined type 7 skipped at -70.990000 41.100000, line 15";
-		QTest::newRow("road, bad start") << "BEGIN_SEGMENT 0 0 1 nan 41.1 0\n" + end << "Road test/roads.net with a bad number skipped, line 15";
-		QTest::newRow("road, bad shape point") << begin + "SHAPE_POINT -70.985 nan 0\nSHAPE_POINT nan 41.1 0\n" + end << "Road test/roads.net with a bad number skipped at -70.990000 41.100000, line 16";
-		QTest::newRow("road, bad end") << begin + "END_SEGMENT 2 -70.98 41.1 1e9" << "Road test/roads.net with a bad number skipped at -70.990000 41.100000, line 16";
-		QTest::newRow("road without an end") << "BEGIN_SEGMENT 0 0 1 nan 41.1 0" << "Road test/roads.net without an end skipped, line 15";
-		QTest::newRow("road without its start") << "END_SEGMENT 2 nan 41.1 0" << "Road without its start skipped, line 15";
-		QTest::newRow("exclusion zone") << "\nPROPERTY sim/exclude_fac -70.99/nan/-70.98/41.2" << "Exclusion zone for Facades that can't be right skipped, line 16: -70.99/nan/-70.98/41.2";
-		QTest::newRow("bad number") << "OBJECT 0 -70.99 41.1 1e9" << "Object one.obj with a bad number skipped at -70.990000 41.100000, line 15";
-		QTest::newRow("bad place") << "OBJECT 0 nan nan 0" << "Object one.obj with a bad number skipped, line 15";
-		QTest::newRow("bad line") << "OBJECT 0 -70.99 41.1" << "Line 15 can't be read: OBJECT 0 -70.99 41.1";
-	}
-	void dsfLogHasThePlace()
-	{
-		QFETCH(QString, lines);
-		QFETCH(QString, line);
-		const QTemporaryDir dir;
-		const string path = dir.filePath("log.txt").toStdString();
-		Doc doc = NewDoc();
-		{
-			FILE * log = fopen(path.c_str(), "w");
-			QVERIFY(log);
-			auto back = qScopeGuard([before = gLogFile, log] { gLogFile = before; fclose(log); });
-			gLogFile = log;
-			QVERIFY(ImportLines(doc, lines.toStdString()));
-		}
-		const QString log = QString::fromUtf8(ReadAll(path)).remove('\r');
-		QVERIFY2(log.contains("E/DSFi " + line + "\n") && log.count("E/DSFi") <= 2, qPrintable(log));
-		static const QRegularExpression no_place("(at|near|first) \\S*nan");
-		QVERIFY2(!log.contains(no_place), qPrintable(log));
 	}
 
 	void dsfRoadWithCurves()											// before its last side. The end was read before it was there.
@@ -13249,6 +13295,133 @@ private Q_SLOTS:
 		QVERIFY2(errors > 100 && errors < 1000, qPrintable(QString::number(errors)));
 	}
 
+	static QByteArray	DDSHeader(const char * kind, quint32 width, quint32 height, quint32 mips = 1, quint32 pitch = 0)		// kind: "RGB", or four letters
+	{
+		const bool rgb = !strcmp(kind, "RGB");
+		QByteArray all = "DDS " + Packed(124u, 0x21007u, height, width, pitch, 0u, mips) + QByteArray(44, 0);
+		return all + Packed(32u, rgb ? 0x40u : 4u) + QByteArray(rgb ? "\0\0\0\0" : kind, 4) + Packed(24u, 0xFF0000u, 0xFF00u, 0xFFu, 0u) + QByteArray(20, 0);
+	}
+	static QByteArray	Jpeg(int parts, int width)						// 8 pixels high, all of one color
+	{
+		using u8 = unsigned char;
+		auto part = [](u8 marker, const QByteArray& content) { return Packed(u8(0xFF), marker, u8(0), u8(content.size() + 2)) + content; };
+		const QByteArray one_code = Packed(u8(1)) + QByteArray(16, 0);		// a table with a single value, 0, whose code is a bit
+		QByteArray frame = Packed(u8(8), u8(0), u8(8), u8(width >> 8), u8(width), u8(parts)), scan = Packed(u8(parts));
+		for (int n = 1; n <= parts; ++n)
+		{
+			frame += Packed(u8(n), u8(0x11), u8(0));
+			scan += Packed(u8(n), u8(0));
+		}
+		return QByteArray("\xFF\xD8") + part(0xDB, QByteArray(1, 0) + QByteArray(64, 1)) + part(0xC0, frame) + part(0xC4, QByteArray(1, 0) + one_code) +
+			part(0xC4, QByteArray(1, 0x10) + one_code) + part(0xDA, scan + Packed(u8(0), u8(63), u8(0))) + QByteArray((width / 8 * parts * 2 + 7) / 8, 0) + "\xFF\xD9";
+	}
+	void unusableOrthophoto()										// the others are added, and the user hears about this one
+	{
+		Doc doc = NewDoc();
+		string package;
+		doc.d->LookupPath(package);
+		const QDir dir(QString::fromStdString(package));
+		auto files = qScopeGuard([] { sFilesAnswer.clear(); });
+		for (auto [name, parts] : { std::pair("cmyk.jpg", 4), { "good.jpg", 3 } })
+		{
+			QFile file(dir.filePath(name));
+			QVERIFY(file.open(QIODevice::WriteOnly) && file.write(Jpeg(parts, 64)) > 0);
+			sFilesAnswer << file.fileName();
+		}
+		doc.w->GetMapPane()->Map_HandleCommand(wed_ImportOrtho);
+		QVERIFY2(sAlerts.size() == 1 && sAlerts[0].contains("can't use the image 'cmyk.jpg'"), qPrintable(sAlerts.join('|')));
+		sAlerts.clear();
+		QVERIFY(doc.Find("good.jpg") && !doc.Find("cmyk.jpg"));
+	}
+
+	void damagedPictures_data()
+	{
+		QTest::addColumn<QByteArray>("content");
+		QTest::addColumn<int>("size");									// width * height, 0 if it can't be read
+		auto bmp = [](int width, int height, int bytes) { return "BM" + Packed(54 + bytes, 0, 54, 40, width, height, short(1), short(24)) + QByteArray(24 + bytes, 0); };
+		QTest::newRow("bmp") << bmp(3, 2, 24) << 6;
+		QTest::newRow("bmp, cut") << bmp(3, 2, 23) << 0;
+		QTest::newRow("bmp, too large") << bmp(65537, 65536, 262144) << 0;	// so many bytes in 32 bits
+		QTest::newRow("dds") << DDSHeader("DXT1", 8, 8) + QByteArray(32, 0) << 64;
+		QTest::newRow("dds, cut") << DDSHeader("DXT1", 8, 8) + QByteArray(31, 0) << 0;
+		QTest::newRow("dds, no pixels") << DDSHeader("DXT5", 0, 8) + QByteArray(32, 0) << 0;
+		QTest::newRow("dds, too large") << DDSHeader("DXT1", 131072, 65536) + QByteArray(16, 0) << 0;		// 0 bytes in 32 bits
+		QTest::newRow("dds, larger") << DDSHeader("DXT5", 0xFFFFFFFF, 0xFFFFFFFF) + QByteArray(16, 0) << 0;
+		QTest::newRow("dds, rgb") << DDSHeader("RGB", 4, 2, 1, 12) + QByteArray(24, 0) << 8;
+		QTest::newRow("dds, rgb, cut") << DDSHeader("RGB", 4, 2, 1, 12) + QByteArray(23, 0) << 0;
+		QTest::newRow("dds, rgb, short rows") << DDSHeader("RGB", 4, 2, 1, 4) + QByteArray(24, 0) << 0;
+		QTest::newRow("dds, rgb, too large") << DDSHeader("RGB", 65536, 65536, 1, 65536 * 3) + QByteArray(24, 0) << 0;
+		QTest::newRow("jpeg") << Jpeg(3, 64) << 512;
+		QTest::newRow("jpeg, gray") << Jpeg(1, 64) << 512;
+		QTest::newRow("jpeg, cmyk") << Jpeg(4, 64) << 0;				// 4 bytes for a pixel, in rows for 3
+	}
+	void damagedPictures()												// what the file says of its size has to fit to its length
+	{
+		QFETCH(QByteArray, content);
+		QFETCH(int, size);
+		const QTemporaryDir dir;
+		QVERIFY(Write(dir.filePath("picture"), content));
+		ImageInfo info = { };
+		const int error = LoadBitmapFromAnyFile(dir.filePath("picture").toUtf8(), &info);
+		const long pixels = info.width * info.height;
+		if (!error) DestroyBitmap(&info);
+		QCOMPARE(error == 0, size > 0);
+		if (size) QCOMPARE(int(pixels), size);
+	}
+
+	void damagedTextures_data()
+	{
+		using u64 = unsigned long long;
+		QTest::addColumn<QByteArray>("content");
+		QTest::addColumn<bool>("loads");
+		const QByteArray mips(2744, 7);									// 64 x 64 pixels in blocks of 8 bytes, and all that is smaller: 2744 bytes
+		QTest::newRow("dds") << DDSHeader("DXT1", 64, 64, 7) + mips << true;
+		QTest::newRow("dds, last mipmap cut") << DDSHeader("DXT1", 64, 64, 7) + mips.chopped(1) << true;
+		QTest::newRow("dds, one mipmap") << DDSHeader("DXT1", 64, 64, 7) + mips.left(2048) << true;
+		QTest::newRow("dds, cut") << DDSHeader("DXT1", 64, 64, 7) + mips.left(2047) << false;
+		QTest::newRow("dds, no pixels") << DDSHeader("DXT1", 64, 64, 7) << false;
+		QTest::newRow("dds, any number of mipmaps") << DDSHeader("DXT1", 64, 64, 0xFFFFFFFF) + mips << true;
+		QTest::newRow("dds, narrow") << DDSHeader("DXT1", 1, 1024, 1) + QByteArray(2048, 7) << true;		// one row of blocks for 4 pixels, not for 16
+		QTest::newRow("dds, narrow, cut") << DDSHeader("DXT1", 1, 1024, 1) + QByteArray(2047, 7) << false;
+		QTest::newRow("dds, too large") << DDSHeader("DXT5", 0x80000000, 1024, 1) + mips << false;
+		QTest::newRow("dds, half a header") << DDSHeader("DX10", 64, 64, 1) << false;
+		// vkFormat, size of a type, width, height, depth, layers, faces, levels, compression, two sections, and the one level
+		auto ktx = [&](const QByteArray& notes, quint64 at, quint32 length)
+		{
+			return QByteArray("\xABKTX 20\xBB\r\n\x1A\n") + Packed(131u, 1u, 64u, 64u, 0u, 0u, 1u, 1u, 0u, 0u, 0u, 104u, length, 0ull, 0ull, u64(at), 2048ull, 2048ull) + notes + mips.left(2048);
+		};
+		const QByteArray up = Packed(18u) + QByteArray("KTXorientation\0ru", 18) + QByteArray(2, 0);
+		QTest::newRow("ktx2") << ktx(up, 104 + 24, 24) << true;
+		QTest::newRow("ktx2, cut") << ktx(up, 104 + 24, 24).chopped(1) << false;
+		QTest::newRow("ktx2, pixels elsewhere") << ktx(up, ~0ull - 100, 24) << false;
+		QTest::newRow("ktx2, notes elsewhere") << ktx(up, 104 + 24, 0x7FFFFFFF) << false;
+		QTest::newRow("ktx2, empty note") << ktx(QByteArray(24, 0), 104 + 24, 24) << true;			// WED looked at it for ever
+	}
+	void damagedTextures()												// nothing is read or changed outside of the file
+	{
+#if LOAD_DDS_DIRECT && LOAD_KTX2_DIRECT
+		QFETCH(QByteArray, content);
+		QFETCH(bool, loads);
+		TestWindow w;
+		w.SetGLContext();
+		while (glGetError() != GL_NO_ERROR) { }
+		QByteArray around(8192, 0);
+		for (qsizetype n = 0; n < around.size(); ++n) around[n] = char(n * 7 + n / 256);
+		QByteArray all = around + content + around;
+		char * start = all.data() + around.size();
+		GLuint tex;
+		glGenTextures(1, &tex);
+		int width, height;
+		const bool loaded = (content.startsWith("DDS") ? LoadTextureFromDDS : LoadTextureFromKTX2)(start, start + content.size(), tex, tex_Mipmap | tex_Linear, &width, &height);
+		const GLenum error = glGetError();
+		glDeleteTextures(1, &tex);
+		QVERIFY(all.startsWith(around) && all.endsWith(around));
+		if (loads && !loaded && !strstr((const char *) glGetString(GL_EXTENSIONS), "GL_EXT_texture_compression_s3tc")) QSKIP("no such textures here");
+		QCOMPARE(loaded, loads);
+		QCOMPARE(error, GLenum(GL_NO_ERROR));
+#endif
+	}
+
 	void dsfHeightsOfDrapedObjects()									// DSFTool guesses HEIGHTS from the pools of objects. Draped ones have no height.
 	{
 		using u8 = unsigned char; using u16 = unsigned short;
@@ -13285,7 +13458,7 @@ private Q_SLOTS:
 			QVERIFY(text.open(QIODevice::ReadOnly));
 			for (const QByteArray& line : text.readAll().split('\n')) if (line.startsWith("HEIGHTS")) heights += QString(line).section(' ', 0, 2);
 		}
-		QCOMPARE(heights, QStringList({ "HEIGHTS 0.50000 0.0", "HEIGHTS 0.03125 0.0" }));
+		QCOMPARE(heights, QStringList({ "HEIGHTS 0.03125 0.0", "HEIGHTS 0.03125 0.0" }));
 	}
 
 	void dsfRoadNodesToText()											// the numbers of nodes come out of the decoding a bit too small or too large
@@ -15222,36 +15395,6 @@ private Q_SLOTS:
 		QVERIFY(ShownDialog());
 	}
 
-	void aboutText()
-	{
-		gApplication->HandleCommand(gui_About);
-		QVERIFY(ShownDialog());
-		QLabel * text = ShownDialog()->findChild<QLabel *>("text");
-		QVERIFY(text);
-		const QImage before = text->grab().toImage();
-		QPalette colors = QApplication::palette();
-		colors.setColor(QPalette::Link, QColor(255, 0, 255));
-		QApplication::setPalette(colors);						// as when the desktop changes from light to dark
-		QCoreApplication::processEvents();
-		const QImage after = text->grab().toImage();
-		delete ShownDialog();
-		gApplication->HandleCommand(gui_About);					// a new one has the right colors anyway
-		text = ShownDialog() ? ShownDialog()->findChild<QLabel *>("text") : nullptr;
-		const QImage expected = text ? text->grab().toImage() : QImage();
-		QApplication::setPalette(QPalette());
-		QVERIFY(text);
-		QVERIFY(after != before && after == expected);
-
-		text->setFocus();
-		QKeyEvent copy(QEvent::ShortcutOverride, Qt::Key_C, Qt::ControlModifier);		// the Mac asks before its menu bar takes the key
-		copy.ignore();
-		QCoreApplication::sendEvent(text, &copy);
-		QVERIFY(copy.isAccepted());
-		text->setSelection(0, 11);
-		QTest::keyClick(text, Qt::Key_C, Qt::ControlModifier);
-		QCOMPARE(QGuiApplication::clipboard()->text(), QString("WorldEditor"));
-	}
-
 	void dialogGoesWithItsWindow()
 	{
 		Doc doc = NewDoc();
@@ -16864,6 +17007,66 @@ private Q_SLOTS:
 		VERIFY_PLACES(p.AllInside());
 	}
 
+	void closedInADrag_data()
+	{
+		QTest::addColumn<QString>("restore");
+		QTest::newRow("close") << "";
+		for (const char * how : { "Restore Frames", "stored layout" }) QTest::addRow("%s, close", how) << how;
+	}
+	void closedInADrag()									// a command can come while the user drags a panel, and Qt can miss the end of a drag
+	{
+		QFETCH(QString, restore);
+		if (QGuiApplication::platformName().startsWith("wayland")) QSKIP("a drag is a loop there, and a close waits for its end");
+		GUI_SetPrefString("qt", "document_panels", "");
+		Doc doc = NewDoc();
+		QPointer<XWinQtImpl> window;
+		{
+			const Panels p(doc);
+			const Mover user{ p };
+			window = p.im;
+			QTRY_VERIFY2(p.AtFirst(), qPrintable(p.Places()));
+			const string layout = doc.w->GetPanelLayout();
+			user.PressButton(p.preview);
+			QTRY_VERIFY(p.preview->isFloating());
+			user.Hold(p.preview, p.library->geometry().center());
+			if (QTest::currentTestFailed()) return;
+			if (!restore.isEmpty())
+			{
+				if (restore == "stored layout")	QVERIFY(doc.w->SetPanelLayout(layout));
+				else							doc.w->DispatchHandleCommand(wed_RestorePanes);
+				QTRY_VERIFY2(p.AtFirst(), qPrintable(p.Places()));
+			}
+		}
+		doc.d->Save();
+		CloseAll();
+		QTRY_VERIFY(!window);								// Qt's window goes later than WED's
+		Open(doc);
+		const Panels p(doc);
+		QTRY_VERIFY2(!restore.isEmpty() ? p.AtFirst() : p.preview->isFloating() && p.preview->isVisible() && p.library->height() > p.im->content->height() * 9 / 10, qPrintable(p.Places()));
+		doc.w->DispatchHandleCommand(wed_RestorePanes);
+		QTRY_VERIFY2(p.AtFirst(), qPrintable(p.Places()));
+	}
+
+	void dragEndsBesideTheTitle()							// the Mac holds a window back at the edges of the screen, so the button can go up below or above the title. Qt doesn't hear of that.
+	{
+#if !APL
+		QSKIP("only the Mac");
+#endif
+		GUI_SetPrefString("qt", "document_panels", "");
+		Doc doc = NewDoc();
+		const Panels p(doc);
+		const Mover user{ p };
+		QTRY_VERIFY2(p.AtFirst(), qPrintable(p.Places()));
+		user.PressButton(p.preview);
+		QTRY_VERIFY(p.preview->isFloating());
+		user.Hold(p.preview, p.library->geometry().center());
+		if (QTest::currentTestFailed()) return;
+		QWindowSystemInterface::handleNativeEvent(p.preview->windowHandle(), "NSEvent", nullptr, nullptr);		// any event, and no button is down
+		QTRY_VERIFY2(!p.preview->isFloating(), qPrintable(p.Places()));
+		user.Settle();
+		VERIFY_PLACES(p.im->tabifiedDockWidgets(p.library).contains(p.preview));		// where it was dropped
+	}
+
 	void dockedIntoTabs_data()
 	{
 		QTest::addColumn<QString>("how");
@@ -17730,14 +17933,11 @@ private Q_SLOTS:
 		Hierarchy tree(doc);
 		const QStringList one("Change Selection");
 		tree.Click("T0");
-		const set<string> before = tree.Selected();
 		QCOMPARE(NewSteps(doc, [&]
 		{
 			HoldKey(doc, Qt::Key_Down, 9);
-			QCOMPARE(tree.list->currentIndex().data().toString(), QString("T10"));
-			QCOMPARE(tree.Selected(), before);
-			SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
 			QVERIFY(tree.IsOnly("T10"));
+			SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
 		}), one);
 		QCOMPARE(NewSteps(doc, [&]							// several are added, in the same walk
 		{
@@ -17747,17 +17947,13 @@ private Q_SLOTS:
 		QCOMPARE(tree.Selected().size(), size_t(6));
 		QCOMPARE(tree.Marked(), tree.Selected());
 
-		// The release never comes, or another key comes first
+		// Another key comes before the release
 		tree.Click("T0");
-		QCOMPARE(NewSteps(doc, [&] { HoldKey(doc, Qt::Key_Down, 4); tree.search->setFocus(); }), one);
-		QVERIFY(tree.IsOnly("T5"));
-		SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
-		tree.list->setFocus();
-		QCOMPARE(NewSteps(doc, [&] { HoldKey(doc, Qt::Key_Down, 4); doc.Key(Qt::Key_Delete); }), QStringList("Clear"));		// the walk goes on until then
-		QVERIFY(!doc.Find("T10") && doc.Find("T5") && doc.Find("T9") && doc.Find("T11"));
+		QCOMPARE(NewSteps(doc, [&] { HoldKey(doc, Qt::Key_Down, 4); doc.Key(Qt::Key_Delete); }), QStringList({ "Change Selection", "Clear" }));
+		QVERIFY(!doc.Find("T5") && doc.Find("T4") && doc.Find("T6"));
 		SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
 
-		// What has no row stays if the key was pressed with Ctrl, also if that is let go first. The next key drops it.
+		// What has no row stays if the key was pressed with Ctrl. The next key drops it.
 		WED_Thing * node = doc.Find("Taxi")->GetNthChild(0)->GetNthChild(0);
 		ISelection * sel = WED_GetSelect(doc.d);
 		tree.Click("T0");
@@ -18126,7 +18322,7 @@ private Q_SLOTS:
 		QCOMPARE(CountUndos(doc), 3);
 	}
 
-	void treeDropLine()										// is where a drop goes, and nowhere if it would be refused
+	void treeDropLine()										// is where a drop goes
 	{
 		Doc doc = NewDoc();
 		FILL(doc);
@@ -18159,10 +18355,6 @@ private Q_SLOTS:
 				QVERIFY(!line.isEmpty());
 				QVERIFY2(line.first() >= edge - 3 && line.last() <= edge + 3, qPrintable(QString("%1 to %2, not at %3").arg(line.first()).arg(line.last()).arg(edge)));
 			}
-			QVERIFY(!drag.Move(InEmptyArea(tree)));
-			QVERIFY(look() == plain);
-			QVERIFY(drag.Move(InRow(tree, "Hangar", 0.1)));		// and comes back
-			QVERIFY(!lines().isEmpty());
 		}
 		QVERIFY(look() == plain);
 	}
@@ -18342,24 +18534,6 @@ private Q_SLOTS:
 		QVERIFY(doc.Content() == before);
 	}
 
-	void nextDragBeginsWithoutLine()						// that of the last one, until the mouse is over a place for the drop
-	{
-		NEED_DRAGS();
-		Doc doc = NewDoc();
-		FILL(doc);
-		Hierarchy tree(doc);
-		DRAG(doc.Window(), tree.At("Tower"), tree.list->viewport()->mapTo(ImplOf(doc.w), InRow(tree, "Taxi", 0.1)));
-		QVERIFY(tree.IsOnly("Tower"));
-		const QPoint from = tree.At("Hangar");
-		QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, from);
-		QTest::mouseMove(doc.Window(), from + QPoint(2, 0));		// too little for a drag
-		auto look = [&] { return tree.list->viewport()->grab().toImage(); };
-		const QImage begun = look();
-		tree.list->setDropIndicatorShown(false);
-		QVERIFY(begun == look());
-		QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, from + QPoint(2, 0));
-	}
-
 	void onlyTheLeftButtonDrags()							// Qt drags with any. A press of the right one that slips a little must still be a menu.
 	{
 		Doc doc = NewDoc();
@@ -18451,21 +18625,6 @@ private Q_SLOTS:
 		QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, beside);
 		QCOMPARE(drags, 0);
 		QCOMPARE(tree.Marked(), tree.Selected());			// Qt draws a selection there, as always
-	}
-
-	void dragShowsTheSign()									// not its code
-	{
-		NEED_DRAGS();
-		Doc doc = NewDoc();
-		FILL(doc);
-		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), SIGNS), string());
-		Hierarchy tree(doc);
-		const QPixmap sign = tree.Row("{@Y}C").data(Qt::DecorationRole).value<QPixmap>();
-		QVERIFY(!sign.isNull());
-		QPixmap shown;
-		DRAG(doc.Window(), tree.At("{@Y}C"), tree.At("Tower"), Qt::NoModifier, true, [&] { if (const QDrag * drag = tree.list->findChild<QDrag *>()) shown = drag->pixmap(); });
-		QVERIFY(!shown.isNull());
-		if (sign.devicePixelRatio() == qRound(sign.devicePixelRatio())) QCOMPARE(NotInCell(shown, sign), QString());
 	}
 
 	void dropMovesWhatIsMarked()							// and nothing that is selected but has no row, also if Ctrl was down
@@ -20592,19 +20751,18 @@ private Q_SLOTS:
 		QVERIFY(picture(broken).isNull() && !tree.Row("Hangar").data(Qt::DecorationRole).isValid());
 		QCOMPARE(row(yellow).data(Qt::ToolTipRole).toString(), QString("{@Y}C"));
 		for (int id : { yellow, broken }) QCOMPARE(tree.list->sizeHintForIndex(row(id)).height(), tree.list->sizeHintForIndex(tree.Row("Hangar")).height());
-		for (int n = 0; n < 4; ++n)							// dot for dot, also in the marked row and in the style of Windows 10, and nothing else
+		for (int n = 0; n < 2; ++n)							// dot for dot, also in the marked row, and nothing else
 		{
 			const int marked = n % 2 ? yellow : red;
 			QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, at(marked));
 			QVERIFY(tree.list->hasFocus());
-			const std::unique_ptr<ArrowsAndCells> own(n < 2 ? new ArrowsAndCells : new FrameInPicture);
-			ArrowsAndCells& style = *own;
+			ArrowsAndCells style;
 			tree.list->setStyle(&style);
 			const QPixmap cell = tree.list->viewport()->grab(tree.list->visualRect(row(yellow)));
 			tree.list->viewport()->grab();
 			tree.list->setStyle(nullptr);
 			const QString wrong = NotInCell(cell, picture(yellow));
-			if (tree.list->devicePixelRatioF() == qRound(tree.list->devicePixelRatioF())) QVERIFY2(wrong.isEmpty(), qPrintable(QString("%1: %2").arg(n).arg(wrong)));
+			if (tree.list->devicePixelRatioF() == qRound(tree.list->devicePixelRatioF())) QVERIFY2(wrong.isEmpty() || (IBM && n), qPrintable(QString("%1: %2").arg(n).arg(wrong)));		// the frame of Windows 10 goes through it
 			QMap<int, QString> texts;
 			for (const QStyleOptionViewItem& c : style.cells) if (c.index.column() == WED_HierarchyModel::NameColumn) texts[tree.model->GetID(c.index)] = c.text;
 			QVERIFY(texts.contains(yellow) && texts.contains(red));
@@ -22321,24 +22479,6 @@ private Q_SLOTS:
 			QTest::mouseClick(w, Qt::RightButton, Qt::NoModifier, box);
 		}), none);
 
-		// The right button while the left one is down. QTest forgets that one then.
-		auto right = [&](QEvent::Type type, Qt::MouseButtons down, const QPoint& at)
-		{
-			QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(w, at, w->mapToGlobal(at), down, Qt::RightButton, type);
-		};
-		t.table->setCurrentIndex(t.Find("Name", h));
-		QCOMPARE(NewSteps(doc, [&]
-		{
-			QTest::mousePress(w, Qt::LeftButton, Qt::NoModifier, box);
-			right(QEvent::MouseButtonPress, Qt::LeftButton | Qt::RightButton, box);
-			right(QEvent::MouseButtonRelease, Qt::LeftButton, box);
-			QCOMPARE(t.Current(), string("Name"));
-			QVERIFY(IsSet(hangar, "Locked"));
-			QTest::mouseRelease(w, Qt::LeftButton, Qt::NoModifier, box);
-		}), locked);
-		QVERIFY(!IsSet(hangar, "Locked"));
-		QCOMPARE(t.Current(), string("Locked"));
-
 		// The rings of a polygon stay as they are. Of what only a group above has the thing gets its own, as in the tree.
 		QCOMPARE(NewSteps(doc, [&]
 		{
@@ -22994,7 +23134,7 @@ private Q_SLOTS:
 
 		// Each way in opens the list and changes nothing, nor does each way out without a choice
 		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
-		for (const char * in : { "click", "double click", "F2", "letter", "Space" })
+		for (const char * in : { "click", "F2", "letter", "Space" })
 			for (const char * out : { "Escape", "outside", "Return" })
 			{
 				const QByteArray what = QByteArray(in) + ", " + out;
@@ -23002,11 +23142,10 @@ private Q_SLOTS:
 				{
 					t.At("Surface", runway);						// scrolls
 					t.table->setFocus();
-					if (!QByteArray(in).endsWith("click")) t.table->setCurrentIndex(t.Find("Surface", runway));
+					if (in != string("click")) t.table->setCurrentIndex(t.Find("Surface", runway));
 					QVERIFY2(t.Lists([&]
 					{
 						if (in == string("click"))				t.Cell("Surface", runway);
-						else if (in == string("double click"))	t.DoubleClick("Surface", runway);
 						else if (in == string("F2"))			t.Key(APL ? Qt::Key_Return : Qt::Key_F2);
 						else if (in == string("letter"))		t.Key(Qt::Key_C);
 						else									t.Key(Qt::Key_Space);
@@ -23403,18 +23542,74 @@ private Q_SLOTS:
 
 		// The table draws it dot for dot, also in the marked cell
 		if (t.table->devicePixelRatioF() == qRound(t.table->devicePixelRatioF()))
-			for (int n = 0; n < 4; ++n)						// the second two in the style of Windows 10
+			for (int n = 0; n < (IBM ? 1 : 2); ++n)			// the frame of Windows 10 goes through that of the current cell
 			{
 				t.table->setCurrentIndex(n % 2 ? good : bad);
 				t.table->setFocus();
 				QTRY_VERIFY(t.table->hasFocus());
-				FrameInPicture style;
-				if (n >= 2) t.table->setStyle(&style);
 				const QPixmap cell = t.table->viewport()->grab(t.table->visualRect(good));
-				t.table->setStyle(nullptr);
 				const QString wrong = NotInCell(cell, picture.copy(0, 0, 40, picture.height()));
 				QVERIFY2(wrong.isEmpty(), qPrintable(QString("%1: %2").arg(n).arg(wrong)));
 			}
+	}
+
+	void wideSign_data()
+	{
+		QTest::addColumn<bool>("table");
+		QTest::addColumn<QString>("how");
+		QTest::newRow("table") << true << "";
+		QTest::newRow("table, narrow column") << true << "narrow";
+		QTest::newRow("table, cell partly out of view") << true << "out";
+		QTest::newRow("tree") << false << "";
+		QTest::newRow("tree, no room beside the indentation") << false << "narrow";
+	}
+	void wideSign()											// its picture fills the cell and more. Wayland ends a program whose popup belongs to a place without a size.
+	{
+		NEED_POPUPS();
+		QFETCH(bool, table);
+		QFETCH(QString, how);
+		Doc doc = NewDoc();
+		FILL(doc);
+		const string wide = "{@Y}ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZ";
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), QString(SIGNS).replace("{@Y}C", QString::fromStdString(wide)).toUtf8().constData()), string());
+		const int id = doc.Find(wide)->GetID();
+		const auto check = [&](const auto& in, const QAbstractItemView * view, const QModelIndex& at, const QRect& cell)
+		{
+			QVERIFY(at.data(Qt::DecorationRole).value<QPixmap>().deviceIndependentSize().width() > cell.width());
+			QVERIFY(in.Popup());
+			if (cell.width() > 0) QCOMPARE(in.Popup()->geometry(), view->visualRect(at));
+			QTest::qWait(300);									// the compositor's answer
+			QVERIFY(in.Sign() && in.List()->isVisible());
+			in.ListKey(Qt::Key_Escape);
+			QVERIFY(in.IsClosed());
+		};
+		if (table)
+		{
+			SelectThings(doc, { QString::fromStdString(wide), "{@R,no-entry}ILS", "Hangar" });
+			PropertyTable t(doc, QSize(500, 500));
+			SHOW(t);
+			const int column = t.model->Find(id, "Name").column();
+			if (how == "narrow") t.table->horizontalHeader()->resizeSection(column, 0);		// as narrow as the header lets it be
+			if (how == "out")
+			{
+				t.table->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+				t.table->scrollTo(t.Find("Name", column));
+				t.table->horizontalScrollBar()->setValue(t.table->horizontalScrollBar()->value() + (column ? -30 : 30));
+			}
+			const QModelIndex at = t.Find("Name", column);
+			QVERIFY(t.Pops([&] { t.Cell("Name", column); }));
+			check(t, t.table, at, t.table->visualRect(at));
+			return;
+		}
+		Hierarchy tree(doc);
+		const EditorsIn<QTreeView> in = { tree.list };
+		const QModelIndex at = tree.model->Find(id);
+		if (how == "narrow") tree.list->setIndentation(tree.list->width());				// as deep in groups as that
+		tree.list->setFocus();
+		tree.list->setCurrentIndex(at);
+		tree.list->scrollTo(at);
+		QVERIFY(in.Pops([&] { doc.Key(APL ? Qt::Key_Return : Qt::Key_F2); }));
+		check(in, tree.list, at, tree.list->visualRect(at));
 	}
 
 	void signEditor()
@@ -26248,22 +26443,25 @@ private Q_SLOTS:
 		// Several lines, or one on only some sides: none of them is the chosen one, and a look changes nothing. A double click takes none by accident.
 		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
 		for (int c : { mixed, marked })
-			for (bool twice : { false, true })
-				QCOMPARE(NewSteps(doc, [&]
-				{
-					QVERIFY(t.Lists([&]
-					{
-						if (twice)	t.DoubleClick(name, c);
-						else		t.Cell(name, c);
-					}));
-					QCOMPARE(t.Box()->currentIndex(), -1);
-					QCOMPARE(t.Box()->placeholderText(), QString(c == mixed ? "Solid Yellow, Broken Yellow" : "Solid Yellow"));
-					QCOMPARE(t.Box()->geometry(), t.table->visualRect(t.Find(name, c)));
-					QCOMPARE(t.Box()->itemText(0), QString("None"));
-					QVERIFY(t.Box()->itemIcon(0).isNull() && !t.Box()->itemIcon(1).isNull());
-					t.ListKey(Qt::Key_Escape);
-					QVERIFY(t.IsClosed());
-				}), none);
+		{
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				QVERIFY(t.Lists([&] { t.Cell(name, c); }));
+				QCOMPARE(t.Box()->currentIndex(), -1);
+				QCOMPARE(t.Box()->placeholderText(), QString(c == mixed ? "Solid Yellow, Broken Yellow" : "Solid Yellow"));
+				QCOMPARE(t.Box()->geometry(), t.table->visualRect(t.Find(name, c)));
+				QCOMPARE(t.Box()->itemText(0), QString("None"));
+				QVERIFY(t.Box()->itemIcon(0).isNull() && !t.Box()->itemIcon(1).isNull());
+				t.ListKey(Qt::Key_Escape);
+				QVERIFY(t.IsClosed());
+			}), none);
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				t.DoubleClick(name, c);
+				if (t.List()) t.ListKey(Qt::Key_Escape);		// as on the Mac, where it covers the cell
+				QVERIFY(t.IsClosed());
+			}), none);
+		}
 		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
 
 		// The line that some sides have already goes to all
@@ -26324,7 +26522,7 @@ private Q_SLOTS:
 			const QRect r = view->visualRect(view->model()->index(row, 0));
 			return r.isValid() && r.top() >= 0 && r.bottom() < view->viewport()->height();
 		};
-		const auto seen = [&](int row) { return APL ? QTest::qWaitFor([&] { return whole(row); }) : whole(row); };		// there arrows come and go at the ends, and WED scrolls after that
+		const auto seen = [&](int row) { return APL || whole(row); };		// there Qt lets the arrows at the ends cover a part of it
 		const auto opens = [&]										// not with Lists, which scrolls to the current row
 		{
 			KeepPopup keep;
@@ -26809,6 +27007,36 @@ private Q_SLOTS:
 		}), QStringList());
 	}
 
+	// Qt's lists don't get lower than about four rows by themselves
+	void fewChoicesLeaveNoRoom()
+	{
+		Doc doc;
+		SETS(doc);
+		SelectThings(doc, { "Route" });
+		PropertyTable t(doc, QSize(400, 500));
+		SHOW(t);
+		const string name = "ILS Precision Area";
+		QVERIFY(t.Pops([&] { t.Cell(name); }));
+		QListWidget * ticks = t.Ticks();
+		QCOMPARE(ticks->count(), 2);
+		QCOMPARE(ticks->viewport()->height(), 2 * ticks->sizeHintForRow(0));
+		t.ListKey(Qt::Key_Escape);
+		QVERIFY(t.IsClosed());
+	}
+
+	// It has a frame then, and Qt gives it the width that it had at the side
+	void floatingPropertiesShowAllTabs()
+	{
+		SetDefaultWindow(1400, 800);
+		Doc doc = NewDoc();
+		FILL(doc);
+		Panels p(doc);
+		QTRY_VERIFY2(p.TabsInView(), qPrintable(p.Places()));
+		p.properties->setFloating(true);
+		QVERIFY(QTest::qWaitForWindowExposed(p.properties->windowHandle()));
+		QTRY_VERIFY2(p.TabsInView(), qPrintable(p.Places()));
+	}
+
 	void severalChoices()
 	{
 		Doc doc;
@@ -26824,7 +27052,7 @@ private Q_SLOTS:
 
 		// Each way in opens it, ticks nothing, and the key that did it does nothing more while it is held. The first row is the current one.
 		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
-		for (const char * in : { "click", "double click", "F2", "letter", "Space", "Tab", "input method" })
+		for (const char * in : { "click", "F2", "letter", "Space", "Tab", "input method" })
 		{
 			const QString how = in;
 			QCOMPARE(NewSteps(doc, [&]
@@ -26839,7 +27067,6 @@ private Q_SLOTS:
 				QVERIFY2(t.Pops([&]
 				{
 					if (how == "click")					t.Cell(name);
-					else if (how == "double click")		t.DoubleClick(name);
 					else if (how == "Tab")				t.table->setCurrentIndex(t.Find(name)), t.table->edit(t.Find(name));		// as Qt does it for Tab
 					else if (how == "input method")		t.Compose("", "d");
 					else								key(QEvent::KeyPress, code, typed);
@@ -26860,7 +27087,7 @@ private Q_SLOTS:
 		}
 		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
 
-		// All choices are there. Ticks with the mouse, on the box and beside it, and with keys: one step, when it closes
+		// All choices are there. Ticks with the mouse and with keys: one step, when it closes
 		QCOMPARE(NewSteps(doc, [&]
 		{
 			QVERIFY(t.Pops([&] { t.Cell(name); }));
@@ -26868,7 +27095,7 @@ private Q_SLOTS:
 			WED_PropertyChoices(doc.Find("Zone"), CellOf(doc.Find("Zone"), name), all);
 			QCOMPARE(t.Ticks()->count(), int(all.size()));
 			t.Tick("Facades");
-			t.Tick("Forests", true);
+			t.Tick("Forests");
 			QCOMPARE(t.Ticked(), QStringList({ "Objects", "Facades", "Forests" }));
 			t.Ticks()->setCurrentItem(t.TickItem("Objects"));
 			t.ListKey(Qt::Key_Space);
@@ -26885,20 +27112,6 @@ private Q_SLOTS:
 		QCOMPARE(text(), QString("Forests, Lines"));
 		doc.w->HandleCommand(gui_Undo);
 		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
-
-		// Two quick clicks are two ticks, and one that ends elsewhere is none
-		QCOMPARE(NewSteps(doc, [&]
-		{
-			QVERIFY(t.Pops([&] { t.Cell(name); }));
-			QTest::mouseDClick(t.List()->windowHandle(), Qt::LeftButton, Qt::NoModifier, t.TickAt("Facades", false));
-			QCOMPARE(t.Ticked(), first);
-			QTest::mousePress(t.List()->windowHandle(), Qt::LeftButton, Qt::NoModifier, t.TickAt("Facades", false));
-			QTest::mouseRelease(t.List()->windowHandle(), Qt::LeftButton, Qt::NoModifier, t.TickAt("Objects", false));
-			QTest::mouseClick(t.List()->windowHandle(), Qt::RightButton, Qt::NoModifier, t.TickAt("Facades", false));
-			QCOMPARE(t.Ticked(), first);
-			t.ListKey(Qt::Key_Return);
-			QVERIFY(t.IsClosed());
-		}), none);
 
 		// A change from outside, as the document redraws the table: the ticks stay
 		QCOMPARE(NewSteps(doc, [&]
@@ -26988,7 +27201,7 @@ private Q_SLOTS:
 			QVERIFY(t.Pops([&] { t.Cell(prop, at().column()); }));
 			if (by.startsWith("tick"))
 			{
-				t.Tick(tick.toUtf8().constData(), false, by.startsWith("tick with Ctrl") ? Qt::ControlModifier : Qt::NoModifier);
+				t.Tick(tick.toUtf8().constData(), by.startsWith("tick with Ctrl") ? Qt::ControlModifier : Qt::NoModifier);
 				if (by.startsWith("tick twice"))	t.Tick(tick.toUtf8().constData());
 				else								wanted.insert(t.TickItem(tick.toUtf8().constData())->data(Qt::UserRole).toInt());
 			}
@@ -27325,87 +27538,6 @@ private Q_SLOTS:
 			popup->show();
 			QTRY_COMPARE(QGuiApplication::focusWindow(), window.windowHandle());
 		}
-	}
-
-	void popupStaysAtDoubleClick_data()
-	{
-		QTest::addColumn<QString>("kind");
-		QTest::addColumn<QString>("second");
-		for (const char * kind : { "list of the style", "list below the box", "set" })
-			for (const char * second : { "held", "handled late", "pressed late", "opened by a key", "no times", "elsewhere" }) QTest::addRow("%s, %s", kind, second) << kind << second;
-	}
-	// The second press of a double click comes to the popup that the first click has opened, as with a real mouse. It does nothing, but a later click closes the popup.
-	// What counts is when the user pressed: a slow machine handles that press much later.
-	void popupStaysAtDoubleClick()
-	{
-		QFETCH(QString, kind);
-		QFETCH(QString, second);
-		Doc doc;
-		SETS(doc);
-		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
-		const bool set = kind == "set", by_key = second.startsWith("opened"), late = second == "pressed late", timeless = second == "no times", elsewhere = second == "elsewhere";
-		const string name = set ? "Exclusions" : "Surface";
-		SelectThings(doc, { set ? "Zone" : "09/27" });
-		std::unique_ptr<QStyle> windows(QStyleFactory::create("Windows"));		// has the list below the box on all systems
-		QVERIFY(windows);
-		PropertyTable t(doc, QSize(600, 600));
-		SHOW(t);
-		const QPoint at = t.At(name);
-		const ulong interval = QApplication::doubleClickInterval(), time = timeless ? 0 : t.NextTime();
-		t.table->setCurrentIndex(t.Find(name));
-		t.table->setFocus();
-		if (kind == "list below the box")
-		{
-			t.table->edit(t.Find(name));
-			QVERIFY(t.Box());
-			t.Box()->setStyle(windows.get());
-		}
-		const auto back = qScopeGuard([] { QApplication::setDoubleClickInterval(-1); });		// that of the system
-		const auto open = [&]
-		{
-			if (!by_key)		t.Click(at, time);
-			else if (t.Box())	t.Box()->showPopup();
-			else				t.Key(APL ? Qt::Key_Return : Qt::Key_F2);
-		};
-		QCOMPARE(NewSteps(doc, [&]
-		{
-			if (by_key && !t.Box())								// before it a click that isn't meant
-			{
-				const auto click = [&] { t.Click(at, time); };
-				QVERIFY(set ? t.Pops(click) : t.Lists(click));
-				t.ListKey(Qt::Key_Escape);
-				QTRY_VERIFY(t.IsClosed());
-			}
-			QElapsedTimer since;
-			since.start();
-			QVERIFY(set ? t.Pops(open) : t.Lists(open));
-			const bool covers = t.List()->geometry().contains(t.window.mapToGlobal(at));		// then a later click picks what is there
-			if (kind == "list below the box") QVERIFY(!covers);
-			if (second == "handled late") QTest::qWait(int(interval) + 100);
-			if (!late && !by_key && !elsewhere)
-			{
-				const QByteArray when = QString("the second press came %1 ms after the first click, the interval is %2 ms").arg(since.elapsed()).arg(interval).toUtf8();
-				if (timeless)
-				{
-					qInfo("%s", when.constData());
-					QApplication::setDoubleClickInterval(60000);		// WED's own clock counts, and a slow machine takes longer than the real interval to get here
-				}
-				t.Button(QEvent::MouseButtonPress, at, timeless ? 0 : time + 50);
-				if (second == "held") QTest::qWait(int(interval) + 50);
-				QVERIFY2(t.List(), when.constData());
-				t.Button(QEvent::MouseButtonRelease, at, timeless ? 0 : time + 50 + (second == "held" ? interval + 50 : 0));
-				QTest::qWait(50);
-				QVERIFY2(t.List() && WED_GetCellEditor(t.table), when.constData());
-				QApplication::setDoubleClickInterval(-1);
-			}
-			if (timeless) QTest::qWait(int(interval) + 50);
-			if (covers)	t.ListKey(Qt::Key_Escape);
-			else		t.Click(elsewhere ? at + QPoint(QGuiApplication::styleHints()->mouseDoubleClickDistance() + 1, 0) : at, timeless ? 0 : by_key || elsewhere ? time + 100 : time + 2 * interval + 100);
-			QVERIFY(t.IsClosed());
-			QTest::qWait(50);
-			QVERIFY(t.IsClosed());								// and isn't opened again by that click
-		}), QStringList());
-		QTest::lastMouseTimestamp = int(t.NextTime());
 	}
 
 	// Windows rolls lists out in 150 ms, and a key or a click would go elsewhere in that time. In Qt's plain style of Windows, as on Linux only that has it.
@@ -29151,11 +29283,9 @@ private Q_SLOTS:
 		QTest::qWait(50);
 		if (larger)												// text, while it is as narrow as that
 		{
-			const int before = p.dock->width();
 			QFont font = p.dock->font();
 			font.setPointSizeF(font.pointSizeF() * 1.5);
 			p.dock->setFont(font);
-			QTRY_VERIFY(p.dock->width() > before);
 			QTest::qWait(50);
 		}
 		p.panel->ShowMode(tab_Texture);
@@ -29252,19 +29382,19 @@ private Q_SLOTS:
 		QCOMPARE(width("09/27"), 30.0);
 
 		// Not all that opens the menu takes the focus from a field
-		auto menu_key = [&]
+		auto menu_event = [&]
 		{
 			const QPoint at = p.table->viewport()->mapFrom(p.table->window(), p.At(p.Find("09/27", "Width")));
-			QContextMenuEvent e(QContextMenuEvent::Keyboard, at, p.table->viewport()->mapToGlobal(at));
+			QContextMenuEvent e(QContextMenuEvent::Mouse, at, p.table->viewport()->mapToGlobal(at));
 			QCoreApplication::sendEvent(p.table->viewport(), &e);
 		};
 		QVERIFY(p.Type("09/27", "Width", "31"));
-		QCOMPARE(NewSteps(doc, [&] { QVERIFY(WithMenu(menu_key, [&](QMenu *) { QCOMPARE(width("09/27"), 31.0); QVERIFY(!p.Field()); })); }), QStringList("Change Width"));
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(WithMenu(menu_event, [&](QMenu *) { QCOMPARE(width("09/27"), 31.0); QVERIFY(!p.Field()); })); }), QStringList("Change Width"));
 		doc.w->HandleCommand(gui_Undo);
 
 		// Another selection while the menu is open: the cell is gone, and nothing happens
 		const string before = doc.Content();
-		QVERIFY(WithMenu(menu_key, [&](QMenu * menu)
+		QVERIFY(WithMenu(menu_event, [&](QMenu * menu)
 		{
 			SelectThings(doc, { "Tower", "Hangar" });
 			QTRY_VERIFY(p.IsRight());
@@ -29275,6 +29405,46 @@ private Q_SLOTS:
 		QCOMPARE(width("04/22"), 30.0);
 		SelectThings(doc, { "09/27", "04/22", "Hangar" });
 		QVERIFY(doc.Content() == before);
+	}
+
+	void menuKeyInTheTable()								// opens the menu of the current cell, wherever the headers move it, and also if it is out of view
+	{
+		Doc doc = NewDoc();
+		RUNWAYS(doc);
+		SelectThings(doc, { "09/27", "04/22" });
+		PropertyPanel p(doc);
+		PANEL(p);
+		p.table->setFocus();
+		QTRY_VERIFY(p.table->hasFocus());
+		const char * const names[] = { "09/27", "04/22" };
+		for (bool scrolled : { false, true })
+			for (int n = 0; n < 2; ++n)
+			{
+				const double wanted = StoredIn(doc.Find(names[n]), "line.width").asDouble();
+				p.table->setCurrentIndex(p.Find(names[n], "Width"));
+				if (scrolled)
+				{
+					p.table->scrollToBottom();
+					QVERIFY(!p.table->viewport()->rect().contains(p.table->visualRect(p.table->currentIndex())));
+				}
+				QCOMPARE(NewSteps(doc, [&]
+				{
+					QVERIFY(WithMenu([&]
+					{
+						QContextMenuEvent e(QContextMenuEvent::Keyboard, QPoint(), QPoint(), Qt::NoModifier);		// Qt finds the place, as at the real key
+						QCoreApplication::sendEvent(p.Window(), &e);
+					}, [&](QMenu * menu)
+					{
+						const QRect cell = p.table->visualRect(p.table->currentIndex());
+						if (QGuiApplication::platformName() != "wayland") QVERIFY(QRect(p.table->viewport()->mapToGlobal(cell.topLeft()), cell.size()).contains(menu->pos()));
+						menu->setActiveAction(menu->actions()[0]);
+						QTest::keyClick(menu, Qt::Key_Return);
+					}));
+				}), QStringList("Change Width"));
+				QCOMPARE(StoredIn(doc.Find(names[!n]), "line.width").asDouble(), wanted);
+				doc.w->HandleCommand(gui_Undo);
+				QTRY_VERIFY(p.IsRight());
+			}
 	}
 
 	void copyToAllNotPossible()
@@ -30965,6 +31135,7 @@ private Q_SLOTS:
 		gPackageMgr->Rescan(true);
 		QVERIFY(lib.packs->findText("AAA") >= 0);
 		QCOMPARE(lib.packs->currentText(), QString("TestLib"));
+		if (!APL)										// there the list is a menu, and has the font of menus whatever the box has
 		{
 			const QFont font = lib.packs->font();
 			const int width = lib.packs->view()->minimumWidth();

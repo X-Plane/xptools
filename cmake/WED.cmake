@@ -382,8 +382,6 @@ set (WED_SOURCES
 	src/WEDProperties/WED_PropertyModel.qt.h
 	src/WEDProperties/WED_PropertyPanel.h
 	src/WEDProperties/WED_PropertyPanel.qt.cpp
-	src/WEDProperties/WED_SecondClick.qt.cpp
-	src/WEDProperties/WED_SecondClick.qt.h
 	src/WEDWindows/WED_AboutDialog.h
 	src/WEDWindows/WED_AboutDialog.qt.cpp
 	src/WEDWindows/WED_DialogUtils.qt.cpp

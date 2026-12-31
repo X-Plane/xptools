@@ -148,7 +148,7 @@ int FILE_hard_link(const char * path, const char * new_name);
 // Only to a new file. It has the permissions of the first one, and is on the disk.
 int FILE_copy_file(const char * path, const char * new_path);
 
-// Mac and Linux: mode, access list, group, and owner if we may; on the Mac the extended attributes too. Windows: the file's own access list, if it has one.
+// Mac and Linux: mode, group, and owner if we may; on the Mac the access list and the extended attributes too. Windows: the file's own access list, if it has one.
 // What can't be copied is left as it is, but then the group gets no more than everybody.
 void FILE_copy_permissions(const char * from, const char * to);
 // The attribute of Windows, which keeps a file from being replaced. Returns whether it was set. Does nothing on other systems.

@@ -130,6 +130,8 @@ Lat/lon is `% 012.8lf`. In `GATEWAY_IMPORT_MODE` builds only, it is `%.7lf` (`LL
   (`allTilesDone`), also by an `Assert` that throws, it deletes nothing, and `export/last` names those DSFs too. Only an export into the package itself does this: `DSF_Export` compares its path with
   `LookupPath("")` as text, and leaves files and pref alone for any other folder, such as the temporary one of
   the Gateway upload. (Until 2026-12-26 an upload deleted the DSFs of the user's other airports.)
+  The document can come from anybody, so only names of the form `+40-080/+42-071.dsf` are taken from the pref (with `\` turned into `/`, as WED 2.5.2 on Windows wrote that), and nothing is deleted if `Earth nav data` or the folder in it is a symlink (decision 355). Until 2026-12-31
+  a name such as `../../X/earth.wed.xml` deleted that file.
 - **Parameter encodings that the importer must mirror**:
   - Draped polygon heading: `encode_heading` → `whole_deg + 360*(int)(128*frac)`, which gives
     1/128° resolution. Flatten polygons (`WED_LibraryMgr::CheckFlattenPolygon`) take the raw heading
@@ -359,7 +361,7 @@ The import knows no panes: it gives back the IDs of the groups it has made, and 
   became corners, as their control points are known by level 1. `dsfFusedNumbers` in `WEDQtTest.cpp` calculates such values on every system.
 - **An item with a number that can't be right is left out whole** (decision 205): objects, roads, polygons and exclusion zones. That is NaN, a place that isn't on the earth, a heading beyond a million degrees (others are reduced to 0 to 360), a height beyond 100 km,
   a texture coordinate beyond 65535, a level or node that a DSF can't hold, a road's subtype beyond 255: `dsf_Cmd_SetRoadSubtype8` is the only command for it, and DSFLib's writer asserts above that. The checks are written so that NaN fails them (`InRange`). A wall is the exception, see above.
-- **A line of the text with a known command, but missing or bad numbers,** comes to `DSF_Importer::UnusedLine`. It counts an object directly. For roads and polygons it calls the function for that command with NaN, so the whole item is left out and counted like any other.
+- **A line of the text with a known command, but missing or bad numbers,** comes to `DSF_Importer::UnusedLine`, which logs it. The log has no line numbers or places of what is left out. It counts an object directly. For roads and polygons it calls the function for that command with NaN, so the whole item is left out and counted like any other.
   Not told: lines of base meshes, `FILTER`, and definitions without a name, which shift the numbers of those behind them.
 - **A road gets both ends before its first side.** `SetSideBezier` calls `WED_GISEdge::RebuildCache`, which reads both sources; the second was added with the last side until 2026-12-29, so it read past the end of the list for each road with an earlier curve.
 - **Groups such as "Facades" that the import has made,** and in which nothing is left, are deleted in `EndFile`.

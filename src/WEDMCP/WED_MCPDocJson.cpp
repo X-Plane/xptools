@@ -66,6 +66,12 @@ static string	prop_key(WED_PropertyItem * item, bool display = false)
 	return key;
 }
 
+static Json::Value	enum_to_json(int value)						// null for one that WED has no name for, as from a newer version
+{
+	const char * name = ENUM_Desc(value);
+	return name ? Json::Value(name) : Json::Value();
+}
+
 static Json::Value	value_to_json(const PropertyInfo_t& info, const PropertyVal_t& val, bool file_precision)
 {
 	switch(info.prop_kind) {
@@ -86,12 +92,12 @@ static Json::Value	value_to_json(const PropertyInfo_t& info, const PropertyVal_t
 	case prop_TaxiSign:
 		return Json::Value(val.string_val);
 	case prop_Enum:
-		return Json::Value(ENUM_Desc(val.int_val));
+		return enum_to_json(val.int_val);
 	case prop_EnumSet:
 		{
 			Json::Value a(Json::arrayValue);
 			for(set<int>::const_iterator e = val.set_val.begin(); e != val.set_val.end(); ++e)
-				a.append(ENUM_Desc(*e));
+				a.append(enum_to_json(*e));
 			return a;
 		}
 	default:

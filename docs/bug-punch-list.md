@@ -49,7 +49,7 @@ See [wed-object-model.md](knowledge/wed-object-model.md#format-compatibility-rul
 ### A choice that WED has no name for (-1) is still unsafe outside of Save
 From source, 2026-12-29. `Save` leaves such a value out and tells the user (decision 203). What is left:
 - a `WED_PropIntEnumBitfield` with such a member writes -1 (`ENUM_ExportSet`), which reads back as all members, and the user is only told after it has been read back;
-- `WED_AirportNode::GetResource`, `WED_TaxiRoute::GetNthProperty` (runway) and `WED_MCPDocJson.cpp` use the NULL of `ENUM_Desc(-1)`.
+- `WED_AirportNode::GetResource` and `WED_TaxiRoute::GetNthProperty` (runway) use the NULL of `ENUM_Desc(-1)`.
 No import is known that puts -1 into a bitfield: the XML reader and apt.dat import filter it.
 See [wed-object-model.md](knowledge/wed-object-model.md#format-compatibility-rules-non-obvious).
 
@@ -114,22 +114,15 @@ Since `fc875f39f` this path no longer calls `MakeMipmapStackFromImage`; `WriteBi
 with a null filter walks off the end.
 See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md#dds-writing-writebitmaptodds_mt).
 
-### PNG with tRNS overflows when loaded indexed
-Paletted/gray PNG + tRNS chunk loaded with `leaveIndexed = true` (used for all UI resources)
-overflows its buffer.
-See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md).
+### KTX2: only the largest mipmap is loaded
+From source, 2026-12-31. The file has the smallest level first, but `LoadTextureFromKTX2` (`TexUtils.cpp`) reads on behind the largest one, where the file ends. It should use the index of levels. Such a texture has no
+mipmaps in WED; before 2026-12-31 what lay behind the file in the memory was taken for them.
+See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md#the-direct-ddsktx2-gpu-path-has-its-own-rules).
 
 ### BMP loader ignores `dataOffset`
 V5-header BMPs (both `test/img_reading/stbarts_*.bmp`) misload: 32-bit rejected, 24-bit shifted
 by 28 px.
 See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md).
-
-### CMYK JPEG overflows the row buffer
-See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md).
-
-### DDS mip bounds check removed
-`5acc062ec` removed the check; a truncated DDS reads past the buffer.
-See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md#the-direct-ddsktx2-gpu-path-has-its-own-rules).
 
 ### 16-bit float TIFFs fail to load
 `TIFFReadRGBAImage` rejects float samples (fixture `test/img_reading/stbarts_rgba16float_lzw.tif`).
@@ -269,7 +262,7 @@ Fix direction: start with `ter_setMSL`, and read an old "1" as "set_MSL". That n
 - Windows, by reading: `FILE_get_file_meta_data` can't tell the size of a file above 2 GB. A damaged one of that size that the user has repaired is kept as `.damaged` once more.
 - If another program holds the backup all the time, each save on Windows waits for it for a second.
 - Tried on Windows only, on NTFS and a share of the same PC: no FAT stick, no real network folder. The code for Mac and Linux was only checked by a compiler with stand-ins for the system's headers.
-  Lost answers of a network folder were only tried with a hook. Access lists (Linux, Mac), `F_FULLFSYNC` and `_DELETE_OK` (Mac) have never run. A folder with the sticky bit has no test, as that needs a second user.
+  Lost answers of a network folder were only tried with a hook. Access lists on the Mac, `F_FULLFSYNC` and `_DELETE_OK` (Mac) have never run. A folder with the sticky bit has no test, as that needs a second user.
 
 See [wed-object-model.md → Persistence](knowledge/wed-object-model.md#persistence-earthwedxml).
 
@@ -412,12 +405,13 @@ Fix direction: `WED_HierarchyPanel::Reveal` once more when the tree is shown, if
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel).
 
 ### Text tables share their double-click state
-The last click in `GUI_TextTable::CellMouseDown` is a function static shared by every text table.
+The last click in `GUI_TextTable::CellMouseDown` is a function static shared by every text table. Only the options of the map's tools are such tables now,
+so it takes two quick clicks in two document windows. Goes away when these options are Qt widgets.
 See [gui-framework.md](knowledge/gui-framework.md).
 
 ### Table cell-edit trap holds raw pointers
 Tables in the window root's `mTrap` set are removed only by their own `TrapNotify`; deleting a
-table mid-edit leaves a dangling pointer for the next click.
+table mid-edit leaves a dangling pointer for the next click. That concerns the options of the map's tools only, which live as long as their window. Goes away with them.
 See [gui-framework.md](knowledge/gui-framework.md#table-editing-lifetime-gui_table--gui_texttable).
 
 ### File cache serves truncated downloads as valid
@@ -617,8 +611,8 @@ See [gui-framework.md](knowledge/gui-framework.md#modeless-qt-dialogs-wed_showdi
 ### Large documents: each redraw of the map walks all objects three times
 Measured with 50 000 objects, 2026-12-27: a click, or anything else that redraws the window, takes about 50 ms, of which 95 % is `WED_Map::Draw`.
 `DrawVisFor` and `DrawStrFor` (`src/WEDMap/WED_Map.cpp`) walk the whole tree for each layer that wants it, so three times, and half of the time is
-`dynamic_cast`. Culling only comes at each object. Selecting all 50 000 rows with Shift+End took 0.7 to 1 s: about as much for the map with its handles as for the six
-tables of properties of that time. Now there is one, and it looks at each property of each selected object once (`WED_PropertyModel::Fill`). That hasn't been measured here again.
+`dynamic_cast`. Culling only comes at each object. With Los Angeles from the Gateway (72 251 objects, 2026-12-31) selecting 22 386 of them takes
+0.43 to 0.50 s of CPU, all with the map, and 0.64 to 0.75 s in the WED with six tables.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md).
 
 ### XGrinder: long converter output overflows the message buffer
@@ -716,12 +710,13 @@ WED target.
 
 ### Wire up the Texture tab's (WEDTCE) keys, commands and view persistence
 `WED_TextureEditor` has no keys for its tools ('v' and 'e' were planned), no menu commands, and forgets zoom and place when
-the document is closed. The code for that in the old pane was never called, and is gone with it.
+the document is closed. The code for that in the old pane (`tce/*` in the prefs) was never called, and is gone with it. After zooming, nothing brings the whole texture back but selecting
+something else or closing the document: with the panel in a larger place it stays as small as it was. A "fit" command would do.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#wedtce-where-it-really-differs-from-wedmap).
 
 ### GUI → WED layering violations
 `GUI/GUI_TextTable.cpp` includes `WED_UIDefs.h`, `WED_ToolUtils.h`, `WED_Sign_Editor.h`,
-`WED_Line_Selector.h`, `WED_Road_Selector.h`. Move the WED-specific editors/theming to the WED side (principle 8).
+`WED_Line_Selector.h`, `WED_Road_Selector.h`. Only the options of the map's tools need them still. Move the WED-specific editors/theming to the WED side (principle 8).
 See [wed-design-principles.md](knowledge/wed-design-principles.md#8-wed-is-strictly-layered-on-top-of-gui).
 
 ### Reverse and Rotate work twice if a polygon and its ring are both selected
