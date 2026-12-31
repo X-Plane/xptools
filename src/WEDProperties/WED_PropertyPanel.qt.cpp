@@ -150,7 +150,9 @@ WED_PropertyPanel::~WED_PropertyPanel()
 
 int		WED_PropertyPanel::WantedWidth(void) const
 {
-	return mWidgets->box ? mWidgets->box->sizeHint().width() : 0;
+	if (!mWidgets->box) return 0;
+	// A panel that floats has a frame round it, and Qt gives it the width that it had at the side
+	return mWidgets->box->sizeHint().width() + 2 * mWidgets->box->style()->pixelMetric(QStyle::PM_DockWidgetFrameWidth);
 }
 
 void	WED_PropertyPanel::EndEdit(bool save)

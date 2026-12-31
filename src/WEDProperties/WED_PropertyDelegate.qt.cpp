@@ -358,6 +358,7 @@ public:
 		setSizeAdjustPolicy(AdjustToContents);
 		setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 	}
+	QSize	minimumSizeHint(void) const override	{ return QListWidget::minimumSizeHint().boundedTo(sizeHint()); }	// Qt's is about four rows high, also for two
 protected:
 	void	mouseDoubleClickEvent(QMouseEvent * e) override		{ mousePressEvent(e); }
 };

@@ -2142,7 +2142,7 @@ struct Panels {
 		for (QDockWidget * d : All()) all += QString(", %1 %2%3").arg(d->objectName(), QTest::toString(d->geometry()), d->isVisible() ? "" : " hidden");
 		return all;
 	}
-	int			Wanted(void) const	{ return properties->widget()->sizeHint().width(); }
+	int			Wanted(void) const	{ return properties->widget()->sizeHint().width() + 2 * properties->style()->pixelMetric(QStyle::PM_DockWidgetFrameWidth); }
 	bool		TabsInView(void) const						// all seven, without the arrows
 	{
 		const QTabBar * tabs = properties->widget()->findChild<QTabBar *>("mode");
@@ -25280,6 +25280,36 @@ private Q_SLOTS:
 				QVERIFY(!t.List() && !WED_GetCellEditor(t.table));
 			}
 		}), QStringList());
+	}
+
+	// Qt's lists don't get lower than about four rows by themselves
+	void fewChoicesLeaveNoRoom()
+	{
+		Doc doc;
+		SETS(doc);
+		SelectThings(doc, { "Route" });
+		PropertyTable t(doc, QSize(400, 500));
+		SHOW(t);
+		const string name = "ILS Precision Area";
+		QVERIFY(t.Pops([&] { t.Cell(name); }));
+		QListWidget * ticks = t.Ticks();
+		QCOMPARE(ticks->count(), 2);
+		QCOMPARE(ticks->viewport()->height(), 2 * ticks->sizeHintForRow(0));
+		t.ListKey(Qt::Key_Escape);
+		QVERIFY(t.IsClosed());
+	}
+
+	// It has a frame then, and Qt gives it the width that it had at the side
+	void floatingPropertiesShowAllTabs()
+	{
+		SetDefaultWindow(1400, 800);
+		Doc doc = NewDoc();
+		FILL(doc);
+		Panels p(doc);
+		QTRY_VERIFY2(p.TabsInView(), qPrintable(p.Places()));
+		p.properties->setFloating(true);
+		QVERIFY(QTest::qWaitForWindowExposed(p.properties->windowHandle()));
+		QTRY_VERIFY2(p.TabsInView(), qPrintable(p.Places()));
 	}
 
 	void severalChoices()
