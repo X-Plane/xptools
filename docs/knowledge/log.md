@@ -461,3 +461,4 @@
 2026-12-31 | fix | The buttons that tilt the map can be seen on any map in the Mac's dark look → wed-map-and-tce.md
 2026-12-31 | update | The current tool has the colors of a selection, also while its window isn't active (decision 401) → wed-map-and-tce.md
 2026-12-31 | update | What only WED's own controls needed is gone from `GUI_Pane`, `GUI_Window`, `XWin`, `GUI_Clipboard` and the drawing functions: popups, the click trap, drags, tool tips, cursors, IDs, `Enable`; `map_tools.png` has only the half that is used → gui-framework.md, wed-map-and-tce.md, wed-mcp.md, wed-ui-panes.md
+2026-12-31 | fix | The view of the map stays the same with save, close and open, at every zoom; one of the whole world doubled its width each time. Prefs of older versions that are wider than the world show the world → wed-map-and-tce.md, decision 450, punch list

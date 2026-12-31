@@ -2522,6 +2522,13 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **Not chosen:** to ask before, or to wait for the answer. Then the ID could still be stored, but it is another dialog in the way of a logout; that is for the maintainer to decide.
 - **Reverse:** `WED_TellCutUploads`.
 
+## 450. The map fits its stored area to the window until the user moves the view (2026-12-31, view of the whole world)
+
+- **Question:** a document window gets its real size only after it has read the stored view: when the panels are laid out, and later still if it is maximized. The scale was then the one for another size. When does the map take the stored area for good?
+- **Choice:** at each new size it shows that area again, until anything else changes the view (zoom, pan, a command). The texture editor does the same. No event says reliably that the last size has come.
+- **What it costs:** who makes the window higher or lower before the first zoom or pan gets a larger or smaller scale, not more or less of the map. The width of the panels doesn't matter, as the height decides.
+- **Reverse:** `WED_Map::ShowStoredArea` and `SetBounds`.
+
 ## 430. The tools are two columns beside the map, their options a bar across the window (2026-12-31, part 10; written down in task 12)
 
 - **Question:** where do the tool buttons and the options go, now that they are widgets?

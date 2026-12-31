@@ -53,6 +53,10 @@ public:
 	virtual void		SetBounds(int x1, int y1, int x2, int y2);
 	virtual void		SetBounds(int inBounds[4]);
 
+			// Shows an area from a file, but never more than the whole world. A new window gets its size only later, so until something else
+			// changes the view, each new size shows this area again.
+			void		ShowStoredArea(const Bbox2& area);
+
 	virtual	void		Draw(GUI_GraphState * state);
 
 	virtual	int			MouseDown(int x, int y, int button);
@@ -96,6 +100,9 @@ private:
 	
 	float			mTiltX;
 	float			mTiltY;
+
+	Bbox2			mStoredArea;
+	long long		mStoredAreaKey;			// the CacheKey() while the view is still that of mStoredArea
 };
 
 

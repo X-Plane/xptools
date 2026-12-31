@@ -320,12 +320,11 @@ void	WED_MapPane::SyncOptions(void)
 void WED_MapPane::CenterOnPoint(const Point2& centerLL)
 {
 	double west, south, east, north;
-	mMap->GetMapVisibleBounds(west, south, east, north);
-	double lonExtent = east - west;
-	double latExtent = north - south;
+	mMap->GetShownArea(west, south, east, north);
+	double latExtent = north - south;		// alone gives the scale: how wide that is depends on the latitude
 	mMap->ZoomShowArea(
-		centerLL.x() - lonExtent / 2, centerLL.y() - latExtent / 2,
-		centerLL.x() + lonExtent / 2, centerLL.y() + latExtent / 2);
+		centerLL.x(), centerLL.y() - latExtent / 2,
+		centerLL.x(), centerLL.y() + latExtent / 2);
 	mMap->Refresh();
 }
 
@@ -479,12 +478,12 @@ void			WED_MapPane::FromPrefs(IDocPrefs * prefs)
 	mStructureLayer->SetVerticesShowing(	 prefs->ReadIntPref("map/vertices_vis",	 mStructureLayer->GetVerticesShowing() ? 1 : 0) != 0);
 
 	double w,s,e,n;
-	mMap->GetMapVisibleBounds(w,s,e,n);
-	mMap->ZoomShowArea(
+	mMap->GetShownArea(w,s,e,n);
+	mMap->ShowStoredArea(Bbox2(
 		prefs->ReadDoublePref("map/west" ,w),
 		prefs->ReadDoublePref("map/south",s),
 		prefs->ReadDoublePref("map/east", e),
-		prefs->ReadDoublePref("map/north",n));
+		prefs->ReadDoublePref("map/north",n)));
 
 
 	for (int t = 0; t < mTools.size(); ++t)
@@ -552,7 +551,7 @@ void			WED_MapPane::ToPrefs(IDocPrefs * prefs)
 	prefs->WriteIntPref("map/vertices_vis",mStructureLayer->GetVerticesShowing() ? 1 : 0);
 
 	double w,s,e,n;
-	mMap->GetMapVisibleBounds(w,s,e,n);
+	mMap->GetShownArea(w,s,e,n);
 	prefs->WriteDoublePref("map/west" ,w);
 	prefs->WriteDoublePref("map/south",s);
 	prefs->WriteDoublePref("map/east", e);
