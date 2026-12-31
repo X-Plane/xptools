@@ -696,16 +696,7 @@ Left open after the final review, by the part that takes them:
 
 - **Part 7:** all done: closing inside a selection (`closeInSelection`), a damaged layout with a hidden window (`damagedLayoutInNewWindow`), tabs (36). Only the offsets in the next point are left.
 - **Part 8:** all done: phase 2 finds the strip and the panels by clicks, at either side (`find_strip`), and the focus after an alert is in decision 119.
-<<<<<<< HEAD
 - **Part 9:** the pane widths went with the splitters. As before: some sets can't be empty (Equipment Type of a ramp, Traffic Type and Operations of a runway use), and who unticks everything gets the old value back without a hint. The test `oldHierarchySplitterStays` still waits a fixed time in four places.
-- **Part 10:** a panel docked at the bottom doesn't keep its side across sessions.
-=======
-- **Part 9:**
-  - users can notice: a window opened below 3/4 of its stored width keeps small panes when it grows, and on a small screen the saved widths depend on whether the
-    panel is shown (`WidthOnScreen` and `WantedWidth` in `WED_DocumentWindow.cpp`); the width of the properties snaps back;
-  - users can notice: some sets can't be empty (Equipment Type of a ramp, Traffic Type and Operations of a runway use). Who unticks everything gets the old value back without a hint, as in the old WED;
-  - `oldHierarchySplitterStays` waits a fixed time in four places; the name `mMainSplitter2`, as there is no first one any more.
->>>>>>> 0ca6ce3c9
 - **When the branch is merged:** remove `feat/qt_widgets` from `.github/workflows/build_qt.yml`.
 
 In the [punch list](../../bug-punch-list.md): Qt loops
