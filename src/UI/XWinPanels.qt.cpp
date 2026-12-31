@@ -403,6 +403,11 @@ void	XWin::GetContentRect(int bounds[4], int& w, int& h)
 	h = mImpl->height();
 }
 
+bool	XWin::IsContentAt(int x, int y)
+{
+	return mImpl->childAt(x, y) == mImpl->content;
+}
+
 void	XWin::GrabWindow(int& w, int& h, vector<unsigned char>& rgba)
 {
 	XWinQtImpl * im = mImpl;

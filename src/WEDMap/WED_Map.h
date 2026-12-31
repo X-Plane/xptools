@@ -26,7 +26,6 @@
 
 #include "CompGeomDefs2.h"
 #include "GUI_Pane.h"
-#include "GUI_Button.h"
 #include "WED_MapZoomerNew.h"
 #include "GUI_Listener.h"
 #include "GUI_Commander.h"
@@ -46,6 +45,7 @@ public:
 	virtual				~WED_Map();
 
 			void		SetTool(WED_MapToolNew * tool);
+			void		SetTilt(float x, float y);			// how far what is high leans to the side. 0, 0: seen from above
 			void		AddLayer(WED_MapLayer * layer);
 	
 			void		SetFilter(const string& name, const MapFilter_t& hide_filter, const MapFilter_t& lock_filter);
@@ -94,7 +94,8 @@ private:
 	int				mIsDownCount;
 	int				mIsDownExtraCount;
 	
-	GUI_Button *	mTiltButton[4];
+	float			mTiltX;
+	float			mTiltY;
 };
 
 

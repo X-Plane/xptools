@@ -60,11 +60,13 @@ def press(name, **more):
     except ToolError as ex:
         return ex.args[0]["error"]
 
+GRID = 64      # the buttons of the map's tools, at the left of the canvas, are at least so wide
+
 def beside(scratch, side):
-    """The picture of what is at this side ("left" or "right") of the canvas, with the strip."""
+    """The picture of the panels at this side ("left" or "right") of the canvas, with the strip."""
     rows, p = pixels(scratch, "full")
     left, top, right, bottom = p["canvas_rect"]
-    return [r[:left * 3] if side == "left" else r[right * 3:] for r in rows[top:bottom]]
+    return [r[:(left - GRID) * 3] if side == "left" else r[right * 3:] for r in rows[top:bottom]]
 
 def find_strip(scratch, side):
     """The strip at this side: where to click for each of its buttons, from the top. The panels are as before after it, but for one that a tab covers."""
@@ -109,6 +111,7 @@ def test_library_panel(scratch):
     window, in_window = pixels(scratch, "window")
     full, f = pixels(scratch, "full")
     left, top, right, bottom = f["canvas_rect"]
+    panel = (left - GRID) // 2                                           # the middle of the library
     check("the full image has a panel beside the window image", left > 100 and f["width"] > in_window["width"] == right - left)
     canvas = [r[left * 3:right * 3] for r in full[top:bottom]]
     off = sum(abs(a - b) for r1, r2 in zip(canvas, window) for a, b in zip(r1, r2)) / len(canvas) / len(canvas[0])
@@ -122,20 +125,20 @@ def test_library_panel(scratch):
     for side, buttons in strips.items():
         for b in buttons: click(*b)
         check("clicks on the strip hide the panels at the " + side, width() > before + 100)
-        if side == "left": strip = pixels(scratch, "full")[1]["canvas_rect"][0]     # all that is left of the canvas now
+        if side == "left": strip = pixels(scratch, "full")[1]["canvas_rect"][0] - GRID     # all else that is left of the canvas now
         for b in buttons[:1]: click(*b)                                 # as with both, it finds the strip with one of them closed
         check("the strip with a closed panel has the same buttons", find_strip(scratch, side) == buttons)
         for b in buttons[1:]: click(*b)
         check("and show them again", width() == before)
 
-    # Down the middle of the panel: the menu bar (none on the Mac), title, search field, the box with the libraries, "Local"
-    refused = [y for y in range(top + 140) if y % 3 == 0 and click(left // 2, y) == "not_possible"]
+    # Down the middle of the panel: title, search field, the box with the libraries, "Local"
+    refused = [y for y in range(top, top + 140, 3) if click(panel, y) == "not_possible"]
     check("what opens a popup is refused", refused and refused[-1] > top + 20)
-    check("a right click on a panel is refused", click(left // 2, refused[-1] + 40, button=1) == "not_possible")
+    check("a right click on a panel is refused", click(panel, refused[-1] + 40, button=1) == "not_possible")
     check("a point outside is refused", click(f["width"], 5) == "offscreen")
-    check("a drag into a panel is refused", refusal("drag", {"x": left + 200, "y": top + 200}, {"x": left // 2, "y": top + 200}) == "not_possible")
-    check("a move with a point in a panel is refused", refusal("move", {"x": left // 2, "y": top + 200}) == "not_possible")
-    check("a map point together with one in a panel is refused", refusal("drag", {"lat": 0, "lon": 0}, {"x": left // 2, "y": top + 200}) == "not_possible")
+    check("a drag into a panel is refused", refusal("drag", {"x": left + 200, "y": top + 200}, {"x": panel, "y": top + 200}) == "not_possible")
+    check("a move with a point in a panel is refused", refusal("move", {"x": panel, "y": top + 200}) == "not_possible")
+    check("a map point together with one in a panel is refused", refusal("drag", {"lat": 0, "lon": 0}, {"x": panel, "y": top + 200}) == "not_possible")
 
     v = call("get_viewport")
     (w, s, e, n), (x1, y1, x2, y2) = v["bounds"], v["map_rect"]
@@ -150,16 +153,16 @@ def test_library_panel(scratch):
             for x in range(strip, strip + 40, 4):
                 click(x, y)                                             # opens "Local" if this is its triangle
                 for row in range(y + 9, y + 36, 9):
-                    click(left // 2, row)
+                    click(panel, row)
                     if tool() == "Facades":
                         return True
     check("clicks open a folder of the library and choose an item", tool() != "Facades" and find_facade())
 
-    drag = lambda y: not refusal("drag", {"x": left // 2, "y": y}, {"x": left // 2 + 60, "y": y - 10})
+    drag = lambda y: not refusal("drag", {"x": panel, "y": y}, {"x": panel + 60, "y": y - 10})
     y = next((y for y in range(bottom - 10, top, -20) if drag(y)), None)        # only the picture of the preview takes a drag
     before = beside(scratch, "left")                                    # it has the focus now, which changes the look of the list
     check("a drag in the preview turns the object", y and drag(y) and beside(scratch, "left") != before)
-    check("a right click in the preview works", y and click(left // 2, y, button=1) != "not_possible")
+    check("a right click in the preview works", y and click(panel, y, button=1) != "not_possible")
 
     if [len(b) for b in strips.values()] == [2, 2]:
         test_hierarchy_panel(scratch, strips["left"][0])
@@ -169,7 +172,7 @@ def test_library_panel(scratch):
     if call("get_state")["platform"] != "mac":    # should work there too, not tried
         call("open_package", name="Panel")
         settle()
-        click(left // 2, refused[-1] + 40)
+        click(panel, refused[-1] + 40)
         check("a menu's shortcut in a panel can close the document", not press("w", modifiers=["ctrl"]) and not call("get_state")["documents"])
 
 def test_hierarchy_panel(scratch, library):
@@ -229,7 +232,7 @@ def test_hierarchy_panel(scratch, library):
         check("close_document counts what is typed as a change", ex.args[0]["error"] == "dirty" and name() == "c")
     pick()
     before = call("dump_document")
-    click(left // 2, top + 200)                             # in the list of the library
+    click((left - GRID) // 2, top + 200)                             # in the list of the library
     check("delete does nothing if the library has the keys", not press("delete") and call("dump_document") == before)
 
 PHOTO = {"class": "WED_DrapedOrthophoto", "props": {"hierarchy.name": "Photo", "draped_orthophoto.resource": "art/parity.pol"}, "children": [
@@ -334,6 +337,16 @@ def main(wed):
 
     call("key", key="m")
     check("tool shortcut key switches tools", [t["name"] for t in call("list_tools")["tools"] if t["current"]] == ["Marquee"])
+
+    def bar():
+        rows, p = pixels(scratch, "full")
+        return rows[:p["canvas_rect"][1]]                               # above the map
+    looks = [bar()]
+    for name, props in (("Runway", {}), ("Runway", {"Surface": "Asphalt"}), ("Facades", {"Resource": "lib/a.fac", "Height": 12.0})):
+        r = call("set_tool", name=name, props=props)
+        check("set_tool returns what it has set: %s %s" % (name, props), r["name"] == name and r["current"] and all(r["props"][k] == v for k, v in props.items()))
+        looks.append(bar())
+    check("the options of the tool are in the picture at once", all(a != b for a, b in zip(looks, looks[1:])))
 
     call("close_document", if_dirty="discard")
     test_library_panel(scratch)

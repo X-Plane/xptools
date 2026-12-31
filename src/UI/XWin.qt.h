@@ -71,7 +71,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 		bool				keeps_width;	// beside another one it gets at least `width`
 	};
 	// Raise it when WED gets another panel or bar: stored layouts are then forgotten. In one that doesn't name the panel, Qt gives it any width it likes.
-	enum { layout_version = 6 };
+	enum { layout_version = 7 };
 	bool			HasMoreThanContent(void) const;			// below the menu bar: panels, tools or a bar
 	void			SetLeastHeight(void);					// of the window, from that of the content
 	void			PanelsChanged(void);					// or the window's size: gives the content its size now, and tells the XWin

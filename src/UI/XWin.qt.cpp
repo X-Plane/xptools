@@ -359,6 +359,7 @@ bool	XWinQtImpl::event(QEvent * e)
 		break;
 	case QEvent::LayoutRequest:			// Qt has moved the panels by now, and draws them right after this
 		if (!panels.empty()) SettlePanels();
+		if (top_bar && content->minimumHeight()) SetLeastHeight();		// its text can have grown
 		break;
 	case QEvent::Hide:
 		if (popup) popup->close();		// Qt leaves it open

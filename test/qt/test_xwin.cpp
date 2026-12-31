@@ -3366,6 +3366,37 @@ private Q_SLOTS:
 		}
 	}
 
+	void higherBarKeepsTheLeastContent()					// a larger font while the program runs
+	{
+		Tools tools;
+		PanelWin w(kStyle, [&](XWin& x) { tools.AddBar(x); });
+		w.SetMinContentSize(200, 200);
+		QVERIFY(w.Open());
+		QWidget * item = tools.bar->widgetForAction(tools.bar->actions().first());
+		for (int high : { 80, 34 })
+		{
+			item->setMinimumHeight(high);
+			QTRY_COMPARE(tools.bar->height(), tools.bar->sizeHint().height());
+			w.Resize(800, 50);
+			QTRY_COMPARE(w.mImpl->height(), ContentRect(w).bottom() + 1);
+			QCOMPARE(w.mImpl->content->height(), 200);
+		}
+	}
+
+	void whatLiesOnTheContent()								// isn't the content, also for a program that sends clicks
+	{
+		Tools tools;
+		PanelWin w(kStyle, [&](XWin& x) { tools.AddRound(x); tools.AddBar(x); });
+		QVERIFY(w.Open());
+		auto is_content = [&](const QWidget * of, const QPoint& p) { const QPoint at = of->mapTo(w.mImpl, p); return w.IsContentAt(at.x(), at.y()); };
+		QVERIFY(is_content(w.mImpl->content, QPoint(5, 5)));
+		QVERIFY(is_content(tools.corner, QPoint(-1, 10)));
+		QVERIFY(!is_content(tools.corner, QPoint(10, 10)));
+		QVERIFY(!is_content(tools.left, QPoint(10, 10)));
+		QVERIFY(!is_content(tools.bar, QPoint(5, 5)));
+		QVERIFY(!is_content(w.widget, QPoint(5, 5)));
+	}
+
 	void cornerIsOnTop()									// of the content, and stays in its corner
 	{
 		Tools tools;

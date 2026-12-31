@@ -33,6 +33,7 @@
 #include "WED_Document.h"
 #include "WED_DocumentWindow.h"
 #include "WED_StartWindow.h"
+#include "WED_MapFrame.h"
 #include "WED_MapPane.h"
 #include "WED_Map.h"
 #include "WED_MapToolNew.h"
@@ -45,15 +46,9 @@
 #include <png.h>
 #include <chrono>
 
-#define CAPTURE_TIMEOUT		5.0		// seconds to wait for the window to draw
 #define DEFAULT_MAX_WIDTH	1280	// screenshots are big in tokens; agents can ask for more
 
 Json::Value		WED_MCP_DocSummary(WED_Document * doc, WED_DocumentWindow * win, const string& package);
-
-static double	now_seconds(void)
-{
-	return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-}
 
 static void	window_size(GUI_Window * w, int& width, int& height)
 {
@@ -191,19 +186,15 @@ static void	capture_screenshot(WED_MCPCall& call, const Json::Value& args)
 	if (!WED_MCP_GetInt(call, args, "max_width", max_width, false)) return;
 	if (!WED_MCP_GetString(call, args, "path", path, false)) return;
 
-	GUI_Window * target = nullptr;				// null for the start window, which has no canvas
 	XWin * grab = WED_MCP_GetStartWindow();
-	GUI_Pane * crop = nullptr;
-	WED_Document * doc = nullptr;
+	WED_DocumentWindow * win = nullptr;			// null for the start window, which has no canvas
 	if (window != "start")
 	{
-		WED_DocumentWindow * win; string package;
+		WED_Document * doc; string package;
 		if (!WED_MCP_FindDocument(call, args, doc, win, package)) return;
-		grab = target = win;
-		if (region == "map")
-			crop = win->GetMapPane()->GetMap();
+		grab = win;
 	}
-	if (region == "map" && !crop)
+	if (region == "map" && !win)
 	{
 		call.Error("invalid_argument", "region 'map' needs a document window");
 		return;
@@ -214,105 +205,72 @@ static void	capture_screenshot(WED_MCPCall& call, const Json::Value& args)
 		return;
 	}
 
-	struct capture_state {
-		bool done = false;
-		int w = 0, h = 0;
-		vector<unsigned char> rgba;
-	};
-	std::shared_ptr<capture_state> st = std::make_shared<capture_state>();
+	int w, h;
+	vector<unsigned char> rgba;
+	grab->GrabWindow(w, h, rgba);
+	int x1 = 0, y1 = 0, x2 = w, y2 = h;
 	Json::Value info;
-	if (!target)
+	if (win)
 	{
-		grab->GrabWindow(st->w, st->h, st->rgba);
-		st->done = true;
+		int canvas[4], full_w, full_h;
+		win->GetContentRect(canvas, full_w, full_h);
+		if (region == "full")
+		{
+			for(int n = 0; n < 4; ++n)
+				info["canvas_rect"].append(canvas[n]);
+			info["note"] = "full pixel = image pixel * scale (top-left origin); pass full pixels to mouse with space 'full'. "
+						   "canvas_rect is the part that region 'window' shows";
+		}
+		else
+		{
+			// With the buttons that lie on the map
+			x1 = max(0, canvas[0]); x2 = min(w, canvas[2]);
+			y1 = max(0, canvas[1]); y2 = min(h, canvas[3]);
+			info["note"] = "window pixel = image pixel * scale (top-left origin); pass window pixels to mouse";
+		}
 	}
-	else if (region == "full")
+	int factor = 1;
+	if (max_width > 0)
+		while ((x2 - x1) / factor > max_width) ++factor;
+	int ow, oh;
+	vector<unsigned char> rgb, png;
+	make_image(w, h, rgba, x1, y1, x2, y2, factor, ow, oh, rgb);
+	if (!encode_png(ow, oh, rgb, png))
 	{
-		int canvas[4], w, h;
-		target->GetContentRect(canvas, w, h);
-		target->GrabWindow(st->w, st->h, st->rgba);
-		st->done = true;
-		for(int n = 0; n < 4; ++n)
-			info["canvas_rect"].append(canvas[n]);
-		info["note"] = "full pixel = image pixel * scale (top-left origin); pass full pixels to mouse with space 'full'. "
-					   "canvas_rect is the part that region 'window' shows";
+		call.Error("encode_failed", "PNG encoding failed.");
+		return;
 	}
-	else
+
+	info["width"] = ow;
+	info["height"] = oh;
+	info["scale"] = factor;
+	info["window_size"].append(x2 - x1); info["window_size"].append(y2 - y1);
+
+	if (!path.empty())
 	{
-		target->RequestCapture([st](int w, int h, const vector<unsigned char>& rgba) {
-			st->w = w; st->h = h; st->rgba = rgba; st->done = true;
-		});
-		info["note"] = "window pixel = origin_in_window + image pixel * scale (top-left origin); pass window pixels to mouse";
+		FILE * f = fopen(path.c_str(), "wb");
+		if (!f || fwrite(png.data(), 1, png.size(), f) != png.size())
+		{
+			if (f) fclose(f);
+			call.Error("write_failed", "Could not write " + path);
+			return;
+		}
+		fclose(f);
+		info["path"] = path;
+		info["bytes"] = (Json::UInt64) png.size();
+		call.Reply(info);
+		return;
 	}
 
-	// The capture happens inside the window's next draw; wait for it without blocking the main thread.
-	double deadline = now_seconds() + CAPTURE_TIMEOUT;
-	WED_MCPCall c(call);
-	int crop_rect[4] = { 0, 0, 0, 0 };
-	if (crop)
-		crop->GetBounds(crop_rect);
-	bool has_crop = crop != nullptr;
-	WED_MCP_RunLater([c, st, deadline, max_width, path, has_crop, crop_rect, doc, target, info]() mutable {
-		if (doc && !is_open(c, doc)) return true;
-		if (!st->done)
-		{
-			if (now_seconds() < deadline) return false;
-			target->RequestCapture(GUI_Window::CaptureFunc());		// cancel
-			c.Error("capture_timeout", "The window did not draw within the timeout (minimized or offscreen?).");
-			return true;
-		}
-		int x1 = 0, y1 = 0, x2 = st->w, y2 = st->h;
-		if (has_crop)
-		{
-			// GL bounds -> top-left pixels, clamped to the framebuffer
-			x1 = max(0, crop_rect[0]); x2 = min(st->w, crop_rect[2]);
-			y1 = max(0, st->h - crop_rect[3]); y2 = min(st->h, st->h - crop_rect[1]);
-		}
-		int factor = 1;
-		if (max_width > 0)
-			while ((x2 - x1) / factor > max_width) ++factor;
-		int ow, oh;
-		vector<unsigned char> rgb, png;
-		make_image(st->w, st->h, st->rgba, x1, y1, x2, y2, factor, ow, oh, rgb);
-		if (!encode_png(ow, oh, rgb, png))
-		{
-			c.Error("encode_failed", "PNG encoding failed.");
-			return true;
-		}
-
-		info["width"] = ow;
-		info["height"] = oh;
-		info["scale"] = factor;
-		info["origin_in_window"].append(x1); info["origin_in_window"].append(y1);
-		info["window_size"].append(st->w); info["window_size"].append(st->h);
-
-		if (!path.empty())
-		{
-			FILE * f = fopen(path.c_str(), "wb");
-			if (!f || fwrite(png.data(), 1, png.size(), f) != png.size())
-			{
-				if (f) fclose(f);
-				c.Error("write_failed", "Could not write " + path);
-				return true;
-			}
-			fclose(f);
-			info["path"] = path;
-			info["bytes"] = (Json::UInt64) png.size();
-			c.Reply(info);
-			return true;
-		}
-
-		Json::StreamWriterBuilder b;
-		b["indentation"] = "";
-		Json::Value content(Json::arrayValue);
-		content[0]["type"] = "image";
-		content[0]["mimeType"] = "image/png";
-		content[0]["data"] = base64(png);
-		content[1]["type"] = "text";
-		content[1]["text"] = Json::writeString(b, info);
-		c.ReplyContent(content);
-		return true;
-	});
+	Json::StreamWriterBuilder b;
+	b["indentation"] = "";
+	Json::Value content(Json::arrayValue);
+	content[0]["type"] = "image";
+	content[0]["mimeType"] = "image/png";
+	content[0]["data"] = base64(png);
+	content[1]["type"] = "text";
+	content[1]["text"] = Json::writeString(b, info);
+	call.ReplyContent(content);
 }
 
 #pragma mark -
@@ -448,19 +406,27 @@ static void	set_tool(WED_MCPCall& call, const Json::Value& args)
 		call.Error("unknown_tool", "No map tool named '" + name + "'.", extra);
 		return;
 	}
+	pane->GetFrame()->EndEdit(true);			// else what is half typed in an option comes after props
 	if (pane->GetCurrentTool() != n)
 		pane->SetCurrentTool(n);
 	if (args.isMember("props"))
 	{
 		// Tool settings aren't document state, so no undo command.
 		WED_MCPError err;
-		if (!WED_MCP_SetDisplayProperties(pane->GetNthTool(n), name.c_str(), args["props"], err))
+		const bool ok = WED_MCP_SetDisplayProperties(pane->GetNthTool(n), name.c_str(), args["props"], err);
+		pane->SyncOptions();
+		if (!ok)
 		{
 			call.Error(err.code, err.message, err.extra);
 			return;
 		}
 	}
-	call.Reply(tool_json(pane, n));
+	// The bar gets its new options only when Qt is back in the event loop, and the next picture shall show them
+	WED_MCPCall c(call);
+	WED_MCP_RunLater([c, doc, pane, n]() mutable {
+		if (is_open(c, doc)) c.Reply(tool_json(pane, n));
+		return true;
+	});
 }
 
 #pragma mark -
@@ -611,8 +577,8 @@ static void	mouse(WED_MCPCall& call, const Json::Value& args)
 		call.Error("invalid_argument", "click takes 1 point, drag 2 or more (start, ..., end), move 1 or more");
 		return;
 	}
-	if (args.get("space", "canvas").asString() == "full")
 	{
+		const bool is_full = args.get("space", "canvas").asString() == "full";
 		int canvas[4], w, h;
 		win->GetContentRect(canvas, w, h);
 		vector<pair<int,int> > full;
@@ -622,13 +588,19 @@ static void	mouse(WED_MCPCall& call, const Json::Value& args)
 			Json::Value& p = pts[i];
 			if (!p.isMember("x") || !p.isMember("y")) continue;		// lat/lon, or an error below
 			int x = p["x"].asInt(), y = p["y"].asInt();
-			if (x < 0 || x >= w || y < 0 || y >= h)
+			if (!is_full)
+			{
+				x += canvas[0];
+				y += canvas[1];
+			}
+			else if (x < 0 || x >= w || y < 0 || y >= h)
 			{
 				call.Error("offscreen", "Point " + p.toStyledString() + " is outside the window.");
 				return;
 			}
 			full.push_back(make_pair(x, y));
-			if (x < canvas[0] || x >= canvas[2] || y < canvas[1] || y >= canvas[3]) in_panel = true;
+			if (is_full && (x < canvas[0] || x >= canvas[2] || y < canvas[1] || y >= canvas[3])) in_panel = true;
+			if (i == 0 && x >= canvas[0] && x < canvas[2] && y >= canvas[1] && y < canvas[3] && !win->IsContentAt(x, y)) in_panel = true;		// a button on the map
 			p["x"] = x - canvas[0];
 			p["y"] = y - canvas[1];
 		}
@@ -636,9 +608,9 @@ static void	mouse(WED_MCPCall& call, const Json::Value& args)
 		{
 			if (action == "move" || full.size() != pts.size() || !win->MousePanel(full, button, flags))
 			{
-				call.Error("not_possible", "Outside canvas_rect only single left clicks work, and in the picture of the library preview also drags "
+				call.Error("not_possible", "Outside the map and on the buttons that lie on it only single left clicks work, and in the picture of the library preview also drags "
 					"and the right button: neither a drag in the hierarchy nor its menu. Not on what opens a popup (menu bar, boxes with a list, "
-					"buttons with a menu), and not while a popup or dialog is open. Nothing was clicked. For menus use execute_command; to move "
+					"buttons with a menu or an editor), and not while a popup or dialog is open. Nothing was clicked. For menus use execute_command; to move "
 					"objects in the hierarchy, wed_MoveFirst, wed_MovePrev, wed_MoveNext and wed_MoveLast.");
 				return;
 			}
@@ -782,8 +754,8 @@ void	WED_MCP_RegisterMapTools(vector<WED_MCPTool>& tools)
 {
 	tools.push_back({ "capture_screenshot",
 		"PNG of a document window (default) or the start window, as rendered by WED itself - works whether or not WED is "
-		"frontmost, but not while minimized. region 'map' crops to the map, 'full' adds the menu bar and the docked panels around "
-		"WED's own drawing. The start window is always shown whole, and takes no mouse. Downscaled to max_width (default 1280); the "
+		"frontmost, but not while minimized. region 'window' or 'map' is the map with the buttons on it, 'full' the whole window: also the menu bar, the options of the "
+		"current map tool, the tools' buttons and the docked panels. The start window is always shown whole, and takes no mouse. Downscaled to max_width (default 1280); the "
 		"result says how image pixels map back to window pixels for the mouse tool. Open menus, OS dialogs and floating panels are not included.",
 		R"({"type":"object","properties":{"doc":{"type":"string","description":"Package name; default: the active or only document."},)"
 		R"("window":{"type":"string","enum":["document","start"]},"region":{"type":"string","enum":["window","map","full"]},)"
@@ -806,12 +778,12 @@ void	WED_MCP_RegisterMapTools(vector<WED_MCPTool>& tools)
 		false, false, set_viewport });
 
 	tools.push_back({ "list_tools",
-		"The map toolbar's tools (Vertex, Marquee, Runway, Taxiway, Taxi Routes, Objects...), which is current, and each tool's settings.",
+		"The map's tools (Vertex, Marquee, Runway, Taxiway, Taxi Routes, Objects...), which is current, and each tool's settings.",
 		R"({"type":"object","properties":{"doc":{"type":"string","description":"Package name; default: the active or only document."}},"additionalProperties":false})",
 		true, false, list_tools });
 
 	tools.push_back({ "set_tool",
-		"Pick a map tool as if its toolbar button was clicked, and optionally change its settings (keys as in list_tools).",
+		"Pick a map tool as if its button was clicked, and optionally change its settings (keys as in list_tools).",
 		R"({"type":"object","properties":{"doc":{"type":"string","description":"Package name; default: the active or only document."},)"
 		R"("name":{"type":"string"},"props":{"type":"object"}},"required":["name"],"additionalProperties":false})",
 		false, false, set_tool });
@@ -821,9 +793,10 @@ void	WED_MCP_RegisterMapTools(vector<WED_MCPTool>& tools)
 		"(start, ..., end) or move (hover). Points are {lat, lon} on the map (must be visible - see set_viewport) or {x, y} in "
 		"window pixels, top-left origin, as in capture_screenshot. The current map tool handles map clicks and owns any undo "
 		"step. Modifiers: shift, ctrl (= cmd on Mac), alt. With space 'full', {x, y} are pixels of region 'full', and single left "
-		"clicks also work on the panels around the canvas, such as the library, the hierarchy and the properties, and move the keyboard there (see key). In the picture of the library preview, drags and the "
+		"clicks also work on what is around the canvas: the library, the hierarchy, the properties, the tools and their options. In a panel or an option they move the keyboard there (see key). "
+		"The buttons at the map's top right tilt the view, in both spaces. In the picture of the library preview, drags and the "
 		"right button work too: left turns the object, right changes its size. They also work in the texture editor. In the table of properties a click opens the field of a text or number and changes a "
-		"check box. A choice, a set of choices, a line, a road, a sign or a file opens nothing: use set_properties for these. For the tabs above the table there are the commands wed_MapSelection, wed_MapTexture and so on.",
+		"check box. A choice, a set of choices, a line, a road, a sign or a file opens nothing: use set_properties for these, or set_tool for an option of a tool. For the tabs above the table there are the commands wed_MapSelection, wed_MapTexture and so on.",
 		R"({"type":"object","properties":{"doc":{"type":"string","description":"Package name; default: the active or only document."},)"
 		R"("action":{"type":"string","enum":["click","drag","move"]},"points":{"type":"array","items":{"type":"object"}},)"
 		R"("button":{"type":"integer","description":"0 left (default), 1 right."},)"

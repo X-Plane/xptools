@@ -195,8 +195,9 @@ public:
 			// For automation. Points and pictures are of the whole window here, with its menu bar and docked panels: y down from its
 			// top left corner, in window points on every screen.
 			void			GetContentRect(int bounds[4], int& w, int& h);			// left, top, right, bottom; and the size of the window
+			bool			IsContentAt(int x, int y);								// false for a panel, and for a widget that lies on the content
 			void			GrabWindow(int& w, int& h, vector<unsigned char>& rgba);	// draws it now. Rows from the bottom up.
-			// A click (1 point) or drag outside of the content, with gui_*Flag. button: 0 left, 1 right. Only an OpenGL widget in a panel takes
+			// A click (1 point) or drag that begins elsewhere than on the content, with gui_*Flag. button: 0 left, 1 right. Only an OpenGL widget in a panel takes
 			// drags and the right button. False if it isn't possible: a popup or dialog is open, or it could open one or start a drag and drop.
 			bool			MousePanel(const vector<pair<int, int> >& points, int button, int flags);
 			// As if typed into the panel that has the focus, shortcuts of the menus too. key: GUI_KEY_* or a character; vk: GUI_VK_*; flags: gui_*Flag.

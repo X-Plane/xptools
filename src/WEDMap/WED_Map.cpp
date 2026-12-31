@@ -61,35 +61,8 @@
 #define SHOW_FPS 0
 
 WED_Map::WED_Map(IResolver * in_resolver, GUI_Commander * cmdr) : GUI_Commander(cmdr), mResolver(in_resolver), mTool(NULL), mClickLayer(NULL),
-					mIsDownCount(0), mIsDownExtraCount(0)
+					mIsDownCount(0), mIsDownExtraCount(0), mTiltX(0), mTiltY(0)
 {
-		int k_reg[4] = { 0, 0, 4, 2 };
-		int k_act[4] = { 0, 0, 4, 2 };
-
-		int b[4]; GetBounds(b);  // No good, bounds not established at this point
-
-#define TB_X b[2]-77
-#define TB_Y b[3]-75
-#define TB_SIZE 24
-		for(int x = 0; x < 2; x++)
-			for(int y = 0; y < 2; y++)
-			{
-				k_reg[0] = x;
-				k_reg[1] = y;
-				k_act[0] = k_reg[0] + 2;
-				k_act[1] = k_reg[1];
-
-				mTiltButton[x+2*y] = new GUI_Button("tilt_tool.png", btn_RadioChk, k_reg, k_reg, k_act, k_act);
-				mTiltButton[x+2*y]->SetBounds(TB_X + TB_SIZE * (y+x),   TB_Y + TB_SIZE * (x==y ? 1 : 2*y  ),
-				                              TB_X + TB_SIZE * (y+x+1), TB_Y + TB_SIZE * (x==y ? 2 : 2*y+1) );
-				mTiltButton[x+2*y]->SetSticky(0,0,1,1); // follow top right corner
-				mTiltButton[x+2*y]->SetParent(this);
-				mTiltButton[x+2*y]->AddListener(this);
-				mTiltButton[x+2*y]->Show();
-			}
-		for(int n = 0; n < 4; n++)
-			for(int m = 0; m < 4; m++)
-				if( m != n) mTiltButton[m]->AddRadioFriend(mTiltButton[n]);
 }
 
 WED_Map::~WED_Map()
@@ -100,6 +73,13 @@ void		WED_Map::SetTool(WED_MapToolNew * tool)
 {
 	if (mTool) mTool->KillOperation(mClickLayer == mTool);
 	mTool = tool;
+}
+
+void		WED_Map::SetTilt(float x, float y)
+{
+	mTiltX = x;
+	mTiltY = y;
+	Refresh();
 }
 
 void		WED_Map::AddLayer(WED_MapLayer * layer)
@@ -144,9 +124,6 @@ void		WED_Map::Draw(GUI_GraphState * state)
 	ISelection * sel = GetSel();
 	IGISEntity * base = GetGISBase();
 
-	float xTilt = 0.6 * (mTiltButton[3]->GetValue() - mTiltButton[0]->GetValue());
-	float yTilt = 0.6 * (mTiltButton[2]->GetValue() - mTiltButton[1]->GetValue());
-
 	state->EnableDepth(true,true);         // turn on z-buffering - otherwise we can't clear the z-buffer
 	glClear(GL_DEPTH_BUFFER_BIT);
 	state->EnableDepth(false,false);
@@ -158,7 +135,7 @@ void		WED_Map::Draw(GUI_GraphState * state)
 		(*l)->GetCaps(draw_ent_v, draw_ent_s, wants_sel, wants_clicks);
 		if (base && draw_ent_v) DrawVisFor(*l, cur == *l, b_geo, base, state, wants_sel ? sel : NULL, 0);
 
-		if(draw_ent_v && (xTilt != 0.0 || yTilt != 0.0))
+		if(draw_ent_v && (mTiltX != 0.0 || mTiltY != 0.0))
 		{
 			glMatrixMode(GL_PROJECTION);
 			glPushMatrix();
@@ -167,7 +144,7 @@ void		WED_Map::Draw(GUI_GraphState * state)
 			GLfloat m[16] = {
 				1,     0,     1e-4,  0,
 				0,     1,     1e-4,  0,
-				xTilt, yTilt, 1,     0,
+				mTiltX, mTiltY, 1,     0,
 				0,     0,     0,     1
 				};
 			glMultMatrixf(m);
@@ -176,7 +153,7 @@ void		WED_Map::Draw(GUI_GraphState * state)
 
 		(*l)->DrawVisualization(cur == *l, state);
 
-		if(draw_ent_v && (xTilt != 0.0 || yTilt != 0.0))
+		if(draw_ent_v && (mTiltX != 0.0 || mTiltY != 0.0))
 		{
 			glMatrixMode(GL_PROJECTION);
 			glPopMatrix();

@@ -22,6 +22,7 @@
  */
 
 #include "WED_MapToolNew.h"
+#include "GUI_Pane.h"
 
 
 WED_MapToolNew::WED_MapToolNew(const char * tname, GUI_Pane * h, WED_MapZoomerNew * z, IResolver * i) : WED_MapLayer(h, z, i), tool_name(tname)
@@ -38,6 +39,7 @@ WED_MapToolNew::~WED_MapToolNew()
 
 void		WED_MapToolNew::PropEditCallback(int before)
 {
+	if (!before && GetHost()) GetHost()->Refresh();		// some change what the tool draws, such as Show Node Numbers
 }
 
 int					WED_MapToolNew::CountSubs(void) { return 0; }
