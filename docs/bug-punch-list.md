@@ -602,6 +602,13 @@ See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwin
 ### Right-to-left languages: a cut picture of lines in the properties loses the wrong end
 `WED_PropertyDelegate.qt.cpp` always keeps the left part. WED has no such language today.
 
+### Linux without Qt's scaling: a list at its natural width can cut its longest entry
+At a font DPI of 140 and more a combo box that is as wide as it asks for ends its longest entry in "…". Measured with `listsCutWithEllipsis`, 2026-12-31: at 192 DPI there is room for 231 pixels, and the text has 235.
+Only with `QT_ENABLE_HIGHDPI_SCALING=0`. Otherwise Qt turns the DPI, `QT_FONT_DPI` too, into a scale, and styles always see 96.
+Cause: Fusion's `sizeFromContents` counts 14 pixels per 96 DPI for the arrow and its `subControlRect` takes 19. The rest that is fixed makes up for it at first. Fusion alone cuts the text there too, but by a few pixels and without the "…" of `XQtStyle`.
+Fix: a `sizeFromContents` in `XQtStyle` that makes combo boxes wide enough.
+See [gui-framework.md](knowledge/gui-framework.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth).
+
 ### Large documents: each redraw of the map walks all objects three times
 Measured with 50 000 objects, 2026-12-27: a click, or anything else that redraws the window, takes about 50 ms, of which 95 % is `WED_Map::Draw`.
 `DrawVisFor` and `DrawStrFor` (`src/WEDMap/WED_Map.cpp`) walk the whole tree for each layer that wants it, so three times, and half of the time is

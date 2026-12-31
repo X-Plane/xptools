@@ -7,21 +7,28 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFileOpenEvent>
+#include <QGroupBox>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
 #include <QOpenGLFunctions>
 #include <QPalette>
 #include <QPixmapCache>
+#include <QPlainTextEdit>
 #include <QProcess>
 #include <QProxyStyle>
 #include <QRadioButton>
+#include <QScrollArea>
+#include <QSpinBox>
 #include <QStyle>
 #include <QStyleFactory>
 #include <QStyleHints>
 #include <QStyleOptionComboBox>
+#include <QTableWidget>
 #include <QTemporaryDir>
+#include <QTextEdit>
 #include <QTreeWidget>
 #include <QWidget>
 #include <locale.h>
@@ -200,47 +207,81 @@ private Q_SLOTS:
 
 	void fieldsCanBeSeen_data()
 	{
-		QTest::addColumn<bool>("frame");
-		for (const char * look : { "dark", "light", "dark with focus" })
-			QTest::newRow(look) << true;
-		QTest::newRow("dark, no frame") << false;		// as in a cell of a list
+		QTest::addColumn<QString>("kind");
+		QTest::addColumn<QString>("look");
+		for (const char * kind : { "text field", "spin box", "text area", "rich text" })
+			for (const char * look : { "dark", "dark, disabled", "dark with focus", "light" })
+				QTest::addRow("%s, %s", kind, look) << QString(kind) << QString(look);
+		for (const char * kind : { "text field", "spin box", "text area" })		// as in a cell of a list
+			QTest::addRow("%s, dark, no frame", kind) << QString(kind) << QString("dark, no frame");
+		for (const char * kind : { "table", "tree", "list", "scroll area", "group box", "frame" })		// Fusion's in the dark, too
+			QTest::addRow("%s, dark", kind) << QString(kind) << QString("dark");
 	}
 
 	void fieldsCanBeSeen()
 	{
-		QFETCH(bool, frame);
-		const QString look = QTest::currentDataTag();
+		QFETCH(QString, kind);
+		QFETCH(QString, look);
 		std::unique_ptr<QStyle> fusion(QStyleFactory::create("Fusion"));		// before the widget, which must go first
-		QLineEdit field;
-		field.setFrame(frame);
-		const QPalette pal = look == "light" ? QPalette(QColor(239, 239, 239)) : DarkPalette();
-		field.setPalette(pal);
+		std::unique_ptr<QWidget> w;
+		if (kind == "text field")			w.reset(new QLineEdit);
+		else if (kind == "spin box")		w.reset(new QSpinBox);
+		else if (kind == "text area")		w.reset(new QPlainTextEdit);
+		else if (kind == "rich text")		w.reset(new QTextEdit);
+		else if (kind == "table")			w.reset(new QTableWidget(2, 2));
+		else if (kind == "tree")			w.reset(new QTreeWidget);
+		else if (kind == "list")			w.reset(new QListWidget);
+		else if (kind == "scroll area")		w.reset(new QScrollArea);
+		else if (kind == "group box")		w.reset(new QGroupBox("Title"));
+		else								w.reset(new QFrame);
+		if (kind == "frame")				static_cast<QFrame *>(w.get())->setFrameStyle(QFrame::StyledPanel | QFrame::Sunken);
+		const bool field = kind == "text field" || kind == "spin box" || kind == "text area" || kind == "rich text";
+		if (look == "dark, no frame")
+		{
+			if (QFrame * area = qobject_cast<QFrame *>(w.get()))	area->setFrameShape(QFrame::NoFrame);
+			else													w->setProperty("frame", false);
+		}
+		QPalette pal = look == "light" ? QPalette(QColor(239, 239, 239)) : DarkPalette();
+		pal.setColor(QPalette::Disabled, QPalette::Text, QColor(110, 113, 116));
+		w->setPalette(pal);
+		w->setEnabled(look != "dark, disabled");
+		w->resize(w->sizeHint());
 		const int flash = QApplication::cursorFlashTime();
 		auto restore = qScopeGuard([flash] { QApplication::setCursorFlashTime(flash); });
 		if (look == "dark with focus")
 		{
 			QApplication::setCursorFlashTime(0);		// else the caret is only in some pictures
-			field.show();
-			QVERIFY(QTest::qWaitForWindowActive(&field));
-			field.setFocus();
-			QVERIFY(field.hasFocus());
+			w->show();
+			QVERIFY(QTest::qWaitForWindowActive(w.get()));
+			w->setFocus();
+			QVERIFY(w->hasFocus());
 		}
 
-		const QImage ours = field.grab().toImage();
-		if (look == "dark")
+		const QImage ours = w->grab().toImage();
+		if (field && (look == "dark" || look == "dark, disabled"))
 		{
-			const QPoint middle = ours.rect().center();
-			for (const QPoint& side : { QPoint(0, middle.y()), QPoint(ours.width() - 1, middle.y()), QPoint(middle.x(), 0), QPoint(middle.x(), ours.height() - 1) })
+			// The best of the outermost pixels, as a spin box leaves a line free above and below. With a scale like 1.25 the frame can cover even that one only in
+			// part: 2.5 was the least seen. Fusion's frame has less than 1.1.
+			const qreal ratio = ours.devicePixelRatio();
+			const int deep = qCeil(2 * ratio);
+			const double least = ratio == qRound(ratio) ? 3 : 2;
+			const int right = ours.width() - 1, bottom = ours.height() - 1, x = right / 2, y = bottom / 2;
+			const struct { QPoint from, step; } sides[] = { { { 0, y }, { 1, 0 } }, { { right, y }, { -1, 0 } }, { { x, 0 }, { 0, 1 } }, { { x, bottom }, { 0, -1 } } };
+			for (auto& side : sides)
 				for (QPalette::ColorRole role : { QPalette::Base, QPalette::Window })
 				{
-					const double contrast = Contrast(ours.pixelColor(side), pal.color(role));
-					QVERIFY2(contrast >= 3, qPrintable(QString("%1 at %2, %3").arg(contrast).arg(side.x()).arg(side.y())));
+					double contrast = 0;
+					for (int i = 0; i < deep; ++i)
+						contrast = qMax(contrast, Contrast(ours.pixelColor(side.from + i * side.step), pal.color(role)));
+					// Disabled is faint, but there
+					QVERIFY2(look == "dark" ? contrast >= least : contrast > 1.2 && contrast < 2,
+						qPrintable(QString("%1 from %2, %3").arg(contrast).arg(side.from.x()).arg(side.from.y())));
 				}
 		}
 		else
 		{
-			field.setStyle(fusion.get());
-			QCOMPARE(ours, field.grab().toImage());
+			w->setStyle(fusion.get());
+			QCOMPARE(ours, w->grab().toImage());
 		}
 	}
 
