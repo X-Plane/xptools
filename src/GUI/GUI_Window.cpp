@@ -53,15 +53,9 @@ GUI_Window::GUI_Window(const char * inTitle, int inAttributes, const int inBound
 	sWindows.insert(this);
 	memset(mMouseFocusPane,0,sizeof(mMouseFocusPane));
 	mVisible = inAttributes & xwin_style_visible;
-	mClearColorRGBA[0] = 1.0;
-	mClearColorRGBA[1] = 1.0;
-	mClearColorRGBA[2] = 1.0;
-	mClearColorRGBA[3] = 1.0;
-	mClearDepth = false;
-	mClearColor = true;
 	mDesc = inTitle;
 	// BEN SEZ: this is probably a bad idea...
-	FocusChain(1);
+	FocusChain();
 }
 
 void	GUI_Window::UpdateMenuBar(void)
@@ -84,16 +78,6 @@ bool	GUI_Window::MenuQuery(int cmd, string& ioName, int& ioCheck)
 void	GUI_Window::MenuPicked(int cmd)
 {
 	gApplication->MenuPicked(this, cmd);
-}
-
-void	GUI_Window::SetClearSpecs(bool inDoClearColor, bool inDoClearDepth, float inClearColor[4])
-{
-	mClearColorRGBA[0] = inClearColor[0];
-	mClearColorRGBA[1] = inClearColor[1];
-	mClearColorRGBA[2] = inClearColor[2];
-	mClearColorRGBA[3] = inClearColor[3];
-	mClearDepth = inDoClearDepth;
-	mClearColor = inDoClearColor;
 }
 
 GUI_Window::~GUI_Window()
@@ -227,9 +211,8 @@ void			GUI_Window::GLDraw(void)
 	XWinGL::GetBounds(&w, &h);
 	mState.BeginFrame(w, h, GetPixelScale());
 
-	if (mClearColor)
-		glClearColor(mClearColorRGBA[0],mClearColorRGBA[1],mClearColorRGBA[2],mClearColorRGBA[3]);
-	glClear((mClearColor ? GL_COLOR_BUFFER_BIT : 0) + (mClearDepth ? GL_DEPTH_BUFFER_BIT : 0));
+	glClearColor(1.0,1.0,1.0,1.0);
+	glClear(GL_COLOR_BUFFER_BIT);
 	mState.Reset();
 	glEnable(GL_SCISSOR_TEST);
 	InternalDraw(&mState);
@@ -336,7 +319,7 @@ void		GUI_Window::Activate(void)
 	GetDescriptor(d);
 	if (!this->IsFocusedChain())
 	{
-		FocusChain(1);
+		FocusChain();
 	}
 }
 

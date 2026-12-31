@@ -23,15 +23,6 @@
 
 #include "GUI_Pane.h"
 #include "GUI_PixelScale.h"
-#if IBM
-	#include <Windows.h>
-#endif
-
-#if APL
-	#include <OpenGL/gl.h>
-#else
-	#include <GL/gl.h>
-#endif
 
 #include <algorithm>
 #include <chrono>
@@ -191,37 +182,11 @@ void GUI_Pane::FPrintDebugInfo(FILE * pFile, int indentLevel)
 
 }
 
-void GUI_Pane::DrawWireFrame(int realBounds[4], bool prinf)
-{
-	if (prinf==true)
-	{
-#if LIN
-		printf("Name=%s left=%d bottom=%d right=%d top=%d \n",
-#else
-		printf("Name=%s left=%d bottom=%d right=%d top=%d \n",
-#endif
-			typeid(*this).name(),
-			realBounds[0],
-			realBounds[1],
-			realBounds[2],
-			realBounds[3]);
-	}
-	GUI_LineWidth(4);
-	glColor3f(1,0,0);
-	glBegin(GL_LINE_LOOP);
-		glVertex2f(realBounds[0],realBounds[1]);
-		glVertex2f(realBounds[2],realBounds[1]);
-		glVertex2f(realBounds[2],realBounds[3]);
-		glVertex2f(realBounds[0],realBounds[3]);
-	glEnd();
-}
 #endif
 
 GUI_Pane::GUI_Pane() :
 	mParent(NULL),
-	mID(0),
-	mVisible(false),
-	mEnabled(true)
+	mVisible(false)
 {
 	mBounds[0] = mBounds[1] = mBounds[2] = mBounds[3] = 0;
 	mSticky[0] = mSticky[1] = mSticky[2] = mSticky[3] = 0;
@@ -366,27 +331,6 @@ void		GUI_Pane::ParentResized(int inOldBounds[4], int inNewBounds[4])
 	SetBounds(new_bounds);
 }
 
-int			GUI_Pane::GetID(void) const
-{
-	return mID;
-}
-
-void		GUI_Pane::SetID(int id)
-{
-	mID = id;
-}
-
-GUI_Pane *	GUI_Pane::FindByID(int id)
-{
-	if (id == mID) return this;
-	for (vector<GUI_Pane *>::iterator c = mChildren.begin(); c != mChildren.end(); ++c)
-	{
-		GUI_Pane * who = (*c)->FindByID(id);
-		if (who) return who;
-	}
-	return NULL;
-}
-
 void		GUI_Pane::GetDescriptor(string& outDesc) const
 {
 	outDesc = mDesc;
@@ -422,34 +366,6 @@ void		GUI_Pane::Hide(void)
 	{
 		if (IsVisibleNow())	Refresh();
 		mVisible = false;
-	}
-}
-
-bool		GUI_Pane::IsEnabled(void) const
-{
-	return mEnabled;
-}
-
-bool		GUI_Pane::IsEnabledNow(void) const
-{
-	return mEnabled && (mParent == NULL || mParent->IsEnabledNow());
-}
-
-void		GUI_Pane::Enable(void)
-{
-	if (!mEnabled)
-	{
-		mEnabled = true;
-		if (IsEnabledNow()) Refresh();
-	}
-}
-
-void		GUI_Pane::Disable(void)
-{
-	if (mEnabled)
-	{
-		if (IsEnabledNow()) Refresh();
-		mEnabled = false;
 	}
 }
 

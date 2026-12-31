@@ -73,8 +73,8 @@ public:
 	virtual					~GUI_Commander();
 
 			int				TakeFocus(void);				// Try to focus this commander - returns 1 if successful.
-			int				LoseFocus(int inForce);			// Unfocus this commander.  Pass 1 to disallow veto.  Returns true if successful.
-			int				FocusChain(int inForce);		// Make sure that we are participating in focus - force if needed.
+			int				LoseFocus(void);				// Unfocus this commander.  Returns true if a parent took the focus.
+			void			FocusChain(void);				// Make sure that we are participating in focus.
 
 			GUI_Commander *	GetRootForCommander(void);		// Who is last in line in the chain that WE participate in?
 			GUI_Commander *	GetFocusForCommander(void);		// Who is in focus in the chain that WE participate in?
@@ -110,8 +110,6 @@ protected:
 	virtual	int				CanHandleCommand(int command, string& ioName, int& ioCheck) { return 0; }
 
 	virtual	int				AcceptTakeFocus(void) 										{ return 0; }
-	virtual int				AcceptLoseFocus(int inForce) 								{ return 1; }
-	virtual	int				AcceptFocusChain(void)										{ return 1; }
 
 	// Should keypress events be deferred when a mouse button is down?
 	virtual bool			ShouldDeferKeypress(void)									{ return true; }

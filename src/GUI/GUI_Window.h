@@ -36,8 +36,6 @@ public:
 							GUI_Window(const char * inTitle, int inAttributes, const int inBounds[4],GUI_Commander * inCommander);
 	virtual					~GUI_Window();
 
-			void			SetClearSpecs(bool inDoClearColor, bool inDoClearDepth, float inClearColor[4]);
-
 							// Sets window bounds, moved and limited to a screen if necessary.
 			void			SetBoundsSafe(int x1, int y1, int x2, int y2);
 							// Position and size to store. What SetBoundsSafe was given, as long as the user hasn't changed it.
@@ -113,9 +111,6 @@ private:
 	std::chrono::steady_clock::time_point	mDrawnAt;	// the first time
 
 	GUI_GraphState	mState;
-	float			mClearColorRGBA[4];
-	bool			mClearDepth;
-	bool			mClearColor;
 	GUI_Pane *		mMouseFocusPane[BUTTON_DIM];
 };
 

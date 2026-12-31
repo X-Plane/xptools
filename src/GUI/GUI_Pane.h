@@ -106,9 +106,6 @@ public:
 						//Left, Bottom, Right, Top
 			void		SetSticky(float x1, float y1, float x2, float y2);
 
-			int			GetID(void) const;
-			void		SetID(int id);
-			GUI_Pane *	FindByID(int id);
 			void		GetDescriptor(string& outDesc) const;
 	virtual	void		SetDescriptor(const string& inDesc);
 
@@ -116,11 +113,6 @@ public:
 	virtual bool		IsVisibleNow(void) const;
 	virtual void		Show(void);
 	virtual void		Hide(void);
-
-			bool		IsEnabled(void) const;
-			bool		IsEnabledNow(void) const;
-			void		Enable(void);
-			void		Disable(void);
 
 	virtual	bool		IsActiveNow(void) const;
 
@@ -147,7 +139,6 @@ public:
 	//Uses printf to print out pane information and all its children, may be over ridden to provide more information
 	virtual void            PrintDebugInfo(int indentLevel=0);
 	virtual void			FPrintDebugInfo(FILE * pFile, int indentLevel=0);
-	virtual void			DrawWireFrame(int realBounds[4], bool printf=false);
 	#endif
 	
 	/* TEMPLATE METHODS - Override these to customize a pane. */
@@ -178,9 +169,7 @@ private:
 		
 		GUI_Pane *			mParent;
 		vector<GUI_Pane *>	mChildren;
-		int					mID;
 		int					mVisible;
-		int					mEnabled;
 		string				mDesc;
 
 	GUI_Pane(const GUI_Pane&);

@@ -56,13 +56,4 @@ bool			GUI_Clipboard_GetData(GUI_ClipType inType, int size, void * ptr);
 
 bool			GUI_Clipboard_SetData(int type_count, GUI_ClipType inTypes[], int sizes[], const void * ptrs[]);
 
-//---------------------------------------------------------------------------------------------------------
-// CONVENIENCE ROUTINES
-//---------------------------------------------------------------------------------------------------------
-//
-// These routines provide an easy way to move plain-old-text around.
-
-bool			GUI_GetTextFromClipboard(string& outText);
-bool			GUI_SetTextToClipboard(const string& inText);
-
 #endif /* GUI_CLIPBOAD_H */

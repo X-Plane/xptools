@@ -86,19 +86,3 @@ bool	GUI_Clipboard_SetData(int type_count, GUI_ClipType inTypes[], int sizes[], 
 	QGuiApplication::clipboard()->setMimeData(d);		// which owns it now
 	return true;
 }
-
-bool	GUI_GetTextFromClipboard(string& outText)
-{
-	string text = XQt_GetMime(Clipboard(), kTextMime);
-	if (text.empty()) return false;
-	outText = text;
-	return true;
-}
-
-bool	GUI_SetTextToClipboard(const string& inText)
-{
-	GUI_ClipType text = GUI_GetTextClipType();
-	const void * ptr = inText.data();
-	int sz = inText.size();
-	return GUI_Clipboard_SetData(1, &text, &sz, &ptr);
-}

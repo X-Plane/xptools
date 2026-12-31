@@ -241,12 +241,6 @@ Point2	WED_MapZoomerNew::LLToPixel(const Point2& p) const
 	return Point2(LonToXPixel(p.x()), LatToYPixel(p.y()));
 }
 
-void	WED_MapZoomerNew::PixelToLLv(Point2 * dst, const Point2 * src, int n) const
-{
-	while(n--)
-		*dst++ = PixelToLL(*src++);
-}
-
 void	WED_MapZoomerNew::LLToPixelv(Point2 * dst, const Point2 * src, int n) const
 {
 	while(n--)

@@ -507,8 +507,6 @@ private Q_SLOTS:
 	{
 		QString bad;							// all scales, to compare them
 		TestWindow w;
-		float green[4] = { 0, 1, 0, 1 };		// what is seen where a pane isn't drawn
-		w.SetClearSpecs(true, false, green);
 		ColorPane left(&w, 0, 0, 133, 300, 255, 0, 0), right(&w, 133, 0, 400, 300, 0, 0, 255);
 		for (float s : { 0.0f, 1.25f, 1.5f, 2.0f })		// 0: the real one
 		{
@@ -2782,11 +2780,11 @@ struct FieldWindow : public XWin, public GUI_Commander {
 		if (!alone) (new QVBoxLayout(all = new QWidget))->addWidget(field);
 		SetWidget(all);
 		focus = new GUI_QtFocus(this, all);
-		FocusChain(1);
+		FocusChain();
 	}
 	~FieldWindow()						{ delete focus; }
 	bool	Closed(void) override		{ return false; }
-	void	Activate(void) override	{ FocusChain(1); }
+	void	Activate(void) override	{ FocusChain(); }
 	int		AcceptTakeFocus(void) override	{ return 1; }
 	XWinQtImpl *	Impl(void) const	{ return mImpl; }
 };
@@ -4242,12 +4240,10 @@ private Q_SLOTS:
 		p.Click(p.field);
 		doc.Type("ab");
 		p.field->selectAll();
-		GUI_SetTextToClipboard("old");
+		QGuiApplication::clipboard()->setText("old");
 		QVERIFY(doc.w->MenuQuery(gui_Copy, name, check));
 		doc.w->MenuPicked(gui_Copy);
-		string text;
-		QVERIFY(GUI_GetTextFromClipboard(text));
-		QCOMPARE(text, string("ab"));
+		QCOMPARE(QGuiApplication::clipboard()->text(), QString("ab"));
 		doc.w->MenuPicked(gui_Clear);
 		QCOMPARE(p.field->text(), QString());
 		QVERIFY(doc.Find("Taxi"));

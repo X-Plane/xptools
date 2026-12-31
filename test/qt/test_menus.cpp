@@ -285,7 +285,7 @@ private slots:
 
 #if IBM
 	// Window messages for every key that types something, with every mix of modifiers, against an accelerator table made as
-	// in GUI_Application::RebuildMenu. WED uses no characters that need Shift on a US keyboard, but on others [ and / do.
+	// WED did before Qt. WED uses no characters that need Shift on a US keyboard, but on others [ and / do.
 	void windowsShortcutsAreTheNativeOnes_data()
 	{
 		QTest::addColumn<bool>("shifted");

@@ -92,8 +92,8 @@ static bool	SetClipboard(void)			// text and a private type with a zero in it
 
 static string	ReadClipboard(void)		// "" if it is what SetClipboard wrote
 {
-	string text;
-	if (!GUI_GetTextFromClipboard(text)) return "no text";
+	string text(GUI_Clipboard_GetSize(GUI_GetTextClipType()), 0);
+	if (text.empty() || !GUI_Clipboard_GetData(GUI_GetTextClipType(), text.size(), &text[0])) return "no text";
 	string expected = kText;
 #if IBM
 	expected.erase(expected.find('\r'), 1);			// Qt does this to text from other programs
@@ -332,30 +332,20 @@ private Q_SLOTS:
 
 	//-------------------------------------------------------------------------------------------------- clipboard
 
-	void clipboardTextRoundTrip()
+	void onlyTextIsText()
 	{
 		ServiceWin w;							// on Wayland only the active program may use the clipboard
 		QVERIFY(w.Open());
-		QVERIFY(GUI_SetTextToClipboard(kText));
+		QVERIFY(SetClipboard());
 		QVERIFY(GUI_Clipboard_HasClipType(GUI_GetTextClipType()));
-		string s;
-		QVERIFY(GUI_GetTextFromClipboard(s));
-		QCOMPARE(s, string(kText));
-
 		QGuiApplication::clipboard()->clear();
 		QTest::qWait(50);
 		QVERIFY(!GUI_Clipboard_HasClipType(GUI_GetTextClipType()));
-		s = "untouched";
-		QVERIFY(!GUI_GetTextFromClipboard(s));
-		QCOMPARE(s, string("untouched"));
-		QVERIFY(GUI_SetTextToClipboard(""));
-		QVERIFY(!GUI_GetTextFromClipboard(s));
-		QCOMPARE(s, string("untouched"));
 
 		QMimeData * files = new QMimeData;		// files copied in a file manager are no text
 		files->setUrls({ QUrl::fromLocalFile("/tmp/x") });
 		QGuiApplication::clipboard()->setMimeData(files);
-		QVERIFY(!GUI_GetTextFromClipboard(s));
+		QCOMPARE(GUI_Clipboard_GetSize(GUI_GetTextClipType()), 0);
 	}
 
 	void privateTypeRoundTrip()
