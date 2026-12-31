@@ -212,7 +212,7 @@
   `std::terminate`. **Asserts are crash-with-dialog, not recoverable errors.** Don't use them to
   validate user data.
 - On the Mac no exception gets out of `GLDraw`, so an assert in there always ends WED. The system shows the alert
-  (`ShowSystemAlert` in `PlatformUtils.qt.cpp`), and WED ends after OK. Why: [gui-framework.md](gui-framework.md#qt-dialogs-utilsplatformutilsqtcpp).
+  (`ShowSystemAlert` in `PlatformUtils.qt.cpp`), and WED ends after OK. Why: [qt-window-layer.md](qt-window-layer.md#qt-dialogs-utilsplatformutilsqtcpp).
 - `WED_AssertInit()` runs late in `WED_AppMain` (after prefs, menus, start window, package manager and
   `gFileCache.init()`). An `AssertPrintf` before that point, such as `WED_FileCache::init`'s "Could
   not get OS cache folder", uses the default handler: stdout only, no dialog, then an uncaught
@@ -255,7 +255,7 @@ callers (WED*, DSF, GUI_Prefs/Resources, XObjReadWrite)
 `PlatformUtils` is the OS layer for non-file tasks: app/cache paths in one file per OS (`.mac.mm`, `.win.cpp`, `.lin.cpp`), and
 file pickers and `DoUserAlert`/`ConfirmMessage`/`DoSaveDiscardDialog` for all three in `PlatformUtils.qt.cpp`. A picker
 empties `outFileName` on cancel and returns 0 for a path that doesn't fit. See
-[gui-framework.md](gui-framework.md#qt-dialogs-utilsplatformutilsqtcpp).
+[qt-window-layer.md](qt-window-layer.md#qt-dialogs-utilsplatformutilsqtcpp).
 **Nothing uses `inID` or the name that callers put in `outFileName`** before a save.
 
 ### Which target actually compiles what
@@ -310,7 +310,7 @@ target, and the change applies to all of them.
 - **GPU buffers:** with `XOBJ8_USE_VBO`, `ObjDraw` creates `geo_VBO`/`idx_VBO` on first draw by
   `const_cast`ing the `const XObj8`. They're shared across windows only because all WED GL
   contexts share one group (the context that `XQt_Init` makes and keeps, see
-  [gui-framework.md](gui-framework.md#qt-start-up-xqtappqth)). **Nothing ever calls `glDeleteBuffers`.** `WED_ResourceMgr::Purge`
+  [qt-window-layer.md](qt-window-layer.md#qt-start-up-xqtappqth)). **Nothing ever calls `glDeleteBuffers`.** `WED_ResourceMgr::Purge`
   deletes `XObj8`s and leaks their VBOs. Copying an `XObj8` after it has been drawn copies the
   handles (shallow). See [wed-map-and-tce.md](wed-map-and-tce.md) for the drawing side.
 - **Writer:** `XObj8Write` ("hasn't been updated since XP 10.00", per the header) has one WED
@@ -353,6 +353,7 @@ target, and the change applies to all of them.
 - [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md): `BitmapUtils`/`TexUtils` use
   `EndianUtils` and `fopen`. DDSTool shares `FileUtils`/`AssertUtils` with no Unicode wrapper.
 - [wed-map-and-tce.md](wed-map-and-tce.md): `ObjDraw` and VBO lifetime for previews.
+- [qt-window-layer.md](qt-window-layer.md): the alerts and file pickers of `PlatformUtils.qt.cpp`.
 - [gui-framework.md](gui-framework.md): `GUI_Unicode` (the UTF-8 ↔ UTF-16 converters all of
   this relies on), `GUI_Application` (owns `CmdLine args`), `GUI_Prefs`/`GUI_Resources` (MemFile
   users, the `CRLF` quirk).

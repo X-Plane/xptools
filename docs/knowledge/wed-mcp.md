@@ -174,7 +174,7 @@ compiled into every build, Release included.
 - **A widget on the map gets the mouse in both spaces** if the first point is on it (`XWin::IsContentAt`): the four tilt buttons, not what lies between them. A drag can't begin there. A `lat`/`lon` point always goes to the map. Test: `agentClicksRoundTheMap`.
 - **The mouse with `space: "full"`** inside `canvas_rect` is the same as with window pixels, for all actions. If any point is outside
   of it, the whole gesture goes through `XWin::MousePanel`, which sends a move to the first point, the press, a move to each further point and the release to the window's
-  `QWindow`. Qt then finds the widget, moves the focus and so ends an open edit in WED's panes, as for a real click.
+  `QWindow`. Qt then finds the widget, moves the focus and so ends an open edit in a panel, as for a real click.
   - This needs the window to be active (`active` in `get_state`), as Qt only moves the focus then. In a window behind another one the click
     arrives, but an open edit stays open.
   - The reply comes one server tick later, as Qt lays out the window from the event loop.
@@ -211,7 +211,7 @@ compiled into every build, Release included.
 - **Mouse gestures go through `GUI_Window::SynthMouse`**, which calls the real `ClickDown/Drag/Up/Move` with client
   coordinates, so `BeginDefer`/`EndDefer`, mouse capture and tool dispatch behave exactly as for real events.
   - Qt doesn't see these clicks, so a synthetic press first gives the canvas Qt's focus (`XWin::FocusContent`). Without that, the focus stays in a
-    panel that was clicked before, the next click there moves nothing, and an edit in WED's panes stays open.
+    panel that was clicked before, the next click there moves nothing, and an edit in there stays open.
   - The tool sends **one event per server tick** and holds the job queue until the up.
   - **Each press needs its release, however the tool ends** (`synth_gesture` releases in its destructor). `ClickDown` calls `BeginDefer`, and until `ClickUp` all commands of all packages, Save too, only wait in a queue.
     Those that a person has given meanwhile run at the release. A Ctrl+W among them asks the person, not the agent's queued answers.
@@ -354,5 +354,6 @@ The agent launches WED; the procedure is in CLAUDE.md. What goes wrong:
 - Property items, persisted names and enums → [wed-entities.md](wed-entities.md),
   [wed-core-services.md](wed-core-services.md).
 - Menu dispatch and focus chain → [wed-ui-panes.md](wed-ui-panes.md), [gui-framework.md](gui-framework.md).
+- What takes its clicks and keys in the panels → [qt-window-layer.md](qt-window-layer.md); the other tests of WED → [qt-tests.md](qt-tests.md).
 - Map tools, handles and the drag state machine the mouse tool drives → [wed-map-and-tce.md](wed-map-and-tce.md).
 - Library search → [wed-core-services.md](wed-core-services.md).

@@ -2,7 +2,7 @@
 
 > Source: cross-cutting (all `src/WED*`, `GUI/`) · Raw source: [raw/ben-design-principles-2026-09-25.md](raw/ben-design-principles-2026-09-25.md)
 
-These are the rules for **new code and reviews**, as stated by Ben (2026-09-25). Existing code
+These are the rules for **new code and reviews**, as stated by the maintainer (2026-09-25). Existing code
 does not always follow them; known violations are listed under each rule. When the code and a
 rule disagree, the rule describes the intent — flag the code, don't copy it.
 
@@ -21,7 +21,7 @@ rule disagree, the rule describes the intent — flag the code, don't copy it.
   `WED_Select` is a persisted `WED_Thing`, so a selection change dirties the document and must be undoable like
   any other edit. This applies to automation too: each mutating MCP tool is an outermost action and opens exactly
   one command ([wed-mcp.md](wed-mcp.md)). A mutation made with no command open is a WED bug to fix, not something to
-  wrap after the fact. (Ben, 2026-09-29.)
+  wrap after the fact. (maintainer, 2026-09-29.)
 - Known deviation: `DoHueristicAnalysisAndAutoUpgrade` (`WED_SceneryPackExport.cpp`) opens its
   own command internally.
 
@@ -108,6 +108,7 @@ Anything else holding a `WED_Thing*` across a command boundary is a bug.
   reject it in review.
 - WED-specific widgets (things built on GUI that know about WED) belong on the WED side of the
   line. That boundary is messy today.
+- Controls are Qt widgets. `UI/` and `GUI/` know nothing of WED; a widget that does is in one of the `WED*` directories.
 
 ## 9. Per-document prefs are authoritative; globals only seed new documents
 
@@ -126,4 +127,4 @@ Anything else holding a `WED_Thing*` across a command boundary is a bug.
 - When platforms behave differently, **Linux is never the reference.**
 - If **Mac and Windows agree**, that's the correct behavior; make Linux match.
 - If **Mac and Windows disagree**, a human decides — flag it, don't pick one.
-- Platform differences are catalogued in [gui-framework.md](gui-framework.md#platform-matrix-quick-reference).
+- Platform differences are catalogued in [qt-window-layer.md](qt-window-layer.md#platform-matrix-quick-reference).

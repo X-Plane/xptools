@@ -80,7 +80,7 @@ Mac gamma 1.8 (commit b5018d488, "adding gamma correction to all image handling 
 `WriteBitmapToDDS_MT` never sets it, so compressed output is always implicitly sRGB/2.2. But
 DDSTool's `--png2rgb` calls `WriteUncompressedToDDS(info, outf, 0)` with the value hard-coded
 since fc875f39f (2022). So uncompressed DDSTool output **is flagged 1.8**, while README.DDSTool
-says everything is sRGB. **This is harmless (Ben, 2026-09-25):** X-Plane 12 runs in sRGB and
+says everything is sRGB. **This is harmless (maintainer, 2026-09-25):** X-Plane 12 runs in sRGB and
 treats every DDS as sRGB; it does not "correct" DDS files based on `DDSCAPS_COMPLEX`. The flag
 is legacy metadata — don't treat it as a bug, and don't add gamma handling around it.
 
@@ -102,7 +102,7 @@ compressed path too.]
 - **premultiplies unassociated alpha.** Checked against libtiff 4.7.1 on
   `stbarts_rgba_lzw.tif`: raw (62,71,49,a=21) comes back as (5,6,4,a=21). PNG alpha is straight.
   So a semi-transparent TIFF converted by DDSTool or WED ortho export gets dark fringes and
-  darker mips. Nothing un-premultiplies it. A bug (Ben, 2026-09-25) — on [the punch list](../bug-punch-list.md).
+  darker mips. Nothing un-premultiplies it. A bug (maintainer, 2026-09-25) — on [the punch list](../bug-punch-list.md).
 - rejects IEEE float samples ("Sorry, can not handle images with IEEE floating-point
   samples"). `stbarts_rgba16float_lzw.tif` therefore **fails** in both WED and DDSTool, so that
   fixture shows a known gap, not a supported format. 16-bit integer TIFFs load, reduced to 8
@@ -202,7 +202,7 @@ function body is under `#if 0` in `BitmapUtils.cpp`, so turning the flag off won
    Most `LookupTexture` callers ignore `vis`/`act`. Only `WED_StructureLayer` (reference images)
    uses them. `WED_PreviewLayer` asks for OBJ/AGP textures with `tex_Always_Pad` and no
    `tex_Rescale`, so a non-power-of-two PNG object texture gets padded without its UVs being
-   rescaled. **Intended (Ben, 2026-09-25)** — don't "fix" it.
+   rescaled. **Intended (maintainer, 2026-09-25)** — don't "fix" it.
 
 Suffix-based dispatch still exists in `GetSupportedType`. It is used for decisions, not for
 loading: `WED_Orthophoto` only tries GeoTIFF georeferencing when the suffix is `.tif`/`.tiff`,

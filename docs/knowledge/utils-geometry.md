@@ -49,7 +49,7 @@ meters with `Quad_1to4`/`MetersToLLE` can therefore measure differently on the m
 The long header comment in `WED_MapZoomerNew.cpp` explains the remaining known discrepancies
 (3–5 ft for large meter-space objects, and so on). `test/wgs84/earth.wed.xml` plus `WED_grid_10m.obj`
 is the manual fixture for checking object rotation and scale against X-Plane. Don't "fix" one
-model in isolation. **Direction (Ben, 2026-09-25): everything should move to WGS84** — GISUtils,
+model in isolation. **Direction (maintainer, 2026-09-25): everything should move to WGS84** — GISUtils,
 the zoomer and the translators alike. Until that's done as one coordinated change (on [the punch list](../bug-punch-list.md)),
 don't convert a single call site.
 
@@ -164,7 +164,7 @@ writes a split or one-sided node as up to three coincident points:
 On import, `BezierPointSeqFromTriple` merges **any** run of consecutive points with equal `pt`
 into one node. Genuinely co-located consecutive vertices (zero-length sides) therefore
 disappear on DSF import. The apt.dat importer had the same bug and got a guard (WED-787,
-`022c6412e` in `WED_AptIE.cpp`). The DSF path has none. Not intended (Ben, 2026-09-25) — on [the punch list](../bug-punch-list.md), low priority.
+`022c6412e` in `WED_AptIE.cpp`). The DSF path has none. Not intended (maintainer, 2026-09-25) — on [the punch list](../bug-punch-list.md), low priority.
 
 ### Bezier flattening differs by consumer
 | Consumer | Method |
@@ -203,7 +203,7 @@ segment. Don't adopt it without fixing that.
   - On Windows, a `cbrt` shim handles negative input (`0ad35ecb8`).
 
 ### No antimeridian or pole handling anywhere
-**Antimeridian-crossing scenery is unsupported (Ben, 2026-09-25).** Don't add piecemeal wrap
+**Antimeridian-crossing scenery is unsupported (maintainer, 2026-09-25).** Don't add piecemeal wrap
 handling.
 `Bbox2` is a plain min/max box, and lon is treated as an ordinary x axis. Nothing in Utils,
 WED_GISUtils, WED_Clipping or the map zoomer wraps at ±180, and nothing special-cases the poles.

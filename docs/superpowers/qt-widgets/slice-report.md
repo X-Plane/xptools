@@ -2,7 +2,7 @@
 
 What was built, how well it works, and what the next plans need to know. Written on 2026-12-25 for the state after commit 70811d9b0 of
 `feat/qt_widgets`. How the code works in detail is in the knowledge articles:
-[gui-framework.md, Qt panels](../../knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth),
+[qt-window-layer.md, Qt panels](../../knowledge/qt-window-layer.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth),
 [wed-ui-panes.md](../../knowledge/wed-ui-panes.md) (window assembly, library browser, menus) and [wed-mcp.md](../../knowledge/wed-mcp.md).
 Numbers in brackets such as (24) are entries in [decisions.md](decisions.md).
 
@@ -172,7 +172,7 @@ Limits: undo and document data, file formats and prefs, commands and map tools k
 
 The preview is a dock panel of its own under the library. There is no host for old panes: `WED_LibraryPreview` only draws, and `WED_LibraryPreviewWidget` is a small Qt widget with the picture, a
 button and two labels (31 to 37). The strip, tabs, floating, closing and Restore Frames work for it as for the library. How it works is in
-[wed-ui-panes.md](../../knowledge/wed-ui-panes.md#library-browser-wedlibrary) and [gui-framework.md](../../knowledge/gui-framework.md#qt-opengl-windows-xwinglqtcpp).
+[wed-ui-panes.md](../../knowledge/wed-ui-panes.md#library-browser-wedlibrary) and [qt-window-layer.md](../../knowledge/qt-window-layer.md#qt-opengl-windows-xwinglqtcpp).
 
 **Results,** on the same virtual displays as above, after the last change to the code. Passed / failed / skipped:
 
@@ -234,7 +234,7 @@ mark for regions in the list have the color of the text, so they can be read in 
 
 The start window is an `XWin` with Qt widgets in it, the two others are modeless `QDialog`s (42 to 57). How it works is in
 [wed-ui-panes.md](../../knowledge/wed-ui-panes.md#start-window-the-list-has-no-memory-of-its-own) and
-[gui-framework.md](../../knowledge/gui-framework.md#windows-made-of-qt-widgets-xwinsetwidget).
+[qt-window-layer.md](../../knowledge/qt-window-layer.md#windows-made-of-qt-widgets-xwinsetwidget).
 
 **Results,** on the same virtual displays, on the final code. Passed / failed / skipped:
 
@@ -307,7 +307,7 @@ between light and dark (57), and a name could end with a dot or space (56, known
 
 Five windows are `QDialog`s now: the results of a validation, the import of an `apt.dat`, the import from the Gateway, the upload to it, and the update of the metadata (63 to 84). They share a list with a
 search (`WED_SearchTable`), a download that shows how it goes (`WED_Download`) and a base class that ends with its document (`WED_DocDialog`). The work behind the windows can be called without them.
-How it works is in [gui-framework.md](../../knowledge/gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download), [wed-validation.md](../../knowledge/wed-validation.md),
+How it works is in [qt-window-layer.md](../../knowledge/qt-window-layer.md#dialogs-about-one-document-wed_docdialog-wed_download), [wed-validation.md](../../knowledge/wed-validation.md),
 [wed-import-export.md](../../knowledge/wed-import-export.md) and [wed-network-and-filecache.md](../../knowledge/wed-network-and-filecache.md).
 
 **Nothing was uploaded to the real Gateway,** and tests can't do it (84). So the upload was only tried against servers on this computer.
@@ -534,7 +534,7 @@ the map; the seventh shows the texture editor in the same panel. The last splitt
 | `XWinQtTest`, at the same commit | 636 / 0 / 22 | 645 / 0 / 13 |
 | `WEDQtTest` with AddressSanitizer and UndefinedBehaviorSanitizer | 2371 / 0 / 52, no report | 2400 / 0 / 23, no report |
 
-ThreadSanitizer finds no race in WED either ([how to run them](../../knowledge/gui-framework.md#sanitizers)). The sanitizers ran before the last small changes.
+ThreadSanitizer finds no race in WED either ([how to run them](../../knowledge/qt-tests.md#sanitizers)). The sanitizers ran before the last small changes.
 
 **A real large airport:** Los Angeles from the Gateway, 72251 objects, in a window of 1920 x 1172, against the program from before the Qt panels. CPU time of the main thread in ms, on Wayland:
 
@@ -632,7 +632,7 @@ Dark: ![after, dark](map-frame-dark.png)
 
 The map is alone in its OpenGL area. Its tools are a grid of `QToolButton`s at its left, the options of the current tool a `QToolBar` across the window, and four buttons on the map tilt it. WED's own tables, text fields, scrollbars,
 buttons, the text engine OGLE and the cell editors are deleted. Decisions 340, 345, 346, 370 to 380, 390 to 394, 430 to 438. How it works: [wed-map-and-tce.md](../../knowledge/wed-map-and-tce.md#widgets-round-the-map-wed_mapframe),
-[gui-framework.md](../../knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
+[qt-window-layer.md](../../knowledge/qt-window-layer.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 
 **Results.** Passed / failed / skipped:
 
@@ -748,9 +748,9 @@ and the action behind a button; reading and checking the stored layout; Restore 
 |---|---|
 | `XWin::AddPanel(id, title, side, width, widget, height, behind)` | Order: `AddPanel` for all, the window's size, `SetPanelLayout`, show it. Never the layout before the size. `id` is stored: never change it. Raise `XWinQtImpl::layout_version` with each new panel. The height is for a panel below another one. `behind` makes it a tab of the panel with that id, which stays in front. Only left or right. The window owns the widget. Before it, give the content a minimum size (`SetMinContentSize`, as the document window does) |
 | Strip | Comes with `AddPanel`. Order is that of the calls. See 36 for tabs |
-| `XWin::AddTopBar`, `XWin::AddContentTools` | A bar across the window, a widget beside the content and one over its corner. Before `AddPanel`, and the bar is filled before it is added. The rules are in gui-framework.md |
+| `XWin::AddTopBar`, `XWin::AddContentTools` | A bar across the window, a widget beside the content and one over its corner. Before `AddPanel`, and the bar is filled before it is added. The rules are in qt-window-layer.md |
 | `WED_ToolOption` | A label and a control for one property of a tool. Holds a plain pointer to the tool; new ones only from the event loop. The rules are in wed-map-and-tce.md |
-| `XWinQtCanvas` | Base of each new OpenGL widget, with `GUI_GraphState::BeginFrame` first in its `Draw`. `XQt_WheelDelta` for its wheel. The rules are in gui-framework.md |
+| `XWinQtCanvas` | Base of each new OpenGL widget, with `GUI_GraphState::BeginFrame` first in its `Draw`. `XQt_WheelDelta` for its wheel. The rules are in qt-window-layer.md |
 | `GUI_QtFocus` | One per panel, parent is the document window, delete it before that. Connect signals with it as context, so they end with WED's side. Only `QLineEdit` gets text commands; extend it for other editors |
 | Click that takes no focus | It ends no edit. `AddPanel` sends a click on the title to the panel's widget; if it is a container, name what takes it with `XQt_SetPanelFocus`, as the library does |
 | Shortcuts | Qt panels don't hold back menu shortcuts while a mouse button is down, and `XWin::IsBusy()` is false there. Keep no undo operation open between press and release. A menu item with a plain letter would act from panels: `EveryShortcut` fails then |

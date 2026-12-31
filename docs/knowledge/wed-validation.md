@@ -109,7 +109,7 @@ runs both recursions again from `wrl`, to reach off-airport content. The recursi
 *child* airports but not the *root*. When `wrl` is itself an airport (the Gateway path is
 the only such caller today), every point-sequence and DSF-level message is produced twice.
 Users do not notice because the Gateway path hides the dialog, but `validation_report.txt`
-contains the duplicates. On [the punch list](../bug-punch-list.md), low priority (Ben, 2026-09-25). A fix is to skip the
+contains the duplicates. On [the punch list](../bug-punch-list.md), low priority (maintainer, 2026-09-25). A fix is to skip the
 top-level pass when `dynamic_cast<WED_Airport*>(wrl)` is non-null.
 
 ### The "elements outside hierarchy" check never runs during Gateway upload
@@ -163,7 +163,7 @@ With the Gateway target, `ReadCIFP()` fetches `WED_URL_CIFP_RUNWAYS` through `gF
 calls `this_thread::sleep_for(1s)` up to 5 times **on the main thread**. If the file is
 still unavailable it shows an alert and **skips the CIFP checks**, and validation, and
 therefore upload, can still succeed. The `ToDo` comment says the upload should really wait
-for full verification. **Policy (Ben, 2026-09-25): skipping is fine** — don't "fix" this by
+for full verification. **Policy (maintainer, 2026-09-25): skipping is fine** — don't "fix" this by
 blocking uploads when the CIFP file is unavailable. See [wed-network-and-filecache.md](wed-network-and-filecache.md).
 
 The resource checks also depend on `WED_LibraryMgr` state. `IsResourceDefault` and
@@ -181,7 +181,7 @@ special-cased as default, public, and existing (`CheckFlattenPolygon`, added in
   runs **after** validation, inside `MarkUndo`/`UndoToMark`. It changes content that
   validation never saw (ICAO cleanup, country prefixes, exclusions, grass). If
   `UndoToMark` fails, the user is told the scenery was permanently altered. **This is by
-  design (Ben, 2026-09-25):** the heuristics are trusted to produce valid output; don't add a
+  design (maintainer, 2026-09-25):** the heuristics are trusted to produce valid output; don't add a
   re-validation pass.
 - `GATEWAY_IMPORT_MODE` builds (`Obj/XDefs.h`, normally 0) skip validation entirely in
   both `WED_DoExportPack` and `WED_DoExportApt`.
@@ -324,7 +324,7 @@ objects that are missing. It is a warning for each target (decision 225): WED re
   structs, and some entity methods depend on the target.
 - [wed-object-model.md](wed-object-model.md): `WED_Thing`/`sClass` identity, hierarchy
   walking, and the undo operation used when selecting.
-- [gui-framework.md](gui-framework.md#lists-that-sort-and-search-wed_searchtable-in-wed_searchtableqth): `WED_SearchTable` and `WED_DocDialog`, of which the list
+- [qt-window-layer.md](qt-window-layer.md#lists-that-sort-and-search-wed_searchtable-in-wed_searchtableqth): `WED_SearchTable` and `WED_DocDialog`, of which the list
   of problems is made.
 - [wed-map-and-tce.md](wed-map-and-tce.md): `WED_MapPane::ZoomShowSel`, and the map drawing
   of the debug overlay lines.
