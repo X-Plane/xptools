@@ -4,7 +4,6 @@
 #include "WED_PropertyEdit.h"
 #include "XWin.qt.h"
 #include <QMouseEvent>
-#include <QPixmap>
 #include <QPointer>
 #include <QStyledItemDelegate>
 #include <QTableView>
