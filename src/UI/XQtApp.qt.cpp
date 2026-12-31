@@ -132,7 +132,7 @@ public:
 		const QStyleOptionToolButton * button = element == CE_ToolButtonLabel ? qstyleoption_cast<const QStyleOptionToolButton *>(option) : nullptr;
 		if (button && widget && widget->objectName() == "qt_toolbar_ext_button")
 		{
-			QPixmap arrows = button->icon.pixmap(button->iconSize, painter->device()->devicePixelRatio());
+			QPixmap arrows = button->icon.pixmap(button->rect.size().boundedTo(button->iconSize), painter->device()->devicePixelRatio());
 			if (!arrows.isNull())
 			{
 				QPainter tint(&arrows);
