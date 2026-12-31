@@ -25121,10 +25121,17 @@ private Q_SLOTS:
 		QStyleHints * hints = QGuiApplication::styleHints();		// on a Mac Tab goes to texts only, unless the user has set it otherwise
 		const auto restore = qScopeGuard([hints, was = hints->tabFocusBehavior()] { hints->setTabFocusBehavior(was); });
 		hints->setTabFocusBehavior(Qt::TabFocusAllControls);
-		FrameWindow f({}, 1000, 400);
+		FrameWindow f({}, APL ? 1800 : 1500, 400);
 		FRAME(f);
-		f.Only({ "Center", "Surface", "Markings", "Slop", "Height", "Text", "Last" });		// see moreComesByItself
 		f.Show(0);
+		QStringList names({ "Center", "Surface", "Markings", "Slop", "Height", "Resource", "Departure", "Text", "Shoulder", "Last" });
+		if (APL && f.Bar()->width() < f.Bar()->sizeHint().width())		// no window gets wider than the screen there
+		{
+			for (const char * wide : { "Resource", "Departure", "Shoulder" }) names.removeOne(wide);
+			f.Only(names);
+			f.frame->Sync();
+			f.Settle();
+		}
 		const auto show = [&](bool shown)
 		{
 			for (const char * name : { "Center", "Slop", "Height" })
@@ -25134,9 +25141,9 @@ private Q_SLOTS:
 			f.Settle();
 		};
 		show(false);
-		QCOMPARE(f.Options().size(), 4);
+		QCOMPARE(f.Options().size(), names.size() - 3);
 		show(true);
-		QCOMPARE(f.Options().size(), 7);
+		QCOMPARE(f.Options().size(), names.size());
 		QVERIFY(!f.More()->isVisible());
 		const auto name = [&]
 		{
@@ -25146,9 +25153,9 @@ private Q_SLOTS:
 		};
 		QStringList there, back;
 		f.Option("Center")->findChild<QCheckBox *>()->setFocus();
-		for (int n = 0; n < 7; ++n) { there << name(); if (n < 6) QTest::keyClick(f.im->windowHandle(), Qt::Key_Tab); }
-		QCOMPARE(there.join(','), QString("Center,Surface,Markings,Slop,Height (m),Text,Last"));
-		for (int n = 0; n < 7; ++n) { back.prepend(name()); if (n < 6) QTest::keyClick(f.im->windowHandle(), Qt::Key_Backtab, Qt::ShiftModifier); }
+		for (int n = 0; n < names.size(); ++n) { there << name(); if (n < names.size() - 1) QTest::keyClick(f.im->windowHandle(), Qt::Key_Tab); }
+		QCOMPARE(there.join(','), names.join(',').replace("Height", "Height (m)"));
+		for (int n = 0; n < names.size(); ++n) { back.prepend(name()); if (n < names.size() - 1) QTest::keyClick(f.im->windowHandle(), Qt::Key_Backtab, Qt::ShiftModifier); }
 		QCOMPARE(back, there);
 	}
 
