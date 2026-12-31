@@ -517,6 +517,8 @@ at the right side and back; Restore Frames; closing and opening the document wit
 |---|---|
 | ![properties, light](properties-light.png) | ![properties, dark](properties-dark.png) |
 
+(A made-up airport in a window of 1366 x 768 without its title, after some edits: the selected runway is hidden.)
+
 One `QTableView` in a dock panel at the right, below the hierarchy, has taken the place of the seven tabs, of which six were the same table: a row for each property, a column for each selected object. The tabs above it are what they always were, modes of
 the map; the seventh shows the texture editor in the same panel. The last splitters, the old table classes of the properties and the width rules of `WED_DocumentWindow` are gone. Decisions 134 to 174, 240 to 251, 270, 280 to 283, 290, 320 to 331. How it works:
 [wed-ui-panes.md](../../knowledge/wed-ui-panes.md#reading-and-writing-a-property-without-a-ui-wed_propertyedit), [wed-map-and-tce.md](../../knowledge/wed-map-and-tce.md#the-texture-editor-in-qt-wed_textureeditorqt).
@@ -527,9 +529,9 @@ the map; the seventh shows the texture editor in the same panel. The last splitt
 
 | Check | wl | x11 |
 |---|---|---|
-| `WEDQtTest`, all, before the last fixes (329) | 2398 / 0 / 47 | 2427 / 0 / 18 |
+| `WEDQtTest`, all, at e5be14ec3, so before the last small changes and fixes | 2398 / 0 / 47 | 2427 / 0 / 18 |
 | the two new tests and the panels' and editors' tests next to them, after these fixes | 170 / 0 / 23 | 193 / 0 / 0 |
-| `XWinQtTest` | 636 / 0 / 22 | 645 / 0 / 13 |
+| `XWinQtTest`, at the same commit | 636 / 0 / 22 | 645 / 0 / 13 |
 | `WEDQtTest` with AddressSanitizer and UndefinedBehaviorSanitizer | 2371 / 0 / 52, no report | 2400 / 0 / 23, no report |
 
 ThreadSanitizer finds no race in WED either ([how to run them](../../knowledge/gui-framework.md#sanitizers)). The sanitizers ran before the last small changes.
@@ -565,7 +567,7 @@ A user with a laptop will notice it. He can drag the edge, and the width stays. 
 
 **What users notice,** the panel:
 - The properties can be hidden, moved and floated. Stored panel layouts are forgotten once more. The hierarchy is at the right again, above them, and no tab behind the library.
-- The width of the right side belongs to the user, not to the document. If it is wider than the map when a window opens, it gets 2/5 of the room. Once narrowed on a small screen, it stays so on a larger one.
+- The width of the right side belongs to the user, not to the document. If it is wider than the map when a window opens, it gets 2/5 of the room, or what it needs for its tabs if that is more, up to half. So on a small screen it stays wider than the map. Once narrowed on a small screen, it stays so on a larger one.
 - Restore Frames brings back the widths that the window had when it opened, no longer a third of its width now.
 - The tabs have shorter names, with the full ones as tool tips, and are in the View menu too. Commands that change the mode change the tab.
 - Names of properties and of objects stay in view while scrolling. Column widths go back to normal with each new selection.
@@ -695,7 +697,7 @@ Left open after the final review, by the part that takes them:
 
 - **Part 7:** all done: closing inside a selection (`closeInSelection`), a damaged layout with a hidden window (`damagedLayoutInNewWindow`), tabs (36). Only the offsets in the next point are left.
 - **Part 8:** all done: phase 2 finds the strip and the panels by clicks, at either side (`find_strip`), and the focus after an alert is in decision 119.
-- **Part 9:** the pane widths went with the splitters. As before: some sets can't be empty (Equipment Type of a ramp, Traffic Type and Operations of a runway use), and who unticks everything gets the old value back without a hint.
+- **Part 9:** the pane widths went with the splitters. As before: some sets can't be empty (Equipment Type of a ramp, Traffic Type and Operations of a runway use), and who unticks everything gets the old value back without a hint. The test `oldHierarchySplitterStays` still waits a fixed time in four places.
 - **Part 10:** a panel docked at the bottom doesn't keep its side across sessions.
 - **When the branch is merged:** remove `feat/qt_widgets` from `.github/workflows/build_qt.yml`.
 

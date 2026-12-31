@@ -2280,7 +2280,7 @@ Decision 210 adds the file that WED may not replace.
 - **One table.** The tabs only say what the map shows and locks. The old WED filled six tables at each change.
 - **The mode belongs to the map,** with a command for each in View > Map Mode. Whatever changes it, also moderator mode, the tab follows. Before, the map changed and the tab was wrong.
 - **Short names on the tabs,** the full ones as tool tips. The maintainer chose tabs for now. A box would always fit, but takes two clicks and hides which modes there are.
-- **The texture editor is a page of the panel,** shown in the mode "Texture": it is of no use in another one. It has no host for old panes, which answers 31.
+- **The texture editor is a page of the panel,** shown in the mode "Texture": it is of no use in another one. It has no host for old panes, which answers 31. A command or a change of the mode ends a drag there, and what was dragged so far is one step (167).
 - **Reverse:** another control for the mode: `MakeModes` and `SetShownMode` in `WED_PropertyPanel.qt.cpp`, nothing else knows that it is a `QTabBar`.
 
 ## 326. Which editor a property has (2026-12-31, part 9)
