@@ -36,7 +36,7 @@ class XWinQtDock : public QDockWidget {
 public:
 	XWinQtDock(XWinQtImpl * im) : QDockWidget(im), mImpl(im) { }
 
-	QPointer<QWidget>	takes_focus;		// when we come to the front of our tabs, or are active for the first time, floating. Not a focus proxy of Qt: Tab would stop there too, and miss what is before this one
+	QPointer<QWidget>	takes_focus;		// when we get it. Not a focus proxy of Qt: Tab would stop there too, and miss what is before this one
 protected:
 	bool	event(QEvent * e) override
 	{
@@ -80,6 +80,7 @@ protected:
 		return QDockWidget::nativeEvent(type, message, result);
 	}
 #endif
+	void	focusInEvent(QFocusEvent * e) override		{ if (takes_focus) takes_focus->setFocus(e->reason()); }
 	// Escape goes back to the content. It comes here only if no widget in the panel has a use for it, so an open editor, list or popup has it first.
 	void	keyPressEvent(QKeyEvent * e) override
 	{
@@ -278,6 +279,8 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 	dock->setObjectName(QString::fromUtf8(id));		// the layout knows it by this
 	dock->setWindowTitle(QString::fromUtf8(title));
 	dock->setWidget(widget);
+	// A click on what takes no focus itself, the title too, gives it to the panel. Then the arrows work in its list (test: titleGivesFocusToTheList).
+	dock->setFocusPolicy(Qt::ClickFocus);
 	dock->takes_focus = widget;
 	QSizePolicy policy = widget->sizePolicy();
 	policy.setRetainSizeWhenHidden(true);			// SettlePanels hides it, and the panel must not change its size with that
@@ -502,6 +505,9 @@ bool	XWin::MousePanel(const vector<pair<int, int> >& points, int button, int fla
 	for (size_t n = 1; n < points.size(); ++n)
 		send(QEvent::MouseMove, points[n], pressed);
 	send(QEvent::MouseButtonRelease, points.back(), Qt::NoButton);
+	// In a window that isn't active, a panel hears only later that it has got the focus
+	if (XWinQtDock * dock = dynamic_cast<XWinQtDock *>(im->focusWidget()))
+		if (dock->takes_focus) dock->takes_focus->setFocus(Qt::MouseFocusReason);
 	return true;
 }
 

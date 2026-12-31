@@ -2482,10 +2482,10 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **Not chosen:** saving a document without changes just for that, or asking. Ctrl+S stores the option at any time, also in a document without changes while it is still being typed.
 - **Reverse:** `WED_Document::TryClose` would have to write the options into WED's own preferences, for all of them and not only the typed one.
 
-## 394. A click on a panel's title leaves the keyboard where it is (2026-12-31, part 10, task 10)
+## 394. A click on a panel's title still gives the keyboard to its list (2026-12-31, part 10, task 10)
 
-- **Question:** a click on the title of a panel, or on a place in it that takes no keyboard, gave the keyboard to the panel's list. Should it?
-- **Choice:** no. That was our own addition, Qt doesn't do it and nobody asked for it. A click in the list itself, on a tab of stacked panels or into a field works as before, and Escape goes back to the map.
-- **Nothing is lost by it:** what is half typed in a panel stays open and is saved at the next command, as with any click that takes no focus.
-- **Kept:** a panel whose tab comes to the front while the one before it had the keyboard, and a floating panel that is active for the first time, still give it to their list.
-- **Reverse:** `dock->setFocusPolicy(Qt::ClickFocus)` in `XWin::AddPanel`, and a `focusInEvent` of `XWinQtDock` that hands it on to `takes_focus`.
+- **Question:** the docks take the focus with a click on their title or an empty place in the panel, and hand it on to the list. Qt doesn't do that by itself. Can it go?
+- **Choice:** it stays. Without it such a click no longer enters what is half typed in an option of a tool: the text stays in its field, and the tool keeps the old value until the focus moves. Tried; `clickInLibraryEndsEdit` failed in
+  the rows "margin", "title" and "preview's title" on both systems. In `WEDQtTest` nothing else did.
+- **For the other side:** the typed text stays in its field with the keyboard, and `typedOptionIsUsed` passes without it, so a click into the map, a command or another tool enters it. If that is enough, it can go.
+- **Reverse:** take `dock->setFocusPolicy(Qt::ClickFocus)` out of `XWin::AddPanel`, `focusInEvent` out of `XWinQtDock` and the last lines out of `XWin::MousePanel`; commit f7a01e28d has all of it, with the tests but for those three rows.
