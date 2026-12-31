@@ -311,6 +311,8 @@ set (WED_SOURCES
 	src/WEDMap/WED_StructureLayer.h
 	src/WEDMap/WED_ToolInfoAdapter.cpp
 	src/WEDMap/WED_ToolInfoAdapter.h
+	src/WEDMap/WED_ToolOption.qt.cpp
+	src/WEDMap/WED_ToolOption.qt.h
 	src/WEDMap/WED_ToolUtils.cpp
 	src/WEDMap/WED_ToolUtils.h
 	src/WEDMap/WED_UIMeasurements.cpp

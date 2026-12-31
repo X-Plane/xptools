@@ -2154,21 +2154,17 @@ Decision 210 adds the file that WED may not replace.
 - **Who notices:** on Linux lists no longer lie over their box, have a scroll bar instead of arrows, and mark the current choice by its color only, without a check mark.
 - **Reverse:** `XQtStyle::styleHint`, and `setMaxVisibleItems` in `MakeChoices` and `WED_LibraryPanel`.
 
-## 251. A panel that moves takes from the map and gives to it, not to its neighbours (2026-12-29, user's review)
+## 251. Properties beside another panel get the width they want, and the map pays (2026-12-29, user's review; smaller since 2026-12-31)
 
-- **Question:** Qt gives a panel that is dropped beside another one half of that one's width. The properties then had 179 on a Mac, in a window 2056 wide, with their tabs and values cut. When one of the two leaves, Qt gives its room to
-  the other one, not to the map. The maintainer wants the map to pay in the first case, and to get the room back in the second.
-- **Choice, one rule for both:** when a move begins, WED notes the widths of all panels. When it is over, each panel gets its own again, and the map gives or gets the difference (`NotePanels` and `SettleMove` in `XWinPanels.qt.cpp`).
-  In a column those that were there say how wide it is; as a tab a panel takes the width of the others.
-- **The properties** get at least the width they want when they come beside another panel, or another one beside them (`keeps_width` of `AddPanel`). Let go at the old place they keep what they had, also if it was less.
-- **If there isn't room for all:** first the properties give what they have over that width, then the map down to its least width, then the other panel down to its `minimumSizeHint`, and then the properties.
-- **The least width of the map is that of `SetMinContentSize`, 200.** `LeaveRoomForContent` leaves it half of what both have, but that is for layouts that nobody has asked for. With half, the hierarchy would shrink from 476 to 205
-  in a window of 1750, so even a wide window would have no room. The price: in one of about 1050 the map is only 200 wide after such a drop, and the tabs of the properties are still a little cut.
-- **Not Qt's own means:** a drop looks at the size of the panel and at least widths, never at the size hint. A real least width would stop the user from making the panel narrower, and stored narrow layouts from coming back; and Qt
-  would still take the width from the neighbour first.
-- **A private header of Qt,** `qmainwindowlayout_p.h`: only there one can see whether a drag, with the animation at its end, is over, and where a panel ends up that is still moving. Perhaps it goes without: when a panel docks, Qt sends `topLevelChanged(false)` right before it forgets the drag, so an event posted there comes after the end. Not tried.
-- **Not changed:** borders that the user drags, stored layouts, Restore Frames, and a panel that is hidden with its button: the neighbour gets its room, and both have their old widths when it is shown again.
-- **Reverse:** `SettleMove`, its call in `XWinQtImpl::event`, and what only it needs.
+- **Question:** Qt gives a panel that is dropped beside another one half of that one's width. The properties then had 179 on a Mac, in a window 2056 wide, with their tabs and values cut.
+- **Choice:** if the properties have less than they want after a panel was docked beside another one, they get that, the other one gets the width of both, which was its own before the drop or a little more, and the map pays (`SettleMove` in `XWinPanels.qt.cpp`,
+  `keeps_width` of `AddPanel`). It looks at the widths only after the drop and notes nothing before it.
+- **All else is Qt's (maintainer's decision, 2026-12-31):** at first the map also got the room back when a panel left. That took most of the code, and users can set the widths by hand. So a neighbour gets the room of a panel that floats, moves or closes.
+- **Not covered:** a wide panel whose half is enough for the properties is halved. If WED widened it too, each float and dock of the properties would take more from the map, as Qt gives them their old place back.
+  Properties that the user has made narrower beside another panel, and that float and come back, get what they want, and the other one the width of both.
+- **If there isn't room for all,** Qt divides it.
+- **Qt's private header** `qmainwindowlayout_p.h` is gone from `src`: `topLevelChanged(false)` comes right before Qt ends the drag, so a queued call from there comes after it.
+- **Reverse:** `SettleMove`, but for its `raise()` (330).
 
 ## 270. What else went with the old property panes (2026-12-29)
 
@@ -2319,16 +2315,10 @@ Decision 210 adds the file that WED may not replace.
 - **Not for layouts:** a stored layout and Restore Frames bring back the tab that was in front. They forget the move first (`SettlePanels(true)`).
 - **Reverse:** the `raise()` in `SettleMove`.
 
-## 331. A panel that comes into a column and is too high for it shares the height of the one next to it (2026-12-31, hands-on check on the Mac)
+## 331. Taken back: a panel that comes into a column and is too high for it shares the height of the one next to it (2026-12-31)
 
-- **Question:** the properties are put beside the hierarchy and then below it again. Their table was then 101 high instead of 570. Why, and how high should they be?
-- **Cause, in Qt:** at a drop a panel gets the height that it had. If the others can't give that much, and beside another panel it was as high as the window, it gets its least height instead (`QDockAreaLayoutInfo::insertGap`),
-  and all others give the same for it. Dragged off from there, the window is as small: Qt gives it the docked size.
-- **Choice:** in that case only, the panel shares the height of the one next to it, in the proportion that both were added with. So hierarchy and properties are as in a new window. All others in the column keep their heights. `ShareHeight`, called by `SettleMove`.
-- **Between two panels** the higher one gives. If the new one was as low before, the user wanted it so, and it stays.
-- **Not chosen:** the height from before it left. That would have to be noted for longer than one move, as it has been beside the other one since then.
-- **If the one next to it is low,** both are: the properties below the preview get 5/9 of its height.
-- **Reverse:** `ShareHeight` and its two uses in `SettleMove`.
+- **Was:** beside another panel the properties are as high as the window. Dropped below one from there they don't fit, and Qt gives them their least height. `ShareHeight` gave them a share of the height of the one next to them.
+- **Taken back the same day,** by the maintainer's decision for Qt's defaults (251): nobody had asked for it, and the user can set the height by hand.
 
 ## 340. The least height of a window counts the bar at the top, but not the tools beside the content (2026-12-31, part 10, task 1)
 
@@ -2351,3 +2341,16 @@ Decision 210 adds the file that WED may not replace.
 - **A layout from before this change** with the hierarchy or the properties at the bottom shows their button at the left once, as no name means left. Only builds of this branch have written such ones.
 - **An older build of this branch** can't read a text with such a name, and starts with the first layout. No released WED has panels.
 - **Reverse:** the loops in `XWin::GetPanelLayout` and `XWin::SetPanelLayout`.
+
+## 370. The list of a tool option writes whenever its choice changes, not only at `activated` (2026-12-31, part 10, task 3)
+
+- **Question:** the plan writes at `QComboBox::activated`. That comes only from the mouse and keys, not if code sets the choice, as `textureEditor` does, which has to pass unchanged.
+- **Choice:** `currentIndexChanged`. For the user it is the same moment: Qt sends it just before `activated`. While the option itself fills the box, it writes nothing.
+- **Reverse:** the `connect` for `mList` in `WED_ToolOption`'s constructor.
+
+## 371. A tool's list closes if its entries change while it is open (2026-12-31, part 10, task 3)
+
+- **Question:** the runways of a taxi route can change while their list is open: another airport, or an agent's edit. What then?
+- **Choice:** the list closes without a choice, and has the new entries when it is opened again. The keyboard stays with the box.
+- **Not chosen:** to change the rows under the mouse, as a click would then pick another runway than the one that was read; or to wait until the user has chosen, as that one may be gone.
+- **Reverse:** `CloseList()` in `WED_ToolOption::Show`.

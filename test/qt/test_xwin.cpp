@@ -2963,6 +2963,14 @@ private Q_SLOTS:
 			QTRY_COMPARE(w.Strip("preview"), Qt::LeftToolBarArea);
 			QVERIFY(w.SetPanelLayout(layout));
 			QTRY_COMPARE(w.Strip("preview"), strip);
+			// What is behind Qt's part and names no panel does no harm
+			const string qt = layout.substr(0, layout.find('|'));
+			for (const char * names : { "|", "||", "|nobody", "|previe", "|preview2", "|preview|", "|nobody|preview", "|tree" })
+			{
+				QVERIFY2(w.SetPanelLayout(qt + names), names);
+				const bool right = QString(names).split('|').contains("preview");
+				QTRY_VERIFY2(w.Strip("preview") == (right ? Qt::RightToolBarArea : Qt::LeftToolBarArea) && w.Strip("tree") == Qt::RightToolBarArea && w.Side("preview") == Qt::BottomDockWidgetArea, names);
+			}
 			QVERIFY(w.SetPanelLayout(first));
 			QTRY_COMPARE(w.Strip("preview"), Qt::LeftToolBarArea);
 		}
@@ -2981,16 +2989,17 @@ private Q_SLOTS:
 		QCOMPARE(QString::fromStdString(next.GetPanelLayout()).section('|', 1), QString(other_side ? "preview" : ""));
 	}
 
-	void threePanelsShareTheHeight()						// the third takes its part from both
+	void threePanelsShareTheHeight()						// the third takes its part from both, and they keep their ratio
 	{
 		struct Win : public TestWin { Win() : TestWin(kStyle, 1, 800, 600) { } } w;
-		for (const char * id : { "a", "b" }) w.AddPanel(id, id, xwin_panel_right, 200, new QWidget);
-		w.AddPanel("c", "c", xwin_panel_right, 200, new QWidget, 200. / 600);
+		w.AddPanel("a", "a", xwin_panel_right, 200, new QWidget, 2. / 9);
+		w.AddPanel("b", "b", xwin_panel_right, 200, new QWidget, 4. / 9);
+		w.AddPanel("c", "c", xwin_panel_right, 200, new QWidget, 3. / 9);
 		QVERIFY(w.Open());
 		QTest::qWait(50);
 		QList<int> heights;
 		for (const char * id : { "a", "b", "c" }) heights << w.mImpl->findChild<QDockWidget *>(id)->height();
-		QVERIFY2(abs(heights[2] - 200) <= 10 && abs(heights[0] - heights[1]) <= 5, QTest::toString(heights));
+		QVERIFY2(abs(heights[2] - 200) <= 10 && abs(heights[0] * 2 - heights[1]) <= 10, QTest::toString(heights));
 	}
 
 	void panelBehindNothing()
@@ -3501,48 +3510,6 @@ private Q_SLOTS:
 		QTRY_COMPARE(w.Bounds().height(), 200);
 		QCOMPARE(ContentRect(w).bottom(), w.mImpl->height() - 1);
 		QCOMPARE(tools.left->height(), 200);
-	}
-
-	void panelsMoveBesideTools_data()
-	{
-		QTest::addColumn<int>("width");
-		QTest::newRow("enough room") << 1200;
-		QTest::newRow("the map has its least width") << 800;
-	}
-	void panelsMoveBesideTools()							// with 64 more for the tools all widths are the same as without them
-	{
-		QFETCH(int, width);
-		if (QGuiApplication::primaryScreen()->availableGeometry().width() < width + 64) QSKIP("the screen is too narrow");
-		QList<int> widths[2];
-		for (int with_tools : { 0, 1 })
-		{
-			Tools tools;
-			TestWin w(kStyle, 1, width + 64 * with_tools, 600);
-			w.SetMinContentSize(200, 200);
-			if (with_tools) tools.AddRound(w);
-			w.AddPanel("lib", "Library", xwin_panel_left, 200, new QWidget);
-			w.AddPanel("a", "A", xwin_panel_right, 180, new QWidget);
-			w.AddPanel("b", "B", xwin_panel_right, 250, new QWidget, 0.5, nullptr, true);
-			XWinQtImpl * im = w.mImpl;
-			QVERIFY(w.Open());
-			QDockWidget * a = im->findChild<QDockWidget *>("a"), * b = im->findChild<QDockWidget *>("b");
-			auto note = [&]
-			{
-				QTRY_VERIFY_WITH_TIMEOUT(!im->moved, 20000);
-				for (const XWinQtImpl::Panel& p : im->panels) if (!p.dock->isFloating()) widths[with_tools] << p.dock->width();
-				widths[with_tools] << im->content->width();
-			};
-			im->splitDockWidget(a, b, Qt::Horizontal);
-			im->resizeDocks({ a, b }, { 300, 120 }, Qt::Horizontal);
-			QTest::qWait(50);
-			note();
-			b->setFloating(true);
-			note();
-			b->setFloating(false);							// beside "a" again, and it gets what it wants
-			note();
-		}
-		QCOMPARE(widths[1], widths[0]);
-		QVERIFY2(width > 1000 || widths[0][10] == 200, qPrintable(QTest::toString(widths[0])));		// the content, after the third step
 	}
 
 	void stripCantBeHidden()

@@ -220,6 +220,15 @@ machines unlike the CI runner. Test: Gateway import/upload from a release build 
 Linux distro and a clean macOS install.
 See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#tls--certificates).
 
+### Wayland: Return in the list of a tool option may also reach the map
+Found by reading, 2026-12-31, never seen. It needs an option of a map tool in a `WED_ToolOption`; so far only the texture editor has some.
+Qt picks and closes a list at the `ShortcutOverride` of Return. If the window keeps the keyboard while the list is open, as KWin 5.24 often does, the `KeyPress` then goes to the widget with the focus.
+After a click on the list's box that is still the map, and there Return ends the shape that is being drawn. On X11 and Windows the list has the keyboard, so nothing happens.
+How to notice: draw half a shape, open a list in the options with the mouse and choose with the arrow keys and Return. The shape is finished, too early.
+Not the fix: to give the box the focus at a click. If its list is then closed by a click outside, the box keeps the keyboard, and keys meant for the map change the option.
+Fix, if it is ever seen: `ChoiceBox` (`WED_PropertyDelegate.qt.cpp`) picks at the key press, as it already closes at F4.
+See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#tool-options-as-widgets-wed_tooloptionqt).
+
 ## Low priority
 
 ### List of problems: dragging over the rows makes an undo step for each
@@ -602,6 +611,13 @@ See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwin
 
 ### Right-to-left languages: a cut picture of lines in the properties loses the wrong end
 `WED_PropertyDelegate.qt.cpp` always keeps the left part. WED has no such language today.
+
+### Linux without Qt's scaling: a list at its natural width can cut its longest entry
+At a font DPI of 140 and more a combo box that is as wide as it asks for ends its longest entry in "…". Measured with `listsCutWithEllipsis`, 2026-12-31: at 192 DPI there is room for 231 pixels, and the text has 235.
+Only with `QT_ENABLE_HIGHDPI_SCALING=0`. Otherwise Qt turns the DPI, `QT_FONT_DPI` too, into a scale, and styles always see 96.
+Cause: Fusion's `sizeFromContents` counts 14 pixels per 96 DPI for the arrow and its `subControlRect` takes 19. The rest that is fixed makes up for it at first. Fusion alone cuts the text there too, but by a few pixels and without the "…" of `XQtStyle`.
+Fix: a `sizeFromContents` in `XQtStyle` that makes combo boxes wide enough.
+See [gui-framework.md](knowledge/gui-framework.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth).
 
 ### Large documents: each redraw of the map walks all objects three times
 Measured with 50 000 objects, 2026-12-27: a click, or anything else that redraws the window, takes about 50 ms, of which 95 % is `WED_Map::Draw`.

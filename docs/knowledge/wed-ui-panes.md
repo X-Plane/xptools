@@ -346,6 +346,8 @@ A column for each selected object, a row for each property that one of them has.
   Qt passes the letter on to the editor only if it was composed in it. One that comes finished at once, as from a list of emojis or a keyboard on the screen, would only open the editor, so `WED_PropertyView::edit` sends that one on, to a field and to a sign.
 - **"commitData called with an editor that does not belong to this view" is harmless.** At Return, Qt's delegate queues the end of the edit. If something else ends it first, Qt finds no editor any more, warns, and writes nothing. For a user that takes a WED that was busy, with Return and a click waiting:
   the click saves the value, once and for whom Return meant it (`FOR_ALL`). The next cell can be edited as always (tried). In `applyToAll` an edit is dropped at that moment on purpose.
+- **Outside a table** `MakeEditor`'s box is a plain one that stays: the options of tools ([wed-map-and-tce.md](wed-map-and-tce.md#tool-options-as-widgets-wed_tooloptionqt)). There the wheel changes it, as Qt does; in a cell the wheel is for the table. `SetChoices` fills its list again.
+- `SetEditor` never leaves the placeholder empty: with the index -1 Qt would choose the first row, and show a value that the object hasn't.
 - `WED_EndCellEdit` hides the list's window itself. `hidePopup` lets the entry blink first on the Mac (`SH_Menu_FlashTriggeredItem`), and the list would outlive its box.
 - **On Wayland the keyboard can go to each open list and come back, both some time later.** KWin 6.8 does that. KWin 5.24 often leaves it with the window: Qt gives the keys to the open popup all the same, so the list works (tried with real keys and clicks). If the list is closed while the window is without it, Qt doesn't give the box its focus back, so `QAbstractItemView::closeEditor` gives none to the view, and the next widget gets it. `WED_EditView::closeEditor` sets it first.
   What comes late looks like a change of window, and ends the edit that is open by then. So a test waits until the compositor has answered (`PopupStays`), not until the list has the keyboard, and afterwards until the window has it (`HasFocus`). Qt does the same as we (`manuallyFixFocus` in `qabstractitemdelegate.cpp`), but only when its delegate closes an editor that loses the focus.
@@ -515,6 +517,8 @@ editor use `PopupMenuDynamic`.
 - Its keys are Qt's. What it doesn't use goes nowhere, so Delete there never reaches the scenery. Only the shortcuts of the menus do, so give no menu
   item a shortcut without Ctrl or Alt.
 - `QAbstractItemModelTester` can't watch a model that lists more while it is looked at: open all folders before you attach it.
+- `MarkSelected` sets the current row through the selection model. After the view's own `setCurrentIndex`, also with an invalid index, `QAbstractItemView::focusInEvent` no longer makes the first row the current one until the next reset,
+  and with nothing selected nobody saw that the list had the focus. Test: `libraryTakesArrows`.
 
 Library selection is **not** document state and is **not** undoable.
 `Select` pushes the resource to `WED_LibraryPreviewWidget::SetResource` and to
