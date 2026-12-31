@@ -702,6 +702,14 @@ the document is closed. The code for that in the old pane (`tce/*` in the prefs)
 something else or closing the document: with the panel in a larger place it stays as small as it was. A "fit" command would do.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#wedtce-where-it-really-differs-from-wedmap).
 
+### Airport > Align Airports can never be chosen
+`WED_DocumentWindow::HandleCommand` calls `WED_AlignAirports` (`src/WEDWindows/WED_GroupCommands.cpp`), but `CanHandleCommand` has no case for `wed_AlignApt`, so the item is always grey, as in the old WED. To be decided:
+turn it on, for whom, or take the item and its function away. "Upgrade Art" and "Add Pavement Edges" in the same menu are always grey too, but have no code behind them.
+
+### A new airport is called "unnamed entity"
+`WED_DoMakeNewAirport` (`src/WEDWindows/WED_GroupCommands.cpp`) writes "New Airport 1" and so on into a buffer that nobody uses, so the airport keeps its default name, as in the old WED. Fix: `apt->SetName(buf)`. To be decided, as it
+changes what users see; the number counts for the whole session, not for the package.
+
 ### Reverse and Rotate work twice if a polygon and its ring are both selected
 `IterateDoReverse` and `IterateDoRotate` (`src/WEDWindows/WED_GroupCommands.cpp`) run for each selected object, and a polygon passes them on to its rings. So Reverse then does nothing, and Rotate goes two steps.
 Nothing is lost, and it can be undone. Found by reading, 2026-12-25. Fix: skip objects with a selected ancestor (`Iterate_HasSelectedParent`).
