@@ -87,6 +87,14 @@ public:
 		if (!GetSign(at, cell))										QStyledItemDelegate::setModelData(editor, model, at);
 		else if (WED_PropertyDelegate::GetEditor(editor, cell, typed))	model->setData(at, QString::fromStdString(typed.string_val));
 	}
+	void		paint(QPainter * painter, const QStyleOptionViewItem& option, const QModelIndex& at) const override
+	{
+		QStyledItemDelegate::paint(painter, option, at);
+		if (at.column() != WED_HierarchyModel::NameColumn || !(option.state & QStyle::State_HasFocus)) return;
+		QStyleOptionViewItem drawn(option);
+		initStyleOption(&drawn, at);
+		WED_PictureOverFrame(painter, drawn);
+	}
 	void		updateEditorGeometry(QWidget * editor, const QStyleOptionViewItem& option, const QModelIndex& at) const override
 	{
 		WED_PropertyCell cell;

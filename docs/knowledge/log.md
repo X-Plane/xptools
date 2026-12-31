@@ -393,3 +393,6 @@
 2026-12-31 | fix | A panel dropped into a column where its height doesn't fit shares that of the one next to it, instead of Qt's least height → gui-framework.md, decision 331
 2026-12-31 | fix | The library's list shows with a frame that it has the focus from the Tab key; which widgets don't show their focus on which system → wed-ui-panes.md, gui-framework.md, decision 335
 2026-12-31 | fix | The tabs of the map's modes show their focus in the same way → wed-ui-panes.md, decision 336
+2026-12-31 | update | `SOFTWARE=1` of `headless.sh` needs `/dev/udmabuf`, which only the active session of the seat or the group `kvm` can open → gui-framework.md
+2026-12-31 | update | Tests: wait first for what blocks the main thread, then for the focus; `gatewayImportModeratorSkips` does so too now → gui-framework.md
+2026-12-31 | fix | Windows: a document stored as maximized with a small size opened as small as its panels need; the frame of the current cell went through the picture of a sign or line in the style of Windows 10 → wed-ui-panes.md, decision 322

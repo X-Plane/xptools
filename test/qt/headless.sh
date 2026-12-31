@@ -12,6 +12,7 @@
 #                 the scratch folders of test/mcp and of WEDQtTest, which then also keeps the packages of failed tests, in "failed".
 #   SOFTWARE=1    nothing in here can use the graphics card, KWin included. For anything that runs beside something else: several at once have
 #                 hung a graphics driver. LIBGL_ALWAYS_SOFTWARE=1 alone isn't enough, KWin still takes the card. Needs bwrap and gdbus.
+#                 KWin 6.8 also needs /dev/udmabuf for it, which is for the active session of the seat and the group kvm.
 #   POINTER=0     no fake mouse on Wayland; Qt then opens no popups (see fake_pointer.c)
 #
 # Exit code 125: KWin, the fake mouse, the scale or SOFTWARE failed, so the program did not run.
@@ -74,7 +75,7 @@ fi
 	echo '#!/bin/bash'
 	if [[ ${#software[@]} -gt 0 ]]; then
 		echo "gdbus call --session --dest org.kde.KWin --object-path /KWin --method org.kde.KWin.supportInformation > $d/drawing 2>&1"
-		echo "grep -q 'OpenGL renderer string: llvmpipe' $d/drawing && [[ ! \$(ls /dev/dri 2>/dev/null) ]] || { echo 'KWin does not draw in software'; exit; }"
+		echo "grep -q 'OpenGL renderer string: llvmpipe' $d/drawing && [[ ! \$(ls /dev/dri 2>/dev/null) ]] || { echo 'KWin does not draw in software'; [[ -r /dev/udmabuf && -w /dev/udmabuf ]] || echo 'Perhaps because it cannot open /dev/udmabuf: see gui-framework.md'; exit; }"
 	fi
 	if [[ $mode == x11 ]]; then
 		echo "unset WAYLAND_DISPLAY; export QT_QPA_PLATFORM=xcb XWINQT_EXPECT_PLATFORM=xcb"
