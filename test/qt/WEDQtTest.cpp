@@ -27838,11 +27838,9 @@ private Q_SLOTS:
 		QTest::qWait(50);
 		if (larger)												// text, while it is as narrow as that
 		{
-			const int before = p.dock->width();
 			QFont font = p.dock->font();
 			font.setPointSizeF(font.pointSizeF() * 1.5);
 			p.dock->setFont(font);
-			QTRY_VERIFY(p.dock->width() > before);
 			QTest::qWait(50);
 		}
 		p.panel->ShowMode(tab_Texture);

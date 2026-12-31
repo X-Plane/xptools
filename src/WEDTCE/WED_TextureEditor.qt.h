@@ -6,7 +6,6 @@
 #include <vector>
 
 class	IResolver;
-class	QBoxLayout;
 class	QButtonGroup;
 class	QLabel;
 class	WED_Archive;
@@ -23,11 +22,6 @@ public:
 
 	void			EndDrag(void);						// closes the operation: what was dragged so far is one step. Nothing if there is no drag
 	void			Detach(void);						// from WED. Draws nothing from then on. Also from a message of a drag's own step
-	QSize			minimumSizeHint(void) const override;
-
-protected:
-
-	void			resizeEvent(QResizeEvent * e) override;
 
 private:
 
@@ -35,7 +29,6 @@ private:
 	class	Editor;
 
 	void			SetTool(int n);
-	void			ArrangeBar(void);
 
 	std::shared_ptr<Editor>							mTCE;		// null after Detach, and there are no tools then
 	std::vector<std::unique_ptr<WED_TCELayer> >		mLayers;
@@ -44,7 +37,6 @@ private:
 	std::vector<QWidget *>	mOptions;						// one for each tool
 	Canvas *		mCanvas;
 	QLabel *		mHint;									// over the canvas while there is no texture
-	QBoxLayout *	mBar;
 	QButtonGroup *	mButtons;
 };
 
