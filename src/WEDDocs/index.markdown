@@ -168,7 +168,7 @@ All panes are user adjustable in size by dragging the dividers in between them. 
 
 To get more room for the map, hide a panel with the cross in its title or with its button in the strip at the edge of the window. The button in the strip shows it again. The other button in the title takes the panel out of the window, or puts it back. WED remembers the arrangement of the panels, for all scenery packages. "Restore Frames" in the View menu shows all panels again, at the place where they were at first and with sizes for the window as it is now.
 
-Press Escape in a panel to go back to the map, so that the keys of its tools work again. If you are editing a value or a name, or a list is open, the first Escape only drops that change or closes the list. In a "Search" field with text the first one clears the text.
+Press Escape in a panel to go back to the map, so that the keys of its tools work again. If you are editing a value or a name, or a list is open, the first Escape only drops that change or closes the list. In a "Search" field with text the first Escape clears the text.
 
 ### The Map Pane ###
 
@@ -320,7 +320,8 @@ The tools are as follows:
 
 24. **Exclusion polygon tool**  
     Used like the exclusion tool, but for an area of any shape. Click to
-    place each corner.
+    place each corner. It can't exclude forests, and it can't have holes: use
+    the exclusion tool for forests.
 
 25. **Truck Parking tool**  
     Used to place location where ground service vehicle are parked while
@@ -350,7 +351,7 @@ For more detail on the tools described above, see the chapter [Editing Using the
 
 Numbered 4 in [Figure 3](#wedwindow), the tool defaults pane is the bar at the top of the window. It changes the settings for the currently selected tool. The available settings vary by the tool. For instance, the vertex tool has only two: whether or not to snap to vertices (that is, to "jump" to existing points when dragging some vertex), and whether to show the numbers of the nodes. The runway tool, on the other hand, can specify the runway's surface and shoulder material (concrete, grass, snow, etc.), the roughness of the runway, the presence of centerline lights, and so on. For many tools, you can change the default resource by selecting that tool, then clicking an asset in the library pane (described [below][31]) that is usable by that tool.
 
-Before using any tool, set up the preferences first and you won't have to edit later.  When you change the defaults for a tool, WED will remember those changes so that the next time you use the tool, it will be set up the same way. This saves time when drawing many similar types of things. These settings are not part of the scenery, so Undo does not change them.
+Before using any tool, set up the preferences first and you won't have to edit later.  When you change the defaults for a tool, WED will remember those changes so that the next time you use the tool, it will be set up the same way. It keeps them for the next session when you save the package. This saves time when drawing many similar types of things. These settings are not part of the scenery, so Undo does not change them.
 
 The names of some settings are short. Point at one to see what it stands for. Where several choices are possible at once, a click on the setting opens a list: tick all that you want, then press Return or click elsewhere.
 
@@ -364,7 +365,9 @@ The library pane, numbered 1 in [Figure 3](#wedwindow), displays art assets curr
 
 The assets are shown as a tree of folders. "Local" has the files in your own scenery package, "Library" those of the libraries. Click the triangle in front of a folder, or double-click the folder, to open it. You can also use the arrow keys, or type the first letters of a name to jump to it.
 
-If you are looking for a specific asset, you can search the library using the "Search" field and the list of libraries below it, at the top of the pane. Click the list to see the available library packs, and select the pack you'd like to search within. "Laminar Library" has everything that comes with X-Plane, "Newly Released Items" only what is new in it, and "All Libraries" also what others have made. Next, type a search term in the "Search" field to see all available objects within the pack that include that term. For instance, if you were looking for a specific ATC tower, you might type "control\_tower," with "Laminar Library" selected. The library pane would show the Classic\_Tower\_1 object, among others. If you type several words, you see everything that matches any of them. The search looks at the whole path, so it also finds everything in a folder whose name matches. To end the search, clear the field with the button at its right end, or press Escape in it.
+If you are looking for a specific asset, you can search the library using the "Search" field and the list of libraries below it, at the top of the pane. Click the list to see the available library packs, and select the pack you'd like to search within. "Laminar Library" has everything that comes with X-Plane, "Newly Released Items" only what is new in it, and "All Libraries" also what others have made. Next, type a search term in the "Search" field to see all available objects within the pack that include that term. For instance, if you were looking for a specific ATC tower, you might type "control\_tower," with "Laminar Library" selected. The library pane would show the Classic\_Tower\_1 object, among others. 
+
+If you type several words, you see everything that matches any of them. The search looks at the whole path, so it also finds everything in a folder whose name matches. To end the search, clear the field with the button at its right end, or press Escape in it.
 
 Marks at the right of a name tell that an asset changes with the season, with the region or at random ("VAR"), or that a custom library modifies it. Point at a mark to see what it means.
 
@@ -397,7 +400,7 @@ Click the triangle in front of a group to open or close it, or use the Right and
 
 While the hierarchy pane has the keyboard, typing the first letters of a name selects the next element with that name. So press Escape before you use the shortcut key of a tool.
 
-To find an element, type a part of its name in the "Search" field at the top of the pane. Only the elements that match are listed, together with the groups that they are in. The search also looks at the resource that an element uses, such as the path of an object or the type of a line. To find only the elements with exactly one resource, put `^` in front of its name and `$` behind it: "^Red Line$" finds lines of the type "Red Line," but not those of the type "Wide Red Line." Clear the field, or press Escape in it, to see everything again.
+To find an element, type a part of its name in the "Search" field at the top of the pane. Only the elements that match are listed, together with the groups that they are in. The search also looks at the resource that an element uses, such as the path of an object or the type of a line. `^` in front of the text finds only what begins with it, and `$` behind it only what ends with it. So "^Solid Yellow$" finds lines of the type "Solid Yellow," but not those of the type "Double Solid Yellow." The resource of an object is its whole path. Clear the field, or press Escape in it, to see everything again.
 
 By clicking and dragging an entity in this pane, you can change the order in which objects are drawn: objects and groups higher in the hierarchy will be drawn on top of those lower in the hierarchy whenever they overlap. For instance, in [Figure 5][37], the "Runways" group is higher than the "Taxiways and Tarmac" group, so all elements within "Runways" will be drawn over elements contained in "Taxiways and Tarmac" _if_ they happen to overlap.
 
@@ -429,7 +432,7 @@ Some properties, such as the equipment types of a ramp start, can have several c
 
 To give a value to all selected elements that have this property, hold Ctrl or Alt (Command or Option on a Mac) while you press Return, click a check box, or pick a choice from a list. Or click the value with the right mouse button and choose **Copy to All Selected Objects**. Where several choices are possible at once, all elements then have the same ones: choices that only the others had are gone. Undo takes all of it back in one step.
 
-The Tab key goes from the properties to the next part of the window, and Shift+Tab goes back. While you are typing a value, Tab goes to the next property instead.
+The Tab key goes from the properties to the next part of the window, and Shift+Tab goes back. While you are typing a value, Tab goes to the next property instead, or, if several elements are selected, to the same property of the next element.
 
 ### The Editing Tabs ###
 
@@ -451,7 +454,7 @@ The Exclusion tab (Exclusions and Boundaries) allows fine editing of exclusion z
 
 The Texture tab is for texture mapping a custom draped polygon file named "Draped Orthophoto." To add these to the scenery, select a .pol file in the library pane, then tick **Use Texture Map - Orthophoto** in the tool defaults pane. Some .pol art assets (such as the DrapedRunwaySigns.pol) come with special pre-defined "subtextures" that can be pre-selected by a mouse click on the relevant part of the texture in the library preview pane.
 
-After drawing your shape with the polygon tool, select it and open the Texture tab. Use the bounding box of the **Marquee Tool** there to select what part of the original image is displayed in the shape. If the texture has pre-defined "subtextures," a click on one of them selects it, as long as **Click selects Subtexture** is ticked. The **Vertex Tool** moves single corners. Use its **Snap To Grid** option for the most precision. The scroll wheel zooms, and dragging with the right mouse button moves the picture. Note that this tab only works with custom draped polygons that have been drawn with the Use Texture Map box checked. Custom scenery that use custom textures or or .pol files other than those included in the Laminar Research default library are not eligible to upload to the Airport Scenery Gateway.
+After drawing your shape with the polygon tool, select it and open the Texture tab. Use the bounding box of the **Marquee Tool** there to select what part of the original image is displayed in the shape. If the texture has pre-defined "subtextures," a click on one of them selects it, as long as **Click selects Subtexture** is ticked. The **Vertex Tool** moves single corners. Use its **Snap To Grid** option for the most precision. The scroll wheel zooms, and dragging with the right mouse button moves the picture. Note that this tab only works with custom draped polygons that have been drawn with the Use Texture Map box checked. Custom scenery that use custom textures or .pol files other than those included in the Laminar Research default library are not eligible to upload to the Airport Scenery Gateway.
 
 ### The Taxi Sign Editor ###
 
@@ -544,7 +547,7 @@ Whether you are creating an airport from scratch or importing from scenery files
 
 ![1.5 metadata](images/updates/metadata.png)
 
-You can specify whether base mesh flattening will be applied to only this airport with the "Always Flatten" option. In addition, "Meta Tags" can define many properties important for ATC and navigation functions associated with a given airport. These can be automatically filled in for new airports by choosing **Update Metadata** from the Airport menu, but do **NOT** do this when the airport was imported from the Scenery gateway. You can also manually add metadata fields by choosing **Add Meta Data** from the Airport menu, then the appropriate option if the automatic update doesn't return any results. To remove a field, click its value with the right mouse button and choose **Remove**.
+You can specify whether base mesh flattening will be applied to only this airport with the "Always Flatten" option. In addition, "Meta Tags" can define many properties important for ATC and navigation functions associated with a given airport. These can be automatically filled in for new airports by choosing **Update Metadata** from the Airport menu, but do **NOT** do this when the airport was imported from the Scenery gateway. You can also manually add metadata fields by choosing **Add Meta Data** from the Airport menu, then the appropriate option if the automatic update doesn't return any results. To remove a field, click its value with the right mouse button and choose **Remove** with the name of the field.
 
 The most frequently edited meta tags are the "ICAO code," "FAA code" and "Local Code" meta tags. The airport selection windows in X-Plane, all GPS and FMC navigation use these meta tags _only_ to display the airport's codes. The "Airport ID" property in WED or as used on the Airport Scenery Gateway is no longer used to determine the airport identifier in the X-Plane user interface and may therefore differ from the Airport ID. If an ICAO or otherwise locally issued identifier changes, the relevant meta tags are to be edited to reflect the new identifier, while the Airport ID in WED, on the Gateway and in all scenery files must <em>never</em> change once assigned.
 
@@ -635,7 +638,7 @@ Some important attributes whose significance may not be obvious are:
 *   TDZ lights 1 and 2: the Touch Down Zone lights.
 * Distance Signs: the white on black signs indicating the runway length remaining in 1000 foot increments. Note these signs may be placed automatically by X-Plane where taxiways enter the runway. This is visible by watching the small black locations indicated when **Toggle Preview** is checked in the View menu. In such cases, best practice is to manually place _all_ such distance signs using the Taxi Sign function, and using the indicated positions as a guide. Once done, uncheck this Distance Signs option for the runway to leave only the manually placed (and conflict free) signs in place.
 
-Having finished modifying a runway visually, you may want to lock it (as described in the section on [The Hierarchy Pane][57] above). Another good idea is to very its alignment with any existing X-Plane NAVAIDs, such as ILS, VOR and NDB systems. This can be done by choosing **Toggle Navaids** in the View menu to display all such installations as defined in the default NavData of the current X-Plane install.
+Having finished modifying a runway visually, you may want to lock it (as described in the section on [The Hierarchy Pane][57] above). Another good idea is to verify its alignment with any existing X-Plane NAVAIDs, such as ILS, VOR and NDB systems. This can be done by choosing **Toggle Navaids** in the View menu to display all such installations as defined in the default NavData of the current X-Plane install.
 
 ![navaid overlay](images/New_20/navaid_overlay.png)
 
@@ -744,7 +747,7 @@ To add an object to your scenery, first find it in the library browser (the pane
 
 For each object, you can choose at what object density (set in X-Plane's rendering options) that object will be visible. In the object's "show with" field (visible in the attributes pane), you can choose to always have X-Plane draw the object (by selecting "default") or have X-Plane only draw the object at the highest level of object density (by selecting "too many"), or somewhere in between.
 
-![Adding am object](images/intro/rotate_obj.png)
+![Adding an object](images/intro/rotate_obj.png)
 
 <p class="cap"><strong>Figure 15</strong>: Adding an object to a scenery package</p>
 
@@ -1266,7 +1269,7 @@ The keys are those for Windows and Linux. On a Mac, press Command instead of Ctr
 | Reverse                   | Ctrl+Shift+R | Reverses the winding direction of a polygon. Note that if a polygon is right-side out and is reversed, it will be inside-out and stop rendering. |
 | Rotate                    | Ctrl+R | Rotates the order of sides on a polygon, which can change the position of facade sides and markings. |
 | Crop Unselected           |     | Deletes every unselected element from the WED project.  Parents and children of the selected elements in the hierarchy are kept. |
-| Convert To                |     | Convert taxiways, draped polygons, airport line markings, lines, object strings or shapes into another type of entity of this list. Forest Points is for three or more selected objects, and makes a forest with a tree at the place of each. |
+| Convert To                |     | Convert taxiways, draped polygons, airport line markings, lines, object strings or shapes into another type of entity of this list. Forest Points is for three or more selected objects, and replaces them with a forest that has a tree at the place of each. |
 | Break Apart Agp's         |     | Break apart .agp groups into individual objects, if all .obj referenced are public and none is missing. |
 | Move First, Move Up, Move Down, Move Last | Ctrl+Shift+[, Ctrl+[, Ctrl+], Ctrl+Shift+] | Change the ordering of the selected object in the hierarchy pane (e.g., selecting move first will cause the selected element to be highest in whatever group it is in).  |
 
@@ -1312,11 +1315,11 @@ The keys are those for Windows and Linux. On a Mac, press Command instead of Ctr
 | Menu item                 | Key | Description                                     |
 | ------------------------- | --- | ------------------------------------------------|
 | Create Airport            | Ctrl+Shift+A | Creates a new airport within the package. |
-| Create ATC Frequency      | Ctrl+F | Creates a new ATC frequency for the current airport. |
-| Create Airport Flow       |     | Creates a new, empty airport flow for the current airport. |
+| Create ATC Frequency      | Ctrl+F | Creates a new ATC frequency for the selected airport. |
+| Create Airport Flow       |     | Creates a new, empty airport flow for the selected airport. |
 | Create Runway Use         |     | Adds a runway use rule to the selected flow.    |
-| Create Runway Time Rule   |     | Adds a new time rule limitation to the current flow. |
-| Create Runway Wind rule   |     | Adds a new wind rule limitation to the current flow. |
+| Create Runway Time Rule   |     | Adds a new time rule limitation to the selected flow. |
+| Create Runway Wind rule   |     | Adds a new wind rule limitation to the selected flow. |
 | Add Meta Data             |     | Add metadata fields such as City, Country, etc. to the selected airport. |
 | Update Metadata           |     | Downloads the metadata that the airport is missing (if available). Existing values are kept, and it can be undone. |
 | Edit Airport *[airport]*  | Ctrl+Shift+E | Changes the current airport to the selected one. |
@@ -1414,7 +1417,8 @@ The following is a list of object types with descriptions of the properties asso
 |                             **Polygon Placement**                               ||
 | Heading        | The heading, in degrees, to which the draped polygon's texture is rotated. |
 | Resource       | The path to the `.pol` file that defines the look of this draped polygon. |
-| = Taxi Surface | Virtual property to select a resource that matches in appearance the run/taxiway surface types |                             |                             **Ramp Position**                                   ||
+| = Taxi Surface | Virtual property to select a resource that matches in appearance the run/taxiway surface types |
+|                             **Ramp Position**                                   ||
 | Ramp start type | The [type](https://developer.x-plane.com/article/guide-to-ramp-starts) of parking spot (X-Plane 10+ only) [. |
 | Equipment      | Selects all airplane classes that can legally park at this spot (X-Plane 10+ only).  |
 | Size           | Largest ICAO size class of aircraft to use the position (X-Plane 10.45+ only) |
