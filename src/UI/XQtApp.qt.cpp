@@ -27,7 +27,6 @@
 #include <QStyleOptionButton>
 #include <QStyleOptionComboBox>
 #include <QStyleOptionSpinBox>
-#include <QTextEdit>
 #include <QToolTip>
 #include <locale.h>
 #if APL
@@ -102,7 +101,7 @@ public:
 			if (!(option->state & State_HasFocus) && DrawFrame(option, painter, option->rect, 2)) return;
 		}
 		// All frames come here, those of tables, lists and scroll areas too. Fusion has no highlight for the focus here, so a text area keeps ours.
-		else if (element == PE_Frame && (qobject_cast<const QPlainTextEdit *>(widget) || qobject_cast<const QTextEdit *>(widget)))
+		else if (element == PE_Frame && qobject_cast<const QPlainTextEdit *>(widget))
 		{
 			if (DrawFrame(option, painter, option->rect, 0)) return;
 		}

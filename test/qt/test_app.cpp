@@ -28,7 +28,6 @@
 #include <QStyleOptionComboBox>
 #include <QTableWidget>
 #include <QTemporaryDir>
-#include <QTextEdit>
 #include <QTreeWidget>
 #include <QWidget>
 #include <locale.h>
@@ -209,7 +208,7 @@ private Q_SLOTS:
 	{
 		QTest::addColumn<QString>("kind");
 		QTest::addColumn<QString>("look");
-		for (const char * kind : { "text field", "spin box", "text area", "rich text" })
+		for (const char * kind : { "text field", "spin box", "text area" })
 			for (const char * look : { "dark", "dark, disabled", "dark with focus", "light" })
 				QTest::addRow("%s, %s", kind, look) << QString(kind) << QString(look);
 		for (const char * kind : { "text field", "spin box", "text area" })		// as in a cell of a list
@@ -227,7 +226,6 @@ private Q_SLOTS:
 		if (kind == "text field")			w.reset(new QLineEdit);
 		else if (kind == "spin box")		w.reset(new QSpinBox);
 		else if (kind == "text area")		w.reset(new QPlainTextEdit);
-		else if (kind == "rich text")		w.reset(new QTextEdit);
 		else if (kind == "table")			w.reset(new QTableWidget(2, 2));
 		else if (kind == "tree")			w.reset(new QTreeWidget);
 		else if (kind == "list")			w.reset(new QListWidget);
@@ -235,7 +233,7 @@ private Q_SLOTS:
 		else if (kind == "group box")		w.reset(new QGroupBox("Title"));
 		else								w.reset(new QFrame);
 		if (kind == "frame")				static_cast<QFrame *>(w.get())->setFrameStyle(QFrame::StyledPanel | QFrame::Sunken);
-		const bool field = kind == "text field" || kind == "spin box" || kind == "text area" || kind == "rich text";
+		const bool field = kind == "text field" || kind == "spin box" || kind == "text area";
 		if (look == "dark, no frame")
 		{
 			if (QFrame * area = qobject_cast<QFrame *>(w.get()))	area->setFrameShape(QFrame::NoFrame);
@@ -258,7 +256,7 @@ private Q_SLOTS:
 		}
 
 		const QImage ours = w->grab().toImage();
-		const bool area = kind == "text area" || kind == "rich text";		// Fusion has no highlight for these
+		const bool area = kind == "text area";		// Fusion has no highlight for it
 		if (field && (look == "dark" || look == "dark, disabled" || (area && look == "dark with focus")))
 		{
 			// The best of the outermost pixels, as a spin box leaves a line free above and below. With a scale like 1.25 the frame can cover even that one only in
