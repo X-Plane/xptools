@@ -617,6 +617,9 @@ from there to the document window.
   looks up through the parents for a widget that takes it. So `AddPanel` gives the dock widget `Qt::ClickFocus`, and that hands the focus on in its `focusInEvent`, to the panel's widget or
   what `XQt_SetPanelFocus` has named, as the list in `WED_LibraryPanel`. Qt sends no `FocusIn` in a window that isn't active, so code that gives a panel the focus should give it to that widget.
   A floating panel that is active for the first time does the same, else Qt would take the first widget for Tab.
+- **Not every widget shows that it has the focus.** `QMacStyle` draws a ring only for widgets with `Qt::WA_MacShowFocusRect`, and in Qt 6.12.1 only that of fields and buttons can be seen. For any other widget, a `QTreeView` too, which has the
+  attribute, `drawFocusRing` draws it just outside of the `QFocusFrame`. `PE_FrameFocusRect` is empty there. Windows 11's style draws nothing for tabs, nor for a current row that isn't selected (read in the source, not seen). Fusion does for both.
+  `WED_FrameKeyboardFocus` (`WED_DialogUtils.qt.h`) puts a `QFocusFrame` round such a widget while it has the focus from Tab, not from a click. After a switch to another window and back it is there again.
 - Cut, Copy, Paste, Clear and Select All go to a focused `QLineEdit`, always. Undo and Redo from the menu go to it as long as it has something to
   undo, then to the document. The key Ctrl+Z never gets that far, as `QLineEdit` keeps it (by Qt's source also on the Mac, not tried). Other text widgets need an extension here.
   On Linux `QLineEdit` also keeps Ctrl+U (deletes the text) and Ctrl+E (end of the line), which are menu shortcuts of WED.

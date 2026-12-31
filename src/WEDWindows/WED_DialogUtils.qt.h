@@ -33,6 +33,8 @@ QWidget *	WED_CloseButton(QDialog * dialog);				// the row with this one button,
 
 void		WED_KeepChoiceInView(QComboBox * box);				// the current row of its open list, on the Mac
 
+void		WED_FrameKeyboardFocus(QWidget * widget);			// a frame round it while it has the focus from the Tab key. For what the styles don't show it on
+
 QPixmap		WED_Logo(int height, qreal pixel_scale);		// the globe with the brush, height in logical pixels
 
 QVariant	WED_TextTip(const QString& text);				// for Qt::ToolTipRole: just this text, also if it is long or looks like HTML. Invalid without one.

@@ -507,6 +507,8 @@ editor use `PopupMenuDynamic`.
 - "VAR" and the mark for regions are grey pictures that `data()` fills with the color of the list's text, so they can be read in light and dark.
 - Its keys are Qt's. What it doesn't use goes nowhere, so Delete there never reaches the scenery. Only the shortcuts of the menus do, so give no menu
   item a shortcut without Ctrl or Alt.
+- Focus from the Tab key shows as a frame round the list (`WED_FrameKeyboardFocus`), and nothing becomes current or selected. Don't rely on Qt's current row for that: `MarkSelected` calls `setCurrentIndex` with an
+  invalid index, after which Qt sets none by itself, and the styles of the Mac and of Windows 11 draw nothing for a current row that isn't selected. See [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 - `QAbstractItemModelTester` can't watch a model that lists more while it is looked at: open all folders before you attach it.
 
 Library selection is **not** document state and is **not** undoable.

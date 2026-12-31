@@ -2270,3 +2270,12 @@ Decision 210 adds the file that WED may not replace.
 - **Not chosen:** the height from before it left. That would have to be noted for longer than one move, as it has been beside the other one since then.
 - **If the one next to it is low,** both are: the properties below the preview get 5/9 of its height.
 - **Reverse:** `ShareHeight` and its two uses in `SettleMove`.
+
+## 335. Who comes with the Tab key sees a frame round the library's list (2026-12-31, hands-on check on the Mac)
+
+- **Question:** with nothing selected in the library's list nobody could see that it had the focus. How should it show, without choosing anything?
+- **Cause:** on the Mac Qt does put a ring round a list, but draws it just outside of its own `QFocusFrame`, where it is cut off. Elsewhere Qt makes the first row the current one, but not after our `setCurrentIndex` with an invalid index.
+- **Choice:** a `QFocusFrame`, drawn by the style, on all systems. Only for the focus from Tab and Shift+Tab, so nothing changes for the mouse. On the Mac `RingStyle` moves the ring to where it can be seen. Elsewhere it has the highlight colour; Qt's would be that of the text.
+- **Not chosen:** the first row as the current one. The styles of the Mac and of Windows 11 don't show it, there is none if a search finds nothing, and the first Down key would go to the second row.
+- **What users notice:** the frame stays if they then select a row, also with the mouse, until the focus goes elsewhere.
+- **Reverse:** the call of `WED_FrameKeyboardFocus` in `WED_LibraryPanel.qt.cpp`.

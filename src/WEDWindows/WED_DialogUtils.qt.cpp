@@ -8,9 +8,13 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QEvent>
+#include <QFocusEvent>
+#include <QFocusFrame>
 #include <QItemSelectionModel>
 #include <QPalette>
+#include <QProxyStyle>
 #include <QPushButton>
+#include <QStyleOption>
 
 void	WED_ShowDialog(QPointer<QDialog>& open, const std::function<QDialog *(QWidget * parent)>& make)
 {
@@ -63,6 +67,58 @@ void	WED_KeepChoiceInView(QComboBox * box)
 #if APL
 	new ChoiceKeeper(box);
 #endif
+}
+
+#if APL
+// Qt's own draws the ring in its QFocusFrame for fields and buttons, but for all other widgets just outside of that, where nobody sees it (Qt 6.12)
+class RingStyle : public QProxyStyle {
+public:
+	void	drawControl(ControlElement element, const QStyleOption * option, QPainter * painter, const QWidget * widget) const override
+	{
+		QStyleOption inner(*option);
+		const int h = pixelMetric(PM_FocusFrameHMargin, option, widget), v = pixelMetric(PM_FocusFrameVMargin, option, widget);
+		inner.rect.adjust(h, v, -h, -v);
+		QProxyStyle::drawControl(element, element == CE_FocusFrame ? &inner : option, painter, widget);
+	}
+};
+#endif
+
+class KeyboardFocusFrame : public QObject {
+public:
+	KeyboardFocusFrame(QWidget * widget) : QObject(widget), mWidget(widget)	{ widget->installEventFilter(this); }
+	~KeyboardFocusFrame()													{ delete mFrame; }
+protected:
+	bool	eventFilter(QObject * widget, QEvent * e) override
+	{
+		if (e->type() == QEvent::FocusOut) delete mFrame;
+		if (e->type() != QEvent::FocusIn) return false;
+		const Qt::FocusReason reason = static_cast<QFocusEvent *>(e)->reason();
+		if (reason != Qt::ActiveWindowFocusReason && reason != Qt::PopupFocusReason && reason != Qt::MenuBarFocusReason)		// then it only comes back
+			mByKeyboard = reason == Qt::TabFocusReason || reason == Qt::BacktabFocusReason;
+		if (!mByKeyboard || mFrame) return false;
+		mFrame = new QFocusFrame(mWidget);
+#if APL
+		mFrame->setStyle(&mStyle);
+#else
+		QPalette colors = mFrame->palette();
+		colors.setColor(QPalette::WindowText, colors.color(QPalette::Highlight));		// the styles fill it with that
+		mFrame->setPalette(colors);
+#endif
+		mFrame->setWidget(mWidget);
+		return false;
+	}
+private:
+#if APL
+	RingStyle				mStyle;
+#endif
+	QWidget *				mWidget = nullptr;
+	QPointer<QFocusFrame>	mFrame;					// Qt makes it a child of the window or of a panel, which can be deleted first
+	bool					mByKeyboard = false;
+};
+
+void	WED_FrameKeyboardFocus(QWidget * widget)
+{
+	new KeyboardFocusFrame(widget);
 }
 
 void	WED_DocDialog::ReceiveMessage(GUI_Broadcaster *, intptr_t inMsg, intptr_t)

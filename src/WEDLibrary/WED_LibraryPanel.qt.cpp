@@ -227,6 +227,7 @@ WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_Li
 	list->header()->setStretchLastSection(false);
 	list->header()->setSectionResizeMode(0, QHeaderView::Stretch);
 	list->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+	WED_FrameKeyboardFocus(list);
 
 	QVBoxLayout * column = new QVBoxLayout(box);
 	column->setContentsMargins(4, 4, 4, 4);

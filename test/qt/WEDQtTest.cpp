@@ -2493,6 +2493,32 @@ struct Preview {
 	}
 };
 
+// What there is just outside of a widget, where the frame of the focus is. The widget itself is left out, as styles draw the focus in there differently, or not at all.
+static QImage	Around(const QWidget * widget)
+{
+	const int margin = 4;
+	const QRect inside(widget->mapTo(widget->window(), QPoint(0, 0)), widget->size()), all = inside.adjusted(-margin, -margin, margin, margin);
+	QPixmap picture = widget->window()->grab(all);
+	QPainter(&picture).fillRect(QRect(QPoint(margin, margin), widget->size()), Qt::black);
+	return picture.toImage();
+}
+
+static bool	HasFrame(const QWidget * widget, const QImage& without)		// at least a line on all four sides
+{
+	const QImage now = Around(widget);
+	if (now.size() != without.size()) return false;
+	int differ = 0;
+	for (int y = 0; y < now.height(); ++y) for (int x = 0; x < now.width(); ++x) differ += now.pixel(x, y) != without.pixel(x, y);
+	return differ >= 2 * (widget->width() + widget->height()) * now.devicePixelRatio();
+}
+
+// Qt's own events, as a switch to another program and back is not up to the test
+static void	SendFocus(QWidget * widget, QEvent::Type type, Qt::FocusReason reason)
+{
+	QFocusEvent e(type, reason);
+	QCoreApplication::sendEvent(widget, &e);
+}
+
 struct KeepSettings {								// puts the preferences back at its end
 	int		feet = gIsFeet, dms = gInfoDMS, size = gFontSize, ortho = gOrthoExport, moderator = gModeratorMode;
 	string	url = gCustomSlippyMap;
@@ -15942,6 +15968,83 @@ private Q_SLOTS:
 		QVERIFY(lib.IsSelected("Library"));
 		doc.Key(Qt::Key_Left);
 		QCOMPARE(lib.Rows(), QStringList({ "Local", "Library" }));
+	}
+
+	void libraryShowsFocusFromKeyboard_data()
+	{
+		QTest::addColumn<QString>("before");
+		for (const char * b : { "nothing selected", "hidden by the search", "nothing found" }) QTest::newRow(b) << b;
+	}
+	void libraryShowsFocusFromKeyboard()					// and chooses nothing by that
+	{
+		QFETCH(QString, before);
+		Doc doc = NewDoc();
+		FILL(doc);
+		Library lib(doc);
+		QVERIFY(lib.IsThere());
+		Preview preview(doc);
+		lib.packs->setCurrentText("All Libraries");
+		if (before == "hidden by the search")
+		{
+			lib.list->expandAll();
+			lib.Pick("one.obj");
+			lib.field->setText("three");
+		}
+		if (before == "nothing found") lib.field->setText("no such thing");
+		const QStringList rows = lib.Rows();
+		QCOMPARE(rows.isEmpty(), before == "nothing found");
+		QWidget * map = ImplOf(doc.w)->content;
+		WED_MapPane * pane = doc.w->GetMapPane();
+		auto chosen = [&]
+		{
+			WED_MapToolNew * objects = nullptr;
+			for (int n = 0; n < pane->CountTools(); ++n)
+				if (pane->GetNthTool(n) && string(pane->GetNthTool(n)->GetToolName()) == "Objects") objects = pane->GetNthTool(n);
+			PropertyVal_t places;
+			objects->GetNthProperty(objects->FindProperty("Object"), places);
+			return QString("%1 rows selected, preview %2, tool %3, places %4, dirty %5").arg(lib.list->selectionModel()->selectedRows().size())
+				.arg(QString::fromStdString(preview.Shows())).arg(pane->GetCurrentTool()).arg(QString::fromStdString(places.string_val)).arg(doc.d->GetArchive()->IsDirty());
+		};
+		map->setFocus(Qt::MouseFocusReason);
+		QTRY_VERIFY(map->hasFocus());
+		const QString choice = chosen();
+		const string content = doc.Content();
+		const QImage without = Around(lib.list);
+
+		QCOMPARE(NewSteps(doc, [&] { lib.list->setFocus(Qt::TabFocusReason); }), QStringList());
+		QVERIFY(lib.list->hasFocus());
+		QVERIFY(HasFrame(lib.list, without));
+		QCOMPARE(chosen(), choice);
+		QVERIFY(doc.Content() == content);
+		QCOMPARE(lib.Rows(), rows);
+		SendFocus(lib.list, QEvent::FocusOut, Qt::ActiveWindowFocusReason);
+		QCOMPARE(Around(lib.list), without);
+		SendFocus(lib.list, QEvent::FocusIn, Qt::ActiveWindowFocusReason);
+		QVERIFY(HasFrame(lib.list, without));
+		map->setFocus(Qt::MouseFocusReason);
+		QCOMPARE(Around(lib.list), without);
+		lib.list->setFocus(Qt::BacktabFocusReason);
+		QVERIFY(HasFrame(lib.list, without));
+
+		map->setFocus(Qt::MouseFocusReason);
+		lib.list->setFocus(Qt::MouseFocusReason);			// as a click below the rows, or on the title
+		QCOMPARE(Around(lib.list), without);
+		QCOMPARE(chosen(), choice);
+		if (rows.isEmpty()) return;
+		map->setFocus(Qt::MouseFocusReason);
+		lib.Pick("Library");
+		QVERIFY(lib.list->hasFocus() && lib.IsSelected("Library"));
+		QCOMPARE(preview.Shows(), string("Library"));
+		QCOMPARE(Around(lib.list), without);
+
+		// The first arrow key after Tab still goes to the first row
+		if (before != "nothing selected") return;
+		lib.Pick("Library", Qt::ControlModifier);
+		lib.list->setCurrentIndex(QModelIndex());
+		map->setFocus(Qt::MouseFocusReason);
+		lib.list->setFocus(Qt::TabFocusReason);
+		doc.Key(Qt::Key_Down);
+		QVERIFY(lib.IsSelected("Local"));
 	}
 
 	void libraryModelIsSound()
