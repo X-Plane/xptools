@@ -25042,8 +25042,15 @@ private Q_SLOTS:
 		QTRY_VERIFY(!box->isVisible());
 	}
 
+	void optionsComeWhileMoreCloses_data()
+	{
+		QTest::addColumn<bool>("click");
+		QTest::newRow("the mouse is gone") << false;
+		QTest::newRow("a click on >>") << true;
+	}
 	void optionsComeWhileMoreCloses()							// another tool is chosen while something is typed in the second row, which closes then
 	{
+		QFETCH(bool, click);
 		FrameWindow f({}, 600, 400);
 		FRAME(f);
 		const int behind = f.ten.Add(prop_Int, "Behind");
@@ -25062,7 +25069,13 @@ private Q_SLOTS:
 		QTRY_VERIFY(field->hasFocus());
 		field->selectAll();
 		QTest::keyClick(f.im->windowHandle(), '4');
-		move(f.im->content);
+		if (click)
+		{
+			move(f.More());
+			f.Click(f.More());
+			QVERIFY(!f.More()->isChecked());
+		}
+		else move(f.im->content);
 		f.Show(1);
 		QCOMPARE(f.ten.all[behind].val.int_val, 4);
 		QCOMPARE(f.Options().size(), 1);

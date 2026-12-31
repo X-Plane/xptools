@@ -98,21 +98,25 @@ public:
 				if (!underMouse() || !rect().contains(mapFromGlobal(QCursor::pos()))) QCoreApplication::sendEvent(this, &leave);
 			}, Qt::QueuedConnection);
 		});
+		// Closes it without the animation: Qt doesn't lay out options that come while the row rolls up, not even at the end, so they would stay hidden.
+		// A click on ">>" says this too before Qt closes the row.
+		connect(findChild<QToolButton *>("qt_toolbar_ext_button"), &QToolButton::toggled, this, [this](bool open)
+		{
+			QMainWindow * around = qobject_cast<QMainWindow *>(parentWidget());
+			if (open || !around || !around->isAnimated()) return;
+			around->setAnimated(false);
+			QMetaObject::invokeMethod(this, [this, around]
+			{
+				around->setAnimated(true);
+				layout()->setGeometry(rect());			// else ">>" can stay with nothing behind it
+			}, Qt::QueuedConnection);
+		});
 	}
 protected:
 	bool	event(QEvent * e) override
 	{
-		if (e->type() != QEvent::Leave && e->type() != QEvent::Timer) return QToolBar::event(e);
-		if (isAncestorOf(window()->focusWidget())) return QWidget::event(e);
-		const QToolButton * more = findChild<QToolButton *>("qt_toolbar_ext_button");
-		QMainWindow * around = qobject_cast<QMainWindow *>(parentWidget());
-		if (!more || !more->isChecked() || !around || !around->isAnimated()) return QToolBar::event(e);
-		// Without the animation: Qt doesn't lay out options that come while the row rolls up, not even at the end, so they would stay hidden
-		around->setAnimated(false);
-		const bool done = QToolBar::event(e);
-		around->setAnimated(true);
-		layout()->setGeometry(rect());			// else ">>" can stay with nothing behind it
-		return done;
+		const bool closes = e->type() == QEvent::Leave || e->type() == QEvent::Timer;
+		return closes && isAncestorOf(window()->focusWidget()) ? QWidget::event(e) : QToolBar::event(e);
 	}
 };
 
