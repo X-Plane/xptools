@@ -1216,7 +1216,7 @@ private Q_SLOTS:
 		w.log.clear();						// also in a plain drag, and for another window
 		w.on_down = nullptr;
 		TestWin other;
-		QVERIFY(other.Open());
+		QVERIFY(other.Open() && QTest::qWaitForWindowActive(other.Window()));		// if that comes late, it ends the drag
 		w.log.clear();
 		w.Press();
 		other.Window()->close();
@@ -1475,6 +1475,7 @@ private Q_SLOTS:
 		Doomed * w = new Doomed;
 		bool freed = false;
 		QVERIFY(w->Open());
+		if (where == "activate") QVERIFY(QTest::qWaitForWindowActive(w->Window()));		// else it can go before we ask for it
 		w->freed = &freed;
 		w->nested = nested;
 		w->where = where;
