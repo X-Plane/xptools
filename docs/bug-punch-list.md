@@ -574,6 +574,20 @@ Measured with 50 000 objects, 2026-12-27: a click, or anything else that redraws
 0.43 to 0.50 s of CPU, all with the map, and 0.64 to 0.75 s in the WED with six tables.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md).
 
+### ObjView and XGrinder have no release build that works
+`.github/workflows/build_xptools.yml`, for branches `xpt_*_release`, uses `msvc\XPTools.sln`, `SceneryTools.xcodeproj`, a Makefile and the submodule `libs`. None of them is in the repo, and they weren't
+before the port to Qt either. `scripts/bundle.sh` looks for the programs in `msvc`, `build/Release` and `build/Linux/release_opt`, which the CMake build doesn't make. So nothing builds these two for users since they use Qt.
+From source, 2026-12-31. Fix: build them in the way of `build_wed.yml`, or delete both files. Then also:
+- the zip needs `src/WEDResources/LICENSES-ThirdParty.txt`, which only `bundle.sh` puts in;
+- `src/XPTools/README.XGrinder` promises "x86_64 or M1" for the Mac, but `conan/profiles/qt-macos` builds only for Apple silicon. An Intel build is a separate one (first line there). Say what the zip really has.
+
+### Notarizing with the keychain doesn't notice a failure
+`scripts/notarization.sh`: if `notarytool submit` fails with the keychain profile, the script goes on, staples, and can end without an error. With the API key, as in CI, it stops. Older than the port to Qt.
+From source, 2026-12-31. Fix: check the result in both branches.
+
+### Nothing checks that the licence texts are still those of the linked libraries
+No workflow runs `scripts/list_linked_licenses.py` and `scripts/write_license_notices.py` on a real link map, so `src/WEDResources/LICENSES-ThirdParty.txt` can go stale when a library or a plugin of Qt is added.
+
 ### XGrinder: long converter output overflows the message buffer
 `XGrinder_ShowMessage` (`src/UI/XGrinderApp.cpp:144`, `vsprintf` at `:149`) writes into `gCurMessage`, 1024 bytes
 (`:42`), without a limit. `spool_job` (`src/XPTools/XGrinderShell.cpp:348`) passes it all the output of a converter that
