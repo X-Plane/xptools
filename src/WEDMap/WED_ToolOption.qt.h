@@ -13,7 +13,7 @@ class	QLineEdit;
 class	QToolButton;
 
 // A label and a control for one property of a map tool. The control is always there; a table's cell editor isn't.
-// - The tool must outlive it. While it is disabled it doesn't call the tool, so disable it for good if the tool goes first.
+// - The tool must outlive it. If the tool goes first, disable the option for good before that: then it doesn't call the tool by itself, nor in Sync, EndEdit and HasTypedValue. Matches still does.
 // - Delete it neither in on_change nor in on_leave, nor in what the tool does with a new value: Qt still uses the control after that.
 class WED_ToolOption : public QWidget {
 public:

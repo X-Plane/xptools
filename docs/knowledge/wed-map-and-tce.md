@@ -159,7 +159,7 @@ A label and a control for one property of a tool: a check box, a list, or a fiel
 - **When a typed value is written:** at Return, and when the focus goes, also to another window. If the field has no number, Return does nothing, and the old number is back when the focus goes to another widget. The arrow keys on a closed list write each step.
 - **`on_leave` after a choice comes from the event loop:** Qt closes a list before the `KeyPress` of Return, and on the map that key would end a shape. It doesn't come if the program closes the list.
 - **A `QComboBox` with the index -1 and no placeholder text chooses its first row,** and says so with `currentIndexChanged` (`setPlaceholderText`, Qt 6.12). That would be written. So the placeholder is never empty, but a space.
-- **Room:** a list wants up to 12 letters and can shrink to 5, a number has 7 digits, a text 20 letters, "Resource" and "Object" up to 60. An option never gets wider than it wants, so end a row of them with something that stretches.
+- **Room:** a list wants up to 12 letters and can shrink to 5, a number has 7 digits, a text 20 letters, "Resource" and "Object" up to 60. No option gets wider than that, so there are no gaps in a wide window. In a `QToolBar` they start at the left, and one that grows takes all the room it can use. A stretching widget at the end takes half of that room from it, and a stretch of more than 0 in a `QHBoxLayout` all of it: leave them out if an option grows.
 - Tests: all `option…` in `WEDQtTest`, on tools of the test (`StOptions`).
 
 ## Recipe: add a map tool

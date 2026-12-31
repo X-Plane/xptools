@@ -2783,114 +2783,6 @@ struct TextureWindow {
 	}
 };
 
-// The options of a tool: one property of each kind that a WED_ToolOption can edit, a set of several, and a list that can grow
-struct StOptions : public IPropertyObject {
-	struct Option {
-		PropertyInfo_t		info;
-		PropertyVal_t		val;
-		PropertyDict_t		choices;
-	};
-	vector<Option>			all;
-	int						writes = 0;
-	std::function<void(int n)>	on_write;
-
-	int		Add(int kind, const char * name)
-	{
-		Option o;
-		o.info.prop_kind = o.val.prop_kind = kind;
-		o.info.prop_name = name;
-		o.info.can_edit = 1;
-		if (kind == prop_Double) o.info.decimals = 2;
-		if (kind == prop_Enum || kind == prop_EnumSet)
-		{
-			o.choices = { { 10, { "Asphalt", true } }, { 11, { "Concrete", true } }, { 12, { "Transparent, with a long name", true } } };
-			o.info.domain = 1;
-		}
-		all.push_back(o);
-		return int(all.size()) - 1;
-	}
-	StOptions()				// in the order of the names in kOptions
-	{
-		all[Add(prop_Bool, "Center")].val.int_val = 1;
-		all[Add(prop_Enum, "Surface")].val.int_val = 10;
-		all[Add(prop_EnumSet, "Markings")].info.exclusive = 1;
-		all[Add(prop_Int, "Slop")].val.int_val = 7;
-		Option& height = all[Add(prop_Double, "Height")];
-		height.val.double_val = 10.123;
-		height.info.units = "m";
-		all[Add(prop_String, "Resource")].val.string_val = "lib/one.pol";
-		all[Add(prop_EnumSet, "Departure")].val.set_val = { 10, 12 };
-	}
-	int		FindProperty(const char * name) const override
-	{
-		for (size_t n = 0; n < all.size(); ++n) if (all[n].info.prop_name == name) return int(n);
-		return -1;
-	}
-	int		CountProperties(void) const override								{ return int(all.size()); }
-	void	GetNthPropertyInfo(int n, PropertyInfo_t& info) const override		{ info = all.at(n).info; }
-	void	GetNthPropertyDict(int n, PropertyDict_t& dict) const override		{ dict = all.at(n).choices; }
-	void	GetNthPropertyDictItem(int n, int e, string& item) const override	{ if (all.at(n).choices.count(e)) item = all.at(n).choices.at(e).first; }
-	void	GetNthProperty(int n, PropertyVal_t& val) const override			{ val = all.at(n).val; }
-	void	SetNthProperty(int n, const PropertyVal_t& val) override
-	{
-		all.at(n).val = val;
-		++writes;
-		if (on_write) on_write(n);
-	}
-	void	DeleteNthProperty(int) override										{ }
-};
-
-// One of them in a window of its own, with a field for the focus. The keyboard stays where it is at on_leave.
-struct OptionWindow {
-	StOptions				tool;
-	QWidget					window;
-	QLineEdit *				away;
-	QPointer<WED_ToolOption>	option;
-	int						n, changes = 0, leaves = 0;
-
-	explicit OptionWindow(const char * name) : away(new QLineEdit), n(tool.FindProperty(name))
-	{
-		option = new WED_ToolOption(&window, &tool, n);
-		option->on_change = [this] { ++changes; };
-		option->on_leave = [this] { ++leaves; };
-		QVBoxLayout * column = new QVBoxLayout(&window);
-		column->addWidget(away);
-		column->addWidget(option);
-		window.resize(400, 200);
-	}
-	QLineEdit *		Field(void) const		{ return option->findChild<QLineEdit *>(); }
-	QComboBox *		Box(void) const			{ return option->findChild<QComboBox *>(); }
-	QCheckBox *		Check(void) const		{ return option->findChild<QCheckBox *>(); }
-	PropertyVal_t&	Value(void)				{ return tool.all[n].val; }
-	void		Click(QWidget * w) const	{ QTest::mouseClick(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, w->mapTo(&window, QPoint(w->height() / 2, w->height() / 2))); }
-	void		Key(Qt::Key key, Qt::KeyboardModifiers m = Qt::NoModifier) const	{ QTest::keyClick(window.windowHandle(), key, m); }
-	void		Type(const char * text) const		// in place of what is there
-	{
-		Field()->setFocus();
-		Field()->selectAll();
-		if (!*text) Key(Qt::Key_Delete);
-		for (; *text; ++text) QTest::keyClick(window.windowHandle(), *text);
-	}
-	static QWidget *	List(void)			{ return QApplication::activePopupWidget(); }
-	[[nodiscard]] bool	Opens(void) const	// with a click
-	{
-		KeepPopup keep;
-		Click(Box());
-		if (!PopupStays([&] { return List() && Box()->view()->window() == List(); })) return false;
-		Box()->view()->setCurrentIndex(Box()->model()->index(Box()->currentIndex(), 0));
-		return true;
-	}
-	void		ListKey(Qt::Key key) const
-	{
-		qt_handleKeyEvent(List()->windowHandle(), QEvent::KeyPress, key, Qt::NoModifier);
-		qt_handleKeyEvent(window.windowHandle(), QEvent::KeyRelease, key, Qt::NoModifier);
-	}
-	[[nodiscard]] bool	IsBack(void) const	// the keyboard, after a list
-	{
-		return QTest::qWaitFor([&] { return !List() && QGuiApplication::focusWindow() == window.windowHandle(); });
-	}
-};
-
 // The properties panel of a document
 struct Properties : public CellEditors {
 	Doc						doc;
@@ -23777,6 +23669,116 @@ private Q_SLOTS:
 		QCOMPARE(stored(other), changes == "all" ? now : string("{@Y}C"));
 	}
 
+private:
+	// The options of a tool: one property of each kind that a WED_ToolOption can edit, a set of several, and a list that can grow
+	struct StOptions : public IPropertyObject {
+		struct Option {
+			PropertyInfo_t		info;
+			PropertyVal_t		val;
+			PropertyDict_t		choices;
+		};
+		vector<Option>			all;
+		int						writes = 0;
+		std::function<void(int n)>	on_write;
+
+		int		Add(int kind, const char * name)
+		{
+			Option o;
+			o.info.prop_kind = o.val.prop_kind = kind;
+			o.info.prop_name = name;
+			o.info.can_edit = 1;
+			if (kind == prop_Double) o.info.decimals = 2;
+			if (kind == prop_Enum || kind == prop_EnumSet)
+			{
+				o.choices = { { 10, { "Asphalt", true } }, { 11, { "Concrete", true } }, { 12, { "Transparent, with a long name", true } } };
+				o.info.domain = 1;
+			}
+			all.push_back(o);
+			return int(all.size()) - 1;
+		}
+		StOptions()				// in the order of the names in kOptions
+		{
+			all[Add(prop_Bool, "Center")].val.int_val = 1;
+			all[Add(prop_Enum, "Surface")].val.int_val = 10;
+			all[Add(prop_EnumSet, "Markings")].info.exclusive = 1;
+			all[Add(prop_Int, "Slop")].val.int_val = 7;
+			Option& height = all[Add(prop_Double, "Height")];
+			height.val.double_val = 10.123;
+			height.info.units = "m";
+			all[Add(prop_String, "Resource")].val.string_val = "lib/one.pol";
+			all[Add(prop_EnumSet, "Departure")].val.set_val = { 10, 12 };
+		}
+		int		FindProperty(const char * name) const override
+		{
+			for (size_t n = 0; n < all.size(); ++n) if (all[n].info.prop_name == name) return int(n);
+			return -1;
+		}
+		int		CountProperties(void) const override								{ return int(all.size()); }
+		void	GetNthPropertyInfo(int n, PropertyInfo_t& info) const override		{ info = all.at(n).info; }
+		void	GetNthPropertyDict(int n, PropertyDict_t& dict) const override		{ dict = all.at(n).choices; }
+		void	GetNthPropertyDictItem(int n, int e, string& item) const override	{ if (all.at(n).choices.count(e)) item = all.at(n).choices.at(e).first; }
+		void	GetNthProperty(int n, PropertyVal_t& val) const override			{ val = all.at(n).val; }
+		void	SetNthProperty(int n, const PropertyVal_t& val) override
+		{
+			all.at(n).val = val;
+			++writes;
+			if (on_write) on_write(n);
+		}
+		void	DeleteNthProperty(int) override										{ }
+	};
+
+	// One of them in a window of its own, with a field for the focus. The keyboard stays where it is at on_leave.
+	struct OptionWindow {
+		StOptions				tool;
+		QWidget					window;
+		QLineEdit *				away;
+		QPointer<WED_ToolOption>	option;
+		int						n, changes = 0, leaves = 0;
+
+		explicit OptionWindow(const char * name) : away(new QLineEdit), n(tool.FindProperty(name))
+		{
+			option = new WED_ToolOption(&window, &tool, n);
+			option->on_change = [this] { ++changes; };
+			option->on_leave = [this] { ++leaves; };
+			QVBoxLayout * column = new QVBoxLayout(&window);
+			column->addWidget(away);
+			column->addWidget(option);
+			window.resize(400, 200);
+		}
+		QLineEdit *		Field(void) const		{ return option->findChild<QLineEdit *>(); }
+		QComboBox *		Box(void) const			{ return option->findChild<QComboBox *>(); }
+		QCheckBox *		Check(void) const		{ return option->findChild<QCheckBox *>(); }
+		PropertyVal_t&	Value(void)				{ return tool.all[n].val; }
+		void		Click(QWidget * w) const	{ QTest::mouseClick(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, w->mapTo(&window, QPoint(w->height() / 2, w->height() / 2))); }
+		void		Key(Qt::Key key, Qt::KeyboardModifiers m = Qt::NoModifier) const	{ QTest::keyClick(window.windowHandle(), key, m); }
+		void		Type(const char * text) const		// in place of what is there
+		{
+			Field()->setFocus();
+			Field()->selectAll();
+			if (!*text) Key(Qt::Key_Delete);
+			for (; *text; ++text) QTest::keyClick(window.windowHandle(), *text);
+		}
+		static QWidget *	List(void)			{ return QApplication::activePopupWidget(); }
+		[[nodiscard]] bool	Opens(void) const	// with a click
+		{
+			KeepPopup keep;
+			Click(Box());
+			if (!PopupStays([&] { return List() && Box()->view()->window() == List(); })) return false;
+			Box()->view()->setCurrentIndex(Box()->model()->index(Box()->currentIndex(), 0));
+			return true;
+		}
+		void		ListKey(Qt::Key key) const
+		{
+			qt_handleKeyEvent(List()->windowHandle(), QEvent::KeyPress, key, Qt::NoModifier);
+			qt_handleKeyEvent(window.windowHandle(), QEvent::KeyRelease, key, Qt::NoModifier);
+		}
+		[[nodiscard]] bool	IsBack(void) const	// the keyboard, after a list
+		{
+			return QTest::qWaitFor([&] { return !List() && QGuiApplication::focusWindow() == window.windowHandle(); });
+		}
+	};
+
+private Q_SLOTS:
 	#define OPTION(o)																										\
 		o.window.show();																									\
 		QTRY_VERIFY2((HasFocus(&o.window) && QApplication::activeWindow() == &o.window) || AskForFocus(&o.window), qPrintable(WhoHasFocus()));	\
