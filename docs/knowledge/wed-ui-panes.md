@@ -557,7 +557,7 @@ target). This recipe has not been build-tested.
 
 ## Connections to Other Systems
 
-- [wed-mcp.md](wed-mcp.md): the MCP server runs menu commands by name through the same focus chain (`FocusChain(1)` on the document window, then `gApplication->DispatchHandleCommand`).
+- [wed-mcp.md](wed-mcp.md): the MCP server runs menu commands by name through the same focus chain (`FocusChain()` on the document window, then `gApplication->DispatchHandleCommand`).
 - [gui-framework.md](gui-framework.md): dock panels, strip and `GUI_QtFocus`, `GUI_Commander` (focus chain, defer), `GUI_Application`/`GUI_Window` menu plumbing, `GUI_Broadcaster` lifetime semantics.
 - [wed-core-services.md](wed-core-services.md): `WED_Document` lifetime (`TryClose`, prefs messages), `msg_*` ids, `WED_PackageMgr`, `WED_LibraryMgr`, `WED_ResourceMgr`.
 - [wed-object-model.md](wed-object-model.md): `WED_UndoMgr` and command nesting, `WED_Select` as persistent state, change-mask bits.

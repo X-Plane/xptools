@@ -127,7 +127,7 @@ compiled into every build, Release included.
     `wed_AddMetaDataBegin/End` markers.
   - DEV builds assert at startup that the `wed_*` values are contiguous and end at `wed_ESRIUses`. **Adding a menu
     command means adding it here too.**
-- **`execute_command` calls `FocusChain(1)` on the target document window first**, then dispatches from
+- **`execute_command` calls `FocusChain()` on the target document window first**, then dispatches from
   `gApplication`. That is what makes a command go to the right document when WED isn't frontmost. When launched
   from a terminal, no window is "active", so `WED_MCP_FindDocument` falls back to the only open document and
   otherwise asks for `doc`.

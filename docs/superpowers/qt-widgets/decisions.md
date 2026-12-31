@@ -2489,3 +2489,21 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
   the rows "margin", "title" and "preview's title" on both systems. In `WEDQtTest` nothing else did.
 - **For the other side:** the typed text stays in its field with the keyboard, and `typedOptionIsUsed` passes without it, so a click into the map, a command or another tool enters it. If that is enough, it can go.
 - **Reverse:** take `dock->setFocusPolicy(Qt::ClickFocus)` out of `XWin::AddPanel`, `focusInEvent` out of `XWinQtDock` and the last lines out of `XWin::MousePanel`; commit f7a01e28d has all of it, with the tests but for those three rows.
+
+## 420. The map shows the cursor of the window (2026-12-31, part 11, task 1)
+
+- **Question:** at each move of the mouse, WED gave the map and the 3D preview the arrow as a cursor of their own. That came from the code for the cursors of splitters, which are Qt's now.
+- **Choice:** it goes with that code. A widget without a cursor shows that of its window, as Qt does by itself: the arrow, and at the edge of a panel for a moment perhaps still that of the splitter.
+- **Reverse:** `content->setCursor(Qt::ArrowCursor)` in `XWinQtImpl::SetContent`.
+
+## 421. No timer repeats a drag in the map while the mouse is still (2026-12-31, part 11, task 1)
+
+- **Question:** `GUI_Window::Timer` scrolled lists during a drag and drop. It could also repeat `MouseDrag` for a held button, but nothing had started it for that for a long time: that line was a comment. Keep that half?
+- **Choice:** no. Nobody starts a timer of a `GUI_Window` any more.
+- **Reverse:** commit "Panes and XWin's callbacks take no drags any more" has the function. A map that scrolls by itself at its edge would need it.
+
+## 422. Nobody can refuse to lose WED's own focus (2026-12-31, part 11, task 1)
+
+- **Question:** `AcceptLoseFocus` and `AcceptFocusChain` go, as nothing overrides them. `LoseFocus` and `FocusChain` had a parameter only to pass them by. Keep it?
+- **Choice:** it goes too, or it would look as if it did something. A branch that still calls `FocusChain(1)` doesn't compile after a merge: write `FocusChain()`.
+- **Reverse:** `GUI_Commander.h` and its callers.
