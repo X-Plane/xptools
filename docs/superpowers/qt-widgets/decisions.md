@@ -2242,8 +2242,9 @@ Decision 210 adds the file that WED may not replace.
 
 ## 320. A file without "world", "selection" or "choices" counts as damaged (2026-12-30, part 9, task 21)
 
-- **Question:** renaming the world with `set_properties` crashed WED. Can a user or a file get there too? A user can't: neither the table nor the hierarchy lets the world's name be edited. A file can, if somebody edited it by hand: WED crashed while it opened it.
+- **Question:** renaming the world with `set_properties` crashed WED. Can a user or a file get there too? A user can't: neither the table nor the hierarchy lets the world's name be edited. A file can, if somebody edited it by hand. Without the world or the selection WED crashed while it opened it. Without "choices" it could open, but crashed at Delete or a change of the airport.
 - **Choice:** `set_properties` refuses it, for the root and all of its children. `ReadXML` treats such a file as any other damaged one, so WED offers the backup and leaves the file alone.
+  A file without "choices" that opened before is refused too: by the code WED never writes one, and with the backup nothing is lost. Without a backup it has to be mended by hand.
 - **Not chosen:** to look for the world by its class. Then the file would open, but older WEDs would still crash on what we save.
 - **Reverse:** the three lines after `ReadFile` in `WED_Document::ReadXML`.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """DSFTool and DDSTool have to end with 1 if they can't write, and may leave nothing that looks like a good file.
-Also: DDSTool writes small pictures too.
+Also: DDSTool writes small pictures too, and the right colors into each mipmap.
 
 usage: test_cannot_write.py <folder with both programs>
 """
@@ -33,11 +33,24 @@ OBJECT_DEF a.obj
 """ + "OBJECT 0 -71.5 42.5 90\n" * 200
 
 
-def png(side, height=None):
+def png(side, height=None, rows=None):
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-    rows = b"".join(b"\0" + bytes((x * 7 + y * 13) % 256 for x in range(side * 3)) for y in range(height or side))
+    rows = rows or b"".join(b"\0" + bytes((x * 7 + y * 13) % 256 for x in range(side * 3)) for y in range(height or side))
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, height or side, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
+def block_colors(block):
+    """The colors of the 16 pixels of a block of 8 bytes. One color, as here, or up to four."""
+    ends = struct.unpack("<HH", block[:4])
+    colors = [((c >> 11) * 255 / 31, (c >> 5 & 63) * 255 / 63, (c & 31) * 255 / 31) for c in ends]
+    a, b = colors
+    if ends[0] > ends[1]:
+        colors += [tuple((2 * x + y) / 3 for x, y in zip(a, b)), tuple((x + 2 * y) / 3 for x, y in zip(a, b))]
+    else:
+        colors += [tuple((x + y) / 2 for x, y in zip(a, b)), (0, 0, 0)]
+    bits = struct.unpack("<I", block[4:])[0]
+    return [colors[bits >> 2 * n & 3] for n in range(16)]
 
 
 class CannotWrite(unittest.TestCase):
@@ -88,6 +101,31 @@ class CannotWrite(unittest.TestCase):
                         if w == h == 1: break
                         w, h = max(w // 2, 1), max(h // 2, 1)
                     self.assertEqual(self.out.stat().st_size, size)
+
+    def test_dds_content(self):     # each mipmap has the colors of the picture: red above, blue below
+        colors = (200, 40, 40), (40, 60, 200)
+        for width, height in (1, 1), (4, 4), (8, 8), (64, 16), (16, 64), (2048, 8), (512, 512):
+            rows = b"".join(b"\0" + bytes(colors[y >= height // 2 > 0]) * width for y in range(height))
+            (self.dir / "two.png").write_bytes(png(width, height, rows))
+            for kind, fourcc, block in ("--png2dxt1", b"DXT1", 8), ("--png2dxt3", b"DXT3", 16), ("--png2dxt5", b"DXT5", 16):
+                with self.subTest(size=(width, height), kind=kind):
+                    code, said = self.run_tool("DDSTool", kind, "--std_mips", "--gamma_22", "--scale_none", self.dir / "two.png", self.out)
+                    self.assertEqual(code, 0, said)
+                    data = self.out.read_bytes()
+                    levels = max(width, height).bit_length()
+                    self.assertEqual((data[:4], *struct.unpack("<II", data[12:20]), *struct.unpack("<I", data[28:32]), data[84:88]), (b"DDS ", height, width, levels, fourcc))
+                    at, w, h = 128, width, height
+                    for level in range(levels):
+                        across, down = (w + 3) // 4, (h + 3) // 4
+                        for y in range(down) if h >= 8 and w >= 4 else ():     # else both colors are in one block, or a part of it belongs to no pixel
+                            for x in {0, across // 2, across - 1}:
+                                start = at + (y * across + x) * block
+                                if kind == "--png2dxt3": self.assertEqual(data[start:start + 8], b"\xff" * 8)
+                                want = colors[y >= down // 2]
+                                for got in block_colors(data[start + block - 8:start + block]):
+                                    self.assertTrue(all(abs(g - c) <= 9 for g, c in zip(got, want)), (level, x, y, got, want))
+                        at += across * down * block
+                        w, h = max(w // 2, 1), max(h // 2, 1)
 
     def test_quilt_is_gone(self):
         code, said = self.run_tool("DDSTool", "--quilt", self.dir / "a.png", 72, 72, 16, 4, 1, self.out)

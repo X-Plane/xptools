@@ -46,6 +46,16 @@ static WED_Thing *	fetch_thing(WED_MCPCall& call, WED_Document * doc, int id)
 	return t;
 }
 
+// False, with an error, for what WED finds by its name beside the world, and for the root: these are no objects of the scenery. A tool that selected one would show its
+// name in the properties, and a second "world" in the root could be the one that WED finds.
+static bool	is_in_world(WED_MCPCall& call, WED_Document * doc, WED_Thing * t)
+{
+	for (WED_Thing * up = t; up; up = up->GetParent())
+		if (up == WED_GetWorld(doc)) return true;
+	call.Error("not_possible", "The object with ID " + to_string(t->GetID()) + " isn't in the world. Only what is in there can be selected or get children.");
+	return false;
+}
+
 static void	dump_document(WED_MCPCall& call, const Json::Value& args)
 {
 	WED_Document * doc; WED_DocumentWindow * win; string package;
@@ -129,7 +139,7 @@ static void	inject_fixture(WED_MCPCall& call, const Json::Value& args)
 		if (!parent)
 			parent = WED_GetWorld(doc);
 	}
-	if (!parent) return;
+	if (!parent || !is_in_world(call, doc, parent)) return;
 	if (position < 0 || position > parent->CountChildren())
 		position = parent->CountChildren();
 
@@ -220,7 +230,7 @@ static void	set_selection(WED_MCPCall& call, const Json::Value& args)
 			return;
 		}
 		WED_Thing * t = fetch_thing(call, doc, ids[n].asInt());
-		if (!t) return;
+		if (!t || !is_in_world(call, doc, t)) return;
 		who.push_back(t);
 	}
 

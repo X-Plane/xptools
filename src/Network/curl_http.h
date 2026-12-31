@@ -43,10 +43,6 @@ public:
 
 				curl_http_get_file(
 							const string&			inURL,
-							const string&			outDestFile);
-
-				curl_http_get_file(
-							const string&			inURL,
 							vector<char>*			outDestBuffer);
 
 				curl_http_get_file(
@@ -102,7 +98,6 @@ private:
 		vector<char>			m_dl_buffer;
 		vector<char>*			m_dest_buffer;
 		
-		string					m_dest_path;
 		string					m_url;
 		string					m_post;
 		string					m_put;

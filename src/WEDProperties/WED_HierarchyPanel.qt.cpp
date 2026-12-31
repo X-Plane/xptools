@@ -127,7 +127,7 @@ public:
 	bool	edit(const QModelIndex& at, EditTrigger trigger, QEvent * e) override		// opens the popup of a sign too, however the edit begins, also at Tab from the row before
 	{
 		WED_PropertyCell cell;
-		if (XWin::IsSynthetic() && NameDelegate::GetSign(at, cell)) return false;		// an agent that clicks or types gets no popup
+		if (XWin::IsSynthetic() && at.isValid() && NameDelegate::GetSign(at, cell) && WED_IsReadableSign(cell)) return false;		// an agent that clicks or types gets no popup
 		// Return on the Mac. If it is held, it would open again what it has just ended.
 		if (trigger == EditKeyPressed && e && e->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(e)->isAutoRepeat()) return true;
 		if (!WED_EditView::edit(at, trigger, e)) return false;
@@ -233,12 +233,14 @@ protected:
 		im->popup = menu;
 		menu->popup(e->globalPos());
 	}
-	QPixmap	DragPicture(void)				// the name of what is dragged, or how many
+	QPixmap	DragPicture(void)				// the name of what is dragged, the picture of a sign, or how many
 	{
 		const set<int> marked = Marked();
-		const QString text = marked.size() == 1 ? Model()->Find(*marked.begin()).data().toString() : QString("%1 objects").arg(marked.size());
+		const QModelIndex one = marked.size() == 1 ? Model()->Find(*marked.begin()) : QModelIndex();
+		const QString text = one.isValid() ? one.data().toString() : QString("%1 objects").arg(marked.size());
 		QLabel label(fontMetrics().elidedText(text, Qt::ElideRight, viewport()->width() / 2), this);
 		label.setTextFormat(Qt::PlainText);
+		if (const QPixmap sign = one.data(Qt::DecorationRole).value<QPixmap>(); !sign.isNull()) label.setPixmap(sign);
 		label.setMargin(3);
 		label.setAutoFillBackground(true);
 		label.setBackgroundRole(QPalette::Highlight);
