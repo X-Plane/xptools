@@ -124,7 +124,7 @@ Ctrl-click on single-point handles is ignored so that Ctrl can toggle selection 
 
 ## WEDTCE: where it really differs from WEDMap
 
-The TCE copies the map's structure (pane, canvas, layers, tools, toolbar and info strip) but is a separate implementation with real differences:
+The TCE copies the map's structure (canvas, layers, tools) but is a separate implementation with real differences:
 
 - **Only the selection is drawn; the world is never walked.** `WED_TCE::Draw` collects selected entities with `Iterate_CollectEntities` and hands them to the layers. It applies no hide/lock filters, no culling and no small-entity cutoff.
 - **Nothing runs without a background texture.** `CalcBgknd` finds a `WED_DrapedOrthophoto` in the selection, resolves its `.pol` through `WED_ResourceMgr`, and uses `base_tex` from the last such orthophoto whose texture can be loaded; `GetMissing` names one that can't. If none is found (`mTex == NULL`), no layer or tool draws and no mouse input reaches the tool, **not even the release of a drag**: who hosts a `WED_TCE` must then call the tool's `KillOperation`. A missing file is looked for again in each frame. The whole texture stays in view when the size changes, until the user zooms or moves it (`mFit`). It is always drawn as a square, also if the file isn't one.

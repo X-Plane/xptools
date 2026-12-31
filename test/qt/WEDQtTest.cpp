@@ -216,8 +216,7 @@ struct Picture {
 	QColor at(int x, int y) const { const unsigned char * p = &rgba[(y * w + x) * 4]; return QColor(p[0], p[1], p[2]); }
 };
 
-// The OpenGL area, drawn now. What lies on it is in the picture too: for the map, the tilt buttons at its top right.
-static bool		InCorner(const Picture& p, int x, int y)		{ return x >= p.w - 120 && y >= p.h - 120; }
+// The OpenGL area with the widgets that lie on it, drawn now
 static Picture	GrabContent(XWin * win)
 {
 	Picture all, p;
@@ -782,6 +781,39 @@ private Q_SLOTS:
 		QCoreApplication::sendEvent(qApp, &quit);
 		QCOMPARE(static_cast<TestApp *>(gApplication)->log, QStringList("can quit?"));
 		QVERIFY(!quit.isAccepted());
+	}
+
+	void agentDoubleClicks()					// the clicks of the MCP server don't pass through Qt, so the window has a rule of its own for them
+	{
+		struct Pane : public GUI_Pane {
+			int		MouseDown(int, int, int) override		{ doubles += IsDoubleClickNow(press); return 1; }
+			int		press = 0, doubles = 0;
+		};
+		TestWindow w;
+		Pane pane;
+		QTRY_VERIFY(w.mImpl->ready);
+		pane.SetBounds(0, 0, 400, 300);
+		pane.SetParent(&w);
+		pane.Show();
+		const auto click = [&](int x, int y, int drag = 0)
+		{
+			w.SynthMouse(GUI_Window::synth_down, x, y, 0);
+			if (drag)
+				for (int to : { x + drag, x }) w.SynthMouse(GUI_Window::synth_drag, to, y, 0);
+			w.SynthMouse(GUI_Window::synth_up, x, y, 0);
+		};
+		const auto doubles = [&] { const int n = pane.doubles; pane.doubles = 0; return n; };
+
+		click(150, 150); click(151, 151);
+		QCOMPARE(doubles(), 1);
+		click(151, 151);										// the third one is a first one again
+		QCOMPARE(doubles(), 0);
+		click(250, 150); QTest::qWait(QApplication::doubleClickInterval() + 50); click(250, 150);
+		QCOMPARE(doubles(), 0);
+		click(150, 150); click(150, 160);
+		QCOMPARE(doubles(), 0);
+		click(50, 50, 30); click(50, 50);						// a drag that comes back
+		QCOMPARE(doubles(), 0);
 	}
 
 	void zoomPanesIgnoreHorizontalWheel()
@@ -25550,7 +25582,28 @@ private Q_SLOTS:
 		QTest::newRow("airport") << true << false;
 		QTest::newRow("airport, least window") << true << true;
 	}
-	void mapWithoutScroller()								// the first frame isn't blank, and the map fills its area
+	// How much of this picture of the map, without widgets, shows the world where it has to be: of points without the ice at the poles, those in colour. The ground beside the world,
+	// the texts and the lines of the grid are grey or white, so a map without the world has 0. The lines take up to a third of the points if the whole world is in a small window.
+	static double	World(const Doc& doc, const QImage& image)
+	{
+		WED_Map * map = doc.w->GetMapPane()->GetMap();
+		double v[4];
+		map->GetMapVisibleBounds(v[0], v[1], v[2], v[3]);
+		const double l = max(v[0], -180.0), b = max(v[1], -60.0), r = min(v[2], 180.0), t = min(v[3], 60.0), scale = image.devicePixelRatio();
+		int all = 0, seen = 0;
+		for (int x = 1; x < 20; ++x)
+			for (int y = 1; y < 20; ++y)
+			{
+				const Point2 p = map->LLToPixel(Point2(l + (r - l) * x / 20, b + (t - b) * y / 20));
+				const QPoint at(int(p.x() * scale), image.height() - 1 - int(p.y() * scale));
+				if (!image.rect().contains(at)) continue;
+				const QColor c = image.pixelColor(at);
+				++all;
+				seen += max({ c.red(), c.green(), c.blue() }) - min({ c.red(), c.green(), c.blue() }) > 12;
+			}
+		return all ? double(seen) / all : 0;
+	}
+	void mapWithoutScroller()								// the first frame with the map that a user sees shows the world, and the map fills its area
 	{
 		QFETCH(bool, airport);
 		QFETCH(bool, least);
@@ -25561,13 +25614,31 @@ private Q_SLOTS:
 		CloseAll();
 		SetPrefs(file, { { "map/world_map_vis", "1" } });
 		if (least) SetPrefs(file, { { "window/width", "100" }, { "window/height", "100" } });
-		const auto colors = [](const Picture& p) { set<QRgb> all; for (int y = 0; y < p.h; ++y) for (int x = 0; x < p.w; ++x) if (!InCorner(p, x, y)) all.insert(p.at(x, y).rgb()); return int(all.size()); };
 
 		mStart->OpenPackage(doc.name);
 		WED_StartWindow::GetNthOpenDocument(0, doc.d, doc.w, doc.name);
-		QTRY_VERIFY(ImplOf(doc.w)->ready);
-		const Picture first = GrabContent(doc.w);
-		QVERIFY2(colors(first) > 10, QByteArray::number(colors(first)));
+		QOpenGLWidget * canvas = qobject_cast<QOpenGLWidget *>(ImplOf(doc.w)->content);
+		QVERIFY(canvas);
+		const std::chrono::steady_clock::time_point never;
+		QVERIFY(DrawnAt(*doc.w) == never);
+		// Qt has just put this frame on the screen, and it is still in the framebuffer. grabFramebuffer would draw a new one.
+		double first = -1;
+		QObject context;
+		connect(canvas, &QOpenGLWidget::frameSwapped, &context, [&]
+		{
+			if (first >= 0 || DrawnAt(*doc.w) == never) return;			// before the window is ready its frames have only the colour of a window
+			canvas->makeCurrent();
+			const QSize pixels = canvas->size() * canvas->devicePixelRatioF();
+			QImage image(pixels, QImage::Format_RGBA8888);
+			glPixelStorei(GL_PACK_ALIGNMENT, 1);
+			glReadPixels(0, 0, pixels.width(), pixels.height(), GL_RGBA, GL_UNSIGNED_BYTE, image.bits());
+			XQt_MakeSharedCurrent();
+			image = image.flipped(Qt::Vertical);
+			image.setDevicePixelRatio(canvas->devicePixelRatioF());
+			first = World(doc, image);
+		});
+		QTRY_VERIFY(first >= 0);
+		QVERIFY2(first > 0.5, QByteArray::number(first));
 		Front(doc);
 
 		WED_Map * map = doc.w->GetMapPane()->GetMap();
@@ -25596,8 +25667,8 @@ private Q_SLOTS:
 		map->SetBounds(b);
 		doc.w->GetMapPane()->ZoomShowAll();
 		QVERIFY(see());
-		const Picture again = GrabContent(doc.w);
-		QVERIFY2(colors(again) > 10, QByteArray::number(colors(again)));
+		const double again = World(doc, canvas->grabFramebuffer());
+		QVERIFY2(again > 0.5, QByteArray::number(again));
 		if (!least)
 		{
 			doc.w->Resize(900, 600);
@@ -25619,16 +25690,15 @@ private Q_SLOTS:
 		doc.w->GetMapPane()->ZoomShowSel(1.5);
 		doc.w->HandleCommand(gui_SelectNone);
 		doc.w->HandleCommand(wed_Map3D);
-		const auto look = [&] { return GrabContent(doc.w); };
-		const auto same = [](const Picture& a, const Picture& b)		// but for rounding: at a scale of 1.5 one pixel differed by 1. And without the buttons, as one is pressed
+		QOpenGLWidget * canvas = qobject_cast<QOpenGLWidget *>(ImplOf(doc.w)->content);
+		QVERIFY(canvas);
+		const auto look = [&] { return canvas->grabFramebuffer().convertToFormat(QImage::Format_RGBA8888); };		// without the buttons on it
+		const auto same = [](const QImage& a, const QImage& b)		// but for rounding: at a scale of 1.5 one pixel differed by 1
 		{
-			if (a.w != b.w || a.h != b.h) return false;
-			for (size_t n = 0; n < a.rgba.size(); ++n)
-				if (abs(a.rgba[n] - b.rgba[n]) > 2 && !InCorner(a, int(n / 4) % a.w, int(n / 4) / a.w)) return false;
-			return true;
+			return a.size() == b.size() && equal(a.constBits(), a.constBits() + a.sizeInBytes(), b.constBits(), [](int p, int q) { return abs(p - q) <= 2; });
 		};
-		vector<Picture> all({ look() });
-		QVERIFY(all[0].w);
+		vector<QImage> all({ look() });
+		QVERIFY(!all[0].isNull());
 		for (const char * name : { "Tilt up", "Tilt left", "Tilt right", "Tilt down" })
 		{
 			QVERIFY(ToolButton(doc, name));

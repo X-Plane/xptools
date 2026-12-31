@@ -118,7 +118,7 @@ private Q_SLOTS:
 		row("ctrl up",		Qt::Key_Up,			CTRL,	"",		One(GUI_KEY_UP,		GUI_VK_UP, gui_ControlFlag));
 		row("shift alt right", Qt::Key_Right,	SHIFT | ALT, "",	One(GUI_KEY_RIGHT, GUI_VK_RIGHT, gui_ShiftFlag | gui_OptionAltFlag));
 
-		// Home and End carry the Mac's character: a text field ignores keys that have none
+		// Home and End carry the Mac's character
 		row("home",			Qt::Key_Home,		none,	"",		One(1,				GUI_VK_HOME));
 		row("end",			Qt::Key_End,		none,	"",		One(4,				GUI_VK_END));
 		row("keypad home",	Qt::Key_Home,		KEYPAD,	"",		One(1,				GUI_VK_HOME));
