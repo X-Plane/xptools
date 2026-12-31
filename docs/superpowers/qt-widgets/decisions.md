@@ -2642,3 +2642,13 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **Choice:** not read-only, and destructive, as `export_apt`: a client that lets read-only tools run without asking would else let them replace any file. So a client can ask for each screenshot, too.
   `validate` stays read-only. It writes only its report, always at the same place in the package.
 - **Reverse:** the two flags in `WED_MCP_RegisterDocTools` and `WED_MCP_RegisterMapTools`. Without the question for each picture: a tool of its own for writing the file.
+
+## 463. WEDQtTest.cpp is split by area, its two classes stay whole (2026-12-31, part 11, task 6, step 1)
+
+- **Question:** a class of tests for each file, or the two classes that there are, with the code of their tests in several files?
+- **Choice:** the two classes. Tests of one area are not together in the order of a run, and that order matters (`test-costs.md`, part A). `WEDQtTest.h` declares all tests in that order, and `WEDQtTest_*.cpp` have their code. So the
+  names, the order, the parts of `TakePart` and the runners stay as they were, and `init` and `cleanup` are there once.
+- **The price:** a new test needs a line in `WEDQtTest.h`, and a change there builds all files with tests anew. A change in a test builds only its own file.
+- The code in the new files is indented by one tab, as it was in the class: the lines are the same, so `git diff --color-moved` shows what has moved, and `git blame --minimal -C -C` finds who wrote them. Without `--minimal` git gives up, as the old file is too long.
+- Helpers of one area are in its file, all others in `WEDQtTest.h`. What was `static` is `inline` there, so that all files share one `sAlerts`.
+- **Reverse:** the commit.

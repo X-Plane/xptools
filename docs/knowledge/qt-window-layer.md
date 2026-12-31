@@ -120,7 +120,7 @@ It has the rules for `XWinQtKeep`, `XWinQtBusy`, `XWinQtLoop` and `LoseGrab`. An
   and after `XWin::Resize` a maximised window got its old size back. Newer KWins don't. When a surface goes, Qt sends a close event to each window that has it as its transient parent,
   so floating panels must be taken off for that moment.
 - **For Qt a floating panel is active too while its document is** (`QWidget::isActiveWindow` for a `Qt::Tool` window), so `QTest::qWaitForWindowActive` returns at once for it. The other way round only where Qt asks the system
-  (`QPlatformWindow::isActive`): on Wayland and Windows the document counts as active while its panel has the focus, on X11 and the Mac it doesn't. To know who gets the keys, compare `QGuiApplication::focusWindow()` (`HasFocus` in `test/qt/WEDQtTest.cpp`). The system also answers late: a window that a test shows can
+  (`QPlatformWindow::isActive`): on Wayland and Windows the document counts as active while its panel has the focus, on X11 and the Mac it doesn't. To know who gets the keys, compare `QGuiApplication::focusWindow()` (`HasFocus` in `test/qt/WEDQtTest.h`). The system also answers late: a window that a test shows can
   become active only after the test has gone on, and if it is hidden again by then, no window may be active at all.
 - **`XWin::Activate` comes for each `QEvent::WindowActivate`, and WED keeps no record of what is active.** Don't compare `isActiveWindow()` with an earlier answer: on Wayland and Windows Qt also asks the
   system there, which can already say yes while `QApplication::activeWindow()` is another window or none. WED did that once, and a document that opened right after another had closed stayed without the
@@ -240,7 +240,7 @@ from there to the document window.
   undo, then to the document. The key Ctrl+Z never gets that far, as `QLineEdit` keeps it (by Qt's source also on the Mac, not tried). Other text widgets need an extension here.
   On Linux `QLineEdit` also keeps Ctrl+U (deletes the text) and Ctrl+E (end of the line), which are menu shortcuts of WED.
 - **A key that no widget in the panel uses is dropped,** except Escape (see above). It doesn't reach `GUI_Window::KeyPressed`, so no map tool gets it. Menu shortcuts do work in a
-  panel, floating too. So a menu item with a plain key would act from a list or button there; `EveryShortcut` in `test/qt/WEDQtTest.cpp` fails if one is added.
+  panel, floating too. So a menu item with a plain key would act from a list or button there; `EveryShortcut` in `test/qt/WEDQtTest_menus.cpp` fails if one is added.
 - Delete it before its parent commander. While that lives on, `~GUI_Commander` takes the focus from whoever has it.
 
 **Lifetime.** The window owns the widget, and it can live longer than the object that made it. Qt still sends events then, so
@@ -437,7 +437,7 @@ The metadata update, `WED_MetadataDialog.qt.cpp`, the apt.dat import, `WED_AptIm
 - **Call `setDefault` on a button only when it is in the dialog's layout.** Before that it finds no dialog, and Qt makes another button the default one when it shows the dialog.
 - **Tab in a `QDialogButtonBox` goes round in the order on the screen,** which depends on the desktop, and the box sets that again after each `addButton` and each change of the style. The order of adding only
   decides where Tab comes in. If Cancel must be last, call `setTabOrder` after the box is in the dialog's layout, as both Gateway dialogs do. Before that it doesn't last. Test all four layouts, with a style
-  that is there before the dialog is made (`AllButtonLayouts` in `WEDQtTest.cpp`).
+  that is there before the dialog is made (`AllButtonLayouts` in `WEDQtTest_validation.cpp`).
 - **Check where the focus is when a page changes or a button is hidden or disabled.** Qt moves it on to the next widget, possibly to Cancel, and Return presses that. Set it yourself, last. A page
   without anything to press can take it too; `setFocus` doesn't ask for the focus policy.
 - **Don't hide or resize buttons of a dialog while the user works in it,** disable them. `QDialogButtonBox` moves the others together, and the second click of a double-click presses what is there then. Which one that is depends

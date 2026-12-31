@@ -10,6 +10,6 @@ race:libgallium
 # D-Bus takes the locks of a connection and of its list in both orders
 deadlock:_dbus_platform_rmutex_lock
 
-# Tests that look at the disk in the middle of a save, in the handler of a signal (FailingDisk in WEDQtTest.cpp). The write itself raises that, in the same
+# Tests that look at the disk in the middle of a save, in the handler of a signal (FailingDisk in WEDQtTest.h). The write itself raises that, in the same
 # thread, so nothing else is interrupted
 signal:FailingDisk::FailingDisk
