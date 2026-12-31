@@ -15344,6 +15344,7 @@ private Q_SLOTS:
 		}
 		QTest::newRow("Width, still open, to feet") << "Width" << true;
 		QTest::newRow("Width, still open, to meters") << "Width" << false;
+		QTest::newRow("option of a tool, still open, to feet") << "" << true;
 		QTest::newRow("option of a tool, to feet") << "" << true;		// the height of a facade
 		QTest::newRow("option of a tool, to meters") << "" << false;
 	}
@@ -15400,7 +15401,7 @@ private Q_SLOTS:
 		QVERIFY(ShownDialog());
 		if (open)											// no event yet that tells of the dialog. The Mac and Windows may tell it at once
 		{
-			if (!Properties(docs[2]).Field()) qInfo("the dialog has closed the field already");
+			if (option ? !docs[2].w->HasTyped() : !Properties(docs[2]).Field()) qInfo("the dialog has closed the field already");
 		}
 		else		WaitForSystem(ShownDialog());			// as for a user: then a document becomes active after it, and Qt has saved by itself
 		Paints paints[3];
@@ -17462,6 +17463,7 @@ private Q_SLOTS:
 		QFETCH(double, height);
 		QFETCH(QString, setup);
 		QFETCH(QString, expected);
+		SetDefaultWindow(1000, 800);							// all rows and empty space below them
 		Doc doc = NewDoc();
 		FILL(doc);
 		QCOMPARE(AddShed(doc), string());
@@ -18854,6 +18856,10 @@ private Q_SLOTS:
 		if (QTest::currentTestFailed()) return;
 		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Towers(100, "T") + "]").c_str()), string());
 		doc.Select("09/27");
+		WED_Thing * second = doc.Find("04/22");				// one column has room in the panel, so there would be no bar over the last row
+		second->StartOperation("Select");
+		WED_GetSelect(doc.d)->Insert(second);
+		second->CommitOperation();
 		Hierarchy tree(doc);
 		const Properties p(doc);
 		QTRY_VERIFY(p.IsRight());
@@ -18861,17 +18867,21 @@ private Q_SLOTS:
 		if (!p.table->style()->styleHint(QStyle::SH_ScrollBar_Transient, &option, p.table->verticalScrollBar())) QSKIP("NOT TESTED: here the scroll bars are beside the views, see WEDQTTEST_BARS");
 		XWinQtImpl * im = ImplOf(doc.w);
 		auto covered = [&](const QAbstractItemView * view, const QPoint& at) { return qobject_cast<QScrollBar *>(im->childAt(view->viewport()->mapTo(im, at))) != nullptr; };
-		auto faded = [&](const QAbstractItemView * view) { return !view->verticalScrollBar()->isVisible() && !view->horizontalScrollBar()->isVisible(); };
+		auto faded = [&](const QAbstractItemView * view, const QPoint& at)		// what Qt has round a bar goes only after it, and takes clicks until then
+		{
+			return !view->verticalScrollBar()->isVisible() && !view->horizontalScrollBar()->isVisible() && im->childAt(view->viewport()->mapTo(im, at)) == view->viewport();
+		};
 		auto click = [&](const QAbstractItemView * view, const QPoint& at) { QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, view->viewport()->mapTo(im, at)); };
 		QTest::mouseMove(doc.Window(), QPoint(im->width() / 2, im->height() / 2));		// under the pointer they don't fade
 
 		const QModelIndex width = p.Find("09/27", "Width");
+		QTRY_VERIFY(p.table->horizontalScrollBar()->maximum() > 0);
 		p.table->scrollToTop();
 		p.table->scrollTo(width);
 		const QRect row = p.table->visualRect(width) & p.table->viewport()->rect();
 		const QPoint low(row.left() + 20, row.bottom() - 2);
 		QTRY_VERIFY(covered(p.table, low));
-		QTRY_VERIFY(faded(p.table));
+		QTRY_VERIFY(faded(p.table, low));
 		click(p.table, low);
 		QVERIFY(p.Field());
 		doc.Key(Qt::Key_Escape);
@@ -18881,7 +18891,7 @@ private Q_SLOTS:
 		tree.list->scrollTo(eye);
 		const QPoint right(tree.list->visualRect(eye).right() - 2, tree.list->visualRect(eye).center().y());
 		QTRY_VERIFY(covered(tree.list, right));
-		QTRY_VERIFY(faded(tree.list));
+		QTRY_VERIFY(faded(tree.list, right));
 		QCOMPARE(NewSteps(doc, [&] { click(tree.list, right); }), QStringList("Change Hidden"));
 		QVERIFY(IsSet(doc.Find("T90"), "Hidden"));
 	}
@@ -23998,34 +24008,25 @@ private Q_SLOTS:
 		QCOMPARE(o.tool.writes, 3);
 	}
 
-	void optionUnitChange_data()
+	void optionUnitChange()									// what is typed is saved before that, see unitChangeEndsOpenEdits
 	{
-		QTest::addColumn<bool>("typed");
-		QTest::newRow("typed") << true;
-		QTest::newRow("only shown") << false;
-	}
-	void optionUnitChange()									// what is typed is meant in the unit that the label shows
-	{
-		QFETCH(bool, typed);
 		KeepSettings keep;
 		gIsFeet = 0;
 		OptionWindow o("Height");
 		o.tool.all[o.n].is_length = true;
 		o.option->Sync();
 		OPTION(o);
-		if (typed) o.Type("30");
 		gApplication->HandleCommand(gui_Prefs);
 		QVERIFY(ShownDialog());
-		if (typed && !o.option->HasTypedValue()) qInfo("Qt has saved it already, as the window lost the keyboard");		// no event was handled since, but the Mac and Windows may tell at once
 		ShownDialog()->findChild<QRadioButton *>("feet")->click();
 		QCOMPARE(gIsFeet, 1);
-		QCOMPARE(o.Value().double_val, typed ? 30.0 : 10.123);
+		QCOMPARE(o.Value().double_val, 10.123);
 		QCOMPARE(o.option->findChild<QLabel *>()->text(), QString("Height (ft)"));
-		QCOMPARE(o.Field()->text(), QString(typed ? "98.43" : "33.21"));
+		QCOMPARE(o.Field()->text(), QString("33.21"));
 		ShownDialog()->close();
 		o.option->EndEdit(true);
-		QCOMPARE(o.tool.writes, int(typed));
-		QCOMPARE(o.changes, int(typed));
+		QCOMPARE(o.tool.writes, 0);
+		QCOMPARE(o.changes, 0);
 	}
 
 	void optionLists()
@@ -24805,6 +24806,11 @@ private:
 			}
 			return nullptr;
 		}
+		void	Only(const QStringList& names)			// hides the others
+		{
+			for (auto& o : ten.all)
+				if (!names.contains(QString::fromStdString(o.info.prop_name))) o.info.prop_name = "." + o.info.prop_name;
+		}
 		void	Show(int n)						{ frame->ShowTool(n); Settle(); }
 		void	Settle(void) const				// until the new options are there and all has its place, however long that takes
 		{
@@ -24823,7 +24829,20 @@ private:
 	};
 	struct KeepLook {							// what a test does to all of the program
 		QFont	font = QApplication::font();
-		~KeepLook()								{ QApplication::setFont(font); QApplication::setPalette(QPalette()); }
+		QMap<QByteArray, QFont>	fonts;			// of the classes that have one of their own from the system. setFont forgets them all.
+		KeepLook()
+		{
+			for (const char * name : { "QMenu", "QMenuBar", "QMenuItem", "QMessageBox", "QLabel", "QTipLabel", "QTitleBar", "QStatusBar", "QMdiSubWindowTitleBar", "QDockWidgetTitle",
+				"QPushButton", "QCheckBox", "QRadioButton", "QToolButton", "QAbstractItemView", "QListView", "QHeaderView", "QListBox", "QComboMenuItem",
+				"QComboLineEdit", "QSmallFont", "QMiniFont" })
+				if (QApplication::font(name) != font) fonts[name] = QApplication::font(name);
+		}
+		~KeepLook()
+		{
+			QApplication::setFont(font);
+			for (auto f = fonts.cbegin(); f != fonts.cend(); ++f) QApplication::setFont(f.value(), f.key().constData());
+			QApplication::setPalette(QPalette());
+		}
 		void	Larger(double times)			{ QFont f(font); f.setPointSizeF(f.pointSizeF() * times); QApplication::setFont(f); }
 	};
 
@@ -24944,6 +24963,15 @@ private Q_SLOTS:
 		if (!height) f.w.Resize(600, 1);
 		QTRY_VERIFY(height ? f.im->height() >= height : f.im->height() == f.im->minimumHeight());
 		f.Settle();
+		int client[2] = { };
+		f.w.GetClientSize(client, client + 1);
+		for (int n = 1; text > 1 && !f.More()->isEnabled() && n <= 5; ++n)		// Qt needs room for all rows of the bar in the window. In the Mac's style that is a bit more than the least height.
+		{
+			const int before = f.im->height();
+			f.w.Resize(600, client[1] + n * 10);
+			QTRY_VERIFY(f.im->height() > before);
+			f.Settle();
+		}
 		QVERIFY(f.im->minimumSizeHint().width() < 200 + 2 * f.Button("Ten")->width() + 171);
 		QVERIFY(f.More()->isVisible() && f.More()->isEnabled());
 		QCheckBox * last = f.Option("Last")->findChild<QCheckBox *>();
@@ -24967,8 +24995,9 @@ private Q_SLOTS:
 	void moreComesByItself()									// see Settle
 	{
 		KeepLook keep;
-		FrameWindow f({}, 1500, 400);
+		FrameWindow f({}, 1000, 400);
 		FRAME(f);
+		f.Only({ "Center", "Surface", "Markings", "Slop", "Height", "Text", "Last" });		// all of them need more than 1024 in the Mac's style, and no window gets wider than the screen there
 		f.Show(0);
 		QVERIFY(!f.More()->isVisible());
 		keep.Larger(2.5);
@@ -25044,7 +25073,7 @@ private Q_SLOTS:
 			keep.Stop();
 			box->hidePopup();
 			field->setFocus();									// at once: the system's own mouse is elsewhere, and the row would close
-			QTRY_VERIFY(HasFocus(f.im));
+			QTRY_VERIFY(HasFocus(f.im) && !QApplication::activePopupWidget());		// on the Mac the chosen row blinks first, for about 90 ms, and the list still takes the keys
 		}
 		else
 		{
@@ -25097,9 +25126,17 @@ private Q_SLOTS:
 		QStyleHints * hints = QGuiApplication::styleHints();		// on a Mac Tab goes to texts only, unless the user has set it otherwise
 		const auto restore = qScopeGuard([hints, was = hints->tabFocusBehavior()] { hints->setTabFocusBehavior(was); });
 		hints->setTabFocusBehavior(Qt::TabFocusAllControls);
-		FrameWindow f({}, 1500, 400);
+		FrameWindow f({}, APL ? 1800 : 1500, 400);
 		FRAME(f);
 		f.Show(0);
+		QStringList names({ "Center", "Surface", "Markings", "Slop", "Height", "Resource", "Departure", "Text", "Shoulder", "Last" });
+		if (APL && f.Bar()->width() < f.Bar()->sizeHint().width())		// no window gets wider than the screen there
+		{
+			for (const char * wide : { "Resource", "Departure", "Shoulder" }) names.removeOne(wide);
+			f.Only(names);
+			f.frame->Sync();
+			f.Settle();
+		}
 		const auto show = [&](bool shown)
 		{
 			for (const char * name : { "Center", "Slop", "Height" })
@@ -25109,9 +25146,9 @@ private Q_SLOTS:
 			f.Settle();
 		};
 		show(false);
-		QCOMPARE(f.Options().size(), 7);
+		QCOMPARE(f.Options().size(), names.size() - 3);
 		show(true);
-		QCOMPARE(f.Options().size(), 10);
+		QCOMPARE(f.Options().size(), names.size());
 		QVERIFY(!f.More()->isVisible());
 		const auto name = [&]
 		{
@@ -25121,9 +25158,9 @@ private Q_SLOTS:
 		};
 		QStringList there, back;
 		f.Option("Center")->findChild<QCheckBox *>()->setFocus();
-		for (int n = 0; n < 10; ++n) { there << name(); if (n < 9) QTest::keyClick(f.im->windowHandle(), Qt::Key_Tab); }
-		QCOMPARE(there.join(','), QString("Center,Surface,Markings,Slop,Height (m),Resource,Departure,Text,Shoulder,Last"));
-		for (int n = 0; n < 10; ++n) { back.prepend(name()); if (n < 9) QTest::keyClick(f.im->windowHandle(), Qt::Key_Backtab, Qt::ShiftModifier); }
+		for (int n = 0; n < names.size(); ++n) { there << name(); if (n < names.size() - 1) QTest::keyClick(f.im->windowHandle(), Qt::Key_Tab); }
+		QCOMPARE(there.join(','), names.join(',').replace("Height", "Height (m)"));
+		for (int n = 0; n < names.size(); ++n) { back.prepend(name()); if (n < names.size() - 1) QTest::keyClick(f.im->windowHandle(), Qt::Key_Backtab, Qt::ShiftModifier); }
 		QCOMPARE(back, there);
 	}
 
@@ -25274,8 +25311,9 @@ private Q_SLOTS:
 	{
 		QFETCH(QString, open);
 		if (open == "Surface" || open == "Departure") NEED_POPUPS();
-		FrameWindow f({}, 1500, 400);
+		FrameWindow f({}, 1000, 400);
 		FRAME(f);
+		f.Only({ "Slop", "Surface", "Departure" });				// see moreComesByItself
 		f.Show(0);
 		if (open == "Slop")
 		{
@@ -25287,6 +25325,7 @@ private Q_SLOTS:
 		{
 			KeepPopup keep;
 			WED_ToolOption * o = f.Option(open.toLatin1());
+			QVERIFY(o->isVisible());
 			f.Click(open == "Surface" ? static_cast<QWidget *>(o->findChild<QComboBox *>()) : o->findChild<QToolButton *>());
 			QVERIFY(PopupStays([] { return QApplication::activePopupWidget(); }));
 			if (open == "Departure") OptionWindow::Tick(1);
@@ -25696,6 +25735,20 @@ private Q_SLOTS:
 		}
 	}
 
+	void besideTheWorldIsGrey()								// also in a light theme, as the map's texts are white
+	{
+		Doc doc = NewDoc();
+		doc.w->HandleCommand(wed_ZoomWorld);
+		QOpenGLWidget * canvas = qobject_cast<QOpenGLWidget *>(ImplOf(doc.w)->content);
+		QVERIFY(canvas);
+		const QImage image = canvas->grabFramebuffer();
+		for (int y : { image.height() / 6, image.height() * 5 / 6 })		// the map is higher than the world there
+		{
+			const QColor c = image.pixelColor(image.width() / 2, y);
+			QVERIFY2(c.lightness() > 20 && c.lightness() < 130, qPrintable(QString("row %1 of %2: %3").arg(y).arg(image.height()).arg(c.name())));
+		}
+	}
+
 	void mapWithoutScroller_data()
 	{
 		QTest::addColumn<bool>("airport");
@@ -25785,6 +25838,10 @@ private Q_SLOTS:
 			(void) QTest::qWaitFor([&] { return p.w; });
 			return p;
 		};
+		const auto same = [](const Picture& a, const Picture& b)		// but for rounding: at a scale of 1.5 one pixel differed by 1
+		{
+			return a.w == b.w && a.h == b.h && equal(a.rgba.begin(), a.rgba.end(), b.rgba.begin(), [](int p, int q) { return abs(p - q) <= 2; });
+		};
 		vector<Picture> all({ look() });
 		QVERIFY(all[0].w);
 		for (const char * name : { "Tilt up", "Tilt left", "Tilt right", "Tilt down" })
@@ -25794,9 +25851,34 @@ private Q_SLOTS:
 			all.push_back(look());
 		}
 		for (size_t n = 0; n < all.size(); ++n)
-			for (size_t m = 0; m < n; ++m) QVERIFY2(!(all[n] == all[m]), QByteArray::number(int(n)) + " and " + QByteArray::number(int(m)));
+			for (size_t m = 0; m < n; ++m) QVERIFY2(!same(all[n], all[m]), QByteArray::number(int(n)) + " and " + QByteArray::number(int(m)));
 		ClickOn(doc, ToolButton(doc, "Tilt down"));				// again: from above
-		QVERIFY(look() == all[0]);
+		QVERIFY(same(look(), all[0]));
+	}
+
+	void cornerLeavesTheMapTheRest()						// what is no button there
+	{
+		SetDefaultWindow(1400, 800);
+		Doc doc = NewDoc();
+		FILL(doc);
+		XWinQtImpl * im = ImplOf(doc.w);
+		const QRect up = QRect(ToolButton(doc, "Tilt up")->mapTo(im, QPoint()), ToolButton(doc, "Tilt up")->size()), left = QRect(ToolButton(doc, "Tilt left")->mapTo(im, QPoint()), ToolButton(doc, "Tilt left")->size());
+		const QPoint gap(left.center().x(), up.center().y());
+		QCOMPARE(im->childAt(gap), im->content);
+		for (const char * name : { "Tilt up", "Tilt left", "Tilt right", "Tilt down" })
+		{
+			const QWidget * button = ToolButton(doc, name);
+			for (QPoint at : { button->rect().topLeft(), button->rect().bottomRight() }) QCOMPARE(im->childAt(button->mapTo(im, at)), button);
+		}
+		double before[4], after[4];
+		doc.w->GetMapPane()->GetMap()->GetMapVisibleBounds(before[0], before[1], before[2], before[3]);
+		QTest::wheelEvent(doc.Window(), gap, QPoint(0, 120));
+		doc.w->GetMapPane()->GetMap()->GetMapVisibleBounds(after[0], after[1], after[2], after[3]);
+		QVERIFY(after[2] - after[0] < before[2] - before[0]);
+		ChooseTool(doc, "Ramp Start");
+		const string content = doc.Content();
+		Click(doc, gap);
+		QVERIFY(doc.Content() != content);
 	}
 
 	void optionRedrawsMap()									// "Show Node Numbers" is seen at once
@@ -25811,6 +25893,36 @@ private Q_SLOTS:
 		QVERIFY(WaitUntilStill({ &paints }));
 		qobject_cast<QCheckBox *>(ControlOf(doc, "Show Node Numbers"))->click();
 		QTRY_VERIFY(paints.count);
+	}
+
+	void agentSeesMinimizedWindow()							// as it is now, though the system draws nothing of it
+	{
+#if HAS_GATEWAY
+		Doc doc = NewDoc();
+		FILL(doc);
+		MCP mcp(mStart);
+		QVERIFY(mcp.port);
+		const auto look = [&](const char * region)
+		{
+			const QString path = QDir(sScratch).filePath("minimized.png");
+			const Json::Value r = mcp.Call("capture_screenshot", string("{\"max_width\": 0, \"region\": \"") + region + "\", \"path\": \"" + path.toStdString() + "\"}");
+			if (r.isMember("error")) qWarning("%s", r.toStyledString().c_str());
+			QImage image(path);
+			QFile::remove(path);
+			return image;
+		};
+		const QImage window = look("window"), full = look("full");
+		QVERIFY(!window.isNull() && !full.isNull());
+		ImplOf(doc.w)->showMinimized();
+		QTRY_VERIFY(ImplOf(doc.w)->isMinimized());
+		QTest::qWait(300);
+		QCOMPARE(look("window").size(), window.size());
+		QCOMPARE(look("full").size(), full.size());
+		doc.Select("Taxi");
+		doc.w->GetMapPane()->ZoomShowSel(1.5);
+		const QImage now = look("window");
+		QVERIFY(now.size() == window.size() && now != window);
+#endif
 	}
 
 	void agentClicksRoundTheMap()							// tools, options and the buttons on the map, in both ways to count
@@ -25853,6 +25965,177 @@ private Q_SLOTS:
 #endif
 	}
 
+private:
+	static void	AllAirlines(WED_Thing * in, QStringList& all)	// of the ramp starts
+	{
+		const int n = in->FindProperty("Airlines");
+		PropertyVal_t val;
+		if (n != -1) { in->GetNthProperty(n, val); all << QString::fromStdString(val.string_val); }
+		for (int c = 0; c < in->CountChildren(); ++c) AllAirlines(in->GetNthChild(c), all);
+	}
+	static string	Taken(const Doc& doc, const char * name, const char * text)		// what the current tool makes of a text. It keeps its own
+	{
+		WED_MapToolNew * tool = ToolOf(doc);
+		const int n = tool->FindProperty(name);
+		PropertyVal_t old, val;
+		tool->GetNthProperty(n, old);
+		val = old;
+		val.string_val = text;
+		tool->SetNthProperty(n, val);
+		tool->GetNthProperty(n, val);
+		tool->SetNthProperty(n, old);
+		return val.string_val;
+	}
+
+private Q_SLOTS:
+	void typedOptionIsUsed_data()
+	{
+		QTest::addColumn<QString>("then");
+		for (const char * then : { "click", "agent's click", "agent's click behind another window", "Ctrl+S", "another tool" }) QTest::newRow(then) << then;
+	}
+	void typedOptionIsUsed()								// without Return, also for what the next click makes
+	{
+		QFETCH(QString, then);
+		SetDefaultWindow(1400, 800);
+		DefaultOptions defaults;
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		ChooseTool(doc, "Ramp Start");
+		const string want = Taken(doc, "Airlines", "BAW");
+		QVERIFY(!want.empty() && OptionOf(doc, "Airlines").string_val != want);
+		QStringList before, after;
+		AllAirlines(doc.d->GetRoot(), before);
+		const QPoint middle = ContentRect(ImplOf(doc.w)).center();
+		if (then.startsWith("agent"))
+		{
+#if HAS_GATEWAY
+			MCP mcp(mStart);
+			QVERIFY(mcp.port);
+			const auto click = [&](QPoint at) { return mcp.Call("mouse", "{\"space\": \"full\", \"doc\": \"" + doc.name + "\", \"points\": [{\"x\": " + to_string(at.x()) + ", \"y\": " + to_string(at.y()) + "}]}"); };
+			QTRY_VERIFY(!FindOption(doc, "Airlines").isNull());
+			Doc other;
+			if (then.contains("behind")) { other = NewDoc(); Front(other); }
+			QVERIFY(!click(FindOption(doc, "Airlines")).isMember("error"));
+			for (const char * key : { "B", "A", "W" })
+			{
+				const Json::Value r = mcp.Call("key", string("{\"key\": \"") + key + "\", \"modifiers\": [\"shift\"], \"doc\": \"" + doc.name + "\"}");
+				QVERIFY2(r["handled"].asBool(), r.toStyledString().c_str());
+			}
+			QCOMPARE(qobject_cast<QLineEdit *>(ControlOf(doc, "Airlines"))->text(), QString("BAW"));
+			QVERIFY(OptionOf(doc, "Airlines").string_val != want);
+			QVERIFY(!click(middle).isMember("error"));
+#else
+			QSKIP("no MCP server in this build");
+#endif
+		}
+		else
+		{
+			EditOption(doc, "Airlines");
+			doc.Type("BAW");
+			QVERIFY(OptionOf(doc, "Airlines").string_val != want);
+			if (then == "click")		Click(doc, middle);
+			if (then == "Ctrl+S")		doc.Key(Qt::Key_S, Qt::ControlModifier);
+			if (then == "another tool")	ClickOn(doc, ToolButton(doc, "Runway"));
+		}
+		AllAirlines(doc.d->GetRoot(), after);
+		if (then.contains("click"))
+		{
+			QCOMPARE(after.size(), before.size() + 1);
+			QCOMPARE(after.count(QString::fromStdString(want)), before.count(QString::fromStdString(want)) + 1);
+		}
+		else QCOMPARE(after, before);
+		if (then == "Ctrl+S")		QCOMPARE(Attribute(ReadFile(doc.File()), "map_Ramp Start_Airlines"), want);
+		if (then == "another tool")	QCOMPARE(ToolName(doc), QString("Runway"));
+		QCOMPARE(OptionOf(doc, "Ramp Start", "Airlines").string_val, want);
+	}
+
+	void closeWithOpenOption_data()
+	{
+		QTest::addColumn<QString>("how");
+		QTest::addColumn<QString>("what");
+		QTest::addColumn<bool>("changed");						// the document
+		for (const char * how : { "close box", "agent", "quit" })
+			for (const char * what : { "typed", "popup", "new options" })
+				for (bool changed : { false, true }) QTest::addRow("%s, %s%s", how, what, changed ? ", changed" : "") << how << what << changed;
+	}
+	void closeWithOpenOption()								// An option doesn't change the document. If that is saved, it goes with it, as one that was entered with Return.
+	{
+		QFETCH(QString, how);
+		QFETCH(QString, what);
+		QFETCH(bool, changed);
+		NEED_POPUPS();
+		SetDefaultWindow(1400, 800);
+		DefaultOptions defaults;
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Runway("09/27", 42.0) + "]").c_str()), string());		// for Departure
+		doc.d->Save();
+		const char * tool = what == "typed" ? "Ramp Start" : "Taxi Routes", * option = what == "typed" ? "Airlines" : what == "popup" ? "Departure" : "Allowed Vehicles";
+		const PropertyVal_t old = OptionOf(doc, tool, option);
+		if (changed) WED_WriteProperty({ doc.Find("Tower") }, "Name", ValueFor(doc.Find("Tower"), "Name", "Changed"));
+		QCOMPARE(doc.d->IsDirty(), changed);
+		QTRY_VERIFY(!FindOption(doc, option).isNull());
+		KeepPopup keep;
+		if (what == "typed")
+		{
+			EditOption(doc, option);
+			doc.Type("BAW");
+		}
+		else if (what == "popup")
+		{
+			ClickOn(doc, ControlOf(doc, option));
+			QVERIFY(PopupStays([] { return OptionWindow::In<QListWidget>(); }));
+			OptionWindow::Tick(0);
+			QVERIFY(doc.w->HasTyped());
+			QVERIFY(OptionWindow::List());
+		}
+		else qobject_cast<QComboBox *>(ControlOf(doc, option))->setCurrentText("Ground Trucks");		// no event loop from here on
+		QCOMPARE(WED_SameValue(OptionOf(doc, option), old), what != "new options");
+		keep.Stop();
+
+		if (changed) sSaveAnswers = { close_Save };
+		if (how == "close box")		CloseBox(doc.w);
+		else if (how == "quit")		QVERIFY(WED_Document::TryCloseAll());
+		else
+		{
+#if HAS_GATEWAY
+			MCP mcp(mStart);
+			QVERIFY(mcp.port);
+			const Json::Value r = mcp.Call("close_document", "{\"doc\": \"" + doc.name + (changed ? "\", \"if_dirty\": \"save\"}" : "\"}"));
+			QVERIFY2(!r.isMember("error"), r.toStyledString().c_str());
+#else
+			QSKIP("no MCP server in this build");
+#endif
+		}
+		QTRY_VERIFY(!doc.IsOpen());
+		QVERIFY(!OptionWindow::List() && !XWin::IsBusy());
+		QCOMPARE(sSavePrompts, changed && how != "agent" ? 1 : 0);
+
+		mStart->OpenPackage(doc.name);
+		WED_StartWindow::GetNthOpenDocument(0, doc.d, doc.w, doc.name);
+		QCOMPARE(!WED_SameValue(OptionOf(doc, tool, option), old), changed);
+	}
+
+	void undoLeavesOptions()								// they aren't in the document
+	{
+		SetDefaultWindow(1400, 800);
+		DefaultOptions defaults;
+		Doc doc = NewDoc();
+		FILL(doc);
+		const string before = doc.Content();
+		WED_WriteProperty({ doc.Find("Tower") }, "Name", ValueFor(doc.Find("Tower"), "Name", "Changed"));
+		ChooseTool(doc, "Ramp Start");
+		const string want = Taken(doc, "Airlines", "BAW");
+		EditOption(doc, "Airlines");
+		doc.Type("BAW");
+		doc.w->FocusContent();
+		QVERIFY(doc.Content() != before);
+		doc.Key(Qt::Key_Z, Qt::ControlModifier);
+		QVERIFY(doc.Content() == before);
+		QCOMPARE(OptionOf(doc, "Airlines").string_val, want);
+		QCOMPARE(qobject_cast<QLineEdit *>(ControlOf(doc, "Airlines"))->text(), QString::fromStdString(want));
+	}
 
 
 	#define TEXTURE(t)																										\
@@ -31695,8 +31978,7 @@ private Q_SLOTS:
 
 	void libraryLayoutOfLargerWindow()
 	{
-		const int width = min(1500, QGuiApplication::primaryScreen()->availableGeometry().width() - 50), panel = min(600, width - 850);
-		QVERIFY(panel > 300);
+		const int width = min(1500, QGuiApplication::primaryScreen()->availableGeometry().width() - 50);
 		GUI_SetPrefString("qt", "document_panels", "");
 		Doc doc = NewDoc();
 		FILL(doc);
@@ -31708,7 +31990,11 @@ private Q_SLOTS:
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 		Library wide(doc);
 		QVERIFY(wide.IsThere());
-		ImplOf(doc.w)->resizeDocks({ wide.dock }, { panel }, Qt::Horizontal);
+		QDockWidget * right = Properties(doc).dock;
+		const int spare = wide.dock->width() + ImplOf(doc.w)->content->width() - ImplOf(doc.w)->content->minimumWidth();		// with all that the map can give
+		const int panel = min(600, spare + right->width() - 240);				// on a small screen the panels at the right give some too
+		QVERIFY(panel > 300);
+		ImplOf(doc.w)->resizeDocks({ wide.dock, right }, { panel, right->width() - max(0, panel - spare) }, Qt::Horizontal);
 		QTRY_COMPARE(wide.dock->width(), panel);
 		CloseAll();
 		Open(doc);

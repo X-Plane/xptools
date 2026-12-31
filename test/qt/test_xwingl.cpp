@@ -708,6 +708,7 @@ private Q_SLOTS:
 			});
 			a_draws = a.draws;
 			Loop(200);
+			for (int n = 0; event == "same draws" && a.draws == a_draws && n < 25; ++n) Loop(200);
 			a_draws = a.draws - a_draws;
 		});
 		if (event == "other draws" || event == "other is resized")	QVERIFY(b->draws > b_draws);

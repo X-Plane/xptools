@@ -638,9 +638,8 @@ and the action behind a button; reading and checking the stored layout; Restore 
 | Still custom | Why | Can go |
 |---|---|---|
 | `GUI_QtFocus::FocusMoved`: Qt's focus and WED's chain of commanders | menus and the options of the map's tools ask that chain | with 10 |
-| the same: ends an open edit in the old tables | they don't know Qt's focus | with 10 |
 | `GUI_QtFocus`: Cut, Copy, Paste, Clear, Select All, Undo, Redo for a text field | the Edit menu sends WED's commands | when the Edit menu has `QAction`s for widgets |
-| `AddPanel` gives a panel's title a focus, and the library its margin: the list | a click there must end an open edit of a tool's options | with 10 |
+| `AddPanel` gives a panel's title and margin a focus, and `XQt_SetPanelFocus` names the list for it | the arrows work in the list after a click on the title, in a floating panel that becomes active, and when a panel comes to the front | if one accepts that such a click leaves the keyboard where it was |
 | `PanelsChanged`, `BarHeight`, `GetClientSize`, `XQt_WindowAround` | the old panes need the size at once, files need the old numbers | with 10 |
 | the check for a layout that is cut off in `SetPanelLayout` | Qt accepts it and forgets panels | if Qt fixes it |
 | `XWinQtImpl::ShowWindow` shows floating panels after the window | Qt shows them too early for Wayland. Not on X11, where that took them off the screen (129) | if Qt fixes it |

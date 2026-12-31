@@ -628,7 +628,6 @@ void	WED_DocumentWindow::ReceiveMessage(
 
 void	WED_DocumentWindow::PanelButton(void)
 {
-	GUI_Window::PanelButton();
 	EndEdits(true);
 }
 

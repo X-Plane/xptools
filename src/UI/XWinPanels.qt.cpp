@@ -279,7 +279,7 @@ void	XWin::AddPanel(const char * id, const char * title, int side, int width, QW
 	dock->setObjectName(QString::fromUtf8(id));		// the layout knows it by this
 	dock->setWindowTitle(QString::fromUtf8(title));
 	dock->setWidget(widget);
-	// A click on what takes no focus itself, the title too, gives it to the panel. So it also ends an edit in WED's own panes.
+	// A click on what takes no focus itself, the title too, gives it to the panel. Then the arrows work in its list (test: titleGivesFocusToTheList).
 	dock->setFocusPolicy(Qt::ClickFocus);
 	dock->takes_focus = widget;
 	QSizePolicy policy = widget->sizePolicy();

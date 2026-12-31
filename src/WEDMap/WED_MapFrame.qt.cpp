@@ -8,9 +8,11 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QButtonGroup>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QGridLayout>
 #include <QIconEngine>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPainter>
 #include <QScrollArea>
@@ -66,7 +68,12 @@ static QImage	LoadShapes(void)	// of all tools
 class Strut : public QWidget {
 public:
 	Strut(void)									{ setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred); }
-	QSize	sizeHint(void) const override		{ return QSize(0, max(QComboBox().sizeHint().height(), QLineEdit().sizeHint().height())); }
+	QSize	sizeHint(void) const override
+	{
+		QToolButton button;
+		button.setText("X");
+		return QSize(0, max({ QComboBox().sizeHint().height(), QLineEdit().sizeHint().height(), QCheckBox("X").sizeHint().height(), button.sizeHint().height(), QLabel("X").sizeHint().height() }));
+	}
 };
 
 // Qt closes the row behind ">>" when the mouse has left the bar, at once or after a popup. While the keyboard is in the bar that has to wait, or what is typed on goes to the map.
@@ -90,6 +97,12 @@ protected:
 		const bool closes = e->type() == QEvent::Leave || e->type() == QEvent::Timer;
 		return closes && isAncestorOf(window()->focusWidget()) ? QWidget::event(e) : QToolBar::event(e);
 	}
+};
+
+// The buttons on the map. What lies between them belongs to the map: Qt gives the mouse to what is below a mask.
+class Corner : public QWidget {
+protected:
+	void	resizeEvent(QResizeEvent *) override		{ setMask(childrenRegion()); }		// the layout has placed them already
 };
 
 struct WED_MapFrame::Widgets {
@@ -163,7 +176,7 @@ WED_MapFrame::WED_MapFrame(XWin * window, GUI_Commander * parent, const vector<T
 	area->setFocusPolicy(Qt::NoFocus);
 	area->setWidget(box);
 
-	QWidget * corner = new QWidget;
+	QWidget * corner = new Corner;
 	QGridLayout * cross = new QGridLayout(corner);
 	cross->setSpacing(0);
 	const struct { Qt::ArrowType arrow; const char * name; int row, column; float x, y; } tilts[] = {

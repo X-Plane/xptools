@@ -632,6 +632,7 @@ static void	mouse(WED_MCPCall& call, const Json::Value& args)
 
 	// One event per server tick, so each one is fully handled (and the map redraws) before the next - and the job
 	// holds the queue for the whole gesture, so nothing else runs mid-drag.
+	if (action != "move") win->EndEdits(true);		// what is typed counts for this click. Qt sees to that only in the active window
 	win->FocusChain(1);
 	WED_MCPCall c(call);
 	std::shared_ptr<synth_gesture> gesture = std::make_shared<synth_gesture>(doc, win, button, flags);
@@ -754,7 +755,7 @@ void	WED_MCP_RegisterMapTools(vector<WED_MCPTool>& tools)
 {
 	tools.push_back({ "capture_screenshot",
 		"PNG of a document window (default) or the start window, as rendered by WED itself - works whether or not WED is "
-		"frontmost, but not while minimized. region 'window' or 'map' is the map with the buttons on it, 'full' the whole window: also the menu bar, the options of the "
+		"frontmost, also while minimized. region 'window' or 'map' is the map with the buttons on it, 'full' the whole window: also the menu bar, the options of the "
 		"current map tool, the tools' buttons and the docked panels. The start window is always shown whole, and takes no mouse. Downscaled to max_width (default 1280); the "
 		"result says how image pixels map back to window pixels for the mouse tool. Open menus, OS dialogs and floating panels are not included.",
 		R"({"type":"object","properties":{"doc":{"type":"string","description":"Package name; default: the active or only document."},)"

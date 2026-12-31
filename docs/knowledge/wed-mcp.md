@@ -135,7 +135,8 @@ compiled into every build, Release included.
   `WED_StartWindow::sDocs` list only on `msg_DocumentDestroyed`, a later loop pass. `close_document` replies only
   once the document is gone.
 - **A user can have typed something without Return.** `close_document` and `export_pack` save that first (`WED_DocumentWindow::EndEdits`), `close_document` before it looks at `if_dirty`. `validate` and `export_apt` are read-only, so they take the document as it is, and the typing goes on. `typing` in their answers, and in each summary of a document (`get_state` has it too), says that something typed isn't in the document yet. After the tools that change
-  objects or the selection the panels save it themselves, as a step after that of the tool. A new tool that saves the document or writes its package has to call `EndEdits`, and then isn't read-only.
+  objects or the selection the panels save it themselves, as a step after that of the tool. A new tool that saves the document or writes its package has to call `EndEdits`, and then isn't read-only. `mouse` does it before a click or drag on the map: as a user's own click there, it also closes an open set or list and takes what is chosen so far.
+  `mouse` calls it before a click or drag on the map. Qt saves at the click only in the active window, so in another one the new object had the old value of the option that the agent had just typed (test: `typedOptionIsUsed`).
 - **Opening a package goes through `WED_StartWindow::OpenPackage`**, which keeps the list of open documents
   (`sDocs`, `IsOpen`). Don't construct `WED_Document` / `WED_DocumentWindow` directly.
   It first ends an open rename, and fails if that name is refused.
@@ -152,9 +153,7 @@ compiled into every build, Release included.
   `GUI_Window::RequestCapture`, which reads the back buffer at the end of `GLDraw` and knows no widgets, is for tests only.
   - Not for the start window, which has no OpenGL: `window: "start"` is always the whole window from `GrabWindow` (see `full`), and `region` other than `map` changes nothing.
     `mouse` and `key` can't reach it; use `open_package`, `new_package` and `execute_command`.
-  - It forces a refresh and completes asynchronously on the next draw. A hidden or minimized window never draws,
-    so the tool times out.
-  - The capture is WED's own GL rendering: menus, Qt panels, OS dialogs and tooltips aren't in it.
+  - The answer is there at once, also for a minimized window, and shows the document as it is now (test: `agentSeesMinimizedWindow`; not tried on Windows and the Mac). A hidden window gets the error `window_hidden`.
   - On a Mac without a graphics card (`GL_RENDERER` "Apple Software Renderer", as in CI) the first picture or two of a new window can have nothing but the background. Take another one. Not seen anywhere else, and
     not yet tried on a real Mac.
   - Screenshots are always in window points. Where the framebuffer has more pixels, the capture is averaged down, so
@@ -170,7 +169,7 @@ compiled into every build, Release included.
     and a scale of 2. Pass `max_width: 0` to click what you see.
   - A full pixel is a window point on every screen. With a display scale of 2 the picture has the same size as with 1 and is averaged down, so
     clicks need no other numbers.
-- **A widget on the map gets the mouse in both spaces** if the first point is on it (`XWin::IsContentAt`): the four tilt buttons, and what lies between them. A drag can't begin there. A `lat`/`lon` point always goes to the map. Test: `agentClicksRoundTheMap`.
+- **A widget on the map gets the mouse in both spaces** if the first point is on it (`XWin::IsContentAt`): the four tilt buttons, not what lies between them. A drag can't begin there. A `lat`/`lon` point always goes to the map. Test: `agentClicksRoundTheMap`.
 - **The mouse with `space: "full"`** inside `canvas_rect` is the same as with window pixels, for all actions. If any point is outside
   of it, the whole gesture goes through `XWin::MousePanel`, which sends a move to the first point, the press, a move to each further point and the release to the window's
   `QWindow`. Qt then finds the widget, moves the focus and so ends an open edit in WED's panes, as for a real click.

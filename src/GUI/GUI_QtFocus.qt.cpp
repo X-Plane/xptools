@@ -1,6 +1,5 @@
 #include "GUI_QtFocus.qt.h"
 #include "GUI_Menus.h"
-#include "GUI_TextTable.h"
 #include "XWin.qt.h"
 
 #include <QApplication>
@@ -18,25 +17,18 @@ void	GUI_QtFocus::FocusMoved(QWidget * now)
 {
 	XWinQtImpl * im = now ? XQt_WindowAround(mPanel) : nullptr;
 	if (!im) return;
-	XWinQtKeep keep(im);
 	if (now == im->content && now != mPanel)		// in a window of Qt widgets, mPanel can be all of it
 	{
-		// Only our own focus: the click that brought Qt's focus there may already have opened a text field
 		if (IsFocused()) LoseFocus(1);
 		return;
 	}
 	if (now != mPanel && !mPanel->isAncestorOf(now)) return;
 
 	mFocus = now;
-	QPointer<QObject> alive(this);
 	// A floating panel becomes active itself, not our window, so the application's focus can still be in another window.
 	// That one keeps its own focus for when it is active again.
 	if (GetCmdParent()) GetCmdParent()->FocusChain(1);
-	GUI_TextTable::EndOpenEdits();			// first, as it does nothing once the editor has lost the focus. It can show an alert.
-	if (!alive) return;
-	// The focus can be elsewhere after it. If the program has lost it, it comes back to the panel.
-	now = QApplication::focusWidget();
-	if (!now || now == mPanel || mPanel->isAncestorOf(now)) TakeFocus();
+	TakeFocus();
 }
 
 int		GUI_QtFocus::CanHandleCommand(int command, string& ioName, int& ioCheck)
