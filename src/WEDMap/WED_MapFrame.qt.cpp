@@ -26,18 +26,24 @@
 #define PICTURE_ROWS	15
 #define PICTURE_CELL	39			// with a line at the left and at the top, or at the edge of the picture
 
-// A picture of a tool in the color of the button's text. It is made each time that Qt draws the button, so it needs no word about a new palette or screen.
+// A picture of a tool in the color of the button's text, and of the current one on the color of a selection. It is made each time that Qt draws the button, so it needs no word about a new palette or screen.
 class ToolIcon : public QIconEngine {
 public:
 	ToolIcon(const QWidget * button, const QImage& shape) : mButton(button), mShape(shape) { }
 
 	QIconEngine *	clone(void) const override		{ return new ToolIcon(*this); }
-	QPixmap			pixmap(const QSize& size, QIcon::Mode, QIcon::State) override
+	QPixmap			pixmap(const QSize& size, QIcon::Mode, QIcon::State state) override
 	{
+		const bool current = state == QIcon::On;
+		const QPalette colors = mButton->palette();
 		QImage icon(size, QImage::Format_ARGB32_Premultiplied);
-		icon.fill(mButton->palette().color(QPalette::ButtonText));
+		icon.fill(current ? colors.color(QPalette::Active, QPalette::HighlightedText) : colors.color(QPalette::ButtonText));
 		icon.setAlphaChannel(mShape.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
-		return QPixmap::fromImage(icon);
+		if (!current) return QPixmap::fromImage(icon);
+		QPixmap marked(size);
+		marked.fill(colors.color(QPalette::Active, QPalette::Highlight));		// the Mac's inactive one can hardly be told from a button
+		QPainter(&marked).drawImage(0, 0, icon);
+		return marked;
 	}
 	void			paint(QPainter * painter, const QRect& rect, QIcon::Mode mode, QIcon::State state) override
 	{

@@ -447,3 +447,4 @@
 2026-12-31 | update | Why `Front` in `WEDQtTest` is slow on Wayland: Qt sleeps before each frame until KWin has taken the last one; it now draws one frame less → gui-framework.md, `docs/superpowers/qt-widgets/test-costs.md`
 2026-12-31 | fix | The row behind ">>" closes after a choice from a list also if Qt missed that the mouse left the bar (Mac) → wed-map-and-tce.md
 2026-12-31 | fix | The buttons that tilt the map can be seen on any map in the Mac's dark look → wed-map-and-tce.md
+2026-12-31 | update | The current tool has the colors of a selection, also while its window isn't active (decision 401) → wed-map-and-tce.md

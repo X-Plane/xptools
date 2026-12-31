@@ -24921,32 +24921,85 @@ private Q_SLOTS:
 		{
 			QPalette p = QApplication::palette();
 			p.setColor(QPalette::ButtonText, color);
+			const QColor marked(color.blue(), color.red(), color.green()), ground(200, 30, 90);
+			p.setColor(QPalette::HighlightedText, marked);
+			p.setColor(QPalette::Highlight, ground);
 			p.setColor(QPalette::Button, color.lightness() > 128 ? Qt::black : Qt::white);
 			QApplication::setPalette(p);
 			QCoreApplication::processEvents();
 			for (int n : { 28, 27 })									// the current one, and another one
 			{
 				QToolButton * b = f.Button("Tool " + to_string(n));
+				const QColor pen = b->isChecked() ? marked : color;
 				const double scale = b->devicePixelRatioF();
 				const QImage icon = b->icon().pixmap(b->iconSize(), scale, QIcon::Normal, b->isChecked() ? QIcon::On : QIcon::Off).toImage().convertToFormat(QImage::Format_ARGB32);
 				QCOMPARE(icon.size(), (QSizeF(b->iconSize()) * scale).toSize());
-				int opaque = 0;
+				int drawn = 0;
 				for (int y = 0; y < icon.height(); ++y)
 					for (int x = 0; x < icon.width(); ++x)
-						if (qAlpha(icon.pixel(x, y)) == 255)
-						{
-							++opaque;
-							QCOMPARE(QColor(icon.pixel(x, y)).name(), color.name());
-						}
-				QVERIFY(opaque > 0 && opaque < icon.width() * icon.height() / 2);
-				QCOMPARE(qAlpha(icon.pixel(0, 0)), 0);
+					{
+						drawn += icon.pixel(x, y) == pen.rgb();
+						QVERIFY(b->isChecked() || qAlpha(icon.pixel(x, y)) < 255 || icon.pixel(x, y) == pen.rgb());
+					}
+				QVERIFY(drawn > 0 && drawn < icon.width() * icon.height() / 2);
+				QCOMPARE(icon.pixel(0, 0), b->isChecked() ? ground.rgb() : 0u);
 				const QImage seen = b->grab().toImage().convertToFormat(QImage::Format_RGB32);
 				bool found = false;
 				for (int y = 0; y < seen.height(); ++y)
-					for (int x = 0; x < seen.width(); ++x) found |= QColor(seen.pixel(x, y)).name() == color.name();
+					for (int x = 0; x < seen.width(); ++x) found |= QColor(seen.pixel(x, y)).name() == pen.name();
 				QVERIFY(found);
 			}
 		}
+	}
+
+	void currentToolStandsOut_data()
+	{
+		QTest::addColumn<bool>("dark");
+		QTest::newRow("light") << false;
+		QTest::newRow("dark") << true;
+	}
+	void currentToolStandsOut()									// also while another window is active, as a panel's own one: the Mac's style draws a checked button like any other then
+	{
+		QFETCH(bool, dark);
+		KeepLook keep;
+		const QColor ground = dark ? QColor(50, 50, 50) : QColor(240, 240, 240), text = dark ? Qt::white : Qt::black, faint = dark ? QColor(70, 70, 70) : QColor(220, 220, 220);
+		QPalette p;
+		for (QPalette::ColorRole role : { QPalette::Window, QPalette::Button }) p.setColor(role, ground);
+		for (QPalette::ColorRole role : { QPalette::WindowText, QPalette::ButtonText }) p.setColor(role, text);
+		p.setColor(QPalette::Highlight, QColor(90, 150, 255));
+		p.setColor(QPalette::HighlightedText, QColor(250, 240, 230));
+		p.setColor(QPalette::Inactive, QPalette::Highlight, faint);		// as on the Mac
+		p.setColor(QPalette::Inactive, QPalette::HighlightedText, text);
+		QApplication::setPalette(p);
+		FrameWindow f({ { "Next", 0, nullptr } });
+		FRAME(f);
+		f.Show(2);
+		const auto looks = [&](const char * name)				// what is behind the picture, and all colors in it
+		{
+			QToolButton * b = f.Button(name);
+			const QImage seen = b->grab().toImage().convertToFormat(QImage::Format_RGB32);
+			QRect icon(QPoint(), b->iconSize());
+			icon.moveCenter(b->rect().center());
+			icon.adjust(2, 2, -2, -2);
+			const double scale = seen.devicePixelRatio();
+			set<QRgb> colors;
+			for (int y = icon.top() * scale; y < icon.bottom() * scale; ++y)
+				for (int x = icon.left() * scale; x < icon.right() * scale; ++x) colors.insert(seen.pixel(x, y));
+			return pair(QColor(seen.pixel(QPointF(icon.topLeft() * scale).toPoint())), colors);
+		};
+		const auto check = [&]
+		{
+			const auto [current, colors] = looks("Plain");
+			const auto [other, others] = looks("Next");
+			QVERIFY2(Contrast(current, other) > 1.5, qPrintable(current.name() + " " + other.name()));
+			QVERIFY(colors.count(QColor(250, 240, 230).rgb()) && !others.count(QColor(250, 240, 230).rgb()));
+		};
+		check();
+		QWidget panel;
+		panel.show();
+		QTRY_VERIFY(HasFocus(&panel) || AskForFocus(&panel));
+		QTRY_VERIFY(!f.im->isActiveWindow());
+		check();
 	}
 
 	void narrowOptions_data()
