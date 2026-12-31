@@ -2296,5 +2296,6 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** a panel above or below the map keeps its button in the strip at the side where it was docked last (16). Qt's layout knows nothing of that, so in the next window the button was at the side where the panel is at first. Where is the side stored?
 - **Options:** not at all; a pref of its own; two bars per side, which Qt would store; behind Qt's layout in the same text.
 - **Choice:** the last one: `|id` for each panel at the top or bottom that has its button at the right. Without one the text is as before, so stored layouts stay valid and `layout_version` doesn't change.
+- **A layout from before this change** with the hierarchy or the properties at the bottom shows their button at the left once, as no name means left. Only builds of this branch have written such ones.
 - **An older build of this branch** can't read a text with such a name, and starts with the first layout. No released WED has panels.
 - **Reverse:** the loops in `XWin::GetPanelLayout` and `XWin::SetPanelLayout`.
