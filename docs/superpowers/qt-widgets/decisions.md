@@ -1165,8 +1165,9 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **During a search** drops work: a thing goes directly behind the row above the line, so hidden ones may come after it. The old pane allowed that only without a filter on classes, which WED never has.
 - **Reverse:** `HierarchyView::startDrag`; for the second point `there` in `WED_HierarchyPanel::Drop`.
 
-## 113. What a drag in the tree looks like (2026-12-27, part 8, Task 7)
+## 113. Taken back: what a drag in the tree looks like (2026-12-27, part 8, Task 7)
 
+- **Taken back on 2026-12-31:** Qt draws the marked rows under the mouse, and leaves its line at the last place that was allowed. That needs no code of ours. The rows can cover the line: a loss of comfort, and the maintainer wants Qt's defaults where they will do. What still holds: under the line of an open folder means "as its first child", since that is where the line is drawn.
 - **Question:** Qt shows the marked rows in full width under the mouse. On screenshots they covered the line that shows where the drop goes, and the names round it.
 - **Options:** leave it; no picture; a small one beside the mouse.
 - **Choice:** the third one: the name, or "3 objects", in the colors of the selection, below and to the right of the mouse. The line is Qt's.

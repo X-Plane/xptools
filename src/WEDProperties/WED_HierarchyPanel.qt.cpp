@@ -24,11 +24,9 @@
 
 #include <QBasicTimer>
 #include <QContextMenuEvent>
-#include <QDrag>
 #include <QDragMoveEvent>
 #include <QGuiApplication>
 #include <QHeaderView>
-#include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMouseEvent>
@@ -231,53 +229,25 @@ protected:
 		im->popup = menu;
 		menu->popup(e->globalPos());
 	}
-	QPixmap	DragPicture(void)				// the name of what is dragged, the picture of a sign, or how many
-	{
-		const set<int> marked = Marked();
-		const QModelIndex one = marked.size() == 1 ? Model()->Find(*marked.begin()) : QModelIndex();
-		const QString text = one.isValid() ? one.data().toString() : QString("%1 objects").arg(marked.size());
-		QLabel label(fontMetrics().elidedText(text, Qt::ElideRight, viewport()->width() / 2), this);
-		label.setTextFormat(Qt::PlainText);
-		if (const QPixmap sign = one.data(Qt::DecorationRole).value<QPixmap>(); !sign.isNull()) label.setPixmap(sign);
-		label.setMargin(3);
-		label.setAutoFillBackground(true);
-		label.setBackgroundRole(QPalette::Highlight);
-		label.setForegroundRole(QPalette::HighlightedText);
-		label.adjustSize();
-		return label.grab();
-	}
-	// Not Qt's own: that carries all marked rows in full width under the mouse, over the line that shows where they would go
-	void	startDrag(Qt::DropActions) override
+	void	startDrag(Qt::DropActions actions) override
 	{
 		XWinQtImpl * im = XQt_WindowAround(this);
 		if (!im) return;
 		XWinQtKeep keep(im);
 		SelectOnlyMarked();						// the drag gets the release
 		if (!im->owner || Marked().empty()) return;
-		const int beside = style()->pixelMetric(QStyle::PM_SmallIconSize, nullptr, this);
-
-		QDrag * drag = new QDrag(this);			// deletes itself
-		drag->setMimeData(model()->mimeData({}));
-		drag->setPixmap(DragPicture());
-		drag->setHotSpot(QPoint(-beside, -beside / 2));
 		{
 			XWinQtLoop running;
-			drag->exec(Qt::MoveAction);
+			QTreeView::startDrag(actions);
 		}
 		XQtKeyTracker::Get().Clear();			// Qt keeps the keys of the drag to itself
-		if (!im->owner) return;
 		mOpenTimer.stop();						// else the next press, which also makes Qt ready to drag, opens a folder
-		setDropIndicatorShown(false);			// else the next drag begins with the line of this one
 	}
 	void	dragMoveEvent(QDragMoveEvent * e) override
 	{
 		mDraggedTo = e->position().toPoint();
 		mOpenTimer.start(700, this);
-		setDropIndicatorShown(true);
 		QTreeView::dragMoveEvent(e);
-		if (e->isAccepted()) return;
-		setDropIndicatorShown(false);			// Qt would leave the line at the last place that was allowed
-		viewport()->update();
 	}
 	void	timerEvent(QTimerEvent * e) override		// A closed folder opens when a drag waits over it. Qt's autoExpandDelay asks QCursor, which stands still during a drag on Wayland.
 	{

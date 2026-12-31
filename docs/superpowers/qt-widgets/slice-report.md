@@ -495,7 +495,7 @@ at the right side and back; Restore Frames; closing and opening the document wit
 - A panel that floats on Wayland appears where the compositor wants.
 - A quick drag can be lost if the desktop stalls on Wayland (122).
 
-**For the maintainer to look at:** the small picture under the mouse during a drag is our own, against "Qt's defaults" (113). Qt's own covers the line that shows where the drop goes.
+A drag shows Qt's own picture, the marked rows, which can cover the line that shows where the drop goes (113).
 
 **To check on Windows and on a Mac:**
 
@@ -649,7 +649,7 @@ and the action behind a button; reading and checking the stored layout; Restore 
 | `XWinQtStripButton` | Qt has no turned text on a button. It also ends an edit and moves the focus | the ending with 10 |
 | `HierarchyView`: when a selection is one step (`Settle`, `mHeld`) | Qt selects at the press and at each move, the document wants one step, and a release can be lost | no |
 | the same: lock and eye are drawn, and one click on them toggles | Qt has no such icons, and a check box can't show "locked by its group" | no |
-| the same: `startDrag` with a small picture, `mOpenTimer`, `dragMoveEvent` | Qt's picture covers the drop line (113); its timer doesn't work on Wayland (114); its line stays where a drop is refused | the timer and the line if Qt fixes them |
+| the same: `mOpenTimer`, `dragMoveEvent` | Qt's timer doesn't work on Wayland (114) | if Qt fixes it |
 | `closeEditor` in `WED_EditView`, and `mMissed` in the hierarchy | saving a name can show a question, in the middle of Qt's own code | if renaming a runway asks before, not in between |
 | `OldSplit` | older versions read those two prefs | when the maintainer decides so |
 | `WED_EditView`: applies to all, holds back Qt while a question is open, repeats a lost release | Qt saves at Return from the event loop, and WED's writes can ask | no |

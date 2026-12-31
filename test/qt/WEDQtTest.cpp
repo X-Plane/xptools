@@ -18126,7 +18126,7 @@ private Q_SLOTS:
 		QCOMPARE(CountUndos(doc), 3);
 	}
 
-	void treeDropLine()										// is where a drop goes, and nowhere if it would be refused
+	void treeDropLine()										// is where a drop goes
 	{
 		Doc doc = NewDoc();
 		FILL(doc);
@@ -18159,10 +18159,6 @@ private Q_SLOTS:
 				QVERIFY(!line.isEmpty());
 				QVERIFY2(line.first() >= edge - 3 && line.last() <= edge + 3, qPrintable(QString("%1 to %2, not at %3").arg(line.first()).arg(line.last()).arg(edge)));
 			}
-			QVERIFY(!drag.Move(InEmptyArea(tree)));
-			QVERIFY(look() == plain);
-			QVERIFY(drag.Move(InRow(tree, "Hangar", 0.1)));		// and comes back
-			QVERIFY(!lines().isEmpty());
 		}
 		QVERIFY(look() == plain);
 	}
@@ -18342,24 +18338,6 @@ private Q_SLOTS:
 		QVERIFY(doc.Content() == before);
 	}
 
-	void nextDragBeginsWithoutLine()						// that of the last one, until the mouse is over a place for the drop
-	{
-		NEED_DRAGS();
-		Doc doc = NewDoc();
-		FILL(doc);
-		Hierarchy tree(doc);
-		DRAG(doc.Window(), tree.At("Tower"), tree.list->viewport()->mapTo(ImplOf(doc.w), InRow(tree, "Taxi", 0.1)));
-		QVERIFY(tree.IsOnly("Tower"));
-		const QPoint from = tree.At("Hangar");
-		QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, from);
-		QTest::mouseMove(doc.Window(), from + QPoint(2, 0));		// too little for a drag
-		auto look = [&] { return tree.list->viewport()->grab().toImage(); };
-		const QImage begun = look();
-		tree.list->setDropIndicatorShown(false);
-		QVERIFY(begun == look());
-		QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, from + QPoint(2, 0));
-	}
-
 	void onlyTheLeftButtonDrags()							// Qt drags with any. A press of the right one that slips a little must still be a menu.
 	{
 		Doc doc = NewDoc();
@@ -18451,21 +18429,6 @@ private Q_SLOTS:
 		QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, beside);
 		QCOMPARE(drags, 0);
 		QCOMPARE(tree.Marked(), tree.Selected());			// Qt draws a selection there, as always
-	}
-
-	void dragShowsTheSign()									// not its code
-	{
-		NEED_DRAGS();
-		Doc doc = NewDoc();
-		FILL(doc);
-		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), SIGNS), string());
-		Hierarchy tree(doc);
-		const QPixmap sign = tree.Row("{@Y}C").data(Qt::DecorationRole).value<QPixmap>();
-		QVERIFY(!sign.isNull());
-		QPixmap shown;
-		DRAG(doc.Window(), tree.At("{@Y}C"), tree.At("Tower"), Qt::NoModifier, true, [&] { if (const QDrag * drag = tree.list->findChild<QDrag *>()) shown = drag->pixmap(); });
-		QVERIFY(!shown.isNull());
-		if (sign.devicePixelRatio() == qRound(sign.devicePixelRatio())) QCOMPARE(NotInCell(shown, sign), QString());
 	}
 
 	void dropMovesWhatIsMarked()							// and nothing that is selected but has no row, also if Ctrl was down
