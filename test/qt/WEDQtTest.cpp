@@ -24685,6 +24685,13 @@ private Q_SLOTS:
 		f.Click(last, 8);
 		QCOMPARE(f.ten.writes, 1);
 		QCOMPARE(f.ten.all.back().val.int_val, 1);
+		if (!last->isVisible()) f.Click(f.More());
+		QTest::qWait(400);
+
+		// The option under the mouse goes, with the second row open
+		f.ten.on_write = [&](int) { f.ten.all.back().info.prop_name = "."; };
+		f.Click(last, 8);
+		QTRY_COMPARE(f.Options().size(), 9);
 	}
 
 #if LIN

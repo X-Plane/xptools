@@ -72,6 +72,13 @@ struct WED_MapFrame::Widgets {
 		QPointer<WED_ToolOption>	widget;
 		QPointer<QAction>			action;			// its place in the bar. Owns the widget
 	};
+	void	Remove(const Option& o)
+	{
+		// First out of the bar. Else, with the mouse on it and the second row of the bar open, Qt closes that row in the middle of the widget's destructor, and crashes.
+		if (bar && o.action) bar->removeAction(o.action);
+		delete o.action;
+	}
+
 	QPointer<QToolBar>				bar;			// it and the buttons are gone after XQt_Shutdown
 	QPointer<QButtonGroup>			buttons;
 	vector<Option>					options;
@@ -162,7 +169,7 @@ WED_MapFrame::~WED_MapFrame()
 {
 	EndEdit(false);
 	mWidgets->focus.reset();
-	for (Widgets::Option& o : mWidgets->options) delete o.action;
+	for (const Widgets::Option& o : mWidgets->options) mWidgets->Remove(o);
 	delete mWidgets;
 }
 
@@ -214,7 +221,7 @@ void	WED_MapFrame::Rebuild(void)
 	for (size_t n = options.size(); n-- > 0; )
 		if (!fits(options[n]))
 		{
-			delete options[n].action;
+			mWidgets->Remove(options[n]);
 			options.erase(options.begin() + n);
 		}
 	mWidgets->tool = tool;
