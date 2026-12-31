@@ -13162,7 +13162,7 @@ private Q_SLOTS:
 		{
 			QFile file(folder + name);
 			QVERIFY(file.open(QIODevice::WriteOnly) && file.write(Jpeg(parts, 64)) > 0);
-			sFilesAnswer << file.fileName();
+			sFilesAnswer << folder + name;							// not fileName(), which has other separators on Windows than the picker's
 		}
 		doc.w->GetMapPane()->Map_HandleCommand(wed_ImportOrtho);
 		QVERIFY2(sAlerts.size() == 1 && sAlerts[0].contains("can't use the image 'cmyk.jpg'"), qPrintable(sAlerts.join('|')));
