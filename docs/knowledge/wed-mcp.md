@@ -56,7 +56,7 @@ compiled into every build, Release included.
   - Other questions that a person causes in that time are still answered automatically.
   - A person can also close the document that a tool still works on. A continuation has to look whether it is open (`is_open` in `WED_MCPToolsMap.cpp`).
     Not in a gesture of the tool `mouse`: from its press to its release a close waits, as with the real mouse (`XWin::HoldBusy`).
-    The press comes one tick after the tool's handler. If a menu, a drag or a dialog of the person has begun by then, the gesture waits for its end, and after 10 s gives up with `busy`.
+    The press comes one tick after the tool's handler. If a menu, a drag or a dialog of the person has begun by then, the gesture waits for its end, and after 10 s gives up with `busy`. A `lat`/`lon` becomes a pixel only after that, as the person can have moved the map.
   - If a tool opens a window that asks something later, after a click of the user, that is the user's.
   - A new tool that causes something more than two ticks later has to stay current until then: `WED_MCP_RunLater`.
 - **Nobody answers what WED asks between jobs.** Two cases can block a run without a person: `--package` with a package that asks something (a backup, a
@@ -112,6 +112,7 @@ compiled into every build, Release included.
   - `WED_KeyObjects` choices are private and not dumped.
   - `WED_Root`, `WED_Select` and `WED_KeyObjects` can't be injected.
 - **The root and its children ("world", "selection", "choices") keep their names:** `set_properties` refuses another one with `not_possible`, as WED finds them by it.
+  For the same reason `set_selection` and the `parent_id` of `inject_fixture` take only what is in the world, or the world itself (`is_in_world`).
 - **Save + reopen is not bit-exact for doubles.** `WED_PropDoubleText::WantsAttribute` has a hand-rolled fast parser
   that can be one ulp off (-70.99 → -70.99000000000001). Use `dump_document file_precision:true`, which rounds to the
   item's persisted `decimals`, to compare across a save.
@@ -187,14 +188,14 @@ compiled into every build, Release included.
     systems, and the call would hang in it, or run WED's code inside. **A new kind of widget in a panel that opens a popup must be added to `OpensPopup` in `XWinPanels.qt.cpp`,**
     which holds for `mouse` and `key`. **A table or tree whose cells open one has to ask `XWin::IsSynthetic()`,** as no widget is there before the click.
   - **In the table of properties** a click or key opens the field of a text or number, and a click changes a check box. A choice, a set, a line, a road, a sign or a file opens nothing
-    (`IsForPeople` in `WED_PropertyDelegate.qt.cpp`): the cell becomes the current one, and `handled` is false for a letter there. Use `set_properties` for these. A sign whose code can't be read is a text.
+    (`IsForPeople` in `WED_PropertyDelegate.qt.cpp`): the cell becomes the current one, and `handled` is false for a letter or `return` there. Use `set_properties` for these. A sign whose code can't be read is a text.
   - The tabs above the table can be clicked. One that is out of view has a command: `wed_MapSelection`, `wed_MapPavement`, `wed_MapATC`, `wed_MapLights`, `wed_Map3D`, `wed_MapExclusions`, `wed_MapTexture`.
   - **The texture editor takes drags** as the picture of the library preview does. Its boxes with a list are refused.
   - So neither a drag in the hierarchy nor its context menu is possible. To move objects there, use `wed_MoveFirst`, `wed_MovePrev`, `wed_MoveNext` and `wed_MoveLast`.
   - A floating panel can't be clicked. `wed_RestorePanes` docks it again.
   - Two clicks never make a double-click there: Qt decides that before the point where these events start.
 - **`key` goes where a real key would go** (`XWin::KeyPanel`): to the Qt widget in a panel that has the window's focus, else to WED's own pane, the map. So after a click in a panel "m" doesn't pick the Marquee tool any more, until a click on the canvas.
-  - The hierarchy has all of its keys: arrows, letters that jump to a name, `delete`, `f2` (`return` on the Mac) for a name. Not for that of a taxi sign, whose editor is a popup: use `set_properties` (`HierarchyView::edit`).
+  - The hierarchy has all of its keys: arrows, letters that jump to a name, `delete`, `f2` (`return` on the Mac) for a name. Not for that of a taxi sign, whose editor is a popup: use `set_properties` (`HierarchyView::edit`). One whose code can't be read is a text here too.
   - **Shortcuts of the menus work there too,** as Qt looks for them before it sends a key on: `ctrl` and "z" is Undo. Not on the canvas. `execute_command` works everywhere.
     By Qt's source they work on the Mac too (`correctActionContext` in `qshortcut_widgets.cpp`); not tried.
     Qt runs the shortcut of the **active** window, whichever document `doc` names. So a key with `ctrl` is refused if the document isn't the active window (a floating panel of it counts too),

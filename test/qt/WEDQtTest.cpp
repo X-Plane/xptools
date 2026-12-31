@@ -19,6 +19,7 @@
 #include <cstdarg>
 #include <future>
 #include <limits>
+#include <iomanip>
 #include <sstream>
 #include <QRegularExpression>
 #include <QtTest>
@@ -26609,18 +26610,27 @@ private Q_SLOTS:
 	void mcpGestureWaitsForTheUser_data()
 	{
 		QTest::addColumn<bool>("answers");
-		QTest::newRow("answered") << true;
-		QTest::newRow("not answered") << false;
+		QTest::addColumn<bool>("moves");						// the map, before the answer
+		QTest::newRow("answered") << true << false;
+		QTest::newRow("not answered") << false << false;
+		QTest::newRow("the map has moved") << true << true;
 	}
 	void mcpGestureWaitsForTheUser()						// who has closed a changed document between the tool's begin and the press
 	{
 #if HAS_GATEWAY
 		QFETCH(bool, answers);
+		QFETCH(bool, moves);
 		Doc doc = NewDoc();
 		FILL(doc);
 		doc.d->Save();
-		WED_WriteProperty({ doc.Find("Tower") }, "Name", ValueFor(doc.Find("Tower"), "Name", "Changed"));
+		WED_Thing * tower = doc.Find("Tower");
+		WED_WriteProperty({ tower }, "Name", ValueFor(tower, "Name", "Changed"));
+		SelectThings(doc, { });
 		Front(doc);
+		WED_Map * map = doc.w->GetMapPane()->GetMap();
+		Point2 place;
+		dynamic_cast<IGISPoint *>(tower)->GetLocation(gis_Geo, place);
+		map->ZoomShowArea(place.x() - 0.004, place.y() - 0.004, place.x() + 0.004, place.y() + 0.004);
 		MCP mcp(mStart);
 		QVERIFY(mcp.port);
 		int boxes = 0;
@@ -26631,7 +26641,11 @@ private Q_SLOTS:
 		{
 			QMessageBox * box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
 			if (!box || !box->isVisible()) return;
-			if (!boxes++) open.start();
+			if (!boxes++)
+			{
+				open.start();
+				if (moves) map->PanPixels(0, 0, 90, 60);
+			}
 			pressed |= gApplication->IsDeferring();
 			if (open.elapsed() > (answers ? 300 : 12000)) box->escapeButton()->click();
 		});
@@ -26648,17 +26662,26 @@ private Q_SLOTS:
 			CloseBox(doc.w);
 		});
 		act.start(0);
-		const Json::Value r = mcp.Call("mouse", R"({"action": "drag", "points": [{"x": 200, "y": 200}, {"x": 260, "y": 240}], "doc": ")" + doc.name + "\"}");
+		std::ostringstream click;
+		click << std::setprecision(17) << R"({"points": [{"lat": )" << place.y() << R"(, "lon": )" << place.x() << R"(}], "doc": ")" << doc.name << "\"}";
+		const Json::Value r = mcp.Call("mouse", moves ? click.str() : R"({"action": "drag", "points": [{"x": 200, "y": 200}, {"x": 260, "y": 240}], "doc": ")" + doc.name + "\"}");
 		QVERIFY(closed && boxes > 1 && doc.IsOpen());
 		QVERIFY(!pressed);
-		if (answers)	QVERIFY2(!r.isMember("error") && r["events"].asInt() == 6, r.toStyledString().c_str());
-		else			QCOMPARE(r["error"].asString(), string("busy"));
+		if (moves)
+		{
+			QVERIFY2(!r.isMember("error"), r.toStyledString().c_str());
+			vector<ISelectable *> selected;
+			WED_GetSelect(doc.d)->GetSelectionVector(selected);
+			QVERIFY(selected.size() == 1 && selected[0] == tower);
+		}
+		else if (answers)	QVERIFY2(!r.isMember("error") && r["events"].asInt() == 6, r.toStyledString().c_str());
+		else				QCOMPARE(r["error"].asString(), string("busy"));
 		QTRY_VERIFY(!XWin::IsBusy() && !gApplication->IsDeferring());
 		QVERIFY(!mcp.Call("get_state").isMember("error"));
 #endif
 	}
 
-	void mcpKeepsTheWorldsName()							// WED finds the world, the selection and the choices by their names
+	void mcpKeepsTheWorldsName()							// WED finds the world, the selection and the choices by their names. So nothing leads to the last two, or beside them.
 	{
 #if HAS_GATEWAY
 		Doc doc = NewDoc();
@@ -26681,6 +26704,20 @@ private Q_SLOTS:
 			QVERIFY(!mcp.Call("set_properties", start + name + "\"}}").isMember("error"));		// as in a dump that comes back
 		}
 		QVERIFY(doc.Content() == content);
+
+		const string world = to_string(WED_GetWorld(doc.d)->GetID());
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			for (WED_Thing * t : { root, static_cast<WED_Thing *>(root->GetNamedChild("selection")), static_cast<WED_Thing *>(root->GetNamedChild("choices")) })
+			{
+				const string id = to_string(t->GetID());
+				QCOMPARE(mcp.Call("set_selection", "{\"ids\": [" + world + ", " + id + "]}")["error"].asString(), string("not_possible"));
+				QCOMPARE(mcp.Call("inject_fixture", R"({"position": 0, "objects": [{"class": "WED_Group", "props": {"hierarchy.name": "world"}}], "parent_id": )" + id + "}")["error"].asString(), string("not_possible"));
+			}
+		}), QStringList());
+		QCOMPARE(root->CountChildren(), 3);
+		QVERIFY(!mcp.Call("inject_fixture", R"({"objects": [{"class": "WED_Group", "props": {"hierarchy.name": "New"}}], "parent_id": )" + world + "}").isMember("error"));
+		QVERIFY(doc.Find("New"));
 #endif
 	}
 
@@ -28704,7 +28741,9 @@ private Q_SLOTS:
 					QVERIFY(p.table->hasFocus());
 					for (auto k : { make_pair(0, GUI_VK_F2), make_pair(int(GUI_KEY_RETURN), GUI_VK_RETURN), make_pair(int('a'), GUI_VK_A), make_pair(int(' '), GUI_VK_SPACE) })
 					{
-						QVERIFY2(key(k.first, k.second) != xwin_key_refused, what);
+						const int used = key(k.first, k.second);
+						QVERIFY2(used != xwin_key_refused, what);
+						QVERIFY2(used != xwin_key_used || k.second == GUI_VK_SPACE, what);
 						QVERIFY2(!QApplication::activePopupWidget() && !WED_GetCellEditor(p.table), what);
 						QVERIFY2(p.table->currentIndex() == at, what);		// the next letter would open the field of another property
 					}
@@ -28783,6 +28822,20 @@ private Q_SLOTS:
 		key(GUI_KEY_TAB, GUI_VK_TAB);
 		QTRY_VERIFY(closed());
 		QVERIFY(doc.Find("x") && doc.Find("{@Y}C"));
+
+		// One that can't be read is a text, as in the table
+		WED_WriteProperty({ doc.Find("{@Y}C") }, "Name", ValueFor(doc.Find("{@Y}C"), "Name", "no sign"));
+		tree.list->setCurrentIndex(tree.model->Find(sign));
+		key(edit_key, edit);
+		QVERIFY(tree.Editor());
+		key(GUI_KEY_ESCAPE, GUI_VK_ESCAPE);
+		QTRY_VERIFY(closed());
+
+		// No row at all, as in an empty document
+		tree.list->setCurrentIndex(QModelIndex());
+		tree.list->setFocus();
+		QCOMPARE(key(0, GUI_VK_F2), int(xwin_key_unused));
+		QVERIFY(closed());
 
 		// A person's click after all that opens the list as ever
 		show({ id("09/27") });
