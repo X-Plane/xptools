@@ -3283,6 +3283,38 @@ private Q_SLOTS:
 		QTRY_VERIFY(w.Agrees());
 	}
 
+	void toolsKeepTheirWidth_data()		{ contentTools_data(); }
+	void toolsKeepTheirWidth()								// beside a wide panel too, though what is at the left could be narrower, and also after it wants more
+	{
+		QFETCH(int, style);
+		struct Hints : public QWidget {
+			int		wants = 64;
+			QSize	sizeHint(void) const override			{ return QSize(wants, 100); }
+			QSize	minimumSizeHint(void) const override	{ return QSize(20, 20); }
+		} * left = new Hints;
+		TestWin w(style, 1, 800, 600);
+		w.SetMinContentSize(200, 200);
+		w.AddContentTools(left, nullptr);
+		w.AddPanel("props", "Properties", xwin_panel_right, 2000, new QWidget);
+		XWinQtImpl * im = w.mImpl;
+		w.SetVisible(true);
+		QVERIFY(w.Open());
+		QDockWidget * props = im->findChild<QDockWidget *>("props");
+		for (int wants : { 64, 90, 50 })
+		{
+			left->wants = wants;
+			left->updateGeometry();
+			QTRY_COMPARE(left->width(), wants);
+			im->resizeDocks({ props }, { 2000 }, Qt::Horizontal);
+			QTest::qWait(50);
+			QCOMPARE(left->width(), wants);
+			QCOMPARE(im->content->width(), 200);
+			QCOMPARE(ContentRect(w).left(), left->mapTo(im, QPoint(wants, 0)).x());
+			QVERIFY(props->geometry().right() < im->width());
+			QCOMPARE(im->width(), 800);
+		}
+	}
+
 	void cornerIsOnTop()									// of the content, and stays in its corner
 	{
 		Tools tools;
@@ -3335,10 +3367,12 @@ private Q_SLOTS:
 		QVERIFY(w.SetPanelLayout(layout));
 		QVERIFY(!w.Dock()->isVisible() && is_on_top());
 		w.ShowAllPanels();
-		for (const string& other : { plain.GetPanelLayout(), layout.substr(0, layout.size() / 2), string("nonsense") })		// of a window without it, and damaged ones
+		const string without = plain.GetPanelLayout();		// of a window that has no bar. Qt then leaves it where it is
+		for (const string& other : { without, layout.substr(0, layout.size() / 2), string("nonsense") })		// the others are damaged
 		{
-			w.SetPanelLayout(other);
+			QCOMPARE(w.SetPanelLayout(other), other == without);
 			QTRY_VERIFY(is_on_top());
+			QVERIFY(w.Dock()->isVisible());
 		}
 		im->addToolBar(Qt::BottomToolBarArea, tools.bar);
 		const string below = w.GetPanelLayout();

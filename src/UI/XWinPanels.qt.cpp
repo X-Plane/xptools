@@ -128,7 +128,13 @@ void	XWin::AddContentTools(QWidget * left, QWidget * corner)
 	grid->setColumnStretch(1, 1);
 	im->takeCentralWidget();							// else setCentralWidget deletes it
 	grid->addWidget(im->content, 0, 1);
-	if (left) grid->addWidget(left, 0, 0);
+	if (left)
+	{
+		QSizePolicy policy = left->sizePolicy();
+		policy.setHorizontalPolicy(QSizePolicy::Fixed);	// else a wide panel leaves it only its least width, and that isn't what it wants
+		left->setSizePolicy(policy);
+		grid->addWidget(left, 0, 0);
+	}
 	if (corner)
 	{
 		grid->addWidget(corner, 0, 1, Qt::AlignTop | Qt::AlignRight);
