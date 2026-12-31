@@ -189,7 +189,7 @@ The grid of tool buttons at the left, the bar with the options of the current to
 - **All else is Qt's:** the look of the current tool (decision 375), sizes from `PM_ToolBarIconSize` (376), `setArrowType` for the tilt buttons and a `QActionGroup` that lets the last one go, ">>" for what has no room. No button takes the keyboard, as in a `QToolBar`.
 - **A low window:** the grid is in a `QScrollArea` without scroll bars, and the wheel moves it. That area is a few points wider than two columns, as Qt wants a least width for it.
 - A `QScrollArea` or button only sees a wheel event of a test if it is as from the system: `QTest::wheelEvent`, not `sendEvent`, which Qt doesn't pass on to the parents.
-- Tests: `toolGrid`, `toolIcons`, `narrowOptions`, `typeBehindMore`, `moreOptionsInTheDark`, `optionsLeaveTheMapItsSize`, `optionsRebuildLater`, `tabThroughOptions`, `typedOptions`, `frameIsLost`, `tiltButtons`.
+- Tests: `toolGrid`, `toolIcons`, `narrowOptions`, `moreComesByItself`, `typeBehindMore`, `moreOptionsInTheDark`, `optionsLeaveTheMapItsSize`, `optionsRebuildLater`, `tabThroughOptions`, `typedOptions`, `frameIsLost`, `tiltButtons`.
 
 ## Recipe: add a map tool
 

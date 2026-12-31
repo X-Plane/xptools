@@ -24901,7 +24901,16 @@ private:
 			}
 			return nullptr;
 		}
-		void	Show(int n)						{ frame->ShowTool(n); QTest::qWait(20); }
+		void	Show(int n)						{ frame->ShowTool(n); Settle(); }
+		void	Settle(void) const				// until the new options are there and all has its place, however long that takes
+		{
+			QTimer made;						// ends after the frame's own one, which makes the options
+			made.setSingleShot(true);
+			made.start(0);
+			QTRY_VERIFY(!made.isActive());
+			// From here only what the program has posted itself, and nothing from the system. So a bar that waits for the mouse or for a new size fails.
+			for (int n = 0; n < 20; ++n) QCoreApplication::sendPostedEvents();		// each time only what is there already, and a layout posts the next one
+		}
 		void	Click(QWidget * widget, int x = -1) const
 		{
 			QTest::mouseClick(im->windowHandle(), Qt::LeftButton, Qt::NoModifier, widget->mapTo(im, x < 0 ? widget->rect().center() : QPoint(x, widget->height() / 2)));
@@ -25027,10 +25036,12 @@ private Q_SLOTS:
 		FRAME(f);
 		f.Show(0);
 		QCOMPARE(f.Options().size(), 10);
+		QVERIFY(f.More() && f.More()->isVisible() && f.More()->isEnabled());
 		if (!height) f.w.Resize(600, 1);
 		QTRY_VERIFY(height ? f.im->height() >= height : f.im->height() == f.im->minimumHeight());
+		f.Settle();
 		QVERIFY(f.im->minimumSizeHint().width() < 200 + 2 * f.Button("Ten")->width() + 171);
-		QVERIFY(f.More() && f.More()->isVisible() && f.More()->isEnabled());
+		QVERIFY(f.More()->isVisible() && f.More()->isEnabled());
 		QCheckBox * last = f.Option("Last")->findChild<QCheckBox *>();
 		QVERIFY(!last->isVisible());
 		f.Click(f.More());
@@ -25047,6 +25058,47 @@ private Q_SLOTS:
 		f.ten.on_write = [&](int) { f.ten.all.back().info.prop_name = "."; };
 		f.Click(last, 8);
 		QTRY_COMPARE(f.Options().size(), 9);
+	}
+
+	void moreComesByItself()									// see Settle
+	{
+		KeepLook keep;
+		FrameWindow f({}, 1500, 400);
+		FRAME(f);
+		f.Show(0);
+		QVERIFY(!f.More()->isVisible());
+		keep.Larger(2.5);
+		f.Settle();
+		QVERIFY(f.More()->isVisible() && f.More()->isEnabled());
+		keep.Larger(1);
+		f.Settle();
+		QVERIFY(!f.More()->isVisible());
+
+		FrameWindow narrow({}, 600, 400);
+		FRAME(narrow);
+		const auto show = [&](bool shown)						// all but the first
+		{
+			for (size_t n = 1; n < narrow.ten.all.size(); ++n)
+			{
+				string& name = narrow.ten.all[n].info.prop_name;
+				name = shown ? name.substr(1) : "." + name;
+			}
+			narrow.frame->Sync();
+			narrow.Settle();
+		};
+		show(false);
+		narrow.Show(0);
+		QVERIFY(narrow.Options().size() == 1 && !narrow.More()->isVisible());
+		show(true);
+		QVERIFY(narrow.Options().size() == 10 && narrow.More()->isVisible());
+
+		narrow.Show(1);
+		QVERIFY(!narrow.More()->isVisible());
+		narrow.im->hide();
+		narrow.Show(0);											// made while nobody sees it
+		narrow.im->show();
+		narrow.Settle();
+		QVERIFY(narrow.More()->isVisible() && narrow.More()->isEnabled());
 	}
 
 	void typeBehindMore_data()
@@ -25150,7 +25202,7 @@ private Q_SLOTS:
 				for (auto& o : f.ten.all)
 					if (o.info.prop_name == (shown ? "." + string(name) : string(name))) o.info.prop_name = shown ? name : "." + string(name);
 			f.frame->Sync();
-			QTest::qWait(20);
+			f.Settle();
 		};
 		show(false);
 		QCOMPARE(f.Options().size(), 7);
@@ -25203,8 +25255,16 @@ private Q_SLOTS:
 		KeepLook keep;
 		FrameWindow f({}, 700, 500);
 		FRAME(f);
+		struct Sizes : QObject {								// each one that a user would see
+			int		count = 0;
+			bool	eventFilter(QObject *, QEvent * e) override	{ count += e->type() == QEvent::Resize; return false; }
+		} sizes;
+		f.im->content->installEventFilter(&sizes);
 		keep.Larger(text);										// while the window is there
-		QTest::qWait(50);
+		f.Settle();
+		QVERIFY(f.Bar()->height() >= max(QComboBox().sizeHint().height(), QLineEdit().sizeHint().height()));
+		QVERIFY(sizes.count <= 1);
+		sizes.count = 0;
 		const QSize before = f.im->content->size();
 		QVERIFY(before.height() < f.im->height() - 20);
 		for (int n : { 1, 0, 2, 0 })
@@ -25213,6 +25273,7 @@ private Q_SLOTS:
 			QCOMPARE(f.Options().size(), n == 0 ? 10 : n == 1 ? 1 : 0);
 			QCOMPARE(f.im->content->size(), before);
 		}
+		QCOMPARE(sizes.count, 0);								// also not another one and back
 		int highest = 0;
 		for (WED_ToolOption * o : f.Options()) highest = max(highest, o->sizeHint().height());
 		QVERIFY(f.Bar()->height() >= highest);
@@ -25257,7 +25318,7 @@ private Q_SLOTS:
 		third->findChild<QComboBox *>()->setFocus();
 		f.ten.all[slop].info.prop_kind = prop_Int;
 		f.frame->Sync();
-		QTest::qWait(20);
+		f.Settle();
 		QVERIFY(third && third->findChild<QComboBox *>()->hasFocus());
 		QCOMPARE(f.ten.writes, 2);
 
