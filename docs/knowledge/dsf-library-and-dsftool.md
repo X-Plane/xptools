@@ -180,7 +180,7 @@ The writer appends the MD5 in `DSFSignMD5` by re-opening the finished file.
 ### Odd code worth knowing
 
 - `PointPoolInfo_f` estimation: the local `is_overlay` has the **opposite** meaning (it is
-  true for base meshes). Pools without a plane for the height, those of draped objects, don't count for `HEIGHTS`. Until 2026-12-29 it read past their end, so
+  true for base meshes). Pools without a plane for the height, those of draped objects, don't count for `HEIGHTS`. If there are no others, it's the finest step, 1/32 m from 0. Until 2026-12-29 it read past their end, so
   texts from an older DSFTool have random values there if the overlay has draped objects.
 - `Assert("!Out of bounds sink.")` in `WriteToFile` has the `!` inside the string, so it never fires.
 

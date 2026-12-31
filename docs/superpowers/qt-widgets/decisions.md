@@ -2015,7 +2015,7 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** `--dsf2text` said "Converted" and ended with 0, whatever the reader found.
 - **Choice:** it names file and error on stderr and ends with 1. With several files it goes on with the others, and still ends with 1.
 - **Who notices:** scripts that ran on over such files stop now.
-- **Also:** `HEIGHTS` is no longer random for overlays with draped objects, and node numbers of roads are rounded, not cut off, and right above 2^31.
+- **Also:** `HEIGHTS` is no longer random for overlays with draped objects: if only those have pools, it's the finest step, 1/32 m, which reaches from 0 to 2048 m (changed 2026-12-31; it was 0.5 m, so objects that somebody adds to the text got coarse heights). And node numbers of roads are rounded, not cut off, and right above 2^31.
 - **Reverse:** `DSF2Text` in `DSF2Text.cpp`.
 
 ## 231. Numbers from a DSF are rounded (2026-12-29, old bugs in files)

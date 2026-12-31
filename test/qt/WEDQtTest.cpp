@@ -13282,7 +13282,7 @@ private Q_SLOTS:
 			QVERIFY(text.open(QIODevice::ReadOnly));
 			for (const QByteArray& line : text.readAll().split('\n')) if (line.startsWith("HEIGHTS")) heights += QString(line).section(' ', 0, 2);
 		}
-		QCOMPARE(heights, QStringList({ "HEIGHTS 0.50000 0.0", "HEIGHTS 0.03125 0.0" }));
+		QCOMPARE(heights, QStringList({ "HEIGHTS 0.03125 0.0", "HEIGHTS 0.03125 0.0" }));
 	}
 
 	void dsfRoadNodesToText()											// the numbers of nodes come out of the decoding a bit too small or too large
