@@ -24845,6 +24845,15 @@ private:
 		}
 		void	Larger(double times)			{ QFont f(font); f.setPointSizeF(f.pointSizeF() * times); QApplication::setFont(f); }
 	};
+	static double	Contrast(const QColor& a, const QColor& b)		// 1 to 21, as in WCAG. Pictures and signs should have 3.
+	{
+		const auto light = [](const QColor& c)
+		{
+			const auto linear = [](double v) { return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); };
+			return 0.2126 * linear(c.redF()) + 0.7152 * linear(c.greenF()) + 0.0722 * linear(c.blueF());
+		};
+		return (max(light(a), light(b)) + 0.05) / (min(light(a), light(b)) + 0.05);
+	}
 
 private Q_SLOTS:
 	#define FRAME(f)																										\
@@ -25391,6 +25400,56 @@ private Q_SLOTS:
 		f.Click(buttons[3]);
 		QVERIFY(f.tilted.size() == 5 && f.tilted.back() == make_pair(0.f, 0.f) && !buttons[3]->isChecked());
 		QVERIFY(f.HasMapFocus() && f.clicked.empty());
+	}
+
+	void tiltArrowsStandOut_data()
+	{
+		QTest::addColumn<bool>("dark");
+		QTest::newRow("light") << false;
+		QTest::newRow("dark") << true;
+	}
+	void tiltArrowsStandOut()									// from their button, whatever the map shows behind it: the Mac's dark buttons are see-through by themselves
+	{
+		QFETCH(bool, dark);
+		struct Asked { ~Asked() { QGuiApplication::styleHints()->unsetColorScheme(); } } asked;
+		QGuiApplication::styleHints()->setColorScheme(dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
+		if (APL) QTRY_COMPARE(QApplication::palette().color(QPalette::Window).lightness() < 128, dark);
+		FrameWindow f;
+		FRAME(f);
+		const auto button = [&](Qt::ArrowType arrow)
+		{
+			for (QToolButton * b : f.im->findChildren<QToolButton *>()) if (b->arrowType() == arrow) return b;
+			return static_cast<QToolButton *>(nullptr);
+		};
+		for (const char * map : { "white", "black", "photo" })
+			for (auto [one, other] : { pair(Qt::UpArrow, Qt::DownArrow), pair(Qt::LeftArrow, Qt::RightArrow) })
+			{
+				QImage seen[2];
+				for (int n = 0; n < 2; ++n)
+				{
+					QToolButton * b = button(n ? other : one);
+					QVERIFY(b);
+					seen[n] = QImage(b->size(), QImage::Format_RGB32);
+					for (int y = 0; y < b->height(); ++y)
+						for (int x = 0; x < b->width(); ++x)
+						{
+							const int light = ((x * 7 + y * 13) ^ (x * y / 9)) % 110;
+							seen[n].setPixelColor(x, y, *map == 'p' ? QColor(90 + light, 100 + light, 70 + light / 2) : QColor(map));
+						}
+					b->render(&seen[n], QPoint(), QRegion(), QWidget::DrawChildren);
+				}
+				QCOMPARE(seen[0].size(), seen[1].size());
+				int count[2] = {};								// where they differ, one shows its arrow and the other one its ground
+				double best = 1;
+				for (int y = 0; y < seen[0].height(); ++y)
+					for (int x = 0; x < seen[0].width(); ++x)
+					{
+						const QColor a = seen[0].pixelColor(x, y), b = seen[1].pixelColor(x, y);
+						best = max(best, Contrast(a, b));
+						if (Contrast(a, b) >= 3) ++count[a.lightness() < b.lightness()];
+					}
+				QVERIFY2(min(count[0], count[1]) >= 5, qPrintable(QString("%1: %2 and %3 pixels, contrast %4").arg(map).arg(count[0]).arg(count[1]).arg(best)));
+			}
 	}
 
 private:

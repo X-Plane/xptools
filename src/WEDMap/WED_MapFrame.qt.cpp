@@ -192,6 +192,7 @@ WED_MapFrame::WED_MapFrame(XWin * window, GUI_Commander * parent, const vector<T
 		QToolButton * button = new QToolButton;
 		button->setDefaultAction(action);
 		button->setArrowType(tilt.arrow);
+		button->setAutoFillBackground(true);			// the Mac's dark buttons are see-through
 		button->setFocusPolicy(Qt::NoFocus);
 		cross->addWidget(button, tilt.row, tilt.column);
 		QObject::connect(action, &QAction::triggered, here, [this, x = tilt.x, y = tilt.y](bool on)
