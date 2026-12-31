@@ -74,9 +74,10 @@ class OptionsBar : public QToolBar {
 public:
 	OptionsBar(void)
 	{
-		connect(qApp, &QApplication::focusChanged, this, [this](QWidget * old)
+		// Whatever had the keyboard: while another window is active, the bar can lose it without a word
+		connect(qApp, &QApplication::focusChanged, this, [this]
 		{
-			if (isAncestorOf(old)) QMetaObject::invokeMethod(this, [this]		// later, as closing hides widgets
+			QMetaObject::invokeMethod(this, [this]		// later, as closing hides widgets
 			{
 				QEvent leave(QEvent::Leave);
 				if (!underMouse()) QCoreApplication::sendEvent(this, &leave);

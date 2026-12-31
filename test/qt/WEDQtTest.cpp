@@ -24758,8 +24758,34 @@ private Q_SLOTS:
 		QCOMPARE(map_keys.count, 0);
 	}
 
+	void moreClosesWithoutTheKeyboard()							// also if the bar has lost it while another window was active: Qt sends no signal for that
+	{
+		FrameWindow f({}, 600, 400);
+		FRAME(f);
+		f.ten.all[f.ten.Add(prop_Int, "Behind")].val.int_val = 0;
+		f.Show(0);
+		QLineEdit * field = f.Option("Behind")->findChild<QLineEdit *>();
+		QTRY_VERIFY(f.More()->isVisible());
+		f.Click(f.More());
+		QTRY_VERIFY(field->isVisible());
+		field->setFocus();
+		QTest::mouseMove(f.im->windowHandle(), f.im->content->mapTo(f.im, f.im->content->rect().center() + QPoint(0, 100)));
+		QTRY_VERIFY(field->hasFocus() && !f.Bar()->underMouse());
+		QWidget other;
+		other.show();
+		QTRY_VERIFY(HasFocus(&other) || AskForFocus(&other));
+		QVERIFY(field->isVisible());
+		f.im->content->setFocus();
+		other.close();
+		QTRY_VERIFY(HasFocus(f.im) || AskForFocus(f.im));
+		QTRY_VERIFY(!field->isVisible());
+	}
+
 	void tabThroughOptions()									// in the order that one sees, also if some have come back in the middle
 	{
+		QStyleHints * hints = QGuiApplication::styleHints();		// on a Mac Tab goes to texts only, unless the user has set it otherwise
+		const auto restore = qScopeGuard([hints, was = hints->tabFocusBehavior()] { hints->setTabFocusBehavior(was); });
+		hints->setTabFocusBehavior(Qt::TabFocusAllControls);
 		FrameWindow f({}, 1500, 400);
 		FRAME(f);
 		f.Show(0);
