@@ -2518,8 +2518,11 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 
 - **Question:** the dialog of an upload blocks WED's windows, but a logout, the Mac's Dock and an agent can still quit WED. The upload then ended without a word, though the Gateway may have the airport.
 - **Choice:** an alert with the airport's name and the sentence of a failed upload, after the documents have closed. It is told once. If the user cancels the quit at another document, it comes all the same, as the upload is gone.
+- **If the answer is there already** and the dialog's timer hasn't seen it: the dialog stores the new ID when it hears `msg_DocWillClose`, before the document asks whether to save. An answer that comes later, while the document saves, is too late to be
+  stored; the alert then has the ID, or says why the upload failed. A user who discards the changes also discards an ID that was stored.
+- If the form of a later upload has shown the warning, the alert at the next quit doesn't repeat it.
 - **Not covered:** a logout that allows no questions, and a lost display. WED can show nothing then.
-- **Not chosen:** to ask before, or to wait for the answer. Then the ID could still be stored, but it is another dialog in the way of a logout; that is for the maintainer to decide.
+- **Not chosen:** to ask before, or to wait for the answer. Then the ID could still be stored, but it is another dialog in the way of a logout. Ruled on 2026-12-31: quitting only tells.
 - **Reverse:** `WED_TellCutUploads`.
 
 ## 430. The tools are two columns beside the map, their options a bar across the window (2026-12-31, part 10; written down in task 12)

@@ -55,6 +55,7 @@
 #include <QScrollBar>
 #include <QShortcut>
 #include <QSpinBox>
+#include <QThread>
 #include <QToolBar>
 #include <QToolButton>
 #include <QToolTip>
@@ -11509,7 +11510,7 @@ private Q_SLOTS:
 		QCOMPARE(outside(), there);
 		QVERIFY(Contents(doc) == own);
 		QCOMPARE(temp.Left(), QStringList());
-		QCOMPARE(sAlerts.size(), how == "no apt.dat" ? 1 : 0);			// from WED_ImportOneAptFile
+		QCOMPARE(sAlerts.size(), how == "no apt.dat" ? 1 : 0);			// from WED_ImportGatewayPacks
 		if (how != "no temporary folder") QVERIFY(ImportPacks(doc, { good }, false, error));
 #endif
 	}
@@ -13453,7 +13454,7 @@ private Q_SLOTS:
 		QCOMPARE(CountRequests(pack), loaded + loads);
 		QTest::keyClick(dialog->windowHandle(), Qt::Key_Escape);
 		QTRY_VERIFY(!dialog);
-		QCOMPARE(sAlerts.size(), id == "XGWK" ? 2 : 0);						// from WED_ImportOneAptFile
+		QCOMPARE(sAlerts.size(), id == "XGWK" ? 2 : 0);						// from WED_ImportGatewayPacks
 #endif
 	}
 
@@ -14243,6 +14244,128 @@ private Q_SLOTS:
 		delete dialog;
 		QVERIFY(doc.d->TryClose() && gApplication->CanQuit());
 		QCOMPARE(sAlerts.size(), 1);
+#endif
+	}
+
+	void answerDuringTheQuit_data()
+	{
+		QTest::addColumn<bool>("saving");									// it comes when the document has begun to save, else just before the quit
+		QTest::addColumn<int>("status");
+		QTest::addColumn<QString>("says");									// the alert, or nothing
+		QTest::newRow("before, uploaded") << false << 200 << "";
+		QTest::newRow("before, refused") << false << 401 << "401";
+		QTest::newRow("saving, uploaded") << true << 200 << "4711";
+		QTest::newRow("saving, refused") << true << 401 << "401";
+		QTest::newRow("saving, failed") << true << 500 << "500";
+	}
+	void answerDuringTheQuit()												// and the timer that looks for it hasn't seen it
+	{
+#if HAS_GATEWAY
+		QFETCH(bool, saving);
+		QFETCH(int, status);
+		QFETCH(QString, says);
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		sConfirmAnswer = 1;
+		const int airport = WED_GetCurrentAirport(doc.d)->GetID();
+		auto apt = [&] { return dynamic_cast<WED_Airport *>(doc.d->GetArchive()->Fetch(airport)); };
+		QPointer<QDialog> dialog = ExportToGateway(doc);
+		QVERIFY(dialog);
+		const size_t uploads = sGateway->Uploads().size();
+		sGateway->hold = true;
+		sGateway->upload_status = status;
+		auto go_on = qScopeGuard([] { sGateway->hold = false; sGateway->upload_status = 200; gFileStepHook = nullptr; });
+		FillIn(dialog);
+		QTest::mouseClick(dialog->findChild<QPushButton *>("upload"), Qt::LeftButton);
+		QTRY_COMPARE(sGateway->Uploads().size(), uploads + 1);
+		if (!saving) doc.d->Save();
+		QCOMPARE(doc.d->IsDirty(), saving);
+		auto answer = [] { if (sGateway->hold.exchange(false)) QThread::sleep(1); };		// no event loop, so no timer
+		if (saving) gFileStepHook = [&](const char *, const char *) { answer(); return 0; };
+		else answer();
+		sSavePrompts = 0;
+		sSaveAnswers = { close_Save };
+		QVERIFY(gApplication->CanQuit());
+		gFileStepHook = nullptr;
+		QVERIFY(!sGateway->hold && !dialog && !doc.IsOpen());
+		QCOMPARE(sSavePrompts, int(saving || status == 200));
+		QCOMPARE(sAlerts.size(), says.isEmpty() ? 0 : 1);
+		if (!says.isEmpty())
+		{
+			QVERIFY2(sAlerts[0].contains("XTST") && sAlerts[0].contains(says) && !sAlerts[0].contains("before the Gateway"), qPrintable(sAlerts[0]));
+			QCOMPARE(sAlerts[0].contains("may have arrived"), status == 500);
+		}
+
+		sGateway->upload_status = 200;
+		Open(doc);
+		QCOMPARE(apt()->GetSceneryID() == 4711, !saving && status == 200);
+		apt()->StartOperation("Select");
+		WED_GetSelect(doc.d)->Select(apt());
+		apt()->CommitOperation();
+		dialog = ExportToGateway(doc);
+		QVERIFY(dialog);
+		QCOMPARE(Text(dialog).contains("may have arrived"), status == 500);
+		if (status == 500)													// see gatewayExportRemembersUncertainUploads
+		{
+			FillIn(dialog);
+			QTest::mouseClick(dialog->findChild<QPushButton *>("upload"), Qt::LeftButton);
+			QTRY_VERIFY2(Result(dialog).contains("4711"), qPrintable(Result(dialog)));
+		}
+		delete dialog;
+#endif
+	}
+
+	void uncertainUploadIsToldOnce()										// by the form of the next upload, so the next quit says nothing
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		sConfirmAnswer = 1;
+		const int airport = WED_GetCurrentAirport(doc.d)->GetID();
+		QPointer<QDialog> dialog = ExportToGateway(doc);
+		QVERIFY(dialog);
+		const size_t uploads = sGateway->Uploads().size();
+		sGateway->hold = true;
+		auto go_on = qScopeGuard([] { sGateway->hold = false; });
+		FillIn(dialog);
+		QTest::mouseClick(dialog->findChild<QPushButton *>("upload"), Qt::LeftButton);
+		QTRY_COMPARE(sGateway->Uploads().size(), uploads + 1);
+		doc.d->Save();
+		QVERIFY(doc.d->TryClose() && !dialog);								// no quit, as an agent does it
+		sGateway->hold = false;
+		Open(doc);
+		WED_Thing * apt = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(airport));
+		apt->StartOperation("Select");
+		WED_GetSelect(doc.d)->Select(apt);
+		apt->CommitOperation();
+		dialog = ExportToGateway(doc);
+		QVERIFY(dialog && Text(dialog).contains("may have arrived"));
+		FillIn(dialog);
+		sGateway->upload_status = 401;										// leaves it uncertain
+		auto status = qScopeGuard([] { sGateway->upload_status = 200; });
+		QTest::mouseClick(dialog->findChild<QPushButton *>("upload"), Qt::LeftButton);
+		QTRY_VERIFY2(Result(dialog).contains("401"), qPrintable(Result(dialog)));
+		delete dialog;
+		doc.d->Save();
+		QVERIFY(gApplication->CanQuit());
+		QCOMPARE(sAlerts, QStringList());
+
+		sGateway->upload_status = 200;										// see gatewayExportRemembersUncertainUploads
+		Open(doc);
+		apt = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(airport));
+		apt->StartOperation("Select");
+		WED_GetSelect(doc.d)->Select(apt);
+		apt->CommitOperation();
+		dialog = ExportToGateway(doc);
+		QVERIFY(dialog);
+		FillIn(dialog);
+		QTest::mouseClick(dialog->findChild<QPushButton *>("upload"), Qt::LeftButton);
+		QTRY_VERIFY2(Result(dialog).contains("4711"), qPrintable(Result(dialog)));
+		delete dialog;
 #endif
 	}
 
