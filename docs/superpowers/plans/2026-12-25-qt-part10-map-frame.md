@@ -159,7 +159,7 @@ No shader belongs to a deleted class.
 - No scrollbar under the map; the map is 15 points wider and about 12 higher. **It can't be moved sideways with the bar any more.** Drag it with the right mouse button, on the Mac also with Ctrl or two fingers. A sideways wheel does nothing, as before.
 - Escape in a panel goes back to the map, so that letters pick tools again. In a search field with text it first clears the text.
 - A set of choices is a list of check boxes instead of a menu that closes after each pick.
-- Heading, spacing and other numbers of a tool keep their decimals across sessions, and lengths stay right if feet or metres were chosen in between. Options that are hidden when WED saves (a taxi route's runway while Ground Trucks is chosen) start with their default next time.
+- Heading, spacing and other numbers of a tool keep their decimals across sessions, and lengths stay right if feet or metres were chosen in between. Options that are hidden when WED saves (a taxi route's runway and size while Ground Trucks is chosen, the baggage cars of a truck parking while another truck is) start with their default next time.
 - The panel layout is reset once, as the window has a new part (`layout_version`).
 
 ---
