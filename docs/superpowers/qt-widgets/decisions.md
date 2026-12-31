@@ -1591,7 +1591,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **For all selected objects** only Ctrl or Alt with Return, and Ctrl with Tab if a tick was changed, as in 156. Alt+Tab, if it comes to WED at all, is a change of program: saved for this one. A Ctrl or Alt that is down at a click or when the keyboard goes counts for nothing, nor does one at a tick.
 - **"For all" writes the whole set.** With A = Objects and B = Facades, a tick on Forests in A and Ctrl+Return, both have Objects and Forests, and **B has lost Facades**. The old WED did the same at each tick with Ctrl, and so does every other property. One undo brings it back. Not chosen: to give the others only what was changed. Then the same key would make them equal without a tick, and not with one.
 - **What the list doesn't have stays,** for the object whose popup it is. No property has such values now.
-- **A click on the box ticks it,** or Space. At first a click anywhere in the row did; taken back on 2026-12-31, as Qt's list does without code of ours.
+- **A click on the box ticks it,** or Space. At first a click anywhere in the row did; taken back on 2026-12-31, as Qt's list does without code of ours. Two quick clicks tick once, also by Qt.
 - **Tab opens the popup too,** unlike the list of a choice (153): closed, it would be an editor that shows and takes nothing.
 - **The line round the popup** has the colour of a placeholder text. The one of the style couldn't be seen in dark mode.
 - **To try on Windows and a Mac:** a click on the cell while its popup is open, a double click on the cell, and Alt+Tab with something ticked.
@@ -1600,6 +1600,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 ## 161. Taken back: the second press of a double click doesn't close a list (2026-12-28, fixes for Windows)
 
 - **Taken back on 2026-12-31:** WED's combo boxes behave as those of Qt, and need no code for it (`WED_SecondClick`, 110 lines). The second click closes the list or the popup again. It picks nothing, also where the list covers the cell: Qt's box ignores a release that comes soon after the press that has opened it.
+- **Except in the editor of a sign,** which can't shrink. Where the screen has too little room above and below, it covers the cell, and the second click presses what is there, a letter or a color. One sees it, and Escape drops it. Rare, and accepted. The popup for several choices shrinks and doesn't cover the cell.
 - **Question:** with the styles of Windows a list opens below its cell. The second press of a double click is then beside the list, and Qt closes it, so list and box were gone again at once. Elsewhere the list can cover the cell, and stays.
 - **Options:** open the list only after the double click time; ask the style to put the list over the cell; drop that press.
 - **Choice:** the last one: a press on the box within the double click time after the click that opened the list does nothing, nor does its release. A later one closes the list, as in every combo box.
@@ -1612,13 +1613,15 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Changed again (part 9, Task 11):** not for the library's box. A plain `QComboBox` closes at a quick second click by design, and nothing is lost there. And the second press has to be near the first one, as for a double click of Qt.
 - **Reverse:** `WED_SecondClick`.
 
-## 162. Taken back: an open field fills its cell in the property table (2026-12-28, fixes for Windows)
+## 162. An open field fills its cell in the property table (2026-12-28, fixes for Windows)
 
-- **Taken back on 2026-12-31:** where an editor begins in its cell is Qt's. In the style of Windows 11 a field begins 6 pixels further right. A box for lines is beside the pictures of the lines that are there, down to its arrow alone if they fill the cell; its list is as before. The tree still lays the editor of a sign over the picture.
 - **Question:** Qt puts a field where the text of the cell is. The style of Windows 11 moves that 6 pixels to the right in a table, to have room for its mark of the current row. So the field began there, with the mark on its left, but the boxes for choices fill the cell.
 - **Options:** leave it, and let the test ask the style; fill the cell.
 - **Choice:** fill the cell, for all editors.
 - **Reason:** fields and boxes of a column begin at the same place, and it is so with all other styles that were tried. The text is 3 pixels left of the values above and below; before it was 3 pixels right of them. The mark is hidden while the field is open, but the field has its own line.
+- **Tried without on 2026-12-31, and put back the same day.** Qt's default doesn't do: it gives an editor the place of the text, beside the picture. If the picture of a sign is as wide as its cell (13 letters are enough), that place has no width. The popup is anchored to it, and on Wayland KWin
+  ends a program for an empty anchor, with all that isn't saved. By Qt's source there is a second reason on Windows: a click on the picture would be outside of the editor, so it would close the popup and open it again.
+- **`WED_PopupEditor::Open` never passes on an empty anchor,** whatever the size of its cell. The tree needs that too: a sign so deep in groups that its indentation fills the panel has no width there either. Test: `wideSign`.
 - **Reverse:** `updateEditorGeometry` in `WED_PropertyDelegate.qt.cpp`.
 
 ## 163. Tests that measure time switch accessibility off (2026-12-28, fixes for Windows)
@@ -1667,7 +1670,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 - **Question:** what ends a drag, during which an undo operation is open? What is behind the texture, and what does one see without a texture?
 - **A drag ends** when the editor is hidden, loses the focus (also to a popup), gets blocked by a dialog, sees a move without the button, or by the other tool. What was dragged so far stays, as one step. The rest of it does nothing until the next press.
-- **A second button ends it too,** and does nothing else. In other places it is ignored while the left one is down. Here the operation would stay open during that, and the plan's test wants it closed.
+- **A second button ends it too,** and does nothing else. In the map and the tree it is ignored while the left one is down. Here the operation would stay open during that, and the plan's test wants it closed.
 - **Behind the texture** is the dark grey of WED's panes, as before, also in a light theme: handles, lines and texts are light green and white. The map's own ground is black, so a dark texture would have no edge. The texture itself has the colors of its file.
 - **Without a texture** the editor has the window's color and a hint: "Select a draped orthophoto", or "Can't load the texture of ..." with the resource. The old one was an empty grey.
 - **Several orthophotos:** if the texture of the last one is missing, that of another one shows. The old one showed nothing then.
@@ -1709,7 +1712,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **The mouse wheel over the tabs changes the mode,** except on the Mac, as Qt does it with all tabs. A trackpad scrolls the tabs instead.
 - **With nothing selected** the table is empty, without a hint, as in the old tabs.
 - **A number that isn't complete** ("-", or nothing) is dropped without a word when something ends the edit, and the old value is back. That is Qt's way, and there is no value to save.
-- **Reverse:** `setAutoScroll` in `WED_PropertyPanel::Refill`; `CanCopy`; `WED_TextureEditor::minimumSizeHint` for the least width. For another control than tabs: `MakeModes` and `SetShownMode` in `WED_PropertyPanel.qt.cpp`, nothing else knows it.
+- **Reverse:** `setAutoScroll` in `WED_PropertyPanel::Refill`; `CanCopy`; the layout of `WED_TextureEditor` for the least width. For another control than tabs: `MakeModes` and `SetShownMode` in `WED_PropertyPanel.qt.cpp`, nothing else knows it.
 
 ## 172. The properties panel takes the place of the old tabs (2026-12-29, part 9, Task 15)
 

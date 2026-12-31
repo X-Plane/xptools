@@ -4,7 +4,6 @@
 #include "WED_PropertyEdit.h"
 #include "XWin.qt.h"
 #include <QMouseEvent>
-#include <QPixmap>
 #include <QPointer>
 #include <QStyledItemDelegate>
 #include <QTableView>
@@ -14,7 +13,7 @@ class	WED_PropertyModel;
 class	QComboBox;
 class	QFrame;
 
-// An editor that needs more room than a cell. It lies in the cell, which shows through, and owns a popup with the content below it. Closing the popup ends
+// An editor that needs more room than a cell. It fills the cell, which shows through, and owns a popup with the content below it. Closing the popup ends
 // the edit, and all but Escape save. Return, Enter, Tab and Escape close it and then go to this widget, as if it had been typed into: a delegate of Qt ends
 // the edit with them as with any other editor. If nobody takes them, they end it through on_end.
 class WED_PopupEditor : public QWidget {
@@ -58,6 +57,7 @@ public:
 	QWidget *	createEditor(QWidget * parent, const QStyleOptionViewItem& option, const QModelIndex& at) const override;
 	void		setEditorData(QWidget * editor, const QModelIndex& at) const override;
 	void		setModelData(QWidget * editor, QAbstractItemModel * model, const QModelIndex& at) const override;
+	void		updateEditorGeometry(QWidget * editor, const QStyleOptionViewItem& option, const QModelIndex& at) const override;
 	bool		editorEvent(QEvent * e, QAbstractItemModel * model, const QStyleOptionViewItem& option, const QModelIndex& at) override;
 	void		paint(QPainter * painter, const QStyleOptionViewItem& option, const QModelIndex& at) const override;		// with an arrow if the cell opens a list
 	QSize		sizeHint(const QStyleOptionViewItem& option, const QModelIndex& at) const override;

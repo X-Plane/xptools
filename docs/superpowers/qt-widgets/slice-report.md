@@ -495,7 +495,7 @@ at the right side and back; Restore Frames; closing and opening the document wit
 - A panel that floats on Wayland appears where the compositor wants.
 - A quick drag can be lost if the desktop stalls on Wayland (122).
 
-A drag shows Qt's own picture, the marked rows, which can cover the line that shows where the drop goes (113).
+A drag shows Qt's own picture, the marked rows, which can cover the line that shows where the drop goes (113). Dragging the 7790 objects of a group of KLAX begins as fast as one: 72 ms of processor time, 78 with our own picture before.
 
 **To check on Windows and on a Mac:**
 

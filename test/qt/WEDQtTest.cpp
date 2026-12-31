@@ -33,7 +33,6 @@
 #include <QDialogButtonBox>
 #include <QDirIterator>
 #include <QDockWidget>
-#include <QDrag>
 #include <QHeaderView>
 #include <QKeySequence>
 #include <QLabel>
@@ -22475,6 +22474,7 @@ private Q_SLOTS:
 			if (letter)	t.Type("5");
 			else		t.Key(f2);
 			QVERIFY(t.Editor() && t.Editor()->hasFocus() && in_view());
+			QCOMPARE(t.Editor()->geometry(), t.table->visualRect(t.table->currentIndex()));
 			QCOMPARE(t.Editor()->text(), letter ? QString("5") : t.Find("Width", 1).data(Qt::EditRole).toString());
 			t.Key(Qt::Key_Escape);
 			QVERIFY(!t.Editor() && t.table->hasFocus());
@@ -23064,6 +23064,7 @@ private Q_SLOTS:
 						else									t.Key(Qt::Key_Space);
 					}), what);
 					QCOMPARE(t.Box()->currentText(), QString("Asphalt"));
+					QCOMPARE(t.Box()->geometry(), t.table->visualRect(t.Find("Surface", runway)));
 					if (out == string("outside"))	QTest::mouseClick(w, Qt::LeftButton, Qt::NoModifier, outside);
 					else							t.ListKey(out == string("Return") ? Qt::Key_Return : Qt::Key_Escape);
 					QVERIFY2(t.IsClosed(), what);
@@ -23465,6 +23466,65 @@ private Q_SLOTS:
 			}
 	}
 
+	void wideSign_data()
+	{
+		QTest::addColumn<bool>("table");
+		QTest::addColumn<QString>("how");
+		QTest::newRow("table") << true << "";
+		QTest::newRow("table, narrow column") << true << "narrow";
+		QTest::newRow("table, cell partly out of view") << true << "out";
+		QTest::newRow("tree") << false << "";
+		QTest::newRow("tree, no room beside the indentation") << false << "narrow";
+	}
+	void wideSign()											// its picture fills the cell and more. Wayland ends a program whose popup belongs to a place without a size.
+	{
+		NEED_POPUPS();
+		QFETCH(bool, table);
+		QFETCH(QString, how);
+		Doc doc = NewDoc();
+		FILL(doc);
+		const string wide = "{@Y}ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZ";
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), QString(SIGNS).replace("{@Y}C", QString::fromStdString(wide)).toUtf8().constData()), string());
+		const int id = doc.Find(wide)->GetID();
+		const auto check = [&](const auto& in, const QAbstractItemView * view, const QModelIndex& at, const QRect& cell)
+		{
+			QVERIFY(at.data(Qt::DecorationRole).value<QPixmap>().deviceIndependentSize().width() > cell.width());
+			QVERIFY(in.Popup());
+			if (cell.width() > 0) QCOMPARE(in.Popup()->geometry(), view->visualRect(at));
+			QTest::qWait(300);									// the compositor's answer
+			QVERIFY(in.Sign() && in.List()->isVisible());
+			in.ListKey(Qt::Key_Escape);
+			QVERIFY(in.IsClosed());
+		};
+		if (table)
+		{
+			SelectThings(doc, { QString::fromStdString(wide), "{@R,no-entry}ILS", "Hangar" });
+			PropertyTable t(doc, QSize(500, 500));
+			SHOW(t);
+			const int column = t.model->Find(id, "Name").column();
+			if (how == "narrow") t.table->horizontalHeader()->resizeSection(column, 0);		// as narrow as the header lets it be
+			if (how == "out")
+			{
+				t.table->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+				t.table->scrollTo(t.Find("Name", column));
+				t.table->horizontalScrollBar()->setValue(t.table->horizontalScrollBar()->value() + (column ? -30 : 30));
+			}
+			const QModelIndex at = t.Find("Name", column);
+			QVERIFY(t.Pops([&] { t.Cell("Name", column); }));
+			check(t, t.table, at, t.table->visualRect(at));
+			return;
+		}
+		Hierarchy tree(doc);
+		const EditorsIn<QTreeView> in = { tree.list };
+		const QModelIndex at = tree.model->Find(id);
+		if (how == "narrow") tree.list->setIndentation(tree.list->width());				// as deep in groups as that
+		tree.list->setFocus();
+		tree.list->setCurrentIndex(at);
+		tree.list->scrollTo(at);
+		QVERIFY(in.Pops([&] { doc.Key(APL ? Qt::Key_Return : Qt::Key_F2); }));
+		check(in, tree.list, at, tree.list->visualRect(at));
+	}
+
 	void signEditor()
 	{
 		Doc doc = NewDoc();
@@ -23485,6 +23545,7 @@ private Q_SLOTS:
 		{
 			QVERIFY(open(yellow));
 			QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(t.Sign()));
+			QCOMPARE(t.Popup()->geometry(), t.table->visualRect(t.Find("Name", column(yellow))));
 			t.TypeSign("a");										// at the end, in the color of what is there
 			t.TypeSign("b");
 			QCOMPARE(code(), string("{@Y}CAB"));
@@ -25427,6 +25488,7 @@ private Q_SLOTS:
 				QVERIFY(t.Lists([&] { t.Cell(name, c); }));
 				QCOMPARE(t.Box()->currentIndex(), -1);
 				QCOMPARE(t.Box()->placeholderText(), QString(c == mixed ? "Solid Yellow, Broken Yellow" : "Solid Yellow"));
+				QCOMPARE(t.Box()->geometry(), t.table->visualRect(t.Find(name, c)));
 				QCOMPARE(t.Box()->itemText(0), QString("None"));
 				QVERIFY(t.Box()->itemIcon(0).isNull() && !t.Box()->itemIcon(1).isNull());
 				t.ListKey(Qt::Key_Escape);
@@ -26054,6 +26116,7 @@ private Q_SLOTS:
 				if (is_key) key(QEvent::KeyRelease, code, typed);
 				QCOMPARE(t.Ticked(), first);
 				if (how != "letter") QCOMPARE(t.Ticks()->currentRow(), 0);
+				QCOMPARE(t.Popup()->geometry(), t.table->visualRect(t.Find(name)));
 				QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(t.Ticks()));
 				t.ListKey(Qt::Key_Escape);
 				QVERIFY2(t.IsClosed() && t.HasFocus(), in);

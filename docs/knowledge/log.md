@@ -424,3 +424,5 @@
 2026-12-31 | fix | Preferences: a number that is being typed in a `WED_ToolOption` is written in its old unit before the unit changes, and label and value follow → wed-map-and-tce.md
 2026-12-31 | fix | The widget beside the content keeps its width beside a wide panel (`AddContentTools`, horizontal policy `Fixed`) → gui-framework.md
 2026-12-31 | fix | A panel at the bottom keeps the side of its button in the next window; no OpenGL widget calls WED's drawing inside Qt's layout code any more (`XWinQtCanvas::resizeEvent`) → gui-framework.md, decision 345
+2026-12-31 | update | Hierarchy and properties do without much that only improved on Qt: double clicks on lists, the picture of a drag, waiting for the release of a key, ticks beside the box, frames in pictures, long lists on the Mac, the bar of the texture editor, About, second buttons → wed-ui-panes.md, gui-framework.md, wed-map-and-tce.md, decisions 57, 113, 132, 161, 322
+2026-12-31 | fix | `WED_PopupEditor`: never an empty anchor for its popup, as Wayland ends WED for that; editors of the table fill their cell → wed-ui-panes.md, decision 162
