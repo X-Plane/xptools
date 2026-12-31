@@ -23895,6 +23895,7 @@ private:
 			PropertyInfo_t		info;
 			PropertyVal_t		val;
 			PropertyDict_t		choices;
+			bool				is_length = false;		// as WED_PropDoubleTextMeters: val is in meters, and what the user sees in the unit of the moment
 		};
 		vector<Option>			all;
 		int						writes = 0;
@@ -23934,13 +23935,22 @@ private:
 			return -1;
 		}
 		int		CountProperties(void) const override								{ return int(all.size()); }
-		void	GetNthPropertyInfo(int n, PropertyInfo_t& info) const override		{ info = all.at(n).info; }
+		void	GetNthPropertyInfo(int n, PropertyInfo_t& info) const override
+		{
+			info = all.at(n).info;
+			if (all[n].is_length) info.units = gIsFeet ? "ft" : "m";
+		}
 		void	GetNthPropertyDict(int n, PropertyDict_t& dict) const override		{ dict = all.at(n).choices; }
 		void	GetNthPropertyDictItem(int n, int e, string& item) const override	{ if (all.at(n).choices.count(e)) item = all.at(n).choices.at(e).first; }
-		void	GetNthProperty(int n, PropertyVal_t& val) const override			{ val = all.at(n).val; }
+		void	GetNthProperty(int n, PropertyVal_t& val) const override
+		{
+			val = all.at(n).val;
+			if (all[n].is_length && gIsFeet) val.double_val *= MTR_TO_FT;
+		}
 		void	SetNthProperty(int n, const PropertyVal_t& val) override
 		{
 			all.at(n).val = val;
+			if (all[n].is_length && gIsFeet) all[n].val.double_val *= FT_TO_MTR;
 			++writes;
 			if (on_write) on_write(n);
 		}
@@ -24166,6 +24176,36 @@ private Q_SLOTS:
 		QVERIFY(!o.option->HasTypedValue());
 		o.option->EndEdit(true);
 		QCOMPARE(o.tool.writes, 3);
+	}
+
+	void optionUnitChange_data()
+	{
+		QTest::addColumn<bool>("typed");
+		QTest::newRow("typed") << true;
+		QTest::newRow("only shown") << false;
+	}
+	void optionUnitChange()									// what is typed is meant in the unit that the label shows
+	{
+		QFETCH(bool, typed);
+		KeepSettings keep;
+		gIsFeet = 0;
+		OptionWindow o("Height");
+		o.tool.all[o.n].is_length = true;
+		o.option->Sync();
+		OPTION(o);
+		if (typed) o.Type("30");
+		gApplication->HandleCommand(gui_Prefs);
+		QVERIFY(ShownDialog());
+		if (typed && !o.option->HasTypedValue()) qInfo("Qt has saved it already, as the window lost the keyboard");		// no event was handled since, but the Mac and Windows may tell at once
+		ShownDialog()->findChild<QRadioButton *>("feet")->click();
+		QCOMPARE(gIsFeet, 1);
+		QCOMPARE(o.Value().double_val, typed ? 30.0 : 10.123);
+		QCOMPARE(o.option->findChild<QLabel *>()->text(), QString("Height (ft)"));
+		QCOMPARE(o.Field()->text(), QString(typed ? "98.43" : "33.21"));
+		ShownDialog()->close();
+		o.option->EndEdit(true);
+		QCOMPARE(o.tool.writes, int(typed));
+		QCOMPARE(o.changes, int(typed));
 	}
 
 	void optionLists()
