@@ -180,9 +180,33 @@ Gains in seconds, Wayland / X11. "Tried": a prototype ran once on each system an
 ## What wasn't checked
 
 - **Coverage.** No measurement with gcov, and no code was broken on purpose. That the rows of B2 are covered comes from reading the code.
-- **`Front` on Wayland**, 159 s against 57 s on X11: the largest item that nobody has looked into. Why it takes 46 ms on average there isn't known, so there is no gain in this list.
+- **`Front` on Wayland**, 159 s against 57 s on X11: measured since, see below.
 - **Other orders.** Only the alphabetical one: all of `WEDTests`, and of `RunningWEDTests` the first 95 functions, in two runs. Other dependencies can be hidden behind these. On X11 only the sequences of the table were run. A whole alphabetical run with the quit at the end wasn't done.
 - **`XWinQtTest`:** only its list of names was compared, and `escapeInPanel` read. Its overlap with the tests of panels and layouts here is open. The 30 functions of `WEDTests`, the nearest to it, take 13.5 / 13.0 s in all.
 - **Functions under 3 s**, except where a wait stood out.
 - **Windows and the Mac:** nothing was run there. On the Mac the double click time and the waits for the system matter more.
 - **Load:** each prototype ran once, on a quiet computer.
+
+## Afterwards: why `Front` takes 46 ms on Wayland
+
+Measured at bfc8562cf with 312 calls in 20 functions, KWin 6.8.4 and an NVIDIA card. They take 57 ms on average, more than the 46 of a full run, as `failedSave` and others with several documents are among them. The stack was looked at every 0.5 ms.
+
+| ms per call | Wayland | X11 |
+|---|---|---|
+| asleep in `swapBuffers`, until the system has taken the last frame | 39.9 | 8.9 |
+| graphics driver, without that | 5.4 | 2.5 |
+| Qt draws the widgets | 7.0 | 5.1 |
+| WED draws the map and what else is in OpenGL | 1.0 | 0.8 |
+| the 10 ms steps of `qWaitFor` | 1.3 | 0.9 |
+| WED's own work when it becomes active | 0.4 | 0.3 |
+| waiting for KWin in the round trip | 0.3 | - |
+| the rest | 2.3 | 2.4 |
+| **all** | **57.5** | **20.9** |
+
+- **On X11** the first row is all the time in `swapBuffers`. Most of these calls return at once, and a quarter wait 4 to 16 ms.
+- **The cause:** 310 of the 312 calls are for a document that has just opened, and its first frames are drawn in there. Every call waits, 3.3 times on average, mostly 10 to 16 ms: a screen of 60 Hz. With the swap interval of 0 the same calls took 19 ms on Wayland and 14 on X11.
+- **Not the cause:** the answer of KWin. In a log of the protocol the keyboard came 1 to 5 ms after the first picture in most calls, usually before the test had asked for it. So no token, no focus stealing prevention and no animation.
+- **Users:** an open document that is brought to the front is active in WED 1 ms after the system says so, and drawn 8 ms later, at most 19 (X11: 4 and 5). There is nothing to repair in WED.
+- **Repaired in the test:** `Front` drew one more frame at its end. On Wayland it now does so only if the document hasn't drawn since `Front` began. 12 to 14 ms for each call, so 41 to 48 s in the sum of all rows of a full run; that is computed, not run, and nothing was measured with `SOFTWARE=1` or side by side.
+- **Open:** a screen of 240 Hz for the tests (`kscreen-doctor output.1.addCustomMode`) saves far more: the 20 functions took 17.6 s instead of 34.8 on Wayland and 13.8 instead of 20.7 on X11. Not done, as it changes the timing of every test, and whether it works
+  with `SOFTWARE=1` wasn't tried.
