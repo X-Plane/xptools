@@ -297,7 +297,8 @@ void	WED_LibraryPanel::MarkSelected(void)
 {
 	QScopedValueRollback marking(mMarking, true);
 	mWidgets->list->setAutoScroll(false);						// else it opens the folders of the item
-	mWidgets->list->setCurrentIndex(mWidgets->model->Find(QString::fromStdString(mSelected)));
+	// Not the list's own setCurrentIndex: after that, even with no item, Qt makes no row the current one when the list gets the focus
+	mWidgets->list->selectionModel()->setCurrentIndex(mWidgets->model->Find(QString::fromStdString(mSelected)), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
 	mWidgets->list->setAutoScroll(true);
 }
 

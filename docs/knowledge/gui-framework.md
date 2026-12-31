@@ -540,7 +540,7 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
 **Widgets that are no panels** (nothing in WED uses them yet): `XWin::AddContentTools` puts one beside the content and one over its top right corner, `XWin::AddTopBar` a `QToolBar` across the whole window. Call them before `AddPanel`.
 - The central widget is then a box with a grid, and `XWinQtImpl::content` is in it. `content` is still the OpenGL widget, everywhere. **`content->geometry()` is its place in that box, not in the window**: take `mapTo` or `XWin::GetContentRect`.
 - Sums of widths with the panels count the tools: what the middle needs at least is `centralWidgetItem->minimumSize()` of Qt's layout, not `content->minimumWidth()` (test: `panelsMoveBesideTools`).
-- The widget beside the content always has the width of its size hint, also beside a wide panel: `AddContentTools` makes its horizontal policy `Fixed`, so don't give it another one later. If the hint changes, the widget must
+- The widget beside the content always has the width of its size hint, also beside a wide panel: `AddContentTools` makes its horizontal policy `Fixed`, so don't give it another one later, nor a `setMinimumWidth` below the hint, which undoes it. If the hint changes, the widget must
   call `updateGeometry` (test: `toolsKeepTheirWidth`).
 - The least height of the window is that of the content, the menu bar and the top bar (`SetLeastHeight`). The widget beside the content is as high as that and asks for no height itself, so it gets cut in a low window.
 - Tests: `contentTools`, `cornerIsOnTop`, `topBar`, `panelsStillTakeRoom`, `leastHeightWithTools`, and `grabWithTools` for the picture.

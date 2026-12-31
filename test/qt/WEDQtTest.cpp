@@ -15971,6 +15971,37 @@ private Q_SLOTS:
 		Library lib(doc);
 		QVERIFY(lib.IsThere());
 		lib.packs->setCurrentText("All Libraries");
+
+		// From the Tab key the first row is the current one, as in all of Qt's lists, but no more happens
+		Preview preview(doc);
+		WED_MapPane * pane = doc.w->GetMapPane();
+		const int tool = pane->GetCurrentTool();
+		auto comes = [&]
+		{
+			lib.packs->setFocus();
+			lib.list->setFocus(Qt::TabFocusReason);
+			QTest::qWait(50);
+			return lib.list->hasFocus() && lib.list->currentIndex() == lib.Index("Local") && !lib.list->selectionModel()->hasSelection() && preview.Shows().empty() && pane->GetCurrentTool() == tool;
+		};
+		Front(doc);
+		QVERIFY(!lib.list->currentIndex().isValid() && comes());
+		lib.Pick("Library");
+		QVERIFY(lib.IsSelected("Library"));
+		lib.Pick("Library", Qt::ControlModifier);
+		lib.packs->setCurrentText("TestLib");				// fills the list again
+		lib.packs->setCurrentText("All Libraries");
+		QVERIFY(!lib.list->currentIndex().isValid() && comes());
+
+		// What the user picks in the preview and the list doesn't show leaves no current row there
+		lib.field->setText("one.obj");
+		lib.Pick("one.obj");
+		QVERIFY(lib.IsSelected("one.obj") && lib.list->currentIndex() == lib.Index("one.obj"));
+		static_cast<WED_LibraryPreviewWidget *>(ImplOf(doc.w)->findChild<QDockWidget *>("library_preview")->widget())->on_pick("test/a/two.obj");
+		QVERIFY(!lib.list->currentIndex().isValid() && !lib.list->selectionModel()->hasSelection());
+		QCOMPARE(preview.Shows(), string("test/a/two.obj"));
+		lib.field->clear();
+		lib.list->collapseAll();
+
 		lib.Pick("Library");
 		QTRY_VERIFY(lib.list->hasFocus());
 		doc.Key(Qt::Key_Right);
