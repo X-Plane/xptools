@@ -57,19 +57,21 @@ private:
 	QDockWidget *	mDock;
 };
 
+void	XWinQtImpl::AddFixedBar(const char * id, Qt::ToolBarArea area, QToolBar * bar)
+{
+	bar->setObjectName(QString::fromUtf8(id));			// saveState() wants one
+	bar->setMovable(false);
+	bar->setFloatable(false);
+	bar->toggleViewAction()->setVisible(false);			// not in the menu that QMainWindow makes
+	bar->setContextMenuPolicy(Qt::PreventContextMenu);	// a panel hidden with that menu would not end an edit
+	addToolBar(area, bar);
+}
+
 QAction *	XWinQtImpl::AddPanelButton(QDockWidget * dock)
 {
 	if (!strips[0])
 		for (int right = 0; right < 2; ++right)
-		{
-			QToolBar * strip = strips[right] = new QToolBar(this);
-			strip->setObjectName(right ? "strip_right" : "strip_left");		// saveState() wants one
-			strip->setMovable(false);
-			strip->setFloatable(false);
-			strip->toggleViewAction()->setVisible(false);					// not in the menu that QMainWindow makes
-			strip->setContextMenuPolicy(Qt::PreventContextMenu);			// a panel hidden with that menu would not end an edit
-			addToolBar(right ? Qt::RightToolBarArea : Qt::LeftToolBarArea, strip);
-		}
+			AddFixedBar(right ? "strip_right" : "strip_left", right ? Qt::RightToolBarArea : Qt::LeftToolBarArea, strips[right] = new QToolBar(this));
 	QAction * action = dock->toggleViewAction();
 	auto tip = [dock, action](bool shown) { action->setToolTip((shown ? "Hide " : "Show ") + dock->windowTitle()); };
 	tip(action->isChecked());

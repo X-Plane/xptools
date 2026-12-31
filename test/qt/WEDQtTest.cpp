@@ -1748,6 +1748,11 @@ static QPoint	FromGUI(XWin * w, int x, int y)
 	return im->content->mapTo(im, QPoint(x, im->size[1] - 1 - y));
 }
 
+static QRect	ContentRect(const XWinQtImpl * im)			// in the window
+{
+	return QRect(im->content->mapTo(im, QPoint(0, 0)), im->content->size());
+}
+
 // The functions of QTest call processEvents() without an XWinQtBusy. If a loop was told to end just before, that takes its wake-up.
 static void	WakeLoops(void) { QAbstractEventDispatcher::instance()->interrupt(); }
 
@@ -2134,7 +2139,7 @@ struct Panels {
 	QList<QDockWidget *>	All(void) const		{ return { library, preview, tree, properties }; }
 	QString		Places(void) const
 	{
-		QString all = QString("content %1").arg(QTest::toString(im->content->geometry()));
+		QString all = QString("content %1").arg(QTest::toString(ContentRect(im)));
 		for (QDockWidget * d : All()) all += QString(", %1 %2%3").arg(d->objectName(), QTest::toString(d->geometry()), d->isVisible() ? "" : " hidden");
 		return all;
 	}
@@ -2150,10 +2155,10 @@ struct Panels {
 	{
 		for (QDockWidget * d : All())
 		{
-			if (!d->isVisible() || d->isFloating() || !im->rect().contains(d->geometry()) || d->geometry().intersects(im->content->geometry())) return false;
+			if (!d->isVisible() || d->isFloating() || !im->rect().contains(d->geometry()) || d->geometry().intersects(ContentRect(im))) return false;
 			for (QDockWidget * other : All()) if (other != d && other->geometry().intersects(d->geometry())) return false;
 		}
-		return im->rect().contains(im->content->geometry());
+		return im->rect().contains(ContentRect(im));
 	}
 	bool		AtFirst(double share = 0.5) const			// the library and its preview at the left, the hierarchy and the properties at the right
 	{
@@ -2219,7 +2224,7 @@ struct Mover {
 	{
 		QRect at = target->geometry();
 		if ((dock == p.tree && target == p.properties) || (dock == p.properties && target == p.tree)) at |= dock->geometry();
-		if (edge == "below") return QPoint(at.center().x(), p.im->content->geometry().bottom() - 12);
+		if (edge == "below") return QPoint(at.center().x(), ContentRect(p.im).bottom() - 12);
 		return QPoint(edge == "left" ? at.left() + 12 : at.right() - 12, at.center().y());
 	}
 };
@@ -3734,7 +3739,7 @@ class RunningWEDTests : public QObject {
 					int b[4];
 					t->CalcCellBounds(x + 1, 0, b);
 					const QPoint middle = doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
-					return ImplOf(doc.w)->content->geometry().contains(middle) ? middle : QPoint();
+					return ContentRect(ImplOf(doc.w)).contains(middle) ? middle : QPoint();
 				}
 		return QPoint();
 	}
@@ -16768,7 +16773,7 @@ private Q_SLOTS:
 		const int line = p.im->style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent, nullptr, p.im);
 
 		if (how == "button")			user.PressButton(dock);
-		else if (how == "drag off")		user.Drag(user.Title(dock), QPoint(p.im->content->geometry().center().x(), 200));
+		else if (how == "drag off")		user.Drag(user.Title(dock), QPoint(ContentRect(p.im).center().x(), 200));
 		else if (how == "other side")	user.Drag(user.Title(dock), user.Spot(dock, p.preview, "below"));
 		else if (how == "tab")			user.Drag(user.Title(dock), QPoint((p.tree->x() + p.properties->geometry().right()) / 2, stays->geometry().center().y()));
 		else if (how == "below")		user.Drag(user.Title(dock), user.Spot(dock, stays, "below"));
@@ -16778,7 +16783,7 @@ private Q_SLOTS:
 			user.Mouse(QEvent::MouseButtonPress, from);
 			for (int n = 1; n <= 10; ++n) user.Mouse(QEvent::MouseMove, from - QPoint(n * 40, 0));		// out of it, over the map
 			QTest::qWait(400);
-			const QPoint back = panel == "properties" ? QPoint(p.im->content->geometry().right() + 280 + 240, 250) : QPoint(p.im->content->geometry().right() + 14, 250);
+			const QPoint back = panel == "properties" ? QPoint(ContentRect(p.im).right() + 280 + 240, 250) : QPoint(ContentRect(p.im).right() + 14, 250);
 			for (int n = 1; n <= 10; ++n) user.Mouse(QEvent::MouseMove, from - QPoint(400, 0) + (back - from + QPoint(400, 0)) * n / 10);
 			QTest::qWait(400);
 			user.Mouse(QEvent::MouseButtonRelease, back);
@@ -16843,7 +16848,7 @@ private Q_SLOTS:
 		p.im->NotePanels();
 		QMainWindowLayout * layout = static_cast<QMainWindowLayout *>(p.im->layout());
 		QLayoutItem * item = layout->unplug(dock, QDockWidgetPrivate::DragScope::Widget);
-		layout->hover(item, p.im->mapToGlobal(p.im->content->geometry().center()));
+		layout->hover(item, p.im->mapToGlobal(ContentRect(p.im).center()));
 		layout->restore(QInternal::ClearSavedState);
 		p.im->AskToSettle();
 		user.Settle();
@@ -19871,7 +19876,7 @@ private Q_SLOTS:
 		GUI_Commander::RegisterNotifiable(&watch);
 		QCOMPARE(NewSteps(doc, [&]
 		{
-			const QRect map = ImplOf(doc.w)->content->geometry();
+			const QRect map = ContentRect(ImplOf(doc.w));
 			for (int n = 1; n < 40; ++n) QTest::mouseMove(doc.Window(), QPoint(map.left() + map.width() * n / 40, map.center().y()));
 		}), QStringList());
 		GUI_Commander::UnregisterNotifiable(&watch);

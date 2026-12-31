@@ -2270,3 +2270,10 @@ Decision 210 adds the file that WED may not replace.
 - **Not chosen:** the height from before it left. That would have to be noted for longer than one move, as it has been beside the other one since then.
 - **If the one next to it is low,** both are: the properties below the preview get 5/9 of its height.
 - **Reverse:** `ShareHeight` and its two uses in `SettleMove`.
+
+## 340. The least height of a window counts the bar at the top, but not the tools beside the content (2026-12-31, part 10, task 1)
+
+- **Question:** the map needs 200 points of height. The bar takes some of the window's, and a column of tool buttons is higher than 200. How low can the window be made?
+- **Choice:** menu bar, top bar and 200 for the map. The tools get the height that the map has. If they asked for theirs, the window could not be made low any more, or Qt would let the middle end below its lower edge. In a window that low the last tools are cut off.
+- **A stored layout with the bar elsewhere than at the top** counts as damaged, as the user can't move it there: all is then as in a new window.
+- **Reverse:** `XWinQtImpl::SetLeastHeight`, and the line for `top_bar` in `XWin::SetPanelLayout`.

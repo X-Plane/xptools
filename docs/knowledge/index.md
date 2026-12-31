@@ -181,7 +181,7 @@ Paths are relative to `src/`.
 ### Qt window layer (files `*.qt.cpp`)
 - Which Qt a Debug build uses → [utils-platform-and-files.md](utils-platform-and-files.md#build-flags-and-the-forced-include) · `Building.md`
 - Start-up, quitting, the shared GL context → [gui-framework.md](gui-framework.md#qt-start-up-xqtappqth)
-- Dock panels, the strip, their layout and `XWinQtImpl::layout_version`, `XWinQtCanvas`, client size against canvas size, `GUI_QtFocus`, keys in panels → [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth)
+- Dock panels, the strip, tools beside the content and the top bar, their layout and `XWinQtImpl::layout_version`, `XWinQtCanvas`, client size against canvas size, `GUI_QtFocus`, keys in panels → [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth)
 - OpenGL windows, frames, event loops inside `GLDraw` → [gui-framework.md](gui-framework.md#qt-opengl-windows-xwinglqtcpp)
 - Windows made of Qt widgets (`XWin::SetWidget`) → [gui-framework.md](gui-framework.md#windows-made-of-qt-widgets-xwinsetwidget)
 - About, Preferences and other modeless `QDialog`s, commands under them → [gui-framework.md](gui-framework.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth)

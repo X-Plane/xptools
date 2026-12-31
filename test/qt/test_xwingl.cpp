@@ -18,6 +18,7 @@
 #include <QOpenGLWidget>
 #include <QPointer>
 #include <QProcess>
+#include <QToolBar>
 #include <QWindow>
 #include <stdlib.h>
 #if APL
@@ -558,7 +559,7 @@ private Q_SLOTS:
 		w.GetContentRect(at, window[0], window[1]);
 		QCOMPARE(window[0], width);
 		QCOMPARE(window[1], height);
-		QCOMPARE(QRect(QPoint(at[0], at[1]), QPoint(at[2] - 1, at[3] - 1)), w.mImpl->content->geometry());
+		QCOMPARE(QRect(QPoint(at[0], at[1]), QPoint(at[2] - 1, at[3] - 1)), QRect(w.mImpl->content->mapTo(w.mImpl, QPoint(0, 0)), w.mImpl->content->size()));
 		QVERIFY(at[0] > 100);
 		auto colour = [&](int x, int y)
 		{
@@ -569,6 +570,66 @@ private Q_SLOTS:
 		QCOMPARE(colour(at[2] - 3, at[3] - 3), QString("#00ff00"));
 		const QPoint in_red = red->mapTo(w.mImpl, red->rect().center());
 		QCOMPARE(colour(in_red.x(), in_red.y()), QString("#ff0000"));
+	}
+
+	void grabWithTools_data()
+	{
+		QTest::addColumn<int>("style");
+		QTest::newRow("visible") << kStyle;
+		QTest::newRow("hidden") << (int) xwin_style_resizable;		// as a document adds them
+	}
+	void grabWithTools()									// Widgets round the content and over it. All are drawn, and the content as large as it is.
+	{
+		QFETCH(int, style);
+		GLWin w(style);
+		w.on_draw = []
+		{
+			glEnable(GL_SCISSOR_TEST);
+			glScissor(0, 0, 10000, 20);						// a green edge at the bottom
+			glClearColor(0, 1, 0, 1);
+			glClear(GL_COLOR_BUFFER_BIT);
+			glDisable(GL_SCISSOR_TEST);
+		};
+		auto box = [](const char * colour, int width, int height)
+		{
+			QLabel * label = new QLabel;
+			label->setStyleSheet(QString("background: ") + colour);
+			label->setMinimumSize(width, height);
+			return label;
+		};
+		QToolBar * bar = new QToolBar;
+		bar->addWidget(box("#ffff00", 100, 34));
+		w.AddContentTools(box("#ff0000", 64, 0), box("#ff00ff", 60, 60));
+		w.AddTopBar("options", bar);
+		w.SetVisible(true);
+		QVERIFY(w.Open());
+		for (int width : { 400, 500 })
+		{
+			w.Resize(width, 300);
+			QVERIFY(w.Quiet() && w.Redraw());
+			int size[2], window[2], at[4];
+			vector<unsigned char> rgba;
+			w.GetContentRect(at, window[0], window[1]);
+			QCOMPARE(at[2] - at[0], width - 64);
+			QCOMPARE(w.reshaped.back(), QSize(at[2] - at[0], at[3] - at[1]));
+			QCOMPARE(w.fbo.width, qRound((at[2] - at[0]) * w.GetPixelScale()));
+			QCOMPARE(w.fbo.height, qRound((at[3] - at[1]) * w.GetPixelScale()));
+			w.GrabWindow(size[0], size[1], rgba);
+			QCOMPARE(w.error, GLenum(GL_NO_ERROR));
+			auto colour = [&](int x, int y)
+			{
+				const unsigned char * p = &rgba[((size[1] - 1 - y) * size[0] + x) * 4];
+				return QColor(p[0], p[1], p[2]).name();
+			};
+			QCOMPARE(colour(at[0] + 2, at[1] + 2), QString("#0000ff"));
+			QCOMPARE(colour(at[2] - 3, at[3] - 3), QString("#00ff00"));
+			QCOMPARE(colour(at[0] - 3, at[1] + 2), QString("#ff0000"));
+			QCOMPARE(colour(at[0] - 3, at[3] - 3), QString("#ff0000"));
+			QCOMPARE(colour(at[2] - 3, at[1] + 2), QString("#ff00ff"));
+			QCOMPARE(colour(at[2] - 63, at[1] + 2), QString("#0000ff"));
+			QCOMPARE(colour(at[2] - 3, at[1] + 63), QString("#0000ff"));
+			QCOMPARE(colour(60, at[1] - 10), QString("#ffff00"));
+		}
 	}
 
 	//-------------------------------------------------------------------------------------------------- event loops inside GLDraw

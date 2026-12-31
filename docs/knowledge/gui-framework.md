@@ -534,11 +534,17 @@ TSAN_OPTIONS=allocator_may_return_null=1:suppressions=$PWD/test/qt/tsan.supp:log
 A window that draws with OpenGL can have `QDockWidget`s round its content (`XWin::AddPanel`). Today only document windows have some: the
 library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)), the hierarchy ([wed-ui-panes.md](wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel)) and the properties.
 
+**Widgets that are no panels** (nothing in WED uses them yet): `XWin::AddContentTools` puts one beside the content and one over its top right corner, `XWin::AddTopBar` a `QToolBar` across the whole window. Call them before `AddPanel`.
+- The central widget is then a box with a grid, and `XWinQtImpl::content` is in it. `content` is still the OpenGL widget, everywhere. **`content->geometry()` is its place in that box, not in the window**: take `mapTo` or `XWin::GetContentRect`.
+- Sums of widths with the panels count the tools: what the middle needs at least is `centralWidgetItem->minimumSize()` of Qt's layout, not `content->minimumWidth()` (test: `panelsMoveBesideTools`).
+- The least height of the window is that of the content, the menu bar and the top bar (`SetLeastHeight`). The widget beside the content is as high as that and asks for no height itself, so it gets cut in a low window.
+- Tests: `contentTools`, `cornerIsOnTop`, `topBar`, `panelsStillTakeRoom`, `leastHeightWithTools`, and `grabWithTools` for the picture.
+
 **Two sizes.** Without panels they are the same, so a mistake shows only in windows that have some.
 
 | | What it is | Who gives it |
 |---|---|---|
-| Client size | all below the menu bar, with docked panels and strips. Doesn't change when a panel is docked, closed or floated | `XWin::GetClientSize`, `Resize`, `SetBoundsSafe`, `GetBoundsToStore`, `window/width` and `window/height` in the file |
+| Client size | all below the menu bar, with docked panels, strips, tools and the top bar. Doesn't change when a panel is docked, closed or floated | `XWin::GetClientSize`, `Resize`, `SetBoundsSafe`, `GetBoundsToStore`, `window/width` and `window/height` in the file |
 | Content or canvas | the OpenGL area, what is left. All panes, mouse coordinates and the MCP server's `canvas` are in it | `XWin::GetBounds`, `Resized`, `GLReshaped`, the bounds of the window as a `GUI_Pane` |
 
 - After `Resize` and `AddPanel` the content has its new size at once (`PanelsChanged` makes Qt lay out now). When the user or the strip changes a
@@ -547,7 +553,7 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
   a minimum size (`XWin::SetMinContentSize`), or a wide panel leaves nothing of it.
 
 **Layout.** `GetPanelLayout` is Qt's `saveState` with `XWinQtImpl::layout_version`, which also has the strips. The `id` of a panel is its name in there.
-- **Raise `layout_version` (`XWin.qt.h`) when WED gets another panel**, or an old layout is taken and the new panel gets the width that Qt likes.
+- **Raise `layout_version` (`XWin.qt.h`) when WED gets another panel or bar**, or an old layout is taken and the new panel gets the width that Qt likes.
 - Qt takes data that is cut off between two of its parts and then forgets panels; `SetPanelLayout` notices and restores the first layout.
 - **One rule for sizes, `XWinQtImpl::SizePanels`.** Each panel has the width and the share of the height that it was added with. The widest one counts for its side; who has no share gets what the
   others leave. Without a width it is the size hint of the panel. `AddPanel` and `ShowAsAtFirst` (used by `ShowAllPanels`, and for a layout that can't be read) apply it to the window as it is then, so

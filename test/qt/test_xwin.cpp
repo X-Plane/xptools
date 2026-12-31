@@ -19,6 +19,7 @@
 #include <QDockWidget>
 #include <QDrag>
 #include <QElapsedTimer>
+#include <QGridLayout>
 #include <QHelpEvent>
 #include <QLineEdit>
 #include <QLabel>
@@ -70,6 +71,7 @@ public:
 	void	Activate(void) override			{ sys << "activate"; }
 	void	ClickDown(int x, int y, int b) override
 	{
+		down_at = QPoint(x, y);
 		if (!on_down) { log << QString("down %1").arg(b); return; }
 		log << QString("down %1 begin").arg(b);
 		on_down();
@@ -102,7 +104,7 @@ public:
 		return 1;
 	}
 
-	QPoint	up_at;
+	QPoint	down_at, up_at;
 	long	last_vk = 0, last_flags = 0;
 
 	QWindow *	Window(void)	{ return mImpl->windowHandle(); }
@@ -140,11 +142,33 @@ static QStringList	List(std::initializer_list<const char *> l)
 
 #define COMPARE_LOG(LOG, ...)	QCOMPARE((LOG).join(" | "), List(__VA_ARGS__).join(" | "))		// shows both when it fails
 
+// What a window can have round its content, next to panels
+struct Tools {
+	QPointer<QWidget>	left, corner;
+	QPointer<QToolBar>	bar;
+
+	static QWidget *	Box(int width, int height)
+	{
+		QWidget * box = new QWidget;
+		box->setMinimumSize(width, height);
+		(new QGridLayout(box))->setContentsMargins(0, 0, 0, 0);
+		return box;
+	}
+	void	AddRound(XWin& w)		{ w.AddContentTools(left = Box(64, 0), corner = Box(60, 60)); }
+	void	AddBar(XWin& w)
+	{
+		bar = new QToolBar;
+		bar->addWidget(Box(10, 34));
+		w.AddTopBar("options", bar);
+	}
+};
+
 // With the panel "lib" at the left, added like in WED while the window is under construction
 class PanelWin : public TestWin {
 public:
-	PanelWin(int style = kStyle) : TestWin(style, 1, 800, 600)
+	PanelWin(int style = kStyle, std::function<void(XWin&)> before = nullptr) : TestWin(style, 1, 800, 600)
 	{
+		if (before) before(*this);
 		AddPanel("lib", "Library", xwin_panel_left, 200, widget = new QWidget);
 	}
 
@@ -3184,6 +3208,226 @@ private Q_SLOTS:
 		for (const char * id : { "a", "b" }) QVERIFY2(w.Dock(id)->geometry().bottom() < w.mImpl->height() && w.Dock(id)->height() > 50, QTest::toString(w.Dock(id)->geometry()));
 		w.Resize(800, 100);
 		QTRY_COMPARE(w.Client(), QSize(800, 200));
+	}
+
+	//-------------------------------------------------------------------------------------------------- widgets round the content
+
+	static QRect	ContentRect(XWin& w)
+	{
+		int at[4], width, height;
+		w.GetContentRect(at, width, height);
+		return QRect(QPoint(at[0], at[1]), QPoint(at[2] - 1, at[3] - 1));
+	}
+
+	void contentTools_data()
+	{
+		QTest::addColumn<int>("style");
+		QTest::newRow("visible") << kStyle;
+		QTest::newRow("hidden") << (int) xwin_style_resizable;
+	}
+	void contentTools()										// one beside the content takes its width from it, and all coordinates are still those of the content
+	{
+		QFETCH(int, style);
+		{
+			TestWin alone(style);							// without panels
+			Tools tools;
+			tools.AddRound(alone);
+			for (const QSize& size : { QSize(400, 300), QSize(500, 350) })
+			{
+				if (size.width() == 500) alone.Resize(500, 350);
+				int width, height;
+				alone.GetClientSize(&width, &height);
+				QCOMPARE(QSize(width, height), size);
+				alone.GetBounds(&width, &height);
+				QCOMPARE(QSize(width, height), size - QSize(64, 0));
+			}
+		}
+		Tools tools;
+		PanelWin w(style, [&](XWin& to) { tools.AddRound(to); }), plain(style);
+		XWinQtImpl * im = w.mImpl;
+		auto check = [&](const QSize& size)
+		{
+			QCOMPARE(w.Client(), size);
+			QCOMPARE(w.Bounds(), plain.Bounds() - QSize(64, 0));
+			QCOMPARE(w.Bounds(), im->content->size());
+			QCOMPARE(ContentRect(w), QRect(im->content->mapTo(im, QPoint(0, 0)), w.Bounds()));
+			QCOMPARE(ContentRect(w).topRight(), ContentRect(plain).topRight());
+			QCOMPARE(QRect(tools.left->mapTo(im, QPoint(0, 0)), tools.left->size()), QRect(ContentRect(plain).topLeft(), QSize(64, w.Bounds().height())));
+		};
+		check(QSize(800, 600));
+		plain.Resize(900, 650);
+		w.Resize(900, 650);
+		check(QSize(900, 650));
+		QVERIFY(w.Agrees());
+		w.SetVisible(true);
+		QVERIFY(w.Open());
+		check(QSize(900, 650));
+		QCOMPARE(im->focusWidget(), im->content);			// not QApplication's: the other window can be the active one
+
+		const QPoint middle = im->content->rect().center();
+		w.Press(Qt::LeftButton, Qt::NoModifier, ContentRect(w).center());
+		w.Release(Qt::LeftButton, ContentRect(w).center());
+		QCOMPARE(w.down_at, middle);
+		QCOMPARE(w.up_at, middle);
+		w.log.clear();
+		QTest::mouseClick(w.Window(), Qt::LeftButton, Qt::NoModifier, tools.left->mapTo(im, QPoint(60, 100)));
+		QVERIFY(w.log.filter("down").isEmpty());
+
+		tools.left->setMinimumWidth(90);					// it wants more
+		QTRY_COMPARE(w.Bounds(), plain.Bounds() - QSize(90, 0));
+		QTRY_VERIFY(w.Agrees());
+	}
+
+	void cornerIsOnTop()									// of the content, and stays in its corner
+	{
+		Tools tools;
+		PanelWin w(kStyle, [&](XWin& to) { tools.AddRound(to); });
+		QVERIFY(w.Open());
+		for (const QSize& size : { QSize(800, 600), QSize(950, 500) })
+		{
+			w.Resize(size.width(), size.height());
+			QTest::qWait(50);
+			const QRect corner(tools.corner->mapTo(w.mImpl, QPoint(0, 0)), tools.corner->size());
+			QCOMPARE(corner.size(), QSize(60, 60));
+			QCOMPARE(corner.topRight(), ContentRect(w).topRight());
+			w.log.clear();
+			QTest::mouseClick(w.Window(), Qt::LeftButton, Qt::NoModifier, corner.center());
+			QVERIFY(w.log.filter("down").isEmpty());
+			QTest::mouseClick(w.Window(), Qt::LeftButton, Qt::NoModifier, QPoint(corner.left() - 5, corner.center().y()));
+			QCOMPARE(w.log.count("down 0"), 1);
+			QCOMPARE(w.down_at, QPoint(w.Bounds().width() - 65, 29));
+		}
+	}
+
+	void topBar()											// above all, for good
+	{
+		Tools tools;
+		auto add = [&](XWin& to) { tools.AddBar(to); };
+		PanelWin w(kStyle, add), plain;
+		w.AddPanel("props", "Properties", xwin_panel_right, 150, new QWidget);
+		XWinQtImpl * im = w.mImpl;
+		QCOMPARE(w.Client(), QSize(800, 600));
+		QCOMPARE(w.Bounds().height(), 600 - tools.bar->sizeHint().height());
+		QVERIFY(w.Open());
+		QVERIFY(plain.Open());
+		auto is_on_top = [&]
+		{
+			const int below = tools.bar->geometry().bottom();
+			for (QToolBar * strip : im->strips) if (strip->y() <= below) return false;
+			return tools.bar->isVisible() && tools.bar->pos() == QPoint(0, 0) && tools.bar->width() == im->width() && w.Dock()->y() > below && w.Dock("props")->y() > below &&
+				   ContentRect(w).top() == below + 1 && w.Client() == QSize(800, 600);
+		};
+		QVERIFY(is_on_top());
+		QVERIFY(!tools.bar->isMovable() && !tools.bar->isFloatable() && !tools.bar->toggleViewAction()->isVisible());
+		QContextMenuEvent e(QContextMenuEvent::Mouse, QPoint(300, 10), tools.bar->mapToGlobal(QPoint(300, 10)));
+		QCoreApplication::sendEvent(tools.bar, &e);
+		QVERIFY(!QApplication::activePopupWidget());
+
+		w.Dock()->close();
+		const string layout = w.GetPanelLayout();
+		w.ShowAllPanels();
+		QVERIFY(w.Dock()->isVisible() && is_on_top());
+		QVERIFY(w.SetPanelLayout(layout));
+		QVERIFY(!w.Dock()->isVisible() && is_on_top());
+		w.ShowAllPanels();
+		for (const string& other : { plain.GetPanelLayout(), layout.substr(0, layout.size() / 2), string("nonsense") })		// of a window without it, and damaged ones
+		{
+			w.SetPanelLayout(other);
+			QTRY_VERIFY(is_on_top());
+		}
+		im->addToolBar(Qt::BottomToolBarArea, tools.bar);
+		const string below = w.GetPanelLayout();
+		w.ShowAllPanels();
+		QVERIFY(!w.SetPanelLayout(below));					// no user has made that
+		QVERIFY(is_on_top());
+	}
+
+	void panelsStillTakeRoom_data()		{ contentTools_data(); }
+	void panelsStillTakeRoom()
+	{
+		QFETCH(int, style);
+		Tools tools;
+		PanelWin w(style, [&](XWin& to) { tools.AddRound(to); tools.AddBar(to); });
+		if (style & xwin_style_visible) QVERIFY(w.Open());
+		const QSize before = w.Bounds();
+		const int line = w.mImpl->style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent, nullptr, w.mImpl);
+		w.Dock()->hide();
+		w.mImpl->PanelsChanged();
+		QCOMPARE(w.Bounds(), before + QSize(200 + line, 0));
+		QCOMPARE(w.Bounds(), w.mImpl->content->size());
+		w.ShowAllPanels();
+		QCOMPARE(w.Bounds(), before);
+	}
+
+	void leastHeightWithTools_data()
+	{
+		QTest::addColumn<bool>("first");
+		QTest::newRow("told first") << true;
+		QTest::newRow("told last") << false;
+	}
+	void leastHeightWithTools()								// The content keeps its own, also below a bar. What is beside it asks for none.
+	{
+		QFETCH(bool, first);
+		Tools tools;
+		PanelWin w(kStyle, [&](XWin& to)
+		{
+			if (first) to.SetMinContentSize(200, 200);
+			tools.AddRound(to);
+			tools.AddBar(to);
+			if (!first) to.SetMinContentSize(200, 200);
+			tools.left->setMinimumHeight(0);
+			tools.left->layout()->addItem(new QSpacerItem(64, 450));
+		});
+		QVERIFY(w.Open());
+		w.Resize(800, 100);
+		QTRY_COMPARE(w.Client(), QSize(800, 200 + tools.bar->sizeHint().height()));
+		QTRY_COMPARE(w.Bounds().height(), 200);
+		QCOMPARE(ContentRect(w).bottom(), w.mImpl->height() - 1);
+		QCOMPARE(tools.left->height(), 200);
+	}
+
+	void panelsMoveBesideTools_data()
+	{
+		QTest::addColumn<int>("width");
+		QTest::newRow("enough room") << 1200;
+		QTest::newRow("the map has its least width") << 800;
+	}
+	void panelsMoveBesideTools()							// with 64 more for the tools all widths are the same as without them
+	{
+		QFETCH(int, width);
+		if (QGuiApplication::primaryScreen()->availableGeometry().width() < width + 64) QSKIP("the screen is too narrow");
+		QList<int> widths[2];
+		for (int with_tools : { 0, 1 })
+		{
+			Tools tools;
+			TestWin w(kStyle, 1, width + 64 * with_tools, 600);
+			w.SetMinContentSize(200, 200);
+			if (with_tools) tools.AddRound(w);
+			w.AddPanel("lib", "Library", xwin_panel_left, 200, new QWidget);
+			w.AddPanel("a", "A", xwin_panel_right, 180, new QWidget);
+			w.AddPanel("b", "B", xwin_panel_right, 250, new QWidget, 0.5, nullptr, true);
+			XWinQtImpl * im = w.mImpl;
+			QVERIFY(w.Open());
+			QDockWidget * a = im->findChild<QDockWidget *>("a"), * b = im->findChild<QDockWidget *>("b");
+			auto note = [&]
+			{
+				QTRY_VERIFY_WITH_TIMEOUT(!im->moved, 20000);
+				for (const XWinQtImpl::Panel& p : im->panels) if (!p.dock->isFloating()) widths[with_tools] << p.dock->width();
+				widths[with_tools] << im->content->width();
+			};
+			im->splitDockWidget(a, b, Qt::Horizontal);
+			im->resizeDocks({ a, b }, { 300, 120 }, Qt::Horizontal);
+			QTest::qWait(50);
+			note();
+			b->setFloating(true);
+			note();
+			b->setFloating(false);							// beside "a" again, and it gets what it wants
+			note();
+			w.LeaveRoomForContent(xwin_panel_right, 0);
+			note();
+		}
+		QCOMPARE(widths[1], widths[0]);
+		QVERIFY2(width > 1000 || widths[0][10] == 200, qPrintable(QTest::toString(widths[0])));		// the content, after the third step
 	}
 
 	void stripCantBeHidden()

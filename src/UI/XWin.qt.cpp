@@ -1081,7 +1081,7 @@ void	XWin::Resize(int inWidth, int inHeight)
 	if (reshow && im->owner) im->ShowWindow();
 	im->size[0] = inWidth;				// a hidden window hears it from Qt only when it is shown
 	im->size[1] = inHeight;
-	if (!im->panels.empty() || im->has_widget) im->PanelsChanged();		// they take some of it, and a widget may need more
+	if (im->HasMoreThanContent() || im->has_widget) im->PanelsChanged();		// they take some of it, and a widget may need more
 	im->SendSize();						// callers place their panes right after this
 }
 
