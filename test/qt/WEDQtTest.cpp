@@ -28146,6 +28146,46 @@ private Q_SLOTS:
 			if (QFocusFrame * f = qobject_cast<QFocusFrame *>(w)) QVERIFY(f->widget() || !f->isVisible());
 	}
 
+	void frameIsNotForTheMouse_data()
+	{
+		QTest::addColumn<QString>("panel");
+		for (const char * panel : { "library", "hierarchy", "properties" }) QTest::newRow(panel) << panel;
+	}
+	void frameIsNotForTheMouse()							// Qt hides a panel to let it float, and gives the focus to another widget as if Tab had done it
+	{
+		QFETCH(QString, panel);
+		SetDefaultWindow(1200, 760);
+		Doc doc = NewDoc();
+		Library lib(doc);
+		Hierarchy tree(doc);
+		Properties p(doc);
+		Front(doc);
+		XWinQtImpl * im = ImplOf(doc.w);
+		QWidget * const framed[] = { lib.list, tree.list, p.mode, p.table };
+		QDockWidget * dock = im->findChild<QDockWidget *>(panel);
+		QWidget * list = p.table;
+		if (panel == "library")		list = lib.list;
+		if (panel == "hierarchy")	list = tree.list;
+		im->content->setFocus(Qt::MouseFocusReason);
+		list->setFocus(Qt::MouseFocusReason);
+		const Panels panels(doc);
+		const Mover mover{ panels };
+		for (int n = 0; n < 4; ++n)
+		{
+			mover.DoubleClick(dock);
+			QWidget * window = im;
+			if (dock->isFloating()) window = dock;
+			QTRY_VERIFY(HasFocus(window) || AskForFocus(window));
+			QTest::qWait(50);
+			QWidget * now = QApplication::focusWidget();
+			if (std::find(std::begin(framed), std::end(framed), now) == std::end(framed)) continue;
+			const QImage picture = Around(now);
+			SendFocus(now, QEvent::FocusOut, Qt::ActiveWindowFocusReason);
+			QVERIFY2(Around(now) == picture, qPrintable(QString("%1, round %2").arg(n).arg(now->metaObject()->className())));
+			SendFocus(now, QEvent::FocusIn, Qt::ActiveWindowFocusReason);
+		}
+	}
+
 	void modeIsTheMaps()									// the tabs and the map have the same mode, whoever changes it
 	{
 		KeepSettings keep;

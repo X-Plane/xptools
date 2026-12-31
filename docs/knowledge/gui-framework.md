@@ -624,6 +624,7 @@ from there to the document window.
   attribute, `drawFocusRing` draws it just outside of the `QFocusFrame`. `PE_FrameFocusRect` is empty there. Windows 11's style draws nothing for tabs, nor for a current row that isn't selected (read in the source, not seen). Fusion does for both.
   `WED_FrameKeyboardFocus` (`WED_DialogUtils.qt.h`) puts a `QFocusFrame` round such a widget while it has the focus from Tab, not from a click. After a switch to another window and back it is there again.
   On the Mac `QFocusFrame` is a child of the window and doesn't move to another one with a panel that floats or is docked. It needn't: Qt hides the panel for that, so the focus leaves it and the frame is deleted. Test: `frameGoesWithItsPanel`.
+  When Qt hides the widget with the focus, `focusNextPrevChild` gives it to the next one with the reason of the Tab key, also after a double click on a title. The helper hears in `focusChanged` that the one before is hidden, and shows no frame then. Test: `frameIsNotForTheMouse`.
   On the Mac with `QT_STYLE_OVERRIDE=fusion` no frame is seen, as `RingStyle` is for the Mac's style only.
 - Cut, Copy, Paste, Clear and Select All go to a focused `QLineEdit`, always. Undo and Redo from the menu go to it as long as it has something to
   undo, then to the document. The key Ctrl+Z never gets that far, as `QLineEdit` keeps it (by Qt's source also on the Mac, not tried). Other text widgets need an extension here.

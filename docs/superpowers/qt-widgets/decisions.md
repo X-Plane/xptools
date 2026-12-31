@@ -2299,4 +2299,5 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** the frame of 335 round both, on all systems.
 - **What users notice:** if a row or cell is selected, the frame is there as well as its colour. That is so in the library too (335).
 - **Not chosen:** no frame while a row or cell shows the focus. The helper would have to follow the selection, and the frame would come and go with the arrow keys. A selected row can also be out of view.
+- **Not after the mouse:** when a panel begins to float, Qt gives the focus to the next widget as if Tab had done it. After a double click on the hierarchy's title and one back, the table or the tabs had the frame. The helper leaves it out now, but the focus still goes there.
 - **Reverse:** the calls of `WED_FrameKeyboardFocus` in the constructors of `WED_HierarchyPanel` and `WED_PropertyPanel`.

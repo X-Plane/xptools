@@ -5,6 +5,7 @@
 #include "XWin.qt.h"
 
 #include <QAbstractItemView>
+#include <QApplication>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QEvent>
@@ -85,8 +86,18 @@ public:
 
 class KeyboardFocusFrame : public QObject {
 public:
-	KeyboardFocusFrame(QWidget * widget) : QObject(widget), mWidget(widget)	{ widget->installEventFilter(this); }
-	~KeyboardFocusFrame()													{ delete mFrame; }
+	KeyboardFocusFrame(QWidget * widget) : QObject(widget), mWidget(widget)
+	{
+		widget->installEventFilter(this);
+		// When Qt hides the widget with the focus, the next one gets it with the reason of the Tab key. So it is when a panel begins to float.
+		connect(qApp, &QApplication::focusChanged, this, [this](QWidget * before, QWidget * now)
+		{
+			if (now != mWidget || !before || before->isVisible()) return;
+			mByKeyboard = false;
+			delete mFrame;
+		});
+	}
+	~KeyboardFocusFrame()	{ delete mFrame; }
 protected:
 	bool	eventFilter(QObject * widget, QEvent * e) override
 	{
