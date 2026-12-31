@@ -425,7 +425,7 @@ static QPushButton *	Button(QWidget * dialog, const QString& text)
 }
 
 // All that change or read the clipboard. On Windows the parts have desktops of their own, but one clipboard, so TakePart gives all of these to the first part.
-static const QStringList kUseClipboard = { "aboutText", "editMenuInRename", "everyShortcutWithEmptySelection", "everyShortcutWithWrongSelection", "numbersAsTyped", "textFieldGetsEditCommands", "treeDeletes" };
+static const QStringList kUseClipboard = { "editMenuInRename", "everyShortcutWithEmptySelection", "everyShortcutWithWrongSelection", "numbersAsTyped", "textFieldGetsEditCommands", "treeDeletes" };
 
 // Fails a test that has changed it and isn't named there. Paste alone isn't seen.
 static void		CheckClipboard(bool begins)
@@ -15210,36 +15210,6 @@ private Q_SLOTS:
 		QVERIFY(ShownDialog() && ShownDialog() != about.data());
 		QTRY_VERIFY(!about);
 		QVERIFY(ShownDialog());
-	}
-
-	void aboutText()
-	{
-		gApplication->HandleCommand(gui_About);
-		QVERIFY(ShownDialog());
-		QLabel * text = ShownDialog()->findChild<QLabel *>("text");
-		QVERIFY(text);
-		const QImage before = text->grab().toImage();
-		QPalette colors = QApplication::palette();
-		colors.setColor(QPalette::Link, QColor(255, 0, 255));
-		QApplication::setPalette(colors);						// as when the desktop changes from light to dark
-		QCoreApplication::processEvents();
-		const QImage after = text->grab().toImage();
-		delete ShownDialog();
-		gApplication->HandleCommand(gui_About);					// a new one has the right colors anyway
-		text = ShownDialog() ? ShownDialog()->findChild<QLabel *>("text") : nullptr;
-		const QImage expected = text ? text->grab().toImage() : QImage();
-		QApplication::setPalette(QPalette());
-		QVERIFY(text);
-		QVERIFY(after != before && after == expected);
-
-		text->setFocus();
-		QKeyEvent copy(QEvent::ShortcutOverride, Qt::Key_C, Qt::ControlModifier);		// the Mac asks before its menu bar takes the key
-		copy.ignore();
-		QCoreApplication::sendEvent(text, &copy);
-		QVERIFY(copy.isAccepted());
-		text->setSelection(0, 11);
-		QTest::keyClick(text, Qt::Key_C, Qt::ControlModifier);
-		QCOMPARE(QGuiApplication::clipboard()->text(), QString("WorldEditor"));
 	}
 
 	void dialogGoesWithItsWindow()

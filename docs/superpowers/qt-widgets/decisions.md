@@ -570,8 +570,9 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Reason:** packages are shared between systems, and a zip with such a folder can't be unpacked properly on Windows. Packages that already have such a name still open.
 - **Reverse:** the check in `WED_StartWindow::RenamePackage`.
 
-## 57. The text of About is a small class of its own (2026-12-25, part 5, Task 5)
+## 57. Taken back: the text of About is a small class of its own (2026-12-25, part 5, Task 5)
 
+- **Taken back on 2026-12-31:** it is a plain `QLabel`. If the desktop changes between light and dark while About is open, its links keep their color until it is opened again. By Qt's source Cmd+C does nothing there on a Mac; the menu of the right button copies.
 - **Question:** after a change between light and dark, the links in About kept the color of before. And by Qt's source Cmd+C does nothing there on a Mac, as a `QLabel` doesn't tell the menu bar that
   it can copy.
 - **Options:** leave both; a `QTextBrowser`; a `QLabel` that sets its text again and accepts the key.
