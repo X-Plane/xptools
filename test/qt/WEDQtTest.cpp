@@ -20787,7 +20787,8 @@ private Q_SLOTS:
 		in.TypeSign("2");
 		QCOMPARE(NewSteps(doc, [&]
 		{
-			QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, QPoint(1, 1));
+			// Windows also gives the click to what is there: in the left corner that opens the menu File, at the right end the menu bar is empty
+			QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, QPoint(IBM ? doc.Window()->width() - 2 : 1, 1));
 			QVERIFY(in.IsClosed());
 		}), change);
 		QCOMPARE(stored(yellow), string("{@Y}CAB12"));
