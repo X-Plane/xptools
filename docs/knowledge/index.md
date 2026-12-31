@@ -98,7 +98,7 @@ Paths are relative to `src/`.
 ### Automation (MCP server)
 - Launching WED for agents (`--mcp`, `--prefs`, `--xsystem`), tools, JSON dump/fixture schema → [wed-mcp.md](wed-mcp.md)
 - Main-thread handoff and the "safe point"; one job at a time → [wed-mcp.md](wed-mcp.md#threading-and-the-safe-point)
-- Headless modals (`gPlatformModalHooks`) → [wed-mcp.md](wed-mcp.md#modals-are-answered-automatically-wed_mcpheadless)
+- Headless modals (`gPlatformModalHooks`) → [wed-mcp.md](wed-mcp.md#modals-are-answered-automatically-but-only-those-of-tools-wed_mcpheadless)
 - Command names ↔ enums (keep `WED_MCPCommandNames.cpp` in sync) → [wed-mcp.md](wed-mcp.md#commands-and-documents)
 - Save/reopen double precision, raw property items vs IPropertyObject → [wed-mcp.md](wed-mcp.md#the-json-schema-reads-raw-property-items-not-ipropertyobject)
 - Screenshots, synthetic mouse/key input, window vs GL coordinates → [wed-mcp.md](wed-mcp.md#screenshots-and-synthetic-input-wed_mcptoolsmap)
