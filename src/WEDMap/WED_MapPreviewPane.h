@@ -25,7 +25,6 @@
 #define WED_MapPreviewPane_H
 
 #include "CompGeomDefs3.h"
-#include "GUI_Button.h"
 #include "GUI_Commander.h"
 #include "GUI_Listener.h"
 #include "GUI_Pane.h"

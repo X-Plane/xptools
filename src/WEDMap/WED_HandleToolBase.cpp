@@ -23,6 +23,7 @@
 
 #include "WED_Airport.h"
 #include "WED_HandleToolBase.h"
+#include "GUI_Pane.h"
 #include "WED_MapZoomerNew.h"
 #include "WED_ToolUtils.h"
 #include "WED_Entity.h"

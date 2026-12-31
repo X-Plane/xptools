@@ -14,7 +14,7 @@ the correction signal an agent needs for the things it would otherwise get wrong
 ## Scope
 
 Covered: WED (`src/WED*`), the libraries WED and the command-line tools share (`GUI/`,
-`Interfaces/`, `Utils/`, `DSF/`, `Obj/`, `UI/`, `OGLE/`, `Network/`), DSFTool (DSF2Text,
+`Interfaces/`, `Utils/`, `DSF/`, `Obj/`, `UI/`, `Network/`), DSFTool (DSF2Text,
 `DSFTools/`), and DDSTool (`XPTools/DDSTool.cpp`).
 
 Out of scope: RenderFarm, MeshTool and the `XESCore/` GIS engine, `OneOffs/`, and vendored

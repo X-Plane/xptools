@@ -97,30 +97,3 @@ void	GUI_LineStipple(int factor, unsigned short pattern)
 {
 	glLineStipple(max(1, (int) lround(factor * sPixelScale)), pattern);
 }
-
-void	GUI_AverageToLogical(const vector<unsigned char>& inDevice, int w, int h, vector<unsigned char>& outLogical)
-{
-	const int dw = GUI_ToDevice(w);
-	const int dh = GUI_ToDevice(h);
-	outLogical.resize((size_t) w * h * 4);
-	unsigned char * dst = outLogical.data();
-	for (int y = 0; y < h; ++y)
-	{
-		const int y1 = min(GUI_ToDevice(y), dh - 1);
-		const int y2 = max(y1 + 1, GUI_ToDevice(y + 1));
-		for (int x = 0; x < w; ++x)
-		{
-			const int x1 = min(GUI_ToDevice(x), dw - 1);
-			const int x2 = max(x1 + 1, GUI_ToDevice(x + 1));
-			const int n = (x2 - x1) * (y2 - y1);
-			for (int c = 0; c < 4; ++c)
-			{
-				int sum = n / 2;
-				for (int sy = y1; sy < y2; ++sy)
-					for (int sx = x1; sx < x2; ++sx)
-						sum += inDevice[((size_t) sy * dw + sx) * 4 + c];
-				*dst++ = sum / n;
-			}
-		}
-	}
-}

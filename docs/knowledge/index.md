@@ -23,9 +23,9 @@ Paths are relative to `src/`.
 | WEDCore — app lifecycle, packages, library, resources, textures, prefs, enums | | [wed-core-services.md](wed-core-services.md) |
 | WEDCore — validation (`WED_Validate*`) | | [wed-validation.md](wed-validation.md) |
 | WEDEntities | 134 | [wed-entities.md](wed-entities.md) · base classes `WED_Thing`/`WED_Entity` in [wed-object-model.md](wed-object-model.md) |
-| WEDMap | 69 | [wed-map-and-tce.md](wed-map-and-tce.md) |
+| WEDMap | 67 | [wed-map-and-tce.md](wed-map-and-tce.md) |
 | WEDTCE | 14 | [wed-map-and-tce.md](wed-map-and-tce.md) |
-| WEDWindows — document window, start window, About, Preferences | 29 | [wed-ui-panes.md](wed-ui-panes.md) · the Qt dialogs in [gui-framework.md](gui-framework.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth) |
+| WEDWindows — document window, start window, About, Preferences | 23 | [wed-ui-panes.md](wed-ui-panes.md) · the Qt dialogs in [gui-framework.md](gui-framework.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth) |
 | WEDProperties — the properties panel and its table (`WED_PropertyPanel`, `WED_PropertyModel`, `WED_PropertyDelegate`, Qt), and the hierarchy panel (`WED_Hierarchy*`, Qt) | 12 | [wed-ui-panes.md](wed-ui-panes.md) |
 | WEDLibrary | 6 | [wed-ui-panes.md](wed-ui-panes.md) |
 | WEDImportExport | 30 | [wed-import-export.md](wed-import-export.md) |
@@ -41,9 +41,8 @@ Paths are relative to `src/`.
 | Directory | Files | Article |
 |---|---|---|
 | Interfaces | 13 | [wed-entities.md](wed-entities.md) (IGIS, IPropertyObject, …) · [wed-object-model.md](wed-object-model.md) (IResolver, IOperation) · [wed-core-services.md](wed-core-services.md) (ILibrarian, ITexMgr, IDocPrefs) |
-| GUI | 63 | [gui-framework.md](gui-framework.md) |
+| GUI | 41 | [gui-framework.md](gui-framework.md) |
 | UI (XWin window layer, on Qt) | 22 | [gui-framework.md](gui-framework.md) |
-| OGLE (text-edit engine) | 2 | [gui-framework.md](gui-framework.md) |
 | Utils — geometry, GIS math, libtess2 | 61 | [utils-geometry.md](utils-geometry.md) |
 | Utils — platform, files, asserts, zip | | [utils-platform-and-files.md](utils-platform-and-files.md) |
 | Utils — bitmaps, textures, DDS | | [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md) |
@@ -167,7 +166,7 @@ Paths are relative to `src/`.
 - Several objects in the properties → [wed-ui-panes.md](wed-ui-panes.md#properties-as-a-qt-model-wed_propertymodelqt)
 - Table of properties: its editors, and what it shares with the hierarchy (`WED_EditView`) → [wed-ui-panes.md](wed-ui-panes.md#table-of-properties-wed_propertydelegateqt)
 - Properties panel: when it is filled, map modes, texture editor under the table, `EndEdit` → [wed-ui-panes.md](wed-ui-panes.md#properties-panel-wed_propertypanel)
-- Taxi signs without a UI (`WED_SignModel.h`: code, widths, edits) → [wed-ui-panes.md](wed-ui-panes.md#cell-editors-sign-editor-line-and-road-selectors); their pictures and their editor (`WED_SignPicture`, `WED_SignWidget`) → [wed-ui-panes.md](wed-ui-panes.md#table-of-properties-wed_propertydelegateqt)
+- Taxi signs without a UI (`WED_SignModel.h`: code, widths, edits) → [wed-ui-panes.md](wed-ui-panes.md#taxi-signs-without-a-ui-wed_signmodelh); their pictures and their editor (`WED_SignPicture`, `WED_SignWidget`) → [wed-ui-panes.md](wed-ui-panes.md#table-of-properties-wed_propertydelegateqt)
 - Hierarchy as a Qt model: snapshot of IDs, search, lock and eye icons → [wed-ui-panes.md](wed-ui-panes.md#hierarchy-as-a-qt-model-wed_hierarchymodelqt)
 - Hierarchy panel: selection in both directions, what has no row, open folders and place after a change → [wed-ui-panes.md](wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel)
 - Library panel (`QTreeView`, its model, search) and its preview → [wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)
@@ -177,7 +176,6 @@ Paths are relative to `src/`.
 - Re-entrant event loops, timers firing inside handlers → [gui-framework.md](gui-framework.md#handlers-can-re-enter-the-event-loop-and-timers-fire-inside-them)
 - Window close / destroy → [gui-framework.md](gui-framework.md#closing-a-window)
 - `GUI_Destroyable` double delete → [gui-framework.md](gui-framework.md#gui_destroyable-batch-hazard)
-- Table cell edit lifetime → [gui-framework.md](gui-framework.md#table-editing-lifetime-gui_table--gui_texttable)
 - OpenGL state assumptions → [gui-framework.md](gui-framework.md#opengl-state-is-barely-managed)
 - HiDPI, logical vs device pixels, `GUI_PixelScale` → [gui-framework.md](gui-framework.md#hidpi-and-scaling)
 

@@ -2484,6 +2484,14 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **Not chosen:** saving a document without changes just for that, or asking. In a document with changes Ctrl+S stores all options. In one without changes it can be used only while something is being typed, so an option that was already entered with Return can't be stored alone, as before the port.
 - **Reverse:** `WED_Document::TryClose` would have to write the options into WED's own preferences, for all of them and not only the typed one.
 
+## 394. A click on a panel's title still gives the keyboard to its list (2026-12-31, part 10, task 10)
+
+- **Question:** the docks take the focus with a click on their title or an empty place in the panel, and hand it on to the list. Qt doesn't do that by itself. Can it go?
+- **Choice:** it stays. Without it such a click no longer enters what is half typed in an option of a tool: the text stays in its field, and the tool keeps the old value until the focus moves. Tried; `clickInLibraryEndsEdit` failed in
+  the rows "margin", "title" and "preview's title" on both systems. In `WEDQtTest` nothing else did.
+- **For the other side:** the typed text stays in its field with the keyboard, and `typedOptionIsUsed` passes without it, so a click into the map, a command or another tool enters it. If that is enough, it can go.
+- **Reverse:** take `dock->setFocusPolicy(Qt::ClickFocus)` out of `XWin::AddPanel`, `focusInEvent` out of `XWinQtDock` and the last lines out of `XWin::MousePanel`; commit f7a01e28d has all of it, with the tests but for those three rows.
+
 ## 401. The current tool's picture is drawn in the colors of a selection (2026-12-31, hands-on check on the Mac)
 
 - **Question:** the Mac's style draws a checked button like any other while its window isn't active. With the library in a window of its own, a click there left no sign of which tool is the current one. This replaces 375.

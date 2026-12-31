@@ -393,45 +393,6 @@ int	GUI_GetTextureResource(
 
 }
 
-int	GUI_GetImageResourceWidth(const char * in_resource)
-{
-	string r(in_resource);
-	TexResourceTable::iterator i = sTexes.find(r);
-	if (i != sTexes.end())
-		return i->second.metrics.real_width;
-
-	ImageInfo	im;
-	int			ret;
-
-	if (GUI_GetImageResource(in_resource, &im) == 0)
-	{
-		ret = im.width;
-		DestroyBitmap(&im);
-		return ret;
-	}
-	return 0;
-}
-
-int	GUI_GetImageResourceHeight(const char * in_resource)
-{
-	string r(in_resource);
-	TexResourceTable::iterator i = sTexes.find(r);
-	if (i != sTexes.end())
-		return i->second.metrics.real_height;
-
-	ImageInfo	im;
-	int			ret;
-
-	if (GUI_GetImageResource(in_resource, &im) == 0)
-	{
-		ret = im.height;
-		DestroyBitmap(&im);
-		return ret;
-	}
-	return 0;
-
-}
-
 int	GUI_GetImageResourceSize(const char * in_resource, int bounds[2])
 {
 	bounds[0] = bounds[1] = 0;
