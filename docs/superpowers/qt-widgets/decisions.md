@@ -2400,3 +2400,12 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** the option, or a row of a tool bar with it, can be hidden while the popup is open, for example when another tool is chosen. The popup closes then. What about the ticks?
 - **Choice:** they are written, from the event loop, as Qt saves a text field that is hidden. If the option is deleted right away, or disabled, nothing is written.
 - **Reverse:** `EndTyping(false)` in `WED_ToolOption::hideEvent`.
+
+## 346. WED ends the drag of a floating panel if Qt misses its end on the Mac (2026-12-31, hands-on check on the Mac)
+
+- **Question:** a floating panel dragged to the bottom of a column stayed floating, left a gap there, and the close of the document crashed. A plain program with Qt 6.12.1 does the same. The crash has to go; does the drag that doesn't end need something of our own?
+- **Cause:** the title belongs to the system, and the window falls behind the pointer once its lower edge has reached that of the screen (seen with synthetic input; it seems to be the system's resistance at edges). The pointer is then below the title when the button goes up, and Qt passes on only what happens on the title (`-[QNSWindow sendEvent:]`).
+- **Choice:** yes. The place is an ordinary one to drop a panel, and a slow drag misses the title more surely than a quick one. The panel gets the release that Qt would have sent, as soon as an event comes with no button down. Where the panel lands is Qt's.
+- **Not chosen:** titles drawn by Qt for floating panels, which would look foreign on the Mac.
+- **The crash** is prevented for itself, for a close, Restore Frames or a stored layout by a command while the button is down (`XWinQtImpl::EndPanelDrags`).
+- **Reverse:** `XWinQtDock::nativeEvent` with `mTitleHeld`, once Qt sends the release.

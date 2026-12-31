@@ -2209,6 +2209,31 @@ struct Mover {
 		QVERIFY(layout->plug(item));
 		Settle();
 	}
+	// Begins to drag a floating panel by its title, and doesn't let go. Sends what the system would. Not on Wayland, where Qt waits in a loop.
+	void	Hold(QDockWidget * dock, const QPoint& to) const
+	{
+		QMainWindowLayout * layout = static_cast<QMainWindowLayout *>(p.im->layout());
+		const QPoint at(40, 8), goal = p.im->mapToGlobal(to);
+		auto mouse = [&](QEvent::Type type, const QPoint& local, const QPoint& global, Qt::MouseButton button)
+		{
+			QMouseEvent e(type, local, global, button, Qt::LeftButton, Qt::NoModifier);
+			QCoreApplication::sendEvent(dock, &e);
+		};
+		if (APL || IBM)									// the title is the system's, and moves the window
+		{
+			const QPoint title(40, -8);
+			mouse(QEvent::NonClientAreaMouseButtonPress, title, dock->mapToGlobal(title), Qt::LeftButton);
+			QMoveEvent e(goal - title, dock->pos());
+			QCoreApplication::sendEvent(dock, &e);
+		}
+		else
+		{
+			const QPoint from = dock->mapToGlobal(at);
+			mouse(QEvent::MouseButtonPress, at, from, Qt::LeftButton);
+			mouse(QEvent::MouseMove, at + goal - from, goal, Qt::NoButton);
+		}
+		QVERIFY(dock->isFloating() && layout->savedState.isValid() && !layout->currentGapPos.isEmpty());
+	}
 	void	DoubleClick(QDockWidget * dock) const		// on its title. If it floats, that can be the system's
 	{
 		if (dock->isFloating())
@@ -16978,6 +17003,66 @@ private Q_SLOTS:
 		dock->show();
 		QTest::qWait(50);
 		VERIFY_PLACES(p.AllInside());
+	}
+
+	void closedInADrag_data()
+	{
+		QTest::addColumn<QString>("restore");
+		QTest::newRow("close") << "";
+		for (const char * how : { "Restore Frames", "stored layout" }) QTest::addRow("%s, close", how) << how;
+	}
+	void closedInADrag()									// a command can come while the user drags a panel, and Qt can miss the end of a drag
+	{
+		QFETCH(QString, restore);
+		if (QGuiApplication::platformName().startsWith("wayland")) QSKIP("a drag is a loop there, and a close waits for its end");
+		GUI_SetPrefString("qt", "document_panels", "");
+		Doc doc = NewDoc();
+		QPointer<XWinQtImpl> window;
+		{
+			const Panels p(doc);
+			const Mover user{ p };
+			window = p.im;
+			QTRY_VERIFY2(p.AtFirst(), qPrintable(p.Places()));
+			const string layout = doc.w->GetPanelLayout();
+			user.PressButton(p.preview);
+			QTRY_VERIFY(p.preview->isFloating());
+			user.Hold(p.preview, p.library->geometry().center());
+			if (QTest::currentTestFailed()) return;
+			if (!restore.isEmpty())
+			{
+				if (restore == "stored layout")	QVERIFY(doc.w->SetPanelLayout(layout));
+				else							doc.w->DispatchHandleCommand(wed_RestorePanes);
+				QTRY_VERIFY2(p.AtFirst(), qPrintable(p.Places()));
+			}
+		}
+		doc.d->Save();
+		CloseAll();
+		QTRY_VERIFY(!window);								// Qt's window goes later than WED's
+		Open(doc);
+		const Panels p(doc);
+		QTRY_VERIFY2(!restore.isEmpty() ? p.AtFirst() : p.preview->isFloating() && p.preview->isVisible() && p.library->height() > p.im->content->height() * 9 / 10, qPrintable(p.Places()));
+		doc.w->DispatchHandleCommand(wed_RestorePanes);
+		QTRY_VERIFY2(p.AtFirst(), qPrintable(p.Places()));
+	}
+
+	void dragEndsBesideTheTitle()							// the Mac holds a window back at the edges of the screen, so the button can go up below or above the title. Qt doesn't hear of that.
+	{
+#if !APL
+		QSKIP("only the Mac");
+#endif
+		GUI_SetPrefString("qt", "document_panels", "");
+		Doc doc = NewDoc();
+		const Panels p(doc);
+		const Mover user{ p };
+		QTRY_VERIFY2(p.AtFirst(), qPrintable(p.Places()));
+		user.PressButton(p.preview);
+		QTRY_VERIFY(p.preview->isFloating());
+		user.Hold(p.preview, p.library->geometry().center());
+		if (QTest::currentTestFailed()) return;
+		QWindowSystemInterface::handleNativeEvent(p.preview->windowHandle(), "NSEvent", nullptr, nullptr);		// any event, and no button is down
+		QTRY_VERIFY2(!p.preview->isFloating(), qPrintable(p.Places()));
+		user.Settle();
+		VERIFY_PLACES(p.im->tabifiedDockWidgets(p.library).contains(p.preview));		// where it was dropped
 	}
 
 	void dockedIntoTabs_data()
