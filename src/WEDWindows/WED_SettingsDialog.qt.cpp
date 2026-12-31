@@ -88,7 +88,7 @@ static QDialog *	MakeSettings(QWidget * parent)
 	QFormLayout * form = new QFormLayout;
 	form->addRow("Length units:", MakeChoice(gIsFeet, "meters", "Meters", "feet", "Feet"));
 	form->addRow("Info bar coordinates:", MakeChoice(gInfoDMS, "degrees", "DD.DDDDD", "dms", "DD MM SS"));
-	form->addRow("Font size of map and tables:", font_size);
+	form->addRow("Font size of map and previews:", font_size);
 	form->addRow("Tile server custom URL:", tile_url);
 	form->addRow("", MakeCheck(gOrthoExport, "ortho_dds", "Export orthophotos as .dds"));
 	form->addRow("", MakeCheck(gModeratorMode, "moderator", "Moderator mode, until WED quits"));

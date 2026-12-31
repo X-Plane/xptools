@@ -445,6 +445,8 @@
 2026-12-31 | fix | `WED_MapFrame`: on the Mac the options bar got higher with some tools if the text was enlarged, as `Strut` asked only a combo box and a text field; when Qt disables ">>" → wed-map-and-tce.md
 2026-12-31 | update | `Strut` in `WED_MapFrame` asks plain widgets; Qt's widget round a faded scroll bar takes clicks until the next posted events → wed-map-and-tce.md, gui-framework.md
 2026-12-31 | update | Why `Front` in `WEDQtTest` is slow on Wayland: Qt sleeps before each frame until KWin has taken the last one; it now draws one frame less → gui-framework.md, `docs/superpowers/qt-widgets/test-costs.md`
+2026-12-31 | update | User manual (`src/WEDDocs/index.markdown`): text for the panels, the tools and their settings, the properties, the sign editor and all menus with their keys; its new pictures are still to be made → no article
+2026-12-31 | update | Preferences: "Font size of map and previews", as tables have the system's font now; Align Airports and the name of a new airport → punch list; the manual says where new objects go
 2026-12-31 | update | WED's own tables, text fields, scrollbars, buttons, the text engine OGLE and the cell editors for signs, lines and roads are gone; what the articles said about them too → gui-framework.md, wed-ui-panes.md, wed-design-principles.md, wed-map-and-tce.md
 2026-12-31 | update | `GUI_Window::RequestCapture` and `GUI_AverageToLogical` are gone, only tests used them; those take `XWin::GrabWindow` now → wed-mcp.md
 2026-12-31 | fix | Texts that still spoke of the old toolbar, tables and text fields; `mapWithoutScroller` looks at the first frame on the screen again → wed-map-and-tce.md, gui-framework.md, punch list
