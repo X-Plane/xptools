@@ -113,7 +113,7 @@ public:
 			if (t == QEvent::Show && static_cast<QWindow *>(object)->type() == Qt::Popup)
 				QMetaObject::invokeMethod(qApp, &XWinQtImpl::LoseAnyGrab, Qt::QueuedConnection);	// not a tool tip. Not at once: commands that waited for it would run inside show
 		}
-		if (e->type() == QEvent::Resize)	// Qt lays out the panels before the window itself sees this
+		if (e->type() == QEvent::Resize)	// Qt lays out the panels before the window itself sees this. For a hidden window see ShowWindow
 			if (XWinQtImpl * w = dynamic_cast<XWinQtImpl *>(object)) w->as_shown = w->owner && !w->owner->HasUserLayout();
 		if (object != qApp) return false;
 		if (e->type() == QEvent::ApplicationStateChange)
@@ -221,6 +221,7 @@ static void	RenewSurface(QWindow * window)
 void	XWinQtImpl::ShowWindow(void)
 {
 	XWinQtKeep keep(this);
+	const bool untouched = !panels.empty() && !owner->HasUserLayout();		// now: show() can lay out the panels for another size before it sends the Resize
 	// Keeps a dialog in front of the window that it blocks
 	QWidget * parent = isModal() ? DialogParent() : nullptr;
 	if (parent && parent != this && !isVisible())
@@ -248,7 +249,7 @@ void	XWinQtImpl::ShowWindow(void)
 	}
 	if (owner)						// else they are gone with it
 		for (QDockWidget * dock : floating) dock->show();
-	if (owner && !panels.empty() && shown_layout.empty()) shown_layout = owner->GetPanelLayout();
+	if (owner && untouched) shown_layout = owner->GetPanelLayout();
 	raise();
 	activateWindow();
 	showing = false;
