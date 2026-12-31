@@ -13318,11 +13318,11 @@ private Q_SLOTS:
 		Doc doc = NewDoc();
 		string package;
 		doc.d->LookupPath(package);
-		const QDir dir(QString::fromStdString(package));
+		const QString folder = APL ? QFileInfo(QString::fromStdString(package)).canonicalFilePath() + "/" : QString::fromStdString(package);		// as the Mac's picker returns it
 		auto files = qScopeGuard([] { sFilesAnswer.clear(); });
 		for (auto [name, parts] : { std::pair("cmyk.jpg", 4), { "good.jpg", 3 } })
 		{
-			QFile file(dir.filePath(name));
+			QFile file(folder + name);
 			QVERIFY(file.open(QIODevice::WriteOnly) && file.write(Jpeg(parts, 64)) > 0);
 			sFilesAnswer << file.fileName();
 		}
@@ -16924,6 +16924,7 @@ private Q_SLOTS:
 	void maximizedBeforeQtKnows()							// Windows maximizes the window inside of Show(), but Qt gives it the new size only from the event loop. Until then nothing may resize it.
 	{
 		if (IBM) QSKIP("NOT TESTED: a made-up size reaches no widget here. The real one does it, see wideLayoutMaximizedLate");
+		if (APL) QSKIP("NOT TESTED: AppKit gives the window its real size inside of Show(), after the made-up one, and Qt's widget has it at once");
 		NEED_SCREEN(1750, 800);
 		GUI_SetPrefString("qt", "document_panels", "");
 		Doc doc = NewDoc();
@@ -26151,6 +26152,7 @@ private Q_SLOTS:
 	// It has a frame then, and Qt gives it the width that it had at the side
 	void floatingPropertiesShowAllTabs()
 	{
+		NEED_SCREEN(1400, 650);								// in a narrow window the panel leaves room for the map, and floats as narrow
 		SetDefaultWindow(1400, 800);
 		Doc doc = NewDoc();
 		FILL(doc);
@@ -28548,8 +28550,12 @@ private Q_SLOTS:
 				p.table->setCurrentIndex(p.Find(names[n], "Width"));
 				if (scrolled)
 				{
+					const auto cell = [&] { return p.table->visualRect(p.table->currentIndex()); };
+					const int below = p.table->visualRect(p.model->index(p.model->rowCount() - 1, 0)).bottom() - cell().bottom();
+					p.table->setMaximumHeight(p.table->height() - p.table->viewport()->height() + below);		// no more than the rows below it, in any window
+					QVERIFY(p.LayOut());
 					p.table->scrollToBottom();
-					QVERIFY(!p.table->viewport()->rect().contains(p.table->visualRect(p.table->currentIndex())));
+					QVERIFY(!p.table->viewport()->rect().intersects(cell()));
 				}
 				QCOMPARE(NewSteps(doc, [&]
 				{
