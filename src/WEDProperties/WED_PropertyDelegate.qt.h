@@ -75,7 +75,6 @@ bool		WED_EndCellEdit(QAbstractItemView * view, bool save);		// at once. false i
 bool		WED_IsReadableSign(const WED_PropertyCell& cell);			// a taxi sign that has its own editor. Others are edited as text.
 // The picture of the current cell once more, after Qt has drawn the cell. In the style of Windows 10 the frame has its left side in the picture.
 void		WED_PictureOverFrame(QPainter * painter, const QStyleOptionViewItem& drawn);		// with what initStyleOption has set
-QPixmap		WED_LinePicture(const set<int>& lines, int height, qreal scale);	// one beside the other. Null for none, and if one of them has no picture
 
 // A view of Qt whose editors write into the document. Such a write can show an alert, and so run an event loop.
 template<class View> class WED_EditView : public View {

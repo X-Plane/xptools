@@ -5,11 +5,13 @@
 #include <QBasicTimer>
 #include <QPixmap>
 #include <QWidget>
+#include <set>
 #include <string>
 
 class QButtonGroup;
 
 QPixmap		WED_SignPicture(const std::string& code, int height, qreal scale);	// front, and after a gap the back. Null if the code can't be read, or there is nothing on the sign
+QPixmap		WED_LinePicture(const std::set<int>& lines, int height, qreal scale);	// one beside the other. Null for none, and if one of them has no picture
 
 // An editor for a taxi sign: front and back to type in, the color for that, and everything that can be on a sign, to click on. Only the widget itself takes the
 // focus, none of its parts, so an event filter on it sees all keys first.

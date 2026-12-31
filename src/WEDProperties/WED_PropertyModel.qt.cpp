@@ -2,7 +2,6 @@
 #include "WED_Archive.h"
 #include "WED_DialogUtils.qt.h"
 #include "WED_EnumSystem.h"
-#include "WED_PropertyDelegate.qt.h"
 #include "WED_SignWidget.qt.h"
 #include "WED_Thing.h"
 #include "WED_ToolUtils.h"
