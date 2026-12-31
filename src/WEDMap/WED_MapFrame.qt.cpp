@@ -261,7 +261,7 @@ void	WED_MapFrame::SyncLater(void)
 
 void	WED_MapFrame::EndEdit(bool save)
 {
-	for (const Widgets::Option& o : vector<Widgets::Option>(mWidgets->options)) if (o.widget) o.widget->EndEdit(save);		// a copy: a tool can run an event loop when it gets a value
+	for (const Widgets::Option& o : vector<Widgets::Option>(mWidgets->options)) if (o.widget) o.widget->EndEdit(save);		// a copy, in case a tool runs an event loop when it gets a value, which it may not
 }
 
 bool	WED_MapFrame::HasTypedValue(void) const

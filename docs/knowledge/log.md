@@ -451,3 +451,4 @@
 2026-12-31 | fix | The options of a tool that is chosen while the row behind ">>" closes no longer stay hidden: that row closes without the animation → wed-map-and-tce.md
 2026-12-31 | fix | The buttons that tilt the map can be seen on any map in the Mac's dark look → wed-map-and-tce.md
 2026-12-31 | update | The current tool has the colors of a selection, also while its window isn't active (decision 401) → wed-map-and-tce.md
+2026-12-31 | fix | A tool may run no event loop when it gets a value: the note on `WED_ToolOption` said that it can → wed-map-and-tce.md
