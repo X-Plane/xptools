@@ -87,11 +87,6 @@ Priority: low, from source, 2026-12-29. DSFLib now makes sure that a DSF has all
 - A tile that can't be read stays in `mTerrains`, empty, and the user isn't told.
 See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#the-reader-checks-sizes-and-indices-before-the-first-callback).
 
-### DSFTool: the name of a raster in a DSF goes into a path
-From source, 2026-12-29: `DSF2Text_AddRaterData` writes `<outfile>.<name of the raster>.raw`, with the name as it is in the DSF. One with `/../` in it can write a `.raw` file in another folder.
-It should replace `/`, `\` and `:`.
-See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#dsftool-and-the-dsf2text-format-srcdsftools).
-
 ### text2dsf parsing gaps
 Never parses `END_SEGMENT_CURVED`; silently drops vertices whose coordinate count doesn't match the
 declared depth. `BEGIN_POLYGON` without a number of coordinates, which the readme allows, keeps the count of the polygon before.
@@ -138,11 +133,6 @@ See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md#paths-an
 Passes `MAP_FILE` without `MAP_SHARED`/`MAP_PRIVATE` (Linux rejects it), so every file is read
 whole instead of mapped.
 See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md#memfileutils-mapping-lifetime-termination).
-
-### `WED_GISEdge::RebuildCache` reads out of bounds
-Spatial pass loops `GetNumPoints()` (children + 2) but calls `GetNthChild(mm)` — OOB on road edges
-with shape points.
-See [wed-entities.md](knowledge/wed-entities.md#gis-classes-and-the-child-structure-each-one-assumes).
 
 ### Handle tools can leave a Drag/Copy operation open
 `WED_HandleToolBase::KillOperation` / `PreCommandNotification` don't close the op opened for
