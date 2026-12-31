@@ -1813,6 +1813,16 @@ private Q_SLOTS:
 		key();
 		QVERIFY(is_back());
 
+		// In the middle of a drag it does nothing: when the focus goes, the drag would end as if the button was up
+		QVERIFY(enter(tree));
+		const QPoint empty = tree->viewport()->mapTo(box->window(), tree->viewport()->rect().center());
+		TellTimeOnX11();
+		QTest::mousePress(box->window()->windowHandle(), Qt::LeftButton, Qt::NoModifier, empty);
+		key();
+		QCOMPARE(QApplication::focusWidget(), tree);
+		QTest::mouseRelease(box->window()->windowHandle(), Qt::LeftButton, Qt::NoModifier, empty);
+		QCOMPARE(QApplication::focusWidget(), tree);
+
 		search->setText("abc");
 		QVERIFY(enter(search));
 		key();

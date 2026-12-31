@@ -90,6 +90,7 @@ protected:
 			return;
 		}
 		if (e->isAutoRepeat() || !mImpl->owner) return;		// a held one has closed an editor, say
+		if (QGuiApplication::mouseButtons() != Qt::NoButton) return;		// a drag would end as if the button was up
 		QLineEdit * field = qobject_cast<QLineEdit *>(focusWidget());
 		if (field && field->isClearButtonEnabled() && !field->text().isEmpty())		// a search
 		{
