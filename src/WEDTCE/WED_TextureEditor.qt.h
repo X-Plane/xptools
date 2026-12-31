@@ -8,6 +8,7 @@
 class	IResolver;
 class	QButtonGroup;
 class	QLabel;
+class	QStackedWidget;
 class	WED_Archive;
 class	WED_TCELayer;
 class	WED_TCEToolNew;
@@ -34,9 +35,9 @@ private:
 	std::vector<std::unique_ptr<WED_TCELayer> >		mLayers;
 	std::vector<std::shared_ptr<WED_TCEToolNew> >	mTools;
 	WED_TCEToolNew *	mTool;								// the active one
-	std::vector<QWidget *>	mOptions;						// one for each tool
 	Canvas *		mCanvas;
 	QLabel *		mHint;									// over the canvas while there is no texture
+	QStackedWidget *	mOptions;							// one for each tool
 	QButtonGroup *	mButtons;
 };
 

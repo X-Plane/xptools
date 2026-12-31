@@ -17,6 +17,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMouseEvent>
+#include <QStackedWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <cmath>
@@ -199,7 +200,7 @@ private:
 };
 
 WED_TextureEditor::WED_TextureEditor(WED_Archive * archive, IResolver * resolver) :
-	mTool(nullptr), mCanvas(new Canvas(this)), mHint(new QLabel), mButtons(new QButtonGroup(this))
+	mTool(nullptr), mCanvas(new Canvas(this)), mHint(new QLabel), mOptions(new QStackedWidget), mButtons(new QButtonGroup(this))
 {
 	mTCE.reset(new Editor(resolver, mCanvas));
 	WED_TCE * tce = mTCE.get();
@@ -216,6 +217,7 @@ WED_TextureEditor::WED_TextureEditor(WED_Archive * archive, IResolver * resolver
 	QVBoxLayout * bar = new QVBoxLayout;						// the tools, and below them the option of the active one
 	bar->setContentsMargins(4, 4, 4, 4);
 	bar->addLayout(tools);
+	bar->addWidget(mOptions);
 	for (size_t n = 0; n < mTools.size(); ++n)
 	{
 		QToolButton * b = new QToolButton;
@@ -230,8 +232,7 @@ WED_TextureEditor::WED_TextureEditor(WED_Archive * archive, IResolver * resolver
 			EndDrag();
 			mCanvas->update();
 		};
-		mOptions.push_back(option);
-		bar->addWidget(option, 0, Qt::AlignLeft);
+		mOptions->addWidget(option);
 	}
 	tools->addStretch(1);
 
@@ -276,7 +277,7 @@ void	WED_TextureEditor::Detach(void)
 	EndDrag();
 	mTCE.reset();											// it is the listener
 	mTool = nullptr;
-	for (QWidget * option : mOptions) option->setEnabled(false);		// before its tool goes
+	mOptions->setEnabled(false);							// before the tools go
 	mTools.clear();
 	mLayers.clear();
 	mCanvas->update();
@@ -288,6 +289,6 @@ void	WED_TextureEditor::SetTool(int n)
 	if (!mTCE) return;
 	mTool = mTools[n].get();
 	mTCE->SetTool(mTool);
-	for (size_t o = 0; o < mOptions.size(); ++o) mOptions[o]->setVisible(int(o) == n);
+	mOptions->setCurrentIndex(n);
 	mCanvas->update();
 }
