@@ -2,6 +2,7 @@
 #include "WED_DialogUtils.qt.h"
 #include "WED_DocumentWindow.h"
 #include "WED_Globals.h"
+#include "WED_ToolOption.qt.h"
 #include "GUI_Fonts.h"
 #include "XQtApp.qt.h"
 
@@ -12,17 +13,27 @@
 #include <QHBoxLayout>
 #include <QLineEdit>
 #include <QOpenGLWidget>
+#include <QPointer>
 #include <QRadioButton>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
 // Each setting applies at once. WED_Document::WriteGlobalPrefs stores them when WED ends.
 
+static void	EndAllOptions(void)				// of tools, in all windows. As WED_DocumentWindow::EndAllEdits
+{
+	QList<QPointer<QWidget>> all;			// what follows from a new value can delete some
+	for (QWidget * w : QApplication::allWidgets()) all << w;
+	for (QWidget * w : all)
+		if (WED_ToolOption * option = dynamic_cast<WED_ToolOption *>(w)) option->EndEdit(true);
+}
+
 static void	RedrawAll(void)					// what WED draws itself, in all windows, and the tables, as they ask for their values when they draw
 {
 	for (QWidget * w : QApplication::allWidgets())
 		if (QOpenGLWidget * gl = qobject_cast<QOpenGLWidget *>(w))				gl->update();
 		else if (QAbstractItemView * view = qobject_cast<QAbstractItemView *>(w))	view->viewport()->update();
+		else if (WED_ToolOption * option = dynamic_cast<WED_ToolOption *>(w))		option->Sync();
 }
 
 // Two buttons in a widget of their own, as Qt lets only one button per parent be on
@@ -35,7 +46,11 @@ static QWidget *	MakeChoice(int& setting, const char * name0, const char * text0
 	(setting ? button1 : button0)->setChecked(true);
 	QObject::connect(button1, &QRadioButton::toggled, button1, [&setting](bool on)
 	{
-		if (&setting == &gIsFeet) WED_DocumentWindow::EndAllEdits();		// first, as the text in there is in the old unit
+		if (&setting == &gIsFeet)			// first, as the text in there is in the old unit
+		{
+			WED_DocumentWindow::EndAllEdits();
+			EndAllOptions();
+		}
 		setting = on;
 		RedrawAll();
 	});

@@ -420,3 +420,7 @@
 2026-12-31 | fix | An export also finds the old DSFs that WED 2.5.2 on Windows noted with backslashes → wed-import-export.md, decision 355
 2026-12-31 | fix | A picture that can't be used as an orthophoto gets a message → bitmap-texture-and-ddstool.md, decision 356
 2026-12-31 | update | Hierarchy and properties do without much that only improved on Qt: double clicks on lists, the picture of a drag, waiting for the release of a key, ticks beside the box, frames in pictures, long lists on the Mac, the bar of the texture editor, About, second buttons, places of editors → wed-ui-panes.md, gui-framework.md, wed-map-and-tce.md, decisions 57, 113, 132, 161, 162, 322
+2026-12-31 | update | `WED_ToolOption`: sets of several choices and signs have a button that opens the editor of the table in a popup → wed-map-and-tce.md, decisions 372 and 373
+2026-12-31 | fix | Preferences: a number that is being typed in a `WED_ToolOption` is written in its old unit before the unit changes, and label and value follow → wed-map-and-tce.md
+2026-12-31 | fix | The widget beside the content keeps its width beside a wide panel (`AddContentTools`, horizontal policy `Fixed`) → gui-framework.md
+2026-12-31 | fix | A panel at the bottom keeps the side of its button in the next window; no OpenGL widget calls WED's drawing inside Qt's layout code any more (`XWinQtCanvas::resizeEvent`) → gui-framework.md, decision 345

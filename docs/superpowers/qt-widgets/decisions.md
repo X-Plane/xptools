@@ -2376,3 +2376,24 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** JPEGs with four colours wrote past a buffer. Refuse or convert them?
 - **Choice:** refuse, as any other picture that WED can't read. Adding one as an orthophoto says so. libjpeg doesn't convert them to RGB, and programs disagree whether the values are inverted.
 - **Reverse:** `read_jpeg` in `BitmapUtils.cpp`.
+
+## 372. The option of a sign is another one when its code can't be read (2026-12-31, part 10, task 4)
+
+- **Question:** a code that the parser refuses is a text field, a readable one a button with a popup. The kind of the property is the same, so what happens when the value changes from one to the other, by typing or because a document brings another one?
+- **Choice:** `WED_ToolOption::Matches` says no, as for another kind, and whoever has the options makes a new one from the event loop. Until then the old one shows and writes the code as it is.
+- **Not chosen:** to change the control inside the option. It would be deleted while Qt still uses it, as it is the user's Return in it that makes the code readable.
+- **Reverse:** `Matches` returns `IsSame()`; then a button for a code that can't be read opens nothing.
+
+## 373. The popup of a tool option stays open if the tool changes (2026-12-31, part 10, task 4)
+
+- **Question:** a list closes if its entries change (371). Does the popup of a set?
+- **Choice:** no. In it the user may have ticked something already, which counts as typed: `Sync` leaves it alone. At the end the ticks go over the value that the tool has then, and what isn't in the popup stays.
+- **Not chosen:** to close it. That would lose the ticks, or write them at a moment that the user didn't choose.
+- **Whoever changes the tool on purpose** calls `EndEdit(true)` first, as for a field.
+- **Reverse:** compare the choices in `Sync`, and call `EndEdit`.
+
+## 374. What is ticked in a popup counts if its option is hidden (2026-12-31, part 10, task 4)
+
+- **Question:** the option, or a row of a tool bar with it, can be hidden while the popup is open, for example when another tool is chosen. The popup closes then. What about the ticks?
+- **Choice:** they are written, from the event loop, as Qt saves a text field that is hidden. If the option is deleted right away, or disabled, nothing is written.
+- **Reverse:** `EndTyping(false)` in `WED_ToolOption::hideEvent`.
