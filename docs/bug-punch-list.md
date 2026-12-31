@@ -572,6 +572,7 @@ Measured with 50 000 objects, 2026-12-27: a click, or anything else that redraws
 `DrawVisFor` and `DrawStrFor` (`src/WEDMap/WED_Map.cpp`) walk the whole tree for each layer that wants it, so three times, and half of the time is
 `dynamic_cast`. Culling only comes at each object. With Los Angeles from the Gateway (72 251 objects, 2026-12-31) selecting 22 386 of them takes
 0.43 to 0.50 s of CPU, all with the map, and 0.64 to 0.75 s in the WED with six tables.
+With the tool for taxi routes chosen, each command there also costs 6 to 8 ms for the options, as their lists of runways walk the whole airport (`WED_CreateEdgeTool::GetNthPropertyDict`). With any other tool it is below 0.3 ms.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md).
 
 ### ObjView and XGrinder have no release build that works

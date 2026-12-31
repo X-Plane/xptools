@@ -465,3 +465,4 @@
 2026-12-31 | fix | Quitting during an upload: an answer that is there already is read, so its scenery ID is stored or told; the alert doesn't repeat what the form has shown → decision 443
 2026-12-31 | fix | A tool may run no event loop when it gets a value: the note on `WED_ToolOption` said that it can → wed-map-and-tce.md
 2026-12-31 | fix | The view of the map stays the same with save, close and open, at every zoom; one of the whole world doubled its width each time. Prefs of older versions that are wider than the world show the world → wed-map-and-tce.md, decision 450, punch list
+2026-12-31 | fix | Repairs from the last review of the window layer and the panels: `DrawMenuBar`, `SwapBuffer` and `GetDesktop` are gone (the articles on the GUI still name the first two), variables set for Qt are taken back after the start, "wet" roads say "<no sidewalk>" (decision 470); what to look at when Qt is updated → `Building.md`

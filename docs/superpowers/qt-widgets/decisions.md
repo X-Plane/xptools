@@ -2622,3 +2622,9 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **Question:** `AcceptLoseFocus` and `AcceptFocusChain` go, as nothing overrides them. `LoseFocus` and `FocusChain` had a parameter only to pass them by. Keep it?
 - **Choice:** it goes too, or it would look as if it did something. A branch that still calls `FocusChain(1)` doesn't compile after a merge: write `FocusChain()`.
 - **Reverse:** `GUI_Commander.h` and its callers.
+
+## 470. A road without sidewalks says so in the list (2026-12-31, fixes after the last review)
+
+- **Question:** X-Plane's road files name such a type "local/wet" or "hwy_4/city/wet". The old selector showed "<no sidewalk>" for the last part, the new list showed the raw name. Which?
+- **Choice:** the explanation, in the list, in the table and in the option of the road tool: "local <no sidewalk>", "hwy_4/city <no sidewalk>". Only the text: the document keeps the number of the type.
+- **Reverse:** `RoadLabel` in `WED_PropertyEdit.cpp`.
