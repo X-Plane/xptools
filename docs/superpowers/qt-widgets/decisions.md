@@ -2621,3 +2621,24 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **Question:** `AcceptLoseFocus` and `AcceptFocusChain` go, as nothing overrides them. `LoseFocus` and `FocusChain` had a parameter only to pass them by. Keep it?
 - **Choice:** it goes too, or it would look as if it did something. A branch that still calls `FocusChain(1)` doesn't compile after a merge: write `FocusChain()`.
 - **Reverse:** `GUI_Commander.h` and its callers.
+
+## 460. The MCP server serves no request with an `Origin` (2026-12-31, part 11, repairs from review C)
+
+- **Question:** a web page from a server on this computer could use the MCP server. Ask for `Content-Type: application/json`, which a page can't send without asking first, or refuse each request with an `Origin`?
+- **Choice:** refuse each `Origin`. It is less code than before, and it also stops a page with DNS rebinding, which may send any `Content-Type`. Browsers send `Origin` with every POST, and GET and DELETE do nothing here.
+  Claude Code 2.1.358 and `wed_mcp.py` send none (looked at with a server that prints the headers). A check of `Host` would add nothing.
+- **Cost:** a client that runs in a browser gets 403.
+- **Reverse:** `origin_ok` in `WED_MCPServer.cpp`.
+
+## 461. The MCP server catches only what jsoncpp throws (2026-12-31, part 11, repairs from review C)
+
+- **Question:** a value of a wrong type in an argument ended WED. Catch that, or every `std::exception`?
+- **Choice:** only `Json::Exception`. A failed assert throws a `std::exception` too. After one nobody knows what state the document is in, and WED ends then in a menu command too.
+- **Reverse:** the `catch` in `WED_MCPServer::RunTool`.
+
+## 462. Tools that can write a file are never announced as read-only (2026-12-31, part 11, repairs from review C)
+
+- **Question:** `dump_document` and `capture_screenshot` write a file only with a `path`. MCP has one hint for a tool, none for a call.
+- **Choice:** not read-only, and destructive, as `export_apt`: a client that lets read-only tools run without asking would else let them replace any file. So a client can ask for each screenshot, too.
+  `validate` stays read-only. It writes only its report, always at the same place in the package.
+- **Reverse:** the two flags in `WED_MCP_RegisterDocTools` and `WED_MCP_RegisterMapTools`. Without the question for each picture: a tool of its own for writing the file.

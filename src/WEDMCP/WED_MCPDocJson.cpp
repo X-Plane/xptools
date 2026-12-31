@@ -122,7 +122,7 @@ static bool	json_to_value(WED_PropertyItem * item, const PropertyInfo_t& info, c
 	switch(info.prop_kind) {
 	case prop_Int:
 	case prop_RoadType:
-		if (!j.isIntegral() || j.isBool()) { err.message = "property " + key + " takes an integer"; return false; }
+		if (!j.isInt()) { err.message = "property " + key + " takes an integer of at most 32 bits"; return false; }
 		val.int_val = j.asInt();
 		return true;
 	case prop_Bool:

@@ -248,14 +248,7 @@ static void	capture_screenshot(WED_MCPCall& call, const Json::Value& args)
 
 	if (!path.empty())
 	{
-		FILE * f = fopen(path.c_str(), "wb");
-		if (!f || fwrite(png.data(), 1, png.size(), f) != png.size())
-		{
-			if (f) fclose(f);
-			call.Error("write_failed", "Could not write " + path);
-			return;
-		}
-		fclose(f);
+		if (!WED_MCP_WriteFile(call, path, png.data(), png.size())) return;
 		info["path"] = path;
 		info["bytes"] = (Json::UInt64) png.size();
 		call.Reply(info);
@@ -761,8 +754,8 @@ void	WED_MCP_RegisterMapTools(vector<WED_MCPTool>& tools)
 		R"({"type":"object","properties":{"doc":{"type":"string","description":"Package name; default: the active or only document."},)"
 		R"("window":{"type":"string","enum":["document","start"]},"region":{"type":"string","enum":["window","map","full"]},)"
 		R"("max_width":{"type":"integer","description":"Downscale (by whole factors) until at most this wide; 0 = full size."},)"
-		R"("path":{"type":"string","description":"Write the PNG here instead of returning it."}},"additionalProperties":false})",
-		true, false, capture_screenshot });
+		R"("path":{"type":"string","description":"Write the PNG here, replacing the file, instead of returning it."}},"additionalProperties":false})",
+		true, true, capture_screenshot });
 
 	tools.push_back({ "get_viewport",
 		"The map's visible area [west, south, east, north], where the map sits in the window (top-left pixels), window size and zoom.",

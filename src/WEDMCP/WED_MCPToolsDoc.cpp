@@ -105,14 +105,7 @@ static void	dump_document(WED_MCPCall& call, const Json::Value& args)
 	b["emitUTF8"] = true;
 	b["precision"] = 17;
 	string text = Json::writeString(b, r) + "\n";
-	FILE * f = fopen(path.c_str(), "wb");
-	if (!f || fwrite(text.data(), 1, text.size(), f) != text.size())
-	{
-		if (f) fclose(f);
-		call.Error("write_failed", "Could not write " + path);
-		return;
-	}
-	fclose(f);
+	if (!WED_MCP_WriteFile(call, path, text.data(), text.size())) return;
 	Json::Value ret;
 	ret["path"] = path;
 	ret["bytes"] = (Json::UInt64) text.size();
@@ -329,8 +322,8 @@ void	WED_MCP_RegisterDocTools(vector<WED_MCPTool>& tools)
 		R"("ids":{"type":"boolean","description":"Include object IDs (default true)."},)"
 		R"("geo":{"type":"boolean","description":"Add derived GIS class and lon/lat bounds per object."},)"
 		R"("file_precision":{"type":"boolean","description":"Round numbers to the precision earth.wed.xml stores, so dumps compare equal across save and reopen."},)"
-		R"("path":{"type":"string","description":"Write the dump to this file and return only its size."}},"additionalProperties":false})",
-		true, false, dump_document });
+		R"("path":{"type":"string","description":"Write the dump to this file, replacing it, and return only its size."}},"additionalProperties":false})",
+		true, true, dump_document });
 
 	tools.push_back({ "inject_fixture",
 		"Create objects from JSON in the dump_document format (without ids) as ONE undoable command, to set up a test. "

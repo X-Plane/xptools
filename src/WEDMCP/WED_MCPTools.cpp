@@ -101,11 +101,21 @@ bool	WED_MCP_GetInt(WED_MCPCall& call, const Json::Value& args, const char * key
 			call.Error("invalid_argument", string("missing required argument '") + key + "'");
 		return !required;
 	}
-	if (!args[key].isIntegral() || args[key].isBool())
+	if (!args[key].isInt())
 	{
-		call.Error("invalid_argument", string("argument '") + key + "' must be an integer");
+		call.Error("invalid_argument", string("argument '") + key + "' must be an integer of at most 32 bits");
 		return false;
 	}
 	out = args[key].asInt();
 	return true;
+}
+
+bool	WED_MCP_WriteFile(WED_MCPCall& call, const string& path, const void * data, size_t size)
+{
+	FILE * f = fopen(path.c_str(), "wb");
+	bool ok = f && fwrite(data, 1, size, f) == size;
+	if (f && fclose(f) != 0) ok = false;		// a full disk can show only here
+	if (!ok)
+		call.Error("write_failed", "Could not write all of " + path);
+	return ok;
 }
