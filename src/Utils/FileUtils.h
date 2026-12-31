@@ -162,8 +162,10 @@ FILE * FILE_open_temp(void);
 // Writes such a file, which has to be XML, over another one, which keeps its links and permissions. For folders where no new file can be made.
 // Until all of it is there, the other file begins with a 0 byte, so nothing reads it as XML. If it fails with started set, it stays so.
 int FILE_write_over(FILE * temp, const char * path, bool& started);
-// To a new file, as FILE_copy_file
-int FILE_copy_temp(FILE * temp, const char * new_path);
+// To a new file, as FILE_copy_file. permissions: a file to take them from, or NULL
+int FILE_copy_temp(FILE * temp, const char * new_path, const char * permissions);
+// Of the system, with a separator at the end. "" if there is none.
+string FILE_temp_folder(void);
 
 // For tests: called with each step of the functions above before it's done. If the result isn't 0, the step isn't done and fails with that error.
 // A hook that does the step itself and then returns an error is a network folder that has lost the answer.

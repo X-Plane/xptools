@@ -1862,7 +1862,7 @@ Decision 210 adds the file that WED may not replace.
 
 - **Question:** decisions 207 and 210 let WED write over the file. A crash in between left new bytes with old ones behind them. That is often valid XML, and opened as good without a word, with half of the old names.
 - **Choice:** first a 0 byte in the place of the first `<`, then the rest, then that `<`, each on the disk before the next. So the file is either complete, or WED can't read it and offers the backup.
-- **If writing fails,** the complete new version goes into `earth.wed.unsaved.xml` beside the file if that's possible, and the alert says where. Else only WED has it, and the alert says not to close it. (Until 2026-12-31 it then went into the system's folder for temporary files.) WED never deletes or replaces that one.
+- **If writing fails,** the complete new version goes into `earth.wed.unsaved.xml`, beside the file or else in the system's folder for temporary files, and the alert says where. WED never deletes or replaces that one.
 - **If the backup is the same file** (two names for one, on a disk with links), WED doesn't offer to write over it: that would cost both.
 - **Cost:** three waits for the disk instead of one.
 - **Reverse:** `FILE_write_over` in `FileUtils.cpp`, `WriteOverMainFile` in `WED_Document.cpp`.
