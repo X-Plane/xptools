@@ -413,7 +413,7 @@ static QWidget *	MakeTicks(QWidget * parent, const IPropertyObject * t, const WE
 	return editor;
 }
 
-static bool	IsReadableSign(const WED_PropertyCell& cell)		// others are edited as text
+bool	WED_IsReadableSign(const WED_PropertyCell& cell)
 {
 	return cell.info.prop_kind == prop_TaxiSign && sign_data().from_code(cell.val.string_val);
 }
@@ -429,7 +429,7 @@ QWidget *	WED_PropertyDelegate::MakeEditor(QWidget * parent, const IPropertyObje
 	case prop_String:
 		break;
 	case prop_TaxiSign:
-		if (IsReadableSign(cell))
+		if (WED_IsReadableSign(cell))
 		{
 			WED_PopupEditor * popup = new WED_PopupEditor(parent, new WED_SignWidget(parent));
 			popup->on_end = std::move(done);
@@ -636,9 +636,21 @@ void	WED_PropertyDelegate::initStyleOption(QStyleOptionViewItem * option, const 
 	if (has_picture) KeepColors(option->icon, picture);
 }
 
+void	WED_PictureOverFrame(QPainter * painter, const QStyleOptionViewItem& drawn)
+{
+	if (!(drawn.features & QStyleOptionViewItem::HasDecoration)) return;
+	drawn.icon.paint(painter, StyleOf(drawn)->subElementRect(QStyle::SE_ItemViewItemDecoration, &drawn, drawn.widget), drawn.decorationAlignment);
+}
+
 void	WED_PropertyDelegate::paint(QPainter * painter, const QStyleOptionViewItem& option, const QModelIndex& at) const
 {
 	QStyledItemDelegate::paint(painter, option, at);
+	if (option.state & QStyle::State_HasFocus)
+	{
+		QStyleOptionViewItem drawn(option);
+		initStyleOption(&drawn, at);
+		WED_PictureOverFrame(painter, drawn);
+	}
 	if (!HasList(at)) return;
 	const int margin = MarginOf(option), side = ArrowSide(option);
 	QStyleOption arrow(option);
@@ -782,7 +794,7 @@ static bool	HasField(const WED_PropertyCell& cell)			// a line of text to edit, 
 {
 	switch (cell.info.prop_kind) {
 	case prop_String: case prop_Int: case prop_Double:	return true;
-	case prop_TaxiSign:									return !IsReadableSign(cell);
+	case prop_TaxiSign:									return !WED_IsReadableSign(cell);
 	default:											return false;
 	}
 }
@@ -834,7 +846,7 @@ bool	WED_PropertyView::edit(const QModelIndex& at, EditTrigger trigger, QEvent *
 	if (trigger == EditKeyPressed && e && e->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(e)->isAutoRepeat()) return true;
 	WED_PropertyCell cell;
 	ModelOf(at)->GetCell(at, cell);
-	const bool sign = IsReadableSign(cell);
+	const bool sign = WED_IsReadableSign(cell);
 	const bool text = HasField(cell);
 	// It can also be from an input method. A field has to show a letter that is still being composed, the others wait for it.
 	if (!text && e && e->type() == QEvent::InputMethod && static_cast<QInputMethodEvent *>(e)->commitString().isEmpty()) return false;
@@ -864,8 +876,7 @@ void	WED_PropertyView::keyPressEvent(QKeyEvent * e)
 		WED_EditView::keyPressEvent(e);
 		return;
 	}
-	edit(currentIndex(), EditKeyPressed, e);
-	e->accept();
+	e->setAccepted(edit(currentIndex(), EditKeyPressed, e) || !XWin::IsSynthetic());		// an agent hears that nothing has opened
 }
 
 void	WED_PropertyView::AskForFile(const QModelIndex& at, bool all)

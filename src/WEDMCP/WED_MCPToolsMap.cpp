@@ -559,6 +559,37 @@ static bool	resolve_point(WED_MCPCall& call, WED_DocumentWindow * win, const Jso
 	return false;
 }
 
+// The events of a gesture, for the map as it is now
+static bool	make_script(WED_MCPCall& call, WED_DocumentWindow * win, const Json::Value& pts, const string& action, int steps, vector<synth_step>& script)
+{
+	vector<pair<int,int> > gl;
+	for(Json::ArrayIndex i = 0; i < pts.size(); ++i)
+	{
+		int x, y;
+		if (!resolve_point(call, win, pts[i], x, y)) return false;
+		gl.push_back(make_pair(x, y));
+	}
+
+	script.clear();
+	if (action == "move")
+	{
+		for(int i = 0; i < gl.size(); ++i)
+			script.push_back({ GUI_Window::synth_move, gl[i].first, gl[i].second });
+	}
+	else
+	{
+		script.push_back({ GUI_Window::synth_down, gl[0].first, gl[0].second });
+		// Drags are fed as several intermediate events per segment, like a real hand, so tools see real motion.
+		for(int i = 1; i < gl.size(); ++i)
+			for(int s = 1; s <= steps; ++s)
+				script.push_back({ GUI_Window::synth_drag,
+					gl[i-1].first + (gl[i].first - gl[i-1].first) * s / steps,
+					gl[i-1].second + (gl[i].second - gl[i-1].second) * s / steps });
+		script.push_back({ GUI_Window::synth_up, gl.back().first, gl.back().second });
+	}
+	return true;
+}
+
 static void	mouse(WED_MCPCall& call, const Json::Value& args)
 {
 	WED_Document * doc; WED_DocumentWindow * win; string package;
@@ -624,31 +655,8 @@ static void	mouse(WED_MCPCall& call, const Json::Value& args)
 			return;
 		}
 	}
-	vector<pair<int,int> > gl;
-	for(Json::ArrayIndex i = 0; i < pts.size(); ++i)
-	{
-		int x, y;
-		if (!resolve_point(call, win, pts[i], x, y)) return;
-		gl.push_back(make_pair(x, y));
-	}
-
 	vector<synth_step> script;
-	if (action == "move")
-	{
-		for(int i = 0; i < gl.size(); ++i)
-			script.push_back({ GUI_Window::synth_move, gl[i].first, gl[i].second });
-	}
-	else
-	{
-		script.push_back({ GUI_Window::synth_down, gl[0].first, gl[0].second });
-		// Drags are fed as several intermediate events per segment, like a real hand, so tools see real motion.
-		for(int i = 1; i < gl.size(); ++i)
-			for(int s = 1; s <= steps; ++s)
-				script.push_back({ GUI_Window::synth_drag,
-					gl[i-1].first + (gl[i].first - gl[i-1].first) * s / steps,
-					gl[i-1].second + (gl[i].second - gl[i-1].second) * s / steps });
-		script.push_back({ GUI_Window::synth_up, gl.back().first, gl.back().second });
-	}
+	if (!make_script(call, win, pts, action, steps, script)) return;		// an error before anything has happened
 
 	// One event per server tick, so each one is fully handled (and the map redraws) before the next - and the job
 	// holds the queue for the whole gesture, so nothing else runs mid-drag.
@@ -656,7 +664,7 @@ static void	mouse(WED_MCPCall& call, const Json::Value& args)
 	WED_MCPCall c(call);
 	std::shared_ptr<synth_gesture> gesture = std::make_shared<synth_gesture>(doc, win, button, flags);
 	const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-	WED_MCP_RunLater([c, script, next = 0, gesture, win, doc, package, limit]() mutable {
+	WED_MCP_RunLater([c, script, next = 0, gesture, win, doc, package, limit, pts, action, steps]() mutable {
 		if (!is_open(c, doc)) return true;
 		// Since the tool has begun, a person can have opened a menu or closed something that now asks to be saved. The gesture must not go on under that.
 		if (!next && XWin::IsBusy())
@@ -665,6 +673,7 @@ static void	mouse(WED_MCPCall& call, const Json::Value& args)
 			c.Error("busy", "A menu or dialog waits for the user, or the user drags something. Nothing was clicked. Wait and retry with the same arguments.");
 			return true;
 		}
+		if (!next && !make_script(c, win, pts, action, steps, script)) return true;		// again: the map can have moved meanwhile
 		gesture->Send(script[next++]);
 		if (next < script.size())
 			return false;

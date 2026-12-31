@@ -2242,8 +2242,9 @@ Decision 210 adds the file that WED may not replace.
 
 ## 320. A file without "world", "selection" or "choices" counts as damaged (2026-12-30, part 9, task 21)
 
-- **Question:** renaming the world with `set_properties` crashed WED. Can a user or a file get there too? A user can't: neither the table nor the hierarchy lets the world's name be edited. A file can, if somebody edited it by hand: WED crashed while it opened it.
+- **Question:** renaming the world with `set_properties` crashed WED. Can a user or a file get there too? A user can't: neither the table nor the hierarchy lets the world's name be edited. A file can, if somebody edited it by hand. Without the world or the selection WED crashed while it opened it. Without "choices" it could open, but crashed at Delete or a change of the airport.
 - **Choice:** `set_properties` refuses it, for the root and all of its children. `ReadXML` treats such a file as any other damaged one, so WED offers the backup and leaves the file alone.
+  A file without "choices" that opened before is refused too: by the code WED never writes one, and with the backup nothing is lost. Without a backup it has to be mended by hand.
 - **Not chosen:** to look for the world by its class. Then the file would open, but older WEDs would still crash on what we save.
 - **Reverse:** the three lines after `ReadFile` in `WED_Document::ReadXML`.
 
@@ -2252,6 +2253,13 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** the press comes a tick after the tool has begun. What if a person has opened a dialog or menu in between?
 - **Choice:** wait as long as something is busy, and after 10 seconds give up with `busy`, as for a tool that can't start. Without that limit the gesture would run at some later time, when the agent has long been told that it timed out.
 - **Reverse:** `limit` in `mouse` in `WED_MCPToolsMap.cpp`.
+
+## 322. The picture of a sign or line covers the frame of the current cell (2026-12-31, part 9, minors)
+
+- **Question:** in the style of Windows 10 the dotted frame of the current cell has its left side in the picture, as Qt takes picture and text together for it. All other styles put it beside the picture.
+- **Choice:** the delegates draw the picture once more over it. The rest of the frame stays.
+- **Not chosen:** no frame for these cells. After Ctrl and an arrow it is all that shows where the keyboard is. A margin in the picture would move all signs, in every style.
+- **Reverse:** `WED_PictureOverFrame` and its two callers.
 
 ## 330. A panel that the user docks into tabs is the front one (2026-12-31, hands-on check on the Mac)
 
@@ -2270,6 +2278,28 @@ Decision 210 adds the file that WED may not replace.
 - **Not chosen:** the height from before it left. That would have to be noted for longer than one move, as it has been beside the other one since then.
 - **If the one next to it is low,** both are: the properties below the preview get 5/9 of its height.
 - **Reverse:** `ShareHeight` and its two uses in `SettleMove`.
+
+## 340. The least height of a window counts the bar at the top, but not the tools beside the content (2026-12-31, part 10, task 1)
+
+- **Question:** the map needs 200 points of height. The bar takes some of the window's, and a column of tool buttons is higher than 200. How low can the window be made?
+- **Choice:** menu bar, top bar and 200 for the map. The tools get the height that the map has. If they asked for theirs, the window could not be made low any more, or Qt would let the middle end below its lower edge. In a window that low the last tools are cut off.
+- **A stored layout with the bar elsewhere than at the top** counts as damaged, as the user can't move it there: all is then as in a new window.
+- **Reverse:** `XWinQtImpl::SetLeastHeight`, and the line for `top_bar` in `XWin::SetPanelLayout`.
+
+## 341. In a small window the panels are measured against the map with its tools (2026-12-31, part 10, task 1)
+
+- **Question:** `LeaveRoomForContent` makes the panels at one side narrower if they are wider than the map. The tool buttons were drawn in the map's area, and will be 64 points of widgets beside it. Do they count?
+- **Choice:** yes, so the panels keep the widths that they have today. Without them, hierarchy and properties at 1366 points would get 370 instead of the 476 that the properties need (seen with a widget of 64 in WED's window), and the tabs of the properties would be cut.
+- **Reverse:** `centralWidget()` in `XWin::LeaveRoomForContent`; `content` there counts the map alone.
+
+## 345. The side of the button of a panel at the bottom is stored behind Qt's layout (2026-12-31, part 10, task 11)
+
+- **Question:** a panel above or below the map keeps its button in the strip at the side where it was docked last (16). Qt's layout knows nothing of that, so in the next window the button was at the side where the panel is at first. Where is the side stored?
+- **Options:** not at all; a pref of its own; two bars per side, which Qt would store; behind Qt's layout in the same text.
+- **Choice:** the last one: `|id` for each panel at the top or bottom that has its button at the right. Without one the text is as before, so stored layouts stay valid and `layout_version` doesn't change.
+- **A layout from before this change** with the hierarchy or the properties at the bottom shows their button at the left once, as no name means left. Only builds of this branch have written such ones.
+- **An older build of this branch** can't read a text with such a name, and starts with the first layout. No released WED has panels.
+- **Reverse:** the loops in `XWin::GetPanelLayout` and `XWin::SetPanelLayout`.
 
 ## 370. The list of a tool option writes whenever its choice changes, not only at `activated` (2026-12-31, part 10, task 3)
 

@@ -20,6 +20,7 @@
 #include <QOpenGLWidget>
 #include <QPainter>
 #include <QPointer>
+#include <QResizeEvent>
 #include <QScopedValueRollback>
 #include <QScreen>
 #include <QStyle>
@@ -252,6 +253,13 @@ void	XWinQtImpl::ShowWindow(void)
 		if (wayland && !isVisible() && p.dock->isFloating() && p.dock->isVisible()) { p.dock->hide(); floating << p.dock; }
 	if (wayland && !isVisible() && windowHandle()) RenewSurface(windowHandle());
 	show();
+	// Windows has maximized it by now, but Qt tells us only from the event loop. Until then, panels that need more width than the stored window has
+	// would make the maximized window that small (QWidget::setMinimumSize).
+	if (owner && isMaximized() && windowHandle()->size() != QWidget::size())
+	{
+		QResizeEvent known(windowHandle()->size(), QWidget::size());
+		QCoreApplication::sendEvent(windowHandle(), &known);
+	}
 	if (owner)						// else they are gone with it
 		for (QDockWidget * dock : floating) dock->show();
 	raise();
@@ -1081,7 +1089,7 @@ void	XWin::Resize(int inWidth, int inHeight)
 	if (reshow && im->owner) im->ShowWindow();
 	im->size[0] = inWidth;				// a hidden window hears it from Qt only when it is shown
 	im->size[1] = inHeight;
-	if (!im->panels.empty() || im->has_widget) im->PanelsChanged();		// they take some of it, and a widget may need more
+	if (im->HasMoreThanContent() || im->has_widget) im->PanelsChanged();		// they take some of it, and a widget may need more
 	im->SendSize();						// callers place their panes right after this
 }
 
