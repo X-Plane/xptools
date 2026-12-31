@@ -17,7 +17,6 @@
 #include "WED_TruckParkingLocation.h"
 #include "GUI_QtFocus.qt.h"
 #include "IDocPrefs.h"
-#include "IGIS.h"
 #include "IOperation.h"
 #include "ISelection.h"
 #include "XQtKeys.qt.h"
@@ -627,11 +626,8 @@ void	WED_HierarchyPanel::Toggle(int id, int column, bool all)
 {
 	WED_Thing * clicked = dynamic_cast<WED_Thing *>(mArchive->Fetch(id));
 	const char * property = WED_HierarchyModel::PropertyOf(column);
-	int n = clicked ? clicked->FindProperty(property) : -1;
-	if (n == -1) return;
-	PropertyVal_t val;
-	clicked->GetNthProperty(n, val);
-	const bool on = !val.int_val;
+	WED_PropertyCell cell;
+	if (!clicked || !WED_ReadProperty(clicked, property, cell)) return;
 	vector<WED_Thing *> things;
 	if (all)												// that are marked. What else the document has selected the user doesn't see.
 		for (int marked : mWidgets->model->GetIDs(mWidgets->list->selectionModel()->selection()))
@@ -639,18 +635,8 @@ void	WED_HierarchyPanel::Toggle(int id, int column, bool all)
 	if (things.empty()) things.push_back(clicked);
 
 	XWinQtKeep keep(XQt_WindowAround(mWidgets->box));
-	WED_Thing * started = nullptr;
-	for (WED_Thing * t : things)
-	{
-		if ((n = t->FindProperty(property)) == -1) continue;
-		const int wanted = on && !dynamic_cast<IGISPolygon *>(t->GetParent());	// the rings of a polygon must never be locked or hidden
-		t->GetNthProperty(n, val);
-		if (val.int_val == wanted) continue;
-		if (!started) (started = t)->StartCommand(string("Change ") + property);
-		val.int_val = wanted;
-		t->SetNthProperty(n, val);
-	}
-	if (started) started->CommitCommand();
+	cell.val.int_val = !cell.val.int_val;
+	WED_WriteProperty(things, property, cell.val);
 }
 
 static int	IsInAirport(ISelectable * what, void *)				// an airport itself isn't
