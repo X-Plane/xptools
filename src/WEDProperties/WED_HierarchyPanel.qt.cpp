@@ -110,12 +110,12 @@ protected:
 	}
 };
 
-// Qt's tree, except that a click on the lock or the eye selects nothing, and that the document hears of a selection only when the left button or the key goes
-// up: Qt selects at the press, and again with each move and each repeat.
+// Qt's tree, except that a click on the lock or the eye selects nothing, and that the document hears of a selection by the mouse only when the left button goes
+// up: Qt selects at the press, and again with each move.
 class HierarchyView : public WED_EditView<QTreeView> {
 public:
 
-	std::function<void(bool by_key)>	on_select;		// tells the document. After each gesture of the left button, also one that leaves the tree's own selection as it was. And after a key that has changed it.
+	std::function<void(void)>	on_select;		// tells the document. After each gesture of the left button, also one that leaves the tree's own selection as it was.
 	std::function<void(void)>	on_delete;		// what the document has selected. That is what is marked by then.
 
 	using QTreeView::scheduleDelayedItemsLayout;
@@ -135,13 +135,13 @@ public:
 	bool	DropsBelowRow(void) const	{ return dropIndicatorPosition() == BelowItem; }	// while the model is asked about a drop: at the lower edge of a row
 	bool	KeepsOthers(void) const		{ return mKeepOthers; }							// what is selected but can't be marked stays so
 	Qt::KeyboardModifiers	ClickModifiers(void) const	{ return mModifiers; }		// for a slot of clicked: QGuiApplication's are of the last event, and a question may have come in between
-	bool	Waits(void)					{ return (mHeld || mKeyHeld) && (mUntold = true); }		// for the release
+	bool	IsByKey(void) const			{ return mByKey; }								// what is selected now
+	bool	Waits(void)					{ return mHeld && (mUntold = true); }			// for the release
 	void	Settle(void)				// Does what the release would do, as that may never come: tells the document. What is marked is what the user sees.
 	{
-		const bool tell = mUntold || (mHeld && mSelects), key = mKeyHeld, by_key = key && !mHeld;
-		mHeld = mKeyHeld = mUntold = mSelects = false;
-		if (tell) on_select(by_key);
-		if (key) mKeepOthers = false;
+		const bool tell = mUntold || (mHeld && mSelects);
+		mHeld = mUntold = mSelects = false;
+		if (tell) on_select();
 	}
 
 protected:
@@ -207,17 +207,9 @@ protected:
 			if (!e->isAutoRepeat()) DeleteMarked();
 			return;
 		}
-		if (!mHeld)											// else it is part of what the mouse does
-		{
-			mKeyHeld = true;
-			mKeepOthers = e->modifiers() & Qt::ControlModifier;
-		}
+		XWinQtKeep keep(XQt_WindowAround(this));			// the document hears of it at once
+		QScopedValueRollback by_key(mByKey, !mHeld), others(mKeepOthers, mHeld ? mKeepOthers : e->modifiers().testFlag(Qt::ControlModifier));		// with the button down it is part of what the mouse does
 		QTreeView::keyPressEvent(e);
-	}
-	void	keyReleaseEvent(QKeyEvent * e) override
-	{
-		if (mKeyHeld && !e->isAutoRepeat()) Settle();
-		QTreeView::keyReleaseEvent(e);
 	}
 	void	contextMenuEvent(QContextMenuEvent * e) override
 	{
@@ -275,7 +267,6 @@ private:
 	void	Begin(QMouseEvent * e)
 	{
 		if (state() == DraggingState || state() == DragSelectingState) setState(NoState);	// The release before never came. A press on a triangle doesn't end that: Qt would drag from the old place, or not open the folder.
-		if (mKeyHeld) Settle();
 		// What counts is how it began: at its end Qt answers NoUpdate for a selection that was drawn
 		mOnIcon = IsOnIcon(e);
 		mKeepOthers = mOnIcon || e->modifiers() & Qt::ControlModifier;
@@ -294,7 +285,7 @@ private:
 	{
 		mKeepOthers = false;
 		Settle();
-		on_select(false);						// also if a shortcut has told the document already, but kept the others
+		on_select();							// also if a shortcut has told the document already, but kept the others
 	}
 	void	DeleteMarked(void)
 	{
@@ -310,7 +301,7 @@ private:
 	bool			mOnIcon = false;			// the last press was on one
 	bool			mKeepOthers = false;
 	bool			mHeld = false;				// the left button is down, by the last event of the mouse
-	bool			mKeyHeld = false;			// a key is down, and the button isn't
+	bool			mByKey = false;				// a key is at work, and the button isn't down
 	bool			mUntold = false;			// the tree's selection has changed since then, and the document doesn't know
 	mutable bool	mSelects = false;			// Qt has asked what this gesture selects. Not so for one on a folder's triangle.
 };
@@ -377,7 +368,7 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 
 	mWidgets->focus.reset(new GUI_QtFocus(parent, box));
 	QPointer<QObject> alive(mWidgets->focus.get());			// the view lives longer than we
-	list->on_select = [this, alive](bool by_key) { if (alive) Select(by_key); };
+	list->on_select = [this, alive] { if (alive) Select(false); };
 	list->on_delete = [alive, parent, list]
 	{
 		string name;
@@ -426,7 +417,7 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 	});
 	QObject::connect(list->selectionModel(), &QItemSelectionModel::selectionChanged, mWidgets->focus.get(), [this, list]
 	{
-		if (!mMarking && !list->Waits()) Select(false);
+		if (!mMarking && !list->Waits()) Select(list->IsByKey());
 	});
 	archive->AddListener(this);
 }

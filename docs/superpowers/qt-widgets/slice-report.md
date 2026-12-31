@@ -456,7 +456,7 @@ Keys and search:
 - After Delete the next row is the current one but isn't selected, so a second Delete does nothing.
 - **In a search only what is found can be selected** (131). The folders around it are listed in a paler color, open and close, but the key Delete, a drag or a lock for all marked objects leaves them and all else in them alone.
   The menus act on the document's selection: `Edit > Clear` also removes such a folder if it was selected before the search.
-- A held arrow key is one undo step, when it is let go (132). The map follows only then.
+- A held arrow key is one undo step. The map follows at each row (132, 280).
 - The search finds only what has a row (127), so not a line of which only some points have a marking. It opens all folders, and ends at what is selected (93).
 - Reverting a document also brings back which folders were closed (95).
 

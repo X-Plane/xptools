@@ -17730,14 +17730,11 @@ private Q_SLOTS:
 		Hierarchy tree(doc);
 		const QStringList one("Change Selection");
 		tree.Click("T0");
-		const set<string> before = tree.Selected();
 		QCOMPARE(NewSteps(doc, [&]
 		{
 			HoldKey(doc, Qt::Key_Down, 9);
-			QCOMPARE(tree.list->currentIndex().data().toString(), QString("T10"));
-			QCOMPARE(tree.Selected(), before);
-			SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
 			QVERIFY(tree.IsOnly("T10"));
+			SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
 		}), one);
 		QCOMPARE(NewSteps(doc, [&]							// several are added, in the same walk
 		{
@@ -17747,17 +17744,13 @@ private Q_SLOTS:
 		QCOMPARE(tree.Selected().size(), size_t(6));
 		QCOMPARE(tree.Marked(), tree.Selected());
 
-		// The release never comes, or another key comes first
+		// Another key comes before the release
 		tree.Click("T0");
-		QCOMPARE(NewSteps(doc, [&] { HoldKey(doc, Qt::Key_Down, 4); tree.search->setFocus(); }), one);
-		QVERIFY(tree.IsOnly("T5"));
-		SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
-		tree.list->setFocus();
-		QCOMPARE(NewSteps(doc, [&] { HoldKey(doc, Qt::Key_Down, 4); doc.Key(Qt::Key_Delete); }), QStringList("Clear"));		// the walk goes on until then
-		QVERIFY(!doc.Find("T10") && doc.Find("T5") && doc.Find("T9") && doc.Find("T11"));
+		QCOMPARE(NewSteps(doc, [&] { HoldKey(doc, Qt::Key_Down, 4); doc.Key(Qt::Key_Delete); }), QStringList("Clear"));
+		QVERIFY(!doc.Find("T5") && doc.Find("T4") && doc.Find("T6"));
 		SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
 
-		// What has no row stays if the key was pressed with Ctrl, also if that is let go first. The next key drops it.
+		// What has no row stays if the key was pressed with Ctrl. The next key drops it.
 		WED_Thing * node = doc.Find("Taxi")->GetNthChild(0)->GetNthChild(0);
 		ISelection * sel = WED_GetSelect(doc.d);
 		tree.Click("T0");

@@ -1342,8 +1342,9 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Look:** the color of the names at 60 %. Not Qt's color for disabled text: in KDE's dark theme that can hardly be read (contrast 2.6 to 1).
 - **Reverse:** `hit` in `WED_HierarchyModel.qt.cpp`.
 
-## 132. A held key makes one undo step, at its release (2026-12-28, part 8, final review)
+## 132. Taken back: a held key makes one undo step, at its release (2026-12-28, part 8, final review)
 
+- **Taken back on 2026-12-31:** each row that the key passes is told to the document at once, and `JoinWalk` (280) makes one step of them. It came after this decision.
 - **Question:** each row that an arrow key passes was a step "Change Selection", so a few seconds of a held key pushed all real edits out of the 100 steps that WED keeps. The old pane did the same.
 - **Choice:** as with the mouse (96): the tree marks, and the document hears of it once, when the key goes up, or at the next other key, a click, or when the tree loses the focus.
 - **Cost:** the map shows the new selection only at the release, also for a single press; that is some 0.1 s later.
