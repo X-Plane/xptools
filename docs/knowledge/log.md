@@ -403,3 +403,4 @@
 2026-12-31 | fix | The library's list has a current row when it gets the focus from the Tab key with nothing selected, as Qt does it → wed-ui-panes.md
 2026-12-31 | update | What a panel leaves goes to its neighbour, and heights after a drop are Qt's again; only properties beside another panel still get their width from the map → gui-framework.md, decisions 251 and 331
 2026-12-31 | fix | DSFTool gives the finest step for `HEIGHTS` if an overlay has only draped objects → dsf-library-and-dsftool.md, decision 230
+2026-12-31 | fix | A wrong `Content-Length` no longer ends WED: nothing is reserved for the announced size → wed-network-and-filecache.md

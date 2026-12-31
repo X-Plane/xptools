@@ -4152,6 +4152,19 @@ private Q_SLOTS:
 #endif
 	}
 
+	void downloadWithWrongSize()								// the server announces more than there is memory. That ended WED.
+	{
+#if HAS_GATEWAY
+		vector<char> data;
+		curl_http_get_file get(sGateway->Url() + "huge", &data);
+		QVERIFY(QTest::qWaitFor([&] { return get.is_done(); }, 20000));
+		QVERIFY(!get.is_ok());
+		QCOMPARE(get.get_error(), int(CURLE_PARTIAL_FILE));
+		get.get_error_data(data);
+		QCOMPARE(string(data.begin(), data.end()), string("not much"));
+#endif
+	}
+
 	void fakeGateway()
 	{
 #if HAS_GATEWAY
