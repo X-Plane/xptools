@@ -150,6 +150,10 @@ protected:
 		mSelects = true;
 		return mOnIcon ? QItemSelectionModel::NoUpdate : QTreeView::selectionCommand(at, e);
 	}
+	static bool	IsSecondButton(const QMouseEvent * e)			// while the left one is down. Qt would begin or end the gesture with it.
+	{
+		return e->button() != Qt::LeftButton && e->buttons() & Qt::LeftButton;
+	}
 	void	mousePressEvent(QMouseEvent * e) override
 	{
 		if (IsSecondButton(e)) return;

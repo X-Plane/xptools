@@ -22236,24 +22236,6 @@ private Q_SLOTS:
 			QTest::mouseClick(w, Qt::RightButton, Qt::NoModifier, box);
 		}), none);
 
-		// The right button while the left one is down. QTest forgets that one then.
-		auto right = [&](QEvent::Type type, Qt::MouseButtons down, const QPoint& at)
-		{
-			QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(w, at, w->mapToGlobal(at), down, Qt::RightButton, type);
-		};
-		t.table->setCurrentIndex(t.Find("Name", h));
-		QCOMPARE(NewSteps(doc, [&]
-		{
-			QTest::mousePress(w, Qt::LeftButton, Qt::NoModifier, box);
-			right(QEvent::MouseButtonPress, Qt::LeftButton | Qt::RightButton, box);
-			right(QEvent::MouseButtonRelease, Qt::LeftButton, box);
-			QCOMPARE(t.Current(), string("Name"));
-			QVERIFY(IsSet(hangar, "Locked"));
-			QTest::mouseRelease(w, Qt::LeftButton, Qt::NoModifier, box);
-		}), locked);
-		QVERIFY(!IsSet(hangar, "Locked"));
-		QCOMPARE(t.Current(), string("Locked"));
-
 		// The rings of a polygon stay as they are. Of what only a group above has the thing gets its own, as in the tree.
 		QCOMPARE(NewSteps(doc, [&]
 		{

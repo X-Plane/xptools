@@ -117,21 +117,13 @@ public:
 	}
 
 protected:
-
-	static bool	IsSecondButton(const QMouseEvent * e)			// while the left one is down. Qt would begin or end the gesture with it.
-	{
-		return e->button() != Qt::LeftButton && e->buttons() & Qt::LeftButton;
-	}
 	void	mousePressEvent(QMouseEvent * e) override
 	{
-		if (IsSecondButton(e)) return;
 		View::mousePressEvent(e);
 		if (!XQt_IsReleaseLost(this, e)) return;
 		QMouseEvent up(QEvent::MouseButtonRelease, e->position(), e->scenePosition(), e->globalPosition(), e->button(), Qt::NoButton, e->modifiers());
 		this->mouseReleaseEvent(&up);							// this press has ended an edit, and that showed an alert
 	}
-	void	mouseDoubleClickEvent(QMouseEvent * e) override		{ if (!IsSecondButton(e)) View::mouseDoubleClickEvent(e); }
-	void	mouseReleaseEvent(QMouseEvent * e) override			{ if (!IsSecondButton(e)) View::mouseReleaseEvent(e); }
 };
 
 // The table of properties: one for each row, and the selected objects as columns. The model doesn't tell it of new values: redraw it when the document says so.
