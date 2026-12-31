@@ -324,7 +324,7 @@ objects that are missing. It is a warning for each target (decision 225): WED re
   structs, and some entity methods depend on the target.
 - [wed-object-model.md](wed-object-model.md): `WED_Thing`/`sClass` identity, hierarchy
   walking, and the undo operation used when selecting.
-- [gui-framework.md](gui-framework.md#lists-that-sort-and-search-wed_searchtable-in-wed_searchtableqth): `WED_SearchTable` and `WED_DocDialog`, of which the list
+- [qt-window-layer.md](qt-window-layer.md#lists-that-sort-and-search-wed_searchtable-in-wed_searchtableqth): `WED_SearchTable` and `WED_DocDialog`, of which the list
   of problems is made.
 - [wed-map-and-tce.md](wed-map-and-tce.md): `WED_MapPane::ZoomShowSel`, and the map drawing
   of the debug overlay lines.

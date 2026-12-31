@@ -25,7 +25,7 @@ Paths are relative to `src/`.
 | WEDEntities | 134 | [wed-entities.md](wed-entities.md) · base classes `WED_Thing`/`WED_Entity` in [wed-object-model.md](wed-object-model.md) |
 | WEDMap | 67 | [wed-map-and-tce.md](wed-map-and-tce.md) |
 | WEDTCE | 14 | [wed-map-and-tce.md](wed-map-and-tce.md) |
-| WEDWindows — document window, start window, About, Preferences | 23 | [wed-ui-panes.md](wed-ui-panes.md) · the Qt dialogs in [gui-framework.md](gui-framework.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth) |
+| WEDWindows — document window, start window, About, Preferences | 23 | [wed-ui-panes.md](wed-ui-panes.md) · the Qt dialogs in [qt-window-layer.md](qt-window-layer.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth) |
 | WEDProperties — the properties panel and its table (`WED_PropertyPanel`, `WED_PropertyModel`, `WED_PropertyDelegate`, Qt), and the hierarchy panel (`WED_Hierarchy*`, Qt) | 12 | [wed-ui-panes.md](wed-ui-panes.md) |
 | WEDLibrary | 6 | [wed-ui-panes.md](wed-ui-panes.md) |
 | WEDImportExport | 30 | [wed-import-export.md](wed-import-export.md) |
@@ -177,24 +177,24 @@ Paths are relative to `src/`.
 - Window close / destroy → [gui-framework.md](gui-framework.md#closing-a-window)
 - `GUI_Destroyable` double delete → [gui-framework.md](gui-framework.md#gui_destroyable-batch-hazard)
 - OpenGL state assumptions → [gui-framework.md](gui-framework.md#opengl-state-is-barely-managed)
-- HiDPI, logical vs device pixels, `GUI_PixelScale` → [gui-framework.md](gui-framework.md#hidpi-and-scaling)
+- HiDPI, logical vs device pixels, `GUI_PixelScale` → [qt-window-layer.md](qt-window-layer.md#hidpi-and-scaling)
 
 ### Qt window layer (files `*.qt.cpp`)
 - Which Qt a Debug build uses → [utils-platform-and-files.md](utils-platform-and-files.md#build-flags-and-the-forced-include) · `Building.md`
-- Start-up, quitting, the shared GL context → [gui-framework.md](gui-framework.md#qt-start-up-xqtappqth)
-- Dock panels, the strip, tools beside the content and the top bar, their layout and `XWinQtImpl::layout_version`, `XWinQtCanvas`, client size against canvas size, `GUI_QtFocus`, keys in panels → [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth)
-- OpenGL windows, frames, event loops inside `GLDraw` → [gui-framework.md](gui-framework.md#qt-opengl-windows-xwinglqtcpp)
-- Windows made of Qt widgets (`XWin::SetWidget`) → [gui-framework.md](gui-framework.md#windows-made-of-qt-widgets-xwinsetwidget)
-- About, Preferences and other modeless `QDialog`s, commands under them → [gui-framework.md](gui-framework.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth)
-- Dialogs about one document, downloads in them, lists that sort and search → [gui-framework.md](gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download)
-- Timers, clipboard, drag and drop → [gui-framework.md](gui-framework.md#qt-timers-clipboard-and-drags-gui_timerqtcpp-gui_clipboardqtcpp-xwinqtcpp)
-- Keyboard mapping, live modifiers → [gui-framework.md](gui-framework.md#qt-keyboard-xqtkeysqth)
-- Menus and shortcuts, the Mac's app menu, popups → [gui-framework.md](gui-framework.md#qt-menus-xmenumodelh-xqtmenusqth)
-- File pickers and alerts → [gui-framework.md](gui-framework.md#qt-dialogs-utilsplatformutilsqtcpp)
-- XGrinder and ObjView → [gui-framework.md](gui-framework.md#xgrinder-and-objview-xwintoolsqtcpp)
-- What differs per platform → [gui-framework.md](gui-framework.md#platform-matrix-quick-reference)
+- Start-up, quitting, the shared GL context → [qt-window-layer.md](qt-window-layer.md#qt-start-up-xqtappqth)
+- Dock panels, the strip, tools beside the content and the top bar, their layout and `XWinQtImpl::layout_version`, `XWinQtCanvas`, client size against canvas size, `GUI_QtFocus`, keys in panels → [qt-window-layer.md](qt-window-layer.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth)
+- OpenGL windows, frames, event loops inside `GLDraw` → [qt-window-layer.md](qt-window-layer.md#qt-opengl-windows-xwinglqtcpp)
+- Windows made of Qt widgets (`XWin::SetWidget`) → [qt-window-layer.md](qt-window-layer.md#windows-made-of-qt-widgets-xwinsetwidget)
+- About, Preferences and other modeless `QDialog`s, commands under them → [qt-window-layer.md](qt-window-layer.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth)
+- Dialogs about one document, downloads in them, lists that sort and search → [qt-window-layer.md](qt-window-layer.md#dialogs-about-one-document-wed_docdialog-wed_download)
+- Timers, clipboard, drag and drop → [qt-window-layer.md](qt-window-layer.md#qt-timers-clipboard-and-drags-gui_timerqtcpp-gui_clipboardqtcpp-xwinqtcpp)
+- Keyboard mapping, live modifiers → [qt-window-layer.md](qt-window-layer.md#qt-keyboard-xqtkeysqth)
+- Menus and shortcuts, the Mac's app menu, popups → [qt-window-layer.md](qt-window-layer.md#qt-menus-xmenumodelh-xqtmenusqth)
+- File pickers and alerts → [qt-window-layer.md](qt-window-layer.md#qt-dialogs-utilsplatformutilsqtcpp)
+- XGrinder and ObjView → [qt-window-layer.md](qt-window-layer.md#xgrinder-and-objview-xwintoolsqtcpp)
+- What differs per platform → [qt-window-layer.md](qt-window-layer.md#platform-matrix-quick-reference)
 - Test programs `XWinQtTest` (platform layer) and `WEDQtTest` (WED): sources in `test/qt/`, how CI runs them in `.github/workflows/build_qt.yml`; all of `WEDQtTest` side by side with `test/qt/run_wed_tests.py` → [gui-framework.md](gui-framework.md)
-- AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer: how to build and run, what is left out → [gui-framework.md](gui-framework.md#sanitizers)
+- AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer: how to build and run, what is left out → [qt-tests.md](qt-tests.md#sanitizers)
 - Licence texts of the linked libraries: `scripts/list_linked_licenses.py`, `scripts/write_license_notices.py`, tests in `test/licenses/`
 
 ### Images and textures

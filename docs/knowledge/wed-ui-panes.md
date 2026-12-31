@@ -70,7 +70,7 @@ deliberately has no Delete-key shortcut (see the comment in `kEditMenu`). Delete
 caught in `WED_DocumentWindow::HandleKeyPress` instead, after `Map_KeyPress` gets first try, and
 re-dispatched as `gui_Clear` so that `PreCommandNotification` hooks still run. That is only for keys that WED's OpenGL area gets: with
 the focus in a Qt panel, Delete stays there. A `QLineEdit` in a panel does take Undo and Redo while it has something to undo; see
-[gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
+[qt-window-layer.md](qt-window-layer.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 
 ### A command that fires mid-drag would nest undo commands
 `WED_UndoMgr::StartCommand` asserts (and can "panic"-abort) when a command starts while another
@@ -190,7 +190,7 @@ The layout of the dock panels is per user, not per document: `XWin::GetPanelLayo
 written by the destructor if the user has changed it, so of those the document that closes last decides. Raise `XWinQtImpl::layout_version` in `XWin.qt.h` when WED gets other panels; stored layouts are then forgotten. View > Restore
 Frames (`wed_RestorePanes`) puts them back where they were added, with sizes for the window as it is now.
 
-**Sizes of the panels at first** (`XWin::AddPanel`, see [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth)):
+**Sizes of the panels at first** (`XWin::AddPanel`, see [qt-window-layer.md](qt-window-layer.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth)):
 - The right side is as wide as `WED_PropertyPanel::WantedWidth`: all seven tabs can be read, and the table has room for the names and two objects (`WED_PropertyView::sizeHint`). That includes the frame of a floating panel, as Qt gives a panel that is pulled off the width that it had at the side (test: `floatingPropertiesShowAllTabs`). Never a part of the window: a third of 5120 is no use. So `main_split2` has no say.
   A new document's window is made 1280 wide (`kDefaultDocSize`), so that all panels have room before it is maximized: Qt doesn't widen them later.
   The properties get the share of the height that `prop_split` has in the file, else half. The preview gets two fifths of its side.
@@ -231,7 +231,7 @@ and `wed_*` ids start at `GUI_APP_MENUS` (2000).
 
 On all platforms a pick or shortcut arrives as `GUI_Window::MenuPicked` and goes to that window's `DispatchHandleCommand`. Enable state, check
 mark and label come from `GUI_Window::MenuQuery` on the same window (the start window has its own, and both ask `GUI_Application::MenuQuery`), when a menu opens and again before a command runs. About, Preferences
-and Quit go to the app instead. See [gui-framework.md](gui-framework.md#qt-menus-xmenumodelh-xqtmenusqth).
+and Quit go to the app instead. See [qt-window-layer.md](qt-window-layer.md#qt-menus-xmenumodelh-xqtmenusqth).
 
 Dispatch starts at the focused leaf of that window's commander chain and walks up: `GUI_QtFocus` or the map → `WED_DocumentWindow` → `WED_Application`
 → `GUI_Application`. If the root's defer level is above 0, `DispatchHandleCommand` queues the
@@ -349,9 +349,9 @@ A column for each selected object, a row for each property that one of them has.
 - **Alt+Down and F4 close an open list without a choice.** Qt would pick what is marked in it, and `keyboardModifiers()` then has the Alt, so it went to all columns. The box filters the list's `ShortcutOverride` before Qt does, where it also drops repeats of Return, F4 and Alt+Down: they have opened the list, and would pick at once or close it.
   **At the `ShortcutOverride` it only accepts these keys, and closes at the key press,** as `WED_PopupEditor` does. On X11 and Windows an open popup gets all keys (`grabForPopup` in `qapplication.cpp`, `setKeyboardGrabEnabled` of the plugins). The Mac's plugin can't do that, and a Wayland compositor may leave the keyboard with the window too, so there the press can go to the window. If the list were gone by then, the box would get it and open
   the list again; a plain `QComboBox` does just that. By Qt's source, that is: on X11 and in KWin the press goes to the list (tried with real keys), and nobody has seen a list open again on any system. It hides the list's window itself, not with `hidePopup` (see above). Alt+Tab is then sent on to the box, so the delegate ends the edit also if a key had changed the closed box before. Tests: `listEdits`, the rows "to the window" and "blinks" (`Blinking`, the Mac's style hint).
-- **A list has at most 20 rows, a scroll bar, and is below or above its cell** (decision 250), except on the Mac, where it is a menu over the cell. On Linux that comes from `XQtStyle`, see [gui-framework.md](gui-framework.md#qt-start-up-xqtappqth).
+- **A list has at most 20 rows, a scroll bar, and is below or above its cell** (decision 250), except on the Mac, where it is a menu over the cell. On Linux that comes from `XQtStyle`, see [qt-window-layer.md](qt-window-layer.md#qt-start-up-xqtappqth).
   Such a list is only as wide as its box, so the box gives its view a minimum width for the longest name; the library's box of packs does the same. Tests: `longListsFit`, `shortListsShowAll`.
-- The list is there at once, as `XQt_Init` turns off `UI_AnimateCombo` for all boxes: see [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
+- The list is there at once, as `XQt_Init` turns off `UI_AnimateCombo` for all boxes: see [qt-window-layer.md](qt-window-layer.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 - If the window loses the keyboard while a list is open, list and box close and nothing is saved.
 - After a click the view passes a press on to the box in place of `showPopup`: only then does Qt know that the release or the second click of a double click isn't a choice.
 - A double click closes list and popup again, as with every box of Qt, and picks nothing (test: `lines`). An open popup gets all of the mouse, so a test must send the second press there (`PropertyTable::DoubleClick`); `QTest::mouseDClick` sends all to the window behind it.
@@ -364,7 +364,7 @@ A column for each selected object, a row for each property that one of them has.
 - **`WED_PopupEditor` is an editor that needs more room than a cell:** a clear widget over the cell, so the stored value shows through, which owns a `Qt::Popup` frame with the content. It knows no table.
   - The frame is a child of the editor, so Qt's delegate takes the popup's focus for that of the editor and doesn't end the edit. But Qt hides only the editor when it is done with it, not its windows, so `hideEvent` closes the popup.
   - Return, Enter, Tab and Escape close the popup and are then sent to the editor in the cell. So the delegate's `eventFilter` handles them as for a field: who gets the value, held keys, the next cell. Without a delegate they end the edit through `on_end`, and so do a click outside, Alt+Down and F4 in both cases.
-  - The Escape that closes an editor or a popup, here or in the hierarchy, goes no further. The next one gives the keyboard to the map: see [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
+  - The Escape that closes an editor or a popup, here or in the hierarchy, goes no further. The next one gives the keyboard to the map: see [qt-window-layer.md](qt-window-layer.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
   - `on_end` comes from the event loop. **It can't tell what ended the edit, so it never means "for all":** `keyboardModifiers()` would have the Alt of Alt+Tab, or the Ctrl of a click.
   - The popup keeps a press on its own cell and closes at the release. If it closed at the press, the table would get the release, take it for a click, and open it again.
   - On Wayland a program doesn't know where its window is. `_q_waylandPopupAnchorRect` and its likes tell the compositor where the cell is, and it puts the popup below or above. These are properties of Qt's Wayland plugin that aren't documented: look at `createPositioner` in `qwaylandxdgshell.cpp` at each new Qt. Without them the popup covers the cell at the lower edge of the screen, nothing worse.
@@ -458,7 +458,7 @@ A `QTreeView` over that model, in a dock panel above the properties. `FromPrefs`
   - **New rows close the editor.** So if a name is typed when a message tells of them, `ReceiveMessage` only notes it in `mMissed`, and `SaveAndCatchUp` saves the name from the event loop and then fills the tree: saving is a command, which can't begin in a message.
     If another command has begun meanwhile, its end does it, also if it is given up. If the thing is gone, there is nothing to save, and the tree is filled at once.
   - `Fill` closes the editor without saving. Qt then gives the focus to any other widget, so `Update` gives it back to the tree, but only if the editor still had it.
-- A click elsewhere can end an edit that shows an alert. Qt delivers the press only after that, and the release never comes. So `WED_EditView::mousePressEvent` asks `XQt_IsReleaseLost`, and ends the gesture at once; see [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
+- A click elsewhere can end an edit that shows an alert. Qt delivers the press only after that, and the release never comes. So `WED_EditView::mousePressEvent` asks `XQt_IsReleaseLost`, and ends the gesture at once; see [qt-window-layer.md](qt-window-layer.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 - **Lock and eye** (`Toggle`) come from `QTreeView::clicked`. Ctrl and Alt count as at the release, noted in `mouseReleaseEvent` (`ClickModifiers`): the click can end an edit that shows a question first, and `QGuiApplication::keyboardModifiers()` is then that of the question's last event. Qt sends no second one for a double click and would open or close the folder instead, so `mouseDoubleClickEvent` calls `mousePressEvent` on an icon.
 - **Delete and Backspace** (`DeleteMarked`) go through `gui_Clear` on the window, which works on the document's selection. So before that the document is told once more without what isn't marked, even if Ctrl had kept that (`SelectOnlyMarked`). If nothing is marked, nothing happens. With a modifier or as a repeat the keys do nothing: a `QLineEdit` ignores what it doesn't know, as Alt+Delete, and the event then goes on from the editor to the tree.
 - **The context menu** shows the view's own actions with `QMenu::popup`, so no event loop waits in it, and `XWin::IsBusy()` is false meanwhile. It is `XWinQtImpl::popup`, so that it closes with the window, and deletes itself. Qt places it for the menu key. Not while the left button is down: Qt sends the event although the press is ignored.

@@ -126,4 +126,4 @@ Anything else holding a `WED_Thing*` across a command boundary is a bug.
 - When platforms behave differently, **Linux is never the reference.**
 - If **Mac and Windows agree**, that's the correct behavior; make Linux match.
 - If **Mac and Windows disagree**, a human decides — flag it, don't pick one.
-- Platform differences are catalogued in [gui-framework.md](gui-framework.md#platform-matrix-quick-reference).
+- Platform differences are catalogued in [qt-window-layer.md](qt-window-layer.md#platform-matrix-quick-reference).

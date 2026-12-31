@@ -539,7 +539,7 @@ See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#two-we
 From Qt's source, 2026-12-25: if the number of toolbars in `qt/document_panels` (the global prefs, Qt's `saveState()` in Base64) is
 damaged, `QMainWindow::restoreState` counts up to it, which can take very long, when a document is opened. All platforms.
 Way out: delete the line with `document_panels` in the prefs file. Not solved in WED, as it would have to read Qt's private format.
-See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
+See [qt-window-layer.md](knowledge/qt-window-layer.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 
 ### Break Apart drops the facades of an `.agp` without a word
 From source, 2026-12-29: `replace_all_obj_in_agp` (`src/WEDWindows/WED_GroupCommands.cpp`) makes objects only, from the first tile. Facades (`FAC`, `FAC_WALLS`) and further tiles are gone after "Break Apart", and the alert
@@ -575,7 +575,7 @@ At a font DPI of 140 and more a combo box that is as wide as it asks for ends it
 Only with `QT_ENABLE_HIGHDPI_SCALING=0`. Otherwise Qt turns the DPI, `QT_FONT_DPI` too, into a scale, and styles always see 96.
 Cause: Fusion's `sizeFromContents` counts 14 pixels per 96 DPI for the arrow and its `subControlRect` takes 19. The rest that is fixed makes up for it at first. Fusion alone cuts the text there too, but by a few pixels and without the "…" of `XQtStyle`.
 Fix: a `sizeFromContents` in `XQtStyle` that makes combo boxes wide enough.
-See [gui-framework.md](knowledge/gui-framework.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth).
+See [qt-window-layer.md](knowledge/qt-window-layer.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth).
 
 ### Large documents: each redraw of the map walks all objects three times
 Measured with 50 000 objects, 2026-12-27: a click, or anything else that redraws the window, takes about 50 ms, of which 95 % is `WED_Map::Draw`.
@@ -590,7 +590,7 @@ See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md).
 failed, and before that the whole command line (`:325`), so a long error text or very long paths overwrite the memory behind
 it. From source, 2026-12-24; not reproduced. All platforms. Fix: `vsnprintf`, or a `std::string`.
 Priority not set; filed low.
-See [gui-framework.md](knowledge/gui-framework.md#xgrinder-and-objview-xwintoolsqtcpp).
+See [qt-window-layer.md](knowledge/qt-window-layer.md#xgrinder-and-objview-xwintoolsqtcpp).
 
 ### XGrinder: two converters with the same option names get every option twice
 `grind_file` (`src/XPTools/XGrinderShell.cpp:382-394`) collects the enabled options of all menus by token, not only those of

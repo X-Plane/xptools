@@ -81,7 +81,7 @@ ThreadSanitizer reported each result that was read.) Rules that follow from this
 - Don't touch any WED object, `gFileCache`, or GUI from curl callbacks. The worker only touches its own
   `curl_http_get_file`, the destination vector, and `gLogFile`.
 - Don't add locks around the buffer.
-- After a change here run the tests of the downloads with ThreadSanitizer: [gui-framework.md](gui-framework.md#sanitizers).
+- After a change here run the tests of the downloads with ThreadSanitizer: [qt-tests.md](qt-tests.md#sanitizers).
 
 There are **no callbacks to the main thread**. Every consumer polls.
 
@@ -192,7 +192,7 @@ Only `available`, `downloading` and `error` are handled consistently. **`cache_s
 differently by each caller**, so check it when you touch any of these:
 - **`WED_Download` handles all of them; use it for new dialogs.** The metadata update, the Gateway import and the upload do. It shows the reason and the countdown, and goes on asking, so the
   cache starts the next try. It takes "available" with an error text as a failure and doesn't ask again. After `error` *or* a first
-  answer of `cooling`, from an earlier failure, it calls `failed`. Each failure is in the log with its address. See [gui-framework.md](gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download).
+  answer of `cooling`, from an earlier failure, it calls `failed`. Each failure is in the log with its address. See [qt-window-layer.md](qt-window-layer.md#dialogs-about-one-document-wed_docdialog-wed_download).
 - `WED_SlippyMap` keeps one request in flight at a time (`m_cache_request`). On error it records
   `m_cache[res.out_path] = 0`, but `out_path` is `""` on error, so the failed tile isn't marked and gets
   requested again next frame. That request comes back as cooling, which the slippy map ignores, so it polls

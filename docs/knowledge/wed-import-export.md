@@ -393,7 +393,7 @@ WED instances can export in parallel.
 - [utils-platform-and-files.md](utils-platform-and-files.md) — the Windows `mkdtemp` shim for
   the temporary folder of an upload, `FILE_compress_dir`,
   `XObj8Write` for terrain OBJs, and `FILE_find_dsfs`.
-- [gui-framework.md](gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download) — the rules for the dialogs of the imports, the upload and the metadata update.
+- [qt-window-layer.md](qt-window-layer.md#dialogs-about-one-document-wed_docdialog-wed_download) — the rules for the dialogs of the imports, the upload and the metadata update.
 - [wed-map-and-tce.md](wed-map-and-tce.md) — `WED_AptImportDialog` holds
   the `WED_MapPane*` and calls `ZoomShowSel()` after importing. After a Gateway import `WED_DocumentWindow` does.
 - [wed-network-and-filecache.md](wed-network-and-filecache.md) — `gFileCache` domains used for the
