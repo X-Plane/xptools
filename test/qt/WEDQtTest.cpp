@@ -52,6 +52,7 @@
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QRadioButton>
+#include <QScrollArea>
 #include <QScrollBar>
 #include <QShortcut>
 #include <QSpinBox>
@@ -24888,6 +24889,31 @@ private Q_SLOTS:
 		QCOMPARE(f.clicked.back(), 0);
 	}
 
+	void chosenToolIsSeen()										// in a low window, also if a key has chosen it
+	{
+		vector<WED_MapFrame::Tool> more;
+		for (int n = 3; n < 30; ++n) more.push_back({ "Tool " + to_string(n), 0, nullptr });
+		FrameWindow f(more, 700, 300);
+		FRAME(f);
+		for (int n : { 28, 0, 29 })
+		{
+			const QToolButton * button = f.Button(f.tools[n].name);
+			if (n != 28) QVERIFY(button->visibleRegion().isEmpty());
+			f.Show(n);
+			QTRY_COMPARE(button->visibleRegion().boundingRect(), button->rect());
+		}
+		QToolButton * cut = f.Button(f.tools[14].name);				// half of it is in view: a double click must not reach another one
+		QScrollArea * grid = nullptr;
+		for (QWidget * w = cut; w && !grid; w = w->parentWidget()) grid = qobject_cast<QScrollArea *>(w);
+		QVERIFY(grid);
+		grid->verticalScrollBar()->setValue(cut->mapTo(grid->widget(), QPoint(0, cut->height() / 2)).y());
+		const QPoint mouse = cut->mapTo(f.im, QPoint(cut->width() / 2, cut->height() - 3));
+		QCOMPARE(f.im->childAt(mouse), cut);
+		f.Show(14);
+		QTRY_COMPARE(cut->visibleRegion().boundingRect(), cut->rect());
+		QCOMPARE(f.im->childAt(mouse), cut);
+	}
+
 	void toolIcons()
 	{
 		KeepLook keep;
@@ -25187,8 +25213,15 @@ private Q_SLOTS:
 		QTRY_VERIFY(!box->isVisible());
 	}
 
+	void optionsComeWhileMoreCloses_data()
+	{
+		QTest::addColumn<bool>("click");
+		QTest::newRow("the mouse is gone") << false;
+		QTest::newRow("a click on >>") << true;
+	}
 	void optionsComeWhileMoreCloses()							// another tool is chosen while something is typed in the second row, which closes then
 	{
+		QFETCH(bool, click);
 		FrameWindow f({}, 600, 400);
 		FRAME(f);
 		const int behind = f.ten.Add(prop_Int, "Behind");
@@ -25207,7 +25240,13 @@ private Q_SLOTS:
 		QTRY_VERIFY(field->hasFocus());
 		field->selectAll();
 		QTest::keyClick(f.im->windowHandle(), '4');
-		move(f.im->content);
+		if (click)
+		{
+			move(f.More());
+			f.Click(f.More());
+			QVERIFY(!f.More()->isChecked());
+		}
+		else move(f.im->content);
 		f.Show(1);
 		QCOMPARE(f.ten.all[behind].val.int_val, 4);
 		QCOMPARE(f.Options().size(), 1);
@@ -29787,6 +29826,43 @@ private Q_SLOTS:
 		QCOMPARE(points(), 0);
 		doc.Type("r");
 		QCOMPARE(tool(), string("Runway"));
+	}
+
+	void heldReturnGoesToTheMap_data()
+	{
+		QTest::addColumn<int>("key");
+		QTest::newRow("Return") << int(Qt::Key_Return);
+		QTest::newRow("Enter") << int(Qt::Key_Enter);
+	}
+	void heldReturnGoesToTheMap()							// from an option of the tool, with a shape that isn't finished
+	{
+		QFETCH(int, key);
+		SetDefaultWindow(1400, 800);
+		DefaultOptions defaults;
+		Doc doc = NewDoc();
+		FILL(doc);
+		ChooseTool(doc, "Taxiway");
+		if (QTest::currentTestFailed()) return;
+		WED_MapPane * pane = doc.w->GetMapPane();
+		const auto points = [&] { return dynamic_cast<IControlHandles *>(pane->GetNthTool(pane->GetCurrentTool()))->CountControlHandles(0) / 3; };
+		const QPoint c = ContentRect(ImplOf(doc.w)).center();
+		for (QPoint p : { c, c + QPoint(80, 0), c + QPoint(80, 60) }) QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, p);
+		QCOMPARE(points(), 3);
+		EditOption(doc, "Heading");
+		if (QTest::currentTestFailed()) return;
+		doc.Type("42");
+		const string before = doc.Content();
+		const auto press = [&](bool repeats) { qt_handleKeyEvent(doc.Window(), QEvent::KeyPress, Qt::Key(key), Qt::NoModifier, "\r", repeats); };
+		press(false);
+		QCOMPARE(OptionOf(doc, "Heading").double_val, 42.0);
+		QTRY_VERIFY(ImplOf(doc.w)->content->hasFocus());
+		for (int n = 0; n < 3; ++n) press(true);
+		QCOMPARE(points(), 3);
+		QVERIFY(doc.Content() == before);
+		QTest::keyRelease(doc.Window(), Qt::Key(key));
+		doc.Key(key);
+		QCOMPARE(points(), 0);
+		QVERIFY(doc.Content() != before);
 	}
 
 	void propertyPanelRefills()

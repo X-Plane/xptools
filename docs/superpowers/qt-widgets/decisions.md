@@ -2415,7 +2415,9 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 
 - **Question:** Qt closes the row when the mouse leaves the bar. With a half-typed name in it the next letters would go to the map and choose tools, and Backspace would delete the selected objects.
 - **Choice:** it stays open until the keyboard goes elsewhere, for example with Return, Escape or a click on the map. That also holds with the keyboard in an option of the first row: there is one simple rule for the bar.
+- **When the keyboard goes,** the row closes if the mouse isn't over the bar. Where that is, `QCursor::pos()` says too, as Qt on the Mac can miss that it has left.
 - **Left to Qt:** a click on ">>" closes the row, also while something is typed in it. The value is written then.
+- **Without Qt's animation,** whatever closes it: options that come while the row rolls up would stay hidden.
 - **Reverse:** `OptionsBar` in `WED_MapFrame.qt.cpp`, a `QToolBar` instead.
 
 ## 378. Escape in a panel is a key that nobody took, not a shortcut (2026-12-31, part 10, task 9)
@@ -2430,7 +2432,8 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 
 - **Question:** Escape in a panel gives the keyboard to the map while the key is still down. Its repeats would then reach the map's tool, and drop a shape that is half drawn.
 - **Choice:** the panel and the map ignore repeats of Escape. No tool has a use for them, as the first press already drops all.
-- **Reverse:** the line with `Key_Escape` in `XWinQtImpl::KeyEvent`, and `isAutoRepeat` in `XWinQtDock::keyPressEvent`.
+- **Return and Enter too,** on the map: from an option of a tool their repeats finished the shape, and Undo doesn't bring back a half-drawn one.
+- **Reverse:** the condition with `Key_Escape` in `XWinQtImpl::KeyEvent`, and `isAutoRepeat` in `XWinQtDock::keyPressEvent`.
 
 ## 380. What isn't a number in the prefs of a tool counts as before (2026-12-31, part 10, task 7)
 
