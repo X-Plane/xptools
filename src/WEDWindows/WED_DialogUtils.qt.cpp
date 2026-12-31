@@ -4,11 +4,8 @@
 #include "WED_Messages.h"
 #include "XWin.qt.h"
 
-#include <QAbstractItemView>
-#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QEvent>
-#include <QItemSelectionModel>
 #include <QPalette>
 #include <QPushButton>
 
@@ -34,35 +31,6 @@ void	WED_ShowDialog(QPointer<QDialog>& open, const std::function<QDialog *(QWidg
 WED_DocDialog::WED_DocDialog(QWidget * parent, WED_Document * doc) : QDialog(parent), mDoc(doc)
 {
 	mDoc->AddListener(this);
-}
-
-#if APL
-// There a list that is higher than the screen has arrows at its ends. Qt scrolls to the current row before they come and take room, so they can hide it (Qt 6.12).
-class ChoiceKeeper : public QObject {
-public:
-	ChoiceKeeper(QComboBox * box) : QObject(box), mView(box->view())
-	{
-		mView->window()->installEventFilter(this);
-		connect(mView->selectionModel(), &QItemSelectionModel::currentChanged, this, &ChoiceKeeper::ScrollLater);
-	}
-protected:
-	bool	eventFilter(QObject * list, QEvent * e) override
-	{
-		if (e->type() == QEvent::Show) ScrollLater();
-		return QObject::eventFilter(list, e);
-	}
-private:
-	void	ScrollLater(void)	{ QMetaObject::invokeMethod(mView, [view = mView] { view->scrollTo(view->currentIndex()); }, Qt::QueuedConnection); }
-
-	QAbstractItemView *	mView;
-};
-#endif
-
-void	WED_KeepChoiceInView(QComboBox * box)
-{
-#if APL
-	new ChoiceKeeper(box);
-#endif
 }
 
 void	WED_DocDialog::ReceiveMessage(GUI_Broadcaster *, intptr_t inMsg, intptr_t)

@@ -376,7 +376,7 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   - A combo box narrower than its text ends it in "…" (`CE_ComboBoxLabel`); Fusion only cuts it off. An editable one scrolls its text, as any field.
   - `XQtStyle` also answers 0 to `SH_ComboBox_Popup`, for all combo boxes (decision 250). With Fusion's 1 a list has all its rows and is as high as `availableGeometry`. On Wayland that is the whole screen, as no program is told about
     the desktop's panels, and KWin moves such a list up until it ends above the panel: the first rows are off the screen. With 0 `maxVisibleItems` counts (10, if the box says nothing else), as in the styles of Windows. The Mac's style answers 1, and there Qt knows about the Dock.
-    A list with more rows than the screen has room for has arrows at its ends there, and no scroll bar. Qt scrolls to the current row before they appear and take their room, which hid the chosen row as the list opened, or after Page Down (6.12). `WED_KeepChoiceInView` scrolls once more after that: call it for each combo box that can have a long list.
+    A list with more rows than the screen has room for has arrows at its ends there, and no scroll bar. Qt scrolls to the current row before they appear and take their room, so they can cover the chosen row as the list opens, or after Page Down (6.12). That is Qt's, and we leave it.
     A `QProxyStyle` without a base, as in the tests, is round plain Fusion and has the old list.
   - D-Bus is a static library, so the programs need no more from the system. Two Qt features are switched off in `conanfile.py`; it says why.
 - **The shared context may have no framebuffer.** On Linux (EGL, Wayland and X11) its offscreen surface has none, so drawing,

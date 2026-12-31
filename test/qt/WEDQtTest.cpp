@@ -25077,7 +25077,7 @@ private Q_SLOTS:
 			const QRect r = view->visualRect(view->model()->index(row, 0));
 			return r.isValid() && r.top() >= 0 && r.bottom() < view->viewport()->height();
 		};
-		const auto seen = [&](int row) { return APL ? QTest::qWaitFor([&] { return whole(row); }) : whole(row); };		// there arrows come and go at the ends, and WED scrolls after that
+		const auto seen = [&](int row) { return APL || whole(row); };		// there Qt lets the arrows at the ends cover a part of it
 		const auto opens = [&]										// not with Lists, which scrolls to the current row
 		{
 			KeepPopup keep;

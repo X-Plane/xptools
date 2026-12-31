@@ -287,7 +287,6 @@ static QWidget *	MakeChoices(QWidget * parent, const IPropertyObject * t, const 
 {
 	ChoiceBox * box = new ChoiceBox(parent, std::move(done));
 	box->setMaxVisibleItems(20);								// Qt has 10
-	WED_KeepChoiceInView(box);
 	WED_PropertyDelegate::SetChoices(box, t, cell);
 	return box;
 }
