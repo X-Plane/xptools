@@ -23,7 +23,7 @@ Paths are relative to `src/`.
 | WEDCore — app lifecycle, packages, library, resources, textures, prefs, enums | | [wed-core-services.md](wed-core-services.md) |
 | WEDCore — validation (`WED_Validate*`) | | [wed-validation.md](wed-validation.md) |
 | WEDEntities | 134 | [wed-entities.md](wed-entities.md) · base classes `WED_Thing`/`WED_Entity` in [wed-object-model.md](wed-object-model.md) |
-| WEDMap | 69 | [wed-map-and-tce.md](wed-map-and-tce.md) |
+| WEDMap | 71 | [wed-map-and-tce.md](wed-map-and-tce.md) |
 | WEDTCE | 14 | [wed-map-and-tce.md](wed-map-and-tce.md) |
 | WEDWindows — document window, start window, About, Preferences | 29 | [wed-ui-panes.md](wed-ui-panes.md) · the Qt dialogs in [gui-framework.md](gui-framework.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth) |
 | WEDProperties — the properties panel and its table (`WED_PropertyPanel`, `WED_PropertyModel`, `WED_PropertyDelegate`, Qt), and the hierarchy panel (`WED_Hierarchy*`, Qt) | 12 | [wed-ui-panes.md](wed-ui-panes.md) |
@@ -157,6 +157,7 @@ Paths are relative to `src/`.
 - Adding a map tool → [wed-map-and-tce.md](wed-map-and-tce.md#recipe-add-a-map-tool)
 - Texture coordinate editor → [wed-map-and-tce.md](wed-map-and-tce.md#wedtce-where-it-really-differs-from-wedmap); in Qt, and what ends its drags → [wed-map-and-tce.md](wed-map-and-tce.md#the-texture-editor-in-qt-wed_textureeditorqt)
 - Options of a tool as widgets (`WED_ToolOption`): when values are written, lifetime → [wed-map-and-tce.md](wed-map-and-tce.md#tool-options-as-widgets-wed_tooloptionqt)
+- Tool buttons, options bar and tilt buttons round the map (`WED_MapFrame`, not in the window yet) → [wed-map-and-tce.md](wed-map-and-tce.md#widgets-round-the-map-wed_mapframe)
 - Menu command dispatch / enable state → [wed-ui-panes.md](wed-ui-panes.md#command-travel-os-menu--handler)
 - Adding a menu command → [wed-ui-panes.md](wed-ui-panes.md#recipe-add-a-new-menu-command)
 - Hard-coded submenu indices → [wed-ui-panes.md](wed-ui-panes.md#submenus-are-attached-by-hard-coded-item-index)

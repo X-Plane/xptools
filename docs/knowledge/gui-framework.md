@@ -374,6 +374,7 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
     So has `QPlainTextEdit`, with square corners. (WED has no `QTextEdit`.) Its frame is a `PE_Frame`, as that of tables, trees, lists and scroll areas, which stay Fusion's: only the class of the widget tells them apart.
     Fusion has no highlight for a `PE_Frame` with the focus, so a text area keeps this frame while one types in it.
   - A combo box narrower than its text ends it in "…" (`CE_ComboBoxLabel`); Fusion only cuts it off. An editable one scrolls its text, as any field.
+  - The ">>" of a `QToolBar` is a dark picture of Qt's in light and dark, so `XQtStyle` draws it in `ButtonText` (`CE_ToolButtonLabel`). The one of a menu bar without room is still dark. The styles of Windows 11 and the Mac have pictures of their own, not looked at in the dark. Test: `moreOptionsInTheDark`.
   - `XQtStyle` also answers 0 to `SH_ComboBox_Popup`, for all combo boxes (decision 250). With Fusion's 1 a list has all its rows and is as high as `availableGeometry`. On Wayland that is the whole screen, as no program is told about
     the desktop's panels, and KWin moves such a list up until it ends above the panel: the first rows are off the screen. With 0 `maxVisibleItems` counts (10, if the box says nothing else), as in the styles of Windows. The Mac's style answers 1, and there Qt knows about the Dock.
     A list with more rows than the screen has room for has arrows at its ends there, and no scroll bar. Qt scrolls to the current row before they appear and take their room, so they can cover the chosen row as the list opens, or after Page Down (6.12). That is Qt's, and we leave it.
@@ -542,7 +543,7 @@ TSAN_OPTIONS=allocator_may_return_null=1:suppressions=$PWD/test/qt/tsan.supp:log
 A window that draws with OpenGL can have `QDockWidget`s round its content (`XWin::AddPanel`). Today only document windows have some: the
 library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)), the hierarchy ([wed-ui-panes.md](wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel)) and the properties.
 
-**Widgets that are no panels** (nothing in WED uses them yet): `XWin::AddContentTools` puts one beside the content and one over its top right corner, `XWin::AddTopBar` a `QToolBar` across the whole window. Call them before `AddPanel`.
+**Widgets that are no panels** (only `WED_MapFrame` uses them, which isn't in WED's window yet): `XWin::AddContentTools` puts one beside the content and one over its top right corner, `XWin::AddTopBar` a `QToolBar` across the whole window. Call them before `AddPanel`.
 - The central widget is then a box with a grid, and `XWinQtImpl::content` is in it. `content` is still the OpenGL widget, everywhere. **`content->geometry()` is its place in that box, not in the window**: take `mapTo` or `XWin::GetContentRect`.
 - The widget beside the content always has the width of its size hint, also beside a wide panel: `AddContentTools` makes its horizontal policy `Fixed`, so don't give it another one later, nor a `setMinimumWidth` below the hint, which undoes it. If the hint changes, the widget must
   call `updateGeometry` (test: `toolsKeepTheirWidth`).
