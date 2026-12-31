@@ -2241,6 +2241,7 @@ struct Blinking : QProxyStyle {
 
 // Notes the arrows and the cells that a view draws
 struct ArrowsAndCells : QProxyStyle {
+	using QProxyStyle::QProxyStyle;
 	mutable vector<QRect>					arrows;
 	mutable vector<QStyleOptionViewItem>	cells;
 	void	drawPrimitive(PrimitiveElement e, const QStyleOption * o, QPainter * p, const QWidget * w) const override
@@ -2255,6 +2256,38 @@ struct ArrowsAndCells : QProxyStyle {
 		QProxyStyle::drawControl(e, o, p, w);
 	}
 };
+// As the style of Windows 10 does it (QWindowsVistaStyle::subElementRect): the frame of the current cell has its left side in the picture, and comes after that
+struct FrameInPicture : ArrowsAndCells {
+	FrameInPicture() : ArrowsAndCells(QString("windows")) { }
+	QRect	subElementRect(SubElement e, const QStyleOption * o, const QWidget * w) const override
+	{
+		if (e != SE_ItemViewItemFocusRect) return QProxyStyle::subElementRect(e, o, w);
+		return QProxyStyle::subElementRect(SE_ItemViewItemText, o, w).united(QProxyStyle::subElementRect(SE_ItemViewItemDecoration, o, w)).adjusted(1, 0, -1, 0);
+	}
+};
+
+// Empty if the picture is in a cell dot for dot, at most 20 dots from its left edge. Else where it is most like it, and the first dot that isn't.
+static QString	NotInCell(const QPixmap& drawn, const QPixmap& picture)
+{
+	const QImage cell = drawn.toImage().convertToFormat(QImage::Format_RGB32), want = picture.toImage().convertToFormat(QImage::Format_RGB32);
+	int least = INT_MAX;
+	QString best = "no room for it";
+	for (int y = 0; y <= cell.height() - want.height(); ++y)
+		for (int x = 0; x < min(20, cell.width() - want.width() + 1); ++x)
+		{
+			int differ = 0;
+			QPoint first;
+			for (int v = 0; v < want.height(); ++v)
+				for (int h = 0; h < want.width(); ++h)
+					if (cell.pixel(x + h, y + v) != want.pixel(h, v) && !differ++) first = QPoint(h, v);
+			if (!differ) return QString();
+			if (differ >= least) continue;
+			least = differ;
+			best = QString("most alike at %1, %2, where %3 dots differ, first %4, %5: %6 instead of %7").arg(x).arg(y).arg(differ).arg(first.x()).arg(first.y())
+				.arg(cell.pixel(x + first.x(), y + first.y()), 0, 16).arg(want.pixel(first), 0, 16);
+		}
+	return QString("the cell is %1 x %2, the picture %3 x %4, %5").arg(cell.width()).arg(cell.height()).arg(want.width()).arg(want.height()).arg(best);
+}
 
 // Gives the keyboard to a window, or with null to another program
 static void	KeyboardTo(QWindow * to)
@@ -13894,8 +13927,9 @@ private Q_SLOTS:
 		};
 		gApplication->MenuPicked(doc.w, wed_ImportGateway);
 		QPointer<QDialog> dialog = ShownDialog();
-		QVERIFY(dialog && QTest::qWaitForWindowFocused(dialog));
+		QVERIFY(dialog);
 		QTRY_VERIFY_WITH_TIMEOUT(asked.contains("XGWF"), 30000);				// the list is read before, see ImportFromGateway
+		QVERIFY(dialog && QTest::qWaitForWindowFocused(dialog));
 		QPushButton * skip = Button(dialog, "Skip");
 		QVERIFY(skip && skip->isEnabled() && !Button(dialog, "Back")->isEnabled());
 		QTest::keyClick(dialog->windowHandle(), Qt::Key_Return);				// may have been meant for the page before
@@ -16667,9 +16701,46 @@ private Q_SLOTS:
 		OpenStored(doc, 300, 750, 200, 375, nullptr, true);
 		if (QTest::currentTestFailed()) return;
 		const Panels p(doc);
-		QTRY_VERIFY2(p.im->isMaximized() && p.im->width() >= p.im->screen()->availableGeometry().width() - 2, qPrintable(p.Places()));
+		const auto sizes = [&] { return QString("the window is %1 wide, for the system %2, the screen %3. ").arg(p.im->width()).arg(p.im->windowHandle()->width()).arg(p.im->screen()->availableGeometry().width()) + p.Places(); };
+		QTRY_VERIFY2(p.im->isMaximized() && p.im->width() >= p.im->screen()->availableGeometry().width() - 2, qPrintable(sizes()));
 		QTest::qWait(100);
 		VERIFY_PLACES(p.AllInside() && p.properties->width() == width);
+	}
+
+	void maximizedBeforeQtKnows()							// Windows maximizes the window inside of Show(), but Qt gives it the new size only from the event loop. Until then nothing may resize it.
+	{
+		if (IBM) QSKIP("NOT TESTED: a made-up size reaches no widget here. The real one does it, see wideLayoutMaximizedLate");
+		NEED_SCREEN(1750, 800);
+		GUI_SetPrefString("qt", "document_panels", "");
+		Doc doc = NewDoc();
+		doc.d->Save();
+		const string file = doc.File();
+		CloseAll();
+		SetPrefs(file, { { "window/x_loc", "20" }, { "window/y_loc", APL ? "790" : "20" }, { "window/width", "300" }, { "window/height", "750" }, { "window/maximized", "1" } });
+		struct Queued : QObject {
+			QSize	size;
+			bool	eventFilter(QObject * o, QEvent * e) override
+			{
+				QWindow * w = qobject_cast<QWindow *>(o);
+				if (e->type() != QEvent::Show || !w || !w->isTopLevel() || !w->windowStates().testFlag(Qt::WindowMaximized)) return false;
+				size = w->screen()->availableSize() - QSize(10, 50);
+				QWindowSystemInterface::handleGeometryChange(w, QRect(w->position(), size));
+				return false;
+			}
+		} queued;
+		qApp->installEventFilter(&queued);
+		mStart->OpenPackage(doc.name);						// not Open, which waits for the system
+		qApp->removeEventFilter(&queued);
+		QVERIFY(!queued.size.isEmpty());
+		string package;
+		QCOMPARE(WED_StartWindow::CountOpenDocuments(), 1);
+		WED_StartWindow::GetNthOpenDocument(0, doc.d, doc.w, package);
+		const Panels p(doc);
+		QCOMPARE(p.im->QWidget::size(), queued.size);
+		QCOMPARE(p.im->windowHandle()->size(), queued.size);
+		QVERIFY(p.im->isMaximized());
+		VERIFY_PLACES(p.AllInside());
+		Front(doc);
 	}
 
 	void droppedBesideAnother_data()
@@ -20563,19 +20634,19 @@ private Q_SLOTS:
 		QVERIFY(picture(broken).isNull() && !tree.Row("Hangar").data(Qt::DecorationRole).isValid());
 		QCOMPARE(row(yellow).data(Qt::ToolTipRole).toString(), QString("{@Y}C"));
 		for (int id : { yellow, broken }) QCOMPARE(tree.list->sizeHintForIndex(row(id)).height(), tree.list->sizeHintForIndex(tree.Row("Hangar")).height());
-		for (int marked : { red, yellow })						// dot for dot, also in the marked row, and nothing else
+		for (int n = 0; n < 4; ++n)							// dot for dot, also in the marked row and in the style of Windows 10, and nothing else
 		{
+			const int marked = n % 2 ? yellow : red;
 			QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, at(marked));
-			ArrowsAndCells style;
+			QVERIFY(tree.list->hasFocus());
+			const std::unique_ptr<ArrowsAndCells> own(n < 2 ? new ArrowsAndCells : new FrameInPicture);
+			ArrowsAndCells& style = *own;
 			tree.list->setStyle(&style);
-			const QImage cell = tree.list->viewport()->grab(tree.list->visualRect(row(yellow))).toImage().convertToFormat(QImage::Format_RGB32);
+			const QPixmap cell = tree.list->viewport()->grab(tree.list->visualRect(row(yellow)));
 			tree.list->viewport()->grab();
 			tree.list->setStyle(nullptr);
-			const QImage sign = picture(yellow).toImage().convertToFormat(QImage::Format_RGB32);
-			bool found = tree.list->devicePixelRatioF() != qRound(tree.list->devicePixelRatioF());
-			for (int y = 0; y <= cell.height() - sign.height() && !found; ++y)
-				for (int x = 0; x < 20 && !found; ++x) found = cell.copy(x, y, sign.width(), sign.height()) == sign;
-			QVERIFY(found);
+			const QString wrong = NotInCell(cell, picture(yellow));
+			if (tree.list->devicePixelRatioF() == qRound(tree.list->devicePixelRatioF())) QVERIFY2(wrong.isEmpty(), qPrintable(QString("%1: %2").arg(n).arg(wrong)));
 			QMap<int, QString> texts;
 			for (const QStyleOptionViewItem& c : style.cells) if (c.index.column() == WED_HierarchyModel::NameColumn) texts[tree.model->GetID(c.index)] = c.text;
 			QVERIFY(texts.contains(yellow) && texts.contains(red));
@@ -23330,15 +23401,17 @@ private Q_SLOTS:
 
 		// The table draws it dot for dot, also in the marked cell
 		if (t.table->devicePixelRatioF() == qRound(t.table->devicePixelRatioF()))
-			for (const QModelIndex& current : { bad, good })
+			for (int n = 0; n < 4; ++n)						// the second two in the style of Windows 10
 			{
-				t.table->setCurrentIndex(current);
-				const QImage cell = t.table->viewport()->grab(t.table->visualRect(good)).toImage().convertToFormat(QImage::Format_RGB32);
-				const QImage front = picture.copy(0, 0, 40, picture.height()).toImage().convertToFormat(QImage::Format_RGB32);
-				bool found = false;
-				for (int y = 0; y <= cell.height() - front.height() && !found; ++y)
-					for (int x = 0; x < 20 && !found; ++x) found = cell.copy(x, y, front.width(), front.height()) == front;
-				QVERIFY(found);
+				t.table->setCurrentIndex(n % 2 ? good : bad);
+				t.table->setFocus();
+				QTRY_VERIFY(t.table->hasFocus());
+				FrameInPicture style;
+				if (n >= 2) t.table->setStyle(&style);
+				const QPixmap cell = t.table->viewport()->grab(t.table->visualRect(good));
+				t.table->setStyle(nullptr);
+				const QString wrong = NotInCell(cell, picture.copy(0, 0, 40, picture.height()));
+				QVERIFY2(wrong.isEmpty(), qPrintable(QString("%1: %2").arg(n).arg(wrong)));
 			}
 	}
 

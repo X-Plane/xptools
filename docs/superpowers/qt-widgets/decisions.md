@@ -2253,6 +2253,13 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** wait as long as something is busy, and after 10 seconds give up with `busy`, as for a tool that can't start. Without that limit the gesture would run at some later time, when the agent has long been told that it timed out.
 - **Reverse:** `limit` in `mouse` in `WED_MCPToolsMap.cpp`.
 
+## 322. The picture of a sign or line covers the frame of the current cell (2026-12-31, part 9, minors)
+
+- **Question:** in the style of Windows 10 the dotted frame of the current cell has its left side in the picture, as Qt takes picture and text together for it. All other styles put it beside the picture.
+- **Choice:** the delegates draw the picture once more over it. The rest of the frame stays.
+- **Not chosen:** no frame for these cells. After Ctrl and an arrow it is all that shows where the keyboard is. A margin in the picture would move all signs, in every style.
+- **Reverse:** `WED_PictureOverFrame` and its two callers.
+
 ## 330. A panel that the user docks into tabs is the front one (2026-12-31, hands-on check on the Mac)
 
 - **Question:** the properties are a tab with the hierarchy. A double click on their title makes them float, and a second one docks them again, but behind the hierarchy, as if they were gone. Only a drop brought them to the front: there Qt does it itself.
