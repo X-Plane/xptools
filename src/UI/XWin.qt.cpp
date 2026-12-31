@@ -284,6 +284,7 @@ void	XWinQtImpl::Detach(void)
 	timer.stop();
 	if (drag_click) drag_click->exit(0);
 	if (popup) popup->close();
+	EndPanelDrags();
 	hide();
 	for (const Panel& p : panels)
 		if (p.dock->isFloating()) p.dock->hide();		// a window of its own

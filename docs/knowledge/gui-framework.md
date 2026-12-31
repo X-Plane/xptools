@@ -577,6 +577,10 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
   told as the least width is for the whole side. WED gives what the properties need alone, so if a stored layout has the hierarchy beside them and the window is small, their tabs are cut. Test of the rest: `panelsBesideEachOther`.
 - **Widths and heights after a move are Qt's**, but for one case (`SettleMove`, decision 251): Qt halves the panel where another one is dropped. If a panel with `keeps_width`, so the properties, then has less than it wants, it gets that, the other one its old width,
   and the map pays. When a panel leaves, its neighbour gets the room.
+  - **During a drag Qt's layout has the panel twice**, as itself and as the gap that it shows. If the window is deleted then, or gets another layout, Qt deletes the item twice and crashes (6.12.1, a plain
+    `QMainWindow` too). So `XWinQtImpl::EndPanelDrags` comes before both; do the same before any new `restoreState` that can come during a drag. It sends the floating panels a `QCloseEvent`, at which `QDockWidget` ends its drag. Test: `closedInADrag`.
+  - **On the Mac the title of a floating panel is the system's, and Qt misses the release if the pointer isn't on it any more.** A window that is dragged down falls behind the pointer from where its lower edge reaches that of the screen (seen; it seems to be the system's resistance at edges), so a panel dragged to the bottom of a column is above
+    the pointer. The panel then kept floating, with a gap in the column, until the next click on its title. `XWinQtDock::nativeEvent` ends the drag (test: `dragEndsBesideTheTitle`, decision 346).
   - `topLevelChanged(false)` comes while Qt still has the state of the drag, and then it ignores `resizeDocks`. So `SettleMove` is a queued call from there.
   - `restoreState` also sends `topLevelChanged`; `SettlePanels(true)` forgets it, so stored layouts come back as they were.
   - `setFloating(false)`, which a double click on the title and its button call, docks a panel behind the tab that is in front. Only a drop raises it. So `SettleMove` does (decision 330, test: `dockedIntoTabs`).
