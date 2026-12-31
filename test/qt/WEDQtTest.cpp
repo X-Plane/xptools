@@ -111,6 +111,7 @@
 #include "WED_Sign_Editor.h"
 #include "WED_SignWidget.qt.h"
 #include "WED_ToolInfoAdapter.h"
+#include "WED_MapFrame.h"
 #include "WED_ToolOption.qt.h"
 #include "WED_Map.h"
 #include "WED_MapPreviewPane.h"
@@ -24498,6 +24499,365 @@ private Q_SLOTS:
 		QTest::qWait(50);
 		QCOMPARE(o.tool.writes, 1);
 	}
+private:
+	// A window with OpenGL content and the frame round it
+	struct FrameWindow {
+		StOptions						ten, one;			// their options
+		TestWindow						w;
+		XWinQtImpl *					im;
+		vector<WED_MapFrame::Tool>		tools;
+		std::unique_ptr<WED_MapFrame>	frame;
+		vector<int>						clicked;
+		vector<pair<float, float> >		tilted;
+
+		explicit FrameWindow(const vector<WED_MapFrame::Tool>& more = {}, int width = 700, int height = 400) : w(vector<int>({ 50, 50, 50 + width, 50 + height }).data()), im(ImplOf(&w))
+		{
+			ten.all[ten.Add(prop_Enum, "Shoulder")].val.int_val = 11;
+			ten.all[ten.Add(prop_Bool, "Last")].val.int_val = 0;
+			one.all.resize(1);
+			w.SetMinContentSize(200, 200);
+			tools = { { "Ten", 't', &ten }, { "One", 0, &one }, { "Plain", 'p', nullptr } };
+			tools.insert(tools.end(), more.begin(), more.end());
+			frame.reset(new WED_MapFrame(&w, &w, tools));
+			frame->on_tool = [this](int n) { clicked.push_back(n); };
+			frame->on_tilt = [this](float x, float y) { tilted.push_back({ x, y }); };
+		}
+		QToolBar *		Bar(void) const			{ return im->findChild<QToolBar *>("tool_options"); }
+		QToolButton *	More(void) const		{ return Bar() ? Bar()->findChild<QToolButton *>("qt_toolbar_ext_button") : nullptr; }
+		QToolButton *	Button(const string& name) const
+		{
+			for (QToolButton * b : im->findChildren<QToolButton *>()) if (b->text().toStdString() == name) return b;
+			return nullptr;
+		}
+		QList<WED_ToolOption *>	Options(void) const
+		{
+			QList<WED_ToolOption *> all;
+			for (QWidget * o : Bar() ? Bar()->findChildren<QWidget *>() : QList<QWidget *>())
+				if (WED_ToolOption * option = dynamic_cast<WED_ToolOption *>(o)) all << option;
+			return all;
+		}
+		WED_ToolOption *	Option(const char * name) const		// the label or the box begins with it
+		{
+			for (WED_ToolOption * o : Options())
+			{
+				const QLabel * label = o->findChild<QLabel *>();
+				const QCheckBox * check = o->findChild<QCheckBox *>();
+				if ((label ? label->text() : check ? check->text() : QString()).startsWith(name)) return o;
+			}
+			return nullptr;
+		}
+		void	Show(int n)						{ frame->ShowTool(n); QTest::qWait(20); }
+		void	Click(QWidget * widget, int x = -1) const
+		{
+			QTest::mouseClick(im->windowHandle(), Qt::LeftButton, Qt::NoModifier, widget->mapTo(im, x < 0 ? widget->rect().center() : QPoint(x, widget->height() / 2)));
+		}
+		bool	HasMapFocus(void) const			{ return im->focusWidget() == im->content; }
+	};
+	struct KeepLook {							// what a test does to all of the program
+		QFont	font = QApplication::font();
+		~KeepLook()								{ QApplication::setFont(font); QApplication::setPalette(QPalette()); }
+		void	Larger(double times)			{ QFont f(font); f.setPointSizeF(f.pointSizeF() * times); QApplication::setFont(f); }
+	};
+
+private Q_SLOTS:
+	#define FRAME(f)																										\
+		QVERIFY(f.Bar() && f.Button("Ten"));																				\
+		QTRY_VERIFY2((HasFocus(f.im) && QApplication::activeWindow() == f.im) || AskForFocus(f.im), qPrintable(WhoHasFocus()))
+
+	void toolGrid()
+	{
+		vector<WED_MapFrame::Tool> more;
+		for (int n = 3; n < 30; ++n) more.push_back({ n == 8 ? "" : "Tool " + to_string(n), char(n == 28 ? 'r' : 0), nullptr });
+		FrameWindow f(more, 700, 750);
+		FRAME(f);
+		QCOMPARE(f.im->findChildren<QToolButton *>(QString(), Qt::FindChildrenRecursively).size() - 4 - 1, 29);		// without the tilt buttons and ">>"
+		const auto center = [&](int n) { QToolButton * b = f.Button(f.tools[n].name); return b ? b->mapTo(f.im, b->rect().center()) : QPoint(); };
+		const QPoint top = center(28);
+		const int across = center(29).x() - top.x(), down = center(26).y() - top.y();
+		QVERIFY(top.x() > 0 && across > 20 && down > 20);
+		for (int n = 0; n < 30; ++n)
+			if (n != 8) QCOMPARE(center(n), top + QPoint(n % 2 * across, (14 - n / 2) * down));
+		QVERIFY(center(29).x() < f.im->content->mapTo(f.im, QPoint(0, 0)).x());
+		QCOMPARE(f.Button("Tool 28")->toolTip(), QString("Tool 28 [R]"));
+		QCOMPARE(f.Button("Tool 27")->toolTip(), QString("Tool 27"));
+		QCOMPARE(QAccessible::queryAccessibleInterface(f.Button("Tool 28"))->text(QAccessible::Name), QString("Tool 28"));
+
+		const auto checked = [&] { QStringList l; for (QToolButton * b : f.im->findChildren<QToolButton *>()) if (b->isChecked()) l << b->text(); return l; };
+		QCOMPARE(checked(), QStringList());
+		for (int n : { 28, 0, 0 })
+		{
+			f.Show(n);
+			QCOMPARE(checked(), QStringList(QString::fromStdString(f.tools[n].name)));
+			QVERIFY(f.clicked.empty());
+		}
+		// The first click comes while a field has the keyboard, which then goes to the map
+		QLineEdit * field = f.Option("Slop")->findChild<QLineEdit *>();
+		field->setFocus();
+		QVERIFY(!f.HasMapFocus());
+		f.Click(f.Button("Tool 28"));
+		QCOMPARE(f.clicked, vector<int>({ 28 }));
+		QVERIFY(f.HasMapFocus());
+		f.Click(f.Button("Tool 28"));
+		QCOMPARE(f.clicked, vector<int>({ 28, 28 }));
+
+		// Lower than all tools: the wheel brings the last ones
+		f.w.Resize(700, 300);
+		QToolButton * last = f.Button("Ten");
+		QTRY_VERIFY(last->visibleRegion().isEmpty());
+		const QPoint at = center(28);
+		for (int n = 0; n < 20; ++n)
+		{
+			QWheelEvent wheel(at, f.im->mapToGlobal(at), QPoint(), QPoint(0, -120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+			QCoreApplication::sendEvent(f.im->windowHandle(), &wheel);
+		}
+		QTRY_COMPARE(last->visibleRegion().boundingRect(), last->rect());
+		f.Click(last);
+		QCOMPARE(f.clicked.back(), 0);
+	}
+
+	void toolIcons()
+	{
+		KeepLook keep;
+		vector<WED_MapFrame::Tool> more;
+		for (int n = 3; n < 30; ++n) more.push_back({ "Tool " + to_string(n), 0, nullptr });
+		FrameWindow f(more, 700, 750);
+		FRAME(f);
+		f.Show(28);
+		for (const QColor color : { QColor(20, 40, 60), QColor(250, 240, 230) })
+		{
+			QPalette p = QApplication::palette();
+			p.setColor(QPalette::ButtonText, color);
+			p.setColor(QPalette::Button, color.lightness() > 128 ? Qt::black : Qt::white);
+			QApplication::setPalette(p);
+			for (int n : { 28, 27 })									// the current one, and another one
+			{
+				QToolButton * b = f.Button("Tool " + to_string(n));
+				const double scale = b->devicePixelRatioF();
+				const QImage icon = b->icon().pixmap(b->iconSize(), scale, QIcon::Normal, b->isChecked() ? QIcon::On : QIcon::Off).toImage().convertToFormat(QImage::Format_ARGB32);
+				QCOMPARE(icon.size(), (QSizeF(b->iconSize()) * scale).toSize());
+				int opaque = 0;
+				for (int y = 0; y < icon.height(); ++y)
+					for (int x = 0; x < icon.width(); ++x)
+						if (qAlpha(icon.pixel(x, y)) == 255)
+						{
+							++opaque;
+							QCOMPARE(QColor(icon.pixel(x, y)).name(), color.name());
+						}
+				QVERIFY(opaque > 10 && opaque < icon.width() * icon.height() / 2);
+				QCOMPARE(qAlpha(icon.pixel(0, 0)), 0);
+				const QImage seen = b->grab().toImage().convertToFormat(QImage::Format_RGB32);
+				bool found = false;
+				for (int y = 0; y < seen.height(); ++y)
+					for (int x = 0; x < seen.width(); ++x) found |= QColor(seen.pixel(x, y)).name() == color.name();
+				QVERIFY(found);
+			}
+		}
+	}
+
+	void narrowOptions_data()
+	{
+		QTest::addColumn<double>("text");
+		QTest::addColumn<int>("height");
+		QTest::newRow("as it is") << 1.0 << 400;
+		QTest::newRow("large text") << 2.0 << 400;
+		QTest::newRow("low window") << 1.0 << 0;
+		QTest::newRow("large text, low window") << 2.0 << 0;
+	}
+	void narrowOptions()										// what has no room is behind ">>"
+	{
+		QFETCH(double, text);
+		QFETCH(int, height);
+		KeepLook keep;
+		keep.Larger(text);
+		FrameWindow f({}, 700, 400);
+		FRAME(f);
+		f.Show(0);
+		QCOMPARE(f.Options().size(), 10);
+		if (!height) f.w.Resize(700, height = f.im->minimumHeight());
+		QTRY_COMPARE(f.im->height(), height);
+		QVERIFY(f.im->minimumSizeHint().width() < 200 + 2 * f.Button("Ten")->width() + 171);
+		QVERIFY(f.More() && f.More()->isVisible() && f.More()->isEnabled());
+		QCheckBox * last = f.Option("Last")->findChild<QCheckBox *>();
+		QVERIFY(!last->isVisible());
+		f.Click(f.More());
+		QTRY_VERIFY(last->isVisible());
+		QTest::qWait(400);										// it rolls out
+		QCOMPARE(last->visibleRegion().boundingRect(), last->rect());
+		f.Click(last, 8);
+		QCOMPARE(f.ten.writes, 1);
+		QCOMPARE(f.ten.all.back().val.int_val, 1);
+	}
+
+	void optionsLeaveTheMapItsSize_data()
+	{
+		QTest::addColumn<double>("text");
+		for (double text : { 1.0, 1.5, 2.0 }) QTest::addRow("%.1f", text) << text;
+	}
+	void optionsLeaveTheMapItsSize()							// whatever the tool has
+	{
+		QFETCH(double, text);
+		KeepLook keep;
+		FrameWindow f({}, 700, 500);
+		FRAME(f);
+		keep.Larger(text);										// while the window is there
+		QTest::qWait(50);
+		const QSize before = f.im->content->size();
+		QVERIFY(before.height() < f.im->height() - 20);
+		for (int n : { 1, 0, 2, 0 })
+		{
+			f.Show(n);
+			QCOMPARE(f.Options().size(), n == 0 ? 10 : n == 1 ? 1 : 0);
+			QCOMPARE(f.im->content->size(), before);
+		}
+		int highest = 0;
+		for (WED_ToolOption * o : f.Options()) highest = max(highest, o->sizeHint().height());
+		QVERIFY(f.Bar()->height() >= highest);
+	}
+
+	void optionsRebuildLater()									// a new value can hide another option or bring one
+	{
+		FrameWindow f;
+		FRAME(f);
+		f.Show(0);
+		const int slop = f.ten.FindProperty("Slop");
+		const QPointer<QWidget> check(f.Option("Center")), other(f.Option("Slop")), third(f.Option("Surface"));
+		QVERIFY(check && other && third);
+		bool both = false;
+		f.ten.on_write = [&](int)
+		{
+			f.ten.all[slop].info.prop_name = f.ten.all[0].val.int_val ? "Slop" : ".";
+			f.frame->Sync();
+			both = check && other;
+		};
+		f.Click(check->findChild<QCheckBox *>(), 8);
+		QVERIFY(f.ten.writes == 1 && both && check && other);
+		QVERIFY(f.HasMapFocus());
+		QTRY_VERIFY(!other);
+		QVERIFY(check && third && f.Options().size() == 9);		// those that stay are the same ones
+		f.Click(check->findChild<QCheckBox *>(), 8);
+		QTRY_COMPARE(f.Options().size(), 10);
+		QVERIFY(check && third);
+		QStringList order;										// that of the properties
+		for (QAction * a : f.Bar()->actions())
+			for (WED_ToolOption * o : f.Options())
+				if (f.Bar()->widgetForAction(a) == o) order << (o->findChild<QLabel *>() ? o->findChild<QLabel *>()->text() : o->findChild<QCheckBox *>()->text());
+		QCOMPARE(order.join(','), QString("Center,Surface,Markings,Slop,Height (m),Resource,Departure,Text,Shoulder,Last"));
+
+		// The one that goes had the keyboard, and one that stays keeps it
+		f.ten.on_write = nullptr;
+		f.Option("Slop")->findChild<QLineEdit *>()->setFocus();
+		f.ten.all[slop].info.prop_kind = prop_Double;
+		f.frame->Sync();
+		QTRY_VERIFY(f.HasMapFocus());
+		third->findChild<QComboBox *>()->setFocus();
+		f.ten.all[slop].info.prop_kind = prop_Int;
+		f.frame->Sync();
+		QTest::qWait(20);
+		QVERIFY(third && third->findChild<QComboBox *>()->hasFocus());
+		QCOMPARE(f.ten.writes, 2);
+
+		// A value from elsewhere
+		f.ten.all[slop].val.int_val = 33;
+		f.frame->Sync();
+		QCOMPARE(f.Option("Slop")->findChild<QLineEdit *>()->text(), QString("33"));
+	}
+
+	void typedOptions()											// what happens to a value that is being typed
+	{
+		FrameWindow f;
+		FRAME(f);
+		f.Show(0);
+		const int slop = f.ten.FindProperty("Slop");
+		const auto type = [&](const char * text)
+		{
+			QLineEdit * field = f.Option("Slop")->findChild<QLineEdit *>();
+			field->setFocus();
+			field->selectAll();
+			for (; *text; ++text) QTest::keyClick(f.im->windowHandle(), *text);
+		};
+		QVERIFY(!f.frame->HasTypedValue());
+		type("12");
+		QVERIFY(f.frame->HasTypedValue());
+		f.frame->EndEdit(false);
+		QVERIFY(!f.frame->HasTypedValue());
+		QCOMPARE(f.ten.writes, 0);
+		type("13");
+		f.frame->EndEdit(true);
+		QCOMPARE(f.ten.all[slop].val.int_val, 13);
+		type("14");
+		f.frame->ShowTool(1);									// it is written at once, to its own tool
+		QCOMPARE(f.ten.all[slop].val.int_val, 14);
+		QTRY_COMPARE(f.Options().size(), 1);
+		QVERIFY(f.HasMapFocus() && f.one.writes == 0);
+		f.Show(0);
+		type("15");
+		QTest::keyClick(f.im->windowHandle(), Qt::Key_Return);
+		QVERIFY(f.ten.all[slop].val.int_val == 15 && f.HasMapFocus());
+	}
+
+	void frameIsLost_data()
+	{
+		QTest::addColumn<QString>("open");
+		for (const char * open : { "nothing", "Slop", "Surface", "Departure" }) QTest::newRow(open) << open;
+	}
+	void frameIsLost()											// its widgets stay with the window, and do nothing
+	{
+		QFETCH(QString, open);
+		if (open == "Surface" || open == "Departure") NEED_POPUPS();
+		FrameWindow f({}, 1500, 400);
+		FRAME(f);
+		f.Show(0);
+		if (open == "Slop")
+		{
+			f.Option("Slop")->findChild<QLineEdit *>()->setFocus();
+			QTest::keyClick(f.im->windowHandle(), '5');
+			QVERIFY(f.frame->HasTypedValue());
+		}
+		else if (open != "nothing")
+		{
+			KeepPopup keep;
+			WED_ToolOption * o = f.Option(open.toLatin1());
+			f.Click(open == "Surface" ? static_cast<QWidget *>(o->findChild<QComboBox *>()) : o->findChild<QToolButton *>());
+			QVERIFY(PopupStays([] { return QApplication::activePopupWidget(); }));
+			if (open == "Departure") OptionWindow::Tick(1);
+		}
+		f.frame->Sync();
+		f.frame->ShowTool(1);									// something is to be made later
+		f.frame->ShowTool(0);
+		const int writes = f.ten.writes;
+		f.frame.reset();
+		QVERIFY(!QApplication::activePopupWidget());
+		QTest::qWait(50);
+		QCOMPARE(f.Options().size(), 0);
+		f.Click(f.Button("Plain"));
+		QTest::qWait(20);
+		QVERIFY(f.clicked.empty() && f.ten.writes == writes);
+	}
+
+	void tiltButtons()
+	{
+		FrameWindow f;
+		FRAME(f);
+		const pair<Qt::ArrowType, pair<float, float> > all[] = { { Qt::UpArrow, { 0.f, 0.6f } }, { Qt::LeftArrow, { -0.6f, 0.f } }, { Qt::DownArrow, { 0.f, -0.6f } }, { Qt::RightArrow, { 0.6f, 0.f } } };
+		QList<QToolButton *> buttons;
+		for (auto& [arrow, to] : all)
+			for (QToolButton * b : f.im->findChildren<QToolButton *>()) if (b->arrowType() == arrow) buttons << b;
+		QCOMPARE(buttons.size(), 4);
+		const QRect map(f.im->content->mapTo(f.im, QPoint(0, 0)), f.im->content->size());
+		for (int n = 0; n < 4; ++n)
+		{
+			QVERIFY(map.contains(QRect(buttons[n]->mapTo(f.im, QPoint(0, 0)), buttons[n]->size())));
+			f.Click(buttons[n]);
+			QCOMPARE(int(f.tilted.size()), n + 1);
+			QVERIFY(f.tilted.back() == all[n].second);
+			for (int m = 0; m < 4; ++m) QCOMPARE(buttons[m]->isChecked(), m == n);
+		}
+		QVERIFY(buttons[0]->y() < buttons[2]->y() && buttons[1]->x() < buttons[3]->x());
+		f.Click(buttons[3]);
+		QVERIFY(f.tilted.size() == 5 && f.tilted.back() == make_pair(0.f, 0.f) && !buttons[3]->isChecked());
+		QVERIFY(f.HasMapFocus() && f.clicked.empty());
+	}
+
 
 	#define TEXTURE(t)																										\
 		TextureWindow t([this] { return NewDoc(); });																		\

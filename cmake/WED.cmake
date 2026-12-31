@@ -291,6 +291,8 @@ set (WED_SOURCES
 	src/WEDMap/WED_Map.h
 	src/WEDMap/WED_MapBkgnd.cpp
 	src/WEDMap/WED_MapBkgnd.h
+	src/WEDMap/WED_MapFrame.qt.cpp
+	src/WEDMap/WED_MapFrame.h
 	src/WEDMap/WED_MapLayer.cpp
 	src/WEDMap/WED_MapLayer.h
 	src/WEDMap/WED_MapPane.cpp
