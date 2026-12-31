@@ -136,7 +136,7 @@ compiled into every build, Release included.
   once the document is gone.
 - **A user can have typed something without Return.** `close_document` and `export_pack` save that first (`WED_DocumentWindow::EndEdits`), `close_document` before it looks at `if_dirty`. `validate` and `export_apt` are read-only, so they take the document as it is, and the typing goes on. `typing` in their answers, and in each summary of a document (`get_state` has it too), says that something typed isn't in the document yet. After the tools that change
   objects or the selection the panels save it themselves, as a step after that of the tool. A new tool that saves the document or writes its package has to call `EndEdits`, and then isn't read-only. `mouse` does it before a click or drag on the map: as a user's own click there, it also closes an open set or list and takes what is chosen so far.
-  `mouse` calls it before a click or drag on the map. Qt saves at the click only in the active window, so in another one the new object had the old value of the option that the agent had just typed (test: `typedOptionIsUsed`).
+  Qt saves at the click only in the active window, so in another one the new object had the old value of the option that the agent had just typed (test: `typedOptionIsUsed`).
 - **Opening a package goes through `WED_StartWindow::OpenPackage`**, which keeps the list of open documents
   (`sDocs`, `IsOpen`). Don't construct `WED_Document` / `WED_DocumentWindow` directly.
   It first ends an open rename, and fails if that name is refused.

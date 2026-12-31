@@ -2489,3 +2489,64 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
   the rows "margin", "title" and "preview's title" on both systems. In `WEDQtTest` nothing else did.
 - **For the other side:** the typed text stays in its field with the keyboard, and `typedOptionIsUsed` passes without it, so a click into the map, a command or another tool enters it. If that is enough, it can go.
 - **Reverse:** take `dock->setFocusPolicy(Qt::ClickFocus)` out of `XWin::AddPanel`, `focusInEvent` out of `XWinQtDock` and the last lines out of `XWin::MousePanel`; commit f7a01e28d has all of it, with the tests but for those three rows.
+
+## 430. The tools are two columns beside the map, their options a bar across the window (2026-12-31, part 10; written down in task 12)
+
+- **Question:** where do the tool buttons and the options go, now that they are widgets?
+- **Options:** the tools in the tool bar area at the left of the window; one row of tools at the top; the options inside the frame of the map; tools beside the map and options across the whole window.
+- **Choice:** the last one, nearly where they were in the old window. Tried with stand-ins: at the left of the window the tools are 350 points away from the map as soon as the library is open, one row of them costs 38 points of height and needs a window of 784, and the ten options of Runway want 1455 points, more than the map has.
+- **What it costs:** the panels at both sides begin about 34 points lower.
+- **Reverse:** `XWin::AddTopBar` and `XWin::AddContentTools`, and their calls in `WED_MapFrame`.
+
+## 431. The tools keep their old pictures, as a mask (2026-12-31, part 10; written down in task 12)
+
+- **Question:** `map_tools.png` is light grey on dark grey. What do the buttons show in a light theme?
+- **Choice:** how light a pixel is becomes its opacity, filled with the color of the button's text (`ToolIcon`). So one picture is right in light and dark. A cell has 38 pixels and is shown at 24 points, so it is also sharp enough on a screen with scale 2.
+- **Not chosen:** 29 new icons as vectors. That is a designer's work, and only changes `ToolIcon`.
+- **Reverse:** new pictures in `ToolIcon`.
+
+## 432. The letters of the tools are no shortcuts of Qt (2026-12-31, part 10; written down in task 12)
+
+- **Question:** with `QAction`s and shortcuts the letters would pick a tool from every panel. Should they?
+- **Choice:** no. They stay in `WED_MapPane::Map_KeyPress` and work when the map has the keyboard; the tool gets the key first. Tried: as shortcuts of the window they take each letter from the search by typing in the library and the hierarchy. They would also pass by the rule that commands wait while a mouse button is down.
+- **Goes with it:** Escape in a panel gives the keyboard back to the map (378), and the tool tips show the letters. So 24 stays as it is.
+- **Reverse:** a `QAction` with a shortcut for each button in `WED_MapFrame`.
+
+## 433. Frames in the dark and "..." in lists are repaired for all of WED (2026-12-31, part 10; written down in task 12)
+
+- **Question:** in the dark Fusion draws the frame of a field in nearly the color of its ground, and a list cuts its text without a sign. The options bar shows both all the time. Repair it there, or everywhere?
+- **Choice:** everywhere, in `XQtStyle`, the `QProxyStyle` that WED has on Linux for check boxes in the dark. The frames of fields, numbers and text areas, and only on a dark ground without the focus; high contrast stays Fusion's. Windows and the Mac have styles of their own.
+- **Reverse:** the branches for `PE_FrameLineEdit`, `PE_Frame`, `CC_SpinBox` and `CE_ComboBoxLabel` in `src/UI/XQtApp.qt.cpp`.
+
+## 434. The options of the tools are stored with their unit, and hidden ones not at all (2026-12-31, part 10; written down in task 12)
+
+- **Question:** the prefs had whole numbers without a unit, so 45.5 came back as 45, and 30 feet as 30 metres if the unit was changed in between. All hidden options had the same key, so the last one won.
+- **Choice:** numbers with their decimals, a length with "ft" or "m" behind it. An option that is hidden while WED saves isn't written and starts with its default. Older versions of WED still read these numbers, up to the decimal point.
+- **What it costs:** the runway and size of Taxi Routes, while it is set to ground trucks, and the baggage cars of Truck Parking, while another truck is chosen, are back at their defaults in the next session.
+- **See also** 380, for what isn't a number.
+- **Reverse:** `WED_MapPane::ToPrefs` and `FromPrefs`.
+
+## 435. `GUI_SimpleScroller` and `GUI_PopupButton` went, though nobody used them before the port either (2026-12-31, part 10; written down in task 12)
+
+- **Question:** the rule of the project is to list what looks dead, not to delete it. These two had no user before.
+- **Choice:** deleted with the other controls. They are user interface logic of our own, which this port is there to remove, and they don't compile without `GUI_Control`, which went.
+- **Reverse:** commit c2fa2b4bd has them.
+
+## 436. The map has no scrollbar (2026-12-31, part 10; written down in task 12)
+
+- **Question:** the horizontal scrollbar was taken away in December 2019 and came back within a week, one system after the other, as the map stayed blank without it. Nobody wrote down why. Keep one, as a `QScrollBar`?
+- **Choice:** no. The map is moved with the right mouse button, on the Mac also with Ctrl or two fingers. A size of 0, by which a zoom would divide, is ignored now (`SetPixelBounds`), and `mapWithoutScroller` looks at the first frame on the screen.
+- **What it costs:** who moved the map with the bar has to learn another way.
+- **Reverse:** a `QScrollBar` in the grid of `XWin::AddContentTools`, and in `WED_MapZoomerNew` what 0c8a52b2c took out.
+
+## 437. No menu lists the panels (2026-12-31, part 10; written down in task 12)
+
+- **Question:** the plan of the whole port wants a menu with the panels.
+- **Choice:** none. The strips at the edges list them, with their state, and `View > Restore Frames` brings all back.
+- **Reverse:** `QMainWindow::createPopupMenu` makes such a menu.
+
+## 438. The 3D preview window stays as it is (2026-12-31, part 10; written down in task 12)
+
+- **Question:** it is the last other window with `GUI_Pane`s. Should it become a widget too?
+- **Choice:** not now. It has no controls, so a user would see no difference. It shares `GUI_Window` with the map, whose rules for the mouse and for commands during a drag the tools need. It is for the plan of a new 3D view.
+- **Reverse:** nothing to take back.
