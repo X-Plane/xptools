@@ -367,7 +367,7 @@ makerules, xcode) were deleted in `86bb9a0a6`. Today the build lives only in `cm
 6. **Creation**:
    - Add a `create_*` mode to `WED_CreatePolygonTool` or `WED_CreatePointTool`, choosing the ring and
      node classes there; that is where child-class invariants actually come from.
-   - Add a `mTools` slot in `WED_MapPane`, with its icon in `WEDResources/map_tools.png`.
+   - Add a `mTools` slot in `WED_MapPane`, with its icon in `WEDResources/map_tools.png` ([recipe](wed-map-and-tce.md#recipe-add-a-map-tool)).
    - Optionally add a "Convert To" entry: a `wed_ConvertToFoo` enum in `WED_Menus.h`, the item in
      `WED_Menus.cpp`, a case in `WED_DocumentWindow::HandleCommand` / `CanHandleCommand`, and logic in
      `WED_ConvertCommands.cpp`.

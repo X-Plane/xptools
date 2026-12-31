@@ -2006,8 +2006,9 @@ int		CreateBitmapFromDDS(const char * inFilePath, struct ImageInfo * outImageInf
 		outImageInfo->height = header.dwHeight;
 		outImageInfo->pad = 0;
 		int im_len = image_bytes((long long) header.dwWidth * outImageInfo->channels, header.dwHeight);
+		if(im_len == 0) goto bail;			// first, as the next line can overflow with sizes that are refused here
 		const long long im_raw = (header.dwWidth + 3LL) / 4 * ((header.dwHeight + 3LL) / 4) * (sflags == squish::kDxt1 ? 8 : 16);
-		if(im_len == 0 || bytes_left(fi) < im_raw) goto bail;
+		if(bytes_left(fi) < im_raw) goto bail;
 		outImageInfo->data = (unsigned char *) malloc(im_len);
 		if(outImageInfo->data==NULL) goto bail;
 		raw = (unsigned char *) malloc(im_raw);
