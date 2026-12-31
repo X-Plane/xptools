@@ -90,6 +90,11 @@ public:
 							double&	outSouth,
 							double&	outEast,
 							double&	outNorth);
+			void	GetShownArea(					// What ZoomShowArea needs to show the same view again. Not the
+							double&	outWest,		// visible bounds: with a projection those are wider, as they hold
+							double&	outSouth,		// the corners too. Can go beyond the world.
+							double&	outEast,
+							double&	outNorth);
 			void	GetMapLogicalBounds(			// Defoute the max scrollable map positions.
 							double&	outWest,
 							double&	outSouth,

@@ -2,7 +2,7 @@
 
 > Source: `src/GUI/`, without its Qt files
 
-What WED draws itself with OpenGL, the map, the 3D preview and the texture editor, are panes (`GUI_Pane`). This article is about them, about commands and
+The map, the 3D preview and the texture editor, which WED draws itself with OpenGL, are panes (`GUI_Pane`). The library preview draws with OpenGL too, but has no pane. This article is about them, about commands and
 keyboard focus (`GUI_Commander`), messages, fonts, resources and prefs. Two others belong to it:
 - [qt-window-layer.md](qt-window-layer.md): the windows under the panes (`XWin`, `XWinGL`), which are Qt 6 on all three systems, and all that is Qt: panels, menus, keys, dialogs, HiDPI.
 - [qt-tests.md](qt-tests.md): the test programs, and the sanitizers.
@@ -30,7 +30,7 @@ it never reach the app.
 ### Mouse capture and the single-gesture rule
 
 - `GUI_Window::ClickDown` stores whichever pane's `MouseDown` returned non-zero in
-  `mMouseFocusPane[button]`. Drag, up, and timer-driven drags then go **only to that raw
+  `mMouseFocusPane[button]`. Drag and up then go **only to that raw
   pointer**, wherever the mouse is. If that pane is deleted mid-gesture, the next drag or up
   dereferences freed memory. Nothing clears it except `ClickUp`.
 - `ClickUp` with no focus pane silently eats the up-click. This is on purpose: not every `MouseDown` returns non-zero.
@@ -41,9 +41,7 @@ it never reach the app.
 - **Every `ClickDown` gets exactly one `ClickUp`**, and only after `ClickDown` or `ClickDrag` has returned, also if the
   release never arrives (popup, drag, another program, a window that is hidden or blocked). `XWinQtImpl::Finish` is the only place
   that calls it. For any popup of Qt, also one that opens by itself, `XWinQtAppFilter` ends the gesture after its `Show`, as Qt gives the release to the popup. It does so from the event loop, as commands that waited for the end run then. Don't add a "fake up" of your own.
-- `ClickUp` calls `SetTimerInterval(0.0)`, which kills the window's single `XWin` timer on
-  every mouse-up. Don't use `XWin::SetTimerInterval` for your own purposes in a `GUI_Window`.
-  Use a `GUI_Timer`.
+- A `GUI_Window` doesn't use the timer of its `XWin`. For something of your own take a `GUI_Timer`.
 
 ### Commands and keys are deferred while any mouse button is down
 
@@ -61,7 +59,7 @@ Between `ClickDown` and `ClickUp`, the app-root commander has `mDeferLevel > 0`:
   (`RegisterNotifiable`) is only a backstop: `DispatchHandleCommand` checks the defer level
   *before* calling the notifiables, so `WED_HandleToolBase::PreCommandNotification` sees only
   commands that bypass the defer. See [wed-map-and-tce.md](wed-map-and-tce.md).
-- **All this counts only for clicks in the OpenGL area.** A press in a Qt panel never becomes a `ClickDown`, so nothing defers there, and
+- **All this counts only for clicks in the content of a `GUI_Window`**, not for the OpenGL areas in panels (texture editor, library preview). A press in a Qt panel never becomes a `ClickDown`, so nothing defers there, and
   `XWin::IsBusy()` is false too: a menu shortcut or an MCP job can run between press and release. So a panel must not keep an operation open while a
   button is down.
 - A key handled by a non-deferring commander that nobody consumes is still queued at the end
@@ -70,7 +68,7 @@ Between `ClickDown` and `ClickUp`, the app-root commander has `mDeferLevel > 0`:
 ### Handlers can re-enter the event loop, and timers fire inside them
 
 Each of these calls runs a **nested event loop** before it returns:
-- Qt's own drags in the panels (`QTreeView::startDrag`), and the user moving a panel.
+- Qt's own drags in the panels (`QTreeView::startDrag`), and, on Wayland, the user moving a panel.
 - Alerts and file pickers (`RunDialog` in `PlatformUtils.qt.cpp`). On the Mac those are AppKit's own loop.
 
 `GUI_Timer`s fire in all of them, so **a timer callback can run inside your `MouseDown` while it shows an alert**.
@@ -223,8 +221,8 @@ synchronously, except with `UpdateNow`, which has rules of its own: see
   1024-wide alpha atlas per font id (`font_UI_Basic`, `font_UI_Small`), with a gamma tweak
   (`FONT_GAMMA`), and per pixel scale (see [HiDPI](qt-window-layer.md#hidpi-and-scaling)).
 - `GUI_SetFontSizes` rebuilds both fonts and deletes their textures, so a GL context must be
-  current. WED calls it from the FontSize pref (clamped 10–18) in `WED_Document` /
-  `WED_Application`.
+  current. WED calls it from the FontSize pref (clamped 10–18) in `WED_Document` and
+  `WED_SettingsDialog`.
 - All strings are UTF-8, and the key path is UTF-32 (`GUI_Unicode`).
 
 ### Resources, prefs, timers

@@ -2,7 +2,8 @@
 
 > Source: `src/UI/`, the Qt files of `src/GUI/` (`GUI_QtFocus`, `GUI_Timer`, `GUI_Clipboard`), `src/Utils/PlatformUtils.qt.cpp`, `src/WEDWindows/` (`WED_DialogUtils`, `WED_SearchTable`)
 
-`XWin` and `XWinGL` are the windows of WED, ObjView and XGrinder. Behind each is an `XWinQtImpl`, a `QMainWindow`. Qt headers are only in `*.qt.h` and `*.qt.cpp`.
+`XWin` and `XWinGL` are the windows of WED, ObjView and XGrinder. Behind each is an `XWinQtImpl`, a `QMainWindow`. Qt headers stay out of `XWin.h`, `XWinGL.h` and the `GUI_*.h`; code with Qt goes into `*.qt.h` and `*.qt.cpp` (`GUI_Help.cpp` is an exception).
+"Decision 123" here and in the code is a number in [decisions.md](../superpowers/qt-widgets/decisions.md).
 WED has no AUTOMOC, so no `Q_OBJECT`: connect to lambdas, with a context object that goes with WED's side.
 
 Not in here:
@@ -81,7 +82,7 @@ It has the rules for `XWinQtKeep`, `XWinQtBusy`, `XWinQtLoop` and `LoseGrab`. An
   `XWinQtBusy::drawing` is set; `RunDialog` shows how.
 - `UpdateNow` draws nothing while Qt takes the window for hidden, also on Wayland while the compositor is slow. The frame
   comes later.
-- **Derive each new OpenGL widget from `XWinQtCanvas`** (`XWinQtCanvas.qt.h`) and write its `Draw`; `XWinGL`'s content and the library preview do. It has what each such
+- **Derive each new OpenGL widget from `XWinQtCanvas`** (`XWinQtCanvas.qt.h`) and write its `Draw`; `XWinGL`'s content, the texture editor and the library preview do. It has what each such
   widget needs beside our other windows:
   - it tells `XWinQtBusy` which widget is drawing. An alert can come up in there, for a missing texture, and its loop leaves another context current;
   - it sets alpha to 1 after `Draw`, or a Wayland compositor shows what is behind the window;
@@ -132,7 +133,7 @@ It has the rules for `XWinQtKeep`, `XWinQtBusy`, `XWinQtLoop` and `LoseGrab`. An
   The other way round it stays wrong, and does no harm: if the keyboard goes to another program before Qt has handled that a window got it, that window keeps the focus for Qt, and popups don't close.
   `RepairFocus` only looks at top-level windows. If WED ever gets a child window that is a `QWindow` of its own, that needs a look at Qt's `mActiveSubSurface` too.
 - **For smooth edges give the widget samples, not a framebuffer of your own:** `setSamples` in the `QSurfaceFormat` of that `QOpenGLWidget`, before it
-  is shown. Qt then draws into a multisampled framebuffer and copies it. A system that can't gets a plain one, by Qt's source. The library preview has 4.
+  is shown. Qt then draws into a multisampled framebuffer and copies it. A system that can't gets a plain one, by Qt's source. The library preview and the texture editor have 4.
 
 ### Qt panels (`XWinPanels.qt.cpp`, `XWinPanelStrip.qt.cpp`, `GUI_QtFocus.qt.h`)
 

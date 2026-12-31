@@ -18,16 +18,6 @@ When a bug is fixed, delete its entry and update the article in the same commit.
 
 The shortcut hasn't been changed; that needs a decision. Orthogonalize (Cmd+Q, line 121) clashes with Quit in the same way.
 
-### A view of the whole world doubles its width with each save and open
-Save a package while the map shows about the whole world, as it does for a new, empty one, and open it again: the view is twice as wide, and so on.
-Measured with MCP on Linux, 2026-12-25, in windows of 1800x700 and 900x1000, from 180 degrees to each side: 360, 718, 1435, 2867.
-New packages take the last saved view, so it also grows from one to the next: the map is then a dot in the middle, and points 60 pixels apart are the same place for the shape tools, until the user zooms in.
-No scenery is harmed, but every user can get it by saving a package before zooming in.
-Cause: when the map shows more than half of the world (`mMapSize` above `THR_WAGNER`), `WED_MapZoomerNew::PixelToLL` divides the longitude by `wagner_proj_mult`, which is 0.5 at the poles.
-`GetMapVisibleBounds` takes the widest of the corners and the middles of the sides, so it reports twice the real width. `WED_MapPane::ToPrefs` saves that, and `FromPrefs` shows it with `ZoomShowArea`.
-Fix: store what `ZoomShowArea` needs to show the same view again (the middles of the left and right side), or limit it to the world's bounds. Files that have such a view already need the limit when they are read.
-Priority: not data loss, but it was to be fixed with the map's frame in the Qt port, and wasn't: needs a new priority.
-
 ### Airport metadata edits bypass undo
 `WED_Airport::AddMetaDataKey` / `EditMetaDataKey` (`src/WEDEntities/WED_Airport.cpp`) —
 confirmed 2026-09-25. They mutate `meta_data_vec_map` without calling `StateChanged()` first,
@@ -148,11 +138,6 @@ See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md#paths-an
 Passes `MAP_FILE` without `MAP_SHARED`/`MAP_PRIVATE` (Linux rejects it), so every file is read
 whole instead of mapped.
 See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md#memfileutils-mapping-lifetime-termination).
-
-### `WED_GISEdge::RebuildCache` reads out of bounds
-Spatial pass loops `GetNumPoints()` (children + 2) but calls `GetNthChild(mm)` — OOB on road edges
-with shape points.
-See [wed-entities.md](knowledge/wed-entities.md#gis-classes-and-the-child-structure-each-one-assumes).
 
 ### Handle tools can leave a Drag/Copy operation open
 `WED_HandleToolBase::KillOperation` / `PreCommandNotification` don't close the op opened for
@@ -620,13 +605,10 @@ file is there and nothing says so (6 times). **By reading, not tried:** `WriteAp
 name if there are no airports, so "Replace" deletes the chosen file. WED_AptIE should say that there is nothing to export instead.
 Priority: low.
 
-### The visible map area and the 3D camera change a little at each open and save
-`WED_MapPane::ToPrefs` writes the visible bounds (`src/WEDMap/WED_MapPane.cpp`), and `FromPrefs` gives them to
-`ZoomShowArea`, which doesn't give back exactly the same area. Observed on Linux, 2026-12-24, over 4 cycles of
-open, save and close with nothing touched: `map/east` went from 7.215559 to 7.215555. The place of the 3D preview's camera
-(`WED_MapPreviewPane::FromPrefs` / `ToPrefs`) was seen to change in the same way. No scenery is changed, but each save makes a
-different file, which is a nuisance in version control. The cause inside `ZoomShowArea` is not confirmed.
-A view of about the whole world changes a lot, for another reason: see "A view of the whole world doubles its width".
+### The 3D camera changes a little at each open and save
+Observed on Linux, 2026-12-24, over 4 cycles of open, save and close with nothing touched: the place of the 3D preview's camera
+(`WED_MapPreviewPane::FromPrefs` / `ToPrefs`) changes. No scenery is changed, but each save makes a different file, which is a nuisance in
+version control. Cause not looked for. The visible map area did the same, which is fixed.
 Priority not set; filed low.
 
 ### "Show Map Area in Preview Window" shows nothing while that window is closed

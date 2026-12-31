@@ -3,7 +3,8 @@
 > Source: `test/qt/`, `.github/workflows/build_qt.yml`, `.github/scripts/`
 
 Two programs: `XWinQtTest` tests the window layer ([qt-window-layer.md](qt-window-layer.md)), `WEDQtTest` WED itself, which isn't in the default build. Both open windows, move the mouse
-pointer and use the clipboard. What they test is in the articles, by the names of the tests; for panes, commands and focus that is [gui-framework.md](gui-framework.md).
+pointer and use the clipboard. Many articles name the tests for what they say.
+`XWinGL::SetPixelScaleForTest` gives a window a real framebuffer of another scale.
 
 ## Things That Will Bite You
 

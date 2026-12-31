@@ -24,7 +24,7 @@ that document. The one real singleton is `gPackageMgr` (a stack object in `main(
   `WED_DocumentWindow`, which runs `delete this`) must not touch the managers from its destructor.
 
 ### `WED_ResourceMgr` never gets its invalidation messages
-A bug, not a design choice (Ben, 2026-09-25) — on [the punch list](../bug-punch-list.md). The fix must handle the dangling-pointer
+A bug, not a design choice (maintainer, 2026-09-25) — on [the punch list](../bug-punch-list.md). The fix must handle the dangling-pointer
 problem described below.
 
 `WED_ResourceMgr::ReceiveMessage` would `Purge()` on `msg_SystemFolderChanged` /
@@ -125,7 +125,7 @@ nothing if the folder is gone: ask `HasSystemFolder()`. The start window does bo
 All in `WED_LibraryMgr::Rescan`:
 - An `EXPORT*` line whose rpath climbs out of the pack (`../`, per `is_no_true_subdir_path`)
   does a `break`. That **stops parsing the rest of that `library.txt`**, not just the one line.
-  A bug — it should skip just that line (Ben, 2026-09-25); on [the punch list](../bug-punch-list.md).
+  A bug — it should skip just that line (maintainer, 2026-09-25); on [the punch list](../bug-punch-list.md).
 - `EXPORT_EXCLUDE` is treated like `EXPORT` (the item is added). `EXPORT_*_SEASON` lines count
   only if the season token contains `"sum"`. `EXPORT_BACKUP` never adds a variant, and a later
   non-backup export replaces the backup's paths.
@@ -241,7 +241,7 @@ first open document**. The window doesn't exist yet during the constructor's `ms
 `WED_DocumentWindow`'s constructor reads prefs itself. Later `Revert` calls reach it through the
 message. Possible off-by-one in the import prompt's package search: the loop runs `this_pkg`
 from `CountCustomPackages()` down to 1, so it never checks index 0 and does check one index past
-the custom list. Confirmed bug (Ben, 2026-09-25) — on [the punch list](../bug-punch-list.md), high priority.
+the custom list. Confirmed bug (maintainer, 2026-09-25) — on [the punch list](../bug-punch-list.md), high priority.
 
 ### Preferences (`IDocPrefs`, implemented by `WED_Document`)
 - There are two stores. Per-document `mDocPrefs` / `mDocPrefsItems` are saved in the
@@ -254,7 +254,7 @@ the custom list. Confirmed bug (Ben, 2026-09-25) — on [the punch list](../bug-
   don't inherit "unusual" settings. `ReadDoublePref` and `ReadStringPref` have no such filter.
   Int-set prefs are doc-only. `doc/xml_compatibility` is never written globally, because WED
   2.0–2.2 would read it and give false warnings.
-- Writing a pref does **not** mark the doc dirty. The window, the map and the hierarchy write their state at
+- Writing a pref does **not** mark the doc dirty. The window, the map, the 3D preview and the hierarchy write their state at
   `msg_DocWillSave` (`WED_DocumentWindow::ReceiveMessage`). `SetDirty()` sets
   `mPrefsChanged` explicitly (the export-target menu uses it).
 - `msg_DocWillSave` and `msg_DocLoaded` carry `reinterpret_cast<uintptr_t>(static_cast<IDocPrefs*>(doc))`.
@@ -306,7 +306,7 @@ It also reads the X-Plane version from the start of `<xsystem>/Log.txt`
 | `msg_SystemFolderChanged` / `msg_SystemFolderUpdated` | `WED_PackageMgr` | every `WED_LibraryMgr` (full `Rescan`), `WED_StartWindow` (fills its list). **Not** the ResourceMgr, TexMgr or map layers |
 | `msg_LibraryChanged` | `WED_LibraryMgr::Rescan` (end) | only `WED_LibraryPanel` |
 | `msg_DocWillClose` (before `TryClose` asks whether there are changes; the document can stay open) | `WED_Document` | `WED_DocumentWindow` (saves a name that is being typed) |
-| `msg_DocLoaded`, `msg_DocWillSave` | `WED_Document` | `WED_DocumentWindow` (state of window, map and hierarchy, export target) |
+| `msg_DocLoaded`, `msg_DocWillSave` | `WED_Document` | `WED_DocumentWindow` (state of window, map, 3D preview and hierarchy, export target) |
 | `msg_DocSaveDone` | `WED_Document::Save` (end, also if it failed) | `WED_DocumentWindow` (title) |
 | `msg_DocumentDestroyed` | `~WED_Document` | `WED_DocumentWindow` (deletes itself), `WED_StartWindow`, and every dialog that keeps the document or its objects: imports, validation, Gateway export, metadata update |
 

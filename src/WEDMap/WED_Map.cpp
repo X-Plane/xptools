@@ -62,7 +62,7 @@
 #define SHOW_FPS 0
 
 WED_Map::WED_Map(IResolver * in_resolver, GUI_Commander * cmdr) : GUI_Commander(cmdr), mResolver(in_resolver), mTool(NULL), mClickLayer(NULL),
-					mIsDownCount(0), mIsDownExtraCount(0), mTiltX(0), mTiltY(0)
+					mIsDownCount(0), mIsDownExtraCount(0), mTiltX(0), mTiltY(0), mStoredAreaKey(-1)
 {
 }
 
@@ -101,15 +101,25 @@ void		WED_Map::SetFilter(const string& filterName, const MapFilter_t& hide_filte
 
 void		WED_Map::SetBounds(int x1, int y1, int x2, int y2)
 {
-	GUI_Pane::SetBounds(x1,y1,x2,y2);
-	SetPixelBounds(x1,y1,x2,y2);
+	GUI_Pane::SetBounds(x1,y1,x2,y2);		// calls the other one
 }
 
 void		WED_Map::SetBounds(int inBounds[4])
 {
+	const bool stored = CacheKey() == mStoredAreaKey;
 	GUI_Pane::SetBounds(inBounds);
 	SetPixelBounds(inBounds[0],inBounds[1],inBounds[2],inBounds[3]);
+	if (stored) ShowStoredArea(mStoredArea);
+}
 
+void		WED_Map::ShowStoredArea(const Bbox2& area)
+{
+	mStoredArea = area;
+	ZoomShowAll();
+	const double world = GetPPM();
+	ZoomShowArea(area.p1.x(), area.p1.y(), area.p2.x(), area.p2.y());
+	if (GetPPM() < world * 0.999) ZoomShowAll();		// older versions stored a view of the world twice as wide each time. 0.999: rounded in the file
+	mStoredAreaKey = CacheKey();
 }
 
 void		WED_Map::Draw(GUI_GraphState * state)

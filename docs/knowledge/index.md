@@ -184,8 +184,8 @@ Paths are relative to `src/`. "Files" counts the `.c`, `.cpp`, `.h` and `.mm` fi
 - Rules for code that calls WED from Qt, runs an event loop or takes a mouse button → the comment above `XWinQtImpl` in [`XWin.qt.h`](../../src/UI/XWin.qt.h)
 - Which Qt a Debug build uses → [utils-platform-and-files.md](utils-platform-and-files.md#build-flags-and-the-forced-include) · `Building.md`
 - Start-up, quitting, the shared GL context → [qt-window-layer.md](qt-window-layer.md#qt-start-up-xqtappqth)
-- Dock panels, the strip, tools beside the content and the top bar, their layout and `XWinQtImpl::layout_version`, `XWinQtCanvas`, client size against canvas size, `GUI_QtFocus`, keys in panels → [qt-window-layer.md](qt-window-layer.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth)
-- OpenGL windows, frames, event loops inside `GLDraw` → [qt-window-layer.md](qt-window-layer.md#qt-opengl-windows-xwinglqtcpp)
+- Dock panels, the strip, tools beside the content and the top bar, their layout and `XWinQtImpl::layout_version`, client size against canvas size, `GUI_QtFocus`, keys in panels → [qt-window-layer.md](qt-window-layer.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth)
+- OpenGL windows, `XWinQtCanvas`, frames, event loops inside `GLDraw` → [qt-window-layer.md](qt-window-layer.md#qt-opengl-windows-xwinglqtcpp)
 - Windows made of Qt widgets (`XWin::SetWidget`) → [qt-window-layer.md](qt-window-layer.md#windows-made-of-qt-widgets-xwinsetwidget)
 - About, Preferences and other modeless `QDialog`s, commands under them → [qt-window-layer.md](qt-window-layer.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth)
 - Lists that sort and search (`WED_SearchTable`) → [qt-window-layer.md](qt-window-layer.md#lists-that-sort-and-search-wed_searchtable-in-wed_searchtableqth)
@@ -234,5 +234,5 @@ Paths are relative to `src/`. "Files" counts the `.c`, `.cpp`, `.h` and `.mm` fi
 | DSFLib README (2004-era notes) | [raw/dsf-library-readme.txt](raw/dsf-library-readme.txt) | [dsf-library-and-dsftool.md](dsf-library-and-dsftool.md) |
 | DSF2Text user reference | `src/DSFTools/README.dsf2text` (in place — shipped by `scripts/bundle.sh`) | [dsf-library-and-dsftool.md](dsf-library-and-dsftool.md) |
 | DDSTool user notes | `src/XPTools/README.DDSTool` (in place — shipped) | [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md) |
-| Ben's design-principle answers (2026-09-25) | [raw/ben-design-principles-2026-09-25.md](raw/ben-design-principles-2026-09-25.md) | [wed-design-principles.md](wed-design-principles.md) |
+| the maintainer's design-principle answers (2026-09-25) | [raw/ben-design-principles-2026-09-25.md](raw/ben-design-principles-2026-09-25.md) | [wed-design-principles.md](wed-design-principles.md) |
 | Legacy source roadmap, `#define`s, naming history | `src/README.txt` (in place) | CLAUDE.md, [utils-platform-and-files.md](utils-platform-and-files.md) |

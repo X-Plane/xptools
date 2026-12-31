@@ -42,7 +42,7 @@
   its own.
 - Close the command (Commit or Abort) **before** any modal UI (`DoUserAlert`,
   `ConfirmMessage`). Commit 2ca21cd2d fixed a crash that came from calling `DoUserAlert`
-  before Abort/Commit. The mechanism (confirmed by Ben, 2026-09-25): the modal loop dispatches
+  before Abort/Commit. The mechanism (confirmed by the maintainer, 2026-09-25): the modal loop dispatches
   events — timers, redraws — into code that assumes no command is open.
 - Every early `return` inside a command must Abort or Commit first. The only
   `try/catch` that protects a command is in `WED_Document::ReadXML`, for `Revert`.
@@ -191,7 +191,7 @@ A file that lacks one of them, or has another name for it, counts as damaged (`W
   rollback itself records nothing. It bumps `mCacheKey`, and does **not** broadcast
   `msg_ArchiveChanged`. Its last act is one `msg_ArchiveChangedEphemerally` with `wed_Change_Any`: no command is
   open then, and all objects are as before, but those that the command had destroyed are new C++ objects. The map, the 3-D preview
-  and the hierarchy redraw then. Views that listen only to `msg_ArchiveChanged` may show stale state after an abort. On [the punch list](../bug-punch-list.md), low priority (Ben, 2026-09-25).
+  and the hierarchy redraw then. Views that listen only to `msg_ArchiveChanged` may show stale state after an abort. On [the punch list](../bug-punch-list.md), low priority (maintainer, 2026-09-25).
 - **Undo depth.** The stack is capped at `MAX_UNDO_LEVELS` (100), and the oldest entry is
   trimmed at the next `StartCommand`. `GUI_MemoryHog::ReleaseMemory` can drop more under
   memory pressure, and it clears any mark set by `MarkUndo`.
@@ -245,7 +245,7 @@ A file that lacks one of them, or has another name for it, counts as damaged (`W
   `mUndo.__StartCommand`/`CommitCommand` **directly on the undo manager**, which bypasses
   `WED_Archive::CommitCommand` (no `mOpCount` bump, no DEV `Validate`). The constructor then
   marks the document as changed, as an import isn't in any file of ours, and purges undo. A menu Revert does not, so "Revert from Saved." stays on the undo stack.
-  **Revert being undoable is intended (Ben, 2026-09-25)** — don't add an undo purge. `revertDamagedFile` in
+  **Revert being undoable is intended (maintainer, 2026-09-25)** — don't add an undo purge. `revertDamagedFile` in
   `WEDQtTest` undoes one. If `WED_Repair` had to delete something, the undo steps are gone all the same.
 
 ## Persistence: earth.wed.xml
@@ -362,7 +362,7 @@ A file that lacks one of them, or has another name for it, counts as damaged (`W
   `WED_DocumentWindow` writes the doc pref `doc/xml_compatibility` as a hard-coded `205`
   (100×major + minor = the minimum WED that reads the file correctly). On open, a warning is
   shown if that number is newer than the running WED. If you add XML content that an older
-  WED would lose or choke on, **bump that constant**. **Policy (Ben, 2026-09-25): bump it on
+  WED would lose or choke on, **bump that constant**. **Policy (maintainer, 2026-09-25): bump it on
   every format change** — any new persistent class, new persisted property / XML attribute or
   element, or new enum description. Treat this as a code-review item: a change that adds any of
   these without bumping `205` is a regression. Note the warning only appears if the load

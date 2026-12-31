@@ -52,7 +52,7 @@
   heading and name only, with **no 1301 row**) when a ramp is type `misc` *and* equipment is
   `all`, when equipment is empty, or when the target is below 1000. That drops size, operation
   type and airlines. Otherwise it writes 1300, plus 1301 when the version is 1050 or later.
-  **Deliberate (Ben, 2026-09-25)** — legacy compatibility; don't "modernize" it to 1300.
+  **Deliberate (maintainer, 2026-09-25)** — legacy compatibility; don't "modernize" it to 1300.
   Airline codes are lowercased on export (`WED_RampPosition::CorrectAirlinesString`).
 - **`WED_RampPosition::Import` bug:** on an illegal width it assigns `ramp_type = width_E`
   instead of `width`, so the width stays -1.
@@ -64,7 +64,7 @@
   a "Jetways" group (from `ImportJetway`). Gateway uploads avoid this by passing
   `DockingJetways=false` to both `WED_AptExport` and `DSF_ExportAirportOverlay` (commit 48cb98d20).
 - **Jetway style codes are the facade's `#cabin <n>` value**, read by `WED_ResourceMgr` into
-  `fac_info_t::style_code` and written verbatim into row 1500. X-Plane's codes (confirmed by Ben,
+  `fac_info_t::style_code` and written verbatim into row 1500. X-Plane's codes (confirmed by the maintainer,
   2026-09-25): 0 = light_solid (`1s`, `Jetway_1_solid.fac`), 1 = light_glass (`1g`), 2 = dark_solid
   (`2s`), 3 = dark_glass (`2g`). The hard-coded fallback table in `WED_FacadePlacement::ImportJetway`
   (used when the row has no vpath) is **wrong for every code** (0→1_glass, 1→1_solid, 2→2_glass,
@@ -146,7 +146,7 @@ Lat/lon is `% 012.8lf`. In `GATEWAY_IMPORT_MODE` builds only, it is `%.7lf` (`LL
     **`WED_DSFImport` does not decode the 10000+ form**: it calls `SetSpacing(inParam)` raw, so a
     re-imported fractional string has spacing ≥ 10000 m. The preview (`WED_PreviewLayer`) uses
     `< wet_xplane_1200` for integer spacing while export uses `> wet_xplane_1200`, so they
-    disagree at exactly 12.00. Both on [the punch list](../bug-punch-list.md), high priority (Ben, 2026-09-25).
+    disagree at exactly 12.00. Both on [the punch list](../bug-punch-list.md), high priority (maintainer, 2026-09-25).
 - **Object MSL is clamped** to [-500, 10000] m (XPD-15378).
 
 ### DSF import quirks
@@ -169,7 +169,7 @@ Lat/lon is `% 012.8lf`. In `GATEWAY_IMPORT_MODE` builds only, it is `%.7lf` (`LL
   `WED_GatewayExport.cpp` lists obj, facade, forest, exclusion zone, ortho, line, string and
   polygon. It leaves out `WED_ExclusionPoly`, `WED_AutogenPlacement`, `WED_TerPlacement` and
   `WED_RoadEdge`. An airport whose only DSF content is one of those uploads **no DSF**, yet it
-  still advertises the `ROADS_TAG` feature. A bug (Ben, 2026-09-25) — on [the punch list](../bug-punch-list.md), low priority. `k_3d_classes` (which drives the "3D"/"2D" type and
+  still advertises the `ROADS_TAG` feature. A bug (maintainer, 2026-09-25) — on [the punch list](../bug-punch-list.md), low priority. `k_3d_classes` (which drives the "3D"/"2D" type and
   the `gui_label`) is obj, facade, forest and string.
 - **Only known metadata keys reach the Gateway JSON.** `additionalMetadata` iterates
   `wed_AddMetaDataBegin+1 … End`. Unknown 1302 keys still go into the uploaded apt.dat, but not
@@ -266,7 +266,7 @@ height of the picture for that, so a picture that is up to date but can't be rea
 temporarily rescales UVs inside a `StartOperation("Norm Ortho")` that the DSF exporter later
 `AbortOperation()`s. Because regeneration is keyed on file dates only, reshaping the polygon
 (new UV crop) with an unchanged source image leaves a stale DDS crop / `.pol` — on [the punch list](../bug-punch-list.md),
-high priority (Ben, 2026-09-25). The
+high priority (maintainer, 2026-09-25). The
 same file also holds `WED_ExportTerrObj` (terrain OBJ from DEM) and `DSF_export_info_t`. `XObj8` doesn't initialise its numbers, and `XObj8Write` takes the decimals
 of the points from `xyz_min`/`xyz_max`: whoever makes an object without `XObj8Read` has to set all that is written (decision 246).
 

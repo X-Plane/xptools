@@ -27,7 +27,7 @@ would fail at link time until the other `.cpp` files are added. The hooks in `WE
 `WED_MapPane` (`WED_NWInfoLayer`), `WED_DocumentWindow` and `WED_Menus` ("Toggle LiveMode", with a
 menu-index shift in the 3D Preview submenu) are all compiled out. **Don't count this code when you judge what
 a change affects, and don't "fix" it as part of unrelated work.** The last real development was in 2012.
-**Keep it (Ben, 2026-09-25).** Its absence from `cmake/WED.cmake` may be an oversight from the CMake
+**Keep it (maintainer, 2026-09-25).** Its absence from `cmake/WED.cmake` may be an oversight from the CMake
 migration rather than a decision; confirm with the original author (the code was added in `9ec2a3a96`, 2012)
 before deleting or re-enabling anything. Tracked on [the punch list](../bug-punch-list.md).
 
@@ -155,7 +155,7 @@ If a cached file is older than its domain's max age, `request_file` deletes the 
 starts a new download. The old file stays on disk and is overwritten on success. If that download fails, the
 client gets `cache_status_error` followed by `cache_status_cooling`, **not** the stale file. An offline user
 loses the metadata CSV and CIFP data a day after the last successful fetch. **This is the intended
-policy (Ben, 2026-09-25):** stale Gateway data is worse than none — don't add a stale fallback.
+policy (maintainer, 2026-09-25):** stale Gateway data is worse than none — don't add a stale fallback.
 
 ### Cache identity is `folder_prefix` + URL basename
 
@@ -222,7 +222,7 @@ entirely from how Conan builds libcurl (`conanfile.py`, `libcurl/8.15.0`):
 - **Mac and Linux:** the Conan recipe defaults. On this dev machine the macOS package is built with
   `with_ssl=openssl`, `with_ca_bundle=auto`, `with_ca_path=auto` (curl 8.15 removed Secure Transport). With
   `auto`, the CA bundle path is found **on the build machine** and compiled into the binary. On Linux that
-  path may not exist on a user's distro. [Needs Runtime] Nobody knows (asked Ben, 2026-09-25) where release
+  path may not exist on a user's distro. [Needs Runtime] Nobody knows (asked the maintainer, 2026-09-25) where release
   Linux and Mac builds find CA certificates on users' machines — verification is on [the punch list](../bug-punch-list.md).
 - Self-signed or custom-CA support (`m_cert` → `CURLOPT_CAINFO`) was removed in 614fa888f (2020) when the
   build moved to system curl.

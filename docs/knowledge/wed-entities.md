@@ -57,7 +57,7 @@ data, and undo quietly restores the wrong state.
 Live example: `WED_Airport::AddMetaDataKey` / `EditMetaDataKey` never call `StateChanged`, and several
 callers (`WED_SceneryPackExport` "Gateway upgrade heuristics", `WED_MetaDataDefaults`) call them inside
 a command. Metadata changes made there are not reliably undoable. The way through the properties
-(`WED_Airport::SetNthProperty`) does it correctly. Confirmed bug (Ben, 2026-09-25) — on [the punch list](../bug-punch-list.md), high priority.
+(`WED_Airport::SetNthProperty`) does it correctly. Confirmed bug (maintainer, 2026-09-25) — on [the punch list](../bug-punch-list.md), high priority.
 
 The `change_kind` you pass matters too. `WED_HierarchyPanel` only looks for new rows on
 `wed_Change_CreateDestroy | wed_Change_Topology`, so a structural change reported as
@@ -288,9 +288,6 @@ np−n−2 instead of reversing them, and why `Shuffle` rotates facade wall type
   and `356c5b791` "bandaid"). Changing sources through `ReplaceSource` or a node merge doesn't reliably
   invalidate the edge, so `GetNthPoint(0/last)` and `GetSide` now read end points straight from
   `GetNthSource()` and bypass `mCachePts`. Keep it that way.
-- In its spatial pass, `WED_GISEdge::RebuildCache` loops `mm < GetNumPoints()` (children + 2) but calls
-  `GetNthChild(mm)`. For an edge *with* shape points that reads past `child_id`. `GetNthChild` only
-  guards the empty case. Confirmed bug (Ben, 2026-09-25) — on [the punch list](../bug-punch-list.md), high priority.
 
 ### Document skeleton, selection and groups
 

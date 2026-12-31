@@ -748,9 +748,9 @@ and the action behind a button; reading and checking the stored layout; Restore 
 |---|---|
 | `XWin::AddPanel(id, title, side, width, widget, height, behind)` | Order: `AddPanel` for all, the window's size, `SetPanelLayout`, show it. Never the layout before the size. `id` is stored: never change it. Raise `XWinQtImpl::layout_version` with each new panel. The height is for a panel below another one. `behind` makes it a tab of the panel with that id, which stays in front. Only left or right. The window owns the widget. Before it, give the content a minimum size (`SetMinContentSize`, as the document window does) |
 | Strip | Comes with `AddPanel`. Order is that of the calls. See 36 for tabs |
-| `XWin::AddTopBar`, `XWin::AddContentTools` | A bar across the window, a widget beside the content and one over its corner. Before `AddPanel`, and the bar is filled before it is added. The rules are in gui-framework.md |
+| `XWin::AddTopBar`, `XWin::AddContentTools` | A bar across the window, a widget beside the content and one over its corner. Before `AddPanel`, and the bar is filled before it is added. The rules are in qt-window-layer.md |
 | `WED_ToolOption` | A label and a control for one property of a tool. Holds a plain pointer to the tool; new ones only from the event loop. The rules are in wed-map-and-tce.md |
-| `XWinQtCanvas` | Base of each new OpenGL widget, with `GUI_GraphState::BeginFrame` first in its `Draw`. `XQt_WheelDelta` for its wheel. The rules are in gui-framework.md |
+| `XWinQtCanvas` | Base of each new OpenGL widget, with `GUI_GraphState::BeginFrame` first in its `Draw`. `XQt_WheelDelta` for its wheel. The rules are in qt-window-layer.md |
 | `GUI_QtFocus` | One per panel, parent is the document window, delete it before that. Connect signals with it as context, so they end with WED's side. Only `QLineEdit` gets text commands; extend it for other editors |
 | Click that takes no focus | It ends no edit. `AddPanel` sends a click on the title to the panel's widget; if it is a container, name what takes it with `XQt_SetPanelFocus`, as the library does |
 | Shortcuts | Qt panels don't hold back menu shortcuts while a mouse button is down, and `XWin::IsBusy()` is false there. Keep no undo operation open between press and release. A menu item with a plain letter would act from panels: `EveryShortcut` fails then |
