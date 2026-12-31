@@ -2,7 +2,7 @@
 
 > Source: `src/UI/`, the Qt files of `src/GUI/` (`GUI_QtFocus`, `GUI_Timer`, `GUI_Clipboard`), `src/Utils/PlatformUtils.qt.cpp`, `src/WEDWindows/` (`WED_DialogUtils`, `WED_SearchTable`)
 
-`XWin` and `XWinGL` are the windows of WED, ObjView and XGrinder. Behind each is an `XWinQtImpl`, a `QMainWindow`. Qt headers stay out of `XWin.h`, `XWinGL.h` and the `GUI_*.h`; code with Qt goes into `*.qt.h` and `*.qt.cpp` (`GUI_Help.cpp` is an exception).
+`XWin` and `XWinGL` are the windows of WED, ObjView and XGrinder. Behind each is an `XWinQtImpl`, a `QMainWindow`. Qt headers stay out of `XWin.h`, `XWinGL.h` and the `GUI_*.h`; code with Qt goes into `*.qt.h` and `*.qt.cpp`.
 "Decision 123" here and in the code is a number in [decisions.md](../superpowers/qt-widgets/decisions.md).
 WED has no AUTOMOC, so no `Q_OBJECT`: connect to lambdas, with a context object that goes with WED's side.
 

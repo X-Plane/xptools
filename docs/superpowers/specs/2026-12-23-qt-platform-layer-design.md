@@ -258,7 +258,7 @@ release job is separate work. Their Qt versions are not released before WED's.
 - Wayland does not let an app place its windows or read global positions. Saved window sizes are restored, positions are
   not, and popups are placed relative to their window. Nothing may depend on global coordinates. Never write an unknown
   position into the scenery file: Mac and Windows users of that file would lose theirs.
-- `origin/enable_linux_wayland_support` (Marco Auer) does this for FLTK. Reuse its findings: pixel-scaled scissor and viewport,
+- `origin/enable_linux_wayland_support` does this for FLTK. Reuse its findings: pixel-scaled scissor and viewport,
   and no GL context during construction in `WED_LibraryPreviewPane`.
 
 ### Build and packaging

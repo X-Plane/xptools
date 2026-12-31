@@ -243,7 +243,7 @@ To go back to the normal Qt, run `git checkout conan/qt.lock` and step 6.
 * `src/UI/XQtKeys.qt.cpp`: all keys that an event can stand for
 * `src/Utils/PlatformUtils.qt.cpp`: ends a file dialog of the desktop portal. It also knows that Qt's names for requests to the portal begin with "qt"
 * `src/WEDMap/WED_MapFrame.qt.cpp`, no header: finds the button ">>" of a toolbar by its name, `qt_toolbar_ext_button`
-* the tests: `test/qt/ActiveWindow.h`, `test_menus.cpp`, `test_portal.cpp`, `test_xwin.cpp`, `WEDQtTest.cpp`
+* the tests: `test/qt/ActiveWindow.h`, `test_menus.cpp`, `test_portal.cpp`, `test_xwin.cpp`, `WEDQtTest.h`
 
 **Faults of Qt 6.12.1 that we work around.** Is each still there? If not, take our part out:
 
