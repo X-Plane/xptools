@@ -24718,6 +24718,7 @@ private Q_SLOTS:
 		f.im->content->installEventFilter(&map_keys);
 		const auto move = [&](QWidget * to) { QTest::mouseMove(f.im->windowHandle(), to->mapTo(f.im, to->rect().center() + QPoint(0, to == f.im->content ? 100 : 0))); };
 
+		QTRY_VERIFY(f.More()->isVisible());
 		move(f.More());
 		f.Click(f.More());
 		QTRY_VERIFY(field->isVisible() && box->isVisible());
