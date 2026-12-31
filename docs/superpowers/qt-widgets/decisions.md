@@ -1590,7 +1590,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **For all selected objects** only Ctrl or Alt with Return, and Ctrl with Tab if a tick was changed, as in 156. Alt+Tab, if it comes to WED at all, is a change of program: saved for this one. A Ctrl or Alt that is down at a click or when the keyboard goes counts for nothing, nor does one at a tick.
 - **"For all" writes the whole set.** With A = Objects and B = Facades, a tick on Forests in A and Ctrl+Return, both have Objects and Forests, and **B has lost Facades**. The old WED did the same at each tick with Ctrl, and so does every other property. One undo brings it back. Not chosen: to give the others only what was changed. Then the same key would make them equal without a tick, and not with one.
 - **What the list doesn't have stays,** for the object whose popup it is. No property has such values now.
-- **A click anywhere in a row ticks it,** and two quick ones do it twice. Qt's list only takes the box itself.
+- **A click on the box ticks it,** or Space. At first a click anywhere in the row did; taken back on 2026-12-31, as Qt's list does without code of ours.
 - **Tab opens the popup too,** unlike the list of a choice (153): closed, it would be an editor that shows and takes nothing.
 - **The line round the popup** has the colour of a placeholder text. The one of the style couldn't be seen in dark mode.
 - **To try on Windows and a Mac:** a click on the cell while its popup is open, a double click on the cell, and Alt+Tab with something ticked.

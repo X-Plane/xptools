@@ -292,30 +292,16 @@ static QWidget *	MakeChoices(QWidget * parent, const IPropertyObject * t, const 
 	return box;
 }
 
-// Several choices. A click anywhere in a row ticks it, as in a menu, and each click of a double click does.
-class TickDelegate : public QStyledItemDelegate {
-public:
-	using QStyledItemDelegate::QStyledItemDelegate;
-	bool	editorEvent(QEvent * e, QAbstractItemModel * model, const QStyleOptionViewItem& option, const QModelIndex& at) override
-	{
-		if (e->type() != QEvent::MouseButtonRelease) return QStyledItemDelegate::editorEvent(e, model, option, at);
-		if (static_cast<QMouseEvent *>(e)->button() != Qt::LeftButton || !(at.flags() & Qt::ItemIsEnabled)) return false;
-		return model->setData(at, at.data(Qt::CheckStateRole).toInt() == Qt::Checked ? Qt::Unchecked : Qt::Checked, Qt::CheckStateRole);
-	}
-};
-
+// Several choices
 class TickList : public QListWidget {
 public:
 	TickList()
 	{
-		setItemDelegate(new TickDelegate(this));
 		setFrameShape(NoFrame);
 		setSizeAdjustPolicy(AdjustToContents);
 		setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 	}
 	QSize	minimumSizeHint(void) const override	{ return QListWidget::minimumSizeHint().boundedTo(sizeHint()); }	// Qt's is about four rows high, also for two
-protected:
-	void	mouseDoubleClickEvent(QMouseEvent * e) override		{ mousePressEvent(e); }
 };
 
 static QListWidget *	TicksOf(const QWidget * editor)			// null for the other editors

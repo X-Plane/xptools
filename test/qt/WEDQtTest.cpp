@@ -2374,14 +2374,14 @@ template<class View> struct EditorsIn {
 		return all;
 	}
 	QListWidgetItem *	TickItem(const char * name) const	{ return Ticks()->findItems(name, Qt::MatchExactly).value(0); }
-	QPoint		TickAt(const char * name, bool box) const			// in the popup: on the check box, or on the text
+	QPoint		TickAt(const char * name) const						// in the popup: on the check box
 	{
 		QListWidget * list = Ticks();
 		list->scrollToItem(TickItem(name));
 		const QRect row = Uncovered(list, list->visualItemRect(TickItem(name)));
-		return list->viewport()->mapTo(List(), QPoint(box ? row.left() + 10 : row.right() - 5, row.center().y()));
+		return list->viewport()->mapTo(List(), QPoint(row.left() + 10, row.center().y()));
 	}
-	void		Tick(const char * name, bool box = false, Qt::KeyboardModifiers m = Qt::NoModifier) const	{ QTest::mouseClick(List()->windowHandle(), Qt::LeftButton, m, TickAt(name, box)); }
+	void		Tick(const char * name, Qt::KeyboardModifiers m = Qt::NoModifier) const	{ QTest::mouseClick(List()->windowHandle(), Qt::LeftButton, m, TickAt(name)); }
 	// On Wayland the window has the keyboard back only some time after a list is closed
 	[[nodiscard]] bool	HasFocus(void) const	{ return QTest::qWaitFor([&] { return table->hasFocus() && QGuiApplication::focusWindow() == Window(); }); }
 	[[nodiscard]] bool	IsClosed(void) const	// and the window has the keyboard again
@@ -25656,7 +25656,7 @@ private Q_SLOTS:
 		}
 		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
 
-		// All choices are there. Ticks with the mouse, on the box and beside it, and with keys: one step, when it closes
+		// All choices are there. Ticks with the mouse and with keys: one step, when it closes
 		QCOMPARE(NewSteps(doc, [&]
 		{
 			QVERIFY(t.Pops([&] { t.Cell(name); }));
@@ -25664,7 +25664,7 @@ private Q_SLOTS:
 			WED_PropertyChoices(doc.Find("Zone"), CellOf(doc.Find("Zone"), name), all);
 			QCOMPARE(t.Ticks()->count(), int(all.size()));
 			t.Tick("Facades");
-			t.Tick("Forests", true);
+			t.Tick("Forests");
 			QCOMPARE(t.Ticked(), QStringList({ "Objects", "Facades", "Forests" }));
 			t.Ticks()->setCurrentItem(t.TickItem("Objects"));
 			t.ListKey(Qt::Key_Space);
@@ -25681,20 +25681,6 @@ private Q_SLOTS:
 		QCOMPARE(text(), QString("Forests, Lines"));
 		doc.w->HandleCommand(gui_Undo);
 		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
-
-		// Two quick clicks are two ticks, and one that ends elsewhere is none
-		QCOMPARE(NewSteps(doc, [&]
-		{
-			QVERIFY(t.Pops([&] { t.Cell(name); }));
-			QTest::mouseDClick(t.List()->windowHandle(), Qt::LeftButton, Qt::NoModifier, t.TickAt("Facades", false));
-			QCOMPARE(t.Ticked(), first);
-			QTest::mousePress(t.List()->windowHandle(), Qt::LeftButton, Qt::NoModifier, t.TickAt("Facades", false));
-			QTest::mouseRelease(t.List()->windowHandle(), Qt::LeftButton, Qt::NoModifier, t.TickAt("Objects", false));
-			QTest::mouseClick(t.List()->windowHandle(), Qt::RightButton, Qt::NoModifier, t.TickAt("Facades", false));
-			QCOMPARE(t.Ticked(), first);
-			t.ListKey(Qt::Key_Return);
-			QVERIFY(t.IsClosed());
-		}), none);
 
 		// A change from outside, as the document redraws the table: the ticks stay
 		QCOMPARE(NewSteps(doc, [&]
@@ -25784,7 +25770,7 @@ private Q_SLOTS:
 			QVERIFY(t.Pops([&] { t.Cell(prop, at().column()); }));
 			if (by.startsWith("tick"))
 			{
-				t.Tick(tick.toUtf8().constData(), false, by.startsWith("tick with Ctrl") ? Qt::ControlModifier : Qt::NoModifier);
+				t.Tick(tick.toUtf8().constData(), by.startsWith("tick with Ctrl") ? Qt::ControlModifier : Qt::NoModifier);
 				if (by.startsWith("tick twice"))	t.Tick(tick.toUtf8().constData());
 				else								wanted.insert(t.TickItem(tick.toUtf8().constData())->data(Qt::UserRole).toInt());
 			}
