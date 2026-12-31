@@ -18852,6 +18852,10 @@ private Q_SLOTS:
 		if (QTest::currentTestFailed()) return;
 		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Towers(100, "T") + "]").c_str()), string());
 		doc.Select("09/27");
+		WED_Thing * second = doc.Find("04/22");				// one column has room in the panel, so there would be no bar over the last row
+		second->StartOperation("Select");
+		WED_GetSelect(doc.d)->Insert(second);
+		second->CommitOperation();
 		Hierarchy tree(doc);
 		const Properties p(doc);
 		QTRY_VERIFY(p.IsRight());
@@ -18859,17 +18863,21 @@ private Q_SLOTS:
 		if (!p.table->style()->styleHint(QStyle::SH_ScrollBar_Transient, &option, p.table->verticalScrollBar())) QSKIP("NOT TESTED: here the scroll bars are beside the views, see WEDQTTEST_BARS");
 		XWinQtImpl * im = ImplOf(doc.w);
 		auto covered = [&](const QAbstractItemView * view, const QPoint& at) { return qobject_cast<QScrollBar *>(im->childAt(view->viewport()->mapTo(im, at))) != nullptr; };
-		auto faded = [&](const QAbstractItemView * view) { return !view->verticalScrollBar()->isVisible() && !view->horizontalScrollBar()->isVisible(); };
+		auto faded = [&](const QAbstractItemView * view, const QPoint& at)		// what Qt has round a bar goes only after it, and takes clicks until then
+		{
+			return !view->verticalScrollBar()->isVisible() && !view->horizontalScrollBar()->isVisible() && im->childAt(view->viewport()->mapTo(im, at)) == view->viewport();
+		};
 		auto click = [&](const QAbstractItemView * view, const QPoint& at) { QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, view->viewport()->mapTo(im, at)); };
 		QTest::mouseMove(doc.Window(), QPoint(im->width() / 2, im->height() / 2));		// under the pointer they don't fade
 
 		const QModelIndex width = p.Find("09/27", "Width");
+		QTRY_VERIFY(p.table->horizontalScrollBar()->maximum() > 0);
 		p.table->scrollToTop();
 		p.table->scrollTo(width);
 		const QRect row = p.table->visualRect(width) & p.table->viewport()->rect();
 		const QPoint low(row.left() + 20, row.bottom() - 2);
 		QTRY_VERIFY(covered(p.table, low));
-		QTRY_VERIFY(faded(p.table));
+		QTRY_VERIFY(faded(p.table, low));
 		click(p.table, low);
 		QVERIFY(p.Field());
 		doc.Key(Qt::Key_Escape);
@@ -18879,7 +18887,7 @@ private Q_SLOTS:
 		tree.list->scrollTo(eye);
 		const QPoint right(tree.list->visualRect(eye).right() - 2, tree.list->visualRect(eye).center().y());
 		QTRY_VERIFY(covered(tree.list, right));
-		QTRY_VERIFY(faded(tree.list));
+		QTRY_VERIFY(faded(tree.list, right));
 		QCOMPARE(NewSteps(doc, [&] { click(tree.list, right); }), QStringList("Change Hidden"));
 		QVERIFY(IsSet(doc.Find("T90"), "Hidden"));
 	}
