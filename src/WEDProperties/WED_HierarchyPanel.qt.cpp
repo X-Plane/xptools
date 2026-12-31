@@ -17,7 +17,6 @@
 #include "WED_TruckParkingLocation.h"
 #include "GUI_QtFocus.qt.h"
 #include "IDocPrefs.h"
-#include "IGIS.h"
 #include "IOperation.h"
 #include "ISelection.h"
 #include "XQtKeys.qt.h"
@@ -25,11 +24,9 @@
 
 #include <QBasicTimer>
 #include <QContextMenuEvent>
-#include <QDrag>
 #include <QDragMoveEvent>
 #include <QGuiApplication>
 #include <QHeaderView>
-#include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMouseEvent>
@@ -87,14 +84,6 @@ public:
 		if (!GetSign(at, cell))										QStyledItemDelegate::setModelData(editor, model, at);
 		else if (WED_PropertyDelegate::GetEditor(editor, cell, typed))	model->setData(at, QString::fromStdString(typed.string_val));
 	}
-	void		paint(QPainter * painter, const QStyleOptionViewItem& option, const QModelIndex& at) const override
-	{
-		QStyledItemDelegate::paint(painter, option, at);
-		if (at.column() != WED_HierarchyModel::NameColumn || !(option.state & QStyle::State_HasFocus)) return;
-		QStyleOptionViewItem drawn(option);
-		initStyleOption(&drawn, at);
-		WED_PictureOverFrame(painter, drawn);
-	}
 	void		updateEditorGeometry(QWidget * editor, const QStyleOptionViewItem& option, const QModelIndex& at) const override
 	{
 		WED_PropertyCell cell;
@@ -113,12 +102,12 @@ protected:
 	}
 };
 
-// Qt's tree, except that a click on the lock or the eye selects nothing, and that the document hears of a selection only when the left button or the key goes
-// up: Qt selects at the press, and again with each move and each repeat.
+// Qt's tree, except that a click on the lock or the eye selects nothing, and that the document hears of a selection by the mouse only when the left button goes
+// up: Qt selects at the press, and again with each move.
 class HierarchyView : public WED_EditView<QTreeView> {
 public:
 
-	std::function<void(bool by_key)>	on_select;		// tells the document. After each gesture of the left button, also one that leaves the tree's own selection as it was. And after a key that has changed it.
+	std::function<void(void)>	on_select;		// tells the document. After each gesture of the left button, also one that leaves the tree's own selection as it was.
 	std::function<void(void)>	on_delete;		// what the document has selected. That is what is marked by then.
 
 	using QTreeView::scheduleDelayedItemsLayout;
@@ -138,13 +127,13 @@ public:
 	bool	DropsBelowRow(void) const	{ return dropIndicatorPosition() == BelowItem; }	// while the model is asked about a drop: at the lower edge of a row
 	bool	KeepsOthers(void) const		{ return mKeepOthers; }							// what is selected but can't be marked stays so
 	Qt::KeyboardModifiers	ClickModifiers(void) const	{ return mModifiers; }		// for a slot of clicked: QGuiApplication's are of the last event, and a question may have come in between
-	bool	Waits(void)					{ return (mHeld || mKeyHeld) && (mUntold = true); }		// for the release
+	bool	IsByKey(void) const			{ return mByKey; }								// what is selected now
+	bool	Waits(void)					{ return mHeld && (mUntold = true); }			// for the release
 	void	Settle(void)				// Does what the release would do, as that may never come: tells the document. What is marked is what the user sees.
 	{
-		const bool tell = mUntold || (mHeld && mSelects), key = mKeyHeld, by_key = key && !mHeld;
-		mHeld = mKeyHeld = mUntold = mSelects = false;
-		if (tell) on_select(by_key);
-		if (key) mKeepOthers = false;
+		const bool tell = mUntold || (mHeld && mSelects);
+		mHeld = mUntold = mSelects = false;
+		if (tell) on_select();
 	}
 
 protected:
@@ -160,6 +149,10 @@ protected:
 		if (!dynamic_cast<const QMouseEvent *>(e)) return QTreeView::selectionCommand(at, e);
 		mSelects = true;
 		return mOnIcon ? QItemSelectionModel::NoUpdate : QTreeView::selectionCommand(at, e);
+	}
+	static bool	IsSecondButton(const QMouseEvent * e)			// while the left one is down. Qt would begin or end the gesture with it.
+	{
+		return e->button() != Qt::LeftButton && e->buttons() & Qt::LeftButton;
 	}
 	void	mousePressEvent(QMouseEvent * e) override
 	{
@@ -177,7 +170,6 @@ protected:
 		if (IsSecondButton(e)) return;
 		Begin(e);
 		WED_EditView::mouseDoubleClickEvent(e);
-		if (WED_PopupEditor * popup = dynamic_cast<WED_PopupEditor *>(WED_GetCellEditor(this))) popup->Clicked(e->globalPosition(), e->timestamp());		// a third click does nothing
 	}
 	void	mouseMoveEvent(QMouseEvent * e) override
 	{
@@ -211,17 +203,9 @@ protected:
 			if (!e->isAutoRepeat()) DeleteMarked();
 			return;
 		}
-		if (!mHeld)											// else it is part of what the mouse does
-		{
-			mKeyHeld = true;
-			mKeepOthers = e->modifiers() & Qt::ControlModifier;
-		}
+		XWinQtKeep keep(XQt_WindowAround(this));			// the document hears of it at once
+		QScopedValueRollback by_key(mByKey, !mHeld), others(mKeepOthers, mHeld ? mKeepOthers : e->modifiers().testFlag(Qt::ControlModifier));		// with the button down it is part of what the mouse does
 		QTreeView::keyPressEvent(e);
-	}
-	void	keyReleaseEvent(QKeyEvent * e) override
-	{
-		if (mKeyHeld && !e->isAutoRepeat()) Settle();
-		QTreeView::keyReleaseEvent(e);
 	}
 	void	contextMenuEvent(QContextMenuEvent * e) override
 	{
@@ -233,53 +217,25 @@ protected:
 		im->popup = menu;
 		menu->popup(e->globalPos());
 	}
-	QPixmap	DragPicture(void)				// the name of what is dragged, the picture of a sign, or how many
-	{
-		const set<int> marked = Marked();
-		const QModelIndex one = marked.size() == 1 ? Model()->Find(*marked.begin()) : QModelIndex();
-		const QString text = one.isValid() ? one.data().toString() : QString("%1 objects").arg(marked.size());
-		QLabel label(fontMetrics().elidedText(text, Qt::ElideRight, viewport()->width() / 2), this);
-		label.setTextFormat(Qt::PlainText);
-		if (const QPixmap sign = one.data(Qt::DecorationRole).value<QPixmap>(); !sign.isNull()) label.setPixmap(sign);
-		label.setMargin(3);
-		label.setAutoFillBackground(true);
-		label.setBackgroundRole(QPalette::Highlight);
-		label.setForegroundRole(QPalette::HighlightedText);
-		label.adjustSize();
-		return label.grab();
-	}
-	// Not Qt's own: that carries all marked rows in full width under the mouse, over the line that shows where they would go
-	void	startDrag(Qt::DropActions) override
+	void	startDrag(Qt::DropActions actions) override
 	{
 		XWinQtImpl * im = XQt_WindowAround(this);
 		if (!im) return;
 		XWinQtKeep keep(im);
 		SelectOnlyMarked();						// the drag gets the release
 		if (!im->owner || Marked().empty()) return;
-		const int beside = style()->pixelMetric(QStyle::PM_SmallIconSize, nullptr, this);
-
-		QDrag * drag = new QDrag(this);			// deletes itself
-		drag->setMimeData(model()->mimeData({}));
-		drag->setPixmap(DragPicture());
-		drag->setHotSpot(QPoint(-beside, -beside / 2));
 		{
 			XWinQtLoop running;
-			drag->exec(Qt::MoveAction);
+			QTreeView::startDrag(actions);
 		}
 		XQtKeyTracker::Get().Clear();			// Qt keeps the keys of the drag to itself
-		if (!im->owner) return;
 		mOpenTimer.stop();						// else the next press, which also makes Qt ready to drag, opens a folder
-		setDropIndicatorShown(false);			// else the next drag begins with the line of this one
 	}
 	void	dragMoveEvent(QDragMoveEvent * e) override
 	{
 		mDraggedTo = e->position().toPoint();
 		mOpenTimer.start(700, this);
-		setDropIndicatorShown(true);
 		QTreeView::dragMoveEvent(e);
-		if (e->isAccepted()) return;
-		setDropIndicatorShown(false);			// Qt would leave the line at the last place that was allowed
-		viewport()->update();
 	}
 	void	timerEvent(QTimerEvent * e) override		// A closed folder opens when a drag waits over it. Qt's autoExpandDelay asks QCursor, which stands still during a drag on Wayland.
 	{
@@ -307,7 +263,6 @@ private:
 	void	Begin(QMouseEvent * e)
 	{
 		if (state() == DraggingState || state() == DragSelectingState) setState(NoState);	// The release before never came. A press on a triangle doesn't end that: Qt would drag from the old place, or not open the folder.
-		if (mKeyHeld) Settle();
 		// What counts is how it began: at its end Qt answers NoUpdate for a selection that was drawn
 		mOnIcon = IsOnIcon(e);
 		mKeepOthers = mOnIcon || e->modifiers() & Qt::ControlModifier;
@@ -326,7 +281,7 @@ private:
 	{
 		mKeepOthers = false;
 		Settle();
-		on_select(false);						// also if a shortcut has told the document already, but kept the others
+		on_select();							// also if a shortcut has told the document already, but kept the others
 	}
 	void	DeleteMarked(void)
 	{
@@ -342,7 +297,7 @@ private:
 	bool			mOnIcon = false;			// the last press was on one
 	bool			mKeepOthers = false;
 	bool			mHeld = false;				// the left button is down, by the last event of the mouse
-	bool			mKeyHeld = false;			// a key is down, and the button isn't
+	bool			mByKey = false;				// a key is at work, and the button isn't down
 	bool			mUntold = false;			// the tree's selection has changed since then, and the document doesn't know
 	mutable bool	mSelects = false;			// Qt has asked what this gesture selects. Not so for one on a folder's triangle.
 };
@@ -409,7 +364,7 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 
 	mWidgets->focus.reset(new GUI_QtFocus(parent, box));
 	QPointer<QObject> alive(mWidgets->focus.get());			// the view lives longer than we
-	list->on_select = [this, alive](bool by_key) { if (alive) Select(by_key); };
+	list->on_select = [this, alive] { if (alive) Select(false); };
 	list->on_delete = [alive, parent, list]
 	{
 		string name;
@@ -458,7 +413,7 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 	});
 	QObject::connect(list->selectionModel(), &QItemSelectionModel::selectionChanged, mWidgets->focus.get(), [this, list]
 	{
-		if (!mMarking && !list->Waits()) Select(false);
+		if (!mMarking && !list->Waits()) Select(list->IsByKey());
 	});
 	archive->AddListener(this);
 }
@@ -627,11 +582,8 @@ void	WED_HierarchyPanel::Toggle(int id, int column, bool all)
 {
 	WED_Thing * clicked = dynamic_cast<WED_Thing *>(mArchive->Fetch(id));
 	const char * property = WED_HierarchyModel::PropertyOf(column);
-	int n = clicked ? clicked->FindProperty(property) : -1;
-	if (n == -1) return;
-	PropertyVal_t val;
-	clicked->GetNthProperty(n, val);
-	const bool on = !val.int_val;
+	WED_PropertyCell cell;
+	if (!clicked || !WED_ReadProperty(clicked, property, cell)) return;
 	vector<WED_Thing *> things;
 	if (all)												// that are marked. What else the document has selected the user doesn't see.
 		for (int marked : mWidgets->model->GetIDs(mWidgets->list->selectionModel()->selection()))
@@ -639,18 +591,8 @@ void	WED_HierarchyPanel::Toggle(int id, int column, bool all)
 	if (things.empty()) things.push_back(clicked);
 
 	XWinQtKeep keep(XQt_WindowAround(mWidgets->box));
-	WED_Thing * started = nullptr;
-	for (WED_Thing * t : things)
-	{
-		if ((n = t->FindProperty(property)) == -1) continue;
-		const int wanted = on && !dynamic_cast<IGISPolygon *>(t->GetParent());	// the rings of a polygon must never be locked or hidden
-		t->GetNthProperty(n, val);
-		if (val.int_val == wanted) continue;
-		if (!started) (started = t)->StartCommand(string("Change ") + property);
-		val.int_val = wanted;
-		t->SetNthProperty(n, val);
-	}
-	if (started) started->CommitCommand();
+	cell.val.int_val = !cell.val.int_val;
+	WED_WriteProperty(things, property, cell.val);
 }
 
 static int	IsInAirport(ISelectable * what, void *)				// an airport itself isn't

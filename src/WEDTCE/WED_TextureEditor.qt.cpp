@@ -17,6 +17,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMouseEvent>
+#include <QStackedWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <cmath>
@@ -86,7 +87,7 @@ protected:
 		}
 		if (hint == mHint) return;
 		mHint = hint;
-		QMetaObject::invokeMethod(this, [this]				// not now: we can be in the middle of a layout
+		QMetaObject::invokeMethod(this, [this]				// not now, in the middle of a frame
 		{
 			mPanel->mHint->setText(mHint);
 			mPanel->mHint->setVisible(!mHint.isEmpty());
@@ -96,7 +97,7 @@ protected:
 	void	resizeEvent(QResizeEvent * e) override
 	{
 		if (mPanel->mTCE) mPanel->mTCE->SetBounds(0, 0, width(), height());
-		XWinQtCanvas::resizeEvent(e);						// draws
+		XWinQtCanvas::resizeEvent(e);
 	}
 
 	void	mousePressEvent(QMouseEvent * e) override
@@ -199,7 +200,7 @@ private:
 };
 
 WED_TextureEditor::WED_TextureEditor(WED_Archive * archive, IResolver * resolver) :
-	mTool(nullptr), mCanvas(new Canvas(this)), mHint(new QLabel), mBar(new QBoxLayout(QBoxLayout::LeftToRight)), mButtons(new QButtonGroup(this))
+	mTool(nullptr), mCanvas(new Canvas(this)), mHint(new QLabel), mOptions(new QStackedWidget), mButtons(new QButtonGroup(this))
 {
 	mTCE.reset(new Editor(resolver, mCanvas));
 	WED_TCE * tce = mTCE.get();
@@ -213,9 +214,10 @@ WED_TextureEditor::WED_TextureEditor(WED_Archive * archive, IResolver * resolver
 	for (auto& t : mTools) tce->AddLayer(t.get());
 
 	QHBoxLayout * tools = new QHBoxLayout;
-	mBar->setContentsMargins(4, 4, 4, 4);
-	mBar->setSpacing(fontMetrics().averageCharWidth());
-	mBar->addLayout(tools);
+	QVBoxLayout * bar = new QVBoxLayout;						// the tools, and below them the option of the active one
+	bar->setContentsMargins(4, 4, 4, 4);
+	bar->addLayout(tools);
+	bar->addWidget(mOptions);
 	for (size_t n = 0; n < mTools.size(); ++n)
 	{
 		QToolButton * b = new QToolButton;
@@ -230,8 +232,7 @@ WED_TextureEditor::WED_TextureEditor(WED_Archive * archive, IResolver * resolver
 			EndDrag();
 			mCanvas->update();
 		};
-		mOptions.push_back(option);
-		mBar->addWidget(option, 1, Qt::AlignLeft);
+		mOptions->addWidget(option);
 	}
 	tools->addStretch(1);
 
@@ -252,8 +253,7 @@ WED_TextureEditor::WED_TextureEditor(WED_Archive * archive, IResolver * resolver
 	QVBoxLayout * column = new QVBoxLayout(this);
 	column->setContentsMargins(0, 0, 0, 0);
 	column->setSpacing(0);
-	column->setSizeConstraint(QLayout::SetNoConstraint);
-	column->addLayout(mBar);
+	column->addLayout(bar);
 	column->addWidget(mCanvas, 1);
 	setFocusProxy(mCanvas);
 
@@ -277,7 +277,7 @@ void	WED_TextureEditor::Detach(void)
 	EndDrag();
 	mTCE.reset();											// it is the listener
 	mTool = nullptr;
-	for (QWidget * option : mOptions) option->setEnabled(false);		// before its tool goes
+	mOptions->setEnabled(false);							// before the tools go
 	mTools.clear();
 	mLayers.clear();
 	mCanvas->update();
@@ -289,29 +289,6 @@ void	WED_TextureEditor::SetTool(int n)
 	if (!mTCE) return;
 	mTool = mTools[n].get();
 	mTCE->SetTool(mTool);
-	for (size_t o = 0; o < mOptions.size(); ++o) mOptions[o]->setVisible(int(o) == n);
-	ArrangeBar();
+	mOptions->setCurrentIndex(n);
 	mCanvas->update();
-}
-
-void	WED_TextureEditor::ArrangeBar(void)					// the option goes below the tools if there is no room beside them
-{
-	int needed = 0;
-	const QMargins m = mBar->contentsMargins();
-	for (int n = 0; n < mBar->count(); ++n)
-		if (!mBar->itemAt(n)->isEmpty()) needed += mBar->itemAt(n)->sizeHint().width() + (needed ? mBar->spacing() : 0);
-	mBar->setDirection(needed + m.left() + m.right() <= width() ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
-}
-
-QSize	WED_TextureEditor::minimumSizeHint(void) const		// else a narrow panel cuts off the texts of the tools and their options
-{
-	int width = mBar->itemAt(0)->sizeHint().width();
-	for (const QWidget * option : mOptions) width = max(width, option->sizeHint().width());
-	return QSize(width + mBar->contentsMargins().left() + mBar->contentsMargins().right(), 100);
-}
-
-void	WED_TextureEditor::resizeEvent(QResizeEvent * e)
-{
-	ArrangeBar();
-	QWidget::resizeEvent(e);
 }

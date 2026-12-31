@@ -2,7 +2,6 @@
 #include "WED_Archive.h"
 #include "WED_DialogUtils.qt.h"
 #include "WED_EnumSystem.h"
-#include "WED_PropertyDelegate.qt.h"
 #include "WED_SignWidget.qt.h"
 #include "WED_Thing.h"
 #include "WED_ToolUtils.h"
@@ -150,7 +149,7 @@ static bool	ReadValue(const QVariant& value, const WED_PropertyCell& cell, Prope
 bool	WED_PropertyModel::setData(const QModelIndex& at, const QVariant& value, int role)
 {
 	WED_PropertyCell cell;
-	if (WED_IsWriting() || !GetCell(at, cell)) return false;
+	if (WED_IsWriting() || !GetCell(at, cell) || mArchive->IsCommandOpen()) return false;		// a write is a command of its own
 	if (role != AllRole && role != (cell.info.prop_kind == prop_Bool ? Qt::CheckStateRole : Qt::EditRole)) return false;
 	PropertyVal_t val;
 	if (role == AllRole && !value.isValid())	val = cell.val;

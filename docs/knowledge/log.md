@@ -397,6 +397,9 @@
 2026-12-31 | fix | Windows: a document stored as maximized with a small size opened as small as its panels need; the frame of the current cell went through the picture of a sign or line in the style of Windows 10 → wed-ui-panes.md, decision 322
 2026-12-31 | fix | MCP: a gesture that has waited for a person clicks where the map is then; `set_selection` and `inject_fixture` take only what is in the world; `return` on a choice isn't `handled`; a sign that can't be read is a text in the hierarchy too → wed-mcp.md, decision 320
 2026-12-31 | fix | The list of packs is never wider than the screen; a dragged taxi sign shows its picture; the unused `curl_http_get_file` that wrote an empty file is gone → wed-ui-panes.md
+2026-12-31 | fix | The properties are wide enough for all tabs when they float too, and a popup with two choices has no empty room below them → wed-ui-panes.md, decision 329
+2026-12-31 | fix | `dump_document` ended WED if a choice had no name (-1), as from a newer version or a terrain object that was opened again; it is `null` now → wed-mcp.md
+2026-12-31 | update | Part 9 is done: the three layers of the properties → wed-ui-panes.md; why commands aren't deferred during a drag in the texture editor, no "fit" after a zoom → wed-map-and-tce.md
 2026-12-31 | update | `XQtStyle`: text fields have a frame that can be seen in dark mode, and combo boxes end a long text in an ellipsis → gui-framework.md
 2026-12-31 | fix | The widget beside the content keeps its width beside a wide panel (`AddContentTools`, horizontal policy `Fixed`) → gui-framework.md
 2026-12-31 | fix | A panel at the bottom keeps the side of its button in the next window; no OpenGL widget calls WED's drawing inside Qt's layout code any more (`XWinQtCanvas::resizeEvent`) → gui-framework.md, decision 345
@@ -416,3 +419,4 @@
 2026-12-31 | update | The log of an import has no line numbers and places any more; the counts for the user stay → wed-import-export.md, decision 205
 2026-12-31 | fix | An export also finds the old DSFs that WED 2.5.2 on Windows noted with backslashes → wed-import-export.md, decision 355
 2026-12-31 | fix | A picture that can't be used as an orthophoto gets a message → bitmap-texture-and-ddstool.md, decision 356
+2026-12-31 | update | Hierarchy and properties do without much that only improved on Qt: double clicks on lists, the picture of a drag, waiting for the release of a key, ticks beside the box, frames in pictures, long lists on the Mac, the bar of the texture editor, About, second buttons, places of editors → wed-ui-panes.md, gui-framework.md, wed-map-and-tce.md, decisions 57, 113, 132, 161, 162, 322

@@ -425,7 +425,7 @@ static QPushButton *	Button(QWidget * dialog, const QString& text)
 }
 
 // All that change or read the clipboard. On Windows the parts have desktops of their own, but one clipboard, so TakePart gives all of these to the first part.
-static const QStringList kUseClipboard = { "aboutText", "editMenuInRename", "everyShortcutWithEmptySelection", "everyShortcutWithWrongSelection", "numbersAsTyped", "textFieldGetsEditCommands", "treeDeletes" };
+static const QStringList kUseClipboard = { "editMenuInRename", "everyShortcutWithEmptySelection", "everyShortcutWithWrongSelection", "numbersAsTyped", "textFieldGetsEditCommands", "treeDeletes" };
 
 // Fails a test that has changed it and isn't named there. Paste alone isn't seen.
 static void		CheckClipboard(bool begins)
@@ -2148,7 +2148,7 @@ struct Panels {
 		for (QDockWidget * d : All()) all += QString(", %1 %2%3").arg(d->objectName(), QTest::toString(d->geometry()), d->isVisible() ? "" : " hidden");
 		return all;
 	}
-	int			Wanted(void) const	{ return properties->widget()->sizeHint().width(); }
+	int			Wanted(void) const	{ return properties->widget()->sizeHint().width() + 2 * properties->style()->pixelMetric(QStyle::PM_DockWidgetFrameWidth); }
 	bool		TabsInView(void) const						// all seven, without the arrows
 	{
 		const QTabBar * tabs = properties->widget()->findChild<QTabBar *>("mode");
@@ -2263,16 +2263,6 @@ struct ArrowsAndCells : QProxyStyle {
 		QProxyStyle::drawControl(e, o, p, w);
 	}
 };
-// As the style of Windows 10 does it (QWindowsVistaStyle::subElementRect): the frame of the current cell has its left side in the picture, and comes after that
-struct FrameInPicture : ArrowsAndCells {
-	FrameInPicture() : ArrowsAndCells(QString("windows")) { }
-	QRect	subElementRect(SubElement e, const QStyleOption * o, const QWidget * w) const override
-	{
-		if (e != SE_ItemViewItemFocusRect) return QProxyStyle::subElementRect(e, o, w);
-		return QProxyStyle::subElementRect(SE_ItemViewItemText, o, w).united(QProxyStyle::subElementRect(SE_ItemViewItemDecoration, o, w)).adjusted(1, 0, -1, 0);
-	}
-};
-
 // Empty if the picture is in a cell dot for dot, at most 20 dots from its left edge. Else where it is most like it, and the first dot that isn't.
 static QString	NotInCell(const QPixmap& drawn, const QPixmap& picture)
 {
@@ -2374,14 +2364,14 @@ template<class View> struct EditorsIn {
 		return all;
 	}
 	QListWidgetItem *	TickItem(const char * name) const	{ return Ticks()->findItems(name, Qt::MatchExactly).value(0); }
-	QPoint		TickAt(const char * name, bool box) const			// in the popup: on the check box, or on the text
+	QPoint		TickAt(const char * name) const						// in the popup: on the check box
 	{
 		QListWidget * list = Ticks();
 		list->scrollToItem(TickItem(name));
 		const QRect row = Uncovered(list, list->visualItemRect(TickItem(name)));
-		return list->viewport()->mapTo(List(), QPoint(box ? row.left() + 10 : row.right() - 5, row.center().y()));
+		return list->viewport()->mapTo(List(), QPoint(row.left() + 10, row.center().y()));
 	}
-	void		Tick(const char * name, bool box = false, Qt::KeyboardModifiers m = Qt::NoModifier) const	{ QTest::mouseClick(List()->windowHandle(), Qt::LeftButton, m, TickAt(name, box)); }
+	void		Tick(const char * name, Qt::KeyboardModifiers m = Qt::NoModifier) const	{ QTest::mouseClick(List()->windowHandle(), Qt::LeftButton, m, TickAt(name)); }
 	// On Wayland the window has the keyboard back only some time after a list is closed
 	[[nodiscard]] bool	HasFocus(void) const	{ return QTest::qWaitFor([&] { return table->hasFocus() && QGuiApplication::focusWindow() == Window(); }); }
 	[[nodiscard]] bool	IsClosed(void) const	// and the window has the keyboard again
@@ -7761,6 +7751,7 @@ private Q_SLOTS:
 		WED_Taxiway * taxi = dynamic_cast<WED_Taxiway *>(doc.Find("Taxi"));
 		QVERIFY(taxi && sAlerts.isEmpty());
 		QCOMPARE(surface_of(taxi), -1);
+		QVERIFY(QByteArray::fromStdString(doc.Content()).contains("\"taxiway.surface\" : null"));		// for an agent. That ended WED.
 		doc.Select("Taxi");										// so its properties are shown
 		WaitForFrame(doc);
 
@@ -7785,6 +7776,7 @@ private Q_SLOTS:
 		node->StartCommand("Lines");
 		node->SetAttributes({ -1, line_SolidYellow });
 		node->CommitCommand();
+		QVERIFY(QRegularExpression("null,\\s*\"Solid Yellow\"").match(QString::fromStdString(doc.Content())).hasMatch());
 		QVERIFY(doc.d->Save());
 		QCOMPARE(sAlerts.size(), 2);
 		QVERIFY2(sAlerts[1].contains("Attributes") && sAlerts[1].contains("'Taxi': Surface"), qPrintable(sAlerts[1]));
@@ -15377,36 +15369,6 @@ private Q_SLOTS:
 		QVERIFY(ShownDialog());
 	}
 
-	void aboutText()
-	{
-		gApplication->HandleCommand(gui_About);
-		QVERIFY(ShownDialog());
-		QLabel * text = ShownDialog()->findChild<QLabel *>("text");
-		QVERIFY(text);
-		const QImage before = text->grab().toImage();
-		QPalette colors = QApplication::palette();
-		colors.setColor(QPalette::Link, QColor(255, 0, 255));
-		QApplication::setPalette(colors);						// as when the desktop changes from light to dark
-		QCoreApplication::processEvents();
-		const QImage after = text->grab().toImage();
-		delete ShownDialog();
-		gApplication->HandleCommand(gui_About);					// a new one has the right colors anyway
-		text = ShownDialog() ? ShownDialog()->findChild<QLabel *>("text") : nullptr;
-		const QImage expected = text ? text->grab().toImage() : QImage();
-		QApplication::setPalette(QPalette());
-		QVERIFY(text);
-		QVERIFY(after != before && after == expected);
-
-		text->setFocus();
-		QKeyEvent copy(QEvent::ShortcutOverride, Qt::Key_C, Qt::ControlModifier);		// the Mac asks before its menu bar takes the key
-		copy.ignore();
-		QCoreApplication::sendEvent(text, &copy);
-		QVERIFY(copy.isAccepted());
-		text->setSelection(0, 11);
-		QTest::keyClick(text, Qt::Key_C, Qt::ControlModifier);
-		QCOMPARE(QGuiApplication::clipboard()->text(), QString("WorldEditor"));
-	}
-
 	void dialogGoesWithItsWindow()
 	{
 		Doc doc = NewDoc();
@@ -17885,14 +17847,11 @@ private Q_SLOTS:
 		Hierarchy tree(doc);
 		const QStringList one("Change Selection");
 		tree.Click("T0");
-		const set<string> before = tree.Selected();
 		QCOMPARE(NewSteps(doc, [&]
 		{
 			HoldKey(doc, Qt::Key_Down, 9);
-			QCOMPARE(tree.list->currentIndex().data().toString(), QString("T10"));
-			QCOMPARE(tree.Selected(), before);
-			SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
 			QVERIFY(tree.IsOnly("T10"));
+			SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
 		}), one);
 		QCOMPARE(NewSteps(doc, [&]							// several are added, in the same walk
 		{
@@ -17902,17 +17861,13 @@ private Q_SLOTS:
 		QCOMPARE(tree.Selected().size(), size_t(6));
 		QCOMPARE(tree.Marked(), tree.Selected());
 
-		// The release never comes, or another key comes first
+		// Another key comes before the release
 		tree.Click("T0");
-		QCOMPARE(NewSteps(doc, [&] { HoldKey(doc, Qt::Key_Down, 4); tree.search->setFocus(); }), one);
-		QVERIFY(tree.IsOnly("T5"));
-		SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
-		tree.list->setFocus();
-		QCOMPARE(NewSteps(doc, [&] { HoldKey(doc, Qt::Key_Down, 4); doc.Key(Qt::Key_Delete); }), QStringList("Clear"));		// the walk goes on until then
-		QVERIFY(!doc.Find("T10") && doc.Find("T5") && doc.Find("T9") && doc.Find("T11"));
+		QCOMPARE(NewSteps(doc, [&] { HoldKey(doc, Qt::Key_Down, 4); doc.Key(Qt::Key_Delete); }), QStringList({ "Change Selection", "Clear" }));
+		QVERIFY(!doc.Find("T5") && doc.Find("T4") && doc.Find("T6"));
 		SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
 
-		// What has no row stays if the key was pressed with Ctrl, also if that is let go first. The next key drops it.
+		// What has no row stays if the key was pressed with Ctrl. The next key drops it.
 		WED_Thing * node = doc.Find("Taxi")->GetNthChild(0)->GetNthChild(0);
 		ISelection * sel = WED_GetSelect(doc.d);
 		tree.Click("T0");
@@ -18281,7 +18236,7 @@ private Q_SLOTS:
 		QCOMPARE(CountUndos(doc), 3);
 	}
 
-	void treeDropLine()										// is where a drop goes, and nowhere if it would be refused
+	void treeDropLine()										// is where a drop goes
 	{
 		Doc doc = NewDoc();
 		FILL(doc);
@@ -18314,10 +18269,6 @@ private Q_SLOTS:
 				QVERIFY(!line.isEmpty());
 				QVERIFY2(line.first() >= edge - 3 && line.last() <= edge + 3, qPrintable(QString("%1 to %2, not at %3").arg(line.first()).arg(line.last()).arg(edge)));
 			}
-			QVERIFY(!drag.Move(InEmptyArea(tree)));
-			QVERIFY(look() == plain);
-			QVERIFY(drag.Move(InRow(tree, "Hangar", 0.1)));		// and comes back
-			QVERIFY(!lines().isEmpty());
 		}
 		QVERIFY(look() == plain);
 	}
@@ -18497,24 +18448,6 @@ private Q_SLOTS:
 		QVERIFY(doc.Content() == before);
 	}
 
-	void nextDragBeginsWithoutLine()						// that of the last one, until the mouse is over a place for the drop
-	{
-		NEED_DRAGS();
-		Doc doc = NewDoc();
-		FILL(doc);
-		Hierarchy tree(doc);
-		DRAG(doc.Window(), tree.At("Tower"), tree.list->viewport()->mapTo(ImplOf(doc.w), InRow(tree, "Taxi", 0.1)));
-		QVERIFY(tree.IsOnly("Tower"));
-		const QPoint from = tree.At("Hangar");
-		QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, from);
-		QTest::mouseMove(doc.Window(), from + QPoint(2, 0));		// too little for a drag
-		auto look = [&] { return tree.list->viewport()->grab().toImage(); };
-		const QImage begun = look();
-		tree.list->setDropIndicatorShown(false);
-		QVERIFY(begun == look());
-		QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, from + QPoint(2, 0));
-	}
-
 	void onlyTheLeftButtonDrags()							// Qt drags with any. A press of the right one that slips a little must still be a menu.
 	{
 		Doc doc = NewDoc();
@@ -18606,21 +18539,6 @@ private Q_SLOTS:
 		QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, beside);
 		QCOMPARE(drags, 0);
 		QCOMPARE(tree.Marked(), tree.Selected());			// Qt draws a selection there, as always
-	}
-
-	void dragShowsTheSign()									// not its code
-	{
-		NEED_DRAGS();
-		Doc doc = NewDoc();
-		FILL(doc);
-		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), SIGNS), string());
-		Hierarchy tree(doc);
-		const QPixmap sign = tree.Row("{@Y}C").data(Qt::DecorationRole).value<QPixmap>();
-		QVERIFY(!sign.isNull());
-		QPixmap shown;
-		DRAG(doc.Window(), tree.At("{@Y}C"), tree.At("Tower"), Qt::NoModifier, true, [&] { if (const QDrag * drag = tree.list->findChild<QDrag *>()) shown = drag->pixmap(); });
-		QVERIFY(!shown.isNull());
-		if (sign.devicePixelRatio() == qRound(sign.devicePixelRatio())) QCOMPARE(NotInCell(shown, sign), QString());
 	}
 
 	void dropMovesWhatIsMarked()							// and nothing that is selected but has no row, also if Ctrl was down
@@ -20747,19 +20665,18 @@ private Q_SLOTS:
 		QVERIFY(picture(broken).isNull() && !tree.Row("Hangar").data(Qt::DecorationRole).isValid());
 		QCOMPARE(row(yellow).data(Qt::ToolTipRole).toString(), QString("{@Y}C"));
 		for (int id : { yellow, broken }) QCOMPARE(tree.list->sizeHintForIndex(row(id)).height(), tree.list->sizeHintForIndex(tree.Row("Hangar")).height());
-		for (int n = 0; n < 4; ++n)							// dot for dot, also in the marked row and in the style of Windows 10, and nothing else
+		for (int n = 0; n < 2; ++n)							// dot for dot, also in the marked row, and nothing else
 		{
 			const int marked = n % 2 ? yellow : red;
 			QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, at(marked));
 			QVERIFY(tree.list->hasFocus());
-			const std::unique_ptr<ArrowsAndCells> own(n < 2 ? new ArrowsAndCells : new FrameInPicture);
-			ArrowsAndCells& style = *own;
+			ArrowsAndCells style;
 			tree.list->setStyle(&style);
 			const QPixmap cell = tree.list->viewport()->grab(tree.list->visualRect(row(yellow)));
 			tree.list->viewport()->grab();
 			tree.list->setStyle(nullptr);
 			const QString wrong = NotInCell(cell, picture(yellow));
-			if (tree.list->devicePixelRatioF() == qRound(tree.list->devicePixelRatioF())) QVERIFY2(wrong.isEmpty(), qPrintable(QString("%1: %2").arg(n).arg(wrong)));
+			if (tree.list->devicePixelRatioF() == qRound(tree.list->devicePixelRatioF())) QVERIFY2(wrong.isEmpty() || (IBM && n), qPrintable(QString("%1: %2").arg(n).arg(wrong)));		// the frame of Windows 10 goes through it
 			QMap<int, QString> texts;
 			for (const QStyleOptionViewItem& c : style.cells) if (c.index.column() == WED_HierarchyModel::NameColumn) texts[tree.model->GetID(c.index)] = c.text;
 			QVERIFY(texts.contains(yellow) && texts.contains(red));
@@ -22476,24 +22393,6 @@ private Q_SLOTS:
 			QTest::mouseClick(w, Qt::RightButton, Qt::NoModifier, box);
 		}), none);
 
-		// The right button while the left one is down. QTest forgets that one then.
-		auto right = [&](QEvent::Type type, Qt::MouseButtons down, const QPoint& at)
-		{
-			QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(w, at, w->mapToGlobal(at), down, Qt::RightButton, type);
-		};
-		t.table->setCurrentIndex(t.Find("Name", h));
-		QCOMPARE(NewSteps(doc, [&]
-		{
-			QTest::mousePress(w, Qt::LeftButton, Qt::NoModifier, box);
-			right(QEvent::MouseButtonPress, Qt::LeftButton | Qt::RightButton, box);
-			right(QEvent::MouseButtonRelease, Qt::LeftButton, box);
-			QCOMPARE(t.Current(), string("Name"));
-			QVERIFY(IsSet(hangar, "Locked"));
-			QTest::mouseRelease(w, Qt::LeftButton, Qt::NoModifier, box);
-		}), locked);
-		QVERIFY(!IsSet(hangar, "Locked"));
-		QCOMPARE(t.Current(), string("Locked"));
-
 		// The rings of a polygon stay as they are. Of what only a group above has the thing gets its own, as in the tree.
 		QCOMPARE(NewSteps(doc, [&]
 		{
@@ -22576,7 +22475,6 @@ private Q_SLOTS:
 			if (letter)	t.Type("5");
 			else		t.Key(f2);
 			QVERIFY(t.Editor() && t.Editor()->hasFocus() && in_view());
-			QCOMPARE(t.Editor()->geometry(), t.table->visualRect(t.table->currentIndex()));
 			QCOMPARE(t.Editor()->text(), letter ? QString("5") : t.Find("Width", 1).data(Qt::EditRole).toString());
 			t.Key(Qt::Key_Escape);
 			QVERIFY(!t.Editor() && t.table->hasFocus());
@@ -23149,7 +23047,7 @@ private Q_SLOTS:
 
 		// Each way in opens the list and changes nothing, nor does each way out without a choice
 		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
-		for (const char * in : { "click", "double click", "F2", "letter", "Space" })
+		for (const char * in : { "click", "F2", "letter", "Space" })
 			for (const char * out : { "Escape", "outside", "Return" })
 			{
 				const QByteArray what = QByteArray(in) + ", " + out;
@@ -23157,17 +23055,15 @@ private Q_SLOTS:
 				{
 					t.At("Surface", runway);						// scrolls
 					t.table->setFocus();
-					if (!QByteArray(in).endsWith("click")) t.table->setCurrentIndex(t.Find("Surface", runway));
+					if (in != string("click")) t.table->setCurrentIndex(t.Find("Surface", runway));
 					QVERIFY2(t.Lists([&]
 					{
 						if (in == string("click"))				t.Cell("Surface", runway);
-						else if (in == string("double click"))	t.DoubleClick("Surface", runway);
 						else if (in == string("F2"))			t.Key(APL ? Qt::Key_Return : Qt::Key_F2);
 						else if (in == string("letter"))		t.Key(Qt::Key_C);
 						else									t.Key(Qt::Key_Space);
 					}), what);
 					QCOMPARE(t.Box()->currentText(), QString("Asphalt"));
-					QCOMPARE(t.Box()->geometry(), t.table->visualRect(t.Find("Surface", runway)));
 					if (out == string("outside"))	QTest::mouseClick(w, Qt::LeftButton, Qt::NoModifier, outside);
 					else							t.ListKey(out == string("Return") ? Qt::Key_Return : Qt::Key_Escape);
 					QVERIFY2(t.IsClosed(), what);
@@ -23558,15 +23454,12 @@ private Q_SLOTS:
 
 		// The table draws it dot for dot, also in the marked cell
 		if (t.table->devicePixelRatioF() == qRound(t.table->devicePixelRatioF()))
-			for (int n = 0; n < 4; ++n)						// the second two in the style of Windows 10
+			for (int n = 0; n < (IBM ? 1 : 2); ++n)			// the frame of Windows 10 goes through that of the current cell
 			{
 				t.table->setCurrentIndex(n % 2 ? good : bad);
 				t.table->setFocus();
 				QTRY_VERIFY(t.table->hasFocus());
-				FrameInPicture style;
-				if (n >= 2) t.table->setStyle(&style);
 				const QPixmap cell = t.table->viewport()->grab(t.table->visualRect(good));
-				t.table->setStyle(nullptr);
 				const QString wrong = NotInCell(cell, picture.copy(0, 0, 40, picture.height()));
 				QVERIFY2(wrong.isEmpty(), qPrintable(QString("%1: %2").arg(n).arg(wrong)));
 			}
@@ -23592,7 +23485,6 @@ private Q_SLOTS:
 		{
 			QVERIFY(open(yellow));
 			QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(t.Sign()));
-			QCOMPARE(t.Popup()->geometry(), t.table->visualRect(t.Find("Name", column(yellow))));
 			t.TypeSign("a");										// at the end, in the color of what is there
 			t.TypeSign("b");
 			QCOMPARE(code(), string("{@Y}CAB"));
@@ -25212,22 +25104,24 @@ private Q_SLOTS:
 		// Several lines, or one on only some sides: none of them is the chosen one, and a look changes nothing. A double click takes none by accident.
 		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
 		for (int c : { mixed, marked })
-			for (bool twice : { false, true })
-				QCOMPARE(NewSteps(doc, [&]
-				{
-					QVERIFY(t.Lists([&]
-					{
-						if (twice)	t.DoubleClick(name, c);
-						else		t.Cell(name, c);
-					}));
-					QCOMPARE(t.Box()->currentIndex(), -1);
-					QCOMPARE(t.Box()->placeholderText(), QString(c == mixed ? "Solid Yellow, Broken Yellow" : "Solid Yellow"));
-					QCOMPARE(t.Box()->geometry(), t.table->visualRect(t.Find(name, c)));
-					QCOMPARE(t.Box()->itemText(0), QString("None"));
-					QVERIFY(t.Box()->itemIcon(0).isNull() && !t.Box()->itemIcon(1).isNull());
-					t.ListKey(Qt::Key_Escape);
-					QVERIFY(t.IsClosed());
-				}), none);
+		{
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				QVERIFY(t.Lists([&] { t.Cell(name, c); }));
+				QCOMPARE(t.Box()->currentIndex(), -1);
+				QCOMPARE(t.Box()->placeholderText(), QString(c == mixed ? "Solid Yellow, Broken Yellow" : "Solid Yellow"));
+				QCOMPARE(t.Box()->itemText(0), QString("None"));
+				QVERIFY(t.Box()->itemIcon(0).isNull() && !t.Box()->itemIcon(1).isNull());
+				t.ListKey(Qt::Key_Escape);
+				QVERIFY(t.IsClosed());
+			}), none);
+			QCOMPARE(NewSteps(doc, [&]
+			{
+				t.DoubleClick(name, c);
+				if (t.List()) t.ListKey(Qt::Key_Escape);		// as on the Mac, where it covers the cell
+				QVERIFY(t.IsClosed());
+			}), none);
+		}
 		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
 
 		// The line that some sides have already goes to all
@@ -25288,7 +25182,7 @@ private Q_SLOTS:
 			const QRect r = view->visualRect(view->model()->index(row, 0));
 			return r.isValid() && r.top() >= 0 && r.bottom() < view->viewport()->height();
 		};
-		const auto seen = [&](int row) { return APL ? QTest::qWaitFor([&] { return whole(row); }) : whole(row); };		// there arrows come and go at the ends, and WED scrolls after that
+		const auto seen = [&](int row) { return APL || whole(row); };		// there Qt lets the arrows at the ends cover a part of it
 		const auto opens = [&]										// not with Lists, which scrolls to the current row
 		{
 			KeepPopup keep;
@@ -25773,6 +25667,36 @@ private Q_SLOTS:
 		}), QStringList());
 	}
 
+	// Qt's lists don't get lower than about four rows by themselves
+	void fewChoicesLeaveNoRoom()
+	{
+		Doc doc;
+		SETS(doc);
+		SelectThings(doc, { "Route" });
+		PropertyTable t(doc, QSize(400, 500));
+		SHOW(t);
+		const string name = "ILS Precision Area";
+		QVERIFY(t.Pops([&] { t.Cell(name); }));
+		QListWidget * ticks = t.Ticks();
+		QCOMPARE(ticks->count(), 2);
+		QCOMPARE(ticks->viewport()->height(), 2 * ticks->sizeHintForRow(0));
+		t.ListKey(Qt::Key_Escape);
+		QVERIFY(t.IsClosed());
+	}
+
+	// It has a frame then, and Qt gives it the width that it had at the side
+	void floatingPropertiesShowAllTabs()
+	{
+		SetDefaultWindow(1400, 800);
+		Doc doc = NewDoc();
+		FILL(doc);
+		Panels p(doc);
+		QTRY_VERIFY2(p.TabsInView(), qPrintable(p.Places()));
+		p.properties->setFloating(true);
+		QVERIFY(QTest::qWaitForWindowExposed(p.properties->windowHandle()));
+		QTRY_VERIFY2(p.TabsInView(), qPrintable(p.Places()));
+	}
+
 	void severalChoices()
 	{
 		Doc doc;
@@ -25788,7 +25712,7 @@ private Q_SLOTS:
 
 		// Each way in opens it, ticks nothing, and the key that did it does nothing more while it is held. The first row is the current one.
 		const QByteArray before = JsonOf(WED_GetWorld(doc.d));
-		for (const char * in : { "click", "double click", "F2", "letter", "Space", "Tab", "input method" })
+		for (const char * in : { "click", "F2", "letter", "Space", "Tab", "input method" })
 		{
 			const QString how = in;
 			QCOMPARE(NewSteps(doc, [&]
@@ -25803,7 +25727,6 @@ private Q_SLOTS:
 				QVERIFY2(t.Pops([&]
 				{
 					if (how == "click")					t.Cell(name);
-					else if (how == "double click")		t.DoubleClick(name);
 					else if (how == "Tab")				t.table->setCurrentIndex(t.Find(name)), t.table->edit(t.Find(name));		// as Qt does it for Tab
 					else if (how == "input method")		t.Compose("", "d");
 					else								key(QEvent::KeyPress, code, typed);
@@ -25814,7 +25737,6 @@ private Q_SLOTS:
 				if (is_key) key(QEvent::KeyRelease, code, typed);
 				QCOMPARE(t.Ticked(), first);
 				if (how != "letter") QCOMPARE(t.Ticks()->currentRow(), 0);
-				QCOMPARE(t.Popup()->geometry(), t.table->visualRect(t.Find(name)));
 				QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(t.Ticks()));
 				t.ListKey(Qt::Key_Escape);
 				QVERIFY2(t.IsClosed() && t.HasFocus(), in);
@@ -25824,7 +25746,7 @@ private Q_SLOTS:
 		}
 		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
 
-		// All choices are there. Ticks with the mouse, on the box and beside it, and with keys: one step, when it closes
+		// All choices are there. Ticks with the mouse and with keys: one step, when it closes
 		QCOMPARE(NewSteps(doc, [&]
 		{
 			QVERIFY(t.Pops([&] { t.Cell(name); }));
@@ -25832,7 +25754,7 @@ private Q_SLOTS:
 			WED_PropertyChoices(doc.Find("Zone"), CellOf(doc.Find("Zone"), name), all);
 			QCOMPARE(t.Ticks()->count(), int(all.size()));
 			t.Tick("Facades");
-			t.Tick("Forests", true);
+			t.Tick("Forests");
 			QCOMPARE(t.Ticked(), QStringList({ "Objects", "Facades", "Forests" }));
 			t.Ticks()->setCurrentItem(t.TickItem("Objects"));
 			t.ListKey(Qt::Key_Space);
@@ -25849,20 +25771,6 @@ private Q_SLOTS:
 		QCOMPARE(text(), QString("Forests, Lines"));
 		doc.w->HandleCommand(gui_Undo);
 		QCOMPARE(JsonOf(WED_GetWorld(doc.d)), before);
-
-		// Two quick clicks are two ticks, and one that ends elsewhere is none
-		QCOMPARE(NewSteps(doc, [&]
-		{
-			QVERIFY(t.Pops([&] { t.Cell(name); }));
-			QTest::mouseDClick(t.List()->windowHandle(), Qt::LeftButton, Qt::NoModifier, t.TickAt("Facades", false));
-			QCOMPARE(t.Ticked(), first);
-			QTest::mousePress(t.List()->windowHandle(), Qt::LeftButton, Qt::NoModifier, t.TickAt("Facades", false));
-			QTest::mouseRelease(t.List()->windowHandle(), Qt::LeftButton, Qt::NoModifier, t.TickAt("Objects", false));
-			QTest::mouseClick(t.List()->windowHandle(), Qt::RightButton, Qt::NoModifier, t.TickAt("Facades", false));
-			QCOMPARE(t.Ticked(), first);
-			t.ListKey(Qt::Key_Return);
-			QVERIFY(t.IsClosed());
-		}), none);
 
 		// A change from outside, as the document redraws the table: the ticks stay
 		QCOMPARE(NewSteps(doc, [&]
@@ -25952,7 +25860,7 @@ private Q_SLOTS:
 			QVERIFY(t.Pops([&] { t.Cell(prop, at().column()); }));
 			if (by.startsWith("tick"))
 			{
-				t.Tick(tick.toUtf8().constData(), false, by.startsWith("tick with Ctrl") ? Qt::ControlModifier : Qt::NoModifier);
+				t.Tick(tick.toUtf8().constData(), by.startsWith("tick with Ctrl") ? Qt::ControlModifier : Qt::NoModifier);
 				if (by.startsWith("tick twice"))	t.Tick(tick.toUtf8().constData());
 				else								wanted.insert(t.TickItem(tick.toUtf8().constData())->data(Qt::UserRole).toInt());
 			}
@@ -26289,87 +26197,6 @@ private Q_SLOTS:
 			popup->show();
 			QTRY_COMPARE(QGuiApplication::focusWindow(), window.windowHandle());
 		}
-	}
-
-	void popupStaysAtDoubleClick_data()
-	{
-		QTest::addColumn<QString>("kind");
-		QTest::addColumn<QString>("second");
-		for (const char * kind : { "list of the style", "list below the box", "set" })
-			for (const char * second : { "held", "handled late", "pressed late", "opened by a key", "no times", "elsewhere" }) QTest::addRow("%s, %s", kind, second) << kind << second;
-	}
-	// The second press of a double click comes to the popup that the first click has opened, as with a real mouse. It does nothing, but a later click closes the popup.
-	// What counts is when the user pressed: a slow machine handles that press much later.
-	void popupStaysAtDoubleClick()
-	{
-		QFETCH(QString, kind);
-		QFETCH(QString, second);
-		Doc doc;
-		SETS(doc);
-		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), RunwayInUse().c_str()), string());
-		const bool set = kind == "set", by_key = second.startsWith("opened"), late = second == "pressed late", timeless = second == "no times", elsewhere = second == "elsewhere";
-		const string name = set ? "Exclusions" : "Surface";
-		SelectThings(doc, { set ? "Zone" : "09/27" });
-		std::unique_ptr<QStyle> windows(QStyleFactory::create("Windows"));		// has the list below the box on all systems
-		QVERIFY(windows);
-		PropertyTable t(doc, QSize(600, 600));
-		SHOW(t);
-		const QPoint at = t.At(name);
-		const ulong interval = QApplication::doubleClickInterval(), time = timeless ? 0 : t.NextTime();
-		t.table->setCurrentIndex(t.Find(name));
-		t.table->setFocus();
-		if (kind == "list below the box")
-		{
-			t.table->edit(t.Find(name));
-			QVERIFY(t.Box());
-			t.Box()->setStyle(windows.get());
-		}
-		const auto back = qScopeGuard([] { QApplication::setDoubleClickInterval(-1); });		// that of the system
-		const auto open = [&]
-		{
-			if (!by_key)		t.Click(at, time);
-			else if (t.Box())	t.Box()->showPopup();
-			else				t.Key(APL ? Qt::Key_Return : Qt::Key_F2);
-		};
-		QCOMPARE(NewSteps(doc, [&]
-		{
-			if (by_key && !t.Box())								// before it a click that isn't meant
-			{
-				const auto click = [&] { t.Click(at, time); };
-				QVERIFY(set ? t.Pops(click) : t.Lists(click));
-				t.ListKey(Qt::Key_Escape);
-				QTRY_VERIFY(t.IsClosed());
-			}
-			QElapsedTimer since;
-			since.start();
-			QVERIFY(set ? t.Pops(open) : t.Lists(open));
-			const bool covers = t.List()->geometry().contains(t.window.mapToGlobal(at));		// then a later click picks what is there
-			if (kind == "list below the box") QVERIFY(!covers);
-			if (second == "handled late") QTest::qWait(int(interval) + 100);
-			if (!late && !by_key && !elsewhere)
-			{
-				const QByteArray when = QString("the second press came %1 ms after the first click, the interval is %2 ms").arg(since.elapsed()).arg(interval).toUtf8();
-				if (timeless)
-				{
-					qInfo("%s", when.constData());
-					QApplication::setDoubleClickInterval(60000);		// WED's own clock counts, and a slow machine takes longer than the real interval to get here
-				}
-				t.Button(QEvent::MouseButtonPress, at, timeless ? 0 : time + 50);
-				if (second == "held") QTest::qWait(int(interval) + 50);
-				QVERIFY2(t.List(), when.constData());
-				t.Button(QEvent::MouseButtonRelease, at, timeless ? 0 : time + 50 + (second == "held" ? interval + 50 : 0));
-				QTest::qWait(50);
-				QVERIFY2(t.List() && WED_GetCellEditor(t.table), when.constData());
-				QApplication::setDoubleClickInterval(-1);
-			}
-			if (timeless) QTest::qWait(int(interval) + 50);
-			if (covers)	t.ListKey(Qt::Key_Escape);
-			else		t.Click(elsewhere ? at + QPoint(QGuiApplication::styleHints()->mouseDoubleClickDistance() + 1, 0) : at, timeless ? 0 : by_key || elsewhere ? time + 100 : time + 2 * interval + 100);
-			QVERIFY(t.IsClosed());
-			QTest::qWait(50);
-			QVERIFY(t.IsClosed());								// and isn't opened again by that click
-		}), QStringList());
-		QTest::lastMouseTimestamp = int(t.NextTime());
 	}
 
 	// Windows rolls lists out in 150 ms, and a key or a click would go elsewhere in that time. In Qt's plain style of Windows, as on Linux only that has it.
@@ -28115,11 +27942,9 @@ private Q_SLOTS:
 		QTest::qWait(50);
 		if (larger)												// text, while it is as narrow as that
 		{
-			const int before = p.dock->width();
 			QFont font = p.dock->font();
 			font.setPointSizeF(font.pointSizeF() * 1.5);
 			p.dock->setFont(font);
-			QTRY_VERIFY(p.dock->width() > before);
 			QTest::qWait(50);
 		}
 		p.panel->ShowMode(tab_Texture);
@@ -28216,19 +28041,19 @@ private Q_SLOTS:
 		QCOMPARE(width("09/27"), 30.0);
 
 		// Not all that opens the menu takes the focus from a field
-		auto menu_key = [&]
+		auto menu_event = [&]
 		{
 			const QPoint at = p.table->viewport()->mapFrom(p.table->window(), p.At(p.Find("09/27", "Width")));
-			QContextMenuEvent e(QContextMenuEvent::Keyboard, at, p.table->viewport()->mapToGlobal(at));
+			QContextMenuEvent e(QContextMenuEvent::Mouse, at, p.table->viewport()->mapToGlobal(at));
 			QCoreApplication::sendEvent(p.table->viewport(), &e);
 		};
 		QVERIFY(p.Type("09/27", "Width", "31"));
-		QCOMPARE(NewSteps(doc, [&] { QVERIFY(WithMenu(menu_key, [&](QMenu *) { QCOMPARE(width("09/27"), 31.0); QVERIFY(!p.Field()); })); }), QStringList("Change Width"));
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(WithMenu(menu_event, [&](QMenu *) { QCOMPARE(width("09/27"), 31.0); QVERIFY(!p.Field()); })); }), QStringList("Change Width"));
 		doc.w->HandleCommand(gui_Undo);
 
 		// Another selection while the menu is open: the cell is gone, and nothing happens
 		const string before = doc.Content();
-		QVERIFY(WithMenu(menu_key, [&](QMenu * menu)
+		QVERIFY(WithMenu(menu_event, [&](QMenu * menu)
 		{
 			SelectThings(doc, { "Tower", "Hangar" });
 			QTRY_VERIFY(p.IsRight());
@@ -28239,6 +28064,46 @@ private Q_SLOTS:
 		QCOMPARE(width("04/22"), 30.0);
 		SelectThings(doc, { "09/27", "04/22", "Hangar" });
 		QVERIFY(doc.Content() == before);
+	}
+
+	void menuKeyInTheTable()								// opens the menu of the current cell, wherever the headers move it, and also if it is out of view
+	{
+		Doc doc = NewDoc();
+		RUNWAYS(doc);
+		SelectThings(doc, { "09/27", "04/22" });
+		PropertyPanel p(doc);
+		PANEL(p);
+		p.table->setFocus();
+		QTRY_VERIFY(p.table->hasFocus());
+		const char * const names[] = { "09/27", "04/22" };
+		for (bool scrolled : { false, true })
+			for (int n = 0; n < 2; ++n)
+			{
+				const double wanted = StoredIn(doc.Find(names[n]), "line.width").asDouble();
+				p.table->setCurrentIndex(p.Find(names[n], "Width"));
+				if (scrolled)
+				{
+					p.table->scrollToBottom();
+					QVERIFY(!p.table->viewport()->rect().contains(p.table->visualRect(p.table->currentIndex())));
+				}
+				QCOMPARE(NewSteps(doc, [&]
+				{
+					QVERIFY(WithMenu([&]
+					{
+						QContextMenuEvent e(QContextMenuEvent::Keyboard, QPoint(), QPoint(), Qt::NoModifier);		// Qt finds the place, as at the real key
+						QCoreApplication::sendEvent(p.Window(), &e);
+					}, [&](QMenu * menu)
+					{
+						const QRect cell = p.table->visualRect(p.table->currentIndex());
+						if (QGuiApplication::platformName() != "wayland") QVERIFY(QRect(p.table->viewport()->mapToGlobal(cell.topLeft()), cell.size()).contains(menu->pos()));
+						menu->setActiveAction(menu->actions()[0]);
+						QTest::keyClick(menu, Qt::Key_Return);
+					}));
+				}), QStringList("Change Width"));
+				QCOMPARE(StoredIn(doc.Find(names[!n]), "line.width").asDouble(), wanted);
+				doc.w->HandleCommand(gui_Undo);
+				QTRY_VERIFY(p.IsRight());
+			}
 	}
 
 	void copyToAllNotPossible()

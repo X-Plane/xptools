@@ -215,7 +215,6 @@ WED_LibraryPanel::WED_LibraryPanel(XWin * window, GUI_Commander * parent, WED_Li
 	mWidgets->packs->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);		// else a long name makes the panel wider
 	mWidgets->packs->setMinimumContentsLength(8);
 	mWidgets->packs->setMaxVisibleItems(20);
-	WED_KeepChoiceInView(mWidgets->packs);
 
 	QTreeView * list = mWidgets->list = new QTreeView;
 	mWidgets->model = new LibraryModel(mgr, list);

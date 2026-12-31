@@ -155,6 +155,8 @@ One entry per open choice, in this form:
 
 ## 14. What a file keeps for the two splitters that are gone (2026-12-24, Task 5)
 
+**The splitters are all gone now, see 172.** What the file keeps for older versions is as here.
+
 - **Question:** older versions still read `window/main_split` and `window/prev_split`. What if they no longer fit the values beside them?
 - **Options:** always write them back; limit them only if they don't fit; compute new ones.
 - **Choice:** limit them. `main_split` leaves 100 pixels before `main_split2`, `prev_split` 100 below the height, or what the file had if that was
@@ -339,6 +341,8 @@ One entry per open choice, in this form:
 The plan of part 7 wanted its decisions from number 30 on. That number was taken by then, so they begin here.
 
 ## 31. No host for old panes (2026-12-25, part 7)
+
+**Part 9 needed no host either:** the texture editor is a page of the properties panel, see 325.
 
 - **Question:** the preview was a `GUI_Pane`, which only lives in a `GUI_Window`. How does it get into a panel?
 - **Options:** a widget that does for one root pane what `GUI_Window` does (frames, bounds, mouse, modifiers, tips, no commands during a drag); a drawing class without a window
@@ -566,8 +570,9 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Reason:** packages are shared between systems, and a zip with such a folder can't be unpacked properly on Windows. Packages that already have such a name still open.
 - **Reverse:** the check in `WED_StartWindow::RenamePackage`.
 
-## 57. The text of About is a small class of its own (2026-12-25, part 5, Task 5)
+## 57. Taken back: the text of About is a small class of its own (2026-12-25, part 5, Task 5)
 
+- **Taken back on 2026-12-31:** it is a plain `QLabel`. If the desktop changes between light and dark while About is open, its links keep their color until it is opened again. By Qt's source Cmd+C does nothing there on a Mac; the menu of the right button copies.
 - **Question:** after a change between light and dark, the links in About kept the color of before. And by Qt's source Cmd+C does nothing there on a Mac, as a `QLabel` doesn't tell the menu bar that
   it can copy.
 - **Options:** leave both; a `QTextBrowser`; a `QLabel` that sets its text again and accepts the key.
@@ -1161,8 +1166,9 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **During a search** drops work: a thing goes directly behind the row above the line, so hidden ones may come after it. The old pane allowed that only without a filter on classes, which WED never has.
 - **Reverse:** `HierarchyView::startDrag`; for the second point `there` in `WED_HierarchyPanel::Drop`.
 
-## 113. What a drag in the tree looks like (2026-12-27, part 8, Task 7)
+## 113. Taken back: what a drag in the tree looks like (2026-12-27, part 8, Task 7)
 
+- **Taken back on 2026-12-31:** Qt draws the marked rows under the mouse, and leaves its line at the last place that was allowed. That needs no code of ours. The rows can cover the line: a loss of comfort, and the maintainer wants Qt's defaults where they will do. What still holds: under the line of an open folder means "as its first child", since that is where the line is drawn.
 - **Question:** Qt shows the marked rows in full width under the mouse. On screenshots they covered the line that shows where the drop goes, and the names round it.
 - **Options:** leave it; no picture; a small one beside the mouse.
 - **Choice:** the third one: the name, or "3 objects", in the colors of the selection, below and to the right of the mouse. The line is Qt's.
@@ -1197,6 +1203,8 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 ## 117. The place of the splitter above the properties is only kept for older versions (2026-12-27, part 8, Task 8)
 
+**Changed by 174:** the properties get this share of the height again, in a document from an older version.
+
 - **Question:** `window/prop_split` places nothing any more. An older WED that opens the file still uses it.
 - **Choice:** it is written as it was read, as `main_split` and `prev_split` are. In a window that is now too low for it, 100 pixels are left above it, so that an older version shows both panes.
 - **Restore Frames** no longer sets it: that is about what this window shows.
@@ -1204,6 +1212,8 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reverse:** `OldSplit(mStoredSplit[2], ...)` in `WED_DocumentWindow.cpp`.
 
 ## 118. The properties have the whole height at the right (2026-12-27, part 8, Task 8)
+
+**Replaced by 174:** the hierarchy is above them.
 
 - **Choice:** the tabs of the properties take the room of the old hierarchy. The width stays, and so does its default, a third of the window.
 - **Looked at** in light and dark, in small and large windows, with the pictures from before beside them.
@@ -1227,6 +1237,8 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reverse:** `bad_files_t` in `WED_ResourceMgr`.
 
 ## 121. What of the old hierarchy's code goes, and what waits for part 9 (2026-12-27, part 8, Task 9)
+
+**What waited is gone,** also the header provider, see 270.
 
 - **Question:** the property tabs use the same table classes as the old hierarchy did.
 - **Options:** only what the plan names; everything no property tab can reach; or that, but without taking branches apart in a file that part 9 deletes.
@@ -1279,6 +1291,8 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 ## 126. Taxi signs, and one name for many objects, only in the Selection tab (2026-12-28, part 8)
 
+**The signs are back in the tree, see 290.** One name for many objects stays in the table.
+
 - **Question:** what did the old table's name cell do that Qt's text field doesn't?
 - **Options:** build it again; leave it to the Selection tab, which still does it.
 - **Choice:** the tab. The tree shows a sign's text as it is stored, without its picture, and it can't be edited there. Ctrl or Alt with Return or Tab no longer gives the name to all selected objects.
@@ -1329,8 +1343,9 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Look:** the color of the names at 60 %. Not Qt's color for disabled text: in KDE's dark theme that can hardly be read (contrast 2.6 to 1).
 - **Reverse:** `hit` in `WED_HierarchyModel.qt.cpp`.
 
-## 132. A held key makes one undo step, at its release (2026-12-28, part 8, final review)
+## 132. Taken back: a held key makes one undo step, at its release (2026-12-28, part 8, final review)
 
+- **Taken back on 2026-12-31:** each row that the key passes is told to the document at once, and `JoinWalk` (280) makes one step of them. It came after this decision.
 - **Question:** each row that an arrow key passes was a step "Change Selection", so a few seconds of a held key pushed all real edits out of the 100 steps that WED keeps. The old pane did the same.
 - **Choice:** as with the mouse (96): the tree marks, and the document hears of it once, when the key goes up, or at the next other key, a click, or when the tree loses the focus.
 - **Cost:** the map shows the new selection only at the release, also for a single press; that is some 0.1 s later.
@@ -1576,14 +1591,15 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **For all selected objects** only Ctrl or Alt with Return, and Ctrl with Tab if a tick was changed, as in 156. Alt+Tab, if it comes to WED at all, is a change of program: saved for this one. A Ctrl or Alt that is down at a click or when the keyboard goes counts for nothing, nor does one at a tick.
 - **"For all" writes the whole set.** With A = Objects and B = Facades, a tick on Forests in A and Ctrl+Return, both have Objects and Forests, and **B has lost Facades**. The old WED did the same at each tick with Ctrl, and so does every other property. One undo brings it back. Not chosen: to give the others only what was changed. Then the same key would make them equal without a tick, and not with one.
 - **What the list doesn't have stays,** for the object whose popup it is. No property has such values now.
-- **A click anywhere in a row ticks it,** and two quick ones do it twice. Qt's list only takes the box itself.
+- **A click on the box ticks it,** or Space. At first a click anywhere in the row did; taken back on 2026-12-31, as Qt's list does without code of ours.
 - **Tab opens the popup too,** unlike the list of a choice (153): closed, it would be an editor that shows and takes nothing.
 - **The line round the popup** has the colour of a placeholder text. The one of the style couldn't be seen in dark mode.
 - **To try on Windows and a Mac:** a click on the cell while its popup is open, a double click on the cell, and Alt+Tab with something ticked.
 - **Reverse:** `WED_PopupEditor`, `TickList` and `MakeTicks` in `WED_PropertyDelegate.qt.cpp`.
 
-## 161. The second press of a double click doesn't close a list (2026-12-28, fixes for Windows)
+## 161. Taken back: the second press of a double click doesn't close a list (2026-12-28, fixes for Windows)
 
+- **Taken back on 2026-12-31:** WED's combo boxes behave as those of Qt, and need no code for it (`WED_SecondClick`, 110 lines). The second click closes the list or the popup again. It picks nothing, also where the list covers the cell: Qt's box ignores a release that comes soon after the press that has opened it.
 - **Question:** with the styles of Windows a list opens below its cell. The second press of a double click is then beside the list, and Qt closes it, so list and box were gone again at once. Elsewhere the list can cover the cell, and stays.
 - **Options:** open the list only after the double click time; ask the style to put the list over the cell; drop that press.
 - **Choice:** the last one: a press on the box within the double click time after the click that opened the list does nothing, nor does its release. A later one closes the list, as in every combo box.
@@ -1596,8 +1612,9 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Changed again (part 9, Task 11):** not for the library's box. A plain `QComboBox` closes at a quick second click by design, and nothing is lost there. And the second press has to be near the first one, as for a double click of Qt.
 - **Reverse:** `WED_SecondClick`.
 
-## 162. An open field fills its cell in the property table (2026-12-28, fixes for Windows)
+## 162. Taken back: an open field fills its cell in the property table (2026-12-28, fixes for Windows)
 
+- **Taken back on 2026-12-31:** where an editor begins in its cell is Qt's. In the style of Windows 11 a field begins 6 pixels further right. A box for lines is beside the pictures of the lines that are there, down to its arrow alone if they fill the cell; its list is as before. The tree still lays the editor of a sign over the picture.
 - **Question:** Qt puts a field where the text of the cell is. The style of Windows 11 moves that 6 pixels to the right in a table, to have room for its mark of the current row. So the field began there, with the mark on its left, but the boxes for choices fill the cell.
 - **Options:** leave it, and let the test ask the style; fill the cell.
 - **Choice:** fill the cell, for all editors.
@@ -1655,7 +1672,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Without a texture** the editor has the window's color and a hint: "Select a draped orthophoto", or "Can't load the texture of ..." with the resource. The old one was an empty grey.
 - **Several orthophotos:** if the texture of the last one is missing, that of another one shows. The old one showed nothing then.
 - **The view fits the texture** when the panel's size changes, until the user zooms or moves it.
-- **The buttons of the tools** are flat, and only the active one has a frame: in dark mode the color of a pressed button hardly shows. If the panel is too narrow, the option of the tool goes below them.
+- **The buttons of the tools** are flat, and only the active one has a frame: in dark mode the color of a pressed button hardly shows. The option of the tool is below them. At first it was only if the panel was too narrow; taken back on 2026-12-31, as that took code of ours (`ArrangeBar`).
 - **As before:** a texture is drawn as a square, and handles outside 0 to 1 lie on its edge. A click on a corner no longer changes anything (169).
 - **Reverse:** `WED_TextureEditor::Canvas`: `event` and `mousePressEvent` for the drag, `Draw` for the ground and the hint; `mFit` in `WED_TCE`.
 
@@ -2139,7 +2156,7 @@ Decision 210 adds the file that WED may not replace.
 - **Why 20:** about 480 high with pictures of lines, so there is room below or above any cell on a screen of 1200 with a panel. On a lower one the list can cover the cell, but stays on the screen.
 - **Windows and the Mac:** they have their own styles, not Fusion. Those of Windows answer 0 already, so there only the 10 rows become 20. The Mac's answers 1 and shows a menu over the box, as each Mac program does, and Qt knows how much room the Dock leaves. That stays.
 - **Not chosen:** a style sheet with `combobox-popup: 0`, as a style sheet changes how the box is drawn; a smaller maximum height for the menu, as its place would still be a guess on Wayland.
-- **`WED_SecondClick` stays:** the second press of a double click now comes beside the list, where Qt closes it, and decision 161 wants it open. On the Mac, and where there is no room, the list still covers the cell.
+- **A double click** closes the list again, as its second press comes beside it (161). On the Mac, and where there is no room, the list still covers the cell.
 - **Who notices:** on Linux lists no longer lie over their box, have a scroll bar instead of arrows, and mark the current choice by its color only, without a check mark.
 - **Reverse:** `XQtStyle::styleHint`, and `setMaxVisibleItems` in `MakeChoices` and `WED_LibraryPanel`.
 
@@ -2158,7 +2175,7 @@ Decision 210 adds the file that WED may not replace.
 ## 270. What else went with the old property panes (2026-12-29)
 
 - **Not in the plan's list, but only used by what it deletes:** the pictures `splitter_h.png` and `splitter_v.png`, `tce_tools_blank.png` (the empty form of `tce_tools.png`, in no build), the interface `GUI_TableSide`, and `GUI_Packer::PackPaneToRight`.
-- **Left, though nothing calls it now:** `GUI_ScrollerPane::PositionSidePane`. The class goes with the map's frame.
+- `GUI_ScrollerPane` goes with the map's frame.
 - **Tests** that compared with the old table have its results as fixed values now. They were compared with it once more before it was deleted.
 - **Reverse:** the commit "The old property panes and splitters are gone", and the one after it.
 
@@ -2251,12 +2268,52 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** wait as long as something is busy, and after 10 seconds give up with `busy`, as for a tool that can't start. Without that limit the gesture would run at some later time, when the agent has long been told that it timed out.
 - **Reverse:** `limit` in `mouse` in `WED_MCPToolsMap.cpp`.
 
-## 322. The picture of a sign or line covers the frame of the current cell (2026-12-31, part 9, minors)
+## 322. Taken back: the picture of a sign or line covers the frame of the current cell (2026-12-31, part 9, minors)
 
+- **Taken back on 2026-12-31:** in the style of Windows 10 the dotted frame of the current cell goes through the left edge of the picture. A test had found it, no user, and it does no harm.
 - **Question:** in the style of Windows 10 the dotted frame of the current cell has its left side in the picture, as Qt takes picture and text together for it. All other styles put it beside the picture.
 - **Choice:** the delegates draw the picture once more over it. The rest of the frame stays.
 - **Not chosen:** no frame for these cells. After Ctrl and an arrow it is all that shows where the keyboard is. A margin in the picture would move all signs, in every style.
 - **Reverse:** `WED_PictureOverFrame` and its two callers.
+
+## 325. The properties stay a table, with the map's modes as tabs above it (2026-12-31, part 9)
+
+- **Question:** what takes the place of the seven tabs, of which six were the same table?
+- **A table, not a form:** one compares runway ends, nodes and signs side by side, a column for each. A form for the whole selection is the later property inspector; `WED_PropertyEdit` and `MakeEditor` know no table, so it can use them.
+- **One table.** The tabs only say what the map shows and locks. The old WED filled six tables at each change.
+- **The mode belongs to the map,** with a command for each in View > Map Mode. Whatever changes it, also moderator mode, the tab follows. Before, the map changed and the tab was wrong.
+- **Short names on the tabs,** the full ones as tool tips. The maintainer chose tabs for now. A box would always fit, but takes two clicks and hides which modes there are.
+- **The texture editor is a page of the panel,** shown in the mode "Texture": it is of no use in another one. It has no host for old panes, which answers 31. A command or a change of the mode ends a drag there, and what was dragged so far is one step (167).
+- **Reverse:** another control for the mode: `MakeModes` and `SetShownMode` in `WED_PropertyPanel.qt.cpp`, nothing else knows that it is a `QTabBar`.
+
+## 326. Which editor a property has (2026-12-31, part 9)
+
+- **Numbers have a text field,** not a `QDoubleSpinBox`: that rounds what is typed to the digits that it shows, and its wheel and arrows change a value by accident.
+- **Roads are one list,** sorted by name, not one for the kind and one for its sidewalks. Typing the beginning of a name jumps there. Lines are one list with pictures; before, the plain and the black-edged ones were two columns.
+- **Locked and Hidden are check boxes** as every yes/no here. The lock and the eye are in the hierarchy.
+- **Several choices are ticked in one popup** and are one step. The old menu closed at each tick (160).
+- **Reverse:** `WED_PropertyDelegate::MakeEditor`.
+
+## 327. When a field opens, and when it is saved (2026-12-31, part 9)
+
+- **One click opens it,** as in the old table; F2 and typing do too, which is Qt's default. So a letter meant for a map tool can land in the current cell: `AnyKeyPressed` in the edit triggers of `WED_PropertyView` is the one to take away.
+- **Any loss of the focus saves,** also going to another window or program. That is Qt's default; the old field stayed open. For a runway its question can then come while WED is in the background.
+- **A value that is what it was makes no undo step,** and a field that was only opened changes nothing. The old WED made a step, and could round.
+- **Tab goes to the next object, then to the next row,** as Qt does it, and stops at check boxes. The old one went down first and skipped them.
+- **Reverse:** the edit triggers and `Clicked` of `WED_PropertyView`; the comparison in `WED_WriteProperty`.
+
+## 328. "Copy to All Selected Objects" is on the right mouse button (2026-12-31, part 9)
+
+- **Question:** Ctrl or Alt at the end of an edit gives the value to all selected objects, as before, but nothing on the screen says so.
+- **Choice:** the keys stay, and the menu of a cell offers the same. What can't be edited is skipped; the old WED wrote it.
+- **Reverse:** `WED_PropertyPanel`'s menu; the keys are in the delegate (156).
+
+## 329. The properties are as wide as their floating window needs (2026-12-31, part 9, Task 22)
+
+- **Question:** pulled off from the side, the panel had arrows at its tabs and "Texture" was cut off: a floating panel has a frame, and Qt gives it the width that it had at the side.
+- **Choice:** the frame is part of `WantedWidth`, so the right side is 2 pixels wider with Fusion.
+- **Not chosen:** to resize the panel when it floats. That is code against Qt, for each way it can happen.
+- **Reverse:** `WED_PropertyPanel::WantedWidth`.
 
 ## 330. A panel that the user docks into tabs is the front one (2026-12-31, hands-on check on the Mac)
 
@@ -2291,15 +2348,6 @@ Decision 210 adds the file that WED may not replace.
 - **A layout from before this change** with the hierarchy or the properties at the bottom shows their button at the left once, as no name means left. Only builds of this branch have written such ones.
 - **An older build of this branch** can't read a text with such a name, and starts with the first layout. No released WED has panels.
 - **Reverse:** the loops in `XWin::GetPanelLayout` and `XWin::SetPanelLayout`.
-
-- **Question:** the properties are put beside the hierarchy and then below it again. Their table was then 101 high instead of 570. Why, and how high should they be?
-- **Cause, in Qt:** at a drop a panel gets the height that it had. If the others can't give that much, and beside another panel it was as high as the window, it gets its least height instead (`QDockAreaLayoutInfo::insertGap`),
-  and all others give the same for it. Dragged off from there, the window is as small: Qt gives it the docked size.
-- **Choice:** in that case only, the panel shares the height of the one next to it, in the proportion that both were added with. So hierarchy and properties are as in a new window. All others in the column keep their heights. `ShareHeight`, called by `SettleMove`.
-- **Between two panels** the higher one gives. If the new one was as low before, the user wanted it so, and it stays.
-- **Not chosen:** the height from before it left. That would have to be noted for longer than one move, as it has been beside the other one since then.
-- **If the one next to it is low,** both are: the properties below the preview get 5/9 of its height.
-- **Reverse:** `ShareHeight` and its two uses in `SettleMove`.
 
 ## 370. The list of a tool option writes whenever its choice changes, not only at `activated` (2026-12-31, part 10, task 3)
 

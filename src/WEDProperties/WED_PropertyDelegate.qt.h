@@ -13,9 +13,8 @@
 class	WED_PropertyModel;
 class	QComboBox;
 class	QFrame;
-class	WED_SecondClick;
 
-// An editor that needs more room than a cell. It fills the cell, which shows through, and owns a popup with the content below it. Closing the popup ends
+// An editor that needs more room than a cell. It lies in the cell, which shows through, and owns a popup with the content below it. Closing the popup ends
 // the edit, and all but Escape save. Return, Enter, Tab and Escape close it and then go to this widget, as if it had been typed into: a delegate of Qt ends
 // the edit with them as with any other editor. If nobody takes them, they end it through on_end.
 class WED_PopupEditor : public QWidget {
@@ -23,7 +22,6 @@ public:
 	WED_PopupEditor(QWidget * parent, QWidget * content);
 
 	void						Open(void);			// below the cell, or above it if there is no room; inside the screen
-	void						Clicked(const QPointF& at, quint64 time);	// the click that has opened it, if one did, see WED_SecondClick
 	void						Close(void);		// without a call of on_end
 	std::function<void(bool save)>	on_end;			// from the event loop, once. false after Escape. Not if the key that has ended it was taken
 	QWidget *					Content(void) const	{ return mContent; }
@@ -41,7 +39,6 @@ private:
 	bool		mOpen = false;
 	bool		mEnding = false;						// on_end is in the queue
 	bool		mPressed = false;						// a mouse button, on the cell
-	WED_SecondClick *	mSecondClick;
 };
 
 // The editors for properties. MakeEditor, SetEditor and GetEditor know no table, so other views can use them too.
@@ -61,7 +58,6 @@ public:
 	QWidget *	createEditor(QWidget * parent, const QStyleOptionViewItem& option, const QModelIndex& at) const override;
 	void		setEditorData(QWidget * editor, const QModelIndex& at) const override;
 	void		setModelData(QWidget * editor, QAbstractItemModel * model, const QModelIndex& at) const override;
-	void		updateEditorGeometry(QWidget * editor, const QStyleOptionViewItem& option, const QModelIndex& at) const override;
 	bool		editorEvent(QEvent * e, QAbstractItemModel * model, const QStyleOptionViewItem& option, const QModelIndex& at) override;
 	void		paint(QPainter * painter, const QStyleOptionViewItem& option, const QModelIndex& at) const override;		// with an arrow if the cell opens a list
 	QSize		sizeHint(const QStyleOptionViewItem& option, const QModelIndex& at) const override;
@@ -75,9 +71,6 @@ QWidget *	WED_GetCellEditor(const QAbstractItemView * view);			// null if none i
 bool		WED_EndCellEdit(QAbstractItemView * view, bool save);		// at once. false if none is open, or if WED_IsWriting. Also for the hierarchy
 
 bool		WED_IsReadableSign(const WED_PropertyCell& cell);			// a taxi sign that has its own editor. Others are edited as text.
-// The picture of the current cell once more, after Qt has drawn the cell. In the style of Windows 10 the frame has its left side in the picture.
-void		WED_PictureOverFrame(QPainter * painter, const QStyleOptionViewItem& drawn);		// with what initStyleOption has set
-QPixmap		WED_LinePicture(const set<int>& lines, int height, qreal scale);	// one beside the other. Null for none, and if one of them has no picture
 
 // A view of Qt whose editors write into the document. Such a write can show an alert, and so run an event loop.
 template<class View> class WED_EditView : public View {
@@ -123,21 +116,13 @@ public:
 	}
 
 protected:
-
-	static bool	IsSecondButton(const QMouseEvent * e)			// while the left one is down. Qt would begin or end the gesture with it.
-	{
-		return e->button() != Qt::LeftButton && e->buttons() & Qt::LeftButton;
-	}
 	void	mousePressEvent(QMouseEvent * e) override
 	{
-		if (IsSecondButton(e)) return;
 		View::mousePressEvent(e);
 		if (!XQt_IsReleaseLost(this, e)) return;
 		QMouseEvent up(QEvent::MouseButtonRelease, e->position(), e->scenePosition(), e->globalPosition(), e->button(), Qt::NoButton, e->modifiers());
 		this->mouseReleaseEvent(&up);							// this press has ended an edit, and that showed an alert
 	}
-	void	mouseDoubleClickEvent(QMouseEvent * e) override		{ if (!IsSecondButton(e)) View::mouseDoubleClickEvent(e); }
-	void	mouseReleaseEvent(QMouseEvent * e) override			{ if (!IsSecondButton(e)) View::mouseReleaseEvent(e); }
 };
 
 // The table of properties: one for each row, and the selected objects as columns. The model doesn't tell it of new values: redraw it when the document says so.
@@ -147,6 +132,8 @@ public:
 
 	std::function<void(const QModelIndex& at, bool all)>	on_file;	// a file is wanted for it. From the event loop
 
+	std::function<void(const QModelIndex& at, const QPoint& where)>	on_menu;	// its context menu is wanted, there on the screen
+
 	// Also opens the list of a choice, if a key or a click has begun the edit. Tab only goes to the box. A popup opens always. A file has no editor, see on_file.
 	using WED_EditView<QTableView>::edit;
 	bool	edit(const QModelIndex& at, EditTrigger trigger, QEvent * e) override;
@@ -154,6 +141,7 @@ public:
 
 protected:
 	void	changeEvent(QEvent * e) override;
+	void	contextMenuEvent(QContextMenuEvent * e) override;
 	void	currentChanged(const QModelIndex& now, const QModelIndex& before) override;
 	void	keyPressEvent(QKeyEvent * e) override;
 	void	mouseDoubleClickEvent(QMouseEvent * e) override;
@@ -166,7 +154,6 @@ private:
 	void	AskForFile(const QModelIndex& at, bool all);
 
 	QPointF	mReleasedAt;										// on the screen, the last time
-	quint64	mReleasedTime = 0;
 	bool	mReleasedForAll = false;
 };
 

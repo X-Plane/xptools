@@ -1,5 +1,6 @@
 #include "WED_SignWidget.qt.h"
 #include "GUI_Resources.h"
+#include "WED_EnumSystem.h"
 
 #include <QApplication>
 #include <QButtonGroup>
@@ -88,6 +89,50 @@ QPixmap	WED_SignPicture(const string& code, int height, qreal scale)
 	picture = MakePicture(sign.front, sign.back, height, scale);
 	if (!picture.isNull()) QPixmapCache::insert(key, picture);
 	return picture;
+}
+
+// The color of pavement, in every theme: the lines are white, yellow and black, and one of them can't be seen on any background of a list
+static const QColor	kPavement(112, 112, 112);
+
+static QPixmap	OneLine(int line, int side)
+{
+	const QString key = QString("WED_LinePicture %1 %2").arg(line).arg(side);
+	QPixmap picture;
+	if (line < 0 || QPixmapCache::find(key, &picture)) return picture;
+	GUI_Resource res = GUI_LoadResource((string(ENUM_Name(line)) + ".png").c_str());
+	if (!res) return picture;
+	QImage dots;
+	dots.loadFromData(reinterpret_cast<const uchar *>(GUI_GetResourceBegin(res)), int(GUI_GetResourceEnd(res) - GUI_GetResourceBegin(res)));
+	GUI_UnloadResource(res);
+	if (dots.isNull()) return picture;
+	// They have 19 x 19 pixels. First each one gets some whole ones, else the edges of the lines are blurred.
+	const int times = (side + dots.width() - 1) / dots.width();
+	dots = dots.scaled(dots.size() * times).scaled(side, side, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+	picture = QPixmap(side, side);
+	picture.fill(kPavement);
+	QPainter(&picture).drawImage((side - dots.width()) / 2, (side - dots.height()) / 2, dots);
+	QPixmapCache::insert(key, picture);
+	return picture;
+}
+
+QPixmap	WED_LinePicture(const set<int>& lines, int height, qreal scale)
+{
+	vector<QPixmap> each;
+	const int side = qRound(height * scale), step = side + side / 6;
+	for (int line : lines)
+	{
+		if (line == 0) continue;								// some sides have none
+		each.push_back(OneLine(line, side));
+		if (each.back().isNull()) return QPixmap();
+	}
+	if (each.empty()) return QPixmap();
+	QPixmap all(step * (int(each.size()) - 1) + side, side);
+	all.fill(Qt::transparent);
+	QPainter painter(&all);
+	for (size_t n = 0; n < each.size(); ++n) painter.drawPixmap(step * int(n), 0, each[n]);
+	painter.end();
+	all.setDevicePixelRatio(scale);
+	return all;
 }
 
 /************************************************************************************************************
