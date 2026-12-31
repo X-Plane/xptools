@@ -10,6 +10,7 @@
 #include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
 #include <QOpenGLFunctions>
+#include <QPainter>
 #include <QPixmap>
 #include <QProxyStyle>
 #include <QSessionManager>
@@ -23,6 +24,8 @@
 #include <qpa/qwindowsysteminterface.h>
 #endif
 #include <QStyleOptionButton>
+#include <QStyleOptionComboBox>
+#include <QStyleOptionFrame>
 #include <QToolTip>
 #include <locale.h>
 #if APL
@@ -63,21 +66,22 @@ static bool	AskToQuit(void)
 }
 
 #if LIN
-// Fusion, with two changes. It draws the frame of check boxes and radio buttons in a shade of the window's colour, hard to see in dark mode, and no palette role
-// changes only that. A frame with the focus gets the highlight colour, so ask for that one, in a grey.
+// Fusion, with changes. It draws the frames of check boxes, radio buttons and text fields in a shade of the window's colour, hard to see in dark mode, and no
+// palette role changes only that.
 class	XQtStyle : public QProxyStyle {
 public:
 	using QProxyStyle::QProxyStyle;
 
 	void	drawPrimitive(PrimitiveElement element, const QStyleOption * option, QPainter * painter, const QWidget * widget) const override
 	{
+		// With high contrast Fusion takes the colour of the text, which is better still
+		const bool high_contrast = QGuiApplication::styleHints()->accessibility()->contrastPreference() == Qt::ContrastPreference::HighContrast;
 		if (element == PE_IndicatorCheckBox || element == PE_IndicatorRadioButton)		// lists and menus draw theirs with these too
 		{
+			// A frame with the focus gets the highlight colour, so ask for that one, in a grey
 			const QStyleOptionButton * button = qstyleoption_cast<const QStyleOptionButton *>(option);
 			const State focus = State_HasFocus | State_KeyboardFocusChange;
-			// With high contrast Fusion takes the colour of the text, which is better still
-			if (button && (button->state & focus) != focus &&
-				QGuiApplication::styleHints()->accessibility()->contrastPreference() != Qt::ContrastPreference::HighContrast)
+			if (button && (button->state & focus) != focus && !high_contrast)
 			{
 				const QColor base = button->palette.color(QPalette::Base), text = button->palette.color(QPalette::Text);
 				if (base.lightness() < text.lightness())
@@ -93,7 +97,43 @@ public:
 				}
 			}
 		}
+		else if (element == PE_FrameLineEdit && !high_contrast)
+		{
+			// Not in the way above: a field with the focus has a second, softer line
+			const QStyleOptionFrame * field = qstyleoption_cast<const QStyleOptionFrame *>(option);
+			if (field && !(field->state & State_HasFocus))
+			{
+				const QColor base = field->palette.color(QPalette::Base), text = field->palette.color(QPalette::Text);
+				if (base.lightness() < text.lightness())
+				{
+					painter->save();
+					painter->setRenderHint(QPainter::Antialiasing);
+					painter->translate(0.5, 0.5);
+					painter->setPen(QColor((3 * base.red() + 2 * text.red()) / 5, (3 * base.green() + 2 * text.green()) / 5, (3 * base.blue() + 2 * text.blue()) / 5));
+					painter->setBrush(Qt::NoBrush);
+					painter->drawRoundedRect(field->rect.adjusted(0, 0, -1, -1), 2, 2);
+					painter->restore();
+					return;
+				}
+			}
+		}
 		QProxyStyle::drawPrimitive(element, option, painter, widget);
+	}
+
+	// Fusion cuts a text off where the room ends. So give it one that fits.
+	void	drawControl(ControlElement element, const QStyleOption * option, QPainter * painter, const QWidget * widget) const override
+	{
+		const QStyleOptionComboBox * box = element == CE_ComboBoxLabel ? qstyleoption_cast<const QStyleOptionComboBox *>(option) : nullptr;
+		if (box && !box->editable)
+		{
+			QStyleOptionComboBox cut(*box);
+			int room = proxy()->subControlRect(CC_ComboBox, box, SC_ComboBoxEditField, widget).width() - 2;		// what Fusion leaves free at the sides
+			if (!box->currentIcon.isNull())	room -= box->iconSize.width() + 4;
+			cut.currentText = box->fontMetrics.elidedText(box->currentText, Qt::ElideRight, qMax(room, 0));
+			QProxyStyle::drawControl(element, &cut, painter, widget);
+			return;
+		}
+		QProxyStyle::drawControl(element, option, painter, widget);
 	}
 
 	// Fusion shows the list of a combo box as a menu over the box, with all rows and as high as the screen. But on Wayland Qt can't know that a panel of the desktop takes some

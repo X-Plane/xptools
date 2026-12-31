@@ -5,18 +5,22 @@
 #include <QtTest>
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QFileOpenEvent>
+#include <QLineEdit>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
 #include <QOpenGLFunctions>
 #include <QPalette>
+#include <QPixmapCache>
 #include <QProcess>
 #include <QProxyStyle>
 #include <QRadioButton>
 #include <QStyle>
 #include <QStyleFactory>
 #include <QStyleHints>
+#include <QStyleOptionComboBox>
 #include <QTemporaryDir>
 #include <QTreeWidget>
 #include <QWidget>
@@ -44,6 +48,14 @@ static double	Contrast(const QColor& a, const QColor& b)
 	};
 	const double la = luminance(a), lb = luminance(b);
 	return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+}
+
+static QPalette	DarkPalette(void)
+{
+	QPalette pal(QColor(32, 35, 38));
+	pal.setColor(QPalette::Base, QColor(20, 22, 24));
+	pal.setColor(QPalette::Text, QColor(252, 252, 252));
+	return pal;
 }
 #endif
 
@@ -148,9 +160,7 @@ private Q_SLOTS:
 		QPalette pal(QColor(239, 239, 239));
 		if (look != "light")
 		{
-			pal = QPalette(QColor(32, 35, 38));
-			pal.setColor(QPalette::Base, QColor(20, 22, 24));
-			pal.setColor(QPalette::Text, QColor(252, 252, 252));
+			pal = DarkPalette();
 			// 3.6 to the base. KDE's own is paler, and so is the frame there: "disabled" only checks that it has the colour of the text, not a grey.
 			pal.setColor(QPalette::Disabled, QPalette::Text, QColor(110, 113, 116));
 		}
@@ -186,6 +196,92 @@ private Q_SLOTS:
 			w->setStyle(fusion.get());
 			QCOMPARE(ours, w->grab().toImage());
 		}
+	}
+
+	void fieldsCanBeSeen_data()
+	{
+		QTest::addColumn<bool>("frame");
+		for (const char * look : { "dark", "light", "dark with focus" })
+			QTest::newRow(look) << true;
+		QTest::newRow("dark, no frame") << false;		// as in a cell of a list
+	}
+
+	void fieldsCanBeSeen()
+	{
+		QFETCH(bool, frame);
+		const QString look = QTest::currentDataTag();
+		std::unique_ptr<QStyle> fusion(QStyleFactory::create("Fusion"));		// before the widget, which must go first
+		QLineEdit field;
+		field.setFrame(frame);
+		const QPalette pal = look == "light" ? QPalette(QColor(239, 239, 239)) : DarkPalette();
+		field.setPalette(pal);
+		const int flash = QApplication::cursorFlashTime();
+		auto restore = qScopeGuard([flash] { QApplication::setCursorFlashTime(flash); });
+		if (look == "dark with focus")
+		{
+			QApplication::setCursorFlashTime(0);		// else the caret is only in some pictures
+			field.show();
+			QVERIFY(QTest::qWaitForWindowActive(&field));
+			field.setFocus();
+			QVERIFY(field.hasFocus());
+		}
+
+		const QImage ours = field.grab().toImage();
+		if (look == "dark")
+		{
+			const QPoint middle = ours.rect().center();
+			for (const QPoint& side : { QPoint(0, middle.y()), QPoint(ours.width() - 1, middle.y()), QPoint(middle.x(), 0), QPoint(middle.x(), ours.height() - 1) })
+				for (QPalette::ColorRole role : { QPalette::Base, QPalette::Window })
+				{
+					const double contrast = Contrast(ours.pixelColor(side), pal.color(role));
+					QVERIFY2(contrast >= 3, qPrintable(QString("%1 at %2, %3").arg(contrast).arg(side.x()).arg(side.y())));
+				}
+		}
+		else
+		{
+			field.setStyle(fusion.get());
+			QCOMPARE(ours, field.grab().toImage());
+		}
+	}
+
+	void listsCutWithEllipsis_data()
+	{
+		QTest::addColumn<bool>("cut");
+		for (const char * kind : { "text", "with an icon", "right to left", "right to left with an icon" })
+			QTest::newRow(kind) << true;
+		for (const char * kind : { "room for all", "room for all with an icon", "editable" })
+			QTest::newRow(kind) << false;
+	}
+
+	void listsCutWithEllipsis()
+	{
+		QFETCH(bool, cut);
+		const QString kind = QTest::currentDataTag();
+		const QString text = "Non-Precision (US)";
+		std::unique_ptr<QStyle> fusion(QStyleFactory::create("Fusion"));		// before the box, which must go first
+		QComboBox box;
+		box.setPalette(QPalette(QColor(239, 239, 239)));		// in the dark an editable one has the frame of a field
+		QPixmap red(box.iconSize());
+		red.fill(Qt::red);
+		const bool icon = kind.contains("icon");
+		box.addItem(icon ? QIcon(red) : QIcon(), text);
+		box.setEditable(kind == "editable");
+		box.setLayoutDirection(kind.startsWith("right to left") ? Qt::RightToLeft : Qt::LeftToRight);
+		box.resize(kind.startsWith("room") ? box.sizeHint().width() : 110, box.sizeHint().height());
+
+		const QImage ours = box.grab().toImage();
+		box.setStyle(fusion.get());
+		if (cut)
+		{
+			QStyleOptionComboBox option;
+			option.initFrom(&box);
+			const int room = fusion->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, &box).width() - 2 - (icon ? box.iconSize().width() + 4 : 0);
+			const QString elided = box.fontMetrics().elidedText(text, Qt::ElideRight, room);
+			QVERIFY(elided != text);
+			box.setItemText(0, elided);
+		}
+		QPixmapCache::clear();			// Fusion keeps the picture of the box there, for all styles
+		QCOMPARE(ours, box.grab().toImage());
 	}
 #endif
 
