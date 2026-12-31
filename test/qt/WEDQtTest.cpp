@@ -51,6 +51,7 @@
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QRadioButton>
+#include <QScrollArea>
 #include <QScrollBar>
 #include <QShortcut>
 #include <QSpinBox>
@@ -24715,6 +24716,31 @@ private Q_SLOTS:
 		QTRY_COMPARE(last->visibleRegion().boundingRect(), last->rect());
 		f.Click(last);
 		QCOMPARE(f.clicked.back(), 0);
+	}
+
+	void chosenToolIsSeen()										// in a low window, also if a key has chosen it
+	{
+		vector<WED_MapFrame::Tool> more;
+		for (int n = 3; n < 30; ++n) more.push_back({ "Tool " + to_string(n), 0, nullptr });
+		FrameWindow f(more, 700, 300);
+		FRAME(f);
+		for (int n : { 28, 0, 29 })
+		{
+			const QToolButton * button = f.Button(f.tools[n].name);
+			if (n != 28) QVERIFY(button->visibleRegion().isEmpty());
+			f.Show(n);
+			QTRY_COMPARE(button->visibleRegion().boundingRect(), button->rect());
+		}
+		QToolButton * cut = f.Button(f.tools[14].name);				// half of it is in view: a double click must not reach another one
+		QScrollArea * grid = nullptr;
+		for (QWidget * w = cut; w && !grid; w = w->parentWidget()) grid = qobject_cast<QScrollArea *>(w);
+		QVERIFY(grid);
+		grid->verticalScrollBar()->setValue(cut->mapTo(grid->widget(), QPoint(0, cut->height() / 2)).y());
+		const QPoint mouse = cut->mapTo(f.im, QPoint(cut->width() / 2, cut->height() - 3));
+		QCOMPARE(f.im->childAt(mouse), cut);
+		f.Show(14);
+		QTRY_COMPARE(cut->visibleRegion().boundingRect(), cut->rect());
+		QCOMPARE(f.im->childAt(mouse), cut);
 	}
 
 	void toolIcons()

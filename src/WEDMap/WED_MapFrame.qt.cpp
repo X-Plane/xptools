@@ -137,6 +137,7 @@ struct WED_MapFrame::Widgets {
 
 	QPointer<QToolBar>				bar;			// it and the buttons are gone after XQt_Shutdown
 	QPointer<QButtonGroup>			buttons;
+	QPointer<QScrollArea>			grid;			// they are in it
 	vector<Option>					options;
 	IPropertyObject *				tool = nullptr;	// that they belong to. Not always the current one: new ones are made later
 	std::unique_ptr<GUI_QtFocus>	focus;			// goes with us, and with it the connections
@@ -186,7 +187,7 @@ WED_MapFrame::WED_MapFrame(XWin * window, GUI_Commander * parent, const vector<T
 		if (picked) picked(n);
 		if (alive) mWindow->FocusContent();
 	});
-	QScrollArea * area = new QScrollArea;				// so that the window can be lower than all tools. The wheel moves them, as a scroll bar would need room beside them.
+	QScrollArea * area = mWidgets->grid = new QScrollArea;		// so that the window can be lower than all tools. The wheel moves them, as a scroll bar would need room beside them.
 	area->setFrameShape(QFrame::NoFrame);
 	area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 	area->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -234,7 +235,11 @@ void	WED_MapFrame::ShowTool(int n)
 	if (!mWidgets->bar) return;
 	EndEdit(true);
 	mTool = n;
-	if (QAbstractButton * button = mWidgets->buttons->button(n)) button->setChecked(true);
+	if (QAbstractButton * button = mWidgets->buttons->button(n))
+	{
+		button->setChecked(true);
+		mWidgets->grid->ensureWidgetVisible(button, 0, 0);		// no margin, so that a double click stays on it
+	}
 	Sync();
 }
 
