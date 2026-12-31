@@ -249,7 +249,7 @@ void	WED_ToolOption::Leave(void)
 	if (leave) leave();
 }
 
-void	WED_ToolOption::LeaveLater(void)						// at Return Qt closes a list before the key press. That is not to reach the map, where it ends a shape
+void	WED_ToolOption::LeaveLater(void)						// at Return Qt closes a list before the key press. If the box has the focus, that is not to reach the map, where it ends a shape
 {
 	if (std::exchange(mLeaving, true)) return;
 	QMetaObject::invokeMethod(this, [this] { if (mLeaving) Leave(); }, Qt::QueuedConnection);

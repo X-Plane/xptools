@@ -397,3 +397,4 @@
 2026-12-31 | update | `WED_ToolOption`: one property of a tool as a check box, list or field, first used by the texture editor → wed-map-and-tce.md, wed-ui-panes.md, index.md, decisions 370 and 371
 2026-12-31 | update | `XQtStyle`: spin boxes and text areas have the frame of the text fields in dark mode → gui-framework.md
 2026-12-31 | fix | `WED_ToolOption`: a click outside of an open list doesn't call `on_leave`, so the field that was clicked keeps the keyboard → wed-map-and-tce.md
+2026-12-31 | update | `WED_ToolOption`: Return in a list opened with the mouse can reach the map if the window keeps the keyboard → wed-map-and-tce.md, bug-punch-list.md

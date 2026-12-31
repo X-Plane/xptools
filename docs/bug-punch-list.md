@@ -220,6 +220,15 @@ machines unlike the CI runner. Test: Gateway import/upload from a release build 
 Linux distro and a clean macOS install.
 See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#tls--certificates).
 
+### Wayland: Return in the list of a tool option may also reach the map
+Found by reading, 2026-12-31, never seen. It needs an option of a map tool in a `WED_ToolOption`; so far only the texture editor has some.
+Qt picks and closes a list at the `ShortcutOverride` of Return. If the window keeps the keyboard while the list is open, as KWin 5.24 often does, the `KeyPress` then goes to the widget with the focus.
+After a click on the list's box that is still the map, and there Return ends the shape that is being drawn. On X11 and Windows the list has the keyboard, so nothing happens.
+How to notice: draw half a shape, open a list in the options with the mouse and choose with the arrow keys and Return. The shape is finished, too early.
+Not the fix: to give the box the focus at a click. If its list is then closed by a click outside, the box keeps the keyboard, and keys meant for the map change the option.
+Fix, if it is ever seen: `ChoiceBox` (`WED_PropertyDelegate.qt.cpp`) picks at the key press, as it already closes at F4.
+See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#tool-options-as-widgets-wed_tooloptionqt).
+
 ## Low priority
 
 ### List of problems: dragging over the rows makes an undo step for each
