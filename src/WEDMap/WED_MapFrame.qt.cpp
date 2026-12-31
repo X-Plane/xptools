@@ -92,6 +92,12 @@ protected:
 	}
 };
 
+// The buttons on the map. What lies between them belongs to the map: Qt gives the mouse to what is below a mask.
+class Corner : public QWidget {
+protected:
+	void	resizeEvent(QResizeEvent *) override		{ setMask(childrenRegion()); }		// the layout has placed them already
+};
+
 struct WED_MapFrame::Widgets {
 	struct Option {
 		int							index;			// of the property
@@ -163,7 +169,7 @@ WED_MapFrame::WED_MapFrame(XWin * window, GUI_Commander * parent, const vector<T
 	area->setFocusPolicy(Qt::NoFocus);
 	area->setWidget(box);
 
-	QWidget * corner = new QWidget;
+	QWidget * corner = new Corner;
 	QGridLayout * cross = new QGridLayout(corner);
 	cross->setSpacing(0);
 	const struct { Qt::ArrowType arrow; const char * name; int row, column; float x, y; } tilts[] = {

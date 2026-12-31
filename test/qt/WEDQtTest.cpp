@@ -25773,6 +25773,10 @@ private Q_SLOTS:
 			(void) QTest::qWaitFor([&] { return p.w; });
 			return p;
 		};
+		const auto same = [](const Picture& a, const Picture& b)		// but for rounding: at a scale of 1.5 one pixel differed by 1
+		{
+			return a.w == b.w && a.h == b.h && equal(a.rgba.begin(), a.rgba.end(), b.rgba.begin(), [](int p, int q) { return abs(p - q) <= 2; });
+		};
 		vector<Picture> all({ look() });
 		QVERIFY(all[0].w);
 		for (const char * name : { "Tilt up", "Tilt left", "Tilt right", "Tilt down" })
@@ -25782,9 +25786,34 @@ private Q_SLOTS:
 			all.push_back(look());
 		}
 		for (size_t n = 0; n < all.size(); ++n)
-			for (size_t m = 0; m < n; ++m) QVERIFY2(!(all[n] == all[m]), QByteArray::number(int(n)) + " and " + QByteArray::number(int(m)));
+			for (size_t m = 0; m < n; ++m) QVERIFY2(!same(all[n], all[m]), QByteArray::number(int(n)) + " and " + QByteArray::number(int(m)));
 		ClickOn(doc, ToolButton(doc, "Tilt down"));				// again: from above
-		QVERIFY(look() == all[0]);
+		QVERIFY(same(look(), all[0]));
+	}
+
+	void cornerLeavesTheMapTheRest()						// what is no button there
+	{
+		SetDefaultWindow(1400, 800);
+		Doc doc = NewDoc();
+		FILL(doc);
+		XWinQtImpl * im = ImplOf(doc.w);
+		const QRect up = QRect(ToolButton(doc, "Tilt up")->mapTo(im, QPoint()), ToolButton(doc, "Tilt up")->size()), left = QRect(ToolButton(doc, "Tilt left")->mapTo(im, QPoint()), ToolButton(doc, "Tilt left")->size());
+		const QPoint gap(left.center().x(), up.center().y());
+		QCOMPARE(im->childAt(gap), im->content);
+		for (const char * name : { "Tilt up", "Tilt left", "Tilt right", "Tilt down" })
+		{
+			const QWidget * button = ToolButton(doc, name);
+			for (QPoint at : { button->rect().topLeft(), button->rect().bottomRight() }) QCOMPARE(im->childAt(button->mapTo(im, at)), button);
+		}
+		double before[4], after[4];
+		doc.w->GetMapPane()->GetMap()->GetMapVisibleBounds(before[0], before[1], before[2], before[3]);
+		QTest::wheelEvent(doc.Window(), gap, QPoint(0, 120));
+		doc.w->GetMapPane()->GetMap()->GetMapVisibleBounds(after[0], after[1], after[2], after[3]);
+		QVERIFY(after[2] - after[0] < before[2] - before[0]);
+		ChooseTool(doc, "Ramp Start");
+		const string content = doc.Content();
+		Click(doc, gap);
+		QVERIFY(doc.Content() != content);
 	}
 
 	void optionRedrawsMap()									// "Show Node Numbers" is seen at once
@@ -25799,6 +25828,36 @@ private Q_SLOTS:
 		QVERIFY(WaitUntilStill({ &paints }));
 		qobject_cast<QCheckBox *>(ControlOf(doc, "Show Node Numbers"))->click();
 		QTRY_VERIFY(paints.count);
+	}
+
+	void agentSeesMinimizedWindow()							// as it is now, though the system draws nothing of it
+	{
+#if HAS_GATEWAY
+		Doc doc = NewDoc();
+		FILL(doc);
+		MCP mcp(mStart);
+		QVERIFY(mcp.port);
+		const auto look = [&](const char * region)
+		{
+			const QString path = QDir(sScratch).filePath("minimized.png");
+			const Json::Value r = mcp.Call("capture_screenshot", string("{\"max_width\": 0, \"region\": \"") + region + "\", \"path\": \"" + path.toStdString() + "\"}");
+			if (r.isMember("error")) qWarning("%s", r.toStyledString().c_str());
+			QImage image(path);
+			QFile::remove(path);
+			return image;
+		};
+		const QImage window = look("window"), full = look("full");
+		QVERIFY(!window.isNull() && !full.isNull());
+		ImplOf(doc.w)->showMinimized();
+		QTRY_VERIFY(ImplOf(doc.w)->isMinimized());
+		QTest::qWait(300);
+		QVERIFY(look("window") == window);
+		QCOMPARE(look("full").size(), full.size());
+		doc.Select("Taxi");
+		doc.w->GetMapPane()->ZoomShowSel(1.5);
+		const QImage now = look("window");
+		QVERIFY(now.size() == window.size() && now != window);
+#endif
 	}
 
 	void agentClicksRoundTheMap()							// tools, options and the buttons on the map, in both ways to count
