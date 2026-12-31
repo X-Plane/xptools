@@ -86,7 +86,7 @@ protected:
 		}
 		if (hint == mHint) return;
 		mHint = hint;
-		QMetaObject::invokeMethod(this, [this]				// not now: we can be in the middle of a layout
+		QMetaObject::invokeMethod(this, [this]				// not now, in the middle of a frame
 		{
 			mPanel->mHint->setText(mHint);
 			mPanel->mHint->setVisible(!mHint.isEmpty());
@@ -96,7 +96,7 @@ protected:
 	void	resizeEvent(QResizeEvent * e) override
 	{
 		if (mPanel->mTCE) mPanel->mTCE->SetBounds(0, 0, width(), height());
-		XWinQtCanvas::resizeEvent(e);						// draws
+		XWinQtCanvas::resizeEvent(e);
 	}
 
 	void	mousePressEvent(QMouseEvent * e) override
