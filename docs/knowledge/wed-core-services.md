@@ -338,8 +338,8 @@ It also reads the X-Plane version from the start of `<xsystem>/Log.txt`
   [utils-geometry.md](utils-geometry.md)).
 - `WED_TCEDebugLayer`: [wed-map-and-tce.md](wed-map-and-tce.md). `WED_Orthophoto`, `WED_Sign_Parser`:
   [wed-entities.md](wed-entities.md) / [wed-import-export.md](wed-import-export.md).
-- There is no `WED_Clipboard` class. Copy/paste goes through `GUI_Clipboard`
-  ([gui-framework.md](gui-framework.md)).
+- **Objects can't be copied and pasted.** Cut, Copy and Paste are for text fields only, and Qt does it (`GUI_QtFocus`,
+  [qt-window-layer.md](qt-window-layer.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth)). `GUI_Clipboard` has no user in WED but its tests.
 - `WED_Errors`: `wed_error_exception` (fixed 1 KB message) and `WED_ReportExceptionUI`.
   `WED_Globals.h` also holds DEV-only `debug_mesh_*` helpers that feed `gMeshPoints` / `Lines` /
   `Polygons`, drawn by the debug layer.

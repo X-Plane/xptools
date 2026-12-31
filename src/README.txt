@@ -97,7 +97,7 @@ meshes:
   Careful examination is necessary.
   
 - The actual WorldEditor 1.0 application is not based on any of the above code.
-  Instead WED saves files to a database via sqlite3.
+  Instead WED saves files as XML (earth.wed.xml).
   
 In the long term I expect the XESCore algorithms used by RenderFarm to also be
 used by WED, and I expect more code sharing between the UI and non-UI 

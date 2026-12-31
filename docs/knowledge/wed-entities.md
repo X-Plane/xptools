@@ -73,7 +73,7 @@ Any member that is not a `WED_Prop*` gets nothing for free: no undo, save, clone
 3. A custom `CopyFrom` instead of `TRIVIAL_COPY`, with `StateChanged()` before copying.
 4. `StateChanged()` in every setter.
 
-Leaving any one out gives silent data loss on undo, save or copy/paste. Prefer a real `WED_Prop*`
+Leaving any one out gives silent data loss on undo, save or duplicate. Prefer a real `WED_Prop*`
 whenever the value fits one.
 
 ### Declaration order in the header, not initializer order, defines the property list
@@ -180,7 +180,7 @@ element across the whole class chain, because the first match wins.
 
 ### `CopyFrom` goes through the property interface
 
-`WED_Thing::CopyFrom`, used by `Clone`, copy/paste, `SplitSide` and `SplitEdge`, copies
+`WED_Thing::CopyFrom`, used by `Clone` (Duplicate, `SplitSide`, `SplitEdge`), copies
 `GetNthProperty` → `SetNthProperty` for every item with `can_edit && !synthetic`. Two consequences:
 - If `GetNthProperty` returns something other than the stored value, the clone stores that. For a
   runway, `WED_TaxiRoute` reports extra "virtual" hot zones and its runway name. That is why
