@@ -1742,22 +1742,19 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 ## 174. The hierarchy goes to the right, and one rule for the sizes of all panels (2026-12-29, part 9, Task 17)
 
-**How long a window waits to be maximized is changed by 261.**
+**The rule for small windows, and placing the panels a second time, are gone since 360.**
 
 - **Question:** how large are the panels in a new document, one from an old WED, and a small or large window?
 - **Place:** the hierarchy is above the properties, as in the old window. This replaces 89. Layouts that are stored now are forgotten once (`layout_version` 5).
 - **The width at the right comes from what is in there, not from the window:** all seven tabs can be read, and the table shows the names and two objects. That is about 480 pixels at a normal text size, also on a screen of 5120.
   The columns of the table start with 18 characters instead of 20, so that this fits at 1366 too.
 - **The width in a file from an old WED has no say.** That was a third of its window, without anybody having chosen it: 853 at 2560, 1700 at 5120. It is still read and written for older versions. Its share of the height counts as it is.
-- **A layout that the user has made wins,** as it is, if the window still has the size for it. Else the next rule counts for it too.
-- **Small windows:** if the right side is wider than the map, it gets 2/5 of both, or what its content needs if that is more but no more than half. So all tabs can be read at 1366, whatever the document and the layout come from; the map has 514 there in a new
-  document. If a library that the user has made wider is in the way, it gives what is missing, down to its first width, but only if that is enough for the tabs. It may stay wider than the map, as the user has made it so. At 1024 half isn't enough: 2/5, and the last tabs need the arrows.
-- **Every document** gets its sizes for the window that it really has: after it is shown, and once more if the system maximizes it only then. Never after that, so a full screen changes nothing that the user has arranged.
-- **The layout is stored only if it isn't the one that was placed.** Else a document that was only looked at in a small window would make the panels narrow for all others. If the user also changes something there, or the size of the window, it is stored as it is; Restore Frames helps.
+- **A layout that the user has made wins,** as it is, if the window still has the size for it. Else Qt divides the room (360).
+- **The layout is stored only if it isn't the one that the window had when it was shown.** Else a document that was only looked at in a small window would make the panels narrow for all others. If the user also changes something there, or the size of the window, it is stored as it is; Restore Frames helps.
 - **Restore Frames** gives the sizes for the window as it is now. This replaces what 172 says about it and about the preview, which has two fifths of the height again.
 - **Panels that need more height than there is get less** and are cut off. Before, the window grew, and the file kept that as its height.
 - **What an old version sees:** the four splitters as they were. A file without them gets the old defaults, and for the right side the width that the panel wants.
-- **Reverse:** `WED_PropertyPanel::WantedWidth`, `XWinQtImpl::SizePanels`, `XWin::LeaveRoomForContent`, `XWin::WaitsForMaximize`, `mPlacedPanels` and `mFirstSize` in `WED_DocumentWindow`; for windows that grow, `setMinimumHeight` in `XWin::SetMinContentSize` and `constrain` in `XWin::AddPanel`; the place is the side in `WED_HierarchyPanel.qt.cpp`.
+- **Reverse:** `WED_PropertyPanel::WantedWidth`, `XWinQtImpl::SizePanels`, `mPlacedPanels` in `WED_DocumentWindow`; for windows that grow, `setMinimumHeight` in `XWin::SetMinContentSize` and `constrain` in `XWin::AddPanel`; the place is the side in `WED_HierarchyPanel.qt.cpp`.
 
 ## 200. Which files RASTER_DATA may open (2026-12-28, old bugs in files)
 
@@ -2182,17 +2179,9 @@ Decision 210 adds the file that WED may not replace.
 - **Tests** that compared with the old table have its results as fixed values now. They were compared with it once more before it was deleted.
 - **Reverse:** the commit "The old property panes and splitters are gone", and the one after it.
 
-## 261. A window stops waiting to be maximized when the user does something (2026-12-29, sizes on Linux)
+## 261. Taken back: a window stops waiting to be maximized when the user does something (2026-12-29, sizes on Linux; gone 2026-12-31)
 
-- **Question:** the panels are placed once more if the system maximizes the window only after it is shown. If it has its maximized size already, but beside a dock, no other size comes, and Qt on Wayland, or on X11 with several screens,
-  doesn't know about the dock. So WED waited for the whole session, and a full screen brought back panels that the user had closed.
-- **Choice:** the waiting ends with the first press of a button or key in the window or its panels, or the first command. Before that nobody can have closed, opened or moved a panel. Only the wheel over the tabs can have changed which one is in front.
-- **Why no timer:** a slow system can take longer than any time that is short enough for a fast user.
-- **Why not compare the layouts:** Qt's layout holds the sizes too, and these change with the window.
-- **Who notices:** somebody who clicks before the system has maximized the window keeps the panels as they were placed for the smaller one. Restore Frames helps.
-  If the maximized size still comes, it changes their sizes, and closing the document stores that as the user's layout. So later documents get it too, until Restore Frames or a change by hand.
-- **The size to compare with** is read after the panels are placed, as wide ones can make the window wider.
-- **Reverse:** `XWin::HadInput`, `had_input` in `XWinQtImpl`, and `mFirstSize` in `WED_DocumentWindow`.
+WED doesn't wait any more: the panels are placed once, before the window is shown. See 360.
 
 ## 262. WED corrects Qt when it loses the focus on Wayland (2026-12-29, focus on Linux)
 
@@ -2337,11 +2326,9 @@ Decision 210 adds the file that WED may not replace.
 - **A stored layout with the bar elsewhere than at the top** counts as damaged, as the user can't move it there: all is then as in a new window.
 - **Reverse:** `XWinQtImpl::SetLeastHeight`, and the line for `top_bar` in `XWin::SetPanelLayout`.
 
-## 341. In a small window the panels are measured against the map with its tools (2026-12-31, part 10, task 1)
+## 341. Taken back: in a small window the panels are measured against the map with its tools (2026-12-31, part 10, task 1; gone the same day)
 
-- **Question:** `LeaveRoomForContent` makes the panels at one side narrower if they are wider than the map. The tool buttons were drawn in the map's area, and will be 64 points of widgets beside it. Do they count?
-- **Choice:** yes, so the panels keep the widths that they have today. Without them, hierarchy and properties at 1366 points would get 370 instead of the 476 that the properties need (seen with a widget of 64 in WED's window), and the tabs of the properties would be cut.
-- **Reverse:** `centralWidget()` in `XWin::LeaveRoomForContent`; `content` there counts the map alone.
+Nothing is measured any more, see 360. The tools beside the map keep their width, as before.
 
 ## 345. The side of the button of a panel at the bottom is stored behind Qt's layout (2026-12-31, part 10, task 11)
 
@@ -2435,3 +2422,18 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** as older versions read it, except for the decimals: what follows the number is ignored unless it is exactly the other unit of a length, and "nan" and "inf" are 0. So no tool gets a number that isn't finite.
 - **Not chosen:** the tool's default for such a value. It is saner than 0, but another result than before for the same file.
 - **Reverse:** in `WED_MapPane::FromPrefs`, no `SetNthProperty` for such a value.
+
+## 360. How wide the panels are when a document opens is left to Qt (2026-12-31, part 9, maintainer's answer)
+
+- **Question:** how narrow may the map be on a small screen? The maintainer: "whatever is easiest in the code, I don't have a strong preference". We had about 100 lines that measured the panels after the window was shown, and once more when the system maximized it.
+- **Choice:** the stored layout, or the first one, goes to Qt's `restoreState` once, after `Maximize()` and before `Show()`. This replaces the rule for small windows in 174, and 261 and 341.
+  - Qt keeps a layout that is too wide for a hidden window that is to be maximized, and applies it when the window has its size.
+  - A new document's window is 1280 wide before it is maximized, not 1024. At 1024 the panels were 14 points too narrow each and stayed so: Qt thinks that they fit, as it doesn't count the strips at the edges yet.
+- **What stays, and what was seen without it:**
+  - `XWinQtImpl::RestoreLayout`: a second `restoreState` while Qt has its copy crashed (Restore Frames right after the opening).
+  - `mPlacedPanels`: after a document in a window of 800 the next one, maximized, had 174 for the library and 350 for the properties, instead of 300 and 476.
+  - The event in `XWinQtImpl::ShowWindow` (Windows): in the simulation the maximized window was 598 x 773.
+- **Seen:** a new document looks as before: the map has 514 with its tools at 1366, 1068 at 1920, and all tabs can be read. A layout of the user with 400 and 700 beside the map comes back at 1920. At 1366 it leaves the map its least width, 200 with the tools; before it was 476.
+  Dragging the edge or Restore Frames helps.
+- **On a very slow system** the window can get its size later than the 150 ms that Qt keeps the layout. Wide panels of the user are then narrower, for a new document about as much as they need more than 1280, and that is stored. Seen only in a test with 10 busy processes.
+- **Reverse:** the commit. `SetPanelLayout` would have to come after `Show()` again.

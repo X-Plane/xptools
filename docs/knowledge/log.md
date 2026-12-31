@@ -432,3 +432,4 @@
 2026-12-31 | update | `WED_MapFrame`: tool grid, options bar and tilt buttons as Qt widgets, not in the window yet; `XQtStyle` draws the ">>" of a tool bar in the color of the text → wed-map-and-tce.md, gui-framework.md, decisions 375 and 376
 2026-12-31 | fix | `WED_MapFrame`: the row behind ">>" stays open while the keyboard is in the bar, the Tab key follows the order of the options, and the tilt buttons have tool tips → wed-map-and-tce.md, decision 377
 2026-12-31 | fix | Options of the map's tools keep decimals and units in the prefs, and hidden ones aren't stored → wed-map-and-tce.md, decision 380; its entry in the punch list is gone
+2026-12-31 | update | Qt alone decides how wide the panels are in a small window; the layout is restored once, before the window is shown → gui-framework.md, wed-ui-panes.md, decision 360

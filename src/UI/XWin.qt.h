@@ -75,6 +75,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	bool			HasMoreThanContent(void) const;			// below the menu bar: panels, tools or a bar
 	void			SetLeastHeight(void);					// of the window, from that of the content
 	void			PanelsChanged(void);					// or the window's size: gives the content its size now, and tells the XWin
+	bool			RestoreLayout(const QByteArray& layout);	// use this, not restoreState
 	void			ShowAsAtFirst(void);					// as they were added, with sizes for the window as it is now
 	void			SizePanels(void);						// only the sizes. All are docked where they were added
 	void			EndPanelDrags(void);					// the panels stay where they are
@@ -105,13 +106,12 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	bool			ready = false;			// false until the event loop runs, as the XWin may still be under construction
 	bool			showing = false;		// inside ShowWindow
 	bool			exposed = false;		// has been on the screen
-	bool			had_input = false;		// a press or a key came to it or one of its panels, floating ones too
 	const bool		file_drops;
 	const bool		resizable;
 	int				size[2];				// of the content: as last asked for, or as reported by Qt
 	vector<Panel>	panels;
 	QDockWidget *	moved = nullptr;		// docked, and SettleMove comes soon
-	QByteArray		first_layout;			// saveState() with all panels where they were added. For their places, not their sizes
+	QByteArray		first_layout;			// saveState() with all panels where they were added. Their widths are for a window with room for all
 	QToolBar *		strips[2] = { nullptr, nullptr };		// left and right, if there are panels
 	QToolBar *		top_bar = nullptr;
 	int				sent_size[2] = { -1, -1 };

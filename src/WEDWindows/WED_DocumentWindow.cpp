@@ -80,7 +80,7 @@ namespace
 
 static set<WED_DocumentWindow *>	sWindows;		// that have all their panels
 
-int kDefaultDocSize[4] = { 0, 0, 1024, 768 };
+int kDefaultDocSize[4] = { 0, 0, 1280, 768 };		// wide enough for all panels, as Qt doesn't widen them again when the window is maximized
 
 static bool	HasStoredSize(WED_Document * doc)
 {
@@ -93,8 +93,7 @@ WED_DocumentWindow::WED_DocumentWindow(
 	 		WED_Document *	inDocument) :
 	// Shown only once it has its place and size: a slow window manager would still send others, and they squeeze the panels
 	GUI_Window(inTitle, xwin_style_resizable | (HasStoredSize(inDocument) ? 0 : xwin_style_fullscreen), kDefaultDocSize, inCommander),
-	mDocument(inDocument),
-	mFirstSize { 0, 0 }
+	mDocument(inDocument)
 {
 	#if LIN
 	//XWin::mMenuOffset = 20;
@@ -210,16 +209,12 @@ WED_DocumentWindow::WED_DocumentWindow(
 	if (HasStoredSize(inDocument) &&
 		inDocument->ReadIntPref("window/maximized", 0, own_size ? IDocPrefs::pref_type_doc : IDocPrefs::pref_type_doc | IDocPrefs::pref_type_global))
 		Maximize();
+	if (!XWin::SetPanelLayout(GUI_GetPrefString("qt","document_panels","")))
+		XWin::ShowAllPanels();						// if the window was too narrow when they were added, they get their widths back once it is maximized
 
 	mMapPane->ZoomShowAll();
-	int hidden[2], shown[2];
-	XWin::GetClientSize(hidden, hidden + 1);
 	Show();
-	XWin::GetClientSize(shown, shown + 1);
-	PlacePanels();									// not earlier, see XWin::SetPanelLayout. Some systems have maximized it by now, the others do that later, see GLReshaped
-	// If Show() has changed it, that was it: a maximized window can be narrower than the screen, beside a dock
-	if (shown[0] == hidden[0] && shown[1] == hidden[1] && XWin::WaitsForMaximize())
-		XWin::GetClientSize(mFirstSize, mFirstSize + 1);		// not `shown`: panels that need more width than there is make the window wider
+	mPlacedPanels = GetPanelLayout();
 
 	mMapPane->FromPrefs(inDocument);
 	mMapPreviewWindow->FromPrefs(inDocument);
@@ -249,32 +244,12 @@ WED_DocumentWindow::WED_DocumentWindow(
 WED_DocumentWindow::~WED_DocumentWindow()
 {
 	sWindows.erase(this);
-	// Only what the user has changed: what a small window makes of the panels is nothing for the next one. mImpl is null after XQt_Shutdown.
+	// Not what a small window has made of them: that is nothing for the next one. mImpl is null after XQt_Shutdown.
 	if (mImpl && GetPanelLayout() != mPlacedPanels) GUI_SetPrefString("qt","document_panels",GetPanelLayout().c_str());
 	delete mLibraryPanel;
 	delete mHierarchy;
 	delete mProperties;
 	delete mMapPreviewWindow;
-}
-
-void	WED_DocumentWindow::PlacePanels(void)
-{
-	const string layout = GUI_GetPrefString("qt","document_panels","");
-	if (!XWin::SetPanelLayout(layout)) XWin::ShowAllPanels();
-	if (GetPanelLayout() != layout)					// else it fits as the user has made it
-		XWin::LeaveRoomForContent(xwin_panel_right, mProperties->WantedWidth());
-	mPlacedPanels = GetPanelLayout();
-}
-
-void	WED_DocumentWindow::GLReshaped(int inWidth, int inHeight)
-{
-	GUI_Window::GLReshaped(inWidth, inHeight);
-	if (XWin::HadInput()) mFirstSize[0] = 0;		// the user can have arranged the panels
-	int now[2];
-	XWin::GetClientSize(now, now + 1);
-	if (!mFirstSize[0] || (now[0] == mFirstSize[0] && now[1] == mFirstSize[1])) return;
-	mFirstSize[0] = 0;
-	if (XWin::IsMaximized() && !XWin::IsFullScreen()) PlacePanels();		// else the user was faster, and the panels are as he wants them
 }
 
 // What to store for a splitter that only older versions have. They would show a pane of no size if it were beyond `end`: the next
@@ -313,7 +288,6 @@ int	WED_DocumentWindow::HandleKeyPress(uint32_t inKey, int inVK, GUI_KeyFlags in
 
 int	WED_DocumentWindow::HandleCommand(int command)
 {
-	mFirstSize[0] = 0;							// see GLReshaped. Not every command comes from a key or the mouse.
 	EndEdits(command != gui_Undo && command != gui_Redo);	// the field has nothing of its own to undo or redo, else these don't come here. Saving would empty the redo list.
 
 	WED_UndoMgr * um = mDocument->GetUndoMgr();
@@ -329,7 +303,6 @@ int	WED_DocumentWindow::HandleCommand(int command)
 	switch(command) {
 	case wed_RestorePanes:
 		XWin::ShowAllPanels();
-		XWin::LeaveRoomForContent(xwin_panel_right, mProperties->WantedWidth());
 		return 1;
 	case wed_TogglePreviewWindow:
 		if (mMapPreviewWindow->IsVisible())

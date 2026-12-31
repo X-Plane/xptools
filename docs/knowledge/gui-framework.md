@@ -568,20 +568,19 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
 - Qt takes data that is cut off between two of its parts and then forgets panels; `SetPanelLayout` notices and restores the first layout.
 - **One rule for sizes, `XWinQtImpl::SizePanels`.** Each panel has the width and the share of the height that it was added with. The widest one counts for its side; who has no share gets what the
   others leave. Without a width it is the size hint of the panel. `AddPanel` and `ShowAsAtFirst` (used by `ShowAllPanels`, and for a layout that can't be read) apply it to the window as it is then, so
-  Restore Frames fits a window that has another size by now. `first_layout`, Qt's state after the last `AddPanel`, only says where the panels are.
-- `LeaveRoomForContent` is for a small window: if the panels at one side are wider than the content with the tools beside it (decision 341), they get 2/5 of what both have, or what they need at least if that is more but no more than half. The other side gives what is missing for that, down to its first width, or nothing if that isn't enough. Call it after `Show()`; before that a stored layout has no sizes.
-  It doesn't cap a side that is narrower, so a layout of the user in a window that is large enough stays.
-- **Don't restore a layout into a maximized window that is still hidden.** If it doesn't fit there, Qt keeps a copy for when the window is larger (`QMainWindowLayout::restoredState`, seen in 6.12.1). The next `restoreState`
-  deletes the items in that copy, and Qt crashes when it lays out the window. So WED places the panels after `Show()`.
+  Restore Frames fits a window that has another size by now. `first_layout`, Qt's state after the last `AddPanel`, says where the panels are. It has the wanted widths, also if the window was too small for them.
+- **Call `SetPanelLayout` once, before the window is shown but after `Maximize`** (decision 360). In a hidden window that is to be maximized Qt keeps a copy of a layout that is too wide for it (`QMainWindowLayout::restoredState`, seen in 6.12.1),
+  and applies that when the system has given the window its size. It drops the copy 150 ms after the last size that was still too small. In a visible window it doesn't do that: panels that a small size has made narrower stay so.
+  - The next `restoreState` would delete what the copy points to, and Qt would crash when it lays out the window. So `XWinQtImpl::RestoreLayout` has Qt forget the copy first. Always use that, never `restoreState` (test: `layoutOfLargerWindow`).
+- **If there isn't room for all,** the content gets its least width and Qt takes the rest from both sides alike (`qGeomCalc`). We have no rule for small windows.
 - With `behind`, the id of another panel, the new one becomes a tab with that one, which stays in front. It goes where the other one is, and side, width and share
   don't count. Restore Frames brings back the tab too, and which one is in front. WED has none that starts so today.
 - **Panels can also be put beside each other** (`AllowNestedDocks`). Qt looks at that option only where a panel is dropped; layouts with such panels it can store and restore without it.
-  Restore Frames puts them below each other again, and `LeaveRoomForContent` shares the width among them, in the proportion that they have (test: `roomForContent`). What it is
-  told as the least width is for the whole side. WED gives what the properties need alone, so if a stored layout has the hierarchy beside them and the window is small, their tabs are cut. Test of the rest: `panelsBesideEachOther`.
+  Restore Frames puts them below each other again (test: `panelsBesideEachOther`).
 - **Widths and heights after a move are Qt's**, but for one case (`SettleMove`, decision 251): Qt halves the panel where another one is dropped. If a panel with `keeps_width`, so the properties, then has less than it wants, it gets that, the other one its old width,
   and the map pays. When a panel leaves, its neighbour gets the room.
   - **During a drag Qt's layout has the panel twice**, as itself and as the gap that it shows. If the window is deleted then, or gets another layout, Qt deletes the item twice and crashes (6.12.1, a plain
-    `QMainWindow` too). So `XWinQtImpl::EndPanelDrags` comes before both; do the same before any new `restoreState` that can come during a drag. It sends the floating panels a `QCloseEvent`, at which `QDockWidget` ends its drag. Test: `closedInADrag`.
+    `QMainWindow` too). So `XWinQtImpl::EndPanelDrags` comes before both; `RestoreLayout` does it, so use that and never `restoreState` itself. It sends the floating panels a `QCloseEvent`, at which `QDockWidget` ends its drag. Test: `closedInADrag`.
   - **On the Mac the title of a floating panel is the system's, and Qt misses the release if the pointer isn't on it any more.** A window that is dragged down falls behind the pointer from where its lower edge reaches that of the screen (seen; it seems to be the system's resistance at edges), so a panel dragged to the bottom of a column is above
     the pointer. The panel then kept floating, with a gap in the column, until the next click on its title. `XWinQtDock::nativeEvent` ends the drag (test: `dragEndsBesideTheTitle`, decision 346).
   - `topLevelChanged(false)` comes while Qt still has the state of the drag, and then it ignores `resizeDocks`. So `SettleMove` is a queued call from there.

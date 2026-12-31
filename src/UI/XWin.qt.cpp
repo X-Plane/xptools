@@ -118,17 +118,6 @@ public:
 			if (t == QEvent::Show && static_cast<QWindow *>(object)->type() == Qt::Popup)
 				QMetaObject::invokeMethod(qApp, &XWinQtImpl::LoseAnyGrab, Qt::QueuedConnection);	// not a tool tip. Not at once: commands that waited for it would run inside show
 		}
-		if (object->isWidgetType())
-			switch(e->type()) {
-			case QEvent::MouseButtonPress:
-			case QEvent::MouseButtonDblClick:
-			case QEvent::ShortcutOverride:			// a key that is a shortcut comes only as this
-			case QEvent::KeyPress:
-				if (XWinQtImpl * im = XQt_WindowAround(static_cast<QWidget *>(object))) im->had_input = true;
-				break;
-			default:
-				break;
-			}
 		if (object != qApp) return false;
 		if (e->type() == QEvent::ApplicationStateChange)
 		{
@@ -1094,11 +1083,6 @@ void	XWin::Resize(int inWidth, int inHeight)
 }
 
 void	XWin::Maximize(void)			{ mImpl->setWindowState(mImpl->windowState() | Qt::WindowMaximized); }
-bool	XWin::IsFullScreen(void) const	{ return mImpl->isFullScreen(); }
-// Not on the Mac: QCocoaWindow::setVisible zooms a window before it is on the screen, so it has its size by then, even if that is narrower than the screen.
-// There the size of a full screen comes while the window is still maximized for Qt, so nobody may take that for the answer.
-bool	XWin::WaitsForMaximize(void) const	{ return !APL && mImpl->isMaximized() && !mImpl->isFullScreen() && mImpl->width() < mImpl->screen()->availableGeometry().width() - 2; }
-bool	XWin::HadInput(void) const		{ return mImpl->had_input; }
 bool	XWin::IsMaximized(void) const	{ return mImpl->isMaximized() || mImpl->isFullScreen(); }
 
 void	XWin::GetBounds(int * outX, int * outY)

@@ -54,7 +54,6 @@ public:
 
 	virtual	bool	Closed(void);
 	virtual	void	PanelButton(void);
-	virtual	void	GLReshaped(int inWidth, int inHeight);
 
 	void			EndEdits(bool save);			// in all its panels, before anything else is done with the document: what is typed becomes a command, or is dropped. HandleCommand does it itself.
 	bool			HasTyped(void) const;			// something that EndEdits(true) would save
@@ -66,14 +65,11 @@ public:
 
 private:
 
-	void			PlacePanels(void);				// as the user left them, else as they are at first. In both cases with room for the map
-
 	int							mStoredSplit[4];		// library, map, properties, library preview: positions in the window with its panels, or -1 if none is stored.
 														// Older versions have splitters there. The third also says how high the properties are at first.
 	int							mOldSplitRoom[4];		// what each of these left up to the next one or the edge, when the document was opened
 	WED_Document *				mDocument;
-	string						mPlacedPanels;			// their layout before the user changed anything
-	int							mFirstSize[2];			// while the window waits for the system to maximize it, at most until the user does something; else 0
+	string						mPlacedPanels;			// their layout when the window was shown
 	WED_MapPane *				mMapPane;
 	WED_MapPreviewPane *		mMapPreviewPane;
 	WED_MapPreviewWindow *		mMapPreviewWindow;
