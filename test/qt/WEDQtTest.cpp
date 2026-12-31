@@ -7093,7 +7093,7 @@ private Q_SLOTS:
 		QCOMPARE(sAlerts.size(), int(fails || !asks));				// Cancel needs none
 		if (fails || !asks) QVERIFY2(sAlerts[0].contains("still open"), qPrintable(sAlerts[0]));
 		QVERIFY(Files(folder).at("earth.wed.bak.xml") == before.at("earth.wed.bak.xml"));
-		if (how == "error while writing")	QVERIFY(over != before.at("earth.wed.xml") && sAlerts[0].contains("damaged"));
+		if (how == "error while writing")	QVERIFY(over != before.at("earth.wed.xml") && sAlerts[0].contains("damaged") && sAlerts[0].contains("Don't close it") && !sAlerts[0].contains("copy is in"));
 		else if (!saved)					QVERIFY(Files(folder) == before);
 
 		doc.d->SetDirty();
@@ -7183,24 +7183,14 @@ private Q_SLOTS:
 		QVERIFY(cut >= 3);
 	}
 
-	void copyIsKeptIfWritingOverFails_data()
-	{
-		QTest::addColumn<bool>("new_files");					// WED can make some in the folder of the scenery
-		QTest::newRow("beside the file") << true;
-		QTest::newRow("in another folder") << false;
-	}
 	void copyIsKeptIfWritingOverFails()						// earth.wed.xml is damaged then, and all of the new version is in a file that the alert names
 	{
-		QFETCH(bool, new_files);
 		Doc doc;
 		SAVE_TWICE(doc);
 		doc.d->Revert();										// the file has fewer decimals
 		const QString folder = Folder(doc);
-		std::optional<NoNewFiles> no_files;
-		std::optional<NoReplacing> no_replacing;
-		if (new_files)	no_replacing.emplace(folder, false);
-		else			no_files.emplace(folder);
-		if (new_files ? !no_replacing->Works() : !no_files->Works()) QSKIP("This user can write to protected folders");
+		std::optional<NoReplacing> no_replacing(std::in_place, folder, false);
+		if (!no_replacing->Works()) QSKIP("This user can write to protected folders");
 		Change(doc);
 		const string content = doc.Content();
 		sConfirmAnswer = 1;
@@ -7221,23 +7211,21 @@ private Q_SLOTS:
 			const QRegularExpressionMatch name = QRegularExpression("copy is in '([^']*\\.unsaved[^']*)'").match(sAlerts.back());
 			QVERIFY2(sAlerts.back().contains("damaged") && name.hasMatch(), qPrintable(sAlerts.back()));
 			names << name.captured(1);
-			QCOMPARE(QFileInfo(names.back()).absolutePath() == QFileInfo(folder).absoluteFilePath(), new_files);
+			QCOMPARE(QFileInfo(names.back()).absolutePath() == QFileInfo(folder).absoluteFilePath(), true);
 		}
 		QVERIFY(names[0] != names[1]);							// none is replaced
 		sConfirmAnswer = 0;
 		for (const QString& name : names)
 		{
 			const QByteArray copy = ReadAll(name.toStdString());
-			if (!new_files) QVERIFY(QFile::remove(name));
 			QVERIFY(IsComplete(copy));
 			const Doc opened = OpenCopy({ { "earth.wed.xml", copy } });
 			QVERIFY(opened.d && sQuestions.isEmpty() && opened.Content() == content);
 			opened.d->TryClose();
 		}
-		no_files.reset();
 		no_replacing.reset();
 		QVERIFY(doc.d->Save() && IsComplete(ReadAll(doc.File())));
-		if (new_files) QVERIFY(QFile::exists(names[0]) && QFile::exists(names[1]));
+		QVERIFY(QFile::exists(names[0]) && QFile::exists(names[1]));
 	}
 
 	void backupIsTheSameFile()									// as earth.wed.xml: then writing over it would cost both

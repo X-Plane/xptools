@@ -288,7 +288,7 @@ A file that lacks one of them, or has another name for it, counts as damaged (`W
     (`WriteOverMainFile`): only here WED writes over the file, without a backup, and
     only if the user says so. "Cancel" is the default, and what the MCP server answers. All goes into a temporary file first, so an error in WED or a full disk for that
     one costs nothing. If the writing itself fails, the file is `main_cut`, and `SetDirty` keeps the document changed whatever is undone.
-    Until it's complete the file begins with a 0 byte, so it's never read as good. The complete version is kept as `earth.wed.unsaved.xml`, or in the system's temporary folder. If the backup is
+    Until it's complete the file begins with a 0 byte, so it's never read as good. The complete version is kept as `earth.wed.unsaved.xml` if the folder takes new files. If not, only the open document has it; the alert says so, and the document stays changed. If the backup is
     the same file as `earth.wed.xml`, WED doesn't offer this.
   - After a failure the document stays changed, and `TryClose` returns false, so closing and quitting stop.
   - `earth.wed.bak.bak.xml` is from an older WED that died while saving. WED never offers it, and deletes it after a save that worked.

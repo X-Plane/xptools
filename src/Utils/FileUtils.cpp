@@ -796,20 +796,11 @@ int FILE_write_over(FILE * temp, const char * path, bool& started)
 	return err;
 }
 
-int FILE_copy_temp(FILE * temp, const char * new_path, const char * permissions)
+int FILE_copy_temp(FILE * temp, const char * new_path)
 {
 	if (int err = file_step("copy", new_path)) return err;
 	rewind_temp(temp);
-	return copy_open_file(temp, new_path, permissions);
-}
-
-string FILE_temp_folder(void)
-{
-	std::error_code err;
-	const std::filesystem::path folder = std::filesystem::temp_directory_path(err);
-	if (err) return "";
-	const std::u8string name = (folder / "").u8string();
-	return string(name.begin(), name.end());
+	return copy_open_file(temp, new_path, NULL);
 }
 
 int FILE_get_directory(const string& path, vector<string> * out_files, vector<string> * out_dirs)
