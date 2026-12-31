@@ -1,6 +1,7 @@
 #include "WED_HierarchyPanel.h"
 #include "WED_HierarchyModel.qt.h"
 #include "WED_Archive.h"
+#include "WED_DialogUtils.qt.h"
 #include "WED_Globals.h"
 #include "WED_Group.h"
 #include "WED_GroupCommands.h"
@@ -398,6 +399,7 @@ WED_HierarchyPanel::WED_HierarchyPanel(XWin * window, GUI_Commander * parent, WE
 	list->header()->setSectionResizeMode(WED_HierarchyModel::NameColumn, QHeaderView::Stretch);
 	const int icon = list->style()->pixelMetric(QStyle::PM_SmallIconSize, nullptr, list);
 	for (int column : { WED_HierarchyModel::LockColumn, WED_HierarchyModel::HideColumn }) list->header()->resizeSection(column, icon + 6);
+	WED_FrameKeyboardFocus(list);
 
 	QVBoxLayout * column = new QVBoxLayout(box);
 	column->setContentsMargins(4, 4, 4, 4);

@@ -2292,3 +2292,11 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** the tabs didn't show their focus on the Mac either. By its source Qt's style for Windows 11 doesn't show it, and Fusion does, on the tab itself.
 - **Choice:** the frame of 335, round all tabs, on all systems. On Linux it comes on top of what Fusion draws.
 - **Reverse:** the call of `WED_FrameKeyboardFocus` in `MakeModes`.
+
+## 337. The same frame round the hierarchy and the table of properties (2026-12-31, hands-on check on the Mac)
+
+- **Question:** does one see there that the Tab key has given them the focus? On the Mac not if nothing is selected in the hierarchy, if its search finds nothing, if the table is empty, or if none of its cells was chosen yet. Fusion shows only the first one, faintly, as the current row.
+- **Choice:** the frame of 335 round both, on all systems.
+- **What users notice:** if a row or cell is selected, the frame is there as well as its colour. That is so in the library too (335).
+- **Not chosen:** no frame while a row or cell shows the focus. The helper would have to follow the selection, and the frame would come and go with the arrow keys. A selected row can also be out of view.
+- **Reverse:** the calls of `WED_FrameKeyboardFocus` in the constructors of `WED_HierarchyPanel` and `WED_PropertyPanel`.

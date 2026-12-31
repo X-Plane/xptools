@@ -111,6 +111,7 @@ WED_PropertyPanel::WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_
 	mWidgets->modes = MakeModes(focus, [this](int mode) { ChooseMode(mode); });
 	mWidgets->model = new WED_PropertyModel(archive, resolver, box);
 	WED_PropertyView * table = mWidgets->table = new WED_PropertyView(mWidgets->model);
+	WED_FrameKeyboardFocus(table);
 	mWidgets->texture = new WED_TextureEditor(archive, resolver);
 
 	QVBoxLayout * column = new QVBoxLayout(box);

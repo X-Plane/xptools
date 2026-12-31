@@ -32,6 +32,7 @@
 #include <QDialogButtonBox>
 #include <QDirIterator>
 #include <QDockWidget>
+#include <QFocusFrame>
 #include <QHeaderView>
 #include <QKeySequence>
 #include <QLabel>
@@ -28022,6 +28023,127 @@ private Q_SLOTS:
 		QCOMPARE(doc.w->GetMapPane()->GetTabFilterMode(), int(tab_Pavement));
 		QVERIFY(p.table->hasFocus());
 		QCOMPARE(Around(p.mode), without);
+	}
+
+	void listsShowFocusFromKeyboard_data()
+	{
+		QTest::addColumn<bool>("in_tree");
+		QTest::addColumn<bool>("empty");
+		QTest::newRow("hierarchy, nothing selected") << true << false;
+		QTest::newRow("hierarchy, nothing found") << true << true;
+		QTest::newRow("properties, no current cell") << false << false;
+		QTest::newRow("properties, nothing selected") << false << true;
+	}
+	void listsShowFocusFromKeyboard()						// and select nothing by that
+	{
+		QFETCH(bool, in_tree);
+		QFETCH(bool, empty);
+		Doc doc = NewDoc();
+		RUNWAYS(doc);
+		SelectAt(doc, { });
+		if (!in_tree && !empty) SelectThings(doc, { "09/27" });
+		Hierarchy tree(doc);
+		Properties p(doc);
+		QTRY_VERIFY(p.IsRight());
+		if (in_tree && empty) tree.search->setText("no such thing");
+		QAbstractItemView * list = p.table;
+		if (in_tree) list = tree.list;
+		QCOMPARE(list->model()->rowCount() == 0, empty);
+		QWidget * map = ImplOf(doc.w)->content;
+		map->setFocus(Qt::MouseFocusReason);
+		QTRY_VERIFY(map->hasFocus());
+		QTest::qWait(50);										// the table has laid out its rows
+		const set<string> selected = tree.Selected();
+		const QImage without = Around(list);
+		for (Qt::FocusReason reason : { Qt::TabFocusReason, Qt::BacktabFocusReason })
+		{
+			QCOMPARE(NewSteps(doc, [&] { list->setFocus(reason); }), QStringList());
+			QVERIFY(list->hasFocus());
+			QVERIFY(HasFrame(list, without));
+			QCOMPARE(tree.Selected(), selected);
+			map->setFocus(Qt::MouseFocusReason);
+			QCOMPARE(Around(list), without);
+		}
+		list->setFocus(Qt::MouseFocusReason);
+		QCOMPARE(Around(list), without);
+	}
+
+	void frameGoesWithItsPanel_data()
+	{
+		QTest::addColumn<QString>("what");
+		for (const char * what : { "library", "hierarchy", "tabs", "table" }) QTest::newRow(what) << what;
+	}
+	void frameGoesWithItsPanel()							// that of WED_FrameKeyboardFocus. When the panel floats, is docked or closes, none is left elsewhere
+	{
+		QFETCH(QString, what);
+		SetDefaultWindow(1200, 760);
+		Doc doc = NewDoc();
+		Library lib(doc);
+		Hierarchy tree(doc);
+		Properties p(doc);
+		Front(doc);
+		XWinQtImpl * im = ImplOf(doc.w);
+		QPointer<QWidget> widget(p.table);
+		if (what == "library")		widget = lib.list;
+		if (what == "hierarchy")	widget = tree.list;
+		if (what == "tabs")			widget = p.mode;
+		QPointer<QDockWidget> dock(p.dock);
+		if (what == "library")		dock = lib.dock;
+		if (what == "hierarchy")	dock = tree.dock;
+		const auto frames = [&](const QWidget * in)				// that can be seen
+		{
+			int count = 0;
+			for (QWidget * w : QApplication::allWidgets())
+				if (QFocusFrame * f = qobject_cast<QFocusFrame *>(w)) count += f->isVisible() && f->window() == in && (!f->widget() || f->widget() == widget);
+			return count;
+		};
+		im->content->setFocus(Qt::MouseFocusReason);
+		widget->setFocus(Qt::TabFocusReason);
+		QVERIFY(widget->hasFocus());
+		const Panels panels(doc);
+		const Mover mover{ panels };
+		for (const char * how : { "float", "dock", "button", "button", "float", "panels as at first", "float", "close", "show", "dock" })
+		{
+			const QString step(how);
+			if (step == "float" || step == "dock")	dock->setFloating(step == "float");
+			if (step == "button")					mover.PressButton(dock);
+			if (step == "panels as at first")		im->ShowAsAtFirst();
+			if (step == "close" || step == "show")	dock->setVisible(step == "show");
+			mover.Settle();
+			QTest::qWait(50);
+			if (step == "close")
+			{
+				QCOMPARE(frames(im) + frames(dock), 0);
+				continue;
+			}
+			QWidget * window = widget->window();
+			QCOMPARE(window == dock, dock->isFloating());
+			QVERIFY(QTest::qWaitForWindowExposed(window));
+			QTRY_VERIFY(HasFocus(window) || AskForFocus(window));
+			if (step == "button") widget->clearFocus();			// has it from the mouse
+			if (!widget->hasFocus())
+			{
+				QCOMPARE(frames(im) + frames(dock), 0);
+				widget->setFocus(Qt::TabFocusReason);
+			}
+			QTRY_VERIFY(widget->hasFocus());
+			if (dock->isFloating()) QCOMPARE(frames(im), 0);
+			const QImage with = Around(widget);
+			SendFocus(widget, QEvent::FocusOut, Qt::ActiveWindowFocusReason);
+			const QImage without = Around(widget);
+			SendFocus(widget, QEvent::FocusIn, Qt::ActiveWindowFocusReason);
+			QVERIFY2(HasFrame(widget, without), how);
+			QVERIFY2(Around(widget) == with, how);				// and it was there before
+		}
+		dock->setFloating(true);
+		mover.Settle();
+		QTRY_VERIFY(HasFocus(dock) || AskForFocus(dock));
+		widget->setFocus(Qt::TabFocusReason);
+		QTRY_VERIFY(widget->hasFocus());
+		doc.d->TryClose();
+		QTRY_VERIFY(!doc.IsOpen() && !dock);
+		for (QWidget * w : QApplication::allWidgets())
+			if (QFocusFrame * f = qobject_cast<QFocusFrame *>(w)) QVERIFY(f->widget() || !f->isVisible());
 	}
 
 	void modeIsTheMaps()									// the tabs and the map have the same mode, whoever changes it
