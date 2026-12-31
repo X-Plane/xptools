@@ -82,13 +82,6 @@ bool		GUI_Pane::IsKeyPressedNow(int virtualKey)
 		return false;
 }
 
-void		GUI_Pane::TrapFocus(void)
-{
-	GUI_Pane * root = this;
-	while (root->GetParent()) root = root->GetParent();
-	root->mTrap.insert(this);
-}
-
 /* Only in debug mode
 * printf the info you want
 * if there are children call the print f on each
@@ -600,14 +593,6 @@ GUI_Pane *	GUI_Pane::InternalMouseDown(int x, int y, int button)
 {
 	if (mVisible)
 	{
-		for (set<GUI_Pane *>::iterator t = mTrap.begin(); t != mTrap.end();)
-		{
-			set<GUI_Pane *>::iterator w(t);
-			++t;
-			if (!(*w)->TrapNotify(x,y,button))
-			mTrap.erase(w);
-		}
-
 		if (x >= mBounds[0] && x <= mBounds[2] &&
 			y >= mBounds[1] && y <= mBounds[3])
 		{

@@ -173,8 +173,6 @@ public:
 	// caller get the first one too?  Not if that closed a popup, say.  Keep io_press for the next call; begin with 0.
 	virtual	bool			IsDoubleClickNow(int& io_press);
 
-			void			TrapFocus(void);
-	
 	#if DEV
 	// int identLevel indicates how much to indent
 	// To use paste the following into any GUI Pane and uncomment
@@ -197,7 +195,6 @@ public:
 	virtual	void		MouseDrag(int x, int y, int button) { 			}
 	virtual	void		MouseUp  (int x, int y, int button) { 			}
 	virtual	int			ScrollWheel(int x, int y, int dist, int axis) { return 0; }
-	virtual	int			TrapNotify(int x, int y, int button) { return 0; }
 
 	virtual	int			GetCursor(int x, int y) { return gui_Cursor_None; }
 	virtual	int			GetHelpTip(int x, int y, int tip_bounds[4], string& tip) { return 0; }
@@ -241,8 +238,6 @@ private:
 		string				mDesc;
 
 		GUI_Pane *			mDragTarget;
-
-		set<GUI_Pane *>		mTrap;
 
 	GUI_Pane(const GUI_Pane&);
 	GUI_Pane& operator=(const GUI_Pane&);
