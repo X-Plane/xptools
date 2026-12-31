@@ -10,6 +10,7 @@
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCursor>
 #include <QGridLayout>
 #include <QIconEngine>
 #include <QLabel>
@@ -87,7 +88,8 @@ public:
 			QMetaObject::invokeMethod(this, [this]		// later, as closing hides widgets
 			{
 				QEvent leave(QEvent::Leave);
-				if (!underMouse()) QCoreApplication::sendEvent(this, &leave);
+				// Where the mouse is, too: when a list opens under it, Qt on the Mac sometimes misses that it has left the bar
+				if (!underMouse() || !rect().contains(mapFromGlobal(QCursor::pos()))) QCoreApplication::sendEvent(this, &leave);
 			}, Qt::QueuedConnection);
 		});
 	}

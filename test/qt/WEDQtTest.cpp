@@ -25121,6 +25121,31 @@ private Q_SLOTS:
 		QTRY_VERIFY(!field->isVisible());
 	}
 
+	void moreClosesAfterAList()									// also if Qt never heard that the mouse left the bar: the Mac doesn't always say so when a list opens under it
+	{
+		NEED_POPUPS();
+		FrameWindow f({}, 600, 400);
+		FRAME(f);
+		f.Show(0);
+		QComboBox * box = f.Option("Shoulder")->findChild<QComboBox *>();
+		QTRY_VERIFY(f.More()->isVisible());
+		for (const QWidget * to : { static_cast<QWidget *>(f.im->content), static_cast<QWidget *>(f.More()) }) QTest::mouseMove(f.im->windowHandle(), to->mapTo(f.im, to->rect().center()));
+		f.Click(f.More());
+		QTRY_VERIFY(box->isVisible());
+		QTest::qWait(400);										// it rolls out
+		if (f.Bar()->rect().contains(f.Bar()->mapFromGlobal(QCursor::pos()))) QSKIP("NOT TESTED: for Qt the mouse is over the bar");
+		QVERIFY(f.Bar()->underMouse());
+		{
+			KeepPopup keep;
+			f.Click(box);
+			QVERIFY(PopupStays([] { return QApplication::activePopupWidget(); }));
+			QVERIFY(box->isVisible());
+		}
+		box->hidePopup();
+		QTRY_VERIFY(!QApplication::activePopupWidget());
+		QTRY_VERIFY(!box->isVisible());
+	}
+
 	void tabThroughOptions()									// in the order that one sees, also if some have come back in the middle
 	{
 		QStyleHints * hints = QGuiApplication::styleHints();		// on a Mac Tab goes to texts only, unless the user has set it otherwise
