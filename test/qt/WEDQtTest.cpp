@@ -28661,9 +28661,9 @@ private Q_SLOTS:
 		QTest::addColumn<string>("tool");
 		QTest::addColumn<string>("arguments");
 		QTest::newRow("mouse") << string("mouse") << string(R"("action": "drag", "points": [{"x": 200, "y": 200}, {"x": 260, "y": 240}])");
-		QTest::newRow("screenshot") << string("capture_screenshot") << string(R"("window": "document")");
+		QTest::newRow("tool") << string("set_tool") << string(R"("name": "Runway")");
 	}
-	void mcpSaysThatItWasClosed()							// before the first event, or before the picture is there
+	void mcpSaysThatItWasClosed()							// before the first event, or before the bar has the options
 	{
 #if HAS_GATEWAY
 		QFETCH(string, tool);
