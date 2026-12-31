@@ -319,9 +319,10 @@ void	XQt_Init(int& argc, char ** argv)
 {
 #if LIN
 	// Conan's static fontconfig looks in the wrong folder. GL goes through EGL on X11 too, as GLEW is built for EGL.
-	if (!qEnvironmentVariableIsSet("FONTCONFIG_PATH"))			qputenv("FONTCONFIG_PATH", "/etc/fonts");
-	if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))			qputenv("QT_QPA_PLATFORM", "wayland;xcb");
-	if (!qEnvironmentVariableIsSet("QT_XCB_GL_INTEGRATION"))	qputenv("QT_XCB_GL_INTEGRATION", "xcb_egl");
+	if (!qEnvironmentVariableIsSet("FONTCONFIG_PATH"))			qputenv("FONTCONFIG_PATH", "/etc/fonts");		// stays: fontconfig reads it again when fonts are installed
+	const bool platform = !qEnvironmentVariableIsSet("QT_QPA_PLATFORM"), egl = !qEnvironmentVariableIsSet("QT_XCB_GL_INTEGRATION");
+	if (platform)												qputenv("QT_QPA_PLATFORM", "wayland;xcb");
+	if (egl)													qputenv("QT_XCB_GL_INTEGRATION", "xcb_egl");
 	// The desktop's own file dialogs, through its portal. All else in this theme is that of Qt's theme for the desktop.
 	// Not over ssh -X, where the dialog could open on the screen of the other machine.
 	const bool portal = !qEnvironmentVariableIsSet("QT_QPA_PLATFORMTHEME") && !qEnvironmentVariableIsSet("SSH_CONNECTION") && PortalAnswers();
@@ -355,9 +356,6 @@ void	XQt_Init(int& argc, char ** argv)
 	QSurfaceFormat::setDefaultFormat(format);
 
 	sApp = new XQtApplication(argc, argv);
-#if LIN
-	if (portal)	qunsetenv("QT_QPA_PLATFORMTHEME");		// not for the programs that we start
-#endif
 	setlocale(LC_ALL, "C");			// Qt sets the user's; we read and write numbers with C functions
 	QApplication::setQuitOnLastWindowClosed(false);
 	// Windows rolls the list of a combo box out in 150 ms. Until then it is no popup: a key goes to the box, and a click to what is behind the list
@@ -370,6 +368,12 @@ void	XQt_Init(int& argc, char ** argv)
 #endif
 
 	MakeSharedContext();
+#if LIN
+	// Not for the programs that we start. Qt has read them by now, the last one for the first context.
+	if (platform)	qunsetenv("QT_QPA_PLATFORM");
+	if (portal)		qunsetenv("QT_QPA_PLATFORMTHEME");
+	if (egl)		qunsetenv("QT_XCB_GL_INTEGRATION");
+#endif
 
 	LOG_MSG("I/Qt %s on %s\n", qVersion(), qPrintable(QGuiApplication::platformName()));
 #if LIN
