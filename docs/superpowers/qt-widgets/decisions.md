@@ -2481,3 +2481,11 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **Choice:** what is typed counts as if it was entered with Return. If the document is saved while closing, the option is in it. If it has no changes, WED doesn't ask, and the option is gone, as every option that was changed since the last save, before and after the port.
 - **Not chosen:** saving a document without changes just for that, or asking. Ctrl+S stores the option at any time, also in a document without changes while it is still being typed.
 - **Reverse:** `WED_Document::TryClose` would have to write the options into WED's own preferences, for all of them and not only the typed one.
+
+## 394. A click on a panel's title leaves the keyboard where it is (2026-12-31, part 10, task 10)
+
+- **Question:** a click on the title of a panel, or on a place in it that takes no keyboard, gave the keyboard to the panel's list. Should it?
+- **Choice:** no. That was our own addition, Qt doesn't do it and nobody asked for it. A click in the list itself, on a tab of stacked panels or into a field works as before, and Escape goes back to the map.
+- **Nothing is lost by it:** what is half typed in a panel stays open and is saved at the next command, as with any click that takes no focus.
+- **Kept:** a panel whose tab comes to the front while the one before it had the keyboard, and a floating panel that is active for the first time, still give it to their list.
+- **Reverse:** `dock->setFocusPolicy(Qt::ClickFocus)` in `XWin::AddPanel`, and a `focusInEvent` of `XWinQtDock` that hands it on to `takes_focus`.

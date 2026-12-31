@@ -29584,9 +29584,18 @@ private Q_SLOTS:
 			p.Mode(n);
 			QCOMPARE(p.commands.all, vector<int>(1, commands[n]));
 			QCOMPARE(p.mode->currentIndex(), n);
-			p.dock->setFocus();								// as a click on its title does
-			QVERIFY(QApplication::focusWidget() == (n == tab_Texture ? p.texture->focusProxy() : p.table));
 			QCOMPARE(shows_texture(), int(n == tab_Texture));
+		}
+		QLineEdit * other = new QLineEdit;						// a panel in front of it that goes away gives the focus to what is shown
+		p.window->AddPanel("other", "Other", xwin_panel_right, 200, other, 0, "properties");
+		for (int n : { tab_Texture, tab_Pavement })
+		{
+			p.Mode(n);
+			other->parentWidget()->raise();
+			QTRY_VERIFY(other->isVisible());
+			other->setFocus();
+			p.dock->raise();
+			QTRY_COMPARE(QApplication::focusWidget(), n == tab_Texture ? p.texture->focusProxy() : p.table);
 		}
 
 		// The map doesn't take it

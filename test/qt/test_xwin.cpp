@@ -1722,7 +1722,7 @@ private Q_SLOTS:
 		COMPARE_LOG(w.log, { "key #9" });
 	}
 
-	void titleGivesFocusToTheList()						// and Tab still finds the field above it. Qt's Tab goes past that if the panel has a focus proxy
+	void floatingPanelGivesFocusToTheList()				// and Tab still finds the field above it. Qt's Tab goes past that if the panel has a focus proxy
 	{
 		PanelWin w;
 		QWidget * box = new QWidget, * list = new QWidget;
@@ -1739,12 +1739,6 @@ private Q_SLOTS:
 		QWidget * content = w.mImpl->content;
 		QTRY_COMPARE(QApplication::focusWidget(), content);
 		QDockWidget * dock = w.Dock("tree");
-		for (const QPoint& at : { QPoint(40, 8), box->mapTo(dock, QPoint(3, box->height() / 2)) })
-		{
-			content->setFocus();
-			QTest::mouseClick(w.Window(), Qt::LeftButton, Qt::NoModifier, dock->mapTo(w.mImpl, at));
-			QCOMPARE(QApplication::focusWidget(), list);
-		}
 		if (!APL)											// there the system says what Tab goes to
 			for (bool back : { false, true })
 			{
@@ -1755,16 +1749,6 @@ private Q_SLOTS:
 					QCOMPARE(QApplication::focusWidget(), next);
 				}
 			}
-
-		// Not active: Qt tells nobody of the focus
-		{
-			TestWin other;
-			QVERIFY(other.Open());
-			QTRY_VERIFY(QApplication::activeWindow() == other.mImpl);
-			const QPoint at = dock->mapTo(w.mImpl, QPoint(40, 8));
-			QVERIFY(w.MousePanel({ { at.x(), at.y() } }, 0, 0));
-			QCOMPARE(w.mImpl->focusWidget(), list);
-		}
 
 		// A floating panel that gets the keyboard for the first time
 		content->setFocus();
@@ -3268,18 +3252,14 @@ private Q_SLOTS:
 		QTRY_VERIFY(!dock);
 	}
 
-	void widePanelLeavesContentAndTakesFocus()
+	void widePanelLeavesContent()
 	{
 		PanelWin w;
-		QLineEdit * field = new QLineEdit;
 		w.SetMinContentSize(300, 200);
-		w.AddPanel("props", "Properties", xwin_panel_right, 1000, field);
+		w.AddPanel("props", "Properties", xwin_panel_right, 1000, new QLineEdit);
 		QVERIFY(QTest::qWaitForWindowActive(w.Window()));
 		QTRY_VERIFY(w.mImpl->ready);
 		QCOMPARE(w.Bounds().width(), 300);										// a wide panel leaves some content
-		w.mImpl->content->setFocus();
-		QTest::mouseClick(w.Window(), Qt::LeftButton, Qt::NoModifier, w.Dock("props")->mapTo(w.mImpl, QPoint(40, 8)));
-		QTRY_VERIFY(field->hasFocus());											// a click on the title
 	}
 
 	void layoutOfLargerWindow_data()

@@ -174,7 +174,7 @@ public:
 			// Panels round the content, for windows that draw with OpenGL. The user can move, float and close them, and show and hide
 			// them with buttons at the left and right edge of the window.
 			// The window keeps its size and the content gets what is left, as Resized tells. id names the panel in the layout.
-			// If the panel gets the focus as a whole, it goes to widget, or to what XQt_SetPanelFocus says.
+			// A panel that gets the focus without a click in it, as from the tab in front of it, gives it to widget, or to what XQt_SetPanelFocus says.
 			// Escape that no widget in the panel uses gives the focus to the content. In a QLineEdit with a clear button and a text it clears that first.
 			// width 0: as wide as the widget likes. The widest one counts for all at this side. A new one goes below the last one there.
 			// share: its part of the height at this side; 0: what the others leave.

@@ -568,10 +568,10 @@ from there to the document window.
   every modal window, also for the native ones of the system (`WA_DontShowOnScreen` in `QWidgetPrivate::show_sys`).
   `QGuiApplication::mouseButtons()` doesn't do: on Linux Qt hears of the release and drops it, but the Mac and Windows send nothing to a blocked window.
   One case is open on the Mac, reasoned and not tried: a click in *another* window than the one with the editor. The window change ends the edit, so the box comes before the press reaches Qt, and `XQt_IsReleaseLost` says no.
-- **A click that moves no Qt focus ends no edit.** Bare containers and a panel's title take none by themselves. A scroll bar gives it to its list, as Qt
-  looks up through the parents for a widget that takes it. So `AddPanel` gives the dock widget `Qt::ClickFocus`, and that hands the focus on in its `focusInEvent`, to the panel's widget or
-  what `XQt_SetPanelFocus` has named, as the list in `WED_LibraryPanel`. Qt sends no `FocusIn` in a window that isn't active, so code that gives a panel the focus should give it to that widget.
-  A floating panel that is active for the first time does the same, else Qt would take the first widget for Tab.
+- **A click that moves no Qt focus ends no edit.** Bare containers and a panel's title take none, so the keyboard stays where it was: Qt's default (decision 394). A scroll bar gives it to its list, as Qt
+  looks up through the parents for a widget that takes it.
+- **Where a panel gives the focus** that it gets without a click in it: to its widget, or to what `XQt_SetPanelFocus` has named, as the list in `WED_LibraryPanel`. That is so if the panel in front of it had the focus and goes, and for
+  a floating panel that is active for the first time, else Qt would take the first widget for Tab.
 - Cut, Copy, Paste, Clear and Select All go to a focused `QLineEdit`, always. Undo and Redo from the menu go to it as long as it has something to
   undo, then to the document. The key Ctrl+Z never gets that far, as `QLineEdit` keeps it (by Qt's source also on the Mac, not tried). Other text widgets need an extension here.
   On Linux `QLineEdit` also keeps Ctrl+U (deletes the text) and Ctrl+E (end of the line), which are menu shortcuts of WED.
