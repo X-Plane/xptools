@@ -2631,3 +2631,12 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - The code in the new files is indented by one tab, as it was in the class: the lines are the same, so `git diff --color-moved` shows what has moved, and `git blame --minimal -C -C` finds who wrote them. Without `--minimal` git gives up, as the old file is too long.
 - Helpers of one area are in its file, all others in `WEDQtTest.h`. What was `static` is `inline` there, so that all files share one `sAlerts`.
 - **Reverse:** the commit.
+
+## 495. Whether the user has changed the panels is told from what can be seen of them (2027-01-01, layout of the panels)
+
+- **Question:** the layout is stored only if the user has changed it (174, 360). That was found by comparing Qt's `saveState`, which also has the least size of each panel in it. The first look at the Texture tab makes that of the properties 14 points higher.
+  Nothing moves, but WED stored the layout. From a small window the next documents then got its narrow panels: at 800 the library has 139 and the properties 317, instead of 300 and 478.
+- **Choice:** compare for each panel its side, its place and size, whether it is closed or floats, and the order of the tabs. What is stored is still Qt's `saveState`.
+- **Not chosen:** a fixed least size for each panel. Qt takes it from the widget in the panel, and one that is set there can't be squeezed any more in a low window.
+- **Who notices:** nobody, except that narrow panels no longer come from nowhere.
+- **Reverse:** `XWinQtImpl::PanelPlaces`.

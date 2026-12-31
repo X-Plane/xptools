@@ -1422,7 +1422,8 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 		QTest::addColumn<bool>("wide");						// the user's panels, made on a larger screen. Else there is no layout yet.
 		QTest::addColumn<QString>("does");
 		for (bool wide : { false, true })
-			for (const char * does : { "nothing", "resizes the window", "closes the library at once", "closes the library", "moves the preview" })
+			for (const char * does : { "nothing", "resizes the window", "resizes the window before a layout", "looks at the texture", "closes the library at once",
+									 "closes the library", "moves the preview" })
 				QTest::addRow("%s, %s", wide ? "wide" : "first start", does) << wide << does;
 	}
 	void RunningWEDTests::onlyTheUsersLayoutIsStored()						// not what the system makes of the panels when it maximizes the window
@@ -1463,8 +1464,15 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 			if (wide && p.library->isVisible()) VERIFY_PLACES(p.AllInside() && p.library->width() < library);
 			if (does == "closes the library") p.library->close();
 			if (does == "moves the preview") p.im->addDockWidget(Qt::RightDockWidgetArea, p.preview);
-			if (does == "resizes the window")
+			if (does == "looks at the texture")							// its editor needs more height than the table
 			{
+				const int least = p.properties->widget()->minimumSizeHint().height();
+				p.properties->findChild<QTabBar *>("mode")->setCurrentIndex(tab_Texture);
+				QTRY_VERIFY(p.properties->widget()->minimumSizeHint().height() > least);
+			}
+			if (does.startsWith("resizes"))
+			{
+				if (does.endsWith("before a layout")) p.library->updateGeometry();		// Qt does it from the event loop, or when it shows the window
 				doc.w->Resize(1000, 560);
 				QTRY_VERIFY(!p.im->isMaximized() && p.im->QWidget::width() == 1000);
 			}
@@ -1472,7 +1480,7 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 		}
 		CloseAll();
 		const string stored = GUI_GetPrefString("qt", "document_panels", "");
-		if (does == "nothing" || does == "resizes the window")
+		if (does == "nothing" || does.startsWith("resizes") || does == "looks at the texture")
 		{
 			QCOMPARE(stored, layout);
 			return;

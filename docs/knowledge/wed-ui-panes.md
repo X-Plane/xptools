@@ -199,8 +199,10 @@ Frames (`wed_RestorePanes`) puts them back where they were added, with sizes for
 - **On Windows `Show()` maximizes the window, but Qt gives the widget the new size only from the event loop,** though `QWindow` has it at once. Whatever lays out the window until then can make it as small as its panels need, and it stays so.
   `XWinQtImpl::ShowWindow` therefore gives the widget that size itself (tests: `maximizedBeforeQtKnows`, simulated; `wideLayoutMaximizedLate` on Windows).
 - **The destructor stores the layout only if the user has changed the panels** (`XWin::HasUserLayout`): what a small window makes of them is nothing for the next document (tests: `onlyTheUsersLayoutIsStored`, `maximizedPanels`, "larger").
-  `saveState` has the widths in it, so it differs after each new size of the window, and Linux maximizes only after `Show()`. `XWinQtImpl::shown_layout` therefore follows the size of the window, as long as the layout just before that was still the same.
-  Whatever changes the size of a panel without the user and without a new size of the window would be stored.
+  It compares what can be seen of the panels (`XWinQtImpl::PanelPlaces`), not `saveState`: that also has the least size of each panel in it, which grows with its contents, for example when the texture editor is shown for the first time (decision 495).
+  The widths differ after each new size of the window, and Linux maximizes only after `Show()`. `XWinQtImpl::shown_places` therefore follows the size of the window, as long as the places just before that were still the same. `XWin::Resize` does that itself:
+  when Qt shows a hidden window, it carries out a layout that waits before it sends the Resize event.
+  Whatever moves a panel without the user and without a new size of the window would be stored.
 
 `GUI_Window::SetBoundsSafe` puts a window entirely on one screen and shrinks it if necessary, unless it covers two
 (`XWin::LimitToScreen`). That must not reach the file: store

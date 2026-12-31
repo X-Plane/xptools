@@ -248,7 +248,7 @@ void	XWinQtImpl::ShowWindow(void)
 	}
 	if (owner)						// else they are gone with it
 		for (QDockWidget * dock : floating) dock->show();
-	if (owner && !panels.empty() && shown_layout.empty()) shown_layout = owner->GetPanelLayout();
+	if (owner && !panels.empty() && shown_places.isEmpty()) shown_places = PanelPlaces();
 	raise();
 	activateWindow();
 	showing = false;
@@ -344,7 +344,7 @@ bool	XWinQtImpl::event(QEvent * e)
 		if (owner && ready) owner->Activate();
 		break; }
 	case QEvent::Resize:				// the layout has resized the content by now
-		if (as_shown && owner && !shown_layout.empty()) shown_layout = owner->GetPanelLayout();
+		if (as_shown && owner && !shown_places.isEmpty()) shown_places = PanelPlaces();
 		if (ready) SendSize();
 		break;
 	case QEvent::ThemeChange:			// Qt tells only windows, and a docked panel would keep the buttons of its title: black ones on black
@@ -870,6 +870,7 @@ void	XWin::Resize(int inWidth, int inHeight)
 	XWinQtKeep keep(im);
 	// On Wayland a visible window stays maximised, or goes back to its earlier size instead of ours. So hide it for a moment.
 	bool reshow = im->isMaximized() && im->isVisible() && !HasKnownPosition();
+	const bool as_shown = !im->shown_places.isEmpty() && !HasUserLayout();
 	if (reshow) im->hide();
 	if (im->isMaximized())
 		im->setWindowState(im->windowState() & ~Qt::WindowMaximized);
@@ -878,6 +879,7 @@ void	XWin::Resize(int inWidth, int inHeight)
 	im->size[0] = inWidth;				// a hidden window hears it from Qt only when it is shown
 	im->size[1] = inHeight;
 	if (im->HasMoreThanContent() || im->has_widget) im->PanelsChanged();		// they take some of it, and a widget may need more
+	if (as_shown && im->owner) im->shown_places = im->PanelPlaces();		// event() may have missed it: when Qt shows a window, a layout that waits comes before the Resize event
 	im->SendSize();						// callers place their panes right after this
 }
 

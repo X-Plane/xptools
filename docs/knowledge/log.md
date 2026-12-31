@@ -466,3 +466,4 @@
 2026-12-31 | fix | A tool may run no event loop when it gets a value: the note on `WED_ToolOption` said that it can → wed-map-and-tce.md
 2026-12-31 | fix | The view of the map stays the same with save, close and open, at every zoom; one of the whole world doubled its width each time. Prefs of older versions that are wider than the world show the world → wed-map-and-tce.md, decision 450, punch list
 2026-12-31 | update | `WEDQtTest.cpp` is split by area: the code of the tests in `WEDQtTest_*.cpp`, helpers and the two classes, whose order is the order of a run, in `WEDQtTest.h` → decision 460
+2027-01-01 | fix | The layout of the panels was stored although the user had not changed it: after a look at the Texture tab, and rarely after `XWin::Resize` of a maximized window on Wayland → wed-ui-panes.md, decision 495

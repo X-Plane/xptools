@@ -9,6 +9,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QDataStream>
 #include <QDockWidget>
 #include <QGridLayout>
 #include <QImage>
@@ -379,9 +380,21 @@ string	XWin::GetPanelLayout(void) const
 	return layout;
 }
 
+// Not the layout to store: in that there is also the least size of each panel, and it grows with what is in there
+QByteArray	XWinQtImpl::PanelPlaces(void) const
+{
+	QByteArray all;
+	QDataStream to(&all, QIODevice::WriteOnly);
+	for (const Panel& p : panels)
+		to << int(dockWidgetArea(p.dock)) << p.dock->isHidden() << p.dock->isFloating() << p.dock->geometry() << (!IsAtSide(p) && strips[1]->actions().contains(p.button));
+	for (const QTabBar * bar : findChildren<QTabBar *>(Qt::FindDirectChildrenOnly))		// the user can also change the order of the tabs
+		for (int n = 0; !bar->isHidden() && n < bar->count(); ++n) to << bar->tabText(n);
+	return all;
+}
+
 bool	XWin::HasUserLayout(void) const
 {
-	return !mImpl->shown_layout.empty() && GetPanelLayout() != mImpl->shown_layout;
+	return !mImpl->shown_places.isEmpty() && mImpl->PanelPlaces() != mImpl->shown_places;
 }
 
 bool	XWin::SetPanelLayout(const string& layout)
