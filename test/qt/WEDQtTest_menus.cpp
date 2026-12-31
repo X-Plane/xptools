@@ -37,7 +37,7 @@ public:
 		// The start window exists before the menus do
 		CommandWindow w;
 		QVERIFY(QTest::qWaitForWindowActive(w.mImpl->windowHandle()));
-		QVERIFY(!w.Bar());
+		QVERIFY2(!w.Bar(), "a test before this one has made menus, and they stay until the program ends. It has to be the first one that does");
 		GUI_Menu edit = gApplication->CreateMenu("&Edit", edit_menu, gApplication->GetMenuBar(), 0);
 		gApplication->CreateMenu("More", more_menu, edit, 2);
 		QVERIFY(w.Bar());

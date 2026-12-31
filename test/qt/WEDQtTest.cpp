@@ -40,7 +40,12 @@ static void		SayRow(void)
 	if (say) fprintf(stderr, "ROW    : %s\n", row ? row : "");
 }
 
-	void WEDTests::init()	{ SayRow(); CheckClipboard(true); }
+	void WEDTests::init()
+	{
+		SayRow();
+		CheckClipboard(true);
+		static_cast<TestApp *>(gApplication)->log.clear();
+	}
 	void WEDTests::cleanup()
 	{
 		GUI_SetPixelScale(1);
@@ -184,6 +189,7 @@ static int			sFailed = 1;			// also if WED ends before the tests have run
 		mPool.emplace();
 #endif
 		SayRow();
+		QVERIFY2(!sQuitTested, "WED has quit in an earlier test, so this one can't run: closeByBoxShortcutAndQuit has to be the last one");
 		CheckClipboard(true);
 		mWatchdog.start(120000);
 		SetDefaultWindow(800, 500);
@@ -549,6 +555,15 @@ static bool	TakePart(bool run[2], QStringList args[2])
 	return true;
 }
 
+// Nothing can run after the test in which WED quits, so it comes last, wherever it is named
+static void	QuitLast(QStringList& args)
+{
+	QStringList quits;
+	for (int n = args.size() - 1; n > 0; --n)
+		if (IsName(args, n) && args[n].section(':', 0, 0) == "closeByBoxShortcutAndQuit") quits.prepend(args.takeAt(n));
+	args << quits;
+}
+
 int main(int argc, char ** argv)
 {
 	if (const QTemporaryDir dir; !dir.isValid())	// else the tests, and WED in them, would write into the current folder
@@ -592,6 +607,7 @@ int main(int argc, char ** argv)
 		fprintf(stderr, "FAIL!  : WEDQTTEST_PART is neither like 1/3 nor \"alone\"\n");
 		return 1;
 	}
+	QuitLast(args[1]);
 	const QByteArray bars = qgetenv("WEDQTTEST_BARS");
 	if (!bars.isEmpty() && bars != "over" && bars != "beside")
 	{

@@ -204,6 +204,8 @@
 	{
 		TestWindow w;
 		ColorPane left(&w, 0, 0, 133, 300, 255, 0, 0), right(&w, 133, 0, 400, 300, 0, 0, 255);
+		QTRY_VERIFY(w.mImpl->ready && w.mImpl->content->size() == QSize(400, 300));		// after a test with menus it has a bar, and on X11 grows for it
+		const int top = ContentRect(w.mImpl).top();
 		Picture before;
 		for (float s : { 1.0f, 2.0f, 1.0f })
 		{
@@ -217,8 +219,8 @@
 			right.hits.clear();
 			for (int x : { 132, 133 })
 			{
-				QTest::mousePress(w.mImpl->windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(x, 10));
-				QTest::mouseRelease(w.mImpl->windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(x, 10));
+				QTest::mousePress(w.mImpl->windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(x, top + 10));
+				QTest::mouseRelease(w.mImpl->windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(x, top + 10));
 			}
 			QCOMPARE(left.hits, vector<QPoint>{ QPoint(132, 290) });
 			QCOMPARE(right.hits, vector<QPoint>{ QPoint(133, 290) });
