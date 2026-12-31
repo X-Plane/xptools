@@ -51,7 +51,7 @@ static const GUI_MenuItem_t	kFileMenu[] = {
 #if ROAD_EDITING
 {	"Import Roads (+AutoGen)",0,	0,								0,	wed_ImportRoads		},
 #endif
-{	"Import Ortho&photo...", 0,		0,								0,	wed_ImportOrtho		},
+{	"Import Or&thophoto...", 0,		0,								0,	wed_ImportOrtho		},
 {	"Import Digital Elevation Raster...", 0, 0,						0,	wed_ImportDem		},
 {	"Export Airport to X-Plane",	'B',	gui_ControlFlag,				0,	wed_ExportPack		},
 #if HAS_GATEWAY
@@ -111,9 +111,9 @@ static const GUI_MenuItem_t	kEditMenu[] = {
 {	"U&ngroup",				'G'	,	gui_ControlFlag+gui_ShiftFlag,	0,	wed_Ungroup		},
 {	"-",					0,  	0,								0,	0				},
 {	"Spl&it",				'E',	gui_ControlFlag,				0,	wed_Split		},
-{	"A&lign",				'L',	gui_ControlFlag,				0,	wed_Align		},
+{	"&Align",				'L',	gui_ControlFlag,				0,	wed_Align		},
 {	"Match Bezier Handles",	'B',	gui_ControlFlag+gui_ShiftFlag,	0,	wed_MatchBezierHandles },
-{	"&Orthogonalize",		'Q',	gui_ControlFlag,				0,	wed_Orthogonalize },
+{	"Ort&hogonalize",		'Q',	gui_ControlFlag,				0,	wed_Orthogonalize },
 {	"Make Regular Poly",	'Q',	gui_ControlFlag+gui_ShiftFlag,	0,	wed_RegularPoly },
 {	"Merge",				'M',	gui_ControlFlag+gui_ShiftFlag,	0,	wed_Merge		},
 {	"Rever&se",				'R',	gui_ControlFlag+gui_ShiftFlag,	0,	wed_Reverse		},
@@ -161,13 +161,13 @@ static const GUI_MenuItem_t kViewMenu[] = {
 {	"Toggle &World Map",		0,	0,										0,	wed_ToggleWorldMap	},
 {	"Toggle &Navaids",			0,	0,										0,	wed_ToggleNavaidMap	},
 {	"Toggle Terrain",			0,	0,										0,	wed_ToggleTerrainMap},
-{	"S&lippy Map",				0,	0,										0,	0                   },
+{	"Sl&ippy Map",				0,	0,										0,	0                   },
 {	"To&ggle Preview",			'P',gui_ControlFlag,						0,	wed_TogglePreview	},
 #if WITHNWLINK
 {	"Toggle LiveMode",		    0,	0,										0,	wed_ToggleLiveView },
 #endif
 {	"-",						0,	0,										0,	0						},
-{	"3D Preview &Window",		0,	0,										0,	0						},
+{	"&3D Preview Window",		0,	0,										0,	0						},
 {	"&Restore Frames",			0,	0,										0,	wed_RestorePanes		},
 {	NULL,						0,	0,										0,	0						},
 };
@@ -340,7 +340,7 @@ void WED_MakeMenus(GUI_Application * inApp)
 		"&Map Mode", kMapModeMenu, view_menu, 8);
 
 	GUI_Menu	slippy_menu = inApp->CreateMenu(
-		"S&lippy Map",	kSlippyMapMenu, view_menu, 14);
+		"Sl&ippy Map",	kSlippyMapMenu, view_menu, 14);
 
 #if WITHNWLINK
 	const int preview_window_parent = 18;
@@ -348,7 +348,7 @@ void WED_MakeMenus(GUI_Application * inApp)
 	const int preview_window_parent = 17;
 #endif
 	GUI_Menu	preview_window_menu = inApp->CreateMenu(
-		"3D Preview &Window", k3DPreviewMenu, view_menu, preview_window_parent);
+		"&3D Preview Window", k3DPreviewMenu, view_menu, preview_window_parent);
 
 	GUI_Menu  sel_menu = inApp->CreateMenu(
 		"&Select", kSelectMenu, inApp->GetMenuBar(), 0);

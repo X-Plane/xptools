@@ -319,7 +319,7 @@ static void	focus_for_command(const Json::Value& args, WED_MCPCall& call, bool& 
 		return;		// app-level commands (new/open package...) with no document
 	WED_Document * doc; WED_DocumentWindow * win; string package;
 	if (!WED_MCP_FindDocument(call, args, doc, win, package)) { ok = false; return; }
-	win->FocusChain(1);
+	win->FocusChain();
 }
 
 static void	list_commands(WED_MCPCall& call, const Json::Value& args)

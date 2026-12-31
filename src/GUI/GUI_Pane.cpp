@@ -22,17 +22,7 @@
  */
 
 #include "GUI_Pane.h"
-#include "GUI_Clipboard.h"
 #include "GUI_PixelScale.h"
-#if IBM
-	#include <Windows.h>
-#endif
-
-#if APL
-	#include <OpenGL/gl.h>
-#else
-	#include <GL/gl.h>
-#endif
 
 #include <algorithm>
 #include <chrono>
@@ -80,13 +70,6 @@ bool		GUI_Pane::IsKeyPressedNow(int virtualKey)
 		return mParent->IsKeyPressedNow(virtualKey);
 	else
 		return false;
-}
-
-void		GUI_Pane::TrapFocus(void)
-{
-	GUI_Pane * root = this;
-	while (root->GetParent()) root = root->GetParent();
-	root->mTrap.insert(this);
 }
 
 /* Only in debug mode
@@ -199,37 +182,11 @@ void GUI_Pane::FPrintDebugInfo(FILE * pFile, int indentLevel)
 
 }
 
-void GUI_Pane::DrawWireFrame(int realBounds[4], bool prinf)
-{
-	if (prinf==true)
-	{
-#if LIN
-		printf("Name=%s left=%d bottom=%d right=%d top=%d \n",
-#else
-		printf("Name=%s left=%d bottom=%d right=%d top=%d \n",
-#endif
-			typeid(*this).name(),
-			realBounds[0],
-			realBounds[1],
-			realBounds[2],
-			realBounds[3]);
-	}
-	GUI_LineWidth(4);
-	glColor3f(1,0,0);
-	glBegin(GL_LINE_LOOP);
-		glVertex2f(realBounds[0],realBounds[1]);
-		glVertex2f(realBounds[2],realBounds[1]);
-		glVertex2f(realBounds[2],realBounds[3]);
-		glVertex2f(realBounds[0],realBounds[3]);
-	glEnd();
-}
 #endif
 
 GUI_Pane::GUI_Pane() :
 	mParent(NULL),
-	mID(0),
-	mVisible(false),
-	mEnabled(true)
+	mVisible(false)
 {
 	mBounds[0] = mBounds[1] = mBounds[2] = mBounds[3] = 0;
 	mSticky[0] = mSticky[1] = mSticky[2] = mSticky[3] = 0;
@@ -374,43 +331,6 @@ void		GUI_Pane::ParentResized(int inOldBounds[4], int inNewBounds[4])
 	SetBounds(new_bounds);
 }
 
-int			GUI_Pane::GetID(void) const
-{
-	return mID;
-}
-
-void		GUI_Pane::SetID(int id)
-{
-	mID = id;
-}
-
-GUI_Pane *	GUI_Pane::FindByID(int id)
-{
-	if (id == mID) return this;
-	for (vector<GUI_Pane *>::iterator c = mChildren.begin(); c != mChildren.end(); ++c)
-	{
-		GUI_Pane * who = (*c)->FindByID(id);
-		if (who) return who;
-	}
-	return NULL;
-}
-
-GUI_Pane *	GUI_Pane::FindByPoint(int x, int y)
-{
-	int bounds[4];
-	if (!IsVisible()) return NULL;
-	GetBounds(bounds);
-	if (x < bounds[0] || x > bounds[2] || y < bounds[1] || y > bounds[3]) return NULL;
-
-	for (vector<GUI_Pane *>::iterator c = mChildren.begin(); c != mChildren.end(); ++c)
-	{
-		GUI_Pane * who = (*c)->FindByPoint(x,y);
-		if (who) return who;
-	}
-	return this;
-}
-
-
 void		GUI_Pane::GetDescriptor(string& outDesc) const
 {
 	outDesc = mDesc;
@@ -449,34 +369,6 @@ void		GUI_Pane::Hide(void)
 	}
 }
 
-bool		GUI_Pane::IsEnabled(void) const
-{
-	return mEnabled;
-}
-
-bool		GUI_Pane::IsEnabledNow(void) const
-{
-	return mEnabled && (mParent == NULL || mParent->IsEnabledNow());
-}
-
-void		GUI_Pane::Enable(void)
-{
-	if (!mEnabled)
-	{
-		mEnabled = true;
-		if (IsEnabledNow()) Refresh();
-	}
-}
-
-void		GUI_Pane::Disable(void)
-{
-	if (mEnabled)
-	{
-		if (IsEnabledNow()) Refresh();
-		mEnabled = false;
-	}
-}
-
 bool		GUI_Pane::IsActiveNow(void) const
 {
 	return mParent && mParent->IsActiveNow();
@@ -487,18 +379,6 @@ void		GUI_Pane::Refresh(void)
 {
 	if (mParent != NULL) mParent->Refresh();
 }
-
-void		GUI_Pane::PopupMenu(GUI_Menu menu, int x, int y, int button)
-{
-	if (mParent) mParent->PopupMenu(menu, x, y, button);
-}
-
-int		GUI_Pane::PopupMenuDynamic(const GUI_MenuItem_t items[], int x, int y, int button, int current)
-{
-	return (mParent) ? mParent->PopupMenuDynamic(items, x, y, button, current) : -1;
-}
-
-
 
 /*
 // Ben sez: big gotcha - it's really dangerous to let TakeFocus and LoseFocus call each
@@ -612,14 +492,6 @@ GUI_Pane *	GUI_Pane::InternalMouseDown(int x, int y, int button)
 {
 	if (mVisible)
 	{
-		for (set<GUI_Pane *>::iterator t = mTrap.begin(); t != mTrap.end();)
-		{
-			set<GUI_Pane *>::iterator w(t);
-			++t;
-			if (!(*w)->TrapNotify(x,y,button))
-			mTrap.erase(w);
-		}
-
 		if (x >= mBounds[0] && x <= mBounds[2] &&
 			y >= mBounds[1] && y <= mBounds[3])
 		{
@@ -654,93 +526,4 @@ int			GUI_Pane::InternalMouseWheel(int x, int y, int dist, int axis)
 		}
 	}
 	return 0;
-}
-
-int			GUI_Pane::InternalGetCursor(int x, int y)
-{
-	int ret = gui_Cursor_None;
-	if (mVisible)
-	{
-		if (x >= mBounds[0] && x <= mBounds[2] &&
-			y >= mBounds[1] && y <= mBounds[3])
-		{
-			for (vector<GUI_Pane *>::reverse_iterator c = mChildren.rbegin(); c != mChildren.rend(); ++c)
-			{
-				ret = (*c)->InternalGetCursor(x, y);
-				if (ret != gui_Cursor_None) return ret;
-			}
-
-			ret = this->GetCursor(x,y);
-		}
-	}
-	return ret;
-}
-
-int		GUI_Pane::InternalGetHelpTip(int x, int y, int tip_bounds[4], string& tip)
-{
-	if (mVisible)
-	{
-		if (x >= mBounds[0] && x <= mBounds[2] &&
-			y >= mBounds[1] && y <= mBounds[3])
-		{
-			for (vector<GUI_Pane *>::reverse_iterator c = mChildren.rbegin(); c != mChildren.rend(); ++c)
-			{
-				if ((*c)->InternalGetHelpTip(x, y, tip_bounds, tip)) return 1;
-			}
-
-			if (GetHelpTip(x,y,tip_bounds,tip)) return 1;
-		}
-	}
-	return 0;
-}
-
-
-GUI_DragOperation		GUI_Pane::InternalDragEnter	(int x, int y, GUI_DragData * drag, GUI_DragOperation allowed, GUI_DragOperation recommended)
-{
-	mDragTarget = FindByPoint(x,y);
-	if (mDragTarget == NULL) return gui_Drag_None;
-							 return mDragTarget->DragEnter(x,y,drag,allowed, recommended);
-}
-
-GUI_DragOperation		GUI_Pane::InternalDragOver	(int x, int y, GUI_DragData * drag, GUI_DragOperation allowed, GUI_DragOperation recommended)
-{
-	GUI_Pane * target = FindByPoint(x,y);
-
-	if (target == mDragTarget)
-	{
-		if (mDragTarget == NULL) return gui_Drag_None;
-								 return mDragTarget->DragOver(x,y,drag,allowed, recommended);
-	}
-	else
-	{
-		if (mDragTarget) mDragTarget->DragLeave();
-		mDragTarget = target;
-		if (mDragTarget) return mDragTarget->DragEnter(x,y,drag,allowed, recommended);
-						 return gui_Drag_None;
-	}
-}
-
-void GUI_Pane::InternalDragScroll(int x, int y)
-{
-	if (mDragTarget)	mDragTarget->DragScroll(x,y);
-}
-
-void					GUI_Pane::InternalDragLeave	(void)
-{
-	if (mDragTarget) mDragTarget->DragLeave();
-	mDragTarget = NULL;
-}
-
-GUI_DragOperation		GUI_Pane::InternalDrop		(int x, int y, GUI_DragData * drag, GUI_DragOperation allowed, GUI_DragOperation recommended)
-{
-	GUI_Pane * target = FindByPoint(x,y);
-	if (target) return target->Drop(x,y,drag,allowed, recommended);
-	else		return gui_Drag_None;
-}
-
-
-bool				GUI_Pane::IsDragClick(int x, int y, int button)
-{
-	if (mParent)	return mParent->IsDragClick(x,y,button);
-	else			return false;
 }

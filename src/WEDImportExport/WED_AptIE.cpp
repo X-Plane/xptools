@@ -692,7 +692,7 @@ static void add_to_bucket(WED_Thing * child, WED_Thing * apt, const string& name
 	child->SetParent(b->second, b->second->CountChildren());
 }
 
-void	WED_AptImport(
+string	WED_AptImport(
 				WED_Archive *			archive,
 				WED_Thing *				container,
 				const string&			file_path,
@@ -1092,8 +1092,7 @@ void	WED_AptImport(
 		}
 	}
 
-	if(!import_ok)
-		DoUserAlert("There were problems during the import. See WED_Log.txt for details");
+	return import_ok ? string() : "There were problems during the import. See WED_Log.txt for details";
 }
 
 int		WED_CanImportApt(IResolver * resolver)
@@ -1154,7 +1153,7 @@ void	WED_DoImportApt(WED_Document * resolver, WED_Archive * archive, WED_MapPane
 	WED_ShowAptImport(resolver, archive, pane, fnames[0], apts);
 }
 
-void	WED_ImportOneAptFile(
+string	WED_ImportOneAptFile(
 				const string&			in_path,
 				WED_Thing *				in_parent,
 				vector<WED_Airport *> *	out_apts)
@@ -1163,13 +1162,9 @@ void	WED_ImportOneAptFile(
 	LOG_MSG("I/Apt Importing apt.dat from %s\n",in_path.c_str());
 	string result = ReadAptFile(in_path.c_str(), apts);
 	if(!result.empty())
-	{
-		string msg = string("Unable to read apt.dat file '") + in_path + string("': ") + result;
-		DoUserAlert(msg.c_str());
-		return;
-	}
+		return string("Unable to read apt.dat file '") + in_path + string("': ") + result;
 	
-	WED_AptImport(
+	return WED_AptImport(
 			in_parent->GetArchive(),
 			in_parent,
 			in_path.c_str(),

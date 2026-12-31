@@ -42,10 +42,8 @@ public:
 
 	// MENU API
 	GUI_Menu		GetMenuBar(void);
-	GUI_Menu		GetPopupContainer(void);
 
 	GUI_Menu		CreateMenu(const char * inTitle, const GUI_MenuItem_t	items[], GUI_Menu parent, int parent_item);
-	void			RebuildMenu(GUI_Menu menu, const GUI_MenuItem_t	items[]);
 
 	// For the MenuQuery and MenuPicked of a window
 	bool			MenuQuery(GUI_Commander * window, int cmd, string& ioName, int& ioCheck);
@@ -71,7 +69,6 @@ private:
     set<GUI_Menu>           mMenus;
     XMenuModel				mMenuBar;		// only its address counts: the parent of the menus in the bar
     vector<XMenuModel *>	mBarMenus;
-    set<GUI_Menu>			mPopups;		// not in the bar
 
 };
 

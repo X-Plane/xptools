@@ -2492,6 +2492,36 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **For the other side:** the typed text stays in its field with the keyboard, and `typedOptionIsUsed` passes without it, so a click into the map, a command or another tool enters it. If that is enough, it can go.
 - **Reverse:** take `dock->setFocusPolicy(Qt::ClickFocus)` out of `XWin::AddPanel`, `focusInEvent` out of `XWinQtDock` and the last lines out of `XWin::MousePanel`; commit f7a01e28d has all of it, with the tests but for those three rows.
 
+## 440. Problems in an apt.dat are told once for each import (2026-12-31, leftovers)
+
+- **Question:** the alert came inside the open command, once for each file. After the command there is one place for it. What if several packs of the Gateway have problems?
+- **Choice:** one alert after the commit, or after the abort if nothing was imported. The text is the same as before and names no airport; `WED_Log.txt` has the details of all.
+- **Not chosen:** the reason that an `apt.dat` can't be read in the text of the Gateway's dialog. It names a temporary file, and the dialog says already that the pack has no airport.
+- **Reverse:** the return values of `WED_AptImport` and `WED_ImportOneAptFile`.
+
+## 441. A click that leaves the selection as it was is no change (2026-12-31, leftovers)
+
+- **Question:** one click on the empty map of an unchanged document made WED ask to save when it was closed. The WED from before the port does the same (tried with MCP: `dirty` is true after the click, with an empty undo list).
+- **Choice:** the tool aborts its command if the selection is the same as at the press. A click on the only selected object, or a box round just what is selected, made a step "Change Selection" that did nothing; now it makes none.
+- **Unchanged:** a click that does change the selection is a step, and the document asks to save. So is what an empty command means to `WED_Archive`. A click on a handle without a move is still on the punch list.
+- **Reverse:** `WED_HandleToolBase::CloseSelection`.
+
+## 442. Letters in the menus that were there twice (2026-12-31, leftovers)
+
+- **Question:** Alt+F, P only marked one of "Preferences..." and "Import Orthophoto...". A test over all menus found four more pairs. Which item of a pair keeps its letter?
+- **Choice:** the one that has no other free letter, or the more usual one. New: File, Import Or**t**hophoto; Edit, **A**lign and Ort**h**ogonalize; View, Sl**i**ppy Map and **3**D Preview Window. Kept: Preferences P, Move Last L, Crop Unselected O (all its letters are taken),
+  Show Line Markings L, Toggle World Map W.
+- **The Mac** shows no such letters, so nothing changes there.
+- **Reverse:** the `&` in `WED_Menus.cpp`; `menuLettersAreUnique` says which are free.
+
+## 443. Quitting says that a stopped upload may have arrived (2026-12-31, leftovers)
+
+- **Question:** the dialog of an upload blocks WED's windows, but a logout, the Mac's Dock and an agent can still quit WED. The upload then ended without a word, though the Gateway may have the airport.
+- **Choice:** an alert with the airport's name and the sentence of a failed upload, after the documents have closed. It is told once. If the user cancels the quit at another document, it comes all the same, as the upload is gone.
+- **Not covered:** a logout that allows no questions, and a lost display. WED can show nothing then.
+- **Not chosen:** to ask before, or to wait for the answer. Then the ID could still be stored, but it is another dialog in the way of a logout; that is for the maintainer to decide.
+- **Reverse:** `WED_TellCutUploads`.
+
 ## 430. The tools are two columns beside the map, their options a bar across the window (2026-12-31, part 10; written down in task 12)
 
 - **Question:** where do the tool buttons and the options go, now that they are widgets?
@@ -2560,3 +2590,21 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **The active colors, always.** The Mac's inactive `Highlight` has a contrast of only 1.1 (dark) and 1.2 to 1.3 (light) to the button beside it. The active one has 1.3 and 1.4 to 1.5, and is blue among gray. The window's title shows already whether it is active.
 - **Not chosen:** a style sheet or a button that draws itself, to fill the whole button.
 - **Reverse:** the commit. In `ToolIcon::pixmap` only `ButtonText` is left then.
+
+## 420. The map shows the cursor of the window (2026-12-31, part 11, task 1)
+
+- **Question:** at each move of the mouse, WED gave the map and the 3D preview the arrow as a cursor of their own. That came from the code for the cursors of splitters, which are Qt's now.
+- **Choice:** it goes with that code. A widget without a cursor shows that of its window, as Qt does by itself: the arrow, and at the edge of a panel for a moment perhaps still that of the splitter.
+- **Reverse:** `content->setCursor(Qt::ArrowCursor)` in `XWinQtImpl::SetContent`.
+
+## 421. No timer repeats a drag in the map while the mouse is still (2026-12-31, part 11, task 1)
+
+- **Question:** `GUI_Window::Timer` scrolled lists during a drag and drop. It could also repeat `MouseDrag` for a held button, but nothing had started it for that for a long time: that line was a comment. Keep that half?
+- **Choice:** no. Nobody starts a timer of a `GUI_Window` any more.
+- **Reverse:** commit "Panes and XWin's callbacks take no drags any more" has the function. A map that scrolls by itself at its edge would need it.
+
+## 422. Nobody can refuse to lose WED's own focus (2026-12-31, part 11, task 1)
+
+- **Question:** `AcceptLoseFocus` and `AcceptFocusChain` go, as nothing overrides them. `LoseFocus` and `FocusChain` had a parameter only to pass them by. Keep it?
+- **Choice:** it goes too, or it would look as if it did something. A branch that still calls `FocusChain(1)` doesn't compile after a merge: write `FocusChain()`.
+- **Reverse:** `GUI_Commander.h` and its callers.

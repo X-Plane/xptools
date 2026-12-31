@@ -35,6 +35,7 @@ class curl_http_get_file;
 
 int		WED_CanExportToGateway(IResolver * resolver);
 void	WED_DoExportToGateway(WED_Document * resolver);		// in WED_GatewayExportDialog.qt.cpp
+void	WED_TellCutUploads(void);							// the same. Tells the user, once, about those that ended with their document. No document may be closing.
 
 bool GatewayExport_has_3d(WED_Airport * who);
 bool Enforce_MetaDataGuiLabel(WED_Airport * apt);

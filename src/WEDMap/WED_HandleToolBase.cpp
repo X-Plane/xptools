@@ -171,6 +171,7 @@ int			WED_HandleToolBase::HandleClickDown			(int inX, int inY, int inButton, GUI
 	mSelX = inX;
 	mSelY = inY;
 	mMoved = false;
+	WED_GetSelect(GetResolver())->GetSelectionVector(mSelBefore);
 
 	Point2	click_pt(inX, inY);
 
@@ -822,9 +823,7 @@ void		WED_HandleToolBase::HandleClickUp			(int inX, int inY, int inButton, GUI_K
 	{
 		ClearAnchor1();
 		ClearAnchor2();
-		IOperation * op = SAFE_CAST(IOperation, WED_GetSelect(GetResolver()));
-		if(op) op->CommitOperation();
-		mSelSave.clear();
+		CloseSelection();
 	} else if ( drag == drag_Links ||
 				drag == drag_Handles ||
 				drag == drag_Ent)
@@ -848,6 +847,19 @@ void		WED_HandleToolBase::AbortEdit(void)
 {
 	IOperation * op = SAFE_CAST(IOperation, WED_GetSelect(GetResolver()));
 	if(op) op->AbortOperation();
+}
+
+void		WED_HandleToolBase::CloseSelection(void)
+{
+	ISelection * sel = WED_GetSelect(GetResolver());
+	vector<ISelectable *> now;
+	sel->GetSelectionVector(now);
+	if (IOperation * op = SAFE_CAST(IOperation, sel))
+	{
+		if (now == mSelBefore)	op->AbortOperation();		// an empty commit is no step, but marks the document as changed
+		else					op->CommitOperation();
+	}
+	mSelSave.clear();
 }
 
 void		WED_HandleToolBase::CloseEdit(void)
@@ -1023,9 +1035,7 @@ void		WED_HandleToolBase::PreCommandNotification(GUI_Commander * focus_target, i
 	mDragType = drag_None;			// first: what hears of the commit can end up in KillOperation again
 	if (drag == drag_Sel)
 	{
-		IOperation * op = SAFE_CAST(IOperation, WED_GetSelect(GetResolver()));
-		if(op) op->CommitOperation();
-		mSelSave.clear();
+		CloseSelection();
 	} else if ( drag == drag_Links ||
 				drag == drag_Handles ||
 				drag == drag_Ent ||

@@ -64,7 +64,6 @@ float	GUI_MeasureRange(
 				const char *					inCharEnd);
 float	GUI_GetLineHeight(int inFontID);
 
-float	GUI_GetFontSize(int inFontID);
 void 	GUI_SetFontSizes(float sizePix);
 
 #endif

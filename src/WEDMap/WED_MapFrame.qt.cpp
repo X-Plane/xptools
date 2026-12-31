@@ -22,7 +22,7 @@
 #include <QToolButton>
 #include <ctype.h>
 
-// map_tools.png: light gray on dark gray, the first tool at the bottom left. Its right half has the same pictures on blue, for the old tool bar.
+// map_tools.png: light gray on dark gray, two columns, the first tool at the bottom left.
 #define PICTURE_ROWS	15
 #define PICTURE_CELL	39			// with a line at the left and at the top, or at the edge of the picture
 

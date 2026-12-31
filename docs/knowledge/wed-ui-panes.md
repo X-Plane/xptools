@@ -250,7 +250,7 @@ document window has focus: nothing in the document chain returns 1 for them.
 - **App menu.** On Mac, Qt moves About and Preferences to the app menu. Quit there is Qt's own, and the one in WED's menu is hidden. `kAppMenu[]` in `WED_Menus.cpp` is unused. The rows for
   them at the end of File and Help are placed after all submenu anchors, so indices stay the same across platforms.
 - **Shortcuts.** `gui_ControlFlag` maps to Cmd on Mac and Ctrl elsewhere. On Windows they go by key and so depend on the keyboard layout.
-- **Label syntax.** `&` marks a mnemonic. A leading `;` means disabled (`IsDisabledString`).
+- **Label syntax.** `&` marks a mnemonic, once for each letter in a menu: two of the same only mark the first item, and the user needs Return (`menuLettersAreUnique` in `WEDQtTest`). A leading `;` means disabled (`IsDisabledString`).
 - **Per-window bars.** Windows and Linux show the bar in every window. Modal and popup windows show none, but their shortcuts work.
   The `Ben says` comment in `WED_Menus.cpp` is about an earlier Qt version. WED never rebuilds menus after `WED_MakeMenus`. Dynamic text
   is done only through `ioName`.
@@ -557,7 +557,7 @@ target). This recipe has not been build-tested.
 
 ## Connections to Other Systems
 
-- [wed-mcp.md](wed-mcp.md): the MCP server runs menu commands by name through the same focus chain (`FocusChain(1)` on the document window, then `gApplication->DispatchHandleCommand`).
+- [wed-mcp.md](wed-mcp.md): the MCP server runs menu commands by name through the same focus chain (`FocusChain()` on the document window, then `gApplication->DispatchHandleCommand`).
 - [gui-framework.md](gui-framework.md): dock panels, strip and `GUI_QtFocus`, `GUI_Commander` (focus chain, defer), `GUI_Application`/`GUI_Window` menu plumbing, `GUI_Broadcaster` lifetime semantics.
 - [wed-core-services.md](wed-core-services.md): `WED_Document` lifetime (`TryClose`, prefs messages), `msg_*` ids, `WED_PackageMgr`, `WED_LibraryMgr`, `WED_ResourceMgr`.
 - [wed-object-model.md](wed-object-model.md): `WED_UndoMgr` and command nesting, `WED_Select` as persistent state, change-mask bits.

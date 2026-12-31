@@ -45,7 +45,7 @@
 #include <sstream>
 #include <iostream>
 
-bool WED_SceneryImport(string scn_path, WED_Thing* wrl, bool limited, DSF_LeftOut& left_out)
+bool WED_SceneryImport(string scn_path, WED_Thing* wrl, bool limited, DSF_LeftOut& left_out, string& apt_problem)
 {
     vector<WED_Airport*> apts;
     auto check = [&](const string& path, int result)        // each DSF is read several times
@@ -53,7 +53,7 @@ bool WED_SceneryImport(string scn_path, WED_Thing* wrl, bool limited, DSF_LeftOu
         if (result != dsf_ErrOK) left_out.refused[path] = result;
     };
 
-    WED_ImportOneAptFile(scn_path + DIR_STR + "apt.dat", wrl, &apts);
+    apt_problem = WED_ImportOneAptFile(scn_path + DIR_STR + "apt.dat", wrl, &apts);
 
     if (apts.size() == 0 || (limited && apts.size() > 10))   // prevent folks from opening the global airports ...
         return 0;
@@ -146,13 +146,14 @@ void WED_DoImportScenery(IResolver * resolver)
         WED_Thing * wrl = WED_GetWorld(resolver);
         wrl->StartOperation("Import Scenery");
         DSF_LeftOut left_out;
-        if (WED_SceneryImport(dir, wrl, false, left_out))
-        {
+        string apt_problem;
+        const bool imported = WED_SceneryImport(dir, wrl, false, left_out, apt_problem);
+        if (imported)
             wrl->CommitOperation();
-            WED_TellLeftOut(left_out);
-        }
         else
             wrl->AbortOperation();
+        if (!apt_problem.empty()) DoUserAlert(apt_problem.c_str());
+        if (imported) WED_TellLeftOut(left_out);
     }
 }
 
@@ -222,6 +223,7 @@ void	WED_DoImportExtracts(IResolver * resolver)
 			
         vector<double> lats = {-90, -40, -20, 0, 20, 30, 35, 40, 45, 50, 60};
         vector<WED_Thing*> lat_grp;
+        string apt_problem;
 
         char tmp[16];
         for(auto l : lats)
@@ -259,7 +261,8 @@ void	WED_DoImportExtracts(IResolver * resolver)
                   (hemisphere == 2 && lonlat.x() > -31.8) )
 				{
                     vector<WED_Airport*> this_apt;
-                    WED_AptImport(wrl->GetArchive(), grp, nam_apt.c_str(), apts, &this_apt);
+                    const string problem = WED_AptImport(wrl->GetArchive(), grp, nam_apt.c_str(), apts, &this_apt);
+                    if (!problem.empty()) apt_problem = problem;
 
                     if (scn_ids.count(icao))
                     {
@@ -299,6 +302,7 @@ void	WED_DoImportExtracts(IResolver * resolver)
             LOG_MSG("%s %5d %5.1lf%%\n", nam.c_str(), cnt, 100.0 * cnt / tot);
         }
 		wrl->CommitOperation();
+		if (!apt_problem.empty()) DoUserAlert(apt_problem.c_str());
 		gExportTarget = wet_gateway;
 	}
 }

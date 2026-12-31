@@ -129,14 +129,17 @@ WED_Document::WED_Document(
 
 			mUndo.__StartCommand("Revert from Saved.", __FILE__, __LINE__);
 			DSF_LeftOut left_out;
-			if (WED_SceneryImport(scn_path, WED_GetWorld(this), true, left_out))
+			string apt_problem;
+			const bool imported = WED_SceneryImport(scn_path, WED_GetWorld(this), true, left_out, apt_problem);
+			if (imported)
 			{
 				mUndo.CommitCommand();
 				SetDirty();							// nothing of this is in a file of ours yet
-				WED_TellLeftOut(left_out);
 			}
             else
 				mUndo.AbortCommand();
+			if (!apt_problem.empty()) DoUserAlert(apt_problem.c_str());
+			if (imported) WED_TellLeftOut(left_out);
 			}
 		}
 	}

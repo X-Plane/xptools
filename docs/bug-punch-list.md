@@ -160,11 +160,10 @@ See [wed-entities.md](knowledge/wed-entities.md#gis-classes-and-the-child-struct
 leaves it open and the next `StartCommand` asserts.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#handles-icontrolhandles-and-wed_handletoolbase).
 
-### A click on the map marks the document as changed
-A click on the empty map commits "Change Selection" also if nothing was selected before (`drag_Sel` in `WED_HandleToolBase::HandleClickUp`). An empty commit
-is no step for Undo, but `WED_Archive` counts it, so WED asks to save when the document is closed. A click on a handle without a move does the same,
-except with the vertex and the marquee tool of the texture editor. A press that ends before the release aborts since 2026-12-28 (`AbortEdit`).
-Fix, planned for part 10 of the Qt port: abort if the selection is the same as before. With handles: `WED_VertexTool` snaps a point at a click without a move, so decide first whether that stays.
+### A click on a handle of the map marks the document as changed
+A click on a handle without a move commits an empty command (`EndEdit` in `WED_HandleToolBase::HandleClickUp`). That is no step for Undo, but `WED_Archive` counts it, so WED asks to
+save when the document is closed. The vertex and the marquee tool of the texture editor don't do it. A click that leaves the selection as it was aborts since 2026-12-31.
+Fix direction: `CloseEdit` there too. But `WED_VertexTool` snaps a point at a click without a move, so decide first whether that stays.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#handles-icontrolhandles-and-wed_handletoolbase).
 
 ### `WED_SlippyMap` leaks tile textures
@@ -230,13 +229,6 @@ Found by reading. → [wed-validation.md](knowledge/wed-validation.md)
 From source, 2026-12-29, not tried.
 - A forest of points on a terrain is exported without heights if its `.for` can't be read (`GetFor` in `WED_DSFExport.cpp`).
 - A DSF from an earlier export that is out of date but can't be deleted stays, and is forgotten (`~DSF_export_info_t`). So does an old `apt.dat` if there is no airport any more (`WriteAptFile`).
-
-### The alert about problems in an apt.dat comes while the command is open
-`WED_AptImport` (`src/WEDImportExport/WED_AptIE.cpp`) shows "There were problems during the import" itself, and all its callers have an undo
-command open then: the apt.dat import, the Gateway import, the scenery import and opening a package. From source; seen on 2026-12-26 with a real
-file (KSEA and LOWI), where nothing bad came of it. Alerts inside a command are against the
-[design rules](knowledge/wed-design-principles.md#5-errors-return-values-for-apis-asserts-only-for-programmer-errors), as timers and drawing go on meanwhile.
-Fix direction: return whether there were problems, and let the callers tell it after the commit.
 
 ### A new terrain object loses its "Elevation Mode" when it is opened again
 Seen 2026-12-29 in `WEDQtTest`: made and saved without touching that property, `earth.wed.xml` has `custom_msl="1"`. When it is opened, the value is gone (-1), and the next save leaves it out and says so.
@@ -432,7 +424,7 @@ Seen 2026-12-27 in `WEDQtTest`, KWin 6.8.4 with Xwayland: after `activateWindow(
 dialog that is in front already, and `XWinQtImpl::ShowWindow`, which calls `activateWindow()` without a condition. Not tried on a real X11 desktop. The tests ask only if the window doesn't have the focus.
 
 ### A document that closes takes WED's focus from the one in front
-`~GUI_Commander` calls `LoseFocus(1)` also if it isn't in the focus chain, which clears `mCmdFocus` of the application. The window in front then gets no
+`~GUI_Commander` calls `LoseFocus()` also if it isn't in the focus chain, which clears `mCmdFocus` of the application. The window in front then gets no
 keys and no shortcuts until it becomes active again. Seen 2026-12-27 in `quitCancelled`, where no real question opens. Users are safe today: after the
 question whether to save, or a click on the close box of the other window, the system activates the window that stays.
 
@@ -691,13 +683,14 @@ baseline first).
 See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md).
 
 ### Files without a user, to be decided (cleanup)
-None of these had a user in this repo before the port to Qt either (searched in all targets and for all platforms, 2026-12-31). The sources of RenderFarm and MeshTool aren't in it, so they weren't searched.
+But for `GUI_Clipboard`, none of these had a user in this repo before the port to Qt either (searched in all targets and for all platforms, 2026-12-31). The sources of RenderFarm and MeshTool aren't in it, so they weren't searched.
 - **Compiled into WED, called by nobody:** `WED_UIMeasurements.{h,cpp}` (`src/WEDMap/`) with its resource `ui_measurements.txt`, and
   `BWImage.{h,cpp}` with `PolyRasterUtils.h` (`src/Utils/`), which only `BWImage` includes.
+- **Only its own tests use it, since the old text fields are gone:** `GUI_Clipboard.{h,qt.cpp}` (`src/GUI/`). WED calls `GUI_InitClipboard`, which does nothing.
 - **Compiled into WED on Mac and Windows only, called by nobody:** `src/Network/` `PCSBSocketUDP.h`, `PCSBSocketUDP.lin.cpp`, `PCSBSocketUDP.win.cpp`.
 - **Pictures in every WED that no code names:** `line_ILSCriticalCenterW.png`, `line_BILSCriticalCenterW.png` (`src/WEDResources/line_types/`).
 - **Pictures that are only in the repo:** `checkbutton.png`, `pushbutton.png`, `radiobutton.png` and `handles/handle_arrowhead_lg.png`, each in a comment of `cmake/WED.cmake`.
-  Art sources: `map_tools.psd`, `map_tools_blank.png`, `map_tools2_blank.png`.
+  Art sources: `map_tools.psd`, still with the right half that `map_tools.png` had for the old toolbar, `map_tools_blank.png`, `map_tools2_blank.png`.
 - **Headers that nothing includes:** `src/Utils/` `QuadTree.h`, `RTree2.h`, `UTL_interval.h`, `douglas_peuker.h`, and `XCull.h` with `XCull_inline.h`, which only include each other;
   `src/ObjEdit/` `OE_Globals.h`, `OE_Msgs.h`.
 - **In no target:** `src/DSF/DSFLib_TestGen.cpp`, `src/DSF/dsflib_013005.zip`, `src/ObjEdit/TASKLIST`, `src/WEDResources/` `rfui.rc` and `WED_Info.plist` (`cmake/Info.plist.in` is used),
@@ -711,6 +704,14 @@ Not meant: `src/WEDNetwork/` and its `PCSBSocket` (behind `WITHNWLINK`), out-of-
 the document is closed. The code for that in the old pane (`tce/*` in the prefs) was never called, and is gone with it. After zooming, nothing brings the whole texture back but selecting
 something else or closing the document: with the panel in a larger place it stays as small as it was. A "fit" command would do.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#wedtce-where-it-really-differs-from-wedmap).
+
+### Airport > Align Airports can never be chosen
+`WED_DocumentWindow::HandleCommand` calls `WED_AlignAirports` (`src/WEDWindows/WED_GroupCommands.cpp`), but `CanHandleCommand` has no case for `wed_AlignApt`, so the item is always grey, as in the old WED. To be decided:
+turn it on, for whom, or take the item and its function away. "Upgrade Art" and "Add Pavement Edges" in the same menu are always grey too, but have no code behind them.
+
+### A new airport is called "unnamed entity"
+`WED_DoMakeNewAirport` (`src/WEDWindows/WED_GroupCommands.cpp`) writes "New Airport 1" and so on into a buffer that nobody uses, so the airport keeps its default name, as in the old WED. Fix: `apt->SetName(buf)`. To be decided, as it
+changes what users see; the number counts for the whole session, not for the package.
 
 ### Reverse and Rotate work twice if a polygon and its ring are both selected
 `IterateDoReverse` and `IterateDoRotate` (`src/WEDWindows/WED_GroupCommands.cpp`) run for each selected object, and a polygon passes them on to its rings. So Reverse then does nothing, and Rotate goes two steps.

@@ -695,7 +695,6 @@ target_include_directories(WED PRIVATE
 	src/DSF
 	src/DSFTools
 	src/GUI
-	src/GUI/mmenu
 	src/Interfaces
 	src/Obj
 	src/ObjEdit
