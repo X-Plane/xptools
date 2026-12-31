@@ -114,22 +114,15 @@ Since `fc875f39f` this path no longer calls `MakeMipmapStackFromImage`; `WriteBi
 with a null filter walks off the end.
 See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md#dds-writing-writebitmaptodds_mt).
 
-### PNG with tRNS overflows when loaded indexed
-Paletted/gray PNG + tRNS chunk loaded with `leaveIndexed = true` (used for all UI resources)
-overflows its buffer.
-See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md).
+### KTX2: only the largest mipmap is loaded
+From source, 2026-12-31. The file has the smallest level first, but `LoadTextureFromKTX2` (`TexUtils.cpp`) reads on behind the largest one, where the file ends. It should use the index of levels. Such a texture has no
+mipmaps in WED; before 2026-12-31 what lay behind the file in the memory was taken for them.
+See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md#the-direct-ddsktx2-gpu-path-has-its-own-rules).
 
 ### BMP loader ignores `dataOffset`
 V5-header BMPs (both `test/img_reading/stbarts_*.bmp`) misload: 32-bit rejected, 24-bit shifted
 by 28 px.
 See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md).
-
-### CMYK JPEG overflows the row buffer
-See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md).
-
-### DDS mip bounds check removed
-`5acc062ec` removed the check; a truncated DDS reads past the buffer.
-See [bitmap-texture-and-ddstool.md](knowledge/bitmap-texture-and-ddstool.md#the-direct-ddsktx2-gpu-path-has-its-own-rules).
 
 ### 16-bit float TIFFs fail to load
 `TIFFReadRGBAImage` rejects float samples (fixture `test/img_reading/stbarts_rgba16float_lzw.tif`).

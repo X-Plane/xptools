@@ -13298,6 +13298,114 @@ private Q_SLOTS:
 		QVERIFY2(errors > 100 && errors < 1000, qPrintable(QString::number(errors)));
 	}
 
+	static QByteArray	DDSHeader(const char * kind, quint32 width, quint32 height, quint32 mips = 1, quint32 pitch = 0)		// kind: "RGB", or four letters
+	{
+		const bool rgb = !strcmp(kind, "RGB");
+		QByteArray all = "DDS " + Packed(124u, 0x21007u, height, width, pitch, 0u, mips) + QByteArray(44, 0);
+		return all + Packed(32u, rgb ? 0x40u : 4u) + QByteArray(rgb ? "\0\0\0\0" : kind, 4) + Packed(24u, 0xFF0000u, 0xFF00u, 0xFFu, 0u) + QByteArray(20, 0);
+	}
+	static QByteArray	Jpeg(int parts, int width)						// 8 pixels high, all of one color
+	{
+		using u8 = unsigned char;
+		auto part = [](u8 marker, const QByteArray& content) { return Packed(u8(0xFF), marker, u8(0), u8(content.size() + 2)) + content; };
+		const QByteArray one_code = Packed(u8(1)) + QByteArray(16, 0);		// a table with a single value, 0, whose code is a bit
+		QByteArray frame = Packed(u8(8), u8(0), u8(8), u8(width >> 8), u8(width), u8(parts)), scan = Packed(u8(parts));
+		for (int n = 1; n <= parts; ++n)
+		{
+			frame += Packed(u8(n), u8(0x11), u8(0));
+			scan += Packed(u8(n), u8(0));
+		}
+		return QByteArray("\xFF\xD8") + part(0xDB, QByteArray(1, 0) + QByteArray(64, 1)) + part(0xC0, frame) + part(0xC4, QByteArray(1, 0) + one_code) +
+			part(0xC4, QByteArray(1, 0x10) + one_code) + part(0xDA, scan + Packed(u8(0), u8(63), u8(0))) + QByteArray((width / 8 * parts * 2 + 7) / 8, 0) + "\xFF\xD9";
+	}
+	void damagedPictures_data()
+	{
+		QTest::addColumn<QByteArray>("content");
+		QTest::addColumn<int>("size");									// width * height, 0 if it can't be read
+		auto bmp = [](int width, int height, int bytes) { return "BM" + Packed(54 + bytes, 0, 54, 40, width, height, short(1), short(24)) + QByteArray(24 + bytes, 0); };
+		QTest::newRow("bmp") << bmp(3, 2, 24) << 6;
+		QTest::newRow("bmp, cut") << bmp(3, 2, 23) << 0;
+		QTest::newRow("bmp, too large") << bmp(65537, 65536, 262144) << 0;	// so many bytes in 32 bits
+		QTest::newRow("dds") << DDSHeader("DXT1", 8, 8) + QByteArray(32, 0) << 64;
+		QTest::newRow("dds, cut") << DDSHeader("DXT1", 8, 8) + QByteArray(31, 0) << 0;
+		QTest::newRow("dds, no pixels") << DDSHeader("DXT5", 0, 8) + QByteArray(32, 0) << 0;
+		QTest::newRow("dds, too large") << DDSHeader("DXT1", 131072, 65536) + QByteArray(16, 0) << 0;		// 0 bytes in 32 bits
+		QTest::newRow("dds, larger") << DDSHeader("DXT5", 0xFFFFFFFF, 0xFFFFFFFF) + QByteArray(16, 0) << 0;
+		QTest::newRow("dds, rgb") << DDSHeader("RGB", 4, 2, 1, 12) + QByteArray(24, 0) << 8;
+		QTest::newRow("dds, rgb, cut") << DDSHeader("RGB", 4, 2, 1, 12) + QByteArray(23, 0) << 0;
+		QTest::newRow("dds, rgb, short rows") << DDSHeader("RGB", 4, 2, 1, 4) + QByteArray(24, 0) << 0;
+		QTest::newRow("dds, rgb, too large") << DDSHeader("RGB", 65536, 65536, 1, 65536 * 3) + QByteArray(24, 0) << 0;
+		QTest::newRow("jpeg") << Jpeg(3, 64) << 512;
+		QTest::newRow("jpeg, gray") << Jpeg(1, 64) << 512;
+		QTest::newRow("jpeg, cmyk") << Jpeg(4, 64) << 0;				// 4 bytes for a pixel, in rows for 3
+	}
+	void damagedPictures()												// what the file says of its size has to fit to its length
+	{
+		QFETCH(QByteArray, content);
+		QFETCH(int, size);
+		const QTemporaryDir dir;
+		QVERIFY(Write(dir.filePath("picture"), content));
+		ImageInfo info = { };
+		const int error = LoadBitmapFromAnyFile(dir.filePath("picture").toUtf8(), &info);
+		const long pixels = info.width * info.height;
+		if (!error) DestroyBitmap(&info);
+		QCOMPARE(error == 0, size > 0);
+		if (size) QCOMPARE(int(pixels), size);
+	}
+
+	void damagedTextures_data()
+	{
+		using u64 = unsigned long long;
+		QTest::addColumn<QByteArray>("content");
+		QTest::addColumn<bool>("loads");
+		const QByteArray mips(2744, 7);									// 64 x 64 pixels in blocks of 8 bytes, and all that is smaller: 2744 bytes
+		QTest::newRow("dds") << DDSHeader("DXT1", 64, 64, 7) + mips << true;
+		QTest::newRow("dds, last mipmap cut") << DDSHeader("DXT1", 64, 64, 7) + mips.chopped(1) << true;
+		QTest::newRow("dds, one mipmap") << DDSHeader("DXT1", 64, 64, 7) + mips.left(2048) << true;
+		QTest::newRow("dds, cut") << DDSHeader("DXT1", 64, 64, 7) + mips.left(2047) << false;
+		QTest::newRow("dds, no pixels") << DDSHeader("DXT1", 64, 64, 7) << false;
+		QTest::newRow("dds, any number of mipmaps") << DDSHeader("DXT1", 64, 64, 0xFFFFFFFF) + mips << true;
+		QTest::newRow("dds, narrow") << DDSHeader("DXT1", 1, 1024, 1) + QByteArray(2048, 7) << true;		// one row of blocks for 4 pixels, not for 16
+		QTest::newRow("dds, narrow, cut") << DDSHeader("DXT1", 1, 1024, 1) + QByteArray(2047, 7) << false;
+		QTest::newRow("dds, too large") << DDSHeader("DXT5", 0x80000000, 1024, 1) + mips << false;
+		QTest::newRow("dds, half a header") << DDSHeader("DX10", 64, 64, 1) << false;
+		// vkFormat, size of a type, width, height, depth, layers, faces, levels, compression, two sections, and the one level
+		auto ktx = [&](const QByteArray& notes, quint64 at, quint32 length)
+		{
+			return QByteArray("\xABKTX 20\xBB\r\n\x1A\n") + Packed(131u, 1u, 64u, 64u, 0u, 0u, 1u, 1u, 0u, 0u, 0u, 104u, length, 0ull, 0ull, u64(at), 2048ull, 2048ull) + notes + mips.left(2048);
+		};
+		const QByteArray up = Packed(18u) + QByteArray("KTXorientation\0ru", 18) + QByteArray(2, 0);
+		QTest::newRow("ktx2") << ktx(up, 104 + 24, 24) << true;
+		QTest::newRow("ktx2, cut") << ktx(up, 104 + 24, 24).chopped(1) << false;
+		QTest::newRow("ktx2, pixels elsewhere") << ktx(up, ~0ull - 100, 24) << false;
+		QTest::newRow("ktx2, notes elsewhere") << ktx(up, 104 + 24, 0x7FFFFFFF) << false;
+		QTest::newRow("ktx2, empty note") << ktx(QByteArray(24, 0), 104 + 24, 24) << true;			// WED looked at it for ever
+	}
+	void damagedTextures()												// nothing is read or changed outside of the file
+	{
+#if LOAD_DDS_DIRECT && LOAD_KTX2_DIRECT
+		QFETCH(QByteArray, content);
+		QFETCH(bool, loads);
+		TestWindow w;
+		w.SetGLContext();
+		while (glGetError() != GL_NO_ERROR) { }
+		QByteArray around(8192, 0);
+		for (qsizetype n = 0; n < around.size(); ++n) around[n] = char(n * 7 + n / 256);
+		QByteArray all = around + content + around;
+		char * start = all.data() + around.size();
+		GLuint tex;
+		glGenTextures(1, &tex);
+		int width, height;
+		const bool loaded = (content.startsWith("DDS") ? LoadTextureFromDDS : LoadTextureFromKTX2)(start, start + content.size(), tex, tex_Mipmap | tex_Linear, &width, &height);
+		const GLenum error = glGetError();
+		glDeleteTextures(1, &tex);
+		QVERIFY(all.startsWith(around) && all.endsWith(around));
+		if (loads && !loaded && !strstr((const char *) glGetString(GL_EXTENSIONS), "GL_EXT_texture_compression_s3tc")) QSKIP("no such textures here");
+		QCOMPARE(loaded, loads);
+		QCOMPARE(error, GLenum(GL_NO_ERROR));
+#endif
+	}
+
 	void dsfHeightsOfDrapedObjects()									// DSFTool guesses HEIGHTS from the pools of objects. Draped ones have no height.
 	{
 		using u8 = unsigned char; using u16 = unsigned short;

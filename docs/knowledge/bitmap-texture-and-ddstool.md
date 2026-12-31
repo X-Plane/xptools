@@ -112,17 +112,19 @@ The TIFF loader silences both the warning and error handlers but restores only t
 handler.
 
 ### The other loaders have their own gaps
+All loaders calculate sizes in 64 bits, compare them with the length of the file where it isn't compressed, and refuse a bitmap above 2 GB (TIFF: 2^31 pixels), as `ImageInfo` and its users count in `int`. A new loader must do the same: pictures come with
+other people's packages. Tests: `damagedPictures`, `damagedTextures`.
+
 - **PNG**: 16-bit is stripped to 8 (`stbarts_rgba16.png` works). Gray becomes 3 channels, gray
-  with alpha becomes 4, palette becomes 3 (4 with tRNS), unless `leaveIndexed` is set. With
-  `leaveIndexed = true`, which `GUI_GetImageResource` uses for **all** UI PNGs, a palette or gray
-  PNG that has a tRNS chunk gets expanded by libpng anyway, while `channels` stays at 1. libpng
-  then writes 4 bytes per pixel into a 1-byte-per-pixel buffer. Keep UI resource PNGs RGB, RGBA
-  or plain gray, never paletted. A 2-channel (gray+alpha, `leaveIndexed`) image has no branch in
+  with alpha becomes 4, palette becomes 3 (4 with tRNS), unless `leaveIndexed` is set, as
+  `GUI_GetImageResource` does for **all** UI PNGs. A tRNS chunk is expanded by libpng also then, so
+  `channels` comes from libpng (`png_get_channels`) after all conversions are set. Until 2026-12-31 it was
+  guessed as 1, and libpng wrote past the buffer. A 2-channel (gray+alpha, `leaveIndexed`) image has no branch in
   `LoadTextureFromImage`, which uploads it as `GL_BGR`. The loader keeps its read cursor in
   file-scope globals (`png_current_pos` and friends), so it **isn't reentrant**. Today every
   decode runs on the main thread.
-- **JPEG**: always 3 channels, with gray expanded. The row buffer is `width*3`, so a CMYK or
-  4-component JPEG overflows it [Needs Runtime]. When the setjmp error path fires after the
+- **JPEG**: always 3 channels, with gray expanded. CMYK and other 4-component files are refused (decision 356);
+  until 2026-12-31 they overflowed the row buffer. When the setjmp error path fires after the
   `malloc`, it leaks `data`.
 - **BMP** (`CreateBitmapFromFile`): only uncompressed 24-bit files with positive height. It
   reads pixels right after the 14+40-byte header and **ignores `dataOffset`**. Both
@@ -147,11 +149,10 @@ handler.
   rejected.
 - BC7 modes 0, 2 and 7 can't be flipped. Those blocks are zeroed, which draws them transparent
   black. Partitions 62 and 63 flip slightly wrong.
-- There is **no bounds check against `mem_end`** while walking the mip levels. Commit 5acc062ec
-  removed the old "not enough data for mipmaps" guard, so a truncated DDS reads past the buffer.
-- The code trusts the mip count in the file and never sets `GL_TEXTURE_MAX_LEVEL`. A DDS with a
-  partial mip chain loaded with `tex_Mipmap` would be an incomplete texture [Needs Runtime].
-  DDSTool and WED both always write the full chain down to 1×1.
+- **Sizes and offsets in the file are checked against its length** (`LoadLevels`, for both formats). The walk over the mip levels stops where the file
+  ends; if not even the largest level is complete, the file is refused. `GL_TEXTURE_MAX_LEVEL` is set to the last level that was there, so a partial chain is a complete texture.
+  `BCx_y_flip` works in the buffer with whole blocks: levels narrower or lower than 4 pixels have one.
+- **Of a KTX2 with mipmaps only the largest level is loaded:** the file has the smallest level first, and WED reads on behind the largest one instead of using the index of levels. On [the punch list](../bug-punch-list.md).
 - Which formats load depends on GL extensions detected once, in the first context
   (`init_gl_info`): DXT needs `GL_ARB_texture_compression`, BC4/5 need `..._rgtc`, BC7 needs
   `..._bptc`.

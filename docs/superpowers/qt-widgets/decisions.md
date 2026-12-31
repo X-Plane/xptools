@@ -2298,3 +2298,9 @@ Decision 210 adds the file that WED may not replace.
 - **Links:** if `Earth nav data` or the folder in it is a symlink, nothing in it is deleted, as it can lead out of the package. On Windows this sees symlinks, not junctions.
 - **Cost:** who has linked these folders on purpose keeps old DSFs there. So does a document that WED on Windows saved before 2.7, as its names have backslashes.
 - **Reverse:** `DSF_export_info_t` in `WED_OrthoExport.cpp`.
+
+## 356. A CMYK JPEG isn't loaded (2026-12-31, part 9)
+
+- **Question:** JPEGs with four colours wrote past a buffer. Refuse or convert them?
+- **Choice:** refuse, as any other picture that WED can't read. libjpeg doesn't convert them to RGB, and programs disagree whether the values are inverted.
+- **Reverse:** `read_jpeg` in `BitmapUtils.cpp`.

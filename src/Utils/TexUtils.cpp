@@ -305,12 +305,13 @@ struct DXT5Block {
 
 inline void swap_12bit_idx(uint8_t * a)
 {
-	uint64_t src = *(uint64_t *) a;
-	uint64_t dst = src & 0xFFFF'0000'0000'0000ull;
+	uint64_t src = 0;
+	memcpy(&src, a, 6);								// what follows can be outside of the file
+	uint64_t dst;
 
-	dst |= (src & 0xFFFull) << 36 | (src & 0xFFF000ull) << 12 | (src & 0xFFF000000ull) >> 12 | (src & 0xFFF000000000ull) >>36;
+	dst = (src & 0xFFFull) << 36 | (src & 0xFFF000ull) << 12 | (src & 0xFFF000000ull) >> 12 | (src & 0xFFF000000000ull) >>36;
 
-	*(uint64_t *) a = dst;
+	memcpy(a, &dst, 6);
 }
 
 // ****** swapping of BC7 format color endpoints ******
@@ -660,10 +661,11 @@ static uint8_t bc7_part_equiv[64] = {
 
 static void swap_bc7m1_idx(char * a, int part)
 {
-	uint64_t src = *(uint64_t *) (a+10);
+	uint64_t src = 0;
+	memcpy(&src, a+10, 6);      // what follows can be outside of the file
 	uint64_t dst, tmp;
 	
-	int64_t lsb = src & 0xFFFF'0000'0000'0003; // those bits aren't part of our index table at all, save it for restoration later
+	int64_t lsb = src & 3;      // those bits aren't part of our index table at all, save it for restoration later
 	
 	tmp = src & 0x0F;           // The first idx has an implicit zero - its omitted and the LSBs of that idx in the table are shifted up.
 	src &= ~0x0Full;            // Undo that by inserting the implicit 0 where it belongs, so all idx can be swapped in a regular fashion
@@ -702,7 +704,7 @@ static void swap_bc7m1_idx(char * a, int part)
 	dst |= tmp << 1;
 	
  	dst |= lsb;                  // restore the LSB to whatever it was before - now that we have shifted to omit the implicit MSBs again
-	*(uint64_t *) (a+10) = dst;
+	memcpy(a+10, &dst, 6);
 	
 	if(swapset) swap_bc7m1_sets(a);
 	swap_bc7m1_endpts(a, swap_seg1, swap_seg2);
@@ -877,13 +879,16 @@ static void swap_blocks(char *a, GLint type)
 	}
 }
 
+// Each row and each column of blocks is a whole one, also for less than 4 pixels
+static size_t blocks(int pix) { return ((size_t) pix + 3) / 4; }
+
 // in-place lossless vertical flip of a single mipmap level for BC 1/2/3/4/5/7 compressed textures
 
 static void BCx_y_flip(GLenum glformat, int dds_blocksize, char * data, int width_pix, int height_pix)
 {
-	int data_len = max(1 , (width_pix * height_pix) / 16) *  dds_blocksize;
-	int blocks_per_line = max(1, width_pix / 4);
+	int blocks_per_line = blocks(width_pix);
 	int line_len = blocks_per_line * dds_blocksize;
+	int data_len = blocks(height_pix) * line_len;
 	int swap_count = height_pix / 4 / 2;
 	char * dds_line1 = data;
 	char * dds_line2 = data + data_len - line_len;
@@ -904,6 +909,33 @@ static void BCx_y_flip(GLenum glformat, int dds_blocksize, char * data, int widt
 		}
 		dds_line2 -= 2 * line_len;
 	}
+}
+
+// Uploads the mipmaps that are in the file, from the largest one on. False if not even that is there.
+static bool LoadLevels(char * data, const char * mem_end, int mips, int x, int y, GLenum glformat, int dds_blocksize, bool flip_y, int in_tex_num)
+{
+	int level = 0;
+	while (level < mips && x > 0 && y > 0)
+	{
+		const size_t data_len = blocks(x) * blocks(y) * dds_blocksize;
+		if (data_len > mem_end - data) break;
+		if (level == 0) glBindTexture(GL_TEXTURE_2D, in_tex_num);
+
+		// lossless flip image in Y-direction to match orientation of all other textures in XPtools/X-plane
+		// to match old MSFT DIB convention (0,0) == left bottom, but DDS / DXT starts at left top.
+		if (flip_y)
+			BCx_y_flip(glformat, dds_blocksize, data, x, y);
+
+		glCompressedTexImage2D(GL_TEXTURE_2D, level, glformat, x, y, 0, data_len, data); CHECK_GL_ERR
+		++level;
+		if (x == 1 && y == 1) break;
+
+		x = max(1, x >> 1);
+		y = max(1, y >> 1);
+		data += data_len;
+	}
+	if (level > 0) glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, level - 1);		// else a texture without its smallest mipmaps isn't drawn
+	return level > 0;
 }
 
 #if UNIT_TEST
@@ -964,6 +996,7 @@ bool	LoadTextureFromDDS(
 		}
 	else  if (gl_info.has_bptc && strncmp(desc->ddpfPixelFormat.dwFourCC, "DX10", 4) == 0)  // This format is NOT understood by X-Plane for now !!!
 		{
+			if (mem_end - data < sizeof(TEX_dds_dx10)) return false;
 			const TEX_dds_dx10 * dx10hdr = (const TEX_dds_dx10 *) (mem_start + sizeof(*desc));
 			data += sizeof(TEX_dds_dx10);
 			
@@ -990,7 +1023,7 @@ bool	LoadTextureFromDDS(
 
 	int mips = 1;
 	if(inFlags & tex_Mipmap && (SWAP32(desc->dwFlags)) & DDSD_MIPMAPCOUNT)
-		mips = SWAP32(desc->dwMipMapCount);
+		mips = min(max(SWAP32(desc->dwMipMapCount), 1u), 32u);
 
 	int x = SWAP32(desc->dwWidth);
 	int y = SWAP32(desc->dwHeight);
@@ -999,21 +1032,7 @@ bool	LoadTextureFromDDS(
 
 	if ((mips && y != NextPowerOf2(y)) || y % 8 != 0) return false;  // flipping code can only handle certain heights
 
-	glBindTexture(GL_TEXTURE_2D, in_tex_num);
-
-	for (int level = 0; level < mips; ++level)
-	{
-		// lossless flip image in Y-direction to match orientation of all other textures in XPtools/X-plane
-		// to match old MSFT DIB convention (0,0) == left bottom, but DDS / DXT starts at left top.
-		BCx_y_flip(glformat, dds_blocksize, data, x, y);
-
-		int data_len = max(1 , (x * y) / 16) *  dds_blocksize;
-		glCompressedTexImage2D( GL_TEXTURE_2D, level, glformat, x, y, 0, data_len, data); CHECK_GL_ERR
-
-		x = max(1, x >> 1);
-		y = max(1, y >> 1);
-		data += data_len;
-	}
+	if (!LoadLevels(data, mem_end, mips, x, y, glformat, dds_blocksize, true, in_tex_num)) return false;
 
 	if (inFlags & tex_Linear)
 	{
@@ -1151,53 +1170,43 @@ bool	LoadTextureFromKTX2(
 
 	int mips = 1;
 	if (inFlags & tex_Mipmap)
-		mips = SWAP32(desc->levelCount);
+		mips = min(max(SWAP32(desc->levelCount), 1u), 32u);
 
 	int x = SWAP32(desc->pixelWidth);
 	int y = SWAP32(desc->pixelHeight);
 	if (outWidth) *outWidth = x;
 	if (outHeight) *outHeight = y;
 
+	const uint64_t file_len = mem_end - mem_start;
+	if (SWAP64(desc->level1_byteOffset) > file_len || (uint64_t) SWAP32(desc->kvdByteOffset) + SWAP32(desc->kvdByteLength) > file_len) return false;
 	char* data = mem_start + SWAP64(desc->level1_byteOffset);
 
 	bool flip_y = true;
-	char* kvd = mem_start + SWAP32(desc->kvdByteOffset);
-	char* kvd_end = kvd + SWAP32(desc->kvdByteLength);
+	const char* kvd = mem_start + SWAP32(desc->kvdByteOffset);
+	uint64_t kvd_left = SWAP32(desc->kvdByteLength);
 
-	while(kvd < kvd_end)
+	while(kvd_left > 4)		// each has its length, then the name and the value, and fills up to 4 bytes
 	{
-		char* tag_name = kvd + 4;
-		char* tag_value = tag_name + strlen(tag_name) + 1;
-
-		if (strcmp("KTXorientation", tag_name) == 0)
+		uint32_t len;
+		memcpy(&len, kvd, 4);
+		len = SWAP32(len);
+		if (len > kvd_left - 4) break;
+		const string tag(kvd + 4, len);
+		if (strcmp("KTXorientation", tag.c_str()) == 0)
 		{
-			if (strcmp("ru", tag_value) == 0)
-				flip_y = false;
+			flip_y = tag.compare(14, 3, "\0ru", 3) != 0;
 			break;
 		}
-		kvd += *(unsigned int*) kvd;
+		const uint64_t step = min<uint64_t>(kvd_left, 4 + (((uint64_t) len + 3) & ~3ull));
+		kvd += step;
+		kvd_left -= step;
 	}
 
 	if (flip_y) 
 		if ((mips > 1 && y != NextPowerOf2(y)) || y % 8 != 0)
 			return false;  // flipping code can only handle certain heights
 
-	glBindTexture(GL_TEXTURE_2D, in_tex_num);
-
-	for (int level = 0; level < mips; ++level)
-	{
-		// lossless flip image in Y-direction to match orientation of all other textures in XPtools/X-plane
-		// to match old MSFT DIB convention (0,0) == left bottom, but DDS / DXT starts at left top.
-		if (flip_y)
-			BCx_y_flip(glformat, dds_blocksize, data, x, y);
-
-		int data_len = max(1, (x * y) / 16) * dds_blocksize;
-		glCompressedTexImage2D(GL_TEXTURE_2D, level, glformat, x, y, 0, data_len, data); CHECK_GL_ERR
-
-		x = max(1, x >> 1);
-		y = max(1, y >> 1);
-		data += data_len;
-	}
+	if (!LoadLevels(data, mem_end, mips, x, y, glformat, dds_blocksize, flip_y, in_tex_num)) return false;
 
 	if (inFlags & tex_Linear)
 	{
