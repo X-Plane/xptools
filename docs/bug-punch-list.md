@@ -637,6 +637,17 @@ different file, which is a nuisance in version control. The cause inside `ZoomSh
 A view of about the whole world changes a lot, for another reason: see "A view of the whole world doubles its width".
 Priority not set; filed low.
 
+### "Show Map Area in Preview Window" shows nothing while that window is closed
+The command is always enabled, but it only moves the camera of the 3D preview (`wed_ShowMapAreaInPreviewWindow` in `WED_DocumentWindow::HandleCommand`). With the window closed nothing visible happens.
+Seen on Linux, 2026-12-31, and the same before the port to Qt. Fix direction: show the window too, as its name promises, or disable the command while it is closed.
+See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md).
+
+### Polygons are drawn over the text of the map tiles
+"0/6 Tiles 0 errs" and the credit of OpenStreetMap at the bottom of the map disappear behind forests and other filled polygons. `WED_SlippyMap::DrawVisualization` draws them together with the tiles,
+and the layers with the polygons come after it. Seen on Linux, 2026-12-31, and the same before the port to Qt. The credit should always be readable, as the tiles' license asks for it.
+Fix direction: draw both texts after all layers, as `WED_Map` does with the scale and the coordinates.
+See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#layers-caps-and-draw-order).
+
 ### Wayland: Restore Frames right after a resize can leave the preview a little too high or low
 Seen in a random test with two panels, Linux, headless KWin, 2026-12-25: 1 of 70 restores in each of two runs, 5 and 18 pixels off, each about 0.1 s after the
 window got a new size. Not on X11 (70 restores). Restore Frames once more gives the right height. Likely cause: the compositor's answer to the new size comes after the restore, and Qt then

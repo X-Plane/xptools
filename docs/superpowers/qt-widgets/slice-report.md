@@ -622,6 +622,14 @@ moderator mode, where a click in the tree changes map and tab together; the syst
 
 ### Part 10: the map frame (done)
 
+| Before | After, light |
+|---|---|
+| ![before](map-frame-before.png) | ![after, light](map-frame-light.png) |
+
+Dark: ![after, dark](map-frame-dark.png)
+
+(A made-up airport in a window of 1366 x 740 without its title. The selected tool is Runway. In the narrower map the same area is drawn smaller, below the size from which the runway shows its lights.)
+
 The map is alone in its OpenGL area. Its tools are a grid of `QToolButton`s at its left, the options of the current tool a `QToolBar` across the window, and four buttons on the map tilt it. WED's own tables, text fields, scrollbars,
 buttons, the text engine OGLE and the cell editors are deleted. Decisions 340, 345, 346, 370 to 380, 390 to 394, 430 to 438. How it works: [wed-map-and-tce.md](../../knowledge/wed-map-and-tce.md#widgets-round-the-map-wed_mapframe),
 [gui-framework.md](../../knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
@@ -642,7 +650,7 @@ The sanitizers had one report, on both systems, in a check of damaged DDS files 
 
 **By eye,** beside the WED from before the port, with X-Plane's real library and a real airport, on virtual displays: the start window; a new package zoomed out to the world, moved, and close up; an empty document; an airport
 opened, selected, with nothing selected, closed and opened again; two documents; a window of 300 x 200, 1024, 1366, 1750 and 1920; each of the 29 tools with its options; six tools in the middle of a shape; a taxiway, runway, facade and ramp start made with changed options; the library with nothing, an object, a facade and a folder selected;
-each mode of the map; the 3D preview window; lists, sets and the second row of the options. Light and dark, at scale 1 and 2, on Wayland, and part of it on X11. No fault of the map frame was found. One was found before this check: the grey beside the world had gone with the old toolbar (0f47b50b4).
+each mode of the map; the 3D preview window; lists, sets, the sign editor, tool tips and the second row of the options; the tilt buttons on white, gray and a photo; the wheel over the map, which zooms round the pointer, and back to exactly the same view. Light and dark, at scale 1 and 2, on Wayland, and part of it on X11. No fault of the map frame was found. The pictures were made again after the last repairs (401): but for the current tool and the tilt buttons nothing had changed. One fault was found before this check: the grey beside the world had gone with the old toolbar (0f47b50b4).
 
 **The width of the map,** in pixels:
 
@@ -663,21 +671,21 @@ each mode of the map; the 3D preview window; lists, sets and the second row of t
 
 **Worse than before the port,** the most noticeable first:
 1. The map is narrower: 998 pixels instead of 1285 in a window of 1920, and about half of the old width in one of 1024, until a panel is closed or made smaller.
-2. The current tool has only a faint frame, where it was blue (about to change).
+2. The blue mark of the current tool is smaller than before: as large as its picture, not as the button.
 3. A letter picks a tool only while the map has the keyboard; after a click in a panel it needs Escape or a click on the map first.
 4. In a window of 1024 the last options of Runway (Appch, TDZL, REIL) and of Taxi Routes (Name, Slop) are behind ">>".
 5. The map has no scrollbar.
 6. The pictures of the tools are smaller.
 7. Departure, Arrival, ILS, Equipment Type and the exclusions are small buttons with "None" on them and no arrow, so it isn't plain that they open a list.
 8. The button for the text of a sign is tiny.
-9. The tilt buttons are hard to see on a white map in light mode (may change), and in a narrow map they cover the end of the airport's name; there the scale also runs into the credit of OpenStreetMap.
+9. On a white map in light mode only a thin frame sets the tilt buttons apart, where they were gray; their arrows are easy to read. In a narrow map they cover the end of the airport's name; there the scale also runs into the credit of OpenStreetMap.
 10. The panels begin 34 pixels lower, and the rows of the properties are higher, so fewer fit.
 11. In a very low window a tool that was picked by its letter can be out of view.
 12. The user's layout of the panels is reset once.
 13. Agents can't open the lists of the options with the MCP server's mouse; they set options with `set_tool`.
 
 **Other than planned:**
-- The current tool looks like any pressed button, not blue (375; about to change). Icons and arrows don't grow with the text (376).
+- The current tool was to look like any pressed button (375). On the Mac that couldn't be seen while its window wasn't active, so it has the colors of a selection now (401). Icons and arrows don't grow with the text (376).
 - Escape is a key that nobody took, not a shortcut for each panel (378), so no editor had to be changed.
 - An option that is typed while a document without changes closes isn't stored (393).
 - Screenshots of the map don't show the tools (390).
@@ -689,7 +697,7 @@ each mode of the map; the 3D preview window; lists, sets and the second row of t
 - `XWin`: `TrackPopupCommands`, `TrackPopupModel`, `StartDrag`, `TrackDragClick`, `SetCursorShape`, once those of `GUI_Window` are gone.
 - `GUI_Commander`: `AcceptLoseFocus` and `AcceptFocusChain`, which nobody overrides with anything.
 - Others: `GUI_GetTextFromClipboard`, `GUI_SetTextToClipboard`, `GUI_DrawCentered` with `GUI_PositionRect`, `GUI_GetFontSize`, `GUI_Rescale_S`, `GUI_Rescale_T`, `UTF8_align`, `UTF8_prev`, `WED_MapZoomerNew::PixelToLLv`, and the include folder `src/GUI/mmenu` in `cmake/WED.cmake`, which doesn't exist.
-- To ask the maintainer: the right half of `map_tools.png`, which only the old toolbar used.
+- The right half of `map_tools.png`, which only the old toolbar used, with `map_tools_blank.png` and `map_tools2_blank.png`.
 - `GUI_Pane` and `GUI_Window` themselves stay, for the map, the texture editor and the 3D preview (438).
 
 **To check on Windows and on a Mac:** the list at the end of [the plan](../plans/2026-12-25-qt-part10-map-frame.md). The Mac's part of it was partly done by hand on 2026-12-31. Still open: a Mac with AMD graphics, where the map stayed blank without a scrollbar in 2019, an old graphics driver on Windows, two screens with different scale, and a screen reader.
@@ -728,7 +736,7 @@ and the action behind a button; reading and checking the stored layout; Restore 
 | `OldSplit` | older versions read those two prefs | when the maintainer decides so |
 | `WED_EditView`: applies to all, holds back Qt while a question is open, repeats a lost release | Qt saves at Return from the event loop, and WED's writes can ask | no |
 | `WED_PopupEditor`, `WED_SignWidget` | an editor of Qt has the size of its cell; no widget of Qt edits signs | no |
-| `OptionsBar`: the row behind ">>" stays open while the keyboard is in the bar (377) | Qt closes it when the mouse leaves, and what is typed on would go to the map | if Qt fixes it |
+| `OptionsBar`: the row behind ">>" stays open while the keyboard is in the bar (377), and closes without an animation | Qt closes it when the mouse leaves, and what is typed on would go to the map; on the Mac it can miss that the mouse has left; and options that come during the animation stay hidden | if Qt fixes all three |
 | `ToolIcon` | the only pictures of the tools are light on dark (431) | with new icons |
 | `ChoiceBox`: when a list opens | a box in a table opens only at a second click in Qt | when one accepts that |
 | `LibraryModel` lists a folder when it is opened; one picture for up to four icons | speed; a cell of Qt has one icon | stays |
