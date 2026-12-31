@@ -95,8 +95,6 @@
 #include "GUI_Messages.h"
 #include "GUI_PixelScale.h"
 #include "GUI_QtFocus.qt.h"
-#include "GUI_Table.h"
-#include "GUI_TextTable.h"
 #include "GUI_Window.h"
 #include "PlatformUtils.h"
 #include "WED_AptIE.h"
@@ -312,60 +310,6 @@ public:
 	}
 	int		scrolls = 0;
 	QPoint	scroll_at;
-};
-
-class TestCells : public GUI_TextTableProvider {
-public:
-	int		doubles = 0;
-	int		DoubleClickCell(int, int) override			{ ++doubles; return 1; }
-
-	void	GetCellContent(int, int, GUI_CellContent& c) override	{ c.content_type = gui_Cell_None; c.can_delete = c.can_disclose = c.can_select = c.can_drag = c.can_edit = 0; c.indent_level = 0; }
-	void	GetEnumDictionary(int, int, GUI_EnumDictionary&) override { }
-	void	AcceptEdit(int, int, const GUI_CellContent&, int) override { }
-	void	ToggleDisclose(int, int) override { }
-	void	DoDeleteCell(int, int) override { }
-	void	DoDrag(GUI_Pane *, int, int, int, int[4]) override { }
-	void	SelectionStart(int) override { }
-	int		SelectGetExtent(int&, int&, int&, int&) override { return 0; }
-	int		SelectGetLimits(int&, int&, int&, int&) override { return 0; }
-	void	SelectRange(int, int, int, int, int) override { }
-	void	SelectionEnd(void) override { }
-	int		SelectDisclose(int, int) override { return 0; }
-	int		TabAdvance(int&, int&, int, GUI_CellContent&) override { return 0; }
-	void	GetLegalDropOperations(int&, int&, int&) override { }
-	GUI_DragOperation	CanDropIntoCell(int, int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation, int&, int&) override { return gui_Drag_None; }
-	GUI_DragOperation	CanDropBetweenColumns(int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation) override { return gui_Drag_None; }
-	GUI_DragOperation	CanDropBetweenRows(int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation) override { return gui_Drag_None; }
-	GUI_DragOperation	DoDropIntoCell(int, int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation) override { return gui_Drag_None; }
-	GUI_DragOperation	DoDropBetweenColumns(int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation) override { return gui_Drag_None; }
-	GUI_DragOperation	DoDropBetweenRows(int, GUI_DragData *, GUI_DragOperation, GUI_DragOperation) override { return gui_Drag_None; }
-};
-
-class SquareCells : public GUI_TableGeometry {
-public:
-	int		GetColCount(void) override			{ return 4; }
-	int		GetRowCount(void) override			{ return 3; }
-	int		GetCellLeft(int n) override			{ return n * 100; }
-	int		GetCellRight(int n) override		{ return n * 100 + 100; }
-	int		GetCellWidth(int) override			{ return 100; }
-	int		GetCellBottom(int n) override		{ return n * 100; }
-	int		GetCellTop(int n) override			{ return n * 100 + 100; }
-	int		GetCellHeight(int) override			{ return 100; }
-	int		ColForX(int x) override				{ return x / 100; }
-	int		RowForY(int y) override				{ return y / 100; }
-	bool	CanSetCellWidth(void) const override	{ return false; }
-	bool	CanSetCellHeight(void) const override	{ return false; }
-	void	SetCellWidth(int, int) override		{ }
-	void	SetCellHeight(int, int) override	{ }
-};
-
-// Ten rows, of which one is selected
-class RowCells : public TestCells {
-public:
-	int		row = 5;
-	int		SelectGetExtent(int& x1, int& y1, int& x2, int& y2) override { x1 = x2 = 0; y1 = y2 = row; return 1; }
-	int		SelectGetLimits(int& x1, int& y1, int& x2, int& y2) override { x1 = x2 = y1 = 0; y2 = 9; return 1; }
-	void	SelectRange(int, int y1, int, int, int) override { row = y1; }
 };
 
 // In a dialog with a WED_SearchTable
@@ -709,62 +653,6 @@ private Q_SLOTS:
 		QCOMPARE(p.at(449, 349), QColor(255, 0, 0));
 	}
 
-	void endOpenEditsWhileTablesGo()
-	{
-		struct Cells : public TestCells {
-			void	GetCellContent(int x, int y, GUI_CellContent& c) override
-			{
-				TestCells::GetCellContent(x, y, c);
-				c.content_type = gui_Cell_EditText;
-				c.is_selected = c.is_disclosed = c.string_is_resource = 0;
-				c.can_edit = 1;
-				c.text_val = "old";
-			}
-			void	AcceptEdit(int, int, const GUI_CellContent& c, int) override
-			{
-				log << QString::fromStdString(c.text_val);
-				if (on_edit) on_edit();
-			}
-			QStringList				log;
-			std::function<void()>	on_edit;
-		} cells;
-		TestWindow w;
-		SquareCells squares;
-		// The table with the edit has the lowest address, so it comes first and the others are gone by their turn
-		vector<std::unique_ptr<GUI_TextTable> > others;
-		for (int n = 0; n < 20; ++n) others.emplace_back(new GUI_TextTable(&w, 0, 0));
-		std::sort(others.begin(), others.end(), [](auto& a, auto& b) { return std::less<GUI_TextTable *>()(b.get(), a.get()); });
-		std::unique_ptr<GUI_TextTable> first = std::move(others.back());
-		others.pop_back();
-		GUI_TextTable& text = *first;
-		GUI_Table * table = new GUI_Table(0);				// the window deletes it
-		table->SetGeometry(&squares);
-		table->SetContent(&text);
-		text.SetProvider(&cells);
-		text.SetGeometry(&squares);
-		text.SetParentTable(table);
-		table->SetBounds(0, 0, 400, 300);
-		table->SetParent(&w);
-		table->Show();
-		QVERIFY(QTest::qWaitForWindowExposed(w.mImpl->windowHandle()));
-		QTRY_VERIFY(w.mImpl->ready);
-		QTest::mouseClick(w.mImpl->windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
-		w.KeyPressed('n', GUI_VK_N, gui_DownFlag, 0);
-		QCOMPARE(cells.log, QStringList());
-		vector<vector<char> > junk;
-		cells.on_edit = [&]
-		{
-			others.clear();
-			for (int n = 0; n < 100; ++n) junk.emplace_back(sizeof(GUI_TextTable), 1);		// where they were, so that using one crashes
-			GUI_TextTable::EndOpenEdits();					// as when an alert in here moves the focus
-			for (int n = 0; n < 5; ++n) others.emplace_back(new GUI_TextTable(&w, 0, 0));
-		};
-		GUI_TextTable::EndOpenEdits();
-		QCOMPARE(cells.log, QStringList("n"));
-		GUI_TextTable::EndOpenEdits();
-		QCOMPARE(cells.log, QStringList("n"));
-	}
-
 	void fontMetricsUnchanged()
 	{
 		const string text = "WorldEditor 123.45 \xC3\xBC";
@@ -904,91 +792,6 @@ private Q_SLOTS:
 		QCoreApplication::sendEvent(qApp, &quit);
 		QCOMPARE(static_cast<TestApp *>(gApplication)->log, QStringList("can quit?"));
 		QVERIFY(!quit.isAccepted());
-	}
-
-	// The user would go on with another object, and Delete it for example
-	void refusedArrowKeepsTheSelection()
-	{
-		static const GUI_MenuItem_t select_menu[] = {
-			{ "Children",	GUI_KEY_DOWN,	gui_ControlFlag,	0,	cmd_Children },
-			{ NULL,			0,				0,					0,	0 } };
-		gApplication->CreateMenu("Select", select_menu, gApplication->GetMenuBar(), 1);
-		CommandWindow w;
-		QTRY_COMPARE(QApplication::activeWindow(), w.mImpl);
-		QTRY_VERIFY(w.mImpl->ready);		// or it gets no keys
-		RowCells cells;
-		GUI_TextTable table(&w, 10, 0);
-		table.SetProvider(&cells);
-		table.TakeFocus();
-		w.Type(Qt::Key_Down, Qt::NoModifier);
-		QCOMPARE(cells.row, 4);
-		w.Type(Qt::Key_Down);
-		QCOMPARE(cells.row, 4);
-		QVERIFY(!XWin::IsKeyDown(GUI_VK_DOWN));
-		w.Type(Qt::Key_Down, Qt::NoModifier);
-		QCOMPARE(cells.row, 3);
-		QCOMPARE(w.log, QStringList());
-	}
-
-	// Qt decides, by the times of the events and the settings of the system. Tables also want both clicks in the same cell.
-	void doubleClickInTable()
-	{
-		TestWindow w;
-		QVERIFY(QTest::qWaitForWindowExposed(w.mImpl->windowHandle()));
-		QTRY_VERIFY(w.mImpl->ready);
-		SquareCells geometry;
-		TestCells cells;
-		GUI_TextTable text(&w, 10, 0);
-		text.SetProvider(&cells);
-		struct Table : GUI_Table {								// its pictures can't be loaded here
-			Table() : GUI_Table(0) { }
-			void Draw(GUI_GraphState *) override { }
-		} table;
-		table.SetGeometry(&geometry);
-		table.SetContent(&text);
-		text.SetParentTable(&table);
-		table.SetParent(&w);
-		table.SetBounds(0, 0, 400, 300);
-		table.Show();
-
-		QWindow * win = w.mImpl->windowHandle();
-		// Not QTest::mouseClick, which runs the event loop after each: a move of the real mouse that comes in there makes Qt forget the first click (processMouseEvent),
-		// and under load the system can tell late that the window has come up under it
-		auto click = [&](QPoint p, int delay)
-		{
-			for (bool down : { true, false })
-				qt_handleMouseEvent(win, p, win->mapToGlobal(p), down ? Qt::LeftButton : Qt::NoButton, Qt::LeftButton, down ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease, Qt::NoModifier, QTest::lastMouseTimestamp += max(delay, 1));
-			if (delay < 0) QTest::lastMouseTimestamp += 2 * QApplication::doubleClickInterval();
-		};
-		auto doubles = [&] { int n = cells.doubles; cells.doubles = 0; return n; };
-		const QPoint in(150, 150), slow_in(250, 150);			// the middle of a cell of 100 x 100
-
-		click(in, 10); click(in, 10);
-		QCOMPARE(doubles(), 1);
-		click(slow_in, -1); click(slow_in, -1);					// quick here, but not by the times of the events
-		QCOMPARE(doubles(), 0);
-		click(in, 10); click(in, 10); click(in, 10);			// press, double, press
-		QCOMPARE(doubles(), 1);
-		click(slow_in, -1);
-		const QPoint left(198, 150), right(201, 150);			// two cells, for Qt a double-click
-		click(left, 10); click(right, 10);
-		QCOMPARE(doubles(), 0);
-		click(slow_in, -1);
-		QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, in, 10);		// a drag that comes back
-		QTest::mouseMove(win, in + QPoint(30, 0));
-		QTest::mouseMove(win, in);
-		QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, in, 10);
-		click(in, 10);
-		QCOMPARE(doubles(), 0);
-
-		// The clicks of the MCP server don't pass through Qt
-		auto synth = [&](int x, int y) { w.SynthMouse(GUI_Window::synth_down, x, y, 0); w.SynthMouse(GUI_Window::synth_up, x, y, 0); };
-		synth(150, 150); synth(151, 151);
-		QCOMPARE(doubles(), 1);
-		synth(250, 150); QTest::qWait(QApplication::doubleClickInterval() + 50); synth(250, 150);
-		QCOMPARE(doubles(), 0);
-		synth(150, 150); synth(150, 160);
-		QCOMPARE(doubles(), 0);
 	}
 
 	void zoomPanesIgnoreHorizontalWheel()

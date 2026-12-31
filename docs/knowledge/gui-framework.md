@@ -1,10 +1,10 @@
-# GUI Framework (GUI / UI / OGLE)
+# GUI Framework (GUI / UI)
 
-> Source: `src/GUI/`, `src/UI/` (XWin platform layer), `src/OGLE/` (text-edit engine)
+> Source: `src/GUI/`, `src/UI/` (XWin platform layer)
 
-WED's widget toolkit: a pane tree drawn with immediate-mode OpenGL on top of a thin
+WED's own toolkit: a pane tree drawn with immediate-mode OpenGL on top of a thin
 window layer (`XWin` / `XWinGL`), which is Qt 6 on all three systems (files `*.qt.cpp`, `*.qt.h`). Qt headers stay out of `XWin.h`,
-`XWinGL.h` and every `GUI_*.h`. Up to December 2026 that layer was Cocoa, Win32 and FLTK. Only WED links the `GUI_*` classes. Everything else that shows up in `cmake/*.cmake`
+`XWinGL.h` and every `GUI_*.h`. Up to December 2026 that layer was Cocoa, Win32 and FLTK, and WED drew its tables, text fields, scrollbars and buttons itself. All controls are Qt widgets now: panes are only the map, the 3D preview and the texture editor. Only WED links the `GUI_*` classes. Everything else that shows up in `cmake/*.cmake`
 takes a small slice (see [Who Uses What](#who-uses-what)).
 
 ## Things That Will Bite You
@@ -13,9 +13,7 @@ takes a small slice (see [Who Uses What](#who-uses-what)).
 
 - **Pane tree** (`GUI_Pane::mParent/mChildren`). This one owns. `~GUI_Pane` detaches from the
   parent and deletes every child. It first sets each child's `mParent = NULL`, so a child's
-  destructor can't `Refresh()` or walk up any more. Content/geometry/provider "behavior"
-  objects plugged into panes (`GUI_TableGeometry`, `GUI_TextTableProvider`,
-  `GUI_ScrollerPaneContent`, …) are **never** deleted by the pane.
+  destructor can't `Refresh()` or walk up any more.
 - **Commander tree** (`GUI_Commander::mCmdParent/mCmdChildren`). This is keyboard and command
   focus, and it is a **separate tree from the pane tree**. The predecessor doc called it
   "routing along the pane chain", which is wrong. It owns nothing. `~GUI_Commander` just
@@ -113,8 +111,7 @@ import dialog" case in the comment, and it's handled.
   The membership check reads `this->mListeners`.
 - Listener order is `set<GUI_Listener*>` order, which is heap-address order. It's effectively
   random. Never rely on one listener being notified before another.
-- Message IDs are bare `intptr_t`. GUI's own messages are in `GUI_Messages.h`, and apps start at
-  `GUI_APP_MESSAGES` (2000).
+- Message IDs are bare `intptr_t`. GUI has none of its own any more; WED's start at `GUI_APP_MESSAGES` (2000, `GUI_Messages.h`).
 
 ### Focus side effects
 
@@ -126,38 +123,8 @@ import dialog" case in the comment, and it's handled.
   probably a bad idea". Any window you create, even hidden, becomes the app's key and command
   target until another window's `Activate` re-chains focus. Nothing tells a window that it isn't active
   any more, so focus stays with the last active one.
-- `FocusChain` moves focus **without** calling `AcceptLoseFocus` on the old holder.
-  `GUI_TextField` starts its caret-blink timer in `AcceptTakeFocus` and stops it in
-  `AcceptLoseFocus`, so it can keep blinking after focus has left. `AcceptTakeFocus` is also a *query* that
+- `FocusChain` moves focus **without** calling `AcceptLoseFocus` on the old holder. `AcceptTakeFocus` is also a *query* that
   `LoseFocus` calls on each parent in turn. Side effects in it run more often than you'd think.
-
-### Table editing lifetime (`GUI_Table` / `GUI_TextTable`)
-
-- When a text edit begins, `GUI_TextTable::CreateEdit` creates a `GUI_TextField` as a child of
-  the table and calls `mParent->TrapFocus()`. That adds the table to the **window root's
-  `mTrap` set** (raw pointers). On every later mouse-down, the root first calls
-  `TrapNotify` on trapped panes, **before** normal dispatch. `GUI_Table::TrapNotify` commits the
-  edit (`KillEditing(true)` → `AcceptEdit` → an undoable model change) if the click is outside
-  the table. So clicking elsewhere commits the edit before the clicked widget sees the click.
-  Something that changes how the text in an open edit is read, as the length unit does, must call `WED_DocumentWindow::EndAllEdits` **before** the change, or
-  "45" typed as meters is saved as 45 feet. `GUI_TextTable::EndAllEdits` and `EndOpenEdits` are for these tables; only a test calls them any more, as WED has none.
-  Nothing removes a pane from `mTrap` except its own `TrapNotify` returning 0. Deleting a table
-  while it is trapped leaves a dangling pointer for the next click.
-- `GUI_TABLE_CONTENT_RESIZED` / `GUI_TABLE_SHAPE_RESIZED` received by `GUI_Table` call
-  `KillEditing(false)`, which **discards** the in-progress edit. `ScrollH`/`ScrollV`, which
-  `GUI_Table::SetBounds` also calls on every resize, call `KillEditing(true)`, which **commits**
-  it. `TerminateEdit` NULLs `mTextField`/`mEditor` *before* calling `AcceptEdit`, because the
-  edit's own model change can broadcast `CONTENT_RESIZED` and re-enter `KillEditing`. Keep that
-  ordering if you touch it.
-- `GUI_TABLE_CONTENT_RESIZED` must be sent only **after** the geometry already reports the new
-  row count (`GUI_Messages.h`).
-- `GUI_Table::SetBounds` → `ScrollV` → `mGeometry->GetCellTop(GetRowCount()-1)`. Call
-  `SetGeometry` before the first `SetBounds`, and a geometry must return 0 from
-  `GetCellTop(-1)` for empty tables.
-- Row 0 is the **bottom** row, because Y is up. Providers whose first row is at the top
-  flip the index.
-- Double-click detection in `GUI_TextTable::CellMouseDown` uses **function-static** last-click
-  state shared by every text table: the last cell. `IsDoubleClickNow()` decides (next item).
 
 ### Double-clicks come from Qt; `GetTimeNow` is a monotonic wall clock
 
@@ -170,7 +137,6 @@ weeks of uptime. It drives the 3D preview's camera motion.
 the window that got it.
 - Qt also counts a first press that the caller never got, such as one that only closed a popup. `io_press` is the number of the last press
   that the caller got, so **call it at every press, before other conditions**. `XWinQtImpl::Press` sorts out those that no pane got.
-- Text tables also want both clicks in the same cell: the distance that Qt allows can cross a border.
 - Of three quick clicks only the second is a double-click. A press that moved further than Qt's distance can't begin one.
 - The clicks of the MCP server don't pass through Qt, so `GUI_Window::SynthMouse` has a rule of its own, with `GUI_DoubleClickTime()`.
 - `QTest::mouseClick` twice is never a double-click, as it moves Qt's clock on. Use `mouseDClick`, or give both a short delay.
@@ -184,10 +150,6 @@ the window that got it.
   `(0,*,0,*)` swaps which parent edges the left and right follow, and the pane collapses on
   resize. Results are truncated to `int` on every resize, so fractional stickies can drift by a
   pixel over many resizes.
-- `GUI_Packer` is one-shot. `PackPane` carves from `mPackArea` using the child's current size
-  along the packing axis, and sets no stickies. Set sticky flags yourself. Any
-  `GUI_Packer::SetBounds` resets `mPackArea` to the full bounds, so packing after a resize
-  starts over.
 - Hit-testing is inclusive on all four edges, so abutting siblings overlap by one pixel. Mouse,
   wheel, cursor, and tooltip dispatch walk children **last-to-first**: the last child added is
   on top, matching draw order. `FindByPoint`, used for drag-enter/over/drop, walks
@@ -229,9 +191,8 @@ the window that got it.
 
 Many GUI text APIs take `(const char* begin, const char* end)`. The old idiom
 `&*s.begin(), &*s.end()` dereferences an end iterator. `1a90750cd` replaced it with
-`s.data(), s.data()+s.size()`. A follow-up added a `std::string::const_iterator` overload of
-`GUI_FitForward` (`8164f0c44`), which also stepped **bytes rather than UTF-8 code points**.
-`9a74e4be3` removed that overload again. Use `data()`/`data()+size()` and keep all text
+`s.data(), s.data()+s.size()`.
+Use `data()`/`data()+size()` and keep all text
 measurement UTF-8-aware (`UTF8_next`, `UTF8_decode` from `GUI_Unicode.h`).
 
 ### Platform input differences
@@ -242,13 +203,6 @@ measurement UTF-8-aware (`UTF8_next`, `UTF8_decode` from `GUI_Unicode.h`).
 - Keys that `XQt_MapKey` doesn't know come through with virtual key 0. Key-ups are never sent: most of WED ignores the up flag, so they would act twice.
 - On the Mac a drag that **another program** takes returns `gui_Drag_None`. Never make the drag *source* act on the result. In WED's
   own drags the drop target does the move itself (`WED_HierarchyPanel`).
-
-### Layer violation
-
-`GUI_TextTable.cpp` includes `WED_Sign_Editor.h`, `WED_Road_Selector.h`, `WED_Line_Selector.h`,
-`WED_UIDefs.h`, and `WED_ToolUtils.h`. So `src/GUI` can't be built without WED. Popup cell editors (`gui_Cell_TaxiText`,
-`gui_Cell_RoadType`, `gui_Cell_LineEnumSet`) are WED classes hosted in a full-window
-`GUI_MouseCatcher` pane, and a click outside the editor broadcasts `GUI_MOUSE_OUTSIDE_BOUNDS`.
 
 ## Architecture
 
@@ -298,26 +252,7 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
 - `GUI_SetFontSizes` rebuilds both fonts and deletes their textures, so a GL context must be
   current. WED calls it from the FontSize pref (clamped 10–18) in `WED_Document` /
   `WED_Application`.
-- `GUI_TextField` is a pane plus a commander plus a `GUI_Timer` (caret). It wraps **OGLE**
-  (`src/OGLE/ogle.cpp`), a C text-editing engine that works through callbacks. OGLE's header
-  comment keeps a numbered list of known bugs (repagination on cut/paste, scroll-reveal
-  off-by-one, …). `4ce9ddaa6` fixed part of it. Expect multi-line fields to misbehave.
 - All strings are UTF-8, and the key path is UTF-32 (`GUI_Unicode`).
-
-### Tables as a framework
-
-- `GUI_Table` (the scrollable grid pane) gets its brains from two plug-ins:
-  - `GUI_TableGeometry` for rows, columns, and extents, in a zero-origin y-up space.
-  - `GUI_TableContent` for draw and mouse per cell, with cell bounds passed in window
-    coordinates.
-- `GUI_TextTable` is a `GUI_TableContent`, **not** a pane. It is also a commander and a
-  broadcaster, and it asks a `GUI_TextTableProvider` for `GUI_CellContent` structs. Cell types
-  in `GUI_CellContentType` include WED-specific ones (`gui_Cell_TaxiText`,
-  `gui_Cell_RoadType`, `gui_Cell_LineEnumSet`).
-- **Nothing in WED uses all this any more,** only tests do. The options of the map's tools are widgets ([wed-map-and-tce.md](wed-map-and-tce.md#widgets-round-the-map-wed_mapframe)), and the properties are a `QTableView`, see
-  [wed-ui-panes.md](wed-ui-panes.md#table-of-properties-wed_propertydelegateqt). The broadcast messages (`GUI_TABLE_*`,
-  `GUI_SCROLL_CONTENT_SIZE_CHANGED`) are how content, table and scroller stay in
-  sync. The table is not a "two-column" widget, whatever the old doc said.
 
 ### Resources, prefs, timers
 
@@ -801,8 +736,7 @@ A search field, a `QTreeView` and the number of selected rows, while searching a
   right on Windows, but on Wayland the system may tell later, so the tracker corrects it until the system reports a change,
   for one second at most.
 - `GUI_VK_*` above 0x7F are negative, as the constants are `char`. Compare with the constants, never with the number.
-- **A text field ignores a key without a character**, even Home and End, which it recognizes by `GUI_VK_*`. So these two
-  come with 1 and 4, as on the Mac.
+- Home and End come with the characters 1 and 4, as on the Mac.
 - On Windows Qt reports a dead key (such as `´`) only together with the next key, and with both Shift keys held only the
   first press and the last release.
 
@@ -935,8 +869,7 @@ on the window that has the menu (both kinds of window pass them to `GUI_Applicat
   size**: hinting rounds them to whole pixels, so advances measured at 2x and halved would change the layout.
 - GL limits line widths (16 on Apple's Metal-based GL), so the widest WED lines (9 and 10) come out thinner than twice as
   wide at 2x.
-- The only user-facing knob is the font-size preference. Images and table row
-  heights are fixed in logical pixels.
+- The only user-facing knob is the font-size preference. Images are fixed in logical pixels.
 - `XWin::GetRetinaBounds` is only for the log.
 
 ### XGrinder and ObjView (`XWinTools.qt.cpp`)
@@ -975,8 +908,8 @@ All three use the same code. What still differs:
 ## Who Uses What
 
 From `cmake/*.cmake`:
-- **WED** is the only target that compiles the `GUI_*` widgets, `GUI_Application`,
-  `GUI_Window`, and `OGLE`. On Linux it links `egl::egl`.
+- **WED** is the only target that compiles the panes, `GUI_Application`
+  and `GUI_Window`. On Linux it links `egl::egl`.
   `cmake/WED.cmake` lists `src/GUI/mmenu` as an include directory, but that directory doesn't
   exist. It's a stale entry.
 - **ObjView** and **XGrinder** use the `src/UI` layer directly (`XWin`, `XWinGL` for ObjView,
@@ -993,13 +926,13 @@ affects every tool.
 
 - **Design rules** ([wed-design-principles.md](wed-design-principles.md)): the stated rules for new code and reviews that this subsystem's conventions should follow — command ownership, pointer vs ID, class vs interface casts, error handling, layering, per-doc prefs, platform reference.
 - [wed-ui-panes.md](wed-ui-panes.md): WED windows, the document-window layout
-  (dock panels, packer/stickies), and the library, hierarchy and properties panels.
+  (dock panels), and the library, hierarchy and properties panels.
 - [wed-map-and-tce.md](wed-map-and-tce.md): map panes. Mouse capture, command deferral, and
   `PreCommandNotification` matter most for `WED_HandleToolBase` drags.
 - [wed-core-services.md](wed-core-services.md): `WED_Application` (`GUI_Application`
   subclass, prefs broadcast, font size) and `WED_Document` (`GUI_Destroyable`).
 - [wed-object-model.md](wed-object-model.md): model-change broadcasts arrive as
-  `GUI_Broadcaster` messages, table content-resize messages kill in-progress edits, and the
+  `GUI_Broadcaster` messages, and the
   undo manager is a `GUI_MemoryHog`.
 - [wed-import-export.md](wed-import-export.md): the import and upload dialogs, which are
   modal `WED_DocDialog`s.

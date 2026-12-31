@@ -311,8 +311,6 @@ set (WED_SOURCES
 	src/WEDMap/WED_PerspectiveCamera.h
 	src/WEDMap/WED_StructureLayer.cpp
 	src/WEDMap/WED_StructureLayer.h
-	src/WEDMap/WED_ToolInfoAdapter.cpp
-	src/WEDMap/WED_ToolInfoAdapter.h
 	src/WEDMap/WED_ToolOption.qt.cpp
 	src/WEDMap/WED_ToolOption.qt.h
 	src/WEDMap/WED_ToolUtils.cpp
@@ -400,24 +398,14 @@ set (WED_SOURCES
 	src/WEDWindows/WED_SettingsDialog.qt.cpp
 	src/WEDWindows/WED_StartWindow.qt.cpp
 	src/WEDWindows/WED_StartWindow.h
-	src/WEDWindows/WED_Sign_Editor.cpp
-	src/WEDWindows/WED_Sign_Editor.h
 	src/WEDWindows/WED_SignModel.cpp
 	src/WEDWindows/WED_SignModel.h
 	src/WEDWindows/WED_SignWidget.qt.cpp
 	src/WEDWindows/WED_SignWidget.qt.h
-	src/WEDWindows/WED_Line_Selector.cpp
-	src/WEDWindows/WED_Line_Selector.h
-	src/WEDWindows/WED_Road_Selector.cpp
-	src/WEDWindows/WED_Road_Selector.h
 	src/GUI/GUI_Broadcaster.cpp
 	src/GUI/GUI_Broadcaster.h
-	src/GUI/GUI_Button.cpp
-	src/GUI/GUI_Button.h
 	src/GUI/GUI_Commander.cpp
 	src/GUI/GUI_Commander.h
-	src/GUI/GUI_Control.cpp
-	src/GUI/GUI_Control.h
 	src/GUI/GUI_Destroyable.cpp
 	src/GUI/GUI_Destroyable.h
 	src/GUI/GUI_DrawUtils.cpp
@@ -430,34 +418,16 @@ set (WED_SOURCES
 	src/GUI/GUI_Listener.h
 	src/GUI/GUI_MemoryHog.cpp
 	src/GUI/GUI_MemoryHog.h
-	src/GUI/GUI_Packer.cpp
-	src/GUI/GUI_Packer.h
 	src/GUI/GUI_PixelScale.cpp
 	src/GUI/GUI_PixelScale.h
-	src/GUI/GUI_PopupButton.cpp
-	src/GUI/GUI_PopupButton.h
 	src/GUI/GUI_Prefs.cpp
 	src/GUI/GUI_Prefs.h
 	src/GUI/GUI_Resources.cpp
 	src/GUI/GUI_Resources.h
-	src/GUI/GUI_ScrollBar.cpp
-	src/GUI/GUI_ScrollBar.h
-	src/GUI/GUI_ScrollerPane.cpp
-	src/GUI/GUI_ScrollerPane.h
-	src/GUI/GUI_SimpleScroller.cpp
-	src/GUI/GUI_SimpleScroller.h
 	src/GUI/GUI_QtFocus.qt.cpp
 	src/GUI/GUI_QtFocus.qt.h
-	src/GUI/GUI_Table.cpp
-	src/GUI/GUI_Table.h
-	src/GUI/GUI_TextField.cpp
-	src/GUI/GUI_TextField.h
-	src/GUI/GUI_TextTable.cpp
-	src/GUI/GUI_TextTable.h
 	src/GUI/GUI_Timer.qt.cpp
 	src/GUI/GUI_Timer.h
-	src/GUI/GUI_ToolBar.cpp
-	src/GUI/GUI_ToolBar.h
 	src/GUI/GUI_Window.cpp
 	src/GUI/GUI_Window.h
 	src/GUI/GUI_Pane.cpp
@@ -525,8 +495,6 @@ set (WED_SOURCES
 	src/DSF/tri_stripper_101/tri_stripper.h
 	src/DSFTools/DSF2Text.cpp
 	src/DSFTools/DSF2Text.h
-	src/OGLE/ogle.cpp
-	src/OGLE/ogle.h
 	src/XESCore/AptIO.cpp
 	src/XESCore/AptIO.h
 	src/XESCore/DEMDefs.cpp
@@ -744,7 +712,6 @@ target_include_directories(WED PRIVATE
 	src/Interfaces
 	src/Obj
 	src/ObjEdit
-	src/OGLE
 	src/RenderFarmUI
 	src/UI
 	src/WEDCore

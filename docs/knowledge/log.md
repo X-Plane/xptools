@@ -443,3 +443,4 @@
 2026-12-31 | fix | A typed option of a tool counts for an agent's click on the map also in a window that isn't active; the calls that ended edits in the old tables are gone → wed-mcp.md, gui-framework.md, wed-map-and-tce.md, decision 393
 2026-12-31 | update | The map gets the mouse between the tilt buttons; what screenshots do with a minimized window; how the map gets its first tool → wed-map-and-tce.md, wed-mcp.md
 2026-12-31 | fix | `WED_MapFrame`: on the Mac the options bar got higher with some tools if the text was enlarged, as `Strut` asked only a combo box and a text field; when Qt disables ">>" → wed-map-and-tce.md
+2026-12-31 | update | WED's own tables, text fields, scrollbars, buttons, the text engine OGLE and the cell editors for signs, lines and roads are gone; what the articles said about them too → gui-framework.md, wed-ui-panes.md, wed-design-principles.md, wed-map-and-tce.md
