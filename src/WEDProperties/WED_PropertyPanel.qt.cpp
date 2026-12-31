@@ -1,5 +1,6 @@
 #include "WED_PropertyPanel.h"
 #include "WED_Archive.h"
+#include "WED_DialogUtils.qt.h"
 #include "WED_MapPane.h"
 #include "WED_Menus.h"
 #include "WED_Messages.h"
@@ -57,6 +58,7 @@ static QWidget *	MakeModes(QObject * context, std::function<void(int mode)> on_c
 	tabs->setDrawBase(false);
 	tabs->setElideMode(Qt::ElideNone);
 	tabs->setUsesScrollButtons(true);
+	WED_FrameKeyboardFocus(tabs);
 	for (auto& mode : kModes) tabs->setTabToolTip(tabs->addTab(mode.name), mode.full_name);
 	QObject::connect(tabs, &QTabBar::currentChanged, context, std::move(on_choose));
 	return tabs;

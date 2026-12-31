@@ -392,3 +392,4 @@
 2026-12-31 | fix | A panel that is docked into tabs by a double click or its button comes to the front, as after a drop → gui-framework.md, decision 330
 2026-12-31 | fix | A panel dropped into a column where its height doesn't fit shares that of the one next to it, instead of Qt's least height → gui-framework.md, decision 331
 2026-12-31 | fix | The library's list shows with a frame that it has the focus from the Tab key; which widgets don't show their focus on which system → wed-ui-panes.md, gui-framework.md, decision 335
+2026-12-31 | fix | The tabs of the map's modes show their focus in the same way → wed-ui-panes.md, decision 336

@@ -2279,3 +2279,9 @@ Decision 210 adds the file that WED may not replace.
 - **Not chosen:** the first row as the current one. The styles of the Mac and of Windows 11 don't show it, there is none if a search finds nothing, and the first Down key would go to the second row.
 - **What users notice:** the frame stays if they then select a row, also with the mouse, until the focus goes elsewhere.
 - **Reverse:** the call of `WED_FrameKeyboardFocus` in `WED_LibraryPanel.qt.cpp`.
+
+## 336. The same frame round the tabs of the map's modes (2026-12-31, hands-on check on the Mac)
+
+- **Question:** the tabs didn't show their focus on the Mac either. By its source Qt's style for Windows 11 doesn't show it, and Fusion does, on the tab itself.
+- **Choice:** the frame of 335, round all tabs, on all systems. On Linux it comes on top of what Fusion draws.
+- **Reverse:** the call of `WED_FrameKeyboardFocus` in `MakeModes`.

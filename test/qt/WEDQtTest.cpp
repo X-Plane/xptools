@@ -27924,6 +27924,33 @@ private Q_SLOTS:
 		QCOMPARE(NewSteps(doc, [&] { doc.w->DispatchHandleCommand(gui_SelectNone); }), QStringList({ "Change Width", "Select None" }));
 		QCOMPARE(width(), 72.0);
 	}
+	void modesShowFocusFromKeyboard()						// and no other mode is chosen by that
+	{
+		SetDefaultWindow(1200, 760);							// room for the tabs
+		Doc doc = NewDoc();
+		RUNWAYS(doc);
+		Properties p(doc);
+		QWidget * map = ImplOf(doc.w)->content;
+		map->setFocus(Qt::MouseFocusReason);
+		QTRY_VERIFY(map->hasFocus());
+		const int mode = p.mode->currentIndex();
+		const QImage without = Around(p.mode);
+		for (Qt::FocusReason reason : { Qt::TabFocusReason, Qt::BacktabFocusReason })
+		{
+			QCOMPARE(NewSteps(doc, [&] { p.mode->setFocus(reason); }), QStringList());
+			QVERIFY(p.mode->hasFocus());
+			QVERIFY(HasFrame(p.mode, without));
+			QCOMPARE(p.mode->currentIndex(), mode);
+			QCOMPARE(doc.w->GetMapPane()->GetTabFilterMode(), mode);
+			map->setFocus(Qt::MouseFocusReason);
+			QCOMPARE(Around(p.mode), without);
+		}
+		p.Mode(tab_Pavement);									// a click gives the focus to the table
+		QCOMPARE(doc.w->GetMapPane()->GetTabFilterMode(), int(tab_Pavement));
+		QVERIFY(p.table->hasFocus());
+		QCOMPARE(Around(p.mode), without);
+	}
+
 	void modeIsTheMaps()									// the tabs and the map have the same mode, whoever changes it
 	{
 		KeepSettings keep;
