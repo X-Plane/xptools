@@ -49,7 +49,6 @@ public:
 
 	// From GUI_Pane
 	virtual void			Refresh(void);
-	virtual bool			IsDragClick(int x, int y, int button);								// Returns true if the click is a drag, false if it is just a mouse release.
 
 	virtual void			Show(void);
 	virtual void			Hide(void);
@@ -66,7 +65,6 @@ public:
 	virtual	int				AcceptTakeFocus(void) 	{ return 1; }			// Because we START dispatching from here, do not refuse focus up to the app - we MUST be focused if active!
 
 	// From XWinGL
-	virtual	void			Timer(void);
 	virtual	bool			Closed(void) { return true; }
 	virtual	bool			MenuQuery(int cmd, string& ioName, int& ioCheck);
 	virtual	void			MenuPicked(int cmd);
@@ -115,19 +113,12 @@ private:
 	std::chrono::steady_clock::time_point	mDrawnAt;	// the first time
 
 	virtual int					CalcHelpTip(int x, int y, int bounds[4], string& msg);
-	virtual int					DataDragEnter(const XDragData& d, int x, int y, int allowed);
-	virtual int					DataDragOver (const XDragData& d, int x, int y, int allowed);
-	virtual void				DataDragLeave(void);
-	virtual int					DataDrop     (const XDragData& d, int x, int y, int allowed);
 
 	GUI_GraphState	mState;
 	float			mClearColorRGBA[4];
 	bool			mClearDepth;
 	bool			mClearColor;
 	GUI_Pane *		mMouseFocusPane[BUTTON_DIM];
-	int				mInDrag;
-	int				mLastDragX;
-	int				mLastDragY;
 };
 
 #endif

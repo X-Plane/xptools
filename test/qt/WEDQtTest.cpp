@@ -303,28 +303,12 @@ class DropPane : public ColorPane {
 public:
 	DropPane(GUI_Pane * parent, int l, int b, int r, int t) : ColorPane(parent, l, b, r, t, 0, 0, 0) { }
 
-	QStringList			log;
-	GUI_DragOperation	answer = gui_Drag_Move;
-
-	void	Log(const char * what, int x, int y, GUI_DragData * drag, GUI_DragOperation recommended)
-	{
-		bool sel = drag->CountItems() == 1 && drag->NthItemHasClipType(0, GUI_RegisterPrivateClipType("WED_Selection"));
-		QString line = QString("%1 %2,%3 %4 %5").arg(what).arg(x).arg(y).arg(sel ? "selection" : "foreign").arg(recommended);
-		if (log.isEmpty() || log.last() != line) log << line;
-	}
-	GUI_DragOperation	DragEnter(int x, int y, GUI_DragData * d, GUI_DragOperation, GUI_DragOperation r) override { Log("enter", x, y, d, r); return answer; }
-	GUI_DragOperation	DragOver (int x, int y, GUI_DragData * d, GUI_DragOperation, GUI_DragOperation r) override { Log("over", x, y, d, r); return answer; }
-	GUI_DragOperation	Drop     (int x, int y, GUI_DragData * d, GUI_DragOperation, GUI_DragOperation r) override { Log("drop", x, y, d, r); return gui_Drag_Move; }
-	void				DragLeave(void) override					{ log << "leave"; }
-	void				DragScroll(int x, int y) override			{ ++scrolls; scroll_at = QPoint(x, y); }
 	int					GetHelpTip(int x, int y, int b[4], string& tip) override
 	{
 		GetBounds(b);
 		tip = "a tip";
 		return 1;
 	}
-	int		scrolls = 0;
-	QPoint	scroll_at;
 };
 
 // In a dialog with a WED_SearchTable
@@ -771,45 +755,6 @@ private Q_SLOTS:
 		};
 		QVERIFY(test(map, map));
 		QVERIFY(test(tce, tce));
-	}
-
-	void dragsReachPanes()
-	{
-		TestWindow w;
-		QVERIFY(QTest::qWaitForWindowExposed(w.mImpl->windowHandle()));
-		QVERIFY(QTest::qWaitFor([&] { return w.mImpl->ready; }));
-		QTest::qWait(300);			// the system may first send the size from before the menu bar was added
-		const int height = w.mImpl->content->height();
-		if (height != 300)
-			qWarning("the content is %d high instead of 300, the menu bar %d", height, w.mImpl->content->y());
-		DropPane left(&w, 0, 0, 200, 300), right(&w, 200, 0, 400, 300);
-		left.answer = gui_Drag_None;
-		QMimeData data;
-		data.setData("application/x-wed-wed_selection", "12345678");
-		QWindow * win = w.mImpl->windowHandle();
-		auto native = [&](QPoint p) { return QHighDpi::toNativeLocalPosition(w.mImpl->content->mapTo(w.mImpl, p), win); };	// below the menu bar, if any
-		auto send = [&](const QMimeData * d, QPoint p, Qt::DropActions ops)
-		{
-			return QWindowSystemInterface::handleDrag(win, d, native(p), ops, Qt::LeftButton, Qt::NoModifier).isAccepted();
-		};
-		QVERIFY(!send(&data, QPoint(100, 50), Qt::MoveAction));
-		QVERIFY(send(&data, QPoint(300, 50), Qt::MoveAction));
-		QTRY_VERIFY(right.scrolls >= 3);					// the mouse is still
-		QCOMPARE(right.scroll_at, QPoint(300, height - 50));
-		QVERIFY(QWindowSystemInterface::handleDrop(win, &data, native(QPoint(310, 60)), Qt::MoveAction, Qt::NoButton,
-												   Qt::NoModifier).isAccepted());
-		QCOMPARE(left.log.join(" | "), QString("enter 100,%1 foreign 1 | over 100,%1 foreign 1 | leave").arg(height - 50));
-		QCOMPARE(right.log.join(" | "), QString("enter 300,%1 foreign 1 | drop 310,%2 foreign 1 | leave").arg(height - 50).arg(height - 60));
-		int n = right.scrolls;
-		QTest::qWait(200);
-		QCOMPARE(right.scrolls, n);
-
-		right.log.clear();
-		QMimeData text;
-		text.setText("x");
-		QVERIFY(!send(&text, QPoint(300, 50), Qt::CopyAction));		// only move is on offer from the pane
-		send(nullptr, QPoint(), Qt::IgnoreAction);
-		QCOMPARE(right.log.join(" | "), QString("enter 300,%1 foreign 2 | over 300,%1 foreign 2 | leave").arg(height - 50));
 	}
 
 	void crashIsReported_data()

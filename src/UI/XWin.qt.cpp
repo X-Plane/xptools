@@ -8,7 +8,6 @@
 #include <QDialog>
 #include <QDir>
 #include <QDockWidget>
-#include <QDrag>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QHelpEvent>
@@ -33,7 +32,6 @@
 static set<XWinQtImpl *>	sWindows;				// those with an XWin
 static int					sBusy = 0;				// number of XWinQtBusy
 static int					sLoops = 0;				// number of XWinQtLoop
-static XWinQtImpl *			sDragClick = nullptr;	// the window that waits in TrackDragClick
 static bool					sQuitPending = false;
 
 //---------------------------------------------------------------------------------------------------------------------------------------
@@ -274,7 +272,6 @@ void	XWinQtImpl::Detach(void)
 	sWindows.erase(this);
 	state = idle;
 	timer.stop();
-	if (drag_click) drag_click->exit(0);
 	if (popup) popup->close();
 	EndPanelDrags();
 	hide();
@@ -437,11 +434,7 @@ void	XWinQtImpl::Move(const QPoint& where)
 	XWinQtKeep keep(this);
 	mouse[0] = where.x();
 	mouse[1] = where.y();
-	if (drag_click)
-	{
-		if ((where - drag_start).manhattanLength() > QApplication::startDragDistance()) drag_click->exit(1);
-	}
-	else if (state == active && !in_drag)
+	if (state == active && !in_drag)
 	{
 		in_drag = true;
 		{
@@ -463,10 +456,7 @@ void	XWinQtImpl::Release(const QPoint& where, Qt::MouseButton inQtButton)
 	if (state == idle || inQtButton != qt_button) return;
 
 	if (InCallback())
-	{
 		release_seen = true;
-		if (drag_click) drag_click->exit(0);
-	}
 	else
 		Finish();
 }
@@ -475,10 +465,7 @@ void	XWinQtImpl::LoseGrab(void)
 {
 	if (state == idle) return;
 	if (InCallback())
-	{
 		fake_up = true;
-		if (drag_click) drag_click->exit(0);
-	}
 	else
 		Finish();
 }
@@ -505,29 +492,6 @@ void	XWinQtImpl::Finish(void)
 	release_seen = fake_up = false;
 	XWinQtBusy busy;					// its end lets pending closes and quits go ahead
 	owner->ClickUp(mouse[0], mouse[1], was);
-}
-
-bool	XWin::TrackDragClick(int x, int y, int button)
-{
-	XWinQtImpl * im = mImpl;
-	XWinQtKeep keep(im);
-	// Our own notes, not QGuiApplication::mouseButtons(): after a popup or drag that is wrong, on Wayland and on Windows.
-	if (!im->InCallback() || im->button != button || im->release_seen || im->fake_up || im->drag_click) return false;
-
-	QEventLoop loop;
-	im->drag_click = &loop;
-	im->drag_start = QPoint(x, y);
-	sDragClick = im;
-	int result;
-	{
-		XWinQtLoop running;
-		result = loop.exec();
-	}
-	sDragClick = nullptr;
-	im->drag_click = nullptr;
-	if (result == 1) return true;
-	im->fake_up = true;
-	return false;
 }
 
 void	XWin::SetMenuBarModel(const vector<XMenuModel *>& menus, bool visible)
@@ -685,33 +649,21 @@ bool	XWinQtImpl::ContentEvent(QEvent * e)
 			}
 		}
 		return true;
-	case QEvent::ShortcutOverride:
-		if (!sDragClick) return false;
-		e->accept();					// makes it a normal key, which we then swallow: no menu commands now
-		return true;
 	case QEvent::KeyPress:
 	case QEvent::KeyRelease:
 		KeyEvent(static_cast<QKeyEvent *>(e));
 		return true;
 	case QEvent::InputMethod:
-		if (!sDragClick)
-			for (uint c : static_cast<QInputMethodEvent *>(e)->commitString().toUcs4())
-				SendKey(c, 0, gui_DownFlag);
+		for (uint c : static_cast<QInputMethodEvent *>(e)->commitString().toUcs4())
+			SendKey(c, 0, gui_DownFlag);
 		e->accept();
 		return true;
-	case QEvent::DragEnter:
-		// On Wayland the user moves a panel with a drag. If the content refuses it, the main window gets it and docks the panel.
-		if (static_cast<QDropEvent *>(e)->mimeData()->hasFormat("application/x-qt-mainwindowdrag-window"))
-		{
-			e->ignore();
-			return true;
-		}
-		[[fallthrough]];
+	case QEvent::DragEnter:				// on Wayland also when the user moves a panel. We refuse that, so the main window gets it and docks the panel.
 	case QEvent::DragMove:
 	case QEvent::DragLeave:
 	case QEvent::Drop:
 		if (file_drops)	FileDrag(e);
-		else			DataDrag(e);
+		else			e->ignore();
 		return true;
 	case QEvent::ToolTip:
 		{
@@ -727,11 +679,6 @@ bool	XWinQtImpl::ContentEvent(QEvent * e)
 void	XWinQtImpl::KeyEvent(QKeyEvent * e)
 {
 	bool down = e->type() == QEvent::KeyPress;
-	if (sDragClick)
-	{
-		if (down && e->key() == Qt::Key_Escape) sDragClick->LoseGrab();
-		return;
-	}
 	switch(e->key()) {
 	case Qt::Key_Shift:
 	case Qt::Key_Control:
@@ -798,104 +745,6 @@ void	XWinQtImpl::FileDrag(QEvent * e)
 	case QEvent::DragEnter:	owner->DragEnter(mouse[0], mouse[1]);				break;
 	case QEvent::DragMove:	owner->DragOver(mouse[0], mouse[1]);				break;
 	default:				owner->ReceiveFiles(files, mouse[0], mouse[1]);		break;
-	}
-}
-
-class XWinQtDragData : public XDragData {
-public:
-	XWinQtDragData(const QDropEvent * e, QWidget * content) : data(e->mimeData()), ours(e->source() == content) { }
-	// The selection of another document or another WED isn't ours: we would move our own objects
-	bool			Has(const string& mime) const override
-	{
-		return (ours || mime.compare(0, strlen(XQT_PRIVATE_MIME), XQT_PRIVATE_MIME) != 0) && XQt_HasMime(data, mime);
-	}
-	vector<char>	Get(const string& mime) const override
-	{
-		string bytes = Has(mime) ? XQt_GetMime(data, mime) : string();
-		return vector<char>(bytes.begin(), bytes.end());
-	}
-	vector<string>	Files() const override { return LocalFiles(data); }
-private:
-	const QMimeData *	data;
-	bool				ours;			// from this window
-};
-
-void	XWinQtImpl::DataDrag(QEvent * e)
-{
-	XWinQtKeep keep(this);
-	if (e->type() == QEvent::DragLeave)
-	{
-		if (drag_inside)
-		{
-			drag_inside = false;
-			owner->DataDragLeave();
-		}
-		return;
-	}
-
-	QDropEvent * d = static_cast<QDropEvent *>(e);
-	XWinQtDragData data(d, content);
-	QPoint where = PixelAt(d->position());
-	int x = mouse[0] = where.x();
-	int y = mouse[1] = where.y();
-	int allowed = (d->possibleActions() & Qt::MoveAction ? gui_Drag_Move : 0) | (d->possibleActions() & Qt::CopyAction ? gui_Drag_Copy : 0);
-	int op = gui_Drag_None;
-	if (e->type() == QEvent::DragEnter || !drag_inside)
-	{
-		drag_inside = true;
-		op = owner->DataDragEnter(data, x, y, allowed);
-	}
-	if (owner && e->type() == QEvent::DragMove)
-		op = owner->DataDragOver(data, x, y, allowed);
-	if (owner && e->type() == QEvent::Drop)
-	{
-		drag_inside = false;
-		op = owner->DataDrop(data, x, y, allowed);
-	}
-
-	Qt::DropAction action = Qt::IgnoreAction;
-	if (op & allowed & gui_Drag_Move)		action = Qt::MoveAction;
-	else if (op & allowed & gui_Drag_Copy)	action = Qt::CopyAction;
-	else if (op && e->type() == QEvent::Drop)			// it is done, so it must not look like a failure
-	{
-		// A move that needs nothing more from the sender. Only a sender in this program or on Windows hears that: on X11 and
-		// Wayland another program hears a plain move, and may delete its data. No pane takes drags from other programs today.
-		if (allowed & gui_Drag_Move)		action = Qt::TargetMoveAction;
-		else if (allowed & gui_Drag_Copy)	action = Qt::CopyAction;
-	}
-	d->setDropAction(action);
-	// If the enter is refused, Qt doesn't send the moves and the drop, but another place in the window may want them. A move
-	// follows at once, and that gives the real answer.
-	d->setAccepted(action != Qt::IgnoreAction || e->type() == QEvent::DragEnter);
-}
-
-int		XWin::StartDrag(const vector<XDragItem>& items, int allowed_ops)
-{
-	XWinQtImpl * im = mImpl;
-	XWinQtKeep keep(im);
-	// Without a button that is down, the drag would go on until the next click
-	if (!im->InCallback() || im->release_seen || im->fake_up) return gui_Drag_None;
-
-	QMimeData * data = new QMimeData;
-	for (const XDragItem& i : items)
-		data->setData(QString::fromStdString(i.mime), QByteArray(i.data.data(), i.data.size()));
-	QDrag * drag = new QDrag(im->content);		// deletes itself
-	drag->setMimeData(data);
-	Qt::DropActions ops;
-	if (allowed_ops & gui_Drag_Move) ops |= Qt::MoveAction;
-	if (allowed_ops & gui_Drag_Copy) ops |= Qt::CopyAction;
-	Qt::DropAction result;
-	{
-		XWinQtLoop running;
-		result = drag->exec(ops);
-	}
-	XQtKeyTracker::Get().Clear();				// Qt keeps the keys of the drag to itself
-	im->LoseGrab();								// and the release
-	switch(result) {
-	case Qt::MoveAction:
-	case Qt::TargetMoveAction:	return gui_Drag_Move;
-	case Qt::CopyAction:		return gui_Drag_Copy;
-	default:					return gui_Drag_None;
 	}
 }
 

@@ -11,7 +11,6 @@
 #include <QTimer>
 
 class QDockWidget;
-class QEventLoop;
 class QKeyEvent;
 class QOpenGLWidget;
 class QToolBar;
@@ -135,8 +134,6 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	bool			close_pending = false;		// close as soon as nothing is busy
 	bool			in_closed = false;			// inside Closed
 	bool			drag_inside = false;		// the XWin was told that a drag has entered, and not yet that it left or dropped
-	QEventLoop *	drag_click = nullptr;		// TrackDragClick waits in it
-	QPoint			drag_start;
 	QPointer<QMenu>	popup;					// a context menu of a panel, so that it closes with the window. Nobody waits in it
 
 protected:
@@ -154,7 +151,6 @@ private:
 	bool			ContentEvent(QEvent * e);		// input. True if handled
 	void			KeyEvent(QKeyEvent * e);
 	void			FileDrag(QEvent * e);
-	void			DataDrag(QEvent * e);
 	void			HelpTip(const QPoint& where, const QPoint& global);
 };
 

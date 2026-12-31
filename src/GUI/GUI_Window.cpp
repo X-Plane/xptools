@@ -25,7 +25,6 @@
 #include "PlatformUtils.h"
 #include "GUI_Application.h"
 #include "AssertUtils.h"
-#include "GUI_Clipboard.h"
 #include "GUI_Fonts.h"
 #include "GUI_Menus.h"
 #include "GUI_PixelScale.h"
@@ -39,54 +38,6 @@ inline int OGL2Client_X(int x, GUI_Window * w) { return x; }
 inline int OGL2Client_Y(int y, GUI_Window * w) { int h; w->XWinGL::GetBounds(NULL, &h); return h-y; }
 
 //---------------------------------------------------------------------------------------------------------------------------------------
-// DRAG AND DROP
-//---------------------------------------------------------------------------------------------------------------------------------------
-
-// If the sender allows both, the user can ask for a copy with the key that is usual on the system.
-static GUI_DragOperation	RecommendedDragOp(int allowed)
-{
-	if (allowed == (gui_Drag_Move | gui_Drag_Copy) && (XWin::LiveModifiers() & (APL ? gui_OptionAltFlag : gui_ControlFlag)))
-		return gui_Drag_Copy;
-	return (GUI_DragOperation) allowed;
-}
-
-int		GUI_Window::DataDragEnter(const XDragData& d, int x, int y, int allowed)
-{
-	GUI_DragData_Adapter adapter(d);
-	mLastDragX = Client2OGL_X(x, mWindow);
-	mLastDragY = Client2OGL_Y(y, mWindow);
-	mInDrag = 1;
-	SetTimerInterval(0.05);			// scrolls while the mouse is still, see Timer
-	return InternalDragEnter(mLastDragX, mLastDragY, &adapter, (GUI_DragOperation) allowed, RecommendedDragOp(allowed));
-}
-
-int		GUI_Window::DataDragOver(const XDragData& d, int x, int y, int allowed)
-{
-	GUI_DragData_Adapter adapter(d);
-	mLastDragX = Client2OGL_X(x, mWindow);
-	mLastDragY = Client2OGL_Y(y, mWindow);
-	return InternalDragOver(mLastDragX, mLastDragY, &adapter, (GUI_DragOperation) allowed, RecommendedDragOp(allowed));
-}
-
-void	GUI_Window::DataDragLeave(void)
-{
-	mInDrag = 0;
-	SetTimerInterval(0.0);
-	InternalDragLeave();
-}
-
-int		GUI_Window::DataDrop(const XDragData& d, int x, int y, int allowed)
-{
-	GUI_DragData_Adapter adapter(d);
-	mInDrag = 0;					// first, as the drop may show an alert
-	SetTimerInterval(0.0);
-	GUI_DragOperation done = InternalDrop(Client2OGL_X(x, mWindow), Client2OGL_Y(y, mWindow), &adapter,
-										  (GUI_DragOperation) allowed, RecommendedDragOp(allowed));
-	InternalDragLeave();
-	return done;
-}
-
-//---------------------------------------------------------------------------------------------------------------------------------------
 // COMMON CODE
 //---------------------------------------------------------------------------------------------------------------------------------------
 
@@ -95,7 +46,6 @@ GUI_Window::GUI_Window(const char * inTitle, int inAttributes, const int inBound
 	// The Mac has one menu bar for all windows, and it must also work while a dialog is open.
 	mMenuBarVisible(APL || !(inAttributes & (xwin_style_modal | xwin_style_popup)))
 {
-	mInDrag = 0;
 	UpdateMenuBar();
 	mBounds[0] = 0;
 	mBounds[1] = 0;
@@ -193,13 +143,6 @@ void			GUI_Window::ClickDown(int inX, int inY, int inButton)
 	DebugAssert(mMouseFocusPane[inButton] == NULL);
 	this->GetRootForCommander()->BeginDefer();
 	mMouseFocusPane[inButton] = InternalMouseDown(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow), inButton);
-
-//		Ben says - we should not need to poll on mouse clickig...turn off for now
-//					until we find out what the hell needed this!
-//		(This was probably to do auto-scroll on tracking handlers without having to wiggle the mouse.  Do we
-//		have ANY cases in WED where we can see this?!
-//	if (mMouseFocusPane)
-//		SetTimerInterval(0.1);
 }
 
 bool			GUI_Window::IsDoubleClickNow(int& io_press)
@@ -216,7 +159,6 @@ void			GUI_Window::ClickUp(int inX, int inY, int inButton)
 	if (mMouseFocusPane[inButton])
 	{
 		mMouseFocusPane[inButton]->MouseUp(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow), inButton);
-		SetTimerInterval(0.0);
 	}
 	mMouseFocusPane[inButton] = NULL;
 	this->GetRootForCommander()->EndDefer();
@@ -399,24 +341,6 @@ void		GUI_Window::Activate(void)
 	}
 }
 
-void		GUI_Window::Timer(void)
-{
-	int	x, y;
-
-	for(int btn=0;btn<BUTTON_DIM;++btn)
-	if (mMouseFocusPane[btn])
-	{
-		XWinGL::GetMouseLoc(&x,&y);
-		mMouseFocusPane[btn]->MouseDrag(Client2OGL_X(x, mWindow), Client2OGL_Y(y, mWindow), btn);
-	}
-
-	// During a drag nothing may call us back while the mouse is still.  So use a timer to tell us that time has passed.
-	if (mInDrag)
-	{
-		InternalDragScroll(mLastDragX, mLastDragY);
-	}
-}
-
 void		GUI_Window::GetMouseLocNow(int * out_x, int * out_y)
 {
 	if (mSynthMouse)
@@ -434,11 +358,6 @@ void		GUI_Window::GetMouseLocNow(int * out_x, int * out_y)
 bool		GUI_Window::IsKeyPressedNow(int virtualKey)
 {
 	return XWin::IsKeyDown(virtualKey);
-}
-
-bool				GUI_Window::IsDragClick(int x, int y, int button)
-{
-	return TrackDragClick(OGL2Client_X(x, mWindow), OGL2Client_Y(y, mWindow), button);
 }
 
 int			GUI_Window::CalcHelpTip(int x, int y, int bounds[4], string& msg)

@@ -32,17 +32,6 @@ struct XMenuModel;			// XMenuModel.h
 class QToolBar;
 class QWidget;
 
-struct XDragItem { string mime; vector<char> data; };		// the same thing in another format per item
-
-// What is being dragged over a window. Valid only during the callback that gets it. Text ("text/plain") is UTF-8.
-class XDragData {
-public:
-	virtual					~XDragData() {}
-	virtual bool			Has(const string& mime) const = 0;
-	virtual vector<char>	Get(const string& mime) const = 0;
-	virtual vector<string>	Files() const = 0;
-};
-
 #define	BUTTON_DIM 16
 
 enum {
@@ -132,10 +121,6 @@ public:
 	static	void			CheckMenuItem(xmenu menu, int item, bool inCheck);
 	static	void			EnableMenuItem(xmenu menu, int item, bool inEnable);
 
-			// Only for use inside ClickDown or ClickDrag. Waits until the mouse has moved far enough away from (x, y) to be
-			// a drag (true), or until release, Escape or loss of focus (false). False at once if there was no real click.
-			bool			TrackDragClick(int x, int y, int button);
-
 			bool			IsDoubleClick(void) const;		// only inside ClickDown: this press makes a double-click
 			void			SendClickDown(int x, int y, int button, bool is_double);	// calls ClickDown
 
@@ -216,19 +201,6 @@ public:
 
 	// Asked when the mouse rests. Return 1 to show msg until the mouse leaves bounds (left, top, right, bottom).
 	virtual int				CalcHelpTip(int x, int y, int bounds[4], string& msg) { return 0; }
-
-	// Only for use inside ClickDown or ClickDrag. Drags the items until they are dropped or the user cancels, and returns what
-	// was done with them: one gui_Drag_* or gui_Drag_None. ClickUp follows once the ClickDown or ClickDrag has returned.
-	// Operations here and below use the gui_Drag_* bits.
-			int				StartDrag(const vector<XDragItem>& items, int allowed_ops);
-
-	// Drags over a window with default_dnd = 0, also those from other programs. Return the one operation that a drop at (x, y) would
-	// carry out or, for DataDrop, that it did. A drop that has done a whole move itself may call it gui_Drag_Copy, as in GUI_Pane.h.
-	// Always enter first, and then either leave or drop, not both. Another WED's private types are not in the data.
-	virtual int				DataDragEnter(const XDragData& d, int x, int y, int allowed) { return 0; }
-	virtual int				DataDragOver (const XDragData& d, int x, int y, int allowed) { return 0; }
-	virtual void			DataDragLeave(void) { }
-	virtual int				DataDrop     (const XDragData& d, int x, int y, int allowed) { return 0; }
 
 			XWinQtImpl *	mImpl;
 

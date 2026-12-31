@@ -1,4 +1,4 @@
-// Menu bars and shortcuts (src/UI/XMenuModel.h, src/UI/XQtMenus.qt.cpp), alone and in an XWin, and popup menus (XWin.qt.cpp)
+// Menu bars and shortcuts (src/UI/XMenuModel.h, src/UI/XQtMenus.qt.cpp), alone and in an XWin, and nested loops, as of a popup menu (XWin.qt.cpp)
 
 #include "XWinQtTest.h"
 #include "NeedPopups.h"
@@ -12,10 +12,12 @@
 #include <QAbstractEventDispatcher>
 #include <QAction>
 #include <QDialog>
+#include <QDrag>
 #include <QMainWindow>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QScreen>
 #if APL
 #include <CoreGraphics/CoreGraphics.h>
@@ -1367,9 +1369,8 @@ private slots:
 		QTest::addColumn<QString>("end");
 		QTest::addColumn<bool>("visible");
 		for (bool visible : { true, false })
-			for (const char * loop : { "popup", "drag click" })
-				for (const char * end : { "Escape", "normal", "window hidden" })
-					QTest::addRow("%s, %s, %s", loop, end, visible ? "bar" : "no bar") << loop << end << visible;
+			for (const char * end : { "Escape", "normal", "window hidden" })
+				QTest::addRow("popup, %s, %s", end, visible ? "bar" : "no bar") << "popup" << end << visible;
 		for (const char * end : { "Escape", "normal" })
 			QTest::addRow("drag, %s", end) << "drag" << end << true;
 	}
@@ -1435,7 +1436,7 @@ private slots:
 				});
 				result = Popup(w);
 			}
-			else if (loop == "drag")
+			else
 			{
 				Later([&]
 				{
@@ -1443,18 +1444,15 @@ private slots:
 					if (end == "Escape")		QTest::keyClick(w.Window(), Qt::Key_Escape);
 					else						w.Release();
 				}, 100);
-				result = w.StartDrag({ { "text/plain", { 'x' } } }, gui_Drag_Copy);
-			}
-			else
-			{
-				Later([&]
+				QMimeData * data = new QMimeData;
+				data->setText("x");
+				QDrag * drag = new QDrag(w.mImpl->content);		// deletes itself
+				drag->setMimeData(data);
 				{
-					commands();
-					if (end == "Escape")		QTest::keyClick(w.Window(), Qt::Key_Escape);
-					else if (end == "normal")	w.Release();
-					else						w.SetVisible(false);
-				});
-				result = w.TrackDragClick(100, 100, 0);
+					XWinQtLoop running;
+					result = drag->exec(Qt::CopyAction);
+				}
+				w.mImpl->LoseGrab();					// the drag got the release
 			}
 			w.log << "loop ended";
 			w.on_down = nullptr;
@@ -1462,7 +1460,7 @@ private slots:
 		w.Press();
 		QVERIFY(ran);
 		QCOMPARE(log, QStringList("down"));
-		QCOMPARE(result, loop != "popup" ? 0 : end == "normal" ? 2 : -1);		// a pick in the popup itself does arrive
+		QCOMPARE(result, loop == "drag" ? 0 : end == "normal" ? 2 : -1);		// a pick in the popup itself does arrive
 		QCOMPARE(w.log, (QStringList{ "down", "loop ended", "up" }));
 
 		QTestPrivate::qtestMouseButtons = Qt::NoButton;

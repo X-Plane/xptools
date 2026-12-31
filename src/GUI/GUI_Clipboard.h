@@ -65,41 +65,4 @@ bool			GUI_Clipboard_SetData(int type_count, GUI_ClipType inTypes[], int sizes[]
 bool			GUI_GetTextFromClipboard(string& outText);
 bool			GUI_SetTextToClipboard(const string& inText);
 
-//---------------------------------------------------------------------------------------------------------
-// DRAG & DROP - CROSS-PLATFORM
-//---------------------------------------------------------------------------------------------------------
-
-// GUI_DragData is a generic interface to info being dropped on a pane.  The pane receives one of these
-// and can then ask about what is being dropped and decide if it will accept it.
-
-class	GUI_DragData {
-public:
-
-	virtual	int		CountItems(void)=0;
-	virtual	bool	NthItemHasClipType(int n, GUI_ClipType ct)=0;
-	virtual	int		GetNthItemSize(int n, GUI_ClipType ct)=0;
-	virtual	bool	GetNthItemData(int n, GUI_ClipType ct, int size, void * ptr)=0;
-
-};
-
-//---------------------------------------------------------------------------------------------------------
-// DRAG & DROP - ADAPTER
-//---------------------------------------------------------------------------------------------------------
-
-// The MIME type under which other programs see a clip type, or "" if there is no such clip type.
-string	GUI_GetClipTypeMime(GUI_ClipType ct);
-
-// Makes the drag data of an XWin look like GUI's. It is light-weight: use it on the stack.
-class	GUI_DragData_Adapter : public GUI_DragData {
-public:
-			 GUI_DragData_Adapter(const XDragData& data) : mData(data) { }
-
-	virtual	int		CountItems(void) { return 1; }		// as on Windows, one item that can have several types
-	virtual	bool	NthItemHasClipType(int n, GUI_ClipType ct);
-	virtual	int		GetNthItemSize(int n, GUI_ClipType ct);
-	virtual	bool	GetNthItemData(int n, GUI_ClipType ct, int size, void * ptr);
-private:
-	const XDragData&	mData;
-};
-
 #endif /* GUI_CLIPBOAD_H */

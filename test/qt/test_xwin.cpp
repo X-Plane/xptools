@@ -4,6 +4,7 @@
 #include "XWinQtTest.h"
 #include "ActiveWindow.h"
 #include "NeedPopups.h"
+#include "NestedLoop.h"
 #include "XQtApp.qt.h"
 #include "XWin.qt.h"
 #include "GUI_Defs.h"
@@ -110,6 +111,9 @@ public:
 	long	last_vk = 0, last_flags = 0;
 
 	QWindow *	Window(void)	{ return mImpl->windowHandle(); }
+
+	// The nested loop of the tests, inside ClickDown. XWin had one of this name.
+	int			TrackDragClick(int, int, int)	{ RunUntilReleased(mImpl); return 0; }
 
 	// On the screen, with the start-up callbacks done and forgotten.
 	bool	Open(void)
@@ -615,18 +619,6 @@ private Q_SLOTS:
 
 	//-------------------------------------------------------------------------------------------------- gestures
 
-	void dragClickWithoutButton()
-	{
-		TestWin w;
-		QVERIFY(w.Open());
-		QVERIFY(!w.TrackDragClick(100, 100, 0));
-		int result = -1;
-		w.on_down = [&] { result = w.TrackDragClick(100, 100, 0); };
-		w.ClickDown(100, 100, 0);			// as MCP does
-		QCOMPARE(result, 0);
-		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end" });		// and no fake up: MCP sends its own
-	}
-
 	void clickIsBalanced()
 	{
 		TestWin w;
@@ -720,78 +712,6 @@ private Q_SLOTS:
 		QCOMPARE(result, 0);
 	}
 
-	void secondLoopAfterReleaseEndsAtOnce()
-	{
-		TestWin w;
-		QVERIFY(w.Open());
-		int second = -1;
-		w.on_down = [&]
-		{
-			Later([&] { w.Release(); });
-			w.TrackDragClick(100, 100, 0);
-			second = w.TrackDragClick(100, 100, 0);
-		};
-		w.Press();
-		QCOMPARE(second, 0);
-		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0" });
-	}
-
-	void dragClickThreshold()
-	{
-		TestWin w;
-		QVERIFY(w.Open());
-		int result = -1, near_ended_it = -1;
-		int over = QApplication::startDragDistance() + 1;
-		w.on_down = [&]
-		{
-			bool returned = false;
-			Later([&]
-			{
-				w.Move(kSpot + QPoint(over - 1, 0));
-				Later([&] { near_ended_it = returned; w.Move(kSpot + QPoint(over, 0)); }, 50);
-			});
-			result = w.TrackDragClick(100, 100, 0);
-			returned = true;
-		};
-		w.Press();
-		QCOMPARE(result, 1);
-		QCOMPARE(near_ended_it, 0);
-		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end" });
-		w.Release();
-		w.log.removeAll("drag 0");
-		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0" });
-	}
-
-	void escapeEndsDragClick()
-	{
-		TestWin w;
-		QVERIFY(w.Open());
-		int result = -1;
-		w.on_down = [&] { Later([&] { QTest::keyClick(w.Window(), Qt::Key_Escape); }); result = w.TrackDragClick(100, 100, 0); };
-		w.Press();
-		QCOMPARE(result, 0);
-		w.log.removeAll("key #27");
-		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0" });
-		w.Release();
-		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0" });
-	}
-
-	void focusLossEndsDragClick()
-	{
-		TestWin w;
-		QVERIFY(w.Open());
-		int result = -1;
-		w.on_down = [&]
-		{
-			Later([&] { QEvent e(QEvent::WindowDeactivate); QCoreApplication::sendEvent(w.mImpl, &e); });
-			result = w.TrackDragClick(100, 100, 0);
-		};
-		w.Press();
-		QCOMPARE(result, 0);
-		w.Release();
-		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0" });
-	}
-
 	void inputInNestedLoopIsSwallowed()
 	{
 		TestWin w;
@@ -800,8 +720,6 @@ private Q_SLOTS:
 		{
 			Later([&]
 			{
-				QTest::keyClick(w.Window(), Qt::Key_A);
-				QTest::keyClick(w.Window(), Qt::Key_Shift);
 				QTest::wheelEvent(w.Window(), kSpot, QPoint(0, 120));
 				w.Move(kSpot + QPoint(1, 0));
 				w.Release();
@@ -971,7 +889,7 @@ private Q_SLOTS:
 		QVERIFY(!XWin::IsBusy());
 	}
 
-	void secondButtonInDragClick()
+	void secondButtonInNestedLoop()
 	{
 		TestWin w;
 		QVERIFY(w.Open());
@@ -992,26 +910,6 @@ private Q_SLOTS:
 		w.Press();
 		QCOMPARE(result, 0);
 		QVERIFY(!ended_it);
-		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0" });
-	}
-
-	void dragClickInsideDragClick()
-	{
-		TestWin w;
-		QVERIFY(w.Open());
-		int outer = -1, inner = -1;
-		w.on_down = [&]
-		{
-			Later([&]
-			{
-				inner = w.TrackDragClick(100, 100, 0);
-				w.Release();
-			});
-			outer = w.TrackDragClick(100, 100, 0);
-		};
-		w.Press();
-		QCOMPARE(inner, 0);
-		QCOMPARE(outer, 0);
 		COMPARE_LOG(w.log, { "down 0 begin", "down 0 end", "up 0" });
 	}
 
@@ -1134,31 +1032,31 @@ private Q_SLOTS:
 		COMPARE_LOG(w.log, { "down 0", "drag 0", "up 0" });
 	}
 
-	void dragClickEndsInsideUpdateNow()		// a timer that shows progress, just when the user switches to another program
+	void loopEndsInsideUpdateNow()		// a timer that shows progress, just when the user switches to another program
 	{
 		TestWin w, other;
 		QVERIFY(other.Open());
 		QVERIFY(w.Open());
 		QTest::qWait(300);					// nothing must happen but what follows
-		int result = -1;
 		QElapsedTimer t;
 		qint64 took = -1;
 		w.on_down = [&]
 		{
+			XWinQtLoop running;
+			QEventLoop loop;
 			QTimer::singleShot(0, sTimers, [&]
 			{
 				t.start();
-				w.mImpl->LoseGrab();
+				loop.exit();
 				other.mImpl->exposed = false;	// so that UpdateNow handles events
 				other.UpdateNow();
 			});
-			result = w.TrackDragClick(100, 100, 0);
+			loop.exec();
 			took = t.elapsed();
 		};
 		w.Press();
-		QTestPrivate::qtestMouseButtons = Qt::NoButton;
-		QCOMPARE(result, 0);
-		QVERIFY2(took < 500, qPrintable(QString::number(took) + " ms"));
+		w.Release();
+		QVERIFY2(took >= 0 && took < 500, qPrintable(QString::number(took) + " ms"));
 	}
 
 	// On a scaled screen the position is not a whole number, and may be a little too low where it should be one.
@@ -1422,7 +1320,6 @@ private Q_SLOTS:
 			if (!QString(s).startsWith("update"))		// no nested loops while drawing
 				QTest::addRow("%s, nested", s) << s << true;
 		}
-		QTest::newRow("drag click, nested") << "drag click" << true;
 	}
 	void deleteThisInsideOtherCallbacks()
 	{
@@ -1441,8 +1338,7 @@ private Q_SLOTS:
 					QPointer<QObject> host(mImpl);
 					bool * result = freed;
 					Later([this] { delete this; });
-					if (!strcmp(s, "drag click"))	TrackDragClick(100, 100, 0);
-					else							RunLoop();
+					RunLoop();
 					RunLoop();						// as if the handler shows an alert next
 					*result = host.isNull();
 				}
@@ -1457,7 +1353,7 @@ private Q_SLOTS:
 				QTimer::singleShot(30, &loop, [&] { loop.exit(); });
 				loop.exec();
 			}
-			void ClickDown(int, int, int) override			{ if (!Die("down")) Die("drag click"); }
+			void ClickDown(int, int, int) override			{ Die("down"); }
 			void ClickDrag(int, int, int) override			{ Die("drag"); }
 			void ClickUp(int, int, int) override			{ Die("up"); }
 			void ClickMove(int, int) override				{ Die("move"); }
@@ -1483,7 +1379,7 @@ private Q_SLOTS:
 		w->where = where;
 		QPointer<XWinQtImpl> host(w->mImpl);
 		QPointer<QWindow> win(w->Window());
-		if (where == "down" || where == "drag click" || where == "drag" || where == "up")
+		if (where == "down" || where == "drag" || where == "up")
 		{
 			QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, kSpot);
 			if (win) QTest::mouseMove(win, kSpot + QPoint(20, 0));

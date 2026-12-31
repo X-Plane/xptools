@@ -22,7 +22,6 @@
  */
 
 #include "GUI_Pane.h"
-#include "GUI_Clipboard.h"
 #include "GUI_PixelScale.h"
 #if IBM
 	#include <Windows.h>
@@ -388,22 +387,6 @@ GUI_Pane *	GUI_Pane::FindByID(int id)
 	return NULL;
 }
 
-GUI_Pane *	GUI_Pane::FindByPoint(int x, int y)
-{
-	int bounds[4];
-	if (!IsVisible()) return NULL;
-	GetBounds(bounds);
-	if (x < bounds[0] || x > bounds[2] || y < bounds[1] || y > bounds[3]) return NULL;
-
-	for (vector<GUI_Pane *>::iterator c = mChildren.begin(); c != mChildren.end(); ++c)
-	{
-		GUI_Pane * who = (*c)->FindByPoint(x,y);
-		if (who) return who;
-	}
-	return this;
-}
-
-
 void		GUI_Pane::GetDescriptor(string& outDesc) const
 {
 	outDesc = mDesc;
@@ -665,55 +648,4 @@ int		GUI_Pane::InternalGetHelpTip(int x, int y, int tip_bounds[4], string& tip)
 		}
 	}
 	return 0;
-}
-
-
-GUI_DragOperation		GUI_Pane::InternalDragEnter	(int x, int y, GUI_DragData * drag, GUI_DragOperation allowed, GUI_DragOperation recommended)
-{
-	mDragTarget = FindByPoint(x,y);
-	if (mDragTarget == NULL) return gui_Drag_None;
-							 return mDragTarget->DragEnter(x,y,drag,allowed, recommended);
-}
-
-GUI_DragOperation		GUI_Pane::InternalDragOver	(int x, int y, GUI_DragData * drag, GUI_DragOperation allowed, GUI_DragOperation recommended)
-{
-	GUI_Pane * target = FindByPoint(x,y);
-
-	if (target == mDragTarget)
-	{
-		if (mDragTarget == NULL) return gui_Drag_None;
-								 return mDragTarget->DragOver(x,y,drag,allowed, recommended);
-	}
-	else
-	{
-		if (mDragTarget) mDragTarget->DragLeave();
-		mDragTarget = target;
-		if (mDragTarget) return mDragTarget->DragEnter(x,y,drag,allowed, recommended);
-						 return gui_Drag_None;
-	}
-}
-
-void GUI_Pane::InternalDragScroll(int x, int y)
-{
-	if (mDragTarget)	mDragTarget->DragScroll(x,y);
-}
-
-void					GUI_Pane::InternalDragLeave	(void)
-{
-	if (mDragTarget) mDragTarget->DragLeave();
-	mDragTarget = NULL;
-}
-
-GUI_DragOperation		GUI_Pane::InternalDrop		(int x, int y, GUI_DragData * drag, GUI_DragOperation allowed, GUI_DragOperation recommended)
-{
-	GUI_Pane * target = FindByPoint(x,y);
-	if (target) return target->Drop(x,y,drag,allowed, recommended);
-	else		return gui_Drag_None;
-}
-
-
-bool				GUI_Pane::IsDragClick(int x, int y, int button)
-{
-	if (mParent)	return mParent->IsDragClick(x,y,button);
-	else			return false;
 }
