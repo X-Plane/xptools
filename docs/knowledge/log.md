@@ -403,5 +403,6 @@
 2026-12-31 | fix | `WED_ToolOption`: a click outside of an open list doesn't call `on_leave`, so the field that was clicked keeps the keyboard → wed-map-and-tce.md
 2026-12-31 | update | `WED_ToolOption`: Return in a list opened with the mouse can reach the map if the window keeps the keyboard → wed-map-and-tce.md, bug-punch-list.md
 2026-12-31 | update | `XQtStyle`: a text area keeps its frame in dark mode while it has the focus → gui-framework.md
+2026-12-31 | update | `WED_ToolOption`: sets of several choices and signs have a button that opens the editor of the table in a popup → wed-map-and-tce.md, decisions 372 and 373
 2026-12-31 | fix | The widget beside the content keeps its width beside a wide panel (`AddContentTools`, horizontal policy `Fixed`) → gui-framework.md
 2026-12-31 | fix | A panel at the bottom keeps the side of its button in the next window; no OpenGL widget calls WED's drawing inside Qt's layout code any more (`XWinQtCanvas::resizeEvent`) → gui-framework.md, decision 345

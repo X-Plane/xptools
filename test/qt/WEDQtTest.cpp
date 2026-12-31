@@ -23926,6 +23926,7 @@ private:
 			height.info.units = "m";
 			all[Add(prop_String, "Resource")].val.string_val = "lib/one.pol";
 			all[Add(prop_EnumSet, "Departure")].val.set_val = { 10, 12 };
+			all[Add(prop_TaxiSign, "Text")].val.string_val = "{@L}A";
 		}
 		int		FindProperty(const char * name) const override
 		{
@@ -23967,6 +23968,7 @@ private:
 		QLineEdit *		Field(void) const		{ return option->findChild<QLineEdit *>(); }
 		QComboBox *		Box(void) const			{ return option->findChild<QComboBox *>(); }
 		QCheckBox *		Check(void) const		{ return option->findChild<QCheckBox *>(); }
+		QToolButton *	Button(void) const		{ return option->findChild<QToolButton *>(); }
 		PropertyVal_t&	Value(void)				{ return tool.all[n].val; }
 		void		Click(QWidget * w) const	{ QTest::mouseClick(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, w->mapTo(&window, QPoint(w->height() / 2, w->height() / 2))); }
 		void		Key(Qt::Key key, Qt::KeyboardModifiers m = Qt::NoModifier) const	{ QTest::keyClick(window.windowHandle(), key, m); }
@@ -23990,6 +23992,24 @@ private:
 		{
 			qt_handleKeyEvent(List()->windowHandle(), QEvent::KeyPress, key, Qt::NoModifier);
 			qt_handleKeyEvent(window.windowHandle(), QEvent::KeyRelease, key, Qt::NoModifier);
+		}
+		template<class Content> static Content *	In(void)	{ return List() ? List()->findChild<Content *>() : nullptr; }		// of an open popup
+		static WED_SignWidget *	Sign(void)
+		{
+			for (QWidget * w : List() ? List()->findChildren<QWidget *>() : QList<QWidget *>())
+				if (WED_SignWidget * sign = dynamic_cast<WED_SignWidget *>(w)) return sign;
+			return nullptr;
+		}
+		[[nodiscard]] bool	Pops(void) const	// the same for the popup of a button
+		{
+			KeepPopup keep;
+			Click(Button());
+			return PopupStays([&] { return Sign() || In<QListWidget>(); });
+		}
+		static void	Tick(int row)
+		{
+			QListWidget * list = In<QListWidget>();
+			QTest::mouseClick(List()->windowHandle(), Qt::LeftButton, Qt::NoModifier, list->viewport()->mapTo(List(), list->visualItemRect(list->item(row)).center()));
 		}
 		[[nodiscard]] bool	IsBack(void) const	// the keyboard, after a list
 		{
@@ -24244,6 +24264,257 @@ private Q_SLOTS:
 			tool.writes = 0;
 		}
 		QVERIFY(tool.all[set_of].val.set_val.empty() && tool.all[one].val.int_val == 10);
+	}
+
+	void optionPopup()
+	{
+		NEED_POPUPS();
+		OptionWindow o("Departure");
+		OPTION(o);
+		StOptions::Option& stored = o.tool.all[o.n];
+		stored.choices = { { 10, { "09", true } }, { 11, { "18", true } }, { 12, { "27", true } } };
+		stored.val.set_val.clear();
+		o.option->Sync();
+		QCOMPARE(o.Button()->text(), QString("None"));
+		QVERIFY(o.Button()->isEnabled());
+
+		// A click elsewhere saves, and what was clicked keeps the keyboard
+		QVERIFY(o.Pops());
+		QVERIFY(!o.option->HasTypedValue());
+		o.Tick(0);
+		o.Tick(2);
+		QVERIFY(o.option->HasTypedValue());
+		o.option->Sync();
+		QVERIFY(o.List() && o.tool.writes == 0);
+		o.Click(o.away);
+		QVERIFY(o.IsBack());
+		if (!o.away->hasFocus()) o.Click(o.away);				// see optionListClosedByAClick
+		QTRY_COMPARE(o.tool.writes, 1);
+		QCOMPARE(stored.val.set_val, set<int>({ 10, 12 }));
+		QCOMPARE(stored.val.prop_kind, int(prop_EnumSet));
+		QCOMPARE(o.Button()->text(), QString("09, 27"));
+		QTest::qWait(50);
+		QVERIFY(o.tool.writes == 1 && o.changes == 1 && o.leaves == 0 && o.away->hasFocus());
+		QVERIFY(!o.option->HasTypedValue());
+
+		// Keys
+		QVERIFY(o.Pops());
+		o.Tick(1);
+		o.ListKey(Qt::Key_Escape);
+		QVERIFY(!o.option->HasTypedValue());
+		o.option->EndEdit(true);								// too late, it was given up
+		QVERIFY(o.IsBack());
+		QTRY_COMPARE(o.leaves, 1);
+		QVERIFY(o.tool.writes == 1 && o.Button()->text() == "09, 27");
+		QVERIFY(o.Pops());
+		o.Tick(1);
+		o.ListKey(Qt::Key_Return);
+		QVERIFY(o.IsBack());
+		QTRY_COMPARE(o.leaves, 2);
+		QCOMPARE(stored.val.set_val, set<int>({ 10, 11, 12 }));
+		QVERIFY(o.tool.writes == 2 && o.changes == 2);
+		QVERIFY(o.Pops());
+		o.ListKey(Qt::Key_F4);
+		QVERIFY(o.IsBack());
+		QTest::qWait(50);
+		QVERIFY(o.tool.writes == 2 && o.leaves == 2);
+
+		// A click on the button closes it, and it stays closed
+		QVERIFY(o.Pops());
+		o.Tick(1);
+		const QPoint at = o.List()->mapFromGlobal(o.Button()->mapToGlobal(o.Button()->rect().center()));
+		QTest::mouseClick(o.List()->windowHandle(), Qt::LeftButton, Qt::NoModifier, at);
+		QVERIFY(o.IsBack());
+		QTest::qWait(50);
+		QVERIFY(!o.List());
+		QVERIFY(o.tool.writes == 3 && o.leaves == 2);
+		QCOMPARE(stored.val.set_val, set<int>({ 10, 12 }));
+
+		// Something else ends it
+		QVERIFY(o.Pops());
+		o.Tick(1);
+		o.option->EndEdit(false);
+		QVERIFY(o.IsBack());
+		QCOMPARE(o.tool.writes, 3);
+		QVERIFY(o.Pops());
+		o.Tick(1);
+		o.option->EndEdit(true);
+		QVERIFY(o.IsBack());
+		QVERIFY(o.tool.writes == 4 && o.changes == 4);
+		QVERIFY(o.Pops());
+		o.Tick(1);
+		o.option->hide();
+		QTRY_COMPARE(o.tool.writes, 5);
+		QVERIFY(!o.option->HasTypedValue());
+		o.option->show();
+		QVERIFY(o.IsBack());
+		QVERIFY(o.Pops());
+		stored.val.set_val = { 11 };							// seen once the popup is closed
+		o.ListKey(Qt::Key_Escape);
+		QVERIFY(o.IsBack());
+		QCOMPARE(o.Button()->text(), QString("18"));
+		QVERIFY(o.Pops());
+		o.Tick(0);
+		o.option->setEnabled(false);
+		QVERIFY(o.IsBack());
+		QTest::qWait(50);
+		QCOMPARE(o.tool.writes, 5);
+		QTRY_COMPARE(o.leaves, 3);
+	}
+
+	void optionPopupInANarrowBar()							// in the second row of a QToolBar, that ">>" opens and that closes when the mouse is gone
+	{
+		NEED_POPUPS();
+		StOptions tool;
+		QMainWindow window;
+		window.setCentralWidget(new QWidget);
+		QToolBar * bar = window.addToolBar("Options");
+		for (int n = 0; n < tool.CountProperties(); ++n) bar->addWidget(new WED_ToolOption(bar, &tool, n));
+		window.resize(300, 400);
+		window.show();
+		QTRY_VERIFY2((HasFocus(&window) && QApplication::activeWindow() == &window) || AskForFocus(&window), qPrintable(WhoHasFocus()));
+		QToolButton * more = bar->findChild<QToolButton *>("qt_toolbar_ext_button");
+		QToolButton * button = nullptr;
+		for (QToolButton * b : bar->findChildren<QToolButton *>()) if (b->text() == "Asphalt, Transparent, with a long name") button = b;
+		QVERIFY(more && more->isVisible() && button && !button->isVisible());
+		const auto click = [&](QWidget * w) { QTest::mouseClick(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, w->mapTo(&window, w->rect().center())); };
+		click(more);
+		QTRY_VERIFY(button->isVisible());
+		QTest::qWait(300);										// it rolls out
+		KeepPopup keep;
+		click(button);
+		QVERIFY(PopupStays([] { return OptionWindow::In<QListWidget>(); }));
+		OptionWindow::Tick(1);
+		QEvent leave(QEvent::Leave);
+		QCoreApplication::sendEvent(bar, &leave);				// as the mouse is in the popup now
+		QTest::qWait(700);										// Qt looks every 500 ms
+		QVERIFY(OptionWindow::List() && button->isVisible());
+		qt_handleKeyEvent(OptionWindow::List()->windowHandle(), QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+		QTRY_COMPARE(tool.writes, 1);
+		QCOMPARE(tool.all[tool.FindProperty("Departure")].val.set_val, set<int>({ 10, 11, 12 }));
+	}
+
+	void optionSign()
+	{
+		NEED_POPUPS();
+		OptionWindow o("Text");
+		OPTION(o);
+		const auto shown = [&] { return o.Button()->icon().pixmap(o.Button()->iconSize(), o.Button()->devicePixelRatioF()).toImage().convertToFormat(QImage::Format_RGB32); };
+		const auto picture = [&](const char * code) { return WED_SignPicture(code, o.Button()->iconSize().height(), o.Button()->devicePixelRatioF()).toImage().convertToFormat(QImage::Format_RGB32); };
+		QVERIFY(!shown().isNull());
+		QCOMPARE(shown(), picture("{@L}A"));
+		QVERIFY(o.Button()->toolTip().contains("{@L}A"));
+		QVERIFY(o.Pops());
+		QTest::keyClick(o.List()->windowHandle(), Qt::Key_End);
+		QTest::keyClick(o.List()->windowHandle(), 'B');
+		QVERIFY(o.option->HasTypedValue());
+		o.ListKey(Qt::Key_Return);
+		QVERIFY(o.IsBack());
+		QTRY_COMPARE(o.leaves, 1);
+		QVERIFY(o.tool.writes == 1 && o.changes == 1);
+		QCOMPARE(QString::fromStdString(o.Value().string_val), QString("{@L}AB"));
+		QCOMPARE(shown(), picture("{@L}AB"));
+
+		// Nothing on it
+		o.Value().string_val.clear();
+		o.option->Sync();
+		QVERIFY(o.option->Matches() && o.Button()->icon().isNull());
+		QCOMPARE(o.Button()->text(), QString("None"));
+
+		// A code that can't be read is a text, so this isn't the option for it any more
+		o.Value().string_val = "no {sign";
+		QVERIFY(!o.option->Matches());
+		o.option->Sync();
+		o.Click(o.Button());
+		QTest::qWait(50);
+		QVERIFY(!o.List() && !o.option->HasTypedValue());
+		QCOMPARE(o.Button()->text(), QString("no {sign"));
+
+		WED_ToolOption text(nullptr, &o.tool, o.n);
+		QLineEdit * field = text.findChild<QLineEdit *>();
+		QVERIFY(field && !text.findChild<QToolButton *>() && text.Matches());
+		QCOMPARE(field->text(), QString("no {sign"));
+		QVERIFY(field->minimumWidth() >= 20 * field->fontMetrics().averageCharWidth());
+		field->setText("{@Y}C");
+		QVERIFY(text.HasTypedValue());
+		text.EndEdit(true);
+		QCOMPARE(QString::fromStdString(o.Value().string_val), QString("{@Y}C"));
+		QCOMPARE(o.tool.writes, 2);
+		QVERIFY(!text.HasTypedValue() && !text.Matches() && field->text() == "{@Y}C");
+	}
+
+	void optionPopupIsLost_data()
+	{
+		QTest::addColumn<QString>("name");
+		QTest::addColumn<QString>("how");
+		for (const char * name : { "Departure", "Text" })
+			for (const char * how : { "option", "window", "hidden window", "while the tool writes" }) QTest::addRow("%s, %s", name, how) << name << how;
+	}
+	void optionPopupIsLost()
+	{
+		NEED_POPUPS();
+		QFETCH(QString, name);
+		QFETCH(QString, how);
+		StOptions tool;
+		QPointer<QWidget> window(new QWidget);
+		WED_ToolOption * option = new WED_ToolOption(window, &tool, tool.FindProperty(name.toLatin1()));
+		(new QVBoxLayout(window))->addWidget(option);
+		window->resize(400, 200);
+		window->show();
+		QTRY_VERIFY2((HasFocus(window) && QApplication::activeWindow() == window) || AskForFocus(window), qPrintable(WhoHasFocus()));
+		QToolButton * button = option->findChild<QToolButton *>();
+		{
+			KeepPopup keep;
+			QTest::mouseClick(window->windowHandle(), Qt::LeftButton, Qt::NoModifier, button->mapTo(window, button->rect().center()));
+			QVERIFY(PopupStays([] { return OptionWindow::Sign() || OptionWindow::In<QListWidget>(); }));
+		}
+		if (name == "Text")	QTest::keyClick(OptionWindow::List()->windowHandle(), 'B');
+		else				OptionWindow::Tick(1);
+		QVERIFY(option->HasTypedValue());
+		int written = 0;
+		if (how == "option")	delete option;
+		else if (how.startsWith("while"))						// a dialog that asks something, and then the option goes from the event loop
+		{
+			tool.on_write = [&](int)
+			{
+				QDialog question;
+				QTimer::singleShot(100, &question, &QDialog::accept);
+				option->Sync();
+				option->EndEdit(true);
+				question.exec();
+			};
+			option->EndEdit(true);
+			written = 1;
+			delete option;
+		}
+		else
+		{
+			if (how.startsWith("hidden")) window->hide();
+			delete window;
+		}
+		QTest::qWait(50);
+		QVERIFY(!OptionWindow::List());
+		QCOMPARE(tool.writes, written);
+		delete window;
+	}
+
+	void optionClickOfAnAgent()								// opens no popup
+	{
+		StOptions tool;
+		Doc doc = NewDoc();
+		TestPanel p(doc);
+		for (const char * name : { "Departure", "Text" })
+		{
+			WED_ToolOption * option = new WED_ToolOption(nullptr, &tool, tool.FindProperty(name));
+			p.box->layout()->addWidget(option);
+			QTest::qWait(50);
+			QToolButton * button = option->findChild<QToolButton *>();
+			const QPoint at = button->mapTo(ImplOf(doc.w), button->rect().center());
+			QVERIFY(doc.w->MousePanel({ { at.x(), at.y() } }, 0, 0));
+			QTest::qWait(50);
+			QVERIFY(!QApplication::activePopupWidget() && !option->HasTypedValue());
+			delete option;
+		}
 	}
 
 	void optionMatches()

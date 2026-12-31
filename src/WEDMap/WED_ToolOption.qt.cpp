@@ -1,6 +1,8 @@
 #include "WED_ToolOption.qt.h"
 #include "WED_DialogUtils.qt.h"
 #include "WED_PropertyDelegate.qt.h"
+#include "WED_SignWidget.qt.h"
+#include "XWin.h"
 
 #include <QAbstractItemView>
 #include <QCheckBox>
@@ -24,6 +26,8 @@ static const char *	LongName(const string& name)
 	const auto found = names.find(name);
 	return found == names.end() ? "" : found->second;
 }
+
+static bool	IsNumber(const PropertyInfo_t& info)	{ return info.prop_kind == prop_Int || info.prop_kind == prop_Double; }
 
 static bool	IsLong(const string& name)			// the path of something in the library
 {
@@ -72,11 +76,15 @@ WED_ToolOption::WED_ToolOption(QWidget * parent, IPropertyObject * tool, int ind
 		mLabel->setTextFormat(Qt::PlainText);
 		mLabel->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
 		row->addWidget(mLabel);
-		const bool popup = mInfo.prop_kind == prop_TaxiSign || (mInfo.prop_kind == prop_EnumSet && !mInfo.exclusive);		// have no editor here yet
+		const bool popup = WED_IsReadableSign(cell) || (mInfo.prop_kind == prop_EnumSet && !mInfo.exclusive);
 		if (!popup) mControl = WED_PropertyDelegate::MakeEditor(this, tool, cell, [this](bool picked) { if (picked) LeaveLater(); });		// not after a click outside of the list: that can be on another field
 		mList = qobject_cast<QComboBox *>(mControl);
 		mField = qobject_cast<QLineEdit *>(mControl);
-		if (!mControl) mControl = mButton = new QToolButton(this);
+		if (!mControl)
+		{
+			mControl = mButton = new QToolButton(this);
+			connect(mButton, &QToolButton::clicked, this, &WED_ToolOption::OpenPopup);
+		}
 		mLabel->setBuddy(mControl);
 	}
 	row->addWidget(mControl);
@@ -103,12 +111,21 @@ void	WED_ToolOption::Read(WED_PropertyCell& cell) const
 	cell.can_edit = cell.info.can_edit;
 }
 
-bool	WED_ToolOption::Matches(void) const
+bool	WED_ToolOption::IsSame(void) const
 {
 	if (mIndex >= mTool->CountProperties()) return false;
 	PropertyInfo_t now;
 	mTool->GetNthPropertyInfo(mIndex, now);
 	return now.prop_name == mInfo.prop_name && now.prop_kind == mInfo.prop_kind && now.domain == mInfo.domain && !now.exclusive == !mInfo.exclusive;
+}
+
+bool	WED_ToolOption::Matches(void) const
+{
+	if (!IsSame()) return false;
+	if (mInfo.prop_kind != prop_TaxiSign) return true;
+	WED_PropertyCell cell;
+	Read(cell);
+	return WED_IsReadableSign(cell) == (mButton != nullptr);
 }
 
 /************************************************************************************************************
@@ -133,7 +150,7 @@ void	WED_ToolOption::Show(const WED_PropertyCell& cell)
 		mLabel->setText(QString::fromStdString(unit.empty() ? mInfo.prop_name : mInfo.prop_name + " (" + unit + ")"));
 		mLabel->setEnabled(cell.can_edit);
 	}
-	mControl->setEnabled(cell.can_edit && !mButton);
+	mControl->setEnabled(cell.can_edit);
 	if (mCheck) mCheck->setChecked(cell.val.int_val);
 	if (mList)
 	{
@@ -153,11 +170,13 @@ void	WED_ToolOption::Show(const WED_PropertyCell& cell)
 		WED_PropertyDelegate::SetEditor(mField, mTool, cell);
 		mShown = mField->text();
 	}
-	if (mField && mInfo.prop_kind == prop_String) mField->setToolTip(WED_TextTip(text).toString());
+	if (mField && !IsNumber(mInfo)) mField->setToolTip(WED_TextTip(text).toString());
 	if (mButton)
 	{
-		const QFontMetrics fm = mButton->fontMetrics();
-		mButton->setText(fm.elidedText(text, Qt::ElideRight, 20 * fm.averageCharWidth()).replace('&', "&&"));
+		const QPixmap sign = mInfo.prop_kind == prop_TaxiSign ? WED_SignPicture(cell.val.string_val, mButton->fontMetrics().height(), mButton->devicePixelRatioF()) : QPixmap();
+		mButton->setIcon(sign);
+		if (!sign.isNull()) mButton->setIconSize(sign.deviceIndependentSize().toSize());
+		mButton->setText(text.isEmpty() ? QString("None") : QString(text).replace('&', "&&"));		// Qt shows it if there is no icon
 		mButton->setToolTip(WED_TextTip(text).toString());
 	}
 	mBusy = was_busy;
@@ -175,14 +194,15 @@ bool	WED_ToolOption::GetNew(const WED_PropertyCell& cell, PropertyVal_t& val) co
 		val.int_val = mCheck->isChecked();
 		return !val.int_val != !cell.val.int_val;
 	}
-	if (mButton || !WED_PropertyDelegate::GetEditor(mControl, cell, val)) return false;
-	val.set_val.erase(0);									// "None" of an exclusive set
+	const QWidget * editor = mButton ? mPopup : mControl;
+	if (!editor || !WED_PropertyDelegate::GetEditor(editor, cell, val)) return false;
+	if (mList) val.set_val.erase(0);						// "None" of an exclusive set
 	return !WED_SameValue(val, cell.val);
 }
 
 bool	WED_ToolOption::IsTyped(void) const
 {
-	return mField && mField->text() != mShown;
+	return mPopup || (mField && mField->text() != mShown);
 }
 
 bool	WED_ToolOption::HasTypedValue(void) const
@@ -201,6 +221,7 @@ void	WED_ToolOption::Save(void)
 	PropertyVal_t val;
 	Read(cell);
 	if (!GetNew(cell, val)) return;
+	ClosePopup();											// val has it all
 	QPointer<WED_ToolOption> alive(this);					// this can run an event loop
 	mBusy = true;
 	mTool->SetNthProperty(mIndex, val);
@@ -221,7 +242,9 @@ void	WED_ToolOption::EndTyping(bool save)
 	if (mBusy || !IsTyped()) return;
 	QPointer<WED_ToolOption> alive(this);
 	if (save) Save();
-	if (!alive || !IsTyped() || !CanRead()) return;
+	if (!alive || !IsTyped()) return;
+	ClosePopup();
+	if (!CanRead()) return;
 	WED_PropertyCell cell;									// no value, the same in other words, or not wanted
 	Read(cell);
 	Show(cell);
@@ -236,6 +259,40 @@ void	WED_ToolOption::EndEdit(bool save)
 void	WED_ToolOption::CloseList(void)
 {
 	if (mList) mList->view()->window()->hide();				// as in WED_EndCellEdit
+}
+
+void	WED_ToolOption::OpenPopup(void)
+{
+	if (mPopup || XWin::IsSynthetic() || !CanRead()) return;
+	WED_PropertyCell cell;
+	Read(cell);
+	QWidget * editor = WED_PropertyDelegate::MakeEditor(mButton, mTool, cell, [this](bool save) { EndTyping(save); });		// a click elsewhere, for example. That can be on another field, so it doesn't leave.
+	mPopup = dynamic_cast<WED_PopupEditor *>(editor);
+	if (!mPopup)											// a sign that can't be read any more, see Matches
+	{
+		delete editor;
+		return;
+	}
+	WED_PropertyDelegate::SetEditor(mPopup, mTool, cell);
+	mPopup->installEventFilter(this);
+	mPopup->setGeometry(mButton->rect());
+	mPopup->show();
+	mPopup->Open();
+}
+
+void	WED_ToolOption::ClosePopup(void)
+{
+	WED_PopupEditor * popup = std::exchange(mPopup, nullptr);
+	if (!popup) return;
+	popup->hide();											// closes it too
+	popup->deleteLater();									// this can be its own event
+}
+
+void	WED_ToolOption::hideEvent(QHideEvent * e)
+{
+	QWidget::hideEvent(e);
+	// The popup has closed too, without a word. What was ticked counts, as Qt saves a field that is hidden. Later, as the window may be on its way out.
+	if (mPopup && !e->spontaneous()) QMetaObject::invokeMethod(this, [this] { EndTyping(true); }, Qt::QueuedConnection);
 }
 
 /************************************************************************************************************
@@ -274,6 +331,16 @@ void	WED_ToolOption::keyPressEvent(QKeyEvent * e)
 
 bool	WED_ToolOption::eventFilter(QObject * control, QEvent * e)
 {
+	if (mPopup && control == mPopup)						// gets the keys that have closed it
+	{
+		const QKeyEvent * press = e->type() == QEvent::KeyPress ? static_cast<QKeyEvent *>(e) : nullptr;
+		const bool escape = press && press->matches(QKeySequence::Cancel);
+		if (!escape && !(press && IsReturn(press))) return false;
+		QPointer<WED_ToolOption> alive(this);
+		EndTyping(!escape);
+		if (alive) LeaveLater();
+		return true;
+	}
 	if (control != mControl)								// the open list. Qt closes it at Escape.
 	{
 		if (e->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(e)->matches(QKeySequence::Cancel)) LeaveLater();
@@ -313,7 +380,9 @@ bool	WED_ToolOption::eventFilter(QObject * control, QEvent * e)
 void	WED_ToolOption::changeEvent(QEvent * e)
 {
 	QWidget::changeEvent(e);
-	if (e->type() == QEvent::EnabledChange) Sync();
+	if (e->type() != QEvent::EnabledChange) return;
+	if (!isEnabled()) ClosePopup();
+	Sync();
 }
 
 void	WED_ToolOption::SetSizes(void)
@@ -322,13 +391,14 @@ void	WED_ToolOption::SetSizes(void)
 	if (mField)
 	{
 		const int frame = mField->sizeHint().width() - 17 * fm.horizontalAdvance('x');		// QLineEdit::sizeHint
-		if (mInfo.prop_kind != prop_String)	mField->setFixedWidth(frame + 7 * fm.horizontalAdvance('0'));
+		if (IsNumber(mInfo)) mField->setFixedWidth(frame + 7 * fm.horizontalAdvance('0'));
 		else
 		{
 			mField->setMinimumWidth(frame + 20 * fm.averageCharWidth());
 			mField->setMaximumWidth(frame + (IsLong(mInfo.prop_name) ? 60 : 20) * fm.averageCharWidth());
 		}
 	}
+	if (mButton && mInfo.prop_kind != prop_TaxiSign) mButton->setMaximumWidth(24 * fm.averageCharWidth());		// Qt cuts a longer text in the middle
 	if (mList)
 	{
 		int widest = 0;

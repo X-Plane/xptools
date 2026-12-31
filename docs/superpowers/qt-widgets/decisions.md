@@ -2313,3 +2313,18 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** the list closes without a choice, and has the new entries when it is opened again. The keyboard stays with the box.
 - **Not chosen:** to change the rows under the mouse, as a click would then pick another runway than the one that was read; or to wait until the user has chosen, as that one may be gone.
 - **Reverse:** `CloseList()` in `WED_ToolOption::Show`.
+
+## 372. The option of a sign is another one when its code can't be read (2026-12-31, part 10, task 4)
+
+- **Question:** a code that the parser refuses is a text field, a readable one a button with a popup. The kind of the property is the same, so what happens when the value changes from one to the other, by typing or because a document brings another one?
+- **Choice:** `WED_ToolOption::Matches` says no, as for another kind, and whoever has the options makes a new one from the event loop. Until then the old one shows and writes the code as it is.
+- **Not chosen:** to change the control inside the option. It would be deleted while Qt still uses it, as it is the user's Return in it that makes the code readable.
+- **Reverse:** `Matches` returns `IsSame()`; then a button for a code that can't be read opens nothing.
+
+## 373. The popup of a tool option stays open if the tool changes (2026-12-31, part 10, task 4)
+
+- **Question:** a list closes if its entries change (371). Does the popup of a set?
+- **Choice:** no. In it the user may have ticked something already, which counts as typed: `Sync` leaves it alone. At the end the ticks go over the value that the tool has then, and what isn't in the popup stays.
+- **Not chosen:** to close it. That would lose the ticks, or write them at a moment that the user didn't choose.
+- **Whoever changes the tool on purpose** calls `EndEdit(true)` first, as for a field.
+- **Reverse:** compare the choices in `Sync`, and call `EndEdit`.
