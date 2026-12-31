@@ -536,12 +536,12 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Not included:** the text below the library preview, which is set for each selection, and sizes that a window takes from the font when it is made.
 - **Reverse:** `RedrawAll` in `WED_SettingsDialog.qt.cpp`.
 
-## 53. The font size is called "Font size of map and tables" (2026-12-25, part 5)
+## 53. The font size is called "Font size of map and previews" (2026-12-25, part 5)
 
 - **Question:** Qt's widgets take the text size of the system. What does WED's own setting mean now?
 - **Options:** use it for the widgets too; leave it to WED's own drawing and say so.
 - **Choice:** the second one.
-- **Reason:** the system's size is what users set for all programs. The setting covers less with each part.
+- **Reason:** the system's size is what users set for all programs. The setting covers less with each part. The label was "Font size of map and tables" until the last tables became Qt's.
 - **Reverse:** the label in `WED_SettingsDialog.qt.cpp`; `QApplication::setFont` for the other way.
 
 ## 54. The list of packages behaves as Qt's lists do (2026-12-25, part 5)
@@ -1037,6 +1037,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 - **Question:** in many programs a double-click opens a folder. Qt's tree edits the name if it can be edited, and opens the folder only if not.
 - **Choice:** as Qt has it. The old pane also edited with the mouse. The triangle and the keys Left and Right open and close.
+- **With several folders selected,** Left and Right open and close only the current one. That is Qt's default; the old table took all selected ones.
 - **Also:** F2 after a click on the lock or the eye edits the name of that row. A second slow click no longer does, and Return only on the Mac. Taxi signs, and taxi routes on a runway, can't be renamed here.
 - **Reverse:** `setEditTriggers` in `WED_HierarchyPanel.qt.cpp`.
 

@@ -105,6 +105,9 @@ Most important first. Each has its way back in `decisions.md`.
 
 ## What users notice
 
+- **Needs a newer system.** On the Mac macOS 14.4 or later, before it was 10.15.
+- **Linux needs a few system libraries,** which Ubuntu's desktop lacks: on 22.04 `sudo apt install libxcb-cursor0`, on 26.04 `sudo apt install libglu1-mesa libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-xkb1`.
+  Kubuntu and Fedora 45 have them all. Without a desktop: "Running the programs" in `Building.md`.
 - Library, search and box look like the system's colours, light or dark. The OpenGL area stays dark.
 - The panel moves, floats, closes, and has a button at the window's edge. View > Restore Frames brings all back. Its layout is remembered.
 - The panel has the full height and 300 pixels of width at first. Names are cut with "...", with a second column for icons that takes its room in
